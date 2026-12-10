@@ -713,3 +713,6 @@ img.avatar{object-fit:cover;padding:0;border:1px solid var(--line)}
 .sig-img{max-width:240px;background:#fff;border-radius:6px}
 .last-time .brief{margin:8px 0;padding-left:18px;display:grid;gap:4px}
 .last-time .focus-today{padding:10px 12px;border-radius:8px;background:var(--raised);border-left:3px solid var(--brand,#1f8a70)}
+.sort-drop .drop{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;padding:24px;border:2px dashed var(--line);border-radius:12px;cursor:pointer}
+.sort-drop .drop.over{border-color:var(--brand,#1f8a70);background:var(--raised)}
+.sort-tbl select,.sort-tbl input{width:100%;min-width:120px}

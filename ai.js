@@ -78,6 +78,7 @@ export const schemas = {
     nextFocus: z.string(),
     questions: z.array(z.object({ text: z.string(), forRisk: z.string() })),
   }),
+  SORT: z.object({ residentName: z.string(), folder: z.enum(["SD-1", "SD-9", "SD-11", "Proofs"]), docType: z.string(), docDate: z.string(), reason: z.string(), warnings: z.array(z.string()) }),
   READDOCS: z.object({
     personName: z.string(),
     age: z.number().nullable(),
@@ -398,6 +399,14 @@ const mocks = {
     return { line: /DO NOT REPEAT/.test(ctx) ? `On the phone ${name} told me things are ${feel}, with ${bit}; we are meeting again ${when}.` : `How ${name} is: ${feel}, ${bit}. Next session booked for ${when}.` };
   },
   // Mock pretends the new forms show each 5+ risk one point lower, with a plan.
+  // Demo: guess from the file name only.
+  SORT: (ctx) => {
+    const name = (ctx.match(/^FILE NAME: (.*)$/m)?.[1] ?? "").toLowerCase(), who = (ctx.match(/^RESIDENTS: (.*)$/m)?.[1] ?? "").split("; ");
+    const person = who.find((n) => n && name.includes(n.split(" ")[0].toLowerCase())) ?? "";
+    const folder = /sd.?9|risk/.test(name) ? "SD-9" : /sd.?11|support plan/.test(name) ? "SD-11" : /sd.?1\b|needs/.test(name) ? "SD-1" : "Proofs";
+    const docType = { "SD-9": "Risk assessment", "SD-11": "Support plan", "SD-1": "Needs assessment" }[folder] ?? (/gp|doctor/.test(name) ? "GP registration" : /referral/.test(name) ? "Referral" : /letter/.test(name) ? "Letter" : "Document");
+    return { residentName: person, folder, docType, docDate: name.match(/\d{4}-\d{2}-\d{2}/)?.[0] ?? "", reason: `[Mock] From the file name "${name}".`, warnings: /password|login|passport/.test(name) ? ["This may hold a password, login or ID that should not be stored."] : [] };
+  },
   READDOCS: (ctx) => {
     if (!/^ON FILE: /m.test(ctx)) return mockIntake(ctx);
     const r = JSON.parse(ctx.match(/^ON FILE: (.*)$/m)[1]);

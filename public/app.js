@@ -8,6 +8,7 @@ import { CSV_COLUMNS } from "/exportlog.js";
 import { renderShell, icon, user, setUser, ROLES, canAdd, theme, setTheme, avatar, photoUrl, setStaffPhotos, staffPhotoUrl } from "/shell.js";
 import { photoPicker } from "/photoui.js";
 import { proofLine, proofForm, proofWire, readFile, fileBrowser } from "/files.js";
+import { sortDrop } from "/sortdrop.js";
 import { headHtml, wireHead, mapHtml, wireMap, sessionList, todoView, todoCount, exportMenuHtml, wireExports, exportCard, exportOne } from "/actions.js";
 import { audit as auditPage } from "/auditview.js";
 import { supportLog } from "/logview.js";
@@ -1236,8 +1237,10 @@ async function settingsPage() {
 
 // ---------- Files: Drive-style browser across all residents (see files.js) ----------
 async function filesPage() {
-  app.innerHTML = `<h1>Files</h1><div id="fb"></div>`;
-  fileBrowser(app.querySelector("#fb"), { residents, load });
+  app.innerHTML = `<h1>Files</h1><div id="sd"></div><div id="fb"></div>`;
+  const fb = () => fileBrowser(app.querySelector("#fb"), { residents, load });
+  sortDrop(app.querySelector("#sd"), residents.filter((r) => !r.archived), async () => { await load(); fb(); });
+  fb();
 }
 
 // ---------- Audits: every resident's file audit ----------

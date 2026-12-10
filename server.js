@@ -19,6 +19,7 @@ import { checkPhoto, currentPhoto, photoRequest } from "./public/photo.js";
 import { cleanWho } from "./public/aicore.js";
 import { deflateSync, crc32 } from "node:zlib";
 import { aiRoutes, NO_RESIDENT } from "./airoutes.js";
+import { checkSort } from "./sort.js";
 import { checkElaborate } from "./public/aicore.js";
 import { canWriteNote, nextStepProblem, repeatedSentence, stayFacts, rmsProblems, checkSuggestions, nextPlanned, signProblem, agreedSteps, SESSION_RULES, wordCount, sessionDateProblem, nextSessionDate } from "./public/timeline.js";
 import { checkUpload, prefill, checkRead, checkSave, fileForms } from "./intake.js";
@@ -305,6 +306,15 @@ const routes = {
   "POST /api/unarchive": (r, b) => { unarchive(state(r.id), r, propOf(r), current(), b); save(); return { ok: true }; },
   "POST /api/residents": (_, b) => ({ id: createResident(b).id }),
   // Add resident from the forms, step 2: the AI reads them and code checks them. The files wait here until the worker saves.
+  // Drop-anything sorter: the AI suggests whose file, which folder and a name. Nothing is stored until the worker files it through /api/proofs.
+  "POST /api/sort": async (_, b) => {
+    const f = b.file ?? {}, name = String(f.name ?? "file").slice(-120);
+    if (!["application/pdf", "image/png", "image/jpeg", "image/webp"].includes(f.type)) bad(`${name}: upload a PDF, or a PNG, JPEG or WebP image.`);
+    if (typeof f.data !== "string" || f.data.length * 0.75 > 10e6) bad(`${name} is over 10 MB.`);
+    const people = current();
+    const ai = await ask("SORT", `RESIDENTS: ${people.map((r) => r.name).join("; ")}\nFILE NAME: ${name}`, [{ type: f.type, data: f.data }]);
+    return checkSort(ai, { name }, people, todayIso());
+  },
   "POST /api/intake/read": async (_, b) => {
     checkUpload(b.files);
     for (const [k, v] of intakes) if (Date.now() - v.at > 36e5) intakes.delete(k);
@@ -681,11 +691,11 @@ createServer(async (req, res) => {
       let body = {};
       if (req.method === "POST") {
         let raw = "";
-        for await (const chunk of req) { raw += chunk; if (raw.length > (url.pathname === "/api/forms" || url.pathname === "/api/intake/read" ? 42e6 : /photo$/.test(url.pathname) ? 7.2e6 : url.pathname === "/api/proofs" ? 14e6 : url.pathname === "/api/supportlog" ? 6e6 : 1e6)) return send(413, { error: "Too large" }); }
+        for await (const chunk of req) { raw += chunk; if (raw.length > (url.pathname === "/api/forms" || url.pathname === "/api/intake/read" ? 42e6 : /photo$/.test(url.pathname) ? 7.2e6 : url.pathname === "/api/proofs" || url.pathname === "/api/sort" ? 14e6 : url.pathname === "/api/supportlog" ? 6e6 : 1e6)) return send(413, { error: "Too large" }); }
         body = raw ? JSON.parse(raw) : {};
       }
       const resident = residents.find((r) => r.id === body.id);
-      if (req.method === "POST" && !resident && !["/api/residents", "/api/properties", "/api/intake/read", "/api/intake/save", "/api/day/run", "/api/worker/signoff", "/api/staff-photo"].includes(url.pathname) && !NO_RESIDENT.has(url.pathname)) return send(404, { error: "Unknown resident" });
+      if (req.method === "POST" && !resident && !["/api/residents", "/api/properties", "/api/intake/read", "/api/sort", "/api/intake/save", "/api/day/run", "/api/worker/signoff", "/api/staff-photo"].includes(url.pathname) && !NO_RESIDENT.has(url.pathname)) return send(404, { error: "Unknown resident" });
       if (req.method === "POST" && resident && isArchived(resident) && !OPEN_WHEN_ARCHIVED.has(url.pathname)) return send(409, { error: `${resident.name} moved out on ${new Date(store[resident.id].archived.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}. Their file is read-only.` });
       return send(200, await handler(resident, body, url));
     }
