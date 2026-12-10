@@ -1,0 +1,105 @@
+// Minimal API + static server. Fictional data only: see README.
+import { createServer } from "node:http";
+import { readFileSync, writeFileSync, existsSync } from "node:fs";
+import { extname, join, normalize } from "node:path";
+import { ask, MOCK } from "./ai.js";
+
+const ROOT = new URL(".", import.meta.url).pathname;
+const STORE = join(ROOT, "data/store.json");
+const residents = JSON.parse(readFileSync(join(ROOT, "data/residents.json"), "utf8"));
+// shortcut: JSON file store, single process; swap for a real database before any real data.
+const store = existsSync(STORE) ? JSON.parse(readFileSync(STORE, "utf8")) : {};
+const save = () => writeFileSync(STORE, JSON.stringify(store, null, 2));
+const state = (id) => (store[id] ??= { roadmap: null, prep: null, draft: null, notes: [] });
+
+const weeksIn = (r) => Math.max(1, Math.ceil((Date.now() - Date.parse(r.moveIn)) / 6048e5));
+const context = (r) => {
+  const s = state(r.id);
+  const notes = [...r.notes, ...s.notes].slice(-3).map((n) => `${n.date} (${n.worker}): ${n.text}`).join("\n");
+  return `RESIDENT: ${r.name}, ${r.age}. ${r.room}. Moved in ${r.moveIn} (week ${weeksIn(r)}). Usual worker: ${r.worker}.
+PREFERENCES: ${r.preferences}
+NEEDS ASSESSMENT: ${r.documents.needs}
+RISK ASSESSMENT: ${r.documents.risk}
+SUPPORT PLAN: ${r.documents.plan}
+ROADMAP: ${s.roadmap ? JSON.stringify(s.roadmap.weeks) : "none yet"}
+LAST NOTES:\n${notes || "none"}`;
+};
+
+const routes = {
+  "GET /api/residents": () => residents.map((r) => ({ ...r, documents: undefined, weeksIn: weeksIn(r), ...state(r.id) })),
+  "POST /api/plan": async (r, b) => {
+    const weeks = [4, 8, 12].includes(b.weeks) ? b.weeks : 12;
+    state(r.id).roadmap = await ask("PLAN", `${context(r)}\n\nBuild a ${weeks}-week roadmap.`);
+    save();
+    return state(r.id).roadmap;
+  },
+  "POST /api/prepare": async (r, b) => {
+    const s = state(r.id);
+    s.prep = await ask("PREPARE", `${context(r)}\n\nWorker for this session: ${b.worker || r.worker}${b.worker && b.worker !== r.worker ? " (cover)" : ""}.`);
+    save();
+    return s.prep;
+  },
+  "POST /api/write": async (r, b) => {
+    const s = state(r.id);
+    const answers = (b.answers || []).map((a, i) => `Q${i + 1}: ${a.q}\nRESIDENT ANSWER (as typed): ${a.a}`).join("\n");
+    const input = `${context(r)}\n\nSESSION: ${b.duration || "[NOT GIVEN]"}, ${b.how || "in person"}. Worker: ${b.worker || r.worker}.\n${answers}\nWORKER SUMMARY:\n${b.summary || ""}\nPROOF SAVED: ${b.proof || "none"}`;
+    const note = await ask("WRITE", input);
+    const audit = await ask("AUDIT", `${context(r)}\n\nDRAFT NOTE TO AUDIT:\n${JSON.stringify(note)}\nPROOF SAVED: ${b.proof || "none"}`);
+    s.draft = { note, audit, input: b };
+    save();
+    return s.draft;
+  },
+  "POST /api/approve": (r, b) => {
+    const s = state(r.id);
+    if (!s.draft) throw Object.assign(new Error("No draft to approve."), { status: 400 });
+    if (s.draft.audit.rag === "RED") throw Object.assign(new Error("A RED note cannot be approved. Fix the listed items first."), { status: 400 });
+    if (!b.signedBy) throw Object.assign(new Error("Sign the note before approving."), { status: 400 });
+    const text = s.draft.note.sections.map((x) => `${x.heading}: ${x.text}`).join(" ") + ` Next step: ${s.draft.note.nextStep}`;
+    s.notes.push({ date: new Date().toISOString().slice(0, 10), worker: b.signedBy, text, rag: s.draft.audit.rag, score: s.draft.audit.total, aiAssisted: true });
+    const crmSummary = s.draft.note.crmSummary;
+    s.draft = null;
+    s.prep = null;
+    save();
+    return { ok: true, crmSummary };
+  },
+  "GET /api/dashboard": () => {
+    const rows = residents.map((r) => ({ r, s: state(r.id) }));
+    const notes = rows.flatMap(({ r, s }) => s.notes.map((n) => ({ ...n, resident: r.name })));
+    const count = (rag) => notes.filter((n) => n.rag === rag).length;
+    return {
+      residents: residents.length,
+      notes: notes.length,
+      rag: { GREEN: count("GREEN"), AMBER: count("AMBER"), RED: count("RED") },
+      noRoadmap: rows.filter(({ s }) => !s.roadmap).map(({ r }) => r.name),
+      recent: notes.slice(-10).reverse(),
+    };
+  },
+};
+
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml" };
+
+createServer(async (req, res) => {
+  const url = new URL(req.url, "http://x");
+  const send = (code, body, type = "application/json") => { res.writeHead(code, { "content-type": type }); res.end(type === "application/json" ? JSON.stringify(body) : body); };
+  try {
+    if (url.pathname.startsWith("/api/")) {
+      const handler = routes[`${req.method} ${url.pathname}`];
+      if (!handler) return send(404, { error: "Not found" });
+      let body = {};
+      if (req.method === "POST") {
+        let raw = "";
+        for await (const chunk of req) { raw += chunk; if (raw.length > 1e6) return send(413, { error: "Too large" }); }
+        body = raw ? JSON.parse(raw) : {};
+      }
+      const resident = residents.find((r) => r.id === body.id);
+      if (req.method === "POST" && !resident) return send(404, { error: "Unknown resident" });
+      return send(200, await handler(resident, body));
+    }
+    const file = normalize(join(ROOT, "public", url.pathname === "/" ? "index.html" : url.pathname));
+    if (!file.startsWith(join(ROOT, "public")) || !existsSync(file)) return send(404, "Not found", "text/plain");
+    send(200, readFileSync(file), TYPES[extname(file)] || "application/octet-stream");
+  } catch (e) {
+    console.error(e);
+    send(e.status || 500, { error: e.status ? e.message : "Something went wrong. " + (e.message || "") });
+  }
+}).listen(process.env.PORT || 3000, () => console.log(`Support Assistant on http://localhost:${process.env.PORT || 3000}${MOCK ? " (mock AI)" : ""}`));

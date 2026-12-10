@@ -1,0 +1,108 @@
+// Claude calls for the four modes. Each returns schema-checked JSON.
+import Anthropic from "@anthropic-ai/sdk";
+import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
+import * as z from "zod/v4";
+import { readFileSync } from "node:fs";
+
+const SYSTEM = readFileSync(new URL("./prompts/system.md", import.meta.url), "utf8");
+const MODEL = "claude-opus-5-5";
+export const MOCK = process.env.MOCK_AI === "1" || process.argv.includes("--demo");
+const client = MOCK ? null : new Anthropic();
+
+const Item = z.object({ title: z.string(), why: z.string() });
+
+export const schemas = {
+  PLAN: z.object({
+    weeks: z.array(z.object({ week: z.number(), title: z.string(), outcome: z.string(), risk: z.string(), proof: z.string() })),
+    gaps: z.array(z.string()),
+  }),
+  PREPARE: z.object({
+    whereNow: z.string(),
+    plannedOutcome: z.string(),
+    mainFocus: z.string(),
+    checkIns: z.array(z.string()),
+    whyThisFocus: z.string(),
+    questions: z.array(z.object({ text: z.string(), forRisk: z.string() })),
+    before: z.array(Item),
+    bring: z.array(Item),
+    after: z.array(Item),
+  }),
+  WRITE: z.object({
+    sections: z.array(z.object({ heading: z.string(), text: z.string(), source: z.enum(["worker", "resident", "both", "plan"]) })),
+    nextStep: z.string(),
+    crmSummary: z.string(),
+    questionsBeforeApproval: z.array(z.string()),
+    safeguardingFlag: z.boolean(),
+    safeguardingMessage: z.string(),
+  }),
+  AUDIT: z.object({
+    scores: z.object({ riskAssessed: z.number(), personCentred: z.number(), supportDelivered: z.number(), outcomeBased: z.number(), honestRecords: z.number() }),
+    total: z.number(),
+    rag: z.enum(["GREEN", "AMBER", "RED"]),
+    fixBeforeApproval: z.array(z.string()),
+    goodPractice: z.array(z.string()),
+  }),
+};
+
+export async function ask(mode, context) {
+  if (MOCK) return mocks[mode](context);
+  const res = await client.beta.messages.parse({
+    model: MODEL,
+    max_tokens: 16000,
+    betas: ["server-side-fallback-2026-07-01"],
+    fallbacks: "default",
+    output_config: { effort: mode === "AUDIT" ? "high" : "medium", format: betaZodOutputFormat(schemas[mode]) },
+    system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } }],
+    messages: [{ role: "user", content: `MODE: ${mode}\nToday: ${new Date().toDateString()}\n\n${context}` }],
+  });
+  if (res.stop_reason === "refusal") throw new Error("The assistant declined this request. Please check the input with your manager.");
+  if (!res.parsed_output) throw new Error("The assistant's reply could not be read. Please try again.");
+  return res.parsed_output;
+}
+
+// shortcut: canned replies so the app runs with no API key (MOCK_AI=1); demo only.
+const mocks = {
+  PLAN: () => ({
+    weeks: [
+      { week: 1, title: "Money: where it goes", outcome: "Alex lists his income and bills, and rent is paid on a set day.", risk: "Money 7", proof: "Payment set-up" },
+      { week: 2, title: "Feeling steadier", outcome: "Alex picks one daily routine and knows what talking therapies could offer.", risk: "Mental health 6", proof: "Routine in his words" },
+      { week: 3, title: "First budget", outcome: "Alex has a weekly budget he understands.", risk: "Money 7", proof: "Budget copy" },
+      { week: 4, title: "Getting active", outcome: "A local football or walking group is found.", risk: "Isolation 4", proof: "Group details" },
+    ],
+    gaps: ["Money (7) and mental health (6) have no signed risk management plan (SD-9)."],
+  }),
+  PREPARE: () => ({
+    whereNow: "Week 6. Budget written last week.",
+    plannedOutcome: "Alex keeps to his budget for a second week and pays rent on time.",
+    mainFocus: "Money and rent (7)",
+    checkIns: ["Mental health (6)"],
+    whyThisFocus: "Highest SD-9 score, and last session's next step was to check the budget.",
+    questions: [
+      { text: "Last week we wrote a budget. Did it last the whole week?", forRisk: "Money 7" },
+      { text: "Has this week's rent and service charge gone out?", forRisk: "Money 7" },
+      { text: "In your own words, how do you feel about money this week?", forRisk: "Money 7" },
+      { text: "How has your mood been this week?", forRisk: "Mental health 6" },
+    ],
+    before: [{ title: "Read last week's note", why: "You agreed to check the budget." }, { title: "Tell a colleague your visit times", why: "Lone working." }],
+    bring: [{ title: "Printed budget and a pen", why: "Alex prefers paper." }],
+    after: [{ title: "Save proof the same day", why: "A note without proof counts as talk only." }],
+  }),
+  WRITE: (ctx) => ({
+    sections: [
+      { heading: "Need", text: "Money and rent (SD-9 score 7).", source: "plan" },
+      { heading: "What we did", text: "[Mock] Written from the worker's summary: " + (ctx.match(/WORKER SUMMARY:\n([^\n]*)/)?.[1] ?? ""), source: "worker" },
+      { heading: "What changed for Alex", text: "[Mock] From Alex's answers.", source: "resident" },
+    ],
+    nextStep: "Thu 17 Dec: check the budget again.",
+    crmSummary: "[Mock] Thu 10 Dec 2026, planned session with Alex (money and rent, SD-9 score 7). We reviewed the weekly budget together. Alex said he feels calmer about rent. Mental health check-in: no new concerns. Next: Thu 17 Dec, check the budget again.",
+    questionsBeforeApproval: ["Was proof saved? If so, what and where?"],
+    safeguardingFlag: false,
+    safeguardingMessage: "",
+  }),
+  AUDIT: () => ({
+    scores: { riskAssessed: 3, personCentred: 3, supportDelivered: 3, outcomeBased: 2, honestRecords: 3 },
+    total: 14, rag: "AMBER",
+    fixBeforeApproval: ["Add proof (receipt or reference) to Proofs."],
+    goodPractice: ["Links clearly to the money risk."],
+  }),
+};

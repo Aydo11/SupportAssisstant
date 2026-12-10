@@ -1,0 +1,36 @@
+[
+  {
+    "id": "alex",
+    "name": "Alex Sample",
+    "age": 34,
+    "room": "Room 2, 10 Example Street",
+    "moveIn": "2026-11-02",
+    "worker": "Jo Bloggs",
+    "summary": "Moved in after a relationship breakdown and sofa surfing. Lost his last tenancy through rent arrears. Low mood at times. Wants work, football again and his own flat.",
+    "preferences": "Prefers paper and face-to-face sessions. Mornings work best.",
+    "documents": {
+      "needs": "SD-1 Needs assessment (2 Nov 2026, signed). Alex, 34. Relationship breakdown, sofa surfing before move-in. Previous tenancy lost through rent arrears. Claims Universal Credit, not in work. Low mood at times. Goals in his words: \"I just want my own place again\"; get back into work; play football again.",
+      "risk": "SD-9 Risk assessment (4 Nov 2026), scored 1-10. Money and rent: 7 (past arrears, no budget). Mental health: 6 (low mood, recently registered with GP). Isolation: 4 (few contacts locally, wants to play football). Physical health: 3 (GP registration needed). No risk management plans written yet for money or mental health.",
+      "plan": "SD-11 Support plan: 1) Maintain tenancy. 2) Keep well. 3) Get back into work."
+    },
+    "notes": [
+      { "date": "2026-12-03", "worker": "Jo Bloggs", "text": "Need: money (SD-9 score 7). We wrote a weekly budget together; copy saved in Proofs. Alex said \"it's the first time I've seen it all written down\". Next step: Thu 10 Dec, check the budget lasted the week." }
+    ]
+  },
+  {
+    "id": "sam",
+    "name": "Sam Example",
+    "age": 27,
+    "room": "Room 5, 10 Example Street",
+    "moveIn": "2026-10-01",
+    "worker": "Tom Hart",
+    "summary": "Anxiety; prefers short sessions and a text the day before. Wants to start a college course.",
+    "preferences": "Short sessions, text reminder the day before.",
+    "documents": {
+      "needs": "SD-1 Needs assessment (1 Oct 2026). Sam, 27. Anxiety. Wants to start a college course. Claims Universal Credit.",
+      "risk": "SD-9 Risk assessment (2 Oct 2026). Mental health: 6 (anxiety; plan agreed 9 Oct). Education and training: 4. Money: 3.",
+      "plan": "SD-11 Support plan: 1) Manage anxiety day to day. 2) Enrol on a college course."
+    },
+    "notes": []
+  }
+]

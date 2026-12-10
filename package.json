@@ -1,0 +1,16 @@
+{
+  "name": "support-assistant",
+  "version": "0.1.0",
+  "description": "Support worker AI assistant prototype (fictional data only)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "demo": "node server.js --demo"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.19.0",
+    "zod": "^4.6.7"
+  },
+  "private": true,
+  "type": "module"
+}
