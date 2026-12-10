@@ -74,7 +74,17 @@ export function propertyFrom(b, list, current, existing = null) {
     const lost = occupied.find((o) => !rooms.includes(o.room));
     if (lost) fail(`${lost.room} is occupied by ${lost.name}, so it can't be removed or renamed.`);
   }
-  return { id: existing?.id ?? uniqueId(slug(name), list), name, address: { lines, postcode }, rooms };
+  // Who runs it: the RSL's figures roll up through the managing agent. Blank means "No managing agent set" (flagged to the RSL).
+  const managingAgent = line(b.managingAgent, 80, "Managing agent"), provider = line(b.provider, 80, "Provider or scheme");
+  return { id: existing?.id ?? uniqueId(slug(name), list), name, address: { lines, postcode }, rooms, managingAgent, provider };
+}
+
+// Demo only: fictional managing agents for properties that have none yet. Returns true if anything changed.
+export const DEMO_AGENTS = [["Northgate Support Partners", "Northgate Move-On Scheme"], ["Riverside Housing Services", "Riverside Supported Living"]];
+export function seedAgents(properties) {
+  const todo = properties.filter((p) => p.managingAgent === undefined);
+  todo.forEach((p, i) => Object.assign(p, { managingAgent: DEMO_AGENTS[i % 2][0], provider: DEMO_AGENTS[i % 2][1] }));
+  return todo.length > 0;
 }
 
 const checkRole = (role, what) => { if (!MANAGERS.includes(role)) fail(`Only managers and admins can ${what}.`, 403); };

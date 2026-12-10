@@ -17,6 +17,7 @@ import { dayAuditPage, daySummary, todayCard } from "/dayview.js";
 import { workersPage, workerPage } from "/workerview.js";
 import { liveFlags, noteFlags, visitFlags, flagRollup } from "/flags.js";
 import { oversight, wireOversight } from "/oversight.js";
+import { governancePage, rslRequestsCard } from "/rslview.js";
 import { askResident } from "/search.js";
 import { digestPage, aiLogPage } from "/digest.js";
 import { highlight } from "/aiui.js";
@@ -276,6 +277,7 @@ function propertyForm(p) {
     ${f("name", "Name", p?.name, 'required maxlength="80" autocomplete="off"', "How staff refer to it, e.g. 10 Example Street")}
     <div class="grid">${f("line1", "Address line 1", l[0], 'required maxlength="80"')}${f("line2", "Address line 2", l[1], 'maxlength="80"')}</div>
     <div class="grid">${f("town", "Town or city", l[2], 'maxlength="60"')}${f("postcode", "Postcode", p?.address.postcode, 'maxlength="10" autocapitalize="characters"')}</div>
+    <div class="grid">${f("managingAgent", "Managing agent", p?.managingAgent, 'maxlength="80"', "Who runs it for the RSL. The RSL's figures roll up through this.")}${f("provider", "Provider or scheme", p?.provider, 'maxlength="80"')}</div>
     ${f("rooms", "Number of rooms", p?.rooms.length ?? 6, 'type="number" min="1" max="200" required', p ? `${p.occupied.length} occupied now, so at least ${p.occupied.length}.` : "")}
     <div><label for="roomNames">Room names</label><div class="muted">${p ? `Leave blank to keep the current names (${esc(p.rooms.join(", "))}), adding Room 7, Room 8 and so on if you add rooms. Or type every name, one per line.` : "Leave blank for Room 1, Room 2 and so on. Or type every name, one per line."}</div><textarea id="roomNames" name="roomNames" rows="3"></textarea></div>
     <div class="actions"><button class="btn">${p ? "Save changes" : "Add property"}</button><a class="btn ghost" href="${p ? `#/property/${p.id}` : "#/residents"}">Cancel</a></div>
@@ -1194,6 +1196,7 @@ async function dashboard() {
   app.querySelector(".stats").insertAdjacentHTML("afterend", over || flagRollup(residents)); // the RSL keeps counts only
   app.querySelector(".stats").insertAdjacentHTML("afterend", await daySummary(api));
   wireOversight(app);
+  if (role === "agent") await rslRequestsCard({ app, api, user, toast }, [...new Set(properties.map((p) => p.managingAgent).filter(Boolean))], dashboard); // shortcut: the agent's organisation is whoever runs the properties they see, until sign-in says who they are
   requestAnimationFrame(() => app.querySelectorAll("[data-w]").forEach((el) => (el.style.width = el.dataset.w)));
 }
 
@@ -1318,7 +1321,7 @@ function reminders() {
 }
 
 // ---------- Router: the URL always matches the screen ----------
-const AREA = { staff: "staff", today: "home", residents: "residents", property: "residents", add: "add", files: "files", audits: "audits", audit: "audits", supportlog: "audits", dayaudit: "audits", workers: "audits", worker: "audits", dashboard: "dashboard", digest: "digest", ailog: "dashboard", settings: "settings", visit: "residents", evidence: "residents", welfare: "residents", advice: "residents", journey: "residents", roadmap: "residents", prep: "flow", session: "flow", check: "flow" };
+const AREA = { governance: "governance", staff: "staff", today: "home", residents: "residents", property: "residents", add: "add", files: "files", audits: "audits", audit: "audits", supportlog: "audits", dayaudit: "audits", workers: "audits", worker: "audits", dashboard: "dashboard", digest: "digest", ailog: "dashboard", settings: "settings", visit: "residents", evidence: "residents", welfare: "residents", advice: "residents", journey: "residents", roadmap: "residents", prep: "flow", session: "flow", check: "flow" };
 let lastPath = null;
 async function route() {
   const [path, query = ""] = location.hash.split("?"), [, page = "", id, rawTab] = path.split("/"), tab = rawTab?.split("#")[0];
@@ -1362,6 +1365,7 @@ async function route() {
     else if (page === "evidence") await evidence(id);
     else if (page === "digest") await digestPage(app);
     else if (page === "ailog") await aiLogPage(app);
+    else if (page === "governance") await governancePage({ app, api, user, toast }, id, tab);
     else await dashboard();
     if (AREA[page] !== "flow" && page !== "welfare") reminders();
   } catch (e) { fail(e); }

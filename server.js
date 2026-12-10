@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createHash, randomUUID, randomBytes } from "node:crypto";
+import { createHash, createHmac, randomUUID, randomBytes } from "node:crypto";
 import { ask, MOCK, analyse } from "./ai.js";
 import { checkFile, ragFor, finalScores, auditPrompt } from "./audit.js";
 import { redactor } from "./redact.js";
@@ -25,7 +25,8 @@ import { login, newSession, sessionFor, sessionCookie, endSessions, whoOf, gate,
 import { checkElaborate } from "./public/aicore.js";
 import { canWriteNote, nextStepProblem, repeatedSentence, stayFacts, rmsProblems, checkSuggestions, nextPlanned, signProblem, agreedSteps, SESSION_RULES, wordCount, sessionDateProblem, nextSessionDate } from "./public/timeline.js";
 import { checkUpload, prefill, checkRead, checkSave, fileForms } from "./intake.js";
-import { migrate, occupancy, checkRoom, propertyFrom, archive, unarchive, roomOf } from "./properties.js";
+import { migrate, occupancy, checkRoom, propertyFrom, archive, unarchive, roomOf, seedAgents } from "./properties.js";
+import { rollup, factsOf, tenantRow, checkSettings, requestFrom, replyFrom, requestState, DEFAULTS, NO_AGENT, REQUEST_KINDS } from "./governance.js";
 
 const ROOT = fileURLToPath(new URL(".", import.meta.url));
 const STORE = join(ROOT, "data/store.json");
@@ -34,7 +35,8 @@ const added = existsSync(ADDED) ? JSON.parse(readFileSync(ADDED, "utf8")) : [];
 const residents = [...JSON.parse(readFileSync(join(ROOT, "data/residents.json"), "utf8")), ...added];
 // shortcut: JSON file store, single process; swap for a real database before any real data.
 const store = existsSync(STORE) ? JSON.parse(readFileSync(STORE, "utf8")) : {};
-const save = () => writeFileSync(STORE, JSON.stringify(store, null, 2));
+let gov = null; // the RSL roll-up, cached until something is saved (see govNow)
+const save = () => { gov = null; writeFileSync(STORE, JSON.stringify(store, null, 2)); };
 // Staff layers and key-worker changes: the latest assignment wins, so every screen sees the current key worker.
 store._staff ??= seedStaff(residents);
 store._staffLog ??= [];
@@ -72,10 +74,10 @@ const state = (id) => (store[id] ??= { roadmap: null, prep: null, draft: null, n
 // Properties live apart from residents (kept out of git). Residents link to one by id; the first start migrates their property names.
 const PROPS = join(ROOT, "data/properties.json");
 const db = existsSync(PROPS) ? JSON.parse(readFileSync(PROPS, "utf8")) : { properties: [], links: {} };
-const saveProps = () => writeFileSync(PROPS, JSON.stringify(db, null, 2));
+const saveProps = () => { gov = null; writeFileSync(PROPS, JSON.stringify(db, null, 2)); };
 const propOf = (r) => db.properties.find((p) => p.id === r.propertyId);
 const relink = (r) => { r.propertyId = db.links[r.id]; r.roomName = roomOf(r); const p = propOf(r); if (p) Object.assign(r, { property: p.name, room: `${r.roomName}, ${p.name}` }); };
-if (migrate(db, residents)) saveProps();
+if (migrate(db, residents) | (MOCK && seedAgents(db.properties))) saveProps();
 residents.forEach(relink);
 const isArchived = (r) => !!store[r.id]?.archived;
 const current = () => residents.filter((r) => !isArchived(r));
@@ -259,7 +261,7 @@ const routes = {
     save();
     return { username: a.username };
   },
-  "GET /api/residents": () => residents.map((r) => ({ ...r, weeksIn: weeksIn(r), ...state(r.id), risks: withPlans(r.risks, state(r.id).riskPlans), photo: photoOut(state(r.id).photoLog), photoLog: undefined, notes: allNotes(r), proofs: allProofs(r), files: formFiles(r) })),
+  "GET /api/residents": (_, __, ___, me) => me?.role === "rsl" ? [] : residents.map((r) => ({ ...r, weeksIn: weeksIn(r), ...state(r.id), risks: withPlans(r.risks, state(r.id).riskPlans), photo: photoOut(state(r.id).photoLog), photoLog: undefined, notes: allNotes(r), proofs: allProofs(r), files: formFiles(r) })),
   // A visit that did not happen. Recorded by the worker, no AI.
   "POST /api/missed": (r, b, _, me) => {
     const date = String(b.date || ""), worker = me.name, reason = String(b.reason || "").trim();
@@ -655,6 +657,7 @@ BARRIERS: ${line(b.barriers) || "[NOT GIVEN]"}` : "";
       summary: ai?.headline ?? `Rule checks only (the AI review could not run): ${checks.findings.length} findings, rating ${checks.rating}.`, actions: ai?.actions ?? [],
     };
     s.audit = audit;
+    (s.auditHistory ??= []).push({ date: audit.today, score: total, rag: audit.rag }); // for the RSL trend; append-only
     save();
     return audit;
   },
@@ -696,6 +699,46 @@ BARRIERS: ${line(b.barriers) || "[NOT GIVEN]"}` : "";
     save();
     return entry;
   },
+  // RSL governance (governance.js, docs/rsl-governance.md). Anonymised by construction: initials, references and figures only.
+  "GET /api/rsl": (_, __, url) => {
+    const g = govFor(), { requests, settingsLog } = rslLogs(g.today);
+    return { today: g.today, scale: !!scaleFacts, settings: g.settings, settingsLog: settingsLog.slice(-5), kinds: REQUEST_KINDS, overall: lean(g.overall),
+      agents: g.agents.map(({ properties, ...a }) => ({ ...lean(a), properties: properties.length })), flags: g.flags, requests };
+  },
+  "GET /api/rsl/agent": (_, __, url) => {
+    const a = govFor().agents.find((x) => x.name === url.searchParams.get("agent"));
+    if (!a) bad("That managing agent is not on file.");
+    return { ...lean(a), properties: a.properties.map(lean) };
+  },
+  "GET /api/rsl/property": (_, __, url) => {
+    const g = govFor(), p = g.agents.find((x) => x.name === url.searchParams.get("agent"))?.properties.find((x) => x.id === url.searchParams.get("id"));
+    if (!p) bad("That property is not on file.");
+    return { agent: url.searchParams.get("agent"), ...lean(p), rows: p.rows.map((f) => tenantRow(f, g.today, g.settings)) };
+  },
+  // Requests are open to the managing agent too: they hold no tenant data.
+  "GET /api/rsl/requests": () => rslLogs(ukDay(new Date())).requests,
+  "POST /api/rsl/settings": (_, b, __, me) => {
+    rslOnly(me);
+    const by = String(b.by ?? "").trim().slice(0, 80);
+    if (!by) bad("Add your name.");
+    (store._rslSettings ??= []).push({ ...checkSettings(b), by, at: new Date().toISOString() });
+    save();
+    return { ok: true };
+  },
+  "POST /api/rsl/request": (_, b, __, me) => {
+    rslOnly(me);
+    const list = (store._rslRequests ??= []), q = requestFrom(b, govFor().agents.map((a) => a.name).filter((n) => n !== NO_AGENT), ukDay(new Date()), list.length);
+    list.push(q);
+    save();
+    return q;
+  },
+  "POST /api/rsl/reply": (_, b, __, me) => {
+    if (me?.role !== "agent") bad("Only the managing agent can reply to an RSL request.");
+    const e = replyFrom((store._rslRequests ?? []).find((q) => q.id === b.requestId), b);
+    (store._rslReplies ??= []).push(e);
+    save();
+    return e;
+  },
   "GET /api/dashboard": () => {
     const rows = current().map((r) => ({ r, s: state(r.id) }));
     const notes = rows.flatMap(({ r }) => allNotes(r).map((n) => ({ ...n, resident: r.name, id: r.id }))).sort((a, b) => a.date.localeCompare(b.date));
@@ -710,6 +753,26 @@ BARRIERS: ${line(b.barriers) || "[NOT GIVEN]"}` : "";
     };
   },
 };
+
+// RSL governance helpers. RSL_DATA points at a fictional scale file (scripts/rsl-scale.js) to try the page at 150,000 tenants.
+// shortcut: the scale file is loaded whole into memory; at real scale the facts live in a database table (docs/rsl-governance.md).
+const scaleFacts = process.env.RSL_DATA ? JSON.parse(readFileSync(join(ROOT, process.env.RSL_DATA), "utf8")).facts : null;
+// The key behind each tenant's RSL reference: made once and kept, so references stay the same and cannot be worked back from an id.
+if (!store._refSalt) { store._refSalt = randomUUID(); save(); }
+const refOf = (id) => `T-${createHmac("sha256", store._refSalt).update(id).digest("hex").slice(0, 10).toUpperCase()}`;
+const rslSettings = () => { const { by, at, ...s } = store._rslSettings?.at(-1) ?? DEFAULTS; return s; };
+// One roll-up per day and settings, rebuilt after any save. Tenants' proofs are listed without re-hashing the files: only counts are needed.
+const govFor = () => {
+  const today = ukDay(new Date()), key = `${today}|${JSON.stringify(rslSettings())}`;
+  if (gov?.key === key) return gov.g;
+  const facts = scaleFacts ?? residents.map((r) => { const s = state(r.id); return factsOf({ ...r, notes: allNotes(r), proofs: [...r.proofs, ...(s.proofs ?? [])] }, s, propOf(r), today, refOf(r.id)); });
+  gov = { key, g: rollup(facts, today, rslSettings()) };
+  return gov.g;
+};
+// The figures without the per-property detail the API sends separately.
+const lean = ({ rows, scoreSum, prevSum, prevN, ...x }) => x;
+const rslLogs = (today) => ({ requests: requestState(store._rslRequests, store._rslReplies, today).reverse(), settingsLog: store._rslSettings ?? [] });
+const rslOnly = (me) => { if (me?.role !== "rsl") bad("Only the RSL can do this."); };
 
 const { judge } = aiRoutes({ routes, residents, store, state, save, allNotes, allProofs, context, bad, ask, todayIso });
 
@@ -761,7 +824,7 @@ createServer(async (req, res) => {
         if (me) for (const k of ["by", "signedBy", "author"]) if (k in body) body[k] = me.name;
       }
       const resident = residents.find((r) => r.id === body.id);
-      if (req.method === "POST" && !resident && !["/api/residents", "/api/properties", "/api/intake/read", "/api/sort", "/api/intake/save", "/api/day/run", "/api/worker/signoff", "/api/staff-photo", "/api/staff", "/api/login", "/api/logout", "/api/password", "/api/account"].includes(url.pathname) && !NO_RESIDENT.has(url.pathname)) return send(404, { error: "Unknown resident" });
+      if (req.method === "POST" && !resident && !["/api/residents", "/api/properties", "/api/intake/read", "/api/sort", "/api/intake/save", "/api/day/run", "/api/worker/signoff", "/api/staff-photo", "/api/staff", "/api/login", "/api/logout", "/api/password", "/api/account", "/api/rsl/settings", "/api/rsl/request", "/api/rsl/reply"].includes(url.pathname) && !NO_RESIDENT.has(url.pathname)) return send(404, { error: "Unknown resident" });
       if (req.method === "POST" && resident && isArchived(resident) && !OPEN_WHEN_ARCHIVED.has(url.pathname)) return send(409, { error: `${resident.name} moved out on ${new Date(store[resident.id].archived.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}. Their file is read-only.` });
       return send(200, await handler(resident, body, url, me, res));
     }

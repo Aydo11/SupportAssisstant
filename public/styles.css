@@ -755,3 +755,12 @@ body.signed-out main#app{padding:0}
 .pw{position:relative}.pw input{padding-right:72px}
 .pw-show{position:absolute;right:6px;top:calc(50% + 2px);transform:translateY(-50%);min-height:36px;padding:0 10px;border:0;border-radius:6px;background:none;color:var(--brand-text);font:600 14px var(--font);cursor:pointer}
 .pw-show:hover{background:var(--hover)}
+
+/* RSL governance (rslview.js) */
+.rsl-flags{display:grid;gap:2px}
+.rsl-flag{display:grid;grid-template-columns:72px 1fr;gap:10px;align-items:start;padding:10px 0;border-top:1px solid var(--line)}.rsl-flag:first-child{border-top:0}.rsl-flag .pill{justify-content:center}
+.rsl-mix{display:inline-flex;gap:3px;flex-wrap:nowrap}
+.rsl-ask{border-top:1px solid var(--line);padding-bottom:10px}.rsl-ask:first-of-type{border-top:0}
+@media (max-width:640px){.rsl-flag{grid-template-columns:1fr;gap:4px}}
+.tbl.num.rsl-tbl th:nth-child(n+2){min-width:72px}.tbl.num.rsl-tbl td:first-child{min-width:170px}
+.nowrap{white-space:nowrap}

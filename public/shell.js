@@ -56,6 +56,7 @@ const P = {
   digest: '<path d="M4 4h16v16H4zM8 9h8M8 13h8M8 17h5"/>',
   staff: '<circle cx="9" cy="7" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 4a3 3 0 0 1 0 6M21 20c0-2.6-1.6-4.8-4-5.6"/>',
 };
+P.governance = P.verified;
 export const icon = (name, size = 22) => `<svg class="ico" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name]}</svg>`;
 
 const ITEMS = {
@@ -64,6 +65,7 @@ const ITEMS = {
   files: { label: "Files", href: "#/files" },
   audits: { label: "Audits", href: "#/audits" },
   dashboard: { label: "Dashboard", href: "#/dashboard" },
+  governance: { label: "Governance", href: "#/governance" },
   digest: { label: "Weekly digest", href: "#/digest" },
   staff: { label: "Staff", href: "#/staff" },
   add: { label: "Add", href: "#/add" },
@@ -74,7 +76,7 @@ export const ROLES = {
   manager: { label: "Team manager", rail: ["home", "residents", "files", "audits", "dashboard", "staff", "digest"], tabs: ["dashboard", "residents", "audits", "files"], start: "#/dashboard" },
   auditor: { label: "Internal auditor", rail: ["residents", "files", "audits", "dashboard", "digest"], tabs: ["audits", "residents", "files", "dashboard"], start: "#/audits" },
   agent: { label: "Managing agent", rail: ["residents", "audits", "dashboard", "digest"], tabs: ["dashboard", "residents", "audits"], start: "#/dashboard" },
-  rsl: { label: "RSL", rail: ["audits", "dashboard", "digest"], tabs: ["dashboard", "audits"], start: "#/dashboard" },
+  rsl: { label: "RSL", rail: ["governance", "dashboard", "digest"], tabs: ["governance", "dashboard", "digest"], start: "#/governance" },
   admin: { label: "Admin", rail: ["home", "residents", "files", "audits", "dashboard", "staff", "digest"], tabs: ["home", "residents", "add", "dashboard"], start: "#/dashboard" },
 };
 // Who is signed in, from /api/me at start-up. The server checks the role on every request; this only shapes the screens.
