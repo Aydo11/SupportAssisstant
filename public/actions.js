@@ -1,12 +1,13 @@
 // Resident page: header (Start session, Get ready, Profile), the collapsible journey map, the Sessions list by month,
 // and the Actions tab: one to-do list for the resident, each item dealt with in one or two taps.
 // Signed notes are never edited: fixes are LATE ENTRIES or new records, with who and when.
-import { icon, user } from "/shell.js";
+import { icon, user, avatar, photoUrl } from "/shell.js";
 import { renderJourney, stopsFor } from "/journey.js";
 import { sessions } from "/timeline.js";
 import { proofForm, proofWire } from "/files.js";
 import { post } from "/aiui.js";
 import { todoList, actionState } from "/todo.js";
+import { summary, sessionsText, sessionsCsv, pick, nameFor } from "/exportlog.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const nice = (d) => new Date(d).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
@@ -17,11 +18,11 @@ const first = (r) => r.name.split(" ")[0];
 
 // ---------- Header: Start session is the main action; Get ready next to it; a labelled Profile toggle ----------
 export const headHtml = (r, meta) => `<div class="rp-head">
-  <div class="rp-who"><div class="avatar lg">${esc(initials(r.name))}</div><div><h1>${esc(r.name)}</h1><div class="row wrap">${meta}</div></div></div>
+  <div class="rp-who">${avatar(r, "xl")}<div><h1>${esc(r.name)}</h1><div class="row wrap">${meta}</div></div></div>
   <div class="rp-actions">
     <a class="btn rp-start" href="#/session/${r.id}">${icon("play", 20)} Start session</a>
     ${r.roadmap ? `<a class="btn ghost rp-ready" href="#/prep/${r.id}">Get ready</a>` : `<a class="btn ghost rp-ready" href="#/roadmap/${r.id}">Build plan</a>`}
-    <button type="button" class="rp-profile" aria-controls="panel" aria-expanded="false"><span class="avatar sm" aria-hidden="true">${esc(initials(r.name))}</span><span>Profile</span>${icon("panel", 20)}</button>
+    <button type="button" class="rp-profile" aria-controls="panel" aria-expanded="false">${avatar(r, "sm").replace(/ alt="[^"]*"/, ' alt=""').replace("<span class", '<span aria-hidden="true" class')}<span>Profile</span>${icon("panel", 20)}</button>
     <a class="icon-btn" href="#/residents/${r.id}/files#upload" aria-label="Upload proof" data-tip="Upload proof">${icon("upload", 20)}</a>
   </div></div>`;
 
@@ -53,7 +54,7 @@ export function wireMap(root, r) {
       : `<div class="row between rp-map-bar"><span class="muted">${esc(summary)}</span><button type="button" class="btn ghost sm rp-collapse" aria-expanded="true">Hide map</button></div><div id="journey"></div>`;
     if (details) details.hidden = closed;
     slot.querySelector("button").onclick = () => { localStorage.setItem(mapKey(), closed ? "0" : "1"); draw(); slot.querySelector("button").focus(); };
-    if (!closed) renderJourney(slot.querySelector("#journey"), r);
+    if (!closed) renderJourney(slot.querySelector("#journey"), r, { photo: photoUrl(r) });
   };
   draw();
 }
@@ -64,13 +65,14 @@ const OUT_PILL = { "Outcome achieved": "GREEN", "In progress": "soft", "Talk onl
 const month = (d) => new Date(d).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
 const row = (r, s) => s.gap
   ? `<div class="gap-row${s.open ? " open" : ""}" role="note">${icon("warn", 20)}<span><b>No contact for ${s.gap} days</b><span class="muted"> · ${esc(short(s.from))} to ${esc(short(s.to))}${s.open ? " · still open" : ""}</span></span></div>`
-  : `<a class="sess-row" href="#/visit/${r.id}/${s.id}">
+  : `<div class="sess-item" data-sid="${esc(s.id)}"><a class="sess-row" href="#/visit/${r.id}/${s.id}">
     <span class="sr-date"><b>${new Date(s.date).getDate()}</b><span>${new Date(s.date).toLocaleDateString("en-GB", { weekday: "short" })}</span></span>
     <span class="sr-type" title="${esc(s.type)}">${icon(TYPE_ICON[s.type] ?? "person", 20)}<span class="sr">${esc(s.type)}</span></span>
     <span class="sr-main"><b>${esc(s.title)}</b><span class="muted">${esc(s.type)} · ${esc(s.worker)}${s.risk ? ` · ${esc(s.risk)}` : ""}</span></span>
     <span class="sr-tags">${s.late ? `<span class="pill AMBER">Written late</span>` : ""}${s.lateEntries.length ? `<span class="pill soft">Late entry</span>` : ""}
       ${s.type === "Missed" ? "" : s.hasProof ? `<span class="sr-proof ok" title="Proof on file">${icon("clip", 18)}<span class="sr">Proof on file</span></span>` : `<span class="sr-proof" title="No proof yet">${icon("clip", 18)}<span class="sr">No proof yet</span></span>`}
-      <span class="pill ${OUT_PILL[s.outcome]}">${esc(s.outcome)}</span></span></a>`;
+      <span class="pill ${OUT_PILL[s.outcome]}">${esc(s.outcome)}</span></span></a>
+    <details class="row-menu"><summary aria-label="More for the session on ${esc(short(s.date))}">${icon("more", 20)}</summary><div class="menu">${EXP_BUTTONS}</div></details><div class="sum-slot"></div></div>`;
 export function sessionList(r, rows) {
   if (!rows.length) return `<div class="card empty"><div class="muted">No sessions match.</div></div>`;
   const groups = [];
@@ -190,3 +192,74 @@ export function todoView(el, r, reload) {
     open(act, x, li.querySelector(".todo-form"));
   };
 }
+
+// ---------- Exports: one session or the filtered list. Built here from the stored records, never changing them. ----------
+const EXP_BUTTONS = `<button type="button" data-exp="summary">Copy summary</button><button type="button" data-exp="pdf">Download PDF</button><button type="button" data-exp="text">Download text (.txt)</button>`;
+const anon = () => user().role === "rsl";
+const logExport = (r, what, format) => post("/api/export-log", { id: r.id, what, format }).catch(() => {}); // the export itself never waits on the log
+function download(name, text, type) {
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([text], { type })), download: name });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+// PDF: a print-only copy of the records, printed with the file name as the page title (browsers use it for the PDF name).
+function printDoc(title, html) {
+  const el = document.getElementById("export-print") ?? document.body.appendChild(Object.assign(document.createElement("div"), { id: "export-print" }));
+  el.innerHTML = html;
+  const old = document.title;
+  document.title = title;
+  document.body.classList.add("export-print");
+  addEventListener("afterprint", () => { document.title = old; document.body.classList.remove("export-print"); el.innerHTML = ""; }, { once: true });
+  print();
+}
+const block = (text) => text.split("\n").map((l, i) => { const m = l.match(/^(LATE ENTRY [^:]+|[A-Z][\w ']{1,30}): ([\s\S]*)$/); return i === 0 ? `<h2>${esc(l)}</h2>` : m ? `<p><b>${esc(m[1])}:</b> ${esc(m[2])}</p>` : `<p>${esc(l)}</p>`; }).join("");
+const sheetHead = (r, title, sub) => `<h1>${esc(title)}</h1><p class="muted">${esc(sub)} · exported ${esc(nice(new Date()))} by ${esc(user().name)} · taken from the stored records; nothing was changed. Prototype: fictional residents only.</p>`;
+
+function showSummary(slot, text) {
+  slot.innerHTML = `<div class="card sum-box"><label for="sum-${slot.dataset.n ??= Math.random().toString(36).slice(2, 7)}">Summary</label><textarea id="sum-${slot.dataset.n}" readonly>${esc(text)}</textarea>
+    <div class="row"><button type="button" class="btn sm" data-copy>Copy</button><button type="button" class="btn ghost sm" data-close>Close</button></div><div class="muted" role="status"></div></div>`;
+  const ta = slot.querySelector("textarea"), st = slot.querySelector("[role=status]");
+  slot.querySelector("[data-copy]").onclick = async () => {
+    try { await navigator.clipboard.writeText(ta.value); st.textContent = "Copied."; }
+    catch { ta.focus(); ta.select(); st.textContent = "Selected: press Ctrl+C (or Copy on your phone) to copy."; }
+  };
+  slot.querySelector("[data-close]").onclick = () => (slot.innerHTML = "");
+  ta.focus();
+  ta.select();
+}
+export function exportOne(r, s, format, slot) {
+  const a = anon(), text = summary(r, s, a), name = `${nameFor(r, a)} - Session - ${s.date}`;
+  if (format === "summary") showSummary(slot, text);
+  if (format === "text") download(`${name}.txt`, text, "text/plain;charset=utf-8");
+  if (format === "pdf") printDoc(name, `${sheetHead(r, `${nameFor(r, a)}: session`, s.date)}<div class="ev">${block(text)}</div>`);
+  logExport(r, `Session ${s.date}`, format);
+}
+export function exportAll(r, f, format) {
+  const a = anon(), { list, from, to } = pick(r, f), name = `${nameFor(r, a)} - Sessions - ${from} to ${to}`;
+  if (!list.length) return alert("No sessions match the filters, so there is nothing to export.");
+  if (format === "text") download(`${name}.txt`, sessionsText(r, f, a), "text/plain;charset=utf-8");
+  if (format === "csv") download(`${name}.csv`, sessionsCsv(r, f, a), "text/csv;charset=utf-8");
+  if (format === "pdf") printDoc(name, `${sheetHead(r, `${nameFor(r, a)}: sessions`, `${from} to ${to} · ${list.length} session${list.length === 1 ? "" : "s"}`)}${list.map((s) => `<div class="ev">${block(summary(r, s, a))}</div>`).join("")}`);
+  logExport(r, `${list.length} sessions, ${from} to ${to}${Object.entries(f).filter(([k, v]) => v && !["from", "to"].includes(k)).map(([k, v]) => `, ${k}: ${v}`).join("")}`, format);
+}
+export const exportMenuHtml = () => `<details class="row-menu exp-menu"><summary class="btn ghost sm">${icon("download", 18)} Export</summary><div class="menu">
+  <button type="button" data-all="pdf">PDF (print)</button><button type="button" data-all="text">Text (.txt)</button><button type="button" data-all="csv">CSV for RMS / Excel</button>
+  <div class="muted" style="padding:4px 12px">Uses the filters below.</div></div></details>`;
+// Sessions tab: the Export menu (filtered list) and each row's ⋯ menu.
+export function wireExports(root, r, filter) {
+  const close = (except) => root.querySelectorAll("details.row-menu[open]").forEach((d) => d !== except && d.removeAttribute("open"));
+  root.addEventListener("toggle", (e) => e.target.open && close(e.target), true);
+  root.addEventListener("click", (e) => {
+    const all = e.target.closest("[data-all]"), one = e.target.closest("[data-exp]");
+    if (all) { close(); exportAll(r, filter(), all.dataset.all); }
+    if (one) {
+      const item = one.closest("[data-sid]"), s = sessions(r).find((x) => x.id === item.dataset.sid);
+      close();
+      exportOne(r, s, one.dataset.exp, item.querySelector(".sum-slot"));
+    }
+  });
+}
+// The session page: the same three, as buttons.
+export const exportCard = (s) => `<div class="card no-print" data-sid="${esc(s.id)}"><h2>Share or export</h2><div class="row wrap exp-btns">${EXP_BUTTONS.replace(/<button type="button"/g, '<button type="button" class="btn ghost sm"')}</div><div class="sum-slot"></div></div>`;

@@ -52,7 +52,7 @@ export function stopsFor(r, today = iso(Date.now())) {
 const STATE_WORDS = { done: "Done, proof on file", talk: "Done, talk only: add proof", current: "This week", overdue: "Catch up", upcoming: "Coming up" };
 const RESIDENT_WORDS = { done: "Done", talk: "Done", current: "This week", overdue: "Coming up", upcoming: "Coming up" };
 
-export function renderJourney(el, r, { resident = false, onMilestone } = {}) {
+export function renderJourney(el, r, { resident = false, onMilestone, photo = "" } = {}) {
   const today = iso(Date.now()), stops = stopsFor(r, today), n = stops.length;
   const first = r.name.split(" ")[0], initials = r.name.split(" ").map((p) => p[0]).join("");
   const H = PAD * 2 + (n + 1) * GAP;
@@ -142,7 +142,7 @@ export function renderJourney(el, r, { resident = false, onMilestone } = {}) {
         ${marks.map(flag).join("")}
         ${end(pts[0], "Moved in", nice(r.moveIn))}${end(pts[n + 1], "Ready to move on", "Your next home")}
         ${stops.map(node).join("")}
-        <g class="avatar-pin" transform="translate(${pts[here].x.toFixed(1)} ${(pts[here].y - 40).toFixed(1)})"><g class="bob"><path d="M0 16 -6 6H6Z" style="fill:var(--brand)"/><circle r="14" style="fill:var(--brand);stroke:var(--map-disc)" stroke-width="2.5"/><text y="4.5" text-anchor="middle" fill="#fff" font-size="11.5" font-weight="700">${esc(initials)}</text></g></g>
+        <g class="avatar-pin" transform="translate(${pts[here].x.toFixed(1)} ${(pts[here].y - 40).toFixed(1)})"><g class="bob"><path d="M0 16 -6 6H6Z" style="fill:var(--brand)"/><circle r="14" style="fill:var(--brand);stroke:var(--map-disc)" stroke-width="2.5"/>${photo ? `<clipPath id="pin-clip"><circle r="12.5"/></clipPath><image href="${esc(photo)}" x="-12.5" y="-12.5" width="25" height="25" clip-path="url(#pin-clip)" preserveAspectRatio="xMidYMid slice"><title>${esc(r.name)}</title></image>` : `<text y="4.5" text-anchor="middle" fill="#fff" font-size="11.5" font-weight="700">${esc(initials)}</text>`}</g></g>
       </svg></div>
     <ol class="stop-list" hidden>${stops.map((s) => `<li><button class="stop-row ${s.state}" data-i="${s.i}"><b>Week ${s.week}: ${esc(s.title)}</b><span>${esc(nice(s.from))} to ${esc(nice(s.to))} · ${esc((resident ? RESIDENT_WORDS : STATE_WORDS)[s.state])}</span></button></li>`).join("")}</ol>
     ${risks.length ? `<div class="muted">Trails: each coloured line is one SD-9 need. Dots on a stop show which needs it works on.</div>` : ""}

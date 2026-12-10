@@ -160,7 +160,7 @@ select{width:100%;font:15px var(--font);color:var(--ink);border:1px solid var(--
 .res{display:flex;align-items:center;gap:12px;padding:10px;border-top:1px solid var(--line);color:inherit;text-decoration:none;border-radius:8px}.res:hover{background:var(--soft)}
 .res-main{flex:1;min-width:0}.res-name{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .res-meta{display:flex;flex-direction:column;align-items:flex-end;gap:4px;font-size:12.5px;text-align:right;flex:none}
-@media (max-width:560px){.res .avatar{width:34px;height:34px;font-size:12px}.res-meta{font-size:12px}}
+@media (max-width:560px){.res-meta{font-size:12px}}
 .group-head{display:flex;align-items:center;gap:8px;padding-top:4px}
 .tbl tr.group-row td{background:var(--soft);font-weight:600;font-size:13px;color:var(--ink)}.tbl tr.group-row:hover td{background:var(--soft)}
 .line{display:block;color:inherit;text-decoration:none;border-top:1px solid var(--line);padding:10px 6px;transition:background .15s}.line:hover{background:var(--hover)}
@@ -355,10 +355,10 @@ a.btn .ico,.btn .ico{flex:none}
 
 /* ---------- Resident page: header, map strip, sessions by month, Actions tab ---------- */
 .rp-head{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}.rp-head h1{margin-bottom:4px}
-.rp-who{display:flex;align-items:center;gap:16px;min-width:0}.rp-who .avatar.lg{width:56px;height:56px;font-size:19px}
+.rp-who{display:flex;align-items:center;gap:16px;min-width:0}
 .rp-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .btn.rp-start{min-height:52px;padding:0 28px;font-size:16px;gap:10px}
-.rp-profile{display:inline-flex;align-items:center;gap:8px;min-height:42px;padding:0 10px 0 4px;border:1px solid var(--line-strong);border-radius:999px;background:var(--card);color:var(--ink);font:600 15px var(--font);cursor:pointer}
+.rp-profile{display:inline-flex;align-items:center;gap:8px;min-height:48px;padding:0 10px 0 4px;border:1px solid var(--line-strong);border-radius:999px;background:var(--card);color:var(--ink);font:600 15px var(--font);cursor:pointer}
 .rp-profile:hover{background:var(--soft)}.rp-profile .avatar.sm{width:32px;height:32px}
 .rp-profile.on{background:var(--brand-soft);border-color:var(--brand);color:var(--brand-text)}
 .rp-strip{display:flex;align-items:center;gap:12px;width:100%;min-height:48px;padding:8px 16px;border:1px solid var(--line);border-radius:var(--radius);background:var(--card);color:var(--ink);font:500 15px var(--font);text-align:left;cursor:pointer;box-shadow:var(--shadow)}
@@ -386,3 +386,28 @@ a.btn .ico,.btn .ico{flex:none}
   .sess-row{grid-template-columns:40px 1fr;padding:12px}.sr-type{display:none}.sr-tags{grid-column:2;justify-content:flex-start}
   .todo-item{grid-template-columns:1fr}.todo-acts{justify-content:flex-start}.todo-acts .btn{flex:1 1 auto}
 }
+
+/* ---------- Profile photos: same sizes with or without a photo ---------- */
+img.avatar{object-fit:cover;padding:0;border:1px solid var(--line)}
+.avatar.md{width:48px;height:48px;font-size:16px}
+.avatar.xl{width:64px;height:64px;font-size:22px}
+.avatar.xxl{width:120px;height:120px;font-size:40px}
+.me img,.mtop .me img{width:100%;height:100%;border-radius:50%;object-fit:cover}
+.pp{display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center}
+.pp-acts{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}.pp-acts .btn{gap:6px}
+.pp-confirm{display:flex;flex-direction:column;align-items:center;gap:12px;padding:16px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--raised);width:100%}
+.pp-confirm .check{text-align:left}
+.sess-item{display:flex;gap:6px;align-items:stretch}.sess-item>.sess-row{flex:1;min-width:0}
+.row-menu{position:relative}.row-menu summary{list-style:none;display:grid;place-items:center;width:48px;height:100%;min-height:48px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--card);color:var(--ink);cursor:pointer}
+.row-menu summary::-webkit-details-marker{display:none}.row-menu summary:hover{background:var(--hover)}
+.row-menu .menu{position:absolute;right:0;top:calc(100% + 4px);z-index:20;display:flex;flex-direction:column;min-width:200px;padding:6px;background:var(--card);border:1px solid var(--line-strong);border-radius:var(--radius-sm);box-shadow:var(--shadow-lg)}
+.menu button{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;border:0;border-radius:8px;background:none;color:var(--ink);font:500 15px var(--font);text-align:left;cursor:pointer}.menu button:hover{background:var(--hover)}
+.sum-box{display:flex;flex-direction:column;gap:8px}.sum-box textarea{font:14px/1.5 var(--font);min-height:180px}
+#export-print{display:none}
+@media print{body.export-print>*:not(#export-print){display:none!important}body.export-print #export-print{display:block}
+  #export-print .ev{break-inside:avoid;border-top:1px solid #ccc;padding:10px 0}#export-print pre{white-space:pre-wrap;font:12px/1.5 var(--font);margin:0}}
+@media (max-width:767px){.rp-who .avatar.xl{width:56px;height:56px;font-size:19px}}
+.row-menu summary.btn{width:auto;height:auto;min-height:48px;display:inline-flex;gap:6px;border-color:var(--line-strong)}
+.sess-item{flex-wrap:wrap}.sum-slot{flex-basis:100%}.sum-slot:empty{display:none}
+/* Phones: 48px tap targets for this page's small buttons (ai.css sets .btn.sm to 32px for everything). */
+@media (max-width:767px){.rp-map-bar .btn.sm,.todo-acts .btn.sm,.todo-f .btn.sm,.exp-btns .btn.sm,.pp .btn.sm,.sum-box .btn.sm,.row-menu summary.btn.sm{min-height:48px}}
