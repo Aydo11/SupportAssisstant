@@ -13,6 +13,10 @@ import { workerAudit, summary, listFor, canOpen } from "./workeraudit.js";
 import { newResident } from "./residents.js";
 import { checkForms } from "./assessment.js";
 import { FOLDERS, withEvents } from "./public/filemeta.js";
+import { actionOp, withPlans } from "./public/todo.js";
+import { checkPhoto, currentPhoto, photoRequest } from "./public/photo.js";
+import { cleanWho } from "./public/aicore.js";
+import { deflateSync, crc32 } from "node:zlib";
 import { aiRoutes, NO_RESIDENT } from "./airoutes.js";
 
 const ROOT = fileURLToPath(new URL(".", import.meta.url));
@@ -61,6 +65,39 @@ const formFiles = (r) => {
   return [...new Map(list.map((f) => [f.name, f])).values()].map((f) => withEvents({ key: `form:${f.name}`, name: f.name, file: f.name, folder: f.kind, date: f.date, status: f.status,
     type: /\.pdf$/i.test(f.name) ? "application/pdf" : /\.png$/i.test(f.name) ? "image/png" : "image/jpeg" }, s.fileEvents));
 };
+// Profile photos: kept apart from Proofs, never overwritten (wx). The photo log is append-only (see public/photo.js).
+const PHOTO_DIR = (id) => join(ROOT, "data/uploads", id, "photo"), STAFF_DIR = join(ROOT, "data/uploads/staff");
+const photoOut = (log) => { const p = currentPhoto(log); return p ? { file: p.file, at: p.at, by: p.by, consentBy: p.consentBy, consentAt: p.consentAt } : null; };
+const savePhoto = (dir, b, by) => {
+  const bytes = Buffer.from(String(b.data ?? ""), "base64"), ext = checkPhoto(b.type, bytes), at = new Date().toISOString(), file = `${at.replace(/[:.]/g, "-")}.${ext}`;
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, file), bytes, { flag: "wx" });
+  return { op: "upload", file, type: b.type, at, by, sha256: sha256(bytes) };
+};
+const photoOp = (log, b, who, dir, needConsent) => {
+  if (who.role === "rsl") bad("The RSL role cannot change photos.");
+  if (b.op === "upload") {
+    if (needConsent && b.consent !== true) bad("Tick that the resident agreed to their photo being used in this app.");
+    const e = savePhoto(dir, b, who.name);
+    log.push(needConsent ? { ...e, consentBy: who.name, consentAt: e.at } : e);
+  } else if (b.op === "remove" || b.op === "withdraw") {
+    if (!currentPhoto(log)) bad("There is no photo to remove.");
+    log.push({ op: b.op, at: new Date().toISOString(), by: who.name });
+  } else bad("Unknown photo action.");
+  save();
+  return photoOut(log);
+};
+// Demo only: a plain generated placeholder (flat colour and a circle), never a real face.
+const placeholderPng = (rgb, size = 256) => {
+  const row = (y) => [0, ...Array.from({ length: size }, (_, x) => ((x - 128) ** 2 + (y - 110) ** 2 < 56 ** 2 || ((x - 128) ** 2 / 2 + (y - 260) ** 2 < 110 ** 2) ? [255, 255, 255] : rgb)).flat()];
+  const chunk = (t, d) => { const len = Buffer.alloc(4), c = Buffer.alloc(4), body = Buffer.concat([Buffer.from(t), d]); len.writeUInt32BE(d.length); c.writeUInt32BE(crc32(body)); return Buffer.concat([len, body, c]); };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(size, 0); ihdr.writeUInt32BE(size, 4); ihdr[8] = 8; ihdr[9] = 2;
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", ihdr), chunk("IDAT", deflateSync(Buffer.from(Array.from({ length: size }, (_, y) => row(y)).flat()))), chunk("IEND", Buffer.alloc(0))]);
+};
+if (MOCK && residents[0] && !state(residents[0].id).photoLog) {
+  state(residents[0].id).photoLog = [{ ...savePhoto(PHOTO_DIR(residents[0].id), { type: "image/png", data: placeholderPng([47, 158, 128]).toString("base64") }, "Demo data"), consentBy: "Demo data", consentAt: new Date().toISOString() }];
+  save();
+}
 const weeksIn = (r) => Math.max(1, Math.ceil((Date.now() - Date.parse(r.moveIn)) / 6048e5));
 const context = (r) => {
   const s = state(r.id);
@@ -83,7 +120,7 @@ const weeksOf = (url) => Number(url.searchParams.get("weeks")) || 8;
 const dailyTick = () => { if (tick((store.dayAudits ??= []), people(), new Date(), CLOSE).length) save(); };
 
 const routes = {
-  "GET /api/residents": () => residents.map((r) => ({ ...r, weeksIn: weeksIn(r), ...state(r.id), notes: allNotes(r), proofs: allProofs(r), files: formFiles(r) })),
+  "GET /api/residents": () => residents.map((r) => ({ ...r, weeksIn: weeksIn(r), ...state(r.id), risks: withPlans(r.risks, state(r.id).riskPlans), photo: photoOut(state(r.id).photoLog), photoLog: undefined, notes: allNotes(r), proofs: allProofs(r), files: formFiles(r) })),
   // A visit that did not happen. Recorded by the worker, no AI.
   "POST /api/missed": (r, b) => {
     const date = String(b.date || ""), worker = String(b.worker || "").trim(), reason = String(b.reason || "").trim();
@@ -92,6 +129,27 @@ const routes = {
     state(r.id).notes.push({ date, created: todayIso(), createdAt: new Date().toISOString(), worker, contact: "Missed", title: "Missed visit", text: `Missed visit: ${reason}` });
     save();
     return { ok: true };
+  },
+  // Profile photo: upload (needs the resident's consent), replace (the old file stays), remove or withdraw consent (hides it).
+  "POST /api/photo": (r, b) => photoOp((state(r.id).photoLog ??= []), b, cleanWho(b.who), PHOTO_DIR(r.id), true),
+  // Staff set their own avatar in Settings: the same, without the consent step.
+  "POST /api/staff-photo": (_, b) => { const who = cleanWho(b.who); return photoOp(((store._staffPhotos ??= {})[who.name] ??= []), b, who, join(STAFF_DIR, who.name.replace(/[^\w-]+/g, "_")), false); },
+  "GET /api/staff-photos": () => Object.fromEntries(Object.entries(store._staffPhotos ?? {}).map(([n, log]) => [n, photoOut(log)?.file]).filter(([, f]) => f)),
+  // Exports are built in the browser from the stored records; each one is logged here (append-only), nothing else changes.
+  "POST /api/export-log": (r, b) => {
+    const who = cleanWho(b.who), format = String(b.format ?? "");
+    if (!["summary", "text", "pdf", "csv"].includes(format)) bad("Unknown export format.");
+    (store._aiLog ??= []).push({ at: new Date().toISOString(), who: who.name, role: who.role, action: "export", what: `${r.name}: ${String(b.what ?? "").slice(0, 200)}`, outcome: format, residentId: r.id });
+    save();
+    return { ok: true };
+  },
+  // Actions for the resident's to-do list: add, done, drop (needs a reason), or add a risk plan. Append-only, with who and when.
+  "POST /api/actions": (r, b) => {
+    if (b.op === "plan" && !r.risks.some((k) => k.name === b.risk)) bad("That risk is not on this resident's SD-9.");
+    if (b.op === "plan" && b.file && !allProofs(r).some((p) => p.key === b.file)) bad("That file is not on this resident's file.");
+    const out = actionOp(state(r.id), b);
+    save();
+    return out;
   },
   // Corrections never change the original note: they are added as a LATE ENTRY with today's date, the author and the reason.
   "POST /api/late-entry": (r, b) => {
@@ -320,6 +378,16 @@ createServer(async (req, res) => {
       if (!p) return send(404, "Not found", "text/plain");
       return send(200, readFileSync(join(PROOF_DIR(r.id), p.file)), p.type);
     }
+    if (req.method === "GET" && (url.pathname === "/api/photo" || url.pathname === "/api/staff-photo")) {
+      // shortcut: the role comes from the browser (as=), like the rest of the prototype; check the signed-in role once sign-in exists.
+      const q = Object.fromEntries(url.searchParams), staff = url.pathname === "/api/staff-photo";
+      const log = staff ? store._staffPhotos?.[q.name] : residents.some((x) => x.id === q.id) && state(q.id).photoLog;
+      const ans = photoRequest(log || [], staff ? { ...q, as: "worker" } : q);
+      if (ans.status !== 200) return send(ans.status, ans.status === 403 ? "Photos are not shown to this role." : "Not found", "text/plain");
+      const dir = staff ? join(STAFF_DIR, q.name.replace(/[^\w-]+/g, "_")) : PHOTO_DIR(q.id);
+      res.writeHead(200, { "content-type": ans.photo.type, "cache-control": "private, max-age=86400" }); // the file name changes on every upload
+      return res.end(readFileSync(join(dir, ans.photo.file)));
+    }
     if (url.pathname === "/api/form-file") {
       const r = residents.find((x) => x.id === url.searchParams.get("id"));
       const f = r && formFiles(r).find((x) => x.file === url.searchParams.get("file")); // only names on record, so no path tricks
@@ -333,11 +401,11 @@ createServer(async (req, res) => {
       let body = {};
       if (req.method === "POST") {
         let raw = "";
-        for await (const chunk of req) { raw += chunk; if (raw.length > (url.pathname === "/api/forms" ? 42e6 : url.pathname === "/api/proofs" ? 14e6 : url.pathname === "/api/supportlog" ? 6e6 : 1e6)) return send(413, { error: "Too large" }); }
+        for await (const chunk of req) { raw += chunk; if (raw.length > (url.pathname === "/api/forms" ? 42e6 : /photo$/.test(url.pathname) ? 7.2e6 : url.pathname === "/api/proofs" ? 14e6 : url.pathname === "/api/supportlog" ? 6e6 : 1e6)) return send(413, { error: "Too large" }); }
         body = raw ? JSON.parse(raw) : {};
       }
       const resident = residents.find((r) => r.id === body.id);
-      if (req.method === "POST" && !resident && !["/api/residents", "/api/day/run", "/api/worker/signoff"].includes(url.pathname) && !NO_RESIDENT.has(url.pathname)) return send(404, { error: "Unknown resident" });
+      if (req.method === "POST" && !resident && !["/api/residents", "/api/day/run", "/api/worker/signoff", "/api/staff-photo"].includes(url.pathname) && !NO_RESIDENT.has(url.pathname)) return send(404, { error: "Unknown resident" });
       return send(200, await handler(resident, body, url));
     }
     const file = normalize(join(ROOT, "public", url.pathname === "/" ? "index.html" : url.pathname));
