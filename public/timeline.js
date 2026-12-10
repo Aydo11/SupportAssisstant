@@ -63,7 +63,7 @@ export function filterRows(rows, f) {
 export function openItems(r) {
   const last = sessions(r).filter((s) => s.type !== "Missed").at(-1);
   if (!last) return [];
-  return [...last.nextSteps.map((x) => ({ ...x, from: last.date })), ...last.actions.filter((a) => a.status === "pending").map((a) => ({ text: a.text, due: a.when || "", from: last.date }))];
+  return [...last.nextSteps.map((x) => ({ ...x, from: last.date })), ...last.actions.filter((a) => a.status === "pending").map((a) => ({ text: a.text, due: "", from: last.date }))]; // an action's "when" is when it was recorded, not a due date
 }
 
 const addMonths = (d, m) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCMonth(x.getUTCMonth() + m); return x.toISOString().slice(0, 10); };
@@ -87,6 +87,18 @@ export function alerts(r, today) {
   for (const k of r.risks.filter((k) => k.score >= 5 && !month.some((s) => s.risk === k.name)))
     out.push({ kind: "Risk not worked on", text: `${k.name} (${k.score}/10): no session on it in the last 30 days` });
   return out;
+}
+
+// Sidebar group for a resident, first match wins:
+// Needs attention: no contact for over 7 days (or ever), an overdue action, or a RED audit.
+// Due today: weekly contact falls due today (last contact 7 days ago), or an agreed step is due today.
+// This week: everyone else.
+export function groupFor(r, today) {
+  const last = sessions(r).filter((s) => s.type !== "Missed").map((s) => s.date).sort().at(-1);
+  const since = last ? days(last, today) : Infinity, open = openItems(r);
+  if (since > 7 || r.audit?.rag === "RED" || open.some((x) => x.due && x.due < today)) return "attention";
+  if (since === 7 || open.some((x) => x.due === today)) return "today";
+  return "week";
 }
 
 // Expected: one contact a week from move-in. Done: contacts recorded (missed visits do not count).

@@ -163,7 +163,7 @@ export function renderJourney(el, r, { resident = false, onMilestone } = {}) {
       ${s.words.length ? `<div class="label">${esc(first)}'s own words</div>${s.words.map((w) => `<blockquote>${esc(w)}</blockquote>`).join("")}` : ""}
       <div class="label">Proof</div><div>${s.proofs.length ? s.proofs.map(esc).join("<br>") : `<span class="warn-text">No proof yet. Proof to save: ${esc(s.proof)}</span>`}</div>
       ${s.next ? `<div class="label">Next step</div><div>${esc(s.next)}</div>` : ""}
-      <div class="actions"><a class="btn" href="#/prep/${r.id}">Get ready</a><a class="btn ghost" href="#/person/${r.id}/proofs">Add proof</a></div>`}</div>`;
+      <div class="actions"><a class="btn" href="#/prep/${r.id}">Get ready</a><a class="btn ghost" href="#/residents/${r.id}/files">Add proof</a></div>`}</div>`;
     sheet.hidden = false;
     requestAnimationFrame(() => sheet.classList.add("open"));
     sheet.querySelector("#sheet-h").focus();

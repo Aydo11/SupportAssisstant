@@ -1,0 +1,106 @@
+// App shell: icon rail, resident sidebar and phone tab bar. Which items show depends on the role picked in Settings.
+import { groupFor } from "/timeline.js";
+
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const initials = (n) => n.split(" ").map((p) => p[0]).join("").slice(0, 2);
+
+// Line icons, 24px grid, 2px stroke.
+const P = {
+  home: '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+  today: '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+  residents: '<circle cx="9" cy="8" r="4"/><path d="M2 21v-1a6 6 0 0 1 12 0v1M16 3.5a4 4 0 0 1 0 8M22 21v-1a6 6 0 0 0-4-5.6"/>',
+  files: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  audits: '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2M9 14l2 2 4-4"/>',
+  dashboard: '<path d="M3 3v18h18M8 17v-5M13 17V8M18 17v-9"/>',
+  settings: '<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>',
+  add: '<path d="M12 5v14M5 12h14"/>',
+  menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+  panel: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M15 3v18"/>',
+  close: '<path d="M18 6 6 18M6 6l12 12"/>',
+  back: '<path d="m15 18-6-6 6-6"/>',
+  upload: '<path d="M12 15V3M7 8l5-5 5 5M5 21h14"/>',
+  play: '<path d="M7 4v16l13-8z"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
+};
+export const icon = (name, size = 22) => `<svg class="ico" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name]}</svg>`;
+
+const ITEMS = {
+  home: { label: "Home", href: "#/today" },
+  residents: { label: "Residents", href: "#/residents" },
+  files: { label: "Files", href: "#/files" },
+  audits: { label: "Audits", href: "#/audits" },
+  dashboard: { label: "Dashboard", href: "#/dashboard" },
+  add: { label: "Add", href: "#/add" },
+};
+// rail: laptop icons; tabs: phone bottom bar (4 items, "add" is the raised button); start: where "#/" lands.
+export const ROLES = {
+  worker: { label: "Support worker", rail: ["home", "residents", "files"], tabs: ["home", "residents", "add", "files"], start: "#/today" },
+  manager: { label: "Team manager", rail: ["home", "residents", "files", "audits", "dashboard"], tabs: ["dashboard", "residents", "audits", "files"], start: "#/dashboard" },
+  auditor: { label: "Internal auditor", rail: ["residents", "files", "audits", "dashboard"], tabs: ["audits", "residents", "files", "dashboard"], start: "#/audits" },
+  agent: { label: "Managing agent", rail: ["residents", "audits", "dashboard"], tabs: ["dashboard", "residents", "audits"], start: "#/dashboard" },
+  rsl: { label: "RSL", rail: ["audits", "dashboard"], tabs: ["dashboard", "audits"], start: "#/dashboard" },
+  admin: { label: "Admin", rail: ["home", "residents", "files", "audits", "dashboard"], tabs: ["home", "residents", "add", "dashboard"], start: "#/dashboard" },
+};
+// shortcut: the role is picked in Settings and kept in this browser; real sign-in and permissions come with the roles stage.
+export const user = () => ({ role: "manager", name: "Jo Bloggs", ...JSON.parse(localStorage.getItem("user") || "{}") });
+export const setUser = (u) => localStorage.setItem("user", JSON.stringify(u));
+export const canAdd = () => ["worker", "manager", "admin"].includes(user().role);
+
+const GROUPS = { today: "Due today", week: "This week", attention: "Needs attention" };
+const RAG_WORD = { GREEN: "Green", AMBER: "Amber", RED: "Red" };
+const sideOpen = JSON.parse(localStorage.getItem("sideGroups") || '{"today":true,"week":true,"attention":true}');
+let sideQuery = "";
+
+export function counts(residents, today) {
+  const g = { today: 0, week: 0, attention: 0 };
+  for (const r of residents) g[groupFor(r, today)]++;
+  return { ...g, red: residents.filter((r) => r.audit?.rag === "RED").length };
+}
+
+export function renderShell(residents, here, current, today) {
+  const u = user(), role = ROLES[u.role] ?? ROLES.manager, c = counts(residents, today);
+  const mine = u.role === "worker" ? counts(residents.filter((r) => r.worker === u.name), today) : c; // Today shows only a worker's own residents
+  const badge = { home: mine.today + mine.attention, residents: c.attention, audits: c.red };
+  const active = (k) => here === k;
+  const railLink = (k) => `<a href="${ITEMS[k].href}" class="rail-i${active(k) ? " on" : ""}" aria-label="${ITEMS[k].label}${badge[k] ? `, ${badge[k]} need attention` : ""}" data-tip="${ITEMS[k].label}"${active(k) ? ' aria-current="page"' : ""}>${icon(k === "home" ? "today" : k)}${badge[k] ? `<b class="badge">${badge[k]}</b>` : ""}</a>`;
+  document.querySelector(".rail").innerHTML = `<button class="rail-i drawer-btn" aria-label="Show residents list" data-tip="Residents list" aria-expanded="false">${icon("menu")}</button>
+    <a href="#/" class="rail-logo" aria-label="Support Assistant, home" data-tip="Support Assistant"><svg width="34" height="34" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="10" fill="#0b5f73"/><path d="M8 16.5l8-7 8 7" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M11 15v8h10v-8" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><circle cx="16" cy="19" r="1.8" fill="#e8a33d"/></svg></a>
+    <div class="rail-sep"></div>${role.rail.map(railLink).join("")}
+    <div class="rail-end"><a href="#/settings" class="rail-i${active("settings") ? " on" : ""}" aria-label="Settings" data-tip="Settings">${icon("settings")}</a>
+      <a href="#/settings" class="me" aria-label="${esc(u.name)}, ${role.label}" data-tip="${esc(u.name)} · ${role.label}"><span>${esc(initials(u.name))}</span><i>${esc(role.label.split(" ").map((w) => w[0]).join(""))}</i></a></div>`;
+
+  const showSide = role.rail.includes("residents");
+  document.body.classList.toggle("no-side", !showSide);
+  if (showSide) drawSide(residents, current, today);
+
+  document.querySelector(".tabbar").innerHTML = role.tabs.map((k) => k === "add"
+    ? (canAdd() ? `<a href="#/add" class="tab-add" aria-label="Add resident">${icon("add", 26)}</a>` : "")
+    : `<a href="${ITEMS[k].href}"${active(k) ? ' aria-current="page"' : ""}>${icon(k === "home" ? "today" : k)}<span>${k === "home" ? "Today" : ITEMS[k].label}</span>${badge[k] ? `<b class="badge">${badge[k]}</b>` : ""}</a>`).join("");
+  document.querySelector(".mtop .me").innerHTML = `<span>${esc(initials(u.name))}</span>`;
+}
+
+function drawSide(residents, current, today) {
+  const side = document.querySelector(".side");
+  const q = sideQuery.trim().toLowerCase();
+  const list = residents.filter((r) => !q || `${r.name} ${r.room}`.toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name));
+  const by = { today: [], week: [], attention: [] };
+  for (const r of list) by[groupFor(r, today)].push(r);
+  const row = (r) => `<a href="#/residents/${r.id}" class="side-row${r.id === current ? " on" : ""}"${r.id === current ? ' aria-current="page"' : ""}>
+    <span class="avatar sm">${esc(initials(r.name))}</span><span class="side-name"><b>${esc(r.name)}</b><span>${esc(r.room.split(",")[0])}</span></span>
+    ${r.audit ? `<span class="dot ${r.audit.rag}" title="Audit ${RAG_WORD[r.audit.rag]}"><span class="sr">Audit ${RAG_WORD[r.audit.rag]}</span></span>` : ""}</a>`;
+  side.innerHTML = `<div class="side-top"><label class="sr" for="side-q">Search residents</label><input id="side-q" type="search" placeholder="Search residents" value="${esc(sideQuery)}" autocomplete="off"></div>
+    <div class="side-list">${["attention", "today", "week"].map((k) => `<details data-g="${k}"${sideOpen[k] || q ? " open" : ""}><summary><span>${GROUPS[k]}</span><span class="count">${by[k].length}</span></summary>${by[k].map(row).join("") || `<div class="side-empty">None</div>`}</details>`).join("")}</div>
+    ${canAdd() ? `<a class="btn ghost side-add" href="#/add">+ Add resident</a>` : ""}`;
+  const input = side.querySelector("#side-q");
+  input.oninput = () => { sideQuery = input.value; drawSide(residents, current, today); const i = document.querySelector("#side-q"); i.focus(); i.setSelectionRange(i.value.length, i.value.length); };
+  side.querySelectorAll("details").forEach((d) => (d.ontoggle = () => { if (q) return; sideOpen[d.dataset.g] = d.open; localStorage.setItem("sideGroups", JSON.stringify(sideOpen)); }));
+}
+
+// Tablet: the residents list slides in as a drawer.
+document.addEventListener("click", (e) => {
+  const btn = e.target.closest(".drawer-btn, .mtop .menu");
+  if (btn) { const open = document.body.classList.toggle("drawer"); document.querySelectorAll(".drawer-btn, .mtop .menu").forEach((b) => b.setAttribute("aria-expanded", open)); if (open) document.querySelector("#side-q")?.focus(); return; }
+  if (document.body.classList.contains("drawer") && (e.target.closest(".side-row") || e.target.classList.contains("scrim"))) document.body.classList.remove("drawer");
+  if (e.target.classList.contains("scrim")) document.body.classList.remove("sheet-open");
+});
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") document.body.classList.remove("drawer", "sheet-open"); });

@@ -1,7 +1,8 @@
 // Single-page app: Dashboard, Residents, profile (forms → roadmap) → get ready → session → check and sign.
 import { battery, quarters } from "/plan.js";
 import { renderJourney, journeyScale, stopsFor } from "/journey.js";
-import { sessions, timeline, filterRows, alerts, openItems, workerStats, OUTCOMES } from "/timeline.js";
+import { sessions, timeline, filterRows, alerts, openItems, workerStats, groupFor, OUTCOMES } from "/timeline.js";
+import { renderShell, icon, user, setUser, ROLES, canAdd } from "/shell.js";
 const app = document.getElementById("app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const initials = (n) => n.split(" ").map((p) => p[0]).join("");
@@ -17,6 +18,7 @@ const load = async () => (residents = await api("/api/residents"));
 const find = (id) => residents.find((r) => r.id === id);
 
 function busy(title, lines) {
+  app.dataset.view = "";
   app.innerHTML = `<div class="card"><div class="row"><div class="spin"></div><div><h2>${esc(title)}</h2><div class="muted">${esc(lines)}</div></div></div>
   <div class="bar" style="width:70%"></div><div class="bar" style="width:92%"></div><div class="bar" style="width:55%"></div></div>`;
 }
@@ -25,7 +27,7 @@ function fail(e) { app.insertAdjacentHTML("afterbegin", `<div class="alert" role
 const nice = (d) => new Date(d).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
 const first = (r) => r.name.split(" ")[0];
 const btn = (href, text, ghost) => `<a class="btn${ghost ? " ghost" : ""}" href="${href}">${esc(text)}</a>`;
-const back = (r) => `<a class="back no-print" href="#/person/${r.id}">← ${esc(r.name)}</a>`;
+const back = (r) => `<a class="back no-print" href="#/residents/${r.id}">← ${esc(r.name)}</a>`;
 const rag = (x, extra = "") => (x ? `<span class="pill ${x}">${x}${extra}</span>` : "");
 const empty = (text, action = "") => `<div class="card empty"><div class="muted">${esc(text)}</div>${action}</div>`;
 const nextStep = (n) => n.text.match(/Next step:?\s*(.*)$/i)?.[1] ?? "";
@@ -72,7 +74,7 @@ async function addResident() {
     if (missing) return missing.focus(), form.insertAdjacentHTML("beforebegin", `<div class="alert error" role="alert">Fill in "${esc(missing.labels[0].textContent)}".</div>`);
     try {
       const { id } = await api("/api/residents", Object.fromEntries(new FormData(form)));
-      location.hash = `#/person/${id}`;
+      location.hash = `#/residents/${id}`;
     } catch (err) { form.insertAdjacentHTML("beforebegin", `<div class="alert error" role="alert">${esc(err.message)}</div>`); window.scrollTo(0, 0); }
   };
 }
@@ -83,7 +85,7 @@ const SORTS = { name: "Name A–Z", room: "Room", due: "Longest since last note"
 const daysSince = (d) => Math.floor((Date.now() - Date.parse(d)) / 864e5);
 const resRow = (r) => {
   const last = r.notes.at(-1), d = last ? daysSince(last.date) : null;
-  return `<a class="res" href="#/person/${r.id}"><div class="avatar">${esc(initials(r.name))}</div>
+  return `<a class="res" href="#/residents/${r.id}"><div class="avatar">${esc(initials(r.name))}</div>
     <div class="res-main"><div class="res-name">${esc(r.name)}</div><div class="muted">${esc(r.room.split(",")[0])} · ${esc(r.worker)}</div></div>
     <div class="res-meta"><span class="${d === null || d > 7 ? "bad" : "muted"}">${d === null ? "No notes" : d === 0 ? "Note today" : `Last note ${d} day${d > 1 ? "s" : ""} ago`}</span>${r.audit ? rag(r.audit.rag, ` ${r.audit.total}/20`) : ""}</div></a>`;
 };
@@ -159,18 +161,18 @@ function formsPanel(r) {
   <div class="card"><h2>History</h2>${(r.assessments ?? []).length ? `<table class="tbl"><tr><th>Date</th><th>Forms</th><th>Risks</th><th>Goals</th><th>Problems</th></tr>${[...r.assessments].reverse().map((a) => `<tr><td>${esc(nice(a.date))}</td><td>${a.files.map((f) => esc(f.kind)).join(", ")}</td><td>${a.risks.length}</td><td>${a.goals.length}</td><td>${a.problems}</td></tr>`).join("")}</table>` : `<div class="muted">No forms uploaded yet. The risks on file came from the move-in details.</div>`}</div>`;
 }
 function formsWire(r) {
-  const go = async (body) => { try { await api("/api/forms/confirm", { id: r.id, ...body }); person(r.id, body.discard ? "forms" : "roadmap"); } catch (e) { fail(e); } };
+  const go = async (body) => { try { await api("/api/forms/confirm", { id: r.id, ...body }); person(r.id, body.discard ? "files" : "sessions"); } catch (e) { fail(e); } };
   app.querySelector("#use")?.addEventListener("click", () => go({}));
   app.querySelector("#discard")?.addEventListener("click", () => go({ discard: true }));
   app.querySelector("#read")?.addEventListener("click", async () => {
-    const picked = [...app.querySelectorAll("input[type=file]")].filter((i) => i.files[0]);
+    const picked = [...app.querySelectorAll("input[type=file][data-kind]")].filter((i) => i.files[0]);
     if (!picked.length) return fail(new Error("Choose at least one form to upload."));
     const big = picked.find((i) => i.files[0].size > 10e6);
     if (big) return fail(new Error(`${big.files[0].name} is over 10 MB.`));
     const files = await Promise.all(picked.map(async (i) => ({ kind: i.dataset.kind, name: i.files[0].name, type: i.files[0].type, data: await readFile(i.files[0]) })));
     busy("Reading the forms", "Finding each risk score, plan and goal, then checking them");
-    try { await api("/api/forms", { id: r.id, files }); } catch (e) { await person(r.id, "forms"); return fail(e); }
-    person(r.id, "forms");
+    try { await api("/api/forms", { id: r.id, files }); } catch (e) { await person(r.id, "files"); return fail(e); }
+    person(r.id, "files");
   });
 }
 
@@ -219,7 +221,7 @@ function sessionsWire(r) {
   $("#miss-open").onclick = () => { $("#miss").hidden = !$("#miss").hidden; $("#m-why").focus(); };
   $("#miss").onsubmit = async (e) => {
     e.preventDefault();
-    try { await api("/api/missed", { id: r.id, date: $("#m-date").value, worker: $("#m-who").value, reason: $("#m-why").value }); person(r.id, "notes"); } catch (err) { fail(err); }
+    try { await api("/api/missed", { id: r.id, date: $("#m-date").value, worker: $("#m-who").value, reason: $("#m-why").value }); person(r.id, "sessions"); } catch (err) { fail(err); }
   };
   draw();
 }
@@ -237,7 +239,7 @@ const proofForm = (r, noteId = "") => `<form class="card" id="proof-form"><h2>Ad
   <input type="hidden" id="pf-note" value="${esc(noteId)}">
   <div class="muted">Do not upload passwords, logins, bank card numbers or ID that is not needed. The server stamps the date, time and your name, and keeps a fingerprint so any later change shows.</div>
   <button class="btn" id="pf-go" disabled>Upload</button></form>`;
-function proofWire(r, after = () => person(r.id, "proofs")) {
+function proofWire(r, after = () => person(r.id, "files")) {
   const $ = (s) => app.querySelector(s);
   let files = [];
   const show = () => { $("#pf-list").innerHTML = files.map((f, i) => `<div class="upl" data-i="${i}"><span>${esc(f.name)}</span><span class="muted" data-st>${(f.size / 1e6).toFixed(1)} MB</span></div>`).join(""); $("#pf-go").disabled = !files.length; };
@@ -269,10 +271,10 @@ function proofWire(r, after = () => person(r.id, "proofs")) {
 async function visit(id, noteId) {
   await load();
   const r = find(id), s = r && sessions(r).find((x) => x.id === noteId);
-  if (!s) return (location.hash = r ? `#/person/${id}/notes` : "#/");
+  if (!s) return (location.hash = r ? `#/residents/${id}/sessions` : "#/");
   const k = r.risks.find((x) => x.name === s.risk), stop = r.roadmap && stopsFor(r).find((x) => x.from <= s.date && s.date <= x.to);
   const statusPill = { done: "GREEN", pending: "soft", failed: "RED" };
-  app.innerHTML = `<a class="back" href="#/person/${id}/notes">← ${esc(r.name)}: sessions</a>
+  app.innerHTML = `<a class="back" href="#/residents/${id}/sessions">← ${esc(r.name)}: sessions</a>
   <div class="card"><div class="row between"><div><div class="label">${esc(nice(s.date))}${s.start ? ` · ${esc(s.start)}–${esc(s.end)}` : ""}</div><h1>${esc(s.title)}</h1></div>${outPill(s.outcome)}</div>
     <dl class="dl"><dt>Type</dt><dd>${esc(s.type)}</dd><dt>Worker</dt><dd>${esc(s.worker)}</dd>${s.location ? `<dt>Location</dt><dd>${esc(s.location)}</dd>` : ""}${s.interpreter ? `<dt>Interpreter</dt><dd>${esc(s.interpreter)}</dd>` : ""}
       <dt>Goal or risk</dt><dd>${s.risk ? `${esc(s.risk)}${k ? ` · now ${k.score}/10 ${batt(k.score)}` : ""}` : "Not linked"}</dd>${stop ? `<dt>Roadmap stop</dt><dd>Week ${stop.week}: ${esc(stop.title)}</dd>` : ""}</dl></div>
@@ -302,7 +304,7 @@ async function evidence(id) {
   const r = find(id), today = isoToday(), list = sessions(r).sort((a, b) => a.date.localeCompare(b.date));
   const qs = quarters(r.moveIn, today).map((q) => { const inQ = list.filter((s) => s.date >= q.start && s.date <= q.end); return { ...q, meet: inQ.filter((s) => s.type === "Face to face" || s.type === "Video").length, calls: inQ.filter((s) => s.type === "Phone").length, missed: inQ.filter((s) => s.type === "Missed").length }; });
   const won = list.filter((s) => s.outcome === "Outcome achieved");
-  app.innerHTML = `<div class="row between no-print"><a class="back" href="#/person/${id}/notes">← ${esc(r.name)}: sessions</a><button class="btn" id="pdf">Save as PDF</button></div>
+  app.innerHTML = `<div class="row between no-print"><a class="back" href="#/residents/${id}/sessions">← ${esc(r.name)}: sessions</a><button class="btn" id="pdf">Save as PDF</button></div>
   <div class="card"><div class="label">Evidence pack · ${esc(nice(today))}</div><h1>${esc(r.name)}</h1><div class="muted">${esc(r.room)} · key worker ${esc(r.worker)} · moved in ${esc(nice(r.moveIn))} · fictional prototype data</div>
     <table class="tbl"><tr><th>Quarter</th><th>Dates</th><th>Meetings</th><th>Calls</th><th>Missed</th></tr>${qs.map((q) => `<tr><td>Q${q.q}</td><td>${esc(nice(q.start))} to ${esc(nice(q.end))}</td><td>${q.meet}</td><td>${q.calls}</td><td>${q.missed}</td></tr>`).join("")}</table></div>
   <div class="card"><h2>Outcomes achieved (${won.length})</h2>${won.map((s) => `<div>• ${esc(nice(s.date))}: ${esc(s.outcomeText || s.title)} <span class="muted">(${s.proofs.length ? s.proofs.map((p) => esc(p.name)).join(", ") : esc(s.proof || "proof noted")})</span></div>`).join("") || `<div class="muted">None with proof yet.</div>`}</div>
@@ -317,44 +319,66 @@ async function evidence(id) {
   };
 }
 
-const TABS = { overview: "Overview", forms: "Forms", notes: "Sessions", roadmap: "Roadmap", proofs: "Proofs", audit: "Audit" };
+// ---------- Resident page: header, journey map on top, four tabs; profile summary in the side panel ----------
+const TABS = { sessions: "Sessions", notes: "Notes", files: "Files", audit: "Audit" };
 const level = (s) => (s >= 7 ? "hi" : s >= 5 ? "mid" : "lo");
 const planGaps = (r) => (r.roadmap.gaps.length ? `<div class="card warn"><div class="label">To check with your manager</div>${r.roadmap.gaps.map((g) => `<div>${esc(g)}</div>`).join("")}<div class="muted">The weekly stops are suggestions to agree with ${esc(first(r))}. Check them against the original risk assessment.</div></div>` : "");
 const PANELS = {
-  overview: (r) => `${flagCard(r)}<div class="grid">
-    <div class="card"><h2>About</h2><dl class="dl">
-      <dt>Property</dt><dd>${esc(r.property ?? "Not set")}</dd><dt>Moved in</dt><dd>${esc(nice(r.moveIn))} (week ${r.weeksIn})</dd><dt>Key worker</dt><dd>${esc(r.worker)}</dd>
-      <dt>Referral</dt><dd>${esc(r.tenancy?.referral ?? "Not on file")}</dd><dt>Licence signed</dt><dd>${r.tenancy?.licenceSigned ? esc(nice(r.tenancy.licenceSigned)) : "<b>Not on file</b>"}</dd>
-      <dt>HB claim</dt><dd>${r.hbClaim ? `${esc(r.hbClaim.name)}, from ${esc(nice(r.hbClaim.from))}` : "<b>Not on file</b>"}</dd><dt>Preferences</dt><dd>${esc(r.preferences)}</dd></dl></div>
-    <div class="card"><h2>Risks (SD-9)</h2>${r.risks.map((k) => `<div><div class="row between"><span>${esc(k.name)}</span><b>${k.score}/10</b></div><div class="meter ${level(k.score)}"><div style="width:${k.score * 10}%"></div></div>
-      <div class="muted">${k.plan ? `Plan agreed ${esc(nice(k.plan))}` : k.score >= 5 ? `<b class="bad">No risk management plan</b>` : "No plan"}</div></div>`).join("")}</div></div>
-    <div class="card"><h2>Background and goals</h2><div>${esc(r.summary)}</div><div class="label">Support plan</div><div>${esc(r.documents.plan)}</div><div class="label">Needs assessment</div><div class="muted">${esc(r.documents.needs)}</div></div>`,
-  notes: sessionsPanel,
-  forms: formsPanel,
-  roadmap: (r) => `<div class="row between"><h2>Journey map</h2><a href="#/journey/${r.id}">${esc(first(r))}'s view: My journey</a></div>`
-    + (r.roadmap ? `${planGaps(r)}<div id="journey"></div>` : empty("No weekly plan yet.", btn(`#/roadmap/${r.id}`, "Build weekly plan")))
-    + journeyScale(r) + progress(r),
-  proofs: (r) => `${proofForm(r)}<div class="card"><h2>Proof on file</h2>${r.proofs.length ? [...r.proofs].reverse().map((p) => proofLine(r, p)).join("") : `<div class="muted">No proof on file.</div>`}</div>`,
+  sessions: sessionsPanel,
+  notes: (r) => (r.notes.length ? [...r.notes].reverse().map((n) => `<div class="card"><div class="row between"><div><b>${esc(nice(n.date))}</b> · ${esc(n.worker)}</div>
+    <div class="row">${n.aiAssisted ? `<span class="pill soft">AI-assisted, signed</span>` : ""}${n.created && n.created !== n.date ? `<span class="pill AMBER">Written ${esc(nice(n.created))}</span>` : ""}${rag(n.rag, n.score != null ? ` ${n.score}/20` : "")}</div></div>
+    <div>${esc(n.text)}</div>${(n.lateEntries ?? []).map((l) => `<div class="late"><b>LATE ENTRY ${esc(nice(l.date))}, ${esc(l.author)}:</b> ${esc(l.text)} <span class="muted">(${esc(l.reason)})</span></div>`).join("")}</div>`).join("") : empty("No notes yet.")),
+  files: (r) => `${proofForm(r)}<div class="card"><h2>Proof on file</h2>${r.proofs.length ? [...r.proofs].reverse().map((p) => proofLine(r, p)).join("") : `<div class="muted">No proof on file.</div>`}</div><h2>Signed forms (SD-1, SD-9, SD-11)</h2>${formsPanel(r)}`,
   audit: (r) => (r.audit ? `<div class="card banner ${r.audit.rag}"><div class="row between"><div class="label">Last audit · ${esc(nice(r.audit.today))}</div><div class="row"><div class="big">${r.audit.total}<span class="muted">/20</span></div>${rag(r.audit.rag)}</div></div>
     ${r.audit.autoRed.length ? `<div class="alert">Automatic RED: ${r.audit.autoRed.map(esc).join(" ")}</div>` : ""}<div>${esc(r.audit.summary)}</div>
     <div class="muted">${r.audit.actions.length} actions · ${r.audit.flags.length} flags · ${r.audit.gaps.reduce((s, g) => s + g.weeks, 0)} weeks with no note</div>${btn(`#/audit/${r.id}`, "Open full audit")}</div>`
     : empty("This file has not been audited yet.", btn(`#/audit/${r.id}`, "Run audit"))),
 };
+const addMonths = (d, m) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCMonth(x.getUTCMonth() + m); return x.toISOString().slice(0, 10); };
+
+// Right panel: profile summary, top risks, next step, key dates. Docked on wide screens, a sheet on smaller ones.
+const panelOpen = () => localStorage.getItem("panel") !== "closed";
+function renderPanel(r) {
+  const panel = document.getElementById("panel"), next = openItems(r), lastStep = r.notes.at(-1) && nextStep(r.notes.at(-1));
+  const review = [3, 6, 9, 12].map((m) => addMonths(r.moveIn, m)).find((d) => d >= isoToday());
+  panel.innerHTML = `<div class="row between"><h2>Profile</h2><button class="icon-btn" id="panel-close" aria-label="Close profile panel" data-tip="Close">${icon("close", 20)}</button></div>
+    ${flagCard(r)}
+    <dl class="dl"><dt>Age</dt><dd>${r.age}</dd><dt>Room</dt><dd>${esc(r.room)}</dd><dt>Moved in</dt><dd>${esc(nice(r.moveIn))} (week ${r.weeksIn})</dd><dt>Key worker</dt><dd>${esc(r.worker)}</dd>
+      <dt>Referral</dt><dd>${esc(r.tenancy?.referral ?? "Not on file")}</dd><dt>Licence</dt><dd>${r.tenancy?.licenceSigned ? esc(nice(r.tenancy.licenceSigned)) : "<b>Not on file</b>"}</dd>
+      <dt>HB claim</dt><dd>${r.hbClaim ? `${esc(r.hbClaim.name)}, from ${esc(nice(r.hbClaim.from))}` : "<b>Not on file</b>"}</dd><dt>Prefers</dt><dd>${esc(r.preferences)}</dd></dl>
+    <div class="label">Top risks (SD-9)</div>${[...r.risks].sort((a, b) => b.score - a.score).slice(0, 4).map((k) => `<div><div class="row between"><span>${esc(k.name)}</span><b>${k.score}/10</b></div><div class="meter ${level(k.score)}"><div style="width:${k.score * 10}%"></div></div>
+      <div class="muted">${k.plan ? `Plan agreed ${esc(nice(k.plan))}` : k.score >= 5 ? `<b class="bad">No risk management plan</b>` : "No plan"}</div></div>`).join("")}
+    <div class="label">Next step</div>${next.length ? next.map((x) => `<div>• ${esc(x.text)}${x.due ? ` <span class="${x.due < isoToday() ? "warn-text" : "muted"}">(${esc(nice(x.due))})</span>` : ""}</div>`).join("") : `<div>${esc(lastStep || "None agreed yet.")}</div>`}
+    <div class="label">Key dates</div><dl class="dl"><dt>Next review</dt><dd>${review ? esc(nice(review)) : "–"}</dd><dt>BCC deadline</dt><dd>${r.deadline ? esc(nice(r.deadline)) : "Not set"}</dd></dl>
+    <div class="label">Background</div><div class="muted">${esc(r.summary)}</div>
+    <a href="#/journey/${r.id}">${esc(first(r))}'s view: My journey</a>`;
+  panel.hidden = false;
+  document.body.classList.toggle("panel-open", panelOpen() && matchMedia("(min-width: 1280px)").matches);
+  panel.querySelector("#panel-close").onclick = () => { localStorage.setItem("panel", "closed"); document.body.classList.remove("panel-open", "sheet-open"); };
+}
 
 async function person(id, tab) {
   await load();
   const r = find(id);
-  if (!r) return (location.hash = "#/");
-  if (!TABS[tab]) tab = "overview";
-  app.innerHTML = `<div class="card profile"><div class="row between"><div class="row"><div class="avatar lg">${esc(initials(r.name))}</div><div><h1>${esc(r.name)}</h1><div class="muted">${r.age} · ${esc(r.room)}</div></div></div>
-    <div class="actions">${nextAction(r)}</div></div>${chips(r)}
-    ${r.notes.at(-1) && nextStep(r.notes.at(-1)) ? `<div class="next"><div class="label">Next step from last note</div>${esc(nextStep(r.notes.at(-1)))}</div>` : ""}</div>
-  <nav class="tabs" aria-label="${esc(first(r))}'s file">${Object.entries(TABS).map(([k, label]) => `<a href="#/person/${id}/${k}"${k === tab ? ' aria-current="page"' : ""}>${label}${k === "notes" ? ` <span class="count">${r.notes.length}</span>` : ""}</a>`).join("")}</nav>
-  ${PANELS[tab](r)}`;
-  if (tab === "forms") formsWire(r);
-  if (tab === "notes") sessionsWire(r);
-  if (tab === "proofs") proofWire(r);
-  if (tab === "roadmap" && r.roadmap) renderJourney(app.querySelector("#journey"), r);
+  if (!r) return (location.hash = "#/residents");
+  if (!TABS[tab]) tab = "sessions";
+  const go = r.prep ? btn(`#/session/${id}`, "Start session") : nextAction(r);
+  app.innerHTML = `<div class="res-head"><div class="row"><div class="avatar lg">${esc(initials(r.name))}</div><div><h1>${esc(r.name)}</h1>
+      <div class="row wrap">${r.audit ? rag(r.audit.rag, ` ${r.audit.total}/20`) : `<span class="pill soft">Not audited</span>`}<span class="pill soft">Week ${r.weeksIn}</span><span class="muted">${esc(r.room.split(",")[0])}</span></div></div></div>
+    <div class="actions">${r.roadmap && !r.prep ? btn(`#/prep/${id}`, "Get ready") : ""}${go.includes("Get ready") ? "" : go}<a class="btn ghost" href="#/residents/${id}/files#upload">${icon("upload", 18)} Upload proof</a>
+      <button class="icon-btn" id="panel-open" aria-label="Show profile panel" data-tip="Profile">${icon("panel", 20)}</button></div></div>
+  <section class="map-top" aria-label="Journey map">${r.roadmap ? `<div id="journey"></div><details class="card progress-more"><summary>Plan and progress details</summary>${planGaps(r)}${journeyScale(r)}${progress(r)}</details>` : empty("No weekly plan yet. Build one to see the journey map.", btn(`#/roadmap/${id}`, "Build weekly plan"))}</section>
+  <nav class="tabs" aria-label="${esc(first(r))}'s file">${Object.entries(TABS).map(([k, label]) => `<a href="#/residents/${id}/${k}"${k === tab ? ' aria-current="page"' : ""}>${label}${k === "sessions" ? ` <span class="count">${r.notes.length}</span>` : ""}</a>`).join("")}</nav>
+  <div id="tab-body" class="stack">${PANELS[tab](r)}</div>`;
+  renderPanel(r);
+  app.querySelector("#panel-open").onclick = () => {
+    localStorage.setItem("panel", "open");
+    document.body.classList.add(matchMedia("(min-width: 1280px)").matches ? "panel-open" : "sheet-open");
+    document.querySelector("#panel-close").focus();
+  };
+  if (tab === "files") { formsWire(r); proofWire(r); if (location.hash.endsWith("#upload")) app.querySelector("#proof-form").scrollIntoView(); }
+  if (tab === "sessions") sessionsWire(r);
+  if (r.roadmap) renderJourney(app.querySelector("#journey"), r);
 }
 
 // ---------- Roadmap ----------
@@ -369,11 +393,11 @@ async function roadmap(id) {
     app.querySelectorAll(".seg button").forEach((b) => (b.onclick = () => { weeks = +b.dataset.n; app.querySelectorAll(".seg button").forEach((x) => x.setAttribute("aria-pressed", x === b)); }));
     app.querySelector("#go").onclick = async () => {
       busy("Building roadmap", "Reading risk scores, putting the highest first, writing an outcome for each week");
-      try { await api("/api/plan", { id, weeks }); location.hash = `#/person/${id}/roadmap`; } catch (e) { roadmap(id).then(() => fail(e)); }
+      try { await api("/api/plan", { id, weeks }); location.hash = `#/residents/${id}`; } catch (e) { roadmap(id).then(() => fail(e)); }
     };
     return;
   }
-  location.replace(`#/person/${id}/roadmap`);
+  location.replace(`#/residents/${id}`);
 }
 
 // ---------- My journey: the resident's own view. Plain words, large text, no scores or staff notes ----------
@@ -398,7 +422,7 @@ async function prep(id) {
   }
   const p = r.prep;
   const list = (items, key) => items.map((x, i) => `<label class="check"><input type="checkbox" data-k="${key}${i}"><span><b>${esc(x.title)}</b><br><span class="muted">${esc(x.why)}</span></span></label>`).join("");
-  app.innerHTML = `${back(r)}<h1>Get ready</h1>
+  app.innerHTML = `${flowBar(1, `#/residents/${id}`, id)}<h1>Get ready</h1>
   <div class="card"><div class="chips"><span class="pill">Main: ${esc(p.mainFocus)}</span>${p.checkIns.map((c) => `<span class="pill soft">Check-in: ${esc(c)}</span>`).join("")}</div>
     <div><b>Planned outcome:</b> ${esc(p.plannedOutcome)}</div><div class="muted"><b>Why this focus:</b> ${esc(p.whyThisFocus)}</div><div class="muted"><b>Where now:</b> ${esc(p.whereNow)}</div></div>
   ${flagCard(r)}
@@ -406,7 +430,7 @@ async function prep(id) {
   ${p.proofToCollect?.length ? `<div class="card"><div class="label">Proof to collect today</div>${p.proofToCollect.map((x) => `<div>• ${esc(x)}</div>`).join("")}</div>` : ""}
   <div class="seg" role="group" aria-label="Checklists">${[["Before", p.before], ["What to bring", p.bring], ["After", p.after]].map(([t, items], i) => `<button data-t="${i}" aria-pressed="${i === 0}">${t} <span class="count">${items.length}</span></button>`).join("")}</div>
   <div class="card" data-p="0">${list(p.before, "b")}</div><div class="card" data-p="1" hidden>${list(p.bring, "w")}</div><div class="card" data-p="2" hidden>${list(p.after, "a")}</div>
-  ${btn(`#/session/${id}`, "Start session")}`;
+  <div class="cta">${btn(`#/session/${id}`, "Start session")}</div>`;
   app.querySelectorAll(".seg button").forEach((b) => (b.onclick = () => {
     app.querySelectorAll(".seg button").forEach((x) => x.setAttribute("aria-pressed", x === b));
     app.querySelectorAll("[data-p]").forEach((c) => (c.hidden = c.dataset.p !== b.dataset.t));
@@ -414,15 +438,16 @@ async function prep(id) {
 }
 
 // ---------- Session ----------
-async function session(id) {
+async function session(id, step = "q") {
   await load();
   const r = find(id), p = r.prep;
   if (!p) return (location.hash = `#/prep/${id}`);
   const first = r.name.split(" ")[0], carried = openItems(r);
-  app.innerHTML = `${back(r)}<h1>Session</h1><div class="muted">${esc(p.plannedOutcome)}</div>
-  <div class="label">${esc(first)}'s answers</div>
+  app.innerHTML = `${flowBar(2, `#/prep/${id}`, id)}
+  <section data-step="q" class="stack"><h1>Questions</h1><div class="muted">${esc(p.plannedOutcome)}</div>
   ${p.questions.map((q, i) => `<div class="card"><label for="q${i}">${i + 1}. ${esc(q.text)}</label><span class="muted">${esc(q.forRisk)}</span><textarea id="q${i}" rows="2" placeholder="Type what ${esc(first)} said. Put their exact words in quotes."></textarea></div>`).join("")}
-  <div class="label">What you did</div>
+  <div class="cta"><a class="btn" href="#/session/${id}/did">Next: what you did</a></div></section>
+  <section data-step="did" class="stack" hidden><h1>What you did</h1>
   <div class="card"><div><label for="title">Session title</label><input id="title" placeholder="e.g. GP registration: booked appointment"></div>
     <div class="grid"><div><label for="how">Contact</label><select id="how">${["In person", "Phone call", "Video call"].map((x) => `<option>${x}</option>`).join("")}</select></div>
       <div><label for="goal">Goal or risk worked on</label><select id="goal">${r.risks.map((k) => `<option${k.name === p.mainFocus ? " selected" : ""}>${esc(k.name)}</option>`).join("")}</select></div></div>
@@ -437,7 +462,12 @@ async function session(id) {
     <div class="label">Next steps agreed</div>${[0, 1, 2].map((i) => `<div class="grid"><div><label class="sr" for="n${i}">Next step ${i + 1}</label><input id="n${i}" placeholder="Next step ${i + 1}"></div><div><label class="sr" for="d${i}">Due date</label><input id="d${i}" type="date"></div></div>`).join("")}
     <label for="linked">Referrals, appointments, applications (one per line: what, agency, date sent, reference, response)</label><textarea id="linked" rows="2"></textarea>
     <div><label for="who">Your name</label><input id="who" value="${esc(r.worker)}"></div></div>
-  <button class="btn" id="shape">Shape my note</button>`;
+  <div class="cta"><button class="btn" id="shape">Shape my note</button></div></section>`;
+  // Typed answers are kept in this tab until the note is signed, so going back never loses them.
+  const saved = JSON.parse(sessionStorage.getItem(`sess-${id}`) || "{}");
+  app.querySelectorAll("input[id], textarea[id], select[id]").forEach((el) => { if (saved[el.id] != null) el.value = saved[el.id]; });
+  app.oninput = app.onchange = (e) => { if (e.target.id) { saved[e.target.id] = e.target.value; sessionStorage.setItem(`sess-${id}`, JSON.stringify(saved)); } };
+  stepper(`session/${id}`, { q: [2, "Questions", `#/prep/${id}`], did: [3, "What you did", `#/session/${id}`] }, step);
   app.querySelector("#shape").onclick = async () => {
     const v = (s) => app.querySelector(s).value.trim();
     const mins = (t) => (t ? +t.slice(0, 2) * 60 + +t.slice(3) : null), len = mins(v("#end")) - mins(v("#start"));
@@ -447,20 +477,46 @@ async function session(id) {
       nextSteps: [0, 1, 2].map((i) => ({ text: v(`#n${i}`), due: v(`#d${i}`) })).filter((x) => x.text), linked: v("#linked") };
     if (!body.summary) return alertInline("Add a short summary of what you did.");
     if (v("#start") && v("#end") && len <= 0) return alertInline("The end time must be after the start time.");
+    app.oninput = app.onchange = null;
     sessionStorage.setItem("draftWorker", body.worker);
     busy("Shaping your note", "Using only what you typed, then checking it against the audit");
-    try { await api("/api/write", body); location.hash = `#/check/${id}`; } catch (e) { session(id).then(() => fail(e)); }
+    try { await api("/api/write", body); location.hash = `#/check/${id}`; } catch (e) { session(id, "did").then(() => fail(e)); }
   };
 }
 const alertInline = (msg) => fail(new Error(msg));
 
+// ---------- Session flow: Get ready → Questions → What you did → Check note → Sign ----------
+const flowBar = (n, backHref, id) => `<div class="flow-bar"><a class="icon-btn" id="flow-back" href="${backHref}" aria-label="Back">${icon("back")}</a>
+  <div class="flow-step"><span class="muted" id="flow-n">Step ${n} of 5</span><b id="flow-name">${["Get ready", "Questions", "What you did", "Check note", "Sign"][n - 1]}</b></div>
+  <a class="icon-btn" href="#/residents/${id}" aria-label="Leave the session" data-tip="Leave">${icon("close")}</a></div>
+  <div class="flow-prog" role="progressbar" aria-label="Session progress" aria-valuemin="1" aria-valuemax="5" aria-valuenow="${n}"><div style="width:${n * 20}%"></div></div>`;
+// Steps inside one page switch by URL (so Back works) without re-rendering, so nothing typed is lost.
+function stepper(view, steps, current) {
+  app.dataset.view = view;
+  app.stepTo = (key) => {
+    const k = steps[key] ? key : Object.keys(steps)[0], [n, name, backHref] = steps[k];
+    app.querySelectorAll("[data-step]").forEach((s) => (s.hidden = s.dataset.step !== k));
+    app.querySelector("#flow-n").textContent = `Step ${n} of 5`;
+    app.querySelector("#flow-name").textContent = name;
+    app.querySelector("#flow-back").href = backHref;
+    const bar = app.querySelector(".flow-prog");
+    bar.setAttribute("aria-valuenow", n);
+    bar.firstElementChild.style.width = `${n * 20}%`;
+    window.scrollTo(0, 0);
+    app.querySelector(`[data-step="${k}"] h1`)?.focus();
+  };
+  app.querySelectorAll("[data-step] h1").forEach((h) => (h.tabIndex = -1));
+  app.stepTo(current);
+}
+
 // ---------- Check and sign ----------
-async function check(id) {
+async function check(id, step = "note") {
   await load();
   const r = find(id), d = r.draft;
-  if (!d) return (location.hash = "#/");
+  if (!d) return (location.hash = `#/residents/${id}`);
   const { note, audit } = d;
-  app.innerHTML = `${back(r)}<h1>Check your note</h1>
+  app.innerHTML = `${flowBar(4, `#/session/${id}/did`, id)}
+  <section data-step="note" class="stack"><h1>Check your note</h1>
   ${note.safeguardingFlag ? `<div class="alert" role="alert">Safeguarding: ${esc(note.safeguardingMessage)}</div>` : ""}
   ${d.input.proof ? "" : `<div class="card warn"><div class="label">No proof saved</div><div>Any outcome in this note will count as talk only until proof is saved. <a href="#/session/${id}">Add proof</a></div></div>`}
   <div class="card"><div class="row between"><div class="row"><div class="big">${audit.total}<span class="muted">/20</span></div><span class="pill ${audit.rag}">${audit.rag}</span></div></div>
@@ -471,14 +527,20 @@ async function check(id) {
     <div class="src plan"><div class="label">Next step</div>${esc(note.nextStep)}</div>
     <div class="muted">AI-assisted, written from the worker's answers.</div></div>
   ${note.questionsBeforeApproval.length ? `<div class="card"><div class="label">Questions before you approve</div>${note.questionsBeforeApproval.map((q) => `<div>• ${esc(q)}</div>`).join("")}<a href="#/session/${id}">Go back and add answers</a></div>` : ""}
-  <div class="card"><label class="check"><input type="checkbox" id="ok"><span>I have read this note. It is accurate and only says what happened.</span></label>
-    <button class="btn" id="approve" disabled>${audit.rag === "RED" ? "RED notes cannot be approved" : "Approve and sign"}</button></div>`;
+  <div class="cta">${audit.rag === "RED" ? `<a class="btn" href="#/session/${id}/did">RED: go back and fix</a>` : `<a class="btn" href="#/check/${id}/sign">Next: sign</a>`}</div></section>
+  <section data-step="sign" class="stack" hidden><h1>Sign</h1>
+  <div class="card"><div class="label">Summary for the CRM</div><div class="muted">This is what will be copied into the CRM. Check it too.</div><div class="crm-text">${esc(note.crmSummary || "No summary.")}</div></div>
+  <div class="card"><label class="check"><input type="checkbox" id="ok"><span>I have read this note and the summary. They are accurate and only say what happened.</span></label></div>
+  <div class="cta"><button class="btn" id="approve" disabled>${audit.rag === "RED" ? "RED notes cannot be approved" : "Approve and sign"}</button></div></section>`;
+  stepper(`check/${id}`, { note: [4, "Check note", `#/session/${id}/did`], sign: [5, "Sign", `#/check/${id}`] }, step);
   const ok = app.querySelector("#ok"), btn = app.querySelector("#approve");
   ok.onchange = () => (btn.disabled = !ok.checked || audit.rag === "RED");
   btn.onclick = async () => {
     try {
       const { crmSummary } = await api("/api/approve", { id, signedBy: sessionStorage.getItem("draftWorker") || r.worker });
-      app.innerHTML = `<div class="card" style="align-items:center;text-align:center"><svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#1f7a4d" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M7 12.5l3.2 3L17 9"/></svg><h2>Note saved</h2><div class="muted">The next session's questions will be built from this note, for any worker.</div><div style="width:100%;text-align:left"><div class="label">Summary for the CRM</div><textarea id="crm" rows="6">${esc(crmSummary || "")}</textarea></div><div class="actions" style="width:100%"><button class="btn" id="copy">Copy summary</button><a class="btn ghost" href="#/person/${id}/notes">See all notes</a></div></div>`;
+      sessionStorage.removeItem(`sess-${id}`);
+      app.dataset.view = "";
+      app.innerHTML = `<div class="card" style="align-items:center;text-align:center"><svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#1f7a4d" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M7 12.5l3.2 3L17 9"/></svg><h2>Note saved</h2><div class="muted">The next session's questions will be built from this note, for any worker.</div><div style="width:100%;text-align:left"><div class="label">Summary for the CRM</div><textarea id="crm" rows="6">${esc(crmSummary || "")}</textarea></div><div class="actions" style="width:100%"><button class="btn" id="copy">Copy summary</button><a class="btn ghost" href="#/residents/${id}/sessions">See all notes</a></div></div>`;
       const copy = app.querySelector("#copy"), box = app.querySelector("#crm");
       copy.onclick = async () => {
         try { await navigator.clipboard.writeText(box.value); copy.textContent = "Copied"; } catch { box.select(); copy.textContent = "Selected: press Ctrl+C"; }
@@ -548,36 +610,106 @@ async function dashboard() {
       const n = (f) => list.filter(f).length, show = (x) => (x ? `<b class="bad">${x}</b>` : "0");
       return `<tr><td><a href="#/residents/${encodeURIComponent(prop)}">${esc(prop)}</a></td><td>${list.length}</td><td>${show(n((p) => !p.lastNote || daysSince(p.lastNote) > 7))}</td><td>${show(n((p) => !p.roadmap))}</td><td>${show(n((p) => p.audit?.rag === "RED"))}</td></tr>`;
     }).join("")}</table></div></div>
-  <div class="card"><h2>Alerts <span class="count">${all.length}</span></h2>${all.length ? `<div class="scroll"><table class="tbl"><tr><th>Resident</th><th>Alert</th><th>Detail</th></tr>${all.map((a) => `<tr><td><a href="#/person/${a.r.id}/notes">${esc(a.r.name)}</a></td><td>${esc(a.kind)}</td><td>${a.noteId ? `<a href="#/visit/${a.r.id}/${a.noteId}">${esc(a.text)}</a>` : esc(a.text)}</td></tr>`).join("")}</table></div>` : `<div class="muted">No alerts.</div>`}</div>
+  <div class="card"><h2>Alerts <span class="count">${all.length}</span></h2>${all.length ? `<div class="scroll"><table class="tbl"><tr><th>Resident</th><th>Alert</th><th>Detail</th></tr>${all.map((a) => `<tr><td><a href="#/residents/${a.r.id}/sessions">${esc(a.r.name)}</a></td><td>${esc(a.kind)}</td><td>${a.noteId ? `<a href="#/visit/${a.r.id}/${a.noteId}">${esc(a.text)}</a>` : esc(a.text)}</td></tr>`).join("")}</table></div>` : `<div class="muted">No alerts.</div>`}</div>
   <div class="card"><h2>Workers</h2><div class="muted">Expected: one contact a week per resident since move-in. Missed visits do not count as contact.</div><div class="scroll"><table class="tbl"><tr><th>Worker</th><th>Residents</th><th>Sessions done / expected</th><th>With proof</th><th>Overdue actions</th><th>No contact 7+ days</th></tr>
-    ${workerStats(residents, today).map((w) => `<tr><td>${esc(w.worker)}</td><td>${w.residents}</td><td>${w.done} / ${w.expected} (${pct(w.done, w.expected)})</td><td>${pct(w.withProof, w.done)}</td><td>${w.overdue ? `<b class="bad">${w.overdue}</b>` : 0}</td><td>${w.noContact.map((x) => `<a href="#/person/${x.id}/notes">${esc(x.name)}</a> (${x.days == null ? "never" : `${x.days} days`})`).join(", ") || "None"}</td></tr>`).join("")}</table></div></div>
+    ${workerStats(residents, today).map((w) => `<tr><td>${esc(w.worker)}</td><td>${w.residents}</td><td>${w.done} / ${w.expected} (${pct(w.done, w.expected)})</td><td>${pct(w.withProof, w.done)}</td><td>${w.overdue ? `<b class="bad">${w.overdue}</b>` : 0}</td><td>${w.noContact.map((x) => `<a href="#/residents/${x.id}/sessions">${esc(x.name)}</a> (${x.days == null ? "never" : `${x.days} days`})`).join(", ") || "None"}</td></tr>`).join("")}</table></div></div>
   <div class="card"><h2>Note quality</h2><div class="muted">Notes written in the app are scored when they are signed. ${scored} of ${d.notes} notes are scored.</div>
     <div class="chips">${rag("GREEN", ` ${d.rag.GREEN}`)}${rag("AMBER", ` ${d.rag.AMBER}`)}${rag("RED", ` ${d.rag.RED}`)}</div>
     <div class="ragbar"><div style="width:0;background:#2f9e64" data-w="${w(d.rag.GREEN)}"></div><div style="width:0;background:#e8a33d" data-w="${w(d.rag.AMBER)}"></div><div style="width:0;background:#d64535" data-w="${w(d.rag.RED)}"></div></div></div>
-  <div class="card"><h2>Recent notes</h2>${d.recent.length ? d.recent.map((n) => `<a class="line" href="#/person/${n.id}/notes"><div class="row between"><div><b>${esc(n.resident)}</b> · ${esc(nice(n.date))} · ${esc(n.worker)}</div>${rag(n.rag, n.score != null ? ` ${n.score}/20` : "")}</div><div class="muted clamp">${esc(n.text)}</div></a>`).join("") : `<div class="muted">No notes yet.</div>`}</div>`;
+  <div class="card"><h2>Recent notes</h2>${d.recent.length ? d.recent.map((n) => `<a class="line" href="#/residents/${n.id}/sessions"><div class="row between"><div><b>${esc(n.resident)}</b> · ${esc(nice(n.date))} · ${esc(n.worker)}</div>${rag(n.rag, n.score != null ? ` ${n.score}/20` : "")}</div><div class="muted clamp">${esc(n.text)}</div></a>`).join("") : `<div class="muted">No notes yet.</div>`}</div>`;
   requestAnimationFrame(() => app.querySelectorAll("[data-w]").forEach((el) => (el.style.width = el.dataset.w)));
 }
 
-// ---------- Router ----------
+// ---------- Today: who to see, one big card each ----------
+async function todayPage() {
+  const today = isoToday(), u = user();
+  const mine = u.role === "worker" ? residents.filter((r) => r.worker === u.name) : residents;
+  const list = (g) => mine.filter((r) => groupFor(r, today) === g);
+  const card = (r) => {
+    const last = sessions(r).filter((s) => s.type !== "Missed").at(-1), d = last ? daysSince(last.date) : null;
+    const focus = r.prep?.mainFocus ?? openItems(r)[0]?.text ?? [...r.risks].sort((a, b) => b.score - a.score)[0]?.name ?? "First visit";
+    return `<div class="card today-card"><div class="row"><div class="avatar lg">${esc(initials(r.name))}</div><div><h2><a href="#/residents/${r.id}">${esc(r.name)}</a></h2><div class="muted">${esc(r.room.split(",")[0])} · ${d === null ? "Never seen" : d === 0 ? "Seen today" : `Last seen ${d} day${d > 1 ? "s" : ""} ago`}</div></div></div>
+      <div><span class="label">Focus</span> ${esc(focus)}</div>
+      <div class="cta-inline">${r.prep ? btn(`#/session/${r.id}`, "Start session") : r.roadmap ? btn(`#/prep/${r.id}`, "Get ready") : btn(`#/roadmap/${r.id}`, "Build plan")}</div></div>`;
+  };
+  const due = list("today"), late = list("attention");
+  app.innerHTML = `<div><h1>Today</h1><div class="muted">${esc(nice(today))}${u.role === "worker" ? ` · ${esc(u.name)}'s residents` : ""}</div></div>
+  <h2>Due today <span class="count">${due.length}</span></h2>${due.map(card).join("") || `<div class="card empty"><div class="muted">Nobody's weekly visit falls due today.</div></div>`}
+  <h2>Overdue <span class="count">${late.length}</span></h2>${late.map(card).join("") || `<div class="card empty"><div class="muted">Nobody is overdue.</div></div>`}
+  <div class="muted">No appointment times yet: the list is worked out from each resident's last contact and agreed next steps.</div>`;
+}
+
+// ---------- Settings: role and name for this prototype ----------
+async function settingsPage() {
+  const u = user();
+  app.innerHTML = `<h1>Settings</h1><form class="card" id="set"><h2>You</h2>
+    <div class="muted">Prototype: there is no sign-in yet. Pick a role to see the app as that person would.</div>
+    <div><label for="s-name">Your name</label><input id="s-name" list="s-workers" value="${esc(u.name)}"><datalist id="s-workers">${[...new Set(residents.map((r) => r.worker))].map((w) => `<option value="${esc(w)}">`).join("")}</datalist></div>
+    <fieldset class="roles"><legend>Role</legend>${Object.entries(ROLES).map(([k, x]) => `<label class="check"><input type="radio" name="role" value="${k}"${k === u.role ? " checked" : ""}><span><b>${x.label}</b><br><span class="muted">Sees: ${x.rail.map((i) => i[0].toUpperCase() + i.slice(1)).join(", ")}</span></span></label>`).join("")}</fieldset>
+    <div class="cta-inline"><button class="btn">Save</button></div></form>`;
+  app.querySelector("#set").onsubmit = (e) => {
+    e.preventDefault();
+    setUser({ name: app.querySelector("#s-name").value.trim() || "Jo Bloggs", role: app.querySelector("[name=role]:checked").value });
+    location.hash = "#/";
+  };
+}
+
+// ---------- Files: every proof on file (Drive-style view comes in Stage 2) ----------
+async function filesPage() {
+  const all = residents.flatMap((r) => r.proofs.map((p) => ({ r, p }))).sort((a, b) => (b.p.uploadedAt ?? b.p.date).localeCompare(a.p.uploadedAt ?? a.p.date));
+  app.innerHTML = `<h1>Files</h1><div class="muted">${all.length} proofs across ${residents.length} residents. Open a resident to upload.</div>
+  <div class="card">${all.map(({ r, p }) => `<div class="file-row"><a href="#/residents/${r.id}/files"><b>${esc(r.name)}</b></a>${proofLine(r, p)}</div>`).join("") || `<div class="muted">No files yet.</div>`}</div>`;
+}
+
+// ---------- Audits: every resident's file audit ----------
+async function auditsPage() {
+  const list = [...residents].sort((a, b) => ({ RED: 0, AMBER: 1, GREEN: 2 }[a.audit?.rag] ?? -1) - ({ RED: 0, AMBER: 1, GREEN: 2 }[b.audit?.rag] ?? -1));
+  app.innerHTML = `<h1>Audits</h1><div class="muted">Not yet audited first, then RED, AMBER, GREEN.</div>
+  <div class="card"><div class="scroll"><table class="tbl"><tr><th>Resident</th><th>Worker</th><th>Result</th><th>Date</th><th></th></tr>
+  ${list.map((r) => `<tr><td><a href="#/residents/${r.id}/audit">${esc(r.name)}</a></td><td>${esc(r.worker)}</td><td>${r.audit ? rag(r.audit.rag, ` ${r.audit.total}/20`) : `<span class="pill soft">Not audited</span>`}</td><td>${r.audit ? esc(nice(r.audit.today)) : "–"}</td><td><a href="#/audit/${r.id}">${r.audit ? "Open" : "Run audit"}</a></td></tr>`).join("")}</table></div></div>`;
+}
+
+// ---------- Router: the URL always matches the screen ----------
+const AREA = { today: "home", residents: "residents", add: "add", files: "files", audits: "audits", audit: "audits", dashboard: "dashboard", settings: "settings", visit: "residents", evidence: "residents", journey: "residents", roadmap: "residents", prep: "flow", session: "flow", check: "flow" };
 async function route() {
-  const [, page, id, tab] = location.hash.split("/");
-  const here = !page || page === "dashboard" ? "#/" : "#/residents";
-  document.querySelectorAll(".top nav a").forEach((a) => a.toggleAttribute("aria-current", a.getAttribute("href") === here));
+  const [, page = "", id, rawTab] = location.hash.split("/"), tab = rawTab?.split("#")[0];
+  if (!page) return location.replace(ROLES[user().role]?.start ?? "#/dashboard");
+  if (page === "person") return location.replace(`#/residents/${id}${tab ? `/${tab}` : ""}`);
+  // Moving between steps of the same session page keeps what was typed.
+  if ((page === "session" || page === "check") && app.dataset.view === `${page}/${id}` && app.stepTo) return app.stepTo(tab);
+  app.dataset.view = "";
+  app.oninput = app.onchange = null;
+  const panel = document.getElementById("panel");
+  panel.hidden = true;
+  document.body.classList.remove("panel-open", "sheet-open", "drawer");
   try {
+    await load();
+    const resident = page === "residents" && id && find(id);
+    renderShell(residents, AREA[page] ?? "dashboard", resident ? id : page === "visit" || page === "evidence" ? id : "", isoToday());
+    document.body.classList.toggle("in-flow", AREA[page] === "flow");
     if (page === "add") await addResident();
+    else if (page === "today") await todayPage();
+    else if (page === "settings") await settingsPage();
+    else if (page === "files") await filesPage();
+    else if (page === "audits") await auditsPage();
     else if (page === "journey") await myJourney(id);
-    else if (page === "residents" || page === "today") await residentsPage(id);
-    else if (page === "person") await person(id, tab);
+    else if (resident) await person(id, tab);
+    else if (page === "residents") await residentsPage(id);
     else if (page === "roadmap") await roadmap(id);
     else if (page === "prep") await prep(id);
-    else if (page === "session") await session(id);
-    else if (page === "check") await check(id);
+    else if (page === "session") await session(id, tab);
+    else if (page === "check") await check(id, tab);
     else if (page === "audit") await audit(id);
     else if (page === "visit") await visit(id, tab);
     else if (page === "evidence") await evidence(id);
     else await dashboard();
   } catch (e) { fail(e); }
-  window.scrollTo(0, 0);
+  if (!rawTab?.includes("#")) window.scrollTo(0, 0);
 }
 addEventListener("hashchange", route);
+// Docked panel only fits on wide screens: re-check when the window is resized.
+matchMedia("(min-width: 1280px)").addEventListener("change", (e) => {
+  if (!document.getElementById("panel").hidden) document.body.classList.toggle("panel-open", e.matches && localStorage.getItem("panel") !== "closed");
+  if (e.matches) document.body.classList.remove("sheet-open");
+});
 route();

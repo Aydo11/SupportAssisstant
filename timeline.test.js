@@ -1,6 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { sessions, timeline, filterRows, alerts, workerStats } from "./public/timeline.js";
+import { sessions, timeline, filterRows, alerts, workerStats, groupFor } from "./public/timeline.js";
+
+test("groupFor: attention, due today, this week", () => {
+  assert.equal(groupFor(r, "2026-12-10"), "attention"); // 20 days since contact
+  assert.equal(groupFor(r, "2026-11-27"), "today"); // 7 days after the 20 Nov contact, and a step due today
+  assert.equal(groupFor(r, "2026-11-23"), "week");
+  assert.equal(groupFor({ ...r, audit: { rag: "RED" } }, "2026-11-23"), "attention");
+  assert.equal(groupFor({ ...r, notes: [] }, "2026-11-03"), "attention"); // never contacted
+});
 
 const r = {
   id: "t", name: "Test Person", worker: "Jo", moveIn: "2026-11-02",
