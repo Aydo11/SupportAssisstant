@@ -54,3 +54,16 @@ test("Elaborate: quotes stay word for word, no new dates or numbers; the demo re
   const vague = await ask("ELABORATE", "RESIDENT: Alex Sample\nKIND: outcome\nLABEL: What came out of it\nNOTES:\ncould help his CV");
   assert.equal(vague.questions.length, 2); // asks what changed and when, instead of guessing
 });
+
+test("Elaborate never pads: stock filler and repeated sentences are rejected; short notes get questions", async () => {
+  const { checkElaborate } = await import("./public/aicore.js");
+  const typed = "went through budget; rent paid";
+  assert.match(checkElaborate(typed, "We went through the budget. Rent was paid. It was a productive session.").reason, /stock wording \("productive session"\)/);
+  assert.match(checkElaborate(typed, "We went through the budget. There was positive engagement.").reason, /stock wording/);
+  assert.equal(checkElaborate("positive engagement, rent paid", "There was positive engagement and the rent was paid.").ok, true); // the worker's own words are allowed
+  assert.match(checkElaborate(typed, "We went through the budget together. We went through the budget together.").reason, /same sentence twice/);
+  assert.match(checkElaborate(typed, "We went through the budget together carefully.", ["Rent first. We went through the budget together carefully."]).reason, /earlier note/);
+  const short = await ask("ELABORATE", `RESIDENT: Alex Sample\nKIND: did\nLABEL: What you did\nMINIMUM WORDS: 50 (typed so far: 5). Never pad.\nNOTES:\n${typed}`);
+  assert.deepEqual(short.questions, ["What did you do first?", "What did Alex say?", "What's the next step?"]);
+  assert.ok(short.text.split(/\s+/).length < 10); // no padding towards 50
+});

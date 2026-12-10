@@ -13,7 +13,7 @@ import { checkForms } from "./assessment.js";
 import { FOLDERS, withEvents } from "./public/filemeta.js";
 import { aiRoutes, NO_RESIDENT } from "./airoutes.js";
 import { checkElaborate } from "./public/aicore.js";
-import { canWriteNote, nextStepProblem, repeatedSentence, stayFacts, rmsProblems, checkSuggestions, nextPlanned, signProblem, agreedSteps } from "./public/timeline.js";
+import { canWriteNote, nextStepProblem, repeatedSentence, stayFacts, rmsProblems, checkSuggestions, nextPlanned, signProblem, agreedSteps, SESSION_RULES, wordCount } from "./public/timeline.js";
 
 const ROOT = fileURLToPath(new URL(".", import.meta.url));
 const STORE = join(ROOT, "data/store.json");
@@ -25,6 +25,9 @@ const store = existsSync(STORE) ? JSON.parse(readFileSync(STORE, "utf8")) : {};
 const save = () => writeFileSync(STORE, JSON.stringify(store, null, 2));
 // Stable fields for the daily audit: when the session started, when the note was signed and by whom (server time).
 const signed = (by, sess) => ({ startedAt: sess?.startedAt ?? new Date().toISOString(), signedAt: new Date().toISOString(), signedBy: String(by ?? "") });
+// workerTyped: words in "What you did" minus the words Elaborate added (the worker may type more after accepting a rewrite).
+const wordCounts = (i, note) => ({ workerTyped: Math.max(0, wordCount(i.summary) - Math.max(0, Number(i.aiAddedWords) || 0)), afterElaborate: wordCount(i.summary), fullDetails: wordCount(note.rmsDetails),
+  minDid: SESSION_RULES.minWordsDid, minDetails: SESSION_RULES.minWordsDetails });
 const state = (id) => (store[id] ??= { roadmap: null, prep: null, draft: null, notes: [] });
 
 const bad = (message) => { throw Object.assign(new Error(message), { status: 400 }); };
@@ -291,6 +294,8 @@ const routes = {
     // Code check on the long RMS version: nothing the session and file do not contain. Any problem makes the draft RED.
     const problems = rmsProblems(note.rmsDetails, { answers: [words, ...(b.answers || []).map((a) => a.a)], sources: `${input}\n${todayIso()}`,
       earlier: allNotes(r).map((n) => ({ text: n.rms?.details ?? n.text })) });
+    // How much the worker wrote, and how much after Elaborate, so an auditor can see both.
+    audit.wordCounts = wordCounts(b, note);
     if (problems.length) { audit.rag = "RED"; audit.fixBeforeApproval.push(...problems.map((p) => `Long RMS note: ${p}. Shape the note again.`)); }
     s.draft = draft;
     save();
@@ -300,8 +305,9 @@ const routes = {
   "POST /api/elaborate": async (r, b) => {
     const text = String(b.text ?? "").trim().slice(0, 3000), kind = ["answer", "did", "outcome"].includes(b.kind) ? b.kind : "answer";
     if (!text) bad("Type a few words first.");
-    const ai = await ask("ELABORATE", `RESIDENT: ${r.name}\nKIND: ${kind}\nLABEL: ${String(b.label ?? "").slice(0, 300)}\nNOTES:\n${text}`);
-    const check = checkElaborate(text, ai.text);
+    const min = kind === "did" ? SESSION_RULES.minWordsDid : 0;
+    const ai = await ask("ELABORATE", `RESIDENT: ${r.name}\nKIND: ${kind}\nLABEL: ${String(b.label ?? "").slice(0, 300)}\n${min ? `MINIMUM WORDS: ${min} (typed so far: ${wordCount(text)}). Never pad to reach it: ask for the missing facts instead.\n` : ""}NOTES:\n${text}`);
+    const check = checkElaborate(text, ai.text, allNotes(r).map((n) => n.text));
     return { before: text, after: check.ok ? ai.text : "", ok: check.ok, reason: check.reason ?? "", questions: ai.questions.slice(0, 2) };
   },
   // The worker accepts (with any edits) or removes each AI-suggested next step. Nothing is saved to the note until signing.
@@ -340,6 +346,7 @@ const routes = {
       followUps: (Array.isArray(i.followUps) ? i.followUps : []).map((f) => ({ text: str(f.text), from: str(f.from), status: ["done", "partly", "no", "open", "dropped"].includes(f.status) ? f.status : "open", cameOf: str(f.cameOf), reason: f.status === "dropped" ? str(f.reason) : "" })),
       rms: rmsFields(i, sess, nextSteps, s.draft.note.rmsDetails),
       // What the worker typed before Elaborate, so an auditor can compare. Label → original text.
+      wordCounts: wordCounts(i, s.draft.note),
       typed: Object.fromEntries(Object.entries(i.typed && typeof i.typed === "object" ? i.typed : {}).slice(0, 20).map(([k, v]) => [str(k), String(v ?? "").slice(0, 3000)])),
       linked: str(i.linked) ? str(i.linked).split("\n").map((x) => x.trim()).filter(Boolean) : [],
     });

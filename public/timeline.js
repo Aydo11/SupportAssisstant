@@ -6,7 +6,9 @@ import { quarters } from "./plan.js";
 const DAY = 864e5;
 // When a note counts as on time. Same calendar day = on the day; within lateEntryHours = allowed but labelled "Written 1 day after";
 // after that only a LATE ENTRY. reminderAt: local time of the end-of-day reminder for unsigned sessions started today.
-export const TIMING = { onTimeDays: 0, lateEntryHours: 48, reminderAt: "17:30" };
+// minWordsDid: words needed in the "What you did" box before signing; minWordsDetails: words in the RMS Full Details.
+export const SESSION_RULES = { onTimeDays: 0, lateEntryHours: 48, reminderAt: "17:30", minWordsDid: 50, minWordsDetails: 150 };
+export const TIMING = SESSION_RULES; // same object; the name the daily audit already uses
 const days = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / DAY);
 export const OUTCOMES = ["Outcome achieved", "In progress", "Talk only", "Missed"];
 export const TYPES = ["Face to face", "Phone", "Video", "Missed"];
@@ -201,10 +203,18 @@ export function checkSuggestions(list = [], { sources = "", nextSession }) {
 }
 // shortcut: next planned session = a week after this one (weekly support); use the booked date once there is a diary.
 export const nextPlanned = (date) => new Date(Date.parse(date) + 7 * DAY).toISOString().slice(0, 10);
-// What still stops a draft being signed: an unconfirmed suggestion, then the usual next-step rule on everything agreed.
+// Words: anything between spaces that has a letter or digit in it ("£12", "GP", "don't").
+export const wordCount = (text) => String(text ?? "").split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
+export const wordsLeft = (text, min) => Math.max(0, min - wordCount(text));
+// What still stops a draft being signed: an unconfirmed suggestion, the next-step rule, then the minimum words.
 export function signProblem(draft) {
   const waiting = (draft.suggested ?? []).filter((x) => x.status === "suggested");
   if (waiting.length) return `Accept or remove each suggested next step first (${waiting.length} waiting).`;
-  return nextStepProblem(agreedSteps(draft));
+  const steps = nextStepProblem(agreedSteps(draft));
+  if (steps) return steps;
+  const did = wordsLeft(draft.input?.summary, SESSION_RULES.minWordsDid);
+  if (did) return `Add a bit more about what you did (${did} more word${did > 1 ? "s" : ""}).`;
+  const details = wordsLeft(draft.note?.rmsDetails, SESSION_RULES.minWordsDetails);
+  return details ? `The Full Details for RMS need ${details} more word${details > 1 ? "s" : ""}. Add a bit more about what you did, then write the note again.` : "";
 }
 export const agreedSteps = (draft) => [...(draft.input?.nextSteps ?? []), ...(draft.suggested ?? []).filter((x) => x.status === "accepted").map(({ text, due, who }) => ({ text, due, who }))];

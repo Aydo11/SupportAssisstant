@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { sessions, timeline, filterRows, alerts, workerStats, groupFor, openItems, canWriteNote, nextStepProblem, repeatedSentence, goalsOf, stayFacts, rmsProblems, datesIn, checkSuggestions, signProblem, agreedSteps, writtenLabel, TIMING, pastReminder } from "./public/timeline.js";
+import { sessions, timeline, filterRows, alerts, workerStats, groupFor, openItems, canWriteNote, nextStepProblem, repeatedSentence, goalsOf, stayFacts, rmsProblems, datesIn, checkSuggestions, signProblem, agreedSteps, writtenLabel, TIMING, pastReminder, wordCount, wordsLeft, SESSION_RULES } from "./public/timeline.js";
 
 test("groupFor: attention, due today, this week", () => {
   assert.equal(groupFor(r, "2026-12-10"), "attention"); // 20 days since contact
@@ -126,7 +126,7 @@ test("suggested next steps: an unconfirmed suggestion blocks signing; accepted o
   assert.equal(sug.length, 2);
   assert.deepEqual([sug[0].due, sug[0].dateSuggested], ["2026-12-14", false]);
   assert.deepEqual([sug[1].due, sug[1].dateSuggested], ["2026-12-17", true]);
-  const draft = { input: { nextSteps: [] }, suggested: sug };
+  const draft = { input: { nextSteps: [], summary: "word ".repeat(50) }, note: { rmsDetails: "word ".repeat(150) }, suggested: sug };
   assert.match(signProblem(draft), /Accept or remove each suggested next step first \(2 waiting\)/);
   sug[0].status = "accepted"; sug[1].status = "removed";
   assert.equal(signProblem(draft), "");
@@ -146,4 +146,19 @@ test("timing: same day on time, next day within 48h labelled, then late entry on
   assert.equal(pastReminder(new Date(2026, 11, 10, 17, 30)), true);
   const r = { risks: [], proofs: [], notes: [{ id: "a", date: "2026-12-09", created: "2026-12-10", text: "x" }, { id: "b", date: "2026-12-10", created: "2026-12-10", text: "y" }] };
   assert.deepEqual(sessions(r).map((s) => [s.onTheDay, s.late]), [[false, true], [true, false]]);
+});
+
+test("minimum words: counter maths and signing blocked until met", () => {
+  assert.equal(wordCount('Paid £12 - rent; GP  don\'t "ok"'), 6); // a lone dash is not a word
+  assert.equal(wordCount(""), 0);
+  assert.equal(wordsLeft("one two three", 5), 2);
+  assert.equal(wordsLeft("word ".repeat(60), 50), 0);
+  assert.deepEqual([SESSION_RULES.minWordsDid, SESSION_RULES.minWordsDetails], [50, 150]);
+  const step = [{ text: "Check rent", due: "2026-12-17", who: "Jo" }];
+  const draft = { input: { nextSteps: step, summary: "word ".repeat(32) }, note: { rmsDetails: "word ".repeat(150) } };
+  assert.equal(signProblem(draft), "Add a bit more about what you did (18 more words).");
+  draft.input.summary += "word ".repeat(18);
+  assert.equal(signProblem(draft), "");
+  draft.note.rmsDetails = "word ".repeat(149);
+  assert.match(signProblem(draft), /Full Details for RMS need 1 more word\./);
 });

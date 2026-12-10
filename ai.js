@@ -328,6 +328,9 @@ const mocks = {
       ...(kind === "answer" && !/"/.test(notes) ? [`What did ${name} say, in their words?`] : []),
       ...(kind === "outcome" && vague ? [`What changed for ${name} because of this? Say it so it can be checked, e.g. "Registered for the course".`] : []),
       ...(kind === "outcome" && !dated ? ["When will it happen, or when did it? Add the date if you know it."] : []),
+      // Short of the minimum: ask for facts, never pad.
+      ...(kind === "did" && /^MINIMUM WORDS: \d+ \(typed so far: \d+\)/m.test(ctx) && +ctx.match(/typed so far: (\d+)/)[1] < +ctx.match(/MINIMUM WORDS: (\d+)/)[1]
+        ? ["What did you do first?", ...(/"/.test(notes) ? [] : [`What did ${name} say?`]), ...(/next|book|call|send/i.test(notes) ? [] : ["What's the next step?"])].slice(0, 3) : []),
     ];
     return { text, questions };
   },

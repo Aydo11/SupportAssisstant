@@ -375,6 +375,8 @@ textarea.big { font-size: 18px; line-height: 1.5; }
 .part h2 { margin: 0; }
 .el-row { justify-content: flex-end; }
 .el-out:empty { display: none; }
-.el-ask { color: var(--ink); background: var(--amber-bg, #fff4dc); border-radius: 8px; padding: 8px 10px; }
+.el-ask { color: inherit; border-left: 4px solid var(--amber, #d99a00); padding: 4px 10px; font-weight: 600; }
 .ok-card { border-color: var(--green-ink, #1f7a4d); color: var(--green-ink, #1f7a4d); }
 .soft-ask { border-left: 4px solid var(--amber, #d99a00); }
+.wc { font-size: 14px; color: var(--muted, #8a8f98); text-align: right; }
+.wc.met { color: var(--green-ink, #1f7a4d); font-weight: 600; }

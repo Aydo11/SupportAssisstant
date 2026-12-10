@@ -73,8 +73,18 @@ export function checkChange({ sectionText, before, after }, sources) {
 // Elaborate: short notes rewritten as full sentences. Same checks as a change (quotes word for word, no new numbers or dates),
 // plus no new day, month or time words ("Friday", "tomorrow", "next week") that the worker did not type.
 const DATE_WORDS = /\b(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|mon|tue|tues|wed|thu|thur|thurs|fri|jan(?:uary)?|feb(?:ruary)?|march|apr(?:il)?|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|today|tomorrow|yesterday|tonight|morning|afternoon|evening|weekend|weeks?|months?|years?)\b/gi;
-export function checkElaborate(original, after) {
+// Stock phrases that add words but no facts. Rejected unless the worker typed them.
+export const FILLER = [/productive (session|meeting|discussion)/i, /positive(ly)? engage(d|ment)?/i, /engaged well/i, /good rapport/i, /in good spirits/i,
+  /(fruitful|meaningful|constructive) (discussion|conversation|session)/i, /went well overall/i, /(was|were) receptive/i, /holistic(ally)?/i, /moving forward/i, /all (areas|aspects) (were )?(covered|discussed)/i, /no further (concerns|issues)/i];
+const sentenceKeys = (t) => String(t ?? "").split(/(?<=[.!?])\s+/).map((x) => x.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()).filter((x) => x.split(" ").length >= 4);
+export function checkElaborate(original, after, earlier = []) {
   if (!String(after ?? "").trim()) return { ok: false, reason: "Nothing came back." };
+  const pad = FILLER.find((f) => f.test(after) && !f.test(original));
+  if (pad) return { ok: false, reason: `Adds stock wording ("${after.match(pad)[0]}") instead of facts.` };
+  const keys = sentenceKeys(after), seen = new Set(earlier.flatMap(sentenceKeys));
+  if (new Set(keys).size < keys.length) return { ok: false, reason: "Says the same sentence twice." };
+  const copied = keys.find((k) => seen.has(k) && !sentenceKeys(original).includes(k));
+  if (copied) return { ok: false, reason: "Repeats a sentence from an earlier note." };
   const res = checkChange({ sectionText: original, before: original, after }, original);
   if (!res.ok) return res;
   const had = new Set((String(original).match(DATE_WORDS) ?? []).map((w) => w.toLowerCase().slice(0, 3)));
