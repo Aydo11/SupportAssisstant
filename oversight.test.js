@@ -48,3 +48,13 @@ test("contact gaps follow the expected-contact setting: late over N days, urgent
   assert.equal(itemsFor(fortnightly, "2027-01-06").find((x) => x.kind === "No contact").level, 0); // 29 days
   assert.equal(itemsFor(base, "2026-12-23").find((x) => x.kind === "No contact").level, 0); // weekly default: 15 days is urgent
 });
+
+test("itemsFor: the same flag on several notes shows once per resident, with a count and the dates", () => {
+  const flag = (noteId, reason) => ({ status: "open", type: "compliance", noteId, reason, at: "2026-12-10T10:00:00Z" });
+  const r = { ...base, notes: [{ id: "t1-a0", date: "2026-12-01", text: "Met", proof: "x" }, { id: "t1-a1", date: "2026-12-04", text: "Met", proof: "x" }, { id: "t1-a2", date: "2026-12-08", text: "Met", proof: "x" }],
+    flags: ["t1-a0", "t1-a1", "t1-a2"].flatMap((id) => [flag(id, "Same wording as an earlier note."), flag(id, "Money is not mentioned.")]) };
+  const items = itemsFor(r, "2026-12-10").filter((x) => x.kind === "Compliance flag");
+  assert.equal(items.length, 2);
+  assert.match(items[0].text, /3 times: 2026-12-01, 2026-12-04, 2026-12-08/);
+  assert.equal(items[0].href, "#/visit/t1/t1-a2");
+});
