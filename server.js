@@ -518,7 +518,7 @@ const routes = {
       typed: Object.fromEntries(Object.entries(i.typed && typeof i.typed === "object" ? i.typed : {}).slice(0, 20).map(([k, v]) => [str(k), String(v ?? "").slice(0, 3000)])),
       linked: str(i.linked) ? str(i.linked).split("\n").map((x) => x.trim()).filter(Boolean) : [],
     });
-    const crmSummary = s.draft.note.crmSummary;
+    const crmSummary = withSteps(s.draft.note.crmSummary, nextSteps); // steps accepted after the draft was written
     s.draft = s.prep = s.session = null;
     save();
     analyseNote(r, noteId, i.proofNames);

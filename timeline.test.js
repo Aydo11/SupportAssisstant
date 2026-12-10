@@ -168,6 +168,7 @@ test("pickers: next session on the usual day, end time from length, 48-hour cut-
   assert.equal(nextSessionDate(["2026-11-26", "2026-12-03", "2026-12-10"], "2026-12-10"), "2026-12-17");
   assert.equal(nextSessionDate(["2026-12-01", "2026-12-08"], "2026-12-10"), "2026-12-15"); // Tuesdays → next Tuesday
   assert.equal(nextSessionDate([], "2026-12-10"), "2026-12-17"); // no history: a week on
+  assert.equal(nextSessionDate(["2026-11-27", "2026-12-04"], "2026-12-10"), "2026-12-18"); // Fridays, seen Thu → Fri next week, not tomorrow
   assert.equal(endTime("10:00", 45), "10:45");
   assert.equal(endTime("23:30", 60), "00:30");
   assert.equal(whenWords("2026-12-10", "10:00", 45), "Thu 10 Dec 2026, 10:00–10:45 (45 min)");

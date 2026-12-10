@@ -238,13 +238,13 @@ export const localIso = (d = new Date()) => `${d.getFullYear()}-${pad2(d.getMont
 const atLocal = (iso, time = "00:00") => new Date(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10), +time.slice(0, 2), +time.slice(3, 5));
 export const addDays = (iso, n) => { const d = atLocal(iso); d.setDate(d.getDate() + n); return localIso(d); };
 export const dayWords = (iso) => atLocal(iso).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" }).replace(",", "");
-// "Next session": the resident's usual weekday (most common in their last four sessions), the first one after this session; else a week on.
+// "Next session": the resident's usual weekday (most common in their last four sessions), at least 5 days on so a weekly visit isn't set for tomorrow; else a week on.
 export function nextSessionDate(pastDates, from) {
   const recent = [...pastDates].filter((d) => d <= from).sort().slice(-4), count = {};
   for (const d of recent) count[atLocal(d).getDay()] = (count[atLocal(d).getDay()] ?? 0) + 1;
   const usual = Object.entries(count).sort((a, b) => b[1] - a[1])[0]?.[0];
   if (usual === undefined) return addDays(from, 7);
-  for (let i = 1; i <= 7; i++) if (atLocal(addDays(from, i)).getDay() === +usual) return addDays(from, i);
+  for (let i = 5; i <= 11; i++) if (atLocal(addDays(from, i)).getDay() === +usual) return addDays(from, i);
 }
 export const endTime = (start, mins) => { const t = (+start.slice(0, 2) * 60 + +start.slice(3, 5) + +mins) % 1440; return `${pad2(Math.floor(t / 60))}:${pad2(t % 60)}`; };
 export const roundTo5 = (d = new Date()) => { const t = Math.round((d.getHours() * 60 + d.getMinutes()) / 5) * 5 % 1440; return `${pad2(Math.floor(t / 60))}:${pad2(t % 60)}`; };

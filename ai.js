@@ -150,6 +150,23 @@ function mockRms(ctx) {
     `Next step for ${name}: ${steps.join("; ") || "[NOT GIVEN]"}.`,
   ].join("\n\n");
 }
+// Demo CRM summary: the same facts as the note, as short labelled paragraphs.
+function mockCrm(ctx) {
+  const get = (k) => ctx.match(new RegExp(`^${k}: (.*)$`, "m"))?.[1] ?? "";
+  const name = ctx.match(/RESIDENT: (\w+)/)?.[1] ?? "The resident", worker = ctx.match(/Worker: ([^.\n]+)\./)?.[1] ?? "the worker";
+  const mode = ctx.match(/^SESSION: [^,]*, ([^.]+)\./m)?.[1] ?? "In person", proof = get("PROOF SAVED"), follow = get("FOLLOW-UP FROM LAST TIME");
+  const steps = get("AGREED NEXT STEPS").split("; ").map((x) => x.match(/^(.+?) by (\d{4}-\d{2}-\d{2}), (.+)$/)).filter(Boolean).map((m) => `${m[1]}, by ${longDate(m[2])}, ${m[3]}`);
+  return [
+    `[Mock] Contact: ${longDate(get("SESSION DATE"))}, ${mode.toLowerCase()} session with ${name} and ${worker}.`,
+    `Goal / risk: ${get("RISKS WORKED ON \\(SD-9\\)") || "[NOT GIVEN]"}${get("SUPPORT PLAN GOALS WORKED ON") ? `; support plan goal: ${get("SUPPORT PLAN GOALS WORKED ON")}` : ""}.`,
+    `Follow-up from last time: ${follow && follow !== "none" ? follow : "None"}.`,
+    `What we did: ${(ctx.match(/WORKER SUMMARY:\n([^\n]*)/)?.[1] ?? "[NOT GIVEN]").replace(/\.$/, "")}.`,
+    `What came out of it: ${get("WHAT CAME OUT OF IT \\(worker\\)") || "[NOT GIVEN]"}.`,
+    `What changed: ${name} said: "${ctx.match(/RESIDENT'S OWN WORDS \(quote exactly\): "(.*)"$/m)?.[1] ?? ""}"`,
+    `Proof: ${proof && proof !== "none" ? proof : "Talk only: no proof yet."}`,
+    `Next step: ${steps.join("; ") || "[NOT GIVEN]"}.`,
+  ].join("\n\n");
+}
 // A new resident's forms, as the demo reads them: only the forms that were uploaded, and a SD-9 whose file name says "other" is someone else's.
 function mockIntake(ctx) {
   const kinds = [...ctx.matchAll(/(SD-1|SD-9|SD-11) \(([^)]*)\)/g)].map(([, kind, file]) => ({ kind, file }));
@@ -213,7 +230,7 @@ const mocks = {
     nextStep: "Thu 17 Dec: check the budget again.",
     rmsDetails: mockRms(ctx),
     suggestedSteps: mockSteps(ctx),
-    crmSummary: `[Mock] ${ctx.match(/SESSION DATE: (\S+)/)?.[1] ?? ""}, session with ${ctx.match(/RESIDENT: (\w+)/)?.[1] ?? "the resident"}. What we did: ${ctx.match(/WORKER SUMMARY:\n([^\n]*)/)?.[1] ?? ""}\nWhat came out of it: ${ctx.match(/WHAT CAME OUT OF IT \(worker\): ([^\n]*)/)?.[1] ?? "[NOT GIVEN]"}\nWhat changed: ${ctx.match(/RESIDENT: (\w+)/)?.[1] ?? "The resident"} said: "${ctx.match(/RESIDENT'S OWN WORDS \(quote exactly\): "(.*)"$/m)?.[1] ?? ""}"`,
+    crmSummary: mockCrm(ctx),
     questionsBeforeApproval: /PROOF SAVED: none/.test(ctx) ? ["Was proof saved? If so, what and where?"] : [],
     safeguardingFlag: false,
     safeguardingMessage: "",
