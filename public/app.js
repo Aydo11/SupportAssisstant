@@ -1417,6 +1417,8 @@ async function route() {
   if (page === "person") return location.replace(`#/residents/${id}${tab ? `/${tab}` : ""}`);
   // Moving between steps of the same session page keeps what was typed.
   if ((page === "session" || page === "check") && app.dataset.view === `${page}/${id}` && app.stepTo) return app.stepTo(tab);
+  // Switching tabs on the same resident's page keeps your place instead of jumping to the top.
+  const sameFile = page === "residents" && id && lastPath?.split("/").slice(0, 3).join("/") === path.split("/").slice(0, 3).join("/"), keepY = scrollY;
   if (Object.keys(unsent).length) sendDrafts(); // leaving a session page: send what was typed now, not in 1.5 s
   app.dataset.view = "";
   app.classList.remove("is-archived");
@@ -1460,10 +1462,11 @@ async function route() {
     else await dashboard();
     if (AREA[page] !== "flow" && page !== "welfare") reminders();
   } catch (e) { if (e.status === 403) noAccess(e.message); else fail(e); }
-  if (!rawTab?.includes("#")) window.scrollTo(0, 0);
+  if (sameFile) window.scrollTo(0, keepY);
+  else if (!rawTab?.includes("#")) window.scrollTo(0, 0);
   highlight();
   // Switching areas: the new page fades in and rises 8px. Filters that only change the query string do not replay it.
-  if (lastPath !== null && path !== lastPath && !calm.matches) app.animate([{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: 180, easing: "ease-out" });
+  if (lastPath !== null && path !== lastPath && !sameFile && !calm.matches) app.animate([{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: 180, easing: "ease-out" });
   lastPath = path;
 }
 addEventListener("hashchange", () => document.body.classList.contains("signed-out") || route());
