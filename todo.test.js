@@ -81,3 +81,15 @@ test("audit task: set for a worker, done with what they did, sent back, then sig
   assert.equal(actionState(s)[0].status, "signed off");
   assert.equal(actionState(s)[0].history.length, 4); // nothing overwritten
 });
+
+test("todoList: the same rule finding on many notes is one audit item that keeps its note; tasks keep the note", () => {
+  const f = (d, id) => ({ code: "copied", severity: "Critical", title: "Note copied from an earlier note", detail: `Note for ${d} copied.`, source: `Note for ${d}`, noteId: id });
+  const r = { ...base(), notes: [], audit: { version: 2, today: "2026-12-05", findings: [f("1 Dec", "x-s1"), f("8 Dec", "x-s2"), { code: "noPlan", severity: "High", title: "Money scored 7 with no plan", detail: "No plan.", source: "SD-9 Risk assessment" }] } };
+  const items = todoList(r, "2026-12-10").groups.audit;
+  assert.equal(items.length, 2);
+  assert.equal(items[0].text, "Note copied from an earlier note (2 times)");
+  assert.equal(items[0].noteId, "x-s1");
+  assert.match(items[1].detail, /Source: SD-9 Risk assessment/);
+  const s = {};
+  assert.equal(actionOp(s, { op: "add", source: "audit", text: "Fix it", owner: "Jo", noteId: "x-s1", by: "Mo" }).noteId, "x-s1");
+});

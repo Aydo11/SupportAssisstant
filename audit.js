@@ -29,7 +29,7 @@ export const RULES = {
   beforeSession: ["Critical", "honestRecords"], afterRequest: ["Critical", "honestRecords"], assessmentAfterRequest: ["Critical", "riskAssessed"],
   proofChanged: ["Critical", "outcomeBased"], otherResident: ["Critical", "honestRecords"], copied: ["Critical", "honestRecords"],
   noRecords: ["Critical", "supportDelivered"], aiLink: ["Critical", "honestRecords"], password: ["Critical", "honestRecords"],
-  noRA: ["High", "riskAssessed"], lateRA: ["High", "riskAssessed"], reviewOverdue: ["High", "riskAssessed"], notRedone: ["High", "riskAssessed"],
+  noRA: ["High", "riskAssessed"], undatedRA: ["High", "riskAssessed"], lateRA: ["High", "riskAssessed"], reviewOverdue: ["High", "riskAssessed"], notRedone: ["High", "riskAssessed"],
   blankScores: ["High", "riskAssessed"], late: ["High", "honestRecords"], batch: ["High", "honestRecords"], noInPerson: ["High", "supportDelivered"],
   disclosure: ["High", "riskAssessed"], future: ["High", "honestRecords"], noPlan: ["High", "riskAssessed"],
   sharedLogin: ["Medium", "honestRecords"], manyWriters: ["Medium", "personCentred"], noWorker: ["Medium", "supportDelivered"],
@@ -38,6 +38,11 @@ export const RULES = {
 };
 export const AREAS = { riskAssessed: "Risk assessed", personCentred: "Person-centred", supportDelivered: "Support delivered", outcomeBased: "Outcome-based", honestRecords: "Honest records" };
 const ORDER = { Critical: 0, High: 1, Medium: 2 };
+// Where to look for findings that do not come from one note, so every finding names its evidence.
+const SD9 = "SD-9 Risk assessment";
+const DOC_SOURCE = { noRA: SD9, undatedRA: SD9, lateRA: SD9, notRedone: SD9, reviewOverdue: SD9, blankScores: SD9, noPlan: SD9, riskJump: SD9,
+  assessmentAfterRequest: "Uploaded risk assessments", noRecords: "Session notes (none in that period)", noInPerson: "Session notes: contact type of each one in that period",
+  manyWriters: "Author of each note", noWorker: "Resident profile" };
 
 const DAY = 864e5;
 const iso = (t) => new Date(t).toISOString().slice(0, 10);
@@ -88,7 +93,7 @@ export function checkFile(r, notes, others, opts = {}) {
   const today = opts.today ?? iso(Date.now()), C = SETTINGS, findings = [];
   const claimFrom = opts.claimFrom || r.moveIn, claimTo = [opts.claimTo || today, today].sort()[0], req = opts.requestDate || "";
   const add = (code, title, detail, n, re, severity, date) =>
-    findings.push({ code, severity: severity ?? RULES[code][0], area: RULES[code][1], title, detail, quote: n ? quote(n.text, re) : "", source: n ? source(n) : "", date: date ?? n?.date ?? "" });
+    findings.push({ code, severity: severity ?? RULES[code][0], area: RULES[code][1], title, detail, quote: n ? quote(n.text, re) : "", source: n ? source(n) : DOC_SOURCE[code] ?? "", noteId: n?.id ?? "", date: date ?? n?.date ?? "" });
   const byWritten = [...notes].sort((a, b) => (a.createdAt ?? wrote(a)).localeCompare(b.createdAt ?? wrote(b)));
   const real = notes.filter((n) => !/miss/i.test(n.contact ?? ""));
 
@@ -130,6 +135,7 @@ export function checkFile(r, notes, others, opts = {}) {
   // ---- High ----
   const ra = raDates(r);
   if (!r.risks?.length) add("noRA", "No risk assessment on file", "There are no scored risks on file, so support cannot be shown to follow assessed need.", null);
+  if (r.risks?.length && !ra.length) add("undatedRA", "Risk assessment has no date", "The SD-9 on file has no date, so it cannot be shown that it was done within 6 weeks of move-in or reviewed every 3 months.", null);
   if (ra[0] && days(r.moveIn, ra[0]) > C.raDays) add("lateRA", "Risk assessment done late", `The first risk assessment is dated ${fmt(ra[0])}, ${days(r.moveIn, ra[0])} days after move-in on ${fmt(r.moveIn)} (should be within ${C.raDays}).`, null);
   const lastRa = ra.at(-1);
   if (lastRa && addMonths(lastRa, C.redoMonths) < today) add("notRedone", "Risk assessment not redone in 12 months", `The last risk assessment is dated ${fmt(lastRa)}. It was due to be redone by ${fmt(addMonths(lastRa, C.redoMonths))}.`, null);
@@ -166,7 +172,9 @@ export function checkFile(r, notes, others, opts = {}) {
   const anon = notes.filter((n) => !n.worker?.trim());
   if (anon.length) add("noAuthor", `${s(anon.length, "note")} not saying who wrote them`, `Notes for ${anon.map((n) => fmt(n.date)).join(", ")} have no author.`, anon[0]);
   const same = Object.groupBy(real.filter((n) => words(n.text).length < C.shortWords * 1.5), (n) => words(n.text).join(" "));
-  for (const group of Object.values(same)) if (group.length >= C.oneLinerRepeats)
+  const copiedDates = new Set(findings.filter((f) => f.code === "copied").map((f) => f.noteId || f.date));
+  // A repeat already reported as copied is not reported again as a one-liner.
+  for (const group of Object.values(same)) if (group.length >= C.oneLinerRepeats && !group.slice(1).every((n) => copiedDates.has(n.id || n.date)))
     add("oneLiner", `Same one-liner ${group.length} times`, `The same wording is used for ${group.map((n) => fmt(n.date)).join(", ")}.`, group[0]);
   const short = real.filter((n) => words(n.text).length < C.shortWords);
   if (short.length) add("short", `${s(short.length, "note")} under ${C.shortWords} words`, `Short notes on ${short.map((n) => fmt(n.date)).join(", ")}.`, short[0]);
