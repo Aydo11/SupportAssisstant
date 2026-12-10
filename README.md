@@ -1,0 +1,41 @@
+# Support Assistant (prototype)
+
+An AI assistant for supported housing support workers. It turns a resident's needs assessment, risk assessment and support plan into an outcome-based roadmap, prepares each session (focus, questions, before / bring / after checklists), shapes the worker's rough answers into a proper session note, audits the note before it can be approved, and keeps the next session ready for any worker.
+
+**Fictional residents only.** Do not put real tenant data in this prototype until a DPIA, secure hosting and a data processing agreement with the AI provider are in place.
+
+## Run it
+
+Needs Node 20+.
+
+```bash
+npm install
+npm run demo          # no API key needed: canned AI replies, for clicking through
+```
+
+To use Claude Opus live:
+
+```bash
+ant auth login        # or set ANTHROPIC_API_KEY
+npm start
+```
+
+Then open http://localhost:3000. Works on phones and laptops.
+
+## How it works
+
+| Step | Screen | API | Claude mode |
+| --- | --- | --- | --- |
+| 1 | Build roadmap (4, 8 or 12 weeks) | `POST /api/plan` | PLAN |
+| 2 | Get ready: focus, why, Before / What to bring / After | `POST /api/prepare` | PREPARE |
+| 3 | Session: resident's answers and "what you did" kept separate | `POST /api/write` | WRITE, then AUDIT as a separate call |
+| 4 | Check and sign: sections tagged by source, audit score, RED blocks approval | `POST /api/approve` | – |
+| 5 | Dashboard: notes and RAG counts | `GET /api/dashboard` | – |
+
+- The master prompt is in `prompts/system.md` (edit the [ORGANISATION], [MANAGING AGENT] and [RSL] placeholders).
+- Sample residents are in `data/residents.json`. Approved notes are saved to `data/store.json` (ignored by git).
+- Every reply is schema-checked JSON. Requests use `claude-opus-5-5` with server-side refusal fallbacks turned on.
+
+## Not done yet
+
+Logins and roles (manager, managing agent, RSL), document upload, a real database, proof photo upload, and the full oversight dashboard from the design mockup.
