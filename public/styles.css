@@ -364,3 +364,7 @@ a.btn .ico,.btn .ico{flex:none}
 /* AI-suggested next steps (check page) */
 .sug { border-top: 1px solid var(--line, #e3e3e3); padding-top: 12px; display: flex; flex-direction: column; gap: 6px; }
 .sug.accepted { opacity: .8; }
+.card.tip { flex-direction: row; align-items: flex-start; gap: 8px; }
+.chips.tap .chip { min-height: 40px; padding: 6px 12px; }
+.handover .label { margin-top: 6px; }
+.card.tip svg { flex: none; }
