@@ -1,4 +1,4 @@
-# Support Assistant (prototype)
+# Pathway (prototype)
 
 An AI assistant for supported housing support workers. It turns a resident's needs assessment, risk assessment and support plan into an outcome-based roadmap, prepares each session (focus, questions, before / bring / after checklists), shapes the worker's rough answers into a proper session note, audits the note before it can be approved, and keeps the next session ready for any worker.
 

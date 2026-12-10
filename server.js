@@ -891,4 +891,4 @@ createServer(async (req, res) => {
     console.error(e);
     send(e.status || 500, { error: e.status ? e.message : "Something went wrong. " + (e.message || "") });
   }
-}).listen(process.env.PORT || 3000, () => console.log(`Support Assistant on http://localhost:${process.env.PORT || 3000}${MOCK ? " (mock AI)" : ""}`));
+}).listen(process.env.PORT || 3000, () => console.log(`Pathway on http://localhost:${process.env.PORT || 3000}${MOCK ? " (mock AI)" : ""}`));

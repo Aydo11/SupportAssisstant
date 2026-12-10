@@ -75,7 +75,7 @@ before(async () => {
   let out = "";
   await new Promise((ok, no) => {
     server.stderr.on("data", (d) => (out += d));
-    server.stdout.on("data", (d) => { out += d; if (out.includes("Support Assistant on")) ok(); });
+    server.stdout.on("data", (d) => { out += d; if (out.includes("Pathway on")) ok(); });
     server.on("exit", () => no(new Error(out)));
   });
   for (const [, user, pass] of out.matchAll(/^\s+\w+\s+([\w.]+)\s+(\S+)$/gm)) pw[user] = pass;

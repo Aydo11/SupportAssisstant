@@ -13,7 +13,7 @@ const pw = (id, label, auto) => `<div><label for="${id}">${label}</label><div cl
 
 function page(app, title, sub, fields, button, submit) {
   document.body.classList.add("signed-out");
-  app.innerHTML = `<div class="login"><div class="login-brand">${LOGO}<span>Support Assistant</span></div>
+  app.innerHTML = `<div class="login"><div class="login-brand">${LOGO}<span>Pathway</span></div>
     <form class="card login-card" novalidate><div><h1>${title}</h1>${sub ? `<p class="muted">${sub}</p>` : ""}</div>
     <div class="alert" role="alert" hidden></div>${fields}<button class="btn login-go">${button}</button></form>
     <p class="muted login-note">Prototype. Fictional residents only.</p></div>`;
