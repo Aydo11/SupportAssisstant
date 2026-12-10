@@ -133,9 +133,10 @@ export function datesIn(text) {
 export function rmsProblems(text, { answers = [], sources = "", earlier = [] }) {
   const quotes = [...String(text ?? "").matchAll(/"([^"]+)"|“([^”]+)”/g)].map((m) => m[1] ?? m[2]);
   const known = datesIn(sources), copied = repeatedSentence(text, earlier);
-  return [...quotes.filter((q) => !answers.some((a) => String(a ?? "").includes(q))).map((q) => `quote not in the resident's answers: "${q}"`),
-    ...[...datesIn(text)].filter(([k]) => !known.has(k)).map(([, raw]) => `date not in the session or file: ${raw}`),
-    ...(copied ? [`sentence copied from an earlier note: ${copied}`] : [])];
+  const cut = (t) => (t.length > 90 ? `${t.slice(0, 90)}…` : t);
+  return [...quotes.filter((q) => !answers.some((a) => String(a ?? "").includes(q))).map((q) => `The note quotes "${cut(q)}", but that is not in what the resident said: check their words in Questions, then write the note again.`),
+    ...[...datesIn(text)].filter(([k]) => !known.has(k)).map(([, raw]) => `The note mentions ${raw}, but that date is not in the session or the file: check the dates, then write the note again.`),
+    ...(copied ? [`This sentence is the same as an earlier note: "${cut(copied)}". Add what was different about today, then write the note again.`] : [])];
 }
 
 // Support plan goals: from the uploaded SD-11, else from the plan text on file ("1) ... 2) ...").
@@ -235,9 +236,9 @@ export function complianceChecklist(i = {}, steps = []) {
     { key: "resident", step: "did", required: true, label: "What the resident did themselves", ok: has(i.residentDid), ask: "Add what they did themselves." },
     { key: "words", step: "did", required: true, label: "The resident's own words", ok: has(i.words), ask: "Add what they said, in their words." },
     { key: "result", step: "did", required: false, label: "What came out of it", ok: has(i.outcome), ask: "Add what came out of it." },
-    { key: "proof", step: "did", required: false, label: "Proof on file", ok: has(i.proof) || (i.proofFiles ?? []).length > 0, ask: "No proof yet, so this counts as talk only." },
-    { key: "barriers", step: "did", required: false, label: "Anything that got in the way", ok: has(i.barriers), ask: 'Say what got in the way, or "None".' },
-    { key: "next", step: "did", required: false, label: "Next step, date and who", ok: steps.length > 0 && !nextStepProblem(steps), ask: "Agree a next step with a date and who does it." },
+    { key: "proof", step: "next", required: false, label: "Proof on file", ok: has(i.proof) || (i.proofFiles ?? []).length > 0, ask: "No proof yet, so this counts as talk only." },
+    { key: "barriers", step: "next", required: false, label: "Anything that got in the way", ok: has(i.barriers), ask: 'Say what got in the way, or "None".' },
+    { key: "next", step: "next", required: false, label: "Next step, date and who", ok: steps.length > 0 && !nextStepProblem(steps), ask: "Agree a next step with a date and who does it." },
   ];
 }
 export const complianceGap = (i, steps) => complianceChecklist(i, steps).find((x) => x.required && !x.ok);

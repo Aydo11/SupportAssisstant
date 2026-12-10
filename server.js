@@ -395,6 +395,16 @@ const routes = {
     save();
     return { ok: true };
   },
+  // A session started by mistake: closed with a reason and the name of who cancelled it. Logged, never deleted.
+  "POST /api/cancel-session": (r, b) => {
+    const s = state(r.id), reason = String(b.reason || "").trim().slice(0, 300), by = String(b.by || "").trim().slice(0, 80);
+    if (!s.session) bad("There is no session to cancel.");
+    if (!reason || !by) bad("Give the reason and your name.");
+    (s.cancelled ??= []).push({ date: s.session.date, startedAt: s.session.startedAt, worker: s.session.worker, by, reason, at: new Date().toISOString(), hadDraft: !!s.draft });
+    s.session = s.draft = s.prep = null;
+    save();
+    return { ok: true };
+  },
   // Welfare call: three answers, one short personal line from the AI, never a sentence copied from an earlier note.
   "POST /api/welfare/draft": async (r, b) => {
     const w = welfareInput(b), notes = allNotes(r);
@@ -474,7 +484,7 @@ BARRIERS: ${line(b.barriers) || "[NOT GIVEN]"}` : "";
       earlier: allNotes(r).map((n) => ({ text: n.rms?.details ?? n.text })) });
     // How much the worker wrote, and how much after Elaborate, so an auditor can see both.
     audit.wordCounts = wordCounts(b, note);
-    if (problems.length) { audit.rag = "RED"; audit.fixBeforeApproval.push(...problems.map((p) => `Long RMS note: ${p}. Shape the note again.`)); }
+    if (problems.length) { audit.rag = "RED"; audit.fixBeforeApproval.push(...problems); }
     s.draft = draft;
     save();
     return s.draft;
