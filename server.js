@@ -8,6 +8,7 @@ import { ask, MOCK } from "./ai.js";
 import { checkFile, ragFor, finalScores, auditPrompt } from "./audit.js";
 import { redactor } from "./redact.js";
 import { analyseLog } from "./supportlog.js";
+import { tick, dayAudit, trend, ukDay } from "./daily.js";
 import { newResident } from "./residents.js";
 import { checkForms } from "./assessment.js";
 import { FOLDERS, withEvents } from "./public/filemeta.js";
@@ -71,6 +72,11 @@ SUPPORT PLAN: ${r.documents.plan}
 ROADMAP: ${s.roadmap ? JSON.stringify(s.roadmap.weeks) : "none yet"}
 LAST NOTES:\n${notes || "none"}`;
 };
+
+// Daily audit (daily.js): end of the working day, UK time. Set DAY_CLOSE=HH:MM to change it.
+const CLOSE = /^([01]\d|2[0-3]):[0-5]\d$/.test(process.env.DAY_CLOSE ?? "") ? process.env.DAY_CLOSE : "17:30";
+const people = () => residents.map((r) => ({ r: { ...r, notes: allNotes(r), proofs: allProofs(r) }, session: state(r.id).session ?? null, draftRag: state(r.id).draft?.audit?.rag ?? null }));
+const dailyTick = () => { if (tick((store.dayAudits ??= []), people(), new Date(), CLOSE).length) save(); };
 
 const routes = {
   "GET /api/residents": () => residents.map((r) => ({ ...r, weeksIn: weeksIn(r), ...state(r.id), notes: allNotes(r), proofs: allProofs(r), files: formFiles(r) })),
@@ -248,6 +254,20 @@ const routes = {
     try { return analyseLog(String(b.csv ?? ""), r, residents.filter((x) => x !== r).map((x) => ({ name: x.name, notes: allNotes(x) }))); }
     catch (e) { bad(e.message); }
   },
+  // Today's audit, live, with the saved runs for the day asked for (?date=), the days on record and the 4-week trend.
+  "GET /api/day": (_, __, url) => {
+    const today = ukDay(new Date()), asked = url.searchParams.get("date") ?? "", day = /^\d{4}-\d{2}-\d{2}$/.test(asked) ? asked : today;
+    const runs = store.dayAudits ?? [], list = people();
+    return { today, day, closeAt: CLOSE, live: day === today ? dayAudit(list, day, { closeAt: CLOSE, kind: "live" }) : null, saved: runs.filter((x) => x.day === day),
+      days: [...new Set(runs.map((x) => x.day))].sort().reverse().slice(0, 60), trend: trend(list, today) };
+  },
+  // On demand: adds a new dated run. Earlier runs are kept as they were.
+  "POST /api/day/run": () => {
+    const run = dayAudit(people(), ukDay(new Date()), { closeAt: CLOSE, kind: "on demand" });
+    (store.dayAudits ??= []).push(run);
+    save();
+    return run;
+  },
   "GET /api/dashboard": () => {
     const rows = residents.map((r) => ({ r, s: state(r.id) }));
     const notes = rows.flatMap(({ r }) => allNotes(r).map((n) => ({ ...n, resident: r.name, id: r.id }))).sort((a, b) => a.date.localeCompare(b.date));
@@ -284,6 +304,7 @@ createServer(async (req, res) => {
       return send(200, readFileSync(join(ROOT, "data/uploads", r.id, f.file)), f.type);
     }
     if (url.pathname.startsWith("/api/")) {
+      dailyTick();
       const handler = routes[`${req.method} ${url.pathname}`];
       if (!handler) return send(404, { error: "Not found" });
       let body = {};
@@ -293,8 +314,8 @@ createServer(async (req, res) => {
         body = raw ? JSON.parse(raw) : {};
       }
       const resident = residents.find((r) => r.id === body.id);
-      if (req.method === "POST" && !resident && url.pathname !== "/api/residents" && !NO_RESIDENT.has(url.pathname)) return send(404, { error: "Unknown resident" });
-      return send(200, await handler(resident, body));
+      if (req.method === "POST" && !resident && url.pathname !== "/api/residents" && url.pathname !== "/api/day/run" && !NO_RESIDENT.has(url.pathname)) return send(404, { error: "Unknown resident" });
+      return send(200, await handler(resident, body, url));
     }
     const file = normalize(join(ROOT, "public", url.pathname === "/" ? "index.html" : url.pathname));
     if (!file.startsWith(join(ROOT, "public")) || !existsSync(file)) return send(404, "Not found", "text/plain");
