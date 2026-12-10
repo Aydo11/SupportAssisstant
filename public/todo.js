@@ -68,14 +68,14 @@ export function actionOp(s, b, now = new Date().toISOString()) {
   bad("Unknown action.");
 }
 
-// Risks with a plan added in the app keep the latest one (the SD-9 plan stays as it was).
+// Risks with a plan added in the app keep the latest one (the risk assessment's plan stays as it was).
 export const withPlans = (risks, plans = []) => risks.map((k) => { const p = plans.findLast((x) => x.risk === k.name); return p ? { ...k, plan: p.at.slice(0, 10), planText: p.text || `See file ${p.file}`, planBy: p.by } : k; });
 
 const stepRef = (x) => `step:${x.from}:${x.text}`;
 const covered = (r) => new Set(actionState(r).map((a) => a.ref).filter(Boolean));
 export const carried = (r) => { const c = covered(r); return openItems(r).map((x) => ({ ...x, ref: stepRef(x) })).filter((x) => !c.has(x.ref)); };
 
-// Each SD-9 risk (and any support plan goal not tied to one) with no open action, or no session on it for 2+ weeks.
+// Each risk on the risk assessment (and any support plan goal not tied to one) with no open action, or no session on it for 2+ weeks.
 export function missingAreas(r, today) {
   const open = actionState(r).filter((a) => a.status === "open");
   const list = sessions(r).filter((s) => s.type !== "Missed");

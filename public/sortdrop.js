@@ -4,7 +4,7 @@ import { post } from "/aiui.js";
 import { icon, user } from "/shell.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-const FOLDERS = ["SD-1", "SD-9", "SD-11", "Proofs"];
+import { FOLDERS, folderName } from "/filemeta.js";
 const TYPES = ["application/pdf", "image/png", "image/jpeg", "image/webp"];
 
 export function sortDrop(el, residents, done) {
@@ -17,7 +17,7 @@ export function sortDrop(el, residents, done) {
       ${rows.length ? `<table class="tbl sort-tbl"><tr><th>File</th><th>Resident</th><th>Folder</th><th>Save as</th></tr>${rows.map((x, i) => `<tr data-i="${i}">
         <td><b>${esc(x.f.name)}</b>${x.state === "reading" ? `<div class="muted">Reading…</div>` : ""}${x.state === "filed" ? `<div class="good">Filed</div>` : ""}${x.err ? `<div class="alert">${esc(x.err)}</div>` : ""}${x.s?.reason ? `<div class="muted">${esc(x.s.reason)}</div>` : ""}${(x.s?.warnings ?? []).map((w) => `<div class="warn-text">⚠ ${esc(w)}</div>`).join("")}</td>
         <td><select data-k="residentId" aria-label="Resident for ${esc(x.f.name)}"${x.state === "filed" ? " disabled" : ""}><option value="">Pick…</option>${residents.map((r) => `<option value="${esc(r.id)}"${r.id === x.s?.residentId ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select></td>
-        <td><select data-k="folder" aria-label="Folder for ${esc(x.f.name)}"${x.state === "filed" ? " disabled" : ""}>${FOLDERS.map((f) => `<option${f === (x.s?.folder ?? "Proofs") ? " selected" : ""}>${f}</option>`).join("")}</select></td>
+        <td><select data-k="folder" aria-label="Folder for ${esc(x.f.name)}"${x.state === "filed" ? " disabled" : ""}>${FOLDERS.map((f) => `<option value="${f}"${f === (x.s?.folder ?? "proof") ? " selected" : ""}>${esc(folderName(f, residents.find((r) => r.id === x.s?.residentId)?.formSet))}</option>`).join("")}</select></td>
         <td><input data-k="name" aria-label="Save ${esc(x.f.name)} as" value="${esc(x.s?.name || x.f.name)}"${x.state === "filed" ? " disabled" : ""}></td></tr>`).join("")}</table>
       <div class="row"><button type="button" class="btn" id="sd-file"${rows.some((x) => x.state === "ready") ? "" : " disabled"}>File ${rows.filter((x) => x.state === "ready").length} checked file${rows.filter((x) => x.state === "ready").length === 1 ? "" : "s"}</button><button type="button" class="btn ghost" id="sd-clear">Clear list</button></div>` : ""}
     </section>`;
@@ -42,7 +42,7 @@ export function sortDrop(el, residents, done) {
     drop.ondragover = (e) => { e.preventDefault(); drop.classList.add("over"); };
     drop.ondragleave = () => drop.classList.remove("over");
     drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove("over"); add(e.dataTransfer.files); };
-    el.querySelectorAll("[data-k]").forEach((c) => (c.onchange = () => { const x = rows[+c.closest("tr").dataset.i]; x.s = { ...x.s, [c.dataset.k]: c.value }; }));
+    el.querySelectorAll("[data-k]").forEach((c) => (c.onchange = () => { const x = rows[+c.closest("tr").dataset.i]; x.s = { ...x.s, [c.dataset.k]: c.value }; if (c.dataset.k === "residentId") draw(); }));
     el.querySelector("#sd-clear")?.addEventListener("click", () => { rows = []; draw(); });
     el.querySelector("#sd-file")?.addEventListener("click", async () => {
       let filed = 0;

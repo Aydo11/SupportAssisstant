@@ -56,12 +56,12 @@ export function readLog(text) {
 
 const kind = (t) => (/welfare/i.test(t) ? "Welfare call" : /room|flat|property|wellbeing check/i.test(t) ? "Room check" : "Session");
 const STOP = new Set("their about which where there these would could should other being maintain manage manages support keep back with into from have more less able their your".split(" "));
-// Goals: from confirmed SD-11 uploads, else the numbered list in the support plan summary.
+// Goals: from confirmed support plan uploads, else the numbered list in the support plan summary.
 const goalsOf = (r) => r.goals?.map((g) => g.text) ?? (r.documents?.plan ?? "").replace(/^[^:]*:\s*/, "").split(/\s*\d+\)\s*/).map((g) => g.trim().replace(/\.$/, "")).filter(Boolean);
 // Codes from the audit rule engine that make sense for a log on its own (no tenancy, assessments or proofs).
 const LOG_CODES = ["beforeSession", "aiLink", "password", "otherResident", "copied", "noRecords", "late", "batch", "noInPerson", "disclosure", "sharedLogin", "manyWriters", "noAuthor", "oneLiner", "short"];
 
-// r: the resident the log belongs to (for SD-9 risks and goals). others: [{ name, notes }].
+// r: the resident the log belongs to (for risk assessment risks and goals). others: [{ name, notes }].
 export function analyseLog(text, r, others = []) {
   const { rows, skipped } = readLog(text);
   if (!rows.length) throw new Error("No rows with a support date were found.");
@@ -94,7 +94,7 @@ export function analyseLog(text, r, others = []) {
     return { name: g, words, notes: hits.length, last: hits.map((n) => n.date).sort().at(-1) ?? "", covered: hits.length > 0 };
   });
   for (const k of risks.filter((k) => !k.covered && k.score >= SETTINGS.highRisk))
-    findings.push({ code: "riskMissing", severity: "High", title: `${k.name} (${k.score}) never mentioned`, detail: `No row mentions "${k.words[0]}" (keyword match only).`, quote: "", source: "SD-9 against the log", date: "" });
+    findings.push({ code: "riskMissing", severity: "High", title: `${k.name} (${k.score}) never mentioned`, detail: `No row mentions "${k.words[0]}" (keyword match only).`, quote: "", source: "Risk assessment against the log", date: "" });
 
   // Coverage: rows per week from the first date to the last, with gap weeks.
   const weeks = [];

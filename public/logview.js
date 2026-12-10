@@ -40,7 +40,7 @@ export async function supportLog(h) {
   const pill = (cls, t) => `<span class="pill ${cls}">${esc(t)}</span>`;
   const dpia = `<div class="alert"><b>Made-up logs only.</b> Do not upload a real resident's support log until the DPIA is approved. The file is checked in memory and is not saved or sent to the AI.</div>`;
   const form = `<form class="card no-print" id="log-form"><h2>Upload an RMS support log (CSV)</h2>
-    <div class="muted">Columns: Support Date, Support Type, Mode, Duration, Follow-Up Date, Attachments, Created By, Created On, Full Details. Pick the resident so their SD-9 risks and support plan goals can be checked.</div>
+    <div class="muted">Columns: Support Date, Support Type, Mode, Duration, Follow-Up Date, Attachments, Created By, Created On, Full Details. Pick the resident so their risk assessment risks and support plan goals can be checked.</div>
     <label>Resident<select name="id" required>${residents.map((r) => `<option value="${r.id}"${(last?.id ?? h.id) === r.id ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>
     <label>Support log CSV<input type="file" name="file" accept=".csv,text/csv" required></label>
     <div class="row"><button class="btn">Analyse</button></div></form>`;
@@ -95,7 +95,7 @@ export async function supportLog(h) {
       ${copied.map((f) => `<div class="find ${f.severity}"><b>${esc(f.title)}</b><div>${esc(f.detail)}</div>${f.quote ? `<div class="muted">“${esc(f.quote)}”</div>` : ""}</div>`).join("") || `<div class="muted">None found.</div>`}</div>
 
     <div class="card"><h2>Risks and goals</h2><div class="alert">Keyword-based: a risk counts as covered if a row mentions its first word; a goal if a row mentions one of its words. A mention is not proof that the risk was worked on. Read the rows before relying on this.</div>
-      <div class="label">SD-9 risks</div>${covTable(a.risks, "Risk")}<div class="label">Support plan goals</div>${covTable(a.goals, "Goal")}</div>
+      <div class="label">Risk assessment risks</div>${covTable(a.risks, "Risk")}<div class="label">Support plan goals</div>${covTable(a.goals, "Goal")}</div>
 
     <div class="card"><h2>Findings by date</h2>${a.findings.map((f) => `<div class="find ${f.severity}"><div class="row between"><b>${f.date ? `${esc(nice(f.date))} · ` : ""}${esc(f.title)}</b>${pill(SEV[f.severity], f.severity)}</div>
       <div>${esc(f.detail)}</div>${f.quote ? `<div class="muted">“${esc(f.quote)}”</div>` : ""}${f.source ? `<div class="muted">Source: ${esc(f.source.replace(/^Note for/, "Row for"))}</div>` : ""}</div>`).join("") || `<div class="muted">No findings.</div>`}

@@ -22,10 +22,10 @@ test("demo analysis cites sources, quotes the resident exactly and only suggests
 
 test("demo long RMS note passes the code checks and keeps the outcome structure", async () => {
   const { rmsProblems } = await import("./public/timeline.js");
-  const input = `RESIDENT: Alex Sample, 34.\nLAST NOTES:\n2026-12-03 (Jo): Alex said: "old words"; Next step: Check it, by 2026-12-08, Jo.\nSESSION: 45 minutes (10:00 to 10:45), In person. Worker: Jo Bloggs.\nQ1: Did it last?\nRESIDENT ANSWER (as typed): yes\nWORKER SUMMARY:\nChecked the budget against the bank app together\nSESSION DATE: 2026-12-10\nRISKS WORKED ON (SD-9): Money and rent (SD-9 score 7)\nSUPPORT PLAN GOALS WORKED ON: Maintain tenancy\nRESIDENT'S OWN WORDS (quote exactly): "I had twelve quid left on Friday"\nFOLLOW-UP FROM LAST TIME: Check the budget: done, lasted the week\nPROOF SAVED: rent-payment.jpg\nWHAT CAME OUT OF IT (worker): Rent paid on time on Mon 7 Dec\nAGREED NEXT STEPS: Set up a standing order by 2026-12-17, Alex and Jo`;
+  const input = `RESIDENT: Alex Sample, 34.\nLAST NOTES:\n2026-12-03 (Jo): Alex said: "old words"; Next step: Check it, by 2026-12-08, Jo.\nSESSION: 45 minutes (10:00 to 10:45), In person. Worker: Jo Bloggs.\nQ1: Did it last?\nRESIDENT ANSWER (as typed): yes\nWORKER SUMMARY:\nChecked the budget against the bank app together\nSESSION DATE: 2026-12-10\nRISKS WORKED ON (risk assessment): Money and rent (risk score 7)\nSUPPORT PLAN GOALS WORKED ON: Maintain tenancy\nRESIDENT'S OWN WORDS (quote exactly): "I had twelve quid left on Friday"\nFOLLOW-UP FROM LAST TIME: Check the budget: done, lasted the week\nPROOF SAVED: rent-payment.jpg\nWHAT CAME OUT OF IT (worker): Rent paid on time on Mon 7 Dec\nAGREED NEXT STEPS: Set up a standing order by 2026-12-17, Alex and Jo`;
   const note = await ask("WRITE", input);
   assert.deepEqual(rmsProblems(note.rmsDetails, { answers: ["I had twelve quid left on Friday", "yes"], sources: input }), []);
-  for (const bit of ["Money and rent (SD-9 score 7)", "maintain tenancy", "Rent paid on time", '"I had twelve quid left on Friday"', "rent-payment.jpg", "Set up a standing order", "17 December 2026", "Alex and Jo"])
+  for (const bit of ["Money and rent (risk score 7)", "maintain tenancy", "Rent paid on time", '"I had twelve quid left on Friday"', "rent-payment.jpg", "Set up a standing order", "17 December 2026", "Alex and Jo"])
     assert.ok(note.rmsDetails.includes(bit), bit);
   assert.ok(note.rmsDetails.split("\n\n").length >= 4);
 });
@@ -66,4 +66,15 @@ test("Elaborate never pads: stock filler and repeated sentences are rejected; sh
   const short = await ask("ELABORATE", `RESIDENT: Alex Sample\nKIND: did\nLABEL: What you did\nMINIMUM WORDS: 50 (typed so far: 5). Never pad.\nNOTES:\n${typed}`);
   assert.deepEqual(short.questions, ["What did you do first?", "What did Alex say?", "What's the next step?"]);
   assert.ok(short.text.split(/\s+/).length < 10); // no padding towards 50
+});
+
+test("demo reader types forms by their content, keeps the provider's code and the form's own score", async () => {
+  const { pdf, FORMS } = await import("./scripts/fake-forms.js");
+  const files = Object.entries(FORMS).filter(([n]) => n.startsWith("kit")).map(([name, lines]) => ({ name, type: "application/pdf", data: pdf(lines).toString("base64") }));
+  const read = await ask("READDOCS", "NEW RESIDENT\nUploads, in order: kit-scan-1.pdf, kit-scan-2.pdf, kit-scan-3.pdf.", files);
+  assert.deepEqual(read.documents.map((d) => [d.type, d.code]), [["risk", "WR-4"], ["plan", "WR-5"], ["needs", "WR-1"]]);
+  assert.deepEqual(read.risks.map((k) => k.original), ["4/5", "3/5", "Low"]);
+  assert.equal(read.personName, "Kit Demo");
+  const sorted = await ask("SORT", "RESIDENTS: Kit Demo; Sam Example\nFILE NAME: kit-scan-2.pdf", [files[1]]);
+  assert.deepEqual([sorted.folder, sorted.code, sorted.residentName], ["plan", "WR-5", "Kit Demo"]);
 });

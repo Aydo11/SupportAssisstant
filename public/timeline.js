@@ -141,7 +141,7 @@ export function rmsProblems(text, { answers = [], sources = "", earlier = [] }) 
     ...(copied ? [`This sentence is the same as an earlier note: "${cut(copied)}". Add what was different about today, then write the note again.`] : [])];
 }
 
-// Support plan goals: from the uploaded SD-11, else from the plan text on file ("1) ... 2) ...").
+// Support plan goals: from the uploaded support plan, else from the plan text on file ("1) ... 2) ...").
 export const goalsOf = (r) => (r.goals?.length ? r.goals.map((g) => g.text) : String(r.documents?.plan ?? "").split(/\b\d+\)\s*/).slice(1).map((x) => x.trim().replace(/\.$/, "")).filter(Boolean));
 
 const addMonths = (d, m) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCMonth(x.getUTCMonth() + m); return x.toISOString().slice(0, 10); };
@@ -232,7 +232,7 @@ export function complianceChecklist(i = {}, steps = []) {
     { key: "present", step: "visit", required: true, label: "Who was there", ok: has(i.present), ask: "Say who was there." },
     { key: "presented", step: "presented", required: true, label: "How the resident presented", ok: (i.presented ?? []).length > 0 || has(i.presentedNote), ask: "Tap how they presented today." },
     { key: "safeguarding", step: "presented", required: true, label: "Safeguarding check", ok: i.safeguarding === "none" || (i.safeguarding === "concern" && has(i.safeguardingNote)), ask: i.safeguarding === "concern" ? "Say in one line what the safeguarding concern is." : "Answer the safeguarding check: any concerns today?" },
-    { key: "risk", step: "did", required: true, label: "Risk worked on, with its SD-9 score", ok: (i.risks ?? []).length > 0, ask: "Tick the risk or risks this session worked on." },
+    { key: "risk", step: "did", required: true, label: "Risk worked on, with its risk assessment score", ok: (i.risks ?? []).length > 0, ask: "Tick the risk or risks this session worked on." },
     { key: "did", step: "did", required: true, label: "What the worker did", ok: has(i.summary), ask: "Add what you did." },
     { key: "time", step: "did", required: true, label: "Time spent on each activity", ok: (i.timeOn ?? []).some((t) => +t.mins > 0), ask: "Pick the minutes for at least one activity under Time on each part." },
     { key: "resident", step: "did", required: true, label: "What the resident did themselves", ok: has(i.residentDid), ask: "Add what they did themselves." },

@@ -1018,5 +1018,97 @@
         }
       ]
     }
+  },
+  {
+    "id": "kit",
+    "name": "Kit Demo",
+    "age": 29,
+    "property": "4 Harbour Row",
+    "room": "Room 3, 4 Harbour Row",
+    "moveIn": "2026-11-16",
+    "worker": "Jo Bloggs",
+    "formSet": "windrush",
+    "summary": "Fictional resident at a Windrush-run property, to show a second provider's forms. Rent arrears from a past tenancy; low mood at times; wants to volunteer.",
+    "preferences": "Mornings. Prefers a text the day before.",
+    "documents": {
+      "needs": "WR-1 Referral and needs assessment (16 Nov 2026, signed). Kit, 29. Rent arrears from a past tenancy, low mood at times, wants to volunteer.",
+      "risk": "WR-4 Risk assessment (18 Nov 2026), scored 1 to 5 on the form, shown here out of 10. Money and rent: 8 (form: 4/5). Mental health: 6 (form: 3/5). Isolation: 2 (form: Low).",
+      "plan": "WR-5 Support plan: 1) Pay rent on time every week. 2) Keep GP appointments. 3) Find a volunteering role."
+    },
+    "notes": [
+      {
+        "date": "2026-11-18",
+        "created": "2026-11-18",
+        "worker": "Jo Bloggs",
+        "contact": "In person",
+        "goal": "Money and rent",
+        "title": "Rent set up",
+        "outcomeStatus": "Outcome achieved",
+        "outcomeText": "Rent by direct debit",
+        "proof": "Direct debit letter in Proofs",
+        "text": "Need: money and rent (WR-4, 4 of 5 on the form). We set up the rent by direct debit together; letter saved in Proofs. Kit said \"one less thing to worry about\". Next step: write a weekly budget."
+      },
+      {
+        "date": "2026-12-02",
+        "created": "2026-12-02",
+        "worker": "Jo Bloggs",
+        "contact": "In person",
+        "goal": "Mental health",
+        "title": "GP review booked",
+        "outcomeStatus": "In progress",
+        "text": "Need: mental health (WR-4, 3 of 5 on the form). We booked a GP review for 15 Dec. Kit said \"I'll go if you remind me\". Next step: text a reminder on 14 Dec."
+      }
+    ],
+    "deadline": "2027-02-16",
+    "tenancy": {
+      "licenceSigned": "2026-11-16",
+      "referral": "Council housing options, 10 Nov 2026"
+    },
+    "hbClaim": null,
+    "risks": [
+      {
+        "name": "Money and rent",
+        "score": 8,
+        "original": "4/5",
+        "plan": "2026-11-18"
+      },
+      {
+        "name": "Mental health",
+        "score": 6,
+        "original": "3/5",
+        "plan": null
+      },
+      {
+        "name": "Isolation",
+        "score": 2,
+        "original": "Low",
+        "plan": null
+      }
+    ],
+    "proofs": [
+      {
+        "name": "WR-1 Referral and needs assessment.pdf",
+        "date": "2026-11-16",
+        "risk": "",
+        "folder": "needs"
+      },
+      {
+        "name": "WR-4 Risk assessment.pdf",
+        "date": "2026-11-18",
+        "risk": "",
+        "folder": "risk"
+      },
+      {
+        "name": "WR-2 Licence agreement.pdf",
+        "date": "2026-11-16",
+        "risk": "",
+        "folder": "licence"
+      },
+      {
+        "name": "Direct debit letter.pdf",
+        "date": "2026-11-18",
+        "risk": "Money and rent"
+      }
+    ]
   }
 ]

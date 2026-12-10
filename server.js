@@ -14,6 +14,7 @@ import { newResident } from "./residents.js";
 import { checkForms } from "./assessment.js";
 import { closePlan } from "./public/stay.js";
 import { FOLDERS, withEvents } from "./public/filemeta.js";
+import { useFormSets, formSets, checkSets, typeOf, formLabel, codesLine } from "./public/formtypes.js";
 import { actionOp, withPlans } from "./public/todo.js";
 import { checkPhoto, currentPhoto, photoRequest } from "./public/photo.js";
 import { deflateSync, crc32 } from "node:zlib";
@@ -24,7 +25,7 @@ import { checkHandout } from "./handout.js";
 import { login, newSession, sessionFor, sessionCookie, endSessions, whoOf, gate, setAccount, changePassword, hashPassword } from "./auth.js";
 import { checkElaborate } from "./public/aicore.js";
 import { canWriteNote, nextStepProblem, repeatedSentence, stayFacts, rmsProblems, checkSuggestions, nextPlanned, signProblem, agreedSteps, SESSION_RULES, wordCount, sessionDateProblem, nextSessionDate } from "./public/timeline.js";
-import { checkUpload, prefill, checkRead, checkSave, fileForms } from "./intake.js";
+import { checkUpload, prefill, checkRead, checkSave, fileForms, settleRead, MAX_FORMS } from "./intake.js";
 import { migrate, occupancy, checkRoom, propertyFrom, archive, unarchive, roomOf, seedAgents } from "./properties.js";
 import { rollup, factsOf, tenantRow, checkSettings, requestFrom, replyFrom, requestState, DEFAULTS, NO_AGENT, REQUEST_KINDS } from "./governance.js";
 
@@ -42,6 +43,10 @@ store._staff ??= seedStaff(residents);
 store._staffLog ??= [];
 store._accounts ??= [];
 const sessions = new Map();
+// Form codes per provider: the latest saved set wins (see public/formtypes.js). Admins change them in Settings.
+store._formSets ??= [];
+useFormSets(store._formSets.at(-1));
+const allCodes = () => Object.keys(formSets().sets).map(codesLine).join(" | ");
 // Demo only: one account per role, with fresh random passwords printed to this console on every start (never in the UI or the repo).
 if (MOCK) {
   const DEMO = [["worker", "Jo Bloggs", "jo.bloggs"], ["manager", "Sam Patel", "sam.patel"], ["admin", "Alex Reid", "alex.reid"], ["auditor", "Priya Shah", "priya.shah"], ["agent", "Lee Turner", "lee.turner"], ["rsl", "Rhona Price", "rhona.price"]];
@@ -76,7 +81,7 @@ const PROPS = join(ROOT, "data/properties.json");
 const db = existsSync(PROPS) ? JSON.parse(readFileSync(PROPS, "utf8")) : { properties: [], links: {} };
 const saveProps = () => { gov = null; writeFileSync(PROPS, JSON.stringify(db, null, 2)); };
 const propOf = (r) => db.properties.find((p) => p.id === r.propertyId);
-const relink = (r) => { r.propertyId = db.links[r.id]; r.roomName = roomOf(r); const p = propOf(r); if (p) Object.assign(r, { property: p.name, room: `${r.roomName}, ${p.name}` }); };
+const relink = (r) => { r.propertyId = db.links[r.id]; r.roomName = roomOf(r); const p = propOf(r); if (p) Object.assign(r, { property: p.name, room: `${r.roomName}, ${p.name}`, formSet: p.formSet ?? "" }); };
 if (migrate(db, residents) | (MOCK && seedAgents(db.properties))) saveProps();
 residents.forEach(relink);
 const isArchived = (r) => !!store[r.id]?.archived;
@@ -92,7 +97,7 @@ const createResident = (b) => {
   const p = db.properties.find((x) => x.id === b.propertyId);
   if (!p) bad("Pick a property.");
   checkRoom(p, String(b.room ?? ""), current());
-  const r = newResident({ ...b, property: p.name }, residents.map((x) => x.id));
+  const r = newResident({ ...b, property: p.name, formSet: p.formSet }, residents.map((x) => x.id));
   db.links[r.id] = p.id;
   saveProps();
   relink(r);
@@ -136,8 +141,8 @@ const applyForms = (r) => {
   r.risks = a.risks;
   r.goals = a.goals;
   r.documents = { ...r.documents,
-    risk: `SD-9 Risk assessment (uploaded ${a.date}), scored 1-10. ${a.risks.map((k) => `${k.name}: ${k.score}${k.planText ? ` (plan: ${k.planText})` : " (no plan)"}`).join(". ")}.`,
-    plan: `SD-11 Support plan goals: ${a.goals.map((g, i) => `${i + 1}) ${g.text}`).join(" ")}` };
+    risk: `${formLabel("risk", r.formSet)} (uploaded ${a.date}), scored 1-10. ${a.risks.map((k) => `${k.name}: ${k.score}${k.original ? ` (on the form: ${k.original})` : ""}${k.planText ? ` (plan: ${k.planText})` : " (no plan)"}`).join(". ")}.`,
+    plan: `${formLabel("plan", r.formSet)} goals: ${a.goals.map((g, i) => `${i + 1}) ${g.text}`).join(" ")}` };
 };
 residents.forEach(applyForms);
 
@@ -155,11 +160,11 @@ const allProofs = (r) => [...r.proofs.map((p) => ({ ...p, key: `listed:${p.name}
   const f = join(PROOF_DIR(r.id), p.file);
   return { ...p, key: p.file, verified: existsSync(f) && sha256(readFileSync(f)) === p.sha256 };
 })].map((p) => withEvents(p, state(r.id).fileEvents));
-// Signed SD forms uploaded to be read. Same file name on the same day is listed once.
+// Signed forms uploaded to be read (any provider). Same file name on the same day is listed once.
 const formFiles = (r) => {
   const s = state(r.id), list = [...(s.assessments ?? []).flatMap((a) => a.files.map((f) => ({ ...f, date: a.date, status: "Read and confirmed" }))),
     ...(s.pendingForms?.files ?? []).map((f) => ({ ...f, date: s.pendingForms.date, status: "Read, waiting to be checked" }))];
-  return [...new Map(list.map((f) => [f.name, f])).values()].map((f) => withEvents({ key: `form:${f.name}`, name: f.name, file: f.name, folder: f.kind, date: f.date, status: f.status,
+  return [...new Map(list.map((f) => [f.name, f])).values()].map((f) => withEvents({ key: `form:${f.name}`, name: f.name, file: f.name, folder: typeOf(f.kind) ?? "proof", code: f.code ?? "", date: f.date, status: f.status,
     type: /\.pdf$/i.test(f.name) ? "application/pdf" : /\.png$/i.test(f.name) ? "image/png" : "image/jpeg" }, s.fileEvents));
 };
 // Profile photos: kept apart from Proofs, never overwritten (wx). The photo log is append-only (see public/photo.js).
@@ -201,6 +206,7 @@ const context = (r) => {
   const notes = allNotes(r).slice(-3).map((n) => `${n.date} (${n.worker}${n.contact ? `, ${n.contact}` : ""}): ${n.text}${n.nextSteps?.length ? ` AGREED NEXT STEPS: ${n.nextSteps.map((x) => `${x.text}${x.due ? ` by ${x.due}` : ""}`).join("; ")}` : ""}`).join("\n");
   const lastAnalysis = Object.entries(s.analyses ?? {}).filter(([, a]) => a.result).sort(([, a], [, b]) => a.at.localeCompare(b.at)).at(-1)?.[1];
   return `RESIDENT: ${r.name}, ${r.age}. ${r.room}. Moved in ${r.moveIn} (week ${weeksIn(r)}). Usual worker: ${r.worker}.
+FORM CODES: ${codesLine(r.formSet)}
 PREFERENCES: ${r.preferences}
 NEEDS ASSESSMENT: ${r.documents.needs}
 RISK ASSESSMENT: ${r.documents.risk}
@@ -286,7 +292,7 @@ const routes = {
   },
   // Actions for the resident's to-do list: add, done, drop (needs a reason), or add a risk plan. Append-only, with who and when.
   "POST /api/actions": (r, b, _, me) => {
-    if (b.op === "plan" && !r.risks.some((k) => k.name === b.risk)) bad("That risk is not on this resident's SD-9.");
+    if (b.op === "plan" && !r.risks.some((k) => k.name === b.risk)) bad("That risk is not on this resident's risk assessment.");
     if (b.op === "plan" && b.file && !allProofs(r).some((p) => p.key === b.file)) bad("That file is not on this resident's file.");
     if (["signoff", "sendback"].includes(b.op) || b.source === "audit") { if (!["manager", "admin", "auditor"].includes(me.role)) bad("Only a manager, admin or auditor can set, sign off or send back audit tasks."); }
     const out = actionOp(state(r.id), b);
@@ -313,7 +319,7 @@ const routes = {
     const file = `${at.replace(/[:.]/g, "-")}-${name}`;
     mkdirSync(PROOF_DIR(r.id), { recursive: true });
     writeFileSync(join(PROOF_DIR(r.id), file), bytes, { flag: "wx" }); // wx: fail rather than overwrite
-    const proof = { name, file, type: b.type, date: at.slice(0, 10), uploadedAt: at, by, noteId: b.noteId || null, risk: String(b.risk || ""), sha256: sha256(bytes), duringAudit: !!s.audit, folder: FOLDERS.includes(b.folder) ? b.folder : "Proofs" };
+    const proof = { name, file, type: b.type, date: at.slice(0, 10), uploadedAt: at, by, noteId: b.noteId || null, risk: String(b.risk || ""), sha256: sha256(bytes), duringAudit: !!s.audit, folder: typeOf(b.folder) ?? "proof" };
     (s.proofs ??= []).push(proof);
     save();
     return proof;
@@ -324,7 +330,7 @@ const routes = {
     if (!by) bad("Add your name.");
     const known = [...allProofs(r), ...formFiles(r)].map((f) => f.key);
     if (!keys.length || keys.some((k) => !known.includes(k))) bad("Pick files that are on this resident's file.");
-    if (b.folder !== undefined && !FOLDERS.includes(b.folder)) bad("Pick a folder: SD-1, SD-9, SD-11 or Proofs.");
+    if (b.folder !== undefined && !FOLDERS.includes(b.folder)) bad("Pick a folder.");
     if (b.noteId !== undefined && !allNotes(r).some((n) => n.id === b.noteId)) bad("That session is not on file.");
     if (b.folder === undefined && b.noteId === undefined) bad("Say where to move the files or which session they prove.");
     const s = state(r.id), at = new Date().toISOString();
@@ -332,11 +338,23 @@ const routes = {
     save();
     return { ok: true };
   },
+  // Form codes per provider (see public/formtypes.js). Admins add or rename codes; each save is kept with who and when.
+  "GET /api/form-sets": () => ({ ...formSets(), log: store._formSets.slice(-5).map(({ by, at }) => ({ by, at })) }),
+  "POST /api/form-sets": (_, b, __, who) => {
+    if (who.role !== "admin") bad("Only an admin can change form codes.");
+    const cfg = checkSets(b);
+    store._formSets.push({ ...cfg, by: who.name, at: new Date().toISOString() });
+    useFormSets(cfg);
+    residents.forEach((r) => applyForms(r));
+    save();
+    return formSets();
+  },
   "GET /api/properties": () => db.properties.map((p) => ({ ...p, ...occupancy(p, current()), archived: residents.filter((r) => r.propertyId === p.id && isArchived(r)).length })),
   // Add (no propertyId) or edit a property. Rooms can't drop below the number occupied.
   "POST /api/properties": (_, b) => {
     const old = b.propertyId ? db.properties.find((p) => p.id === b.propertyId) : null;
     if (b.propertyId && !old) bad("That property is not on file.");
+    if (b.formSet && !formSets().sets[b.formSet]) bad("Pick a provider for the forms.");
     const p = propertyFrom(b, db.properties, current(), old);
     if (old) Object.assign(old, p); else db.properties.push(p);
     saveProps();
@@ -364,17 +382,18 @@ const routes = {
     if (!["application/pdf", "image/png", "image/jpeg", "image/webp"].includes(f.type)) bad(`${name}: upload a PDF, or a PNG, JPEG or WebP image.`);
     if (typeof f.data !== "string" || f.data.length * 0.75 > 10e6) bad(`${name} is over 10 MB.`);
     const people = current();
-    const ai = await ask("SORT", `RESIDENTS: ${people.map((r) => r.name).join("; ")}\nFILE NAME: ${name}`, [{ type: f.type, data: f.data }]);
+    const ai = await ask("SORT", `RESIDENTS: ${people.map((r) => r.name).join("; ")}\nFORM CODES: ${allCodes()}\nFILE NAME: ${name}`, [{ type: f.type, data: f.data }]);
     return checkSort(ai, { name }, people, todayIso());
   },
   "POST /api/intake/read": async (_, b) => {
     checkUpload(b.files);
     for (const [k, v] of intakes) if (Date.now() - v.at > 36e5) intakes.delete(k);
-    const token = randomUUID(), files = b.files.map((f) => ({ kind: f.kind, name: String(f.name ?? "form").slice(-120), type: f.type, data: f.data }));
+    const token = randomUUID(), files = b.files.map((f) => ({ kind: typeOf(f.kind) ?? "", name: String(f.name ?? "form").slice(-120), type: f.type, data: f.data }));
     const intake = { at: Date.now(), files, read: null, checks: null };
     intakes.set(token, intake);
     try {
-      intake.read = await ask("READDOCS", `NEW RESIDENT: nothing on file yet. Take every detail from the forms.\nUploads: ${files.map((f) => `${f.kind} (${f.name})`).join(", ")}.`, files);
+      intake.read = await ask("READDOCS", `NEW RESIDENT: nothing on file yet. Take every detail from the forms.\nFORM CODES: ${allCodes()}\nUploads, in order: ${files.map((f) => f.name).join(", ")}.`, files);
+      settleRead(intake.files, intake.read);
       intake.checks = checkRead(intake.read, todayIso());
       return { token, fields: prefill(intake.read), ...intake.checks, documents: intake.read.documents };
     } catch (e) {
@@ -393,36 +412,29 @@ const routes = {
     }
     const r = createResident({ ...b, risks: risks.map((k) => `${String(k.name).trim()}: ${Number(k.score)}`).join("\n"), plan: goals.map((g) => g.text).join(" ").slice(0, 1000) });
     const date = todayIso(), files = fileForms(join(ROOT, "data/uploads", r.id), intake.files, date);
-    const planDate = intake.read?.documents.find((d) => d.kind === "SD-9")?.date || date, s = state(r.id);
+    const planDate = intake.read?.documents.find((d) => d.type === "risk")?.date || date, s = state(r.id);
     s.baseline = r.risks.map((k) => ({ ...k }));
     s.assessments = [{ date, files, problems: intake.checks?.problems.length ?? 0, goals,
-      risks: risks.map((k) => ({ name: String(k.name).trim(), score: Number(k.score), plan: String(k.plan ?? "").trim() ? planDate : null, planText: String(k.plan ?? "").trim().slice(0, 300) })) }];
+      risks: risks.map((k) => ({ name: String(k.name).trim(), score: Number(k.score), ...(k.original && { original: String(k.original).slice(0, 40) }), plan: String(k.plan ?? "").trim() ? planDate : null, planText: String(k.plan ?? "").trim().slice(0, 300) })) }];
     applyForms(r);
     save();
     intakes.delete(String(b.token));
     return { id: r.id };
   },
-  // Upload signed SD-1 / SD-9 / SD-11 forms (PDF or photo). The AI reads them, code checks them, the worker confirms.
+  // Upload signed forms from any provider (PDF or photo). The AI decides what each one is from its content, code checks it, the worker confirms.
   "POST /api/forms": async (r, b) => {
-    const files = Array.isArray(b.files) ? b.files : [];
-    if (!files.length || files.length > 3) bad("Choose one to three forms to upload.");
+    const files = (Array.isArray(b.files) ? b.files : []).map((f) => ({ kind: typeOf(f.kind) ?? "", name: String(f.name ?? "form").slice(-120), type: f.type, data: f.data }));
+    if (!files.length || files.length > MAX_FORMS) bad(`Choose one to ${MAX_FORMS} forms to upload.`);
     for (const f of files) {
-      if (!["SD-1", "SD-9", "SD-11"].includes(f.kind)) bad("Each upload must be an SD-1, SD-9 or SD-11.");
       if (!["application/pdf", "image/png", "image/jpeg"].includes(f.type)) bad(`${f.name}: upload a PDF, or a PNG or JPEG photo.`);
       if (typeof f.data !== "string" || f.data.length * 0.75 > 10e6) bad(`${f.name} is over 10 MB.`);
     }
-    const date = todayIso(), dir = join(ROOT, "data/uploads", r.id);
-    mkdirSync(dir, { recursive: true });
-    const names = files.map((f) => {
-      const name = `${date}-${f.kind}-${String(f.name).replace(/[^\w.-]+/g, "_").slice(-80)}`;
-      writeFileSync(join(dir, name), Buffer.from(f.data, "base64"));
-      return { kind: f.kind, name };
-    });
     // The real model sees only the name and move-in on file, so it cannot copy scores from the file instead of the forms.
     const onFile = { name: r.name, moveIn: r.moveIn, ...(MOCK && { risks: r.risks }) };
-    const read = await ask("READDOCS", `ON FILE: ${JSON.stringify(onFile)}\nThe worker labelled the uploads: ${names.map((f) => f.kind).join(", ")}.`, files);
-    const s = state(r.id);
-    s.pendingForms = { date, files: names, read, ...checkForms(read, r, date) };
+    const read = await ask("READDOCS", `ON FILE: ${JSON.stringify(onFile)}\nFORM CODES: ${codesLine(r.formSet)}\nUploads, in order: ${files.map((f) => f.name).join(", ")}.`, files);
+    settleRead(files, read);
+    const date = todayIso(), s = state(r.id);
+    s.pendingForms = { date, files: fileForms(join(ROOT, "data/uploads", r.id), files, date), read, ...checkForms(read, r, date) };
     save();
     return s.pendingForms;
   },
@@ -431,15 +443,17 @@ const routes = {
     if (!p) bad("There are no uploaded forms waiting.");
     if (!b.discard) {
       if (p.blocked) bad("These forms are not for this resident, so they cannot be used.");
-      const planDate = p.read.documents.find((d) => d.kind === "SD-9")?.date || p.date;
+      const planDate = p.read.documents.find((d) => d.type === "risk")?.date || p.date;
       s.baseline ??= r.risks;
+      // Only the forms uploaded replace what is on file: a support plan on its own keeps the risks, and the reverse.
+      const has = (t) => p.read.documents.some((d) => typeOf(d.type ?? d.kind) === t), last = s.assessments?.at(-1);
       (s.assessments ??= []).push({
-        date: p.date, files: p.files, problems: p.problems.length, goals: p.read.goals,
-        risks: p.read.risks.filter((k) => Number.isInteger(k.score) && k.score >= 1 && k.score <= 10)
-          .map((k) => ({ name: k.name, score: k.score, plan: k.plan.trim() ? planDate : null, planText: k.plan.trim() })),
+        date: p.date, files: p.files, problems: p.problems.length, riskForm: has("risk"), goals: has("plan") ? p.read.goals : last?.goals ?? r.goals ?? [],
+        risks: has("risk") ? p.read.risks.filter((k) => Number.isInteger(k.score) && k.score >= 1 && k.score <= 10)
+          .map((k) => ({ name: k.name, score: k.score, ...(k.original && { original: k.original }), plan: k.plan.trim() ? planDate : null, planText: k.plan.trim() })) : last?.risks ?? r.risks,
       });
       applyForms(r);
-      if (p.files.some((f) => f.kind === "SD-9" || f.kind === "SD-11")) archivePlan(r); // new review forms start a new plan
+      if (p.files.some((f) => ["risk", "plan"].includes(typeOf(f.kind)))) archivePlan(r); // new review forms start a new plan
     }
     s.pendingForms = null;
     save();
@@ -540,7 +554,7 @@ TIME ON EACH ACTIVITY: ${(b.timeOn || []).filter((t) => t.what).map((t) => `${li
 WHAT THE RESIDENT DID THEMSELVES: ${line(b.residentDid) || "[NOT GIVEN]"}
 BARRIERS: ${line(b.barriers) || "[NOT GIVEN]"}` : "";
     const answers = (b.answers || []).map((a, i) => `Q${i + 1}: ${a.q}\nRESIDENT ANSWER (as typed): ${a.a}`).join("\n");
-    const input = `${context(r)}\n\nSESSION: ${b.duration || "[NOT GIVEN]"}, ${b.how || "in person"}. Worker: ${b.worker || r.worker}.${visit}\n${answers}\nWORKER SUMMARY:\n${String(b.summary || "").replace(/\s*\n\s*/g, " ")}\nSESSION DATE: ${sess.date}\nSTART: ${b.start || ""}\nNEXT PLANNED SESSION: ${nextSessionDate(allNotes(r).filter((n) => n.contact !== "Missed").map((n) => n.date), sess.date)}\nRISKS WORKED ON (SD-9): ${(b.risks || []).map((n) => `${n} (SD-9 score ${r.risks.find((k) => k.name === n)?.score ?? "[NOT GIVEN]"})`).join("; ") || "[NOT GIVEN]"}\nSUPPORT PLAN GOALS WORKED ON: ${(b.goals || []).join("; ") || "[NOT GIVEN]"}\nRESIDENT'S OWN WORDS (quote exactly): "${words}"\nFOLLOW-UP FROM LAST TIME: ${(b.followUps || []).map((f) => `${f.text}: ${f.status}${f.cameOf ? `, ${f.cameOf}` : ""}${f.reason ? ` (dropped: ${f.reason})` : ""}`).join("; ") || "none"}\nPROOF SAVED: ${[b.proof, ...(b.proofNames || [])].filter(Boolean).join("; ") || "none"}${b.outcome ? `\nWHAT CAME OUT OF IT (worker): ${String(b.outcome).replace(/\s*\n\s*/g, " ")}` : ""}${(b.actions || []).length ? `\nACTIONS: ${b.actions.map((a) => `${a.text} (${a.status})`).join("; ")}` : ""}${(b.nextSteps || []).length ? `\nAGREED NEXT STEPS: ${b.nextSteps.map((x) => `${x.text}${x.due ? ` by ${x.due}` : ""}${x.who ? `, ${x.who}` : ""}`).join("; ")}` : ""}`;
+    const input = `${context(r)}\n\nSESSION: ${b.duration || "[NOT GIVEN]"}, ${b.how || "in person"}. Worker: ${b.worker || r.worker}.${visit}\n${answers}\nWORKER SUMMARY:\n${String(b.summary || "").replace(/\s*\n\s*/g, " ")}\nSESSION DATE: ${sess.date}\nSTART: ${b.start || ""}\nNEXT PLANNED SESSION: ${nextSessionDate(allNotes(r).filter((n) => n.contact !== "Missed").map((n) => n.date), sess.date)}\nRISKS WORKED ON (risk assessment): ${(b.risks || []).map((n) => `${n} (risk score ${r.risks.find((k) => k.name === n)?.score ?? "[NOT GIVEN]"})`).join("; ") || "[NOT GIVEN]"}\nSUPPORT PLAN GOALS WORKED ON: ${(b.goals || []).join("; ") || "[NOT GIVEN]"}\nRESIDENT'S OWN WORDS (quote exactly): "${words}"\nFOLLOW-UP FROM LAST TIME: ${(b.followUps || []).map((f) => `${f.text}: ${f.status}${f.cameOf ? `, ${f.cameOf}` : ""}${f.reason ? ` (dropped: ${f.reason})` : ""}`).join("; ") || "none"}\nPROOF SAVED: ${[b.proof, ...(b.proofNames || [])].filter(Boolean).join("; ") || "none"}${b.outcome ? `\nWHAT CAME OUT OF IT (worker): ${String(b.outcome).replace(/\s*\n\s*/g, " ")}` : ""}${(b.actions || []).length ? `\nACTIONS: ${b.actions.map((a) => `${a.text} (${a.status})`).join("; ")}` : ""}${(b.nextSteps || []).length ? `\nAGREED NEXT STEPS: ${b.nextSteps.map((x) => `${x.text}${x.due ? ` by ${x.due}` : ""}${x.who ? `, ${x.who}` : ""}`).join("; ")}` : ""}`;
     const note = await ask("WRITE", input);
     if (b.safeguarding === "concern") { note.safeguardingFlag = true; note.safeguardingMessage ||= "A safeguarding concern was raised in this session. Follow the safeguarding procedure now and tell your manager or on-call."; }
     // The outcome always has its own place: "What came out of it" and "What changed" (their words, exactly) in the note, CRM summary and RMS text.
@@ -824,7 +838,7 @@ createServer(async (req, res) => {
         if (me) for (const k of ["by", "signedBy", "author"]) if (k in body) body[k] = me.name;
       }
       const resident = residents.find((r) => r.id === body.id);
-      if (req.method === "POST" && !resident && !["/api/residents", "/api/properties", "/api/intake/read", "/api/sort", "/api/intake/save", "/api/day/run", "/api/worker/signoff", "/api/staff-photo", "/api/staff", "/api/login", "/api/logout", "/api/password", "/api/account", "/api/rsl/settings", "/api/rsl/request", "/api/rsl/reply"].includes(url.pathname) && !NO_RESIDENT.has(url.pathname)) return send(404, { error: "Unknown resident" });
+      if (req.method === "POST" && !resident && !["/api/residents", "/api/properties", "/api/intake/read", "/api/sort", "/api/intake/save", "/api/day/run", "/api/worker/signoff", "/api/staff-photo", "/api/staff", "/api/login", "/api/logout", "/api/password", "/api/account", "/api/rsl/settings", "/api/rsl/request", "/api/rsl/reply", "/api/form-sets"].includes(url.pathname) && !NO_RESIDENT.has(url.pathname)) return send(404, { error: "Unknown resident" });
       if (req.method === "POST" && resident && isArchived(resident) && !OPEN_WHEN_ARCHIVED.has(url.pathname)) return send(409, { error: `${resident.name} moved out on ${new Date(store[resident.id].archived.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}. Their file is read-only.` });
       return send(200, await handler(resident, body, url, me, res));
     }

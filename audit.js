@@ -1,6 +1,7 @@
 // Support Audit rule engine: the factual checks, in plain code so they never guess. Claude can never overrule these.
 import { sessions } from "./public/timeline.js";
 import { quarters, addMonths } from "./public/plan.js";
+import { formLabel } from "./public/formtypes.js";
 
 // Every threshold in one place.
 export const SETTINGS = {
@@ -39,8 +40,9 @@ export const RULES = {
 export const AREAS = { riskAssessed: "Risk assessed", personCentred: "Person-centred", supportDelivered: "Support delivered", outcomeBased: "Outcome-based", honestRecords: "Honest records" };
 const ORDER = { Critical: 0, High: 1, Medium: 2 };
 // Where to look for findings that do not come from one note, so every finding names its evidence.
-const SD9 = "SD-9 Risk assessment";
-const DOC_SOURCE = { noRA: SD9, undatedRA: SD9, lateRA: SD9, notRedone: SD9, reviewOverdue: SD9, blankScores: SD9, noPlan: SD9, riskJump: SD9,
+// Rules check the form TYPE; the label names it in the resident's provider's own code, e.g. "Risk assessment (WR-4)".
+const RA = ["noRA", "undatedRA", "lateRA", "notRedone", "reviewOverdue", "blankScores", "noPlan", "riskJump"];
+const DOC_SOURCE = {
   assessmentAfterRequest: "Uploaded risk assessments", noRecords: "Session notes (none in that period)", noInPerson: "Session notes: contact type of each one in that period",
   manyWriters: "Author of each note", noWorker: "Resident profile" };
 
@@ -65,7 +67,7 @@ export function quote(text, re) {
 const AI_LINK = /chatgpt\.com|chat\.openai\.com|claude\.ai|gemini\.google\.com|g\.co\/gemini|bard\.google\.com/i;
 const PASSWORD = /\b(password|passcode|pwd|pin)\b\s*(?:is|was|:|=|-)\s*\S+/i;
 const DISCLOSURE = /low mood|depress|self[- ]?harm|suicid|kill (?:my|him|her)self|overdose|no food|not eaten|hungry|abuse|assault|hit (?:me|her|him)|threat|exploit|cuckoo|relapse|domestic/i;
-const RESPONSE = /refer|signpost|safeguard|alert|\bGP\b|crisis|risk assessment|SD-9|reported|food ?bank|voucher|manager|on-call|111|999/i;
+const RESPONSE = /refer|signpost|safeguard|alert|\bGP\b|crisis|risk assessment|\b[A-Z]{1,5}-\d{1,3}\b|reported|food ?bank|voucher|manager|on-call|111|999/i;
 const SHARED = /^(office|admin|staff|team|support|user|reception|shared|test|login)\b/i;
 const ID_OR_LOGIN = /password|login|passport|driving licen[cs]e|bank statement|\bpin\b|birth certificate|national insurance|\bid card\b/i;
 
@@ -79,9 +81,9 @@ function gapsOver(dates, from, to, min) {
   return out;
 }
 
-// Risk assessment dates: uploaded SD-9s, else the date written on the SD-9 summary.
+// Risk assessment dates: uploaded risk assessments, else the date written on the risk assessment summary on file.
 const raDates = (r) => {
-  const up = (r.assessments ?? []).map((a) => a.date);
+  const up = (r.assessments ?? []).filter((a) => a.riskForm !== false).map((a) => a.date); // a support plan on its own is not a risk assessment
   const doc = r.documents?.risk?.match(/\((\d{1,2} \w{3,9} \d{4})/)?.[1];
   return [...(doc ? [iso(Date.parse(`${doc} UTC`))] : []), ...up].sort();
 };
@@ -90,10 +92,10 @@ const raDates = (r) => {
 // notes: all their notes (oldest first as stored). others: [{ name, notes }].
 // opts: { today, requestDate, claimFrom, claimTo }
 export function checkFile(r, notes, others, opts = {}) {
-  const today = opts.today ?? iso(Date.now()), C = SETTINGS, findings = [];
+  const today = opts.today ?? iso(Date.now()), C = SETTINGS, findings = [], raLabel = formLabel("risk", r.formSet);
   const claimFrom = opts.claimFrom || r.moveIn, claimTo = [opts.claimTo || today, today].sort()[0], req = opts.requestDate || "";
   const add = (code, title, detail, n, re, severity, date) =>
-    findings.push({ code, severity: severity ?? RULES[code][0], area: RULES[code][1], title, detail, quote: n ? quote(n.text, re) : "", source: n ? source(n) : DOC_SOURCE[code] ?? "", noteId: n?.id ?? "", date: date ?? n?.date ?? "" });
+    findings.push({ code, severity: severity ?? RULES[code][0], area: RULES[code][1], title, detail, quote: n ? quote(n.text, re) : "", source: n ? source(n) : RA.includes(code) ? raLabel : DOC_SOURCE[code] ?? "", noteId: n?.id ?? "", date: date ?? n?.date ?? "" });
   const byWritten = [...notes].sort((a, b) => (a.createdAt ?? wrote(a)).localeCompare(b.createdAt ?? wrote(b)));
   const real = notes.filter((n) => !/miss/i.test(n.contact ?? ""));
 
@@ -135,7 +137,7 @@ export function checkFile(r, notes, others, opts = {}) {
   // ---- High ----
   const ra = raDates(r);
   if (!r.risks?.length) add("noRA", "No risk assessment on file", "There are no scored risks on file, so support cannot be shown to follow assessed need.", null);
-  if (r.risks?.length && !ra.length) add("undatedRA", "Risk assessment has no date", "The SD-9 on file has no date, so it cannot be shown that it was done within 6 weeks of move-in or reviewed every 3 months.", null);
+  if (r.risks?.length && !ra.length) add("undatedRA", "Risk assessment has no date", `The ${raLabel.replace(/^R/, "r")} on file has no date, so it cannot be shown that it was done within 6 weeks of move-in or reviewed every 3 months.`, null);
   if (ra[0] && days(r.moveIn, ra[0]) > C.raDays) add("lateRA", "Risk assessment done late", `The first risk assessment is dated ${fmt(ra[0])}, ${days(r.moveIn, ra[0])} days after move-in on ${fmt(r.moveIn)} (should be within ${C.raDays}).`, null);
   const lastRa = ra.at(-1);
   if (lastRa && addMonths(lastRa, C.redoMonths) < today) add("notRedone", "Risk assessment not redone in 12 months", `The last risk assessment is dated ${fmt(lastRa)}. It was due to be redone by ${fmt(addMonths(lastRa, C.redoMonths))}.`, null);

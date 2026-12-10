@@ -85,7 +85,7 @@ export function sessionList(r, rows) {
 export const todoCount = (r) => todoList(r, isoToday()).count;
 const GROUPS = {
   signoff: ["Audit tasks waiting for sign-off", "The worker says these are done. Check what they did, then sign off or send back."],
-  areas: ["Needs an action", "Each SD-9 risk and support plan goal needs an open action and a session at least every 2 weeks."],
+  areas: ["Needs an action", "Each risk on the risk assessment and each support plan goal needs an open action and a session at least every 2 weeks."],
   actions: ["Open actions", "Agreed in sessions or added here. Done and dropped items stay on record."],
   audit: ["From the latest audit", "Findings, the notes action plan and actions. Fix notes with a LATE ENTRY; never edit the original."],
   talk: ["Talk-only notes: add proof", "These sessions count as talk only until proof is saved."],
@@ -111,7 +111,7 @@ export function todoView(el, r, reload) {
   const item = (g, x) => {
     items.set(x.ref || x.id, { ...x, g });
     const meta = {
-      areas: x.kind === "risk" ? (x.noPlan ? `<b class="bad">No risk management plan</b>` : "SD-9 risk") : "Support plan goal",
+      areas: x.kind === "risk" ? (x.noPlan ? `<b class="bad">No risk management plan</b>` : "Risk assessment") : "Support plan goal",
       signoff: [`Done by ${esc(x.closedBy)}, ${esc(short(x.closedAt))}: <b>${esc(x.reason)}</b>`, lateSince(x), noteLink(x)].filter(Boolean).join(" · "),
       actions: [x.source === "audit" ? `<span class="pill AMBER">Audit task</span>` : "", x.overdue ? `<span class="pill RED">Overdue</span>` : "", x.source === "audit" ? `For ${esc(x.owner)} · set by ${esc(x.by)}${x.message ? ` · “${esc(x.message)}”` : ""}${x.history?.some((h) => h.status === "open") ? ` · <b class="warn-text">Sent back: ${esc(x.history.findLast((h) => h.status === "open").reason)}</b>` : ""}` : "", x.due ? `Due ${esc(nice(x.due))}` : "No due date", x.carried ? `agreed in the session on ${esc(nice(x.from))}` : `${esc(x.owner)} · added by ${esc(x.by)}, ${esc(short(x.at))}`, x.source === "audit" ? noteLink(x) : ""].filter(Boolean).join(" · "),
       audit: [x.severity ? `<span class="pill ${{ Critical: "RED", High: "AMBER" }[x.severity] ?? "soft"}">${esc(x.severity)}</span>` : "", esc(x.kind), x.due ? `due ${esc(nice(x.due))}` : "", x.overdue ? `<span class="pill RED">Overdue</span>` : "", x.detail ? `<span class="muted">${esc(x.detail)}</span>` : "", noteLink(x)].filter(Boolean).join(" · "),

@@ -28,7 +28,7 @@ export function planOutcome(r, plan, today) {
   const stops = stopsFor({ ...r, roadmap: plan }, today), n = (s) => stops.filter((x) => x.state === s).length;
   return { total: stops.length, done: n("done"), talk: n("talk"), missed: n("overdue"), notReached: n("upcoming") + n("current") };
 }
-// Close the current plan when a new one starts (rebuilt, or new SD-9/SD-11 at a review). Nothing is overwritten.
+// Close the current plan when a new one starts (rebuilt, or a new risk assessment or support plan at a review). Nothing is overwritten.
 export const closePlan = (r, plan, today) => ({ ...plan, start: plan.start ?? r.moveIn, end: today, length: plan.weeks.length, outcome: planOutcome(r, plan, today) });
 
 // Every plan in order, numbered from 1. The current one's end is when its weeks run out.
