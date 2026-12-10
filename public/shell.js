@@ -137,7 +137,7 @@ export function renderShell(residents, here, current, today) {
   else document.querySelector(".side").innerHTML = ""; // nothing left behind from another role (e.g. photos for the RSL)
 
   document.querySelector(".tabbar").innerHTML = role.tabs.map((k) => k === "add"
-    ? (canAdd() ? `<a href="#/add" class="tab-add" aria-label="Add resident">${icon("add", 26)}</a>` : "")
+    ? (canAdd() ? `<a href="#/add" class="tab-add" aria-label="Add resident"><span class="tab-add-ico">${icon("add", 20)}</span><span>Add</span></a>` : "")
     : `<a href="${href(k)}" aria-label="${tip(k).replace(/^Home/, "Today")}"${active(k) ? ' aria-current="page"' : ""}>${icon(k === "home" ? "today" : k)}<span>${k === "home" ? "Today" : ITEMS[k].label}</span>${pip(k)}</a>`).join("");
   document.querySelector(".mtop .me").innerHTML = meFace(u);
 }

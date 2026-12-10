@@ -205,7 +205,7 @@ export function renderJourney(el, r, { resident = false, onMilestone, photo = ""
     <div class="stay-scroll map-scroll" hidden></div>
     <ol class="stop-list" hidden>${stops.map((s) => `<li><button class="stop-row ${s.state}" data-i="${s.i}"><b>${s.kind === "plan" ? esc(s.title) : `Week ${s.week}: ${esc(s.title)}`}</b><span>${esc(nice(s.from))} to ${esc(nice(s.to))} · ${esc(s.kind === "plan" ? planSub(s.plan) : (resident ? RESIDENT_WORDS : STATE_WORDS)[s.state])}</span></button></li>`).join("")}</ol>
     ${risks.length ? `<div class="muted">Trails: each coloured line is one SD-9 need. Pick one to follow it and see its battery at each stop. Dots on a stop show which needs it works on.</div>` : ""}
-    <div class="muted map-help">Drag or swipe to move around. Pinch, double-tap or double-click to zoom. Arrow keys move between stops; Enter opens one.</div>
+    <div class="muted map-help"><span class="touch-only">Swipe to move around, pinch or double-tap to zoom, tap a stop to open it.</span><span class="mouse-only">Drag to move around, double-click to zoom. Arrow keys move between stops; Enter opens one.</span></div>
   </div>
   <div class="sheet" role="dialog" aria-modal="false" aria-labelledby="sheet-h" hidden></div>`;
 

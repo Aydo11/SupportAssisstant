@@ -1314,7 +1314,7 @@ function reminders() {
     const s = r.session;
     return `<div>• <a href="#/session/${r.id}/did">${esc(r.name)}</a>${!canWriteNote(s.startedAt) ? `: over ${TIMING.lateEntryHours} hours, so it needs a late entry with the reason` : s.date === today ? "" : `: from ${esc(nice(s.date))}, still fine until ${esc(at(deadline(s)))} (it will show as written a day after)`}</div>`;
   };
-  app.insertAdjacentHTML("afterbegin", `<div class="card reminder" role="status"><div class="label">Before you finish</div><div>${list.length === 1 ? "One note is waiting to be signed. It takes a couple of minutes:" : `${list.length} notes are waiting to be signed. A couple of minutes each:`}</div>${list.map(line).join("")}</div>`);
+  app.insertAdjacentHTML("afterbegin", `<details class="card reminder"><summary><b>Before you finish:</b> ${list.length === 1 ? "1 note waiting to be signed" : `${list.length} notes waiting to be signed`}</summary><div class="muted">A couple of minutes each:</div>${list.map(line).join("")}</details>`);
 }
 
 // ---------- Router: the URL always matches the screen ----------

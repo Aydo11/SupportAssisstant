@@ -23,7 +23,7 @@ export const headHtml = (r, meta, extra = "") => `<div class="rp-head">
     <a class="btn rp-start" href="#/session/${r.id}">${icon("play", 20)} Start session</a>
     ${r.roadmap ? `<a class="btn ghost rp-ready" href="#/prep/${r.id}">Get ready</a>` : `<a class="btn ghost rp-ready" href="#/roadmap/${r.id}">Build plan</a>`}
     <button type="button" class="rp-profile" aria-controls="panel" aria-expanded="false">${avatar(r, "sm").replace(/ alt="[^"]*"/, ' alt=""').replace("<span class", '<span aria-hidden="true" class')}<span>Profile</span>${icon("panel", 20)}</button>
-    <a class="icon-btn" href="#/residents/${r.id}/files#upload" aria-label="Upload proof" data-tip="Upload proof">${icon("upload", 20)}</a>${extra}
+    <a class="icon-btn" href="#/residents/${r.id}/files#upload" aria-label="Upload proof" data-tip="Upload proof">${icon("upload", 20)}<span class="ph-label" aria-hidden="true">Upload</span></a>${extra}
   </div></div>`;
 
 const panelShown = () => document.body.classList.contains("panel-open") || document.body.classList.contains("sheet-open");
