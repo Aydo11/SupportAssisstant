@@ -1,0 +1,151 @@
+// "What needs fixing" on Check and sign: every problem with the draft note in one list, most important first, in plain words.
+// Each has one button: Fix with AI (before/after, Accept / Edit / Skip), Add it (the worker gives the fact), or Accept / Remove
+// for a suggested next step. Nothing is saved without the worker's OK; AI changes go through the same checks as Ask AI.
+import { complianceChecklist, agreedSteps, signProblem } from "./timeline.js";
+
+// Outcome that cannot be checked: empty, or only says talk happened or might help.
+export const vagueOutcome = (t = "") => !String(t).trim() || /\b(discuss(ed)?|explain(ed)?|encourag(ed|e)|could (help|improve)|might|talked|advised|signposted)\b/i.test(t) && !/\d/.test(t);
+const short = (t, n = 70) => (t.length > n ? `${t.slice(0, n)}…` : t);
+const AI_FIX = "AI rewrites this part using only what you typed. You see the change before anything is saved.";
+
+// The list, most important first. rank 0-1 must be done before signing; the rest make the note stronger.
+export function gatherProblems(d, flags = [], name = "the resident") {
+  const i = d.input ?? {}, out = [], add = (rank, x) => out.push({ rank, must: rank <= 1, ...x });
+  const open = flags.filter((f) => f.noteId === "draft" && f.status === "open");
+  const flagItem = (f) => (f.text
+    ? { key: f.id, flagId: f.id, act: "ai", what: `"${short(f.text)}"`, why: f.reason, fix: AI_FIX, instruction: `Fix this flag: ${f.reason}`, fixText: f.text }
+    : { key: f.id, flagId: f.id, act: "ask", answer: "did", what: f.reason, why: "A reviewer checks every high risk is followed up.", ask: "What did you do about it today, or why not? Your words go into What we did." });
+  for (const f of open.filter((f) => f.type === "safeguarding")) add(0, flagItem(f));
+  (d.suggested ?? []).forEach((x, n) => x.status === "suggested" && add(1, { key: `sug${n}`, act: "suggest", i: n, sug: x, what: "Next step suggested by AI",
+    why: "Every note needs a next step with a date and who does it. This one comes from your words only.", fix: x.who ? "Check it, then accept or remove it." : "Say who does it, then accept, or remove it." }));
+  const sp = !out.some((x) => x.act === "suggest") && signProblem(d);
+  if (sp && /more about what you did \(/.test(sp)) add(1, { key: "sign", act: "ask", answer: "did", what: sp, why: "A reviewer needs enough detail to see real support was given.", ask: "What else did you do in the session? A sentence or two, in your own words." });
+  else if (sp) add(1, { key: "sign", act: "add", step: complianceChecklist(i, agreedSteps(d)).find((x) => x.ask === sp)?.step ?? (/next step/i.test(sp) ? "next" : "did"), what: sp, why: "The note can't be signed until this is done." });
+  const vague = "safeguarding" in i && vagueOutcome(i.outcome), noProof = !String(i.proof ?? "").trim() && !(i.proofFiles ?? []).length;
+  if (vague) add(2, { key: "outcome", act: "ask", answer: "outcome", what: "What came out of it is hard to check", why: `"${short(i.outcome || "Nothing yet")}" says a talk happened, not what changed. A reviewer needs a result.`,
+    ask: `What changed for ${name} because of this?`, hint: 'e.g. "Registered for the course; certificate by 31 Dec"' });
+  if (noProof) add(3, { key: "proof", act: "ask", answer: "proof", upload: "proof", what: "No proof saved", why: "Without proof (a letter, screenshot or form) this session counts as talk only.",
+    ask: "What proof is there, and where is it saved?", hint: 'e.g. "Screenshot of the rent account, saved to Proofs"' });
+  for (const f of open.filter((f) => f.type === "compliance")) add(3, flagItem(f));
+  const red = d.audit?.rag === "RED";
+  for (const f of d.audit?.fixBeforeApproval ?? []) {
+    if ((noProof && /proof/i.test(f)) || (vague && /came out of it|result/i.test(f))) continue; // already in the list in plain words
+    add(red ? 1 : 4, { key: `audit:${f}`, act: "ai", what: f, why: red ? "The note check scored this RED: it can't be signed until it's fixed." : "From the note check: this makes the note stronger.", fix: AI_FIX, instruction: f });
+  }
+  if ("safeguarding" in i) for (const x of complianceChecklist(i, agreedSteps(d))) if (!x.ok && !x.required && !["proof", "next", "result"].includes(x.key)) add(4, { key: `gap:${x.key}`, act: "add", step: x.step, what: `Missing: ${x.label.toLowerCase()}`, why: x.ask });
+  for (const f of open.filter((f) => f.type === "tip")) add(5, flagItem(f));
+  return out.sort((a, b) => a.rank - b.rank);
+}
+
+// ---------- On the page ----------
+const done = new Map(); // resident id → [{ key, what }] fixed while this page is open, shown ticked off
+const SHOW = 5;
+export function fixList(host, { r, d, flags, post, esc, diff, reload }) {
+  const items = gatherProblems(d, flags, r.name.split(" ")[0]), must = items.filter((x) => x.must).length, ai = items.filter((x) => x.act === "ai");
+  const ticked = (done.get(r.id) ?? []).filter((x) => !items.some((y) => y.key === x.key)).slice(-5);
+  const { audit } = d;
+  if (!items.length) {
+    host.innerHTML = `<div class="card ok-card fixes" id="fixes"><div class="row"><div class="fix-tick" aria-hidden="true">✓</div><div><h2>Ready to sign</h2><div class="muted">Nothing left to fix. Note check: ${audit.total}/20 ${audit.rag}. Read it through, then sign below.</div></div></div>
+      ${ticked.length ? `<ul class="fix-list">${ticked.map((x) => `<li class="fix-row done">✓ ${esc(x.what)}</li>`).join("")}</ul>` : ""}</div>`;
+    return;
+  }
+  const row = (x, n) => `<li class="fix-row${x.must ? " must" : ""}" data-k="${esc(x.key)}"${x.flagId ? ` data-chip="${esc(x.flagId)}"` : ""}${n >= SHOW ? " hidden" : ""}>
+    <div class="fix-what"><b>${esc(x.what)}</b>${x.must ? ' <span class="pill RED">Before signing</span>' : ""}</div>
+    <div class="muted">${esc(x.why)}</div>${x.fix ? `<div class="fix-how">${esc(x.fix)}</div>` : ""}
+    <div class="fix-do">${action(x)}</div></li>`;
+  const action = (x) => {
+    if (x.act === "ai") return `<div class="row"><button type="button" class="btn" data-ai>Fix with AI</button>${x.flagId ? `<button type="button" class="btn ghost" data-resolve>Not needed</button>` : ""}</div>`;
+    if (x.act === "add") return `<a class="btn" href="#/session/${r.id}/${x.step}">Add it</a>`;
+    if (x.act === "ask") return `<label for="ans-${esc(x.key)}">${esc(x.ask)}</label>${x.hint ? `<div class="muted">${esc(x.hint)}</div>` : ""}<textarea id="ans-${esc(x.key)}" rows="2"></textarea>
+      <div class="row"><button type="button" class="btn" data-answer>Add it</button>${x.upload ? `<a class="btn ghost" href="#/session/${r.id}/${x.upload}">Upload a photo instead</a>` : ""}${x.flagId ? `<button type="button" class="btn ghost" data-resolve>Not needed</button>` : ""}</div>`;
+    const s = x.sug;
+    return `<label for="sg-t${x.i}">What</label><input id="sg-t${x.i}" value="${esc(s.text)}">
+      <div class="grid"><div><label for="sg-d${x.i}">Date${s.dateSuggested ? ' <b class="warn-text">suggested: confirm</b>' : ""}</label><input type="date" id="sg-d${x.i}" value="${esc(s.due)}"></div>
+      <div><label for="sg-w${x.i}">Who does it</label><input id="sg-w${x.i}" value="${esc(s.who)}" placeholder="e.g. ${esc(r.name.split(" ")[0])}, or your name"></div></div>
+      <div class="muted">Because: "${esc(s.basis)}"</div><div class="row"><button type="button" class="btn" data-sg="accept">Accept</button><button type="button" class="btn ghost" data-sg="remove">Remove</button></div>`;
+  };
+  host.innerHTML = `<div class="card fixes" id="fixes"><div class="row between"><h2>What needs fixing <span class="count">${items.length}</span></h2><span class="pill ${audit.rag}" id="fix-score" title="Note check score">${audit.total}/20</span></div>
+    <div class="muted">${must ? `<b>${must} to do before you can sign.</b> ` : "You can sign now. "}${items.length - must ? `${items.length - must} would make the note stronger.` : ""} Most important first.</div>
+    ${ai.length > 1 ? `<button type="button" class="btn" id="fix-all">Fix all I can with AI (${ai.length})</button><div class="muted">AI only rewrites what you typed: it never adds facts and keeps ${esc(r.name.split(" ")[0])}'s words exactly. You check each change.</div>` : ""}
+    <div id="fix-review" aria-live="polite"></div>
+    <ul class="fix-list">${items.map(row).join("")}${ticked.map((x) => `<li class="fix-row done">✓ ${esc(x.what)}</li>`).join("")}</ul>
+    ${items.length > SHOW ? `<button type="button" class="btn ghost" id="fix-more">Show ${items.length - SHOW} more</button>` : ""}</div>`;
+  const card = host.querySelector("#fixes"), find = (el) => items.find((x) => x.key === el.closest("[data-k]").dataset.k);
+  const tick = (x) => { done.set(r.id, [...(done.get(r.id) ?? []), { key: x.key, what: x.what }]); const li = card.querySelector(`[data-k="${CSS.escape(x.key)}"]`); if (li) { li.className = "fix-row done"; li.innerHTML = `✓ ${esc(x.what)}`; } };
+  const score = (dd) => { const s = card.querySelector("#fix-score"); if (s && dd?.audit) { s.textContent = `${dd.audit.total}/20`; s.className = `pill ${dd.audit.rag}`; } };
+  const oops = (where, e) => { where.querySelector(".alert")?.remove(); where.insertAdjacentHTML("afterbegin", `<div class="alert" role="alert">${esc(e.message)}</div>`); };
+  card.querySelector("#fix-more")?.addEventListener("click", (e) => { card.querySelectorAll(".fix-row[hidden]").forEach((li) => (li.hidden = false)); e.target.remove(); });
+
+  // Ask AI for the changes for some items, then show them one at a time. Blocked changes are never offered.
+  async function review(list, box) {
+    const cannot = [], was = box.id === "fix-review" ? "" : box.innerHTML; // a single item's own buttons come back if nothing changed
+    let blocked = 0, k = 0, queue = [], n = 0, changed = false;
+    // Ask for one item's changes only once the ones before it are settled, so each fix sees the note as it is now.
+    const fetchNext = async () => {
+      while (k < list.length) {
+        const x = list[k++];
+        box.innerHTML = `<div class="row muted"><div class="spin sm"></div>Asking AI for changes${list.length > 1 ? ` (${k} of ${list.length})` : ""}…</div>`;
+        try {
+          const res = await post("/api/edit", { id: r.id, instruction: x.instruction, fix: x.fixText ?? "" }), ok = res.changes.filter((c) => c.ok);
+          blocked += res.changes.length - ok.length;
+          if (ok.length) return ok.map((c) => ({ x, c }));
+          cannot.push({ x, why: res.cannotDo });
+        } catch (e) { cannot.push({ x, why: e.message }); }
+      }
+      return [];
+    };
+    const next = async () => {
+      if (n >= queue.length) { queue = await fetchNext(); n = 0; }
+      if (!queue.length) {
+        allBtn && (allBtn.hidden = false);
+        const left = cannot.map(({ x, why }) => `<li><b>${esc(x.what)}</b><div class="muted">AI can't fix this from what you typed${why ? `: ${esc(why)}` : "."} Add the fact yourself in <a href="#/session/${r.id}/did">What you did</a>, or leave it.</div></li>`).join("");
+        box.innerHTML = changed || left || blocked ? `<div class="fix-review">${left ? `<div class="label">Needs you</div><ul class="fix-list">${left}</ul>` : ""}${blocked ? `<div class="muted">${blocked} change${blocked > 1 ? "s were" : " was"} not offered: ${blocked > 1 ? "they" : "it"} would have added facts or changed ${esc(r.name.split(" ")[0])}'s words.</div>` : ""}
+          <button type="button" class="btn ghost" id="fix-done">Done</button></div>` : was;
+        box.querySelector("#fix-done")?.addEventListener("click", () => (changed ? reload() : (box.innerHTML = was)));
+        if (!left && changed) reload();
+        return;
+      }
+      const { x, c } = queue[n], dd = diff(c.before, c.after);
+      box.innerHTML = `<div class="fix-review chg"><div class="row between"><div class="label">${list.length > 1 ? `Fix ${k} of ${list.length}` : "AI fix"}${queue.length > 1 ? ` · change ${n + 1} of ${queue.length}` : ""} · ${esc(c.section)}</div></div><div class="muted">Fixes: ${esc(x.what)}</div>
+        ${c.before ? `<div class="before"><span class="sr">Before: </span>${dd.before}</div>` : ""}<div class="after"><span class="sr">After: </span>${dd.after}</div><div class="muted">${esc(c.why)}</div>
+        <div class="ai-check" role="note"><b>Check this.</b> Accept only what is true.</div>
+        <div class="row"><button type="button" class="btn" data-r="accept">Accept</button><button type="button" class="btn ghost" data-r="edit">Edit</button><button type="button" class="btn ghost" data-r="skip">Skip</button></div></div>`;
+      box.querySelector(".fix-review").scrollIntoView({ block: "nearest" });
+      box.onclick = async (e) => {
+        const b = e.target.closest("[data-r]");
+        if (!b) return;
+        if (b.dataset.r === "edit") { box.querySelector(".after").outerHTML = `<label for="fix-edit">Your version</label><textarea id="fix-edit" rows="4">${esc(c.after)}</textarea>`; b.remove(); return; }
+        if (b.dataset.r === "accept") {
+          const after = box.querySelector("#fix-edit")?.value.trim() || c.after;
+          try { score(await post("/api/edit/apply", { id: r.id, instruction: x.instruction, accepted: [{ section: c.section, before: c.before, after }], rejected: 0 })); changed = true; tick(x); }
+          catch (err) { return oops(box.querySelector(".fix-review"), err); }
+        }
+        n++; next();
+      };
+    };
+    next();
+  }
+  const allBtn = card.querySelector("#fix-all");
+  allBtn?.addEventListener("click", () => { allBtn.hidden = true; review(ai, card.querySelector("#fix-review")); });
+  card.addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-ai],[data-answer],[data-resolve],[data-sg]");
+    if (!b || !b.closest("[data-k]")) return;
+    const x = find(b), li = b.closest("[data-k]");
+    try {
+      if (b.matches("[data-ai]")) return review([x], li.querySelector(".fix-do"));
+      if (b.matches("[data-resolve]")) { await post("/api/flags/resolve", { id: r.id, flagId: x.flagId }); tick(x); return reload(); }
+      if (b.matches("[data-answer]")) {
+        const text = li.querySelector("textarea").value.trim();
+        if (!text) return li.querySelector("textarea").focus();
+        b.disabled = true;
+        if (x.flagId) await post("/api/flags/resolve", { id: r.id, flagId: x.flagId, note: "Answered on Check and sign" }); // first: the answer re-makes pattern flags with new ids
+        await post("/api/draft/answer", { id: r.id, key: x.answer, text });
+        tick(x); return reload();
+      }
+      const v = (k) => li.querySelector(`#sg-${k}${x.i}`).value.trim();
+      b.disabled = true;
+      await post("/api/suggested", { id: r.id, i: x.i, action: b.dataset.sg, text: v("t"), due: v("d"), who: v("w"), dateConfirmed: true });
+      tick(x); reload();
+    } catch (err) { b.disabled = false; oops(li, err); }
+  });
+}

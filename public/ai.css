@@ -44,3 +44,17 @@ a.line .fl-chip{color:var(--ink)}
 .ai-read{display:flex;flex-direction:column;gap:6px;padding-bottom:8px;border-bottom:1px solid var(--line)}
 .search-links{gap:16px;padding-top:6px}
 @media (max-width:600px){.search-dlg{margin:0;width:100vw;max-width:100vw;max-height:100dvh;height:100dvh;border-radius:0}.ask-row .btn{padding:0 14px}}
+/* "What needs fixing" on Check and sign (fixlist.js) */
+.fix-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.fix-row{display:flex;flex-direction:column;gap:6px;border:1px solid var(--line);border-left:4px solid var(--amber);border-radius:10px;padding:12px}
+.fix-row.must{border-left-color:var(--red)}
+.fix-row.done{border-left-color:var(--green);color:var(--green-ink);padding:8px 12px}
+.fix-row[hidden]{display:none}
+.fix-how{font-size:13.5px}
+.fix-do{display:flex;flex-direction:column;gap:8px}
+.fix-do .row,.fix-review .row{flex-wrap:wrap;gap:8px}
+.fix-review{display:flex;flex-direction:column;gap:8px;margin-top:4px}
+.fix-tick{font-size:28px;line-height:1}
+.fixes>.btn{align-self:flex-start}
+.fl-hint{font-size:13px}
+@media (max-width:767px),(pointer:coarse){.fix-do .btn,.fix-review .btn,.fixes>.btn{min-height:48px;flex:1 1 auto}.fix-do textarea,.fix-do input{font-size:16px}}

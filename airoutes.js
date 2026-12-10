@@ -37,16 +37,18 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
   const refreshPattern = (r, d) => {
     const list = flagsOf(r), at = new Date().toISOString(), seen = new Set();
     state(r.id).flags = list.filter((f) => !(f.noteId === "draft" && f.source === "pattern" && f.status === "open"));
+    // A pattern flag the worker resolved stays resolved: it is not made again on the next change.
+    const done = new Set(list.filter((f) => f.noteId === "draft" && f.source === "pattern" && f.status === "resolved").map((f) => `${f.rule}|${f.text}|${f.reason}`)), fresh = (f) => !done.has(`${f.rule}|${f.match ?? ""}|${f.reason}`);
     const hasProof = !!d.input.proof || allProofs(r).some((p) => p.date === todayIso());
     for (const s of sectionsOf(d).slice(0, -1)) {
       // The heading tells the date check that a next step is meant to be in the future.
       for (const f of patternFlags(s.heading === "Next step" ? `Next step: ${s.text}` : s.text, flagCtx(r, hasProof))) {
-        if (seen.has(f.rule + f.match)) continue;
+        if (seen.has(f.rule + f.match) || !fresh(f)) continue;
         seen.add(f.rule + f.match);
         state(r.id).flags.push({ id: newId(), noteId: "draft", source: "pattern", type: f.type, rule: f.rule, text: f.match, reason: f.reason, by: "Pattern check", at, status: "open", alert: f.type === "safeguarding" ? "Team manager" : "" });
       }
     }
-    for (const f of patternFlags(draftText(d), { ...flagCtx(r, hasProof), whole: true }).filter((f) => f.start === -1))
+    for (const f of patternFlags(draftText(d), { ...flagCtx(r, hasProof), whole: true }).filter((f) => f.start === -1 && fresh({ ...f, match: "" })))
       state(r.id).flags.push({ id: newId(), noteId: "draft", source: "pattern", type: f.type, rule: f.rule, text: "", reason: f.reason, by: "Pattern check", at, status: "open", alert: "" });
     // An AI flag whose words were edited away is resolved, with who and when.
     for (const f of flagsOf(r)) if (f.noteId === "draft" && f.source === "ai" && f.status === "open" && f.text && !norm(draftText(d)).includes(norm(f.text))) Object.assign(f, { status: "resolved", resolvedBy: "Edit accepted", resolvedAt: at });
@@ -179,5 +181,5 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
       return [...(store._aiLog ?? [])].filter(mine).reverse();
     },
   });
-  return { judge };
+  return { judge, refreshPattern };
 }
