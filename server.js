@@ -10,6 +10,7 @@ import { redactor } from "./redact.js";
 import { analyseLog } from "./supportlog.js";
 import { newResident } from "./residents.js";
 import { checkForms } from "./assessment.js";
+import { FOLDERS, withEvents } from "./public/filemeta.js";
 
 const ROOT = fileURLToPath(new URL(".", import.meta.url));
 const STORE = join(ROOT, "data/store.json");
@@ -45,10 +46,18 @@ const allNotes = (r) => {
 const PROOF_DIR = (id) => join(ROOT, "data/uploads", id, "proofs");
 const sha256 = (buf) => createHash("sha256").update(buf).digest("hex");
 // Uploaded proofs are re-hashed each time they are listed, so any change to the file after upload shows.
-const allProofs = (r) => [...r.proofs, ...(state(r.id).proofs ?? []).map((p) => {
+// Each file has a key; its folder and linked note come from the move/link events (see filemeta.js).
+const allProofs = (r) => [...r.proofs.map((p) => ({ ...p, key: `listed:${p.name}` })), ...(state(r.id).proofs ?? []).map((p) => {
   const f = join(PROOF_DIR(r.id), p.file);
-  return { ...p, verified: existsSync(f) && sha256(readFileSync(f)) === p.sha256 };
-})];
+  return { ...p, key: p.file, verified: existsSync(f) && sha256(readFileSync(f)) === p.sha256 };
+})].map((p) => withEvents(p, state(r.id).fileEvents));
+// Signed SD forms uploaded to be read. Same file name on the same day is listed once.
+const formFiles = (r) => {
+  const s = state(r.id), list = [...(s.assessments ?? []).flatMap((a) => a.files.map((f) => ({ ...f, date: a.date, status: "Read and confirmed" }))),
+    ...(s.pendingForms?.files ?? []).map((f) => ({ ...f, date: s.pendingForms.date, status: "Read, waiting to be checked" }))];
+  return [...new Map(list.map((f) => [f.name, f])).values()].map((f) => withEvents({ key: `form:${f.name}`, name: f.name, file: f.name, folder: f.kind, date: f.date, status: f.status,
+    type: /\.pdf$/i.test(f.name) ? "application/pdf" : /\.png$/i.test(f.name) ? "image/png" : "image/jpeg" }, s.fileEvents));
+};
 const weeksIn = (r) => Math.max(1, Math.ceil((Date.now() - Date.parse(r.moveIn)) / 6048e5));
 const context = (r) => {
   const s = state(r.id);
@@ -63,7 +72,7 @@ LAST NOTES:\n${notes || "none"}`;
 };
 
 const routes = {
-  "GET /api/residents": () => residents.map((r) => ({ ...r, weeksIn: weeksIn(r), ...state(r.id), notes: allNotes(r), proofs: allProofs(r) })),
+  "GET /api/residents": () => residents.map((r) => ({ ...r, weeksIn: weeksIn(r), ...state(r.id), notes: allNotes(r), proofs: allProofs(r), files: formFiles(r) })),
   // A visit that did not happen. Recorded by the worker, no AI.
   "POST /api/missed": (r, b) => {
     const date = String(b.date || ""), worker = String(b.worker || "").trim(), reason = String(b.reason || "").trim();
@@ -93,10 +102,24 @@ const routes = {
     const file = `${at.replace(/[:.]/g, "-")}-${name}`;
     mkdirSync(PROOF_DIR(r.id), { recursive: true });
     writeFileSync(join(PROOF_DIR(r.id), file), bytes, { flag: "wx" }); // wx: fail rather than overwrite
-    const proof = { name, file, type: b.type, date: at.slice(0, 10), uploadedAt: at, by, noteId: b.noteId || null, risk: String(b.risk || ""), sha256: sha256(bytes), duringAudit: !!s.audit };
+    const proof = { name, file, type: b.type, date: at.slice(0, 10), uploadedAt: at, by, noteId: b.noteId || null, risk: String(b.risk || ""), sha256: sha256(bytes), duringAudit: !!s.audit, folder: FOLDERS.includes(b.folder) ? b.folder : "Proofs" };
     (s.proofs ??= []).push(proof);
     save();
     return proof;
+  },
+  // Move to a folder or link to a session. Never touches, copies or deletes the file: stored as an event with who and when.
+  "POST /api/files": (r, b) => {
+    const by = String(b.by || "").trim(), keys = Array.isArray(b.keys) ? b.keys : [];
+    if (!by) bad("Add your name.");
+    const known = [...allProofs(r), ...formFiles(r)].map((f) => f.key);
+    if (!keys.length || keys.some((k) => !known.includes(k))) bad("Pick files that are on this resident's file.");
+    if (b.folder !== undefined && !FOLDERS.includes(b.folder)) bad("Pick a folder: SD-1, SD-9, SD-11 or Proofs.");
+    if (b.noteId !== undefined && !allNotes(r).some((n) => n.id === b.noteId)) bad("That session is not on file.");
+    if (b.folder === undefined && b.noteId === undefined) bad("Say where to move the files or which session they prove.");
+    const s = state(r.id), at = new Date().toISOString();
+    for (const key of keys) (s.fileEvents ??= []).push({ key, at, by, ...(b.folder !== undefined && { folder: b.folder }), ...(b.noteId !== undefined && { noteId: b.noteId }) });
+    save();
+    return { ok: true };
   },
   "POST /api/residents": (_, b) => {
     const r = newResident(b, residents.map((x) => x.id));
@@ -249,6 +272,12 @@ createServer(async (req, res) => {
       const p = r && (state(r.id).proofs ?? []).find((x) => x.file === url.searchParams.get("file"));
       if (!p) return send(404, "Not found", "text/plain");
       return send(200, readFileSync(join(PROOF_DIR(r.id), p.file)), p.type);
+    }
+    if (url.pathname === "/api/form-file") {
+      const r = residents.find((x) => x.id === url.searchParams.get("id"));
+      const f = r && formFiles(r).find((x) => x.file === url.searchParams.get("file")); // only names on record, so no path tricks
+      if (!f || !existsSync(join(ROOT, "data/uploads", r.id, f.file))) return send(404, "Not found", "text/plain");
+      return send(200, readFileSync(join(ROOT, "data/uploads", r.id, f.file)), f.type);
     }
     if (url.pathname.startsWith("/api/")) {
       const handler = routes[`${req.method} ${url.pathname}`];
