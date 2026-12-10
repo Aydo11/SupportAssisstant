@@ -673,7 +673,7 @@ BARRIERS: ${line(b.barriers) || "[NOT GIVEN]"}` : "";
     if (opts.requestDate > todayIso()) bad("The request date cannot be in the future.");
     if (opts.claimFrom > opts.claimTo) bad("The claim period starts after it ends.");
     const s = state(r.id), notes = allNotes(r), others = residents.filter((x) => x !== r);
-    const full = { ...r, proofs: allProofs(r), assessments: s.assessments, baseline: s.baseline };
+    const full = { ...r, risks: withPlans(r.risks, s.riskPlans), proofs: allProofs(r), assessments: s.assessments, baseline: s.baseline }; // plans added on the Actions tab count
     const checks = checkFile(full, notes, others.map((x) => ({ name: x.name, notes: allNotes(x) })), opts);
     const { text, leftOut } = auditPrompt(full, notes, checks, opts);
     const red = redactor(r.name, others.map((x) => x.name));

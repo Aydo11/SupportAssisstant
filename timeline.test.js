@@ -226,3 +226,16 @@ test("short labelled visit facts are not counted as copied", async () => {
   assert.equal(repeatedSentence("Who was there: Robin and Jo Bloggs. Something new today.", [{ text: "Who was there: Robin and Jo Bloggs." }]), "");
   assert.match(repeatedSentence("We looked at the free one-day course together.", [{ text: "We looked at the free one-day course together." }]), /course/);
 });
+
+test("a risk plan more than 12 months old is flagged on the file, for the manager (High) and in the audit", async () => {
+  const { checkFile } = await import("./audit.js");
+  const { itemsFor } = await import("./public/oversight.js");
+  const r = { id: "p1", name: "Pat Test", moveIn: "2025-06-01", worker: "Jo", property: "1 Road", notes: [], proofs: [],
+    risks: [{ name: "Money", score: 6, plan: "2025-11-01" }, { name: "Health", score: 6, plan: "2026-03-01" }] };
+  const a = alerts(r, "2026-12-10").filter((x) => x.kind === "Risk plan out of date");
+  assert.deepEqual(a.map((x) => x.risk), ["Money"]);
+  assert.equal(itemsFor(r, "2026-12-10").find((x) => x.kind === "Risk plan out of date").level, 1);
+  const f = checkFile(r, [], [], { today: "2026-12-10" }).findings.filter((x) => x.code === "oldPlan");
+  assert.equal(f.length, 1);
+  assert.equal(f[0].severity, "High");
+});

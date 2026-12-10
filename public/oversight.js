@@ -14,6 +14,7 @@ const LEVELS = [
 const ALERT = {
   "Action overdue": { level: 1, tab: "actions" },
   "Risk not worked on": { level: 1, tab: "actions" },
+  "Risk plan out of date": { level: 1, tab: "actions" }, // High
   "Proof missing": { level: 2 },
   "Review due": { level: 2, tab: "" },
 };

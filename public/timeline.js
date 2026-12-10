@@ -147,6 +147,8 @@ export const goalsOf = (r) => (r.goals?.length ? r.goals.map((g) => g.text) : St
 
 const addMonths = (d, m) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCMonth(x.getUTCMonth() + m); return x.toISOString().slice(0, 10); };
 
+// Staff rule: a risk management plan is reviewed at least every 12 months.
+export const planOverdue = (k, today) => /^\d{4}-\d{2}-\d{2}/.test(k.plan ?? "") && addMonths(k.plan.slice(0, 10), 12) < today;
 export function alerts(r, today) {
   const out = [];
   const list = sessions(r);
@@ -162,6 +164,7 @@ export function alerts(r, today) {
     if (days(today, due) <= 14) out.push({ kind: "Review due", text: `${m}-month review on ${shortDate(due)}` });
     break;
   }
+  for (const k of r.risks.filter((k) => planOverdue(k, today))) out.push({ kind: "Risk plan out of date", risk: k.name, text: `${k.name}: plan dated ${new Date(k.plan.slice(0, 10)).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}, over 12 months old. Review it with ${r.name.split(" ")[0]}.` });
   // A risk scored 5+ needs a session on it at least every 2 weeks.
   const recent = list.filter((s) => s.type !== "Missed" && days(s.date, today) < 14);
   if (days(r.moveIn, today) >= 14) for (const k of r.risks.filter((k) => k.score >= 5 && !recent.some((s) => s.risks.includes(k.name))))

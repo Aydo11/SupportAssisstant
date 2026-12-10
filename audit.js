@@ -1,6 +1,7 @@
 // Support Audit rule engine: the factual checks, in plain code so they never guess. Claude can never overrule these.
 import { sessions } from "./public/timeline.js";
 import { quarters, addMonths } from "./public/plan.js";
+import { planOverdue } from "./public/timeline.js";
 
 // Every threshold in one place.
 export const SETTINGS = {
@@ -31,7 +32,7 @@ export const RULES = {
   noRecords: ["Critical", "supportDelivered"], aiLink: ["Critical", "honestRecords"], password: ["Critical", "honestRecords"],
   noRA: ["High", "riskAssessed"], undatedRA: ["High", "riskAssessed"], lateRA: ["High", "riskAssessed"], reviewOverdue: ["High", "riskAssessed"], notRedone: ["High", "riskAssessed"],
   blankScores: ["High", "riskAssessed"], late: ["High", "honestRecords"], batch: ["High", "honestRecords"], noInPerson: ["High", "supportDelivered"],
-  disclosure: ["High", "riskAssessed"], future: ["High", "honestRecords"], noPlan: ["High", "riskAssessed"],
+  disclosure: ["High", "riskAssessed"], future: ["High", "honestRecords"], noPlan: ["High", "riskAssessed"], oldPlan: ["High", "riskAssessed"],
   sharedLogin: ["Medium", "honestRecords"], manyWriters: ["Medium", "personCentred"], noWorker: ["Medium", "supportDelivered"],
   outOfOrder: ["Medium", "honestRecords"], noAuthor: ["Medium", "honestRecords"], oneLiner: ["Medium", "personCentred"],
   short: ["Medium", "outcomeBased"], tenancy: ["Medium", "honestRecords"], riskJump: ["Medium", "riskAssessed"], idInProofs: ["Medium", "honestRecords"],
@@ -40,7 +41,7 @@ export const AREAS = { riskAssessed: "Risk assessed", personCentred: "Person-cen
 const ORDER = { Critical: 0, High: 1, Medium: 2 };
 // Where to look for findings that do not come from one note, so every finding names its evidence.
 const SD9 = "SD-9 Risk assessment";
-const DOC_SOURCE = { noRA: SD9, undatedRA: SD9, lateRA: SD9, notRedone: SD9, reviewOverdue: SD9, blankScores: SD9, noPlan: SD9, riskJump: SD9,
+const DOC_SOURCE = { noRA: SD9, undatedRA: SD9, lateRA: SD9, notRedone: SD9, reviewOverdue: SD9, blankScores: SD9, noPlan: SD9, oldPlan: SD9, riskJump: SD9,
   assessmentAfterRequest: "Uploaded risk assessments", noRecords: "Session notes (none in that period)", noInPerson: "Session notes: contact type of each one in that period",
   manyWriters: "Author of each note", noWorker: "Resident profile" };
 
@@ -161,6 +162,8 @@ export function checkFile(r, notes, others, opts = {}) {
   for (const n of notes) if (n.date > today || wrote(n) > today) add("future", "Note dated in the future", `A note is dated ${fmt(n.date)} (written ${fmt(wrote(n))}); today is ${fmt(today)}.`, n);
   for (const k of (r.risks ?? []).filter((k) => k.score >= C.highRisk && !k.plan))
     add("noPlan", `${k.name} scored ${k.score} with no plan`, `${k.name} is scored ${k.score}/10 but has no risk management plan.`, null, null, /safeguard/i.test(k.name) ? "Critical" : undefined);
+  for (const k of (r.risks ?? []).filter((k) => planOverdue(k, today)))
+    add("oldPlan", `${k.name} risk plan over 12 months old`, `The ${k.name} risk management plan is dated ${fmt(k.plan)}. It was due for review by ${fmt(addMonths(k.plan, 12))}.`, null);
 
   // ---- Medium ----
   const writers = [...new Set(notes.map((n) => n.worker).filter(Boolean))];
