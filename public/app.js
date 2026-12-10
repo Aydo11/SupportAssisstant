@@ -20,6 +20,7 @@ import { oversight, wireOversight } from "/oversight.js";
 import { askResident } from "/search.js";
 import { digestPage, aiLogPage } from "/digest.js";
 import { highlight } from "/aiui.js";
+import { loginPage, passwordPage, signOut } from "/login.js";
 import { facts, pick, split, FILTERS, SORTS } from "/directory.js";
 import { stayLine, stayLength, plans } from "/stay.js";
 import { intakePage } from "/intake.js";
@@ -31,6 +32,7 @@ let residents = [], archived = [], properties = [];
 
 async function api(path, body) {
   const res = await fetch(path, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {});
+  if (res.status === 401) location.reload(); // signed out or expired: back to the sign-in page
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || "Request failed");
   return data;
@@ -1228,14 +1230,12 @@ async function todayPage() {
   if (q) q.oninput = () => app.querySelectorAll("#pk-list [data-q]").forEach((x) => (x.hidden = !x.dataset.q.includes(q.value.trim().toLowerCase())));
 }
 
-// ---------- Settings: role and name for this prototype ----------
+// ---------- Settings: who is signed in, password, photo, theme ----------
 async function settingsPage() {
   const u = user();
-  app.innerHTML = `<h1>Settings</h1><form class="card" id="set"><h2>You</h2>
-    <div class="muted">Prototype: there is no sign-in yet. Pick a role to see the app as that person would.</div>
-    <div><label for="s-name">Your name</label><input id="s-name" list="s-workers" value="${esc(u.name)}"><datalist id="s-workers">${[...new Set(residents.map((r) => r.worker))].map((w) => `<option value="${esc(w)}">`).join("")}</datalist></div>
-    <fieldset class="roles"><legend>Role</legend>${Object.entries(ROLES).map(([k, x]) => `<label class="check"><input type="radio" name="role" value="${k}"${k === u.role ? " checked" : ""}><span><b>${x.label}</b><br><span class="muted">Sees: ${x.rail.map((i) => i[0].toUpperCase() + i.slice(1)).join(", ")}</span></span></label>`).join("")}</fieldset>
-    <div class="cta-inline"><button class="btn">Save</button></div></form>
+  app.innerHTML = `<h1>Settings</h1><div class="card"><h2>You</h2>
+    <div>Signed in as <b>${esc(u.name)}</b> (${esc(ROLES[u.role]?.label ?? u.role)})<div class="muted">Username ${esc(u.username)}. Your role is set by an admin on the Staff page.</div></div>
+    <div class="row"><button type="button" class="btn ghost" id="pw-change">Change password</button><button type="button" class="btn ghost" id="sign-out">Sign out</button></div></div>
   <div class="card"><h2>Your photo</h2><div class="muted">Shown next to your name in this app. Cropped to a square in your browser; location data is removed.</div><div id="me-photo"></div></div>
   <div class="card"><h2>Appearance</h2><div class="muted">Dark mode is easier on the eyes at night. Saved in this browser straight away.</div>
     <div class="seg" role="group" aria-label="Theme">${[["light", "Light", "sun"], ["dark", "Dark", "moon"], ["", "Match device", "device"]].map(([k, l, i]) => `<button type="button" data-theme-pick="${k}" aria-pressed="${theme() === k}">${icon(i, 20)} ${l}</button>`).join("")}</div></div>`;
@@ -1245,12 +1245,8 @@ async function settingsPage() {
     setTheme(b.dataset.themePick);
     app.querySelectorAll("[data-theme-pick]").forEach((x) => x.setAttribute("aria-pressed", x === b));
   }));
-  app.querySelector("#set").onsubmit = (e) => {
-    e.preventDefault();
-    setUser({ name: app.querySelector("#s-name").value.trim() || "Jo Bloggs", role: app.querySelector("[name=role]:checked").value });
-    toast("Saved");
-    location.hash = "#/";
-  };
+  app.querySelector("#sign-out").onclick = signOut;
+  app.querySelector("#pw-change").onclick = () => passwordPage(app);
 }
 
 // ---------- Files: Drive-style browser across all residents (see files.js) ----------
@@ -1371,7 +1367,7 @@ async function route() {
   if (lastPath !== null && path !== lastPath && !calm.matches) app.animate([{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: 180, easing: "ease-out" });
   lastPath = path;
 }
-addEventListener("hashchange", route);
+addEventListener("hashchange", () => document.body.classList.contains("signed-out") || route());
 // Something in the page's place while the first data loads, so it never flashes empty.
 app.innerHTML = `<div class="card skel" aria-hidden="true"><div class="bar" style="width:38%"></div><div class="bar" style="width:92%"></div><div class="bar" style="width:76%"></div></div>`;
 // Docked panel only fits on wide screens: re-check when the window is resized.
@@ -1379,4 +1375,8 @@ matchMedia("(min-width: 1280px)").addEventListener("change", (e) => {
   if (!document.getElementById("panel").hidden) document.body.classList.toggle("panel-open", e.matches && localStorage.getItem("panel") !== "closed");
   if (e.matches) document.body.classList.remove("sheet-open");
 });
-route();
+// Start: no session shows the sign-in page; a temporary password must be changed first.
+const meRes = await fetch("/api/me"), signedIn = meRes.ok && (await meRes.json());
+if (!signedIn) loginPage(app);
+else if (signedIn.mustChange) passwordPage(app, { first: true, name: signedIn.name });
+else { setUser(signedIn); route(); }

@@ -1,0 +1,83 @@
+// Sign-in: accounts with scrypt password hashes, cookie sessions and lockout. Node built-ins only; pure apart from crypto.
+import { scryptSync, randomBytes, timingSafeEqual } from "node:crypto";
+import { cleanWho } from "./public/aicore.js";
+
+export const SESSION_MS = 12 * 36e5, LOCK_MS = 15 * 6e4, MAX_FAILS = 5;
+const fail = (message, status = 400) => { throw Object.assign(new Error(message), { status }); };
+const ukTime = (ms) => new Date(ms).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" });
+
+// Stored as scrypt$salt$hash (hex). The plain password is never kept.
+export const hashPassword = (pw, salt = randomBytes(16)) => `scrypt$${salt.toString("hex")}$${scryptSync(String(pw), salt, 64).toString("hex")}`;
+export function verifyPassword(pw, stored) {
+  const [kind, salt, hash] = String(stored ?? "").split("$"), want = Buffer.from(hash ?? "", "hex");
+  if (kind !== "scrypt" || !salt || want.length !== 64) return false;
+  return timingSafeEqual(want, scryptSync(String(pw), Buffer.from(salt, "hex"), 64));
+}
+export const passwordProblem = (pw) => (String(pw ?? "").length < 10 ? "Use at least 10 characters for the password." : "");
+
+const WRONG = "That username and password do not match.";
+// Five wrong passwords in a row lock the account for 15 minutes. A right password clears the count.
+export function login(accounts, username, password, now = Date.now()) {
+  const a = accounts.find((x) => x.username === String(username ?? "").trim().toLowerCase());
+  if (!a) { hashPassword(password); fail(WRONG, 401); } // same work as a real check, so timing does not reveal which usernames exist
+  const locked = () => fail(`This account is locked after ${MAX_FAILS} wrong passwords. Try again after ${ukTime(a.lockedUntil)}, or ask an admin to reset it.`, 423);
+  if (a.lockedUntil > now) locked();
+  if (!verifyPassword(password, a.hash)) {
+    a.fails = (a.fails || 0) + 1;
+    if (a.fails >= MAX_FAILS) { a.fails = 0; a.lockedUntil = now + LOCK_MS; locked(); }
+    const left = MAX_FAILS - a.fails;
+    fail(left <= 2 ? `${WRONG} After ${left} more wrong ${left === 1 ? "try" : "tries"}, the account locks for 15 minutes.` : WRONG, 401);
+  }
+  a.fails = 0;
+  a.lockedUntil = 0;
+  return a;
+}
+
+// shortcut: sessions live in memory, so restarting the server signs everyone out; store them (hashed) once there is a database.
+export const newSession = (sessions, username, now = Date.now()) => { const token = randomBytes(32).toString("base64url"); sessions.set(token, { username, exp: now + SESSION_MS }); return token; };
+export const tokenFrom = (cookieHeader) => /(?:^|;\s*)sid=([\w-]+)/.exec(cookieHeader ?? "")?.[1] ?? "";
+export function sessionFor(sessions, cookieHeader, now = Date.now()) {
+  const token = tokenFrom(cookieHeader), s = token && sessions.get(token);
+  if (!s) return null;
+  if (s.exp <= now) { sessions.delete(token); return null; }
+  return { token, ...s };
+}
+export const endSessions = (sessions, username) => { for (const [t, s] of sessions) if (s.username === username) sessions.delete(t); };
+// shortcut: no Secure flag, so it works on http://localhost; add "; Secure" when served over HTTPS.
+export const sessionCookie = (token, ms = SESSION_MS) => `sid=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${Math.floor(ms / 1000)}`;
+
+// Who someone is comes from their account; what they can do comes from their row on the staff list.
+export const whoOf = (account, staff) => { const row = account && staff.find((s) => s.name === account.name); return row ? cleanWho({ role: row.role, name: row.name }) : null; };
+
+const OPEN = new Set(["POST /api/login"]);
+const BEFORE_NEW_PASSWORD = new Set(["GET /api/me", "POST /api/password", "POST /api/logout"]);
+const ADMIN_ONLY = new Set(["POST /api/staff", "POST /api/account"]);
+// Checked before every API request. Returns null to let it through, or the refusal.
+export function gate(route, who, account) {
+  if (OPEN.has(route)) return null;
+  if (!who) return { status: 401, error: "Please sign in." };
+  if (account.mustChange && !BEFORE_NEW_PASSWORD.has(route)) return { status: 403, error: "Choose your own password first." };
+  if (ADMIN_ONLY.has(route) && who.role !== "admin") return { status: 403, error: "Only an admin can do this." };
+  return null;
+}
+
+// An admin gives a staff member a username and a temporary password; they must change it when they first sign in.
+export function setAccount(accounts, staff, b) {
+  const name = String(b.name ?? "").trim(), username = String(b.username ?? "").trim().toLowerCase();
+  if (!staff.some((s) => s.name === name)) fail(`${name || "That person"} is not on the staff list.`);
+  if (!/^[a-z0-9._-]{3,40}$/.test(username)) fail("Usernames are 3 to 40 letters, numbers, dots, dashes or underscores.");
+  if (accounts.some((a) => a.username === username && a.name !== name)) fail(`The username ${username} is taken.`);
+  const problem = passwordProblem(b.password);
+  if (problem) fail(problem);
+  const row = { username, name, hash: hashPassword(b.password), mustChange: true, fails: 0, lockedUntil: 0 }, i = accounts.findIndex((a) => a.name === name);
+  if (i < 0) accounts.push(row); else accounts[i] = row;
+  return row;
+}
+
+export function changePassword(account, current, next) {
+  if (!verifyPassword(current, account.hash)) fail("Your current password is not right.");
+  const problem = passwordProblem(next);
+  if (problem) fail(problem);
+  if (next === current) fail("Pick a new password, not the one you have now.");
+  Object.assign(account, { hash: hashPassword(next), mustChange: false, demo: false });
+}

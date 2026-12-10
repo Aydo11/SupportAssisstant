@@ -10,7 +10,7 @@ const norm = (s) => String(s ?? "").toLowerCase().replace(/\s+/g, " ").trim();
 const newId = () => `f${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 export function aiRoutes({ routes, residents, store, state, save, allNotes, allProofs, context, bad, ask, todayIso }) {
-  // shortcut: who is asking comes from the role picked in Settings (sent by the browser); trust real sign-in once it exists.
+  // Who is asking comes from the signed-in session (server.js passes it to every route).
   // Append-only: entries are only ever pushed, never edited or removed.
   const log = (who, action, what, outcome, residentId = "") => { (store._aiLog ??= []).push({ at: new Date().toISOString(), who: who.name, role: who.role, action, what: String(what).slice(0, 300), outcome, residentId }); save(); };
   const flagsOf = (r) => (state(r.id).flags ??= []);
@@ -71,8 +71,7 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
   };
 
   Object.assign(routes, {
-    "POST /api/flags": (r, b) => {
-      const who = cleanWho(b.who);
+    "POST /api/flags": (r, b, _url, who) => {
       if (!["worker", "manager", "admin"].includes(who.role)) bad("Only workers and managers can flag text.");
       mustOpen(r, who);
       const text = String(b.text ?? "").trim().slice(0, 500), reason = String(b.reason ?? "").trim().slice(0, 300);
@@ -85,8 +84,8 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
       save();
       return f;
     },
-    "POST /api/flags/resolve": (r, b) => {
-      const who = cleanWho(b.who), f = flagsOf(r).find((x) => x.id === b.flagId);
+    "POST /api/flags/resolve": (r, b, _url, who) => {
+      const f = flagsOf(r).find((x) => x.id === b.flagId);
       if (!f) bad("That flag is not on file.");
       if (!["worker", "manager", "admin"].includes(who.role)) bad("Only workers and managers can resolve flags.");
       mustOpen(r, who);
@@ -96,8 +95,8 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
     },
 
     // Ask AI on a note. Draft: proposed changes, each checked in code. Signed note: one LATE ENTRY proposal only.
-    "POST /api/edit": async (r, b) => {
-      const who = cleanWho(b.who), instruction = String(b.instruction ?? "").trim().slice(0, 500), fix = String(b.fix ?? "").trim().slice(0, 500);
+    "POST /api/edit": async (r, b, _url, who) => {
+      const instruction = String(b.instruction ?? "").trim().slice(0, 500), fix = String(b.fix ?? "").trim().slice(0, 500);
       if (!instruction) bad("Say what you want changed.");
       mustOpen(r, who);
       const note = b.noteId && allNotes(r).find((n) => n.id === b.noteId), d = state(r.id).draft;
@@ -114,8 +113,8 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
       return { locked: !!note, changes, cannotDo: ai.cannotDo };
     },
     // The worker's decision on each proposed change. Only accepted changes are applied, each re-checked.
-    "POST /api/edit/apply": (r, b) => {
-      const who = cleanWho(b.who), d = state(r.id).draft;
+    "POST /api/edit/apply": (r, b, _url, who) => {
+      const d = state(r.id).draft;
       mustOpen(r, who);
       if (!d) bad("There is no draft note to change.");
       const accepted = Array.isArray(b.accepted) ? b.accepted : [], sources = sourcesOf(r, d);
@@ -130,16 +129,15 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
       return d;
     },
     // Outcomes the browser reports (a late entry accepted or rejected, an answer dismissed).
-    "POST /api/ai/outcome": (_, b) => {
-      const who = cleanWho(b.who);
+    "POST /api/ai/outcome": (_, b, _url, who) => {
       if (!ACTIONS.includes(b.action) || !["accepted", "rejected"].includes(b.outcome)) bad("Unknown AI action or outcome.");
       log(who, b.action, b.what ?? "", b.outcome, String(b.residentId ?? ""));
       return { ok: true };
     },
 
     // Search: instant keyword search in code; with ai, Claude turns the question into a filter that code runs.
-    "POST /api/search": async (_, b) => {
-      const who = cleanWho(b.who), q = String(b.q ?? "").trim().slice(0, 300), all = data(who);
+    "POST /api/search": async (_, b, _url, who) => {
+      const q = String(b.q ?? "").trim().slice(0, 300), all = data(who);
       if (!b.ai) return { results: forRole(keywordSearch(q, all), who) };
       if (!q) bad("Type a question.");
       const people = all.map((r) => ({ name: who.role === "rsl" ? "" : r.name, property: r.property, worker: r.worker }));
@@ -148,8 +146,8 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
       log(who, "search", q, `${results.length} results`);
       return { filter, results: forRole(results, who) };
     },
-    "POST /api/ask": async (r, b) => {
-      const who = cleanWho(b.who), question = String(b.question ?? "").trim().slice(0, 500);
+    "POST /api/ask": async (r, b, _url, who) => {
+      const question = String(b.question ?? "").trim().slice(0, 500);
       if (!question) bad("Type a question.");
       mustOpen(r, who);
       const notes = allNotes(r);
@@ -161,16 +159,15 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
       log(who, "ask", `${r.name}: ${question}`, known ? `answered with ${sources.length} sources` : "said it does not know", r.id);
       return { known, answer: known ? ai.answer : ai.known ? "I could not back this up with a note on file, so I won't guess. Check the notes or ask the key worker." : ai.answer, sources };
     },
-    "POST /api/digest": async (_, b) => {
-      const who = cleanWho(b.who), d = digest(data(who), todayIso());
+    "POST /api/digest": async (_, b, _url, who) => {
+      const d = digest(data(who), todayIso());
       const out = Object.fromEntries(Object.entries(d).map(([k, list]) => [k, forRole(list, who)]));
       if (!b.ai) return { digest: out };
       const ai = await ask("DIGEST", `TODAY: ${todayIso()}\nROLE: ${who.role}\nDIGEST: ${JSON.stringify(out)}`);
       log(who, "digest", `Weekly digest summary (${who.role})`, "summary shown");
       return { digest: out, ai };
     },
-    "POST /api/ailog": (_, b) => {
-      const who = cleanWho(b.who);
+    "POST /api/ailog": (_, b, _url, who) => {
       if (!LOG_ROLES.includes(who.role)) throw Object.assign(new Error("Only managers and auditors can see the AI activity log."), { status: 403 });
       return [...(store._aiLog ?? [])].reverse();
     },

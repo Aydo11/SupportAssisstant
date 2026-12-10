@@ -2,7 +2,8 @@
 // Changes are appended to a log with who and when; the current picture is the latest entry.
 const bad = (message) => { throw Object.assign(new Error(message), { status: 400 }); };
 const str = (v, max = 60) => String(v ?? "").trim().slice(0, max);
-export const STAFF_ROLES = ["worker", "manager", "admin"];
+// Everyone who signs in has a row here; their role decides what they can do.
+export const STAFF_ROLES = ["worker", "manager", "admin", "auditor", "agent", "rsl"];
 
 // First run: everyone named as a key worker becomes a worker with no manager yet.
 export const seedStaff = (residents) => [...new Set(residents.map((r) => r.worker).filter(Boolean))].map((name) => ({ name, role: "worker", manager: "" }));
@@ -18,7 +19,7 @@ export function teamUnder(staff, name) {
 export function staffOp(staff, log, b, by, now = new Date().toISOString()) {
   const name = str(b.name), role = STAFF_ROLES.includes(b.role) ? b.role : "", manager = str(b.manager);
   if (!name) bad("Add the staff member's name.");
-  if (!role) bad("Pick a role: support worker, manager or admin.");
+  if (!role) bad("Pick a role from the list.");
   if (manager && !staff.some((s) => s.name === manager)) bad(`${manager} is not on the staff list.`);
   if (manager === name || (manager && teamUnder(staff, name).has(manager))) bad("Someone cannot report to themselves or to someone in their own team.");
   const row = { name, role, manager };
