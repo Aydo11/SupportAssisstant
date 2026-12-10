@@ -1,7 +1,7 @@
 // Minimal API + static server. Fictional data only: see README.
 import { createServer } from "node:http";
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
-import { extname, join, normalize } from "node:path";
+import { extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash, createHmac, randomUUID, randomBytes } from "node:crypto";
 import { ask, MOCK, analyse } from "./ai.js";
@@ -19,7 +19,8 @@ import { checkPhoto, currentPhoto, photoRequest } from "./public/photo.js";
 import { deflateSync, crc32 } from "node:zlib";
 import { aiRoutes, NO_RESIDENT } from "./airoutes.js";
 import { checkSort } from "./sort.js";
-import { seedStaff, staffOp, assignOp } from "./public/staff.js";
+import { seedStaff, staffOp, assignOp, teamUnder } from "./public/staff.js";
+import { routeProblem, seer, shapeFor, NOT_YOURS, actionProblem, logOpen, orgOf, canPickUp } from "./access.js";
 import { checkHandout } from "./handout.js";
 import { login, newSession, sessionFor, sessionCookie, endSessions, whoOf, gate, setAccount, changePassword, hashPassword } from "./auth.js";
 import { checkElaborate } from "./public/aicore.js";
@@ -29,8 +30,10 @@ import { migrate, occupancy, checkRoom, propertyFrom, archive, unarchive, roomOf
 import { rollup, factsOf, tenantRow, checkSettings, requestFrom, replyFrom, requestState, DEFAULTS, NO_AGENT, REQUEST_KINDS } from "./governance.js";
 
 const ROOT = fileURLToPath(new URL(".", import.meta.url));
-const STORE = join(ROOT, "data/store.json");
-const ADDED = join(ROOT, "data/added-residents.json"); // residents added in the app; kept out of git
+// DATA_DIR keeps a test run's store and uploads apart from the real ones.
+const DATA = process.env.DATA_DIR ? resolve(process.env.DATA_DIR) : join(ROOT, "data");
+const STORE = join(DATA, "store.json");
+const ADDED = join(DATA, "added-residents.json"); // residents added in the app; kept out of git
 const added = existsSync(ADDED) ? JSON.parse(readFileSync(ADDED, "utf8")) : [];
 const residents = [...JSON.parse(readFileSync(join(ROOT, "data/residents.json"), "utf8")), ...added];
 // shortcut: JSON file store, single process; swap for a real database before any real data.
@@ -48,6 +51,9 @@ if (MOCK) {
   const lines = [];
   for (const [role, name, username] of DEMO) {
     if (!store._staff.some((s) => s.name === name)) store._staff.push({ name, role, manager: role === "worker" ? "Sam Patel" : "" });
+    const st = store._staff.find((s) => s.name === name);
+    if (role === "worker") st.manager ||= "Sam Patel"; // a demo team, so the manager sees someone
+    if (role === "agent") st.org ||= "Northgate Support Partners"; // the agent runs the first demo properties
     const a = store._accounts.find((x) => x.name === name);
     if (a && !a.demo) { lines.push(`  ${role.padEnd(8)} ${a.username.padEnd(12)} (own password set)`); continue; }
     const password = randomBytes(9).toString("base64url");
@@ -72,7 +78,7 @@ const wordCounts = (i, note) => ({ workerTyped: Math.max(0, wordCount(i.summary)
   minDid: SESSION_RULES.minWordsDid, minDetails: SESSION_RULES.minWordsDetails });
 const state = (id) => (store[id] ??= { roadmap: null, prep: null, draft: null, notes: [] });
 // Properties live apart from residents (kept out of git). Residents link to one by id; the first start migrates their property names.
-const PROPS = join(ROOT, "data/properties.json");
+const PROPS = join(DATA, "properties.json");
 const db = existsSync(PROPS) ? JSON.parse(readFileSync(PROPS, "utf8")) : { properties: [], links: {} };
 const saveProps = () => { gov = null; writeFileSync(PROPS, JSON.stringify(db, null, 2)); };
 const propOf = (r) => db.properties.find((p) => p.id === r.propertyId);
@@ -147,7 +153,7 @@ const allNotes = (r) => {
   return [...r.notes.map((n, i) => ({ id: `${r.id}-s${i}`, ...n })), ...s.notes.map((n, i) => ({ id: `${r.id}-a${i}`, ...n }))]
     .map((n) => ({ ...n, lateEntries: (s.lateEntries ?? []).filter((l) => l.noteId === n.id) }));
 };
-const PROOF_DIR = (id) => join(ROOT, "data/uploads", id, "proofs");
+const PROOF_DIR = (id) => join(DATA, "uploads", id, "proofs");
 const sha256 = (buf) => createHash("sha256").update(buf).digest("hex");
 // Uploaded proofs are re-hashed each time they are listed, so any change to the file after upload shows.
 // Each file has a key; its folder and linked note come from the move/link events (see filemeta.js).
@@ -163,7 +169,7 @@ const formFiles = (r) => {
     type: /\.pdf$/i.test(f.name) ? "application/pdf" : /\.png$/i.test(f.name) ? "image/png" : "image/jpeg" }, s.fileEvents));
 };
 // Profile photos: kept apart from Proofs, never overwritten (wx). The photo log is append-only (see public/photo.js).
-const PHOTO_DIR = (id) => join(ROOT, "data/uploads", id, "photo"), STAFF_DIR = join(ROOT, "data/uploads/staff");
+const PHOTO_DIR = (id) => join(DATA, "uploads", id, "photo"), STAFF_DIR = join(DATA, "uploads/staff");
 const photoOut = (log) => { const p = currentPhoto(log); return p ? { file: p.file, at: p.at, by: p.by, consentBy: p.consentBy, consentAt: p.consentAt } : null; };
 const savePhoto = (dir, b, by) => {
   const bytes = Buffer.from(String(b.data ?? ""), "base64"), ext = checkPhoto(b.type, bytes), at = new Date().toISOString(), file = `${at.replace(/[:.]/g, "-")}.${ext}`;
@@ -237,7 +243,8 @@ const analyseNote = (r, noteId, proofNames = []) => {
 
 // Daily audit (daily.js): end of the working day, UK time. Set DAY_CLOSE=HH:MM to change it.
 const CLOSE = /^([01]\d|2[0-3]):[0-5]\d$/.test(process.env.DAY_CLOSE ?? "") ? process.env.DAY_CLOSE : "17:30";
-const people = () => current().map((r) => ({ r: { ...r, notes: allNotes(r), proofs: allProofs(r) }, session: state(r.id).session ?? null, draftRag: state(r.id).draft?.audit?.rag ?? null, audit: state(r.id).audit ?? null }));
+// me: only the tenants this person may see (me.see, set for each request). No me: everyone, for the daily audit itself.
+const people = (me) => current().filter((r) => !me || me.see(r)).map((r) => ({ r: { ...r, notes: allNotes(r), proofs: allProofs(r) }, session: state(r.id).session ?? null, draftRag: state(r.id).draft?.audit?.rag ?? null, audit: state(r.id).audit ?? null }));
 const weeksOf = (url) => Number(url.searchParams.get("weeks")) || 8;
 const dailyTick = () => { if (tick((store.dayAudits ??= []), people(), new Date(), CLOSE).length) save(); };
 
@@ -261,7 +268,17 @@ const routes = {
     save();
     return { username: a.username };
   },
-  "GET /api/residents": (_, __, ___, me) => me?.role === "rsl" ? [] : residents.map((r) => ({ ...r, weeksIn: weeksIn(r), ...state(r.id), risks: withPlans(r.risks, state(r.id).riskPlans), photo: photoOut(state(r.id).photoLog), photoLog: undefined, notes: allNotes(r), proofs: allProofs(r), files: formFiles(r) })),
+  // Only the tenants this person may see (access.js). ?open=<id>&page=<page> says a file is being opened, for the access log.
+  "GET /api/residents": (_, __, url, me) => {
+    const opened = residents.find((r) => r.id === url.searchParams.get("open"));
+    if (opened && !me.see(opened)) throw Object.assign(new Error(NOT_YOURS), { status: 403 });
+    if (opened && logOpen((store._accessLog ??= []), me, opened, `Opened the file (${String(url.searchParams.get("page") ?? "file").slice(0, 30)})`)) save();
+    return residents.filter((r) => me.see(r)).map((r) => shapeFor(me, { ...r, weeksIn: weeksIn(r), ...state(r.id), risks: withPlans(r.risks, state(r.id).riskPlans), photo: photoOut(state(r.id).photoLog), photoLog: undefined, notes: allNotes(r), proofs: allProofs(r), files: formFiles(r) }));
+  },
+  // Cover: names and rooms only of teammates' tenants a worker may pick up (access.js).
+  "GET /api/pickup": (_, __, ___, me) => current().filter((r) => !me.see(r) && canPickUp(me, r, store._staff)).map((r) => ({ id: r.id, name: r.name, room: r.room, worker: r.worker })),
+  // Who opened which tenant's file, other than their key worker. Append-only. Admins and auditors only (access.js).
+  "GET /api/access-log": () => [...(store._accessLog ?? [])].reverse().slice(0, 500),
   // A visit that did not happen. Recorded by the worker, no AI.
   "POST /api/missed": (r, b, _, me) => {
     const date = String(b.date || ""), worker = me.name, reason = String(b.reason || "").trim();
@@ -288,7 +305,8 @@ const routes = {
   "POST /api/actions": (r, b, _, me) => {
     if (b.op === "plan" && !r.risks.some((k) => k.name === b.risk)) bad("That risk is not on this resident's SD-9.");
     if (b.op === "plan" && b.file && !allProofs(r).some((p) => p.key === b.file)) bad("That file is not on this resident's file.");
-    if (["signoff", "sendback"].includes(b.op) || b.source === "audit") { if (!["manager", "admin", "auditor"].includes(me.role)) bad("Only a manager, admin or auditor can set, sign off or send back audit tasks."); }
+    const no = actionProblem(me, b);
+    if (no) throw Object.assign(new Error(no), { status: 403 });
     const out = actionOp(state(r.id), b);
     save();
     return out;
@@ -332,7 +350,11 @@ const routes = {
     save();
     return { ok: true };
   },
-  "GET /api/properties": () => db.properties.map((p) => ({ ...p, ...occupancy(p, current()), archived: residents.filter((r) => r.propertyId === p.id && isArchived(r)).length })),
+  // A managing agent gets only the properties they manage. Rooms show who is in them only where this person may see that tenant.
+  "GET /api/properties": (_, __, ___, me) => db.properties.filter((p) => me.role !== "agent" || p.managingAgent === orgOf(store._staff, me.name)).map((p) => {
+    const o = occupancy(p, current()), seen = new Set(current().filter((r) => me.see(r)).map((r) => r.id));
+    return { ...p, ...o, occupied: o.occupied.map((x) => (seen.has(x.id) ? x : { room: x.room, id: "", name: "" })), archived: residents.filter((r) => r.propertyId === p.id && isArchived(r)).length };
+  }),
   // Add (no propertyId) or edit a property. Rooms can't drop below the number occupied.
   "POST /api/properties": (_, b) => {
     const old = b.propertyId ? db.properties.find((p) => p.id === b.propertyId) : null;
@@ -344,8 +366,12 @@ const routes = {
     return { id: p.id };
   },
   // Admins also see who can sign in (never the password hashes).
-  "GET /api/staff": (_, __, ___, me) => ({ staff: store._staff, log: store._staffLog.slice(-50),
-    accounts: me.role === "admin" ? Object.fromEntries(store._accounts.map((a) => [a.name, { username: a.username, mustChange: a.mustChange, locked: a.lockedUntil > Date.now() }])) : {} }),
+  // A manager gets their own team only.
+  "GET /api/staff": (_, __, ___, me) => {
+    const team = me.role === "admin" ? null : teamUnder(store._staff, me.name).add(me.name), mine = (n) => !team || team.has(n);
+    return { staff: store._staff.filter((s) => mine(s.name)), log: store._staffLog.filter((e) => mine(e.name)).slice(-50),
+    accounts: me.role === "admin" ? Object.fromEntries(store._accounts.map((a) => [a.name, { username: a.username, mustChange: a.mustChange, locked: a.lockedUntil > Date.now() }])) : {} };
+  },
   "POST /api/staff": (_, b, __, who) => {
     if (who.role !== "admin") bad("Only an admin can change staff.");
     const row = staffOp(store._staff, store._staffLog, b, who.name); save(); return row;
@@ -359,11 +385,11 @@ const routes = {
   "POST /api/residents": (_, b) => ({ id: createResident(b).id }),
   // Add resident from the forms, step 2: the AI reads them and code checks them. The files wait here until the worker saves.
   // Drop-anything sorter: the AI suggests whose file, which folder and a name. Nothing is stored until the worker files it through /api/proofs.
-  "POST /api/sort": async (_, b) => {
+  "POST /api/sort": async (_, b, __, me) => {
     const f = b.file ?? {}, name = String(f.name ?? "file").slice(-120);
     if (!["application/pdf", "image/png", "image/jpeg", "image/webp"].includes(f.type)) bad(`${name}: upload a PDF, or a PNG, JPEG or WebP image.`);
     if (typeof f.data !== "string" || f.data.length * 0.75 > 10e6) bad(`${name} is over 10 MB.`);
-    const people = current();
+    const people = current().filter((r) => me.see(r));
     const ai = await ask("SORT", `RESIDENTS: ${people.map((r) => r.name).join("; ")}\nFILE NAME: ${name}`, [{ type: f.type, data: f.data }]);
     return checkSort(ai, { name }, people, todayIso());
   },
@@ -392,7 +418,7 @@ const routes = {
       if (!Number.isInteger(Number(k.score)) || k.score === "" || k.score < 1 || k.score > 10) bad(`${k.name}: give a score from 1 to 10.`);
     }
     const r = createResident({ ...b, risks: risks.map((k) => `${String(k.name).trim()}: ${Number(k.score)}`).join("\n"), plan: goals.map((g) => g.text).join(" ").slice(0, 1000) });
-    const date = todayIso(), files = fileForms(join(ROOT, "data/uploads", r.id), intake.files, date);
+    const date = todayIso(), files = fileForms(join(DATA, "uploads", r.id), intake.files, date);
     const planDate = intake.read?.documents.find((d) => d.kind === "SD-9")?.date || date, s = state(r.id);
     s.baseline = r.risks.map((k) => ({ ...k }));
     s.assessments = [{ date, files, problems: intake.checks?.problems.length ?? 0, goals,
@@ -411,7 +437,7 @@ const routes = {
       if (!["application/pdf", "image/png", "image/jpeg"].includes(f.type)) bad(`${f.name}: upload a PDF, or a PNG or JPEG photo.`);
       if (typeof f.data !== "string" || f.data.length * 0.75 > 10e6) bad(`${f.name} is over 10 MB.`);
     }
-    const date = todayIso(), dir = join(ROOT, "data/uploads", r.id);
+    const date = todayIso(), dir = join(DATA, "uploads", r.id);
     mkdirSync(dir, { recursive: true });
     const names = files.map((f) => {
       const name = `${date}-${f.kind}-${String(f.name).replace(/[^\w.-]+/g, "_").slice(-80)}`;
@@ -446,9 +472,11 @@ const routes = {
     return { ok: true };
   },
   // Start of a session: the server stamps the day and time. Starting again keeps the first stamp.
-  "POST /api/start": (r, b) => {
-    const s = state(r.id);
-    s.session ??= { date: todayIso(), startedAt: new Date().toISOString(), worker: String(b.worker || r.worker).trim() };
+  // A worker starts sessions in their own name. A manager or admin may start one for a cover worker they manage, who can then see this tenant while it is open.
+  "POST /api/start": (r, b, _, me) => {
+    const s = state(r.id), w = String(b.worker ?? "").trim();
+    const worker = me.role !== "worker" && store._staff.some((x) => x.name === w && x.role === "worker") && me.see({ worker: w }) ? w : me.name;
+    s.session ??= { date: todayIso(), startedAt: new Date().toISOString(), worker };
     save();
     return s.session;
   },
@@ -667,25 +695,25 @@ BARRIERS: ${line(b.barriers) || "[NOT GIVEN]"}` : "";
     catch (e) { bad(e.message); }
   },
   // Today's audit, live, with the saved runs for the day asked for (?date=), the days on record and the 4-week trend.
-  "GET /api/day": (_, __, url) => {
+  "GET /api/day": (_, __, url, me) => {
     const today = ukDay(new Date()), asked = url.searchParams.get("date") ?? "", day = /^\d{4}-\d{2}-\d{2}$/.test(asked) ? asked : today;
-    const runs = store.dayAudits ?? [], list = people();
+    const runs = (store.dayAudits ?? []).map((run) => scopeRun(run, me)), list = people(me);
     return { today, day, closeAt: CLOSE, live: day === today ? dayAudit(list, day, { closeAt: CLOSE, kind: "live" }) : null, saved: runs.filter((x) => x.day === day),
       days: [...new Set(runs.map((x) => x.day))].sort().reverse().slice(0, 60), trend: trend(list, today) };
   },
   // On demand: adds a new dated run. Earlier runs are kept as they were.
-  "POST /api/day/run": () => {
+  "POST /api/day/run": (_, __, ___, me) => {
     const run = dayAudit(people(), ukDay(new Date()), { closeAt: CLOSE, kind: "on demand" });
     (store.dayAudits ??= []).push(run);
     save();
-    return run;
+    return scopeRun(run, me);
   },
   // Worker audits (workeraudit.js). Admins, managers and auditors see every worker, a worker only their own, the RSL counts only.
-  "GET /api/workers": (_, __, url, me) => listFor(me, summary(people(), ukDay(new Date()), weeksOf(url))),
+  "GET /api/workers": (_, __, url, me) => listFor(me, summary(people(me), ukDay(new Date()), weeksOf(url))),
   "GET /api/worker": (_, __, url, me) => {
     const w = url.searchParams.get("w") ?? "";
-    if (!canOpen(me, w)) throw Object.assign(new Error("You do not have access to this worker audit. Workers can open their own; managers, admins and auditors can open any."), { status: 403 });
-    return workerAudit(w, people(), { today: ukDay(new Date()), weeks: weeksOf(url), signoffs: store.workerSignoffs ?? [] });
+    if (!canOpen(me, w) || (me.role === "manager" && !me.see({ worker: w }))) throw Object.assign(new Error("You do not have access to this worker audit. Workers can open their own; managers, admins and auditors can open any."), { status: 403 });
+    return workerAudit(w, people(me), { today: ukDay(new Date()), weeks: weeksOf(url), signoffs: store.workerSignoffs ?? [] });
   },
   // A manager signs off a worker audit. Stored with who and when, added to the list, never overwritten.
   "POST /api/worker/signoff": (_, b, __, me) => {
@@ -693,6 +721,7 @@ BARRIERS: ${line(b.barriers) || "[NOT GIVEN]"}` : "";
     if (!["manager", "admin"].includes(me.role)) bad("Only a manager or admin can sign off a worker audit.");
     if (!by) bad("Add your name to sign off.");
     if (by === w) bad("A worker audit is signed off by a manager, not by the worker.");
+    if (!me.see({ worker: w })) throw Object.assign(new Error("This worker is not in your team."), { status: 403 });
     const a = workerAudit(w, people(), { today: ukDay(new Date()), weeks: Number(b.weeks) || 8, signoffs: store.workerSignoffs ?? [] });
     const entry = { worker: w, by, at: new Date().toISOString(), avg: a.avg, rag: a.rag, records: a.records, findings: a.findings, actions: a.actions };
     (store.workerSignoffs ??= []).push(entry);
@@ -716,7 +745,7 @@ BARRIERS: ${line(b.barriers) || "[NOT GIVEN]"}` : "";
     return { agent: url.searchParams.get("agent"), ...lean(p), rows: p.rows.map((f) => tenantRow(f, g.today, g.settings)) };
   },
   // Requests are open to the managing agent too: they hold no tenant data.
-  "GET /api/rsl/requests": () => rslLogs(ukDay(new Date())).requests,
+  "GET /api/rsl/requests": (_, __, ___, me) => rslLogs(ukDay(new Date())).requests.filter((q) => me.role !== "agent" || q.agent === orgOf(store._staff, me.name)),
   "POST /api/rsl/settings": (_, b, __, me) => {
     rslOnly(me);
     const by = String(b.by ?? "").trim().slice(0, 80);
@@ -734,14 +763,16 @@ BARRIERS: ${line(b.barriers) || "[NOT GIVEN]"}` : "";
   },
   "POST /api/rsl/reply": (_, b, __, me) => {
     if (me?.role !== "agent") bad("Only the managing agent can reply to an RSL request.");
-    const e = replyFrom((store._rslRequests ?? []).find((q) => q.id === b.requestId), b);
+    const q = (store._rslRequests ?? []).find((x) => x.id === b.requestId);
+    if (q && q.agent !== orgOf(store._staff, me.name)) throw Object.assign(new Error("This request is for another managing agent."), { status: 403 });
+    const e = replyFrom(q, b);
     (store._rslReplies ??= []).push(e);
     save();
     return e;
   },
-  "GET /api/dashboard": () => {
-    const rows = current().map((r) => ({ r, s: state(r.id) }));
-    const notes = rows.flatMap(({ r }) => allNotes(r).map((n) => ({ ...n, resident: r.name, id: r.id }))).sort((a, b) => a.date.localeCompare(b.date));
+  "GET /api/dashboard": (_, __, ___, me) => {
+    const rows = current().filter((r) => me.see(r)).map((r) => ({ r, s: state(r.id) }));
+    const notes = rows.flatMap(({ r }) => shapeFor(me, { notes: allNotes(r) }).notes.map((n) => ({ ...n, resident: r.name, id: r.id }))).sort((a, b) => a.date.localeCompare(b.date));
     const count = (rag) => notes.filter((n) => n.rag === rag).length;
     return {
       residents: rows.length,
@@ -769,6 +800,13 @@ const govFor = () => {
   gov = { key, g: rollup(facts, today, rslSettings()) };
   return gov.g;
 };
+// A saved day-audit run cut down to the tenants this person may see. shortcut: the run's overall counts stay whole-organisation (figures, no names).
+const scopeRun = (run, me) => {
+  if (["admin", "auditor"].includes(me.role)) return run;
+  const ok = (x) => { const r = residents.find((y) => y.id === x.id); return r && me.see(r); }, keep = (k) => (run[k] ?? []).filter(ok);
+  const items = keep("items"), carried = keep("carried"), names = new Set([...items, ...carried].map((x) => x.worker));
+  return { ...run, items, carried, findings: keep("findings"), files: keep("files"), unsignedAfterClose: keep("unsignedAfterClose"), workers: (run.workers ?? []).filter((w) => names.has(w.worker)) };
+};
 // The figures without the per-property detail the API sends separately.
 const lean = ({ rows, scoreSum, prevSum, prevN, ...x }) => x;
 const rslLogs = (today) => ({ requests: requestState(store._rslRequests, store._rslReplies, today).reverse(), settingsLog: store._rslSettings ?? [] });
@@ -789,15 +827,25 @@ createServer(async (req, res) => {
       const stop = gate(`${req.method} ${url.pathname}`, who, account);
       if (stop) return send(stop.status, { error: stop.error });
       me = who && { ...who, token: sess.token, account };
+      // What this role may call (access.js). Refused plainly, never silently.
+      const no = me && routeProblem(me, `${req.method} ${url.pathname}`);
+      if (no) return send(403, { error: no });
+      if (me) { const see = seer(me, { staff: store._staff, properties: db.properties }); me.see = (r) => see(r, store[r.id]?.session); }
     }
+    // A tenant's file opened through a request, by anyone but their key worker, goes in the access log.
+    const opened = (r, what) => { if (logOpen((store._accessLog ??= []), me, r, what)) save(); };
+    const notYours = (r) => r && !me.see(r) && (send(403, NOT_YOURS, "text/plain"), true);
     if (url.pathname === "/api/proof-file") {
       const r = residents.find((x) => x.id === url.searchParams.get("id"));
+      if (notYours(r)) return;
       const p = r && (state(r.id).proofs ?? []).find((x) => x.file === url.searchParams.get("file"));
       if (!p) return send(404, "Not found", "text/plain");
+      opened(r, `Downloaded proof ${p.name}`);
       return send(200, readFileSync(join(PROOF_DIR(r.id), p.file)), p.type);
     }
     if (req.method === "GET" && (url.pathname === "/api/photo" || url.pathname === "/api/staff-photo")) {
       const q = { ...Object.fromEntries(url.searchParams), as: me.role }, staff = url.pathname === "/api/staff-photo";
+      if (!staff && notYours(residents.find((x) => x.id === q.id))) return;
       const log = staff ? store._staffPhotos?.[q.name] : residents.some((x) => x.id === q.id) && state(q.id).photoLog;
       const ans = photoRequest(log || [], staff ? { ...q, as: "worker" } : q);
       if (ans.status !== 200) return send(ans.status, ans.status === 403 ? "Photos are not shown to this role." : "Not found", "text/plain");
@@ -807,9 +855,11 @@ createServer(async (req, res) => {
     }
     if (url.pathname === "/api/form-file") {
       const r = residents.find((x) => x.id === url.searchParams.get("id"));
+      if (notYours(r)) return;
       const f = r && formFiles(r).find((x) => x.file === url.searchParams.get("file")); // only names on record, so no path tricks
-      if (!f || !existsSync(join(ROOT, "data/uploads", r.id, f.file))) return send(404, "Not found", "text/plain");
-      return send(200, readFileSync(join(ROOT, "data/uploads", r.id, f.file)), f.type);
+      if (!f || !existsSync(join(DATA, "uploads", r.id, f.file))) return send(404, "Not found", "text/plain");
+      opened(r, `Downloaded form ${f.name}`);
+      return send(200, readFileSync(join(DATA, "uploads", r.id, f.file)), f.type);
     }
     if (url.pathname.startsWith("/api/")) {
       dailyTick();
@@ -822,8 +872,14 @@ createServer(async (req, res) => {
         body = raw ? JSON.parse(raw) : {};
         // Names on signatures and audit trails are the signed-in person's, whatever the form said.
         if (me) for (const k of ["by", "signedBy", "author"]) if (k in body) body[k] = me.name;
+        if (me && url.pathname !== "/api/staff") body.role = me.role; // a role sent by the browser is never trusted (the staff form sets someone else's role)
       }
       const resident = residents.find((r) => r.id === body.id);
+      // Picking up a teammate's tenant: starting the session is what opens their file (see /api/start).
+      const pickUp = url.pathname === "/api/start" && resident && canPickUp(me, resident, store._staff);
+      if (pickUp && store[resident.id]?.session && store[resident.id].session.worker !== me.name) return send(409, { error: `${store[resident.id].session.worker} already has a session open with ${resident.name}.` });
+      if (resident && !pickUp && !me.see(resident)) return send(403, { error: NOT_YOURS });
+      if (resident) opened(resident, `Used ${url.pathname.replace("/api/", "")}`);
       if (req.method === "POST" && !resident && !["/api/residents", "/api/properties", "/api/intake/read", "/api/sort", "/api/intake/save", "/api/day/run", "/api/worker/signoff", "/api/staff-photo", "/api/staff", "/api/login", "/api/logout", "/api/password", "/api/account", "/api/rsl/settings", "/api/rsl/request", "/api/rsl/reply"].includes(url.pathname) && !NO_RESIDENT.has(url.pathname)) return send(404, { error: "Unknown resident" });
       if (req.method === "POST" && resident && isArchived(resident) && !OPEN_WHEN_ARCHIVED.has(url.pathname)) return send(409, { error: `${resident.name} moved out on ${new Date(store[resident.id].archived.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}. Their file is read-only.` });
       return send(200, await handler(resident, body, url, me, res));

@@ -43,7 +43,7 @@ export function itemsFor(r, today) {
 }
 
 export function oversight(residents, today, role) {
-  if (!["manager", "admin", "auditor", "agent"].includes(role)) return "";
+  if (!["manager", "admin", "auditor"].includes(role)) return ""; // the managing agent gets figures, not a to-do list into files they cannot open
   const items = residents.flatMap((r) => itemsFor(r, today)).sort((a, b) => a.level - b.level || a.r.name.localeCompare(b.r.name));
   const workers = workerStats(residents, today);
   const props = [...new Set(residents.map((r) => r.property))].sort();
@@ -62,7 +62,7 @@ export function oversight(residents, today, role) {
   };
   const count = (lvl) => items.filter((x) => x.level === lvl).length;
   return `<section class="ov" aria-labelledby="ov-h"><div class="card"><div class="row between"><h2 id="ov-h">Needs your attention <span class="count">${items.length}</span></h2>
-      <div class="row"><a href="#/dayaudit">Today's audit</a><a href="#/workers">All workers</a><a href="#/digest">Weekly digest</a>${role === "agent" ? "" : '<a href="#/ailog">AI activity log</a>'}</div></div>
+      <div class="row"><a href="#/dayaudit">Today's audit</a><a href="#/workers">All workers</a><a href="#/digest">Weekly digest</a>${["manager", "auditor", "admin"].includes(role) ? '<a href="#/ailog">AI activity log</a>' : ""}${["auditor", "admin"].includes(role) ? '<a href="#/accesslog">File access log</a>' : ""}</div></div>
     <div class="muted">Every open issue across the team, most urgent first. Open one to go straight to that part of the tenant's file.</div>
     <div class="ov-filters"><div class="chips" role="group" aria-label="Urgency">${LEVELS.map((l, i) => `<button class="chip" data-lvl="${i}" aria-pressed="true">${l.label} <b>${count(i)}</b></button>`).join("")}</div>
       <label>Worker <select data-f="worker"><option value="">Everyone</option>${workers.map((w) => opt(w.worker)).join("")}</select></label>

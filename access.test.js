@@ -1,0 +1,192 @@
+// Access levels (docs/access-levels.md): the rules in access.js, then the real server signed in as each role.
+import test, { before, after } from "node:test";
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { mkdtempSync, rmSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { seer, canPickUp, shapeFor, agentLine, logOpen, ROUTE_ROLES, routeProblem, actionProblem } from "./access.js";
+
+const staff = [{ name: "Ann", role: "manager", manager: "" }, { name: "Jo", role: "worker", manager: "Ann" }, { name: "Kay", role: "worker", manager: "Ann" },
+  { name: "Bo", role: "manager", manager: "" }, { name: "Tom", role: "worker", manager: "Bo" }, { name: "Lee", role: "agent", manager: "", org: "North" }];
+const properties = [{ id: "p1", managingAgent: "North" }, { id: "p2", managingAgent: "South" }];
+const t = (id, worker, propertyId) => ({ id, name: `Tenant ${id}`, worker, propertyId });
+const [a, b, c] = [t("a", "Jo", "p1"), t("b", "Kay", "p2"), t("c", "Tom", "p1")];
+const sees = (role, name) => [a, b, c].filter((r) => seer({ role, name }, { staff, properties })(r)).map((r) => r.id);
+
+test("worker: own tenants only, plus a tenant whose open session they picked up", () => {
+  assert.deepEqual(sees("worker", "Jo"), ["a"]);
+  assert.equal(seer({ role: "worker", name: "Jo" }, { staff })(b, { worker: "Jo" }), true);
+  assert.equal(canPickUp({ role: "worker", name: "Jo" }, b, staff), true); // Kay is in Jo's team
+  assert.equal(canPickUp({ role: "worker", name: "Jo" }, c, staff), false); // Tom is in another team
+});
+test("manager: their team's tenants, no other team; agent: their properties; auditor and admin: all; RSL: none", () => {
+  assert.deepEqual(sees("manager", "Ann"), ["a", "b"]);
+  assert.deepEqual(sees("manager", "Bo"), ["c"]);
+  assert.deepEqual(sees("agent", "Lee"), ["a", "c"]);
+  assert.deepEqual(sees("auditor", "X"), ["a", "b", "c"]);
+  assert.deepEqual(sees("admin", "X"), ["a", "b", "c"]);
+  assert.deepEqual(sees("rsl", "X"), []);
+  assert.deepEqual(sees("agent", "Nobody"), []); // an agent with no organisation sees nothing
+});
+test("the managing agent sees names, dates and scores, never what was written", () => {
+  const r = { ...a, documents: { needs: "secret" }, preferences: "secret", risks: [{ name: "Money", score: 7, planText: "secret" }],
+    notes: [{ id: "n1", date: "2026-12-01", contact: "In person", rag: "GREEN", text: "secret", title: "secret", rms: { details: "secret" } }], proofs: [{ name: "secret.pdf" }], audit: { rag: "AMBER", total: 70, summary: "secret" } };
+  const s = shapeFor({ role: "agent" }, r);
+  assert.ok(!JSON.stringify(s).includes("secret"));
+  assert.equal(s.name, "Tenant a");
+  assert.equal(s.notes[0].date, "2026-12-01");
+  assert.equal(s.audit.total, 70);
+  assert.equal(shapeFor({ role: "manager" }, r), r);
+});
+test("the agent's digest keeps the figure, not the words", () => {
+  assert.equal(agentLine({ text: "Open safeguarding flag: said she felt unsafe at home" }).text, "Open safeguarding flag.");
+  assert.equal(agentLine({ text: "Overdue: ring the GP about tablets" }).text, "An agreed action is overdue.");
+  assert.equal(agentLine({ text: "2026-12-03 Budget with Alex: no proof (talk only)." }).text, "2026-12-03 session: no proof (talk only).");
+  assert.equal(agentLine({ text: "No contact for 9 days.", href: "#/residents/a" }).href, "#/residents");
+});
+test("the auditor reads and sets audit tasks, never a worker's own actions", () => {
+  assert.equal(actionProblem({ role: "auditor" }, { op: "add", source: "audit" }), null);
+  assert.equal(actionProblem({ role: "auditor" }, { op: "signoff" }), null);
+  assert.match(actionProblem({ role: "auditor" }, { op: "add" }), /not change/);
+  assert.match(actionProblem({ role: "worker" }, { op: "signoff" }), /Only a manager/);
+});
+test("the access log: not the key worker, one entry per person, file and page in 30 minutes, append-only", () => {
+  const log = [], now = new Date("2026-12-10T10:00:00Z");
+  assert.equal(logOpen(log, { name: "Jo", role: "worker" }, a, "Opened", now), false);
+  assert.equal(logOpen(log, { name: "Ann", role: "manager" }, a, "Opened", now), true);
+  assert.equal(logOpen(log, { name: "Ann", role: "manager" }, a, "Opened", new Date("2026-12-10T10:10:00Z")), false);
+  assert.equal(logOpen(log, { name: "Ann", role: "manager" }, a, "Opened", new Date("2026-12-10T10:31:00Z")), true);
+  assert.deepEqual(Object.keys(log[0]), ["at", "who", "role", "residentId", "resident", "keyWorker", "what"]);
+});
+test("every API route has a rule (a new route without one is refused), and unknown roles get nothing", () => {
+  const src = ["server.js", "airoutes.js"].map((f) => readFileSync(new URL(f, import.meta.url), "utf8")).join("\n");
+  const routes = new Set(src.match(/"(GET|POST) \/api\/[a-z/-]+"/g).map((x) => x.slice(1, -1)));
+  for (const r of ["GET /api/proof-file", "GET /api/form-file", "GET /api/photo"]) routes.add(r);
+  assert.deepEqual([...routes].filter((r) => !ROUTE_ROLES[r]), []);
+  assert.match(routeProblem({ role: "superuser" }, "GET /api/residents"), /don't have access/);
+});
+
+// ---- The real server, with demo sign-ins, on its own data folder.
+const PORT = 31000 + Math.floor(Math.random() * 2000), dir = mkdtempSync(join(tmpdir(), "access-")), base = `http://localhost:${PORT}`;
+let server, pw = {}, jar = {};
+before(async () => {
+  server = spawn(process.execPath, ["server.js", "--demo"], { cwd: new URL(".", import.meta.url), env: { ...process.env, PORT, DATA_DIR: dir, ANTHROPIC_API_KEY: "" } });
+  let out = "";
+  await new Promise((ok, no) => {
+    server.stderr.on("data", (d) => (out += d));
+    server.stdout.on("data", (d) => { out += d; if (out.includes("Support Assistant on")) ok(); });
+    server.on("exit", () => no(new Error(out)));
+  });
+  for (const [, user, pass] of out.matchAll(/^\s+\w+\s+([\w.]+)\s+(\S+)$/gm)) pw[user] = pass;
+  for (const u of Object.keys(pw)) jar[u] = await login(u, pw[u]);
+});
+after(() => { server?.kill(); rmSync(dir, { recursive: true, force: true }); });
+async function login(username, password) {
+  const res = await fetch(`${base}/api/login`, { method: "POST", body: JSON.stringify({ username, password }) });
+  assert.equal(res.status, 200, await res.clone().text());
+  return res.headers.get("set-cookie").split(";")[0];
+}
+const call = async (who, path, body) => {
+  const res = await fetch(base + path, { method: body ? "POST" : "GET", headers: { cookie: jar[who] }, body: body && JSON.stringify(body) });
+  const text = await res.text();
+  return { status: res.status, text, json: (() => { try { return JSON.parse(text); } catch { return null; } })() };
+};
+const ids = async (who) => (await call(who, "/api/residents")).json.map((r) => r.id).sort();
+const NAMES = ["Alex Sample", "Sam Example", "Robin Placeholder"];
+
+test("server: a worker gets only their own tenants and cannot fetch another worker's tenant", async () => {
+  assert.deepEqual(await ids("jo.bloggs"), ["alex", "robin"]);
+  assert.equal((await call("jo.bloggs", "/api/residents?open=sam")).status, 403);
+  const ask = await call("jo.bloggs", "/api/ask", { id: "sam", question: "How is Sam?" });
+  assert.equal(ask.status, 403);
+  assert.match(ask.json.error, /not in your caseload/);
+  assert.equal((await call("jo.bloggs", "/api/missed", { id: "sam", date: "2026-12-01", reason: "x" })).status, 403);
+  assert.equal((await call("jo.bloggs", "/api/staff")).status, 403);
+});
+
+test("server: a manager sees their team, not another team", async () => {
+  assert.deepEqual(await ids("sam.patel"), ["alex", "robin"]); // Jo Bloggs reports to Sam Patel; Tom Hart (sam's key worker) does not
+  assert.equal((await call("sam.patel", "/api/residents?open=sam")).status, 403);
+  assert.deepEqual((await call("sam.patel", "/api/staff")).json.staff.map((s) => s.name).sort(), ["Jo Bloggs", "Sam Patel"]);
+  assert.equal((await call("sam.patel", "/api/worker?w=Tom%20Hart")).status, 403);
+  assert.ok(!(await call("sam.patel", "/api/dashboard")).text.includes("Sam Example"));
+});
+
+test("server: a managing agent sees only tenants in their properties, with no note text, and cannot open another agent's", async () => {
+  const props = (await call("lee.turner", "/api/properties")).json;
+  assert.ok(props.length > 0 && props.every((p) => p.managingAgent === "Northgate Support Partners"));
+  const list = (await call("lee.turner", "/api/residents")).json;
+  assert.ok(list.every((r) => props.some((p) => p.id === r.propertyId)));
+  assert.ok(list.length > 0 && list.every((r) => r.notes.every((n) => n.text === "") && !r.proofs.length && !r.documents.needs));
+  const other = ["alex", "sam", "robin"].find((id) => !list.some((r) => r.id === id));
+  assert.equal((await call("lee.turner", `/api/residents?open=${other}`)).status, 403);
+  assert.equal((await call("lee.turner", "/api/ask", { id: list[0].id, question: "x" })).status, 403);
+  assert.equal((await call("lee.turner", "/api/export-log", { id: list[0].id, format: "pdf" })).status, 403);
+});
+
+test("server: the auditor reads every file, sets audit tasks, and cannot write a note", async () => {
+  assert.deepEqual(await ids("priya.shah"), ["alex", "robin", "sam"]);
+  const missed = await call("priya.shah", "/api/missed", { id: "alex", date: "2026-12-01", reason: "x" });
+  assert.equal(missed.status, 403);
+  assert.match(missed.json.error, /internal auditor/);
+  for (const path of ["/api/start", "/api/late-entry", "/api/approve", "/api/proofs"]) assert.equal((await call("priya.shah", path, { id: "alex" })).status, 403, path);
+  assert.equal((await call("priya.shah", "/api/actions", { id: "alex", op: "add", text: "Do a thing", by: "x" })).status, 403);
+  assert.equal((await call("priya.shah", "/api/actions", { id: "alex", op: "add", source: "audit", text: "Add proof", owner: "Jo Bloggs", by: "x" })).status, 200);
+});
+
+test("server: the RSL gets no names anywhere, search, digest and exports included", async () => {
+  assert.deepEqual((await call("rhona.price", "/api/residents")).json, []);
+  for (const [path, body] of [["/api/search", { q: "money" }], ["/api/search", { q: "Alex" }], ["/api/digest", {}], ["/api/workers"], ["/api/day"], ["/api/rsl"]]) {
+    const r = await call("rhona.price", path, body);
+    assert.equal(r.status, 200, path);
+    for (const n of NAMES) assert.ok(!r.text.includes(n), `${path} shows ${n}`);
+  }
+  for (const path of ["/api/dashboard", "/api/properties", "/api/access-log", "/api/staff"]) assert.equal((await call("rhona.price", path)).status, 403, path);
+  assert.equal((await call("rhona.price", "/api/export-log", { id: "alex", format: "pdf" })).status, 403);
+  assert.equal((await call("rhona.price", "/api/proof-file?id=alex&file=x")).status, 403);
+});
+
+test("server: file downloads are scoped, and opening someone else's file is logged", async () => {
+  const proof = await call("jo.bloggs", "/api/proofs", { id: "alex", by: "x", name: "letter.png", type: "image/png", data: Buffer.from("not really a png").toString("base64") });
+  assert.equal(proof.status, 200, proof.text);
+  const url = `/api/proof-file?id=alex&file=${encodeURIComponent(proof.json.file)}`;
+  assert.equal((await call("jo.bloggs", url)).status, 200);
+  assert.equal((await call("sam.patel", url)).status, 200);
+  assert.equal((await call("lee.turner", url)).status, 403); // the agent manages alex's property but never sees files
+  // A worker in another team: an admin gives Tom Hart a sign-in.
+  assert.equal((await call("alex.reid", "/api/account", { name: "Tom Hart", username: "tom.hart", password: "first-password-1" })).status, 200);
+  jar["tom.hart"] = await login("tom.hart", "first-password-1");
+  assert.equal((await call("tom.hart", "/api/password", { current: "first-password-1", next: "second-password-2" })).status, 200);
+  assert.equal((await call("tom.hart", url)).status, 403);
+  assert.equal((await call("tom.hart", "/api/photo?id=alex&file=x")).status, 403);
+  assert.equal((await call("tom.hart", "/api/form-file?id=alex&file=x")).status, 403);
+  // The key worker opening their own tenant is not logged; the admin and the manager are.
+  await call("jo.bloggs", "/api/residents?open=alex&page=residents");
+  await call("alex.reid", "/api/residents?open=alex&page=residents");
+  const log = (await call("priya.shah", "/api/access-log")).json;
+  assert.ok(log.some((e) => e.who === "Alex Reid" && e.role === "admin" && e.residentId === "alex" && /Opened/.test(e.what)));
+  assert.ok(log.some((e) => e.who === "Sam Patel" && /Downloaded proof letter.png/.test(e.what)));
+  assert.ok(!log.some((e) => e.who === "Jo Bloggs"));
+  assert.equal((await call("jo.bloggs", "/api/access-log")).status, 403);
+  assert.equal((await call("sam.patel", "/api/access-log")).status, 403);
+});
+
+test("server: a worker picks up a teammate's tenant by starting a session, and loses the file when it is cancelled", async () => {
+  // Put Tom Hart in Sam Patel's team: now Sam Patel sees sam, and Jo can pick sam up.
+  assert.equal((await call("alex.reid", "/api/staff", { name: "Tom Hart", role: "worker", manager: "Sam Patel" })).status, 200);
+  assert.deepEqual(await ids("sam.patel"), ["alex", "robin", "sam"]);
+  const pick = (await call("jo.bloggs", "/api/pickup")).json;
+  assert.deepEqual(pick.map((x) => x.id), ["sam"]);
+  assert.deepEqual(Object.keys(pick[0]).sort(), ["id", "name", "room", "worker"]); // names and rooms only until picked up
+  assert.equal((await call("jo.bloggs", "/api/start", { id: "sam", worker: "Someone Else" })).json.worker, "Jo Bloggs");
+  assert.deepEqual(await ids("jo.bloggs"), ["alex", "robin", "sam"]);
+  assert.equal((await call("jo.bloggs", "/api/cancel-session", { id: "sam", by: "x", reason: "Picked up by mistake" })).status, 200);
+  assert.deepEqual(await ids("jo.bloggs"), ["alex", "robin"]);
+  assert.ok((await call("priya.shah", "/api/access-log")).json.some((e) => e.who === "Jo Bloggs" && e.residentId === "sam" && /start/.test(e.what)));
+});
+
+test("server: a role sent by the browser is ignored", async () => {
+  const r = await call("jo.bloggs", "/api/archive", { id: "alex", role: "admin", reason: "moved-on", date: "2026-12-01" });
+  assert.equal(r.status, 403);
+});

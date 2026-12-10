@@ -1,7 +1,7 @@
 // Resident page: header (Start session, Get ready, Profile), the collapsible journey map, the Sessions list by month,
 // and the Actions tab: one to-do list for the resident, each item dealt with in one or two taps.
 // Signed notes are never edited: fixes are LATE ENTRIES or new records, with who and when.
-import { icon, user, avatar, photoUrl } from "/shell.js";
+import { icon, user, avatar, photoUrl, canAdd } from "/shell.js";
 import { renderJourney, stopsFor } from "/journey.js";
 import { sessions, writtenLabel } from "/timeline.js";
 import { proofForm, proofWire } from "/files.js";
@@ -20,10 +20,10 @@ const first = (r) => r.name.split(" ")[0];
 export const headHtml = (r, meta, extra = "") => `<div class="rp-head">
   <div class="rp-who">${avatar(r, "xl")}<div><h1>${esc(r.name)}</h1><div class="row wrap">${meta}</div></div></div>
   <div class="rp-actions">
-    <a class="btn rp-start" href="#/session/${r.id}">${icon("play", 20)} Start session</a>
-    ${r.roadmap ? `<a class="btn rp-ready" href="#/prep/${r.id}">${icon("todo", 20)} Get ready</a>` : `<a class="btn rp-ready" href="#/roadmap/${r.id}">${icon("map", 20)} Build plan</a>`}
+    ${!canAdd() ? "" : `<a class="btn rp-start" href="#/session/${r.id}">${icon("play", 20)} Start session</a>
+    ${r.roadmap ? `<a class="btn rp-ready" href="#/prep/${r.id}">${icon("todo", 20)} Get ready</a>` : `<a class="btn rp-ready" href="#/roadmap/${r.id}">${icon("map", 20)} Build plan</a>`}`}
     <button type="button" class="rp-profile" aria-controls="panel" aria-expanded="false">${avatar(r, "sm").replace(/ alt="[^"]*"/, ' alt=""').replace("<span class", '<span aria-hidden="true" class')}<span>Profile</span>${icon("panel", 20)}</button>
-    <a class="icon-btn" href="#/residents/${r.id}/files#upload" aria-label="Upload proof" data-tip="Upload proof">${icon("upload", 20)}<span class="ph-label" aria-hidden="true">Upload</span></a>${extra}
+    ${canAdd() ? `<a class="icon-btn" href="#/residents/${r.id}/files#upload" aria-label="Upload proof" data-tip="Upload proof">${icon("upload", 20)}<span class="ph-label" aria-hidden="true">Upload</span></a>` : ""}${extra}
   </div></div>`;
 
 const panelShown = () => document.body.classList.contains("panel-open") || document.body.classList.contains("sheet-open");

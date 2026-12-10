@@ -1,0 +1,100 @@
+// Who can see and do what. One place, checked by the server on every request (server.js), so hiding a menu is never the only lock.
+// The same rules in plain words: docs/access-levels.md. Pure: no files, no network.
+import { teamUnder } from "./public/staff.js";
+
+const ALL = ["worker", "manager", "auditor", "agent", "rsl", "admin"];
+const FILE_WRITERS = ["worker", "manager", "admin"]; // change a tenant's file (notes, proofs, plans, sessions)
+const LEADS = ["manager", "admin"];
+const AUDIT = ["manager", "auditor", "admin"];
+const READERS = ["worker", "manager", "auditor", "admin"]; // read whole files, notes included
+const PEOPLE = ["worker", "manager", "auditor", "agent", "admin"]; // see tenants' names
+
+// Every API route and the roles that may call it. A route missing here is refused (a test checks none is missing).
+// Which tenants they reach is decided separately by canSee.
+export const ROUTE_ROLES = {
+  "POST /api/login": ALL, "POST /api/logout": ALL, "GET /api/me": ALL, "POST /api/password": ALL,
+  "POST /api/staff-photo": ALL, "GET /api/staff-photos": ALL, "GET /api/staff-photo": ALL,
+  "POST /api/account": ["admin"], "POST /api/staff": ["admin"],
+  "GET /api/staff": LEADS, "POST /api/assign": LEADS,
+  "GET /api/residents": ALL, "GET /api/pickup": ["worker"], // filtered: the RSL gets an empty list
+  "GET /api/properties": PEOPLE, "POST /api/properties": LEADS,
+  "POST /api/residents": FILE_WRITERS, "POST /api/intake/read": FILE_WRITERS, "POST /api/intake/save": FILE_WRITERS, "POST /api/sort": FILE_WRITERS,
+  "POST /api/archive": LEADS, "POST /api/unarchive": LEADS,
+  // The tenant's file: sessions, notes, proofs, plans, forms, photo, flags and AI help while writing.
+  ...Object.fromEntries(["missed", "photo", "late-entry", "proofs", "files", "forms", "forms/confirm", "start", "late-session", "cancel-session", "welfare/draft", "welfare",
+    "plan", "handout", "prepare", "write", "elaborate", "suggest-steps", "suggested", "approve", "flags", "flags/resolve", "edit", "edit/apply"].map((p) => [`POST /api/${p}`, FILE_WRITERS])),
+  "POST /api/actions": READERS, // the auditor only sets, signs off or sends back audit tasks (actionAllowed)
+  "GET /api/proof-file": READERS, "GET /api/form-file": READERS, "GET /api/photo": READERS,
+  "POST /api/export-log": READERS, "POST /api/ask": READERS,
+  "POST /api/search": ALL, "POST /api/digest": ALL, "POST /api/ai/outcome": ALL, // the RSL gets counts and initials, the agent no note text
+  "GET /api/dashboard": PEOPLE,
+  "POST /api/audit": AUDIT, "POST /api/supportlog": AUDIT, "POST /api/day/run": AUDIT, "POST /api/worker/signoff": LEADS,
+  "GET /api/day": ALL, "GET /api/workers": ALL, "GET /api/worker": READERS, // workers: their own; agent and RSL: counts only
+  "POST /api/ailog": AUDIT, "GET /api/access-log": ["auditor", "admin"],
+  "GET /api/rsl": ["rsl", "admin"], "GET /api/rsl/agent": ["rsl", "admin"], "GET /api/rsl/property": ["rsl", "admin"],
+  "GET /api/rsl/requests": ["rsl", "agent", "admin"], "POST /api/rsl/settings": ["rsl"], "POST /api/rsl/request": ["rsl"], "POST /api/rsl/reply": ["agent"],
+};
+
+const ROLE_WORDS = { worker: "a support worker", manager: "a team manager", auditor: "an internal auditor", agent: "a managing agent", rsl: "the RSL", admin: "an admin" };
+// null when allowed, otherwise the plain reason.
+export const routeProblem = (me, route) => (ROUTE_ROLES[route]?.includes(me?.role) ? null : `You don't have access to this. It is not part of the job of ${ROLE_WORDS[me?.role] ?? "your role"}.`);
+
+// The agent's organisation is on their staff row (org); properties name their managing agent.
+export const orgOf = (staff, name) => staff.find((s) => s.name === name)?.org ?? "";
+
+// A test for "may this person open this tenant's file?", built once per request.
+// session: the tenant's open session, if any. A worker who picks up an open session can see that tenant while it is open.
+export function seer(me, { staff = [], properties = [] } = {}) {
+  const role = me?.role;
+  if (role === "admin" || role === "auditor") return () => true;
+  if (role === "worker") return (r, session) => r.worker === me.name || session?.worker === me.name;
+  if (role === "manager") {
+    const team = teamUnder(staff, me.name).add(me.name);
+    return (r, session) => team.has(r.worker) || team.has(session?.worker);
+  }
+  if (role === "agent") {
+    const org = orgOf(staff, me.name), mine = new Set(properties.filter((p) => org && p.managingAgent === org).map((p) => p.id));
+    return (r) => mine.has(r.propertyId);
+  }
+  return () => false; // the RSL and anyone unknown: no tenant files
+}
+// Cover: tenants of the other workers under the same manager. A worker sees only their names and rooms (GET /api/pickup)
+// until they start a session with one; then the file is open to them while that session is open.
+export function canPickUp(me, r, staff = []) {
+  const manager = me?.role === "worker" && staff.find((s) => s.name === me.name)?.manager;
+  return !!manager && r.worker !== me.name && teamUnder(staff, manager).has(r.worker);
+}
+export const canSee = (me, r, ctx = {}) => seer(me, ctx)(r, ctx.session);
+export const NOT_YOURS = "You don't have access to this tenant's file. It is not in your caseload.";
+
+// The managing agent sees names, rooms, dates, scores and audit results, never what was written (see docs/access-levels.md).
+const NOTE_KEEP = ["id", "date", "created", "createdAt", "worker", "contact", "rag", "score", "lateEntry", "startedAt", "signedAt", "signedBy"];
+const RES_KEEP = ["id", "name", "age", "room", "roomName", "property", "propertyId", "moveIn", "deadline", "worker", "weeksIn", "archived", "auditHistory"];
+const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o?.[k] !== undefined).map((k) => [k, o[k]]));
+export function shapeFor(me, r) {
+  if (me?.role !== "agent") return r;
+  return { ...pick(r, RES_KEEP), agentView: true, risks: (r.risks ?? []).map(({ name, score, plan }) => ({ name, score, plan })), documents: {}, goals: [],
+    notes: (r.notes ?? []).map((n) => ({ ...pick(n, NOTE_KEEP), title: n.contact === "Missed" ? "Missed visit" : "Session", text: "", lateEntries: [] })),
+    proofs: [], files: [], flags: [], assessments: [], actions: [], actionEvents: [], photo: null, roadmap: null, prep: null, draft: null, session: null,
+    audit: r.audit ? pick(r.audit, ["rag", "total", "today", "scores"]) : null };
+}
+
+// A digest line for the managing agent: the figure, never the written words (a flag's reason, an action's text, a note's title).
+export const agentLine = (x) => ({ ...x, href: "#/residents", text: x.text
+  .replace(/^Open safeguarding flag:.*/s, "Open safeguarding flag.").replace(/^Overdue: .*/s, "An agreed action is overdue.").replace(/^(\d{4}-\d{2}-\d{2}) .*?: (.*)$/s, "$1 session: $2") });
+
+// The auditor reads and sets audit tasks; they never add, close or drop a worker's own actions.
+export function actionProblem(me, b) {
+  if (["signoff", "sendback"].includes(b.op) || b.source === "audit") return AUDIT.includes(me.role) ? null : "Only a manager, admin or auditor can set, sign off or send back audit tasks.";
+  return FILE_WRITERS.includes(me.role) ? null : "You can read this file but not change it. Auditors set audit tasks only.";
+}
+
+// Opening a tenant's file is logged unless it is their key worker. Append-only. The same person, file and page within
+// 30 minutes is one entry, so moving between tabs does not flood the log. Returns true if an entry was added.
+export function logOpen(log, me, r, what, now = new Date()) {
+  if (!me || !r || r.worker === me.name) return false;
+  const last = log.findLast((x) => x.who === me.name && x.residentId === r.id && x.what === what);
+  if (last && now - new Date(last.at) < 30 * 6e4) return false;
+  log.push({ at: now.toISOString(), who: me.name, role: me.role, residentId: r.id, resident: r.name, keyWorker: r.worker, what });
+  return true;
+}

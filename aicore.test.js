@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { patternFlags, checkChange, quotesIn, visible, canOpen, forRole, cleanWho, keywordSearch, runFilter, digest } from "./public/aicore.js";
+import { patternFlags, checkChange, quotesIn, forRole, cleanWho, keywordSearch, runFilter, digest } from "./public/aicore.js";
 
 const rules = (text, ctx) => patternFlags(text, { today: "2026-12-10", ...ctx }).map((f) => f.rule);
 
@@ -45,20 +45,12 @@ const data = [
     notes: [{ id: "sam-s0", date: "2026-10-09", created: "2026-10-09", worker: "Tom Hart", text: "Need: mental health. Sam said \"short chats help\"." }], proofs: [], flags: [] },
 ];
 
-test("role filtering: workers see their team (same property), RSL sees counts and initials only", () => {
-  const worker = cleanWho({ role: "worker", name: "Tom Hart" });
-  const away = { ...data[0], id: "kim", name: "Kim Other", property: "4 Other Road", worker: "Lee Park", notes: [] };
-  assert.deepEqual(visible([...data, away], worker).map((r) => r.id), ["alex", "sam"]); // any team member can pick up a session
-  assert.equal(canOpen(away, worker, [...data, away]), false);
-  assert.equal(canOpen(data[0], worker, [...data, away]), true);
-  assert.equal(canOpen(data[0], cleanWho({ role: "manager", name: "X" })), true);
-  assert.equal(canOpen(data[0], cleanWho({ role: "rsl", name: "X" })), false);
+test("RSL sees counts and initials only (who sees which tenant: access.test.js)", () => {
   assert.equal(cleanWho({ role: "superuser" }).role, "worker");
   const rsl = forRole(keywordSearch("money", data), cleanWho({ role: "rsl", name: "R" }));
   assert.equal(rsl.anonymised, true);
   assert.deepEqual(rsl.initials, ["AS"]);
   assert.ok(!JSON.stringify(rsl).includes("Alex"));
-  assert.ok(!keywordSearch("money", visible([...data, away], worker)).some((x) => x.residentId === "kim"));
 });
 
 test("search: keyword hits and AI filters run in code", () => {

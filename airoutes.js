@@ -1,6 +1,7 @@
 // AI-first routes: flags, edit by prompting, search, ask about a resident, weekly digest, and the append-only AI activity log.
 // Every AI reply is checked in code (public/aicore.js) before it is shown, and nothing is saved without the worker's OK.
-import { patternFlags, checkChange, cleanWho, visible, canOpen, forRole, keywordSearch, runFilter, digest, LOG_ROLES, FLAG_TYPES } from "./public/aicore.js";
+import { shapeFor, agentLine } from "./access.js";
+import { patternFlags, checkChange, cleanWho, forRole, keywordSearch, runFilter, digest, LOG_ROLES, FLAG_TYPES } from "./public/aicore.js";
 
 // Routes that do not need a resident id in the body.
 export const NO_RESIDENT = new Set(["/api/search", "/api/digest", "/api/ailog", "/api/ai/outcome"]);
@@ -14,8 +15,11 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
   // Append-only: entries are only ever pushed, never edited or removed.
   const log = (who, action, what, outcome, residentId = "") => { (store._aiLog ??= []).push({ at: new Date().toISOString(), who: who.name, role: who.role, action, what: String(what).slice(0, 300), outcome, residentId }); save(); };
   const flagsOf = (r) => (state(r.id).flags ??= []);
-  const data = (who) => visible(residents, who).map((r) => ({ ...r, notes: allNotes(r), proofs: allProofs(r), flags: flagsOf(r), assessments: state(r.id).assessments ?? [] }));
-  const mustOpen = (r, who) => { if (!canOpen(r, who, residents)) throw Object.assign(new Error("Your role cannot open this resident's file."), { status: 403 }); };
+  // Only the tenants this person may see (who.see, from access.js), shaped for their role. The RSL counts across everyone,
+  // and forRole then turns every result into counts and initials, so no name or text reaches them.
+  const data = (who) => residents.filter((r) => who.role === "rsl" || who.see(r))
+    .map((r) => shapeFor(who, { ...r, notes: allNotes(r), proofs: allProofs(r), flags: flagsOf(r), assessments: state(r.id).assessments ?? [] }));
+  const mustOpen = (r, who) => { if (!who.see?.(r)) throw Object.assign(new Error("You don't have access to this tenant's file. It is not in your caseload."), { status: 403 }); };
 
   // The draft as named sections the worker sees, so the AI can only change what is on screen.
   const sectionsOf = (d) => [...d.note.sections.map((s) => ({ heading: s.heading, text: s.text })), { heading: "Next step", text: d.note.nextStep }, { heading: "CRM summary", text: d.note.crmSummary }];
@@ -160,8 +164,9 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
       return { known, answer: known ? ai.answer : ai.known ? "I could not back this up with a note on file, so I won't guess. Check the notes or ask the key worker." : ai.answer, sources };
     },
     "POST /api/digest": async (_, b, _url, who) => {
-      const d = digest(data(who), todayIso());
-      const out = Object.fromEntries(Object.entries(d).map(([k, list]) => [k, forRole(list, who)]));
+      // The agent's digest is worked out from their tenants' whole files (so proof counts are right), then cut to figures.
+      const agent = who.role === "agent", d = digest(agent ? data({ ...who, role: "admin" }) : data(who), todayIso());
+      const out = Object.fromEntries(Object.entries(d).map(([k, list]) => [k, agent ? list.map(agentLine) : forRole(list, who)]));
       if (!b.ai) return { digest: out };
       const ai = await ask("DIGEST", `TODAY: ${todayIso()}\nROLE: ${who.role}\nDIGEST: ${JSON.stringify(out)}`);
       log(who, "digest", `Weekly digest summary (${who.role})`, "summary shown");
@@ -169,7 +174,9 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
     },
     "POST /api/ailog": (_, b, _url, who) => {
       if (!LOG_ROLES.includes(who.role)) throw Object.assign(new Error("Only managers and auditors can see the AI activity log."), { status: 403 });
-      return [...(store._aiLog ?? [])].reverse();
+      // A manager sees entries about their team's tenants only.
+      const mine = (e) => who.role !== "manager" || (e.residentId ? residents.some((r) => r.id === e.residentId && who.see(r)) : e.who === who.name);
+      return [...(store._aiLog ?? [])].filter(mine).reverse();
     },
   });
   return { judge };

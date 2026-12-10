@@ -71,14 +71,25 @@ const ITEMS = {
   add: { label: "Add", href: "#/add" },
 };
 // rail: laptop icons; tabs: phone bottom bar (4 items, "add" is the raised button); start: where "#/" lands.
+// pages: the pages this role may open (docs/access-levels.md); any other shows "You don't have access to this".
+// files: false means the tenant list only, never a tenant's own file. The server enforces the same (access.js).
+const FILE_PAGES = ["residents", "property", "visit", "evidence", "journey", "advice"], WRITE_PAGES = ["today", "add", "roadmap", "prep", "session", "check", "welfare"];
+const AUDIT_PAGES = ["audits", "audit", "supportlog", "dayaudit", "workers", "worker"];
 export const ROLES = {
-  worker: { label: "Support worker", rail: ["home", "residents", "files", "digest"], tabs: ["home", "residents", "add", "files"], start: "#/today" },
-  manager: { label: "Team manager", rail: ["home", "residents", "files", "audits", "dashboard", "staff", "digest"], tabs: ["dashboard", "residents", "audits", "files"], start: "#/dashboard" },
-  auditor: { label: "Internal auditor", rail: ["residents", "files", "audits", "dashboard", "digest"], tabs: ["audits", "residents", "files", "dashboard"], start: "#/audits" },
-  agent: { label: "Managing agent", rail: ["residents", "audits", "dashboard", "digest"], tabs: ["dashboard", "residents", "audits"], start: "#/dashboard" },
-  rsl: { label: "RSL", rail: ["governance", "dashboard", "digest"], tabs: ["governance", "dashboard", "digest"], start: "#/governance" },
-  admin: { label: "Admin", rail: ["home", "residents", "files", "audits", "dashboard", "staff", "digest"], tabs: ["home", "residents", "add", "dashboard"], start: "#/dashboard" },
+  worker: { label: "Support worker", rail: ["home", "residents", "files", "digest"], tabs: ["home", "residents", "add", "files"], start: "#/today",
+    pages: [...FILE_PAGES, ...WRITE_PAGES, "files", "digest", "dayaudit", "workers", "worker"] },
+  manager: { label: "Team manager", rail: ["home", "residents", "files", "audits", "dashboard", "staff", "digest"], tabs: ["dashboard", "residents", "audits", "files"], start: "#/dashboard",
+    pages: [...FILE_PAGES, ...WRITE_PAGES, ...AUDIT_PAGES, "files", "dashboard", "staff", "digest", "ailog"] },
+  auditor: { label: "Internal auditor", rail: ["residents", "files", "audits", "dashboard", "digest"], tabs: ["audits", "residents", "files", "dashboard"], start: "#/audits",
+    pages: [...FILE_PAGES, ...AUDIT_PAGES, "files", "dashboard", "digest", "ailog", "accesslog"] },
+  agent: { label: "Managing agent", rail: ["residents", "dashboard", "digest"], tabs: ["dashboard", "residents", "digest"], start: "#/dashboard",
+    pages: ["residents", "property", "dashboard", "digest", "workers"], files: false },
+  rsl: { label: "RSL", rail: ["governance", "digest"], tabs: ["governance", "digest"], start: "#/governance", pages: ["governance", "digest"], files: false },
+  admin: { label: "Admin", rail: ["home", "residents", "files", "audits", "dashboard", "staff", "digest"], tabs: ["home", "residents", "add", "dashboard"], start: "#/dashboard",
+    pages: [...FILE_PAGES, ...WRITE_PAGES, ...AUDIT_PAGES, "files", "dashboard", "staff", "digest", "ailog", "accesslog", "governance"] },
 };
+// Settings (password, photo, theme) is open to everyone.
+export const canOpenPage = (role, page, id) => page === "settings" || (!!ROLES[role]?.pages.includes(page) && !(page === "residents" && id && ROLES[role].files === false));
 // Who is signed in, from /api/me at start-up. The server checks the role on every request; this only shapes the screens.
 let me = { role: "", name: "" };
 export const user = () => me;
