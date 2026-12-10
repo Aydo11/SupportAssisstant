@@ -68,6 +68,7 @@ export const schemas = {
   }),
   WELFARE: z.object({ line: z.string() }),
   ELABORATE: z.object({ text: z.string(), questions: z.array(z.string()) }),
+  STEPS: z.object({ suggestedSteps: z.array(z.object({ text: z.string(), due: z.string(), who: z.string(), whoKind: z.enum(["worker", "resident", "agency"]), basis: z.string() })) }),
   ANALYSE: z.object({
     worked: z.array(z.object({ area: z.string(), kind: z.enum(["risk", "goal"]), moved: z.enum(["better", "same", "worse", "unclear"]), evidence: z.string(), source: z.string() })),
     achieved: z.array(z.object({ text: z.string(), proof: z.string(), source: z.string() })),
@@ -152,7 +153,7 @@ function mockRms(ctx) {
   const v = visitLines(ctx);
   return [
     ...(v ? [`The session ${v.about.replace(/^started/, "started at").replace(/\.$/, "")}. ${name} presented as: ${lc(v.presented)}. Their room or home: ${lc(v.home)}. Safeguarding check: ${lc(v.sg)}. Time was spent as follows: ${v.time}.`] : []),
-    `On ${longDate(get("SESSION DATE"))}, ${name} and ${worker} met ${mode} to work on ${get("RISKS WORKED ON \\(SD-9\\)")}${goals && goals !== "[NOT GIVEN]" ? `, which links to the support plan goal: ${lc(goals)}` : ""}.${follow && follow !== "none" ? ` We started from the step agreed last time (${follow}).` : ""}`,
+    `On ${longDate(get("SESSION DATE"))}, ${name} and ${worker} met ${mode}${get("START") ? ` at ${get("START")}` : ""} to work on ${get("RISKS WORKED ON \\(SD-9\\)")}${goals && goals !== "[NOT GIVEN]" ? `, which links to the support plan goal: ${lc(goals)}` : ""}.${follow && follow !== "none" ? ` We started from the step agreed last time (${follow}).` : ""}`,
     `During the session we ${lc(ctx.match(/WORKER SUMMARY:\n([^\n]*)/)?.[1] ?? "[NOT GIVEN]").replace(/^we /i, "").replace(/\.$/, "")}. As a result: ${get("WHAT CAME OUT OF IT \\(worker\\)") || "[NOT GIVEN]"}.`,
     `${v ? `${name} did this themselves: ${lc(v.did)}. ` : ""}${name} said: "${ctx.match(/RESIDENT'S OWN WORDS \(quote exactly\): "(.*)"$/m)?.[1] ?? ""}"${v ? ` What got in the way: ${lc(v.barriers)}.` : ""}`,
     proof === "none" ? `No proof was saved for this ${name} session, so it is recorded as talk only until the next step produces some.` : `Proof on file for ${name}: ${proof}.`,
@@ -373,6 +374,7 @@ const mocks = {
     };
   },
   // Demo Elaborate: tidies the fragments into sentences (no new facts) and asks when something important is missing.
+  STEPS: (ctx) => ({ suggestedSteps: mockSteps(ctx) }),
   ELABORATE: (ctx) => {
     const kind = ctx.match(/^KIND: (\w+)/m)?.[1], name = ctx.match(/^RESIDENT: (\w+)/m)?.[1] ?? "the resident", notes = ctx.split("NOTES:\n")[1] ?? "";
     const ABBR = { "w/": "with", "&": "and", appt: "appointment", "approx": "about", re: "about", tel: "phone" };

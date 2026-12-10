@@ -110,7 +110,9 @@ export function nextStepProblem(steps = []) {
 
 // Copied sentences: returns the first sentence of text (4+ words) that already appears in an earlier note, or "".
 const norm = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-const sentencesOf = (t) => String(t ?? "").split(/(?<=[.!?])\s+/).map((x) => [x, norm(x)]).filter(([, n]) => n.split(" ").length >= 4);
+// Short labelled facts ("Who was there: Robin and Jo Bloggs.") are the same every visit, so they never count as copied.
+const labelledFact = (x) => /^(who was there|where|location|interpreter|contact|length|date|time|room|their room or home|safeguarding check)\b[^:]{0,20}:\s/i.test(x.trim()) && x.split(/\s+/).length < 12;
+const sentencesOf = (t) => String(t ?? "").split(/(?<=[.!?])\s+/).filter((x) => !labelledFact(x) && !x.includes("[NOT GIVEN]")).map((x) => [x, norm(x)]).filter(([, n]) => n.split(" ").length >= 4);
 export function repeatedSentence(text, notes) {
   const seen = new Set(notes.flatMap((n) => sentencesOf(n.text).map(([, x]) => x)));
   return sentencesOf(text).find(([, x]) => seen.has(x))?.[0] ?? "";

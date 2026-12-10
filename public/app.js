@@ -852,6 +852,7 @@ async function session(id, step = "q") {
   <div class="card" role="group" aria-labelledby="t-ostat"><div class="label" id="t-ostat">Outcome status</div><div class="choices">${choice("ostat", "Outcome achieved", "Outcome achieved", true)}${choice("ostat", "In progress", "In progress")}</div></div>
   <div class="card"><div class="label">Next step: what, when, who</div><div class="muted">Every note ends with a next step, a date and who does it. Leave these blank and the assistant suggests next steps from what you typed; you accept, change or remove each one before signing.</div>
     ${[0, 1, 2].map((i) => `<div class="ns-row"><div><label class="sr" for="n${i}">Next step ${i + 1}</label><input id="n${i}" placeholder="Next step ${i + 1}"></div>${dateField({ id: `d${i}`, label: "When", chips: stepChips(r, sess.date), other: "Pick a date…", rule: notPast, marks: calMarks(r) })}<div><label class="sr" for="w${i}">Who does it</label><input id="w${i}" placeholder="Who" list="who-list"></div></div>`).join("")}
+    <button type="button" class="btn ghost sm" id="sug-steps">Suggest next steps from this session</button><div class="muted" id="sug-msg" aria-live="polite"></div>
     <datalist id="who-list"><option value="${esc(user().name)}"><option value="${esc(r.worker)}"><option value="${esc(first)}"><option value="${esc(first)} and ${esc(user().name)}"></datalist>
     <div><label for="who">Your name</label><input id="who" value="${esc(user().name || r.worker)}"></div></div>
   <details class="card"><summary>More about the session (optional)</summary>
@@ -962,7 +963,7 @@ async function session(id, step = "q") {
     for (const [k, keys] of Object.entries(SECS)) {
       const items = list.filter((x) => keys.includes(x.key)), needs = items.some((x) => x.required && !x.ok), all = items.every((x) => x.ok);
       const el = $(`[data-s="${k}"]`);
-      el.textContent = all ? "✓ Done" : needs ? "To do" : k === "proof" ? "Talk only" : k === "next" ? "Optional: suggested later" : "Done";
+      el.textContent = all ? "✓ Done" : needs ? "To do" : k === "proof" ? "Talk only" : k === "next" ? "Optional: tap Suggest" : "Done";
       el.className = `sec-s ${all || !needs ? "ok" : "todo"}`;
       if (!needs) done.push(k);
     }
@@ -979,6 +980,15 @@ async function session(id, step = "q") {
   const drawSg = () => ($("#sg-more").hidden = ticked("sg")[0] !== "concern");
   app.querySelectorAll('[name="sg"]').forEach((x) => x.addEventListener("change", drawSg));
   drawSg();
+  $("#sug-steps").onclick = async (e) => {
+    const b = gather(); e.target.disabled = true; $("#sug-msg").textContent = "Suggesting…";
+    try {
+      const { steps } = await api("/api/suggest-steps", { id, summary: b.summary, outcome: b.outcome, words: b.words, answers: b.answers.map((a) => a.a), worker: b.worker });
+      const free = [0, 1, 2].filter((i) => !v(`#n${i}`));
+      steps.slice(0, free.length).forEach((x, k) => { const i = free[k]; for (const [f, val] of [["n", x.text], ["d", x.due], ["w", x.who]]) { const el = $(`#${f}${i}`); el.value = val; el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true })); } });
+      $("#sug-msg").textContent = steps.length ? `${Math.min(steps.length, free.length)} suggested from this session: check the wording, date and who.` : "No next step found in what you typed. Add one yourself.";
+    } catch (err) { $("#sug-msg").textContent = err.message; } finally { e.target.disabled = false; }
+  };
   $("#shape").onclick = async () => {
     const body = gather(), nextSteps = body.nextSteps;
     const gap = complianceGap(body);

@@ -462,7 +462,7 @@ TIME ON EACH ACTIVITY: ${(b.timeOn || []).filter((t) => t.what).map((t) => `${li
 WHAT THE RESIDENT DID THEMSELVES: ${line(b.residentDid) || "[NOT GIVEN]"}
 BARRIERS: ${line(b.barriers) || "[NOT GIVEN]"}` : "";
     const answers = (b.answers || []).map((a, i) => `Q${i + 1}: ${a.q}\nRESIDENT ANSWER (as typed): ${a.a}`).join("\n");
-    const input = `${context(r)}\n\nSESSION: ${b.duration || "[NOT GIVEN]"}, ${b.how || "in person"}. Worker: ${b.worker || r.worker}.${visit}\n${answers}\nWORKER SUMMARY:\n${String(b.summary || "").replace(/\s*\n\s*/g, " ")}\nSESSION DATE: ${sess.date}\nNEXT PLANNED SESSION: ${nextSessionDate(allNotes(r).filter((n) => n.contact !== "Missed").map((n) => n.date), sess.date)}\nRISKS WORKED ON (SD-9): ${(b.risks || []).map((n) => `${n} (SD-9 score ${r.risks.find((k) => k.name === n)?.score ?? "[NOT GIVEN]"})`).join("; ") || "[NOT GIVEN]"}\nSUPPORT PLAN GOALS WORKED ON: ${(b.goals || []).join("; ") || "[NOT GIVEN]"}\nRESIDENT'S OWN WORDS (quote exactly): "${words}"\nFOLLOW-UP FROM LAST TIME: ${(b.followUps || []).map((f) => `${f.text}: ${f.status}${f.cameOf ? `, ${f.cameOf}` : ""}${f.reason ? ` (dropped: ${f.reason})` : ""}`).join("; ") || "none"}\nPROOF SAVED: ${[b.proof, ...(b.proofNames || [])].filter(Boolean).join("; ") || "none"}${b.outcome ? `\nWHAT CAME OUT OF IT (worker): ${String(b.outcome).replace(/\s*\n\s*/g, " ")}` : ""}${(b.actions || []).length ? `\nACTIONS: ${b.actions.map((a) => `${a.text} (${a.status})`).join("; ")}` : ""}${(b.nextSteps || []).length ? `\nAGREED NEXT STEPS: ${b.nextSteps.map((x) => `${x.text}${x.due ? ` by ${x.due}` : ""}${x.who ? `, ${x.who}` : ""}`).join("; ")}` : ""}`;
+    const input = `${context(r)}\n\nSESSION: ${b.duration || "[NOT GIVEN]"}, ${b.how || "in person"}. Worker: ${b.worker || r.worker}.${visit}\n${answers}\nWORKER SUMMARY:\n${String(b.summary || "").replace(/\s*\n\s*/g, " ")}\nSESSION DATE: ${sess.date}\nSTART: ${b.start || ""}\nNEXT PLANNED SESSION: ${nextSessionDate(allNotes(r).filter((n) => n.contact !== "Missed").map((n) => n.date), sess.date)}\nRISKS WORKED ON (SD-9): ${(b.risks || []).map((n) => `${n} (SD-9 score ${r.risks.find((k) => k.name === n)?.score ?? "[NOT GIVEN]"})`).join("; ") || "[NOT GIVEN]"}\nSUPPORT PLAN GOALS WORKED ON: ${(b.goals || []).join("; ") || "[NOT GIVEN]"}\nRESIDENT'S OWN WORDS (quote exactly): "${words}"\nFOLLOW-UP FROM LAST TIME: ${(b.followUps || []).map((f) => `${f.text}: ${f.status}${f.cameOf ? `, ${f.cameOf}` : ""}${f.reason ? ` (dropped: ${f.reason})` : ""}`).join("; ") || "none"}\nPROOF SAVED: ${[b.proof, ...(b.proofNames || [])].filter(Boolean).join("; ") || "none"}${b.outcome ? `\nWHAT CAME OUT OF IT (worker): ${String(b.outcome).replace(/\s*\n\s*/g, " ")}` : ""}${(b.actions || []).length ? `\nACTIONS: ${b.actions.map((a) => `${a.text} (${a.status})`).join("; ")}` : ""}${(b.nextSteps || []).length ? `\nAGREED NEXT STEPS: ${b.nextSteps.map((x) => `${x.text}${x.due ? ` by ${x.due}` : ""}${x.who ? `, ${x.who}` : ""}`).join("; ")}` : ""}`;
     const note = await ask("WRITE", input);
     if (b.safeguarding === "concern") { note.safeguardingFlag = true; note.safeguardingMessage ||= "A safeguarding concern was raised in this session. Follow the safeguarding procedure now and tell your manager or on-call."; }
     // The outcome always has its own place: "What came out of it" and "What changed" (their words, exactly) in the note, CRM summary and RMS text.
@@ -476,7 +476,7 @@ BARRIERS: ${line(b.barriers) || "[NOT GIVEN]"}` : "";
     note.rmsDetails = withOutcome(note.rmsDetails);
     // Suggested next steps: only from this session's own words; dates the session did not give become "suggested date — confirm".
     const said = [b.summary, b.outcome, words, b.linked, ...(b.answers || []).map((a) => a.a), ...(b.actions || []).map((a) => a.text)].filter(Boolean).join("\n");
-    const draft = { note, input: b, suggested: checkSuggestions(note.suggestedSteps, { sources: said, nextSession: nextSessionDate(allNotes(r).filter((n) => n.contact !== "Missed").map((n) => n.date), sess.date) }) };
+    const draft = { note, input: b, suggested: checkSuggestions(note.suggestedSteps.filter((x) => !(b.nextSteps || []).some((n) => String(n.text).trim().toLowerCase() === String(x.text).trim().toLowerCase())), { sources: said, nextSession: nextSessionDate(allNotes(r).filter((n) => n.contact !== "Missed").map((n) => n.date), sess.date) }) };
     [draft.audit] = await Promise.all([ask("AUDIT", `${context(r)}\n\nDRAFT NOTE TO AUDIT:\n${JSON.stringify(note)}\nPROOF SAVED: ${[b.proof, ...(b.proofNames || [])].filter(Boolean).join("; ") || "none"}`), judge(r, draft)]);
     const audit = draft.audit;
     // Code check on the long RMS version: nothing the session and file do not contain. Any problem makes the draft RED.
@@ -497,6 +497,16 @@ BARRIERS: ${line(b.barriers) || "[NOT GIVEN]"}` : "";
     const ai = await ask("ELABORATE", `RESIDENT: ${r.name}\nKIND: ${kind}\nLABEL: ${String(b.label ?? "").slice(0, 300)}\n${min ? `MINIMUM WORDS: ${min} (typed so far: ${wordCount(text)}). Never pad to reach it: ask for the missing facts instead.\n` : ""}NOTES:\n${text}`);
     const check = checkElaborate(text, ai.text, allNotes(r).map((n) => n.text));
     return { before: text, after: check.ok ? ai.text : "", ok: check.ok, reason: check.reason ?? "", questions: ai.questions.slice(0, 2) };
+  },
+  // Next steps suggested while writing up, from what is typed so far. They only fill the boxes; the worker edits them.
+  "POST /api/suggest-steps": async (r, b) => {
+    const sess = state(r.id).session;
+    if (!sess) bad("There is no session open.");
+    const t = (x) => String(x ?? "").trim().slice(0, 3000), words = t(b.words);
+    const said = [t(b.summary), t(b.outcome), words, ...(b.answers || []).map((a) => t(a))].filter(Boolean).join("\n");
+    if (!t(b.summary) && !t(b.outcome)) bad("Fill in What you did or What came out of it first.");
+    const ai = await ask("STEPS", `RESIDENT: ${r.name}\nWorker: ${t(b.worker) || sess.worker}.\nWHAT WE DID (worker): ${t(b.summary)}\nWHAT CAME OUT OF IT (worker): ${t(b.outcome)}\nRESIDENT'S OWN WORDS (quote exactly): "${words}"\nANSWERS:\n${(b.answers || []).map(t).join("\n")}`);
+    return { steps: checkSuggestions(ai.suggestedSteps, { sources: said, nextSession: nextSessionDate(allNotes(r).filter((n) => n.contact !== "Missed").map((n) => n.date), sess.date) }) };
   },
   // The worker accepts (with any edits) or removes each AI-suggested next step. Nothing is saved to the note until signing.
   "POST /api/suggested": (r, b) => {

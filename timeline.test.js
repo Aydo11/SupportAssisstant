@@ -219,3 +219,9 @@ test("compliance checklist: required items, then the safeguarding line, then all
   assert.equal(list.find((x) => x.key === "proof").ok, false); // a gap, but not one that blocks
   assert.equal(list.find((x) => x.key === "next").ok, true);
 });
+
+test("short labelled visit facts are not counted as copied", async () => {
+  const { repeatedSentence } = await import("./public/timeline.js");
+  assert.equal(repeatedSentence("Who was there: Robin and Jo Bloggs. Something new today.", [{ text: "Who was there: Robin and Jo Bloggs." }]), "");
+  assert.match(repeatedSentence("We looked at the free one-day course together.", [{ text: "We looked at the free one-day course together." }]), /course/);
+});

@@ -41,6 +41,7 @@ export function wirePickers(root, onChange = () => {}) {
       if (cfg.kind === "time") { const [h = "", m = ""] = v.split(":"); box.querySelector('[data-part="h"]').value = h; box.querySelector('[data-part="m"]').value = m; }
       words.textContent = !v ? "Not set" : cfg.kind === "date" ? dayWords(v) : cfg.kind === "length" ? `${v} minutes` : v;
     };
+    input.addEventListener("change", draw); // a value filled in by code (e.g. suggested next steps) shows too
     const set = (v) => {
       const why = cfg.rule?.(v);
       if (why) { words.textContent = why; return; }
