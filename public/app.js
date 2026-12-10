@@ -12,7 +12,7 @@ import { sortDrop } from "/sortdrop.js";
 import { staffPage } from "/staffview.js";
 import { workerLabel } from "/staff.js";
 import { headHtml, wireHead, mapHtml, wireMap, sessionList, todoView, todoCount, exportMenuHtml, wireExports, exportCard, exportOne, printDoc } from "/actions.js";
-import { audit as auditPage } from "/auditview.js";
+import { audit as auditPage, auditReason } from "/auditview.js";
 import { supportLog } from "/logview.js";
 import { dayAuditPage, daySummary, todayCard } from "/dayview.js";
 import { workersPage, workerPage } from "/workerview.js";
@@ -1288,7 +1288,7 @@ async function auditsPage() {
   const n = (k) => residents.filter((r) => (r.audit?.rag ?? "none") === k).length;
   app.innerHTML = `<div class="row between"><h1>Audits</h1><div class="row"><a class="btn" href="#/dayaudit">Today's audit</a><a class="btn ghost" href="#/workers">Workers</a><a class="btn ghost" href="#/supportlog">Analyse support log</a></div></div><div class="chips"><span class="pill soft">Not audited ${n("none")}</span>${rag("RED", ` ${n("RED")}`)}${rag("AMBER", ` ${n("AMBER")}`)}${rag("GREEN", ` ${n("GREEN")}`)}</div><div class="muted">Not yet audited first, then RED, AMBER, GREEN.</div>
   <div class="card"><div class="scroll"><table class="tbl"><tr><th>Resident</th><th>Worker</th><th>Result</th><th>Date</th><th></th></tr>
-  ${list.map((r) => `<tr><td><a href="#/residents/${r.id}/audit">${esc(r.name)}</a></td><td>${esc(workerLabel(r))}</td><td>${r.audit ? rag(r.audit.rag, ` ${r.audit.total}/20`) : `<span class="pill soft">Not audited</span>`}</td><td>${r.audit ? esc(nice(r.audit.today)) : "–"}</td><td><a href="#/audit/${r.id}">${r.audit ? "Open" : "Run audit"}</a></td></tr>`).join("")}</table></div></div>`;
+  ${list.map((r) => `<tr><td><a href="#/residents/${r.id}/audit">${esc(r.name)}</a></td><td>${esc(workerLabel(r))}</td><td>${r.audit ? `${rag(r.audit.rag, ` ${r.audit.total}/20`)}${auditReason(r.audit) ? `<div class="muted">${esc(auditReason(r.audit))}</div>` : ""}` : `<span class="pill soft">Not audited</span>`}</td><td>${r.audit ? esc(nice(r.audit.today)) : "–"}</td><td><a href="#/audit/${r.id}">${r.audit ? "Open" : "Run audit"}</a></td></tr>`).join("")}</table></div></div>`;
 }
 
 // ---------- Welfare call: three taps, one short personal line, checked against earlier notes ----------

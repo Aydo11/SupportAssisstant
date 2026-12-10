@@ -1,4 +1,4 @@
-import { workerLabel } from "/staff.js";
+import { workerLabel } from "./staff.js";
 // Support Audit page (whole file, printable). h: helpers from app.js { app, api, load, find, esc, nice, back, busy, fail }.
 const AREAS = { riskAssessed: "Risk assessed", personCentred: "Person-centred", supportDelivered: "Support delivered", outcomeBased: "Outcome-based", honestRecords: "Honest records" };
 const FLAGS = { VAGUE_NOTES: "Vague notes", NO_OUTCOMES: "No outcomes", COPY_PASTE: "Copy-paste", RISK_NOT_IN_ASSESSMENT: "Risk not in assessment", MISSED_DISCLOSURE: "Missed disclosure", RISK_SCORE_MISMATCH: "Risk score mismatch", RECORDS_CONFLICT: "Records conflict" };
@@ -7,6 +7,18 @@ const DOC = { OK: "GREEN", Issues: "AMBER", Unreliable: "RED", Missing: "RED", C
 const STATUS = { Linked: "GREEN", Partly: "AMBER", GAP: "RED" };
 const RATING = { MAJOR: "RED", HIGH: "AMBER", MEDIUM: "soft", OK: "GREEN" };
 const DAY = 864e5;
+const SEV_ORDER = { Critical: 0, High: 1, Medium: 2 };
+
+// Why an audit is RED or AMBER, in one line for the Audits list. GREEN needs no reason.
+export function auditReason(a) {
+  if (!a || a.rag === "GREEN") return "";
+  const low = (t) => t.charAt(0).toLowerCase() + t.slice(1), red = [a.autoRed].flat().filter(Boolean);
+  if (a.rag === "RED" && red.length) return `Auto RED: ${low(red[0])}${red.length > 1 ? ` (and ${red.length - 1} more)` : ""}`;
+  const top = [...(a.findings ?? [])].filter((f) => f.severity !== "Medium").sort((x, y) => SEV_ORDER[x.severity] - SEV_ORDER[y.severity])[0];
+  const [k, v] = Object.entries(a.scores ?? {}).map(([k, v]) => [k, typeof v === "number" ? v : v?.score ?? 0]).sort((x, y) => x[1] - y[1])[0] ?? [];
+  const why = top ? `${top.severity}: ${low(top.title)}` : k ? `lowest area ${AREAS[k]} ${v}/4` : "";
+  return a.rag === "RED" ? `Score under 10${why ? `; ${why}` : ""}` : why ? `Top reason: ${why}` : "";
+}
 
 const CSS = `
 .audit .sev{display:flex;flex-direction:column;gap:10px}

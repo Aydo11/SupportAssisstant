@@ -203,3 +203,13 @@ test("note score: [NOT GIVEN] fields cost Honest records; any critical problem m
   assert.equal(b.total, 19);
   assert.equal(b.rag, "RED");
 });
+
+test("Audits list: says why an audit is RED, and the top reason for AMBER", async () => {
+  const { auditReason } = await import("./public/auditview.js");
+  const scores = { riskAssessed: { score: 2 }, personCentred: { score: 3 }, supportDelivered: { score: 1 }, outcomeBased: { score: 3 }, honestRecords: { score: 3 } };
+  assert.equal(auditReason({ rag: "RED", total: 12, autoRed: ["No records for 59 days"], scores }), "Auto RED: no records for 59 days");
+  assert.equal(auditReason({ rag: "AMBER", total: 12, autoRed: [], scores, findings: [{ severity: "Medium", title: "Late" }, { severity: "High", title: "Money scored 7 with no plan" }] }), "Top reason: High: money scored 7 with no plan");
+  assert.equal(auditReason({ rag: "AMBER", total: 12, autoRed: [], scores }), "Top reason: lowest area Support delivered 1/4");
+  assert.match(auditReason({ rag: "RED", total: 8, autoRed: [], scores }), /^Score under 10/);
+  assert.equal(auditReason({ rag: "GREEN", total: 17, autoRed: [] }), "");
+});
