@@ -1,29 +1,34 @@
 // Add resident, starting from their signed forms: upload → read (AI) → check and correct → property and room → save → carry on.
 // The AI only fills fields. The worker checks and edits everything; nothing is saved until step 5.
 import { readFile } from "/files.js";
+import { formLabel, typeOf } from "/formtypes.js";
 
-const KINDS = { "SD-1": "Needs assessment", "SD-9": "Risk assessment", "SD-11": "Support plan" };
+const MAX = 6; // any provider's forms: the reader decides which is which from the content
 const STEPS = ["Upload forms", "Read", "Check and correct", "Property and room", "Save", "Carry on"];
 const MISSING = "Not found — please add";
 
 export function intakePage(app, { api, esc, icon, toast, user, loadProps, occ, residents, query, today }) {
   const pre = new URLSearchParams(query).get("prop") ?? "";
-  const st = { step: 1, files: {}, res: null, form: null, prop: pre, room: "", id: null, weeks: 12, built: false };
+  const st = { step: 1, files: [], res: null, form: null, prop: pre, room: "", id: null, weeks: 12, built: false };
   let properties = [];
 
   const from = (text) => `<span class="ik-from${text === MISSING ? " miss" : ""}">${esc(text)}</span>`;
   const head = () => `<div class="alert">Fictional residents only. Do not enter real tenant details until the DPIA is signed off.</div>
     <div class="ik-head"><a class="back" href="#/residents">${icon("back", 20)} Residents</a><div class="label">Step ${st.step} of ${STEPS.length}</div><h1 tabindex="-1">${STEPS[st.step - 1]}</h1>
     <div class="ik-prog" role="progressbar" aria-label="Add resident" aria-valuemin="1" aria-valuemax="${STEPS.length}" aria-valuenow="${st.step}"><i style="transform:scaleX(${st.step / STEPS.length})"></i></div></div>`;
+  // What the reader found each file to be, in the provider's own code when it saw one.
+  const docOf = (x, i) => st.res?.documents?.find((d) => d.file === x.name) ?? st.res?.documents?.[i];
+  const fileLabel = (x, i) => { const d = docOf(x, i); return d ? formLabel(typeOf(d.type) ?? "proof", null, d.code) : "Proofs"; };
+  const docLabel = (t) => { const d = st.res?.documents?.find((x) => x.type === t); return formLabel(t, null, d?.code); };
   const blocked = () => (st.res?.problems ?? []).filter((p) => p.level === "block");
 
   const views = {
-    1: () => `<div class="muted">Add the signed forms. A PDF or a photo of each page works: on a phone you can use the camera.</div>
-      <div class="ik-slots">${Object.entries(KINDS).map(([k, label]) => { const f = st.files[k]; return `<div class="ik-slot${f ? " done" : ""}">
-        <label class="ik-pick"><span class="ik-tick" aria-hidden="true">${f ? icon("check", 18) : ""}</span><span><b>${k}</b> ${label}<br><span class="muted">${f ? esc(f.name) : "Tap to add a PDF or photo"}</span></span>
-        <input type="file" class="sr" accept="application/pdf,image/*" data-kind="${k}" aria-label="${k} ${label}${f ? `: ${esc(f.name)} added` : ""}"></label>
-        ${f ? `<button type="button" class="link-btn" data-remove="${k}">Remove</button>` : ""}</div>`; }).join("")}</div>
-      <div class="actions"><button class="btn" id="ik-read"${Object.keys(st.files).length ? "" : " disabled"}>Read the forms</button></div>
+    1: () => `<div class="muted">Add the signed needs assessment, risk assessment and support plan, from any provider. You don't need to say which is which: the assistant works it out from what each form says. A PDF or a photo of each page works: on a phone you can use the camera.</div>
+      <div class="ik-slots">${st.files.map((f, i) => `<div class="ik-slot done"><span class="ik-pick"><span class="ik-tick" aria-hidden="true">${icon("check", 18)}</span><span><b>${esc(f.name)}</b></span></span>
+        <button type="button" class="link-btn" data-remove="${i}" aria-label="Remove ${esc(f.name)}">Remove</button></div>`).join("")}
+        ${st.files.length < MAX ? `<div class="ik-slot"><label class="ik-pick"><span class="ik-tick" aria-hidden="true"></span><span><b>${st.files.length ? "Add another form" : "Add forms"}</b><br><span class="muted">Tap to add PDFs or photos (up to ${MAX})</span></span>
+        <input type="file" class="sr" multiple accept="application/pdf,image/*" id="ik-add" aria-label="Add forms"></label></div>` : ""}</div>
+      <div class="actions"><button class="btn" id="ik-read"${st.files.length ? "" : " disabled"}>Read the forms</button></div>
       <a href="#/add?manual=1${pre ? `&prop=${encodeURIComponent(pre)}` : ""}">No forms yet? Enter details by hand</a>`,
     2: () => `<div class="card busy" aria-busy="true"><div class="row"><div class="spin"></div><div><h2 role="status">Reading the forms…</h2><div class="muted">Names, dates, risk scores, plans and goals. You check everything next.</div></div></div>
       ${[92, 70, 84].map((w) => `<div class="skel"><div class="bar" style="width:22%"></div><div class="bar" style="width:${w}%"></div><div class="bar" style="width:${w - 24}%"></div></div>`).join("")}</div>`,
@@ -37,14 +42,14 @@ export function intakePage(app, { api, esc, icon, toast, user, loadProps, occ, r
           <div class="grid">${text("age", "Age", 'type="number" min="16" max="120" required')}${text("moveIn", "Move-in date", `type="date" required max="${today}"`)}</div>
           <div class="grid"><div><label for="worker">Key worker</label><input id="worker" list="ik-workers" required maxlength="80" value="${esc(f.worker)}"><datalist id="ik-workers">${[...new Set(residents.map((r) => r.worker))].map((w) => `<option value="${esc(w)}">`).join("")}</datalist></div>
             <div><label for="licenceSigned">Licence signed</label><input id="licenceSigned" type="date" max="${today}" value="${esc(f.licenceSigned)}"></div></div></div>
-        <div class="card"><h2>SD-9 risks</h2><div class="muted">Scored 1 to 10. A risk scored 5 or more needs its own plan.</div>
-          <div id="ik-risks" class="stack">${f.risks.map((k, i) => `<div class="ik-row" data-row="${i}">${from(k.from)}<div class="ik-risk"><div><label for="rn${i}">Risk area</label><input id="rn${i}" data-k="name" value="${esc(k.name)}" maxlength="60"></div><div><label for="rs${i}">Score</label><input id="rs${i}" data-k="score" type="number" min="1" max="10" value="${esc(k.score)}"></div></div>
+        <div class="card"><h2>${esc(docLabel("risk"))}: risks</h2><div class="muted">Scored 1 to 10. A risk scored 5 or more needs its own plan. Scores on another scale were turned into 1 to 10; the form's own score is shown.</div>
+          <div id="ik-risks" class="stack">${f.risks.map((k, i) => `<div class="ik-row" data-row="${i}">${from(k.from)}<div class="ik-risk"><div><label for="rn${i}">Risk area</label><input id="rn${i}" data-k="name" value="${esc(k.name)}" maxlength="60"></div><div><label for="rs${i}">Score${k.original ? ` <span class="muted">(form: ${esc(k.original)})</span>` : ""}</label><input id="rs${i}" data-k="score" type="number" min="1" max="10" value="${esc(k.score)}"></div></div>
             <div><label for="rp${i}">Plan</label><input id="rp${i}" data-k="plan" value="${esc(k.plan)}" maxlength="300" placeholder="${k.score >= 5 ? "Needed: a score of 5 or more needs a plan" : "None on the form"}"></div><button type="button" class="link-btn" data-del="risks" data-i="${i}">Remove ${esc(k.name || "this risk")}</button></div>`).join("") || `<div class="muted">${MISSING}</div>`}</div>
           <button type="button" class="btn ghost" data-add="risks">Add a risk</button></div>
-        <div class="card"><h2>SD-11 goals</h2><div id="ik-goals" class="stack">${f.goals.map((g, i) => `<div class="ik-row" data-row="${i}">${from(g.from)}<div><label for="gt${i}">Goal</label><input id="gt${i}" data-k="text" value="${esc(g.text)}" maxlength="300"></div>
+        <div class="card"><h2>${esc(docLabel("plan"))}: goals</h2><div id="ik-goals" class="stack">${f.goals.map((g, i) => `<div class="ik-row" data-row="${i}">${from(g.from)}<div><label for="gt${i}">Goal</label><input id="gt${i}" data-k="text" value="${esc(g.text)}" maxlength="300"></div>
             <div><label for="gr${i}">Risk area it relates to</label><input id="gr${i}" data-k="risk" value="${esc(g.risk)}" maxlength="60"></div><button type="button" class="link-btn" data-del="goals" data-i="${i}">Remove this goal</button></div>`).join("") || `<div class="muted">${MISSING}</div>`}</div>
           <button type="button" class="btn ghost" data-add="goals">Add a goal</button></div>
-        <div class="card"><h2>SD-1 needs</h2><div><label for="needs">Needs assessment</label>${from(f.from.needs)}<textarea id="needs" rows="4" maxlength="2000">${esc(f.needs)}</textarea></div>
+        <div class="card"><h2>${esc(docLabel("needs"))}</h2><div><label for="needs">Needs assessment</label>${from(f.from.needs)}<textarea id="needs" rows="4" maxlength="2000">${esc(f.needs)}</textarea></div>
           <div><label for="summary">Summary</label>${from(f.from.summary)}<textarea id="summary" rows="3" maxlength="600">${esc(f.summary)}</textarea></div></div>
         <div class="actions"><button class="btn">Next: property and room</button><button type="button" class="btn ghost" data-go="1">Back to the forms</button></div>
       </form>`;
@@ -54,17 +59,17 @@ export function intakePage(app, { api, esc, icon, toast, user, loadProps, occ, r
         <div><label for="ik-rm">Room</label><div class="muted">Free rooms only</div><select id="ik-rm" required></select></div>
         <div class="actions"><button class="btn">Next: check and save</button><button type="button" class="btn ghost" data-go="3">Back</button></div></form>`,
     5: () => {
-      const f = st.form, p = properties.find((x) => x.id === st.prop), files = Object.entries(st.files);
+      const f = st.form, p = properties.find((x) => x.id === st.prop), files = st.files;
       return `<div class="card"><h2>${esc(f.name)}</h2><dl class="dl"><dt>Age</dt><dd>${esc(f.age)}</dd><dt>Moved in</dt><dd>${esc(new Date(f.moveIn).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" }))}</dd><dt>Room</dt><dd>${esc(st.room)}, ${esc(p?.name ?? "")}</dd><dt>Key worker</dt><dd>${esc(f.worker)}</dd>
         <dt>Risks</dt><dd>${f.risks.map((k) => `${esc(k.name)} ${esc(k.score)}/10`).join(", ") || "None"}</dd><dt>Goals</dt><dd>${f.goals.length}</dd></dl>
-        <div class="label">Forms to file</div>${files.length ? files.map(([k, x]) => `<div>${icon("check", 16)} ${esc(x.name)} → <b>${k}</b> folder</div>`).join("") : `<div class="muted">No forms: entered by hand.</div>`}
+        <div class="label">Forms to file</div>${files.length ? files.map((x, i) => `<div>${icon("check", 16)} ${esc(x.name)} → <b>${esc(fileLabel(x, i))}</b> folder</div>`).join("") : `<div class="muted">No forms: entered by hand.</div>`}
         <div class="muted">The risk scores are kept as the move-in starting point. Forms are never overwritten and each gets a SHA-256 fingerprint.</div></div>
         ${blocked().length ? `<div class="alert" role="alert">Can't save yet: ${esc(blocked()[0].text)}</div>` : ""}
         <div class="actions"><button class="btn" id="ik-save"${blocked().length ? " disabled" : ""}>Save ${esc(f.name.split(" ")[0])}</button><button type="button" class="btn ghost" data-go="4">Back</button></div>`;
     },
     6: () => {
       const f = st.form, p = properties.find((x) => x.id === st.prop);
-      return `<div class="card ok-card"><h2>${icon("check", 20)} ${esc(f.name)} is saved</h2><div>${esc(st.room)}, ${esc(p?.name ?? "")}. ${Object.keys(st.files).length ? `Forms filed under ${Object.keys(st.files).join(", ")}.` : ""}</div></div>
+      return `<div class="card ok-card"><h2>${icon("check", 20)} ${esc(f.name)} is saved</h2><div>${esc(st.room)}, ${esc(p?.name ?? "")}. ${st.files.length ? `Forms filed under ${st.files.map(fileLabel).join(", ")}.` : ""}</div></div>
         <div class="card"><h2>Build the roadmap</h2>${st.built ? `<div>${icon("check", 18)} The ${st.weeks}-week roadmap is built.</div>` : `<div class="muted">Weekly stops from the risks and goals you just checked. You can do this later from ${esc(f.name.split(" ")[0])}'s page.</div>
           <div class="seg" role="group" aria-label="Plan length">${[4, 8, 12].map((n) => `<button type="button" data-n="${n}" aria-pressed="${n === st.weeks}">${n} weeks</button>`).join("")}</div>
           <div class="actions"><button class="btn" id="ik-plan">Build the roadmap</button></div>`}</div>
@@ -90,7 +95,7 @@ export function intakePage(app, { api, esc, icon, toast, user, loadProps, occ, r
   async function read() {
     go(2);
     try {
-      const files = Object.entries(st.files).map(([kind, f]) => ({ kind, name: f.name, type: f.type, data: f.data }));
+      const files = st.files.map((f) => ({ kind: "", name: f.name, type: f.type, data: f.data }));
       st.res = await api("/api/intake/read", { files });
       st.form = st.res.fields ? fromRead(st.res.fields) : emptyForm(); // the AI failed: same form, empty, files kept
       go(3);
@@ -101,16 +106,18 @@ export function intakePage(app, { api, esc, icon, toast, user, loadProps, occ, r
     const $ = (s) => app.querySelector(s);
     app.querySelectorAll("[data-go]").forEach((b) => (b.onclick = () => { if (st.step === 3) collect(); go(+b.dataset.go); }));
     if (st.step === 1) {
-      app.querySelectorAll("input[type=file]").forEach((inp) => (inp.onchange = async () => {
-        const f = inp.files[0];
-        if (!f) return;
-        if (f.size > 10e6) return alertIn(app.querySelector(".ik-slots"), `${f.name} is over 10 MB.`);
-        st.files[inp.dataset.kind] = { name: f.name, type: f.type, data: await readFile(f) };
+      const add = $("#ik-add");
+      if (add) add.onchange = async () => {
+        for (const f of [...add.files]) {
+          if (st.files.length >= MAX) break;
+          if (f.size > 10e6) return alertIn(app.querySelector(".ik-slots"), `${f.name} is over 10 MB.`);
+          st.files.push({ name: f.name, type: f.type, data: await readFile(f) });
+        }
         st.res = null; // changed forms are read again
         draw();
-        app.querySelector(`[data-kind="${inp.dataset.kind}"]`).focus();
-      }));
-      app.querySelectorAll("[data-remove]").forEach((b) => (b.onclick = () => { delete st.files[b.dataset.remove]; st.res = null; draw(); }));
+        ($("#ik-add") ?? $("#ik-read")).focus();
+      };
+      app.querySelectorAll("[data-remove]").forEach((b) => (b.onclick = () => { st.files.splice(+b.dataset.remove, 1); st.res = null; draw(); }));
       $("#ik-read").onclick = () => (st.res && st.form ? go(3) : read());
     }
     if (st.step === 3) {
@@ -138,7 +145,7 @@ export function intakePage(app, { api, esc, icon, toast, user, loadProps, occ, r
       e.target.disabled = true;
       try {
         ({ id: st.id } = await api("/api/intake/save", { token: st.res?.token, propertyId: st.prop, room: st.room, name: f.name, age: +f.age, moveIn: f.moveIn, worker: f.worker, licenceSigned: f.licenceSigned,
-          summary: f.summary, needs: f.needs, risks: f.risks.map((k) => ({ name: k.name, score: +k.score, plan: k.plan })), goals: f.goals }));
+          summary: f.summary, needs: f.needs, risks: f.risks.map((k) => ({ name: k.name, score: +k.score, original: k.original ?? "", plan: k.plan })), goals: f.goals }));
         toast("Saved");
         go(6);
       } catch (err) { e.target.disabled = false; alertIn(app.querySelector(".ik-head").nextElementSibling ?? app, err.message); }

@@ -2,7 +2,8 @@
 // details with the fingerprint check, and uploads with a progress bar per file.
 import { icon, user } from "/shell.js";
 import { sessions } from "/timeline.js";
-import { FOLDERS, FOLDER_NAMES, kindOf, missing } from "/filemeta.js";
+import { FOLDERS, folderName, kindOf, missing } from "/filemeta.js";
+import { READ_TYPES } from "/formtypes.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const nice = (d) => new Date(d).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
@@ -27,12 +28,12 @@ export const proofLine = (r, p) => `<div class="proof"><div><b>${p.file ? `<a hr
   ${p.noteId && !location.hash.startsWith("#/visit") ? ` <a class="muted" href="#/visit/${r.id}/${p.noteId}">· session</a>` : ""}</div>
   <div class="muted">${p.uploadedAt ? `${fingerprint(p)}, uploaded ${esc(at(p.uploadedAt))} by ${esc(p.by)}` : `Listed in Proofs, ${esc(nice(p.date))} (no fingerprint)`}
   ${p.duringAudit ? ` · <span class="pill AMBER">Added during audit</span>` : ""}</div></div>`;
-export const proofForm = (r, noteId = "", folder = "Proofs") => `<form class="card" id="proof-form"><h2>${folder === "Proofs" ? "Add proof" : `Add to ${esc(folder)}`}</h2>
+export const proofForm = (r, noteId = "", folder = "proof") => `<form class="card" id="proof-form"><h2>${folder === "proof" ? "Add proof" : `Add to ${esc(folderName(folder, r.formSet))}`}</h2>
   <label class="drop" id="drop"><input type="file" id="pf" multiple accept="application/pdf,image/png,image/jpeg,image/webp"><span>${icon("upload", 28)}<br><b>Drop files here, paste a screenshot, or tap to choose</b><br><span class="muted">On a phone you can take a photo. PDF, PNG, JPEG or WebP, up to 10 MB each.</span></span></label>
   <div id="pf-list" class="stack"></div>
   <div class="grid"><div><label for="pf-risk">Proves progress on</label><select id="pf-risk"><option value="">Not linked</option>${r.risks.map((k) => `<option>${esc(k.name)}</option>`).join("")}</select></div><div><label for="pf-by">Your name</label><input id="pf-by" value="${esc(user().name || r.worker)}"></div></div>
   <input type="hidden" id="pf-note" value="${esc(noteId)}"><input type="hidden" id="pf-folder" value="${esc(folder)}">
-  ${folder.startsWith("SD") ? `<div class="muted">Stored as a file only. To update the risks and goals from a signed form, use "Upload signed forms" below.</div>` : ""}
+  ${READ_TYPES.includes(folder) ? `<div class="muted">Stored as a file only. To update the risks and goals from a signed form, use "Upload signed forms" below.</div>` : ""}
   <div class="muted">Do not upload passwords, logins, bank card numbers or ID that is not needed. The server stamps the date, time and your name, and keeps a fingerprint so any later change shows.</div>
   <button class="btn" id="pf-go" disabled>Upload</button></form>`;
 export function proofWire(root, r, after) {
@@ -96,23 +97,23 @@ export function fileBrowser(el, { residents, load, resident = null }) {
     st.sel = new Set([...st.sel].filter((k) => keep.has(k)));
     const crumb = (label, attrs, here) => (here ? `<span aria-current="page">${esc(label)}</span>` : `<button type="button" class="crumb" ${attrs}>${esc(label)}</button>`);
     const crumbs = [resident ? `<a class="crumb" href="#/files">Residents</a>` : crumb("Residents", 'data-go-res=""', !r),
-      r && crumb(r.name, `data-go-res="${esc(r.id)}"`, !st.folder), st.folder && crumb(st.folder, "", true)].filter(Boolean);
+      r && crumb(r.name, `data-go-res="${esc(r.id)}"`, !st.folder), st.folder && crumb(folderName(st.folder, r?.formSet), "", true)].filter(Boolean);
     const tiles = !r ? residents.map((x) => ({ go: `data-go-res="${esc(x.id)}"`, name: x.name, n: itemsFor(x).length, sub: x.room.split(",")[0] }))
-      : !st.folder ? FOLDERS.map((f) => ({ go: `data-go-folder="${f}"`, name: f, n: itemsFor(r).filter((it) => it.folder === f).length, sub: FOLDER_NAMES[f] })) : [];
+      : !st.folder ? FOLDERS.map((f) => ({ go: `data-go-folder="${f}"`, name: folderName(f, r.formSet), n: itemsFor(r).filter((it) => it.folder === f).length, sub: "" })) : [];
     el.innerHTML = `<div class="fb">
       <nav class="crumbs" aria-label="Folder path">${crumbs.join(`<span class="crumb-sep" aria-hidden="true">${icon("chevron", 16)}</span>`)}</nav>
       ${r && !st.folder ? `<details class="fold"><summary>What's missing</summary>${missingPanel(r)}</details>` : ""}
-      ${tiles.length ? `<div class="label">${r ? "Folders" : "Residents"}</div><div class="folders">${tiles.map((t) => `<button type="button" class="folder" ${t.go}>${icon("folder", 24)}<span><b>${esc(t.name)}</b><span class="muted">${esc(t.sub)} · ${t.n} file${t.n === 1 ? "" : "s"}</span></span></button>`).join("")}</div>` : ""}
+      ${tiles.length ? `<div class="label">${r ? "Folders" : "Residents"}</div><div class="folders">${tiles.map((t) => `<button type="button" class="folder" ${t.go}>${icon("folder", 24)}<span><b>${esc(t.name)}</b><span class="muted">${t.sub ? `${esc(t.sub)} · ` : ""}${t.n} file${t.n === 1 ? "" : "s"}</span></span></button>`).join("")}</div>` : ""}
       <div class="fb-tools" role="toolbar" aria-label="Selected files"><span class="fb-count" aria-live="polite"></span>
         ${[["link", "Link to note"], ["download", "Download"], ["move", "Move"], ["info", "Details"]].map(([k, l]) => `<button type="button" class="tb-btn" data-act="${k}" aria-label="${l}" data-tip="${l}">${icon(k, 20)}<span>${l}</span></button>`).join("")}
         <button type="button" class="tb-btn" data-act="clear" aria-label="Clear selection" data-tip="Clear selection">${icon("close", 20)}</button></div>
       <div class="fb-pop" hidden></div>
-      <div class="fb-bar"><label class="sel-all"><input type="checkbox" id="fb-all"${shown.length ? "" : " disabled"}> Select all</label><span class="muted">${!st.folder && total > shown.length ? `Newest ${shown.length} of ${total} files · open a folder to see the rest` : `${shown.length} file${shown.length === 1 ? "" : "s"}`}${st.folder ? ` in ${esc(st.folder)}` : r ? "" : " across all residents"}</span>
+      <div class="fb-bar"><label class="sel-all"><input type="checkbox" id="fb-all"${shown.length ? "" : " disabled"}> Select all</label><span class="muted">${!st.folder && total > shown.length ? `Newest ${shown.length} of ${total} files · open a folder to see the rest` : `${shown.length} file${shown.length === 1 ? "" : "s"}`}${st.folder ? ` in ${esc(folderName(st.folder, r?.formSet))}` : r ? "" : " across all residents"}</span>
         <div class="seg view-seg" role="group" aria-label="View">${["grid", "list"].map((v) => `<button type="button" data-view="${v}" aria-pressed="${mode() === v}" aria-label="${v === "grid" ? "Grid" : "List"} view" data-tip="${v === "grid" ? "Grid" : "List"} view">${icon(v, 20)}</button>`).join("")}</div></div>
       <div class="fb-body${st.details ? " with-details" : ""}">
         <div class="fb-files ${mode()}" role="listbox" aria-multiselectable="true" aria-label="Files">${shown.map(tile).join("") || `<div class="muted fb-empty">No files here yet.${r ? " Drop some in above." : ""}</div>`}</div>
         <aside class="fb-details card" aria-label="File details"${st.details ? "" : " hidden"}></aside></div>
-      ${r ? `<details class="fold"${st.folder ? " open" : ""}><summary>Upload files${st.folder ? ` to ${esc(st.folder)}` : ""}</summary><div id="fb-upload">${proofForm(r, "", st.folder || "Proofs")}</div></details>` : ""}
+      ${r ? `<details class="fold"${st.folder ? " open" : ""}><summary>Upload files${st.folder ? ` to ${esc(folderName(st.folder, r.formSet))}` : ""}</summary><div id="fb-upload">${proofForm(r, "", st.folder || "proof")}</div></details>` : ""}
       <div class="sr fb-status" role="status"></div></div>`;
     if (r) proofWire(el.querySelector("#fb-upload"), r, refresh);
     wire();
@@ -124,7 +125,7 @@ export function fileBrowser(el, { residents, load, resident = null }) {
     return `<div class="fi" role="option" tabindex="-1" aria-selected="false" data-k="${esc(idOf(it))}" title="${esc(it.name)}">
       <span class="fi-tick" aria-hidden="true">${icon("check", 16)}</span>${fileIcon(k)}
       <span class="fi-name">${esc(it.name)}</span>
-      <span class="fi-meta">${st.res ? "" : `<span>${esc(it.r.name)}</span>`}<span>${esc(it.folder)}</span><span>${esc(nice(when(it)))}</span><span class="fi-state ${s}">${s === "Verified" ? icon("verified", 14) : s === "Changed" ? icon("warn", 14) : ""}${s}</span></span></div>`;
+      <span class="fi-meta">${st.res ? "" : `<span>${esc(it.r.name)}</span>`}<span>${esc(folderName(it.folder, it.r.formSet))}</span><span>${esc(nice(when(it)))}</span><span class="fi-state ${s}">${s === "Verified" ? icon("verified", 14) : s === "Changed" ? icon("warn", 14) : ""}${s}</span></span></div>`;
   };
 
   function sync() {
@@ -152,11 +153,11 @@ export function fileBrowser(el, { residents, load, resident = null }) {
     const it = picked.find((x) => idOf(x) === st.anchor) ?? picked[0];
     if (!it) return (box.innerHTML = `<div class="row between"><h2>Details</h2>${closeBtn}</div><div class="muted">Select a file to see who uploaded it, its fingerprint check and what it proves.</div>`);
     const sess = sessions(it.r), s = it.noteId && sess.find((x) => x.id === it.noteId) || sess.find((x) => x.proofs.some((p) => p.key === it.key));
-    const ev = (e) => `<li>${e.folder !== undefined ? `Moved to ${esc(e.folder)}` : `Linked to session ${esc(sess.find((x) => x.id === e.noteId)?.title ?? e.noteId)}`}<span class="muted"> · ${esc(e.by)}, ${esc(at(e.at))}</span></li>`;
+    const ev = (e) => `<li>${e.folder !== undefined ? `Moved to ${esc(folderName(e.folder, it.r.formSet))}` : `Linked to session ${esc(sess.find((x) => x.id === e.noteId)?.title ?? e.noteId)}`}<span class="muted"> · ${esc(e.by)}, ${esc(at(e.at))}</span></li>`;
     box.innerHTML = `<div class="row between"><h2>Details</h2>${closeBtn}</div>
       ${picked.length > 1 ? `<div class="muted">${picked.length} files selected. Showing the last one you picked.</div>` : ""}
       <div class="fd-head">${fileIcon(kindOf(it), 32)}<b>${esc(it.name)}</b></div>
-      <dl class="dl"><dt>Resident</dt><dd><a href="#/residents/${esc(it.r.id)}/files">${esc(it.r.name)}</a></dd><dt>Folder</dt><dd>${esc(it.folder)}</dd>
+      <dl class="dl"><dt>Resident</dt><dd><a href="#/residents/${esc(it.r.id)}/files">${esc(it.r.name)}</a></dd><dt>Folder</dt><dd>${esc(folderName(it.folder, it.r.formSet))}</dd>
         <dt>Uploaded</dt><dd>${it.uploadedAt ? `${esc(at(it.uploadedAt))} by ${esc(it.by)}` : it.isForm ? `${esc(nice(it.date))} (signed form)` : `Listed on file ${esc(nice(it.date))}, no upload record`}</dd>
         <dt>Fingerprint</dt><dd>${it.isForm ? `<span class="muted">Not fingerprinted (signed form, ${esc(it.status.toLowerCase())})</span>` : fingerprint(it)}</dd>
         <dt>Proves</dt><dd>${s ? `<a href="#/visit/${esc(it.r.id)}/${esc(s.id)}">${esc(nice(s.date))}: ${esc(s.title)}</a><br><span class="muted">${esc(s.outcomeText || s.outcome)}</span>` : it.risk ? `Progress on ${esc(it.risk)}` : `<span class="muted">Not linked to a session yet</span>`}</dd></dl>
@@ -181,7 +182,7 @@ export function fileBrowser(el, { residents, load, resident = null }) {
     const pop = el.querySelector(".fb-pop"), picked = [...st.sel].map(byId), r = picked[0].r;
     if (!pop.hidden && pop.dataset.kind === kind) return (pop.hidden = true);
     pop.dataset.kind = kind;
-    const opts = kind === "move" ? FOLDERS.map((f) => `<option value="${f}">${esc(FOLDER_NAMES[f])}</option>`).join("")
+    const opts = kind === "move" ? FOLDERS.map((f) => `<option value="${f}">${esc(folderName(f, r.formSet))}</option>`).join("")
       : [...sessions(r)].reverse().map((s) => `<option value="${esc(s.id)}">${esc(nice(s.date))}: ${esc(s.title)} (${esc(s.outcome)})</option>`).join("");
     pop.innerHTML = `<form class="card"><label for="pop-sel">${kind === "move" ? `Move ${picked.length} file${picked.length > 1 ? "s" : ""} to` : `Link ${picked.length} file${picked.length > 1 ? "s" : ""} to the session it proves`}</label>
       <select id="pop-sel">${opts}</select>
@@ -196,7 +197,7 @@ export function fileBrowser(el, { residents, load, resident = null }) {
       try {
         await send("/api/files", { id: r.id, keys: picked.map((it) => it.key), by: user().name, ...(kind === "move" ? { folder: v } : { noteId: v }) });
         await refresh();
-        say(kind === "move" ? `Moved to ${v}` : "Linked to the session");
+        say(kind === "move" ? `Moved to ${folderName(v, r.formSet)}` : "Linked to the session");
       } catch (err) { pop.insertAdjacentHTML("afterbegin", `<div class="alert" role="alert">${esc(err.message)}</div>`); }
     };
   }

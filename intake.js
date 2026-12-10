@@ -4,19 +4,33 @@ import { writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { checkForms } from "./assessment.js";
+import { typeOf, toTen } from "./public/formtypes.js";
 
-export const KINDS = ["SD-1", "SD-9", "SD-11"];
+// Any provider's forms: the worker may say what each one is, or leave it for the reader to decide from the content.
+export const MAX_FORMS = 6;
 const TYPES = ["application/pdf", "image/png", "image/jpeg"];
 const fail = (message) => { throw Object.assign(new Error(message), { status: 400 }); };
 
 export function checkUpload(files) {
-  if (!Array.isArray(files) || !files.length || files.length > 3) fail("Add one to three forms: SD-1, SD-9 and SD-11.");
+  if (!Array.isArray(files) || !files.length || files.length > MAX_FORMS) fail(`Add one to ${MAX_FORMS} forms: the needs assessment, risk assessment and support plan.`);
   for (const f of files) {
-    if (!KINDS.includes(f.kind)) fail("Each upload must be an SD-1, SD-9 or SD-11.");
     if (!TYPES.includes(f.type)) fail(`${f.name}: upload a PDF, or a PNG or JPEG photo.`);
     if (typeof f.data !== "string" || f.data.length * 0.75 > 10e6) fail(`${f.name} is over 10 MB.`);
   }
-  if (new Set(files.map((f) => f.kind)).size !== files.length) fail("Add each form once.");
+  if (new Set(files.map((f) => `${f.name}|${f.data.length}`)).size !== files.length) fail("Add each form once.");
+}
+
+// After reading: each file takes the type the reader found in its content (the worker's label only when the reader could not tell),
+// plus the provider's own code. Risk scores on other scales become 1 to 10; the wording on the form is kept as original.
+export function settleRead(files, read) {
+  read.documents.forEach((d, i) => { d.type = typeOf(d.type) ?? typeOf(d.code) ?? files[i]?.kind ?? "proof"; });
+  files.forEach((f, i) => { const d = read.documents.find((x) => x.file === f.name) ?? read.documents[i]; if (d) Object.assign(f, { kind: d.type, code: d.code ?? "" }); else f.kind ||= "proof"; });
+  for (const k of read.risks) {
+    const ten = toTen(k.original);
+    if (ten != null) k.score = ten;
+    if (k.original && String(k.original).trim() === String(k.score)) k.original = "";
+  }
+  return read;
 }
 
 // Where a field came from, in plain words. Nothing read means nothing filled: the worker adds it.
@@ -31,7 +45,7 @@ export function prefill(read) {
     moveIn: field(read.moveIn, src.moveIn),
     needs: field(read.needs, src.needs),
     summary: field(read.summary, src.summary),
-    risks: read.risks.map((k) => ({ name: k.name, score: k.score ?? "", plan: k.plan, from: from(k.score, k.source) })),
+    risks: read.risks.map((k) => ({ name: k.name, score: k.score ?? "", original: k.original ?? "", plan: k.plan, from: from(k.score, k.source) })),
     goals: read.goals.map((g) => ({ text: g.text, risk: g.risk, from: from(g.text, g.source) })),
   };
 }
@@ -45,14 +59,14 @@ export function checkSave(intake) {
   if (block) fail(`Can't save yet: ${block.text}`);
 }
 
-// Files each form under its own folder (SD-1, SD-9, SD-11). Never overwrites; stores a SHA-256 fingerprint, like proofs.
+// Files each form under the folder for its type, named with the provider's own code when known. Never overwrites; stores a SHA-256 fingerprint, like proofs.
 export function fileForms(dir, files, date) {
   mkdirSync(dir, { recursive: true });
   return files.map((f) => {
-    const bytes = Buffer.from(f.data, "base64"), base = `${date}-${f.kind}-${String(f.name || "form").replace(/[^\w.-]+/g, "_").slice(-80)}`;
+    const bytes = Buffer.from(f.data, "base64"), base = `${date}-${f.code || f.kind || "form"}-${String(f.name || "form").replace(/[^\w.-]+/g, "_").slice(-80)}`;
     for (let i = 1; ; i++) {
       const name = i === 1 ? base : base.replace(/(\.\w+)?$/, `-${i}$1`);
-      try { writeFileSync(join(dir, name), bytes, { flag: "wx" }); return { kind: f.kind, name, type: f.type, sha256: createHash("sha256").update(bytes).digest("hex") }; }
+      try { writeFileSync(join(dir, name), bytes, { flag: "wx" }); return { kind: f.kind, code: f.code ?? "", name, type: f.type, sha256: createHash("sha256").update(bytes).digest("hex") }; }
       catch (e) { if (e.code !== "EEXIST") throw e; }
     }
   });

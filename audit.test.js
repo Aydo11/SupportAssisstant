@@ -145,7 +145,7 @@ test("every finding names its evidence; note findings carry the note id", () => 
   const notes = [note("2026-11-03", long("money")), note("2026-11-20", "Short note.")].map((n, i) => ({ ...n, id: `t-s${i}` }));
   const c = checkFile(base, notes, [], { today: "2026-12-10" });
   for (const f of c.findings) assert.ok(f.source, `${f.code} has no source`);
-  assert.equal(c.findings.find((f) => f.code === "noPlan").source, "SD-9 Risk assessment");
+  assert.equal(c.findings.find((f) => f.code === "noPlan").source, "Risk assessment (SD-9)");
   assert.equal(c.findings.find((f) => f.code === "short").noteId, "t-s1");
 });
 
@@ -164,4 +164,15 @@ test("a repeated note already reported as copied is not reported again as a one-
   assert.ok(!codes(c).includes("oneLiner"));
   const short = ["2026-11-03", "2026-11-10", "2026-11-17", "2026-11-24", "2026-12-01"].map((d) => note(d, "Saw him, all fine."));
   assert.ok(codes(checkFile(base, short, [], { today: "2026-12-10" })).includes("oneLiner")); // too short to count as copied, so still a one-liner
+});
+
+test("the same rules work for a Windrush resident: types, not codes, with WR codes in the wording", () => {
+  const wr = { ...base, formSet: "windrush", documents: { risk: "WR-4 Risk assessment (1 Dec 2026), scored 1 to 5 on the form." }, assessments: [{ date: "2026-12-01", risks: [] }] };
+  const c = checkFile(wr, [note("2026-11-03", long("money"))], [], { today: "2026-12-10" });
+  assert.equal(c.findings.find((f) => f.code === "noPlan").source, "Risk assessment (WR-4)");
+  assert.ok(!codes(c).includes("undatedRA")); // the WR-4 date is read like any other
+  const late = checkFile({ ...wr, moveIn: "2026-09-01", documents: { risk: "WR-4 (1 Dec 2026)" } }, [], [], { today: "2026-12-10" });
+  assert.ok(codes(late).includes("lateRA"));
+  const undated = checkFile({ ...wr, documents: { risk: "WR-4 Risk assessment" }, assessments: [] }, [], [], { today: "2026-12-10" });
+  assert.match(undated.findings.find((f) => f.code === "undatedRA").detail, /risk assessment \(WR-4\) on file has no date/);
 });

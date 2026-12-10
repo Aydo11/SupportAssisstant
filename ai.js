@@ -3,6 +3,8 @@ import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import * as z from "zod/v4";
 import { readFileSync } from "node:fs";
+import { TYPES, classify, findCode, typeOf, typeName } from "./public/formtypes.js";
+const TYPE_KEYS = Object.keys(TYPES);
 
 const SYSTEM = readFileSync(new URL("./prompts/system.md", import.meta.url), "utf8");
 const MODEL = "claude-opus-5-5";
@@ -79,14 +81,14 @@ export const schemas = {
     questions: z.array(z.object({ text: z.string(), forRisk: z.string() })),
   }),
   HANDOUT: z.object({ title: z.string(), sections: z.array(z.object({ heading: z.string(), lines: z.array(z.string()) })), translation: z.object({ language: z.string(), title: z.string(), sections: z.array(z.object({ heading: z.string(), lines: z.array(z.string()) })) }) }),
-  SORT: z.object({ residentName: z.string(), folder: z.enum(["SD-1", "SD-9", "SD-11", "Proofs"]), docType: z.string(), docDate: z.string(), reason: z.string(), warnings: z.array(z.string()) }),
+  SORT: z.object({ residentName: z.string(), folder: z.enum(TYPE_KEYS), code: z.string(), docType: z.string(), docDate: z.string(), reason: z.string(), warnings: z.array(z.string()) }),
   READDOCS: z.object({
     personName: z.string(),
     age: z.number().nullable(),
     moveIn: z.string(),
     needs: z.string(),
-    documents: z.array(z.object({ kind: z.string(), personName: z.string(), date: z.string(), signed: z.boolean(), concerns: z.array(z.string()) })),
-    risks: z.array(z.object({ name: z.string(), score: z.number().nullable(), plan: z.string(), source: z.string() })),
+    documents: z.array(z.object({ file: z.string(), type: z.enum(TYPE_KEYS), code: z.string(), title: z.string(), personName: z.string(), date: z.string(), signed: z.boolean(), concerns: z.array(z.string()) })),
+    risks: z.array(z.object({ name: z.string(), score: z.number().nullable(), original: z.string(), plan: z.string(), source: z.string() })),
     goals: z.array(z.object({ text: z.string(), risk: z.string(), source: z.string() })),
     summary: z.string(),
     sources: z.object({ personName: z.string(), age: z.string(), moveIn: z.string(), needs: z.string(), summary: z.string() }),
@@ -111,7 +113,7 @@ export async function analyse(context, askFn = ask) {
 
 // files: [{ type: "application/pdf" | "image/png" | "image/jpeg", data: base64 }], sent before the text.
 export async function ask(mode, context, files = []) {
-  if (MOCK) return mocks[mode](context);
+  if (MOCK) return mocks[mode](context, files);
   const docs = files.map((f) => ({ type: f.type === "application/pdf" ? "document" : "image", source: { type: "base64", media_type: f.type, data: f.data } }));
   const res = await client.beta.messages.parse({
     model: MODEL,
@@ -155,7 +157,7 @@ function mockRms(ctx) {
   const v = visitLines(ctx);
   return [
     ...(v ? [`The session ${v.about.replace(/^started/, "started at").replace(/\.$/, "")}. ${name} presented as: ${lc(v.presented)}. Their room or home: ${lc(v.home)}. Safeguarding check: ${lc(v.sg)}. Time was spent as follows: ${v.time}.`] : []),
-    `On ${longDate(get("SESSION DATE"))}, ${name} and ${worker} met ${mode}${get("START") ? ` at ${get("START")}` : ""} to work on ${get("RISKS WORKED ON \\(SD-9\\)")}${goals && goals !== "[NOT GIVEN]" ? `, which links to the support plan goal: ${lc(goals)}` : ""}.${follow && follow !== "none" ? ` We started from the step agreed last time (${follow}).` : ""}`,
+    `On ${longDate(get("SESSION DATE"))}, ${name} and ${worker} met ${mode}${get("START") ? ` at ${get("START")}` : ""} to work on ${get("RISKS WORKED ON \\(risk assessment\\)")}${goals && goals !== "[NOT GIVEN]" ? `, which links to the support plan goal: ${lc(goals)}` : ""}.${follow && follow !== "none" ? ` We started from the step agreed last time (${follow}).` : ""}`,
     `During the session we ${lc(ctx.match(/WORKER SUMMARY:\n([^\n]*)/)?.[1] ?? "[NOT GIVEN]").replace(/^we /i, "").replace(/\.$/, "")}. As a result: ${get("WHAT CAME OUT OF IT \\(worker\\)") || "[NOT GIVEN]"}.`,
     `${v ? `${name} did this themselves: ${lc(v.did)}. ` : ""}${name} said: "${ctx.match(/RESIDENT'S OWN WORDS \(quote exactly\): "(.*)"$/m)?.[1] ?? ""}"${v ? ` What got in the way: ${lc(v.barriers)}.` : ""}`,
     proof === "none" ? `No proof was saved for this ${name} session, so it is recorded as talk only until the next step produces some.` : `Proof on file for ${name}: ${proof}.`,
@@ -171,7 +173,7 @@ function mockCrm(ctx) {
   return [
     `[Mock] Contact: ${longDate(get("SESSION DATE"))}, ${mode.toLowerCase()} session with ${name} and ${worker}.`,
     ...(visitLines(ctx) ? [`Presentation and safeguarding: ${visitLines(ctx).presented}; safeguarding check: ${visitLines(ctx).sg}.`] : []),
-    `Goal / risk: ${get("RISKS WORKED ON \\(SD-9\\)") || "[NOT GIVEN]"}${get("SUPPORT PLAN GOALS WORKED ON") ? `; support plan goal: ${get("SUPPORT PLAN GOALS WORKED ON")}` : ""}.`,
+    `Goal / risk: ${get("RISKS WORKED ON \\(risk assessment\\)") || "[NOT GIVEN]"}${get("SUPPORT PLAN GOALS WORKED ON") ? `; support plan goal: ${get("SUPPORT PLAN GOALS WORKED ON")}` : ""}.`,
     `Follow-up from last time: ${follow && follow !== "none" ? follow : "None"}.`,
     `What we did: ${(ctx.match(/WORKER SUMMARY:\n([^\n]*)/)?.[1] ?? "[NOT GIVEN]").replace(/\.$/, "")}.`,
     `What came out of it: ${get("WHAT CAME OUT OF IT \\(worker\\)") || "[NOT GIVEN]"}.`,
@@ -180,27 +182,51 @@ function mockCrm(ctx) {
     `Next step: ${steps.join("; ") || "[NOT GIVEN]"}.`,
   ].join("\n\n");
 }
-// A new resident's forms, as the demo reads them: only the forms that were uploaded, and a SD-9 whose file name says "other" is someone else's.
-function mockIntake(ctx) {
-  const kinds = [...ctx.matchAll(/(SD-1|SD-9|SD-11) \(([^)]*)\)/g)].map(([, kind, file]) => ({ kind, file }));
-  const has = (k) => kinds.some((x) => x.kind === k), formDate = new Date(Date.now() - 2 * 864e5).toISOString().slice(0, 10);
+// Demo reader: reads the words inside an uncompressed PDF (the made-up forms in fixtures/forms), so the type comes from the content.
+// Photos and other PDFs have no readable words here, so the demo falls back to the file name.
+export const textOf = (f) => (f?.type === "application/pdf" ? [...Buffer.from(String(f.data ?? ""), "base64").toString("latin1").matchAll(/\(((?:\\.|[^\\)])*)\)\s*Tj/g)].map((m) => m[1].replace(/\\(.)/g, "$1")).join("\n") : "");
+const guessType = (text, name) => { const t = classify(text || name); return t !== "proof" ? t : typeOf(findCode(String(name).toUpperCase())) ?? "proof"; };
+const line = (t, k) => t.match(new RegExp(`^${k}:\\s*(.+)$`, "im"))?.[1].trim() ?? "";
+const iso = (t, k) => line(t, k).match(/\d{4}-\d{2}-\d{2}/)?.[0] ?? "";
+function readText(files, texts) {
+  const docs = files.map((f, i) => {
+    const t = texts[i], type = guessType(t, f.name), code = findCode(t) || findCode(String(f.name).toUpperCase());
+    return { file: f.name, type, code, title: t.split("\n")[0] ?? "", personName: line(t, "Name"), date: iso(t, "Date"), signed: /^signed:\s*(yes|y)\b/im.test(t), concerns: [], t };
+  });
+  const of = (type) => docs.filter((d) => d.type === type), src = (d, p = 1) => `${d.code || typeName(d.type)}, p.${p}`;
+  const needs = of("needs")[0], first = needs ?? docs[0];
+  const age = Number(line(needs?.t ?? "", "Age")) || null;
   return {
-    personName: "Casey Example", age: has("SD-1") ? 23 : null, moveIn: has("SD-1") ? formDate : "",
-    needs: has("SD-1") ? "Casey left care at 18 and has had two short tenancies end over rent arrears. Wants help with budgeting, to see a GP about low mood, and to get back into college." : "",
-    documents: kinds.map(({ kind, file }) => ({ kind, personName: kind === "SD-9" && /other|wrong/i.test(file) ? "Jordan Sample" : "Casey Example", date: formDate, signed: kind !== "SD-11", concerns: [] })),
-    risks: has("SD-9") ? [
-      { name: "Money and rent", score: 7, plan: "Weekly budget check with key worker; set up rent by direct debit.", source: "SD-9, p.2" },
-      { name: "Mental health", score: 6, plan: "", source: "SD-9, p.2" },
-      { name: "Education and training", score: 4, plan: "", source: "SD-9, p.3" },
-      { name: "Isolation", score: 3, plan: "", source: "SD-9, p.3" },
+    personName: first?.personName ?? "", age, moveIn: iso(needs?.t ?? "", "Move-in"), needs: line(needs?.t ?? "", "Needs"),
+    documents: docs.map(({ t, ...d }) => d),
+    risks: of("risk").flatMap((d) => [...d.t.matchAll(/^Risk:\s*(.+?)\s*\|\s*Score:\s*([^|\n]+?)\s*(?:\|\s*Plan:\s*(.*))?$/gim)].map(([, name, original, plan]) => ({ name, score: null, original, plan: (plan ?? "").trim(), source: src(d) }))),
+    goals: of("plan").flatMap((d) => [...d.t.matchAll(/^Goal:\s*(.+?)(?:\s*\|\s*Risk:\s*(.*))?$/gim)].map(([, text, risk]) => ({ text, risk: (risk ?? "").trim(), source: src(d) }))),
+    summary: `[Mock] Read from ${docs.map((d) => d.code || typeName(d.type)).join(", ")}.`,
+    sources: { personName: first ? src(first) : "", age: age ? src(needs) : "", moveIn: needs && iso(needs.t, "Move-in") ? src(needs) : "", needs: needs && line(needs.t, "Needs") ? src(needs) : "", summary: docs.map((d) => d.code || typeName(d.type)).join(" and ") },
+  };
+}
+// A new resident's forms with no readable words: typed from the file names, and a risk assessment whose file name says "other" is someone else's.
+function mockIntake(files) {
+  const kinds = files.map((f) => ({ type: guessType("", f.name), code: findCode(String(f.name).toUpperCase()), file: f.name }));
+  const has = (k) => kinds.some((x) => x.type === k), formDate = new Date(Date.now() - 2 * 864e5).toISOString().slice(0, 10);
+  const src = (k, p) => `${kinds.find((x) => x.type === k)?.code || typeName(k)}, p.${p}`;
+  return {
+    personName: "Casey Example", age: has("needs") ? 23 : null, moveIn: has("needs") ? formDate : "",
+    needs: has("needs") ? "Casey left care at 18 and has had two short tenancies end over rent arrears. Wants help with budgeting, to see a GP about low mood, and to get back into college." : "",
+    documents: kinds.map(({ type, code, file }) => ({ file, type, code, title: typeName(type), personName: type === "risk" && /other|wrong/i.test(file) ? "Jordan Sample" : "Casey Example", date: formDate, signed: type !== "plan", concerns: [] })),
+    risks: has("risk") ? [
+      { name: "Money and rent", score: 7, original: "", plan: "Weekly budget check with key worker; set up rent by direct debit.", source: src("risk", 2) },
+      { name: "Mental health", score: 6, original: "", plan: "", source: src("risk", 2) },
+      { name: "Education and training", score: 4, original: "", plan: "", source: src("risk", 3) },
+      { name: "Isolation", score: 3, original: "", plan: "", source: src("risk", 3) },
     ] : [],
-    goals: has("SD-11") ? [
-      { text: "Pay rent on time every week for three months.", risk: "Money and rent", source: "SD-11, p.1" },
-      { text: "Register with a GP and keep the first appointment.", risk: "Mental health", source: "SD-11, p.1" },
-      { text: "Apply for a college course starting in September.", risk: "Education and training", source: "SD-11, p.2" },
+    goals: has("plan") ? [
+      { text: "Pay rent on time every week for three months.", risk: "Money and rent", source: src("plan", 1) },
+      { text: "Register with a GP and keep the first appointment.", risk: "Mental health", source: src("plan", 1) },
+      { text: "Apply for a college course starting in September.", risk: "Education and training", source: src("plan", 2) },
     ] : [],
     summary: "[Mock] Casey, 23, has moved in after two tenancies ended over arrears. The plan focuses on rent, a GP and getting back into college.",
-    sources: { personName: kinds[0] ? `${kinds[0].kind}, p.1` : "", age: has("SD-1") ? "SD-1, p.1" : "", moveIn: has("SD-1") ? "SD-1, p.1" : "", needs: has("SD-1") ? "SD-1, p.1-2" : "", summary: kinds.map((x) => x.kind).join(" and ") },
+    sources: { personName: kinds[0] ? `${kinds[0].code || typeName(kinds[0].type)}, p.1` : "", age: has("needs") ? src("needs", 1) : "", moveIn: has("needs") ? src("needs", 1) : "", needs: has("needs") ? src("needs", "1-2") : "", summary: kinds.map((x) => x.code || typeName(x.type)).join(" and ") },
   };
 }
 
@@ -213,7 +239,7 @@ const mocks = {
       { week: 3, title: "First budget", outcome: "Alex has a weekly budget he understands.", risk: "Money 7", proof: "Budget copy" },
       { week: 4, title: "Getting active", outcome: "A local football or walking group is found.", risk: "Isolation 4", proof: "Group details" },
     ],
-    gaps: ["Money (7) and mental health (6) have no signed risk management plan (SD-9)."],
+    gaps: ["Money (7) and mental health (6) have no signed risk management plan in the risk assessment."],
   }),
   PREPARE: (ctx) => ({
     proofToCollect: ["Rent statement or payment screenshot showing this week's rent went out"],
@@ -221,7 +247,7 @@ const mocks = {
     plannedOutcome: "Rent paid on time by Fri, with the payment screenshot saved to Proofs; Alex keeps to the budget for a second week.",
     mainFocus: "Money and rent (7)",
     checkIns: ["Mental health (6)"],
-    whyThisFocus: "Highest SD-9 score, and last session's next step was to check the budget.",
+    whyThisFocus: "Highest risk score, and last session's next step was to check the budget.",
     questions: JSON.parse(ctx.match(/^LAST SESSION ANALYSIS \(AI, unconfirmed\): (\{.*\})$/m)?.[1] ?? "null")?.questions ?? [
       { text: "Last week we wrote a budget. Did it last the whole week?", forRisk: "Money 7" },
       { text: "Has this week's rent and service charge gone out?", forRisk: "Money 7" },
@@ -235,7 +261,7 @@ const mocks = {
   WRITE: (ctx) => ({
     sections: [
       ...(visitLines(ctx) ? [{ heading: "About the visit", text: `[Mock] ${visitLines(ctx).about} Presented as: ${visitLines(ctx).presented}. Room or home: ${visitLines(ctx).home}. Safeguarding check: ${visitLines(ctx).sg}. Time: ${visitLines(ctx).time}.`, source: "worker" }] : []),
-      { heading: "Goal / risk", text: ctx.match(/RISKS WORKED ON \(SD-9\): ([^\n]*)/)?.[1] + "; " + ctx.match(/GOALS WORKED ON: ([^\n]*)/)?.[1], source: "plan" },
+      { heading: "Goal / risk", text: ctx.match(/RISKS WORKED ON \(risk assessment\): ([^\n]*)/)?.[1] + "; " + ctx.match(/GOALS WORKED ON: ([^\n]*)/)?.[1], source: "plan" },
       { heading: "What we did", text: "[Mock] " + (ctx.match(/WORKER SUMMARY:\n([^\n]*)/)?.[1] ?? ""), source: "worker" },
       { heading: "What came out of it", text: "[Mock] " + (ctx.match(/WHAT CAME OUT OF IT \(worker\): ([^\n]*)/)?.[1] ?? "[NOT GIVEN]").replace(/\.$/, "") + ".", source: "worker" },
       { heading: "What changed", text: `${ctx.match(/RESIDENT: (\w+)/)?.[1] ?? "The resident"} said: "${ctx.match(/RESIDENT'S OWN WORDS \(quote exactly\): "(.*)"$/m)?.[1] ?? ""}"`, source: "resident" },
@@ -272,14 +298,14 @@ const mocks = {
       conclusion: "[Mock] The work recorded is real and specific, but a council reviewer would find weeks with no record and high risks without a plan. Fix these with LATE ENTRIES and new plans, not by changing old notes.",
       records: `[Mock] ${sessions.length} notes, most written on the day of the session${last ? `; last one on ${last[1]} by ${last[4].trim()}` : ""}. AI-assisted notes are signed by the worker.`,
       documents: [
-        { name: "SD-1 Needs assessment", date: "", status: "OK", note: "[Mock] Signed and about this person." },
-        { name: "SD-9 Risk assessment", date: "", status: "Issues", note: "[Mock] Scored, but 5+ risks have no management plan." },
-        { name: "SD-11 Support plan", date: "", status: "Issues", note: "[Mock] Goals are generic and not dated." },
+        { name: "Needs assessment", date: "", status: "OK", note: "[Mock] Signed and about this person." },
+        { name: "Risk assessment", date: "", status: "Issues", note: "[Mock] Scored, but 5+ risks have no management plan." },
+        { name: "Support plan", date: "", status: "Issues", note: "[Mock] Goals are generic and not dated." },
         { name: "3-month review", date: "", status: "Not done", note: "[Mock] No review on file yet." },
         { name: "Licence", date: "", status: "OK", note: "[Mock] Signed on move-in day." },
       ],
       findings: [
-        { severity: "High", title: "[Mock] High risks without a plan", detail: "[Mock] Carried over from the rule checks.", evidence: "No risk management plans written yet", source: "SD-9 Risk assessment" },
+        { severity: "High", title: "[Mock] High risks without a plan", detail: "[Mock] Carried over from the rule checks.", evidence: "No risk management plans written yet", source: "Risk assessment" },
         { severity: "Medium", title: "[Mock] Several sessions are talk only", detail: "[Mock] Notes without an output or proof.", evidence: firstNote.split(/\s+/).slice(0, 10).join(" "), source: last ? `Note for ${sessions[0][1]}` : "" },
       ],
       scores: {
@@ -305,7 +331,7 @@ const mocks = {
       conversations: [{ with: "Worker", about: "[Mock] Weeks with no record", questions: ["[Mock] What happened in the weeks with no note?", "[Mock] Was any contact made that was not written down?"] }],
       fixes: [{ where: last ? `Note for ${last[1]}` : "Whole file", problem: "[Mock] Talk only: no output or proof.", todo: "[Mock] Write a LATE ENTRY today saying what proof exists, if any. Do not change the original note." }],
       rewrites: [{ source: sessions[0] ? `Note for ${sessions[0][1]}` : "", original: firstNote.slice(0, 200), rewrite: "[Mock] Outcome: [R] now has [what changed, in their words]. Need: [risk and score]. What we did: [activity]. Proof: [document and where saved]. Next step: [step and date]." }],
-      flags: [{ code: "NO_OUTCOMES", detail: "[Mock] Some notes record talk with no output.", source: "Notes" }, { code: "RISK_SCORE_MISMATCH", detail: "[Mock] Notes suggest the money score may have changed since assessment.", source: "SD-9 and recent notes" }],
+      flags: [{ code: "NO_OUTCOMES", detail: "[Mock] Some notes record talk with no output.", source: "Notes" }, { code: "RISK_SCORE_MISMATCH", detail: "[Mock] Notes suggest the money score may have changed since assessment.", source: "Risk assessment and recent notes" }],
     };
   },
   FLAGS: (ctx) => {
@@ -405,24 +431,28 @@ const mocks = {
     const sections = [{ heading: "What we are working on", lines: [`[Mock] ${focus}.`] }, { heading: "Steps", lines: ["1. We look at it together today.", "2. You try the next step this week.", "3. We check how it went next time."] }, { heading: "Bring next time", lines: ["Any letters about this."] }];
     return { title: `${name}'s plan for today`, sections, translation: { language: lang, title: lang ? `[Mock ${lang}] ${name}'s plan for today` : "", sections: lang ? sections : [] } };
   },
-  // Demo: guess from the file name only.
-  SORT: (ctx) => {
-    const name = (ctx.match(/^FILE NAME: (.*)$/m)?.[1] ?? "").toLowerCase(), who = (ctx.match(/^RESIDENTS: (.*)$/m)?.[1] ?? "").split("; ");
-    const person = who.find((n) => n && name.includes(n.split(" ")[0].toLowerCase())) ?? "";
-    const folder = /sd.?9|risk/.test(name) ? "SD-9" : /sd.?11|support plan/.test(name) ? "SD-11" : /sd.?1\b|needs/.test(name) ? "SD-1" : "Proofs";
-    const docType = { "SD-9": "Risk assessment", "SD-11": "Support plan", "SD-1": "Needs assessment" }[folder] ?? (/gp|doctor/.test(name) ? "GP registration" : /referral/.test(name) ? "Referral" : /letter/.test(name) ? "Letter" : "Document");
-    return { residentName: person, folder, docType, docDate: name.match(/\d{4}-\d{2}-\d{2}/)?.[0] ?? "", reason: `[Mock] From the file name "${name}".`, warnings: /password|login|passport/.test(name) ? ["This may hold a password, login or ID that should not be stored."] : [] };
+  // Demo: the type from the words in the file when it has any (see textOf), else from the file name.
+  SORT: (ctx, files = []) => {
+    const name = (ctx.match(/^FILE NAME: (.*)$/m)?.[1] ?? "").toLowerCase(), who = (ctx.match(/^RESIDENTS: (.*)$/m)?.[1] ?? "").split("; "), text = textOf(files[0]);
+    const person = who.find((n) => n && (name.includes(n.split(" ")[0].toLowerCase()) || text.toLowerCase().includes(n.toLowerCase()))) ?? "";
+    const folder = guessType(text, name), code = findCode(text) || findCode(name.toUpperCase());
+    const docType = folder !== "proof" ? typeName(folder) : /gp|doctor/.test(name) ? "GP registration" : /referral/.test(name) ? "Referral" : /letter/.test(name) ? "Letter" : "Document";
+    return { residentName: person, folder, code, docType, docDate: (text && iso(text, "Date")) || (name.match(/\d{4}-\d{2}-\d{2}/)?.[0] ?? ""), reason: `[Mock] From ${text ? "the words on the form" : `the file name "${name}"`}${code ? `; it says ${code}` : ""}.`, warnings: /password|login|passport/.test(name) ? ["This may hold a password, login or ID that should not be stored."] : [] };
   },
-  READDOCS: (ctx) => {
-    if (!/^ON FILE: /m.test(ctx)) return mockIntake(ctx);
-    const r = JSON.parse(ctx.match(/^ON FILE: (.*)$/m)[1]);
+  READDOCS: (ctx, files = []) => {
+    const texts = files.map(textOf);
+    if (texts.some(Boolean)) return readText(files, texts);
+    if (!/^ON FILE: /m.test(ctx)) return mockIntake(files);
+    const r = JSON.parse(ctx.match(/^ON FILE: (.*)$/m)[1]), kinds = files.map((f) => ({ file: f.name, type: guessType("", f.name), code: findCode(String(f.name).toUpperCase()) }));
+    const src = (k) => `${kinds.find((x) => x.type === k)?.code || typeName(k)}, p.1`;
     return {
       personName: r.name, age: null, moveIn: r.moveIn, needs: "",
-      documents: ["SD-1", "SD-9", "SD-11"].map((kind) => ({ kind, personName: r.name, date: new Date().toISOString().slice(0, 10), signed: true, concerns: [] })),
-      risks: r.risks.map((k) => ({ name: k.name, score: k.score >= 5 ? k.score - 1 : k.score, plan: k.score >= 5 ? "[Mock] Plan agreed with the resident at review." : "", source: "SD-9, p.1" })),
-      goals: [{ text: "[Mock] Keep the tenancy: rent paid on time every week.", risk: r.risks[0]?.name ?? "", source: "SD-11, p.1" }, { text: "[Mock] Join a local group once a week.", risk: r.risks.at(-1)?.name ?? "", source: "SD-11, p.1" }],
+      documents: kinds.map((k) => ({ ...k, title: typeName(k.type), personName: r.name, date: new Date().toISOString().slice(0, 10), signed: true, concerns: [] })),
+      risks: r.risks.map((k) => ({ name: k.name, score: k.score >= 5 ? k.score - 1 : k.score, original: "", plan: k.score >= 5 ? "[Mock] Plan agreed with the resident at review." : "", source: src("risk") })),
+      goals: [{ text: "[Mock] Keep the tenancy: rent paid on time every week.", risk: r.risks[0]?.name ?? "", source: src("plan") }, { text: "[Mock] Join a local group once a week.", risk: r.risks.at(-1)?.name ?? "", source: src("plan") }],
       summary: "[Mock] Read from the uploaded forms.",
-      sources: { personName: "SD-1, p.1", age: "", moveIn: "SD-1, p.1", needs: "", summary: "SD-1" },
+      sources: { personName: src("needs"), age: "", moveIn: src("needs"), needs: "", summary: kinds.map((k) => k.code || typeName(k.type)).join(" and ") },
     };
   },
+
 };

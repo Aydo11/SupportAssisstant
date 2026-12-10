@@ -23,7 +23,7 @@ export function migrate(db, residents) {
       const n = Math.max(6, ...used.map((x) => +x.match(/^Room (\d+)$/)?.[1] || 0));
       const rooms = defaultRooms(n);
       for (const u of used) if (!rooms.includes(u)) rooms.push(u);
-      p = { id: uniqueId(slug(r.property || "property"), db.properties), name: r.property || "No property", address: { lines: [r.property || "", "", ""], postcode: "" }, rooms };
+      p = { id: uniqueId(slug(r.property || "property"), db.properties), name: r.property || "No property", address: { lines: [r.property || "", "", ""], postcode: "" }, rooms, formSet: r.formSet ?? "" }; // formSet: whose form codes this property uses ("" = the organisation's default)
       db.properties.push(p);
     }
     db.links[r.id] = p.id;
@@ -76,7 +76,8 @@ export function propertyFrom(b, list, current, existing = null) {
   }
   // Who runs it: the RSL's figures roll up through the managing agent. Blank means "No managing agent set" (flagged to the RSL).
   const managingAgent = line(b.managingAgent, 80, "Managing agent"), provider = line(b.provider, 80, "Provider or scheme");
-  return { id: existing?.id ?? uniqueId(slug(name), list), name, address: { lines, postcode }, rooms, managingAgent, provider };
+  const formSet = String(b.formSet ?? existing?.formSet ?? "").slice(0, 30);
+  return { id: existing?.id ?? uniqueId(slug(name), list), name, address: { lines, postcode }, rooms, managingAgent, provider, formSet };
 }
 
 // Demo only: fictional managing agents for properties that have none yet. Returns true if anything changed.

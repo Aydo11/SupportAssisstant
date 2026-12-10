@@ -1,4 +1,5 @@
 // Checks and builds a resident from the "Add resident" form. Fictional residents only until a DPIA is signed off.
+import { formLabel } from "./public/formtypes.js";
 const bad = (message) => Object.assign(new Error(message), { status: 400 });
 const text = (v, max, label, required) => {
   const s = String(v ?? "").trim();
@@ -45,8 +46,8 @@ export function newResident(b, ids, today = new Date().toISOString().slice(0, 10
     proofs: [],
     documents: {
       needs: text(b.needs, 2000, "Needs assessment") || summary,
-      risk: risks.length ? `SD-9 Risk assessment, scored 1-10. ${risks.map((k) => `${k.name}: ${k.score}`).join(". ")}.` : "No SD-9 risk assessment on file yet.",
-      plan: text(b.plan, 1000, "Support plan") || "No SD-11 support plan on file yet.",
+      risk: risks.length ? `${formLabel("risk", b.formSet)}, scored 1-10. ${risks.map((k) => `${k.name}: ${k.score}`).join(". ")}.` : "No risk assessment on file yet.",
+      plan: text(b.plan, 1000, "Support plan") || "No support plan on file yet.",
     },
     notes: [],
   };

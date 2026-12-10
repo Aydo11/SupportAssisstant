@@ -27,6 +27,9 @@ import { loginPage, passwordPage, signOut } from "/login.js";
 import { facts, pick, split, FILTERS, SORTS } from "/directory.js";
 import { stayLine, stayLength, plans } from "/stay.js";
 import { intakePage } from "/intake.js";
+import { formLabel, codeFor, typeName, typeOf, useFormSets, formSets, READ_TYPES } from "/formtypes.js";
+import { formCodesCard } from "/formsettings.js";
+import { teamOf } from "/aicore.js";
 const app = document.getElementById("app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const initials = (n) => n.split(" ").map((p) => p[0]).join("");
@@ -41,7 +44,7 @@ async function api(path, body) {
 }
 // residents: current tenants only, so every count, badge and list leaves out those who moved out. archived: kept apart, read-only.
 // open: the tenant whose file this page opens, so the server can log who opened it (access log).
-const load = async (open, page) => { const [all] = await Promise.all([api(`/api/residents${open ? `?open=${encodeURIComponent(open)}&page=${encodeURIComponent(page)}` : ""}`), api("/api/staff-photos").then(setStaffPhotos)]); ({ current: residents, archived } = split(all)); return residents; };
+const load = async (open, page) => { const [all] = await Promise.all([api(`/api/residents${open ? `?open=${encodeURIComponent(open)}&page=${encodeURIComponent(page)}` : ""}`), api("/api/staff-photos").then(setStaffPhotos), api("/api/form-sets").then(useFormSets)]); ({ current: residents, archived } = split(all)); return residents; };
 const everyone = () => [...residents, ...archived];
 const find = (id) => everyone().find((r) => r.id === id);
 const loadProps = async () => (properties = await api("/api/properties"));
@@ -139,8 +142,8 @@ async function addResident(query = "") {
       <div class="grid">${field("licenceSigned", "Licence signed", `type="date" max="${today}"`, "Leave blank if not signed yet")}${field("referral", "Referral", 'maxlength="200" placeholder="e.g. Council housing options, 28 Oct 2026"')}</div></div>
     <div class="card"><h2>Assessments</h2>
       ${area("summary", "Summary", "Two or three lines: background and what they want.")}
-      ${area("risks", "SD-9 risks", 'One per line, scored 1 to 10, e.g. "Money and rent: 7"', 4)}
-      ${area("needs", "SD-1 needs assessment", "", 3)}${area("plan", "SD-11 support plan goals", "", 2)}${area("preferences", "Preferences", "How and when they like to meet.", 2)}</div>
+      ${area("risks", "Risks from the risk assessment", 'One per line, scored 1 to 10, e.g. "Money and rent: 7"', 4)}
+      ${area("needs", "Needs assessment", "", 3)}${area("plan", "Support plan goals", "", 2)}${area("preferences", "Preferences", "How and when they like to meet.", 2)}</div>
     <div class="actions"><button class="btn" type="submit">Add resident</button><a class="btn ghost" href="#/">Cancel</a></div>
   </form>`;
   const form = app.querySelector("#add"), propSel = form.querySelector("#propertyId"), roomSel = form.querySelector("#room");
@@ -280,6 +283,7 @@ function propertyForm(p) {
     <div class="grid">${f("line1", "Address line 1", l[0], 'required maxlength="80"')}${f("line2", "Address line 2", l[1], 'maxlength="80"')}</div>
     <div class="grid">${f("town", "Town or city", l[2], 'maxlength="60"')}${f("postcode", "Postcode", p?.address.postcode, 'maxlength="10" autocapitalize="characters"')}</div>
     <div class="grid">${f("managingAgent", "Managing agent", p?.managingAgent, 'maxlength="80"', "Who runs it for the RSL. The RSL's figures roll up through this.")}${f("provider", "Provider or scheme", p?.provider, 'maxlength="80"')}</div>
+    <div><label for="formSet">Whose forms it uses</label><div class="muted">Sets the form codes shown for residents here, e.g. "Risk assessment (WR-4)". Admins edit the codes in Settings.</div><select id="formSet" name="formSet"><option value="">Organisation default (${esc(formSets().sets[formSets().defaultSet]?.name ?? "")})</option>${Object.entries(formSets().sets).map(([id, s]) => `<option value="${esc(id)}"${id === p?.formSet ? " selected" : ""}>${esc(s.name)}</option>`).join("")}</select></div>
     ${f("rooms", "Number of rooms", p?.rooms.length ?? 6, 'type="number" min="1" max="200" required', p ? `${p.occupied.length} occupied now, so at least ${p.occupied.length}.` : "")}
     <div><label for="roomNames">Room names</label><div class="muted">${p ? `Leave blank to keep the current names (${esc(p.rooms.join(", "))}), adding Room 7, Room 8 and so on if you add rooms. Or type every name, one per line.` : "Leave blank for Room 1, Room 2 and so on. Or type every name, one per line."}</div><textarea id="roomNames" name="roomNames" rows="3"></textarea></div>
     <div class="actions"><button class="btn">${p ? "Save changes" : "Add property"}</button><a class="btn ghost" href="${p ? `#/property/${p.id}` : "#/residents"}">Cancel</a></div>
@@ -313,7 +317,7 @@ function flags(r) {
   if (since === null) out.push("No contact recorded yet.");
   else if (since > 7) out.push(`No contact recorded for ${since} days.`);
   for (const k of r.risks.filter((k) => k.score >= 5 && !k.plan)) out.push(`${k.name} is scored ${k.score} with no risk management plan.`);
-  if (toReview <= 14) out.push(`Quarter ${q.q} review due ${nice(q.end)}: review the forms with ${first(r)} and upload the new SD-9 and SD-11.`);
+  if (toReview <= 14) out.push(`Quarter ${q.q} review due ${nice(q.end)}: review the forms with ${first(r)} and upload the new ${lc(formLabel("risk", r.formSet))} and ${lc(formLabel("plan", r.formSet))}.`);
   return out;
 }
 const flagCard = (r) => { const f = r.archived ? [] : flags(r); return f.length ? `<div class="card warn"><div class="label">Flags</div>${f.map((x) => `<div>• ${esc(x)}</div>`).join("")}</div>` : ""; };
@@ -331,34 +335,39 @@ function progress(r) {
       const c = contactCounts(r, q.start, q.end), now = q.end >= today;
       return `<div class="quarter${now ? " now" : ""}"><b>Q${q.q}${now ? " · now" : ""}</b><div class="muted">${esc(nice(q.start))} to ${esc(nice(q.end))}</div><div>${plural(c.meet, "meeting")} · ${plural(c.calls, "call")}${c.missed ? ` · ${c.missed} missed` : ""}</div><div class="muted">Review ${esc(nice(q.end))}</div></div>`;
     }).join("")}</div></div>
-  <div class="card"><h2>Goals</h2>${goals.length ? `<ol class="stops">${goals.map((g) => { const k = r.risks.find((x) => x.name === g.risk); return `<li><div>${esc(g.text)}</div><div class="muted">${k ? `${esc(k.name)} ${batt(k.score)}` : esc(g.risk)}</div></li>`; }).join("")}</ol>` : `<div class="muted">Upload the SD-11 support plan in the Forms tab to add goals.</div>`}</div>`;
+  <div class="card"><h2>Goals</h2>${goals.length ? `<ol class="stops">${goals.map((g) => { const k = r.risks.find((x) => x.name === g.risk); return `<li><div>${esc(g.text)}</div><div class="muted">${k ? `${esc(k.name)} ${batt(k.score)}` : esc(g.risk)}</div></li>`; }).join("")}</ol>` : `<div class="muted">Upload the ${esc(lc(formLabel("plan", r.formSet)))} in the Files tab to add goals.</div>`}</div>`;
 }
 
-// ---------- Forms: upload SD-1 / SD-9 / SD-11, check what the AI read, confirm ----------
-const FORMS = { "SD-1": "SD-1 needs assessment", "SD-9": "SD-9 risk assessment", "SD-11": "SD-11 support plan" };
+// ---------- Forms: upload any provider's signed forms, check what the AI read, confirm ----------
+// Labels use the standard type with the resident's provider's own code, e.g. "Risk assessment (WR-4)".
+const lc = (s) => s.replace(/^./, (c) => c.toLowerCase());
+const codeOr = (t, r) => codeFor(t, r.formSet) || lc(typeName(t));
+const scoreCell = (k) => `${k.score ?? "<b class=bad>None</b>"}${k.original ? ` <span class="muted">(form: ${esc(k.original)})</span>` : ""}`;
 function formsPanel(r) {
   const p = r.pendingForms;
-  if (p) return `<div class="card"><h2>Check what was read</h2><div class="muted">From ${p.files.map((f) => esc(f.kind)).join(", ")}, uploaded ${esc(nice(p.date))}. Nothing changes until you confirm.</div>
+  if (p) return `<div class="card"><h2>Check what was read</h2><div class="muted">Uploaded ${esc(nice(p.date))}. Nothing changes until you confirm.</div>
+    <div class="label">Forms found</div>${p.read.documents.map((d) => `<div>• <b>${esc(formLabel(typeOf(d.type ?? d.kind) ?? "proof", r.formSet, d.code))}</b> <span class="muted">${esc(d.title || d.file || "")}${d.date ? `, dated ${esc(nice(d.date))}` : ""}</span></div>`).join("")}
     ${p.problems.length ? `<div class="label">Problems to fix</div>${p.problems.map((x) => `<div class="${x.level === "block" ? "alert" : ""}">• ${esc(x.text)}</div>`).join("")}` : `<div><b class="good">No problems found.</b></div>`}
-    <div class="label">Risks (SD-9)</div><table class="tbl"><tr><th>Area</th><th>Score</th><th>Battery</th><th>Plan</th></tr>${p.read.risks.map((k) => `<tr><td>${esc(k.name)}</td><td>${k.score ?? "<b class=bad>None</b>"}</td><td>${k.score ? batt(k.score) : ""}</td><td>${esc(k.plan) || (k.score >= 5 ? "<b class=bad>None</b>" : "–")}</td></tr>`).join("")}</table>
-    <div class="label">Goals (SD-11)</div>${p.read.goals.map((g) => `<div>• ${esc(g.text)} <span class="muted">(${esc(g.risk)})</span></div>`).join("") || `<div class="muted">None found.</div>`}
+    <div class="label">Risks (${esc(codeOr("risk", r))})</div><div class="muted">Scores on another scale are turned into 1 to 10; the form's own score is shown in brackets.</div><table class="tbl"><tr><th>Area</th><th>Score</th><th>Battery</th><th>Plan</th></tr>${p.read.risks.map((k) => `<tr><td>${esc(k.name)}</td><td>${scoreCell(k)}</td><td>${k.score ? batt(k.score) : ""}</td><td>${esc(k.plan) || (k.score >= 5 ? "<b class=bad>None</b>" : "–")}</td></tr>`).join("")}</table>
+    <div class="label">Goals (${esc(codeOr("plan", r))})</div>${p.read.goals.map((g) => `<div>• ${esc(g.text)} <span class="muted">(${esc(g.risk)})</span></div>`).join("") || `<div class="muted">None found.</div>`}
     <div class="actions"><button class="btn" id="use"${p.blocked ? " disabled" : ""}>${p.blocked ? "Wrong person: cannot be used" : "Use these risks and goals"}</button><button class="btn ghost" id="discard">Discard</button></div></div>`;
-  return `<div class="card"><h2>Upload signed forms</h2><div class="muted">At move-in and at every quarterly review. A PDF or a clear photo, up to 10 MB each. The assistant reads the scores and goals; you check them before anything changes.</div>
+  return `<div class="card"><h2>Upload signed forms</h2><div class="muted">At move-in and at every quarterly review: the ${esc(READ_TYPES.map((t) => lc(formLabel(t, r.formSet))).join(", "))}. Any provider's forms work: the assistant works out which is which from what each form says. A PDF or a clear photo, up to 10 MB each. You check everything before anything changes.</div>
     <div class="alert">Fictional residents only until the DPIA is signed off: uploaded forms are sent to the AI provider.</div>
-    <div class="grid">${Object.entries(FORMS).map(([k, label]) => `<div><label for="f-${k}">${label}</label><input type="file" id="f-${k}" data-kind="${k}" accept="application/pdf,image/png,image/jpeg"></div>`).join("")}</div>
+    <label for="f-forms">Forms (up to 6)</label><input type="file" id="f-forms" multiple accept="application/pdf,image/png,image/jpeg">
     <button class="btn" id="read">Upload and read</button></div>
-  <div class="card"><h2>History</h2>${(r.assessments ?? []).length ? `<table class="tbl"><tr><th>Date</th><th>Forms</th><th>Risks</th><th>Goals</th><th>Problems</th></tr>${[...r.assessments].reverse().map((a) => `<tr><td>${esc(nice(a.date))}</td><td>${a.files.map((f) => esc(f.kind)).join(", ")}</td><td>${a.risks.length}</td><td>${a.goals.length}</td><td>${a.problems}</td></tr>`).join("")}</table>` : `<div class="muted">No forms uploaded yet. The risks on file came from the move-in details.</div>`}</div>`;
+  <div class="card"><h2>History</h2>${(r.assessments ?? []).length ? `<table class="tbl"><tr><th>Date</th><th>Forms</th><th>Risks</th><th>Goals</th><th>Problems</th></tr>${[...r.assessments].reverse().map((a) => `<tr><td>${esc(nice(a.date))}</td><td>${a.files.map((f) => esc(f.code || typeName(typeOf(f.kind) ?? "proof"))).join(", ")}</td><td>${a.risks.length}</td><td>${a.goals.length}</td><td>${a.problems}</td></tr>`).join("")}</table>` : `<div class="muted">No forms uploaded yet. The risks on file came from the move-in details.</div>`}</div>`;
 }
 function formsWire(r) {
   const go = async (body) => { try { await api("/api/forms/confirm", { id: r.id, ...body }); if (!body.discard) toast("Saved"); person(r.id, body.discard ? "files" : "sessions"); } catch (e) { fail(e); } };
   app.querySelector("#use")?.addEventListener("click", () => go({}));
   app.querySelector("#discard")?.addEventListener("click", () => go({ discard: true }));
   app.querySelector("#read")?.addEventListener("click", async () => {
-    const picked = [...app.querySelectorAll("input[type=file][data-kind]")].filter((i) => i.files[0]);
+    const picked = [...app.querySelector("#f-forms").files];
     if (!picked.length) return fail(new Error("Choose at least one form to upload."));
-    const big = picked.find((i) => i.files[0].size > 10e6);
-    if (big) return fail(new Error(`${big.files[0].name} is over 10 MB.`));
-    const files = await Promise.all(picked.map(async (i) => ({ kind: i.dataset.kind, name: i.files[0].name, type: i.files[0].type, data: await readFile(i.files[0]) })));
+    if (picked.length > 6) return fail(new Error("Choose up to 6 forms at a time."));
+    const big = picked.find((x) => x.size > 10e6);
+    if (big) return fail(new Error(`${big.name} is over 10 MB.`));
+    const files = await Promise.all(picked.map(async (x) => ({ kind: "", name: x.name, type: x.type, data: await readFile(x) })));
     busy("Reading the forms", "Finding each risk score, plan and goal, then checking them");
     try { await api("/api/forms", { id: r.id, files }); } catch (e) { await person(r.id, "files"); return fail(e); }
     person(r.id, "files");
@@ -465,7 +474,7 @@ async function visit(id, noteId) {
   app.innerHTML = `<div class="row between wrap"><a class="back" href="#/residents/${id}/sessions">${icon("back", 20)} ${esc(r.name)}: sessions</a>${r.archived ? "" : `<a class="btn ghost sm" href="#/visit/${id}/${noteId}#amend">${esc(EDIT_LABEL)}</a>`}</div>
   <div class="card"><div class="row between"><div><div class="label">${esc(nice(s.date))}${s.start ? ` · ${esc(s.start)}–${esc(s.end)}` : ""}</div><h1>${esc(s.title)}</h1></div>${outPill(s.outcome)}</div>
     <dl class="dl"><dt>Type</dt><dd>${esc(s.type)}</dd><dt>Worker</dt><dd>${esc(s.worker)}</dd>${s.location ? `<dt>Location</dt><dd>${esc(s.location)}</dd>` : ""}${s.interpreter ? `<dt>Interpreter</dt><dd>${esc(s.interpreter)}</dd>` : ""}
-      <dt>Risks (SD-9)</dt><dd>${s.risks.length ? s.risks.map((n) => { const x = r.risks.find((y) => y.name === n); return `${esc(n)}${x ? ` · now ${x.score}/10 ${batt(x.score)}` : ""}`; }).join("<br>") : "Not linked"}</dd>
+      <dt>Risks (${esc(codeOr("risk", r))})</dt><dd>${s.risks.length ? s.risks.map((n) => { const x = r.risks.find((y) => y.name === n); return `${esc(n)}${x ? ` · now ${x.score}/10 ${batt(x.score)}` : ""}`; }).join("<br>") : "Not linked"}</dd>
       ${s.goals.length ? `<dt>Plan goals</dt><dd>${s.goals.map(esc).join("<br>")}</dd>` : ""}${stop ? `<dt>Roadmap stop</dt><dd>Week ${stop.week}: ${esc(stop.title)}</dd>` : ""}</dl></div>
   ${s.followUps?.length ? `<div class="card"><h2>Followed up from last time</h2>${s.followUps.map((f) => `<div class="row between"><span>${esc(f.text)} <span class="muted">· agreed ${esc(nice(f.from))}</span>${f.cameOf ? `<br>${esc(f.cameOf)}` : ""}${f.reason ? `<br><span class="muted">Dropped because: ${esc(f.reason)}</span>` : ""}</span><span class="pill ${{ done: "GREEN", dropped: "AMBER" }[f.status] ?? "soft"}">${{ done: "Done", partly: "Partly: carried forward", no: "Not done: carried forward", dropped: "Dropped" }[f.status] ?? "Carried forward"}</span></div>`).join("")}</div>` : ""}
   ${s.outcome !== "Missed" ? `<div class="card"><h2>Outcome</h2><div>${s.outcomeText ? esc(s.outcomeText) : `<span class="muted">Not recorded separately: see what happened below.</span>`}</div></div>` : ""}
@@ -529,7 +538,7 @@ const PANELS = {
   notes: (r) => (r.notes.length ? [...r.notes].reverse().map((n) => `<div class="card"><div class="row between"><div><b>${esc(nice(n.date))}</b> · ${esc(n.worker)}</div>
     <div class="row">${n.aiAssisted ? `<span class="pill soft">AI-assisted, signed</span>` : ""}${n.created && n.created !== n.date ? `<span class="pill AMBER">Written ${esc(nice(n.created))}</span>` : ""}${rag(n.rag, n.score != null ? ` ${n.score}/20` : "")}</div></div>
     <div>${esc(n.text)}</div>${(n.lateEntries ?? []).map((l) => `<div class="late"><b>LATE ENTRY ${esc(nice(l.date))}, ${esc(l.author)}:</b> ${esc(l.text)} <span class="muted">(${esc(l.reason)})</span></div>`).join("")}</div>`).join("") : empty("No notes yet.")),
-  files: (r) => `<div id="fb"></div><details class="fold"${r.pendingForms ? " open" : ""}><summary>Signed forms (SD-1, SD-9, SD-11): upload and history</summary>${formsPanel(r)}</details>`,
+  files: (r) => `<div id="fb"></div><details class="fold"${r.pendingForms ? " open" : ""}><summary>Signed forms (${esc(READ_TYPES.map((t) => codeOr(t, r)).join(", "))}): upload and history</summary>${formsPanel(r)}</details>`,
   audit: (r) => (r.audit ? `<div class="card banner ${r.audit.rag}"><div class="row between"><div class="label">Last audit · ${esc(nice(r.audit.today))}</div>${ring(r.audit.total, 20, r.audit.rag)}</div>
     ${r.audit.autoRed.length ? `<div class="alert">Automatic RED: ${r.audit.autoRed.map(esc).join(" ")}</div>` : ""}<div>${esc(r.audit.summary)}</div>
     <div class="muted">${plural(r.audit.actions.length, "action")} · ${plural((r.audit.findings ?? r.audit.flags).length, "finding")} · ${plural(r.audit.gaps.reduce((s, g) => s + g.weeks, 0), "week")} with no note</div>${btn(`#/audit/${r.id}`, "Open full audit")}</div>`
@@ -548,7 +557,7 @@ function renderPanel(r) {
     <dl class="dl"><dt>Age</dt><dd>${r.age}</dd><dt>Room</dt><dd>${esc(r.room)}</dd><dt>Moved in</dt><dd>${esc(nice(r.moveIn))}${r.archived ? "" : ` (week ${r.weeksIn})`}</dd><dt>Key worker</dt><dd>${esc(r.worker)}</dd>
       <dt>Referral</dt><dd>${esc(r.tenancy?.referral ?? "Not on file")}</dd><dt>Licence</dt><dd>${r.tenancy?.licenceSigned ? esc(nice(r.tenancy.licenceSigned)) : "<b>Not on file</b>"}</dd>
       <dt>HB claim</dt><dd>${r.hbClaim ? `${esc(r.hbClaim.name)}, from ${esc(nice(r.hbClaim.from))}` : "<b>Not on file</b>"}</dd><dt>Prefers</dt><dd>${esc(r.preferences)}</dd></dl>
-    <div class="label">Top risks (SD-9)</div>${[...r.risks].sort((a, b) => b.score - a.score).slice(0, 4).map((k) => `<div><div class="row between"><span>${esc(k.name)}</span><b>${k.score}/10</b></div><div class="meter ${level(k.score)}"><div style="width:${k.score * 10}%"></div></div>
+    <div class="label">Top risks (${esc(codeOr("risk", r))})</div>${[...r.risks].sort((a, b) => b.score - a.score).slice(0, 4).map((k) => `<div><div class="row between"><span>${esc(k.name)}${k.original ? ` <span class="muted">(form: ${esc(k.original)})</span>` : ""}</span><b>${k.score}/10</b></div><div class="meter ${level(k.score)}"><div style="width:${k.score * 10}%"></div></div>
       <div class="muted">${k.plan ? `Plan agreed ${esc(nice(k.plan))}` : k.score >= 5 ? `<b class="bad">No risk management plan</b>` : "No plan"}</div></div>`).join("")}
     <div class="label">Next step</div>${next.length ? next.map((x) => `<div>• ${esc(x.text)}${x.due ? ` <span class="${x.due < isoToday() ? "warn-text" : "muted"}">(${esc(nice(x.due))})</span>` : ""}</div>`).join("") : `<div>${esc(lastStep || "None agreed yet.")}</div>`}
     <div class="label">Key dates</div><dl class="dl">${r.archived ? `<dt>Moved out</dt><dd>${esc(nice(r.archived.date))}</dd>` : `<dt>Next review</dt><dd>${review ? esc(nice(review)) : "–"}</dd>`}<dt>BCC deadline</dt><dd>${r.deadline ? esc(nice(r.deadline)) : "Not set"}</dd></dl>
@@ -788,8 +797,8 @@ const ADVICE = `<details class="card advice"><summary>Advice: what a good note l
 const SECS = { visit: ["visit", "present"], presented: ["presented", "safeguarding"], did: ["risk", "did", "time", "resident"], result: ["result", "words"], proof: ["proof"], next: ["barriers", "next"] };
 // Tap a term to see what it means: for new starters and cover workers.
 const TERMS = {
-  "SD-9": "The risk assessment. Each risk is scored 1 to 10; a risk scored 5 or more needs its own plan.",
-  "SD-11": "The support plan: the resident's goals, in their words.",
+  risk: "The risk assessment. Each risk is scored 1 to 10 (scores on other scales are converted, and the form's own score is kept); a risk scored 5 or more needs its own plan.",
+  plan: "The support plan: the resident's goals, in their words.",
   "Talk only": "A session with no proof on file (no letter, screenshot or form). It still counts, but it is weaker evidence.",
   RMS: "Your organisation's records system. The app writes a version of the note for you to copy into it.",
   RAG: "The note's score out of 20: GREEN 15-20 is good, AMBER 10-14 could be stronger, RED 0-9 must be fixed before signing.",
@@ -872,8 +881,8 @@ async function session(id, step = "q") {
     <div id="sg-more" hidden><label for="sgnote">What is the concern? (one line)</label><input id="sgnote"><div class="alert">Follow the safeguarding procedure now and tell your manager or on-call. In an emergency call 999.</div></div></div>
   </div></details>
   <details class="sec" data-sec="did"><summary><span class="sec-t">What you did</span><span class="sec-s" data-s="did"></span></summary><div class="sec-body">
-  <div class="card" role="group" aria-labelledby="t-risk"><div class="label" id="t-risk">Risks worked on</div> ${term("SD-9", "What is SD-9?")}<div class="choices">${r.risks.map((k) => tick("risk", k.name, k === mainRisk)).join("")}</div>
-    ${goals.length ? `<div class="label">Support plan goals worked on</div> ${term("SD-11", "What is SD-11?")}<div class="choices">${goals.map((g) => tick("goal", g, mainRisk && goalRisk(g) === mainRisk.name)).join("")}</div>` : ""}</div>
+  <div class="card" role="group" aria-labelledby="t-risk"><div class="label" id="t-risk">Risks worked on</div> ${term("risk", `What is ${codeOr("risk", r)}?`)}<div class="choices">${r.risks.map((k) => tick("risk", k.name, k === mainRisk)).join("")}</div>
+    ${goals.length ? `<div class="label">Support plan goals worked on</div> ${term("plan", `What is ${codeOr("plan", r)}?`)}<div class="choices">${goals.map((g) => tick("goal", g, mainRisk && goalRisk(g) === mainRisk.name)).join("")}</div>` : ""}</div>
   ${part("sum", "did", "What you did", `What you did together, step by step: actions, referrals, applications, reference numbers. At least ${SESSION_RULES.minWordsDid} words; Elaborate helps, but only with what you typed.`, tapChips("sum", DID_CHIPS))}
   <div class="card"><h2>Time on each part</h2><div class="muted">How long you spent on each activity, e.g. 30 minutes on the budget, 15 minutes calling the GP.</div>
     ${[0, 1, 2].map((k) => `<div class="time-row"><label class="sr" for="ta${k}">Activity ${k + 1}</label><input id="ta${k}" placeholder="Activity ${k + 1}"><label class="sr" for="tm${k}">Minutes</label><select id="tm${k}"><option value="">Minutes</option>${[5, 10, 15, 20, 30, 45, 60, 90].map((m) => `<option value="${m}">${m} min</option>`).join("")}</select></div>`).join("")}</div>
@@ -1228,7 +1237,8 @@ async function settingsPage() {
     <div class="row"><button type="button" class="btn ghost" id="pw-change">Change password</button><button type="button" class="btn ghost" id="sign-out">Sign out</button></div></div>
   <div class="card"><h2>Your photo</h2><div class="muted">Shown next to your name in this app. Cropped to a square in your browser; location data is removed.</div><div id="me-photo"></div></div>
   <div class="card"><h2>Appearance</h2><div class="muted">Dark mode is easier on the eyes at night. Saved in this browser straight away.</div>
-    <div class="seg" role="group" aria-label="Theme">${[["light", "Light", "sun"], ["dark", "Dark", "moon"], ["", "Match device", "device"]].map(([k, l, i]) => `<button type="button" data-theme-pick="${k}" aria-pressed="${theme() === k}">${icon(i, 20)} ${l}</button>`).join("")}</div></div>`;
+    <div class="seg" role="group" aria-label="Theme">${[["light", "Light", "sun"], ["dark", "Dark", "moon"], ["", "Match device", "device"]].map(([k, l, i]) => `<button type="button" data-theme-pick="${k}" aria-pressed="${theme() === k}">${icon(i, 20)} ${l}</button>`).join("")}</div></div>
+  <div id="form-codes"></div>`;
   const face = staffPhotoUrl(u.name) ? `<img class="avatar xxl" src="${staffPhotoUrl(u.name)}" alt="${esc(u.name)}">` : `<span class="avatar xxl">${esc(initials(u.name))}</span>`;
   photoPicker(app.querySelector("#me-photo"), face, { path: "/api/staff-photo", body: {}, consent: false, current: staffPhotoUrl(u.name), done: () => dispatchEvent(new HashChangeEvent("hashchange")) });
   app.querySelectorAll("[data-theme-pick]").forEach((b) => (b.onclick = () => {
@@ -1237,6 +1247,7 @@ async function settingsPage() {
   }));
   app.querySelector("#sign-out").onclick = signOut;
   app.querySelector("#pw-change").onclick = () => passwordPage(app);
+  formCodesCard(app.querySelector("#form-codes"), { api, toast, user });
 }
 
 // ---------- Files: Drive-style browser across all residents (see files.js) ----------

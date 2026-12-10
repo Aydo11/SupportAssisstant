@@ -96,7 +96,7 @@ const ids = async (who) => (await call(who, "/api/residents")).json.map((r) => r
 const NAMES = ["Alex Sample", "Sam Example", "Robin Placeholder"];
 
 test("server: a worker gets only their own tenants and cannot fetch another worker's tenant", async () => {
-  assert.deepEqual(await ids("jo.bloggs"), ["alex", "robin"]);
+  assert.deepEqual(await ids("jo.bloggs"), ["alex", "kit", "robin"]);
   assert.equal((await call("jo.bloggs", "/api/residents?open=sam")).status, 403);
   const ask = await call("jo.bloggs", "/api/ask", { id: "sam", question: "How is Sam?" });
   assert.equal(ask.status, 403);
@@ -106,7 +106,7 @@ test("server: a worker gets only their own tenants and cannot fetch another work
 });
 
 test("server: a manager sees their team, not another team", async () => {
-  assert.deepEqual(await ids("sam.patel"), ["alex", "robin"]); // Jo Bloggs reports to Sam Patel; Tom Hart (sam's key worker) does not
+  assert.deepEqual(await ids("sam.patel"), ["alex", "kit", "robin"]); // Jo Bloggs (Alex, Kit, Robin) reports to Sam Patel; Tom Hart (sam's key worker) does not
   assert.equal((await call("sam.patel", "/api/residents?open=sam")).status, 403);
   assert.deepEqual((await call("sam.patel", "/api/staff")).json.staff.map((s) => s.name).sort(), ["Jo Bloggs", "Sam Patel"]);
   assert.equal((await call("sam.patel", "/api/worker?w=Tom%20Hart")).status, 403);
@@ -126,7 +126,7 @@ test("server: a managing agent sees only tenants in their properties, with no no
 });
 
 test("server: the auditor reads every file, sets audit tasks, and cannot write a note", async () => {
-  assert.deepEqual(await ids("priya.shah"), ["alex", "robin", "sam"]);
+  assert.deepEqual(await ids("priya.shah"), ["alex", "kit", "robin", "sam"]);
   const missed = await call("priya.shah", "/api/missed", { id: "alex", date: "2026-12-01", reason: "x" });
   assert.equal(missed.status, 403);
   assert.match(missed.json.error, /internal auditor/);
@@ -175,14 +175,14 @@ test("server: file downloads are scoped, and opening someone else's file is logg
 test("server: a worker picks up a teammate's tenant by starting a session, and loses the file when it is cancelled", async () => {
   // Put Tom Hart in Sam Patel's team: now Sam Patel sees sam, and Jo can pick sam up.
   assert.equal((await call("alex.reid", "/api/staff", { name: "Tom Hart", role: "worker", manager: "Sam Patel" })).status, 200);
-  assert.deepEqual(await ids("sam.patel"), ["alex", "robin", "sam"]);
+  assert.deepEqual(await ids("sam.patel"), ["alex", "kit", "robin", "sam"]);
   const pick = (await call("jo.bloggs", "/api/pickup")).json;
   assert.deepEqual(pick.map((x) => x.id), ["sam"]);
   assert.deepEqual(Object.keys(pick[0]).sort(), ["id", "name", "room", "worker"]); // names and rooms only until picked up
   assert.equal((await call("jo.bloggs", "/api/start", { id: "sam", worker: "Someone Else" })).json.worker, "Jo Bloggs");
-  assert.deepEqual(await ids("jo.bloggs"), ["alex", "robin", "sam"]);
+  assert.deepEqual(await ids("jo.bloggs"), ["alex", "kit", "robin", "sam"]);
   assert.equal((await call("jo.bloggs", "/api/cancel-session", { id: "sam", by: "x", reason: "Picked up by mistake" })).status, 200);
-  assert.deepEqual(await ids("jo.bloggs"), ["alex", "robin"]);
+  assert.deepEqual(await ids("jo.bloggs"), ["alex", "kit", "robin"]);
   assert.ok((await call("priya.shah", "/api/access-log")).json.some((e) => e.who === "Jo Bloggs" && e.residentId === "sam" && /start/.test(e.what)));
 });
 

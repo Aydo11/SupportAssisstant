@@ -1,10 +1,11 @@
 // Journey map: the weekly plan as a winding path over a calm landscape. Plain SVG, CSS and Web Animations.
-// Staff view shows trails per SD-9 risk, overdue "catch up" stops and the journey scale.
+// Staff view shows trails per risk on the risk assessment, overdue "catch up" stops and the journey scale.
 // Resident view ("My journey"): plain words, large text, no risk scores, no staff notes.
 
 import { plans, planWeek, stayLength } from "./stay.js";
 import { sessions, openItems } from "./timeline.js";
 import { battery } from "./plan.js";
+import { codeFor } from "./formtypes.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const DAY = 864e5;
@@ -115,7 +116,7 @@ export function renderJourney(el, r, { resident = false, onMilestone, photo = ""
   const here = !n ? 0 : nowIdx === -1 ? n : today < stops[0].from ? 0 : nowIdx + 1;
   const filled = curve(pts.slice(0, Math.max(1, Math.max(...stops.filter((s) => s.state === "done" || s.state === "talk").map((s) => s.i + 1), 0)) + 1));
 
-  // Trails: one per SD-9 risk, linked to stops by the risk's first word.
+  // Trails: one per risk on the risk assessment, linked to stops by the risk's first word.
   const risks = resident ? [] : [...r.risks].sort((a, b) => b.score - a.score).slice(0, TRAIL_COLOURS.length);
   const key = (name) => name.split(" ")[0].toLowerCase();
   const linked = (s, k) => `${s.risk} ${s.title}`.toLowerCase().includes(key(k.name));
@@ -133,7 +134,7 @@ export function renderJourney(el, r, { resident = false, onMilestone, photo = ""
     }
     return { ...pts[n + 1], at: n + 1 };
   };
-  const reviews = (until) => Array.from({ length: 40 }, (_, k) => [`${(k + 1) * 3}-month review${k ? "" : " (SD-12)"}`, addMonths(r.moveIn, (k + 1) * 3)]).filter(([, d]) => d <= until);
+  const reviews = (until) => Array.from({ length: 40 }, (_, k) => [`${(k + 1) * 3}-month review${k || !codeFor("review", r.formSet) ? "" : ` (${codeFor("review", r.formSet)})`}`, addMonths(r.moveIn, (k + 1) * 3)]).filter(([, d]) => d <= until);
   const marks = [...reviews(stops.at(-1)?.to ?? today), ...(r.deadline ? [["BCC deadline", r.deadline]] : [])].map(([label, date]) => ({ label, date, ...yFor(date) })).filter((m) => m.at > 0 && m.at < n + 1);
 
   // Calm landscape: hills, a river, trees and houses away from the path.
@@ -204,7 +205,7 @@ export function renderJourney(el, r, { resident = false, onMilestone, photo = ""
     ${scrubber()}
     <div class="stay-scroll map-scroll" hidden></div>
     <ol class="stop-list" hidden>${stops.map((s) => `<li><button class="stop-row ${s.state}" data-i="${s.i}"><b>${s.kind === "plan" ? esc(s.title) : `Week ${s.week}: ${esc(s.title)}`}</b><span>${esc(nice(s.from))} to ${esc(nice(s.to))} · ${esc(s.kind === "plan" ? planSub(s.plan) : (resident ? RESIDENT_WORDS : STATE_WORDS)[s.state])}</span></button></li>`).join("")}</ol>
-    ${risks.length ? `<div class="muted">Trails: each coloured line is one SD-9 need. Pick one to follow it and see its battery at each stop. Dots on a stop show which needs it works on.</div>` : ""}
+    ${risks.length ? `<div class="muted">Trails: each coloured line is one need from the risk assessment. Pick one to follow it and see its battery at each stop. Dots on a stop show which needs it works on.</div>` : ""}
     <div class="muted map-help"><span class="touch-only">Swipe to move around, pinch or double-tap to zoom, tap a stop to open it.</span><span class="mouse-only">Drag to move around, double-click to zoom. Arrow keys move between stops; Enter opens one.</span></div>
   </div>
   <div class="sheet" role="dialog" aria-modal="false" aria-labelledby="sheet-h" hidden></div>`;

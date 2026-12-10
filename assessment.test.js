@@ -20,7 +20,7 @@ test("finds each problem and blocks the wrong person", () => {
   const c = checkForms(bad, r, "2026-12-10");
   assert.equal(c.blocked, true);
   const text = c.problems.map((p) => p.text).join("\n");
-  for (const bit of ["not Alex Sample", "move-in as 2026-11-03", "No SD-11", "SD-9 is not signed", "SD-9 is not dated", "future", "copied", "Money is scored 7 but has no management plan", "Health has no score", "No goals"]) assert.match(text, new RegExp(bit));
+  for (const bit of ["not Alex Sample", "move-in as 2026-11-03", "No support plan \\(SD-11\\)", "Risk assessment \\(SD-9\\) is not signed", "Risk assessment \\(SD-9\\) is not dated", "future", "copied", "Money is scored 7 but has no management plan", "Health has no score", "No goals"]) assert.match(text, new RegExp(bit));
 });
 
 test("batteries and quarters", () => {

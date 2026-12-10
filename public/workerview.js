@@ -46,7 +46,7 @@ function chart(trend) {
 }
 
 const LATE_RULES = `<ul><li>Never edit, delete or backdate a record.</li><li>Every fix is a <b>LATE ENTRY</b>: dated today, with your name and the reason, added under the original note.</li><li>Write what happened, not what should have happened. Never record support that did not happen.</li><li>Quote the resident exactly, in their own words.</li></ul>`;
-const TEMPLATE = `<table class="tbl tpl"><tr><th>Session date and time</th><td></td></tr><tr><th>Where, and how (in person, phone, video)</th><td></td></tr><tr><th>SD-9 risks and support plan goals worked on</th><td></td></tr>
+const TEMPLATE = `<table class="tbl tpl"><tr><th>Session date and time</th><td></td></tr><tr><th>Where, and how (in person, phone, video)</th><td></td></tr><tr><th>Risks and support plan goals worked on</th><td></td></tr>
   <tr><th>What the resident said, in their own words</th><td style="height:60px"></td></tr><tr><th>What was done, and what changed</th><td style="height:60px"></td></tr><tr><th>Proof kept (name of the document or photo)</th><td></td></tr>
   <tr><th>Next step: what, who, by when</th><td></td></tr><tr><th>Signed by, date and time written</th><td></td></tr></table>`;
 
@@ -73,7 +73,7 @@ export async function workerPage({ app, api, fail }, raw) {
     ${a.residents.length ? `<tr><td><b>Worker</b></td><td><b>${a.avg}/20</b> average</td><td>${rag(a.rag)} worst</td><td></td></tr>` : ""}</table></div></div>
   <div class="card"><h2>Record-keeping</h2><div class="grid stats">${stat("Written on the day", pc(r.onDayPct), `${r.onDay} of ${r.total} notes`)}${stat("Written late", r.late, r.late ? `average ${r.avgLate} days late` : "")}${stat("Batch days", r.batchDays, "4+ notes on one day")}
     ${stat("Copied text", r.copied)}${stat("Talk only", r.talkOnly, `${pc(r.talkOnlyPct)} of ${r.sessions} sessions, no proof`)}${stat("No next step or date", r.noNextStep)}${stat("Overdue actions", r.overdue)}</div></div>
-  <div class="card"><h2>Risks</h2><div class="muted">SD-9 risks scored 5 or more with no session on them for 14 days or more.</div>
+  <div class="card"><h2>Risks</h2><div class="muted">Risks scored 5 or more with no session on them for 14 days or more.</div>
     ${a.risks.length ? `<div class="scroll"><table class="tbl"><tr><th>Resident</th><th>Risk</th><th>Score</th><th>Last session on it</th></tr>${a.risks.map((x) => `<tr><td><a href="#/residents/${x.rid}/sessions">${esc(x.rname)}</a></td><td>${esc(x.risk)}</td><td>${x.score}/10</td><td>${x.last ? `${esc(nice(x.last))} (${x.days} days)` : "Never"}</td></tr>`).join("")}</table></div>` : `<div class="muted">None.</div>`}</div>
   <div class="card no-print"><h2>Trend: last ${a.weeks} weeks</h2>${chart(a.trend)}</div>
   <div class="grid"><div class="card"><h2>What you're doing well</h2>${a.good.map((g) => `<div class="sev">${esc(g.text)}${g.evidence.length ? `<div class="muted">${g.evidence.map(ev).join(" · ")}</div>` : ""}</div>`).join("") || `<div class="muted">No notes in this period yet.</div>`}</div>
