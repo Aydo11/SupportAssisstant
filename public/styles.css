@@ -780,3 +780,9 @@ body.signed-out main#app{padding:0}
 .draft-status{font-size:13px;min-height:1.3em;margin:4px 2px 0;text-align:right}
 .draft-status[data-state="offline"],.draft-status[data-state="signin"]{color:var(--amber-ink);font-weight:600}
 .draft-card{border-left:4px solid var(--brand)}
+
+/* Record contact: big support-type buttons, one line each on what it is for */
+.type-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;margin-top:10px}
+.type-btn{display:flex;flex-direction:column;gap:4px;padding:14px 16px;min-height:64px;border:1px solid var(--line-strong);border-radius:12px;background:var(--card);color:var(--ink);text-decoration:none}
+.type-btn b{font-size:1.1rem}.type-btn span{color:var(--muted);font-size:.92rem}
+.type-btn:hover,.type-btn:focus-visible{border-color:var(--brand);background:var(--brand-soft)}
