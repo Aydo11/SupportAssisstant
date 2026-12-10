@@ -24,6 +24,12 @@ test("missingAreas: no action planned, no session in 2+ weeks, goals not tied to
   assert.equal(missingAreas(r, "2026-12-21").find((x) => x.name === "Money and rent").text, "Money and rent (7): no session in 3 weeks");
 });
 
+test("missingAreas: a session counts for every risk ticked in it, not only the first", () => {
+  const r = base();
+  r.notes.push({ id: "t-1", date: "2026-12-09", worker: "Jo", text: "Budget and checked in on mood.", risks: ["Money and rent", "Isolation"], proof: "receipt" });
+  assert.ok(!missingAreas(r, "2026-12-10").find((x) => x.name === "Isolation").why.some((w) => /session/.test(w)));
+});
+
 test("actionOp: drop needs a reason; nothing is deleted, status comes from events", () => {
   const r = base();
   const a = actionOp(r, { op: "add", text: "Call the council", by: "Jo", due: "2026-12-12" }, "2026-12-10T10:00:00Z");

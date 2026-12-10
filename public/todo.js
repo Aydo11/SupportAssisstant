@@ -84,7 +84,8 @@ export function missingAreas(r, today) {
     ...(r.goals ?? []).filter((g) => !r.risks.some((k) => k.name === g.risk)).map((g) => ({ name: g.text, kind: "goal" }))];
   return areas.map((a) => {
     const ref = `area:${a.name}`, planned = open.some((x) => x.ref === ref) || (a.name === lastRisk && stillCarried);
-    const last = list.filter((s) => s.risk === a.name).map((s) => s.date).sort().at(-1), gap = last ? days(last, today) : null;
+    // Every risk ticked in the session counts, not just the first.
+    const last = list.filter((s) => (s.risks ?? [s.risk]).includes(a.name)).map((s) => s.date).sort().at(-1), gap = last ? days(last, today) : null;
     const why = [!planned && "no action planned", (gap === null || gap >= 14) && (gap === null ? "no session yet" : `no session in ${Math.floor(gap / 7)} weeks`)].filter(Boolean);
     return why.length ? { ...a, ref, why, text: `${a.name}${a.score != null ? ` (${a.score})` : ""}: ${why.join(", ")}` } : null;
   }).filter(Boolean);

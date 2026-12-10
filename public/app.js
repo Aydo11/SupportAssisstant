@@ -838,6 +838,7 @@ async function session(id, step = "q") {
   const lastLoc = r.notes.filter((n) => n.location).at(-1)?.location ?? "";
   app.innerHTML = `${flowBar(2, `#/prep/${id}`, id)}
   <section data-step="q" class="stack calm"><h1>Questions</h1><div class="muted">${esc(p.plannedOutcome)}</div>
+  ${sess.worker && sess.worker !== user().name ? `<div class="card warn"><div class="label">Picking up</div><div>${esc(sess.worker)} started this session ${esc(at(sess.startedAt))}. Anything they typed stays on their device, so ask them, or write only what you know. The note goes under the name you give at the end.</div></div>` : ""}
   <div class="card tip">${icon("info", 18)} <span><b>Talk instead of typing:</b> tap the microphone on your phone's keyboard and speak. A few words is enough; Elaborate turns them into full sentences later.</span></div>
   ${p.questions.map((q, i) => `<div class="card"><label for="q${i}">${i + 1}. ${esc(q.text)}</label><textarea id="q${i}" rows="4" class="big" placeholder="Short notes. Put ${esc(first)}'s exact words in quotes."></textarea>${elBtn(`q${i}`, "answer", q.text)}</div>`).join("")}
   <div class="cta"><button type="button" class="btn ghost" data-el-all="q">Elaborate all</button><a class="btn" href="#/session/${id}/write">Next: write it up</a></div></section>
@@ -922,6 +923,7 @@ async function session(id, step = "q") {
     }
     e.target.value = "";
     drawProof();
+    drawSecs(); // the upload finishes after the change event, so tick the Proof part off here
   };
   drawProof();
   app.querySelectorAll("[data-chip]").forEach((b) => (b.onclick = () => {
@@ -960,7 +962,7 @@ async function session(id, step = "q") {
         typed[field] ??= text;
         const added = (saved.aiAdded ??= {});
         added[field] = (added[field] ?? 0) + wordCount($(`#ea-${field}`).value) - wordCount(text); // words Elaborate added, for the audit
-        el.value = $(`#ea-${field}`).value.trim();
+        el.value = el.dataset.used = $(`#ea-${field}`).value.trim();
         el.dispatchEvent(new Event("input", { bubbles: true }));
         saved.store();
         out.innerHTML = `<div class="good">✓ Updated. Your short note is kept in the record.</div>`;
@@ -970,7 +972,7 @@ async function session(id, step = "q") {
   };
   app.querySelectorAll("[data-el]").forEach((b) => (b.onclick = () => elaborate(b)));
   app.querySelectorAll("[data-el-all]").forEach((b) => (b.onclick = async () => {
-    for (const x of app.querySelectorAll(`[data-step="${b.dataset.elAll}"] [data-el]`)) await elaborate(x);
+    for (const x of app.querySelectorAll(`[data-step="${b.dataset.elAll}"] [data-el]`)) if ($(`#${x.dataset.el}`).value.trim() !== $(`#${x.dataset.el}`).dataset.used) await elaborate(x); // skip parts already elaborated and kept as they are
   }));
   function gather() {
     const len = +v("#len") || 0;
@@ -987,7 +989,7 @@ async function session(id, step = "q") {
   }
   stepper(`session/${id}`, { q: [2, "Questions", `#/prep/${id}`], write: [3, "Write it up", `#/session/${id}`] }, step === "q" ? "q" : "write");
   const toStep = app.stepTo, openSec = (k) => { const d = $(`[data-sec="${k}"]`); if (!d) return; d.open = true; d.scrollIntoView({ block: "start" }); d.querySelector("summary").focus(); };
-  app.stepTo = (k) => { toStep(k === "q" ? "q" : "write"); openSec(k); };
+  app.stepTo = (k) => { toStep(!k || k === "q" ? "q" : "write"); openSec(k); }; // no step in the URL = Questions (Back from Write it up)
   // A gap: open that part and say what is missing there, where the worker is looking.
   const secAlert = (k, msg) => {
     app.querySelectorAll(".sec .alert[role=alert]").forEach((x) => x.remove());
@@ -996,11 +998,11 @@ async function session(id, step = "q") {
   };
   // Each part ticks itself off from the same checklist the note is held to.
   const drawSecs = () => {
-    const list = complianceChecklist(gather()), done = [];
+    const b = gather(), list = complianceChecklist(b, b.nextSteps), done = [];
     for (const [k, keys] of Object.entries(SECS)) {
       const items = list.filter((x) => keys.includes(x.key)), needs = items.some((x) => x.required && !x.ok), all = items.every((x) => x.ok);
       const el = $(`[data-s="${k}"]`);
-      el.textContent = all ? "✓ Done" : needs ? "To do" : k === "proof" ? "Talk only" : k === "next" ? "Optional: tap Suggest" : "Done";
+      el.textContent = all ? "✓ Done" : needs ? "To do" : k === "proof" ? "Talk only" : k === "next" && !items.some((x) => x.key === "next" && x.ok) ? "Optional: tap Suggest" : "Done";
       el.className = `sec-s ${all || !needs ? "ok" : "todo"}`;
       if (!needs) done.push(k);
     }
@@ -1106,7 +1108,7 @@ async function check(id, step = "note") {
     <div class="row"><button type="button" class="btn ghost sm" id="sig-clear">Clear</button><input id="sig-name" aria-label="Name of the person signing" placeholder="Name (if not ${esc(r.name)})"></div>
     <details><summary>${esc(first(r))} did not sign</summary><label for="sig-why">Why not?</label><input id="sig-why" placeholder="e.g. Did not want to sign today"></details></div>
   <div class="card"><label class="check"><input type="checkbox" id="ok"><span>I have read this note and the summary. They are accurate and only say what happened.</span></label></div>
-  <div class="cta">${audit.rag === "RED" || (nsp && !waiting) ? `<a class="btn ghost" href="#/session/${id}/write">${audit.rag === "RED" ? "Go back and fix" : "Go back and add it"}</a>` : ""}<button class="btn" id="approve" disabled>${waiting ? "Accept or remove the suggestions first" : audit.rag === "RED" ? "RED notes cannot be approved" : nsp ? "Sort the point above first" : "Approve and sign"}</button></div></section>`;
+  <div class="cta">${waiting ? `<button type="button" class="btn ghost" id="to-sug">Show the suggestions</button>` : ""}${audit.rag === "RED" || (nsp && !waiting) ? `<a class="btn ghost" href="#/session/${id}/write">${audit.rag === "RED" ? "Go back and fix" : "Go back and add it"}</a>` : ""}<button class="btn" id="approve" disabled>${waiting ? "Accept or remove the suggestions first" : audit.rag === "RED" ? "RED notes cannot be approved" : nsp ? "Sort the point above first" : "Approve and sign"}</button></div></section>`;
   stepper(`check/${id}`, { note: [4, "Check and sign", `#/session/${id}/write`] }, step);
   noteFlags(app, r, residents, () => check(id, "note"));
   wirePickers(app);
@@ -1123,11 +1125,13 @@ async function check(id, step = "note") {
   pad.onpointerup = pad.onpointercancel = () => (last = null);
   app.querySelector("#sig-clear").onclick = () => { pen.clearRect(0, 0, pad.width, pad.height); inked = false; };
   const tenantSig = () => ({ image: inked ? pad.toDataURL("image/png") : "", name: app.querySelector("#sig-name").value.trim(), reason: app.querySelector("#sig-why").value.trim() });
+  const toSug = app.querySelector("#to-sug");
+  if (toSug) toSug.onclick = () => { const c = app.querySelector(".suggest"); c.scrollIntoView({ block: "start" }); c.querySelector("input")?.focus({ preventScroll: true }); };
   const ok = app.querySelector("#ok"), btn = app.querySelector("#approve");
   ok.onchange = () => (btn.disabled = !ok.checked || audit.rag === "RED" || !!nsp);
   btn.onclick = async () => {
     try {
-      const { crmSummary, rms } = await api("/api/approve", { id, signedBy: sessionStorage.getItem("draftWorker") || r.worker, tenantSig: tenantSig() });
+      const { crmSummary, rms } = await api("/api/approve", { id, signedBy: sessionStorage.getItem("draftWorker") || user().name, tenantSig: tenantSig() });
       sessionStorage.removeItem(`sess-${id}`);
       app.dataset.view = "";
       app.innerHTML = `<div class="card done-card"><svg class="done-tick" width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" pathLength="1"/><path d="M7 12.5l3.2 3L17 9" pathLength="1"/></svg><h2 tabindex="-1">Note saved</h2><div class="muted">The next session's questions will be built from this note, for any worker.</div><div style="width:100%;text-align:left"><div class="label">Summary for the CRM</div><textarea id="crm" rows="6">${esc(crmSummary || "")}</textarea></div><div class="actions" style="width:100%"><button class="btn" id="copy">Copy summary</button><a class="btn ghost" href="#/residents/${id}/sessions">See all notes</a></div></div>${rmsCard(rms)}`;
