@@ -19,18 +19,72 @@ function busy(title, lines) {
 }
 function fail(e) { app.insertAdjacentHTML("afterbegin", `<div class="alert" role="alert">${esc(e.message)}</div>`); }
 
+const nice = (d) => new Date(d).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+const first = (r) => r.name.split(" ")[0];
+const btn = (href, text, ghost) => `<a class="btn${ghost ? " ghost" : ""}" href="${href}">${esc(text)}</a>`;
+const back = (r) => `<a class="back no-print" href="#/person/${r.id}">← ${esc(r.name)}</a>`;
+const rag = (x, extra = "") => (x ? `<span class="pill ${x}">${x}${extra}</span>` : "");
+const empty = (text, action = "") => `<div class="card empty"><div class="muted">${esc(text)}</div>${action}</div>`;
+const nextStep = (n) => n.text.match(/Next step:?\s*(.*)$/i)?.[1] ?? "";
+const nextAction = (r) => (r.roadmap ? btn(`#/prep/${r.id}`, "Get ready for session") : btn(`#/roadmap/${r.id}`, "Build roadmap"));
+const chips = (r) => {
+  const last = r.notes.at(-1);
+  return `<div class="chips"><span class="pill soft">Week ${r.weeksIn}</span>
+    ${last ? `<span class="pill soft">Last note ${esc(nice(last.date))}</span>` : `<span class="pill RED">No notes</span>`}
+    ${r.roadmap ? `<span class="pill soft">Roadmap ready</span>` : `<span class="pill AMBER">No roadmap</span>`}
+    ${r.audit ? rag(r.audit.rag, ` audit ${r.audit.total}/20`) : ""}</div>`;
+};
+
 // ---------- Today ----------
 async function today() {
   await load();
-  app.innerHTML = `<h1>Today</h1><div class="muted">${residents.length} residents</div><div class="grid">${residents.map((r, i) => `
-  <div class="card" style="animation-delay:${i * 70}ms">
-    <div class="row between"><div class="row"><div class="avatar">${esc(initials(r.name))}</div><div><h3>${esc(r.name)}, ${r.age}</h3><div class="muted">${esc(r.room)} · week ${r.weeksIn} · ${esc(r.worker)}</div></div></div>
-    ${r.notes.at(-1) ? `<span class="pill ${r.notes.at(-1).rag}">Last note ${r.notes.at(-1).rag}</span>` : ""}</div>
-    <div>${esc(r.summary)}</div>
-    ${r.roadmap ? `<a class="btn" href="#/prep/${r.id}" style="display:flex;align-items:center;justify-content:center;text-decoration:none">Get ready for session</a><a href="#/roadmap/${r.id}">View roadmap</a>`
-      : `<a class="btn ghost" href="#/roadmap/${r.id}" style="display:flex;align-items:center;justify-content:center;text-decoration:none">Build roadmap</a>`}
-    <a href="#/audit/${r.id}">Support audit${r.audit ? ` (${r.audit.rag} ${r.audit.total}/20)` : ""}</a>
-  </div>`).join("")}</div>`;
+  app.innerHTML = `<div><h1>Today</h1><div class="muted">${esc(nice(Date.now()))} · ${residents.length} residents</div></div><div class="grid">${residents.map((r, i) => {
+    const last = r.notes.at(-1);
+    return `<div class="card person" style="animation-delay:${i * 70}ms">
+    <a class="row who" href="#/person/${r.id}"><div class="avatar">${esc(initials(r.name))}</div><div><h3>${esc(r.name)}, ${r.age}</h3><div class="muted">${esc(r.room)} · ${esc(r.worker)}</div></div></a>
+    ${chips(r)}
+    ${last && nextStep(last) ? `<div class="next"><div class="label">Next step from last note</div>${esc(nextStep(last))}</div>` : `<div class="muted">${esc(r.summary)}</div>`}
+    <div class="actions">${nextAction(r)}${btn(`#/person/${r.id}`, "Profile", true)}</div>
+  </div>`;
+  }).join("")}</div>`;
+}
+
+// ---------- Profile ----------
+const TABS = { overview: "Overview", notes: "Notes", roadmap: "Roadmap", proofs: "Proofs", audit: "Audit" };
+const level = (s) => (s >= 7 ? "hi" : s >= 5 ? "mid" : "lo");
+const weeksList = (r) => `${r.roadmap.gaps.length ? `<div class="card warn"><div class="label">To check with your manager</div>${r.roadmap.gaps.map((g) => `<div>${esc(g)}</div>`).join("")}</div>` : ""}
+  ${r.roadmap.weeks.map((w, i) => `<div class="card week" style="animation-delay:${i * 60}ms"><div class="n">${w.week}</div><div><h3>${esc(w.title)}</h3><div><b>Outcome:</b> ${esc(w.outcome)}</div><div class="muted">${esc(w.risk)} · Proof: ${esc(w.proof)}</div></div></div>`).join("")}
+  <div class="muted">Suggestions to agree with ${esc(first(r))}. Check against the original risk assessment.</div>`;
+const PANELS = {
+  overview: (r) => `<div class="grid">
+    <div class="card"><h2>About</h2><dl class="dl">
+      <dt>Moved in</dt><dd>${esc(nice(r.moveIn))} (week ${r.weeksIn})</dd><dt>Key worker</dt><dd>${esc(r.worker)}</dd>
+      <dt>Referral</dt><dd>${esc(r.tenancy?.referral ?? "Not on file")}</dd><dt>Licence signed</dt><dd>${r.tenancy?.licenceSigned ? esc(nice(r.tenancy.licenceSigned)) : "<b>Not on file</b>"}</dd>
+      <dt>HB claim</dt><dd>${r.hbClaim ? `${esc(r.hbClaim.name)}, from ${esc(nice(r.hbClaim.from))}` : "<b>Not on file</b>"}</dd><dt>Preferences</dt><dd>${esc(r.preferences)}</dd></dl></div>
+    <div class="card"><h2>Risks (SD-9)</h2>${r.risks.map((k) => `<div><div class="row between"><span>${esc(k.name)}</span><b>${k.score}/10</b></div><div class="meter ${level(k.score)}"><div style="width:${k.score * 10}%"></div></div>
+      <div class="muted">${k.plan ? `Plan agreed ${esc(nice(k.plan))}` : k.score >= 5 ? `<b class="bad">No risk management plan</b>` : "No plan"}</div></div>`).join("")}</div></div>
+    <div class="card"><h2>Background and goals</h2><div>${esc(r.summary)}</div><div class="label">Support plan</div><div>${esc(r.documents.plan)}</div><div class="label">Needs assessment</div><div class="muted">${esc(r.documents.needs)}</div></div>`,
+  notes: (r) => (r.notes.length ? [...r.notes].reverse().map((n, i) => `<div class="card" style="animation-delay:${i * 50}ms"><div class="row between"><div><b>${esc(nice(n.date))}</b> · ${esc(n.worker)}</div>
+    <div class="row">${n.aiAssisted ? `<span class="pill soft">AI-assisted, signed</span>` : ""}${n.created && n.created !== n.date ? `<span class="pill AMBER">Written ${esc(nice(n.created))}</span>` : ""}${rag(n.rag, n.score != null ? ` ${n.score}/20` : "")}</div></div>
+    <div>${esc(n.text)}</div></div>`).join("") : empty("No notes yet.")),
+  roadmap: (r) => (r.roadmap ? weeksList(r) : empty("No roadmap yet.", btn(`#/roadmap/${r.id}`, "Build roadmap"))),
+  proofs: (r) => `<div class="card">${r.proofs.length ? `<table class="tbl"><tr><th>Date</th><th>File</th><th>Risk</th></tr>${r.proofs.map((p) => `<tr><td>${esc(nice(p.date))}</td><td>${esc(p.name)}</td><td>${esc(p.risk || "Not linked")}</td></tr>`).join("")}</table>` : `<div class="muted">No proof on file.</div>`}
+    <div class="muted">Uploading proof is not built yet.</div></div>`,
+  audit: (r) => (r.audit ? `<div class="card banner ${r.audit.rag}"><div class="row between"><div class="label">Last audit · ${esc(nice(r.audit.today))}</div><div class="row"><div class="big">${r.audit.total}<span class="muted">/20</span></div>${rag(r.audit.rag)}</div></div>
+    ${r.audit.autoRed.length ? `<div class="alert">Automatic RED: ${r.audit.autoRed.map(esc).join(" ")}</div>` : ""}<div>${esc(r.audit.summary)}</div>
+    <div class="muted">${r.audit.actions.length} actions · ${r.audit.flags.length} flags · ${r.audit.gaps.reduce((s, g) => s + g.weeks, 0)} weeks with no note</div>${btn(`#/audit/${r.id}`, "Open full audit")}</div>`
+    : empty("This file has not been audited yet.", btn(`#/audit/${r.id}`, "Run audit"))),
+};
+
+async function person(id, tab) {
+  await load();
+  const r = find(id);
+  if (!r) return (location.hash = "#/");
+  if (!TABS[tab]) tab = "overview";
+  app.innerHTML = `<div class="card profile"><div class="row between"><div class="row"><div class="avatar lg">${esc(initials(r.name))}</div><div><h1>${esc(r.name)}</h1><div class="muted">${r.age} · ${esc(r.room)}</div></div></div>
+    <div class="actions">${nextAction(r)}</div></div>${chips(r)}</div>
+  <nav class="tabs" aria-label="${esc(first(r))}'s file">${Object.entries(TABS).map(([k, label]) => `<a href="#/person/${id}/${k}"${k === tab ? ' aria-current="page"' : ""}>${label}${k === "notes" ? ` <span class="count">${r.notes.length}</span>` : ""}</a>`).join("")}</nav>
+  ${PANELS[tab](r)}`;
 }
 
 // ---------- Roadmap ----------
@@ -39,7 +93,7 @@ async function roadmap(id) {
   const r = find(id);
   if (!r.roadmap) {
     let weeks = 12;
-    app.innerHTML = `<h1>${esc(r.name)}: build roadmap</h1><div class="card"><div class="muted">Uses the needs assessment, risk assessment and support plan on file. Highest risks come first.</div>
+    app.innerHTML = `${back(r)}<h1>Build roadmap</h1><div class="card"><div class="muted">Uses the needs assessment, risk assessment and support plan on file. Highest risks come first.</div>
       <div class="seg" role="group" aria-label="Plan length">${[4, 8, 12].map((n) => `<button data-n="${n}" aria-pressed="${n === 12}">${n} weeks</button>`).join("")}</div>
       <button class="btn" id="go">Build roadmap</button></div>`;
     app.querySelectorAll(".seg button").forEach((b) => (b.onclick = () => { weeks = +b.dataset.n; app.querySelectorAll(".seg button").forEach((x) => x.setAttribute("aria-pressed", x === b)); }));
@@ -49,11 +103,7 @@ async function roadmap(id) {
     };
     return;
   }
-  const { weeks, gaps } = r.roadmap;
-  app.innerHTML = `<div class="row between"><h1>${esc(r.name)}: roadmap</h1><a href="#/prep/${id}" class="btn" style="display:flex;align-items:center;text-decoration:none">Get ready</a></div>
-  ${gaps.length ? `<div class="card" style="background:#fdf0e1;border-color:#f3d9b6"><div class="label" style="color:#6b3a00">To check with your manager</div>${gaps.map((g) => `<div>${esc(g)}</div>`).join("")}</div>` : ""}
-  ${weeks.map((w, i) => `<div class="card week" style="animation-delay:${i * 60}ms"><div class="n">${w.week}</div><div><h3>${esc(w.title)}</h3><div><b>Outcome:</b> ${esc(w.outcome)}</div><div class="muted">${esc(w.risk)} · Proof: ${esc(w.proof)}</div></div></div>`).join("")}
-  <div class="muted">Suggestions to agree with ${esc(r.name.split(" ")[0])}. Check against the original risk assessment.</div>`;
+  app.innerHTML = `${back(r)}<div class="row between"><h1>Roadmap</h1>${btn(`#/prep/${id}`, "Get ready")}</div>${weeksList(r)}`;
 }
 
 // ---------- Get ready ----------
@@ -66,12 +116,12 @@ async function prep(id) {
   }
   const p = r.prep;
   const list = (items, key) => items.map((x, i) => `<label class="check"><input type="checkbox" data-k="${key}${i}"><span><b>${esc(x.title)}</b><br><span class="muted">${esc(x.why)}</span></span></label>`).join("");
-  app.innerHTML = `<h1>${esc(r.name)}: get ready</h1>
-  <div class="card"><div class="row"><span class="pill">Main: ${esc(p.mainFocus)}</span>${p.checkIns.map((c) => `<span class="pill" style="background:#eef1f0;color:#2f3b38">Check-in: ${esc(c)}</span>`).join("")}</div>
+  app.innerHTML = `${back(r)}<h1>Get ready</h1>
+  <div class="card"><div class="chips"><span class="pill">Main: ${esc(p.mainFocus)}</span>${p.checkIns.map((c) => `<span class="pill soft">Check-in: ${esc(c)}</span>`).join("")}</div>
     <div><b>Planned outcome:</b> ${esc(p.plannedOutcome)}</div><div class="muted"><b>Why this focus:</b> ${esc(p.whyThisFocus)}</div><div class="muted"><b>Where now:</b> ${esc(p.whereNow)}</div></div>
-  <div class="seg" role="tablist">${["Before", "What to bring", "After"].map((t, i) => `<button data-t="${i}" aria-pressed="${i === 0}">${t}</button>`).join("")}</div>
+  <div class="seg" role="group" aria-label="Checklists">${[["Before", p.before], ["What to bring", p.bring], ["After", p.after]].map(([t, items], i) => `<button data-t="${i}" aria-pressed="${i === 0}">${t} <span class="count">${items.length}</span></button>`).join("")}</div>
   <div class="card" data-p="0">${list(p.before, "b")}</div><div class="card" data-p="1" hidden>${list(p.bring, "w")}</div><div class="card" data-p="2" hidden>${list(p.after, "a")}</div>
-  <a class="btn" href="#/session/${id}" style="display:flex;align-items:center;justify-content:center;text-decoration:none">Start session</a>`;
+  ${btn(`#/session/${id}`, "Start session")}`;
   app.querySelectorAll(".seg button").forEach((b) => (b.onclick = () => {
     app.querySelectorAll(".seg button").forEach((x) => x.setAttribute("aria-pressed", x === b));
     app.querySelectorAll("[data-p]").forEach((c) => (c.hidden = c.dataset.p !== b.dataset.t));
@@ -84,7 +134,7 @@ async function session(id) {
   const r = find(id), p = r.prep;
   if (!p) return (location.hash = `#/prep/${id}`);
   const first = r.name.split(" ")[0];
-  app.innerHTML = `<h1>${esc(first)}: session</h1><div class="muted">${esc(p.plannedOutcome)}</div>
+  app.innerHTML = `${back(r)}<h1>Session</h1><div class="muted">${esc(p.plannedOutcome)}</div>
   <div class="label">${esc(first)}'s answers</div>
   ${p.questions.map((q, i) => `<div class="card"><label for="q${i}">${i + 1}. ${esc(q.text)}</label><span class="muted">${esc(q.forRisk)}</span><textarea id="q${i}" rows="2" placeholder="Type what ${esc(first)} said. Put their exact words in quotes."></textarea></div>`).join("")}
   <div class="label">What you did</div>
@@ -109,7 +159,7 @@ async function check(id) {
   const r = find(id), d = r.draft;
   if (!d) return (location.hash = "#/");
   const { note, audit } = d;
-  app.innerHTML = `<h1>Check your note</h1>
+  app.innerHTML = `${back(r)}<h1>Check your note</h1>
   ${note.safeguardingFlag ? `<div class="alert" role="alert">Safeguarding: ${esc(note.safeguardingMessage)}</div>` : ""}
   <div class="card"><div class="row between"><div class="row"><div class="big">${audit.total}<span class="muted">/20</span></div><span class="pill ${audit.rag}">${audit.rag}</span></div></div>
     ${audit.fixBeforeApproval.length ? `<div class="label">Fix before approval</div>${audit.fixBeforeApproval.map((f) => `<div>• ${esc(f)}</div>`).join("")}` : "<div>Ready to approve.</div>"}
@@ -126,16 +176,17 @@ async function check(id) {
   btn.onclick = async () => {
     try {
       const { crmSummary } = await api("/api/approve", { id, signedBy: sessionStorage.getItem("draftWorker") || r.worker });
-      app.innerHTML = `<div class="card" style="align-items:center;text-align:center"><svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#1f7a4d" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M7 12.5l3.2 3L17 9"/></svg><h2>Note saved</h2><div class="muted">The next session's questions will be built from this note, for any worker.</div><div style="width:100%;text-align:left"><div class="label">Summary for the CRM</div><textarea id="crm" rows="6" style="width:100%;font:inherit;padding:10px;border-radius:10px;border:1px solid #d0d7d4">${esc(crmSummary || "")}</textarea></div><button class="btn" id="copy">Copy summary</button><a class="btn" href="#/" style="display:flex;align-items:center;text-decoration:none">Back to today</a></div>`;
-      const copy = app.querySelector("#copy");
-      copy.onclick = async () => { await navigator.clipboard.writeText(app.querySelector("#crm").value); copy.textContent = "Copied"; };
+      app.innerHTML = `<div class="card" style="align-items:center;text-align:center"><svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#1f7a4d" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M7 12.5l3.2 3L17 9"/></svg><h2>Note saved</h2><div class="muted">The next session's questions will be built from this note, for any worker.</div><div style="width:100%;text-align:left"><div class="label">Summary for the CRM</div><textarea id="crm" rows="6" style="width:100%;font:inherit;padding:10px;border-radius:10px;border:1px solid #d0d7d4">${esc(crmSummary || "")}</textarea></div><div class="actions" style="width:100%"><button class="btn" id="copy">Copy summary</button><a class="btn ghost" href="#/person/${id}/notes">See all notes</a></div></div>`;
+      const copy = app.querySelector("#copy"), box = app.querySelector("#crm");
+      copy.onclick = async () => {
+        try { await navigator.clipboard.writeText(box.value); copy.textContent = "Copied"; } catch { box.select(); copy.textContent = "Selected: press Ctrl+C"; }
+      };
     } catch (e) { fail(e); }
   };
 }
 
 // ---------- Support audit (whole file, printable) ----------
 const AREAS = { riskAssessed: "Risk assessed", personCentred: "Person-centred", supportDelivered: "Support delivered", outcomeBased: "Outcome-based", honestRecords: "Honest records" };
-const nice = (d) => new Date(d).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
 
 async function audit(id) {
   await load();
@@ -153,7 +204,7 @@ async function audit(id) {
   const actions = ["worker", "manager"].flatMap((who) => a.actions.filter((x) => x.who === who).sort((x, y) => x.due.localeCompare(y.due)));
   const title = `${r.name} - ${a.worker} - Support Audit - ${a.rag} - ${a.today}`;
   const sign = (who) => `<div class="sign"><div class="label">${who}</div><div>Name</div><div>Signature</div><div>Date</div></div>`;
-  app.innerHTML = `<div class="row between no-print"><a href="#/">Back to today</a><div class="row"><button class="btn ghost" id="run">Run again</button><button class="btn" id="pdf">Save as PDF</button></div></div>
+  app.innerHTML = `<div class="row between no-print">${back(r)}<div class="row"><button class="btn ghost" id="run">Run again</button><button class="btn" id="pdf">Save as PDF</button></div></div>
   <div class="card banner ${a.rag}"><div class="row between"><div><div class="label">Support audit · ${esc(nice(a.today))}</div><h1>${esc(r.name)}</h1><div class="muted">${esc(r.room)} · worker ${esc(a.worker)} · moved in ${esc(nice(a.moveIn))}</div></div>
     <div class="row"><div class="big">${a.total}<span class="muted">/20</span></div><span class="pill ${a.rag}">${a.rag}</span></div></div>
     ${a.autoRed.length ? `<div class="alert">Automatic RED: ${a.autoRed.map(esc).join(" ")}</div>` : ""}
@@ -181,22 +232,27 @@ async function audit(id) {
 // ---------- Dashboard ----------
 async function dashboard() {
   const d = await api("/api/dashboard");
-  const total = d.notes || 1, w = (n) => `${(n / total) * 100}%`;
+  const scored = d.rag.GREEN + d.rag.AMBER + d.rag.RED, w = (n) => `${(n / (scored || 1)) * 100}%`;
+  const red = d.people.filter((p) => p.audit?.rag === "RED").length;
+  const stat = (label, value, sub = "") => `<div class="card stat"><div class="muted">${label}</div><div class="big">${value}</div>${sub ? `<div class="muted">${esc(sub)}</div>` : ""}</div>`;
   app.innerHTML = `<h1>Dashboard</h1>
-  <div class="grid"><div class="card"><div class="muted">Residents</div><div class="big">${d.residents}</div></div>
-    <div class="card"><div class="muted">Notes approved</div><div class="big">${d.notes}</div></div>
-    <div class="card"><div class="muted">No roadmap yet</div><div class="big">${d.noRoadmap.length}</div><div class="muted">${esc(d.noRoadmap.join(", "))}</div></div></div>
-  <div class="card"><h2>Note quality</h2><div class="row muted"><span class="pill GREEN">GREEN ${d.rag.GREEN}</span><span class="pill AMBER">AMBER ${d.rag.AMBER}</span><span class="pill RED">RED ${d.rag.RED}</span></div>
+  <div class="grid stats">${stat("Residents", d.residents)}${stat("Notes on file", d.notes)}${stat("No roadmap yet", d.noRoadmap.length, d.noRoadmap.join(", "))}${stat("Files audited RED", red)}</div>
+  <div class="card"><h2>Residents</h2><div class="scroll"><table class="tbl"><tr><th>Resident</th><th>Worker</th><th>Week</th><th>Notes</th><th>Last note</th><th>Roadmap</th><th>Audit</th></tr>
+    ${d.people.map((p) => `<tr><td><a href="#/person/${p.id}">${esc(p.name)}</a></td><td>${esc(p.worker)}</td><td>${p.weeksIn}</td><td>${p.notes}</td><td>${p.lastNote ? esc(nice(p.lastNote)) : "<b>None</b>"}</td><td>${p.roadmap ? "Ready" : "<b>None</b>"}</td><td>${p.audit ? rag(p.audit.rag, ` ${p.audit.total}/20`) : `<a href="#/audit/${p.id}">Run audit</a>`}</td></tr>`).join("")}</table></div></div>
+  <div class="card"><h2>Note quality</h2><div class="muted">Notes written in the app are scored when they are signed. ${scored} of ${d.notes} notes are scored.</div>
+    <div class="chips">${rag("GREEN", ` ${d.rag.GREEN}`)}${rag("AMBER", ` ${d.rag.AMBER}`)}${rag("RED", ` ${d.rag.RED}`)}</div>
     <div class="ragbar"><div style="width:0;background:#2f9e64" data-w="${w(d.rag.GREEN)}"></div><div style="width:0;background:#e8a33d" data-w="${w(d.rag.AMBER)}"></div><div style="width:0;background:#d64535" data-w="${w(d.rag.RED)}"></div></div></div>
-  <div class="card"><h2>Recent notes</h2>${d.recent.length ? d.recent.map((n) => `<div class="row between" style="border-top:1px solid var(--line);padding-top:8px"><div><b>${esc(n.resident)}</b> · ${esc(n.date)} · ${esc(n.worker)}</div><span class="pill ${n.rag}">${n.rag} ${n.score}/20</span></div>`).join("") : `<div class="muted">No notes yet.</div>`}</div>`;
+  <div class="card"><h2>Recent notes</h2>${d.recent.length ? d.recent.map((n) => `<a class="line" href="#/person/${n.id}/notes"><div class="row between"><div><b>${esc(n.resident)}</b> · ${esc(nice(n.date))} · ${esc(n.worker)}</div>${rag(n.rag, n.score != null ? ` ${n.score}/20` : "")}</div><div class="muted clamp">${esc(n.text)}</div></a>`).join("") : `<div class="muted">No notes yet.</div>`}</div>`;
   requestAnimationFrame(() => app.querySelectorAll("[data-w]").forEach((el) => (el.style.width = el.dataset.w)));
 }
 
 // ---------- Router ----------
 async function route() {
-  const [, page, id] = location.hash.split("/");
+  const [, page, id, tab] = location.hash.split("/");
+  document.querySelectorAll(".top nav a").forEach((a) => a.toggleAttribute("aria-current", a.getAttribute("href") === `#/${page === "dashboard" ? "dashboard" : ""}`));
   try {
-    if (page === "roadmap") await roadmap(id);
+    if (page === "person") await person(id, tab);
+    else if (page === "roadmap") await roadmap(id);
     else if (page === "prep") await prep(id);
     else if (page === "session") await session(id);
     else if (page === "check") await check(id);

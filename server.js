@@ -29,7 +29,7 @@ LAST NOTES:\n${notes || "none"}`;
 };
 
 const routes = {
-  "GET /api/residents": () => residents.map((r) => ({ ...r, documents: undefined, weeksIn: weeksIn(r), ...state(r.id) })),
+  "GET /api/residents": () => residents.map((r) => ({ ...r, weeksIn: weeksIn(r), ...state(r.id), notes: allNotes(r) })),
   "POST /api/plan": async (r, b) => {
     const weeks = [4, 8, 12].includes(b.weeks) ? b.weeks : 12;
     state(r.id).roadmap = await ask("PLAN", `${context(r)}\n\nBuild a ${weeks}-week roadmap.`);
@@ -84,13 +84,14 @@ CODE CHECKS:\n${JSON.stringify(checks)}`);
   },
   "GET /api/dashboard": () => {
     const rows = residents.map((r) => ({ r, s: state(r.id) }));
-    const notes = rows.flatMap(({ r, s }) => s.notes.map((n) => ({ ...n, resident: r.name })));
+    const notes = rows.flatMap(({ r }) => allNotes(r).map((n) => ({ ...n, resident: r.name, id: r.id }))).sort((a, b) => a.date.localeCompare(b.date));
     const count = (rag) => notes.filter((n) => n.rag === rag).length;
     return {
       residents: residents.length,
       notes: notes.length,
       rag: { GREEN: count("GREEN"), AMBER: count("AMBER"), RED: count("RED") },
       noRoadmap: rows.filter(({ s }) => !s.roadmap).map(({ r }) => r.name),
+      people: rows.map(({ r, s }) => ({ id: r.id, name: r.name, worker: r.worker, weeksIn: weeksIn(r), notes: allNotes(r).length, lastNote: allNotes(r).at(-1)?.date ?? null, roadmap: !!s.roadmap, audit: s.audit ? { rag: s.audit.rag, total: s.audit.total } : null })),
       recent: notes.slice(-10).reverse(),
     };
   },
