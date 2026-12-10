@@ -30,6 +30,7 @@ export const schemas = {
   WRITE: z.object({
     sections: z.array(z.object({ heading: z.string(), text: z.string(), source: z.enum(["worker", "resident", "both", "plan"]) })),
     nextStep: z.string(),
+    crmSummary: z.string(),
     questionsBeforeApproval: z.array(z.string()),
     safeguardingFlag: z.boolean(),
     safeguardingMessage: z.string(),
@@ -93,6 +94,7 @@ const mocks = {
       { heading: "What changed for Alex", text: "[Mock] From Alex's answers.", source: "resident" },
     ],
     nextStep: "Thu 17 Dec: check the budget again.",
+    crmSummary: "[Mock] Thu 10 Dec 2026, planned session with Alex (money and rent, SD-9 score 7). We reviewed the weekly budget together. Alex said he feels calmer about rent. Mental health check-in: no new concerns. Next: Thu 17 Dec, check the budget again.",
     questionsBeforeApproval: ["Was proof saved? If so, what and where?"],
     safeguardingFlag: false,
     safeguardingMessage: "",

@@ -124,8 +124,10 @@ async function check(id) {
   ok.onchange = () => (btn.disabled = !ok.checked || audit.rag === "RED");
   btn.onclick = async () => {
     try {
-      await api("/api/approve", { id, signedBy: sessionStorage.getItem("draftWorker") || r.worker });
-      app.innerHTML = `<div class="card" style="align-items:center;text-align:center"><svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#1f7a4d" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M7 12.5l3.2 3L17 9"/></svg><h2>Note saved</h2><div class="muted">The next session's questions will be built from this note, for any worker.</div><a class="btn" href="#/" style="display:flex;align-items:center;text-decoration:none">Back to today</a></div>`;
+      const { crmSummary } = await api("/api/approve", { id, signedBy: sessionStorage.getItem("draftWorker") || r.worker });
+      app.innerHTML = `<div class="card" style="align-items:center;text-align:center"><svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#1f7a4d" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M7 12.5l3.2 3L17 9"/></svg><h2>Note saved</h2><div class="muted">The next session's questions will be built from this note, for any worker.</div><div style="width:100%;text-align:left"><div class="label">Summary for the CRM</div><textarea id="crm" rows="6" style="width:100%;font:inherit;padding:10px;border-radius:10px;border:1px solid #d0d7d4">${esc(crmSummary || "")}</textarea></div><button class="btn" id="copy">Copy summary</button><a class="btn" href="#/" style="display:flex;align-items:center;text-decoration:none">Back to today</a></div>`;
+      const copy = app.querySelector("#copy");
+      copy.onclick = async () => { await navigator.clipboard.writeText(app.querySelector("#crm").value); copy.textContent = "Copied"; };
     } catch (e) { fail(e); }
   };
 }

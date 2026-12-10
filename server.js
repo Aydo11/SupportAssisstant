@@ -56,10 +56,11 @@ const routes = {
     if (!b.signedBy) throw Object.assign(new Error("Sign the note before approving."), { status: 400 });
     const text = s.draft.note.sections.map((x) => `${x.heading}: ${x.text}`).join(" ") + ` Next step: ${s.draft.note.nextStep}`;
     s.notes.push({ date: new Date().toISOString().slice(0, 10), worker: b.signedBy, text, rag: s.draft.audit.rag, score: s.draft.audit.total, aiAssisted: true });
+    const crmSummary = s.draft.note.crmSummary;
     s.draft = null;
     s.prep = null;
     save();
-    return { ok: true };
+    return { ok: true, crmSummary };
   },
   "GET /api/dashboard": () => {
     const rows = residents.map((r) => ({ r, s: state(r.id) }));
