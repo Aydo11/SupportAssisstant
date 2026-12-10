@@ -144,7 +144,7 @@ function mockRms(ctx) {
   const lc = (s) => s.charAt(0).toLowerCase() + s.slice(1);
   return [
     `On ${longDate(get("SESSION DATE"))}, ${name} and ${worker} met ${mode} to work on ${get("RISKS WORKED ON \\(SD-9\\)")}${goals && goals !== "[NOT GIVEN]" ? `, which links to the support plan goal: ${lc(goals)}` : ""}.${follow && follow !== "none" ? ` We started from the step agreed last time (${follow}).` : ""}`,
-    `During the session we ${lc(ctx.match(/WORKER SUMMARY:\n([^\n]*)/)?.[1] ?? "[NOT GIVEN]").replace(/\.$/, "")}. As a result: ${get("WHAT CAME OUT OF IT \\(worker\\)") || "[NOT GIVEN]"}.`,
+    `During the session we ${lc(ctx.match(/WORKER SUMMARY:\n([^\n]*)/)?.[1] ?? "[NOT GIVEN]").replace(/^we /i, "").replace(/\.$/, "")}. As a result: ${get("WHAT CAME OUT OF IT \\(worker\\)") || "[NOT GIVEN]"}.`,
     `${name} said: "${ctx.match(/RESIDENT'S OWN WORDS \(quote exactly\): "(.*)"$/m)?.[1] ?? ""}"`,
     proof === "none" ? `No proof was saved for this ${name} session, so it is recorded as talk only until the next step produces some.` : `Proof on file for ${name}: ${proof}.`,
     `Next step for ${name}: ${steps.join("; ") || "[NOT GIVEN]"}.`,

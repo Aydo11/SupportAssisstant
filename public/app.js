@@ -1042,7 +1042,7 @@ async function todayPage() {
   const team = teamOf(residents, u.name).filter((r) => !mine.includes(r)); // same rule as the AI routes (aicore.js)
   const list = (g) => mine.filter((r) => groupFor(r, today) === g);
   const card = (r) => {
-    const d = sinceContact(r, today);
+    const d = sinceContact(r, today), last = sessions(r).filter((s) => s.type !== "Missed").at(-1);
     const focus = r.prep?.mainFocus ?? openItems(r)[0]?.text ?? [...r.risks].sort((a, b) => b.score - a.score)[0]?.name ?? "First visit";
     return `<div class="card today-card"><div class="row">${avatar(r, "md")}<div><h2><a href="#/residents/${r.id}">${esc(r.name)}</a></h2><div class="muted">${esc(r.room.split(",")[0])} · ${d === null ? "Never seen" : d === 0 ? "Seen today" : `Last seen ${d} day${d > 1 ? "s" : ""} ago`}</div></div></div>
       <div><span class="label">Focus</span> ${esc(focus)}</div>

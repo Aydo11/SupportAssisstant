@@ -180,10 +180,16 @@ LAST SESSION ANALYSIS (AI, unconfirmed): ${lastAnalysis ? JSON.stringify(lastAna
 
 // Field-by-field values for the RMS support log, plus the long Full Details. Only built for a signed, non-RED note.
 const ukDate = (iso) => (isDate(iso) ? iso.split("-").reverse().join("/") : "");
+// The long note is written before the worker accepts the suggested next steps, so the accepted ones are put in here.
+const withSteps = (details, steps) => {
+  const t = steps.map((x) => `${x.text}, by ${ukDate(x.due) || "a date to confirm"}${x.who ? `, ${x.who}` : ""}`).join("; ");
+  const d = String(details || "").replace(/^Next steps?[^\n]*\[NOT GIVEN\][^\n]*$/m, t ? `Next step: ${t}.` : "$&");
+  return !t || steps.every((x) => d.includes(x.text)) ? d : `${d}\n\nNext step: ${t}.`;
+};
 const rmsFields = (i, sess, nextSteps, details, by) => ({
   supportDate: ukDate(sess.date), supportType: "Session", mode: { "Phone call": "Phone", "Video call": "Video" }[i.how] ?? "Face to face",
   duration: String(i.duration || "").split(" (")[0] || "[NOT GIVEN]", followUp: ukDate(nextSteps[0]?.due),
-  attachments: [...(i.proofNames || []), i.proof].filter(Boolean).join(", ") || "None", assignTo: [...new Set(nextSteps.map((x) => x.who))].join(", "), details: String(details || ""),
+  attachments: [...(i.proofNames || []), i.proof].filter(Boolean).join(", ") || "None", assignTo: [...new Set(nextSteps.map((x) => x.who))].join(", "), details: withSteps(details, nextSteps),
   createdBy: String(by ?? ""), createdOn: `${ukDate(todayIso())} ${new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" })}`,
 });
 
