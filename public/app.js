@@ -267,6 +267,23 @@ function proofWire(r, after = () => person(r.id, "files")) {
   };
 }
 
+// AI analysis after signing: advice for the worker to check, never part of the signed record.
+const MOVED = { better: "GREEN", worse: "RED", same: "soft", unclear: "soft" };
+function analysisCard(a) {
+  const head = `<div class="row between"><h2>AI analysis — check this</h2><span class="pill AMBER">Advice, not the record</span></div>`;
+  if (!a || a.failed) return `<div class="card">${head}<div class="muted">Analysis not available.</div></div>`;
+  if (a.pending) return `<div class="card">${head}<div class="muted">Analysis is being prepared. Refresh in a minute.</div></div>`;
+  const x = a.result, src = (t) => `<span class="muted">(${esc(t)})</span>`, sec = (title, rows) => `<div class="label">${title}</div>${rows || `<div class="muted">None.</div>`}`;
+  return `<div class="card analysis">${head}<div class="muted">By ${esc(a.by)} (${esc(a.model)}), ${esc(at(a.at))}. Check every point against the note before acting on it.</div>
+    ${sec("Risks and goals worked on", x.worked.map((w) => `<div><span class="pill ${MOVED[w.moved]}">${esc(w.moved)}</span> <b>${esc(w.area)}</b> <span class="muted">${w.kind}</span><br>${esc(w.evidence)} ${src(w.source)}</div>`).join(""))}
+    ${sec("Achieved", x.achieved.map((y) => `<div>• ${esc(y.text)}. Proof: ${esc(y.proof)} ${src(y.source)}</div>`).join(""))}
+    ${sec("Actions still open", x.openActions.map((y) => `<div>• ${esc(y.text)}${y.due ? `, ${esc(nice(y.due))}` : ""}${y.who ? `, ${esc(y.who)}` : ""} ${src(y.source)}</div>`).join(""))}
+    ${sec("Suggested journey change (1–10)", x.journey.map((j) => `<div>• ${esc(j.risk)}: ${j.now} → <b>${j.suggested}</b> suggested. ${esc(j.why)} ${src(j.source)}</div>`).join(""))}
+    <div class="muted">Suggestions only: the worker or manager confirms at review. Risk scores never change automatically.</div>
+    ${sec("Concerns", x.concerns.map((c) => `<div class="warn-text">• ${esc(c.text)} ${src(c.source)}</div>`).join(""))}
+    ${sec("Next time", `<div>${esc(x.nextFocus)}</div>${x.questions.map((q) => `<div>• ${esc(q.text)} <span class="muted">(${esc(q.forRisk)})</span></div>`).join("")}`)}</div>`;
+}
+
 // ---------- One session in full ----------
 async function visit(id, noteId) {
   await load();
@@ -279,7 +296,7 @@ async function visit(id, noteId) {
     <dl class="dl"><dt>Type</dt><dd>${esc(s.type)}</dd><dt>Worker</dt><dd>${esc(s.worker)}</dd>${s.location ? `<dt>Location</dt><dd>${esc(s.location)}</dd>` : ""}${s.interpreter ? `<dt>Interpreter</dt><dd>${esc(s.interpreter)}</dd>` : ""}
       <dt>Risks (SD-9)</dt><dd>${s.risks.length ? s.risks.map((n) => { const x = r.risks.find((y) => y.name === n); return `${esc(n)}${x ? ` · now ${x.score}/10 ${batt(x.score)}` : ""}`; }).join("<br>") : "Not linked"}</dd>
       ${s.goals.length ? `<dt>Plan goals</dt><dd>${s.goals.map(esc).join("<br>")}</dd>` : ""}${stop ? `<dt>Roadmap stop</dt><dd>Week ${stop.week}: ${esc(stop.title)}</dd>` : ""}</dl></div>
-  ${s.followUps?.length ? `<div class="card"><h2>Followed up from last time</h2>${s.followUps.map((f) => `<div class="row between"><span>${esc(f.text)} <span class="muted">· agreed ${esc(nice(f.from))}</span>${f.cameOf ? `<br>${esc(f.cameOf)}` : ""}${f.reason ? `<br><span class="muted">Dropped because: ${esc(f.reason)}</span>` : ""}</span><span class="pill ${{ done: "GREEN", open: "soft", dropped: "AMBER" }[f.status]}">${{ done: "Done", open: "Carried forward", dropped: "Dropped" }[f.status]}</span></div>`).join("")}</div>` : ""}
+  ${s.followUps?.length ? `<div class="card"><h2>Followed up from last time</h2>${s.followUps.map((f) => `<div class="row between"><span>${esc(f.text)} <span class="muted">· agreed ${esc(nice(f.from))}</span>${f.cameOf ? `<br>${esc(f.cameOf)}` : ""}${f.reason ? `<br><span class="muted">Dropped because: ${esc(f.reason)}</span>` : ""}</span><span class="pill ${{ done: "GREEN", dropped: "AMBER" }[f.status] ?? "soft"}">${{ done: "Done", partly: "Partly: carried forward", no: "Not done: carried forward", dropped: "Dropped" }[f.status] ?? "Carried forward"}</span></div>`).join("")}</div>` : ""}
   ${s.outcome !== "Missed" ? `<div class="card"><h2>Outcome</h2><div>${s.outcomeText ? esc(s.outcomeText) : `<span class="muted">Not recorded separately: see what happened below.</span>`}</div></div>` : ""}
   <div class="card"><h2>What happened</h2><div>${esc(s.text)}</div>${s.aiAssisted ? `<div class="muted">AI-assisted, signed by ${esc(s.worker)}.</div>` : ""}</div>
   ${s.actions.length ? `<div class="card"><h2>Actions</h2>${s.actions.map((a) => `<div class="row between"><span>${esc(a.text)} <span class="muted">· ${esc(a.who)}, ${esc(nice(a.when))}</span></span><span class="pill ${statusPill[a.status]}">${esc(a.status)}</span></div>`).join("")}${s.proofMissing ? `<div class="warn-text"><b>Proof missing:</b> actions are marked done but no proof is attached.</div>` : ""}</div>` : ""}
@@ -287,6 +304,7 @@ async function visit(id, noteId) {
   ${s.nextSteps.length ? `<div class="card"><h2>Next steps</h2>${s.nextSteps.map((x) => `<div>• ${esc(x.text)}${x.due ? ` <span class="muted">(due ${esc(nice(x.due))})</span>` : ""}${x.who ? ` <span class="muted">· ${esc(x.who)}</span>` : ""}</div>`).join("")}<div class="muted">These carry forward into each Get ready until done or dropped with a reason.</div></div>` : ""}
   ${s.linked?.length ? `<div class="card"><h2>Referrals, appointments, applications</h2>${s.linked.map((x) => `<div>• ${esc(x)}</div>`).join("")}</div>` : ""}
   <div class="card"><div class="row between"><h2>Proof</h2>${s.hasProof ? "" : `<span class="pill AMBER">Talk only</span>`}</div>${s.proofs.length ? s.proofs.map((p) => proofLine(r, p)).join("") : s.proof ? `<div>Noted: ${esc(s.proof)} <span class="muted">(no file attached)</span></div>` : `<div class="warn-text">No proof yet.</div>`}</div>
+  ${analysisCard(r.analyses?.[s.id])}
   ${proofForm(r, s.id)}
   <div class="card"><h2>Record trail</h2><dl class="dl"><dt>Session date</dt><dd>${esc(nice(s.date))}</dd><dt>Written</dt><dd>${s.createdAt ? esc(at(s.createdAt)) : esc(nice(s.created ?? s.date))}<br>${s.writtenAfter ? `<b class="warn-text">Written ${s.writtenAfter} day${s.writtenAfter > 1 ? "s" : ""} after the session</b>` : "Written on the day"}</dd>${s.lateReason ? `<dt>Why late</dt><dd>${esc(s.lateReason)}</dd>` : ""}<dt>By</dt><dd>${esc(s.worker)}</dd></dl>
     ${s.lateEntries.map((l) => `<div class="late"><div class="label">LATE ENTRY · ${esc(at(l.createdAt))} · ${esc(l.author)}</div><div>${esc(l.text)}</div><div class="muted">Reason: ${esc(l.reason)}</div></div>`).join("")}
@@ -419,14 +437,18 @@ async function myJourney(id) {
 
 // ---------- Get ready ----------
 // Starts from the last session's next steps: did it happen, what came of it. Open ones carry forward until done or dropped with a reason.
+// The latest AI analysis of a signed note, if it finished.
+const lastAnalysis = (r) => [...r.notes].reverse().map((n) => r.analyses?.[n.id]).find((a) => a?.result);
 const followCard = (r) => {
-  const items = openItems(r);
-  if (!items.length) return `<div class="card"><div class="label">Last time's next step</div><div class="muted">No open next steps on file.</div></div>`;
-  return `<div class="card"><div class="label">Start here: last time's next step${items.length > 1 ? "s" : ""}</div>${items.map((x, i) => `<div class="follow" role="group" aria-labelledby="fu${i}">
-    <div id="fu${i}"><b>${esc(x.text)}</b> <span class="muted">${x.due ? `due ${esc(nice(x.due))}` : "no date"}${x.who ? ` · ${esc(x.who)}` : ""} · agreed ${esc(nice(x.from))}</span></div>
-    <div class="muted">Did it happen?</div><div class="choices">${choice(`fu-s${i}`, "done", "Yes, done")}${choice(`fu-s${i}`, "open", "Not yet: carry forward")}${choice(`fu-s${i}`, "dropped", "Drop it")}</div>
+  const items = openItems(r), a = lastAnalysis(r);
+  const qs = a ? `<div class="label">Suggested questions <span class="pill soft">AI analysis of the last session: check them</span></div>${a.result.questions.map((q) => `<div>• ${esc(q.text)} <span class="muted">(${esc(q.forRisk)})</span></div>`).join("")}` : "";
+  if (!items.length) return `<div class="card"><div class="label">Last time</div><div class="muted">No open next steps on file.</div>${qs}</div>`;
+  return `<div class="card"><div class="label">Last time</div>${items.map((x, i) => `<div class="follow" role="group" aria-labelledby="fu${i}">
+    <div id="fu${i}"><span class="muted">Agreed next step</span><br><b>${esc(x.text)}</b> <span class="muted">${x.due ? `due ${esc(nice(x.due))}` : "no date"}${x.who ? ` · ${esc(x.who)}` : ""} · agreed ${esc(nice(x.from))}</span></div>
+    <div class="muted">Did it happen?</div><div class="choices">${choice(`fu-s${i}`, "done", "Yes")}${choice(`fu-s${i}`, "partly", "Partly")}${choice(`fu-s${i}`, "no", "No")}${choice(`fu-s${i}`, "dropped", "Drop it")}</div>
     <label for="fu-c${i}">What came of it?</label><input id="fu-c${i}" name="fu-c${i}" placeholder="e.g. Appointment booked for Mon 14 Dec">
-    <div data-why="${i}" hidden><label for="fu-r${i}">Why drop it?</label><input id="fu-r${i}" name="fu-r${i}" placeholder="The reason is kept in the history"></div></div>`).join("")}</div>`;
+    <div data-why="${i}" hidden><label for="fu-r${i}">Why drop it?</label><input id="fu-r${i}" name="fu-r${i}" placeholder="The reason is kept in the history"></div></div>`).join("")}
+    <div class="muted">Partly or no: it carries forward to next time.</div>${qs}</div>`;
 };
 async function prep(id) {
   await load();

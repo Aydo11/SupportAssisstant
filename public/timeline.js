@@ -1,6 +1,8 @@
 // Session timeline: turns notes into session records, finds gaps, alerts and per-worker figures.
 // Shared by the browser and the tests. Pure functions: give them a resident (with notes and proofs) and today's date.
 
+import { quarters } from "./plan.js";
+
 const DAY = 864e5;
 const days = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / DAY);
 export const OUTCOMES = ["Outcome achieved", "In progress", "Talk only", "Missed"];
@@ -67,10 +69,20 @@ export function openItems(r) {
   let open = [];
   for (const s of sessions(r).filter((s) => s.type !== "Missed").sort((a, b) => a.date.localeCompare(b.date))) {
     if (!s.followUps) open = [];
-    else for (const f of s.followUps) if (f.status !== "open") open = open.filter((x) => !(x.text === f.text && x.from === f.from));
+    else for (const f of s.followUps) if (f.status === "done" || f.status === "dropped") open = open.filter((x) => !(x.text === f.text && x.from === f.from));
     open.push(...s.nextSteps.map((x) => ({ ...x, from: s.date })), ...s.actions.filter((a) => a.status === "pending").map((a) => ({ text: a.text, due: "", from: s.date }))); // an action's "when" is when it was recorded, not a due date
   }
   return open;
+}
+
+// Running summary of the whole stay for Get ready: quarters, work per risk, risks with no recent work, every open action however old.
+export function stayFacts(r, today) {
+  const list = sessions(r).filter((s) => s.type !== "Missed").sort((a, b) => a.date.localeCompare(b.date));
+  const qs = quarters(r.moveIn, today).map((q) => `Q${q.q} (${q.start} to ${q.end}): ${list.filter((s) => s.date >= q.start && s.date <= q.end).length} contacts`);
+  const perRisk = r.risks.map((k) => { const on = list.filter((s) => s.risks.includes(k.name)); return `${k.name} ${k.score}/10: ${on.length} sessions${on.length ? `, last ${on.at(-1).date}` : ""}`; });
+  const stale = alerts(r, today).filter((a) => a.kind === "Risk not worked on").map((a) => a.text);
+  const open = openItems(r).map((x) => `${x.text}${x.due ? ` (due ${x.due})` : ""}${x.who ? `, ${x.who}` : ""}, agreed ${x.from}`);
+  return `STAY SO FAR: ${qs.join("; ")}.\nWORK PER RISK: ${perRisk.join("; ")}.\nNO RECENT WORK: ${stale.join("; ") || "none"}.\nALL OPEN ACTIONS (however old): ${open.join("; ") || "none"}.`;
 }
 
 // The normal note can be written for 48 hours after the session started; after that only a LATE ENTRY with a reason.

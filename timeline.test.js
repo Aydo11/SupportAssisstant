@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { sessions, timeline, filterRows, alerts, workerStats, groupFor, openItems, canWriteNote, nextStepProblem, repeatedSentence, goalsOf } from "./public/timeline.js";
+import { sessions, timeline, filterRows, alerts, workerStats, groupFor, openItems, canWriteNote, nextStepProblem, repeatedSentence, goalsOf, stayFacts } from "./public/timeline.js";
 
 test("groupFor: attention, due today, this week", () => {
   assert.equal(groupFor(r, "2026-12-10"), "attention"); // 20 days since contact
@@ -93,4 +93,15 @@ test("carry-forward: open until done or dropped; goals from the plan text", () =
   c.notes.push(n("c", "2026-12-09", { followUps: [{ text: "Join gym", from: "2026-12-01", status: "dropped", reason: "Too expensive" }], nextSteps: [] }));
   assert.deepEqual(openItems(c).map((x) => x.text), ["Bring statement"]);
   assert.deepEqual(goalsOf({ documents: { plan: "SD-11 Support plan: 1) Maintain tenancy. 2) Keep well. 3) Get back into work." } }), ["Maintain tenancy", "Keep well", "Get back into work"]);
+});
+
+test("an action agreed 5 sessions ago still reaches Get ready", () => {
+  const n = (i, extra) => ({ id: `o-${i}`, date: `2026-11-${String(5 + i * 3).padStart(2, "0")}`, worker: "Jo", text: "x", risks: ["Money and rent"], followUps: [], nextSteps: [], ...extra });
+  const old = { ...r, proofs: [], notes: [n(0, { nextSteps: [{ text: "Apply for the bus pass", due: "2026-11-20", who: "Jo" }] }),
+    n(1, { followUps: [{ text: "Apply for the bus pass", from: "2026-11-05", status: "partly" }] }), n(2), n(3, { followUps: [{ text: "Apply for the bus pass", from: "2026-11-05", status: "no" }] }), n(4), n(5)] };
+  assert.deepEqual(openItems(old).map((x) => x.text), ["Apply for the bus pass"]);
+  const facts = stayFacts(old, "2026-12-10");
+  assert.match(facts, /ALL OPEN ACTIONS \(however old\): Apply for the bus pass \(due 2026-11-20\), Jo, agreed 2026-11-05/);
+  assert.match(facts, /Money and rent 7\/10: 6 sessions, last 2026-11-20/);
+  assert.match(facts, /Q1 \(2026-11-02 to 2027-02-01\): 6 contacts/);
 });

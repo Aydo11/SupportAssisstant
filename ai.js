@@ -49,6 +49,15 @@ export const schemas = {
     summary: z.string(),
   }),
   WELFARE: z.object({ line: z.string() }),
+  ANALYSE: z.object({
+    worked: z.array(z.object({ area: z.string(), kind: z.enum(["risk", "goal"]), moved: z.enum(["better", "same", "worse", "unclear"]), evidence: z.string(), source: z.string() })),
+    achieved: z.array(z.object({ text: z.string(), proof: z.string(), source: z.string() })),
+    openActions: z.array(z.object({ text: z.string(), due: z.string(), who: z.string(), source: z.string() })),
+    journey: z.array(z.object({ risk: z.string(), now: z.number(), suggested: z.number(), why: z.string(), source: z.string() })),
+    concerns: z.array(z.object({ text: z.string(), source: z.string() })),
+    nextFocus: z.string(),
+    questions: z.array(z.object({ text: z.string(), forRisk: z.string() })),
+  }),
   READDOCS: z.object({
     personName: z.string(),
     moveIn: z.string(),
@@ -58,6 +67,12 @@ export const schemas = {
     summary: z.string(),
   }),
 };
+
+// After signing: never throws, so a failed analysis can never block or undo the signed note.
+export async function analyse(context, askFn = ask) {
+  const meta = { at: new Date().toISOString(), by: "AI", model: MOCK ? "demo mock" : MODEL };
+  try { return { ...meta, result: await askFn("ANALYSE", context) }; } catch (e) { return { ...meta, failed: true, error: String(e?.message ?? e) }; }
+}
 
 // files: [{ type: "application/pdf" | "image/png" | "image/jpeg", data: base64 }], sent before the text.
 export async function ask(mode, context, files = []) {
@@ -88,14 +103,14 @@ const mocks = {
     ],
     gaps: ["Money (7) and mental health (6) have no signed risk management plan (SD-9)."],
   }),
-  PREPARE: () => ({
+  PREPARE: (ctx) => ({
     proofToCollect: ["Rent statement or payment screenshot showing this week's rent went out"],
     whereNow: "Week 6. Budget written last week; the open next step is to check it lasted the week.",
     plannedOutcome: "Rent paid on time by Fri, with the payment screenshot saved to Proofs; Alex keeps to the budget for a second week.",
     mainFocus: "Money and rent (7)",
     checkIns: ["Mental health (6)"],
     whyThisFocus: "Highest SD-9 score, and last session's next step was to check the budget.",
-    questions: [
+    questions: JSON.parse(ctx.match(/^LAST SESSION ANALYSIS \(AI, unconfirmed\): (\{.*\})$/m)?.[1] ?? "null")?.questions ?? [
       { text: "Last week we wrote a budget. Did it last the whole week?", forRisk: "Money 7" },
       { text: "Has this week's rent and service charge gone out?", forRisk: "Money 7" },
       { text: "In your own words, how do you feel about money this week?", forRisk: "Money 7" },
@@ -145,6 +160,23 @@ const mocks = {
     ],
     summary: "[Mock] The file shows real work on money, but there are gaps in weekly support and no plans for the highest risks.",
   }),
+  ANALYSE: (ctx) => {
+    const get = (k) => ctx.match(new RegExp(`^${k}: (.*)$`, "m"))?.[1] ?? "";
+    const risks = get("RISKS").split("; ").filter(Boolean), goals = get("GOALS").split("; ").filter(Boolean), words = get("WORDS"), proof = get("PROOF"), steps = JSON.parse(get("NEXT STEPS") || "[]");
+    const scores = Object.fromEntries(get("RISK SCORES").split("; ").map((x) => [x.replace(/ \d+$/, ""), +x.match(/\d+$/)?.[0]]));
+    const main = risks[0] ?? "the main risk", step = steps[0]?.text ?? "the next step";
+    return {
+      worked: [...risks.map((area) => ({ area, kind: "risk", moved: words ? "better" : "unclear", evidence: words ? `"${words}"` : "No change recorded.", source: "Note: What changed" })),
+        ...goals.map((area) => ({ area, kind: "goal", moved: "unclear", evidence: "[Mock] Worked on; no measure yet.", source: "Note: Goal / risk" }))],
+      achieved: [{ text: get("OUTCOME") || "Nothing recorded", proof: proof === "none" ? "Talk only" : proof, source: "Note: What came out of it" }],
+      openActions: steps.map((x) => ({ ...x, source: "Note: Next step" })),
+      journey: risks.filter((x) => scores[x]).map((risk) => ({ risk, now: scores[risk], suggested: proof !== "none" ? Math.max(1, scores[risk] - 1) : scores[risk], why: proof !== "none" ? "[Mock] Outcome with proof on file; check at review." : "[Mock] Talk only, so no change suggested.", source: "Note: Proof" })),
+      concerns: [],
+      nextFocus: `${main}: follow up "${step}"`,
+      questions: [{ text: `Did "${step}" happen? What came of it?`, forRisk: main }, { text: `In your own words, how is ${main.toLowerCase()} going this week?`, forRisk: main },
+        ...goals.slice(0, 1).map((g) => ({ text: `What is the next small step towards "${g}"?`, forRisk: g }))],
+    };
+  },
   // Mock varies its wording when told a sentence was already used, so demo mode shows the copied-sentence check.
   WELFARE: (ctx) => {
     const [, how, news, next] = ctx.match(/how \w+ is: ([^.]+)\. Anything new: (.*)\. Next session confirmed: (\S+)\./);

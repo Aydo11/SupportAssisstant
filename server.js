@@ -4,11 +4,11 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
-import { ask, MOCK } from "./ai.js";
+import { ask, MOCK, analyse } from "./ai.js";
 import { checkFile, ragFor } from "./audit.js";
 import { newResident } from "./residents.js";
 import { checkForms } from "./assessment.js";
-import { canWriteNote, nextStepProblem, repeatedSentence } from "./public/timeline.js";
+import { canWriteNote, nextStepProblem, repeatedSentence, stayFacts } from "./public/timeline.js";
 
 const ROOT = fileURLToPath(new URL(".", import.meta.url));
 const STORE = join(ROOT, "data/store.json");
@@ -67,13 +67,25 @@ const weeksIn = (r) => Math.max(1, Math.ceil((Date.now() - Date.parse(r.moveIn))
 const context = (r) => {
   const s = state(r.id);
   const notes = allNotes(r).slice(-3).map((n) => `${n.date} (${n.worker}${n.contact ? `, ${n.contact}` : ""}): ${n.text}${n.nextSteps?.length ? ` AGREED NEXT STEPS: ${n.nextSteps.map((x) => `${x.text}${x.due ? ` by ${x.due}` : ""}`).join("; ")}` : ""}`).join("\n");
+  const lastAnalysis = Object.entries(s.analyses ?? {}).filter(([, a]) => a.result).sort(([, a], [, b]) => a.at.localeCompare(b.at)).at(-1)?.[1];
   return `RESIDENT: ${r.name}, ${r.age}. ${r.room}. Moved in ${r.moveIn} (week ${weeksIn(r)}). Usual worker: ${r.worker}.
 PREFERENCES: ${r.preferences}
 NEEDS ASSESSMENT: ${r.documents.needs}
 RISK ASSESSMENT: ${r.documents.risk}
 SUPPORT PLAN: ${r.documents.plan}
 ROADMAP: ${s.roadmap ? JSON.stringify(s.roadmap.weeks) : "none yet"}
-LAST NOTES:\n${notes || "none"}`;
+LAST NOTES:\n${notes || "none"}
+${stayFacts({ ...r, notes: allNotes(r), proofs: allProofs(r) }, todayIso())}
+LAST SESSION ANALYSIS (AI, unconfirmed): ${lastAnalysis ? JSON.stringify(lastAnalysis.result) : "none"}`;
+};
+
+// Analysis runs after the note is saved and is stored apart from it (never part of the signed record). It cannot fail the signing.
+const analyseNote = (r, noteId, proofNames = []) => {
+  const s = state(r.id), n = allNotes(r).find((x) => x.id === noteId);
+  (s.analyses ??= {})[noteId] = { pending: true, at: new Date().toISOString() };
+  save();
+  analyse(`${context(r)}\n\nSIGNED NOTE ${noteId} (session ${n.date}, signed by ${n.worker}):\n${n.text}\nRISKS: ${(n.risks ?? []).join("; ")}\nRISK SCORES: ${r.risks.map((k) => `${k.name} ${k.score}`).join("; ")}\nGOALS: ${(n.goals ?? []).join("; ")}\nWORDS: ${n.words ?? ""}\nOUTCOME: ${n.outcomeText ?? ""}\nPROOF: ${[n.proof, ...proofNames].filter(Boolean).join("; ") || "none"}\nNEXT STEPS: ${JSON.stringify(n.nextSteps ?? [])}`)
+    .then((a) => { s.analyses[noteId] = a; save(); });
 };
 
 const routes = {
@@ -203,6 +215,7 @@ const routes = {
       welfare: w, followUps: [], nextSteps: [{ text: "Next session", due: w.next, who: by }],
       text: `Welfare call. ${line} Next step: next session ${w.next}, ${by}.` });
     save();
+    analyseNote(r, `${r.id}-a${state(r.id).notes.length - 1}`);
     return { ok: true };
   },
   "POST /api/plan": async (r, b) => {
@@ -250,13 +263,14 @@ const routes = {
       outcomeStatus: i.outcomeStatus === "In progress" ? "In progress" : "Outcome achieved", outcomeText: str(i.outcome),
       actions: (Array.isArray(i.actions) ? i.actions : []).filter((a) => str(a.text)).map((a) => ({ text: str(a.text), status: ["done", "pending", "failed"].includes(a.status) ? a.status : "done", who: str(a.who) || b.signedBy, when: today })),
       nextSteps, words: str(i.words), risks: (Array.isArray(i.risks) ? i.risks : []).map(str).filter(Boolean), goals: (Array.isArray(i.goals) ? i.goals : []).map(str).filter(Boolean),
-      followUps: (Array.isArray(i.followUps) ? i.followUps : []).map((f) => ({ text: str(f.text), from: str(f.from), status: ["done", "open", "dropped"].includes(f.status) ? f.status : "open", cameOf: str(f.cameOf), reason: f.status === "dropped" ? str(f.reason) : "" })),
+      followUps: (Array.isArray(i.followUps) ? i.followUps : []).map((f) => ({ text: str(f.text), from: str(f.from), status: ["done", "partly", "no", "open", "dropped"].includes(f.status) ? f.status : "open", cameOf: str(f.cameOf), reason: f.status === "dropped" ? str(f.reason) : "" })),
       linked: str(i.linked) ? str(i.linked).split("\n").map((x) => x.trim()).filter(Boolean) : [],
     });
     const crmSummary = s.draft.note.crmSummary;
     s.draft = s.prep = s.session = null;
     save();
-    return { ok: true, crmSummary };
+    analyseNote(r, noteId, i.proofNames);
+    return { ok: true, crmSummary, noteId };
   },
   "POST /api/audit": async (r) => {
     const notes = allNotes(r);
