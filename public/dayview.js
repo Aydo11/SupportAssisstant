@@ -81,7 +81,7 @@ export async function daySummary(api) {
     ${chips(counts(a.items))}<div class="row"><a href="#/dayaudit">Open today's audit</a>${scope(u) === "own" ? "" : `<a href="#/workers">Workers</a>`}</div></div>`;
 }
 
-// The worker's view of the daily audit: one calm card. "All done for today ✓", or one grouped list of what is left.
+// The worker's view of the daily audit: one calm card. "No notes waiting ✓", or one grouped list of what is left.
 // After the close time the same card is the one end-of-day reminder (never one per item). Sessions are audited at signing, so no extra steps.
 const plural = (k, one, many) => `${k} ${k === 1 ? one : many}`;
 const short = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
@@ -93,7 +93,7 @@ function calm(d, u) {
     [left.filter((x) => x.rag === "RED"), (k) => plural(k, "note needs a small fix before signing", "notes need a small fix before signing")],
     [a.carried.map((x) => ({ ...x, from: short(x.date) })), (k) => plural(k, "note from an earlier day", "notes from earlier days")],
   ].filter(([list]) => list.length);
-  if (!groups.length) return `<div class="card banner GREEN"><b>All done for today ✓</b></div>`;
+  if (!groups.length) return `<div class="card banner GREEN"><b>No notes waiting ✓</b></div>`; // about paperwork only: visits still due are listed below
   return `<div class="card"><h2>${d.live.closed ? "Before you finish today" : "Still to do today"}</h2>
     ${groups.map(([list, label]) => `<div><b>${label(list.length)}</b>${list.map((x) => `<div><a href="#/${x.rag ? "check" : "session"}/${x.id}">${esc(x.resident)}</a>${x.from ? ` <span class="muted">from ${esc(x.from)}</span>` : ""}${team ? ` <span class="muted">· ${esc(x.worker)}</span>` : ""}</div>`).join("")}</div>`).join("")}</div>`;
 }

@@ -30,7 +30,7 @@ export const proofLine = (r, p) => `<div class="proof"><div><b>${p.file ? `<a hr
 export const proofForm = (r, noteId = "", folder = "Proofs") => `<form class="card" id="proof-form"><h2>${folder === "Proofs" ? "Add proof" : `Add to ${esc(folder)}`}</h2>
   <label class="drop" id="drop"><input type="file" id="pf" multiple accept="application/pdf,image/png,image/jpeg,image/webp"><span>${icon("upload", 28)}<br><b>Drop files here, paste a screenshot, or tap to choose</b><br><span class="muted">On a phone you can take a photo. PDF, PNG, JPEG or WebP, up to 10 MB each.</span></span></label>
   <div id="pf-list" class="stack"></div>
-  <div class="grid"><div><label for="pf-risk">Proves progress on</label><select id="pf-risk"><option value="">Not linked</option>${r.risks.map((k) => `<option>${esc(k.name)}</option>`).join("")}</select></div><div><label for="pf-by">Your name</label><input id="pf-by" value="${esc(r.worker)}"></div></div>
+  <div class="grid"><div><label for="pf-risk">Proves progress on</label><select id="pf-risk"><option value="">Not linked</option>${r.risks.map((k) => `<option>${esc(k.name)}</option>`).join("")}</select></div><div><label for="pf-by">Your name</label><input id="pf-by" value="${esc(user().name || r.worker)}"></div></div>
   <input type="hidden" id="pf-note" value="${esc(noteId)}"><input type="hidden" id="pf-folder" value="${esc(folder)}">
   ${folder.startsWith("SD") ? `<div class="muted">Stored as a file only. To update the risks and goals from a signed form, use "Upload signed forms" below.</div>` : ""}
   <div class="muted">Do not upload passwords, logins, bank card numbers or ID that is not needed. The server stamps the date, time and your name, and keeps a fingerprint so any later change shows.</div>
