@@ -176,7 +176,7 @@ async function check(id) {
   btn.onclick = async () => {
     try {
       const { crmSummary } = await api("/api/approve", { id, signedBy: sessionStorage.getItem("draftWorker") || r.worker });
-      app.innerHTML = `<div class="card" style="align-items:center;text-align:center"><svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#1f7a4d" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M7 12.5l3.2 3L17 9"/></svg><h2>Note saved</h2><div class="muted">The next session's questions will be built from this note, for any worker.</div><div style="width:100%;text-align:left"><div class="label">Summary for the CRM</div><textarea id="crm" rows="6" style="width:100%;font:inherit;padding:10px;border-radius:10px;border:1px solid #d0d7d4">${esc(crmSummary || "")}</textarea></div><div class="actions" style="width:100%"><button class="btn" id="copy">Copy summary</button><a class="btn ghost" href="#/person/${id}/notes">See all notes</a></div></div>`;
+      app.innerHTML = `<div class="card" style="align-items:center;text-align:center"><svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#1f7a4d" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M7 12.5l3.2 3L17 9"/></svg><h2>Note saved</h2><div class="muted">The next session's questions will be built from this note, for any worker.</div><div style="width:100%;text-align:left"><div class="label">Summary for the CRM</div><textarea id="crm" rows="6">${esc(crmSummary || "")}</textarea></div><div class="actions" style="width:100%"><button class="btn" id="copy">Copy summary</button><a class="btn ghost" href="#/person/${id}/notes">See all notes</a></div></div>`;
       const copy = app.querySelector("#copy"), box = app.querySelector("#crm");
       copy.onclick = async () => {
         try { await navigator.clipboard.writeText(box.value); copy.textContent = "Copied"; } catch { box.select(); copy.textContent = "Selected: press Ctrl+C"; }
@@ -249,7 +249,7 @@ async function dashboard() {
 // ---------- Router ----------
 async function route() {
   const [, page, id, tab] = location.hash.split("/");
-  document.querySelectorAll(".top nav a").forEach((a) => a.toggleAttribute("aria-current", a.getAttribute("href") === `#/${page === "dashboard" ? "dashboard" : ""}`));
+  document.querySelectorAll(".top nav a").forEach((a) => a.toggleAttribute("aria-current", a.getAttribute("href") === (page === "today" ? "#/today" : "#/")));
   try {
     if (page === "person") await person(id, tab);
     else if (page === "roadmap") await roadmap(id);
@@ -257,8 +257,8 @@ async function route() {
     else if (page === "session") await session(id);
     else if (page === "check") await check(id);
     else if (page === "audit") await audit(id);
-    else if (page === "dashboard") await dashboard();
-    else await today();
+    else if (page === "today") await today();
+    else await dashboard();
   } catch (e) { fail(e); }
   window.scrollTo(0, 0);
 }
