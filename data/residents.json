@@ -142,5 +142,881 @@
         "risk": ""
       }
     ]
+  },
+  {
+    "id": "robin",
+    "name": "Robin Placeholder",
+    "age": 41,
+    "property": "22 Sample Road",
+    "room": "Room 7, 22 Sample Road",
+    "moveIn": "2025-10-06",
+    "worker": "Jo Bloggs",
+    "summary": "Fictional long-stay resident for testing plans of different lengths. Came from a hostel after a period of rough sleeping. Wants work and a flat of his own.",
+    "preferences": "Afternoons. Likes walking meetings.",
+    "documents": {
+      "needs": "SD-1 Needs assessment (6 Oct 2025). Fictional.",
+      "risk": "SD-9 Risk assessment, reviewed quarterly. Fictional.",
+      "plan": "SD-11 Support plan: 1) Keep the tenancy. 2) Keep well. 3) Get into work."
+    },
+    "notes": [
+      {
+        "date": "2025-10-08",
+        "created": "2025-10-08",
+        "worker": "Jo Bloggs",
+        "contact": "In person",
+        "goal": "Money and rent",
+        "title": "Rent paid on a set day",
+        "outcomeStatus": "Outcome achieved",
+        "outcomeText": "Rent set up on a standing order",
+        "proof": "Bank statement in Proofs",
+        "text": "Need: money and rent. We worked on: rent paid on a set day. Robin said \"it's getting easier\". Next step: keep going with money and rent."
+      },
+      {
+        "date": "2025-10-22",
+        "created": "2025-10-22",
+        "worker": "Jo Bloggs",
+        "contact": "In person",
+        "goal": "Mental health",
+        "title": "GP review booked",
+        "outcomeStatus": "Outcome achieved",
+        "outcomeText": "Attends GP review",
+        "proof": "Appointment letter in Proofs",
+        "text": "Need: mental health. We worked on: gp review booked. Robin said \"I feel more settled\". Next step: keep going with mental health."
+      },
+      {
+        "date": "2025-11-05",
+        "created": "2025-11-05",
+        "worker": "Jo Bloggs",
+        "contact": "Phone call",
+        "goal": "Work and training",
+        "title": "CV written",
+        "outcomeStatus": "In progress",
+        "text": "Need: work and training. We worked on: cv written. Robin said \"one step at a time\". Next step: keep going with work and training."
+      },
+      {
+        "date": "2025-11-19",
+        "created": "2025-11-19",
+        "worker": "Jo Bloggs",
+        "contact": "In person",
+        "goal": "Isolation",
+        "title": "Joins the walking group",
+        "outcomeStatus": "Outcome achieved",
+        "outcomeText": "Goes to the group twice",
+        "proof": "Group sign-in sheet in Proofs",
+        "text": "Need: isolation. We worked on: joins the walking group. Robin said \"that went better than I thought\". Next step: keep going with isolation."
+      },
+      {
+        "date": "2025-12-03",
+        "created": "2025-12-03",
+        "worker": "Jo Bloggs",
+        "contact": "Video call",
+        "goal": "Money and rent",
+        "title": "Rent paid on a set day",
+        "outcomeStatus": "Outcome achieved",
+        "outcomeText": "Rent set up on a standing order",
+        "proof": "Bank statement in Proofs",
+        "text": "Need: money and rent. We worked on: rent paid on a set day. Robin said \"it's getting easier\". Next step: keep going with money and rent."
+      },
+      {
+        "date": "2025-12-17",
+        "created": "2025-12-17",
+        "worker": "Jo Bloggs",
+        "contact": "In person",
+        "goal": "Mental health",
+        "title": "GP review booked",
+        "outcomeStatus": "In progress",
+        "text": "Need: mental health. We worked on: gp review booked. Robin said \"I feel more settled\". Next step: keep going with mental health."
+      },
+      {
+        "date": "2025-12-31",
+        "created": "2025-12-31",
+        "worker": "Jo Bloggs",
+        "contact": "Missed",
+        "title": "Missed visit",
+        "text": "Missed visit: not in; left a card and texted."
+      },
+      {
+        "date": "2026-01-14",
+        "created": "2026-01-14",
+        "worker": "Jo Bloggs",
+        "contact": "Phone call",
+        "goal": "Isolation",
+        "title": "Joins the walking group",
+        "outcomeStatus": "Outcome achieved",
+        "outcomeText": "Goes to the group twice",
+        "proof": "Group sign-in sheet in Proofs",
+        "text": "Need: isolation. We worked on: joins the walking group. Robin said \"that went better than I thought\". Next step: keep going with isolation."
+      },
+      {
+        "date": "2026-01-28",
+        "created": "2026-01-28",
+        "worker": "Jo Bloggs",
+        "contact": "In person",
+        "goal": "Money and rent",
+        "title": "Rent paid on a set day",
+        "outcomeStatus": "In progress",
+        "text": "Need: money and rent. We worked on: rent paid on a set day. Robin said \"it's getting easier\". Next step: keep going with money and rent."
+      },
+      {
+        "date": "2026-02-11",
+        "created": "2026-02-11",
+        "worker": "Jo Bloggs",
+        "contact": "Video call",
+        "goal": "Mental health",
+        "title": "GP review booked",
+        "outcomeStatus": "Outcome achieved",
+        "outcomeText": "Attends GP review",
+        "proof": "Appointment letter in Proofs",
+        "text": "Need: mental health. We worked on: gp review booked. Robin said \"I feel more settled\". Next step: keep going with mental health."
+      },
+      {
+        "date": "2026-02-25",
+        "created": "2026-02-25",
+        "worker": "Jo Bloggs",
+        "contact": "In person",
+        "goal": "Work and training",
+        "title": "CV written",
+        "outcomeStatus": "Outcome achieved",
+        "outcomeText": "Applies for two jobs",
+        "proof": "Application emails in Proofs",
+        "text": "Need: work and training. We worked on: cv written. Robin said \"one step at a time\". Next step: keep going with work and training."
+      },
+      {
+        "date": "2026-03-11",
+        "created": "2026-03-11",
+        "worker": "Jo Bloggs",
+        "contact": "In person",
+        "goal": "Isolation",
+        "title": "Joins the walking group",
+        "outcomeStatus": "In progress",
+        "text": "Need: isolation. We worked on: joins the walking group. Robin said \"that went better than I thought\". Next step: keep going with isolation."
+      },
+      {
+        "date": "2026-03-25",
+        "created": "2026-03-25",
+        "worker": "Jo Bloggs",
+        "contact": "Phone call",
+        "goal": "Money and rent",
+        "title": "Rent paid on a set day",
+        "outcomeStatus": "Outcome achieved",
+        "outcomeText": "Rent set up on a standing order",
+        "proof": "Bank statement in Proofs",
+        "text": "Need: money and rent. We worked on: rent paid on a set day. Robin said \"it's getting easier\". Next step: keep going with money and rent."
+      },
+      {
+        "date": "2026-04-08",
+        "created": "2026-04-08",
+        "worker": "Jo Bloggs",
+        "contact": "In person",
+        "goal": "Mental health",
+        "title": "GP review booked",
+        "outcomeStatus": "Outcome achieved",
+        "outcomeText": "Attends GP review",
+        "proof": "Appointment letter in Proofs",
+        "text": "Need: mental health. We worked on: gp review booked. Robin said \"I feel more settled\". Next step: keep going with mental health."
+      },
+      {
+        "date": "2026-04-22",
+        "created": "2026-04-22",
+        "worker": "Jo Bloggs",
+        "contact": "Video call",
+        "goal": "Work and training",
+        "title": "CV written",
+        "outcomeStatus": "In progress",
+        "text": "Need: work and training. We worked on: cv written. Robin said \"one step at a time\". Next step: keep going with work and training."
+      },
+      {
+        "date": "2026-05-06",
+        "created": "2026-05-06",
+        "worker": "Jo Bloggs",
+        "contact": "In person",
+        "goal": "Isolation",
+        "title": "Joins the walking group",
+        "outcomeStatus": "Outcome achieved",
+        "outcomeText": "Goes to the group twice",
+        "proof": "Group sign-in sheet in Proofs",
+        "text": "Need: isolation. We worked on: joins the walking group. Robin said \"that went better than I thought\". Next step: keep going with isolation."
+      },
+      {
+        "date": "2026-05-20",
+        "created": "2026-05-20",
+        "worker": "Jo Bloggs",
+        "contact": "In person",
+        "goal": "Money and rent",
+        "title": "Rent paid on a set day",
+        "outcomeStatus": "Outcome achieved",
+        "outcomeText": "Rent set up on a standing order",
+        "proof": "Bank statement in Proofs",
+        "text": "Need: money and rent. We worked on: rent paid on a set day. Robin said \"it's getting easier\". Next step: keep going with money and rent."
+      },
+      {
+        "date": "2026-06-03",
+        "created": "2026-06-03",
+        "worker": "Jo Bloggs",
+        "contact": "Missed",
+        "title": "Missed visit",
+        "text": "Missed visit: not in; left a card and texted."
+      },
+      {
+        "date": "2026-06-17",
+        "created": "2026-06-17",
+        "worker": "Jo Bloggs",
+        "contact": "In person",
+        "goal": "Work and training",
+        "title": "CV written",
+        "outcomeStatus": "Outcome achieved",
+        "outcomeText": "Applies for two jobs",
+        "proof": "Application emails in Proofs",
+        "text": "Need: work and training. We worked on: cv written. Robin said \"one step at a time\". Next step: keep going with work and training."
+      },
+      {
+        "date": "2026-07-01",
+        "created": "2026-07-01",
+        "worker": "Jo Bloggs",
+        "contact": "Video call",
+        "goal": "Isolation",
+        "title": "Joins the walking group",
+        "outcomeStatus": "Outcome achieved",
+        "outcomeText": "Goes to the group twice",
+        "proof": "Group sign-in sheet in Proofs",
+        "text": "Need: isolation. We worked on: joins the walking group. Robin said \"that went better than I thought\". Next step: keep going with isolation."
+      },
+      {
+        "date": "2026-07-15",
+        "created": "2026-07-15",
+        "worker": "Jo Bloggs",
+        "contact": "In person",
+        "goal": "Money and rent",
+        "title": "Rent paid on a set day",
+        "outcomeStatus": "In progress",
+        "text": "Need: money and rent. We worked on: rent paid on a set day. Robin said \"it's getting easier\". Next step: keep going with money and rent."
+      },
+      {
+        "date": "2026-07-29",
+        "created": "2026-07-29",
+        "worker": "Jo Bloggs",
+        "contact": "In person",
+        "goal": "Mental health",
+        "title": "GP review booked",
+        "outcomeStatus": "Outcome achieved",
+        "outcomeText": "Attends GP review",
+        "proof": "Appointment letter in Proofs",
+        "text": "Need: mental health. We worked on: gp review booked. Robin said \"I feel more settled\". Next step: keep going with mental health."
+      },
+      {
+        "date": "2026-08-12",
+        "created": "2026-08-12",
+        "worker": "Jo Bloggs",
+        "contact": "Phone call",
+        "goal": "Work and training",
+        "title": "CV written",
+        "outcomeStatus": "Outcome achieved",
+        "outcomeText": "Applies for two jobs",
+        "proof": "Application emails in Proofs",
+        "text": "Need: work and training. We worked on: cv written. Robin said \"one step at a time\". Next step: keep going with work and training."
+      },
+      {
+        "date": "2026-08-26",
+        "created": "2026-08-26",
+        "worker": "Jo Bloggs",
+        "contact": "In person",
+        "goal": "Isolation",
+        "title": "Joins the walking group",
+        "outcomeStatus": "In progress",
+        "text": "Need: isolation. We worked on: joins the walking group. Robin said \"that went better than I thought\". Next step: keep going with isolation."
+      },
+      {
+        "date": "2026-09-09",
+        "created": "2026-09-09",
+        "worker": "Jo Bloggs",
+        "contact": "Video call",
+        "goal": "Money and rent",
+        "title": "Rent paid on a set day",
+        "outcomeStatus": "Outcome achieved",
+        "outcomeText": "Rent set up on a standing order",
+        "proof": "Bank statement in Proofs",
+        "text": "Need: money and rent. We worked on: rent paid on a set day. Robin said \"it's getting easier\". Next step: keep going with money and rent."
+      },
+      {
+        "date": "2026-09-23",
+        "created": "2026-09-23",
+        "worker": "Jo Bloggs",
+        "contact": "In person",
+        "goal": "Mental health",
+        "title": "GP review booked",
+        "outcomeStatus": "Outcome achieved",
+        "outcomeText": "Attends GP review",
+        "proof": "Appointment letter in Proofs",
+        "text": "Need: mental health. We worked on: gp review booked. Robin said \"I feel more settled\". Next step: keep going with mental health."
+      },
+      {
+        "date": "2026-10-07",
+        "created": "2026-10-07",
+        "worker": "Jo Bloggs",
+        "contact": "In person",
+        "goal": "Work and training",
+        "title": "CV written",
+        "outcomeStatus": "In progress",
+        "text": "Need: work and training. We worked on: cv written. Robin said \"one step at a time\". Next step: keep going with work and training."
+      },
+      {
+        "date": "2026-10-14",
+        "created": "2026-10-14",
+        "worker": "Jo Bloggs",
+        "contact": "Phone call",
+        "goal": "Isolation",
+        "title": "Joins the walking group",
+        "outcomeStatus": "Outcome achieved",
+        "outcomeText": "Goes to the group twice",
+        "proof": "Group sign-in sheet in Proofs",
+        "text": "Need: isolation. We worked on: joins the walking group. Robin said \"that went better than I thought\". Next step: keep going with isolation."
+      },
+      {
+        "date": "2026-10-21",
+        "created": "2026-10-21",
+        "worker": "Jo Bloggs",
+        "contact": "Missed",
+        "title": "Missed visit",
+        "text": "Missed visit: not in; left a card and texted."
+      },
+      {
+        "date": "2026-10-28",
+        "created": "2026-10-28",
+        "worker": "Jo Bloggs",
+        "contact": "Video call",
+        "goal": "Mental health",
+        "title": "GP review booked",
+        "outcomeStatus": "In progress",
+        "text": "Need: mental health. We worked on: gp review booked. Robin said \"I feel more settled\". Next step: keep going with mental health."
+      },
+      {
+        "date": "2026-11-04",
+        "created": "2026-11-04",
+        "worker": "Jo Bloggs",
+        "contact": "In person",
+        "goal": "Work and training",
+        "title": "CV written",
+        "outcomeStatus": "Outcome achieved",
+        "outcomeText": "Applies for two jobs",
+        "proof": "Application emails in Proofs",
+        "text": "Need: work and training. We worked on: cv written. Robin said \"one step at a time\". Next step: keep going with work and training."
+      },
+      {
+        "date": "2026-11-11",
+        "created": "2026-11-11",
+        "worker": "Jo Bloggs",
+        "contact": "In person",
+        "goal": "Isolation",
+        "title": "Joins the walking group",
+        "outcomeStatus": "Outcome achieved",
+        "outcomeText": "Goes to the group twice",
+        "proof": "Group sign-in sheet in Proofs",
+        "text": "Need: isolation. We worked on: joins the walking group. Robin said \"that went better than I thought\". Next step: keep going with isolation."
+      },
+      {
+        "date": "2026-11-18",
+        "created": "2026-11-18",
+        "worker": "Jo Bloggs",
+        "contact": "Phone call",
+        "goal": "Money and rent",
+        "title": "Rent paid on a set day",
+        "outcomeStatus": "In progress",
+        "text": "Need: money and rent. We worked on: rent paid on a set day. Robin said \"it's getting easier\". Next step: keep going with money and rent."
+      },
+      {
+        "date": "2026-11-25",
+        "created": "2026-11-25",
+        "worker": "Jo Bloggs",
+        "contact": "In person",
+        "goal": "Mental health",
+        "title": "GP review booked",
+        "outcomeStatus": "Outcome achieved",
+        "outcomeText": "Attends GP review",
+        "proof": "Appointment letter in Proofs",
+        "text": "Need: mental health. We worked on: gp review booked. Robin said \"I feel more settled\". Next step: keep going with mental health."
+      },
+      {
+        "date": "2026-12-02",
+        "created": "2026-12-02",
+        "worker": "Jo Bloggs",
+        "contact": "Video call",
+        "goal": "Work and training",
+        "title": "CV written",
+        "outcomeStatus": "Outcome achieved",
+        "outcomeText": "Applies for two jobs",
+        "proof": "Application emails in Proofs",
+        "text": "Need: work and training. We worked on: cv written. Robin said \"one step at a time\". Next step: keep going with work and training."
+      }
+    ],
+    "deadline": "2027-04-06",
+    "tenancy": {
+      "licenceSigned": "2025-10-06",
+      "referral": "Outreach team, 30 Sep 2025"
+    },
+    "hbClaim": {
+      "name": "Robin Placeholder",
+      "room": "Room 7, 22 Sample Road",
+      "from": "2025-10-06"
+    },
+    "risks": [
+      {
+        "name": "Money and rent",
+        "score": 4,
+        "plan": "2025-10-20"
+      },
+      {
+        "name": "Mental health",
+        "score": 5,
+        "plan": "2025-11-03"
+      },
+      {
+        "name": "Work and training",
+        "score": 6,
+        "plan": null
+      },
+      {
+        "name": "Isolation",
+        "score": 3,
+        "plan": null
+      }
+    ],
+    "baseline": [
+      {
+        "name": "Money and rent",
+        "score": 8
+      },
+      {
+        "name": "Mental health",
+        "score": 7
+      },
+      {
+        "name": "Work and training",
+        "score": 8
+      },
+      {
+        "name": "Isolation",
+        "score": 6
+      }
+    ],
+    "proofs": [
+      {
+        "name": "Bank statement 2025-10-08.pdf",
+        "date": "2025-10-08",
+        "risk": "Money and rent"
+      },
+      {
+        "name": "Appointment letter 2025-10-22.pdf",
+        "date": "2025-10-22",
+        "risk": "Mental health"
+      },
+      {
+        "name": "Group sign-in sheet 2025-11-19.pdf",
+        "date": "2025-11-19",
+        "risk": "Isolation"
+      },
+      {
+        "name": "Bank statement 2025-12-03.pdf",
+        "date": "2025-12-03",
+        "risk": "Money and rent"
+      },
+      {
+        "name": "Group sign-in sheet 2026-01-14.pdf",
+        "date": "2026-01-14",
+        "risk": "Isolation"
+      },
+      {
+        "name": "Appointment letter 2026-02-11.pdf",
+        "date": "2026-02-11",
+        "risk": "Mental health"
+      },
+      {
+        "name": "Application emails 2026-02-25.pdf",
+        "date": "2026-02-25",
+        "risk": "Work and training"
+      },
+      {
+        "name": "Bank statement 2026-03-25.pdf",
+        "date": "2026-03-25",
+        "risk": "Money and rent"
+      },
+      {
+        "name": "Appointment letter 2026-04-08.pdf",
+        "date": "2026-04-08",
+        "risk": "Mental health"
+      },
+      {
+        "name": "Group sign-in sheet 2026-05-06.pdf",
+        "date": "2026-05-06",
+        "risk": "Isolation"
+      },
+      {
+        "name": "Bank statement 2026-05-20.pdf",
+        "date": "2026-05-20",
+        "risk": "Money and rent"
+      },
+      {
+        "name": "Application emails 2026-06-17.pdf",
+        "date": "2026-06-17",
+        "risk": "Work and training"
+      },
+      {
+        "name": "Group sign-in sheet 2026-07-01.pdf",
+        "date": "2026-07-01",
+        "risk": "Isolation"
+      },
+      {
+        "name": "Appointment letter 2026-07-29.pdf",
+        "date": "2026-07-29",
+        "risk": "Mental health"
+      },
+      {
+        "name": "Application emails 2026-08-12.pdf",
+        "date": "2026-08-12",
+        "risk": "Work and training"
+      },
+      {
+        "name": "Bank statement 2026-09-09.pdf",
+        "date": "2026-09-09",
+        "risk": "Money and rent"
+      },
+      {
+        "name": "Appointment letter 2026-09-23.pdf",
+        "date": "2026-09-23",
+        "risk": "Mental health"
+      },
+      {
+        "name": "Group sign-in sheet 2026-10-14.pdf",
+        "date": "2026-10-14",
+        "risk": "Isolation"
+      },
+      {
+        "name": "Application emails 2026-11-04.pdf",
+        "date": "2026-11-04",
+        "risk": "Work and training"
+      },
+      {
+        "name": "Group sign-in sheet 2026-11-11.pdf",
+        "date": "2026-11-11",
+        "risk": "Isolation"
+      },
+      {
+        "name": "Appointment letter 2026-11-25.pdf",
+        "date": "2026-11-25",
+        "risk": "Mental health"
+      },
+      {
+        "name": "Application emails 2026-12-02.pdf",
+        "date": "2026-12-02",
+        "risk": "Work and training"
+      }
+    ],
+    "plans": [
+      {
+        "start": "2025-10-08",
+        "weeks": [
+          {
+            "week": 1,
+            "title": "Rent paid on a set day",
+            "outcome": "Rent set up on a standing order",
+            "risk": "Money and rent",
+            "proof": "Bank statement"
+          },
+          {
+            "week": 2,
+            "title": "GP review booked",
+            "outcome": "Attends GP review",
+            "risk": "Mental health",
+            "proof": "Appointment letter"
+          },
+          {
+            "week": 3,
+            "title": "CV written",
+            "outcome": "Applies for two jobs",
+            "risk": "Work and training",
+            "proof": "Application emails"
+          },
+          {
+            "week": 4,
+            "title": "Joins the walking group",
+            "outcome": "Goes to the group twice",
+            "risk": "Isolation",
+            "proof": "Group sign-in sheet"
+          },
+          {
+            "week": 5,
+            "title": "Rent paid on a set day (2)",
+            "outcome": "Rent set up on a standing order",
+            "risk": "Money and rent",
+            "proof": "Bank statement"
+          },
+          {
+            "week": 6,
+            "title": "GP review booked (2)",
+            "outcome": "Attends GP review",
+            "risk": "Mental health",
+            "proof": "Appointment letter"
+          },
+          {
+            "week": 7,
+            "title": "CV written (2)",
+            "outcome": "Applies for two jobs",
+            "risk": "Work and training",
+            "proof": "Application emails"
+          },
+          {
+            "week": 8,
+            "title": "Joins the walking group (2)",
+            "outcome": "Goes to the group twice",
+            "risk": "Isolation",
+            "proof": "Group sign-in sheet"
+          },
+          {
+            "week": 9,
+            "title": "Rent paid on a set day (3)",
+            "outcome": "Rent set up on a standing order",
+            "risk": "Money and rent",
+            "proof": "Bank statement"
+          },
+          {
+            "week": 10,
+            "title": "GP review booked (3)",
+            "outcome": "Attends GP review",
+            "risk": "Mental health",
+            "proof": "Appointment letter"
+          },
+          {
+            "week": 11,
+            "title": "CV written (3)",
+            "outcome": "Applies for two jobs",
+            "risk": "Work and training",
+            "proof": "Application emails"
+          },
+          {
+            "week": 12,
+            "title": "Joins the walking group (3)",
+            "outcome": "Goes to the group twice",
+            "risk": "Isolation",
+            "proof": "Group sign-in sheet"
+          }
+        ],
+        "gaps": [],
+        "end": "2026-01-06",
+        "length": 12,
+        "outcome": {
+          "total": 12,
+          "done": 4,
+          "talk": 2,
+          "missed": 6,
+          "notReached": 0
+        }
+      },
+      {
+        "start": "2026-01-07",
+        "weeks": [
+          {
+            "week": 1,
+            "title": "GP review booked",
+            "outcome": "Attends GP review",
+            "risk": "Mental health",
+            "proof": "Appointment letter"
+          },
+          {
+            "week": 2,
+            "title": "CV written",
+            "outcome": "Applies for two jobs",
+            "risk": "Work and training",
+            "proof": "Application emails"
+          },
+          {
+            "week": 3,
+            "title": "Joins the walking group",
+            "outcome": "Goes to the group twice",
+            "risk": "Isolation",
+            "proof": "Group sign-in sheet"
+          },
+          {
+            "week": 4,
+            "title": "Rent paid on a set day",
+            "outcome": "Rent set up on a standing order",
+            "risk": "Money and rent",
+            "proof": "Bank statement"
+          },
+          {
+            "week": 5,
+            "title": "GP review booked (2)",
+            "outcome": "Attends GP review",
+            "risk": "Mental health",
+            "proof": "Appointment letter"
+          },
+          {
+            "week": 6,
+            "title": "CV written (2)",
+            "outcome": "Applies for two jobs",
+            "risk": "Work and training",
+            "proof": "Application emails"
+          },
+          {
+            "week": 7,
+            "title": "Joins the walking group (2)",
+            "outcome": "Goes to the group twice",
+            "risk": "Isolation",
+            "proof": "Group sign-in sheet"
+          },
+          {
+            "week": 8,
+            "title": "Rent paid on a set day (2)",
+            "outcome": "Rent set up on a standing order",
+            "risk": "Money and rent",
+            "proof": "Bank statement"
+          },
+          {
+            "week": 9,
+            "title": "GP review booked (3)",
+            "outcome": "Attends GP review",
+            "risk": "Mental health",
+            "proof": "Appointment letter"
+          },
+          {
+            "week": 10,
+            "title": "CV written (3)",
+            "outcome": "Applies for two jobs",
+            "risk": "Work and training",
+            "proof": "Application emails"
+          },
+          {
+            "week": 11,
+            "title": "Joins the walking group (3)",
+            "outcome": "Goes to the group twice",
+            "risk": "Isolation",
+            "proof": "Group sign-in sheet"
+          },
+          {
+            "week": 12,
+            "title": "Rent paid on a set day (3)",
+            "outcome": "Rent set up on a standing order",
+            "risk": "Money and rent",
+            "proof": "Bank statement"
+          }
+        ],
+        "gaps": [],
+        "end": "2026-09-30",
+        "length": 12,
+        "outcome": {
+          "total": 12,
+          "done": 4,
+          "talk": 2,
+          "missed": 6,
+          "notReached": 0
+        }
+      }
+    ],
+    "roadmap": {
+      "start": "2026-10-01",
+      "weeks": [
+        {
+          "week": 1,
+          "title": "CV written",
+          "outcome": "Applies for two jobs",
+          "risk": "Work and training",
+          "proof": "Application emails"
+        },
+        {
+          "week": 2,
+          "title": "Joins the walking group",
+          "outcome": "Goes to the group twice",
+          "risk": "Isolation",
+          "proof": "Group sign-in sheet"
+        },
+        {
+          "week": 3,
+          "title": "Rent paid on a set day",
+          "outcome": "Rent set up on a standing order",
+          "risk": "Money and rent",
+          "proof": "Bank statement"
+        },
+        {
+          "week": 4,
+          "title": "GP review booked",
+          "outcome": "Attends GP review",
+          "risk": "Mental health",
+          "proof": "Appointment letter"
+        },
+        {
+          "week": 5,
+          "title": "CV written (2)",
+          "outcome": "Applies for two jobs",
+          "risk": "Work and training",
+          "proof": "Application emails"
+        },
+        {
+          "week": 6,
+          "title": "Joins the walking group (2)",
+          "outcome": "Goes to the group twice",
+          "risk": "Isolation",
+          "proof": "Group sign-in sheet"
+        },
+        {
+          "week": 7,
+          "title": "Rent paid on a set day (2)",
+          "outcome": "Rent set up on a standing order",
+          "risk": "Money and rent",
+          "proof": "Bank statement"
+        },
+        {
+          "week": 8,
+          "title": "GP review booked (2)",
+          "outcome": "Attends GP review",
+          "risk": "Mental health",
+          "proof": "Appointment letter"
+        },
+        {
+          "week": 9,
+          "title": "CV written (3)",
+          "outcome": "Applies for two jobs",
+          "risk": "Work and training",
+          "proof": "Application emails"
+        },
+        {
+          "week": 10,
+          "title": "Joins the walking group (3)",
+          "outcome": "Goes to the group twice",
+          "risk": "Isolation",
+          "proof": "Group sign-in sheet"
+        },
+        {
+          "week": 11,
+          "title": "Rent paid on a set day (3)",
+          "outcome": "Rent set up on a standing order",
+          "risk": "Money and rent",
+          "proof": "Bank statement"
+        },
+        {
+          "week": 12,
+          "title": "GP review booked (3)",
+          "outcome": "Attends GP review",
+          "risk": "Mental health",
+          "proof": "Appointment letter"
+        }
+      ],
+      "gaps": [],
+      "risks": [
+        {
+          "name": "Money and rent",
+          "score": 5
+        },
+        {
+          "name": "Mental health",
+          "score": 6
+        },
+        {
+          "name": "Work and training",
+          "score": 7
+        },
+        {
+          "name": "Isolation",
+          "score": 4
+        }
+      ]
+    }
   }
 ]

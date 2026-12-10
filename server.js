@@ -3,17 +3,26 @@ import { createServer } from "node:http";
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { ask, MOCK, analyse } from "./ai.js";
 import { checkFile, ragFor, finalScores, auditPrompt } from "./audit.js";
 import { redactor } from "./redact.js";
 import { analyseLog } from "./supportlog.js";
+import { tick, dayAudit, trend, ukDay } from "./daily.js";
+import { workerAudit, summary, listFor, canOpen } from "./workeraudit.js";
 import { newResident } from "./residents.js";
 import { checkForms } from "./assessment.js";
+import { closePlan } from "./public/stay.js";
 import { FOLDERS, withEvents } from "./public/filemeta.js";
+import { actionOp, withPlans } from "./public/todo.js";
+import { checkPhoto, currentPhoto, photoRequest } from "./public/photo.js";
+import { cleanWho } from "./public/aicore.js";
+import { deflateSync, crc32 } from "node:zlib";
 import { aiRoutes, NO_RESIDENT } from "./airoutes.js";
 import { checkElaborate } from "./public/aicore.js";
 import { canWriteNote, nextStepProblem, repeatedSentence, stayFacts, rmsProblems, checkSuggestions, nextPlanned, signProblem, agreedSteps, SESSION_RULES, wordCount, sessionDateProblem, nextSessionDate } from "./public/timeline.js";
+import { checkUpload, prefill, checkRead, checkSave, fileForms } from "./intake.js";
+import { migrate, occupancy, checkRoom, propertyFrom, archive, unarchive, roomOf } from "./properties.js";
 
 const ROOT = fileURLToPath(new URL(".", import.meta.url));
 const STORE = join(ROOT, "data/store.json");
@@ -29,6 +38,45 @@ const signed = (by, sess) => ({ startedAt: sess?.startedAt ?? new Date().toISOSt
 const wordCounts = (i, note) => ({ workerTyped: Math.max(0, wordCount(i.summary) - Math.max(0, Number(i.aiAddedWords) || 0)), afterElaborate: wordCount(i.summary), fullDetails: wordCount(note.rmsDetails),
   minDid: SESSION_RULES.minWordsDid, minDetails: SESSION_RULES.minWordsDetails });
 const state = (id) => (store[id] ??= { roadmap: null, prep: null, draft: null, notes: [] });
+// Properties live apart from residents (kept out of git). Residents link to one by id; the first start migrates their property names.
+const PROPS = join(ROOT, "data/properties.json");
+const db = existsSync(PROPS) ? JSON.parse(readFileSync(PROPS, "utf8")) : { properties: [], links: {} };
+const saveProps = () => writeFileSync(PROPS, JSON.stringify(db, null, 2));
+const propOf = (r) => db.properties.find((p) => p.id === r.propertyId);
+const relink = (r) => { r.propertyId = db.links[r.id]; r.roomName = roomOf(r); const p = propOf(r); if (p) Object.assign(r, { property: p.name, room: `${r.roomName}, ${p.name}` }); };
+if (migrate(db, residents)) saveProps();
+residents.forEach(relink);
+const isArchived = (r) => !!store[r.id]?.archived;
+const current = () => residents.filter((r) => !isArchived(r));
+// The stay of someone who moved out ends on their move-out date: audits and the evidence pack stop there.
+const endDay = (r) => store[r.id]?.archived?.date ?? todayIso();
+// Archived files are read-only. These routes only read, or are the audit, which still works for them.
+const OPEN_WHEN_ARCHIVED = new Set(["/api/unarchive", "/api/audit", "/api/ask", "/api/supportlog"]);
+// Demo residents can arrive with plan history in residents.json; it seeds their state once.
+for (const r of residents) if ((r.roadmap || r.plans) && !store[r.id]) Object.assign(state(r.id), { roadmap: r.roadmap ?? null, plans: r.plans ?? [] });
+// Adds a resident into a free room of a property. The room cap is checked on the server, whichever way the resident is added.
+const createResident = (b) => {
+  const p = db.properties.find((x) => x.id === b.propertyId);
+  if (!p) bad("Pick a property.");
+  checkRoom(p, String(b.room ?? ""), current());
+  const r = newResident({ ...b, property: p.name }, residents.map((x) => x.id));
+  db.links[r.id] = p.id;
+  saveProps();
+  relink(r);
+  residents.push(r);
+  added.push(r);
+  writeFileSync(ADDED, JSON.stringify(added, null, 2));
+  return r;
+};
+// shortcut: forms waiting between "read" and "save" are held in memory for an hour; a restart loses them and the worker uploads again.
+const intakes = new Map();
+// Starting a new plan keeps the old one as a closed chapter, never overwritten.
+const archivePlan = (r) => {
+  const s = state(r.id);
+  if (!s.roadmap) return;
+  (s.plans ??= []).push(closePlan({ ...r, notes: allNotes(r), proofs: allProofs(r) }, s.roadmap, todayIso()));
+  Object.assign(s, { roadmap: null, prep: null });
+};
 
 const bad = (message) => { throw Object.assign(new Error(message), { status: 400 }); };
 const todayIso = () => new Date().toISOString().slice(0, 10);
@@ -81,7 +129,40 @@ const formFiles = (r) => {
   return [...new Map(list.map((f) => [f.name, f])).values()].map((f) => withEvents({ key: `form:${f.name}`, name: f.name, file: f.name, folder: f.kind, date: f.date, status: f.status,
     type: /\.pdf$/i.test(f.name) ? "application/pdf" : /\.png$/i.test(f.name) ? "image/png" : "image/jpeg" }, s.fileEvents));
 };
-const weeksIn = (r) => Math.max(1, Math.ceil((Date.now() - Date.parse(r.moveIn)) / 6048e5));
+// Profile photos: kept apart from Proofs, never overwritten (wx). The photo log is append-only (see public/photo.js).
+const PHOTO_DIR = (id) => join(ROOT, "data/uploads", id, "photo"), STAFF_DIR = join(ROOT, "data/uploads/staff");
+const photoOut = (log) => { const p = currentPhoto(log); return p ? { file: p.file, at: p.at, by: p.by, consentBy: p.consentBy, consentAt: p.consentAt } : null; };
+const savePhoto = (dir, b, by) => {
+  const bytes = Buffer.from(String(b.data ?? ""), "base64"), ext = checkPhoto(b.type, bytes), at = new Date().toISOString(), file = `${at.replace(/[:.]/g, "-")}.${ext}`;
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, file), bytes, { flag: "wx" });
+  return { op: "upload", file, type: b.type, at, by, sha256: sha256(bytes) };
+};
+const photoOp = (log, b, who, dir, needConsent) => {
+  if (who.role === "rsl") bad("The RSL role cannot change photos.");
+  if (b.op === "upload") {
+    if (needConsent && b.consent !== true) bad("Tick that the resident agreed to their photo being used in this app.");
+    const e = savePhoto(dir, b, who.name);
+    log.push(needConsent ? { ...e, consentBy: who.name, consentAt: e.at } : e);
+  } else if (b.op === "remove" || b.op === "withdraw") {
+    if (!currentPhoto(log)) bad("There is no photo to remove.");
+    log.push({ op: b.op, at: new Date().toISOString(), by: who.name });
+  } else bad("Unknown photo action.");
+  save();
+  return photoOut(log);
+};
+// Demo only: a plain generated placeholder (flat colour and a circle), never a real face.
+const placeholderPng = (rgb, size = 256) => {
+  const row = (y) => [0, ...Array.from({ length: size }, (_, x) => ((x - 128) ** 2 + (y - 110) ** 2 < 56 ** 2 || ((x - 128) ** 2 / 2 + (y - 260) ** 2 < 110 ** 2) ? [255, 255, 255] : rgb)).flat()];
+  const chunk = (t, d) => { const len = Buffer.alloc(4), c = Buffer.alloc(4), body = Buffer.concat([Buffer.from(t), d]); len.writeUInt32BE(d.length); c.writeUInt32BE(crc32(body)); return Buffer.concat([len, body, c]); };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(size, 0); ihdr.writeUInt32BE(size, 4); ihdr[8] = 8; ihdr[9] = 2;
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", ihdr), chunk("IDAT", deflateSync(Buffer.from(Array.from({ length: size }, (_, y) => row(y)).flat()))), chunk("IEND", Buffer.alloc(0))]);
+};
+if (MOCK && residents[0] && !state(residents[0].id).photoLog) {
+  state(residents[0].id).photoLog = [{ ...savePhoto(PHOTO_DIR(residents[0].id), { type: "image/png", data: placeholderPng([47, 158, 128]).toString("base64") }, "Demo data"), consentBy: "Demo data", consentAt: new Date().toISOString() }];
+  save();
+}
+const weeksIn = (r) => Math.max(1, Math.ceil((Date.parse(endDay(r)) - Date.parse(r.moveIn)) / 6048e5));
 const context = (r) => {
   const s = state(r.id);
   const notes = allNotes(r).slice(-3).map((n) => `${n.date} (${n.worker}${n.contact ? `, ${n.contact}` : ""}): ${n.text}${n.nextSteps?.length ? ` AGREED NEXT STEPS: ${n.nextSteps.map((x) => `${x.text}${x.due ? ` by ${x.due}` : ""}`).join("; ")}` : ""}`).join("\n");
@@ -99,10 +180,11 @@ LAST SESSION ANALYSIS (AI, unconfirmed): ${lastAnalysis ? JSON.stringify(lastAna
 
 // Field-by-field values for the RMS support log, plus the long Full Details. Only built for a signed, non-RED note.
 const ukDate = (iso) => (isDate(iso) ? iso.split("-").reverse().join("/") : "");
-const rmsFields = (i, sess, nextSteps, details) => ({
+const rmsFields = (i, sess, nextSteps, details, by) => ({
   supportDate: ukDate(sess.date), supportType: "Session", mode: { "Phone call": "Phone", "Video call": "Video" }[i.how] ?? "Face to face",
   duration: String(i.duration || "").split(" (")[0] || "[NOT GIVEN]", followUp: ukDate(nextSteps[0]?.due),
   attachments: [...(i.proofNames || []), i.proof].filter(Boolean).join(", ") || "None", assignTo: [...new Set(nextSteps.map((x) => x.who))].join(", "), details: String(details || ""),
+  createdBy: String(by ?? ""), createdOn: `${ukDate(todayIso())} ${new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" })}`,
 });
 
 // Analysis runs after the note is saved and is stored apart from it (never part of the signed record). It cannot fail the signing.
@@ -114,8 +196,16 @@ const analyseNote = (r, noteId, proofNames = []) => {
     .then((a) => { s.analyses[noteId] = a; save(); });
 };
 
+// Daily audit (daily.js): end of the working day, UK time. Set DAY_CLOSE=HH:MM to change it.
+const CLOSE = /^([01]\d|2[0-3]):[0-5]\d$/.test(process.env.DAY_CLOSE ?? "") ? process.env.DAY_CLOSE : "17:30";
+const people = () => current().map((r) => ({ r: { ...r, notes: allNotes(r), proofs: allProofs(r) }, session: state(r.id).session ?? null, draftRag: state(r.id).draft?.audit?.rag ?? null, audit: state(r.id).audit ?? null }));
+// shortcut: the viewer's role and name come from the browser (no sign-in yet); real permissions come with the roles stage.
+const viewer = (url) => ({ role: url.searchParams.get("role") ?? "", name: url.searchParams.get("name") ?? "" });
+const weeksOf = (url) => Number(url.searchParams.get("weeks")) || 8;
+const dailyTick = () => { if (tick((store.dayAudits ??= []), people(), new Date(), CLOSE).length) save(); };
+
 const routes = {
-  "GET /api/residents": () => residents.map((r) => ({ ...r, weeksIn: weeksIn(r), ...state(r.id), notes: allNotes(r), proofs: allProofs(r), files: formFiles(r) })),
+  "GET /api/residents": () => residents.map((r) => ({ ...r, weeksIn: weeksIn(r), ...state(r.id), risks: withPlans(r.risks, state(r.id).riskPlans), photo: photoOut(state(r.id).photoLog), photoLog: undefined, notes: allNotes(r), proofs: allProofs(r), files: formFiles(r) })),
   // A visit that did not happen. Recorded by the worker, no AI.
   "POST /api/missed": (r, b) => {
     const date = String(b.date || ""), worker = String(b.worker || "").trim(), reason = String(b.reason || "").trim();
@@ -124,6 +214,27 @@ const routes = {
     state(r.id).notes.push({ date, created: todayIso(), createdAt: new Date().toISOString(), worker, contact: "Missed", title: "Missed visit", text: `Missed visit: ${reason}`, ...signed(worker) });
     save();
     return { ok: true };
+  },
+  // Profile photo: upload (needs the resident's consent), replace (the old file stays), remove or withdraw consent (hides it).
+  "POST /api/photo": (r, b) => photoOp((state(r.id).photoLog ??= []), b, cleanWho(b.who), PHOTO_DIR(r.id), true),
+  // Staff set their own avatar in Settings: the same, without the consent step.
+  "POST /api/staff-photo": (_, b) => { const who = cleanWho(b.who); return photoOp(((store._staffPhotos ??= {})[who.name] ??= []), b, who, join(STAFF_DIR, who.name.replace(/[^\w-]+/g, "_")), false); },
+  "GET /api/staff-photos": () => Object.fromEntries(Object.entries(store._staffPhotos ?? {}).map(([n, log]) => [n, photoOut(log)?.file]).filter(([, f]) => f)),
+  // Exports are built in the browser from the stored records; each one is logged here (append-only), nothing else changes.
+  "POST /api/export-log": (r, b) => {
+    const who = cleanWho(b.who), format = String(b.format ?? "");
+    if (!["summary", "text", "pdf", "csv"].includes(format)) bad("Unknown export format.");
+    (store._aiLog ??= []).push({ at: new Date().toISOString(), who: who.name, role: who.role, action: "export", what: `${r.name}: ${String(b.what ?? "").slice(0, 200)}`, outcome: format, residentId: r.id });
+    save();
+    return { ok: true };
+  },
+  // Actions for the resident's to-do list: add, done, drop (needs a reason), or add a risk plan. Append-only, with who and when.
+  "POST /api/actions": (r, b) => {
+    if (b.op === "plan" && !r.risks.some((k) => k.name === b.risk)) bad("That risk is not on this resident's SD-9.");
+    if (b.op === "plan" && b.file && !allProofs(r).some((p) => p.key === b.file)) bad("That file is not on this resident's file.");
+    const out = actionOp(state(r.id), b);
+    save();
+    return out;
   },
   // Corrections never change the original note: they are added as a LATE ENTRY with today's date, the author and the reason.
   "POST /api/late-entry": (r, b) => {
@@ -164,11 +275,54 @@ const routes = {
     save();
     return { ok: true };
   },
-  "POST /api/residents": (_, b) => {
-    const r = newResident(b, residents.map((x) => x.id));
-    residents.push(r);
-    added.push(r);
-    writeFileSync(ADDED, JSON.stringify(added, null, 2));
+  "GET /api/properties": () => db.properties.map((p) => ({ ...p, ...occupancy(p, current()), archived: residents.filter((r) => r.propertyId === p.id && isArchived(r)).length })),
+  // Add (no propertyId) or edit a property. Rooms can't drop below the number occupied.
+  "POST /api/properties": (_, b) => {
+    const old = b.propertyId ? db.properties.find((p) => p.id === b.propertyId) : null;
+    if (b.propertyId && !old) bad("That property is not on file.");
+    const p = propertyFrom(b, db.properties, current(), old);
+    if (old) Object.assign(old, p); else db.properties.push(p);
+    saveProps();
+    residents.filter((r) => r.propertyId === p.id).forEach(relink);
+    return { id: p.id };
+  },
+  "POST /api/archive": (r, b) => { archive(state(r.id), r, b, todayIso()); save(); return { ok: true }; },
+  "POST /api/unarchive": (r, b) => { unarchive(state(r.id), r, propOf(r), current(), b); save(); return { ok: true }; },
+  "POST /api/residents": (_, b) => ({ id: createResident(b).id }),
+  // Add resident from the forms, step 2: the AI reads them and code checks them. The files wait here until the worker saves.
+  "POST /api/intake/read": async (_, b) => {
+    checkUpload(b.files);
+    for (const [k, v] of intakes) if (Date.now() - v.at > 36e5) intakes.delete(k);
+    const token = randomUUID(), files = b.files.map((f) => ({ kind: f.kind, name: String(f.name ?? "form").slice(-120), type: f.type, data: f.data }));
+    const intake = { at: Date.now(), files, read: null, checks: null };
+    intakes.set(token, intake);
+    try {
+      intake.read = await ask("READDOCS", `NEW RESIDENT: nothing on file yet. Take every detail from the forms.\nUploads: ${files.map((f) => `${f.kind} (${f.name})`).join(", ")}.`, files);
+      intake.checks = checkRead(intake.read, todayIso());
+      return { token, fields: prefill(intake.read), ...intake.checks, documents: intake.read.documents };
+    } catch (e) {
+      console.error(e);
+      return { token, error: "The AI could not read the forms. Fill in the details by hand: your files are kept and will be filed when you save." };
+    }
+  },
+  // Step 5: the worker has checked every field. Creates the resident (room cap applies), files the forms, records the move-in baseline.
+  "POST /api/intake/save": (_, b) => {
+    const intake = intakes.get(String(b.token ?? ""));
+    checkSave(intake);
+    const risks = Array.isArray(b.risks) ? b.risks : [], goals = (Array.isArray(b.goals) ? b.goals : []).map((g) => ({ text: String(g.text ?? "").trim().slice(0, 300), risk: String(g.risk ?? "").slice(0, 60) })).filter((g) => g.text);
+    for (const k of risks) {
+      if (!String(k.name ?? "").trim()) bad("Each risk needs a name.");
+      if (!Number.isInteger(Number(k.score)) || k.score === "" || k.score < 1 || k.score > 10) bad(`${k.name}: give a score from 1 to 10.`);
+    }
+    const r = createResident({ ...b, risks: risks.map((k) => `${String(k.name).trim()}: ${Number(k.score)}`).join("\n"), plan: goals.map((g) => g.text).join(" ").slice(0, 1000) });
+    const date = todayIso(), files = fileForms(join(ROOT, "data/uploads", r.id), intake.files, date);
+    const planDate = intake.read?.documents.find((d) => d.kind === "SD-9")?.date || date, s = state(r.id);
+    s.baseline = r.risks.map((k) => ({ ...k }));
+    s.assessments = [{ date, files, problems: intake.checks?.problems.length ?? 0, goals,
+      risks: risks.map((k) => ({ name: String(k.name).trim(), score: Number(k.score), plan: String(k.plan ?? "").trim() ? planDate : null, planText: String(k.plan ?? "").trim().slice(0, 300) })) }];
+    applyForms(r);
+    save();
+    intakes.delete(String(b.token));
     return { id: r.id };
   },
   // Upload signed SD-1 / SD-9 / SD-11 forms (PDF or photo). The AI reads them, code checks them, the worker confirms.
@@ -208,6 +362,7 @@ const routes = {
           .map((k) => ({ name: k.name, score: k.score, plan: k.plan.trim() ? planDate : null, planText: k.plan.trim() })),
       });
       applyForms(r);
+      if (p.files.some((f) => f.kind === "SD-9" || f.kind === "SD-11")) archivePlan(r); // new review forms start a new plan
     }
     s.pendingForms = null;
     save();
@@ -260,7 +415,9 @@ const routes = {
   },
   "POST /api/plan": async (r, b) => {
     const weeks = [4, 8, 12].includes(b.weeks) ? b.weeks : 12;
-    state(r.id).roadmap = { ...(await ask("PLAN", `${context(r)}\n\nBuild a ${weeks}-week roadmap.`)), start: todayIso() };
+    const plan = await ask("PLAN", `${context(r)}\n\nBuild a ${weeks}-week roadmap.`);
+    archivePlan(r);
+    state(r.id).roadmap = { ...plan, start: todayIso(), risks: r.risks.map(({ name, score }) => ({ name, score })) }; // risks at the start, for "this plan" progress
     save();
     return state(r.id).roadmap;
   },
@@ -349,7 +506,7 @@ const routes = {
       actions: (Array.isArray(i.actions) ? i.actions : []).filter((a) => str(a.text)).map((a) => ({ text: str(a.text), status: ["done", "pending", "failed"].includes(a.status) ? a.status : "done", who: str(a.who) || b.signedBy, when: today })),
       nextSteps, words: str(i.words), risks: (Array.isArray(i.risks) ? i.risks : []).map(str).filter(Boolean), goals: (Array.isArray(i.goals) ? i.goals : []).map(str).filter(Boolean),
       followUps: (Array.isArray(i.followUps) ? i.followUps : []).map((f) => ({ text: str(f.text), from: str(f.from), status: ["done", "partly", "no", "open", "dropped"].includes(f.status) ? f.status : "open", cameOf: str(f.cameOf), reason: f.status === "dropped" ? str(f.reason) : "" })),
-      rms: rmsFields(i, sess, nextSteps, s.draft.note.rmsDetails),
+      rms: rmsFields(i, sess, nextSteps, s.draft.note.rmsDetails, b.signedBy),
       // What the worker typed before Elaborate, so an auditor can compare. Label → original text.
       wordCounts: wordCounts(i, s.draft.note),
       typed: Object.fromEntries(Object.entries(i.typed && typeof i.typed === "object" ? i.typed : {}).slice(0, 20).map(([k, v]) => [str(k), String(v ?? "").slice(0, 3000)])),
@@ -364,8 +521,8 @@ const routes = {
   // Whole-file audit: rule checks (facts), then a redacted AI review. If the AI fails, the rules still give a report.
   "POST /api/audit": async (r, b) => {
     const date = (x) => (/^\d{4}-\d{2}-\d{2}$/.test(x ?? "") ? x : "");
-    const opts = { today: todayIso(), requestedBy: String(b.requestedBy ?? "").trim().slice(0, 100), requestDate: date(b.requestDate), claimFrom: date(b.claimFrom) || r.moveIn, claimTo: date(b.claimTo) || todayIso(), due: date(b.due) || r.deadline };
-    if (opts.requestDate > opts.today) bad("The request date cannot be in the future.");
+    const opts = { today: endDay(r), requestedBy: String(b.requestedBy ?? "").trim().slice(0, 100), requestDate: date(b.requestDate), claimFrom: date(b.claimFrom) || r.moveIn, claimTo: date(b.claimTo) || endDay(r), due: date(b.due) || r.deadline };
+    if (opts.requestDate > todayIso()) bad("The request date cannot be in the future.");
     if (opts.claimFrom > opts.claimTo) bad("The claim period starts after it ends.");
     const s = state(r.id), notes = allNotes(r), others = residents.filter((x) => x !== r);
     const full = { ...r, proofs: allProofs(r), assessments: s.assessments, baseline: s.baseline };
@@ -393,12 +550,45 @@ const routes = {
     try { return analyseLog(String(b.csv ?? ""), r, residents.filter((x) => x !== r).map((x) => ({ name: x.name, notes: allNotes(x) }))); }
     catch (e) { bad(e.message); }
   },
+  // Today's audit, live, with the saved runs for the day asked for (?date=), the days on record and the 4-week trend.
+  "GET /api/day": (_, __, url) => {
+    const today = ukDay(new Date()), asked = url.searchParams.get("date") ?? "", day = /^\d{4}-\d{2}-\d{2}$/.test(asked) ? asked : today;
+    const runs = store.dayAudits ?? [], list = people();
+    return { today, day, closeAt: CLOSE, live: day === today ? dayAudit(list, day, { closeAt: CLOSE, kind: "live" }) : null, saved: runs.filter((x) => x.day === day),
+      days: [...new Set(runs.map((x) => x.day))].sort().reverse().slice(0, 60), trend: trend(list, today) };
+  },
+  // On demand: adds a new dated run. Earlier runs are kept as they were.
+  "POST /api/day/run": () => {
+    const run = dayAudit(people(), ukDay(new Date()), { closeAt: CLOSE, kind: "on demand" });
+    (store.dayAudits ??= []).push(run);
+    save();
+    return run;
+  },
+  // Worker audits (workeraudit.js). Admins, managers and auditors see every worker, a worker only their own, the RSL counts only.
+  "GET /api/workers": (_, __, url) => listFor(viewer(url), summary(people(), ukDay(new Date()), weeksOf(url))),
+  "GET /api/worker": (_, __, url) => {
+    const w = url.searchParams.get("w") ?? "";
+    if (!canOpen(viewer(url), w)) throw Object.assign(new Error("You do not have access to this worker audit. Workers can open their own; managers, admins and auditors can open any."), { status: 403 });
+    return workerAudit(w, people(), { today: ukDay(new Date()), weeks: weeksOf(url), signoffs: store.workerSignoffs ?? [] });
+  },
+  // A manager signs off a worker audit. Stored with who and when, added to the list, never overwritten.
+  "POST /api/worker/signoff": (_, b) => {
+    const by = String(b.by ?? "").trim(), w = String(b.worker ?? "");
+    if (!["manager", "admin"].includes(b.role)) bad("Only a manager or admin can sign off a worker audit.");
+    if (!by) bad("Add your name to sign off.");
+    if (by === w) bad("A worker audit is signed off by a manager, not by the worker.");
+    const a = workerAudit(w, people(), { today: ukDay(new Date()), weeks: Number(b.weeks) || 8, signoffs: store.workerSignoffs ?? [] });
+    const entry = { worker: w, by, at: new Date().toISOString(), avg: a.avg, rag: a.rag, records: a.records, findings: a.findings, actions: a.actions };
+    (store.workerSignoffs ??= []).push(entry);
+    save();
+    return entry;
+  },
   "GET /api/dashboard": () => {
-    const rows = residents.map((r) => ({ r, s: state(r.id) }));
+    const rows = current().map((r) => ({ r, s: state(r.id) }));
     const notes = rows.flatMap(({ r }) => allNotes(r).map((n) => ({ ...n, resident: r.name, id: r.id }))).sort((a, b) => a.date.localeCompare(b.date));
     const count = (rag) => notes.filter((n) => n.rag === rag).length;
     return {
-      residents: residents.length,
+      residents: rows.length,
       notes: notes.length,
       rag: { GREEN: count("GREEN"), AMBER: count("AMBER"), RED: count("RED") },
       noRoadmap: rows.filter(({ s }) => !s.roadmap).map(({ r }) => r.name),
@@ -422,6 +612,16 @@ createServer(async (req, res) => {
       if (!p) return send(404, "Not found", "text/plain");
       return send(200, readFileSync(join(PROOF_DIR(r.id), p.file)), p.type);
     }
+    if (req.method === "GET" && (url.pathname === "/api/photo" || url.pathname === "/api/staff-photo")) {
+      // shortcut: the role comes from the browser (as=), like the rest of the prototype; check the signed-in role once sign-in exists.
+      const q = Object.fromEntries(url.searchParams), staff = url.pathname === "/api/staff-photo";
+      const log = staff ? store._staffPhotos?.[q.name] : residents.some((x) => x.id === q.id) && state(q.id).photoLog;
+      const ans = photoRequest(log || [], staff ? { ...q, as: "worker" } : q);
+      if (ans.status !== 200) return send(ans.status, ans.status === 403 ? "Photos are not shown to this role." : "Not found", "text/plain");
+      const dir = staff ? join(STAFF_DIR, q.name.replace(/[^\w-]+/g, "_")) : PHOTO_DIR(q.id);
+      res.writeHead(200, { "content-type": ans.photo.type, "cache-control": "private, max-age=86400" }); // the file name changes on every upload
+      return res.end(readFileSync(join(dir, ans.photo.file)));
+    }
     if (url.pathname === "/api/form-file") {
       const r = residents.find((x) => x.id === url.searchParams.get("id"));
       const f = r && formFiles(r).find((x) => x.file === url.searchParams.get("file")); // only names on record, so no path tricks
@@ -429,17 +629,19 @@ createServer(async (req, res) => {
       return send(200, readFileSync(join(ROOT, "data/uploads", r.id, f.file)), f.type);
     }
     if (url.pathname.startsWith("/api/")) {
+      dailyTick();
       const handler = routes[`${req.method} ${url.pathname}`];
       if (!handler) return send(404, { error: "Not found" });
       let body = {};
       if (req.method === "POST") {
         let raw = "";
-        for await (const chunk of req) { raw += chunk; if (raw.length > (url.pathname === "/api/forms" ? 42e6 : url.pathname === "/api/proofs" ? 14e6 : url.pathname === "/api/supportlog" ? 6e6 : 1e6)) return send(413, { error: "Too large" }); }
+        for await (const chunk of req) { raw += chunk; if (raw.length > (url.pathname === "/api/forms" || url.pathname === "/api/intake/read" ? 42e6 : /photo$/.test(url.pathname) ? 7.2e6 : url.pathname === "/api/proofs" ? 14e6 : url.pathname === "/api/supportlog" ? 6e6 : 1e6)) return send(413, { error: "Too large" }); }
         body = raw ? JSON.parse(raw) : {};
       }
       const resident = residents.find((r) => r.id === body.id);
-      if (req.method === "POST" && !resident && url.pathname !== "/api/residents" && !NO_RESIDENT.has(url.pathname)) return send(404, { error: "Unknown resident" });
-      return send(200, await handler(resident, body));
+      if (req.method === "POST" && !resident && !["/api/residents", "/api/properties", "/api/intake/read", "/api/intake/save", "/api/day/run", "/api/worker/signoff", "/api/staff-photo"].includes(url.pathname) && !NO_RESIDENT.has(url.pathname)) return send(404, { error: "Unknown resident" });
+      if (req.method === "POST" && resident && isArchived(resident) && !OPEN_WHEN_ARCHIVED.has(url.pathname)) return send(409, { error: `${resident.name} moved out on ${new Date(store[resident.id].archived.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}. Their file is read-only.` });
+      return send(200, await handler(resident, body, url));
     }
     const file = normalize(join(ROOT, "public", url.pathname === "/" ? "index.html" : url.pathname));
     if (!file.startsWith(join(ROOT, "public")) || !existsSync(file)) return send(404, "Not found", "text/plain");
