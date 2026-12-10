@@ -42,6 +42,11 @@ export const schemas = {
     fixBeforeApproval: z.array(z.string()),
     goodPractice: z.array(z.string()),
   }),
+  FILEAUDIT: z.object({
+    scores: z.object(Object.fromEntries(["riskAssessed", "personCentred", "supportDelivered", "outcomeBased", "honestRecords"].map((k) => [k, z.object({ score: z.number(), why: z.string() })]))),
+    actions: z.array(z.object({ who: z.enum(["worker", "manager"]), due: z.string(), text: z.string() })),
+    summary: z.string(),
+  }),
 };
 
 export async function ask(mode, context) {
@@ -51,7 +56,7 @@ export async function ask(mode, context) {
     max_tokens: 16000,
     betas: ["server-side-fallback-2026-07-01"],
     fallbacks: "default",
-    output_config: { effort: mode === "AUDIT" ? "high" : "medium", format: betaZodOutputFormat(schemas[mode]) },
+    output_config: { effort: mode.endsWith("AUDIT") ? "high" : "medium", format: betaZodOutputFormat(schemas[mode]) },
     system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } }],
     messages: [{ role: "user", content: `MODE: ${mode}\nToday: ${new Date().toDateString()}\n\n${context}` }],
   });
@@ -104,5 +109,20 @@ const mocks = {
     total: 14, rag: "AMBER",
     fixBeforeApproval: ["Add proof (receipt or reference) to Proofs."],
     goodPractice: ["Links clearly to the money risk."],
+  }),
+  FILEAUDIT: () => ({
+    scores: {
+      riskAssessed: { score: 2, why: "[Mock] Risks are scored, but the 5+ risks have no risk management plan." },
+      personCentred: { score: 3, why: "[Mock] Notes quote the resident and follow their goals." },
+      supportDelivered: { score: 2, why: "[Mock] Some weeks have no session." },
+      outcomeBased: { score: 2, why: "[Mock] Some proof on file; several sessions are talk only." },
+      honestRecords: { score: 3, why: "[Mock] Notes are signed; one was written late." },
+    },
+    actions: [
+      { who: "worker", due: "2026-12-17", text: "[Mock] Write a risk management plan for each risk scored 5+, with the resident." },
+      { who: "worker", due: "2026-12-12", text: "[Mock] For each missing week, write a LATE ENTRY saying no session took place and why. Do not write up sessions that did not happen." },
+      { who: "manager", due: "2026-12-19", text: "[Mock] Check and sign the new risk management plans." },
+    ],
+    summary: "[Mock] The file shows real work on money, but there are gaps in weekly support and no plans for the highest risks.",
   }),
 };

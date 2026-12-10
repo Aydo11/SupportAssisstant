@@ -14,7 +14,74 @@
       "plan": "SD-11 Support plan: 1) Maintain tenancy. 2) Keep well. 3) Get back into work."
     },
     "notes": [
-      { "date": "2026-12-03", "worker": "Jo Bloggs", "text": "Need: money (SD-9 score 7). We wrote a weekly budget together; copy saved in Proofs. Alex said \"it's the first time I've seen it all written down\". Next step: Thu 10 Dec, check the budget lasted the week." }
+      {
+        "date": "2026-11-05",
+        "created": "2026-11-05",
+        "worker": "Jo Bloggs",
+        "text": "Need: settling in. We went through the licence and house rules. Alex said \"it's quiet here, that's good\". Next step: register with a GP."
+      },
+      {
+        "date": "2026-11-12",
+        "created": "2026-11-12",
+        "worker": "Jo Bloggs",
+        "text": "Need: physical health (SD-9 score 3). We registered Alex with the local GP online; letter saved in Proofs. Next step: start on money."
+      },
+      {
+        "date": "2026-11-26",
+        "created": "2026-12-01",
+        "worker": "Jo Bloggs",
+        "text": "Need: money (SD-9 score 7). We listed Alex's income and bills. Alex said \"I never knew where it all went\". Next step: write a weekly budget."
+      },
+      {
+        "date": "2026-12-03",
+        "worker": "Jo Bloggs",
+        "text": "Need: money (SD-9 score 7). We wrote a weekly budget together; copy saved in Proofs. Alex said \"it's the first time I've seen it all written down\". Next step: Thu 10 Dec, check the budget lasted the week.",
+        "created": "2026-12-03"
+      }
+    ],
+    "deadline": "2027-01-15",
+    "tenancy": {
+      "licenceSigned": "2026-11-02",
+      "referral": "Council housing options, 28 Oct 2026"
+    },
+    "hbClaim": {
+      "name": "Alex Sample",
+      "room": "Room 2, 10 Example Street",
+      "from": "2026-11-02"
+    },
+    "risks": [
+      {
+        "name": "Money and rent",
+        "score": 7,
+        "plan": null
+      },
+      {
+        "name": "Mental health",
+        "score": 6,
+        "plan": null
+      },
+      {
+        "name": "Isolation",
+        "score": 4,
+        "plan": null
+      },
+      {
+        "name": "Physical health",
+        "score": 3,
+        "plan": null
+      }
+    ],
+    "proofs": [
+      {
+        "name": "GP registration letter.pdf",
+        "date": "2026-11-12",
+        "risk": "Physical health"
+      },
+      {
+        "name": "Weekly budget.pdf",
+        "date": "2026-12-03",
+        "risk": "Money and rent"
+      }
     ]
   },
   {
@@ -31,6 +98,47 @@
       "risk": "SD-9 Risk assessment (2 Oct 2026). Mental health: 6 (anxiety; plan agreed 9 Oct). Education and training: 4. Money: 3.",
       "plan": "SD-11 Support plan: 1) Manage anxiety day to day. 2) Enrol on a college course."
     },
-    "notes": []
+    "notes": [
+      {
+        "date": "2026-10-09",
+        "created": "2026-10-09",
+        "worker": "Tom Hart",
+        "text": "Need: mental health (SD-9 score 6). We agreed an anxiety plan together. Sam said \"short chats help\". Next step: look at college courses."
+      }
+    ],
+    "deadline": "2027-01-15",
+    "tenancy": {
+      "licenceSigned": "2026-10-01",
+      "referral": "Mental health team, 20 Sep 2026"
+    },
+    "hbClaim": {
+      "name": "Sam Exampel",
+      "room": "Room 5, 10 Example Street",
+      "from": "2026-10-01"
+    },
+    "risks": [
+      {
+        "name": "Mental health",
+        "score": 6,
+        "plan": "2026-10-09"
+      },
+      {
+        "name": "Education and training",
+        "score": 4,
+        "plan": null
+      },
+      {
+        "name": "Money",
+        "score": 3,
+        "plan": null
+      }
+    ],
+    "proofs": [
+      {
+        "name": "Sam passport scan.jpg",
+        "date": "2026-10-01",
+        "risk": ""
+      }
+    ]
   }
 ]

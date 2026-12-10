@@ -2,9 +2,11 @@
 import { createServer } from "node:http";
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
+import { fileURLToPath } from "node:url";
 import { ask, MOCK } from "./ai.js";
+import { checkFile, ragFor } from "./audit.js";
 
-const ROOT = new URL(".", import.meta.url).pathname;
+const ROOT = fileURLToPath(new URL(".", import.meta.url));
 const STORE = join(ROOT, "data/store.json");
 const residents = JSON.parse(readFileSync(join(ROOT, "data/residents.json"), "utf8"));
 // shortcut: JSON file store, single process; swap for a real database before any real data.
@@ -12,10 +14,11 @@ const store = existsSync(STORE) ? JSON.parse(readFileSync(STORE, "utf8")) : {};
 const save = () => writeFileSync(STORE, JSON.stringify(store, null, 2));
 const state = (id) => (store[id] ??= { roadmap: null, prep: null, draft: null, notes: [] });
 
+const allNotes = (r) => [...r.notes, ...state(r.id).notes];
 const weeksIn = (r) => Math.max(1, Math.ceil((Date.now() - Date.parse(r.moveIn)) / 6048e5));
 const context = (r) => {
   const s = state(r.id);
-  const notes = [...r.notes, ...s.notes].slice(-3).map((n) => `${n.date} (${n.worker}): ${n.text}`).join("\n");
+  const notes = allNotes(r).slice(-3).map((n) => `${n.date} (${n.worker}): ${n.text}`).join("\n");
   return `RESIDENT: ${r.name}, ${r.age}. ${r.room}. Moved in ${r.moveIn} (week ${weeksIn(r)}). Usual worker: ${r.worker}.
 PREFERENCES: ${r.preferences}
 NEEDS ASSESSMENT: ${r.documents.needs}
@@ -55,12 +58,29 @@ const routes = {
     if (s.draft.audit.rag === "RED") throw Object.assign(new Error("A RED note cannot be approved. Fix the listed items first."), { status: 400 });
     if (!b.signedBy) throw Object.assign(new Error("Sign the note before approving."), { status: 400 });
     const text = s.draft.note.sections.map((x) => `${x.heading}: ${x.text}`).join(" ") + ` Next step: ${s.draft.note.nextStep}`;
-    s.notes.push({ date: new Date().toISOString().slice(0, 10), worker: b.signedBy, text, rag: s.draft.audit.rag, score: s.draft.audit.total, aiAssisted: true });
+    const today = new Date().toISOString().slice(0, 10);
+    s.notes.push({ date: today, created: today, worker: b.signedBy, text, rag: s.draft.audit.rag, score: s.draft.audit.total, aiAssisted: true });
     const crmSummary = s.draft.note.crmSummary;
     s.draft = null;
     s.prep = null;
     save();
     return { ok: true, crmSummary };
+  },
+  "POST /api/audit": async (r) => {
+    const notes = allNotes(r);
+    const checks = checkFile(r, notes, residents.filter((x) => x !== r).map((x) => ({ name: x.name, notes: allNotes(x) })));
+    const ai = await ask("FILEAUDIT", `${context(r)}
+TENANCY: licence signed ${r.tenancy?.licenceSigned ?? "[NOT GIVEN]"}; referral ${r.tenancy?.referral ?? "[NOT GIVEN]"}. HB claim: ${JSON.stringify(r.hbClaim ?? null)}.
+DEADLINE (BCC): ${r.deadline}
+ALL NOTES:\n${notes.map((n) => `${n.date} (written ${n.created ?? n.date} by ${n.worker}${n.aiAssisted ? ", AI-assisted, signed by worker" : ""}): ${n.text}`).join("\n") || "none"}
+PROOFS:\n${r.proofs.map((p) => `${p.date} ${p.name} (${p.risk || "no risk linked"})`).join("\n") || "none"}
+CODE CHECKS:\n${JSON.stringify(checks)}`);
+    for (const s of Object.values(ai.scores)) s.score = Math.max(0, Math.min(4, Math.round(s.score)));
+    const total = Object.values(ai.scores).reduce((sum, s) => sum + s.score, 0);
+    const audit = { ...checks, ...ai, total, rag: ragFor(total, checks.autoRed), worker: r.worker, moveIn: r.moveIn, deadline: r.deadline };
+    state(r.id).audit = audit;
+    save();
+    return audit;
   },
   "GET /api/dashboard": () => {
     const rows = residents.map((r) => ({ r, s: state(r.id) }));

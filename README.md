@@ -31,6 +31,9 @@ Then open http://localhost:3000. Works on phones and laptops.
 | 3 | Session: resident's answers and "what you did" kept separate | `POST /api/write` | WRITE, then AUDIT as a separate call |
 | 4 | Check and sign: sections tagged by source, audit score, RED blocks approval | `POST /api/approve` | – |
 | 5 | Dashboard: notes and RAG counts | `GET /api/dashboard` | – |
+| 6 | Support audit of the whole file, printable to PDF | `POST /api/audit` | Code checks (`audit.js`), then FILEAUDIT scores |
+
+The support audit's factual checks (weekly coverage, late or batch notes, copies, risks without plans, HB claim, data protection) are plain code in `audit.js`, tested with `node --test`. Claude only scores the five areas and suggests actions; the RAG is worked out in code.
 
 - The master prompt is in `prompts/system.md` (edit the [ORGANISATION], [MANAGING AGENT] and [RSL] placeholders).
 - Sample residents are in `data/residents.json`. Approved notes are saved to `data/store.json` (ignored by git).

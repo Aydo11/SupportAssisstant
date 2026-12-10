@@ -36,6 +36,11 @@ textarea:focus,input:focus{outline:none;border-color:var(--brand);box-shadow:0 0
 .bar{height:12px;border-radius:6px;background:linear-gradient(90deg,#e6ecea 0,#f5f8f7 50%,#e6ecea 100%);background-size:600px 100%;animation:shimmer 1.2s linear infinite}
 .ragbar{display:flex;height:14px;border-radius:7px;overflow:hidden;background:#eef1f0;gap:2px}.ragbar div{transition:width .6s cubic-bezier(.2,.8,.2,1)}
 .big{font:800 30px "Plus Jakarta Sans",Inter,sans-serif}
+.meter{height:10px;border-radius:5px;background:#eef1f0;overflow:hidden;margin-top:4px}.meter div{height:100%;background:var(--brand)}
+.banner{border-top:6px solid var(--brand)}.banner.GREEN{border-top-color:#2f9e64}.banner.AMBER{border-top-color:#e8a33d}.banner.RED{border-top-color:#d64535}
+.tbl{width:100%;border-collapse:collapse;font-size:14px}.tbl th,.tbl td{text-align:left;padding:6px 8px;border-top:1px solid var(--line);vertical-align:top}.tbl th{font-size:12px;color:var(--muted)}
+.sign{border:1px dashed #c9d2cf;border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:22px}.sign div:not(.label){border-bottom:1px solid #c9d2cf;font-size:12px;color:var(--muted)}
+@media print{.top,.foot,.no-print{display:none!important}body{background:#fff;font-size:12px}main{padding:0}.card{box-shadow:none;animation:none;break-inside:avoid}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 .foot{color:var(--muted);font-size:12px;padding-bottom:24px}
 @keyframes up{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 @keyframes spin{to{transform:rotate(360deg)}}
