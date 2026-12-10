@@ -5,7 +5,7 @@ import { renderJourney, journeyScale, stopsFor, EDIT_LABEL } from "/journey.js";
 import { PRESENTED, complianceChecklist, complianceGap, sessions, timeline, filterRows, alerts, openItems, workerStats, groupFor, OUTCOMES, canWriteNote, nextStepProblem, goalsOf, daysBetween, signProblem, agreedSteps, TIMING, writtenLabel, pastReminder, SESSION_RULES, wordCount, sessionDateProblem, nextSessionDate, addDays, dayWords, roundTo5, prefTimes, calendarFlags, whenWords, endTime, sinceContact, notSeenForAWeek, contactCounts } from "/timeline.js";
 import { dateField, timeField, lengthField, wirePickers } from "/datepick.js";
 import { CSV_COLUMNS } from "/exportlog.js";
-import { renderShell, icon, user, setUser, ROLES, canAdd, theme, setTheme, avatar, photoUrl, setStaffPhotos, staffPhotoUrl } from "/shell.js";
+import { renderShell, icon, user, setUser, ROLES, canAdd, theme, setTheme, avatar, photoUrl, setStaffPhotos, staffPhotoUrl, canOpenPage } from "/shell.js";
 import { photoPicker } from "/photoui.js";
 import { proofLine, proofForm, proofWire, readFile, fileBrowser } from "/files.js";
 import { sortDrop } from "/sortdrop.js";
@@ -19,13 +19,12 @@ import { liveFlags, noteFlags, visitFlags, flagRollup } from "/flags.js";
 import { oversight, wireOversight } from "/oversight.js";
 import { governancePage, rslRequestsCard } from "/rslview.js";
 import { askResident } from "/search.js";
-import { digestPage, aiLogPage } from "/digest.js";
+import { digestPage, aiLogPage, accessLogPage } from "/digest.js";
 import { highlight } from "/aiui.js";
 import { loginPage, passwordPage, signOut } from "/login.js";
 import { facts, pick, split, FILTERS, SORTS } from "/directory.js";
 import { stayLine, stayLength, plans } from "/stay.js";
 import { intakePage } from "/intake.js";
-import { teamOf } from "/aicore.js";
 const app = document.getElementById("app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const initials = (n) => n.split(" ").map((p) => p[0]).join("");
@@ -35,11 +34,12 @@ async function api(path, body) {
   const res = await fetch(path, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {});
   if (res.status === 401) location.reload(); // signed out or expired: back to the sign-in page
   const data = await res.json();
-  if (!res.ok) throw new Error(data.error || "Request failed");
+  if (!res.ok) throw Object.assign(new Error(data.error || "Request failed"), { status: res.status });
   return data;
 }
 // residents: current tenants only, so every count, badge and list leaves out those who moved out. archived: kept apart, read-only.
-const load = async () => { const [all] = await Promise.all([api("/api/residents"), api("/api/staff-photos").then(setStaffPhotos)]); ({ current: residents, archived } = split(all)); return residents; };
+// open: the tenant whose file this page opens, so the server can log who opened it (access log).
+const load = async (open, page) => { const [all] = await Promise.all([api(`/api/residents${open ? `?open=${encodeURIComponent(open)}&page=${encodeURIComponent(page)}` : ""}`), api("/api/staff-photos").then(setStaffPhotos)]); ({ current: residents, archived } = split(all)); return residents; };
 const everyone = () => [...residents, ...archived];
 const find = (id) => everyone().find((r) => r.id === id);
 const loadProps = async () => (properties = await api("/api/properties"));
@@ -114,7 +114,7 @@ const chips = (r) => {
 };
 
 const byProperty = (list) => Object.entries(list.reduce((g, r) => ((g[r.property || "No property"] ??= []).push(r), g), {})).sort(([a], [b]) => a.localeCompare(b));
-const addBtn = () => `<a class="btn" href="#/add">${icon("add", 20)} Add resident</a>`;
+const addBtn = () => (canAdd() ? `<a class="btn" href="#/add">${icon("add", 20)} Add resident</a>` : "");
 const groupHead = (name, n) => `<div class="group-head"><h2>${esc(name)}</h2><span class="count">${n}</span></div>`;
 
 // ---------- Add resident ----------
@@ -382,7 +382,7 @@ function goalView(r, risk) {
 function sessionsPanel(r) {
   const workers = [...new Set(r.notes.map((n) => n.worker))];
   const sel = (id, label, opts) => `<div><label for="${id}">${label}</label><select id="${id}"><option value="">All</option>${opts.map((o) => `<option>${esc(o)}</option>`).join("")}</select></div>`;
-  return `<div class="row between"><h2>Sessions</h2><div class="row">${exportMenuHtml()}<button class="btn ghost sm" id="miss-open">Record missed visit</button><a class="btn ghost sm" href="#/evidence/${r.id}">Evidence pack</a></div></div>
+  return `<div class="row between"><h2>Sessions</h2><div class="row">${exportMenuHtml()}${canAdd() ? `<button class="btn ghost sm" id="miss-open">Record missed visit</button>` : ""}<a class="btn ghost sm" href="#/evidence/${r.id}">Evidence pack</a></div></div>
   <form class="card" id="miss" hidden><div class="grid"><div>${dateField({ id: "m-date", label: "Date", value: isoToday(), chips: dayChips(), rule: notFuture, marks: calMarks(r) })}</div><div><label for="m-who">Your name</label><input id="m-who" value="${esc(r.worker)}"></div></div>
     <label for="m-why">What happened</label><input id="m-why" placeholder="e.g. Not in; left a card and texted"><button class="btn">Save missed visit</button></form>
   ${alertCard(r)}
@@ -408,7 +408,7 @@ function sessionsWire(r) {
   app.querySelectorAll(".filters-card select, .filters-card input").forEach((el) => (el.onchange = draw));
   wirePickers(app);
   wireExports(app.querySelector("#tab-body"), r, () => ({ ...sessFilter }));
-  $("#miss-open").onclick = () => { $("#miss").hidden = !$("#miss").hidden; $("#m-why").focus(); };
+  if ($("#miss-open")) $("#miss-open").onclick = () => { $("#miss").hidden = !$("#miss").hidden; $("#m-why").focus(); };
   $("#miss").onsubmit = async (e) => {
     e.preventDefault();
     try { await api("/api/missed", { id: r.id, date: $("#m-date").value, worker: $("#m-who").value, reason: $("#m-why").value }); toast("Saved"); person(r.id, "sessions"); } catch (err) { fail(err); }
@@ -602,11 +602,11 @@ async function person(id, tab) {
   const gone = !!r.archived, live = !gone && canAdd();
   app.classList.toggle("is-archived", gone);
   const meta = `${r.audit ? rag(r.audit.rag, ` ${r.audit.total}/20`) : `<span class="pill soft">Not audited</span>`}<span class="muted">${esc(r.room.split(",")[0])}</span>${gone ? `<span class="pill soft">Archived</span>` : ""}<div class="stay-line">${esc(gone ? `Stayed ${stayLength(r.moveIn, r.archived.date).replace(" in", "")} · moved out ${nice(r.archived.date)}` : stayLine(r, isoToday()))}</div>`;
-  app.innerHTML = `${headHtml(r, meta, `${gone ? "" : `<a class="btn ghost" href="#/welfare/${id}">Welfare call</a>`}${!gone && isManager() ? `<button class="btn ghost" id="arch-open">Archive</button>` : ""}`)}
+  app.innerHTML = `${headHtml(r, meta, `${live ? `<a class="btn ghost" href="#/welfare/${id}">Welfare call</a>` : ""}${!gone && isManager() ? `<button class="btn ghost" id="arch-open">Archive</button>` : ""}`)}
   ${archiveCard(r)}${gone ? "" : `<div id="arch-form"></div>${staleCard(r)}`}
   ${r.roadmap ? mapHtml(r, `<details class="card progress-more"><summary>Plan and progress details</summary>${planGaps(r)}${journeyScale(r)}${progress(r)}
       ${live ? `<div class="row between"><div class="muted">At a review, or when this plan no longer fits, start the next one. This plan is kept as a completed chapter.</div>${btn(`#/roadmap/${id}?new=1`, "Start a new plan", true)}</div>` : ""}</details>`)
-    : `<section class="map-top" aria-label="Journey map">${gone ? empty(`No weekly plan was running when ${first(r)} moved out.`) : empty(`${plans(r).length ? `Plan ${plans(r).length} is complete. ` : ""}No weekly plan yet. Build one to see the journey map.`, btn(`#/roadmap/${id}`, plans(r).length ? `Build plan ${plans(r).length + 1}` : "Build weekly plan"))}</section>`}
+    : `<section class="map-top" aria-label="Journey map">${gone ? empty(`No weekly plan was running when ${first(r)} moved out.`) : empty(`${plans(r).length ? `Plan ${plans(r).length} is complete. ` : ""}No weekly plan yet.${live ? " Build one to see the journey map." : ""}`, live ? btn(`#/roadmap/${id}`, plans(r).length ? `Build plan ${plans(r).length + 1}` : "Build weekly plan") : "")}</section>`}
   <nav class="tabs" aria-label="${esc(first(r))}'s file">${Object.entries(TABS).map(([k, label]) => `<a href="#/residents/${id}/${k}"${k === tab ? ' aria-current="page"' : ""}>${label}${k === "sessions" || k === "notes" ? ` <span class="count">${r.notes.length}</span>` : k === "files" ? ` <span class="count">${r.proofs.length}</span>` : k === "actions" ? ` <span class="count">${todoCount(r)}</span>` : ""}</a>`).join("")}</nav>
   <div id="tab-body" class="stack">${PANELS[tab](r)}</div>`;
   renderPanel(r);
@@ -1204,7 +1204,8 @@ async function dashboard() {
 async function todayPage() {
   const today = isoToday(), u = user();
   const mine = u.role === "worker" ? residents.filter((r) => r.worker === u.name) : residents;
-  const team = teamOf(residents, u.name).filter((r) => !mine.includes(r)); // same rule as the AI routes (aicore.js)
+  // Cover: tenants whose session you picked up (their file is open to you), then teammates' tenants you could pick up (names only).
+  const team = [...residents.filter((r) => !mine.includes(r)), ...(u.role === "worker" ? await api("/api/pickup") : [])];
   const list = (g) => mine.filter((r) => groupFor(r, today) === g);
   const card = (r) => {
     const d = sinceContact(r, today), last = sessions(r).filter((s) => s.type !== "Missed").at(-1);
@@ -1228,12 +1229,15 @@ async function todayPage() {
     <div class="cta-inline">${btn(`#/residents/${r.id}/sessions`, "Timeline", true)}${btn(r.prep ? `#/session/${r.id}` : `#/prep/${r.id}`, "Carry on")}</div></div>`).join("")}` : ""}
   <div class="muted">No appointment times yet: the list is worked out from each resident's last contact and agreed next steps.</div>
   ${u.role === "worker" && team.length ? `<details class="card" id="pickup"${mine.length ? "" : " open"}><summary><b>Start a session with someone else</b></summary>
-    <div class="muted">Anyone in your team. The note is recorded under your name and their key worker sees it.</div>
+    <div class="muted">Tenants of others in your team. Picking one up starts a session in your name and opens their file to you until the note is signed or the session is cancelled. Their key worker sees the note.</div>
     <label for="pk-q">Search by name or room</label><input id="pk-q" type="search" autocomplete="off">
-    <div id="pk-list" class="stack">${team.map((r) => `<div class="row between" data-q="${esc(`${r.name} ${r.room}`.toLowerCase())}"><span><b>${esc(r.name)}</b> <span class="muted">· ${esc(r.room.split(",")[0])} · key worker ${esc(r.worker)}</span></span>${btn(r.prep ? `#/session/${r.id}` : `#/prep/${r.id}`, r.prep ? "Start session" : "Get ready", true)}</div>`).join("")}</div></details>` : ""}`;
+    <div id="pk-list" class="stack">${team.map((r) => `<div class="row between" data-q="${esc(`${r.name} ${r.room}`.toLowerCase())}"><span><b>${esc(r.name)}</b> <span class="muted">· ${esc(r.room.split(",")[0])} · key worker ${esc(r.worker)}</span></span>${!residents.includes(r) ? `<button type="button" class="btn ghost sm" data-pick="${esc(r.id)}">Pick up</button>` : btn(r.prep ? `#/session/${r.id}` : `#/prep/${r.id}`, r.prep ? "Start session" : "Get ready", true)}</div>`).join("")}</div></details>` : ""}`;
   app.querySelector("h1").parentElement.insertAdjacentHTML("afterend", await todayCard(api));
   stagger(app.querySelectorAll(".today-card"));
   const q = app.querySelector("#pk-q");
+  app.querySelectorAll("[data-pick]").forEach((b) => (b.onclick = async () => {
+    try { await api("/api/start", { id: b.dataset.pick, worker: u.name }); location.hash = `#/prep/${b.dataset.pick}`; } catch (e) { fail(e); }
+  }));
   if (q) q.oninput = () => app.querySelectorAll("#pk-list [data-q]").forEach((x) => (x.hidden = !x.dataset.q.includes(q.value.trim().toLowerCase())));
 }
 
@@ -1321,8 +1325,17 @@ function reminders() {
 }
 
 // ---------- Router: the URL always matches the screen ----------
-const AREA = { governance: "governance", staff: "staff", today: "home", residents: "residents", property: "residents", add: "add", files: "files", audits: "audits", audit: "audits", supportlog: "audits", dayaudit: "audits", workers: "audits", worker: "audits", dashboard: "dashboard", digest: "digest", ailog: "dashboard", settings: "settings", visit: "residents", evidence: "residents", welfare: "residents", advice: "residents", journey: "residents", roadmap: "residents", prep: "flow", session: "flow", check: "flow" };
+const AREA = { governance: "governance", staff: "staff", today: "home", residents: "residents", property: "residents", add: "add", files: "files", audits: "audits", audit: "audits", supportlog: "audits", dayaudit: "audits", workers: "audits", worker: "audits", dashboard: "dashboard", digest: "digest", ailog: "dashboard", accesslog: "dashboard", settings: "settings", visit: "residents", evidence: "residents", welfare: "residents", advice: "residents", journey: "residents", roadmap: "residents", prep: "flow", session: "flow", check: "flow" };
 let lastPath = null;
+// Pages whose id is a tenant: opening one is recorded in the access log on the server.
+const FILE_OPENS = ["residents", "visit", "evidence", "journey", "roadmap", "prep", "session", "check", "audit", "welfare", "supportlog"];
+// A page this role does not use, or a file the server refused: a plain message instead of a broken page.
+function noAccess(why = "") {
+  const role = ROLES[user().role];
+  renderShell(residents, "", "", isoToday());
+  app.innerHTML = `<h1>You don't have access to this</h1><div class="card"><div>${esc(why || `This page is not part of your role (${role?.label ?? "unknown"}).`)}</div>
+    <div class="muted">If you think you need it, ask your manager or an admin.</div><div class="row"><a class="btn" href="${role?.start ?? "#/"}">Go to your start page</a></div></div>`;
+}
 async function route() {
   const [path, query = ""] = location.hash.split("?"), [, page = "", id, rawTab] = path.split("/"), tab = rawTab?.split("#")[0];
   if (!page) return location.replace(ROLES[user().role]?.start ?? "#/dashboard");
@@ -1336,7 +1349,8 @@ async function route() {
   panel.hidden = true;
   document.body.classList.remove("panel-open", "sheet-open", "drawer");
   try {
-    await load();
+    if (!canOpenPage(user().role, page, id)) return noAccess();
+    await load(FILE_OPENS.includes(page) ? id : "", page);
     const resident = page === "residents" && id && find(id);
     renderShell(residents, AREA[page] ?? "dashboard", resident ? id : page === "visit" || page === "evidence" ? id : "", isoToday());
     document.body.classList.toggle("in-flow", AREA[page] === "flow");
@@ -1365,10 +1379,11 @@ async function route() {
     else if (page === "evidence") await evidence(id);
     else if (page === "digest") await digestPage(app);
     else if (page === "ailog") await aiLogPage(app);
+    else if (page === "accesslog") await accessLogPage(app);
     else if (page === "governance") await governancePage({ app, api, user, toast }, id, tab);
     else await dashboard();
     if (AREA[page] !== "flow" && page !== "welfare") reminders();
-  } catch (e) { fail(e); }
+  } catch (e) { if (e.status === 403) noAccess(e.message); else fail(e); }
   if (!rawTab?.includes("#")) window.scrollTo(0, 0);
   highlight();
   // Switching areas: the new page fades in and rises 8px. Filters that only change the query string do not replay it.

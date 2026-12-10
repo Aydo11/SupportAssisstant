@@ -22,7 +22,10 @@ export function staffOp(staff, log, b, by, now = new Date().toISOString()) {
   if (!role) bad("Pick a role from the list.");
   if (manager && !staff.some((s) => s.name === manager)) bad(`${manager} is not on the staff list.`);
   if (manager === name || (manager && teamUnder(staff, name).has(manager))) bad("Someone cannot report to themselves or to someone in their own team.");
-  const row = { name, role, manager };
+  // A managing agent's organisation decides which properties (and so which tenants) they see.
+  const org = role === "agent" ? str(b.org, 80) : "";
+  if (role === "agent" && !org) bad("Add the managing agent's organisation, as named on the properties.");
+  const row = { name, role, manager, ...(org && { org }) };
   const i = staff.findIndex((s) => s.name === name);
   if (i < 0) staff.push(row); else staff[i] = row;
   log.push({ kind: "staff", ...row, by, at: now });

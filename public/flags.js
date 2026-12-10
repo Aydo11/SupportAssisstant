@@ -173,7 +173,7 @@ export function flagRollup(residents) {
   const open = residents.flatMap((r) => (r.flags ?? []).filter((f) => f.status === "open" && f.noteId !== "draft").map((f) => ({ ...f, r })));
   const by = (t) => open.filter((f) => f.type === t).length;
   const counts = `<div class="chips">${Object.keys(FLAG_TYPES).map((t) => `<span class="fl-count t-${t}">${ICON[t]}${FLAG_TYPES[t]} <b>${by(t)}</b></span>`).join("")}</div>`;
-  const links = `<div class="row"><a href="#/digest">Weekly digest</a>${["manager", "auditor", "admin"].includes(role) ? '<a href="#/ailog">AI activity log</a>' : ""}</div>`;
+  const links = `<div class="row"><a href="#/digest">Weekly digest</a>${["manager", "auditor", "admin"].includes(role) ? '<a href="#/ailog">AI activity log</a>' : ""}${["auditor", "admin"].includes(role) ? '<a href="#/accesslog">File access log</a>' : ""}</div>`;
   if (role === "rsl") return `<div class="card"><h2>Open flags on signed notes</h2>${counts}<div class="muted">Counts only. Names and notes are not shown to the RSL.</div>${links}</div>`;
   const order = { safeguarding: 0, compliance: 1, tip: 2 };
   return `<div class="card"><div class="row between"><h2>Open flags <span class="count">${open.length}</span></h2>${links}</div>${counts}

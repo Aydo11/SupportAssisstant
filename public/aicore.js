@@ -96,12 +96,7 @@ export function checkElaborate(original, after, earlier = []) {
 export const ROLE_NAMES = ["worker", "manager", "auditor", "agent", "rsl", "admin"];
 export const LOG_ROLES = ["manager", "auditor", "admin"];
 export const cleanWho = (w) => ({ role: ROLE_NAMES.includes(w?.role) ? w.role : "worker", name: String(w?.name ?? "").trim().slice(0, 60) || "Unknown" });
-// shortcut: one team in the prototype, so a manager sees every resident; scope by team once teams exist.
-// shortcut: a worker's team is everyone at the properties of their own residents (no own residents: everyone), so any
-// team member can pick up a session. Real teams and permissions come with the roles stage.
-export const teamOf = (residents, name) => { const props = new Set(residents.filter((r) => r.worker === name).map((r) => r.property)); return props.size ? residents.filter((r) => props.has(r.property)) : residents; };
-export const visible = (residents, who) => (who.role === "worker" ? teamOf(residents, who.name) : residents);
-export const canOpen = (r, who, residents = [r]) => who.role !== "rsl" && visible(residents, who).includes(r);
+// Who may see which tenant is decided on the server (access.js).
 // RSL sees counts and anonymised initials only: never names, text or links.
 export const forRole = (results, who) => (who.role !== "rsl" ? results
   : { anonymised: true, total: results.length, counts: results.reduce((c, x) => ((c[x.kind] = (c[x.kind] ?? 0) + 1), c), {}), initials: [...new Set(results.map((x) => initials(x.resident)))] });
