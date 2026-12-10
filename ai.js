@@ -10,6 +10,8 @@ export const MOCK = process.env.MOCK_AI === "1" || process.argv.includes("--demo
 const client = MOCK ? null : new Anthropic();
 
 const Item = z.object({ title: z.string(), why: z.string() });
+// The only "AI suggests" flags the file audit may raise.
+export const FLAG_CODES = ["VAGUE_NOTES", "NO_OUTCOMES", "COPY_PASTE", "RISK_NOT_IN_ASSESSMENT", "MISSED_DISCLOSURE", "RISK_SCORE_MISMATCH", "RECORDS_CONFLICT"];
 
 export const schemas = {
   PLAN: z.object({
@@ -44,9 +46,23 @@ export const schemas = {
     goodPractice: z.array(z.string()),
   }),
   FILEAUDIT: z.object({
+    headline: z.string(),
+    profile: z.string(),
+    conclusion: z.string(),
+    records: z.string(),
+    documents: z.array(z.object({ name: z.string(), date: z.string(), status: z.enum(["OK", "Issues", "Unreliable", "Missing", "Copied", "Not done", "Gap"]), note: z.string() })),
+    findings: z.array(z.object({ severity: z.enum(["Critical", "High", "Medium"]), title: z.string(), detail: z.string(), evidence: z.string(), source: z.string() })),
     scores: z.object(Object.fromEntries(["riskAssessed", "personCentred", "supportDelivered", "outcomeBased", "honestRecords"].map((k) => [k, z.object({ score: z.number(), why: z.string() })]))),
+    autoRed: z.string(),
+    riskReview: z.array(z.object({ risk: z.string(), history: z.string(), notesShow: z.string(), status: z.enum(["Linked", "Partly", "GAP"]), journeyNow: z.number(), journeyTarget: z.number(), nextStep: z.string(), proofToKeep: z.string() })),
+    quarters: z.array(z.object({ quarter: z.string(), summary: z.string(), results: z.string(), outcomeNotes: z.array(z.string()), rag: z.enum(["GREEN", "AMBER", "RED"]) })),
+    working: z.array(z.string()),
     actions: z.array(z.object({ who: z.enum(["worker", "manager"]), due: z.string(), text: z.string() })),
-    summary: z.string(),
+    decisions: z.array(z.string()),
+    conversations: z.array(z.object({ with: z.string(), about: z.string(), questions: z.array(z.string()) })),
+    fixes: z.array(z.object({ where: z.string(), problem: z.string(), todo: z.string() })),
+    rewrites: z.array(z.object({ source: z.string(), original: z.string(), rewrite: z.string() })),
+    flags: z.array(z.object({ code: z.enum(FLAG_CODES), detail: z.string(), source: z.string() })),
   }),
   READDOCS: z.object({
     personName: z.string(),
@@ -56,6 +72,16 @@ export const schemas = {
     goals: z.array(z.object({ text: z.string(), risk: z.string() })),
     summary: z.string(),
   }),
+  // AI-first modes. Code checks every reply before anything is shown or saved (see public/aicore.js).
+  FLAGS: z.object({ flags: z.array(z.object({ type: z.enum(["safeguarding", "compliance", "tip"]), quote: z.string(), reason: z.string() })) }),
+  EDIT: z.object({ changes: z.array(z.object({ section: z.string(), before: z.string(), after: z.string(), why: z.string() })), cannotDo: z.string() }),
+  SEARCH: z.object({
+    kind: z.enum(["resident", "note", "proof", "flag"]), resident: z.string(), property: z.string(), worker: z.string(),
+    words: z.array(z.string()), without: z.array(z.string()), from: z.string(), to: z.string(), late: z.boolean(),
+    flagType: z.enum(["any", "safeguarding", "compliance", "tip"]), flagStatus: z.enum(["any", "open", "resolved"]), latest: z.boolean(), explain: z.string(),
+  }),
+  ASK: z.object({ known: z.boolean(), answer: z.string(), sources: z.array(z.object({ noteId: z.string(), quote: z.string() })) }),
+  DIGEST: z.object({ summary: z.string(), priorities: z.array(z.string()) }),
 };
 
 // files: [{ type: "application/pdf" | "image/png" | "image/jpeg", data: base64 }], sent before the text.
@@ -108,7 +134,7 @@ const mocks = {
     sections: [
       { heading: "Need", text: "Money and rent (SD-9 score 7).", source: "plan" },
       { heading: "What we did", text: "[Mock] Written from the worker's summary: " + (ctx.match(/WORKER SUMMARY:\n([^\n]*)/)?.[1] ?? ""), source: "worker" },
-      { heading: "What changed for Alex", text: "[Mock] From Alex's answers.", source: "resident" },
+      { heading: "What changed for Alex", text: `[Mock] From Alex's answers. ${[...ctx.matchAll(/^RESIDENT ANSWER \(as typed\): (.+)$/gm)].map((m) => m[1]).join(" ")}`.trim(), source: "resident" },
     ],
     nextStep: "Thu 17 Dec: check the budget again.",
     crmSummary: "[Mock] Thu 10 Dec 2026, planned session with Alex (money and rent, SD-9 score 7). We reviewed the weekly budget together. Alex said he feels calmer about rent. Mental health check-in: no new concerns. Next: Thu 17 Dec, check the budget again.",
@@ -122,21 +148,105 @@ const mocks = {
     fixBeforeApproval: ["Add proof (receipt or reference) to Proofs."],
     goodPractice: ["Links clearly to the money risk."],
   }),
-  FILEAUDIT: () => ({
-    scores: {
-      riskAssessed: { score: 2, why: "[Mock] Risks are scored, but the 5+ risks have no risk management plan." },
-      personCentred: { score: 3, why: "[Mock] Notes quote the resident and follow their goals." },
-      supportDelivered: { score: 2, why: "[Mock] Some weeks have no session." },
-      outcomeBased: { score: 2, why: "[Mock] Some proof on file; several sessions are talk only." },
-      honestRecords: { score: 3, why: "[Mock] Notes are signed; one was written late." },
-    },
-    actions: [
-      { who: "worker", due: "2026-12-17", text: "[Mock] Write a risk management plan for each risk scored 5+, with the resident." },
-      { who: "worker", due: "2026-12-12", text: "[Mock] For each missing week, write a LATE ENTRY saying no session took place and why. Do not write up sessions that did not happen." },
-      { who: "manager", due: "2026-12-19", text: "[Mock] Check and sign the new risk management plans." },
-    ],
-    summary: "[Mock] The file shows real work on money, but there are gaps in weekly support and no plans for the highest risks.",
-  }),
+  // Demo file audit: built from the redacted prompt so it changes with the file, and fills every section.
+  FILEAUDIT: (ctx) => {
+    const risks = [...ctx.matchAll(/^- (.+?): now (\S+?);/gm)].map((m) => ({ name: m[1], score: Number(m[2]) || 0 }));
+    const quarters = [...ctx.matchAll(/Q(\d+) (\S+) to (\S+): (\d+) records/g)];
+    const due = ctx.match(/AUDIT DUE: (\S+?)\./)?.[1] ?? "";
+    const sessions = [...ctx.matchAll(/^--- Session (\S+) \| written (\S+) \| ([^|]+) \| ([^|\n]+)/gm)];
+    const last = sessions.at(-1), firstNote = ctx.split(/^--- Session.*$/m)[1]?.trim().split("\n")[0] ?? "";
+    return {
+      headline: `[Mock] [R]'s file shows ${sessions.length} records; support on the highest risk is started but gaps and missing plans hold the score back.`,
+      profile: "[Mock] [R], resident in supported housing. Moved in after a housing crisis. Highest risks: " + (risks.slice(0, 2).map((k) => `${k.name} ${k.score}`).join(", ") || "none scored") + ".",
+      conclusion: "[Mock] The work recorded is real and specific, but a council reviewer would find weeks with no record and high risks without a plan. Fix these with LATE ENTRIES and new plans, not by changing old notes.",
+      records: `[Mock] ${sessions.length} notes, most written on the day of the session${last ? `; last one on ${last[1]} by ${last[4].trim()}` : ""}. AI-assisted notes are signed by the worker.`,
+      documents: [
+        { name: "SD-1 Needs assessment", date: "", status: "OK", note: "[Mock] Signed and about this person." },
+        { name: "SD-9 Risk assessment", date: "", status: "Issues", note: "[Mock] Scored, but 5+ risks have no management plan." },
+        { name: "SD-11 Support plan", date: "", status: "Issues", note: "[Mock] Goals are generic and not dated." },
+        { name: "3-month review", date: "", status: "Not done", note: "[Mock] No review on file yet." },
+        { name: "Licence", date: "", status: "OK", note: "[Mock] Signed on move-in day." },
+      ],
+      findings: [
+        { severity: "High", title: "[Mock] High risks without a plan", detail: "[Mock] Carried over from the rule checks.", evidence: "No risk management plans written yet", source: "SD-9 Risk assessment" },
+        { severity: "Medium", title: "[Mock] Several sessions are talk only", detail: "[Mock] Notes without an output or proof.", evidence: firstNote.split(/\s+/).slice(0, 10).join(" "), source: last ? `Note for ${sessions[0][1]}` : "" },
+      ],
+      scores: {
+        riskAssessed: { score: 2, why: "[Mock] Risks are scored, but the 5+ risks have no risk management plan." },
+        personCentred: { score: 3, why: "[Mock] Notes quote [R] and follow their goals." },
+        supportDelivered: { score: 2, why: "[Mock] Some weeks have no session." },
+        outcomeBased: { score: 2, why: "[Mock] Some proof on file; several sessions are talk only." },
+        honestRecords: { score: 3, why: "[Mock] Notes are signed; one was written late." },
+      },
+      autoRed: "",
+      riskReview: (risks.length ? risks : [{ name: "No risks on file", score: 0 }]).map((k, i) => ({
+        risk: k.name, history: `[Mock] Scored ${k.score} at assessment; not re-scored since.`, notesShow: i ? "[Mock] Mentioned in check-ins only." : "[Mock] Worked on weekly, with a budget saved as proof.",
+        status: i ? (i > 1 ? "GAP" : "Partly") : "Linked", journeyNow: Math.max(1, 9 - k.score), journeyTarget: Math.min(10, 11 - k.score), nextStep: "[Mock] One concrete step with a date, agreed with [R].", proofToKeep: "[Mock] Letter, screenshot or reference that shows the step happened.",
+      })),
+      quarters: (quarters.length ? quarters : [[0, 1, "", "", "0"]]).map((q) => ({ quarter: `Q${q[1]}`, summary: `[Mock] ${q[4]} records in this quarter.`, results: "[Mock] GP registration and a weekly budget.", outcomeNotes: ["[Mock] Budget written together; copy saved in Proofs."], rag: Number(q[4]) >= 6 ? "GREEN" : "AMBER" })),
+      working: ["[Mock] [R]'s own words are quoted in most notes.", "[Mock] Proof is saved for the budget and GP registration."],
+      actions: [
+        { who: "worker", due: due || "2026-12-17", text: "[Mock] Write a risk management plan for each risk scored 5+, with [R]." },
+        { who: "worker", due: due || "2026-12-12", text: "[Mock] For each week with no record, write a LATE ENTRY saying no session took place and why. Do not write up sessions that did not happen." },
+        { who: "manager", due: due || "2026-12-19", text: "[Mock] Check and sign the new risk management plans." },
+      ],
+      decisions: ["[Mock] Decide whether weekly face-to-face sessions are realistic with the current caseload."],
+      conversations: [{ with: "Worker", about: "[Mock] Weeks with no record", questions: ["[Mock] What happened in the weeks with no note?", "[Mock] Was any contact made that was not written down?"] }],
+      fixes: [{ where: last ? `Note for ${last[1]}` : "Whole file", problem: "[Mock] Talk only: no output or proof.", todo: "[Mock] Write a LATE ENTRY today saying what proof exists, if any. Do not change the original note." }],
+      rewrites: [{ source: sessions[0] ? `Note for ${sessions[0][1]}` : "", original: firstNote.slice(0, 200), rewrite: "[Mock] Outcome: [R] now has [what changed, in their words]. Need: [risk and score]. What we did: [activity]. Proof: [document and where saved]. Next step: [step and date]." }],
+      flags: [{ code: "NO_OUTCOMES", detail: "[Mock] Some notes record talk with no output.", source: "Notes" }, { code: "RISK_SCORE_MISMATCH", detail: "[Mock] Notes suggest the money score may have changed since assessment.", source: "SD-9 and recent notes" }],
+    };
+  },
+  FLAGS: (ctx) => {
+    const note = ctx.split("DRAFT NOTE:\n")[1] ?? "", worry = note.match(/\b(worried|scared|frightened|threatened)\b/i), we = note.match(/We [^.]{10,}\./);
+    return { flags: [
+      ...(worry ? [{ type: "safeguarding", quote: worry[0], reason: `[Mock] "${worry[0]}" needs a follow-up question: who or what, and is the resident safe tonight?` }] : []),
+      ...(we ? [{ type: "tip", quote: we[0], reason: "[Mock] Say what changed for the resident because of this, in their words if you have them." }] : []),
+    ] };
+  },
+  EDIT: (ctx) => {
+    const instruction = ctx.match(/^INSTRUCTION: (.*)$/m)?.[1] ?? "", fix = ctx.match(/^FIX TEXT: (.*)$/m)?.[1];
+    const sections = JSON.parse(ctx.match(/^SECTIONS: (.*)$/m)?.[1] ?? "[]");
+    if (/^LOCKED: yes/m.test(ctx)) return { changes: [{ section: "Late entry", before: "", after: `[Mock] Clarification added at the worker's request (${instruction}). The original note above is unchanged.`, why: `Worker asked: ${instruction}` }], cannotDo: "" };
+    const inSec = (t) => sections.find((s) => s.text.includes(t));
+    if (fix && inSec(fix)) {
+      const after = fix.replace(/\b(discussed|talked about|chatted|spoke about)\b/gi, "worked through").replace(/\b(Sam|Alex)( \w+)?\b/g, "another resident");
+      return { changes: [{ section: inSec(fix).heading, before: fix, after: after === fix ? `[Mock] ${fix}` : after, why: "[Mock] Fixes the flagged text using only what is already there." }], cannotDo: "" };
+    }
+    const did = sections.find((s) => /did/i.test(s.heading)) ?? sections[0], quoted = sections.find((s) => /"[^"]+"/.test(s.text)), crm = sections.find((s) => s.heading === "CRM summary");
+    const q = quoted?.text.match(/"([^"]+)"/)?.[1];
+    return { changes: [
+      ...(did ? [{ section: did.heading, before: did.text, after: `[Mock] Outcome-based: ${did.text.replace(/^\[Mock\] /, "")}`, why: "[Mock] Leads with the result, using only your words." }] : []),
+      ...(q ? [{ section: quoted.heading, before: `"${q}"`, after: `"${q.split(" ").slice(0, 2).join(" ")} (tidied)"`, why: "[Mock] Tidies the quote (the app should block this)." }] : []),
+      ...(crm && /short|crm/i.test(instruction) ? [{ section: crm.heading, before: crm.text, after: crm.text.split(/(?<=\.)\s+/).slice(0, 2).join(" "), why: "[Mock] Two sentences for the CRM." }] : []),
+    ], cannotDo: /proof/i.test(instruction) ? "[Mock] No uploaded proof is listed for this session, so none was added." : "" };
+  },
+  SEARCH: (ctx) => {
+    const q = (ctx.match(/^QUESTION: (.*)$/m)?.[1] ?? "").toLowerCase(), today = ctx.match(/^TODAY: (.*)$/m)?.[1] ?? "";
+    const people = JSON.parse(ctx.match(/^RESIDENTS: (.*)$/m)?.[1] ?? "[]");
+    const who = people.find((p) => q.includes(p.name.split(" ")[0].toLowerCase())), place = people.find((p) => q.includes(p.property.toLowerCase()));
+    const kind = /flag/.test(q) ? "flag" : /proof|letter|receipt|document/.test(q) ? "proof" : /residents?\b|who\b|people/.test(q) && !who ? "resident" : "note";
+    const no = q.match(/\b(?:no|without) ([a-z]+)/)?.[1];
+    const words = ["money", "rent", "gp", "budget", "mental", "football", "college"].filter((w) => q.includes(w) && w !== no);
+    return {
+      kind, resident: who?.name ?? "", property: place?.property ?? "", worker: "", words, without: no ? [no === "gp" ? "GP" : no] : [],
+      from: /this month/.test(q) ? `${today.slice(0, 7)}-01` : /this week/.test(q) ? new Date(Date.parse(today) - 6 * 864e5).toISOString().slice(0, 10) : "", to: "",
+      late: /late/.test(q), flagType: /safeguarding/.test(q) ? "safeguarding" : /compliance/.test(q) ? "compliance" : "any", flagStatus: /open/.test(q) ? "open" : "any",
+      latest: /\blast\b|latest|most recent/.test(q), explain: "[Mock] Read the question with simple word rules.",
+    };
+  },
+  ASK: (ctx) => {
+    const q = (ctx.match(/^QUESTION: (.*)$/m)?.[1] ?? "").toLowerCase();
+    const notes = [...ctx.matchAll(/^\[([\w-]+)\] [\d-]+: (.*)$/gm)].map((m) => ({ id: m[1], text: m[2] }));
+    const words = q.split(/\W+/).filter((w) => w.length > 3 && !["what", "when", "does", "have", "with", "about", "last", "this"].includes(w));
+    const best = notes.flatMap((n) => n.text.split(/(?<=[.!?])\s+/).map((s) => ({ n, s, hits: words.filter((w) => s.toLowerCase().includes(w)).length }))).sort((a, b) => b.hits - a.hits)[0];
+    if (best?.hits) return { known: true, answer: `[Mock] The notes say: ${best.s}`, sources: [{ noteId: best.n.id, quote: best.s }] };
+    return { known: false, answer: "[Mock] I can't find this in the file, so I don't know. Check with the key worker.", sources: [] };
+  },
+  DIGEST: (ctx) => {
+    const d = JSON.parse(ctx.match(/^DIGEST: (.*)$/m)?.[1] ?? "{}"), n = (k) => (Array.isArray(d[k]) ? d[k].length : d[k]?.total ?? 0);
+    return { summary: `[Mock] This week: ${n("risks")} risk items, ${n("gaps")} gaps in support, ${n("reviews")} reviews and ${n("audit")} notes that could fail audit.`, priorities: ["[Mock] Start with any open safeguarding flag.", "[Mock] Then write risk plans for scores of 5 or more."] };
+  },
   // Mock pretends the new forms show each 5+ risk one point lower, with a plan.
   READDOCS: (ctx) => {
     const r = JSON.parse(ctx.match(/^ON FILE: (.*)$/m)[1]);

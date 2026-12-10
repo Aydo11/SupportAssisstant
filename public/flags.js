@@ -1,0 +1,182 @@
+// Flags in notes (live while typing, on the draft, on signed notes), manual flags, the dashboard roll-up,
+// and "Ask AI..." editing with a before/after review. Nothing is saved without the worker's OK.
+import { patternFlags, FLAG_TYPES } from "/aicore.js";
+import { esc, post, who, checkThis, spinner, marked } from "/aiui.js";
+
+const ICON = {
+  safeguarding: '<svg class="ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>',
+  compliance: '<svg class="ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01"/></svg>',
+  tip: '<svg class="ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>',
+};
+const today = () => new Date().toISOString().slice(0, 10);
+const canFlag = () => ["worker", "manager", "admin"].includes(who().role);
+const SOURCE = { pattern: "Pattern check", ai: "AI judgement", manual: "Flagged by" };
+const chip = (f, actions = "") => (f.text ??= f.match, `<div class="fl-chip t-${f.type}" data-chip="${esc(f.id ?? "")}"><span class="fl-type">${ICON[f.type]}${FLAG_TYPES[f.type]}</span>
+  <span class="fl-body">${f.text ? `<b>"${esc(f.text.length > 80 ? `${f.text.slice(0, 80)}…` : f.text)}"</b> ` : ""}${esc(f.reason)}
+  ${f.by ? `<span class="muted"> · ${esc(f.source === "manual" ? `${SOURCE.manual} ${f.by}` : SOURCE[f.source] ?? f.by)}${f.alert ? `, alert: ${esc(f.alert)}` : ""}</span>` : ""}</span>${actions}</div>`);
+
+// ---------- While typing the session answers: pattern flags in code, debounced ----------
+export function liveFlags(app, r, residents) {
+  const ctx = () => ({ today: today(), others: residents.filter((x) => x.id !== r.id).map((x) => x.name), risks: r.risks, hasProof: !!app.querySelector("#proof")?.value.trim(),
+    previous: residents.flatMap((x) => x.notes.map((n) => ({ date: n.date, text: n.text }))) });
+  const fields = [...app.querySelectorAll('textarea[id^="q"], #sum, #outcome')];
+  const box = (el) => el.nextElementSibling?.classList.contains("fl-live") ? el.nextElementSibling : (el.insertAdjacentHTML("afterend", '<div class="fl-live" aria-live="polite"></div>'), el.nextElementSibling);
+  const whole = document.createElement("div");
+  whole.className = "fl-live";
+  app.querySelector("#shape")?.closest(".cta").before(whole);
+  const run = () => {
+    const c = ctx();
+    for (const el of fields) box(el).innerHTML = patternFlags(el.value, c).map((f) => chip(f)).join("");
+    const all = fields.map((el) => el.value).join("\n");
+    whole.innerHTML = all.trim() ? patternFlags(all, { ...c, whole: true }).filter((f) => f.start === -1).map((f) => chip(f)).join("") : "";
+  };
+  let t;
+  app.addEventListener("input", () => { clearTimeout(t); t = setTimeout(run, 250); });
+  run();
+}
+
+// ---------- Draft note (check step): marks in the text, chips with Fix with AI, manual flags, Ask AI bar ----------
+export function noteFlags(app, r, residents, reload) {
+  const open = (r.flags ?? []).filter((f) => f.noteId === "draft" && f.status === "open");
+  const card = app.querySelector('[data-step="note"] .src')?.closest(".card");
+  if (!card) return;
+  card.classList.add("flaggable");
+  card.dataset.note = "draft";
+  for (const el of card.querySelectorAll(".src")) {
+    const label = el.querySelector(".label"), text = el.textContent.slice(label.textContent.length);
+    const spans = open.filter((f) => f.text).flatMap((f) => { const i = text.toLowerCase().indexOf(f.text.toLowerCase()); return i < 0 ? [] : [{ start: i, end: i + f.text.length, cls: `fl t-${f.type}`, title: f.reason, id: f.id }]; });
+    el.innerHTML = `${label.outerHTML}${marked(text, spans)}`;
+  }
+  card.insertAdjacentHTML("afterend", `<div class="card" id="fl-list"><div class="row between"><h2>Flags <span class="count">${open.length}</span></h2><span class="muted">Select words in the note to flag them yourself.</span></div>
+    ${open.map((f) => chip(f, `<span class="fl-act">${canFlag() ? `<button class="btn ghost sm" data-fix="${f.id}">Fix with AI</button><button class="btn ghost sm" data-resolve="${f.id}">Resolve</button>` : ""}</span>`)).join("") || '<div class="muted">No flags. Read it through anyway.</div>'}</div>
+    <div id="ask-bar"></div>`);
+  const bar = askBar(app.querySelector("#ask-bar"), r, null, reload);
+  app.querySelector("#fl-list").onclick = async (e) => {
+    const fix = e.target.closest("[data-fix]"), res = e.target.closest("[data-resolve]");
+    if (fix) { const f = open.find((x) => x.id === fix.dataset.fix); bar.run(`Fix this flag: ${f.reason}`, f.text); }
+    if (res) { try { await post("/api/flags/resolve", { id: r.id, flagId: res.dataset.resolve }); reload(); } catch (err) { alert(err.message); } }
+  };
+  card.addEventListener("click", (e) => { const m = e.target.closest("mark[data-flag]"); if (m) app.querySelector(`[data-chip="${m.dataset.flag}"]`)?.scrollIntoView({ block: "center" }); });
+  manualFlag(card, r, reload);
+}
+
+// ---------- Signed note (visit page): marks, chips with Resolve, manual flags, Ask AI makes a LATE ENTRY only ----------
+export function visitFlags(app, r, noteId, reload) {
+  const all = (r.flags ?? []).filter((f) => f.noteId === noteId).sort((a, b) => (a.status === "open" ? 0 : 1) - (b.status === "open" ? 0 : 1)), open = all.filter((f) => f.status === "open");
+  const el = app.querySelector(".note-text");
+  if (!el) return;
+  const text = el.textContent;
+  el.innerHTML = marked(text, open.filter((f) => f.text).flatMap((f) => { const i = text.toLowerCase().indexOf(f.text.toLowerCase()); return i < 0 ? [] : [{ start: i, end: i + f.text.length, cls: `fl t-${f.type}`, title: f.reason, id: f.id }]; }));
+  const card = el.closest(".card");
+  card.classList.add("flaggable");
+  card.dataset.note = noteId;
+  card.insertAdjacentHTML("afterend", `${all.length ? `<div class="card" id="fl-list"><h2>Flags <span class="count">${open.length} open</span></h2>
+    ${all.map((f) => chip(f, f.status === "open" ? (canFlag() ? `<span class="fl-act"><button class="btn ghost sm" data-resolve="${f.id}">Resolve</button></span>` : "") : `<span class="pill soft">Resolved by ${esc(f.resolvedBy)}</span>`)).join("")}</div>` : ""}
+    <div id="ask-bar"></div>`);
+  app.querySelector("#fl-list")?.addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-resolve]");
+    if (b) { try { await post("/api/flags/resolve", { id: r.id, flagId: b.dataset.resolve }); reload(); } catch (err) { alert(err.message); } }
+  });
+  if (canFlag()) askBar(app.querySelector("#ask-bar"), r, noteId, reload);
+  manualFlag(card, r, reload);
+}
+
+// Select words in the note, then "Flag": choose a type, say why and who to alert.
+// One floating button for the whole app; each render points it at the current note.
+let target = null;
+const flagBtn = Object.assign(document.createElement("button"), { className: "btn sm fl-float", type: "button", textContent: "Flag", hidden: true });
+document.body.append(flagBtn);
+document.addEventListener("selectionchange", () => {
+  const sel = getSelection(), t = sel.toString().trim();
+  if (!target || !t || !sel.rangeCount || !document.contains(target.card) || !target.card.contains(sel.anchorNode) || sel.anchorNode.parentElement?.closest(".fl-form")) return (flagBtn.hidden = true);
+  target.picked = t;
+  const box = sel.getRangeAt(0).getBoundingClientRect();
+  Object.assign(flagBtn.style, { top: `${box.bottom + scrollY + 6}px`, left: `${Math.max(8, Math.min(box.left + scrollX, innerWidth - 90))}px` });
+  flagBtn.hidden = false;
+});
+flagBtn.onmousedown = (e) => e.preventDefault(); // keep the selection
+flagBtn.onclick = () => {
+  flagBtn.hidden = true;
+  const { card, r, reload, picked } = target;
+  card.querySelector(".fl-form")?.remove();
+  card.insertAdjacentHTML("beforeend", `<form class="fl-form"><div class="label">Flag: "${esc(picked.slice(0, 120))}"</div>
+    <div class="grid"><div><label for="fl-type">Type</label><select id="fl-type">${Object.entries(FLAG_TYPES).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></div>
+    <div><label for="fl-alert">Alert</label><select id="fl-alert"><option>Team manager</option><option>Key worker</option><option>Safeguarding lead</option></select></div></div>
+    <div><label for="fl-why">Why (one line)</label><input id="fl-why" required></div>
+    <div class="row"><button class="btn sm">Save flag</button><button class="btn ghost sm" type="button" data-cancel>Cancel</button></div></form>`);
+  const form = card.querySelector(".fl-form");
+  form.querySelector("#fl-why").focus();
+  form.querySelector("[data-cancel]").onclick = () => form.remove();
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    try { await post("/api/flags", { id: r.id, noteId: card.dataset.note, text: picked, type: form.querySelector("#fl-type").value, reason: form.querySelector("#fl-why").value, alert: form.querySelector("#fl-alert").value }); reload(); }
+    catch (err) { form.querySelector(".alert")?.remove(); form.insertAdjacentHTML("afterbegin", `<div class="alert" role="alert">${esc(err.message)}</div>`); }
+  };
+};
+function manualFlag(card, r, reload) {
+  target = canFlag() ? { card, r, reload, picked: "" } : null;
+}
+
+// ---------- Ask AI...: proposed changes, before/after per change, accept or reject each ----------
+const QUICK = { draft: ["Make this outcome-based", "Add the proof I uploaded", "Shorten for the CRM", "Fix the dates"], locked: ["Add the reference number I typed", "Clarify who was there", "Correct the date of the next step"] };
+// Show only what changed: shared start and end are dimmed.
+function diff(a, b) {
+  let s = 0, e = 0;
+  while (s < a.length && s < b.length && a[s] === b[s]) s++;
+  while (e < a.length - s && e < b.length - s && a[a.length - 1 - e] === b[b.length - 1 - e]) e++;
+  const part = (x, tag) => `<span class="muted">${esc(x.slice(0, s))}</span><${tag}>${esc(x.slice(s, x.length - e))}</${tag}><span class="muted">${esc(x.slice(x.length - e))}</span>`;
+  return { before: part(a, "del"), after: part(b, "ins") };
+}
+export function askBar(host, r, noteId, reload) {
+  const locked = !!noteId;
+  host.innerHTML = `<form class="card ask-bar"><label for="ask-in"><b>Ask AI…</b> <span class="muted">${locked ? "This note is signed, so AI can only draft a LATE ENTRY. The original stays as it is." : "Proposes changes using only what you typed and uploaded. You accept or reject each one."}</span></label>
+    <div class="row ask-row"><input id="ask-in" placeholder="${locked ? "e.g. add the reference number I typed" : "e.g. make this outcome-based"}" autocomplete="off"><button class="btn">Ask</button></div>
+    <div class="chips">${QUICK[locked ? "locked" : "draft"].map((q) => `<button type="button" class="pill soft q-chip">${q}</button>`).join("")}</div><div class="ask-out"></div></form>`;
+  const form = host.querySelector("form"), input = form.querySelector("#ask-in"), out = form.querySelector(".ask-out");
+  form.querySelectorAll(".q-chip").forEach((b) => (b.onclick = () => run(b.textContent)));
+  form.onsubmit = (e) => { e.preventDefault(); run(input.value); };
+  async function run(instruction, fix = "") {
+    if (!instruction.trim()) return input.focus();
+    input.value = instruction;
+    out.innerHTML = spinner("Asking AI for changes…");
+    host.scrollIntoView({ block: "nearest" });
+    let res;
+    try { res = await post("/api/edit", { id: r.id, noteId, instruction, fix }); } catch (e) { out.innerHTML = `<div class="alert" role="alert">${esc(e.message)}</div>`; return; }
+    const ok = res.changes.filter((c) => c.ok);
+    out.innerHTML = `${res.cannotDo ? `<div class="card warn"><b>AI could not do all of it:</b> ${esc(res.cannotDo)}</div>` : ""}
+      ${res.changes.map((c, i) => { const d = diff(c.before, c.after); return `<div class="chg${c.ok ? "" : " blocked"}" data-i="${i}"><div class="row between"><div class="label">${esc(c.section)}</div>${c.ok ? `<div class="row" role="group" aria-label="Change ${i + 1}"><label class="pick"><input type="radio" name="c${i}" value="yes"> Accept</label><label class="pick"><input type="radio" name="c${i}" value="no" checked> Reject</label></div>` : `<span class="pill RED">Blocked</span>`}</div>
+        ${c.before ? `<div class="before"><span class="sr">Before: </span>${d.before}</div>` : ""}<div class="after"><span class="sr">After: </span>${d.after}</div>
+        <div class="muted">${esc(c.ok ? c.why : `Blocked by the app's checks: ${c.reason}`)}</div></div>`; }).join("") || '<div class="muted">AI proposed no changes.</div>'}
+      ${ok.length ? `${checkThis("Accept only what is true. Rejected changes are not saved.")}<div class="row"><button type="button" class="btn" id="ask-save">${locked ? "Save choice" : "Save my choices"}</button><button type="button" class="btn ghost" id="ask-cancel">Discard all</button></div>` : ""}`;
+    const decide = async (all) => {
+      const yes = ok.filter((c) => all && out.querySelector(`[name="c${res.changes.indexOf(c)}"][value="yes"]`)?.checked);
+      try {
+        if (!locked) await post("/api/edit/apply", { id: r.id, instruction, accepted: yes.map(({ section, before, after }) => ({ section, before, after })), rejected: res.changes.length - yes.length });
+        else {
+          // Signed note: an accepted change goes through the existing late-entry route, dated today, with the author and the reason.
+          if (yes[0]) await post("/api/late-entry", { id: r.id, noteId, text: yes[0].after, reason: `${yes[0].why} (AI-assisted, approved by ${who().name})`, author: who().name });
+          await post("/api/ai/outcome", { action: "edit", what: `Late entry on signed note: ${instruction}`, outcome: yes[0] ? "accepted" : "rejected", residentId: r.id });
+        }
+        reload();
+      } catch (e) { out.insertAdjacentHTML("afterbegin", `<div class="alert" role="alert">${esc(e.message)}</div>`); }
+    };
+    out.querySelector("#ask-save")?.addEventListener("click", () => decide(true));
+    out.querySelector("#ask-cancel")?.addEventListener("click", () => decide(false));
+  }
+  return { run };
+}
+
+// ---------- Dashboard roll-up: managers see their team's open flags, auditors all, the RSL counts only ----------
+export function flagRollup(residents) {
+  const role = who().role;
+  if (!["manager", "auditor", "agent", "admin", "rsl"].includes(role)) return "";
+  const open = residents.flatMap((r) => (r.flags ?? []).filter((f) => f.status === "open" && f.noteId !== "draft").map((f) => ({ ...f, r })));
+  const by = (t) => open.filter((f) => f.type === t).length;
+  const counts = `<div class="chips">${Object.keys(FLAG_TYPES).map((t) => `<span class="fl-count t-${t}">${ICON[t]}${FLAG_TYPES[t]} <b>${by(t)}</b></span>`).join("")}</div>`;
+  const links = `<div class="row"><a href="#/digest">Weekly digest</a>${["manager", "auditor", "admin"].includes(role) ? '<a href="#/ailog">AI activity log</a>' : ""}</div>`;
+  if (role === "rsl") return `<div class="card"><h2>Open flags on signed notes</h2>${counts}<div class="muted">Counts only. Names and notes are not shown to the RSL.</div>${links}</div>`;
+  const order = { safeguarding: 0, compliance: 1, tip: 2 };
+  return `<div class="card"><div class="row between"><h2>Open flags <span class="count">${open.length}</span></h2>${links}</div>${counts}
+    ${open.sort((a, b) => order[a.type] - order[b.type] || b.at.localeCompare(a.at)).slice(0, 12).map((f) => `<a class="line" href="#/visit/${f.r.id}/${f.noteId}">${chip(f)}<div class="muted">${esc(f.r.name)} · ${esc(f.r.property)} · ${esc(f.at.slice(0, 10))}</div></a>`).join("") || '<div class="muted">No open flags on signed notes.</div>'}
+    <div class="muted">${role === "manager" ? "Your team's open flags." : "All open flags."} Draft notes are not counted until they are signed.</div></div>`;
+}
