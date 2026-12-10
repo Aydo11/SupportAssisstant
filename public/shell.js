@@ -1,4 +1,4 @@
-// App shell: icon rail, resident sidebar and phone tab bar. Which items show depends on the role picked in Settings.
+// App shell: icon rail, resident sidebar and phone tab bar. Which items show depends on the signed-in person's role.
 import { groupFor } from "/timeline.js";
 import { canSeePhotos } from "/photo.js";
 
@@ -77,9 +77,10 @@ export const ROLES = {
   rsl: { label: "RSL", rail: ["audits", "dashboard", "digest"], tabs: ["dashboard", "audits"], start: "#/dashboard" },
   admin: { label: "Admin", rail: ["home", "residents", "files", "audits", "dashboard", "staff", "digest"], tabs: ["home", "residents", "add", "dashboard"], start: "#/dashboard" },
 };
-// shortcut: the role is picked in Settings and kept in this browser; real sign-in and permissions come with the roles stage.
-export const user = () => ({ role: "manager", name: "Jo Bloggs", ...JSON.parse(localStorage.getItem("user") || "{}") });
-export const setUser = (u) => localStorage.setItem("user", JSON.stringify(u));
+// Who is signed in, from /api/me at start-up. The server checks the role on every request; this only shapes the screens.
+let me = { role: "", name: "" };
+export const user = () => me;
+export const setUser = (u) => (me = u);
 // Theme: "light", "dark" or "" (match the device). Remembered in this browser.
 export const theme = () => localStorage.getItem("theme") || "";
 export function setTheme(t) {

@@ -3,9 +3,10 @@ import { user } from "/shell.js";
 
 export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 export const who = () => { const u = user(); return { role: u.role, name: u.name }; };
-// Every AI call says who is asking, so the server can scope results and log it.
+// The server knows who is asking from the sign-in session, and scopes and logs by that.
 export async function post(path, body = {}) {
-  const res = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...body, who: who() }) });
+  const res = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  if (res.status === 401) location.reload(); // signed out or expired: back to the sign-in page
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || "Request failed");
   return data;

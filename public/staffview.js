@@ -5,16 +5,17 @@ import { teamUnder } from "/staff.js";
 import { post } from "/aiui.js"; // sends who is signed in, which the server checks
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-const ROLE = { admin: "Admin", manager: "Manager", worker: "Support worker" };
+const ROLE = { admin: "Admin", manager: "Manager", worker: "Support worker", auditor: "Internal auditor", agent: "Managing agent", rsl: "RSL" };
 
 export async function staffPage({ app, api, residents, fail, toast }) {
   const u = user(), isAdmin = u.role === "admin";
   if (!["admin", "manager"].includes(u.role)) { app.innerHTML = `<h1>Staff</h1><div class="card"><div class="muted">Only admins and managers can see this page.</div></div>`; return; }
-  const { staff, log } = await api("/api/staff");
+  const { staff, log, accounts } = await api("/api/staff");
   const mine = u.role === "manager" ? new Set([u.name, ...teamUnder(staff, u.name)]) : null; // a manager sees their own team only
+  const signIn = (n) => { const a = accounts[n]; return !a ? "No sign-in yet" : `Signs in as ${esc(a.username)}${a.locked ? " (locked)" : a.mustChange ? " (temporary password)" : ""}`; };
   const tenantsOf = (n) => residents.filter((r) => r.worker === n && !r.archived);
   const canGive = (n) => isAdmin || mine.has(n);
-  const person = (s, depth) => `<li class="st-node" style="--d:${depth}"><div class="st-row"><div><b>${esc(s.name)}</b> <span class="pill soft">${ROLE[s.role]}</span>${s.manager ? ` <span class="muted">reports to ${esc(s.manager)}</span>` : ""}</div>
+  const person = (s, depth) => `<li class="st-node" style="--d:${depth}"><div class="st-row"><div><b>${esc(s.name)}</b> <span class="pill soft">${ROLE[s.role]}</span>${s.manager ? ` <span class="muted">reports to ${esc(s.manager)}</span>` : ""}${isAdmin ? ` <span class="muted">· ${signIn(s.name)}</span>` : ""}</div>
       ${isAdmin ? `<button type="button" class="btn ghost sm" data-edit="${esc(s.name)}">Edit</button>` : ""}</div>
       <div class="st-tenants">${tenantsOf(s.name).map((r) => `<span class="chip-t"><a href="#/residents/${esc(r.id)}">${esc(r.name)}</a><select data-move="${esc(r.id)}" aria-label="Move ${esc(r.name)} to"><option value="">Move…</option>${staff.filter((x) => x.name !== s.name && canGive(x.name)).map((x) => `<option>${esc(x.name)}</option>`).join("")}</select></span>`).join("") || `<span class="muted">No tenants</span>`}</div>
       ${tree(s.name, depth + 1)}</li>`;
@@ -41,12 +42,20 @@ export async function staffPage({ app, api, residents, fail, toast }) {
     f.innerHTML = `<form><h2>${s.name ? `Edit ${esc(s.name)}` : "Add staff"}</h2>
       <div class="grid"><div><label for="st-n">Name</label><input id="st-n" required value="${esc(s.name)}"${s.name ? " readonly" : ""}></div>
       <div><label for="st-r">Role</label><select id="st-r">${Object.entries(ROLE).map(([k, l]) => `<option value="${k}"${k === s.role ? " selected" : ""}>${l}</option>`).join("")}</select></div>
-      <div><label for="st-m">Reports to</label><select id="st-m"><option value="">Nobody (top layer)</option>${staff.filter((x) => x.name !== s.name && x.role !== "worker").map((x) => `<option${x.name === s.manager ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select></div></div>
+      <div><label for="st-m">Reports to</label><select id="st-m"><option value="">Nobody (top layer)</option>${staff.filter((x) => x.name !== s.name && ["manager", "admin"].includes(x.role)).map((x) => `<option${x.name === s.manager ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select></div></div>
+      <fieldset class="grid"><legend>Sign-in</legend><div class="muted" style="grid-column:1/-1">Give a username and a temporary password (at least 10 characters) and tell them it in person. They must choose their own when they first sign in. Leave the password empty to keep their sign-in as it is.</div>
+        <div><label for="st-u">Username</label><input id="st-u" autocomplete="off" autocapitalize="none" value="${esc(accounts[s.name]?.username ?? "")}"></div>
+        <div><label for="st-p">Temporary password</label><input id="st-p" type="text" autocomplete="new-password" spellcheck="false"></div></fieldset>
       <div class="row"><button class="btn">Save</button><button type="button" class="btn ghost" data-x>Cancel</button></div></form>`;
     f.querySelector("[data-x]").onclick = () => (f.hidden = true);
     f.querySelector("form").onsubmit = async (e) => {
       e.preventDefault();
-      try { await post("/api/staff", { name: f.querySelector("#st-n").value, role: f.querySelector("#st-r").value, manager: f.querySelector("#st-m").value }); toast("Saved"); again(); } catch (err) { fail(err); }
+      const name = f.querySelector("#st-n").value, password = f.querySelector("#st-p").value;
+      try {
+        await post("/api/staff", { name, role: f.querySelector("#st-r").value, manager: f.querySelector("#st-m").value });
+        if (password) await post("/api/account", { name, username: f.querySelector("#st-u").value, password });
+        toast(password ? "Saved. They must change the password when they sign in." : "Saved"); again();
+      } catch (err) { fail(err); }
     };
     f.querySelector("input,select").focus();
   }));

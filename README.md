@@ -22,6 +22,8 @@ npm start
 
 Then open http://localhost:3000. Works on phones and laptops.
 
+Everyone signs in. In demo mode the server prints one username and a fresh random password per role (worker, manager, admin, auditor, managing agent, RSL) to its console each time it starts. Outside demo mode an admin gives each person on the Staff page a username and a temporary password, which they must change when they first sign in. Five wrong passwords in a row lock an account for 15 minutes; a sign-in lasts 12 hours.
+
 ## How it works
 
 | Step | Screen | API | Claude mode |
@@ -44,4 +46,4 @@ The support audit's factual checks (weekly coverage, late or batch notes, copies
 
 ## Not done yet
 
-Logins and roles (manager, managing agent, RSL), document upload, a real database, proof photo upload, and the full oversight dashboard from the design mockup.
+Password reset by email, two-step sign-in, document upload, a real database, proof photo upload, and the full oversight dashboard from the design mockup.

@@ -740,3 +740,18 @@ img.avatar{object-fit:cover;padding:0;border:1px solid var(--line)}
   .rp-actions .icon-btn .ph-label{display:inline;margin-left:6px;font-weight:600}
 }
 .icon-btn .ph-label{display:none}
+
+/* Sign-in: the app's chrome is hidden until someone is signed in. Phone first; the card sits centred on bigger screens. */
+body.signed-out .shell{display:block}
+body.signed-out .rail,body.signed-out .side,body.signed-out .mtop,body.signed-out .tabbar,body.signed-out .panel,body.signed-out .scrim,body.signed-out .foot{display:none!important}
+body.signed-out main#app{padding:0}
+.login{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;padding:24px 16px calc(24px + env(safe-area-inset-bottom))}
+.login-brand{display:flex;align-items:center;gap:10px;font:700 19px var(--font-head);color:var(--ink-strong);letter-spacing:-.01em}
+.login-card{width:100%;max-width:400px;gap:18px}
+.login-card h1{font-size:24px}.login-card p{margin:6px 0 0}
+.login-card input{min-height:48px;font-size:16px}/* 16px stops iPhone zooming into the field */
+.login-go{min-height:48px;font-size:16px}
+.login-note{text-align:center}
+.pw{position:relative}.pw input{padding-right:72px}
+.pw-show{position:absolute;right:6px;top:calc(50% + 2px);transform:translateY(-50%);min-height:36px;padding:0 10px;border:0;border-radius:6px;background:none;color:var(--brand-text);font:600 14px var(--font);cursor:pointer}
+.pw-show:hover{background:var(--hover)}
