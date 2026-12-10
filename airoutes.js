@@ -129,6 +129,8 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
         const ok = sec && checkChange({ sectionText: sec.text, before: c.before, after: c.after }, sources);
         if (!ok?.ok) bad(ok?.reason ?? "That section is not in the note.");
         setSection(d, c.section, c.before ? sec.text.replace(c.before, c.after) : `${sec.text} ${c.after}`);
+        // The same words in the CRM summary and RMS text change too, so the copies never keep the old wording.
+        if (c.before) for (const k of ["crmSummary", "rmsDetails"]) if (typeof d.note?.[k] === "string") d.note[k] = d.note[k].split(c.before).join(c.after);
       }
       refreshPattern(r, d);
       log(who, "edit", `Draft note: ${String(b.instruction ?? "").slice(0, 200)}`, `${accepted.length} accepted, ${Number(b.rejected) || 0} rejected`, r.id);
