@@ -7,6 +7,7 @@ import { proofLine, proofForm, proofWire, readFile, fileBrowser } from "/files.j
 import { audit as auditPage } from "/auditview.js";
 import { supportLog } from "/logview.js";
 import { dayAuditPage, daySummary, todayCard } from "/dayview.js";
+import { workersPage, workerPage } from "/workerview.js";
 import { liveFlags, noteFlags, visitFlags, flagRollup } from "/flags.js";
 import { askResident } from "/search.js";
 import { digestPage, aiLogPage } from "/digest.js";
@@ -606,13 +607,13 @@ async function filesPage() {
 // ---------- Audits: every resident's file audit ----------
 async function auditsPage() {
   const list = [...residents].sort((a, b) => ({ RED: 0, AMBER: 1, GREEN: 2 }[a.audit?.rag] ?? -1) - ({ RED: 0, AMBER: 1, GREEN: 2 }[b.audit?.rag] ?? -1));
-  app.innerHTML = `<div class="row between"><h1>Audits</h1><div class="row"><a class="btn" href="#/dayaudit">Today's audit</a><a class="btn ghost" href="#/supportlog">Analyse support log</a></div></div><div class="muted">Not yet audited first, then RED, AMBER, GREEN.</div>
+  app.innerHTML = `<div class="row between"><h1>Audits</h1><div class="row"><a class="btn" href="#/dayaudit">Today's audit</a><a class="btn ghost" href="#/workers">Workers</a><a class="btn ghost" href="#/supportlog">Analyse support log</a></div></div><div class="muted">Not yet audited first, then RED, AMBER, GREEN.</div>
   <div class="card"><div class="scroll"><table class="tbl"><tr><th>Resident</th><th>Worker</th><th>Result</th><th>Date</th><th></th></tr>
   ${list.map((r) => `<tr><td><a href="#/residents/${r.id}/audit">${esc(r.name)}</a></td><td>${esc(r.worker)}</td><td>${r.audit ? rag(r.audit.rag, ` ${r.audit.total}/20`) : `<span class="pill soft">Not audited</span>`}</td><td>${r.audit ? esc(nice(r.audit.today)) : "–"}</td><td><a href="#/audit/${r.id}">${r.audit ? "Open" : "Run audit"}</a></td></tr>`).join("")}</table></div></div>`;
 }
 
 // ---------- Router: the URL always matches the screen ----------
-const AREA = { today: "home", residents: "residents", add: "add", files: "files", audits: "audits", audit: "audits", supportlog: "audits", dayaudit: "audits", dashboard: "dashboard", digest: "digest", ailog: "dashboard", settings: "settings", visit: "residents", evidence: "residents", journey: "residents", roadmap: "residents", prep: "flow", session: "flow", check: "flow" };
+const AREA = { today: "home", residents: "residents", add: "add", files: "files", audits: "audits", audit: "audits", supportlog: "audits", dayaudit: "audits", workers: "audits", worker: "audits", dashboard: "dashboard", digest: "digest", ailog: "dashboard", settings: "settings", visit: "residents", evidence: "residents", journey: "residents", roadmap: "residents", prep: "flow", session: "flow", check: "flow" };
 async function route() {
   const [, page = "", id, rawTab] = location.hash.split("/"), tab = rawTab?.split("#")[0];
   if (!page) return location.replace(ROLES[user().role]?.start ?? "#/dashboard");
@@ -636,6 +637,8 @@ async function route() {
     else if (page === "audits") await auditsPage();
     else if (page === "supportlog") await supportLog({ app, api, residents, esc, nice, fail, busy, id });
     else if (page === "dayaudit") await dayAuditPage({ app, api, fail }, id?.split("?")[0]);
+    else if (page === "workers") await workersPage({ app, api });
+    else if (page === "worker") await workerPage({ app, api, fail }, id);
     else if (page === "journey") await myJourney(id);
     else if (resident) await person(id, tab);
     else if (page === "residents") await residentsPage(id);

@@ -43,7 +43,7 @@ export async function dayAuditPage({ app, api, fail }, date) {
   const head = `<div class="row between"><div><h1>${isToday ? "Today's audit" : "Day audit"}</h1><div class="muted">${esc(nice(d.day))} · checked in code, no AI · the day closes at ${esc(d.closeAt)}</div></div>
     <div class="row">${isToday ? "" : `<a class="btn ghost" href="#/dayaudit">Today</a>`}${sc === "team" && isToday ? `<button class="btn" id="run-now">Run and save now</button>` : ""}</div></div>`;
   // Workers: no audit detail, just what is left (findings, trends and history are for managers and auditors).
-  if (sc === "own") { app.innerHTML = `<div class="day"><h1>Your day</h1>${d.live ? calm(d, u) : `<div class="muted">Your day list is shown for today only.</div>`}</div>`; return; }
+  if (sc === "own") { app.innerHTML = `<div class="day"><h1>Your day</h1>${d.live ? calm(d, u) : `<div class="muted">Your day list is shown for today only.</div>`}<a href="#/worker/${encodeURIComponent(u.name)}">Your worker audit</a></div>`; return; }
   if (!shown) { app.innerHTML = `<div class="day">${head}<div class="card empty"><div class="muted">Nothing was saved for this day.</div></div></div>`; return; }
   const a = mineOnly(shown, u), c = counts(a.items), left = open(a);
   const banner = left ? `<div class="card banner ${shown.closed ? "RED" : "AMBER"}"><b>${left} still to sign.</b> ${shown.closed ? (isToday ? "The working day is over: anything not signed today will show as not done on the day tomorrow." : "Not signed by the end of the day.") : `Sign before ${esc(d.closeAt)} so it counts as done on the day.`}</div>`
@@ -78,7 +78,7 @@ export async function dayAuditPage({ app, api, fail }, date) {
 export async function daySummary(api) {
   const u = user(), d = await api("/api/day"), a = mineOnly(d.live, u), left = open(a);
   return `<div class="card"><div class="row between"><h2>Today's audit</h2>${left ? pill(d.live.closed ? "RED" : "AMBER", `${left} still to sign`) : pill("GREEN", "Day closed ✓")}</div>
-    ${chips(counts(a.items))}<a href="#/dayaudit">Open today's audit</a></div>`;
+    ${chips(counts(a.items))}<div class="row"><a href="#/dayaudit">Open today's audit</a>${scope(u) === "own" ? "" : `<a href="#/workers">Workers</a>`}</div></div>`;
 }
 
 // The worker's view of the daily audit: one calm card. "All done for today ✓", or one grouped list of what is left.

@@ -9,6 +9,7 @@ import { checkFile, ragFor, finalScores, auditPrompt } from "./audit.js";
 import { redactor } from "./redact.js";
 import { analyseLog } from "./supportlog.js";
 import { tick, dayAudit, trend, ukDay } from "./daily.js";
+import { workerAudit, summary, listFor, canOpen } from "./workeraudit.js";
 import { newResident } from "./residents.js";
 import { checkForms } from "./assessment.js";
 import { FOLDERS, withEvents } from "./public/filemeta.js";
@@ -75,7 +76,10 @@ LAST NOTES:\n${notes || "none"}`;
 
 // Daily audit (daily.js): end of the working day, UK time. Set DAY_CLOSE=HH:MM to change it.
 const CLOSE = /^([01]\d|2[0-3]):[0-5]\d$/.test(process.env.DAY_CLOSE ?? "") ? process.env.DAY_CLOSE : "17:30";
-const people = () => residents.map((r) => ({ r: { ...r, notes: allNotes(r), proofs: allProofs(r) }, session: state(r.id).session ?? null, draftRag: state(r.id).draft?.audit?.rag ?? null }));
+const people = () => residents.map((r) => ({ r: { ...r, notes: allNotes(r), proofs: allProofs(r) }, session: state(r.id).session ?? null, draftRag: state(r.id).draft?.audit?.rag ?? null, audit: state(r.id).audit ?? null }));
+// shortcut: the viewer's role and name come from the browser (no sign-in yet); real permissions come with the roles stage.
+const viewer = (url) => ({ role: url.searchParams.get("role") ?? "", name: url.searchParams.get("name") ?? "" });
+const weeksOf = (url) => Number(url.searchParams.get("weeks")) || 8;
 const dailyTick = () => { if (tick((store.dayAudits ??= []), people(), new Date(), CLOSE).length) save(); };
 
 const routes = {
@@ -268,6 +272,25 @@ const routes = {
     save();
     return run;
   },
+  // Worker audits (workeraudit.js). Admins, managers and auditors see every worker, a worker only their own, the RSL counts only.
+  "GET /api/workers": (_, __, url) => listFor(viewer(url), summary(people(), ukDay(new Date()), weeksOf(url))),
+  "GET /api/worker": (_, __, url) => {
+    const w = url.searchParams.get("w") ?? "";
+    if (!canOpen(viewer(url), w)) throw Object.assign(new Error("You do not have access to this worker audit. Workers can open their own; managers, admins and auditors can open any."), { status: 403 });
+    return workerAudit(w, people(), { today: ukDay(new Date()), weeks: weeksOf(url), signoffs: store.workerSignoffs ?? [] });
+  },
+  // A manager signs off a worker audit. Stored with who and when, added to the list, never overwritten.
+  "POST /api/worker/signoff": (_, b) => {
+    const by = String(b.by ?? "").trim(), w = String(b.worker ?? "");
+    if (!["manager", "admin"].includes(b.role)) bad("Only a manager or admin can sign off a worker audit.");
+    if (!by) bad("Add your name to sign off.");
+    if (by === w) bad("A worker audit is signed off by a manager, not by the worker.");
+    const a = workerAudit(w, people(), { today: ukDay(new Date()), weeks: Number(b.weeks) || 8, signoffs: store.workerSignoffs ?? [] });
+    const entry = { worker: w, by, at: new Date().toISOString(), avg: a.avg, rag: a.rag, records: a.records, findings: a.findings, actions: a.actions };
+    (store.workerSignoffs ??= []).push(entry);
+    save();
+    return entry;
+  },
   "GET /api/dashboard": () => {
     const rows = residents.map((r) => ({ r, s: state(r.id) }));
     const notes = rows.flatMap(({ r }) => allNotes(r).map((n) => ({ ...n, resident: r.name, id: r.id }))).sort((a, b) => a.date.localeCompare(b.date));
@@ -314,7 +337,7 @@ createServer(async (req, res) => {
         body = raw ? JSON.parse(raw) : {};
       }
       const resident = residents.find((r) => r.id === body.id);
-      if (req.method === "POST" && !resident && url.pathname !== "/api/residents" && url.pathname !== "/api/day/run" && !NO_RESIDENT.has(url.pathname)) return send(404, { error: "Unknown resident" });
+      if (req.method === "POST" && !resident && !["/api/residents", "/api/day/run", "/api/worker/signoff"].includes(url.pathname) && !NO_RESIDENT.has(url.pathname)) return send(404, { error: "Unknown resident" });
       return send(200, await handler(resident, body, url));
     }
     const file = normalize(join(ROOT, "public", url.pathname === "/" ? "index.html" : url.pathname));
