@@ -7,6 +7,7 @@ import { createHash } from "node:crypto";
 import { ask, MOCK } from "./ai.js";
 import { checkFile, ragFor, finalScores, auditPrompt } from "./audit.js";
 import { redactor } from "./redact.js";
+import { analyseLog } from "./supportlog.js";
 import { newResident } from "./residents.js";
 import { checkForms } from "./assessment.js";
 
@@ -217,6 +218,11 @@ const routes = {
     save();
     return audit;
   },
+  // Support log CSV: analysed in memory with the audit rules. Never saved and never sent to the AI.
+  "POST /api/supportlog": (r, b) => {
+    try { return analyseLog(String(b.csv ?? ""), r, residents.filter((x) => x !== r).map((x) => ({ name: x.name, notes: allNotes(x) }))); }
+    catch (e) { bad(e.message); }
+  },
   "GET /api/dashboard": () => {
     const rows = residents.map((r) => ({ r, s: state(r.id) }));
     const notes = rows.flatMap(({ r }) => allNotes(r).map((n) => ({ ...n, resident: r.name, id: r.id }))).sort((a, b) => a.date.localeCompare(b.date));
@@ -250,7 +256,7 @@ createServer(async (req, res) => {
       let body = {};
       if (req.method === "POST") {
         let raw = "";
-        for await (const chunk of req) { raw += chunk; if (raw.length > (url.pathname === "/api/forms" ? 42e6 : url.pathname === "/api/proofs" ? 14e6 : 1e6)) return send(413, { error: "Too large" }); }
+        for await (const chunk of req) { raw += chunk; if (raw.length > (url.pathname === "/api/forms" ? 42e6 : url.pathname === "/api/proofs" ? 14e6 : url.pathname === "/api/supportlog" ? 6e6 : 1e6)) return send(413, { error: "Too large" }); }
         body = raw ? JSON.parse(raw) : {};
       }
       const resident = residents.find((r) => r.id === body.id);

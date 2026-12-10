@@ -87,8 +87,8 @@ const raDates = (r) => {
 export function checkFile(r, notes, others, opts = {}) {
   const today = opts.today ?? iso(Date.now()), C = SETTINGS, findings = [];
   const claimFrom = opts.claimFrom || r.moveIn, claimTo = [opts.claimTo || today, today].sort()[0], req = opts.requestDate || "";
-  const add = (code, title, detail, n, re, severity) =>
-    findings.push({ code, severity: severity ?? RULES[code][0], area: RULES[code][1], title, detail, quote: n ? quote(n.text, re) : "", source: n ? source(n) : "" });
+  const add = (code, title, detail, n, re, severity, date) =>
+    findings.push({ code, severity: severity ?? RULES[code][0], area: RULES[code][1], title, detail, quote: n ? quote(n.text, re) : "", source: n ? source(n) : "", date: date ?? n?.date ?? "" });
   const byWritten = [...notes].sort((a, b) => (a.createdAt ?? wrote(a)).localeCompare(b.createdAt ?? wrote(b)));
   const real = notes.filter((n) => !/miss/i.test(n.contact ?? ""));
 
@@ -125,7 +125,7 @@ export function checkFile(r, notes, others, opts = {}) {
   });
 
   for (const g of gapsOver(notes.map((n) => n.date), [claimFrom, r.moveIn].sort()[1], claimTo, C.noRecordDays))
-    add("noRecords", `No records for ${g.days} days`, `Nothing is recorded from ${fmt(g.from)} to ${fmt(g.to)} (${s(g.days, "day")}) in the claim period.`, null);
+    add("noRecords", `No records for ${g.days} days`, `Nothing is recorded from ${fmt(g.from)} to ${fmt(g.to)} (${s(g.days, "day")}) in the claim period.`, null, null, undefined, g.from);
 
   // ---- High ----
   const ra = raDates(r);
@@ -140,12 +140,12 @@ export function checkFile(r, notes, others, opts = {}) {
   if (late.length) add("late", `${s(late.length, "note")} entered ${C.lateDays}+ days late`, late.map((n) => `${fmt(n.date)} written ${fmt(wrote(n))} (${days(n.date, wrote(n))} days)`).join("; ") + ".", late[0]);
   const byDay = Object.groupBy(notes, wrote);
   for (const [day, list] of Object.entries(byDay)) if (list.length >= C.sittingNotes)
-    add("batch", `${list.length} notes written in one sitting`, `${list.length} notes were written on ${fmt(day)}, for sessions on ${list.map((n) => fmt(n.date)).join(", ")}.`, list[0]);
+    add("batch", `${list.length} notes written in one sitting`, `${list.length} notes were written on ${fmt(day)}, for sessions on ${list.map((n) => fmt(n.date)).join(", ")}.`, list[0], null, undefined, day);
   const list = sessions({ ...r, notes, proofs: r.proofs ?? [] });
   const f2f = list.filter((x) => x.type === "Face to face").map((x) => x.date);
   for (const g of gapsOver(f2f, [claimFrom, r.moveIn].sort()[1], claimTo, C.inPersonDays)) {
     const inGap = list.filter((x) => x.date >= g.from && x.date <= g.to), missed = inGap.filter((x) => x.type === "Missed").length;
-    if (inGap.length) add("noInPerson", `No in-person session for ${g.days} days`, `From ${fmt(g.from)} to ${fmt(g.to)} there ${inGap.length - missed === 1 ? "was" : "were"} ${s(inGap.length - missed, "phone or video contact")} and ${s(missed, "missed visit")}, none face to face.`, null); // a gap with no records at all is already Critical
+    if (inGap.length) add("noInPerson", `No in-person session for ${g.days} days`, `From ${fmt(g.from)} to ${fmt(g.to)} there ${inGap.length - missed === 1 ? "was" : "were"} ${s(inGap.length - missed, "phone or video contact")} and ${s(missed, "missed visit")}, none face to face.`, null, null, undefined, g.from); // a gap with no records at all is already Critical
   }
   for (const n of real.filter((n) => DISCLOSURE.test(n.text))) {
     const end = plus(n.date, C.disclosureDays);
