@@ -32,6 +32,7 @@ Then open http://localhost:3000. Works on phones and laptops.
 | 4 | Check and sign: sections tagged by source, audit score, RED blocks approval | `POST /api/approve` | – |
 | 5 | Dashboard: notes and RAG counts | `GET /api/dashboard` | – |
 | 0 | Forms: upload signed SD-1 / SD-9 / SD-11 (PDF or photo); Claude reads scores, plans and goals; code checks them (`assessment.js`); worker confirms. Roadmap tab shows risk batteries (move-in vs now), quarters and goals | `POST /api/forms`, `POST /api/forms/confirm` | READDOCS |
+| 5 | Sessions timeline (`public/timeline.js`): list with filters and "no contact" gaps, session detail, goal view, LATE ENTRY trail, missed visits, evidence pack (PDF), proof upload (server-stamped, SHA-256, never overwritten), alerts and worker figures on the Dashboard | `POST /api/missed`, `/api/late-entry`, `/api/proofs`, `GET /api/proof-file` | none |
 | 6 | Support audit of the whole file, printable to PDF | `POST /api/audit` | Code checks (`audit.js`), then FILEAUDIT scores |
 
 The support audit's factual checks (weekly coverage, late or batch notes, copies, risks without plans, HB claim, data protection) are plain code in `audit.js`, tested with `node --test`. Claude only scores the five areas and suggests actions; the RAG is worked out in code.

@@ -3,6 +3,7 @@ import { createServer } from "node:http";
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createHash } from "node:crypto";
 import { ask, MOCK } from "./ai.js";
 import { checkFile, ragFor } from "./audit.js";
 import { newResident } from "./residents.js";
@@ -33,11 +34,23 @@ const applyForms = (r) => {
 };
 residents.forEach(applyForms);
 
-const allNotes = (r) => [...r.notes, ...state(r.id).notes];
+// Notes are append-only, so a note's position is a stable id. Late entries are attached, never merged into the original.
+const allNotes = (r) => {
+  const s = state(r.id);
+  return [...r.notes.map((n, i) => ({ id: `${r.id}-s${i}`, ...n })), ...s.notes.map((n, i) => ({ id: `${r.id}-a${i}`, ...n }))]
+    .map((n) => ({ ...n, lateEntries: (s.lateEntries ?? []).filter((l) => l.noteId === n.id) }));
+};
+const PROOF_DIR = (id) => join(ROOT, "data/uploads", id, "proofs");
+const sha256 = (buf) => createHash("sha256").update(buf).digest("hex");
+// Uploaded proofs are re-hashed each time they are listed, so any change to the file after upload shows.
+const allProofs = (r) => [...r.proofs, ...(state(r.id).proofs ?? []).map((p) => {
+  const f = join(PROOF_DIR(r.id), p.file);
+  return { ...p, verified: existsSync(f) && sha256(readFileSync(f)) === p.sha256 };
+})];
 const weeksIn = (r) => Math.max(1, Math.ceil((Date.now() - Date.parse(r.moveIn)) / 6048e5));
 const context = (r) => {
   const s = state(r.id);
-  const notes = allNotes(r).slice(-3).map((n) => `${n.date} (${n.worker}): ${n.text}`).join("\n");
+  const notes = allNotes(r).slice(-3).map((n) => `${n.date} (${n.worker}${n.contact ? `, ${n.contact}` : ""}): ${n.text}${n.nextSteps?.length ? ` AGREED NEXT STEPS: ${n.nextSteps.map((x) => `${x.text}${x.due ? ` by ${x.due}` : ""}`).join("; ")}` : ""}`).join("\n");
   return `RESIDENT: ${r.name}, ${r.age}. ${r.room}. Moved in ${r.moveIn} (week ${weeksIn(r)}). Usual worker: ${r.worker}.
 PREFERENCES: ${r.preferences}
 NEEDS ASSESSMENT: ${r.documents.needs}
@@ -48,7 +61,41 @@ LAST NOTES:\n${notes || "none"}`;
 };
 
 const routes = {
-  "GET /api/residents": () => residents.map((r) => ({ ...r, weeksIn: weeksIn(r), ...state(r.id), notes: allNotes(r) })),
+  "GET /api/residents": () => residents.map((r) => ({ ...r, weeksIn: weeksIn(r), ...state(r.id), notes: allNotes(r), proofs: allProofs(r) })),
+  // A visit that did not happen. Recorded by the worker, no AI.
+  "POST /api/missed": (r, b) => {
+    const date = String(b.date || ""), worker = String(b.worker || "").trim(), reason = String(b.reason || "").trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > todayIso()) bad("Give the date of the missed visit (not in the future).");
+    if (!worker || !reason) bad("Add your name and what happened.");
+    state(r.id).notes.push({ date, created: todayIso(), createdAt: new Date().toISOString(), worker, contact: "Missed", title: "Missed visit", text: `Missed visit: ${reason}` });
+    save();
+    return { ok: true };
+  },
+  // Corrections never change the original note: they are added as a LATE ENTRY with today's date, the author and the reason.
+  "POST /api/late-entry": (r, b) => {
+    const text = String(b.text || "").trim(), reason = String(b.reason || "").trim(), author = String(b.author || "").trim();
+    if (!allNotes(r).some((n) => n.id === b.noteId)) bad("That session is not on file.");
+    if (!text || !reason || !author) bad("A late entry needs the text, the reason and your name.");
+    (state(r.id).lateEntries ??= []).push({ noteId: b.noteId, date: todayIso(), createdAt: new Date().toISOString(), author, reason, text });
+    save();
+    return { ok: true };
+  },
+  // Proof upload: stamped by the server with date, time and uploader, fingerprinted (SHA-256), never overwritten.
+  "POST /api/proofs": (r, b) => {
+    const by = String(b.by || "").trim(), name = String(b.name || "file").replace(/[^\w. -]+/g, "_").slice(-80);
+    if (!by) bad("Add your name.");
+    if (!["application/pdf", "image/png", "image/jpeg", "image/webp"].includes(b.type)) bad(`${name}: upload a PDF, or a PNG, JPEG or WebP image.`);
+    if (typeof b.data !== "string" || b.data.length * 0.75 > 10e6) bad(`${name} is over 10 MB.`);
+    if (b.noteId && !allNotes(r).some((n) => n.id === b.noteId)) bad("That session is not on file.");
+    const s = state(r.id), at = new Date().toISOString(), bytes = Buffer.from(b.data, "base64");
+    const file = `${at.replace(/[:.]/g, "-")}-${name}`;
+    mkdirSync(PROOF_DIR(r.id), { recursive: true });
+    writeFileSync(join(PROOF_DIR(r.id), file), bytes, { flag: "wx" }); // wx: fail rather than overwrite
+    const proof = { name, file, type: b.type, date: at.slice(0, 10), uploadedAt: at, by, noteId: b.noteId || null, risk: String(b.risk || ""), sha256: sha256(bytes), duringAudit: !!s.audit };
+    (s.proofs ??= []).push(proof);
+    save();
+    return proof;
+  },
   "POST /api/residents": (_, b) => {
     const r = newResident(b, residents.map((x) => x.id));
     residents.push(r);
@@ -113,7 +160,7 @@ const routes = {
   "POST /api/write": async (r, b) => {
     const s = state(r.id);
     const answers = (b.answers || []).map((a, i) => `Q${i + 1}: ${a.q}\nRESIDENT ANSWER (as typed): ${a.a}`).join("\n");
-    const input = `${context(r)}\n\nSESSION: ${b.duration || "[NOT GIVEN]"}, ${b.how || "in person"}. Worker: ${b.worker || r.worker}.\n${answers}\nWORKER SUMMARY:\n${b.summary || ""}\nPROOF SAVED: ${b.proof || "none"}`;
+    const input = `${context(r)}\n\nSESSION: ${b.duration || "[NOT GIVEN]"}, ${b.how || "in person"}. Worker: ${b.worker || r.worker}.\n${answers}\nWORKER SUMMARY:\n${b.summary || ""}\nPROOF SAVED: ${b.proof || "none"}${b.outcome ? `\nWHAT CHANGED (worker): ${b.outcome}` : ""}${(b.actions || []).length ? `\nACTIONS: ${b.actions.map((a) => `${a.text} (${a.status})`).join("; ")}` : ""}${(b.nextSteps || []).length ? `\nAGREED NEXT STEPS: ${b.nextSteps.map((x) => `${x.text}${x.due ? ` by ${x.due}` : ""}`).join("; ")}` : ""}`;
     const note = await ask("WRITE", input);
     const audit = await ask("AUDIT", `${context(r)}\n\nDRAFT NOTE TO AUDIT:\n${JSON.stringify(note)}\nPROOF SAVED: ${b.proof || "none"}`);
     s.draft = { note, audit, input: b };
@@ -127,7 +174,15 @@ const routes = {
     if (!b.signedBy) throw Object.assign(new Error("Sign the note before approving."), { status: 400 });
     const text = s.draft.note.sections.map((x) => `${x.heading}: ${x.text}`).join(" ") + ` Next step: ${s.draft.note.nextStep}`;
     const today = new Date().toISOString().slice(0, 10);
-    s.notes.push({ date: today, created: today, worker: b.signedBy, contact: s.draft.input.how || "In person", proof: s.draft.input.proof || "", text, rag: s.draft.audit.rag, score: s.draft.audit.total, aiAssisted: true });
+    const i = s.draft.input, str = (x) => String(x ?? "").trim().slice(0, 300);
+    s.notes.push({
+      date: today, created: today, createdAt: new Date().toISOString(), worker: b.signedBy, contact: i.how || "In person", proof: i.proof || "", text, rag: s.draft.audit.rag, score: s.draft.audit.total, aiAssisted: true,
+      title: str(i.title), start: str(i.start), end: str(i.end), location: str(i.location), interpreter: str(i.interpreter), goal: str(i.goal),
+      outcomeStatus: i.outcomeStatus === "In progress" ? "In progress" : "Outcome achieved", outcomeText: str(i.outcome),
+      actions: (Array.isArray(i.actions) ? i.actions : []).filter((a) => str(a.text)).map((a) => ({ text: str(a.text), status: ["done", "pending", "failed"].includes(a.status) ? a.status : "done", who: str(a.who) || b.signedBy, when: today })),
+      nextSteps: (Array.isArray(i.nextSteps) ? i.nextSteps : []).filter((x) => str(x.text)).map((x) => ({ text: str(x.text), due: /^\d{4}-\d{2}-\d{2}$/.test(x.due) ? x.due : "" })),
+      linked: str(i.linked) ? str(i.linked).split("\n").map((x) => x.trim()).filter(Boolean) : [],
+    });
     const crmSummary = s.draft.note.crmSummary;
     s.draft = null;
     s.prep = null;
@@ -136,6 +191,7 @@ const routes = {
   },
   "POST /api/audit": async (r) => {
     const notes = allNotes(r);
+    r = { ...r, proofs: allProofs(r) };
     const checks = checkFile(r, notes, residents.filter((x) => x !== r).map((x) => ({ name: x.name, notes: allNotes(x) })));
     const ai = await ask("FILEAUDIT", `${context(r)}
 TENANCY: licence signed ${r.tenancy?.licenceSigned ?? "[NOT GIVEN]"}; referral ${r.tenancy?.referral ?? "[NOT GIVEN]"}. HB claim: ${JSON.stringify(r.hbClaim ?? null)}.
@@ -171,13 +227,19 @@ createServer(async (req, res) => {
   const url = new URL(req.url, "http://x");
   const send = (code, body, type = "application/json") => { res.writeHead(code, { "content-type": type }); res.end(type === "application/json" ? JSON.stringify(body) : body); };
   try {
+    if (url.pathname === "/api/proof-file") {
+      const r = residents.find((x) => x.id === url.searchParams.get("id"));
+      const p = r && (state(r.id).proofs ?? []).find((x) => x.file === url.searchParams.get("file"));
+      if (!p) return send(404, "Not found", "text/plain");
+      return send(200, readFileSync(join(PROOF_DIR(r.id), p.file)), p.type);
+    }
     if (url.pathname.startsWith("/api/")) {
       const handler = routes[`${req.method} ${url.pathname}`];
       if (!handler) return send(404, { error: "Not found" });
       let body = {};
       if (req.method === "POST") {
         let raw = "";
-        for await (const chunk of req) { raw += chunk; if (raw.length > (url.pathname === "/api/forms" ? 42e6 : 1e6)) return send(413, { error: "Too large" }); }
+        for await (const chunk of req) { raw += chunk; if (raw.length > (url.pathname === "/api/forms" ? 42e6 : url.pathname === "/api/proofs" ? 14e6 : 1e6)) return send(413, { error: "Too large" }); }
         body = raw ? JSON.parse(raw) : {};
       }
       const resident = residents.find((r) => r.id === body.id);

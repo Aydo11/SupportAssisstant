@@ -58,6 +58,22 @@ a.btn{display:inline-flex;align-items:center;justify-content:center;text-decorat
 .stops{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:10px}
 input[type=file]{padding:7px}
 
+/* Sessions timeline and proof */
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.grid.four{grid-template-columns:repeat(auto-fill,minmax(130px,1fr));align-items:end}
+.filters-card summary{cursor:pointer;font-weight:600;min-height:28px}
+.check.inline{align-self:end;padding:8px 0}
+.row.wrap{flex-wrap:wrap}.hist{display:flex;flex-direction:column;gap:2px}
+.sess{text-decoration:none;color:inherit}.sess:hover{border-color:var(--line-strong)}
+.gap-row{border:1px dashed #e8a33d;background:#fff8ec;color:#7a4300;border-radius:10px;padding:8px 14px;font-weight:600;font-size:14px}
+.proof{display:flex;flex-direction:column;gap:2px;padding:8px 0;border-bottom:1px solid var(--line)}.proof:last-child{border-bottom:0}
+.drop{display:flex;align-items:center;justify-content:center;text-align:center;min-height:110px;border:2px dashed var(--line-strong);border-radius:12px;padding:16px;cursor:pointer;background:#fafbfb;transition:background .15s,border-color .15s}
+.drop.over,.drop:hover{border-color:var(--brand);background:var(--brand-soft)}.drop input{position:absolute;opacity:0;width:1px;height:1px}.drop:focus-within{outline:2px solid var(--brand);outline-offset:2px}
+.upl{display:flex;justify-content:space-between;gap:10px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;font-size:14px}
+.late{border-left:3px solid #e8a33d;background:#fff8ec;padding:8px 12px;border-radius:6px;margin:6px 0}
+.ev{padding:10px 0;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:4px}.ev:last-child{border-bottom:0}
+@media print{.ev{break-inside:avoid}}
+
 /* Journey map */
 .btn.sm{min-height:34px;padding:0 12px;font-size:13.5px}
 .journey{display:flex;flex-direction:column;gap:10px}
