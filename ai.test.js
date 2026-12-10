@@ -22,7 +22,7 @@ test("demo analysis cites sources, quotes the resident exactly and only suggests
 
 test("demo long RMS note passes the code checks and keeps the outcome structure", async () => {
   const { rmsProblems } = await import("./public/timeline.js");
-  const input = `RESIDENT: Alex Sample, 34.\nLAST NOTES:\n2026-12-03 (Jo): Alex said: "old words"; Next step: Check it, by 2026-12-08, Jo.\nSESSION: 45 minutes (10:00 to 10:45), In person. Worker: Jo Bloggs.\nQ1: Did it last?\nRESIDENT ANSWER (as typed): yes\nWORKER SUMMARY:\nChecked the budget against the bank app together\nSESSION DATE: 2026-12-10\nRISKS WORKED ON (SD-9): Money and rent (SD-9 score 7)\nSUPPORT PLAN GOALS WORKED ON: Maintain tenancy\nRESIDENT'S OWN WORDS (quote exactly): "I had twelve quid left on Friday"\nFOLLOW-UP FROM LAST TIME: Check the budget: done, lasted the week\nPROOF SAVED: rent-payment.jpg\nWHAT CHANGED (worker): Rent paid on time on Mon 7 Dec\nAGREED NEXT STEPS: Set up a standing order by 2026-12-17, Alex and Jo`;
+  const input = `RESIDENT: Alex Sample, 34.\nLAST NOTES:\n2026-12-03 (Jo): Alex said: "old words"; Next step: Check it, by 2026-12-08, Jo.\nSESSION: 45 minutes (10:00 to 10:45), In person. Worker: Jo Bloggs.\nQ1: Did it last?\nRESIDENT ANSWER (as typed): yes\nWORKER SUMMARY:\nChecked the budget against the bank app together\nSESSION DATE: 2026-12-10\nRISKS WORKED ON (SD-9): Money and rent (SD-9 score 7)\nSUPPORT PLAN GOALS WORKED ON: Maintain tenancy\nRESIDENT'S OWN WORDS (quote exactly): "I had twelve quid left on Friday"\nFOLLOW-UP FROM LAST TIME: Check the budget: done, lasted the week\nPROOF SAVED: rent-payment.jpg\nWHAT CAME OUT OF IT (worker): Rent paid on time on Mon 7 Dec\nAGREED NEXT STEPS: Set up a standing order by 2026-12-17, Alex and Jo`;
   const note = await ask("WRITE", input);
   assert.deepEqual(rmsProblems(note.rmsDetails, { answers: ["I had twelve quid left on Friday", "yes"], sources: input }), []);
   for (const bit of ["Money and rent (SD-9 score 7)", "maintain tenancy", "Rent paid on time", '"I had twelve quid left on Friday"', "rent-payment.jpg", "Set up a standing order", "17 December 2026", "Alex and Jo"])
@@ -32,10 +32,25 @@ test("demo long RMS note passes the code checks and keeps the outcome structure"
 
 test("demo WRITE suggests next steps only from this session's words, with dates marked to confirm", async () => {
   const { checkSuggestions } = await import("./public/timeline.js");
-  const ctx = `RESIDENT: Alex Sample\nSESSION: 30 minutes, In person. Worker: Priya Shah.\nRESIDENT'S OWN WORDS (quote exactly): "I feel calmer about rent"\nWHAT CHANGED (worker): Budget sheet agreed\nPROOF SAVED: none`;
+  const ctx = `RESIDENT: Alex Sample\nSESSION: 30 minutes, In person. Worker: Priya Shah.\nRESIDENT'S OWN WORDS (quote exactly): "I feel calmer about rent"\nWHAT CAME OUT OF IT (worker): Budget sheet agreed\nPROOF SAVED: none`;
   const note = await ask("WRITE", ctx);
   const sug = checkSuggestions(note.suggestedSteps, { sources: "Budget sheet agreed\nI feel calmer about rent", nextSession: "2026-12-17" });
   assert.equal(sug.length, 2);
   assert.ok(sug.every((x) => x.dateSuggested && x.due === "2026-12-17" && x.status === "suggested"));
   assert.equal(sug[0].who, "Priya Shah");
+});
+
+test("Elaborate: quotes stay word for word, no new dates or numbers; the demo rewrite passes and asks for gaps", async () => {
+  const { checkElaborate } = await import("./public/aicore.js");
+  const typed = 'paid rent w/ Alex; said "I did it myself"';
+  assert.equal(checkElaborate(typed, 'Paid the rent with Alex. He said "I did it myself."').ok, false); // quote changed (full stop moved inside)
+  assert.equal(checkElaborate(typed, 'Paid the rent with Alex. He said "I did it myself".').ok, true);
+  assert.match(checkElaborate(typed, 'Paid the rent with Alex on 14 Dec. He said "I did it myself".').reason, /number or date \(14\)/);
+  assert.match(checkElaborate(typed, 'Paid the rent with Alex on Friday. He said "I did it myself".').reason, /"Friday"/);
+  assert.match(checkElaborate(typed, 'Paid the rent. He said "I did it myself" and "thanks".').reason, /Adds a quote/);
+  const mock = await ask("ELABORATE", `RESIDENT: Alex Sample\nKIND: answer\nLABEL: Did the budget last?\nNOTES:\n${typed}`);
+  assert.equal(mock.text, 'Paid rent with Alex. Said "I did it myself"');
+  assert.equal(checkElaborate(typed, mock.text).ok, true);
+  const vague = await ask("ELABORATE", "RESIDENT: Alex Sample\nKIND: outcome\nLABEL: What came out of it\nNOTES:\ncould help his CV");
+  assert.equal(vague.questions.length, 2); // asks what changed and when, instead of guessing
 });

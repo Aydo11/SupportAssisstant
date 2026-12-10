@@ -12,6 +12,7 @@ import { newResident } from "./residents.js";
 import { checkForms } from "./assessment.js";
 import { FOLDERS, withEvents } from "./public/filemeta.js";
 import { aiRoutes, NO_RESIDENT } from "./airoutes.js";
+import { checkElaborate } from "./public/aicore.js";
 import { canWriteNote, nextStepProblem, repeatedSentence, stayFacts, rmsProblems, checkSuggestions, nextPlanned, signProblem, agreedSteps } from "./public/timeline.js";
 
 const ROOT = fileURLToPath(new URL(".", import.meta.url));
@@ -22,6 +23,8 @@ const residents = [...JSON.parse(readFileSync(join(ROOT, "data/residents.json"),
 // shortcut: JSON file store, single process; swap for a real database before any real data.
 const store = existsSync(STORE) ? JSON.parse(readFileSync(STORE, "utf8")) : {};
 const save = () => writeFileSync(STORE, JSON.stringify(store, null, 2));
+// Stable fields for the daily audit: when the session started, when the note was signed and by whom (server time).
+const signed = (by, sess) => ({ startedAt: sess?.startedAt ?? new Date().toISOString(), signedAt: new Date().toISOString(), signedBy: String(by ?? "") });
 const state = (id) => (store[id] ??= { roadmap: null, prep: null, draft: null, notes: [] });
 
 const bad = (message) => { throw Object.assign(new Error(message), { status: 400 }); };
@@ -115,7 +118,7 @@ const routes = {
     const date = String(b.date || ""), worker = String(b.worker || "").trim(), reason = String(b.reason || "").trim();
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > todayIso()) bad("Give the date of the missed visit (not in the future).");
     if (!worker || !reason) bad("Add your name and what happened.");
-    state(r.id).notes.push({ date, created: todayIso(), createdAt: new Date().toISOString(), worker, contact: "Missed", title: "Missed visit", text: `Missed visit: ${reason}` });
+    state(r.id).notes.push({ date, created: todayIso(), createdAt: new Date().toISOString(), worker, contact: "Missed", title: "Missed visit", text: `Missed visit: ${reason}`, ...signed(worker) });
     save();
     return { ok: true };
   },
@@ -221,7 +224,7 @@ const routes = {
     if (canWriteNote(s.session.startedAt)) bad("This session is still inside 48 hours: write the normal note.");
     if (!text || !reason || !author) bad("A late entry needs what happened, the reason it is late and your name.");
     const today = todayIso();
-    s.notes.push({ date: s.session.date, created: today, createdAt: new Date().toISOString(), worker: author, contact: "In person", title: "Late entry",
+    s.notes.push({ date: s.session.date, created: today, createdAt: new Date().toISOString(), ...signed(author, s.session), worker: author, contact: "In person", title: "Late entry",
       lateEntry: true, lateReason: reason, followUps: [],
       text: `LATE ENTRY – written ${today} by ${author}. Relates to the session on ${s.session.date}. ${text} Reason it is late: ${reason}.` });
     s.session = s.draft = s.prep = null;
@@ -245,7 +248,7 @@ const routes = {
     const repeated = repeatedSentence(line, allNotes(r));
     if (repeated) bad(`This sentence is already in an earlier note: "${repeated}" Write what was different this time.`);
     const today = todayIso();
-    state(r.id).notes.push({ date: today, created: today, createdAt: new Date().toISOString(), worker: by, contact: "Phone call", title: "Welfare call", aiAssisted: true,
+    state(r.id).notes.push({ date: today, created: today, createdAt: new Date().toISOString(), ...signed(by), worker: by, contact: "Phone call", title: "Welfare call", aiAssisted: true,
       welfare: w, followUps: [], nextSteps: [{ text: "Next session", due: w.next, who: by }],
       text: `Welfare call. ${line} Next step: next session ${w.next}, ${by}.` });
     save();
@@ -269,10 +272,17 @@ const routes = {
     if (!words) bad("Add what the resident said, in their words.");
     if ((b.followUps || []).some((f) => f.status === "dropped" && !String(f.reason || "").trim())) bad("Give the reason for each action you drop.");
     const answers = (b.answers || []).map((a, i) => `Q${i + 1}: ${a.q}\nRESIDENT ANSWER (as typed): ${a.a}`).join("\n");
-    const input = `${context(r)}\n\nSESSION: ${b.duration || "[NOT GIVEN]"}, ${b.how || "in person"}. Worker: ${b.worker || r.worker}.\n${answers}\nWORKER SUMMARY:\n${b.summary || ""}\nSESSION DATE: ${sess.date}\nNEXT PLANNED SESSION: ${nextPlanned(sess.date)}\nRISKS WORKED ON (SD-9): ${(b.risks || []).map((n) => `${n} (SD-9 score ${r.risks.find((k) => k.name === n)?.score ?? "[NOT GIVEN]"})`).join("; ") || "[NOT GIVEN]"}\nSUPPORT PLAN GOALS WORKED ON: ${(b.goals || []).join("; ") || "[NOT GIVEN]"}\nRESIDENT'S OWN WORDS (quote exactly): "${words}"\nFOLLOW-UP FROM LAST TIME: ${(b.followUps || []).map((f) => `${f.text}: ${f.status}${f.cameOf ? `, ${f.cameOf}` : ""}${f.reason ? ` (dropped: ${f.reason})` : ""}`).join("; ") || "none"}\nPROOF SAVED: ${[b.proof, ...(b.proofNames || [])].filter(Boolean).join("; ") || "none"}${b.outcome ? `\nWHAT CHANGED (worker): ${b.outcome}` : ""}${(b.actions || []).length ? `\nACTIONS: ${b.actions.map((a) => `${a.text} (${a.status})`).join("; ")}` : ""}${(b.nextSteps || []).length ? `\nAGREED NEXT STEPS: ${b.nextSteps.map((x) => `${x.text}${x.due ? ` by ${x.due}` : ""}${x.who ? `, ${x.who}` : ""}`).join("; ")}` : ""}`;
+    const input = `${context(r)}\n\nSESSION: ${b.duration || "[NOT GIVEN]"}, ${b.how || "in person"}. Worker: ${b.worker || r.worker}.\n${answers}\nWORKER SUMMARY:\n${String(b.summary || "").replace(/\s*\n\s*/g, " ")}\nSESSION DATE: ${sess.date}\nNEXT PLANNED SESSION: ${nextPlanned(sess.date)}\nRISKS WORKED ON (SD-9): ${(b.risks || []).map((n) => `${n} (SD-9 score ${r.risks.find((k) => k.name === n)?.score ?? "[NOT GIVEN]"})`).join("; ") || "[NOT GIVEN]"}\nSUPPORT PLAN GOALS WORKED ON: ${(b.goals || []).join("; ") || "[NOT GIVEN]"}\nRESIDENT'S OWN WORDS (quote exactly): "${words}"\nFOLLOW-UP FROM LAST TIME: ${(b.followUps || []).map((f) => `${f.text}: ${f.status}${f.cameOf ? `, ${f.cameOf}` : ""}${f.reason ? ` (dropped: ${f.reason})` : ""}`).join("; ") || "none"}\nPROOF SAVED: ${[b.proof, ...(b.proofNames || [])].filter(Boolean).join("; ") || "none"}${b.outcome ? `\nWHAT CAME OUT OF IT (worker): ${String(b.outcome).replace(/\s*\n\s*/g, " ")}` : ""}${(b.actions || []).length ? `\nACTIONS: ${b.actions.map((a) => `${a.text} (${a.status})`).join("; ")}` : ""}${(b.nextSteps || []).length ? `\nAGREED NEXT STEPS: ${b.nextSteps.map((x) => `${x.text}${x.due ? ` by ${x.due}` : ""}${x.who ? `, ${x.who}` : ""}`).join("; ")}` : ""}`;
     const note = await ask("WRITE", input);
-    // The resident's words are quoted exactly, whatever the draft says.
-    if (!JSON.stringify(note).includes(JSON.stringify(words).slice(1, -1))) note.sections.push({ heading: "What changed", text: `${r.name.split(" ")[0]} said: "${words}"`, source: "resident" });
+    // The outcome always has its own place: "What came out of it" and "What changed" (their words, exactly) in the note, CRM summary and RMS text.
+    const quoteLine = `${r.name.split(" ")[0]} said: "${words}"`, cameOut = String(b.outcome || "").trim() || "[NOT GIVEN]";
+    if (!note.sections.some((x) => /^what came out of it/i.test(x.heading))) note.sections.push({ heading: "What came out of it", text: cameOut, source: "worker" });
+    const changed = note.sections.find((x) => /^what changed/i.test(x.heading));
+    if (!changed) note.sections.push({ heading: "What changed", text: quoteLine, source: "resident" });
+    else if (!changed.text.includes(words)) changed.text = `${changed.text} ${quoteLine}`.trim();
+    const withOutcome = (t) => `${t}${/what came out of it/i.test(t) ? "" : `\n\nWhat came out of it: ${cameOut}`}${/what changed/i.test(t) ? "" : `\n\nWhat changed: ${quoteLine}`}`;
+    note.crmSummary = withOutcome(note.crmSummary);
+    note.rmsDetails = withOutcome(note.rmsDetails);
     // Suggested next steps: only from this session's own words; dates the session did not give become "suggested date — confirm".
     const said = [b.summary, b.outcome, words, b.linked, ...(b.answers || []).map((a) => a.a), ...(b.actions || []).map((a) => a.text)].filter(Boolean).join("\n");
     const draft = { note, input: b, suggested: checkSuggestions(note.suggestedSteps, { sources: said, nextSession: nextPlanned(sess.date) }) };
@@ -285,6 +295,14 @@ const routes = {
     s.draft = draft;
     save();
     return s.draft;
+  },
+  // Elaborate one part of the session: short notes into full sentences. Checked in code; nothing replaces the worker's text until they accept.
+  "POST /api/elaborate": async (r, b) => {
+    const text = String(b.text ?? "").trim().slice(0, 3000), kind = ["answer", "did", "outcome"].includes(b.kind) ? b.kind : "answer";
+    if (!text) bad("Type a few words first.");
+    const ai = await ask("ELABORATE", `RESIDENT: ${r.name}\nKIND: ${kind}\nLABEL: ${String(b.label ?? "").slice(0, 300)}\nNOTES:\n${text}`);
+    const check = checkElaborate(text, ai.text);
+    return { before: text, after: check.ok ? ai.text : "", ok: check.ok, reason: check.reason ?? "", questions: ai.questions.slice(0, 2) };
   },
   // The worker accepts (with any edits) or removes each AI-suggested next step. Nothing is saved to the note until signing.
   "POST /api/suggested": (r, b) => {
@@ -314,13 +332,15 @@ const routes = {
     const noteId = `${r.id}-a${s.notes.length}`;
     for (const p of s.proofs ?? []) if (!p.noteId && files.includes(p.file)) p.noteId = noteId; // link proof taken during the session
     s.notes.push({
-      date: sess.date, created: today, createdAt: new Date().toISOString(), worker: b.signedBy, contact: i.how || "In person", proof: i.proof || "", text, rag: s.draft.audit.rag, score: s.draft.audit.total, aiAssisted: true,
+      date: sess.date, created: today, createdAt: new Date().toISOString(), ...signed(b.signedBy, sess), worker: b.signedBy, contact: i.how || "In person", proof: i.proof || "", text, rag: s.draft.audit.rag, score: s.draft.audit.total, aiAssisted: true,
       title: str(i.title) || str(i.outcome).slice(0, 70), start: str(i.start), end: str(i.end), location: str(i.location), interpreter: str(i.interpreter), goal: str(i.goal),
       outcomeStatus: i.outcomeStatus === "In progress" ? "In progress" : "Outcome achieved", outcomeText: str(i.outcome),
       actions: (Array.isArray(i.actions) ? i.actions : []).filter((a) => str(a.text)).map((a) => ({ text: str(a.text), status: ["done", "pending", "failed"].includes(a.status) ? a.status : "done", who: str(a.who) || b.signedBy, when: today })),
       nextSteps, words: str(i.words), risks: (Array.isArray(i.risks) ? i.risks : []).map(str).filter(Boolean), goals: (Array.isArray(i.goals) ? i.goals : []).map(str).filter(Boolean),
       followUps: (Array.isArray(i.followUps) ? i.followUps : []).map((f) => ({ text: str(f.text), from: str(f.from), status: ["done", "partly", "no", "open", "dropped"].includes(f.status) ? f.status : "open", cameOf: str(f.cameOf), reason: f.status === "dropped" ? str(f.reason) : "" })),
       rms: rmsFields(i, sess, nextSteps, s.draft.note.rmsDetails),
+      // What the worker typed before Elaborate, so an auditor can compare. Label → original text.
+      typed: Object.fromEntries(Object.entries(i.typed && typeof i.typed === "object" ? i.typed : {}).slice(0, 20).map(([k, v]) => [str(k), String(v ?? "").slice(0, 3000)])),
       linked: str(i.linked) ? str(i.linked).split("\n").map((x) => x.trim()).filter(Boolean) : [],
     });
     const crmSummary = s.draft.note.crmSummary;

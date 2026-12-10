@@ -15,7 +15,7 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
   const log = (who, action, what, outcome, residentId = "") => { (store._aiLog ??= []).push({ at: new Date().toISOString(), who: who.name, role: who.role, action, what: String(what).slice(0, 300), outcome, residentId }); save(); };
   const flagsOf = (r) => (state(r.id).flags ??= []);
   const data = (who) => visible(residents, who).map((r) => ({ ...r, notes: allNotes(r), proofs: allProofs(r), flags: flagsOf(r), assessments: state(r.id).assessments ?? [] }));
-  const mustOpen = (r, who) => { if (!canOpen(r, who)) throw Object.assign(new Error("Your role cannot open this resident's file."), { status: 403 }); };
+  const mustOpen = (r, who) => { if (!canOpen(r, who, residents)) throw Object.assign(new Error("Your role cannot open this resident's file."), { status: 403 }); };
 
   // The draft as named sections the worker sees, so the AI can only change what is on screen.
   const sectionsOf = (d) => [...d.note.sections.map((s) => ({ heading: s.heading, text: s.text })), { heading: "Next step", text: d.note.nextStep }, { heading: "CRM summary", text: d.note.crmSummary }];

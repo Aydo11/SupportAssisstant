@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { sessions, timeline, filterRows, alerts, workerStats, groupFor, openItems, canWriteNote, nextStepProblem, repeatedSentence, goalsOf, stayFacts, rmsProblems, datesIn, checkSuggestions, signProblem, agreedSteps } from "./public/timeline.js";
+import { sessions, timeline, filterRows, alerts, workerStats, groupFor, openItems, canWriteNote, nextStepProblem, repeatedSentence, goalsOf, stayFacts, rmsProblems, datesIn, checkSuggestions, signProblem, agreedSteps, writtenLabel, TIMING, pastReminder } from "./public/timeline.js";
 
 test("groupFor: attention, due today, this week", () => {
   assert.equal(groupFor(r, "2026-12-10"), "attention"); // 20 days since contact
@@ -133,4 +133,17 @@ test("suggested next steps: an unconfirmed suggestion blocks signing; accepted o
   assert.deepEqual(agreedSteps(draft), [{ text: "Chase the PIP form", due: "2026-12-14", who: "Jo" }]);
   sug[0].status = "removed";
   assert.match(signProblem(draft), /Add a next step/);
+});
+
+test("timing: same day on time, next day within 48h labelled, then late entry only", () => {
+  const start = Date.parse("2026-12-09T16:00:00Z");
+  assert.equal(canWriteNote("2026-12-09T16:00:00Z", start + 47 * 36e5), true);
+  assert.equal(canWriteNote("2026-12-09T16:00:00Z", start + 49 * 36e5), false);
+  assert.equal(writtenLabel(0), "Written on the day");
+  assert.equal(writtenLabel(1), "Written 1 day after the session");
+  assert.equal(TIMING.reminderAt, "17:30");
+  assert.equal(pastReminder(new Date(2026, 11, 10, 17, 29)), false);
+  assert.equal(pastReminder(new Date(2026, 11, 10, 17, 30)), true);
+  const r = { risks: [], proofs: [], notes: [{ id: "a", date: "2026-12-09", created: "2026-12-10", text: "x" }, { id: "b", date: "2026-12-10", created: "2026-12-10", text: "y" }] };
+  assert.deepEqual(sessions(r).map((s) => [s.onTheDay, s.late]), [[false, true], [true, false]]);
 });

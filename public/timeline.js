@@ -4,6 +4,9 @@
 import { quarters } from "./plan.js";
 
 const DAY = 864e5;
+// When a note counts as on time. Same calendar day = on the day; within lateEntryHours = allowed but labelled "Written 1 day after";
+// after that only a LATE ENTRY. reminderAt: local time of the end-of-day reminder for unsigned sessions started today.
+export const TIMING = { onTimeDays: 0, lateEntryHours: 48, reminderAt: "17:30" };
 const days = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / DAY);
 export const OUTCOMES = ["Outcome achieved", "In progress", "Talk only", "Missed"];
 export const TYPES = ["Face to face", "Phone", "Video", "Missed"];
@@ -35,7 +38,8 @@ export function sessions(r) {
       words: n.text.match(/"[^"]+"|“[^”]+”/g) ?? [],
       nextSteps: n.nextSteps ?? (n.text.match(/Next step:?\s*(.*)$/i)?.[1] ? [{ text: n.text.match(/Next step:?\s*(.*)$/i)[1], due: "" }] : []),
       proofMissing: actions.some((a) => a.status === "done") && !hasProof,
-      late: n.created && days(n.date, n.created.slice(0, 10)) >= 2,
+      late: !!n.created && days(n.date, n.created.slice(0, 10)) > TIMING.onTimeDays,
+      onTheDay: !n.created || days(n.date, n.created.slice(0, 10)) <= TIMING.onTimeDays,
     };
   });
 }
@@ -86,7 +90,10 @@ export function stayFacts(r, today) {
 }
 
 // The normal note can be written for 48 hours after the session started; after that only a LATE ENTRY with a reason.
-export const canWriteNote = (startedAt, now = Date.now()) => now - Date.parse(startedAt) <= 2 * DAY;
+export const canWriteNote = (startedAt, now = Date.now()) => now - Date.parse(startedAt) <= TIMING.lateEntryHours * 36e5;
+export const writtenLabel = (n) => (n <= TIMING.onTimeDays ? "Written on the day" : `Written ${n} day${n > 1 ? "s" : ""} after the session`);
+// End-of-day reminder: true once local time passes TIMING.reminderAt.
+export const pastReminder = (now = new Date()) => `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}` >= TIMING.reminderAt;
 export const daysBetween = days;
 
 // Every note ends with a next step, a date and who does it. Returns what is missing, or "".

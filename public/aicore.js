@@ -70,13 +70,28 @@ export function checkChange({ sectionText, before, after }, sources) {
   return { ok: true };
 }
 
+// Elaborate: short notes rewritten as full sentences. Same checks as a change (quotes word for word, no new numbers or dates),
+// plus no new day, month or time words ("Friday", "tomorrow", "next week") that the worker did not type.
+const DATE_WORDS = /\b(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|mon|tue|tues|wed|thu|thur|thurs|fri|jan(?:uary)?|feb(?:ruary)?|march|apr(?:il)?|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|today|tomorrow|yesterday|tonight|morning|afternoon|evening|weekend|weeks?|months?|years?)\b/gi;
+export function checkElaborate(original, after) {
+  if (!String(after ?? "").trim()) return { ok: false, reason: "Nothing came back." };
+  const res = checkChange({ sectionText: original, before: original, after }, original);
+  if (!res.ok) return res;
+  const had = new Set((String(original).match(DATE_WORDS) ?? []).map((w) => w.toLowerCase().slice(0, 3)));
+  const added = (String(after).match(DATE_WORDS) ?? []).find((w) => !had.has(w.toLowerCase().slice(0, 3)));
+  return added ? { ok: false, reason: `Adds a time or date ("${added}") that is not in what you typed.` } : { ok: true };
+}
+
 // ---------- Roles ----------
 export const ROLE_NAMES = ["worker", "manager", "auditor", "agent", "rsl", "admin"];
 export const LOG_ROLES = ["manager", "auditor", "admin"];
 export const cleanWho = (w) => ({ role: ROLE_NAMES.includes(w?.role) ? w.role : "worker", name: String(w?.name ?? "").trim().slice(0, 60) || "Unknown" });
 // shortcut: one team in the prototype, so a manager sees every resident; scope by team once teams exist.
-export const visible = (residents, who) => (who.role === "worker" ? residents.filter((r) => r.worker === who.name) : residents);
-export const canOpen = (r, who) => who.role !== "rsl" && visible([r], who).length > 0;
+// shortcut: a worker's team is everyone at the properties of their own residents (no own residents: everyone), so any
+// team member can pick up a session. Real teams and permissions come with the roles stage.
+export const teamOf = (residents, name) => { const props = new Set(residents.filter((r) => r.worker === name).map((r) => r.property)); return props.size ? residents.filter((r) => props.has(r.property)) : residents; };
+export const visible = (residents, who) => (who.role === "worker" ? teamOf(residents, who.name) : residents);
+export const canOpen = (r, who, residents = [r]) => who.role !== "rsl" && visible(residents, who).includes(r);
 // RSL sees counts and anonymised initials only: never names, text or links.
 export const forRole = (results, who) => (who.role !== "rsl" ? results
   : { anonymised: true, total: results.length, counts: results.reduce((c, x) => ((c[x.kind] = (c[x.kind] ?? 0) + 1), c), {}), initials: [...new Set(results.map((x) => initials(x.resident)))] });

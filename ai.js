@@ -67,6 +67,7 @@ export const schemas = {
     flags: z.array(z.object({ code: z.enum(FLAG_CODES), detail: z.string(), source: z.string() })),
   }),
   WELFARE: z.object({ line: z.string() }),
+  ELABORATE: z.object({ text: z.string(), questions: z.array(z.string()) }),
   ANALYSE: z.object({
     worked: z.array(z.object({ area: z.string(), kind: z.enum(["risk", "goal"]), moved: z.enum(["better", "same", "worse", "unclear"]), evidence: z.string(), source: z.string() })),
     achieved: z.array(z.object({ text: z.string(), proof: z.string(), source: z.string() })),
@@ -125,7 +126,7 @@ const longDate = (iso) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-GB
 // Demo next steps: built only from what the worker and resident typed, with no date (the server marks it "suggested date — confirm").
 function mockSteps(ctx) {
   const name = ctx.match(/RESIDENT: (\w+)/)?.[1] ?? "The resident", worker = ctx.match(/Worker: ([^.\n]+)\./)?.[1] ?? "";
-  const outcome = ctx.match(/WHAT CHANGED \(worker\): ([^\n]*)/)?.[1], words = ctx.match(/RESIDENT'S OWN WORDS \(quote exactly\): "(.*)"$/m)?.[1];
+  const outcome = ctx.match(/WHAT CAME OUT OF IT \(worker\): ([^\n]*)/)?.[1], words = ctx.match(/RESIDENT'S OWN WORDS \(quote exactly\): "(.*)"$/m)?.[1];
   return [
     ...(outcome ? [{ text: `Check with ${name} how this went: ${outcome}`, due: "", who: worker, whoKind: "worker", basis: outcome }] : []),
     ...(words ? [{ text: `${name} to bring any letters about this to the next session`, due: "", who: name, whoKind: "resident", basis: words }] : []),
@@ -140,7 +141,7 @@ function mockRms(ctx) {
   const lc = (s) => s.charAt(0).toLowerCase() + s.slice(1);
   return [
     `On ${longDate(get("SESSION DATE"))}, ${name} and ${worker} met ${mode} to work on ${get("RISKS WORKED ON \\(SD-9\\)")}${goals && goals !== "[NOT GIVEN]" ? `, which links to the support plan goal: ${lc(goals)}` : ""}.${follow && follow !== "none" ? ` We started from the step agreed last time (${follow}).` : ""}`,
-    `During the session we ${lc(ctx.match(/WORKER SUMMARY:\n([^\n]*)/)?.[1] ?? "[NOT GIVEN]").replace(/\.$/, "")}. As a result: ${get("WHAT CHANGED \\(worker\\)") || "[NOT GIVEN]"}.`,
+    `During the session we ${lc(ctx.match(/WORKER SUMMARY:\n([^\n]*)/)?.[1] ?? "[NOT GIVEN]").replace(/\.$/, "")}. As a result: ${get("WHAT CAME OUT OF IT \\(worker\\)") || "[NOT GIVEN]"}.`,
     `${name} said: "${ctx.match(/RESIDENT'S OWN WORDS \(quote exactly\): "(.*)"$/m)?.[1] ?? ""}"`,
     proof === "none" ? `No proof was saved for this ${name} session, so it is recorded as talk only until the next step produces some.` : `Proof on file for ${name}: ${proof}.`,
     `Next step for ${name}: ${steps.join("; ") || "[NOT GIVEN]"}.`,
@@ -179,29 +180,28 @@ const mocks = {
     sections: [
       { heading: "Goal / risk", text: ctx.match(/RISKS WORKED ON \(SD-9\): ([^\n]*)/)?.[1] + "; " + ctx.match(/GOALS WORKED ON: ([^\n]*)/)?.[1], source: "plan" },
       { heading: "What we did", text: "[Mock] " + (ctx.match(/WORKER SUMMARY:\n([^\n]*)/)?.[1] ?? ""), source: "worker" },
-      { heading: "What came out of it", text: "[Mock] " + (ctx.match(/WHAT CHANGED \(worker\): ([^\n]*)/)?.[1] ?? "[NOT GIVEN]") + ".", source: "worker" },
+      { heading: "What came out of it", text: "[Mock] " + (ctx.match(/WHAT CAME OUT OF IT \(worker\): ([^\n]*)/)?.[1] ?? "[NOT GIVEN]").replace(/\.$/, "") + ".", source: "worker" },
       { heading: "What changed", text: `${ctx.match(/RESIDENT: (\w+)/)?.[1] ?? "The resident"} said: "${ctx.match(/RESIDENT'S OWN WORDS \(quote exactly\): "(.*)"$/m)?.[1] ?? ""}"`, source: "resident" },
       { heading: "Proof", text: /PROOF SAVED: none/.test(ctx) ? "Talk only: no proof yet." : ctx.match(/PROOF SAVED: ([^\n]*)/)[1] + " (saved to Proofs).", source: "worker" },
     ],
     nextStep: "Thu 17 Dec: check the budget again.",
     rmsDetails: mockRms(ctx),
     suggestedSteps: mockSteps(ctx),
-    crmSummary: "[Mock] Thu 10 Dec 2026, planned session with Alex (money and rent, SD-9 score 7). We reviewed the weekly budget together. Alex said he feels calmer about rent. Mental health check-in: no new concerns. Next: Thu 17 Dec, check the budget again.",
+    crmSummary: `[Mock] ${ctx.match(/SESSION DATE: (\S+)/)?.[1] ?? ""}, session with ${ctx.match(/RESIDENT: (\w+)/)?.[1] ?? "the resident"}. What we did: ${ctx.match(/WORKER SUMMARY:\n([^\n]*)/)?.[1] ?? ""}\nWhat came out of it: ${ctx.match(/WHAT CAME OUT OF IT \(worker\): ([^\n]*)/)?.[1] ?? "[NOT GIVEN]"}\nWhat changed: ${ctx.match(/RESIDENT: (\w+)/)?.[1] ?? "The resident"} said: "${ctx.match(/RESIDENT'S OWN WORDS \(quote exactly\): "(.*)"$/m)?.[1] ?? ""}"`,
     questionsBeforeApproval: /PROOF SAVED: none/.test(ctx) ? ["Was proof saved? If so, what and where?"] : [],
     safeguardingFlag: false,
     safeguardingMessage: "",
   }),
-  AUDIT: (ctx) => /PROOF SAVED: none/.test(ctx) ? {
-    scores: { riskAssessed: 3, personCentred: 3, supportDelivered: 3, outcomeBased: 2, honestRecords: 3 },
-    total: 14, rag: "AMBER",
-    fixBeforeApproval: ["Add proof (receipt or reference) to Proofs."],
-    goodPractice: ["Links clearly to the money risk."],
-  } : ({
-    scores: { riskAssessed: 4, personCentred: 4, supportDelivered: 3, outcomeBased: 4, honestRecords: 4 },
-    total: 19, rag: "GREEN",
-    fixBeforeApproval: [],
-    goodPractice: ["Links clearly to the money risk."],
-  }),
+  // Demo audit: talk only without proof; outcome score reads "What came out of it" (vague words score low).
+  AUDIT: (ctx) => {
+    const out = ctx.match(/"heading":"What came out of it","text":"((?:[^"\\]|\\.)*)"/)?.[1] ?? "", vague = !out || /NOT GIVEN|discuss|explain|encourag|could (help|improve)/i.test(out);
+    const proof = !/PROOF SAVED: none/.test(ctx), outcomeBased = vague ? 1 : proof ? 4 : 2;
+    const scores = { riskAssessed: proof ? 4 : 3, personCentred: proof ? 4 : 3, supportDelivered: 3, outcomeBased, honestRecords: proof ? 4 : 3 };
+    const total = Object.values(scores).reduce((a, b) => a + b, 0);
+    return { scores, total, rag: total >= 15 ? "GREEN" : total >= 10 ? "AMBER" : "RED",
+      fixBeforeApproval: [...(proof ? [] : ["Add proof (a photo of the receipt or letter) so this is more than talk."]), ...(vague ? ["Say what came out of it as a result you can check."] : [])],
+      goodPractice: ["Links clearly to the money risk."] };
+  },
   // Demo file audit: built from the redacted prompt so it changes with the file, and fills every section.
   FILEAUDIT: (ctx) => {
     const risks = [...ctx.matchAll(/^- (.+?): now (\S+?);/gm)].map((m) => ({ name: m[1], score: Number(m[2]) || 0 }));
@@ -317,6 +317,19 @@ const mocks = {
       questions: [{ text: `Did "${step}" happen? What came of it?`, forRisk: main }, { text: `In your own words, how is ${main.toLowerCase()} going this week?`, forRisk: main },
         ...goals.slice(0, 1).map((g) => ({ text: `What is the next small step towards "${g}"?`, forRisk: g }))],
     };
+  },
+  // Demo Elaborate: tidies the fragments into sentences (no new facts) and asks when something important is missing.
+  ELABORATE: (ctx) => {
+    const kind = ctx.match(/^KIND: (\w+)/m)?.[1], name = ctx.match(/^RESIDENT: (\w+)/m)?.[1] ?? "the resident", notes = ctx.split("NOTES:\n")[1] ?? "";
+    const ABBR = { "w/": "with", "&": "and", appt: "appointment", "approx": "about", re: "about", tel: "phone" };
+    const text = notes.split(/\s*(?:;|\n)\s*/).filter(Boolean).map((f) => f.replace(/(^|\s)(w\/|&|appt|approx|re|tel)(?=\s|$)/gi, (m, sp, w) => sp + ABBR[w.toLowerCase()]).replace(/^./, (c) => c.toUpperCase()).replace(/([^.!?"])$/, "$1.")).join(" ");
+    const vague = /\b(discuss|explain|encourag|could|might|help(ed)? (him|her|them)|talked)/i.test(notes), dated = /\d|day\b|tomorrow|week/i.test(notes);
+    const questions = [
+      ...(kind === "answer" && !/"/.test(notes) ? [`What did ${name} say, in their words?`] : []),
+      ...(kind === "outcome" && vague ? [`What changed for ${name} because of this? Say it so it can be checked, e.g. "Registered for the course".`] : []),
+      ...(kind === "outcome" && !dated ? ["When will it happen, or when did it? Add the date if you know it."] : []),
+    ];
+    return { text, questions };
   },
   // Mock varies its wording when told a sentence was already used, so demo mode shows the copied-sentence check.
   WELFARE: (ctx) => {
