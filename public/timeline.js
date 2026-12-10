@@ -70,7 +70,7 @@ export function openItems(r) {
   for (const s of sessions(r).filter((s) => s.type !== "Missed").sort((a, b) => a.date.localeCompare(b.date))) {
     if (!s.followUps) open = [];
     else for (const f of s.followUps) if (f.status === "done" || f.status === "dropped") open = open.filter((x) => !(x.text === f.text && x.from === f.from));
-    open.push(...s.nextSteps.map((x) => ({ ...x, from: s.date })), ...s.actions.filter((a) => a.status === "pending").map((a) => ({ text: a.text, due: "", from: s.date }))); // an action's "when" is when it was recorded, not a due date
+    open.push(...s.nextSteps.map((x) => ({ ...x, from: s.date, noteId: s.id })), ...s.actions.filter((a) => a.status === "pending").map((a) => ({ text: a.text, due: "", from: s.date }))); // an action's "when" is when it was recorded, not a due date
   }
   return open;
 }
@@ -182,3 +182,22 @@ export function workerStats(residents, today) {
   }
   return Object.values(by).sort((a, b) => a.worker.localeCompare(b.worker));
 }
+
+// AI-suggested next steps: kept only if their basis is in what was typed this session. A date the session did not give
+// becomes the next planned session, marked to confirm. Nothing here is saved until the worker accepts it.
+export function checkSuggestions(list = [], { sources = "", nextSession }) {
+  const said = norm(sources), given = datesIn(sources);
+  return list.filter((x) => String(x.text ?? "").trim() && norm(x.basis ?? "").length > 3 && said.includes(norm(x.basis))).slice(0, 3).map((x) => {
+    const ok = /^\d{4}-\d{2}-\d{2}$/.test(x.due ?? "") && given.has(`${+x.due.slice(8)} ${+x.due.slice(5, 7)}`);
+    return { text: String(x.text).trim(), due: ok ? x.due : nextSession, dateSuggested: !ok, who: String(x.who ?? "").trim(), whoKind: x.whoKind, basis: x.basis, status: "suggested" };
+  });
+}
+// shortcut: next planned session = a week after this one (weekly support); use the booked date once there is a diary.
+export const nextPlanned = (date) => new Date(Date.parse(date) + 7 * DAY).toISOString().slice(0, 10);
+// What still stops a draft being signed: an unconfirmed suggestion, then the usual next-step rule on everything agreed.
+export function signProblem(draft) {
+  const waiting = (draft.suggested ?? []).filter((x) => x.status === "suggested");
+  if (waiting.length) return `Accept or remove each suggested next step first (${waiting.length} waiting).`;
+  return nextStepProblem(agreedSteps(draft));
+}
+export const agreedSteps = (draft) => [...(draft.input?.nextSteps ?? []), ...(draft.suggested ?? []).filter((x) => x.status === "accepted").map(({ text, due, who }) => ({ text, due, who }))];

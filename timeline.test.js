@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { sessions, timeline, filterRows, alerts, workerStats, groupFor, openItems, canWriteNote, nextStepProblem, repeatedSentence, goalsOf, stayFacts, rmsProblems, datesIn } from "./public/timeline.js";
+import { sessions, timeline, filterRows, alerts, workerStats, groupFor, openItems, canWriteNote, nextStepProblem, repeatedSentence, goalsOf, stayFacts, rmsProblems, datesIn, checkSuggestions, signProblem, agreedSteps } from "./public/timeline.js";
 
 test("groupFor: attention, due today, this week", () => {
   assert.equal(groupFor(r, "2026-12-10"), "attention"); // 20 days since contact
@@ -114,4 +114,23 @@ test("long RMS note: quotes word for word, dates only from the session or file, 
   assert.match(rmsProblems('Resident A said: "I really want certificates"', facts)[0], /quote not in the resident's answers/);
   assert.match(rmsProblems("We will review on 4 December.", facts)[0], /date not in the session or file: 4 December/);
   assert.match(rmsProblems("We looked at the free one-day course together.", { ...facts, earlier: [{ text: "We looked at the free one-day course together." }] })[0], /copied/);
+});
+
+test("suggested next steps: an unconfirmed suggestion blocks signing; accepted ones count as agreed", () => {
+  const sources = "Helped Alex fill in the PIP form. Outcome: form posted on 14 Dec.";
+  const sug = checkSuggestions([
+    { text: "Chase the PIP form", due: "2026-12-14", who: "Jo", whoKind: "worker", basis: "form posted on 14 Dec" },
+    { text: "Book a food bank slot", due: "2026-12-20", who: "Jo", whoKind: "agency", basis: "food bank" }, // not said this session: dropped
+    { text: "Call the PIP line", due: "2026-12-21", who: "Alex", whoKind: "resident", basis: "PIP form" }, // date not given: replaced
+  ], { sources, nextSession: "2026-12-17" });
+  assert.equal(sug.length, 2);
+  assert.deepEqual([sug[0].due, sug[0].dateSuggested], ["2026-12-14", false]);
+  assert.deepEqual([sug[1].due, sug[1].dateSuggested], ["2026-12-17", true]);
+  const draft = { input: { nextSteps: [] }, suggested: sug };
+  assert.match(signProblem(draft), /Accept or remove each suggested next step first \(2 waiting\)/);
+  sug[0].status = "accepted"; sug[1].status = "removed";
+  assert.equal(signProblem(draft), "");
+  assert.deepEqual(agreedSteps(draft), [{ text: "Chase the PIP form", due: "2026-12-14", who: "Jo" }]);
+  sug[0].status = "removed";
+  assert.match(signProblem(draft), /Add a next step/);
 });

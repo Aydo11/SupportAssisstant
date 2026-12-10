@@ -12,7 +12,7 @@ import { newResident } from "./residents.js";
 import { checkForms } from "./assessment.js";
 import { FOLDERS, withEvents } from "./public/filemeta.js";
 import { aiRoutes, NO_RESIDENT } from "./airoutes.js";
-import { canWriteNote, nextStepProblem, repeatedSentence, stayFacts, rmsProblems } from "./public/timeline.js";
+import { canWriteNote, nextStepProblem, repeatedSentence, stayFacts, rmsProblems, checkSuggestions, nextPlanned, signProblem, agreedSteps } from "./public/timeline.js";
 
 const ROOT = fileURLToPath(new URL(".", import.meta.url));
 const STORE = join(ROOT, "data/store.json");
@@ -269,11 +269,13 @@ const routes = {
     if (!words) bad("Add what the resident said, in their words.");
     if ((b.followUps || []).some((f) => f.status === "dropped" && !String(f.reason || "").trim())) bad("Give the reason for each action you drop.");
     const answers = (b.answers || []).map((a, i) => `Q${i + 1}: ${a.q}\nRESIDENT ANSWER (as typed): ${a.a}`).join("\n");
-    const input = `${context(r)}\n\nSESSION: ${b.duration || "[NOT GIVEN]"}, ${b.how || "in person"}. Worker: ${b.worker || r.worker}.\n${answers}\nWORKER SUMMARY:\n${b.summary || ""}\nSESSION DATE: ${sess.date}\nRISKS WORKED ON (SD-9): ${(b.risks || []).map((n) => `${n} (SD-9 score ${r.risks.find((k) => k.name === n)?.score ?? "[NOT GIVEN]"})`).join("; ") || "[NOT GIVEN]"}\nSUPPORT PLAN GOALS WORKED ON: ${(b.goals || []).join("; ") || "[NOT GIVEN]"}\nRESIDENT'S OWN WORDS (quote exactly): "${words}"\nFOLLOW-UP FROM LAST TIME: ${(b.followUps || []).map((f) => `${f.text}: ${f.status}${f.cameOf ? `, ${f.cameOf}` : ""}${f.reason ? ` (dropped: ${f.reason})` : ""}`).join("; ") || "none"}\nPROOF SAVED: ${[b.proof, ...(b.proofNames || [])].filter(Boolean).join("; ") || "none"}${b.outcome ? `\nWHAT CHANGED (worker): ${b.outcome}` : ""}${(b.actions || []).length ? `\nACTIONS: ${b.actions.map((a) => `${a.text} (${a.status})`).join("; ")}` : ""}${(b.nextSteps || []).length ? `\nAGREED NEXT STEPS: ${b.nextSteps.map((x) => `${x.text}${x.due ? ` by ${x.due}` : ""}${x.who ? `, ${x.who}` : ""}`).join("; ")}` : ""}`;
+    const input = `${context(r)}\n\nSESSION: ${b.duration || "[NOT GIVEN]"}, ${b.how || "in person"}. Worker: ${b.worker || r.worker}.\n${answers}\nWORKER SUMMARY:\n${b.summary || ""}\nSESSION DATE: ${sess.date}\nNEXT PLANNED SESSION: ${nextPlanned(sess.date)}\nRISKS WORKED ON (SD-9): ${(b.risks || []).map((n) => `${n} (SD-9 score ${r.risks.find((k) => k.name === n)?.score ?? "[NOT GIVEN]"})`).join("; ") || "[NOT GIVEN]"}\nSUPPORT PLAN GOALS WORKED ON: ${(b.goals || []).join("; ") || "[NOT GIVEN]"}\nRESIDENT'S OWN WORDS (quote exactly): "${words}"\nFOLLOW-UP FROM LAST TIME: ${(b.followUps || []).map((f) => `${f.text}: ${f.status}${f.cameOf ? `, ${f.cameOf}` : ""}${f.reason ? ` (dropped: ${f.reason})` : ""}`).join("; ") || "none"}\nPROOF SAVED: ${[b.proof, ...(b.proofNames || [])].filter(Boolean).join("; ") || "none"}${b.outcome ? `\nWHAT CHANGED (worker): ${b.outcome}` : ""}${(b.actions || []).length ? `\nACTIONS: ${b.actions.map((a) => `${a.text} (${a.status})`).join("; ")}` : ""}${(b.nextSteps || []).length ? `\nAGREED NEXT STEPS: ${b.nextSteps.map((x) => `${x.text}${x.due ? ` by ${x.due}` : ""}${x.who ? `, ${x.who}` : ""}`).join("; ")}` : ""}`;
     const note = await ask("WRITE", input);
     // The resident's words are quoted exactly, whatever the draft says.
     if (!JSON.stringify(note).includes(JSON.stringify(words).slice(1, -1))) note.sections.push({ heading: "What changed", text: `${r.name.split(" ")[0]} said: "${words}"`, source: "resident" });
-    const draft = { note, input: b };
+    // Suggested next steps: only from this session's own words; dates the session did not give become "suggested date — confirm".
+    const said = [b.summary, b.outcome, words, b.linked, ...(b.answers || []).map((a) => a.a), ...(b.actions || []).map((a) => a.text)].filter(Boolean).join("\n");
+    const draft = { note, input: b, suggested: checkSuggestions(note.suggestedSteps, { sources: said, nextSession: nextPlanned(sess.date) }) };
     [draft.audit] = await Promise.all([ask("AUDIT", `${context(r)}\n\nDRAFT NOTE TO AUDIT:\n${JSON.stringify(note)}\nPROOF SAVED: ${[b.proof, ...(b.proofNames || [])].filter(Boolean).join("; ") || "none"}`), judge(r, draft)]);
     const audit = draft.audit;
     // Code check on the long RMS version: nothing the session and file do not contain. Any problem makes the draft RED.
@@ -284,14 +286,28 @@ const routes = {
     save();
     return s.draft;
   },
+  // The worker accepts (with any edits) or removes each AI-suggested next step. Nothing is saved to the note until signing.
+  "POST /api/suggested": (r, b) => {
+    const s = state(r.id), x = s.draft?.suggested?.[b.i];
+    if (!x) bad("No such suggestion.");
+    if (b.action === "remove") x.status = "removed";
+    else {
+      const step = { text: String(b.text ?? "").trim().slice(0, 300), due: isDate(b.due) ? b.due : "", who: String(b.who ?? "").trim().slice(0, 100) };
+      const problem = nextStepProblem([step]);
+      if (problem) bad(problem);
+      Object.assign(x, step, { status: "accepted", dateSuggested: x.dateSuggested && step.due === x.due && !b.dateConfirmed });
+    }
+    save();
+    return s.draft;
+  },
   "POST /api/approve": (r, b) => {
     const s = state(r.id);
     if (!s.draft) throw Object.assign(new Error("No draft to approve."), { status: 400 });
     if (s.draft.audit.rag === "RED") throw Object.assign(new Error("A RED note cannot be approved. Fix the listed items first."), { status: 400 });
     if (!b.signedBy) throw Object.assign(new Error("Sign the note before approving."), { status: 400 });
     const sess = openSession(s), i = s.draft.input, str = (x) => String(x ?? "").trim().slice(0, 300);
-    const nextSteps = (Array.isArray(i.nextSteps) ? i.nextSteps : []).map((x) => ({ text: str(x.text), due: isDate(x.due) ? x.due : "", who: str(x.who) }));
-    const problem = nextStepProblem(nextSteps);
+    const nextSteps = agreedSteps({ ...s.draft, input: { nextSteps: Array.isArray(i.nextSteps) ? i.nextSteps : [] } }).map((x) => ({ text: str(x.text), due: isDate(x.due) ? x.due : "", who: str(x.who) }));
+    const problem = signProblem(s.draft) || nextStepProblem(nextSteps);
     if (problem) bad(problem);
     const text = s.draft.note.sections.map((x) => `${x.heading}: ${x.text}`).join(" ") + ` Next step: ${nextSteps.map((x) => `${x.text}, by ${x.due}, ${x.who}`).join("; ")}.`;
     const today = todayIso(), files = Array.isArray(i.proofFiles) ? i.proofFiles : [];

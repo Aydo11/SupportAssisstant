@@ -1,7 +1,7 @@
 // Single-page app: Dashboard, Residents, profile (forms → roadmap) → get ready → session → check and sign.
 import { battery, quarters } from "/plan.js";
 import { renderJourney, journeyScale, stopsFor } from "/journey.js";
-import { sessions, timeline, filterRows, alerts, openItems, workerStats, groupFor, OUTCOMES, canWriteNote, nextStepProblem, goalsOf, daysBetween } from "/timeline.js";
+import { sessions, timeline, filterRows, alerts, openItems, workerStats, groupFor, OUTCOMES, canWriteNote, nextStepProblem, goalsOf, daysBetween, signProblem, agreedSteps } from "/timeline.js";
 import { renderShell, icon, user, setUser, ROLES, canAdd, theme, setTheme } from "/shell.js";
 import { proofLine, proofForm, proofWire, readFile, fileBrowser } from "/files.js";
 import { audit as auditPage } from "/auditview.js";
@@ -550,7 +550,7 @@ async function session(id, step = "q") {
     <label class="btn ghost cam">${icon("upload", 18)} Take a photo<input type="file" id="cam" accept="image/*" capture="environment" class="sr"></label>
     <div id="cam-list" class="stack"></div>
     <label for="proof">Or say what proof there is and where</label><input id="proof" placeholder="e.g. confirmation email in Proofs"></div>
-  <div class="card"><div class="label">Next step: what, when, who</div><div class="muted">Every note ends with a next step, a date and who does it. You cannot sign without all three.</div>
+  <div class="card"><div class="label">Next step: what, when, who</div><div class="muted">Every note ends with a next step, a date and who does it. Leave these blank and the assistant suggests next steps from what you typed; you accept, change or remove each one before signing.</div>
     ${[0, 1, 2].map((i) => `<div class="grid three"><div><label class="sr" for="n${i}">Next step ${i + 1}</label><input id="n${i}" placeholder="Next step ${i + 1}"></div><div><label class="sr" for="d${i}">Date</label><input id="d${i}" type="date" min="${isoToday()}"></div><div><label class="sr" for="w${i}">Who does it</label><input id="w${i}" placeholder="Who" list="who-list"></div></div>`).join("")}
     <datalist id="who-list"><option value="${esc(user().name)}"><option value="${esc(r.worker)}"><option value="${esc(first)}"><option value="${esc(first)} and ${esc(user().name)}"></datalist>
     <div><label for="who">Your name</label><input id="who" value="${esc(user().name || r.worker)}"></div></div>
@@ -593,7 +593,7 @@ async function session(id, step = "q") {
     if (!body.summary) return alertInline("Add a short summary of what you did.");
     if (v("#start") && v("#end") && len <= 0) return alertInline("The end time must be after the start time.");
     const nsp = nextStepProblem(nextSteps);
-    if (nsp) return alertInline(nsp);
+    if (nextSteps.length && nsp) return alertInline(nsp); // none typed is fine: the assistant suggests them on the next page
     if (followUps.some((f) => f.status === "dropped" && !f.reason.trim())) return alertInline("On Get ready, give the reason for each action you drop.");
     app.oninput = app.onchange = null;
     sessionStorage.setItem("draftWorker", body.worker);
@@ -633,29 +633,31 @@ async function check(id, step = "note") {
   const r = find(id), d = r.draft;
   if (r.session && !canWriteNote(r.session.startedAt)) return lateSession(r);
   if (!d || !r.session) return (location.hash = `#/residents/${id}`);
-  const { note, audit } = d, after = daysBetween(r.session.date, isoToday()), nsp = nextStepProblem(d.input.nextSteps);
+  const { note, audit } = d, after = daysBetween(r.session.date, isoToday()), nsp = signProblem(d), waiting = d.suggested?.some((x) => x.status === "suggested");
   app.innerHTML = `${flowBar(4, `#/session/${id}/did`, id)}
   <section data-step="note" class="stack"><h1>Check your note</h1>
   ${note.safeguardingFlag ? `<div class="alert" role="alert">Safeguarding: ${esc(note.safeguardingMessage)}</div>` : ""}
   <div class="muted">Session on ${esc(nice(r.session.date))} · ${after ? `<b class="warn-text">Written ${after} day${after > 1 ? "s" : ""} after the session</b>` : "Written on the day"}</div>
   ${d.input.proof || d.input.proofFiles?.length ? "" : `<div class="card warn"><div class="label">Talk only</div><div>No proof yet, so this session counts as talk only. <a href="#/session/${id}/did">Add proof</a></div></div>`}
-  ${nsp ? `<div class="card warn"><div class="label">Cannot sign yet</div><div>${esc(nsp)} <a href="#/session/${id}/did">Add it</a></div></div>` : ""}
+  ${nsp ? `<div class="card warn"><div class="label">Cannot sign yet</div><div>${esc(nsp)}${waiting ? "" : ` <a href="#/session/${id}/did">Add it</a>`}</div></div>` : ""}
   <div class="card"><div class="row between"><div class="row"><div class="big">${audit.total}<span class="muted">/20</span></div><span class="pill ${audit.rag}">${audit.rag}</span></div></div>
     ${audit.fixBeforeApproval.length ? `<div class="label">Fix before approval</div>${audit.fixBeforeApproval.map((f) => `<div>• ${esc(f)}</div>`).join("")}` : "<div>Ready to approve.</div>"}
     ${audit.goodPractice.map((g) => `<div class="muted good-line">${icon("check", 20)} ${esc(g)}</div>`).join("")}</div>
   <div class="card"><div class="key"><span class="w">From what you did</span><span class="r">From ${esc(r.name.split(" ")[0])}'s answers</span><span class="b">Both</span></div>
     ${note.sections.map((s, i) => `<div class="src ${s.source}" style="animation:up .4s ${i * 90}ms both"><div class="label">${esc(s.heading)}</div>${esc(s.text)}</div>`).join("")}
-    <div class="src plan"><div class="label">Next step</div>${d.input.nextSteps.map((x) => `<div>${esc(x.text)} · ${x.due ? esc(nice(x.due)) : "<b>no date</b>"} · ${esc(x.who) || "<b>who?</b>"}</div>`).join("") || "<b>None agreed</b>"}</div>
+    <div class="src plan"><div class="label">Next step</div>${agreedSteps(d).map((x) => `<div>${esc(x.text)} · ${x.due ? esc(nice(x.due)) : "<b>no date</b>"} · ${esc(x.who) || "<b>who?</b>"}</div>`).join("") || "<b>None agreed</b>"}</div>
     <div class="muted">AI-assisted, written from the worker's answers.</div></div>
+  ${suggestCard(d)}
   ${note.questionsBeforeApproval.length ? `<div class="card"><div class="label">Questions before you approve</div>${note.questionsBeforeApproval.map((q) => `<div>• ${esc(q)}</div>`).join("")}<a href="#/session/${id}">Go back and add answers</a></div>` : ""}
   ${ADVICE}
-  <div class="cta">${audit.rag === "RED" || nsp ? `<a class="btn" href="#/session/${id}/did">${nsp ? "Add the next step" : "RED: go back and fix"}</a>` : `<a class="btn" href="#/check/${id}/sign">Next: sign</a>`}</div></section>
+  <div class="cta">${waiting ? `<button class="btn" disabled>Accept or remove the suggestions first</button>` : audit.rag === "RED" || nsp ? `<a class="btn" href="#/session/${id}/did">${nsp ? "Add the next step" : "RED: go back and fix"}</a>` : `<a class="btn" href="#/check/${id}/sign">Next: sign</a>`}</div></section>
   <section data-step="sign" class="stack" hidden><h1>Sign</h1>
   <div class="card"><div class="label">Summary for the CRM</div><div class="muted">This is what will be copied into the CRM. Check it too.</div><div class="crm-text">${esc(note.crmSummary || "No summary.")}</div></div>
   <div class="card"><label class="check"><input type="checkbox" id="ok"><span>I have read this note and the summary. They are accurate and only say what happened.</span></label></div>
   <div class="cta"><button class="btn" id="approve" disabled>${audit.rag === "RED" ? "RED notes cannot be approved" : nsp ? "Add a next step, date and who first" : "Approve and sign"}</button></div></section>`;
   stepper(`check/${id}`, { note: [4, "Check note", `#/session/${id}/did`], sign: [5, "Sign", `#/check/${id}`] }, step);
   noteFlags(app, r, residents, () => check(id, "note"));
+  suggestWire(id, () => check(id, "note"));
   const ok = app.querySelector("#ok"), btn = app.querySelector("#approve");
   ok.onchange = () => (btn.disabled = !ok.checked || audit.rag === "RED" || !!nsp);
   btn.onclick = async () => {
@@ -671,6 +673,23 @@ async function check(id, step = "note") {
       };
     } catch (e) { fail(e); }
   };
+}
+
+// AI-suggested next steps on the check page: each one is accepted (with edits) or removed. Nothing is saved until accepted.
+const WHO_KIND = { worker: "Worker", resident: "Resident", agency: "Agency" };
+const suggestCard = (d) => (!d.suggested?.length ? "" : `<div class="card suggest"><div class="row between"><h2>Suggested next steps</h2><span class="pill AMBER">AI: check each one</span></div>
+  <div class="muted">From what you typed this session only. Change anything that is not right, then accept or remove it.</div>
+  ${d.suggested.map((x, i) => x.status === "removed" ? "" : `<div class="sug ${x.status}" data-i="${i}">
+    <label for="sg-t${i}">${esc(WHO_KIND[x.whoKind] ?? "Next step")}</label><input id="sg-t${i}" value="${esc(x.text)}"${x.status === "accepted" ? " disabled" : ""}>
+    <div class="grid"><div><label for="sg-d${i}">Date${x.dateSuggested ? ` <b class="warn-text">suggested date — confirm</b>` : ""}</label><input id="sg-d${i}" type="date" min="${isoToday()}" value="${esc(x.due)}"${x.status === "accepted" ? " disabled" : ""}></div>
+      <div><label for="sg-w${i}">Who does it</label><input id="sg-w${i}" value="${esc(x.who)}"${x.status === "accepted" ? " disabled" : ""}></div></div>
+    <div class="muted">Because: "${esc(x.basis)}"</div>
+    ${x.status === "accepted" ? `<div class="good">${icon("check", 18)} Accepted</div>` : `<div class="actions"><button class="btn" type="button" data-sg="accept">Accept</button><button class="btn ghost" type="button" data-sg="remove">Remove</button></div>`}</div>`).join("")}</div>`);
+function suggestWire(id, redraw) {
+  app.querySelectorAll("[data-sg]").forEach((b) => (b.onclick = async () => {
+    const i = +b.closest("[data-i]").dataset.i, v = (k) => app.querySelector(`#sg-${k}${i}`).value.trim();
+    try { await api("/api/suggested", { id, i, action: b.dataset.sg, text: v("t"), due: v("d"), who: v("w"), dateConfirmed: true }); await load(); redraw(); } catch (e) { alertInline(e.message); }
+  }));
 }
 
 // ---------- Support audit (whole file, printable): see auditview.js ----------
@@ -763,13 +782,13 @@ const HOW = ["Doing well", "OK", "Struggling", "Not well"];
 async function welfare(id) {
   const r = find(id);
   if (!r) return (location.hash = "#/");
-  const week = new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10);
+  const week = new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10), agreed = openItems(r).filter((x) => x.due >= isoToday()).sort((a, b) => a.due.localeCompare(b.due))[0];
   app.innerHTML = `${back(r)}<h1>Welfare call</h1><div class="muted">Three answers. The assistant writes one short line from them; you check it and sign.</div>
   <form id="wf" class="stack" novalidate>
     <div class="card" role="group" aria-labelledby="wf1"><div class="label" id="wf1">1. How is ${esc(first(r))}?</div><div class="choices">${HOW.map((x) => choice("how", x, x)).join("")}</div></div>
     <div class="card" role="group" aria-labelledby="wf2"><div class="label" id="wf2">2. Anything new?</div><div class="choices">${choice("news", "no", "No", true)}${choice("news", "yes", "Yes")}</div>
       <div id="wf-line" hidden><label for="w-line">One line: what is new</label><input id="w-line" maxlength="200"></div></div>
-    <div class="card"><label for="w-next" class="label">3. Next session confirmed for</label><input id="w-next" type="date" min="${isoToday()}" value="${week}"></div>
+    <div class="card"><label for="w-next" class="label">3. Next session confirmed for</label><div class="muted"><b class="warn-text">Suggested date — confirm</b> ${agreed ? `from the next step "${esc(agreed.text)}"` : "a week from today"}. Change it if you agreed another day.</div><input id="w-next" type="date" min="${isoToday()}" value="${agreed?.due ?? week}"></div>
     <div class="cta"><button class="btn">Write the line</button></div></form><div id="wf-out"></div>`;
   const $ = (q) => app.querySelector(q), val = (n) => app.querySelector(`[name=${n}]:checked`)?.value;
   const ans = () => ({ id, how: val("how"), news: val("news"), newsLine: $("#w-line").value, next: $("#w-next").value });

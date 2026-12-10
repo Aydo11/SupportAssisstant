@@ -35,6 +35,7 @@ export const schemas = {
     nextStep: z.string(),
     crmSummary: z.string(),
     rmsDetails: z.string(),
+    suggestedSteps: z.array(z.object({ text: z.string(), due: z.string(), who: z.string(), whoKind: z.enum(["worker", "resident", "agency"]), basis: z.string() })),
     questionsBeforeApproval: z.array(z.string()),
     safeguardingFlag: z.boolean(),
     safeguardingMessage: z.string(),
@@ -121,6 +122,15 @@ export async function ask(mode, context, files = []) {
 
 // Demo long RMS note: fictional, built only from facts in the request, so it passes the code checks.
 const longDate = (iso) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+// Demo next steps: built only from what the worker and resident typed, with no date (the server marks it "suggested date — confirm").
+function mockSteps(ctx) {
+  const name = ctx.match(/RESIDENT: (\w+)/)?.[1] ?? "The resident", worker = ctx.match(/Worker: ([^.\n]+)\./)?.[1] ?? "";
+  const outcome = ctx.match(/WHAT CHANGED \(worker\): ([^\n]*)/)?.[1], words = ctx.match(/RESIDENT'S OWN WORDS \(quote exactly\): "(.*)"$/m)?.[1];
+  return [
+    ...(outcome ? [{ text: `Check with ${name} how this went: ${outcome}`, due: "", who: worker, whoKind: "worker", basis: outcome }] : []),
+    ...(words ? [{ text: `${name} to bring any letters about this to the next session`, due: "", who: name, whoKind: "resident", basis: words }] : []),
+  ];
+}
 function mockRms(ctx) {
   const get = (k) => ctx.match(new RegExp(`^${k}: (.*)$`, "m"))?.[1] ?? "";
   const name = ctx.match(/RESIDENT: (\w+)/)?.[1] ?? "The resident", worker = ctx.match(/Worker: ([^.\n]+)\./)?.[1] ?? "the worker";
@@ -175,6 +185,7 @@ const mocks = {
     ],
     nextStep: "Thu 17 Dec: check the budget again.",
     rmsDetails: mockRms(ctx),
+    suggestedSteps: mockSteps(ctx),
     crmSummary: "[Mock] Thu 10 Dec 2026, planned session with Alex (money and rent, SD-9 score 7). We reviewed the weekly budget together. Alex said he feels calmer about rent. Mental health check-in: no new concerns. Next: Thu 17 Dec, check the budget again.",
     questionsBeforeApproval: /PROOF SAVED: none/.test(ctx) ? ["Was proof saved? If so, what and where?"] : [],
     safeguardingFlag: false,

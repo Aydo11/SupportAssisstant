@@ -29,3 +29,13 @@ test("demo long RMS note passes the code checks and keeps the outcome structure"
     assert.ok(note.rmsDetails.includes(bit), bit);
   assert.ok(note.rmsDetails.split("\n\n").length >= 4);
 });
+
+test("demo WRITE suggests next steps only from this session's words, with dates marked to confirm", async () => {
+  const { checkSuggestions } = await import("./public/timeline.js");
+  const ctx = `RESIDENT: Alex Sample\nSESSION: 30 minutes, In person. Worker: Priya Shah.\nRESIDENT'S OWN WORDS (quote exactly): "I feel calmer about rent"\nWHAT CHANGED (worker): Budget sheet agreed\nPROOF SAVED: none`;
+  const note = await ask("WRITE", ctx);
+  const sug = checkSuggestions(note.suggestedSteps, { sources: "Budget sheet agreed\nI feel calmer about rent", nextSession: "2026-12-17" });
+  assert.equal(sug.length, 2);
+  assert.ok(sug.every((x) => x.dateSuggested && x.due === "2026-12-17" && x.status === "suggested"));
+  assert.equal(sug[0].who, "Priya Shah");
+});
