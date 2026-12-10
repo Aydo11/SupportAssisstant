@@ -32,6 +32,7 @@ export const schemas = {
     sections: z.array(z.object({ heading: z.string(), text: z.string(), source: z.enum(["worker", "resident", "both", "plan"]) })),
     nextStep: z.string(),
     crmSummary: z.string(),
+    rmsDetails: z.string(),
     questionsBeforeApproval: z.array(z.string()),
     safeguardingFlag: z.boolean(),
     safeguardingMessage: z.string(),
@@ -92,6 +93,24 @@ export async function ask(mode, context, files = []) {
   return res.parsed_output;
 }
 
+// Demo long RMS note: fictional, built only from facts in the request, so it passes the code checks.
+const longDate = (iso) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+function mockRms(ctx) {
+  const get = (k) => ctx.match(new RegExp(`^${k}: (.*)$`, "m"))?.[1] ?? "";
+  const name = ctx.match(/RESIDENT: (\w+)/)?.[1] ?? "The resident", worker = ctx.match(/Worker: ([^.\n]+)\./)?.[1] ?? "the worker";
+  const mode = { "Phone call": "by phone", "Video call": "by video call" }[ctx.match(/^SESSION: [^,]*, ([^.]+)\./m)?.[1]] ?? "face to face";
+  const goals = get("SUPPORT PLAN GOALS WORKED ON"), proof = get("PROOF SAVED"), follow = get("FOLLOW-UP FROM LAST TIME");
+  const steps = get("AGREED NEXT STEPS").split("; ").map((x) => x.match(/^(.+?) by (\d{4}-\d{2}-\d{2}), (.+)$/)).filter(Boolean).map((m) => `${m[1]}, by ${longDate(m[2])}, to be done by ${m[3]}`);
+  const lc = (s) => s.charAt(0).toLowerCase() + s.slice(1);
+  return [
+    `On ${longDate(get("SESSION DATE"))}, ${name} and ${worker} met ${mode} to work on ${get("RISKS WORKED ON \\(SD-9\\)")}${goals && goals !== "[NOT GIVEN]" ? `, which links to the support plan goal: ${lc(goals)}` : ""}.${follow && follow !== "none" ? ` We started from the step agreed last time (${follow}).` : ""}`,
+    `During the session we ${lc(ctx.match(/WORKER SUMMARY:\n([^\n]*)/)?.[1] ?? "[NOT GIVEN]").replace(/\.$/, "")}. As a result: ${get("WHAT CHANGED \\(worker\\)") || "[NOT GIVEN]"}.`,
+    `${name} said: "${ctx.match(/RESIDENT'S OWN WORDS \(quote exactly\): "(.*)"$/m)?.[1] ?? ""}"`,
+    proof === "none" ? `No proof was saved for this ${name} session, so it is recorded as talk only until the next step produces some.` : `Proof on file for ${name}: ${proof}.`,
+    `Next step for ${name}: ${steps.join("; ") || "[NOT GIVEN]"}.`,
+  ].join("\n\n");
+}
+
 // shortcut: canned replies so the app runs with no API key (MOCK_AI=1); demo only.
 const mocks = {
   PLAN: () => ({
@@ -129,6 +148,7 @@ const mocks = {
       { heading: "Proof", text: /PROOF SAVED: none/.test(ctx) ? "Talk only: no proof yet." : ctx.match(/PROOF SAVED: ([^\n]*)/)[1] + " (saved to Proofs).", source: "worker" },
     ],
     nextStep: "Thu 17 Dec: check the budget again.",
+    rmsDetails: mockRms(ctx),
     crmSummary: "[Mock] Thu 10 Dec 2026, planned session with Alex (money and rent, SD-9 score 7). We reviewed the weekly budget together. Alex said he feels calmer about rent. Mental health check-in: no new concerns. Next: Thu 17 Dec, check the budget again.",
     questionsBeforeApproval: /PROOF SAVED: none/.test(ctx) ? ["Was proof saved? If so, what and where?"] : [],
     safeguardingFlag: false,

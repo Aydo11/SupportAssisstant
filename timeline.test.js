@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { sessions, timeline, filterRows, alerts, workerStats, groupFor, openItems, canWriteNote, nextStepProblem, repeatedSentence, goalsOf, stayFacts } from "./public/timeline.js";
+import { sessions, timeline, filterRows, alerts, workerStats, groupFor, openItems, canWriteNote, nextStepProblem, repeatedSentence, goalsOf, stayFacts, rmsProblems, datesIn } from "./public/timeline.js";
 
 test("groupFor: attention, due today, this week", () => {
   assert.equal(groupFor(r, "2026-12-10"), "attention"); // 20 days since contact
@@ -104,4 +104,14 @@ test("an action agreed 5 sessions ago still reaches Get ready", () => {
   assert.match(facts, /ALL OPEN ACTIONS \(however old\): Apply for the bus pass \(due 2026-11-20\), Jo, agreed 2026-11-05/);
   assert.match(facts, /Money and rent 7\/10: 6 sessions, last 2026-11-20/);
   assert.match(facts, /Q1 \(2026-11-02 to 2027-02-01\): 6 contacts/);
+});
+
+test("long RMS note: quotes word for word, dates only from the session or file, no copied sentences", () => {
+  assert.deepEqual([...datesIn("2026-12-14, 14/12/2026, Mon 14 Dec, December 14th... 14 December 2026, a separate 3 items")].map(([k]) => k), ["14 12"]);
+  const facts = { answers: ['I want more certificates for my CV'], sources: "SESSION DATE: 2026-11-24\nAGREED NEXT STEPS: Attend the course by 2026-11-30, worker" };
+  assert.deepEqual(rmsProblems('On Tuesday 24 November Resident A registered. Resident A said: "I want more certificates for my CV" Next step: attend on Monday 30 November.', facts), []);
+  assert.deepEqual(rmsProblems('Resident A said: "I want more certificates"', facts), []); // part of the answer, word for word
+  assert.match(rmsProblems('Resident A said: "I really want certificates"', facts)[0], /quote not in the resident's answers/);
+  assert.match(rmsProblems("We will review on 4 December.", facts)[0], /date not in the session or file: 4 December/);
+  assert.match(rmsProblems("We looked at the free one-day course together.", { ...facts, earlier: [{ text: "We looked at the free one-day course together." }] })[0], /copied/);
 });

@@ -8,7 +8,7 @@ import { ask, MOCK, analyse } from "./ai.js";
 import { checkFile, ragFor } from "./audit.js";
 import { newResident } from "./residents.js";
 import { checkForms } from "./assessment.js";
-import { canWriteNote, nextStepProblem, repeatedSentence, stayFacts } from "./public/timeline.js";
+import { canWriteNote, nextStepProblem, repeatedSentence, stayFacts, rmsProblems } from "./public/timeline.js";
 
 const ROOT = fileURLToPath(new URL(".", import.meta.url));
 const STORE = join(ROOT, "data/store.json");
@@ -78,6 +78,14 @@ LAST NOTES:\n${notes || "none"}
 ${stayFacts({ ...r, notes: allNotes(r), proofs: allProofs(r) }, todayIso())}
 LAST SESSION ANALYSIS (AI, unconfirmed): ${lastAnalysis ? JSON.stringify(lastAnalysis.result) : "none"}`;
 };
+
+// Field-by-field values for the RMS support log, plus the long Full Details. Only built for a signed, non-RED note.
+const ukDate = (iso) => (isDate(iso) ? iso.split("-").reverse().join("/") : "");
+const rmsFields = (i, sess, nextSteps, details) => ({
+  supportDate: ukDate(sess.date), supportType: "Session", mode: { "Phone call": "Phone", "Video call": "Video" }[i.how] ?? "Face to face",
+  duration: String(i.duration || "").split(" (")[0] || "[NOT GIVEN]", followUp: ukDate(nextSteps[0]?.due),
+  attachments: [...(i.proofNames || []), i.proof].filter(Boolean).join(", ") || "None", assignTo: [...new Set(nextSteps.map((x) => x.who))].join(", "), details: String(details || ""),
+});
 
 // Analysis runs after the note is saved and is stored apart from it (never part of the signed record). It cannot fail the signing.
 const analyseNote = (r, noteId, proofNames = []) => {
@@ -235,11 +243,15 @@ const routes = {
     if (!words) bad("Add what the resident said, in their words.");
     if ((b.followUps || []).some((f) => f.status === "dropped" && !String(f.reason || "").trim())) bad("Give the reason for each action you drop.");
     const answers = (b.answers || []).map((a, i) => `Q${i + 1}: ${a.q}\nRESIDENT ANSWER (as typed): ${a.a}`).join("\n");
-    const input = `${context(r)}\n\nSESSION: ${b.duration || "[NOT GIVEN]"}, ${b.how || "in person"}. Worker: ${b.worker || r.worker}.\n${answers}\nWORKER SUMMARY:\n${b.summary || ""}\nSESSION DATE: ${sess.date}\nRISKS WORKED ON (SD-9): ${(b.risks || []).join("; ") || "[NOT GIVEN]"}\nSUPPORT PLAN GOALS WORKED ON: ${(b.goals || []).join("; ") || "[NOT GIVEN]"}\nRESIDENT'S OWN WORDS (quote exactly): "${words}"\nFOLLOW-UP FROM LAST TIME: ${(b.followUps || []).map((f) => `${f.text}: ${f.status}${f.cameOf ? `, ${f.cameOf}` : ""}${f.reason ? ` (dropped: ${f.reason})` : ""}`).join("; ") || "none"}\nPROOF SAVED: ${[b.proof, ...(b.proofNames || [])].filter(Boolean).join("; ") || "none"}${b.outcome ? `\nWHAT CHANGED (worker): ${b.outcome}` : ""}${(b.actions || []).length ? `\nACTIONS: ${b.actions.map((a) => `${a.text} (${a.status})`).join("; ")}` : ""}${(b.nextSteps || []).length ? `\nAGREED NEXT STEPS: ${b.nextSteps.map((x) => `${x.text}${x.due ? ` by ${x.due}` : ""}${x.who ? `, ${x.who}` : ""}`).join("; ")}` : ""}`;
+    const input = `${context(r)}\n\nSESSION: ${b.duration || "[NOT GIVEN]"}, ${b.how || "in person"}. Worker: ${b.worker || r.worker}.\n${answers}\nWORKER SUMMARY:\n${b.summary || ""}\nSESSION DATE: ${sess.date}\nRISKS WORKED ON (SD-9): ${(b.risks || []).map((n) => `${n} (SD-9 score ${r.risks.find((k) => k.name === n)?.score ?? "[NOT GIVEN]"})`).join("; ") || "[NOT GIVEN]"}\nSUPPORT PLAN GOALS WORKED ON: ${(b.goals || []).join("; ") || "[NOT GIVEN]"}\nRESIDENT'S OWN WORDS (quote exactly): "${words}"\nFOLLOW-UP FROM LAST TIME: ${(b.followUps || []).map((f) => `${f.text}: ${f.status}${f.cameOf ? `, ${f.cameOf}` : ""}${f.reason ? ` (dropped: ${f.reason})` : ""}`).join("; ") || "none"}\nPROOF SAVED: ${[b.proof, ...(b.proofNames || [])].filter(Boolean).join("; ") || "none"}${b.outcome ? `\nWHAT CHANGED (worker): ${b.outcome}` : ""}${(b.actions || []).length ? `\nACTIONS: ${b.actions.map((a) => `${a.text} (${a.status})`).join("; ")}` : ""}${(b.nextSteps || []).length ? `\nAGREED NEXT STEPS: ${b.nextSteps.map((x) => `${x.text}${x.due ? ` by ${x.due}` : ""}${x.who ? `, ${x.who}` : ""}`).join("; ")}` : ""}`;
     const note = await ask("WRITE", input);
     // The resident's words are quoted exactly, whatever the draft says.
     if (!JSON.stringify(note).includes(JSON.stringify(words).slice(1, -1))) note.sections.push({ heading: "What changed", text: `${r.name.split(" ")[0]} said: "${words}"`, source: "resident" });
     const audit = await ask("AUDIT", `${context(r)}\n\nDRAFT NOTE TO AUDIT:\n${JSON.stringify(note)}\nPROOF SAVED: ${[b.proof, ...(b.proofNames || [])].filter(Boolean).join("; ") || "none"}`);
+    // Code check on the long RMS version: nothing the session and file do not contain. Any problem makes the draft RED.
+    const problems = rmsProblems(note.rmsDetails, { answers: [words, ...(b.answers || []).map((a) => a.a)], sources: `${input}\n${todayIso()}`,
+      earlier: allNotes(r).map((n) => ({ text: n.rms?.details ?? n.text })) });
+    if (problems.length) { audit.rag = "RED"; audit.fixBeforeApproval.push(...problems.map((p) => `Long RMS note: ${p}. Shape the note again.`)); }
     s.draft = { note, audit, input: b };
     save();
     return s.draft;
@@ -264,13 +276,14 @@ const routes = {
       actions: (Array.isArray(i.actions) ? i.actions : []).filter((a) => str(a.text)).map((a) => ({ text: str(a.text), status: ["done", "pending", "failed"].includes(a.status) ? a.status : "done", who: str(a.who) || b.signedBy, when: today })),
       nextSteps, words: str(i.words), risks: (Array.isArray(i.risks) ? i.risks : []).map(str).filter(Boolean), goals: (Array.isArray(i.goals) ? i.goals : []).map(str).filter(Boolean),
       followUps: (Array.isArray(i.followUps) ? i.followUps : []).map((f) => ({ text: str(f.text), from: str(f.from), status: ["done", "partly", "no", "open", "dropped"].includes(f.status) ? f.status : "open", cameOf: str(f.cameOf), reason: f.status === "dropped" ? str(f.reason) : "" })),
+      rms: rmsFields(i, sess, nextSteps, s.draft.note.rmsDetails),
       linked: str(i.linked) ? str(i.linked).split("\n").map((x) => x.trim()).filter(Boolean) : [],
     });
     const crmSummary = s.draft.note.crmSummary;
     s.draft = s.prep = s.session = null;
     save();
     analyseNote(r, noteId, i.proofNames);
-    return { ok: true, crmSummary, noteId };
+    return { ok: true, crmSummary, noteId, rms: s.notes.at(-1).rms };
   },
   "POST /api/audit": async (r) => {
     const notes = allNotes(r);

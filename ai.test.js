@@ -19,3 +19,13 @@ test("demo analysis cites sources, quotes the resident exactly and only suggests
   assert.deepEqual(result.journey.map((j) => [j.risk, j.now, j.suggested]), [["Money and rent", 7, 6]]);
   assert.equal(result.openActions[0].due, "2026-12-17");
 });
+
+test("demo long RMS note passes the code checks and keeps the outcome structure", async () => {
+  const { rmsProblems } = await import("./public/timeline.js");
+  const input = `RESIDENT: Alex Sample, 34.\nLAST NOTES:\n2026-12-03 (Jo): Alex said: "old words"; Next step: Check it, by 2026-12-08, Jo.\nSESSION: 45 minutes (10:00 to 10:45), In person. Worker: Jo Bloggs.\nQ1: Did it last?\nRESIDENT ANSWER (as typed): yes\nWORKER SUMMARY:\nChecked the budget against the bank app together\nSESSION DATE: 2026-12-10\nRISKS WORKED ON (SD-9): Money and rent (SD-9 score 7)\nSUPPORT PLAN GOALS WORKED ON: Maintain tenancy\nRESIDENT'S OWN WORDS (quote exactly): "I had twelve quid left on Friday"\nFOLLOW-UP FROM LAST TIME: Check the budget: done, lasted the week\nPROOF SAVED: rent-payment.jpg\nWHAT CHANGED (worker): Rent paid on time on Mon 7 Dec\nAGREED NEXT STEPS: Set up a standing order by 2026-12-17, Alex and Jo`;
+  const note = await ask("WRITE", input);
+  assert.deepEqual(rmsProblems(note.rmsDetails, { answers: ["I had twelve quid left on Friday", "yes"], sources: input }), []);
+  for (const bit of ["Money and rent (SD-9 score 7)", "maintain tenancy", "Rent paid on time", '"I had twelve quid left on Friday"', "rent-payment.jpg", "Set up a standing order", "17 December 2026", "Alex and Jo"])
+    assert.ok(note.rmsDetails.includes(bit), bit);
+  assert.ok(note.rmsDetails.split("\n\n").length >= 4);
+});

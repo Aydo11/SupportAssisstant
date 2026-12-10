@@ -105,6 +105,28 @@ export function repeatedSentence(text, notes) {
   return sentencesOf(text).find(([, x]) => seen.has(x))?.[0] ?? "";
 }
 
+// Dates in any usual form ("2026-12-14", "14/12/2026", "Mon 14 Dec", "December 14") as "day month" keys, with the text found.
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+const MON = "(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\.?";
+export function datesIn(text) {
+  const out = new Map(), t = String(text ?? ""), add = (d, m, raw) => out.set(`${+d} ${+m}`, raw);
+  for (const x of t.matchAll(/\b\d{4}-(\d{2})-(\d{2})\b/g)) add(x[2], x[1], x[0]);
+  for (const x of t.matchAll(/\b(\d{1,2})\/(\d{1,2})\/\d{2,4}\b/g)) add(x[1], x[2], x[0]);
+  for (const x of t.matchAll(new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+${MON}\\b`, "gi"))) add(x[1], MONTHS.indexOf(x[2].slice(0, 3).toLowerCase()) + 1, x[0]);
+  for (const x of t.matchAll(new RegExp(`\\b${MON}\\s+(\\d{1,2})\\b(?!\\d)`, "gi"))) add(x[2], MONTHS.indexOf(x[1].slice(0, 3).toLowerCase()) + 1, x[0]);
+  return out;
+}
+
+// The long RMS note may add nothing: every quote is word for word from the resident's answers, every date is in the session or file,
+// and no sentence is copied from an earlier note. Returns the problems found.
+export function rmsProblems(text, { answers = [], sources = "", earlier = [] }) {
+  const quotes = [...String(text ?? "").matchAll(/"([^"]+)"|“([^”]+)”/g)].map((m) => m[1] ?? m[2]);
+  const known = datesIn(sources), copied = repeatedSentence(text, earlier);
+  return [...quotes.filter((q) => !answers.some((a) => String(a ?? "").includes(q))).map((q) => `quote not in the resident's answers: "${q}"`),
+    ...[...datesIn(text)].filter(([k]) => !known.has(k)).map(([, raw]) => `date not in the session or file: ${raw}`),
+    ...(copied ? [`sentence copied from an earlier note: ${copied}`] : [])];
+}
+
 // Support plan goals: from the uploaded SD-11, else from the plan text on file ("1) ... 2) ...").
 export const goalsOf = (r) => (r.goals?.length ? r.goals.map((g) => g.text) : String(r.documents?.plan ?? "").split(/\b\d+\)\s*/).slice(1).map((x) => x.trim().replace(/\.$/, "")).filter(Boolean));
 

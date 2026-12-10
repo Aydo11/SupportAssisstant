@@ -267,6 +267,22 @@ function proofWire(r, after = () => person(r.id, "files")) {
   };
 }
 
+// Copy for RMS: field-by-field values matching the RMS support log, then the long Full Details. Only for signed, audited notes.
+const RMS = [["supportDate", "Support Date"], ["supportType", "Support Type"], ["mode", "Mode"], ["duration", "Duration"], ["followUp", "Follow-Up Date"], ["attachments", "Attachments"], ["assignTo", "Assign To"]];
+const rmsCard = (rms) => (!rms ? "" : `<div class="card rms"><h2>Copy for RMS</h2><div class="muted">Paste each value into the matching RMS box, then Full Details.</div>
+  ${RMS.map(([k, label]) => `<div class="rms-row"><label for="rms-${k}">${label}</label><input id="rms-${k}" readonly value="${esc(rms[k])}"><button class="btn ghost sm" type="button" data-copy="rms-${k}">Copy</button></div>`).join("")}
+  <div class="rms-row full"><label for="rms-details">Full Details</label><textarea id="rms-details" readonly rows="12">${esc(rms.details)}</textarea><button class="btn ghost sm" type="button" data-copy="rms-details">Copy</button></div>
+  <textarea id="rms-all" class="sr" readonly tabindex="-1" aria-hidden="true">${esc(`${RMS.map(([k, label]) => `${label}: ${rms[k]}`).join("\n")}\n\nFull Details:\n${rms.details}`)}</textarea>
+  <div class="actions"><button class="btn" type="button" data-copy="rms-all">Copy all</button></div></div>`);
+function rmsWire(rms) {
+  if (!rms) return;
+  app.querySelectorAll("[data-copy]").forEach((b) => (b.onclick = async () => {
+    const el = app.querySelector(`#${b.dataset.copy}`);
+    try { await navigator.clipboard.writeText(el.value); b.textContent = "Copied"; }
+    catch { el.focus(); el.select(); b.textContent = "Selected: press Ctrl+C"; } // clipboard blocked: leave the text selected
+  }));
+}
+
 // AI analysis after signing: advice for the worker to check, never part of the signed record.
 const MOVED = { better: "GREEN", worse: "RED", same: "soft", unclear: "soft" };
 function analysisCard(a) {
@@ -304,6 +320,7 @@ async function visit(id, noteId) {
   ${s.nextSteps.length ? `<div class="card"><h2>Next steps</h2>${s.nextSteps.map((x) => `<div>• ${esc(x.text)}${x.due ? ` <span class="muted">(due ${esc(nice(x.due))})</span>` : ""}${x.who ? ` <span class="muted">· ${esc(x.who)}</span>` : ""}</div>`).join("")}<div class="muted">These carry forward into each Get ready until done or dropped with a reason.</div></div>` : ""}
   ${s.linked?.length ? `<div class="card"><h2>Referrals, appointments, applications</h2>${s.linked.map((x) => `<div>• ${esc(x)}</div>`).join("")}</div>` : ""}
   <div class="card"><div class="row between"><h2>Proof</h2>${s.hasProof ? "" : `<span class="pill AMBER">Talk only</span>`}</div>${s.proofs.length ? s.proofs.map((p) => proofLine(r, p)).join("") : s.proof ? `<div>Noted: ${esc(s.proof)} <span class="muted">(no file attached)</span></div>` : `<div class="warn-text">No proof yet.</div>`}</div>
+  ${rmsCard(s.rms)}
   ${analysisCard(r.analyses?.[s.id])}
   ${proofForm(r, s.id)}
   <div class="card"><h2>Record trail</h2><dl class="dl"><dt>Session date</dt><dd>${esc(nice(s.date))}</dd><dt>Written</dt><dd>${s.createdAt ? esc(at(s.createdAt)) : esc(nice(s.created ?? s.date))}<br>${s.writtenAfter ? `<b class="warn-text">Written ${s.writtenAfter} day${s.writtenAfter > 1 ? "s" : ""} after the session</b>` : "Written on the day"}</dd>${s.lateReason ? `<dt>Why late</dt><dd>${esc(s.lateReason)}</dd>` : ""}<dt>By</dt><dd>${esc(s.worker)}</dd></dl>
@@ -311,6 +328,7 @@ async function visit(id, noteId) {
     <div class="muted">The original is never changed. Corrections are added below as a LATE ENTRY with today's date.</div>
     <form id="late"><label for="l-text">Late entry</label><textarea id="l-text" rows="2"></textarea><div class="grid"><div><label for="l-why">Reason</label><input id="l-why" placeholder="e.g. Reference number added"></div><div><label for="l-who">Your name</label><input id="l-who" value="${esc(r.worker)}"></div></div><button class="btn ghost">Add late entry</button></form></div>`;
   proofWire(r, () => visit(id, noteId));
+  rmsWire(s.rms);
   app.querySelector("#late").onsubmit = async (e) => {
     e.preventDefault();
     const v = (q) => app.querySelector(q).value;
@@ -668,10 +686,11 @@ async function check(id, step = "note") {
   ok.onchange = () => (btn.disabled = !ok.checked || audit.rag === "RED" || !!nsp);
   btn.onclick = async () => {
     try {
-      const { crmSummary } = await api("/api/approve", { id, signedBy: sessionStorage.getItem("draftWorker") || r.worker });
+      const { crmSummary, rms } = await api("/api/approve", { id, signedBy: sessionStorage.getItem("draftWorker") || r.worker });
       sessionStorage.removeItem(`sess-${id}`);
       app.dataset.view = "";
-      app.innerHTML = `<div class="card" style="align-items:center;text-align:center"><svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#1f7a4d" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M7 12.5l3.2 3L17 9"/></svg><h2>Note saved</h2><div class="muted">The next session's questions will be built from this note, for any worker.</div><div style="width:100%;text-align:left"><div class="label">Summary for the CRM</div><textarea id="crm" rows="6">${esc(crmSummary || "")}</textarea></div><div class="actions" style="width:100%"><button class="btn" id="copy">Copy summary</button><a class="btn ghost" href="#/residents/${id}/sessions">See all notes</a></div></div>`;
+      app.innerHTML = `<div class="card" style="align-items:center;text-align:center"><svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#1f7a4d" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M7 12.5l3.2 3L17 9"/></svg><h2>Note saved</h2><div class="muted">The next session's questions will be built from this note, for any worker.</div><div style="width:100%;text-align:left"><div class="label">Summary for the CRM</div><textarea id="crm" rows="6">${esc(crmSummary || "")}</textarea></div><div class="actions" style="width:100%"><button class="btn" id="copy">Copy summary</button><a class="btn ghost" href="#/residents/${id}/sessions">See all notes</a></div></div>${rmsCard(rms)}`;
+      rmsWire(rms);
       const copy = app.querySelector("#copy"), box = app.querySelector("#crm");
       copy.onclick = async () => {
         try { await navigator.clipboard.writeText(box.value); copy.textContent = "Copied"; } catch { box.select(); copy.textContent = "Selected: press Ctrl+C"; }

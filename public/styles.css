@@ -259,3 +259,5 @@ body.sheet-open .panel:not([hidden]){display:flex;position:fixed;right:0;top:0;b
 .grid.three{grid-template-columns:2fr 1fr 1fr}@media (max-width:600px){.grid.three{grid-template-columns:1fr 1fr}.grid.three>:first-child{grid-column:1/-1}}
 .cam{position:relative;align-self:flex-start}.cam input{position:absolute;inset:0;opacity:0;cursor:pointer}
 .advice summary{cursor:pointer;font-weight:600}.advice blockquote{color:var(--muted)}.advice-list{padding-left:18px;margin:4px 0}
+.rms-row{display:grid;grid-template-columns:130px 1fr auto;gap:8px;align-items:center}.rms-row.full{align-items:start}.rms-row input,.rms-row textarea{margin:0}
+@media (max-width:600px){.rms-row{grid-template-columns:1fr auto}.rms-row label{grid-column:1/-1}}
