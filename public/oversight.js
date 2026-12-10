@@ -1,0 +1,93 @@
+// Manager oversight: one list of everything that needs a manager's eye across the team, sorted by urgency,
+// each item linking straight into the right part of the tenant's file, plus one card per support worker.
+import { alerts, sinceContact, workerStats } from "./timeline.js";
+
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+const LEVELS = [
+  { key: "urgent", label: "Urgent", pill: "RED" },
+  { key: "today", label: "Today", pill: "AMBER" },
+  { key: "week", label: "This week", pill: "soft" },
+];
+const ALERT = {
+  "Action overdue": { level: 1, tab: "actions" },
+  "Risk not worked on": { level: 1, tab: "actions" },
+  "Proof missing": { level: 2 },
+  "Review due": { level: 2, tab: "" },
+};
+
+// Everything that needs attention for one resident. Pure, so it can be tested.
+export function itemsFor(r, today) {
+  const out = [], add = (level, kind, text, href) => out.push({ level, kind, text, href, r });
+  const file = (tab = "") => `#/residents/${r.id}${tab ? `/${tab}` : ""}`;
+  for (const f of (r.flags ?? []).filter((f) => f.status === "open" && f.noteId !== "draft" && f.type !== "tip"))
+    add(f.type === "safeguarding" ? 0 : 2, f.type === "safeguarding" ? "Safeguarding flag" : "Compliance flag", f.reason ?? f.text ?? "", `#/visit/${r.id}/${f.noteId}`);
+  if (r.audit?.rag === "RED") add(0, "File audit RED", `${r.audit.total ?? "?"}/20${[r.audit.autoRed].flat().filter(Boolean).length ? `: ${[r.audit.autoRed].flat().filter(Boolean).join("; ")}` : ""}`, file("audit"));
+  const since = sinceContact(r, today);
+  if (since == null || since > 7) add(since == null || since > 14 ? 0 : 1, "No contact", since == null ? "No contact recorded yet" : `Last contact ${since} days ago`, file("sessions"));
+  const by = r.session?.worker && r.session.worker !== r.worker ? ` by ${r.session.worker}` : "";
+  if (r.draft) add(1, "Note not signed", `Written${by} but not signed`, `#/check/${r.id}`);
+  else if (r.session) add(1, "Note not signed", `Session${by} on ${r.session.date} not written up yet`, `#/session/${r.id}`);
+  for (const a of alerts(r, today)) {
+    const k = ALERT[a.kind] ?? { level: 2 };
+    add(k.level, a.kind, a.text, a.noteId ? `#/visit/${r.id}/${a.noteId}` : file(k.tab ?? "sessions"));
+  }
+  return out;
+}
+
+export function oversight(residents, today, role) {
+  if (!["manager", "admin", "auditor", "agent"].includes(role)) return "";
+  const items = residents.flatMap((r) => itemsFor(r, today)).sort((a, b) => a.level - b.level || a.r.name.localeCompare(b.r.name));
+  const workers = workerStats(residents, today);
+  const props = [...new Set(residents.map((r) => r.property))].sort();
+  const opt = (v, label = v) => `<option value="${esc(v)}">${esc(label)}</option>`;
+  const row = (x) => `<a class="ov-row" href="${x.href}" data-level="${x.level}" data-worker="${esc(x.r.worker)}" data-prop="${esc(x.r.property)}">
+    <span class="pill ${LEVELS[x.level].pill}">${LEVELS[x.level].label}</span>
+    <span class="ov-main"><span><b>${esc(x.r.name)}</b> · ${esc(x.kind)}</span><span class="muted">${esc(x.text)}</span></span>
+    <span class="ov-who muted">${esc(x.r.worker)} · ${esc(x.r.property)}</span><span class="ov-go" aria-hidden="true">Open file →</span></a>`;
+  const card = (w) => {
+    const mine = items.filter((x) => x.r.worker === w.worker), urgent = mine.filter((x) => !x.level).length;
+    return `<div class="card ov-staff"><div class="row between"><b>${esc(w.worker)}</b>${urgent ? `<span class="pill RED">${urgent} urgent</span>` : mine.length ? `<span class="pill AMBER">${mine.length} to check</span>` : `<span class="pill GREEN">All clear</span>`}</div>
+      <dl class="ov-figs"><div><dt>Residents</dt><dd>${w.residents}</dd></div><div><dt>Contacts</dt><dd title="Contacts done against one a week since move-in">${w.done} of ${w.expected}</dd></div>
+      <div><dt>With proof</dt><dd>${w.done ? Math.round((w.withProof / w.done) * 100) : 0}%</dd></div><div><dt>Overdue actions</dt><dd>${w.overdue ? `<b class="bad">${w.overdue}</b>` : 0}</dd></div>
+      <div><dt>Not seen 7+ days</dt><dd>${w.noContact.length ? `<b class="bad">${w.noContact.length}</b>` : 0}</dd></div></dl>
+      <div class="row"><button class="link-btn" data-show="${esc(w.worker)}">Show their items (${mine.length})</button><a href="#/worker/${encodeURIComponent(w.worker)}">Worker audit</a></div></div>`;
+  };
+  const count = (lvl) => items.filter((x) => x.level === lvl).length;
+  return `<section class="ov" aria-labelledby="ov-h"><div class="card"><div class="row between"><h2 id="ov-h">Needs your attention <span class="count">${items.length}</span></h2>
+      <div class="row"><a href="#/dayaudit">Today's audit</a><a href="#/workers">All workers</a><a href="#/digest">Weekly digest</a>${role === "agent" ? "" : '<a href="#/ailog">AI activity log</a>'}</div></div>
+    <div class="muted">Every open issue across the team, most urgent first. Open one to go straight to that part of the tenant's file.</div>
+    <div class="ov-filters"><div class="chips" role="group" aria-label="Urgency">${LEVELS.map((l, i) => `<button class="chip" data-lvl="${i}" aria-pressed="true">${l.label} <b>${count(i)}</b></button>`).join("")}</div>
+      <label>Worker <select data-f="worker"><option value="">Everyone</option>${workers.map((w) => opt(w.worker)).join("")}</select></label>
+      <label>Property <select data-f="prop"><option value="">All</option>${props.map((p) => opt(p)).join("")}</select></label></div>
+    <div class="ov-list">${items.map(row).join("") || `<div class="banner GREEN">Nothing needs your attention right now ✓</div>`}</div>
+    <div class="muted ov-none" hidden>Nothing matches these filters.</div></div>
+    <h2>Support staff</h2><div class="ov-cards">${workers.map(card).join("")}</div></section>`;
+}
+
+export function wireOversight(root) {
+  const box = root.querySelector(".ov");
+  if (!box) return;
+  const f = { worker: "", prop: "", lvl: new Set([0, 1, 2]) };
+  const apply = () => {
+    let shown = 0;
+    for (const el of box.querySelectorAll(".ov-row")) {
+      const ok = f.lvl.has(+el.dataset.level) && (!f.worker || el.dataset.worker === f.worker) && (!f.prop || el.dataset.prop === f.prop);
+      el.hidden = !ok; shown += ok;
+    }
+    box.querySelector(".ov-none").hidden = !!shown || !box.querySelector(".ov-row");
+  };
+  box.querySelectorAll("[data-lvl]").forEach((b) => (b.onclick = () => {
+    const on = b.getAttribute("aria-pressed") !== "true";
+    b.setAttribute("aria-pressed", on);
+    on ? f.lvl.add(+b.dataset.lvl) : f.lvl.delete(+b.dataset.lvl);
+    apply();
+  }));
+  box.querySelectorAll("select[data-f]").forEach((s) => (s.onchange = () => { f[s.dataset.f] = s.value; apply(); }));
+  box.querySelectorAll("[data-show]").forEach((b) => (b.onclick = () => {
+    const s = box.querySelector('select[data-f="worker"]');
+    s.value = f.worker = b.dataset.show;
+    apply();
+    box.querySelector("#ov-h").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }));
+}

@@ -13,6 +13,7 @@ import { supportLog } from "/logview.js";
 import { dayAuditPage, daySummary, todayCard } from "/dayview.js";
 import { workersPage, workerPage } from "/workerview.js";
 import { liveFlags, noteFlags, visitFlags, flagRollup } from "/flags.js";
+import { oversight, wireOversight } from "/oversight.js";
 import { askResident } from "/search.js";
 import { digestPage, aiLogPage } from "/digest.js";
 import { highlight } from "/aiui.js";
@@ -1014,8 +1015,6 @@ async function dashboard() {
   await load();
   const today = isoToday(), red = residents.filter((r) => r.audit?.rag === "RED").length;
   const stat = (label, value, sub = "") => `<div class="card stat"><div class="muted">${label}</div><div class="big">${value}</div>${sub ? `<div class="muted">${esc(sub)}</div>` : ""}</div>`;
-  const all = residents.flatMap((r) => alerts(r, today).map((a) => ({ ...a, r })));
-  const pct = (a, b) => (b ? `${Math.round((a / b) * 100)}%` : "–");
   app.innerHTML = `<div class="row between"><h1>Dashboard</h1>${addBtn()}</div>
   <div class="grid stats">${stat("Properties", properties.length)}${stat("Residents", d.residents)}${stat("Notes on file", d.notes)}${stat("No roadmap yet", d.noRoadmap.length)}${stat("Files audited RED", red)}</div>
   <div class="card"><div class="row between"><h2>Properties</h2><div class="row">${canAdd() ? `<a href="#/property/new">Add property</a>` : ""}<a href="#/residents">See all residents</a></div></div><div class="scroll"><table class="tbl num"><tr><th>Property</th><th>Rooms</th><th>Free rooms</th><th>No contact for over 7 days</th><th>No roadmap</th><th>Audited RED</th></tr>
@@ -1023,15 +1022,14 @@ async function dashboard() {
       const list = residents.filter((r) => r.property === p.name), n = (f) => list.filter(f).length, show = (x) => (x ? `<b class="bad">${x}</b>` : "0");
       return `<tr><td><a href="#/property/${esc(p.id)}">${esc(p.name)}</a></td><td>${occ(p)}</td><td class="text">${p.free.length ? esc(p.free.join(", ")) : "Full"}</td><td>${show(n((r) => notSeenForAWeek(r, today)))}</td><td>${show(n((r) => !r.roadmap))}</td><td>${show(n((r) => r.audit?.rag === "RED"))}</td></tr>`;
     }).join("")}</table></div></div>
-  <div class="card"><h2>Alerts <span class="count">${all.length}</span></h2>${all.length ? `<div class="scroll"><table class="tbl"><tr><th>Resident</th><th>Alert</th><th>Detail</th></tr>${all.map((a) => `<tr><td><a href="#/residents/${a.r.id}/sessions">${esc(a.r.name)}</a></td><td>${esc(a.kind)}</td><td>${a.noteId ? `<a href="#/visit/${a.r.id}/${a.noteId}">${esc(a.text)}</a>` : esc(a.text)}</td></tr>`).join("")}</table></div>` : `<div class="muted">No alerts.</div>`}</div>
-  <div class="card"><h2>Workers</h2><div class="muted">Expected: one contact for each full week since a resident moved in (a resident in their first week expects none yet). Extra contacts count, so a worker can be above what is expected. Missed visits do not count as contact. Hover a figure to see each resident.</div><div class="scroll"><table class="tbl num text-last"><tr><th>Worker</th><th>Residents</th><th>Contacts</th><th>With proof</th><th>Overdue actions</th><th>No contact for over 7 days</th></tr>
-    ${workerStats(residents, today).map((w) => `<tr><td>${esc(w.worker)}</td><td>${w.residents}</td><td title="${esc(w.each.map((x) => `${x.name}: ${x.done} of ${x.expected}`).join("; "))}">${w.done} of ${w.expected} expected${w.expected ? ` <span class="muted">(${w.done >= w.expected ? "on track" : pct(w.done, w.expected)})</span>` : ""}</td><td>${pct(w.withProof, w.done)}${w.done ? ` <span class="muted">(${w.withProof} of ${w.done})</span>` : ""}</td><td>${w.overdue ? `<b class="bad">${w.overdue}</b>` : 0}</td><td>${w.noContact.map((x) => `<a href="#/residents/${x.id}/sessions">${esc(x.name)}</a> (${x.days == null ? "never seen" : `${x.days} days`})`).join(", ") || "None"}</td></tr>`).join("")}</table></div></div>
   <div class="card"><h2>Note quality</h2><div class="muted">Notes written in the app are scored when they are signed. ${scored} of ${d.notes} notes are scored.</div>
     <div class="chips">${rag("GREEN", ` ${d.rag.GREEN}`)}${rag("AMBER", ` ${d.rag.AMBER}`)}${rag("RED", ` ${d.rag.RED}`)}</div>
     <div class="ragbar"><div style="width:${w(d.rag.GREEN)};background:var(--green)"></div><div style="width:${w(d.rag.AMBER)};background:var(--amber)"></div><div style="width:${w(d.rag.RED)};background:var(--red)"></div></div></div>
   <div class="card"><h2>Recent notes</h2>${d.recent.length ? d.recent.map((n) => `<a class="line" href="#/residents/${n.id}/sessions"><div class="row between"><div><b>${esc(n.resident)}</b> · ${esc(nice(n.date))} · ${esc(n.worker)}</div>${rag(n.rag, n.score != null ? ` ${n.score}/20` : "")}</div><div class="muted clamp">${esc(n.text)}</div></a>`).join("") : `<div class="muted">No notes yet.</div>`}</div>`;
-  app.querySelector(".stats").insertAdjacentHTML("afterend", flagRollup(residents));
+  const role = user().role, over = oversight(residents, today, role);
+  app.querySelector(".stats").insertAdjacentHTML("afterend", over || flagRollup(residents)); // the RSL keeps counts only
   app.querySelector(".stats").insertAdjacentHTML("afterend", await daySummary(api));
+  wireOversight(app);
   requestAnimationFrame(() => app.querySelectorAll("[data-w]").forEach((el) => (el.style.width = el.dataset.w)));
 }
 

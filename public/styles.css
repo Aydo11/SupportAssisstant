@@ -657,3 +657,20 @@ img.avatar{object-fit:cover;padding:0;border:1px solid var(--line)}
 /* Moved out: the file is read-only, so no Start session, Get ready or Upload in the header */
 .is-archived .rp-actions :is(.rp-start,.rp-ready,[href$="#upload"]){display:none}
 .rp-head .stay-line{flex-basis:100%}
+
+/* Manager oversight: one prioritised list across the team, then a card per support worker */
+.ov-filters{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin:10px 0}
+.ov-filters label{display:flex;gap:6px;align-items:center;font-size:13.5px;color:var(--muted)}
+.ov-filters select{min-height:36px}
+.ov-list{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:var(--radius-sm,8px);overflow:hidden}
+.ov-row{display:grid;grid-template-columns:auto 1fr auto auto;gap:10px;align-items:center;padding:10px 12px;color:var(--ink);text-decoration:none;border-top:1px solid var(--line)}
+.ov-row:first-child{border-top:0}
+.ov-row:hover,.ov-row:focus-visible{background:var(--hover)}
+.ov-main{display:flex;flex-direction:column;min-width:0}.ov-main .muted{font-size:13px;overflow-wrap:anywhere}
+.ov-who{font-size:13px;white-space:nowrap}
+.ov-go{color:var(--brand-text);font-weight:600;font-size:13px;white-space:nowrap}
+.ov-row[hidden]{display:none}
+.ov-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;margin-bottom:16px}
+.ov-staff .ov-figs{display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:8px;margin:10px 0}
+.ov-figs dt{font-size:12px;color:var(--muted)}.ov-figs dd{margin:0;font-size:18px;font-weight:650;font-variant-numeric:tabular-nums}
+@media (max-width:600px){.ov-row{grid-template-columns:auto 1fr}.ov-who,.ov-go{grid-column:2}}
