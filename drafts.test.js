@@ -1,0 +1,112 @@
+// Session drafts (public/drafts.js and POST /api/typing): typed answers are never lost, and a draft is never a note.
+import test, { before, after } from "node:test";
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pickDraft, ago, lateText, hasTyping } from "./public/drafts.js";
+
+test("the copy typed last wins, this device's or the server's", () => {
+  const t = Date.parse("2026-12-10T10:00:00Z");
+  assert.deepEqual(pickDraft({ q0: "old", _at: t }, { at: "2026-12-10T10:05:00.000Z", data: { q0: "new" } }), { use: "server", data: { q0: "new", _at: t + 3e5 } });
+  assert.deepEqual(pickDraft({ q0: "typed offline", _at: t + 6e5 }, { at: "2026-12-10T10:05:00.000Z", data: { q0: "x" } }), { use: "local", data: { q0: "typed offline", _at: t + 6e5 }, push: true });
+  assert.equal(pickDraft({}, null).push, false); // nothing either side: nothing to send
+  assert.equal(pickDraft({ q0: "a", _at: t }, null).push, true); // the server has none yet
+});
+test("draft helpers: time ago, the LATE ENTRY text, anything typed", () => {
+  const now = Date.parse("2026-12-10T10:00:00Z");
+  assert.equal(ago(now - 20e3, now), "just now");
+  assert.equal(ago("2026-12-10T09:58:00Z", now), "2 min ago");
+  assert.equal(ago(now - 3 * 36e5, now), "3 hours ago");
+  assert.equal(ago(now - 50 * 36e5, now), "2 days ago");
+  assert.equal(lateText({ q0: "Rang the council", q1: "", sum: "Read the letter", words: "I feel better" }, [{ text: "How did the call go?" }, { text: "Unused" }]),
+    'How did the call go?: Rang the council\nWhat we did: Read the letter\nIn their words: "I feel better"');
+  assert.equal(hasTyping({ _at: 1, _where: "#/x", how: "" }), false);
+  assert.equal(hasTyping({ _at: 1, risk: ["Money"] }), true);
+});
+
+// ---- The real server, with demo sign-ins, on its own data folder (as access.test.js).
+const PORT = 33000 + Math.floor(Math.random() * 2000), dir = mkdtempSync(join(tmpdir(), "drafts-")), base = `http://localhost:${PORT}`;
+let server, jar = {};
+before(async () => {
+  server = spawn(process.execPath, ["server.js", "--demo"], { cwd: new URL(".", import.meta.url), env: { ...process.env, PORT, DATA_DIR: dir, ANTHROPIC_API_KEY: "" } });
+  let out = "";
+  await new Promise((ok, no) => {
+    server.stderr.on("data", (d) => (out += d));
+    server.stdout.on("data", (d) => { out += d; if (out.includes("Pathway on")) ok(); });
+    server.on("exit", () => no(new Error(out)));
+  });
+  for (const [, user, pass] of out.matchAll(/^\s+\w+\s+([\w.]+)\s+(\S+)$/gm)) {
+    const res = await fetch(`${base}/api/login`, { method: "POST", body: JSON.stringify({ username: user, password: pass }) });
+    jar[user] = res.headers.get("set-cookie").split(";")[0];
+  }
+});
+after(() => { server?.kill(); rmSync(dir, { recursive: true, force: true }); });
+const call = async (who, path, body) => {
+  const res = await fetch(base + path, { method: body ? "POST" : "GET", headers: { cookie: jar[who] }, body: body && JSON.stringify(body) });
+  const text = await res.text();
+  return { status: res.status, text, json: (() => { try { return JSON.parse(text); } catch { return null; } })() };
+};
+const typing = (who, id, data, at = Date.now()) => call(who, "/api/typing", { id, at, where: `#/session/${id}/write`, data });
+const loadDraft = async (who, id) => (await call(who, "/api/typing/load", { id })).json?.draft;
+const SECRET = "Zebracorn budget letter";
+
+test("server: no draft before the session starts; then saved, loaded back, newest wins, last 5 versions kept", async () => {
+  assert.equal((await typing("jo.bloggs", "alex", { q0: "x" })).status, 409); // Get ready, before the session starts: kept on the device only
+  assert.equal((await call("jo.bloggs", "/api/start", { id: "alex" })).status, 200);
+  const t = Date.now() - 60e3;
+  assert.equal((await typing("jo.bloggs", "alex", { q0: SECRET, risk: ["Money"] }, t)).status, 200);
+  const d = await loadDraft("jo.bloggs", "alex");
+  assert.deepEqual(d.data, { q0: SECRET, risk: ["Money"] });
+  assert.equal(d.by, "Jo Bloggs");
+  assert.equal(d.where, "#/session/alex/write");
+  await typing("jo.bloggs", "alex", { q0: "older, sent late from another tab" }, t - 30e3);
+  assert.equal((await loadDraft("jo.bloggs", "alex")).data.q0, SECRET);
+  for (let i = 1; i <= 6; i++) await typing("jo.bloggs", "alex", { q0: `${SECRET} ${i}` }, t + i * 1e3);
+  assert.equal((await loadDraft("jo.bloggs", "alex")).data.q0, `${SECRET} 6`);
+  assert.equal((await call("jo.bloggs", "/api/typing", { id: "alex", at: "soon", data: "x" })).status, 400);
+});
+
+test("server: the draft is only for those who may write the tenant's note; others see neither it nor that it exists", async () => {
+  const mine = (await call("jo.bloggs", "/api/residents")).json.find((r) => r.id === "alex");
+  assert.equal(mine.typing, undefined); // the list carries when and who, never what was typed
+  assert.equal(mine.typingSaved.by, "Jo Bloggs");
+  assert.ok(!(await call("jo.bloggs", "/api/residents")).text.includes(SECRET));
+  assert.equal((await loadDraft("sam.patel", "alex")).data.q0, `${SECRET} 6`); // Jo's manager
+  for (const who of ["priya.shah", "lee.turner", "rhona.price"]) {
+    assert.equal((await call(who, "/api/typing/load", { id: "alex" })).status, 403, who);
+    assert.equal((await typing(who, "alex", { q0: "x" })).status, 403, who);
+    const list = await call(who, "/api/residents");
+    assert.ok(!list.text.includes(SECRET) && !list.text.includes("typingSaved\":{"), who);
+  }
+  assert.equal((await call("jo.bloggs", "/api/typing/load", { id: "sam" })).status, 403); // another team's tenant
+});
+
+test("server: a draft never counts as a note anywhere", async () => {
+  const notes = (await call("sam.patel", "/api/residents")).json.find((r) => r.id === "alex").notes.length;
+  const dash = (await call("sam.patel", "/api/dashboard")).json;
+  assert.equal(dash.people.find((p) => p.id === "alex").notes, notes);
+  for (const [who, path, body] of [["sam.patel", "/api/dashboard"], ["sam.patel", "/api/search", { q: "Zebracorn" }], ["priya.shah", "/api/day"], ["priya.shah", "/api/workers"], ["sam.patel", "/api/digest", {}], ["alex.reid", "/api/residents"]])
+    assert.ok(!(await call(who, path, body)).text.includes(SECRET), path);
+});
+
+test("server: cancelling the session clears the draft, and it cannot be saved again", async () => {
+  assert.equal((await call("jo.bloggs", "/api/cancel-session", { id: "alex", by: "x", reason: "Started by mistake" })).status, 200);
+  assert.equal(await loadDraft("jo.bloggs", "alex"), null);
+  assert.equal((await typing("jo.bloggs", "alex", { q0: SECRET })).status, 409);
+  assert.equal((await call("jo.bloggs", "/api/residents")).json.find((r) => r.id === "alex").typingSaved, null);
+});
+
+test("server: signing the note clears the draft", async () => {
+  await call("jo.bloggs", "/api/start", { id: "robin" });
+  await typing("jo.bloggs", "robin", { q0: SECRET });
+  const w = await call("jo.bloggs", "/api/write", { id: "robin", words: "I sorted the letter", summary: "Read the council letter about the rent arrears together, line by line, so Robin knew what it was asking for. Rang the council housing team on speaker, gave the reference number and asked for a payment plan. They agreed four pounds a week from next Monday and will post a letter to confirm it. Wrote the amounts in the budget sheet together.", outcome: "Payment plan agreed, letter in Proofs", answers: [],
+    nextSteps: [{ text: "Ring the council back", due: new Date(Date.now() + 2 * 864e5).toISOString().slice(0, 10), who: "Jo Bloggs" }] });
+  assert.equal(w.status, 200, w.text);
+  for (let i = 0; i < (w.json.suggested ?? []).length; i++) await call("jo.bloggs", "/api/suggested", { id: "robin", i, action: "remove" });
+  const a = await call("jo.bloggs", "/api/approve", { id: "robin", signedBy: "x", tenantSig: { reason: "Did not want to sign today" } });
+  assert.equal(a.status, 200, a.text);
+  assert.equal(await loadDraft("jo.bloggs", "robin"), null);
+  assert.ok(!(await call("jo.bloggs", "/api/residents")).text.includes(SECRET)); // the signed note is what they wrote up, not the draft
+});

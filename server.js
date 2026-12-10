@@ -21,7 +21,7 @@ import { deflateSync, crc32 } from "node:zlib";
 import { aiRoutes, NO_RESIDENT } from "./airoutes.js";
 import { checkSort } from "./sort.js";
 import { seedStaff, staffOp, assignOp, teamUnder } from "./public/staff.js";
-import { routeProblem, seer, shapeFor, NOT_YOURS, actionProblem, logOpen, orgOf, canPickUp } from "./access.js";
+import { routeProblem, seer, shapeFor, NOT_YOURS, actionProblem, logOpen, orgOf, canPickUp, ROUTE_ROLES } from "./access.js";
 import { checkHandout } from "./handout.js";
 import { login, newSession, sessionFor, sessionCookie, endSessions, whoOf, gate, setAccount, changePassword, hashPassword } from "./auth.js";
 import { checkElaborate } from "./public/aicore.js";
@@ -127,6 +127,10 @@ const todayIso = () => new Date().toISOString().slice(0, 10);
 const isDate = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d ?? "");
 const LATE = "It is more than 48 hours since this session started, so the normal note can no longer be written. Write a LATE ENTRY with the reason instead.";
 // The session is stamped by the server when it starts; the note must follow within 48 hours.
+// Autosaved typing of an open session (POST /api/typing). Not a note: it never goes into notes, audits, exports or counts.
+// The newest by the time it was typed wins (a late, older save from another tab never hides a newer one).
+const latestTyping = (s) => (s.session && s.typing?.length ? s.typing.reduce((a, b) => (b.at >= a.at ? b : a)) : null);
+const DRAFT_KEEP = 5; // versions kept per session
 const openSession = (s) => {
   if (!s.session) bad("Start the session first.");
   if (!canWriteNote(s.session.startedAt)) bad(LATE);
@@ -251,6 +255,8 @@ const analyseNote = (r, noteId, proofNames = []) => {
 const CLOSE = /^([01]\d|2[0-3]):[0-5]\d$/.test(process.env.DAY_CLOSE ?? "") ? process.env.DAY_CLOSE : "17:30";
 // me: only the tenants this person may see (me.see, set for each request). No me: everyone, for the daily audit itself.
 const people = (me) => current().filter((r) => !me || me.see(r)).map((r) => ({ r: { ...r, notes: allNotes(r), proofs: allProofs(r) }, session: state(r.id).session ?? null, draftRag: state(r.id).draft?.audit?.rag ?? null, audit: state(r.id).audit ?? null }));
+// "Draft in progress" for the list pages: when and by whom, never what. Only for roles that write notes (not the auditor, agent or RSL).
+const draftLine = (me, s) => { const t = ROUTE_ROLES["POST /api/typing"].includes(me.role) && latestTyping(s); return t ? { at: t.at, by: t.by, where: t.where } : null; };
 const weeksOf = (url) => Number(url.searchParams.get("weeks")) || 8;
 const dailyTick = () => { if (tick((store.dayAudits ??= []), people(), new Date(), CLOSE).length) save(); };
 
@@ -279,8 +285,22 @@ const routes = {
     const opened = residents.find((r) => r.id === url.searchParams.get("open"));
     if (opened && !me.see(opened)) throw Object.assign(new Error(NOT_YOURS), { status: 403 });
     if (opened && logOpen((store._accessLog ??= []), me, opened, `Opened the file (${String(url.searchParams.get("page") ?? "file").slice(0, 30)})`)) save();
-    return residents.filter((r) => me.see(r)).map((r) => shapeFor(me, { ...r, weeksIn: weeksIn(r), ...state(r.id), risks: withPlans(r.risks, state(r.id).riskPlans), photo: photoOut(state(r.id).photoLog), photoLog: undefined, notes: allNotes(r), proofs: allProofs(r), files: formFiles(r) }));
+    return residents.filter((r) => me.see(r)).map((r) => shapeFor(me, { ...r, weeksIn: weeksIn(r), ...state(r.id), risks: withPlans(r.risks, state(r.id).riskPlans), photo: photoOut(state(r.id).photoLog), photoLog: undefined, typing: undefined, typingSaved: draftLine(me, state(r.id)), notes: allNotes(r), proofs: allProofs(r), files: formFiles(r) }));
   },
+    // An open session's autosaved draft: what was typed, kept for whoever may write the note. Each save is a new version with who and when.
+  // Refused once the session is closed (signed, cancelled or late entry), so a draft can never land on a signed note.
+  "POST /api/typing": (r, b, _, me) => {
+    const s = state(r.id), at = Number(b.at), data = b.data;
+    if (!s.session) throw Object.assign(new Error("This session is closed, so there is no draft to save."), { status: 409 });
+    if (!data || typeof data !== "object" || Array.isArray(data) || !Number.isFinite(at) || JSON.stringify(data).length > 400e3) bad("The draft could not be read.");
+    const list = (s.typing ??= []), when = new Date(Math.min(at, Date.now())).toISOString(); // a phone clock ahead of ours cannot win for ever
+    if (JSON.stringify(list.at(-1)?.data) === JSON.stringify(data)) return { ok: true, at: list.at(-1).at };
+    list.push({ at: when, savedAt: new Date().toISOString(), by: me.name, where: String(b.where ?? "").slice(0, 80), data });
+    list.splice(0, list.length - DRAFT_KEEP);
+    save();
+    return { ok: true, at: latestTyping(s).at };
+  },
+  "POST /api/typing/load": (r) => ({ draft: latestTyping(state(r.id)) }),
   // Cover: names and rooms only of teammates' tenants a worker may pick up (access.js).
   "GET /api/pickup": (_, __, ___, me) => current().filter((r) => !me.see(r) && canPickUp(me, r, store._staff)).map((r) => ({ id: r.id, name: r.name, room: r.room, worker: r.worker })),
   // Who opened which tenant's file, other than their key worker. Append-only. Admins and auditors only (access.js).
@@ -504,7 +524,7 @@ const routes = {
     s.notes.push({ date: s.session.date, created: today, createdAt: new Date().toISOString(), ...signed(author, s.session), worker: author, contact: "In person", title: "Late entry",
       lateEntry: true, lateReason: reason, followUps: [],
       text: `LATE ENTRY – written ${today} by ${author}. Relates to the session on ${s.session.date}. ${text} Reason it is late: ${reason}.` });
-    s.session = s.draft = s.prep = null;
+    s.session = s.draft = s.prep = s.typing = null;
     save();
     return { ok: true };
   },
@@ -514,7 +534,7 @@ const routes = {
     if (!s.session) bad("There is no session to cancel.");
     if (!reason || !by) bad("Give the reason and your name.");
     (s.cancelled ??= []).push({ date: s.session.date, startedAt: s.session.startedAt, worker: s.session.worker, by, reason, at: new Date().toISOString(), hadDraft: !!s.draft });
-    s.session = s.draft = s.prep = null;
+    s.session = s.draft = s.prep = s.typing = null;
     save();
     return { ok: true };
   },
@@ -666,7 +686,7 @@ BARRIERS: ${line(b.barriers) || "[NOT GIVEN]"}` : "";
       linked: str(i.linked) ? str(i.linked).split("\n").map((x) => x.trim()).filter(Boolean) : [],
     });
     const crmSummary = withSteps(s.draft.note.crmSummary, nextSteps); // steps accepted after the draft was written
-    s.draft = s.prep = s.session = null;
+    s.draft = s.prep = s.session = s.typing = null;
     save();
     analyseNote(r, noteId, i.proofNames);
     return { ok: true, crmSummary, noteId, rms: s.notes.at(-1).rms };

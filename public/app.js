@@ -29,6 +29,7 @@ import { stayLine, stayLength, plans } from "/stay.js";
 import { intakePage } from "/intake.js";
 import { formLabel, codeFor, typeName, typeOf, useFormSets, formSets, READ_TYPES } from "/formtypes.js";
 import { formCodesCard } from "/formsettings.js";
+import { pickDraft, ago, lateText, hasTyping } from "/drafts.js";
 const app = document.getElementById("app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const initials = (n) => n.split(" ").map((p) => p[0]).join("");
@@ -613,7 +614,7 @@ async function person(id, tab) {
   app.classList.toggle("is-archived", gone);
   const meta = `${r.audit ? rag(r.audit.rag, ` ${r.audit.total}/20`) : `<span class="pill soft">Not audited</span>`}<span class="muted">${esc(r.room.split(",")[0])}</span>${gone ? `<span class="pill soft">Archived</span>` : ""}<div class="stay-line">${esc(gone ? `Stayed ${stayLength(r.moveIn, r.archived.date).replace(" in", "")} · moved out ${nice(r.archived.date)}` : stayLine(r, isoToday()))}</div>`;
   app.innerHTML = `${headHtml(r, meta, `${live ? `<a class="btn ghost" href="#/welfare/${id}">Welfare call</a>` : ""}${!gone && isManager() ? `<button class="btn ghost" id="arch-open">Archive</button>` : ""}`)}
-  ${archiveCard(r)}${gone ? "" : `<div id="arch-form"></div>${staleCard(r)}`}
+  ${archiveCard(r)}${gone ? "" : `<div id="arch-form"></div>${draftCard(r)}${staleCard(r)}`}
   ${r.roadmap ? mapHtml(r, `<details class="card progress-more"><summary>Plan and progress details</summary>${planGaps(r)}${journeyScale(r)}${progress(r)}
       ${live ? `<div class="row between"><div class="muted">At a review, or when this plan no longer fits, start the next one. This plan is kept as a completed chapter.</div>${btn(`#/roadmap/${id}?new=1`, "Start a new plan", true)}</div>` : ""}</details>`)
     : `<section class="map-top" aria-label="Journey map">${gone ? empty(`No weekly plan was running when ${first(r)} moved out.`) : empty(`${plans(r).length ? `Plan ${plans(r).length} is complete. ` : ""}No weekly plan yet.${live ? " Build one to see the journey map." : ""}`, live ? btn(`#/roadmap/${id}`, plans(r).length ? `Build plan ${plans(r).length + 1}` : "Build weekly plan") : "")}</section>`}
@@ -716,13 +717,14 @@ function handoverCard(r, p) {
 async function prep(id) {
   await load();
   let r = find(id);
+  await pullDraft(r);
   if (r.session && !canWriteNote(r.session.startedAt)) return lateSession(r);
   if (!r.prep) {
     busy("Preparing the session", "Reading the roadmap and last note, choosing the focus and questions");
     try { await api("/api/prepare", { id, worker: user().name, open: openItems(r) }); await load(); r = find(id); } catch (e) { app.innerHTML = ""; return fail(e); }
   }
   const p = r.prep;
-  const list = (items, key) => items.map((x, i) => `<label class="check"><input type="checkbox" data-k="${key}${i}"><span><b>${esc(x.title)}</b><br><span class="muted">${esc(x.why)}</span></span></label>`).join("");
+  const list = (items, key) => items.map((x, i) => `<label class="check"><input type="checkbox" name="ck-${key}${i}" value="1"><span><b>${esc(x.title)}</b><br><span class="muted">${esc(x.why)}</span></span></label>`).join("");
   app.innerHTML = `${flowBar(1, `#/residents/${id}`, id)}<h1>Get ready</h1>
   ${lastTimeCard(r, p)}
   ${followCard(r)}
@@ -740,7 +742,7 @@ async function prep(id) {
   <div class="seg" role="group" aria-label="Checklists">${[["Before", p.before], ["What to bring", p.bring], ["After", p.after]].map(([t, items], i) => `<button data-t="${i}" aria-pressed="${i === 0}">${t} <span class="count">${items.length}</span></button>`).join("")}</div>
   <div class="card" data-p="0">${list(p.before, "b")}</div><div class="card" data-p="1" hidden>${list(p.bring, "w")}</div><div class="card" data-p="2" hidden>${list(p.after, "a")}</div>
   <div class="cta">${btn(`#/session/${id}`, "Start session")}</div>`;
-  keep(id);
+  keep(id, r.session?.startedAt);
   app.querySelector("#ho-make").onclick = async (e) => {
     const out = app.querySelector("#ho-out"), b = e.currentTarget;
     b.disabled = true; out.innerHTML = `<div class="muted">Writing the handout…</div>`;
@@ -765,25 +767,99 @@ async function prep(id) {
 }
 
 // ---------- Session ----------
-// Typed answers are kept in this tab until the note is signed, so going back never loses them. Shared by Get ready and the session.
-function keep(id) {
-  const k = `sess-${id}`, saved = JSON.parse(sessionStorage.getItem(k) || "{}");
-  app.querySelectorAll("input:not([type=file]), textarea, select").forEach((el) => {
-    const key = el.name || el.id, v = saved[key];
-    if (!key || v == null) return;
+// Typed answers are saved as a draft as the worker goes: on this device straight away (so closing the browser or losing signal loses
+// nothing), and on the server 1.5 s after typing stops or when the page is left, so another device or a colleague who picks the
+// session up gets them too. Shared by Get ready, the session and Check and sign. The draft goes when the note is signed or the session closed.
+const localDraft = (id) => { try { return JSON.parse(localStorage.getItem(`sess-${id}`) || "{}"); } catch { return {}; } };
+const dropDraft = (id) => { localStorage.removeItem(`sess-${id}`); delete unsent[id]; };
+const unsent = {}; // id -> draft waiting to reach the server
+let sendTimer, retryTimer, shown = { state: "", at: 0 };
+function draftStatus(state = shown.state, at = shown.at) {
+  shown = { state, at };
+  const el = document.getElementById("draft-status");
+  if (!el) return;
+  el.textContent = { saving: "Saving…", offline: "Not saved yet — no signal. Kept on this device.", device: "Saved on this device", signin: "Not saved yet — sign in again. Kept on this device.", saved: Date.now() - at < 10e3 ? "Saved" : `Draft saved ${ago(at)}` }[state] ?? "";
+  el.dataset.state = state;
+}
+setInterval(() => draftStatus(), 30e3);
+// leaving: keepalive lets the request finish after the page has gone.
+async function sendDrafts(leaving = false) {
+  clearTimeout(sendTimer);
+  for (const [id, d] of Object.entries(unsent)) {
+    const at = d._at, body = JSON.stringify({ id, at, where: d._where, data: d });
+    try {
+      const res = await fetch("/api/typing", { method: "POST", headers: { "content-type": "application/json" }, body, keepalive: leaving && body.length < 6e4 });
+      if (unsent[id]?._at === at) delete unsent[id];
+      if (res.status === 409) { draftStatus("device"); continue; }
+      if (res.status === 401) { unsent[id] ??= d; draftStatus("signin"); continue; } // signed out (e.g. the server restarted): sent after signing in again // no open session yet (Get ready) or closed: this device's copy stays
+      if (!res.ok) throw new Error(res.status);
+      draftStatus("saved", at);
+    } catch {
+      unsent[id] ??= d;
+      if (!leaving) { draftStatus("offline"); clearTimeout(retryTimer); retryTimer = setTimeout(sendDrafts, 15e3); }
+    }
+  }
+}
+addEventListener("online", () => sendDrafts());
+addEventListener("pagehide", () => sendDrafts(true));
+document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" && sendDrafts(true));
+// Before a session page draws: use whichever copy, this device's or the server's, was typed last. A copy left from a session
+// that has since closed (signed or cancelled on another device) is dropped. No signal: this device's copy is used.
+async function pullDraft(r) {
+  let local = localDraft(r.id);
+  if (local._sess && local._sess !== r.session?.startedAt) { dropDraft(r.id); local = {}; }
+  if (!r.session) return;
+  let server = null;
+  try { ({ draft: server } = await api("/api/typing/load", { id: r.id })); } catch { return draftStatus("offline"); }
+  const pick = pickDraft(local, server);
+  if (pick.use === "server") localStorage.setItem(`sess-${r.id}`, JSON.stringify(pick.data));
+  else if (pick.push && hasTyping(local)) { unsent[r.id] = { ...local, _sess: r.session.startedAt }; sendDrafts(); }
+  draftStatus(server || pick.push ? "saved" : "", server ? Date.parse(server.at) : 0);
+}
+// sessionStart: the open session's start stamp (none on Get ready before the session starts).
+function keep(id, sessionStart) {
+  const k = `sess-${id}`, saved = localDraft(id);
+  const fill = (data) => app.querySelectorAll("input:not([type=file]), textarea, select").forEach((el) => {
+    const key = el.name || el.id, v = data[key];
+    if (!key || v == null || key === "ok" || el === document.activeElement) return; // "I have read this note" is always ticked afresh
     if (el.type === "radio") el.checked = v === el.value;
     else if (el.type === "checkbox") el.checked = v.includes(el.value);
     else el.value = v;
   });
-  saved.store = () => sessionStorage.setItem(k, JSON.stringify(saved));
+  fill(saved);
+  // Another tab of this browser typed in the same session: take its typing, so this tab cannot overwrite it with an older copy.
+  window.onstorage = (e) => {
+    if (e.key !== k || !e.newValue) return;
+    const fresh = JSON.parse(e.newValue);
+    Object.assign(saved, fresh);
+    fill(fresh);
+    unsent[id] = saved; // in case that tab was closed before it could send it (the server ignores a copy it already has)
+    clearTimeout(sendTimer);
+    sendTimer = setTimeout(sendDrafts, 1500);
+  };
+  saved.store = () => {
+    Object.assign(saved, { _at: Date.now(), _where: location.hash, _sess: sessionStart || saved._sess });
+    localStorage.setItem(k, JSON.stringify(saved));
+    unsent[id] = saved;
+    draftStatus("saving");
+    clearTimeout(sendTimer);
+    sendTimer = setTimeout(sendDrafts, 1500);
+  };
   app.oninput = app.onchange = (e) => {
     const el = e.target, key = el.name || el.id;
-    if (!key || el.type === "file") return;
+    if (!key || el.type === "file" || key === "ok") return;
     saved[key] = el.type === "checkbox" ? [...app.querySelectorAll(`[name="${key}"]:checked`)].map((x) => x.value) : el.value;
     saved.store();
   };
+  app.querySelector(".flow-prog")?.insertAdjacentHTML("afterend", `<div class="draft-status muted" id="draft-status" role="status"></div>`);
+  if (sessionStart && !saved._sess && hasTyping(saved)) saved.store(); // ticked on Get ready before the session started: send it now
+  else draftStatus();
   return saved;
 }
+// "Draft in progress — continue": for Today and the resident page. Where they left off, when it was last saved.
+const draftHref = (r) => (/^#\/(prep|session|check)\/[\w-]+(\/[\w-]+)?$/.test(r.typingSaved?.where ?? "") && r.typingSaved.where.split("/")[2] === r.id ? r.typingSaved.where : r.draft ? `#/check/${r.id}` : `#/session/${r.id}`);
+const draftCard = (r) => (!r.session || r.archived ? "" : `<div class="card draft-card"><div class="row between"><div><b>${r.typingSaved ? "Draft in progress" : "Session started, nothing saved yet"}</b>
+  <div class="muted">${r.typingSaved ? `Last saved ${esc(ago(r.typingSaved.at))} by ${esc(r.typingSaved.by)}` : `Started ${esc(at(r.session.startedAt))}${r.session.worker ? ` by ${esc(r.session.worker)}` : ""}`}. Not a note until it is signed.</div></div>${btn(draftHref(r), "Continue")}</div></div>`);
 const choice = (name, value, label, checked) => `<label class="check"><input type="radio" name="${name}" value="${esc(value)}"${checked ? " checked" : ""}><span>${esc(label)}</span></label>`;
 const tick = (name, value, checked) => `<label class="check"><input type="checkbox" name="${name}" value="${esc(value)}"${checked ? " checked" : ""}><span>${esc(value)}</span></label>`;
 const ADVICE = `<details class="card advice"><summary>Advice: what a good note looks like</summary>
@@ -827,16 +903,22 @@ function lateSession(r) {
     <label for="ls-why">Why is it late?</label><input id="ls-why" placeholder="e.g. Off sick on Thursday and Friday">
     <label for="ls-who">Your name</label><input id="ls-who" value="${esc(sess.worker || r.worker)}">
     <button class="btn">Save late entry</button></form>`;
+  const typed = localDraft(r.id), useIt = hasTyping(typed) && lateText(typed, r.prep?.questions ?? []);
+  if (useIt) {
+    app.querySelector("#ls").insertAdjacentHTML("afterbegin", `<div class="card soft-ask"><div><b>There is a draft from this session</b> <span class="muted">(last typed ${esc(ago(typed._at))})</span></div><div class="muted">Put it in the box below, then check every line and change anything you are not sure of.</div><button type="button" class="btn ghost sm" id="ls-use">Use this draft for the LATE ENTRY</button></div>`);
+    app.querySelector("#ls-use").onclick = () => { app.querySelector("#ls-text").value = useIt; app.querySelector("#ls-text").focus(); };
+  }
   app.querySelector("#ls").onsubmit = async (e) => {
     e.preventDefault();
     const v = (q) => app.querySelector(q).value;
-    try { await api("/api/late-session", { id: r.id, text: v("#ls-text"), reason: v("#ls-why"), author: v("#ls-who") }); sessionStorage.removeItem(`sess-${r.id}`); location.hash = `#/residents/${r.id}/sessions`; } catch (err) { fail(err); }
+    try { await api("/api/late-session", { id: r.id, text: v("#ls-text"), reason: v("#ls-why"), author: v("#ls-who") }); dropDraft(r.id); location.hash = `#/residents/${r.id}/sessions`; } catch (err) { fail(err); }
   };
 }
 
 async function session(id, step = "q") {
   await load();
   let r = find(id);
+  await pullDraft(r);
   const p = r.prep;
   if (r.session && !canWriteNote(r.session.startedAt)) return lateSession(r);
   if (!p) return (location.hash = `#/prep/${id}`);
@@ -852,7 +934,7 @@ async function session(id, step = "q") {
   const lastLoc = r.notes.filter((n) => n.location).at(-1)?.location ?? "";
   app.innerHTML = `${flowBar(2, `#/prep/${id}`, id)}
   <section data-step="q" class="stack calm"><h1>Questions</h1><div class="muted">${esc(p.plannedOutcome)}</div>
-  ${sess.worker && sess.worker !== user().name ? `<div class="card warn"><div class="label">Picking up</div><div>${esc(sess.worker)} started this session ${esc(at(sess.startedAt))}. Anything they typed stays on their device, so ask them, or write only what you know. The note goes under the name you give at the end.</div></div>` : ""}
+  ${sess.worker && sess.worker !== user().name ? `<div class="card warn"><div class="label">Picking up</div><div>${esc(sess.worker)} started this session ${esc(at(sess.startedAt))}. Anything they typed was saved as a draft and is filled in below: check it with them if you can, and write only what you know. The note goes under the name you give at the end.</div></div>` : ""}
   <div class="card tip">${icon("info", 18)} <span><b>Talk instead of typing:</b> tap the microphone on your phone's keyboard and speak. A few words is enough; Elaborate turns them into full sentences later.</span></div>
   ${p.questions.map((q, i) => `<div class="card"><label for="q${i}">${i + 1}. ${esc(q.text)}</label><textarea id="q${i}" rows="4" class="big" placeholder="Short notes. Put ${esc(first)}'s exact words in quotes."></textarea>${elBtn(`q${i}`, "answer", q.text)}</div>`).join("")}
   <div class="cta"><button type="button" class="btn ghost" data-el-all="q">Elaborate all</button><a class="btn" href="#/session/${id}/write">Next: write it up</a></div></section>
@@ -918,7 +1000,7 @@ async function session(id, step = "q") {
       <label for="c-why">Why cancel it?</label><input id="c-why" placeholder="e.g. Opened the wrong resident">
       <label for="c-who">Your name</label><input id="c-who" value="${esc(user().name || r.worker)}">
       <button class="btn ghost">Cancel this session</button></form></details>`;
-  const saved = keep(id), v = (s) => app.querySelector(s).value.trim(), $ = (s) => app.querySelector(s);
+  const saved = keep(id, sess.startedAt), v = (s) => app.querySelector(s).value.trim(), $ = (s) => app.querySelector(s);
   const ticked = (name) => [...app.querySelectorAll(`[name="${name}"]:checked`)].map((x) => x.value);
   const drawProof = () => {
     const files = saved.proofFiles ?? [];
@@ -1029,7 +1111,7 @@ async function session(id, step = "q") {
   $("#cancel-form").onsubmit = async (e) => {
     e.preventDefault();
     if (!v("#c-why") || !v("#c-who")) return alertInline("Give the reason and your name to cancel the session.");
-    try { await api("/api/cancel-session", { id, reason: v("#c-why"), by: v("#c-who") }); sessionStorage.removeItem(`sess-${id}`); app.oninput = app.onchange = null; toast("Session cancelled"); location.hash = `#/residents/${id}/sessions`; } catch (err) { fail(err); }
+    try { await api("/api/cancel-session", { id, reason: v("#c-why"), by: v("#c-who") }); dropDraft(id); app.oninput = app.onchange = null; toast("Session cancelled"); location.hash = `#/residents/${id}/sessions`; } catch (err) { fail(err); }
   };
   const drawSg = () => ($("#sg-more").hidden = ticked("sg")[0] !== "concern");
   app.querySelectorAll('[name="sg"]').forEach((x) => x.addEventListener("change", drawSg));
@@ -1095,6 +1177,7 @@ function stepper(view, steps, current) {
 async function check(id, step = "note") {
   await load();
   const r = find(id), d = r.draft;
+  await pullDraft(r);
   if (r.session && !canWriteNote(r.session.startedAt)) return lateSession(r);
   if (!d || !r.session) return (location.hash = `#/residents/${id}`);
   const { note, audit } = d, after = daysBetween(r.session.date, isoToday()), nsp = signProblem(d), waiting = d.suggested?.some((x) => x.status === "suggested");
@@ -1121,6 +1204,7 @@ async function check(id, step = "note") {
   stepper(`check/${id}`, { note: [4, "Check and sign", `#/session/${id}/write`] }, step);
   // After a fix: draw the page again in place (no reload), so the list, score and Approve button are up to date.
   const redraw = async () => { const y = scrollY; await check(id, "note"); scrollTo(0, y); };
+  keep(id, r.session.startedAt);
   noteFlags(app, r, residents, redraw);
   fixList(app.querySelector("#fix-host"), { r, d, flags: r.flags ?? [], post, esc, diff, reload: redraw });
   wirePickers(app);
@@ -1143,7 +1227,7 @@ async function check(id, step = "note") {
   btn.onclick = async () => {
     try {
       const { crmSummary, rms } = await api("/api/approve", { id, signedBy: sessionStorage.getItem("draftWorker") || user().name, tenantSig: tenantSig() });
-      sessionStorage.removeItem(`sess-${id}`);
+      dropDraft(id);
       app.dataset.view = "";
       app.innerHTML = `<div class="card done-card"><svg class="done-tick" width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" pathLength="1"/><path d="M7 12.5l3.2 3L17 9" pathLength="1"/></svg><h2 tabindex="-1">Note saved</h2><div class="muted">The next session's questions will be built from this note, for any worker.</div><div style="width:100%;text-align:left"><div class="label">Summary for the CRM</div><textarea id="crm" rows="6">${esc(crmSummary || "")}</textarea></div><div class="actions" style="width:100%"><button class="btn" id="copy">Copy summary</button><a class="btn ghost" href="#/residents/${id}/sessions">See all notes</a></div></div>${rmsCard(rms)}`;
       rmsWire(rms);
@@ -1203,6 +1287,7 @@ async function todayPage() {
       <div class="cta-inline">${btn(`#/welfare/${r.id}`, "Welfare call", true)}${r.prep ? btn(`#/session/${r.id}`, "Start session") : r.roadmap ? btn(`#/prep/${r.id}`, "Get ready") : btn(`#/roadmap/${r.id}`, "Build plan")}</div></div>`;
   };
   const due = list("today"), late = list("attention");
+  const open = residents.filter((r) => r.session && (u.role !== "worker" || (r.session.worker || r.worker) === u.name)); // unfinished sessions: their draft is waiting
   const byOthers = mine.flatMap((r) => sessions(r).filter((s) => s.worker && s.worker !== r.worker && s.worker !== u.name && daysBetween(s.date, today) <= 7).map((s) => ({ r, s })));
   // Audit tasks set for this person, across every resident: open first, then sent back.
   const tasks = residents.flatMap((r) => actionState(r).filter((a) => a.source === "audit" && a.status === "open" && a.owner === u.name).map((a) => ({ r, a }))).sort((x, y) => (x.a.due || "9").localeCompare(y.a.due || "9"));
@@ -1210,6 +1295,7 @@ async function todayPage() {
     <ul class="todo-list">${tasks.map(({ r, a }) => `<li class="todo-item${a.due && a.due < today ? " overdue" : ""}"><div class="todo-main"><b><a href="#/residents/${r.id}/actions">${esc(r.name)}: ${esc(a.text)}</a></b><div class="todo-meta">${a.due ? `${a.due < today ? `<span class="pill RED">Overdue</span> ` : ""}Due ${esc(nice(a.due))}` : "No due date"} · set by ${esc(a.by)}${a.message ? ` · “${esc(a.message)}”` : ""}${a.history.some((h) => h.status === "open") ? ` · <b class="warn-text">Sent back: ${esc(a.history.findLast((h) => h.status === "open").reason)}</b>` : ""}</div></div></li>`).join("")}</ul></section>` : "";
   app.innerHTML = `<div><h1>Today</h1><div class="muted">${esc(nice(today))}${u.role === "worker" ? ` · ${esc(u.name)}'s residents` : ""}</div></div>
   ${taskCard}
+  ${open.length ? `<h2>Drafts in progress <span class="count">${open.length}</span></h2>${open.map((r) => draftCard(r).replace("<b>", `<b>${esc(r.name)}: `)).join("")}` : ""}
   <h2>Due today <span class="count">${due.length}</span></h2>${due.map(card).join("") || `<div class="card empty"><div class="muted">Nobody's weekly visit falls due today.</div></div>`}
   <h2>Needs attention <span class="count">${late.length}</span></h2>${late.map(card).join("") || `<div class="card empty"><div class="muted">Nobody needs attention.</div></div>`}
   ${byOthers.length ? `<h2>Seen by someone else <span class="count">${byOthers.length}</span></h2>${byOthers.map(({ r, s }) => `<div class="card"><div><a href="#/visit/${r.id}/${s.id}"><b>Session by ${esc(s.worker)} on ${esc(nice(s.date))}</b></a> with ${esc(r.name)}</div><div class="muted">${esc(s.title)}</div>
@@ -1331,9 +1417,10 @@ async function route() {
   if (page === "person") return location.replace(`#/residents/${id}${tab ? `/${tab}` : ""}`);
   // Moving between steps of the same session page keeps what was typed.
   if ((page === "session" || page === "check") && app.dataset.view === `${page}/${id}` && app.stepTo) return app.stepTo(tab);
+  if (Object.keys(unsent).length) sendDrafts(); // leaving a session page: send what was typed now, not in 1.5 s
   app.dataset.view = "";
   app.classList.remove("is-archived");
-  app.oninput = app.onchange = null;
+  app.oninput = app.onchange = window.onstorage = null;
   const panel = document.getElementById("panel");
   panel.hidden = true;
   document.body.classList.remove("panel-open", "sheet-open", "drawer");

@@ -775,3 +775,8 @@ body.signed-out main#app{padding:0}
   .fc-tbl td { padding: 0; border: 0; }
   .fc-tbl td:nth-child(3) { grid-column: 1 / -1; }
 }
+
+/* Draft status under the session progress bar: Saving… / Saved / Not saved yet. */
+.draft-status{font-size:13px;min-height:1.3em;margin:4px 2px 0;text-align:right}
+.draft-status[data-state="offline"],.draft-status[data-state="signin"]{color:var(--amber-ink);font-weight:600}
+.draft-card{border-left:4px solid var(--brand)}
