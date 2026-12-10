@@ -15,7 +15,9 @@ import { audit as auditPage } from "/auditview.js";
 import { supportLog } from "/logview.js";
 import { dayAuditPage, daySummary, todayCard } from "/dayview.js";
 import { workersPage, workerPage } from "/workerview.js";
-import { liveFlags, noteFlags, visitFlags, flagRollup } from "/flags.js";
+import { liveFlags, noteFlags, visitFlags, flagRollup, diff } from "/flags.js";
+import { fixList } from "/fixlist.js";
+import { post } from "/aiui.js";
 import { oversight, wireOversight } from "/oversight.js";
 import { governancePage, rslRequestsCard } from "/rslview.js";
 import { askResident } from "/search.js";
@@ -1053,7 +1055,7 @@ async function session(id, step = "q") {
 const checklistCard = (d, id) => {
   if (!("safeguarding" in (d.input ?? {}))) return "";
   const list = complianceChecklist(d.input, agreedSteps(d)), gaps = list.filter((x) => !x.ok);
-  return `<details class="card checklist"${gaps.length ? " open" : ""}><summary><b>Compliance check</b> · ${gaps.length ? `${gaps.length} gap${gaps.length > 1 ? "s" : ""}` : "all there ✓"}</summary><ul>${list.map((x) => `<li class="${x.ok ? "ok" : "gap"}">${x.ok ? "✓" : "○"} ${esc(x.label)}${x.ok ? "" : ` <span class="muted">${esc(x.ask)}</span>${x.key === "next" ? "" : ` <a href="#/session/${id}/${x.step}">Add</a>`}`}</li>`).join("")}</ul></details>`;
+  return `<details class="card checklist"><summary><b>Full checklist</b> · ${gaps.length ? `${gaps.length} gap${gaps.length > 1 ? "s" : ""}` : "all there ✓"}</summary><ul>${list.map((x) => `<li class="${x.ok ? "ok" : "gap"}">${x.ok ? "✓" : "○"} ${esc(x.label)}${x.ok ? "" : ` <span class="muted">${esc(x.ask)}</span>${x.key === "next" ? "" : ` <a href="#/session/${id}/${x.step}">Add</a>`}`}</li>`).join("")}</ul></details>`;
 };
 const alertInline = (msg) => { app.querySelectorAll(".alert[role=alert]").forEach((x) => x.remove()); fail(new Error(msg)); window.scrollTo(0, 0); };
 
@@ -1087,23 +1089,17 @@ async function check(id, step = "note") {
   const r = find(id), d = r.draft;
   if (r.session && !canWriteNote(r.session.startedAt)) return lateSession(r);
   if (!d || !r.session) return (location.hash = `#/residents/${id}`);
-  const { note, audit } = d, after = daysBetween(r.session.date, isoToday()), nsp = signProblem(d), vague = vagueOutcome(d.input.outcome), fixes = audit.fixBeforeApproval.filter((f) => !(vague && /came out of it/i.test(f))), waiting = d.suggested?.some((x) => x.status === "suggested");
+  const { note, audit } = d, after = daysBetween(r.session.date, isoToday()), nsp = signProblem(d), waiting = d.suggested?.some((x) => x.status === "suggested");
   app.innerHTML = `${flowBar(4, `#/session/${id}/write`, id)}
   <section data-step="note" class="stack"><h1>Check and sign</h1>
   ${note.safeguardingFlag ? `<div class="alert" role="alert">Safeguarding: ${esc(note.safeguardingMessage)}</div>` : ""}
   <div class="muted">Session on ${esc(nice(r.session.date))} · ${after ? `<b class="warn-text">${writtenLabel(after)}</b>` : "Written on the day"}</div>
-  ${d.input.proof || d.input.proofFiles?.length ? "" : `<div class="card warn"><div class="label">Talk only</div><div>No proof yet, so this session counts as talk only. <a href="#/session/${id}/proof">Add proof</a> ${term("Talk only", "Why does it matter?")}</div></div>`}
+  <div id="fix-host"></div>
   ${checklistCard(d, id)}
-  ${nsp ? `<div class="card warn"><div class="label">Before you sign</div><div>${esc(nsp)}${waiting ? "" : ` <a href="#/session/${id}/next">Add it</a>`}</div></div>` : ""}
-  ${vague ? `<div class="card soft-ask"><div><b>What changed for ${esc(r.name.split(" ")[0])} because of this?</b></div><div class="muted">"${esc(d.input.outcome || "Nothing yet")}" is hard to check. Say the result, e.g. "Registered for the course; certificate by 31 Dec".</div><a href="#/session/${id}/result">Add what came out of it</a></div>` : ""}
-  ${audit.rag !== "RED" && !fixes.length ? `<div class="card ok-card"><div class="row">${icon("check", 28)}<div><b>${nsp ? "Note checked" : "Ready to sign"}</b><div class="muted">Checked against the audit: ${audit.total}/20.${nsp ? " Confirm the next steps, then sign." : ""}</div></div></div></div>`
-    : `<div class="card"><div class="row between"><div><div class="label">${audit.rag === "RED" ? "One thing to fix before signing" : "One thing to make it stronger"}</div><div>${esc(fixes[0] ?? "Check the note below.")}</div></div><span class="pill ${audit.rag}">${audit.total}/20</span></div>
-    ${fixes.length > 1 ? `<details><summary>${fixes.length - 1} more</summary>${fixes.slice(1).map((f) => `<div>• ${esc(f)}</div>`).join("")}</details>` : ""}</div>`}
   <div class="card"><div class="muted shape-status" role="status">Shaping your note…</div><div class="key"><span class="w">From what you did</span><span class="r">From ${esc(r.name.split(" ")[0])}'s answers</span><span class="b">Both</span></div>
     ${note.sections.map((s, i) => `<div class="src ${s.source}" style="animation:up .35s ${150 + i * 160}ms ease-out both"><div class="label">${esc(s.heading)}</div>${esc(s.text)}</div>`).join("")}
     <div class="src plan"><div class="label">Next step</div>${agreedSteps(d).map((x) => `<div>${esc(x.text)} · ${x.due ? esc(nice(x.due)) : "<b>no date</b>"} · ${esc(x.who) || "<b>who?</b>"}</div>`).join("") || "<b>None agreed</b>"}</div>
     <div class="muted">AI-assisted, written from the worker's answers.</div></div>
-  ${suggestCard(d, r)}
   ${note.questionsBeforeApproval.length ? `<div class="card"><div class="label">Questions before you approve</div>${note.questionsBeforeApproval.map((q) => `<div>• ${esc(q)}</div>`).join("")}<a href="#/session/${id}">Go back and add answers</a></div>` : ""}
   ${ADVICE}
   <h2 class="sign-h">Sign</h2>
@@ -1113,11 +1109,13 @@ async function check(id, step = "note") {
     <div class="row"><button type="button" class="btn ghost sm" id="sig-clear">Clear</button><input id="sig-name" aria-label="Name of the person signing" placeholder="Name (if not ${esc(r.name)})"></div>
     <details><summary>${esc(first(r))} did not sign</summary><label for="sig-why">Why not?</label><input id="sig-why" placeholder="e.g. Did not want to sign today"></details></div>
   <div class="card"><label class="check"><input type="checkbox" id="ok"><span>I have read this note and the summary. They are accurate and only say what happened.</span></label></div>
-  <div class="cta">${waiting ? `<button type="button" class="btn ghost" id="to-sug">Show the suggestions</button>` : ""}${audit.rag === "RED" || (nsp && !waiting) ? `<a class="btn ghost" href="#/session/${id}/write">${audit.rag === "RED" ? "Go back and fix" : "Go back and add it"}</a>` : ""}<button class="btn" id="approve" disabled>${waiting ? "Accept or remove the suggestions first" : audit.rag === "RED" ? "RED notes cannot be approved" : nsp ? "Sort the point above first" : "Approve and sign"}</button></div></section>`;
+  <div class="cta">${audit.rag === "RED" || nsp ? `<button type="button" class="btn ghost" id="to-sug">Show what needs fixing</button>` : ""}<button class="btn" id="approve" disabled>${waiting ? "Accept or remove the suggested next steps first" : audit.rag === "RED" ? "RED notes cannot be approved" : nsp ? "Fix the list at the top first" : "Approve and sign"}</button></div></section>`;
   stepper(`check/${id}`, { note: [4, "Check and sign", `#/session/${id}/write`] }, step);
-  noteFlags(app, r, residents, () => check(id, "note"));
+  // After a fix: draw the page again in place (no reload), so the list, score and Approve button are up to date.
+  const redraw = async () => { const y = scrollY; await check(id, "note"); scrollTo(0, y); };
+  noteFlags(app, r, residents, redraw);
+  fixList(app.querySelector("#fix-host"), { r, d, flags: r.flags ?? [], post, esc, diff, reload: redraw });
   wirePickers(app);
-  suggestWire(id, () => check(id, "note"));
   const status = app.querySelector(".shape-status");
   setTimeout(() => (status.textContent = "Note ready to check"), calm.matches ? 0 : 500 + note.sections.length * 160);
   // Signature pad: plain canvas + pointer events, so a finger works on phones. Saved as a PNG with the note.
@@ -1131,7 +1129,7 @@ async function check(id, step = "note") {
   app.querySelector("#sig-clear").onclick = () => { pen.clearRect(0, 0, pad.width, pad.height); inked = false; };
   const tenantSig = () => ({ image: inked ? pad.toDataURL("image/png") : "", name: app.querySelector("#sig-name").value.trim(), reason: app.querySelector("#sig-why").value.trim() });
   const toSug = app.querySelector("#to-sug");
-  if (toSug) toSug.onclick = () => { const c = app.querySelector(".suggest"); c.scrollIntoView({ block: "start" }); c.querySelector("input")?.focus({ preventScroll: true }); };
+  if (toSug) toSug.onclick = () => { const c = app.querySelector("#fixes"); c.scrollIntoView({ block: "start" }); c.querySelector(".fix-row.must input, .fix-row.must textarea, .fix-row.must .btn")?.focus({ preventScroll: true }); };
   const ok = app.querySelector("#ok"), btn = app.querySelector("#approve");
   ok.onchange = () => (btn.disabled = !ok.checked || audit.rag === "RED" || !!nsp);
   btn.onclick = async () => {
@@ -1149,26 +1147,6 @@ async function check(id, step = "note") {
       };
     } catch (e) { fail(e); }
   };
-}
-
-// Outcome that cannot be checked: empty, or only says talk happened or might help.
-const vagueOutcome = (t = "") => !String(t).trim() || /\b(discuss(ed)?|explain(ed)?|encourag(ed|e)|could (help|improve)|might|talked|advised|signposted)\b/i.test(t) && !/\d/.test(t);
-// AI-suggested next steps on the check page: each one is accepted (with edits) or removed. Nothing is saved until accepted.
-const WHO_KIND = { worker: "Worker", resident: "Resident", agency: "Agency" };
-const suggestCard = (d, r) => (!d.suggested?.length ? "" : `<div class="card suggest"><div class="row between"><h2>Suggested next steps</h2><span class="pill AMBER">AI: check each one</span></div>
-  <div class="muted">From what you typed this session only. Change anything that is not right, then accept or remove it.</div>
-  ${d.suggested.map((x, i) => x.status === "removed" ? "" : `<div class="sug ${x.status}" data-i="${i}">
-    <label for="sg-t${i}">${esc(WHO_KIND[x.whoKind] ?? "Next step")}</label><input id="sg-t${i}" value="${esc(x.text)}"${x.status === "accepted" ? " disabled" : ""}>
-    <div class="grid"><div>${x.status === "accepted" ? `<div class="label">Date</div><div>${esc(dayWords(x.due))}</div><input type="hidden" id="sg-d${i}" value="${esc(x.due)}">`
-      : `${x.dateSuggested ? `<b class="warn-text">Suggested date — confirm</b>` : ""}${dateField({ id: `sg-d${i}`, label: "Date", value: x.due, chips: stepChips(r, r.session?.date ?? isoToday()), other: "Pick a date…", rule: notPast, marks: calMarks(r) })}`}</div>
-      <div><label for="sg-w${i}">Who does it</label><input id="sg-w${i}" value="${esc(x.who)}"${x.status === "accepted" ? " disabled" : ""}></div></div>
-    <div class="muted">Because: "${esc(x.basis)}"</div>
-    ${x.status === "accepted" ? `<div class="good">${icon("check", 18)} Accepted</div>` : `<div class="actions"><button class="btn" type="button" data-sg="accept">Accept</button><button class="btn ghost" type="button" data-sg="remove">Remove</button></div>`}</div>`).join("")}</div>`);
-function suggestWire(id, redraw) {
-  app.querySelectorAll("[data-sg]").forEach((b) => (b.onclick = async () => {
-    const i = +b.closest("[data-i]").dataset.i, v = (k) => app.querySelector(`#sg-${k}${i}`).value.trim();
-    try { await api("/api/suggested", { id, i, action: b.dataset.sg, text: v("t"), due: v("d"), who: v("w"), dateConfirmed: true }); await load(); redraw(); } catch (e) { alertInline(e.message); }
-  }));
 }
 
 // ---------- Support audit (whole file, printable): see auditview.js ----------

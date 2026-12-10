@@ -47,16 +47,13 @@ export function noteFlags(app, r, residents, reload) {
     const spans = open.filter((f) => f.text).flatMap((f) => { const i = text.toLowerCase().indexOf(f.text.toLowerCase()); return i < 0 ? [] : [{ start: i, end: i + f.text.length, cls: `fl t-${f.type}`, title: f.reason, id: f.id }]; });
     el.innerHTML = `${label.outerHTML}${marked(text, spans)}`;
   }
-  card.insertAdjacentHTML("afterend", `<div class="card" id="fl-list"><div class="row between"><h2>Flags <span class="count">${open.length}</span></h2><span class="muted">Select words in the note to flag them yourself.</span></div>
-    ${open.map((f) => chip(f, `<span class="fl-act">${canFlag() ? `<button class="btn ghost sm" data-fix="${f.id}">Fix with AI</button><button class="btn ghost sm" data-resolve="${f.id}">Resolve</button>` : ""}</span>`)).join("") || '<div class="muted">No flags. Read it through anyway.</div>'}</div>
-    <div id="ask-bar"></div>`);
-  const bar = askBar(app.querySelector("#ask-bar"), r, null, reload);
-  app.querySelector("#fl-list").onclick = async (e) => {
-    const fix = e.target.closest("[data-fix]"), res = e.target.closest("[data-resolve]");
-    if (fix) { const f = open.find((x) => x.id === fix.dataset.fix); bar.run(`Fix this flag: ${f.reason}`, f.text); }
-    if (res) { try { await post("/api/flags/resolve", { id: r.id, flagId: res.dataset.resolve }); reload(); } catch (err) { alert(err.message); } }
-  };
-  card.addEventListener("click", (e) => { const m = e.target.closest("mark[data-flag]"); if (m) app.querySelector(`[data-chip="${m.dataset.flag}"]`)?.scrollIntoView({ block: "center" }); });
+  // The flags themselves, with Fix with AI, are in "What needs fixing" at the top of the page (fixlist.js).
+  card.insertAdjacentHTML("afterend", `<div class="muted fl-hint">Select words in the note to flag them yourself.</div><div id="ask-bar"></div>`);
+  askBar(app.querySelector("#ask-bar"), r, null, reload);
+  card.addEventListener("click", (e) => {
+    const m = e.target.closest("mark[data-flag]"), row = m && app.querySelector(`[data-chip="${m.dataset.flag}"]`);
+    if (row) { row.hidden = false; row.scrollIntoView({ block: "center" }); }
+  });
   manualFlag(card, r, reload);
 }
 
@@ -120,7 +117,7 @@ function manualFlag(card, r, reload) {
 // ---------- Ask AI...: proposed changes, before/after per change, accept or reject each ----------
 const QUICK = { draft: ["Make this outcome-based", "Add the proof I uploaded", "Shorten for the CRM", "Fix the dates"], locked: ["Add the reference number I typed", "Clarify who was there", "Correct the date of the next step"] };
 // Show only what changed: shared start and end are dimmed.
-function diff(a, b) {
+export function diff(a, b) {
   let s = 0, e = 0;
   while (s < a.length && s < b.length && a[s] === b[s]) s++;
   while (e < a.length - s && e < b.length - s && a[a.length - 1 - e] === b[b.length - 1 - e]) e++;

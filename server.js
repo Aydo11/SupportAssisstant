@@ -555,14 +555,10 @@ BARRIERS: ${line(b.barriers) || "[NOT GIVEN]"}` : "";
     // Suggested next steps: only from this session's own words; dates the session did not give become "suggested date — confirm".
     const said = [b.summary, b.outcome, words, b.linked, ...(b.answers || []).map((a) => a.a), ...(b.actions || []).map((a) => a.text)].filter(Boolean).join("\n");
     const draft = { note, input: b, suggested: checkSuggestions(note.suggestedSteps.filter((x) => !(b.nextSteps || []).some((n) => String(n.text).trim().toLowerCase() === String(x.text).trim().toLowerCase())), { sources: said, nextSession: nextSessionDate(allNotes(r).filter((n) => n.contact !== "Missed").map((n) => n.date), sess.date) }) };
-    [draft.audit] = await Promise.all([ask("AUDIT", `${context(r)}\n\nDRAFT NOTE TO AUDIT:\n${JSON.stringify(note)}\nPROOF SAVED: ${[b.proof, ...(b.proofNames || [])].filter(Boolean).join("; ") || "none"}`), judge(r, draft)]);
-    const audit = draft.audit;
-    // Code check on the long RMS version: nothing the session and file do not contain. Any problem makes the draft RED.
-    const problems = rmsProblems(note.rmsDetails, { answers: [words, ...(b.answers || []).map((a) => a.a)], sources: `${input}\n${todayIso()}`,
+    // Code check on the long RMS version: nothing the session and file do not contain. Any problem makes the draft RED (see auditDraft).
+    draft.rmsProblems = rmsProblems(note.rmsDetails, { answers: [words, ...(b.answers || []).map((a) => a.a)], sources: `${input}\n${todayIso()}`,
       earlier: allNotes(r).map((n) => ({ text: n.rms?.details ?? n.text })) });
-    // How much the worker wrote, and how much after Elaborate, so an auditor can see both.
-    audit.wordCounts = wordCounts(b, note);
-    if (problems.length) { audit.rag = "RED"; audit.fixBeforeApproval.push(...problems); }
+    await Promise.all([auditDraft(r, draft), judge(r, draft)]);
     s.draft = draft;
     save();
     return s.draft;
@@ -774,7 +770,42 @@ const lean = ({ rows, scoreSum, prevSum, prevN, ...x }) => x;
 const rslLogs = (today) => ({ requests: requestState(store._rslRequests, store._rslReplies, today).reverse(), settingsLog: store._rslSettings ?? [] });
 const rslOnly = (me) => { if (me?.role !== "rsl") bad("Only the RSL can do this."); };
 
-const { judge } = aiRoutes({ routes, residents, store, state, save, allNotes, allProofs, context, bad, ask, todayIso });
+const { judge, refreshPattern } = aiRoutes({ routes, residents, store, state, save, allNotes, allProofs, context, bad, ask, todayIso });
+
+// The note check (score and RAG), run when the draft is written and again after each fix the worker accepts.
+const auditDraft = async (r, d) => {
+  const audit = await ask("AUDIT", `${context(r)}\n\nDRAFT NOTE TO AUDIT:\n${JSON.stringify(d.note)}\nPROOF SAVED: ${[d.input.proof, ...(d.input.proofNames || [])].filter(Boolean).join("; ") || "none"}`);
+  // How much the worker wrote, and how much after Elaborate, so an auditor can see both.
+  audit.wordCounts = wordCounts(d.input, d.note);
+  if (d.rmsProblems?.length) { audit.rag = "RED"; audit.fixBeforeApproval.push(...d.rmsProblems); }
+  return (d.audit = audit);
+};
+const applyEdit = routes["POST /api/edit/apply"];
+routes["POST /api/edit/apply"] = async (r, b, url, who) => {
+  const d = applyEdit(r, b, url, who);
+  if (b.accepted?.length) { await auditDraft(r, d); save(); }
+  return d;
+};
+// Fix list on Check and sign: a fact only the worker knows (what came out of it, the proof, something they did), in their own words.
+// No AI: the answer goes into the input and the matching part of the note, then the note is checked again.
+const ANSWER = { outcome: ["What came out of it", "replace"], proof: ["Proof", "replace"], did: ["What we did", "add"] };
+routes["POST /api/draft/answer"] = async (r, b) => {
+  const d = state(r.id).draft, [heading, how] = ANSWER[b.key] ?? [];
+  if (!d) bad("There is no draft note to change.");
+  if (!heading) bad("Unknown part of the note.");
+  const text = String(b.text ?? "").replace(/\s+/g, " ").trim().slice(0, 1000);
+  if (!text) bad("Type your answer first.");
+  const i = d.input, sec = d.note.sections.find((s) => s.heading.toLowerCase().startsWith(heading.toLowerCase()));
+  if (b.key === "did") i.summary = `${i.summary ?? ""} ${text}`.trim(); else i[b.key] = text;
+  const next = (old) => (how === "add" ? `${old} ${text}` : text);
+  if (sec) sec.text = next(sec.text); else d.note.sections.push({ heading, text, source: "worker" });
+  const line = new RegExp(`(${heading}: )([^\\n]*)`);
+  for (const k of ["crmSummary", "rmsDetails"]) d.note[k] = String(d.note[k] ?? "").replace(line, (_, h, old) => h + next(old));
+  refreshPattern(r, d);
+  await auditDraft(r, d);
+  save();
+  return d;
+};
 
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml" };
 
