@@ -6,7 +6,7 @@ import { renderShell, icon, user, setUser, ROLES, canAdd, theme, setTheme } from
 import { proofLine, proofForm, proofWire, readFile, fileBrowser } from "/files.js";
 import { audit as auditPage } from "/auditview.js";
 import { supportLog } from "/logview.js";
-import { dayAuditPage, daySummary, unsignedCard } from "/dayview.js";
+import { dayAuditPage, daySummary, todayCard } from "/dayview.js";
 import { liveFlags, noteFlags, visitFlags, flagRollup } from "/flags.js";
 import { askResident } from "/search.js";
 import { digestPage, aiLogPage } from "/digest.js";
@@ -573,7 +573,7 @@ async function todayPage() {
   <h2>Due today <span class="count">${due.length}</span></h2>${due.map(card).join("") || `<div class="card empty"><div class="muted">Nobody's weekly visit falls due today.</div></div>`}
   <h2>Overdue <span class="count">${late.length}</span></h2>${late.map(card).join("") || `<div class="card empty"><div class="muted">Nobody is overdue.</div></div>`}
   <div class="muted">No appointment times yet: the list is worked out from each resident's last contact and agreed next steps.</div>`;
-  app.querySelector("h1").parentElement.insertAdjacentHTML("afterend", (await unsignedCard(api)) + (await daySummary(api)));
+  app.querySelector("h1").parentElement.insertAdjacentHTML("afterend", await todayCard(api));
 }
 
 // ---------- Settings: role and name for this prototype ----------

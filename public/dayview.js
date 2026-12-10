@@ -42,6 +42,8 @@ export async function dayAuditPage({ app, api, fail }, date) {
   const isToday = d.day === d.today;
   const head = `<div class="row between"><div><h1>${isToday ? "Today's audit" : "Day audit"}</h1><div class="muted">${esc(nice(d.day))} · checked in code, no AI · the day closes at ${esc(d.closeAt)}</div></div>
     <div class="row">${isToday ? "" : `<a class="btn ghost" href="#/dayaudit">Today</a>`}${sc === "team" && isToday ? `<button class="btn" id="run-now">Run and save now</button>` : ""}</div></div>`;
+  // Workers: no audit detail, just what is left (findings, trends and history are for managers and auditors).
+  if (sc === "own") { app.innerHTML = `<div class="day"><h1>Your day</h1>${d.live ? calm(d, u) : `<div class="muted">Your day list is shown for today only.</div>`}</div>`; return; }
   if (!shown) { app.innerHTML = `<div class="day">${head}<div class="card empty"><div class="muted">Nothing was saved for this day.</div></div></div>`; return; }
   const a = mineOnly(shown, u), c = counts(a.items), left = open(a);
   const banner = left ? `<div class="card banner ${shown.closed ? "RED" : "AMBER"}"><b>${left} still to sign.</b> ${shown.closed ? (isToday ? "The working day is over: anything not signed today will show as not done on the day tomorrow." : "Not signed by the end of the day.") : `Sign before ${esc(d.closeAt)} so it counts as done on the day.`}</div>`
@@ -79,11 +81,20 @@ export async function daySummary(api) {
     ${chips(counts(a.items))}<a href="#/dayaudit">Open today's audit</a></div>`;
 }
 
-// Today page: what is still not signed once the day has closed, and anything left from an earlier day.
-export async function unsignedCard(api) {
-  const u = user(), d = await api("/api/day"), a = mineOnly(d.live, u);
-  const late = [...a.unsignedAfterClose.filter((x) => scope(u) !== "own" || x.worker === u.name).map((x) => ({ ...x, when: "today" })), ...a.carried.map((x) => ({ ...x, when: `started ${x.date}, not done on the day` }))];
-  if (!late.length) return "";
-  return `<div class="card banner RED"><h2>Not signed</h2><div class="muted">The working day ended at ${esc(d.closeAt)}. Sign these now; the audit records them as not done on the day.</div>
-    ${late.map((x) => `<div><a href="#/check/${x.id}">${esc(x.resident)}</a> · ${esc(x.worker)} · ${esc(x.when)}</div>`).join("")}</div>`;
+// The worker's view of the daily audit: one calm card. "All done for today ✓", or one grouped list of what is left.
+// After the close time the same card is the one end-of-day reminder (never one per item). Sessions are audited at signing, so no extra steps.
+const plural = (k, one, many) => `${k} ${k === 1 ? one : many}`;
+const short = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+function calm(d, u) {
+  const a = mineOnly(d.live, u), team = scope(u) !== "own", left = a.items.filter((x) => !x.signed && x.status !== "missing");
+  const groups = [
+    [left.filter((x) => !x.rag), (k) => plural(k, "note to write up", "notes to write up")],
+    [left.filter((x) => x.rag && x.rag !== "RED"), (k) => plural(k, "note ready to sign", "notes ready to sign")],
+    [left.filter((x) => x.rag === "RED"), (k) => plural(k, "note needs a small fix before signing", "notes need a small fix before signing")],
+    [a.carried.map((x) => ({ ...x, from: short(x.date) })), (k) => plural(k, "note from an earlier day", "notes from earlier days")],
+  ].filter(([list]) => list.length);
+  if (!groups.length) return `<div class="card banner GREEN"><b>All done for today ✓</b></div>`;
+  return `<div class="card"><h2>${d.live.closed ? "Before you finish today" : "Still to do today"}</h2>
+    ${groups.map(([list, label]) => `<div><b>${label(list.length)}</b>${list.map((x) => `<div><a href="#/${x.rag ? "check" : "session"}/${x.id}">${esc(x.resident)}</a>${x.from ? ` <span class="muted">from ${esc(x.from)}</span>` : ""}${team ? ` <span class="muted">· ${esc(x.worker)}</span>` : ""}</div>`).join("")}</div>`).join("")}</div>`;
 }
+export async function todayCard(api) { return calm(await api("/api/day"), user()); }
