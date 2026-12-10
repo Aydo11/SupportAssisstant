@@ -12,6 +12,7 @@ import { digestPage, aiLogPage } from "/digest.js";
 import { highlight } from "/aiui.js";
 import { facts, pick, split, FILTERS, SORTS } from "/directory.js";
 import { stayLine, stayLength, plans } from "/stay.js";
+import { intakePage } from "/intake.js";
 const app = document.getElementById("app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const initials = (n) => n.split(" ").map((p) => p[0]).join("");
@@ -111,7 +112,7 @@ async function addResident(query = "") {
   const field = (id, label, attrs = "", hint = "") => `<div><label for="${id}">${label}</label>${hint ? `<div class="muted">${hint}</div>` : ""}<input id="${id}" name="${id}" ${attrs}></div>`;
   const area = (id, label, hint = "", rows = 3) => `<div><label for="${id}">${label}</label>${hint ? `<div class="muted">${hint}</div>` : ""}<textarea id="${id}" name="${id}" rows="${rows}"></textarea></div>`;
   app.innerHTML = `<a class="back" href="#/">${icon("back", 20)} Dashboard</a><h1>Add resident</h1>
-  <div class="alert">Fictional residents only. Do not enter real tenant details until the DPIA is signed off.</div>
+  <div class="alert">Fictional residents only. Do not enter real tenant details until the DPIA is signed off.</div><a href="#/add${pre ? `?prop=${encodeURIComponent(pre)}` : ""}">Have the signed forms? Start from them instead</a>
   <datalist id="workers">${opts(residents.map((r) => r.worker))}</datalist>
   <form id="add" class="stack" novalidate>
     <div class="card"><h2>Details</h2>
@@ -838,7 +839,7 @@ async function route() {
     const resident = page === "residents" && id && find(id);
     renderShell(residents, AREA[page] ?? "dashboard", resident ? id : page === "visit" || page === "evidence" ? id : "", isoToday());
     document.body.classList.toggle("in-flow", AREA[page] === "flow");
-    if (page === "add") await addResident(query);
+    if (page === "add") await (new URLSearchParams(query).has("manual") ? addResident(query) : intakePage(app, { api, esc, icon, toast, user, loadProps, occ, residents, query, today: isoToday() }));
     else if (page === "property") await propertyPage(id, tab);
     else if (page === "today") await todayPage();
     else if (page === "settings") await settingsPage();

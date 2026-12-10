@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { ask, MOCK } from "./ai.js";
 import { checkFile, ragFor, finalScores, auditPrompt } from "./audit.js";
 import { redactor } from "./redact.js";
@@ -13,6 +13,7 @@ import { checkForms } from "./assessment.js";
 import { closePlan } from "./public/stay.js";
 import { FOLDERS, withEvents } from "./public/filemeta.js";
 import { aiRoutes, NO_RESIDENT } from "./airoutes.js";
+import { checkUpload, prefill, checkRead, checkSave, fileForms } from "./intake.js";
 import { migrate, occupancy, checkRoom, propertyFrom, archive, unarchive, roomOf } from "./properties.js";
 
 const ROOT = fileURLToPath(new URL(".", import.meta.url));
@@ -40,6 +41,22 @@ const endDay = (r) => store[r.id]?.archived?.date ?? todayIso();
 const OPEN_WHEN_ARCHIVED = new Set(["/api/unarchive", "/api/audit", "/api/ask", "/api/supportlog"]);
 // Demo residents can arrive with plan history in residents.json; it seeds their state once.
 for (const r of residents) if ((r.roadmap || r.plans) && !store[r.id]) Object.assign(state(r.id), { roadmap: r.roadmap ?? null, plans: r.plans ?? [] });
+// Adds a resident into a free room of a property. The room cap is checked on the server, whichever way the resident is added.
+const createResident = (b) => {
+  const p = db.properties.find((x) => x.id === b.propertyId);
+  if (!p) bad("Pick a property.");
+  checkRoom(p, String(b.room ?? ""), current());
+  const r = newResident({ ...b, property: p.name }, residents.map((x) => x.id));
+  db.links[r.id] = p.id;
+  saveProps();
+  relink(r);
+  residents.push(r);
+  added.push(r);
+  writeFileSync(ADDED, JSON.stringify(added, null, 2));
+  return r;
+};
+// shortcut: forms waiting between "read" and "save" are held in memory for an hour; a restart loses them and the worker uploads again.
+const intakes = new Map();
 // Starting a new plan keeps the old one as a closed chapter, never overwritten.
 const archivePlan = (r) => {
   const s = state(r.id);
@@ -160,17 +177,41 @@ const routes = {
   },
   "POST /api/archive": (r, b) => { archive(state(r.id), r, b, todayIso()); save(); return { ok: true }; },
   "POST /api/unarchive": (r, b) => { unarchive(state(r.id), r, propOf(r), current(), b); save(); return { ok: true }; },
-  "POST /api/residents": (_, b) => {
-    const p = db.properties.find((x) => x.id === b.propertyId);
-    if (!p) bad("Pick a property.");
-    checkRoom(p, String(b.room ?? ""), current());
-    const r = newResident({ ...b, property: p.name }, residents.map((x) => x.id));
-    db.links[r.id] = p.id;
-    saveProps();
-    relink(r);
-    residents.push(r);
-    added.push(r);
-    writeFileSync(ADDED, JSON.stringify(added, null, 2));
+  "POST /api/residents": (_, b) => ({ id: createResident(b).id }),
+  // Add resident from the forms, step 2: the AI reads them and code checks them. The files wait here until the worker saves.
+  "POST /api/intake/read": async (_, b) => {
+    checkUpload(b.files);
+    for (const [k, v] of intakes) if (Date.now() - v.at > 36e5) intakes.delete(k);
+    const token = randomUUID(), files = b.files.map((f) => ({ kind: f.kind, name: String(f.name ?? "form").slice(-120), type: f.type, data: f.data }));
+    const intake = { at: Date.now(), files, read: null, checks: null };
+    intakes.set(token, intake);
+    try {
+      intake.read = await ask("READDOCS", `NEW RESIDENT: nothing on file yet. Take every detail from the forms.\nUploads: ${files.map((f) => `${f.kind} (${f.name})`).join(", ")}.`, files);
+      intake.checks = checkRead(intake.read, todayIso());
+      return { token, fields: prefill(intake.read), ...intake.checks, documents: intake.read.documents };
+    } catch (e) {
+      console.error(e);
+      return { token, error: "The AI could not read the forms. Fill in the details by hand: your files are kept and will be filed when you save." };
+    }
+  },
+  // Step 5: the worker has checked every field. Creates the resident (room cap applies), files the forms, records the move-in baseline.
+  "POST /api/intake/save": (_, b) => {
+    const intake = intakes.get(String(b.token ?? ""));
+    checkSave(intake);
+    const risks = Array.isArray(b.risks) ? b.risks : [], goals = (Array.isArray(b.goals) ? b.goals : []).map((g) => ({ text: String(g.text ?? "").trim().slice(0, 300), risk: String(g.risk ?? "").slice(0, 60) })).filter((g) => g.text);
+    for (const k of risks) {
+      if (!String(k.name ?? "").trim()) bad("Each risk needs a name.");
+      if (!Number.isInteger(Number(k.score)) || k.score === "" || k.score < 1 || k.score > 10) bad(`${k.name}: give a score from 1 to 10.`);
+    }
+    const r = createResident({ ...b, risks: risks.map((k) => `${String(k.name).trim()}: ${Number(k.score)}`).join("\n"), plan: goals.map((g) => g.text).join(" ").slice(0, 1000) });
+    const date = todayIso(), files = fileForms(join(ROOT, "data/uploads", r.id), intake.files, date);
+    const planDate = intake.read?.documents.find((d) => d.kind === "SD-9")?.date || date, s = state(r.id);
+    s.baseline = r.risks.map((k) => ({ ...k }));
+    s.assessments = [{ date, files, problems: intake.checks?.problems.length ?? 0, goals,
+      risks: risks.map((k) => ({ name: String(k.name).trim(), score: Number(k.score), plan: String(k.plan ?? "").trim() ? planDate : null, planText: String(k.plan ?? "").trim().slice(0, 300) })) }];
+    applyForms(r);
+    save();
+    intakes.delete(String(b.token));
     return { id: r.id };
   },
   // Upload signed SD-1 / SD-9 / SD-11 forms (PDF or photo). The AI reads them, code checks them, the worker confirms.
@@ -336,11 +377,11 @@ createServer(async (req, res) => {
       let body = {};
       if (req.method === "POST") {
         let raw = "";
-        for await (const chunk of req) { raw += chunk; if (raw.length > (url.pathname === "/api/forms" ? 42e6 : url.pathname === "/api/proofs" ? 14e6 : url.pathname === "/api/supportlog" ? 6e6 : 1e6)) return send(413, { error: "Too large" }); }
+        for await (const chunk of req) { raw += chunk; if (raw.length > (url.pathname === "/api/forms" || url.pathname === "/api/intake/read" ? 42e6 : url.pathname === "/api/proofs" ? 14e6 : url.pathname === "/api/supportlog" ? 6e6 : 1e6)) return send(413, { error: "Too large" }); }
         body = raw ? JSON.parse(raw) : {};
       }
       const resident = residents.find((r) => r.id === body.id);
-      if (req.method === "POST" && !resident && url.pathname !== "/api/residents" && url.pathname !== "/api/properties" && !NO_RESIDENT.has(url.pathname)) return send(404, { error: "Unknown resident" });
+      if (req.method === "POST" && !resident && !["/api/residents", "/api/properties", "/api/intake/read", "/api/intake/save"].includes(url.pathname) && !NO_RESIDENT.has(url.pathname)) return send(404, { error: "Unknown resident" });
       if (req.method === "POST" && resident && isArchived(resident) && !OPEN_WHEN_ARCHIVED.has(url.pathname)) return send(409, { error: `${resident.name} moved out on ${new Date(store[resident.id].archived.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}. Their file is read-only.` });
       return send(200, await handler(resident, body));
     }

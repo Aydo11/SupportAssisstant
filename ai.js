@@ -66,11 +66,14 @@ export const schemas = {
   }),
   READDOCS: z.object({
     personName: z.string(),
+    age: z.number().nullable(),
     moveIn: z.string(),
-    documents: z.array(z.object({ kind: z.string(), date: z.string(), signed: z.boolean(), concerns: z.array(z.string()) })),
-    risks: z.array(z.object({ name: z.string(), score: z.number().nullable(), plan: z.string() })),
-    goals: z.array(z.object({ text: z.string(), risk: z.string() })),
+    needs: z.string(),
+    documents: z.array(z.object({ kind: z.string(), personName: z.string(), date: z.string(), signed: z.boolean(), concerns: z.array(z.string()) })),
+    risks: z.array(z.object({ name: z.string(), score: z.number().nullable(), plan: z.string(), source: z.string() })),
+    goals: z.array(z.object({ text: z.string(), risk: z.string(), source: z.string() })),
     summary: z.string(),
+    sources: z.object({ personName: z.string(), age: z.string(), moveIn: z.string(), needs: z.string(), summary: z.string() }),
   }),
   // AI-first modes. Code checks every reply before anything is shown or saved (see public/aicore.js).
   FLAGS: z.object({ flags: z.array(z.object({ type: z.enum(["safeguarding", "compliance", "tip"]), quote: z.string(), reason: z.string() })) }),
@@ -100,6 +103,30 @@ export async function ask(mode, context, files = []) {
   if (res.stop_reason === "refusal") throw new Error("The assistant declined this request. Please check the input with your manager.");
   if (!res.parsed_output) throw new Error("The assistant's reply could not be read. Please try again.");
   return res.parsed_output;
+}
+
+// A new resident's forms, as the demo reads them: only the forms that were uploaded, and a SD-9 whose file name says "other" is someone else's.
+function mockIntake(ctx) {
+  const kinds = [...ctx.matchAll(/(SD-1|SD-9|SD-11) \(([^)]*)\)/g)].map(([, kind, file]) => ({ kind, file }));
+  const has = (k) => kinds.some((x) => x.kind === k), formDate = new Date(Date.now() - 2 * 864e5).toISOString().slice(0, 10);
+  return {
+    personName: "Casey Example", age: has("SD-1") ? 23 : null, moveIn: has("SD-1") ? formDate : "",
+    needs: has("SD-1") ? "Casey left care at 18 and has had two short tenancies end over rent arrears. Wants help with budgeting, to see a GP about low mood, and to get back into college." : "",
+    documents: kinds.map(({ kind, file }) => ({ kind, personName: kind === "SD-9" && /other|wrong/i.test(file) ? "Jordan Sample" : "Casey Example", date: formDate, signed: kind !== "SD-11", concerns: [] })),
+    risks: has("SD-9") ? [
+      { name: "Money and rent", score: 7, plan: "Weekly budget check with key worker; set up rent by direct debit.", source: "SD-9, p.2" },
+      { name: "Mental health", score: 6, plan: "", source: "SD-9, p.2" },
+      { name: "Education and training", score: 4, plan: "", source: "SD-9, p.3" },
+      { name: "Isolation", score: 3, plan: "", source: "SD-9, p.3" },
+    ] : [],
+    goals: has("SD-11") ? [
+      { text: "Pay rent on time every week for three months.", risk: "Money and rent", source: "SD-11, p.1" },
+      { text: "Register with a GP and keep the first appointment.", risk: "Mental health", source: "SD-11, p.1" },
+      { text: "Apply for a college course starting in September.", risk: "Education and training", source: "SD-11, p.2" },
+    ] : [],
+    summary: "[Mock] Casey, 23, has moved in after two tenancies ended over arrears. The plan focuses on rent, a GP and getting back into college.",
+    sources: { personName: kinds[0] ? `${kinds[0].kind}, p.1` : "", age: has("SD-1") ? "SD-1, p.1" : "", moveIn: has("SD-1") ? "SD-1, p.1" : "", needs: has("SD-1") ? "SD-1, p.1-2" : "", summary: kinds.map((x) => x.kind).join(" and ") },
+  };
 }
 
 // shortcut: canned replies so the app runs with no API key (MOCK_AI=1); demo only.
@@ -249,13 +276,15 @@ const mocks = {
   },
   // Mock pretends the new forms show each 5+ risk one point lower, with a plan.
   READDOCS: (ctx) => {
+    if (!/^ON FILE: /m.test(ctx)) return mockIntake(ctx);
     const r = JSON.parse(ctx.match(/^ON FILE: (.*)$/m)[1]);
     return {
-      personName: r.name, moveIn: r.moveIn,
-      documents: ["SD-1", "SD-9", "SD-11"].map((kind) => ({ kind, date: new Date().toISOString().slice(0, 10), signed: true, concerns: [] })),
-      risks: r.risks.map((k) => ({ name: k.name, score: k.score >= 5 ? k.score - 1 : k.score, plan: k.score >= 5 ? "[Mock] Plan agreed with the resident at review." : "" })),
-      goals: [{ text: "[Mock] Keep the tenancy: rent paid on time every week.", risk: r.risks[0]?.name ?? "" }, { text: "[Mock] Join a local group once a week.", risk: r.risks.at(-1)?.name ?? "" }],
+      personName: r.name, age: null, moveIn: r.moveIn, needs: "",
+      documents: ["SD-1", "SD-9", "SD-11"].map((kind) => ({ kind, personName: r.name, date: new Date().toISOString().slice(0, 10), signed: true, concerns: [] })),
+      risks: r.risks.map((k) => ({ name: k.name, score: k.score >= 5 ? k.score - 1 : k.score, plan: k.score >= 5 ? "[Mock] Plan agreed with the resident at review." : "", source: "SD-9, p.1" })),
+      goals: [{ text: "[Mock] Keep the tenancy: rent paid on time every week.", risk: r.risks[0]?.name ?? "", source: "SD-11, p.1" }, { text: "[Mock] Join a local group once a week.", risk: r.risks.at(-1)?.name ?? "", source: "SD-11, p.1" }],
       summary: "[Mock] Read from the uploaded forms.",
+      sources: { personName: "SD-1, p.1", age: "", moveIn: "SD-1, p.1", needs: "", summary: "SD-1" },
     };
   },
 };

@@ -479,3 +479,23 @@ html{scrollbar-gutter:stable}
 .dir-head .actions .btn{flex:0 0 auto}
 .sheet .actions .btn.wide{flex-basis:100%;order:3}
 @media (max-width:599px){.sheet{bottom:calc(64px + env(safe-area-inset-bottom))}.sheet-in{max-height:calc(100vh - var(--top) - 80px - env(safe-area-inset-bottom))}} /* the stop card sits above the phone tab bar, so its buttons stay reachable */
+
+/* ---------- Add resident from the forms (intake stepper) ---------- */
+.ik-head h1{margin:2px 0 8px}.ik-head h1:focus{outline:none}
+.ik-prog{height:6px;border-radius:3px;background:var(--line);overflow:hidden}.ik-prog i{display:block;height:100%;background:var(--brand);transform-origin:left;transition:transform .25s ease-out}
+.ik-slots{display:grid;gap:10px}
+.ik-slot{display:flex;align-items:center;gap:8px;justify-content:space-between;border:2px dashed var(--line);border-radius:12px;background:var(--card);padding:4px 12px 4px 4px}
+.ik-slot.done{border-style:solid;border-color:var(--green)}
+.ik-pick{display:flex;align-items:center;gap:12px;flex:1;min-height:56px;padding:8px;cursor:pointer;border-radius:10px;min-width:0}
+.ik-pick>span:last-of-type{min-width:0;overflow-wrap:anywhere}
+.ik-pick:focus-within{outline:2px solid var(--brand);outline-offset:2px}
+.ik-tick{flex:none;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;border:2px solid var(--line);color:var(--on-brand)}
+.ik-slot.done .ik-tick{background:var(--green);border-color:var(--green)}
+.ik-from{display:inline-block;margin:0 0 4px;font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--bg);color:var(--muted)}
+.ik-from.miss{color:var(--amber-ink);background:color-mix(in srgb,var(--amber) 18%,transparent)}
+.ik-row{border-top:1px solid var(--line);padding-top:10px;display:flex;flex-direction:column;gap:6px}
+.ik-row:first-child{border-top:0;padding-top:0}
+.ik-row>.link-btn{align-self:flex-start}
+.ik-risk{display:grid;grid-template-columns:1fr 90px;gap:8px}
+.ik-block{border-left:4px solid var(--red)}
+.ok-card{border-left:4px solid var(--green)}

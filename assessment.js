@@ -1,7 +1,10 @@
 // Checks on uploaded SD-1 / SD-9 / SD-11 forms, after the AI has read them. Plain code: it never guesses.
 const words = (s) => String(s ?? "").toLowerCase().replace(/[^a-z]+/g, " ").trim().split(" ").filter(Boolean);
 
-// x: what the AI read from the forms. r: the resident on file. Returns problems for the worker to fix.
+const sameName = (a, b) => { const [x, y] = [words(a), words(b)].sort((p, q) => p.length - q.length); return x.length > 0 && x.every((w) => y.includes(w)); };
+
+// x: what the AI read from the forms. r: the resident on file, or null for a new resident (nothing on file to compare).
+// Returns problems for the worker to fix.
 // "block" problems stop the forms being used (wrong person); "fix" problems go back to the worker.
 export function checkForms(x, r, today) {
   const problems = [];
@@ -9,8 +12,10 @@ export function checkForms(x, r, today) {
 
   const onForm = words(x.personName);
   if (!onForm.length) add("block", "No name found on the forms.");
-  else if (!words(r.name).every((w) => onForm.includes(w))) add("block", `The forms are for "${x.personName}", not ${r.name}. Check you uploaded the right person's forms.`);
-  if (x.moveIn && x.moveIn !== r.moveIn) add("fix", `The forms give move-in as ${x.moveIn}, but the file says ${r.moveIn}.`);
+  else if (r && !words(r.name).every((w) => onForm.includes(w))) add("block", `The forms are for "${x.personName}", not ${r.name}. Check you uploaded the right person's forms.`);
+  // Every form must be for the same person.
+  for (const d of x.documents) if (d.personName?.trim() && onForm.length && !sameName(d.personName, x.personName)) add("block", `The ${d.kind} is for "${d.personName}", but the other forms are for "${x.personName}". Remove or replace the wrong form.`);
+  if (r && x.moveIn && x.moveIn !== r.moveIn) add("fix", `The forms give move-in as ${x.moveIn}, but the file says ${r.moveIn}.`);
 
   for (const kind of ["SD-1", "SD-9", "SD-11"]) if (!x.documents.some((d) => d.kind === kind)) add("fix", `No ${kind} found in the upload.`);
   for (const d of x.documents) {
