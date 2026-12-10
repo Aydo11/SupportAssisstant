@@ -62,7 +62,7 @@ export function proofWire(root, r, after) {
       st.textContent = "Uploading…"; set(0.02);
       try {
         await send("/api/proofs", { id: r.id, noteId: $("#pf-note").value, risk: $("#pf-risk").value, by: $("#pf-by").value, folder: $("#pf-folder").value, name: f.name, type: f.type, data: await readFile(f) }, (p) => set(p * 0.95));
-        set(1); st.textContent = "✓ Uploaded"; st.dataset.done = 1; done++;
+        set(1); st.textContent = "Uploaded"; st.dataset.done = 1; done++;
       } catch (err) { failed++; row.classList.add("failed"); st.textContent = `Failed: ${err.message}`; }
     }
     if (done) document.dispatchEvent(new CustomEvent("toast", { detail: `Uploaded ${done} file${done > 1 ? "s" : ""}` }));

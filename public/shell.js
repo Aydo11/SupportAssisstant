@@ -38,6 +38,10 @@ const P = {
   warn: '<path d="m21.7 18-8-14a2 2 0 0 0-3.4 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3"/><path d="M12 9v4M12 17h.01"/>',
   slot: '<circle cx="12" cy="12" r="9" stroke-dasharray="3 3"/>',
   chevron: '<path d="m9 18 6-6-6-6"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4"/>',
+  moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+  device: '<rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>',
+  flag: '<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1zM4 22v-7"/>',
 };
 export const icon = (name, size = 22) => `<svg class="ico" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name]}</svg>`;
 
@@ -61,6 +65,18 @@ export const ROLES = {
 // shortcut: the role is picked in Settings and kept in this browser; real sign-in and permissions come with the roles stage.
 export const user = () => ({ role: "manager", name: "Jo Bloggs", ...JSON.parse(localStorage.getItem("user") || "{}") });
 export const setUser = (u) => localStorage.setItem("user", JSON.stringify(u));
+// Theme: "light", "dark" or "" (match the device). Remembered in this browser.
+export const theme = () => localStorage.getItem("theme") || "";
+export function setTheme(t) {
+  t ? localStorage.setItem("theme", t) : localStorage.removeItem("theme");
+  document.documentElement.dataset.theme = t || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  document.querySelector('meta[name="theme-color"]').content = getComputedStyle(document.documentElement).getPropertyValue("--rail").trim();
+}
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => !theme() && setTheme(""));
+// Printouts and PDFs are always light.
+let printTheme;
+addEventListener("beforeprint", () => { printTheme = document.documentElement.dataset.theme; document.documentElement.dataset.theme = "light"; });
+addEventListener("afterprint", () => (document.documentElement.dataset.theme = printTheme));
 export const canAdd = () => ["worker", "manager", "admin"].includes(user().role);
 
 const GROUPS = { today: "Due today", week: "This week", attention: "Needs attention" };
@@ -81,7 +97,7 @@ export function renderShell(residents, here, current, today) {
   const active = (k) => here === k;
   const railLink = (k) => `<a href="${ITEMS[k].href}" class="rail-i${active(k) ? " on" : ""}" aria-label="${ITEMS[k].label}${badge[k] ? `, ${badge[k]} need attention` : ""}" data-tip="${ITEMS[k].label}"${active(k) ? ' aria-current="page"' : ""}>${icon(k === "home" ? "today" : k)}${badge[k] ? `<b class="badge">${badge[k]}</b>` : ""}</a>`;
   document.querySelector(".rail").innerHTML = `<button class="rail-i drawer-btn" aria-label="Show residents list" data-tip="Residents list" aria-expanded="false">${icon("menu")}</button>
-    <a href="#/" class="rail-logo" aria-label="Support Assistant, home" data-tip="Support Assistant"><svg width="34" height="34" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="10" fill="#0b5f73"/><path d="M8 16.5l8-7 8 7" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M11 15v8h10v-8" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><circle cx="16" cy="19" r="1.8" fill="#e8a33d"/></svg></a>
+    <a href="#/" class="rail-logo" aria-label="Support Assistant, home" data-tip="Support Assistant"><svg width="34" height="34" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="10" style="fill:var(--brand)"/><path d="M8 16.5l8-7 8 7" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M11 15v8h10v-8" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><circle cx="16" cy="19" r="1.8" style="fill:var(--amber)"/></svg></a>
     <div class="rail-sep"></div>${role.rail.map(railLink).join("")}
     <div class="rail-end"><a href="#/settings" class="rail-i${active("settings") ? " on" : ""}" aria-label="Settings" data-tip="Settings">${icon("settings")}</a>
       <a href="#/settings" class="me" aria-label="${esc(u.name)}, ${role.label}" data-tip="${esc(u.name)} · ${role.label}"><span>${esc(initials(u.name))}</span><i>${esc(role.label.split(" ").map((w) => w[0]).join(""))}</i></a></div>`;
@@ -107,7 +123,7 @@ function drawSide(residents, current, today) {
     ${r.audit ? `<span class="dot ${r.audit.rag}" title="Audit ${RAG_WORD[r.audit.rag]}"><span class="sr">Audit ${RAG_WORD[r.audit.rag]}</span></span>` : ""}</a>`;
   side.innerHTML = `<div class="side-top"><label class="sr" for="side-q">Search residents</label><input id="side-q" type="search" placeholder="Search residents" value="${esc(sideQuery)}" autocomplete="off"></div>
     <div class="side-list">${["attention", "today", "week"].map((k) => `<details data-g="${k}"${sideOpen[k] || q ? " open" : ""}><summary><span>${GROUPS[k]}</span><span class="count">${by[k].length}</span></summary>${by[k].map(row).join("") || `<div class="side-empty">None</div>`}</details>`).join("")}</div>
-    ${canAdd() ? `<a class="btn ghost side-add" href="#/add">+ Add resident</a>` : ""}`;
+    ${canAdd() ? `<a class="btn ghost side-add" href="#/add">${icon("add", 20)} Add resident</a>` : ""}`;
   const input = side.querySelector("#side-q");
   input.oninput = () => { sideQuery = input.value; drawSide(residents, current, today); const i = document.querySelector("#side-q"); i.focus(); i.setSelectionRange(i.value.length, i.value.length); };
   side.querySelectorAll("details").forEach((d) => (d.ontoggle = () => { if (q) return; sideOpen[d.dataset.g] = d.open; localStorage.setItem("sideGroups", JSON.stringify(sideOpen)); }));
