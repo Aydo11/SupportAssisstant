@@ -28,14 +28,15 @@ export function parseCsv(text) {
 const COLUMNS = { "support date": "date", "support type": "type", mode: "mode", duration: "duration", "follow-up date": "followUp", attachments: "attachments", "created by": "createdBy", "created on": "createdOn", "full details": "details" };
 
 // "14/11/2026", "14/11/2026 09:30", "2026-11-14" or "2026-11-14T09:30" -> { date: "2026-11-14", at: "2026-11-14T09:30" }. UK day-first.
+const realDay = (d) => !Number.isNaN(Date.parse(d)) && new Date(d).toISOString().slice(0, 10) === d; // Date.parse lets 31/02 roll over into March
 export function parseDate(s) {
   const t = String(s ?? "").trim();
   let m = t.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{1,2}):(\d{2}))?/);
-  if (m) return { date: `${m[1]}-${m[2]}-${m[3]}`, at: `${m[1]}-${m[2]}-${m[3]}T${(m[4] ?? "12").padStart(2, "0")}:${m[5] ?? "00"}` };
+  if (m) return realDay(`${m[1]}-${m[2]}-${m[3]}`) ? { date: `${m[1]}-${m[2]}-${m[3]}`, at: `${m[1]}-${m[2]}-${m[3]}T${(m[4] ?? "12").padStart(2, "0")}:${m[5] ?? "00"}` } : null;
   m = t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4}|\d{2})(?:,?\s+(\d{1,2}):(\d{2}))?/);
   if (!m) return null;
   const y = m[3].length === 2 ? `20${m[3]}` : m[3], d = `${y}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
-  return Number.isNaN(Date.parse(d)) ? null : { date: d, at: `${d}T${(m[4] ?? "12").padStart(2, "0")}:${m[5] ?? "00"}` };
+  return !realDay(d) ? null : { date: d, at: `${d}T${(m[4] ?? "12").padStart(2, "0")}:${m[5] ?? "00"}` };
 }
 
 export function readLog(text) {

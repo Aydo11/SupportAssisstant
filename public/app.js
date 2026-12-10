@@ -5,7 +5,7 @@ import { renderJourney, journeyScale, stopsFor, EDIT_LABEL } from "/journey.js";
 import { PRESENTED, complianceChecklist, complianceGap, sessions, timeline, filterRows, alerts, openItems, workerStats, groupFor, OUTCOMES, canWriteNote, nextStepProblem, goalsOf, daysBetween, signProblem, agreedSteps, TIMING, writtenLabel, pastReminder, SESSION_RULES, wordCount, sessionDateProblem, nextSessionDate, addDays, dayWords, roundTo5, prefTimes, calendarFlags, whenWords, endTime, sinceContact, notSeenForAWeek, contactCounts } from "/timeline.js";
 import { dateField, timeField, lengthField, wirePickers } from "/datepick.js";
 import { CSV_COLUMNS } from "/exportlog.js";
-import { renderShell, icon, user, setUser, ROLES, canAdd, theme, setTheme, avatar, photoUrl, setStaffPhotos, staffPhotoUrl, canOpenPage } from "/shell.js";
+import { renderShell, icon, user, setUser, ROLES, canAdd, canEditProps, theme, setTheme, avatar, photoUrl, setStaffPhotos, staffPhotoUrl, canOpenPage } from "/shell.js";
 import { photoPicker } from "/photoui.js";
 import { proofLine, proofForm, proofWire, readFile, fileBrowser } from "/files.js";
 import { sortDrop } from "/sortdrop.js";
@@ -94,7 +94,7 @@ function playRings() {
     w.querySelector(".pill")?.animate([{ opacity: 0, transform: "scale(.6)" }, { opacity: 1, transform: "scale(1.08)", offset: 0.7 }, { opacity: 1, transform: "none" }], { duration: 280, delay: D - 120, easing: "ease-out", fill: "backwards" });
   });
 }
-function fail(e) { app.insertAdjacentHTML("afterbegin", `<div class="alert" role="alert">${esc(e.message)}</div>`); }
+function fail(e) { app.insertAdjacentHTML("afterbegin", `<div class="alert" role="alert">${esc(e.message)}</div>`); window.scrollTo(0, 0); } // the message goes at the top of the page, so show it (on a phone the form can be far below)
 
 const nice = (d) => new Date(d).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
 const first = (r) => r.name.split(" ")[0];
@@ -188,7 +188,7 @@ async function residentsPage(legacyProp, query = "") {
   const today = isoToday(), me = user().name, all = residents.map((r) => facts(r, today));
   const gone = archived.map((r) => facts(r, r.archived.date)), byName = Object.fromEntries(properties.map((x) => [x.name, x]));
   const props = [...new Set([...properties.map((x) => x.name), ...residents.map((r) => r.property)].filter(Boolean))].sort();
-  app.innerHTML = `<div class="dir-head"><div><h1>Residents</h1><div class="muted">${plural(residents.length, "resident")} · ${props.length} ${props.length === 1 ? "property" : "properties"}${archived.length ? ` · ${archived.length} archived` : ""}</div></div>${canAdd() ? `<div class="actions">${btn("#/property/new", "Add property", true)}${addBtn()}</div>` : ""}</div>
+  app.innerHTML = `<div class="dir-head"><div><h1>Residents</h1><div class="muted">${plural(residents.length, "resident")} · ${props.length} ${props.length === 1 ? "property" : "properties"}${archived.length ? ` · ${archived.length} archived` : ""}</div></div>${canAdd() ? `<div class="actions">${canEditProps() ? btn("#/property/new", "Add property", true) : ""}${addBtn()}</div>` : ""}</div>
   <div class="card dir-tools">
     <div class="dir-search">${icon("search", 18)}<label class="sr" for="q">Search residents</label><input id="q" type="search" placeholder="Search name, room, key worker or property" value="${esc(view.q)}" autocomplete="off" enterkeyhint="search"></div>
     <div class="dir-line"><span class="dir-label" id="l-show">Show</span><div class="chip-row" role="group" aria-labelledby="l-show" id="filters"></div></div>
@@ -259,12 +259,12 @@ async function residentsPage(legacyProp, query = "") {
 async function propertyPage(id, tab) {
   await Promise.all([load(), loadProps()]);
   const p = properties.find((x) => x.id === id);
-  if (id === "new" || (p && tab === "edit")) return propertyForm(p ?? null);
+  if (id === "new" || (p && tab === "edit")) return canEditProps() ? propertyForm(p ?? null) : (location.hash = p ? `#/property/${p.id}` : "#/residents");
   if (!p) return (location.hash = "#/residents");
   const gone = archived.filter((r) => r.propertyId === p.id);
   app.innerHTML = `<a class="back" href="#/residents">${icon("back", 20)} Residents</a>
   <div class="row between wrap"><div><h1>${esc(p.name)}</h1><div class="muted">${esc(address(p))}</div></div>
-    ${canAdd() ? `<div class="actions">${btn(`#/property/${p.id}/edit`, "Edit property", true)}${p.free.length ? btn(`#/add?prop=${p.id}`, "Add resident here") : ""}</div>` : ""}</div>
+    ${canAdd() ? `<div class="actions">${canEditProps() ? btn(`#/property/${p.id}/edit`, "Edit property", true) : ""}${p.free.length ? btn(`#/add?prop=${p.id}`, "Add resident here") : ""}</div>` : ""}</div>
   <div class="card"><div class="row between"><h2>Rooms</h2><span class="pill ${p.free.length ? "soft" : "AMBER"}">${occ(p)}</span></div><div class="muted">${esc(freeText(p))}</div>
     <div class="rooms">${p.rooms.map((room) => { const o = p.occupied.find((x) => x.room === room); return `<div class="room-row"><b>${esc(room)}</b>${o ? `<a href="#/residents/${esc(o.id)}">${esc(o.name)}</a>` : `<span class="muted">Free</span>`}</div>`; }).join("")}</div></div>
   <details class="card"${gone.length ? "" : " hidden"}><summary><h2>Archived (${gone.length})</h2></summary><div class="muted">Tenants who moved out. Their files are read-only.</div>${gone.map(archRow).join("")}</details>`;
@@ -1184,7 +1184,7 @@ async function dashboard() {
   const stat = (label, value, sub = "") => `<div class="card stat"><div class="muted">${label}</div><div class="big">${value}</div>${sub ? `<div class="muted">${esc(sub)}</div>` : ""}</div>`;
   app.innerHTML = `<div class="row between"><h1>Dashboard</h1>${addBtn()}</div>
   <div class="grid stats">${stat("Properties", properties.length)}${stat("Residents", d.residents)}${stat("Notes on file", d.notes)}${stat("No roadmap yet", d.noRoadmap.length)}${stat("Files audited RED", red)}</div>
-  <div class="card"><div class="row between"><h2>Properties</h2><div class="row">${canAdd() ? `<a href="#/property/new">Add property</a>` : ""}<a href="#/residents">See all residents</a></div></div><div class="scroll"><table class="tbl num"><tr><th>Property</th><th>Rooms</th><th>Free rooms</th><th>No contact for over 7 days</th><th>No roadmap</th><th>Audited RED</th></tr>
+  <div class="card"><div class="row between"><h2>Properties</h2><div class="row">${canEditProps() ? `<a href="#/property/new">Add property</a>` : ""}<a href="#/residents">See all residents</a></div></div><div class="scroll"><table class="tbl num"><tr><th>Property</th><th>Rooms</th><th>Free rooms</th><th>No contact for over 7 days</th><th>No roadmap</th><th>Audited RED</th></tr>
     ${[...properties].sort((a, b) => a.name.localeCompare(b.name)).map((p) => {
       const list = residents.filter((r) => r.property === p.name), n = (f) => list.filter(f).length, show = (x) => (x ? `<b class="bad">${x}</b>` : "0");
       return `<tr><td><a href="#/property/${esc(p.id)}">${esc(p.name)}</a></td><td>${occ(p)}</td><td class="text">${p.free.length ? esc(p.free.join(", ")) : "Full"}</td><td>${show(n((r) => notSeenForAWeek(r, today)))}</td><td>${show(n((r) => !r.roadmap))}</td><td>${show(n((r) => r.audit?.rag === "RED"))}</td></tr>`;
@@ -1192,7 +1192,7 @@ async function dashboard() {
   <div class="card"><h2>Note quality</h2><div class="muted">Notes written in the app are scored when they are signed. ${scored} of ${d.notes} notes are scored.</div>
     <div class="chips">${rag("GREEN", ` ${d.rag.GREEN}`)}${rag("AMBER", ` ${d.rag.AMBER}`)}${rag("RED", ` ${d.rag.RED}`)}</div>
     <div class="ragbar"><div style="width:${w(d.rag.GREEN)};background:var(--green)"></div><div style="width:${w(d.rag.AMBER)};background:var(--amber)"></div><div style="width:${w(d.rag.RED)};background:var(--red)"></div></div></div>
-  <div class="card"><h2>Recent notes</h2>${d.recent.length ? d.recent.map((n) => `<a class="line" href="#/residents/${n.id}/sessions"><div class="row between"><div><b>${esc(n.resident)}</b> · ${esc(nice(n.date))} · ${esc(n.worker)}</div>${rag(n.rag, n.score != null ? ` ${n.score}/20` : "")}</div><div class="muted clamp">${esc(n.text)}</div></a>`).join("") : `<div class="muted">No notes yet.</div>`}</div>`;
+  <div class="card"><h2>Recent notes</h2>${d.recent.length ? d.recent.map((n) => `<a class="line"${canOpenPage(user().role, "residents", n.id) ? ` href="#/residents/${n.id}/sessions"` : ""}><div class="row between"><div><b>${esc(n.resident)}</b> · ${esc(nice(n.date))} · ${esc(n.worker)}</div>${rag(n.rag, n.score != null ? ` ${n.score}/20` : "")}</div><div class="muted clamp">${esc(n.text)}</div></a>`).join("") : `<div class="muted">No notes yet.</div>`}</div>`;
   const role = user().role, over = oversight(residents, today, role);
   app.querySelector(".stats").insertAdjacentHTML("afterend", over || flagRollup(residents)); // the RSL keeps counts only
   app.querySelector(".stats").insertAdjacentHTML("afterend", await daySummary(api));
@@ -1314,6 +1314,7 @@ async function welfare(id) {
 
 // End-of-day reminder: sessions started without a signed note. After 48 hours only a late entry is possible.
 function reminders() {
+  if (!canAdd()) return; // auditors, agents and the RSL cannot sign notes
   const today = isoToday(), u = user();
   // Today's unsigned sessions wait until the end of the working day (TIMING.reminderAt); older ones always show.
   const list = residents.filter((r) => r.session && (u.role !== "worker" || !r.session.worker || r.session.worker === u.name) && (r.session.date !== today || pastReminder()));

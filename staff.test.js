@@ -27,3 +27,10 @@ test("a manager assigns tenants only within their team; an admin can assign anyo
   assert.throws(() => assignOp(staff, h, { worker: "Tom Hart" }, { role: "worker", name: "Jo Bloggs" }, "Mo Manager"), /admin or a manager/);
   assert.deepEqual(h.map((e) => `${e.from}>${e.worker}`), ["Jo Bloggs>Mo Manager", "Mo Manager>Tom Hart"]);
 });
+
+test("only a support worker or a manager can be a tenant's key worker", () => {
+  const { staff, log } = setup(), admin = { role: "admin", name: "Ann Admin" };
+  staffOp(staff, log, { name: "Rhona RSL", role: "rsl" }, "Ann Admin");
+  assert.throws(() => assignOp(staff, [], { worker: "Rhona RSL" }, admin, "Jo Bloggs"), /cannot be a key worker/);
+  assignOp(staff, [], { worker: "Mo Manager" }, admin, "Jo Bloggs");
+});
