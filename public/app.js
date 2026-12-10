@@ -17,7 +17,7 @@ import { supportLog } from "/logview.js";
 import { dayAuditPage, daySummary, todayCard } from "/dayview.js";
 import { workersPage, workerPage } from "/workerview.js";
 import { liveFlags, noteFlags, visitFlags, flagRollup } from "/flags.js";
-import { oversight, wireOversight } from "/oversight.js";
+import { oversight, wireOversight, itemsFor, itemRow } from "/oversight.js";
 import { governancePage, rslRequestsCard } from "/rslview.js";
 import { askResident } from "/search.js";
 import { digestPage, aiLogPage, accessLogPage } from "/digest.js";
@@ -1223,7 +1223,10 @@ async function todayPage() {
   const tasks = residents.flatMap((r) => actionState(r).filter((a) => a.source === "audit" && a.status === "open" && a.owner === u.name).map((a) => ({ r, a }))).sort((x, y) => (x.a.due || "9").localeCompare(y.a.due || "9"));
   const taskCard = tasks.length ? `<section class="card warn"><h2>Your audit tasks <span class="count">${tasks.length}</span></h2><div class="muted">Set by your manager from an audit. Open each one, do it, then press Mark done and say what you did.</div>
     <ul class="todo-list">${tasks.map(({ r, a }) => `<li class="todo-item${a.due && a.due < today ? " overdue" : ""}"><div class="todo-main"><b><a href="#/residents/${r.id}/actions">${esc(r.name)}: ${esc(a.text)}</a></b><div class="todo-meta">${a.due ? `${a.due < today ? `<span class="pill RED">Overdue</span> ` : ""}Due ${esc(nice(a.due))}` : "No due date"} · set by ${esc(a.by)}${a.message ? ` · “${esc(a.message)}”` : ""}${a.history.some((h) => h.status === "open") ? ` · <b class="warn-text">Sent back: ${esc(a.history.findLast((h) => h.status === "open").reason)}</b>` : ""}</div></div></li>`).join("")}</ul></section>` : "";
+  // Urgent items on the worker's own residents (the same list their manager sees on the dashboard).
+  const urgent = mine.flatMap((r) => itemsFor(r, today)).filter((x) => x.level === 0);
   app.innerHTML = `<div><h1>Today</h1><div class="muted">${esc(nice(today))}${u.role === "worker" ? ` · ${esc(u.name)}'s residents` : ""}</div></div>
+  ${urgent.length ? `<section class="card ov"><h2>Needs your attention <span class="count">${urgent.length}</span></h2><div class="ov-list">${urgent.map(itemRow).join("")}</div></section>` : ""}
   ${taskCard}
   <h2>Due today <span class="count">${due.length}</span></h2>${due.map(card).join("") || `<div class="card empty"><div class="muted">Nobody's weekly visit falls due today.</div></div>`}
   <h2>Needs attention <span class="count">${late.length}</span></h2>${late.map(card).join("") || `<div class="card empty"><div class="muted">Nobody needs attention.</div></div>`}

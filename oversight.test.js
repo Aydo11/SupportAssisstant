@@ -31,3 +31,12 @@ test("oversight: managers see it, workers and the RSL do not; names are escaped"
   const html = oversight([r], "2026-12-10", "manager");
   assert.match(html, /Needs your attention/); assert.match(html, /&lt;b&gt;X&lt;\/b&gt;/); assert.match(html, /Worker audit/);
 });
+
+test("itemsFor: a risk scored 5+ with no plan is Urgent; with a plan, or under 5, it is not", () => {
+  const r = { ...base, risks: [{ name: "Money", score: 7, plan: null }, { name: "Mental health", score: 6, plan: "2026-11-05" }, { name: "Isolation", score: 4, plan: null }] };
+  const noPlan = itemsFor(r, "2026-12-10").filter((x) => x.kind === "No risk plan");
+  assert.equal(noPlan.length, 1);
+  assert.equal(noPlan[0].level, 0);
+  assert.match(noPlan[0].text, /Money scored 7\/10/);
+  assert.equal(noPlan[0].href, "#/residents/t1/actions");
+});

@@ -2,6 +2,7 @@
 // each item linking straight into the right part of the tenant's file, plus one card per support worker.
 import { alerts, sinceContact, workerStats } from "./timeline.js";
 import { actionState } from "./todo.js";
+import { workerLabel } from "./staff.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
@@ -30,6 +31,8 @@ export function itemsFor(r, today) {
     else if (a.status === "open" && a.due && a.due < today) add(1, "Audit task overdue", `${a.text} (due ${a.due}, ${a.owner})`, file("actions"));
   }
   if (r.audit?.rag === "RED") add(0, "File audit RED", `${r.audit.total ?? "?"}/20${[r.audit.autoRed].flat().filter(Boolean).length ? `: ${[r.audit.autoRed].flat().filter(Boolean).join("; ")}` : ""}`, file("audit"));
+  // Staff rule: any SD-9 risk scored 5 or more needs a full risk management plan.
+  for (const k of (r.risks ?? []).filter((k) => k.score >= 5 && !k.plan)) add(0, "No risk plan", `${k.name} scored ${k.score}/10 with no risk management plan`, file("actions"));
   const since = sinceContact(r, today);
   if (since == null || since > 7) add(since == null || since > 14 ? 0 : 1, "No contact", since == null ? "No contact recorded yet" : `Last contact ${since} days ago`, file("sessions"));
   const by = r.session?.worker && r.session.worker !== r.worker ? ` by ${r.session.worker}` : "";
@@ -42,16 +45,18 @@ export function itemsFor(r, today) {
   return out;
 }
 
+// One item as a row linking into the file. Used here and on the worker's Today page.
+export const itemRow = (x) => `<a class="ov-row" href="${x.href}" data-level="${x.level}" data-worker="${esc(x.r.worker)}" data-prop="${esc(x.r.property)}">
+    <span class="pill ${LEVELS[x.level].pill}">${LEVELS[x.level].label}</span>
+    <span class="ov-main"><span><b>${esc(x.r.name)}</b> · ${esc(x.kind)}</span><span class="muted">${esc(x.text)}</span></span>
+    <span class="ov-who muted">${esc(workerLabel(x.r))} · ${esc(x.r.property)}</span><span class="ov-go" aria-hidden="true">Open file →</span></a>`;
+
 export function oversight(residents, today, role) {
   if (!["manager", "admin", "auditor"].includes(role)) return ""; // the managing agent gets figures, not a to-do list into files they cannot open
   const items = residents.flatMap((r) => itemsFor(r, today)).sort((a, b) => a.level - b.level || a.r.name.localeCompare(b.r.name));
   const workers = workerStats(residents, today);
   const props = [...new Set(residents.map((r) => r.property))].sort();
   const opt = (v, label = v) => `<option value="${esc(v)}">${esc(label)}</option>`;
-  const row = (x) => `<a class="ov-row" href="${x.href}" data-level="${x.level}" data-worker="${esc(x.r.worker)}" data-prop="${esc(x.r.property)}">
-    <span class="pill ${LEVELS[x.level].pill}">${LEVELS[x.level].label}</span>
-    <span class="ov-main"><span><b>${esc(x.r.name)}</b> · ${esc(x.kind)}</span><span class="muted">${esc(x.text)}</span></span>
-    <span class="ov-who muted">${esc(x.r.worker)} · ${esc(x.r.property)}</span><span class="ov-go" aria-hidden="true">Open file →</span></a>`;
   const card = (w) => {
     const mine = items.filter((x) => x.r.worker === w.worker), urgent = mine.filter((x) => !x.level).length;
     return `<div class="card ov-staff"><div class="row between"><b>${esc(w.worker)}</b>${urgent ? `<span class="pill RED">${urgent} urgent</span>` : mine.length ? `<span class="pill AMBER">${mine.length} to check</span>` : `<span class="pill GREEN">All clear</span>`}</div>
@@ -67,7 +72,7 @@ export function oversight(residents, today, role) {
     <div class="ov-filters"><div class="chips" role="group" aria-label="Urgency">${LEVELS.map((l, i) => `<button class="chip" data-lvl="${i}" aria-pressed="true">${l.label} <b>${count(i)}</b></button>`).join("")}</div>
       <label>Worker <select data-f="worker"><option value="">Everyone</option>${workers.map((w) => opt(w.worker)).join("")}</select></label>
       <label>Property <select data-f="prop"><option value="">All</option>${props.map((p) => opt(p)).join("")}</select></label></div>
-    <div class="ov-list">${items.map(row).join("") || `<div class="banner GREEN">Nothing needs your attention right now ✓</div>`}</div>
+    <div class="ov-list">${items.map(itemRow).join("") || `<div class="banner GREEN">Nothing needs your attention right now ✓</div>`}</div>
     <div class="muted ov-none" hidden>Nothing matches these filters.</div></div>
     <h2>Support staff</h2><div class="ov-cards">${workers.map(card).join("")}</div></section>`;
 }
