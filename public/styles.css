@@ -716,3 +716,9 @@ img.avatar{object-fit:cover;padding:0;border:1px solid var(--line)}
 .sort-drop .drop{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;padding:24px;border:2px dashed var(--line);border-radius:12px;cursor:pointer}
 .sort-drop .drop.over{border-color:var(--brand,#1f8a70);background:var(--raised)}
 .sort-tbl select,.sort-tbl input{width:100%;min-width:120px}
+.handout{font-size:1.15rem;line-height:1.6;padding:16px;border:1px solid var(--line);border-radius:10px;margin:10px 0;background:var(--raised)}
+.handout h3{font-size:1.4rem;margin:0 0 8px}.handout ul{margin:4px 0 10px;padding-left:20px}
+.st-tree{list-style:none;margin:0;padding:0}.st-tree .st-tree{margin-left:18px;border-left:2px solid var(--line);padding-left:12px}
+.st-node{padding:8px 0}.st-row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.st-tenants{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.chip-t{display:inline-flex;align-items:center;gap:6px;padding:4px 8px;border:1px solid var(--line);border-radius:999px}
+.chip-t select{border:0;background:transparent;font-size:.85em;padding:0;min-height:0;width:auto}

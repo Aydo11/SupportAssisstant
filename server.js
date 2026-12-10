@@ -20,6 +20,8 @@ import { cleanWho } from "./public/aicore.js";
 import { deflateSync, crc32 } from "node:zlib";
 import { aiRoutes, NO_RESIDENT } from "./airoutes.js";
 import { checkSort } from "./sort.js";
+import { seedStaff, staffOp, assignOp } from "./public/staff.js";
+import { checkHandout } from "./handout.js";
 import { checkElaborate } from "./public/aicore.js";
 import { canWriteNote, nextStepProblem, repeatedSentence, stayFacts, rmsProblems, checkSuggestions, nextPlanned, signProblem, agreedSteps, SESSION_RULES, wordCount, sessionDateProblem, nextSessionDate } from "./public/timeline.js";
 import { checkUpload, prefill, checkRead, checkSave, fileForms } from "./intake.js";
@@ -33,6 +35,10 @@ const residents = [...JSON.parse(readFileSync(join(ROOT, "data/residents.json"),
 // shortcut: JSON file store, single process; swap for a real database before any real data.
 const store = existsSync(STORE) ? JSON.parse(readFileSync(STORE, "utf8")) : {};
 const save = () => writeFileSync(STORE, JSON.stringify(store, null, 2));
+// Staff layers and key-worker changes: the latest assignment wins, so every screen sees the current key worker.
+store._staff ??= seedStaff(residents);
+store._staffLog ??= [];
+for (const r of residents) { const last = store[r.id]?.keyWorkers?.at(-1); if (last) r.worker = last.worker; }
 // Stable fields for the daily audit: when the session started, when the note was signed and by whom (server time).
 // The resident's signature on the note: a small PNG drawn on screen, or why they did not sign. Needed for in-person sessions.
 const tenantSigOf = (t, how) => {
@@ -302,6 +308,16 @@ const routes = {
     residents.filter((r) => r.propertyId === p.id).forEach(relink);
     return { id: p.id };
   },
+  "GET /api/staff": () => ({ staff: store._staff, log: store._staffLog.slice(-50) }),
+  "POST /api/staff": (_, b) => {
+    const who = cleanWho(b.who); // shortcut: the role comes from the browser until there is sign-in
+    if (who.role !== "admin") bad("Only an admin can change staff.");
+    const row = staffOp(store._staff, store._staffLog, b, who.name); save(); return row;
+  },
+  "POST /api/assign": (r, b) => {
+    const s = state(r.id), e = assignOp(store._staff, (s.keyWorkers ??= []), b, cleanWho(b.who), r.worker);
+    r.worker = e.worker; save(); return e;
+  },
   "POST /api/archive": (r, b) => { archive(state(r.id), r, b, todayIso()); save(); return { ok: true }; },
   "POST /api/unarchive": (r, b) => { unarchive(state(r.id), r, propOf(r), current(), b); save(); return { ok: true }; },
   "POST /api/residents": (_, b) => ({ id: createResident(b).id }),
@@ -455,6 +471,13 @@ const routes = {
     state(r.id).roadmap = { ...plan, start: todayIso(), risks: r.risks.map(({ name, score }) => ({ name, score })) }; // risks at the start, for "this plan" progress
     save();
     return state(r.id).roadmap;
+  },
+  // A one-page handout for the resident on today's focus. Not stored: the worker checks it, then prints or shows it.
+  "POST /api/handout": async (r, b) => {
+    const s = state(r.id), focus = String(b.focus || s.prep?.mainFocus || "").replace(/\s*\(\d{1,2}(?:\/10)?\)/g, "").trim().slice(0, 200), lang = String(b.language || "").trim().slice(0, 30);
+    if (!focus) bad("Get ready first, or say what the handout is about.");
+    const ctx = `${context(r)}\n\nTODAY'S FOCUS: ${focus}${s.prep?.plannedOutcome ? `\nPLANNED OUTCOME: ${s.prep.plannedOutcome}` : ""}${lang ? `\nALSO IN: ${lang}` : ""}`;
+    return checkHandout(await ask("HANDOUT", ctx), ctx);
   },
   "POST /api/prepare": async (r, b) => {
     const s = state(r.id);
@@ -695,7 +718,7 @@ createServer(async (req, res) => {
         body = raw ? JSON.parse(raw) : {};
       }
       const resident = residents.find((r) => r.id === body.id);
-      if (req.method === "POST" && !resident && !["/api/residents", "/api/properties", "/api/intake/read", "/api/sort", "/api/intake/save", "/api/day/run", "/api/worker/signoff", "/api/staff-photo"].includes(url.pathname) && !NO_RESIDENT.has(url.pathname)) return send(404, { error: "Unknown resident" });
+      if (req.method === "POST" && !resident && !["/api/residents", "/api/properties", "/api/intake/read", "/api/sort", "/api/intake/save", "/api/day/run", "/api/worker/signoff", "/api/staff-photo", "/api/staff"].includes(url.pathname) && !NO_RESIDENT.has(url.pathname)) return send(404, { error: "Unknown resident" });
       if (req.method === "POST" && resident && isArchived(resident) && !OPEN_WHEN_ARCHIVED.has(url.pathname)) return send(409, { error: `${resident.name} moved out on ${new Date(store[resident.id].archived.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}. Their file is read-only.` });
       return send(200, await handler(resident, body, url));
     }

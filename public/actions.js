@@ -229,7 +229,7 @@ function download(name, text, type) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 // PDF: a print-only copy of the records, printed with the file name as the page title (browsers use it for the PDF name).
-function printDoc(title, html) {
+export function printDoc(title, html) {
   const el = document.getElementById("export-print") ?? document.body.appendChild(Object.assign(document.createElement("div"), { id: "export-print" }));
   el.innerHTML = html;
   const old = document.title;

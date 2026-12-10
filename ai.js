@@ -78,6 +78,7 @@ export const schemas = {
     nextFocus: z.string(),
     questions: z.array(z.object({ text: z.string(), forRisk: z.string() })),
   }),
+  HANDOUT: z.object({ title: z.string(), sections: z.array(z.object({ heading: z.string(), lines: z.array(z.string()) })), translation: z.object({ language: z.string(), title: z.string(), sections: z.array(z.object({ heading: z.string(), lines: z.array(z.string()) })) }) }),
   SORT: z.object({ residentName: z.string(), folder: z.enum(["SD-1", "SD-9", "SD-11", "Proofs"]), docType: z.string(), docDate: z.string(), reason: z.string(), warnings: z.array(z.string()) }),
   READDOCS: z.object({
     personName: z.string(),
@@ -399,6 +400,11 @@ const mocks = {
     return { line: /DO NOT REPEAT/.test(ctx) ? `On the phone ${name} told me things are ${feel}, with ${bit}; we are meeting again ${when}.` : `How ${name} is: ${feel}, ${bit}. Next session booked for ${when}.` };
   },
   // Mock pretends the new forms show each 5+ risk one point lower, with a plan.
+  HANDOUT: (ctx) => {
+    const name = ctx.match(/^RESIDENT: ([^ ,]+)/m)?.[1] ?? "you", focus = ctx.match(/^TODAY'S FOCUS: (.*)$/m)?.[1] ?? "today's goal", lang = ctx.match(/^ALSO IN: (.*)$/m)?.[1] ?? "";
+    const sections = [{ heading: "What we are working on", lines: [`[Mock] ${focus}.`] }, { heading: "Steps", lines: ["1. We look at it together today.", "2. You try the next step this week.", "3. We check how it went next time."] }, { heading: "Bring next time", lines: ["Any letters about this."] }];
+    return { title: `${name}'s plan for today`, sections, translation: { language: lang, title: lang ? `[Mock ${lang}] ${name}'s plan for today` : "", sections: lang ? sections : [] } };
+  },
   // Demo: guess from the file name only.
   SORT: (ctx) => {
     const name = (ctx.match(/^FILE NAME: (.*)$/m)?.[1] ?? "").toLowerCase(), who = (ctx.match(/^RESIDENTS: (.*)$/m)?.[1] ?? "").split("; ");

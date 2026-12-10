@@ -1,0 +1,44 @@
+// Staff layers (admin > managers > workers) and who is each tenant's key worker.
+// Changes are appended to a log with who and when; the current picture is the latest entry.
+const bad = (message) => { throw Object.assign(new Error(message), { status: 400 }); };
+const str = (v, max = 60) => String(v ?? "").trim().slice(0, max);
+export const STAFF_ROLES = ["worker", "manager", "admin"];
+
+// First run: everyone named as a key worker becomes a worker with no manager yet.
+export const seedStaff = (residents) => [...new Set(residents.map((r) => r.worker).filter(Boolean))].map((name) => ({ name, role: "worker", manager: "" }));
+
+// Everyone below this person, at any depth.
+export function teamUnder(staff, name) {
+  const out = new Set(), walk = (m) => staff.filter((s) => s.manager === m && !out.has(s.name)).forEach((s) => { out.add(s.name); walk(s.name); });
+  walk(name);
+  return out;
+}
+
+// Add or change a staff member. Admins only (checked by the caller).
+export function staffOp(staff, log, b, by, now = new Date().toISOString()) {
+  const name = str(b.name), role = STAFF_ROLES.includes(b.role) ? b.role : "", manager = str(b.manager);
+  if (!name) bad("Add the staff member's name.");
+  if (!role) bad("Pick a role: support worker, manager or admin.");
+  if (manager && !staff.some((s) => s.name === manager)) bad(`${manager} is not on the staff list.`);
+  if (manager === name || (manager && teamUnder(staff, name).has(manager))) bad("Someone cannot report to themselves or to someone in their own team.");
+  const row = { name, role, manager };
+  const i = staff.findIndex((s) => s.name === name);
+  if (i < 0) staff.push(row); else staff[i] = row;
+  log.push({ kind: "staff", ...row, by, at: now });
+  return row;
+}
+
+// Give a tenant a key worker. Admins can assign anyone; a manager only to people in their own team (or themselves).
+export function assignOp(staff, history, b, who, residentWorker, now = new Date().toISOString()) {
+  const worker = str(b.worker);
+  if (!staff.some((s) => s.name === worker)) bad("Pick someone on the staff list.");
+  if (who.role === "manager") {
+    const team = teamUnder(staff, who.name);
+    if (worker !== who.name && !team.has(worker)) bad(`${worker} is not in your team.`);
+    if (residentWorker && residentWorker !== who.name && !team.has(residentWorker)) bad("This tenant is not in your team.");
+  } else if (who.role !== "admin") bad("Only an admin or a manager can assign tenants.");
+  if (worker === residentWorker) bad(`${worker} is already the key worker.`);
+  const e = { worker, from: residentWorker ?? "", reason: str(b.reason, 200), by: who.name, at: now };
+  history.push(e);
+  return e;
+}

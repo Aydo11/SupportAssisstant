@@ -54,6 +54,7 @@ const P = {
   device: '<rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>',
   flag: '<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1zM4 22v-7"/>',
   digest: '<path d="M4 4h16v16H4zM8 9h8M8 13h8M8 17h5"/>',
+  staff: '<circle cx="9" cy="7" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 4a3 3 0 0 1 0 6M21 20c0-2.6-1.6-4.8-4-5.6"/>',
 };
 export const icon = (name, size = 22) => `<svg class="ico" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name]}</svg>`;
 
@@ -64,16 +65,17 @@ const ITEMS = {
   audits: { label: "Audits", href: "#/audits" },
   dashboard: { label: "Dashboard", href: "#/dashboard" },
   digest: { label: "Weekly digest", href: "#/digest" },
+  staff: { label: "Staff", href: "#/staff" },
   add: { label: "Add", href: "#/add" },
 };
 // rail: laptop icons; tabs: phone bottom bar (4 items, "add" is the raised button); start: where "#/" lands.
 export const ROLES = {
   worker: { label: "Support worker", rail: ["home", "residents", "files", "digest"], tabs: ["home", "residents", "add", "files"], start: "#/today" },
-  manager: { label: "Team manager", rail: ["home", "residents", "files", "audits", "dashboard", "digest"], tabs: ["dashboard", "residents", "audits", "files"], start: "#/dashboard" },
+  manager: { label: "Team manager", rail: ["home", "residents", "files", "audits", "dashboard", "staff", "digest"], tabs: ["dashboard", "residents", "audits", "files"], start: "#/dashboard" },
   auditor: { label: "Internal auditor", rail: ["residents", "files", "audits", "dashboard", "digest"], tabs: ["audits", "residents", "files", "dashboard"], start: "#/audits" },
   agent: { label: "Managing agent", rail: ["residents", "audits", "dashboard", "digest"], tabs: ["dashboard", "residents", "audits"], start: "#/dashboard" },
   rsl: { label: "RSL", rail: ["audits", "dashboard", "digest"], tabs: ["dashboard", "audits"], start: "#/dashboard" },
-  admin: { label: "Admin", rail: ["home", "residents", "files", "audits", "dashboard", "digest"], tabs: ["home", "residents", "add", "dashboard"], start: "#/dashboard" },
+  admin: { label: "Admin", rail: ["home", "residents", "files", "audits", "dashboard", "staff", "digest"], tabs: ["home", "residents", "add", "dashboard"], start: "#/dashboard" },
 };
 // shortcut: the role is picked in Settings and kept in this browser; real sign-in and permissions come with the roles stage.
 export const user = () => ({ role: "manager", name: "Jo Bloggs", ...JSON.parse(localStorage.getItem("user") || "{}") });

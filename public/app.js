@@ -9,7 +9,8 @@ import { renderShell, icon, user, setUser, ROLES, canAdd, theme, setTheme, avata
 import { photoPicker } from "/photoui.js";
 import { proofLine, proofForm, proofWire, readFile, fileBrowser } from "/files.js";
 import { sortDrop } from "/sortdrop.js";
-import { headHtml, wireHead, mapHtml, wireMap, sessionList, todoView, todoCount, exportMenuHtml, wireExports, exportCard, exportOne } from "/actions.js";
+import { staffPage } from "/staffview.js";
+import { headHtml, wireHead, mapHtml, wireMap, sessionList, todoView, todoCount, exportMenuHtml, wireExports, exportCard, exportOne, printDoc } from "/actions.js";
 import { audit as auditPage } from "/auditview.js";
 import { supportLog } from "/logview.js";
 import { dayAuditPage, daySummary, todayCard } from "/dayview.js";
@@ -715,6 +716,9 @@ async function prep(id) {
     <div class="muted">These follow on from last time. You will answer them in the session, in the resident's own words.</div>
     <ol class="qlist">${p.questions.map((q) => `<li>${esc(q.text)} <span class="muted">(${esc(q.forRisk)})</span></li>`).join("")}</ol></div>
   ${handoverCard(r, p)}
+  <div class="card ho-card no-print"><h2>Handout for ${esc(first(r))}</h2><div class="muted">A one-page sheet on today's focus, in plain words, to give ${esc(first(r))} or show on your phone. Check it before you use it.</div>
+    <div class="row"><input id="ho-lang" aria-label="Also in another language (optional)" placeholder="Also in… e.g. Arabic (optional)"><button type="button" class="btn ghost" id="ho-make">Make handout</button></div>
+    <div id="ho-out"></div></div>
   <div class="card"><div class="chips"><span class="pill">Main: ${esc(p.mainFocus)}</span>${p.checkIns.map((c) => `<span class="pill soft">Check-in: ${esc(c)}</span>`).join("")}</div>
     <div><b>Planned outcome:</b> ${esc(p.plannedOutcome)}</div><div class="muted"><b>Why this focus:</b> ${esc(p.whyThisFocus)}</div><div class="muted"><b>Where now:</b> ${esc(p.whereNow)}</div></div>
   ${flagCard(r)}
@@ -723,6 +727,20 @@ async function prep(id) {
   <div class="card" data-p="0">${list(p.before, "b")}</div><div class="card" data-p="1" hidden>${list(p.bring, "w")}</div><div class="card" data-p="2" hidden>${list(p.after, "a")}</div>
   <div class="cta">${btn(`#/session/${id}`, "Start session")}</div>`;
   keep(id);
+  app.querySelector("#ho-make").onclick = async (e) => {
+    const out = app.querySelector("#ho-out"), b = e.currentTarget;
+    b.disabled = true; out.innerHTML = `<div class="muted">Writing the handout…</div>`;
+    try {
+      const h = await api("/api/handout", { id, language: app.querySelector("#ho-lang").value });
+      const page = (x) => `<div class="handout"><h3>${esc(x.title)}</h3>${x.sections.map((sec) => `<div class="label">${esc(sec.heading)}</div><ul>${sec.lines.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>`).join("")}</div>`;
+      const html = page(h) + (h.translation ? `<div dir="auto">${page(h.translation)}</div>` : "");
+      out.innerHTML = `${h.blanked ? `<div class="alert">${h.blanked} phone number or web address was not in the file and has been blanked: fill it in or leave it out.</div>` : ""}${html}
+        <div class="row"><button type="button" class="btn" id="ho-print">Print or save as PDF</button><button type="button" class="btn ghost" id="ho-again">Make again</button></div>`;
+      out.querySelector("#ho-print").onclick = () => printDoc(`${r.name} - Handout - ${isoToday()}`, html);
+      out.querySelector("#ho-again").onclick = () => app.querySelector("#ho-make").click();
+    } catch (err) { out.innerHTML = `<div class="alert" role="alert">${esc(err.message)}</div>`; }
+    b.disabled = false;
+  };
   const showWhy = () => app.querySelectorAll("[data-why]").forEach((el) => (el.hidden = app.querySelector(`[name="fu-s${el.dataset.why}"]:checked`)?.value !== "dropped"));
   app.querySelectorAll('[name^="fu-s"]').forEach((x) => (x.onclick = showWhy));
   showWhy();
@@ -1300,7 +1318,7 @@ function reminders() {
 }
 
 // ---------- Router: the URL always matches the screen ----------
-const AREA = { today: "home", residents: "residents", property: "residents", add: "add", files: "files", audits: "audits", audit: "audits", supportlog: "audits", dayaudit: "audits", workers: "audits", worker: "audits", dashboard: "dashboard", digest: "digest", ailog: "dashboard", settings: "settings", visit: "residents", evidence: "residents", welfare: "residents", advice: "residents", journey: "residents", roadmap: "residents", prep: "flow", session: "flow", check: "flow" };
+const AREA = { staff: "staff", today: "home", residents: "residents", property: "residents", add: "add", files: "files", audits: "audits", audit: "audits", supportlog: "audits", dayaudit: "audits", workers: "audits", worker: "audits", dashboard: "dashboard", digest: "digest", ailog: "dashboard", settings: "settings", visit: "residents", evidence: "residents", welfare: "residents", advice: "residents", journey: "residents", roadmap: "residents", prep: "flow", session: "flow", check: "flow" };
 let lastPath = null;
 async function route() {
   const [path, query = ""] = location.hash.split("?"), [, page = "", id, rawTab] = path.split("/"), tab = rawTab?.split("#")[0];
@@ -1328,6 +1346,7 @@ async function route() {
     else if (page === "supportlog") await supportLog({ app, api, residents, esc, nice, fail, busy, id });
     else if (page === "dayaudit") await dayAuditPage({ app, api, fail }, id?.split("?")[0]);
     else if (page === "workers") await workersPage({ app, api });
+    else if (page === "staff") await staffPage({ app, api, residents, fail, toast });
     else if (page === "worker") await workerPage({ app, api, fail }, id);
     else if (page === "journey") await myJourney(id);
     else if (resident) await person(id, tab);
