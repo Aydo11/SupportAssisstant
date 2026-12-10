@@ -460,3 +460,20 @@ html{scrollbar-gutter:stable}
 .journey-tools .btn[aria-pressed=true]{background:var(--brand-soft);border-color:var(--brand);color:var(--brand)}
 @media (max-width:599px){.stay-line{font-size:14px}}
 .stay-scroll svg.map{max-width:440px;margin:0 auto}.map-top .stay-scroll{max-height:min(75vh,900px)}
+
+/* ---------- Properties and archived tenants ---------- */
+.dir-occ{margin-left:auto;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.dir-prop{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;padding:0 8px 8px;font-size:14px}
+.dir-none{padding:4px 8px 8px}
+.dir-arch{margin-top:6px;border-top:1px solid var(--line)}
+.dir-arch>summary{cursor:pointer;padding:10px 8px;color:var(--muted);font-size:14px;font-weight:600}
+.res-arch .res-name{color:var(--muted)}
+.arch-banner{border-left:4px solid var(--muted)}
+.arch-log{margin-top:8px;font-size:14px}.arch-log summary{cursor:pointer;color:var(--muted)}.arch-log div{padding:4px 0;border-top:1px solid var(--line)}
+.arch-form h2{font-size:17px}
+#arch-form:empty{display:none}
+.rooms{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px;margin-top:10px}
+.room-row{display:flex;justify-content:space-between;gap:8px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+/* A moved-out tenant's file is read-only: hide the controls that would change it (the server refuses them too). */
+.is-archived :is(#miss-open,#miss,#proof-form,#fb-upload,#drop,#read,#discard,#use){display:none!important}
+.dir-head .actions .btn{flex:0 0 auto}

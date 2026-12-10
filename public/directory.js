@@ -51,3 +51,6 @@ export function pick(all, view, me) {
   const list = inProp.filter((f) => test(f, me)).sort(SORT_FN[view.sort] ?? byName);
   return { list, counts, props };
 }
+
+// Tenants who moved out are archived: kept apart so no count, badge, Today list, alert or worker figure includes them.
+export const split = (list) => ({ current: list.filter((r) => !r.archived), archived: list.filter((r) => r.archived) });

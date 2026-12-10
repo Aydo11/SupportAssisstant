@@ -10,12 +10,12 @@ import { liveFlags, noteFlags, visitFlags, flagRollup } from "/flags.js";
 import { askResident } from "/search.js";
 import { digestPage, aiLogPage } from "/digest.js";
 import { highlight } from "/aiui.js";
-import { facts, pick, FILTERS, SORTS } from "/directory.js";
-import { stayLine, plans } from "/stay.js";
+import { facts, pick, split, FILTERS, SORTS } from "/directory.js";
+import { stayLine, stayLength, plans } from "/stay.js";
 const app = document.getElementById("app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const initials = (n) => n.split(" ").map((p) => p[0]).join("");
-let residents = [];
+let residents = [], archived = [], properties = [];
 
 async function api(path, body) {
   const res = await fetch(path, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {});
@@ -23,8 +23,18 @@ async function api(path, body) {
   if (!res.ok) throw new Error(data.error || "Request failed");
   return data;
 }
-const load = async () => (residents = await api("/api/residents"));
-const find = (id) => residents.find((r) => r.id === id);
+// residents: current tenants only, so every count, badge and list leaves out those who moved out. archived: kept apart, read-only.
+const load = async () => { ({ current: residents, archived } = split(await api("/api/residents"))); return residents; };
+const everyone = () => [...residents, ...archived];
+const find = (id) => everyone().find((r) => r.id === id);
+const loadProps = async () => (properties = await api("/api/properties"));
+// Someone who moved out: their stay, alerts and evidence stop on the move-out date.
+const dayFor = (r) => r.archived?.date ?? isoToday();
+const occ = (p) => `${p.occupied.length} of ${p.rooms.length} rooms`;
+const freeText = (p) => (p.free.length ? `Free: ${p.free.join(", ")}` : "Full: every room is taken");
+const address = (p) => [...p.address.lines, p.address.postcode].filter(Boolean).join(", ");
+const REASONS = { "moved-on": "Moved on", evicted: "Evicted", abandoned: "Abandoned", other: "Other" };
+const isManager = () => ["manager", "admin"].includes(user().role);
 
 function busy(title, lines) {
   app.dataset.view = "";
@@ -93,19 +103,21 @@ const addBtn = () => `<a class="btn" href="#/add">${icon("add", 20)} Add residen
 const groupHead = (name, n) => `<div class="group-head"><h2>${esc(name)}</h2><span class="count">${n}</span></div>`;
 
 // ---------- Add resident ----------
-async function addResident() {
-  await load();
+async function addResident(query = "") {
+  await Promise.all([load(), loadProps()]);
+  const pre = new URLSearchParams(query).get("prop") ?? "";
   const today = new Date().toISOString().slice(0, 10);
   const opts = (list) => [...new Set(list.filter(Boolean))].map((v) => `<option value="${esc(v)}">`).join("");
   const field = (id, label, attrs = "", hint = "") => `<div><label for="${id}">${label}</label>${hint ? `<div class="muted">${hint}</div>` : ""}<input id="${id}" name="${id}" ${attrs}></div>`;
   const area = (id, label, hint = "", rows = 3) => `<div><label for="${id}">${label}</label>${hint ? `<div class="muted">${hint}</div>` : ""}<textarea id="${id}" name="${id}" rows="${rows}"></textarea></div>`;
   app.innerHTML = `<a class="back" href="#/">${icon("back", 20)} Dashboard</a><h1>Add resident</h1>
   <div class="alert">Fictional residents only. Do not enter real tenant details until the DPIA is signed off.</div>
-  <datalist id="props">${opts(residents.map((r) => r.property))}</datalist><datalist id="workers">${opts(residents.map((r) => r.worker))}</datalist>
+  <datalist id="workers">${opts(residents.map((r) => r.worker))}</datalist>
   <form id="add" class="stack" novalidate>
     <div class="card"><h2>Details</h2>
       <div class="grid">${field("name", "Full name", 'required maxlength="80" autocomplete="off"')}${field("age", "Age", 'type="number" min="16" max="120" required')}</div>
-      <div class="grid">${field("property", "Property", 'list="props" required maxlength="80"', "Pick one, or type a new address to add a property")}${field("room", "Room", 'required maxlength="40" placeholder="e.g. Room 3"')}</div>
+      <div class="grid"><div><label for="propertyId">Property</label><div class="muted">Full properties can't be picked. <a href="#/property/new">Add a property</a></div><select id="propertyId" name="propertyId" required><option value="">Pick a property</option>${[...properties].sort((a, b) => a.name.localeCompare(b.name)).map((p) => `<option value="${esc(p.id)}"${p.free.length ? "" : " disabled"}${p.id === pre && p.free.length ? " selected" : ""}>${esc(p.name)} (${occ(p)}${p.free.length ? "" : ", full"})</option>`).join("")}</select></div>
+        <div><label for="room">Room</label><div class="muted">Free rooms only</div><select id="room" name="room" required></select></div></div>
       <div class="grid">${field("moveIn", "Move-in date", `type="date" required max="${today}"`)}${field("worker", "Key worker", 'list="workers" required maxlength="80"')}</div>
       <div class="grid">${field("licenceSigned", "Licence signed", `type="date" max="${today}"`, "Leave blank if not signed yet")}${field("referral", "Referral", 'maxlength="200" placeholder="e.g. Council housing options, 28 Oct 2026"')}</div></div>
     <div class="card"><h2>Assessments</h2>
@@ -114,7 +126,14 @@ async function addResident() {
       ${area("needs", "SD-1 needs assessment", "", 3)}${area("plan", "SD-11 support plan goals", "", 2)}${area("preferences", "Preferences", "How and when they like to meet.", 2)}</div>
     <div class="actions"><button class="btn" type="submit">Add resident</button><a class="btn ghost" href="#/">Cancel</a></div>
   </form>`;
-  const form = app.querySelector("#add");
+  const form = app.querySelector("#add"), propSel = form.querySelector("#propertyId"), roomSel = form.querySelector("#room");
+  const rooms = () => {
+    const p = properties.find((x) => x.id === propSel.value);
+    roomSel.disabled = !p;
+    roomSel.innerHTML = p ? p.free.map((x) => `<option>${esc(x)}</option>`).join("") : `<option value="">Pick a property first</option>`;
+  };
+  propSel.onchange = rooms;
+  rooms();
   form.onsubmit = async (e) => {
     e.preventDefault();
     app.querySelector(".alert.error")?.remove();
@@ -142,13 +161,19 @@ const resRow = (f) => {
 };
 const COLS = `<div class="res res-cols" aria-hidden="true"><span></span><span>Resident</span><span>Last contact</span><span>Audit</span><span>Next</span></div>`;
 
+const archRow = (r) => `<a class="res res-arch" href="#/residents/${r.id}"><span class="avatar sm" aria-hidden="true">${esc(initials(r.name).slice(0, 2))}</span>
+    <span class="res-main"><b class="res-name">${esc(r.name)}</b><span class="muted">${esc(r.room.split(",")[0])} · ${esc(r.worker)}</span></span>
+    <span class="res-when">Moved out ${esc(short(r.archived.date))}</span><span class="res-rag"><span class="pill soft">Archived</span></span>
+    <span class="res-next">${esc(REASONS[r.archived.reason] ?? "")}${r.archived.note ? `: ${esc(r.archived.note)}` : ""}</span></a>`;
+
 async function residentsPage(legacyProp, query = "") {
-  await load();
+  await Promise.all([load(), loadProps()]);
   const p = new URLSearchParams(query);
-  const view = { q: p.get("q") ?? "", filter: FILTERS[p.get("filter")] ? p.get("filter") : "all", prop: p.get("prop") ?? (legacyProp ? decodeURIComponent(legacyProp) : ""), sort: SORTS[p.get("sort")] ? p.get("sort") : "name", flat: p.get("group") === "off" };
+  const view = { q: p.get("q") ?? "", filter: FILTERS[p.get("filter")] || p.get("filter") === "archived" ? p.get("filter") : "all", prop: p.get("prop") ?? (legacyProp ? decodeURIComponent(legacyProp) : ""), sort: SORTS[p.get("sort")] ? p.get("sort") : "name", flat: p.get("group") === "off" };
   const today = isoToday(), me = user().name, all = residents.map((r) => facts(r, today));
-  const props = [...new Set(residents.map((r) => r.property).filter(Boolean))].sort();
-  app.innerHTML = `<div class="dir-head"><div><h1>Residents</h1><div class="muted">${plural(residents.length, "resident")} · ${props.length} ${props.length === 1 ? "property" : "properties"}</div></div>${canAdd() ? addBtn() : ""}</div>
+  const gone = archived.map((r) => facts(r, r.archived.date)), byName = Object.fromEntries(properties.map((x) => [x.name, x]));
+  const props = [...new Set([...properties.map((x) => x.name), ...residents.map((r) => r.property)].filter(Boolean))].sort();
+  app.innerHTML = `<div class="dir-head"><div><h1>Residents</h1><div class="muted">${plural(residents.length, "resident")} · ${props.length} ${props.length === 1 ? "property" : "properties"}${archived.length ? ` · ${archived.length} archived` : ""}</div></div>${canAdd() ? `<div class="actions">${btn("#/property/new", "Add property", true)}${addBtn()}</div>` : ""}</div>
   <div class="card dir-tools">
     <div class="dir-search">${icon("search", 18)}<label class="sr" for="q">Search residents</label><input id="q" type="search" placeholder="Search name, room, key worker or property" value="${esc(view.q)}" autocomplete="off" enterkeyhint="search"></div>
     <div class="dir-line"><span class="dir-label" id="l-show">Show</span><div class="chip-row" role="group" aria-labelledby="l-show" id="filters"></div></div>
@@ -172,21 +197,29 @@ async function residentsPage(legacyProp, query = "") {
   };
   const chip = (attr, val, label, n, on) => `<button type="button" class="fchip" ${attr}="${esc(val)}" aria-pressed="${on}">${esc(label)} <span class="chip-n">${n}</span></button>`;
   const draw = () => {
-    const { list, counts, props: pc } = pick(all, view, me);
-    $("#filters").innerHTML = Object.entries(FILTERS).map(([k, l]) => chip("data-f", k, l, counts[k], view.filter === k)).join("");
+    const old = view.filter === "archived", cur = pick(all, old ? { ...view, filter: "all" } : view, me), past = pick(gone, { ...view, filter: "all" }, me);
+    const { list, props: pc } = old ? past : cur, counts = cur.counts, pool = old ? archived : residents;
+    $("#filters").innerHTML = Object.entries(FILTERS).map(([k, l]) => chip("data-f", k, l, counts[k], view.filter === k)).join("") + chip("data-f", "archived", "Archived", past.list.length, old);
     const inAll = Object.values(pc).reduce((a, b) => a + b, 0);
     if ($("#props")) $("#props").innerHTML = chip("data-p", "", "All", inAll, !view.prop) + props.map((x) => chip("data-p", x, x, pc[x] ?? 0, view.prop === x)).join("");
     if ($("#prop")) $("#prop").innerHTML = `<option value="">All properties (${inAll})</option>` + props.map((x) => `<option value="${esc(x)}"${view.prop === x ? " selected" : ""}>${esc(x)} (${pc[x] ?? 0})</option>`).join("");
-    $("#showing").textContent = list.length === residents.length ? `Showing all ${residents.length}` : `Showing ${list.length} of ${residents.length}`;
+    $("#showing").textContent = `${list.length === pool.length ? `Showing all ${pool.length}` : `Showing ${list.length} of ${pool.length}`}${old ? " archived" : ""}`;
     $("#clear").hidden = !(view.q.trim() || view.filter !== "all" || view.prop);
+    const row = old ? (f) => archRow(f.r) : resRow, q = view.q.trim().toLowerCase();
     const groups = view.flat || view.prop ? [[view.prop, list]] : byProperty(list.map((f) => ({ ...f, property: f.r.property })));
-    $("#list").innerHTML = list.length
+    // With nothing filtered, empty properties still show, so their free rooms are visible.
+    if (!view.flat && !view.prop && !q && view.filter === "all") for (const x of properties) if (!groups.some(([g]) => g === x.name)) groups.push([x.name, []]);
+    groups.sort(([a], [b]) => a.localeCompare(b));
+    const propLine = (g) => byName[g] ? `<div class="dir-prop"><span class="muted">${esc(freeText(byName[g]))}</span><a href="#/property/${esc(byName[g].id)}">Property details</a></div>` : "";
+    const pastIn = (g) => (old ? [] : gone.filter((f) => f.r.property === g && (!q || f.text.includes(q))));
+    const archBox = (g) => { const a = pastIn(g); return a.length ? `<details class="dir-arch"><summary>Archived (${a.length})</summary>${a.map((f) => archRow(f.r)).join("")}</details>` : ""; };
+    $("#list").innerHTML = groups.length && (list.length || !old)
       ? groups.map(([g, fs]) => (view.flat || view.prop
-        ? `<section class="card dir-group">${COLS}${fs.map(resRow).join("")}</section>`
-        : `<details class="card dir-group" data-g="${esc(g)}"${closedProps.has(g) && !view.q.trim() ? "" : " open"}><summary><span class="dir-chev" aria-hidden="true"></span><h2>${esc(g)}</h2><span class="count">${fs.length}</span></summary>${COLS}${fs.map(resRow).join("")}</details>`)).join("")
-      : empty("No residents match.", `<button class="btn ghost" id="clear2">Clear filters</button>`);
+        ? `<section class="card dir-group">${view.prop ? propLine(g) : ""}${fs.length ? COLS + fs.map(row).join("") : `<div class="muted">No residents match.</div>`}${view.prop ? archBox(g) : ""}</section>`
+        : `<details class="card dir-group" data-g="${esc(g)}"${closedProps.has(g) && !q ? "" : " open"}><summary><span class="dir-chev" aria-hidden="true"></span><h2>${esc(g)}</h2><span class="count">${fs.length}</span>${byName[g] && !old ? `<span class="dir-occ">${occ(byName[g])}</span>` : ""}</summary>${old ? "" : propLine(g)}${fs.length ? COLS + fs.map(row).join("") : `<div class="muted dir-none">No current residents.</div>`}${archBox(g)}</details>`)).join("")
+      : empty(old ? "No archived tenants match." : "No residents match.", `<button class="btn ghost" id="clear2">Clear filters</button>`);
     app.querySelectorAll("details.dir-group").forEach((d) => (d.ontoggle = () => { d.open ? closedProps.delete(d.dataset.g) : closedProps.add(d.dataset.g); localStorage.setItem("dirClosed", JSON.stringify([...closedProps])); }));
-    if (first) stagger(app.querySelectorAll(".dir-list .res:not(.res-cols)"));
+    if (first) stagger(app.querySelectorAll(".dir-list > * > .res:not(.res-cols)"));
     first = false;
     sync();
   };
@@ -207,6 +240,44 @@ async function residentsPage(legacyProp, query = "") {
   draw();
 }
 
+// ---------- Property: rooms, who is in them, archived tenants; add and edit ----------
+async function propertyPage(id, tab) {
+  await Promise.all([load(), loadProps()]);
+  const p = properties.find((x) => x.id === id);
+  if (id === "new" || (p && tab === "edit")) return propertyForm(p ?? null);
+  if (!p) return (location.hash = "#/residents");
+  const gone = archived.filter((r) => r.propertyId === p.id);
+  app.innerHTML = `<a class="back" href="#/residents">${icon("back", 20)} Residents</a>
+  <div class="row between wrap"><div><h1>${esc(p.name)}</h1><div class="muted">${esc(address(p))}</div></div>
+    ${canAdd() ? `<div class="actions">${btn(`#/property/${p.id}/edit`, "Edit property", true)}${p.free.length ? btn(`#/add?prop=${p.id}`, "Add resident here") : ""}</div>` : ""}</div>
+  <div class="card"><div class="row between"><h2>Rooms</h2><span class="pill ${p.free.length ? "soft" : "AMBER"}">${occ(p)}</span></div><div class="muted">${esc(freeText(p))}</div>
+    <div class="rooms">${p.rooms.map((room) => { const o = p.occupied.find((x) => x.room === room); return `<div class="room-row"><b>${esc(room)}</b>${o ? `<a href="#/residents/${esc(o.id)}">${esc(o.name)}</a>` : `<span class="muted">Free</span>`}</div>`; }).join("")}</div></div>
+  <details class="card"${gone.length ? "" : " hidden"}><summary><h2>Archived (${gone.length})</h2></summary><div class="muted">Tenants who moved out. Their files are read-only.</div>${gone.map(archRow).join("")}</details>`;
+}
+
+function propertyForm(p) {
+  const l = p?.address.lines ?? [], f = (id, label, v, attrs = "", hint = "") => `<div><label for="${id}">${label}</label>${hint ? `<div class="muted">${hint}</div>` : ""}<input id="${id}" name="${id}" value="${esc(v ?? "")}" ${attrs}></div>`;
+  app.innerHTML = `<a class="back" href="${p ? `#/property/${p.id}` : "#/residents"}">${icon("back", 20)} ${esc(p?.name ?? "Residents")}</a><h1>${p ? `Edit ${esc(p.name)}` : "Add property"}</h1>
+  <form id="pf-form" class="card stack" novalidate>
+    ${f("name", "Name", p?.name, 'required maxlength="80" autocomplete="off"', "How staff refer to it, e.g. 10 Example Street")}
+    <div class="grid">${f("line1", "Address line 1", l[0], 'required maxlength="80"')}${f("line2", "Address line 2", l[1], 'maxlength="80"')}</div>
+    <div class="grid">${f("town", "Town or city", l[2], 'maxlength="60"')}${f("postcode", "Postcode", p?.address.postcode, 'maxlength="10" autocapitalize="characters"')}</div>
+    ${f("rooms", "Number of rooms", p?.rooms.length ?? 6, 'type="number" min="1" max="200" required', p ? `${p.occupied.length} occupied now, so at least ${p.occupied.length}.` : "")}
+    <div><label for="roomNames">Room names</label><div class="muted">${p ? `Leave blank to keep the current names (${esc(p.rooms.join(", "))}), adding Room 7, Room 8 and so on if you add rooms. Or type every name, one per line.` : "Leave blank for Room 1, Room 2 and so on. Or type every name, one per line."}</div><textarea id="roomNames" name="roomNames" rows="3"></textarea></div>
+    <div class="actions"><button class="btn">${p ? "Save changes" : "Add property"}</button><a class="btn ghost" href="${p ? `#/property/${p.id}` : "#/residents"}">Cancel</a></div>
+  </form>`;
+  const form = app.querySelector("#pf-form");
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    app.querySelector(".alert")?.remove();
+    try {
+      const { id } = await api("/api/properties", { ...Object.fromEntries(new FormData(form)), propertyId: p?.id });
+      toast("Saved");
+      location.hash = `#/property/${id}`;
+    } catch (err) { form.insertAdjacentHTML("beforebegin", `<div class="alert" role="alert">${esc(err.message)}</div>`); window.scrollTo(0, 0); }
+  };
+}
+
 // ---------- Batteries, quarters and flags ----------
 const isoToday = () => new Date().toISOString().slice(0, 10);
 const batt = (score) => { const b = battery(score); return `<span class="batt b${b}" role="img" aria-label="Battery ${b} of 5">${[1, 2, 3, 4, 5].map((i) => `<i${i <= b ? ' class="on"' : ""}></i>`).join("")}</span>`; };
@@ -218,10 +289,10 @@ function flags(r) {
   if (toReview <= 14) out.push(`Quarter ${q.q} review due ${nice(q.end)}: review the forms with ${first(r)} and upload the new SD-9 and SD-11.`);
   return out;
 }
-const flagCard = (r) => { const f = flags(r); return f.length ? `<div class="card warn"><div class="label">Flags</div>${f.map((x) => `<div>• ${esc(x)}</div>`).join("")}</div>` : ""; };
+const flagCard = (r) => { const f = r.archived ? [] : flags(r); return f.length ? `<div class="card warn"><div class="label">Flags</div>${f.map((x) => `<div>• ${esc(x)}</div>`).join("")}</div>` : ""; };
 
 function progress(r) {
-  const start = r.baseline ?? r.risks, today = isoToday();
+  const start = r.baseline ?? r.risks, today = dayFor(r);
   const risks = [...r.risks].sort((a, b) => b.score - a.score);
   const goals = [...(r.goals ?? [])].sort((a, b) => (r.risks.find((k) => k.name === b.risk)?.score ?? 0) - (r.risks.find((k) => k.name === a.risk)?.score ?? 0));
   return `<div class="card"><h2>Risk batteries</h2><div class="muted">Each risk as a battery: high risk = low battery. Starting point from move-in, now from the latest forms.</div>
@@ -299,7 +370,7 @@ function sessionsPanel(r) {
   <div id="goal"></div><div id="sess-list" class="stack"></div>`;
 }
 function sessionsWire(r) {
-  const $ = (s) => app.querySelector(s), today = isoToday();
+  const $ = (s) => app.querySelector(s), today = dayFor(r);
   const draw = () => {
     Object.assign(sessFilter, { risk: $("#f-risk").value, worker: $("#f-worker").value, outcome: $("#f-outcome").value, from: $("#f-from").value, to: $("#f-to").value, noProof: $("#f-noproof").checked });
     const rows = filterRows(timeline(r, today).rows, sessFilter);
@@ -317,7 +388,7 @@ function sessionsWire(r) {
   };
   draw();
 }
-const alertCard = (r) => { const a = alerts(r, isoToday()); return a.length ? `<div class="card warn"><div class="label">Alerts</div>${a.map((x) => `<div><b>${esc(x.kind)}:</b> ${x.noteId ? `<a href="#/visit/${r.id}/${x.noteId}">${esc(x.text)}</a>` : esc(x.text)}</div>`).join("")}</div>` : ""; };
+const alertCard = (r) => { const a = r.archived ? [] : alerts(r, isoToday()); return a.length ? `<div class="card warn"><div class="label">Alerts</div>${a.map((x) => `<div><b>${esc(x.kind)}:</b> ${x.noteId ? `<a href="#/visit/${r.id}/${x.noteId}">${esc(x.text)}</a>` : esc(x.text)}</div>`).join("")}</div>` : ""; };
 
 // ---------- One session in full ----------
 async function visit(id, noteId) {
@@ -354,11 +425,11 @@ async function visit(id, noteId) {
 // ---------- Evidence pack for BCC: every session in date order with its proof, printable ----------
 async function evidence(id) {
   await load();
-  const r = find(id), today = isoToday(), list = sessions(r).sort((a, b) => a.date.localeCompare(b.date));
+  const r = find(id), today = dayFor(r), list = sessions(r).sort((a, b) => a.date.localeCompare(b.date));
   const qs = quarters(r.moveIn, today).map((q) => ({ ...q, ...contactCounts(r, q.start, q.end) }));
   const won = list.filter((s) => s.outcome === "Outcome achieved");
   app.innerHTML = `<div class="row between no-print"><a class="back" href="#/residents/${id}/sessions">${icon("back", 20)} ${esc(r.name)}: sessions</a><button class="btn" id="pdf">Save as PDF</button></div>
-  <div class="card"><div class="label">Evidence pack · ${esc(nice(today))}</div><h1>${esc(r.name)}</h1><div class="muted">${esc(r.room)} · key worker ${esc(r.worker)} · moved in ${esc(nice(r.moveIn))} · fictional prototype data</div>
+  <div class="card"><div class="label">Evidence pack · ${esc(nice(today))}</div><h1>${esc(r.name)}</h1><div class="muted">${esc(r.room)} · key worker ${esc(r.worker)} · moved in ${esc(nice(r.moveIn))}${r.archived ? ` · moved out ${esc(nice(r.archived.date))}` : ""} · fictional prototype data</div>
     <table class="tbl"><tr><th>Quarter</th><th>Dates</th><th>Meetings</th><th>Calls</th><th>Missed</th></tr>${qs.map((q) => `<tr><td>Q${q.q}</td><td>${esc(nice(q.start))} to ${esc(nice(q.end))}</td><td>${q.meet}</td><td>${q.calls}</td><td>${q.missed}</td></tr>`).join("")}</table></div>
   <div class="card"><h2>Outcomes achieved (${won.length})</h2>${won.map((s) => `<div>• ${esc(nice(s.date))}: ${esc(s.outcomeText || s.title)} <span class="muted">(${s.proofs.length ? s.proofs.map((p) => esc(p.name)).join(", ") : esc(s.proof || "proof noted")})</span></div>`).join("") || `<div class="muted">None with proof yet.</div>`}</div>
   <div class="card"><h2>All sessions</h2>${list.map((s) => `<div class="ev"><div class="row between"><b>${esc(nice(s.date))} · ${esc(s.title)}</b>${outPill(s.outcome)}</div><div class="muted">${esc(s.type)} · ${esc(s.worker)}${s.risk ? ` · ${esc(s.risk)}` : ""}${s.late ? " · written late" : ""}</div><div>${esc(s.text)}</div>
@@ -396,13 +467,13 @@ function renderPanel(r) {
   const review = [3, 6, 9, 12].map((m) => addMonths(r.moveIn, m)).find((d) => d >= isoToday());
   panel.innerHTML = `<div class="row between"><h2>Profile</h2><button class="icon-btn" id="panel-close" aria-label="Close profile panel" data-tip="Close">${icon("close", 20)}</button></div>
     ${flagCard(r)}
-    <dl class="dl"><dt>Age</dt><dd>${r.age}</dd><dt>Room</dt><dd>${esc(r.room)}</dd><dt>Moved in</dt><dd>${esc(nice(r.moveIn))} (week ${r.weeksIn})</dd><dt>Key worker</dt><dd>${esc(r.worker)}</dd>
+    <dl class="dl"><dt>Age</dt><dd>${r.age}</dd><dt>Room</dt><dd>${esc(r.room)}</dd><dt>Moved in</dt><dd>${esc(nice(r.moveIn))}${r.archived ? "" : ` (week ${r.weeksIn})`}</dd><dt>Key worker</dt><dd>${esc(r.worker)}</dd>
       <dt>Referral</dt><dd>${esc(r.tenancy?.referral ?? "Not on file")}</dd><dt>Licence</dt><dd>${r.tenancy?.licenceSigned ? esc(nice(r.tenancy.licenceSigned)) : "<b>Not on file</b>"}</dd>
       <dt>HB claim</dt><dd>${r.hbClaim ? `${esc(r.hbClaim.name)}, from ${esc(nice(r.hbClaim.from))}` : "<b>Not on file</b>"}</dd><dt>Prefers</dt><dd>${esc(r.preferences)}</dd></dl>
     <div class="label">Top risks (SD-9)</div>${[...r.risks].sort((a, b) => b.score - a.score).slice(0, 4).map((k) => `<div><div class="row between"><span>${esc(k.name)}</span><b>${k.score}/10</b></div><div class="meter ${level(k.score)}"><div style="width:${k.score * 10}%"></div></div>
       <div class="muted">${k.plan ? `Plan agreed ${esc(nice(k.plan))}` : k.score >= 5 ? `<b class="bad">No risk management plan</b>` : "No plan"}</div></div>`).join("")}
     <div class="label">Next step</div>${next.length ? next.map((x) => `<div>• ${esc(x.text)}${x.due ? ` <span class="${x.due < isoToday() ? "warn-text" : "muted"}">(${esc(nice(x.due))})</span>` : ""}</div>`).join("") : `<div>${esc(lastStep || "None agreed yet.")}</div>`}
-    <div class="label">Key dates</div><dl class="dl"><dt>Next review</dt><dd>${review ? esc(nice(review)) : "–"}</dd><dt>BCC deadline</dt><dd>${r.deadline ? esc(nice(r.deadline)) : "Not set"}</dd></dl>
+    <div class="label">Key dates</div><dl class="dl">${r.archived ? `<dt>Moved out</dt><dd>${esc(nice(r.archived.date))}</dd>` : `<dt>Next review</dt><dd>${review ? esc(nice(review)) : "–"}</dd>`}<dt>BCC deadline</dt><dd>${r.deadline ? esc(nice(r.deadline)) : "Not set"}</dd></dl>
     <div class="label">Background</div><div class="muted">${esc(r.summary)}</div>
     <a href="#/journey/${r.id}">${esc(first(r))}'s view: My journey</a>`;
   panel.hidden = false;
@@ -410,30 +481,68 @@ function renderPanel(r) {
   panel.querySelector("#panel-close").onclick = () => { localStorage.setItem("panel", "closed"); document.body.classList.remove("panel-open", "sheet-open"); };
 }
 
+function archiveCard(r) {
+  const a = r.archived, log = r.archiveLog ?? [];
+  const history = log.length ? `<details class="arch-log"><summary>Archive history (${log.length})</summary>${log.map((x) => `<div>${esc(at(x.at))} · <b>${x.action === "archived" ? "Archived" : "Unarchived"}</b> by ${esc(x.by)} (${esc(x.role)})${x.action === "archived" ? `: ${esc(REASONS[x.reason])}, moved out ${esc(nice(x.date))}${x.note ? `. ${esc(x.note)}` : ""}` : `: ${esc(x.reason)}`}</div>`).join("")}</details>` : "";
+  if (!a) return history ? `<div class="card">${history}</div>` : "";
+  return `<div class="card arch-banner" role="note"><div class="row between"><div><b>Archived: moved out ${esc(nice(a.date))}</b><div class="muted">${esc(REASONS[a.reason])}${a.note ? `: ${esc(a.note)}` : ""} · archived by ${esc(a.by)}</div></div>${isManager() ? `<button class="btn ghost" id="unarch-open">Unarchive</button>` : ""}</div>
+    <div class="muted">Their room is free. This file is read-only: notes, proofs, audits and plans are kept as they were. The audit and evidence pack still work, ending on the move-out date.</div>${history}<div id="arch-form"></div></div>`;
+}
+function archiveWire(r) {
+  const box = () => app.querySelector("#arch-form"), u = user(), today = isoToday();
+  const show = (html, send) => {
+    box().innerHTML = html;
+    const form = box().querySelector("form"), v = (s) => form.querySelector(s).value;
+    form.querySelector("input, select").focus();
+    form.querySelector(".cancel").onclick = () => (box().innerHTML = "");
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      form.querySelector(".alert")?.remove();
+      try { await send(v); toast("Saved"); route(); } catch (err) { form.insertAdjacentHTML("afterbegin", `<div class="alert" role="alert">${esc(err.message)}</div>`); }
+    };
+  };
+  const by = `<div><label for="a-by">Your name</label><input id="a-by" required maxlength="80" value="${esc(u.name)}"></div>`;
+  const open = app.querySelector("#arch-open"), un = app.querySelector("#unarch-open");
+  if (open) open.onclick = () => show(`<form class="card stack arch-form"><h2>Archive ${esc(r.name)}</h2><div class="muted">Use this when they move out. Their room becomes free. Nothing in their file is deleted or changed, and it stays viewable.</div>
+      <div class="grid"><div><label for="a-date">Move-out date</label><input type="date" id="a-date" required min="${esc(r.moveIn)}" max="${today}" value="${today}"></div>
+      <div><label for="a-why">Reason</label><select id="a-why">${Object.entries(REASONS).map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select></div></div>
+      <div class="grid"><div><label for="a-note">Note</label><div class="muted">One line. Needed if the reason is Other.</div><input id="a-note" maxlength="200"></div>${by}</div>
+      <div class="actions"><button class="btn">Archive and free the room</button><button type="button" class="btn ghost cancel">Cancel</button></div></form>`,
+    (v) => api("/api/archive", { id: r.id, date: v("#a-date"), reason: v("#a-why"), note: v("#a-note"), by: v("#a-by"), role: u.role }));
+  if (un) un.onclick = () => show(`<form class="stack arch-form"><h2>Unarchive ${esc(r.name)}</h2><div class="muted">They go back into ${esc(r.room)}, if it is still free.</div>
+      <div class="grid"><div><label for="a-why">Reason</label><input id="a-why" required maxlength="200"></div>${by}</div>
+      <div class="actions"><button class="btn">Unarchive</button><button type="button" class="btn ghost cancel">Cancel</button></div></form>`,
+    (v) => api("/api/unarchive", { id: r.id, reason: v("#a-why"), by: v("#a-by"), role: u.role }));
+}
+
 async function person(id, tab) {
   await load();
   const r = find(id);
   if (!r) return (location.hash = "#/residents");
   if (!TABS[tab]) tab = "sessions";
+  const gone = !!r.archived, live = !gone && canAdd();
+  app.classList.toggle("is-archived", gone);
   const go = r.prep ? btn(`#/session/${id}`, "Start session") : nextAction(r);
   app.innerHTML = `<div class="res-head"><div class="row"><div class="avatar lg">${esc(initials(r.name))}</div><div><h1>${esc(r.name)}</h1>
-      <div class="row wrap">${r.audit ? rag(r.audit.rag, ` ${r.audit.total}/20`) : `<span class="pill soft">Not audited</span>`}<span class="muted">${esc(r.room.split(",")[0])}</span></div><div class="stay-line">${esc(stayLine(r, isoToday()))}</div></div></div>
-    <div class="actions">${r.roadmap && !r.prep ? btn(`#/prep/${id}`, "Get ready") : ""}${go.includes("Get ready") ? "" : go}<a class="btn ghost" href="#/residents/${id}/files#upload">${icon("upload", 18)} Upload proof</a>
+      <div class="row wrap">${r.audit ? rag(r.audit.rag, ` ${r.audit.total}/20`) : `<span class="pill soft">Not audited</span>`}<span class="muted">${esc(r.room.split(",")[0])}</span>${gone ? `<span class="pill soft">Archived</span>` : ""}</div><div class="stay-line">${esc(gone ? `Stayed ${stayLength(r.moveIn, r.archived.date).replace(" in", "")} · moved out ${nice(r.archived.date)}` : stayLine(r, isoToday()))}</div></div></div>
+    <div class="actions">${gone ? "" : `${r.roadmap && !r.prep ? btn(`#/prep/${id}`, "Get ready") : ""}${go.includes("Get ready") ? "" : go}<a class="btn ghost" href="#/residents/${id}/files#upload">${icon("upload", 18)} Upload proof</a>`}${!gone && isManager() ? `<button class="btn ghost" id="arch-open">Archive</button>` : ""}
       <button class="icon-btn" id="panel-open" aria-label="Show profile panel" data-tip="Profile">${icon("panel", 20)}</button></div></div>
+  ${archiveCard(r)}${gone ? "" : `<div id="arch-form"></div>`}
   <section class="map-top" aria-label="Journey map">${r.roadmap ? `<div id="journey"></div><details class="card progress-more"><summary>Plan and progress details</summary>${planGaps(r)}${journeyScale(r)}${progress(r)}
-      ${canAdd() ? `<div class="row between"><div class="muted">At a review, or when this plan no longer fits, start the next one. This plan is kept as a completed chapter.</div>${btn(`#/roadmap/${id}?new=1`, "Start a new plan", true)}</div>` : ""}</details>`
-      : empty(`${plans(r).length ? `Plan ${plans(r).length} is complete. ` : ""}No weekly plan yet. Build one to see the journey map.`, btn(`#/roadmap/${id}`, plans(r).length ? `Build plan ${plans(r).length + 1}` : "Build weekly plan"))}</section>
+      ${live ? `<div class="row between"><div class="muted">At a review, or when this plan no longer fits, start the next one. This plan is kept as a completed chapter.</div>${btn(`#/roadmap/${id}?new=1`, "Start a new plan", true)}</div>` : ""}</details>`
+      : gone ? empty(`No weekly plan was running when ${first(r)} moved out.`) : empty(`${plans(r).length ? `Plan ${plans(r).length} is complete. ` : ""}No weekly plan yet. Build one to see the journey map.`, btn(`#/roadmap/${id}`, plans(r).length ? `Build plan ${plans(r).length + 1}` : "Build weekly plan"))}</section>
   <nav class="tabs" aria-label="${esc(first(r))}'s file">${Object.entries(TABS).map(([k, label]) => `<a href="#/residents/${id}/${k}"${k === tab ? ' aria-current="page"' : ""}>${label}${k === "sessions" || k === "notes" ? ` <span class="count">${r.notes.length}</span>` : k === "files" ? ` <span class="count">${r.proofs.length}</span>` : ""}</a>`).join("")}</nav>
   <div id="tab-body" class="stack">${PANELS[tab](r)}</div>`;
   renderPanel(r);
   askResident(app, r);
+  archiveWire(r);
   app.querySelector("#panel-open").onclick = () => {
     localStorage.setItem("panel", "open");
     document.body.classList.add(matchMedia("(min-width: 1280px)").matches ? "panel-open" : "sheet-open");
     document.querySelector("#panel-close").focus();
   };
   if (tab === "files") {
-    fileBrowser(app.querySelector("#fb"), { residents, load, resident: id });
+    fileBrowser(app.querySelector("#fb"), { residents: everyone(), load: async () => (await load(), everyone()), resident: id });
     formsWire(r);
     if (location.hash.endsWith("#upload")) app.querySelector("#proof-form").scrollIntoView();
   }
@@ -624,18 +733,19 @@ const audit = (id) => auditPage(id, { app, api, load, find, esc, nice, back, bus
 // ---------- Dashboard ----------
 async function dashboard() {
   const d = await api("/api/dashboard");
+  await loadProps();
   const scored = d.rag.GREEN + d.rag.AMBER + d.rag.RED, w = (n) => `${(n / (scored || 1)) * 100}%`;
   await load();
   const today = isoToday(), red = residents.filter((r) => r.audit?.rag === "RED").length;
   const stat = (label, value, sub = "") => `<div class="card stat"><div class="muted">${label}</div><div class="big">${value}</div>${sub ? `<div class="muted">${esc(sub)}</div>` : ""}</div>`;
-  const groups = byProperty(residents), all = residents.flatMap((r) => alerts(r, today).map((a) => ({ ...a, r })));
+  const all = residents.flatMap((r) => alerts(r, today).map((a) => ({ ...a, r })));
   const pct = (a, b) => (b ? `${Math.round((a / b) * 100)}%` : "–");
   app.innerHTML = `<div class="row between"><h1>Dashboard</h1>${addBtn()}</div>
-  <div class="grid stats">${stat("Properties", groups.length)}${stat("Residents", d.residents)}${stat("Notes on file", d.notes)}${stat("No roadmap yet", d.noRoadmap.length)}${stat("Files audited RED", red)}</div>
-  <div class="card"><div class="row between"><h2>Properties</h2><a href="#/residents">See all residents</a></div><div class="scroll"><table class="tbl num"><tr><th>Property</th><th>Residents</th><th>No contact for over 7 days</th><th>No roadmap</th><th>Audited RED</th></tr>
-    ${groups.map(([prop, list]) => {
-      const n = (f) => list.filter(f).length, show = (x) => (x ? `<b class="bad">${x}</b>` : "0");
-      return `<tr><td><a href="#/residents?prop=${encodeURIComponent(prop)}">${esc(prop)}</a></td><td>${list.length}</td><td>${show(n((r) => notSeenForAWeek(r, today)))}</td><td>${show(n((r) => !r.roadmap))}</td><td>${show(n((r) => r.audit?.rag === "RED"))}</td></tr>`;
+  <div class="grid stats">${stat("Properties", properties.length)}${stat("Residents", d.residents)}${stat("Notes on file", d.notes)}${stat("No roadmap yet", d.noRoadmap.length)}${stat("Files audited RED", red)}</div>
+  <div class="card"><div class="row between"><h2>Properties</h2><div class="row">${canAdd() ? `<a href="#/property/new">Add property</a>` : ""}<a href="#/residents">See all residents</a></div></div><div class="scroll"><table class="tbl num"><tr><th>Property</th><th>Rooms</th><th>Free rooms</th><th>No contact for over 7 days</th><th>No roadmap</th><th>Audited RED</th></tr>
+    ${[...properties].sort((a, b) => a.name.localeCompare(b.name)).map((p) => {
+      const list = residents.filter((r) => r.property === p.name), n = (f) => list.filter(f).length, show = (x) => (x ? `<b class="bad">${x}</b>` : "0");
+      return `<tr><td><a href="#/property/${esc(p.id)}">${esc(p.name)}</a></td><td>${occ(p)}</td><td class="text">${p.free.length ? esc(p.free.join(", ")) : "Full"}</td><td>${show(n((r) => notSeenForAWeek(r, today)))}</td><td>${show(n((r) => !r.roadmap))}</td><td>${show(n((r) => r.audit?.rag === "RED"))}</td></tr>`;
     }).join("")}</table></div></div>
   <div class="card"><h2>Alerts <span class="count">${all.length}</span></h2>${all.length ? `<div class="scroll"><table class="tbl"><tr><th>Resident</th><th>Alert</th><th>Detail</th></tr>${all.map((a) => `<tr><td><a href="#/residents/${a.r.id}/sessions">${esc(a.r.name)}</a></td><td>${esc(a.kind)}</td><td>${a.noteId ? `<a href="#/visit/${a.r.id}/${a.noteId}">${esc(a.text)}</a>` : esc(a.text)}</td></tr>`).join("")}</table></div>` : `<div class="muted">No alerts.</div>`}</div>
   <div class="card"><h2>Workers</h2><div class="muted">Expected: one contact for each full week since a resident moved in (a resident in their first week expects none yet). Extra contacts count, so a worker can be above what is expected. Missed visits do not count as contact. Hover a figure to see each resident.</div><div class="scroll"><table class="tbl num text-last"><tr><th>Worker</th><th>Residents</th><th>Contacts</th><th>With proof</th><th>Overdue actions</th><th>No contact for over 7 days</th></tr>
@@ -705,7 +815,7 @@ async function auditsPage() {
 }
 
 // ---------- Router: the URL always matches the screen ----------
-const AREA = { today: "home", residents: "residents", add: "add", files: "files", audits: "audits", audit: "audits", supportlog: "audits", dashboard: "dashboard", digest: "digest", ailog: "dashboard", settings: "settings", visit: "residents", evidence: "residents", journey: "residents", roadmap: "residents", prep: "flow", session: "flow", check: "flow" };
+const AREA = { today: "home", residents: "residents", property: "residents", add: "add", files: "files", audits: "audits", audit: "audits", supportlog: "audits", dashboard: "dashboard", digest: "digest", ailog: "dashboard", settings: "settings", visit: "residents", evidence: "residents", journey: "residents", roadmap: "residents", prep: "flow", session: "flow", check: "flow" };
 let lastPath = null;
 async function route() {
   const [path, query = ""] = location.hash.split("?"), [, page = "", id, rawTab] = path.split("/"), tab = rawTab?.split("#")[0];
@@ -714,6 +824,7 @@ async function route() {
   // Moving between steps of the same session page keeps what was typed.
   if ((page === "session" || page === "check") && app.dataset.view === `${page}/${id}` && app.stepTo) return app.stepTo(tab);
   app.dataset.view = "";
+  app.classList.remove("is-archived");
   app.oninput = app.onchange = null;
   const panel = document.getElementById("panel");
   panel.hidden = true;
@@ -723,7 +834,8 @@ async function route() {
     const resident = page === "residents" && id && find(id);
     renderShell(residents, AREA[page] ?? "dashboard", resident ? id : page === "visit" || page === "evidence" ? id : "", isoToday());
     document.body.classList.toggle("in-flow", AREA[page] === "flow");
-    if (page === "add") await addResident();
+    if (page === "add") await addResident(query);
+    else if (page === "property") await propertyPage(id, tab);
     else if (page === "today") await todayPage();
     else if (page === "settings") await settingsPage();
     else if (page === "files") await filesPage();

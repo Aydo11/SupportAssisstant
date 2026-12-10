@@ -60,7 +60,7 @@ const STATE_WORDS = { done: "Done, proof on file", talk: "Done, talk only: add p
 const RESIDENT_WORDS = { done: "Done", talk: "Done", current: "This week", overdue: "Coming up", upcoming: "Coming up" };
 
 export function renderJourney(el, r, { resident = false, onMilestone } = {}) {
-  const today = iso(Date.now()), chapters = plans(r).filter((p) => !p.current);
+  const today = r.archived?.date ?? iso(Date.now()), chapters = plans(r).filter((p) => !p.current); // a stay that ended stops on the move-out date
   const stops = [...chapters.map(chapterStop), ...stopsFor(r, today)].map((s, i) => ({ ...s, i })), n = stops.length;
   const first = r.name.split(" ")[0], initials = r.name.split(" ").map((p) => p[0]).join("");
   const H = PAD * 2 + (n + 1) * GAP;

@@ -13,6 +13,7 @@ import { checkForms } from "./assessment.js";
 import { closePlan } from "./public/stay.js";
 import { FOLDERS, withEvents } from "./public/filemeta.js";
 import { aiRoutes, NO_RESIDENT } from "./airoutes.js";
+import { migrate, occupancy, checkRoom, propertyFrom, archive, unarchive, roomOf } from "./properties.js";
 
 const ROOT = fileURLToPath(new URL(".", import.meta.url));
 const STORE = join(ROOT, "data/store.json");
@@ -23,6 +24,20 @@ const residents = [...JSON.parse(readFileSync(join(ROOT, "data/residents.json"),
 const store = existsSync(STORE) ? JSON.parse(readFileSync(STORE, "utf8")) : {};
 const save = () => writeFileSync(STORE, JSON.stringify(store, null, 2));
 const state = (id) => (store[id] ??= { roadmap: null, prep: null, draft: null, notes: [] });
+// Properties live apart from residents (kept out of git). Residents link to one by id; the first start migrates their property names.
+const PROPS = join(ROOT, "data/properties.json");
+const db = existsSync(PROPS) ? JSON.parse(readFileSync(PROPS, "utf8")) : { properties: [], links: {} };
+const saveProps = () => writeFileSync(PROPS, JSON.stringify(db, null, 2));
+const propOf = (r) => db.properties.find((p) => p.id === r.propertyId);
+const relink = (r) => { r.propertyId = db.links[r.id]; r.roomName = roomOf(r); const p = propOf(r); if (p) Object.assign(r, { property: p.name, room: `${r.roomName}, ${p.name}` }); };
+if (migrate(db, residents)) saveProps();
+residents.forEach(relink);
+const isArchived = (r) => !!store[r.id]?.archived;
+const current = () => residents.filter((r) => !isArchived(r));
+// The stay of someone who moved out ends on their move-out date: audits and the evidence pack stop there.
+const endDay = (r) => store[r.id]?.archived?.date ?? todayIso();
+// Archived files are read-only. These routes only read, or are the audit, which still works for them.
+const OPEN_WHEN_ARCHIVED = new Set(["/api/unarchive", "/api/audit", "/api/ask", "/api/supportlog"]);
 // Demo residents can arrive with plan history in residents.json; it seeds their state once.
 for (const r of residents) if ((r.roadmap || r.plans) && !store[r.id]) Object.assign(state(r.id), { roadmap: r.roadmap ?? null, plans: r.plans ?? [] });
 // Starting a new plan keeps the old one as a closed chapter, never overwritten.
@@ -69,7 +84,7 @@ const formFiles = (r) => {
   return [...new Map(list.map((f) => [f.name, f])).values()].map((f) => withEvents({ key: `form:${f.name}`, name: f.name, file: f.name, folder: f.kind, date: f.date, status: f.status,
     type: /\.pdf$/i.test(f.name) ? "application/pdf" : /\.png$/i.test(f.name) ? "image/png" : "image/jpeg" }, s.fileEvents));
 };
-const weeksIn = (r) => Math.max(1, Math.ceil((Date.now() - Date.parse(r.moveIn)) / 6048e5));
+const weeksIn = (r) => Math.max(1, Math.ceil((Date.parse(endDay(r)) - Date.parse(r.moveIn)) / 6048e5));
 const context = (r) => {
   const s = state(r.id);
   const notes = allNotes(r).slice(-3).map((n) => `${n.date} (${n.worker}${n.contact ? `, ${n.contact}` : ""}): ${n.text}${n.nextSteps?.length ? ` AGREED NEXT STEPS: ${n.nextSteps.map((x) => `${x.text}${x.due ? ` by ${x.due}` : ""}`).join("; ")}` : ""}`).join("\n");
@@ -132,8 +147,27 @@ const routes = {
     save();
     return { ok: true };
   },
+  "GET /api/properties": () => db.properties.map((p) => ({ ...p, ...occupancy(p, current()), archived: residents.filter((r) => r.propertyId === p.id && isArchived(r)).length })),
+  // Add (no propertyId) or edit a property. Rooms can't drop below the number occupied.
+  "POST /api/properties": (_, b) => {
+    const old = b.propertyId ? db.properties.find((p) => p.id === b.propertyId) : null;
+    if (b.propertyId && !old) bad("That property is not on file.");
+    const p = propertyFrom(b, db.properties, current(), old);
+    if (old) Object.assign(old, p); else db.properties.push(p);
+    saveProps();
+    residents.filter((r) => r.propertyId === p.id).forEach(relink);
+    return { id: p.id };
+  },
+  "POST /api/archive": (r, b) => { archive(state(r.id), r, b, todayIso()); save(); return { ok: true }; },
+  "POST /api/unarchive": (r, b) => { unarchive(state(r.id), r, propOf(r), current(), b); save(); return { ok: true }; },
   "POST /api/residents": (_, b) => {
-    const r = newResident(b, residents.map((x) => x.id));
+    const p = db.properties.find((x) => x.id === b.propertyId);
+    if (!p) bad("Pick a property.");
+    checkRoom(p, String(b.room ?? ""), current());
+    const r = newResident({ ...b, property: p.name }, residents.map((x) => x.id));
+    db.links[r.id] = p.id;
+    saveProps();
+    relink(r);
     residents.push(r);
     added.push(r);
     writeFileSync(ADDED, JSON.stringify(added, null, 2));
@@ -232,8 +266,8 @@ const routes = {
   // Whole-file audit: rule checks (facts), then a redacted AI review. If the AI fails, the rules still give a report.
   "POST /api/audit": async (r, b) => {
     const date = (x) => (/^\d{4}-\d{2}-\d{2}$/.test(x ?? "") ? x : "");
-    const opts = { today: todayIso(), requestedBy: String(b.requestedBy ?? "").trim().slice(0, 100), requestDate: date(b.requestDate), claimFrom: date(b.claimFrom) || r.moveIn, claimTo: date(b.claimTo) || todayIso(), due: date(b.due) || r.deadline };
-    if (opts.requestDate > opts.today) bad("The request date cannot be in the future.");
+    const opts = { today: endDay(r), requestedBy: String(b.requestedBy ?? "").trim().slice(0, 100), requestDate: date(b.requestDate), claimFrom: date(b.claimFrom) || r.moveIn, claimTo: date(b.claimTo) || endDay(r), due: date(b.due) || r.deadline };
+    if (opts.requestDate > todayIso()) bad("The request date cannot be in the future.");
     if (opts.claimFrom > opts.claimTo) bad("The claim period starts after it ends.");
     const s = state(r.id), notes = allNotes(r), others = residents.filter((x) => x !== r);
     const full = { ...r, proofs: allProofs(r), assessments: s.assessments, baseline: s.baseline };
@@ -262,11 +296,11 @@ const routes = {
     catch (e) { bad(e.message); }
   },
   "GET /api/dashboard": () => {
-    const rows = residents.map((r) => ({ r, s: state(r.id) }));
+    const rows = current().map((r) => ({ r, s: state(r.id) }));
     const notes = rows.flatMap(({ r }) => allNotes(r).map((n) => ({ ...n, resident: r.name, id: r.id }))).sort((a, b) => a.date.localeCompare(b.date));
     const count = (rag) => notes.filter((n) => n.rag === rag).length;
     return {
-      residents: residents.length,
+      residents: rows.length,
       notes: notes.length,
       rag: { GREEN: count("GREEN"), AMBER: count("AMBER"), RED: count("RED") },
       noRoadmap: rows.filter(({ s }) => !s.roadmap).map(({ r }) => r.name),
@@ -306,7 +340,8 @@ createServer(async (req, res) => {
         body = raw ? JSON.parse(raw) : {};
       }
       const resident = residents.find((r) => r.id === body.id);
-      if (req.method === "POST" && !resident && url.pathname !== "/api/residents" && !NO_RESIDENT.has(url.pathname)) return send(404, { error: "Unknown resident" });
+      if (req.method === "POST" && !resident && url.pathname !== "/api/residents" && url.pathname !== "/api/properties" && !NO_RESIDENT.has(url.pathname)) return send(404, { error: "Unknown resident" });
+      if (req.method === "POST" && resident && isArchived(resident) && !OPEN_WHEN_ARCHIVED.has(url.pathname)) return send(409, { error: `${resident.name} moved out on ${new Date(store[resident.id].archived.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}. Their file is read-only.` });
       return send(200, await handler(resident, body));
     }
     const file = normalize(join(ROOT, "public", url.pathname === "/" ? "index.html" : url.pathname));
