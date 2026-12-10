@@ -29,7 +29,6 @@ import { stayLine, stayLength, plans } from "/stay.js";
 import { intakePage } from "/intake.js";
 import { formLabel, codeFor, typeName, typeOf, useFormSets, formSets, READ_TYPES } from "/formtypes.js";
 import { formCodesCard } from "/formsettings.js";
-import { teamOf } from "/aicore.js";
 const app = document.getElementById("app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const initials = (n) => n.split(" ").map((p) => p[0]).join("");
