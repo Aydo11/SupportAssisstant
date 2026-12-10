@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 
 const SYSTEM = readFileSync(new URL("./prompts/system.md", import.meta.url), "utf8");
 const MODEL = "claude-opus-5-5";
-export const MOCK = process.env.MOCK_AI === "1";
+export const MOCK = process.env.MOCK_AI === "1" || process.argv.includes("--demo");
 const client = MOCK ? null : new Anthropic();
 
 const Item = z.object({ title: z.string(), why: z.string() });
