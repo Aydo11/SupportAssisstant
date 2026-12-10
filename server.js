@@ -5,10 +5,13 @@ import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ask, MOCK } from "./ai.js";
 import { checkFile, ragFor } from "./audit.js";
+import { newResident } from "./residents.js";
 
 const ROOT = fileURLToPath(new URL(".", import.meta.url));
 const STORE = join(ROOT, "data/store.json");
-const residents = JSON.parse(readFileSync(join(ROOT, "data/residents.json"), "utf8"));
+const ADDED = join(ROOT, "data/added-residents.json"); // residents added in the app; kept out of git
+const added = existsSync(ADDED) ? JSON.parse(readFileSync(ADDED, "utf8")) : [];
+const residents = [...JSON.parse(readFileSync(join(ROOT, "data/residents.json"), "utf8")), ...added];
 // shortcut: JSON file store, single process; swap for a real database before any real data.
 const store = existsSync(STORE) ? JSON.parse(readFileSync(STORE, "utf8")) : {};
 const save = () => writeFileSync(STORE, JSON.stringify(store, null, 2));
@@ -30,6 +33,13 @@ LAST NOTES:\n${notes || "none"}`;
 
 const routes = {
   "GET /api/residents": () => residents.map((r) => ({ ...r, weeksIn: weeksIn(r), ...state(r.id), notes: allNotes(r) })),
+  "POST /api/residents": (_, b) => {
+    const r = newResident(b, residents.map((x) => x.id));
+    residents.push(r);
+    added.push(r);
+    writeFileSync(ADDED, JSON.stringify(added, null, 2));
+    return { id: r.id };
+  },
   "POST /api/plan": async (r, b) => {
     const weeks = [4, 8, 12].includes(b.weeks) ? b.weeks : 12;
     state(r.id).roadmap = await ask("PLAN", `${context(r)}\n\nBuild a ${weeks}-week roadmap.`);
@@ -91,7 +101,7 @@ CODE CHECKS:\n${JSON.stringify(checks)}`);
       notes: notes.length,
       rag: { GREEN: count("GREEN"), AMBER: count("AMBER"), RED: count("RED") },
       noRoadmap: rows.filter(({ s }) => !s.roadmap).map(({ r }) => r.name),
-      people: rows.map(({ r, s }) => ({ id: r.id, name: r.name, worker: r.worker, weeksIn: weeksIn(r), notes: allNotes(r).length, lastNote: allNotes(r).at(-1)?.date ?? null, roadmap: !!s.roadmap, audit: s.audit ? { rag: s.audit.rag, total: s.audit.total } : null })),
+      people: rows.map(({ r, s }) => ({ id: r.id, name: r.name, property: r.property, worker: r.worker, weeksIn: weeksIn(r), notes: allNotes(r).length, lastNote: allNotes(r).at(-1)?.date ?? null, roadmap: !!s.roadmap, audit: s.audit ? { rag: s.audit.rag, total: s.audit.total } : null })),
       recent: notes.slice(-10).reverse(),
     };
   },
@@ -113,7 +123,7 @@ createServer(async (req, res) => {
         body = raw ? JSON.parse(raw) : {};
       }
       const resident = residents.find((r) => r.id === body.id);
-      if (req.method === "POST" && !resident) return send(404, { error: "Unknown resident" });
+      if (req.method === "POST" && !resident && url.pathname !== "/api/residents") return send(404, { error: "Unknown resident" });
       return send(200, await handler(resident, body));
     }
     const file = normalize(join(ROOT, "public", url.pathname === "/" ? "index.html" : url.pathname));

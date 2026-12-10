@@ -35,18 +35,78 @@ const chips = (r) => {
     ${r.audit ? rag(r.audit.rag, ` audit ${r.audit.total}/20`) : ""}</div>`;
 };
 
-// ---------- Today ----------
-async function today() {
+const byProperty = (list) => Object.entries(list.reduce((g, r) => ((g[r.property || "No property"] ??= []).push(r), g), {})).sort(([a], [b]) => a.localeCompare(b));
+const addBtn = () => `<a class="btn" href="#/add">+ Add resident</a>`;
+const groupHead = (name, n) => `<div class="group-head"><h2>${esc(name)}</h2><span class="count">${n}</span></div>`;
+
+// ---------- Add resident ----------
+async function addResident() {
   await load();
-  app.innerHTML = `<div><h1>Today</h1><div class="muted">${esc(nice(Date.now()))} · ${residents.length} residents</div></div><div class="grid">${residents.map((r, i) => {
-    const last = r.notes.at(-1);
-    return `<div class="card person" style="animation-delay:${i * 70}ms">
-    <a class="row who" href="#/person/${r.id}"><div class="avatar">${esc(initials(r.name))}</div><div><h3>${esc(r.name)}, ${r.age}</h3><div class="muted">${esc(r.room)} · ${esc(r.worker)}</div></div></a>
-    ${chips(r)}
-    ${last && nextStep(last) ? `<div class="next"><div class="label">Next step from last note</div>${esc(nextStep(last))}</div>` : `<div class="muted">${esc(r.summary)}</div>`}
-    <div class="actions">${nextAction(r)}${btn(`#/person/${r.id}`, "Profile", true)}</div>
-  </div>`;
-  }).join("")}</div>`;
+  const today = new Date().toISOString().slice(0, 10);
+  const opts = (list) => [...new Set(list.filter(Boolean))].map((v) => `<option value="${esc(v)}">`).join("");
+  const field = (id, label, attrs = "", hint = "") => `<div><label for="${id}">${label}</label>${hint ? `<div class="muted">${hint}</div>` : ""}<input id="${id}" name="${id}" ${attrs}></div>`;
+  const area = (id, label, hint = "", rows = 3) => `<div><label for="${id}">${label}</label>${hint ? `<div class="muted">${hint}</div>` : ""}<textarea id="${id}" name="${id}" rows="${rows}"></textarea></div>`;
+  app.innerHTML = `<a class="back" href="#/">← Dashboard</a><h1>Add resident</h1>
+  <div class="alert">Fictional residents only. Do not enter real tenant details until the DPIA is signed off.</div>
+  <datalist id="props">${opts(residents.map((r) => r.property))}</datalist><datalist id="workers">${opts(residents.map((r) => r.worker))}</datalist>
+  <form id="add" class="stack" novalidate>
+    <div class="card"><h2>Details</h2>
+      <div class="grid">${field("name", "Full name", 'required maxlength="80" autocomplete="off"')}${field("age", "Age", 'type="number" min="16" max="120" required')}</div>
+      <div class="grid">${field("property", "Property", 'list="props" required maxlength="80"', "Pick one, or type a new address to add a property")}${field("room", "Room", 'required maxlength="40" placeholder="e.g. Room 3"')}</div>
+      <div class="grid">${field("moveIn", "Move-in date", `type="date" required max="${today}"`)}${field("worker", "Key worker", 'list="workers" required maxlength="80"')}</div>
+      <div class="grid">${field("licenceSigned", "Licence signed", `type="date" max="${today}"`, "Leave blank if not signed yet")}${field("referral", "Referral", 'maxlength="200" placeholder="e.g. Council housing options, 28 Oct 2026"')}</div></div>
+    <div class="card"><h2>Assessments</h2>
+      ${area("summary", "Summary", "Two or three lines: background and what they want.")}
+      ${area("risks", "SD-9 risks", 'One per line, scored 1 to 10, e.g. "Money and rent: 7"', 4)}
+      ${area("needs", "SD-1 needs assessment", "", 3)}${area("plan", "SD-11 support plan goals", "", 2)}${area("preferences", "Preferences", "How and when they like to meet.", 2)}</div>
+    <div class="actions"><button class="btn" type="submit">Add resident</button><a class="btn ghost" href="#/">Cancel</a></div>
+  </form>`;
+  const form = app.querySelector("#add");
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    app.querySelector(".alert.error")?.remove();
+    const missing = [...form.querySelectorAll("[required]")].find((x) => !x.value.trim());
+    if (missing) return missing.focus(), form.insertAdjacentHTML("beforebegin", `<div class="alert error" role="alert">Fill in "${esc(missing.labels[0].textContent)}".</div>`);
+    try {
+      const { id } = await api("/api/residents", Object.fromEntries(new FormData(form)));
+      location.hash = `#/person/${id}`;
+    } catch (err) { form.insertAdjacentHTML("beforebegin", `<div class="alert error" role="alert">${esc(err.message)}</div>`); window.scrollTo(0, 0); }
+  };
+}
+
+// ---------- Residents: search, filter and sort, built for hundreds ----------
+const view = { q: "", prop: "", sort: "name" };
+const SORTS = { name: "Name A–Z", room: "Room", due: "Longest since last note", recent: "Newest move-in" };
+const daysSince = (d) => Math.floor((Date.now() - Date.parse(d)) / 864e5);
+const resRow = (r) => {
+  const last = r.notes.at(-1), d = last ? daysSince(last.date) : null;
+  return `<a class="res" href="#/person/${r.id}"><div class="avatar">${esc(initials(r.name))}</div>
+    <div class="res-main"><div class="res-name">${esc(r.name)}</div><div class="muted">${esc(r.room.split(",")[0])} · ${esc(r.worker)}</div></div>
+    <div class="res-meta"><span class="${d === null || d > 7 ? "bad" : "muted"}">${d === null ? "No notes" : d === 0 ? "Note today" : `Last note ${d} day${d > 1 ? "s" : ""} ago`}</span>${r.audit ? rag(r.audit.rag, ` ${r.audit.total}/20`) : ""}</div></a>`;
+};
+
+async function residentsPage(prop) {
+  await load();
+  if (prop !== undefined) view.prop = decodeURIComponent(prop);
+  const props = [...new Set(residents.map((r) => r.property).filter(Boolean))].sort();
+  app.innerHTML = `<div class="row between"><div><h1>Residents</h1><div class="muted">${residents.length} residents · ${props.length} properties</div></div>${addBtn()}</div>
+  <div class="card filters"><input id="q" type="search" placeholder="Search name, room or worker" aria-label="Search residents" value="${esc(view.q)}" autocomplete="off">
+    <div class="filter-row"><select id="prop" aria-label="Property"><option value="">All properties</option>${props.map((p) => `<option${p === view.prop ? " selected" : ""}>${esc(p)}</option>`).join("")}</select>
+    <select id="sort" aria-label="Sort by">${Object.entries(SORTS).map(([k, l]) => `<option value="${k}"${k === view.sort ? " selected" : ""}>${l}</option>`).join("")}</select></div></div>
+  <div id="list" class="stack"></div>`;
+  const draw = () => {
+    const q = view.q.trim().toLowerCase(), lastDate = (r) => r.notes.at(-1)?.date ?? "";
+    const list = residents.filter((r) => (!view.prop || r.property === view.prop) && (!q || `${r.name} ${r.room} ${r.worker}`.toLowerCase().includes(q)));
+    list.sort({ name: (a, b) => a.name.localeCompare(b.name), room: (a, b) => a.room.localeCompare(b.room, undefined, { numeric: true }), due: (a, b) => lastDate(a).localeCompare(lastDate(b)), recent: (a, b) => b.moveIn.localeCompare(a.moveIn) }[view.sort]);
+    const groups = view.sort === "name" || view.sort === "room" ? byProperty(list) : [["", list]];
+    app.querySelector("#list").innerHTML = `<div class="muted">Showing ${list.length} of ${residents.length}</div>` + (list.length
+      ? groups.map(([p, rs]) => `<section class="card list">${p ? groupHead(p, rs.length) : ""}${rs.map(resRow).join("")}</section>`).join("")
+      : empty("No residents match your search."));
+  };
+  app.querySelector("#q").oninput = (e) => { view.q = e.target.value; draw(); };
+  app.querySelector("#prop").onchange = (e) => { view.prop = e.target.value; draw(); };
+  app.querySelector("#sort").onchange = (e) => { view.sort = e.target.value; draw(); };
+  draw();
 }
 
 // ---------- Profile ----------
@@ -58,7 +118,7 @@ const weeksList = (r) => `${r.roadmap.gaps.length ? `<div class="card warn"><div
 const PANELS = {
   overview: (r) => `<div class="grid">
     <div class="card"><h2>About</h2><dl class="dl">
-      <dt>Moved in</dt><dd>${esc(nice(r.moveIn))} (week ${r.weeksIn})</dd><dt>Key worker</dt><dd>${esc(r.worker)}</dd>
+      <dt>Property</dt><dd>${esc(r.property ?? "Not set")}</dd><dt>Moved in</dt><dd>${esc(nice(r.moveIn))} (week ${r.weeksIn})</dd><dt>Key worker</dt><dd>${esc(r.worker)}</dd>
       <dt>Referral</dt><dd>${esc(r.tenancy?.referral ?? "Not on file")}</dd><dt>Licence signed</dt><dd>${r.tenancy?.licenceSigned ? esc(nice(r.tenancy.licenceSigned)) : "<b>Not on file</b>"}</dd>
       <dt>HB claim</dt><dd>${r.hbClaim ? `${esc(r.hbClaim.name)}, from ${esc(nice(r.hbClaim.from))}` : "<b>Not on file</b>"}</dd><dt>Preferences</dt><dd>${esc(r.preferences)}</dd></dl></div>
     <div class="card"><h2>Risks (SD-9)</h2>${r.risks.map((k) => `<div><div class="row between"><span>${esc(k.name)}</span><b>${k.score}/10</b></div><div class="meter ${level(k.score)}"><div style="width:${k.score * 10}%"></div></div>
@@ -82,7 +142,8 @@ async function person(id, tab) {
   if (!r) return (location.hash = "#/");
   if (!TABS[tab]) tab = "overview";
   app.innerHTML = `<div class="card profile"><div class="row between"><div class="row"><div class="avatar lg">${esc(initials(r.name))}</div><div><h1>${esc(r.name)}</h1><div class="muted">${r.age} · ${esc(r.room)}</div></div></div>
-    <div class="actions">${nextAction(r)}</div></div>${chips(r)}</div>
+    <div class="actions">${nextAction(r)}</div></div>${chips(r)}
+    ${r.notes.at(-1) && nextStep(r.notes.at(-1)) ? `<div class="next"><div class="label">Next step from last note</div>${esc(nextStep(r.notes.at(-1)))}</div>` : ""}</div>
   <nav class="tabs" aria-label="${esc(first(r))}'s file">${Object.entries(TABS).map(([k, label]) => `<a href="#/person/${id}/${k}"${k === tab ? ' aria-current="page"' : ""}>${label}${k === "notes" ? ` <span class="count">${r.notes.length}</span>` : ""}</a>`).join("")}</nav>
   ${PANELS[tab](r)}`;
 }
@@ -235,10 +296,14 @@ async function dashboard() {
   const scored = d.rag.GREEN + d.rag.AMBER + d.rag.RED, w = (n) => `${(n / (scored || 1)) * 100}%`;
   const red = d.people.filter((p) => p.audit?.rag === "RED").length;
   const stat = (label, value, sub = "") => `<div class="card stat"><div class="muted">${label}</div><div class="big">${value}</div>${sub ? `<div class="muted">${esc(sub)}</div>` : ""}</div>`;
-  app.innerHTML = `<h1>Dashboard</h1>
-  <div class="grid stats">${stat("Residents", d.residents)}${stat("Notes on file", d.notes)}${stat("No roadmap yet", d.noRoadmap.length, d.noRoadmap.join(", "))}${stat("Files audited RED", red)}</div>
-  <div class="card"><h2>Residents</h2><div class="scroll"><table class="tbl"><tr><th>Resident</th><th>Worker</th><th>Week</th><th>Notes</th><th>Last note</th><th>Roadmap</th><th>Audit</th></tr>
-    ${d.people.map((p) => `<tr><td><a href="#/person/${p.id}">${esc(p.name)}</a></td><td>${esc(p.worker)}</td><td>${p.weeksIn}</td><td>${p.notes}</td><td>${p.lastNote ? esc(nice(p.lastNote)) : "<b>None</b>"}</td><td>${p.roadmap ? "Ready" : "<b>None</b>"}</td><td>${p.audit ? rag(p.audit.rag, ` ${p.audit.total}/20`) : `<a href="#/audit/${p.id}">Run audit</a>`}</td></tr>`).join("")}</table></div></div>
+  const groups = byProperty(d.people);
+  app.innerHTML = `<div class="row between"><h1>Dashboard</h1>${addBtn()}</div>
+  <div class="grid stats">${stat("Properties", groups.length)}${stat("Residents", d.residents)}${stat("Notes on file", d.notes)}${stat("No roadmap yet", d.noRoadmap.length)}${stat("Files audited RED", red)}</div>
+  <div class="card"><div class="row between"><h2>Properties</h2><a href="#/residents">See all residents</a></div><div class="scroll"><table class="tbl"><tr><th>Property</th><th>Residents</th><th>No note for 7+ days</th><th>No roadmap</th><th>Audited RED</th></tr>
+    ${groups.map(([prop, list]) => {
+      const n = (f) => list.filter(f).length, show = (x) => (x ? `<b class="bad">${x}</b>` : "0");
+      return `<tr><td><a href="#/residents/${encodeURIComponent(prop)}">${esc(prop)}</a></td><td>${list.length}</td><td>${show(n((p) => !p.lastNote || daysSince(p.lastNote) > 7))}</td><td>${show(n((p) => !p.roadmap))}</td><td>${show(n((p) => p.audit?.rag === "RED"))}</td></tr>`;
+    }).join("")}</table></div></div>
   <div class="card"><h2>Note quality</h2><div class="muted">Notes written in the app are scored when they are signed. ${scored} of ${d.notes} notes are scored.</div>
     <div class="chips">${rag("GREEN", ` ${d.rag.GREEN}`)}${rag("AMBER", ` ${d.rag.AMBER}`)}${rag("RED", ` ${d.rag.RED}`)}</div>
     <div class="ragbar"><div style="width:0;background:#2f9e64" data-w="${w(d.rag.GREEN)}"></div><div style="width:0;background:#e8a33d" data-w="${w(d.rag.AMBER)}"></div><div style="width:0;background:#d64535" data-w="${w(d.rag.RED)}"></div></div></div>
@@ -249,15 +314,17 @@ async function dashboard() {
 // ---------- Router ----------
 async function route() {
   const [, page, id, tab] = location.hash.split("/");
-  document.querySelectorAll(".top nav a").forEach((a) => a.toggleAttribute("aria-current", a.getAttribute("href") === (page === "today" ? "#/today" : "#/")));
+  const here = !page || page === "dashboard" ? "#/" : "#/residents";
+  document.querySelectorAll(".top nav a").forEach((a) => a.toggleAttribute("aria-current", a.getAttribute("href") === here));
   try {
-    if (page === "person") await person(id, tab);
+    if (page === "add") await addResident();
+    else if (page === "residents" || page === "today") await residentsPage(id);
+    else if (page === "person") await person(id, tab);
     else if (page === "roadmap") await roadmap(id);
     else if (page === "prep") await prep(id);
     else if (page === "session") await session(id);
     else if (page === "check") await check(id);
     else if (page === "audit") await audit(id);
-    else if (page === "today") await today();
     else await dashboard();
   } catch (e) { fail(e); }
   window.scrollTo(0, 0);
