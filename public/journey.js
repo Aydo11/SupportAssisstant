@@ -3,6 +3,8 @@
 // Resident view ("My journey"): plain words, large text, no risk scores, no staff notes.
 
 import { plans, planWeek, stayLength } from "./stay.js";
+import { sessions, openItems } from "./timeline.js";
+import { battery } from "./plan.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const DAY = 864e5;
@@ -70,6 +72,32 @@ export function stopActions(r, s) {
   return [go, { label: "Add proof", href: `#/residents/${r.id}/files#upload` }];
 }
 
+// Each risk's score over time, from the records only: the move-in baseline, each plan's start, form reviews, and now.
+export function scoreHistory(r, today) {
+  const out = [];
+  if (r.baseline) out.push({ date: r.moveIn, risks: r.baseline });
+  for (const p of r.plans ?? []) if (p.risks) out.push({ date: p.start, risks: p.risks });
+  if (r.roadmap?.risks) out.push({ date: r.roadmap.start ?? r.moveIn, risks: r.roadmap.risks });
+  for (const a of r.assessments ?? []) out.push({ date: a.date, risks: a.risks });
+  out.push({ date: today, risks: r.risks });
+  return out.sort((a, b) => a.date.localeCompare(b.date));
+}
+// The score in force on a date: the latest record on or before it. null before the first record: nothing is guessed.
+export function scoreAt(history, name, date) {
+  let v = null;
+  for (const h of history) { if (h.date > date) break; const k = h.risks.find((x) => x.name === name); if (k) v = k.score; }
+  return v;
+}
+// The scrubber under the map: day offsets from move-in.
+export const dateAt = (moveIn, days) => iso(Date.parse(moveIn) + days * DAY);
+export const daysFrom = (moveIn, date) => Math.round((Date.parse(date) - Date.parse(moveIn)) / DAY);
+
+const LEVEL = (b) => (b <= 2 ? "--red" : b === 3 ? "--amber" : "--green");
+// A small battery: 5 cells, fewer lit as the risk score rises (see plan.js).
+const batteryHtml = (score) => { const b = battery(score); return `<span class="jb" role="img" aria-label="Battery ${b} of 5, risk ${score} of 10">${[1, 2, 3, 4, 5].map((i) => `<i${i <= b ? ` style="background:var(${LEVEL(b)})"` : ""}></i>`).join("")}</span>`; };
+const batterySvg = (score) => { const b = battery(score); return `<rect x="0" y="0" width="22" height="10" rx="2" style="fill:var(--map-disc);stroke:var(--map-pole)" stroke-width="1"/><rect x="22" y="3" width="2" height="4" style="fill:var(--map-pole)"/>${[0, 1, 2, 3, 4].map((i) => `<rect x="${2 + i * 4}" y="2" width="3" height="6" style="fill:var(${i < b ? LEVEL(b) : "--map-disc"})"/>`).join("")}<text x="28" y="9" class="t2">${score}</text>`; };
+const CLIP = `<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M21 11.5 12.6 20a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4L15.5 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
+
 const STATE_WORDS = { done: "Done, proof on file", talk: "Done, talk only: add proof", current: "This week", overdue: "Catch up", upcoming: "Coming up" };
 const RESIDENT_WORDS = { done: "Done", talk: "Done", current: "This week", overdue: "Coming up", upcoming: "Coming up" };
 
@@ -128,14 +156,14 @@ export function renderJourney(el, r, { resident = false, onMilestone } = {}) {
     const p = pts[s.i + 1], side = p.x > W / 2 ? -1 : 1, st = resident && s.state === "overdue" ? "upcoming" : resident && s.state === "talk" ? "done" : s.state;
     const tag = resident ? "" : { done: "Proof on file", talk: "Add proof", overdue: "Catch up" }[st] ?? "";
     return `<g class="stop ${st}" data-i="${s.i}" transform="translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})" tabindex="0" role="button" aria-label="${esc(label(s))}" style="--d:${0.6 + s.i * 0.12}s">
-      <title>${esc(label(s))}</title><g class="pop">
+      <title>${esc(label(s))}</title><g class="pop"><g class="lift">
       ${st === "current" ? `<circle class="glow" r="30"/>` : ""}
       <circle class="disc" r="21"/>
       <g class="ico" style="color:${st === "done" ? "#fff" : st === "upcoming" ? "var(--map-ico-dim)" : "var(--brand)"}">${ICONS[s.icon]}</g>
       ${st === "done" ? `<g transform="translate(15 -15)"><circle r="7.5" style="fill:var(--map-done);stroke:var(--map-disc)" stroke-width="2"/><path d="M-3 0l2 2 4-4" stroke="#fff" stroke-width="1.8" fill="none" stroke-linecap="round"/></g>` : ""}
       ${risks.filter((k) => linked(s, k)).map((k, j) => `<circle cx="${-14 + j * 7}" cy="22" r="3.2" fill="${TRAIL_COLOURS[risks.indexOf(k)]}" style="stroke:var(--map-disc)" stroke-width="1"/>`).join("")}
       <text class="t1" x="${side * 32}" y="-2" text-anchor="${side > 0 ? "start" : "end"}">${esc(s.title.length > 24 ? `${s.title.slice(0, 23)}…` : s.title)}</text>
-      <text class="t2" x="${side * 32}" y="14" text-anchor="${side > 0 ? "start" : "end"}">${s.kind === "plan" ? esc(planSub(s.plan)) : `Week ${s.week}${tag ? ` · ${tag}` : ""}`}</text></g></g>`;
+      <text class="t2" x="${side * 32}" y="14" text-anchor="${side > 0 ? "start" : "end"}">${s.kind === "plan" ? esc(planSub(s.plan)) : `Week ${s.week}${tag ? ` · ${tag}` : ""}`}</text></g></g></g>`;
   };
   const flag = (m, i) => {
     const side = m.x > W / 2 ? -1 : 1, fx = m.x + side * 46;
@@ -146,9 +174,16 @@ export function renderJourney(el, r, { resident = false, onMilestone } = {}) {
   const end = (p, text, sub) => `<g transform="translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})"><circle r="14" style="fill:var(--map-disc);stroke:var(--brand)" stroke-width="2"/><path d="M-4 3V-7M-4-7h9l-2 3 2 3h-9" style="stroke:var(--brand);fill:var(--brand)" stroke-width="1.6"/>
     <text class="t1" x="${p.x > W / 2 ? -22 : 22}" y="-1" text-anchor="${p.x > W / 2 ? "end" : "start"}">${esc(text)}</text><text class="t2" x="${p.x > W / 2 ? -22 : 22}" y="14" text-anchor="${p.x > W / 2 ? "end" : "start"}">${esc(sub)}</text></g>`;
 
+  // Timeline scrubber: move-in to today (or the plan's end), with the review and deadline flags.
+  const endDate = [today, stops.at(-1)?.to ?? today].sort().at(-1), span = Math.max(1, daysFrom(r.moveIn, endDate)), nowAt = Math.min(span, Math.max(0, daysFrom(r.moveIn, today)));
+  const scrubFlags = [...reviews(endDate), ...(r.deadline ? [["BCC deadline", r.deadline]] : [])].filter(([, d]) => d >= r.moveIn && d <= endDate);
+  const scrubber = () => `<div class="scrub"><div class="scrub-track" aria-hidden="true"><span class="scrub-now" style="left:${(nowAt / span) * 100}%"></span>${scrubFlags.map(([l, d]) => `<span class="scrub-flag${l.startsWith("BCC") ? " bcc" : ""}" style="left:${(daysFrom(r.moveIn, d) / span) * 100}%" title="${esc(`${l}: ${nice(d)}`)}"></span>`).join("")}</div>
+      <input type="range" class="scrub-in" min="0" max="${span}" value="${nowAt}" aria-label="Move along the stay" aria-valuetext="${esc(longDate(today))}">
+      <div class="scrub-ends"><span>Moved in</span><b class="scrub-date" aria-hidden="true">Today</b><span>${endDate > today ? esc(nice(endDate)) : "Today"}</span></div></div>`;
+
   el.innerHTML = `<div class="journey${resident ? " resident" : ""}">
     <div class="journey-bar">
-      ${risks.length ? `<div class="chips trail-chips" role="group" aria-label="Show trails">${risks.map((k, j) => `<button class="chip" aria-pressed="true" data-k="${j}"><i style="background:${TRAIL_COLOURS[j]}"></i>${esc(k.name)}</button>`).join("")}</div>` : ""}
+      ${risks.length ? `<div class="chips trail-chips" role="group" aria-label="Trails: pick one need to follow it"><button class="chip chip-all" data-all aria-pressed="true">Show all</button>${risks.map((k, j) => `<button class="chip" aria-pressed="false" data-k="${j}"><i style="background:${TRAIL_COLOURS[j]}"></i>${esc(k.name)}</button>`).join("")}</div>` : ""}
       <div class="row journey-tools"><button class="btn ghost sm" data-act="now">Jump to now</button>
         <button class="btn ghost sm" data-act="out" aria-label="Zoom out">−</button><button class="btn ghost sm" data-act="in" aria-label="Zoom in">+</button>
         <button class="btn ghost sm" data-act="stay" aria-pressed="false">Whole stay</button>
@@ -162,12 +197,15 @@ export function renderJourney(el, r, { resident = false, onMilestone } = {}) {
         <path class="road-done" d="${filled}" pathLength="1"/>
         ${marks.map(flag).join("")}
         ${end(pts[0], "Moved in", nice(r.moveIn))}${end(pts[n + 1], "Ready to move on", "Your next home")}
-        ${stops.map(node).join("")}
+        ${stops.map(node).join("")}<g class="bat-layer"></g>
         <g class="avatar-pin" transform="translate(${pts[here].x.toFixed(1)} ${(pts[here].y - 40).toFixed(1)})"><g class="bob"><path d="M0 16 -6 6H6Z" style="fill:var(--brand)"/><circle r="14" style="fill:var(--brand);stroke:var(--map-disc)" stroke-width="2.5"/><text y="4.5" text-anchor="middle" fill="#fff" font-size="11.5" font-weight="700">${esc(initials)}</text></g></g>
       </svg></div>
+    <div class="map-peek" aria-hidden="true" hidden></div>
+    ${scrubber()}
     <div class="stay-scroll map-scroll" hidden></div>
     <ol class="stop-list" hidden>${stops.map((s) => `<li><button class="stop-row ${s.state}" data-i="${s.i}"><b>${s.kind === "plan" ? esc(s.title) : `Week ${s.week}: ${esc(s.title)}`}</b><span>${esc(nice(s.from))} to ${esc(nice(s.to))} · ${esc(s.kind === "plan" ? planSub(s.plan) : (resident ? RESIDENT_WORDS : STATE_WORDS)[s.state])}</span></button></li>`).join("")}</ol>
-    ${risks.length ? `<div class="muted">Trails: each coloured line is one SD-9 need. Dots on a stop show which needs it works on.</div>` : ""}
+    ${risks.length ? `<div class="muted">Trails: each coloured line is one SD-9 need. Pick one to follow it and see its battery at each stop. Dots on a stop show which needs it works on.</div>` : ""}
+    <div class="muted map-help">Drag or swipe to move around. Pinch, double-tap or double-click to zoom. Arrow keys move between stops; Enter opens one.</div>
   </div>
   <div class="sheet" role="dialog" aria-modal="false" aria-labelledby="sheet-h" hidden></div>`;
 
@@ -175,22 +213,27 @@ export function renderJourney(el, r, { resident = false, onMilestone } = {}) {
   let zoom = 1, lastFocus = null;
   // Zoom out as far as the whole journey fitting in the box; zoom in to 2.5x. Keeps the same spot in the middle.
   const fitZoom = () => Math.min(1, (scroller.clientHeight - 12) / ((scroller.clientWidth * H) / W));
-  const setZoom = (z) => {
-    const mid = (scroller.scrollTop + scroller.clientHeight / 2) / scroller.scrollHeight, min = fitZoom();
+  // Zooms keeping the point under (cx, cy) in place; the middle of the view when no point is given.
+  const setZoom = (z, cx, cy) => {
+    const box = scroller.getBoundingClientRect(), px = cx ?? box.left + box.width / 2, py = cy ?? box.top + box.height / 2, before = svg.getBoundingClientRect();
+    const fx = (px - before.left) / before.width, fy = (py - before.top) / before.height, min = fitZoom();
     zoom = Math.min(2.5, Math.max(min, z));
     svg.style.width = `${zoom * 100}%`;
     svg.style.margin = zoom < 1 ? "0 auto" : "";
-    scroller.scrollTop = mid * scroller.scrollHeight - scroller.clientHeight / 2;
+    const after = svg.getBoundingClientRect();
+    scroller.scrollLeft += after.left + fx * after.width - px;
+    scroller.scrollTop += after.top + fy * after.height - py;
     el.querySelector('[data-act="out"]').disabled = zoom <= min + 0.001;
     el.querySelector('[data-act="in"]').disabled = zoom >= 2.5;
   };
-  scroller.addEventListener("wheel", (e) => { if (e.ctrlKey || e.metaKey) { e.preventDefault(); setZoom(zoom * (e.deltaY > 0 ? 0.9 : 1.1)); } }, { passive: false });
+  const zoomAt = (x, y) => setZoom(zoom >= 2.4 ? 1 : zoom * 1.6, x, y);
+  scroller.addEventListener("wheel", (e) => { if (e.ctrlKey || e.metaKey) { e.preventDefault(); setZoom(zoom * (e.deltaY > 0 ? 0.9 : 1.1), e.clientX, e.clientY); } }, { passive: false });
   const scrollTo = (i, smooth = true) => { const y = (pts[i].y / H) * svg.getBoundingClientRect().height; scroller.scrollTo({ top: y - scroller.clientHeight / 2, behavior: smooth && !calm() ? "smooth" : "auto" }); };
 
   // Card that slides up when a stop is tapped.
   const show = (html) => { sheet.innerHTML = html; sheet.hidden = false; requestAnimationFrame(() => sheet.classList.add("open")); sheet.querySelector("#sheet-h").focus(); };
   const openPlan = (p) => {
-    lastFocus = document.activeElement;
+    if (sheet.hidden) lastFocus = document.activeElement;
     const inPlan = (d) => d >= p.start && d <= p.end, o = p.outcome;
     const won = r.notes.filter((x) => inPlan(x.date) && (x.outcomeText || x.outcomeStatus === "Outcome achieved")).map((x) => `${nice(x.date)}: ${x.outcomeText || x.title || x.text.slice(0, 80)}`);
     const proofs = r.proofs.filter((x) => inPlan(x.uploadedAt?.slice(0, 10) ?? x.date)).map((x) => x.name);
@@ -200,18 +243,35 @@ export function renderJourney(el, r, { resident = false, onMilestone } = {}) {
       ${resident ? "" : `<div class="label">Proof</div>${proofs.length ? proofs.map((x) => `<div>• ${esc(x)}</div>`).join("") : `<div class="muted">No proof on file for these dates.</div>`}`}
       <div class="label">The weeks</div><ol class="plan-weeks">${p.weeks.map((w) => `<li>${esc(w.title)}</li>`).join("")}</ol></div>`);
   };
+  const hist = scoreHistory(r, today), sess = sessions(r), open$ = openItems(r);
+  const inStop = (st, d) => d >= st.from && d <= st.to;
+  const proofsAt = (st) => r.proofs.filter((p) => inStop(st, (p.uploadedAt ?? p.date ?? "").slice(0, 10)));
+  const thumb = (p) => {
+    const url = p.file ? `/api/proof-file?id=${encodeURIComponent(r.id)}&file=${encodeURIComponent(p.file)}` : `#/residents/${r.id}/files`;
+    return `<a class="thumb" href="${esc(url)}"${p.file ? ' target="_blank" rel="noopener"' : ""} title="${esc(p.name)}">${p.file && p.type?.startsWith("image/") ? `<img src="${esc(url)}" alt="" loading="lazy">` : `<span class="thumb-doc">${p.type === "application/pdf" || /\.pdf$/i.test(p.name) ? "PDF" : "File"}</span>`}<span class="thumb-name">${esc(p.name)}</span></a>`;
+  };
+  const nextStatus = (text) => { const o = open$.find((x) => x.text === text); return !o ? "Picked up at a later session" : o.due ? (o.due < today ? `Overdue: was due ${nice(o.due)}` : `Open, due ${nice(o.due)}`) : "Open"; };
+  const nav = (i) => `<div class="sheet-nav"><button class="btn ghost sm" data-act="prev"${i ? "" : " disabled"} aria-label="Previous stop">‹ Previous</button><span class="muted">${i + 1} of ${n}</span><button class="btn ghost sm" data-act="next"${i < n - 1 ? "" : " disabled"} aria-label="Next stop">Next ›</button></div>`;
+  let openIdx = -1;
   const open = (i) => {
     const s = stops[i];
-    if (s.kind === "plan") return openPlan(s.plan);
-    lastFocus = document.activeElement;
+    if (sheet.hidden) lastFocus = document.activeElement; // moving between stops in the card keeps where focus goes back to
+    openIdx = i;
+    if (s.kind === "plan") { openPlan(s.plan); sheet.querySelector(".sheet-in").insertAdjacentHTML("beforeend", nav(i)); return; }
+    const here$ = sess.filter((x) => inStop(s, x.date)), proofs = proofsAt(s), reachedStop = s.state !== "upcoming";
+    const linkedRisks = risks.length ? risks.filter((k) => linked(s, k)) : [];
+    const bat = linkedRisks.map((k) => { const a = scoreAt(hist, k.name, iso(Date.parse(s.from) - DAY)) ?? scoreAt(hist, k.name, s.from), b = scoreAt(hist, k.name, s.to < today ? s.to : today); return a == null || b == null ? "" : `<div class="bat-row"><span>${esc(k.name)}</span>${batteryHtml(a)}<span aria-hidden="true">→</span>${batteryHtml(b)}<span class="muted">${a === b ? "same" : b < a ? `risk down ${a - b}` : `risk up ${b - a}`}</span></div>`; }).join("");
     sheet.innerHTML = `<div class="sheet-in"><div class="row between"><div><div class="label">Week ${s.week} · ${esc(nice(s.from))} to ${esc(nice(s.to))}</div><h2 id="sheet-h" tabindex="-1">${esc(s.title)}</h2></div><button class="btn ghost sm" data-act="close" aria-label="Close">✕</button></div>
       <div><b>${resident ? "What we are working towards" : "Planned outcome"}:</b> ${esc(s.outcome)}</div>
       <div class="pill ${s.state === "done" ? "GREEN" : s.state === "overdue" && !resident ? "AMBER" : "soft"}">${esc((resident ? RESIDENT_WORDS : STATE_WORDS)[s.state])}</div>
-      ${resident ? "" : `${s.notes.length ? `<div class="label">What happened</div>${s.notes.map((x) => `<div>${esc(nice(x.date))} · ${esc(x.worker)}: ${esc(x.text)}</div>`).join("")}` : ""}
+      ${resident ? `${s.words.length ? `<div class="label">Your words</div>${s.words.map((w) => `<blockquote>${esc(w)}</blockquote>`).join("")}` : ""}` : `
+      ${here$.length ? `<div class="label">Sessions</div>${here$.map((x) => `<a class="sess-line" href="#/visit/${r.id}/${x.id}"><b>${esc(nice(x.date))}</b> · ${esc(x.worker)} · ${esc(x.type)}<span class="muted clamp">${esc(x.text)}</span></a>`).join("")}` : ""}
       ${s.words.length ? `<div class="label">${esc(first)}'s own words</div>${s.words.map((w) => `<blockquote>${esc(w)}</blockquote>`).join("")}` : ""}
-      <div class="label">Proof</div><div>${s.proofs.length ? s.proofs.map(esc).join("<br>") : `<span class="warn-text">No proof yet. Proof to save: ${esc(s.proof)}</span>`}</div>
-      ${s.next ? `<div class="label">Next step</div><div>${esc(s.next)}</div>` : ""}
-      <div class="actions">${stopActions(r, s).map((a) => `<a class="btn${a.primary ? "" : " ghost"}${a.label === EDIT_LABEL ? " wide" : ""}" href="${esc(a.href)}">${esc(a.label)}</a>`).join("")}</div>`}</div>`;
+      <div class="label">Proof</div>${proofs.length ? `<div class="thumbs">${proofs.map(thumb).join("")}</div>` : s.proofs.length ? `<div>${s.proofs.map(esc).join("<br>")}</div>` : `<span class="warn-text">No proof yet. Proof to save: ${esc(s.proof)}</span>`}
+      ${s.next ? `<div class="label">Next step</div><div>${esc(s.next)} <span class="pill soft">${esc(nextStatus(s.next))}</span></div>` : ""}
+      ${bat && reachedStop ? `<div class="label">Battery: start of the week → end</div>${bat}` : ""}
+      <div class="actions">${stopActions(r, s).map((a) => `<a class="btn${a.primary ? "" : " ghost"}${a.label === EDIT_LABEL ? " wide" : ""}" href="${esc(a.href)}">${esc(a.label)}</a>`).join("")}</div>`}
+      ${nav(i)}</div>`;
     sheet.hidden = false;
     requestAnimationFrame(() => sheet.classList.add("open"));
     sheet.querySelector("#sheet-h").focus();
@@ -225,33 +285,134 @@ export function renderJourney(el, r, { resident = false, onMilestone } = {}) {
     if (whole && !stayBox.innerHTML) stayBox.innerHTML = stayMap(r, list, today, resident);
     el.querySelector('[data-act="list"]').setAttribute("aria-pressed", false);
     el.querySelector(".stop-list").hidden = true;
-    scroller.hidden = whole; stayBox.hidden = !whole;
+    scroller.hidden = whole; stayBox.hidden = !whole; el.querySelector(".scrub").hidden = whole;
     el.querySelectorAll('[data-act="in"],[data-act="out"],.trail-chips .chip').forEach((b) => (b.disabled = whole));
     const box = whole ? stayBox : scroller;
     if (!calm()) box.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: "ease-out" });
     requestAnimationFrame(() => (whole ? (stayBox.scrollTop = 0) : scrollTo(here, false))); // the top of the whole stay is today
   };
+  // Trails: pick one need to follow it (the others dim) and see its battery at each stop; "Show all" goes back.
+  let solo = null;
+  const setTrail = (j) => {
+    solo = j;
+    el.querySelectorAll(".trail-chips .chip").forEach((c) => c.setAttribute("aria-pressed", c.hasAttribute("data-all") ? j === null : +c.dataset.k === j));
+    el.querySelector(".chip-all")?.classList.toggle("call", j !== null);
+    el.querySelectorAll(".trail").forEach((t) => { t.classList.toggle("dim", j !== null && +t.dataset.k !== j); t.classList.toggle("hi", +t.dataset.k === j); });
+    el.querySelectorAll(".stop").forEach((g) => g.classList.toggle("dim", j !== null && !linked(stops[+g.dataset.i], risks[j])));
+    const k = risks[j];
+    el.querySelector(".bat-layer").innerHTML = j === null ? "" : stops.filter((x) => x.kind !== "plan" && x.state !== "upcoming").map((x) => {
+      const v = scoreAt(hist, k.name, x.to < today ? x.to : today), p = pts[x.i + 1], side = p.x > W / 2 ? 1 : -1;
+      return v == null ? "" : `<g class="bat" transform="translate(${(side > 0 ? p.x + 46 : p.x - 64).toFixed(1)} ${(p.y - 5).toFixed(1)})"><title>${esc(`${k.name} at ${nice(x.to < today ? x.to : today)}: ${v}/10`)}</title>${batterySvg(v)}</g>`;
+    }).join("");
+  };
+
   el.addEventListener("click", (e) => {
+    if (dragged) { dragged = false; return; } // the end of a drag is not a tap
     const pn = e.target.closest("[data-pn]"), stop = e.target.closest("[data-i]"), act = e.target.closest("[data-act]")?.dataset.act;
     if (pn) { const p = list[+pn.dataset.pn]; return p.current ? setView(false) : openPlan(p); }
-    if (stop) return open(+stop.dataset.i);
+    if (stop) { hidePeek(); return open(+stop.dataset.i); }
     if (act === "stay") return setView(e.target.closest("button").getAttribute("aria-pressed") !== "true");
     if (act === "close") return close();
-    if (act === "now") return stayBox.hidden ? scrollTo(here) : stayBox.scrollTo({ top: 0, behavior: calm() ? "auto" : "smooth" });
+    if (act === "prev" || act === "next") return open(openIdx + (act === "next" ? 1 : -1));
+    if (act === "now") { setScrub(nowAt); return stayBox.hidden ? scrollTo(here) : stayBox.scrollTo({ top: 0, behavior: calm() ? "auto" : "smooth" }); }
     if (act === "in" || act === "out") return setZoom(zoom * (act === "in" ? 1.4 : 1 / 1.4));
-    if (act === "list") { const b = e.target.closest("button"), on = b.getAttribute("aria-pressed") !== "true"; if (!stayBox.hidden) setView(false); b.setAttribute("aria-pressed", on); scroller.hidden = on; el.querySelector(".stop-list").hidden = !on; return; }
-    const chip = e.target.closest(".chip");
-    if (chip) {
-      chip.setAttribute("aria-pressed", chip.getAttribute("aria-pressed") !== "true");
-      const on = [...el.querySelectorAll(".chip")].filter((c) => c.getAttribute("aria-pressed") === "true").map((c) => +c.dataset.k);
-      el.querySelectorAll(".trail").forEach((t) => t.classList.toggle("off", !on.includes(+t.dataset.k)));
-      el.querySelectorAll(".stop").forEach((g) => g.classList.toggle("dim", on.length < risks.length && !risks.some((k, j) => on.includes(j) && linked(stops[+g.dataset.i], k))));
-    }
+    if (act === "list") { const b = e.target.closest("button"), on = b.getAttribute("aria-pressed") !== "true"; if (!stayBox.hidden) setView(false); b.setAttribute("aria-pressed", on); scroller.hidden = on; el.querySelector(".scrub").hidden = on; el.querySelector(".stop-list").hidden = !on; return; }
+    const chip = e.target.closest(".trail-chips .chip");
+    if (chip) setTrail(chip.hasAttribute("data-all") || +chip.dataset.k === solo ? null : +chip.dataset.k);
   });
   el.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && !sheet.hidden) return close();
     const stop = e.target.closest?.("g.stop");
     if (stop && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); stop.dispatchEvent(new MouseEvent("click", { bubbles: true })); }
+    // Arrow keys walk the path: up or right is forward in time, down or left is back.
+    const step = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key];
+    if (stop && step && stop.dataset.i !== undefined && !stop.dataset.pn) {
+      const j = Math.min(n - 1, Math.max(0, +stop.dataset.i + step));
+      e.preventDefault();
+      const next = svg.querySelector(`g.stop[data-i="${j}"]`);
+      next.focus({ preventScroll: true });
+      scrollTo(j + 1);
+    }
+  });
+
+  // Move around: drag with the mouse (touch scrolls natively), pinch to zoom, double-click or double-tap to zoom in there.
+  let drag = null, dragged = false, lastTap = null;
+  scroller.addEventListener("pointerdown", (e) => {
+    if (e.pointerType !== "mouse" || e.button !== 0) return;
+    drag = { x: e.clientX, y: e.clientY, left: scroller.scrollLeft, top: scroller.scrollTop, moved: false };
+  });
+  scroller.addEventListener("pointermove", (e) => {
+    if (drag) {
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+      if (!drag.moved) { drag.moved = true; scroller.setPointerCapture(e.pointerId); scroller.classList.add("grabbing"); hidePeek(); }
+      scroller.scrollLeft = drag.left - dx;
+      scroller.scrollTop = drag.top - dy;
+    }
+  });
+  const endDrag = () => { if (drag?.moved) dragged = true; drag = null; scroller.classList.remove("grabbing"); setTimeout(() => (dragged = false), 0); };
+  scroller.addEventListener("pointerup", endDrag);
+  scroller.addEventListener("pointercancel", endDrag);
+  scroller.addEventListener("dblclick", (e) => { if (!e.target.closest(".stop")) zoomAt(e.clientX, e.clientY); });
+  scroller.addEventListener("pointerup", (e) => {
+    if (e.pointerType !== "touch" || e.target.closest(".stop")) return;
+    const t = { x: e.clientX, y: e.clientY, at: e.timeStamp };
+    if (lastTap && t.at - lastTap.at < 320 && Math.hypot(t.x - lastTap.x, t.y - lastTap.y) < 30) { zoomAt(t.x, t.y); lastTap = null; } else lastTap = t;
+  });
+  // Pinch uses touch events: once the browser starts scrolling it cancels pointer events, but a touchmove can still be stopped.
+  let pinch = null;
+  const gap = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  scroller.addEventListener("touchstart", (e) => { if (e.touches.length === 2) pinch = { d: gap(e.touches), z: zoom }; }, { passive: true });
+  scroller.addEventListener("touchmove", (e) => {
+    if (!pinch || e.touches.length !== 2) return;
+    e.preventDefault();
+    const [a, b] = e.touches;
+    setZoom(pinch.z * (gap(e.touches) / pinch.d), (a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2);
+  }, { passive: false });
+  scroller.addEventListener("touchend", (e) => { if (e.touches.length < 2) pinch = null; });
+
+  // Hover preview (mouse only): date, title, outcome badge, proof.
+  const peek = el.querySelector(".map-peek");
+  const hidePeek = () => (peek.hidden = true);
+  svg.addEventListener("pointerover", (e) => {
+    const g = e.target.closest("g.stop");
+    if (!g || e.pointerType !== "mouse" || drag?.moved) return;
+    const s = stops[+g.dataset.i], b = g.querySelector(".disc").getBoundingClientRect(), box = root.getBoundingClientRect();
+    const word = (resident ? RESIDENT_WORDS : STATE_WORDS)[s.state];
+    peek.innerHTML = `<div class="muted">${s.kind === "plan" ? `${esc(nice(s.from))} to ${esc(nice(s.to))}` : `Week ${s.week} · ${esc(nice(s.from))}`}</div><b>${esc(s.title)}</b>
+      <div class="row"><span class="pill ${s.state === "done" ? "GREEN" : s.state === "overdue" && !resident ? "AMBER" : "soft"}">${esc(s.kind === "plan" ? planSub(s.plan) : word)}</span>${s.proofs.length ? `<span class="peek-proof">${CLIP} Proof</span>` : ""}</div>`;
+    peek.hidden = false;
+    const x = Math.min(box.width - peek.offsetWidth - 8, Math.max(8, b.left - box.left + b.width / 2 - peek.offsetWidth / 2));
+    const y = b.top - box.top - peek.offsetHeight - 10;
+    peek.style.transform = `translate(${x}px, ${y < 0 ? b.bottom - box.top + 10 : y}px)`;
+  });
+  svg.addEventListener("pointerout", (e) => { if (e.target.closest("g.stop") && !e.relatedTarget?.closest?.("g.stop")) hidePeek(); });
+  scroller.addEventListener("scroll", hidePeek, { passive: true });
+
+  // Swipe the card left or right for the next or previous stop.
+  let swipe = null;
+  sheet.addEventListener("pointerdown", (e) => { if (e.pointerType !== "mouse") swipe = { x: e.clientX, y: e.clientY }; });
+  sheet.addEventListener("pointerup", (e) => {
+    if (!swipe) return;
+    const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y;
+    swipe = null;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) { const j = openIdx + (dx < 0 ? 1 : -1); if (j >= 0 && j < n) open(j); }
+  });
+  sheet.addEventListener("pointercancel", () => (swipe = null));
+
+  // Scrubber: dragging moves the "you are here" avatar along the path and the map with it.
+  const avatar = el.querySelector(".avatar-pin"), scrubIn = el.querySelector(".scrub-in"), scrubDate = el.querySelector(".scrub-date");
+  const setScrub = (v) => {
+    const d = dateAt(r.moveIn, v), p = v >= nowAt ? pts[here] : yFor(d);
+    scrubIn.value = v;
+    scrubIn.setAttribute("aria-valuetext", longDate(d));
+    scrubDate.textContent = v === nowAt ? "Today" : longDate(d);
+    avatar.setAttribute("transform", `translate(${p.x.toFixed(1)} ${(p.y - 40).toFixed(1)})`);
+    return p;
+  };
+  scrubIn.addEventListener("input", () => {
+    const p = setScrub(+scrubIn.value), y = (p.y / H) * svg.getBoundingClientRect().height;
+    scroller.scrollTop = y - scroller.clientHeight / 2;
   });
 
   // Animations: the path draws itself, stops pop in, and a newly reached stop gets a walk and a banner.
@@ -268,6 +429,9 @@ export function renderJourney(el, r, { resident = false, onMilestone } = {}) {
     if (!calm()) {
       el.querySelector(".avatar-pin").animate([{ transform: `translate(${from.x}px, ${from.y - 40}px)` }, { transform: `translate(${to.x}px, ${to.y - 40}px)` }], { duration: 1400, easing: "cubic-bezier(.4,0,.2,1)", delay: 900, fill: "backwards" });
       el.querySelector(".road-done").animate([{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { duration: 1400, delay: 900, fill: "backwards" });
+      // The stop just reached fills in, and the trails of the needs it worked on brighten along with it.
+      svg.querySelector(`g.stop[data-i="${s.i}"]`)?.classList.add("just");
+      risks.forEach((k, j) => { if (linked(s, k)) svg.querySelector(`.trail[data-k="${j}"]`)?.animate([{ opacity: 0.5 }, { opacity: 1, strokeWidth: 4 }, { opacity: 0.5 }], { duration: 1600, delay: 1800, easing: "ease-in-out" }); });
     }
     onMilestone?.(s);
   }
