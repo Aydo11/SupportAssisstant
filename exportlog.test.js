@@ -1,0 +1,61 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { cell, toCsv, sessionsCsv, sessionsText, summary, pick, CSV_COLUMNS } from "./public/exportlog.js";
+import { sessions } from "./public/timeline.js";
+import { parseCsv } from "./supportlog.js";
+
+const r = {
+  id: "t", name: "Test Person", worker: "Jo Bloggs", moveIn: "2026-10-01", risks: [{ name: "Money and rent", score: 7 }],
+  proofs: [{ name: "rent, receipt.pdf", sha256: "abc123", noteId: "t-1" }],
+  notes: [
+    { id: "t-0", date: "2026-10-05", worker: "Jo Bloggs", contact: "Phone", goal: "Money and rent", text: `Called about rent. She said "I can't cope, honestly".`, lateEntries: [] },
+    { id: "t-1", date: "2026-11-02", worker: "Sam Lee", goal: "Money and rent", start: "10:00", end: "11:00", createdAt: "2026-11-02T12:30:00Z", text: "Rent plan agreed,\nline two", outcomeText: "Paid £20",
+      nextSteps: [{ text: "Check payment", due: "2026-11-09" }], lateEntries: [{ createdAt: "2026-11-04T09:00:00Z", author: "Sam Lee", text: "Ref 123 added", reason: "Missing ref" }] },
+  ],
+};
+
+test("cell: commas, quotes and line breaks are quoted; formulas are made inert", () => {
+  assert.equal(cell("plain"), "plain");
+  assert.equal(cell("a, b"), '"a, b"');
+  assert.equal(cell('she said "no"'), '"she said ""no"""');
+  assert.equal(cell("one\ntwo"), '"one\ntwo"');
+  assert.equal(cell("=SUM(A1)"), "'=SUM(A1)");
+  assert.equal(cell(undefined), "");
+  assert.ok(toCsv([["a"]]).startsWith("\uFEFF"));
+});
+
+test("sessionsCsv: RMS column order, round-trips through the support-log reader", () => {
+  const csv = sessionsCsv(r);
+  assert.ok(csv.startsWith("\uFEFF"));
+  const rows = parseCsv(csv.slice(1));
+  assert.deepEqual(rows[0], CSV_COLUMNS);
+  assert.equal(rows.length, 3);
+  const row = rows[2];
+  assert.equal(row[0], "02/11/2026 10:00");
+  assert.equal(row[3], "60 mins");
+  assert.equal(row[4], "09/11/2026");
+  assert.equal(row[5], "rent, receipt.pdf (SHA-256 abc123)");
+  assert.match(row[9], /Rent plan agreed,\nline two/);
+  assert.match(row[9], /LATE ENTRY 04\/11\/2026 by Sam Lee: Ref 123 added \(Reason: Missing ref\)/);
+  assert.match(rows[1][9], /"I can't cope, honestly"/);
+});
+
+test("filters are applied to every format", () => {
+  const f = { from: "2026-11-01", worker: "Sam Lee" };
+  assert.equal(pick(r, f).list.length, 1);
+  assert.equal(parseCsv(sessionsCsv(r, f).slice(1)).length, 2);
+  assert.equal(parseCsv(sessionsCsv(r, { worker: "Nobody" }).slice(1)).length, 1); // header only
+  const text = sessionsText(r, f);
+  assert.match(text, /02\/11\/2026/);
+  assert.doesNotMatch(text, /Called about rent/);
+  assert.equal(pick(r, { outcome: "Talk only" }).list[0].id, "t-0");
+});
+
+test("RSL export: initials only, no free-text quotes", () => {
+  const s = sessions(r)[0];
+  const out = summary(r, s, true) + sessionsCsv(r, {}, true) + sessionsText(r, {}, true);
+  assert.doesNotMatch(out, /Test Person|I can't cope/);
+  assert.match(out, /T\.P\./);
+  assert.match(out, /\[quote removed\]/);
+  assert.match(summary(r, s), /I can't cope/);
+});

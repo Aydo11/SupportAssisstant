@@ -2,10 +2,14 @@
 import { battery, quarters } from "/plan.js";
 import { renderJourney, journeyScale, stopsFor, EDIT_LABEL } from "/journey.js";
 import { sessions, timeline, filterRows, alerts, openItems, workerStats, groupFor, OUTCOMES, sinceContact, notSeenForAWeek, contactCounts } from "/timeline.js";
-import { renderShell, icon, user, setUser, ROLES, canAdd, theme, setTheme } from "/shell.js";
+import { renderShell, icon, user, setUser, ROLES, canAdd, theme, setTheme, avatar, photoUrl, setStaffPhotos, staffPhotoUrl } from "/shell.js";
+import { photoPicker } from "/photoui.js";
 import { proofLine, proofForm, proofWire, readFile, fileBrowser } from "/files.js";
+import { headHtml, wireHead, mapHtml, wireMap, sessionList, todoView, todoCount, exportMenuHtml, wireExports, exportCard, exportOne } from "/actions.js";
 import { audit as auditPage } from "/auditview.js";
 import { supportLog } from "/logview.js";
+import { dayAuditPage, daySummary, todayCard } from "/dayview.js";
+import { workersPage, workerPage } from "/workerview.js";
 import { liveFlags, noteFlags, visitFlags, flagRollup } from "/flags.js";
 import { askResident } from "/search.js";
 import { digestPage, aiLogPage } from "/digest.js";
@@ -25,7 +29,7 @@ async function api(path, body) {
   return data;
 }
 // residents: current tenants only, so every count, badge and list leaves out those who moved out. archived: kept apart, read-only.
-const load = async () => { ({ current: residents, archived } = split(await api("/api/residents"))); return residents; };
+const load = async () => { const [all] = await Promise.all([api("/api/residents"), api("/api/staff-photos").then(setStaffPhotos)]); ({ current: residents, archived } = split(all)); return residents; };
 const everyone = () => [...residents, ...archived];
 const find = (id) => everyone().find((r) => r.id === id);
 const loadProps = async () => (properties = await api("/api/properties"));
@@ -154,7 +158,7 @@ const when = (d) => (d === null ? "Never seen" : d === 0 ? "Seen today" : d === 
 const closedProps = new Set(JSON.parse(localStorage.getItem("dirClosed") || "[]"));
 const resRow = (f) => {
   const { r, since, next } = f;
-  return `<a class="res" href="#/residents/${r.id}"><span class="avatar sm" aria-hidden="true">${esc(initials(r.name).slice(0, 2))}</span>
+  return `<a class="res" href="#/residents/${r.id}">${avatar(r, "sm").replace(/ alt="[^"]*"/, ' alt=""').replace("<span class", '<span aria-hidden="true" class')}
     <span class="res-main"><b class="res-name">${esc(r.name)}</b><span class="muted">${esc(r.room.split(",")[0])} · ${esc(r.worker)}</span></span>
     <span class="res-when${since === null || since > 7 ? " bad" : ""}"><span class="sr">Last contact: </span>${when(since)}</span>
     <span class="res-rag">${r.audit ? `<span class="pill ${r.audit.rag}" title="Audit ${r.audit.total} out of 20">${RAG_WORD[r.audit.rag]} ${r.audit.total}/20</span>` : `<span class="pill soft">Not audited</span>`}</span>
@@ -345,9 +349,6 @@ const OUT_PILL = { "Outcome achieved": "GREEN", "In progress": "soft", "Talk onl
 const outPill = (o) => `<span class="pill ${OUT_PILL[o]}">${esc(o)}</span>`;
 const at = (iso) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 const sessFilter = {};
-const sessRow = (r, s) => (s.gap ? `<div class="gap-row${s.open ? " open" : ""}">No contact ${s.gap} days · ${esc(nice(s.from))} to ${esc(nice(s.to))}${s.open ? " (still open)" : ""}</div>`
-  : `<a class="card list sess" href="#/visit/${r.id}/${s.id}"><div class="row between"><div><b>${esc(s.title)}</b><div class="muted">${esc(nice(s.date))} · ${esc(s.type)} · ${esc(s.worker)}${s.risk ? ` · ${esc(s.risk)}` : ""}</div></div>
-    <div class="row">${s.late ? `<span class="pill AMBER">Written late</span>` : ""}${s.lateEntries.length ? `<span class="pill soft">Late entry</span>` : ""}${s.proofMissing ? `<span class="pill AMBER">Proof missing</span>` : ""}${outPill(s.outcome)}</div></div></a>`);
 function goalView(r, risk) {
   const k = r.risks.find((x) => x.name === risk);
   if (!k) return "";
@@ -361,7 +362,7 @@ function goalView(r, risk) {
 function sessionsPanel(r) {
   const workers = [...new Set(r.notes.map((n) => n.worker))];
   const sel = (id, label, opts) => `<div><label for="${id}">${label}</label><select id="${id}"><option value="">All</option>${opts.map((o) => `<option>${esc(o)}</option>`).join("")}</select></div>`;
-  return `<div class="row between"><h2>Sessions</h2><div class="row"><button class="btn ghost sm" id="miss-open">Record missed visit</button><a class="btn ghost sm" href="#/evidence/${r.id}">Evidence pack</a></div></div>
+  return `<div class="row between"><h2>Sessions</h2><div class="row">${exportMenuHtml()}<button class="btn ghost sm" id="miss-open">Record missed visit</button><a class="btn ghost sm" href="#/evidence/${r.id}">Evidence pack</a></div></div>
   <form class="card" id="miss" hidden><div class="grid"><div><label for="m-date">Date</label><input id="m-date" type="date" max="${isoToday()}" value="${isoToday()}"></div><div><label for="m-who">Your name</label><input id="m-who" value="${esc(r.worker)}"></div></div>
     <label for="m-why">What happened</label><input id="m-why" placeholder="e.g. Not in; left a card and texted"><button class="btn">Save missed visit</button></form>
   ${alertCard(r)}
@@ -376,12 +377,15 @@ function sessionsWire(r) {
     Object.assign(sessFilter, { risk: $("#f-risk").value, worker: $("#f-worker").value, outcome: $("#f-outcome").value, from: $("#f-from").value, to: $("#f-to").value, noProof: $("#f-noproof").checked });
     const rows = filterRows(timeline(r, today).rows, sessFilter);
     $("#goal").innerHTML = sessFilter.risk ? goalView(r, sessFilter.risk) : "";
-    $("#sess-list").innerHTML = rows.map((s) => sessRow(r, s)).join("") || empty("No sessions match.");
+    $("#sess-list").innerHTML = sessionList(r, rows);
+    const on = Object.values(sessFilter).filter(Boolean).length;
+    $(".filters-card summary").textContent = on ? `Filters (${on} on)` : "Filters";
     stagger($("#sess-list").children);
   };
   for (const [k, id] of Object.entries({ risk: "#f-risk", worker: "#f-worker", outcome: "#f-outcome", from: "#f-from", to: "#f-to" })) if (sessFilter[k]) $(id).value = sessFilter[k];
   $("#f-noproof").checked = !!sessFilter.noProof;
   app.querySelectorAll(".filters-card select, .filters-card input").forEach((el) => (el.onchange = draw));
+  wireExports(app.querySelector("#tab-body"), r, () => ({ ...sessFilter }));
   $("#miss-open").onclick = () => { $("#miss").hidden = !$("#miss").hidden; $("#m-why").focus(); };
   $("#miss").onsubmit = async (e) => {
     e.preventDefault();
@@ -411,6 +415,7 @@ async function visit(id, noteId) {
   ${s.linked?.length ? `<div class="card"><h2>Referrals, appointments, applications</h2>${s.linked.map((x) => `<div>• ${esc(x)}</div>`).join("")}</div>` : ""}
   <div class="card"><h2>Proof</h2>${s.proofs.length ? s.proofs.map((p) => proofLine(r, p)).join("") : s.proof ? `<div>Noted: ${esc(s.proof)} <span class="muted">(no file attached)</span></div>` : `<div class="warn-text">No proof yet.</div>`}</div>
   ${proofForm(r, s.id)}
+  ${exportCard(s)}
   <div class="card"><h2>Record trail</h2><dl class="dl"><dt>Session date</dt><dd>${esc(nice(s.date))}</dd><dt>Written</dt><dd>${s.createdAt ? esc(at(s.createdAt)) : esc(nice(s.created ?? s.date))}${s.late ? ` <span class="pill AMBER">Written late</span>` : ""}</dd><dt>By</dt><dd>${esc(s.worker)}</dd></dl>
     ${s.lateEntries.map((l) => `<div class="late"><div class="label">LATE ENTRY · ${esc(at(l.createdAt))} · ${esc(l.author)}</div><div>${esc(l.text)}</div><div class="muted">Reason: ${esc(l.reason)}</div></div>`).join("")}
     <div class="muted">The original is never changed. Corrections are added below as a LATE ENTRY with today's date.</div>
@@ -420,6 +425,7 @@ async function visit(id, noteId) {
   // Arriving from the journey map: #amend opens the amendment form, #proof the upload.
   const jump = location.hash.endsWith("#amend") ? "#l-text" : location.hash.endsWith("#proof") ? "#proof-form" : "";
   if (jump && app.querySelector(jump)) { app.querySelector(jump).scrollIntoView({ block: "center" }); if (jump === "#l-text") app.querySelector(jump).focus({ preventScroll: true }); }
+  app.querySelector(".exp-btns").onclick = (e) => { const b = e.target.closest("[data-exp]"); if (b) exportOne(r, s, b.dataset.exp, b.closest(".card").querySelector(".sum-slot")); };
   app.querySelector("#late").onsubmit = async (e) => {
     e.preventDefault();
     const v = (q) => app.querySelector(q).value;
@@ -449,11 +455,12 @@ async function evidence(id) {
 }
 
 // ---------- Resident page: header, journey map on top, four tabs; profile summary in the side panel ----------
-const TABS = { sessions: "Sessions", notes: "Notes", files: "Files", audit: "Audit" };
+const TABS = { sessions: "Sessions", actions: "Actions", notes: "Notes", files: "Files", audit: "Audit" };
 const level = (s) => (s >= 7 ? "hi" : s >= 5 ? "mid" : "lo");
 const planGaps = (r) => (r.roadmap.gaps.length ? `<div class="card warn"><div class="label">To check with your manager</div>${r.roadmap.gaps.map((g) => `<div>${esc(g)}</div>`).join("")}<div class="muted">The weekly stops are suggestions to agree with ${esc(first(r))}. Check them against the original risk assessment.</div></div>` : "");
 const PANELS = {
   sessions: sessionsPanel,
+  actions: () => `<div id="todo" class="stack"></div>`,
   notes: (r) => (r.notes.length ? [...r.notes].reverse().map((n) => `<div class="card"><div class="row between"><div><b>${esc(nice(n.date))}</b> · ${esc(n.worker)}</div>
     <div class="row">${n.aiAssisted ? `<span class="pill soft">AI-assisted, signed</span>` : ""}${n.created && n.created !== n.date ? `<span class="pill AMBER">Written ${esc(nice(n.created))}</span>` : ""}${rag(n.rag, n.score != null ? ` ${n.score}/20` : "")}</div></div>
     <div>${esc(n.text)}</div>${(n.lateEntries ?? []).map((l) => `<div class="late"><b>LATE ENTRY ${esc(nice(l.date))}, ${esc(l.author)}:</b> ${esc(l.text)} <span class="muted">(${esc(l.reason)})</span></div>`).join("")}</div>`).join("") : empty("No notes yet.")),
@@ -471,6 +478,7 @@ function renderPanel(r) {
   const panel = document.getElementById("panel"), next = openItems(r), lastStep = r.notes.at(-1) && nextStep(r.notes.at(-1));
   const review = [3, 6, 9, 12].map((m) => addMonths(r.moveIn, m)).find((d) => d >= isoToday());
   panel.innerHTML = `<div class="row between"><h2>Profile</h2><button class="icon-btn" id="panel-close" aria-label="Close profile panel" data-tip="Close">${icon("close", 20)}</button></div>
+    <div id="pp-slot">${avatar(r, "xxl")}</div>
     ${flagCard(r)}
     <dl class="dl"><dt>Age</dt><dd>${r.age}</dd><dt>Room</dt><dd>${esc(r.room)}</dd><dt>Moved in</dt><dd>${esc(nice(r.moveIn))}${r.archived ? "" : ` (week ${r.weeksIn})`}</dd><dt>Key worker</dt><dd>${esc(r.worker)}</dd>
       <dt>Referral</dt><dd>${esc(r.tenancy?.referral ?? "Not on file")}</dd><dt>Licence</dt><dd>${r.tenancy?.licenceSigned ? esc(nice(r.tenancy.licenceSigned)) : "<b>Not on file</b>"}</dd>
@@ -482,6 +490,7 @@ function renderPanel(r) {
     <div class="label">Background</div><div class="muted">${esc(r.summary)}</div>
     <a href="#/journey/${r.id}">${esc(first(r))}'s view: My journey</a>`;
   panel.hidden = false;
+  if (canAdd()) photoPicker(panel.querySelector("#pp-slot"), avatar(r, "xxl"), { path: "/api/photo", body: { id: r.id }, consent: true, current: r.photo, done: () => dispatchEvent(new HashChangeEvent("hashchange")) });
   document.body.classList.toggle("panel-open", panelOpen() && matchMedia("(min-width: 1280px)").matches);
   panel.querySelector("#panel-close").onclick = () => { localStorage.setItem("panel", "closed"); document.body.classList.remove("panel-open", "sheet-open"); };
 }
@@ -527,32 +536,26 @@ async function person(id, tab) {
   if (!TABS[tab]) tab = "sessions";
   const gone = !!r.archived, live = !gone && canAdd();
   app.classList.toggle("is-archived", gone);
-  const go = r.prep ? btn(`#/session/${id}`, "Start session") : nextAction(r);
-  app.innerHTML = `<div class="res-head"><div class="row"><div class="avatar lg">${esc(initials(r.name))}</div><div><h1>${esc(r.name)}</h1>
-      <div class="row wrap">${r.audit ? rag(r.audit.rag, ` ${r.audit.total}/20`) : `<span class="pill soft">Not audited</span>`}<span class="muted">${esc(r.room.split(",")[0])}</span>${gone ? `<span class="pill soft">Archived</span>` : ""}</div><div class="stay-line">${esc(gone ? `Stayed ${stayLength(r.moveIn, r.archived.date).replace(" in", "")} · moved out ${nice(r.archived.date)}` : stayLine(r, isoToday()))}</div></div></div>
-    <div class="actions">${gone ? "" : `${r.roadmap && !r.prep ? btn(`#/prep/${id}`, "Get ready") : ""}${go.includes("Get ready") ? "" : go}<a class="btn ghost" href="#/residents/${id}/files#upload">${icon("upload", 18)} Upload proof</a>`}${!gone && isManager() ? `<button class="btn ghost" id="arch-open">Archive</button>` : ""}
-      <button class="icon-btn" id="panel-open" aria-label="Show profile panel" data-tip="Profile">${icon("panel", 20)}</button></div></div>
+  const meta = `${r.audit ? rag(r.audit.rag, ` ${r.audit.total}/20`) : `<span class="pill soft">Not audited</span>`}<span class="muted">${esc(r.room.split(",")[0])}</span>${gone ? `<span class="pill soft">Archived</span>` : ""}<div class="stay-line">${esc(gone ? `Stayed ${stayLength(r.moveIn, r.archived.date).replace(" in", "")} · moved out ${nice(r.archived.date)}` : stayLine(r, isoToday()))}</div>`;
+  app.innerHTML = `${headHtml(r, meta, !gone && isManager() ? `<button class="btn ghost" id="arch-open">Archive</button>` : "")}
   ${archiveCard(r)}${gone ? "" : `<div id="arch-form"></div>`}
-  <section class="map-top" aria-label="Journey map">${r.roadmap ? `<div id="journey"></div><details class="card progress-more"><summary>Plan and progress details</summary>${planGaps(r)}${journeyScale(r)}${progress(r)}
-      ${live ? `<div class="row between"><div class="muted">At a review, or when this plan no longer fits, start the next one. This plan is kept as a completed chapter.</div>${btn(`#/roadmap/${id}?new=1`, "Start a new plan", true)}</div>` : ""}</details>`
-      : gone ? empty(`No weekly plan was running when ${first(r)} moved out.`) : empty(`${plans(r).length ? `Plan ${plans(r).length} is complete. ` : ""}No weekly plan yet. Build one to see the journey map.`, btn(`#/roadmap/${id}`, plans(r).length ? `Build plan ${plans(r).length + 1}` : "Build weekly plan"))}</section>
-  <nav class="tabs" aria-label="${esc(first(r))}'s file">${Object.entries(TABS).map(([k, label]) => `<a href="#/residents/${id}/${k}"${k === tab ? ' aria-current="page"' : ""}>${label}${k === "sessions" || k === "notes" ? ` <span class="count">${r.notes.length}</span>` : k === "files" ? ` <span class="count">${r.proofs.length}</span>` : ""}</a>`).join("")}</nav>
+  ${r.roadmap ? mapHtml(r, `<details class="card progress-more"><summary>Plan and progress details</summary>${planGaps(r)}${journeyScale(r)}${progress(r)}
+      ${live ? `<div class="row between"><div class="muted">At a review, or when this plan no longer fits, start the next one. This plan is kept as a completed chapter.</div>${btn(`#/roadmap/${id}?new=1`, "Start a new plan", true)}</div>` : ""}</details>`)
+    : `<section class="map-top" aria-label="Journey map">${gone ? empty(`No weekly plan was running when ${first(r)} moved out.`) : empty(`${plans(r).length ? `Plan ${plans(r).length} is complete. ` : ""}No weekly plan yet. Build one to see the journey map.`, btn(`#/roadmap/${id}`, plans(r).length ? `Build plan ${plans(r).length + 1}` : "Build weekly plan"))}</section>`}
+  <nav class="tabs" aria-label="${esc(first(r))}'s file">${Object.entries(TABS).map(([k, label]) => `<a href="#/residents/${id}/${k}"${k === tab ? ' aria-current="page"' : ""}>${label}${k === "sessions" || k === "notes" ? ` <span class="count">${r.notes.length}</span>` : k === "files" ? ` <span class="count">${r.proofs.length}</span>` : k === "actions" ? ` <span class="count">${todoCount(r)}</span>` : ""}</a>`).join("")}</nav>
   <div id="tab-body" class="stack">${PANELS[tab](r)}</div>`;
   renderPanel(r);
   askResident(app, r);
   archiveWire(r);
-  app.querySelector("#panel-open").onclick = () => {
-    localStorage.setItem("panel", "open");
-    document.body.classList.add(matchMedia("(min-width: 1280px)").matches ? "panel-open" : "sheet-open");
-    document.querySelector("#panel-close").focus();
-  };
+  wireHead(app);
+  if (tab === "actions") todoView(app.querySelector("#todo"), r, () => person(id, "actions"));
   if (tab === "files") {
     fileBrowser(app.querySelector("#fb"), { residents: everyone(), load: async () => (await load(), everyone()), resident: id });
     formsWire(r);
     if (location.hash.endsWith("#upload")) app.querySelector("#proof-form").scrollIntoView();
   }
   if (tab === "sessions") sessionsWire(r);
-  if (r.roadmap) renderJourney(app.querySelector("#journey"), r);
+  if (r.roadmap) wireMap(app, r);
   playRings();
 }
 
@@ -585,7 +588,7 @@ async function myJourney(id) {
     <p>Every step you take is on this map. Tap a step to see what it is about.</p>
     ${r.roadmap ? `<div id="journey"></div>` : `<p>Your plan is being put together with your support worker.</p>`}
     ${(r.goals ?? []).length ? `<h2>Your goals</h2><ul>${r.goals.map((g) => `<li>${esc(g.text)}</li>`).join("")}</ul>` : ""}</div>`;
-  if (r.roadmap) renderJourney(app.querySelector("#journey"), r, { resident: true });
+  if (r.roadmap) renderJourney(app.querySelector("#journey"), r, { resident: true, photo: photoUrl(r) });
 }
 
 // ---------- Get ready ----------
@@ -760,6 +763,8 @@ async function dashboard() {
     <div class="ragbar"><div style="width:${w(d.rag.GREEN)};background:var(--green)"></div><div style="width:${w(d.rag.AMBER)};background:var(--amber)"></div><div style="width:${w(d.rag.RED)};background:var(--red)"></div></div></div>
   <div class="card"><h2>Recent notes</h2>${d.recent.length ? d.recent.map((n) => `<a class="line" href="#/residents/${n.id}/sessions"><div class="row between"><div><b>${esc(n.resident)}</b> · ${esc(nice(n.date))} · ${esc(n.worker)}</div>${rag(n.rag, n.score != null ? ` ${n.score}/20` : "")}</div><div class="muted clamp">${esc(n.text)}</div></a>`).join("") : `<div class="muted">No notes yet.</div>`}</div>`;
   app.querySelector(".stats").insertAdjacentHTML("afterend", flagRollup(residents));
+  app.querySelector(".stats").insertAdjacentHTML("afterend", await daySummary(api));
+  requestAnimationFrame(() => app.querySelectorAll("[data-w]").forEach((el) => (el.style.width = el.dataset.w)));
 }
 
 // ---------- Today: who to see, one big card each ----------
@@ -770,7 +775,7 @@ async function todayPage() {
   const card = (r) => {
     const d = sinceContact(r, today);
     const focus = r.prep?.mainFocus ?? openItems(r)[0]?.text ?? [...r.risks].sort((a, b) => b.score - a.score)[0]?.name ?? "First visit";
-    return `<div class="card today-card"><div class="row"><div class="avatar lg">${esc(initials(r.name))}</div><div><h2><a href="#/residents/${r.id}">${esc(r.name)}</a></h2><div class="muted">${esc(r.room.split(",")[0])} · ${d === null ? "Never seen" : d === 0 ? "Seen today" : `Last seen ${d} day${d > 1 ? "s" : ""} ago`}</div></div></div>
+    return `<div class="card today-card"><div class="row">${avatar(r, "md")}<div><h2><a href="#/residents/${r.id}">${esc(r.name)}</a></h2><div class="muted">${esc(r.room.split(",")[0])} · ${d === null ? "Never seen" : d === 0 ? "Seen today" : `Last seen ${d} day${d > 1 ? "s" : ""} ago`}</div></div></div>
       <div><span class="label">Focus</span> ${esc(focus)}</div>
       <div class="cta-inline">${r.prep ? btn(`#/session/${r.id}`, "Start session") : r.roadmap ? btn(`#/prep/${r.id}`, "Get ready") : btn(`#/roadmap/${r.id}`, "Build plan")}</div></div>`;
   };
@@ -779,6 +784,7 @@ async function todayPage() {
   <h2>Due today <span class="count">${due.length}</span></h2>${due.map(card).join("") || `<div class="card empty"><div class="muted">Nobody's weekly visit falls due today.</div></div>`}
   <h2>Needs attention <span class="count">${late.length}</span></h2>${late.map(card).join("") || `<div class="card empty"><div class="muted">Nobody needs attention.</div></div>`}
   <div class="muted">No appointment times yet: the list is worked out from each resident's last contact and agreed next steps.</div>`;
+  app.querySelector("h1").parentElement.insertAdjacentHTML("afterend", await todayCard(api));
   stagger(app.querySelectorAll(".today-card"));
 }
 
@@ -790,8 +796,11 @@ async function settingsPage() {
     <div><label for="s-name">Your name</label><input id="s-name" list="s-workers" value="${esc(u.name)}"><datalist id="s-workers">${[...new Set(residents.map((r) => r.worker))].map((w) => `<option value="${esc(w)}">`).join("")}</datalist></div>
     <fieldset class="roles"><legend>Role</legend>${Object.entries(ROLES).map(([k, x]) => `<label class="check"><input type="radio" name="role" value="${k}"${k === u.role ? " checked" : ""}><span><b>${x.label}</b><br><span class="muted">Sees: ${x.rail.map((i) => i[0].toUpperCase() + i.slice(1)).join(", ")}</span></span></label>`).join("")}</fieldset>
     <div class="cta-inline"><button class="btn">Save</button></div></form>
+  <div class="card"><h2>Your photo</h2><div class="muted">Shown next to your name in this app. Cropped to a square in your browser; location data is removed.</div><div id="me-photo"></div></div>
   <div class="card"><h2>Appearance</h2><div class="muted">Dark mode is easier on the eyes at night. Saved in this browser straight away.</div>
     <div class="seg" role="group" aria-label="Theme">${[["light", "Light", "sun"], ["dark", "Dark", "moon"], ["", "Match device", "device"]].map(([k, l, i]) => `<button type="button" data-theme-pick="${k}" aria-pressed="${theme() === k}">${icon(i, 20)} ${l}</button>`).join("")}</div></div>`;
+  const face = staffPhotoUrl(u.name) ? `<img class="avatar xxl" src="${staffPhotoUrl(u.name)}" alt="${esc(u.name)}">` : `<span class="avatar xxl">${esc(initials(u.name))}</span>`;
+  photoPicker(app.querySelector("#me-photo"), face, { path: "/api/staff-photo", body: {}, consent: false, current: staffPhotoUrl(u.name), done: () => dispatchEvent(new HashChangeEvent("hashchange")) });
   app.querySelectorAll("[data-theme-pick]").forEach((b) => (b.onclick = () => {
     setTheme(b.dataset.themePick);
     app.querySelectorAll("[data-theme-pick]").forEach((x) => x.setAttribute("aria-pressed", x === b));
@@ -812,15 +821,15 @@ async function filesPage() {
 
 // ---------- Audits: every resident's file audit ----------
 async function auditsPage() {
-  const order = { RED: 0, AMBER: 1, GREEN: 2 }, list = [...residents].sort((a, b) => (order[a.audit?.rag] ?? 3) - (order[b.audit?.rag] ?? 3));
+  const list = [...residents].sort((a, b) => ({ RED: 0, AMBER: 1, GREEN: 2 }[a.audit?.rag] ?? -1) - ({ RED: 0, AMBER: 1, GREEN: 2 }[b.audit?.rag] ?? -1));
   const n = (k) => residents.filter((r) => (r.audit?.rag ?? "none") === k).length;
-  app.innerHTML = `<div class="row between"><h1>Audits</h1><a class="btn ghost" href="#/supportlog">Analyse support log</a></div><div class="chips">${rag("RED", ` ${n("RED")}`)}${rag("AMBER", ` ${n("AMBER")}`)}${rag("GREEN", ` ${n("GREEN")}`)}<span class="pill soft">Not audited ${n("none")}</span></div><div class="muted">RED first, then AMBER, GREEN and files not audited yet.</div>
+  app.innerHTML = `<div class="row between"><h1>Audits</h1><div class="row"><a class="btn" href="#/dayaudit">Today's audit</a><a class="btn ghost" href="#/workers">Workers</a><a class="btn ghost" href="#/supportlog">Analyse support log</a></div></div><div class="chips"><span class="pill soft">Not audited ${n("none")}</span>${rag("RED", ` ${n("RED")}`)}${rag("AMBER", ` ${n("AMBER")}`)}${rag("GREEN", ` ${n("GREEN")}`)}</div><div class="muted">Not yet audited first, then RED, AMBER, GREEN.</div>
   <div class="card"><div class="scroll"><table class="tbl"><tr><th>Resident</th><th>Worker</th><th>Result</th><th>Date</th><th></th></tr>
   ${list.map((r) => `<tr><td><a href="#/residents/${r.id}/audit">${esc(r.name)}</a></td><td>${esc(r.worker)}</td><td>${r.audit ? rag(r.audit.rag, ` ${r.audit.total}/20`) : `<span class="pill soft">Not audited</span>`}</td><td>${r.audit ? esc(nice(r.audit.today)) : "–"}</td><td><a href="#/audit/${r.id}">${r.audit ? "Open" : "Run audit"}</a></td></tr>`).join("")}</table></div></div>`;
 }
 
 // ---------- Router: the URL always matches the screen ----------
-const AREA = { today: "home", residents: "residents", property: "residents", add: "add", files: "files", audits: "audits", audit: "audits", supportlog: "audits", dashboard: "dashboard", digest: "digest", ailog: "dashboard", settings: "settings", visit: "residents", evidence: "residents", journey: "residents", roadmap: "residents", prep: "flow", session: "flow", check: "flow" };
+const AREA = { today: "home", residents: "residents", property: "residents", add: "add", files: "files", audits: "audits", audit: "audits", supportlog: "audits", dayaudit: "audits", workers: "audits", worker: "audits", dashboard: "dashboard", digest: "digest", ailog: "dashboard", settings: "settings", visit: "residents", evidence: "residents", journey: "residents", roadmap: "residents", prep: "flow", session: "flow", check: "flow" };
 let lastPath = null;
 async function route() {
   const [path, query = ""] = location.hash.split("?"), [, page = "", id, rawTab] = path.split("/"), tab = rawTab?.split("#")[0];
@@ -846,6 +855,9 @@ async function route() {
     else if (page === "files") await filesPage();
     else if (page === "audits") await auditsPage();
     else if (page === "supportlog") await supportLog({ app, api, residents, esc, nice, fail, busy, id });
+    else if (page === "dayaudit") await dayAuditPage({ app, api, fail }, id?.split("?")[0]);
+    else if (page === "workers") await workersPage({ app, api });
+    else if (page === "worker") await workerPage({ app, api, fail }, id);
     else if (page === "journey") await myJourney(id);
     else if (resident) await person(id, tab);
     else if (page === "residents") await residentsPage(id, query);

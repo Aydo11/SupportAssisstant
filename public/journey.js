@@ -101,7 +101,7 @@ const CLIP = `<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"
 const STATE_WORDS = { done: "Done, proof on file", talk: "Done, talk only: add proof", current: "This week", overdue: "Catch up", upcoming: "Coming up" };
 const RESIDENT_WORDS = { done: "Done", talk: "Done", current: "This week", overdue: "Coming up", upcoming: "Coming up" };
 
-export function renderJourney(el, r, { resident = false, onMilestone } = {}) {
+export function renderJourney(el, r, { resident = false, onMilestone, photo = "" } = {}) {
   const today = r.archived?.date ?? iso(Date.now()), chapters = plans(r).filter((p) => !p.current); // a stay that ended stops on the move-out date
   const stops = [...chapters.map(chapterStop), ...stopsFor(r, today)].map((s, i) => ({ ...s, i })), n = stops.length;
   const first = r.name.split(" ")[0], initials = r.name.split(" ").map((p) => p[0]).join("");
@@ -198,7 +198,7 @@ export function renderJourney(el, r, { resident = false, onMilestone } = {}) {
         ${marks.map(flag).join("")}
         ${end(pts[0], "Moved in", nice(r.moveIn))}${end(pts[n + 1], "Ready to move on", "Your next home")}
         ${stops.map(node).join("")}<g class="bat-layer"></g>
-        <g class="avatar-pin" transform="translate(${pts[here].x.toFixed(1)} ${(pts[here].y - 40).toFixed(1)})"><g class="bob"><path d="M0 16 -6 6H6Z" style="fill:var(--brand)"/><circle r="14" style="fill:var(--brand);stroke:var(--map-disc)" stroke-width="2.5"/><text y="4.5" text-anchor="middle" fill="#fff" font-size="11.5" font-weight="700">${esc(initials)}</text></g></g>
+        <g class="avatar-pin" transform="translate(${pts[here].x.toFixed(1)} ${(pts[here].y - 40).toFixed(1)})"><g class="bob"><path d="M0 16 -6 6H6Z" style="fill:var(--brand)"/><circle r="14" style="fill:var(--brand);stroke:var(--map-disc)" stroke-width="2.5"/>${photo ? `<clipPath id="pin-clip"><circle r="12.5"/></clipPath><image href="${esc(photo)}" x="-12.5" y="-12.5" width="25" height="25" clip-path="url(#pin-clip)" preserveAspectRatio="xMidYMid slice"><title>${esc(r.name)}</title></image>` : `<text y="4.5" text-anchor="middle" fill="#fff" font-size="11.5" font-weight="700">${esc(initials)}</text>`}</g></g>
       </svg></div>
     <div class="map-peek" aria-hidden="true" hidden></div>
     ${scrubber()}

@@ -1,0 +1,60 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { actionOp, actionState, missingAreas, todoList, withPlans } from "./public/todo.js";
+
+const base = () => ({
+  id: "t", name: "Test Person", moveIn: "2026-11-02",
+  risks: [{ name: "Money and rent", score: 7, plan: null }, { name: "Isolation", score: 3, plan: "2026-11-02" }],
+  goals: [{ text: "Join a group", risk: "Isolation" }, { text: "Find a GP", risk: "Physical health" }],
+  proofs: [],
+  notes: [{ id: "t-0", date: "2026-11-30", worker: "Jo", text: "Money: budget done.", goal: "Money and rent", proof: "receipt" }],
+});
+
+test("missingAreas: no action planned, no session in 2+ weeks, goals not tied to a risk", () => {
+  const r = base();
+  const m = missingAreas(r, "2026-12-10");
+  assert.deepEqual(m.map((x) => x.text), [
+    "Money and rent (7): no action planned",
+    "Isolation (3): no action planned, no session yet",
+    "Find a GP: no action planned, no session yet",
+  ]);
+  // An open action for the area, and a recent session, clear it; three weeks later the gap shows again.
+  actionOp(r, { op: "add", ref: "area:Money and rent", text: "Set up rent payments", by: "Jo" }, "2026-12-10T10:00:00Z");
+  assert.ok(!missingAreas(r, "2026-12-10").some((x) => x.name === "Money and rent"));
+  assert.equal(missingAreas(r, "2026-12-21").find((x) => x.name === "Money and rent").text, "Money and rent (7): no session in 3 weeks");
+});
+
+test("actionOp: drop needs a reason; nothing is deleted, status comes from events", () => {
+  const r = base();
+  const a = actionOp(r, { op: "add", text: "Call the council", by: "Jo", due: "2026-12-12" }, "2026-12-10T10:00:00Z");
+  assert.throws(() => actionOp(r, { op: "drop", actionId: a.id, by: "Jo" }), /why/);
+  assert.throws(() => actionOp(r, { op: "drop", actionId: a.id, reason: "   ", by: "Jo" }), /why/);
+  actionOp(r, { op: "drop", actionId: a.id, reason: "Resident sorted it", by: "Sam" }, "2026-12-11T09:00:00Z");
+  const s = actionState(r)[0];
+  assert.equal(s.status, "dropped");
+  assert.equal(s.closedBy, "Sam");
+  assert.equal(r.actions.length, 1); // the record stays
+  assert.throws(() => actionOp(r, { op: "done", actionId: a.id, by: "Jo" }), /already closed/);
+  assert.throws(() => actionOp(r, { op: "add", text: "x" }), /name/);
+});
+
+test("todoList: carried steps, audit items and talk-only notes; done hides them", () => {
+  const r = { ...base(), notes: [{ id: "t-0", date: "2026-12-01", worker: "Jo", text: "Rent. Next step: bank visit", goal: "Money and rent" }],
+    audit: { version: 2, today: "2026-12-05", findings: [{ severity: "High", title: "Gap in contact", detail: "3 weeks" }], ai: { fixes: [], actions: [{ who: "worker", due: "2026-12-01", text: "Add proof" }] } } };
+  const t = todoList(r, "2026-12-10");
+  assert.equal(t.groups.actions[0].text, "bank visit");
+  assert.equal(t.groups.audit.length, 2);
+  assert.equal(t.groups.talk.length, 1);
+  actionOp(r, { op: "done", ref: t.groups.actions[0].ref, text: "bank visit", by: "Jo" });
+  actionOp(r, { op: "drop", ref: t.groups.audit[0].ref, text: "Gap in contact", reason: "Recorded as a gap", by: "Jo" });
+  const after = todoList(r, "2026-12-10");
+  assert.equal(after.groups.actions.length, 0);
+  assert.equal(after.groups.audit.length, 1);
+  assert.ok(after.groups.areas.some((x) => x.name === "Money and rent")); // the carried step is done, so the area needs an action again
+});
+
+test("withPlans: latest plan added in the app is used", () => {
+  const out = withPlans([{ name: "Money and rent", score: 7, plan: null }], [{ risk: "Money and rent", text: "Weekly budget check", by: "Jo", at: "2026-12-10T10:00:00Z" }]);
+  assert.equal(out[0].plan, "2026-12-10");
+  assert.equal(out[0].planText, "Weekly budget check");
+});

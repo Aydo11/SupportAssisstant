@@ -1,5 +1,6 @@
 // App shell: icon rail, resident sidebar and phone tab bar. Which items show depends on the role picked in Settings.
 import { groupFor } from "/timeline.js";
+import { canSeePhotos } from "/photo.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const initials = (n) => n.split(" ").map((p) => p[0]).join("").slice(0, 2);
@@ -38,6 +39,16 @@ const P = {
   warn: '<path d="m21.7 18-8-14a2 2 0 0 0-3.4 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3"/><path d="M12 9v4M12 17h.01"/>',
   slot: '<circle cx="12" cy="12" r="9" stroke-dasharray="3 3"/>',
   chevron: '<path d="m9 18 6-6-6-6"/>',
+  phone: '<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/>',
+  video: '<path d="m22 8-6 4 6 4V8z"/><rect x="2" y="6" width="14" height="12" rx="2"/>',
+  person: '<circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/>',
+  clip: '<path d="m21.4 11.1-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/>',
+  map: '<path d="M9 3 3 6v15l6-3 6 3 6-3V3l-6 3-6-3zM9 3v15M15 6v15"/>',
+  todo: '<rect x="3" y="5" width="6" height="6" rx="1"/><path d="m3 17 2 2 4-4M13 6h8M13 12h8M13 18h8"/>',
+  camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3"/>',
+  note: '<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
+  more: '<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>',
+  bang: '<path d="M12 6v8M12 18.5h.01"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4"/>',
   moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
   device: '<rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>',
@@ -79,6 +90,13 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => !the
 let printTheme;
 addEventListener("beforeprint", () => { printTheme = document.documentElement.dataset.theme; document.documentElement.dataset.theme = "light"; });
 addEventListener("afterprint", () => (document.documentElement.dataset.theme = printTheme));
+// Profile photos: the resident's photo, or initials when there is none or the role must not see photos (RSL).
+export const photoUrl = (r) => (r.photo && canSeePhotos(user().role) ? `/api/photo?id=${encodeURIComponent(r.id)}&file=${encodeURIComponent(r.photo.file)}&as=${user().role}` : "");
+export const avatar = (r, cls = "") => { const src = photoUrl(r); return src ? `<img class="avatar ${cls}" src="${src}" alt="${esc(r.name)}">` : `<span class="avatar ${cls}">${esc(initials(r.name))}</span>`; };
+let staffPhotos = {};
+export const setStaffPhotos = (m) => (staffPhotos = m ?? {});
+export const staffPhotoUrl = (name) => (staffPhotos[name] ? `/api/staff-photo?name=${encodeURIComponent(name)}&file=${encodeURIComponent(staffPhotos[name])}` : "");
+const meFace = (u) => (staffPhotoUrl(u.name) ? `<img src="${staffPhotoUrl(u.name)}" alt="">` : `<span>${esc(initials(u.name))}</span>`);
 export const canAdd = () => ["worker", "manager", "admin"].includes(user().role);
 
 const GROUPS = { today: "Due today", week: "This week", attention: "Needs attention" };
@@ -109,16 +127,17 @@ export function renderShell(residents, here, current, today) {
     <a href="#/" class="rail-logo" aria-label="Support Assistant, home" data-tip="Support Assistant"><svg width="34" height="34" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="10" style="fill:var(--brand)"/><path d="M8 16.5l8-7 8 7" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M11 15v8h10v-8" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><circle cx="16" cy="19" r="1.8" style="fill:var(--amber)"/></svg></a>
     <div class="rail-sep"></div><button class="rail-i search-btn" aria-label="Search (Ctrl+K)" data-tip="Search · Ctrl+K">${icon("search")}</button>${role.rail.map(railLink).join("")}
     <div class="rail-end"><a href="#/settings" class="rail-i${active("settings") ? " on" : ""}" aria-label="Settings" data-tip="Settings">${icon("settings")}</a>
-      <a href="#/settings" class="me" aria-label="${esc(u.name)}, ${role.label}" data-tip="${esc(u.name)} · ${role.label}"><span>${esc(initials(u.name))}</span><i>${esc(role.label.split(" ").map((w) => w[0]).join(""))}</i></a></div>`;
+      <a href="#/settings" class="me" aria-label="${esc(u.name)}, ${role.label}" data-tip="${esc(u.name)} · ${role.label}">${meFace(u)}<i>${esc(role.label.split(" ").map((w) => w[0]).join(""))}</i></a></div>`;
 
   const showSide = role.rail.includes("residents");
   document.body.classList.toggle("no-side", !showSide);
   if (showSide) drawSide(residents, current, today);
+  else document.querySelector(".side").innerHTML = ""; // nothing left behind from another role (e.g. photos for the RSL)
 
   document.querySelector(".tabbar").innerHTML = role.tabs.map((k) => k === "add"
     ? (canAdd() ? `<a href="#/add" class="tab-add" aria-label="Add resident">${icon("add", 26)}</a>` : "")
     : `<a href="${href(k)}" aria-label="${tip(k).replace(/^Home/, "Today")}"${active(k) ? ' aria-current="page"' : ""}>${icon(k === "home" ? "today" : k)}<span>${k === "home" ? "Today" : ITEMS[k].label}</span>${pip(k)}</a>`).join("");
-  document.querySelector(".mtop .me").innerHTML = `<span>${esc(initials(u.name))}</span>`;
+  document.querySelector(".mtop .me").innerHTML = meFace(u);
 }
 
 function drawSide(residents, current, today) {
@@ -128,7 +147,7 @@ function drawSide(residents, current, today) {
   const by = { today: [], week: [], attention: [] };
   for (const r of list) by[groupFor(r, today)].push(r);
   const row = (r) => `<a href="#/residents/${r.id}" class="side-row${r.id === current ? " on" : ""}"${r.id === current ? ' aria-current="page"' : ""}>
-    <span class="avatar sm">${esc(initials(r.name))}</span><span class="side-name"><b>${esc(r.name)}</b><span>${esc(r.room.split(",")[0])}</span></span>
+    ${avatar(r)}<span class="side-name"><b>${esc(r.name)}</b><span>${esc(r.room.split(",")[0])}</span></span>
     ${r.audit ? `<span class="dot ${r.audit.rag}" title="Audit ${RAG_WORD[r.audit.rag]}"><span class="sr">Audit ${RAG_WORD[r.audit.rag]}</span></span>` : ""}</a>`;
   side.innerHTML = `<div class="side-top"><label class="sr" for="side-q">Search residents</label><input id="side-q" type="search" placeholder="Search residents" value="${esc(sideQuery)}" autocomplete="off"></div>
     <div class="side-list">${["attention", "today", "week"].map((k) => `<details data-g="${k}"${sideOpen[k] || q ? " open" : ""}><summary><span>${GROUPS[k]}</span><span class="count">${by[k].length}</span></summary>${by[k].map(row).join("") || `<div class="side-empty">None</div>`}</details>`).join("")}</div>
