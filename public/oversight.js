@@ -2,6 +2,7 @@
 // each item linking straight into the right part of the tenant's file, plus one card per support worker.
 import { alerts, sinceContact, workerStats } from "./timeline.js";
 import { actionState } from "./todo.js";
+import { ago } from "./drafts.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
@@ -34,7 +35,7 @@ export function itemsFor(r, today) {
   if (since == null || since > 7) add(since == null || since > 14 ? 0 : 1, "No contact", since == null ? "No contact recorded yet" : `Last contact ${since} days ago`, file("sessions"));
   const by = r.session?.worker && r.session.worker !== r.worker ? ` by ${r.session.worker}` : "";
   if (r.draft) add(1, "Note not signed", `Written${by} but not signed`, `#/check/${r.id}`);
-  else if (r.session) add(1, "Note not signed", `Session${by} on ${r.session.date} not written up yet`, `#/session/${r.id}`);
+  else if (r.session) add(1, "Note not signed", `Session${by} on ${r.session.date} not written up yet${r.typingSaved ? ` · draft saved ${ago(r.typingSaved.at)} by ${r.typingSaved.by}` : ""}`, `#/session/${r.id}`); // the session page brings the draft back
   for (const a of alerts(r, today)) {
     const k = ALERT[a.kind] ?? { level: 2 };
     add(k.level, a.kind, a.text, a.noteId ? `#/visit/${r.id}/${a.noteId}` : file(k.tab ?? "sessions"));

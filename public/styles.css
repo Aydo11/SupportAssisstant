@@ -765,3 +765,7 @@ body.signed-out main#app{padding:0}
 @media (max-width:640px){.rsl-flag{grid-template-columns:1fr;gap:4px}}
 .tbl.num.rsl-tbl th:nth-child(n+2){min-width:72px}.tbl.num.rsl-tbl td:first-child{min-width:170px}
 .nowrap{white-space:nowrap}
+/* Draft status under the session progress bar: Saving… / Saved / Not saved yet. */
+.draft-status{font-size:13px;min-height:1.3em;margin:4px 2px 0;text-align:right}
+.draft-status[data-state="offline"],.draft-status[data-state="signin"]{color:var(--amber-ink);font-weight:600}
+.draft-card{border-left:4px solid var(--brand)}
