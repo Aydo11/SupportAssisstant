@@ -3,6 +3,7 @@ import { battery, quarters } from "/plan.js";
 import { renderJourney, journeyScale, stopsFor } from "/journey.js";
 import { sessions, timeline, filterRows, alerts, openItems, workerStats, groupFor, OUTCOMES, sinceContact, notSeenForAWeek, contactCounts } from "/timeline.js";
 import { renderShell, icon, user, setUser, ROLES, canAdd } from "/shell.js";
+import { facts, pick, FILTERS, SORTS } from "/directory.js";
 const app = document.getElementById("app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const initials = (n) => n.split(" ").map((p) => p[0]).join("");
@@ -21,6 +22,13 @@ function busy(title, lines) {
   app.dataset.view = "";
   app.innerHTML = `<div class="card"><div class="row"><div class="spin"></div><div><h2>${esc(title)}</h2><div class="muted">${esc(lines)}</div></div></div>
   <div class="bar" style="width:70%"></div><div class="bar" style="width:92%"></div><div class="bar" style="width:55%"></div></div>`;
+}
+// Motion: transform and opacity only, and none at all when the person asks for less motion.
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+// List items fade in 30ms apart. Only the first 12 wait, so 300 rows still settle in well under half a second.
+function stagger(els) {
+  if (calm.matches) return;
+  [...els].slice(0, 40).forEach((el, i) => el.animate([{ opacity: 0, transform: "translateY(4px)" }, { opacity: 1, transform: "none" }], { duration: 180, delay: Math.min(i, 12) * 30, easing: "ease-out", fill: "backwards" }));
 }
 function fail(e) { app.insertAdjacentHTML("afterbegin", `<div class="alert" role="alert">${esc(e.message)}</div>`); }
 
@@ -80,38 +88,83 @@ async function addResident() {
   };
 }
 
-// ---------- Residents: search, filter and sort, built for hundreds ----------
-const view = { q: "", prop: "", sort: "name" };
-const SORTS = { name: "Name A–Z", room: "Room", due: "Longest since last note", recent: "Newest move-in" };
-const daysSince = (d) => Math.floor((Date.now() - Date.parse(d)) / 864e5);
-const resRow = (r) => {
-  const last = r.notes.at(-1), d = last ? daysSince(last.date) : null;
-  return `<a class="res" href="#/residents/${r.id}"><div class="avatar">${esc(initials(r.name))}</div>
-    <div class="res-main"><div class="res-name">${esc(r.name)}</div><div class="muted">${esc(r.room.split(",")[0])} · ${esc(r.worker)}</div></div>
-    <div class="res-meta"><span class="${d === null || d > 7 ? "bad" : "muted"}">${d === null ? "No notes" : d === 0 ? "Note today" : `Last note ${d} day${d > 1 ? "s" : ""} ago`}</span>${r.audit ? rag(r.audit.rag, ` ${r.audit.total}/20`) : ""}</div></a>`;
+// ---------- Residents: search, filter chips, sort, grouped by property. Built for 300 on a phone ----------
+const short = (d) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+const RAG_WORD = { RED: "Red", AMBER: "Amber", GREEN: "Green" };
+const when = (d) => (d === null ? "Never seen" : d === 0 ? "Seen today" : d === 1 ? "Yesterday" : `${d} days ago`);
+const closedProps = new Set(JSON.parse(localStorage.getItem("dirClosed") || "[]"));
+const resRow = (f) => {
+  const { r, since, next } = f;
+  return `<a class="res" href="#/residents/${r.id}"><span class="avatar sm" aria-hidden="true">${esc(initials(r.name).slice(0, 2))}</span>
+    <span class="res-main"><b class="res-name">${esc(r.name)}</b><span class="muted">${esc(r.room.split(",")[0])} · ${esc(r.worker)}</span></span>
+    <span class="res-when${since === null || since > 7 ? " bad" : ""}"><span class="sr">Last contact: </span>${when(since)}</span>
+    <span class="res-rag">${r.audit ? `<span class="pill ${r.audit.rag}" title="Audit ${r.audit.total} out of 20">${RAG_WORD[r.audit.rag]} ${r.audit.total}/20</span>` : `<span class="pill soft">Not audited</span>`}</span>
+    <span class="res-next${next.warn ? " warn-text" : ""}"><span class="sr">Next: </span>${esc(next.text)}${next.due ? ` · ${esc(short(next.due))}` : ""}</span></a>`;
 };
+const COLS = `<div class="res res-cols" aria-hidden="true"><span></span><span>Resident</span><span>Last contact</span><span>Audit</span><span>Next</span></div>`;
 
-async function residentsPage(prop) {
+async function residentsPage(legacyProp, query = "") {
   await load();
-  if (prop !== undefined) view.prop = decodeURIComponent(prop);
+  const p = new URLSearchParams(query);
+  const view = { q: p.get("q") ?? "", filter: FILTERS[p.get("filter")] ? p.get("filter") : "all", prop: p.get("prop") ?? (legacyProp ? decodeURIComponent(legacyProp) : ""), sort: SORTS[p.get("sort")] ? p.get("sort") : "name", flat: p.get("group") === "off" };
+  const today = isoToday(), me = user().name, all = residents.map((r) => facts(r, today));
   const props = [...new Set(residents.map((r) => r.property).filter(Boolean))].sort();
-  app.innerHTML = `<div class="row between"><div><h1>Residents</h1><div class="muted">${residents.length} residents · ${props.length} properties</div></div>${addBtn()}</div>
-  <div class="card filters"><input id="q" type="search" placeholder="Search name, room or worker" aria-label="Search residents" value="${esc(view.q)}" autocomplete="off">
-    <div class="filter-row"><select id="prop" aria-label="Property"><option value="">All properties</option>${props.map((p) => `<option${p === view.prop ? " selected" : ""}>${esc(p)}</option>`).join("")}</select>
-    <select id="sort" aria-label="Sort by">${Object.entries(SORTS).map(([k, l]) => `<option value="${k}"${k === view.sort ? " selected" : ""}>${l}</option>`).join("")}</select></div></div>
-  <div id="list" class="stack"></div>`;
-  const draw = () => {
-    const q = view.q.trim().toLowerCase(), lastDate = (r) => r.notes.at(-1)?.date ?? "";
-    const list = residents.filter((r) => (!view.prop || r.property === view.prop) && (!q || `${r.name} ${r.room} ${r.worker}`.toLowerCase().includes(q)));
-    list.sort({ name: (a, b) => a.name.localeCompare(b.name), room: (a, b) => a.room.localeCompare(b.room, undefined, { numeric: true }), due: (a, b) => lastDate(a).localeCompare(lastDate(b)), recent: (a, b) => b.moveIn.localeCompare(a.moveIn) }[view.sort]);
-    const groups = view.sort === "name" || view.sort === "room" ? byProperty(list) : [["", list]];
-    app.querySelector("#list").innerHTML = `<div class="muted">Showing ${list.length} of ${residents.length}</div>` + (list.length
-      ? groups.map(([p, rs]) => `<section class="card list">${p ? groupHead(p, rs.length) : ""}${rs.map(resRow).join("")}</section>`).join("")
-      : empty("No residents match your search."));
+  app.innerHTML = `<div class="dir-head"><div><h1>Residents</h1><div class="muted">${plural(residents.length, "resident")} · ${props.length} ${props.length === 1 ? "property" : "properties"}</div></div>${canAdd() ? addBtn() : ""}</div>
+  <div class="card dir-tools">
+    <div class="dir-search">${icon("search", 18)}<label class="sr" for="q">Search residents</label><input id="q" type="search" placeholder="Search name, room, key worker or property" value="${esc(view.q)}" autocomplete="off" enterkeyhint="search"></div>
+    <div class="dir-line"><span class="dir-label" id="l-show">Show</span><div class="chip-row" role="group" aria-labelledby="l-show" id="filters"></div></div>
+    ${props.length > 1 && props.length <= 6 ? `<div class="dir-line"><span class="dir-label" id="l-prop">Property</span><div class="chip-row" role="group" aria-labelledby="l-prop" id="props"></div></div>` : ""}
+    <div class="dir-opts">${props.length > 6 ? `<div class="dir-opt"><label class="dir-label" for="prop">Property</label><select id="prop"></select></div>` : ""}
+      <div class="dir-opt"><label class="dir-label" for="sort">Sort by</label><select id="sort">${Object.entries(SORTS).map(([k, l]) => `<option value="${k}"${k === view.sort ? " selected" : ""}>${l}</option>`).join("")}</select></div>
+      <label class="dir-toggle"><input type="checkbox" id="grp"${view.flat ? "" : " checked"}> Group by property</label></div>
+  </div>
+  <div class="dir-status"><span class="muted" id="showing" role="status"></span><button class="link-btn" id="clear" hidden>Clear filters</button></div>
+  <div id="list" class="stack dir-list"></div>`;
+  const $ = (s) => app.querySelector(s);
+  let first = true;
+  const sync = () => {
+    const q = new URLSearchParams();
+    if (view.q.trim()) q.set("q", view.q.trim());
+    if (view.filter !== "all") q.set("filter", view.filter);
+    if (view.prop) q.set("prop", view.prop);
+    if (view.sort !== "name") q.set("sort", view.sort);
+    if (view.flat) q.set("group", "off");
+    history.replaceState(null, "", `#/residents${q.size ? `?${q}` : ""}`); // no hashchange: the page stays as it is
   };
-  app.querySelector("#q").oninput = (e) => { view.q = e.target.value; draw(); };
-  app.querySelector("#prop").onchange = (e) => { view.prop = e.target.value; draw(); };
-  app.querySelector("#sort").onchange = (e) => { view.sort = e.target.value; draw(); };
+  const chip = (attr, val, label, n, on) => `<button type="button" class="fchip" ${attr}="${esc(val)}" aria-pressed="${on}">${esc(label)} <span class="chip-n">${n}</span></button>`;
+  const draw = () => {
+    const { list, counts, props: pc } = pick(all, view, me);
+    $("#filters").innerHTML = Object.entries(FILTERS).map(([k, l]) => chip("data-f", k, l, counts[k], view.filter === k)).join("");
+    const inAll = Object.values(pc).reduce((a, b) => a + b, 0);
+    if ($("#props")) $("#props").innerHTML = chip("data-p", "", "All", inAll, !view.prop) + props.map((x) => chip("data-p", x, x, pc[x] ?? 0, view.prop === x)).join("");
+    if ($("#prop")) $("#prop").innerHTML = `<option value="">All properties (${inAll})</option>` + props.map((x) => `<option value="${esc(x)}"${view.prop === x ? " selected" : ""}>${esc(x)} (${pc[x] ?? 0})</option>`).join("");
+    $("#showing").textContent = list.length === residents.length ? `Showing all ${residents.length}` : `Showing ${list.length} of ${residents.length}`;
+    $("#clear").hidden = !(view.q.trim() || view.filter !== "all" || view.prop);
+    const groups = view.flat || view.prop ? [[view.prop, list]] : byProperty(list.map((f) => ({ ...f, property: f.r.property })));
+    $("#list").innerHTML = list.length
+      ? groups.map(([g, fs]) => (view.flat || view.prop
+        ? `<section class="card dir-group">${COLS}${fs.map(resRow).join("")}</section>`
+        : `<details class="card dir-group" data-g="${esc(g)}"${closedProps.has(g) && !view.q.trim() ? "" : " open"}><summary><span class="dir-chev" aria-hidden="true"></span><h2>${esc(g)}</h2><span class="count">${fs.length}</span></summary>${COLS}${fs.map(resRow).join("")}</details>`)).join("")
+      : empty("No residents match.", `<button class="btn ghost" id="clear2">Clear filters</button>`);
+    app.querySelectorAll("details.dir-group").forEach((d) => (d.ontoggle = () => { d.open ? closedProps.delete(d.dataset.g) : closedProps.add(d.dataset.g); localStorage.setItem("dirClosed", JSON.stringify([...closedProps])); }));
+    if (first) stagger(app.querySelectorAll(".dir-list .res:not(.res-cols)"));
+    first = false;
+    sync();
+  };
+  const clear = () => { Object.assign(view, { q: "", filter: "all", prop: "" }); $("#q").value = ""; draw(); };
+  $("#q").oninput = (e) => { view.q = e.target.value; draw(); };
+  $("#sort").onchange = (e) => { view.sort = e.target.value; draw(); };
+  if ($("#prop")) $("#prop").onchange = (e) => { view.prop = e.target.value; draw(); };
+  $("#grp").onchange = (e) => { view.flat = !e.target.checked; draw(); };
+  $("#clear").onclick = clear;
+  app.querySelector(".dir-tools").onclick = (e) => {
+    const b = e.target.closest(".fchip");
+    if (!b) return;
+    if (b.dataset.f) view.filter = b.dataset.f === view.filter ? "all" : b.dataset.f;
+    else view.prop = b.dataset.p === view.prop ? "" : b.dataset.p;
+    draw();
+  };
+  $("#list").onclick = (e) => { if (e.target.id === "clear2") clear(); };
   draw();
 }
 
@@ -671,7 +724,7 @@ async function auditsPage() {
 // ---------- Router: the URL always matches the screen ----------
 const AREA = { today: "home", residents: "residents", add: "add", files: "files", audits: "audits", audit: "audits", dashboard: "dashboard", settings: "settings", visit: "residents", evidence: "residents", journey: "residents", roadmap: "residents", prep: "flow", session: "flow", check: "flow" };
 async function route() {
-  const [, page = "", id, rawTab] = location.hash.split("/"), tab = rawTab?.split("#")[0];
+  const [path, query = ""] = location.hash.split("?"), [, page = "", id, rawTab] = path.split("/"), tab = rawTab?.split("#")[0];
   if (!page) return location.replace(ROLES[user().role]?.start ?? "#/dashboard");
   if (page === "person") return location.replace(`#/residents/${id}${tab ? `/${tab}` : ""}`);
   // Moving between steps of the same session page keeps what was typed.
@@ -693,7 +746,7 @@ async function route() {
     else if (page === "audits") await auditsPage();
     else if (page === "journey") await myJourney(id);
     else if (resident) await person(id, tab);
-    else if (page === "residents") await residentsPage(id);
+    else if (page === "residents") await residentsPage(id, query);
     else if (page === "roadmap") await roadmap(id);
     else if (page === "prep") await prep(id);
     else if (page === "session") await session(id, tab);
