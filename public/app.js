@@ -3,6 +3,7 @@ import { battery, quarters } from "/plan.js";
 import { renderJourney, journeyScale, stopsFor } from "/journey.js";
 import { sessions, timeline, filterRows, alerts, openItems, workerStats, groupFor, OUTCOMES } from "/timeline.js";
 import { renderShell, icon, user, setUser, ROLES, canAdd } from "/shell.js";
+import { proofLine, proofForm, proofWire, readFile, fileBrowser } from "/files.js";
 const app = document.getElementById("app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const initials = (n) => n.split(" ").map((p) => p[0]).join("");
@@ -146,7 +147,6 @@ function progress(r) {
 
 // ---------- Forms: upload SD-1 / SD-9 / SD-11, check what the AI read, confirm ----------
 const FORMS = { "SD-1": "SD-1 needs assessment", "SD-9": "SD-9 risk assessment", "SD-11": "SD-11 support plan" };
-const readFile = (f) => new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(fr.result.split(",")[1]); fr.onerror = no; fr.readAsDataURL(f); });
 function formsPanel(r) {
   const p = r.pendingForms;
   if (p) return `<div class="card"><h2>Check what was read</h2><div class="muted">From ${p.files.map((f) => esc(f.kind)).join(", ")}, uploaded ${esc(nice(p.date))}. Nothing changes until you confirm.</div>
@@ -227,46 +227,6 @@ function sessionsWire(r) {
 }
 const alertCard = (r) => { const a = alerts(r, isoToday()); return a.length ? `<div class="card warn"><div class="label">Alerts</div>${a.map((x) => `<div><b>${esc(x.kind)}:</b> ${x.noteId ? `<a href="#/visit/${r.id}/${x.noteId}">${esc(x.text)}</a>` : esc(x.text)}</div>`).join("")}</div>` : ""; };
 
-// ---------- Proof: upload and show, stamped by the server ----------
-const proofLine = (r, p) => `<div class="proof"><div><b>${p.file ? `<a href="/api/proof-file?id=${r.id}&file=${encodeURIComponent(p.file)}" target="_blank" rel="noopener">${esc(p.name)}</a>` : esc(p.name)}</b>${p.risk ? ` <span class="muted">· ${esc(p.risk)}</span>` : ""}
-  ${p.noteId && !location.hash.startsWith("#/visit") ? ` <a class="muted" href="#/visit/${r.id}/${p.noteId}">· session</a>` : ""}</div>
-  <div class="muted">${p.uploadedAt ? `${p.verified ? `<b class="good">✓ Verified</b>` : `<b class="bad">Changed since upload</b>`}, uploaded ${esc(at(p.uploadedAt))} by ${esc(p.by)}` : `Listed in Proofs, ${esc(nice(p.date))} (no fingerprint)`}
-  ${p.duringAudit ? ` · <span class="pill AMBER">Added during audit</span>` : ""}</div></div>`;
-const proofForm = (r, noteId = "") => `<form class="card" id="proof-form"><h2>Add proof</h2>
-  <label class="drop" id="drop"><input type="file" id="pf" multiple accept="application/pdf,image/png,image/jpeg,image/webp"><span><b>Drop files here, paste a screenshot, or tap to choose</b><br><span class="muted">On a phone you can take a photo. PDF, PNG, JPEG or WebP, up to 10 MB each.</span></span></label>
-  <div id="pf-list" class="stack"></div>
-  <div class="grid"><div><label for="pf-risk">Proves progress on</label><select id="pf-risk"><option value="">Not linked</option>${r.risks.map((k) => `<option>${esc(k.name)}</option>`).join("")}</select></div><div><label for="pf-by">Your name</label><input id="pf-by" value="${esc(r.worker)}"></div></div>
-  <input type="hidden" id="pf-note" value="${esc(noteId)}">
-  <div class="muted">Do not upload passwords, logins, bank card numbers or ID that is not needed. The server stamps the date, time and your name, and keeps a fingerprint so any later change shows.</div>
-  <button class="btn" id="pf-go" disabled>Upload</button></form>`;
-function proofWire(r, after = () => person(r.id, "files")) {
-  const $ = (s) => app.querySelector(s);
-  let files = [];
-  const show = () => { $("#pf-list").innerHTML = files.map((f, i) => `<div class="upl" data-i="${i}"><span>${esc(f.name)}</span><span class="muted" data-st>${(f.size / 1e6).toFixed(1)} MB</span></div>`).join(""); $("#pf-go").disabled = !files.length; };
-  const add = (list) => { files = [...files, ...[...list].filter((f) => f.type)]; show(); };
-  $("#pf").onchange = (e) => add(e.target.files);
-  const drop = $("#drop");
-  drop.ondragover = (e) => { e.preventDefault(); drop.classList.add("over"); };
-  drop.ondragleave = () => drop.classList.remove("over");
-  drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove("over"); add(e.dataTransfer.files); };
-  $("#proof-form").onpaste = (e) => add([...e.clipboardData.items].filter((x) => x.kind === "file").map((x) => x.getAsFile()));
-  $("#proof-form").onsubmit = async (e) => {
-    e.preventDefault();
-    $("#pf-go").disabled = true;
-    let failed = 0;
-    for (const [i, f] of files.entries()) {
-      const st = app.querySelector(`.upl[data-i="${i}"] [data-st]`);
-      if (st.dataset.done) continue;
-      st.textContent = "Uploading…";
-      try {
-        await api("/api/proofs", { id: r.id, noteId: $("#pf-note").value, risk: $("#pf-risk").value, by: $("#pf-by").value, name: f.name, type: f.type, data: await readFile(f) });
-        st.textContent = "✓ Uploaded"; st.dataset.done = 1;
-      } catch (err) { failed++; st.textContent = `Failed: ${err.message}`; }
-    }
-    if (failed) { $("#pf-go").disabled = false; $("#pf-go").textContent = "Retry failed uploads"; } else after();
-  };
-}
-
 // ---------- One session in full ----------
 async function visit(id, noteId) {
   await load();
@@ -290,7 +250,7 @@ async function visit(id, noteId) {
     ${s.lateEntries.map((l) => `<div class="late"><div class="label">LATE ENTRY · ${esc(at(l.createdAt))} · ${esc(l.author)}</div><div>${esc(l.text)}</div><div class="muted">Reason: ${esc(l.reason)}</div></div>`).join("")}
     <div class="muted">The original is never changed. Corrections are added below as a LATE ENTRY with today's date.</div>
     <form id="late"><label for="l-text">Late entry</label><textarea id="l-text" rows="2"></textarea><div class="grid"><div><label for="l-why">Reason</label><input id="l-why" placeholder="e.g. Reference number added"></div><div><label for="l-who">Your name</label><input id="l-who" value="${esc(r.worker)}"></div></div><button class="btn ghost">Add late entry</button></form></div>`;
-  proofWire(r, () => visit(id, noteId));
+  proofWire(app, r, () => visit(id, noteId));
   app.querySelector("#late").onsubmit = async (e) => {
     e.preventDefault();
     const v = (q) => app.querySelector(q).value;
@@ -328,7 +288,7 @@ const PANELS = {
   notes: (r) => (r.notes.length ? [...r.notes].reverse().map((n) => `<div class="card"><div class="row between"><div><b>${esc(nice(n.date))}</b> · ${esc(n.worker)}</div>
     <div class="row">${n.aiAssisted ? `<span class="pill soft">AI-assisted, signed</span>` : ""}${n.created && n.created !== n.date ? `<span class="pill AMBER">Written ${esc(nice(n.created))}</span>` : ""}${rag(n.rag, n.score != null ? ` ${n.score}/20` : "")}</div></div>
     <div>${esc(n.text)}</div>${(n.lateEntries ?? []).map((l) => `<div class="late"><b>LATE ENTRY ${esc(nice(l.date))}, ${esc(l.author)}:</b> ${esc(l.text)} <span class="muted">(${esc(l.reason)})</span></div>`).join("")}</div>`).join("") : empty("No notes yet.")),
-  files: (r) => `${proofForm(r)}<div class="card"><h2>Proof on file</h2>${r.proofs.length ? [...r.proofs].reverse().map((p) => proofLine(r, p)).join("") : `<div class="muted">No proof on file.</div>`}</div><h2>Signed forms (SD-1, SD-9, SD-11)</h2>${formsPanel(r)}`,
+  files: (r) => `<div id="fb"></div><h2>Signed forms (SD-1, SD-9, SD-11)</h2>${formsPanel(r)}`,
   audit: (r) => (r.audit ? `<div class="card banner ${r.audit.rag}"><div class="row between"><div class="label">Last audit · ${esc(nice(r.audit.today))}</div><div class="row"><div class="big">${r.audit.total}<span class="muted">/20</span></div>${rag(r.audit.rag)}</div></div>
     ${r.audit.autoRed.length ? `<div class="alert">Automatic RED: ${r.audit.autoRed.map(esc).join(" ")}</div>` : ""}<div>${esc(r.audit.summary)}</div>
     <div class="muted">${r.audit.actions.length} actions · ${r.audit.flags.length} flags · ${r.audit.gaps.reduce((s, g) => s + g.weeks, 0)} weeks with no note</div>${btn(`#/audit/${r.id}`, "Open full audit")}</div>`
@@ -376,7 +336,11 @@ async function person(id, tab) {
     document.body.classList.add(matchMedia("(min-width: 1280px)").matches ? "panel-open" : "sheet-open");
     document.querySelector("#panel-close").focus();
   };
-  if (tab === "files") { formsWire(r); proofWire(r); if (location.hash.endsWith("#upload")) app.querySelector("#proof-form").scrollIntoView(); }
+  if (tab === "files") {
+    fileBrowser(app.querySelector("#fb"), { residents, load, resident: id });
+    formsWire(r);
+    if (location.hash.endsWith("#upload")) app.querySelector("#proof-form").scrollIntoView();
+  }
   if (tab === "sessions") sessionsWire(r);
   if (r.roadmap) renderJourney(app.querySelector("#journey"), r);
 }
@@ -654,11 +618,10 @@ async function settingsPage() {
   };
 }
 
-// ---------- Files: every proof on file (Drive-style view comes in Stage 2) ----------
+// ---------- Files: Drive-style browser across all residents (see files.js) ----------
 async function filesPage() {
-  const all = residents.flatMap((r) => r.proofs.map((p) => ({ r, p }))).sort((a, b) => (b.p.uploadedAt ?? b.p.date).localeCompare(a.p.uploadedAt ?? a.p.date));
-  app.innerHTML = `<h1>Files</h1><div class="muted">${all.length} proofs across ${residents.length} residents. Open a resident to upload.</div>
-  <div class="card">${all.map(({ r, p }) => `<div class="file-row"><a href="#/residents/${r.id}/files"><b>${esc(r.name)}</b></a>${proofLine(r, p)}</div>`).join("") || `<div class="muted">No files yet.</div>`}</div>`;
+  app.innerHTML = `<h1>Files</h1><div id="fb"></div>`;
+  fileBrowser(app.querySelector("#fb"), { residents, load });
 }
 
 // ---------- Audits: every resident's file audit ----------
