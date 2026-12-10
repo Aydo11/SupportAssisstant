@@ -95,12 +95,12 @@ export function renderJourney(el, r, { resident = false, onMilestone } = {}) {
     const near = pts.reduce((a, p) => (Math.abs(p.y - y) < Math.abs(a.y - y) ? p : a)), left = near.x > W / 2;
     const x = left ? 18 + rand() * 70 : W - 88 + rand() * 70;
     scenery.push(rand() < 0.7
-      ? `<g transform="translate(${x.toFixed(0)} ${y.toFixed(0)})"><rect x="-1.5" y="2" width="3" height="9" fill="#8f8574"/><circle r="9" fill="${rand() < 0.5 ? "#a9c7ae" : "#97bba0"}"/></g>`
-      : `<g transform="translate(${x.toFixed(0)} ${y.toFixed(0)})"><rect x="-10" y="-4" width="20" height="14" rx="1.5" fill="#f1ebe1"/><path d="M-12-3 0-13 12-3Z" fill="#c8b6a0"/><rect x="-2.5" y="3" width="5" height="7" fill="#b9a68f"/></g>`);
+      ? `<g transform="translate(${x.toFixed(0)} ${y.toFixed(0)})"><rect x="-1.5" y="2" width="3" height="9" style="fill:var(--map-trunk)"/><circle r="9" style="fill:var(${rand() < 0.5 ? "--map-tree" : "--map-tree2"})"/></g>`
+      : `<g transform="translate(${x.toFixed(0)} ${y.toFixed(0)})"><rect x="-10" y="-4" width="20" height="14" rx="1.5" style="fill:var(--map-house)"/><path d="M-12-3 0-13 12-3Z" style="fill:var(--map-roof)"/><rect x="-2.5" y="3" width="5" height="7" style="fill:var(--map-door)"/></g>`);
   }
-  const hills = Array.from({ length: Math.ceil(H / 380) }, (_, k) => `<path d="M0 ${H - k * 380} Q${W * 0.3} ${H - k * 380 - 90} ${W * 0.6} ${H - k * 380 - 30} T${W} ${H - k * 380 - 60} V${H - k * 380 + 40} H0Z" fill="${k % 2 ? "#dbe8dd" : "#d3e3d6"}"/>`).join("");
+  const hills = Array.from({ length: Math.ceil(H / 380) }, (_, k) => `<path d="M0 ${H - k * 380} Q${W * 0.3} ${H - k * 380 - 90} ${W * 0.6} ${H - k * 380 - 30} T${W} ${H - k * 380 - 60} V${H - k * 380 + 40} H0Z" style="fill:var(${k % 2 ? "--map-hill2" : "--map-hill1"})"/>`).join("");
   const riverY = H * 0.45;
-  const river = `<path d="M-10 ${riverY} C${W * 0.25} ${riverY - 60} ${W * 0.45} ${riverY + 70} ${W * 0.7} ${riverY + 10} S${W + 10} ${riverY - 40} ${W + 10} ${riverY - 40}" fill="none" stroke="#c9dfe8" stroke-width="16" stroke-linecap="round"/>`;
+  const river = `<path d="M-10 ${riverY} C${W * 0.25} ${riverY - 60} ${W * 0.45} ${riverY + 70} ${W * 0.7} ${riverY + 10} S${W + 10} ${riverY - 40} ${W + 10} ${riverY - 40}" fill="none" style="stroke:var(--map-river)" stroke-width="16" stroke-linecap="round"/>`;
 
   const label = (s) => `Week ${s.week}, ${nice(s.from)} to ${nice(s.to)}: ${s.title}. ${(resident ? RESIDENT_WORDS : STATE_WORDS)[s.state]}.`;
   const node = (s) => {
@@ -110,19 +110,19 @@ export function renderJourney(el, r, { resident = false, onMilestone } = {}) {
       <title>${esc(label(s))}</title><g class="pop">
       ${st === "current" ? `<circle class="glow" r="30"/>` : ""}
       <circle class="disc" r="21"/>
-      <g class="ico" style="color:${st === "done" ? "#fff" : st === "upcoming" ? "#9aa7a4" : "#0b5f73"}">${ICONS[s.icon]}</g>
-      ${st === "done" ? `<g transform="translate(15 -15)"><circle r="7.5" fill="#1f7a4d" stroke="#fff" stroke-width="2"/><path d="M-3 0l2 2 4-4" stroke="#fff" stroke-width="1.8" fill="none" stroke-linecap="round"/></g>` : ""}
-      ${risks.filter((k) => linked(s, k)).map((k, j) => `<circle cx="${-14 + j * 7}" cy="22" r="3.2" fill="${TRAIL_COLOURS[risks.indexOf(k)]}" stroke="#fff" stroke-width="1"/>`).join("")}
+      <g class="ico" style="color:${st === "done" ? "#fff" : st === "upcoming" ? "var(--map-ico-dim)" : "var(--brand)"}">${ICONS[s.icon]}</g>
+      ${st === "done" ? `<g transform="translate(15 -15)"><circle r="7.5" style="fill:var(--map-done);stroke:var(--map-disc)" stroke-width="2"/><path d="M-3 0l2 2 4-4" stroke="#fff" stroke-width="1.8" fill="none" stroke-linecap="round"/></g>` : ""}
+      ${risks.filter((k) => linked(s, k)).map((k, j) => `<circle cx="${-14 + j * 7}" cy="22" r="3.2" fill="${TRAIL_COLOURS[risks.indexOf(k)]}" style="stroke:var(--map-disc)" stroke-width="1"/>`).join("")}
       <text class="t1" x="${side * 32}" y="-2" text-anchor="${side > 0 ? "start" : "end"}">${esc(s.title.length > 24 ? `${s.title.slice(0, 23)}…` : s.title)}</text>
       <text class="t2" x="${side * 32}" y="14" text-anchor="${side > 0 ? "start" : "end"}">Week ${s.week}${tag ? ` · ${tag}` : ""}</text></g></g>`;
   };
   const flag = (m, i) => {
     const side = m.x > W / 2 ? -1 : 1, fx = m.x + side * 46;
     return `<g class="flag" transform="translate(${fx.toFixed(1)} ${m.y.toFixed(1)})" style="--d:${1 + i * 0.15}s"><title>${esc(`${m.label}: ${nice(m.date)}`)}</title>
-      <path d="M0 8V-16" stroke="#5d6b68" stroke-width="1.6"/><path d="M0-16h${side * 14}l${-side * 4} 4 ${side * 4} 4H0Z" fill="#e8a33d"/>
+      <path d="M0 8V-16" style="stroke:var(--map-pole)" stroke-width="1.6"/><path d="M0-16h${side * 14}l${-side * 4} 4 ${side * 4} 4H0Z" style="fill:var(--amber)"/>
       <text x="${side * 6}" y="22" text-anchor="${side > 0 ? "start" : "end"}" class="t2">${esc(m.label)} · ${esc(nice(m.date))}</text></g>`;
   };
-  const end = (p, text, sub) => `<g transform="translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})"><circle r="14" fill="#fff" stroke="#0b5f73" stroke-width="2"/><path d="M-4 3V-7M-4-7h9l-2 3 2 3h-9" stroke="#0b5f73" stroke-width="1.6" fill="#0b5f73"/>
+  const end = (p, text, sub) => `<g transform="translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})"><circle r="14" style="fill:var(--map-disc);stroke:var(--brand)" stroke-width="2"/><path d="M-4 3V-7M-4-7h9l-2 3 2 3h-9" style="stroke:var(--brand);fill:var(--brand)" stroke-width="1.6"/>
     <text class="t1" x="${p.x > W / 2 ? -22 : 22}" y="-1" text-anchor="${p.x > W / 2 ? "end" : "start"}">${esc(text)}</text><text class="t2" x="${p.x > W / 2 ? -22 : 22}" y="14" text-anchor="${p.x > W / 2 ? "end" : "start"}">${esc(sub)}</text></g>`;
 
   el.innerHTML = `<div class="journey${resident ? " resident" : ""}">
@@ -135,14 +135,14 @@ export function renderJourney(el, r, { resident = false, onMilestone } = {}) {
     <div class="milestone" role="status" hidden></div>
     <div class="map-scroll" tabindex="-1">
       <svg class="map" viewBox="0 0 ${W} ${H}" width="100%" role="group" aria-label="${esc(first)}'s journey map: ${n} weekly stops from moving in to moving on">
-        <defs><linearGradient id="half" x1="0" y1="1" x2="0" y2="0"><stop offset=".5" stop-color="#bfe0e6"/><stop offset=".5" stop-color="#fff"/></linearGradient></defs><rect width="${W}" height="${H}" fill="#e8f0ea"/>${hills}${river}${scenery.join("")}
+        <defs><linearGradient id="half" x1="0" y1="1" x2="0" y2="0"><stop offset=".5" style="stop-color:var(--map-half)"/><stop offset=".5" style="stop-color:var(--map-disc)"/></linearGradient></defs><rect width="${W}" height="${H}" style="fill:var(--map-bg)"/>${hills}${river}${scenery.join("")}
         ${risks.map((k, j) => `<path class="trail" data-k="${j}" d="${curve(pts, 15 + j * 5)}" stroke="${TRAIL_COLOURS[j]}"/>`).join("")}
         <path class="road" d="${curve(pts)}" pathLength="1"/><path class="road-line" d="${curve(pts)}" pathLength="1"/>
         <path class="road-done" d="${filled}" pathLength="1"/>
         ${marks.map(flag).join("")}
         ${end(pts[0], "Moved in", nice(r.moveIn))}${end(pts[n + 1], "Ready to move on", "Your next home")}
         ${stops.map(node).join("")}
-        <g class="avatar-pin" transform="translate(${pts[here].x.toFixed(1)} ${(pts[here].y - 40).toFixed(1)})"><g class="bob"><path d="M0 16 -6 6H6Z" fill="#0b5f73"/><circle r="14" fill="#0b5f73" stroke="#fff" stroke-width="2.5"/><text y="4.5" text-anchor="middle" fill="#fff" font-size="11.5" font-weight="700">${esc(initials)}</text></g></g>
+        <g class="avatar-pin" transform="translate(${pts[here].x.toFixed(1)} ${(pts[here].y - 40).toFixed(1)})"><g class="bob"><path d="M0 16 -6 6H6Z" style="fill:var(--brand)"/><circle r="14" style="fill:var(--brand);stroke:var(--map-disc)" stroke-width="2.5"/><text y="4.5" text-anchor="middle" fill="#fff" font-size="11.5" font-weight="700">${esc(initials)}</text></g></g>
       </svg></div>
     <ol class="stop-list" hidden>${stops.map((s) => `<li><button class="stop-row ${s.state}" data-i="${s.i}"><b>Week ${s.week}: ${esc(s.title)}</b><span>${esc(nice(s.from))} to ${esc(nice(s.to))} · ${esc((resident ? RESIDENT_WORDS : STATE_WORDS)[s.state])}</span></button></li>`).join("")}</ol>
     ${risks.length ? `<div class="muted">Trails: each coloured line is one SD-9 need. Dots on a stop show which needs it works on.</div>` : ""}

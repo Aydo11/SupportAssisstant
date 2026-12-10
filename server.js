@@ -5,9 +5,13 @@ import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
 import { ask, MOCK, analyse } from "./ai.js";
-import { checkFile, ragFor } from "./audit.js";
+import { checkFile, ragFor, finalScores, auditPrompt } from "./audit.js";
+import { redactor } from "./redact.js";
+import { analyseLog } from "./supportlog.js";
 import { newResident } from "./residents.js";
 import { checkForms } from "./assessment.js";
+import { FOLDERS, withEvents } from "./public/filemeta.js";
+import { aiRoutes, NO_RESIDENT } from "./airoutes.js";
 import { canWriteNote, nextStepProblem, repeatedSentence, stayFacts, rmsProblems } from "./public/timeline.js";
 
 const ROOT = fileURLToPath(new URL(".", import.meta.url));
@@ -59,10 +63,18 @@ const allNotes = (r) => {
 const PROOF_DIR = (id) => join(ROOT, "data/uploads", id, "proofs");
 const sha256 = (buf) => createHash("sha256").update(buf).digest("hex");
 // Uploaded proofs are re-hashed each time they are listed, so any change to the file after upload shows.
-const allProofs = (r) => [...r.proofs, ...(state(r.id).proofs ?? []).map((p) => {
+// Each file has a key; its folder and linked note come from the move/link events (see filemeta.js).
+const allProofs = (r) => [...r.proofs.map((p) => ({ ...p, key: `listed:${p.name}` })), ...(state(r.id).proofs ?? []).map((p) => {
   const f = join(PROOF_DIR(r.id), p.file);
-  return { ...p, verified: existsSync(f) && sha256(readFileSync(f)) === p.sha256 };
-})];
+  return { ...p, key: p.file, verified: existsSync(f) && sha256(readFileSync(f)) === p.sha256 };
+})].map((p) => withEvents(p, state(r.id).fileEvents));
+// Signed SD forms uploaded to be read. Same file name on the same day is listed once.
+const formFiles = (r) => {
+  const s = state(r.id), list = [...(s.assessments ?? []).flatMap((a) => a.files.map((f) => ({ ...f, date: a.date, status: "Read and confirmed" }))),
+    ...(s.pendingForms?.files ?? []).map((f) => ({ ...f, date: s.pendingForms.date, status: "Read, waiting to be checked" }))];
+  return [...new Map(list.map((f) => [f.name, f])).values()].map((f) => withEvents({ key: `form:${f.name}`, name: f.name, file: f.name, folder: f.kind, date: f.date, status: f.status,
+    type: /\.pdf$/i.test(f.name) ? "application/pdf" : /\.png$/i.test(f.name) ? "image/png" : "image/jpeg" }, s.fileEvents));
+};
 const weeksIn = (r) => Math.max(1, Math.ceil((Date.now() - Date.parse(r.moveIn)) / 6048e5));
 const context = (r) => {
   const s = state(r.id);
@@ -97,7 +109,7 @@ const analyseNote = (r, noteId, proofNames = []) => {
 };
 
 const routes = {
-  "GET /api/residents": () => residents.map((r) => ({ ...r, weeksIn: weeksIn(r), ...state(r.id), notes: allNotes(r), proofs: allProofs(r) })),
+  "GET /api/residents": () => residents.map((r) => ({ ...r, weeksIn: weeksIn(r), ...state(r.id), notes: allNotes(r), proofs: allProofs(r), files: formFiles(r) })),
   // A visit that did not happen. Recorded by the worker, no AI.
   "POST /api/missed": (r, b) => {
     const date = String(b.date || ""), worker = String(b.worker || "").trim(), reason = String(b.reason || "").trim();
@@ -127,10 +139,24 @@ const routes = {
     const file = `${at.replace(/[:.]/g, "-")}-${name}`;
     mkdirSync(PROOF_DIR(r.id), { recursive: true });
     writeFileSync(join(PROOF_DIR(r.id), file), bytes, { flag: "wx" }); // wx: fail rather than overwrite
-    const proof = { name, file, type: b.type, date: at.slice(0, 10), uploadedAt: at, by, noteId: b.noteId || null, risk: String(b.risk || ""), sha256: sha256(bytes), duringAudit: !!s.audit };
+    const proof = { name, file, type: b.type, date: at.slice(0, 10), uploadedAt: at, by, noteId: b.noteId || null, risk: String(b.risk || ""), sha256: sha256(bytes), duringAudit: !!s.audit, folder: FOLDERS.includes(b.folder) ? b.folder : "Proofs" };
     (s.proofs ??= []).push(proof);
     save();
     return proof;
+  },
+  // Move to a folder or link to a session. Never touches, copies or deletes the file: stored as an event with who and when.
+  "POST /api/files": (r, b) => {
+    const by = String(b.by || "").trim(), keys = Array.isArray(b.keys) ? b.keys : [];
+    if (!by) bad("Add your name.");
+    const known = [...allProofs(r), ...formFiles(r)].map((f) => f.key);
+    if (!keys.length || keys.some((k) => !known.includes(k))) bad("Pick files that are on this resident's file.");
+    if (b.folder !== undefined && !FOLDERS.includes(b.folder)) bad("Pick a folder: SD-1, SD-9, SD-11 or Proofs.");
+    if (b.noteId !== undefined && !allNotes(r).some((n) => n.id === b.noteId)) bad("That session is not on file.");
+    if (b.folder === undefined && b.noteId === undefined) bad("Say where to move the files or which session they prove.");
+    const s = state(r.id), at = new Date().toISOString();
+    for (const key of keys) (s.fileEvents ??= []).push({ key, at, by, ...(b.folder !== undefined && { folder: b.folder }), ...(b.noteId !== undefined && { noteId: b.noteId }) });
+    save();
+    return { ok: true };
   },
   "POST /api/residents": (_, b) => {
     const r = newResident(b, residents.map((x) => x.id));
@@ -247,12 +273,14 @@ const routes = {
     const note = await ask("WRITE", input);
     // The resident's words are quoted exactly, whatever the draft says.
     if (!JSON.stringify(note).includes(JSON.stringify(words).slice(1, -1))) note.sections.push({ heading: "What changed", text: `${r.name.split(" ")[0]} said: "${words}"`, source: "resident" });
-    const audit = await ask("AUDIT", `${context(r)}\n\nDRAFT NOTE TO AUDIT:\n${JSON.stringify(note)}\nPROOF SAVED: ${[b.proof, ...(b.proofNames || [])].filter(Boolean).join("; ") || "none"}`);
+    const draft = { note, input: b };
+    [draft.audit] = await Promise.all([ask("AUDIT", `${context(r)}\n\nDRAFT NOTE TO AUDIT:\n${JSON.stringify(note)}\nPROOF SAVED: ${[b.proof, ...(b.proofNames || [])].filter(Boolean).join("; ") || "none"}`), judge(r, draft)]);
+    const audit = draft.audit;
     // Code check on the long RMS version: nothing the session and file do not contain. Any problem makes the draft RED.
     const problems = rmsProblems(note.rmsDetails, { answers: [words, ...(b.answers || []).map((a) => a.a)], sources: `${input}\n${todayIso()}`,
       earlier: allNotes(r).map((n) => ({ text: n.rms?.details ?? n.text })) });
     if (problems.length) { audit.rag = "RED"; audit.fixBeforeApproval.push(...problems.map((p) => `Long RMS note: ${p}. Shape the note again.`)); }
-    s.draft = { note, audit, input: b };
+    s.draft = draft;
     save();
     return s.draft;
   },
@@ -285,22 +313,37 @@ const routes = {
     analyseNote(r, noteId, i.proofNames);
     return { ok: true, crmSummary, noteId, rms: s.notes.at(-1).rms };
   },
-  "POST /api/audit": async (r) => {
-    const notes = allNotes(r);
-    r = { ...r, proofs: allProofs(r) };
-    const checks = checkFile(r, notes, residents.filter((x) => x !== r).map((x) => ({ name: x.name, notes: allNotes(x) })));
-    const ai = await ask("FILEAUDIT", `${context(r)}
-TENANCY: licence signed ${r.tenancy?.licenceSigned ?? "[NOT GIVEN]"}; referral ${r.tenancy?.referral ?? "[NOT GIVEN]"}. HB claim: ${JSON.stringify(r.hbClaim ?? null)}.
-DEADLINE (BCC): ${r.deadline}
-ALL NOTES:\n${notes.map((n) => `${n.date} (written ${n.created ?? n.date} by ${n.worker}${n.aiAssisted ? ", AI-assisted, signed by worker" : ""}): ${n.text}`).join("\n") || "none"}
-PROOFS:\n${r.proofs.map((p) => `${p.date} ${p.name} (${p.risk || "no risk linked"})`).join("\n") || "none"}
-CODE CHECKS:\n${JSON.stringify(checks)}`);
-    for (const s of Object.values(ai.scores)) s.score = Math.max(0, Math.min(4, Math.round(s.score)));
-    const total = Object.values(ai.scores).reduce((sum, s) => sum + s.score, 0);
-    const audit = { ...checks, ...ai, total, rag: ragFor(total, checks.autoRed), worker: r.worker, moveIn: r.moveIn, deadline: r.deadline };
-    state(r.id).audit = audit;
+  // Whole-file audit: rule checks (facts), then a redacted AI review. If the AI fails, the rules still give a report.
+  "POST /api/audit": async (r, b) => {
+    const date = (x) => (/^\d{4}-\d{2}-\d{2}$/.test(x ?? "") ? x : "");
+    const opts = { today: todayIso(), requestedBy: String(b.requestedBy ?? "").trim().slice(0, 100), requestDate: date(b.requestDate), claimFrom: date(b.claimFrom) || r.moveIn, claimTo: date(b.claimTo) || todayIso(), due: date(b.due) || r.deadline };
+    if (opts.requestDate > opts.today) bad("The request date cannot be in the future.");
+    if (opts.claimFrom > opts.claimTo) bad("The claim period starts after it ends.");
+    const s = state(r.id), notes = allNotes(r), others = residents.filter((x) => x !== r);
+    const full = { ...r, proofs: allProofs(r), assessments: s.assessments, baseline: s.baseline };
+    const checks = checkFile(full, notes, others.map((x) => ({ name: x.name, notes: allNotes(x) })), opts);
+    const { text, leftOut } = auditPrompt(full, notes, checks, opts);
+    const red = redactor(r.name, others.map((x) => x.name));
+    let ai = null, aiError = "";
+    try {
+      const raw = await ask("FILEAUDIT", red.redact(text));
+      ai = { ...red.restore(raw), profile: red.restore(raw.profile, red.initials), findings: raw.findings.slice(0, 12).map(red.restore) };
+    } catch (e) { console.error(e); aiError = e.message || "The AI review failed."; }
+    const { scores, total } = finalScores(ai?.scores, checks.findings);
+    const autoRed = [...checks.autoRed, ...(ai?.autoRed ? [ai.autoRed] : [])];
+    const audit = {
+      version: 2, ...checks, ai, aiError, leftOut, scores, total, autoRed, rag: ragFor(total, autoRed),
+      requestedBy: opts.requestedBy, due: opts.due, worker: r.worker, moveIn: r.moveIn, deadline: r.deadline,
+      summary: ai?.headline ?? `Rule checks only (the AI review could not run): ${checks.findings.length} findings, rating ${checks.rating}.`, actions: ai?.actions ?? [],
+    };
+    s.audit = audit;
     save();
     return audit;
+  },
+  // Support log CSV: analysed in memory with the audit rules. Never saved and never sent to the AI.
+  "POST /api/supportlog": (r, b) => {
+    try { return analyseLog(String(b.csv ?? ""), r, residents.filter((x) => x !== r).map((x) => ({ name: x.name, notes: allNotes(x) }))); }
+    catch (e) { bad(e.message); }
   },
   "GET /api/dashboard": () => {
     const rows = residents.map((r) => ({ r, s: state(r.id) }));
@@ -317,6 +360,8 @@ CODE CHECKS:\n${JSON.stringify(checks)}`);
   },
 };
 
+const { judge } = aiRoutes({ routes, residents, store, state, save, allNotes, allProofs, context, bad, ask, todayIso });
+
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml" };
 
 createServer(async (req, res) => {
@@ -329,17 +374,23 @@ createServer(async (req, res) => {
       if (!p) return send(404, "Not found", "text/plain");
       return send(200, readFileSync(join(PROOF_DIR(r.id), p.file)), p.type);
     }
+    if (url.pathname === "/api/form-file") {
+      const r = residents.find((x) => x.id === url.searchParams.get("id"));
+      const f = r && formFiles(r).find((x) => x.file === url.searchParams.get("file")); // only names on record, so no path tricks
+      if (!f || !existsSync(join(ROOT, "data/uploads", r.id, f.file))) return send(404, "Not found", "text/plain");
+      return send(200, readFileSync(join(ROOT, "data/uploads", r.id, f.file)), f.type);
+    }
     if (url.pathname.startsWith("/api/")) {
       const handler = routes[`${req.method} ${url.pathname}`];
       if (!handler) return send(404, { error: "Not found" });
       let body = {};
       if (req.method === "POST") {
         let raw = "";
-        for await (const chunk of req) { raw += chunk; if (raw.length > (url.pathname === "/api/forms" ? 42e6 : url.pathname === "/api/proofs" ? 14e6 : 1e6)) return send(413, { error: "Too large" }); }
+        for await (const chunk of req) { raw += chunk; if (raw.length > (url.pathname === "/api/forms" ? 42e6 : url.pathname === "/api/proofs" ? 14e6 : url.pathname === "/api/supportlog" ? 6e6 : 1e6)) return send(413, { error: "Too large" }); }
         body = raw ? JSON.parse(raw) : {};
       }
       const resident = residents.find((r) => r.id === body.id);
-      if (req.method === "POST" && !resident && url.pathname !== "/api/residents") return send(404, { error: "Unknown resident" });
+      if (req.method === "POST" && !resident && url.pathname !== "/api/residents" && !NO_RESIDENT.has(url.pathname)) return send(404, { error: "Unknown resident" });
       return send(200, await handler(resident, body));
     }
     const file = normalize(join(ROOT, "public", url.pathname === "/" ? "index.html" : url.pathname));

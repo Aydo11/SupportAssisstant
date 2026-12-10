@@ -4,7 +4,7 @@
 export const battery = (score) => Math.min(5, Math.max(1, 6 - Math.ceil(score / 2)));
 
 // Clamps to the month's last day, so 30 Nov + 3 months is 28 Feb, not 2 Mar.
-const addMonths = (iso, m) => {
+export const addMonths = (iso, m) => {
   const d = new Date(`${iso}T00:00:00Z`), day = d.getUTCDate();
   d.setUTCDate(1);
   d.setUTCMonth(d.getUTCMonth() + m);

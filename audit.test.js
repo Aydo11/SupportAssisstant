@@ -1,31 +1,142 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { checkFile, ragFor } from "./audit.js";
+import { checkFile, ragFor, finalScores, auditPrompt, quote, SETTINGS } from "./audit.js";
 
-const r = {
-  name: "Test Person", room: "Room 1", moveIn: "2026-11-02",
+const base = {
+  name: "Test Person", room: "Room 1", moveIn: "2026-11-02", worker: "Jo Bloggs",
+  documents: { risk: "SD-9 Risk assessment (4 Nov 2026), scored 1-10." },
   tenancy: { licenceSigned: "2026-11-02" },
   hbClaim: { name: "Test Persn", room: "Room 1", from: "2026-11-02" },
   risks: [{ name: "Money", score: 7, plan: null }, { name: "Safeguarding", score: 5, plan: null }, { name: "Isolation", score: 2, plan: null }],
   proofs: [{ name: "passport.jpg", risk: "" }, { name: "budget.pdf", risk: "Money" }],
 };
-const note = (date, text, created = date) => ({ date, created, text });
+const long = (topic) => `We met in the office and talked about ${topic} for a long time and agreed what to do next week with a clear plan and a date set.`;
+const note = (date, text, created = date, extra = {}) => ({ date, created, worker: "Jo Bloggs", contact: "In person", text, ...extra });
+const codes = (c) => c.findings.map((f) => f.code);
 
-test("finds gaps, late and batch notes, copies, plans, HB and data protection", () => {
-  const notes = [note("2026-11-03", "Money: budget written."), note("2026-12-01", "Copied text", "2026-12-08"), note("2026-12-02", "a", "2026-12-08"), note("2026-12-08", "b")];
-  const c = checkFile(r, notes, [{ name: "Other One", notes: [{ text: "copied  TEXT!" }] }], "2026-12-10");
-  assert.deepEqual(c.gaps, [{ from: "2026-11-09", to: "2026-11-29", weeks: 3 }]);
-  const text = c.flags.map((f) => f.text).join("\n");
-  for (const bit of ["7 days late", "3 notes were written on one day", "identical to a note on Other One", "Money is scored 7", "Safeguarding is scored 5", "HB claim name", "passport.jpg"]) assert.match(text, new RegExp(bit));
-  assert.doesNotMatch(text, /HB claim room|Isolation is scored/);
-  assert.deepEqual(c.risks.map((k) => k.status), ["Linked", "GAP", "GAP"]);
-  assert.equal(c.autoRed.length, 3); // 3-week gap, copied, safeguarding with no plan
-  assert.equal(c.flags[0].level, "critical");
+test("critical: before session, after request, AI link, password, other resident, copied, no records", () => {
+  const notes = [
+    note("2026-11-03", "Money: we wrote a budget. " + long("money")),
+    note("2026-11-05", long("money"), "2026-11-04"), // written before the session
+    note("2026-11-10", "Looked at https://chatgpt.com/share/abc for ideas. " + long("rent"), "2026-11-10"),
+    note("2026-11-12", "Set up email; password: hunter2. " + long("email")),
+    note("2026-11-14", "Sam Example came to the door. " + long("visitors")),
+    note("2026-12-01", long("isolation and groups"), "2026-12-09"), // after request on 12-08
+  ];
+  const others = [{ name: "Sam Example", notes: [{ date: "2026-10-01", created: "2026-10-01", text: long("isolation and groups") }] }];
+  const c = checkFile(base, notes, others, { today: "2026-12-10", requestDate: "2026-12-08" });
+  for (const code of ["beforeSession", "afterRequest", "aiLink", "password", "otherResident", "copied", "noRecords"]) assert.ok(codes(c).includes(code), code);
+  assert.equal(c.rating, "MAJOR");
+  assert.ok(c.autoRed.length >= 5);
+  assert.equal(c.findings[0].severity, "Critical");
+  const copy = c.findings.find((f) => f.code === "copied" && /1 Dec/.test(f.detail));
+  assert.match(copy.detail, /Sam Example's file/);
+  assert.ok(copy.quote.split(" ").length < 15);
+  assert.match(c.findings.find((f) => f.code === "noRecords").detail, /14 Nov 2026|15 Nov 2026/);
+});
+
+test("critical: assessment after request and changed proof", () => {
+  const r = { ...base, assessments: [{ date: "2026-12-09", risks: [] }], proofs: [{ name: "letter.pdf", date: "2026-11-05", by: "Jo", sha256: "x", verified: false }] };
+  const c = checkFile(r, [], [], { today: "2026-12-10", requestDate: "2026-12-08" });
+  assert.ok(codes(c).includes("assessmentAfterRequest"));
+  assert.ok(codes(c).includes("proofChanged"));
+});
+
+test("high: late RA, review overdue, blank scores, late notes, batch, no in-person, disclosure, future, no plan", () => {
+  const r = { ...base, moveIn: "2026-01-05", documents: { risk: "SD-9 Risk assessment (1 Mar 2026)" }, risks: [...base.risks, { name: "Health", score: null, plan: null }], hbClaim: { name: "Test Person", room: "Room 1", from: "2026-01-05" }, tenancy: { licenceSigned: "2026-01-05" } };
+  const notes = [
+    note("2026-11-01", "He said he has no food in and feels low. " + long("food")),
+    note("2026-11-20", long("money one"), "2026-12-08"),
+    note("2026-11-21", long("money two"), "2026-12-08", { contact: "Phone call" }),
+    note("2026-11-24", long("money three"), "2026-12-08", { contact: "Phone call" }),
+    note("2026-11-27", long("money four"), "2026-12-08", { contact: "Phone call" }),
+    note("2026-12-20", long("future"), "2026-12-08"),
+  ];
+  const c = checkFile(r, notes, [], { today: "2026-12-10", claimFrom: "2026-11-01" });
+  for (const code of ["lateRA", "reviewOverdue", "blankScores", "late", "batch", "noInPerson", "disclosure", "future", "noPlan"]) assert.ok(codes(c).includes(code), code);
+  assert.equal(c.findings.find((f) => f.code === "noPlan" && /Safeguarding/.test(f.title)).severity, "Critical"); // safeguarding with no plan
+  assert.ok(!codes(c).includes("notRedone"));
+  assert.ok(checkFile({ ...r, documents: { risk: "SD-9 (1 Dec 2025)" } }, [], [], { today: "2026-12-10" }).findings.some((f) => f.code === "notRedone"));
+  // A disclosure answered with a referral within 7 days is not flagged.
+  const answered = [note("2026-11-01", "Said he has no food. " + long("food")), note("2026-11-03", "Food bank referral made. " + long("food bank"))];
+  assert.ok(!codes(checkFile(r, answered, [], { today: "2026-12-10" })).includes("disclosure"));
+});
+
+test("medium: shared login, writers, no worker, order, no author, one-liner, short, tenancy, jump, ID", () => {
+  const r = { ...base, worker: "", baseline: [{ name: "Money", score: 4 }], assessments: [{ date: "2026-11-20", risks: [{ name: "Money", score: 8 }] }] };
+  const notes = [
+    note("2026-11-10", "Checked in, all fine.", "2026-11-10", { worker: "office" }),
+    note("2026-11-05", "Checked in, all fine.", "2026-11-10", { worker: "Ann" }),
+    note("2026-11-12", "Checked in, all fine.", "2026-11-12", { worker: "" }),
+    note("2026-11-14", "Checked in, all fine."),
+    note("2026-11-16", "Checked in, all fine."),
+  ];
+  const c = checkFile(r, notes, [], { today: "2026-11-20" });
+  for (const code of ["sharedLogin", "manyWriters", "noWorker", "outOfOrder", "noAuthor", "oneLiner", "short", "tenancy", "riskJump", "idInProofs"]) assert.ok(codes(c).includes(code), code);
+  assert.match(c.findings.find((f) => f.code === "tenancy").detail, /HB claim name/);
+  assert.doesNotMatch(c.findings.find((f) => f.code === "tenancy").detail, /HB claim room/);
+});
+
+test("rating, gaps, risk table and contact record", () => {
+  const ok = { ...base, hbClaim: { name: "Test Person", room: "Room 1", from: "2026-11-02" }, risks: [{ name: "Money", score: 3, plan: null }], proofs: [{ name: "budget.pdf", risk: "Money", date: "2026-11-03" }] };
+  const notes = ["2026-11-03", "2026-11-10", "2026-11-17", "2026-11-24", "2026-12-01", "2026-12-08"].map((d, i) => note(d, `Money ${i}: ` + long(`budget step ${i} and bills ${i}`), d, i === 2 ? { contact: "Phone call" } : {}));
+  const c = checkFile(ok, notes, [], { today: "2026-12-10" });
+  assert.deepEqual(c.findings, []);
+  assert.equal(c.rating, "OK");
+  assert.deepEqual(c.gaps, []);
+  assert.equal(c.risks[0].status, "Linked");
+  assert.equal(c.contact.total, 6);
+  assert.equal(c.contact.faceToFace, 5);
+  assert.equal(c.contact.sameDay, 6);
+  assert.equal(c.contact.weeks.at(-1).to, "2026-12-10");
+  assert.equal(c.contact.quarters[0].notes, 6);
+  assert.equal(c.contact.longestGap.days, 6);
+  const gappy = checkFile(ok, [notes[0]], [], { today: "2026-12-10" });
+  assert.deepEqual(gappy.gaps[0], { from: "2026-11-09", to: "2026-12-06", weeks: 4 });
+});
+
+test("scores: AI scores used, rule facts cap them, fallback estimates", () => {
+  const ai = Object.fromEntries(["riskAssessed", "personCentred", "supportDelivered", "outcomeBased", "honestRecords"].map((k) => [k, { score: 4, why: "AI" }]));
+  const f = (code, severity, area) => ({ code, severity, area, title: code });
+  assert.equal(finalScores(ai, []).total, 20);
+  assert.equal(finalScores(ai, [f("copied", "Critical", "honestRecords")]).scores.honestRecords.score, 0);
+  assert.equal(finalScores(ai, [f("afterRequest", "Critical", "honestRecords")]).scores.honestRecords.score, 0);
+  assert.equal(finalScores(ai, [f("late", "High", "honestRecords")]).scores.honestRecords.score, 2);
+  assert.equal(finalScores(ai, [f("batch", "High", "honestRecords")]).total, 18);
+  assert.equal(finalScores(ai, [f("noRA", "High", "riskAssessed")]).scores.riskAssessed.score, 0);
+  assert.equal(finalScores({ ...ai, outcomeBased: { score: 9, why: "" } }, []).scores.outcomeBased.score, 4);
+  // Fallback: 4/3/4/2/4 = 17, minus per finding.
+  assert.equal(finalScores(null, []).total, 17);
+  const est = finalScores(null, [f("noRecords", "Critical", "supportDelivered"), f("short", "Medium", "outcomeBased"), f("late", "High", "honestRecords")]);
+  assert.equal(est.scores.supportDelivered.score, 2);
+  assert.equal(est.scores.outcomeBased.score, 1);
+  assert.equal(est.scores.honestRecords.score, 2);
+  assert.match(est.scores.honestRecords.why, /Estimated/);
 });
 
 test("RAG bands and automatic RED", () => {
   assert.equal(ragFor(15, []), "GREEN");
   assert.equal(ragFor(14, []), "AMBER");
+  assert.equal(ragFor(10, []), "AMBER");
   assert.equal(ragFor(9, []), "RED");
   assert.equal(ragFor(20, ["x"]), "RED");
+});
+
+test("prompt keeps the newest whole notes when too long", () => {
+  const notes = Array.from({ length: 40 }, (_, i) => note(`2026-11-${String(i % 28 + 1).padStart(2, "0")}`, `n${i} ` + "x".repeat(10000)));
+  const c = checkFile(base, notes, [], { today: "2026-12-10" });
+  const p = auditPrompt(base, notes, c, {});
+  assert.ok(p.text.length <= SETTINGS.promptChars);
+  assert.ok(p.leftOut > 0);
+  const body = p.text.split("ALL NOTES")[1];
+  assert.match(body, /n39 /);
+  assert.doesNotMatch(body, /\bn0 /);
+  assert.match(p.text, new RegExp(`${p.leftOut} oldest notes were left out`));
+  assert.equal(auditPrompt(base, notes.slice(0, 2), c, {}).leftOut, 0);
+});
+
+test("quote stays under 15 words", () => {
+  const t = Array.from({ length: 40 }, (_, i) => `w${i}`).join(" ");
+  assert.ok(quote(t, /w20/).split(" ").length <= 12);
+  assert.match(quote(t, /w20/), /w20/);
 });

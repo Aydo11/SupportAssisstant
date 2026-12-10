@@ -1,16 +1,205 @@
-// Support Audit: the factual checks, done in plain code so they never guess. AI only scores the judgement areas.
+// Support Audit rule engine: the factual checks, in plain code so they never guess. Claude can never overrule these.
+import { sessions } from "./public/timeline.js";
+import { quarters, addMonths } from "./public/plan.js";
+
+// Every threshold in one place.
+export const SETTINGS = {
+  copyShare: 0.85, // share of 5-word phrases found in an earlier note
+  phrase: 5,
+  minPhrases: 6, // notes shorter than this many phrases are not checked for copying
+  noRecordDays: 14,
+  raDays: 42, // first risk assessment due within this many days of move-in
+  reviewMonths: 3,
+  redoMonths: 12,
+  lateDays: 14,
+  sittingNotes: 4,
+  inPersonDays: 14,
+  disclosureDays: 7,
+  highRisk: 5,
+  writers: 3,
+  oneLinerRepeats: 5,
+  shortWords: 20,
+  riskJump: 3,
+  contactWeeks: 12,
+  promptChars: 300000,
+};
+
+// code: [severity, score area it counts against]
+export const RULES = {
+  beforeSession: ["Critical", "honestRecords"], afterRequest: ["Critical", "honestRecords"], assessmentAfterRequest: ["Critical", "riskAssessed"],
+  proofChanged: ["Critical", "outcomeBased"], otherResident: ["Critical", "honestRecords"], copied: ["Critical", "honestRecords"],
+  noRecords: ["Critical", "supportDelivered"], aiLink: ["Critical", "honestRecords"], password: ["Critical", "honestRecords"],
+  noRA: ["High", "riskAssessed"], lateRA: ["High", "riskAssessed"], reviewOverdue: ["High", "riskAssessed"], notRedone: ["High", "riskAssessed"],
+  blankScores: ["High", "riskAssessed"], late: ["High", "honestRecords"], batch: ["High", "honestRecords"], noInPerson: ["High", "supportDelivered"],
+  disclosure: ["High", "riskAssessed"], future: ["High", "honestRecords"], noPlan: ["High", "riskAssessed"],
+  sharedLogin: ["Medium", "honestRecords"], manyWriters: ["Medium", "personCentred"], noWorker: ["Medium", "supportDelivered"],
+  outOfOrder: ["Medium", "honestRecords"], noAuthor: ["Medium", "honestRecords"], oneLiner: ["Medium", "personCentred"],
+  short: ["Medium", "outcomeBased"], tenancy: ["Medium", "honestRecords"], riskJump: ["Medium", "riskAssessed"], idInProofs: ["Medium", "honestRecords"],
+};
+export const AREAS = { riskAssessed: "Risk assessed", personCentred: "Person-centred", supportDelivered: "Support delivered", outcomeBased: "Outcome-based", honestRecords: "Honest records" };
+const ORDER = { Critical: 0, High: 1, Medium: 2 };
+
 const DAY = 864e5;
 const iso = (t) => new Date(t).toISOString().slice(0, 10);
-const same = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-const ID_OR_LOGIN = /password|login|passport|driving licen[cs]e|bank statement|\bpin\b/i;
+const days = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / DAY);
+const plus = (d, n) => iso(Date.parse(d) + n * DAY);
+export const fmt = (d) => new Date(`${d.slice(0, 10)}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+const reEsc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const words = (t) => t.toLowerCase().replace(/[^a-z0-9']+/g, " ").trim().split(" ").filter(Boolean);
+const s = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+export const wrote = (n) => (n.created ?? n.createdAt ?? n.date).slice(0, 10);
+const source = (n) => `Note for ${fmt(n.date)} (written ${fmt(wrote(n))}${n.worker ? ` by ${n.worker}` : ", no author"})`;
+// Up to 12 words around the first match (or the start): evidence quotes stay under 15 words.
+export function quote(text, re) {
+  const at = re ? Math.max(0, text.search(re)) : 0, list = text.split(/\s+/);
+  const i = text.slice(0, at).split(/\s+/).length - 1, from = Math.max(0, i - 4), cut = list.slice(from, from + 12);
+  const out = cut.join(" ");
+  return `${from ? "…" : ""}${out.slice(0, 120)}${from + 12 < list.length || out.length > 120 ? "…" : ""}`;
+}
 
-// r: resident, notes: all their notes, others: [{ name, notes }] for the other residents.
-export function checkFile(r, notes, others, today = iso(Date.now())) {
-  const now = Date.parse(today), flags = [], autoRed = [];
-  const flag = (level, text) => flags.push({ level, text });
+const AI_LINK = /chatgpt\.com|chat\.openai\.com|claude\.ai|gemini\.google\.com|g\.co\/gemini|bard\.google\.com/i;
+const PASSWORD = /\b(password|passcode|pwd|pin)\b\s*(?:is|was|:|=|-)\s*\S+/i;
+const DISCLOSURE = /low mood|depress|self[- ]?harm|suicid|kill (?:my|him|her)self|overdose|no food|not eaten|hungry|abuse|assault|hit (?:me|her|him)|threat|exploit|cuckoo|relapse|domestic/i;
+const RESPONSE = /refer|signpost|safeguard|alert|\bGP\b|crisis|risk assessment|SD-9|reported|food ?bank|voucher|manager|on-call|111|999/i;
+const SHARED = /^(office|admin|staff|team|support|user|reception|shared|test|login)\b/i;
+const ID_OR_LOGIN = /password|login|passport|driving licen[cs]e|bank statement|\bpin\b|birth certificate|national insurance|\bid card\b/i;
 
-  // Coverage: every finished week since move-in should have a note.
-  const gaps = [];
+// Gaps of N+ days with no date in `dates` between from and to (both ends count as open).
+function gapsOver(dates, from, to, min) {
+  const list = [plus(from, -1), ...dates.filter((d) => d >= from && d <= to).sort(), plus(to, 1)], out = [];
+  for (let i = 1; i < list.length; i++) {
+    const without = days(list[i - 1], list[i]) - 1;
+    if (without >= min) out.push({ from: plus(list[i - 1], 1), to: plus(list[i], -1), days: without });
+  }
+  return out;
+}
+
+// Risk assessment dates: uploaded SD-9s, else the date written on the SD-9 summary.
+const raDates = (r) => {
+  const up = (r.assessments ?? []).map((a) => a.date);
+  const doc = r.documents?.risk?.match(/\((\d{1,2} \w{3,9} \d{4})/)?.[1];
+  return [...(doc ? [iso(Date.parse(`${doc} UTC`))] : []), ...up].sort();
+};
+
+// r: resident with proofs (uploaded ones carry sha256 and verified), assessments and baseline from the store.
+// notes: all their notes (oldest first as stored). others: [{ name, notes }].
+// opts: { today, requestDate, claimFrom, claimTo }
+export function checkFile(r, notes, others, opts = {}) {
+  const today = opts.today ?? iso(Date.now()), C = SETTINGS, findings = [];
+  const claimFrom = opts.claimFrom || r.moveIn, claimTo = [opts.claimTo || today, today].sort()[0], req = opts.requestDate || "";
+  const add = (code, title, detail, n, re, severity, date) =>
+    findings.push({ code, severity: severity ?? RULES[code][0], area: RULES[code][1], title, detail, quote: n ? quote(n.text, re) : "", source: n ? source(n) : "", date: date ?? n?.date ?? "" });
+  const byWritten = [...notes].sort((a, b) => (a.createdAt ?? wrote(a)).localeCompare(b.createdAt ?? wrote(b)));
+  const real = notes.filter((n) => !/miss/i.test(n.contact ?? ""));
+
+  // ---- Critical ----
+  for (const n of notes) {
+    if (wrote(n) < n.date) add("beforeSession", "Note written before the session", `The note for ${fmt(n.date)} was written on ${fmt(wrote(n))}, ${s(days(wrote(n), n.date), "day")} before the session.`, n);
+    if (req && n.date <= req && wrote(n) > req) add("afterRequest", "Note written after the records were requested", `Records were requested on ${fmt(req)}. The note for ${fmt(n.date)} was written on ${fmt(wrote(n))}.`, n);
+    if (AI_LINK.test(n.text)) add("aiLink", "AI chat link in a note", `The note for ${fmt(n.date)} contains a link to an AI chat tool.`, n, AI_LINK);
+    if (PASSWORD.test(n.text)) add("password", "Password in a note", `The note for ${fmt(n.date)} records a password or PIN. Passwords must never be kept in notes.`, n, PASSWORD);
+    for (const o of others) {
+      // Full name in any case, or the first name as a capitalised word (3+ letters, not this resident's own).
+      const firstName = o.name.split(" ")[0], re = new RegExp(`${reEsc(o.name)}|\\b${reEsc(firstName)}\\b`, "i"), firstRe = new RegExp(`\\b${reEsc(firstName)}\\b`);
+      if (n.text.toLowerCase().includes(o.name.toLowerCase()) || (firstName.length >= 3 && firstName !== r.name.split(" ")[0] && firstRe.test(n.text)))
+        add("otherResident", "Another resident named in a note", `The note for ${fmt(n.date)} names ${o.name}, who lives elsewhere on the books.`, n, re);
+    }
+  }
+  for (const a of r.assessments ?? []) if (req && a.date > req) add("assessmentAfterRequest", "Assessment uploaded after the records were requested", `Records were requested on ${fmt(req)}. A risk assessment was uploaded on ${fmt(a.date)}.`, null);
+  for (const p of (r.proofs ?? []).filter((p) => p.sha256 && !p.verified))
+    findings.push({ code: "proofChanged", severity: "Critical", area: "outcomeBased", title: "Proof changed since upload", detail: `"${p.name}" (uploaded ${fmt(p.date)} by ${p.by}) no longer matches the fingerprint taken at upload, or is missing.`, quote: "", source: `Proof: ${p.name}` });
+
+  // Copied: 85%+ of a note's 5-word phrases already in an earlier note (this file, or another resident's).
+  const phrases = (t) => { const w = words(t), out = new Set(); for (let i = 0; i + C.phrase <= w.length; i++) out.add(w.slice(i, i + C.phrase).join(" ")); return out; };
+  const pool = others.flatMap((o) => o.notes.map((n) => ({ n, who: o.name, p: phrases(n.text) })));
+  byWritten.forEach((n, i) => {
+    const mine = phrases(n.text);
+    if (mine.size < C.minPhrases) return;
+    const earlier = [...byWritten.slice(0, i).map((x) => ({ n: x, who: "", p: phrases(x.text) })), ...pool.filter((o) => wrote(o.n) <= wrote(n))];
+    let best = null;
+    for (const e of earlier) {
+      const share = [...mine].filter((x) => e.p.has(x)).length / mine.size;
+      if (share >= C.copyShare && (!best || share > best.share)) best = { ...e, share };
+    }
+    if (best) add("copied", "Note copied from an earlier note", `${Math.round(best.share * 100)}% of the wording of the note for ${fmt(n.date)} is the same as ${best.who ? `a note on ${best.who}'s file` : "the earlier note"} for ${fmt(best.n.date)}.`, n);
+  });
+
+  for (const g of gapsOver(notes.map((n) => n.date), [claimFrom, r.moveIn].sort()[1], claimTo, C.noRecordDays))
+    add("noRecords", `No records for ${g.days} days`, `Nothing is recorded from ${fmt(g.from)} to ${fmt(g.to)} (${s(g.days, "day")}) in the claim period.`, null, null, undefined, g.from);
+
+  // ---- High ----
+  const ra = raDates(r);
+  if (!r.risks?.length) add("noRA", "No risk assessment on file", "There are no scored risks on file, so support cannot be shown to follow assessed need.", null);
+  if (ra[0] && days(r.moveIn, ra[0]) > C.raDays) add("lateRA", "Risk assessment done late", `The first risk assessment is dated ${fmt(ra[0])}, ${days(r.moveIn, ra[0])} days after move-in on ${fmt(r.moveIn)} (should be within ${C.raDays}).`, null);
+  const lastRa = ra.at(-1);
+  if (lastRa && addMonths(lastRa, C.redoMonths) < today) add("notRedone", "Risk assessment not redone in 12 months", `The last risk assessment is dated ${fmt(lastRa)}. It was due to be redone by ${fmt(addMonths(lastRa, C.redoMonths))}.`, null);
+  else if (lastRa && addMonths(lastRa, C.reviewMonths) < today) add("reviewOverdue", "3-month review overdue", `The last risk assessment is dated ${fmt(lastRa)}. The review was due by ${fmt(addMonths(lastRa, C.reviewMonths))}.`, null);
+  const blank = (r.risks ?? []).filter((k) => typeof k.score !== "number" || Number.isNaN(k.score));
+  if (blank.length) add("blankScores", "Risks with no score", `${blank.map((k) => k.name).join(", ")} ${blank.length === 1 ? "has" : "have"} no score.`, null);
+  const late = notes.filter((n) => days(n.date, wrote(n)) >= C.lateDays);
+  if (late.length) add("late", `${s(late.length, "note")} entered ${C.lateDays}+ days late`, late.map((n) => `${fmt(n.date)} written ${fmt(wrote(n))} (${days(n.date, wrote(n))} days)`).join("; ") + ".", late[0]);
+  const byDay = Object.groupBy(notes, wrote);
+  for (const [day, list] of Object.entries(byDay)) if (list.length >= C.sittingNotes)
+    add("batch", `${list.length} notes written in one sitting`, `${list.length} notes were written on ${fmt(day)}, for sessions on ${list.map((n) => fmt(n.date)).join(", ")}.`, list[0], null, undefined, day);
+  const list = sessions({ ...r, notes, proofs: r.proofs ?? [] });
+  const f2f = list.filter((x) => x.type === "Face to face").map((x) => x.date);
+  for (const g of gapsOver(f2f, [claimFrom, r.moveIn].sort()[1], claimTo, C.inPersonDays)) {
+    const inGap = list.filter((x) => x.date >= g.from && x.date <= g.to), missed = inGap.filter((x) => x.type === "Missed").length;
+    if (inGap.length) add("noInPerson", `No in-person session for ${g.days} days`, `From ${fmt(g.from)} to ${fmt(g.to)} there ${inGap.length - missed === 1 ? "was" : "were"} ${s(inGap.length - missed, "phone or video contact")} and ${s(missed, "missed visit")}, none face to face.`, null, null, undefined, g.from); // a gap with no records at all is already Critical
+  }
+  for (const n of real.filter((n) => DISCLOSURE.test(n.text))) {
+    const end = plus(n.date, C.disclosureDays);
+    const answered = RESPONSE.test(n.text) || notes.some((x) => x !== n && x.date >= n.date && x.date <= end && RESPONSE.test(x.text)) || (r.assessments ?? []).some((a) => a.date >= n.date && a.date <= end);
+    if (!answered) add("disclosure", "Disclosure with no referral or risk update", `The note for ${fmt(n.date)} records a disclosure, but no referral or risk update follows within ${C.disclosureDays} days.`, n, DISCLOSURE);
+  }
+  for (const n of notes) if (n.date > today || wrote(n) > today) add("future", "Note dated in the future", `A note is dated ${fmt(n.date)} (written ${fmt(wrote(n))}); today is ${fmt(today)}.`, n);
+  for (const k of (r.risks ?? []).filter((k) => k.score >= C.highRisk && !k.plan))
+    add("noPlan", `${k.name} scored ${k.score} with no plan`, `${k.name} is scored ${k.score}/10 but has no risk management plan.`, null, null, /safeguard/i.test(k.name) ? "Critical" : undefined);
+
+  // ---- Medium ----
+  const writers = [...new Set(notes.map((n) => n.worker).filter(Boolean))];
+  for (const w of writers.filter((w) => SHARED.test(w))) add("sharedLogin", "Shared login used to write notes", `Notes are signed "${w}", which looks like a shared login, so the author cannot be known.`, notes.find((n) => n.worker === w));
+  if (writers.length >= C.writers) add("manyWriters", `${writers.length} different people wrote notes`, `Notes are written by ${writers.join(", ")}.`, null);
+  if (!r.worker) add("noWorker", "No assigned worker", "The file has no assigned support worker.", null);
+  for (let i = 1; i < notes.length; i++) if (notes[i].date < notes[i - 1].date)
+    add("outOfOrder", "Dates out of order", `On file, the note for ${fmt(notes[i].date)} comes after the note for ${fmt(notes[i - 1].date)}.`, notes[i]);
+  const anon = notes.filter((n) => !n.worker?.trim());
+  if (anon.length) add("noAuthor", `${s(anon.length, "note")} not saying who wrote them`, `Notes for ${anon.map((n) => fmt(n.date)).join(", ")} have no author.`, anon[0]);
+  const same = Object.groupBy(real.filter((n) => words(n.text).length < C.shortWords * 1.5), (n) => words(n.text).join(" "));
+  for (const group of Object.values(same)) if (group.length >= C.oneLinerRepeats)
+    add("oneLiner", `Same one-liner ${group.length} times`, `The same wording is used for ${group.map((n) => fmt(n.date)).join(", ")}.`, group[0]);
+  const short = real.filter((n) => words(n.text).length < C.shortWords);
+  if (short.length) add("short", `${s(short.length, "note")} under ${C.shortWords} words`, `Short notes on ${short.map((n) => fmt(n.date)).join(", ")}.`, short[0]);
+  const hb = r.hbClaim ?? {}, t = r.tenancy ?? {};
+  const mism = [
+    !t.licenceSigned && "no signed licence on file",
+    t.licenceSigned && t.licenceSigned !== r.moveIn && `licence signed ${fmt(t.licenceSigned)} but move-in is ${fmt(r.moveIn)}`,
+    hb.name !== r.name && `HB claim name "${hb.name ?? "missing"}" does not match "${r.name}"`,
+    hb.room !== r.room && `HB claim room "${hb.room ?? "missing"}" does not match "${r.room}"`,
+    hb.from !== r.moveIn && `HB claim start ${hb.from ? fmt(hb.from) : "missing"} does not match move-in ${fmt(r.moveIn)}`,
+  ].filter(Boolean);
+  if (mism.length) findings.push({ code: "tenancy", severity: "Medium", area: "honestRecords", title: "Licence or HB claim does not match the file", detail: `${mism.join("; ")}.`.replace(/^./, (c) => c.toUpperCase()), quote: "", source: "Tenancy and HB claim" });
+  const risks = riskTable(r, notes);
+  for (const k of risks) for (let i = 1; i < k.history.length; i++) {
+    const [a, b] = [k.history[i - 1], k.history[i]];
+    if (Math.abs(b.score - a.score) >= C.riskJump) add("riskJump", `Big jump in ${k.name} score`, `${k.name} went from ${a.score} (${a.date ? fmt(a.date) : "start"}) to ${b.score} (${fmt(b.date)}).`, null);
+  }
+  for (const p of (r.proofs ?? []).filter((p) => ID_OR_LOGIN.test(p.name)))
+    findings.push({ code: "idInProofs", severity: "Medium", area: "honestRecords", title: "ID or login kept in Proofs", detail: `"${p.name}" looks like an ID document or login that is not needed as proof of support.`, quote: "", source: `Proof: ${p.name}` });
+
+  findings.sort((a, b) => ORDER[a.severity] - ORDER[b.severity]);
+  const worst = findings[0]?.severity;
+  return {
+    today, requestDate: req, claimFrom, claimTo: opts.claimTo || today,
+    findings, rating: { Critical: "MAJOR", High: "HIGH", Medium: "MEDIUM" }[worst] ?? "OK",
+    autoRed: [...new Set(findings.filter((f) => f.severity === "Critical").map((f) => f.title))],
+    gaps: weekGaps(r, notes, today), risks, contact: contactRecord(r, list, today),
+  };
+}
+
+// Every finished week since move-in should have a note.
+function weekGaps(r, notes, today) {
+  const gaps = [], now = Date.parse(today);
   for (let t = Date.parse(r.moveIn); t + 6 * DAY < now; t += 7 * DAY) {
     const end = t + 6 * DAY;
     if (notes.some((n) => Date.parse(n.date) >= t && Date.parse(n.date) <= end)) continue;
@@ -18,48 +207,88 @@ export function checkFile(r, notes, others, today = iso(Date.now())) {
     if (last && Date.parse(last.to) + DAY === t) { last.to = iso(end); last.weeks++; }
     else gaps.push({ from: iso(t), to: iso(end), weeks: 1 });
   }
-  for (const g of gaps) if (g.weeks >= 3) autoRed.push(`No support recorded for ${g.weeks} weeks (${g.from} to ${g.to}).`);
+  return gaps;
+}
 
-  // Honesty: late, batch-written, future-dated, copied or another resident's notes.
-  // shortcut: no "AI or fictional text" check: demo data is fictional and signed AI-assisted notes count as worker-authored; add it before real data.
-  const byDay = {};
-  for (const n of notes) {
-    const created = n.created ?? n.date, late = (Date.parse(created) - Date.parse(n.date)) / DAY;
-    if (late >= 2) flag("warning", `Note for ${n.date} was written on ${created} (${late} days late).`);
-    if (n.date > today) flag("critical", `Note dated in the future: ${n.date}.`);
-    byDay[created] = (byDay[created] ?? 0) + 1;
-    for (const o of others) {
-      if (o.notes.some((x) => same(x.text) === same(n.text))) { flag("critical", `Note for ${n.date} is identical to a note on ${o.name}'s file.`); autoRed.push("Copied records."); }
-      if (n.text.includes(o.name)) { flag("critical", `Note for ${n.date} names another resident (${o.name}).`); autoRed.push("Another resident's details on file."); }
+// Risk vs notes: GAP = never in a note, Partly = in notes but no proof, Linked = notes and proof. Plus score history.
+// shortcut: matches a risk to notes by its first word ("Money and rent" -> "money"); upgrade to tagged notes when notes record their risk.
+function riskTable(r, notes) {
+  const ra = raDates(r);
+  return [...(r.risks ?? [])].sort((a, b) => (b.score ?? 0) - (a.score ?? 0)).map((k) => {
+    const key = k.name.split(" ")[0].toLowerCase();
+    const inNotes = notes.filter((n) => n.goal === k.name || n.text.toLowerCase().includes(key)).length;
+    const proofs = (r.proofs ?? []).filter((p) => p.risk === k.name).length;
+    const base = (r.baseline ?? []).find((b) => b.name === k.name);
+    const history = [
+      ...(base ? [{ date: ra[0] ?? "", score: base.score }] : []),
+      ...(r.assessments ?? []).map((a) => ({ date: a.date, score: a.risks.find((x) => x.name === k.name)?.score })).filter((h) => typeof h.score === "number"),
+    ];
+    return { name: k.name, score: k.score, plan: k.plan, planText: k.planText ?? "", notes: inNotes, proofs, status: !inNotes ? "GAP" : proofs ? "Linked" : "Partly", history: history.length ? history : [{ date: ra[0] ?? "", score: k.score }] };
+  });
+}
+
+// Contact record: last 12 weeks, longest gap, notes written the same day, and quarters of the stay.
+function contactRecord(r, list, today) {
+  const contacts = list.filter((x) => x.type !== "Missed");
+  const weeks = [];
+  for (let i = SETTINGS.contactWeeks - 1; i >= 0; i--) {
+    const to = plus(today, -7 * i), from = plus(to, -6), inWeek = list.filter((x) => x.date >= from && x.date <= to);
+    if (to < r.moveIn) continue;
+    weeks.push({ from, to, faceToFace: inWeek.filter((x) => x.type === "Face to face").length, other: inWeek.filter((x) => x.type === "Phone" || x.type === "Video").length, missed: inWeek.filter((x) => x.type === "Missed").length });
+  }
+  const longest = gapsOver(contacts.map((x) => x.date), r.moveIn, today, 0).sort((a, b) => b.days - a.days)[0] ?? { days: 0 };
+  return {
+    weeks, longestGap: longest, total: contacts.length, faceToFace: contacts.filter((x) => x.type === "Face to face").length,
+    sameDay: list.filter((x) => wrote(x) === x.date).length, notes: list.length,
+    quarters: quarters(r.moveIn, today).map((q) => {
+      const inQ = list.filter((x) => x.date >= q.start && x.date <= q.end);
+      return { ...q, notes: inQ.length, faceToFace: inQ.filter((x) => x.type === "Face to face").length, other: inQ.filter((x) => x.type === "Phone" || x.type === "Video").length, missed: inQ.filter((x) => x.type === "Missed").length, withProof: inQ.filter((x) => x.hasProof).length };
+    }),
+  };
+}
+
+// Scoring: Claude's scores, but rule facts always win. With no AI scores, estimate them from the findings.
+const START = { riskAssessed: 4, personCentred: 3, supportDelivered: 4, outcomeBased: 2, honestRecords: 4 };
+const COST = { Critical: 2, High: 1, Medium: 0.5 };
+export function finalScores(aiScores, findings) {
+  const has = (...codes) => findings.filter((f) => codes.includes(f.code));
+  const out = {};
+  for (const k of Object.keys(AREAS)) {
+    if (aiScores) out[k] = { score: Math.max(0, Math.min(4, Math.round(aiScores[k]?.score ?? 0))), why: aiScores[k]?.why ?? "" };
+    else {
+      const mine = findings.filter((f) => f.area === k), lost = mine.reduce((t, f) => t + COST[f.severity], 0);
+      out[k] = { score: Math.max(0, Math.floor(START[k] - lost)), why: `Estimated from the rule checks (${s(mine.length, "finding")} in this area).` };
     }
   }
-  for (const [day, count] of Object.entries(byDay)) if (count >= 3) flag("critical", `${count} notes were written on one day (${day}).`);
-
-  // Risk vs notes: GAP = never in a note, Partly = in notes but no proof, Linked = notes and proof.
-  // shortcut: matches a risk to notes by its first word ("Money and rent" -> "money"); upgrade to tagged notes when notes record their risk.
-  const risks = r.risks.map((k) => {
-    const key = k.name.split(" ")[0].toLowerCase();
-    const inNotes = notes.filter((n) => n.text.toLowerCase().includes(key)).length;
-    const proofs = r.proofs.filter((p) => p.risk === k.name).length;
-    return { ...k, notes: inNotes, proofs, status: !inNotes ? "GAP" : proofs ? "Linked" : "Partly" };
-  });
-  for (const k of r.risks.filter((k) => k.score >= 5 && !k.plan)) {
-    flag("critical", `${k.name} is scored ${k.score} but has no risk management plan.`);
-    if (/safeguard/i.test(k.name)) autoRed.push("Safeguarding risk with no plan.");
-  }
-
-  // Tenancy and HB claim against the file.
-  if (!r.tenancy?.licenceSigned) flag("warning", "No signed licence on file.");
-  const hb = r.hbClaim ?? {};
-  if (hb.name !== r.name) flag("warning", `HB claim name "${hb.name ?? "missing"}" does not match "${r.name}".`);
-  if (hb.room !== r.room) flag("warning", `HB claim room "${hb.room ?? "missing"}" does not match "${r.room}".`);
-  if (hb.from !== r.moveIn) flag("warning", `HB claim start ${hb.from ?? "missing"} does not match move-in ${r.moveIn}.`);
-
-  // Data protection.
-  for (const p of r.proofs.filter((p) => ID_OR_LOGIN.test(p.name))) flag("warning", `Data protection: "${p.name}" in Proofs may be an ID document or login that is not needed.`);
-
-  flags.sort((a, b) => (a.level === b.level ? 0 : a.level === "critical" ? -1 : 1));
-  return { today, gaps, flags, risks, autoRed: [...new Set(autoRed)] };
+  const cap = (k, max, list) => { if (list.length && out[k].score > max) { out[k].score = max; out[k].why += ` Capped at ${max}: ${list[0].title.toLowerCase()}.`; } };
+  cap("honestRecords", 0, has("afterRequest", "beforeSession", "copied", "aiLink", "otherResident"));
+  cap("honestRecords", 2, has("late", "batch"));
+  cap("riskAssessed", 0, has("noRA"));
+  const total = Object.values(out).reduce((t, x) => t + x.score, 0);
+  return { scores: out, total };
 }
 
 export const ragFor = (total, autoRed) => (autoRed.length || total < 10 ? "RED" : total < 15 ? "AMBER" : "GREEN");
+
+// Prompt for the AI review. Notes are oldest first; if too long, the oldest whole notes are left out.
+export function auditPrompt(r, notes, checks, opts) {
+  const head = `RESIDENT: [R], ${r.age ?? "age not given"}. ${r.room}. Moved in ${r.moveIn}. Assigned worker: ${r.worker || "[NONE]"}.
+TODAY: ${checks.today}. RECORDS REQUESTED BY: ${opts.requestedBy || "[NOT GIVEN]"} on ${checks.requestDate || "[NOT GIVEN]"}. CLAIM PERIOD: ${checks.claimFrom} to ${checks.claimTo}. AUDIT DUE: ${opts.due || r.deadline || "[NOT GIVEN]"}.
+NEEDS ASSESSMENT: ${r.documents?.needs ?? "[NONE]"}
+RISK ASSESSMENT: ${r.documents?.risk ?? "[NONE]"}
+SUPPORT PLAN: ${r.documents?.plan ?? "[NONE]"}
+TENANCY: licence signed ${r.tenancy?.licenceSigned ?? "[NOT GIVEN]"}; referral ${r.tenancy?.referral ?? "[NOT GIVEN]"}. HB claim: ${JSON.stringify(r.hbClaim ?? null)}.
+RISKS (highest first, with score history):
+${checks.risks.map((k) => `- ${k.name}: now ${k.score ?? "blank"}; history ${k.history.map((h) => `${h.date || "start"}=${h.score}`).join(", ")}; plan ${k.plan ? `${k.plan}${k.planText ? ` (${k.planText})` : ""}` : "NONE"}; notes mentioning it ${k.notes}; proofs ${k.proofs}; ${k.status}`).join("\n") || "none"}
+QUARTERS: ${checks.contact.quarters.map((q) => `Q${q.q} ${q.start} to ${q.end}: ${q.notes} records (${q.faceToFace} face to face, ${q.other} phone/video, ${q.missed} missed, ${q.withProof} with proof)`).join("; ")}
+PROOFS:
+${(r.proofs ?? []).map((p) => `${p.date ?? "undated"} ${p.name} (${p.risk || "no risk linked"}${p.sha256 ? `, uploaded by ${p.by}${p.verified ? "" : ", CHANGED SINCE UPLOAD"}` : ""})`).join("\n") || "none"}
+RULE FINDINGS (facts, never contradict them):
+${checks.findings.map((f) => `[${f.severity}] ${f.title}: ${f.detail}${f.quote ? ` Evidence: "${f.quote}"` : ""}${f.source ? ` Source: ${f.source}` : ""}`).join("\n") || "none"}
+`;
+  const lines = notes.map((n) => `--- Session ${n.date} | written ${wrote(n)} | ${n.contact || "In person"} | ${n.worker || "[NO AUTHOR]"}${n.aiAssisted ? " | AI-assisted, signed by worker" : ""}\n${n.text}${(n.lateEntries ?? []).map((l) => `\nLATE ENTRY ${l.date} by ${l.author} (${l.reason}): ${l.text}`).join("")}`);
+  let kept = lines.length, size = lines.reduce((t, l) => t + l.length + 1, head.length);
+  while (kept && size > SETTINGS.promptChars) size -= lines[lines.length - kept--].length + 1;
+  const left = lines.length - kept;
+  return { text: `${head}${left ? `NOTE: the ${left} oldest notes were left out to fit; only the newest ${kept} are below. Say so in the report.\n` : ""}ALL NOTES (oldest first):\n${lines.slice(left).join("\n") || "none"}`, leftOut: left };
+}
