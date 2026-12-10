@@ -1,0 +1,32 @@
+// Checks on uploaded SD-1 / SD-9 / SD-11 forms, after the AI has read them. Plain code: it never guesses.
+const words = (s) => String(s ?? "").toLowerCase().replace(/[^a-z]+/g, " ").trim().split(" ").filter(Boolean);
+
+// x: what the AI read from the forms. r: the resident on file. Returns problems for the worker to fix.
+// "block" problems stop the forms being used (wrong person); "fix" problems go back to the worker.
+export function checkForms(x, r, today) {
+  const problems = [];
+  const add = (level, text) => problems.push({ level, text });
+
+  const onForm = words(x.personName);
+  if (!onForm.length) add("block", "No name found on the forms.");
+  else if (!words(r.name).every((w) => onForm.includes(w))) add("block", `The forms are for "${x.personName}", not ${r.name}. Check you uploaded the right person's forms.`);
+  if (x.moveIn && x.moveIn !== r.moveIn) add("fix", `The forms give move-in as ${x.moveIn}, but the file says ${r.moveIn}.`);
+
+  for (const kind of ["SD-1", "SD-9", "SD-11"]) if (!x.documents.some((d) => d.kind === kind)) add("fix", `No ${kind} found in the upload.`);
+  for (const d of x.documents) {
+    if (!d.signed) add("fix", `${d.kind} is not signed.`);
+    if (!d.date) add("fix", `${d.kind} is not dated.`);
+    else if (d.date > today) add("fix", `${d.kind} is dated in the future (${d.date}).`);
+    for (const c of d.concerns) add("fix", `${d.kind}: ${c}`);
+  }
+
+  if (!x.risks.length) add("fix", "No risk areas found in the SD-9.");
+  for (const k of x.risks) {
+    if (k.score == null) add("fix", `${k.name} has no score.`);
+    else if (!Number.isInteger(k.score) || k.score < 1 || k.score > 10) add("fix", `${k.name} has a score of ${k.score}; scores run from 1 to 10.`);
+    else if (k.score >= 5 && !k.plan.trim()) add("fix", `${k.name} is scored ${k.score} but has no management plan of its own.`);
+  }
+  if (!x.goals.length) add("fix", "No goals found in the SD-11 support plan.");
+
+  return { problems, blocked: problems.some((p) => p.level === "block") };
+}

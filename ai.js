@@ -17,6 +17,7 @@ export const schemas = {
     gaps: z.array(z.string()),
   }),
   PREPARE: z.object({
+    proofToCollect: z.array(z.string()),
     whereNow: z.string(),
     plannedOutcome: z.string(),
     mainFocus: z.string(),
@@ -47,10 +48,20 @@ export const schemas = {
     actions: z.array(z.object({ who: z.enum(["worker", "manager"]), due: z.string(), text: z.string() })),
     summary: z.string(),
   }),
+  READDOCS: z.object({
+    personName: z.string(),
+    moveIn: z.string(),
+    documents: z.array(z.object({ kind: z.string(), date: z.string(), signed: z.boolean(), concerns: z.array(z.string()) })),
+    risks: z.array(z.object({ name: z.string(), score: z.number().nullable(), plan: z.string() })),
+    goals: z.array(z.object({ text: z.string(), risk: z.string() })),
+    summary: z.string(),
+  }),
 };
 
-export async function ask(mode, context) {
+// files: [{ type: "application/pdf" | "image/png" | "image/jpeg", data: base64 }], sent before the text.
+export async function ask(mode, context, files = []) {
   if (MOCK) return mocks[mode](context);
+  const docs = files.map((f) => ({ type: f.type === "application/pdf" ? "document" : "image", source: { type: "base64", media_type: f.type, data: f.data } }));
   const res = await client.beta.messages.parse({
     model: MODEL,
     max_tokens: 16000,
@@ -58,7 +69,7 @@ export async function ask(mode, context) {
     fallbacks: "default",
     output_config: { effort: mode.endsWith("AUDIT") ? "high" : "medium", format: betaZodOutputFormat(schemas[mode]) },
     system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } }],
-    messages: [{ role: "user", content: `MODE: ${mode}\nToday: ${new Date().toDateString()}\n\n${context}` }],
+    messages: [{ role: "user", content: [...docs, { type: "text", text: `MODE: ${mode}\nToday: ${new Date().toDateString()}\n\n${context}` }] }],
   });
   if (res.stop_reason === "refusal") throw new Error("The assistant declined this request. Please check the input with your manager.");
   if (!res.parsed_output) throw new Error("The assistant's reply could not be read. Please try again.");
@@ -77,6 +88,7 @@ const mocks = {
     gaps: ["Money (7) and mental health (6) have no signed risk management plan (SD-9)."],
   }),
   PREPARE: () => ({
+    proofToCollect: ["Rent statement or payment screenshot showing this week's rent went out"],
     whereNow: "Week 6. Budget written last week.",
     plannedOutcome: "Alex keeps to his budget for a second week and pays rent on time.",
     mainFocus: "Money and rent (7)",
@@ -125,4 +137,15 @@ const mocks = {
     ],
     summary: "[Mock] The file shows real work on money, but there are gaps in weekly support and no plans for the highest risks.",
   }),
+  // Mock pretends the new forms show each 5+ risk one point lower, with a plan.
+  READDOCS: (ctx) => {
+    const r = JSON.parse(ctx.match(/^ON FILE: (.*)$/m)[1]);
+    return {
+      personName: r.name, moveIn: r.moveIn,
+      documents: ["SD-1", "SD-9", "SD-11"].map((kind) => ({ kind, date: new Date().toISOString().slice(0, 10), signed: true, concerns: [] })),
+      risks: r.risks.map((k) => ({ name: k.name, score: k.score >= 5 ? k.score - 1 : k.score, plan: k.score >= 5 ? "[Mock] Plan agreed with the resident at review." : "" })),
+      goals: [{ text: "[Mock] Keep the tenancy: rent paid on time every week.", risk: r.risks[0]?.name ?? "" }, { text: "[Mock] Join a local group once a week.", risk: r.risks.at(-1)?.name ?? "" }],
+      summary: "[Mock] Read from the uploaded forms.",
+    };
+  },
 };

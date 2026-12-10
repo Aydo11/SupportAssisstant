@@ -1,11 +1,12 @@
 // Minimal API + static server. Fictional data only: see README.
 import { createServer } from "node:http";
-import { readFileSync, writeFileSync, existsSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ask, MOCK } from "./ai.js";
 import { checkFile, ragFor } from "./audit.js";
 import { newResident } from "./residents.js";
+import { checkForms } from "./assessment.js";
 
 const ROOT = fileURLToPath(new URL(".", import.meta.url));
 const STORE = join(ROOT, "data/store.json");
@@ -16,6 +17,21 @@ const residents = [...JSON.parse(readFileSync(join(ROOT, "data/residents.json"),
 const store = existsSync(STORE) ? JSON.parse(readFileSync(STORE, "utf8")) : {};
 const save = () => writeFileSync(STORE, JSON.stringify(store, null, 2));
 const state = (id) => (store[id] ??= { roadmap: null, prep: null, draft: null, notes: [] });
+
+const bad = (message) => { throw Object.assign(new Error(message), { status: 400 }); };
+const todayIso = () => new Date().toISOString().slice(0, 10);
+
+// Confirmed form uploads replace the risks and goals on file. The first set is kept as the starting point (state.baseline).
+const applyForms = (r) => {
+  const a = state(r.id).assessments?.at(-1);
+  if (!a) return;
+  r.risks = a.risks;
+  r.goals = a.goals;
+  r.documents = { ...r.documents,
+    risk: `SD-9 Risk assessment (uploaded ${a.date}), scored 1-10. ${a.risks.map((k) => `${k.name}: ${k.score}${k.planText ? ` (plan: ${k.planText})` : " (no plan)"}`).join(". ")}.`,
+    plan: `SD-11 Support plan goals: ${a.goals.map((g, i) => `${i + 1}) ${g.text}`).join(" ")}` };
+};
+residents.forEach(applyForms);
 
 const allNotes = (r) => [...r.notes, ...state(r.id).notes];
 const weeksIn = (r) => Math.max(1, Math.ceil((Date.now() - Date.parse(r.moveIn)) / 6048e5));
@@ -40,9 +56,51 @@ const routes = {
     writeFileSync(ADDED, JSON.stringify(added, null, 2));
     return { id: r.id };
   },
+  // Upload signed SD-1 / SD-9 / SD-11 forms (PDF or photo). The AI reads them, code checks them, the worker confirms.
+  "POST /api/forms": async (r, b) => {
+    const files = Array.isArray(b.files) ? b.files : [];
+    if (!files.length || files.length > 3) bad("Choose one to three forms to upload.");
+    for (const f of files) {
+      if (!["SD-1", "SD-9", "SD-11"].includes(f.kind)) bad("Each upload must be an SD-1, SD-9 or SD-11.");
+      if (!["application/pdf", "image/png", "image/jpeg"].includes(f.type)) bad(`${f.name}: upload a PDF, or a PNG or JPEG photo.`);
+      if (typeof f.data !== "string" || f.data.length * 0.75 > 10e6) bad(`${f.name} is over 10 MB.`);
+    }
+    const date = todayIso(), dir = join(ROOT, "data/uploads", r.id);
+    mkdirSync(dir, { recursive: true });
+    const names = files.map((f) => {
+      const name = `${date}-${f.kind}-${String(f.name).replace(/[^\w.-]+/g, "_").slice(-80)}`;
+      writeFileSync(join(dir, name), Buffer.from(f.data, "base64"));
+      return { kind: f.kind, name };
+    });
+    // The real model sees only the name and move-in on file, so it cannot copy scores from the file instead of the forms.
+    const onFile = { name: r.name, moveIn: r.moveIn, ...(MOCK && { risks: r.risks }) };
+    const read = await ask("READDOCS", `ON FILE: ${JSON.stringify(onFile)}\nThe worker labelled the uploads: ${names.map((f) => f.kind).join(", ")}.`, files);
+    const s = state(r.id);
+    s.pendingForms = { date, files: names, read, ...checkForms(read, r, date) };
+    save();
+    return s.pendingForms;
+  },
+  "POST /api/forms/confirm": (r, b) => {
+    const s = state(r.id), p = s.pendingForms;
+    if (!p) bad("There are no uploaded forms waiting.");
+    if (!b.discard) {
+      if (p.blocked) bad("These forms are not for this resident, so they cannot be used.");
+      const planDate = p.read.documents.find((d) => d.kind === "SD-9")?.date || p.date;
+      s.baseline ??= r.risks;
+      (s.assessments ??= []).push({
+        date: p.date, files: p.files, problems: p.problems.length, goals: p.read.goals,
+        risks: p.read.risks.filter((k) => Number.isInteger(k.score) && k.score >= 1 && k.score <= 10)
+          .map((k) => ({ name: k.name, score: k.score, plan: k.plan.trim() ? planDate : null, planText: k.plan.trim() })),
+      });
+      applyForms(r);
+    }
+    s.pendingForms = null;
+    save();
+    return { ok: true };
+  },
   "POST /api/plan": async (r, b) => {
     const weeks = [4, 8, 12].includes(b.weeks) ? b.weeks : 12;
-    state(r.id).roadmap = await ask("PLAN", `${context(r)}\n\nBuild a ${weeks}-week roadmap.`);
+    state(r.id).roadmap = { ...(await ask("PLAN", `${context(r)}\n\nBuild a ${weeks}-week roadmap.`)), start: todayIso() };
     save();
     return state(r.id).roadmap;
   },
@@ -69,7 +127,7 @@ const routes = {
     if (!b.signedBy) throw Object.assign(new Error("Sign the note before approving."), { status: 400 });
     const text = s.draft.note.sections.map((x) => `${x.heading}: ${x.text}`).join(" ") + ` Next step: ${s.draft.note.nextStep}`;
     const today = new Date().toISOString().slice(0, 10);
-    s.notes.push({ date: today, created: today, worker: b.signedBy, text, rag: s.draft.audit.rag, score: s.draft.audit.total, aiAssisted: true });
+    s.notes.push({ date: today, created: today, worker: b.signedBy, contact: s.draft.input.how || "In person", proof: s.draft.input.proof || "", text, rag: s.draft.audit.rag, score: s.draft.audit.total, aiAssisted: true });
     const crmSummary = s.draft.note.crmSummary;
     s.draft = null;
     s.prep = null;
@@ -119,7 +177,7 @@ createServer(async (req, res) => {
       let body = {};
       if (req.method === "POST") {
         let raw = "";
-        for await (const chunk of req) { raw += chunk; if (raw.length > 1e6) return send(413, { error: "Too large" }); }
+        for await (const chunk of req) { raw += chunk; if (raw.length > (url.pathname === "/api/forms" ? 42e6 : 1e6)) return send(413, { error: "Too large" }); }
         body = raw ? JSON.parse(raw) : {};
       }
       const resident = residents.find((r) => r.id === body.id);
