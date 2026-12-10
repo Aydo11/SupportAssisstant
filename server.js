@@ -814,7 +814,7 @@ const rslOnly = (me) => { if (me?.role !== "rsl") bad("Only the RSL can do this.
 
 const { judge } = aiRoutes({ routes, residents, store, state, save, allNotes, allProofs, context, bad, ask, todayIso });
 
-const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml" };
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json" };
 
 createServer(async (req, res) => {
   const url = new URL(req.url, "http://x");
