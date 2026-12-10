@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pathway logo options</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=Plus+Jakarta+Sans:wght@600..800&display=swap" rel="stylesheet">
+<style>
+  body{margin:0;font:15px/1.5 Inter,system-ui,sans-serif;color:#1f2328;background:#e9ebee}
+  h1,h2{font-family:"Plus Jakarta Sans",sans-serif;margin:0 0 8px}
+  .wrap{max-width:1180px;margin:0 auto;padding:28px}
+  .opt{display:grid;grid-template-columns:1fr 1fr;gap:0;margin:0 0 28px;border-radius:14px;overflow:hidden;box-shadow:0 1px 3px #0002}
+  .opt>h2{grid-column:1/-1;background:#fff;padding:14px 20px 0;margin:0}.opt>p{grid-column:1/-1;background:#fff;margin:0;padding:2px 20px 14px;color:#5c6370}
+  .side{padding:20px;display:flex;flex-direction:column;gap:18px}
+  .light{background:#f8f9fb;--ink:#111418;--card:#fff;--line:#e3e5e8;--muted:#5c6370;--rail:#f2f3f5}
+  .dark{background:#313338;--ink:#f2f3f5;--card:#2b2d31;--line:#3f4147;--muted:#b5bac1;--rail:#1e2124;color:#dbdee1}
+  .lbl{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+  .lockup{display:flex;align-items:center;gap:14px;font:700 44px "Plus Jakarta Sans";letter-spacing:-.02em;color:var(--ink)}
+  .lockup img{width:84px;height:84px}
+  .row{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+  .head{display:flex;align-items:center;justify-content:space-between;height:56px;padding:0 14px;background:var(--card);border:1px solid var(--line);border-radius:10px}
+  .brand{display:flex;align-items:center;gap:8px;font:700 15px Inter;color:var(--ink)}
+  .signin{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px;width:260px}
+  .signin .b{display:flex;align-items:center;gap:10px;font:700 19px "Plus Jakarta Sans";color:var(--ink)}
+  .signin i{display:block;height:36px;border:1px solid var(--line);border-radius:8px;margin-top:12px}
+  .rail{background:var(--rail);border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:6px;width:max-content}
+  .tab{display:flex;align-items:center;gap:6px;background:#dee1e6;border-radius:8px 8px 0 0;padding:6px 10px;font:12px Inter;color:#1f2328;width:160px}
+  .dark .tab{background:#202124;color:#e8eaed}
+  .files img{height:40px}
+  .dark .files img+img{filter:brightness(0) invert(1)}
+  .px16{image-rendering:pixelated;width:64px;height:64px}
+  .rec{background:#fff;border-radius:14px;padding:18px 22px;box-shadow:0 1px 3px #0002}
+</style>
+</head>
+<body><div class="wrap">
+<h1>Pathway logo options</h1>
+<p>Three original marks. Each shows a large lockup, the app header, the sign-in card, the left rail and tab-bar size, and browser-tab icons (16px drawn at 4x so you can see the pixels), on light and dark.</p>
+<div id="opts"></div>
+<div class="rec" id="rec"></div>
+</div>
+<script>
+const OPTS = [
+  ["a", "A · Journey", "A winding path, like the resident's journey map, that rises to a lit doorway: moving in, moving on."],
+  ["b", "B · Stepping stones", "Six stones laid out as a P: progress one step at a time. The last stone is amber."],
+  ["c", "C · Open door", "A house outline whose amber door opens onto a path leading out: home, and the way forward."],
+];
+const side = (k, mode) => `<div class="side ${mode}">
+  <div class="lbl">${mode}</div>
+  <div class="lockup"><img src="${k}-symbol.svg" alt="">Pathway</div>
+  <div class="lbl">App header (phone)</div>
+  <div class="head"><span class="brand"><img src="${k}-symbol.svg" width="30" height="30" alt="">Pathway</span><span style="color:var(--muted)">⌕</span></div>
+  <div class="row"><div><div class="lbl">Sign-in</div><div class="signin"><div class="b"><img src="${k}-symbol.svg" width="44" height="44" alt="">Pathway</div><i></i><i></i></div></div>
+    <div><div class="lbl">Rail</div><div class="rail"><img src="${k}-symbol.svg" width="34" height="34" alt=""></div></div>
+    <div><div class="lbl">24px</div><img src="${k}-symbol.svg" width="24" height="24" alt=""></div></div>
+  <div class="lbl">Browser tab: 16px, 32px, 16px at 4x</div>
+  <div class="row"><div class="tab"><img src="${k}-symbol.svg" width="16" height="16" alt="">Pathway</div><img src="${k}-symbol.svg" width="32" height="32" alt=""><canvas class="px16" data-k="${k}" width="16" height="16"></canvas></div>
+  <div class="lbl">Files: full colour, one colour${mode === "dark" ? " (shown in white)" : ""}</div>
+  <div class="row files"><img src="${k}-on-${mode}.svg" alt=""><img src="${k}-one-colour.svg" alt=""></div>
+</div>`;
+document.getElementById("opts").innerHTML = OPTS.map(([k, t, d]) => `<section class="opt"><h2>${t}</h2><p>${d}</p>${side(k, "light")}${side(k, "dark")}</section>`).join("");
+// Draw the true 16px rendering, then CSS scales it up without smoothing.
+document.querySelectorAll("canvas[data-k]").forEach((c) => { const i = new Image(); i.onload = () => c.getContext("2d").drawImage(i, 0, 0, 16, 16); i.src = c.dataset.k + "-symbol.svg"; });
+document.getElementById("rec").innerHTML = `<h2>Recommendation: A · Journey</h2>
+<p>It is the only one that says what Pathway does: the winding line is the same journey map workers see on every resident's file, and it ends at a lit doorway, the "ready to move on" point. It avoids the obvious house icon (C is close to the old logo and to many housing providers) and avoids a straight road or arrow, the usual mark for "path" names. It stays clear at 16px because it is one thick line, one dot and one door, where B's six stones blur together. Calm, not childish, and the amber door is the only accent.</p>`;
+</script>
+</body></html>

@@ -1,0 +1,22 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Make Pathway PNG icons</title>
+<body style="font:15px system-ui;padding:24px">
+<p>Draws the chosen logo as PNGs and saves them into <code>public/</code>. Needs <code>node docs/logo/serve.mjs</code> running.</p>
+<div id="out"></div>
+<script type="module">
+const draw = (src, size) => new Promise((ok) => {
+  const img = new Image();
+  img.onload = () => { const c = document.createElement("canvas"); c.width = c.height = size; c.getContext("2d").drawImage(img, 0, 0, size, size); c.toBlob(ok, "image/png"); };
+  img.src = src;
+});
+// 32px keeps the rounded tile (browser tab); the phone icons are square, because phones round the corners themselves.
+const jobs = [["icon-32.png", "icon.svg", 32], ["apple-touch-icon.png", "icon-full.svg", 180], ["icon-192.png", "icon-full.svg", 192], ["icon-512.png", "icon-full.svg", 512]];
+const out = document.getElementById("out");
+for (const [name, src, size] of jobs) {
+  const blob = await draw(src, size);
+  const r = await fetch(name, { method: "PUT", body: blob });
+  out.insertAdjacentHTML("beforeend", `<p><img src="${URL.createObjectURL(blob)}" width="${Math.min(size, 96)}"> ${name}: ${r.ok ? "saved" : "failed"}</p>`);
+}
+out.insertAdjacentHTML("beforeend", "<p id=done>Done.</p>");
+</script>
