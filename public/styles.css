@@ -256,6 +256,15 @@ body.sheet-open .panel:not([hidden]){display:flex;position:fixed;right:0;top:0;b
 /* ---------- Numbers: tabular figures, badges that never wrap or clip ---------- */
 .badge,.count,.stat .big,.quarter,.res-when,.chip-n,.tabs .count{font-variant-numeric:tabular-nums}
 .badge,.count{white-space:nowrap}
+/* Badges sit on the top-right corner of the button, outside the icon, with a ring in the rail's colour */
+.badge{top:-5px;right:-5px;bottom:auto;left:auto;min-width:22px;height:22px;padding:0 5px;box-sizing:border-box;border-radius:11px;border:2px solid #1e2124;font:700 12px/18px Inter,system-ui,sans-serif;letter-spacing:0;z-index:1}
+.count{min-width:22px;padding:0 7px;font-size:12.5px;line-height:20px;font-weight:650;color:var(--ink)}
+.side summary .count{font-size:12.5px;letter-spacing:0}
+.pill{font-size:12.5px}
+@media (max-width:599px){
+  .tabbar .badge{top:2px;left:calc(50% + 6px);right:auto;min-width:24px;height:24px;border-radius:12px;font-size:14px;line-height:20px;border-color:#fff}
+  .count,.pill,.chip-n{font-size:14px}.count{line-height:22px}
+}
 .tbl.num td:nth-child(n+2),.tbl.num th:nth-child(n+2){text-align:right;white-space:nowrap}.tbl.num th{white-space:normal!important;vertical-align:bottom}.tbl.num th:nth-child(n+2){min-width:100px}.tbl.num td:first-child{min-width:140px}
 .tbl.num.text-last td:last-child,.tbl.num.text-last th:last-child{text-align:left;white-space:normal;min-width:180px}
 

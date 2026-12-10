@@ -63,10 +63,10 @@ export function renderShell(residents, here, current, today) {
   const mine = u.role === "worker" ? counts(residents.filter((r) => r.worker === u.name), today) : c; // Today shows only a worker's own residents
   // Each badge counts exactly what the page it opens lists first: Today's two lists, the Residents "Needs attention" filter, RED audits.
   const badge = { home: mine.today + mine.attention, residents: c.attention, audits: c.red };
-  const says = { home: "to see today", residents: "need attention", audits: "audited RED" };
+  const says = { home: "to see today (due today or needing attention)", residents: "need attention", audits: "audited RED" };
   const href = (k) => (k === "residents" && badge.residents ? "#/residents?filter=attention" : ITEMS[k].href);
-  const pip = (k) => (badge[k] ? `<b class="badge" aria-hidden="true">${badge[k] > 99 ? "99+" : badge[k]}</b>` : "");
-  const tip = (k) => `${ITEMS[k].label}${badge[k] ? ` · ${badge[k]} ${says[k]}` : ""}`;
+  const pip = (k) => (badge[k] ? `<b class="badge" aria-hidden="true">${badge[k] > 9 ? "9+" : badge[k]}</b>` : "");
+  const tip = (k) => `${ITEMS[k].label}${badge[k] ? `: ${badge[k]} ${badge[k] === 1 ? "resident" : "residents"} ${badge[k] === 1 ? says[k].replace("need ", "needs ") : says[k]}` : ""}`;
   const active = (k) => here === k, grow = here !== lastHere ? " grow" : "";
   lastHere = here;
   const railLink = (k) => `<a href="${href(k)}" class="rail-i${active(k) ? ` on${grow}` : ""}" aria-label="${tip(k)}" data-tip="${tip(k)}"${active(k) ? ' aria-current="page"' : ""}>${icon(k === "home" ? "today" : k)}${pip(k)}</a>`;

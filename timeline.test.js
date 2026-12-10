@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { sessions, timeline, filterRows, alerts, workerStats, groupFor, lastContact, sinceContact, notSeenForAWeek, contactCounts } from "./public/timeline.js";
+import { sessions, timeline, filterRows, alerts, workerStats, groupFor, lastContact, sinceContact, notSeenForAWeek, contactCounts, shortDate } from "./public/timeline.js";
 
 test("groupFor: attention, due today, this week", () => {
   assert.equal(groupFor(r, "2026-12-10"), "attention"); // 20 days since contact
@@ -70,3 +70,13 @@ test("contactCounts: missed visits are not meetings, video counts as a meeting",
   const v = { ...r, notes: [...r.notes, { id: "t-4", date: "2026-11-21", worker: "Jo", contact: "Video call", text: "Check-in." }] };
   assert.deepEqual(contactCounts(v, "2026-11-01", "2026-11-30"), { meet: 2, calls: 1, missed: 1 });
 });
+
+test("workerStats: expected is one per full week since move-in, per resident", () => {
+  const fresh = { ...r, id: "n", name: "New Person", moveIn: "2026-12-04", notes: [] }; // 6 days in: none expected yet
+  const [w] = workerStats([r, fresh], "2026-12-10");
+  assert.deepEqual(w.each, [{ name: "Test Person", expected: 5, done: 2 }, { name: "New Person", expected: 0, done: 0 }]);
+  assert.equal(w.expected, 5); // 2 Nov to 10 Dec = 38 days = 5 full weeks
+  assert.equal(w.done, 2); // the missed visit does not count
+});
+
+test("shortDate reads like Thu 26 Nov", () => assert.equal(shortDate("2026-11-26"), "Thu 26 Nov"));

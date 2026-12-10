@@ -2,6 +2,8 @@
 // Shared by the browser and the tests. Pure functions: give them a resident (with notes and proofs) and today's date.
 
 const DAY = 864e5;
+// "Thu 26 Nov": how dates read in tables and alerts.
+export const shortDate = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).replace(",", "");
 const days = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / DAY);
 export const OUTCOMES = ["Outcome achieved", "In progress", "Talk only", "Missed"];
 export const TYPES = ["Face to face", "Phone", "Video", "Missed"];
@@ -71,16 +73,16 @@ const addMonths = (d, m) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCMont
 export function alerts(r, today) {
   const out = [];
   const list = sessions(r);
-  for (const x of openItems(r)) if (x.due && x.due < today) out.push({ kind: "Action overdue", text: `${x.text} (due ${x.due})` });
+  for (const x of openItems(r)) if (x.due && x.due < today) out.push({ kind: "Action overdue", text: `${x.text} (due ${shortDate(x.due)})` });
   for (const s of list) {
     const madeAt = s.createdAt ?? `${s.created ?? s.date}T12:00:00Z`;
     if (s.type !== "Missed" && !s.hasProof && Date.parse(`${today}T23:59:59Z`) - Date.parse(madeAt) > 2 * DAY && days(s.date, today) <= 30)
-      out.push({ kind: "Proof missing", text: `${s.date}: ${s.title}`, noteId: s.id });
+      out.push({ kind: "Proof missing", text: `${shortDate(s.date)}: ${s.title}`, noteId: s.id });
   }
   for (let m = 3; ; m += 3) {
     const due = addMonths(r.moveIn, m);
     if (due < today) continue;
-    if (days(today, due) <= 14) out.push({ kind: "Review due", text: `${m}-month review on ${due}` });
+    if (days(today, due) <= 14) out.push({ kind: "Review due", text: `${m}-month review on ${shortDate(due)}` });
     break;
   }
   const month = list.filter((s) => s.type !== "Missed" && days(s.date, today) <= 30);
@@ -114,12 +116,14 @@ export function groupFor(r, today) {
 export function workerStats(residents, today) {
   const by = {};
   for (const r of residents) {
-    const w = (by[r.worker] ??= { worker: r.worker, residents: 0, expected: 0, done: 0, withProof: 0, overdue: 0, noContact: [] });
+    const w = (by[r.worker] ??= { worker: r.worker, residents: 0, expected: 0, done: 0, withProof: 0, overdue: 0, noContact: [], each: [] });
     const list = sessions(r).filter((s) => s.type !== "Missed");
     const last = lastContact(r);
     w.residents++;
-    w.expected += Math.max(0, Math.floor(days(r.moveIn, today) / 7));
+    const expected = Math.max(0, Math.floor(days(r.moveIn, today) / 7)); // one per full week since move-in
+    w.expected += expected;
     w.done += list.length;
+    w.each.push({ name: r.name, expected, done: list.length });
     w.withProof += list.filter((s) => s.hasProof).length;
     w.overdue += openItems(r).filter((x) => x.due && x.due < today).length;
     if (!last || days(last, today) > 7) w.noContact.push({ id: r.id, name: r.name, days: last ? days(last, today) : null });
