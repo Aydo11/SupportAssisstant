@@ -1,7 +1,8 @@
 // Single-page app: Dashboard, Residents, profile (forms → roadmap) → get ready → session → check and sign.
 import { battery, quarters } from "/plan.js";
 import { renderJourney, journeyScale, stopsFor } from "/journey.js";
-import { sessions, timeline, filterRows, alerts, openItems, workerStats, groupFor, OUTCOMES, canWriteNote, nextStepProblem, goalsOf, daysBetween, signProblem, agreedSteps, TIMING, writtenLabel, pastReminder, SESSION_RULES, wordCount } from "/timeline.js";
+import { sessions, timeline, filterRows, alerts, openItems, workerStats, groupFor, OUTCOMES, canWriteNote, nextStepProblem, goalsOf, daysBetween, signProblem, agreedSteps, TIMING, writtenLabel, pastReminder, SESSION_RULES, wordCount, sessionDateProblem, nextSessionDate, addDays, dayWords, roundTo5, prefTimes, calendarFlags, whenWords, endTime } from "/timeline.js";
+import { dateField, timeField, lengthField, wirePickers } from "/datepick.js";
 import { renderShell, icon, user, setUser, ROLES, canAdd, theme, setTheme } from "/shell.js";
 import { proofLine, proofForm, proofWire, readFile, fileBrowser } from "/files.js";
 import { audit as auditPage } from "/auditview.js";
@@ -124,6 +125,15 @@ async function residentsPage(prop) {
 
 // ---------- Batteries, quarters and flags ----------
 const isoToday = () => new Date().toISOString().slice(0, 10);
+// Picker rules and chips shared by the session, next steps, welfare call and missed visits.
+const sessionRule = (iso) => ({ future: "Future dates can't be picked.", late: "Over 48 hours ago: use a late entry instead." })[sessionDateProblem(iso, "")] ?? "";
+const notFuture = (iso) => (iso > isoToday() ? "Future dates can't be picked." : "");
+const notPast = (iso) => (iso < isoToday() ? "Pick today or a later date." : "");
+const calMarks = (r) => ({ dots: new Set(sessions(r).filter((s) => s.type !== "Missed").map((s) => s.date)), flags: calendarFlags(r) });
+const nextFor = (r, from = isoToday()) => nextSessionDate(sessions(r).filter((s) => s.type !== "Missed").map((s) => s.date), from);
+const stepChips = (r, from) => [{ label: `Next session (${dayWords(nextFor(r, from)).replace(/ \d{4}$/, "")})`, value: nextFor(r, from) },
+  { label: "Tomorrow", value: addDays(isoToday(), 1) }, { label: "In 1 week", value: addDays(isoToday(), 7) }, { label: "In 2 weeks", value: addDays(isoToday(), 14) }];
+const dayChips = () => [{ label: "Today", value: isoToday() }, { label: "Yesterday", value: addDays(isoToday(), -1) }];
 const batt = (score) => { const b = battery(score); return `<span class="batt b${b}" role="img" aria-label="Battery ${b} of 5">${[1, 2, 3, 4, 5].map((i) => `<i${i <= b ? ' class="on"' : ""}></i>`).join("")}</span>`; };
 const isCall = (n) => /call/i.test(n.contact ?? "");
 function flags(r) {
@@ -206,7 +216,7 @@ function sessionsPanel(r) {
   const workers = [...new Set(r.notes.map((n) => n.worker))];
   const sel = (id, label, opts) => `<div><label for="${id}">${label}</label><select id="${id}"><option value="">All</option>${opts.map((o) => `<option>${esc(o)}</option>`).join("")}</select></div>`;
   return `<div class="row between"><h2>Sessions</h2><div class="row"><button class="btn ghost sm" id="miss-open">Record missed visit</button><a class="btn ghost sm" href="#/evidence/${r.id}">Evidence pack</a></div></div>
-  <form class="card" id="miss" hidden><div class="grid"><div><label for="m-date">Date</label><input id="m-date" type="date" max="${isoToday()}" value="${isoToday()}"></div><div><label for="m-who">Your name</label><input id="m-who" value="${esc(r.worker)}"></div></div>
+  <form class="card" id="miss" hidden><div class="grid"><div>${dateField({ id: "m-date", label: "Date", value: isoToday(), chips: dayChips(), rule: notFuture, marks: calMarks(r) })}</div><div><label for="m-who">Your name</label><input id="m-who" value="${esc(r.worker)}"></div></div>
     <label for="m-why">What happened</label><input id="m-why" placeholder="e.g. Not in; left a card and texted"><button class="btn">Save missed visit</button></form>
   ${alertCard(r)}
   <details class="card filters-card"${matchMedia("(min-width: 700px)").matches ? " open" : ""}><summary>Filters</summary><div class="grid four">${sel("f-risk", "Goal or risk", r.risks.map((k) => k.name))}${sel("f-worker", "Worker", workers)}${sel("f-outcome", "Outcome", OUTCOMES)}
@@ -225,6 +235,7 @@ function sessionsWire(r) {
   for (const [k, id] of Object.entries({ risk: "#f-risk", worker: "#f-worker", outcome: "#f-outcome", from: "#f-from", to: "#f-to" })) if (sessFilter[k]) $(id).value = sessFilter[k];
   $("#f-noproof").checked = !!sessFilter.noProof;
   app.querySelectorAll(".filters-card select, .filters-card input").forEach((el) => (el.onchange = draw));
+  wirePickers(app);
   $("#miss-open").onclick = () => { $("#miss").hidden = !$("#miss").hidden; $("#m-why").focus(); };
   $("#miss").onsubmit = async (e) => {
     e.preventDefault();
@@ -559,6 +570,11 @@ async function session(id, step = "q") {
   <div class="cta"><button type="button" class="btn ghost" data-el-all="q">Elaborate all</button><a class="btn" href="#/session/${id}/did">Next: what you did</a></div></section>
   <section data-step="did" class="stack" hidden><h1>What you did</h1>
   <div class="muted">Session started ${esc(at(sess.startedAt))}${after ? ` · <b class="warn-text">${writtenLabel(after)}</b>` : ""}.</div>
+  <div class="card when"><h2>When</h2>
+    ${dateField({ id: "sdate", label: "Session date", value: sess.date, chips: dayChips(), rule: sessionRule, marks: calMarks(r) })}
+    ${timeField({ id: "start", label: "Start time", chips: prefTimes(r.preferences), now: roundTo5() })}
+    ${lengthField({ id: "len", label: "Length" })}<input type="hidden" id="end">
+    <div class="when-words" id="when-words" aria-live="polite"></div></div>
   <div class="card" role="group" aria-labelledby="t-risk"><div class="label" id="t-risk">Risks worked on (SD-9)</div><div class="choices">${r.risks.map((k) => tick("risk", k.name, k === mainRisk)).join("")}</div>
     ${goals.length ? `<div class="label">Support plan goals worked on</div><div class="choices">${goals.map((g) => tick("goal", g, mainRisk && goalRisk(g) === mainRisk.name)).join("")}</div>` : ""}</div>
   ${part("sum", "did", "What you did", `What you did together, step by step: actions, referrals, applications, reference numbers. At least ${SESSION_RULES.minWordsDid} words; Elaborate helps, but only with what you typed.`, tapChips("sum", DID_CHIPS))}
@@ -572,14 +588,13 @@ async function session(id, step = "q") {
     <label for="proof">Or say what proof there is and where</label><input id="proof" placeholder="e.g. confirmation email in Proofs"></div>
   <div class="card" role="group" aria-labelledby="t-ostat"><div class="label" id="t-ostat">Outcome status</div><div class="choices">${choice("ostat", "Outcome achieved", "Outcome achieved", true)}${choice("ostat", "In progress", "In progress")}</div></div>
   <div class="card"><div class="label">Next step: what, when, who</div><div class="muted">Every note ends with a next step, a date and who does it. Leave these blank and the assistant suggests next steps from what you typed; you accept, change or remove each one before signing.</div>
-    ${[0, 1, 2].map((i) => `<div class="grid three"><div><label class="sr" for="n${i}">Next step ${i + 1}</label><input id="n${i}" placeholder="Next step ${i + 1}"></div><div><label class="sr" for="d${i}">Date</label><input id="d${i}" type="date" min="${isoToday()}"></div><div><label class="sr" for="w${i}">Who does it</label><input id="w${i}" placeholder="Who" list="who-list"></div></div>`).join("")}
+    ${[0, 1, 2].map((i) => `<div class="ns-row"><div><label class="sr" for="n${i}">Next step ${i + 1}</label><input id="n${i}" placeholder="Next step ${i + 1}"></div>${dateField({ id: `d${i}`, label: "When", chips: stepChips(r, sess.date), other: "Pick a date…", rule: notPast, marks: calMarks(r) })}<div><label class="sr" for="w${i}">Who does it</label><input id="w${i}" placeholder="Who" list="who-list"></div></div>`).join("")}
     <datalist id="who-list"><option value="${esc(user().name)}"><option value="${esc(r.worker)}"><option value="${esc(first)}"><option value="${esc(first)} and ${esc(user().name)}"></datalist>
     <div><label for="who">Your name</label><input id="who" value="${esc(user().name || r.worker)}"></div></div>
   <details class="card"><summary>More about the session (optional)</summary>
     <div><label for="title">Session title</label><input id="title" placeholder="Left blank, the outcome is used"></div>
     <div class="grid"><div><label for="how">Contact</label><select id="how">${["In person", "Phone call", "Video call"].map((x) => `<option>${x}</option>`).join("")}</select></div>
       <div><label for="loc">Location</label><input id="loc" placeholder="e.g. resident's room"></div></div>
-    <div class="grid"><div><label for="start">Start time</label><input id="start" type="time"></div><div><label for="end">End time</label><input id="end" type="time"></div></div>
     <div><label for="interp">Interpreter (name, if used)</label><input id="interp"></div>
     <label for="acts">Actions done today (one per line)</label><textarea id="acts" rows="2"></textarea>
     <label for="linked">Referrals, appointments, applications (one per line: what, agency, date sent, reference, response)</label><textarea id="linked" rows="2"></textarea></details>
@@ -621,6 +636,9 @@ async function session(id, step = "q") {
   drawQuotes();
   const drawCount = () => { const n = wordCount(v("#sum")), min = SESSION_RULES.minWordsDid; $("#wc-sum").textContent = `${n} / ${min} words`; $("#wc-sum").classList.toggle("met", n >= min); };
   drawCount();
+  const drawWhen = () => { $("#end").value = v("#start") && v("#len") ? endTime(v("#start"), v("#len")) : ""; $("#when-words").textContent = whenWords(v("#sdate") || sess.date, v("#start"), v("#len")); };
+  wirePickers(app, drawWhen);
+  drawWhen();
   app.addEventListener("input", (e) => { if (/^q\d/.test(e.target.id)) drawQuotes(); if (e.target.id === "sum") drawCount(); });
   // Elaborate: before and after, the worker accepts (or edits) it; their short note is kept for the record.
   const elaborate = async (b) => {
@@ -652,10 +670,10 @@ async function session(id, step = "q") {
   }));
   stepper(`session/${id}`, { q: [2, "Questions", `#/prep/${id}`], did: [3, "What you did", `#/session/${id}`] }, step);
   $("#shape").onclick = async () => {
-    const mins = (t) => (t ? +t.slice(0, 2) * 60 + +t.slice(3) : null), len = mins(v("#end")) - mins(v("#start"));
+    const len = +v("#len") || 0;
     const followUps = carried.map((x, i) => ({ text: x.text, from: x.from, status: saved[`fu-s${i}`] || "open", cameOf: saved[`fu-c${i}`] || "", reason: saved[`fu-s${i}`] === "dropped" ? saved[`fu-r${i}`] || "" : "" }));
     const nextSteps = [0, 1, 2].map((i) => ({ text: v(`#n${i}`), due: v(`#d${i}`), who: v(`#w${i}`) })).filter((x) => x.text || x.due || x.who);
-    const body = { id, answers: p.questions.map((q, i) => ({ q: q.text, a: v(`#q${i}`) })), words: v("#words"), summary: v("#sum"), how: v("#how"), duration: v("#start") && v("#end") && len > 0 ? `${len} minutes (${v("#start")} to ${v("#end")})` : "", worker: v("#who"),
+    const body = { id, answers: p.questions.map((q, i) => ({ q: q.text, a: v(`#q${i}`) })), words: v("#words"), summary: v("#sum"), how: v("#how"), duration: len ? `${len} minutes${v("#start") ? ` (${v("#start")} to ${v("#end")})` : ""}` : "", date: v("#sdate"), worker: v("#who"),
       proof: v("#proof"), proofFiles: (saved.proofFiles ?? []).map((f) => f.file), proofNames: (saved.proofFiles ?? []).map((f) => f.name),
       title: v("#title"), risks: ticked("risk"), goals: ticked("goal"), goal: ticked("risk")[0] || "", start: v("#start"), end: v("#end"), location: v("#loc"), interpreter: v("#interp"), outcome: v("#outcome"), outcomeStatus: ticked("ostat")[0] || "Outcome achieved",
       aiAddedWords: Math.max(0, saved.aiAdded?.sum ?? 0),
@@ -665,7 +683,8 @@ async function session(id, step = "q") {
     if (!body.risks.length) return alertInline("Tick the risk or risks this session worked on.");
     if (goals.length && !body.goals.length) return alertInline("Tick the support plan goal or goals this session worked on.");
     if (!body.summary) return alertInline("Add a short summary of what you did.");
-    if (v("#start") && v("#end") && len <= 0) return alertInline("The end time must be after the start time.");
+    const when = sessionDateProblem(v("#sdate"), v("#start"));
+    if (when) return alertInline(when === "future" ? "The session can't be in the future: check the date and start time." : "That date and time is over 48 hours ago. Save it as a late entry instead.");
     const nsp = nextStepProblem(nextSteps);
     if (nextSteps.length && nsp) return alertInline(nsp); // none typed is fine: the assistant suggests them on the next page
     if (followUps.some((f) => f.status === "dropped" && !f.reason.trim())) return alertInline("On Get ready, give the reason for each action you drop.");
@@ -722,7 +741,7 @@ async function check(id, step = "note") {
     ${note.sections.map((s, i) => `<div class="src ${s.source}" style="animation:up .4s ${i * 90}ms both"><div class="label">${esc(s.heading)}</div>${esc(s.text)}</div>`).join("")}
     <div class="src plan"><div class="label">Next step</div>${agreedSteps(d).map((x) => `<div>${esc(x.text)} · ${x.due ? esc(nice(x.due)) : "<b>no date</b>"} · ${esc(x.who) || "<b>who?</b>"}</div>`).join("") || "<b>None agreed</b>"}</div>
     <div class="muted">AI-assisted, written from the worker's answers.</div></div>
-  ${suggestCard(d)}
+  ${suggestCard(d, r)}
   ${note.questionsBeforeApproval.length ? `<div class="card"><div class="label">Questions before you approve</div>${note.questionsBeforeApproval.map((q) => `<div>• ${esc(q)}</div>`).join("")}<a href="#/session/${id}">Go back and add answers</a></div>` : ""}
   ${ADVICE}
   <div class="cta">${waiting ? `<button class="btn" disabled>Accept or remove the suggestions first</button>` : audit.rag === "RED" || nsp ? `<a class="btn" href="#/session/${id}/did">${nsp ? "Go back and add it" : "RED: go back and fix"}</a>` : `<a class="btn" href="#/check/${id}/sign">Next: sign</a>`}</div></section>
@@ -732,6 +751,7 @@ async function check(id, step = "note") {
   <div class="cta"><button class="btn" id="approve" disabled>${audit.rag === "RED" ? "RED notes cannot be approved" : nsp ? "Sort the point above first" : "Approve and sign"}</button></div></section>`;
   stepper(`check/${id}`, { note: [4, "Check note", `#/session/${id}/did`], sign: [5, "Sign", `#/check/${id}`] }, step);
   noteFlags(app, r, residents, () => check(id, "note"));
+  wirePickers(app);
   suggestWire(id, () => check(id, "note"));
   const ok = app.querySelector("#ok"), btn = app.querySelector("#approve");
   ok.onchange = () => (btn.disabled = !ok.checked || audit.rag === "RED" || !!nsp);
@@ -754,11 +774,12 @@ async function check(id, step = "note") {
 const vagueOutcome = (t = "") => !String(t).trim() || /\b(discuss(ed)?|explain(ed)?|encourag(ed|e)|could (help|improve)|might|talked|advised|signposted)\b/i.test(t) && !/\d/.test(t);
 // AI-suggested next steps on the check page: each one is accepted (with edits) or removed. Nothing is saved until accepted.
 const WHO_KIND = { worker: "Worker", resident: "Resident", agency: "Agency" };
-const suggestCard = (d) => (!d.suggested?.length ? "" : `<div class="card suggest"><div class="row between"><h2>Suggested next steps</h2><span class="pill AMBER">AI: check each one</span></div>
+const suggestCard = (d, r) => (!d.suggested?.length ? "" : `<div class="card suggest"><div class="row between"><h2>Suggested next steps</h2><span class="pill AMBER">AI: check each one</span></div>
   <div class="muted">From what you typed this session only. Change anything that is not right, then accept or remove it.</div>
   ${d.suggested.map((x, i) => x.status === "removed" ? "" : `<div class="sug ${x.status}" data-i="${i}">
     <label for="sg-t${i}">${esc(WHO_KIND[x.whoKind] ?? "Next step")}</label><input id="sg-t${i}" value="${esc(x.text)}"${x.status === "accepted" ? " disabled" : ""}>
-    <div class="grid"><div><label for="sg-d${i}">Date${x.dateSuggested ? ` <b class="warn-text">suggested date — confirm</b>` : ""}</label><input id="sg-d${i}" type="date" min="${isoToday()}" value="${esc(x.due)}"${x.status === "accepted" ? " disabled" : ""}></div>
+    <div class="grid"><div>${x.status === "accepted" ? `<div class="label">Date</div><div>${esc(dayWords(x.due))}</div><input type="hidden" id="sg-d${i}" value="${esc(x.due)}">`
+      : `${x.dateSuggested ? `<b class="warn-text">Suggested date — confirm</b>` : ""}${dateField({ id: `sg-d${i}`, label: "Date", value: x.due, chips: stepChips(r, r.session?.date ?? isoToday()), other: "Pick a date…", rule: notPast, marks: calMarks(r) })}`}</div>
       <div><label for="sg-w${i}">Who does it</label><input id="sg-w${i}" value="${esc(x.who)}"${x.status === "accepted" ? " disabled" : ""}></div></div>
     <div class="muted">Because: "${esc(x.basis)}"</div>
     ${x.status === "accepted" ? `<div class="good">${icon("check", 18)} Accepted</div>` : `<div class="actions"><button class="btn" type="button" data-sg="accept">Accept</button><button class="btn ghost" type="button" data-sg="remove">Remove</button></div>`}</div>`).join("")}</div>`);
@@ -870,15 +891,16 @@ const HOW = ["Doing well", "OK", "Struggling", "Not well"];
 async function welfare(id) {
   const r = find(id);
   if (!r) return (location.hash = "#/");
-  const week = new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10), agreed = openItems(r).filter((x) => x.due >= isoToday()).sort((a, b) => a.due.localeCompare(b.due))[0];
+  const agreed = openItems(r).filter((x) => x.due >= isoToday()).sort((a, b) => a.due.localeCompare(b.due))[0];
   app.innerHTML = `${back(r)}<h1>Welfare call</h1><div class="muted">Three answers. The assistant writes one short line from them; you check it and sign.</div>
   <form id="wf" class="stack" novalidate>
     <div class="card" role="group" aria-labelledby="wf1"><div class="label" id="wf1">1. How is ${esc(first(r))}?</div><div class="choices">${HOW.map((x) => choice("how", x, x)).join("")}</div></div>
     <div class="card" role="group" aria-labelledby="wf2"><div class="label" id="wf2">2. Anything new?</div><div class="choices">${choice("news", "no", "No", true)}${choice("news", "yes", "Yes")}</div>
       <div id="wf-line" hidden><label for="w-line">One line: what is new</label><input id="w-line" maxlength="200"></div></div>
-    <div class="card"><label for="w-next" class="label">3. Next session confirmed for</label><div class="muted"><b class="warn-text">Suggested date — confirm</b> ${agreed ? `from the next step "${esc(agreed.text)}"` : "a week from today"}. Change it if you agreed another day.</div><input id="w-next" type="date" min="${isoToday()}" value="${agreed?.due ?? week}"></div>
+    <div class="card"><label for="w-next" class="label">3. Next session confirmed for</label><div class="muted"><b class="warn-text">Suggested date — confirm</b> ${agreed ? `from the next step "${esc(agreed.text)}"` : "their usual day"}. Change it if you agreed another day.</div>${dateField({ id: "w-next", label: "Date", value: agreed?.due ?? nextFor(r), chips: stepChips(r, isoToday()), other: "Pick a date…", rule: notPast, marks: calMarks(r) })}</div>
     <div class="cta"><button class="btn">Write the line</button></div></form><div id="wf-out"></div>`;
   const $ = (q) => app.querySelector(q), val = (n) => app.querySelector(`[name=${n}]:checked`)?.value;
+  wirePickers(app);
   const ans = () => ({ id, how: val("how"), news: val("news"), newsLine: $("#w-line").value, next: $("#w-next").value });
   app.querySelectorAll("[name=news]").forEach((x) => (x.onchange = () => ($("#wf-line").hidden = val("news") !== "yes")));
   $("#wf").onsubmit = async (e) => {

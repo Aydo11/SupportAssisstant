@@ -13,7 +13,7 @@ import { checkForms } from "./assessment.js";
 import { FOLDERS, withEvents } from "./public/filemeta.js";
 import { aiRoutes, NO_RESIDENT } from "./airoutes.js";
 import { checkElaborate } from "./public/aicore.js";
-import { canWriteNote, nextStepProblem, repeatedSentence, stayFacts, rmsProblems, checkSuggestions, nextPlanned, signProblem, agreedSteps, SESSION_RULES, wordCount } from "./public/timeline.js";
+import { canWriteNote, nextStepProblem, repeatedSentence, stayFacts, rmsProblems, checkSuggestions, nextPlanned, signProblem, agreedSteps, SESSION_RULES, wordCount, sessionDateProblem, nextSessionDate } from "./public/timeline.js";
 
 const ROOT = fileURLToPath(new URL(".", import.meta.url));
 const STORE = join(ROOT, "data/store.json");
@@ -272,10 +272,15 @@ const routes = {
   },
   "POST /api/write": async (r, b) => {
     const s = state(r.id), sess = openSession(s), words = String(b.words || "").trim();
+    // The worker can say the session was today or yesterday; never in the future, never past the 48-hour rule.
+    const when = sessionDateProblem(b.date || sess.date, /^\d{2}:\d{2}$/.test(b.start ?? "") ? b.start : "");
+    if (when === "future") bad("A session date can't be in the future.");
+    if (when === "late") bad(LATE);
+    sess.date = b.date || sess.date;
     if (!words) bad("Add what the resident said, in their words.");
     if ((b.followUps || []).some((f) => f.status === "dropped" && !String(f.reason || "").trim())) bad("Give the reason for each action you drop.");
     const answers = (b.answers || []).map((a, i) => `Q${i + 1}: ${a.q}\nRESIDENT ANSWER (as typed): ${a.a}`).join("\n");
-    const input = `${context(r)}\n\nSESSION: ${b.duration || "[NOT GIVEN]"}, ${b.how || "in person"}. Worker: ${b.worker || r.worker}.\n${answers}\nWORKER SUMMARY:\n${String(b.summary || "").replace(/\s*\n\s*/g, " ")}\nSESSION DATE: ${sess.date}\nNEXT PLANNED SESSION: ${nextPlanned(sess.date)}\nRISKS WORKED ON (SD-9): ${(b.risks || []).map((n) => `${n} (SD-9 score ${r.risks.find((k) => k.name === n)?.score ?? "[NOT GIVEN]"})`).join("; ") || "[NOT GIVEN]"}\nSUPPORT PLAN GOALS WORKED ON: ${(b.goals || []).join("; ") || "[NOT GIVEN]"}\nRESIDENT'S OWN WORDS (quote exactly): "${words}"\nFOLLOW-UP FROM LAST TIME: ${(b.followUps || []).map((f) => `${f.text}: ${f.status}${f.cameOf ? `, ${f.cameOf}` : ""}${f.reason ? ` (dropped: ${f.reason})` : ""}`).join("; ") || "none"}\nPROOF SAVED: ${[b.proof, ...(b.proofNames || [])].filter(Boolean).join("; ") || "none"}${b.outcome ? `\nWHAT CAME OUT OF IT (worker): ${String(b.outcome).replace(/\s*\n\s*/g, " ")}` : ""}${(b.actions || []).length ? `\nACTIONS: ${b.actions.map((a) => `${a.text} (${a.status})`).join("; ")}` : ""}${(b.nextSteps || []).length ? `\nAGREED NEXT STEPS: ${b.nextSteps.map((x) => `${x.text}${x.due ? ` by ${x.due}` : ""}${x.who ? `, ${x.who}` : ""}`).join("; ")}` : ""}`;
+    const input = `${context(r)}\n\nSESSION: ${b.duration || "[NOT GIVEN]"}, ${b.how || "in person"}. Worker: ${b.worker || r.worker}.\n${answers}\nWORKER SUMMARY:\n${String(b.summary || "").replace(/\s*\n\s*/g, " ")}\nSESSION DATE: ${sess.date}\nNEXT PLANNED SESSION: ${nextSessionDate(allNotes(r).filter((n) => n.contact !== "Missed").map((n) => n.date), sess.date)}\nRISKS WORKED ON (SD-9): ${(b.risks || []).map((n) => `${n} (SD-9 score ${r.risks.find((k) => k.name === n)?.score ?? "[NOT GIVEN]"})`).join("; ") || "[NOT GIVEN]"}\nSUPPORT PLAN GOALS WORKED ON: ${(b.goals || []).join("; ") || "[NOT GIVEN]"}\nRESIDENT'S OWN WORDS (quote exactly): "${words}"\nFOLLOW-UP FROM LAST TIME: ${(b.followUps || []).map((f) => `${f.text}: ${f.status}${f.cameOf ? `, ${f.cameOf}` : ""}${f.reason ? ` (dropped: ${f.reason})` : ""}`).join("; ") || "none"}\nPROOF SAVED: ${[b.proof, ...(b.proofNames || [])].filter(Boolean).join("; ") || "none"}${b.outcome ? `\nWHAT CAME OUT OF IT (worker): ${String(b.outcome).replace(/\s*\n\s*/g, " ")}` : ""}${(b.actions || []).length ? `\nACTIONS: ${b.actions.map((a) => `${a.text} (${a.status})`).join("; ")}` : ""}${(b.nextSteps || []).length ? `\nAGREED NEXT STEPS: ${b.nextSteps.map((x) => `${x.text}${x.due ? ` by ${x.due}` : ""}${x.who ? `, ${x.who}` : ""}`).join("; ")}` : ""}`;
     const note = await ask("WRITE", input);
     // The outcome always has its own place: "What came out of it" and "What changed" (their words, exactly) in the note, CRM summary and RMS text.
     const quoteLine = `${r.name.split(" ")[0]} said: "${words}"`, cameOut = String(b.outcome || "").trim() || "[NOT GIVEN]";
@@ -288,7 +293,7 @@ const routes = {
     note.rmsDetails = withOutcome(note.rmsDetails);
     // Suggested next steps: only from this session's own words; dates the session did not give become "suggested date — confirm".
     const said = [b.summary, b.outcome, words, b.linked, ...(b.answers || []).map((a) => a.a), ...(b.actions || []).map((a) => a.text)].filter(Boolean).join("\n");
-    const draft = { note, input: b, suggested: checkSuggestions(note.suggestedSteps, { sources: said, nextSession: nextPlanned(sess.date) }) };
+    const draft = { note, input: b, suggested: checkSuggestions(note.suggestedSteps, { sources: said, nextSession: nextSessionDate(allNotes(r).filter((n) => n.contact !== "Missed").map((n) => n.date), sess.date) }) };
     [draft.audit] = await Promise.all([ask("AUDIT", `${context(r)}\n\nDRAFT NOTE TO AUDIT:\n${JSON.stringify(note)}\nPROOF SAVED: ${[b.proof, ...(b.proofNames || [])].filter(Boolean).join("; ") || "none"}`), judge(r, draft)]);
     const audit = draft.audit;
     // Code check on the long RMS version: nothing the session and file do not contain. Any problem makes the draft RED.

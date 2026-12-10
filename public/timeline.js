@@ -218,3 +218,37 @@ export function signProblem(draft) {
   return details ? `The Full Details for RMS need ${details} more word${details > 1 ? "s" : ""}. Add a bit more about what you did, then write the note again.` : "";
 }
 export const agreedSteps = (draft) => [...(draft.input?.nextSteps ?? []), ...(draft.suggested ?? []).filter((x) => x.status === "accepted").map(({ text, due, who }) => ({ text, due, who }))];
+
+// ---------- Dates and times for the pickers (local time, UK words) ----------
+const pad2 = (n) => String(n).padStart(2, "0");
+export const localIso = (d = new Date()) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+const atLocal = (iso, time = "00:00") => new Date(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10), +time.slice(0, 2), +time.slice(3, 5));
+export const addDays = (iso, n) => { const d = atLocal(iso); d.setDate(d.getDate() + n); return localIso(d); };
+export const dayWords = (iso) => atLocal(iso).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" }).replace(",", "");
+// "Next session": the resident's usual weekday (most common in their last four sessions), the first one after this session; else a week on.
+export function nextSessionDate(pastDates, from) {
+  const recent = [...pastDates].filter((d) => d <= from).sort().slice(-4), count = {};
+  for (const d of recent) count[atLocal(d).getDay()] = (count[atLocal(d).getDay()] ?? 0) + 1;
+  const usual = Object.entries(count).sort((a, b) => b[1] - a[1])[0]?.[0];
+  if (usual === undefined) return addDays(from, 7);
+  for (let i = 1; i <= 7; i++) if (atLocal(addDays(from, i)).getDay() === +usual) return addDays(from, i);
+}
+export const endTime = (start, mins) => { const t = (+start.slice(0, 2) * 60 + +start.slice(3, 5) + +mins) % 1440; return `${pad2(Math.floor(t / 60))}:${pad2(t % 60)}`; };
+export const roundTo5 = (d = new Date()) => { const t = Math.round((d.getHours() * 60 + d.getMinutes()) / 5) * 5 % 1440; return `${pad2(Math.floor(t / 60))}:${pad2(t % 60)}`; };
+// Can a session on this date (and start time) still get a normal note? "future", "late" (past the 48-hour rule) or "".
+export function sessionDateProblem(iso, time, now = new Date()) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso ?? "")) return "future";
+  if (iso > localIso(now)) return "future";
+  return now - atLocal(iso, time || "23:59") > SESSION_RULES.lateEntryHours * 36e5 ? "late" : "";
+}
+// Quick start times from the resident's preferences ("Mornings work best" → Morning 10:00).
+export const prefTimes = (pref = "") => [["morning", "Morning", "10:00"], ["lunch", "Lunchtime", "12:00"], ["afternoon", "Afternoon", "14:00"], ["evening", "Evening", "18:00"]]
+  .filter(([k]) => pref.toLowerCase().includes(k)).map(([, label, time]) => ({ label: `${label} ${time}`, time }));
+// Review (every 3 months from move-in) and BCC deadline flags for the calendar.
+export function calendarFlags(r) {
+  const out = new Map();
+  for (let m = 3; m <= 12; m += 3) { const d = atLocal(r.moveIn); d.setMonth(d.getMonth() + m); out.set(localIso(d), `${m}-month review`); }
+  if (r.deadline) out.set(r.deadline, "BCC deadline");
+  return out;
+}
+export const whenWords = (date, start, mins) => `${dayWords(date)}${start ? `, ${start}${mins ? `–${endTime(start, mins)} (${mins} min)` : ""}` : ""}`;

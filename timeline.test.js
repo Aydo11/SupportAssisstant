@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { sessions, timeline, filterRows, alerts, workerStats, groupFor, openItems, canWriteNote, nextStepProblem, repeatedSentence, goalsOf, stayFacts, rmsProblems, datesIn, checkSuggestions, signProblem, agreedSteps, writtenLabel, TIMING, pastReminder, wordCount, wordsLeft, SESSION_RULES } from "./public/timeline.js";
+import { sessions, timeline, filterRows, alerts, workerStats, groupFor, openItems, canWriteNote, nextStepProblem, repeatedSentence, goalsOf, stayFacts, rmsProblems, datesIn, checkSuggestions, signProblem, agreedSteps, writtenLabel, TIMING, pastReminder, wordCount, wordsLeft, SESSION_RULES, nextSessionDate, endTime, sessionDateProblem, whenWords, roundTo5, prefTimes, calendarFlags } from "./public/timeline.js";
 
 test("groupFor: attention, due today, this week", () => {
   assert.equal(groupFor(r, "2026-12-10"), "attention"); // 20 days since contact
@@ -161,4 +161,24 @@ test("minimum words: counter maths and signing blocked until met", () => {
   assert.equal(signProblem(draft), "");
   draft.note.rmsDetails = "word ".repeat(149);
   assert.match(signProblem(draft), /Full Details for RMS need 1 more word\./);
+});
+
+test("pickers: next session on the usual day, end time from length, 48-hour cut-off", () => {
+  // Thursdays: 2026-11-26, 12-03, 12-10 are Thursdays. From Thu 10 Dec the next session is Thu 17 Dec.
+  assert.equal(nextSessionDate(["2026-11-26", "2026-12-03", "2026-12-10"], "2026-12-10"), "2026-12-17");
+  assert.equal(nextSessionDate(["2026-12-01", "2026-12-08"], "2026-12-10"), "2026-12-15"); // Tuesdays → next Tuesday
+  assert.equal(nextSessionDate([], "2026-12-10"), "2026-12-17"); // no history: a week on
+  assert.equal(endTime("10:00", 45), "10:45");
+  assert.equal(endTime("23:30", 60), "00:30");
+  assert.equal(whenWords("2026-12-10", "10:00", 45), "Thu 10 Dec 2026, 10:00–10:45 (45 min)");
+  const now = new Date(2026, 11, 10, 18, 0);
+  assert.equal(sessionDateProblem("2026-12-11", "", now), "future");
+  assert.equal(sessionDateProblem("2026-12-10", "", now), "");
+  assert.equal(sessionDateProblem("2026-12-08", "", now), ""); // 8 Dec late evening is within 48 hours of 10 Dec 18:00
+  assert.equal(sessionDateProblem("2026-12-08", "17:00", now), "late"); // 49 hours ago
+  assert.equal(sessionDateProblem("2026-12-07", "", now), "late");
+  assert.equal(roundTo5(new Date(2026, 11, 10, 10, 2)), "10:00");
+  assert.equal(roundTo5(new Date(2026, 11, 10, 10, 58)), "11:00");
+  assert.deepEqual(prefTimes("Mornings work best."), [{ label: "Morning 10:00", time: "10:00" }]);
+  assert.equal(calendarFlags({ moveIn: "2026-11-02", deadline: "2027-01-15" }).get("2027-02-02"), "3-month review");
 });
