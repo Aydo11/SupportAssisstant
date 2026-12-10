@@ -56,6 +56,20 @@ export function stopsFor(r, today = iso(Date.now())) {
   });
 }
 
+// What a stop's card offers. A done stop is never redone: View it, or Edit, which adds a dated amendment (LATE ENTRY) and keeps the original.
+export const EDIT_LABEL = "Edit (adds a dated amendment — the original is kept)";
+export function stopActions(r, s) {
+  const note = s.notes.at(-1), visit = note && `#/visit/${r.id}/${note.id}`;
+  if (s.state === "done" || s.state === "talk") return [
+    { label: "View session", href: visit, primary: true },
+    { label: EDIT_LABEL, href: `${visit}#amend` },
+    ...(s.state === "talk" ? [{ label: "Add proof", href: `${visit}#proof` }] : []),
+  ];
+  if (r.draft) return [{ label: "Continue draft (not signed yet)", href: `#/check/${r.id}`, primary: true }]; // the unsigned session for this week
+  const go = r.prep ? { label: "Start session", href: `#/session/${r.id}`, primary: true } : { label: s.state === "overdue" ? "Catch up" : "Get ready", href: `#/prep/${r.id}`, primary: true };
+  return [go, { label: "Add proof", href: `#/residents/${r.id}/files#upload` }];
+}
+
 const STATE_WORDS = { done: "Done, proof on file", talk: "Done, talk only: add proof", current: "This week", overdue: "Catch up", upcoming: "Coming up" };
 const RESIDENT_WORDS = { done: "Done", talk: "Done", current: "This week", overdue: "Coming up", upcoming: "Coming up" };
 
@@ -197,7 +211,7 @@ export function renderJourney(el, r, { resident = false, onMilestone } = {}) {
       ${s.words.length ? `<div class="label">${esc(first)}'s own words</div>${s.words.map((w) => `<blockquote>${esc(w)}</blockquote>`).join("")}` : ""}
       <div class="label">Proof</div><div>${s.proofs.length ? s.proofs.map(esc).join("<br>") : `<span class="warn-text">No proof yet. Proof to save: ${esc(s.proof)}</span>`}</div>
       ${s.next ? `<div class="label">Next step</div><div>${esc(s.next)}</div>` : ""}
-      <div class="actions"><a class="btn" href="#/prep/${r.id}">Get ready</a><a class="btn ghost" href="#/residents/${r.id}/files">Add proof</a></div>`}</div>`;
+      <div class="actions">${stopActions(r, s).map((a) => `<a class="btn${a.primary ? "" : " ghost"}${a.label === EDIT_LABEL ? " wide" : ""}" href="${esc(a.href)}">${esc(a.label)}</a>`).join("")}</div>`}</div>`;
     sheet.hidden = false;
     requestAnimationFrame(() => sheet.classList.add("open"));
     sheet.querySelector("#sheet-h").focus();

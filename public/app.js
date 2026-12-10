@@ -1,6 +1,6 @@
 // Single-page app: Dashboard, Residents, profile (forms → roadmap) → get ready → session → check and sign.
 import { battery, quarters } from "/plan.js";
-import { renderJourney, journeyScale, stopsFor } from "/journey.js";
+import { renderJourney, journeyScale, stopsFor, EDIT_LABEL } from "/journey.js";
 import { sessions, timeline, filterRows, alerts, openItems, workerStats, groupFor, OUTCOMES, sinceContact, notSeenForAWeek, contactCounts } from "/timeline.js";
 import { renderShell, icon, user, setUser, ROLES, canAdd, theme, setTheme } from "/shell.js";
 import { proofLine, proofForm, proofWire, readFile, fileBrowser } from "/files.js";
@@ -395,9 +395,10 @@ async function visit(id, noteId) {
   await load();
   const r = find(id), s = r && sessions(r).find((x) => x.id === noteId);
   if (!s) return (location.hash = r ? `#/residents/${id}/sessions` : "#/");
+  app.classList.toggle("is-archived", !!r.archived);
   const k = r.risks.find((x) => x.name === s.risk), stop = r.roadmap && stopsFor(r).find((x) => x.from <= s.date && s.date <= x.to);
   const statusPill = { done: "GREEN", pending: "soft", failed: "RED" };
-  app.innerHTML = `<a class="back" href="#/residents/${id}/sessions">${icon("back", 20)} ${esc(r.name)}: sessions</a>
+  app.innerHTML = `<div class="row between wrap"><a class="back" href="#/residents/${id}/sessions">${icon("back", 20)} ${esc(r.name)}: sessions</a>${r.archived ? "" : `<a class="btn ghost sm" href="#/visit/${id}/${noteId}#amend">${esc(EDIT_LABEL)}</a>`}</div>
   <div class="card"><div class="row between"><div><div class="label">${esc(nice(s.date))}${s.start ? ` · ${esc(s.start)}–${esc(s.end)}` : ""}</div><h1>${esc(s.title)}</h1></div>${outPill(s.outcome)}</div>
     <dl class="dl"><dt>Type</dt><dd>${esc(s.type)}</dd><dt>Worker</dt><dd>${esc(s.worker)}</dd>${s.location ? `<dt>Location</dt><dd>${esc(s.location)}</dd>` : ""}${s.interpreter ? `<dt>Interpreter</dt><dd>${esc(s.interpreter)}</dd>` : ""}
       <dt>Goal or risk</dt><dd>${s.risk ? `${esc(s.risk)}${k ? ` · now ${k.score}/10 ${batt(k.score)}` : ""}` : "Not linked"}</dd>${stop ? `<dt>Roadmap stop</dt><dd>Week ${stop.week}: ${esc(stop.title)}</dd>` : ""}</dl></div>
@@ -412,9 +413,12 @@ async function visit(id, noteId) {
   <div class="card"><h2>Record trail</h2><dl class="dl"><dt>Session date</dt><dd>${esc(nice(s.date))}</dd><dt>Written</dt><dd>${s.createdAt ? esc(at(s.createdAt)) : esc(nice(s.created ?? s.date))}${s.late ? ` <span class="pill AMBER">Written late</span>` : ""}</dd><dt>By</dt><dd>${esc(s.worker)}</dd></dl>
     ${s.lateEntries.map((l) => `<div class="late"><div class="label">LATE ENTRY · ${esc(at(l.createdAt))} · ${esc(l.author)}</div><div>${esc(l.text)}</div><div class="muted">Reason: ${esc(l.reason)}</div></div>`).join("")}
     <div class="muted">The original is never changed. Corrections are added below as a LATE ENTRY with today's date.</div>
-    <form id="late"><label for="l-text">Late entry</label><textarea id="l-text" rows="2"></textarea><div class="grid"><div><label for="l-why">Reason</label><input id="l-why" placeholder="e.g. Reference number added"></div><div><label for="l-who">Your name</label><input id="l-who" value="${esc(r.worker)}"></div></div><button class="btn ghost">Add late entry</button></form></div>`;
+    <form id="late"><label for="l-text">${esc(EDIT_LABEL)}</label><div class="muted">Saved as a LATE ENTRY with today's date, your name and the reason. The session is not redone.</div><textarea id="l-text" rows="2"></textarea><div class="grid"><div><label for="l-why">Reason</label><input id="l-why" placeholder="e.g. Reference number added"></div><div><label for="l-who">Your name</label><input id="l-who" value="${esc(r.worker)}"></div></div><button class="btn ghost">Add late entry</button></form></div>`;
   proofWire(app, r, () => visit(id, noteId));
   visitFlags(app, r, noteId, () => visit(id, noteId));
+  // Arriving from the journey map: #amend opens the amendment form, #proof the upload.
+  const jump = location.hash.endsWith("#amend") ? "#l-text" : location.hash.endsWith("#proof") ? "#proof-form" : "";
+  if (jump && app.querySelector(jump)) { app.querySelector(jump).scrollIntoView({ block: "center" }); if (jump === "#l-text") app.querySelector(jump).focus({ preventScroll: true }); }
   app.querySelector("#late").onsubmit = async (e) => {
     e.preventDefault();
     const v = (q) => app.querySelector(q).value;

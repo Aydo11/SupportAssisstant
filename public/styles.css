@@ -475,5 +475,7 @@ html{scrollbar-gutter:stable}
 .rooms{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px;margin-top:10px}
 .room-row{display:flex;justify-content:space-between;gap:8px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
 /* A moved-out tenant's file is read-only: hide the controls that would change it (the server refuses them too). */
-.is-archived :is(#miss-open,#miss,#proof-form,#fb-upload,#drop,#read,#discard,#use){display:none!important}
+.is-archived :is(#miss-open,#miss,#proof-form,#fb-upload,#drop,#read,#discard,#use,#late){display:none!important}
 .dir-head .actions .btn{flex:0 0 auto}
+.sheet .actions .btn.wide{flex-basis:100%;order:3}
+@media (max-width:599px){.sheet{bottom:calc(64px + env(safe-area-inset-bottom))}.sheet-in{max-height:calc(100vh - var(--top) - 80px - env(safe-area-inset-bottom))}} /* the stop card sits above the phone tab bar, so its buttons stay reachable */
