@@ -6,6 +6,10 @@ import { renderShell, icon, user, setUser, ROLES, canAdd, theme, setTheme } from
 import { proofLine, proofForm, proofWire, readFile, fileBrowser } from "/files.js";
 import { audit as auditPage } from "/auditview.js";
 import { supportLog } from "/logview.js";
+import { liveFlags, noteFlags, visitFlags, flagRollup } from "/flags.js";
+import { askResident } from "/search.js";
+import { digestPage, aiLogPage } from "/digest.js";
+import { highlight } from "/aiui.js";
 const app = document.getElementById("app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const initials = (n) => n.split(" ").map((p) => p[0]).join("");
@@ -241,7 +245,7 @@ async function visit(id, noteId) {
     <dl class="dl"><dt>Type</dt><dd>${esc(s.type)}</dd><dt>Worker</dt><dd>${esc(s.worker)}</dd>${s.location ? `<dt>Location</dt><dd>${esc(s.location)}</dd>` : ""}${s.interpreter ? `<dt>Interpreter</dt><dd>${esc(s.interpreter)}</dd>` : ""}
       <dt>Goal or risk</dt><dd>${s.risk ? `${esc(s.risk)}${k ? ` · now ${k.score}/10 ${batt(k.score)}` : ""}` : "Not linked"}</dd>${stop ? `<dt>Roadmap stop</dt><dd>Week ${stop.week}: ${esc(stop.title)}</dd>` : ""}</dl></div>
   ${s.outcome !== "Missed" ? `<div class="card"><h2>Outcome</h2><div>${s.outcomeText ? esc(s.outcomeText) : `<span class="muted">Not recorded separately: see what happened below.</span>`}</div></div>` : ""}
-  <div class="card"><h2>What happened</h2><div>${esc(s.text)}</div>${s.aiAssisted ? `<div class="muted">AI-assisted, signed by ${esc(s.worker)}.</div>` : ""}</div>
+  <div class="card"><h2>What happened</h2><div class="note-text">${esc(s.text)}</div>${s.aiAssisted ? `<div class="muted">AI-assisted, signed by ${esc(s.worker)}.</div>` : ""}</div>
   ${s.actions.length ? `<div class="card"><h2>Actions</h2>${s.actions.map((a) => `<div class="row between"><span>${esc(a.text)} <span class="muted">· ${esc(a.who)}, ${esc(nice(a.when))}</span></span><span class="pill ${statusPill[a.status]}">${esc(a.status)}</span></div>`).join("")}${s.proofMissing ? `<div class="warn-text"><b>Proof missing:</b> actions are marked done but no proof is attached.</div>` : ""}</div>` : ""}
   ${s.words.length ? `<div class="card"><h2>${esc(first(r))}'s own words</h2>${s.words.map((w) => `<blockquote>${esc(w)}</blockquote>`).join("")}</div>` : ""}
   ${s.nextSteps.length ? `<div class="card"><h2>Next steps</h2>${s.nextSteps.map((x) => `<div>• ${esc(x.text)}${x.due ? ` <span class="muted">(due ${esc(nice(x.due))})</span>` : ""}</div>`).join("")}<div class="muted">These carry into the next session's prompt.</div></div>` : ""}
@@ -253,6 +257,7 @@ async function visit(id, noteId) {
     <div class="muted">The original is never changed. Corrections are added below as a LATE ENTRY with today's date.</div>
     <form id="late"><label for="l-text">Late entry</label><textarea id="l-text" rows="2"></textarea><div class="grid"><div><label for="l-why">Reason</label><input id="l-why" placeholder="e.g. Reference number added"></div><div><label for="l-who">Your name</label><input id="l-who" value="${esc(r.worker)}"></div></div><button class="btn ghost">Add late entry</button></form></div>`;
   proofWire(app, r, () => visit(id, noteId));
+  visitFlags(app, r, noteId, () => visit(id, noteId));
   app.querySelector("#late").onsubmit = async (e) => {
     e.preventDefault();
     const v = (q) => app.querySelector(q).value;
@@ -333,6 +338,7 @@ async function person(id, tab) {
   <nav class="tabs" aria-label="${esc(first(r))}'s file">${Object.entries(TABS).map(([k, label]) => `<a href="#/residents/${id}/${k}"${k === tab ? ' aria-current="page"' : ""}>${label}${k === "sessions" ? ` <span class="count">${r.notes.length}</span>` : ""}</a>`).join("")}</nav>
   <div id="tab-body" class="stack">${PANELS[tab](r)}</div>`;
   renderPanel(r);
+  askResident(app, r);
   app.querySelector("#panel-open").onclick = () => {
     localStorage.setItem("panel", "open");
     document.body.classList.add(matchMedia("(min-width: 1280px)").matches ? "panel-open" : "sheet-open");
@@ -434,6 +440,7 @@ async function session(id, step = "q") {
   app.querySelectorAll("input[id], textarea[id], select[id]").forEach((el) => { if (saved[el.id] != null) el.value = saved[el.id]; });
   app.oninput = app.onchange = (e) => { if (e.target.id) { saved[e.target.id] = e.target.value; sessionStorage.setItem(`sess-${id}`, JSON.stringify(saved)); } };
   stepper(`session/${id}`, { q: [2, "Questions", `#/prep/${id}`], did: [3, "What you did", `#/session/${id}`] }, step);
+  liveFlags(app, r, residents);
   app.querySelector("#shape").onclick = async () => {
     const v = (s) => app.querySelector(s).value.trim();
     const mins = (t) => (t ? +t.slice(0, 2) * 60 + +t.slice(3) : null), len = mins(v("#end")) - mins(v("#start"));
@@ -499,6 +506,7 @@ async function check(id, step = "note") {
   <div class="card"><label class="check"><input type="checkbox" id="ok"><span>I have read this note and the summary. They are accurate and only say what happened.</span></label></div>
   <div class="cta"><button class="btn" id="approve" disabled>${audit.rag === "RED" ? "RED notes cannot be approved" : "Approve and sign"}</button></div></section>`;
   stepper(`check/${id}`, { note: [4, "Check note", `#/session/${id}/did`], sign: [5, "Sign", `#/check/${id}`] }, step);
+  noteFlags(app, r, residents, () => check(id, "note"));
   const ok = app.querySelector("#ok"), btn = app.querySelector("#approve");
   ok.onchange = () => (btn.disabled = !ok.checked || audit.rag === "RED");
   btn.onclick = async () => {
@@ -542,6 +550,7 @@ async function dashboard() {
     <div class="chips">${rag("GREEN", ` ${d.rag.GREEN}`)}${rag("AMBER", ` ${d.rag.AMBER}`)}${rag("RED", ` ${d.rag.RED}`)}</div>
     <div class="ragbar"><div style="width:0;background:var(--green)" data-w="${w(d.rag.GREEN)}"></div><div style="width:0;background:var(--amber)" data-w="${w(d.rag.AMBER)}"></div><div style="width:0;background:var(--red)" data-w="${w(d.rag.RED)}"></div></div></div>
   <div class="card"><h2>Recent notes</h2>${d.recent.length ? d.recent.map((n) => `<a class="line" href="#/residents/${n.id}/sessions"><div class="row between"><div><b>${esc(n.resident)}</b> · ${esc(nice(n.date))} · ${esc(n.worker)}</div>${rag(n.rag, n.score != null ? ` ${n.score}/20` : "")}</div><div class="muted clamp">${esc(n.text)}</div></a>`).join("") : `<div class="muted">No notes yet.</div>`}</div>`;
+  app.querySelector(".stats").insertAdjacentHTML("afterend", flagRollup(residents));
   requestAnimationFrame(() => app.querySelectorAll("[data-w]").forEach((el) => (el.style.width = el.dataset.w)));
 }
 
@@ -600,7 +609,7 @@ async function auditsPage() {
 }
 
 // ---------- Router: the URL always matches the screen ----------
-const AREA = { today: "home", residents: "residents", add: "add", files: "files", audits: "audits", audit: "audits", supportlog: "audits", dashboard: "dashboard", settings: "settings", visit: "residents", evidence: "residents", journey: "residents", roadmap: "residents", prep: "flow", session: "flow", check: "flow" };
+const AREA = { today: "home", residents: "residents", add: "add", files: "files", audits: "audits", audit: "audits", supportlog: "audits", dashboard: "dashboard", digest: "digest", ailog: "dashboard", settings: "settings", visit: "residents", evidence: "residents", journey: "residents", roadmap: "residents", prep: "flow", session: "flow", check: "flow" };
 async function route() {
   const [, page = "", id, rawTab] = location.hash.split("/"), tab = rawTab?.split("#")[0];
   if (!page) return location.replace(ROLES[user().role]?.start ?? "#/dashboard");
@@ -633,9 +642,12 @@ async function route() {
     else if (page === "audit") await audit(id);
     else if (page === "visit") await visit(id, tab);
     else if (page === "evidence") await evidence(id);
+    else if (page === "digest") await digestPage(app);
+    else if (page === "ailog") await aiLogPage(app);
     else await dashboard();
   } catch (e) { fail(e); }
   if (!rawTab?.includes("#")) window.scrollTo(0, 0);
+  highlight();
 }
 addEventListener("hashchange", route);
 // Docked panel only fits on wide screens: re-check when the window is resized.

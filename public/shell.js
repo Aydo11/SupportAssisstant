@@ -42,6 +42,7 @@ const P = {
   moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
   device: '<rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>',
   flag: '<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1zM4 22v-7"/>',
+  digest: '<path d="M4 4h16v16H4zM8 9h8M8 13h8M8 17h5"/>',
 };
 export const icon = (name, size = 22) => `<svg class="ico" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name]}</svg>`;
 
@@ -51,16 +52,17 @@ const ITEMS = {
   files: { label: "Files", href: "#/files" },
   audits: { label: "Audits", href: "#/audits" },
   dashboard: { label: "Dashboard", href: "#/dashboard" },
+  digest: { label: "Weekly digest", href: "#/digest" },
   add: { label: "Add", href: "#/add" },
 };
 // rail: laptop icons; tabs: phone bottom bar (4 items, "add" is the raised button); start: where "#/" lands.
 export const ROLES = {
-  worker: { label: "Support worker", rail: ["home", "residents", "files"], tabs: ["home", "residents", "add", "files"], start: "#/today" },
-  manager: { label: "Team manager", rail: ["home", "residents", "files", "audits", "dashboard"], tabs: ["dashboard", "residents", "audits", "files"], start: "#/dashboard" },
-  auditor: { label: "Internal auditor", rail: ["residents", "files", "audits", "dashboard"], tabs: ["audits", "residents", "files", "dashboard"], start: "#/audits" },
-  agent: { label: "Managing agent", rail: ["residents", "audits", "dashboard"], tabs: ["dashboard", "residents", "audits"], start: "#/dashboard" },
-  rsl: { label: "RSL", rail: ["audits", "dashboard"], tabs: ["dashboard", "audits"], start: "#/dashboard" },
-  admin: { label: "Admin", rail: ["home", "residents", "files", "audits", "dashboard"], tabs: ["home", "residents", "add", "dashboard"], start: "#/dashboard" },
+  worker: { label: "Support worker", rail: ["home", "residents", "files", "digest"], tabs: ["home", "residents", "add", "files"], start: "#/today" },
+  manager: { label: "Team manager", rail: ["home", "residents", "files", "audits", "dashboard", "digest"], tabs: ["dashboard", "residents", "audits", "files"], start: "#/dashboard" },
+  auditor: { label: "Internal auditor", rail: ["residents", "files", "audits", "dashboard", "digest"], tabs: ["audits", "residents", "files", "dashboard"], start: "#/audits" },
+  agent: { label: "Managing agent", rail: ["residents", "audits", "dashboard", "digest"], tabs: ["dashboard", "residents", "audits"], start: "#/dashboard" },
+  rsl: { label: "RSL", rail: ["audits", "dashboard", "digest"], tabs: ["dashboard", "audits"], start: "#/dashboard" },
+  admin: { label: "Admin", rail: ["home", "residents", "files", "audits", "dashboard", "digest"], tabs: ["home", "residents", "add", "dashboard"], start: "#/dashboard" },
 };
 // shortcut: the role is picked in Settings and kept in this browser; real sign-in and permissions come with the roles stage.
 export const user = () => ({ role: "manager", name: "Jo Bloggs", ...JSON.parse(localStorage.getItem("user") || "{}") });
@@ -98,7 +100,7 @@ export function renderShell(residents, here, current, today) {
   const railLink = (k) => `<a href="${ITEMS[k].href}" class="rail-i${active(k) ? " on" : ""}" aria-label="${ITEMS[k].label}${badge[k] ? `, ${badge[k]} need attention` : ""}" data-tip="${ITEMS[k].label}"${active(k) ? ' aria-current="page"' : ""}>${icon(k === "home" ? "today" : k)}${badge[k] ? `<b class="badge">${badge[k]}</b>` : ""}</a>`;
   document.querySelector(".rail").innerHTML = `<button class="rail-i drawer-btn" aria-label="Show residents list" data-tip="Residents list" aria-expanded="false">${icon("menu")}</button>
     <a href="#/" class="rail-logo" aria-label="Support Assistant, home" data-tip="Support Assistant"><svg width="34" height="34" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="10" style="fill:var(--brand)"/><path d="M8 16.5l8-7 8 7" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M11 15v8h10v-8" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><circle cx="16" cy="19" r="1.8" style="fill:var(--amber)"/></svg></a>
-    <div class="rail-sep"></div>${role.rail.map(railLink).join("")}
+    <div class="rail-sep"></div><button class="rail-i search-btn" aria-label="Search (Ctrl+K)" data-tip="Search · Ctrl+K">${icon("search")}</button>${role.rail.map(railLink).join("")}
     <div class="rail-end"><a href="#/settings" class="rail-i${active("settings") ? " on" : ""}" aria-label="Settings" data-tip="Settings">${icon("settings")}</a>
       <a href="#/settings" class="me" aria-label="${esc(u.name)}, ${role.label}" data-tip="${esc(u.name)} · ${role.label}"><span>${esc(initials(u.name))}</span><i>${esc(role.label.split(" ").map((w) => w[0]).join(""))}</i></a></div>`;
 

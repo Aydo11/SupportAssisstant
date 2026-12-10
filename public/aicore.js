@@ -1,0 +1,158 @@
+// AI-first helpers that are plain code: pattern flags, quote and fact guards, role scope, search filters, the weekly digest.
+// Shared by the browser and the server, and tested with node --test. Pure functions only.
+import { sessions, alerts } from "./timeline.js";
+
+const DAY = 864e5;
+const days = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / DAY);
+const norm = (s) => String(s ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+const initials = (n) => String(n).split(" ").map((p) => p[0]).join("").slice(0, 2).toUpperCase();
+
+// ---------- Pattern flags ----------
+export const FLAG_TYPES = { safeguarding: "Safeguarding", compliance: "Compliance", tip: "Tip" };
+const SAFE = /\b(self[- ]harm\w*|suicid\w*|overdos\w*|abus(?:e|ed|ive|ing)|assault\w*|hit (?:me|her|him)|threat(?:en\w*|s)?|exploit\w*|county lines|cuckoo\w*|knife|knives|weapons?|domestic violence|unsafe|scared|kill (?:my|him|her)self|hurt (?:my|him|her)self|missing from home)\b/gi;
+const VAGUE = /\b(discussed|talked about|had a chat|chatted|spoke about|touched base|checked in|general catch[- ]?up|catch[- ]?up)\b/gi;
+const DONE = /\b(registered|paid|applied|booked|sent|submitted|signed up|referred)\b/gi;
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+const DATES = /\b(\d{4}-\d{2}-\d{2})\b|\b(\d{1,2}) (jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?(?: (\d{4}))?\b/gi;
+// A future date is fine when the sentence plans ahead ("Next step: Thu 17 Dec").
+const PLANNED = /next|due|\bby\b|booked|appointment|\bwill\b|plan|review|\bon\b.*\bat\b/i;
+const sentenceAt = (text, i) => { const s = text.lastIndexOf(".", i - 1) + 1, e = text.indexOf(".", i); return text.slice(s, e < 0 ? undefined : e); };
+
+// ctx: { today, others: [names], risks: [{ name, score }], hasProof, previous: [{ date, text }], whole }
+// Returns [{ type, rule, start, end, match, reason }]; start -1 means the flag is about the whole note.
+export function patternFlags(text, ctx = {}) {
+  text = String(text ?? "");
+  const out = [], today = ctx.today ?? new Date().toISOString().slice(0, 10);
+  const add = (type, rule, m, reason) => out.push({ type, rule, start: m.index, end: m.index + m[0].length, match: m[0], reason });
+  for (const m of text.matchAll(SAFE)) add("safeguarding", "safeguarding-word", m, `May be a safeguarding concern: tell your manager today and record who you told.`);
+  for (const m of text.matchAll(VAGUE)) add("tip", "talk-only", m, `Reads as talk only: say what was done or decided.`);
+  if (!ctx.hasProof) for (const m of text.matchAll(DONE)) add("compliance", "missing-proof", m, `Says this was done but no proof is saved: add the letter, receipt or screenshot.`);
+  for (const name of ctx.others ?? []) {
+    for (const part of new Set([name, name.split(" ")[0]])) {
+      for (const m of text.matchAll(new RegExp(`\\b${part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "g"))) {
+        if (!out.some((f) => f.rule === "other-resident" && f.start <= m.index && m.index < f.end)) add("compliance", "other-resident", m, `Names another resident (${name}): remove their details from this file.`);
+      }
+    }
+  }
+  for (const m of text.matchAll(DATES)) {
+    const iso = m[1] ?? `${m[4] ?? today.slice(0, 4)}-${String(MONTHS.indexOf(m[3].toLowerCase()) + 1).padStart(2, "0")}-${m[2].padStart(2, "0")}`;
+    if (iso > today && !PLANNED.test(sentenceAt(text, m.index))) add("compliance", "future-date", m, `This date is in the future: notes record what has happened.`);
+  }
+  // Copied text: a long sentence word-for-word the same as one in an earlier note.
+  for (const m of text.matchAll(/[^.!?]{40,}[.!?]?/g)) {
+    const prev = (ctx.previous ?? []).find((p) => p.text.split(/(?<=[.!?])\s+/).some((s) => norm(s) === norm(m[0])));
+    if (prev) out.push({ type: "compliance", rule: "copied", start: m.index + (m[0].length - m[0].trimStart().length), end: m.index + m[0].length, match: m[0].trim(), reason: `Same wording as the note of ${prev.date}: write what happened this time.` });
+  }
+  if (ctx.whole) {
+    const low = text.toLowerCase();
+    for (const k of (ctx.risks ?? []).filter((k) => k.score >= 5 && !low.includes(k.name.split(" ")[0].toLowerCase())))
+      out.push({ type: "compliance", rule: "risk-not-addressed", start: -1, end: -1, match: "", reason: `${k.name} is scored ${k.score}/10 but this note does not mention it: add a check-in or say why not.` });
+  }
+  return out.sort((a, b) => a.start - b.start);
+}
+
+// ---------- Quote and fact guards for AI edits ----------
+export const quotesIn = (text) => [...String(text ?? "").matchAll(/"([^"]+)"|“([^”]+)”/g)].map((m) => m[1] ?? m[2]);
+const numbers = (text) => String(text ?? "").match(/\d[\d:/.-]*\d|\d/g) ?? [];
+
+// One proposed change to one section. sources: everything the worker typed or uploaded (and the note as it stands).
+// Rejected if it alters or drops a resident's quote, adds a quote nobody said, or adds a number or date not in the sources.
+export function checkChange({ sectionText, before, after }, sources) {
+  sectionText = String(sectionText ?? "");
+  if (before && !sectionText.includes(before)) return { ok: false, reason: "The text to change is not in the note any more." };
+  const next = before ? sectionText.replace(before, after) : `${sectionText} ${after}`;
+  for (const q of quotesIn(sectionText)) if (!quotesIn(next).includes(q)) return { ok: false, reason: `Changes or removes the resident's own words: "${q}". Quotes stay word for word.` };
+  const src = String(sources ?? "");
+  for (const q of quotesIn(after)) if (!src.includes(q)) return { ok: false, reason: `Adds a quote that is not in what you typed: "${q}".` };
+  const known = new Set([...numbers(src), ...numbers(before)]);
+  const added = numbers(after).find((n) => !known.has(n));
+  if (added) return { ok: false, reason: `Adds a number or date (${added}) that is not in what you typed or uploaded.` };
+  return { ok: true };
+}
+
+// ---------- Roles ----------
+export const ROLE_NAMES = ["worker", "manager", "auditor", "agent", "rsl", "admin"];
+export const LOG_ROLES = ["manager", "auditor", "admin"];
+export const cleanWho = (w) => ({ role: ROLE_NAMES.includes(w?.role) ? w.role : "worker", name: String(w?.name ?? "").trim().slice(0, 60) || "Unknown" });
+// shortcut: one team in the prototype, so a manager sees every resident; scope by team once teams exist.
+export const visible = (residents, who) => (who.role === "worker" ? residents.filter((r) => r.worker === who.name) : residents);
+export const canOpen = (r, who) => who.role !== "rsl" && visible([r], who).length > 0;
+// RSL sees counts and anonymised initials only: never names, text or links.
+export const forRole = (results, who) => (who.role !== "rsl" ? results
+  : { anonymised: true, total: results.length, counts: results.reduce((c, x) => ((c[x.kind] = (c[x.kind] ?? 0) + 1), c), {}), initials: [...new Set(results.map((x) => initials(x.resident)))] });
+
+// ---------- Search ----------
+const STOP = new Set(["the", "a", "an", "of", "for", "in", "at", "on", "to", "and", "with", "all", "any", "show", "me", "find", "s"]);
+const tokens = (q) => norm(q).split(" ").filter((t) => t.length > 1 && !STOP.has(t));
+const sentenceWith = (text, word) => text.split(/(?<=[.!?])\s+/).find((s) => s.toLowerCase().includes(word)) ?? text.slice(0, 140);
+const hit = (kind, r, extra) => ({ kind, residentId: r.id, resident: r.name, ...extra });
+
+// data: [{ ...resident, notes (with id), proofs, flags }] already limited to what the user may see.
+export function items(data) {
+  return data.flatMap((r) => [
+    hit("resident", r, { title: r.name, text: `${r.name} ${r.room} ${r.worker} ${r.risks.map((k) => k.name).join(" ")}`, href: `#/residents/${r.id}` }),
+    ...r.notes.map((n) => hit("note", r, { noteId: n.id, date: n.date, created: n.created, worker: n.worker, title: `${r.name} · ${n.date}`, text: n.text, href: `#/visit/${r.id}/${n.id}` })),
+    ...r.proofs.map((p) => hit("proof", r, { date: p.date, title: p.name, text: `${p.name} ${p.risk ?? ""}`, href: `#/residents/${r.id}/files` })),
+    ...(r.flags ?? []).map((f) => hit("flag", r, { flagId: f.id, quote: f.text, noteId: f.noteId, date: f.at.slice(0, 10), type: f.type, status: f.status, title: `${FLAG_TYPES[f.type]} flag · ${r.name}`, text: `${f.reason} ${f.text}`, href: f.noteId && f.noteId !== "draft" ? `#/visit/${r.id}/${f.noteId}` : `#/residents/${r.id}` })),
+  ]);
+}
+const snip = (x, word) => ({ ...x, snippet: x.kind === "note" ? sentenceWith(x.text, word ?? "") : x.text.slice(0, 160), hl: word ?? "" });
+
+// Instant search: every word must appear. Results carry the word to highlight on the page they open.
+export function keywordSearch(q, data, limit = 20) {
+  const t = tokens(q);
+  if (!t.length) return [];
+  return items(data).filter((x) => t.every((w) => norm(x.text).includes(w))).slice(0, limit)
+    .map((x) => snip(x, x.kind === "resident" ? "" : t.find((w) => x.text.toLowerCase().includes(w))));
+}
+
+// The AI turns a question into this filter; code runs it, so results are always real records.
+// f: { kind, resident, property, worker, words: [], without: [], from, to, late, flagType, flagStatus, latest }
+export function runFilter(f, data) {
+  const has = (x, w) => norm(x).includes(norm(w));
+  const scoped = data.filter((r) => (!f.resident || has(r.name, f.resident)) && (!f.property || has(r.property, f.property)) && (!f.worker || has(r.worker, f.worker)));
+  const words = (f.words ?? []).filter(Boolean), without = (f.without ?? []).filter(Boolean);
+  if (f.kind === "resident") {
+    return scoped.filter((r) => {
+      const file = `${r.notes.map((n) => n.text).join(" ")} ${r.proofs.map((p) => p.name).join(" ")}`;
+      return words.every((w) => has(file, w)) && !without.some((w) => has(file, w));
+    }).map((r) => snip(hit("resident", r, { title: r.name, text: `${r.room} · ${r.worker}`, href: `#/residents/${r.id}` })));
+  }
+  let list = items(scoped).filter((x) => x.kind === f.kind && words.every((w) => has(x.text, w)) && !without.some((w) => has(x.text, w))
+    // "Written late this month" means written this month, so late notes are dated by when they were written.
+    && (!f.from || (f.late ? x.created : x.date) >= f.from) && (!f.to || (f.late ? x.created : x.date) <= f.to)
+    && (!f.late || (x.created && days(x.date, x.created) >= 2))
+    && (f.kind !== "flag" || ((!f.flagType || f.flagType === "any" || x.type === f.flagType) && (!f.flagStatus || f.flagStatus === "any" || x.status === f.flagStatus))));
+  if (f.latest) list = Object.values(list.reduce((m, x) => (!m[x.residentId] || m[x.residentId].date <= x.date ? { ...m, [x.residentId]: x } : m), {}));
+  return list.map((x) => snip(x, words[0]?.toLowerCase()));
+}
+
+// ---------- Weekly digest: built in code from what is on file ----------
+// data: residents as in items(), plus assessments (form uploads). today: YYYY-MM-DD.
+export function digest(data, today) {
+  const addMonths = (d, m) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCMonth(x.getUTCMonth() + m); return x.toISOString().slice(0, 10); };
+  const row = (r, text, href = `#/residents/${r.id}`) => ({ residentId: r.id, resident: r.name, kind: "resident", text, href });
+  const out = { risks: [], gaps: [], reviews: [], audit: [] };
+  for (const r of data) {
+    const list = sessions(r), contacts = list.filter((s) => s.type !== "Missed"), last = contacts.map((s) => s.date).sort().at(-1);
+    for (const k of r.risks.filter((k) => k.score >= 5 && !k.plan)) out.risks.push(row(r, `${k.name} is ${k.score}/10 with no risk management plan.`));
+    for (const f of (r.flags ?? []).filter((f) => f.type === "safeguarding" && f.status === "open" && days(f.at.slice(0, 10), today) <= 7)) out.risks.push(row(r, `Open safeguarding flag: ${f.reason}`, f.noteId && f.noteId !== "draft" ? `#/visit/${r.id}/${f.noteId}` : `#/residents/${r.id}`));
+    for (const a of alerts(r, today)) {
+      if (a.kind === "Risk not worked on") out.gaps.push(row(r, a.text));
+      if (a.kind === "Action overdue") out.gaps.push(row(r, `Overdue: ${a.text}`));
+      if (a.kind === "Review due") out.reviews.push(row(r, `Coming up: ${a.text}`));
+    }
+    if (!last || days(last, today) > 7) out.gaps.push(row(r, last ? `No contact for ${days(last, today)} days.` : "No contact recorded yet."));
+    // A review is overdue when its date has passed and no forms were uploaded within a month before it or since.
+    for (let m = 3; addMonths(r.moveIn, m) <= today; m += 3) {
+      const due = addMonths(r.moveIn, m);
+      if (!(r.assessments ?? []).some((a) => a.date >= addMonths(due, -1))) out.reviews.push(row(r, `${m}-month review was due ${due}; no updated forms since.`));
+    }
+    for (const s of list.filter((s) => s.type !== "Missed" && days(s.date, today) <= 30)) {
+      const why = [s.outcome === "Talk only" && "no proof (talk only)", s.late && "written late", ["AMBER", "RED"].includes(s.rag) && `scored ${s.rag}`,
+        (r.flags ?? []).some((f) => f.noteId === s.id && f.status === "open" && f.type !== "tip") && "open flags"].filter(Boolean);
+      if (why.length) out.audit.push({ ...row(r, `${s.date} ${s.title}: ${why.join(", ")}.`, `#/visit/${r.id}/${s.id}`) });
+    }
+  }
+  return out;
+}
