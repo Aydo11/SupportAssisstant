@@ -14,7 +14,7 @@ const PEOPLE = ["worker", "manager", "auditor", "agent", "admin"]; // see tenant
 export const ROUTE_ROLES = {
   "POST /api/login": ALL, "POST /api/logout": ALL, "GET /api/me": ALL, "POST /api/password": ALL,
   "POST /api/staff-photo": ALL, "GET /api/staff-photos": ALL, "GET /api/staff-photo": ALL,
-  "POST /api/account": ["admin"], "POST /api/staff": ["admin"],
+  "POST /api/account": ["admin"], "POST /api/staff": ["admin"], "GET /api/settings": ALL, "POST /api/settings": ["admin"],
   "GET /api/staff": LEADS, "POST /api/assign": LEADS,
   "GET /api/residents": ALL, "GET /api/pickup": ["worker"], // filtered: the RSL gets an empty list
   "GET /api/properties": PEOPLE, "POST /api/properties": LEADS,
@@ -69,7 +69,7 @@ export const NOT_YOURS = "You don't have access to this tenant's file. It is not
 
 // The managing agent sees names, rooms, dates, scores and audit results, never what was written (see docs/access-levels.md).
 const NOTE_KEEP = ["id", "date", "created", "createdAt", "worker", "contact", "rag", "score", "lateEntry", "startedAt", "signedAt", "signedBy"];
-const RES_KEEP = ["id", "name", "age", "room", "roomName", "property", "propertyId", "moveIn", "deadline", "worker", "workerOffList", "weeksIn", "archived", "auditHistory"];
+const RES_KEEP = ["id", "name", "age", "room", "roomName", "property", "propertyId", "moveIn", "deadline", "worker", "workerOffList", "contactDays", "weeksIn", "archived", "auditHistory"];
 const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o?.[k] !== undefined).map((k) => [k, o[k]]));
 export function shapeFor(me, r) {
   if (me?.role !== "agent") return r;

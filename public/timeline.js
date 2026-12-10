@@ -48,7 +48,13 @@ export function sessions(r) {
   });
 }
 
-// Newest first, with "No contact N days" markers where the gap between contacts is over 7 days.
+// Expected contact: every N days (an admin setting, default weekly; the server puts it on each resident as contactDays).
+// A gap over N days is flagged; over twice N is urgent.
+export const CONTACT_DAYS = 7;
+export const contactEvery = (r) => r.contactDays || CONTACT_DAYS;
+export const contactLate = (r, since) => since == null || since > contactEvery(r);
+export const contactUrgent = (r, since) => since == null || since > 2 * contactEvery(r);
+// Newest first, with "No contact N days" markers where the gap between contacts is longer than expected.
 export function timeline(r, today) {
   const list = sessions(r).sort((a, b) => a.date.localeCompare(b.date));
   const contacts = list.filter((s) => s.type !== "Missed");
@@ -56,12 +62,12 @@ export function timeline(r, today) {
   let last = r.moveIn;
   for (const s of list) {
     if (s.type !== "Missed") {
-      if (days(last, s.date) > 7) rows.push({ gap: days(last, s.date), from: last, to: s.date });
+      if (days(last, s.date) > contactEvery(r)) rows.push({ gap: days(last, s.date), from: last, to: s.date });
       last = s.date;
     }
     rows.push(s);
   }
-  if (days(last, today) > 7) rows.push({ gap: days(last, today), from: last, to: today, open: true });
+  if (days(last, today) > contactEvery(r)) rows.push({ gap: days(last, today), from: last, to: today, open: true });
   return { rows: rows.reverse(), contacts: contacts.length };
 }
 
@@ -188,7 +194,7 @@ export function alerts(r, today) {
 // Latest real contact (missed visits do not count), whatever order the notes were saved in.
 export const lastContact = (r) => sessions(r).filter((s) => s.type !== "Missed").map((s) => s.date).sort().at(-1) ?? null;
 export const sinceContact = (r, today) => { const l = lastContact(r); return l ? days(l, today) : null; };
-export const notSeenForAWeek = (r, today) => (sinceContact(r, today) ?? Infinity) > 7; // never seen counts too
+export const notSeenForAWeek = (r, today) => contactLate(r, sinceContact(r, today)); // never seen counts too
 // Meetings (face to face or video), calls and missed visits between two dates. Used by the quarters and the evidence pack.
 export function contactCounts(r, from, to) {
   const inRange = sessions(r).filter((s) => s.date >= from && s.date <= to);
@@ -196,17 +202,17 @@ export function contactCounts(r, from, to) {
 }
 
 // Sidebar group for a resident, first match wins:
-// Needs attention: no contact for over 7 days (or ever), an overdue action, or a RED audit.
-// Due today: weekly contact falls due today (last contact 7 days ago), or an agreed step is due today.
+// Needs attention: no contact for longer than expected (or ever), an overdue action, or a RED audit.
+// Due today: contact falls due today (last contact exactly the expected days ago), or an agreed step is due today.
 // This week: everyone else.
 export function groupFor(r, today) {
   const since = sinceContact(r, today) ?? Infinity, open = openItems(r);
-  if (since > 7 || r.audit?.rag === "RED" || open.some((x) => x.due && x.due < today)) return "attention";
-  if (since === 7 || open.some((x) => x.due === today)) return "today";
+  if (since > contactEvery(r) || r.audit?.rag === "RED" || open.some((x) => x.due && x.due < today)) return "attention";
+  if (since === contactEvery(r) || open.some((x) => x.due === today)) return "today";
   return "week";
 }
 
-// Expected: one contact a week from move-in. Done: contacts recorded (missed visits do not count).
+// Expected: one contact every expected period from move-in. Done: contacts recorded (missed visits do not count).
 export function workerStats(residents, today) {
   const by = {};
   for (const r of residents) {
@@ -214,13 +220,13 @@ export function workerStats(residents, today) {
     const list = sessions(r).filter((s) => s.type !== "Missed");
     const last = lastContact(r);
     w.residents++;
-    const expected = Math.max(0, Math.floor(days(r.moveIn, today) / 7)); // one per full week since move-in
+    const expected = Math.max(0, Math.floor(days(r.moveIn, today) / contactEvery(r))); // one per full period since move-in
     w.expected += expected;
     w.done += list.length;
     w.each.push({ name: r.name, expected, done: list.length });
     w.withProof += list.filter((s) => s.hasProof).length;
     w.overdue += openItems(r).filter((x) => x.due && x.due < today).length;
-    if (!last || days(last, today) > 7) w.noContact.push({ id: r.id, name: r.name, days: last ? days(last, today) : null });
+    if (contactLate(r, last ? days(last, today) : null)) w.noContact.push({ id: r.id, name: r.name, days: last ? days(last, today) : null });
   }
   return Object.values(by).sort((a, b) => a.worker.localeCompare(b.worker));
 }

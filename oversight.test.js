@@ -40,3 +40,11 @@ test("itemsFor: a risk scored 5+ with no plan is Urgent; with a plan, or under 5
   assert.match(noPlan[0].text, /Money scored 7\/10/);
   assert.equal(noPlan[0].href, "#/residents/t1/actions");
 });
+
+test("contact gaps follow the expected-contact setting: late over N days, urgent over 2N", () => {
+  const fortnightly = { ...base, contactDays: 14 }; // last contact 2026-12-08
+  assert.ok(!itemsFor(fortnightly, "2026-12-18").some((x) => x.kind === "No contact")); // 10 days: fine
+  assert.equal(itemsFor(fortnightly, "2026-12-25").find((x) => x.kind === "No contact").level, 1); // 17 days
+  assert.equal(itemsFor(fortnightly, "2027-01-06").find((x) => x.kind === "No contact").level, 0); // 29 days
+  assert.equal(itemsFor(base, "2026-12-23").find((x) => x.kind === "No contact").level, 0); // weekly default: 15 days is urgent
+});

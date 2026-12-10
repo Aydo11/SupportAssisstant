@@ -1,7 +1,7 @@
 // Residents directory: what each row shows, the filter chips and the sort. Pure, shared by the page and the tests.
-import { groupFor, sinceContact, openItems, lastContact } from "./timeline.js";
+import { groupFor, sinceContact, openItems, lastContact, contactEvery } from "./timeline.js";
 
-export const FILTERS = { all: "All", mine: "My residents", attention: "Needs attention", today: "Due today", stale: "Not seen over a week", red: "RED audit" };
+export const FILTERS = { all: "All", mine: "My residents", attention: "Needs attention", today: "Due today", stale: "Contact overdue", red: "RED audit" };
 export const SORTS = { name: "Name", contact: "Last contact", risk: "Highest risk", audit: "Audit" };
 const RAG_ORDER = { RED: 0, AMBER: 1, GREEN: 2 };
 const plusDays = (d, n) => new Date(Date.parse(d) + n * 864e5).toISOString().slice(0, 10);
@@ -11,11 +11,11 @@ function nextAction(r, since, today) {
   const open = openItems(r), overdue = open.find((x) => x.due && x.due < today);
   if (overdue) return { text: `Overdue: ${overdue.text}`, due: overdue.due, warn: true };
   if (since === null) return { text: "First visit", warn: true };
-  if (since > 7) return { text: "Visit overdue", warn: true };
+  if (since > contactEvery(r)) return { text: "Visit overdue", warn: true };
   if (!r.roadmap) return { text: "Build the weekly plan" };
   const step = open.filter((x) => x.due).sort((a, b) => a.due.localeCompare(b.due))[0];
   if (step) return { text: step.text, due: step.due };
-  return { text: since === 7 ? "Visit due today" : "Next visit", due: since === 7 ? "" : plusDays(lastContact(r), 7) };
+  return { text: since === contactEvery(r) ? "Visit due today" : "Next visit", due: since === contactEvery(r) ? "" : plusDays(lastContact(r), contactEvery(r)) };
 }
 
 // Work out each resident's facts once per page load; filtering and sorting then only compare these.
@@ -29,7 +29,7 @@ const TESTS = {
   mine: (f, me) => f.r.worker === me,
   attention: (f) => f.group === "attention",
   today: (f) => f.group === "today",
-  stale: (f) => (f.since ?? Infinity) > 7,
+  stale: (f) => (f.since ?? Infinity) > contactEvery(f.r),
   red: (f) => f.r.audit?.rag === "RED",
 };
 const byName = (a, b) => a.r.name.localeCompare(b.r.name);

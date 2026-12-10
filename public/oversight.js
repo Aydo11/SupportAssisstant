@@ -1,6 +1,6 @@
 // Manager oversight: one list of everything that needs a manager's eye across the team, sorted by urgency,
 // each item linking straight into the right part of the tenant's file, plus one card per support worker.
-import { alerts, sinceContact, workerStats } from "./timeline.js";
+import { alerts, sinceContact, workerStats, contactLate, contactUrgent } from "./timeline.js";
 import { actionState } from "./todo.js";
 import { workerLabel } from "./staff.js";
 
@@ -36,7 +36,7 @@ export function itemsFor(r, today) {
   // Staff rule: any SD-9 risk scored 5 or more needs a full risk management plan.
   for (const k of (r.risks ?? []).filter((k) => k.score >= 5 && !k.plan)) add(0, "No risk plan", `${k.name} scored ${k.score}/10 with no risk management plan`, file("actions"));
   const since = sinceContact(r, today);
-  if (since == null || since > 7) add(since == null || since > 14 ? 0 : 1, "No contact", since == null ? "No contact recorded yet" : `Last contact ${since} days ago`, file("sessions"));
+  if (contactLate(r, since)) add(contactUrgent(r, since) ? 0 : 1, "No contact", since == null ? "No contact recorded yet" : `Last contact ${since} days ago`, file("sessions"));
   const by = r.session?.worker && r.session.worker !== r.worker ? ` by ${r.session.worker}` : "";
   if (r.draft) add(1, "Note not signed", `Written${by} but not signed`, `#/check/${r.id}`);
   else if (r.session) add(1, "Note not signed", `Session${by} on ${r.session.date} not written up yet`, `#/session/${r.id}`);
@@ -62,7 +62,7 @@ export function oversight(residents, today, role) {
   const card = (w) => {
     const mine = items.filter((x) => x.r.worker === w.worker), urgent = mine.filter((x) => !x.level).length;
     return `<div class="card ov-staff"><div class="row between"><b>${esc(w.worker)}</b>${urgent ? `<span class="pill RED">${urgent} urgent</span>` : mine.length ? `<span class="pill AMBER">${mine.length} to check</span>` : `<span class="pill GREEN">All clear</span>`}</div>
-      <dl class="ov-figs"><div><dt>Residents</dt><dd>${w.residents}</dd></div><div><dt>Contacts</dt><dd title="Contacts done against one a week since move-in">${w.done} of ${w.expected}</dd></div>
+      <dl class="ov-figs"><div><dt>Residents</dt><dd>${w.residents}</dd></div><div><dt>Contacts</dt><dd title="Contacts done against the expected contacts since move-in">${w.done} of ${w.expected}</dd></div>
       <div><dt>With proof</dt><dd>${w.done ? Math.round((w.withProof / w.done) * 100) : 0}%</dd></div><div><dt>Overdue actions</dt><dd>${w.overdue ? `<b class="bad">${w.overdue}</b>` : 0}</dd></div>
       <div><dt>Not seen 7+ days</dt><dd>${w.noContact.length ? `<b class="bad">${w.noContact.length}</b>` : 0}</dd></div></dl>
       <div class="row"><button class="link-btn" data-show="${esc(w.worker)}">Show their items (${mine.length})</button><a href="#/worker/${encodeURIComponent(w.worker)}">Worker audit</a></div></div>`;
