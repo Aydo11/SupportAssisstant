@@ -8,6 +8,7 @@ import { ask, MOCK } from "./ai.js";
 import { checkFile, ragFor } from "./audit.js";
 import { newResident } from "./residents.js";
 import { checkForms } from "./assessment.js";
+import { closePlan } from "./public/stay.js";
 
 const ROOT = fileURLToPath(new URL(".", import.meta.url));
 const STORE = join(ROOT, "data/store.json");
@@ -18,6 +19,15 @@ const residents = [...JSON.parse(readFileSync(join(ROOT, "data/residents.json"),
 const store = existsSync(STORE) ? JSON.parse(readFileSync(STORE, "utf8")) : {};
 const save = () => writeFileSync(STORE, JSON.stringify(store, null, 2));
 const state = (id) => (store[id] ??= { roadmap: null, prep: null, draft: null, notes: [] });
+// Demo residents can arrive with plan history in residents.json; it seeds their state once.
+for (const r of residents) if ((r.roadmap || r.plans) && !store[r.id]) Object.assign(state(r.id), { roadmap: r.roadmap ?? null, plans: r.plans ?? [] });
+// Starting a new plan keeps the old one as a closed chapter, never overwritten.
+const archivePlan = (r) => {
+  const s = state(r.id);
+  if (!s.roadmap) return;
+  (s.plans ??= []).push(closePlan({ ...r, notes: allNotes(r), proofs: allProofs(r) }, s.roadmap, todayIso()));
+  Object.assign(s, { roadmap: null, prep: null });
+};
 
 const bad = (message) => { throw Object.assign(new Error(message), { status: 400 }); };
 const todayIso = () => new Date().toISOString().slice(0, 10);
@@ -140,6 +150,7 @@ const routes = {
           .map((k) => ({ name: k.name, score: k.score, plan: k.plan.trim() ? planDate : null, planText: k.plan.trim() })),
       });
       applyForms(r);
+      if (p.files.some((f) => f.kind === "SD-9" || f.kind === "SD-11")) archivePlan(r); // new review forms start a new plan
     }
     s.pendingForms = null;
     save();
@@ -147,7 +158,9 @@ const routes = {
   },
   "POST /api/plan": async (r, b) => {
     const weeks = [4, 8, 12].includes(b.weeks) ? b.weeks : 12;
-    state(r.id).roadmap = { ...(await ask("PLAN", `${context(r)}\n\nBuild a ${weeks}-week roadmap.`)), start: todayIso() };
+    const plan = await ask("PLAN", `${context(r)}\n\nBuild a ${weeks}-week roadmap.`);
+    archivePlan(r);
+    state(r.id).roadmap = { ...plan, start: todayIso(), risks: r.risks.map(({ name, score }) => ({ name, score })) }; // risks at the start, for "this plan" progress
     save();
     return state(r.id).roadmap;
   },

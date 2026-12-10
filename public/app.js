@@ -4,6 +4,7 @@ import { renderJourney, journeyScale, stopsFor } from "/journey.js";
 import { sessions, timeline, filterRows, alerts, openItems, workerStats, groupFor, OUTCOMES, sinceContact, notSeenForAWeek, contactCounts } from "/timeline.js";
 import { renderShell, icon, user, setUser, ROLES, canAdd } from "/shell.js";
 import { facts, pick, FILTERS, SORTS } from "/directory.js";
+import { stayLine, plans } from "/stay.js";
 const app = document.getElementById("app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const initials = (n) => n.split(" ").map((p) => p[0]).join("");
@@ -449,10 +450,12 @@ async function person(id, tab) {
   if (!TABS[tab]) tab = "sessions";
   const go = r.prep ? btn(`#/session/${id}`, "Start session") : nextAction(r);
   app.innerHTML = `<div class="res-head"><div class="row"><div class="avatar lg">${esc(initials(r.name))}</div><div><h1>${esc(r.name)}</h1>
-      <div class="row wrap">${r.audit ? rag(r.audit.rag, ` ${r.audit.total}/20`) : `<span class="pill soft">Not audited</span>`}<span class="pill soft">Week ${r.weeksIn} of stay</span><span class="muted">${esc(r.room.split(",")[0])}</span></div></div></div>
+      <div class="row wrap">${r.audit ? rag(r.audit.rag, ` ${r.audit.total}/20`) : `<span class="pill soft">Not audited</span>`}<span class="muted">${esc(r.room.split(",")[0])}</span></div><div class="stay-line">${esc(stayLine(r, isoToday()))}</div></div></div>
     <div class="actions">${r.roadmap && !r.prep ? btn(`#/prep/${id}`, "Get ready") : ""}${go.includes("Get ready") ? "" : go}<a class="btn ghost" href="#/residents/${id}/files#upload">${icon("upload", 18)} Upload proof</a>
       <button class="icon-btn" id="panel-open" aria-label="Show profile panel" data-tip="Profile">${icon("panel", 20)}</button></div></div>
-  <section class="map-top" aria-label="Journey map">${r.roadmap ? `<div id="journey"></div><details class="card progress-more"><summary>Plan and progress details</summary>${planGaps(r)}${journeyScale(r)}${progress(r)}</details>` : empty("No weekly plan yet. Build one to see the journey map.", btn(`#/roadmap/${id}`, "Build weekly plan"))}</section>
+  <section class="map-top" aria-label="Journey map">${r.roadmap ? `<div id="journey"></div><details class="card progress-more"><summary>Plan and progress details</summary>${planGaps(r)}${journeyScale(r)}${progress(r)}
+      ${canAdd() ? `<div class="row between"><div class="muted">At a review, or when this plan no longer fits, start the next one. This plan is kept as a completed chapter.</div>${btn(`#/roadmap/${id}?new=1`, "Start a new plan", true)}</div>` : ""}</details>`
+      : empty(`${plans(r).length ? `Plan ${plans(r).length} is complete. ` : ""}No weekly plan yet. Build one to see the journey map.`, btn(`#/roadmap/${id}`, plans(r).length ? `Build plan ${plans(r).length + 1}` : "Build weekly plan"))}</section>
   <nav class="tabs" aria-label="${esc(first(r))}'s file">${Object.entries(TABS).map(([k, label]) => `<a href="#/residents/${id}/${k}"${k === tab ? ' aria-current="page"' : ""}>${label}${k === "sessions" || k === "notes" ? ` <span class="count">${r.notes.length}</span>` : k === "files" ? ` <span class="count">${r.proofs.length}</span>` : ""}</a>`).join("")}</nav>
   <div id="tab-body" class="stack">${PANELS[tab](r)}</div>`;
   renderPanel(r);
@@ -468,12 +471,13 @@ async function person(id, tab) {
 }
 
 // ---------- Roadmap ----------
-async function roadmap(id) {
+async function roadmap(id, query = "") {
   await load();
-  const r = find(id);
-  if (!r.roadmap) {
+  const r = find(id), n = plans(r).filter((p) => !p.current).length + 1;
+  if (!r.roadmap || new URLSearchParams(query).has("new")) {
     let weeks = 12;
-    app.innerHTML = `${back(r)}<h1>Build roadmap</h1><div class="card"><div class="muted">Uses the needs assessment, risk assessment and support plan on file. Highest risks come first.</div>
+    app.innerHTML = `${back(r)}<h1>Build plan ${r.roadmap ? n + 1 : n}</h1><div class="card"><div class="muted">Uses the needs assessment, risk assessment and support plan on file. Highest risks come first.</div>
+      ${r.roadmap ? `<div class="card warn"><div>Plan ${n} ends today and is kept on the journey map as a completed chapter, with its weeks, outcomes and proof.</div></div>` : ""}
       <div class="seg" role="group" aria-label="Plan length">${[4, 8, 12].map((n) => `<button data-n="${n}" aria-pressed="${n === 12}">${n} weeks</button>`).join("")}</div>
       <button class="btn" id="go">Build roadmap</button></div>`;
     app.querySelectorAll(".seg button").forEach((b) => (b.onclick = () => { weeks = +b.dataset.n; app.querySelectorAll(".seg button").forEach((x) => x.setAttribute("aria-pressed", x === b)); }));
@@ -788,7 +792,7 @@ async function route() {
     else if (page === "journey") await myJourney(id);
     else if (resident) await person(id, tab);
     else if (page === "residents") await residentsPage(id, query);
-    else if (page === "roadmap") await roadmap(id);
+    else if (page === "roadmap") await roadmap(id, query);
     else if (page === "prep") await prep(id);
     else if (page === "session") await session(id, tab);
     else if (page === "check") await check(id, tab);

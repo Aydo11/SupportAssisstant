@@ -353,3 +353,11 @@ html{scrollbar-gutter:stable}
 .toast-tick{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--good);font-size:12px}
 @media (max-width:599px){.toasts{left:14px;right:14px;bottom:calc(76px + env(safe-area-inset-bottom));align-items:center}}
 @media (prefers-reduced-motion:reduce){.bar::after{display:none}.rail-i.on.grow::before{animation:none}}
+
+/* ---------- Plans as chapters ---------- */
+.stay-line{margin-top:4px;font-size:13.5px;font-weight:550;color:var(--muted);font-variant-numeric:tabular-nums}
+.plan-scale{font-size:12.5px;margin-top:2px}
+.plan-weeks{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:2px}
+.journey-tools .btn[aria-pressed=true]{background:var(--brand-soft);border-color:var(--brand);color:var(--brand)}
+@media (max-width:599px){.stay-line{font-size:14px}}
+.stay-scroll svg.map{max-width:440px;margin:0 auto}.map-top .stay-scroll{max-height:min(75vh,900px)}
