@@ -11,6 +11,7 @@ import { analyseLog } from "./supportlog.js";
 import { newResident } from "./residents.js";
 import { checkForms } from "./assessment.js";
 import { FOLDERS, withEvents } from "./public/filemeta.js";
+import { actionOp, withPlans } from "./public/todo.js";
 import { aiRoutes, NO_RESIDENT } from "./airoutes.js";
 
 const ROOT = fileURLToPath(new URL(".", import.meta.url));
@@ -73,7 +74,7 @@ LAST NOTES:\n${notes || "none"}`;
 };
 
 const routes = {
-  "GET /api/residents": () => residents.map((r) => ({ ...r, weeksIn: weeksIn(r), ...state(r.id), notes: allNotes(r), proofs: allProofs(r), files: formFiles(r) })),
+  "GET /api/residents": () => residents.map((r) => ({ ...r, weeksIn: weeksIn(r), ...state(r.id), risks: withPlans(r.risks, state(r.id).riskPlans), notes: allNotes(r), proofs: allProofs(r), files: formFiles(r) })),
   // A visit that did not happen. Recorded by the worker, no AI.
   "POST /api/missed": (r, b) => {
     const date = String(b.date || ""), worker = String(b.worker || "").trim(), reason = String(b.reason || "").trim();
@@ -82,6 +83,14 @@ const routes = {
     state(r.id).notes.push({ date, created: todayIso(), createdAt: new Date().toISOString(), worker, contact: "Missed", title: "Missed visit", text: `Missed visit: ${reason}` });
     save();
     return { ok: true };
+  },
+  // Actions for the resident's to-do list: add, done, drop (needs a reason), or add a risk plan. Append-only, with who and when.
+  "POST /api/actions": (r, b) => {
+    if (b.op === "plan" && !r.risks.some((k) => k.name === b.risk)) bad("That risk is not on this resident's SD-9.");
+    if (b.op === "plan" && b.file && !allProofs(r).some((p) => p.key === b.file)) bad("That file is not on this resident's file.");
+    const out = actionOp(state(r.id), b);
+    save();
+    return out;
   },
   // Corrections never change the original note: they are added as a LATE ENTRY with today's date, the author and the reason.
   "POST /api/late-entry": (r, b) => {
