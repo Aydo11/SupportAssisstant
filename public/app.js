@@ -3,6 +3,7 @@ import { battery, quarters } from "/plan.js";
 import { renderJourney, journeyScale, stopsFor } from "/journey.js";
 import { sessions, timeline, filterRows, alerts, openItems, workerStats, groupFor, OUTCOMES } from "/timeline.js";
 import { renderShell, icon, user, setUser, ROLES, canAdd } from "/shell.js";
+import { audit as auditPage } from "/auditview.js";
 const app = document.getElementById("app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const initials = (n) => n.split(" ").map((p) => p[0]).join("");
@@ -331,7 +332,7 @@ const PANELS = {
   files: (r) => `${proofForm(r)}<div class="card"><h2>Proof on file</h2>${r.proofs.length ? [...r.proofs].reverse().map((p) => proofLine(r, p)).join("") : `<div class="muted">No proof on file.</div>`}</div><h2>Signed forms (SD-1, SD-9, SD-11)</h2>${formsPanel(r)}`,
   audit: (r) => (r.audit ? `<div class="card banner ${r.audit.rag}"><div class="row between"><div class="label">Last audit · ${esc(nice(r.audit.today))}</div><div class="row"><div class="big">${r.audit.total}<span class="muted">/20</span></div>${rag(r.audit.rag)}</div></div>
     ${r.audit.autoRed.length ? `<div class="alert">Automatic RED: ${r.audit.autoRed.map(esc).join(" ")}</div>` : ""}<div>${esc(r.audit.summary)}</div>
-    <div class="muted">${r.audit.actions.length} actions · ${r.audit.flags.length} flags · ${r.audit.gaps.reduce((s, g) => s + g.weeks, 0)} weeks with no note</div>${btn(`#/audit/${r.id}`, "Open full audit")}</div>`
+    <div class="muted">${r.audit.actions.length} actions · ${(r.audit.findings ?? r.audit.flags).length} findings · ${r.audit.gaps.reduce((s, g) => s + g.weeks, 0)} weeks with no note</div>${btn(`#/audit/${r.id}`, "Open full audit")}</div>`
     : empty("This file has not been audited yet.", btn(`#/audit/${r.id}`, "Run audit"))),
 };
 const addMonths = (d, m) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCMonth(x.getUTCMonth() + m); return x.toISOString().slice(0, 10); };
@@ -549,49 +550,8 @@ async function check(id, step = "note") {
   };
 }
 
-// ---------- Support audit (whole file, printable) ----------
-const AREAS = { riskAssessed: "Risk assessed", personCentred: "Person-centred", supportDelivered: "Support delivered", outcomeBased: "Outcome-based", honestRecords: "Honest records" };
-
-async function audit(id) {
-  await load();
-  const r = find(id), a = r.audit;
-  const run = async () => {
-    busy("Auditing the file", "Checking coverage, risks, proof and records, then scoring");
-    try { await api("/api/audit", { id }); audit(id); } catch (e) { audit(id).then(() => fail(e)); }
-  };
-  if (!a) {
-    app.innerHTML = `<h1>${esc(r.name)}: support audit</h1><div class="card"><div class="muted">Checks the whole file from move-in to today: weekly coverage, each risk against the notes, proof on file, the HB claim and data protection. Scores out of 20.</div><button class="btn" id="run">Run audit</button></div>`;
-    return (app.querySelector("#run").onclick = run);
-  }
-  const span = Date.parse(a.deadline) - Date.parse(a.moveIn), done = Math.min(100, Math.max(0, ((Date.parse(a.today) - Date.parse(a.moveIn)) / span) * 100));
-  const daysLeft = Math.round((Date.parse(a.deadline) - Date.parse(a.today)) / 864e5);
-  const actions = ["worker", "manager"].flatMap((who) => a.actions.filter((x) => x.who === who).sort((x, y) => x.due.localeCompare(y.due)));
-  const title = `${r.name} - ${a.worker} - Support Audit - ${a.rag} - ${a.today}`;
-  const sign = (who) => `<div class="sign"><div class="label">${who}</div><div>Name</div><div>Signature</div><div>Date</div></div>`;
-  app.innerHTML = `<div class="row between no-print">${back(r)}<div class="row"><button class="btn ghost" id="run">Run again</button><button class="btn" id="pdf">Save as PDF</button></div></div>
-  <div class="card banner ${a.rag}"><div class="row between"><div><div class="label">Support audit · ${esc(nice(a.today))}</div><h1>${esc(r.name)}</h1><div class="muted">${esc(r.room)} · worker ${esc(a.worker)} · moved in ${esc(nice(a.moveIn))}</div></div>
-    <div class="row"><div class="big">${a.total}<span class="muted">/20</span></div><span class="pill ${a.rag}">${a.rag}</span></div></div>
-    ${a.autoRed.length ? `<div class="alert">Automatic RED: ${a.autoRed.map(esc).join(" ")}</div>` : ""}
-    <div>${esc(a.summary)}</div>
-    <div class="grid">${Object.entries(AREAS).map(([k, label]) => `<div><div class="row between"><span>${label}</span><b>${a.scores[k].score}/4</b></div><div class="meter"><div style="width:${a.scores[k].score * 25}%"></div></div></div>`).join("")}</div>
-    <div><div class="row between muted"><span>Move-in ${esc(nice(a.moveIn))}</span><b>${daysLeft >= 0 ? `${daysLeft} days to BCC deadline` : `BCC deadline passed ${-daysLeft} days ago`}</b><span>Deadline ${esc(nice(a.deadline))}</span></div><div class="meter"><div style="width:${done}%"></div></div></div></div>
-  <div class="card"><h2>Actions</h2>${actions.map((x) => `<label class="check"><input type="checkbox"><span><b>${esc(nice(x.due))}</b> · ${x.who === "worker" ? "Worker" : "Manager"}<br>${esc(x.text)}</span></label>`).join("") || `<div class="muted">No actions.</div>`}</div>
-  <div class="card"><h2>What we checked and found</h2>
-    <table class="tbl"><tr><th>Area</th><th>Score</th><th>Why</th></tr>${Object.entries(AREAS).map(([k, label]) => `<tr><td>${label}</td><td>${a.scores[k].score}/4</td><td>${esc(a.scores[k].why)}</td></tr>`).join("")}</table>
-    <div class="label">Risks against notes</div>
-    <table class="tbl"><tr><th>Risk (SD-9)</th><th>Score</th><th>Plan</th><th>Notes</th><th>Proof</th><th>Status</th></tr>${a.risks.map((k) => `<tr><td>${esc(k.name)}</td><td>${k.score}</td><td>${k.plan ? esc(nice(k.plan)) : k.score >= 5 ? "<b>None</b>" : "–"}</td><td>${k.notes}</td><td>${k.proofs}</td><td><span class="pill ${{ Linked: "GREEN", Partly: "AMBER", GAP: "RED" }[k.status]}">${k.status}</span></td></tr>`).join("")}</table>
-    <div class="label">Weeks with no note</div>${a.gaps.map((g) => `<div>${esc(nice(g.from))} to ${esc(nice(g.to))} (${g.weeks} week${g.weeks > 1 ? "s" : ""})</div>`).join("") || `<div class="muted">None.</div>`}
-    <div class="label">Flags</div>${a.flags.map((f) => `<div>${f.level === "critical" ? "<b>Critical:</b>" : "Check:"} ${esc(f.text)}</div>`).join("") || `<div class="muted">None.</div>`}</div>
-  <div class="card"><h2>Sign-off</h2><div class="grid">${sign("Worker")}${sign("Manager")}</div>
-    <div class="muted">Fixes are LATE ENTRIES dated the day they are written, with the author and the reason. Never edit, delete or backdate a record. Prototype: fictional residents only.</div></div>`;
-  app.querySelector("#run").onclick = run;
-  app.querySelector("#pdf").onclick = () => {
-    const old = document.title;
-    document.title = title; // the browser uses this as the PDF file name
-    addEventListener("afterprint", () => (document.title = old), { once: true });
-    print();
-  };
-}
+// ---------- Support audit (whole file, printable): see auditview.js ----------
+const audit = (id) => auditPage(id, { app, api, load, find, esc, nice, back, busy, fail });
 
 // ---------- Dashboard ----------
 async function dashboard() {

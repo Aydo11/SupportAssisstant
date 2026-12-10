@@ -5,7 +5,8 @@ import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
 import { ask, MOCK } from "./ai.js";
-import { checkFile, ragFor } from "./audit.js";
+import { checkFile, ragFor, finalScores, auditPrompt } from "./audit.js";
+import { redactor } from "./redact.js";
 import { newResident } from "./residents.js";
 import { checkForms } from "./assessment.js";
 
@@ -189,20 +190,30 @@ const routes = {
     save();
     return { ok: true, crmSummary };
   },
-  "POST /api/audit": async (r) => {
-    const notes = allNotes(r);
-    r = { ...r, proofs: allProofs(r) };
-    const checks = checkFile(r, notes, residents.filter((x) => x !== r).map((x) => ({ name: x.name, notes: allNotes(x) })));
-    const ai = await ask("FILEAUDIT", `${context(r)}
-TENANCY: licence signed ${r.tenancy?.licenceSigned ?? "[NOT GIVEN]"}; referral ${r.tenancy?.referral ?? "[NOT GIVEN]"}. HB claim: ${JSON.stringify(r.hbClaim ?? null)}.
-DEADLINE (BCC): ${r.deadline}
-ALL NOTES:\n${notes.map((n) => `${n.date} (written ${n.created ?? n.date} by ${n.worker}${n.aiAssisted ? ", AI-assisted, signed by worker" : ""}): ${n.text}`).join("\n") || "none"}
-PROOFS:\n${r.proofs.map((p) => `${p.date} ${p.name} (${p.risk || "no risk linked"})`).join("\n") || "none"}
-CODE CHECKS:\n${JSON.stringify(checks)}`);
-    for (const s of Object.values(ai.scores)) s.score = Math.max(0, Math.min(4, Math.round(s.score)));
-    const total = Object.values(ai.scores).reduce((sum, s) => sum + s.score, 0);
-    const audit = { ...checks, ...ai, total, rag: ragFor(total, checks.autoRed), worker: r.worker, moveIn: r.moveIn, deadline: r.deadline };
-    state(r.id).audit = audit;
+  // Whole-file audit: rule checks (facts), then a redacted AI review. If the AI fails, the rules still give a report.
+  "POST /api/audit": async (r, b) => {
+    const date = (x) => (/^\d{4}-\d{2}-\d{2}$/.test(x ?? "") ? x : "");
+    const opts = { today: todayIso(), requestedBy: String(b.requestedBy ?? "").trim().slice(0, 100), requestDate: date(b.requestDate), claimFrom: date(b.claimFrom) || r.moveIn, claimTo: date(b.claimTo) || todayIso(), due: date(b.due) || r.deadline };
+    if (opts.requestDate > opts.today) bad("The request date cannot be in the future.");
+    if (opts.claimFrom > opts.claimTo) bad("The claim period starts after it ends.");
+    const s = state(r.id), notes = allNotes(r), others = residents.filter((x) => x !== r);
+    const full = { ...r, proofs: allProofs(r), assessments: s.assessments, baseline: s.baseline };
+    const checks = checkFile(full, notes, others.map((x) => ({ name: x.name, notes: allNotes(x) })), opts);
+    const { text, leftOut } = auditPrompt(full, notes, checks, opts);
+    const red = redactor(r.name, others.map((x) => x.name));
+    let ai = null, aiError = "";
+    try {
+      const raw = await ask("FILEAUDIT", red.redact(text));
+      ai = { ...red.restore(raw), profile: red.restore(raw.profile, red.initials), findings: raw.findings.slice(0, 12).map(red.restore) };
+    } catch (e) { console.error(e); aiError = e.message || "The AI review failed."; }
+    const { scores, total } = finalScores(ai?.scores, checks.findings);
+    const autoRed = [...checks.autoRed, ...(ai?.autoRed ? [ai.autoRed] : [])];
+    const audit = {
+      version: 2, ...checks, ai, aiError, leftOut, scores, total, autoRed, rag: ragFor(total, autoRed),
+      requestedBy: opts.requestedBy, due: opts.due, worker: r.worker, moveIn: r.moveIn, deadline: r.deadline,
+      summary: ai?.headline ?? `Rule checks only (the AI review could not run): ${checks.findings.length} findings, rating ${checks.rating}.`, actions: ai?.actions ?? [],
+    };
+    s.audit = audit;
     save();
     return audit;
   },
