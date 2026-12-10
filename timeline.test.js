@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { sessions, timeline, filterRows, alerts, workerStats, groupFor } from "./public/timeline.js";
+import { sessions, timeline, filterRows, alerts, workerStats, groupFor, openItems, canWriteNote, nextStepProblem, repeatedSentence, goalsOf } from "./public/timeline.js";
 
 test("groupFor: attention, due today, this week", () => {
   assert.equal(groupFor(r, "2026-12-10"), "attention"); // 20 days since contact
@@ -49,9 +49,48 @@ test("timeline: gaps over 7 days, missed visits do not count as contact", () => 
 test("alerts and worker stats", () => {
   const kinds = alerts(r, "2026-12-10").map((a) => a.kind);
   assert.ok(kinds.includes("Action overdue"));
-  assert.ok(!kinds.includes("Risk not worked on")); // money 7/10 was worked on 20 Nov, within 30 days
-  assert.ok(alerts(r, "2027-01-05").some((a) => a.kind === "Risk not worked on"));
+  assert.ok(kinds.includes("Risk not worked on")); // money 7/10 last worked on 20 Nov: 20 days ago
   assert.ok(!kinds.includes("Proof missing")); // the only note without proof is over 30 days old
   const [w] = workerStats([r], "2026-12-10");
   assert.deepEqual([w.expected, w.done, w.withProof, w.overdue, w.noContact[0].days], [5, 2, 1, 1, 20]);
+});
+
+test("14-day alert: a 5+ risk with no session for 2 weeks", () => {
+  const stale = (today) => alerts(r, today).filter((a) => a.kind === "Risk not worked on").map((a) => a.risk);
+  assert.deepEqual(stale("2026-12-03"), []); // 13 days after 20 Nov
+  assert.deepEqual(stale("2026-12-04"), ["Money and rent"]); // 14 days
+  assert.deepEqual(stale("2026-11-10"), []); // moved in under 2 weeks ago
+  const tagged = { ...r, notes: [...r.notes, { id: "t-3", date: "2026-12-01", created: "2026-12-01", worker: "Jo", text: "Budget.", risks: ["Isolation", "Money and rent"] }] };
+  assert.deepEqual(alerts(tagged, "2026-12-10").filter((a) => a.kind === "Risk not worked on"), []); // any tagged risk counts
+});
+
+test("48-hour rule: normal note only within 48 hours of the session start", () => {
+  const start = "2026-12-08T10:00:00Z";
+  assert.equal(canWriteNote(start, Date.parse("2026-12-08T18:00:00Z")), true);
+  assert.equal(canWriteNote(start, Date.parse("2026-12-10T10:00:00Z")), true); // exactly 48 hours
+  assert.equal(canWriteNote(start, Date.parse("2026-12-10T10:01:00Z")), false);
+});
+
+test("signing needs a next step with a date and who does it", () => {
+  assert.match(nextStepProblem([]), /Add a next step/);
+  assert.match(nextStepProblem([{ text: "Attend course", due: "", who: "Alex" }]), /a date/);
+  assert.match(nextStepProblem([{ text: "Attend course", due: "2026-12-14", who: " " }]), /who does it/);
+  assert.match(nextStepProblem([{ text: "", due: "2026-12-14", who: "Jo" }]), /what/);
+  assert.equal(nextStepProblem([{ text: "Attend course", due: "2026-12-14", who: "Jo" }, { text: "", due: "", who: "" }]), "");
+});
+
+test("identical sentence check ignores case and punctuation, not short phrases", () => {
+  const notes = [{ text: "Welfare call. How Alex is: OK, nothing new since last time. Next session booked." }];
+  assert.equal(repeatedSentence("how alex is ok nothing new since last time!", notes), "how alex is ok nothing new since last time!");
+  assert.equal(repeatedSentence("Alex said the course went well. Next session booked.", notes), ""); // "Next session booked." is under 4 words
+});
+
+test("carry-forward: open until done or dropped; goals from the plan text", () => {
+  const n = (id, date, extra) => ({ id, date, worker: "Jo", text: "x", ...extra });
+  const c = { ...r, notes: [n("a", "2026-12-01", { nextSteps: [{ text: "Call bank", due: "2026-12-05" }, { text: "Join gym", due: "2026-12-06" }] }),
+    n("b", "2026-12-08", { followUps: [{ text: "Call bank", from: "2026-12-01", status: "done" }, { text: "Join gym", from: "2026-12-01", status: "open" }], nextSteps: [{ text: "Bring statement", due: "2026-12-15" }] })] };
+  assert.deepEqual(openItems(c).map((x) => x.text), ["Join gym", "Bring statement"]);
+  c.notes.push(n("c", "2026-12-09", { followUps: [{ text: "Join gym", from: "2026-12-01", status: "dropped", reason: "Too expensive" }], nextSteps: [] }));
+  assert.deepEqual(openItems(c).map((x) => x.text), ["Bring statement"]);
+  assert.deepEqual(goalsOf({ documents: { plan: "SD-11 Support plan: 1) Maintain tenancy. 2) Keep well. 3) Get back into work." } }), ["Maintain tenancy", "Keep well", "Get back into work"]);
 });

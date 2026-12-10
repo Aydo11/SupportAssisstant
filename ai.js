@@ -48,6 +48,7 @@ export const schemas = {
     actions: z.array(z.object({ who: z.enum(["worker", "manager"]), due: z.string(), text: z.string() })),
     summary: z.string(),
   }),
+  WELFARE: z.object({ line: z.string() }),
   READDOCS: z.object({
     personName: z.string(),
     moveIn: z.string(),
@@ -89,8 +90,8 @@ const mocks = {
   }),
   PREPARE: () => ({
     proofToCollect: ["Rent statement or payment screenshot showing this week's rent went out"],
-    whereNow: "Week 6. Budget written last week.",
-    plannedOutcome: "Alex keeps to his budget for a second week and pays rent on time.",
+    whereNow: "Week 6. Budget written last week; the open next step is to check it lasted the week.",
+    plannedOutcome: "Rent paid on time by Fri, with the payment screenshot saved to Proofs; Alex keeps to the budget for a second week.",
     mainFocus: "Money and rent (7)",
     checkIns: ["Mental health (6)"],
     whyThisFocus: "Highest SD-9 score, and last session's next step was to check the budget.",
@@ -106,20 +107,27 @@ const mocks = {
   }),
   WRITE: (ctx) => ({
     sections: [
-      { heading: "Need", text: "Money and rent (SD-9 score 7).", source: "plan" },
-      { heading: "What we did", text: "[Mock] Written from the worker's summary: " + (ctx.match(/WORKER SUMMARY:\n([^\n]*)/)?.[1] ?? ""), source: "worker" },
-      { heading: "What changed for Alex", text: "[Mock] From Alex's answers.", source: "resident" },
+      { heading: "Goal / risk", text: ctx.match(/RISKS WORKED ON \(SD-9\): ([^\n]*)/)?.[1] + "; " + ctx.match(/GOALS WORKED ON: ([^\n]*)/)?.[1], source: "plan" },
+      { heading: "What we did", text: "[Mock] " + (ctx.match(/WORKER SUMMARY:\n([^\n]*)/)?.[1] ?? ""), source: "worker" },
+      { heading: "What came out of it", text: "[Mock] " + (ctx.match(/WHAT CHANGED \(worker\): ([^\n]*)/)?.[1] ?? "[NOT GIVEN]") + ".", source: "worker" },
+      { heading: "What changed", text: `${ctx.match(/RESIDENT: (\w+)/)?.[1] ?? "The resident"} said: "${ctx.match(/RESIDENT'S OWN WORDS \(quote exactly\): "(.*)"$/m)?.[1] ?? ""}"`, source: "resident" },
+      { heading: "Proof", text: /PROOF SAVED: none/.test(ctx) ? "Talk only: no proof yet." : ctx.match(/PROOF SAVED: ([^\n]*)/)[1] + " (saved to Proofs).", source: "worker" },
     ],
     nextStep: "Thu 17 Dec: check the budget again.",
     crmSummary: "[Mock] Thu 10 Dec 2026, planned session with Alex (money and rent, SD-9 score 7). We reviewed the weekly budget together. Alex said he feels calmer about rent. Mental health check-in: no new concerns. Next: Thu 17 Dec, check the budget again.",
-    questionsBeforeApproval: ["Was proof saved? If so, what and where?"],
+    questionsBeforeApproval: /PROOF SAVED: none/.test(ctx) ? ["Was proof saved? If so, what and where?"] : [],
     safeguardingFlag: false,
     safeguardingMessage: "",
   }),
-  AUDIT: () => ({
+  AUDIT: (ctx) => /PROOF SAVED: none/.test(ctx) ? {
     scores: { riskAssessed: 3, personCentred: 3, supportDelivered: 3, outcomeBased: 2, honestRecords: 3 },
     total: 14, rag: "AMBER",
     fixBeforeApproval: ["Add proof (receipt or reference) to Proofs."],
+    goodPractice: ["Links clearly to the money risk."],
+  } : ({
+    scores: { riskAssessed: 4, personCentred: 4, supportDelivered: 3, outcomeBased: 4, honestRecords: 4 },
+    total: 19, rag: "GREEN",
+    fixBeforeApproval: [],
     goodPractice: ["Links clearly to the money risk."],
   }),
   FILEAUDIT: () => ({
@@ -137,6 +145,13 @@ const mocks = {
     ],
     summary: "[Mock] The file shows real work on money, but there are gaps in weekly support and no plans for the highest risks.",
   }),
+  // Mock varies its wording when told a sentence was already used, so demo mode shows the copied-sentence check.
+  WELFARE: (ctx) => {
+    const [, how, news, next] = ctx.match(/how \w+ is: ([^.]+)\. Anything new: (.*)\. Next session confirmed: (\S+)\./);
+    const name = ctx.match(/RESIDENT: (\w+)/)[1], when = new Date(next).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+    const feel = how === "OK" ? "OK" : how.toLowerCase(), bit = news === "no" ? "nothing new since last time" : `new this week: ${news}`;
+    return { line: /DO NOT REPEAT/.test(ctx) ? `On the phone ${name} told me things are ${feel}, with ${bit}; we are meeting again ${when}.` : `How ${name} is: ${feel}, ${bit}. Next session booked for ${when}.` };
+  },
   // Mock pretends the new forms show each 5+ risk one point lower, with a plan.
   READDOCS: (ctx) => {
     const r = JSON.parse(ctx.match(/^ON FILE: (.*)$/m)[1]);

@@ -8,6 +8,7 @@ import { ask, MOCK } from "./ai.js";
 import { checkFile, ragFor } from "./audit.js";
 import { newResident } from "./residents.js";
 import { checkForms } from "./assessment.js";
+import { canWriteNote, nextStepProblem, repeatedSentence } from "./public/timeline.js";
 
 const ROOT = fileURLToPath(new URL(".", import.meta.url));
 const STORE = join(ROOT, "data/store.json");
@@ -21,6 +22,21 @@ const state = (id) => (store[id] ??= { roadmap: null, prep: null, draft: null, n
 
 const bad = (message) => { throw Object.assign(new Error(message), { status: 400 }); };
 const todayIso = () => new Date().toISOString().slice(0, 10);
+const isDate = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d ?? "");
+const LATE = "It is more than 48 hours since this session started, so the normal note can no longer be written. Write a LATE ENTRY with the reason instead.";
+// The session is stamped by the server when it starts; the note must follow within 48 hours.
+const openSession = (s) => {
+  if (!s.session) bad("Start the session first.");
+  if (!canWriteNote(s.session.startedAt)) bad(LATE);
+  return s.session;
+};
+const welfareInput = (b) => {
+  const how = String(b.how || ""), news = b.news === true || b.news === "yes", line = String(b.newsLine || "").trim().slice(0, 200), next = String(b.next || "");
+  if (!["Doing well", "OK", "Struggling", "Not well"].includes(how)) bad("Choose how the resident is.");
+  if (news && !line) bad("Add one line on what is new.");
+  if (!isDate(next) || next < todayIso()) bad("Give the date of the next session (today or later).");
+  return { how, news, newsLine: news ? line : "", next };
+};
 
 // Confirmed form uploads replace the risks and goals on file. The first set is kept as the starting point (state.baseline).
 const applyForms = (r) => {
@@ -145,6 +161,50 @@ const routes = {
     save();
     return { ok: true };
   },
+  // Start of a session: the server stamps the day and time. Starting again keeps the first stamp.
+  "POST /api/start": (r, b) => {
+    const s = state(r.id);
+    s.session ??= { date: todayIso(), startedAt: new Date().toISOString(), worker: String(b.worker || r.worker).trim() };
+    save();
+    return s.session;
+  },
+  // After 48 hours the normal note is closed: the session is recorded as a LATE ENTRY, dated today, with the reason.
+  "POST /api/late-session": (r, b) => {
+    const s = state(r.id), text = String(b.text || "").trim(), reason = String(b.reason || "").trim(), author = String(b.author || "").trim();
+    if (!s.session) bad("There is no session waiting for a note.");
+    if (canWriteNote(s.session.startedAt)) bad("This session is still inside 48 hours: write the normal note.");
+    if (!text || !reason || !author) bad("A late entry needs what happened, the reason it is late and your name.");
+    const today = todayIso();
+    s.notes.push({ date: s.session.date, created: today, createdAt: new Date().toISOString(), worker: author, contact: "In person", title: "Late entry",
+      lateEntry: true, lateReason: reason, followUps: [],
+      text: `LATE ENTRY – written ${today} by ${author}. Relates to the session on ${s.session.date}. ${text} Reason it is late: ${reason}.` });
+    s.session = s.draft = s.prep = null;
+    save();
+    return { ok: true };
+  },
+  // Welfare call: three answers, one short personal line from the AI, never a sentence copied from an earlier note.
+  "POST /api/welfare/draft": async (r, b) => {
+    const w = welfareInput(b), notes = allNotes(r);
+    const input = `${context(r)}\n\nWELFARE CALL ANSWERS: how ${r.name.split(" ")[0]} is: ${w.how}. Anything new: ${w.news ? w.newsLine : "no"}. Next session confirmed: ${w.next}.`;
+    let { line } = await ask("WELFARE", input);
+    let repeated = repeatedSentence(line, notes);
+    if (repeated) ({ line } = await ask("WELFARE", `${input}\nDO NOT REPEAT THIS SENTENCE FROM AN EARLIER NOTE, use different words: "${repeated}"`));
+    repeated = repeatedSentence(line, notes);
+    return { line, repeated };
+  },
+  "POST /api/welfare": (r, b) => {
+    const w = welfareInput(b), line = String(b.line || "").trim().slice(0, 400), by = String(b.signedBy || "").trim();
+    if (!line) bad("Add the line for the note.");
+    if (!by) bad("Add your name to sign.");
+    const repeated = repeatedSentence(line, allNotes(r));
+    if (repeated) bad(`This sentence is already in an earlier note: "${repeated}" Write what was different this time.`);
+    const today = todayIso();
+    state(r.id).notes.push({ date: today, created: today, createdAt: new Date().toISOString(), worker: by, contact: "Phone call", title: "Welfare call", aiAssisted: true,
+      welfare: w, followUps: [], nextSteps: [{ text: "Next session", due: w.next, who: by }],
+      text: `Welfare call. ${line} Next step: next session ${w.next}, ${by}.` });
+    save();
+    return { ok: true };
+  },
   "POST /api/plan": async (r, b) => {
     const weeks = [4, 8, 12].includes(b.weeks) ? b.weeks : 12;
     state(r.id).roadmap = { ...(await ask("PLAN", `${context(r)}\n\nBuild a ${weeks}-week roadmap.`)), start: todayIso() };
@@ -153,16 +213,20 @@ const routes = {
   },
   "POST /api/prepare": async (r, b) => {
     const s = state(r.id);
-    s.prep = await ask("PREPARE", `${context(r)}\n\nWorker for this session: ${b.worker || r.worker}${b.worker && b.worker !== r.worker ? " (cover)" : ""}.`);
+    s.prep = await ask("PREPARE", `${context(r)}\n\nOPEN NEXT STEPS (start the session from these): ${JSON.stringify(b.open ?? [])}\nWorker for this session: ${b.worker || r.worker}${b.worker && b.worker !== r.worker ? " (cover)" : ""}.`);
     save();
     return s.prep;
   },
   "POST /api/write": async (r, b) => {
-    const s = state(r.id);
+    const s = state(r.id), sess = openSession(s), words = String(b.words || "").trim();
+    if (!words) bad("Add what the resident said, in their words.");
+    if ((b.followUps || []).some((f) => f.status === "dropped" && !String(f.reason || "").trim())) bad("Give the reason for each action you drop.");
     const answers = (b.answers || []).map((a, i) => `Q${i + 1}: ${a.q}\nRESIDENT ANSWER (as typed): ${a.a}`).join("\n");
-    const input = `${context(r)}\n\nSESSION: ${b.duration || "[NOT GIVEN]"}, ${b.how || "in person"}. Worker: ${b.worker || r.worker}.\n${answers}\nWORKER SUMMARY:\n${b.summary || ""}\nPROOF SAVED: ${b.proof || "none"}${b.outcome ? `\nWHAT CHANGED (worker): ${b.outcome}` : ""}${(b.actions || []).length ? `\nACTIONS: ${b.actions.map((a) => `${a.text} (${a.status})`).join("; ")}` : ""}${(b.nextSteps || []).length ? `\nAGREED NEXT STEPS: ${b.nextSteps.map((x) => `${x.text}${x.due ? ` by ${x.due}` : ""}`).join("; ")}` : ""}`;
+    const input = `${context(r)}\n\nSESSION: ${b.duration || "[NOT GIVEN]"}, ${b.how || "in person"}. Worker: ${b.worker || r.worker}.\n${answers}\nWORKER SUMMARY:\n${b.summary || ""}\nSESSION DATE: ${sess.date}\nRISKS WORKED ON (SD-9): ${(b.risks || []).join("; ") || "[NOT GIVEN]"}\nSUPPORT PLAN GOALS WORKED ON: ${(b.goals || []).join("; ") || "[NOT GIVEN]"}\nRESIDENT'S OWN WORDS (quote exactly): "${words}"\nFOLLOW-UP FROM LAST TIME: ${(b.followUps || []).map((f) => `${f.text}: ${f.status}${f.cameOf ? `, ${f.cameOf}` : ""}${f.reason ? ` (dropped: ${f.reason})` : ""}`).join("; ") || "none"}\nPROOF SAVED: ${[b.proof, ...(b.proofNames || [])].filter(Boolean).join("; ") || "none"}${b.outcome ? `\nWHAT CHANGED (worker): ${b.outcome}` : ""}${(b.actions || []).length ? `\nACTIONS: ${b.actions.map((a) => `${a.text} (${a.status})`).join("; ")}` : ""}${(b.nextSteps || []).length ? `\nAGREED NEXT STEPS: ${b.nextSteps.map((x) => `${x.text}${x.due ? ` by ${x.due}` : ""}${x.who ? `, ${x.who}` : ""}`).join("; ")}` : ""}`;
     const note = await ask("WRITE", input);
-    const audit = await ask("AUDIT", `${context(r)}\n\nDRAFT NOTE TO AUDIT:\n${JSON.stringify(note)}\nPROOF SAVED: ${b.proof || "none"}`);
+    // The resident's words are quoted exactly, whatever the draft says.
+    if (!JSON.stringify(note).includes(JSON.stringify(words).slice(1, -1))) note.sections.push({ heading: "What changed", text: `${r.name.split(" ")[0]} said: "${words}"`, source: "resident" });
+    const audit = await ask("AUDIT", `${context(r)}\n\nDRAFT NOTE TO AUDIT:\n${JSON.stringify(note)}\nPROOF SAVED: ${[b.proof, ...(b.proofNames || [])].filter(Boolean).join("; ") || "none"}`);
     s.draft = { note, audit, input: b };
     save();
     return s.draft;
@@ -172,20 +236,25 @@ const routes = {
     if (!s.draft) throw Object.assign(new Error("No draft to approve."), { status: 400 });
     if (s.draft.audit.rag === "RED") throw Object.assign(new Error("A RED note cannot be approved. Fix the listed items first."), { status: 400 });
     if (!b.signedBy) throw Object.assign(new Error("Sign the note before approving."), { status: 400 });
-    const text = s.draft.note.sections.map((x) => `${x.heading}: ${x.text}`).join(" ") + ` Next step: ${s.draft.note.nextStep}`;
-    const today = new Date().toISOString().slice(0, 10);
-    const i = s.draft.input, str = (x) => String(x ?? "").trim().slice(0, 300);
+    const sess = openSession(s), i = s.draft.input, str = (x) => String(x ?? "").trim().slice(0, 300);
+    const nextSteps = (Array.isArray(i.nextSteps) ? i.nextSteps : []).map((x) => ({ text: str(x.text), due: isDate(x.due) ? x.due : "", who: str(x.who) }));
+    const problem = nextStepProblem(nextSteps);
+    if (problem) bad(problem);
+    const text = s.draft.note.sections.map((x) => `${x.heading}: ${x.text}`).join(" ") + ` Next step: ${nextSteps.map((x) => `${x.text}, by ${x.due}, ${x.who}`).join("; ")}.`;
+    const today = todayIso(), files = Array.isArray(i.proofFiles) ? i.proofFiles : [];
+    const noteId = `${r.id}-a${s.notes.length}`;
+    for (const p of s.proofs ?? []) if (!p.noteId && files.includes(p.file)) p.noteId = noteId; // link proof taken during the session
     s.notes.push({
-      date: today, created: today, createdAt: new Date().toISOString(), worker: b.signedBy, contact: i.how || "In person", proof: i.proof || "", text, rag: s.draft.audit.rag, score: s.draft.audit.total, aiAssisted: true,
-      title: str(i.title), start: str(i.start), end: str(i.end), location: str(i.location), interpreter: str(i.interpreter), goal: str(i.goal),
+      date: sess.date, created: today, createdAt: new Date().toISOString(), worker: b.signedBy, contact: i.how || "In person", proof: i.proof || "", text, rag: s.draft.audit.rag, score: s.draft.audit.total, aiAssisted: true,
+      title: str(i.title) || str(i.outcome).slice(0, 70), start: str(i.start), end: str(i.end), location: str(i.location), interpreter: str(i.interpreter), goal: str(i.goal),
       outcomeStatus: i.outcomeStatus === "In progress" ? "In progress" : "Outcome achieved", outcomeText: str(i.outcome),
       actions: (Array.isArray(i.actions) ? i.actions : []).filter((a) => str(a.text)).map((a) => ({ text: str(a.text), status: ["done", "pending", "failed"].includes(a.status) ? a.status : "done", who: str(a.who) || b.signedBy, when: today })),
-      nextSteps: (Array.isArray(i.nextSteps) ? i.nextSteps : []).filter((x) => str(x.text)).map((x) => ({ text: str(x.text), due: /^\d{4}-\d{2}-\d{2}$/.test(x.due) ? x.due : "" })),
+      nextSteps, words: str(i.words), risks: (Array.isArray(i.risks) ? i.risks : []).map(str).filter(Boolean), goals: (Array.isArray(i.goals) ? i.goals : []).map(str).filter(Boolean),
+      followUps: (Array.isArray(i.followUps) ? i.followUps : []).map((f) => ({ text: str(f.text), from: str(f.from), status: ["done", "open", "dropped"].includes(f.status) ? f.status : "open", cameOf: str(f.cameOf), reason: f.status === "dropped" ? str(f.reason) : "" })),
       linked: str(i.linked) ? str(i.linked).split("\n").map((x) => x.trim()).filter(Boolean) : [],
     });
     const crmSummary = s.draft.note.crmSummary;
-    s.draft = null;
-    s.prep = null;
+    s.draft = s.prep = s.session = null;
     save();
     return { ok: true, crmSummary };
   },

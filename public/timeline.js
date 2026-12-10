@@ -11,6 +11,7 @@ const key = (name) => name.split(" ")[0].toLowerCase();
 // shortcut: older notes are linked to a risk by the risk's first word in the text, like the audit; new sessions store it.
 // The note's opening line ("Need: ...") is checked before the rest of the text.
 const riskFor = (r, n) => {
+  if (n.risks?.length) return n.risks[0];
   if (n.goal) return n.goal;
   const ranked = [...r.risks].sort((a, b) => b.score - a.score), head = n.text.split(/[.!?]/)[0].toLowerCase();
   return (ranked.find((k) => head.includes(key(k.name))) ?? ranked.find((k) => n.text.toLowerCase().includes(key(k.name))))?.name || "";
@@ -26,7 +27,8 @@ export function sessions(r) {
     const actions = n.actions ?? [];
     return {
       ...n, type, proofs, hasProof, outcome, actions,
-      risk: riskFor(r, n),
+      risk: riskFor(r, n), risks: n.risks ?? [riskFor(r, n)].filter(Boolean), goals: n.goals ?? [], followUps: n.followUps,
+      writtenAfter: n.created ? days(n.date, n.created.slice(0, 10)) : 0,
       title: n.title || n.text.replace(/^Need:\s*/i, "").split(/[.!?]/)[0].slice(0, 70).replace(/^./, (c) => c.toUpperCase()),
       words: n.text.match(/"[^"]+"|“[^”]+”/g) ?? [],
       nextSteps: n.nextSteps ?? (n.text.match(/Next step:?\s*(.*)$/i)?.[1] ? [{ text: n.text.match(/Next step:?\s*(.*)$/i)[1], due: "" }] : []),
@@ -59,12 +61,40 @@ export function filterRows(rows, f) {
       && (!f.noProof || (!s.hasProof && s.type !== "Missed")) && (!f.from || s.date >= f.from) && (!f.to || s.date <= f.to));
 }
 
-// Open items come from the latest contact: its next steps, and any action still pending.
+// Open items carry forward until a later session marks them done or dropped (with a reason).
+// Older notes without follow-ups simply replace what came before.
 export function openItems(r) {
-  const last = sessions(r).filter((s) => s.type !== "Missed").at(-1);
-  if (!last) return [];
-  return [...last.nextSteps.map((x) => ({ ...x, from: last.date })), ...last.actions.filter((a) => a.status === "pending").map((a) => ({ text: a.text, due: "", from: last.date }))]; // an action's "when" is when it was recorded, not a due date
+  let open = [];
+  for (const s of sessions(r).filter((s) => s.type !== "Missed").sort((a, b) => a.date.localeCompare(b.date))) {
+    if (!s.followUps) open = [];
+    else for (const f of s.followUps) if (f.status !== "open") open = open.filter((x) => !(x.text === f.text && x.from === f.from));
+    open.push(...s.nextSteps.map((x) => ({ ...x, from: s.date })), ...s.actions.filter((a) => a.status === "pending").map((a) => ({ text: a.text, due: "", from: s.date }))); // an action's "when" is when it was recorded, not a due date
+  }
+  return open;
 }
+
+// The normal note can be written for 48 hours after the session started; after that only a LATE ENTRY with a reason.
+export const canWriteNote = (startedAt, now = Date.now()) => now - Date.parse(startedAt) <= 2 * DAY;
+export const daysBetween = days;
+
+// Every note ends with a next step, a date and who does it. Returns what is missing, or "".
+export function nextStepProblem(steps = []) {
+  const filled = steps.filter((x) => String(x.text ?? "").trim() || x.due || String(x.who ?? "").trim());
+  if (!filled.length) return "Add a next step, the date and who will do it.";
+  const bad = filled.find((x) => !String(x.text ?? "").trim() || !/^\d{4}-\d{2}-\d{2}$/.test(x.due ?? "") || !String(x.who ?? "").trim());
+  return bad ? `Next step "${bad.text || "(no text)"}" needs ${[!String(bad.text ?? "").trim() && "what", !/^\d{4}-\d{2}-\d{2}$/.test(bad.due ?? "") && "a date", !String(bad.who ?? "").trim() && "who does it"].filter(Boolean).join(" and ")}.` : "";
+}
+
+// Copied sentences: returns the first sentence of text (4+ words) that already appears in an earlier note, or "".
+const norm = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+const sentencesOf = (t) => String(t ?? "").split(/(?<=[.!?])\s+/).map((x) => [x, norm(x)]).filter(([, n]) => n.split(" ").length >= 4);
+export function repeatedSentence(text, notes) {
+  const seen = new Set(notes.flatMap((n) => sentencesOf(n.text).map(([, x]) => x)));
+  return sentencesOf(text).find(([, x]) => seen.has(x))?.[0] ?? "";
+}
+
+// Support plan goals: from the uploaded SD-11, else from the plan text on file ("1) ... 2) ...").
+export const goalsOf = (r) => (r.goals?.length ? r.goals.map((g) => g.text) : String(r.documents?.plan ?? "").split(/\b\d+\)\s*/).slice(1).map((x) => x.trim().replace(/\.$/, "")).filter(Boolean));
 
 const addMonths = (d, m) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCMonth(x.getUTCMonth() + m); return x.toISOString().slice(0, 10); };
 
@@ -83,9 +113,10 @@ export function alerts(r, today) {
     if (days(today, due) <= 14) out.push({ kind: "Review due", text: `${m}-month review on ${due}` });
     break;
   }
-  const month = list.filter((s) => s.type !== "Missed" && days(s.date, today) <= 30);
-  for (const k of r.risks.filter((k) => k.score >= 5 && !month.some((s) => s.risk === k.name)))
-    out.push({ kind: "Risk not worked on", text: `${k.name} (${k.score}/10): no session on it in the last 30 days` });
+  // A risk scored 5+ needs a session on it at least every 2 weeks.
+  const recent = list.filter((s) => s.type !== "Missed" && days(s.date, today) < 14);
+  if (days(r.moveIn, today) >= 14) for (const k of r.risks.filter((k) => k.score >= 5 && !recent.some((s) => s.risks.includes(k.name))))
+    out.push({ kind: "Risk not worked on", risk: k.name, text: `${k.name} (${k.score}/10): no session on it for 2+ weeks` });
   return out;
 }
 

@@ -252,3 +252,10 @@ body.sheet-open .panel:not([hidden]){display:flex;position:fixed;right:0;top:0;b
   .cta{margin:0 -14px;padding:16px 14px calc(12px + env(safe-area-inset-bottom))}.cta .btn,.cta-inline .btn{width:100%;min-width:0}
   .panel{padding:16px}
 }
+
+/* Joined-up sessions: tap-friendly choices, follow-ups, camera proof, advice */
+.choices{display:flex;flex-wrap:wrap;gap:8px}.choices .check{flex:1 1 140px;padding:10px 12px}
+.follow{display:grid;gap:6px;padding:10px 0;border-top:1px solid var(--line)}.follow:first-of-type{border-top:0}
+.grid.three{grid-template-columns:2fr 1fr 1fr}@media (max-width:600px){.grid.three{grid-template-columns:1fr 1fr}.grid.three>:first-child{grid-column:1/-1}}
+.cam{position:relative;align-self:flex-start}.cam input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.advice summary{cursor:pointer;font-weight:600}.advice blockquote{color:var(--muted)}.advice-list{padding-left:18px;margin:4px 0}
