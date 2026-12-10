@@ -226,3 +226,29 @@ test("short labelled visit facts are not counted as copied", async () => {
   assert.equal(repeatedSentence("Who was there: Robin and Jo Bloggs. Something new today.", [{ text: "Who was there: Robin and Jo Bloggs." }]), "");
   assert.match(repeatedSentence("We looked at the free one-day course together.", [{ text: "We looked at the free one-day course together." }]), /course/);
 });
+
+test("a risk plan more than 12 months old is flagged on the file, for the manager (High) and in the audit", async () => {
+  const { checkFile } = await import("./audit.js");
+  const { itemsFor } = await import("./public/oversight.js");
+  const r = { id: "p1", name: "Pat Test", moveIn: "2025-06-01", worker: "Jo", property: "1 Road", notes: [], proofs: [],
+    risks: [{ name: "Money", score: 6, plan: "2025-11-01" }, { name: "Health", score: 6, plan: "2026-03-01" }] };
+  const a = alerts(r, "2026-12-10").filter((x) => x.kind === "Risk plan out of date");
+  assert.deepEqual(a.map((x) => x.risk), ["Money"]);
+  assert.equal(itemsFor(r, "2026-12-10").find((x) => x.kind === "Risk plan out of date").level, 1);
+  const f = checkFile(r, [], [], { today: "2026-12-10" }).findings.filter((x) => x.code === "oldPlan");
+  assert.equal(f.length, 1);
+  assert.equal(f[0].severity, "High");
+});
+
+test("the same outcome marked achieved 3+ times is flagged as likely recycled, with the dates", async () => {
+  const { recycledOutcomes } = await import("./public/timeline.js");
+  const n = (date, outcomeText, outcomeStatus = "Outcome achieved") => ({ id: date, date, outcomeText, outcomeStatus, text: "x" });
+  const notes = [n("2026-11-02", "Budget sheet completed for the month."), n("2026-11-09", "budget sheet completed for the month"), n("2026-11-16", "Budget sheet completed for this month!"),
+    n("2026-11-23", "Budget sheet completed for the month.", "In progress"), n("2026-11-30", "Registered with the GP")];
+  const g = recycledOutcomes(notes);
+  assert.equal(g.length, 1);
+  assert.deepEqual(g[0].dates, ["2026-11-02", "2026-11-09", "2026-11-16"]);
+  assert.equal(recycledOutcomes(notes.slice(0, 2)).length, 0);
+  const a = alerts({ moveIn: "2026-11-01", notes, risks: [], proofs: [] }, "2026-12-01").find((x) => x.kind === "Likely copied or recycled outcome");
+  assert.match(a.text, /3 times/);
+});

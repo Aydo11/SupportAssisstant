@@ -5,7 +5,7 @@ import { extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash, createHmac, randomUUID, randomBytes } from "node:crypto";
 import { ask, MOCK, analyse } from "./ai.js";
-import { checkFile, ragFor, finalScores, auditPrompt } from "./audit.js";
+import { checkFile, ragFor, finalScores, auditPrompt, scoreNote } from "./audit.js";
 import { redactor } from "./redact.js";
 import { analyseLog } from "./supportlog.js";
 import { tick, dayAudit, trend, ukDay } from "./daily.js";
@@ -20,12 +20,12 @@ import { checkPhoto, currentPhoto, photoRequest } from "./public/photo.js";
 import { deflateSync, crc32 } from "node:zlib";
 import { aiRoutes, NO_RESIDENT } from "./airoutes.js";
 import { checkSort } from "./sort.js";
-import { seedStaff, staffOp, assignOp, teamUnder } from "./public/staff.js";
+import { seedStaff, staffOp, assignOp, teamUnder, keyWorkerOf } from "./public/staff.js";
 import { routeProblem, seer, shapeFor, NOT_YOURS, actionProblem, logOpen, orgOf, canPickUp, ROUTE_ROLES } from "./access.js";
 import { checkHandout } from "./handout.js";
 import { login, newSession, sessionFor, sessionCookie, endSessions, whoOf, gate, setAccount, changePassword, hashPassword } from "./auth.js";
 import { checkElaborate } from "./public/aicore.js";
-import { canWriteNote, nextStepProblem, repeatedSentence, stayFacts, rmsProblems, checkSuggestions, nextPlanned, signProblem, agreedSteps, SESSION_RULES, wordCount, sessionDateProblem, nextSessionDate } from "./public/timeline.js";
+import { canWriteNote, nextStepProblem, repeatedSentence, stayFacts, rmsProblems, CONTACT_DAYS, checkSuggestions, nextPlanned, signProblem, agreedSteps, SESSION_RULES, wordCount, sessionDateProblem, nextSessionDate } from "./public/timeline.js";
 import { checkUpload, prefill, checkRead, checkSave, fileForms, settleRead, MAX_FORMS } from "./intake.js";
 import { migrate, occupancy, checkRoom, propertyFrom, archive, unarchive, roomOf, seedAgents } from "./properties.js";
 import { rollup, factsOf, tenantRow, checkSettings, requestFrom, replyFrom, requestState, DEFAULTS, NO_AGENT, REQUEST_KINDS } from "./governance.js";
@@ -68,7 +68,16 @@ if (MOCK) {
   }
   console.log(`Demo sign-ins (new passwords each start):\n${lines.join("\n")}`);
 }
-for (const r of residents) { const last = store[r.id]?.keyWorkers?.at(-1); if (last) r.worker = last.worker; }
+// One source for the key worker (keyWorkerOf): set at start, on assignment, when staff change and for each new resident.
+const setWorkers = () => residents.forEach((r) => (r.worker = keyWorkerOf(r, store[r.id]?.keyWorkers, store._staff)));
+setWorkers();
+// App settings, set by an admin. contactDays: how often each tenant should be contacted (default weekly).
+// shortcut: one value for everyone; a per-provider value would be picked here from the resident's property.
+store._settings ??= { contactDays: CONTACT_DAYS };
+store._settingsLog ??= [];
+const setContact = () => residents.forEach((r) => (r.contactDays = store._settings.contactDays));
+setContact();
+const offList = (r) => !!r.worker && !store._staff.some((s) => s.name === r.worker);
 // Stable fields for the daily audit: when the session started, when the note was signed and by whom (server time).
 // The resident's signature on the note: a small PNG drawn on screen, or why they did not sign. Needed for in-person sessions.
 const tenantSigOf = (t, how) => {
@@ -107,6 +116,8 @@ const createResident = (b) => {
   db.links[r.id] = p.id;
   saveProps();
   relink(r);
+  r.worker = keyWorkerOf(r, null, store._staff);
+  r.contactDays = store._settings.contactDays;
   residents.push(r);
   added.push(r);
   writeFileSync(ADDED, JSON.stringify(added, null, 2));
@@ -285,7 +296,7 @@ const routes = {
     const opened = residents.find((r) => r.id === url.searchParams.get("open"));
     if (opened && !me.see(opened)) throw Object.assign(new Error(NOT_YOURS), { status: 403 });
     if (opened && logOpen((store._accessLog ??= []), me, opened, `Opened the file (${String(url.searchParams.get("page") ?? "file").slice(0, 30)})`)) save();
-    return residents.filter((r) => me.see(r)).map((r) => shapeFor(me, { ...r, weeksIn: weeksIn(r), ...state(r.id), risks: withPlans(r.risks, state(r.id).riskPlans), photo: photoOut(state(r.id).photoLog), photoLog: undefined, typing: undefined, typingSaved: draftLine(me, state(r.id)), notes: allNotes(r), proofs: allProofs(r), files: formFiles(r) }));
+    return residents.filter((r) => me.see(r)).map((r) => shapeFor(me, { ...r, workerOffList: offList(r), weeksIn: weeksIn(r), ...state(r.id), risks: withPlans(r.risks, state(r.id).riskPlans), photo: photoOut(state(r.id).photoLog), photoLog: undefined, typing: undefined, typingSaved: draftLine(me, state(r.id)), notes: allNotes(r), proofs: allProofs(r), files: formFiles(r) }));
   },
     // An open session's autosaved draft: what was typed, kept for whoever may write the note. Each save is a new version with who and when.
   // Refused once the session is closed (signed, cancelled or late entry), so a draft can never land on a signed note.
@@ -412,11 +423,19 @@ const routes = {
   },
   "POST /api/staff": (_, b, __, who) => {
     if (who.role !== "admin") bad("Only an admin can change staff.");
-    const row = staffOp(store._staff, store._staffLog, b, who.name); save(); return row;
+    const row = staffOp(store._staff, store._staffLog, b, who.name); setWorkers(); save(); return row;
+  },
+  "GET /api/settings": () => store._settings,
+  "POST /api/settings": (_, b, __, me) => {
+    const contactDays = Number(b.contactDays);
+    if (!Number.isInteger(contactDays) || contactDays < 1 || contactDays > 60) bad("Expected contact: give a whole number of days from 1 to 60.");
+    store._settings = { ...store._settings, contactDays };
+    store._settingsLog.push({ contactDays, by: me.name, at: new Date().toISOString() });
+    setContact(); save(); return store._settings;
   },
   "POST /api/assign": (r, b, _, me) => {
     const s = state(r.id), e = assignOp(store._staff, (s.keyWorkers ??= []), b, me, r.worker);
-    r.worker = e.worker; save(); return e;
+    setWorkers(); save(); return e;
   },
   "POST /api/archive": (r, b) => { archive(state(r.id), r, b, todayIso()); save(); return { ok: true }; },
   "POST /api/unarchive": (r, b) => { unarchive(state(r.id), r, propOf(r), current(), b); save(); return { ok: true }; },
@@ -698,7 +717,7 @@ BARRIERS: ${line(b.barriers) || "[NOT GIVEN]"}` : "";
     if (opts.requestDate > todayIso()) bad("The request date cannot be in the future.");
     if (opts.claimFrom > opts.claimTo) bad("The claim period starts after it ends.");
     const s = state(r.id), notes = allNotes(r), others = residents.filter((x) => x !== r);
-    const full = { ...r, proofs: allProofs(r), assessments: s.assessments, baseline: s.baseline };
+    const full = { ...r, risks: withPlans(r.risks, s.riskPlans), proofs: allProofs(r), assessments: s.assessments, baseline: s.baseline }; // plans added on the Actions tab count
     const checks = checkFile(full, notes, others.map((x) => ({ name: x.name, notes: allNotes(x) })), opts);
     const { text, leftOut } = auditPrompt(full, notes, checks, opts);
     const red = redactor(r.name, others.map((x) => x.name));
@@ -849,7 +868,9 @@ const auditDraft = async (r, d) => {
   const audit = await ask("AUDIT", `${context(r)}\n\nDRAFT NOTE TO AUDIT:\n${JSON.stringify(d.note)}\nPROOF SAVED: ${[d.input.proof, ...(d.input.proofNames || [])].filter(Boolean).join("; ") || "none"}`);
   // How much the worker wrote, and how much after Elaborate, so an auditor can see both.
   audit.wordCounts = wordCounts(d.input, d.note);
-  if (d.rmsProblems?.length) { audit.rag = "RED"; audit.fixBeforeApproval.push(...d.rmsProblems); }
+  // Rule checks cap the AI's scores (scoreNote): no proof, no resident's words, [NOT GIVEN] parts, no next step. Any RMS-text problem makes it RED.
+  const i = d.input;
+  Object.assign(audit, scoreNote(audit, d.note.sections.map((x) => `${x.heading}: ${x.text}`).join("\n"), { words: String(i.words || "").trim(), proof: [i.proof, ...(i.proofNames || [])].filter(Boolean).join("; "), steps: [...(i.nextSteps || []), ...(d.suggested || [])] }, d.rmsProblems ?? []));
   return (d.audit = audit);
 };
 const applyEdit = routes["POST /api/edit/apply"];
@@ -945,7 +966,7 @@ createServer(async (req, res) => {
       if (pickUp && store[resident.id]?.session && store[resident.id].session.worker !== me.name) return send(409, { error: `${store[resident.id].session.worker} already has a session open with ${resident.name}.` });
       if (resident && !pickUp && !me.see(resident)) return send(403, { error: NOT_YOURS });
       if (resident) opened(resident, `Used ${url.pathname.replace("/api/", "")}`);
-      if (req.method === "POST" && !resident && !["/api/residents", "/api/properties", "/api/intake/read", "/api/sort", "/api/intake/save", "/api/day/run", "/api/worker/signoff", "/api/staff-photo", "/api/staff", "/api/login", "/api/logout", "/api/password", "/api/account", "/api/rsl/settings", "/api/form-sets", "/api/rsl/request", "/api/rsl/reply"].includes(url.pathname) && !NO_RESIDENT.has(url.pathname)) return send(404, { error: "Unknown resident" });
+      if (req.method === "POST" && !resident && !["/api/residents", "/api/properties", "/api/intake/read", "/api/sort", "/api/intake/save", "/api/day/run", "/api/worker/signoff", "/api/staff-photo", "/api/staff", "/api/settings", "/api/login", "/api/logout", "/api/password", "/api/account", "/api/rsl/settings", "/api/form-sets", "/api/rsl/request", "/api/rsl/reply"].includes(url.pathname) && !NO_RESIDENT.has(url.pathname)) return send(404, { error: "Unknown resident" });
       if (req.method === "POST" && resident && isArchived(resident) && !OPEN_WHEN_ARCHIVED.has(url.pathname)) return send(409, { error: `${resident.name} moved out on ${new Date(store[resident.id].archived.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}. Their file is read-only.` });
       return send(200, await handler(resident, body, url, me, res));
     }

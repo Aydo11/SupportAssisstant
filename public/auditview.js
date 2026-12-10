@@ -1,3 +1,4 @@
+import { workerLabel } from "./staff.js";
 // Support Audit page (whole file, printable). h: helpers from app.js { app, api, load, find, esc, nice, back, busy, fail }.
 const AREAS = { riskAssessed: "Risk assessed", personCentred: "Person-centred", supportDelivered: "Support delivered", outcomeBased: "Outcome-based", honestRecords: "Honest records" };
 const FLAGS = { VAGUE_NOTES: "Vague notes", NO_OUTCOMES: "No outcomes", COPY_PASTE: "Copy-paste", RISK_NOT_IN_ASSESSMENT: "Risk not in assessment", MISSED_DISCLOSURE: "Missed disclosure", RISK_SCORE_MISMATCH: "Risk score mismatch", RECORDS_CONFLICT: "Records conflict" };
@@ -6,6 +7,18 @@ const DOC = { OK: "GREEN", Issues: "AMBER", Unreliable: "RED", Missing: "RED", C
 const STATUS = { Linked: "GREEN", Partly: "AMBER", GAP: "RED" };
 const RATING = { MAJOR: "RED", HIGH: "AMBER", MEDIUM: "soft", OK: "GREEN" };
 const DAY = 864e5;
+const SEV_ORDER = { Critical: 0, High: 1, Medium: 2 };
+
+// Why an audit is RED or AMBER, in one line for the Audits list. GREEN needs no reason.
+export function auditReason(a) {
+  if (!a || a.rag === "GREEN") return "";
+  const low = (t) => t.charAt(0).toLowerCase() + t.slice(1), red = [a.autoRed].flat().filter(Boolean);
+  if (a.rag === "RED" && red.length) return `Auto RED: ${low(red[0])}${red.length > 1 ? ` (and ${red.length - 1} more)` : ""}`;
+  const top = [...(a.findings ?? [])].filter((f) => f.severity !== "Medium").sort((x, y) => SEV_ORDER[x.severity] - SEV_ORDER[y.severity])[0];
+  const [k, v] = Object.entries(a.scores ?? {}).map(([k, v]) => [k, typeof v === "number" ? v : v?.score ?? 0]).sort((x, y) => x[1] - y[1])[0] ?? [];
+  const why = top ? `${top.severity}: ${low(top.title)}` : k ? `lowest area ${AREAS[k]} ${v}/4` : "";
+  return a.rag === "RED" ? `Score under 10${why ? `; ${why}` : ""}` : why ? `Top reason: ${why}` : "";
+}
 
 const CSS = `
 .audit .sev{display:flex;flex-direction:column;gap:10px}
@@ -65,7 +78,7 @@ export async function audit(id, h) {
 
   const ai = a.ai ?? {};
   const actions = ["worker", "manager"].flatMap((who) => (ai.actions ?? []).filter((x) => x.who === who).sort((x, y) => x.due.localeCompare(y.due)));
-  const title = `${r.name} - ${a.worker} - Support Audit - ${a.rag} - ${a.today}`;
+  const title = `${r.name} - ${r.worker || "No key worker"} - Support Audit - ${a.rag} - ${a.today}`;
   const sign = (who) => `<div class="sign box"><div class="label">${who}</div><div>Name</div><div>Signature</div><div>Date</div></div>`;
 
   // Timeline: move-in to due date, with the claim period shaded and markers for the request and today.
@@ -105,7 +118,7 @@ export async function audit(id, h) {
   ${a.aiError ? `<div class="alert">The AI review could not run (${esc(a.aiError)}). This report is from the rule checks only; the scores are estimated from the findings.</div>` : ""}
 
   <div class="card banner ${a.rag}"><div class="row between"><div><div class="label">Support audit · ${esc(nice(a.today))}</div><h1>${esc(r.name)}</h1>
-      <div class="muted">${esc(r.room)} · worker ${esc(a.worker || "none assigned")} · moved in ${esc(nice(a.moveIn))}</div>
+      <div class="muted">${esc(r.room)} · key worker ${esc(workerLabel(r))} · moved in ${esc(nice(a.moveIn))}</div>
       <div class="muted">Records requested ${a.requestedBy ? `by ${esc(a.requestedBy)} ` : ""}${a.requestDate ? `on ${esc(nice(a.requestDate))}` : "(no request date given)"}</div></div>
     <div class="row"><div class="big">${a.total}<span class="muted">/20</span></div>${pill(a.rag, a.rag)}${pill(RATING[a.rating], `Rating: ${a.rating}`)}</div></div>
     ${a.autoRed.length ? `<div class="alert">Automatic RED: ${a.autoRed.map(esc).join(" · ")}</div>` : ""}

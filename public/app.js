@@ -2,7 +2,7 @@
 import { actionState } from "/todo.js";
 import { battery, quarters } from "/plan.js";
 import { renderJourney, journeyScale, stopsFor, EDIT_LABEL } from "/journey.js";
-import { PRESENTED, complianceChecklist, complianceGap, sessions, timeline, filterRows, alerts, openItems, workerStats, groupFor, OUTCOMES, canWriteNote, nextStepProblem, goalsOf, daysBetween, signProblem, agreedSteps, TIMING, writtenLabel, pastReminder, SESSION_RULES, wordCount, sessionDateProblem, nextSessionDate, addDays, dayWords, roundTo5, prefTimes, calendarFlags, whenWords, endTime, sinceContact, notSeenForAWeek, contactCounts } from "/timeline.js";
+import { PRESENTED, complianceChecklist, complianceGap, sessions, timeline, filterRows, alerts, openItems, workerStats, groupFor, OUTCOMES, canWriteNote, nextStepProblem, goalsOf, daysBetween, signProblem, agreedSteps, TIMING, writtenLabel, pastReminder, SESSION_RULES, wordCount, sessionDateProblem, nextSessionDate, addDays, dayWords, roundTo5, prefTimes, calendarFlags, whenWords, endTime, sinceContact, notSeenForAWeek, contactCounts, contactLate, contactEvery } from "/timeline.js";
 import { dateField, timeField, lengthField, wirePickers } from "/datepick.js";
 import { CSV_COLUMNS } from "/exportlog.js";
 import { renderShell, icon, user, setUser, ROLES, canAdd, theme, setTheme, avatar, photoUrl, setStaffPhotos, staffPhotoUrl, canOpenPage } from "/shell.js";
@@ -10,15 +10,16 @@ import { photoPicker } from "/photoui.js";
 import { proofLine, proofForm, proofWire, readFile, fileBrowser } from "/files.js";
 import { sortDrop } from "/sortdrop.js";
 import { staffPage } from "/staffview.js";
+import { workerLabel } from "/staff.js";
 import { headHtml, wireHead, mapHtml, wireMap, sessionList, todoView, todoCount, exportMenuHtml, wireExports, exportCard, exportOne, printDoc } from "/actions.js";
-import { audit as auditPage } from "/auditview.js";
+import { audit as auditPage, auditReason } from "/auditview.js";
 import { supportLog } from "/logview.js";
 import { dayAuditPage, daySummary, todayCard } from "/dayview.js";
 import { workersPage, workerPage } from "/workerview.js";
 import { liveFlags, noteFlags, visitFlags, flagRollup, diff } from "/flags.js";
 import { fixList } from "/fixlist.js";
 import { post } from "/aiui.js";
-import { oversight, wireOversight } from "/oversight.js";
+import { oversight, wireOversight, itemsFor, itemRow } from "/oversight.js";
 import { governancePage, rslRequestsCard } from "/rslview.js";
 import { askResident } from "/search.js";
 import { digestPage, aiLogPage, accessLogPage } from "/digest.js";
@@ -174,15 +175,15 @@ const closedProps = new Set(JSON.parse(localStorage.getItem("dirClosed") || "[]"
 const resRow = (f) => {
   const { r, since, next } = f;
   return `<a class="res" href="#/residents/${r.id}">${avatar(r, "sm").replace(/ alt="[^"]*"/, ' alt=""').replace("<span class", '<span aria-hidden="true" class')}
-    <span class="res-main"><b class="res-name">${esc(r.name)}</b><span class="muted">${esc(r.room.split(",")[0])} · ${esc(r.worker)}</span></span>
-    <span class="res-when${since === null || since > 7 ? " bad" : ""}"><span class="sr">Last contact: </span>${when(since)}</span>
+    <span class="res-main"><b class="res-name">${esc(r.name)}</b><span class="muted">${esc(r.room.split(",")[0])} · ${esc(workerLabel(r))}</span></span>
+    <span class="res-when${contactLate(r, since) ? " bad" : ""}"><span class="sr">Last contact: </span>${when(since)}</span>
     <span class="res-rag">${r.audit ? `<span class="pill ${r.audit.rag}" title="Audit ${r.audit.total} out of 20">${RAG_WORD[r.audit.rag]} ${r.audit.total}/20</span>` : `<span class="pill soft">Not audited</span>`}</span>
     <span class="res-next${next.warn ? " warn-text" : ""}"><span class="sr">Next: </span>${esc(next.text)}${next.due ? ` · ${esc(short(next.due))}` : ""}</span></a>`;
 };
 const COLS = `<div class="res res-cols" aria-hidden="true"><span></span><span>Resident</span><span>Last contact</span><span>Audit</span><span>Next</span></div>`;
 
 const archRow = (r) => `<a class="res res-arch" href="#/residents/${r.id}"><span class="avatar sm" aria-hidden="true">${esc(initials(r.name).slice(0, 2))}</span>
-    <span class="res-main"><b class="res-name">${esc(r.name)}</b><span class="muted">${esc(r.room.split(",")[0])} · ${esc(r.worker)}</span></span>
+    <span class="res-main"><b class="res-name">${esc(r.name)}</b><span class="muted">${esc(r.room.split(",")[0])} · ${esc(workerLabel(r))}</span></span>
     <span class="res-when">Moved out ${esc(short(r.archived.date))}</span><span class="res-rag"><span class="pill soft">Archived</span></span>
     <span class="res-next">${esc(REASONS[r.archived.reason] ?? "")}${r.archived.note ? `: ${esc(r.archived.note)}` : ""}</span></a>`;
 
@@ -315,7 +316,7 @@ const batt = (score) => { const b = battery(score); return `<span class="batt b$
 function flags(r) {
   const out = [], since = sinceContact(r, isoToday()), q = quarters(r.moveIn, isoToday()).at(-1), toReview = Math.ceil((Date.parse(q.end) - Date.now()) / 864e5);
   if (since === null) out.push("No contact recorded yet.");
-  else if (since > 7) out.push(`No contact recorded for ${since} days.`);
+  else if (contactLate(r, since)) out.push(`No contact recorded for ${since} days (expected every ${contactEvery(r)}).`);
   for (const k of r.risks.filter((k) => k.score >= 5 && !k.plan)) out.push(`${k.name} is scored ${k.score} with no risk management plan.`);
   if (toReview <= 14) out.push(`Quarter ${q.q} review due ${nice(q.end)}: review the forms with ${first(r)} and upload the new ${lc(formLabel("risk", r.formSet))} and ${lc(formLabel("plan", r.formSet))}.`);
   return out;
@@ -514,7 +515,7 @@ async function evidence(id) {
   const qs = quarters(r.moveIn, today).map((q) => ({ ...q, ...contactCounts(r, q.start, q.end) }));
   const won = list.filter((s) => s.outcome === "Outcome achieved");
   app.innerHTML = `<div class="row between no-print"><a class="back" href="#/residents/${id}/sessions">${icon("back", 20)} ${esc(r.name)}: sessions</a><button class="btn" id="pdf">Save as PDF</button></div>
-  <div class="card"><div class="label">Evidence pack · ${esc(nice(today))}</div><h1>${esc(r.name)}</h1><div class="muted">${esc(r.room)} · key worker ${esc(r.worker)} · moved in ${esc(nice(r.moveIn))}${r.archived ? ` · moved out ${esc(nice(r.archived.date))}` : ""} · fictional prototype data</div>
+  <div class="card"><div class="label">Evidence pack · ${esc(nice(today))}</div><h1>${esc(r.name)}</h1><div class="muted">${esc(r.room)} · key worker ${esc(workerLabel(r))} · moved in ${esc(nice(r.moveIn))}${r.archived ? ` · moved out ${esc(nice(r.archived.date))}` : ""} · fictional prototype data</div>
     <table class="tbl"><tr><th>Quarter</th><th>Dates</th><th>Meetings</th><th>Calls</th><th>Missed</th></tr>${qs.map((q) => `<tr><td>Q${q.q}</td><td>${esc(nice(q.start))} to ${esc(nice(q.end))}</td><td>${q.meet}</td><td>${q.calls}</td><td>${q.missed}</td></tr>`).join("")}</table></div>
   <div class="card"><h2>Outcomes achieved (${won.length})</h2>${won.map((s) => `<div>• ${esc(nice(s.date))}: ${esc(s.outcomeText || s.title)} <span class="muted">(${s.proofs.length ? s.proofs.map((p) => esc(p.name)).join(", ") : esc(s.proof || "proof noted")})</span></div>`).join("") || `<div class="muted">None with proof yet.</div>`}</div>
   <div class="card"><h2>All sessions</h2>${list.map((s) => `<div class="ev"><div class="row between"><b>${esc(nice(s.date))} · ${esc(s.title)}</b>${outPill(s.outcome)}</div><div class="muted">${esc(s.type)} · ${esc(s.worker)}${s.risk ? ` · ${esc(s.risk)}` : ""}${s.late ? " · written late" : ""}</div><div>${esc(s.text)}</div>
@@ -554,7 +555,7 @@ function renderPanel(r) {
   panel.innerHTML = `<div class="row between"><h2>Profile</h2><button class="icon-btn" id="panel-close" aria-label="Close profile panel" data-tip="Close">${icon("close", 20)}</button></div>
     <div id="pp-slot">${avatar(r, "xxl")}</div>
     ${flagCard(r)}
-    <dl class="dl"><dt>Age</dt><dd>${r.age}</dd><dt>Room</dt><dd>${esc(r.room)}</dd><dt>Moved in</dt><dd>${esc(nice(r.moveIn))}${r.archived ? "" : ` (week ${r.weeksIn})`}</dd><dt>Key worker</dt><dd>${esc(r.worker)}</dd>
+    <dl class="dl"><dt>Age</dt><dd>${r.age}</dd><dt>Room</dt><dd>${esc(r.room)}</dd><dt>Moved in</dt><dd>${esc(nice(r.moveIn))}${r.archived ? "" : ` (week ${r.weeksIn})`}</dd><dt>Key worker</dt><dd>${esc(workerLabel(r))}</dd>
       <dt>Referral</dt><dd>${esc(r.tenancy?.referral ?? "Not on file")}</dd><dt>Licence</dt><dd>${r.tenancy?.licenceSigned ? esc(nice(r.tenancy.licenceSigned)) : "<b>Not on file</b>"}</dd>
       <dt>HB claim</dt><dd>${r.hbClaim ? `${esc(r.hbClaim.name)}, from ${esc(nice(r.hbClaim.from))}` : "<b>Not on file</b>"}</dd><dt>Prefers</dt><dd>${esc(r.preferences)}</dd></dl>
     <div class="label">Top risks (${esc(codeOr("risk", r))})</div>${[...r.risks].sort((a, b) => b.score - a.score).slice(0, 4).map((k) => `<div><div class="row between"><span>${esc(k.name)}${k.original ? ` <span class="muted">(form: ${esc(k.original)})</span>` : ""}</span><b>${k.score}/10</b></div><div class="meter ${level(k.score)}"><div style="width:${k.score * 10}%"></div></div>
@@ -705,7 +706,7 @@ function handoverCard(r, p) {
   const watch = [...(r.flags ?? []).filter((f) => f.status === "open" && f.type === "safeguarding").map((f) => ({ text: `Safeguarding: ${f.reason}`, noteId: f.noteId !== "draft" && f.noteId })),
     ...alerts(r, today).filter((x) => x.kind === "Risk not worked on").map((x) => ({ text: x.text }))];
   const open = openItems(r);
-  return `<div class="card handover"><div class="row between"><h2>Handover</h2><span class="muted">Key worker ${esc(r.worker)}</span></div>
+  return `<div class="card handover"><div class="row between"><h2>Handover</h2><span class="muted">Key worker ${esc(workerLabel(r))}</span></div>
     <div class="label">Where things are</div><div>Week ${Math.floor(daysBetween(r.moveIn, today) / 7) + 1} since moving in${stop ? ` · plan: ${esc(stop.title)}` : ""}</div>
     <div class="chips">${top.map((k) => `<span class="pill soft">${esc(k.name)} ${k.score}/10</span>`).join("")}</div>
     <div class="label">Last session</div>${last ? `<div>${esc(nice(last.date))}, ${esc(last.worker)}: ${esc(last.title)}${src(last.id)}</div>${last.words.length ? `<blockquote>${esc(last.words[0])}</blockquote>` : ""}${a ? `<div class="muted">AI analysis (check this): ${esc(a.nextFocus)}</div>` : ""}` : `<div class="muted">No sessions yet.</div>`}
@@ -1254,7 +1255,7 @@ async function dashboard() {
   const stat = (label, value, sub = "") => `<div class="card stat"><div class="muted">${label}</div><div class="big">${value}</div>${sub ? `<div class="muted">${esc(sub)}</div>` : ""}</div>`;
   app.innerHTML = `<div class="row between"><h1>Dashboard</h1>${addBtn()}</div>
   <div class="grid stats">${stat("Properties", properties.length)}${stat("Residents", d.residents)}${stat("Notes on file", d.notes)}${stat("No roadmap yet", d.noRoadmap.length)}${stat("Files audited RED", red)}</div>
-  <div class="card"><div class="row between"><h2>Properties</h2><div class="row">${canAdd() ? `<a href="#/property/new">Add property</a>` : ""}<a href="#/residents">See all residents</a></div></div><div class="scroll"><table class="tbl num"><tr><th>Property</th><th>Rooms</th><th>Free rooms</th><th>No contact for over 7 days</th><th>No roadmap</th><th>Audited RED</th></tr>
+  <div class="card"><div class="row between"><h2>Properties</h2><div class="row">${canAdd() ? `<a href="#/property/new">Add property</a>` : ""}<a href="#/residents">See all residents</a></div></div><div class="scroll"><table class="tbl num"><tr><th>Property</th><th>Rooms</th><th>Free rooms</th><th>Contact overdue</th><th>No roadmap</th><th>Audited RED</th></tr>
     ${[...properties].sort((a, b) => a.name.localeCompare(b.name)).map((p) => {
       const list = residents.filter((r) => r.property === p.name), n = (f) => list.filter(f).length, show = (x) => (x ? `<b class="bad">${x}</b>` : "0");
       return `<tr><td><a href="#/property/${esc(p.id)}">${esc(p.name)}</a></td><td>${occ(p)}</td><td class="text">${p.free.length ? esc(p.free.join(", ")) : "Full"}</td><td>${show(n((r) => notSeenForAWeek(r, today)))}</td><td>${show(n((r) => !r.roadmap))}</td><td>${show(n((r) => r.audit?.rag === "RED"))}</td></tr>`;
@@ -1293,7 +1294,10 @@ async function todayPage() {
   const tasks = residents.flatMap((r) => actionState(r).filter((a) => a.source === "audit" && a.status === "open" && a.owner === u.name).map((a) => ({ r, a }))).sort((x, y) => (x.a.due || "9").localeCompare(y.a.due || "9"));
   const taskCard = tasks.length ? `<section class="card warn"><h2>Your audit tasks <span class="count">${tasks.length}</span></h2><div class="muted">Set by your manager from an audit. Open each one, do it, then press Mark done and say what you did.</div>
     <ul class="todo-list">${tasks.map(({ r, a }) => `<li class="todo-item${a.due && a.due < today ? " overdue" : ""}"><div class="todo-main"><b><a href="#/residents/${r.id}/actions">${esc(r.name)}: ${esc(a.text)}</a></b><div class="todo-meta">${a.due ? `${a.due < today ? `<span class="pill RED">Overdue</span> ` : ""}Due ${esc(nice(a.due))}` : "No due date"} · set by ${esc(a.by)}${a.message ? ` · “${esc(a.message)}”` : ""}${a.history.some((h) => h.status === "open") ? ` · <b class="warn-text">Sent back: ${esc(a.history.findLast((h) => h.status === "open").reason)}</b>` : ""}</div></div></li>`).join("")}</ul></section>` : "";
+  // Urgent items on the worker's own residents (the same list their manager sees on the dashboard).
+  const urgent = mine.flatMap((r) => itemsFor(r, today)).filter((x) => x.level === 0);
   app.innerHTML = `<div><h1>Today</h1><div class="muted">${esc(nice(today))}${u.role === "worker" ? ` · ${esc(u.name)}'s residents` : ""}</div></div>
+  ${urgent.length ? `<section class="card ov"><h2>Needs your attention <span class="count">${urgent.length}</span></h2><div class="ov-list">${urgent.map(itemRow).join("")}</div></section>` : ""}
   ${taskCard}
   ${open.length ? `<h2>Drafts in progress <span class="count">${open.length}</span></h2>${open.map((r) => draftCard(r).replace("<b>", `<b>${esc(r.name)}: `)).join("")}` : ""}
   <h2>Due today <span class="count">${due.length}</span></h2>${due.map(card).join("") || `<div class="card empty"><div class="muted">Nobody's weekly visit falls due today.</div></div>`}
@@ -1333,6 +1337,15 @@ async function settingsPage() {
   app.querySelector("#sign-out").onclick = signOut;
   app.querySelector("#pw-change").onclick = () => passwordPage(app);
   formCodesCard(app.querySelector("#form-codes"), { api, toast, user });
+  if (u.role !== "admin") return;
+  // Admin only: how often every tenant should be contacted. Gaps longer than this are flagged; twice as long is urgent.
+  const set = await api("/api/settings");
+  app.insertAdjacentHTML("beforeend", `<form class="card" id="contact-set"><h2>Expected contact</h2><div class="muted">How often each tenant should be seen or spoken to. A longer gap is flagged; twice as long is urgent.</div>
+    <label for="c-days">Every (days)</label><div class="row"><input id="c-days" type="number" min="1" max="60" step="1" required value="${set.contactDays}" style="max-width:8em"><button class="btn">Save</button></div></form>`);
+  app.querySelector("#contact-set").onsubmit = async (e) => {
+    e.preventDefault();
+    try { await api("/api/settings", { contactDays: Number(app.querySelector("#c-days").value) }); await load(); toast("Saved"); } catch (err) { fail(err); }
+  };
 }
 
 // ---------- Files: Drive-style browser across all residents (see files.js) ----------
@@ -1349,7 +1362,7 @@ async function auditsPage() {
   const n = (k) => residents.filter((r) => (r.audit?.rag ?? "none") === k).length;
   app.innerHTML = `<div class="row between"><h1>Audits</h1><div class="row"><a class="btn" href="#/dayaudit">Today's audit</a><a class="btn ghost" href="#/workers">Workers</a><a class="btn ghost" href="#/supportlog">Analyse support log</a></div></div><div class="chips"><span class="pill soft">Not audited ${n("none")}</span>${rag("RED", ` ${n("RED")}`)}${rag("AMBER", ` ${n("AMBER")}`)}${rag("GREEN", ` ${n("GREEN")}`)}</div><div class="muted">Not yet audited first, then RED, AMBER, GREEN.</div>
   <div class="card"><div class="scroll"><table class="tbl"><tr><th>Resident</th><th>Worker</th><th>Result</th><th>Date</th><th></th></tr>
-  ${list.map((r) => `<tr><td><a href="#/residents/${r.id}/audit">${esc(r.name)}</a></td><td>${esc(r.worker)}</td><td>${r.audit ? rag(r.audit.rag, ` ${r.audit.total}/20`) : `<span class="pill soft">Not audited</span>`}</td><td>${r.audit ? esc(nice(r.audit.today)) : "–"}</td><td><a href="#/audit/${r.id}">${r.audit ? "Open" : "Run audit"}</a></td></tr>`).join("")}</table></div></div>`;
+  ${list.map((r) => `<tr><td><a href="#/residents/${r.id}/audit">${esc(r.name)}</a></td><td>${esc(workerLabel(r))}</td><td>${r.audit ? `${rag(r.audit.rag, ` ${r.audit.total}/20`)}${auditReason(r.audit) ? `<div class="muted">${esc(auditReason(r.audit))}</div>` : ""}` : `<span class="pill soft">Not audited</span>`}</td><td>${r.audit ? esc(nice(r.audit.today)) : "–"}</td><td><a href="#/audit/${r.id}">${r.audit ? "Open" : "Run audit"}</a></td></tr>`).join("")}</table></div></div>`;
 }
 
 // ---------- Welfare call: three taps, one short personal line, checked against earlier notes ----------

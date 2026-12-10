@@ -31,3 +31,30 @@ test("oversight: managers see it, workers and the RSL do not; names are escaped"
   const html = oversight([r], "2026-12-10", "manager");
   assert.match(html, /Needs your attention/); assert.match(html, /&lt;b&gt;X&lt;\/b&gt;/); assert.match(html, /Worker audit/);
 });
+
+test("itemsFor: a risk scored 5+ with no plan is Urgent; with a plan, or under 5, it is not", () => {
+  const r = { ...base, risks: [{ name: "Money", score: 7, plan: null }, { name: "Mental health", score: 6, plan: "2026-11-05" }, { name: "Isolation", score: 4, plan: null }] };
+  const noPlan = itemsFor(r, "2026-12-10").filter((x) => x.kind === "No risk plan");
+  assert.equal(noPlan.length, 1);
+  assert.equal(noPlan[0].level, 0);
+  assert.match(noPlan[0].text, /Money scored 7\/10/);
+  assert.equal(noPlan[0].href, "#/residents/t1/actions");
+});
+
+test("contact gaps follow the expected-contact setting: late over N days, urgent over 2N", () => {
+  const fortnightly = { ...base, contactDays: 14 }; // last contact 2026-12-08
+  assert.ok(!itemsFor(fortnightly, "2026-12-18").some((x) => x.kind === "No contact")); // 10 days: fine
+  assert.equal(itemsFor(fortnightly, "2026-12-25").find((x) => x.kind === "No contact").level, 1); // 17 days
+  assert.equal(itemsFor(fortnightly, "2027-01-06").find((x) => x.kind === "No contact").level, 0); // 29 days
+  assert.equal(itemsFor(base, "2026-12-23").find((x) => x.kind === "No contact").level, 0); // weekly default: 15 days is urgent
+});
+
+test("itemsFor: the same flag on several notes shows once per resident, with a count and the dates", () => {
+  const flag = (noteId, reason) => ({ status: "open", type: "compliance", noteId, reason, at: "2026-12-10T10:00:00Z" });
+  const r = { ...base, notes: [{ id: "t1-a0", date: "2026-12-01", text: "Met", proof: "x" }, { id: "t1-a1", date: "2026-12-04", text: "Met", proof: "x" }, { id: "t1-a2", date: "2026-12-08", text: "Met", proof: "x" }],
+    flags: ["t1-a0", "t1-a1", "t1-a2"].flatMap((id) => [flag(id, "Same wording as an earlier note."), flag(id, "Money is not mentioned.")]) };
+  const items = itemsFor(r, "2026-12-10").filter((x) => x.kind === "Compliance flag");
+  assert.equal(items.length, 2);
+  assert.match(items[0].text, /3 times: 2026-12-01, 2026-12-04, 2026-12-08/);
+  assert.equal(items[0].href, "#/visit/t1/t1-a2");
+});

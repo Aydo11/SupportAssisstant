@@ -1,6 +1,6 @@
 // AI-first helpers that are plain code: pattern flags, quote and fact guards, role scope, search filters, the weekly digest.
 // Shared by the browser and the server, and tested with node --test. Pure functions only.
-import { sessions, alerts } from "./timeline.js";
+import { sessions, alerts, contactLate } from "./timeline.js";
 
 const DAY = 864e5;
 const days = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / DAY);
@@ -162,7 +162,7 @@ export function digest(data, today) {
       if (a.kind === "Action overdue") out.gaps.push(row(r, `Overdue: ${a.text}`));
       if (a.kind === "Review due") out.reviews.push(row(r, `Coming up: ${a.text}`));
     }
-    if (!last || days(last, today) > 7) out.gaps.push(row(r, last ? `No contact for ${days(last, today)} days.` : "No contact recorded yet."));
+    if (contactLate(r, last ? days(last, today) : null)) out.gaps.push(row(r, last ? `No contact for ${days(last, today)} days.` : "No contact recorded yet."));
     // A review is overdue when its date has passed and no forms were uploaded within a month before it or since.
     for (let m = 3; addMonths(r.moveIn, m) <= today; m += 3) {
       const due = addMonths(r.moveIn, m);

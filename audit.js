@@ -2,6 +2,7 @@
 import { sessions } from "./public/timeline.js";
 import { quarters, addMonths } from "./public/plan.js";
 import { formLabel } from "./public/formtypes.js";
+import { planOverdue, recycledOutcomes } from "./public/timeline.js";
 
 // Every threshold in one place.
 export const SETTINGS = {
@@ -32,7 +33,7 @@ export const RULES = {
   noRecords: ["Critical", "supportDelivered"], aiLink: ["Critical", "honestRecords"], password: ["Critical", "honestRecords"],
   noRA: ["High", "riskAssessed"], undatedRA: ["High", "riskAssessed"], lateRA: ["High", "riskAssessed"], reviewOverdue: ["High", "riskAssessed"], notRedone: ["High", "riskAssessed"],
   blankScores: ["High", "riskAssessed"], late: ["High", "honestRecords"], batch: ["High", "honestRecords"], noInPerson: ["High", "supportDelivered"],
-  disclosure: ["High", "riskAssessed"], future: ["High", "honestRecords"], noPlan: ["High", "riskAssessed"],
+  disclosure: ["High", "riskAssessed"], future: ["High", "honestRecords"], noPlan: ["High", "riskAssessed"], oldPlan: ["High", "riskAssessed"], recycled: ["High", "outcomeBased"],
   sharedLogin: ["Medium", "honestRecords"], manyWriters: ["Medium", "personCentred"], noWorker: ["Medium", "supportDelivered"],
   outOfOrder: ["Medium", "honestRecords"], noAuthor: ["Medium", "honestRecords"], oneLiner: ["Medium", "personCentred"],
   short: ["Medium", "outcomeBased"], tenancy: ["Medium", "honestRecords"], riskJump: ["Medium", "riskAssessed"], idInProofs: ["Medium", "honestRecords"],
@@ -41,7 +42,7 @@ export const AREAS = { riskAssessed: "Risk assessed", personCentred: "Person-cen
 const ORDER = { Critical: 0, High: 1, Medium: 2 };
 // Where to look for findings that do not come from one note, so every finding names its evidence.
 // Rules check the form TYPE; the label names it in the resident's provider's own code, e.g. "Risk assessment (WR-4)".
-const RA = ["noRA", "undatedRA", "lateRA", "notRedone", "reviewOverdue", "blankScores", "noPlan", "riskJump"];
+const RA = ["noRA", "undatedRA", "lateRA", "notRedone", "reviewOverdue", "blankScores", "noPlan", "oldPlan", "riskJump"];
 const DOC_SOURCE = {
   assessmentAfterRequest: "Uploaded risk assessments", noRecords: "Session notes (none in that period)", noInPerson: "Session notes: contact type of each one in that period",
   manyWriters: "Author of each note", noWorker: "Resident profile" };
@@ -163,6 +164,11 @@ export function checkFile(r, notes, others, opts = {}) {
   for (const n of notes) if (n.date > today || wrote(n) > today) add("future", "Note dated in the future", `A note is dated ${fmt(n.date)} (written ${fmt(wrote(n))}); today is ${fmt(today)}.`, n);
   for (const k of (r.risks ?? []).filter((k) => k.score >= C.highRisk && !k.plan))
     add("noPlan", `${k.name} scored ${k.score} with no plan`, `${k.name} is scored ${k.score}/10 but has no risk management plan.`, null, null, /safeguard/i.test(k.name) ? "Critical" : undefined);
+  for (const k of (r.risks ?? []).filter((k) => planOverdue(k, today)))
+    add("oldPlan", `${k.name} risk plan over 12 months old`, `The ${k.name} risk management plan is dated ${fmt(k.plan)}. It was due for review by ${fmt(addMonths(k.plan, 12))}.`, null);
+
+  for (const g of recycledOutcomes(notes))
+    add("recycled", "Likely copied or recycled outcome", `"${g.text}" is marked "Outcome achieved" ${g.dates.length} times: ${g.dates.map(fmt).join(", ")}.`, notes.find((n) => n.id === g.noteId) ?? null);
 
   // ---- Medium ----
   const writers = [...new Set(notes.map((n) => n.worker).filter(Boolean))];
@@ -279,6 +285,23 @@ export function finalScores(aiScores, findings) {
 }
 
 export const ragFor = (total, autoRed) => (autoRed.length || total < 10 ? "RED" : total < 15 ? "AMBER" : "GREEN");
+
+// One note, before signing: the AI's 0-4 scores, capped by rule checks on the note itself, so a thin note cannot score well.
+// critical: problems that make the note RED whatever the score (invented quotes or dates, copied wording).
+export function scoreNote(ai, text, { words = "", proof = "", steps = [] } = {}, critical = []) {
+  const t = String(text ?? ""), caps = [];
+  const cap = (area, max, why, fix) => caps.push({ area, max, why, fix });
+  const blanks = (t.match(/\[NOT GIVEN\]/gi) ?? []).length, lines = t.split(/\n+|(?<=[.!?])\s+/).filter((x) => x.trim()).length;
+  if (!String(proof).trim() || /talk only/i.test(t)) cap("outcomeBased", 1, "talk only: no proof of the outcome", "Add proof (a photo of the letter, receipt or form) so the outcome can be checked.");
+  if (!String(words).trim() && !/"[^"]{3,}"|“[^”]{3,}”/.test(t)) cap("personCentred", 1, "no words from the resident", "Add what the resident said, in their own words.");
+  if (blanks) cap("honestRecords", 2, `${s(blanks, "field")} left as [NOT GIVEN]`, "Fill in each part marked [NOT GIVEN], or say why it is not known.");
+  if (!steps.length && (!/next step/i.test(t) || /next step[^\n]*\[NOT GIVEN\]/i.test(t))) cap("supportDelivered", 1, "no next step", "Add the next step: what, by when and who.");
+  if (lines <= 3) { cap("supportDelivered", 1, `only ${s(lines, "line")}`, "Say what you did in the session, step by step."); cap("personCentred", 2, "no personal detail", "Add what was personal to the resident today."); }
+  const scores = Object.fromEntries(Object.keys(AREAS).map((k) => [k, Math.max(0, Math.min(4, Math.round(Number(ai?.scores?.[k]) || 0), ...caps.filter((c) => c.area === k).map((c) => c.max)))]));
+  const total = Object.values(scores).reduce((a, b) => a + b, 0);
+  const fixes = [...critical, ...(ai?.fixBeforeApproval ?? []), ...caps.map((c) => c.fix)];
+  return { scores, total, rag: ragFor(total, critical), capped: caps.map((c) => `${AREAS[c.area]}: ${c.why}`), fixBeforeApproval: [...new Set(fixes)] };
+}
 
 // Prompt for the AI review. Notes are oldest first; if too long, the oldest whole notes are left out.
 export function auditPrompt(r, notes, checks, opts) {
