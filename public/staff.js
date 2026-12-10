@@ -8,6 +8,15 @@ export const STAFF_ROLES = ["worker", "manager", "admin", "auditor", "agent", "r
 // First run: everyone named as a key worker becomes a worker with no manager yet.
 export const seedStaff = (residents) => [...new Set(residents.map((r) => r.worker).filter(Boolean))].map((name) => ({ name, role: "worker", manager: "" }));
 
+// The one answer to "who is this tenant's key worker": the latest assignment, else the name on their record,
+// spelled as on the staff list (so "jo bloggs" shows as "Jo Bloggs"). A name not on the list is returned as typed.
+export const keyWorkerOf = (r, history, staff = []) => {
+  const name = String(history?.at(-1)?.worker ?? r.worker ?? "").trim();
+  return staff.find((s) => s.name.toLowerCase() === name.toLowerCase())?.name ?? name;
+};
+// How a key worker's name is shown everywhere: a name missing from the staff list says so.
+export const workerLabel = (r) => (r.worker ? `${r.worker}${r.workerOffList ? " (not on staff list)" : ""}` : "none assigned");
+
 // Everyone below this person, at any depth.
 export function teamUnder(staff, name) {
   const out = new Set(), walk = (m) => staff.filter((s) => s.manager === m && !out.has(s.name)).forEach((s) => { out.add(s.name); walk(s.name); });

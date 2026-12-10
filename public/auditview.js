@@ -1,3 +1,4 @@
+import { workerLabel } from "/staff.js";
 // Support Audit page (whole file, printable). h: helpers from app.js { app, api, load, find, esc, nice, back, busy, fail }.
 const AREAS = { riskAssessed: "Risk assessed", personCentred: "Person-centred", supportDelivered: "Support delivered", outcomeBased: "Outcome-based", honestRecords: "Honest records" };
 const FLAGS = { VAGUE_NOTES: "Vague notes", NO_OUTCOMES: "No outcomes", COPY_PASTE: "Copy-paste", RISK_NOT_IN_ASSESSMENT: "Risk not in assessment", MISSED_DISCLOSURE: "Missed disclosure", RISK_SCORE_MISMATCH: "Risk score mismatch", RECORDS_CONFLICT: "Records conflict" };
@@ -65,7 +66,7 @@ export async function audit(id, h) {
 
   const ai = a.ai ?? {};
   const actions = ["worker", "manager"].flatMap((who) => (ai.actions ?? []).filter((x) => x.who === who).sort((x, y) => x.due.localeCompare(y.due)));
-  const title = `${r.name} - ${a.worker} - Support Audit - ${a.rag} - ${a.today}`;
+  const title = `${r.name} - ${r.worker || "No key worker"} - Support Audit - ${a.rag} - ${a.today}`;
   const sign = (who) => `<div class="sign box"><div class="label">${who}</div><div>Name</div><div>Signature</div><div>Date</div></div>`;
 
   // Timeline: move-in to due date, with the claim period shaded and markers for the request and today.
@@ -105,7 +106,7 @@ export async function audit(id, h) {
   ${a.aiError ? `<div class="alert">The AI review could not run (${esc(a.aiError)}). This report is from the rule checks only; the scores are estimated from the findings.</div>` : ""}
 
   <div class="card banner ${a.rag}"><div class="row between"><div><div class="label">Support audit · ${esc(nice(a.today))}</div><h1>${esc(r.name)}</h1>
-      <div class="muted">${esc(r.room)} · worker ${esc(a.worker || "none assigned")} · moved in ${esc(nice(a.moveIn))}</div>
+      <div class="muted">${esc(r.room)} · key worker ${esc(workerLabel(r))} · moved in ${esc(nice(a.moveIn))}</div>
       <div class="muted">Records requested ${a.requestedBy ? `by ${esc(a.requestedBy)} ` : ""}${a.requestDate ? `on ${esc(nice(a.requestDate))}` : "(no request date given)"}</div></div>
     <div class="row"><div class="big">${a.total}<span class="muted">/20</span></div>${pill(a.rag, a.rag)}${pill(RATING[a.rating], `Rating: ${a.rating}`)}</div></div>
     ${a.autoRed.length ? `<div class="alert">Automatic RED: ${a.autoRed.map(esc).join(" · ")}</div>` : ""}

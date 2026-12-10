@@ -19,7 +19,7 @@ import { checkPhoto, currentPhoto, photoRequest } from "./public/photo.js";
 import { deflateSync, crc32 } from "node:zlib";
 import { aiRoutes, NO_RESIDENT } from "./airoutes.js";
 import { checkSort } from "./sort.js";
-import { seedStaff, staffOp, assignOp, teamUnder } from "./public/staff.js";
+import { seedStaff, staffOp, assignOp, teamUnder, keyWorkerOf } from "./public/staff.js";
 import { routeProblem, seer, shapeFor, NOT_YOURS, actionProblem, logOpen, orgOf, canPickUp } from "./access.js";
 import { checkHandout } from "./handout.js";
 import { login, newSession, sessionFor, sessionCookie, endSessions, whoOf, gate, setAccount, changePassword, hashPassword } from "./auth.js";
@@ -63,7 +63,10 @@ if (MOCK) {
   }
   console.log(`Demo sign-ins (new passwords each start):\n${lines.join("\n")}`);
 }
-for (const r of residents) { const last = store[r.id]?.keyWorkers?.at(-1); if (last) r.worker = last.worker; }
+// One source for the key worker (keyWorkerOf): set at start, on assignment, when staff change and for each new resident.
+const setWorkers = () => residents.forEach((r) => (r.worker = keyWorkerOf(r, store[r.id]?.keyWorkers, store._staff)));
+setWorkers();
+const offList = (r) => !!r.worker && !store._staff.some((s) => s.name === r.worker);
 // Stable fields for the daily audit: when the session started, when the note was signed and by whom (server time).
 // The resident's signature on the note: a small PNG drawn on screen, or why they did not sign. Needed for in-person sessions.
 const tenantSigOf = (t, how) => {
@@ -102,6 +105,7 @@ const createResident = (b) => {
   db.links[r.id] = p.id;
   saveProps();
   relink(r);
+  r.worker = keyWorkerOf(r, null, store._staff);
   residents.push(r);
   added.push(r);
   writeFileSync(ADDED, JSON.stringify(added, null, 2));
@@ -273,7 +277,7 @@ const routes = {
     const opened = residents.find((r) => r.id === url.searchParams.get("open"));
     if (opened && !me.see(opened)) throw Object.assign(new Error(NOT_YOURS), { status: 403 });
     if (opened && logOpen((store._accessLog ??= []), me, opened, `Opened the file (${String(url.searchParams.get("page") ?? "file").slice(0, 30)})`)) save();
-    return residents.filter((r) => me.see(r)).map((r) => shapeFor(me, { ...r, weeksIn: weeksIn(r), ...state(r.id), risks: withPlans(r.risks, state(r.id).riskPlans), photo: photoOut(state(r.id).photoLog), photoLog: undefined, notes: allNotes(r), proofs: allProofs(r), files: formFiles(r) }));
+    return residents.filter((r) => me.see(r)).map((r) => shapeFor(me, { ...r, workerOffList: offList(r), weeksIn: weeksIn(r), ...state(r.id), risks: withPlans(r.risks, state(r.id).riskPlans), photo: photoOut(state(r.id).photoLog), photoLog: undefined, notes: allNotes(r), proofs: allProofs(r), files: formFiles(r) }));
   },
   // Cover: names and rooms only of teammates' tenants a worker may pick up (access.js).
   "GET /api/pickup": (_, __, ___, me) => current().filter((r) => !me.see(r) && canPickUp(me, r, store._staff)).map((r) => ({ id: r.id, name: r.name, room: r.room, worker: r.worker })),
@@ -374,11 +378,11 @@ const routes = {
   },
   "POST /api/staff": (_, b, __, who) => {
     if (who.role !== "admin") bad("Only an admin can change staff.");
-    const row = staffOp(store._staff, store._staffLog, b, who.name); save(); return row;
+    const row = staffOp(store._staff, store._staffLog, b, who.name); setWorkers(); save(); return row;
   },
   "POST /api/assign": (r, b, _, me) => {
     const s = state(r.id), e = assignOp(store._staff, (s.keyWorkers ??= []), b, me, r.worker);
-    r.worker = e.worker; save(); return e;
+    setWorkers(); save(); return e;
   },
   "POST /api/archive": (r, b) => { archive(state(r.id), r, b, todayIso()); save(); return { ok: true }; },
   "POST /api/unarchive": (r, b) => { unarchive(state(r.id), r, propOf(r), current(), b); save(); return { ok: true }; },

@@ -69,7 +69,7 @@ export const NOT_YOURS = "You don't have access to this tenant's file. It is not
 
 // The managing agent sees names, rooms, dates, scores and audit results, never what was written (see docs/access-levels.md).
 const NOTE_KEEP = ["id", "date", "created", "createdAt", "worker", "contact", "rag", "score", "lateEntry", "startedAt", "signedAt", "signedBy"];
-const RES_KEEP = ["id", "name", "age", "room", "roomName", "property", "propertyId", "moveIn", "deadline", "worker", "weeksIn", "archived", "auditHistory"];
+const RES_KEEP = ["id", "name", "age", "room", "roomName", "property", "propertyId", "moveIn", "deadline", "worker", "workerOffList", "weeksIn", "archived", "auditHistory"];
 const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o?.[k] !== undefined).map((k) => [k, o[k]]));
 export function shapeFor(me, r) {
   if (me?.role !== "agent") return r;
