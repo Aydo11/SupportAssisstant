@@ -68,7 +68,7 @@ export async function supportLog(h) {
   };
 
   const report = (a, file) => {
-    const cov = a.weeks.map((w) => ({ label: dm(w.from), value: w.count, title: `Week of ${dm(w.from)}: ${w.count} rows, ${w.faceToFace} face to face` }));
+    const cov = a.weeks.map((w) => ({ label: dm(w.from), value: w.count, title: `Week of ${dm(w.from)}: ${w.count} rows, ${w.support} support, ${w.faceToFace} in person` }));
     const lateBuckets = [["Before session", (n) => n < 0], ["Same day", (n) => n === 0], ["1 day", (n) => n === 1], ["2–6 days", (n) => n >= 2 && n <= 6], ["7–13 days", (n) => n >= 7 && n <= 13], ["14+ days", (n) => n >= 14]];
     const counts = lateBuckets.map(([, f]) => a.delays.filter(f).length);
     const copied = a.findings.filter((f) => f.code === "copied" || f.code === "oneLiner");
@@ -79,7 +79,7 @@ export async function supportLog(h) {
       ${a.skipped.length ? `<div class="muted">Rows skipped (no readable support date): ${a.skipped.join(", ")}.</div>` : ""}</div>
 
     <div class="card"><h2>Coverage</h2><div class="muted">Rows each week. A red stub is a week with nothing recorded.</div>${columns(cov, { note: "Rows each week" })}
-      <div class="label">Weeks with nothing recorded</div>${a.gaps.map((g) => `<div>${esc(nice(g.from))} to ${esc(nice(g.to))} (${g.weeks} week${g.weeks > 1 ? "s" : ""})</div>`).join("") || `<div class="muted">None.</div>`}</div>
+      <div class="label">Weeks with no support delivered</div>${a.gaps.map((g) => `<div>${esc(nice(g.from))} to ${esc(nice(g.to))} (${g.weeks} week${g.weeks > 1 ? "s" : ""})</div>`).join("") || `<div class="muted">None.</div>`}</div>
 
     <div class="two"><div class="card"><h2>Late writing</h2><div class="muted">Created On against Support Date.</div>${rows(lateBuckets.map(([l], i) => ({ label: l, value: counts[i], color: i === 0 || i >= 5 ? "#d64535" : i >= 3 ? "#e8a33d" : "#2f9e64" })))}
         ${a.late.length ? `<table class="tbl"><tr><th>Support date</th><th>Written</th><th>Days late</th><th>By</th></tr>${a.late.map((n) => `<tr><td>${esc(nice(n.date))}</td><td>${esc(nice(n.created))}</td><td><b>${n.daysLate}</b></td><td>${esc(n.worker || "–")}</td></tr>`).join("")}</table>` : ""}</div>

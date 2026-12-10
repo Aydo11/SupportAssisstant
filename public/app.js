@@ -376,7 +376,7 @@ function formsWire(r) {
 
 // ---------- Profile ----------
 // ---------- Sessions timeline ----------
-const OUT_PILL = { "Outcome achieved": "GREEN", "In progress": "soft", "Talk only": "AMBER", Missed: "RED" };
+const OUT_PILL = { "Outcome achieved": "GREEN", "In progress": "soft", "Talk only": "AMBER", Logged: "soft", Missed: "RED" };
 const outPill = (o) => `<span class="pill ${OUT_PILL[o]}">${esc(o)}</span>`;
 const at = (iso) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 const sessFilter = {};
