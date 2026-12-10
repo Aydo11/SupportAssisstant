@@ -130,6 +130,7 @@ export function renderJourney(el, r, { resident = false, onMilestone } = {}) {
       ${risks.length ? `<div class="chips trail-chips" role="group" aria-label="Show trails">${risks.map((k, j) => `<button class="chip" aria-pressed="true" data-k="${j}"><i style="background:${TRAIL_COLOURS[j]}"></i>${esc(k.name)}</button>`).join("")}</div>` : ""}
       <div class="row journey-tools"><button class="btn ghost sm" data-act="now">Jump to now</button>
         <button class="btn ghost sm" data-act="out" aria-label="Zoom out">−</button><button class="btn ghost sm" data-act="in" aria-label="Zoom in">+</button>
+        <button class="btn ghost sm" data-act="fit">Whole journey</button>
         <button class="btn ghost sm" data-act="list" aria-pressed="false">List view</button></div></div>
     <div class="milestone" role="status" hidden></div>
     <div class="map-scroll" tabindex="-1">
@@ -150,6 +151,18 @@ export function renderJourney(el, r, { resident = false, onMilestone } = {}) {
 
   const root = el.querySelector(".journey"), svg = el.querySelector(".map"), scroller = el.querySelector(".map-scroll"), sheet = el.querySelector(".sheet");
   let zoom = 1, lastFocus = null;
+  // Zoom out as far as the whole journey fitting in the box; zoom in to 2.5x. Keeps the same spot in the middle.
+  const fitZoom = () => Math.min(1, (scroller.clientHeight - 12) / ((scroller.clientWidth * H) / W));
+  const setZoom = (z) => {
+    const mid = (scroller.scrollTop + scroller.clientHeight / 2) / scroller.scrollHeight, min = fitZoom();
+    zoom = Math.min(2.5, Math.max(min, z));
+    svg.style.width = `${zoom * 100}%`;
+    svg.style.margin = zoom < 1 ? "0 auto" : "";
+    scroller.scrollTop = mid * scroller.scrollHeight - scroller.clientHeight / 2;
+    el.querySelector('[data-act="out"]').disabled = zoom <= min + 0.001;
+    el.querySelector('[data-act="in"]').disabled = zoom >= 2.5;
+  };
+  scroller.addEventListener("wheel", (e) => { if (e.ctrlKey || e.metaKey) { e.preventDefault(); setZoom(zoom * (e.deltaY > 0 ? 0.9 : 1.1)); } }, { passive: false });
   const scrollTo = (i, smooth = true) => { const y = (pts[i].y / H) * svg.getBoundingClientRect().height; scroller.scrollTo({ top: y - scroller.clientHeight / 2, behavior: smooth && !calm() ? "smooth" : "auto" }); };
 
   // Card that slides up when a stop is tapped.
@@ -175,7 +188,8 @@ export function renderJourney(el, r, { resident = false, onMilestone } = {}) {
     if (stop) return open(+stop.dataset.i);
     if (act === "close") return close();
     if (act === "now") return scrollTo(here);
-    if (act === "in" || act === "out") { zoom = Math.min(2.5, Math.max(1, zoom + (act === "in" ? 0.5 : -0.5))); svg.style.width = `${zoom * 100}%`; return; }
+    if (act === "in" || act === "out") return setZoom(zoom * (act === "in" ? 1.4 : 1 / 1.4));
+    if (act === "fit") return setZoom(0);
     if (act === "list") { const b = e.target.closest("button"), on = b.getAttribute("aria-pressed") !== "true"; b.setAttribute("aria-pressed", on); scroller.hidden = on; el.querySelector(".stop-list").hidden = !on; return; }
     const chip = e.target.closest(".chip");
     if (chip) {
