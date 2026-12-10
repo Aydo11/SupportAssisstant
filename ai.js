@@ -126,7 +126,14 @@ export async function ask(mode, context, files = []) {
 
 // Demo long RMS note: fictional, built only from facts in the request, so it passes the code checks.
 const longDate = (iso) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
-// Demo next steps: built only from what the worker and resident typed, with no date (the server marks it "suggested date — confirm").
+// Demo: the "about the visit" lines the worker gave, as sentences ("" when the session had none).
+const visitLines = (ctx) => {
+  const get = (k) => ctx.match(new RegExp(`^${k}: (.*)$`, "m"))?.[1] ?? "";
+  const about = get("ABOUT THE VISIT");
+  if (!about) return null;
+  return { about, presented: get("HOW THE RESIDENT PRESENTED \\(worker's observation\\)"), home: get("ROOM OR HOME"), sg: get("SAFEGUARDING CHECK"), time: get("TIME ON EACH ACTIVITY"), did: get("WHAT THE RESIDENT DID THEMSELVES"), barriers: get("BARRIERS") };
+};
+// Demo next steps: built only from what the worker and resident typed, with no date (the server marks it "suggested date â€” confirm").
 function mockSteps(ctx) {
   const name = ctx.match(/RESIDENT: (\w+)/)?.[1] ?? "The resident", worker = ctx.match(/Worker: ([^.\n]+)\./)?.[1] ?? "";
   const outcome = ctx.match(/WHAT CAME OUT OF IT \(worker\): ([^\n]*)/)?.[1], words = ctx.match(/RESIDENT'S OWN WORDS \(quote exactly\): "(.*)"$/m)?.[1];
@@ -142,10 +149,12 @@ function mockRms(ctx) {
   const goals = get("SUPPORT PLAN GOALS WORKED ON"), proof = get("PROOF SAVED"), follow = get("FOLLOW-UP FROM LAST TIME");
   const steps = get("AGREED NEXT STEPS").split("; ").map((x) => x.match(/^(.+?) by (\d{4}-\d{2}-\d{2}), (.+)$/)).filter(Boolean).map((m) => `${m[1]}, by ${longDate(m[2])}, to be done by ${m[3]}`);
   const lc = (s) => s.charAt(0).toLowerCase() + s.slice(1);
+  const v = visitLines(ctx);
   return [
+    ...(v ? [`The session ${v.about.replace(/^started/, "started at").replace(/\.$/, "")}. ${name} presented as: ${lc(v.presented)}. Their room or home: ${lc(v.home)}. Safeguarding check: ${lc(v.sg)}. Time was spent as follows: ${v.time}.`] : []),
     `On ${longDate(get("SESSION DATE"))}, ${name} and ${worker} met ${mode} to work on ${get("RISKS WORKED ON \\(SD-9\\)")}${goals && goals !== "[NOT GIVEN]" ? `, which links to the support plan goal: ${lc(goals)}` : ""}.${follow && follow !== "none" ? ` We started from the step agreed last time (${follow}).` : ""}`,
     `During the session we ${lc(ctx.match(/WORKER SUMMARY:\n([^\n]*)/)?.[1] ?? "[NOT GIVEN]").replace(/^we /i, "").replace(/\.$/, "")}. As a result: ${get("WHAT CAME OUT OF IT \\(worker\\)") || "[NOT GIVEN]"}.`,
-    `${name} said: "${ctx.match(/RESIDENT'S OWN WORDS \(quote exactly\): "(.*)"$/m)?.[1] ?? ""}"`,
+    `${v ? `${name} did this themselves: ${lc(v.did)}. ` : ""}${name} said: "${ctx.match(/RESIDENT'S OWN WORDS \(quote exactly\): "(.*)"$/m)?.[1] ?? ""}"${v ? ` What got in the way: ${lc(v.barriers)}.` : ""}`,
     proof === "none" ? `No proof was saved for this ${name} session, so it is recorded as talk only until the next step produces some.` : `Proof on file for ${name}: ${proof}.`,
     `Next step for ${name}: ${steps.join("; ") || "[NOT GIVEN]"}.`,
   ].join("\n\n");
@@ -158,6 +167,7 @@ function mockCrm(ctx) {
   const steps = get("AGREED NEXT STEPS").split("; ").map((x) => x.match(/^(.+?) by (\d{4}-\d{2}-\d{2}), (.+)$/)).filter(Boolean).map((m) => `${m[1]}, by ${longDate(m[2])}, ${m[3]}`);
   return [
     `[Mock] Contact: ${longDate(get("SESSION DATE"))}, ${mode.toLowerCase()} session with ${name} and ${worker}.`,
+    ...(visitLines(ctx) ? [`Presentation and safeguarding: ${visitLines(ctx).presented}; safeguarding check: ${visitLines(ctx).sg}.`] : []),
     `Goal / risk: ${get("RISKS WORKED ON \\(SD-9\\)") || "[NOT GIVEN]"}${get("SUPPORT PLAN GOALS WORKED ON") ? `; support plan goal: ${get("SUPPORT PLAN GOALS WORKED ON")}` : ""}.`,
     `Follow-up from last time: ${follow && follow !== "none" ? follow : "None"}.`,
     `What we did: ${(ctx.match(/WORKER SUMMARY:\n([^\n]*)/)?.[1] ?? "[NOT GIVEN]").replace(/\.$/, "")}.`,
@@ -221,6 +231,7 @@ const mocks = {
   }),
   WRITE: (ctx) => ({
     sections: [
+      ...(visitLines(ctx) ? [{ heading: "About the visit", text: `[Mock] ${visitLines(ctx).about} Presented as: ${visitLines(ctx).presented}. Room or home: ${visitLines(ctx).home}. Safeguarding check: ${visitLines(ctx).sg}. Time: ${visitLines(ctx).time}.`, source: "worker" }] : []),
       { heading: "Goal / risk", text: ctx.match(/RISKS WORKED ON \(SD-9\): ([^\n]*)/)?.[1] + "; " + ctx.match(/GOALS WORKED ON: ([^\n]*)/)?.[1], source: "plan" },
       { heading: "What we did", text: "[Mock] " + (ctx.match(/WORKER SUMMARY:\n([^\n]*)/)?.[1] ?? ""), source: "worker" },
       { heading: "What came out of it", text: "[Mock] " + (ctx.match(/WHAT CAME OUT OF IT \(worker\): ([^\n]*)/)?.[1] ?? "[NOT GIVEN]").replace(/\.$/, "") + ".", source: "worker" },

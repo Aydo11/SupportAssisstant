@@ -219,12 +219,37 @@ export const nextPlanned = (date) => new Date(Date.parse(date) + 7 * DAY).toISOS
 // Words: anything between spaces that has a letter or digit in it ("£12", "GP", "don't").
 export const wordCount = (text) => String(text ?? "").split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
 export const wordsLeft = (text, min) => Math.max(0, min - wordCount(text));
-// What still stops a draft being signed: an unconfirmed suggestion, the next-step rule, then the minimum words.
+// Compliance: what a council or Housing Benefit reviewer looks for in a support note (evidence of more than minimal
+// care, support or supervision). required: the worker gives it before the note is written; the rest show as gaps on Check note.
+export const PRESENTED = ["Settled", "Positive", "Low mood", "Anxious", "Tired", "Unwell", "Angry or upset", "Seemed under the influence"];
+export function complianceChecklist(i = {}, steps = []) {
+  const has = (x) => String(x ?? "").trim().length > 0;
+  return [
+    { key: "visit", step: "visit", required: true, label: "Visit details: date, start, length, contact type, place", ok: has(i.start) && has(i.duration) && has(i.location), ask: "Add the start time, the length and where the session took place." },
+    { key: "present", step: "visit", required: true, label: "Who was there", ok: has(i.present), ask: "Say who was there." },
+    { key: "presented", step: "visit", required: true, label: "How the resident presented", ok: (i.presented ?? []).length > 0 || has(i.presentedNote), ask: "Tap how they presented today." },
+    { key: "safeguarding", step: "visit", required: true, label: "Safeguarding check", ok: i.safeguarding === "none" || (i.safeguarding === "concern" && has(i.safeguardingNote)), ask: i.safeguarding === "concern" ? "Say in one line what the safeguarding concern is." : "Answer the safeguarding check: any concerns today?" },
+    { key: "risk", step: "did", required: true, label: "Risk worked on, with its SD-9 score", ok: (i.risks ?? []).length > 0, ask: "Tick the risk or risks this session worked on." },
+    { key: "did", step: "did", required: true, label: "What the worker did", ok: has(i.summary), ask: "Add what you did." },
+    { key: "time", step: "did", required: true, label: "Time spent on each activity", ok: (i.timeOn ?? []).some((t) => has(t.what) && +t.mins > 0), ask: "Add how long you spent on each part, e.g. 30 minutes on the budget." },
+    { key: "resident", step: "did", required: true, label: "What the resident did themselves", ok: has(i.residentDid), ask: "Add what they did themselves." },
+    { key: "words", step: "did", required: true, label: "The resident's own words", ok: has(i.words), ask: "Add what they said, in their words." },
+    { key: "result", step: "did", required: false, label: "What came out of it", ok: has(i.outcome), ask: "Add what came out of it." },
+    { key: "proof", step: "did", required: false, label: "Proof on file", ok: has(i.proof) || (i.proofFiles ?? []).length > 0, ask: "No proof yet, so this counts as talk only." },
+    { key: "barriers", step: "did", required: false, label: "Anything that got in the way", ok: has(i.barriers), ask: 'Say what got in the way, or "None".' },
+    { key: "next", step: "did", required: false, label: "Next step, date and who", ok: steps.length > 0 && !nextStepProblem(steps), ask: "Agree a next step with a date and who does it." },
+  ];
+}
+export const complianceGap = (i, steps) => complianceChecklist(i, steps).find((x) => x.required && !x.ok);
+
+// What still stops a draft being signed: an unconfirmed suggestion, the next-step rule, the compliance checklist, then the minimum words.
 export function signProblem(draft) {
   const waiting = (draft.suggested ?? []).filter((x) => x.status === "suggested");
   if (waiting.length) return `Accept or remove each suggested next step first (${waiting.length} waiting).`;
   const steps = nextStepProblem(agreedSteps(draft));
   if (steps) return steps;
+  const gap = draft.input && "safeguarding" in draft.input && complianceGap(draft.input); // drafts from before the checklist are not held to it
+  if (gap) return gap.ask;
   const did = wordsLeft(draft.input?.summary, SESSION_RULES.minWordsDid);
   if (did) return `Add a bit more about what you did (${did} more word${did > 1 ? "s" : ""}).`;
   const details = wordsLeft(draft.note?.rmsDetails, SESSION_RULES.minWordsDetails);

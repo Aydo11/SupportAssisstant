@@ -207,3 +207,15 @@ test("workerStats: expected is one per full week since move-in, per resident", (
 });
 
 test("shortDate reads like Thu 26 Nov", () => assert.equal(shortDate("2026-11-26"), "Thu 26 Nov"));
+
+import { complianceChecklist, complianceGap } from "./public/timeline.js";
+test("compliance checklist: required items, then the safeguarding line, then all clear", () => {
+  const full = { start: "10:00", duration: "45 minutes", location: "Resident's room", present: "Alex and Jo", presented: ["Settled"], safeguarding: "none", risks: ["Money"], summary: "Budget", timeOn: [{ what: "Budget", mins: 30 }], residentDid: "Wrote the list", words: "Good", outcome: "Budget done", proof: "photo", barriers: "None" };
+  assert.equal(complianceGap(full), undefined);
+  assert.equal(complianceGap({ ...full, safeguarding: "" }).key, "safeguarding");
+  assert.match(complianceGap({ ...full, safeguarding: "concern" }).ask, /what the safeguarding concern is/);
+  assert.equal(complianceGap({ ...full, timeOn: [{ what: "Budget", mins: 0 }] }).key, "time");
+  const list = complianceChecklist({ ...full, proof: "" }, [{ text: "Call GP", due: "2026-12-17", who: "Jo" }]);
+  assert.equal(list.find((x) => x.key === "proof").ok, false); // a gap, but not one that blocks
+  assert.equal(list.find((x) => x.key === "next").ok, true);
+});

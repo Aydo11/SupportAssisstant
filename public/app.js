@@ -1,7 +1,7 @@
 // Single-page app: Dashboard, Residents, profile (forms → roadmap) → get ready → session → check and sign.
 import { battery, quarters } from "/plan.js";
 import { renderJourney, journeyScale, stopsFor, EDIT_LABEL } from "/journey.js";
-import { sessions, timeline, filterRows, alerts, openItems, workerStats, groupFor, OUTCOMES, canWriteNote, nextStepProblem, goalsOf, daysBetween, signProblem, agreedSteps, TIMING, writtenLabel, pastReminder, SESSION_RULES, wordCount, sessionDateProblem, nextSessionDate, addDays, dayWords, roundTo5, prefTimes, calendarFlags, whenWords, endTime, sinceContact, notSeenForAWeek, contactCounts } from "/timeline.js";
+import { PRESENTED, complianceChecklist, complianceGap, sessions, timeline, filterRows, alerts, openItems, workerStats, groupFor, OUTCOMES, canWriteNote, nextStepProblem, goalsOf, daysBetween, signProblem, agreedSteps, TIMING, writtenLabel, pastReminder, SESSION_RULES, wordCount, sessionDateProblem, nextSessionDate, addDays, dayWords, roundTo5, prefTimes, calendarFlags, whenWords, endTime, sinceContact, notSeenForAWeek, contactCounts } from "/timeline.js";
 import { dateField, timeField, lengthField, wirePickers } from "/datepick.js";
 import { CSV_COLUMNS } from "/exportlog.js";
 import { renderShell, icon, user, setUser, ROLES, canAdd, theme, setTheme, avatar, photoUrl, setStaffPhotos, staffPhotoUrl } from "/shell.js";
@@ -777,17 +777,34 @@ async function session(id, step = "q") {
   <section data-step="q" class="stack calm"><h1>Questions</h1><div class="muted">${esc(p.plannedOutcome)}</div>
   <div class="card tip">${icon("info", 18)} <span><b>Talk instead of typing:</b> tap the microphone on your phone's keyboard and speak. A few words is enough; Elaborate turns them into full sentences later.</span></div>
   ${p.questions.map((q, i) => `<div class="card"><label for="q${i}">${i + 1}. ${esc(q.text)}</label><textarea id="q${i}" rows="4" class="big" placeholder="Short notes. Put ${esc(first)}'s exact words in quotes."></textarea>${elBtn(`q${i}`, "answer", q.text)}</div>`).join("")}
-  <div class="cta"><button type="button" class="btn ghost" data-el-all="q">Elaborate all</button><a class="btn" href="#/session/${id}/did">Next: what you did</a></div></section>
-  <section data-step="did" class="stack" hidden><h1>What you did</h1>
-  <div class="muted">Session started ${esc(at(sess.startedAt))}${after ? ` · <b class="warn-text">${writtenLabel(after)}</b>` : ""}.</div>
+  <div class="cta"><button type="button" class="btn ghost" data-el-all="q">Elaborate all</button><a class="btn" href="#/session/${id}/visit">Next: about the visit</a></div></section>
+  <section data-step="visit" class="stack" hidden><h1>About the visit</h1><div class="muted">Mostly taps. This is what shows the support was real and more than minimal.</div>
   <div class="card when"><h2>When</h2>
     ${dateField({ id: "sdate", label: "Session date", value: sess.date, chips: dayChips(), rule: sessionRule, marks: calMarks(r) })}
     ${timeField({ id: "start", label: "Start time", chips: prefTimes(r.preferences), now: roundTo5() })}
     ${lengthField({ id: "len", label: "Length" })}<input type="hidden" id="end">
     <div class="when-words" id="when-words" aria-live="polite"></div></div>
+  <div class="card"><h2>Where and who</h2>
+    <div role="group" aria-labelledby="t-how"><div class="label" id="t-how">Contact</div><div class="choices">${["In person", "Phone call", "Video call"].map((x, i) => choice("how", x, x, !i)).join("")}</div></div>
+    <label for="loc">Where</label>${tapChips("loc", ["Resident's room", "Office", "Out in the community", "By phone"])}<input id="loc" placeholder="e.g. resident's room">
+    <label for="present">Who was there</label><input id="present" value="${esc(`${first} and ${user().name || r.worker}`)}">
+    <label for="interp">Interpreter (name, if used)</label><input id="interp"></div>
+  <div class="card" role="group" aria-labelledby="t-pres"><h2 id="t-pres">How ${esc(first)} presented</h2><div class="muted">What you saw. Tap all that fit.</div>
+    <div class="choices">${PRESENTED.map((x) => tick("presented", x)).join("")}</div>
+    <label for="pnote">Anything new or different? (one line)</label><input id="pnote" placeholder="e.g. new job interview on Monday">
+    <label for="home">Their room or home</label>${tapChips("home", ["Clean and tidy", "Needs attention", "Not seen today"])}<input id="home"></div>
+  <div class="card" role="group" aria-labelledby="t-sg"><h2 id="t-sg">Safeguarding check</h2><div class="muted">Any concerns today, for ${esc(first)} or anyone else?</div>
+    <div class="choices">${choice("sg", "none", "No concerns today")}${choice("sg", "concern", "Yes, I have a concern")}</div>
+    <div id="sg-more" hidden><label for="sgnote">What is the concern? (one line)</label><input id="sgnote"><div class="alert">Follow the safeguarding procedure now and tell your manager or on-call. In an emergency call 999.</div></div></div>
+  <div class="cta"><a class="btn" href="#/session/${id}/did">Next: what you did</a></div></section>
+  <section data-step="did" class="stack" hidden><h1>What you did</h1>
+  <div class="muted">Session started ${esc(at(sess.startedAt))}${after ? ` · <b class="warn-text">${writtenLabel(after)}</b>` : ""}.</div>
   <div class="card" role="group" aria-labelledby="t-risk"><div class="label" id="t-risk">Risks worked on (SD-9)</div><div class="choices">${r.risks.map((k) => tick("risk", k.name, k === mainRisk)).join("")}</div>
     ${goals.length ? `<div class="label">Support plan goals worked on</div><div class="choices">${goals.map((g) => tick("goal", g, mainRisk && goalRisk(g) === mainRisk.name)).join("")}</div>` : ""}</div>
   ${part("sum", "did", "What you did", `What you did together, step by step: actions, referrals, applications, reference numbers. At least ${SESSION_RULES.minWordsDid} words; Elaborate helps, but only with what you typed.`, tapChips("sum", DID_CHIPS))}
+  <div class="card"><h2>Time on each part</h2><div class="muted">How long you spent on each activity, e.g. 30 minutes on the budget, 15 minutes calling the GP.</div>
+    ${[0, 1, 2].map((k) => `<div class="time-row"><label class="sr" for="ta${k}">Activity ${k + 1}</label><input id="ta${k}" placeholder="Activity ${k + 1}"><label class="sr" for="tm${k}">Minutes</label><select id="tm${k}"><option value="">Minutes</option>${[5, 10, 15, 20, 30, 45, 60, 90].map((m) => `<option value="${m}">${m} min</option>`).join("")}</select></div>`).join("")}</div>
+  ${part("rdid", "did", `What ${esc(first)} did themselves`, "What they did or said they would do: made the call, filled in the form, brought the letter.")}
   ${part("outcome", "outcome", "What came out of it", 'Something you can check: "Registered for the course", not "could improve his prospects".', tapChips("outcome", OUT_CHIPS))}
   <div class="card part"><label for="words"><h2>What changed for ${esc(first)}, in their words</h2></label><div class="muted">Tap one of their answers, or type it exactly as they said it. It goes in the note in quotes, word for word, so there is no Elaborate here.</div>
     <div class="chips tap" id="quotes"></div><textarea id="words" rows="4" class="big"></textarea></div>
@@ -796,6 +813,7 @@ async function session(id, step = "q") {
     <label class="btn ghost cam">${icon("upload", 18)} Take a photo<input type="file" id="cam" accept="image/*" capture="environment" class="sr"></label>
     <div id="cam-list" class="stack"></div>
     <label for="proof">Or say what proof there is and where</label><input id="proof" placeholder="e.g. confirmation email in Proofs"></div>
+  <div class="card"><label for="barriers"><h2>Anything that got in the way?</h2></label>${tapChips("barriers", ["None", "Missed appointment", "No phone credit", "Agency did not answer", "Not ready yet"])}<input id="barriers"></div>
   <div class="card" role="group" aria-labelledby="t-ostat"><div class="label" id="t-ostat">Outcome status</div><div class="choices">${choice("ostat", "Outcome achieved", "Outcome achieved", true)}${choice("ostat", "In progress", "In progress")}</div></div>
   <div class="card"><div class="label">Next step: what, when, who</div><div class="muted">Every note ends with a next step, a date and who does it. Leave these blank and the assistant suggests next steps from what you typed; you accept, change or remove each one before signing.</div>
     ${[0, 1, 2].map((i) => `<div class="ns-row"><div><label class="sr" for="n${i}">Next step ${i + 1}</label><input id="n${i}" placeholder="Next step ${i + 1}"></div>${dateField({ id: `d${i}`, label: "When", chips: stepChips(r, sess.date), other: "Pick a date…", rule: notPast, marks: calMarks(r) })}<div><label class="sr" for="w${i}">Who does it</label><input id="w${i}" placeholder="Who" list="who-list"></div></div>`).join("")}
@@ -803,9 +821,6 @@ async function session(id, step = "q") {
     <div><label for="who">Your name</label><input id="who" value="${esc(user().name || r.worker)}"></div></div>
   <details class="card"><summary>More about the session (optional)</summary>
     <div><label for="title">Session title</label><input id="title" placeholder="Left blank, the outcome is used"></div>
-    <div class="grid"><div><label for="how">Contact</label><select id="how">${["In person", "Phone call", "Video call"].map((x) => `<option>${x}</option>`).join("")}</select></div>
-      <div><label for="loc">Location</label><input id="loc" placeholder="e.g. resident's room"></div></div>
-    <div><label for="interp">Interpreter (name, if used)</label><input id="interp"></div>
     <label for="acts">Actions done today (one per line)</label><textarea id="acts" rows="2"></textarea>
     <label for="linked">Referrals, appointments, applications (one per line: what, agency, date sent, reference, response)</label><textarea id="linked" rows="2"></textarea></details>
   <div class="cta"><button type="button" class="btn ghost" data-el-all="did">Elaborate all</button><button class="btn" id="shape">Write my note</button></div></section>`;
@@ -878,21 +893,25 @@ async function session(id, step = "q") {
   app.querySelectorAll("[data-el-all]").forEach((b) => (b.onclick = async () => {
     for (const x of app.querySelectorAll(`[data-step="${b.dataset.elAll}"] [data-el]`)) await elaborate(x);
   }));
-  stepper(`session/${id}`, { q: [2, "Questions", `#/prep/${id}`], did: [3, "What you did", `#/session/${id}`] }, step);
+  stepper(`session/${id}`, { q: [2, "Questions", `#/prep/${id}`], visit: [3, "About the visit", `#/session/${id}`], did: [4, "What you did", `#/session/${id}/visit`] }, step);
+  const drawSg = () => ($("#sg-more").hidden = ticked("sg")[0] !== "concern");
+  app.querySelectorAll('[name="sg"]').forEach((x) => x.addEventListener("change", drawSg));
+  drawSg();
   $("#shape").onclick = async () => {
     const len = +v("#len") || 0;
     const followUps = carried.map((x, i) => ({ text: x.text, from: x.from, status: saved[`fu-s${i}`] || "open", cameOf: saved[`fu-c${i}`] || "", reason: saved[`fu-s${i}`] === "dropped" ? saved[`fu-r${i}`] || "" : "" }));
     const nextSteps = [0, 1, 2].map((i) => ({ text: v(`#n${i}`), due: v(`#d${i}`), who: v(`#w${i}`) })).filter((x) => x.text || x.due || x.who);
-    const body = { id, answers: p.questions.map((q, i) => ({ q: q.text, a: v(`#q${i}`) })), words: v("#words"), summary: v("#sum"), how: v("#how"), duration: len ? `${len} minutes${v("#start") ? ` (${v("#start")} to ${v("#end")})` : ""}` : "", date: v("#sdate"), worker: v("#who"),
+    const body = { id, answers: p.questions.map((q, i) => ({ q: q.text, a: v(`#q${i}`) })), words: v("#words"), summary: v("#sum"), how: ticked("how")[0] || "In person", duration: len ? `${len} minutes${v("#start") ? ` (${v("#start")} to ${v("#end")})` : ""}` : "", date: v("#sdate"), worker: v("#who"),
       proof: v("#proof"), proofFiles: (saved.proofFiles ?? []).map((f) => f.file), proofNames: (saved.proofFiles ?? []).map((f) => f.name),
-      title: v("#title"), risks: ticked("risk"), goals: ticked("goal"), goal: ticked("risk")[0] || "", start: v("#start"), end: v("#end"), location: v("#loc"), interpreter: v("#interp"), outcome: v("#outcome"), outcomeStatus: ticked("ostat")[0] || "Outcome achieved",
+      title: v("#title"), risks: ticked("risk"), goals: ticked("goal"), goal: ticked("risk")[0] || "", start: v("#start"), end: v("#end"), location: v("#loc"), interpreter: v("#interp"), present: v("#present"), presented: ticked("presented"), presentedNote: v("#pnote"), home: v("#home"),
+      safeguarding: ticked("sg")[0] || "", safeguardingNote: v("#sgnote"), residentDid: v("#rdid"), barriers: v("#barriers"),
+      timeOn: [0, 1, 2].map((k) => ({ what: v(`#ta${k}`), mins: +v(`#tm${k}`) || 0 })).filter((t) => t.what || t.mins), outcome: v("#outcome"), outcomeStatus: ticked("ostat")[0] || "Outcome achieved",
       aiAddedWords: Math.max(0, saved.aiAdded?.sum ?? 0),
       typed: Object.fromEntries(Object.entries(saved.typed ?? {}).map(([f, t]) => [f === "sum" ? "What we did" : f === "outcome" ? "What came out of it" : p.questions[+f.slice(1)]?.text ?? f, t])),
       actions: v("#acts").split("\n").filter((x) => x.trim()).map((text) => ({ text: text.trim(), status: "done" })), followUps, nextSteps, linked: v("#linked") };
-    if (!body.words) return alertInline(`Add what ${first} said, in their words: tap one of their answers.`);
-    if (!body.risks.length) return alertInline("Tick the risk or risks this session worked on.");
+    const gap = complianceGap(body);
+    if (gap) { if (gap.step === "visit") location.hash = `#/session/${id}/visit`; return alertInline(gap.ask); }
     if (goals.length && !body.goals.length) return alertInline("Tick the support plan goal or goals this session worked on.");
-    if (!body.summary) return alertInline("Add a short summary of what you did.");
     const when = sessionDateProblem(v("#sdate"), v("#start"));
     if (when) return alertInline(when === "future" ? "The session can't be in the future: check the date and start time." : "That date and time is over 48 hours ago. Save it as a late entry instead.");
     const nsp = nextStepProblem(nextSteps);
@@ -904,25 +923,31 @@ async function session(id, step = "q") {
     try { await api("/api/write", body); location.hash = `#/check/${id}`; } catch (e) { session(id, "did").then(() => fail(e)); }
   };
 }
+// The compliance checklist on Check note: a tick or a gap for each thing a reviewer looks for, each gap linking back to where to add it.
+const checklistCard = (d, id) => {
+  if (!("safeguarding" in (d.input ?? {}))) return "";
+  const list = complianceChecklist(d.input, agreedSteps(d)), gaps = list.filter((x) => !x.ok);
+  return `<details class="card checklist"${gaps.length ? " open" : ""}><summary><b>Compliance check</b> · ${gaps.length ? `${gaps.length} gap${gaps.length > 1 ? "s" : ""}` : "all there ✓"}</summary><ul>${list.map((x) => `<li class="${x.ok ? "ok" : "gap"}">${x.ok ? "✓" : "○"} ${esc(x.label)}${x.ok ? "" : ` <span class="muted">${esc(x.ask)}</span>${x.key === "next" ? "" : ` <a href="#/session/${id}/${x.step}">Add</a>`}`}</li>`).join("")}</ul></details>`;
+};
 const alertInline = (msg) => { app.querySelectorAll(".alert[role=alert]").forEach((x) => x.remove()); fail(new Error(msg)); window.scrollTo(0, 0); };
 
 // ---------- Session flow: Get ready → Questions → What you did → Check note → Sign ----------
 const flowBar = (n, backHref, id) => `<div class="flow-bar"><a class="icon-btn" id="flow-back" href="${backHref}" aria-label="Back" data-tip="Back">${icon("back")}</a>
-  <div class="flow-step"><span class="muted" id="flow-n">Step ${n} of 5</span><b id="flow-name">${["Get ready", "Questions", "What you did", "Check note", "Sign"][n - 1]}</b></div>
+  <div class="flow-step"><span class="muted" id="flow-n">Step ${n} of 6</span><b id="flow-name">${["Get ready", "Questions", "About the visit", "What you did", "Check note", "Sign"][n - 1]}</b></div>
   <a class="icon-btn" href="#/residents/${id}" aria-label="Leave the session" data-tip="Leave">${icon("close")}</a></div>
-  <div class="flow-prog" role="progressbar" aria-label="Session progress" aria-valuemin="1" aria-valuemax="5" aria-valuenow="${n}"><div style="transform:scaleX(${n / 5})"></div></div>`;
+  <div class="flow-prog" role="progressbar" aria-label="Session progress" aria-valuemin="1" aria-valuemax="6" aria-valuenow="${n}"><div style="transform:scaleX(${n / 6})"></div></div>`;
 // Steps inside one page switch by URL (so Back works) without re-rendering, so nothing typed is lost.
 function stepper(view, steps, current) {
   app.dataset.view = view;
   app.stepTo = (key) => {
     const k = steps[key] ? key : Object.keys(steps)[0], [n, name, backHref] = steps[k];
     app.querySelectorAll("[data-step]").forEach((s) => (s.hidden = s.dataset.step !== k));
-    app.querySelector("#flow-n").textContent = `Step ${n} of 5`;
+    app.querySelector("#flow-n").textContent = `Step ${n} of 6`;
     app.querySelector("#flow-name").textContent = name;
     app.querySelector("#flow-back").href = backHref;
     const bar = app.querySelector(".flow-prog");
     bar.setAttribute("aria-valuenow", n);
-    bar.firstElementChild.style.transform = `scaleX(${n / 5})`;
+    bar.firstElementChild.style.transform = `scaleX(${n / 6})`;
     window.scrollTo(0, 0);
     app.querySelector(`[data-step="${k}"] h1`)?.focus();
   };
@@ -937,11 +962,12 @@ async function check(id, step = "note") {
   if (r.session && !canWriteNote(r.session.startedAt)) return lateSession(r);
   if (!d || !r.session) return (location.hash = `#/residents/${id}`);
   const { note, audit } = d, after = daysBetween(r.session.date, isoToday()), nsp = signProblem(d), vague = vagueOutcome(d.input.outcome), fixes = audit.fixBeforeApproval.filter((f) => !(vague && /came out of it/i.test(f))), waiting = d.suggested?.some((x) => x.status === "suggested");
-  app.innerHTML = `${flowBar(4, `#/session/${id}/did`, id)}
+  app.innerHTML = `${flowBar(5, `#/session/${id}/did`, id)}
   <section data-step="note" class="stack"><h1>Check your note</h1>
   ${note.safeguardingFlag ? `<div class="alert" role="alert">Safeguarding: ${esc(note.safeguardingMessage)}</div>` : ""}
   <div class="muted">Session on ${esc(nice(r.session.date))} · ${after ? `<b class="warn-text">${writtenLabel(after)}</b>` : "Written on the day"}</div>
   ${d.input.proof || d.input.proofFiles?.length ? "" : `<div class="card warn"><div class="label">Talk only</div><div>No proof yet, so this session counts as talk only. <a href="#/session/${id}/did">Add proof</a></div></div>`}
+  ${checklistCard(d, id)}
   ${nsp ? `<div class="card warn"><div class="label">Before you sign</div><div>${esc(nsp)}${waiting ? "" : ` <a href="#/session/${id}/did">Add it</a>`}</div></div>` : ""}
   ${vague ? `<div class="card soft-ask"><div><b>What changed for ${esc(r.name.split(" ")[0])} because of this?</b></div><div class="muted">"${esc(d.input.outcome || "Nothing yet")}" is hard to check. Say the result, e.g. "Registered for the course; certificate by 31 Dec".</div><a href="#/session/${id}/did">Add what came out of it</a></div>` : ""}
   ${audit.rag !== "RED" && !fixes.length ? `<div class="card ok-card"><div class="row">${icon("check", 28)}<div><b>${nsp ? "Note checked" : "Ready to sign"}</b><div class="muted">Checked against the audit: ${audit.total}/20.${nsp ? " Confirm the next steps, then sign." : ""}</div></div></div></div>`
@@ -959,7 +985,7 @@ async function check(id, step = "note") {
   <div class="card"><div class="label">Summary for the CRM</div><div class="muted">This is what will be copied into the CRM. Check it too.</div><div class="crm-text">${esc(note.crmSummary || "No summary.")}</div></div>
   <div class="card"><label class="check"><input type="checkbox" id="ok"><span>I have read this note and the summary. They are accurate and only say what happened.</span></label></div>
   <div class="cta"><button class="btn" id="approve" disabled>${audit.rag === "RED" ? "RED notes cannot be approved" : nsp ? "Sort the point above first" : "Approve and sign"}</button></div></section>`;
-  stepper(`check/${id}`, { note: [4, "Check note", `#/session/${id}/did`], sign: [5, "Sign", `#/check/${id}`] }, step);
+  stepper(`check/${id}`, { note: [5, "Check note", `#/session/${id}/did`], sign: [6, "Sign", `#/check/${id}`] }, step);
   noteFlags(app, r, residents, () => check(id, "note"));
   wirePickers(app);
   suggestWire(id, () => check(id, "note"));
