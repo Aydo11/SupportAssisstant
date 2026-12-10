@@ -1,7 +1,7 @@
 // Support Audit rule engine: the factual checks, in plain code so they never guess. Claude can never overrule these.
 import { sessions } from "./public/timeline.js";
 import { quarters, addMonths } from "./public/plan.js";
-import { planOverdue } from "./public/timeline.js";
+import { planOverdue, recycledOutcomes } from "./public/timeline.js";
 
 // Every threshold in one place.
 export const SETTINGS = {
@@ -32,7 +32,7 @@ export const RULES = {
   noRecords: ["Critical", "supportDelivered"], aiLink: ["Critical", "honestRecords"], password: ["Critical", "honestRecords"],
   noRA: ["High", "riskAssessed"], undatedRA: ["High", "riskAssessed"], lateRA: ["High", "riskAssessed"], reviewOverdue: ["High", "riskAssessed"], notRedone: ["High", "riskAssessed"],
   blankScores: ["High", "riskAssessed"], late: ["High", "honestRecords"], batch: ["High", "honestRecords"], noInPerson: ["High", "supportDelivered"],
-  disclosure: ["High", "riskAssessed"], future: ["High", "honestRecords"], noPlan: ["High", "riskAssessed"], oldPlan: ["High", "riskAssessed"],
+  disclosure: ["High", "riskAssessed"], future: ["High", "honestRecords"], noPlan: ["High", "riskAssessed"], oldPlan: ["High", "riskAssessed"], recycled: ["High", "outcomeBased"],
   sharedLogin: ["Medium", "honestRecords"], manyWriters: ["Medium", "personCentred"], noWorker: ["Medium", "supportDelivered"],
   outOfOrder: ["Medium", "honestRecords"], noAuthor: ["Medium", "honestRecords"], oneLiner: ["Medium", "personCentred"],
   short: ["Medium", "outcomeBased"], tenancy: ["Medium", "honestRecords"], riskJump: ["Medium", "riskAssessed"], idInProofs: ["Medium", "honestRecords"],
@@ -164,6 +164,9 @@ export function checkFile(r, notes, others, opts = {}) {
     add("noPlan", `${k.name} scored ${k.score} with no plan`, `${k.name} is scored ${k.score}/10 but has no risk management plan.`, null, null, /safeguard/i.test(k.name) ? "Critical" : undefined);
   for (const k of (r.risks ?? []).filter((k) => planOverdue(k, today)))
     add("oldPlan", `${k.name} risk plan over 12 months old`, `The ${k.name} risk management plan is dated ${fmt(k.plan)}. It was due for review by ${fmt(addMonths(k.plan, 12))}.`, null);
+
+  for (const g of recycledOutcomes(notes))
+    add("recycled", "Likely copied or recycled outcome", `"${g.text}" is marked "Outcome achieved" ${g.dates.length} times: ${g.dates.map(fmt).join(", ")}.`, notes.find((n) => n.id === g.noteId) ?? null);
 
   // ---- Medium ----
   const writers = [...new Set(notes.map((n) => n.worker).filter(Boolean))];

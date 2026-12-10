@@ -147,6 +147,18 @@ export const goalsOf = (r) => (r.goals?.length ? r.goals.map((g) => g.text) : St
 
 const addMonths = (d, m) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCMonth(x.getUTCMonth() + m); return x.toISOString().slice(0, 10); };
 
+const withYear = (iso) => new Date(iso.slice(0, 10)).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+// The same outcome (near-identical words) marked "Outcome achieved" 3+ times for one resident: likely copied or recycled.
+const outcomeWords = (t) => String(t ?? "").toLowerCase().replace(/[^a-z0-9£ ]+/g, " ").split(/\s+/).filter((w) => w.length > 2);
+const alike = (a, b) => { const x = new Set(a), y = new Set(b), both = [...x].filter((w) => y.has(w)).length; return both / Math.max(1, new Set([...x, ...y]).size) >= 0.7; };
+export function recycledOutcomes(notes, min = 3) {
+  const groups = [];
+  for (const n of notes.filter((n) => n.outcomeStatus === "Outcome achieved" && outcomeWords(n.outcomeText).length)) {
+    const w = outcomeWords(n.outcomeText), g = groups.find((g) => alike(g.words, w));
+    if (g) g.notes.push(n); else groups.push({ words: w, text: n.outcomeText, notes: [n] });
+  }
+  return groups.filter((g) => g.notes.length >= min).map((g) => ({ text: g.text, dates: g.notes.map((n) => n.date).sort(), noteId: g.notes[0].id }));
+}
 // Staff rule: a risk management plan is reviewed at least every 12 months.
 export const planOverdue = (k, today) => /^\d{4}-\d{2}-\d{2}/.test(k.plan ?? "") && addMonths(k.plan.slice(0, 10), 12) < today;
 export function alerts(r, today) {
@@ -164,7 +176,8 @@ export function alerts(r, today) {
     if (days(today, due) <= 14) out.push({ kind: "Review due", text: `${m}-month review on ${shortDate(due)}` });
     break;
   }
-  for (const k of r.risks.filter((k) => planOverdue(k, today))) out.push({ kind: "Risk plan out of date", risk: k.name, text: `${k.name}: plan dated ${new Date(k.plan.slice(0, 10)).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}, over 12 months old. Review it with ${r.name.split(" ")[0]}.` });
+  for (const k of r.risks.filter((k) => planOverdue(k, today))) out.push({ kind: "Risk plan out of date", risk: k.name, text: `${k.name}: plan dated ${withYear(k.plan)}, over 12 months old. Review it with ${r.name.split(" ")[0]}.` });
+  for (const g of recycledOutcomes(r.notes ?? [])) out.push({ kind: "Likely copied or recycled outcome", text: `"${g.text}" marked achieved ${g.dates.length} times: ${g.dates.map(withYear).join(", ")}`, noteId: g.noteId });
   // A risk scored 5+ needs a session on it at least every 2 weeks.
   const recent = list.filter((s) => s.type !== "Missed" && days(s.date, today) < 14);
   if (days(r.moveIn, today) >= 14) for (const k of r.risks.filter((k) => k.score >= 5 && !recent.some((s) => s.risks.includes(k.name))))
