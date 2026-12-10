@@ -5,7 +5,7 @@ import { extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash, createHmac, randomUUID, randomBytes } from "node:crypto";
 import { ask, MOCK, analyse } from "./ai.js";
-import { checkFile, ragFor, finalScores, auditPrompt } from "./audit.js";
+import { checkFile, ragFor, finalScores, auditPrompt, scoreNote } from "./audit.js";
 import { redactor } from "./redact.js";
 import { analyseLog } from "./supportlog.js";
 import { tick, dayAudit, trend, ukDay } from "./daily.js";
@@ -594,7 +594,8 @@ BARRIERS: ${line(b.barriers) || "[NOT GIVEN]"}` : "";
       earlier: allNotes(r).map((n) => ({ text: n.rms?.details ?? n.text })) });
     // How much the worker wrote, and how much after Elaborate, so an auditor can see both.
     audit.wordCounts = wordCounts(b, note);
-    if (problems.length) { audit.rag = "RED"; audit.fixBeforeApproval.push(...problems); }
+    // Rule checks cap the AI's scores (scoreNote): no proof, no resident's words, [NOT GIVEN] parts, no next step. Any problem above makes it RED.
+    Object.assign(audit, scoreNote(audit, note.sections.map((x) => `${x.heading}: ${x.text}`).join("\n"), { words, proof: [b.proof, ...(b.proofNames || [])].filter(Boolean).join("; "), steps: [...(b.nextSteps || []), ...draft.suggested] }, problems));
     s.draft = draft;
     save();
     return s.draft;

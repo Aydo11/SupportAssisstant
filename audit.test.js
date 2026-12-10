@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { checkFile, ragFor, finalScores, auditPrompt, quote, SETTINGS } from "./audit.js";
+import { checkFile, ragFor, finalScores, auditPrompt, quote, SETTINGS, scoreNote } from "./audit.js";
 
 const base = {
   name: "Test Person", room: "Room 1", moveIn: "2026-11-02", worker: "Jo Bloggs",
@@ -164,4 +164,42 @@ test("a repeated note already reported as copied is not reported again as a one-
   assert.ok(!codes(c).includes("oneLiner"));
   const short = ["2026-11-03", "2026-11-10", "2026-11-17", "2026-11-24", "2026-12-01"].map((d) => note(d, "Saw him, all fine."));
   assert.ok(codes(checkFile(base, short, [], { today: "2026-12-10" })).includes("oneLiner")); // too short to count as copied, so still a one-liner
+});
+
+// Example notes for the note score. ai: what the AI might give; the rules must still take points off.
+const ai14 = { scores: { riskAssessed: 3, personCentred: 3, supportDelivered: 3, outcomeBased: 2, honestRecords: 3 }, fixBeforeApproval: [] };
+const ai19 = { scores: { riskAssessed: 4, personCentred: 4, supportDelivered: 4, outcomeBased: 3, honestRecords: 4 }, fixBeforeApproval: [] };
+const goodNote = `Goal / risk: Money (SD-9 score 7).
+What we did: We sat down with Alex and went through the council tax letter line by line.
+We rang the council together and set up a payment plan of £10 a month.
+What came out of it: Payment plan agreed, reference CT-1234, first payment 1 Dec.
+What changed: Alex said: "I feel better now it is sorted."
+Proof: council-letter.jpg (saved to Proofs).
+Next step: Alex to pay the first £10 by 1 Dec; Jo to check the receipt next session.`;
+
+test("note score: a full good note stays GREEN", () => {
+  const a = scoreNote(ai19, goodNote, { words: "I feel better now it is sorted.", proof: "council-letter.jpg", steps: [{ text: "Pay first £10" }] });
+  assert.equal(a.rag, "GREEN");
+  assert.equal(a.total, 19);
+  assert.deepEqual(a.capped, []);
+});
+
+test("note score: a thin talk-only note loses points in the right areas, not 14/20", () => {
+  const a = scoreNote(ai14, "Talked about money. Proof: Talk only: no proof yet. Went OK.", {});
+  assert.notEqual(a.total, 14);
+  assert.equal(a.scores.outcomeBased, 1); // no proof
+  assert.equal(a.scores.personCentred, 1); // no quote
+  assert.equal(a.scores.supportDelivered, 1); // no next step, 3 lines
+  assert.equal(a.rag, "RED");
+  assert.ok(a.fixBeforeApproval.some((f) => /proof/i.test(f)));
+});
+
+test("note score: [NOT GIVEN] fields cost Honest records; any critical problem makes it RED", () => {
+  const withBlanks = goodNote.replace("Payment plan agreed, reference CT-1234, first payment 1 Dec.", "[NOT GIVEN]").replace("council-letter.jpg (saved to Proofs)", "[NOT GIVEN]");
+  const a = scoreNote(ai19, withBlanks, { words: "I feel better now it is sorted.", proof: "council-letter.jpg", steps: [{ text: "Pay first £10" }] });
+  assert.equal(a.scores.honestRecords, 2);
+  assert.match(a.capped.join(), /2 fields left as \[NOT GIVEN\]/);
+  const b = scoreNote(ai19, goodNote, { words: "x", proof: "council-letter.jpg", steps: [{ text: "Pay" }] }, ["The note quotes words the resident did not say."]);
+  assert.equal(b.total, 19);
+  assert.equal(b.rag, "RED");
 });
