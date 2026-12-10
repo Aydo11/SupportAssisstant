@@ -17,6 +17,7 @@ import { dayAuditPage, daySummary, todayCard } from "/dayview.js";
 import { workersPage, workerPage } from "/workerview.js";
 import { liveFlags, noteFlags, visitFlags, flagRollup } from "/flags.js";
 import { oversight, wireOversight } from "/oversight.js";
+import { plannerSlots, wirePlanner } from "/plannerview.js";
 import { governancePage, rslRequestsCard } from "/rslview.js";
 import { askResident } from "/search.js";
 import { digestPage, aiLogPage, accessLogPage } from "/digest.js";
@@ -409,6 +410,7 @@ function sessionsWire(r) {
   wirePickers(app);
   wireExports(app.querySelector("#tab-body"), r, () => ({ ...sessFilter }));
   if ($("#miss-open")) $("#miss-open").onclick = () => { $("#miss").hidden = !$("#miss").hidden; $("#m-why").focus(); };
+  if (location.hash.endsWith("?miss")) $("#miss-open")?.click(); // from the quick tools
   $("#miss").onsubmit = async (e) => {
     e.preventDefault();
     try { await api("/api/missed", { id: r.id, date: $("#m-date").value, worker: $("#m-who").value, reason: $("#m-why").value }); toast("Saved"); person(r.id, "sessions"); } catch (err) { fail(err); }
@@ -1196,6 +1198,8 @@ async function dashboard() {
   const role = user().role, over = oversight(residents, today, role);
   app.querySelector(".stats").insertAdjacentHTML("afterend", over || flagRollup(residents)); // the RSL keeps counts only
   app.querySelector(".stats").insertAdjacentHTML("afterend", await daySummary(api));
+  app.querySelector("h1").parentElement.insertAdjacentHTML("afterend", `${plannerSlots("tools")}<div class="pl-grid">${plannerSlots("todo")}${plannerSlots("cal")}</div>`);
+  await wirePlanner(app, { api, residents, user, today, toast, fail });
   wireOversight(app);
   if (role === "agent") await rslRequestsCard({ app, api, user, toast }, [...new Set(properties.map((p) => p.managingAgent).filter(Boolean))], dashboard); // shortcut: the agent's organisation is whoever runs the properties they see, until sign-in says who they are
   requestAnimationFrame(() => app.querySelectorAll("[data-w]").forEach((el) => (el.style.width = el.dataset.w)));
@@ -1218,23 +1222,21 @@ async function todayPage() {
   };
   const due = list("today"), late = list("attention");
   const byOthers = mine.flatMap((r) => sessions(r).filter((s) => s.worker && s.worker !== r.worker && s.worker !== u.name && daysBetween(s.date, today) <= 7).map((s) => ({ r, s })));
-  // Audit tasks set for this person, across every resident: open first, then sent back.
-  const tasks = residents.flatMap((r) => actionState(r).filter((a) => a.source === "audit" && a.status === "open" && a.owner === u.name).map((a) => ({ r, a }))).sort((x, y) => (x.a.due || "9").localeCompare(y.a.due || "9"));
-  const taskCard = tasks.length ? `<section class="card warn"><h2>Your audit tasks <span class="count">${tasks.length}</span></h2><div class="muted">Set by your manager from an audit. Open each one, do it, then press Mark done and say what you did.</div>
-    <ul class="todo-list">${tasks.map(({ r, a }) => `<li class="todo-item${a.due && a.due < today ? " overdue" : ""}"><div class="todo-main"><b><a href="#/residents/${r.id}/actions">${esc(r.name)}: ${esc(a.text)}</a></b><div class="todo-meta">${a.due ? `${a.due < today ? `<span class="pill RED">Overdue</span> ` : ""}Due ${esc(nice(a.due))}` : "No due date"} · set by ${esc(a.by)}${a.message ? ` · “${esc(a.message)}”` : ""}${a.history.some((h) => h.status === "open") ? ` · <b class="warn-text">Sent back: ${esc(a.history.findLast((h) => h.status === "open").reason)}</b>` : ""}</div></div></li>`).join("")}</ul></section>` : "";
   app.innerHTML = `<div><h1>Today</h1><div class="muted">${esc(nice(today))}${u.role === "worker" ? ` · ${esc(u.name)}'s residents` : ""}</div></div>
-  ${taskCard}
+  ${plannerSlots("tools")}${plannerSlots("todo")}
   <h2>Due today <span class="count">${due.length}</span></h2>${due.map(card).join("") || `<div class="card empty"><div class="muted">Nobody's weekly visit falls due today.</div></div>`}
   <h2>Needs attention <span class="count">${late.length}</span></h2>${late.map(card).join("") || `<div class="card empty"><div class="muted">Nobody needs attention.</div></div>`}
   ${byOthers.length ? `<h2>Seen by someone else <span class="count">${byOthers.length}</span></h2>${byOthers.map(({ r, s }) => `<div class="card"><div><a href="#/visit/${r.id}/${s.id}"><b>Session by ${esc(s.worker)} on ${esc(nice(s.date))}</b></a> with ${esc(r.name)}</div><div class="muted">${esc(s.title)}</div>
     <div class="cta-inline">${btn(`#/residents/${r.id}/sessions`, "Timeline", true)}${btn(r.prep ? `#/session/${r.id}` : `#/prep/${r.id}`, "Carry on")}</div></div>`).join("")}` : ""}
   <div class="muted">No appointment times yet: the list is worked out from each resident's last contact and agreed next steps.</div>
+  ${plannerSlots("cal")}
   ${u.role === "worker" && team.length ? `<details class="card" id="pickup"${mine.length ? "" : " open"}><summary><b>Start a session with someone else</b></summary>
     <div class="muted">Tenants of others in your team. Picking one up starts a session in your name and opens their file to you until the note is signed or the session is cancelled. Their key worker sees the note.</div>
     <label for="pk-q">Search by name or room</label><input id="pk-q" type="search" autocomplete="off">
     <div id="pk-list" class="stack">${team.map((r) => `<div class="row between" data-q="${esc(`${r.name} ${r.room}`.toLowerCase())}"><span><b>${esc(r.name)}</b> <span class="muted">· ${esc(r.room.split(",")[0])} · key worker ${esc(r.worker)}</span></span>${!residents.includes(r) ? `<button type="button" class="btn ghost sm" data-pick="${esc(r.id)}">Pick up</button>` : btn(r.prep ? `#/session/${r.id}` : `#/prep/${r.id}`, r.prep ? "Start session" : "Get ready", true)}</div>`).join("")}</div></details>` : ""}`;
   app.querySelector("h1").parentElement.insertAdjacentHTML("afterend", await todayCard(api));
   stagger(app.querySelectorAll(".today-card"));
+  await wirePlanner(app, { api, residents, user, today, toast, fail });
   const q = app.querySelector("#pk-q");
   app.querySelectorAll("[data-pick]").forEach((b) => (b.onclick = async () => {
     try { await api("/api/start", { id: b.dataset.pick, worker: u.name }); location.hash = `#/prep/${b.dataset.pick}`; } catch (e) { fail(e); }

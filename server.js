@@ -15,6 +15,7 @@ import { checkForms } from "./assessment.js";
 import { closePlan } from "./public/stay.js";
 import { FOLDERS, withEvents } from "./public/filemeta.js";
 import { actionOp, withPlans } from "./public/todo.js";
+import { personalOp } from "./public/planner.js";
 import { checkPhoto, currentPhoto, photoRequest } from "./public/photo.js";
 import { deflateSync, crc32 } from "node:zlib";
 import { aiRoutes, NO_RESIDENT } from "./airoutes.js";
@@ -770,6 +771,19 @@ BARRIERS: ${line(b.barriers) || "[NOT GIVEN]"}` : "";
     save();
     return e;
   },
+  // Personal to-dos: the signed-in person's own list (planner on the dashboard and Today). Not part of any tenant's file.
+  "GET /api/mytodos": (_, __, ___, me) => store._todos?.[me.name] ?? [],
+  "POST /api/mytodos": (_, b, __, me) => { const t = personalOp(((store._todos ??= {})[me.name] ??= []), b); save(); return t; },
+  // A safeguarding concern raised from the quick tools, outside a session. Kept as an open safeguarding flag (never deleted),
+  // so it shows at the top of the manager's "Needs your attention" until it is resolved.
+  "POST /api/concern": (r, b, _, me) => {
+    const text = String(b.text ?? "").trim().slice(0, 1000);
+    if (!text) bad("Say what the concern is.");
+    const f = { id: `c${Date.now().toString(36)}`, noteId: "concern", source: "concern", type: "safeguarding", text, reason: `Concern raised by ${me.name}: ${text}`, by: me.name, role: me.role, at: new Date().toISOString(), status: "open", alert: "Team manager" };
+    (state(r.id).flags ??= []).push(f);
+    save();
+    return f;
+  },
   "GET /api/dashboard": (_, __, ___, me) => {
     const rows = current().filter((r) => me.see(r)).map((r) => ({ r, s: state(r.id) }));
     const notes = rows.flatMap(({ r }) => shapeFor(me, { notes: allNotes(r) }).notes.map((n) => ({ ...n, resident: r.name, id: r.id }))).sort((a, b) => a.date.localeCompare(b.date));
@@ -880,7 +894,7 @@ createServer(async (req, res) => {
       if (pickUp && store[resident.id]?.session && store[resident.id].session.worker !== me.name) return send(409, { error: `${store[resident.id].session.worker} already has a session open with ${resident.name}.` });
       if (resident && !pickUp && !me.see(resident)) return send(403, { error: NOT_YOURS });
       if (resident) opened(resident, `Used ${url.pathname.replace("/api/", "")}`);
-      if (req.method === "POST" && !resident && !["/api/residents", "/api/properties", "/api/intake/read", "/api/sort", "/api/intake/save", "/api/day/run", "/api/worker/signoff", "/api/staff-photo", "/api/staff", "/api/login", "/api/logout", "/api/password", "/api/account", "/api/rsl/settings", "/api/rsl/request", "/api/rsl/reply"].includes(url.pathname) && !NO_RESIDENT.has(url.pathname)) return send(404, { error: "Unknown resident" });
+      if (req.method === "POST" && !resident && !["/api/residents", "/api/properties", "/api/intake/read", "/api/sort", "/api/intake/save", "/api/day/run", "/api/worker/signoff", "/api/staff-photo", "/api/staff", "/api/login", "/api/logout", "/api/password", "/api/account", "/api/rsl/settings", "/api/rsl/request", "/api/rsl/reply", "/api/mytodos"].includes(url.pathname) && !NO_RESIDENT.has(url.pathname)) return send(404, { error: "Unknown resident" });
       if (req.method === "POST" && resident && isArchived(resident) && !OPEN_WHEN_ARCHIVED.has(url.pathname)) return send(409, { error: `${resident.name} moved out on ${new Date(store[resident.id].archived.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}. Their file is read-only.` });
       return send(200, await handler(resident, body, url, me, res));
     }
