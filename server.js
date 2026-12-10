@@ -8,6 +8,7 @@ import { ask, MOCK } from "./ai.js";
 import { checkFile, ragFor } from "./audit.js";
 import { newResident } from "./residents.js";
 import { checkForms } from "./assessment.js";
+import { aiRoutes, NO_RESIDENT } from "./airoutes.js";
 
 const ROOT = fileURLToPath(new URL(".", import.meta.url));
 const STORE = join(ROOT, "data/store.json");
@@ -162,8 +163,9 @@ const routes = {
     const answers = (b.answers || []).map((a, i) => `Q${i + 1}: ${a.q}\nRESIDENT ANSWER (as typed): ${a.a}`).join("\n");
     const input = `${context(r)}\n\nSESSION: ${b.duration || "[NOT GIVEN]"}, ${b.how || "in person"}. Worker: ${b.worker || r.worker}.\n${answers}\nWORKER SUMMARY:\n${b.summary || ""}\nPROOF SAVED: ${b.proof || "none"}${b.outcome ? `\nWHAT CHANGED (worker): ${b.outcome}` : ""}${(b.actions || []).length ? `\nACTIONS: ${b.actions.map((a) => `${a.text} (${a.status})`).join("; ")}` : ""}${(b.nextSteps || []).length ? `\nAGREED NEXT STEPS: ${b.nextSteps.map((x) => `${x.text}${x.due ? ` by ${x.due}` : ""}`).join("; ")}` : ""}`;
     const note = await ask("WRITE", input);
-    const audit = await ask("AUDIT", `${context(r)}\n\nDRAFT NOTE TO AUDIT:\n${JSON.stringify(note)}\nPROOF SAVED: ${b.proof || "none"}`);
-    s.draft = { note, audit, input: b };
+    const draft = { note, input: b };
+    [draft.audit] = await Promise.all([ask("AUDIT", `${context(r)}\n\nDRAFT NOTE TO AUDIT:\n${JSON.stringify(note)}\nPROOF SAVED: ${b.proof || "none"}`), judge(r, draft)]);
+    s.draft = draft;
     save();
     return s.draft;
   },
@@ -221,6 +223,8 @@ CODE CHECKS:\n${JSON.stringify(checks)}`);
   },
 };
 
+const { judge } = aiRoutes({ routes, residents, store, state, save, allNotes, allProofs, context, bad, ask, todayIso });
+
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml" };
 
 createServer(async (req, res) => {
@@ -243,7 +247,7 @@ createServer(async (req, res) => {
         body = raw ? JSON.parse(raw) : {};
       }
       const resident = residents.find((r) => r.id === body.id);
-      if (req.method === "POST" && !resident && url.pathname !== "/api/residents") return send(404, { error: "Unknown resident" });
+      if (req.method === "POST" && !resident && url.pathname !== "/api/residents" && !NO_RESIDENT.has(url.pathname)) return send(404, { error: "Unknown resident" });
       return send(200, await handler(resident, body));
     }
     const file = normalize(join(ROOT, "public", url.pathname === "/" ? "index.html" : url.pathname));

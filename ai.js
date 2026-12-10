@@ -56,6 +56,16 @@ export const schemas = {
     goals: z.array(z.object({ text: z.string(), risk: z.string() })),
     summary: z.string(),
   }),
+  // AI-first modes. Code checks every reply before anything is shown or saved (see public/aicore.js).
+  FLAGS: z.object({ flags: z.array(z.object({ type: z.enum(["safeguarding", "compliance", "tip"]), quote: z.string(), reason: z.string() })) }),
+  EDIT: z.object({ changes: z.array(z.object({ section: z.string(), before: z.string(), after: z.string(), why: z.string() })), cannotDo: z.string() }),
+  SEARCH: z.object({
+    kind: z.enum(["resident", "note", "proof", "flag"]), resident: z.string(), property: z.string(), worker: z.string(),
+    words: z.array(z.string()), without: z.array(z.string()), from: z.string(), to: z.string(), late: z.boolean(),
+    flagType: z.enum(["any", "safeguarding", "compliance", "tip"]), flagStatus: z.enum(["any", "open", "resolved"]), latest: z.boolean(), explain: z.string(),
+  }),
+  ASK: z.object({ known: z.boolean(), answer: z.string(), sources: z.array(z.object({ noteId: z.string(), quote: z.string() })) }),
+  DIGEST: z.object({ summary: z.string(), priorities: z.array(z.string()) }),
 };
 
 // files: [{ type: "application/pdf" | "image/png" | "image/jpeg", data: base64 }], sent before the text.
@@ -108,7 +118,7 @@ const mocks = {
     sections: [
       { heading: "Need", text: "Money and rent (SD-9 score 7).", source: "plan" },
       { heading: "What we did", text: "[Mock] Written from the worker's summary: " + (ctx.match(/WORKER SUMMARY:\n([^\n]*)/)?.[1] ?? ""), source: "worker" },
-      { heading: "What changed for Alex", text: "[Mock] From Alex's answers.", source: "resident" },
+      { heading: "What changed for Alex", text: `[Mock] From Alex's answers. ${[...ctx.matchAll(/^RESIDENT ANSWER \(as typed\): (.+)$/gm)].map((m) => m[1]).join(" ")}`.trim(), source: "resident" },
     ],
     nextStep: "Thu 17 Dec: check the budget again.",
     crmSummary: "[Mock] Thu 10 Dec 2026, planned session with Alex (money and rent, SD-9 score 7). We reviewed the weekly budget together. Alex said he feels calmer about rent. Mental health check-in: no new concerns. Next: Thu 17 Dec, check the budget again.",
@@ -137,6 +147,56 @@ const mocks = {
     ],
     summary: "[Mock] The file shows real work on money, but there are gaps in weekly support and no plans for the highest risks.",
   }),
+  FLAGS: (ctx) => {
+    const note = ctx.split("DRAFT NOTE:\n")[1] ?? "", worry = note.match(/\b(worried|scared|frightened|threatened)\b/i), we = note.match(/We [^.]{10,}\./);
+    return { flags: [
+      ...(worry ? [{ type: "safeguarding", quote: worry[0], reason: `[Mock] "${worry[0]}" needs a follow-up question: who or what, and is the resident safe tonight?` }] : []),
+      ...(we ? [{ type: "tip", quote: we[0], reason: "[Mock] Say what changed for the resident because of this, in their words if you have them." }] : []),
+    ] };
+  },
+  EDIT: (ctx) => {
+    const instruction = ctx.match(/^INSTRUCTION: (.*)$/m)?.[1] ?? "", fix = ctx.match(/^FIX TEXT: (.*)$/m)?.[1];
+    const sections = JSON.parse(ctx.match(/^SECTIONS: (.*)$/m)?.[1] ?? "[]");
+    if (/^LOCKED: yes/m.test(ctx)) return { changes: [{ section: "Late entry", before: "", after: `[Mock] Clarification added at the worker's request (${instruction}). The original note above is unchanged.`, why: `Worker asked: ${instruction}` }], cannotDo: "" };
+    const inSec = (t) => sections.find((s) => s.text.includes(t));
+    if (fix && inSec(fix)) {
+      const after = fix.replace(/\b(discussed|talked about|chatted|spoke about)\b/gi, "worked through").replace(/\b(Sam|Alex)( \w+)?\b/g, "another resident");
+      return { changes: [{ section: inSec(fix).heading, before: fix, after: after === fix ? `[Mock] ${fix}` : after, why: "[Mock] Fixes the flagged text using only what is already there." }], cannotDo: "" };
+    }
+    const did = sections.find((s) => /did/i.test(s.heading)) ?? sections[0], quoted = sections.find((s) => /"[^"]+"/.test(s.text)), crm = sections.find((s) => s.heading === "CRM summary");
+    const q = quoted?.text.match(/"([^"]+)"/)?.[1];
+    return { changes: [
+      ...(did ? [{ section: did.heading, before: did.text, after: `[Mock] Outcome-based: ${did.text.replace(/^\[Mock\] /, "")}`, why: "[Mock] Leads with the result, using only your words." }] : []),
+      ...(q ? [{ section: quoted.heading, before: `"${q}"`, after: `"${q.split(" ").slice(0, 2).join(" ")} (tidied)"`, why: "[Mock] Tidies the quote (the app should block this)." }] : []),
+      ...(crm && /short|crm/i.test(instruction) ? [{ section: crm.heading, before: crm.text, after: crm.text.split(/(?<=\.)\s+/).slice(0, 2).join(" "), why: "[Mock] Two sentences for the CRM." }] : []),
+    ], cannotDo: /proof/i.test(instruction) ? "[Mock] No uploaded proof is listed for this session, so none was added." : "" };
+  },
+  SEARCH: (ctx) => {
+    const q = (ctx.match(/^QUESTION: (.*)$/m)?.[1] ?? "").toLowerCase(), today = ctx.match(/^TODAY: (.*)$/m)?.[1] ?? "";
+    const people = JSON.parse(ctx.match(/^RESIDENTS: (.*)$/m)?.[1] ?? "[]");
+    const who = people.find((p) => q.includes(p.name.split(" ")[0].toLowerCase())), place = people.find((p) => q.includes(p.property.toLowerCase()));
+    const kind = /flag/.test(q) ? "flag" : /proof|letter|receipt|document/.test(q) ? "proof" : /residents?\b|who\b|people/.test(q) && !who ? "resident" : "note";
+    const no = q.match(/\b(?:no|without) ([a-z]+)/)?.[1];
+    const words = ["money", "rent", "gp", "budget", "mental", "football", "college"].filter((w) => q.includes(w) && w !== no);
+    return {
+      kind, resident: who?.name ?? "", property: place?.property ?? "", worker: "", words, without: no ? [no === "gp" ? "GP" : no] : [],
+      from: /this month/.test(q) ? `${today.slice(0, 7)}-01` : /this week/.test(q) ? new Date(Date.parse(today) - 6 * 864e5).toISOString().slice(0, 10) : "", to: "",
+      late: /late/.test(q), flagType: /safeguarding/.test(q) ? "safeguarding" : /compliance/.test(q) ? "compliance" : "any", flagStatus: /open/.test(q) ? "open" : "any",
+      latest: /\blast\b|latest|most recent/.test(q), explain: "[Mock] Read the question with simple word rules.",
+    };
+  },
+  ASK: (ctx) => {
+    const q = (ctx.match(/^QUESTION: (.*)$/m)?.[1] ?? "").toLowerCase();
+    const notes = [...ctx.matchAll(/^\[([\w-]+)\] [\d-]+: (.*)$/gm)].map((m) => ({ id: m[1], text: m[2] }));
+    const words = q.split(/\W+/).filter((w) => w.length > 3 && !["what", "when", "does", "have", "with", "about", "last", "this"].includes(w));
+    const best = notes.flatMap((n) => n.text.split(/(?<=[.!?])\s+/).map((s) => ({ n, s, hits: words.filter((w) => s.toLowerCase().includes(w)).length }))).sort((a, b) => b.hits - a.hits)[0];
+    if (best?.hits) return { known: true, answer: `[Mock] The notes say: ${best.s}`, sources: [{ noteId: best.n.id, quote: best.s }] };
+    return { known: false, answer: "[Mock] I can't find this in the file, so I don't know. Check with the key worker.", sources: [] };
+  },
+  DIGEST: (ctx) => {
+    const d = JSON.parse(ctx.match(/^DIGEST: (.*)$/m)?.[1] ?? "{}"), n = (k) => (Array.isArray(d[k]) ? d[k].length : d[k]?.total ?? 0);
+    return { summary: `[Mock] This week: ${n("risks")} risk items, ${n("gaps")} gaps in support, ${n("reviews")} reviews and ${n("audit")} notes that could fail audit.`, priorities: ["[Mock] Start with any open safeguarding flag.", "[Mock] Then write risk plans for scores of 5 or more."] };
+  },
   // Mock pretends the new forms show each 5+ risk one point lower, with a plan.
   READDOCS: (ctx) => {
     const r = JSON.parse(ctx.match(/^ON FILE: (.*)$/m)[1]);
