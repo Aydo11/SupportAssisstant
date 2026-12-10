@@ -8,6 +8,13 @@ const CSS = `
 @media print{.shell,body.panel-open .shell,body.no-side .shell{display:block!important}.log .card{break-inside:auto}}`;
 let last = null; // shortcut: the analysis lives only in this page's memory; nothing is saved, by design until the DPIA is approved.
 
+// RMS exports are Windows-1252; read UTF-8 when the bytes are valid UTF-8, otherwise Windows-1252.
+export function decodeCsv(bytes) {
+  try { return new TextDecoder("utf-8", { fatal: true }).decode(bytes); } catch { return Array.from(new Uint8Array(bytes), (b) => CP1252[b - 0x80] ?? String.fromCharCode(b)).join(""); }
+}
+// Bytes 0x80-0x9F in Windows-1252 (Node's TextDecoder treats them as Latin-1, so map them here; unused bytes stay as they are).
+const CP1252 = [..."€\u0081‚ƒ„…†‡ˆ‰Š‹Œ\u008DŽ\u008F\u0090‘’“”•–—˜™š›œ\u009DžŸ"];
+
 const dm = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 
 // Vertical bars: items [{ label, value, color, title }].
@@ -46,7 +53,7 @@ export async function supportLog(h) {
       e.preventDefault();
       const file = f.file.files[0], id = f.id.value;
       if (file.size > 4e6) return fail(new Error("That file is over 4 MB."));
-      const csv = await file.text();
+      const csv = decodeCsv(await file.arrayBuffer());
       busy("Checking the support log", "Coverage, late writing, copied text and risks");
       try { last = { id, file: file.name, a: await api("/api/supportlog", { id, csv }) }; } catch (err) { render(); return fail(err); }
       render();

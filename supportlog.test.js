@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { decodeCsv } from "./public/logview.js";
 import { parseCsv, parseDate, readLog, analyseLog } from "./supportlog.js";
 
 test("CSV parser: quoted commas, line breaks, doubled quotes, CRLF and BOM", () => {
@@ -53,4 +54,9 @@ test("analyseLog on the made-up fixture", () => {
   const dated = a.findings.map((f) => f.date).filter(Boolean);
   assert.deepEqual(dated, [...dated].sort());
   assert.equal(a.counts.Critical, 3);
+});
+
+test("decodeCsv reads UTF-8, and Windows-1252 when the bytes are not valid UTF-8", () => {
+  assert.equal(decodeCsv(new TextEncoder().encode("Rent £95 – paid")), "Rent £95 – paid");
+  assert.equal(decodeCsv(Uint8Array.from([0x52, 0x65, 0x6e, 0x74, 0x20, 0xa3, 0x39, 0x35, 0x20, 0x96, 0x20, 0x41, 0x6c, 0x65, 0x78, 0x92, 0x73])), "Rent £95 – Alex’s");
 });
