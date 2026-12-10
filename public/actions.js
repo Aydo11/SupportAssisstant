@@ -100,13 +100,21 @@ export function todoView(el, r, reload) {
   const today = isoToday(), { groups, count } = todoList(r, today), items = new Map();
   const sess = [...sessions(r)].reverse();
   const btn = (act, label, ghost = true, ic = "") => `<button type="button" class="btn sm${ghost ? " ghost" : ""}" data-act="${act}">${ic ? icon(ic, 18) : ""}${label}</button>`;
+  // Audit tasks that point to a note: a link to it, and whether a late entry was added after the task was set.
+  const noteLink = (x) => (x.noteId ? `<a href="#/visit/${r.id}/${esc(x.noteId)}">open note</a>` : "");
+  const lateSince = (x) => {
+    const s = x.noteId && sess.find((n) => n.id === x.noteId);
+    if (!s) return "";
+    const n = s.lateEntries.filter((l) => (l.createdAt ?? l.date) >= (l.createdAt ? x.at : x.at.slice(0, 10))).length;
+    return n ? `<span class="pill GREEN">${n} late entr${n === 1 ? "y" : "ies"} added since the task was set</span>` : `<span class="pill AMBER">No late entry on that note since the task was set</span>`;
+  };
   const item = (g, x) => {
     items.set(x.ref || x.id, { ...x, g });
     const meta = {
       areas: x.kind === "risk" ? (x.noPlan ? `<b class="bad">No risk management plan</b>` : "SD-9 risk") : "Support plan goal",
-      signoff: `Done by ${esc(x.closedBy)}, ${esc(short(x.closedAt))}: <b>${esc(x.reason)}</b>`,
-      actions: [x.source === "audit" ? `<span class="pill AMBER">Audit task</span>` : "", x.overdue ? `<span class="pill RED">Overdue</span>` : "", x.source === "audit" ? `For ${esc(x.owner)} · set by ${esc(x.by)}${x.message ? ` · “${esc(x.message)}”` : ""}${x.history?.some((h) => h.status === "open") ? ` · <b class="warn-text">Sent back: ${esc(x.history.findLast((h) => h.status === "open").reason)}</b>` : ""}` : "", x.due ? `Due ${esc(nice(x.due))}` : "No due date", x.carried ? `agreed in the session on ${esc(nice(x.from))}` : `${esc(x.owner)} · added by ${esc(x.by)}, ${esc(short(x.at))}`].filter(Boolean).join(" · "),
-      audit: [x.severity ? `<span class="pill ${{ Critical: "RED", High: "AMBER" }[x.severity] ?? "soft"}">${esc(x.severity)}</span>` : "", esc(x.kind), x.due ? `due ${esc(nice(x.due))}` : "", x.overdue ? `<span class="pill RED">Overdue</span>` : "", x.detail ? `<span class="muted">${esc(x.detail)}</span>` : ""].filter(Boolean).join(" · "),
+      signoff: [`Done by ${esc(x.closedBy)}, ${esc(short(x.closedAt))}: <b>${esc(x.reason)}</b>`, lateSince(x), noteLink(x)].filter(Boolean).join(" · "),
+      actions: [x.source === "audit" ? `<span class="pill AMBER">Audit task</span>` : "", x.overdue ? `<span class="pill RED">Overdue</span>` : "", x.source === "audit" ? `For ${esc(x.owner)} · set by ${esc(x.by)}${x.message ? ` · “${esc(x.message)}”` : ""}${x.history?.some((h) => h.status === "open") ? ` · <b class="warn-text">Sent back: ${esc(x.history.findLast((h) => h.status === "open").reason)}</b>` : ""}` : "", x.due ? `Due ${esc(nice(x.due))}` : "No due date", x.carried ? `agreed in the session on ${esc(nice(x.from))}` : `${esc(x.owner)} · added by ${esc(x.by)}, ${esc(short(x.at))}`, x.source === "audit" ? noteLink(x) : ""].filter(Boolean).join(" · "),
+      audit: [x.severity ? `<span class="pill ${{ Critical: "RED", High: "AMBER" }[x.severity] ?? "soft"}">${esc(x.severity)}</span>` : "", esc(x.kind), x.due ? `due ${esc(nice(x.due))}` : "", x.overdue ? `<span class="pill RED">Overdue</span>` : "", x.detail ? `<span class="muted">${esc(x.detail)}</span>` : "", noteLink(x)].filter(Boolean).join(" · "),
       talk: `Session ${esc(nice(x.date))} · <a href="#/visit/${r.id}/${x.noteId}">open note</a>`,
       flags: `${esc(x.type)} · ${esc(x.reason ?? "")} · <a href="#/visit/${r.id}/${x.noteId}">open note</a>`,
     }[g];
@@ -156,7 +164,7 @@ export function todoView(el, r, reload) {
   async function save(kind, x, f) {
     const v = (s) => f.querySelector(s)?.value.trim() ?? "";
     const ref = x?.ref ?? "";
-    if (kind === "task") return post("/api/actions", { id: r.id, op: "add", source: "audit", severity: x.severity ?? "", ref, text: v("#t-what"), due: v("#t-due"), owner: v("#t-who"), message: v("#t-msg"), by: me() });
+    if (kind === "task") return post("/api/actions", { id: r.id, op: "add", source: "audit", severity: x.severity ?? "", noteId: x.noteId ?? "", ref, text: v("#t-what"), due: v("#t-due"), owner: v("#t-who"), message: v("#t-msg"), by: me() });
     if (kind === "finish") return post("/api/actions", { id: r.id, op: "done", actionId: x.id, reason: v("#t-why"), by: me() });
     if (kind === "sendback") return post("/api/actions", { id: r.id, op: "sendback", actionId: x.id, reason: v("#t-why"), by: me() });
     if (kind === "add") return post("/api/actions", { id: r.id, op: "add", ref, text: v("#t-what"), due: v("#t-due"), owner: v("#t-who"), by: me() });
@@ -198,7 +206,7 @@ export function todoView(el, r, reload) {
       b.disabled = true;
       try {
         if (act === "signoff") await post("/api/actions", { id: r.id, op: "signoff", actionId: x.id, by: me() });
-        else for (const t of groups.audit) await post("/api/actions", { id: r.id, op: "add", source: "audit", severity: t.severity ?? "", ref: t.ref, text: t.text, due: t.due || dueFor(t.severity), owner: r.worker, message: t.detail ? `Audit finding: ${t.detail}` : "", by: me() });
+        else for (const t of groups.audit) await post("/api/actions", { id: r.id, op: "add", source: "audit", severity: t.severity ?? "", noteId: t.noteId ?? "", ref: t.ref, text: t.text, due: t.due || dueFor(t.severity), owner: r.worker, message: t.detail ? `Audit finding: ${t.detail}` : "", by: me() });
         say(act === "signoff" ? "Signed off" : "Tasks set"); reload();
       } catch (err) { b.disabled = false; say(err.message); alert(err.message); }
       return;

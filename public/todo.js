@@ -27,7 +27,7 @@ export function actionOp(s, b, now = new Date().toISOString()) {
     const text = str(b.text), due = str(b.due);
     if (!text) bad("Say what needs doing.");
     if (due && !/^\d{4}-\d{2}-\d{2}$/.test(due)) bad("The due date must be a date.");
-    const task = b.source === "audit" ? { source: "audit", severity: str(b.severity, 20), message: str(b.message, 600) } : {};
+    const task = b.source === "audit" ? { source: "audit", severity: str(b.severity, 20), message: str(b.message, 600), noteId: str(b.noteId, 80) } : {};
     if (task.source && !str(b.owner, 80)) bad("Pick the worker this task is for.");
     return make(text, { due, owner: str(b.owner, 80) || by, ...task }); // not "who": the browser helper sends who = the signed-in user
   }
@@ -97,7 +97,10 @@ export function todoList(r, today) {
   const steps = carried(r).map((x) => ({ ...x, overdue: !!x.due && x.due < today, carried: true }));
   const a = r.audit?.version === 2 ? r.audit : null, ai = a?.ai ?? {}, key = (k, i) => `audit:${a.today}:${k}:${i}`;
   const audit = a ? [
-    ...[...a.findings, ...(ai.findings ?? [])].map((f, i) => ({ ref: key("f", i), kind: "Finding", severity: f.severity, text: f.title, detail: f.detail })),
+    // One item per kind of rule finding (28 copied notes are one job, not 28), keeping the note it points to.
+    ...Object.values(Object.groupBy(a.findings.map((f, i) => ({ ...f, i })), (f) => f.code ?? f.i)).map(([f, ...more]) => ({ ref: key("f", f.i), kind: "Finding", severity: f.severity, noteId: f.noteId ?? "",
+      text: more.length ? `${f.title} (${more.length + 1} times)` : f.title, detail: `${f.detail}${more.length ? ` And ${more.length} more like it: see the audit.` : ""}${f.source ? ` Source: ${f.source}.` : ""}` })),
+    ...(ai.findings ?? []).map((f, i) => ({ ref: key("f", a.findings.length + i), kind: "Finding", severity: f.severity, text: f.title, detail: `${f.detail}${f.source ? ` Source: ${f.source}.` : ""}` })),
     ...(ai.fixes ?? []).map((f, i) => ({ ref: key("x", i), kind: "Notes action plan", text: f.todo, detail: `${f.where}: ${f.problem}` })),
     ...(ai.actions ?? []).map((x, i) => ({ ref: key("a", i), kind: x.who === "manager" ? "Management action" : "Worker action", text: x.text, due: x.due, overdue: !!x.due && x.due < today })),
   ].filter(fresh) : [];

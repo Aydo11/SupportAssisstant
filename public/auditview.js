@@ -79,10 +79,13 @@ export async function audit(id, h) {
 
   // Findings: rule checks (facts) and the AI review's, grouped by severity.
   const allFindings = [...a.findings.map((f) => ({ ...f, from: "Rule check" })), ...(ai.findings ?? []).map((f) => ({ ...f, quote: f.evidence, from: "AI review" }))];
+  // The same finding on many notes is shown once, with one line (and a link to the note) for each.
+  const src = (f) => (f.noteId ? `<a href="#/visit/${esc(r.id)}/${esc(f.noteId)}">${esc(f.source)}</a>` : esc(f.source));
   const findingsHtml = ["Critical", "High", "Medium"].map((sev) => {
-    const fs = allFindings.filter((f) => f.severity === sev);
-    return fs.length ? `<div class="sev"><h3>${pill(SEV[sev], sev)} ${fs.length}</h3>${fs.map((f) => `<div class="finding ${sev}"><div class="row between"><b>${esc(f.title)}</b><span class="muted">${f.from}</span></div>
-      <div>${esc(f.detail)}</div>${f.quote ? `<div class="quote">“${esc(f.quote)}”</div>` : ""}${f.source ? `<div class="muted">Source: ${esc(f.source)}</div>` : ""}</div>`).join("")}</div>` : "";
+    const fs = allFindings.filter((f) => f.severity === sev), groups = Object.values(Object.groupBy(fs, (f) => `${f.from}|${f.title}`));
+    return fs.length ? `<div class="sev"><h3>${pill(SEV[sev], sev)} ${fs.length}</h3>${groups.map(([f, ...more]) => `<div class="finding ${sev}"><div class="row between"><b>${esc(f.title)}${more.length ? ` (${more.length + 1} times)` : ""}</b><span class="muted">${f.from}</span></div>
+      <div>${esc(f.detail)}</div>${f.quote ? `<div class="quote">“${esc(f.quote)}”</div>` : ""}${f.source ? `<div class="muted">Source: ${src(f)}</div>` : ""}
+      ${more.map((m) => `<div class="muted">• ${esc(m.detail)}${m.source ? ` Source: ${src(m)}` : ""}</div>`).join("")}</div>`).join("")}</div>` : "";
   }).join("") || `<div class="muted">No findings.</div>`;
 
   // Contact record.

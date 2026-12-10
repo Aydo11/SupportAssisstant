@@ -140,3 +140,28 @@ test("quote stays under 15 words", () => {
   assert.ok(quote(t, /w20/).split(" ").length <= 12);
   assert.match(quote(t, /w20/), /w20/);
 });
+
+test("every finding names its evidence; note findings carry the note id", () => {
+  const notes = [note("2026-11-03", long("money")), note("2026-11-20", "Short note.")].map((n, i) => ({ ...n, id: `t-s${i}` }));
+  const c = checkFile(base, notes, [], { today: "2026-12-10" });
+  for (const f of c.findings) assert.ok(f.source, `${f.code} has no source`);
+  assert.equal(c.findings.find((f) => f.code === "noPlan").source, "SD-9 Risk assessment");
+  assert.equal(c.findings.find((f) => f.code === "short").noteId, "t-s1");
+});
+
+test("undated risk assessment is a finding, not a silent pass", () => {
+  const undated = { ...base, documents: { risk: "SD-9 Risk assessment, reviewed quarterly." } };
+  assert.ok(codes(checkFile(undated, [], [], { today: "2026-12-10" })).includes("undatedRA"));
+  assert.ok(!codes(checkFile(base, [], [], { today: "2026-12-10" })).includes("undatedRA"));
+  assert.ok(!codes(checkFile({ ...undated, risks: [] }, [], [], { today: "2026-12-10" })).includes("undatedRA"));
+});
+
+test("a repeated note already reported as copied is not reported again as a one-liner", () => {
+  const same = "Need: money. We worked on: rent paid on a set day. Robin said it is easier now. Next step: keep going.";
+  const notes = ["2026-11-03", "2026-11-10", "2026-11-17", "2026-11-24", "2026-12-01"].map((d) => note(d, same));
+  const c = checkFile(base, notes, [], { today: "2026-12-10" });
+  assert.equal(codes(c).filter((x) => x === "copied").length, 4);
+  assert.ok(!codes(c).includes("oneLiner"));
+  const short = ["2026-11-03", "2026-11-10", "2026-11-17", "2026-11-24", "2026-12-01"].map((d) => note(d, "Saw him, all fine."));
+  assert.ok(codes(checkFile(base, short, [], { today: "2026-12-10" })).includes("oneLiner")); // too short to count as copied, so still a one-liner
+});
