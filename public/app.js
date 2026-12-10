@@ -20,8 +20,9 @@ const find = (id) => residents.find((r) => r.id === id);
 
 function busy(title, lines) {
   app.dataset.view = "";
-  app.innerHTML = `<div class="card"><div class="row"><div class="spin"></div><div><h2>${esc(title)}</h2><div class="muted">${esc(lines)}</div></div></div>
-  <div class="bar" style="width:70%"></div><div class="bar" style="width:92%"></div><div class="bar" style="width:55%"></div></div>`;
+  // Skeleton shaped like the note sections that are coming, so nothing jumps when they arrive.
+  app.innerHTML = `<div class="card busy" aria-busy="true"><div class="row"><div class="spin"></div><div><h2 role="status">${esc(title)}…</h2><div class="muted">${esc(lines)}</div></div></div>
+  ${[92, 70, 84].map((w) => `<div class="skel"><div class="bar" style="width:22%"></div><div class="bar" style="width:${w}%"></div><div class="bar" style="width:${w - 24}%"></div></div>`).join("")}</div>`;
 }
 // Motion: transform and opacity only, and none at all when the person asks for less motion.
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
@@ -29,6 +30,36 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)");
 function stagger(els) {
   if (calm.matches) return;
   [...els].slice(0, 40).forEach((el, i) => el.animate([{ opacity: 0, transform: "translateY(4px)" }, { opacity: 1, transform: "none" }], { duration: 180, delay: Math.min(i, 12) * 30, easing: "ease-out", fill: "backwards" }));
+}
+// Toasts: short confirmations bottom right (above the tab bar on phones), read out by screen readers.
+function toast(text) {
+  let box = document.querySelector(".toasts");
+  if (!box) { box = document.createElement("div"); box.className = "toasts"; box.setAttribute("role", "status"); document.body.append(box); }
+  const t = document.createElement("div");
+  t.className = "toast";
+  t.innerHTML = `<span class="toast-tick" aria-hidden="true">✓</span>${esc(text)}`;
+  box.append(t);
+  if (!calm.matches) t.animate([{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: 180, easing: "ease-out" });
+  setTimeout(() => {
+    if (calm.matches) return t.remove();
+    t.animate([{ opacity: 1 }, { opacity: 0, transform: "translateY(4px)" }], { duration: 200, easing: "ease-in", fill: "forwards" }).onfinish = () => t.remove();
+  }, 2600);
+}
+// Score ring: fills to the score while the number counts up, then the RAG word pops in. ring(12, 20, "AMBER").
+const RAG_NAME = { RED: "Red", AMBER: "Amber", GREEN: "Green" };
+const ring = (v, max, ragKey) => `<div class="ring-wrap"><div class="ring" role="img" aria-label="${v} out of ${max}${ragKey ? `, ${RAG_NAME[ragKey]}` : ""}" data-v="${v}" data-max="${max}">
+  <svg viewBox="0 0 44 44" width="64" height="64" aria-hidden="true"><circle class="ring-bg" cx="22" cy="22" r="19"/><circle class="ring-fg ${ragKey ?? ""}" cx="22" cy="22" r="19" pathLength="100" stroke-dasharray="100" stroke-dashoffset="${100 - (v / max) * 100}" transform="rotate(-90 22 22)"/></svg>
+  <span class="ring-n" aria-hidden="true"><b>${v}</b><small>/${max}</small></span></div>${ragKey ? `<span class="pill ${ragKey}" aria-hidden="true">${RAG_NAME[ragKey]}</span>` : ""}</div>`;
+function playRings() {
+  if (calm.matches) return;
+  app.querySelectorAll(".ring-wrap").forEach((w) => {
+    const el = w.querySelector(".ring"), v = +el.dataset.v, to = 100 - (v / +el.dataset.max) * 100, n = el.querySelector("b"), D = 700, t0 = performance.now();
+    el.querySelector(".ring-fg").animate([{ strokeDashoffset: 100 }, { strokeDashoffset: to }], { duration: D, easing: "cubic-bezier(.2,.8,.2,1)" });
+    n.textContent = 0;
+    const count = (t) => { const k = Math.min(1, (t - t0) / D); n.textContent = Math.round(v * (1 - (1 - k) ** 3)); if (k < 1) requestAnimationFrame(count); };
+    requestAnimationFrame(count);
+    w.querySelector(".pill")?.animate([{ opacity: 0, transform: "scale(.6)" }, { opacity: 1, transform: "scale(1.08)", offset: 0.7 }, { opacity: 1, transform: "none" }], { duration: 280, delay: D - 120, easing: "ease-out", fill: "backwards" });
+  });
 }
 function fail(e) { app.insertAdjacentHTML("afterbegin", `<div class="alert" role="alert">${esc(e.message)}</div>`); }
 
@@ -214,7 +245,7 @@ function formsPanel(r) {
   <div class="card"><h2>History</h2>${(r.assessments ?? []).length ? `<table class="tbl"><tr><th>Date</th><th>Forms</th><th>Risks</th><th>Goals</th><th>Problems</th></tr>${[...r.assessments].reverse().map((a) => `<tr><td>${esc(nice(a.date))}</td><td>${a.files.map((f) => esc(f.kind)).join(", ")}</td><td>${a.risks.length}</td><td>${a.goals.length}</td><td>${a.problems}</td></tr>`).join("")}</table>` : `<div class="muted">No forms uploaded yet. The risks on file came from the move-in details.</div>`}</div>`;
 }
 function formsWire(r) {
-  const go = async (body) => { try { await api("/api/forms/confirm", { id: r.id, ...body }); person(r.id, body.discard ? "files" : "sessions"); } catch (e) { fail(e); } };
+  const go = async (body) => { try { await api("/api/forms/confirm", { id: r.id, ...body }); if (!body.discard) toast("Saved"); person(r.id, body.discard ? "files" : "sessions"); } catch (e) { fail(e); } };
   app.querySelector("#use")?.addEventListener("click", () => go({}));
   app.querySelector("#discard")?.addEventListener("click", () => go({ discard: true }));
   app.querySelector("#read")?.addEventListener("click", async () => {
@@ -267,6 +298,7 @@ function sessionsWire(r) {
     const rows = filterRows(timeline(r, today).rows, sessFilter);
     $("#goal").innerHTML = sessFilter.risk ? goalView(r, sessFilter.risk) : "";
     $("#sess-list").innerHTML = rows.map((s) => sessRow(r, s)).join("") || empty("No sessions match.");
+    stagger($("#sess-list").children);
   };
   for (const [k, id] of Object.entries({ risk: "#f-risk", worker: "#f-worker", outcome: "#f-outcome", from: "#f-from", to: "#f-to" })) if (sessFilter[k]) $(id).value = sessFilter[k];
   $("#f-noproof").checked = !!sessFilter.noProof;
@@ -274,7 +306,7 @@ function sessionsWire(r) {
   $("#miss-open").onclick = () => { $("#miss").hidden = !$("#miss").hidden; $("#m-why").focus(); };
   $("#miss").onsubmit = async (e) => {
     e.preventDefault();
-    try { await api("/api/missed", { id: r.id, date: $("#m-date").value, worker: $("#m-who").value, reason: $("#m-why").value }); person(r.id, "sessions"); } catch (err) { fail(err); }
+    try { await api("/api/missed", { id: r.id, date: $("#m-date").value, worker: $("#m-who").value, reason: $("#m-why").value }); toast("Saved"); person(r.id, "sessions"); } catch (err) { fail(err); }
   };
   draw();
 }
@@ -316,7 +348,7 @@ function proofWire(r, after = () => person(r.id, "files")) {
         st.textContent = "✓ Uploaded"; st.dataset.done = 1;
       } catch (err) { failed++; st.textContent = `Failed: ${err.message}`; }
     }
-    if (failed) { $("#pf-go").disabled = false; $("#pf-go").textContent = "Retry failed uploads"; } else after();
+    if (failed) { $("#pf-go").disabled = false; $("#pf-go").textContent = "Retry failed uploads"; } else { toast(files.length > 1 ? `Uploaded ${files.length} files` : "Uploaded"); after(); }
   };
 }
 
@@ -347,7 +379,7 @@ async function visit(id, noteId) {
   app.querySelector("#late").onsubmit = async (e) => {
     e.preventDefault();
     const v = (q) => app.querySelector(q).value;
-    try { await api("/api/late-entry", { id, noteId, text: v("#l-text"), reason: v("#l-why"), author: v("#l-who") }); visit(id, noteId); } catch (err) { fail(err); }
+    try { await api("/api/late-entry", { id, noteId, text: v("#l-text"), reason: v("#l-why"), author: v("#l-who") }); toast("Saved"); visit(id, noteId); } catch (err) { fail(err); }
   };
 }
 
@@ -382,7 +414,7 @@ const PANELS = {
     <div class="row">${n.aiAssisted ? `<span class="pill soft">AI-assisted, signed</span>` : ""}${n.created && n.created !== n.date ? `<span class="pill AMBER">Written ${esc(nice(n.created))}</span>` : ""}${rag(n.rag, n.score != null ? ` ${n.score}/20` : "")}</div></div>
     <div>${esc(n.text)}</div>${(n.lateEntries ?? []).map((l) => `<div class="late"><b>LATE ENTRY ${esc(nice(l.date))}, ${esc(l.author)}:</b> ${esc(l.text)} <span class="muted">(${esc(l.reason)})</span></div>`).join("")}</div>`).join("") : empty("No notes yet.")),
   files: (r) => `${proofForm(r)}<div class="card"><h2>Proof on file</h2>${r.proofs.length ? [...r.proofs].reverse().map((p) => proofLine(r, p)).join("") : `<div class="muted">No proof on file.</div>`}</div><h2>Signed forms (SD-1, SD-9, SD-11)</h2>${formsPanel(r)}`,
-  audit: (r) => (r.audit ? `<div class="card banner ${r.audit.rag}"><div class="row between"><div class="label">Last audit · ${esc(nice(r.audit.today))}</div><div class="row"><div class="big">${r.audit.total}<span class="muted">/20</span></div>${rag(r.audit.rag)}</div></div>
+  audit: (r) => (r.audit ? `<div class="card banner ${r.audit.rag}"><div class="row between"><div class="label">Last audit · ${esc(nice(r.audit.today))}</div>${ring(r.audit.total, 20, r.audit.rag)}</div>
     ${r.audit.autoRed.length ? `<div class="alert">Automatic RED: ${r.audit.autoRed.map(esc).join(" ")}</div>` : ""}<div>${esc(r.audit.summary)}</div>
     <div class="muted">${plural(r.audit.actions.length, "action")} · ${plural(r.audit.flags.length, "flag")} · ${plural(r.audit.gaps.reduce((s, g) => s + g.weeks, 0), "week")} with no note</div>${btn(`#/audit/${r.id}`, "Open full audit")}</div>`
     : empty("This file has not been audited yet.", btn(`#/audit/${r.id}`, "Run audit"))),
@@ -432,6 +464,7 @@ async function person(id, tab) {
   if (tab === "files") { formsWire(r); proofWire(r); if (location.hash.endsWith("#upload")) app.querySelector("#proof-form").scrollIntoView(); }
   if (tab === "sessions") sessionsWire(r);
   if (r.roadmap) renderJourney(app.querySelector("#journey"), r);
+  playRings();
 }
 
 // ---------- Roadmap ----------
@@ -542,7 +575,7 @@ const alertInline = (msg) => fail(new Error(msg));
 const flowBar = (n, backHref, id) => `<div class="flow-bar"><a class="icon-btn" id="flow-back" href="${backHref}" aria-label="Back">${icon("back")}</a>
   <div class="flow-step"><span class="muted" id="flow-n">Step ${n} of 5</span><b id="flow-name">${["Get ready", "Questions", "What you did", "Check note", "Sign"][n - 1]}</b></div>
   <a class="icon-btn" href="#/residents/${id}" aria-label="Leave the session" data-tip="Leave">${icon("close")}</a></div>
-  <div class="flow-prog" role="progressbar" aria-label="Session progress" aria-valuemin="1" aria-valuemax="5" aria-valuenow="${n}"><div style="width:${n * 20}%"></div></div>`;
+  <div class="flow-prog" role="progressbar" aria-label="Session progress" aria-valuemin="1" aria-valuemax="5" aria-valuenow="${n}"><div style="transform:scaleX(${n / 5})"></div></div>`;
 // Steps inside one page switch by URL (so Back works) without re-rendering, so nothing typed is lost.
 function stepper(view, steps, current) {
   app.dataset.view = view;
@@ -554,7 +587,7 @@ function stepper(view, steps, current) {
     app.querySelector("#flow-back").href = backHref;
     const bar = app.querySelector(".flow-prog");
     bar.setAttribute("aria-valuenow", n);
-    bar.firstElementChild.style.width = `${n * 20}%`;
+    bar.firstElementChild.style.transform = `scaleX(${n / 5})`;
     window.scrollTo(0, 0);
     app.querySelector(`[data-step="${k}"] h1`)?.focus();
   };
@@ -572,12 +605,12 @@ async function check(id, step = "note") {
   <section data-step="note" class="stack"><h1>Check your note</h1>
   ${note.safeguardingFlag ? `<div class="alert" role="alert">Safeguarding: ${esc(note.safeguardingMessage)}</div>` : ""}
   ${d.input.proof ? "" : `<div class="card warn"><div class="label">No proof saved</div><div>Any outcome in this note will count as talk only until proof is saved. <a href="#/session/${id}">Add proof</a></div></div>`}
-  <div class="card"><div class="row between"><div class="row"><div class="big">${audit.total}<span class="muted">/20</span></div><span class="pill ${audit.rag}">${audit.rag}</span></div></div>
+  <div class="card"><div class="row between">${ring(audit.total, 20, audit.rag)}</div>
     ${audit.fixBeforeApproval.length ? `<div class="label">Fix before approval</div>${audit.fixBeforeApproval.map((f) => `<div>• ${esc(f)}</div>`).join("")}` : "<div>Ready to approve.</div>"}
     ${audit.goodPractice.map((g) => `<div class="muted">✓ ${esc(g)}</div>`).join("")}</div>
-  <div class="card"><div class="key"><span class="w">From what you did</span><span class="r">From ${esc(r.name.split(" ")[0])}'s answers</span><span class="b">Both</span></div>
-    ${note.sections.map((s, i) => `<div class="src ${s.source}" style="animation:up .4s ${i * 90}ms both"><div class="label">${esc(s.heading)}</div>${esc(s.text)}</div>`).join("")}
-    <div class="src plan"><div class="label">Next step</div>${esc(note.nextStep)}</div>
+  <div class="card"><div class="muted shape-status" role="status">Shaping your note…</div><div class="key"><span class="w">From what you did</span><span class="r">From ${esc(r.name.split(" ")[0])}'s answers</span><span class="b">Both</span></div>
+    ${note.sections.map((s, i) => `<div class="src ${s.source}" style="animation:up .35s ${150 + i * 160}ms ease-out both"><div class="label">${esc(s.heading)}</div>${esc(s.text)}</div>`).join("")}
+    <div class="src plan" style="animation:up .35s ${150 + note.sections.length * 160}ms ease-out both"><div class="label">Next step</div>${esc(note.nextStep)}</div>
     <div class="muted">AI-assisted, written from the worker's answers.</div></div>
   ${note.questionsBeforeApproval.length ? `<div class="card"><div class="label">Questions before you approve</div>${note.questionsBeforeApproval.map((q) => `<div>• ${esc(q)}</div>`).join("")}<a href="#/session/${id}">Go back and add answers</a></div>` : ""}
   <div class="cta">${audit.rag === "RED" ? `<a class="btn" href="#/session/${id}/did">RED: go back and fix</a>` : `<a class="btn" href="#/check/${id}/sign">Next: sign</a>`}</div></section>
@@ -586,6 +619,9 @@ async function check(id, step = "note") {
   <div class="card"><label class="check"><input type="checkbox" id="ok"><span>I have read this note and the summary. They are accurate and only say what happened.</span></label></div>
   <div class="cta"><button class="btn" id="approve" disabled>${audit.rag === "RED" ? "RED notes cannot be approved" : "Approve and sign"}</button></div></section>`;
   stepper(`check/${id}`, { note: [4, "Check note", `#/session/${id}/did`], sign: [5, "Sign", `#/check/${id}`] }, step);
+  playRings();
+  const status = app.querySelector(".shape-status");
+  setTimeout(() => (status.textContent = "Note ready to check"), calm.matches ? 0 : 500 + note.sections.length * 160);
   const ok = app.querySelector("#ok"), btn = app.querySelector("#approve");
   ok.onchange = () => (btn.disabled = !ok.checked || audit.rag === "RED");
   btn.onclick = async () => {
@@ -593,10 +629,12 @@ async function check(id, step = "note") {
       const { crmSummary } = await api("/api/approve", { id, signedBy: sessionStorage.getItem("draftWorker") || r.worker });
       sessionStorage.removeItem(`sess-${id}`);
       app.dataset.view = "";
-      app.innerHTML = `<div class="card" style="align-items:center;text-align:center"><svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#1f7a4d" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M7 12.5l3.2 3L17 9"/></svg><h2>Note saved</h2><div class="muted">The next session's questions will be built from this note, for any worker.</div><div style="width:100%;text-align:left"><div class="label">Summary for the CRM</div><textarea id="crm" rows="6">${esc(crmSummary || "")}</textarea></div><div class="actions" style="width:100%"><button class="btn" id="copy">Copy summary</button><a class="btn ghost" href="#/residents/${id}/sessions">See all notes</a></div></div>`;
+      app.innerHTML = `<div class="card done-card"><svg class="done-tick" width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" pathLength="1"/><path d="M7 12.5l3.2 3L17 9" pathLength="1"/></svg><h2 tabindex="-1">Note saved</h2><div class="muted">The next session's questions will be built from this note, for any worker.</div><div style="width:100%;text-align:left"><div class="label">Summary for the CRM</div><textarea id="crm" rows="6">${esc(crmSummary || "")}</textarea></div><div class="actions" style="width:100%"><button class="btn" id="copy">Copy summary</button><a class="btn ghost" href="#/residents/${id}/sessions">See all notes</a></div></div>`;
+      toast("Saved");
+      app.querySelector(".done-card h2").focus();
       const copy = app.querySelector("#copy"), box = app.querySelector("#crm");
       copy.onclick = async () => {
-        try { await navigator.clipboard.writeText(box.value); copy.textContent = "Copied"; } catch { box.select(); copy.textContent = "Selected: press Ctrl+C"; }
+        try { await navigator.clipboard.writeText(box.value); copy.textContent = "Copied"; toast("Copied"); } catch { box.select(); copy.textContent = "Selected: press Ctrl+C"; }
       };
     } catch (e) { fail(e); }
   };
@@ -667,9 +705,8 @@ async function dashboard() {
     ${workerStats(residents, today).map((w) => `<tr><td>${esc(w.worker)}</td><td>${w.residents}</td><td>${w.done} / ${w.expected} (${pct(w.done, w.expected)})</td><td>${pct(w.withProof, w.done)}${w.done ? ` <span class="muted">(${w.withProof} of ${w.done})</span>` : ""}</td><td>${w.overdue ? `<b class="bad">${w.overdue}</b>` : 0}</td><td>${w.noContact.map((x) => `<a href="#/residents/${x.id}/sessions">${esc(x.name)}</a> (${x.days == null ? "never seen" : `${x.days} days`})`).join(", ") || "None"}</td></tr>`).join("")}</table></div></div>
   <div class="card"><h2>Note quality</h2><div class="muted">Notes written in the app are scored when they are signed. ${scored} of ${d.notes} notes are scored.</div>
     <div class="chips">${rag("GREEN", ` ${d.rag.GREEN}`)}${rag("AMBER", ` ${d.rag.AMBER}`)}${rag("RED", ` ${d.rag.RED}`)}</div>
-    <div class="ragbar"><div style="width:0;background:#2f9e64" data-w="${w(d.rag.GREEN)}"></div><div style="width:0;background:#e8a33d" data-w="${w(d.rag.AMBER)}"></div><div style="width:0;background:#d64535" data-w="${w(d.rag.RED)}"></div></div></div>
+    <div class="ragbar"><div style="width:${w(d.rag.GREEN)};background:#2f9e64"></div><div style="width:${w(d.rag.AMBER)};background:#e8a33d"></div><div style="width:${w(d.rag.RED)};background:#d64535"></div></div></div>
   <div class="card"><h2>Recent notes</h2>${d.recent.length ? d.recent.map((n) => `<a class="line" href="#/residents/${n.id}/sessions"><div class="row between"><div><b>${esc(n.resident)}</b> · ${esc(nice(n.date))} · ${esc(n.worker)}</div>${rag(n.rag, n.score != null ? ` ${n.score}/20` : "")}</div><div class="muted clamp">${esc(n.text)}</div></a>`).join("") : `<div class="muted">No notes yet.</div>`}</div>`;
-  requestAnimationFrame(() => app.querySelectorAll("[data-w]").forEach((el) => (el.style.width = el.dataset.w)));
 }
 
 // ---------- Today: who to see, one big card each ----------
@@ -689,6 +726,7 @@ async function todayPage() {
   <h2>Due today <span class="count">${due.length}</span></h2>${due.map(card).join("") || `<div class="card empty"><div class="muted">Nobody's weekly visit falls due today.</div></div>`}
   <h2>Needs attention <span class="count">${late.length}</span></h2>${late.map(card).join("") || `<div class="card empty"><div class="muted">Nobody needs attention.</div></div>`}
   <div class="muted">No appointment times yet: the list is worked out from each resident's last contact and agreed next steps.</div>`;
+  stagger(app.querySelectorAll(".today-card"));
 }
 
 // ---------- Settings: role and name for this prototype ----------
@@ -702,6 +740,7 @@ async function settingsPage() {
   app.querySelector("#set").onsubmit = (e) => {
     e.preventDefault();
     setUser({ name: app.querySelector("#s-name").value.trim() || "Jo Bloggs", role: app.querySelector("[name=role]:checked").value });
+    toast("Saved");
     location.hash = "#/";
   };
 }
@@ -723,6 +762,7 @@ async function auditsPage() {
 
 // ---------- Router: the URL always matches the screen ----------
 const AREA = { today: "home", residents: "residents", add: "add", files: "files", audits: "audits", audit: "audits", dashboard: "dashboard", settings: "settings", visit: "residents", evidence: "residents", journey: "residents", roadmap: "residents", prep: "flow", session: "flow", check: "flow" };
+let lastPath = null;
 async function route() {
   const [path, query = ""] = location.hash.split("?"), [, page = "", id, rawTab] = path.split("/"), tab = rawTab?.split("#")[0];
   if (!page) return location.replace(ROLES[user().role]?.start ?? "#/dashboard");
@@ -757,8 +797,13 @@ async function route() {
     else await dashboard();
   } catch (e) { fail(e); }
   if (!rawTab?.includes("#")) window.scrollTo(0, 0);
+  // Switching areas: the new page fades in and rises 8px. Filters that only change the query string do not replay it.
+  if (lastPath !== null && path !== lastPath && !calm.matches) app.animate([{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: 180, easing: "ease-out" });
+  lastPath = path;
 }
 addEventListener("hashchange", route);
+// Something in the page's place while the first data loads, so it never flashes empty.
+app.innerHTML = `<div class="card skel" aria-hidden="true"><div class="bar" style="width:38%"></div><div class="bar" style="width:92%"></div><div class="bar" style="width:76%"></div></div>`;
 // Docked panel only fits on wide screens: re-check when the window is resized.
 matchMedia("(min-width: 1280px)").addEventListener("change", (e) => {
   if (!document.getElementById("panel").hidden) document.body.classList.toggle("panel-open", e.matches && localStorage.getItem("panel") !== "closed");

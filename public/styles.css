@@ -256,7 +256,7 @@ body.sheet-open .panel:not([hidden]){display:flex;position:fixed;right:0;top:0;b
 /* ---------- Numbers: tabular figures, badges that never wrap or clip ---------- */
 .badge,.count,.stat .big,.quarter,.res-when,.chip-n,.tabs .count{font-variant-numeric:tabular-nums}
 .badge,.count{white-space:nowrap}
-.tbl.num td:nth-child(n+2),.tbl.num th:nth-child(n+2){text-align:right;white-space:nowrap}.tbl.num th{white-space:normal!important;vertical-align:bottom}.tbl.num td:first-child{min-width:140px}
+.tbl.num td:nth-child(n+2),.tbl.num th:nth-child(n+2){text-align:right;white-space:nowrap}.tbl.num th{white-space:normal!important;vertical-align:bottom}.tbl.num th:nth-child(n+2){min-width:100px}.tbl.num td:first-child{min-width:140px}
 .tbl.num.text-last td:last-child,.tbl.num.text-last th:last-child{text-align:left;white-space:normal;min-width:180px}
 
 /* ---------- Residents directory: labelled filter rows, grouped compact rows ---------- */
@@ -302,3 +302,45 @@ body.sheet-open .panel:not([hidden]){display:flex;position:fixed;right:0;top:0;b
   .fchip{min-height:40px}
   .dir-opt{flex:1 1 40%;max-width:none}.dir-opts{gap:10px 12px}
 }
+
+/* ---------- Motion: transform and opacity only; prefers-reduced-motion switches it all off (rule above + JS) ---------- */
+html{scrollbar-gutter:stable}
+.card{animation:none}/* pages fade in as a whole now (route), so cards do not each replay */
+.side-list,.map-scroll,.sheet-in,.panel{overscroll-behavior:contain}
+/* Rail: circle morphs to a rounded square (above); the side pill grows by scaling, never by height */
+.rail-i::before,.rail-i:hover::before,.rail-i.on::before{height:40px;transform:translateY(-50%) scaleY(0);transition:transform .18s ease-out}
+.rail-i:hover::before{transform:translateY(-50%) scaleY(.5)}
+.rail-i.on::before{transform:translateY(-50%) scaleY(1)}
+.rail-i.on.grow::before{animation:pill-grow .22s ease-out}
+@keyframes pill-grow{from{transform:translateY(-50%) scaleY(.4)}}
+.badge{transition:transform .15s ease-out}.rail-i:hover .badge{transform:scale(1.06)}
+/* Working: skeleton shimmer as a moving sheen */
+.bar{position:relative;overflow:hidden;background:var(--line);animation:none}
+.bar::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.6),transparent);transform:translateX(-100%);animation:sheen 1.3s ease-in-out infinite}
+@keyframes sheen{to{transform:translateX(100%)}}
+.skel{display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:8px;background:var(--bg)}
+.skel .bar:first-child{height:8px}
+.shape-status{min-height:1.5em}
+/* Score ring */
+.ring-wrap{display:flex;align-items:center;gap:12px}
+.ring{position:relative;width:64px;height:64px;flex:none}.ring svg{display:block}
+.ring-bg{fill:none;stroke:var(--line);stroke-width:4}
+.ring-fg{fill:none;stroke:var(--brand);stroke-width:4;stroke-linecap:round}.ring-fg.GREEN{stroke:var(--good)}.ring-fg.AMBER{stroke:#e8a33d}.ring-fg.RED{stroke:var(--bad)}
+.ring-n{position:absolute;inset:0;display:flex;align-items:baseline;justify-content:center;padding-top:20px;font-variant-numeric:tabular-nums;line-height:1}
+.ring-n b{font-size:20px;font-weight:700;letter-spacing:-.02em}.ring-n small{font-size:11px;color:var(--muted);font-weight:600}
+/* Approved: the tick draws itself, then a calm confirmation */
+.done-card{align-items:center;text-align:center}.done-tick{color:var(--good)}
+.done-tick circle,.done-tick path{stroke-dasharray:1;stroke-dashoffset:0}
+.done-tick circle{animation:draw-in .45s ease-out both}.done-tick path{animation:draw-in .3s .35s ease-out both}
+.done-card>:not(svg){animation:up .3s .55s ease-out both}.done-card h2:focus{outline:none}
+@keyframes draw-in{from{stroke-dashoffset:1}}
+/* Dashboard bar and the session progress bar grow by scaling */
+.ragbar{transform-origin:left;animation:grow-x .6s cubic-bezier(.2,.8,.2,1) both}.ragbar div{transition:none}
+@keyframes grow-x{from{transform:scaleX(0)}}
+.flow-prog div{width:100%;transform-origin:left;transition:transform .25s ease-out}
+/* Toasts */
+.toasts{position:fixed;right:20px;bottom:20px;z-index:60;display:flex;flex-direction:column;align-items:flex-end;gap:8px;pointer-events:none}
+.toast{display:flex;align-items:center;gap:8px;background:#1e2124;color:#fff;padding:10px 16px;border-radius:10px;font-weight:600;font-size:14px;box-shadow:0 8px 24px rgba(16,24,40,.2)}
+.toast-tick{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--good);font-size:12px}
+@media (max-width:599px){.toasts{left:14px;right:14px;bottom:calc(76px + env(safe-area-inset-bottom));align-items:center}}
+@media (prefers-reduced-motion:reduce){.bar::after{display:none}.rail-i.on.grow::before{animation:none}}

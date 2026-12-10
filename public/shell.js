@@ -57,6 +57,7 @@ export function counts(residents, today) {
   return { ...g, red: residents.filter((r) => r.audit?.rag === "RED").length };
 }
 
+let lastHere = "";
 export function renderShell(residents, here, current, today) {
   const u = user(), role = ROLES[u.role] ?? ROLES.manager, c = counts(residents, today);
   const mine = u.role === "worker" ? counts(residents.filter((r) => r.worker === u.name), today) : c; // Today shows only a worker's own residents
@@ -66,8 +67,9 @@ export function renderShell(residents, here, current, today) {
   const href = (k) => (k === "residents" && badge.residents ? "#/residents?filter=attention" : ITEMS[k].href);
   const pip = (k) => (badge[k] ? `<b class="badge" aria-hidden="true">${badge[k] > 99 ? "99+" : badge[k]}</b>` : "");
   const tip = (k) => `${ITEMS[k].label}${badge[k] ? ` · ${badge[k]} ${says[k]}` : ""}`;
-  const active = (k) => here === k;
-  const railLink = (k) => `<a href="${href(k)}" class="rail-i${active(k) ? " on" : ""}" aria-label="${tip(k)}" data-tip="${tip(k)}"${active(k) ? ' aria-current="page"' : ""}>${icon(k === "home" ? "today" : k)}${pip(k)}</a>`;
+  const active = (k) => here === k, grow = here !== lastHere ? " grow" : "";
+  lastHere = here;
+  const railLink = (k) => `<a href="${href(k)}" class="rail-i${active(k) ? ` on${grow}` : ""}" aria-label="${tip(k)}" data-tip="${tip(k)}"${active(k) ? ' aria-current="page"' : ""}>${icon(k === "home" ? "today" : k)}${pip(k)}</a>`;
   document.querySelector(".rail").innerHTML = `<button class="rail-i drawer-btn" aria-label="Show residents list" data-tip="Residents list" aria-expanded="false">${icon("menu")}</button>
     <a href="#/" class="rail-logo" aria-label="Support Assistant, home" data-tip="Support Assistant"><svg width="34" height="34" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="10" fill="#0b5f73"/><path d="M8 16.5l8-7 8 7" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M11 15v8h10v-8" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><circle cx="16" cy="19" r="1.8" fill="#e8a33d"/></svg></a>
     <div class="rail-sep"></div>${role.rail.map(railLink).join("")}
