@@ -84,6 +84,7 @@ export function sessionList(r, rows) {
 // ---------- Actions tab ----------
 export const todoCount = (r) => todoList(r, isoToday()).count;
 const GROUPS = {
+  signoff: ["Audit tasks waiting for sign-off", "The worker says these are done. Check what they did, then sign off or send back."],
   areas: ["Needs an action", "Each SD-9 risk and support plan goal needs an open action and a session at least every 2 weeks."],
   actions: ["Open actions", "Agreed in sessions or added here. Done and dropped items stay on record."],
   audit: ["From the latest audit", "Findings, the notes action plan and actions. Fix notes with a LATE ENTRY; never edit the original."],
@@ -91,6 +92,9 @@ const GROUPS = {
   flags: ["Flags on notes", "Open flags on signed notes."],
 };
 const canFlag = () => ["worker", "manager", "admin"].includes(user().role);
+const canManage = () => ["manager", "admin", "auditor"].includes(user().role);
+// Audit task due dates by severity: Critical 1 day, High 3, otherwise 7.
+const dueFor = (sev) => new Date(Date.now() + ({ Critical: 1, High: 3 }[sev] ?? 7) * 864e5).toISOString().slice(0, 10);
 
 export function todoView(el, r, reload) {
   const today = isoToday(), { groups, count } = todoList(r, today), items = new Map();
@@ -100,15 +104,17 @@ export function todoView(el, r, reload) {
     items.set(x.ref || x.id, { ...x, g });
     const meta = {
       areas: x.kind === "risk" ? (x.noPlan ? `<b class="bad">No risk management plan</b>` : "SD-9 risk") : "Support plan goal",
-      actions: [x.overdue ? `<span class="pill RED">Overdue</span>` : "", x.due ? `Due ${esc(nice(x.due))}` : "No due date", x.carried ? `agreed in the session on ${esc(nice(x.from))}` : `${esc(x.owner)} · added by ${esc(x.by)}, ${esc(short(x.at))}`].filter(Boolean).join(" · "),
+      signoff: `Done by ${esc(x.closedBy)}, ${esc(short(x.closedAt))}: <b>${esc(x.reason)}</b>`,
+      actions: [x.source === "audit" ? `<span class="pill AMBER">Audit task</span>` : "", x.overdue ? `<span class="pill RED">Overdue</span>` : "", x.source === "audit" ? `For ${esc(x.owner)} · set by ${esc(x.by)}${x.message ? ` · “${esc(x.message)}”` : ""}${x.history?.some((h) => h.status === "open") ? ` · <b class="warn-text">Sent back: ${esc(x.history.findLast((h) => h.status === "open").reason)}</b>` : ""}` : "", x.due ? `Due ${esc(nice(x.due))}` : "No due date", x.carried ? `agreed in the session on ${esc(nice(x.from))}` : `${esc(x.owner)} · added by ${esc(x.by)}, ${esc(short(x.at))}`].filter(Boolean).join(" · "),
       audit: [x.severity ? `<span class="pill ${{ Critical: "RED", High: "AMBER" }[x.severity] ?? "soft"}">${esc(x.severity)}</span>` : "", esc(x.kind), x.due ? `due ${esc(nice(x.due))}` : "", x.overdue ? `<span class="pill RED">Overdue</span>` : "", x.detail ? `<span class="muted">${esc(x.detail)}</span>` : ""].filter(Boolean).join(" · "),
       talk: `Session ${esc(nice(x.date))} · <a href="#/visit/${r.id}/${x.noteId}">open note</a>`,
       flags: `${esc(x.type)} · ${esc(x.reason ?? "")} · <a href="#/visit/${r.id}/${x.noteId}">open note</a>`,
     }[g];
     const acts = {
       areas: btn("add", "Add action", false, "add") + (x.kind === "risk" ? btn("plan", "Add risk plan") : ""),
-      actions: btn("done", "Done", false, "check") + btn("drop", "Drop"),
-      audit: btn("add", "Add action", false, "add") + btn("late", "Late entry") + btn("done", "Done") + btn("drop", "Drop"),
+      signoff: canManage() ? btn("signoff", "Sign off", false, "check") + btn("sendback", "Send back") : `<span class="muted">Waiting for a manager</span>`,
+      actions: (x.source === "audit" ? btn("finish", "Mark done", false, "check") : btn("done", "Done", false, "check") + btn("drop", "Drop")),
+      audit: (canManage() ? btn("task", "Set as task", false, "add") : btn("add", "Add action", false, "add")) + btn("late", "Late entry") + btn("done", "Done") + btn("drop", "Drop"),
       talk: btn("proof", "Add proof", false, "camera") + btn("late", "Late entry"),
       flags: btn("late", "Late entry", false, "note") + (canFlag() ? btn("resolve", "Resolve") : ""),
     }[g];
@@ -116,13 +122,13 @@ export function todoView(el, r, reload) {
     return `<li class="todo-item${x.overdue ? " overdue" : ""}" data-key="${esc(x.ref || x.id)}"><div class="todo-main"><b>${esc(title)}</b><div class="todo-meta">${meta}</div></div>
       <div class="todo-acts">${acts}</div><div class="todo-form" hidden></div></li>`;
   };
-  const done = actionState(r).filter((a) => a.status !== "open").slice(-5).reverse();
+  const done = actionState(r).filter((a) => a.status !== "open" && !(a.source === "audit" && a.status === "done")).slice(-5).reverse();
   el.innerHTML = `<div class="row between"><h2>Actions <span class="count">${count}</span></h2><button type="button" class="btn sm" data-act="add-free">${icon("add", 18)}Add action</button></div>
     <div class="todo-form todo-free" hidden></div>
     ${count ? "" : `<div class="card empty"><div class="muted">Nothing to do for ${esc(first(r))} right now.</div></div>`}
-    ${Object.entries(groups).filter(([, list]) => list.length).map(([g, list]) => `<section class="card todo-group" aria-labelledby="tg-${g}"><div><h3 id="tg-${g}">${GROUPS[g][0]} <span class="count">${list.length}</span></h3><div class="muted">${GROUPS[g][1]}</div></div>
+    ${Object.entries(groups).filter(([, list]) => list.length).map(([g, list]) => `<section class="card todo-group" aria-labelledby="tg-${g}"><div><h3 id="tg-${g}">${GROUPS[g][0]} <span class="count">${list.length}</span></h3><div class="muted">${GROUPS[g][1]}${g === "audit" && canManage() ? ` <button type="button" class="btn sm" data-act="task-all">Set all as tasks for ${esc(r.worker)}</button>` : ""}</div></div>
       <ul class="todo-list">${list.map((x) => item(g, x)).join("")}</ul></section>`).join("")}
-    ${done.length ? `<details class="card"><summary>Recently closed (${done.length})</summary><ul class="todo-list">${done.map((a) => `<li class="todo-item closed"><div class="todo-main"><b>${esc(a.text)}</b><div class="todo-meta"><span class="pill ${a.status === "done" ? "GREEN" : "soft"}">${a.status === "done" ? "Done" : "Dropped"}</span> · ${esc(a.closedBy)}, ${esc(short(a.closedAt))}${a.reason ? ` · ${esc(a.reason)}` : ""}</div></div></li>`).join("")}</ul></details>` : ""}
+    ${done.length ? `<details class="card"><summary>Recently closed (${done.length})</summary><ul class="todo-list">${done.map((a) => `<li class="todo-item closed"><div class="todo-main"><b>${esc(a.text)}</b><div class="todo-meta"><span class="pill ${a.status === "dropped" ? "soft" : "GREEN"}">${{ done: "Done", "signed off": "Signed off", dropped: "Dropped" }[a.status]}</span> · ${esc(a.closedBy)}, ${esc(short(a.closedAt))}${a.reason ? ` · ${esc(a.reason)}` : ""}</div></div></li>`).join("")}</ul></details>` : ""}
     <div class="sr" role="status" id="todo-status"></div>`;
 
   const me = () => user().name;
@@ -130,6 +136,12 @@ export function todoView(el, r, reload) {
   const FORMS = {
     add: (x) => `<form class="todo-f"><div><label for="t-what">What needs doing</label><input id="t-what" required value="${esc(x?.g === "audit" ? x.text : "")}" placeholder="${x?.g === "areas" ? `e.g. Next step on ${esc(x.name)}` : "e.g. Call the council about rent"}"></div>
       <div class="grid"><div><label for="t-due">When</label><input id="t-due" type="date" value="${esc(x?.due ?? "")}"></div><div><label for="t-who">Who</label><input id="t-who" value="${esc(me())}"></div></div>`,
+    task: (x) => `<form class="todo-f"><div class="muted">The worker sees this on their Today page and in ${esc(first(r))}'s Actions. When they mark it done, it comes back to you to sign off.</div>
+      <div><label for="t-what">Task</label><input id="t-what" required value="${esc(x.text)}"></div>
+      <div class="grid"><div><label for="t-who">Worker</label><input id="t-who" required value="${esc(r.worker)}"></div><div><label for="t-due">Due</label><input id="t-due" type="date" value="${dueFor(x.severity)}"></div></div>
+      <div><label for="t-msg">Message to the worker</label><textarea id="t-msg" rows="2">${esc(x.detail ? `Audit finding: ${x.detail}` : "")}</textarea></div>`,
+    finish: () => `<form class="todo-f"><div><label for="t-why">What did you do?</label><textarea id="t-why" rows="2" required placeholder="e.g. Added a late entry for 3 Nov and uploaded the GP letter to Proofs"></textarea></div><div class="muted">Your manager sees this and signs it off.</div>`,
+    sendback: () => `<form class="todo-f"><div><label for="t-why">What still needs doing?</label><input id="t-why" required placeholder="e.g. The letter is not in Proofs yet"></div>`,
     drop: () => `<form class="todo-f"><div><label for="t-why">Why drop it?</label><input id="t-why" required placeholder="e.g. Resident sorted it themselves"></div><div class="muted">It stays on record as dropped, with your name and the reason.</div>`,
     late: (x) => `<form class="todo-f"><div class="muted">The signed note is never changed. This adds a LATE ENTRY dated today, with your name and the reason.</div>
       <div><label for="t-note">Note</label><select id="t-note">${noteOpts(x?.noteId)}</select></div>
@@ -138,12 +150,15 @@ export function todoView(el, r, reload) {
       <div><label for="t-file">Or link a file that holds the plan</label><select id="t-file"><option value="">No file</option>${r.proofs.filter((p) => p.file).map((p) => `<option value="${esc(p.key)}">${esc(p.name)}</option>`).join("")}</select></div>`,
   };
   const end = (label) => `<div class="row"><button class="btn sm">${label}</button><button type="button" class="btn ghost sm" data-cancel>Cancel</button></div></form>`;
-  const LABEL = { add: "Save action", drop: "Drop it", late: "Add late entry", plan: "Save plan" };
+  const LABEL = { task: "Set task", finish: "Mark done", sendback: "Send back", add: "Save action", drop: "Drop it", late: "Add late entry", plan: "Save plan" };
   const say = (t) => (el.querySelector("#todo-status").textContent = t);
 
   async function save(kind, x, f) {
     const v = (s) => f.querySelector(s)?.value.trim() ?? "";
     const ref = x?.ref ?? "";
+    if (kind === "task") return post("/api/actions", { id: r.id, op: "add", source: "audit", severity: x.severity ?? "", ref, text: v("#t-what"), due: v("#t-due"), owner: v("#t-who"), message: v("#t-msg"), by: me() });
+    if (kind === "finish") return post("/api/actions", { id: r.id, op: "done", actionId: x.id, reason: v("#t-why"), by: me() });
+    if (kind === "sendback") return post("/api/actions", { id: r.id, op: "sendback", actionId: x.id, reason: v("#t-why"), by: me() });
     if (kind === "add") return post("/api/actions", { id: r.id, op: "add", ref, text: v("#t-what"), due: v("#t-due"), owner: v("#t-who"), by: me() });
     if (kind === "drop") return post("/api/actions", { id: r.id, op: "drop", ...(x.g === "actions" && !x.carried ? { actionId: x.id } : { ref, text: x.text }), reason: v("#t-why"), by: me() });
     if (kind === "late") {
@@ -179,6 +194,15 @@ export function todoView(el, r, reload) {
     if (!b) return;
     const li = b.closest(".todo-item"), x = li ? items.get(li.dataset.key) : null, act = b.dataset.act;
     if (act === "add-free") return open("add", null, el.querySelector(".todo-free"));
+    if (act === "task-all" || act === "signoff") {
+      b.disabled = true;
+      try {
+        if (act === "signoff") await post("/api/actions", { id: r.id, op: "signoff", actionId: x.id, by: me() });
+        else for (const t of groups.audit) await post("/api/actions", { id: r.id, op: "add", source: "audit", severity: t.severity ?? "", ref: t.ref, text: t.text, due: t.due || dueFor(t.severity), owner: r.worker, message: t.detail ? `Audit finding: ${t.detail}` : "", by: me() });
+        say(act === "signoff" ? "Signed off" : "Tasks set"); reload();
+      } catch (err) { b.disabled = false; say(err.message); alert(err.message); }
+      return;
+    }
     if (act === "done" || act === "resolve") {
       b.disabled = true;
       try {
@@ -194,7 +218,7 @@ export function todoView(el, r, reload) {
 }
 
 // ---------- Exports: one session or the filtered list. Built here from the stored records, never changing them. ----------
-const EXP_BUTTONS = `<button type="button" data-exp="summary">Copy summary</button><button type="button" data-exp="pdf">Download PDF</button><button type="button" data-exp="text">Download text (.txt)</button>`;
+const EXP_BUTTONS = `<button type="button" data-exp="summary">Copy summary</button><button type="button" data-exp="pdf" title="Opens the print window: set Destination (or Printer) to Save as PDF">Save as PDF</button><button type="button" data-exp="text">Download text (.txt)</button>`;
 const anon = () => user().role === "rsl";
 const logExport = (r, what, format) => post("/api/export-log", { id: r.id, what, format }).catch(() => {}); // the export itself never waits on the log
 function download(name, text, type) {
@@ -212,7 +236,8 @@ function printDoc(title, html) {
   document.title = title;
   document.body.classList.add("export-print");
   addEventListener("afterprint", () => { document.title = old; document.body.classList.remove("export-print"); el.innerHTML = ""; }, { once: true });
-  print();
+  document.dispatchEvent(new CustomEvent("toast", { detail: "Set the printer to “Save as PDF”, then press Save" }));
+  setTimeout(print, 300); // shortcut: uses the browser's print-to-PDF; a direct download needs a PDF library
 }
 const block = (text) => text.split("\n").map((l, i) => { const m = l.match(/^(LATE ENTRY [^:]+|[A-Z][\w ']{1,30}): ([\s\S]*)$/); return i === 0 ? `<h2>${esc(l)}</h2>` : m ? `<p><b>${esc(m[1])}:</b> ${esc(m[2])}</p>` : `<p>${esc(l)}</p>`; }).join("");
 const sheetHead = (r, title, sub) => `<h1>${esc(title)}</h1><p class="muted">${esc(sub)} · exported ${esc(nice(new Date()))} by ${esc(user().name)} · taken from the stored records; nothing was changed. Prototype: fictional residents only.</p>`;
@@ -245,7 +270,7 @@ export function exportAll(r, f, format) {
   logExport(r, `${list.length} sessions, ${from} to ${to}${Object.entries(f).filter(([k, v]) => v && !["from", "to"].includes(k)).map(([k, v]) => `, ${k}: ${v}`).join("")}`, format);
 }
 export const exportMenuHtml = () => `<details class="row-menu exp-menu"><summary class="btn ghost sm">${icon("download", 18)} Export</summary><div class="menu">
-  <button type="button" data-all="pdf">PDF (print)</button><button type="button" data-all="text">Text (.txt)</button><button type="button" data-all="csv">CSV for RMS / Excel</button>
+  <button type="button" data-all="pdf" title="Opens the print window: set Destination (or Printer) to Save as PDF">Save as PDF</button><button type="button" data-all="text">Text (.txt)</button><button type="button" data-all="csv">CSV for RMS / Excel</button>
   <div class="muted" style="padding:4px 12px">Uses the filters below.</div></div></details>`;
 // Sessions tab: the Export menu (filtered list) and each row's ⋯ menu.
 export function wireExports(root, r, filter) {

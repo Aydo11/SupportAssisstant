@@ -33,6 +33,13 @@ const residents = [...JSON.parse(readFileSync(join(ROOT, "data/residents.json"),
 const store = existsSync(STORE) ? JSON.parse(readFileSync(STORE, "utf8")) : {};
 const save = () => writeFileSync(STORE, JSON.stringify(store, null, 2));
 // Stable fields for the daily audit: when the session started, when the note was signed and by whom (server time).
+// The resident's signature on the note: a small PNG drawn on screen, or why they did not sign. Needed for in-person sessions.
+const tenantSigOf = (t, how) => {
+  const image = typeof t?.image === "string" && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(t.image) && t.image.length < 300e3 ? t.image : "";
+  const reason = String(t?.reason ?? "").trim().slice(0, 200), name = String(t?.name ?? "").trim().slice(0, 80);
+  if (!image && !reason && (how || "In person") === "In person") bad("Ask the resident to sign, or say why they did not.");
+  return image ? { image, name, at: new Date().toISOString() } : reason ? { reason, at: new Date().toISOString() } : null;
+};
 const signed = (by, sess) => ({ startedAt: sess?.startedAt ?? new Date().toISOString(), signedAt: new Date().toISOString(), signedBy: String(by ?? "") });
 // workerTyped: words in "What you did" minus the words Elaborate added (the worker may type more after accepting a rewrite).
 const wordCounts = (i, note) => ({ workerTyped: Math.max(0, wordCount(i.summary) - Math.max(0, Number(i.aiAddedWords) || 0)), afterElaborate: wordCount(i.summary), fullDetails: wordCount(note.rmsDetails),
@@ -238,6 +245,8 @@ const routes = {
   "POST /api/actions": (r, b) => {
     if (b.op === "plan" && !r.risks.some((k) => k.name === b.risk)) bad("That risk is not on this resident's SD-9.");
     if (b.op === "plan" && b.file && !allProofs(r).some((p) => p.key === b.file)) bad("That file is not on this resident's file.");
+    // shortcut: the role comes from the browser until there is sign-in; then take it from the session.
+    if (["signoff", "sendback"].includes(b.op) || b.source === "audit") { if (!["manager", "admin", "auditor"].includes(cleanWho(b.who).role)) bad("Only a manager, admin or auditor can set, sign off or send back audit tasks."); }
     const out = actionOp(state(r.id), b);
     save();
     return out;
@@ -529,6 +538,7 @@ BARRIERS: ${line(b.barriers) || "[NOT GIVEN]"}` : "";
     if (!b.signedBy) throw Object.assign(new Error("Sign the note before approving."), { status: 400 });
     const sess = openSession(s), i = s.draft.input, str = (x) => String(x ?? "").trim().slice(0, 300);
     const nextSteps = agreedSteps({ ...s.draft, input: { nextSteps: Array.isArray(i.nextSteps) ? i.nextSteps : [] } }).map((x) => ({ text: str(x.text), due: isDate(x.due) ? x.due : "", who: str(x.who) }));
+    const tenantSig = tenantSigOf(b.tenantSig, i.how);
     const problem = signProblem(s.draft) || nextStepProblem(nextSteps);
     if (problem) bad(problem);
     const text = s.draft.note.sections.map((x) => `${x.heading}: ${x.text}`).join(" ") + ` Next step: ${nextSteps.map((x) => `${x.text}, by ${x.due}, ${x.who}`).join("; ")}.`;
@@ -540,7 +550,7 @@ BARRIERS: ${line(b.barriers) || "[NOT GIVEN]"}` : "";
       title: str(i.title) || str(i.outcome).slice(0, 70), start: str(i.start), end: str(i.end), location: str(i.location), interpreter: str(i.interpreter), goal: str(i.goal),
       outcomeStatus: i.outcomeStatus === "In progress" ? "In progress" : "Outcome achieved", outcomeText: str(i.outcome),
       actions: (Array.isArray(i.actions) ? i.actions : []).filter((a) => str(a.text)).map((a) => ({ text: str(a.text), status: ["done", "pending", "failed"].includes(a.status) ? a.status : "done", who: str(a.who) || b.signedBy, when: today })),
-      nextSteps, words: str(i.words), risks: (Array.isArray(i.risks) ? i.risks : []).map(str).filter(Boolean), goals: (Array.isArray(i.goals) ? i.goals : []).map(str).filter(Boolean),
+      nextSteps, tenantSig, words: str(i.words), risks: (Array.isArray(i.risks) ? i.risks : []).map(str).filter(Boolean), goals: (Array.isArray(i.goals) ? i.goals : []).map(str).filter(Boolean),
       followUps: (Array.isArray(i.followUps) ? i.followUps : []).map((f) => ({ text: str(f.text), from: str(f.from), status: ["done", "partly", "no", "open", "dropped"].includes(f.status) ? f.status : "open", cameOf: str(f.cameOf), reason: f.status === "dropped" ? str(f.reason) : "" })),
       rms: rmsFields(i, sess, nextSteps, s.draft.note.rmsDetails, b.signedBy),
       // What the worker typed before Elaborate, so an auditor can compare. Label → original text.

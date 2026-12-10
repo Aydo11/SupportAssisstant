@@ -1,4 +1,5 @@
 // Single-page app: Dashboard, Residents, profile (forms → roadmap) → get ready → session → check and sign.
+import { actionState } from "/todo.js";
 import { battery, quarters } from "/plan.js";
 import { renderJourney, journeyScale, stopsFor, EDIT_LABEL } from "/journey.js";
 import { PRESENTED, complianceChecklist, complianceGap, sessions, timeline, filterRows, alerts, openItems, workerStats, groupFor, OUTCOMES, canWriteNote, nextStepProblem, goalsOf, daysBetween, signProblem, agreedSteps, TIMING, writtenLabel, pastReminder, SESSION_RULES, wordCount, sessionDateProblem, nextSessionDate, addDays, dayWords, roundTo5, prefTimes, calendarFlags, whenWords, endTime, sinceContact, notSeenForAWeek, contactCounts } from "/timeline.js";
@@ -470,7 +471,7 @@ async function visit(id, noteId) {
   ${analysisCard(r.analyses?.[s.id])}
   ${proofForm(r, s.id)}
   ${exportCard(s)}
-  <div class="card"><h2>Record trail</h2><dl class="dl"><dt>Session date</dt><dd>${esc(nice(s.date))}</dd><dt>Written</dt><dd>${s.createdAt ? esc(at(s.createdAt)) : esc(nice(s.created ?? s.date))}<br>${s.writtenAfter ? `<b class="warn-text">${writtenLabel(s.writtenAfter)}</b>` : "Written on the day"}</dd>${s.signedAt ? `<dt>Signed</dt><dd>${esc(at(s.signedAt))} by ${esc(s.signedBy)}</dd>` : ""}${s.wordCounts ? `<dt>Words</dt><dd>${s.wordCounts.workerTyped} typed by the worker, ${s.wordCounts.afterElaborate} after Elaborate (minimum ${s.wordCounts.minDid}); Full Details ${s.wordCounts.fullDetails}</dd>` : ""}${s.lateReason ? `<dt>Why late</dt><dd>${esc(s.lateReason)}</dd>` : ""}<dt>By</dt><dd>${esc(s.worker)}</dd></dl>
+  <div class="card"><h2>Record trail</h2><dl class="dl"><dt>Session date</dt><dd>${esc(nice(s.date))}</dd><dt>Written</dt><dd>${s.createdAt ? esc(at(s.createdAt)) : esc(nice(s.created ?? s.date))}<br>${s.writtenAfter ? `<b class="warn-text">${writtenLabel(s.writtenAfter)}</b>` : "Written on the day"}</dd>${s.signedAt ? `<dt>Signed</dt><dd>${esc(at(s.signedAt))} by ${esc(s.signedBy)}</dd>` : ""}${s.tenantSig ? `<dt>Resident</dt><dd>${s.tenantSig.image ? `<img class="sig-img" src="${s.tenantSig.image}" alt="Resident's signature"><br>Signed ${esc(at(s.tenantSig.at))}${s.tenantSig.name ? ` by ${esc(s.tenantSig.name)}` : ""}` : `Did not sign: ${esc(s.tenantSig.reason)}`}</dd>` : ""}${s.wordCounts ? `<dt>Words</dt><dd>${s.wordCounts.workerTyped} typed by the worker, ${s.wordCounts.afterElaborate} after Elaborate (minimum ${s.wordCounts.minDid}); Full Details ${s.wordCounts.fullDetails}</dd>` : ""}${s.lateReason ? `<dt>Why late</dt><dd>${esc(s.lateReason)}</dd>` : ""}<dt>By</dt><dd>${esc(s.worker)}</dd></dl>
     ${s.lateEntries.map((l) => `<div class="late"><div class="label">LATE ENTRY · ${esc(at(l.createdAt))} · ${esc(l.author)}</div><div>${esc(l.text)}</div><div class="muted">Reason: ${esc(l.reason)}</div></div>`).join("")}
     ${Object.keys(s.typed ?? {}).length ? `<details><summary>What the worker typed before Elaborate</summary>${Object.entries(s.typed).map(([k, t]) => `<div class="label">${esc(k)}</div><div>${esc(t)}</div>`).join("")}</details>` : ""}
     <div class="muted">The original is never changed. Corrections are added below as a LATE ENTRY with today's date.</div>
@@ -520,7 +521,7 @@ const PANELS = {
   notes: (r) => (r.notes.length ? [...r.notes].reverse().map((n) => `<div class="card"><div class="row between"><div><b>${esc(nice(n.date))}</b> · ${esc(n.worker)}</div>
     <div class="row">${n.aiAssisted ? `<span class="pill soft">AI-assisted, signed</span>` : ""}${n.created && n.created !== n.date ? `<span class="pill AMBER">Written ${esc(nice(n.created))}</span>` : ""}${rag(n.rag, n.score != null ? ` ${n.score}/20` : "")}</div></div>
     <div>${esc(n.text)}</div>${(n.lateEntries ?? []).map((l) => `<div class="late"><b>LATE ENTRY ${esc(nice(l.date))}, ${esc(l.author)}:</b> ${esc(l.text)} <span class="muted">(${esc(l.reason)})</span></div>`).join("")}</div>`).join("") : empty("No notes yet.")),
-  files: (r) => `<div id="fb"></div><h2>Signed forms (SD-1, SD-9, SD-11)</h2>${formsPanel(r)}`,
+  files: (r) => `<div id="fb"></div><details class="fold"${r.pendingForms ? " open" : ""}><summary>Signed forms (SD-1, SD-9, SD-11): upload and history</summary>${formsPanel(r)}</details>`,
   audit: (r) => (r.audit ? `<div class="card banner ${r.audit.rag}"><div class="row between"><div class="label">Last audit · ${esc(nice(r.audit.today))}</div>${ring(r.audit.total, 20, r.audit.rag)}</div>
     ${r.audit.autoRed.length ? `<div class="alert">Automatic RED: ${r.audit.autoRed.map(esc).join(" ")}</div>` : ""}<div>${esc(r.audit.summary)}</div>
     <div class="muted">${plural(r.audit.actions.length, "action")} · ${plural((r.audit.findings ?? r.audit.flags).length, "finding")} · ${plural(r.audit.gaps.reduce((s, g) => s + g.weeks, 0), "week")} with no note</div>${btn(`#/audit/${r.id}`, "Open full audit")}</div>`
@@ -664,6 +665,22 @@ const followCard = (r) => {
     <div class="muted">Partly or no: it carries forward to next time.</div></div>`;
 };
 // Handover: everything another worker needs to pick up, in under a minute. Each point links to the note it comes from.
+// A few lines on the last session, so whoever visits knows what to pick up. From the signed note and its AI review; nothing new is written.
+function lastTimeCard(r, p) {
+  const last = sessions(r).filter((s) => s.type !== "Missed").at(-1);
+  if (!last) return `<div class="card"><h2>Last time</h2><div class="muted">No sessions yet: this is the first visit.</div></div>`;
+  const a = r.analyses?.[last.id]?.result, moved = (a?.worked ?? []).filter((w) => w.moved !== "unclear");
+  return `<div class="card last-time"><div class="row between"><h2>Last time in brief</h2><a class="muted" href="#/visit/${r.id}/${last.id}">${esc(nice(last.date))}, ${esc(last.worker)}</a></div>
+    <ul class="brief">
+      <li><b>Worked on:</b> ${esc([last.title, ...(last.risks ?? [])].filter(Boolean).join(" · ") || "Not recorded")}</li>
+      ${last.outcomeText ? `<li><b>What came of it:</b> ${esc(last.outcomeText)}${last.hasProof ? "" : ` <span class="pill AMBER">talk only</span>`}</li>` : ""}
+      ${last.words?.length ? `<li><b>${esc(first(r))} said:</b> “${esc(last.words[0].replace(/^["“]+|["”]+$/g, ""))}”</li>` : ""}
+      ${moved.length ? `<li><b>Movement:</b> ${moved.map((w) => `${esc(w.area)} ${{ better: "↑ better", same: "→ same", worse: "↓ worse" }[w.moved]}`).join(", ")}</li>` : ""}
+      ${(a?.concerns ?? []).map((c) => `<li class="warn-text"><b>Concern:</b> ${esc(c.text)}</li>`).join("")}
+    </ul>
+    <div class="focus-today"><span class="label">Focus today</span> <b>${esc(a?.nextFocus || p.mainFocus)}</b></div>
+    ${a ? `<div class="muted">From the AI review of the signed note: check this.</div>` : ""}</div>`;
+}
 function handoverCard(r, p) {
   const today = isoToday(), last = sessions(r).filter((s) => s.type !== "Missed").at(-1), a = last && r.analyses?.[last.id]?.result;
   const stop = r.roadmap && stopsFor(r).find((x) => x.from <= today && today <= x.to), top = [...r.risks].sort((x, y) => y.score - x.score).slice(0, 3);
@@ -691,6 +708,7 @@ async function prep(id) {
   const p = r.prep;
   const list = (items, key) => items.map((x, i) => `<label class="check"><input type="checkbox" data-k="${key}${i}"><span><b>${esc(x.title)}</b><br><span class="muted">${esc(x.why)}</span></span></label>`).join("");
   app.innerHTML = `${flowBar(1, `#/residents/${id}`, id)}<h1>Get ready</h1>
+  ${lastTimeCard(r, p)}
   ${followCard(r)}
   <div class="card"><div class="row between"><h2>Questions for today</h2>${lastAnalysis(r) ? `<span class="pill soft">Built from last session: check them</span>` : ""}</div>
     <div class="muted">These follow on from last time. You will answer them in the session, in the resident's own words.</div>
@@ -971,7 +989,7 @@ async function session(id, step = "q") {
     return done;
   };
   { const done = drawSecs(); const firstTodo = Object.keys(SECS).find((k) => !done.includes(k)); if (firstTodo) $(`[data-sec="${firstTodo}"]`).open = true; if (step !== "q" && step !== "write" && SECS[step]) openSec(step); }
-  app.addEventListener("input", drawSecs); app.addEventListener("change", drawSecs); app.addEventListener("click", (e) => e.target.closest("[data-chip],.dp-chip") && setTimeout(drawSecs));
+  { const w = $('[data-step="write"]'); w.addEventListener("input", drawSecs); w.addEventListener("change", drawSecs); w.addEventListener("click", (e) => e.target.closest("[data-chip],.dp-chip") && setTimeout(drawSecs)); } // on the section, so they go when the page changes
   $("#cancel-form").onsubmit = async (e) => {
     e.preventDefault();
     if (!v("#c-why") || !v("#c-who")) return alertInline("Give the reason and your name to cancel the session.");
@@ -1064,6 +1082,10 @@ async function check(id, step = "note") {
   ${ADVICE}
   <h2 class="sign-h">Sign</h2>
   <div class="card"><div class="label">Summary for the CRM</div><div class="muted">This is what will be copied into the CRM. Check it too.</div><div class="crm-text">${esc(note.crmSummary || "No summary.")}</div></div>
+  <div class="card"><h3>${esc(first(r))}'s signature</h3><div class="muted">Read the summary to ${esc(first(r))}, then ask them to sign with a finger or the mouse.${d.input.how && d.input.how !== "In person" ? " Not needed for a phone or video session." : ""}</div>
+    <canvas id="sig" class="sig-pad" width="600" height="180" aria-label="Signature box: draw a signature here"></canvas>
+    <div class="row"><button type="button" class="btn ghost sm" id="sig-clear">Clear</button><input id="sig-name" aria-label="Name of the person signing" placeholder="Name (if not ${esc(r.name)})"></div>
+    <details><summary>${esc(first(r))} did not sign</summary><label for="sig-why">Why not?</label><input id="sig-why" placeholder="e.g. Did not want to sign today"></details></div>
   <div class="card"><label class="check"><input type="checkbox" id="ok"><span>I have read this note and the summary. They are accurate and only say what happened.</span></label></div>
   <div class="cta">${audit.rag === "RED" || (nsp && !waiting) ? `<a class="btn ghost" href="#/session/${id}/write">${audit.rag === "RED" ? "Go back and fix" : "Go back and add it"}</a>` : ""}<button class="btn" id="approve" disabled>${waiting ? "Accept or remove the suggestions first" : audit.rag === "RED" ? "RED notes cannot be approved" : nsp ? "Sort the point above first" : "Approve and sign"}</button></div></section>`;
   stepper(`check/${id}`, { note: [4, "Check and sign", `#/session/${id}/write`] }, step);
@@ -1072,11 +1094,21 @@ async function check(id, step = "note") {
   suggestWire(id, () => check(id, "note"));
   const status = app.querySelector(".shape-status");
   setTimeout(() => (status.textContent = "Note ready to check"), calm.matches ? 0 : 500 + note.sections.length * 160);
+  // Signature pad: plain canvas + pointer events, so a finger works on phones. Saved as a PNG with the note.
+  const pad = app.querySelector("#sig"), pen = pad.getContext("2d");
+  let inked = false, last = null;
+  pen.lineWidth = 2.5; pen.lineCap = "round"; pen.strokeStyle = "#111";
+  const pt = (e) => { const b = pad.getBoundingClientRect(); return [(e.clientX - b.left) * pad.width / b.width, (e.clientY - b.top) * pad.height / b.height]; };
+  pad.onpointerdown = (e) => { pad.setPointerCapture(e.pointerId); last = pt(e); };
+  pad.onpointermove = (e) => { if (!last) return; const p = pt(e); pen.beginPath(); pen.moveTo(...last); pen.lineTo(...p); pen.stroke(); last = p; inked = true; };
+  pad.onpointerup = pad.onpointercancel = () => (last = null);
+  app.querySelector("#sig-clear").onclick = () => { pen.clearRect(0, 0, pad.width, pad.height); inked = false; };
+  const tenantSig = () => ({ image: inked ? pad.toDataURL("image/png") : "", name: app.querySelector("#sig-name").value.trim(), reason: app.querySelector("#sig-why").value.trim() });
   const ok = app.querySelector("#ok"), btn = app.querySelector("#approve");
   ok.onchange = () => (btn.disabled = !ok.checked || audit.rag === "RED" || !!nsp);
   btn.onclick = async () => {
     try {
-      const { crmSummary, rms } = await api("/api/approve", { id, signedBy: sessionStorage.getItem("draftWorker") || r.worker });
+      const { crmSummary, rms } = await api("/api/approve", { id, signedBy: sessionStorage.getItem("draftWorker") || r.worker, tenantSig: tenantSig() });
       sessionStorage.removeItem(`sess-${id}`);
       app.dataset.view = "";
       app.innerHTML = `<div class="card done-card"><svg class="done-tick" width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" pathLength="1"/><path d="M7 12.5l3.2 3L17 9" pathLength="1"/></svg><h2 tabindex="-1">Note saved</h2><div class="muted">The next session's questions will be built from this note, for any worker.</div><div style="width:100%;text-align:left"><div class="label">Summary for the CRM</div><textarea id="crm" rows="6">${esc(crmSummary || "")}</textarea></div><div class="actions" style="width:100%"><button class="btn" id="copy">Copy summary</button><a class="btn ghost" href="#/residents/${id}/sessions">See all notes</a></div></div>${rmsCard(rms)}`;
@@ -1155,8 +1187,13 @@ async function todayPage() {
       <div class="cta-inline">${btn(`#/welfare/${r.id}`, "Welfare call", true)}${r.prep ? btn(`#/session/${r.id}`, "Start session") : r.roadmap ? btn(`#/prep/${r.id}`, "Get ready") : btn(`#/roadmap/${r.id}`, "Build plan")}</div></div>`;
   };
   const due = list("today"), late = list("attention");
-  const byOthers = mine.flatMap((r) => sessions(r).filter((s) => s.worker && s.worker !== r.worker && s.worker !== u.name && daysSince(s.date) <= 7).map((s) => ({ r, s })));
+  const byOthers = mine.flatMap((r) => sessions(r).filter((s) => s.worker && s.worker !== r.worker && s.worker !== u.name && daysBetween(s.date, today) <= 7).map((s) => ({ r, s })));
+  // Audit tasks set for this person, across every resident: open first, then sent back.
+  const tasks = residents.flatMap((r) => actionState(r).filter((a) => a.source === "audit" && a.status === "open" && a.owner === u.name).map((a) => ({ r, a }))).sort((x, y) => (x.a.due || "9").localeCompare(y.a.due || "9"));
+  const taskCard = tasks.length ? `<section class="card warn"><h2>Your audit tasks <span class="count">${tasks.length}</span></h2><div class="muted">Set by your manager from an audit. Open each one, do it, then press Mark done and say what you did.</div>
+    <ul class="todo-list">${tasks.map(({ r, a }) => `<li class="todo-item${a.due && a.due < today ? " overdue" : ""}"><div class="todo-main"><b><a href="#/residents/${r.id}/actions">${esc(r.name)}: ${esc(a.text)}</a></b><div class="todo-meta">${a.due ? `${a.due < today ? `<span class="pill RED">Overdue</span> ` : ""}Due ${esc(nice(a.due))}` : "No due date"} · set by ${esc(a.by)}${a.message ? ` · “${esc(a.message)}”` : ""}${a.history.some((h) => h.status === "open") ? ` · <b class="warn-text">Sent back: ${esc(a.history.findLast((h) => h.status === "open").reason)}</b>` : ""}</div></div></li>`).join("")}</ul></section>` : "";
   app.innerHTML = `<div><h1>Today</h1><div class="muted">${esc(nice(today))}${u.role === "worker" ? ` · ${esc(u.name)}'s residents` : ""}</div></div>
+  ${taskCard}
   <h2>Due today <span class="count">${due.length}</span></h2>${due.map(card).join("") || `<div class="card empty"><div class="muted">Nobody's weekly visit falls due today.</div></div>`}
   <h2>Needs attention <span class="count">${late.length}</span></h2>${late.map(card).join("") || `<div class="card empty"><div class="muted">Nobody needs attention.</div></div>`}
   ${byOthers.length ? `<h2>Seen by someone else <span class="count">${byOthers.length}</span></h2>${byOthers.map(({ r, s }) => `<div class="card"><div><a href="#/visit/${r.id}/${s.id}"><b>Session by ${esc(s.worker)} on ${esc(nice(s.date))}</b></a> with ${esc(r.name)}</div><div class="muted">${esc(s.title)}</div>

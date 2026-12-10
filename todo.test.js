@@ -58,3 +58,20 @@ test("withPlans: latest plan added in the app is used", () => {
   assert.equal(out[0].plan, "2026-12-10");
   assert.equal(out[0].planText, "Weekly budget check");
 });
+
+test("audit task: set for a worker, done with what they did, sent back, then signed off", () => {
+  const s = {};
+  assert.throws(() => actionOp(s, { op: "add", source: "audit", text: "Add the GP letter", by: "Mo Manager" }), /Pick the worker/);
+  const a = actionOp(s, { op: "add", source: "audit", severity: "High", text: "Add the GP letter", owner: "Jo Bloggs", due: "2026-12-13", message: "Proof missing", by: "Mo Manager" });
+  assert.equal(a.owner, "Jo Bloggs");
+  assert.throws(() => actionOp(s, { op: "signoff", actionId: a.id, by: "Mo Manager" }), /Only a task marked done/);
+  assert.throws(() => actionOp(s, { op: "done", actionId: a.id, by: "Jo Bloggs" }), /what you did/);
+  actionOp(s, { op: "done", actionId: a.id, reason: "Uploaded it", by: "Jo Bloggs" });
+  assert.throws(() => actionOp(s, { op: "sendback", actionId: a.id, by: "Mo Manager" }), /still needs doing/);
+  actionOp(s, { op: "sendback", actionId: a.id, reason: "Wrong letter", by: "Mo Manager" });
+  assert.equal(actionState(s)[0].status, "open");
+  actionOp(s, { op: "done", actionId: a.id, reason: "Right letter now", by: "Jo Bloggs" });
+  actionOp(s, { op: "signoff", actionId: a.id, by: "Mo Manager" });
+  assert.equal(actionState(s)[0].status, "signed off");
+  assert.equal(actionState(s)[0].history.length, 4); // nothing overwritten
+});

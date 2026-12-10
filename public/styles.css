@@ -637,7 +637,7 @@ img.avatar{object-fit:cover;padding:0;border:1px solid var(--line)}
 .avatar.xxl{width:120px;height:120px;font-size:40px}
 .me img,.mtop .me img{width:100%;height:100%;border-radius:50%;object-fit:cover}
 .pp{display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center}
-.pp-acts{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}.pp-acts .btn{gap:6px}
+.pp-acts{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;width:100%;max-width:320px}.pp-acts .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;line-height:1;margin:0}.pp-acts .btn svg{flex:none;display:block}.pp-acts .btn:last-child:nth-child(odd){grid-column:1/-1}
 .pp-confirm{display:flex;flex-direction:column;align-items:center;gap:12px;padding:16px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--raised);width:100%}
 .pp-confirm .check{text-align:left}
 .sess-item{display:flex;gap:6px;align-items:stretch}.sess-item>.sess-row{flex:1;min-width:0}
@@ -701,3 +701,15 @@ img.avatar{object-fit:cover;padding:0;border:1px solid var(--line)}
 .sign-h{margin-top:8px}
 @media (prefers-reduced-motion:reduce){.sec>summary::after{transition:none}}
 .qlist{margin:4px 0 0;padding-left:22px;display:flex;flex-direction:column;gap:6px}
+
+/* Files: folded sections so the page is not all open at once */
+.fold{border:1px solid var(--line);border-radius:var(--radius,12px);background:var(--card);margin:12px 0}
+.fold>summary{min-height:48px;display:flex;align-items:center;padding:10px 16px;cursor:pointer;font-weight:650}
+.fold[open]>summary{border-bottom:1px solid var(--line)}
+.fold>:not(summary){margin:12px}
+
+/* Resident signature: white pad so the ink reads in both themes */
+.sig-pad{display:block;width:100%;max-width:600px;height:auto;aspect-ratio:600/180;background:#fff;border:1px dashed var(--line);border-radius:8px;touch-action:none;margin:8px 0}
+.sig-img{max-width:240px;background:#fff;border-radius:6px}
+.last-time .brief{margin:8px 0;padding-left:18px;display:grid;gap:4px}
+.last-time .focus-today{padding:10px 12px;border-radius:8px;background:var(--raised);border-left:3px solid var(--brand,#1f8a70)}

@@ -27,11 +27,14 @@ export function actionOp(s, b, now = new Date().toISOString()) {
     const text = str(b.text), due = str(b.due);
     if (!text) bad("Say what needs doing.");
     if (due && !/^\d{4}-\d{2}-\d{2}$/.test(due)) bad("The due date must be a date.");
-    return make(text, { due, owner: str(b.owner, 80) || by }); // not "who": the browser helper sends who = the signed-in user
+    const task = b.source === "audit" ? { source: "audit", severity: str(b.severity, 20), message: str(b.message, 600) } : {};
+    if (task.source && !str(b.owner, 80)) bad("Pick the worker this task is for.");
+    return make(text, { due, owner: str(b.owner, 80) || by, ...task }); // not "who": the browser helper sends who = the signed-in user
   }
   if (b.op === "done" || b.op === "drop") {
     const reason = str(b.reason);
     if (b.op === "drop" && !reason) bad("Say why you are dropping it.");
+    if (b.op === "done" && b.actionId && list.find((x) => x.id === b.actionId)?.source === "audit" && !reason) bad("Say what you did, so your manager can sign it off.");
     let a = b.actionId ? list.find((x) => x.id === b.actionId) : null;
     if (b.actionId && !a) bad("That action is not on file.");
     if (!a) { // an item from a signed note or the audit: record it here, the note itself is never changed
@@ -41,6 +44,16 @@ export function actionOp(s, b, now = new Date().toISOString()) {
     }
     if (actionState(s).find((x) => x.id === a.id).status !== "open") bad("That item is already closed.");
     const e = { id: a.id, status: b.op === "done" ? "done" : "dropped", reason, by, at: now };
+    ev.push(e);
+    return e;
+  }
+  // Audit tasks: once the worker marks one done, a manager signs it off or sends it back with a reason.
+  if (b.op === "signoff" || b.op === "sendback") {
+    const a = list.find((x) => x.id === b.actionId), reason = str(b.reason);
+    if (!a || a.source !== "audit") bad("That task is not on file.");
+    if (actionState(s).find((x) => x.id === a.id).status !== "done") bad("Only a task marked done can be signed off or sent back.");
+    if (b.op === "sendback" && !reason) bad("Say what still needs doing.");
+    const e = { id: a.id, status: b.op === "signoff" ? "signed off" : "open", reason, by, at: now };
     ev.push(e);
     return e;
   }
@@ -90,6 +103,7 @@ export function todoList(r, today) {
   ].filter(fresh) : [];
   const talk = sessions(r).filter((s) => s.outcome === "Talk only").map((s) => ({ ref: `proof:${s.id}`, noteId: s.id, date: s.date, text: s.title })).filter(fresh).reverse();
   const flags = (r.flags ?? []).filter((f) => f.status === "open" && f.noteId !== "draft").map((f) => ({ ...f, ref: `flag:${f.id}` })).filter(fresh);
-  const groups = { areas: missingAreas(r, today), actions: [...steps, ...open].sort((x, y) => y.overdue - x.overdue || (x.due || "9").localeCompare(y.due || "9")), audit, talk, flags };
+  const signoff = actionState(r).filter((x) => x.source === "audit" && x.status === "done");
+  const groups = { signoff, areas: missingAreas(r, today), actions: [...steps, ...open].sort((x, y) => y.overdue - x.overdue || (x.due || "9").localeCompare(y.due || "9")), audit, talk, flags };
   return { groups, count: Object.values(groups).reduce((n, g) => n + g.length, 0) };
 }

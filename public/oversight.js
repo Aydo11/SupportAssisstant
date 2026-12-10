@@ -1,6 +1,7 @@
 // Manager oversight: one list of everything that needs a manager's eye across the team, sorted by urgency,
 // each item linking straight into the right part of the tenant's file, plus one card per support worker.
 import { alerts, sinceContact, workerStats } from "./timeline.js";
+import { actionState } from "./todo.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
@@ -22,6 +23,12 @@ export function itemsFor(r, today) {
   const file = (tab = "") => `#/residents/${r.id}${tab ? `/${tab}` : ""}`;
   for (const f of (r.flags ?? []).filter((f) => f.status === "open" && f.noteId !== "draft" && f.type !== "tip"))
     add(f.type === "safeguarding" ? 0 : 2, f.type === "safeguarding" ? "Safeguarding flag" : "Compliance flag", f.reason ?? f.text ?? "", `#/visit/${r.id}/${f.noteId}`);
+  const tasks = actionState(r).filter((a) => a.source === "audit");
+  if (r.audit?.rag === "RED" && !tasks.length) add(0, "RED audit: no tasks set", "Open the Actions tab and set the findings as tasks for the worker", file("actions"));
+  for (const a of tasks) {
+    if (a.status === "done") add(1, "Audit task to sign off", `${a.text}. Done by ${a.closedBy}: ${a.reason}`, file("actions"));
+    else if (a.status === "open" && a.due && a.due < today) add(1, "Audit task overdue", `${a.text} (due ${a.due}, ${a.owner})`, file("actions"));
+  }
   if (r.audit?.rag === "RED") add(0, "File audit RED", `${r.audit.total ?? "?"}/20${[r.audit.autoRed].flat().filter(Boolean).length ? `: ${[r.audit.autoRed].flat().filter(Boolean).join("; ")}` : ""}`, file("audit"));
   const since = sinceContact(r, today);
   if (since == null || since > 7) add(since == null || since > 14 ? 0 : 1, "No contact", since == null ? "No contact recorded yet" : `Last contact ${since} days ago`, file("sessions"));

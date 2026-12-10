@@ -90,6 +90,8 @@ export function fileBrowser(el, { residents, load, resident = null }) {
   function draw() {
     const r = st.res && residents.find((x) => x.id === st.res);
     shown = (r ? itemsFor(r) : all()).filter((it) => !st.folder || it.folder === st.folder).sort((a, b) => when(b).localeCompare(when(a)));
+    const total = shown.length;
+    if (!st.folder) shown = shown.slice(0, 6);
     const keep = new Set(shown.map(idOf));
     st.sel = new Set([...st.sel].filter((k) => keep.has(k)));
     const crumb = (label, attrs, here) => (here ? `<span aria-current="page">${esc(label)}</span>` : `<button type="button" class="crumb" ${attrs}>${esc(label)}</button>`);
@@ -99,18 +101,18 @@ export function fileBrowser(el, { residents, load, resident = null }) {
       : !st.folder ? FOLDERS.map((f) => ({ go: `data-go-folder="${f}"`, name: f, n: itemsFor(r).filter((it) => it.folder === f).length, sub: FOLDER_NAMES[f] })) : [];
     el.innerHTML = `<div class="fb">
       <nav class="crumbs" aria-label="Folder path">${crumbs.join(`<span class="crumb-sep" aria-hidden="true">${icon("chevron", 16)}</span>`)}</nav>
-      ${r && !st.folder ? missingPanel(r) : ""}
+      ${r && !st.folder ? `<details class="fold"><summary>What's missing</summary>${missingPanel(r)}</details>` : ""}
       ${tiles.length ? `<div class="label">${r ? "Folders" : "Residents"}</div><div class="folders">${tiles.map((t) => `<button type="button" class="folder" ${t.go}>${icon("folder", 24)}<span><b>${esc(t.name)}</b><span class="muted">${esc(t.sub)} · ${t.n} file${t.n === 1 ? "" : "s"}</span></span></button>`).join("")}</div>` : ""}
       <div class="fb-tools" role="toolbar" aria-label="Selected files"><span class="fb-count" aria-live="polite"></span>
         ${[["link", "Link to note"], ["download", "Download"], ["move", "Move"], ["info", "Details"]].map(([k, l]) => `<button type="button" class="tb-btn" data-act="${k}" aria-label="${l}" data-tip="${l}">${icon(k, 20)}<span>${l}</span></button>`).join("")}
         <button type="button" class="tb-btn" data-act="clear" aria-label="Clear selection" data-tip="Clear selection">${icon("close", 20)}</button></div>
       <div class="fb-pop" hidden></div>
-      <div class="fb-bar"><label class="sel-all"><input type="checkbox" id="fb-all"${shown.length ? "" : " disabled"}> Select all</label><span class="muted">${shown.length} file${shown.length === 1 ? "" : "s"}${st.folder ? ` in ${esc(st.folder)}` : r ? "" : " across all residents"}</span>
+      <div class="fb-bar"><label class="sel-all"><input type="checkbox" id="fb-all"${shown.length ? "" : " disabled"}> Select all</label><span class="muted">${!st.folder && total > shown.length ? `Newest ${shown.length} of ${total} files · open a folder to see the rest` : `${shown.length} file${shown.length === 1 ? "" : "s"}`}${st.folder ? ` in ${esc(st.folder)}` : r ? "" : " across all residents"}</span>
         <div class="seg view-seg" role="group" aria-label="View">${["grid", "list"].map((v) => `<button type="button" data-view="${v}" aria-pressed="${mode() === v}" aria-label="${v === "grid" ? "Grid" : "List"} view" data-tip="${v === "grid" ? "Grid" : "List"} view">${icon(v, 20)}</button>`).join("")}</div></div>
       <div class="fb-body${st.details ? " with-details" : ""}">
         <div class="fb-files ${mode()}" role="listbox" aria-multiselectable="true" aria-label="Files">${shown.map(tile).join("") || `<div class="muted fb-empty">No files here yet.${r ? " Drop some in above." : ""}</div>`}</div>
         <aside class="fb-details card" aria-label="File details"${st.details ? "" : " hidden"}></aside></div>
-      ${r ? `<div id="fb-upload">${proofForm(r, "", st.folder || "Proofs")}</div>` : ""}
+      ${r ? `<details class="fold"${st.folder ? " open" : ""}><summary>Upload files${st.folder ? ` to ${esc(st.folder)}` : ""}</summary><div id="fb-upload">${proofForm(r, "", st.folder || "Proofs")}</div></details>` : ""}
       <div class="sr fb-status" role="status"></div></div>`;
     if (r) proofWire(el.querySelector("#fb-upload"), r, refresh);
     wire();
