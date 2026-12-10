@@ -1,7 +1,7 @@
 // Single-page app: Dashboard, Residents, profile (forms → roadmap) → get ready → session → check and sign.
 import { battery, quarters } from "/plan.js";
 import { renderJourney, journeyScale, stopsFor } from "/journey.js";
-import { sessions, timeline, filterRows, alerts, openItems, workerStats, groupFor, OUTCOMES } from "/timeline.js";
+import { sessions, timeline, filterRows, alerts, openItems, workerStats, groupFor, OUTCOMES, sinceContact, notSeenForAWeek, contactCounts } from "/timeline.js";
 import { renderShell, icon, user, setUser, ROLES, canAdd } from "/shell.js";
 const app = document.getElementById("app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -26,6 +26,7 @@ function fail(e) { app.insertAdjacentHTML("afterbegin", `<div class="alert" role
 
 const nice = (d) => new Date(d).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
 const first = (r) => r.name.split(" ")[0];
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const btn = (href, text, ghost) => `<a class="btn${ghost ? " ghost" : ""}" href="${href}">${esc(text)}</a>`;
 const back = (r) => `<a class="back no-print" href="#/residents/${r.id}">← ${esc(r.name)}</a>`;
 const rag = (x, extra = "") => (x ? `<span class="pill ${x}">${x}${extra}</span>` : "");
@@ -117,11 +118,10 @@ async function residentsPage(prop) {
 // ---------- Batteries, quarters and flags ----------
 const isoToday = () => new Date().toISOString().slice(0, 10);
 const batt = (score) => { const b = battery(score); return `<span class="batt b${b}" role="img" aria-label="Battery ${b} of 5">${[1, 2, 3, 4, 5].map((i) => `<i${i <= b ? ' class="on"' : ""}></i>`).join("")}</span>`; };
-const isCall = (n) => /call/i.test(n.contact ?? "");
 function flags(r) {
-  const out = [], last = r.notes.at(-1), q = quarters(r.moveIn, isoToday()).at(-1), toReview = Math.ceil((Date.parse(q.end) - Date.now()) / 864e5);
-  if (!last) out.push("No contact recorded yet.");
-  else if (daysSince(last.date) > 7) out.push(`No contact recorded for ${daysSince(last.date)} days.`);
+  const out = [], since = sinceContact(r, isoToday()), q = quarters(r.moveIn, isoToday()).at(-1), toReview = Math.ceil((Date.parse(q.end) - Date.now()) / 864e5);
+  if (since === null) out.push("No contact recorded yet.");
+  else if (since > 7) out.push(`No contact recorded for ${since} days.`);
   for (const k of r.risks.filter((k) => k.score >= 5 && !k.plan)) out.push(`${k.name} is scored ${k.score} with no risk management plan.`);
   if (toReview <= 14) out.push(`Quarter ${q.q} review due ${nice(q.end)}: review the forms with ${first(r)} and upload the new SD-9 and SD-11.`);
   return out;
@@ -138,8 +138,8 @@ function progress(r) {
       return `<tr><td>${esc(k.name)} <span class="muted">${k.score}/10</span></td><td>${was ? batt(was.score) : "–"}</td><td>${batt(k.score)}</td><td>${diff == null ? "New" : diff > 0 ? `<b class="good">Up ${diff}</b>` : diff < 0 ? `<b class="bad">Down ${-diff}</b>` : "No change"}</td></tr>`;
     }).join("")}</table></div>
   <div class="card"><h2>Quarters</h2><div class="quarters">${quarters(r.moveIn, today).map((q) => {
-      const notes = r.notes.filter((n) => n.date >= q.start && n.date <= q.end), now = q.end >= today;
-      return `<div class="quarter${now ? " now" : ""}"><b>Q${q.q}${now ? " · now" : ""}</b><div class="muted">${esc(nice(q.start))} to ${esc(nice(q.end))}</div><div>${notes.filter((n) => !isCall(n)).length} meetings · ${notes.filter(isCall).length} calls</div><div class="muted">Review ${esc(nice(q.end))}</div></div>`;
+      const c = contactCounts(r, q.start, q.end), now = q.end >= today;
+      return `<div class="quarter${now ? " now" : ""}"><b>Q${q.q}${now ? " · now" : ""}</b><div class="muted">${esc(nice(q.start))} to ${esc(nice(q.end))}</div><div>${plural(c.meet, "meeting")} · ${plural(c.calls, "call")}${c.missed ? ` · ${c.missed} missed` : ""}</div><div class="muted">Review ${esc(nice(q.end))}</div></div>`;
     }).join("")}</div></div>
   <div class="card"><h2>Goals</h2>${goals.length ? `<ol class="stops">${goals.map((g) => { const k = r.risks.find((x) => x.name === g.risk); return `<li><div>${esc(g.text)}</div><div class="muted">${k ? `${esc(k.name)} ${batt(k.score)}` : esc(g.risk)}</div></li>`; }).join("")}</ol>` : `<div class="muted">Upload the SD-11 support plan in the Forms tab to add goals.</div>`}</div>`;
 }
@@ -193,7 +193,7 @@ function goalView(r, risk) {
   const list = sessions(r).filter((s) => s.risk === risk);
   return `<div class="card"><div class="row between"><h2>${esc(risk)}</h2><span>${batt(k.score)} now ${k.score}/10</span></div>
     <div class="row wrap">${(history.length ? history : [{ date: r.moveIn, label: "On file", score: k.score }]).map((h) => `<div class="hist"><div class="muted">${esc(h.label)} · ${esc(nice(h.date))}</div>${batt(h.score)} ${h.score}/10</div>`).join('<span class="muted">→</span>')}</div>
-    <div class="muted">${list.length} sessions on this need · ${list.filter((s) => s.hasProof).length} with proof · ${list.filter((s) => s.outcome === "Outcome achieved").length} outcomes achieved</div></div>`;
+    <div class="muted">${plural(list.length, "session")} on this need · ${list.filter((s) => s.hasProof).length} with proof · ${plural(list.filter((s) => s.outcome === "Outcome achieved").length, "outcome")} achieved</div></div>`;
 }
 function sessionsPanel(r) {
   const workers = [...new Set(r.notes.map((n) => n.worker))];
@@ -302,7 +302,7 @@ async function visit(id, noteId) {
 async function evidence(id) {
   await load();
   const r = find(id), today = isoToday(), list = sessions(r).sort((a, b) => a.date.localeCompare(b.date));
-  const qs = quarters(r.moveIn, today).map((q) => { const inQ = list.filter((s) => s.date >= q.start && s.date <= q.end); return { ...q, meet: inQ.filter((s) => s.type === "Face to face" || s.type === "Video").length, calls: inQ.filter((s) => s.type === "Phone").length, missed: inQ.filter((s) => s.type === "Missed").length }; });
+  const qs = quarters(r.moveIn, today).map((q) => ({ ...q, ...contactCounts(r, q.start, q.end) }));
   const won = list.filter((s) => s.outcome === "Outcome achieved");
   app.innerHTML = `<div class="row between no-print"><a class="back" href="#/residents/${id}/sessions">← ${esc(r.name)}: sessions</a><button class="btn" id="pdf">Save as PDF</button></div>
   <div class="card"><div class="label">Evidence pack · ${esc(nice(today))}</div><h1>${esc(r.name)}</h1><div class="muted">${esc(r.room)} · key worker ${esc(r.worker)} · moved in ${esc(nice(r.moveIn))} · fictional prototype data</div>
@@ -331,7 +331,7 @@ const PANELS = {
   files: (r) => `${proofForm(r)}<div class="card"><h2>Proof on file</h2>${r.proofs.length ? [...r.proofs].reverse().map((p) => proofLine(r, p)).join("") : `<div class="muted">No proof on file.</div>`}</div><h2>Signed forms (SD-1, SD-9, SD-11)</h2>${formsPanel(r)}`,
   audit: (r) => (r.audit ? `<div class="card banner ${r.audit.rag}"><div class="row between"><div class="label">Last audit · ${esc(nice(r.audit.today))}</div><div class="row"><div class="big">${r.audit.total}<span class="muted">/20</span></div>${rag(r.audit.rag)}</div></div>
     ${r.audit.autoRed.length ? `<div class="alert">Automatic RED: ${r.audit.autoRed.map(esc).join(" ")}</div>` : ""}<div>${esc(r.audit.summary)}</div>
-    <div class="muted">${r.audit.actions.length} actions · ${r.audit.flags.length} flags · ${r.audit.gaps.reduce((s, g) => s + g.weeks, 0)} weeks with no note</div>${btn(`#/audit/${r.id}`, "Open full audit")}</div>`
+    <div class="muted">${plural(r.audit.actions.length, "action")} · ${plural(r.audit.flags.length, "flag")} · ${plural(r.audit.gaps.reduce((s, g) => s + g.weeks, 0), "week")} with no note</div>${btn(`#/audit/${r.id}`, "Open full audit")}</div>`
     : empty("This file has not been audited yet.", btn(`#/audit/${r.id}`, "Run audit"))),
 };
 const addMonths = (d, m) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCMonth(x.getUTCMonth() + m); return x.toISOString().slice(0, 10); };
@@ -368,7 +368,7 @@ async function person(id, tab) {
     <div class="actions">${r.roadmap && !r.prep ? btn(`#/prep/${id}`, "Get ready") : ""}${go.includes("Get ready") ? "" : go}<a class="btn ghost" href="#/residents/${id}/files#upload">${icon("upload", 18)} Upload proof</a>
       <button class="icon-btn" id="panel-open" aria-label="Show profile panel" data-tip="Profile">${icon("panel", 20)}</button></div></div>
   <section class="map-top" aria-label="Journey map">${r.roadmap ? `<div id="journey"></div><details class="card progress-more"><summary>Plan and progress details</summary>${planGaps(r)}${journeyScale(r)}${progress(r)}</details>` : empty("No weekly plan yet. Build one to see the journey map.", btn(`#/roadmap/${id}`, "Build weekly plan"))}</section>
-  <nav class="tabs" aria-label="${esc(first(r))}'s file">${Object.entries(TABS).map(([k, label]) => `<a href="#/residents/${id}/${k}"${k === tab ? ' aria-current="page"' : ""}>${label}${k === "sessions" ? ` <span class="count">${r.notes.length}</span>` : ""}</a>`).join("")}</nav>
+  <nav class="tabs" aria-label="${esc(first(r))}'s file">${Object.entries(TABS).map(([k, label]) => `<a href="#/residents/${id}/${k}"${k === tab ? ' aria-current="page"' : ""}>${label}${k === "sessions" || k === "notes" ? ` <span class="count">${r.notes.length}</span>` : k === "files" ? ` <span class="count">${r.proofs.length}</span>` : ""}</a>`).join("")}</nav>
   <div id="tab-body" class="stack">${PANELS[tab](r)}</div>`;
   renderPanel(r);
   app.querySelector("#panel-open").onclick = () => {
@@ -597,22 +597,21 @@ async function audit(id) {
 async function dashboard() {
   const d = await api("/api/dashboard");
   const scored = d.rag.GREEN + d.rag.AMBER + d.rag.RED, w = (n) => `${(n / (scored || 1)) * 100}%`;
-  const red = d.people.filter((p) => p.audit?.rag === "RED").length;
-  const stat = (label, value, sub = "") => `<div class="card stat"><div class="muted">${label}</div><div class="big">${value}</div>${sub ? `<div class="muted">${esc(sub)}</div>` : ""}</div>`;
-  const groups = byProperty(d.people);
   await load();
-  const today = isoToday(), all = residents.flatMap((r) => alerts(r, today).map((a) => ({ ...a, r })));
+  const today = isoToday(), red = residents.filter((r) => r.audit?.rag === "RED").length;
+  const stat = (label, value, sub = "") => `<div class="card stat"><div class="muted">${label}</div><div class="big">${value}</div>${sub ? `<div class="muted">${esc(sub)}</div>` : ""}</div>`;
+  const groups = byProperty(residents), all = residents.flatMap((r) => alerts(r, today).map((a) => ({ ...a, r })));
   const pct = (a, b) => (b ? `${Math.round((a / b) * 100)}%` : "–");
   app.innerHTML = `<div class="row between"><h1>Dashboard</h1>${addBtn()}</div>
   <div class="grid stats">${stat("Properties", groups.length)}${stat("Residents", d.residents)}${stat("Notes on file", d.notes)}${stat("No roadmap yet", d.noRoadmap.length)}${stat("Files audited RED", red)}</div>
-  <div class="card"><div class="row between"><h2>Properties</h2><a href="#/residents">See all residents</a></div><div class="scroll"><table class="tbl"><tr><th>Property</th><th>Residents</th><th>No note for 7+ days</th><th>No roadmap</th><th>Audited RED</th></tr>
+  <div class="card"><div class="row between"><h2>Properties</h2><a href="#/residents">See all residents</a></div><div class="scroll"><table class="tbl num"><tr><th>Property</th><th>Residents</th><th>No contact for over 7 days</th><th>No roadmap</th><th>Audited RED</th></tr>
     ${groups.map(([prop, list]) => {
       const n = (f) => list.filter(f).length, show = (x) => (x ? `<b class="bad">${x}</b>` : "0");
-      return `<tr><td><a href="#/residents/${encodeURIComponent(prop)}">${esc(prop)}</a></td><td>${list.length}</td><td>${show(n((p) => !p.lastNote || daysSince(p.lastNote) > 7))}</td><td>${show(n((p) => !p.roadmap))}</td><td>${show(n((p) => p.audit?.rag === "RED"))}</td></tr>`;
+      return `<tr><td><a href="#/residents?prop=${encodeURIComponent(prop)}">${esc(prop)}</a></td><td>${list.length}</td><td>${show(n((r) => notSeenForAWeek(r, today)))}</td><td>${show(n((r) => !r.roadmap))}</td><td>${show(n((r) => r.audit?.rag === "RED"))}</td></tr>`;
     }).join("")}</table></div></div>
   <div class="card"><h2>Alerts <span class="count">${all.length}</span></h2>${all.length ? `<div class="scroll"><table class="tbl"><tr><th>Resident</th><th>Alert</th><th>Detail</th></tr>${all.map((a) => `<tr><td><a href="#/residents/${a.r.id}/sessions">${esc(a.r.name)}</a></td><td>${esc(a.kind)}</td><td>${a.noteId ? `<a href="#/visit/${a.r.id}/${a.noteId}">${esc(a.text)}</a>` : esc(a.text)}</td></tr>`).join("")}</table></div>` : `<div class="muted">No alerts.</div>`}</div>
-  <div class="card"><h2>Workers</h2><div class="muted">Expected: one contact a week per resident since move-in. Missed visits do not count as contact.</div><div class="scroll"><table class="tbl"><tr><th>Worker</th><th>Residents</th><th>Sessions done / expected</th><th>With proof</th><th>Overdue actions</th><th>No contact 7+ days</th></tr>
-    ${workerStats(residents, today).map((w) => `<tr><td>${esc(w.worker)}</td><td>${w.residents}</td><td>${w.done} / ${w.expected} (${pct(w.done, w.expected)})</td><td>${pct(w.withProof, w.done)}</td><td>${w.overdue ? `<b class="bad">${w.overdue}</b>` : 0}</td><td>${w.noContact.map((x) => `<a href="#/residents/${x.id}/sessions">${esc(x.name)}</a> (${x.days == null ? "never" : `${x.days} days`})`).join(", ") || "None"}</td></tr>`).join("")}</table></div></div>
+  <div class="card"><h2>Workers</h2><div class="muted">Expected: one contact a week per resident since move-in. Missed visits do not count as contact.</div><div class="scroll"><table class="tbl num text-last"><tr><th>Worker</th><th>Residents</th><th>Sessions done / expected</th><th>With proof</th><th>Overdue actions</th><th>No contact for over 7 days</th></tr>
+    ${workerStats(residents, today).map((w) => `<tr><td>${esc(w.worker)}</td><td>${w.residents}</td><td>${w.done} / ${w.expected} (${pct(w.done, w.expected)})</td><td>${pct(w.withProof, w.done)}${w.done ? ` <span class="muted">(${w.withProof} of ${w.done})</span>` : ""}</td><td>${w.overdue ? `<b class="bad">${w.overdue}</b>` : 0}</td><td>${w.noContact.map((x) => `<a href="#/residents/${x.id}/sessions">${esc(x.name)}</a> (${x.days == null ? "never seen" : `${x.days} days`})`).join(", ") || "None"}</td></tr>`).join("")}</table></div></div>
   <div class="card"><h2>Note quality</h2><div class="muted">Notes written in the app are scored when they are signed. ${scored} of ${d.notes} notes are scored.</div>
     <div class="chips">${rag("GREEN", ` ${d.rag.GREEN}`)}${rag("AMBER", ` ${d.rag.AMBER}`)}${rag("RED", ` ${d.rag.RED}`)}</div>
     <div class="ragbar"><div style="width:0;background:#2f9e64" data-w="${w(d.rag.GREEN)}"></div><div style="width:0;background:#e8a33d" data-w="${w(d.rag.AMBER)}"></div><div style="width:0;background:#d64535" data-w="${w(d.rag.RED)}"></div></div></div>
@@ -626,7 +625,7 @@ async function todayPage() {
   const mine = u.role === "worker" ? residents.filter((r) => r.worker === u.name) : residents;
   const list = (g) => mine.filter((r) => groupFor(r, today) === g);
   const card = (r) => {
-    const last = sessions(r).filter((s) => s.type !== "Missed").at(-1), d = last ? daysSince(last.date) : null;
+    const d = sinceContact(r, today);
     const focus = r.prep?.mainFocus ?? openItems(r)[0]?.text ?? [...r.risks].sort((a, b) => b.score - a.score)[0]?.name ?? "First visit";
     return `<div class="card today-card"><div class="row"><div class="avatar lg">${esc(initials(r.name))}</div><div><h2><a href="#/residents/${r.id}">${esc(r.name)}</a></h2><div class="muted">${esc(r.room.split(",")[0])} · ${d === null ? "Never seen" : d === 0 ? "Seen today" : `Last seen ${d} day${d > 1 ? "s" : ""} ago`}</div></div></div>
       <div><span class="label">Focus</span> ${esc(focus)}</div>
@@ -635,7 +634,7 @@ async function todayPage() {
   const due = list("today"), late = list("attention");
   app.innerHTML = `<div><h1>Today</h1><div class="muted">${esc(nice(today))}${u.role === "worker" ? ` · ${esc(u.name)}'s residents` : ""}</div></div>
   <h2>Due today <span class="count">${due.length}</span></h2>${due.map(card).join("") || `<div class="card empty"><div class="muted">Nobody's weekly visit falls due today.</div></div>`}
-  <h2>Overdue <span class="count">${late.length}</span></h2>${late.map(card).join("") || `<div class="card empty"><div class="muted">Nobody is overdue.</div></div>`}
+  <h2>Needs attention <span class="count">${late.length}</span></h2>${late.map(card).join("") || `<div class="card empty"><div class="muted">Nobody needs attention.</div></div>`}
   <div class="muted">No appointment times yet: the list is worked out from each resident's last contact and agreed next steps.</div>`;
 }
 
@@ -657,7 +656,7 @@ async function settingsPage() {
 // ---------- Files: every proof on file (Drive-style view comes in Stage 2) ----------
 async function filesPage() {
   const all = residents.flatMap((r) => r.proofs.map((p) => ({ r, p }))).sort((a, b) => (b.p.uploadedAt ?? b.p.date).localeCompare(a.p.uploadedAt ?? a.p.date));
-  app.innerHTML = `<h1>Files</h1><div class="muted">${all.length} proofs across ${residents.length} residents. Open a resident to upload.</div>
+  app.innerHTML = `<h1>Files</h1><div class="muted">${plural(all.length, "proof")} across ${plural(residents.length, "resident")}. Open a resident to upload.</div>
   <div class="card">${all.map(({ r, p }) => `<div class="file-row"><a href="#/residents/${r.id}/files"><b>${esc(r.name)}</b></a>${proofLine(r, p)}</div>`).join("") || `<div class="muted">No files yet.</div>`}</div>`;
 }
 

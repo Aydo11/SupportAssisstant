@@ -60,9 +60,14 @@ export function counts(residents, today) {
 export function renderShell(residents, here, current, today) {
   const u = user(), role = ROLES[u.role] ?? ROLES.manager, c = counts(residents, today);
   const mine = u.role === "worker" ? counts(residents.filter((r) => r.worker === u.name), today) : c; // Today shows only a worker's own residents
+  // Each badge counts exactly what the page it opens lists first: Today's two lists, the Residents "Needs attention" filter, RED audits.
   const badge = { home: mine.today + mine.attention, residents: c.attention, audits: c.red };
+  const says = { home: "to see today", residents: "need attention", audits: "audited RED" };
+  const href = (k) => (k === "residents" && badge.residents ? "#/residents?filter=attention" : ITEMS[k].href);
+  const pip = (k) => (badge[k] ? `<b class="badge" aria-hidden="true">${badge[k] > 99 ? "99+" : badge[k]}</b>` : "");
+  const tip = (k) => `${ITEMS[k].label}${badge[k] ? ` · ${badge[k]} ${says[k]}` : ""}`;
   const active = (k) => here === k;
-  const railLink = (k) => `<a href="${ITEMS[k].href}" class="rail-i${active(k) ? " on" : ""}" aria-label="${ITEMS[k].label}${badge[k] ? `, ${badge[k]} need attention` : ""}" data-tip="${ITEMS[k].label}"${active(k) ? ' aria-current="page"' : ""}>${icon(k === "home" ? "today" : k)}${badge[k] ? `<b class="badge">${badge[k]}</b>` : ""}</a>`;
+  const railLink = (k) => `<a href="${href(k)}" class="rail-i${active(k) ? " on" : ""}" aria-label="${tip(k)}" data-tip="${tip(k)}"${active(k) ? ' aria-current="page"' : ""}>${icon(k === "home" ? "today" : k)}${pip(k)}</a>`;
   document.querySelector(".rail").innerHTML = `<button class="rail-i drawer-btn" aria-label="Show residents list" data-tip="Residents list" aria-expanded="false">${icon("menu")}</button>
     <a href="#/" class="rail-logo" aria-label="Support Assistant, home" data-tip="Support Assistant"><svg width="34" height="34" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="10" fill="#0b5f73"/><path d="M8 16.5l8-7 8 7" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M11 15v8h10v-8" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><circle cx="16" cy="19" r="1.8" fill="#e8a33d"/></svg></a>
     <div class="rail-sep"></div>${role.rail.map(railLink).join("")}
@@ -75,7 +80,7 @@ export function renderShell(residents, here, current, today) {
 
   document.querySelector(".tabbar").innerHTML = role.tabs.map((k) => k === "add"
     ? (canAdd() ? `<a href="#/add" class="tab-add" aria-label="Add resident">${icon("add", 26)}</a>` : "")
-    : `<a href="${ITEMS[k].href}"${active(k) ? ' aria-current="page"' : ""}>${icon(k === "home" ? "today" : k)}<span>${k === "home" ? "Today" : ITEMS[k].label}</span>${badge[k] ? `<b class="badge">${badge[k]}</b>` : ""}</a>`).join("");
+    : `<a href="${href(k)}" aria-label="${tip(k).replace(/^Home/, "Today")}"${active(k) ? ' aria-current="page"' : ""}>${icon(k === "home" ? "today" : k)}<span>${k === "home" ? "Today" : ITEMS[k].label}</span>${pip(k)}</a>`).join("");
   document.querySelector(".mtop .me").innerHTML = `<span>${esc(initials(u.name))}</span>`;
 }
 

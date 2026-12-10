@@ -61,7 +61,7 @@ export function filterRows(rows, f) {
 
 // Open items come from the latest contact: its next steps, and any action still pending.
 export function openItems(r) {
-  const last = sessions(r).filter((s) => s.type !== "Missed").at(-1);
+  const last = sessions(r).filter((s) => s.type !== "Missed").sort((a, b) => a.date.localeCompare(b.date)).at(-1);
   if (!last) return [];
   return [...last.nextSteps.map((x) => ({ ...x, from: last.date })), ...last.actions.filter((a) => a.status === "pending").map((a) => ({ text: a.text, due: "", from: last.date }))]; // an action's "when" is when it was recorded, not a due date
 }
@@ -89,13 +89,22 @@ export function alerts(r, today) {
   return out;
 }
 
+// Latest real contact (missed visits do not count), whatever order the notes were saved in.
+export const lastContact = (r) => sessions(r).filter((s) => s.type !== "Missed").map((s) => s.date).sort().at(-1) ?? null;
+export const sinceContact = (r, today) => { const l = lastContact(r); return l ? days(l, today) : null; };
+export const notSeenForAWeek = (r, today) => (sinceContact(r, today) ?? Infinity) > 7; // never seen counts too
+// Meetings (face to face or video), calls and missed visits between two dates. Used by the quarters and the evidence pack.
+export function contactCounts(r, from, to) {
+  const inRange = sessions(r).filter((s) => s.date >= from && s.date <= to);
+  return { meet: inRange.filter((s) => s.type === "Face to face" || s.type === "Video").length, calls: inRange.filter((s) => s.type === "Phone").length, missed: inRange.filter((s) => s.type === "Missed").length };
+}
+
 // Sidebar group for a resident, first match wins:
 // Needs attention: no contact for over 7 days (or ever), an overdue action, or a RED audit.
 // Due today: weekly contact falls due today (last contact 7 days ago), or an agreed step is due today.
 // This week: everyone else.
 export function groupFor(r, today) {
-  const last = sessions(r).filter((s) => s.type !== "Missed").map((s) => s.date).sort().at(-1);
-  const since = last ? days(last, today) : Infinity, open = openItems(r);
+  const since = sinceContact(r, today) ?? Infinity, open = openItems(r);
   if (since > 7 || r.audit?.rag === "RED" || open.some((x) => x.due && x.due < today)) return "attention";
   if (since === 7 || open.some((x) => x.due === today)) return "today";
   return "week";
@@ -107,7 +116,7 @@ export function workerStats(residents, today) {
   for (const r of residents) {
     const w = (by[r.worker] ??= { worker: r.worker, residents: 0, expected: 0, done: 0, withProof: 0, overdue: 0, noContact: [] });
     const list = sessions(r).filter((s) => s.type !== "Missed");
-    const last = list.map((s) => s.date).sort().at(-1);
+    const last = lastContact(r);
     w.residents++;
     w.expected += Math.max(0, Math.floor(days(r.moveIn, today) / 7));
     w.done += list.length;

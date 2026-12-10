@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { sessions, timeline, filterRows, alerts, workerStats, groupFor } from "./public/timeline.js";
+import { sessions, timeline, filterRows, alerts, workerStats, groupFor, lastContact, sinceContact, notSeenForAWeek, contactCounts } from "./public/timeline.js";
 
 test("groupFor: attention, due today, this week", () => {
   assert.equal(groupFor(r, "2026-12-10"), "attention"); // 20 days since contact
@@ -54,4 +54,19 @@ test("alerts and worker stats", () => {
   assert.ok(!kinds.includes("Proof missing")); // the only note without proof is over 30 days old
   const [w] = workerStats([r], "2026-12-10");
   assert.deepEqual([w.expected, w.done, w.withProof, w.overdue, w.noContact[0].days], [5, 2, 1, 1, 20]);
+});
+
+test("lastContact ignores missed visits and the order notes were saved in", () => {
+  const later = { ...r, notes: [r.notes[2], r.notes[0], { id: "t-3", date: "2026-12-01", worker: "Jo", contact: "Missed", text: "Missed visit." }] };
+  assert.equal(lastContact(later), "2026-11-20");
+  assert.equal(sinceContact(later, "2026-12-10"), 20);
+  assert.equal(groupFor(later, "2026-12-10"), "attention"); // a recent missed visit is not contact
+  assert.equal(sinceContact({ ...r, notes: [] }, "2026-12-10"), null);
+  assert.equal(notSeenForAWeek({ ...r, notes: [] }, "2026-12-10"), true); // never seen
+  assert.equal(notSeenForAWeek(r, "2026-11-27"), false); // exactly 7 days: due today, not over a week
+});
+
+test("contactCounts: missed visits are not meetings, video counts as a meeting", () => {
+  const v = { ...r, notes: [...r.notes, { id: "t-4", date: "2026-11-21", worker: "Jo", contact: "Video call", text: "Check-in." }] };
+  assert.deepEqual(contactCounts(v, "2026-11-01", "2026-11-30"), { meet: 2, calls: 1, missed: 1 });
 });
