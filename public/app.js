@@ -885,7 +885,7 @@ async function session(id, step = "q") {
   <details class="sec" data-sec="proof"><summary><span class="sec-t">Proof</span><span class="sec-s" data-s="proof"></span></summary><div class="sec-body">
   <div class="card"><div class="row between"><h2>What proof do we have?</h2><span class="pill AMBER" id="talk">Talk only</span></div>
     <div class="muted">A photo of a letter, a registration screenshot, a certificate. Without proof the session counts as talk only. ${term("Talk only", "What does talk only mean?")}</div>
-    <label class="btn ghost cam">${icon("upload", 18)} Take a photo<input type="file" id="cam" accept="image/*" capture="environment" class="sr"></label>
+    <label class="btn ghost cam">${icon("camera", 18)} Take a photo<input type="file" id="cam" accept="image/*" capture="environment" class="sr"></label>
     <div id="cam-list" class="stack"></div>
     <label for="proof">Or say what proof there is and where</label><input id="proof" placeholder="e.g. confirmation email in Proofs"></div>
   </div></details>
@@ -932,6 +932,7 @@ async function session(id, step = "q") {
   drawProof();
   app.querySelectorAll("[data-chip]").forEach((b) => (b.onclick = () => {
     const el = $(`#${b.dataset.for}`), add = b.dataset.chip;
+    if (el.value.split(/[.;]\s*/).map((x) => x.trim()).includes(add)) return el.focus(); // tapped twice: don't add it again
     el.value = el.value.trim() ? `${el.value.trim().replace(/[.;]?$/, el.tagName === "INPUT" ? ";" : ".")} ${add}` : add;
     el.dispatchEvent(new Event("input", { bubbles: true })); // keep() saves it
     el.focus();
@@ -981,7 +982,7 @@ async function session(id, step = "q") {
   function gather() {
     const len = +v("#len") || 0;
     const followUps = carried.map((x, i) => ({ text: x.text, from: x.from, status: saved[`fu-s${i}`] || "open", cameOf: saved[`fu-c${i}`] || "", reason: saved[`fu-s${i}`] === "dropped" ? saved[`fu-r${i}`] || "" : "" }));
-    const nextSteps = [0, 1, 2].map((i) => ({ text: v(`#n${i}`), due: v(`#d${i}`), who: v(`#w${i}`) })).filter((x) => x.text || x.due || x.who);
+    const nextSteps = [0, 1, 2].map((i) => ({ text: v(`#n${i}`), due: v(`#d${i}`), who: v(`#w${i}`) })).filter((x) => x.text || x.who);
     return { id, answers: p.questions.map((q, i) => ({ q: q.text, a: v(`#q${i}`) })), words: v("#words"), summary: v("#sum"), how: ticked("how")[0] || "In person", duration: len ? `${len} minutes${v("#start") ? ` (${v("#start")} to ${v("#end")})` : ""}` : "", date: v("#sdate"), worker: v("#who"),
       proof: v("#proof"), proofFiles: (saved.proofFiles ?? []).map((f) => f.file), proofNames: (saved.proofFiles ?? []).map((f) => f.name),
       title: v("#title"), risks: ticked("risk"), goals: ticked("goal"), goal: ticked("risk")[0] || "", start: v("#start"), end: v("#end"), location: v("#loc"), interpreter: v("#interp"), present: v("#present"), presented: ticked("presented"), presentedNote: v("#pnote"), home: v("#home"),

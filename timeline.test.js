@@ -74,6 +74,7 @@ test("48-hour rule: normal note only within 48 hours of the session start", () =
 test("signing needs a next step with a date and who does it", () => {
   assert.match(nextStepProblem([]), /Add a next step/);
   assert.match(nextStepProblem([{ text: "Attend course", due: "", who: "Alex" }]), /a date/);
+  assert.equal(nextStepProblem([{ text: "Attend course", due: "2026-12-17", who: "Alex" }, { text: "", due: "2026-12-17", who: "" }]), ""); // a row with only the suggested date is ignored
   assert.match(nextStepProblem([{ text: "Attend course", due: "2026-12-14", who: " " }]), /who does it/);
   assert.match(nextStepProblem([{ text: "", due: "2026-12-14", who: "Jo" }]), /what/);
   assert.equal(nextStepProblem([{ text: "Attend course", due: "2026-12-14", who: "Jo" }, { text: "", due: "", who: "" }]), "");

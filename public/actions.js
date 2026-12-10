@@ -21,7 +21,7 @@ export const headHtml = (r, meta, extra = "") => `<div class="rp-head">
   <div class="rp-who">${avatar(r, "xl")}<div><h1>${esc(r.name)}</h1><div class="row wrap">${meta}</div></div></div>
   <div class="rp-actions">
     <a class="btn rp-start" href="#/session/${r.id}">${icon("play", 20)} Start session</a>
-    ${r.roadmap ? `<a class="btn ghost rp-ready" href="#/prep/${r.id}">Get ready</a>` : `<a class="btn ghost rp-ready" href="#/roadmap/${r.id}">Build plan</a>`}
+    ${r.roadmap ? `<a class="btn rp-ready" href="#/prep/${r.id}">${icon("todo", 20)} Get ready</a>` : `<a class="btn rp-ready" href="#/roadmap/${r.id}">${icon("map", 20)} Build plan</a>`}
     <button type="button" class="rp-profile" aria-controls="panel" aria-expanded="false">${avatar(r, "sm").replace(/ alt="[^"]*"/, ' alt=""').replace("<span class", '<span aria-hidden="true" class')}<span>Profile</span>${icon("panel", 20)}</button>
     <a class="icon-btn" href="#/residents/${r.id}/files#upload" aria-label="Upload proof" data-tip="Upload proof">${icon("upload", 20)}<span class="ph-label" aria-hidden="true">Upload</span></a>${extra}
   </div></div>`;

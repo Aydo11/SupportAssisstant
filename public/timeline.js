@@ -102,7 +102,8 @@ export const daysBetween = days;
 
 // Every note ends with a next step, a date and who does it. Returns what is missing, or "".
 export function nextStepProblem(steps = []) {
-  const filled = steps.filter((x) => String(x.text ?? "").trim() || x.due || String(x.who ?? "").trim());
+  // A date alone does not count: the form fills in a suggested date on every row.
+  const filled = steps.filter((x) => String(x.text ?? "").trim() || String(x.who ?? "").trim());
   if (!filled.length) return "Add a next step, the date and who will do it.";
   const bad = filled.find((x) => !String(x.text ?? "").trim() || !/^\d{4}-\d{2}-\d{2}$/.test(x.due ?? "") || !String(x.who ?? "").trim());
   return bad ? `Next step "${bad.text || "(no text)"}" needs ${[!String(bad.text ?? "").trim() && "what", !/^\d{4}-\d{2}-\d{2}$/.test(bad.due ?? "") && "a date", !String(bad.who ?? "").trim() && "who does it"].filter(Boolean).join(" and ")}.` : "";
