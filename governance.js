@@ -226,15 +226,23 @@ export function listOf(g, kind, p = {}) {
     && (!RAGS.includes(p.rag) || ragOf(x) === p.rag)
     && (!p.flag || (kind === "tenants" ? x.kinds.includes(p.flag) : (x.n?.[p.flag] ?? 0) > 0))
     && (p.audited !== "no" || (kind === "tenants" ? x.score == null : x.rag.none > 0)));
-  const key = p.sort || (kind === "tenants" ? "score" : "avg"), dir = p.dir === "desc" ? -1 : 1;
-  // Not audited (null) sorts as the worst; ties keep the worst-first order the roll-up gave.
-  if (p.sort || kind === "tenants") rows = rows.map((x, i) => [x, i]).sort(([x, i], [y, j]) => {
+  const key = p.sort || (kind === "tenants" ? "score" : "avg");
+  if (p.sort || kind === "tenants") rows = sortRows(rows, key, p.dir);
+  return { kind, ...pageOf(rows, p) };
+}
+// Sorted by one field. Not audited (null) sorts as the worst; ties keep the order given (worst first, or by name).
+export function sortRows(rows, key, dir) {
+  const d = dir === "desc" ? -1 : 1;
+  return rows.map((x, i) => [x, i]).sort(([x, i], [y, j]) => {
     const a = x[key] ?? null, b = y[key] ?? null;
     const c = a === b ? 0 : a == null ? -1 : b == null ? 1 : typeof a === "string" ? a.localeCompare(b) : a - b;
-    return c * dir || i - j;
+    return c * d || i - j;
   }).map(([x]) => x);
+}
+// One page: ?page= and ?size= (10 to 200, 50 by default); ?all=1 for everything (CSV export, bulk actions).
+export function pageOf(rows, p = {}) {
   const size = p.all ? 50000 : Math.min(200, Math.max(10, Number(p.size) || PAGE)), pages = Math.max(1, Math.ceil(rows.length / size)), page = Math.min(pages, Math.max(1, Number(p.page) || 1));
-  return { kind, total: rows.length, page, pages, size, rows: rows.slice((page - 1) * size, page * size) };
+  return { total: rows.length, page, pages, size, rows: rows.slice((page - 1) * size, page * size) };
 }
 // Average score each month for a set of tenants: each tenant's latest audit at the end of that month.
 export function monthsOf(facts, today, n = 6) {

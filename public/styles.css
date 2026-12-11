@@ -929,3 +929,50 @@ ul.plain{list-style:none;padding:0;margin:8px 0;display:grid;gap:6px}
 .wk-fig{text-align:left;font:inherit;color:inherit;cursor:pointer;width:100%}.wk-fig:disabled{cursor:default}.wk-fig[aria-expanded=true]{outline:2px solid var(--btn);outline-offset:-2px}.wk-chg{font-size:13px}
 a.quarter{color:inherit;text-decoration:none}a.quarter:hover{border-color:var(--btn)}
 .rv-risk{display:grid;grid-template-columns:1.3fr 120px 2fr;gap:8px 12px;align-items:end;padding:10px 0;border-top:1px solid var(--line)}@media(max-width:600px){.rv-risk{grid-template-columns:1fr}}
+
+/* Residents at scale (residentsview.js): saved views, search, filters (a drawer on phones), the list and the bulk bar */
+.cl-views{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:4px 0 12px}
+.cl-view{display:inline-flex;align-items:center;border:1px solid var(--line-strong);border-radius:999px;background:var(--card);min-height:36px}
+.cl-view a{padding:0 14px;font:550 13.5px var(--font);text-decoration:none;color:var(--ink);line-height:34px}
+.cl-view.on{background:var(--btn);border-color:var(--btn)}.cl-view.on a,.cl-view.on .cl-x{color:var(--on-brand)}
+.cl-x{all:unset;cursor:pointer;padding:0 12px 0 2px;font-size:18px;line-height:34px;color:var(--muted)}.cl-x:focus-visible{outline:2px solid var(--brand)}
+.cl-tools{padding:14px;gap:12px}
+.cl-search{display:flex;gap:8px;align-items:center}.cl-search input{flex:1;min-width:0;min-height:44px}.cl-search .btn{flex:none}
+.cl-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px 12px}
+.cl-f{display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:600;color:var(--muted)}.cl-f select{min-height:42px;font-weight:400;color:var(--ink)}
+.cl-f.inline{flex-direction:row;align-items:center;gap:8px}.cl-f.inline select{width:auto}
+.cl-drawer{display:none;flex-direction:column;gap:12px}body.cl-drawer-open .cl-drawer{display:flex}.cl-drawer>.btn{align-self:flex-start}
+.cl-drawer-head{display:none}.cl-open{display:inline-flex;align-items:center}
+.cl-status{margin:12px 0 6px;gap:8px}.cl-show{gap:16px}.cl-pickline{margin:0 0 6px}
+.cl-tbl td{vertical-align:middle}.cl-tbl tr.on td{background:var(--brand-soft)}
+.cl-tick{width:44px}.cl-tick input{width:22px;height:22px;margin:0;cursor:pointer}
+.cl-tbl .pill+.pill,.cl-tbl a+.pill{margin-left:4px}
+.cl-mix{display:flex;flex-wrap:wrap;gap:4px}
+.cl-bar{bottom:12px}.cl-acts{display:flex;flex-wrap:wrap;gap:6px}
+.cl-list{margin:6px 0 10px;padding-left:20px;max-height:220px;overflow:auto;font-size:14px}
+.cl-dlg label{display:flex;flex-direction:column;gap:4px;font-weight:600}
+@media (max-width:767px){
+  .cl-open{display:inline-flex;align-items:center}
+  .cl-search .btn{min-height:48px}.cl-search button.btn:not(.cl-open){display:none}.cl-search input{min-height:48px;font-size:16px}
+  .cl-views{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-right:-14px;padding-right:14px}.cl-view{flex:none}
+  .cl-drawer{display:none;position:fixed;left:0;right:0;bottom:0;z-index:60;max-height:85dvh;overflow:auto;background:var(--card);border-top:1px solid var(--line);border-radius:16px 16px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));box-shadow:0 -10px 40px rgba(0,0,0,.25)}
+  body.cl-drawer-open .cl-drawer{display:flex}
+  body.cl-drawer-open::after{content:"";position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:55}
+  .cl-drawer-head{display:flex;justify-content:space-between;align-items:center}.cl-drawer-head h2{margin:0}
+  .cl-grid{grid-template-columns:1fr}.cl-f select{min-height:48px;font-size:16px}
+  .cl-drawer .btn{min-height:48px}
+  /* The list as cards: one tenant per card, each value labelled */
+  .cl-wrap{overflow:visible}.cl-tbl,.cl-tbl tbody{display:block}.cl-tbl thead{display:none}
+  .cl-tbl tr{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;padding:12px;border:1px solid var(--line);border-radius:12px;margin-bottom:10px;background:var(--card);position:relative}
+  .cl-tbl tr.group-row{display:block;padding:8px 4px;border:0;background:none}.cl-tbl tr.group-row td{background:none;padding:0;font-size:15px}
+  .cl-tbl td{display:block;border:0;padding:0;font-size:14px;text-align:left!important}
+  .cl-tbl td[data-label]::before{content:attr(data-label);display:block;font-size:11.5px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+  .cl-tbl td[data-label=Name]{grid-column:1/-1;font-size:16px;padding-right:48px}.cl-tbl td[data-label=Name]::before{display:none}
+  .cl-tbl td[data-label=Name] a{display:inline-block;min-height:32px;line-height:32px}
+  .cl-tbl td.cl-tick{position:absolute;top:8px;right:8px;width:auto}.cl-tick input{width:28px;height:28px}
+  .cl-tbl tr.on{border-color:var(--brand)}.cl-tbl tr.on td{background:none}
+  .cl-show{width:100%;justify-content:space-between}
+  .rsl-pager .btn{min-height:48px}
+  .cl-bar{bottom:calc(72px + env(safe-area-inset-bottom))}.cl-acts .btn.sm{min-height:44px}
+  .cl-view{min-height:44px}.cl-view a,.cl-x{line-height:42px}
+}
