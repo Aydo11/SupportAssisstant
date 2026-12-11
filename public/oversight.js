@@ -51,6 +51,10 @@ export function itemsFor(r, today) {
     const k = ALERT[a.kind] ?? { level: 2 };
     add(k.level, a.kind, a.text, a.noteId ? `#/visit/${r.id}/${a.noteId}` : file(k.tab ?? "sessions"));
   }
+  // Record requests: red when overdue, amber when due within 2 days, until submitted.
+  for (const q of (r.requests ?? []).filter((q) => q.open))
+    add(q.status === "overdue" ? 0 : q.status === "soon" ? 1 : 2, q.status === "overdue" ? "Records request overdue" : "Records requested",
+      `${q.from === "Other" ? q.fromName : q.from} · due ${q.due} · ${q.ready} of ${q.wants.length} ready`, file("requests"));
   return out;
 }
 
