@@ -41,10 +41,12 @@ export function staffOp(staff, log, b, by, now = new Date().toISOString()) {
   return row;
 }
 
-// Give a tenant a key worker. Admins can assign anyone; a manager only to people in their own team (or themselves).
+// Give a tenant a key worker (a support worker or manager). Admins can pick anyone of those; a manager only people in their own team (or themselves).
 export function assignOp(staff, history, b, who, residentWorker, now = new Date().toISOString()) {
   const worker = str(b.worker);
-  if (!staff.some((s) => s.name === worker)) bad("Pick someone on the staff list.");
+  const row = staff.find((s) => s.name === worker);
+  if (!row) bad("Pick someone on the staff list.");
+  if (!["worker", "manager"].includes(row.role)) bad(`${worker} is not a support worker or manager, so cannot be a key worker.`);
   if (who.role === "manager") {
     const team = teamUnder(staff, who.name);
     if (worker !== who.name && !team.has(worker)) bad(`${worker} is not in your team.`);

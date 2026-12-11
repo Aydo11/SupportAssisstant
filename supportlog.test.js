@@ -16,6 +16,8 @@ test("dates: UK day-first, with or without time, and ISO", () => {
   assert.equal(parseDate("5/11/26").date, "2026-11-05");
   assert.equal(parseDate("2026-11-05").date, "2026-11-05");
   assert.equal(parseDate(""), null);
+  assert.equal(parseDate("31/02/2026"), null); // not a real day: skipped, not rolled into March
+  assert.equal(parseDate("2026-02-30"), null);
 });
 
 test("readLog: needs the RMS columns and skips rows with no date", () => {

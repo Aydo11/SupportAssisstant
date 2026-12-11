@@ -114,6 +114,7 @@ export const setStaffPhotos = (m) => (staffPhotos = m ?? {});
 export const staffPhotoUrl = (name) => (staffPhotos[name] ? `/api/staff-photo?name=${encodeURIComponent(name)}&file=${encodeURIComponent(staffPhotos[name])}` : "");
 const meFace = (u) => (staffPhotoUrl(u.name) ? `<img src="${staffPhotoUrl(u.name)}" alt="">` : `<span>${esc(initials(u.name))}</span>`);
 export const canAdd = () => ["worker", "manager", "admin"].includes(user().role);
+export const canEditProps = () => ["manager", "admin"].includes(user().role); // the server refuses POST /api/properties for anyone else
 
 const GROUPS = { today: "Due today", week: "This week", attention: "Needs attention" };
 const RAG_WORD = { GREEN: "Green", AMBER: "Amber", RED: "Red" };

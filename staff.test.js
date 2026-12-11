@@ -37,3 +37,10 @@ test("one key worker: latest assignment wins, names spelled as on the staff list
   assert.equal(workerLabel({ worker: "adam", workerOffList: true }), "adam (not on staff list)");
   assert.equal(workerLabel({ worker: "Jo Bloggs", workerOffList: false }), "Jo Bloggs");
 });
+
+test("only a support worker or a manager can be a tenant's key worker", () => {
+  const { staff, log } = setup(), admin = { role: "admin", name: "Ann Admin" };
+  staffOp(staff, log, { name: "Rhona RSL", role: "rsl" }, "Ann Admin");
+  assert.throws(() => assignOp(staff, [], { worker: "Rhona RSL" }, admin, "Jo Bloggs"), /cannot be a key worker/);
+  assignOp(staff, [], { worker: "Mo Manager" }, admin, "Jo Bloggs");
+});
