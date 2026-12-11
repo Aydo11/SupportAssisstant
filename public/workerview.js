@@ -57,7 +57,7 @@ export async function workerPage({ app, api, fail }, raw) {
   let a;
   try { a = await api(`/api/worker?w=${encodeURIComponent(w)}&weeks=${weeks}&${who()}`); }
   catch (e) { app.innerHTML = `<div class="wa"><h1>Worker audit</h1><div class="card"><div class="muted">${esc(e.message)}</div></div></div>`; return; }
-  const r = a.records, sign = ["manager", "admin"].includes(u.role) && u.name !== a.worker, s = a.since;
+  const r = a.records, sign = ["manager", "auditor", "admin"].includes(u.role) && u.name !== a.worker, s = a.since;
   const stat = (label, value, sub = "") => `<div class="card stat"><div class="muted">${label}</div><div class="big">${value}</div>${sub ? `<div class="muted">${sub}</div>` : ""}</div>`;
   const title = `${a.worker} - Worker Audit - ${a.rag ?? "No residents"} - ${a.today}`;
   app.innerHTML = `<div class="wa">

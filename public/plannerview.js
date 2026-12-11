@@ -6,7 +6,7 @@ import { dateField, wirePickers } from "./datepick.js";
 import { icon } from "./shell.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-const WRITERS = ["worker", "manager", "admin"], PLANNERS = ["worker", "manager", "admin", "auditor"];
+const WRITERS = ["worker", "manager", "auditor", "admin"], PLANNERS = ["worker", "manager", "admin", "auditor"];
 const pill = (k) => `<span class="pill ${KINDS[k].tone}">${esc(KINDS[k].word)}</span>`;
 const late = (x, today) => { const n = Math.round((Date.parse(today) - Date.parse(x.due)) / 864e5); return `${n} day${n > 1 ? "s" : ""} late`; };
 const dueWords = (x, today) => (!x.due ? "No date" : x.overdue ? `<b class="bad">${late(x, today)}</b> · was due ${esc(dayWords(x.due))}` : x.today ? "<b>Due today</b>" : `Due ${esc(dayWords(x.due))}`);
@@ -137,7 +137,7 @@ export async function wirePlanner(root, { api, residents, user, today, toast, fa
   const slot = (k) => root.querySelector(`[data-pl="${k}"]`);
   if (slot("tools")) { slot("tools").innerHTML = toolsHtml(me.role); wireTools(slot("tools"), { residents, user, api, toast }); }
   let personal = await api("/api/mytodos");
-  const st = { tab: "me", all: false, today, lead: ["manager", "admin"].includes(me.role), view: matchMedia("(max-width: 700px)").matches ? "week" : "month", anchor: today, day: today, res: "", kind: "" };
+  const st = { tab: "me", all: false, today, lead: ["manager", "auditor", "admin"].includes(me.role), view: matchMedia("(max-width: 700px)").matches ? "week" : "month", anchor: today, day: today, res: "", kind: "" };
   const todo = slot("todo"), cal = slot("cal");
   const drawTodo = () => {
     if (!todo) return;

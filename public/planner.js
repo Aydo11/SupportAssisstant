@@ -27,7 +27,7 @@ const mineStep = (r, x, name) => (x.who ? x.who === name : r.worker === name);
 // Everything this person must do, worst and soonest first. me: { name, role }. personal: their own to-dos.
 export function todoItems(residents, me, today, personal = []) {
   if (!["worker", "manager", "admin", "auditor"].includes(me?.role)) return []; // the RSL and the managing agent get no list with names
-  const out = [], lead = ["manager", "admin"].includes(me.role);
+  const out = [], lead = ["manager", "auditor", "admin"].includes(me.role);
   const add = (r, kind, text, due, href, extra = {}) => out.push({ kind, text, due: due || "", href, resident: r?.name ?? "", residentId: r?.id ?? "", worker: r?.worker ?? "", ...extra });
   for (const r of residents) {
     for (const a of actionState(r)) {

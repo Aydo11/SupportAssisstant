@@ -24,7 +24,7 @@ test("a manager assigns tenants only within their team; an admin can assign anyo
   assert.throws(() => assignOp(staff, h, { worker: "Jo Bloggs" }, mo, "Tom Hart"), /not in your team/);
   assignOp(staff, h, { worker: "Mo Manager" }, mo, "Jo Bloggs");
   assignOp(staff, h, { worker: "Tom Hart", reason: "Cover" }, { role: "admin", name: "Ann Admin" }, "Mo Manager");
-  assert.throws(() => assignOp(staff, h, { worker: "Tom Hart" }, { role: "worker", name: "Jo Bloggs" }, "Mo Manager"), /admin or a manager/);
+  assert.throws(() => assignOp(staff, h, { worker: "Tom Hart" }, { role: "worker", name: "Jo Bloggs" }, "Mo Manager"), /admin, auditor or manager/);
   assert.deepEqual(h.map((e) => `${e.from}>${e.worker}`), ["Jo Bloggs>Mo Manager", "Mo Manager>Tom Hart"]);
 });
 

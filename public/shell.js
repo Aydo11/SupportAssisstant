@@ -94,8 +94,8 @@ export const ROLES = {
     pages: [...FILE_PAGES, ...WRITE_PAGES, "files", "digest", "dayaudit", "workers", "worker", "requests"] },
   manager: { label: "Team manager", rail: ["home", "residents", "requests", "files", "audits", "dashboard", "staff", "digest", "chats"], tabs: ["dashboard", "residents", "audits", "chats", "files"], start: "#/dashboard",
     pages: [...FILE_PAGES, ...WRITE_PAGES, ...AUDIT_PAGES, "files", "dashboard", "staff", "digest", "ailog", "requests"] },
-  auditor: { label: "Internal auditor", rail: ["residents", "requests", "files", "audits", "dashboard", "digest", "chats"], tabs: ["audits", "residents", "files", "chats", "dashboard"], start: "#/audits",
-    pages: [...FILE_PAGES, ...AUDIT_PAGES, "files", "dashboard", "digest", "ailog", "accesslog", "requests"] },
+  auditor: { label: "Internal auditor", rail: ["home", "residents", "requests", "files", "audits", "dashboard", "staff", "digest", "chats"], tabs: ["audits", "residents", "dashboard", "chats", "files"], start: "#/audits",
+    pages: [...FILE_PAGES, ...WRITE_PAGES, ...AUDIT_PAGES, "files", "dashboard", "staff", "digest", "ailog", "accesslog", "requests"] },
   agent: { label: "Managing agent", rail: ["residents", "dashboard", "digest", "chats"], tabs: ["dashboard", "residents", "chats", "digest"], start: "#/dashboard",
     pages: ["residents", "property", "dashboard", "digest", "workers"], files: false },
   rsl: { label: "RSL", rail: ["governance", "gvAgents", "gvProps", "gvTenants", "gvFlags", "gvRequests", "gvReports", "digest", "chats"], tabs: ["governance", "gvAgents", "gvTenants", "gvFlags", "chats"], start: "#/governance", pages: ["governance", "digest"], files: false },
@@ -127,8 +127,8 @@ let staffPhotos = {};
 export const setStaffPhotos = (m) => (staffPhotos = m ?? {});
 export const staffPhotoUrl = (name) => (staffPhotos[name] ? `/api/staff-photo?name=${encodeURIComponent(name)}&file=${encodeURIComponent(staffPhotos[name])}` : "");
 const meFace = (u) => (staffPhotoUrl(u.name) ? `<img src="${staffPhotoUrl(u.name)}" alt="">` : `<span>${esc(initials(u.name))}</span>`);
-export const canAdd = () => ["worker", "manager", "admin"].includes(user().role);
-export const canEditProps = () => ["manager", "admin"].includes(user().role); // the server refuses POST /api/properties for anyone else
+export const canAdd = () => ["worker", "manager", "auditor", "admin"].includes(user().role);
+export const canEditProps = () => ["manager", "auditor", "admin"].includes(user().role); // the server refuses POST /api/properties for anyone else
 
 const RAG_WORD = { GREEN: "Green", AMBER: "Amber", RED: "Red" };
 const sideOpen = JSON.parse(localStorage.getItem("sideGroups") || '{"today":true,"week":true,"attention":true}');

@@ -34,7 +34,7 @@ test("rooms can't drop below the number occupied, or lose an occupied room", () 
 
 test("archiving frees the room and changes nothing in the file", () => {
   const p = house(), rs = six(), s = {}, before = JSON.stringify(rs[1]);
-  assert.throws(() => archive(s, rs[1], { role: "worker", date: TODAY, reason: "moved-on", by: "Sam" }, TODAY), /Only managers and admins/);
+  assert.throws(() => archive(s, rs[1], { role: "worker", date: TODAY, reason: "moved-on", by: "Sam" }, TODAY), /Only managers, auditors and admins/);
   archive(s, rs[1], { role: "manager", date: "2026-12-01", reason: "moved-on", by: "Jo Bloggs" }, TODAY);
   assert.equal(s.archived.date, "2026-12-01");
   assert.equal(s.archiveLog[0].by, "Jo Bloggs");
@@ -56,7 +56,7 @@ test("unarchive needs a manager, a reason, and the room still free", () => {
   const p = house(), [a, b] = [tenant("a", "Room 2"), tenant("b", "Room 2")], s = {};
   archive(s, a, { role: "admin", date: "2026-12-01", reason: "other", note: "Went to family", by: "Ann" }, TODAY);
   assert.throws(() => unarchive(s, a, p, [b], { role: "manager", reason: "Came back", by: "Jo" }), /Room 2 at 10 Example Street is taken by Tenant b/);
-  assert.throws(() => unarchive(s, a, p, [], { role: "worker", reason: "Came back", by: "Jo" }), /Only managers and admins/);
+  assert.throws(() => unarchive(s, a, p, [], { role: "worker", reason: "Came back", by: "Jo" }), /Only managers, auditors and admins/);
   unarchive(s, a, p, [], { role: "manager", reason: "Came back", by: "Jo" });
   assert.equal(s.archived, undefined);
   assert.deepEqual(s.archiveLog.map((x) => x.action), ["archived", "unarchived"]);

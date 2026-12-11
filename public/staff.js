@@ -41,7 +41,7 @@ export function staffOp(staff, log, b, by, now = new Date().toISOString()) {
   return row;
 }
 
-// Give a tenant a key worker (a support worker or manager). Admins can pick anyone of those; a manager only people in their own team (or themselves).
+// Give a tenant a key worker (a support worker or manager). Admins and auditors can pick anyone of those; a manager only people in their own team (or themselves).
 export function assignOp(staff, history, b, who, residentWorker, now = new Date().toISOString()) {
   const worker = str(b.worker);
   const row = staff.find((s) => s.name === worker);
@@ -51,7 +51,7 @@ export function assignOp(staff, history, b, who, residentWorker, now = new Date(
     const team = teamUnder(staff, who.name);
     if (worker !== who.name && !team.has(worker)) bad(`${worker} is not in your team.`);
     if (residentWorker && residentWorker !== who.name && !team.has(residentWorker)) bad("This tenant is not in your team.");
-  } else if (who.role !== "admin") bad("Only an admin or a manager can assign tenants.");
+  } else if (!["admin", "auditor"].includes(who.role)) bad("Only an admin, auditor or manager can assign tenants.");
   if (worker === residentWorker) bad(`${worker} is already the key worker.`);
   const e = { worker, from: residentWorker ?? "", reason: str(b.reason, 200), by: who.name, at: now };
   history.push(e);

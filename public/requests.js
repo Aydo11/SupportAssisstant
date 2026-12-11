@@ -49,7 +49,9 @@ export function requestEvent(b, q, events, { by, role, staff = [], at = new Date
     return { ...base, name };
   }
   if (b.op === "submit") {
-    if (!["manager", "admin"].includes(role)) fail("Only a manager or admin can mark it submitted. Tick the items so they know it is ready.");
+    if (!["manager", "auditor", "admin"].includes(role)) fail("Only a manager, auditor or admin can mark it submitted. Tick the items so they know it is ready.");
+    const own = q.wants.filter((k) => s.items[k]?.by === by); // honesty: the person who gathered the records does not also sign them off
+    if (own.length) fail(`You ticked ${own.map((k) => WANTS[k]).join(", ")} yourself, so someone else must mark it submitted.`);
     const how = HOW_SENT.includes(b.how) ? b.how : fail("Say how it was sent.");
     const missing = q.wants.filter((k) => !s.items[k]), note = line(b.note, 500);
     if (missing.length && !note) fail(`Not ready yet: ${missing.map((k) => WANTS[k]).join(", ")}. Tick them, or say in the note why they were not sent.`);

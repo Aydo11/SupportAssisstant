@@ -11,7 +11,7 @@ Lines marked **CHOICE** are defaults we picked. Each one is easy to change: tell
 |---|---|
 | Support worker | Their own tenants (they are the key worker), plus a tenant whose session they picked up, while that session is open. |
 | Team manager | Tenants whose key worker is in their team (everyone who reports to them, at any depth) or themselves. No other team. |
-| Internal auditor | Every tenant, read-only. |
+| Internal auditor | Every tenant. Auditors are in-house: they can do everything a team manager can, for every tenant instead of one team. |
 | Managing agent | Tenants living in properties their organisation manages (the property's "Managing agent" matches the agent's "Organisation" on the Staff page). |
 | RSL | None. Anonymised figures only (Governance page). |
 | Admin | Every tenant. Every time an admin opens a file it is logged. |
@@ -26,19 +26,19 @@ cancelled, and it is logged. *Other option:* workers see every file in their tea
 
 | What | Support worker | Team manager | Internal auditor | Managing agent | RSL | Admin |
 |---|---|---|---|---|---|---|
-| Residents list | ✅ own + picked up | ✅ team | 👁 all | 👁 their properties: name, room, key worker, dates, scores | ❌ | ✅ all |
-| A resident's file (plan, risks, forms, sessions) | ✅ | ✅ | 👁 | ❌ (**CHOICE**, see below) | ❌ | ✅ (logged) |
-| Notes and their text | ✅ write and read | ✅ write and read | 👁 read, cannot write or correct | ❌ dates and Green/Amber/Red only, no text | ❌ | ✅ (logged) |
-| Session drafts (autosaved typing before the note is signed) | ✅ own + picked up | ✅ team | ❌ (**CHOICE**: a draft is not a record, so it is not audited) | ❌ | ❌ | ✅ |
-| Proofs, photos, form files (downloads) | ✅ | ✅ | 👁 | ❌ | ❌ | ✅ (logged) |
+| Residents list | ✅ own + picked up | ✅ team | ✅ all | 👁 their properties: name, room, key worker, dates, scores | ❌ | ✅ all |
+| A resident's file (plan, risks, forms, sessions) | ✅ | ✅ | ✅ | ❌ (**CHOICE**, see below) | ❌ | ✅ (logged) |
+| Notes and their text | ✅ write and read | ✅ write and read | ✅ write and read | ❌ dates and Green/Amber/Red only, no text | ❌ | ✅ (logged) |
+| Session drafts (autosaved typing before the note is signed) | ✅ own + picked up | ✅ team | ✅ | ❌ | ❌ | ✅ |
+| Proofs, photos, form files (downloads) | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ (logged) |
 | Audits: run a file audit, day audit, worker audits | ❌ see their own worker audit and today's list | ✅ team | ✅ all | 👁 counts only | 👁 counts only | ✅ |
 | Audit results (score, RAG) | ✅ | ✅ | ✅ | 👁 score and RAG, not the written findings | 👁 anonymised (Governance) | ✅ |
-| Actions / to-do | ✅ add, done, drop | ✅ + sign off / send back audit tasks | ✅ set, sign off, send back **audit tasks only** | ❌ | ❌ | ✅ |
-| Staff page | ❌ | 👁 own team | ❌ | ❌ | ❌ | ✅ |
-| Assign a key worker | ❌ | ✅ within their team | ❌ | ❌ | ❌ | ✅ |
+| Actions / to-do | ✅ add, done, drop | ✅ + sign off / send back audit tasks | ✅ + sign off / send back audit tasks | ❌ | ❌ | ✅ |
+| Staff page | ❌ | 👁 own team | 👁 everyone | ❌ | ❌ | ✅ |
+| Assign a key worker | ❌ | ✅ within their team | ✅ anyone | ❌ | ❌ | ✅ |
 | Sign-in accounts (usernames, temporary passwords) | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ |
-| Add a tenant, properties | ✅ add tenant | ✅ add tenant, edit properties | ❌ | 👁 their properties | ❌ | ✅ |
-| Move out / move back in | ❌ | ✅ | ❌ | ❌ | ❌ | ✅ |
+| Add a tenant, properties | ✅ add tenant | ✅ add tenant, edit properties | ✅ add tenant, edit properties | 👁 their properties | ❌ | ✅ |
+| Move out / move back in | ❌ | ✅ | ✅ | ❌ | ❌ | ✅ |
 | RSL governance | ❌ | ❌ | ❌ | reply to RSL requests for their organisation | ✅ | 👁 |
 | Settings (own password, own photo, theme) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Exports and PDFs of a file | ✅ | ✅ | ✅ | ❌ | ❌ (Governance CSV is anonymised) | ✅ |
@@ -52,7 +52,13 @@ cancelled, and it is logged. *Other option:* workers see every file in their tea
 **CHOICE: the managing agent sees names but not note text.** They run the building, so they need to know who lives in each
 room, when each tenant was last seen and how their file scores. What was said in a session is personal support detail they
 do not need for that, so notes, proofs, photos, forms and the written audit findings stay with the support provider.
-*Other options:* (a) no names either, initials only like the RSL; (b) read whole files of their tenants, like the auditor.
+*Other options:* (a) no names either, initials only like the RSL; (b) read whole files of their tenants, like a manager.
+
+| Records requests (councils, RSLs) | ✅ tick items on own tenants | ✅ raise for their team, tick, mark submitted | ✅ raise for anyone, tick, mark submitted | ❌ | ❌ | ✅ + withdraw |
+
+**Nobody signs off their own work.** So audits stay credible, the server refuses (in plain words) when someone tries to sign off:
+an audit task that is about their own note (they are its owner) or that they marked done themselves; their own worker audit;
+or a records request where they ticked any item themselves. Someone else must do it. This applies to managers, auditors and admins alike.
 
 **CHOICE: workers do not run audits.** The audit tools sit with managers and auditors. Workers still see their own day list
 and their own worker audit.
@@ -64,14 +70,14 @@ The server checks every rule below (`chat.js`), so hiding a button is never the 
 
 | What | Support worker | Team manager | Internal auditor | Managing agent | RSL | Admin |
 |---|---|---|---|---|---|---|
-| Start a group chat | ❌ | ✅ with people in their team | ❌ | ❌ | ❌ | ✅ with anyone on the staff list |
-| Add or remove people in a group | ❌ | ✅ in groups they are in, people in their team | ❌ | ❌ | ❌ | ✅ any group |
+| Start a group chat | ❌ | ✅ with people in their team | ✅ with anyone on the staff list | ❌ | ❌ | ✅ with anyone on the staff list |
+| Add or remove people in a group | ❌ | ✅ in groups they are in, people in their team | ✅ in groups they are in, anyone on the staff list | ❌ | ❌ | ✅ any group |
 | Message someone one-to-one | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Read and post | ✅ chats they are in | ✅ chats they are in | ✅ chats they are in | ✅ chats they are in | ✅ chats they are in | ✅ chats they are in |
 | Leave a chat | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Edit own message | ✅ first 5 minutes, shows "edited" | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Delete own message | ✅ shows "Message removed" | ✅ | ✅ | ✅ | ✅ | ✅ |
-| A chat's audit log (joins, leaves, adds, removes, and the words of edited and deleted messages) | ❌ | ✅ chats they are in | ❌ | ❌ | ❌ | ✅ any chat |
+| A chat's audit log (joins, leaves, adds, removes, and the words of edited and deleted messages) | ❌ | ✅ chats they are in | ✅ chats they are in | ❌ | ❌ | ✅ any chat |
 
 **Sharing in chat.** Files from a phone or computer (photos too) get a server time stamp and a SHA-256 fingerprint, like
 proofs; same types (PDF, PNG, JPEG, WebP) and the same 10 MB limit. Only chat members can open them.

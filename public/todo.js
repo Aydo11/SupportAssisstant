@@ -51,8 +51,11 @@ export function actionOp(s, b, now = new Date().toISOString()) {
   if (b.op === "signoff" || b.op === "sendback") {
     const a = list.find((x) => x.id === b.actionId), reason = str(b.reason);
     if (!a || a.source !== "audit") bad("That task is not on file.");
-    if (actionState(s).find((x) => x.id === a.id).status !== "done") bad("Only a task marked done can be signed off or sent back.");
+    const st = actionState(s).find((x) => x.id === a.id);
+    if (st.status !== "done") bad("Only a task marked done can be signed off or sent back.");
     if (b.op === "sendback" && !reason) bad("Say what still needs doing.");
+    // honesty: nobody signs off their own work (a task about their note, or one they marked done)
+    if (b.op === "signoff" && (a.owner === by || st.closedBy === by)) bad("This task is about your own work, so someone else must sign it off.");
     const e = { id: a.id, status: b.op === "signoff" ? "signed off" : "open", reason, by, at: now };
     ev.push(e);
     return e;

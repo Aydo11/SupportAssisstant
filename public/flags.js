@@ -9,7 +9,7 @@ const ICON = {
   tip: '<svg class="ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>',
 };
 const today = () => new Date().toISOString().slice(0, 10);
-const canFlag = () => ["worker", "manager", "admin"].includes(who().role);
+const canFlag = () => ["worker", "manager", "auditor", "admin"].includes(who().role);
 const SOURCE = { pattern: "Pattern check", ai: "AI judgement", manual: "Flagged by" };
 const chip = (f, actions = "") => (f.text ??= f.match, `<div class="fl-chip t-${f.type}" data-chip="${esc(f.id ?? "")}"><span class="fl-type">${ICON[f.type]}${FLAG_TYPES[f.type]}</span>
   <span class="fl-body">${f.text ? `<b>"${esc(f.text.length > 80 ? `${f.text.slice(0, 80)}…` : f.text)}"</b> ` : ""}${esc(f.reason)}

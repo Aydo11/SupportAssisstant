@@ -74,7 +74,8 @@ test("server: the draft is only for those who may write the tenant's note; other
   assert.equal(mine.typingSaved.by, "Jo Bloggs");
   assert.ok(!(await call("jo.bloggs", "/api/residents")).text.includes(SECRET));
   assert.equal((await loadDraft("sam.patel", "alex")).data.q0, `${SECRET} 6`); // Jo's manager
-  for (const who of ["priya.shah", "lee.turner", "rhona.price"]) {
+  assert.equal((await loadDraft("priya.shah", "alex")).data.q0, `${SECRET} 6`); // the auditor has a manager's rights
+  for (const who of ["lee.turner", "rhona.price"]) {
     assert.equal((await call(who, "/api/typing/load", { id: "alex" })).status, 403, who);
     assert.equal((await typing(who, "alex", { q0: "x" })).status, 403, who);
     const list = await call(who, "/api/residents");

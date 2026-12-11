@@ -9,7 +9,7 @@ const line = (v, max, label, required) => {
 const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "property";
 const defaultRooms = (n) => Array.from({ length: n }, (_, i) => `Room ${i + 1}`);
 export const roomOf = (r) => r.roomName ?? String(r.room ?? "").split(",")[0].trim();
-export const MANAGERS = ["manager", "admin"];
+export const MANAGERS = ["manager", "auditor", "admin"];
 export const REASONS = { "moved-on": "Moved on", evicted: "Evicted", abandoned: "Abandoned", other: "Other" };
 
 // One-off migration: residents who only have a property name get a property record and a link. Returns true if anything changed.
@@ -88,7 +88,7 @@ export function seedAgents(properties) {
   return todo.length > 0;
 }
 
-const checkRole = (role, what) => { if (!MANAGERS.includes(role)) fail(`Only managers and admins can ${what}.`, 403); };
+const checkRole = (role, what) => { if (!MANAGERS.includes(role)) fail(`Only managers, auditors and admins can ${what}.`, 403); };
 
 // s: the resident's saved state. Nothing in their file changes: only s.archived is set, and the log grows.
 export function archive(s, r, b, today) {

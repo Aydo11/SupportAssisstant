@@ -8,7 +8,7 @@ const day = (d) => new Date(`${d.slice(0, 10)}T12:00:00Z`).toLocaleDateString("e
 const PILL = { overdue: "RED", soon: "AMBER", open: "blue", submitted: "GREEN", withdrawn: "soft" };
 const who = (q) => q.fromName ? (q.from === "Other" ? q.fromName : `${q.from} (${q.fromName})`) : q.from;
 const pill = (status) => `<span class="pill ${PILL[status]}">${TONE_WORD[status]}</span>`;
-const lead = (u) => ["manager", "admin"].includes(u.role);
+const lead = (u) => ["manager", "auditor", "admin"].includes(u.role);
 
 // The small mark on the residents list and the sidebar: the open request, else "Requested before (N)".
 export function reqMark(r, short = false) {
@@ -35,7 +35,7 @@ export function requestsCard(residents) {
 export function requestsTab(r, u) {
   const list = r.requests ?? [];
   if (!list.length) return `<div class="card empty"><div class="muted">No council or RSL has asked for ${esc(r.name.split(" ")[0])}'s records yet.</div></div>`;
-  const writer = ["worker", "manager", "admin"].includes(u.role) && !r.agentView;
+  const writer = ["worker", "manager", "auditor", "admin"].includes(u.role) && !r.agentView;
   const card = (q) => {
     const after = addedAfter(r, q.requestDate);
     const item = (k) => {

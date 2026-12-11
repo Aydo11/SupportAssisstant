@@ -36,7 +36,7 @@ test("highlight: open, due soon (2 days), overdue, cleared only by submitting", 
   go({ id: "a", op: "tick", item: "risk" });
   assert.equal(requestsFor("a", [q], ev, today)[0].ready, 2);
   assert.equal(requestsFor("a", [q], ev, today)[0].open, true); // ready is not submitted
-  assert.throws(() => go({ id: "a", op: "submit", how: "Email" }), /Only a manager or admin/);
+  assert.throws(() => go({ id: "a", op: "submit", how: "Email" }), /Only a manager, auditor or admin/);
   go({ id: "a", op: "submit", how: "Email", sentOn: "2026-12-11" }, "admin", "Alex");
   const a = requestsFor("a", [q], ev, today)[0];
   assert.equal(a.open, false);
@@ -109,7 +109,7 @@ const call = async (who, path, body) => {
 };
 const body = { from: "Birmingham City Council HB", requestDate: "2026-12-01", due: "2099-01-01", wants: ["notes", "licence"], ref: "HB/77", residentIds: ["alex", "sam"] };
 
-test("server: admin raises for several tenants; the worker sees and ticks their own; only managers and admins submit", async () => {
+test("server: admin raises for several tenants; the worker sees and ticks their own; only managers, auditors and admins submit", async () => {
   const q = await call("alex.reid", "/api/requests/raise", body);
   assert.equal(q.status, 200, q.text);
   // The manager cannot raise for a tenant outside their team (sam's key worker is in another team); workers cannot raise at all.
@@ -123,10 +123,10 @@ test("server: admin raises for several tenants; the worker sees and ticks their 
   assert.deepEqual((await call("jo.bloggs", "/api/requests")).json.list.map((x) => x.tenants.map((t) => t.id)), [["alex"], ["alex"]]);
   assert.equal((await call("jo.bloggs", "/api/requests/update", { id: "sam", req: q.json.id, op: "tick", item: "notes" })).status, 403);
   for (const item of ["notes", "licence"]) assert.equal((await call("jo.bloggs", "/api/requests/update", { id: "alex", req: q.json.id, op: "tick", item })).status, 200);
-  assert.match((await call("jo.bloggs", "/api/requests/update", { id: "alex", req: q.json.id, op: "submit", how: "Email" })).json.error, /Only a manager or admin/);
-  // Auditor reads, cannot change; agent and RSL get nothing.
+  assert.match((await call("jo.bloggs", "/api/requests/update", { id: "alex", req: q.json.id, op: "submit", how: "Email" })).json.error, /Only a manager, auditor or admin/);
+  // The auditor has a manager's rights for every tenant; agent and RSL get nothing.
   assert.equal((await call("priya.shah", "/api/requests")).json.list.length, 2);
-  assert.equal((await call("priya.shah", "/api/requests/update", { id: "alex", req: q.json.id, op: "tick", item: "notes" })).status, 403);
+  assert.equal((await call("priya.shah", "/api/requests/update", { id: "alex", req: q.json.id, op: "tick", item: "notes" })).status, 200);
   for (const u of ["lee.turner", "rhona.price"]) assert.equal((await call(u, "/api/requests")).status, 403, u);
   assert.ok(!(await call("lee.turner", "/api/residents")).text.includes("HB/77"));
   assert.equal((await call("sam.patel", "/api/requests/withdraw", { req: q.json.id, reason: "x" })).status, 403);

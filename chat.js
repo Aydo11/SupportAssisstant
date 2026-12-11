@@ -5,7 +5,7 @@ import { teamUnder } from "./public/staff.js";
 import { kindsIn } from "./public/chatcheck.js";
 
 export const EDIT_MS = 5 * 6e4;
-export const LEADS = ["manager", "admin"];
+export const LEADS = ["manager", "auditor", "admin"];
 // Roles that can open whole tenant files (access.js READERS). The managing agent and the RSL never open a shared tenant item.
 const FILE_READERS = ["worker", "manager", "auditor", "admin"];
 export const NO_ACCESS = "You don't have access to this.";
@@ -18,9 +18,9 @@ export const isMember = (chat, name) => !!chat?.members.includes(name);
 // Members only. Admins see that a chat exists and who is in it, never its messages (CHOICE in docs/access-levels.md).
 export const memberOnly = (chat, me) => { if (!chat) fail("That chat does not exist.", 404); if (!isMember(chat, me.name)) fail("Only members of this chat can read or post in it.", 403); };
 
-// Who this person may add to or remove from a group: admins anyone on the staff list, managers only their own team.
+// Who this person may add to or remove from a group: admins and auditors anyone on the staff list, managers only their own team.
 export function canManage(me, staff, name) {
-  if (me.role === "admin") return staff.some((s) => s.name === name);
+  if (me.role === "admin" || me.role === "auditor") return staff.some((s) => s.name === name);
   if (me.role === "manager") return name === me.name || teamUnder(staff, me.name).has(name);
   return false;
 }
@@ -40,7 +40,7 @@ export function createChat(chats, logs, staff, me, b) {
     log(logs, me, chat, "Started a one-to-one chat");
     return chat;
   }
-  if (!LEADS.includes(me.role)) fail("Only a manager or an admin can start a group chat.", 403);
+  if (!LEADS.includes(me.role)) fail("Only a manager, auditor or admin can start a group chat.", 403);
   const name = str(b.name, 60), members = [...new Set((Array.isArray(b.members) ? b.members : []).map((m) => str(m, 80)))].filter((m) => m !== me.name);
   if (!name) fail("Give the chat a name.");
   const bad = members.filter((m) => !canManage(me, staff, m));
@@ -55,7 +55,7 @@ export function createChat(chats, logs, staff, me, b) {
 export function changeMembers(chat, logs, staff, me, b) {
   if (!chat) fail("That chat does not exist.", 404);
   if (chat.kind !== "group") fail("A one-to-one chat cannot have more people. Start a group instead.");
-  if (!LEADS.includes(me.role) || (me.role === "manager" && !isMember(chat, me.name))) fail("Only an admin, or a manager in this chat, can change who is in it.", 403);
+  if (!LEADS.includes(me.role) || (me.role !== "admin" && !isMember(chat, me.name))) fail("Only an admin, or a manager in this chat, can change who is in it.", 403);
   const list = (x) => [...new Set((Array.isArray(x) ? x : []).map((m) => str(m, 80)))];
   const add = list(b.add).filter((m) => !isMember(chat, m)), remove = list(b.remove).filter((m) => isMember(chat, m));
   const bad = [...add, ...remove].filter((m) => !canManage(me, staff, m));

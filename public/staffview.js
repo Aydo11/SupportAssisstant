@@ -10,12 +10,12 @@ const ROLE = { admin: "Admin", manager: "Manager", worker: "Support worker", aud
 
 export async function staffPage({ app, api, residents, fail, toast }) {
   const u = user(), isAdmin = u.role === "admin";
-  if (!["admin", "manager"].includes(u.role)) { app.innerHTML = `<h1>Staff</h1><div class="card"><div class="muted">Only admins and managers can see this page.</div></div>`; return; }
+  if (!["admin", "manager", "auditor"].includes(u.role)) { app.innerHTML = `<h1>Staff</h1><div class="card"><div class="muted">Only admins, managers and auditors can see this page.</div></div>`; return; }
   const { staff, log, accounts } = await api("/api/staff");
   const mine = u.role === "manager" ? new Set([u.name, ...teamUnder(staff, u.name)]) : null; // a manager sees their own team only
   const signIn = (n) => { const a = accounts[n]; return !a ? "No sign-in yet" : `Signs in as ${esc(a.username)}${a.locked ? " (locked)" : a.mustChange ? " (temporary password)" : ""}`; };
   const tenantsOf = (n) => residents.filter((r) => r.worker === n && !r.archived);
-  const canGive = (n) => isAdmin || mine.has(n);
+  const canGive = (n) => !mine || mine.has(n);
   const person = (s, depth) => `<li class="st-node" style="--d:${depth}"><div class="st-row"><div><b>${esc(s.name)}</b> <span class="pill soft">${ROLE[s.role]}</span>${s.org ? ` <span class="muted">${esc(s.org)}</span>` : ""}${s.manager ? ` <span class="muted">reports to ${esc(s.manager)}</span>` : ""}${isAdmin ? ` <span class="muted">· ${signIn(s.name)}</span>` : ""}</div>
       ${isAdmin ? `<button type="button" class="btn ghost sm" data-edit="${esc(s.name)}">Edit</button>` : ""}</div>
       <div class="st-tenants">${tenantsOf(s.name).map((r) => `<span class="chip-t"><a href="#/residents/${esc(r.id)}">${esc(r.name)}</a><select data-move="${esc(r.id)}" aria-label="Move ${esc(r.name)} to"><option value="">Move…</option>${staff.filter((x) => x.name !== s.name && canGive(x.name) && KEY_ROLES.includes(x.role)).map((x) => `<option>${esc(x.name)}</option>`).join("")}</select></span>`).join("") || `<span class="muted">No tenants</span>`}</div>
@@ -24,7 +24,7 @@ export async function staffPage({ app, api, residents, fail, toast }) {
   const roots = staff.filter((s) => (mine ? s.name === u.name : !s.manager || !staff.some((x) => x.name === s.manager)));
   const unassigned = residents.filter((r) => !r.archived && !staff.some((s) => s.name === r.worker));
   app.innerHTML = `<div class="row between"><h1>Staff</h1>${isAdmin ? `<button class="btn" data-edit="">Add staff</button>` : ""}</div>
-    <div class="muted">${isAdmin ? "Set who reports to whom, and give each tenant a key worker." : "Your team. You can move tenants between people in your team."} Changes are logged with your name.</div>
+    <div class="muted">${isAdmin ? "Set who reports to whom, and give each tenant a key worker." : mine ? "Your team. You can move tenants between people in your team." : "Everyone. You can move tenants between any support workers and managers."} Changes are logged with your name.</div>
     <div class="card st-form" hidden></div>
     ${unassigned.length ? `<div class="card warn"><h2>Tenants with no key worker on the staff list</h2>${unassigned.map((r) => `<div class="row"><a href="#/residents/${esc(r.id)}">${esc(r.name)}</a> <span class="muted">(${esc(r.worker ? `${r.worker}, not on staff list` : "none")})</span><select data-move="${esc(r.id)}" aria-label="Assign ${esc(r.name)} to"><option value="">Assign to…</option>${staff.filter((x) => canGive(x.name) && KEY_ROLES.includes(x.role)).map((x) => `<option>${esc(x.name)}</option>`).join("")}</select></div>`).join("")}</div>` : ""}
     <div class="card"><ul class="st-tree">${roots.map((s) => person(s, 0)).join("") || `<li class="muted">No staff yet.</li>`}</ul></div>

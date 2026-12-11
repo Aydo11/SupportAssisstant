@@ -59,7 +59,7 @@ const occ = (p) => `${p.occupied.length} of ${p.rooms.length} rooms`;
 const freeText = (p) => (p.free.length ? `Free: ${p.free.join(", ")}` : "Full: every room is taken");
 const address = (p) => [...p.address.lines, p.address.postcode].filter(Boolean).join(", ");
 const REASONS = { "moved-on": "Moved on", evicted: "Evicted", abandoned: "Abandoned", other: "Other" };
-const isManager = () => ["manager", "admin"].includes(user().role);
+const isManager = () => ["manager", "auditor", "admin"].includes(user().role);
 
 function busy(title, lines) {
   app.dataset.view = "";
@@ -1494,7 +1494,7 @@ async function welfare(id) {
 
 // End-of-day reminder: sessions started without a signed note. After 48 hours only a late entry is possible.
 function reminders() {
-  if (!canAdd()) return; // auditors, agents and the RSL cannot sign notes
+  if (!canAdd()) return; // agents and the RSL cannot sign notes
   const today = isoToday(), u = user();
   // Today's unsigned sessions wait until the end of the working day (TIMING.reminderAt); older ones always show.
   const list = residents.filter((r) => r.session && (u.role !== "worker" || !r.session.worker || r.session.worker === u.name) && (r.session.date !== today || pastReminder()));

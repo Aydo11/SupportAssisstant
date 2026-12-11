@@ -6,6 +6,8 @@ import { mkdtempSync, rmSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { seer, canPickUp, shapeFor, agentLine, logOpen, ROUTE_ROLES, routeProblem, actionProblem } from "./access.js";
+import { actionOp } from "./public/todo.js";
+import { requestEvent } from "./public/requests.js";
 
 const staff = [{ name: "Ann", role: "manager", manager: "" }, { name: "Jo", role: "worker", manager: "Ann" }, { name: "Kay", role: "worker", manager: "Ann" },
   { name: "Bo", role: "manager", manager: "" }, { name: "Tom", role: "worker", manager: "Bo" }, { name: "Lee", role: "agent", manager: "", org: "North" }];
@@ -45,11 +47,27 @@ test("the agent's digest keeps the figure, not the words", () => {
   assert.equal(agentLine({ text: "2026-12-03 Budget with Alex: no proof (talk only)." }).text, "2026-12-03 session: no proof (talk only).");
   assert.equal(agentLine({ text: "No contact for 9 days.", href: "#/residents/a" }).href, "#/residents");
 });
-test("the auditor reads and sets audit tasks, never a worker's own actions", () => {
-  assert.equal(actionProblem({ role: "auditor" }, { op: "add", source: "audit" }), null);
+test("the auditor has every right a manager has; only managers, auditors and admins sign off audit tasks", () => {
+  for (const [route, roles] of Object.entries(ROUTE_ROLES)) if (roles.includes("manager")) assert.ok(roles.includes("auditor"), route);
+  assert.equal(actionProblem({ role: "auditor" }, { op: "add" }), null);
   assert.equal(actionProblem({ role: "auditor" }, { op: "signoff" }), null);
-  assert.match(actionProblem({ role: "auditor" }, { op: "add" }), /not change/);
   assert.match(actionProblem({ role: "worker" }, { op: "signoff" }), /Only a manager/);
+});
+test("nobody signs off their own work: an audit task about their note or one they marked done, or a request they gathered", () => {
+  const s = {}, at = "2026-12-11T10:00:00Z";
+  actionOp(s, { op: "add", source: "audit", text: "Add the letter", owner: "Priya", by: "Sam" }, at);
+  actionOp(s, { op: "done", actionId: "a1", reason: "Letter in Proofs", by: "Priya" }, at);
+  assert.throws(() => actionOp(s, { op: "signoff", actionId: "a1", by: "Priya" }, at), /your own work/);
+  actionOp(s, { op: "add", source: "audit", text: "Add proof", owner: "Jo", by: "Sam" }, at);
+  actionOp(s, { op: "done", actionId: "a2", reason: "Done for Jo", by: "Sam" }, at);
+  assert.throws(() => actionOp(s, { op: "signoff", actionId: "a2", by: "Sam" }, at), /your own work/); // Sam marked it done
+  assert.equal(actionOp(s, { op: "signoff", actionId: "a2", by: "Priya" }, at).status, "signed off");
+  assert.equal(actionOp(s, { op: "signoff", actionId: "a1", by: "Sam" }, at).status, "signed off");
+  const q = { id: "RQ-001", residentIds: ["a"], wants: ["notes"], requestDate: "2026-12-01" }, ev = [];
+  const go = (b, by, role) => ev.push(requestEvent({ req: q.id, id: "a", ...b }, q, ev, { by, role, at }));
+  go({ op: "tick", item: "notes" }, "Priya", "auditor");
+  assert.throws(() => go({ op: "submit", how: "Email" }, "Priya", "auditor"), /ticked Support notes yourself/);
+  go({ op: "submit", how: "Email" }, "Sam", "manager");
 });
 test("the access log: not the key worker, one entry per person, file and page in 30 minutes, append-only", () => {
   const log = [], now = new Date("2026-12-10T10:00:00Z");
@@ -125,14 +143,18 @@ test("server: a managing agent sees only tenants in their properties, with no no
   assert.equal((await call("lee.turner", "/api/export-log", { id: list[0].id, format: "pdf" })).status, 403);
 });
 
-test("server: the auditor reads every file, sets audit tasks, and cannot write a note", async () => {
+test("server: the auditor does what a manager does, for every tenant, but never signs off her own work", async () => {
   assert.deepEqual(await ids("priya.shah"), ["alex", "kit", "robin", "sam"]);
-  const missed = await call("priya.shah", "/api/missed", { id: "alex", date: "2026-12-01", reason: "x" });
-  assert.equal(missed.status, 403);
-  assert.match(missed.json.error, /internal auditor/);
-  for (const path of ["/api/start", "/api/late-entry", "/api/approve", "/api/proofs"]) assert.equal((await call("priya.shah", path, { id: "alex" })).status, 403, path);
-  assert.equal((await call("priya.shah", "/api/actions", { id: "alex", op: "add", text: "Do a thing", by: "x" })).status, 403);
-  assert.equal((await call("priya.shah", "/api/actions", { id: "alex", op: "add", source: "audit", text: "Add proof", owner: "Jo Bloggs", by: "x" })).status, 200);
+  assert.ok((await call("priya.shah", "/api/staff")).json.staff.some((s) => s.name === "Tom Hart")); // another team's worker: everyone is in scope
+  assert.equal((await call("priya.shah", "/api/start", { id: "sam" })).status, 200);
+  assert.equal((await call("priya.shah", "/api/cancel-session", { id: "sam", reason: "Test only", by: "x" })).status, 200);
+  assert.equal((await call("priya.shah", "/api/actions", { id: "alex", op: "add", text: "Do a thing", by: "x" })).status, 200);
+  const task = (await call("priya.shah", "/api/actions", { id: "alex", op: "add", source: "audit", text: "Add proof", owner: "Priya Shah", by: "x" })).json;
+  assert.equal((await call("priya.shah", "/api/actions", { id: "alex", op: "done", actionId: task.id, reason: "Added it", by: "x" })).status, 200);
+  const own = await call("priya.shah", "/api/actions", { id: "alex", op: "signoff", actionId: task.id, by: "x" });
+  assert.match(own.json.error, /your own work/);
+  assert.equal((await call("sam.patel", "/api/actions", { id: "alex", op: "signoff", actionId: task.id, by: "x" })).status, 200);
+  assert.match((await call("priya.shah", "/api/worker/signoff", { worker: "Priya Shah" })).json.error, /your own worker audit/);
 });
 
 test("server: the RSL gets no names anywhere, search, digest and exports included", async () => {
