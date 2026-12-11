@@ -43,7 +43,9 @@
 const OPTS = [
   ["b", "B · Stepping stones (original)", "Round 1, as the user liked it: six stones laid out as a P."],
   ["b1", "B1 · Stones, round", "B refined: six equal round stones on an even rhythm, apricot last stone, matching word.", 2],
-  ["b2", "B2 · Stones, paved (in use)", "B refined: the same rhythm with soft square paving stones. Crispest at small sizes.", 2],
+  ["b2", "B2 · Stones, paved (used before B5)", "B refined: the same rhythm with soft square paving stones. Crispest at small sizes.", 2],
+  ["b4", "B4 · Full P, 7 stones", "B2 made into a complete P: a stem four stones tall and a bowl that closes back onto it. The stone that closes the loop is the apricot next step.", 2],
+  ["b5", "B5 · Full P, 8 stones (in use)", "The same with a stem five stones tall: a taller, more letter-like P, with slightly smaller stones.", 2],
   ["b3", "B3 · Stones, laid across", "B refined: oval stones laid across the direction of travel, like real stepping stones.", 2],
   ["d", "D · Doorway P (used before B2)", "A bold, solid P whose counter (the hole in the letter) is an arched doorway, lit warm from inside. Word in heavy, tightly spaced Plus Jakarta Sans.", 2],
   ["e", "E · Threshold", "A solid arched doorway with a path cut out of it, rising from the threshold to a warm light. Lower-case word, softer and friendlier.", 2],
@@ -75,7 +77,7 @@ document.getElementById("opts").innerHTML = OPTS.map(([k, t, d, round]) => `<sec
 document.querySelectorAll("canvas[data-k]").forEach((c) => { const i = new Image(); i.onload = () => c.getContext("2d").drawImage(i, 0, 0, 16, 16); i.src = c.dataset.k + "-symbol.svg"; });
 const PAL = [["#1f8a70", "Teal, brand"], ["#0e4a3e", "Deep teal, word on light"], ["#5fd0ad", "Mint, mark on dark"], ["#f29e4c", "Apricot, the one warm accent"], ["#f2f3f5", "Word on dark"]];
 document.getElementById("pal").innerHTML = PAL.map(([c, n]) => `<div style="display:flex;align-items:center;gap:8px"><i style="width:28px;height:28px;border-radius:8px;background:${c};box-shadow:inset 0 0 0 1px #0002"></i><span><b>${c}</b><br><small>${n}</small></span></div>`).join("");
-document.getElementById("rec").innerHTML = `<h2>In use: B2 · Stones, paved</h2>
-<p>The user liked B, so round 3 keeps its idea (six stepping stones laid out as a P) and tidies it: every stone the same size, an even 7-unit rhythm, the last stone in the warm apricot, and the word weighted to match. Of the three refinements, B2's soft square paving stones read most clearly as a P, sit on the pixel grid so they stay crisp in a browser tab, and feel the most modern and calm. B1 (round) is a close second; B3 (laid across) is livelier but starts to look like a sparkle.</p>`;
+document.getElementById("rec").innerHTML = `<h2>In use: B5 · Full P, 8 stones</h2>
+<p>Round 4, from the user's note "make the P look more like a P": B2's paving stones on a square grid, a stem five stones tall and a three-stone bowl that closes back onto the stem, with the apricot stone completing the loop as the next step. B5 beats B4 (7 stones) because its stem has a proper leg below the bowl, so it reads as a P rather than a short F or R. Round 3 notes: The user liked B, so round 3 keeps its idea (six stepping stones laid out as a P) and tidies it: every stone the same size, an even 7-unit rhythm, the last stone in the warm apricot, and the word weighted to match. Of the three refinements, B2's soft square paving stones read most clearly as a P, sit on the pixel grid so they stay crisp in a browser tab, and feel the most modern and calm. B1 (round) is a close second; B3 (laid across) is livelier but starts to look like a sparkle.</p>`;
 </script>
 </body></html>

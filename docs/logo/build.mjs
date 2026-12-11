@@ -1,4 +1,4 @@
-// Writes every logo file in this folder from the symbol drawings below (round 1: a-c, round 2: d-f).
+// Writes every logo file in this folder from the symbol drawings below (round 1: a-c, round 2: d-f, rounds 3-4: B refined as b1-b5).
 // Run: node docs/logo/build.mjs   (no dependencies). Edit a drawing here, not the .svg files.
 import { writeFileSync } from "node:fs";
 
@@ -11,6 +11,16 @@ const STONES = [[10, 25], [10, 18], [10, 11], [16, 7], [22, 10.5], [18, 16]];
 // Each laid-across stone sits square to the direction of travel at that point.
 const ACROSS = STONES.map(([x, y], i) => { const [a, b] = [STONES[Math.max(i - 1, 0)], STONES[Math.min(i + 1, 5)]];
   return Math.round(Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI + 90); });
+
+// Round 4: a full P on a square grid. A stem of `rows` stones, then a bowl of three that closes back onto
+// the stem; the stone that closes the loop is the warm "next step". g = grid step, w = stone size.
+const pGrid = (rows, g, w) => {
+  const cells = [...Array(rows)].map((_, r) => [0, r]).concat([[1, 0], [2, 1], [1, 2]]);
+  const x0 = 16 - g, y0 = 16 - (g * (rows - 1)) / 2;
+  return cells.map(([c, r]) => [x0 + c * g, y0 + r * g, w]);
+};
+const pStones = (stones) => (fg, ac) => stones.map(([x, y, w], i) =>
+  `<rect x="${+(x - w / 2).toFixed(2)}" y="${+(y - w / 2).toFixed(2)}" width="${w}" height="${w}" rx="${+(w / 3).toFixed(2)}" fill="${i === stones.length - 1 && ac ? ac : fg}"/>`).join("");
 
 // Each drawing sits on a 32x32 grid. fg = main mark colour, ac = accent colour.
 export const OPTIONS = {
@@ -51,12 +61,15 @@ export const OPTIONS = {
     STONES.map(([x, y], i) => `<rect x="${x - 2.8}" y="${y - 2.8}" width="5.6" height="5.6" rx="1.8" fill="${i === 5 && ac ? ac : fg}"/>`).join("") },
   b3: { name: "Stones, laid across", round: 2, tileScale: 0.88, fullScale: 0.7, word: { weight: 700, spacing: -0.5 }, draw: (fg, ac) =>
     STONES.map(([x, y], i) => `<rect x="${x - 3.5}" y="${y - 2}" width="7" height="4" rx="2" transform="rotate(${ACROSS[i]} ${x} ${y})" fill="${i === 5 && ac ? ac : fg}"/>`).join("") },
+  // Round 4: B2 made into a complete P.
+  b4: { name: "P of 7 stones", round: 2, tileScale: 1, fullScale: 0.78, word: { weight: 700, spacing: -0.5 }, draw: pStones(pGrid(4, 6.2, 4.8)) },
+  b5: { name: "P of 8 stones", round: 2, tileScale: 0.92, fullScale: 0.72, word: { weight: 700, spacing: -0.5 }, draw: pStones(pGrid(5, 5.6, 4.4)) },
 };
 
 // The symbol on its teal tile. full = square edge-to-edge (phone home screens round the corners themselves).
 export const tile = (k, { size = 32, full = false } = {}) => {
   const o = OPTIONS[k], r2 = o.round === 2, ac = r2 ? PALETTE.apricot : AMBER;
-  const scale = full ? o.fullScale ?? (r2 ? 0.6 : 0.75) : o.tileScale ?? (r2 ? 0.72 : 1), off = 16 * (1 - scale);
+  const scale = full ? o.fullScale ?? (r2 ? 0.6 : 0.75) : o.tileScale ?? (r2 ? 0.72 : 1), off = +(16 * (1 - scale)).toFixed(2);
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 32 32">` +
     `<rect width="32" height="32" rx="${full ? 0 : r2 ? 8 : 9}" fill="${TEAL}"/>` +
     (scale === 1 ? o.draw("#fff", ac) : `<g transform="translate(${off} ${off}) scale(${scale})">${o.draw("#fff", ac, k + "t")}</g>`) + `</svg>\n`;
@@ -84,7 +97,7 @@ for (const k of Object.keys(OPTIONS)) {
 }
 
 // The option the app uses. To swap, change this letter and run this file again.
-export const CHOSEN = "b2";
+export const CHOSEN = "b5";
 const pub = new URL("../../public/", import.meta.url);
 writeFileSync(new URL("icon.svg", pub), tile(CHOSEN));
 
