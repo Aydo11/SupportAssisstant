@@ -3,7 +3,7 @@
 // scripts/rsl-scale.js times it, governance.test.js checks the maths.
 import { sessions } from "./public/timeline.js";
 import { actionState } from "./public/todo.js";
-import { ragFor } from "./audit.js";
+import { ragFor, AREAS } from "./audit.js";
 
 export const DEFAULTS = { minScore: 15, auditDays: 90, noContactDays: 14, dropPoints: 2 };
 export const NO_AGENT = "No managing agent set";
@@ -15,7 +15,18 @@ const fail = (message, status = 400) => { throw Object.assign(new Error(message)
 export const initialsOf = (name) => String(name ?? "").split(/\s+/).filter(Boolean).map((p) => p[0].toUpperCase()).join("").slice(0, 3);
 
 // r: the resident with all notes and proofs; s: their saved state; p: their property; ref: their anonymous reference.
-export function factsOf(r, s, p, today, ref) {
+// Text from an audit, made safe for the RSL: quotes removed, every resident's name turned into initials.
+const RX = (w) => new RegExp(`\\b${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "gi");
+export function scrub(text, names = []) {
+  let out = String(text ?? "").replace(/["“][^"”]{0,400}["”]/g, "[quote]");
+  for (const name of names) for (const part of [String(name ?? "").trim(), ...String(name ?? "").split(/\s+/)].filter((w) => w.length > 1)) out = out.replace(RX(part), initialsOf(name));
+  return out.slice(0, 200);
+}
+// Longest stretch with no contact, in days, from move-in (or the first contact) to today.
+const longestGap = (dates, from, today) => { let best = 0, prev = from; for (const d of [...dates].sort()) { best = Math.max(best, daysFrom(prev, d)); prev = d; } return Math.max(best, daysFrom(prev, today)); };
+
+// names: every resident's name, so another resident named in a finding is also cut to initials.
+export function factsOf(r, s, p, today, ref, names = [r.name]) {
   const from = addDays(today, -WINDOW), rows = sessions(r).filter((x) => x.type !== "Missed" && x.date <= today);
   const recent = rows.filter((x) => x.date >= from);
   const a = s.audit, hist = s.auditHistory?.length ? s.auditHistory : a ? [{ date: a.today, score: a.total }] : [];
@@ -32,6 +43,13 @@ export function factsOf(r, s, p, today, ref) {
     redTasks: a?.rag === "RED" ? open.filter((x) => x.source === "audit").length : 0,
     redNoTasks: a?.rag === "RED" && !acts.some((x) => x.source === "audit"),
     overdueTasks: open.filter((x) => x.due && x.due < today).length,
+    // For the RSL's tenant summary: scores and reasons, finding titles, risk names and scores. No note text, no names.
+    hist: hist.map((h) => [h.date, h.score]), openActions: open.length, nextDue: open.map((x) => x.due).filter(Boolean).sort()[0] ?? null,
+    weekly: Array.from({ length: 12 }, (_, i) => rows.filter((x) => x.date > addDays(today, -7 * (12 - i)) && x.date <= addDays(today, -7 * (11 - i))).length),
+    longestGap: longestGap(rows.map((x) => x.date), r.moveIn > today ? today : r.moveIn, today),
+    d: { areas: a ? Object.keys(AREAS).map((k) => [k, a.scores?.[k]?.score ?? a.scores?.[k] ?? null, scrub(a.scores?.[k]?.why, names)]) : [],
+      findings: a ? (a.flags ?? []).slice(0, 8).map((f) => [f.level, scrub(f.text, names)]) : [],
+      risks: (a?.risks ?? r.risks ?? []).map((x) => [x.name, x.score, x.status ?? null]), gaps: a?.gaps?.length ?? 0 },
   };
 }
 
@@ -138,7 +156,7 @@ function flagsOf(agents, set) {
 // What the RSL sees of one tenant: initials, reference and figures. No name, no text, no link.
 export function tenantRow(f, today, settings = DEFAULTS) {
   const set = { ...DEFAULTS, ...settings }, fl = tenantFlags(f, cutsFor(today, set), set);
-  return { ref: f.ref, initials: f.initials, score: f.score, rag: f.rag, auditDate: f.auditDate, daysSinceContact: f.lastContact ? daysFrom(f.lastContact, today) : null,
+  return { ref: f.ref, kinds: Object.keys(fl), agent: f.agent, property: f.property, propertyId: f.propertyId, provider: f.provider, proofPct: pct(f.withProof, f.sessions), initials: f.initials, score: f.score, rag: f.rag, auditDate: f.auditDate, daysSinceContact: f.lastContact ? daysFrom(f.lastContact, today) : null,
     sessions: f.sessions, onDay: f.onDay, withProof: f.withProof, safeguarding: f.safeguarding, redTasks: f.redTasks, overdueTasks: f.overdueTasks,
     flags: Object.keys(fl).map((k) => (k === "noContact" ? `No contact for ${set.noContactDays}+ days` : FLAGS[k].label)) };
 }
@@ -173,3 +191,73 @@ export const requestState = (reqs = [], events = [], today) => reqs.map((q) => {
   const last = events.filter((e) => e.id === q.id).at(-1);
   return { ...q, status: last ? "done" : q.due < today ? "overdue" : "open", reply: last ?? null };
 });
+
+// ---------- Paged lists for the RSL: 500+ agents, agents with 1,000 tenants. Built once per roll-up, then filtered and sliced. ----------
+export function flatOf(g) {
+  if (g._flat) return g._flat;
+  const props = [], tenants = [], byRef = new Map(), risks = new Map();
+  let dropped = 0, rose = 0, auditedThisMonth = 0;
+  const month = g.today.slice(0, 7);
+  for (const a of g.agents) for (const p of a.properties) {
+    props.push({ agent: a.name, ...p, rows: undefined });
+    for (const f of p.rows) {
+      const row = tenantRow(f, g.today, g.settings);
+      tenants.push(row);
+      byRef.set(f.ref, f);
+      for (const [name, score] of f.d?.risks ?? []) if (score >= 5) risks.set(name, (risks.get(name) ?? 0) + 1);
+      if (f.score != null && f.prevScore != null) { if (f.prevScore - f.score >= g.settings.dropPoints) dropped++; else if (f.score - f.prevScore >= g.settings.dropPoints) rose++; }
+      if (f.auditDate?.startsWith(month)) auditedThisMonth++;
+    }
+  }
+  const topRisks = [...risks].sort((x, y) => y[1] - x[1]).slice(0, 8).map(([name, count]) => ({ name, count }));
+  return (g._flat = { props, tenants, byRef, topRisks, changed: { dropped, rose, auditedThisMonth } });
+}
+export const PAGE = 50;
+const RAGS = ["GREEN", "AMBER", "RED", "none"];
+// p: the query string as an object. kind: agents | properties | tenants. Unknown filters are ignored, never an error.
+export function listOf(g, kind, p = {}) {
+  const f = flatOf(g), q = String(p.q ?? "").trim().toLowerCase();
+  let rows = kind === "agents" ? g.agents.map(({ properties, rows: _, ...a }) => ({ ...a, properties: properties.length })) : kind === "properties" ? f.props : f.tenants;
+  const ragOf = (x) => (kind === "tenants" ? x.rag ?? (x.score == null ? "none" : null) : x.avgRag ?? "none");
+  rows = rows.filter((x) => (!q || [x.name, x.agent, x.property, x.ref, x.initials].some((v) => String(v ?? "").toLowerCase().includes(q)))
+    && (!p.agent || (kind === "agents" ? x.name : x.agent) === p.agent)
+    && (!p.property || (kind === "tenants" ? x.propertyId : x.id) === p.property)
+    && (!p.provider || (kind === "agents" ? x.providers?.includes(p.provider) : x.provider === p.provider))
+    && (!RAGS.includes(p.rag) || ragOf(x) === p.rag)
+    && (!p.flag || (kind === "tenants" ? x.kinds.includes(p.flag) : (x.n?.[p.flag] ?? 0) > 0))
+    && (p.audited !== "no" || (kind === "tenants" ? x.score == null : x.rag.none > 0)));
+  const key = p.sort || (kind === "tenants" ? "score" : "avg"), dir = p.dir === "desc" ? -1 : 1;
+  // Not audited (null) sorts as the worst; ties keep the worst-first order the roll-up gave.
+  if (p.sort || kind === "tenants") rows = rows.map((x, i) => [x, i]).sort(([x, i], [y, j]) => {
+    const a = x[key] ?? null, b = y[key] ?? null;
+    const c = a === b ? 0 : a == null ? -1 : b == null ? 1 : typeof a === "string" ? a.localeCompare(b) : a - b;
+    return c * dir || i - j;
+  }).map(([x]) => x);
+  const size = p.all ? 50000 : Math.min(200, Math.max(10, Number(p.size) || PAGE)), pages = Math.max(1, Math.ceil(rows.length / size)), page = Math.min(pages, Math.max(1, Number(p.page) || 1));
+  return { kind, total: rows.length, page, pages, size, rows: rows.slice((page - 1) * size, page * size) };
+}
+// Average score each month for a set of tenants: each tenant's latest audit at the end of that month.
+export function monthsOf(facts, today, n = 6) {
+  const out = [];
+  for (let i = n - 1; i >= 0; i--) {
+    const d = new Date(`${today.slice(0, 7)}-01T00:00:00Z`); d.setUTCMonth(d.getUTCMonth() - i);
+    const m = d.toISOString().slice(0, 7), end = `${m}-31`;
+    let sum = 0, k = 0, audits = 0;
+    for (const f of facts) {
+      const h = (f.hist ?? []).filter(([date]) => date <= end).at(-1);
+      if (h && h[1] != null) { sum += h[1]; k++; }
+      audits += (f.hist ?? []).filter(([date]) => date.startsWith(m)).length;
+    }
+    out.push({ month: m, avg: k ? one(sum / k) : null, audited: k, audits });
+  }
+  return out;
+}
+// The RSL's view of one tenant: the audited summary, anonymised.
+export function tenantSummary(g, ref) {
+  const f = flatOf(g).byRef.get(ref);
+  if (!f) return null;
+  const row = flatOf(g).tenants.find((x) => x.ref === ref);
+  return { ...row, moveIn: f.moveIn, hist: f.hist ?? [], openActions: f.openActions ?? 0, nextDue: f.nextDue ?? null, weekly: f.weekly ?? [], longestGap: f.longestGap ?? null,
+    areas: (f.d?.areas ?? []).map(([k, score, why]) => ({ key: k, label: AREAS[k], score, why })), findings: (f.d?.findings ?? []).map(([level, text]) => ({ level, text })),
+    risks: (f.d?.risks ?? []).map(([name, score, status]) => ({ name, score, status })), gaps: f.d?.gaps ?? 0, autoRed: f.autoRed };
+}

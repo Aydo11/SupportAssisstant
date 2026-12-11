@@ -886,3 +886,16 @@ a.pl-main:hover>span:not(.pill):not(.muted){text-decoration:underline}
   .chat-m{max-width:88%}
   .chat-file img{max-width:200px}
 }
+
+/* RSL governance: tabs, filter bars, paging, bar charts (rslview.js). */
+.rsl-filter{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}
+.rsl-filter input[type=search]{flex:1 1 100%;width:auto;min-width:0;min-height:44px}.rsl-filter select{width:auto;flex:0 1 auto;min-height:44px;max-width:100%}.rsl-filter .btn{flex:none}
+@media(min-width:700px){.rsl-filter input[type=search]{flex-basis:240px}}
+.rsl-pager{margin:10px 0}.rsl-tbl .sort{all:unset;cursor:pointer;font:inherit;font-weight:650;color:inherit}.rsl-tbl .sort:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.good{color:var(--good)}
+.grid.two{display:grid;gap:16px;grid-template-columns:1fr}@media(min-width:900px){.grid.two{grid-template-columns:1fr 1fr}}
+ul.plain{list-style:none;padding:0;margin:8px 0;display:grid;gap:6px}
+.rsl-bars{display:flex;align-items:flex-end;gap:6px;height:140px;margin:10px 0 4px}
+.rsl-bar{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;min-width:0;font-size:12px}
+.rsl-bar span{width:100%;max-width:36px;background:var(--brand);border-radius:4px 4px 0 0;display:block}
+.rsl-bar b{font-weight:650;margin-top:2px}.rsl-bar i{font-style:normal;color:var(--muted)}
