@@ -476,11 +476,11 @@ async function visit(id, noteId) {
   app.innerHTML = `<div class="row between wrap"><a class="back" href="#/residents/${id}/sessions">${icon("back", 20)} ${esc(r.name)}: sessions</a>${r.archived ? "" : `<a class="btn ghost sm" href="#/visit/${id}/${noteId}#amend">${esc(EDIT_LABEL)}</a>`}</div>
   <div class="card"><div class="row between"><div><div class="label">${esc(nice(s.date))}${s.start ? ` · ${esc(s.start)}–${esc(s.end)}` : ""}</div><h1>${esc(s.title)}</h1></div>${outPill(s.outcome)}</div>
     <dl class="dl"><dt>Support type</dt><dd>${esc(s.supportType)} <span class="pill ${s.kind === "housing" ? "AMBER" : "soft"}">${esc(KINDS[s.kind])}</span></dd><dt>Mode</dt><dd>${esc(s.mode)}</dd><dt>Worker</dt><dd>${esc(s.worker)}</dd>${s.location ? `<dt>Location</dt><dd>${esc(s.location)}</dd>` : ""}${s.interpreter ? `<dt>Interpreter</dt><dd>${esc(s.interpreter)}</dd>` : ""}
-      <dt>Risks (${esc(codeOr("risk", r))})</dt><dd>${s.risks.length ? s.risks.map((n) => { const x = r.risks.find((y) => y.name === n); return `${esc(n)}${x ? ` · now ${x.score}/10 ${batt(x.score)}` : ""}`; }).join("<br>") : "Not linked"}</dd>
+      ${s.kind !== "support" && !s.risks.length ? "" : `<dt>Risks (${esc(codeOr("risk", r))})</dt><dd>${s.risks.length ? s.risks.map((n) => { const x = r.risks.find((y) => y.name === n); return `${esc(n)}${x ? ` · now ${x.score}/10 ${batt(x.score)}` : ""}`; }).join("<br>") : "Not linked"}</dd>`}
       ${s.goals.length ? `<dt>Plan goals</dt><dd>${s.goals.map(esc).join("<br>")}</dd>` : ""}${stop ? `<dt>Roadmap stop</dt><dd>Week ${stop.week}: ${esc(stop.title)}</dd>` : ""}</dl></div>
   ${s.managerTold ? `<div class="card warn"><b>Manager told:</b> ${esc(s.managerTold.name)}, ${esc(at(s.managerTold.at))}. It is on their list as Urgent.</div>` : ""}
   ${s.followUps?.length ? `<div class="card"><h2>Followed up from last time</h2>${s.followUps.map((f) => `<div class="row between"><span>${esc(f.text)} <span class="muted">· agreed ${esc(nice(f.from))}</span>${f.cameOf ? `<br>${esc(f.cameOf)}` : ""}${f.reason ? `<br><span class="muted">Dropped because: ${esc(f.reason)}</span>` : ""}</span><span class="pill ${{ done: "GREEN", dropped: "AMBER" }[f.status] ?? "soft"}">${{ done: "Done", partly: "Partly: carried forward", no: "Not done: carried forward", dropped: "Dropped" }[f.status] ?? "Carried forward"}</span></div>`).join("")}</div>` : ""}
-  ${s.outcome !== "Missed" ? `<div class="card"><h2>Outcome</h2><div>${s.outcomeText ? esc(s.outcomeText) : `<span class="muted">Not recorded separately: see what happened below.</span>`}</div></div>` : ""}
+  ${s.kind === "support" ? `<div class="card"><h2>Outcome</h2><div>${s.outcomeText ? esc(s.outcomeText) : `<span class="muted">Not recorded separately: see what happened below.</span>`}</div></div>` : ""}
   <div class="card"><h2>What happened</h2><div class="note-text">${esc(s.text)}</div>${s.aiAssisted ? `<div class="muted">AI-assisted, signed by ${esc(s.worker)}.</div>` : ""}</div>
   ${s.actions.length ? `<div class="card"><h2>Actions</h2>${s.actions.map((a) => `<div class="row between"><span>${esc(a.text)} <span class="muted">· ${esc(a.who)}, ${esc(nice(a.when))}</span></span><span class="pill ${statusPill[a.status]}">${esc(a.status)}</span></div>`).join("")}${s.proofMissing ? `<div class="warn-text"><b>Proof missing:</b> actions are marked done but no proof is attached.</div>` : ""}</div>` : ""}
   ${s.words.length ? `<div class="card"><h2>${esc(first(r))}'s own words</h2>${s.words.map((w) => `<blockquote>${esc(w)}</blockquote>`).join("")}</div>` : ""}
@@ -687,7 +687,7 @@ const followCard = (r) => {
 // Handover: everything another worker needs to pick up, in under a minute. Each point links to the note it comes from.
 // A few lines on the last session, so whoever visits knows what to pick up. From the signed note and its AI review; nothing new is written.
 function lastTimeCard(r, p) {
-  const last = sessions(r).filter((s) => s.type !== "Missed").at(-1);
+  const last = sessions(r).filter((s) => s.kind === "support").at(-1);
   if (!last) return `<div class="card"><h2>Last time</h2><div class="muted">No sessions yet: this is the first visit.</div></div>`;
   const a = r.analyses?.[last.id]?.result, moved = (a?.worked ?? []).filter((w) => w.moved !== "unclear");
   return `<div class="card last-time"><div class="row between"><h2>Last time in brief</h2><a class="muted" href="#/visit/${r.id}/${last.id}">${esc(nice(last.date))}, ${esc(last.worker)}</a></div>
@@ -702,7 +702,7 @@ function lastTimeCard(r, p) {
     ${a ? `<div class="muted">From the AI review of the signed note: check this.</div>` : ""}</div>`;
 }
 function handoverCard(r, p) {
-  const today = isoToday(), last = sessions(r).filter((s) => s.type !== "Missed").at(-1), a = last && r.analyses?.[last.id]?.result;
+  const today = isoToday(), last = sessions(r).filter((s) => s.kind === "support").at(-1), a = last && r.analyses?.[last.id]?.result;
   const stop = r.roadmap && stopsFor(r).find((x) => x.from <= today && today <= x.to), top = [...r.risks].sort((x, y) => y.score - x.score).slice(0, 3);
   const src = (noteId) => (noteId ? ` <a class="muted" href="#/visit/${r.id}/${noteId}">see note</a>` : "");
   const watch = [...(r.flags ?? []).filter((f) => f.status === "open" && f.type === "safeguarding").map((f) => ({ text: `Safeguarding: ${f.reason}`, noteId: f.noteId !== "draft" && f.noteId })),
@@ -1285,7 +1285,7 @@ async function todayPage() {
   const team = [...residents.filter((r) => !mine.includes(r)), ...(u.role === "worker" ? await api("/api/pickup") : [])];
   const list = (g) => mine.filter((r) => groupFor(r, today) === g);
   const card = (r) => {
-    const d = sinceContact(r, today), last = sessions(r).filter((s) => s.type !== "Missed").at(-1);
+    const d = sinceContact(r, today), last = sessions(r).filter((s) => s.kind === "support").at(-1);
     const focus = r.prep?.mainFocus ?? openItems(r)[0]?.text ?? [...r.risks].sort((a, b) => b.score - a.score)[0]?.name ?? "First visit";
     return `<div class="card today-card"><div class="row">${avatar(r, "md")}<div><h2><a href="#/residents/${r.id}">${esc(r.name)}</a></h2><div class="muted">${esc(r.room.split(",")[0])} · ${d === null ? "Never seen" : d === 0 ? "Seen today" : `Last seen ${d} day${d > 1 ? "s" : ""} ago`}</div></div></div>
       <div><span class="label">Focus</span> ${esc(focus)}</div>
