@@ -7,6 +7,7 @@ import { sessions, nextSessionDate, prefTimes, calendarFlags, addDays } from "./
 // Each kind has a word as well as a colour, so colour is never the only clue.
 export const KINDS = {
   overdue: { word: "Overdue", tone: "RED" },
+  request: { word: "Records requested", tone: "RED" },
   sign: { word: "Sign note", tone: "AMBER" },
   task: { word: "Audit task", tone: "AMBER" },
   signoff: { word: "Sign off", tone: "AMBER" },
@@ -39,6 +40,9 @@ export function todoItems(residents, me, today, personal = []) {
     const signer = r.session?.worker ?? r.worker;
     if (signer === me.name && r.draft) add(r, "sign", "Check and sign the note", r.session?.date ?? today, `#/check/${r.id}`);
     else if (signer === me.name && r.session) add(r, "sign", "Write up the session", r.session.date, `#/session/${r.id}`);
+    // Record requests: the key worker, whoever it is assigned to, and their managers, until it is submitted.
+    for (const q of r.requests ?? []) if (q.open && (lead || r.worker === me.name || q.assigned === me.name))
+      add(r, "request", `Records requested by ${q.from === "Other" ? q.fromName : q.from}${q.ref ? ` (ref ${q.ref})` : ""}: ${q.ready} of ${q.wants.length} ready`, q.due, file(r, "requests"));
     if (r.worker === me.name) for (const [d, label] of calendarFlags(r)) if (/review/.test(label) && d >= addDays(today, -7) && d <= addDays(today, 14)) add(r, /^12-/.test(label) ? "plan" : "review", label, d, file(r));
   }
   for (const t of personal) if (!t.done) out.push({ kind: "mine", text: t.text, due: t.due || "", id: t.id, resident: "", href: "" });

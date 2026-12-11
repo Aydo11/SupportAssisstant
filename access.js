@@ -38,6 +38,9 @@ export const ROUTE_ROLES = {
   ...Object.fromEntries(["GET /api/chats", "GET /api/chats/messages", "GET /api/chats/stream", "GET /api/chat-file", "POST /api/chats/create", "POST /api/chats/members",
     "POST /api/chats/leave", "POST /api/chats/send", "POST /api/chats/edit", "POST /api/chats/delete"].map((r) => [r, ALL])),
   "GET /api/chats/audit": LEADS,
+  // Record requests from councils and RSLs: admins raise for anyone, managers for their team; workers tick items on their own tenants;
+  // a manager or admin marks it submitted (requests.js); only an admin withdraws. Which tenants: canSee.
+  "GET /api/requests": READERS, "GET /api/request-file": READERS, "POST /api/requests/raise": LEADS, "POST /api/requests/update": FILE_WRITERS, "POST /api/requests/withdraw": ["admin"],
   "GET /api/rsl/requests": ["rsl", "agent", "admin"], "POST /api/rsl/settings": ["rsl"], "POST /api/rsl/request": ["rsl"], "POST /api/rsl/reply": ["agent"],
 };
 

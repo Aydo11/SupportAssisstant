@@ -34,6 +34,7 @@ import { formCodesCard } from "/formsettings.js";
 import { pickDraft, ago, lateText, hasTyping } from "/drafts.js";
 import { SUPPORT_TYPES, typeInfo, SESSION_MODES, ENTRY_MODES, MISSED_MODES, DURATIONS, RMS_PROMPTS, KINDS, modeOf } from "/rmstypes.js";
 import { chatsPage, startChatFeed, leaveChats } from "/chat.js";
+import { reqMark, reqBanner, requestsCard, requestsTab, wireRequestsTab, raiseDialog, requestsPage } from "/requestsview.js";
 const app = document.getElementById("app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const initials = (n) => n.split(" ").map((p) => p[0]).join("");
@@ -178,7 +179,7 @@ const closedProps = new Set(JSON.parse(localStorage.getItem("dirClosed") || "[]"
 const resRow = (f) => {
   const { r, since, next } = f;
   return `<a class="res" href="#/residents/${r.id}">${avatar(r, "sm").replace(/ alt="[^"]*"/, ' alt=""').replace("<span class", '<span aria-hidden="true" class')}
-    <span class="res-main"><b class="res-name">${esc(r.name)}</b><span class="muted">${esc(r.room.split(",")[0])} · ${esc(workerLabel(r))}</span></span>
+    <span class="res-main"><b class="res-name">${esc(r.name)}</b><span class="muted">${esc(r.room.split(",")[0])} · ${esc(workerLabel(r))}</span>${reqMark(r) ? `<span>${reqMark(r)}</span>` : ""}</span>
     <span class="res-when${contactLate(r, since) ? " bad" : ""}"><span class="sr">Last contact: </span>${when(since)}</span>
     <span class="res-rag">${r.audit ? `<span class="pill ${r.audit.rag}" title="Audit ${r.audit.total} out of 20">${RAG_WORD[r.audit.rag]} ${r.audit.total}/20</span>` : `<span class="pill soft">Not audited</span>`}</span>
     <span class="res-next${next.warn ? " warn-text" : ""}"><span class="sr">Next: </span>${esc(next.text)}${next.due ? ` · ${esc(short(next.due))}` : ""}</span></a>`;
@@ -193,11 +194,11 @@ const archRow = (r) => `<a class="res res-arch" href="#/residents/${r.id}"><span
 async function residentsPage(legacyProp, query = "") {
   await Promise.all([load(), loadProps()]);
   const p = new URLSearchParams(query);
-  const view = { q: p.get("q") ?? "", filter: FILTERS[p.get("filter")] || p.get("filter") === "archived" ? p.get("filter") : "all", prop: p.get("prop") ?? (legacyProp ? decodeURIComponent(legacyProp) : ""), sort: SORTS[p.get("sort")] ? p.get("sort") : "name", flat: p.get("group") === "off" };
+  const view = { select: isManager() && p.has("select"), picked: new Set(), q: p.get("q") ?? "", filter: FILTERS[p.get("filter")] || p.get("filter") === "archived" ? p.get("filter") : "all", prop: p.get("prop") ?? (legacyProp ? decodeURIComponent(legacyProp) : ""), sort: SORTS[p.get("sort")] ? p.get("sort") : "name", flat: p.get("group") === "off" };
   const today = isoToday(), me = user().name, all = residents.map((r) => facts(r, today));
   const gone = archived.map((r) => facts(r, r.archived.date)), byName = Object.fromEntries(properties.map((x) => [x.name, x]));
   const props = [...new Set([...properties.map((x) => x.name), ...residents.map((r) => r.property)].filter(Boolean))].sort();
-  app.innerHTML = `<div class="dir-head"><div><h1>Residents</h1><div class="muted">${plural(residents.length, "resident")} · ${props.length} ${props.length === 1 ? "property" : "properties"}${archived.length ? ` · ${archived.length} archived` : ""}</div></div>${canAdd() ? `<div class="actions">${canEditProps() ? btn("#/property/new", "Add property", true) : ""}${addBtn()}</div>` : ""}</div>
+  app.innerHTML = `<div class="dir-head"><div><h1>Residents</h1><div class="muted">${plural(residents.length, "resident")} · ${props.length} ${props.length === 1 ? "property" : "properties"}${archived.length ? ` · ${archived.length} archived` : ""}</div></div>${canAdd() ? `<div class="actions">${isManager() ? `<button type="button" class="btn ghost" id="rq-start">Records request</button>` : ""}${canEditProps() ? btn("#/property/new", "Add property", true) : ""}${addBtn()}</div>` : ""}</div>
   <div class="card dir-tools">
     <div class="dir-search">${icon("search", 18)}<label class="sr" for="q">Search residents</label><input id="q" type="search" placeholder="Search name, room, key worker or property" value="${esc(view.q)}" autocomplete="off" enterkeyhint="search"></div>
     <div class="dir-line"><span class="dir-label" id="l-show">Show</span><div class="chip-row" role="group" aria-labelledby="l-show" id="filters"></div></div>
@@ -207,7 +208,8 @@ async function residentsPage(legacyProp, query = "") {
       <label class="dir-toggle"><input type="checkbox" id="grp"${view.flat ? "" : " checked"}> Group by property</label></div>
   </div>
   <div class="dir-status"><span class="muted" id="showing" role="status"></span><button class="link-btn" id="clear" hidden>Clear filters</button></div>
-  <div id="list" class="stack dir-list"></div>`;
+  <div id="list" class="stack dir-list"></div>
+  ${isManager() ? `<div class="rq-bar card" id="rq-bar" hidden><span id="rq-n" role="status"></span><button type="button" class="btn ghost" id="rq-sel">Cancel</button><button type="button" class="btn" id="rq-go" hidden>Raise request</button></div>` : ""}`;
   const $ = (s) => app.querySelector(s);
   let first = true;
   const sync = () => {
@@ -217,6 +219,7 @@ async function residentsPage(legacyProp, query = "") {
     if (view.prop) q.set("prop", view.prop);
     if (view.sort !== "name") q.set("sort", view.sort);
     if (view.flat) q.set("group", "off");
+    if (view.select) q.set("select", "1");
     history.replaceState(null, "", `#/residents${q.size ? `?${q}` : ""}`); // no hashchange: the page stays as it is
   };
   const chip = (attr, val, label, n, on) => `<button type="button" class="fchip" ${attr}="${esc(val)}" aria-pressed="${on}">${esc(label)} <span class="chip-n">${n}</span></button>`;
@@ -229,12 +232,15 @@ async function residentsPage(legacyProp, query = "") {
     if ($("#prop")) $("#prop").innerHTML = `<option value="">All properties (${inAll})</option>` + props.map((x) => `<option value="${esc(x)}"${view.prop === x ? " selected" : ""}>${esc(x)} (${pc[x] ?? 0})</option>`).join("");
     $("#showing").textContent = `${list.length === pool.length ? `Showing all ${pool.length}` : `Showing ${list.length} of ${pool.length}`}${old ? " archived" : ""}`;
     $("#clear").hidden = !(view.q.trim() || view.filter !== "all" || view.prop);
-    const row = old ? (f) => archRow(f.r) : resRow, q = view.q.trim().toLowerCase();
+    // Choosing tenants for a records request: each row becomes a tick box.
+    const pickRow = (f) => resRow(f).replace(/^<a class="res" href="[^"]*">/, `<label class="res rq-pick"><input type="checkbox" data-pick="${esc(f.r.id)}"${view.picked.has(f.r.id) ? " checked" : ""} aria-label="Choose ${esc(f.r.name)}">`).replace(/<\/a>$/, "</label>");
+    const row = old ? (f) => archRow(f.r) : view.select ? pickRow : resRow, q = view.q.trim().toLowerCase();
     const groups = view.flat || view.prop ? [[view.prop, list]] : byProperty(list.map((f) => ({ ...f, property: f.r.property })));
     // With nothing filtered, empty properties still show, so their free rooms are visible.
     if (!view.flat && !view.prop && !q && view.filter === "all") for (const x of properties) if (!groups.some(([g]) => g === x.name)) groups.push([x.name, []]);
     groups.sort(([a], [b]) => a.localeCompare(b));
-    const propLine = (g) => byName[g] ? `<div class="dir-prop"><span class="muted">${esc(freeText(byName[g]))}</span><a href="#/property/${esc(byName[g].id)}">Property details</a></div>` : "";
+    const propLine = (g) => view.select && !old ? `<div class="dir-prop"><button type="button" class="link-btn" data-all="${esc(g)}">Select all shown in ${esc(g || "this list")}</button></div>`
+      : byName[g] ? `<div class="dir-prop"><span class="muted">${esc(freeText(byName[g]))}</span><a href="#/property/${esc(byName[g].id)}">Property details</a></div>` : "";
     const pastIn = (g) => (old ? [] : gone.filter((f) => f.r.property === g && (!q || f.text.includes(q))));
     const archBox = (g) => { const a = pastIn(g); return a.length ? `<details class="dir-arch"><summary>Archived (${a.length})</summary>${a.map((f) => archRow(f.r)).join("")}</details>` : ""; };
     $("#list").innerHTML = groups.length && (list.length || !old)
@@ -245,8 +251,19 @@ async function residentsPage(legacyProp, query = "") {
     app.querySelectorAll("details.dir-group").forEach((d) => (d.ontoggle = () => { d.open ? closedProps.delete(d.dataset.g) : closedProps.add(d.dataset.g); localStorage.setItem("dirClosed", JSON.stringify([...closedProps])); }));
     if (first) stagger(app.querySelectorAll(".dir-list > * > .res:not(.res-cols)"));
     first = false;
+    if ($("#rq-bar")) {
+      $("#rq-bar").hidden = !view.select;
+      $("#rq-n").textContent = `${view.picked.size} chosen for a records request. Tick the tenants they asked about.`;
+      $("#rq-go").hidden = !view.picked.size;
+      app.querySelectorAll("[data-pick]").forEach((x) => (x.onchange = () => { x.checked ? view.picked.add(x.dataset.pick) : view.picked.delete(x.dataset.pick); draw(); }));
+      app.querySelectorAll("[data-all]").forEach((b) => (b.onclick = () => { b.closest(".dir-group").querySelectorAll("[data-pick]").forEach((x) => view.picked.add(x.dataset.pick)); draw(); }));
+    }
     sync();
   };
+  if ($("#rq-bar")) {
+    $("#rq-sel").onclick = $("#rq-start").onclick = () => { view.select = !view.select; view.picked.clear(); draw(); };
+    $("#rq-go").onclick = () => raiseDialog([...view.picked], residents, { api, toast, fail }, () => (location.hash = "#/requests"));
+  }
   const clear = () => { Object.assign(view, { q: "", filter: "all", prop: "" }); $("#q").value = ""; draw(); };
   $("#q").oninput = (e) => { view.q = e.target.value; draw(); };
   $("#sort").onchange = (e) => { view.sort = e.target.value; draw(); };
@@ -536,12 +553,13 @@ async function evidence(id) {
 }
 
 // ---------- Resident page: header, journey map on top, four tabs; profile summary in the side panel ----------
-const TABS = { sessions: "Sessions", actions: "Actions", notes: "Notes", files: "Files", audit: "Audit" };
+const TABS = { sessions: "Sessions", actions: "Actions", notes: "Notes", files: "Files", audit: "Audit", requests: "Requests" };
 const level = (s) => (s >= 7 ? "hi" : s >= 5 ? "mid" : "lo");
 const planGaps = (r) => (r.roadmap.gaps.length ? `<div class="card warn"><div class="label">To check with your manager</div>${r.roadmap.gaps.map((g) => `<div>${esc(g)}</div>`).join("")}<div class="muted">The weekly stops are suggestions to agree with ${esc(first(r))}. Check them against the original risk assessment.</div></div>` : "");
 const PANELS = {
   sessions: sessionsPanel,
   actions: () => `<div id="todo" class="stack"></div>`,
+  requests: (r) => requestsTab(r, user()),
   notes: (r) => (r.notes.length ? [...r.notes].reverse().map((n) => `<div class="card"><div class="row between"><div><b>${esc(nice(n.date))}</b> · ${esc(n.worker)}</div>
     <div class="row">${n.aiAssisted ? `<span class="pill soft">AI-assisted, signed</span>` : ""}${n.created && n.created !== n.date ? `<span class="pill AMBER">Written ${esc(nice(n.created))}</span>` : ""}${rag(n.rag, n.score != null ? ` ${n.score}/20` : "")}</div></div>
     <div>${esc(n.text)}</div>${(n.lateEntries ?? []).map((l) => `<div class="late"><b>LATE ENTRY ${esc(nice(l.date))}, ${esc(l.author)}:</b> ${esc(l.text)} <span class="muted">(${esc(l.reason)})</span></div>`).join("")}</div>`).join("") : empty("No notes yet.")),
@@ -621,11 +639,11 @@ async function person(id, tab) {
   app.classList.toggle("is-archived", gone);
   const meta = `${r.audit ? rag(r.audit.rag, ` ${r.audit.total}/20`) : `<span class="pill soft">Not audited</span>`}<span class="muted">${esc(r.room.split(",")[0])}</span>${gone ? `<span class="pill soft">Archived</span>` : ""}<div class="stay-line">${esc(gone ? `Stayed ${stayLength(r.moveIn, r.archived.date).replace(" in", "")} · moved out ${nice(r.archived.date)}` : stayLine(r, isoToday()))}</div>`;
   app.innerHTML = `${headHtml(r, meta, `${live ? `<a class="btn ghost" href="#/record/${id}">Record contact</a>` : ""}${!gone && isManager() ? `<button class="btn ghost" id="arch-open">Archive</button>` : ""}`)}
-  ${archiveCard(r)}${gone ? "" : `<div id="arch-form"></div>${draftCard(r)}${staleCard(r)}`}
+  ${reqBanner(r)}${archiveCard(r)}${gone ? "" : `<div id="arch-form"></div>${draftCard(r)}${staleCard(r)}`}
   ${r.roadmap ? mapHtml(r, `<details class="card progress-more"><summary>Plan and progress details</summary>${planGaps(r)}${journeyScale(r)}${progress(r)}
       ${live ? `<div class="row between"><div class="muted">At a review, or when this plan no longer fits, start the next one. This plan is kept as a completed chapter.</div>${btn(`#/roadmap/${id}?new=1`, "Start a new plan", true)}</div>` : ""}</details>`)
     : `<section class="map-top" aria-label="Journey map">${gone ? empty(`No weekly plan was running when ${first(r)} moved out.`) : empty(`${plans(r).length ? `Plan ${plans(r).length} is complete. ` : ""}No weekly plan yet.${live ? " Build one to see the journey map." : ""}`, live ? btn(`#/roadmap/${id}`, plans(r).length ? `Build plan ${plans(r).length + 1}` : "Build weekly plan") : "")}</section>`}
-  <nav class="tabs" aria-label="${esc(first(r))}'s file">${Object.entries(TABS).map(([k, label]) => `<a href="#/residents/${id}/${k}"${k === tab ? ' aria-current="page"' : ""}>${label}${k === "sessions" || k === "notes" ? ` <span class="count">${r.notes.length}</span>` : k === "files" ? ` <span class="count">${r.proofs.length}</span>` : k === "actions" ? ` <span class="count">${todoCount(r)}</span>` : ""}</a>`).join("")}</nav>
+  <nav class="tabs" aria-label="${esc(first(r))}'s file">${Object.entries(TABS).map(([k, label]) => `<a href="#/residents/${id}/${k}"${k === tab ? ' aria-current="page"' : ""}>${label}${k === "sessions" || k === "notes" ? ` <span class="count">${r.notes.length}</span>` : k === "files" ? ` <span class="count">${r.proofs.length}</span>` : k === "actions" ? ` <span class="count">${todoCount(r)}</span>` : k === "requests" && r.requests?.length ? ` <span class="count">${r.requests.length}</span>` : ""}</a>`).join("")}</nav>
   <div id="tab-body" class="stack">${PANELS[tab](r)}</div>`;
   renderPanel(r);
   askResident(app, r);
@@ -638,6 +656,7 @@ async function person(id, tab) {
     if (location.hash.endsWith("#upload")) app.querySelector("#proof-form").scrollIntoView();
   }
   if (tab === "sessions") sessionsWire(r);
+  if (tab === "requests") wireRequestsTab(app, r, { api, toast, fail, redraw: () => person(id, "requests") });
   if (r.roadmap) wireMap(app, r);
   playRings();
 }
@@ -1274,7 +1293,7 @@ async function dashboard() {
     <div class="ragbar"><div style="width:${w(d.rag.GREEN)};background:var(--green)"></div><div style="width:${w(d.rag.AMBER)};background:var(--amber)"></div><div style="width:${w(d.rag.RED)};background:var(--red)"></div></div></div>
   <div class="card"><h2>Recent notes</h2>${d.recent.length ? d.recent.map((n) => `<a class="line"${canOpenPage(user().role, "residents", n.id) ? ` href="#/residents/${n.id}/sessions"` : ""}><div class="row between"><div><b>${esc(n.resident)}</b> · ${esc(nice(n.date))} · ${esc(n.worker)}</div>${rag(n.rag, n.score != null ? ` ${n.score}/20` : "")}</div><div class="muted clamp">${esc(n.text)}</div></a>`).join("") : `<div class="muted">No notes yet.</div>`}</div>`;
   const role = user().role, over = oversight(residents, today, role);
-  app.querySelector(".stats").insertAdjacentHTML("afterend", over || flagRollup(residents)); // the RSL keeps counts only
+  app.querySelector(".stats").insertAdjacentHTML("afterend", (role === "agent" ? "" : requestsCard(residents)) + (over || flagRollup(residents))); // the RSL keeps counts only
   app.querySelector(".stats").insertAdjacentHTML("afterend", await daySummary(api));
   app.querySelector("h1").parentElement.insertAdjacentHTML("afterend", `${plannerSlots("tools")}<div class="pl-grid">${plannerSlots("todo")}${plannerSlots("cal")}</div>`);
   await wirePlanner(app, { api, residents, user, today, toast, fail });
@@ -1317,7 +1336,7 @@ async function todayPage() {
     <div class="muted">Tenants of others in your team. Picking one up starts a session in your name and opens their file to you until the note is signed or the session is cancelled. Their key worker sees the note.</div>
     <label for="pk-q">Search by name or room</label><input id="pk-q" type="search" autocomplete="off">
     <div id="pk-list" class="stack">${team.map((r) => `<div class="row between" data-q="${esc(`${r.name} ${r.room}`.toLowerCase())}"><span><b>${esc(r.name)}</b> <span class="muted">· ${esc(r.room.split(",")[0])} · key worker ${esc(r.worker)}</span></span>${!residents.includes(r) ? `<button type="button" class="btn ghost sm" data-pick="${esc(r.id)}">Pick up</button>` : btn(r.prep ? `#/session/${r.id}` : `#/prep/${r.id}`, r.prep ? "Start session" : "Get ready", true)}</div>`).join("")}</div></details>` : ""}`;
-  app.querySelector("h1").parentElement.insertAdjacentHTML("afterend", await todayCard(api));
+  app.querySelector("h1").parentElement.insertAdjacentHTML("afterend", (await todayCard(api)) + requestsCard(mine));
   stagger(app.querySelectorAll(".today-card"));
   await wirePlanner(app, { api, residents, user, today, toast, fail });
   const q = app.querySelector("#pk-q");
@@ -1488,7 +1507,7 @@ function reminders() {
 }
 
 // ---------- Router: the URL always matches the screen ----------
-const AREA = { chats: "chats", governance: "governance", staff: "staff", today: "home", residents: "residents", property: "residents", add: "add", files: "files", audits: "audits", audit: "audits", supportlog: "audits", dayaudit: "audits", workers: "audits", worker: "audits", dashboard: "dashboard", digest: "digest", ailog: "dashboard", accesslog: "dashboard", settings: "settings", visit: "residents", evidence: "residents", welfare: "residents", record: "residents", log: "residents", advice: "residents", journey: "residents", roadmap: "residents", prep: "flow", session: "flow", check: "flow" };
+const AREA = { requests: "requests", chats: "chats", governance: "governance", staff: "staff", today: "home", residents: "residents", property: "residents", add: "add", files: "files", audits: "audits", audit: "audits", supportlog: "audits", dayaudit: "audits", workers: "audits", worker: "audits", dashboard: "dashboard", digest: "digest", ailog: "dashboard", accesslog: "dashboard", settings: "settings", visit: "residents", evidence: "residents", welfare: "residents", record: "residents", log: "residents", advice: "residents", journey: "residents", roadmap: "residents", prep: "flow", session: "flow", check: "flow" };
 let lastPath = null;
 // Pages whose id is a tenant: opening one is recorded in the access log on the server.
 const FILE_OPENS = ["residents", "visit", "evidence", "journey", "roadmap", "prep", "session", "check", "audit", "welfare", "record", "log", "supportlog"];
@@ -1549,6 +1568,7 @@ async function route() {
     else if (page === "digest") await digestPage(app);
     else if (page === "ailog") await aiLogPage(app);
     else if (page === "accesslog") await accessLogPage(app);
+    else if (page === "requests") await requestsPage({ app, api, user });
     else if (page === "chats") await chatsPage({ app, residents, toast }, id);
     else if (page === "governance") await governancePage({ app, api, user, toast }, id, tab);
     else await dashboard();

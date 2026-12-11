@@ -31,6 +31,7 @@ import { checkElaborate } from "./public/aicore.js";
 import { canWriteNote, nextStepProblem, repeatedSentence, stayFacts, rmsProblems, CONTACT_DAYS, checkSuggestions, nextPlanned, signProblem, agreedSteps, SESSION_RULES, wordCount, sessionDateProblem, nextSessionDate } from "./public/timeline.js";
 import { checkUpload, prefill, checkRead, checkSave, fileForms, settleRead, MAX_FORMS } from "./intake.js";
 import { migrate, occupancy, checkRoom, propertyFrom, archive, unarchive, roomOf, seedAgents } from "./properties.js";
+import { raiseRequest, requestEvent, requestsFor, requestList } from "./public/requests.js";
 import { rollup, factsOf, tenantRow, flatOf, listOf, monthsOf, tenantSummary, checkSettings, requestFrom, replyFrom, requestState, DEFAULTS, NO_AGENT, REQUEST_KINDS } from "./governance.js";
 
 const ROOT = fileURLToPath(new URL(".", import.meta.url));
@@ -107,7 +108,7 @@ const current = () => residents.filter((r) => !isArchived(r));
 // The stay of someone who moved out ends on their move-out date: audits and the evidence pack stop there.
 const endDay = (r) => store[r.id]?.archived?.date ?? todayIso();
 // Archived files are read-only. These routes only read, or are the audit, which still works for them.
-const OPEN_WHEN_ARCHIVED = new Set(["/api/unarchive", "/api/audit", "/api/ask", "/api/supportlog"]);
+const OPEN_WHEN_ARCHIVED = new Set(["/api/unarchive", "/api/audit", "/api/ask", "/api/supportlog", "/api/requests/update"]); // councils ask for past tenants' records too
 // Demo residents can arrive with plan history in residents.json; it seeds their state once.
 for (const r of residents) if ((r.roadmap || r.plans) && !store[r.id]) Object.assign(state(r.id), { roadmap: r.roadmap ?? null, plans: r.plans ?? [] });
 // Adds a resident into a free room of a property. The room cap is checked on the server, whichever way the resident is added.
@@ -190,6 +191,19 @@ const allProofs = (r) => [...r.proofs.map((p) => ({ ...p, key: `listed:${p.name}
   const f = join(PROOF_DIR(r.id), p.file);
   return { ...p, key: p.file, verified: existsSync(f) && sha256(readFileSync(f)) === p.sha256 };
 })].map((p) => withEvents(p, state(r.id).fileEvents));
+// Record requests on one tenant, newest first (public/requests.js).
+const reqsOf = (id) => requestsFor(id, store._recReqs, store._recEvents, todayIso());
+// What was sent, or the receipt: kept with the request, never overwritten, fingerprinted like proofs.
+const REQ_DIR = (reqId) => join(DATA, "request-files", reqId);
+const requestFile = (q, r, f) => {
+  const name = String(f.name || "file").replace(/[^\w. -]+/g, "_").slice(-80);
+  if (!["application/pdf", "image/png", "image/jpeg", "image/webp"].includes(f.type)) bad(`${name}: upload a PDF, or a PNG, JPEG or WebP image.`);
+  if (typeof f.data !== "string" || f.data.length * 0.75 > 10e6) bad(`${name} is over 10 MB.`);
+  const at = new Date().toISOString(), bytes = Buffer.from(f.data, "base64"), file = `${r.id}-${at.replace(/[:.]/g, "-")}-${name}`;
+  mkdirSync(REQ_DIR(q.id), { recursive: true });
+  writeFileSync(join(REQ_DIR(q.id), file), bytes, { flag: "wx" });
+  return { name, file, type: f.type, sha256: sha256(bytes) };
+};
 // Signed forms uploaded to be read (any provider). Same file name on the same day is listed once.
 const formFiles = (r) => {
   const s = state(r.id), list = [...(s.assessments ?? []).flatMap((a) => a.files.map((f) => ({ ...f, date: a.date, status: "Read and confirmed" }))),
@@ -315,7 +329,7 @@ const routes = {
     const opened = residents.find((r) => r.id === url.searchParams.get("open"));
     if (opened && !me.see(opened)) throw Object.assign(new Error(NOT_YOURS), { status: 403 });
     if (opened && logOpen((store._accessLog ??= []), me, opened, `Opened the file (${String(url.searchParams.get("page") ?? "file").slice(0, 30)})`)) save();
-    return residents.filter((r) => me.see(r)).map((r) => shapeFor(me, { ...r, workerOffList: offList(r), weeksIn: weeksIn(r), ...state(r.id), risks: withPlans(r.risks, state(r.id).riskPlans), photo: photoOut(state(r.id).photoLog), photoLog: undefined, typing: undefined, typingSaved: draftLine(me, state(r.id)), notes: allNotes(r), proofs: allProofs(r), files: formFiles(r) }));
+    return residents.filter((r) => me.see(r)).map((r) => shapeFor(me, { ...r, workerOffList: offList(r), weeksIn: weeksIn(r), ...state(r.id), risks: withPlans(r.risks, state(r.id).riskPlans), photo: photoOut(state(r.id).photoLog), photoLog: undefined, typing: undefined, typingSaved: draftLine(me, state(r.id)), notes: allNotes(r), proofs: allProofs(r), files: formFiles(r), requests: reqsOf(r.id) }));
   },
     // An open session's autosaved draft: what was typed, kept for whoever may write the note. Each save is a new version with who and when.
   // Refused once the session is closed (signed, cancelled or late entry), so a draft can never land on a signed note.
@@ -781,7 +795,8 @@ BARRIERS: ${line(b.barriers) || "[NOT GIVEN]"}` : "";
   // Whole-file audit: rule checks (facts), then a redacted AI review. If the AI fails, the rules still give a report.
   "POST /api/audit": async (r, b) => {
     const date = (x) => (/^\d{4}-\d{2}-\d{2}$/.test(x ?? "") ? x : "");
-    const opts = { today: endDay(r), requestedBy: String(b.requestedBy ?? "").trim().slice(0, 100), requestDate: date(b.requestDate), claimFrom: date(b.claimFrom) || r.moveIn, claimTo: date(b.claimTo) || endDay(r), due: date(b.due) || r.deadline };
+    const asked = reqsOf(r.id).find((q) => q.open) ?? reqsOf(r.id)[0]; // the latest record request, when none is typed in
+    const opts = { today: endDay(r), requestedBy: String(b.requestedBy ?? "").trim().slice(0, 100) || (asked ? asked.fromName || asked.from : ""), requestDate: date(b.requestDate) || (asked?.requestDate ?? ""), claimFrom: date(b.claimFrom) || r.moveIn, claimTo: date(b.claimTo) || endDay(r), due: date(b.due) || r.deadline };
     if (opts.requestDate > todayIso()) bad("The request date cannot be in the future.");
     if (opts.claimFrom > opts.claimTo) bad("The claim period starts after it ends.");
     const s = state(r.id), notes = allNotes(r), others = residents.filter((x) => x !== r);
@@ -919,6 +934,32 @@ BARRIERS: ${line(b.barriers) || "[NOT GIVEN]"}` : "";
     (state(r.id).flags ??= []).push(f);
     save();
     return f;
+  },
+  // Record requests (public/requests.js). Requests and their events are append-only; the state is worked out from them.
+  "GET /api/requests": (_, __, ___, me) => {
+    const see = (id) => { const r = residents.find((x) => x.id === id); return !!r && me.see(r); };
+    return { today: todayIso(), list: requestList(store._recReqs, store._recEvents, todayIso(), see), names: Object.fromEntries(residents.filter((r) => me.see(r)).map((r) => [r.id, r.name])) };
+  },
+  "POST /api/requests/raise": (_, b, __, me) => {
+    const canSee = (id) => { const r = residents.find((x) => x.id === id); return !!r && me.see(r); };
+    const q = raiseRequest(b, { by: me.name, canSee, today: todayIso(), n: (store._recReqs ??= []).length + 1 });
+    store._recReqs.push(q);
+    save();
+    return q;
+  },
+  "POST /api/requests/update": (r, b, _, me) => {
+    const q = (store._recReqs ?? []).find((x) => x.id === b.req), events = (store._recEvents ??= []);
+    const e = requestEvent({ ...b, file: null }, q, events, { by: me.name, role: me.role, staff: store._staff });
+    if (e.op === "submit" && b.file) e.file = requestFile(q, r, b.file);
+    events.push(e);
+    save();
+    return reqsOf(r.id).find((x) => x.id === q.id);
+  },
+  "POST /api/requests/withdraw": (_, b, __, me) => {
+    const e = requestEvent({ ...b, op: "withdraw" }, (store._recReqs ?? []).find((x) => x.id === b.req), (store._recEvents ??= []), { by: me.name, role: me.role });
+    store._recEvents.push(e);
+    save();
+    return e;
   },
   "GET /api/dashboard": (_, __, ___, me) => {
     const rows = current().filter((r) => me.see(r)).map((r) => ({ r, s: state(r.id) }));
@@ -1151,6 +1192,14 @@ createServer(async (req, res) => {
       res.writeHead(200, { "content-type": ans.photo.type, "cache-control": "private, max-age=86400" }); // the file name changes on every upload
       return res.end(readFileSync(join(dir, ans.photo.file)));
     }
+    if (url.pathname === "/api/request-file") {
+      const q = (store._recReqs ?? []).find((x) => x.id === url.searchParams.get("req"));
+      const e = q && (store._recEvents ?? []).find((x) => x.req === q.id && x.file?.file === url.searchParams.get("file")); // only names on record, so no path tricks
+      const r = e && residents.find((x) => x.id === e.id);
+      if (!r || !me.see(r)) return send(404, "Not found", "text/plain");
+      opened(r, `Downloaded what was sent for ${q.id}`);
+      return send(200, readFileSync(join(REQ_DIR(q.id), e.file.file)), e.file.type);
+    }
     if (url.pathname === "/api/chat-file") {
       const chat = chatOf(url.searchParams.get("chat"));
       if (!chat || !isMember(chat, me.name)) return send(403, "You don't have access to this. Only members of the chat can open its files.", "text/plain");
@@ -1180,7 +1229,7 @@ createServer(async (req, res) => {
       let body = {};
       if (req.method === "POST") {
         let raw = "";
-        for await (const chunk of req) { raw += chunk; if (raw.length > (url.pathname === "/api/forms" || url.pathname === "/api/intake/read" ? 42e6 : /photo$/.test(url.pathname) ? 7.2e6 : url.pathname === "/api/proofs" || url.pathname === "/api/sort" || url.pathname === "/api/chats/send" ? 14e6 : url.pathname === "/api/supportlog" ? 6e6 : 1e6)) return send(413, { error: "Too large" }); }
+        for await (const chunk of req) { raw += chunk; if (raw.length > (url.pathname === "/api/forms" || url.pathname === "/api/intake/read" ? 42e6 : /photo$/.test(url.pathname) ? 7.2e6 : url.pathname === "/api/proofs" || url.pathname === "/api/requests/update" || url.pathname === "/api/sort" || url.pathname === "/api/chats/send" ? 14e6 : url.pathname === "/api/supportlog" ? 6e6 : 1e6)) return send(413, { error: "Too large" }); }
         body = raw ? JSON.parse(raw) : {};
         // Names on signatures and audit trails are the signed-in person's, whatever the form said.
         if (me) for (const k of ["by", "signedBy", "author"]) if (k in body) body[k] = me.name;
@@ -1192,7 +1241,7 @@ createServer(async (req, res) => {
       if (pickUp && store[resident.id]?.session && store[resident.id].session.worker !== me.name) return send(409, { error: `${store[resident.id].session.worker} already has a session open with ${resident.name}.` });
       if (resident && !pickUp && !me.see(resident)) return send(403, { error: NOT_YOURS });
       if (resident) opened(resident, `Used ${url.pathname.replace("/api/", "")}`);
-      if (req.method === "POST" && !resident && !["/api/residents", "/api/properties", "/api/intake/read", "/api/sort", "/api/intake/save", "/api/day/run", "/api/worker/signoff", "/api/staff-photo", "/api/staff", "/api/settings", "/api/login", "/api/logout", "/api/password", "/api/account", "/api/rsl/settings", "/api/form-sets", "/api/rsl/request", "/api/rsl/reply", "/api/mytodos"].includes(url.pathname) && !NO_RESIDENT.has(url.pathname) && !url.pathname.startsWith("/api/chats/")) return send(404, { error: "Unknown resident" });
+      if (req.method === "POST" && !resident && !["/api/residents", "/api/properties", "/api/intake/read", "/api/sort", "/api/intake/save", "/api/day/run", "/api/worker/signoff", "/api/staff-photo", "/api/staff", "/api/settings", "/api/login", "/api/logout", "/api/password", "/api/account", "/api/rsl/settings", "/api/form-sets", "/api/rsl/request", "/api/rsl/reply", "/api/mytodos", "/api/requests/raise", "/api/requests/withdraw"].includes(url.pathname) && !NO_RESIDENT.has(url.pathname) && !url.pathname.startsWith("/api/chats/")) return send(404, { error: "Unknown resident" });
       if (req.method === "POST" && resident && isArchived(resident) && !OPEN_WHEN_ARCHIVED.has(url.pathname)) return send(409, { error: `${resident.name} moved out on ${new Date(store[resident.id].archived.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}. Their file is read-only.` });
       return send(200, await handler(resident, body, url, me, res));
     }

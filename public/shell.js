@@ -1,6 +1,7 @@
 // App shell: icon rail, resident sidebar and phone tab bar. Which items show depends on the signed-in person's role.
 import { groupFor } from "/timeline.js";
 import { canSeePhotos } from "/photo.js";
+import { reqMark } from "/requestsview.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const initials = (n) => n.split(" ").map((p) => p[0]).join("").slice(0, 2);
@@ -58,6 +59,7 @@ const P = {
   staff: '<circle cx="9" cy="7" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 4a3 3 0 0 1 0 6M21 20c0-2.6-1.6-4.8-4-5.6"/>',
 };
 P.governance = P.verified;
+P.requests = P.letter;
 P.chats = '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>';
 export const icon = (name, size = 22) => `<svg class="ico" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name]}</svg>`;
 
@@ -79,6 +81,7 @@ const ITEMS = {
   staff: { label: "Staff", href: "#/staff" },
   add: { label: "Add", href: "#/add" },
   chats: { label: "Chats", href: "#/chats" },
+  requests: { label: "Record requests", href: "#/requests" },
 };
 // rail: laptop icons; tabs: phone bottom bar (up to 5 items, "add" is the raised button); start: where "#/" lands.
 // pages: the pages this role may open (docs/access-levels.md); any other shows "You don't have access to this".
@@ -87,16 +90,16 @@ const FILE_PAGES = ["residents", "property", "visit", "evidence", "journey", "ad
 const AUDIT_PAGES = ["audits", "audit", "supportlog", "dayaudit", "workers", "worker"];
 export const ROLES = {
   worker: { label: "Support worker", rail: ["home", "residents", "files", "digest", "chats"], tabs: ["home", "residents", "add", "chats", "files"], start: "#/today",
-    pages: [...FILE_PAGES, ...WRITE_PAGES, "files", "digest", "dayaudit", "workers", "worker"] },
-  manager: { label: "Team manager", rail: ["home", "residents", "files", "audits", "dashboard", "staff", "digest", "chats"], tabs: ["dashboard", "residents", "audits", "chats", "files"], start: "#/dashboard",
-    pages: [...FILE_PAGES, ...WRITE_PAGES, ...AUDIT_PAGES, "files", "dashboard", "staff", "digest", "ailog"] },
-  auditor: { label: "Internal auditor", rail: ["residents", "files", "audits", "dashboard", "digest", "chats"], tabs: ["audits", "residents", "files", "chats", "dashboard"], start: "#/audits",
-    pages: [...FILE_PAGES, ...AUDIT_PAGES, "files", "dashboard", "digest", "ailog", "accesslog"] },
+    pages: [...FILE_PAGES, ...WRITE_PAGES, "files", "digest", "dayaudit", "workers", "worker", "requests"] },
+  manager: { label: "Team manager", rail: ["home", "residents", "requests", "files", "audits", "dashboard", "staff", "digest", "chats"], tabs: ["dashboard", "residents", "audits", "chats", "files"], start: "#/dashboard",
+    pages: [...FILE_PAGES, ...WRITE_PAGES, ...AUDIT_PAGES, "files", "dashboard", "staff", "digest", "ailog", "requests"] },
+  auditor: { label: "Internal auditor", rail: ["residents", "requests", "files", "audits", "dashboard", "digest", "chats"], tabs: ["audits", "residents", "files", "chats", "dashboard"], start: "#/audits",
+    pages: [...FILE_PAGES, ...AUDIT_PAGES, "files", "dashboard", "digest", "ailog", "accesslog", "requests"] },
   agent: { label: "Managing agent", rail: ["residents", "dashboard", "digest", "chats"], tabs: ["dashboard", "residents", "chats", "digest"], start: "#/dashboard",
     pages: ["residents", "property", "dashboard", "digest", "workers"], files: false },
   rsl: { label: "RSL", rail: ["governance", "gvAgents", "gvProps", "gvTenants", "gvFlags", "gvRequests", "gvReports", "digest", "chats"], tabs: ["governance", "gvAgents", "gvTenants", "gvFlags", "chats"], start: "#/governance", pages: ["governance", "digest"], files: false },
-  admin: { label: "Admin", rail: ["home", "residents", "files", "audits", "dashboard", "staff", "digest", "chats"], tabs: ["home", "residents", "add", "chats", "dashboard"], start: "#/dashboard",
-    pages: [...FILE_PAGES, ...WRITE_PAGES, ...AUDIT_PAGES, "files", "dashboard", "staff", "digest", "ailog", "accesslog", "governance"] },
+  admin: { label: "Admin", rail: ["home", "residents", "requests", "files", "audits", "dashboard", "staff", "digest", "chats"], tabs: ["home", "residents", "add", "chats", "dashboard"], start: "#/dashboard",
+    pages: [...FILE_PAGES, ...WRITE_PAGES, ...AUDIT_PAGES, "files", "dashboard", "staff", "digest", "ailog", "accesslog", "governance", "requests"] },
 };
 // Settings (password, photo, theme) and Chats (members only, checked by the server) are open to everyone.
 export const canOpenPage = (role, page, id) => page === "settings" || page === "chats" || (!!ROLES[role]?.pages.includes(page) && !(page === "residents" && id && ROLES[role].files === false));
@@ -154,8 +157,8 @@ export function renderShell(residents, here, current, today) {
   const u = user(), role = ROLES[u.role] ?? ROLES.manager, c = counts(residents, today);
   const mine = u.role === "worker" ? counts(residents.filter((r) => r.worker === u.name), today) : c; // Today shows only a worker's own residents
   // Each badge counts exactly what the page it opens lists first: Today's two lists, the Residents "Needs attention" filter, RED audits.
-  const badge = { home: mine.today + mine.attention, residents: c.attention, audits: c.red, chats: chatUnread };
-  const says = { home: "to see today (due today or needing attention)", residents: "need attention", audits: "audited RED" };
+  const badge = { home: mine.today + mine.attention, residents: c.attention, audits: c.red, chats: chatUnread, requests: residents.filter((r) => r.requests?.some((q) => q.open)).length };
+  const says = { home: "to see today (due today or needing attention)", residents: "need attention", audits: "audited RED", requests: "with records requested, not yet submitted" };
   const href = (k) => (k === "residents" && badge.residents ? "#/residents?filter=attention" : ITEMS[k].href);
   const pip = (k) => (badge[k] ? `<b class="badge" aria-hidden="true">${badge[k] > 9 ? "9+" : badge[k]}</b>` : "");
   const tip = (k) => k === "chats" ? chatTip() : `${ITEMS[k].label}${badge[k] ? `: ${badge[k]} ${badge[k] === 1 ? "resident" : "residents"} ${badge[k] === 1 ? says[k].replace("need ", "needs ") : says[k]}` : ""}`;
@@ -189,7 +192,7 @@ function drawSide(residents, current, today) {
   for (const r of list) by[groupFor(r, today)].push(r);
   const row = (r) => `<a href="#/residents/${r.id}" class="side-row${r.id === current ? " on" : ""}"${r.id === current ? ' aria-current="page"' : ""}>
     ${avatar(r)}<span class="side-name"><b>${esc(r.name)}</b><span>${esc(r.room.split(",")[0])}</span></span>
-    ${r.audit ? `<span class="dot ${r.audit.rag}" title="Audit ${RAG_WORD[r.audit.rag]}"><span class="sr">Audit ${RAG_WORD[r.audit.rag]}</span></span>` : ""}</a>`;
+    ${reqMark(r, true)}${r.audit ? `<span class="dot ${r.audit.rag}" title="Audit ${RAG_WORD[r.audit.rag]}"><span class="sr">Audit ${RAG_WORD[r.audit.rag]}</span></span>` : ""}</a>`;
   side.innerHTML = `<div class="side-top"><label class="sr" for="side-q">Search residents</label><input id="side-q" type="search" placeholder="Search residents" value="${esc(sideQuery)}" autocomplete="off"></div>
     <div class="side-list">${["attention", "today", "week"].map((k) => `<details data-g="${k}"${sideOpen[k] || q ? " open" : ""}><summary><span>${GROUPS[k]}</span><span class="count">${by[k].length}</span></summary>${by[k].map(row).join("") || `<div class="side-empty">None</div>`}</details>`).join("")}</div>
     ${canAdd() ? `<a class="btn ghost side-add" href="#/add">${icon("add", 20)} Add resident</a>` : ""}`;
