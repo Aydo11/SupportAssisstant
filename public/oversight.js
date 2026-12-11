@@ -30,7 +30,7 @@ export function itemsFor(r, today) {
   const dateOf = (f) => (r.notes ?? []).find((n) => n.id === f.noteId)?.date ?? f.at?.slice(0, 10) ?? "";
   for (const same of Object.values(Object.groupBy(open, (f) => `${f.type}|${f.reason ?? f.text ?? ""}`))) {
     const f = same.at(-1), dates = [...new Set(same.map(dateOf))].sort();
-    add(f.type === "safeguarding" ? 0 : 2, f.type === "safeguarding" ? "Safeguarding flag" : "Compliance flag",
+    add(f.type === "safeguarding" ? 0 : 2, f.type !== "safeguarding" ? "Compliance flag" : f.rule === "Incident" ? "Incident flag" : "Safeguarding flag",
       `${f.reason ?? f.text ?? ""}${same.length > 1 ? ` (${same.length} times: ${dates.join(", ")})` : ""}`, `#/visit/${r.id}/${f.noteId}`);
   }
   const tasks = actionState(r).filter((a) => a.source === "audit");

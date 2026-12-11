@@ -22,6 +22,7 @@ import { deflateSync, crc32 } from "node:zlib";
 import { aiRoutes, NO_RESIDENT } from "./airoutes.js";
 import { checkSort } from "./sort.js";
 import { seedStaff, staffOp, assignOp, teamUnder, keyWorkerOf } from "./public/staff.js";
+import { TYPE_NAMES, typeInfo, SESSION_MODES, ENTRY_MODES, MISSED_MODES, DURATIONS, RMS_PROMPTS, modeOf, rmsDuration } from "./public/rmstypes.js";
 import { routeProblem, seer, shapeFor, NOT_YOURS, actionProblem, logOpen, orgOf, canPickUp, ROUTE_ROLES } from "./access.js";
 import { checkHandout } from "./handout.js";
 import { login, newSession, sessionFor, sessionCookie, endSessions, whoOf, gate, setAccount, changePassword, hashPassword } from "./auth.js";
@@ -84,7 +85,7 @@ const offList = (r) => !!r.worker && !store._staff.some((s) => s.name === r.work
 const tenantSigOf = (t, how) => {
   const image = typeof t?.image === "string" && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(t.image) && t.image.length < 300e3 ? t.image : "";
   const reason = String(t?.reason ?? "").trim().slice(0, 200), name = String(t?.name ?? "").trim().slice(0, 80);
-  if (!image && !reason && (how || "In person") === "In person") bad("Ask the resident to sign, or say why they did not.");
+  if (!image && !reason && modeOf(how) === "In Person") bad("Ask the resident to sign, or say why they did not.");
   return image ? { image, name, at: new Date().toISOString() } : reason ? { reason, at: new Date().toISOString() } : null;
 };
 const signed = (by, sess) => ({ startedAt: sess?.startedAt ?? new Date().toISOString(), signedAt: new Date().toISOString(), signedBy: String(by ?? "") });
@@ -148,12 +149,18 @@ const openSession = (s) => {
   if (!canWriteNote(s.session.startedAt)) bad(LATE);
   return s.session;
 };
+// Welfare Check: how they presented and the safeguarding check. The mode and length are for RMS.
+const WELFARE_MODES = ["By Phone", "In Person", "Text Message", "Video"];
 const welfareInput = (b) => {
   const how = String(b.how || ""), news = b.news === true || b.news === "yes", line = String(b.newsLine || "").trim().slice(0, 200), next = String(b.next || "");
-  if (!["Doing well", "OK", "Struggling", "Not well"].includes(how)) bad("Choose how the resident is.");
+  const mode = WELFARE_MODES.includes(b.mode) ? b.mode : "By Phone", mins = b.mins ? Number(b.mins) : 0, sgNote = String(b.safeguardingNote || "").trim().slice(0, 300);
+  if (!["Doing well", "OK", "Struggling", "Not well"].includes(how)) bad("Choose how the resident presented.");
+  if (!["none", "concern"].includes(b.safeguarding)) bad("Answer the safeguarding check: any concerns today?");
+  if (b.safeguarding === "concern" && !sgNote) bad("Say in one line what the safeguarding concern is.");
+  if (mins && !DURATIONS.includes(mins)) bad("Pick the length in 5-minute steps.");
   if (news && !line) bad("Add one line on what is new.");
   if (!isDate(next) || next < todayIso()) bad("Give the date of the next session (today or later).");
-  return { how, news, newsLine: news ? line : "", next };
+  return { how, news, newsLine: news ? line : "", next, mode, mins, safeguarding: b.safeguarding, safeguardingNote: b.safeguarding === "concern" ? sgNote : "" };
 };
 
 // Confirmed form uploads replace the risks and goals on file. The first set is kept as the starting point (state.baseline).
@@ -247,12 +254,22 @@ const withSteps = (details, steps) => {
   const d = String(details || "").replace(/^Next steps?[^\n]*\[NOT GIVEN\][^\n]*$/m, t ? `Next step: ${t}.` : "$&");
   return !t || steps.every((x) => d.includes(x.text)) ? d : `${d}\n\nNext step: ${t}.`;
 };
-const rmsFields = (i, sess, nextSteps, details, by) => ({
-  supportDate: ukDate(sess.date), supportType: "Session", mode: { "Phone call": "Phone", "Video call": "Video" }[i.how] ?? "Face to face",
-  duration: String(i.duration || "").split(" (")[0] || "[NOT GIVEN]", followUp: ukDate(nextSteps[0]?.due),
-  attachments: [...(i.proofNames || []), i.proof].filter(Boolean).join(", ") || "None", assignTo: [...new Set(nextSteps.map((x) => x.who))].join(", "), details: withSteps(details, nextSteps),
+// One RMS support-log row, in RMS's own words (rmstypes.js): the same for sessions, short-form entries, welfare checks and missed visits.
+const rmsRow = ({ date, type, mode, mins, followUp, attachments, assignTo, details, by }) => ({
+  supportDate: ukDate(date), supportType: type, mode, duration: rmsDuration(mins), followUp: ukDate(followUp), attachments: attachments || "None", assignTo: assignTo || String(by ?? ""), details,
   createdBy: String(by ?? ""), createdOn: `${ukDate(todayIso())} ${new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" })}`,
 });
+const sessionType = (t) => (typeInfo(t)?.form === "session" ? t : "Support");
+const sessionMode = (m) => (SESSION_MODES.includes(modeOf(m)) ? modeOf(m) : "In Person");
+const rmsFields = (i, sess, nextSteps, details, by) => rmsRow({ date: sess.date, type: sessionType(i.supportType), mode: sessionMode(i.how), mins: parseInt(i.duration, 10), followUp: nextSteps[0]?.due,
+  attachments: [...(i.proofNames || []), i.proof].filter(Boolean).join(", "), assignTo: [...new Set(nextSteps.map((x) => x.who))].join(", "), details: withSteps(details, nextSteps), by });
+// Safeguarding and Incident entries (and a welfare check with a concern) tell the manager straight away: an Urgent item on their oversight list.
+const tellManager = (r, noteId, type, what, by) => {
+  const manager = store._staff.find((x) => x.name === r.worker)?.manager || store._staff.find((x) => x.name === by)?.manager || "the team manager", at = new Date().toISOString();
+  (state(r.id).flags ??= []).push({ id: `f${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, noteId, source: "entry", type: "safeguarding", rule: type, text: "", reason: `${type} recorded by ${by}: ${what}`.slice(0, 300), by, at, status: "open", alert: manager });
+  return { name: manager, at };
+};
+const nextNoteId = (r) => `${r.id}-a${state(r.id).notes.length}`;
 
 // Analysis runs after the note is saved and is stored apart from it (never part of the signed record). It cannot fail the signing.
 const analyseNote = (r, noteId, proofNames = []) => {
@@ -319,10 +336,12 @@ const routes = {
   "GET /api/access-log": () => [...(store._accessLog ?? [])].reverse().slice(0, 500),
   // A visit that did not happen. Recorded by the worker, no AI.
   "POST /api/missed": (r, b, _, me) => {
-    const date = String(b.date || ""), worker = me.name, reason = String(b.reason || "").trim();
+    const date = String(b.date || ""), worker = me.name, reason = String(b.reason || "").trim(), mode = MISSED_MODES.includes(b.mode) ? b.mode : "No Access", type = sessionType(b.type);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > todayIso()) bad("Give the date of the missed visit (not in the future).");
     if (!worker || !reason) bad("Add your name and what happened.");
-    state(r.id).notes.push({ date, created: todayIso(), createdAt: new Date().toISOString(), worker, contact: "Missed", title: "Missed visit", text: `Missed visit: ${reason}`, ...signed(worker) });
+    const text = `Missed visit (${mode}): ${reason}`;
+    state(r.id).notes.push({ date, created: todayIso(), createdAt: new Date().toISOString(), worker, contact: mode, supportType: type, title: "Missed visit", text, ...signed(worker),
+      rms: rmsRow({ date, type, mode, details: text, by: worker }) });
     save();
     return { ok: true };
   },
@@ -574,13 +593,58 @@ const routes = {
     if (!by) bad("Add your name to sign.");
     const repeated = repeatedSentence(line, allNotes(r));
     if (repeated) bad(`This sentence is already in an earlier note: "${repeated}" Write what was different this time.`);
-    const today = todayIso();
-    state(r.id).notes.push({ date: today, created: today, createdAt: new Date().toISOString(), ...signed(by), worker: by, contact: "Phone call", title: "Welfare call", aiAssisted: true,
-      welfare: w, followUps: [], nextSteps: [{ text: "Next session", due: w.next, who: by }],
-      text: `Welfare call. ${line} Next step: next session ${w.next}, ${by}.` });
+    const today = todayIso(), noteId = nextNoteId(r);
+    const text = `Welfare check. ${line} Presented: ${w.how}. Safeguarding check: ${w.safeguarding === "concern" ? `concern raised: ${w.safeguardingNote}` : "no concerns today"}. Next step: next session ${w.next}, ${by}.`;
+    const managerTold = w.safeguarding === "concern" ? tellManager(r, noteId, "Welfare Check", w.safeguardingNote, by) : null;
+    state(r.id).notes.push({ date: today, created: today, createdAt: new Date().toISOString(), ...signed(by), worker: by, contact: w.mode, supportType: "Welfare Check", title: "Welfare check", aiAssisted: true,
+      welfare: w, followUps: [], nextSteps: [{ text: "Next session", due: w.next, who: by }], text, managerTold,
+      rms: rmsRow({ date: today, type: "Welfare Check", mode: w.mode, mins: w.mins, followUp: w.next, details: text, by }) });
     save();
-    analyseNote(r, `${r.id}-a${state(r.id).notes.length - 1}`);
-    return { ok: true };
+    analyseNote(r, noteId);
+    return { ok: true, managerTold };
+  },
+  // Short-form entries: every RMS support type that is not a session or a welfare check. Each type asks only for what it needs (rmstypes.js).
+  // Recorded by the worker, no AI. Safeguarding and Incident tell the manager at once; Warning and Eviction need the letter.
+  "POST /api/entry": (r, b, _, me) => {
+    const t = typeInfo(b.type), needs = new Set(t?.needs ?? []), str = (x, n = 300) => String(x ?? "").trim().slice(0, n);
+    if (!t || t.form) bad("Pick a support type.");
+    const date = String(b.date || ""), mode = String(b.mode || ""), mins = b.mins ? Number(b.mins) : 0, followUp = String(b.followUp || "");
+    if (!isDate(date) || date > todayIso()) bad("Give the date (not in the future).");
+    if (!ENTRY_MODES.includes(mode)) bad("Pick the mode.");
+    if (mins && !DURATIONS.includes(mins)) bad("Pick the length in 5-minute steps.");
+    if (followUp && (!isDate(followUp) || followUp < date)) bad("The follow-up date must be on or after the date.");
+    const f = { text: str(b.text, 2000), toldWho: str(b.toldWho, 120), toldWhen: String(b.toldWhen || ""), reference: str(b.reference, 80), condition: str(b.condition), repairs: str(b.repairs), reason: str(b.reason, 600), outcome: str(b.outcome, 600), proof: str(b.proof) };
+    const risks = (Array.isArray(b.risks) ? b.risks : []).map((x) => str(x)).filter((x) => r.risks.some((k) => k.name === x));
+    if (!f.text && !needs.has("condition")) bad("Say what happened.");
+    if (needs.has("toldWho") && !f.toldWho) bad("Say who you told.");
+    if (needs.has("toldWhen") && (!isDate(f.toldWhen) || f.toldWhen > todayIso())) bad("Give the date you told them (not in the future).");
+    if (needs.has("reference") && !f.reference) bad("Add the reference number (police, council or safeguarding).");
+    if (needs.has("risk") && !risks.length) bad("Tick the risk this is about.");
+    if (needs.has("outcome") && !f.outcome) bad("Say what came out of it.");
+    if (needs.has("condition") && !f.condition) bad("Say what condition the room is in.");
+    if (needs.has("repairs") && !f.repairs) bad('Say what repairs are needed, or "None".');
+    if (needs.has("reason") && !f.reason) bad("Give the reason.");
+    const letter = b.letter && typeof b.letter === "object" ? b.letter : null;
+    if (needs.has("letter")) {
+      if (!letter?.data) bad("Attach the letter.");
+      if (!["application/pdf", "image/png", "image/jpeg", "image/webp"].includes(letter.type)) bad("Attach the letter as a PDF, or a PNG, JPEG or WebP image.");
+      if (typeof letter.data !== "string" || letter.data.length * 0.75 > 10e6) bad("The letter is over 10 MB.");
+    }
+    const repeated = f.text && repeatedSentence(f.text, allNotes(r));
+    if (repeated) bad(`This sentence is already in an earlier note: "${repeated}" Write what was different this time.`);
+    const licence = t.licence ? (r.tenancy?.licenceSigned ? `Licence signed ${ukDate(r.tenancy.licenceSigned)}` : "No signed licence on file") : "";
+    const dot = (x) => (/[.!?]$/.test(x) ? x : `${x}.`);
+    const text = [`${t.name}.`, f.text && `What happened: ${f.text}`, f.condition && `Room condition: ${f.condition}`, f.repairs && `Repairs needed: ${f.repairs}`,
+      f.reason && `Reason: ${f.reason}`, licence, f.toldWho && `Told: ${f.toldWho} on ${ukDate(f.toldWhen)}`, f.reference && `Reference: ${f.reference}`,
+      risks.length && `Risk: ${risks.join(", ")}`, f.outcome && `What came out of it: ${f.outcome}`, f.proof && `Proof: ${f.proof}`, letter && `Letter: ${str(letter.name, 80)}`,
+      followUp && `Follow-up: ${ukDate(followUp)}, ${me.name}`].filter(Boolean).map(dot).join(" ");
+    const noteId = nextNoteId(r), managerTold = t.alert ? tellManager(r, noteId, t.name, f.text, me.name) : null;
+    state(r.id).notes.push({ date, created: todayIso(), createdAt: new Date().toISOString(), ...signed(me.name), worker: me.name, contact: mode, supportType: t.name, title: t.name,
+      text, risks, outcomeText: f.outcome, proof: f.proof, entry: { ...f, licence }, managerTold, followUps: [], nextSteps: followUp ? [{ text: `Follow up the ${t.name.toLowerCase()}`, due: followUp, who: me.name }] : [],
+      rms: rmsRow({ date, type: t.name, mode, mins, followUp, attachments: [letter && str(letter.name, 80), f.proof].filter(Boolean).join(", "), details: text, by: me.name }) });
+    if (letter) routes["POST /api/proofs"](r, { by: me.name, name: letter.name, type: letter.type, data: letter.data, noteId });
+    save();
+    return { ok: true, noteId, managerTold };
   },
   "POST /api/plan": async (r, b) => {
     const weeks = [4, 8, 12].includes(b.weeks) ? b.weeks : 12;
@@ -621,7 +685,9 @@ SAFEGUARDING CHECK: ${b.safeguarding === "concern" ? `CONCERN RAISED: ${line(b.s
 TIME ON EACH ACTIVITY: ${(b.timeOn || []).filter((t) => t.what).map((t) => `${line(t.what)}${+t.mins ? ` (${+t.mins} minutes)` : ""}`).join("; ") || "[NOT GIVEN]"}
 WHAT THE RESIDENT DID THEMSELVES: ${line(b.residentDid) || "[NOT GIVEN]"}
 BARRIERS: ${line(b.barriers) || "[NOT GIVEN]"}` : "";
-    const answers = (b.answers || []).map((a, i) => `Q${i + 1}: ${a.q}\nRESIDENT ANSWER (as typed): ${a.a}`).join("\n");
+    const prompts = RMS_PROMPTS.map(([k, q]) => [q, line(b.prompts?.[k])]).filter(([, a]) => a);
+    const answers = [`SUPPORT TYPE (RMS): ${sessionType(b.supportType)}. MODE (RMS): ${sessionMode(b.how)}.`, ...(b.answers || []).map((a, i) => `Q${i + 1}: ${a.q}\nRESIDENT ANSWER (as typed): ${a.a}`),
+      ...(prompts.length ? [`RMS PROMPTS (worker's answers, use them where they fit): ${prompts.map(([q, a]) => `${q}: ${a}`).join("; ")}`] : [])].join("\n");
     const input = `${context(r)}\n\nSESSION: ${b.duration || "[NOT GIVEN]"}, ${b.how || "in person"}. Worker: ${b.worker || r.worker}.${visit}\n${answers}\nWORKER SUMMARY:\n${String(b.summary || "").replace(/\s*\n\s*/g, " ")}\nSESSION DATE: ${sess.date}\nSTART: ${b.start || ""}\nNEXT PLANNED SESSION: ${nextSessionDate(allNotes(r).filter((n) => n.contact !== "Missed").map((n) => n.date), sess.date)}\nRISKS WORKED ON (risk assessment): ${(b.risks || []).map((n) => `${n} (risk score ${r.risks.find((k) => k.name === n)?.score ?? "[NOT GIVEN]"})`).join("; ") || "[NOT GIVEN]"}\nSUPPORT PLAN GOALS WORKED ON: ${(b.goals || []).join("; ") || "[NOT GIVEN]"}\nRESIDENT'S OWN WORDS (quote exactly): "${words}"\nFOLLOW-UP FROM LAST TIME: ${(b.followUps || []).map((f) => `${f.text}: ${f.status}${f.cameOf ? `, ${f.cameOf}` : ""}${f.reason ? ` (dropped: ${f.reason})` : ""}`).join("; ") || "none"}\nPROOF SAVED: ${[b.proof, ...(b.proofNames || [])].filter(Boolean).join("; ") || "none"}${b.outcome ? `\nWHAT CAME OUT OF IT (worker): ${String(b.outcome).replace(/\s*\n\s*/g, " ")}` : ""}${(b.actions || []).length ? `\nACTIONS: ${b.actions.map((a) => `${a.text} (${a.status})`).join("; ")}` : ""}${(b.nextSteps || []).length ? `\nAGREED NEXT STEPS: ${b.nextSteps.map((x) => `${x.text}${x.due ? ` by ${x.due}` : ""}${x.who ? `, ${x.who}` : ""}`).join("; ")}` : ""}`;
     const note = await ask("WRITE", input);
     if (b.safeguarding === "concern") { note.safeguardingFlag = true; note.safeguardingMessage ||= "A safeguarding concern was raised in this session. Follow the safeguarding procedure now and tell your manager or on-call."; }
@@ -693,7 +759,7 @@ BARRIERS: ${line(b.barriers) || "[NOT GIVEN]"}` : "";
     const noteId = `${r.id}-a${s.notes.length}`;
     for (const p of s.proofs ?? []) if (!p.noteId && files.includes(p.file)) p.noteId = noteId; // link proof taken during the session
     s.notes.push({
-      date: sess.date, created: today, createdAt: new Date().toISOString(), ...signed(b.signedBy, sess), worker: b.signedBy, contact: i.how || "In person", proof: i.proof || "", text, rag: s.draft.audit.rag, score: s.draft.audit.total, aiAssisted: true,
+      date: sess.date, created: today, createdAt: new Date().toISOString(), ...signed(b.signedBy, sess), worker: b.signedBy, contact: sessionMode(i.how), supportType: sessionType(i.supportType), proof: i.proof || "", text, rag: s.draft.audit.rag, score: s.draft.audit.total, aiAssisted: true,
       title: str(i.title) || str(i.outcome).slice(0, 70), start: str(i.start), end: str(i.end), location: str(i.location), interpreter: str(i.interpreter), goal: str(i.goal),
       outcomeStatus: i.outcomeStatus === "In progress" ? "In progress" : "Outcome achieved", outcomeText: str(i.outcome),
       actions: (Array.isArray(i.actions) ? i.actions : []).filter((a) => str(a.text)).map((a) => ({ text: str(a.text), status: ["done", "pending", "failed"].includes(a.status) ? a.status : "done", who: str(a.who) || b.signedBy, when: today })),

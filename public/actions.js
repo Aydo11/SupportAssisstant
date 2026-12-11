@@ -60,17 +60,17 @@ export function wireMap(root, r) {
 }
 
 // ---------- Sessions: grouped by month, easy to scan; gaps in contact stand out ----------
-const TYPE_ICON = { "Face to face": "person", Phone: "phone", Video: "video", Missed: "close" };
-const OUT_PILL = { "Outcome achieved": "GREEN", "In progress": "soft", "Talk only": "AMBER", Missed: "RED" };
+const TYPE_ICON = { "Face to face": "person", Phone: "phone", Video: "video", Other: "info", Missed: "close" };
+const OUT_PILL = { "Outcome achieved": "GREEN", "In progress": "soft", "Talk only": "AMBER", Logged: "soft", Missed: "RED" };
 const month = (d) => new Date(d).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
 const row = (r, s) => s.gap
   ? `<div class="gap-row${s.open ? " open" : ""}" role="note">${icon("warn", 20)}<span><b>No contact for ${s.gap} days</b><span class="muted"> · ${esc(short(s.from))} to ${esc(short(s.to))}${s.open ? " · still open" : ""}</span></span></div>`
   : `<div class="sess-item" data-sid="${esc(s.id)}"><a class="sess-row" href="#/visit/${r.id}/${s.id}">
     <span class="sr-date"><b>${new Date(s.date).getDate()}</b><span>${new Date(s.date).toLocaleDateString("en-GB", { weekday: "short" })}</span></span>
     <span class="sr-type" title="${esc(s.type)}">${icon(TYPE_ICON[s.type] ?? "person", 20)}<span class="sr">${esc(s.type)}</span></span>
-    <span class="sr-main"><b>${esc(s.title)}</b><span class="muted">${esc(s.type)} · ${esc(s.worker)}${s.risk ? ` · ${esc(s.risk)}` : ""}</span></span>
+    <span class="sr-main"><b>${esc(s.title)}</b><span class="muted">${esc(s.supportType)} · ${esc(s.mode)} · ${esc(s.worker)}${s.risk ? ` · ${esc(s.risk)}` : ""}</span></span>
     <span class="sr-tags">${s.lateEntry ? `<span class="pill AMBER">Late entry</span>` : s.late ? `<span class="pill AMBER">${writtenLabel(s.writtenAfter)}</span>` : ""}${s.lateEntries.length ? `<span class="pill soft">Late entry</span>` : ""}${s.worker && s.worker !== r.worker ? `<span class="pill soft">Session by ${esc(s.worker)}</span>` : ""}
-      ${s.type === "Missed" ? "" : s.hasProof ? `<span class="sr-proof ok" title="Proof on file">${icon("clip", 18)}<span class="sr">Proof on file</span></span>` : `<span class="sr-proof" title="No proof yet">${icon("clip", 18)}<span class="sr">No proof yet</span></span>`}
+      ${s.kind === "housing" ? `<span class="pill AMBER">Housing management</span>` : ""}${s.kind !== "support" ? "" : s.hasProof ? `<span class="sr-proof ok" title="Proof on file">${icon("clip", 18)}<span class="sr">Proof on file</span></span>` : `<span class="sr-proof" title="No proof yet">${icon("clip", 18)}<span class="sr">No proof yet</span></span>`}
       <span class="pill ${OUT_PILL[s.outcome]}">${esc(s.outcome)}</span></span></a>
     <details class="row-menu"><summary aria-label="More for the session on ${esc(short(s.date))}">${icon("more", 20)}</summary><div class="menu">${EXP_BUTTONS}</div></details><div class="sum-slot"></div></div>`;
 export function sessionList(r, rows) {

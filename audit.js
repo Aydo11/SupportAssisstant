@@ -3,6 +3,7 @@ import { sessions } from "./public/timeline.js";
 import { quarters, addMonths } from "./public/plan.js";
 import { formLabel } from "./public/formtypes.js";
 import { planOverdue, recycledOutcomes } from "./public/timeline.js";
+import { classify } from "./public/rmstypes.js";
 
 // Every threshold in one place.
 export const SETTINGS = {
@@ -23,6 +24,9 @@ export const SETTINGS = {
   shortWords: 20,
   riskJump: 3,
   contactWeeks: 12,
+  welfareShare: 0.5, // a log where more than half the entries are Welfare Checks
+  welfareMin: 4, // only judged once there are this many entries
+  followUpDays: 7, // a Safeguarding or Incident entry needs another entry within this many days
   promptChars: 300000,
 };
 
@@ -34,6 +38,7 @@ export const RULES = {
   noRA: ["High", "riskAssessed"], undatedRA: ["High", "riskAssessed"], lateRA: ["High", "riskAssessed"], reviewOverdue: ["High", "riskAssessed"], notRedone: ["High", "riskAssessed"],
   blankScores: ["High", "riskAssessed"], late: ["High", "honestRecords"], batch: ["High", "honestRecords"], noInPerson: ["High", "supportDelivered"],
   disclosure: ["High", "riskAssessed"], future: ["High", "honestRecords"], noPlan: ["High", "riskAssessed"], oldPlan: ["High", "riskAssessed"], recycled: ["High", "outcomeBased"],
+  noSupport: ["High", "supportDelivered"], noFollowUp7: ["High", "riskAssessed"], mostlyWelfare: ["Medium", "supportDelivered"],
   sharedLogin: ["Medium", "honestRecords"], manyWriters: ["Medium", "personCentred"], noWorker: ["Medium", "supportDelivered"],
   outOfOrder: ["Medium", "honestRecords"], noAuthor: ["Medium", "honestRecords"], oneLiner: ["Medium", "personCentred"],
   short: ["Medium", "outcomeBased"], tenancy: ["Medium", "honestRecords"], riskJump: ["Medium", "riskAssessed"], idInProofs: ["Medium", "honestRecords"],
@@ -45,7 +50,7 @@ const ORDER = { Critical: 0, High: 1, Medium: 2 };
 const RA = ["noRA", "undatedRA", "lateRA", "notRedone", "reviewOverdue", "blankScores", "noPlan", "oldPlan", "riskJump"];
 const DOC_SOURCE = {
   assessmentAfterRequest: "Uploaded risk assessments", noRecords: "Session notes (none in that period)", noInPerson: "Session notes: contact type of each one in that period",
-  manyWriters: "Author of each note", noWorker: "Resident profile" };
+  manyWriters: "Author of each note", noWorker: "Resident profile", noSupport: "Support type of each entry, week by week", mostlyWelfare: "Support type of each entry" };
 
 const DAY = 864e5;
 const iso = (t) => new Date(t).toISOString().slice(0, 10);
@@ -98,7 +103,8 @@ export function checkFile(r, notes, others, opts = {}) {
   const add = (code, title, detail, n, re, severity, date) =>
     findings.push({ code, severity: severity ?? RULES[code][0], area: RULES[code][1], title, detail, quote: n ? quote(n.text, re) : "", source: n ? source(n) : RA.includes(code) ? raLabel : DOC_SOURCE[code] ?? "", noteId: n?.id ?? "", date: date ?? n?.date ?? "" });
   const byWritten = [...notes].sort((a, b) => (a.createdAt ?? wrote(a)).localeCompare(b.createdAt ?? wrote(b)));
-  const real = notes.filter((n) => !/miss/i.test(n.contact ?? ""));
+  const kinds = new Map(notes.map((n) => [n, classify(n)]));
+  const real = notes.filter((n) => kinds.get(n).kind !== "missed"), support = notes.filter((n) => kinds.get(n).kind === "support");
 
   // ---- Critical ----
   for (const n of notes) {
@@ -170,6 +176,16 @@ export function checkFile(r, notes, others, opts = {}) {
   for (const g of recycledOutcomes(notes))
     add("recycled", "Likely copied or recycled outcome", `"${g.text}" is marked "Outcome achieved" ${g.dates.length} times: ${g.dates.map(fmt).join(", ")}.`, notes.find((n) => n.id === g.noteId) ?? null);
 
+  // Weeks with entries, but only ones that are not support (welfare checks, room checks, paperwork): no support delivered.
+  const onlyLogged = weeksOf([claimFrom, r.moveIn].sort()[1], claimTo).filter((w) => notes.some((n) => n.date >= w.from && n.date <= w.to) && !support.some((n) => n.date >= w.from && n.date <= w.to));
+  if (onlyLogged.length) add("noSupport", `${s(onlyLogged.length, "week")} with no support delivered`, `Only welfare checks, room checks or other entries that are not support in the week${onlyLogged.length > 1 ? "s" : ""} of ${onlyLogged.map((w) => fmt(w.from)).join(", ")}.`, null, null, undefined, onlyLogged[0].from);
+  for (const n of notes.filter((n) => ["Safeguarding", "Incident"].includes(kinds.get(n).supportType) && plus(n.date, C.followUpDays) <= today)) {
+    const end = plus(n.date, C.followUpDays), t = kinds.get(n).supportType;
+    // A welfare check or room check is not a follow-up; a support or housing entry is.
+    if (!notes.some((x) => x !== n && x.date > n.date && x.date <= end && ["support", "housing"].includes(kinds.get(x).kind)))
+      add("noFollowUp7", `${t} with no follow-up in ${C.followUpDays} days`, `The ${t.toLowerCase()} entry for ${fmt(n.date)} has no follow-up entry by ${fmt(end)}.`, n);
+  }
+
   // ---- Medium ----
   const writers = [...new Set(notes.map((n) => n.worker).filter(Boolean))];
   for (const w of writers.filter((w) => SHARED.test(w))) add("sharedLogin", "Shared login used to write notes", `Notes are signed "${w}", which looks like a shared login, so the author cannot be known.`, notes.find((n) => n.worker === w));
@@ -184,7 +200,10 @@ export function checkFile(r, notes, others, opts = {}) {
   // A repeat already reported as copied is not reported again as a one-liner.
   for (const group of Object.values(same)) if (group.length >= C.oneLinerRepeats && !group.slice(1).every((n) => copiedDates.has(n.id || n.date)))
     add("oneLiner", `Same one-liner ${group.length} times`, `The same wording is used for ${group.map((n) => fmt(n.date)).join(", ")}.`, group[0]);
-  const short = real.filter((n) => words(n.text).length < C.shortWords);
+  const welfare = real.filter((n) => kinds.get(n).supportType === "Welfare Check");
+  if (real.length >= C.welfareMin && welfare.length / real.length > C.welfareShare)
+    add("mostlyWelfare", "Log is mostly welfare checks", `${welfare.length} of ${real.length} entries are Welfare Checks, which do not count as support.`, null);
+  const short = support.filter((n) => words(n.text).length < C.shortWords); // logged entries need no write-up
   if (short.length) add("short", `${s(short.length, "note")} under ${C.shortWords} words`, `Short notes on ${short.map((n) => fmt(n.date)).join(", ")}.`, short[0]);
   const hb = r.hbClaim ?? {}, t = r.tenancy ?? {};
   const mism = [
@@ -209,19 +228,24 @@ export function checkFile(r, notes, others, opts = {}) {
     today, requestDate: req, claimFrom, claimTo: opts.claimTo || today,
     findings, rating: { Critical: "MAJOR", High: "HIGH", Medium: "MEDIUM" }[worst] ?? "OK",
     autoRed: [...new Set(findings.filter((f) => f.severity === "Critical").map((f) => f.title))],
-    gaps: weekGaps(r, notes, today), risks, contact: contactRecord(r, list, today),
+    gaps: weekGaps(r, support, today), risks, contact: contactRecord(r, list, today),
   };
 }
 
-// Every finished week since move-in should have a note.
+// Finished weeks (7 days each) from a start date, up to today.
+function weeksOf(from, today) {
+  const out = [];
+  for (let t = Date.parse(from); t + 6 * DAY < Date.parse(today); t += 7 * DAY) out.push({ from: iso(t), to: iso(t + 6 * DAY) });
+  return out;
+}
+// Every finished week since move-in should have support (notes: the support entries only).
 function weekGaps(r, notes, today) {
-  const gaps = [], now = Date.parse(today);
-  for (let t = Date.parse(r.moveIn); t + 6 * DAY < now; t += 7 * DAY) {
-    const end = t + 6 * DAY;
-    if (notes.some((n) => Date.parse(n.date) >= t && Date.parse(n.date) <= end)) continue;
+  const gaps = [];
+  for (const w of weeksOf(r.moveIn, today)) {
+    if (notes.some((n) => n.date >= w.from && n.date <= w.to)) continue;
     const last = gaps.at(-1);
-    if (last && Date.parse(last.to) + DAY === t) { last.to = iso(end); last.weeks++; }
-    else gaps.push({ from: iso(t), to: iso(end), weeks: 1 });
+    if (last && plus(last.to, 1) === w.from) { last.to = w.to; last.weeks++; }
+    else gaps.push({ ...w, weeks: 1 });
   }
   return gaps;
 }

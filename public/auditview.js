@@ -139,7 +139,7 @@ export async function audit(id, h) {
     <div class="grid">${[["Contacts", c.total], ["Face to face", c.faceToFace], ["Longest gap", `${c.longestGap.days} days`], ["Written the same day", `${c.sameDay} of ${c.notes}`]].map(([k, v]) => `<div class="box"><div class="label">${k}</div><div class="big">${esc(v)}</div></div>`).join("")}</div>
     ${c.longestGap.days ? `<div class="muted">Longest gap: ${esc(nice(c.longestGap.from))} to ${esc(nice(c.longestGap.to))}.</div>` : ""}
     <div class="label">Sessions each week, last ${c.weeks.length} weeks</div>${bars}
-    <div class="label">Weeks with no note since move-in</div>${list(a.gaps, (g) => `<div>${esc(nice(g.from))} to ${esc(nice(g.to))} (${g.weeks} week${g.weeks > 1 ? "s" : ""})</div>`)}</div>
+    <div class="label">Weeks with no support delivered since move-in</div>${list(a.gaps, (g) => `<div>${esc(nice(g.from))} to ${esc(nice(g.to))} (${g.weeks} week${g.weeks > 1 ? "s" : ""})</div>`)}</div>
 
   <div class="card"><h2>3-monthly review</h2>
     <table class="tbl"><tr><th>Quarter</th><th>Records</th><th>Summary</th><th>Results</th><th>RAG</th></tr>${c.quarters.map((q) => { const x = quarterAi(q); return `<tr><td><b>Q${q.q}</b><br><span class="muted">${esc(nice(q.start))} to ${esc(nice(q.end))}</span></td>

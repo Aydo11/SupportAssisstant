@@ -2,6 +2,7 @@
 // Shared by the browser and the tests. Pure functions: give them a resident (with notes and proofs) and today's date.
 
 import { quarters } from "./plan.js";
+import { classify, MISSED_MODES } from "./rmstypes.js";
 
 const DAY = 864e5;
 // When a note counts as on time. Same calendar day = on the day; within lateEntryHours = allowed but labelled "Written 1 day after";
@@ -12,10 +13,10 @@ export const TIMING = SESSION_RULES; // same object; the name the daily audit al
 // "Thu 26 Nov": how dates read in tables and alerts.
 export const shortDate = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).replace(",", "");
 const days = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / DAY);
-export const OUTCOMES = ["Outcome achieved", "In progress", "Talk only", "Missed"];
-export const TYPES = ["Face to face", "Phone", "Video", "Missed"];
-
-const typeOf = (c = "") => (/miss/i.test(c) ? "Missed" : /phone|call/i.test(c) && !/video/i.test(c) ? "Phone" : /video/i.test(c) ? "Video" : "Face to face");
+export const OUTCOMES = ["Outcome achieved", "In progress", "Talk only", "Logged", "Missed"];
+// Contact groups for the counts (meetings, calls, missed), worked out from the RMS mode (rmstypes.js).
+export const TYPES = ["Face to face", "Phone", "Video", "Other", "Missed"];
+const typeOf = (mode) => (MISSED_MODES.includes(mode) ? "Missed" : mode === "In Person" ? "Face to face" : mode === "Video" ? "Video" : ["By Phone", "Text Message"].includes(mode) ? "Phone" : "Other");
 const key = (name) => name.split(" ")[0].toLowerCase();
 // shortcut: older notes are linked to a risk by the risk's first word in the text, like the audit; new sessions store it.
 // The note's opening line ("Need: ...") is checked before the rest of the text.
@@ -28,14 +29,14 @@ const riskFor = (r, n) => {
 
 export function sessions(r) {
   return r.notes.map((n) => {
-    const type = typeOf(n.contact);
+    const rms = classify(n), type = typeOf(rms.mode);
     const proofs = r.proofs.filter((p) => p.noteId === n.id || (!p.noteId && p.date === n.date));
     const hasProof = proofs.length > 0 || !!n.proof || /saved in proofs/i.test(n.text);
-    // A claimed outcome without proof is talk only, whatever was ticked.
-    const outcome = type === "Missed" ? "Missed" : !hasProof ? "Talk only" : n.outcomeStatus === "In progress" ? "In progress" : "Outcome achieved";
+    // A claimed outcome without proof is talk only, whatever was ticked. Entries that are not support need no outcome.
+    const outcome = type === "Missed" ? "Missed" : rms.kind !== "support" ? "Logged" : !hasProof ? "Talk only" : n.outcomeStatus === "In progress" ? "In progress" : "Outcome achieved";
     const actions = n.actions ?? [];
     return {
-      ...n, type, proofs, hasProof, outcome, actions,
+      ...n, ...rms, type, proofs, hasProof, outcome, actions,
       risk: riskFor(r, n), risks: n.risks ?? [riskFor(r, n)].filter(Boolean), goals: n.goals ?? [], followUps: n.followUps,
       writtenAfter: n.created ? days(n.date, n.created.slice(0, 10)) : 0,
       title: n.title || n.text.replace(/^Need:\s*/i, "").split(/[.!?]/)[0].slice(0, 70).replace(/^./, (c) => c.toUpperCase()),
@@ -74,7 +75,7 @@ export function timeline(r, today) {
 export function filterRows(rows, f) {
   return rows.filter((s) => s.gap ? !(f.risk || f.worker || f.outcome || f.noProof) && (!f.from || s.to >= f.from) && (!f.to || s.from <= f.to)
     : (!f.risk || s.risk === f.risk) && (!f.worker || s.worker === f.worker) && (!f.outcome || s.outcome === f.outcome)
-      && (!f.noProof || (!s.hasProof && s.type !== "Missed")) && (!f.from || s.date >= f.from) && (!f.to || s.date <= f.to));
+      && (!f.noProof || (!s.hasProof && s.kind === "support")) && (!f.from || s.date >= f.from) && (!f.to || s.date <= f.to));
 }
 
 // Open items carry forward until a later session marks them done or dropped (with a reason).
@@ -173,7 +174,7 @@ export function alerts(r, today) {
   for (const x of openItems(r)) if (x.due && x.due < today) out.push({ kind: "Action overdue", text: `${x.text} (due ${shortDate(x.due)})` });
   for (const s of list) {
     const madeAt = s.createdAt ?? `${s.created ?? s.date}T12:00:00Z`;
-    if (s.type !== "Missed" && !s.hasProof && Date.parse(`${today}T23:59:59Z`) - Date.parse(madeAt) > 2 * DAY && days(s.date, today) <= 30)
+    if (s.kind === "support" && !s.hasProof && Date.parse(`${today}T23:59:59Z`) - Date.parse(madeAt) > 2 * DAY && days(s.date, today) <= 30)
       out.push({ kind: "Proof missing", text: `${shortDate(s.date)}: ${s.title}`, noteId: s.id });
   }
   for (let m = 3; ; m += 3) {
@@ -185,7 +186,7 @@ export function alerts(r, today) {
   for (const k of r.risks.filter((k) => planOverdue(k, today))) out.push({ kind: "Risk plan out of date", risk: k.name, text: `${k.name}: plan dated ${withYear(k.plan)}, over 12 months old. Review it with ${r.name.split(" ")[0]}.` });
   for (const g of recycledOutcomes(r.notes ?? [])) out.push({ kind: "Likely copied or recycled outcome", text: `"${g.text}" marked achieved ${g.dates.length} times: ${g.dates.map(withYear).join(", ")}`, noteId: g.noteId });
   // A risk scored 5+ needs a session on it at least every 2 weeks.
-  const recent = list.filter((s) => s.type !== "Missed" && days(s.date, today) < 14);
+  const recent = list.filter((s) => s.kind === "support" && days(s.date, today) < 14);
   if (days(r.moveIn, today) >= 14) for (const k of r.risks.filter((k) => k.score >= 5 && !recent.some((s) => s.risks.includes(k.name))))
     out.push({ kind: "Risk not worked on", risk: k.name, text: `${k.name} (${k.score}/10): no session on it for 2+ weeks` });
   return out;

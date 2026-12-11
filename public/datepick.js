@@ -25,7 +25,7 @@ export function timeField({ id, label, value = "", chips = [], now }) {
   return shell(id, label, `${chip(now, `Now ${now}`, value === now, " data-now")}${chips.map((c) => chip(c.time, c.label, c.time === value)).join("")}
     <span class="dp-hm">${sel("h", hours)}<b>:</b>${sel("m", mins)}</span>`, value);
 }
-export function lengthField({ id, label, value = "", options = [15, 30, 45, 60, 90] }) {
+export function lengthField({ id, label, value = "", options = [10, 15, 20, 30, 45, 60, 75, 90] }) {
   cfgs.set(id, { kind: "length" });
   return shell(id, label, options.map((m) => chip(String(m), `${m} min`, String(m) === String(value))).join(""), value);
 }

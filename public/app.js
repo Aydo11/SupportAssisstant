@@ -32,6 +32,7 @@ import { intakePage } from "/intake.js";
 import { formLabel, codeFor, typeName, typeOf, useFormSets, formSets, READ_TYPES } from "/formtypes.js";
 import { formCodesCard } from "/formsettings.js";
 import { pickDraft, ago, lateText, hasTyping } from "/drafts.js";
+import { SUPPORT_TYPES, typeInfo, SESSION_MODES, ENTRY_MODES, MISSED_MODES, DURATIONS, RMS_PROMPTS, KINDS, modeOf } from "/rmstypes.js";
 const app = document.getElementById("app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const initials = (n) => n.split(" ").map((p) => p[0]).join("");
@@ -378,7 +379,7 @@ function formsWire(r) {
 
 // ---------- Profile ----------
 // ---------- Sessions timeline ----------
-const OUT_PILL = { "Outcome achieved": "GREEN", "In progress": "soft", "Talk only": "AMBER", Missed: "RED" };
+const OUT_PILL = { "Outcome achieved": "GREEN", "In progress": "soft", "Talk only": "AMBER", Logged: "soft", Missed: "RED" };
 const outPill = (o) => `<span class="pill ${OUT_PILL[o]}">${esc(o)}</span>`;
 const at = (iso) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 const sessFilter = {};
@@ -397,6 +398,7 @@ function sessionsPanel(r) {
   const sel = (id, label, opts) => `<div><label for="${id}">${label}</label><select id="${id}"><option value="">All</option>${opts.map((o) => `<option>${esc(o)}</option>`).join("")}</select></div>`;
   return `<div class="row between"><h2>Sessions</h2><div class="row">${exportMenuHtml()}${canAdd() ? `<button class="btn ghost sm" id="miss-open">Record missed visit</button>` : ""}<a class="btn ghost sm" href="#/evidence/${r.id}">Evidence pack</a></div></div>
   <form class="card" id="miss" hidden><div class="grid"><div>${dateField({ id: "m-date", label: "Date", value: isoToday(), chips: dayChips(), rule: notFuture, marks: calMarks(r) })}</div><div><label for="m-who">Your name</label><input id="m-who" value="${esc(r.worker)}"></div></div>
+    <div role="group" aria-labelledby="m-mode-l"><div class="label" id="m-mode-l">Mode (as in RMS)</div><div class="choices">${choice("m-mode", "No Access", "No Access: could not get in", true)}${choice("m-mode", "Absent", "Absent: not there")}</div></div>
     <label for="m-why">What happened</label><input id="m-why" placeholder="e.g. Not in; left a card and texted"><button class="btn">Save missed visit</button></form>
   ${alertCard(r)}
   ${r.cancelled?.length ? `<details class="card"><summary>Cancelled sessions (${r.cancelled.length})</summary>${r.cancelled.map((c) => `<div>${esc(nice(c.date))}: started by ${esc(c.worker)}, cancelled by ${esc(c.by)}. Reason: ${esc(c.reason)}</div>`).join("")}</details>` : ""}
@@ -425,7 +427,7 @@ function sessionsWire(r) {
   if (location.hash.endsWith("?miss")) $("#miss-open")?.click(); // from the quick tools
   $("#miss").onsubmit = async (e) => {
     e.preventDefault();
-    try { await api("/api/missed", { id: r.id, date: $("#m-date").value, worker: $("#m-who").value, reason: $("#m-why").value }); toast("Saved"); person(r.id, "sessions"); } catch (err) { fail(err); }
+    try { await api("/api/missed", { id: r.id, date: $("#m-date").value, worker: $("#m-who").value, reason: $("#m-why").value, mode: app.querySelector("[name=m-mode]:checked")?.value }); toast("Saved"); person(r.id, "sessions"); } catch (err) { fail(err); }
   };
   draw();
 }
@@ -476,11 +478,12 @@ async function visit(id, noteId) {
   const statusPill = { done: "GREEN", pending: "soft", failed: "RED" };
   app.innerHTML = `<div class="row between wrap"><a class="back" href="#/residents/${id}/sessions">${icon("back", 20)} ${esc(r.name)}: sessions</a>${r.archived ? "" : `<a class="btn ghost sm" href="#/visit/${id}/${noteId}#amend">${esc(EDIT_LABEL)}</a>`}</div>
   <div class="card"><div class="row between"><div><div class="label">${esc(nice(s.date))}${s.start ? ` · ${esc(s.start)}–${esc(s.end)}` : ""}</div><h1>${esc(s.title)}</h1></div>${outPill(s.outcome)}</div>
-    <dl class="dl"><dt>Type</dt><dd>${esc(s.type)}</dd><dt>Worker</dt><dd>${esc(s.worker)}</dd>${s.location ? `<dt>Location</dt><dd>${esc(s.location)}</dd>` : ""}${s.interpreter ? `<dt>Interpreter</dt><dd>${esc(s.interpreter)}</dd>` : ""}
-      <dt>Risks (${esc(codeOr("risk", r))})</dt><dd>${s.risks.length ? s.risks.map((n) => { const x = r.risks.find((y) => y.name === n); return `${esc(n)}${x ? ` · now ${x.score}/10 ${batt(x.score)}` : ""}`; }).join("<br>") : "Not linked"}</dd>
+    <dl class="dl"><dt>Support type</dt><dd>${esc(s.supportType)} <span class="pill ${s.kind === "housing" ? "AMBER" : "soft"}">${esc(KINDS[s.kind])}</span></dd><dt>Mode</dt><dd>${esc(s.mode)}</dd><dt>Worker</dt><dd>${esc(s.worker)}</dd>${s.location ? `<dt>Location</dt><dd>${esc(s.location)}</dd>` : ""}${s.interpreter ? `<dt>Interpreter</dt><dd>${esc(s.interpreter)}</dd>` : ""}
+      ${s.kind !== "support" && !s.risks.length ? "" : `<dt>Risks (${esc(codeOr("risk", r))})</dt><dd>${s.risks.length ? s.risks.map((n) => { const x = r.risks.find((y) => y.name === n); return `${esc(n)}${x ? ` · now ${x.score}/10 ${batt(x.score)}` : ""}`; }).join("<br>") : "Not linked"}</dd>`}
       ${s.goals.length ? `<dt>Plan goals</dt><dd>${s.goals.map(esc).join("<br>")}</dd>` : ""}${stop ? `<dt>Roadmap stop</dt><dd>Week ${stop.week}: ${esc(stop.title)}</dd>` : ""}</dl></div>
+  ${s.managerTold ? `<div class="card warn"><b>Manager told:</b> ${esc(s.managerTold.name)}, ${esc(at(s.managerTold.at))}. It is on their list as Urgent.</div>` : ""}
   ${s.followUps?.length ? `<div class="card"><h2>Followed up from last time</h2>${s.followUps.map((f) => `<div class="row between"><span>${esc(f.text)} <span class="muted">· agreed ${esc(nice(f.from))}</span>${f.cameOf ? `<br>${esc(f.cameOf)}` : ""}${f.reason ? `<br><span class="muted">Dropped because: ${esc(f.reason)}</span>` : ""}</span><span class="pill ${{ done: "GREEN", dropped: "AMBER" }[f.status] ?? "soft"}">${{ done: "Done", partly: "Partly: carried forward", no: "Not done: carried forward", dropped: "Dropped" }[f.status] ?? "Carried forward"}</span></div>`).join("")}</div>` : ""}
-  ${s.outcome !== "Missed" ? `<div class="card"><h2>Outcome</h2><div>${s.outcomeText ? esc(s.outcomeText) : `<span class="muted">Not recorded separately: see what happened below.</span>`}</div></div>` : ""}
+  ${s.kind === "support" ? `<div class="card"><h2>Outcome</h2><div>${s.outcomeText ? esc(s.outcomeText) : `<span class="muted">Not recorded separately: see what happened below.</span>`}</div></div>` : ""}
   <div class="card"><h2>What happened</h2><div class="note-text">${esc(s.text)}</div>${s.aiAssisted ? `<div class="muted">AI-assisted, signed by ${esc(s.worker)}.</div>` : ""}</div>
   ${s.actions.length ? `<div class="card"><h2>Actions</h2>${s.actions.map((a) => `<div class="row between"><span>${esc(a.text)} <span class="muted">· ${esc(a.who)}, ${esc(nice(a.when))}</span></span><span class="pill ${statusPill[a.status]}">${esc(a.status)}</span></div>`).join("")}${s.proofMissing ? `<div class="warn-text"><b>Proof missing:</b> actions are marked done but no proof is attached.</div>` : ""}</div>` : ""}
   ${s.words.length ? `<div class="card"><h2>${esc(first(r))}'s own words</h2>${s.words.map((w) => `<blockquote>${esc(w)}</blockquote>`).join("")}</div>` : ""}
@@ -616,7 +619,7 @@ async function person(id, tab) {
   const gone = !!r.archived, live = !gone && canAdd();
   app.classList.toggle("is-archived", gone);
   const meta = `${r.audit ? rag(r.audit.rag, ` ${r.audit.total}/20`) : `<span class="pill soft">Not audited</span>`}<span class="muted">${esc(r.room.split(",")[0])}</span>${gone ? `<span class="pill soft">Archived</span>` : ""}<div class="stay-line">${esc(gone ? `Stayed ${stayLength(r.moveIn, r.archived.date).replace(" in", "")} · moved out ${nice(r.archived.date)}` : stayLine(r, isoToday()))}</div>`;
-  app.innerHTML = `${headHtml(r, meta, `${live ? `<a class="btn ghost" href="#/welfare/${id}">Welfare call</a>` : ""}${!gone && isManager() ? `<button class="btn ghost" id="arch-open">Archive</button>` : ""}`)}
+  app.innerHTML = `${headHtml(r, meta, `${live ? `<a class="btn ghost" href="#/record/${id}">Record contact</a>` : ""}${!gone && isManager() ? `<button class="btn ghost" id="arch-open">Archive</button>` : ""}`)}
   ${archiveCard(r)}${gone ? "" : `<div id="arch-form"></div>${draftCard(r)}${staleCard(r)}`}
   ${r.roadmap ? mapHtml(r, `<details class="card progress-more"><summary>Plan and progress details</summary>${planGaps(r)}${journeyScale(r)}${progress(r)}
       ${live ? `<div class="row between"><div class="muted">At a review, or when this plan no longer fits, start the next one. This plan is kept as a completed chapter.</div>${btn(`#/roadmap/${id}?new=1`, "Start a new plan", true)}</div>` : ""}</details>`)
@@ -687,7 +690,7 @@ const followCard = (r) => {
 // Handover: everything another worker needs to pick up, in under a minute. Each point links to the note it comes from.
 // A few lines on the last session, so whoever visits knows what to pick up. From the signed note and its AI review; nothing new is written.
 function lastTimeCard(r, p) {
-  const last = sessions(r).filter((s) => s.type !== "Missed").at(-1);
+  const last = sessions(r).filter((s) => s.kind === "support").at(-1);
   if (!last) return `<div class="card"><h2>Last time</h2><div class="muted">No sessions yet: this is the first visit.</div></div>`;
   const a = r.analyses?.[last.id]?.result, moved = (a?.worked ?? []).filter((w) => w.moved !== "unclear");
   return `<div class="card last-time"><div class="row between"><h2>Last time in brief</h2><a class="muted" href="#/visit/${r.id}/${last.id}">${esc(nice(last.date))}, ${esc(last.worker)}</a></div>
@@ -702,7 +705,7 @@ function lastTimeCard(r, p) {
     ${a ? `<div class="muted">From the AI review of the signed note: check this.</div>` : ""}</div>`;
 }
 function handoverCard(r, p) {
-  const today = isoToday(), last = sessions(r).filter((s) => s.type !== "Missed").at(-1), a = last && r.analyses?.[last.id]?.result;
+  const today = isoToday(), last = sessions(r).filter((s) => s.kind === "support").at(-1), a = last && r.analyses?.[last.id]?.result;
   const stop = r.roadmap && stopsFor(r).find((x) => x.from <= today && today <= x.to), top = [...r.risks].sort((x, y) => y.score - x.score).slice(0, 3);
   const src = (noteId) => (noteId ? ` <a class="muted" href="#/visit/${r.id}/${noteId}">see note</a>` : "");
   const watch = [...(r.flags ?? []).filter((f) => f.status === "open" && f.type === "safeguarding").map((f) => ({ text: `Safeguarding: ${f.reason}`, noteId: f.noteId !== "draft" && f.noteId })),
@@ -950,7 +953,8 @@ async function session(id, step = "q") {
     ${lengthField({ id: "len", label: "Length", value: defLen })}<input type="hidden" id="end">
     <div class="when-words" id="when-words" aria-live="polite"></div></div>
   <div class="card"><h2>Where and who</h2>
-    <div role="group" aria-labelledby="t-how"><div class="label" id="t-how">Contact</div><div class="choices">${["In person", "Phone call", "Video call"].map((x, i) => choice("how", x, x, !i)).join("")}</div></div>
+    <div role="group" aria-labelledby="t-stype"><div class="label" id="t-stype">Support type (as in RMS)</div><div class="choices">${SUPPORT_TYPES.filter((t) => t.form === "session").map((t) => choice("stype", t.name, t.name, t.name === (sessionStorage.getItem(`rmsType:${id}`) || "Support"))).join("")}</div></div>
+    <div role="group" aria-labelledby="t-how"><div class="label" id="t-how">Mode (as in RMS)</div><div class="choices">${SESSION_MODES.map((x, i) => choice("how", x, x, !i)).join("")}</div></div>
     <label for="loc">Where</label>${tapChips("loc", ["Resident's room", "Office", "Out in the community", "By phone"])}<input id="loc" placeholder="e.g. resident's room" value="${esc(lastLoc)}">
     <label for="present">Who was there</label><input id="present" value="${esc(`${first} and ${user().name || r.worker}`)}">
     <label for="interp">Interpreter (name, if used)</label><input id="interp"></div>
@@ -963,6 +967,8 @@ async function session(id, step = "q") {
   <div class="card" role="group" aria-labelledby="t-sg"><h2 id="t-sg">Safeguarding check</h2>${term("Safeguarding", "What counts?")}<div class="muted">Any concerns today, for ${esc(first)} or anyone else?</div>
     <div class="choices">${choice("sg", "none", "No concerns today")}${choice("sg", "concern", "Yes, I have a concern")}</div>
     <div id="sg-more" hidden><label for="sgnote">What is the concern? (one line)</label><input id="sgnote"><div class="alert">Follow the safeguarding procedure now and tell your manager or on-call. In an emergency call 999.</div></div></div>
+  <details class="card"><summary>RMS prompts (optional)</summary><div class="muted">The questions RMS asks. Answer any that came up; leave the rest blank.</div>
+    ${RMS_PROMPTS.map(([k, q]) => `<label for="rp-${k}">${esc(q)}</label><input id="rp-${k}">`).join("")}</details>
   </div></details>
   <details class="sec" data-sec="did"><summary><span class="sec-t">What you did</span><span class="sec-s" data-s="did"></span></summary><div class="sec-body">
   <div class="card" role="group" aria-labelledby="t-risk"><div class="label" id="t-risk">Risks worked on</div> ${term("risk", `What is ${codeOr("risk", r)}?`)}<div class="choices">${r.risks.map((k) => tick("risk", k.name, k === mainRisk)).join("")}</div>
@@ -1078,7 +1084,7 @@ async function session(id, step = "q") {
     const len = +v("#len") || 0;
     const followUps = carried.map((x, i) => ({ text: x.text, from: x.from, status: saved[`fu-s${i}`] || "open", cameOf: saved[`fu-c${i}`] || "", reason: saved[`fu-s${i}`] === "dropped" ? saved[`fu-r${i}`] || "" : "" }));
     const nextSteps = [0, 1, 2].map((i) => ({ text: v(`#n${i}`), due: v(`#d${i}`), who: v(`#w${i}`) })).filter((x) => x.text || x.who);
-    return { id, answers: p.questions.map((q, i) => ({ q: q.text, a: v(`#q${i}`) })), words: v("#words"), summary: v("#sum"), how: ticked("how")[0] || "In person", duration: len ? `${len} minutes${v("#start") ? ` (${v("#start")} to ${v("#end")})` : ""}` : "", date: v("#sdate"), worker: v("#who"),
+    return { id, answers: p.questions.map((q, i) => ({ q: q.text, a: v(`#q${i}`) })), words: v("#words"), summary: v("#sum"), how: ticked("how")[0] || "In Person", supportType: ticked("stype")[0] || "Support", prompts: Object.fromEntries(RMS_PROMPTS.map(([k]) => [k, v(`#rp-${k}`)])), duration: len ? `${len} minutes${v("#start") ? ` (${v("#start")} to ${v("#end")})` : ""}` : "", date: v("#sdate"), worker: v("#who"),
       proof: v("#proof"), proofFiles: (saved.proofFiles ?? []).map((f) => f.file), proofNames: (saved.proofFiles ?? []).map((f) => f.name),
       title: v("#title"), risks: ticked("risk"), goals: ticked("goal"), goal: ticked("risk")[0] || "", start: v("#start"), end: v("#end"), location: v("#loc"), interpreter: v("#interp"), present: v("#present"), presented: ticked("presented"), presentedNote: v("#pnote"), home: v("#home"),
       safeguarding: ticked("sg")[0] || "", safeguardingNote: v("#sgnote"), residentDid: v("#rdid"), barriers: v("#barriers"),
@@ -1198,7 +1204,7 @@ async function check(id, step = "note") {
   ${ADVICE}
   <h2 class="sign-h">Sign</h2>
   <div class="card"><div class="label">Summary for the CRM</div><div class="muted">This is what will be copied into the CRM. Check it too.</div><div class="crm-text">${esc(note.crmSummary || "No summary.")}</div></div>
-  <div class="card"><h3>${esc(first(r))}'s signature</h3><div class="muted">Read the summary to ${esc(first(r))}, then ask them to sign with a finger or the mouse.${d.input.how && d.input.how !== "In person" ? " Not needed for a phone or video session." : ""}</div>
+  <div class="card"><h3>${esc(first(r))}'s signature</h3><div class="muted">Read the summary to ${esc(first(r))}, then ask them to sign with a finger or the mouse.${d.input.how && modeOf(d.input.how) !== "In Person" ? " Not needed for a phone or video session." : ""}</div>
     <canvas id="sig" class="sig-pad" width="600" height="180" aria-label="Signature box: draw a signature here"></canvas>
     <div class="row"><button type="button" class="btn ghost sm" id="sig-clear">Clear</button><input id="sig-name" aria-label="Name of the person signing" placeholder="Name (if not ${esc(r.name)})"></div>
     <details><summary>${esc(first(r))} did not sign</summary><label for="sig-why">Why not?</label><input id="sig-why" placeholder="e.g. Did not want to sign today"></details></div>
@@ -1284,12 +1290,12 @@ async function todayPage() {
   const team = [...residents.filter((r) => !mine.includes(r)), ...(u.role === "worker" ? await api("/api/pickup") : [])];
   const list = (g) => mine.filter((r) => groupFor(r, today) === g);
   const card = (r) => {
-    const d = sinceContact(r, today), last = sessions(r).filter((s) => s.type !== "Missed").at(-1);
+    const d = sinceContact(r, today), last = sessions(r).filter((s) => s.kind === "support").at(-1);
     const focus = r.prep?.mainFocus ?? openItems(r)[0]?.text ?? [...r.risks].sort((a, b) => b.score - a.score)[0]?.name ?? "First visit";
     return `<div class="card today-card"><div class="row">${avatar(r, "md")}<div><h2><a href="#/residents/${r.id}">${esc(r.name)}</a></h2><div class="muted">${esc(r.room.split(",")[0])} · ${d === null ? "Never seen" : d === 0 ? "Seen today" : `Last seen ${d} day${d > 1 ? "s" : ""} ago`}</div></div></div>
       <div><span class="label">Focus</span> ${esc(focus)}</div>
       ${last && last.worker !== r.worker ? `<div><a class="pill soft" href="#/visit/${r.id}/${last.id}">Session by ${esc(last.worker)} on ${esc(nice(last.date))}</a></div>` : ""}
-      <div class="cta-inline">${btn(`#/welfare/${r.id}`, "Welfare call", true)}${r.prep ? btn(`#/session/${r.id}`, "Start session") : r.roadmap ? btn(`#/prep/${r.id}`, "Get ready") : btn(`#/roadmap/${r.id}`, "Build plan")}</div></div>`;
+      <div class="cta-inline">${btn(`#/record/${r.id}`, "Record contact", true)}${r.prep ? btn(`#/session/${r.id}`, "Start session") : r.roadmap ? btn(`#/prep/${r.id}`, "Get ready") : btn(`#/roadmap/${r.id}`, "Build plan")}</div></div>`;
   };
   const due = list("today"), late = list("attention");
   const open = residents.filter((r) => r.session && (u.role !== "worker" || (r.session.worker || r.worker) === u.name)); // unfinished sessions: their draft is waiting
@@ -1367,26 +1373,91 @@ async function auditsPage() {
   ${list.map((r) => `<tr><td><a href="#/residents/${r.id}/audit">${esc(r.name)}</a></td><td>${esc(workerLabel(r))}</td><td>${r.audit ? `${rag(r.audit.rag, ` ${r.audit.total}/20`)}${auditReason(r.audit) ? `<div class="muted">${esc(auditReason(r.audit))}</div>` : ""}` : `<span class="pill soft">Not audited</span>`}</td><td>${r.audit ? esc(nice(r.audit.today)) : "–"}</td><td><a href="#/audit/${r.id}">${r.audit ? "Open" : "Run audit"}</a></td></tr>`).join("")}</table></div></div>`;
 }
 
-// ---------- Welfare call: three taps, one short personal line, checked against earlier notes ----------
+// ---------- Record contact: pick the RMS support type first, then only that type's form ----------
+async function record(id) {
+  const r = find(id);
+  if (!r) return (location.hash = "#/");
+  const href = (t) => (t.form === "session" ? (r.prep ? `#/session/${id}/write` : `#/prep/${id}`) : t.form === "welfare" ? `#/welfare/${id}` : `#/log/${id}/${encodeURIComponent(t.name)}`);
+  const group = (kind, hint) => `<section class="card"><h2>${KINDS[kind]}</h2><div class="muted">${hint}</div><div class="type-grid">${SUPPORT_TYPES.filter((t) => t.kind === kind)
+    .map((t) => `<a class="type-btn" href="${href(t)}" data-type="${esc(t.name)}"><b>${esc(t.name)}</b><span>${esc(t.what)}</span></a>`).join("")}</div></section>`;
+  app.innerHTML = `${back(r)}<h1>Record contact with ${esc(first(r))}</h1><div class="muted">Pick what it was. The names match RMS, so Copy for RMS pastes straight in.</div>
+    ${group("support", "Counts as support for the audit and BCC. Needs the risk, what came out of it, and proof.")}
+    ${group("logged", "A short form. This is not support, so it does not fill a gap in support.")}
+    ${group("housing", "Kept apart from support and shown to managers.")}
+    <div class="card"><b>The visit did not happen?</b> <a href="#/residents/${id}/sessions">Record a missed visit</a> (No Access or Absent) on the Sessions tab.</div>`;
+  app.querySelectorAll("[data-type]").forEach((a) => (a.onclick = () => sessionStorage.setItem(`rmsType:${id}`, a.dataset.type))); // the session write-up starts on this type
+}
+
+// Short form for one support type: only what that type needs (rmstypes.js). No AI.
+async function logEntry(id, typeName = "") {
+  const r = find(id), t = typeInfo(decodeURIComponent(typeName));
+  if (!r) return (location.hash = "#/");
+  if (!t || t.form) return (location.hash = `#/record/${id}`);
+  const need = (k) => (t.needs ?? []).includes(k), lic = r.tenancy?.licenceSigned;
+  const text = (k, label, hint = "", rows = 3) => `<label for="le-${k}">${label}</label>${hint ? `<div class="muted">${hint}</div>` : ""}<textarea id="le-${k}" rows="${rows}"></textarea>`;
+  app.innerHTML = `${back(r)}<h1>${esc(t.name)}</h1><div class="muted">${esc(t.what)} <span class="pill ${t.kind === "housing" ? "AMBER" : "soft"}">${esc(KINDS[t.kind])}</span></div>
+  <form id="le" class="stack" novalidate>
+    <div class="card"><h2>When and how</h2>${dateField({ id: "le-date", label: "Date", value: isoToday(), chips: dayChips(), rule: notFuture, marks: calMarks(r) })}
+      <div role="group" aria-labelledby="le-mode-l"><div class="label" id="le-mode-l">Mode (as in RMS)</div><div class="choices">${ENTRY_MODES.map((m) => choice("le-mode", m, m, m === (t.name === "Correspondence" ? "By Post" : "In Person"))).join("")}</div></div>
+      <label for="le-len">Length</label><select id="le-len"><option value="">Not set</option>${DURATIONS.map((m) => `<option value="${m}">${m} minutes</option>`).join("")}</select></div>
+    <div class="card">
+      ${need("condition") ? `<label for="le-condition">Condition of the room</label>${tapChips("le-condition", ["Clean and tidy", "Needs a clean", "Damage seen", "Not safe"])}<input id="le-condition">
+        <label for="le-repairs">Repairs needed</label>${tapChips("le-repairs", ["None", "Reported to maintenance"])}<input id="le-repairs" placeholder="e.g. Window latch broken, reported">
+        ${text("text", "Anything else (optional)")}` : text("text", "What happened", need("toldWho") ? "The facts: what, where, when, who was involved." : "")}
+      ${need("reason") ? text("reason", "Reason", `Why the ${t.name.toLowerCase()} was given.`) : ""}
+      ${t.licence ? `<div class="muted">Licence: ${lic ? `signed ${esc(nice(lic))}` : "<b>no signed licence on file</b>"}. <a href="#/residents/${id}/files">Open the files</a>.</div>` : ""}
+      ${need("letter") ? `<label for="le-letter">The letter (PDF or photo)</label><input type="file" id="le-letter" accept="application/pdf,image/*">` : ""}
+      ${need("toldWho") ? `<label for="le-who">Who you told</label><input id="le-who" placeholder="e.g. Sam Patel (manager), police">${dateField({ id: "le-when", label: "When you told them", value: isoToday(), chips: dayChips(), rule: notFuture })}
+        <label for="le-ref">Reference number</label><input id="le-ref" placeholder="Police, council or safeguarding reference">` : ""}
+      ${need("risk") ? `<div role="group" aria-labelledby="le-risk-l"><div class="label" id="le-risk-l">Risk this is about (${esc(codeOr("risk", r))})</div><div class="choices">${r.risks.map((k) => tick("le-risk", k.name, /safeguard/i.test(k.name))).join("")}</div></div>` : ""}
+      ${need("outcome") ? text("outcome", "What came out of it", "Something you can check: a referral made, a strategy meeting booked.") : ""}
+      ${t.kind === "support" ? `<label for="le-proof">Proof (what and where)</label><input id="le-proof" placeholder="e.g. referral email in Proofs">` : ""}
+      ${dateField({ id: "le-fu", label: `Follow-up date${t.alert ? " (within 7 days)" : " (optional)"}`, chips: stepChips(r, isoToday()), other: "Pick a date…", rule: notPast, marks: calMarks(r) })}</div>
+    ${t.alert ? `<div class="alert">Saving this tells your manager straight away. In an emergency call 999.</div>` : ""}
+    <div class="cta"><button class="btn">Save ${esc(t.name.toLowerCase())}</button></div></form>`;
+  wirePickers(app);
+  const $ = (q) => app.querySelector(q), v = (q) => $(q)?.value.trim() ?? "";
+  app.querySelectorAll("[data-chip]").forEach((b) => (b.onclick = () => { const el = $(`#${b.dataset.for}`); el.value = el.value.trim() ? `${el.value.trim()}; ${b.dataset.chip}` : b.dataset.chip; el.focus(); }));
+  $("#le").onsubmit = async (e) => {
+    e.preventDefault();
+    const f = $("#le-letter")?.files[0];
+    try {
+      const out = await api("/api/entry", { id, type: t.name, date: v("#le-date"), mode: app.querySelector("[name=le-mode]:checked")?.value, mins: v("#le-len"), followUp: v("#le-fu"), text: v("#le-text"),
+        condition: v("#le-condition"), repairs: v("#le-repairs"), reason: v("#le-reason"), toldWho: v("#le-who"), toldWhen: v("#le-when"), reference: v("#le-ref"), outcome: v("#le-outcome"), proof: v("#le-proof"),
+        risks: [...app.querySelectorAll("[name=le-risk]:checked")].map((x) => x.value), letter: f ? { name: f.name, type: f.type, data: await readFile(f) } : null });
+      await load();
+      toast(out.managerTold ? `Saved. ${out.managerTold.name} has been told.` : "Saved");
+      location.hash = `#/visit/${id}/${out.noteId}`;
+    } catch (err) { alertInline(err.message); }
+  };
+}
+
+// ---------- Welfare check: how they presented, the safeguarding check, one short personal line, checked against earlier notes ----------
 const HOW = ["Doing well", "OK", "Struggling", "Not well"];
 async function welfare(id) {
   const r = find(id);
   if (!r) return (location.hash = "#/");
   const agreed = openItems(r).filter((x) => x.due >= isoToday()).sort((a, b) => a.due.localeCompare(b.due))[0];
-  app.innerHTML = `${back(r)}<h1>Welfare call</h1><div class="muted">Three answers. The assistant writes one short line from them; you check it and sign.</div>
+  app.innerHTML = `${back(r)}<h1>Welfare Check</h1><div class="muted">A quick check ${esc(first(r))} is safe and well. Logged, but not support. The assistant writes one short line; you check it and sign.</div>
   <form id="wf" class="stack" novalidate>
-    <div class="card" role="group" aria-labelledby="wf1"><div class="label" id="wf1">1. How is ${esc(first(r))}?</div><div class="choices">${HOW.map((x) => choice("how", x, x)).join("")}</div></div>
+    <div class="card" role="group" aria-labelledby="wf-m"><div class="label" id="wf-m">Mode (as in RMS)</div><div class="choices">${["By Phone", "In Person", "Text Message", "Video"].map((x, i) => choice("mode", x, x, !i)).join("")}</div>
+      <label for="w-len">Length</label><select id="w-len"><option value="">Not set</option>${DURATIONS.slice(0, 6).map((m) => `<option value="${m}">${m} minutes</option>`).join("")}</select></div>
+    <div class="card" role="group" aria-labelledby="wf1"><div class="label" id="wf1">1. How did ${esc(first(r))} present?</div><div class="choices">${HOW.map((x) => choice("how", x, x)).join("")}</div></div>
+    <div class="card" role="group" aria-labelledby="wf-sg"><div class="label" id="wf-sg">Safeguarding check: any concerns today?</div><div class="choices">${choice("sg", "none", "No concerns today")}${choice("sg", "concern", "Yes, I have a concern")}</div>
+      <div id="wf-sgmore" hidden><label for="w-sg">What is the concern? (one line)</label><input id="w-sg" maxlength="300"><div class="alert">Saving tells your manager straight away. Follow the safeguarding procedure now. In an emergency call 999.</div></div></div>
     <div class="card" role="group" aria-labelledby="wf2"><div class="label" id="wf2">2. Anything new?</div><div class="choices">${choice("news", "no", "No", true)}${choice("news", "yes", "Yes")}</div>
       <div id="wf-line" hidden><label for="w-line">One line: what is new</label><input id="w-line" maxlength="200"></div></div>
     <div class="card"><label for="w-next" class="label">3. Next session confirmed for</label><div class="muted"><b class="warn-text">Suggested date — confirm</b> ${agreed ? `from the next step "${esc(agreed.text)}"` : "their usual day"}. Change it if you agreed another day.</div>${dateField({ id: "w-next", label: "Date", value: agreed?.due ?? nextFor(r), chips: stepChips(r, isoToday()), other: "Pick a date…", rule: notPast, marks: calMarks(r) })}</div>
     <div class="cta"><button class="btn">Write the line</button></div></form><div id="wf-out"></div>`;
   const $ = (q) => app.querySelector(q), val = (n) => app.querySelector(`[name=${n}]:checked`)?.value;
   wirePickers(app);
-  const ans = () => ({ id, how: val("how"), news: val("news"), newsLine: $("#w-line").value, next: $("#w-next").value });
+  const ans = () => ({ id, how: val("how"), news: val("news"), newsLine: $("#w-line").value, next: $("#w-next").value, mode: val("mode"), mins: $("#w-len").value, safeguarding: val("sg"), safeguardingNote: $("#w-sg").value });
   app.querySelectorAll("[name=news]").forEach((x) => (x.onchange = () => ($("#wf-line").hidden = val("news") !== "yes")));
+  app.querySelectorAll("[name=sg]").forEach((x) => (x.onchange = () => ($("#wf-sgmore").hidden = val("sg") !== "concern")));
   $("#wf").onsubmit = async (e) => {
     e.preventDefault();
-    if (!val("how")) return alertInline(`Choose how ${first(r)} is.`);
+    if (!val("how")) return alertInline(`Choose how ${first(r)} presented.`);
+    if (!val("sg")) return alertInline("Answer the safeguarding check.");
     try {
       const { line, repeated } = await api("/api/welfare/draft", ans());
       $("#wf-out").innerHTML = `<div class="card"><h2>Check the line</h2>${repeated ? `<div class="warn-text"><b>Same as an earlier note:</b> "${esc(repeated)}". Change the wording before you sign.</div>` : ""}
@@ -1395,7 +1466,7 @@ async function welfare(id) {
         <label for="w-by">Your name</label><input id="w-by" value="${esc(user().name)}"><div class="cta"><button class="btn" id="w-sign">Sign and save</button></div></div>`;
       $("#w-text").focus();
       $("#w-sign").onclick = async () => {
-        try { await api("/api/welfare", { ...ans(), line: $("#w-text").value, signedBy: $("#w-by").value }); location.hash = `#/residents/${id}/sessions`; } catch (err) { alertInline(err.message); }
+        try { const out = await api("/api/welfare", { ...ans(), line: $("#w-text").value, signedBy: $("#w-by").value }); if (out.managerTold) toast(`Saved. ${out.managerTold.name} has been told.`); location.hash = `#/residents/${id}/sessions`; } catch (err) { alertInline(err.message); }
       };
     } catch (err) { alertInline(err.message); }
   };
@@ -1416,10 +1487,10 @@ function reminders() {
 }
 
 // ---------- Router: the URL always matches the screen ----------
-const AREA = { governance: "governance", staff: "staff", today: "home", residents: "residents", property: "residents", add: "add", files: "files", audits: "audits", audit: "audits", supportlog: "audits", dayaudit: "audits", workers: "audits", worker: "audits", dashboard: "dashboard", digest: "digest", ailog: "dashboard", accesslog: "dashboard", settings: "settings", visit: "residents", evidence: "residents", welfare: "residents", advice: "residents", journey: "residents", roadmap: "residents", prep: "flow", session: "flow", check: "flow" };
+const AREA = { governance: "governance", staff: "staff", today: "home", residents: "residents", property: "residents", add: "add", files: "files", audits: "audits", audit: "audits", supportlog: "audits", dayaudit: "audits", workers: "audits", worker: "audits", dashboard: "dashboard", digest: "digest", ailog: "dashboard", accesslog: "dashboard", settings: "settings", visit: "residents", evidence: "residents", welfare: "residents", record: "residents", log: "residents", advice: "residents", journey: "residents", roadmap: "residents", prep: "flow", session: "flow", check: "flow" };
 let lastPath = null;
 // Pages whose id is a tenant: opening one is recorded in the access log on the server.
-const FILE_OPENS = ["residents", "visit", "evidence", "journey", "roadmap", "prep", "session", "check", "audit", "welfare", "supportlog"];
+const FILE_OPENS = ["residents", "visit", "evidence", "journey", "roadmap", "prep", "session", "check", "audit", "welfare", "record", "log", "supportlog"];
 // A page this role does not use, or a file the server refused: a plain message instead of a broken page.
 function noAccess(why = "") {
   const role = ROLES[user().role];
@@ -1469,6 +1540,8 @@ async function route() {
     else if (page === "audit") await audit(id);
     else if (page === "visit") await visit(id, tab);
     else if (page === "welfare") await welfare(id);
+    else if (page === "record") await record(id);
+    else if (page === "log") await logEntry(id, tab);
     else if (page === "advice") app.innerHTML = `<h1>Advice</h1>${ADVICE.replace("<details", "<details open")}`;
     else if (page === "evidence") await evidence(id);
     else if (page === "digest") await digestPage(app);
@@ -1476,7 +1549,7 @@ async function route() {
     else if (page === "accesslog") await accessLogPage(app);
     else if (page === "governance") await governancePage({ app, api, user, toast }, id, tab);
     else await dashboard();
-    if (AREA[page] !== "flow" && page !== "welfare") reminders();
+    if (AREA[page] !== "flow" && !["welfare", "record", "log"].includes(page)) reminders();
   } catch (e) { if (e.status === 403) noAccess(e.message); else fail(e); }
   if (sameFile) window.scrollTo(0, keepY);
   else if (!rawTab?.includes("#")) window.scrollTo(0, 0);

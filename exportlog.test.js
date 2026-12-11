@@ -32,7 +32,8 @@ test("sessionsCsv: RMS column order, round-trips through the support-log reader"
   assert.equal(rows.length, 3);
   const row = rows[2];
   assert.equal(row[0], "02/11/2026 10:00");
-  assert.equal(row[3], "60 mins");
+  assert.deepEqual(row.slice(1, 4), ["Support", "In Person", "60"]); // RMS words and whole minutes, as Copy for RMS
+  assert.deepEqual(rows[1].slice(1, 3), ["Support", "By Phone"]); // an old "Phone" contact, mapped on read
   assert.equal(row[4], "09/11/2026");
   assert.equal(row[5], "rent, receipt.pdf (SHA-256 abc123)");
   assert.match(row[9], /Rent plan agreed,\nline two/);

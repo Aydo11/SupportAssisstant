@@ -821,3 +821,9 @@ a.pl-main:hover>span:not(.pill):not(.muted){text-decoration:underline}
 @media(max-width:700px){.cal-cell{min-height:52px;align-items:center}.cal-ev,.cal-more{display:none}.cal-n{align-self:center}
   .cal-c{display:block;font-weight:650;font-size:12px;color:var(--brand-text)}.qt{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
   .qt-btn{flex-direction:row;align-items:center;justify-content:flex-start;min-height:60px;padding:8px 10px;font-size:14px;line-height:1.2}.qt-btn .ico{flex:none}}
+
+/* Record contact: big support-type buttons, one line each on what it is for */
+.type-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;margin-top:10px}
+.type-btn{display:flex;flex-direction:column;gap:4px;padding:14px 16px;min-height:64px;border:1px solid var(--line-strong);border-radius:12px;background:var(--card);color:var(--ink);text-decoration:none}
+.type-btn b{font-size:1.1rem}.type-btn span{color:var(--muted);font-size:.92rem}
+.type-btn:hover,.type-btn:focus-visible{border-color:var(--brand);background:var(--brand-soft)}
