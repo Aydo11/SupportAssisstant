@@ -107,6 +107,7 @@ test("lists: filters by agent, property, RAG, never audited and search", () => {
   assert.ok(listOf(g, "tenants", { rag: "RED", all: 1 }).rows.every((t) => t.rag === "RED"));
   assert.equal(listOf(g, "tenants", { audited: "no" }).total, 24);
   assert.equal(listOf(g, "tenants", { q: "t-11" }).rows.map((t) => t.ref).sort().join(), "T-11,T-110,T-111,T-112,T-113,T-114,T-115,T-116,T-117,T-118,T-119");
+  assert.equal(listOf(g, "tenants", { q: "scheme 1" }).total, 120, "search finds the provider too");
   assert.equal(listOf(g, "agents", {}).total, 3);
   assert.equal(listOf(g, "properties", { agent: "Agent 0" }).total, 4);
   assert.equal(listOf(g, "tenants", { rag: "nonsense" }).total, 120, "an unknown filter value is ignored");

@@ -219,7 +219,7 @@ export function listOf(g, kind, p = {}) {
   const f = flatOf(g), q = String(p.q ?? "").trim().toLowerCase();
   let rows = kind === "agents" ? g.agents.map(({ properties, rows: _, ...a }) => ({ ...a, properties: properties.length })) : kind === "properties" ? f.props : f.tenants;
   const ragOf = (x) => (kind === "tenants" ? x.rag ?? (x.score == null ? "none" : null) : x.avgRag ?? "none");
-  rows = rows.filter((x) => (!q || [x.name, x.agent, x.property, x.ref, x.initials].some((v) => String(v ?? "").toLowerCase().includes(q)))
+  rows = rows.filter((x) => (!q || [x.name, x.agent, x.property, x.ref, x.initials, x.provider, ...(x.providers ?? [])].some((v) => String(v ?? "").toLowerCase().includes(q)))
     && (!p.agent || (kind === "agents" ? x.name : x.agent) === p.agent)
     && (!p.property || (kind === "tenants" ? x.propertyId : x.id) === p.property)
     && (!p.provider || (kind === "agents" ? x.providers?.includes(p.provider) : x.provider === p.provider))
