@@ -26,40 +26,58 @@
   .tab{display:flex;align-items:center;gap:6px;background:#dee1e6;border-radius:8px 8px 0 0;padding:6px 10px;font:12px Inter;color:#1f2328;width:160px}
   .dark .tab{background:#202124;color:#e8eaed}
   .files img{height:40px}
-  .dark .files img+img{filter:brightness(0) invert(1)}
+  .dark .mono svg{filter:brightness(0) invert(1)}
   .px16{image-rendering:pixelated;width:64px;height:64px}
   .rec{background:#fff;border-radius:14px;padding:18px 22px;box-shadow:0 1px 3px #0002}
 </style>
 </head>
 <body><div class="wrap">
 <h1>Pathway logo options</h1>
-<p>Three original marks. Each shows a large lockup, the app header, the sign-in card, the left rail and tab-bar size, and browser-tab icons (16px drawn at 4x so you can see the pixels), on light and dark.</p>
-<div id="opts"></div>
+<p>Round 2 (D, E, F) first, then the logo in use now (A), then the rest of round 1. Each shows a large lockup, the app header, the sign-in card, the left rail and tab-bar size, and browser-tab icons (16px drawn at 4x so you can see the pixels), on light and dark.</p>
 <div class="rec" id="rec"></div>
+<div id="opts"></div>
+<h2 style="margin:8px 0 12px">Round 2 palette</h2>
+<div class="row" id="pal" style="margin-bottom:28px"></div>
 </div>
-<script>
+<script type="module">
 const OPTS = [
-  ["a", "A · Journey", "A winding path, like the resident's journey map, that rises to a lit doorway: moving in, moving on."],
-  ["b", "B · Stepping stones", "Six stones laid out as a P: progress one step at a time. The last stone is amber."],
-  ["c", "C · Open door", "A house outline whose amber door opens onto a path leading out: home, and the way forward."],
+  ["b", "B · Stepping stones (original)", "Round 1, as the user liked it: six stones laid out as a P."],
+  ["b1", "B1 · Stones, round", "B refined: six equal round stones on an even rhythm, apricot last stone, matching word.", 2],
+  ["b2", "B2 · Stones, paved (used before B5)", "B refined: the same rhythm with soft square paving stones. Crispest at small sizes.", 2],
+  ["b4", "B4 · Full P, 7 stones", "B2 made into a complete P: a stem four stones tall and a bowl that closes back onto it. The stone that closes the loop is the apricot next step.", 2],
+  ["b5", "B5 · Full P, 8 stones (in use)", "The same with a stem five stones tall: a taller, more letter-like P, with slightly smaller stones.", 2],
+  ["b3", "B3 · Stones, laid across", "B refined: oval stones laid across the direction of travel, like real stepping stones.", 2],
+  ["d", "D · Doorway P (used before B2)", "A bold, solid P whose counter (the hole in the letter) is an arched doorway, lit warm from inside. Word in heavy, tightly spaced Plus Jakarta Sans.", 2],
+  ["e", "E · Threshold", "A solid arched doorway with a path cut out of it, rising from the threshold to a warm light. Lower-case word, softer and friendlier.", 2],
+  ["f", "F · Onward", "One continuous line: up the wall, over the roof, and out of the house onto the road ahead, with a warm door. Lighter, open word.", 2],
+  ["a", "A · Journey (used before D)", "Round 1. A winding path, like the resident's journey map, that rises to a lit doorway."],
+  ["c", "C · Open door", "Round 1. A house outline whose amber door opens onto a path."],
 ];
-const side = (k, mode) => `<div class="side ${mode}">
+// Inline the SVG files so their wording uses the page's Plus Jakarta Sans.
+const svg = {};
+await Promise.all(OPTS.flatMap(([k]) => ["on-light", "on-dark", "one-colour"].map(async (v) => { svg[k + v] = await (await fetch(`${k}-${v}.svg`)).text(); })));
+const sized = (t, h) => t.replace(/width="\d+" height="\d+"/, `height="${h}" style="width:auto"`);
+const side = (k, mode, round) => {
+  const lock = (h) => round ? sized(svg[k + "on-" + mode], h) : null;
+  return `<div class="side ${mode}">
   <div class="lbl">${mode}</div>
-  <div class="lockup"><img src="${k}-symbol.svg" alt="">Pathway</div>
+  ${round ? `<div>${lock(96)}</div>` : `<div class="lockup"><img src="${k}-symbol.svg" alt="">Pathway</div>`}
   <div class="lbl">App header (phone)</div>
-  <div class="head"><span class="brand"><img src="${k}-symbol.svg" width="30" height="30" alt="">Pathway</span><span style="color:var(--muted)">⌕</span></div>
-  <div class="row"><div><div class="lbl">Sign-in</div><div class="signin"><div class="b"><img src="${k}-symbol.svg" width="44" height="44" alt="">Pathway</div><i></i><i></i></div></div>
+  <div class="head"><span class="brand">${round ? lock(30) : `<img src="${k}-symbol.svg" width="30" height="30" alt="">Pathway`}</span><span style="color:var(--muted)">⌕</span></div>
+  <div class="row"><div><div class="lbl">Sign-in</div><div class="signin"><div class="b">${round ? lock(44) : `<img src="${k}-symbol.svg" width="44" height="44" alt="">Pathway`}</div><i></i><i></i></div></div>
     <div><div class="lbl">Rail</div><div class="rail"><img src="${k}-symbol.svg" width="34" height="34" alt=""></div></div>
-    <div><div class="lbl">24px</div><img src="${k}-symbol.svg" width="24" height="24" alt=""></div></div>
+    <div><div class="lbl">Tab bar 24px</div><img src="${k}-symbol.svg" width="24" height="24" alt=""></div></div>
   <div class="lbl">Browser tab: 16px, 32px, 16px at 4x</div>
   <div class="row"><div class="tab"><img src="${k}-symbol.svg" width="16" height="16" alt="">Pathway</div><img src="${k}-symbol.svg" width="32" height="32" alt=""><canvas class="px16" data-k="${k}" width="16" height="16"></canvas></div>
-  <div class="lbl">Files: full colour, one colour${mode === "dark" ? " (shown in white)" : ""}</div>
-  <div class="row files"><img src="${k}-on-${mode}.svg" alt=""><img src="${k}-one-colour.svg" alt=""></div>
-</div>`;
-document.getElementById("opts").innerHTML = OPTS.map(([k, t, d]) => `<section class="opt"><h2>${t}</h2><p>${d}</p>${side(k, "light")}${side(k, "dark")}</section>`).join("");
+  <div class="lbl">One colour${mode === "dark" ? " (shown in white)" : ""}</div>
+  <div class="row files mono">${sized(svg[k + "one-colour"], 40)}</div>
+</div>`; };
+document.getElementById("opts").innerHTML = OPTS.map(([k, t, d, round]) => `<section class="opt" id="opt-${k}"><h2>${t}</h2><p>${d}</p>${side(k, "light", round)}${side(k, "dark", round)}</section>`).join("");
 // Draw the true 16px rendering, then CSS scales it up without smoothing.
 document.querySelectorAll("canvas[data-k]").forEach((c) => { const i = new Image(); i.onload = () => c.getContext("2d").drawImage(i, 0, 0, 16, 16); i.src = c.dataset.k + "-symbol.svg"; });
-document.getElementById("rec").innerHTML = `<h2>Recommendation: A · Journey</h2>
-<p>It is the only one that says what Pathway does: the winding line is the same journey map workers see on every resident's file, and it ends at a lit doorway, the "ready to move on" point. It avoids the obvious house icon (C is close to the old logo and to many housing providers) and avoids a straight road or arrow, the usual mark for "path" names. It stays clear at 16px because it is one thick line, one dot and one door, where B's six stones blur together. Calm, not childish, and the amber door is the only accent.</p>`;
+const PAL = [["#1f8a70", "Teal, brand"], ["#0e4a3e", "Deep teal, word on light"], ["#5fd0ad", "Mint, mark on dark"], ["#f29e4c", "Apricot, the one warm accent"], ["#f2f3f5", "Word on dark"]];
+document.getElementById("pal").innerHTML = PAL.map(([c, n]) => `<div style="display:flex;align-items:center;gap:8px"><i style="width:28px;height:28px;border-radius:8px;background:${c};box-shadow:inset 0 0 0 1px #0002"></i><span><b>${c}</b><br><small>${n}</small></span></div>`).join("");
+document.getElementById("rec").innerHTML = `<h2>In use: B5 · Full P, 8 stones</h2>
+<p>Round 4, from the user's note "make the P look more like a P": B2's paving stones on a square grid, a stem five stones tall and a three-stone bowl that closes back onto the stem, with the apricot stone completing the loop as the next step. B5 beats B4 (7 stones) because its stem has a proper leg below the bowl, so it reads as a P rather than a short F or R. Round 3 notes: The user liked B, so round 3 keeps its idea (six stepping stones laid out as a P) and tidies it: every stone the same size, an even 7-unit rhythm, the last stone in the warm apricot, and the word weighted to match. Of the three refinements, B2's soft square paving stones read most clearly as a P, sit on the pixel grid so they stay crisp in a browser tab, and feel the most modern and calm. B1 (round) is a close second; B3 (laid across) is livelier but starts to look like a sparkle.</p>`;
 </script>
 </body></html>

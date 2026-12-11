@@ -1,6 +1,6 @@
 // Sign-in page, and the "choose your own password" step after a temporary password. The server sets the session cookie.
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-const LOGO = `<img src="/icon.svg" width="44" height="44" alt="">`;
+const LOGO = `<svg class="logo-mark" width="25" height="42" viewBox="8 2.4 16 27.2" aria-hidden="true"><rect x="8.2" y="2.6" width="4.4" height="4.4" rx="1.47" style="fill:var(--logo)"/><rect x="8.2" y="8.2" width="4.4" height="4.4" rx="1.47" style="fill:var(--logo)"/><rect x="8.2" y="13.8" width="4.4" height="4.4" rx="1.47" style="fill:var(--logo)"/><rect x="8.2" y="19.4" width="4.4" height="4.4" rx="1.47" style="fill:var(--logo)"/><rect x="8.2" y="25" width="4.4" height="4.4" rx="1.47" style="fill:var(--logo)"/><rect x="13.8" y="2.6" width="4.4" height="4.4" rx="1.47" style="fill:var(--logo)"/><rect x="19.4" y="8.2" width="4.4" height="4.4" rx="1.47" style="fill:var(--logo)"/><rect x="13.8" y="13.8" width="4.4" height="4.4" rx="1.47" style="fill:var(--logo-accent)"/></svg>`;
 
 const send = async (path, body) => {
   const res = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
