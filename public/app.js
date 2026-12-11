@@ -14,10 +14,11 @@ import { staffPage } from "/staffview.js";
 import { workerLabel } from "/staff.js";
 import { headHtml, wireHead, mapHtml, wireMap, sessionList, todoView, todoCount, exportMenuHtml, wireExports, exportCard, exportOne, printDoc } from "/actions.js";
 import { audit as auditPage, auditReason } from "/auditview.js";
+import { residentWording, wordingCard, wireWording } from "/wordingview.js";
 import { supportLog } from "/logview.js";
 import { dayAuditPage, daySummary, todayCard } from "/dayview.js";
 import { workersPage, workerPage } from "/workerview.js";
-import { liveFlags, noteFlags, visitFlags, flagRollup, diff } from "/flags.js";
+import { liveWording, noteFlags, visitFlags, flagRollup, diff } from "/flags.js";
 import { fixList } from "/fixlist.js";
 import { post } from "/aiui.js";
 import { oversight, wireOversight, itemsFor, itemRow } from "/oversight.js";
@@ -553,7 +554,7 @@ async function evidence(id) {
 }
 
 // ---------- Resident page: header, journey map on top, four tabs; profile summary in the side panel ----------
-const TABS = { sessions: "Sessions", actions: "Actions", notes: "Notes", files: "Files", audit: "Audit", requests: "Requests" };
+const TABS = { sessions: "Sessions", actions: "Actions", notes: "Notes", wording: "Wording", files: "Files", audit: "Audit", requests: "Requests" };
 const level = (s) => (s >= 7 ? "hi" : s >= 5 ? "mid" : "lo");
 const planGaps = (r) => (r.roadmap.gaps.length ? `<div class="card warn"><div class="label">To check with your manager</div>${r.roadmap.gaps.map((g) => `<div>${esc(g)}</div>`).join("")}<div class="muted">The weekly stops are suggestions to agree with ${esc(first(r))}. Check them against the original risk assessment.</div></div>` : "");
 const PANELS = {
@@ -563,6 +564,7 @@ const PANELS = {
   notes: (r) => (r.notes.length ? [...r.notes].reverse().map((n) => `<div class="card"><div class="row between"><div><b>${esc(nice(n.date))}</b> · ${esc(n.worker)}</div>
     <div class="row">${n.aiAssisted ? `<span class="pill soft">AI-assisted, signed</span>` : ""}${n.created && n.created !== n.date ? `<span class="pill AMBER">Written ${esc(nice(n.created))}</span>` : ""}${rag(n.rag, n.score != null ? ` ${n.score}/20` : "")}</div></div>
     <div>${esc(n.text)}</div>${(n.lateEntries ?? []).map((l) => `<div class="late"><b>LATE ENTRY ${esc(nice(l.date))}, ${esc(l.author)}:</b> ${esc(l.text)} <span class="muted">(${esc(l.reason)})</span></div>`).join("")}</div>`).join("") : empty("No notes yet.")),
+  wording: (r) => (r.agentView ? empty("Note wording is checked by staff who can read the notes.") : wordingCard(residentWording(r, everyone()), { title: `Note wording: ${first(r)}`, rid: r.id })),
   files: (r) => `<div id="fb"></div><details class="fold"${r.pendingForms ? " open" : ""}><summary>Signed forms (${esc(READ_TYPES.map((t) => codeOr(t, r)).join(", "))}): upload and history</summary>${formsPanel(r)}</details>`,
   audit: (r) => (r.audit ? `<div class="card banner ${r.audit.rag}"><div class="row between"><div class="label">Last audit · ${esc(nice(r.audit.today))}</div>${ring(r.audit.total, 20, r.audit.rag)}</div>
     ${r.audit.autoRed.length ? `<div class="alert">Automatic RED: ${r.audit.autoRed.map(esc).join(" ")}</div>` : ""}<div>${esc(r.audit.summary)}</div>
@@ -660,6 +662,7 @@ async function person(id, tab) {
     if (location.hash.endsWith("#upload")) app.querySelector("#proof-form").scrollIntoView();
   }
   if (tab === "sessions") sessionsWire(r);
+  if (tab === "wording" && !r.agentView) wireWording(app, residentWording(r, everyone()), { worker: workerLabel(r) });
   if (tab === "requests") wireRequestsTab(app, r, { api, toast, fail, redraw: () => person(id, "requests") });
   if (r.roadmap) wireMap(app, r);
   playRings();
@@ -1072,6 +1075,7 @@ async function session(id, step = "q") {
   drawQuotes();
   const drawCount = () => { const n = wordCount(v("#sum")), min = SESSION_RULES.minWordsDid; $("#wc-sum").textContent = `${n} / ${min} words`; $("#wc-sum").classList.toggle("met", n >= min); };
   drawCount();
+  liveWording(app);
   const drawWhen = () => { $("#end").value = v("#start") && v("#len") ? endTime(v("#start"), v("#len")) : ""; $("#when-words").textContent = whenWords(v("#sdate") || sess.date, v("#start"), v("#len")); };
   wirePickers(app, drawWhen);
   drawWhen();
@@ -1275,7 +1279,7 @@ async function check(id, step = "note") {
 }
 
 // ---------- Support audit (whole file, printable): see auditview.js ----------
-const audit = (id) => auditPage(id, { app, api, load, find, esc, nice, back, busy, fail });
+const audit = (id) => auditPage(id, { app, api, load, find, esc, nice, back, busy, fail, everyone });
 
 // ---------- Dashboard ----------
 async function dashboard() {
@@ -1555,7 +1559,7 @@ async function route() {
     else if (page === "dayaudit") await dayAuditPage({ app, api, fail }, id?.split("?")[0]);
     else if (page === "workers") await workersPage({ app, api });
     else if (page === "staff") await staffPage({ app, api, residents, fail, toast });
-    else if (page === "worker") await workerPage({ app, api, fail }, id);
+    else if (page === "worker") await workerPage({ app, api, fail, residents: everyone() }, id);
     else if (page === "journey") await myJourney(id);
     else if (resident) await person(id, tab);
     else if (page === "residents") await residentsPage(id, query);

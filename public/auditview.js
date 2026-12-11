@@ -1,4 +1,5 @@
 import { downloadPdf, htmlToBlocks } from "./pdfwrite.js";
+import { residentWording, wordingCard, wireWording } from "./wordingview.js";
 import { workerLabel } from "./staff.js";
 // Support Audit page (whole file, printable). h: helpers from app.js { app, api, load, find, esc, nice, back, busy, fail }.
 const AREAS = { riskAssessed: "Risk assessed", personCentred: "Person-centred", supportDelivered: "Support delivered", outcomeBased: "Outcome-based", honestRecords: "Honest records" };
@@ -74,6 +75,8 @@ export async function audit(id, h) {
   };
   if (!a) {
     app.innerHTML = `${back(r)}<h1>${esc(r.name)}: support audit</h1>${r.audit ? `<div class="card warn">The last audit (${esc(nice(r.audit.today))}) used the old format. Run it again for the full report.</div>` : ""}${form()}`;
+    app.insertAdjacentHTML("beforeend", wordingCard(residentWording(r, h.everyone?.() ?? [r]), { title: "Note wording: every note", rid: r.id }));
+    wireWording(app, residentWording(r, h.everyone?.() ?? [r]), { worker: r.worker });
     return wireForm();
   }
 
@@ -171,6 +174,7 @@ export async function audit(id, h) {
 
   ${ai.flags?.length ? `<div class="card"><h2>AI suggests</h2><div class="muted">Check the records before acting on any of these.</div>${ai.flags.map((f) => `<div class="finding"><b>${esc(FLAGS[f.code] ?? f.code)}</b>: ${esc(f.detail)}${f.source ? `<div class="muted">Source: ${esc(f.source)}</div>` : ""}</div>`).join("")}</div>` : ""}
 
+  <div id="wd-slot"></div>
   <div class="card"><h2>Putting things right: LATE ENTRY rules</h2><ul class="rules">
     <li>Never edit, delete or backdate a record. The original stays as it is.</li>
     <li>Every fix is a new LATE ENTRY, dated the day it is written, with the author's name and the reason.</li>
@@ -182,5 +186,9 @@ export async function audit(id, h) {
     <div class="muted">Prototype: fictional residents only. Rule checks by code; review AI-assisted from redacted records and checked by a person before use.</div></div></div>`;
 
   app.querySelector("#again").onclick = () => { app.querySelector("#form-slot").innerHTML = form(a); wireForm(); app.querySelector("#run-form").scrollIntoView({ behavior: "smooth" }); };
-  app.querySelector("#pdf").onclick = () => downloadPdf(title, htmlToBlocks(app), "Prototype: fictional data");
+  // Note wording check on every note in the file (its own PDF; left out of the audit PDF).
+  const wd = residentWording(r, h.everyone?.() ?? [r]);
+  app.querySelector("#wd-slot").innerHTML = wordingCard(wd, { title: "Note wording: every note", rid: r.id });
+  wireWording(app, wd, { worker: r.worker });
+  app.querySelector("#pdf").onclick = () => { const c = app.cloneNode(true); c.querySelectorAll(".wd").forEach((x) => x.remove()); downloadPdf(title, htmlToBlocks(c), "Prototype: fictional data"); };
 }

@@ -2,6 +2,7 @@
 // Nothing here is stored or sent to the AI.
 import { checkFile, SETTINGS, wrote, quote, fmt } from "./audit.js";
 import { classify, KINDS } from "./public/rmstypes.js";
+import { wordingReport } from "./public/wording.js";
 
 // RFC 4180 CSV: quoted fields may hold commas, line breaks and doubled quotes ("").
 export function parseCsv(text) {
@@ -111,6 +112,8 @@ export function analyseLog(text, r, others = []) {
     weeks, gaps: c.gaps, late, delays: notes.map((n) => Math.round((Date.parse(n.created) - Date.parse(n.date)) / 864e5)), sameDay: notes.filter((n) => n.created === n.date).length, batches, bare: bare.length,
     mix: Object.entries(KINDS).map(([k, label]) => ({ kind: label, count: mix[k]?.length ?? 0, types: [...new Set((mix[k] ?? []).map((n) => classify(n).supportType))] })),
     risks, goals, findings,
+    // Note wording check on the "Full Details" text, the same as on the resident's file.
+    wording: wordingReport(notes.map((n, i) => ({ ...n, minutes: rows[i].duration })), { name: r.name, pronouns: r.pronouns, others }),
     counts: Object.fromEntries(["Critical", "High", "Medium"].map((s) => [s, findings.filter((f) => f.severity === s).length])),
   };
 }

@@ -13,7 +13,7 @@ export function gatherProblems(d, flags = [], name = "the resident") {
   const i = d.input ?? {}, out = [], add = (rank, x) => out.push({ rank, must: rank <= 1, ...x });
   const open = flags.filter((f) => f.noteId === "draft" && f.status === "open");
   const flagItem = (f) => (f.text
-    ? { key: f.id, flagId: f.id, act: "ai", what: `"${short(f.text)}"`, why: f.reason, fix: AI_FIX, instruction: `Fix this flag: ${f.reason}`, fixText: f.text }
+    ? { key: f.id, flagId: f.id, act: "ai", what: `"${short(f.text)}"`, wrong: f.use && !f.use.startsWith("(") ? f.text : "", use: f.use, why: f.reason, fix: AI_FIX, instruction: `Fix this flag: ${f.reason}`, fixText: f.text }
     : { key: f.id, flagId: f.id, act: "ask", answer: "did", what: f.reason, why: "A reviewer checks every high risk is followed up.", ask: "What did you do about it today, or why not? Your words go into What we did." });
   for (const f of open.filter((f) => f.type === "safeguarding")) add(0, flagItem(f));
   (d.suggested ?? []).forEach((x, n) => x.status === "suggested" && add(1, { key: `sug${n}`, act: "suggest", i: n, sug: x, what: "Next step suggested by AI",
@@ -50,7 +50,7 @@ export function fixList(host, { r, d, flags, post, esc, diff, reload }) {
     return;
   }
   const row = (x, n) => `<li class="fix-row${x.must ? " must" : ""}" data-k="${esc(x.key)}"${x.flagId ? ` data-chip="${esc(x.flagId)}"` : ""}${n >= SHOW ? " hidden" : ""}>
-    <div class="fix-what"><b>${esc(x.what)}</b>${x.must ? ' <span class="pill RED">Before signing</span>' : ""}</div>
+    <div class="fix-what">${x.wrong ? `<s class="fl-wrong">${esc(x.wrong)}</s> → <b class="fl-use">${esc(x.use)}</b>` : `<b>${esc(x.what)}</b>`}${x.must ? ' <span class="pill RED">Before signing</span>' : ""}</div>
     <div class="muted">${esc(x.why)}</div>${x.fix ? `<div class="fix-how">${esc(x.fix)}</div>` : ""}
     <div class="fix-do">${action(x)}</div></li>`;
   const action = (x) => {

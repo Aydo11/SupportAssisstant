@@ -45,7 +45,7 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
       for (const f of patternFlags(s.heading === "Next step" ? `Next step: ${s.text}` : s.text, flagCtx(r, hasProof))) {
         if (seen.has(f.rule + f.match) || !fresh(f)) continue;
         seen.add(f.rule + f.match);
-        state(r.id).flags.push({ id: newId(), noteId: "draft", source: "pattern", type: f.type, rule: f.rule, text: f.match, reason: f.reason, by: "Pattern check", at, status: "open", alert: f.type === "safeguarding" ? "Team manager" : "" });
+        state(r.id).flags.push({ id: newId(), noteId: "draft", source: "pattern", type: f.type, rule: f.rule, text: f.match, ...(f.use ? { use: f.use } : {}), reason: f.reason, by: "Pattern check", at, status: "open", alert: f.type === "safeguarding" ? "Team manager" : "" });
       }
     }
     for (const f of patternFlags(draftText(d), { ...flagCtx(r, hasProof), whole: true }).filter((f) => f.start === -1 && fresh({ ...f, match: "" })))

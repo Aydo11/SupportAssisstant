@@ -12,7 +12,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 const canFlag = () => ["worker", "manager", "auditor", "admin"].includes(who().role);
 const SOURCE = { pattern: "Pattern check", ai: "AI judgement", manual: "Flagged by" };
 const chip = (f, actions = "") => (f.text ??= f.match, `<div class="fl-chip t-${f.type}" data-chip="${esc(f.id ?? "")}"><span class="fl-type">${ICON[f.type]}${FLAG_TYPES[f.type]}</span>
-  <span class="fl-body">${f.text ? `<b>"${esc(f.text.length > 80 ? `${f.text.slice(0, 80)}…` : f.text)}"</b> ` : ""}${esc(f.reason)}
+  <span class="fl-body">${f.text ? (f.use && !f.use.startsWith("(") && !/^wording-long/.test(f.rule) ? `<s class="fl-wrong">${esc(f.text)}</s> → <b class="fl-use">${esc(f.use)}</b> ` : `<b>"${esc(f.text.length > 80 ? `${f.text.slice(0, 80)}…` : f.text)}"</b> `) : ""}${esc(f.reason)}
   ${f.by ? `<span class="muted"> · ${esc(f.source === "manual" ? `${SOURCE.manual} ${f.by}` : SOURCE[f.source] ?? f.by)}${f.alert ? `, alert: ${esc(f.alert)}` : ""}</span>` : ""}</span>${actions}</div>`);
 
 // ---------- While typing the session answers: pattern flags in code, debounced ----------
@@ -33,6 +33,20 @@ export function liveFlags(app, r, residents) {
   let t;
   app.addEventListener("input", () => { clearTimeout(t); t = setTimeout(run, 250); });
   run();
+}
+
+// ---------- While writing: wording tips only (jargon struck through with the plain word, talk-only words, long sentences) ----------
+// The calm session screen shows no other flags while typing; everything else waits for Check and sign.
+export function liveWording(app, ids = ["sum", "outcome"]) {
+  const run = (el) => {
+    let box = el.parentElement.querySelector(`.fl-live[data-for="${el.id}"]`);
+    if (!box) { el.insertAdjacentHTML("afterend", `<div class="fl-live" data-for="${el.id}" aria-live="polite"></div>`); box = el.nextElementSibling; }
+    const seen = new Set();
+    box.innerHTML = patternFlags(el.value, { today: today(), hasProof: true }).filter((f) => (/^wording-/.test(f.rule) || f.rule === "talk-only") && !seen.has(f.rule + f.match.toLowerCase()) && seen.add(f.rule + f.match.toLowerCase())).slice(0, 6).map((f) => chip(f)).join("");
+  };
+  let t;
+  app.addEventListener("input", (e) => { if (ids.includes(e.target.id)) { clearTimeout(t); t = setTimeout(() => run(e.target), 400); } });
+  ids.forEach((id) => { const el = app.querySelector(`#${id}`); if (el?.value.trim()) run(el); });
 }
 
 // ---------- Draft note (check step): marks in the text, chips with Fix with AI, manual flags, Ask AI bar ----------

@@ -1,6 +1,7 @@
 // AI-first helpers that are plain code: pattern flags, quote and fact guards, role scope, search filters, the weekly digest.
 // Shared by the browser and the server, and tested with node --test. Pure functions only.
 import { sessions, alerts, contactLate } from "./timeline.js";
+import { writingMistakes, VAGUE_VERBS } from "./wording.js";
 
 const DAY = 864e5;
 const days = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / DAY);
@@ -10,7 +11,14 @@ const initials = (n) => String(n).split(" ").map((p) => p[0]).join("").slice(0, 
 // ---------- Pattern flags ----------
 export const FLAG_TYPES = { safeguarding: "Safeguarding", compliance: "Compliance", tip: "Tip" };
 const SAFE = /\b(self[- ]harm\w*|suicid\w*|overdos\w*|abus(?:e|ed|ive|ing)|assault\w*|hit (?:me|her|him)|threat(?:en\w*|s)?|exploit\w*|county lines|cuckoo\w*|knife|knives|weapons?|domestic violence|unsafe|scared|kill (?:my|him|her)self|hurt (?:my|him|her)self|missing from home)\b/gi;
-const VAGUE = /\b(discussed|talked about|had a chat|chatted|spoke about|touched base|checked in|general catch[- ]?up|catch[- ]?up)\b/gi;
+// Talk-only words: the note wording check's vague verbs (wording.js) plus catch-up phrases.
+const VAGUE = new RegExp(`\\b(${[...VAGUE_VERBS.map((v) => v.replace(/ /g, "\\s+")), "general catch[- ]?up", "catch[- ]?up"].join("|")})\\b`, "gi");
+// Note wording check mistakes as tips; jargon and spelling carry the word to use instead (shown struck through → plain word).
+const WORDING_REASON = {
+  jargon: (m) => (m.use.startsWith("(") ? `Jargon: ${m.use.slice(1, -1)}.` : `Jargon: use "${m.use}" instead.`),
+  spelling: (m) => `Spelling or wrong word: use "${m.use}".`, judging: () => "A label, not a fact: say what they said or did.",
+  space: () => "Missing space after the full stop.", long: (m) => `${m.words} words in one sentence: split it into 2 or 3 short ones.`,
+};
 const DONE = /\b(registered|paid|applied|booked|sent|submitted|signed up|referred)\b/gi;
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 const DATES = /\b(\d{4}-\d{2}-\d{2})\b|\b(\d{1,2}) (jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?(?: (\d{4}))?\b/gi;
@@ -26,6 +34,7 @@ export function patternFlags(text, ctx = {}) {
   const add = (type, rule, m, reason) => out.push({ type, rule, start: m.index, end: m.index + m[0].length, match: m[0], reason });
   for (const m of text.matchAll(SAFE)) add("safeguarding", "safeguarding-word", m, `May be a safeguarding concern: tell your manager today and record who you told.`);
   for (const m of text.matchAll(VAGUE)) add("tip", "talk-only", m, `Reads as talk only: say what was done or decided.`);
+  for (const m of writingMistakes(text)) out.push({ type: "tip", rule: `wording-${m.rule}`, start: m.start, end: m.end, match: m.match, use: m.use, reason: WORDING_REASON[m.rule](m) });
   if (!ctx.hasProof) for (const m of text.matchAll(DONE)) add("compliance", "missing-proof", m, `Says this was done but no proof is saved: add the letter, receipt or screenshot.`);
   for (const name of ctx.others ?? []) {
     for (const part of new Set([name, name.split(" ")[0]])) {
