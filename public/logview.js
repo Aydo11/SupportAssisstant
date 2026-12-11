@@ -1,4 +1,5 @@
 import { downloadPdf, htmlToBlocks } from "./pdfwrite.js";
+import { wordingCard, wireWording } from "./wordingview.js";
 // Analyse support log: upload an RMS support-log CSV, see coverage, late and batch writing, missing follow-up,
 // copied text, risk and goal coverage and the support type mix. h: helpers from app.js.
 const SEV = { Critical: "RED", High: "AMBER", Medium: "soft" };
@@ -48,7 +49,8 @@ export async function supportLog(h) {
   const render = () => {
     const a = last?.a;
     app.innerHTML = `<div class="log"><div class="row between no-print"><a class="back" href="#/audits">← Audits</a>${a ? `<button class="btn" id="pdf">Download PDF</button>` : ""}</div>
-    <h1>Analyse support log</h1>${dpia}${form}${a ? report(a, last.file) : ""}</div>`;
+    <h1>Analyse support log</h1>${dpia}${form}${a ? report(a, last.file) : ""}${a?.wording ? wordingCard(a.wording, { title: "Note wording: the Full Details text" }) : ""}</div>`;
+    if (a?.wording) wireWording(app, a.wording);
     const f = app.querySelector("#log-form");
     f.onsubmit = async (e) => {
       e.preventDefault();
@@ -60,7 +62,7 @@ export async function supportLog(h) {
       render();
     };
     const pdf = app.querySelector("#pdf");
-    if (pdf) pdf.onclick = () => downloadPdf(`${a.resident} - Support log analysis - ${a.from} to ${a.to}`, htmlToBlocks(app), "Prototype: fictional data");
+    if (pdf) pdf.onclick = () => { const c = app.cloneNode(true); c.querySelectorAll(".wd").forEach((x) => x.remove()); downloadPdf(`${a.resident} - Support log analysis - ${a.from} to ${a.to}`, htmlToBlocks(c), "Prototype: fictional data"); };
   };
 
   const report = (a, file) => {

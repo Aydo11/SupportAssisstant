@@ -1,4 +1,5 @@
 import { downloadPdf, htmlToBlocks } from "./pdfwrite.js";
+import { workerWording, wordingCard, wireWording } from "./wordingview.js";
 // Worker audit pages: Audits > Workers (all-workers summary) and one worker (with the PDF pack). Data from workeraudit.js.
 import { user } from "/shell.js";
 
@@ -52,7 +53,7 @@ const TEMPLATE = `<table class="tbl tpl"><tr><th>Session date and time</th><td><
   <tr><th>Next step: what, who, by when</th><td></td></tr><tr><th>Signed by, date and time written</th><td></td></tr></table>`;
 
 // ---------- One worker ----------
-export async function workerPage({ app, api, fail }, raw) {
+export async function workerPage({ app, api, fail, residents = [] }, raw) {
   style();
   const u = user(), [name, q = ""] = (raw ?? "").split("?"), w = decodeURIComponent(name), weeks = Number(new URLSearchParams(q).get("weeks")) || 8;
   let a;
@@ -60,6 +61,7 @@ export async function workerPage({ app, api, fail }, raw) {
   catch (e) { app.innerHTML = `<div class="wa"><h1>Worker audit</h1><div class="card"><div class="muted">${esc(e.message)}</div></div></div>`; return; }
   const r = a.records, sign = ["manager", "auditor", "admin"].includes(u.role) && u.name !== a.worker, s = a.since;
   const stat = (label, value, sub = "") => `<div class="card stat"><div class="muted">${label}</div><div class="big">${value}</div>${sub ? `<div class="muted">${sub}</div>` : ""}</div>`;
+  const wd = workerWording(a.worker, residents);
   const title = `${a.worker} - Worker Audit - ${a.rag ?? "No residents"} - ${a.today}`;
   app.innerHTML = `<div class="wa">
   <div class="row between no-print"><a href="#/workers">← Workers</a><div class="row"><label class="row">Weeks <select id="wk">${[4, 8, 12].map((k) => `<option${k === a.weeks ? " selected" : ""}>${k}</option>`).join("")}</select></label><button class="btn ghost" id="pdf">Download PDF</button></div></div>
@@ -81,6 +83,7 @@ export async function workerPage({ app, api, fail }, raw) {
     <div class="card"><h2>Your top 3 to fix</h2>${a.top3.map((t, i) => `<div class="sev ${t.severity}"><b>${i + 1}. ${esc(t.text)}</b><div>${esc(t.why)}</div><div class="muted">${t.evidence.map(ev).join(" · ")}</div></div>`).join("") || `<div class="muted">Nothing to fix.</div>`}</div></div>
   <div class="card"><h2>Findings by severity</h2>${a.findings.map((f) => `<div class="sev ${f.severity}"><b>${esc(f.severity)} · ${esc(f.title)}</b> <span class="muted">(${f.evidence.length})</span><div>${esc(f.detail)}</div>
     ${f.evidence.map((e) => `<div class="muted">Source: ${ev(e)}${e.quote ? ` · "${esc(e.quote)}"` : ""}</div>`).join("")}</div>`).join("") || `<div class="muted">No findings.</div>`}</div>
+  ${wordingCard(wd, { title: `Note wording: every note ${a.worker} wrote` })}
   <div class="card"><h2>Actions</h2>${a.actions.map((x) => `<label class="tick"><input type="checkbox"><span><b>${esc(x.text)}</b><br><span class="muted">${esc(x.who)} · by ${esc(nice(x.due))}</span></span></label>`).join("") || `<div class="muted">No actions.</div>`}</div>
   <div class="card print-only"><h2>LATE ENTRY rules</h2>${LATE_RULES}</div>
   <div class="card print-only"><h2>Session note template</h2>${TEMPLATE}</div>
@@ -90,7 +93,8 @@ export async function workerPage({ app, api, fail }, raw) {
     <div class="grid print-only"><div><b>Worker</b><div class="box">Name, signature, date</div></div><div><b>Manager</b><div class="box">Name, signature, date</div></div></div></div>
   </div>`;
   app.querySelector("#wk").onchange = (e) => (location.hash = href(a.worker, e.target.value));
-  app.querySelector("#pdf").onclick = () => downloadPdf(title, htmlToBlocks(app), "Prototype: fictional data");
+  app.querySelector("#pdf").onclick = () => { const c = app.cloneNode(true); c.querySelectorAll(".wd").forEach((x) => x.remove()); downloadPdf(title, htmlToBlocks(c), "Prototype: fictional data"); };
+  wireWording(app, wd);
   const so = app.querySelector("#so");
   if (so) so.onsubmit = async (e) => {
     e.preventDefault();

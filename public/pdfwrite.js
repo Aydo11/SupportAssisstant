@@ -2,7 +2,7 @@
 // the result downloads as a real .pdf file. shortcut: plain Latin text only (other characters become "?"); fine for figures and initials.
 const W = 595, H = 842, M = 50, BOTTOM = 60;
 const ASCII = { "–": "-", "—": "-", "·": "-", "’": "'", "‘": "'", "“": '"', "”": '"', "…": "...", "→": "->", "▲": "^", "▼": "v", "£": "£" };
-const clean = (s) => String(s ?? "").replace(/[–—·’‘“”…→▲▼]/g, (c) => ASCII[c]).replace(/[^\x20-\x7e -ÿ]/g, "?");
+const clean = (s) => String(s ?? "").replace(/[–—·’‘“”…→▲▼]/g, (c) => ASCII[c]).replace(/[^\n\x20-\x7e -ÿ]/g, "?");
 const esc = (s) => clean(s).replace(/[\\()]/g, (c) => `\\${c}`);
 // Width in points: Helvetica averages about half the font size per character.
 const fits = (size, width) => Math.floor(width / (size * 0.52));
@@ -20,25 +20,38 @@ function wrap(text, size, width) {
   return out;
 }
 
-// blocks: { h1 }, { h2 }, { p, muted? }, { table: [[...head], ...rows], widths? }, { gap }.
+// blocks: { h1 }, { h2, band? }, { p, muted?, bold?, color?: [r,g,b], size? }, { table: [[...head], ...rows], widths? }, { gap }.
+// A table cell is text, or { s, bold?, strike?, color?, size? } (strike draws a line through the words), or { box: true } (a tick box).
+const rgb = (c) => (c ? `${c.join(" ")} rg` : null);
 export function makePdf(blocks, footer = "") {
   const pages = [];
   let ops = [], y = H - M;
   const page = () => { if (ops.length) pages.push(ops); ops = []; y = H - M; };
-  const text = (s, x, size, bold = false, grey = false) => ops.push(`BT ${grey ? "0.4 0.4 0.4 rg" : "0 0 0 rg"} /F${bold ? 2 : 1} ${size} Tf ${x} ${y} Td (${esc(s)}) Tj ET`);
+  const text = (s, x, size, bold = false, grey = false, color = null) => ops.push(`BT ${rgb(color) ?? (grey ? "0.4 0.4 0.4 rg" : "0 0 0 rg")} /F${bold ? 2 : 1} ${size} Tf ${x} ${y} Td (${esc(s)}) Tj ET`);
   const need = (h) => { if (y - h < BOTTOM) page(); };
   for (const b of blocks) {
     if (b.gap) { y -= b.gap; continue; }
     if (b.h1 != null) { need(30); text(b.h1, M, 18, true); y -= 26; continue; }
+    if (b.h2 != null && b.band) { need(46); y -= 6; ops.push(`0.12 0.23 0.37 rg ${M} ${y - 6} ${W - 2 * M} 20 re f`); text(b.h2, M + 6, 12, true, false, [1, 1, 1]); y -= 22; continue; }
     if (b.h2 != null) { need(40); y -= 6; text(b.h2, M, 13, true); y -= 6; ops.push(`0.8 0.8 0.8 RG ${M} ${y} m ${W - M} ${y} l S`); y -= 14; continue; }
-    if (b.p != null) { for (const l of wrap(b.p, 10, W - 2 * M)) { need(14); text(l, M, 10, false, b.muted); y -= 14; } y -= 4; continue; }
+    if (b.p != null) { const size = b.size ?? 10, lh = size * 1.4; for (const l of wrap(b.p, size, W - 2 * M)) { need(lh); text(l, M, size, !!b.bold, b.muted, b.color); y -= lh; } y -= 4; continue; }
     if (b.table) {
       const [head, ...rows] = b.table, n = head.length, widths = b.widths ?? head.map(() => (W - 2 * M) / n);
       const row = (cells, bold) => {
-        const lines = cells.map((c, i) => wrap(c, 9, widths[i] - 6)), h = Math.max(...lines.map((l) => l.length)) * 12 + 4;
+        const cs = cells.map((c) => (c && typeof c === "object" ? c : { s: c })), lines = cs.map((c, i) => (c.box ? [""] : wrap(c.s, c.size ?? 9, widths[i] - 6)));
+        const h = Math.max(...lines.map((l, i) => l.length * ((cs[i].size ?? 9) + 3))) + 4;
         need(h);
         let x = M;
-        lines.forEach((ls, i) => { ls.forEach((l, k) => { const yy = y; y -= k * 12; text(l, x, 9, bold); y = yy; }); x += widths[i]; });
+        lines.forEach((ls, i) => {
+          const c = cs[i], size = c.size ?? 9, yy = y;
+          if (c.box) ops.push(`0.3 0.3 0.3 RG ${x + 4} ${y - 1} 8 8 re S`);
+          ls.forEach((l, k) => {
+            y = yy - k * (size + 3);
+            text(l, x, size, bold || c.bold, false, c.color);
+            if (c.strike && l) ops.push(`${c.color ? `${c.color.join(" ")} RG` : "0 0 0 RG"} 0.8 w ${x} ${y + size * 0.3} m ${x + l.length * size * 0.45} ${y + size * 0.3} l S 1 w`);
+          });
+          y = yy; x += widths[i];
+        });
         y -= h;
         ops.push(`0.9 0.9 0.9 RG ${M} ${y + 8} m ${W - M} ${y + 8} l S`);
       };
