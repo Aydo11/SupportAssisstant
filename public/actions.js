@@ -7,7 +7,7 @@ import { renderJourney, stopsFor } from "/journey.js";
 import { sessions, writtenLabel } from "/timeline.js";
 import { proofForm, proofWire } from "/files.js";
 import { post } from "/aiui.js";
-import { todoList, actionState } from "/todo.js";
+import { todoList, actionState, dueFor } from "/todo.js";
 import { summary, sessionsText, sessionsCsv, pick, nameFor, sessionsSheet } from "/exportlog.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -94,8 +94,6 @@ const GROUPS = {
 };
 const canFlag = () => ["worker", "manager", "auditor", "admin"].includes(user().role);
 const canManage = () => ["manager", "admin", "auditor"].includes(user().role);
-// Audit task due dates by severity: Critical 1 day, High 3, otherwise 7.
-const dueFor = (sev) => new Date(Date.now() + ({ Critical: 1, High: 3 }[sev] ?? 7) * 864e5).toISOString().slice(0, 10);
 
 export function todoView(el, r, reload) {
   const today = isoToday(), { groups, count } = todoList(r, today), items = new Map();
@@ -114,7 +112,7 @@ export function todoView(el, r, reload) {
     const meta = {
       areas: x.kind === "risk" ? (x.noPlan ? `<b class="bad">No risk management plan</b>` : "Risk assessment") : "Support plan goal",
       signoff: [`Done by ${esc(x.closedBy)}, ${esc(short(x.closedAt))}: <b>${esc(x.reason)}</b>`, lateSince(x), noteLink(x)].filter(Boolean).join(" · "),
-      actions: [x.source === "audit" ? `<span class="pill AMBER">Audit task</span>` : "", x.overdue ? `<span class="pill RED">Overdue</span>` : "", x.source === "audit" ? `For ${esc(x.owner)} · set by ${esc(x.by)}${x.message ? ` · “${esc(x.message)}”` : ""}${x.history?.some((h) => h.status === "open") ? ` · <b class="warn-text">Sent back: ${esc(x.history.findLast((h) => h.status === "open").reason)}</b>` : ""}` : "", x.due ? `Due ${esc(nice(x.due))}` : "No due date", x.carried ? `agreed in the session on ${esc(nice(x.from))}` : `${esc(x.owner)} · added by ${esc(x.by)}, ${esc(short(x.at))}`, x.source === "audit" ? noteLink(x) : ""].filter(Boolean).join(" · "),
+      actions: [x.source === "audit" ? `<span class="pill AMBER">Audit task</span>` : "", x.overdue ? `<span class="pill RED">Overdue</span>` : "", x.source === "audit" ? `For ${esc(x.owner)} · set by ${esc(x.by)}${x.message ? ` · “${esc(x.message)}”` : ""}${x.history?.some((h) => h.status === "open") ? ` · <b class="warn-text">Sent back: ${esc(x.history.findLast((h) => h.status === "open").reason)}</b>` : ""}` : "", x.due ? `Due ${esc(nice(x.due))}` : "No due date", x.carried ? `agreed in the session on ${esc(nice(x.from))}` : `${esc(x.owner)} · added by ${esc(x.by)}, ${esc(short(x.at))}`, x.source === "audit" ? noteLink(x) : "", x.chat ? `<a href="#/chats/${esc(x.chat)}?m=${esc(x.msg)}">set in chat</a>` : ""].filter(Boolean).join(" · "),
       audit: [x.severity ? `<span class="pill ${{ Critical: "RED", High: "AMBER" }[x.severity] ?? "soft"}">${esc(x.severity)}</span>` : "", esc(x.kind), x.due ? `due ${esc(nice(x.due))}` : "", x.overdue ? `<span class="pill RED">Overdue</span>` : "", x.detail ? `<span class="muted">${esc(x.detail)}</span>` : "", noteLink(x)].filter(Boolean).join(" · "),
       talk: `Session ${esc(nice(x.date))} · <a href="#/visit/${r.id}/${x.noteId}">open note</a>`,
       flags: `${esc(x.type)} · ${esc(x.reason ?? "")} · <a href="#/visit/${r.id}/${x.noteId}">open note</a>`,

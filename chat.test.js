@@ -5,7 +5,8 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createChat, changeMembers, leaveChat, postMessage, editMessage, deleteMessage, shareFor, cannotSee, mentionsIn, EDIT_MS } from "./chat.js";
+import { createChat, changeMembers, leaveChat, postMessage, editMessage, deleteMessage, shareFor, cannotSee, mentionsIn, EDIT_MS, planTasks, topFindings } from "./chat.js";
+import { dueFor } from "./public/todo.js";
 import { sensitive, kindsIn, hideSensitive } from "./public/chatcheck.js";
 
 const staff = [{ name: "Ann", role: "manager", manager: "" }, { name: "Jo", role: "worker", manager: "Ann" }, { name: "Kay", role: "worker", manager: "Ann" },
@@ -185,4 +186,54 @@ test("server: the live stream tells a member a chat changed, without the words",
   ctrl.abort();
   assert.ok(got.includes(chat.id));
   assert.ok(!got.includes("secret"));
+});
+
+test("action plans from chat: every task is checked before any is saved; due dates follow severity", () => {
+  const ok = (n) => n === "Jo";
+  assert.throws(() => planTasks([], ok), /Tick at least one/);
+  assert.throws(() => planTasks([{ text: "Fix", owner: "Jo", due: "" }], ok), /due date/);
+  assert.throws(() => planTasks([{ text: "Fix", owner: "Jo", due: "2026-12-12" }, { text: "Late entry", owner: "Tom", due: "2026-12-12" }], ok), /Tom cannot open this tenant's file/);
+  assert.deepEqual(planTasks([{ text: " Fix ", owner: "Jo", due: "2026-12-12", severity: "Boss" }], ok)[0], { text: "Fix", owner: "Jo", due: "2026-12-12", severity: "", ref: "", noteId: "", message: "" });
+  const now = Date.parse("2026-12-11T09:00:00Z");
+  assert.deepEqual(["Critical", "High", "Medium", ""].map((x) => dueFor(x, now)), ["2026-12-12", "2026-12-14", "2026-12-18", "2026-12-18"]);
+  assert.deepEqual(topFindings([{ severity: "Medium", title: "a" }, { severity: "Critical", title: "b" }, { severity: "Critical", title: "b" }, { severity: "High", title: "c" }]).map((f) => f.title), ["b", "c", "a"]);
+});
+
+test("server: an audit sent to chat shows only to people who can see the tenant; a plan makes real tasks; workers tick, others sign off", async () => {
+  assert.equal((await call("priya.shah", "/api/audit", { id: "kit" })).status, 200);
+  const chat = (await call("alex.reid", "/api/chats/create", { name: "Audits", members: ["Jo Bloggs", "Sam Patel", "Rhona Price"] })).json;
+  assert.equal((await call("rhona.price", "/api/chats/send", { chat: chat.id, share: { kind: "audit", id: "kit" } })).status, 403); // the RSL never shares tenant items
+  const sent = await call("sam.patel", "/api/chats/send", { chat: chat.id, text: "Kit's audit", share: { kind: "audit", id: "kit" } });
+  assert.deepEqual([sent.status, sent.json.cannotSee], [409, ["Rhona Price"]]);
+  const card = (await call("sam.patel", "/api/chats/send", { chat: chat.id, text: "Kit's audit", share: { kind: "audit", id: "kit" }, confirmShare: true })).json.id;
+  const last = async (u) => (await call(u, `/api/chats/messages?chat=${chat.id}`)).json.messages.at(-1).share;
+  const jo = await last("jo.bloggs");
+  assert.equal(jo.resident, "Kit Demo");
+  assert.match(String(jo.total), /^\d+$/);
+  assert.ok(["RED", "AMBER", "GREEN"].includes(jo.rag) && Array.isArray(jo.top) && jo.openTasks === 0);
+  const rsl = await last("rhona.price");
+  assert.equal(rsl.blocked, true);
+  assert.ok(!JSON.stringify(rsl).includes("Kit"));
+  // A worker audit card follows the worker audit rule: the RSL is refused.
+  assert.equal((await call("sam.patel", "/api/chats/send", { chat: chat.id, share: { kind: "worker", worker: "Jo Bloggs" } })).status, 200);
+  assert.equal((await last("jo.bloggs")).avg !== undefined, true);
+  assert.equal((await last("rhona.price")).blocked, true);
+
+  const tasks = [{ text: "Add a late entry for the copied note", owner: "Jo Bloggs", due: "2026-12-12", severity: "Critical" }, { text: "Check the risk plan", owner: "Jo Bloggs", due: "2026-12-18", severity: "Medium" }];
+  assert.equal((await call("jo.bloggs", "/api/chats/plan", { chat: chat.id, msg: card, id: "kit", tasks })).status, 403); // workers can't make a plan
+  assert.match((await call("sam.patel", "/api/chats/plan", { chat: chat.id, msg: card, id: "kit", tasks: [{ ...tasks[0], owner: "Tom Hart" }] })).json.error, /Tom Hart cannot open/);
+  assert.equal((await call("sam.patel", "/api/chats/plan", { chat: chat.id, msg: card, id: "sam", tasks })).status, 403); // a tenant outside Sam Patel's team
+  const plan = await call("sam.patel", "/api/chats/plan", { chat: chat.id, msg: card, id: "kit", tasks });
+  assert.equal(plan.status, 200);
+  const kit = (await call("sam.patel", "/api/residents")).json.find((r) => r.id === "kit");
+  const made = kit.actions.filter((a) => plan.json.tasks.includes(a.id));
+  assert.deepEqual(made.map((a) => [a.source, a.owner, a.due, a.severity, a.by, a.chat, a.msg]),
+    [["audit", "Jo Bloggs", "2026-12-12", "Critical", "Sam Patel", chat.id, plan.json.id], ["audit", "Jo Bloggs", "2026-12-18", "Medium", "Sam Patel", chat.id, plan.json.id]]);
+  const id = plan.json.tasks[0];
+  assert.equal((await call("jo.bloggs", "/api/actions", { id: "kit", op: "done", actionId: id, reason: "Late entry added", by: "x" })).status, 200);
+  assert.equal((await last("jo.bloggs")).tasks.find((t) => t.id === id).status, "done");
+  assert.equal((await call("jo.bloggs", "/api/actions", { id: "kit", op: "signoff", actionId: id, by: "x" })).status, 403);
+  assert.equal((await call("sam.patel", "/api/actions", { id: "kit", op: "signoff", actionId: id, by: "x" })).status, 200);
+  assert.deepEqual((await last("sam.patel")).tasks.map((t) => t.status), ["signed off", "open"]);
+  assert.equal((await last("rhona.price")).blocked, true);
 });

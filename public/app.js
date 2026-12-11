@@ -38,7 +38,7 @@ import { formLabel, codeFor, typeName, typeOf, useFormSets, formSets, READ_TYPES
 import { formCodesCard } from "/formsettings.js";
 import { pickDraft, ago, lateText, hasTyping } from "/drafts.js";
 import { SUPPORT_TYPES, typeInfo, SESSION_MODES, ENTRY_MODES, MISSED_MODES, DURATIONS, RMS_PROMPTS, KINDS, modeOf } from "/rmstypes.js";
-import { chatsPage, startChatFeed, leaveChats } from "/chat.js";
+import { chatsPage, startChatFeed, leaveChats, sendToChat } from "/chat.js";
 import { reqMark, reqBanner, requestsCard, requestsTab, wireRequestsTab, raiseDialog, requestsPage } from "/requestsview.js";
 const app = document.getElementById("app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -1399,7 +1399,8 @@ async function auditsPage() {
   const n = (k) => residents.filter((r) => (r.audit?.rag ?? "none") === k).length;
   app.innerHTML = `<div class="row between"><h1>Audits</h1><div class="row"><a class="btn" href="#/dayaudit">Today's audit</a><a class="btn ghost" href="#/workers">Workers</a><a class="btn ghost" href="#/supportlog">Analyse support log</a></div></div><div class="chips"><span class="pill soft">Not audited ${n("none")}</span>${rag("RED", ` ${n("RED")}`)}${rag("AMBER", ` ${n("AMBER")}`)}${rag("GREEN", ` ${n("GREEN")}`)}</div><div class="muted">Not yet audited first, then RED, AMBER, GREEN.</div>
   <div class="card"><div class="scroll"><table class="tbl"><tr><th>Resident</th><th>Worker</th><th>Result</th><th>Date</th><th></th></tr>
-  ${list.map((r) => `<tr><td><a href="#/residents/${r.id}/audit">${esc(r.name)}</a></td><td>${esc(workerLabel(r))}</td><td>${r.audit ? `${rag(r.audit.rag, ` ${r.audit.total}/20`)}${auditReason(r.audit) ? `<div class="muted">${esc(auditReason(r.audit))}</div>` : ""}` : `<span class="pill soft">Not audited</span>`}</td><td>${r.audit ? esc(nice(r.audit.today)) : "–"}</td><td><a href="#/audit/${r.id}">${r.audit ? "Open" : "Run audit"}</a></td></tr>`).join("")}</table></div></div>`;
+  ${list.map((r) => `<tr><td><a href="#/residents/${r.id}/audit">${esc(r.name)}</a></td><td>${esc(workerLabel(r))}</td><td>${r.audit ? `${rag(r.audit.rag, ` ${r.audit.total}/20`)}${auditReason(r.audit) ? `<div class="muted">${esc(auditReason(r.audit))}</div>` : ""}` : `<span class="pill soft">Not audited</span>`}</td><td>${r.audit ? esc(nice(r.audit.today)) : "–"}</td><td><a href="#/audit/${r.id}">${r.audit ? "Open" : "Run audit"}</a>${r.audit?.version === 2 ? ` · <button type="button" class="linkish" data-tochat="${esc(r.id)}">Send to chat</button>` : ""}</td></tr>`).join("")}</table></div></div>`;
+  app.querySelectorAll("[data-tochat]").forEach((b) => (b.onclick = () => { const r = find(b.dataset.tochat); sendToChat({ kind: "audit", id: r.id }, { toast, keyWorker: r.worker }).catch(fail); }));
 }
 
 // ---------- Record contact: pick the RMS support type first, then only that type's form ----------

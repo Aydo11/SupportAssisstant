@@ -4,6 +4,7 @@ import { icon, user, setChatBadge } from "/shell.js";
 import { readFile } from "/files.js";
 import { FOLDERS, folderName } from "/filemeta.js";
 import { hideSensitive } from "/chatcheck.js";
+import { todoList, dueFor } from "/todo.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const initials = (n) => String(n).split(" ").map((p) => p[0]).join("").slice(0, 2);
@@ -39,7 +40,50 @@ export function startChatFeed(toast) {
 }
 
 // ---------- The page: #/chats and #/chats/<id> ----------
+// "Send to chat" on an audit: pick a chat, or a one-to-one with the key worker. share: { kind: "audit", id } or { kind: "worker", worker }.
+// pdf(): optional, the audit as a PDF file to attach.
+const SEV_PILL = { Critical: "RED", High: "AMBER", Medium: "soft" };
+export async function sendToChat(share, { toast = () => {}, keyWorker = "", pdf = null }) {
+  const me = user(), l = await api("/api/chats");
+  const direct = keyWorker && keyWorker !== me.name && l.people.some((p) => p.name === keyWorker) && !l.chats.some((c) => c.kind === "direct" && c.name === keyWorker);
+  const d = document.createElement("dialog");
+  d.className = "chat-dialog";
+  d.innerHTML = `<form method="dialog" class="stack"><div class="row between"><h2>Send to chat</h2><button class="btn ghost sm" value="x">Close</button></div>
+    <div class="muted">It goes as a card. People in the chat who cannot open this file see "You don't have access to this".</div>
+    <label for="sc-chat">Chat</label><select id="sc-chat">${direct ? `<option value="direct">One-to-one with ${esc(keyWorker)}${share.kind === "audit" ? " (key worker)" : ""}</option>` : ""}${l.chats.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}${c.kind === "direct" ? " (one-to-one)" : ""}</option>`).join("")}</select>
+    <label for="sc-text">Message (optional)</label><textarea id="sc-text" rows="2" maxlength="4000" placeholder="e.g. Can we go through this on Monday?"></textarea>
+    ${pdf ? `<label class="check"><input type="checkbox" id="sc-pdf" checked> Attach the audit as a PDF</label>` : ""}
+    <div class="alert" role="alert" hidden></div>
+    <div class="row"><button class="btn" value="send" id="sc-go">Send</button></div></form>`;
+  document.body.append(d);
+  d.onclose = () => d.remove();
+  if (!l.chats.length && !direct) d.querySelector("#sc-chat").outerHTML = `<div class="muted">You are not in any chats yet. Start one on the Chats page.</div>`;
+  const go = d.querySelector("#sc-go"), alertEl = d.querySelector(".alert");
+  go.onclick = async (e) => {
+    e.preventDefault();
+    const pick = d.querySelector("#sc-chat")?.value;
+    if (!pick) return;
+    go.disabled = true;
+    try {
+      const chat = pick === "direct" ? (await api("/api/chats/create", { kind: "direct", with: keyWorker })).id : pick;
+      const f = d.querySelector("#sc-pdf")?.checked && pdf(), attach = f && { name: f.name, type: "application/pdf", data: await readFile(f) };
+      const body = { chat, text: d.querySelector("#sc-text").value, share, attach };
+      try { await api("/api/chats/send", body); }
+      catch (err) {
+        if (!err.data?.cannotSee || !confirm(`${err.message}\n\nSend it anyway?`)) throw err;
+        await api("/api/chats/send", { ...body, confirmShare: true });
+      }
+      d.close();
+      toast("Sent to the chat");
+      location.hash = `#/chats/${chat}`;
+    } catch (err) { alertEl.hidden = false; alertEl.textContent = err.message; go.disabled = false; }
+  };
+  d.showModal();
+}
+
 export async function chatsPage({ app, residents, toast }, id) {
+  const jump = new URLSearchParams(id?.split("?")[1] ?? "").get("m"); // #/chats/<id>?m=<message>: a task links back to its card
+  id = id?.split("?")[0];
   const st = { reply: null, share: null, file: null, editing: null, lastCount: 0 };
   const list = await badge();
   if (!list) throw new Error("Chats could not load.");
@@ -156,8 +200,25 @@ export async function chatsPage({ app, residents, toast }, id) {
 
   const shareHref = (s) => s.kind === "resident" ? `#/residents/${encodeURIComponent(s.id)}` : s.kind === "folder" ? `#/residents/${encodeURIComponent(s.id)}/files?folder=${encodeURIComponent(s.folder)}`
     : `/api/${s.kind === "form" ? "form-file" : "proof-file"}?id=${encodeURIComponent(s.id)}&file=${encodeURIComponent(s.file)}`;
-  const shareCard = (s) => s.blocked ? `<div class="chat-share blocked">${icon("warn", 18)}<span>${esc(s.label)}</span></div>`
-    : `<a class="chat-share" href="${shareHref(s)}"${s.kind === "proof" || s.kind === "form" ? ' target="_blank" rel="noopener"' : ""}>${icon(s.kind === "folder" ? "folder" : s.kind === "resident" ? "person" : "pdf", 20)}<span><b>${esc(s.name)}</b><small>${esc(s.resident)} · opens only for people allowed to see this file</small></span></a>`;
+  const nice = (d) => (d ? new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }) : "");
+  const tops = (s) => (s.top?.length ? `<ul class="chat-tops">${s.top.map((f) => `<li><span class="pill ${SEV_PILL[f.severity] ?? "soft"}">${esc(f.severity)}</span> ${esc(f.title)}</li>`).join("")}</ul>` : "");
+  const STATUS = { open: ["soft", "To do"], done: ["AMBER", "Done, waiting for sign-off"], "signed off": ["GREEN", "Signed off"], dropped: ["soft", "Dropped"] };
+  const auditCard = (s, m) => s.kind === "worker"
+    ? `<div class="chat-card"><div class="row between"><b>${esc(s.name)}</b>${s.rag ? `<span class="pill ${s.rag}">${s.rag}${s.avg != null ? ` ${s.avg}/20 average` : ""}</span>` : ""}</div>
+      <small class="muted">Last 8 weeks, as at ${esc(nice(s.today))}</small>${tops(s)}<a class="btn ghost sm" href="#/worker/${encodeURIComponent(s.worker)}">Open audit</a></div>`
+    : `<div class="chat-card"><div class="row between"><b>${esc(s.resident)}</b><span class="pill ${s.rag}">${s.rag} ${s.total}/20</span></div>
+      <small class="muted">Support audit, ${esc(nice(s.today))}${s.latest ? "" : " · a newer audit has been run since"} · key worker ${esc(s.keyWorker || "none")}</small>
+      ${s.reason ? `<div><b>${s.rag === "RED" ? "Why RED" : "Why"}:</b> ${esc(s.reason)}</div>` : ""}${tops(s)}
+      <small>${s.openTasks} open audit task${s.openTasks === 1 ? "" : "s"}</small>
+      <div class="row"><a class="btn ghost sm" href="#/residents/${encodeURIComponent(s.id)}/audit">Open audit</a>${lead ? `<button type="button" class="btn sm" data-plan>Make action plan</button>` : ""}</div></div>`;
+  const planCard = (s) => `<div class="chat-card"><div class="row between"><b>${esc(s.name)}</b><a class="linkish" href="#/residents/${encodeURIComponent(s.id)}/actions">Actions tab</a></div>
+    <ul class="chat-tasks">${s.tasks.map((t) => { const [cls, label] = STATUS[t.status] ?? ["soft", t.status]; return `<li data-task="${esc(t.id)}"><div>${t.severity ? `<span class="pill ${SEV_PILL[t.severity]}">${esc(t.severity)}</span> ` : ""}<b>${esc(t.text)}</b></div>
+      <small class="muted">For ${esc(t.owner)} · due ${esc(nice(t.due))}${t.status !== "open" && t.closedBy ? ` · ${esc(t.closedBy)}${t.reason ? `: “${esc(t.reason)}”` : ""}` : ""}</small>
+      <div class="row"><span class="pill ${cls}">${label}</span>${t.status === "open" && t.owner === me.name ? `<button type="button" class="btn ghost sm" data-tdone>Mark done</button>` : ""}
+      ${t.status === "done" && lead ? (t.owner === me.name || t.closedBy === me.name ? `<small class="muted">Your own work: someone else signs it off</small>` : `<button type="button" class="btn sm" data-tsign>Sign off</button>`) + `<button type="button" class="btn ghost sm" data-tback>Send back</button>` : ""}</div></li>`; }).join("") || `<li class="muted">No tasks.</li>`}</ul></div>`;
+  const shareCard = (s, m) => s.blocked ? `<div class="chat-share blocked">${icon("warn", 18)}<span>${esc(s.label)}</span></div>`
+    : s.kind === "audit" || s.kind === "worker" ? auditCard(s, m) : s.kind === "plan" ? planCard(s) :
+    `<a class="chat-share" href="${shareHref(s)}"${s.kind === "proof" || s.kind === "form" ? ' target="_blank" rel="noopener"' : ""}>${icon(s.kind === "folder" ? "folder" : s.kind === "resident" ? "person" : "pdf", 20)}<span><b>${esc(s.name)}</b><small>${esc(s.resident)} · opens only for people allowed to see this file</small></span></a>`;
   const fileCard = (a) => { const url = `/api/chat-file?chat=${encodeURIComponent(c.id)}&file=${encodeURIComponent(a.file)}`;
     return `<a class="chat-file" href="${url}" target="_blank" rel="noopener">${a.type.startsWith("image/") ? `<img src="${url}" alt="${esc(a.name)}" loading="lazy">` : `${icon("pdf", 22)} <b>${esc(a.name)}</b>`}</a>
       <small class="chat-stamp" title="SHA-256 fingerprint ${esc(a.sha256)}">${icon("verified", 14)} Stamped ${esc(time(a.at))} · fingerprint ${esc(a.sha256.slice(0, 8))}</small>`; };
@@ -165,9 +226,59 @@ export async function chatsPage({ app, residents, toast }, id) {
   const bubble = (m) => `<div class="chat-m${m.mine ? " mine" : ""}${m.mentionsMe ? " at-me" : ""}" data-id="${m.id}">
     ${m.mine ? "" : `<b class="chat-by">${esc(m.by)}</b>`}
     ${m.replyTo ? `<div class="chat-quote"><b>${esc(m.replyTo.by)}</b> ${esc(m.replyTo.text)}</div>` : ""}
-    ${m.removed ? `<i class="muted">Message removed</i>` : `${m.text ? `<div class="chat-t">${words(m.text)}</div>` : ""}${m.attach ? fileCard(m.attach) : ""}${m.share ? shareCard(m.share) : ""}`}
+    ${m.removed ? `<i class="muted">Message removed</i>` : `${m.text ? `<div class="chat-t">${words(m.text)}</div>` : ""}${m.attach ? fileCard(m.attach) : ""}${m.share ? shareCard(m.share, m) : ""}`}
     <div class="chat-meta"><small>${esc(time(m.at))}${m.edited && !m.removed ? " · edited" : ""}</small>
-      ${m.removed ? "" : `<button type="button" class="linkish" data-reply>Reply</button>${m.canEdit ? `<button type="button" class="linkish" data-edit>Edit</button>` : ""}${m.mine ? `<button type="button" class="linkish" data-del>Delete</button>` : ""}`}</div></div>`;
+      ${m.removed ? "" : `<button type="button" class="linkish" data-reply>Reply</button>${lead && tenantsIn(m).length ? `<button type="button" class="linkish" data-addtask>+ Task</button>` : ""}${m.canEdit ? `<button type="button" class="linkish" data-edit>Edit</button>` : ""}${m.mine ? `<button type="button" class="linkish" data-del>Delete</button>` : ""}`}</div></div>`;
+
+  // Tenants a message is about: a shared tenant item, or a tenant's full name in the words. Only tenants this person can open.
+  const tenantsIn = (m) => m.removed ? [] : residents.filter((r) => !r.archived && (m.share?.id === r.id || (m.text && m.text.toLowerCase().includes(r.name.toLowerCase()))));
+  const owners = (r) => [...new Set([r.worker, ...c.members.filter((x) => ["worker", "manager"].includes(x.role)).map((x) => x.name)].filter(Boolean))];
+  // The plan form: findings and AI actions not yet set as tasks (or one task from a message), each with a tick, owner, due date and words.
+  function planForm(m, rows, tenants, title) {
+    let r = tenants[0];
+    const draw = () => {
+      const list = rows(r);
+      dialog.innerHTML = `<form method="dialog" class="stack plan-form"><div class="row between"><h2>${title}</h2><button class="btn ghost sm" value="x">Close</button></div>
+        ${tenants.length > 1 ? `<label for="pf-r">Tenant</label><select id="pf-r">${tenants.map((t) => `<option value="${esc(t.id)}"${t === r ? " selected" : ""}>${esc(t.name)}</option>`).join("")}</select>` : `<div><b>${esc(r.name)}</b> · key worker ${esc(r.worker || "none")}</div>`}
+        <div class="muted">Each ticked line becomes an audit task on ${esc(r.name)}'s Actions tab and the owner's to-do list. Due dates: Critical 1 day, High 3, others 7.</div>
+        <datalist id="pf-owners">${owners(r).map((n) => `<option value="${esc(n)}">`).join("")}</datalist>
+        ${list.map((x, i) => `<fieldset class="plan-row" data-i="${i}"><label class="check"><input type="checkbox" data-on checked> ${x.severity ? `<span class="pill ${SEV_PILL[x.severity] ?? "soft"}">${esc(x.severity)}</span>` : ""} <span class="muted">${esc(x.kind ?? "Task")}</span></label>
+          <label class="sr" for="pf-t${i}">What to do</label><textarea id="pf-t${i}" rows="2" data-t>${esc(x.text)}</textarea>
+          <div class="grid"><div><label for="pf-o${i}">Owner</label><input id="pf-o${i}" list="pf-owners" data-o value="${esc(x.kind === "Management action" ? me.name : r.worker)}"></div>
+          <div><label for="pf-d${i}">Due</label><input id="pf-d${i}" type="date" data-d value="${esc(x.due || dueFor(x.severity))}"></div></div></fieldset>`).join("") || `<div class="muted">Every finding on this audit is already a task. Open the Actions tab to see them.</div>`}
+        <div class="alert" role="alert" hidden></div>
+        ${list.length ? `<div class="row"><button class="btn" value="go" id="pf-go">Create</button></div>` : ""}</form>`;
+      dialog.querySelector("#pf-r")?.addEventListener("change", (e) => { r = tenants.find((t) => t.id === e.target.value); draw(); });
+      const go = dialog.querySelector("#pf-go");
+      if (go) go.onclick = async (e) => {
+        e.preventDefault();
+        const tasks = [...dialog.querySelectorAll(".plan-row")].filter((f) => f.querySelector("[data-on]").checked).map((f) => { const x = list[f.dataset.i];
+          return { text: f.querySelector("[data-t]").value, owner: f.querySelector("[data-o]").value, due: f.querySelector("[data-d]").value, severity: x.severity ?? "", ref: x.ref ?? "", noteId: x.noteId ?? "", message: x.detail ? `Audit finding: ${x.detail}` : "Set in chat" }; });
+        go.disabled = true;
+        try { await api("/api/chats/plan", { chat: c.id, msg: m.id, id: r.id, tasks }); dialog.close(); toast(`${tasks.length} task${tasks.length === 1 ? "" : "s"} set`); refresh(); }
+        catch (err) { const a = dialog.querySelector(".alert"); a.hidden = false; a.textContent = err.message; go.disabled = false; }
+      };
+    };
+    draw();
+    dialog.showModal();
+  }
+  const fromAudit = (r) => todoList(r, new Date().toISOString().slice(0, 10)).groups.audit;
+  // Mark done and send back ask for a reason in a small form inside the card; sign off needs none.
+  async function taskOp(m, el, op) {
+    const li = el.closest("[data-task]"), t = m.share.tasks.find((x) => x.id === li.dataset.task);
+    const go = async (reason = "") => {
+      try { await api("/api/actions", { id: m.share.id, op, actionId: t.id, reason, by: me.name }); toast(op === "done" ? "Marked done" : op === "signoff" ? "Signed off" : "Sent back"); st.editing = null; refresh(); }
+      catch (err) { toast(err.message); }
+    };
+    if (op === "signoff") return go();
+    st.editing = t.id; // no redraw under the form
+    li.querySelector(".row").outerHTML = `<form class="stack chat-why"><label for="why-${esc(t.id)}">${op === "done" ? "What did you do? Your manager reads this before signing it off." : "What still needs doing?"}</label>
+      <textarea id="why-${esc(t.id)}" rows="2" required></textarea><div class="row"><button class="btn sm">${op === "done" ? "Mark done" : "Send back"}</button><button type="button" class="btn ghost sm" data-x>Cancel</button></div></form>`;
+    const f = li.querySelector(".chat-why");
+    f.querySelector("textarea").focus();
+    f.querySelector("[data-x]").onclick = () => { st.editing = null; refresh(); };
+    f.onsubmit = (e) => { e.preventDefault(); go(f.querySelector("textarea").value); };
+  }
 
   function drawMsgs(d) {
     const atEnd = msgsEl.scrollHeight - msgsEl.scrollTop - msgsEl.clientHeight < 80;
@@ -177,6 +288,11 @@ export async function chatsPage({ app, residents, toast }, id) {
     msgsEl.querySelectorAll(".chat-m").forEach((el) => {
       const m = d.messages.find((x) => x.id === el.dataset.id);
       el.querySelector("[data-reply]")?.addEventListener("click", () => { st.reply = m; drawStage(); text.focus(); });
+      el.querySelector("[data-plan]")?.addEventListener("click", () => { const r = residents.find((x) => x.id === m.share.id); if (r) planForm(m, fromAudit, [r], "Make action plan"); else toast("Reload the page to see this tenant's file."); });
+      el.querySelector("[data-addtask]")?.addEventListener("click", () => planForm(m, () => [{ text: m.text.slice(0, 300) || "", kind: `From ${m.by}'s message` }], tenantsIn(m), "Add a task"));
+      el.querySelectorAll("[data-tdone]").forEach((b) => (b.onclick = () => taskOp(m, b, "done")));
+      el.querySelectorAll("[data-tsign]").forEach((b) => (b.onclick = () => taskOp(m, b, "signoff")));
+      el.querySelectorAll("[data-tback]").forEach((b) => (b.onclick = () => taskOp(m, b, "sendback")));
       el.querySelector("[data-del]")?.addEventListener("click", async () => {
         if (!confirm("Delete this message? Everyone in the chat will see “Message removed”. Managers and admins can still read it in the audit log.")) return;
         try { await api("/api/chats/delete", { chat: c.id, msg: m.id }); refresh(); } catch (err) { toast(err.message); }
@@ -208,6 +324,8 @@ export async function chatsPage({ app, residents, toast }, id) {
   }
   onChange = (chatId) => (chatId === id ? refresh() : badge().then((l) => l && drawList(l)));
   drawMsgs(data);
+  const hit = jump && msgsEl.querySelector(`[data-id="${CSS.escape(jump)}"]`);
+  if (hit) { hit.scrollIntoView({ block: "center" }); hit.classList.add("jumped"); }
   drawList(await badge() ?? list); // reading cleared this chat's unread count
 
   // What is waiting to go with the message: a reply, a file or a shared item.

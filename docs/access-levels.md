@@ -89,6 +89,17 @@ When someone opens one, the normal check runs for **them**: if they cannot open 
 Before a resident's item is shared into a chat where some members cannot open that tenant's file, the sender is told who, and
 must press **Share anyway**.
 
+**Audits in chat.** "Send to chat" on a tenant's audit, a worker audit or the Audits list posts an **audit card**: tenant,
+score out of 20 and RAG, why it is RED, the top findings, how many audit tasks are open, and "Open audit". The card follows
+the same rule as a shared file: people who cannot open that tenant's file see "You don't have access to this". A worker
+audit card follows the worker audit rule (the worker themself, their managers, auditors and admins). On a tenant's audit
+card, **managers, auditors and admins** can press **Make action plan**; on any message that names a tenant they can press
+**+ Task**. Both make ordinary audit tasks (the same as on the Actions tab): each owner must be able to open that tenant's
+file, and the tasks show on the to-do list, calendar, dashboard and Actions tab, with a link back to the chat. A **plan
+card** in the chat shows each task's state live. The owner (or anyone who can open the file) marks a task done from the
+card; a manager, auditor or admin signs it off or sends it back, and **nobody signs off their own work**. Support workers
+cannot make a plan.
+
 **Privacy.** Every chat shows: "Don't share passwords or bank details; for safeguarding use Raise a safeguarding concern."
 If a message looks like it has a password, a bank card number, a sort code or account number, or a National Insurance
 number, it is held back: the sender can **hide them**, change the message, or send anyway.

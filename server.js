@@ -14,9 +14,10 @@ import { newResident } from "./residents.js";
 import { checkForms } from "./assessment.js";
 import { closePlan } from "./public/stay.js";
 import { FOLDERS, withEvents, folderName } from "./public/filemeta.js";
-import { createChat, changeMembers, leaveChat, postMessage, editMessage, deleteMessage, shareFor, cannotSee, shapeMessage, summaryFor, memberOnly, pickable, isMember } from "./chat.js";
+import { createChat, changeMembers, leaveChat, postMessage, editMessage, deleteMessage, shareFor, cannotSee, shapeMessage, summaryFor, memberOnly, pickable, isMember, planTasks, topFindings, LEADS, NO_ACCESS } from "./chat.js";
+import { auditReason } from "./public/auditview.js";
 import { useFormSets, formSets, checkSets, typeOf, formLabel, codesLine } from "./public/formtypes.js";
-import { actionOp, withPlans } from "./public/todo.js";
+import { actionOp, withPlans, actionState } from "./public/todo.js";
 import { personalOp } from "./public/planner.js";
 import { checkPhoto, currentPhoto, photoRequest } from "./public/photo.js";
 import { deflateSync, crc32 } from "node:zlib";
@@ -396,6 +397,7 @@ const routes = {
     if (no) throw Object.assign(new Error(no), { status: 403 });
     const out = actionOp(state(r.id), b);
     save();
+    pingCards(r.id); // plan and audit cards in chats show the new state live
     return out;
   },
   // Corrections never change the original note: they are added as a LATE ENTRY with today's date, the author and the reason.
@@ -1096,10 +1098,22 @@ const streams = new Set();
 const ping = (names, chat, extra = {}) => { for (const s of streams) if (names.includes(s.name)) s.res.write(`data: ${JSON.stringify({ chat, ...extra })}\n\n`); };
 setInterval(() => { for (const s of streams) s.res.write(": keep-alive\n\n"); }, 25e3).unref();
 // What the sender is sharing from the app, checked against what the sender may open.
+const workerSeen = (me, w) => canOpen(me, w) && (me.role !== "manager" || seer(me, { staff: store._staff })({ worker: w }));
 const shareOf = (b, me) => {
+  if (b?.kind === "worker") { // a worker audit: same rule as GET /api/worker
+    const w = String(b.worker ?? "");
+    if (!workerSeen(me, w)) throw Object.assign(new Error("You do not have access to this worker audit."), { status: 403 });
+    const a = workerAudit(w, people(me), { today: ukDay(new Date()), weeks: 8, signoffs: store.workerSignoffs ?? [] });
+    return { kind: "worker", worker: w, name: `Worker audit: ${w}`, today: ukDay(new Date()), avg: a.avg, rag: a.rag, top: topFindings(a.findings) };
+  }
   const r = residents.find((x) => x.id === b?.id);
   if (!r || !["worker", "manager", "auditor", "admin"].includes(me.role) || !me.see(r)) throw Object.assign(new Error(NOT_YOURS), { status: 403 });
   if (b.kind === "resident") return { kind: "resident", id: r.id, name: `${r.name}'s file` };
+  if (b.kind === "audit") { // a snapshot of the audit as it was sent; the open task count stays live (shareView)
+    const a = state(r.id).audit;
+    if (a?.version !== 2) bad("This tenant has no audit to send yet. Run the audit first.");
+    return { kind: "audit", id: r.id, name: `Support audit, ${a.today}`, today: a.today, total: a.total, rag: a.rag, reason: auditReason(a), top: topFindings([...a.findings, ...(a.ai?.findings ?? [])]) };
+  }
   if (b.kind === "folder") { if (!FOLDERS.includes(b.folder)) bad("Pick a folder."); return { kind: "folder", id: r.id, folder: b.folder, name: `${folderName(b.folder, r.formSet)} folder` }; }
   if (b.kind === "proof") { const p = (state(r.id).proofs ?? []).find((x) => x.file === b.file); if (!p) bad("That file is not on the tenant's file."); return { kind: "proof", id: r.id, file: p.file, name: p.name }; }
   if (b.kind === "form") { const f = formFiles(r).find((x) => x.file === b.file); if (!f) bad("That form is not on the tenant's file."); return { kind: "form", id: r.id, file: f.file, name: f.name }; }
@@ -1114,6 +1128,24 @@ const attachOf = (chat, b) => {
   mkdirSync(CHAT_DIR(chat.id), { recursive: true });
   writeFileSync(join(CHAT_DIR(chat.id), file), bytes, { flag: "wx" });
   return { name, file, type: b.type, size: bytes.length, at, sha256: sha256(bytes) };
+};
+// A shared item as this reader sees it: the tenant check for tenant items, the worker audit rule for worker audits.
+// Plan cards carry each task's live state, audit cards the open task count.
+const shareView = (sh, me, may) => {
+  if (!sh) return null;
+  if (sh.kind === "worker") return workerSeen(me, sh.worker) ? sh : { kind: sh.kind, blocked: true, label: NO_ACCESS };
+  const r = residents.find((x) => x.id === sh.id), out = shareFor(sh, me, r, may);
+  if (out.blocked) return out;
+  const tasks = actionState(state(r.id)).filter((a) => a.source === "audit");
+  if (sh.kind === "audit") Object.assign(out, { keyWorker: r.worker, openTasks: tasks.filter((a) => ["open", "done"].includes(a.status)).length, latest: state(r.id).audit?.today === sh.today });
+  if (sh.kind === "plan") Object.assign(out, { keyWorker: r.worker, tasks: sh.tasks.map((id) => tasks.find((a) => a.id === id)).filter(Boolean)
+    .map(({ id, text, owner, by, due, severity, status, closedBy, reason }) => ({ id, text, owner, by, due, severity, status, closedBy, reason })) });
+  return out;
+};
+// Something changed on a tenant's tasks: tell the chats that show a card for that tenant.
+const pingCards = (id) => {
+  const chats = new Set(store._chatMsgs.filter((m) => ["plan", "audit"].includes(m.share?.kind) && m.share.id === id).map((m) => m.chat));
+  for (const c of chats) { const chat = chatOf(c); if (chat) ping(chat.members, chat.id); }
 };
 const readAt = (me, id) => store._chatRead[me.name]?.[id] ?? "";
 const chatList = (me) => store._chats.filter((c) => isMember(c, me.name)).map((c) => summaryFor(c, store._chatMsgs, me, readAt(me, c.id)))
@@ -1132,7 +1164,7 @@ routes["GET /api/chats/messages"] = (_, __, url, me) => {
   const last = msgs.at(-1)?.at ?? "";
   if (last && last > readAt(me, chat.id)) { (store._chatRead[me.name] ??= {})[chat.id] = last; save(); }
   return { chat: { ...summaryFor(chat, store._chatMsgs, me, last), members: chat.members.map((n) => ({ name: n, role: roleOf(n) })) },
-    messages: msgs.map((m) => shapeMessage(m, store._chatMsgs, me, m.share && shareFor(m.share, me, residents.find((r) => r.id === m.share.id), may))) };
+    messages: msgs.map((m) => shapeMessage(m, store._chatMsgs, me, shareView(m.share, me, may))) };
 };
 routes["POST /api/chats/create"] = (_, b, __, me) => {
   const chat = createChat(store._chats, store._chatLog, store._staff, me, b);
@@ -1158,7 +1190,7 @@ routes["POST /api/chats/send"] = (_, b, __, me) => {
   const chat = chatOf(b.chat);
   memberOnly(chat, me);
   const share = b.share ? shareOf(b.share, me) : null;
-  if (share && b.confirmShare !== true) {
+  if (share?.id && b.confirmShare !== true) {
     const r = residents.find((x) => x.id === share.id), cannot = cannotSee(chat, store._staff, r, mayFor);
     if (cannot.length) throw Object.assign(new Error(`${cannot.length === 1 ? "1 person" : `${cannot.length} people`} in this chat cannot open this tenant's file: ${cannot.join(", ")}. They will see "You don't have access to this".`), { status: 409, extra: { cannotSee: cannot } });
   }
@@ -1182,6 +1214,26 @@ routes["POST /api/chats/delete"] = (_, b, __, me) => {
   save();
   ping(chat.members, chat.id);
   return { ok: true };
+};
+// "Make action plan" on an audit card, or "+ Task" on a message: real audit tasks (POST /api/actions rules), and a plan card
+// in the chat that lists them. Each task keeps the chat and the card's message, to link back.
+routes["POST /api/chats/plan"] = (r, b, __, me) => {
+  const chat = chatOf(b.chat);
+  memberOnly(chat, me);
+  if (!LEADS.includes(me.role)) throw Object.assign(new Error("Only a manager, auditor or admin can make an action plan."), { status: 403 });
+  if (!r) bad("Pick the tenant these tasks are for."); // the tenant check (me.see) has already run on b.id
+  const from = store._chatMsgs.find((m) => m.id === b.msg && m.chat === chat.id && !m.removedAt);
+  if (!from) bad("That message is not there.");
+  const tasks = planTasks(b.tasks, (name) => { const s = store._staff.find((x) => x.name === name); return !!s && ["worker", "manager", "auditor", "admin"].includes(s.role) && mayFor(s)(r); });
+  const m = postMessage(store._chatMsgs, chat, me, { replyTo: from.id }, { share: { kind: "plan", id: r.id, name: `Action plan for ${r.name}`, tasks: [] } });
+  for (const t of tasks) {
+    const a = actionOp(state(r.id), { op: "add", source: "audit", by: me.name, ...t });
+    Object.assign(a, { chat: chat.id, msg: m.id });
+    m.share.tasks.push(a.id);
+  }
+  save();
+  ping(chat.members, chat.id);
+  return { ok: true, id: m.id, tasks: m.share.tasks };
 };
 // The chat's audit log: admins for any chat, managers for chats they are in.
 routes["GET /api/chats/audit"] = (_, __, url, me) => {

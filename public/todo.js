@@ -8,6 +8,9 @@ const days = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / DAY);
 const str = (v, max = 300) => String(v ?? "").trim().slice(0, max);
 const bad = (message) => { throw Object.assign(new Error(message), { status: 400 }); };
 
+// Audit task due dates by severity: Critical 1 day, High 3, otherwise 7.
+export const dueFor = (sev, now = Date.now()) => new Date(now + ({ Critical: 1, High: 3 }[sev] ?? 7) * DAY).toISOString().slice(0, 10);
+
 // Each action with its current status, worked out from its events (the last one wins).
 export function actionState(s) {
   const ev = s.actionEvents ?? [];
