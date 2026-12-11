@@ -1,13 +1,13 @@
 # Pathway logo
 
-Options drawn by hand in `build.mjs` on a 32x32 grid. The app uses **A · Journey**; round 2 (D, E, F) is waiting for a choice, recommended: **D**.
+Options drawn by hand in `build.mjs` on a 32x32 grid. The app uses **D · Doorway P**.
 
 | Option | Idea |
 |---|---|
-| A · Journey (in use) | A winding path, like the journey map, that rises to a lit doorway. |
+| A · Journey (used before D) | A winding path, like the journey map, that rises to a lit doorway. |
 | B · Stepping stones | Six stones laid out as a P; the last one amber. |
 | C · Open door | A house outline whose amber door opens onto a path. |
-| D · Doorway P (round 2, recommended) | A bold solid P whose counter is an arched doorway, lit warm. Heavy tight word. |
+| D · Doorway P (in use) | A bold solid P whose counter is an arched doorway, lit warm. Heavy tight word. |
 | E · Threshold (round 2) | A solid arched doorway with a path cut out of it, rising to a warm light. Lower-case word. |
 | F · Onward (round 2) | One line: up the wall, over the roof, out onto the road ahead; warm door. Lighter word. |
 
@@ -24,5 +24,5 @@ then open http://localhost:3110 (Ctrl+C to stop).
 
 ## Swap the app's logo
 
-1. In `build.mjs`, change `CHOSEN = "a"` to `"b"` or `"c"`, then run `node docs/logo/build.mjs`. This rewrites `public/icon.svg`, which the header, rail and sign-in page all show. For D, E or F the header and sign-in should also switch to the free-standing mark and that option's word style: a small code change, not just this step.
+1. In `build.mjs`, change `CHOSEN = "a"` to `"b"` or `"c"`, then run `node docs/logo/build.mjs`. This rewrites `public/icon.svg`, which the header, rail and sign-in page all show. The header and sign-in page draw the D mark inline (`public/index.html`, `public/login.js`) with its colours and word style in `public/styles.css` (`--logo`, `--logo-word`, `--logo-accent`, `.brand`, `.login-brand`): change those too when swapping.
 2. For the PNG icons (browser tab fallback, phone home screen): run `node docs/logo/serve.mjs`, open http://localhost:3110/png.html, wait for "Done.", then stop the server. It saves `icon-32.png`, `apple-touch-icon.png`, `icon-192.png` and `icon-512.png` into `public/`.

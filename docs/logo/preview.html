@@ -41,10 +41,10 @@
 </div>
 <script type="module">
 const OPTS = [
-  ["d", "D · Doorway P", "A bold, solid P whose counter (the hole in the letter) is an arched doorway, lit warm from inside. Word in heavy, tightly spaced Plus Jakarta Sans.", 2],
+  ["d", "D · Doorway P (in use)", "A bold, solid P whose counter (the hole in the letter) is an arched doorway, lit warm from inside. Word in heavy, tightly spaced Plus Jakarta Sans.", 2],
   ["e", "E · Threshold", "A solid arched doorway with a path cut out of it, rising from the threshold to a warm light. Lower-case word, softer and friendlier.", 2],
   ["f", "F · Onward", "One continuous line: up the wall, over the roof, and out of the house onto the road ahead, with a warm door. Lighter, open word.", 2],
-  ["a", "A · Journey (in use now)", "Round 1. A winding path, like the resident's journey map, that rises to a lit doorway."],
+  ["a", "A · Journey (used before D)", "Round 1. A winding path, like the resident's journey map, that rises to a lit doorway."],
   ["b", "B · Stepping stones", "Round 1. Six stones laid out as a P."],
   ["c", "C · Open door", "Round 1. A house outline whose amber door opens onto a path."],
 ];
@@ -72,7 +72,7 @@ document.getElementById("opts").innerHTML = OPTS.map(([k, t, d, round]) => `<sec
 document.querySelectorAll("canvas[data-k]").forEach((c) => { const i = new Image(); i.onload = () => c.getContext("2d").drawImage(i, 0, 0, 16, 16); i.src = c.dataset.k + "-symbol.svg"; });
 const PAL = [["#1f8a70", "Teal, brand"], ["#0e4a3e", "Deep teal, word on light"], ["#5fd0ad", "Mint, mark on dark"], ["#f29e4c", "Apricot, the one warm accent"], ["#f2f3f5", "Word on dark"]];
 document.getElementById("pal").innerHTML = PAL.map(([c, n]) => `<div style="display:flex;align-items:center;gap:8px"><i style="width:28px;height:28px;border-radius:8px;background:${c};box-shadow:inset 0 0 0 1px #0002"></i><span><b>${c}</b><br><small>${n}</small></span></div>`).join("");
-document.getElementById("rec").innerHTML = `<h2>Recommendation: D · Doorway P</h2>
+document.getElementById("rec").innerHTML = `<h2>In use: D · Doorway P</h2>
 <p>It has the strongest silhouette: one solid shape that reads as a P from across a room and as a lit doorway up close, which is the whole service in one mark (a home now, a front door of your own next). A letter-based mark looks established and institutional in the way councils and housing associations expect, and it stays crisp at 16px because it is one solid shape with one warm window. Works in one colour too (the doorway simply becomes a hole). E is the friendliest alternative (some will see a person standing in the doorway, which is a nice second reading, others a keyhole); F is calm and distinctive but, being a line rather than a solid shape, it is the weakest at 16px.</p>`;
 </script>
 </body></html>

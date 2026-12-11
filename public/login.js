@@ -1,6 +1,6 @@
 // Sign-in page, and the "choose your own password" step after a temporary password. The server sets the session cookie.
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-const LOGO = `<img src="/icon.svg" width="44" height="44" alt="">`;
+const LOGO = `<svg class="logo-mark" width="31" height="38" viewBox="5 2 23 28" aria-hidden="true"><path fill-rule="evenodd" d="M6 29V3h12a9 9 0 0 1 0 18h-4.5v8zM14 17v-5.5a3.5 3.5 0 0 1 7 0V17z" style="fill:var(--logo)"/><path d="M14 17v-5.5a3.5 3.5 0 0 1 7 0V17z" style="fill:var(--logo-accent)"/></svg>`;
 
 const send = async (path, body) => {
   const res = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });

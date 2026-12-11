@@ -71,7 +71,7 @@ for (const k of Object.keys(OPTIONS)) {
 }
 
 // The option the app uses. To swap, change this letter and run this file again.
-export const CHOSEN = "a";
+export const CHOSEN = "d";
 const pub = new URL("../../public/", import.meta.url);
 writeFileSync(new URL("icon.svg", pub), tile(CHOSEN));
 
