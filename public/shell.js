@@ -1,5 +1,6 @@
 // App shell: icon rail, resident sidebar and phone tab bar. Which items show depends on the signed-in person's role.
 import { groupFor } from "/timeline.js";
+import { sideGroups } from "/directory.js";
 import { canSeePhotos } from "/photo.js";
 import { reqMark } from "/requestsview.js";
 
@@ -129,10 +130,9 @@ const meFace = (u) => (staffPhotoUrl(u.name) ? `<img src="${staffPhotoUrl(u.name
 export const canAdd = () => ["worker", "manager", "admin"].includes(user().role);
 export const canEditProps = () => ["manager", "admin"].includes(user().role); // the server refuses POST /api/properties for anyone else
 
-const GROUPS = { today: "Due today", week: "This week", attention: "Needs attention" };
 const RAG_WORD = { GREEN: "Green", AMBER: "Amber", RED: "Red" };
 const sideOpen = JSON.parse(localStorage.getItem("sideGroups") || '{"today":true,"week":true,"attention":true}');
-let sideQuery = "";
+let sideQuery = "", searchOpen = {}; // while searching every group starts open; toggles then last until the search changes
 
 export function counts(residents, today) {
   const g = { today: 0, week: 0, attention: 0 };
@@ -186,26 +186,41 @@ export function renderShell(residents, here, current, today) {
 
 function drawSide(residents, current, today) {
   const side = document.querySelector(".side");
-  const q = sideQuery.trim().toLowerCase();
-  const list = residents.filter((r) => !q || `${r.name} ${r.room}`.toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name));
-  const by = { today: [], week: [], attention: [] };
-  for (const r of list) by[groupFor(r, today)].push(r);
   const row = (r) => `<a href="#/residents/${r.id}" class="side-row${r.id === current ? " on" : ""}"${r.id === current ? ' aria-current="page"' : ""}>
     ${avatar(r)}<span class="side-name"><b>${esc(r.name)}</b><span>${esc(r.room.split(",")[0])}</span></span>
     ${reqMark(r, true)}${r.audit ? `<span class="dot ${r.audit.rag}" title="Audit ${RAG_WORD[r.audit.rag]}"><span class="sr">Audit ${RAG_WORD[r.audit.rag]}</span></span>` : ""}</a>`;
-  side.innerHTML = `<div class="side-top"><label class="sr" for="side-q">Search residents</label><input id="side-q" type="search" placeholder="Search residents" value="${esc(sideQuery)}" autocomplete="off"></div>
-    <div class="side-list">${["attention", "today", "week"].map((k) => `<details data-g="${k}"${sideOpen[k] || q ? " open" : ""}><summary><span>${GROUPS[k]}</span><span class="count">${by[k].length}</span></summary>${by[k].map(row).join("") || `<div class="side-empty">None</div>`}</details>`).join("")}</div>
+  const isOpen = (k) => (sideQuery.trim() ? searchOpen[k] ?? true : sideOpen[k] ?? !k.startsWith("p:")); // properties start closed
+  const rag = (g) => (g.red || g.amber ? `<span class="side-rag">${g.red ? `<span class="dot RED" aria-hidden="true"></span>${g.red} Red` : ""}${g.amber ? `<span class="dot AMBER" aria-hidden="true"></span>${g.amber} Amber` : ""}</span>` : "");
+  const group = (g) => `<section class="side-g"><h2><button type="button" class="side-gb${g.prop === undefined ? "" : " prop"}" data-g="${esc(g.key)}" aria-expanded="${isOpen(g.key)}"><span class="side-gl">${esc(g.label)}</span>${rag(g)}<span class="count">${g.total}<span class="sr"> residents</span></span></button></h2>
+    ${isOpen(g.key) ? (g.rows.map(row).join("") || `<div class="side-empty">None</div>`) + (g.total > g.rows.length ? `<a class="side-more" href="${esc(g.more)}">Show all ${g.total}${g.prop ? ` in ${esc(g.label)}` : ""}</a>` : "") : ""}</section>`;
+  side.innerHTML = `<div class="side-top"><label class="sr" for="side-q">Search residents</label><input id="side-q" type="search" placeholder="Name, room or property" value="${esc(sideQuery)}" autocomplete="off"><p class="side-n" role="status"></p></div>
+    <div class="side-list"></div>
     ${canAdd() ? `<a class="btn ghost side-add" href="#/add">${icon("add", 20)} Add resident</a>` : ""}`;
-  const input = side.querySelector("#side-q");
-  input.oninput = () => { sideQuery = input.value; drawSide(residents, current, today); const i = document.querySelector("#side-q"); i.focus(); i.setSelectionRange(i.value.length, i.value.length); };
-  side.querySelectorAll("details").forEach((d) => (d.ontoggle = () => { if (q) return; sideOpen[d.dataset.g] = d.open; localStorage.setItem("sideGroups", JSON.stringify(sideOpen)); }));
+  const input = side.querySelector("#side-q"), list = side.querySelector(".side-list"), status = side.querySelector(".side-n");
+  const draw = () => {
+    const s = sideGroups(residents, today, sideQuery);
+    list.innerHTML = s.groups.map(group).join("");
+    status.textContent = sideQuery.trim() ? `${s.matches} ${s.matches === 1 ? "match" : "matches"}` : "";
+  };
+  draw();
+  input.oninput = () => { sideQuery = input.value; searchOpen = {}; draw(); };
+  input.onkeydown = (e) => { if (e.key === "Escape" && input.value) { e.stopPropagation(); input.value = sideQuery = ""; searchOpen = {}; draw(); } }; // the next Escape closes the drawer
+  list.onclick = (e) => {
+    const b = e.target.closest(".side-gb");
+    if (!b) return;
+    const k = b.dataset.g;
+    if (sideQuery.trim()) searchOpen[k] = !isOpen(k);
+    else { sideOpen[k] = !isOpen(k); localStorage.setItem("sideGroups", JSON.stringify(sideOpen)); }
+    draw();
+    list.querySelector(`.side-gb[data-g="${CSS.escape(k)}"]`).focus();
+  };
 }
 
 // Tablet: the residents list slides in as a drawer.
 document.addEventListener("click", (e) => {
   const btn = e.target.closest(".drawer-btn, .mtop .menu");
   if (btn) { const open = document.body.classList.toggle("drawer"); document.querySelectorAll(".drawer-btn, .mtop .menu").forEach((b) => b.setAttribute("aria-expanded", open)); if (open) document.querySelector("#side-q")?.focus(); return; }
-  if (document.body.classList.contains("drawer") && (e.target.closest(".side-row") || e.target.classList.contains("scrim"))) document.body.classList.remove("drawer");
+  if (document.body.classList.contains("drawer") && (e.target.closest(".side-row, .side-more") || e.target.classList.contains("scrim"))) document.body.classList.remove("drawer");
   if (e.target.classList.contains("scrim")) document.body.classList.remove("sheet-open");
 });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") document.body.classList.remove("drawer", "sheet-open"); });
