@@ -31,7 +31,7 @@ import { checkElaborate } from "./public/aicore.js";
 import { canWriteNote, nextStepProblem, repeatedSentence, stayFacts, rmsProblems, CONTACT_DAYS, checkSuggestions, nextPlanned, signProblem, agreedSteps, SESSION_RULES, wordCount, sessionDateProblem, nextSessionDate } from "./public/timeline.js";
 import { checkUpload, prefill, checkRead, checkSave, fileForms, settleRead, MAX_FORMS } from "./intake.js";
 import { migrate, occupancy, checkRoom, propertyFrom, archive, unarchive, roomOf, seedAgents } from "./properties.js";
-import { rollup, factsOf, tenantRow, checkSettings, requestFrom, replyFrom, requestState, DEFAULTS, NO_AGENT, REQUEST_KINDS } from "./governance.js";
+import { rollup, factsOf, tenantRow, flatOf, listOf, monthsOf, tenantSummary, checkSettings, requestFrom, replyFrom, requestState, DEFAULTS, NO_AGENT, REQUEST_KINDS } from "./governance.js";
 
 const ROOT = fileURLToPath(new URL(".", import.meta.url));
 // DATA_DIR keeps a test run's store and uploads apart from the real ones.
@@ -848,19 +848,39 @@ BARRIERS: ${line(b.barriers) || "[NOT GIVEN]"}` : "";
   // RSL governance (governance.js, docs/rsl-governance.md). Anonymised by construction: initials, references and figures only.
   "GET /api/rsl": (_, __, url) => {
     const g = govFor(), { requests, settingsLog } = rslLogs(g.today);
+    const f = flatOf(g), short = ({ properties, ...a }) => ({ ...lean(a), properties: properties.length });
     return { today: g.today, scale: !!scaleFacts, settings: g.settings, settingsLog: settingsLog.slice(-5), kinds: REQUEST_KINDS, overall: lean(g.overall),
-      agents: g.agents.map(({ properties, ...a }) => ({ ...lean(a), properties: properties.length })), flags: g.flags, requests };
+      agentCount: g.agents.length, propertyCount: f.props.length, worst: g.agents.slice(0, 10).map(short), agentNames: g.agents.map((a) => a.name).sort(),
+      providers: (f.providers ??= [...new Set(f.props.map((p) => p.provider).filter(Boolean))].sort()), topRisks: f.topRisks, changed: f.changed,
+      months: (f.months ??= monthsOf([...f.byRef.values()], g.today)), flagCount: g.flags.length, flags: g.flags.slice(0, 8), requests };
+  },
+  // Any list, filtered, sorted and one page at a time: ?kind=agents|properties|tenants&q=&agent=&property=&provider=&rag=&flag=&audited=&sort=&dir=&page=
+  "GET /api/rsl/list": (_, __, url) => {
+    const p = Object.fromEntries(url.searchParams), kind = ["agents", "properties", "tenants"].includes(p.kind) ? p.kind : "agents";
+    const out = listOf(govFor(), kind, p);
+    return kind === "tenants" ? out : { ...out, rows: out.rows.map(lean) };
   },
   "GET /api/rsl/agent": (_, __, url) => {
-    const a = govFor().agents.find((x) => x.name === url.searchParams.get("agent"));
+    const g = govFor(), i = g.agents.findIndex((x) => x.name === url.searchParams.get("agent")), a = g.agents[i];
     if (!a) bad("That managing agent is not on file.");
-    return { ...lean(a), properties: a.properties.map(lean) };
+    const facts = a.properties.flatMap((p) => p.rows), moves = facts.map((f) => f.moveIn).filter(Boolean).sort();
+    return { ...lean(a), properties: a.properties.length, rank: i + 1, of: g.agents.length, overall: lean(g.overall), months: monthsOf(facts, g.today, 12),
+      firstMoveIn: moves[0] ?? null, lastAudit: facts.map((f) => f.auditDate).filter(Boolean).sort().at(-1) ?? null,
+      flags: g.flags.filter((f) => f.agent === a.name), requests: rslLogs(g.today).requests.filter((q) => q.agent === a.name) };
   },
   "GET /api/rsl/property": (_, __, url) => {
     const g = govFor(), p = g.agents.find((x) => x.name === url.searchParams.get("agent"))?.properties.find((x) => x.id === url.searchParams.get("id"));
     if (!p) bad("That property is not on file.");
-    return { agent: url.searchParams.get("agent"), ...lean(p), rows: p.rows.map((f) => tenantRow(f, g.today, g.settings)) };
+    return { agent: url.searchParams.get("agent"), ...lean(p), months: monthsOf(p.rows, g.today) };
   },
+  // Flags, most urgent first, one page at a time: ?level=0|1|2&q=agent&page=
+  "GET /api/rsl/flags": (_, __, url) => {
+    const p = Object.fromEntries(url.searchParams), q = String(p.q ?? "").trim().toLowerCase();
+    const list = govFor().flags.filter((f) => (!["0", "1", "2"].includes(p.level) || String(f.level) === p.level) && (!q || f.agent.toLowerCase().includes(q)));
+    const size = p.all ? Math.max(1, list.length) : 50, pages = Math.max(1, Math.ceil(list.length / size)), page = Math.min(pages, Math.max(1, Number(p.page) || 1));
+    return { total: list.length, page, pages, rows: list.slice((page - 1) * size, page * size) };
+  },
+  "GET /api/rsl/tenant": (_, __, url) => tenantSummary(govFor(), url.searchParams.get("ref")) ?? bad("That tenant reference is not on file."),
   // Requests are open to the managing agent too: they hold no tenant data.
   "GET /api/rsl/requests": (_, __, ___, me) => rslLogs(ukDay(new Date())).requests.filter((q) => me.role !== "agent" || q.agent === orgOf(store._staff, me.name)),
   "POST /api/rsl/settings": (_, b, __, me) => {
@@ -926,7 +946,8 @@ const rslSettings = () => { const { by, at, ...s } = store._rslSettings?.at(-1) 
 const govFor = () => {
   const today = ukDay(new Date()), key = `${today}|${JSON.stringify(rslSettings())}`;
   if (gov?.key === key) return gov.g;
-  const facts = scaleFacts ?? residents.map((r) => { const s = state(r.id); return factsOf({ ...r, notes: allNotes(r), proofs: [...r.proofs, ...(s.proofs ?? [])] }, s, propOf(r), today, refOf(r.id)); });
+  const names = residents.map((r) => r.name);
+  const facts = scaleFacts ?? residents.map((r) => { const s = state(r.id); return factsOf({ ...r, notes: allNotes(r), proofs: [...r.proofs, ...(s.proofs ?? [])] }, s, propOf(r), today, refOf(r.id), names); });
   gov = { key, g: rollup(facts, today, rslSettings()) };
   return gov.g;
 };

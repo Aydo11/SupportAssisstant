@@ -1506,7 +1506,7 @@ async function route() {
   // Moving between steps of the same session page keeps what was typed.
   if ((page === "session" || page === "check") && app.dataset.view === `${page}/${id}` && app.stepTo) return app.stepTo(tab);
   // Switching tabs on the same resident's page keeps your place instead of jumping to the top.
-  const sameFile = page === "residents" && id && lastPath?.split("/").slice(0, 3).join("/") === path.split("/").slice(0, 3).join("/"), keepY = scrollY;
+  const sameFile = (page === "governance" || (page === "residents" && id)) && lastPath?.split("/").slice(0, page === "governance" ? 4 : 3).join("/") === path.split("/").slice(0, page === "governance" ? 4 : 3).join("/"), keepY = scrollY;
   if (Object.keys(unsent).length) sendDrafts(); // leaving a session page: send what was typed now, not in 1.5 s
   app.dataset.view = "";
   app.classList.remove("is-archived");
