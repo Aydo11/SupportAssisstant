@@ -32,6 +32,8 @@ import { canWriteNote, nextStepProblem, repeatedSentence, stayFacts, rmsProblems
 import { checkUpload, prefill, checkRead, checkSave, fileForms, settleRead, MAX_FORMS } from "./intake.js";
 import { migrate, occupancy, checkRoom, propertyFrom, archive, unarchive, roomOf, seedAgents } from "./properties.js";
 import { raiseRequest, requestEvent, requestsFor, requestList } from "./public/requests.js";
+import { weekReport, mondayOf, lastWeek } from "./weekly.js";
+import { checkReview, saveReview, signOffReview, lateEntry, afterReview } from "./public/review.js";
 import { rollup, factsOf, tenantRow, flatOf, listOf, monthsOf, tenantSummary, checkSettings, requestFrom, replyFrom, requestState, DEFAULTS, NO_AGENT, REQUEST_KINDS } from "./governance.js";
 
 const ROOT = fileURLToPath(new URL(".", import.meta.url));
@@ -245,6 +247,7 @@ if (MOCK && residents[0] && !state(residents[0].id).photoLog) {
   save();
 }
 const weeksIn = (r) => Math.max(1, Math.ceil((Date.parse(endDay(r)) - Date.parse(r.moveIn)) / 6048e5));
+const reviewLine = (v) => (v ? `Q${v.q} ${v.start} to ${v.end}. Goals: ${v.goals.map((g) => `${g.text} (${g.status})`).join("; ") || "none"}. New goals: ${v.newGoals.map((g) => g.text).join("; ") || "none"}. Next quarter's focus: ${v.focus}` : "none");
 const context = (r) => {
   const s = state(r.id);
   const notes = allNotes(r).slice(-3).map((n) => `${n.date} (${n.worker}${n.contact ? `, ${n.contact}` : ""}): ${n.text}${n.nextSteps?.length ? ` AGREED NEXT STEPS: ${n.nextSteps.map((x) => `${x.text}${x.due ? ` by ${x.due}` : ""}`).join("; ")}` : ""}`).join("\n");
@@ -258,7 +261,8 @@ SUPPORT PLAN: ${r.documents.plan}
 ROADMAP: ${s.roadmap ? JSON.stringify(s.roadmap.weeks) : "none yet"}
 LAST NOTES:\n${notes || "none"}
 ${stayFacts({ ...r, notes: allNotes(r), proofs: allProofs(r) }, todayIso())}
-LAST SESSION ANALYSIS (AI, unconfirmed): ${lastAnalysis ? JSON.stringify(lastAnalysis.result) : "none"}`;
+LAST SESSION ANALYSIS (AI, unconfirmed): ${lastAnalysis ? JSON.stringify(lastAnalysis.result) : "none"}
+LATEST QUARTERLY REVIEW (signed): ${reviewLine(s.reviews?.at(-1))}`;
 };
 
 // Field-by-field values for the RMS support log, plus the long Full Details. Only built for a signed, non-RED note.
@@ -301,6 +305,17 @@ const CLOSE = /^([01]\d|2[0-3]):[0-5]\d$/.test(process.env.DAY_CLOSE ?? "") ? pr
 const people = (me) => current().filter((r) => !me || me.see(r)).map((r) => ({ r: { ...r, notes: allNotes(r), proofs: allProofs(r) }, session: state(r.id).session ?? null, draftRag: state(r.id).draft?.audit?.rag ?? null, audit: state(r.id).audit ?? null }));
 // "Draft in progress" for the list pages: when and by whom, never what. Only for roles that write notes (not the auditor, agent or RSL).
 const draftLine = (me, s) => { const t = ROUTE_ROLES["POST /api/typing"].includes(me.role) && latestTyping(s); return t ? { at: t.at, by: t.by, where: t.where } : null; };
+// The week's tenants: those this person may see (the RSL: everyone, as figures only), or one worker's when a lead picks one.
+const weekOf = (me, q) => {
+  const today = todayIso(), from = isDate(q.from) ? mondayOf(q.from) : lastWeek(today);
+  if (from > today) bad("That week has not started yet.");
+  const mine = current().filter((r) => me.role === "rsl" || me.see(r));
+  const workers = ["manager", "admin", "auditor"].includes(me.role) ? [...new Set(mine.map((r) => r.worker).filter(Boolean))].sort() : [];
+  const worker = workers.includes(q.worker) ? q.worker : "", figuresOnly = ["rsl", "agent"].includes(me.role);
+  const list = mine.filter((r) => !worker || r.worker === worker).map((r) => ({ ...r, notes: allNotes(r), proofs: allProofs(r), flags: state(r.id).flags ?? [], requests: reqsOf(r.id) }));
+  return { ...weekReport(list, from, today, figuresOnly), today, worker, workers, figuresOnly, tenants: list.length };
+};
+const forReview = (r) => { const s = state(r.id); return { ...r, notes: allNotes(r), proofs: allProofs(r), reviews: s.reviews ?? [], assessments: s.assessments ?? r.assessments ?? [], baseline: s.baseline ?? r.baseline }; };
 const weeksOf = (url) => Number(url.searchParams.get("weeks")) || 8;
 const dailyTick = () => { if (tick((store.dayAudits ??= []), people(), new Date(), CLOSE).length) save(); };
 
@@ -961,6 +976,29 @@ BARRIERS: ${line(b.barriers) || "[NOT GIVEN]"}` : "";
     save();
     return e;
   },
+  // Weekly report (weekly.js): this person's tenants, or one worker's for a lead; the RSL and the agent get figures only.
+  "GET /api/weekly": (_, __, url, me) => weekOf(me, Object.fromEntries(url.searchParams)),
+  "POST /api/weekly/summary": async (_, b, __, me) => {
+    const w = weekOf(me, b), fig = (f, v, of) => (v == null ? "none" : `${v}${f.pct ? "%" : ""}${of != null ? ` of ${of} expected` : ""}`);
+    const ai = await ask("WEEKLY", `WEEK: ${w.from} to ${w.to}\nFIGURES (last week in brackets):\n${w.figures.map((f) => `${f.label}: ${fig(f, f.value, f.of)} (${fig(f, f.before, f.beforeOf)})`).join("\n")}`);
+    (store._aiLog ??= []).push({ at: new Date().toISOString(), who: me.name, role: me.role, action: "digest", what: `Weekly report summary, week of ${w.from} (${me.role})`, outcome: "summary shown", residentId: "" });
+    save();
+    return { ai };
+  },
+  // Quarterly review (public/review.js): the worker signs it, a manager signs it off; changes after that are late entries.
+  "POST /api/review": (r, b, _, me) => {
+    const s = state(r.id);
+    s.reviews ??= [];
+    const f = forReview(r), rec = saveReview(s.reviews, checkReview(b, f, Number(b.q), todayIso()), f, { by: me.name, at: new Date().toISOString(), code: formLabel("review", r.formSet) });
+    // The new scores and goals go on file the same way as uploaded forms, so batteries, plans and audits use them.
+    s.baseline ??= r.baseline ?? r.risks; // keep the move-in scores for the batteries
+    (s.assessments ??= []).push({ date: todayIso(), files: [], problems: 0, riskForm: true, review: rec.q, ...afterReview(rec, r) });
+    applyForms(r);
+    save();
+    return rec;
+  },
+  "POST /api/review/signoff": (r, b, _, me) => { const rec = signOffReview(state(r.id).reviews?.find((x) => x.q === Number(b.q)), { by: me.name, at: new Date().toISOString() }); save(); return rec; },
+  "POST /api/review/late": (r, b, _, me) => { const rec = lateEntry(state(r.id).reviews?.find((x) => x.q === Number(b.q)), b, { by: me.name, at: new Date().toISOString() }); save(); return rec; },
   "GET /api/dashboard": (_, __, ___, me) => {
     const rows = current().filter((r) => me.see(r)).map((r) => ({ r, s: state(r.id) }));
     const notes = rows.flatMap(({ r }) => shapeFor(me, { notes: allNotes(r) }).notes.map((n) => ({ ...n, resident: r.name, id: r.id }))).sort((a, b) => a.date.localeCompare(b.date));
@@ -1241,7 +1279,7 @@ createServer(async (req, res) => {
       if (pickUp && store[resident.id]?.session && store[resident.id].session.worker !== me.name) return send(409, { error: `${store[resident.id].session.worker} already has a session open with ${resident.name}.` });
       if (resident && !pickUp && !me.see(resident)) return send(403, { error: NOT_YOURS });
       if (resident) opened(resident, `Used ${url.pathname.replace("/api/", "")}`);
-      if (req.method === "POST" && !resident && !["/api/residents", "/api/properties", "/api/intake/read", "/api/sort", "/api/intake/save", "/api/day/run", "/api/worker/signoff", "/api/staff-photo", "/api/staff", "/api/settings", "/api/login", "/api/logout", "/api/password", "/api/account", "/api/rsl/settings", "/api/form-sets", "/api/rsl/request", "/api/rsl/reply", "/api/mytodos", "/api/requests/raise", "/api/requests/withdraw"].includes(url.pathname) && !NO_RESIDENT.has(url.pathname) && !url.pathname.startsWith("/api/chats/")) return send(404, { error: "Unknown resident" });
+      if (req.method === "POST" && !resident && !["/api/residents", "/api/properties", "/api/intake/read", "/api/sort", "/api/intake/save", "/api/day/run", "/api/worker/signoff", "/api/staff-photo", "/api/staff", "/api/settings", "/api/login", "/api/logout", "/api/password", "/api/account", "/api/rsl/settings", "/api/form-sets", "/api/rsl/request", "/api/rsl/reply", "/api/mytodos", "/api/requests/raise", "/api/requests/withdraw", "/api/weekly/summary"].includes(url.pathname) && !NO_RESIDENT.has(url.pathname) && !url.pathname.startsWith("/api/chats/")) return send(404, { error: "Unknown resident" });
       if (req.method === "POST" && resident && isArchived(resident) && !OPEN_WHEN_ARCHIVED.has(url.pathname)) return send(409, { error: `${resident.name} moved out on ${new Date(store[resident.id].archived.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}. Their file is read-only.` });
       return send(200, await handler(resident, body, url, me, res));
     }

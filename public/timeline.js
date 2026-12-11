@@ -1,7 +1,7 @@
 // Session timeline: turns notes into session records, finds gaps, alerts and per-worker figures.
 // Shared by the browser and the tests. Pure functions: give them a resident (with notes and proofs) and today's date.
 
-import { quarters } from "./plan.js";
+import { quarters, addMonths as plusMonths } from "./plan.js";
 import { classify, MISSED_MODES } from "./rmstypes.js";
 
 const DAY = 864e5;
@@ -312,7 +312,7 @@ export const prefTimes = (pref = "") => [["morning", "Morning", "10:00"], ["lunc
 // Review (every 3 months from move-in) and BCC deadline flags for the calendar.
 export function calendarFlags(r) {
   const out = new Map();
-  for (let m = 3; m <= 12; m += 3) { const d = atLocal(r.moveIn); d.setMonth(d.getMonth() + m); out.set(localIso(d), `${m}-month review`); }
+  for (let m = 3; m <= 120; m += 3) out.set(plusMonths(r.moveIn, m), `${m}-month review`); // same dates as the quarterly reviews (review.js)
   if (r.deadline) out.set(r.deadline, "BCC deadline");
   return out;
 }

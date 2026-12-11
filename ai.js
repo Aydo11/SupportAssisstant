@@ -103,6 +103,7 @@ export const schemas = {
   }),
   ASK: z.object({ known: z.boolean(), answer: z.string(), sources: z.array(z.object({ noteId: z.string(), quote: z.string() })) }),
   DIGEST: z.object({ summary: z.string(), priorities: z.array(z.string()) }),
+  WEEKLY: z.object({ wentWell: z.array(z.string()), nextWeek: z.array(z.string()) }),
 };
 
 // After signing: never throws, so a failed analysis can never block or undo the signed note.
@@ -384,6 +385,8 @@ const mocks = {
     const d = JSON.parse(ctx.match(/^DIGEST: (.*)$/m)?.[1] ?? "{}"), n = (k) => (Array.isArray(d[k]) ? d[k].length : d[k]?.total ?? 0);
     return { summary: `[Mock] This week: ${n("risks")} risk items, ${n("gaps")} gaps in support, ${n("reviews")} reviews and ${n("audit")} notes that could fail audit.`, priorities: ["[Mock] Start with any open safeguarding flag.", "[Mock] Then write risk plans for scores of 5 or more."] };
   },
+  // Demo weekly report summary: a fixed text, so the demo never pretends to read the figures.
+  WEEKLY: () => ({ wentWell: ["[Mock] Most planned sessions took place this week.", "[Mock] Notes were mostly written on the day."], nextWeek: ["[Mock] See everyone with no contact for 7+ days first.", "[Mock] Clear the overdue actions."] }),
   ANALYSE: (ctx) => {
     const get = (k) => ctx.match(new RegExp(`^${k}: (.*)$`, "m"))?.[1] ?? "";
     const risks = get("RISKS").split("; ").filter(Boolean), goals = get("GOALS").split("; ").filter(Boolean), words = get("WORDS"), proof = get("PROOF"), steps = JSON.parse(get("NEXT STEPS") || "[]");

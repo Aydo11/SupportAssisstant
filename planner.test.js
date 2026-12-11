@@ -24,7 +24,7 @@ test("todoItems: gathers actions, audit tasks, next steps, notes to sign, review
 
 test("todoItems: a manager gets tasks to sign off; the RSL and the agent get nothing", () => {
   const a = tenant("a", "Jo", { actions: [{ id: "a1", text: "Fix the plan", owner: "Jo", by: "Ann", source: "audit" }], actionEvents: [ev("a1", "done", "Jo", "Done it")] });
-  assert.deepEqual(todoItems([a], { name: "Ann", role: "manager" }, today).map((x) => x.kind), ["signoff"]);
+  assert.deepEqual(todoItems([a], { name: "Ann", role: "manager" }, today).map((x) => x.kind), ["review", "signoff"]); // the team's quarterly review due today, too
   assert.deepEqual(todoItems([a], { name: "Jo", role: "worker" }, today).map((x) => x.kind), ["review"]); // done: no longer the worker's job
   assert.deepEqual(todoItems([a], { name: "R", role: "rsl" }, today), []);
   assert.deepEqual(todoItems([a], { name: "Lee", role: "agent" }, today), []);
@@ -32,7 +32,10 @@ test("todoItems: a manager gets tasks to sign off; the RSL and the agent get not
 
 test("teamOverdue: each worker's overdue items only", () => {
   const a = tenant("a", "Jo", { actions: [{ id: "a1", text: "Late", due: "2026-12-01", owner: "Jo", by: "Jo" }] }), b = tenant("b", "Kay", { moveIn: "2026-01-01" });
-  assert.deepEqual(teamOverdue([a, b], today).map((g) => [g.worker, g.items.map((x) => x.text)]), [["Jo", ["Late"]]]);
+  // Kay's tenant moved in in January and has no quarterly review on file: each missed review is overdue.
+  assert.deepEqual(teamOverdue([a, b], today).map((g) => [g.worker, g.items.map((x) => x.text)]), [["Jo", ["Late"]], ["Kay", ["Quarter 1 review", "Quarter 2 review", "Quarter 3 review"]]]);
+  b.reviews = [1, 2, 3].map((q) => ({ q, managerSignedAt: "x" }));
+  assert.deepEqual(teamOverdue([a, b], today).map((g) => g.worker), ["Jo"], "signed reviews drop off");
 });
 
 const staff = [{ name: "Ann", role: "manager", manager: "" }, { name: "Jo", role: "worker", manager: "Ann" }, { name: "Bo", role: "manager", manager: "" }, { name: "Tom", role: "worker", manager: "Bo" }];
