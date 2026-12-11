@@ -37,8 +37,9 @@ cancelled, and it is logged. *Other option:* workers see every file in their tea
 | Audit results (score, RAG) | ✅ | ✅ | ✅ | 👁 score and RAG, not the written findings | 👁 anonymised (Governance) | ✅ |
 | Actions / to-do | ✅ add, done, drop | ✅ + sign off / send back audit tasks | ✅ + sign off / send back audit tasks | ❌ | ❌ | ✅ |
 | Staff page | ❌ | 👁 own team | 👁 everyone | ❌ | ❌ | ✅ |
-| Assign a key worker | ❌ | ✅ within their team | ✅ anyone | ❌ | ❌ | ✅ |
-| Sign-in accounts (usernames, temporary passwords) | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ |
+| Staff profile (details, sign-in status, tenants, work, history) | 👁 own | 👁 own team | 👁 everyone | 👁 own | 👁 own | ✅ |
+| Assign a key worker, "Move all to…" | ❌ | ✅ within their team | ✅ anyone | ❌ | ❌ | ✅ |
+| Sign-in accounts: make, reset password, lock, change username or role, turn off (left) | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ |
 | Add a tenant, properties | ✅ add tenant | ✅ add tenant, edit properties | ✅ add tenant, edit properties | 👁 their properties | ❌ | ✅ |
 | Move out / move back in | ❌ | ✅ | ✅ | ❌ | ❌ | ✅ |
 | RSL governance | ❌ | ❌ | ❌ | reply to RSL requests for their organisation | ✅ | 👁 |
@@ -66,6 +67,14 @@ or a records request where they ticked any item themselves. Someone else must do
 
 **CHOICE: workers do not run audits.** The audit tools sit with managers and auditors. Workers still see their own day list
 and their own worker audit.
+
+## Sign-ins and leavers
+
+- **Reset password**: Pathway makes a one-time temporary password (like `7ngb-9zjn-mz3u`). The admin sees it once, to give in person. The old password stops working, the person is signed out, and they must choose their own when they next sign in. Passwords are never shown, stored or logged; only a hash is kept.
+- **Lock**: the person is signed out and cannot sign in until an admin unlocks it. Five wrong passwords still lock an account for 15 minutes on its own.
+- **Turn off sign-in (left)**: their tenants must move to someone else first (the page offers to move them in the same step), and anyone who reports to them needs a new manager. Their record and history stay. Someone turned off cannot sign in, and cannot be picked as a key worker.
+- Every change is in the person's **History** tab with who and when, along with tenants moved to or from them.
+- **Caseload target** (Settings, admin, default 20): key workers over it show in red on the Staff pages.
 
 ## Chats
 

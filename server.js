@@ -23,11 +23,11 @@ import { checkPhoto, currentPhoto, photoRequest } from "./public/photo.js";
 import { deflateSync, crc32 } from "node:zlib";
 import { aiRoutes, NO_RESIDENT } from "./airoutes.js";
 import { checkSort } from "./sort.js";
-import { seedStaff, staffOp, assignOp, teamUnder, keyWorkerOf } from "./public/staff.js";
+import { seedStaff, staffOp, assignOp, teamUnder, keyWorkerOf, disableOp } from "./public/staff.js";
 import { TYPE_NAMES, typeInfo, SESSION_MODES, ENTRY_MODES, MISSED_MODES, DURATIONS, RMS_PROMPTS, modeOf, rmsDuration } from "./public/rmstypes.js";
 import { routeProblem, seer, shapeFor, NOT_YOURS, actionProblem, logOpen, orgOf, canPickUp, ROUTE_ROLES } from "./access.js";
 import { checkHandout } from "./handout.js";
-import { login, newSession, sessionFor, sessionCookie, endSessions, whoOf, gate, setAccount, changePassword, hashPassword } from "./auth.js";
+import { login, newSession, sessionFor, sessionCookie, endSessions, whoOf, gate, setAccount, changePassword, hashPassword, accountOp, statusOf, tempPassword } from "./auth.js";
 import { checkElaborate } from "./public/aicore.js";
 import { canWriteNote, nextStepProblem, repeatedSentence, stayFacts, rmsProblems, CONTACT_DAYS, checkSuggestions, nextPlanned, signProblem, agreedSteps, SESSION_RULES, wordCount, sessionDateProblem, nextSessionDate } from "./public/timeline.js";
 import { checkUpload, prefill, checkRead, checkSave, fileForms, settleRead, MAX_FORMS } from "./intake.js";
@@ -84,6 +84,8 @@ setWorkers();
 // shortcut: one value for everyone; a per-provider value would be picked here from the resident's property.
 store._settings ??= { contactDays: CONTACT_DAYS };
 store._settingsLog ??= [];
+// How many tenants one key worker should have. Over it shows as overloaded on the Staff pages.
+const CASELOAD_TARGET = 20, caseloadTarget = () => store._settings.caseloadTarget ?? CASELOAD_TARGET;
 const setContact = () => residents.forEach((r) => (r.contactDays = store._settings.contactDays));
 setContact();
 const offList = (r) => !!r.worker && !store._staff.some((s) => s.name === r.worker);
@@ -336,20 +338,28 @@ const routes = {
   "POST /api/login": (_, b, __, ___, res) => {
     let a;
     try { a = login(store._accounts, b.username, b.password); } finally { save(); } // the wrong-password count is kept
-    if (!whoOf(a, store._staff)) bad("This account is not on the staff list. Ask an admin.");
+    if (!whoOf(a, store._staff)) throw Object.assign(new Error(store._staff.find((s) => s.name === a.name)?.disabled ? "This sign-in has been turned off. Ask an admin if you think this is wrong." : "This account is not on the staff list. Ask an admin."), { status: 403 });
+    a.lastLogin = new Date().toISOString();
+    save();
     res.setHeader("set-cookie", sessionCookie(newSession(sessions, a.username)));
     return { ok: true, mustChange: a.mustChange };
   },
   "POST /api/logout": (_, __, ___, me, res) => { sessions.delete(me.token); res.setHeader("set-cookie", sessionCookie("", 0)); return { ok: true }; },
   "GET /api/me": (_, __, ___, me) => ({ name: me.name, role: me.role, username: me.account.username, mustChange: me.account.mustChange }),
   "POST /api/password": (_, b, __, me) => { changePassword(me.account, b.current, b.next); save(); return { ok: true }; },
-  // Admins set up sign-in for a staff member with a temporary password. Any open sessions for that person end.
+  // Admins only: set up or change someone's sign-in. create and reset make a one-time temporary password, returned once
+  // for the admin to give in person and never stored or logged; they must choose their own at next sign-in.
+  // Every change ends that person's open sessions and is logged with who and when.
   "POST /api/account": (_, b, __, me) => {
-    const a = setAccount(store._accounts, store._staff, b);
-    endSessions(sessions, a.username);
-    store._staffLog.push({ kind: "account", name: a.name, username: a.username, by: me.name, at: new Date().toISOString() });
+    const name = String(b.name ?? ""), at = new Date().toISOString(), op = b.op || "create";
+    let out = {}, a = store._accounts.find((x) => x.name === name);
+    if (op === "disable" || op === "enable") disableOp(store._staff, store._staffLog, b, me.name, current().filter((r) => r.worker === name).length);
+    else if (op === "create") { const temp = tempPassword(); a = setAccount(store._accounts, store._staff, { ...b, password: temp }); out = { temp }; }
+    else out = accountOp(a, b, store._accounts);
+    if (a) endSessions(sessions, out.from ?? a.username);
+    if (op !== "disable" && op !== "enable") store._staffLog.push({ kind: "account", op, name, ...(a && { username: a.username }), ...(out.from && { from: out.from }), by: me.name, at });
     save();
-    return { username: a.username };
+    return { ...out, status: statusOf(a, store._staff.find((s) => s.name === name)) };
   },
   // Only the tenants this person may see (access.js). ?open=<id>&page=<page> says a file is being opened, for the access log.
   "GET /api/residents": (_, __, url, me) => {
@@ -481,19 +491,40 @@ const routes = {
   // A manager gets their own team only.
   "GET /api/staff": (_, __, ___, me) => {
     const team = ["admin", "auditor"].includes(me.role) ? null : teamUnder(store._staff, me.name).add(me.name), mine = (n) => !team || team.has(n);
-    return { staff: store._staff.filter((s) => mine(s.name)), log: store._staffLog.filter((e) => mine(e.name)).slice(-50),
-    accounts: me.role === "admin" ? Object.fromEntries(store._accounts.map((a) => [a.name, { username: a.username, mustChange: a.mustChange, locked: a.lockedUntil > Date.now() }])) : {} };
+    const count = new Map(); for (const r of current()) count.set(r.worker, (count.get(r.worker) ?? 0) + 1);
+    const acct = (n) => store._accounts.find((a) => a.name === n);
+    return { staff: store._staff.filter((s) => mine(s.name)).map((s) => ({ ...s, notes: undefined, tenants: count.get(s.name) ?? 0, status: statusOf(acct(s.name), s), lastLogin: acct(s.name)?.lastLogin ?? null })),
+      log: store._staffLog.filter((e) => mine(e.name)).slice(-50), target: caseloadTarget(),
+      accounts: me.role === "admin" ? Object.fromEntries(store._accounts.map((a) => [a.name, { username: a.username, mustChange: a.mustChange, locked: a.locked || a.lockedUntil > Date.now() }])) : {} };
+  },
+  // One staff member's profile. Anyone sees their own; managers their team; admins and auditors everyone.
+  // Only what the viewer may see: tenants through canSee; the username to admins and the person themself.
+  "GET /api/staff/profile": (_, __, url, me) => {
+    const name = url.searchParams.get("name") ?? "", row = store._staff.find((s) => s.name === name), self = name === me.name;
+    const lead = ["admin", "auditor"].includes(me.role) || (me.role === "manager" && teamUnder(store._staff, me.name).has(name));
+    if (!row || !(self || lead)) throw Object.assign(new Error("You don't have access to this profile. You can see your own; managers see their team."), { status: 403 });
+    const a = store._accounts.find((x) => x.name === name), admin = me.role === "admin";
+    const byId = new Map(residents.map((r) => [r.id, r.name]));
+    const moves = residents.flatMap((r) => (state(r.id).keyWorkers ?? []).filter((e) => e.worker === name || e.from === name).map((e) => ({ kind: "assign", resident: r.name, ...e })));
+    const history = [...store._staffLog.filter((e) => e.name === name), ...moves].sort((x, y) => String(y.at).localeCompare(String(x.at))).slice(0, 300);
+    const assignable = ["admin", "auditor"].includes(me.role) ? store._staff : store._staff.filter((s) => s.name === me.name || teamUnder(store._staff, me.name).has(s.name));
+    return { person: row, target: caseloadTarget(), history: history.map((e) => ({ ...e, resident: e.resident ?? byId.get(e.id) })),
+      account: { status: statusOf(a, row), lastLogin: a?.lastLogin ?? null, mustChange: !!a?.mustChange, ...((admin || self) && { username: a?.username ?? "" }) },
+      tenants: caseRows().filter((x) => x.worker === name && !x.archived && me.see(x)),
+      can: { edit: admin, assign: lead && me.role !== "worker", self },
+      people: assignable.filter((s) => ["worker", "manager"].includes(s.role) && !s.disabled).map((s) => s.name).sort() };
   },
   "POST /api/staff": (_, b, __, who) => {
     if (who.role !== "admin") bad("Only an admin can change staff.");
     const row = staffOp(store._staff, store._staffLog, b, who.name); setWorkers(); save(); return row;
   },
-  "GET /api/settings": () => store._settings,
+  "GET /api/settings": () => ({ ...store._settings, caseloadTarget: caseloadTarget() }),
   "POST /api/settings": (_, b, __, me) => {
-    const contactDays = Number(b.contactDays);
+    const contactDays = Number(b.contactDays ?? store._settings.contactDays), caseloadTarget = Number(b.caseloadTarget ?? store._settings.caseloadTarget ?? CASELOAD_TARGET);
     if (!Number.isInteger(contactDays) || contactDays < 1 || contactDays > 60) bad("Expected contact: give a whole number of days from 1 to 60.");
-    store._settings = { ...store._settings, contactDays };
-    store._settingsLog.push({ contactDays, by: me.name, at: new Date().toISOString() });
+    if (!Number.isInteger(caseloadTarget) || caseloadTarget < 1 || caseloadTarget > 200) bad("Caseload target: give a whole number of tenants from 1 to 200.");
+    store._settings = { ...store._settings, contactDays, caseloadTarget };
+    store._settingsLog.push({ contactDays, caseloadTarget, by: me.name, at: new Date().toISOString() });
     setContact(); save(); return store._settings;
   },
   "POST /api/assign": (r, b, _, me) => {

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { hashPassword, verifyPassword, login, newSession, sessionFor, sessionCookie, gate, setAccount, changePassword, whoOf, SESSION_MS, LOCK_MS } from "./auth.js";
+import { hashPassword, verifyPassword, login, newSession, sessionFor, sessionCookie, gate, setAccount, changePassword, whoOf, accountOp, statusOf, SESSION_MS, LOCK_MS } from "./auth.js";
 
 const staff = [{ name: "Ann Admin", role: "admin", manager: "" }, { name: "Jo Bloggs", role: "worker", manager: "Ann Admin" }];
 const setup = () => { const accounts = []; setAccount(accounts, staff, { name: "Jo Bloggs", username: "Jo.Bloggs", password: "temporary-123" }); return accounts; };
@@ -65,4 +65,32 @@ test("accounts: on the staff list, unique usernames, 10+ character passwords", (
   assert.throws(() => setAccount(accounts, staff, { name: "Ann Admin", username: "ann", password: "short" }), /10 characters/);
   assert.throws(() => changePassword(accounts[0], "wrong", "my-own-password"), /current password/);
   assert.equal(accounts[0].mustChange, true);
+});
+
+test("an admin reset makes a one-time temporary password: the old one stops working and a new one must be chosen", () => {
+  const accounts = setup(), jo = accounts[0];
+  changePassword(jo, "temporary-123", "my-own-password");
+  const { temp } = accountOp(jo, { op: "reset" });
+  assert.match(temp, /^[a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4}$/);
+  assert.ok(!JSON.stringify(jo).includes(temp)); // only the hash is kept
+  assert.throws(() => login(accounts, "jo.bloggs", "my-own-password"), /do not match/);
+  assert.equal(login(accounts, "jo.bloggs", temp).mustChange, true);
+  assert.equal(gate("GET /api/residents", whoOf(jo, staff), jo).status, 403); // nothing else works until they choose their own
+  assert.notEqual(accountOp(jo, { op: "reset" }).temp, temp);
+});
+
+test("locked by an admin: no sign-in until unlocked; turned off (left): nobody, so open sessions stop too", () => {
+  const accounts = setup(), jo = accounts[0];
+  accountOp(jo, { op: "lock" });
+  assert.equal(statusOf(jo, staff[1]), "locked");
+  assert.throws(() => login(accounts, "jo.bloggs", "temporary-123"), (e) => e.status === 423 && /locked by an admin/.test(e.message));
+  accountOp(jo, { op: "unlock" });
+  assert.equal(login(accounts, "jo.bloggs", "temporary-123").name, "Jo Bloggs");
+  const left = [staff[0], { ...staff[1], disabled: { by: "Ann Admin", at: "2026-12-11" } }];
+  assert.equal(whoOf(jo, left), null);
+  assert.equal(gate("GET /api/me", whoOf(jo, left), jo).status, 401);
+  assert.equal(statusOf(jo, left[1]), "disabled");
+  assert.throws(() => accountOp(undefined, { op: "reset" }), /no sign-in/);
+  assert.throws(() => accountOp(jo, { op: "username", username: "jo.bloggs" }), /already/);
+  assert.equal(accountOp(jo, { op: "username", username: "jo.b" }).from, "jo.bloggs");
 });

@@ -24,7 +24,10 @@ export function teamUnder(staff, name) {
   return out;
 }
 
-// Add or change a staff member. Admins only (checked by the caller).
+// Details on a staff member's profile, beside name, role and manager. Admins edit them; managers read their team's.
+export const PROFILE = { jobTitle: ["Job title", 80], phone: ["Phone", 30], email: ["Work email", 120], startDate: ["Start date", 10], notes: ["Notes", 1000] };
+
+// Add or change a staff member. Admins only (checked by the caller). Fields not sent are kept as they were.
 export function staffOp(staff, log, b, by, now = new Date().toISOString()) {
   const name = str(b.name), role = STAFF_ROLES.includes(b.role) ? b.role : "", manager = str(b.manager);
   if (!name) bad("Add the staff member's name.");
@@ -34,10 +37,29 @@ export function staffOp(staff, log, b, by, now = new Date().toISOString()) {
   // A managing agent's organisation decides which properties (and so which tenants) they see.
   const org = role === "agent" ? str(b.org, 80) : "";
   if (role === "agent" && !org) bad("Add the managing agent's organisation, as named on the properties.");
-  const row = { name, role, manager, ...(org && { org }) };
-  const i = staff.findIndex((s) => s.name === name);
+  const i = staff.findIndex((s) => s.name === name), old = staff[i] ?? {}, extra = {};
+  for (const [k, [, max]] of Object.entries(PROFILE)) { const v = k in b ? str(b[k], max) : old[k]; if (v) extra[k] = v; }
+  if (extra.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(extra.email)) bad("That work email does not look right.");
+  if (extra.startDate && !/^\d{4}-\d{2}-\d{2}$/.test(extra.startDate)) bad("Give the start date as a date.");
+  const row = { name, role, manager, ...(org && { org }), ...extra, ...(old.disabled && { disabled: old.disabled }) };
   if (i < 0) staff.push(row); else staff[i] = row;
-  log.push({ kind: "staff", ...row, by, at: now });
+  const changed = i < 0 ? ["added"] : ["role", "manager", "org", ...Object.keys(PROFILE)].filter((k) => (old[k] ?? "") !== (row[k] ?? ""));
+  log.push({ kind: "staff", name, role, manager, ...(org && { org }), changed, by, at: now });
+  return row;
+}
+
+// Someone leaves: their sign-in is turned off (whoOf, so every open session stops too). Their record and history stay.
+// Their tenants must go to someone else first, and anyone who reports to them needs a new manager.
+export function disableOp(staff, log, b, by, tenants, now = new Date().toISOString()) {
+  const row = staff.find((s) => s.name === str(b.name));
+  if (!row) bad("Pick someone on the staff list.");
+  if (b.op === "enable") { delete row.disabled; log.push({ kind: "account", op: "enable", name: row.name, by, at: now }); return row; }
+  if (row.name === by) bad("You cannot turn off your own sign-in.");
+  if (tenants > 0) bad(`${row.name} is still key worker for ${tenants} tenant${tenants === 1 ? "" : "s"}. Move them to someone else first.`);
+  const team = staff.filter((s) => s.manager === row.name && !s.disabled).length;
+  if (team) bad(`${team} ${team === 1 ? "person reports" : "people report"} to ${row.name}. Give them a new manager first.`);
+  row.disabled = { by, at: now, reason: str(b.reason, 200) };
+  log.push({ kind: "account", op: "disable", name: row.name, reason: row.disabled.reason, by, at: now });
   return row;
 }
 
@@ -46,6 +68,7 @@ export function assignOp(staff, history, b, who, residentWorker, now = new Date(
   const worker = str(b.worker);
   const row = staff.find((s) => s.name === worker);
   if (!row) bad("Pick someone on the staff list.");
+  if (row.disabled) bad(`${worker}'s sign-in is turned off (they have left), so they cannot be a key worker.`);
   if (!["worker", "manager"].includes(row.role)) bad(`${worker} is not a support worker or manager, so cannot be a key worker.`);
   if (who.role === "manager") {
     const team = teamUnder(staff, who.name);

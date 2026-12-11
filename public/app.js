@@ -1280,10 +1280,16 @@ async function settingsPage() {
   // Admin only: how often every tenant should be contacted. Gaps longer than this are flagged; twice as long is urgent.
   const set = await api("/api/settings");
   app.insertAdjacentHTML("beforeend", `<form class="card" id="contact-set"><h2>Expected contact</h2><div class="muted">How often each tenant should be seen or spoken to. A longer gap is flagged; twice as long is urgent.</div>
-    <label for="c-days">Every (days)</label><div class="row"><input id="c-days" type="number" min="1" max="60" step="1" required value="${set.contactDays}" style="max-width:8em"><button class="btn">Save</button></div></form>`);
+    <label for="c-days">Every (days)</label><div class="row"><input id="c-days" type="number" min="1" max="60" step="1" required value="${set.contactDays}" style="max-width:8em"><button class="btn">Save</button></div></form>
+  <form class="card" id="target-set"><h2>Caseload target</h2><div class="muted">How many tenants one key worker should have. Anyone over it shows in red on the Staff pages.</div>
+    <label for="c-target">Tenants per key worker</label><div class="row"><input id="c-target" type="number" min="1" max="200" step="1" required value="${set.caseloadTarget}" style="max-width:8em"><button class="btn">Save</button></div></form>`);
   app.querySelector("#contact-set").onsubmit = async (e) => {
     e.preventDefault();
     try { await api("/api/settings", { contactDays: Number(app.querySelector("#c-days").value) }); await load(); toast("Saved"); } catch (err) { fail(err); }
+  };
+  app.querySelector("#target-set").onsubmit = async (e) => {
+    e.preventDefault();
+    try { await api("/api/settings", { caseloadTarget: Number(app.querySelector("#c-target").value) }); toast("Saved"); } catch (err) { fail(err); }
   };
 }
 
@@ -1437,7 +1443,7 @@ async function route() {
   // Moving between steps of the same session page keeps what was typed.
   if ((page === "session" || page === "check") && app.dataset.view === `${page}/${id}` && app.stepTo) return app.stepTo(tab);
   // Switching tabs on the same resident's page keeps your place instead of jumping to the top.
-  const sameFile = (page === "governance" || (page === "residents" && id)) && lastPath?.split("/").slice(0, page === "governance" ? 4 : 3).join("/") === path.split("/").slice(0, page === "governance" ? 4 : 3).join("/"), keepY = scrollY;
+  const sameFile = (page === "governance" || ((page === "residents" || page === "staff") && id)) && lastPath?.split("/").slice(0, page === "governance" ? 4 : 3).join("/") === path.split("/").slice(0, page === "governance" ? 4 : 3).join("/"), keepY = scrollY;
   if (Object.keys(unsent).length) sendDrafts(); // leaving a session page: send what was typed now, not in 1.5 s
   app.dataset.view = "";
   app.classList.remove("is-archived");
@@ -1461,7 +1467,7 @@ async function route() {
     else if (page === "supportlog") await supportLog({ app, api, residents, esc, nice, fail, busy, id });
     else if (page === "dayaudit") await dayAuditPage({ app, api, fail }, id?.split("?")[0]);
     else if (page === "workers") await workersPage({ app, api });
-    else if (page === "staff") await staffPage({ app, api, residents, fail, toast });
+    else if (page === "staff") await staffPage({ app, api, residents, fail, toast }, id, tab);
     else if (page === "worker") await workerPage({ app, api, fail, residents: everyone() }, id);
     else if (page === "journey") await myJourney(id);
     else if (resident) await person(id, tab);

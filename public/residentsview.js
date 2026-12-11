@@ -38,9 +38,9 @@ function legacy(q, me) {
 // Ticked tenants: kept while you page through the same filters; cleared when the filters change.
 let picked = { key: null, ids: new Map(), all: false };
 
-const ragPill = (x) => (x.score == null ? `<span class="pill soft">Not audited</span>` : `<span class="pill ${x.rag}" title="Audited ${esc(short(x.auditDate))}">${x.score}/20</span>`);
-const contactCell = (x) => (x.contact == null ? `<b class="bad">Never</b>` : x.contact >= 7 ? `<b class="bad">${x.contact} days ago</b>` : x.contact === 0 ? "Today" : `${x.contact} days ago`);
-const reviewCell = (x) => (x.archived ? "–" : x.reviewStatus === "overdue" ? `<b class="bad">Overdue ${esc(short(x.review))}</b>` : x.reviewStatus === "due" ? `<span class="warn-text">${esc(short(x.review))}</span>` : esc(short(x.review)) || "–");
+export const ragPill = (x) => (x.score == null ? `<span class="pill soft">Not audited</span>` : `<span class="pill ${x.rag}" title="Audited ${esc(short(x.auditDate))}">${x.score}/20</span>`);
+export const contactCell = (x) => (x.contact == null ? `<b class="bad">Never</b>` : x.contact >= 7 ? `<b class="bad">${x.contact} days ago</b>` : x.contact === 0 ? "Today" : `${x.contact} days ago`);
+export const reviewCell = (x) => (x.archived ? "–" : x.reviewStatus === "overdue" ? `<b class="bad">Overdue ${esc(short(x.review))}</b>` : x.reviewStatus === "due" ? `<span class="warn-text">${esc(short(x.review))}</span>` : esc(short(x.review)) || "–");
 // [heading, sort key, cell, CSV value]
 const COLS = [
   ["Name", "name", (x) => (canOpenPage(USER.role, "residents", x.id) ? `<a href="#/residents/${esc(x.id)}">${esc(x.name)}</a>` : esc(x.name)) + `${x.requestOpen ? ` <span class="pill AMBER" title="Records request open">Request</span>` : ""}${x.riskNoPlan ? ` <span class="pill RED" title="${x.riskNoPlan} risk${x.riskNoPlan > 1 ? "s" : ""} scored 5+ with no plan">No risk plan</span>` : ""}`, (x) => x.name],
@@ -169,7 +169,7 @@ async function saveView(api, toast, fail) {
 }
 
 // A small form in a dialog. ok(formData) runs on submit; a thrown error shows in the dialog and keeps it open.
-function dialog(inner, okLabel) {
+export function dialog(inner, okLabel) {
   const dlg = document.createElement("dialog");
   dlg.className = "qt-dlg cl-dlg";
   dlg.innerHTML = `<form class="stack" method="dialog">${inner}<div class="alert" role="alert" hidden></div><div class="cl-out"></div>
@@ -191,7 +191,7 @@ function dialog(inner, okLabel) {
 const listOut = (list, fn, max = 25) => `<ul class="cl-list">${list.slice(0, max).map((x) => `<li>${fn(x)}</li>`).join("")}${list.length > max ? `<li class="muted">and ${list.length - max} more</li>` : ""}</ul>`;
 
 // Two steps for anything that changes files: check (nothing changes, shows what would), then confirm. Then what changed.
-function checkThenDo(ctx, op, fields, okLabel) {
+export function checkThenDo(ctx, op, fields, okLabel) {
   const dlg = dialog(fields, "Check what will change");
   let checked = null;
   dlg.ok = async (f) => {
@@ -219,7 +219,7 @@ function checkThenDo(ctx, op, fields, okLabel) {
 
 const ACTIONS = {
   async reassign(ctx) {
-    const { staff } = await ctx.api("/api/staff"), people = staff.filter((s) => ["worker", "manager"].includes(s.role)).map((s) => s.name).sort();
+    const { staff } = await ctx.api("/api/staff"), people = staff.filter((s) => ["worker", "manager"].includes(s.role) && !s.disabled).map((s) => s.name).sort();
     checkThenDo(ctx, "reassign", `<h2>Change key worker for ${plural(ctx.count(), "tenant")}</h2>
       <label>New key worker<select name="worker" required><option value="">Pick someone</option>${people.map((n) => `<option>${esc(n)}</option>`).join("")}</select></label>
       <label>Why <span class="muted">(goes in each tenant's history)</span><input name="reason" maxlength="200" required placeholder="e.g. Caseloads shared out after a worker left"></label>`, (n) => `Change ${plural(n, "tenant")}`);

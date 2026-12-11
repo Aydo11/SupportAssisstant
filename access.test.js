@@ -177,9 +177,12 @@ test("server: file downloads are scoped, and opening someone else's file is logg
   assert.equal((await call("sam.patel", url)).status, 200);
   assert.equal((await call("lee.turner", url)).status, 403); // the agent manages alex's property but never sees files
   // A worker in another team: an admin gives Tom Hart a sign-in.
-  assert.equal((await call("alex.reid", "/api/account", { name: "Tom Hart", username: "tom.hart", password: "first-password-1" })).status, 200);
-  jar["tom.hart"] = await login("tom.hart", "first-password-1");
-  assert.equal((await call("tom.hart", "/api/password", { current: "first-password-1", next: "second-password-2" })).status, 200);
+  const made = await call("alex.reid", "/api/account", { name: "Tom Hart", username: "tom.hart", password: "typed-by-admin-1" });
+  assert.equal(made.status, 200);
+  assert.match(made.json.temp, /^[a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4}$/); // made by the server, not typed by the admin
+  assert.equal((await fetch(`${base}/api/login`, { method: "POST", body: JSON.stringify({ username: "tom.hart", password: "typed-by-admin-1" }) })).status, 401);
+  jar["tom.hart"] = await login("tom.hart", made.json.temp);
+  assert.equal((await call("tom.hart", "/api/password", { current: made.json.temp, next: "second-password-2" })).status, 200);
   assert.equal((await call("tom.hart", url)).status, 403);
   assert.equal((await call("tom.hart", "/api/photo?id=alex&file=x")).status, 403);
   assert.equal((await call("tom.hart", "/api/form-file?id=alex&file=x")).status, 403);
@@ -211,4 +214,52 @@ test("server: a worker picks up a teammate's tenant by starting a session, and l
 test("server: a role sent by the browser is ignored", async () => {
   const r = await call("jo.bloggs", "/api/archive", { id: "alex", role: "admin", reason: "moved-on", date: "2026-12-01" });
   assert.equal(r.status, 403);
+});
+
+test("server: staff profiles: own for everyone, team for managers; only admins reset, lock or turn off sign-ins", async () => {
+  assert.equal((await call("jo.bloggs", "/api/staff/profile?name=Jo%20Bloggs")).status, 200);
+  assert.equal((await call("jo.bloggs", "/api/staff/profile?name=Sam%20Patel")).status, 403);
+  const own = (await call("jo.bloggs", "/api/staff/profile?name=Jo%20Bloggs")).json;
+  assert.equal(own.account.username, "jo.bloggs");
+  assert.ok(!JSON.stringify(own).includes("scrypt")); // never a password or hash
+  const team = (await call("sam.patel", "/api/staff/profile?name=Jo%20Bloggs")).json;
+  assert.equal(team.account.username, undefined); // managers see status and last sign-in, not the username
+  assert.deepEqual(team.can, { edit: false, assign: true, self: false });
+  assert.equal((await call("sam.patel", "/api/staff/profile?name=Priya%20Shah")).status, 403);
+  for (const op of ["reset", "lock", "disable"]) assert.equal((await call("sam.patel", "/api/account", { name: "Jo Bloggs", op })).status, 403);
+  assert.equal((await call("sam.patel", "/api/staff", { name: "Jo Bloggs", role: "manager" })).status, 403);
+  assert.equal((await call("priya.shah", "/api/account", { name: "Jo Bloggs", op: "reset" })).status, 403);
+
+  // A new worker in Sam's team, given one tenant.
+  assert.equal((await call("alex.reid", "/api/staff", { name: "Casey Leaver", role: "worker", manager: "Sam Patel" })).status, 200);
+  const temp = (await call("alex.reid", "/api/account", { name: "Casey Leaver", username: "casey.leaver" })).json.temp;
+  jar["casey.leaver"] = await login("casey.leaver", temp);
+  assert.equal((await call("casey.leaver", "/api/residents")).status, 403); // must choose own password first
+  assert.equal((await call("casey.leaver", "/api/password", { current: temp, next: "caseys-own-pass" })).status, 200);
+  assert.equal((await call("sam.patel", "/api/bulk", { op: "reassign", ids: ["kit"], worker: "Casey Leaver", reason: "Sharing out" })).json.changed.length, 1);
+  // Managers assign only within their team: Tom Hart's tenant sam is outside it... (Tom joined Sam's team above), Priya is not a key worker role.
+  const out = await call("sam.patel", "/api/bulk", { op: "reassign", ids: ["kit"], worker: "Priya Shah", reason: "x" });
+  assert.equal(out.json.changed.length, 0);
+
+  // Reset: a fresh one-time password; the old one and open sessions stop working.
+  const reset = await call("alex.reid", "/api/account", { name: "Casey Leaver", op: "reset" });
+  assert.match(reset.json.temp, /^[a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4}$/);
+  assert.equal((await call("casey.leaver", "/api/me")).status, 401);
+  assert.equal((await fetch(`${base}/api/login`, { method: "POST", body: JSON.stringify({ username: "casey.leaver", password: "caseys-own-pass" }) })).status, 401);
+  jar["casey.leaver"] = await login("casey.leaver", reset.json.temp);
+  assert.equal((await call("casey.leaver", "/api/me")).json.mustChange, true);
+  assert.ok(!JSON.stringify((await call("alex.reid", "/api/staff/profile?name=Casey%20Leaver")).json.history).includes(reset.json.temp)); // logged, password never
+
+  // Turning off: refused while Casey has a tenant; then the tenant moves and the sign-in stops.
+  const no = await call("alex.reid", "/api/account", { name: "Casey Leaver", op: "disable" });
+  assert.equal(no.status, 400);
+  assert.match(no.json.error, /key worker for 1 tenant/);
+  await call("alex.reid", "/api/bulk", { op: "reassign", match: "worker=Casey Leaver", worker: "Jo Bloggs", reason: "Casey left" });
+  assert.equal((await call("alex.reid", "/api/account", { name: "Casey Leaver", op: "disable", reason: "Left" })).json.status, "disabled");
+  assert.equal((await call("casey.leaver", "/api/me")).status, 401);
+  const tryIn = await fetch(`${base}/api/login`, { method: "POST", body: JSON.stringify({ username: "casey.leaver", password: reset.json.temp }) });
+  assert.equal(tryIn.status, 403);
+  assert.match((await tryIn.json()).error, /turned off/);
+  const hist = (await call("alex.reid", "/api/staff/profile?name=Casey%20Leaver")).json.history.map((e) => e.op ?? e.kind);
+  assert.deepEqual(hist.slice(0, 4), ["disable", "assign", "reset", "assign"]);
 });
