@@ -67,7 +67,14 @@ const ITEMS = {
   files: { label: "Files", href: "#/files" },
   audits: { label: "Audits", href: "#/audits" },
   dashboard: { label: "Dashboard", href: "#/dashboard" },
-  governance: { label: "Governance", href: "#/governance" },
+  governance: { label: "Overview", href: "#/governance/overview" },
+  // RSL: each governance list one click from the side.
+  gvAgents: { label: "Managing agents", href: "#/governance/agents", icon: "staff" },
+  gvProps: { label: "Properties", href: "#/governance/properties", icon: "home" },
+  gvTenants: { label: "Tenants (audits)", href: "#/governance/tenants", icon: "person" },
+  gvFlags: { label: "Flags", href: "#/governance/flags", icon: "flag" },
+  gvRequests: { label: "Requests", href: "#/governance/requests", icon: "letter" },
+  gvReports: { label: "Reports", href: "#/governance/reports", icon: "download" },
   digest: { label: "Weekly digest", href: "#/digest" },
   staff: { label: "Staff", href: "#/staff" },
   add: { label: "Add", href: "#/add" },
@@ -87,7 +94,7 @@ export const ROLES = {
     pages: [...FILE_PAGES, ...AUDIT_PAGES, "files", "dashboard", "digest", "ailog", "accesslog"] },
   agent: { label: "Managing agent", rail: ["residents", "dashboard", "digest", "chats"], tabs: ["dashboard", "residents", "chats", "digest"], start: "#/dashboard",
     pages: ["residents", "property", "dashboard", "digest", "workers"], files: false },
-  rsl: { label: "RSL", rail: ["governance", "digest", "chats"], tabs: ["governance", "chats", "digest"], start: "#/governance", pages: ["governance", "digest"], files: false },
+  rsl: { label: "RSL", rail: ["governance", "gvAgents", "gvProps", "gvTenants", "gvFlags", "gvRequests", "gvReports", "digest", "chats"], tabs: ["governance", "gvAgents", "gvTenants", "gvFlags", "chats"], start: "#/governance", pages: ["governance", "digest"], files: false },
   admin: { label: "Admin", rail: ["home", "residents", "files", "audits", "dashboard", "staff", "digest", "chats"], tabs: ["home", "residents", "add", "chats", "dashboard"], start: "#/dashboard",
     pages: [...FILE_PAGES, ...WRITE_PAGES, ...AUDIT_PAGES, "files", "dashboard", "staff", "digest", "ailog", "accesslog", "governance"] },
 };
@@ -152,9 +159,11 @@ export function renderShell(residents, here, current, today) {
   const href = (k) => (k === "residents" && badge.residents ? "#/residents?filter=attention" : ITEMS[k].href);
   const pip = (k) => (badge[k] ? `<b class="badge" aria-hidden="true">${badge[k] > 9 ? "9+" : badge[k]}</b>` : "");
   const tip = (k) => k === "chats" ? chatTip() : `${ITEMS[k].label}${badge[k] ? `: ${badge[k]} ${badge[k] === 1 ? "resident" : "residents"} ${badge[k] === 1 ? says[k].replace("need ", "needs ") : says[k]}` : ""}`;
-  const active = (k) => here === k, grow = here !== lastHere ? " grow" : "";
+  const sub = { agent: "gvAgents", property: "gvProps", tenant: "gvTenants" }[location.hash.split("/")[2]];
+  const gvOn = sub ?? Object.keys(ITEMS).find((k) => k.startsWith("gv") && location.hash.startsWith(ITEMS[k].href));
+  const active = (k) => (k.startsWith("gv") ? k === gvOn : k === "governance" ? here === k && !gvOn : here === k), grow = here !== lastHere ? " grow" : "";
   lastHere = here;
-  const railLink = (k) => `<a href="${href(k)}" class="rail-i${active(k) ? ` on${grow}` : ""}" aria-label="${tip(k)}" data-tip="${tip(k)}"${active(k) ? ' aria-current="page"' : ""}>${icon(k === "home" ? "board" : k)}${pip(k)}</a>`;
+  const railLink = (k) => `<a href="${href(k)}" class="rail-i${active(k) ? ` on${grow}` : ""}" aria-label="${tip(k)}" data-tip="${tip(k)}"${active(k) ? ' aria-current="page"' : ""}>${icon(k === "home" ? "board" : ITEMS[k].icon ?? k)}${pip(k)}</a>`;
   document.querySelector(".rail").innerHTML = `<button class="rail-i drawer-btn" aria-label="Show residents list" data-tip="Residents list" aria-expanded="false">${icon("menu")}</button>
     <a href="#/" class="rail-logo" aria-label="Pathway, home" data-tip="Pathway"><img src="/icon.svg" width="34" height="34" alt=""></a>
     <div class="rail-sep"></div><button class="rail-i search-btn" aria-label="Search (Ctrl+K)" data-tip="Search · Ctrl+K">${icon("search")}</button>${role.rail.map(railLink).join("")}
@@ -168,7 +177,7 @@ export function renderShell(residents, here, current, today) {
 
   document.querySelector(".tabbar").innerHTML = role.tabs.map((k) => k === "add"
     ? (canAdd() ? `<a href="#/add" class="tab-add" aria-label="Add resident"><span class="tab-add-ico">${icon("add", 20)}</span><span>Add</span></a>` : "")
-    : `<a href="${href(k)}" aria-label="${tip(k).replace(/^Home/, "Today")}"${active(k) ? ' aria-current="page"' : ""}>${icon(k === "home" ? "board" : k)}<span>${k === "home" ? "Today" : ITEMS[k].label}</span>${pip(k)}</a>`).join("");
+    : `<a href="${href(k)}" aria-label="${tip(k).replace(/^Home/, "Today")}"${active(k) ? ' aria-current="page"' : ""}>${icon(k === "home" ? "board" : ITEMS[k].icon ?? k)}<span>${k === "home" ? "Today" : ITEMS[k].label}</span>${pip(k)}</a>`).join("");
   document.querySelector(".mtop .me").innerHTML = meFace(u);
 }
 
