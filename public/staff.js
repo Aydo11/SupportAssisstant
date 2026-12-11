@@ -8,6 +8,15 @@ export const STAFF_ROLES = ["worker", "manager", "admin", "auditor", "agent", "r
 // First run: everyone named as a key worker becomes a worker with no manager yet.
 export const seedStaff = (residents) => [...new Set(residents.map((r) => r.worker).filter(Boolean))].map((name) => ({ name, role: "worker", manager: "" }));
 
+// The one answer to "who is this tenant's key worker": the latest assignment, else the name on their record,
+// spelled as on the staff list (so "jo bloggs" shows as "Jo Bloggs"). A name not on the list is returned as typed.
+export const keyWorkerOf = (r, history, staff = []) => {
+  const name = String(history?.at(-1)?.worker ?? r.worker ?? "").trim();
+  return staff.find((s) => s.name.toLowerCase() === name.toLowerCase())?.name ?? name;
+};
+// How a key worker's name is shown everywhere: a name missing from the staff list says so.
+export const workerLabel = (r) => (r.worker ? `${r.worker}${r.workerOffList ? " (not on staff list)" : ""}` : "none assigned");
+
 // Everyone below this person, at any depth.
 export function teamUnder(staff, name) {
   const out = new Set(), walk = (m) => staff.filter((s) => s.manager === m && !out.has(s.name)).forEach((s) => { out.add(s.name); walk(s.name); });
@@ -32,10 +41,12 @@ export function staffOp(staff, log, b, by, now = new Date().toISOString()) {
   return row;
 }
 
-// Give a tenant a key worker. Admins can assign anyone; a manager only to people in their own team (or themselves).
+// Give a tenant a key worker (a support worker or manager). Admins can pick anyone of those; a manager only people in their own team (or themselves).
 export function assignOp(staff, history, b, who, residentWorker, now = new Date().toISOString()) {
   const worker = str(b.worker);
-  if (!staff.some((s) => s.name === worker)) bad("Pick someone on the staff list.");
+  const row = staff.find((s) => s.name === worker);
+  if (!row) bad("Pick someone on the staff list.");
+  if (!["worker", "manager"].includes(row.role)) bad(`${worker} is not a support worker or manager, so cannot be a key worker.`);
   if (who.role === "manager") {
     const team = teamUnder(staff, who.name);
     if (worker !== who.name && !team.has(worker)) bad(`${worker} is not in your team.`);

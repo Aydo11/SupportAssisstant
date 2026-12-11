@@ -8,6 +8,7 @@ const initials = (n) => n.split(" ").map((p) => p[0]).join("").slice(0, 2);
 // Line icons, 24px grid, 2px stroke.
 const P = {
   home: '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+  board: '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
   today: '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
   residents: '<circle cx="9" cy="8" r="4"/><path d="M2 21v-1a6 6 0 0 1 12 0v1M16 3.5a4 4 0 0 1 0 8M22 21v-1a6 6 0 0 0-4-5.6"/>',
   files: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
@@ -57,6 +58,7 @@ const P = {
   staff: '<circle cx="9" cy="7" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 4a3 3 0 0 1 0 6M21 20c0-2.6-1.6-4.8-4-5.6"/>',
 };
 P.governance = P.verified;
+P.chats = '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>';
 export const icon = (name, size = 22) => `<svg class="ico" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name]}</svg>`;
 
 const ITEMS = {
@@ -69,27 +71,28 @@ const ITEMS = {
   digest: { label: "Weekly digest", href: "#/digest" },
   staff: { label: "Staff", href: "#/staff" },
   add: { label: "Add", href: "#/add" },
+  chats: { label: "Chats", href: "#/chats" },
 };
-// rail: laptop icons; tabs: phone bottom bar (4 items, "add" is the raised button); start: where "#/" lands.
+// rail: laptop icons; tabs: phone bottom bar (up to 5 items, "add" is the raised button); start: where "#/" lands.
 // pages: the pages this role may open (docs/access-levels.md); any other shows "You don't have access to this".
 // files: false means the tenant list only, never a tenant's own file. The server enforces the same (access.js).
-const FILE_PAGES = ["residents", "property", "visit", "evidence", "journey", "advice"], WRITE_PAGES = ["today", "add", "roadmap", "prep", "session", "check", "welfare"];
+const FILE_PAGES = ["residents", "property", "visit", "evidence", "journey", "advice"], WRITE_PAGES = ["today", "add", "roadmap", "prep", "session", "check", "welfare", "record", "log"];
 const AUDIT_PAGES = ["audits", "audit", "supportlog", "dayaudit", "workers", "worker"];
 export const ROLES = {
-  worker: { label: "Support worker", rail: ["home", "residents", "files", "digest"], tabs: ["home", "residents", "add", "files"], start: "#/today",
+  worker: { label: "Support worker", rail: ["home", "residents", "files", "digest", "chats"], tabs: ["home", "residents", "add", "chats", "files"], start: "#/today",
     pages: [...FILE_PAGES, ...WRITE_PAGES, "files", "digest", "dayaudit", "workers", "worker"] },
-  manager: { label: "Team manager", rail: ["home", "residents", "files", "audits", "dashboard", "staff", "digest"], tabs: ["dashboard", "residents", "audits", "files"], start: "#/dashboard",
+  manager: { label: "Team manager", rail: ["home", "residents", "files", "audits", "dashboard", "staff", "digest", "chats"], tabs: ["dashboard", "residents", "audits", "chats", "files"], start: "#/dashboard",
     pages: [...FILE_PAGES, ...WRITE_PAGES, ...AUDIT_PAGES, "files", "dashboard", "staff", "digest", "ailog"] },
-  auditor: { label: "Internal auditor", rail: ["residents", "files", "audits", "dashboard", "digest"], tabs: ["audits", "residents", "files", "dashboard"], start: "#/audits",
+  auditor: { label: "Internal auditor", rail: ["residents", "files", "audits", "dashboard", "digest", "chats"], tabs: ["audits", "residents", "files", "chats", "dashboard"], start: "#/audits",
     pages: [...FILE_PAGES, ...AUDIT_PAGES, "files", "dashboard", "digest", "ailog", "accesslog"] },
-  agent: { label: "Managing agent", rail: ["residents", "dashboard", "digest"], tabs: ["dashboard", "residents", "digest"], start: "#/dashboard",
+  agent: { label: "Managing agent", rail: ["residents", "dashboard", "digest", "chats"], tabs: ["dashboard", "residents", "chats", "digest"], start: "#/dashboard",
     pages: ["residents", "property", "dashboard", "digest", "workers"], files: false },
-  rsl: { label: "RSL", rail: ["governance", "digest"], tabs: ["governance", "digest"], start: "#/governance", pages: ["governance", "digest"], files: false },
-  admin: { label: "Admin", rail: ["home", "residents", "files", "audits", "dashboard", "staff", "digest"], tabs: ["home", "residents", "add", "dashboard"], start: "#/dashboard",
+  rsl: { label: "RSL", rail: ["governance", "digest", "chats"], tabs: ["governance", "chats", "digest"], start: "#/governance", pages: ["governance", "digest"], files: false },
+  admin: { label: "Admin", rail: ["home", "residents", "files", "audits", "dashboard", "staff", "digest", "chats"], tabs: ["home", "residents", "add", "chats", "dashboard"], start: "#/dashboard",
     pages: [...FILE_PAGES, ...WRITE_PAGES, ...AUDIT_PAGES, "files", "dashboard", "staff", "digest", "ailog", "accesslog", "governance"] },
 };
-// Settings (password, photo, theme) is open to everyone.
-export const canOpenPage = (role, page, id) => page === "settings" || (!!ROLES[role]?.pages.includes(page) && !(page === "residents" && id && ROLES[role].files === false));
+// Settings (password, photo, theme) and Chats (members only, checked by the server) are open to everyone.
+export const canOpenPage = (role, page, id) => page === "settings" || page === "chats" || (!!ROLES[role]?.pages.includes(page) && !(page === "residents" && id && ROLES[role].files === false));
 // Who is signed in, from /api/me at start-up. The server checks the role on every request; this only shapes the screens.
 let me = { role: "", name: "" };
 export const user = () => me;
@@ -114,6 +117,7 @@ export const setStaffPhotos = (m) => (staffPhotos = m ?? {});
 export const staffPhotoUrl = (name) => (staffPhotos[name] ? `/api/staff-photo?name=${encodeURIComponent(name)}&file=${encodeURIComponent(staffPhotos[name])}` : "");
 const meFace = (u) => (staffPhotoUrl(u.name) ? `<img src="${staffPhotoUrl(u.name)}" alt="">` : `<span>${esc(initials(u.name))}</span>`);
 export const canAdd = () => ["worker", "manager", "admin"].includes(user().role);
+export const canEditProps = () => ["manager", "admin"].includes(user().role); // the server refuses POST /api/properties for anyone else
 
 const GROUPS = { today: "Due today", week: "This week", attention: "Needs attention" };
 const RAG_WORD = { GREEN: "Green", AMBER: "Amber", RED: "Red" };
@@ -126,19 +130,31 @@ export function counts(residents, today) {
   return { ...g, red: residents.filter((r) => r.audit?.rag === "RED").length };
 }
 
+// Unread chat messages, kept up to date by the chat feed (chat.js) without redrawing the page.
+let chatUnread = 0, chatMentions = 0;
+const chatTip = () => `Chats${chatUnread ? `: ${chatUnread} unread ${chatUnread === 1 ? "message" : "messages"}${chatMentions ? `, ${chatMentions} mentioning you` : ""}` : ""}`;
+export function setChatBadge(n, mentions = 0) {
+  chatUnread = n; chatMentions = mentions;
+  document.querySelectorAll('a[href="#/chats"]').forEach((a) => {
+    a.querySelector(".badge")?.remove();
+    if (n) a.insertAdjacentHTML("beforeend", `<b class="badge" aria-hidden="true">${n > 9 ? "9+" : n}</b>`);
+    a.setAttribute("aria-label", chatTip());
+    if (a.dataset.tip) a.dataset.tip = chatTip();
+  });
+}
 let lastHere = "";
 export function renderShell(residents, here, current, today) {
   const u = user(), role = ROLES[u.role] ?? ROLES.manager, c = counts(residents, today);
   const mine = u.role === "worker" ? counts(residents.filter((r) => r.worker === u.name), today) : c; // Today shows only a worker's own residents
   // Each badge counts exactly what the page it opens lists first: Today's two lists, the Residents "Needs attention" filter, RED audits.
-  const badge = { home: mine.today + mine.attention, residents: c.attention, audits: c.red };
+  const badge = { home: mine.today + mine.attention, residents: c.attention, audits: c.red, chats: chatUnread };
   const says = { home: "to see today (due today or needing attention)", residents: "need attention", audits: "audited RED" };
   const href = (k) => (k === "residents" && badge.residents ? "#/residents?filter=attention" : ITEMS[k].href);
   const pip = (k) => (badge[k] ? `<b class="badge" aria-hidden="true">${badge[k] > 9 ? "9+" : badge[k]}</b>` : "");
-  const tip = (k) => `${ITEMS[k].label}${badge[k] ? `: ${badge[k]} ${badge[k] === 1 ? "resident" : "residents"} ${badge[k] === 1 ? says[k].replace("need ", "needs ") : says[k]}` : ""}`;
+  const tip = (k) => k === "chats" ? chatTip() : `${ITEMS[k].label}${badge[k] ? `: ${badge[k]} ${badge[k] === 1 ? "resident" : "residents"} ${badge[k] === 1 ? says[k].replace("need ", "needs ") : says[k]}` : ""}`;
   const active = (k) => here === k, grow = here !== lastHere ? " grow" : "";
   lastHere = here;
-  const railLink = (k) => `<a href="${href(k)}" class="rail-i${active(k) ? ` on${grow}` : ""}" aria-label="${tip(k)}" data-tip="${tip(k)}"${active(k) ? ' aria-current="page"' : ""}>${icon(k === "home" ? "today" : k)}${pip(k)}</a>`;
+  const railLink = (k) => `<a href="${href(k)}" class="rail-i${active(k) ? ` on${grow}` : ""}" aria-label="${tip(k)}" data-tip="${tip(k)}"${active(k) ? ' aria-current="page"' : ""}>${icon(k === "home" ? "board" : k)}${pip(k)}</a>`;
   document.querySelector(".rail").innerHTML = `<button class="rail-i drawer-btn" aria-label="Show residents list" data-tip="Residents list" aria-expanded="false">${icon("menu")}</button>
     <a href="#/" class="rail-logo" aria-label="Pathway, home" data-tip="Pathway"><img src="/icon.svg" width="34" height="34" alt=""></a>
     <div class="rail-sep"></div><button class="rail-i search-btn" aria-label="Search (Ctrl+K)" data-tip="Search · Ctrl+K">${icon("search")}</button>${role.rail.map(railLink).join("")}
@@ -152,7 +168,7 @@ export function renderShell(residents, here, current, today) {
 
   document.querySelector(".tabbar").innerHTML = role.tabs.map((k) => k === "add"
     ? (canAdd() ? `<a href="#/add" class="tab-add" aria-label="Add resident"><span class="tab-add-ico">${icon("add", 20)}</span><span>Add</span></a>` : "")
-    : `<a href="${href(k)}" aria-label="${tip(k).replace(/^Home/, "Today")}"${active(k) ? ' aria-current="page"' : ""}>${icon(k === "home" ? "today" : k)}<span>${k === "home" ? "Today" : ITEMS[k].label}</span>${pip(k)}</a>`).join("");
+    : `<a href="${href(k)}" aria-label="${tip(k).replace(/^Home/, "Today")}"${active(k) ? ' aria-current="page"' : ""}>${icon(k === "home" ? "board" : k)}<span>${k === "home" ? "Today" : ITEMS[k].label}</span>${pip(k)}</a>`).join("");
   document.querySelector(".mtop .me").innerHTML = meFace(u);
 }
 

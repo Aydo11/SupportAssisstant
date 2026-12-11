@@ -2,6 +2,8 @@
 import { sessions } from "./public/timeline.js";
 import { quarters, addMonths } from "./public/plan.js";
 import { formLabel } from "./public/formtypes.js";
+import { planOverdue, recycledOutcomes } from "./public/timeline.js";
+import { classify } from "./public/rmstypes.js";
 
 // Every threshold in one place.
 export const SETTINGS = {
@@ -22,6 +24,9 @@ export const SETTINGS = {
   shortWords: 20,
   riskJump: 3,
   contactWeeks: 12,
+  welfareShare: 0.5, // a log where more than half the entries are Welfare Checks
+  welfareMin: 4, // only judged once there are this many entries
+  followUpDays: 7, // a Safeguarding or Incident entry needs another entry within this many days
   promptChars: 300000,
 };
 
@@ -32,7 +37,8 @@ export const RULES = {
   noRecords: ["Critical", "supportDelivered"], aiLink: ["Critical", "honestRecords"], password: ["Critical", "honestRecords"],
   noRA: ["High", "riskAssessed"], undatedRA: ["High", "riskAssessed"], lateRA: ["High", "riskAssessed"], reviewOverdue: ["High", "riskAssessed"], notRedone: ["High", "riskAssessed"],
   blankScores: ["High", "riskAssessed"], late: ["High", "honestRecords"], batch: ["High", "honestRecords"], noInPerson: ["High", "supportDelivered"],
-  disclosure: ["High", "riskAssessed"], future: ["High", "honestRecords"], noPlan: ["High", "riskAssessed"],
+  disclosure: ["High", "riskAssessed"], future: ["High", "honestRecords"], noPlan: ["High", "riskAssessed"], oldPlan: ["High", "riskAssessed"], recycled: ["High", "outcomeBased"],
+  noSupport: ["High", "supportDelivered"], noFollowUp7: ["High", "riskAssessed"], mostlyWelfare: ["Medium", "supportDelivered"],
   sharedLogin: ["Medium", "honestRecords"], manyWriters: ["Medium", "personCentred"], noWorker: ["Medium", "supportDelivered"],
   outOfOrder: ["Medium", "honestRecords"], noAuthor: ["Medium", "honestRecords"], oneLiner: ["Medium", "personCentred"],
   short: ["Medium", "outcomeBased"], tenancy: ["Medium", "honestRecords"], riskJump: ["Medium", "riskAssessed"], idInProofs: ["Medium", "honestRecords"],
@@ -41,10 +47,10 @@ export const AREAS = { riskAssessed: "Risk assessed", personCentred: "Person-cen
 const ORDER = { Critical: 0, High: 1, Medium: 2 };
 // Where to look for findings that do not come from one note, so every finding names its evidence.
 // Rules check the form TYPE; the label names it in the resident's provider's own code, e.g. "Risk assessment (WR-4)".
-const RA = ["noRA", "undatedRA", "lateRA", "notRedone", "reviewOverdue", "blankScores", "noPlan", "riskJump"];
+const RA = ["noRA", "undatedRA", "lateRA", "notRedone", "reviewOverdue", "blankScores", "noPlan", "oldPlan", "riskJump"];
 const DOC_SOURCE = {
   assessmentAfterRequest: "Uploaded risk assessments", noRecords: "Session notes (none in that period)", noInPerson: "Session notes: contact type of each one in that period",
-  manyWriters: "Author of each note", noWorker: "Resident profile" };
+  manyWriters: "Author of each note", noWorker: "Resident profile", noSupport: "Support type of each entry, week by week", mostlyWelfare: "Support type of each entry" };
 
 const DAY = 864e5;
 const iso = (t) => new Date(t).toISOString().slice(0, 10);
@@ -97,7 +103,8 @@ export function checkFile(r, notes, others, opts = {}) {
   const add = (code, title, detail, n, re, severity, date) =>
     findings.push({ code, severity: severity ?? RULES[code][0], area: RULES[code][1], title, detail, quote: n ? quote(n.text, re) : "", source: n ? source(n) : RA.includes(code) ? raLabel : DOC_SOURCE[code] ?? "", noteId: n?.id ?? "", date: date ?? n?.date ?? "" });
   const byWritten = [...notes].sort((a, b) => (a.createdAt ?? wrote(a)).localeCompare(b.createdAt ?? wrote(b)));
-  const real = notes.filter((n) => !/miss/i.test(n.contact ?? ""));
+  const kinds = new Map(notes.map((n) => [n, classify(n)]));
+  const real = notes.filter((n) => kinds.get(n).kind !== "missed"), support = notes.filter((n) => kinds.get(n).kind === "support");
 
   // ---- Critical ----
   for (const n of notes) {
@@ -163,6 +170,21 @@ export function checkFile(r, notes, others, opts = {}) {
   for (const n of notes) if (n.date > today || wrote(n) > today) add("future", "Note dated in the future", `A note is dated ${fmt(n.date)} (written ${fmt(wrote(n))}); today is ${fmt(today)}.`, n);
   for (const k of (r.risks ?? []).filter((k) => k.score >= C.highRisk && !k.plan))
     add("noPlan", `${k.name} scored ${k.score} with no plan`, `${k.name} is scored ${k.score}/10 but has no risk management plan.`, null, null, /safeguard/i.test(k.name) ? "Critical" : undefined);
+  for (const k of (r.risks ?? []).filter((k) => planOverdue(k, today)))
+    add("oldPlan", `${k.name} risk plan over 12 months old`, `The ${k.name} risk management plan is dated ${fmt(k.plan)}. It was due for review by ${fmt(addMonths(k.plan, 12))}.`, null);
+
+  for (const g of recycledOutcomes(notes))
+    add("recycled", "Likely copied or recycled outcome", `"${g.text}" is marked "Outcome achieved" ${g.dates.length} times: ${g.dates.map(fmt).join(", ")}.`, notes.find((n) => n.id === g.noteId) ?? null);
+
+  // Weeks with entries, but only ones that are not support (welfare checks, room checks, paperwork): no support delivered.
+  const onlyLogged = weeksOf([claimFrom, r.moveIn].sort()[1], claimTo).filter((w) => notes.some((n) => n.date >= w.from && n.date <= w.to) && !support.some((n) => n.date >= w.from && n.date <= w.to));
+  if (onlyLogged.length) add("noSupport", `${s(onlyLogged.length, "week")} with no support delivered`, `Only welfare checks, room checks or other entries that are not support in the week${onlyLogged.length > 1 ? "s" : ""} of ${onlyLogged.map((w) => fmt(w.from)).join(", ")}.`, null, null, undefined, onlyLogged[0].from);
+  for (const n of notes.filter((n) => ["Safeguarding", "Incident"].includes(kinds.get(n).supportType) && plus(n.date, C.followUpDays) <= today)) {
+    const end = plus(n.date, C.followUpDays), t = kinds.get(n).supportType;
+    // A welfare check or room check is not a follow-up; a support or housing entry is.
+    if (!notes.some((x) => x !== n && x.date > n.date && x.date <= end && ["support", "housing"].includes(kinds.get(x).kind)))
+      add("noFollowUp7", `${t} with no follow-up in ${C.followUpDays} days`, `The ${t.toLowerCase()} entry for ${fmt(n.date)} has no follow-up entry by ${fmt(end)}.`, n);
+  }
 
   // ---- Medium ----
   const writers = [...new Set(notes.map((n) => n.worker).filter(Boolean))];
@@ -178,7 +200,10 @@ export function checkFile(r, notes, others, opts = {}) {
   // A repeat already reported as copied is not reported again as a one-liner.
   for (const group of Object.values(same)) if (group.length >= C.oneLinerRepeats && !group.slice(1).every((n) => copiedDates.has(n.id || n.date)))
     add("oneLiner", `Same one-liner ${group.length} times`, `The same wording is used for ${group.map((n) => fmt(n.date)).join(", ")}.`, group[0]);
-  const short = real.filter((n) => words(n.text).length < C.shortWords);
+  const welfare = real.filter((n) => kinds.get(n).supportType === "Welfare Check");
+  if (real.length >= C.welfareMin && welfare.length / real.length > C.welfareShare)
+    add("mostlyWelfare", "Log is mostly welfare checks", `${welfare.length} of ${real.length} entries are Welfare Checks, which do not count as support.`, null);
+  const short = support.filter((n) => words(n.text).length < C.shortWords); // logged entries need no write-up
   if (short.length) add("short", `${s(short.length, "note")} under ${C.shortWords} words`, `Short notes on ${short.map((n) => fmt(n.date)).join(", ")}.`, short[0]);
   const hb = r.hbClaim ?? {}, t = r.tenancy ?? {};
   const mism = [
@@ -203,19 +228,24 @@ export function checkFile(r, notes, others, opts = {}) {
     today, requestDate: req, claimFrom, claimTo: opts.claimTo || today,
     findings, rating: { Critical: "MAJOR", High: "HIGH", Medium: "MEDIUM" }[worst] ?? "OK",
     autoRed: [...new Set(findings.filter((f) => f.severity === "Critical").map((f) => f.title))],
-    gaps: weekGaps(r, notes, today), risks, contact: contactRecord(r, list, today),
+    gaps: weekGaps(r, support, today), risks, contact: contactRecord(r, list, today),
   };
 }
 
-// Every finished week since move-in should have a note.
+// Finished weeks (7 days each) from a start date, up to today.
+function weeksOf(from, today) {
+  const out = [];
+  for (let t = Date.parse(from); t + 6 * DAY < Date.parse(today); t += 7 * DAY) out.push({ from: iso(t), to: iso(t + 6 * DAY) });
+  return out;
+}
+// Every finished week since move-in should have support (notes: the support entries only).
 function weekGaps(r, notes, today) {
-  const gaps = [], now = Date.parse(today);
-  for (let t = Date.parse(r.moveIn); t + 6 * DAY < now; t += 7 * DAY) {
-    const end = t + 6 * DAY;
-    if (notes.some((n) => Date.parse(n.date) >= t && Date.parse(n.date) <= end)) continue;
+  const gaps = [];
+  for (const w of weeksOf(r.moveIn, today)) {
+    if (notes.some((n) => n.date >= w.from && n.date <= w.to)) continue;
     const last = gaps.at(-1);
-    if (last && Date.parse(last.to) + DAY === t) { last.to = iso(end); last.weeks++; }
-    else gaps.push({ from: iso(t), to: iso(end), weeks: 1 });
+    if (last && plus(last.to, 1) === w.from) { last.to = w.to; last.weeks++; }
+    else gaps.push({ ...w, weeks: 1 });
   }
   return gaps;
 }
@@ -279,6 +309,23 @@ export function finalScores(aiScores, findings) {
 }
 
 export const ragFor = (total, autoRed) => (autoRed.length || total < 10 ? "RED" : total < 15 ? "AMBER" : "GREEN");
+
+// One note, before signing: the AI's 0-4 scores, capped by rule checks on the note itself, so a thin note cannot score well.
+// critical: problems that make the note RED whatever the score (invented quotes or dates, copied wording).
+export function scoreNote(ai, text, { words = "", proof = "", steps = [] } = {}, critical = []) {
+  const t = String(text ?? ""), caps = [];
+  const cap = (area, max, why, fix) => caps.push({ area, max, why, fix });
+  const blanks = (t.match(/\[NOT GIVEN\]/gi) ?? []).length, lines = t.split(/\n+|(?<=[.!?])\s+/).filter((x) => x.trim()).length;
+  if (!String(proof).trim() || /talk only/i.test(t)) cap("outcomeBased", 1, "talk only: no proof of the outcome", "Add proof (a photo of the letter, receipt or form) so the outcome can be checked.");
+  if (!String(words).trim() && !/"[^"]{3,}"|“[^”]{3,}”/.test(t)) cap("personCentred", 1, "no words from the resident", "Add what the resident said, in their own words.");
+  if (blanks) cap("honestRecords", 2, `${s(blanks, "field")} left as [NOT GIVEN]`, "Fill in each part marked [NOT GIVEN], or say why it is not known.");
+  if (!steps.length && (!/next step/i.test(t) || /next step[^\n]*\[NOT GIVEN\]/i.test(t))) cap("supportDelivered", 1, "no next step", "Add the next step: what, by when and who.");
+  if (lines <= 3) { cap("supportDelivered", 1, `only ${s(lines, "line")}`, "Say what you did in the session, step by step."); cap("personCentred", 2, "no personal detail", "Add what was personal to the resident today."); }
+  const scores = Object.fromEntries(Object.keys(AREAS).map((k) => [k, Math.max(0, Math.min(4, Math.round(Number(ai?.scores?.[k]) || 0), ...caps.filter((c) => c.area === k).map((c) => c.max)))]));
+  const total = Object.values(scores).reduce((a, b) => a + b, 0);
+  const fixes = [...critical, ...(ai?.fixBeforeApproval ?? []), ...caps.map((c) => c.fix)];
+  return { scores, total, rag: ragFor(total, critical), capped: caps.map((c) => `${AREAS[c.area]}: ${c.why}`), fixBeforeApproval: [...new Set(fixes)] };
+}
 
 // Prompt for the AI review. Notes are oldest first; if too long, the oldest whole notes are left out.
 export function auditPrompt(r, notes, checks, opts) {

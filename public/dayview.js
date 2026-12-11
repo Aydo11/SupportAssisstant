@@ -1,6 +1,6 @@
 // Today's audit: every session, missed visit and welfare call of the day, checked in code (no AI) — see daily.js.
 // Workers see their own list, managers (and auditors, agents, admin) the team, the RSL counts only.
-import { user } from "/shell.js";
+import { user, canOpenPage } from "/shell.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const STATUS = { audited: ["Audited ✓", "GREEN"], waiting: ["Waiting to sign", "AMBER"], red: ["RED to fix", "RED"], late: ["Written late", "AMBER"], missing: ["Missing", "soft"] };
@@ -78,7 +78,7 @@ export async function dayAuditPage({ app, api, fail }, date) {
 export async function daySummary(api) {
   const u = user(), d = await api("/api/day"), a = mineOnly(d.live, u), left = open(a);
   return `<div class="card"><div class="row between"><h2>Today's audit</h2>${left ? pill(d.live.closed ? "RED" : "AMBER", `${left} still to sign`) : pill("GREEN", "Day closed ✓")}</div>
-    ${chips(counts(a.items))}<div class="row"><a href="#/dayaudit">Open today's audit</a>${scope(u) === "own" ? "" : `<a href="#/workers">Workers</a>`}</div></div>`;
+    ${chips(counts(a.items))}<div class="row">${canOpenPage(u.role, "dayaudit") ? `<a href="#/dayaudit">Open today's audit</a>` : ""}${scope(u) === "own" ? "" : `<a href="#/workers">Workers</a>`}</div></div>`;
 }
 
 // The worker's view of the daily audit: one calm card. "No notes waiting ✓", or one grouped list of what is left.

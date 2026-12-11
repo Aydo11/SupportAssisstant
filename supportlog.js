@@ -1,6 +1,7 @@
 // Support log analysis: an RMS support-log CSV, parsed in code and checked with the audit rule engine.
 // Nothing here is stored or sent to the AI.
 import { checkFile, SETTINGS, wrote, quote, fmt } from "./audit.js";
+import { classify, KINDS } from "./public/rmstypes.js";
 
 // RFC 4180 CSV: quoted fields may hold commas, line breaks and doubled quotes ("").
 export function parseCsv(text) {
@@ -28,14 +29,15 @@ export function parseCsv(text) {
 const COLUMNS = { "support date": "date", "support type": "type", mode: "mode", duration: "duration", "follow-up date": "followUp", attachments: "attachments", "created by": "createdBy", "created on": "createdOn", "full details": "details" };
 
 // "14/11/2026", "14/11/2026 09:30", "2026-11-14" or "2026-11-14T09:30" -> { date: "2026-11-14", at: "2026-11-14T09:30" }. UK day-first.
+const realDay = (d) => !Number.isNaN(Date.parse(d)) && new Date(d).toISOString().slice(0, 10) === d; // Date.parse lets 31/02 roll over into March
 export function parseDate(s) {
   const t = String(s ?? "").trim();
   let m = t.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{1,2}):(\d{2}))?/);
-  if (m) return { date: `${m[1]}-${m[2]}-${m[3]}`, at: `${m[1]}-${m[2]}-${m[3]}T${(m[4] ?? "12").padStart(2, "0")}:${m[5] ?? "00"}` };
+  if (m) return realDay(`${m[1]}-${m[2]}-${m[3]}`) ? { date: `${m[1]}-${m[2]}-${m[3]}`, at: `${m[1]}-${m[2]}-${m[3]}T${(m[4] ?? "12").padStart(2, "0")}:${m[5] ?? "00"}` } : null;
   m = t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4}|\d{2})(?:,?\s+(\d{1,2}):(\d{2}))?/);
   if (!m) return null;
   const y = m[3].length === 2 ? `20${m[3]}` : m[3], d = `${y}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
-  return Number.isNaN(Date.parse(d)) ? null : { date: d, at: `${d}T${(m[4] ?? "12").padStart(2, "0")}:${m[5] ?? "00"}` };
+  return !realDay(d) ? null : { date: d, at: `${d}T${(m[4] ?? "12").padStart(2, "0")}:${m[5] ?? "00"}` };
 }
 
 export function readLog(text) {
@@ -54,18 +56,17 @@ export function readLog(text) {
   return { rows, skipped };
 }
 
-const kind = (t) => (/welfare/i.test(t) ? "Welfare call" : /room|flat|property|wellbeing check/i.test(t) ? "Room check" : "Session");
 const STOP = new Set("their about which where there these would could should other being maintain manage manages support keep back with into from have more less able their your".split(" "));
 // Goals: from confirmed support plan uploads, else the numbered list in the support plan summary.
 const goalsOf = (r) => r.goals?.map((g) => g.text) ?? (r.documents?.plan ?? "").replace(/^[^:]*:\s*/, "").split(/\s*\d+\)\s*/).map((g) => g.trim().replace(/\.$/, "")).filter(Boolean);
 // Codes from the audit rule engine that make sense for a log on its own (no tenancy, assessments or proofs).
-const LOG_CODES = ["beforeSession", "aiLink", "password", "otherResident", "copied", "noRecords", "late", "batch", "noInPerson", "disclosure", "sharedLogin", "manyWriters", "noAuthor", "oneLiner", "short"];
+const LOG_CODES = ["beforeSession", "aiLink", "password", "otherResident", "copied", "noRecords", "late", "batch", "noInPerson", "disclosure", "sharedLogin", "manyWriters", "noAuthor", "oneLiner", "short", "noSupport", "noFollowUp7", "mostlyWelfare"];
 
 // r: the resident the log belongs to (for risk assessment risks and goals). others: [{ name, notes }].
 export function analyseLog(text, r, others = []) {
   const { rows, skipped } = readLog(text);
   if (!rows.length) throw new Error("No rows with a support date were found.");
-  const notes = rows.map((x, i) => ({ id: `row${x.line}`, date: x.date, created: x.created, createdAt: x.createdAt, worker: x.createdBy, contact: x.mode, text: x.details, proof: x.attachments, type: x.type, line: x.line }));
+  const notes = rows.map((x, i) => ({ id: `row${x.line}`, date: x.date, created: x.created, createdAt: x.createdAt, worker: x.createdBy, contact: x.mode, supportType: x.type, text: x.details, proof: x.attachments, line: x.line }));
   const dates = notes.flatMap((n) => [n.date, n.created]).sort(), from = dates[0], to = dates.at(-1);
   // The log has no move-in or "today": its own first and last dates stand in for them.
   const c = checkFile({ name: r.name, worker: r.worker, moveIn: from, risks: r.risks ?? [], proofs: [] }, notes, others, { today: to });
@@ -100,15 +101,15 @@ export function analyseLog(text, r, others = []) {
   const weeks = [];
   for (let t = Date.parse(from); t <= Date.parse(to); t += 7 * 864e5) {
     const a = new Date(t).toISOString().slice(0, 10), b = new Date(t + 6 * 864e5).toISOString().slice(0, 10), inW = notes.filter((n) => n.date >= a && n.date <= b);
-    weeks.push({ from: a, to: b, count: inW.length, faceToFace: inW.filter((n) => !/phone|call|video|text|email/i.test(n.contact ?? "")).length });
+    weeks.push({ from: a, to: b, count: inW.length, faceToFace: inW.filter((n) => classify(n).mode === "In Person").length, support: inW.filter((n) => classify(n).kind === "support").length });
   }
-  const mix = Object.groupBy(rows, (x) => kind(x.type));
+  const mix = Object.groupBy(notes, (n) => classify(n).kind);
   const order = { Critical: 0, High: 1, Medium: 2 };
   findings.sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999") || order[a.severity] - order[b.severity]);
   return {
     resident: r.name, from, to, rows: rows.length, skipped, writers: [...new Set(rows.map((x) => x.createdBy).filter(Boolean))],
     weeks, gaps: c.gaps, late, delays: notes.map((n) => Math.round((Date.parse(n.created) - Date.parse(n.date)) / 864e5)), sameDay: notes.filter((n) => n.created === n.date).length, batches, bare: bare.length,
-    mix: ["Session", "Welfare call", "Room check"].map((k) => ({ kind: k, count: mix[k]?.length ?? 0, types: [...new Set((mix[k] ?? []).map((x) => x.type))] })),
+    mix: Object.entries(KINDS).map(([k, label]) => ({ kind: label, count: mix[k]?.length ?? 0, types: [...new Set((mix[k] ?? []).map((n) => classify(n).supportType))] })),
     risks, goals, findings,
     counts: Object.fromEntries(["Critical", "High", "Medium"].map((s) => [s, findings.filter((f) => f.severity === s).length])),
   };

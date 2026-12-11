@@ -14,7 +14,7 @@ const PEOPLE = ["worker", "manager", "auditor", "agent", "admin"]; // see tenant
 export const ROUTE_ROLES = {
   "POST /api/login": ALL, "POST /api/logout": ALL, "GET /api/me": ALL, "POST /api/password": ALL,
   "POST /api/staff-photo": ALL, "GET /api/staff-photos": ALL, "GET /api/staff-photo": ALL,
-  "POST /api/account": ["admin"], "POST /api/staff": ["admin"],
+  "POST /api/account": ["admin"], "POST /api/staff": ["admin"], "GET /api/settings": ALL, "POST /api/settings": ["admin"],
   "GET /api/staff": LEADS, "POST /api/assign": LEADS,
   "GET /api/residents": ALL, "GET /api/pickup": ["worker"], // filtered: the RSL gets an empty list
   "GET /api/properties": PEOPLE, "POST /api/properties": LEADS,
@@ -22,17 +22,22 @@ export const ROUTE_ROLES = {
   "GET /api/form-sets": ALL, "POST /api/form-sets": ["admin"], // form codes per provider: no tenant data
   "POST /api/archive": LEADS, "POST /api/unarchive": LEADS,
   // The tenant's file: sessions, notes, proofs, plans, forms, photo, flags and AI help while writing.
-  ...Object.fromEntries(["missed", "photo", "late-entry", "proofs", "files", "forms", "forms/confirm", "start", "late-session", "cancel-session", "typing", "typing/load", "welfare/draft", "welfare",
+  ...Object.fromEntries(["missed", "photo", "late-entry", "proofs", "files", "forms", "forms/confirm", "start", "late-session", "cancel-session", "typing", "typing/load", "welfare/draft", "welfare", "entry",
     "plan", "handout", "prepare", "write", "draft/answer", "elaborate", "suggest-steps", "suggested", "approve", "flags", "flags/resolve", "edit", "edit/apply"].map((p) => [`POST /api/${p}`, FILE_WRITERS])),
   "POST /api/actions": READERS, // the auditor only sets, signs off or sends back audit tasks (actionAllowed)
   "GET /api/proof-file": READERS, "GET /api/form-file": READERS, "GET /api/photo": READERS,
   "POST /api/export-log": READERS, "POST /api/ask": READERS,
   "POST /api/search": ALL, "POST /api/digest": ALL, "POST /api/ai/outcome": ALL, // the RSL gets counts and initials, the agent no note text
   "GET /api/dashboard": PEOPLE,
+  "GET /api/mytodos": READERS, "POST /api/mytodos": READERS, "POST /api/concern": FILE_WRITERS, // own to-do list; a safeguarding concern on a tenant they can see
   "POST /api/audit": AUDIT, "POST /api/supportlog": AUDIT, "POST /api/day/run": AUDIT, "POST /api/worker/signoff": LEADS,
   "GET /api/day": ALL, "GET /api/workers": ALL, "GET /api/worker": READERS, // workers: their own; agent and RSL: counts only
   "POST /api/ailog": AUDIT, "GET /api/access-log": ["auditor", "admin"],
   "GET /api/rsl": ["rsl", "admin"], "GET /api/rsl/agent": ["rsl", "admin"], "GET /api/rsl/property": ["rsl", "admin"],
+  // Staff chats: open to every role; who is in which chat, and what a shared tenant item shows, is checked in chat.js.
+  ...Object.fromEntries(["GET /api/chats", "GET /api/chats/messages", "GET /api/chats/stream", "GET /api/chat-file", "POST /api/chats/create", "POST /api/chats/members",
+    "POST /api/chats/leave", "POST /api/chats/send", "POST /api/chats/edit", "POST /api/chats/delete"].map((r) => [r, ALL])),
+  "GET /api/chats/audit": LEADS,
   "GET /api/rsl/requests": ["rsl", "agent", "admin"], "POST /api/rsl/settings": ["rsl"], "POST /api/rsl/request": ["rsl"], "POST /api/rsl/reply": ["agent"],
 };
 
@@ -70,7 +75,7 @@ export const NOT_YOURS = "You don't have access to this tenant's file. It is not
 
 // The managing agent sees names, rooms, dates, scores and audit results, never what was written (see docs/access-levels.md).
 const NOTE_KEEP = ["id", "date", "created", "createdAt", "worker", "contact", "rag", "score", "lateEntry", "startedAt", "signedAt", "signedBy"];
-const RES_KEEP = ["id", "name", "age", "room", "roomName", "property", "propertyId", "moveIn", "deadline", "worker", "weeksIn", "archived", "auditHistory"];
+const RES_KEEP = ["id", "name", "age", "room", "roomName", "property", "propertyId", "moveIn", "deadline", "worker", "workerOffList", "contactDays", "weeksIn", "archived", "auditHistory"];
 const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o?.[k] !== undefined).map((k) => [k, o[k]]));
 export function shapeFor(me, r) {
   if (me?.role !== "agent") return r;

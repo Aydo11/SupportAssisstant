@@ -16,6 +16,8 @@ test("dates: UK day-first, with or without time, and ISO", () => {
   assert.equal(parseDate("5/11/26").date, "2026-11-05");
   assert.equal(parseDate("2026-11-05").date, "2026-11-05");
   assert.equal(parseDate(""), null);
+  assert.equal(parseDate("31/02/2026"), null); // not a real day: skipped, not rolled into March
+  assert.equal(parseDate("2026-02-30"), null);
 });
 
 test("readLog: needs the RMS columns and skips rows with no date", () => {
@@ -42,18 +44,37 @@ test("analyseLog on the made-up fixture", () => {
   assert.deepEqual(a.batches, [{ day: "2026-12-01", count: 4, sessions: ["2026-11-19", "2026-11-20", "2026-11-24", "2026-11-26"] }]);
   assert.equal(a.bare, 4);
   // Type mix.
-  assert.deepEqual(a.mix.map((m) => [m.kind, m.count]), [["Session", 5], ["Welfare call", 3], ["Room check", 2]]);
+  assert.deepEqual(a.mix.map((m) => [m.kind, m.count]), [["Support", 5], ["Logged, not support", 5], ["Housing management", 0], ["Missed visit", 0]]);
+  assert.deepEqual(a.mix[1].types, ["Welfare Check", "Room Check"]); // old RMS words read as the new ones
   // Keyword coverage.
   assert.deepEqual(a.risks.map((k) => [k.name, k.covered]), [["Money and rent", true], ["Mental health", false], ["Isolation", false], ["Physical health", true]]);
   assert.deepEqual(a.goals.map((g) => [g.name, g.covered]), [["Maintain tenancy", false], ["Keep well", false], ["Get back into work", false]]);
   // Findings from the shared rule engine and the log checks, in date order.
   const codes = a.findings.map((f) => f.code);
-  for (const c of ["copied", "noRecords", "batch", "sharedLogin", "lateEntry", "noFollowUp", "riskMissing", "short"]) assert.ok(codes.includes(c), c);
+  for (const c of ["copied", "noRecords", "batch", "sharedLogin", "lateEntry", "noFollowUp", "riskMissing"]) assert.ok(codes.includes(c), c);
   assert.match(a.findings.find((f) => f.code === "noRecords").title, /20 days/);
   assert.equal(a.findings.filter((f) => f.code === "copied").length, 2);
   const dated = a.findings.map((f) => f.date).filter(Boolean);
   assert.deepEqual(dated, [...dated].sort());
   assert.equal(a.counts.Critical, 3);
+});
+
+test("analyseLog: the RMS type rules on a made-up CSV (only welfare weeks, mostly welfare, safeguarding with no follow-up)", () => {
+  const head = "Support Date,Support Type,Mode,Duration,Follow-Up Date,Attachments,Created By,Created On,Full Details\n";
+  const row = (d, type, mode, text) => `${d}/12/2026,${type},${mode},15,,,Jo Bloggs,${d}/12/2026,"${text}"\n`;
+  const csv = head + row("01", "Support", "In Person", "We went through the rent statement line by line and set up a payment plan with the housing officer today.")
+    + row("02", "Safeguarding", "In Person", "Resident said a visitor took money from him. Told the manager Sam Patel at 2pm the same day, reference SG-104, and the police were called.")
+    + row("08", "Welfare Check", "By Phone", "Safe and well on the phone.") + row("09", "Welfare Check", "By Phone", "Answered the door, said he was fine today.")
+    + row("10", "Room Check", "In Person", "Room clean. No repairs needed.") + row("15", "Welfare Check", "By Phone", "Spoke briefly, sounded well and settled.")
+    + row("16", "Welfare Check", "Text Message", "Replied to say he was OK this week.");
+  const a = analyseLog(csv, { name: "Alex Sample", worker: "Jo Bloggs", risks: [] });
+  const by = (c) => a.findings.filter((f) => f.code === c);
+  assert.match(by("noSupport")[0].title, /^1 week with no support delivered/); // 8 to 14 Dec: only welfare and room checks
+  assert.equal(by("mostlyWelfare").length, 1);
+  assert.equal(by("noFollowUp7").length, 1);
+  assert.match(by("noFollowUp7")[0].detail, /safeguarding entry for 2 Dec 2026/);
+  assert.ok(!by("short").length, "welfare checks are not held to the support note length");
+  assert.deepEqual(a.weeks.map((w) => w.support), [2, 0, 0]);
 });
 
 test("decodeCsv reads UTF-8, and Windows-1252 when the bytes are not valid UTF-8", () => {

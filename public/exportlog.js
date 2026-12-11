@@ -2,6 +2,7 @@
 // Built from the stored records and never changes them. Pure functions, shared by the browser and the tests.
 // anon (the RSL role): initials only, and no free-text quotes.
 import { sessions, filterRows } from "./timeline.js";
+import { rmsDuration } from "./rmstypes.js";
 
 export const CSV_COLUMNS = ["Support Date", "Support Type", "Mode", "Duration", "Follow-Up Date", "Attachments", "Created By", "Created On", "Assign To", "Full Details"];
 const uk = (iso) => (iso ? iso.slice(0, 10).split("-").reverse().join("/") : "");
@@ -25,7 +26,7 @@ export function summary(r, s, anon = false) {
   const m = mins(s);
   return [
     `${nameFor(r, anon)}: session on ${long(s.date)}`,
-    `Type: ${s.type}${s.start ? ` · ${s.start}–${s.end}` : ""}${m ? ` (${m} mins)` : ""}`,
+    `Type: ${s.supportType} (${s.mode})${s.start ? ` · ${s.start}–${s.end}` : ""}${m ? ` (${m} mins)` : ""}`,
     `Worker: ${s.worker}`,
     `Risk or goal: ${s.risk || "Not linked"}`,
     `What we did: ${clean(s.text, anon)}`,
@@ -51,9 +52,9 @@ export function sessionsCsv(r, f = {}, anon = false) {
   const { list } = pick(r, f);
   return toCsv([CSV_COLUMNS, ...list.map((s) => [
     s.start ? `${uk(s.date)} ${s.start}` : uk(s.date),
-    s.type === "Missed" ? "Missed visit" : "Support session",
-    s.type,
-    mins(s) ? `${mins(s)} mins` : "",
+    s.supportType, // RMS words (rmstypes.js), the same as Copy for RMS
+    s.mode,
+    s.rms?.duration ?? rmsDuration(mins(s)),
     uk(s.nextSteps.find((x) => x.due)?.due),
     s.proofs.length ? s.proofs.map(proofLine).join("; ") : s.proof || "",
     s.worker,

@@ -5,7 +5,7 @@ import { extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash, createHmac, randomUUID, randomBytes } from "node:crypto";
 import { ask, MOCK, analyse } from "./ai.js";
-import { checkFile, ragFor, finalScores, auditPrompt } from "./audit.js";
+import { checkFile, ragFor, finalScores, auditPrompt, scoreNote } from "./audit.js";
 import { redactor } from "./redact.js";
 import { analyseLog } from "./supportlog.js";
 import { tick, dayAudit, trend, ukDay } from "./daily.js";
@@ -13,19 +13,22 @@ import { workerAudit, summary, listFor, canOpen } from "./workeraudit.js";
 import { newResident } from "./residents.js";
 import { checkForms } from "./assessment.js";
 import { closePlan } from "./public/stay.js";
-import { FOLDERS, withEvents } from "./public/filemeta.js";
+import { FOLDERS, withEvents, folderName } from "./public/filemeta.js";
+import { createChat, changeMembers, leaveChat, postMessage, editMessage, deleteMessage, shareFor, cannotSee, shapeMessage, summaryFor, memberOnly, pickable, isMember } from "./chat.js";
 import { useFormSets, formSets, checkSets, typeOf, formLabel, codesLine } from "./public/formtypes.js";
 import { actionOp, withPlans } from "./public/todo.js";
+import { personalOp } from "./public/planner.js";
 import { checkPhoto, currentPhoto, photoRequest } from "./public/photo.js";
 import { deflateSync, crc32 } from "node:zlib";
 import { aiRoutes, NO_RESIDENT } from "./airoutes.js";
 import { checkSort } from "./sort.js";
-import { seedStaff, staffOp, assignOp, teamUnder } from "./public/staff.js";
+import { seedStaff, staffOp, assignOp, teamUnder, keyWorkerOf } from "./public/staff.js";
+import { TYPE_NAMES, typeInfo, SESSION_MODES, ENTRY_MODES, MISSED_MODES, DURATIONS, RMS_PROMPTS, modeOf, rmsDuration } from "./public/rmstypes.js";
 import { routeProblem, seer, shapeFor, NOT_YOURS, actionProblem, logOpen, orgOf, canPickUp, ROUTE_ROLES } from "./access.js";
 import { checkHandout } from "./handout.js";
 import { login, newSession, sessionFor, sessionCookie, endSessions, whoOf, gate, setAccount, changePassword, hashPassword } from "./auth.js";
 import { checkElaborate } from "./public/aicore.js";
-import { canWriteNote, nextStepProblem, repeatedSentence, stayFacts, rmsProblems, checkSuggestions, nextPlanned, signProblem, agreedSteps, SESSION_RULES, wordCount, sessionDateProblem, nextSessionDate } from "./public/timeline.js";
+import { canWriteNote, nextStepProblem, repeatedSentence, stayFacts, rmsProblems, CONTACT_DAYS, checkSuggestions, nextPlanned, signProblem, agreedSteps, SESSION_RULES, wordCount, sessionDateProblem, nextSessionDate } from "./public/timeline.js";
 import { checkUpload, prefill, checkRead, checkSave, fileForms, settleRead, MAX_FORMS } from "./intake.js";
 import { migrate, occupancy, checkRoom, propertyFrom, archive, unarchive, roomOf, seedAgents } from "./properties.js";
 import { rollup, factsOf, tenantRow, checkSettings, requestFrom, replyFrom, requestState, DEFAULTS, NO_AGENT, REQUEST_KINDS } from "./governance.js";
@@ -68,13 +71,22 @@ if (MOCK) {
   }
   console.log(`Demo sign-ins (new passwords each start):\n${lines.join("\n")}`);
 }
-for (const r of residents) { const last = store[r.id]?.keyWorkers?.at(-1); if (last) r.worker = last.worker; }
+// One source for the key worker (keyWorkerOf): set at start, on assignment, when staff change and for each new resident.
+const setWorkers = () => residents.forEach((r) => (r.worker = keyWorkerOf(r, store[r.id]?.keyWorkers, store._staff)));
+setWorkers();
+// App settings, set by an admin. contactDays: how often each tenant should be contacted (default weekly).
+// shortcut: one value for everyone; a per-provider value would be picked here from the resident's property.
+store._settings ??= { contactDays: CONTACT_DAYS };
+store._settingsLog ??= [];
+const setContact = () => residents.forEach((r) => (r.contactDays = store._settings.contactDays));
+setContact();
+const offList = (r) => !!r.worker && !store._staff.some((s) => s.name === r.worker);
 // Stable fields for the daily audit: when the session started, when the note was signed and by whom (server time).
 // The resident's signature on the note: a small PNG drawn on screen, or why they did not sign. Needed for in-person sessions.
 const tenantSigOf = (t, how) => {
   const image = typeof t?.image === "string" && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(t.image) && t.image.length < 300e3 ? t.image : "";
   const reason = String(t?.reason ?? "").trim().slice(0, 200), name = String(t?.name ?? "").trim().slice(0, 80);
-  if (!image && !reason && (how || "In person") === "In person") bad("Ask the resident to sign, or say why they did not.");
+  if (!image && !reason && modeOf(how) === "In Person") bad("Ask the resident to sign, or say why they did not.");
   return image ? { image, name, at: new Date().toISOString() } : reason ? { reason, at: new Date().toISOString() } : null;
 };
 const signed = (by, sess) => ({ startedAt: sess?.startedAt ?? new Date().toISOString(), signedAt: new Date().toISOString(), signedBy: String(by ?? "") });
@@ -107,6 +119,8 @@ const createResident = (b) => {
   db.links[r.id] = p.id;
   saveProps();
   relink(r);
+  r.worker = keyWorkerOf(r, null, store._staff);
+  r.contactDays = store._settings.contactDays;
   residents.push(r);
   added.push(r);
   writeFileSync(ADDED, JSON.stringify(added, null, 2));
@@ -136,12 +150,18 @@ const openSession = (s) => {
   if (!canWriteNote(s.session.startedAt)) bad(LATE);
   return s.session;
 };
+// Welfare Check: how they presented and the safeguarding check. The mode and length are for RMS.
+const WELFARE_MODES = ["By Phone", "In Person", "Text Message", "Video"];
 const welfareInput = (b) => {
   const how = String(b.how || ""), news = b.news === true || b.news === "yes", line = String(b.newsLine || "").trim().slice(0, 200), next = String(b.next || "");
-  if (!["Doing well", "OK", "Struggling", "Not well"].includes(how)) bad("Choose how the resident is.");
+  const mode = WELFARE_MODES.includes(b.mode) ? b.mode : "By Phone", mins = b.mins ? Number(b.mins) : 0, sgNote = String(b.safeguardingNote || "").trim().slice(0, 300);
+  if (!["Doing well", "OK", "Struggling", "Not well"].includes(how)) bad("Choose how the resident presented.");
+  if (!["none", "concern"].includes(b.safeguarding)) bad("Answer the safeguarding check: any concerns today?");
+  if (b.safeguarding === "concern" && !sgNote) bad("Say in one line what the safeguarding concern is.");
+  if (mins && !DURATIONS.includes(mins)) bad("Pick the length in 5-minute steps.");
   if (news && !line) bad("Add one line on what is new.");
   if (!isDate(next) || next < todayIso()) bad("Give the date of the next session (today or later).");
-  return { how, news, newsLine: news ? line : "", next };
+  return { how, news, newsLine: news ? line : "", next, mode, mins, safeguarding: b.safeguarding, safeguardingNote: b.safeguarding === "concern" ? sgNote : "" };
 };
 
 // Confirmed form uploads replace the risks and goals on file. The first set is kept as the starting point (state.baseline).
@@ -235,12 +255,22 @@ const withSteps = (details, steps) => {
   const d = String(details || "").replace(/^Next steps?[^\n]*\[NOT GIVEN\][^\n]*$/m, t ? `Next step: ${t}.` : "$&");
   return !t || steps.every((x) => d.includes(x.text)) ? d : `${d}\n\nNext step: ${t}.`;
 };
-const rmsFields = (i, sess, nextSteps, details, by) => ({
-  supportDate: ukDate(sess.date), supportType: "Session", mode: { "Phone call": "Phone", "Video call": "Video" }[i.how] ?? "Face to face",
-  duration: String(i.duration || "").split(" (")[0] || "[NOT GIVEN]", followUp: ukDate(nextSteps[0]?.due),
-  attachments: [...(i.proofNames || []), i.proof].filter(Boolean).join(", ") || "None", assignTo: [...new Set(nextSteps.map((x) => x.who))].join(", "), details: withSteps(details, nextSteps),
+// One RMS support-log row, in RMS's own words (rmstypes.js): the same for sessions, short-form entries, welfare checks and missed visits.
+const rmsRow = ({ date, type, mode, mins, followUp, attachments, assignTo, details, by }) => ({
+  supportDate: ukDate(date), supportType: type, mode, duration: rmsDuration(mins), followUp: ukDate(followUp), attachments: attachments || "None", assignTo: assignTo || String(by ?? ""), details,
   createdBy: String(by ?? ""), createdOn: `${ukDate(todayIso())} ${new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" })}`,
 });
+const sessionType = (t) => (typeInfo(t)?.form === "session" ? t : "Support");
+const sessionMode = (m) => (SESSION_MODES.includes(modeOf(m)) ? modeOf(m) : "In Person");
+const rmsFields = (i, sess, nextSteps, details, by) => rmsRow({ date: sess.date, type: sessionType(i.supportType), mode: sessionMode(i.how), mins: parseInt(i.duration, 10), followUp: nextSteps[0]?.due,
+  attachments: [...(i.proofNames || []), i.proof].filter(Boolean).join(", "), assignTo: [...new Set(nextSteps.map((x) => x.who))].join(", "), details: withSteps(details, nextSteps), by });
+// Safeguarding and Incident entries (and a welfare check with a concern) tell the manager straight away: an Urgent item on their oversight list.
+const tellManager = (r, noteId, type, what, by) => {
+  const manager = store._staff.find((x) => x.name === r.worker)?.manager || store._staff.find((x) => x.name === by)?.manager || "the team manager", at = new Date().toISOString();
+  (state(r.id).flags ??= []).push({ id: `f${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, noteId, source: "entry", type: "safeguarding", rule: type, text: "", reason: `${type} recorded by ${by}: ${what}`.slice(0, 300), by, at, status: "open", alert: manager });
+  return { name: manager, at };
+};
+const nextNoteId = (r) => `${r.id}-a${state(r.id).notes.length}`;
 
 // Analysis runs after the note is saved and is stored apart from it (never part of the signed record). It cannot fail the signing.
 const analyseNote = (r, noteId, proofNames = []) => {
@@ -285,7 +315,7 @@ const routes = {
     const opened = residents.find((r) => r.id === url.searchParams.get("open"));
     if (opened && !me.see(opened)) throw Object.assign(new Error(NOT_YOURS), { status: 403 });
     if (opened && logOpen((store._accessLog ??= []), me, opened, `Opened the file (${String(url.searchParams.get("page") ?? "file").slice(0, 30)})`)) save();
-    return residents.filter((r) => me.see(r)).map((r) => shapeFor(me, { ...r, weeksIn: weeksIn(r), ...state(r.id), risks: withPlans(r.risks, state(r.id).riskPlans), photo: photoOut(state(r.id).photoLog), photoLog: undefined, typing: undefined, typingSaved: draftLine(me, state(r.id)), notes: allNotes(r), proofs: allProofs(r), files: formFiles(r) }));
+    return residents.filter((r) => me.see(r)).map((r) => shapeFor(me, { ...r, workerOffList: offList(r), weeksIn: weeksIn(r), ...state(r.id), risks: withPlans(r.risks, state(r.id).riskPlans), photo: photoOut(state(r.id).photoLog), photoLog: undefined, typing: undefined, typingSaved: draftLine(me, state(r.id)), notes: allNotes(r), proofs: allProofs(r), files: formFiles(r) }));
   },
     // An open session's autosaved draft: what was typed, kept for whoever may write the note. Each save is a new version with who and when.
   // Refused once the session is closed (signed, cancelled or late entry), so a draft can never land on a signed note.
@@ -307,10 +337,12 @@ const routes = {
   "GET /api/access-log": () => [...(store._accessLog ?? [])].reverse().slice(0, 500),
   // A visit that did not happen. Recorded by the worker, no AI.
   "POST /api/missed": (r, b, _, me) => {
-    const date = String(b.date || ""), worker = me.name, reason = String(b.reason || "").trim();
+    const date = String(b.date || ""), worker = me.name, reason = String(b.reason || "").trim(), mode = MISSED_MODES.includes(b.mode) ? b.mode : "No Access", type = sessionType(b.type);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > todayIso()) bad("Give the date of the missed visit (not in the future).");
     if (!worker || !reason) bad("Add your name and what happened.");
-    state(r.id).notes.push({ date, created: todayIso(), createdAt: new Date().toISOString(), worker, contact: "Missed", title: "Missed visit", text: `Missed visit: ${reason}`, ...signed(worker) });
+    const text = `Missed visit (${mode}): ${reason}`;
+    state(r.id).notes.push({ date, created: todayIso(), createdAt: new Date().toISOString(), worker, contact: mode, supportType: type, title: "Missed visit", text, ...signed(worker),
+      rms: rmsRow({ date, type, mode, details: text, by: worker }) });
     save();
     return { ok: true };
   },
@@ -412,11 +444,19 @@ const routes = {
   },
   "POST /api/staff": (_, b, __, who) => {
     if (who.role !== "admin") bad("Only an admin can change staff.");
-    const row = staffOp(store._staff, store._staffLog, b, who.name); save(); return row;
+    const row = staffOp(store._staff, store._staffLog, b, who.name); setWorkers(); save(); return row;
+  },
+  "GET /api/settings": () => store._settings,
+  "POST /api/settings": (_, b, __, me) => {
+    const contactDays = Number(b.contactDays);
+    if (!Number.isInteger(contactDays) || contactDays < 1 || contactDays > 60) bad("Expected contact: give a whole number of days from 1 to 60.");
+    store._settings = { ...store._settings, contactDays };
+    store._settingsLog.push({ contactDays, by: me.name, at: new Date().toISOString() });
+    setContact(); save(); return store._settings;
   },
   "POST /api/assign": (r, b, _, me) => {
     const s = state(r.id), e = assignOp(store._staff, (s.keyWorkers ??= []), b, me, r.worker);
-    r.worker = e.worker; save(); return e;
+    setWorkers(); save(); return e;
   },
   "POST /api/archive": (r, b) => { archive(state(r.id), r, b, todayIso()); save(); return { ok: true }; },
   "POST /api/unarchive": (r, b) => { unarchive(state(r.id), r, propOf(r), current(), b); save(); return { ok: true }; },
@@ -554,13 +594,58 @@ const routes = {
     if (!by) bad("Add your name to sign.");
     const repeated = repeatedSentence(line, allNotes(r));
     if (repeated) bad(`This sentence is already in an earlier note: "${repeated}" Write what was different this time.`);
-    const today = todayIso();
-    state(r.id).notes.push({ date: today, created: today, createdAt: new Date().toISOString(), ...signed(by), worker: by, contact: "Phone call", title: "Welfare call", aiAssisted: true,
-      welfare: w, followUps: [], nextSteps: [{ text: "Next session", due: w.next, who: by }],
-      text: `Welfare call. ${line} Next step: next session ${w.next}, ${by}.` });
+    const today = todayIso(), noteId = nextNoteId(r);
+    const text = `Welfare check. ${line} Presented: ${w.how}. Safeguarding check: ${w.safeguarding === "concern" ? `concern raised: ${w.safeguardingNote}` : "no concerns today"}. Next step: next session ${w.next}, ${by}.`;
+    const managerTold = w.safeguarding === "concern" ? tellManager(r, noteId, "Welfare Check", w.safeguardingNote, by) : null;
+    state(r.id).notes.push({ date: today, created: today, createdAt: new Date().toISOString(), ...signed(by), worker: by, contact: w.mode, supportType: "Welfare Check", title: "Welfare check", aiAssisted: true,
+      welfare: w, followUps: [], nextSteps: [{ text: "Next session", due: w.next, who: by }], text, managerTold,
+      rms: rmsRow({ date: today, type: "Welfare Check", mode: w.mode, mins: w.mins, followUp: w.next, details: text, by }) });
     save();
-    analyseNote(r, `${r.id}-a${state(r.id).notes.length - 1}`);
-    return { ok: true };
+    analyseNote(r, noteId);
+    return { ok: true, managerTold };
+  },
+  // Short-form entries: every RMS support type that is not a session or a welfare check. Each type asks only for what it needs (rmstypes.js).
+  // Recorded by the worker, no AI. Safeguarding and Incident tell the manager at once; Warning and Eviction need the letter.
+  "POST /api/entry": (r, b, _, me) => {
+    const t = typeInfo(b.type), needs = new Set(t?.needs ?? []), str = (x, n = 300) => String(x ?? "").trim().slice(0, n);
+    if (!t || t.form) bad("Pick a support type.");
+    const date = String(b.date || ""), mode = String(b.mode || ""), mins = b.mins ? Number(b.mins) : 0, followUp = String(b.followUp || "");
+    if (!isDate(date) || date > todayIso()) bad("Give the date (not in the future).");
+    if (!ENTRY_MODES.includes(mode)) bad("Pick the mode.");
+    if (mins && !DURATIONS.includes(mins)) bad("Pick the length in 5-minute steps.");
+    if (followUp && (!isDate(followUp) || followUp < date)) bad("The follow-up date must be on or after the date.");
+    const f = { text: str(b.text, 2000), toldWho: str(b.toldWho, 120), toldWhen: String(b.toldWhen || ""), reference: str(b.reference, 80), condition: str(b.condition), repairs: str(b.repairs), reason: str(b.reason, 600), outcome: str(b.outcome, 600), proof: str(b.proof) };
+    const risks = (Array.isArray(b.risks) ? b.risks : []).map((x) => str(x)).filter((x) => r.risks.some((k) => k.name === x));
+    if (!f.text && !needs.has("condition")) bad("Say what happened.");
+    if (needs.has("toldWho") && !f.toldWho) bad("Say who you told.");
+    if (needs.has("toldWhen") && (!isDate(f.toldWhen) || f.toldWhen > todayIso())) bad("Give the date you told them (not in the future).");
+    if (needs.has("reference") && !f.reference) bad("Add the reference number (police, council or safeguarding).");
+    if (needs.has("risk") && !risks.length) bad("Tick the risk this is about.");
+    if (needs.has("outcome") && !f.outcome) bad("Say what came out of it.");
+    if (needs.has("condition") && !f.condition) bad("Say what condition the room is in.");
+    if (needs.has("repairs") && !f.repairs) bad('Say what repairs are needed, or "None".');
+    if (needs.has("reason") && !f.reason) bad("Give the reason.");
+    const letter = b.letter && typeof b.letter === "object" ? b.letter : null;
+    if (needs.has("letter")) {
+      if (!letter?.data) bad("Attach the letter.");
+      if (!["application/pdf", "image/png", "image/jpeg", "image/webp"].includes(letter.type)) bad("Attach the letter as a PDF, or a PNG, JPEG or WebP image.");
+      if (typeof letter.data !== "string" || letter.data.length * 0.75 > 10e6) bad("The letter is over 10 MB.");
+    }
+    const repeated = f.text && repeatedSentence(f.text, allNotes(r));
+    if (repeated) bad(`This sentence is already in an earlier note: "${repeated}" Write what was different this time.`);
+    const licence = t.licence ? (r.tenancy?.licenceSigned ? `Licence signed ${ukDate(r.tenancy.licenceSigned)}` : "No signed licence on file") : "";
+    const dot = (x) => (/[.!?]$/.test(x) ? x : `${x}.`);
+    const text = [`${t.name}.`, f.text && `What happened: ${f.text}`, f.condition && `Room condition: ${f.condition}`, f.repairs && `Repairs needed: ${f.repairs}`,
+      f.reason && `Reason: ${f.reason}`, licence, f.toldWho && `Told: ${f.toldWho} on ${ukDate(f.toldWhen)}`, f.reference && `Reference: ${f.reference}`,
+      risks.length && `Risk: ${risks.join(", ")}`, f.outcome && `What came out of it: ${f.outcome}`, f.proof && `Proof: ${f.proof}`, letter && `Letter: ${str(letter.name, 80)}`,
+      followUp && `Follow-up: ${ukDate(followUp)}, ${me.name}`].filter(Boolean).map(dot).join(" ");
+    const noteId = nextNoteId(r), managerTold = t.alert ? tellManager(r, noteId, t.name, f.text, me.name) : null;
+    state(r.id).notes.push({ date, created: todayIso(), createdAt: new Date().toISOString(), ...signed(me.name), worker: me.name, contact: mode, supportType: t.name, title: t.name,
+      text, risks, outcomeText: f.outcome, proof: f.proof, entry: { ...f, licence }, managerTold, followUps: [], nextSteps: followUp ? [{ text: `Follow up the ${t.name.toLowerCase()}`, due: followUp, who: me.name }] : [],
+      rms: rmsRow({ date, type: t.name, mode, mins, followUp, attachments: [letter && str(letter.name, 80), f.proof].filter(Boolean).join(", "), details: text, by: me.name }) });
+    if (letter) routes["POST /api/proofs"](r, { by: me.name, name: letter.name, type: letter.type, data: letter.data, noteId });
+    save();
+    return { ok: true, noteId, managerTold };
   },
   "POST /api/plan": async (r, b) => {
     const weeks = [4, 8, 12].includes(b.weeks) ? b.weeks : 12;
@@ -601,7 +686,9 @@ SAFEGUARDING CHECK: ${b.safeguarding === "concern" ? `CONCERN RAISED: ${line(b.s
 TIME ON EACH ACTIVITY: ${(b.timeOn || []).filter((t) => t.what).map((t) => `${line(t.what)}${+t.mins ? ` (${+t.mins} minutes)` : ""}`).join("; ") || "[NOT GIVEN]"}
 WHAT THE RESIDENT DID THEMSELVES: ${line(b.residentDid) || "[NOT GIVEN]"}
 BARRIERS: ${line(b.barriers) || "[NOT GIVEN]"}` : "";
-    const answers = (b.answers || []).map((a, i) => `Q${i + 1}: ${a.q}\nRESIDENT ANSWER (as typed): ${a.a}`).join("\n");
+    const prompts = RMS_PROMPTS.map(([k, q]) => [q, line(b.prompts?.[k])]).filter(([, a]) => a);
+    const answers = [`SUPPORT TYPE (RMS): ${sessionType(b.supportType)}. MODE (RMS): ${sessionMode(b.how)}.`, ...(b.answers || []).map((a, i) => `Q${i + 1}: ${a.q}\nRESIDENT ANSWER (as typed): ${a.a}`),
+      ...(prompts.length ? [`RMS PROMPTS (worker's answers, use them where they fit): ${prompts.map(([q, a]) => `${q}: ${a}`).join("; ")}`] : [])].join("\n");
     const input = `${context(r)}\n\nSESSION: ${b.duration || "[NOT GIVEN]"}, ${b.how || "in person"}. Worker: ${b.worker || r.worker}.${visit}\n${answers}\nWORKER SUMMARY:\n${String(b.summary || "").replace(/\s*\n\s*/g, " ")}\nSESSION DATE: ${sess.date}\nSTART: ${b.start || ""}\nNEXT PLANNED SESSION: ${nextSessionDate(allNotes(r).filter((n) => n.contact !== "Missed").map((n) => n.date), sess.date)}\nRISKS WORKED ON (risk assessment): ${(b.risks || []).map((n) => `${n} (risk score ${r.risks.find((k) => k.name === n)?.score ?? "[NOT GIVEN]"})`).join("; ") || "[NOT GIVEN]"}\nSUPPORT PLAN GOALS WORKED ON: ${(b.goals || []).join("; ") || "[NOT GIVEN]"}\nRESIDENT'S OWN WORDS (quote exactly): "${words}"\nFOLLOW-UP FROM LAST TIME: ${(b.followUps || []).map((f) => `${f.text}: ${f.status}${f.cameOf ? `, ${f.cameOf}` : ""}${f.reason ? ` (dropped: ${f.reason})` : ""}`).join("; ") || "none"}\nPROOF SAVED: ${[b.proof, ...(b.proofNames || [])].filter(Boolean).join("; ") || "none"}${b.outcome ? `\nWHAT CAME OUT OF IT (worker): ${String(b.outcome).replace(/\s*\n\s*/g, " ")}` : ""}${(b.actions || []).length ? `\nACTIONS: ${b.actions.map((a) => `${a.text} (${a.status})`).join("; ")}` : ""}${(b.nextSteps || []).length ? `\nAGREED NEXT STEPS: ${b.nextSteps.map((x) => `${x.text}${x.due ? ` by ${x.due}` : ""}${x.who ? `, ${x.who}` : ""}`).join("; ")}` : ""}`;
     const note = await ask("WRITE", input);
     if (b.safeguarding === "concern") { note.safeguardingFlag = true; note.safeguardingMessage ||= "A safeguarding concern was raised in this session. Follow the safeguarding procedure now and tell your manager or on-call."; }
@@ -673,7 +760,7 @@ BARRIERS: ${line(b.barriers) || "[NOT GIVEN]"}` : "";
     const noteId = `${r.id}-a${s.notes.length}`;
     for (const p of s.proofs ?? []) if (!p.noteId && files.includes(p.file)) p.noteId = noteId; // link proof taken during the session
     s.notes.push({
-      date: sess.date, created: today, createdAt: new Date().toISOString(), ...signed(b.signedBy, sess), worker: b.signedBy, contact: i.how || "In person", proof: i.proof || "", text, rag: s.draft.audit.rag, score: s.draft.audit.total, aiAssisted: true,
+      date: sess.date, created: today, createdAt: new Date().toISOString(), ...signed(b.signedBy, sess), worker: b.signedBy, contact: sessionMode(i.how), supportType: sessionType(i.supportType), proof: i.proof || "", text, rag: s.draft.audit.rag, score: s.draft.audit.total, aiAssisted: true,
       title: str(i.title) || str(i.outcome).slice(0, 70), start: str(i.start), end: str(i.end), location: str(i.location), interpreter: str(i.interpreter), goal: str(i.goal),
       outcomeStatus: i.outcomeStatus === "In progress" ? "In progress" : "Outcome achieved", outcomeText: str(i.outcome),
       actions: (Array.isArray(i.actions) ? i.actions : []).filter((a) => str(a.text)).map((a) => ({ text: str(a.text), status: ["done", "pending", "failed"].includes(a.status) ? a.status : "done", who: str(a.who) || b.signedBy, when: today })),
@@ -698,7 +785,7 @@ BARRIERS: ${line(b.barriers) || "[NOT GIVEN]"}` : "";
     if (opts.requestDate > todayIso()) bad("The request date cannot be in the future.");
     if (opts.claimFrom > opts.claimTo) bad("The claim period starts after it ends.");
     const s = state(r.id), notes = allNotes(r), others = residents.filter((x) => x !== r);
-    const full = { ...r, proofs: allProofs(r), assessments: s.assessments, baseline: s.baseline };
+    const full = { ...r, risks: withPlans(r.risks, s.riskPlans), proofs: allProofs(r), assessments: s.assessments, baseline: s.baseline }; // plans added on the Actions tab count
     const checks = checkFile(full, notes, others.map((x) => ({ name: x.name, notes: allNotes(x) })), opts);
     const { text, leftOut } = auditPrompt(full, notes, checks, opts);
     const red = redactor(r.name, others.map((x) => x.name));
@@ -800,6 +887,19 @@ BARRIERS: ${line(b.barriers) || "[NOT GIVEN]"}` : "";
     save();
     return e;
   },
+  // Personal to-dos: the signed-in person's own list (planner on the dashboard and Today). Not part of any tenant's file.
+  "GET /api/mytodos": (_, __, ___, me) => store._todos?.[me.name] ?? [],
+  "POST /api/mytodos": (_, b, __, me) => { const t = personalOp(((store._todos ??= {})[me.name] ??= []), b); save(); return t; },
+  // A safeguarding concern raised from the quick tools, outside a session. Kept as an open safeguarding flag (never deleted),
+  // so it shows at the top of the manager's "Needs your attention" until it is resolved.
+  "POST /api/concern": (r, b, _, me) => {
+    const text = String(b.text ?? "").trim().slice(0, 1000);
+    if (!text) bad("Say what the concern is.");
+    const f = { id: `c${Date.now().toString(36)}`, noteId: "concern", source: "concern", type: "safeguarding", text, reason: `Concern raised by ${me.name}: ${text}`, by: me.name, role: me.role, at: new Date().toISOString(), status: "open", alert: "Team manager" };
+    (state(r.id).flags ??= []).push(f);
+    save();
+    return f;
+  },
   "GET /api/dashboard": (_, __, ___, me) => {
     const rows = current().filter((r) => me.see(r)).map((r) => ({ r, s: state(r.id) }));
     const notes = rows.flatMap(({ r }) => shapeFor(me, { notes: allNotes(r) }).notes.map((n) => ({ ...n, resident: r.name, id: r.id }))).sort((a, b) => a.date.localeCompare(b.date));
@@ -849,7 +949,9 @@ const auditDraft = async (r, d) => {
   const audit = await ask("AUDIT", `${context(r)}\n\nDRAFT NOTE TO AUDIT:\n${JSON.stringify(d.note)}\nPROOF SAVED: ${[d.input.proof, ...(d.input.proofNames || [])].filter(Boolean).join("; ") || "none"}`);
   // How much the worker wrote, and how much after Elaborate, so an auditor can see both.
   audit.wordCounts = wordCounts(d.input, d.note);
-  if (d.rmsProblems?.length) { audit.rag = "RED"; audit.fixBeforeApproval.push(...d.rmsProblems); }
+  // Rule checks cap the AI's scores (scoreNote): no proof, no resident's words, [NOT GIVEN] parts, no next step. Any RMS-text problem makes it RED.
+  const i = d.input;
+  Object.assign(audit, scoreNote(audit, d.note.sections.map((x) => `${x.heading}: ${x.text}`).join("\n"), { words: String(i.words || "").trim(), proof: [i.proof, ...(i.proofNames || [])].filter(Boolean).join("; "), steps: [...(i.nextSteps || []), ...(d.suggested || [])] }, d.rmsProblems ?? []));
   return (d.audit = audit);
 };
 const applyEdit = routes["POST /api/edit/apply"];
@@ -877,6 +979,116 @@ routes["POST /api/draft/answer"] = async (r, b) => {
   await auditDraft(r, d);
   save();
   return d;
+};
+
+// ---------- Staff chats (chat.js). Members only; shared app items are links, checked again for each reader. ----------
+store._chats ??= [];
+store._chatMsgs ??= [];
+store._chatLog ??= []; // append-only: membership changes, and the words of edited or deleted messages
+store._chatRead ??= {};
+const CHAT_DIR = (id) => join(DATA, "chat-uploads", id);
+const chatOf = (id) => store._chats.find((c) => c.id === id);
+// Would this person be let into this tenant's file? The same rule as every other route (access.js).
+const mayFor = (person) => { const see = seer(person, { staff: store._staff, properties: db.properties }); return (r) => see(r, store[r.id]?.session); };
+const roleOf = (name) => store._staff.find((s) => s.name === name)?.role ?? "";
+// Live updates: each open app keeps one stream. Events carry only which chat changed, never words; the app then asks again.
+const streams = new Set();
+const ping = (names, chat, extra = {}) => { for (const s of streams) if (names.includes(s.name)) s.res.write(`data: ${JSON.stringify({ chat, ...extra })}\n\n`); };
+setInterval(() => { for (const s of streams) s.res.write(": keep-alive\n\n"); }, 25e3).unref();
+// What the sender is sharing from the app, checked against what the sender may open.
+const shareOf = (b, me) => {
+  const r = residents.find((x) => x.id === b?.id);
+  if (!r || !["worker", "manager", "auditor", "admin"].includes(me.role) || !me.see(r)) throw Object.assign(new Error(NOT_YOURS), { status: 403 });
+  if (b.kind === "resident") return { kind: "resident", id: r.id, name: `${r.name}'s file` };
+  if (b.kind === "folder") { if (!FOLDERS.includes(b.folder)) bad("Pick a folder."); return { kind: "folder", id: r.id, folder: b.folder, name: `${folderName(b.folder, r.formSet)} folder` }; }
+  if (b.kind === "proof") { const p = (state(r.id).proofs ?? []).find((x) => x.file === b.file); if (!p) bad("That file is not on the tenant's file."); return { kind: "proof", id: r.id, file: p.file, name: p.name }; }
+  if (b.kind === "form") { const f = formFiles(r).find((x) => x.file === b.file); if (!f) bad("That form is not on the tenant's file."); return { kind: "form", id: r.id, file: f.file, name: f.name }; }
+  bad("Pick something to share.");
+};
+// A file from the phone or computer: same types and size as proofs, stamped by the server and fingerprinted, never overwritten.
+const attachOf = (chat, b) => {
+  const name = String(b.name || "file").replace(/[^\w. -]+/g, "_").slice(-80);
+  if (!["application/pdf", "image/png", "image/jpeg", "image/webp"].includes(b.type)) bad(`${name}: send a PDF, or a PNG, JPEG or WebP image.`);
+  if (typeof b.data !== "string" || b.data.length * 0.75 > 10e6) bad(`${name} is over 10 MB.`);
+  const at = new Date().toISOString(), bytes = Buffer.from(b.data, "base64"), file = `${at.replace(/[:.]/g, "-")}-${name}`;
+  mkdirSync(CHAT_DIR(chat.id), { recursive: true });
+  writeFileSync(join(CHAT_DIR(chat.id), file), bytes, { flag: "wx" });
+  return { name, file, type: b.type, size: bytes.length, at, sha256: sha256(bytes) };
+};
+const readAt = (me, id) => store._chatRead[me.name]?.[id] ?? "";
+const chatList = (me) => store._chats.filter((c) => isMember(c, me.name)).map((c) => summaryFor(c, store._chatMsgs, me, readAt(me, c.id)))
+  .sort((a, b) => (b.last?.at ?? "").localeCompare(a.last?.at ?? ""));
+routes["GET /api/chats"] = (_, __, ___, me) => {
+  const mine = chatList(me);
+  return { chats: mine, unread: mine.reduce((n, c) => n + c.unread, 0), mentions: mine.reduce((n, c) => n + c.mentions, 0),
+    // Admins see other groups' names and members (to manage them), never their messages.
+    others: me.role === "admin" ? store._chats.filter((c) => c.kind === "group" && !isMember(c, me.name)).map((c) => ({ id: c.id, name: c.name, members: c.members })) : [],
+    people: store._staff.filter((s) => s.name !== me.name).map((s) => ({ name: s.name, role: s.role })), canAdd: pickable(me, store._staff) };
+};
+routes["GET /api/chats/messages"] = (_, __, url, me) => {
+  const chat = chatOf(url.searchParams.get("chat"));
+  memberOnly(chat, me);
+  const msgs = store._chatMsgs.filter((m) => m.chat === chat.id), may = mayFor(me);
+  const last = msgs.at(-1)?.at ?? "";
+  if (last && last > readAt(me, chat.id)) { (store._chatRead[me.name] ??= {})[chat.id] = last; save(); }
+  return { chat: { ...summaryFor(chat, store._chatMsgs, me, last), members: chat.members.map((n) => ({ name: n, role: roleOf(n) })) },
+    messages: msgs.map((m) => shapeMessage(m, store._chatMsgs, me, m.share && shareFor(m.share, me, residents.find((r) => r.id === m.share.id), may))) };
+};
+routes["POST /api/chats/create"] = (_, b, __, me) => {
+  const chat = createChat(store._chats, store._chatLog, store._staff, me, b);
+  save();
+  ping(chat.members, chat.id);
+  return summaryFor(chat, store._chatMsgs, me);
+};
+routes["POST /api/chats/members"] = (_, b, __, me) => {
+  const chat = chatOf(b.chat), before = [...(chat?.members ?? [])];
+  changeMembers(chat, store._chatLog, store._staff, me, b);
+  save();
+  ping([...new Set([...before, ...chat.members])], chat.id);
+  return { ok: true, members: chat.members };
+};
+routes["POST /api/chats/leave"] = (_, b, __, me) => {
+  const chat = chatOf(b.chat);
+  leaveChat(chat, store._chatLog, me);
+  save();
+  ping([...chat.members, me.name], chat.id);
+  return { ok: true };
+};
+routes["POST /api/chats/send"] = (_, b, __, me) => {
+  const chat = chatOf(b.chat);
+  memberOnly(chat, me);
+  const share = b.share ? shareOf(b.share, me) : null;
+  if (share && b.confirmShare !== true) {
+    const r = residents.find((x) => x.id === share.id), cannot = cannotSee(chat, store._staff, r, mayFor);
+    if (cannot.length) throw Object.assign(new Error(`${cannot.length === 1 ? "1 person" : `${cannot.length} people`} in this chat cannot open this tenant's file: ${cannot.join(", ")}. They will see "You don't have access to this".`), { status: 409, extra: { cannotSee: cannot } });
+  }
+  const m = postMessage(store._chatMsgs, chat, me, b, { share, attach: b.attach ? "pending" : null }); // checks the words before any file is written
+  if (b.attach) try { m.attach = attachOf(chat, b.attach); } catch (e) { store._chatMsgs.pop(); throw e; }
+  save();
+  ping(chat.members.filter((n) => n !== me.name), chat.id, { from: me.name });
+  for (const n of m.mentions) ping([n], chat.id, { mention: me.name, name: chat.kind === "group" ? chat.name : "" });
+  return { ok: true, id: m.id };
+};
+routes["POST /api/chats/edit"] = (_, b, __, me) => {
+  const chat = chatOf(b.chat);
+  editMessage(store._chatMsgs, store._chatLog, chat, me, b);
+  save();
+  ping(chat.members, chat.id);
+  return { ok: true };
+};
+routes["POST /api/chats/delete"] = (_, b, __, me) => {
+  const chat = chatOf(b.chat);
+  deleteMessage(store._chatMsgs, store._chatLog, chat, me, b);
+  save();
+  ping(chat.members, chat.id);
+  return { ok: true };
+};
+// The chat's audit log: admins for any chat, managers for chats they are in.
+routes["GET /api/chats/audit"] = (_, __, url, me) => {
+  const chat = chatOf(url.searchParams.get("chat"));
+  if (!chat) throw Object.assign(new Error("That chat does not exist."), { status: 404 });
+  if (me.role !== "admin" && !(me.role === "manager" && isMember(chat, me.name))) throw Object.assign(new Error("Only an admin, or a manager in this chat, can read its audit log."), { status: 403 });
+  return [...store._chatLog.filter((e) => e.chat === chat.id)].reverse();
 };
 
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json" };
@@ -918,6 +1130,20 @@ createServer(async (req, res) => {
       res.writeHead(200, { "content-type": ans.photo.type, "cache-control": "private, max-age=86400" }); // the file name changes on every upload
       return res.end(readFileSync(join(dir, ans.photo.file)));
     }
+    if (url.pathname === "/api/chat-file") {
+      const chat = chatOf(url.searchParams.get("chat"));
+      if (!chat || !isMember(chat, me.name)) return send(403, "You don't have access to this. Only members of the chat can open its files.", "text/plain");
+      const m = store._chatMsgs.find((x) => x.chat === chat.id && x.attach?.file === url.searchParams.get("file")); // only names on record, so no path tricks
+      if (!m) return send(404, "Not found", "text/plain");
+      return send(200, readFileSync(join(CHAT_DIR(chat.id), m.attach.file)), m.attach.type);
+    }
+    if (`${req.method} ${url.pathname}` === "GET /api/chats/stream") {
+      res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });
+      const s = { res, name: me.name };
+      streams.add(s);
+      res.write(": open\n\n");
+      return req.on("close", () => streams.delete(s));
+    }
     if (url.pathname === "/api/form-file") {
       const r = residents.find((x) => x.id === url.searchParams.get("id"));
       if (notYours(r)) return;
@@ -933,7 +1159,7 @@ createServer(async (req, res) => {
       let body = {};
       if (req.method === "POST") {
         let raw = "";
-        for await (const chunk of req) { raw += chunk; if (raw.length > (url.pathname === "/api/forms" || url.pathname === "/api/intake/read" ? 42e6 : /photo$/.test(url.pathname) ? 7.2e6 : url.pathname === "/api/proofs" || url.pathname === "/api/sort" ? 14e6 : url.pathname === "/api/supportlog" ? 6e6 : 1e6)) return send(413, { error: "Too large" }); }
+        for await (const chunk of req) { raw += chunk; if (raw.length > (url.pathname === "/api/forms" || url.pathname === "/api/intake/read" ? 42e6 : /photo$/.test(url.pathname) ? 7.2e6 : url.pathname === "/api/proofs" || url.pathname === "/api/sort" || url.pathname === "/api/chats/send" ? 14e6 : url.pathname === "/api/supportlog" ? 6e6 : 1e6)) return send(413, { error: "Too large" }); }
         body = raw ? JSON.parse(raw) : {};
         // Names on signatures and audit trails are the signed-in person's, whatever the form said.
         if (me) for (const k of ["by", "signedBy", "author"]) if (k in body) body[k] = me.name;
@@ -945,7 +1171,7 @@ createServer(async (req, res) => {
       if (pickUp && store[resident.id]?.session && store[resident.id].session.worker !== me.name) return send(409, { error: `${store[resident.id].session.worker} already has a session open with ${resident.name}.` });
       if (resident && !pickUp && !me.see(resident)) return send(403, { error: NOT_YOURS });
       if (resident) opened(resident, `Used ${url.pathname.replace("/api/", "")}`);
-      if (req.method === "POST" && !resident && !["/api/residents", "/api/properties", "/api/intake/read", "/api/sort", "/api/intake/save", "/api/day/run", "/api/worker/signoff", "/api/staff-photo", "/api/staff", "/api/login", "/api/logout", "/api/password", "/api/account", "/api/rsl/settings", "/api/form-sets", "/api/rsl/request", "/api/rsl/reply"].includes(url.pathname) && !NO_RESIDENT.has(url.pathname)) return send(404, { error: "Unknown resident" });
+      if (req.method === "POST" && !resident && !["/api/residents", "/api/properties", "/api/intake/read", "/api/sort", "/api/intake/save", "/api/day/run", "/api/worker/signoff", "/api/staff-photo", "/api/staff", "/api/settings", "/api/login", "/api/logout", "/api/password", "/api/account", "/api/rsl/settings", "/api/form-sets", "/api/rsl/request", "/api/rsl/reply", "/api/mytodos"].includes(url.pathname) && !NO_RESIDENT.has(url.pathname) && !url.pathname.startsWith("/api/chats/")) return send(404, { error: "Unknown resident" });
       if (req.method === "POST" && resident && isArchived(resident) && !OPEN_WHEN_ARCHIVED.has(url.pathname)) return send(409, { error: `${resident.name} moved out on ${new Date(store[resident.id].archived.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}. Their file is read-only.` });
       return send(200, await handler(resident, body, url, me, res));
     }
@@ -954,6 +1180,6 @@ createServer(async (req, res) => {
     send(200, readFileSync(file), TYPES[extname(file)] || "application/octet-stream");
   } catch (e) {
     console.error(e);
-    send(e.status || 500, { error: e.status ? e.message : "Something went wrong. " + (e.message || "") });
+    send(e.status || 500, { error: e.status ? e.message : "Something went wrong. " + (e.message || ""), ...e.extra });
   }
 }).listen(process.env.PORT || 3000, () => console.log(`Pathway on http://localhost:${process.env.PORT || 3000}${MOCK ? " (mock AI)" : ""}`));

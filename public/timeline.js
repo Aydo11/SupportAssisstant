@@ -2,6 +2,7 @@
 // Shared by the browser and the tests. Pure functions: give them a resident (with notes and proofs) and today's date.
 
 import { quarters } from "./plan.js";
+import { classify, MISSED_MODES } from "./rmstypes.js";
 
 const DAY = 864e5;
 // When a note counts as on time. Same calendar day = on the day; within lateEntryHours = allowed but labelled "Written 1 day after";
@@ -12,10 +13,10 @@ export const TIMING = SESSION_RULES; // same object; the name the daily audit al
 // "Thu 26 Nov": how dates read in tables and alerts.
 export const shortDate = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).replace(",", "");
 const days = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / DAY);
-export const OUTCOMES = ["Outcome achieved", "In progress", "Talk only", "Missed"];
-export const TYPES = ["Face to face", "Phone", "Video", "Missed"];
-
-const typeOf = (c = "") => (/miss/i.test(c) ? "Missed" : /phone|call/i.test(c) && !/video/i.test(c) ? "Phone" : /video/i.test(c) ? "Video" : "Face to face");
+export const OUTCOMES = ["Outcome achieved", "In progress", "Talk only", "Logged", "Missed"];
+// Contact groups for the counts (meetings, calls, missed), worked out from the RMS mode (rmstypes.js).
+export const TYPES = ["Face to face", "Phone", "Video", "Other", "Missed"];
+const typeOf = (mode) => (MISSED_MODES.includes(mode) ? "Missed" : mode === "In Person" ? "Face to face" : mode === "Video" ? "Video" : ["By Phone", "Text Message"].includes(mode) ? "Phone" : "Other");
 const key = (name) => name.split(" ")[0].toLowerCase();
 // shortcut: older notes are linked to a risk by the risk's first word in the text, like the audit; new sessions store it.
 // The note's opening line ("Need: ...") is checked before the rest of the text.
@@ -28,14 +29,14 @@ const riskFor = (r, n) => {
 
 export function sessions(r) {
   return r.notes.map((n) => {
-    const type = typeOf(n.contact);
+    const rms = classify(n), type = typeOf(rms.mode);
     const proofs = r.proofs.filter((p) => p.noteId === n.id || (!p.noteId && p.date === n.date));
     const hasProof = proofs.length > 0 || !!n.proof || /saved in proofs/i.test(n.text);
-    // A claimed outcome without proof is talk only, whatever was ticked.
-    const outcome = type === "Missed" ? "Missed" : !hasProof ? "Talk only" : n.outcomeStatus === "In progress" ? "In progress" : "Outcome achieved";
+    // A claimed outcome without proof is talk only, whatever was ticked. Entries that are not support need no outcome.
+    const outcome = type === "Missed" ? "Missed" : rms.kind !== "support" ? "Logged" : !hasProof ? "Talk only" : n.outcomeStatus === "In progress" ? "In progress" : "Outcome achieved";
     const actions = n.actions ?? [];
     return {
-      ...n, type, proofs, hasProof, outcome, actions,
+      ...n, ...rms, type, proofs, hasProof, outcome, actions,
       risk: riskFor(r, n), risks: n.risks ?? [riskFor(r, n)].filter(Boolean), goals: n.goals ?? [], followUps: n.followUps,
       writtenAfter: n.created ? days(n.date, n.created.slice(0, 10)) : 0,
       title: n.title || n.text.replace(/^Need:\s*/i, "").split(/[.!?]/)[0].slice(0, 70).replace(/^./, (c) => c.toUpperCase()),
@@ -48,7 +49,13 @@ export function sessions(r) {
   });
 }
 
-// Newest first, with "No contact N days" markers where the gap between contacts is over 7 days.
+// Expected contact: every N days (an admin setting, default weekly; the server puts it on each resident as contactDays).
+// A gap over N days is flagged; over twice N is urgent.
+export const CONTACT_DAYS = 7;
+export const contactEvery = (r) => r.contactDays || CONTACT_DAYS;
+export const contactLate = (r, since) => since == null || since > contactEvery(r);
+export const contactUrgent = (r, since) => since == null || since > 2 * contactEvery(r);
+// Newest first, with "No contact N days" markers where the gap between contacts is longer than expected.
 export function timeline(r, today) {
   const list = sessions(r).sort((a, b) => a.date.localeCompare(b.date));
   const contacts = list.filter((s) => s.type !== "Missed");
@@ -56,19 +63,19 @@ export function timeline(r, today) {
   let last = r.moveIn;
   for (const s of list) {
     if (s.type !== "Missed") {
-      if (days(last, s.date) > 7) rows.push({ gap: days(last, s.date), from: last, to: s.date });
+      if (days(last, s.date) > contactEvery(r)) rows.push({ gap: days(last, s.date), from: last, to: s.date });
       last = s.date;
     }
     rows.push(s);
   }
-  if (days(last, today) > 7) rows.push({ gap: days(last, today), from: last, to: today, open: true });
+  if (days(last, today) > contactEvery(r)) rows.push({ gap: days(last, today), from: last, to: today, open: true });
   return { rows: rows.reverse(), contacts: contacts.length };
 }
 
 export function filterRows(rows, f) {
   return rows.filter((s) => s.gap ? !(f.risk || f.worker || f.outcome || f.noProof) && (!f.from || s.to >= f.from) && (!f.to || s.from <= f.to)
     : (!f.risk || s.risk === f.risk) && (!f.worker || s.worker === f.worker) && (!f.outcome || s.outcome === f.outcome)
-      && (!f.noProof || (!s.hasProof && s.type !== "Missed")) && (!f.from || s.date >= f.from) && (!f.to || s.date <= f.to));
+      && (!f.noProof || (!s.hasProof && s.kind === "support")) && (!f.from || s.date >= f.from) && (!f.to || s.date <= f.to));
 }
 
 // Open items carry forward until a later session marks them done or dropped (with a reason).
@@ -147,13 +154,27 @@ export const goalsOf = (r) => (r.goals?.length ? r.goals.map((g) => g.text) : St
 
 const addMonths = (d, m) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCMonth(x.getUTCMonth() + m); return x.toISOString().slice(0, 10); };
 
+const withYear = (iso) => new Date(iso.slice(0, 10)).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+// The same outcome (near-identical words) marked "Outcome achieved" 3+ times for one resident: likely copied or recycled.
+const outcomeWords = (t) => String(t ?? "").toLowerCase().replace(/[^a-z0-9£ ]+/g, " ").split(/\s+/).filter((w) => w.length > 2);
+const alike = (a, b) => { const x = new Set(a), y = new Set(b), both = [...x].filter((w) => y.has(w)).length; return both / Math.max(1, new Set([...x, ...y]).size) >= 0.7; };
+export function recycledOutcomes(notes, min = 3) {
+  const groups = [];
+  for (const n of notes.filter((n) => n.outcomeStatus === "Outcome achieved" && outcomeWords(n.outcomeText).length)) {
+    const w = outcomeWords(n.outcomeText), g = groups.find((g) => alike(g.words, w));
+    if (g) g.notes.push(n); else groups.push({ words: w, text: n.outcomeText, notes: [n] });
+  }
+  return groups.filter((g) => g.notes.length >= min).map((g) => ({ text: g.text, dates: g.notes.map((n) => n.date).sort(), noteId: g.notes[0].id }));
+}
+// Staff rule: a risk management plan is reviewed at least every 12 months.
+export const planOverdue = (k, today) => /^\d{4}-\d{2}-\d{2}/.test(k.plan ?? "") && addMonths(k.plan.slice(0, 10), 12) < today;
 export function alerts(r, today) {
   const out = [];
   const list = sessions(r);
   for (const x of openItems(r)) if (x.due && x.due < today) out.push({ kind: "Action overdue", text: `${x.text} (due ${shortDate(x.due)})` });
   for (const s of list) {
     const madeAt = s.createdAt ?? `${s.created ?? s.date}T12:00:00Z`;
-    if (s.type !== "Missed" && !s.hasProof && Date.parse(`${today}T23:59:59Z`) - Date.parse(madeAt) > 2 * DAY && days(s.date, today) <= 30)
+    if (s.kind === "support" && !s.hasProof && Date.parse(`${today}T23:59:59Z`) - Date.parse(madeAt) > 2 * DAY && days(s.date, today) <= 30)
       out.push({ kind: "Proof missing", text: `${shortDate(s.date)}: ${s.title}`, noteId: s.id });
   }
   for (let m = 3; ; m += 3) {
@@ -162,8 +183,10 @@ export function alerts(r, today) {
     if (days(today, due) <= 14) out.push({ kind: "Review due", text: `${m}-month review on ${shortDate(due)}` });
     break;
   }
+  for (const k of r.risks.filter((k) => planOverdue(k, today))) out.push({ kind: "Risk plan out of date", risk: k.name, text: `${k.name}: plan dated ${withYear(k.plan)}, over 12 months old. Review it with ${r.name.split(" ")[0]}.` });
+  for (const g of recycledOutcomes(r.notes ?? [])) out.push({ kind: "Likely copied or recycled outcome", text: `"${g.text}" marked achieved ${g.dates.length} times: ${g.dates.map(withYear).join(", ")}`, noteId: g.noteId });
   // A risk scored 5+ needs a session on it at least every 2 weeks.
-  const recent = list.filter((s) => s.type !== "Missed" && days(s.date, today) < 14);
+  const recent = list.filter((s) => s.kind === "support" && days(s.date, today) < 14);
   if (days(r.moveIn, today) >= 14) for (const k of r.risks.filter((k) => k.score >= 5 && !recent.some((s) => s.risks.includes(k.name))))
     out.push({ kind: "Risk not worked on", risk: k.name, text: `${k.name} (${k.score}/10): no session on it for 2+ weeks` });
   return out;
@@ -172,7 +195,7 @@ export function alerts(r, today) {
 // Latest real contact (missed visits do not count), whatever order the notes were saved in.
 export const lastContact = (r) => sessions(r).filter((s) => s.type !== "Missed").map((s) => s.date).sort().at(-1) ?? null;
 export const sinceContact = (r, today) => { const l = lastContact(r); return l ? days(l, today) : null; };
-export const notSeenForAWeek = (r, today) => (sinceContact(r, today) ?? Infinity) > 7; // never seen counts too
+export const notSeenForAWeek = (r, today) => contactLate(r, sinceContact(r, today)); // never seen counts too
 // Meetings (face to face or video), calls and missed visits between two dates. Used by the quarters and the evidence pack.
 export function contactCounts(r, from, to) {
   const inRange = sessions(r).filter((s) => s.date >= from && s.date <= to);
@@ -180,17 +203,17 @@ export function contactCounts(r, from, to) {
 }
 
 // Sidebar group for a resident, first match wins:
-// Needs attention: no contact for over 7 days (or ever), an overdue action, or a RED audit.
-// Due today: weekly contact falls due today (last contact 7 days ago), or an agreed step is due today.
+// Needs attention: no contact for longer than expected (or ever), an overdue action, or a RED audit.
+// Due today: contact falls due today (last contact exactly the expected days ago), or an agreed step is due today.
 // This week: everyone else.
 export function groupFor(r, today) {
   const since = sinceContact(r, today) ?? Infinity, open = openItems(r);
-  if (since > 7 || r.audit?.rag === "RED" || open.some((x) => x.due && x.due < today)) return "attention";
-  if (since === 7 || open.some((x) => x.due === today)) return "today";
+  if (since > contactEvery(r) || r.audit?.rag === "RED" || open.some((x) => x.due && x.due < today)) return "attention";
+  if (since === contactEvery(r) || open.some((x) => x.due === today)) return "today";
   return "week";
 }
 
-// Expected: one contact a week from move-in. Done: contacts recorded (missed visits do not count).
+// Expected: one contact every expected period from move-in. Done: contacts recorded (missed visits do not count).
 export function workerStats(residents, today) {
   const by = {};
   for (const r of residents) {
@@ -198,13 +221,13 @@ export function workerStats(residents, today) {
     const list = sessions(r).filter((s) => s.type !== "Missed");
     const last = lastContact(r);
     w.residents++;
-    const expected = Math.max(0, Math.floor(days(r.moveIn, today) / 7)); // one per full week since move-in
+    const expected = Math.max(0, Math.floor(days(r.moveIn, today) / contactEvery(r))); // one per full period since move-in
     w.expected += expected;
     w.done += list.length;
     w.each.push({ name: r.name, expected, done: list.length });
     w.withProof += list.filter((s) => s.hasProof).length;
     w.overdue += openItems(r).filter((x) => x.due && x.due < today).length;
-    if (!last || days(last, today) > 7) w.noContact.push({ id: r.id, name: r.name, days: last ? days(last, today) : null });
+    if (contactLate(r, last ? days(last, today) : null)) w.noContact.push({ id: r.id, name: r.name, days: last ? days(last, today) : null });
   }
   return Object.values(by).sort((a, b) => a.worker.localeCompare(b.worker));
 }
