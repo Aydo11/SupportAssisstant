@@ -80,8 +80,8 @@ const when = (it) => it.uploadedAt ?? it.date;
 const fileIcon = (k, size = 40) => `<span class="fi-ico ${k}">${icon(k === "pdf" ? "pdf" : k, size)}<b>${KIND[k]}</b></span>`;
 
 // el: where to draw. residents: current list. load(): fresh list after a change. resident: lock to one resident (their Files tab).
-export function fileBrowser(el, { residents, load, resident = null }) {
-  const st = { res: resident, folder: null, sel: new Set(), anchor: null, details: false };
+export function fileBrowser(el, { residents, load, resident = null, folder = null }) {
+  const st = { res: resident, folder: resident && FOLDERS.includes(folder) ? folder : null, sel: new Set(), anchor: null, details: false };
   const mode = () => localStorage.getItem("filesView") || "grid";
   let shown = [];
   const all = () => residents.flatMap(itemsFor);

@@ -62,7 +62,7 @@ test("the access log: not the key worker, one entry per person, file and page in
 test("every API route has a rule (a new route without one is refused), and unknown roles get nothing", () => {
   const src = ["server.js", "airoutes.js"].map((f) => readFileSync(new URL(f, import.meta.url), "utf8")).join("\n");
   const routes = new Set(src.match(/"(GET|POST) \/api\/[a-z/-]+"/g).map((x) => x.slice(1, -1)));
-  for (const r of ["GET /api/proof-file", "GET /api/form-file", "GET /api/photo"]) routes.add(r);
+  for (const r of ["GET /api/proof-file", "GET /api/form-file", "GET /api/photo", "GET /api/chat-file"]) routes.add(r);
   assert.deepEqual([...routes].filter((r) => !ROUTE_ROLES[r]), []);
   assert.match(routeProblem({ role: "superuser" }, "GET /api/residents"), /don't have access/);
 });

@@ -33,6 +33,7 @@ import { formLabel, codeFor, typeName, typeOf, useFormSets, formSets, READ_TYPES
 import { formCodesCard } from "/formsettings.js";
 import { pickDraft, ago, lateText, hasTyping } from "/drafts.js";
 import { SUPPORT_TYPES, typeInfo, SESSION_MODES, ENTRY_MODES, MISSED_MODES, DURATIONS, RMS_PROMPTS, KINDS, modeOf } from "/rmstypes.js";
+import { chatsPage, startChatFeed, leaveChats } from "/chat.js";
 const app = document.getElementById("app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const initials = (n) => n.split(" ").map((p) => p[0]).join("");
@@ -632,7 +633,7 @@ async function person(id, tab) {
   wireHead(app);
   if (tab === "actions") todoView(app.querySelector("#todo"), r, () => person(id, "actions"));
   if (tab === "files") {
-    fileBrowser(app.querySelector("#fb"), { residents: everyone(), load: async () => (await load(), everyone()), resident: id });
+    fileBrowser(app.querySelector("#fb"), { residents: everyone(), load: async () => (await load(), everyone()), resident: id, folder: new URLSearchParams(location.hash.split("?")[1]).get("folder") }); // ?folder= from a link shared in chat
     formsWire(r);
     if (location.hash.endsWith("#upload")) app.querySelector("#proof-form").scrollIntoView();
   }
@@ -1487,7 +1488,7 @@ function reminders() {
 }
 
 // ---------- Router: the URL always matches the screen ----------
-const AREA = { governance: "governance", staff: "staff", today: "home", residents: "residents", property: "residents", add: "add", files: "files", audits: "audits", audit: "audits", supportlog: "audits", dayaudit: "audits", workers: "audits", worker: "audits", dashboard: "dashboard", digest: "digest", ailog: "dashboard", accesslog: "dashboard", settings: "settings", visit: "residents", evidence: "residents", welfare: "residents", record: "residents", log: "residents", advice: "residents", journey: "residents", roadmap: "residents", prep: "flow", session: "flow", check: "flow" };
+const AREA = { chats: "chats", governance: "governance", staff: "staff", today: "home", residents: "residents", property: "residents", add: "add", files: "files", audits: "audits", audit: "audits", supportlog: "audits", dayaudit: "audits", workers: "audits", worker: "audits", dashboard: "dashboard", digest: "digest", ailog: "dashboard", accesslog: "dashboard", settings: "settings", visit: "residents", evidence: "residents", welfare: "residents", record: "residents", log: "residents", advice: "residents", journey: "residents", roadmap: "residents", prep: "flow", session: "flow", check: "flow" };
 let lastPath = null;
 // Pages whose id is a tenant: opening one is recorded in the access log on the server.
 const FILE_OPENS = ["residents", "visit", "evidence", "journey", "roadmap", "prep", "session", "check", "audit", "welfare", "record", "log", "supportlog"];
@@ -1510,6 +1511,7 @@ async function route() {
   app.dataset.view = "";
   app.classList.remove("is-archived");
   app.oninput = app.onchange = window.onstorage = null;
+  leaveChats();
   const panel = document.getElementById("panel");
   panel.hidden = true;
   document.body.classList.remove("panel-open", "sheet-open", "drawer");
@@ -1547,9 +1549,10 @@ async function route() {
     else if (page === "digest") await digestPage(app);
     else if (page === "ailog") await aiLogPage(app);
     else if (page === "accesslog") await accessLogPage(app);
+    else if (page === "chats") await chatsPage({ app, residents, toast }, id);
     else if (page === "governance") await governancePage({ app, api, user, toast }, id, tab);
     else await dashboard();
-    if (AREA[page] !== "flow" && !["welfare", "record", "log"].includes(page)) reminders();
+    if (AREA[page] !== "flow" && !["welfare", "record", "log", "chats"].includes(page)) reminders();
   } catch (e) { if (e.status === 403) noAccess(e.message); else fail(e); }
   if (sameFile) window.scrollTo(0, keepY);
   else if (!rawTab?.includes("#")) window.scrollTo(0, 0);
@@ -1570,4 +1573,4 @@ matchMedia("(min-width: 1280px)").addEventListener("change", (e) => {
 const meRes = await fetch("/api/me"), signedIn = meRes.ok && (await meRes.json());
 if (!signedIn) loginPage(app);
 else if (signedIn.mustChange) passwordPage(app, { first: true, name: signedIn.name });
-else { setUser(signedIn); route(); }
+else { setUser(signedIn); route(); startChatFeed(toast); }
