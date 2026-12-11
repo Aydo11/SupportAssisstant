@@ -13,7 +13,8 @@ import { workerAudit, summary, listFor, canOpen } from "./workeraudit.js";
 import { newResident } from "./residents.js";
 import { checkForms } from "./assessment.js";
 import { closePlan } from "./public/stay.js";
-import { FOLDERS, withEvents } from "./public/filemeta.js";
+import { FOLDERS, withEvents, folderName } from "./public/filemeta.js";
+import { createChat, changeMembers, leaveChat, postMessage, editMessage, deleteMessage, shareFor, cannotSee, shapeMessage, summaryFor, memberOnly, pickable, isMember } from "./chat.js";
 import { useFormSets, formSets, checkSets, typeOf, formLabel, codesLine } from "./public/formtypes.js";
 import { actionOp, withPlans } from "./public/todo.js";
 import { checkPhoto, currentPhoto, photoRequest } from "./public/photo.js";
@@ -879,6 +880,116 @@ routes["POST /api/draft/answer"] = async (r, b) => {
   return d;
 };
 
+// ---------- Staff chats (chat.js). Members only; shared app items are links, checked again for each reader. ----------
+store._chats ??= [];
+store._chatMsgs ??= [];
+store._chatLog ??= []; // append-only: membership changes, and the words of edited or deleted messages
+store._chatRead ??= {};
+const CHAT_DIR = (id) => join(DATA, "chat-uploads", id);
+const chatOf = (id) => store._chats.find((c) => c.id === id);
+// Would this person be let into this tenant's file? The same rule as every other route (access.js).
+const mayFor = (person) => { const see = seer(person, { staff: store._staff, properties: db.properties }); return (r) => see(r, store[r.id]?.session); };
+const roleOf = (name) => store._staff.find((s) => s.name === name)?.role ?? "";
+// Live updates: each open app keeps one stream. Events carry only which chat changed, never words; the app then asks again.
+const streams = new Set();
+const ping = (names, chat, extra = {}) => { for (const s of streams) if (names.includes(s.name)) s.res.write(`data: ${JSON.stringify({ chat, ...extra })}\n\n`); };
+setInterval(() => { for (const s of streams) s.res.write(": keep-alive\n\n"); }, 25e3).unref();
+// What the sender is sharing from the app, checked against what the sender may open.
+const shareOf = (b, me) => {
+  const r = residents.find((x) => x.id === b?.id);
+  if (!r || !["worker", "manager", "auditor", "admin"].includes(me.role) || !me.see(r)) throw Object.assign(new Error(NOT_YOURS), { status: 403 });
+  if (b.kind === "resident") return { kind: "resident", id: r.id, name: `${r.name}'s file` };
+  if (b.kind === "folder") { if (!FOLDERS.includes(b.folder)) bad("Pick a folder."); return { kind: "folder", id: r.id, folder: b.folder, name: `${folderName(b.folder, r.formSet)} folder` }; }
+  if (b.kind === "proof") { const p = (state(r.id).proofs ?? []).find((x) => x.file === b.file); if (!p) bad("That file is not on the tenant's file."); return { kind: "proof", id: r.id, file: p.file, name: p.name }; }
+  if (b.kind === "form") { const f = formFiles(r).find((x) => x.file === b.file); if (!f) bad("That form is not on the tenant's file."); return { kind: "form", id: r.id, file: f.file, name: f.name }; }
+  bad("Pick something to share.");
+};
+// A file from the phone or computer: same types and size as proofs, stamped by the server and fingerprinted, never overwritten.
+const attachOf = (chat, b) => {
+  const name = String(b.name || "file").replace(/[^\w. -]+/g, "_").slice(-80);
+  if (!["application/pdf", "image/png", "image/jpeg", "image/webp"].includes(b.type)) bad(`${name}: send a PDF, or a PNG, JPEG or WebP image.`);
+  if (typeof b.data !== "string" || b.data.length * 0.75 > 10e6) bad(`${name} is over 10 MB.`);
+  const at = new Date().toISOString(), bytes = Buffer.from(b.data, "base64"), file = `${at.replace(/[:.]/g, "-")}-${name}`;
+  mkdirSync(CHAT_DIR(chat.id), { recursive: true });
+  writeFileSync(join(CHAT_DIR(chat.id), file), bytes, { flag: "wx" });
+  return { name, file, type: b.type, size: bytes.length, at, sha256: sha256(bytes) };
+};
+const readAt = (me, id) => store._chatRead[me.name]?.[id] ?? "";
+const chatList = (me) => store._chats.filter((c) => isMember(c, me.name)).map((c) => summaryFor(c, store._chatMsgs, me, readAt(me, c.id)))
+  .sort((a, b) => (b.last?.at ?? "").localeCompare(a.last?.at ?? ""));
+routes["GET /api/chats"] = (_, __, ___, me) => {
+  const mine = chatList(me);
+  return { chats: mine, unread: mine.reduce((n, c) => n + c.unread, 0), mentions: mine.reduce((n, c) => n + c.mentions, 0),
+    // Admins see other groups' names and members (to manage them), never their messages.
+    others: me.role === "admin" ? store._chats.filter((c) => c.kind === "group" && !isMember(c, me.name)).map((c) => ({ id: c.id, name: c.name, members: c.members })) : [],
+    people: store._staff.filter((s) => s.name !== me.name).map((s) => ({ name: s.name, role: s.role })), canAdd: pickable(me, store._staff) };
+};
+routes["GET /api/chats/messages"] = (_, __, url, me) => {
+  const chat = chatOf(url.searchParams.get("chat"));
+  memberOnly(chat, me);
+  const msgs = store._chatMsgs.filter((m) => m.chat === chat.id), may = mayFor(me);
+  const last = msgs.at(-1)?.at ?? "";
+  if (last && last > readAt(me, chat.id)) { (store._chatRead[me.name] ??= {})[chat.id] = last; save(); }
+  return { chat: { ...summaryFor(chat, store._chatMsgs, me, last), members: chat.members.map((n) => ({ name: n, role: roleOf(n) })) },
+    messages: msgs.map((m) => shapeMessage(m, store._chatMsgs, me, m.share && shareFor(m.share, me, residents.find((r) => r.id === m.share.id), may))) };
+};
+routes["POST /api/chats/create"] = (_, b, __, me) => {
+  const chat = createChat(store._chats, store._chatLog, store._staff, me, b);
+  save();
+  ping(chat.members, chat.id);
+  return summaryFor(chat, store._chatMsgs, me);
+};
+routes["POST /api/chats/members"] = (_, b, __, me) => {
+  const chat = chatOf(b.chat), before = [...(chat?.members ?? [])];
+  changeMembers(chat, store._chatLog, store._staff, me, b);
+  save();
+  ping([...new Set([...before, ...chat.members])], chat.id);
+  return { ok: true, members: chat.members };
+};
+routes["POST /api/chats/leave"] = (_, b, __, me) => {
+  const chat = chatOf(b.chat);
+  leaveChat(chat, store._chatLog, me);
+  save();
+  ping([...chat.members, me.name], chat.id);
+  return { ok: true };
+};
+routes["POST /api/chats/send"] = (_, b, __, me) => {
+  const chat = chatOf(b.chat);
+  memberOnly(chat, me);
+  const share = b.share ? shareOf(b.share, me) : null;
+  if (share && b.confirmShare !== true) {
+    const r = residents.find((x) => x.id === share.id), cannot = cannotSee(chat, store._staff, r, mayFor);
+    if (cannot.length) throw Object.assign(new Error(`${cannot.length === 1 ? "1 person" : `${cannot.length} people`} in this chat cannot open this tenant's file: ${cannot.join(", ")}. They will see "You don't have access to this".`), { status: 409, extra: { cannotSee: cannot } });
+  }
+  const m = postMessage(store._chatMsgs, chat, me, b, { share, attach: b.attach ? "pending" : null }); // checks the words before any file is written
+  if (b.attach) try { m.attach = attachOf(chat, b.attach); } catch (e) { store._chatMsgs.pop(); throw e; }
+  save();
+  ping(chat.members.filter((n) => n !== me.name), chat.id, { from: me.name });
+  for (const n of m.mentions) ping([n], chat.id, { mention: me.name, name: chat.kind === "group" ? chat.name : "" });
+  return { ok: true, id: m.id };
+};
+routes["POST /api/chats/edit"] = (_, b, __, me) => {
+  const chat = chatOf(b.chat);
+  editMessage(store._chatMsgs, store._chatLog, chat, me, b);
+  save();
+  ping(chat.members, chat.id);
+  return { ok: true };
+};
+routes["POST /api/chats/delete"] = (_, b, __, me) => {
+  const chat = chatOf(b.chat);
+  deleteMessage(store._chatMsgs, store._chatLog, chat, me, b);
+  save();
+  ping(chat.members, chat.id);
+  return { ok: true };
+};
+// The chat's audit log: admins for any chat, managers for chats they are in.
+routes["GET /api/chats/audit"] = (_, __, url, me) => {
+  const chat = chatOf(url.searchParams.get("chat"));
+  if (!chat) throw Object.assign(new Error("That chat does not exist."), { status: 404 });
+  if (me.role !== "admin" && !(me.role === "manager" && isMember(chat, me.name))) throw Object.assign(new Error("Only an admin, or a manager in this chat, can read its audit log."), { status: 403 });
+  return [...store._chatLog.filter((e) => e.chat === chat.id)].reverse();
+};
+
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json" };
 
 createServer(async (req, res) => {
@@ -918,6 +1029,20 @@ createServer(async (req, res) => {
       res.writeHead(200, { "content-type": ans.photo.type, "cache-control": "private, max-age=86400" }); // the file name changes on every upload
       return res.end(readFileSync(join(dir, ans.photo.file)));
     }
+    if (url.pathname === "/api/chat-file") {
+      const chat = chatOf(url.searchParams.get("chat"));
+      if (!chat || !isMember(chat, me.name)) return send(403, "You don't have access to this. Only members of the chat can open its files.", "text/plain");
+      const m = store._chatMsgs.find((x) => x.chat === chat.id && x.attach?.file === url.searchParams.get("file")); // only names on record, so no path tricks
+      if (!m) return send(404, "Not found", "text/plain");
+      return send(200, readFileSync(join(CHAT_DIR(chat.id), m.attach.file)), m.attach.type);
+    }
+    if (`${req.method} ${url.pathname}` === "GET /api/chats/stream") {
+      res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });
+      const s = { res, name: me.name };
+      streams.add(s);
+      res.write(": open\n\n");
+      return req.on("close", () => streams.delete(s));
+    }
     if (url.pathname === "/api/form-file") {
       const r = residents.find((x) => x.id === url.searchParams.get("id"));
       if (notYours(r)) return;
@@ -933,7 +1058,7 @@ createServer(async (req, res) => {
       let body = {};
       if (req.method === "POST") {
         let raw = "";
-        for await (const chunk of req) { raw += chunk; if (raw.length > (url.pathname === "/api/forms" || url.pathname === "/api/intake/read" ? 42e6 : /photo$/.test(url.pathname) ? 7.2e6 : url.pathname === "/api/proofs" || url.pathname === "/api/sort" ? 14e6 : url.pathname === "/api/supportlog" ? 6e6 : 1e6)) return send(413, { error: "Too large" }); }
+        for await (const chunk of req) { raw += chunk; if (raw.length > (url.pathname === "/api/forms" || url.pathname === "/api/intake/read" ? 42e6 : /photo$/.test(url.pathname) ? 7.2e6 : url.pathname === "/api/proofs" || url.pathname === "/api/sort" || url.pathname === "/api/chats/send" ? 14e6 : url.pathname === "/api/supportlog" ? 6e6 : 1e6)) return send(413, { error: "Too large" }); }
         body = raw ? JSON.parse(raw) : {};
         // Names on signatures and audit trails are the signed-in person's, whatever the form said.
         if (me) for (const k of ["by", "signedBy", "author"]) if (k in body) body[k] = me.name;
@@ -945,7 +1070,7 @@ createServer(async (req, res) => {
       if (pickUp && store[resident.id]?.session && store[resident.id].session.worker !== me.name) return send(409, { error: `${store[resident.id].session.worker} already has a session open with ${resident.name}.` });
       if (resident && !pickUp && !me.see(resident)) return send(403, { error: NOT_YOURS });
       if (resident) opened(resident, `Used ${url.pathname.replace("/api/", "")}`);
-      if (req.method === "POST" && !resident && !["/api/residents", "/api/properties", "/api/intake/read", "/api/sort", "/api/intake/save", "/api/day/run", "/api/worker/signoff", "/api/staff-photo", "/api/staff", "/api/login", "/api/logout", "/api/password", "/api/account", "/api/rsl/settings", "/api/form-sets", "/api/rsl/request", "/api/rsl/reply"].includes(url.pathname) && !NO_RESIDENT.has(url.pathname)) return send(404, { error: "Unknown resident" });
+      if (req.method === "POST" && !resident && !["/api/residents", "/api/properties", "/api/intake/read", "/api/sort", "/api/intake/save", "/api/day/run", "/api/worker/signoff", "/api/staff-photo", "/api/staff", "/api/login", "/api/logout", "/api/password", "/api/account", "/api/rsl/settings", "/api/form-sets", "/api/rsl/request", "/api/rsl/reply"].includes(url.pathname) && !NO_RESIDENT.has(url.pathname) && !url.pathname.startsWith("/api/chats/")) return send(404, { error: "Unknown resident" });
       if (req.method === "POST" && resident && isArchived(resident) && !OPEN_WHEN_ARCHIVED.has(url.pathname)) return send(409, { error: `${resident.name} moved out on ${new Date(store[resident.id].archived.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}. Their file is read-only.` });
       return send(200, await handler(resident, body, url, me, res));
     }
@@ -954,6 +1079,6 @@ createServer(async (req, res) => {
     send(200, readFileSync(file), TYPES[extname(file)] || "application/octet-stream");
   } catch (e) {
     console.error(e);
-    send(e.status || 500, { error: e.status ? e.message : "Something went wrong. " + (e.message || "") });
+    send(e.status || 500, { error: e.status ? e.message : "Something went wrong. " + (e.message || ""), ...e.extra });
   }
 }).listen(process.env.PORT || 3000, () => console.log(`Pathway on http://localhost:${process.env.PORT || 3000}${MOCK ? " (mock AI)" : ""}`));

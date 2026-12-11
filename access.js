@@ -33,6 +33,10 @@ export const ROUTE_ROLES = {
   "GET /api/day": ALL, "GET /api/workers": ALL, "GET /api/worker": READERS, // workers: their own; agent and RSL: counts only
   "POST /api/ailog": AUDIT, "GET /api/access-log": ["auditor", "admin"],
   "GET /api/rsl": ["rsl", "admin"], "GET /api/rsl/agent": ["rsl", "admin"], "GET /api/rsl/property": ["rsl", "admin"],
+  // Staff chats: open to every role; who is in which chat, and what a shared tenant item shows, is checked in chat.js.
+  ...Object.fromEntries(["GET /api/chats", "GET /api/chats/messages", "GET /api/chats/stream", "GET /api/chat-file", "POST /api/chats/create", "POST /api/chats/members",
+    "POST /api/chats/leave", "POST /api/chats/send", "POST /api/chats/edit", "POST /api/chats/delete"].map((r) => [r, ALL])),
+  "GET /api/chats/audit": LEADS,
   "GET /api/rsl/requests": ["rsl", "agent", "admin"], "POST /api/rsl/settings": ["rsl"], "POST /api/rsl/request": ["rsl"], "POST /api/rsl/reply": ["agent"],
 };
 

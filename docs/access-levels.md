@@ -57,6 +57,48 @@ do not need for that, so notes, proofs, photos, forms and the written audit find
 **CHOICE: workers do not run audits.** The audit tools sit with managers and auditors. Workers still see their own day list
 and their own worker audit.
 
+## Chats
+
+Staff talk in **group chats** (for example "Harbour Row team", "Managers", "Safeguarding leads") and **one-to-one** chats.
+The server checks every rule below (`chat.js`), so hiding a button is never the only lock.
+
+| What | Support worker | Team manager | Internal auditor | Managing agent | RSL | Admin |
+|---|---|---|---|---|---|---|
+| Start a group chat | ❌ | ✅ with people in their team | ❌ | ❌ | ❌ | ✅ with anyone on the staff list |
+| Add or remove people in a group | ❌ | ✅ in groups they are in, people in their team | ❌ | ❌ | ❌ | ✅ any group |
+| Message someone one-to-one | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Read and post | ✅ chats they are in | ✅ chats they are in | ✅ chats they are in | ✅ chats they are in | ✅ chats they are in | ✅ chats they are in |
+| Leave a chat | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Edit own message | ✅ first 5 minutes, shows "edited" | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Delete own message | ✅ shows "Message removed" | ✅ | ✅ | ✅ | ✅ | ✅ |
+| A chat's audit log (joins, leaves, adds, removes, and the words of edited and deleted messages) | ❌ | ✅ chats they are in | ❌ | ❌ | ❌ | ✅ any chat |
+
+**Sharing in chat.** Files from a phone or computer (photos too) get a server time stamp and a SHA-256 fingerprint, like
+proofs; same types (PDF, PNG, JPEG, WebP) and the same 10 MB limit. Only chat members can open them.
+Things shared **from the app** (a proof, a form, a whole resident folder, a link to a resident's file) are **links, not copies**.
+When someone opens one, the normal check runs for **them**: if they cannot open that tenant's file they see
+"You don't have access to this", without the tenant's name. The managing agent and the RSL never open shared tenant items.
+Before a resident's item is shared into a chat where some members cannot open that tenant's file, the sender is told who, and
+must press **Share anyway**.
+
+**Privacy.** Every chat shows: "Don't share passwords or bank details; for safeguarding use Raise a safeguarding concern."
+If a message looks like it has a password, a bank card number, a sort code or account number, or a National Insurance
+number, it is held back: the sender can **hide them**, change the message, or send anyway.
+Live updates only say "this chat changed"; the words are fetched through the normal member check.
+
+**CHOICE: admins see who is in a chat and its audit log, not its messages.** An admin who is not a member can see the
+names and members of group chats, change members and read the audit log, but cannot read the messages.
+*Other options:* (a) admins can read every chat (wider, for investigations); (b) admins see nothing of chats they are not in.
+
+**CHOICE: deleted and edited words stay in the audit log.** Members see "Message removed" or "edited"; managers in that
+chat and admins can read the earlier words in the audit log. *Other option:* delete the words completely.
+
+**CHOICE: anyone can message anyone on the staff list one-to-one**, including the managing agent and the RSL. *Other
+option:* only within the same organisation, or only with their manager.
+
+**CHOICE: people can only delete their own messages.** *Other option:* managers and admins can also remove other people's
+messages from chats they manage.
+
 ## The file access log
 
 Every time someone **other than the tenant's key worker** opens a tenant's file, downloads a proof or form, or uses the file
