@@ -3,8 +3,8 @@
 import { teamUnder } from "./public/staff.js";
 
 const ALL = ["worker", "manager", "auditor", "agent", "rsl", "admin"];
-const FILE_WRITERS = ["worker", "manager", "admin"]; // change a tenant's file (notes, proofs, plans, sessions)
-const LEADS = ["manager", "admin"];
+const FILE_WRITERS = ["worker", "manager", "auditor", "admin"]; // change a tenant's file (notes, proofs, plans, sessions)
+const LEADS = ["manager", "auditor", "admin"]; // the auditor is in-house: a manager's rights, with every tenant in scope
 const AUDIT = ["manager", "auditor", "admin"];
 const READERS = ["worker", "manager", "auditor", "admin"]; // read whole files, notes included
 const PEOPLE = ["worker", "manager", "auditor", "agent", "admin"]; // see tenants' names
@@ -24,7 +24,7 @@ export const ROUTE_ROLES = {
   // The tenant's file: sessions, notes, proofs, plans, forms, photo, flags and AI help while writing.
   ...Object.fromEntries(["missed", "photo", "late-entry", "proofs", "files", "forms", "forms/confirm", "start", "late-session", "cancel-session", "typing", "typing/load", "welfare/draft", "welfare", "entry",
     "plan", "handout", "prepare", "write", "draft/answer", "elaborate", "suggest-steps", "suggested", "approve", "flags", "flags/resolve", "edit", "edit/apply"].map((p) => [`POST /api/${p}`, FILE_WRITERS])),
-  "POST /api/actions": READERS, // the auditor only sets, signs off or sends back audit tasks (actionAllowed)
+  "POST /api/actions": READERS, // who may set, sign off or send back audit tasks: actionProblem
   "GET /api/proof-file": READERS, "GET /api/form-file": READERS, "GET /api/photo": READERS,
   "POST /api/export-log": READERS, "POST /api/ask": READERS,
   "POST /api/search": ALL, "POST /api/digest": ALL, "POST /api/ai/outcome": ALL, // the RSL gets counts and initials, the agent no note text
@@ -92,10 +92,10 @@ export function shapeFor(me, r) {
 export const agentLine = (x) => ({ ...x, href: "#/residents", text: x.text
   .replace(/^Open safeguarding flag:.*/s, "Open safeguarding flag.").replace(/^Overdue: .*/s, "An agreed action is overdue.").replace(/^(\d{4}-\d{2}-\d{2}) .*?: (.*)$/s, "$1 session: $2") });
 
-// The auditor reads and sets audit tasks; they never add, close or drop a worker's own actions.
+// Audit tasks are set, signed off or sent back by a manager, auditor or admin; other actions by anyone who writes files.
 export function actionProblem(me, b) {
   if (["signoff", "sendback"].includes(b.op) || b.source === "audit") return AUDIT.includes(me.role) ? null : "Only a manager, admin or auditor can set, sign off or send back audit tasks.";
-  return FILE_WRITERS.includes(me.role) ? null : "You can read this file but not change it. Auditors set audit tasks only.";
+  return FILE_WRITERS.includes(me.role) ? null : "You can read this file but not change it. Only staff who write in files can change actions.";
 }
 
 // Opening a tenant's file is logged unless it is their key worker. Append-only. The same person, file and page within

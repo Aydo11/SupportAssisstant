@@ -452,7 +452,7 @@ const routes = {
   // Admins also see who can sign in (never the password hashes).
   // A manager gets their own team only.
   "GET /api/staff": (_, __, ___, me) => {
-    const team = me.role === "admin" ? null : teamUnder(store._staff, me.name).add(me.name), mine = (n) => !team || team.has(n);
+    const team = ["admin", "auditor"].includes(me.role) ? null : teamUnder(store._staff, me.name).add(me.name), mine = (n) => !team || team.has(n);
     return { staff: store._staff.filter((s) => mine(s.name)), log: store._staffLog.filter((e) => mine(e.name)).slice(-50),
     accounts: me.role === "admin" ? Object.fromEntries(store._accounts.map((a) => [a.name, { username: a.username, mustChange: a.mustChange, locked: a.lockedUntil > Date.now() }])) : {} };
   },
@@ -850,9 +850,9 @@ BARRIERS: ${line(b.barriers) || "[NOT GIVEN]"}` : "";
   // A manager signs off a worker audit. Stored with who and when, added to the list, never overwritten.
   "POST /api/worker/signoff": (_, b, __, me) => {
     const by = me.name, w = String(b.worker ?? "");
-    if (!["manager", "admin"].includes(me.role)) bad("Only a manager or admin can sign off a worker audit.");
+    if (!["manager", "auditor", "admin"].includes(me.role)) bad("Only a manager, auditor or admin can sign off a worker audit.");
     if (!by) bad("Add your name to sign off.");
-    if (by === w) bad("A worker audit is signed off by a manager, not by the worker.");
+    if (by === w) bad("You cannot sign off your own worker audit. Someone else must check your work.");
     if (!me.see({ worker: w })) throw Object.assign(new Error("This worker is not in your team."), { status: 403 });
     const a = workerAudit(w, people(), { today: ukDay(new Date()), weeks: Number(b.weeks) || 8, signoffs: store.workerSignoffs ?? [] });
     const entry = { worker: w, by, at: new Date().toISOString(), avg: a.avg, rag: a.rag, records: a.records, findings: a.findings, actions: a.actions };
@@ -1149,7 +1149,7 @@ routes["POST /api/chats/delete"] = (_, b, __, me) => {
 routes["GET /api/chats/audit"] = (_, __, url, me) => {
   const chat = chatOf(url.searchParams.get("chat"));
   if (!chat) throw Object.assign(new Error("That chat does not exist."), { status: 404 });
-  if (me.role !== "admin" && !(me.role === "manager" && isMember(chat, me.name))) throw Object.assign(new Error("Only an admin, or a manager in this chat, can read its audit log."), { status: 403 });
+  if (me.role !== "admin" && !(["manager", "auditor"].includes(me.role) && isMember(chat, me.name))) throw Object.assign(new Error("Only an admin, or a manager or auditor in this chat, can read its audit log."), { status: 403 });
   return [...store._chatLog.filter((e) => e.chat === chat.id)].reverse();
 };
 

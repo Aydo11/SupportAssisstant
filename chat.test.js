@@ -14,7 +14,7 @@ const who = (name) => ({ name, role: staff.find((s) => s.name === name).role });
 
 test("membership: managers make groups from their own team, admins from anyone, workers only one-to-ones; anyone can leave", () => {
   const chats = [], logs = [];
-  assert.throws(() => createChat(chats, logs, staff, who("Jo"), { name: "x", members: ["Kay"] }), /Only a manager or an admin/);
+  assert.throws(() => createChat(chats, logs, staff, who("Jo"), { name: "x", members: ["Kay"] }), /Only a manager, auditor or admin/);
   assert.throws(() => createChat(chats, logs, staff, who("Ann"), { name: "x", members: ["Tom"] }), /Tom is not in your team/);
   const team = createChat(chats, logs, staff, who("Ann"), { name: "Harbour Row team", members: ["Jo", "Kay"] });
   assert.deepEqual(team.members, ["Ann", "Jo", "Kay"]);

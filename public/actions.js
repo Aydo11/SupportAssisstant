@@ -92,7 +92,7 @@ const GROUPS = {
   talk: ["Talk-only notes: add proof", "These sessions count as talk only until proof is saved."],
   flags: ["Flags on notes", "Open flags on signed notes."],
 };
-const canFlag = () => ["worker", "manager", "admin"].includes(user().role);
+const canFlag = () => ["worker", "manager", "auditor", "admin"].includes(user().role);
 const canManage = () => ["manager", "admin", "auditor"].includes(user().role);
 // Audit task due dates by severity: Critical 1 day, High 3, otherwise 7.
 const dueFor = (sev) => new Date(Date.now() + ({ Critical: 1, High: 3 }[sev] ?? 7) * 864e5).toISOString().slice(0, 10);
@@ -121,7 +121,7 @@ export function todoView(el, r, reload) {
     }[g];
     const acts = {
       areas: btn("add", "Add action", false, "add") + (x.kind === "risk" ? btn("plan", "Add risk plan") : ""),
-      signoff: canManage() ? btn("signoff", "Sign off", false, "check") + btn("sendback", "Send back") : `<span class="muted">Waiting for a manager</span>`,
+      signoff: !canManage() ? `<span class="muted">Waiting for a manager</span>` : [x.owner, x.closedBy].includes(user().name) ? btn("sendback", "Send back") + `<span class="muted">Your own work: someone else signs it off</span>` : btn("signoff", "Sign off", false, "check") + btn("sendback", "Send back"),
       actions: (x.source === "audit" ? btn("finish", "Mark done", false, "check") : btn("done", "Done", false, "check") + btn("drop", "Drop")),
       audit: (canManage() ? btn("task", "Set as task", false, "add") : btn("add", "Add action", false, "add")) + btn("late", "Late entry") + btn("done", "Done") + btn("drop", "Drop"),
       talk: btn("proof", "Add proof", false, "camera") + btn("late", "Late entry"),

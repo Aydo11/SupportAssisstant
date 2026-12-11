@@ -78,7 +78,7 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
 
   Object.assign(routes, {
     "POST /api/flags": (r, b, _url, who) => {
-      if (!["worker", "manager", "admin"].includes(who.role)) bad("Only workers and managers can flag text.");
+      if (!["worker", "manager", "auditor", "admin"].includes(who.role)) bad("Only staff who write in files can flag text.");
       mustOpen(r, who);
       const text = String(b.text ?? "").trim().slice(0, 500), reason = String(b.reason ?? "").trim().slice(0, 300);
       const where = b.noteId === "draft" ? state(r.id).draft && draftText(state(r.id).draft) : allNotes(r).find((n) => n.id === b.noteId)?.text;
@@ -93,7 +93,7 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
     "POST /api/flags/resolve": (r, b, _url, who) => {
       const f = flagsOf(r).find((x) => x.id === b.flagId);
       if (!f) bad("That flag is not on file.");
-      if (!["worker", "manager", "admin"].includes(who.role)) bad("Only workers and managers can resolve flags.");
+      if (!["worker", "manager", "auditor", "admin"].includes(who.role)) bad("Only staff who write in files can resolve flags.");
       mustOpen(r, who);
       Object.assign(f, { status: "resolved", resolvedBy: who.name, resolvedAt: new Date().toISOString(), note: String(b.note ?? "").slice(0, 300) });
       save();

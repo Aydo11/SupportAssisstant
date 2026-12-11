@@ -43,7 +43,7 @@ export async function chatsPage({ app, residents, toast }, id) {
   const st = { reply: null, share: null, file: null, editing: null, lastCount: 0 };
   const list = await badge();
   if (!list) throw new Error("Chats could not load.");
-  const me = user(), lead = ["manager", "admin"].includes(me.role);
+  const me = user(), lead = ["manager", "auditor", "admin"].includes(me.role);
   document.body.classList.toggle("in-chat", !!id);
   document.body.classList.add("chat-page");
   app.innerHTML = `<div class="chat-wrap${id ? " has-chat" : ""}"><section class="chat-list" aria-label="Chats"></section><section class="chat-main" aria-label="Conversation"></section></div>`;
