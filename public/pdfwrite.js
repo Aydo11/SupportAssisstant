@@ -73,3 +73,32 @@ export function downloadPdf(name, blocks, footer) {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
+
+// Any page or piece of HTML into PDF blocks: headings, tables, list items and paragraphs, skipping buttons and forms.
+const SKIP = "button,input,select,textarea,script,style,svg,img,canvas,form,nav,.no-print,.reminder,.cta,.flow-bar,.flow-prog,.skip,.sum-slot,[hidden],[aria-hidden=true]";
+const BLOCK = /^(DIV|P|H[1-6]|TABLE|UL|OL|LI|SECTION|ARTICLE|HEADER|FOOTER|DETAILS|SUMMARY|BLOCKQUOTE|DL|DT|DD|FIGURE|MAIN|ASIDE|PRE)$/;
+const words = (el) => el.textContent.replace(/\s+/g, " ").trim();
+export function htmlToBlocks(root) {
+  const out = [];
+  const walk = (el) => {
+    if (el.matches?.(SKIP)) return;
+    const tag = el.tagName, muted = el.classList?.contains("muted");
+    if (tag === "H1") return out.push({ h1: words(el) });
+    if (/^H[2-6]$/.test(tag)) return out.push({ h2: words(el) });
+    if (tag === "TABLE") {
+      const rows = [...el.querySelectorAll("tr")].map((tr) => [...tr.children].map(words)).filter((r) => r.length);
+      if (rows.length) out.push({ table: rows.map((r) => [...r, ...Array(Math.max(0, rows[0].length - r.length)).fill("")].slice(0, rows[0].length)) });
+      return;
+    }
+    if (tag === "LI") return words(el) && out.push({ p: `- ${words(el)}`, muted });
+    if (![...el.children].some((c) => BLOCK.test(c.tagName) && !c.matches(SKIP))) {
+      const clone = el.cloneNode(true); clone.querySelectorAll(SKIP).forEach((x) => x.remove());
+      const t = words(clone);
+      return t && out.push({ p: t, muted });
+    }
+    for (const c of el.children) walk(c);
+  };
+  walk(root);
+  return out;
+}
+export const downloadHtmlPdf = (name, html, footer) => { const d = document.createElement("div"); d.innerHTML = html; downloadPdf(name, htmlToBlocks(d), footer); };

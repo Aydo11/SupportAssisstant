@@ -63,3 +63,12 @@ export function sessionsCsv(r, f = {}, anon = false) {
     [clean(s.text, anon), s.outcomeText ? `Outcome: ${clean(s.outcomeText, anon)}` : "", ...lateLines(s, anon)].filter(Boolean).join("\n"),
   ])]);
 }
+
+// The same sessions laid out for reading in Excel: one column per part of the note, one row per session.
+export const SHEET_COLUMNS = ["Date", "Start", "End", "Minutes", "Support type", "Mode", "Worker", "Risk or goal", "What we did", "What came out of it", "In their own words", "Proof", "Next step", "Next step by", "Late entries"];
+export function sessionsSheet(r, f = {}, anon = false) {
+  const { list } = pick(r, f);
+  return toCsv([SHEET_COLUMNS, ...list.map((s) => [uk(s.date), s.start ?? "", s.end ?? "", mins(s) || "", s.supportType, s.mode, s.worker, s.risk || "Not linked",
+    clean(s.text, anon), [s.outcome, clean(s.outcomeText, anon)].filter(Boolean).join(": "), anon ? "" : s.words.join(" "), proofsOf(s),
+    s.nextSteps.map((x) => clean(x.text, anon)).join("; "), uk(s.nextSteps.find((x) => x.due)?.due), lateLines(s, anon).join("; ")])]);
+}

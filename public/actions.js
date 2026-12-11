@@ -1,3 +1,4 @@
+import { downloadHtmlPdf, downloadPdf, htmlToBlocks } from "/pdfwrite.js";
 // Resident page: header (Start session, Get ready, Profile), the collapsible journey map, the Sessions list by month,
 // and the Actions tab: one to-do list for the resident, each item dealt with in one or two taps.
 // Signed notes are never edited: fixes are LATE ENTRIES or new records, with who and when.
@@ -7,7 +8,7 @@ import { sessions, writtenLabel } from "/timeline.js";
 import { proofForm, proofWire } from "/files.js";
 import { post } from "/aiui.js";
 import { todoList, actionState } from "/todo.js";
-import { summary, sessionsText, sessionsCsv, pick, nameFor } from "/exportlog.js";
+import { summary, sessionsText, sessionsCsv, pick, nameFor, sessionsSheet } from "/exportlog.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const nice = (d) => new Date(d).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
@@ -226,7 +227,7 @@ export function todoView(el, r, reload) {
 }
 
 // ---------- Exports: one session or the filtered list. Built here from the stored records, never changing them. ----------
-const EXP_BUTTONS = `<button type="button" data-exp="summary">Copy summary</button><button type="button" data-exp="pdf" title="Opens the print window: set Destination (or Printer) to Save as PDF">Save as PDF</button><button type="button" data-exp="text">Download text (.txt)</button>`;
+const EXP_BUTTONS = `<button type="button" data-exp="summary">Copy summary</button><button type="button" data-exp="pdf">Download PDF</button><button type="button" data-exp="text">Download text (.txt)</button>`;
 const anon = () => user().role === "rsl";
 const logExport = (r, what, format) => post("/api/export-log", { id: r.id, what, format }).catch(() => {}); // the export itself never waits on the log
 function download(name, text, type) {
@@ -266,7 +267,7 @@ export function exportOne(r, s, format, slot) {
   const a = anon(), text = summary(r, s, a), name = `${nameFor(r, a)} - Session - ${s.date}`;
   if (format === "summary") showSummary(slot, text);
   if (format === "text") download(`${name}.txt`, text, "text/plain;charset=utf-8");
-  if (format === "pdf") printDoc(name, `${sheetHead(r, `${nameFor(r, a)}: session`, s.date)}<div class="ev">${block(text)}</div>`);
+  if (format === "pdf") downloadHtmlPdf(name, `${sheetHead(r, `${nameFor(r, a)}: session`, s.date)}<div class="ev">${block(text)}</div>`);
   logExport(r, `Session ${s.date}`, format);
 }
 export function exportAll(r, f, format) {
@@ -274,11 +275,12 @@ export function exportAll(r, f, format) {
   if (!list.length) return alert("No sessions match the filters, so there is nothing to export.");
   if (format === "text") download(`${name}.txt`, sessionsText(r, f, a), "text/plain;charset=utf-8");
   if (format === "csv") download(`${name}.csv`, sessionsCsv(r, f, a), "text/csv;charset=utf-8");
-  if (format === "pdf") printDoc(name, `${sheetHead(r, `${nameFor(r, a)}: sessions`, `${from} to ${to} · ${list.length} session${list.length === 1 ? "" : "s"}`)}${list.map((s) => `<div class="ev">${block(summary(r, s, a))}</div>`).join("")}`);
+  if (format === "sheet") download(`${name} (spreadsheet).csv`, sessionsSheet(r, f, a), "text/csv;charset=utf-8");
+  if (format === "pdf") downloadHtmlPdf(name, `${sheetHead(r, `${nameFor(r, a)}: sessions`, `${from} to ${to} · ${list.length} session${list.length === 1 ? "" : "s"}`)}${list.map((s) => `<div class="ev">${block(summary(r, s, a))}</div>`).join("")}`);
   logExport(r, `${list.length} sessions, ${from} to ${to}${Object.entries(f).filter(([k, v]) => v && !["from", "to"].includes(k)).map(([k, v]) => `, ${k}: ${v}`).join("")}`, format);
 }
 export const exportMenuHtml = () => `<details class="row-menu exp-menu"><summary class="btn ghost sm">${icon("download", 18)} Export</summary><div class="menu">
-  <button type="button" data-all="pdf" title="Opens the print window: set Destination (or Printer) to Save as PDF">Save as PDF</button><button type="button" data-all="text">Text (.txt)</button><button type="button" data-all="csv">CSV for RMS / Excel</button>
+  <button type="button" data-all="pdf">Download PDF</button><button type="button" data-all="sheet">Spreadsheet for Excel (one column each)</button><button type="button" data-all="text">Text (.txt)</button><button type="button" data-all="csv">CSV for RMS (pastes into RMS)</button>
   <div class="muted" style="padding:4px 12px">Uses the filters below.</div></div></details>`;
 // Sessions tab: the Export menu (filtered list) and each row's ⋯ menu.
 export function wireExports(root, r, filter) {

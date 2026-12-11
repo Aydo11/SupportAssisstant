@@ -1,3 +1,4 @@
+import { downloadPdf, htmlToBlocks } from "./pdfwrite.js";
 // Analyse support log: upload an RMS support-log CSV, see coverage, late and batch writing, missing follow-up,
 // copied text, risk and goal coverage and the support type mix. h: helpers from app.js.
 const SEV = { Critical: "RED", High: "AMBER", Medium: "soft" };
@@ -46,7 +47,7 @@ export async function supportLog(h) {
     <div class="row"><button class="btn">Analyse</button></div></form>`;
   const render = () => {
     const a = last?.a;
-    app.innerHTML = `<div class="log"><div class="row between no-print"><a class="back" href="#/audits">← Audits</a>${a ? `<button class="btn" id="pdf">Save as PDF</button>` : ""}</div>
+    app.innerHTML = `<div class="log"><div class="row between no-print"><a class="back" href="#/audits">← Audits</a>${a ? `<button class="btn" id="pdf">Download PDF</button>` : ""}</div>
     <h1>Analyse support log</h1>${dpia}${form}${a ? report(a, last.file) : ""}</div>`;
     const f = app.querySelector("#log-form");
     f.onsubmit = async (e) => {
@@ -59,12 +60,7 @@ export async function supportLog(h) {
       render();
     };
     const pdf = app.querySelector("#pdf");
-    if (pdf) pdf.onclick = () => {
-      const old = document.title;
-      document.title = `${a.resident} - Support log analysis - ${a.from} to ${a.to}`;
-      addEventListener("afterprint", () => (document.title = old), { once: true });
-      print();
-    };
+    if (pdf) pdf.onclick = () => downloadPdf(`${a.resident} - Support log analysis - ${a.from} to ${a.to}`, htmlToBlocks(app), "Prototype: fictional data");
   };
 
   const report = (a, file) => {

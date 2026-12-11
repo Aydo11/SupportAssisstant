@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cell, toCsv, sessionsCsv, sessionsText, summary, pick, CSV_COLUMNS } from "./public/exportlog.js";
+import { cell, toCsv, sessionsCsv, sessionsSheet, SHEET_COLUMNS, sessionsText, summary, pick, CSV_COLUMNS } from "./public/exportlog.js";
 import { sessions } from "./public/timeline.js";
 import { parseCsv } from "./supportlog.js";
 
@@ -59,4 +59,12 @@ test("RSL export: initials only, no free-text quotes", () => {
   assert.match(out, /T\.P\./);
   assert.match(out, /\[quote removed\]/);
   assert.match(summary(r, s), /I can't cope/);
+});
+
+test("sessionsSheet: one column per part, one row per session, quotes removed for the RSL", () => {
+  const rows = parseCsv(sessionsSheet(r).slice(1));
+  assert.deepEqual(rows[0], SHEET_COLUMNS);
+  assert.equal(rows.length, 1 + pick(r).list.length);
+  rows.slice(1).forEach((row) => assert.equal(row.length, SHEET_COLUMNS.length));
+  assert.ok(!sessionsSheet(r, {}, true).includes(r.name.split(" ")[0] + "'s"));
 });
