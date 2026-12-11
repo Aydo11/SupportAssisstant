@@ -20,6 +20,7 @@ const WRONG = "That username and password do not match.";
 export function login(accounts, username, password, now = Date.now()) {
   const a = accounts.find((x) => x.username === String(username ?? "").trim().toLowerCase());
   if (!a) { hashPassword(password); fail(WRONG, 401); } // same work as a real check, so timing does not reveal which usernames exist
+  if (a.locked) { hashPassword(password); fail("This account is locked by an admin. Ask an admin to unlock it.", 423); }
   const locked = () => fail(`This account is locked after ${MAX_FAILS} wrong passwords. Try again after ${ukTime(a.lockedUntil)}, or ask an admin to reset it.`, 423);
   if (a.lockedUntil > now) locked();
   if (!verifyPassword(password, a.hash)) {
@@ -47,7 +48,8 @@ export const endSessions = (sessions, username) => { for (const [t, s] of sessio
 export const sessionCookie = (token, ms = SESSION_MS) => `sid=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${Math.floor(ms / 1000)}`;
 
 // Who someone is comes from their account; what they can do comes from their row on the staff list.
-export const whoOf = (account, staff) => { const row = account && staff.find((s) => s.name === account.name); return row ? cleanWho({ role: row.role, name: row.name }) : null; };
+// Someone whose sign-in is turned off (they left) is nobody, so every session of theirs stops working at once.
+export const whoOf = (account, staff) => { const row = account && staff.find((s) => s.name === account.name); return row && !row.disabled ? cleanWho({ role: row.role, name: row.name }) : null; };
 
 const OPEN = new Set(["POST /api/login"]);
 const BEFORE_NEW_PASSWORD = new Set(["GET /api/me", "POST /api/password", "POST /api/logout"]);
@@ -61,18 +63,45 @@ export function gate(route, who, account) {
   return null;
 }
 
+// A one-time temporary password, easy to read out: no 0/o, 1/l/i. 12 characters in groups of 4 (about 59 bits).
+const EASY = "abcdefghjkmnpqrstuvwxyz23456789";
+export const tempPassword = () => [...randomBytes(12)].map((b) => EASY[b % EASY.length]).join("").replace(/(.{4})(?=.)/g, "$1-");
+const usernameProblem = (accounts, username, name) => {
+  if (!/^[a-z0-9._-]{3,40}$/.test(username)) fail("Usernames are 3 to 40 letters, numbers, dots, dashes or underscores.");
+  if (accounts.some((a) => a.username === username && a.name !== name)) fail(`The username ${username} is taken.`);
+};
+
 // An admin gives a staff member a username and a temporary password; they must change it when they first sign in.
 export function setAccount(accounts, staff, b) {
   const name = String(b.name ?? "").trim(), username = String(b.username ?? "").trim().toLowerCase();
   if (!staff.some((s) => s.name === name)) fail(`${name || "That person"} is not on the staff list.`);
-  if (!/^[a-z0-9._-]{3,40}$/.test(username)) fail("Usernames are 3 to 40 letters, numbers, dots, dashes or underscores.");
-  if (accounts.some((a) => a.username === username && a.name !== name)) fail(`The username ${username} is taken.`);
+  usernameProblem(accounts, username, name);
   const problem = passwordProblem(b.password);
   if (problem) fail(problem);
   const row = { username, name, hash: hashPassword(b.password), mustChange: true, fails: 0, lockedUntil: 0 }, i = accounts.findIndex((a) => a.name === name);
   if (i < 0) accounts.push(row); else accounts[i] = row;
   return row;
 }
+
+// Admin changes to someone's sign-in. reset returns the new temporary password: shown once to the admin, never stored.
+// The old password stops working, and they must choose their own when they next sign in.
+export function accountOp(account, b, accounts = []) {
+  if (!account) fail("This person has no sign-in yet. Create one first.");
+  if (b.op === "reset") { const temp = tempPassword(); Object.assign(account, { hash: hashPassword(temp), mustChange: true, fails: 0, lockedUntil: 0, demo: false }); return { temp }; }
+  if (b.op === "lock") { account.locked = true; return {}; }
+  if (b.op === "unlock") { Object.assign(account, { locked: false, fails: 0, lockedUntil: 0 }); return {}; }
+  if (b.op === "username") {
+    const username = String(b.username ?? "").trim().toLowerCase();
+    if (username === account.username) fail(`${username} is already their username.`);
+    usernameProblem(accounts, username, account.name);
+    const from = account.username;
+    account.username = username;
+    return { from };
+  }
+  fail("Pick what to change.");
+}
+// Active, locked (by an admin, or after wrong passwords), turned off, or no sign-in. For lists and profiles.
+export const statusOf = (account, row, now = Date.now()) => (row?.disabled ? "disabled" : !account ? "none" : account.locked || account.lockedUntil > now ? "locked" : "active");
 
 export function changePassword(account, current, next) {
   if (!verifyPassword(current, account.hash)) fail("Your current password is not right.");

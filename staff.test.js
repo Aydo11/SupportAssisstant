@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { seedStaff, staffOp, assignOp, teamUnder, keyWorkerOf, workerLabel } from "./public/staff.js";
+import { seedStaff, staffOp, assignOp, teamUnder, keyWorkerOf, workerLabel, disableOp } from "./public/staff.js";
 
 const setup = () => {
   const staff = seedStaff([{ worker: "Jo Bloggs" }, { worker: "Tom Hart" }, { worker: "Jo Bloggs" }]), log = [];
@@ -43,4 +43,28 @@ test("only a support worker or a manager can be a tenant's key worker", () => {
   staffOp(staff, log, { name: "Rhona RSL", role: "rsl" }, "Ann Admin");
   assert.throws(() => assignOp(staff, [], { worker: "Rhona RSL" }, admin, "Jo Bloggs"), /cannot be a key worker/);
   assignOp(staff, [], { worker: "Mo Manager" }, admin, "Jo Bloggs");
+});
+
+test("profile details are kept when the role changes; a bad email is refused", () => {
+  const { staff, log } = setup();
+  staffOp(staff, log, { name: "Jo Bloggs", role: "worker", manager: "Mo Manager", jobTitle: "Support worker", phone: "07700 900123", email: "jo@example.org", startDate: "2025-03-01" }, "Ann Admin");
+  const row = staffOp(staff, log, { name: "Jo Bloggs", role: "manager", manager: "" }, "Ann Admin");
+  assert.equal(row.email, "jo@example.org");
+  assert.deepEqual(log.at(-1).changed, ["role", "manager"]);
+  assert.throws(() => staffOp(staff, log, { name: "Jo Bloggs", role: "worker", email: "not an email" }, "Ann Admin"), /email/);
+});
+
+test("turning off a leaver's sign-in: tenants moved first, team given a new manager first, never yourself", () => {
+  const { staff, log } = setup();
+  assert.throws(() => disableOp(staff, log, { name: "Jo Bloggs" }, "Ann Admin", 3), /key worker for 3 tenants. Move them/);
+  assert.throws(() => disableOp(staff, log, { name: "Mo Manager" }, "Ann Admin", 0), /1 person reports to Mo Manager/);
+  assert.throws(() => disableOp(staff, log, { name: "Tom Hart" }, "Tom Hart", 0), /your own/);
+  disableOp(staff, log, { name: "Jo Bloggs", reason: "Left" }, "Ann Admin", 0);
+  assert.equal(staff.find((s) => s.name === "Jo Bloggs").disabled.by, "Ann Admin");
+  assert.throws(() => assignOp(staff, [], { worker: "Jo Bloggs" }, { role: "admin", name: "Ann Admin" }, "Tom Hart"), /turned off/);
+  staffOp(staff, log, { name: "Jo Bloggs", role: "worker", manager: "Mo Manager" }, "Ann Admin");
+  assert.ok(staff.find((s) => s.name === "Jo Bloggs").disabled, "editing details does not turn sign-in back on");
+  disableOp(staff, log, { name: "Jo Bloggs", op: "enable" }, "Ann Admin", 0);
+  assert.equal(staff.find((s) => s.name === "Jo Bloggs").disabled, undefined);
+  assert.deepEqual(log.slice(-2).map((e) => e.op), [undefined, "enable"]);
 });

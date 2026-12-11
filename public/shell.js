@@ -105,7 +105,8 @@ export const ROLES = {
     pages: [...FILE_PAGES, ...WRITE_PAGES, ...AUDIT_PAGES, "files", "dashboard", "staff", "digest", "weekly", "ailog", "accesslog", "governance", "requests"] },
 };
 // Settings (password, photo, theme) and Chats (members only, checked by the server) are open to everyone.
-export const canOpenPage = (role, page, id) => page === "settings" || page === "chats" || (!!ROLES[role]?.pages.includes(page) && !(page === "residents" && id && ROLES[role].files === false));
+// Everyone opens their own staff profile (#/staff/<their name>).
+export const canOpenPage = (role, page, id) => page === "settings" || page === "chats" || (page === "staff" && !!id && decodeURIComponent(id) === me.name) || (!!ROLES[role]?.pages.includes(page) && !(page === "residents" && id && ROLES[role].files === false));
 // Who is signed in, from /api/me at start-up. The server checks the role on every request; this only shapes the screens.
 let me = { role: "", name: "" };
 export const user = () => me;
@@ -173,7 +174,7 @@ export function renderShell(residents, here, current, today) {
     <a href="#/" class="rail-logo" aria-label="Pathway, home" data-tip="Pathway"><img src="/icon.svg" width="34" height="34" alt=""></a>
     <div class="rail-sep"></div><button class="rail-i search-btn" aria-label="Search (Ctrl+K)" data-tip="Search · Ctrl+K">${icon("search")}</button>${role.rail.map(railLink).join("")}
     <div class="rail-end"><a href="#/settings" class="rail-i${active("settings") ? " on" : ""}" aria-label="Settings" data-tip="Settings">${icon("settings")}</a>
-      <a href="#/settings" class="me" aria-label="${esc(u.name)}, ${role.label}" data-tip="${esc(u.name)} · ${role.label}">${meFace(u)}<i>${esc(role.label.split(" ").map((w) => w[0]).join(""))}</i></a></div>`;
+      <a href="#/staff/${encodeURIComponent(u.name)}" class="me" aria-label="Your profile: ${esc(u.name)}, ${role.label}" data-tip="${esc(u.name)} · ${role.label}">${meFace(u)}<i>${esc(role.label.split(" ").map((w) => w[0]).join(""))}</i></a></div>`;
 
   const showSide = role.rail.includes("residents");
   document.body.classList.toggle("no-side", !showSide);
@@ -183,7 +184,7 @@ export function renderShell(residents, here, current, today) {
   document.querySelector(".tabbar").innerHTML = role.tabs.map((k) => k === "add"
     ? (canAdd() ? `<a href="#/add" class="tab-add" aria-label="Add resident"><span class="tab-add-ico">${icon("add", 20)}</span><span>Add</span></a>` : "")
     : `<a href="${href(k)}" aria-label="${tip(k).replace(/^Home/, "Today")}"${active(k) ? ' aria-current="page"' : ""}>${icon(k === "home" ? "board" : ITEMS[k].icon ?? k)}<span>${k === "home" ? "Today" : ITEMS[k].label}</span>${pip(k)}</a>`).join("");
-  document.querySelector(".mtop .me").innerHTML = meFace(u);
+  Object.assign(document.querySelector(".mtop .me"), { innerHTML: meFace(u), href: `#/staff/${encodeURIComponent(u.name)}` });
 }
 
 function drawSide(residents, current, today) {
