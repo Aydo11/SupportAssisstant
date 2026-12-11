@@ -1,4 +1,4 @@
-import { downloadPdf, htmlToBlocks } from "./pdfwrite.js";
+import { downloadPdf, htmlToBlocks, makePdf } from "./pdfwrite.js";
 // Worker audit pages: Audits > Workers (all-workers summary) and one worker (with the PDF pack). Data from workeraudit.js.
 import { user } from "/shell.js";
 
@@ -62,7 +62,7 @@ export async function workerPage({ app, api, fail }, raw) {
   const stat = (label, value, sub = "") => `<div class="card stat"><div class="muted">${label}</div><div class="big">${value}</div>${sub ? `<div class="muted">${sub}</div>` : ""}</div>`;
   const title = `${a.worker} - Worker Audit - ${a.rag ?? "No residents"} - ${a.today}`;
   app.innerHTML = `<div class="wa">
-  <div class="row between no-print"><a href="#/workers">← Workers</a><div class="row"><label class="row">Weeks <select id="wk">${[4, 8, 12].map((k) => `<option${k === a.weeks ? " selected" : ""}>${k}</option>`).join("")}</select></label><button class="btn ghost" id="pdf">Download PDF</button></div></div>
+  <div class="row between no-print"><a href="#/workers">← Workers</a><div class="row"><label class="row">Weeks <select id="wk">${[4, 8, 12].map((k) => `<option${k === a.weeks ? " selected" : ""}>${k}</option>`).join("")}</select></label><button class="btn ghost" id="tochat">Send to chat</button><button class="btn ghost" id="pdf">Download PDF</button></div></div>
   <div class="card banner ${a.rag ?? ""}"><div class="row between"><div><div class="label">Worker audit · ${esc(nice(a.from))} to ${esc(nice(a.today))}</div><h1>${esc(a.worker)}</h1></div>
     <div class="row"><div class="big">${a.avg == null ? "–" : a.avg}<span class="muted">/20 average</span></div>${rag(a.rag, " worst")}</div></div>
     <div>${a.residents.length} resident${a.residents.length === 1 ? "" : "s"} · ${r.total} notes · ${pc(r.onDayPct)} written on the day · ${a.findings.length} findings. Score: the average of the residents' file scores. RAG: the worst resident's RAG. Checked in code, no AI.</div></div>
@@ -91,6 +91,7 @@ export async function workerPage({ app, api, fail }, raw) {
   </div>`;
   app.querySelector("#wk").onchange = (e) => (location.hash = href(a.worker, e.target.value));
   app.querySelector("#pdf").onclick = () => downloadPdf(title, htmlToBlocks(app), "Prototype: fictional data");
+  app.querySelector("#tochat").onclick = async () => (await import("/chat.js")).sendToChat({ kind: "worker", worker: a.worker }, { keyWorker: a.worker, pdf: () => new File([makePdf(htmlToBlocks(app), "Prototype: fictional data")], `${title}.pdf`) });
   const so = app.querySelector("#so");
   if (so) so.onsubmit = async (e) => {
     e.preventDefault();

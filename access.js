@@ -39,7 +39,7 @@ export const ROUTE_ROLES = {
   // Staff chats: open to every role; who is in which chat, and what a shared tenant item shows, is checked in chat.js.
   ...Object.fromEntries(["GET /api/chats", "GET /api/chats/messages", "GET /api/chats/stream", "GET /api/chat-file", "POST /api/chats/create", "POST /api/chats/members",
     "POST /api/chats/leave", "POST /api/chats/send", "POST /api/chats/edit", "POST /api/chats/delete"].map((r) => [r, ALL])),
-  "GET /api/chats/audit": LEADS,
+  "GET /api/chats/audit": LEADS, "POST /api/chats/plan": LEADS, // audit tasks from a chat card: who and which tenant, server.js
   // Record requests from councils and RSLs: admins raise for anyone, managers for their team; workers tick items on their own tenants;
   // a manager or admin marks it submitted (requests.js); only an admin withdraws. Which tenants: canSee.
   "GET /api/requests": READERS, "GET /api/request-file": READERS, "POST /api/requests/raise": LEADS, "POST /api/requests/update": FILE_WRITERS, "POST /api/requests/withdraw": ["admin"],

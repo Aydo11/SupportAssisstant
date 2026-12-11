@@ -1,4 +1,4 @@
-import { downloadPdf, htmlToBlocks } from "./pdfwrite.js";
+import { downloadPdf, htmlToBlocks, makePdf } from "./pdfwrite.js";
 import { workerLabel } from "./staff.js";
 // Support Audit page (whole file, printable). h: helpers from app.js { app, api, load, find, esc, nice, back, busy, fail }.
 const AREAS = { riskAssessed: "Risk assessed", personCentred: "Person-centred", supportDelivered: "Support delivered", outcomeBased: "Outcome-based", honestRecords: "Honest records" };
@@ -114,7 +114,7 @@ export async function audit(id, h) {
   const riskAi = (k) => (ai.riskReview ?? []).find((x) => x.risk.toLowerCase() === k.name.toLowerCase()) ?? {};
 
   app.innerHTML = `<div class="audit">
-  <div class="row between no-print">${back(r)}<div class="row"><button class="btn ghost" id="again">Run again</button><button class="btn" id="pdf">Download PDF</button></div></div>
+  <div class="row between no-print">${back(r)}<div class="row"><button class="btn ghost" id="again">Run again</button><button class="btn ghost" id="tochat">Send to chat</button><button class="btn" id="pdf">Download PDF</button></div></div>
   <div id="form-slot"></div>
   ${a.aiError ? `<div class="alert">The AI review could not run (${esc(a.aiError)}). This report is from the rule checks only; the scores are estimated from the findings.</div>` : ""}
 
@@ -183,4 +183,6 @@ export async function audit(id, h) {
 
   app.querySelector("#again").onclick = () => { app.querySelector("#form-slot").innerHTML = form(a); wireForm(); app.querySelector("#run-form").scrollIntoView({ behavior: "smooth" }); };
   app.querySelector("#pdf").onclick = () => downloadPdf(title, htmlToBlocks(app), "Prototype: fictional data");
+  // In the browser only: the server imports this file for auditReason.
+  app.querySelector("#tochat").onclick = async () => (await import("/chat.js")).sendToChat({ kind: "audit", id: r.id }, { keyWorker: r.worker, pdf: () => new File([makePdf(htmlToBlocks(app), "Prototype: fictional data")], `${title}.pdf`) });
 }

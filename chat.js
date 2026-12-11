@@ -148,3 +148,21 @@ export function summaryFor(chat, msgs, me, readAt = "") {
   return { id: chat.id, kind: chat.kind, name, members: chat.members, createdBy: chat.createdBy, unread: fresh.length, mentions: fresh.filter((m) => m.mentions.includes(me.name)).length,
     last: last ? { by: last.by, at: last.at, text: last.removedAt ? "Message removed" : last.text.slice(0, 80) || (last.attach ? `📎 ${last.attach.name}` : "Shared an item") } : null };
 }
+
+// ---------- Audits in chat ----------
+// An audit card is a shared item like a file (shareFor decides who sees it). A plan card lists real audit tasks (public/todo.js actionOp).
+const SEVS = ["Critical", "High", "Medium"];
+// The tasks ticked in "Make action plan" or "+ Task", checked before any is saved. ownerOk(name): may this person own a task on this tenant?
+export function planTasks(list, ownerOk) {
+  const tasks = (Array.isArray(list) ? list : []).slice(0, 30).map((t) => ({ text: str(t?.text, 300), owner: str(t?.owner, 80), due: str(t?.due, 10),
+    severity: SEVS.includes(t?.severity) ? t.severity : "", ref: str(t?.ref, 200), noteId: str(t?.noteId, 80), message: str(t?.message, 600) }));
+  if (!tasks.length) fail("Tick at least one task.");
+  for (const t of tasks) {
+    if (!t.text) fail("Every task needs words to say what to do.");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(t.due)) fail(`Give "${t.text.slice(0, 40)}" a due date.`);
+    if (!ownerOk(t.owner)) fail(`${t.owner || "Nobody"} cannot open this tenant's file, so cannot own "${t.text.slice(0, 40)}". Pick someone who can.`);
+  }
+  return tasks;
+}
+// The worst findings first, one line per title.
+export const topFindings = (findings, n = 3) => [...new Map([...findings].sort((a, b) => SEVS.indexOf(a.severity) - SEVS.indexOf(b.severity)).map((f) => [f.title, { severity: f.severity, title: f.title }])).values()].slice(0, n);
