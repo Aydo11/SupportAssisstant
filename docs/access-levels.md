@@ -27,6 +27,8 @@ cancelled, and it is logged. *Other option:* workers see every file in their tea
 | What | Support worker | Team manager | Internal auditor | Managing agent | RSL | Admin |
 |---|---|---|---|---|---|---|
 | Residents list | ✅ own + picked up | ✅ team | ✅ all | 👁 their properties: name, room, key worker, dates, scores | ❌ | ✅ all |
+| Saved views on the Residents page (their own) | ✅ | ✅ | ✅ | ✅ | ❌ | ✅ |
+| Bulk actions on ticked tenants (change key worker, archive, records request, audits, CSV, PDF) | ❌ | ✅ team only; new key worker must be in their team | ✅ all | ❌ | ❌ | ✅ all |
 | A resident's file (plan, risks, forms, sessions) | ✅ | ✅ | ✅ | ❌ (**CHOICE**, see below) | ❌ | ✅ (logged) |
 | Notes and their text | ✅ write and read | ✅ write and read | ✅ write and read | ❌ dates and Green/Amber/Red only, no text | ❌ | ✅ (logged) |
 | Session drafts (autosaved typing before the note is signed) | ✅ own + picked up | ✅ team | ✅ | ❌ | ❌ | ✅ |

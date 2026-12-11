@@ -35,6 +35,7 @@ import { migrate, occupancy, checkRoom, propertyFrom, archive, unarchive, roomOf
 import { raiseRequest, requestEvent, requestsFor, requestList } from "./public/requests.js";
 import { weekReport, mondayOf, lastWeek } from "./weekly.js";
 import { checkReview, saveReview, signOffReview, lateEntry, afterReview } from "./public/review.js";
+import { rowOf, listOf as caseList, choicesOf, readyViews, viewOp, bulkRun, BULK } from "./caseload.js";
 import { rollup, factsOf, tenantRow, flatOf, listOf, monthsOf, tenantSummary, checkSettings, requestFrom, replyFrom, requestState, DEFAULTS, NO_AGENT, REQUEST_KINDS } from "./governance.js";
 
 const ROOT = fileURLToPath(new URL(".", import.meta.url));
@@ -47,7 +48,8 @@ const residents = [...JSON.parse(readFileSync(join(ROOT, "data/residents.json"),
 // shortcut: JSON file store, single process; swap for a real database before any real data.
 const store = existsSync(STORE) ? JSON.parse(readFileSync(STORE, "utf8")) : {};
 let gov = null; // the RSL roll-up, cached until something is saved (see govNow)
-const save = () => { gov = null; writeFileSync(STORE, JSON.stringify(store, null, 2)); };
+let caseCache = null; // the Residents list rows (caseRows), rebuilt after any save
+const save = () => { gov = caseCache = null; writeFileSync(STORE, JSON.stringify(store, null, 2)); };
 // Staff layers and key-worker changes: the latest assignment wins, so every screen sees the current key worker.
 store._staff ??= seedStaff(residents);
 store._staffLog ??= [];
@@ -101,7 +103,7 @@ const state = (id) => (store[id] ??= { roadmap: null, prep: null, draft: null, n
 // Properties live apart from residents (kept out of git). Residents link to one by id; the first start migrates their property names.
 const PROPS = join(DATA, "properties.json");
 const db = existsSync(PROPS) ? JSON.parse(readFileSync(PROPS, "utf8")) : { properties: [], links: {} };
-const saveProps = () => { gov = null; writeFileSync(PROPS, JSON.stringify(db, null, 2)); };
+const saveProps = () => { gov = caseCache = null; writeFileSync(PROPS, JSON.stringify(db, null, 2)); };
 const propOf = (r) => db.properties.find((p) => p.id === r.propertyId);
 const relink = (r) => { r.propertyId = db.links[r.id]; r.roomName = roomOf(r); const p = propOf(r); if (p) Object.assign(r, { property: p.name, room: `${r.roomName}, ${p.name}`, formSet: p.formSet ?? "" }); };
 if (migrate(db, residents) | (MOCK && seedAgents(db.properties))) saveProps();
@@ -316,6 +318,15 @@ const weekOf = (me, q) => {
   const list = mine.filter((r) => !worker || r.worker === worker).map((r) => ({ ...r, notes: allNotes(r), proofs: allProofs(r), flags: state(r.id).flags ?? [], requests: reqsOf(r.id) }));
   return { ...weekReport(list, from, today, figuresOnly), today, worker, workers, figuresOnly, tenants: list.length };
 };
+// One row per tenant for the Residents list (caseload.js), sorted by name. Built once, then reused until something is saved.
+const caseRows = () => {
+  const today = todayIso();
+  if (caseCache?.today === today) return caseCache.rows;
+  const rows = residents.map((r) => { const s = state(r.id); return rowOf({ ...r, ...s, risks: withPlans(r.risks, s.riskPlans), notes: allNotes(r), proofs: [...r.proofs, ...(s.proofs ?? [])], requests: reqsOf(r.id) }, propOf(r), today); });
+  caseCache = { today, rows: rows.sort((a, b) => a.name.localeCompare(b.name)) };
+  return caseCache.rows;
+};
+const caseCtx = (p) => ({ today: todayIso(), team: p.team ? teamUnder(store._staff, p.team).add(p.team) : null });
 const forReview = (r) => { const s = state(r.id); return { ...r, notes: allNotes(r), proofs: allProofs(r), reviews: s.reviews ?? [], assessments: s.assessments ?? r.assessments ?? [], baseline: s.baseline ?? r.baseline }; };
 const weeksOf = (url) => Number(url.searchParams.get("weeks")) || 8;
 const dailyTick = () => { if (tick((store.dayAudits ??= []), people(), new Date(), CLOSE).length) save(); };
@@ -1001,6 +1012,36 @@ BARRIERS: ${line(b.barriers) || "[NOT GIVEN]"}` : "";
   },
   "POST /api/review/signoff": (r, b, _, me) => { const rec = signOffReview(state(r.id).reviews?.find((x) => x.q === Number(b.q)), { by: me.name, at: new Date().toISOString() }); save(); return rec; },
   "POST /api/review/late": (r, b, _, me) => { const rec = lateEntry(state(r.id).reviews?.find((x) => x.q === Number(b.q)), b, { by: me.name, at: new Date().toISOString() }); save(); return rec; },
+  // The Residents list, one page at a time, only the tenants this person may see (caseload.js). Filters: see matches().
+  "GET /api/caseload": (_, __, url, me) => {
+    const p = Object.fromEntries(url.searchParams), mine = caseRows().filter((x) => me.see(x));
+    const teams = me.role === "agent" ? [] : store._staff.filter((s) => s.role === "manager" && (me.role !== "manager" || me.see({ worker: s.name }))).map((s) => s.name).sort();
+    return { ...caseList(mine, p, caseCtx(p)), choices: choicesOf(mine.filter((x) => !x.archived)), teams, archived: mine.filter((x) => x.archived).length };
+  },
+  // Saved views (filters with a name), each person's own, plus the ready-made ones.
+  "GET /api/views": (_, __, ___, me) => ({ ready: readyViews(me), mine: store._views?.[me.name] ?? [] }),
+  "POST /api/views": (_, b, __, me) => { const list = viewOp(store._views?.[me.name] ?? [], b); (store._views ??= {})[me.name] = list; save(); return list; },
+  // Bulk change on ticked tenants (ids) or on everything a filter matches (match: the query string). dry: say what would change, change nothing.
+  // Each tenant goes through the same checks as one at a time; any that cannot change are listed with the reason. Logged in _bulkLog.
+  "POST /api/bulk": (_, b, __, me) => {
+    if (!BULK[b.op]) bad("Pick what to do.");
+    const byId = new Map(residents.map((r) => [r.id, r])), match = b.match != null && Object.fromEntries(new URLSearchParams(String(b.match)));
+    const ids = match ? caseList(caseRows().filter((x) => me.see(x)), { ...match, all: 1 }, caseCtx(match)).rows.map((x) => x.id) : Array.isArray(b.ids) ? [...new Set(b.ids.map(String))] : [];
+    if (!ids.length) bad(match ? "Nothing you can see matches these filters." : "Tick at least one tenant.");
+    if (ids.length > 2000) bad("That is more than 2,000 tenants. Narrow the filters first.");
+    const dry = !!b.dry, today = todayIso(), reason = String(b.reason ?? "").trim().slice(0, 200);
+    if (b.op === "reassign" && !reason) bad("Say why the key worker is changing. It goes in each tenant's history.");
+    const each = b.op === "reassign"
+      ? (r) => { if (isArchived(r)) bad("Moved out: the file is read-only."); const s = state(r.id), e = assignOp(store._staff, dry ? [] : (s.keyWorkers ??= []), { worker: b.worker, reason }, me, r.worker); return { from: e.from, to: e.worker }; }
+      : (r) => { const s = state(r.id); archive(dry ? { ...s } : s, r, { ...b, by: me.name, role: me.role }, today); return { to: "Archived" }; };
+    const out = bulkRun(ids.map((id) => byId.get(id)).filter(Boolean), (r) => me.see(r), each);
+    if (!dry && out.changed.length) {
+      if (b.op === "reassign") setWorkers();
+      (store._bulkLog ??= []).push({ op: b.op, by: me.name, role: me.role, at: new Date().toISOString(), worker: String(b.worker ?? ""), reason, archiveReason: b.op === "archive" ? b.reason : "", note: String(b.note ?? "").slice(0, 200), changed: out.changed.map((x) => x.id), skipped: out.skipped.length });
+      save();
+    }
+    return { dry, ...out };
+  },
   "GET /api/dashboard": (_, __, ___, me) => {
     const rows = current().filter((r) => me.see(r)).map((r) => ({ r, s: state(r.id) }));
     const notes = rows.flatMap(({ r }) => shapeFor(me, { notes: allNotes(r) }).notes.map((n) => ({ ...n, resident: r.name, id: r.id }))).sort((a, b) => a.date.localeCompare(b.date));
@@ -1331,7 +1372,7 @@ createServer(async (req, res) => {
       if (pickUp && store[resident.id]?.session && store[resident.id].session.worker !== me.name) return send(409, { error: `${store[resident.id].session.worker} already has a session open with ${resident.name}.` });
       if (resident && !pickUp && !me.see(resident)) return send(403, { error: NOT_YOURS });
       if (resident) opened(resident, `Used ${url.pathname.replace("/api/", "")}`);
-      if (req.method === "POST" && !resident && !["/api/residents", "/api/properties", "/api/intake/read", "/api/sort", "/api/intake/save", "/api/day/run", "/api/worker/signoff", "/api/staff-photo", "/api/staff", "/api/settings", "/api/login", "/api/logout", "/api/password", "/api/account", "/api/rsl/settings", "/api/form-sets", "/api/rsl/request", "/api/rsl/reply", "/api/mytodos", "/api/requests/raise", "/api/requests/withdraw", "/api/weekly/summary"].includes(url.pathname) && !NO_RESIDENT.has(url.pathname) && !url.pathname.startsWith("/api/chats/")) return send(404, { error: "Unknown resident" });
+      if (req.method === "POST" && !resident && !["/api/residents", "/api/properties", "/api/intake/read", "/api/sort", "/api/intake/save", "/api/day/run", "/api/worker/signoff", "/api/staff-photo", "/api/staff", "/api/settings", "/api/login", "/api/logout", "/api/password", "/api/account", "/api/rsl/settings", "/api/form-sets", "/api/rsl/request", "/api/rsl/reply", "/api/mytodos", "/api/requests/raise", "/api/requests/withdraw", "/api/views", "/api/bulk", "/api/weekly/summary"].includes(url.pathname) && !NO_RESIDENT.has(url.pathname) && !url.pathname.startsWith("/api/chats/")) return send(404, { error: "Unknown resident" });
       if (req.method === "POST" && resident && isArchived(resident) && !OPEN_WHEN_ARCHIVED.has(url.pathname)) return send(409, { error: `${resident.name} moved out on ${new Date(store[resident.id].archived.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}. Their file is read-only.` });
       return send(200, await handler(resident, body, url, me, res));
     }

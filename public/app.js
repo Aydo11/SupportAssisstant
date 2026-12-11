@@ -31,7 +31,8 @@ import { reviewPage } from "/reviewview.js";
 import { reviewQuarters } from "/review.js";
 import { highlight } from "/aiui.js";
 import { loginPage, passwordPage, signOut } from "/login.js";
-import { facts, pick, split, FILTERS, SORTS } from "/directory.js";
+import { split } from "/directory.js";
+import { residentsList } from "/residentsview.js";
 import { stayLine, stayLength, plans } from "/stay.js";
 import { intakePage } from "/intake.js";
 import { formLabel, codeFor, typeName, typeOf, useFormSets, formSets, READ_TYPES } from "/formtypes.js";
@@ -128,7 +129,6 @@ const chips = (r) => {
     ${r.audit ? rag(r.audit.rag, ` audit ${r.audit.total}/20`) : ""}</div>`;
 };
 
-const byProperty = (list) => Object.entries(list.reduce((g, r) => ((g[r.property || "No property"] ??= []).push(r), g), {})).sort(([a], [b]) => a.localeCompare(b));
 const addBtn = () => (canAdd() ? `<a class="btn" href="#/add">${icon("add", 20)} Add resident</a>` : "");
 const groupHead = (name, n) => `<div class="group-head"><h2>${esc(name)}</h2><span class="count">${n}</span></div>`;
 
@@ -176,114 +176,16 @@ async function addResident(query = "") {
   };
 }
 
-// ---------- Residents: search, filter chips, sort, grouped by property. Built for 300 on a phone ----------
+// ---------- Residents: the server-paged list for 1,000+ tenants (residentsview.js) ----------
 const short = (d) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
-const RAG_WORD = { RED: "Red", AMBER: "Amber", GREEN: "Green" };
-const when = (d) => (d === null ? "Never seen" : d === 0 ? "Seen today" : d === 1 ? "Yesterday" : `${d} days ago`);
-const closedProps = new Set(JSON.parse(localStorage.getItem("dirClosed") || "[]"));
-const resRow = (f) => {
-  const { r, since, next } = f;
-  return `<a class="res" href="#/residents/${r.id}">${avatar(r, "sm").replace(/ alt="[^"]*"/, ' alt=""').replace("<span class", '<span aria-hidden="true" class')}
-    <span class="res-main"><b class="res-name">${esc(r.name)}</b><span class="muted">${esc(r.room.split(",")[0])} · ${esc(workerLabel(r))}</span>${reqMark(r) ? `<span>${reqMark(r)}</span>` : ""}</span>
-    <span class="res-when${contactLate(r, since) ? " bad" : ""}"><span class="sr">Last contact: </span>${when(since)}</span>
-    <span class="res-rag">${r.audit ? `<span class="pill ${r.audit.rag}" title="Audit ${r.audit.total} out of 20">${RAG_WORD[r.audit.rag]} ${r.audit.total}/20</span>` : `<span class="pill soft">Not audited</span>`}</span>
-    <span class="res-next${next.warn ? " warn-text" : ""}"><span class="sr">Next: </span>${esc(next.text)}${next.due ? ` · ${esc(short(next.due))}` : ""}</span></a>`;
-};
-const COLS = `<div class="res res-cols" aria-hidden="true"><span></span><span>Resident</span><span>Last contact</span><span>Audit</span><span>Next</span></div>`;
-
 const archRow = (r) => `<a class="res res-arch" href="#/residents/${r.id}"><span class="avatar sm" aria-hidden="true">${esc(initials(r.name).slice(0, 2))}</span>
     <span class="res-main"><b class="res-name">${esc(r.name)}</b><span class="muted">${esc(r.room.split(",")[0])} · ${esc(workerLabel(r))}</span></span>
     <span class="res-when">Moved out ${esc(short(r.archived.date))}</span><span class="res-rag"><span class="pill soft">Archived</span></span>
     <span class="res-next">${esc(REASONS[r.archived.reason] ?? "")}${r.archived.note ? `: ${esc(r.archived.note)}` : ""}</span></a>`;
 
 async function residentsPage(legacyProp, query = "") {
-  await Promise.all([load(), loadProps()]);
-  const p = new URLSearchParams(query);
-  const view = { select: isManager() && p.has("select"), picked: new Set(), q: p.get("q") ?? "", filter: FILTERS[p.get("filter")] || p.get("filter") === "archived" ? p.get("filter") : "all", prop: p.get("prop") ?? (legacyProp ? decodeURIComponent(legacyProp) : ""), sort: SORTS[p.get("sort")] ? p.get("sort") : "name", flat: p.get("group") === "off" };
-  const today = isoToday(), me = user().name, all = residents.map((r) => facts(r, today));
-  const gone = archived.map((r) => facts(r, r.archived.date)), byName = Object.fromEntries(properties.map((x) => [x.name, x]));
-  const props = [...new Set([...properties.map((x) => x.name), ...residents.map((r) => r.property)].filter(Boolean))].sort();
-  app.innerHTML = `<div class="dir-head"><div><h1>Residents</h1><div class="muted">${plural(residents.length, "resident")} · ${props.length} ${props.length === 1 ? "property" : "properties"}${archived.length ? ` · ${archived.length} archived` : ""}</div></div>${canAdd() ? `<div class="actions">${isManager() ? `<button type="button" class="btn ghost" id="rq-start">Records request</button>` : ""}${canEditProps() ? btn("#/property/new", "Add property", true) : ""}${addBtn()}</div>` : ""}</div>
-  <div class="card dir-tools">
-    <div class="dir-search">${icon("search", 18)}<label class="sr" for="q">Search residents</label><input id="q" type="search" placeholder="Search name, room, key worker or property" value="${esc(view.q)}" autocomplete="off" enterkeyhint="search"></div>
-    <div class="dir-line"><span class="dir-label" id="l-show">Show</span><div class="chip-row" role="group" aria-labelledby="l-show" id="filters"></div></div>
-    ${props.length > 1 && props.length <= 6 ? `<div class="dir-line"><span class="dir-label" id="l-prop">Property</span><div class="chip-row" role="group" aria-labelledby="l-prop" id="props"></div></div>` : ""}
-    <div class="dir-opts">${props.length > 6 ? `<div class="dir-opt"><label class="dir-label" for="prop">Property</label><select id="prop"></select></div>` : ""}
-      <div class="dir-opt"><label class="dir-label" for="sort">Sort by</label><select id="sort">${Object.entries(SORTS).map(([k, l]) => `<option value="${k}"${k === view.sort ? " selected" : ""}>${l}</option>`).join("")}</select></div>
-      <label class="dir-toggle"><input type="checkbox" id="grp"${view.flat ? "" : " checked"}> Group by property</label></div>
-  </div>
-  <div class="dir-status"><span class="muted" id="showing" role="status"></span><button class="link-btn" id="clear" hidden>Clear filters</button></div>
-  <div id="list" class="stack dir-list"></div>
-  ${isManager() ? `<div class="rq-bar card" id="rq-bar" hidden><span id="rq-n" role="status"></span><button type="button" class="btn ghost" id="rq-sel">Cancel</button><button type="button" class="btn" id="rq-go" hidden>Raise request</button></div>` : ""}`;
-  const $ = (s) => app.querySelector(s);
-  let first = true;
-  const sync = () => {
-    const q = new URLSearchParams();
-    if (view.q.trim()) q.set("q", view.q.trim());
-    if (view.filter !== "all") q.set("filter", view.filter);
-    if (view.prop) q.set("prop", view.prop);
-    if (view.sort !== "name") q.set("sort", view.sort);
-    if (view.flat) q.set("group", "off");
-    if (view.select) q.set("select", "1");
-    history.replaceState(null, "", `#/residents${q.size ? `?${q}` : ""}`); // no hashchange: the page stays as it is
-  };
-  const chip = (attr, val, label, n, on) => `<button type="button" class="fchip" ${attr}="${esc(val)}" aria-pressed="${on}">${esc(label)} <span class="chip-n">${n}</span></button>`;
-  const draw = () => {
-    const old = view.filter === "archived", cur = pick(all, old ? { ...view, filter: "all" } : view, me), past = pick(gone, { ...view, filter: "all" }, me);
-    const { list, props: pc } = old ? past : cur, counts = cur.counts, pool = old ? archived : residents;
-    $("#filters").innerHTML = Object.entries(FILTERS).map(([k, l]) => chip("data-f", k, l, counts[k], view.filter === k)).join("") + chip("data-f", "archived", "Archived", past.list.length, old);
-    const inAll = Object.values(pc).reduce((a, b) => a + b, 0);
-    if ($("#props")) $("#props").innerHTML = chip("data-p", "", "All", inAll, !view.prop) + props.map((x) => chip("data-p", x, x, pc[x] ?? 0, view.prop === x)).join("");
-    if ($("#prop")) $("#prop").innerHTML = `<option value="">All properties (${inAll})</option>` + props.map((x) => `<option value="${esc(x)}"${view.prop === x ? " selected" : ""}>${esc(x)} (${pc[x] ?? 0})</option>`).join("");
-    $("#showing").textContent = `${list.length === pool.length ? `Showing all ${pool.length}` : `Showing ${list.length} of ${pool.length}`}${old ? " archived" : ""}`;
-    $("#clear").hidden = !(view.q.trim() || view.filter !== "all" || view.prop);
-    // Choosing tenants for a records request: each row becomes a tick box.
-    const pickRow = (f) => resRow(f).replace(/^<a class="res" href="[^"]*">/, `<label class="res rq-pick"><input type="checkbox" data-pick="${esc(f.r.id)}"${view.picked.has(f.r.id) ? " checked" : ""} aria-label="Choose ${esc(f.r.name)}">`).replace(/<\/a>$/, "</label>");
-    const row = old ? (f) => archRow(f.r) : view.select ? pickRow : resRow, q = view.q.trim().toLowerCase();
-    const groups = view.flat || view.prop ? [[view.prop, list]] : byProperty(list.map((f) => ({ ...f, property: f.r.property })));
-    // With nothing filtered, empty properties still show, so their free rooms are visible.
-    if (!view.flat && !view.prop && !q && view.filter === "all") for (const x of properties) if (!groups.some(([g]) => g === x.name)) groups.push([x.name, []]);
-    groups.sort(([a], [b]) => a.localeCompare(b));
-    const propLine = (g) => view.select && !old ? `<div class="dir-prop"><button type="button" class="link-btn" data-all="${esc(g)}">Select all shown in ${esc(g || "this list")}</button></div>`
-      : byName[g] ? `<div class="dir-prop"><span class="muted">${esc(freeText(byName[g]))}</span><a href="#/property/${esc(byName[g].id)}">Property details</a></div>` : "";
-    const pastIn = (g) => (old ? [] : gone.filter((f) => f.r.property === g && (!q || f.text.includes(q))));
-    const archBox = (g) => { const a = pastIn(g); return a.length ? `<details class="dir-arch"><summary>Archived (${a.length})</summary>${a.map((f) => archRow(f.r)).join("")}</details>` : ""; };
-    $("#list").innerHTML = groups.length && (list.length || !old)
-      ? groups.map(([g, fs]) => (view.flat || view.prop
-        ? `<section class="card dir-group">${view.prop ? propLine(g) : ""}${fs.length ? COLS + fs.map(row).join("") : `<div class="muted">No residents match.</div>`}${view.prop ? archBox(g) : ""}</section>`
-        : `<details class="card dir-group" data-g="${esc(g)}"${closedProps.has(g) && !q ? "" : " open"}><summary><span class="dir-chev" aria-hidden="true"></span><h2>${esc(g)}</h2><span class="count">${fs.length}</span>${byName[g] && !old ? `<span class="dir-occ">${occ(byName[g])}</span>` : ""}</summary>${old ? "" : propLine(g)}${fs.length ? COLS + fs.map(row).join("") : `<div class="muted dir-none">No current residents.</div>`}${archBox(g)}</details>`)).join("")
-      : empty(old ? "No archived tenants match." : "No residents match.", `<button class="btn ghost" id="clear2">Clear filters</button>`);
-    app.querySelectorAll("details.dir-group").forEach((d) => (d.ontoggle = () => { d.open ? closedProps.delete(d.dataset.g) : closedProps.add(d.dataset.g); localStorage.setItem("dirClosed", JSON.stringify([...closedProps])); }));
-    if (first) stagger(app.querySelectorAll(".dir-list > * > .res:not(.res-cols)"));
-    first = false;
-    if ($("#rq-bar")) {
-      $("#rq-bar").hidden = !view.select;
-      $("#rq-n").textContent = `${view.picked.size} chosen for a records request. Tick the tenants they asked about.`;
-      $("#rq-go").hidden = !view.picked.size;
-      app.querySelectorAll("[data-pick]").forEach((x) => (x.onchange = () => { x.checked ? view.picked.add(x.dataset.pick) : view.picked.delete(x.dataset.pick); draw(); }));
-      app.querySelectorAll("[data-all]").forEach((b) => (b.onclick = () => { b.closest(".dir-group").querySelectorAll("[data-pick]").forEach((x) => view.picked.add(x.dataset.pick)); draw(); }));
-    }
-    sync();
-  };
-  if ($("#rq-bar")) {
-    $("#rq-sel").onclick = $("#rq-start").onclick = () => { view.select = !view.select; view.picked.clear(); draw(); };
-    $("#rq-go").onclick = () => raiseDialog([...view.picked], residents, { api, toast, fail }, () => (location.hash = "#/requests"));
-  }
-  const clear = () => { Object.assign(view, { q: "", filter: "all", prop: "" }); $("#q").value = ""; draw(); };
-  $("#q").oninput = (e) => { view.q = e.target.value; draw(); };
-  $("#sort").onchange = (e) => { view.sort = e.target.value; draw(); };
-  if ($("#prop")) $("#prop").onchange = (e) => { view.prop = e.target.value; draw(); };
-  $("#grp").onchange = (e) => { view.flat = !e.target.checked; draw(); };
-  $("#clear").onclick = clear;
-  app.querySelector(".dir-tools").onclick = (e) => {
-    const b = e.target.closest(".fchip");
-    if (!b) return;
-    if (b.dataset.f) view.filter = b.dataset.f === view.filter ? "all" : b.dataset.f;
-    else view.prop = b.dataset.p === view.prop ? "" : b.dataset.p;
-    draw();
-  };
-  $("#list").onclick = (e) => { if (e.target.id === "clear2") clear(); };
-  draw();
+  if (legacyProp) return location.replace(`#/residents?prop=${legacyProp}`); // old #/residents/property/<name> style links
+  await residentsList({ app, api, user, toast, fail, icon, actionsHtml: canAdd() ? `<div class="actions">${canEditProps() ? btn("#/property/new", "Add property", true) : ""}${addBtn()}</div>` : "" });
 }
 
 // ---------- Property: rooms, who is in them, archived tenants; add and edit ----------
