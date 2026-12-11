@@ -3,6 +3,7 @@
 // Record items (actions, tasks, steps) are only listed here and link to where they are done; they are never changed here.
 import { actionState, carried } from "./todo.js";
 import { sessions, nextSessionDate, prefTimes, calendarFlags, addDays } from "./timeline.js";
+import { reviewsDue } from "./review.js";
 
 // Each kind has a word as well as a colour, so colour is never the only clue.
 export const KINDS = {
@@ -43,7 +44,9 @@ export function todoItems(residents, me, today, personal = []) {
     // Record requests: the key worker, whoever it is assigned to, and their managers, until it is submitted.
     for (const q of r.requests ?? []) if (q.open && (lead || r.worker === me.name || q.assigned === me.name))
       add(r, "request", `Records requested by ${q.from === "Other" ? q.fromName : q.from}${q.ref ? ` (ref ${q.ref})` : ""}: ${q.ready} of ${q.wants.length} ready`, q.due, file(r, "requests"));
-    if (r.worker === me.name) for (const [d, label] of calendarFlags(r)) if (/review/.test(label) && d >= addDays(today, -7) && d <= addDays(today, 14)) add(r, /^12-/.test(label) ? "plan" : "review", label, d, file(r));
+    // Quarterly reviews: from 14 days before they are due until signed (overdue ones stay). The worker, and their managers for the team.
+    if (r.worker === me.name || lead) for (const q of reviewsDue(r, today)) add(r, "review", `Quarter ${q.q} review${r.worker === me.name ? "" : ` (${r.worker})`}`, q.due, `#/review/${r.id}/${q.q}`);
+    if (lead) for (const v of (r.reviews ?? []).filter((v) => !v.managerSignedAt)) add(r, "signoff", `Quarter ${v.q} review signed by ${v.signedBy}`, "", `#/review/${r.id}/${v.q}`);
   }
   for (const t of personal) if (!t.done) out.push({ kind: "mine", text: t.text, due: t.due || "", id: t.id, resident: "", href: "" });
   // Overdue first (longest late first), then today, then soonest; undated last. Same day: the more serious kind first.

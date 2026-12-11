@@ -25,6 +25,9 @@ import { plannerSlots, wirePlanner } from "/plannerview.js";
 import { governancePage, rslRequestsCard } from "/rslview.js";
 import { askResident } from "/search.js";
 import { digestPage, aiLogPage, accessLogPage } from "/digest.js";
+import { weeklyPage } from "/weekly.js";
+import { reviewPage } from "/reviewview.js";
+import { reviewQuarters } from "/review.js";
 import { highlight } from "/aiui.js";
 import { loginPage, passwordPage, signOut } from "/login.js";
 import { facts, pick, split, FILTERS, SORTS } from "/directory.js";
@@ -335,11 +338,11 @@ const stepChips = (r, from) => [{ label: `Next session (${dayWords(nextFor(r, fr
 const dayChips = () => [{ label: "Today", value: isoToday() }, { label: "Yesterday", value: addDays(isoToday(), -1) }];
 const batt = (score) => { const b = battery(score); return `<span class="batt b${b}" role="img" aria-label="Battery ${b} of 5">${[1, 2, 3, 4, 5].map((i) => `<i${i <= b ? ' class="on"' : ""}></i>`).join("")}</span>`; };
 function flags(r) {
-  const out = [], since = sinceContact(r, isoToday()), q = quarters(r.moveIn, isoToday()).at(-1), toReview = Math.ceil((Date.parse(q.end) - Date.now()) / 864e5);
+  const out = [], since = sinceContact(r, isoToday());
   if (since === null) out.push("No contact recorded yet.");
   else if (contactLate(r, since)) out.push(`No contact recorded for ${since} days (expected every ${contactEvery(r)}).`);
   for (const k of r.risks.filter((k) => k.score >= 5 && !k.plan)) out.push(`${k.name} is scored ${k.score} with no risk management plan.`);
-  if (toReview <= 14) out.push(`Quarter ${q.q} review due ${nice(q.end)}: review the forms with ${first(r)} and upload the new ${lc(formLabel("risk", r.formSet))} and ${lc(formLabel("plan", r.formSet))}.`);
+  for (const x of reviewQuarters(r, isoToday()).filter((x) => x.status === "due" || x.status === "overdue")) out.push(`Quarter ${x.q} review ${x.status === "overdue" ? "overdue" : "due"} ${nice(x.due)}: do it with ${first(r)} on the review screen (open Q${x.q} under Quarters).`);
   return out;
 }
 const flagCard = (r) => { const f = r.archived ? [] : flags(r); return f.length ? `<div class="card warn"><div class="label">Flags</div>${f.map((x) => `<div>• ${esc(x)}</div>`).join("")}</div>` : ""; };
@@ -353,9 +356,10 @@ function progress(r) {
       const was = start.find((s) => s.name === k.name), diff = was ? battery(k.score) - battery(was.score) : null;
       return `<tr><td>${esc(k.name)} <span class="muted">${k.score}/10</span></td><td>${was ? batt(was.score) : "–"}</td><td>${batt(k.score)}</td><td>${diff == null ? "New" : diff > 0 ? `<b class="good">Up ${diff}</b>` : diff < 0 ? `<b class="bad">Down ${-diff}</b>` : "No change"}</td></tr>`;
     }).join("")}</table></div>
-  <div class="card"><h2>Quarters</h2><div class="quarters">${quarters(r.moveIn, today).map((q) => {
+  <div class="card"><h2>Quarters</h2><div class="muted">A review every 3 months from move-in. Open one to see it, or to do it once it is due.</div><div class="quarters">${reviewQuarters(r, today).map((q) => {
       const c = contactCounts(r, q.start, q.end), now = q.end >= today;
-      return `<div class="quarter${now ? " now" : ""}"><b>Q${q.q}${now ? " · now" : ""}</b><div class="muted">${esc(nice(q.start))} to ${esc(nice(q.end))}</div><div>${plural(c.meet, "meeting")} · ${plural(c.calls, "call")}${c.missed ? ` · ${c.missed} missed` : ""}</div><div class="muted">Review ${esc(nice(q.end))}</div></div>`;
+      const st = { "signed off": `<span class="good">Review signed off</span>`, "waiting for sign-off": "Review signed, waiting for sign-off", overdue: `<b class="bad">Review overdue</b>`, due: "<b>Review due</b>", "not yet": "" }[q.status];
+      return `<a class="quarter${now ? " now" : ""}" href="#/review/${esc(r.id)}/${q.q}"><b>Q${q.q}${now ? " · now" : ""}</b><div class="muted">${esc(nice(q.start))} to ${esc(nice(q.end))}</div><div>${plural(c.meet, "meeting")} · ${plural(c.calls, "call")}${c.missed ? ` · ${c.missed} missed` : ""}</div><div class="muted">Review due ${esc(nice(q.due))}</div>${st ? `<div>${st}</div>` : ""}</a>`;
     }).join("")}</div></div>
   <div class="card"><h2>Goals</h2>${goals.length ? `<ol class="stops">${goals.map((g) => { const k = r.risks.find((x) => x.name === g.risk); return `<li><div>${esc(g.text)}</div><div class="muted">${k ? `${esc(k.name)} ${batt(k.score)}` : esc(g.risk)}</div></li>`; }).join("")}</ol>` : `<div class="muted">Upload the ${esc(lc(formLabel("plan", r.formSet)))} in the Files tab to add goals.</div>`}</div>`;
 }
@@ -377,7 +381,7 @@ function formsPanel(r) {
     <div class="alert">Fictional residents only until the DPIA is signed off: uploaded forms are sent to the AI provider.</div>
     <label for="f-forms">Forms (up to 6)</label><input type="file" id="f-forms" multiple accept="application/pdf,image/png,image/jpeg">
     <button class="btn" id="read">Upload and read</button></div>
-  <div class="card"><h2>History</h2>${(r.assessments ?? []).length ? `<table class="tbl"><tr><th>Date</th><th>Forms</th><th>Risks</th><th>Goals</th><th>Problems</th></tr>${[...r.assessments].reverse().map((a) => `<tr><td>${esc(nice(a.date))}</td><td>${a.files.map((f) => esc(f.code || typeName(typeOf(f.kind) ?? "proof"))).join(", ")}</td><td>${a.risks.length}</td><td>${a.goals.length}</td><td>${a.problems}</td></tr>`).join("")}</table>` : `<div class="muted">No forms uploaded yet. The risks on file came from the move-in details.</div>`}</div>`;
+  <div class="card"><h2>History</h2>${(r.assessments ?? []).length ? `<table class="tbl"><tr><th>Date</th><th>Forms</th><th>Risks</th><th>Goals</th><th>Problems</th></tr>${[...r.assessments].reverse().map((a) => `<tr><td>${esc(nice(a.date))}</td><td>${a.review ? `Quarter ${a.review} review` : a.files.map((f) => esc(f.code || typeName(typeOf(f.kind) ?? "proof"))).join(", ")}</td><td>${a.risks.length}</td><td>${a.goals.length}</td><td>${a.problems}</td></tr>`).join("")}</table>` : `<div class="muted">No forms uploaded yet. The risks on file came from the move-in details.</div>`}</div>`;
 }
 function formsWire(r) {
   const go = async (body) => { try { await api("/api/forms/confirm", { id: r.id, ...body }); if (!body.discard) toast("Saved"); person(r.id, body.discard ? "files" : "sessions"); } catch (e) { fail(e); } };
@@ -591,6 +595,10 @@ function renderPanel(r) {
 }
 
 // Risks scored 5+ with no session for 2+ weeks, shown over the journey map.
+// Quarterly reviews so far, one chip each (word and colour): open one to read it, or to do it once it is due.
+const REVIEW_TONE = { "signed off": ["GREEN", "signed off"], "waiting for sign-off": ["AMBER", "waiting for sign-off"], overdue: ["RED", "overdue"], due: ["violet", "due"], "not yet": ["soft", "not due yet"] };
+const reviewsCard = (r) => `<div class="card"><div class="row between wrap"><h2>Quarterly reviews</h2><span class="muted">Every 3 months from move-in (${esc(formLabel("review", r.formSet))})</span></div>
+  <div class="chips">${reviewQuarters(r, dayFor(r)).map((q) => `<a class="pill ${REVIEW_TONE[q.status][0]}" href="#/review/${esc(r.id)}/${q.q}">Q${q.q} · ${REVIEW_TONE[q.status][1]} · ${esc(nice(q.due))}</a>`).join("")}</div></div>`;
 const staleCard = (r) => { const a = alerts(r, isoToday()).filter((x) => x.kind === "Risk not worked on"); return a.length ? `<div class="card warn"><div class="label">Not worked on for 2+ weeks</div>${a.map((x) => `<div>• ${esc(x.text)}</div>`).join("")}</div>` : ""; };
 function archiveCard(r) {
   const a = r.archived, log = r.archiveLog ?? [];
@@ -635,7 +643,7 @@ async function person(id, tab) {
   app.classList.toggle("is-archived", gone);
   const meta = `${r.audit ? rag(r.audit.rag, ` ${r.audit.total}/20`) : `<span class="pill soft">Not audited</span>`}<span class="muted">${esc(r.room.split(",")[0])}</span>${gone ? `<span class="pill soft">Archived</span>` : ""}<div class="stay-line">${esc(gone ? `Stayed ${stayLength(r.moveIn, r.archived.date).replace(" in", "")} · moved out ${nice(r.archived.date)}` : stayLine(r, isoToday()))}</div>`;
   app.innerHTML = `${headHtml(r, meta, `${live ? `<a class="btn ghost" href="#/record/${id}">Record contact</a>` : ""}${!gone && isManager() ? `<button class="btn ghost" id="arch-open">Archive</button>` : ""}`)}
-  ${reqBanner(r)}${archiveCard(r)}${gone ? "" : `<div id="arch-form"></div>${draftCard(r)}${staleCard(r)}`}
+  ${reqBanner(r)}${archiveCard(r)}${gone ? "" : `<div id="arch-form"></div>${draftCard(r)}${staleCard(r)}`}${reviewsCard(r)}
   ${r.roadmap ? mapHtml(r, `<details class="card progress-more"><summary>Plan and progress details</summary>${planGaps(r)}${journeyScale(r)}${progress(r)}
       ${live ? `<div class="row between"><div class="muted">At a review, or when this plan no longer fits, start the next one. This plan is kept as a completed chapter.</div>${btn(`#/roadmap/${id}?new=1`, "Start a new plan", true)}</div>` : ""}</details>`)
     : `<section class="map-top" aria-label="Journey map">${gone ? empty(`No weekly plan was running when ${first(r)} moved out.`) : empty(`${plans(r).length ? `Plan ${plans(r).length} is complete. ` : ""}No weekly plan yet.${live ? " Build one to see the journey map." : ""}`, live ? btn(`#/roadmap/${id}`, plans(r).length ? `Build plan ${plans(r).length + 1}` : "Build weekly plan") : "")}</section>`}
@@ -1277,7 +1285,7 @@ async function dashboard() {
   await load();
   const today = isoToday(), red = residents.filter((r) => r.audit?.rag === "RED").length;
   const stat = (label, value, sub = "") => `<div class="card stat"><div class="muted">${label}</div><div class="big">${value}</div>${sub ? `<div class="muted">${esc(sub)}</div>` : ""}</div>`;
-  app.innerHTML = `<div class="row between"><h1>Dashboard</h1>${addBtn()}</div>
+  app.innerHTML = `<div class="row between"><h1>Dashboard</h1><div class="row"><a class="btn ghost sm" href="#/weekly">Weekly report</a>${addBtn()}</div></div>
   <div class="grid stats">${stat("Properties", properties.length)}${stat("Residents", d.residents)}${stat("Notes on file", d.notes)}${stat("No roadmap yet", d.noRoadmap.length)}${stat("Files audited RED", red)}</div>
   <div class="card"><div class="row between"><h2>Properties</h2><div class="row">${canEditProps() ? `<a href="#/property/new">Add property</a>` : ""}<a href="#/residents">See all residents</a></div></div><div class="scroll"><table class="tbl num"><tr><th>Property</th><th>Rooms</th><th>Free rooms</th><th>No contact for over 7 days</th><th>No roadmap</th><th>Audited RED</th></tr>
     ${[...properties].sort((a, b) => a.name.localeCompare(b.name)).map((p) => {
@@ -1291,6 +1299,7 @@ async function dashboard() {
   const role = user().role, over = oversight(residents, today, role);
   app.querySelector(".stats").insertAdjacentHTML("afterend", (role === "agent" ? "" : requestsCard(residents)) + (over || flagRollup(residents))); // the RSL keeps counts only
   app.querySelector(".stats").insertAdjacentHTML("afterend", await daySummary(api));
+  if (new Date().getDay() === 1) app.querySelector(".stats").insertAdjacentHTML("beforebegin", `<a class="card line" href="#/weekly"><b>Last week's report is ready</b> <span class="muted">Sessions, notes, risks and what needs doing this week. Open the weekly report.</span></a>`);
   app.querySelector("h1").parentElement.insertAdjacentHTML("afterend", `${plannerSlots("tools")}<div class="pl-grid">${plannerSlots("todo")}${plannerSlots("cal")}</div>`);
   await wirePlanner(app, { api, residents, user, today, toast, fail });
   wireOversight(app);
@@ -1318,7 +1327,7 @@ async function todayPage() {
   const byOthers = mine.flatMap((r) => sessions(r).filter((s) => s.worker && s.worker !== r.worker && s.worker !== u.name && daysBetween(s.date, today) <= 7).map((s) => ({ r, s })));
   // Urgent items on the worker's own residents (the same list their manager sees on the dashboard).
   const urgent = mine.flatMap((r) => itemsFor(r, today)).filter((x) => x.level === 0);
-  app.innerHTML = `<div><h1>Today</h1><div class="muted">${esc(nice(today))}${u.role === "worker" ? ` · ${esc(u.name)}'s residents` : ""}</div></div>
+  app.innerHTML = `<div class="row between wrap"><div><h1>Today</h1><div class="muted">${esc(nice(today))}${u.role === "worker" ? ` · ${esc(u.name)}'s residents` : ""}</div></div><a class="btn ghost sm" href="#/weekly">Weekly report</a></div>
   ${urgent.length ? `<section class="card ov"><h2>Needs your attention <span class="count">${urgent.length}</span></h2><div class="ov-list">${urgent.map(itemRow).join("")}</div></section>` : ""}
   ${plannerSlots("tools")}${plannerSlots("todo")}
   ${open.length ? `<h2>Drafts in progress <span class="count">${open.length}</span></h2>${open.map((r) => draftCard(r).replace("<b>", `<b>${esc(r.name)}: `)).join("")}` : ""}
@@ -1332,7 +1341,7 @@ async function todayPage() {
     <div class="muted">Tenants of others in your team. Picking one up starts a session in your name and opens their file to you until the note is signed or the session is cancelled. Their key worker sees the note.</div>
     <label for="pk-q">Search by name or room</label><input id="pk-q" type="search" autocomplete="off">
     <div id="pk-list" class="stack">${team.map((r) => `<div class="row between" data-q="${esc(`${r.name} ${r.room}`.toLowerCase())}"><span><b>${esc(r.name)}</b> <span class="muted">· ${esc(r.room.split(",")[0])} · key worker ${esc(r.worker)}</span></span>${!residents.includes(r) ? `<button type="button" class="btn ghost sm" data-pick="${esc(r.id)}">Pick up</button>` : btn(r.prep ? `#/session/${r.id}` : `#/prep/${r.id}`, r.prep ? "Start session" : "Get ready", true)}</div>`).join("")}</div></details>` : ""}`;
-  app.querySelector("h1").parentElement.insertAdjacentHTML("afterend", (await todayCard(api)) + requestsCard(mine));
+  app.querySelector("h1").parentElement.parentElement.insertAdjacentHTML("afterend", (await todayCard(api)) + requestsCard(mine));
   stagger(app.querySelectorAll(".today-card"));
   await wirePlanner(app, { api, residents, user, today, toast, fail });
   const q = app.querySelector("#pk-q");
@@ -1503,10 +1512,10 @@ function reminders() {
 }
 
 // ---------- Router: the URL always matches the screen ----------
-const AREA = { requests: "requests", chats: "chats", governance: "governance", staff: "staff", today: "home", residents: "residents", property: "residents", add: "add", files: "files", audits: "audits", audit: "audits", supportlog: "audits", dayaudit: "audits", workers: "audits", worker: "audits", dashboard: "dashboard", digest: "digest", ailog: "dashboard", accesslog: "dashboard", settings: "settings", visit: "residents", evidence: "residents", welfare: "residents", record: "residents", log: "residents", advice: "residents", journey: "residents", roadmap: "residents", prep: "flow", session: "flow", check: "flow" };
+const AREA = { requests: "requests", chats: "chats", governance: "governance", staff: "staff", today: "home", residents: "residents", property: "residents", add: "add", files: "files", audits: "audits", audit: "audits", supportlog: "audits", dayaudit: "audits", workers: "audits", worker: "audits", dashboard: "dashboard", digest: "digest", weekly: "weekly", review: "residents", ailog: "dashboard", accesslog: "dashboard", settings: "settings", visit: "residents", evidence: "residents", welfare: "residents", record: "residents", log: "residents", advice: "residents", journey: "residents", roadmap: "residents", prep: "flow", session: "flow", check: "flow" };
 let lastPath = null;
 // Pages whose id is a tenant: opening one is recorded in the access log on the server.
-const FILE_OPENS = ["residents", "visit", "evidence", "journey", "roadmap", "prep", "session", "check", "audit", "welfare", "record", "log", "supportlog"];
+const FILE_OPENS = ["review", "residents", "visit", "evidence", "journey", "roadmap", "prep", "session", "check", "audit", "welfare", "record", "log", "supportlog"];
 // A page this role does not use, or a file the server refused: a plain message instead of a broken page.
 function noAccess(why = "") {
   const role = ROLES[user().role];
@@ -1562,6 +1571,8 @@ async function route() {
     else if (page === "advice") app.innerHTML = `<h1>Advice</h1>${ADVICE.replace("<details", "<details open")}`;
     else if (page === "evidence") await evidence(id);
     else if (page === "digest") await digestPage(app);
+    else if (page === "weekly") await weeklyPage(app, { api, query });
+    else if (page === "review") { if (!find(id)) return noAccess(); reviewPage(app, { api, r: find(id), q: tab, today: isoToday(), toast, fail, reload: route }); }
     else if (page === "ailog") await aiLogPage(app);
     else if (page === "accesslog") await accessLogPage(app);
     else if (page === "requests") await requestsPage({ app, api, user });

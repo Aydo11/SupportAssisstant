@@ -61,6 +61,7 @@ const P = {
 };
 P.governance = P.verified;
 P.requests = P.letter;
+P.weekly = P.dashboard;
 P.chats = '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>';
 export const icon = (name, size = 22) => `<svg class="ico" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name]}</svg>`;
 
@@ -79,6 +80,7 @@ const ITEMS = {
   gvRequests: { label: "Requests", href: "#/governance/requests", icon: "letter" },
   gvReports: { label: "Reports", href: "#/governance/reports", icon: "download" },
   digest: { label: "Weekly digest", href: "#/digest" },
+  weekly: { label: "Weekly report", href: "#/weekly" },
   staff: { label: "Staff", href: "#/staff" },
   add: { label: "Add", href: "#/add" },
   chats: { label: "Chats", href: "#/chats" },
@@ -87,20 +89,20 @@ const ITEMS = {
 // rail: laptop icons; tabs: phone bottom bar (up to 5 items, "add" is the raised button); start: where "#/" lands.
 // pages: the pages this role may open (docs/access-levels.md); any other shows "You don't have access to this".
 // files: false means the tenant list only, never a tenant's own file. The server enforces the same (access.js).
-const FILE_PAGES = ["residents", "property", "visit", "evidence", "journey", "advice"], WRITE_PAGES = ["today", "add", "roadmap", "prep", "session", "check", "welfare", "record", "log"];
+const FILE_PAGES = ["residents", "property", "visit", "evidence", "journey", "advice", "review"], WRITE_PAGES = ["today", "add", "roadmap", "prep", "session", "check", "welfare", "record", "log"];
 const AUDIT_PAGES = ["audits", "audit", "supportlog", "dayaudit", "workers", "worker"];
 export const ROLES = {
-  worker: { label: "Support worker", rail: ["home", "residents", "files", "digest", "chats"], tabs: ["home", "residents", "add", "chats", "files"], start: "#/today",
-    pages: [...FILE_PAGES, ...WRITE_PAGES, "files", "digest", "dayaudit", "workers", "worker", "requests"] },
-  manager: { label: "Team manager", rail: ["home", "residents", "requests", "files", "audits", "dashboard", "staff", "digest", "chats"], tabs: ["dashboard", "residents", "audits", "chats", "files"], start: "#/dashboard",
-    pages: [...FILE_PAGES, ...WRITE_PAGES, ...AUDIT_PAGES, "files", "dashboard", "staff", "digest", "ailog", "requests"] },
-  auditor: { label: "Internal auditor", rail: ["home", "residents", "requests", "files", "audits", "dashboard", "staff", "digest", "chats"], tabs: ["audits", "residents", "dashboard", "chats", "files"], start: "#/audits",
-    pages: [...FILE_PAGES, ...WRITE_PAGES, ...AUDIT_PAGES, "files", "dashboard", "staff", "digest", "ailog", "accesslog", "requests"] },
-  agent: { label: "Managing agent", rail: ["residents", "dashboard", "digest", "chats"], tabs: ["dashboard", "residents", "chats", "digest"], start: "#/dashboard",
-    pages: ["residents", "property", "dashboard", "digest", "workers"], files: false },
-  rsl: { label: "RSL", rail: ["governance", "gvAgents", "gvProps", "gvTenants", "gvFlags", "gvRequests", "gvReports", "digest", "chats"], tabs: ["governance", "gvAgents", "gvTenants", "gvFlags", "chats"], start: "#/governance", pages: ["governance", "digest"], files: false },
-  admin: { label: "Admin", rail: ["home", "residents", "requests", "files", "audits", "dashboard", "staff", "digest", "chats"], tabs: ["home", "residents", "add", "chats", "dashboard"], start: "#/dashboard",
-    pages: [...FILE_PAGES, ...WRITE_PAGES, ...AUDIT_PAGES, "files", "dashboard", "staff", "digest", "ailog", "accesslog", "governance", "requests"] },
+  worker: { label: "Support worker", rail: ["home", "residents", "files", "weekly", "digest", "chats"], tabs: ["home", "residents", "add", "chats", "files"], start: "#/today",
+    pages: [...FILE_PAGES, ...WRITE_PAGES, "files", "digest", "weekly", "dayaudit", "workers", "worker", "requests"] },
+  manager: { label: "Team manager", rail: ["home", "residents", "requests", "files", "audits", "dashboard", "weekly", "staff", "digest", "chats"], tabs: ["dashboard", "residents", "audits", "chats", "files"], start: "#/dashboard",
+    pages: [...FILE_PAGES, ...WRITE_PAGES, ...AUDIT_PAGES, "files", "dashboard", "staff", "digest", "weekly", "ailog", "requests"] },
+  auditor: { label: "Internal auditor", rail: ["home", "residents", "requests", "files", "audits", "dashboard", "weekly", "staff", "digest", "chats"], tabs: ["audits", "residents", "dashboard", "chats", "files"], start: "#/audits",
+    pages: [...FILE_PAGES, ...WRITE_PAGES, ...AUDIT_PAGES, "files", "dashboard", "staff", "digest", "weekly", "ailog", "accesslog", "requests"] },
+  agent: { label: "Managing agent", rail: ["residents", "dashboard", "weekly", "digest", "chats"], tabs: ["dashboard", "residents", "chats", "digest"], start: "#/dashboard",
+    pages: ["residents", "property", "dashboard", "digest", "weekly", "workers"], files: false },
+  rsl: { label: "RSL", rail: ["governance", "gvAgents", "gvProps", "gvTenants", "gvFlags", "gvRequests", "gvReports", "weekly", "digest", "chats"], tabs: ["governance", "gvAgents", "gvTenants", "gvFlags", "chats"], start: "#/governance", pages: ["governance", "digest", "weekly"], files: false },
+  admin: { label: "Admin", rail: ["home", "residents", "requests", "files", "audits", "dashboard", "weekly", "staff", "digest", "chats"], tabs: ["home", "residents", "add", "chats", "dashboard"], start: "#/dashboard",
+    pages: [...FILE_PAGES, ...WRITE_PAGES, ...AUDIT_PAGES, "files", "dashboard", "staff", "digest", "weekly", "ailog", "accesslog", "governance", "requests"] },
 };
 // Settings (password, photo, theme) and Chats (members only, checked by the server) are open to everyone.
 export const canOpenPage = (role, page, id) => page === "settings" || page === "chats" || (!!ROLES[role]?.pages.includes(page) && !(page === "residents" && id && ROLES[role].files === false));

@@ -29,6 +29,8 @@ export const ROUTE_ROLES = {
   "POST /api/export-log": READERS, "POST /api/ask": READERS,
   "POST /api/search": ALL, "POST /api/digest": ALL, "POST /api/ai/outcome": ALL, // the RSL gets counts and initials, the agent no note text
   "GET /api/dashboard": PEOPLE,
+  "GET /api/weekly": ALL, "POST /api/weekly/summary": ALL, // weekly report: the RSL and the agent get figures only (weekly.js)
+  "POST /api/review": FILE_WRITERS, "POST /api/review/late": FILE_WRITERS, "POST /api/review/signoff": LEADS, // quarterly review (public/review.js)
   "GET /api/mytodos": READERS, "POST /api/mytodos": READERS, "POST /api/concern": FILE_WRITERS, // own to-do list; a safeguarding concern on a tenant they can see
   "POST /api/audit": AUDIT, "POST /api/supportlog": AUDIT, "POST /api/day/run": AUDIT, "POST /api/worker/signoff": LEADS,
   "GET /api/day": ALL, "GET /api/workers": ALL, "GET /api/worker": READERS, // workers: their own; agent and RSL: counts only

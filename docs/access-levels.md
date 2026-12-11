@@ -45,6 +45,8 @@ cancelled, and it is logged. *Other option:* workers see every file in their tea
 | Search | ✅ | ✅ | ✅ | names and figures only, no note text | counts and initials only | ✅ |
 | Ask AI about a resident | ✅ | ✅ | ✅ | ❌ (it reads note text) | ❌ | ✅ |
 | Weekly digest | ✅ | ✅ | ✅ | names and figures only | counts and initials only | ✅ |
+| Weekly report | ✅ own tenants | ✅ team, or one worker | ✅ all, or one worker | figures only, no names | figures only, no names | ✅ all, or one worker |
+| Quarterly review (write and sign; later changes are late entries) | ✅ | ✅ + sign off | 👁 read | ❌ | ❌ | ✅ + sign off |
 | Analyse support log | ❌ | ✅ | ✅ | ❌ | ❌ | ✅ |
 | AI activity log | ❌ | ✅ team's entries | ✅ | ❌ | ❌ | ✅ |
 | File access log | ❌ | ❌ | ✅ | ❌ | ❌ | ✅ |

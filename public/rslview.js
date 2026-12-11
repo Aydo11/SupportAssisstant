@@ -187,7 +187,7 @@ export async function governancePage(ctx) {
   if (first === "tenant") return tenantPage(ctx, a);
   const { app, api, user, toast } = ctx, tab = TABS.some(([k]) => k === first) ? first : "overview", t0 = performance.now(), d = await api("/api/rsl"), ms = Math.round(performance.now() - t0), o = d.overall;
   const open = d.requests.filter((q) => q.status !== "done");
-  app.innerHTML = `<div class="row between wrap"><div><h1>Governance</h1><div class="muted">${d.agentCount.toLocaleString()} managing agents · ${d.propertyCount.toLocaleString()} properties · ${o.tenants.toLocaleString()} tenants. Counts, scores and initials only: no names or notes.${d.scale ? " <b>Fictional scale dataset.</b>" : ""}</div></div></div>
+  app.innerHTML = `<div class="row between wrap"><div><h1>Governance</h1><div class="muted">${d.agentCount.toLocaleString()} managing agents · ${d.propertyCount.toLocaleString()} properties · ${o.tenants.toLocaleString()} tenants. Counts, scores and initials only: no names or notes.${d.scale ? " <b>Fictional scale dataset.</b>" : ""}</div></div><a class="btn ghost sm" href="#/weekly">Weekly report</a></div>
     ${tabBar(TABS, tab, (k) => `#/governance/${k}`, "Governance")}<div id="gv-body"></div>`;
   const body = app.querySelector("#gv-body");
   if (tab === "overview") {
