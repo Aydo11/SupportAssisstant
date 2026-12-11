@@ -6,6 +6,12 @@ const TEAL = "#1f8a70", AMBER = "#f0b232", INK = "#111418", LIGHT_INK = "#f2f3f5
 // Round 2 palette: brand teal, a deep teal for the word, a mint that reads on dark, one warm apricot accent.
 export const PALETTE = { teal: TEAL, deep: "#0e4a3e", mint: "#5fd0ad", apricot: "#f29e4c" };
 
+// Round 3 stone centres: stem bottom to top, then round the bowl.
+const STONES = [[10, 25], [10, 18], [10, 11], [16, 7], [22, 10.5], [18, 16]];
+// Each laid-across stone sits square to the direction of travel at that point.
+const ACROSS = STONES.map(([x, y], i) => { const [a, b] = [STONES[Math.max(i - 1, 0)], STONES[Math.min(i + 1, 5)]];
+  return Math.round(Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI + 90); });
+
 // Each drawing sits on a 32x32 grid. fg = main mark colour, ac = accent colour.
 export const OPTIONS = {
   // A: a winding path (the journey map) that rises to a lit doorway.
@@ -38,12 +44,19 @@ export const OPTIONS = {
   f: { name: "Onward", round: 2, word: { weight: 600, spacing: 0.2 }, draw: (fg, ac) =>
     (ac ? `<path d="M11.5 27v-5.2a2.5 2.5 0 0 1 5 0V27z" fill="${ac}"/>` : `<path d="M11.5 27v-5.2a2.5 2.5 0 0 1 5 0V27z" fill="${fg}"/>`) +
     `<path d="M5.5 27V14.2L14 6.5l8.5 7.7V21c0 4 2 6 6 6" fill="none" stroke="${fg}" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>` },
+  // Round 3: B refined. Six stones on an even rhythm (7 units apart), laid as a P; the last stone is the warm one.
+  b1: { name: "Stones, round", round: 2, tileScale: 0.88, fullScale: 0.7, word: { weight: 700, spacing: -0.5 }, draw: (fg, ac) =>
+    STONES.map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="3" fill="${i === 5 && ac ? ac : fg}"/>`).join("") },
+  b2: { name: "Stones, paved", round: 2, tileScale: 0.88, fullScale: 0.7, word: { weight: 700, spacing: -0.5 }, draw: (fg, ac) =>
+    STONES.map(([x, y], i) => `<rect x="${x - 2.8}" y="${y - 2.8}" width="5.6" height="5.6" rx="1.8" fill="${i === 5 && ac ? ac : fg}"/>`).join("") },
+  b3: { name: "Stones, laid across", round: 2, tileScale: 0.88, fullScale: 0.7, word: { weight: 700, spacing: -0.5 }, draw: (fg, ac) =>
+    STONES.map(([x, y], i) => `<rect x="${x - 3.5}" y="${y - 2}" width="7" height="4" rx="2" transform="rotate(${ACROSS[i]} ${x} ${y})" fill="${i === 5 && ac ? ac : fg}"/>`).join("") },
 };
 
 // The symbol on its teal tile. full = square edge-to-edge (phone home screens round the corners themselves).
 export const tile = (k, { size = 32, full = false } = {}) => {
   const o = OPTIONS[k], r2 = o.round === 2, ac = r2 ? PALETTE.apricot : AMBER;
-  const scale = full ? (r2 ? 0.6 : 0.75) : r2 ? 0.72 : 1, off = 16 * (1 - scale);
+  const scale = full ? o.fullScale ?? (r2 ? 0.6 : 0.75) : o.tileScale ?? (r2 ? 0.72 : 1), off = 16 * (1 - scale);
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 32 32">` +
     `<rect width="32" height="32" rx="${full ? 0 : r2 ? 8 : 9}" fill="${TEAL}"/>` +
     (scale === 1 ? o.draw("#fff", ac) : `<g transform="translate(${off} ${off}) scale(${scale})">${o.draw("#fff", ac, k + "t")}</g>`) + `</svg>\n`;
@@ -71,7 +84,7 @@ for (const k of Object.keys(OPTIONS)) {
 }
 
 // The option the app uses. To swap, change this letter and run this file again.
-export const CHOSEN = "d";
+export const CHOSEN = "b2";
 const pub = new URL("../../public/", import.meta.url);
 writeFileSync(new URL("icon.svg", pub), tile(CHOSEN));
 
