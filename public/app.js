@@ -6,7 +6,8 @@ import { renderJourney, journeyScale, stopsFor } from "/journey.js";
 import { quarterScores, PRESENTED, complianceChecklist, sessionLeft, handoverLines, readyQuestions, ownWords, sessions, timeline, filterRows, alerts, openItems, workerStats, groupFor, OUTCOMES, canWriteNote, goalsOf, daysBetween, signProblem, agreedSteps, TIMING, writtenLabel, writtenDay, pastReminder, SESSION_RULES, wordCount, sessionDateProblem, nextSessionDate, addDays, dayWords, roundTo5, prefTimes, calendarFlags, whenWords, endTime, sinceContact, notSeenForAWeek, contactCounts, contactLate, contactEvery } from "/timeline.js";
 import { dateField, timeField, lengthField, wirePickers } from "/datepick.js";
 import { CSV_COLUMNS } from "/exportlog.js";
-import { renderShell, icon, user, setUser, ROLES, canAdd, canEditProps, theme, setTheme, BACKGROUNDS, FADE, applyBackground, bgPhotos, avatar, tint, photoUrl, setStaffPhotos, staffPhotoUrl, canOpenPage } from "/shell.js";
+import { SCHEMES, schemeVars, customNote } from "/themes.js";
+import { renderShell, icon, user, setUser, ROLES, canAdd, canEditProps, theme, setTheme, BACKGROUNDS, FADE, applyBackground, look, setLook, bgPhotos, avatar, tint, photoUrl, setStaffPhotos, staffPhotoUrl, canOpenPage } from "/shell.js";
 import { photoPicker } from "/photoui.js";
 import { proofLine, proofForm, proofWire, readFile, fileBrowser } from "/files.js";
 import { sortDrop } from "/sortdrop.js";
@@ -1667,6 +1668,14 @@ async function todayPage() {
 }
 
 // ---------- Settings: who is signed in, password, photo, theme ----------
+// Look choices in Settings > Appearance: [setting, heading, hint, [value, words]...]. "" is the normal look.
+const LOOK_GROUPS = [
+  ["icons", "Menu icons", "", [["", "Colourful"], ["one", "One colour"], ["plain", "Plain grey"]]],
+  ["text", "Text size", "", [["", "Normal"], ["l", "Large"], ["xl", "Extra large"]]],
+  ["density", "Spacing", "Compact fits more on the screen.", [["", "Comfortable"], ["compact", "Compact"]]],
+  ["corners", "Corners", "", [["", "Rounded"], ["square", "Square"]]],
+  ["labels", "Words under menu icons", "On laptops and tablets, show each menu icon's name under it.", [["", "Hide"], ["on", "Show"]]],
+];
 async function settingsPage() {
   const u = user();
   app.innerHTML = `<h1>Settings</h1><div class="card"><h2>You</h2>
@@ -1675,9 +1684,13 @@ async function settingsPage() {
   <div class="card"><h2>Your photo</h2><div class="muted">Shown next to your name in this app. Cropped to a square in your browser; location data is removed.</div><div id="me-photo"></div></div>
   <div class="card"><h2>Appearance</h2><div class="muted">Dark mode is easier on the eyes at night. Saved in this browser straight away.</div>
     <div class="seg" role="group" aria-label="Theme">${[["light", "Light", "sun"], ["dark", "Dark", "moon"], ["", "Match device", "device"]].map(([k, l, i]) => `<button type="button" data-theme-pick="${k}" aria-pressed="${theme() === k}">${icon(i, 20)} ${l}</button>`).join("")}</div>
+    <h3>Colours</h3><div class="muted">Changes buttons, links and menu colours as you tap. Red, amber and green always keep their meaning.</div>
+    <div id="look-schemes"></div>
     <h3>Background</h3><div class="muted">A soft design behind your pages. Pick one, or use your own picture. It stays on this device only, so please don't use photos of residents.</div>
     <div id="bg-box"></div><input type="file" id="bg-file" accept="image/*" hidden>
-    <div><label for="bg-fade">Fade: more fade keeps the writing easy to read</label><input type="range" id="bg-fade" min="${FADE.min}" max="${FADE.max}" step="1" value="${parseInt(getComputedStyle(document.documentElement).getPropertyValue("--bg-fade"))}"></div></div>
+    <div><label for="bg-fade">Fade: more fade keeps the writing easy to read</label><input type="range" id="bg-fade" min="${FADE.min}" max="${FADE.max}" step="1" value="${parseInt(getComputedStyle(document.documentElement).getPropertyValue("--bg-fade"))}"></div>
+    ${LOOK_GROUPS.map(([k, label, hint, opts]) => `<div class="stack look-g" id="lookg-${k}"><h3 id="look-${k}">${label}</h3>${hint ? `<div class="muted">${hint}</div>` : ""}<div class="seg" role="group" aria-labelledby="look-${k}">${opts.map(([v, l]) => `<button type="button" data-look="${k}" data-v="${v}" aria-pressed="false">${l}</button>`).join("")}</div></div>`).join("")}
+    <div class="row"><button type="button" class="btn ghost" id="look-reset">Reset colours, icons and sizes</button></div></div>
   <div class="card"><h2>Help tips</h2><label class="check"><input type="checkbox" id="walk-nudge"${nudgesOn() ? " checked" : ""}><span>Show "Need a hand? Watch how" if I stop on a session screen for a minute</span></label></div>
   <div id="form-codes"></div>`;
   app.querySelector("#walk-nudge").onchange = (e) => setNudges(e.target.checked);
@@ -1686,7 +1699,35 @@ async function settingsPage() {
   app.querySelectorAll("[data-theme-pick]").forEach((b) => (b.onclick = () => {
     setTheme(b.dataset.themePick);
     app.querySelectorAll("[data-theme-pick]").forEach((x) => x.setAttribute("aria-pressed", x === b));
+    drawSchemes(); // the little previews follow light or dark
   }));
+  // Colour schemes: a card for each with a mini button, chip and icon in its colours, then the person's own colour.
+  const preview = (key, custom) => {
+    const v = schemeVars(key || "custom", document.documentElement.dataset.theme === "dark" ? "dark" : "light", key ? custom : "#1f8a70");
+    return `--p-btn:${v["--btn"]};--p-soft:${v["--brand-soft"]};--p-text:${v["--brand-text"]};--p-ico:${v["--c-sky-ink"] ?? v["--brand-text"]}`;
+  };
+  const prev = `<span class="sc-prev" aria-hidden="true"><span class="sc-btn">Save</span><span class="sc-chip">Done</span>${icon("residents", 20)}</span>`;
+  const drawSchemes = () => {
+    const l = look();
+    app.querySelector("#look-schemes").innerHTML = `<div class="sc-pick" role="group" aria-label="Colour scheme">
+      ${SCHEMES.map((s) => `<button type="button" class="sc-opt" data-scheme="${s.key}" aria-pressed="${l.scheme === s.key}" style="${preview(s.key)}">${prev}${s.name}</button>`).join("")}
+      <button type="button" class="sc-opt" data-scheme="custom" aria-pressed="${l.scheme === "custom"}" style="${preview("custom", l.custom)}">${prev}Your own</button></div>
+      <div class="row"><label for="look-custom">Your own main colour</label><input type="color" id="look-custom" value="${esc(l.custom)}"></div>
+      <p class="muted" id="look-note" role="status">${l.scheme === "custom" ? customNote(l.custom) : ""}</p>`;
+    app.querySelectorAll("[data-scheme]").forEach((b) => (b.onclick = () => { setLook({ scheme: b.dataset.scheme }); refreshLook(); }));
+    app.querySelector("#look-custom").oninput = (e) => { setLook({ scheme: "custom", custom: e.target.value }); refreshLook(); };
+  };
+  // Show what is chosen without redrawing, so focus and an open colour picker stay put.
+  const refreshLook = () => {
+    const l = look();
+    app.querySelectorAll("[data-scheme]").forEach((b) => b.setAttribute("aria-pressed", l.scheme === b.dataset.scheme));
+    app.querySelector('[data-scheme="custom"]').style.cssText = preview("custom", l.custom);
+    app.querySelector("#look-note").textContent = l.scheme === "custom" ? customNote(l.custom) : "";
+    app.querySelectorAll("[data-look]").forEach((b) => b.setAttribute("aria-pressed", l[b.dataset.look] === b.dataset.v));
+  };
+  drawSchemes(); refreshLook();
+  app.querySelectorAll("[data-look]").forEach((b) => (b.onclick = () => { setLook({ [b.dataset.look]: b.dataset.v }); refreshLook(); }));
+  app.querySelector("#look-reset").onclick = () => { setLook(null); drawSchemes(); refreshLook(); toast("Colours, icons and sizes are back to normal"); };
   // Backgrounds: the built-in designs, then the person's own pictures (up to 6), each one a choice that can be removed.
   const MAX_PICS = 6, setPics = (list) => localStorage.setItem("bgPhotos", JSON.stringify(list));
   const pickBg = (k) => { k ? localStorage.setItem("bg", k) : localStorage.removeItem("bg"); applyBackground(); drawBg(); };

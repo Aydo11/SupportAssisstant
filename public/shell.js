@@ -3,6 +3,7 @@ import { groupFor } from "/timeline.js";
 import { sideGroups } from "/directory.js";
 import { canSeePhotos } from "/photo.js";
 import { reqMark } from "/requestsview.js";
+import { schemeCss } from "/themes.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const initials = (n) => n.split(" ").map((p) => p[0]).join("").slice(0, 2);
@@ -133,6 +134,20 @@ export function applyBackground() {
   d.style.setProperty("--bg-fade", `${Math.min(FADE.max, Math.max(FADE.min, +localStorage.getItem("bgFade") || 94))}%`);
 }
 applyBackground();
+// Personal look (Settings > Appearance): colour scheme, menu icon colours, text size, spacing, corners, menu words. Saved in this browser only.
+// index.html puts the saved scheme in place before the page paints; this keeps it up to date.
+export const LOOK = { scheme: "", custom: "#1f8a70", icons: "", text: "", density: "", corners: "", labels: "" };
+export const look = () => { try { return { ...LOOK, ...JSON.parse(localStorage.getItem("look") || "{}") }; } catch { return { ...LOOK }; } };
+export function applyLook() {
+  const l = look(), d = document.documentElement, css = schemeCss(l.scheme, l.custom);
+  for (const k of ["icons", "text", "density", "corners", "labels"]) l[k] ? d.setAttribute(`data-look-${k}`, l[k]) : d.removeAttribute(`data-look-${k}`);
+  let tag = document.getElementById("look-css");
+  if (!tag) document.head.append((tag = Object.assign(document.createElement("style"), { id: "look-css" })));
+  tag.textContent = css;
+  localStorage.setItem("lookCss", css);
+}
+export const setLook = (changes) => { localStorage.setItem("look", JSON.stringify(changes ? { ...look(), ...changes } : LOOK)); applyLook(); };
+applyLook();
 // Printouts and PDFs are always light.
 let printTheme;
 addEventListener("beforeprint", () => { printTheme = document.documentElement.dataset.theme; document.documentElement.dataset.theme = "light"; });
@@ -185,11 +200,11 @@ export function renderShell(residents, here, current, today) {
   const gvOn = sub ?? Object.keys(ITEMS).find((k) => k.startsWith("gv") && location.hash.startsWith(ITEMS[k].href));
   const active = (k) => (k.startsWith("gv") ? k === gvOn : k === "governance" ? here === k && !gvOn : here === k), grow = here !== lastHere ? " grow" : "";
   lastHere = here;
-  const railLink = (k) => `<a href="${href(k)}" class="rail-i${active(k) ? ` on${grow}` : ""}" data-k="${k}" aria-label="${tip(k)}" data-tip="${tip(k)}"${active(k) ? ' aria-current="page"' : ""}>${icon(k === "home" ? "board" : ITEMS[k].icon ?? k)}${pip(k)}</a>`;
+  const railLink = (k) => `<a href="${href(k)}" class="rail-i${active(k) ? ` on${grow}` : ""}" data-k="${k}" aria-label="${tip(k)}" data-tip="${tip(k)}"${active(k) ? ' aria-current="page"' : ""}>${icon(k === "home" ? "board" : ITEMS[k].icon ?? k)}<span class="rail-l" aria-hidden="true">${k === "home" ? "Today" : ITEMS[k].label}</span>${pip(k)}</a>`;
   document.querySelector(".rail").innerHTML = `<button class="rail-i drawer-btn" aria-label="Show residents list" data-tip="Residents list" aria-expanded="false">${icon("menu")}</button>
     <a href="#/" class="rail-logo" aria-label="Pathway, home" data-tip="Pathway"><img src="/icon.svg" width="34" height="34" alt=""></a>
-    <div class="rail-sep"></div><button class="rail-i search-btn" aria-label="Search (Ctrl+K)" data-tip="Search · Ctrl+K">${icon("search")}</button>${["worker", "manager", "auditor", "admin"].includes(u.role) ? `<button class="rail-i asst-btn" aria-label="Open the assistant" data-tip="Assistant">${icon("spark")}</button>` : ""}${role.rail.map(railLink).join("")}
-    <div class="rail-end"><a href="#/help" class="rail-i${active("help") ? " on" : ""}" aria-label="Help" data-tip="Help"${active("help") ? ' aria-current="page"' : ""}>${icon("help")}</a><a href="#/settings" class="rail-i${active("settings") ? " on" : ""}" aria-label="Settings" data-tip="Settings">${icon("settings")}</a>
+    <div class="rail-sep"></div><button class="rail-i search-btn" aria-label="Search (Ctrl+K)" data-tip="Search · Ctrl+K">${icon("search")}<span class="rail-l" aria-hidden="true">Search</span></button>${["worker", "manager", "auditor", "admin"].includes(u.role) ? `<button class="rail-i asst-btn" aria-label="Open the assistant" data-tip="Assistant">${icon("spark")}<span class="rail-l" aria-hidden="true">Assistant</span></button>` : ""}${role.rail.map(railLink).join("")}
+    <div class="rail-end"><a href="#/help" class="rail-i${active("help") ? " on" : ""}" aria-label="Help" data-tip="Help"${active("help") ? ' aria-current="page"' : ""}>${icon("help")}<span class="rail-l" aria-hidden="true">Help</span></a><a href="#/settings" class="rail-i${active("settings") ? " on" : ""}" aria-label="Settings" data-tip="Settings">${icon("settings")}<span class="rail-l" aria-hidden="true">Settings</span></a>
       <a href="#/staff/${encodeURIComponent(u.name)}" class="me" aria-label="Your profile: ${esc(u.name)}, ${role.label}" data-tip="${esc(u.name)} · ${role.label}">${meFace(u)}<i>${esc(role.label.split(" ").map((w) => w[0]).join(""))}</i></a></div>`;
 
   const showSide = role.rail.includes("residents");

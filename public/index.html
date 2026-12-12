@@ -14,7 +14,10 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&family=Plus+Jakarta+Sans:wght@600..800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/styles.css">
 <script>/* Set the theme before the page paints, so it never flashes the wrong colours. */
-document.documentElement.dataset.theme = localStorage.getItem("theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");</script>
+document.documentElement.dataset.theme = localStorage.getItem("theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+/* The colour scheme and look from Settings > Appearance, also before the page paints. */
+(function () { try { var look = JSON.parse(localStorage.getItem("look") || "{}"); for (var k in look) if (k !== "scheme" && k !== "custom" && look[k]) document.documentElement.setAttribute("data-look-" + k, look[k]);
+  var tag = document.createElement("style"); tag.id = "look-css"; tag.textContent = localStorage.getItem("lookCss") || ""; document.head.appendChild(tag); } catch (e) {} })();</script>
 <link rel="stylesheet" href="/ai.css">
 </head>
 <body>
