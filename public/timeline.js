@@ -5,6 +5,7 @@ import { quarters, addMonths as plusMonths } from "./plan.js";
 import { classify, MISSED_MODES } from "./rmstypes.js";
 
 const DAY = 864e5;
+export const WELLBEING_PER_WEEK = 3;
 // When a note counts as on time. Same calendar day = on the day; within lateEntryHours = allowed but labelled "Written 1 day after";
 // after that only a LATE ENTRY. reminderAt: local time of the end-of-day reminder for unsigned sessions started today.
 // minWordsDid: the worker's own words in "What you did" before signing (Elaborate's words never count); min/aim/maxWordsDetails: the full note (RMS Full Details): 200 to sign, aim for 300 to 350.
@@ -185,6 +186,9 @@ export function alerts(r, today) {
   }
   for (const k of r.risks.filter((k) => planOverdue(k, today))) out.push({ kind: "Risk plan out of date", risk: k.name, text: `${k.name}: plan dated ${withYear(k.plan)}, over 12 months old. Review it with ${r.name.split(" ")[0]}.` });
   for (const g of recycledOutcomes(r.notes ?? [])) out.push({ kind: "Likely copied or recycled outcome", text: `"${g.text}" marked achieved ${g.dates.length} times: ${g.dates.map(withYear).join(", ")}`, noteId: g.noteId });
+  // Wellbeing (welfare) checks: about 3 a week once someone has been in for a week.
+  const wb = (r.notes ?? []).filter((n) => n.supportType === "Welfare Check" && days(n.date, today) < 7).length;
+  if (!r.archived && days(r.moveIn, today) >= 7 && wb < WELLBEING_PER_WEEK) out.push({ kind: "Wellbeing checks due", text: `${wb} of ${WELLBEING_PER_WEEK} wellbeing checks in the last 7 days` });
   // A risk scored 5+ needs a session on it at least every 2 weeks.
   const recent = list.filter((s) => s.kind === "support" && days(s.date, today) < 14);
   if (days(r.moveIn, today) >= 14) for (const k of r.risks.filter((k) => k.score >= 5 && !recent.some((s) => s.risks.includes(k.name))))

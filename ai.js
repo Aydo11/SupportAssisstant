@@ -110,7 +110,9 @@ export const schemas = {
   // The assistant chat: only works out what is being asked. Code (or ASK, SEARCH, PREPARE) then answers from the file.
   ASSIST: z.object({ intent: z.enum(["prepare", "last", "overdue", "changes", "unseen", "riskgaps", "riskcheck", "caseload", "find", "todo", "open", "rephrase", "change", "ask"]), resident: z.string(), worker: z.string(), task: z.string(),
     // For "change": what kind of edit, with the details in the worker's own words. Code turns it into a proposal the worker must Apply.
-    what: z.enum(["box", "note", "late-entry", "file-folder", "file-link", "file-rename", "task-add", "task-done", "task-date", "profile", "risk-score", "sign", "other"]),
+    what: z.enum(["box", "note", "late-entry", "file-folder", "file-link", "file-rename", "task-add", "task-done", "task-date", "profile", "risk-score", "sign", "welfare", "other"]),
+    // For what "welfare": how they presented and the safeguarding check, only as the worker said them ("" when not said).
+    presented: z.enum(["", "Doing well", "OK", "Struggling", "Not well"]), safeguarding: z.enum(["", "none", "concern"]), concern: z.string(),
     file: z.string(), folder: z.string(), date: z.string(), text: z.string(), reason: z.string() }),
   DIGEST: z.object({ summary: z.string(), priorities: z.array(z.string()) }),
   // Guided risk assessment (public/riskq.js): extra phase 2 questions, then the draft forms. Code checks every line (checkDraft).
@@ -451,7 +453,7 @@ const mocks = {
     return { known: false, answer: "[Mock] I can't find this in the file, so I don't know. Check with the key worker.", sources: [] };
   },
   // Demo assistant: simple word rules, so voice and chat work with no API key.
-  ASSIST: (ctx) => ({ what: "other", file: "", folder: "", date: "", text: "", reason: "", ...mocks.ASSIST_RULES(ctx) }),
+  ASSIST: (ctx) => ({ what: "other", file: "", folder: "", date: "", text: "", reason: "", presented: "", safeguarding: "", concern: "", ...mocks.ASSIST_RULES(ctx) }),
   ASSIST_RULES: (ctx) => {
     const raw = ctx.match(/^QUESTION: (.*)$/m)?.[1] ?? "", q = raw.toLowerCase(), list = (k) => (ctx.match(new RegExp(`^${k}: (.*)$`, "m"))?.[1] ?? "").split("; ").filter(Boolean);
     const named = (names) => names.find((n) => q.includes(n.toLowerCase()) || new RegExp(`\\b${n.split(" ")[0].toLowerCase()}\\b`).test(q)) ?? "";
@@ -473,6 +475,9 @@ const mocks = {
     if (/^move\b/.test(q)) return change("file-folder", { file: after(/^move\s+(?:the\s+)?(.+?)\s+(?:to|into)\s+/i), folder: after(/\s(?:to|into)\s+(?:the\s+)?(.+?)(?:\s+folder)?$/i) });
     if (/^link\b/.test(q)) return change("file-link", { file: after(/^link\s+(?:the\s+)?(.+?)\s+to\s+/i) });
     if (/^mark\b.*\bdone\b/.test(q)) return change("task-done", { text: after(/^mark\s+(?:the\s+)?(.+?)\s+(?:task\s+)?(?:as\s+)?done/i), reason: after(/done[,:]?\s+(?:because|as)\s+(.+)$/i) });
+    if (/\b(welfare|wellbeing|well-being)\b/.test(q) && !/how many|who|overdue|due/.test(q)) return change("welfare", {
+      text: after(/["“'](.+?)["”']/) || after(/:\s*(.+)$/), presented: (q.match(/doing well|not well|struggling|\bok\b/)?.[0] ?? "").replace(/^ok$/, "OK").replace(/^./, (c) => c.toUpperCase()),
+      safeguarding: /no (safeguarding )?concerns?|nothing to worry/.test(q) ? "none" : /safeguarding|concern/.test(q) ? "concern" : "", concern: after(/concern(?:ed)?(?: is| about)?[:\s]+(.+?)(?:[.;]|$)/i) });
     if (/^(add|new) (a |an )?(task|action|next step)\b/.test(q)) return change("task-add", { text: after(/^(?:add|new) (?:a |an )?(?:task|action|next step)[:\s]+(?:to\s+)?(.+?)(?:\s+by\s+\d{4}-\d{2}-\d{2})?$/i) });
     if (/this box|tidy|rewrite|full sentences|fill (in )?(this|the box)|put .+ in (this|the) box/.test(q)) return change("box", { text: after(/^put\s+["“]?(.+?)["”]?\s+in (?:this|the) box/i) });
     if (/fix (the )?(note|draft|what needs fixing)|(change|make) the (draft|note)\b/.test(q)) return change("note");

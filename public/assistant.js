@@ -25,7 +25,7 @@ function say(text) {
 
 // A proposed change: before and after, and Apply / Not now. Nothing is saved until Apply. A late entry's words and
 // reason, and a task's reason, can be edited first; everything else comes from the saved proposal on the server.
-const FIELD = { text: "The words to add", reason: "Reason (needed)" };
+const FIELD = { text: "The words to add", reason: "Reason (needed)", line: "How they are, in your words (goes in the log)" };
 const editCard = (a, i, j) => `<div class="asst-edit"><div class="label">${esc(a.label)}</div>
   <div class="asst-ba"><div><span class="muted">${a.route === "POST /api/late-entry" ? "Signed note (stays as it is)" : "Before"}</span><div class="${a.route === "POST /api/late-entry" ? "asst-kept" : "asst-before"}">${a.before ? esc(a.before) : '<span class="muted">(empty)</span>'}</div></div>
   <div><span class="muted">After</span>${a.fields?.includes("text") && !a.done ? "" : `<div class="asst-after">${esc(a.after)}</div>`}
@@ -145,7 +145,12 @@ export function assistantChat(el, { resident = null, prompts = [], context = () 
     Object.assign(rec, { lang: "en-GB", interimResults: true, maxAlternatives: 1 });
     let heard = "";
     rec.onresult = (e) => { heard = [...e.results].map((r) => r[0].transcript).join(""); input.value = heard; };
-    rec.onerror = (e) => { input.placeholder = e.error === "not-allowed" ? "Microphone blocked: allow it in the browser to speak" : "Didn't catch that. Try again or type"; };
+    rec.onerror = (e) => {
+      const msg = { "not-allowed": "The microphone is blocked here. Allow it in your browser (the lock by the address), or open Pathway in Chrome or Edge, or tap the microphone on your phone's keyboard.", "service-not-allowed": "This browser can't turn speech into text. Use Chrome or Edge, or your phone keyboard's microphone.", network: "Speech needs internet in this browser. Check your signal, or type instead.", "audio-capture": "No microphone found. Plug one in, or type instead." }[e.error];
+      input.placeholder = msg ? "Microphone not available: type instead" : "Didn't catch that. Try again or type";
+      const form = el.querySelector(".asst-form"), say = form.nextElementSibling?.classList.contains("asst-mic-msg") ? form.nextElementSibling : form.insertAdjacentElement("afterend", Object.assign(document.createElement("div"), { className: "warn-text asst-mic-msg", role: "status" }));
+      say.textContent = msg || "";
+    };
     rec.onend = () => { rec = null; mic.setAttribute("aria-pressed", "false"); mic.classList.remove("listening"); if (heard) send(heard, true); };
     mic.setAttribute("aria-pressed", "true");
     mic.classList.add("listening");
