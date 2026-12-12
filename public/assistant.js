@@ -243,6 +243,7 @@ export function floatingAssistant({ canUse, findResident }) {
     panel.querySelector(".asst-form input").focus();
   };
   fab.onclick = () => (panel.hidden ? open() : close());
+  document.addEventListener("click", (e) => { if (e.target.closest(".asst-btn") && !fab.hidden) fab.click(); }); // side-menu icon does the same
   panel.addEventListener("keydown", (e) => e.key === "Escape" && close());
   const sync = () => {
     fab.hidden = !canUse() || document.body.classList.contains("signed-out");
