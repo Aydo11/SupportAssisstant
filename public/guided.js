@@ -53,6 +53,7 @@ export async function guidedPage(app, ctx, id) {
         ${nav(`<button class="btn">Next: screening</button>`)}</form>`; },
     Screening: () => `<div class="muted">Go through each area with ${esc(first())}. Pick an answer for each question and give a rating from 1 (no risk) to 10 (very high). If they say yes, or the rating is above 1, write down what they say in their own words.</div>
       ${AREAS.map((a) => { const s = d().screen[a.id] ?? {}; return `<details class="card rq-area" data-area="${a.id}"><summary><span>${esc(a.name)}</span><span class="rq-chip">${chip(a)}</span></summary><div class="stack">
+        <button type="button" class="btn ghost rq-none" data-none="${a.id}">No concerns here</button>
         ${a.questions.map((x) => `<fieldset class="rq-q"><legend>${esc(x.text)}</legend><div class="rq-opts">${x.options.map((o, i) => radio(`${a.id}.${x.id}`, i, o, s.q?.[x.id] === i)).join("")}</div></fieldset>`).join("")}
         <fieldset class="rq-q"><legend>Your rating: 1 = no risk, 10 = very high</legend><div class="rq-opts rq-scale">${Array.from({ length: 10 }, (_, i) => radio(`${a.id}.rating`, i + 1, String(i + 1), +s.rating === i + 1)).join("")}</div></fieldset>
         <div class="rq-words"${concern(a, s) ? "" : " hidden"}><label for="w-${a.id}">In their own words</label><div class="muted">Write exactly what they say. It is kept word for word.</div><textarea id="w-${a.id}" data-words="${a.id}" rows="3" maxlength="2000">${esc(s.words ?? "")}</textarea></div></div></details>`; }).join("")}
@@ -153,6 +154,17 @@ export async function guidedPage(app, ctx, id) {
         changed();
       };
       app.oninput = (e) => { const w = e.target.dataset.words; if (w) { (d().screen[w] ??= {}).words = e.target.value; changed(); } };
+      app.onclick = (e) => { // one tap: every answer "no concern" (always the first option) and a rating of 1
+        const id = e.target.closest("[data-none]")?.dataset.none;
+        if (!id) return;
+        const a = AREAS.find((x) => x.id === id), box = app.querySelector(`[data-area="${id}"]`), s = (d().screen[id] ??= {});
+        s.q = Object.fromEntries(a.questions.map((x) => [x.id, 0])); s.rating = 1;
+        box.querySelectorAll('input[type="radio"]').forEach((r) => (r.checked = r.value === (r.name.endsWith(".rating") ? "1" : "0")));
+        box.querySelector(".rq-chip").textContent = chip(a);
+        box.querySelector(".rq-words").hidden = !concern(a, s);
+        box.open = false; box.nextElementSibling?.matches?.(".rq-area") && (box.nextElementSibling.open = true);
+        changed();
+      };
       $("#gq-next").onclick = () => {
         const left = unrated(answers());
         if (!left.length) return goStep(d().step + 1);
