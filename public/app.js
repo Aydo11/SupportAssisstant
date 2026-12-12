@@ -844,7 +844,7 @@ function wireElaborate(root, id, saved) {
     try {
       const res = await api("/api/elaborate", { id, kind: b.dataset.kind, label: b.dataset.label, text });
       const asks = res.questions.length ? `<div class="el-ask">${res.questions.map((q) => `<div>• ${esc(q)}</div>`).join("")}</div>` : "";
-      if (!res.ok) return (out.innerHTML = `<div class="chg blocked"><div class="muted">Kept your words: the rewrite was not used. ${esc(res.reason)}</div>${asks}</div>`);
+      if (!res.ok) return (out.innerHTML = `<div class="chg blocked"><div class="muted">${/^Not enough/.test(res.reason) ? "" : "Kept your words: the rewrite was not used. "}${esc(res.reason)}</div>${asks}</div>`);
       out.innerHTML = `<div class="chg"><div><span class="label">You typed</span><div class="muted">${esc(res.before)}</div></div><label class="label" for="ea-${field}">Elaborated (edit if needed)</label><textarea id="ea-${field}" rows="4" class="big">${esc(res.after)}</textarea>${asks}
         <div class="row"><button type="button" class="btn sm" data-acc>Use this</button><button type="button" class="btn ghost sm" data-keep>Keep mine</button></div></div>`;
       out.querySelector("[data-acc]").onclick = () => {

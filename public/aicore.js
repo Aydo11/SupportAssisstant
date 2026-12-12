@@ -88,6 +88,9 @@ export const FILLER = [/productive (session|meeting|discussion)/i, /positive(ly)
 const sentenceKeys = (t) => String(t ?? "").split(/(?<=[.!?])\s+/).map((x) => x.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()).filter((x) => x.split(" ").length >= 4);
 export function checkElaborate(original, after, earlier = []) {
   if (!String(after ?? "").trim()) return { ok: false, reason: "Nothing came back." };
+  // Only questions came back (not enough facts to write more): they must never replace the answer.
+  const lines = String(after).split(/\n+|(?<=\?)\s+/).map((x) => x.replace(/^[\s•*-]+/, "").trim()).filter(Boolean);
+  if (lines.every((x) => x.endsWith("?"))) return { ok: false, reason: "Not enough to write more yet, so your answer stays as it is.", asks: lines };
   const pad = FILLER.find((f) => f.test(after) && !f.test(original));
   if (pad) return { ok: false, reason: `Adds stock wording ("${after.match(pad)[0]}") instead of facts.` };
   const keys = sentenceKeys(after), seen = new Set(earlier.flatMap(sentenceKeys));

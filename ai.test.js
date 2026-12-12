@@ -83,6 +83,9 @@ test("Elaborate never pads: stock filler and repeated sentences are rejected; sh
   assert.match(checkElaborate(typed, "We went through the budget. There was positive engagement.").reason, /stock wording/);
   assert.equal(checkElaborate("positive engagement, rent paid", "There was positive engagement and the rent was paid.").ok, true); // the worker's own words are allowed
   assert.match(checkElaborate(typed, "We went through the budget together. We went through the budget together.").reason, /same sentence twice/);
+  const asks = checkElaborate("stays in room, doesnt eat, stops answering phone", "• Did Alex say any of this in their own words?\n• How long has this been going on?");
+  assert.equal(asks.ok, false); // only questions came back: never offered as the answer
+  assert.deepEqual(asks.asks, ["Did Alex say any of this in their own words?", "How long has this been going on?"]);
   assert.match(checkElaborate(typed, "We went through the budget together carefully.", ["Rent first. We went through the budget together carefully."]).reason, /earlier note/);
   const short = await ask("ELABORATE", `RESIDENT: Alex Sample\nKIND: did\nLABEL: What you did\nMINIMUM WORDS: 50 (typed so far: 5). Never pad.\nNOTES:\n${typed}`);
   assert.deepEqual(short.questions, ["What did you do first?", "What did Alex say?", "What's the next step?"]);
