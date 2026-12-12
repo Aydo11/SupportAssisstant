@@ -1077,3 +1077,5 @@ a.quarter{color:inherit;text-decoration:none}a.quarter:hover{border-color:var(--
 .follow{padding:6px 0}.gr-who~.card{padding-block:12px}
 .gr-who .grow{flex:1;min-width:0}
 .handover-lite .brief{margin:6px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:4px;line-height:1.4}
+.full-card .full-text { white-space: pre-line; margin-top: 6px; line-height: 1.5; }
+.full-card textarea { margin-bottom: 8px; }

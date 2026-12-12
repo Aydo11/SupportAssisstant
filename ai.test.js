@@ -49,7 +49,7 @@ test("Elaborate: quotes stay word for word, no new dates or numbers; the demo re
   assert.match(checkElaborate(typed, 'Paid the rent with Alex on Friday. He said "I did it myself".').reason, /"Friday"/);
   assert.match(checkElaborate(typed, 'Paid the rent. He said "I did it myself" and "thanks".').reason, /Adds a quote/);
   const mock = await ask("ELABORATE", `RESIDENT: Alex Sample\nKIND: answer\nLABEL: Did the budget last?\nNOTES:\n${typed}`);
-  assert.equal(mock.text, 'Paid rent with Alex. Said "I did it myself"');
+  assert.equal(mock.text, 'Paid rent with Alex. Said "I did it myself".'); // a full stop after the quote, never inside it
   assert.equal(checkElaborate(typed, mock.text).ok, true);
   const vague = await ask("ELABORATE", "RESIDENT: Alex Sample\nKIND: outcome\nLABEL: What came out of it\nNOTES:\ncould help his CV");
   assert.equal(vague.questions.length, 2); // asks what changed and when, instead of guessing

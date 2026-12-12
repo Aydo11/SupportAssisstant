@@ -7,8 +7,8 @@ import { classify, MISSED_MODES } from "./rmstypes.js";
 const DAY = 864e5;
 // When a note counts as on time. Same calendar day = on the day; within lateEntryHours = allowed but labelled "Written 1 day after";
 // after that only a LATE ENTRY. reminderAt: local time of the end-of-day reminder for unsigned sessions started today.
-// minWordsDid: words needed in the "What you did" box before signing; minWordsDetails: words in the RMS Full Details.
-export const SESSION_RULES = { onTimeDays: 0, lateEntryHours: 48, reminderAt: "17:30", minWordsDid: 50, minWordsDetails: 150 };
+// minWordsDid: the worker's own words in "What you did" before signing (Elaborate's words never count); min/maxWordsDetails: the full note (RMS Full Details).
+export const SESSION_RULES = { onTimeDays: 0, lateEntryHours: 48, reminderAt: "17:30", minWordsDid: 50, minWordsDetails: 200, maxWordsDetails: 350 };
 export const TIMING = SESSION_RULES; // same object; the name the daily audit already uses
 // "Thu 26 Nov": how dates read in tables and alerts.
 export const shortDate = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).replace(",", "");
@@ -246,6 +246,21 @@ export const nextPlanned = (date) => new Date(Date.parse(date) + 7 * DAY).toISOS
 // Words: anything between spaces that has a letter or digit in it ("£12", "GP", "don't").
 export const wordCount = (text) => String(text ?? "").split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
 export const wordsLeft = (text, min) => Math.max(0, min - wordCount(text));
+// The worker's own words in "What you did": what is in the box less what Elaborate added (aiAddedWords).
+export const ownWords = (i = {}) => Math.max(0, wordCount(i.summary) - Math.max(0, Number(i.aiAddedWords) || 0));
+const ownLeft = (i = {}) => Math.max(0, SESSION_RULES.minWordsDid - ownWords(i));
+// When the full note is short, ask the worker for the facts that would fill it, never pad. At most 3, none already answered.
+export function gapQuestions(i = {}, name = "they") {
+  const asked = new Set((i.gapAnswers ?? []).filter((g) => String(g.a ?? "").trim()).map((g) => g.q));
+  const qs = [
+    !String(i.residentDid ?? "").trim() && `What did ${name} do themselves?`,
+    wordCount(i.outcome) < 6 && "What came out of it? Say it so it can be checked: a date, a reference or what was sent.",
+    !String(i.barriers ?? "").trim() && "Did anything get in the way, or make it easier?",
+    ownWords(i) < 80 && "What did you do, step by step? Add any calls, forms or reference numbers.",
+    "Is there anything else that happened in the session that the note does not say yet?",
+  ].filter((q) => q && !asked.has(q));
+  return qs.slice(0, 3);
+}
 // Compliance: what a council or Housing Benefit reviewer looks for in a support note (evidence of more than minimal
 // care, support or supervision). required: the worker gives it before the note is written; the rest show as gaps on Check note.
 export const PRESENTED = ["Settled", "Positive", "Low mood", "Anxious", "Tired", "Unwell", "Angry or upset", "Seemed under the influence"];
@@ -276,8 +291,8 @@ export function sessionLeft(i = {}, steps = [], { goalsNeeded = false, now } = {
   if (when) left.unshift({ key: "date", step: "visit", ask: when === "future" ? "The session can't be in the future: check the date and start time." : "That date is over 48 hours ago: save it as a late entry instead." });
   if (!String(i.home ?? "").trim()) left.push({ key: "home", step: "presented", ask: 'Say how their room or home was, or tap "Not seen today".' }); // blank shows as [NOT GIVEN] in the note
   if (goalsNeeded && !(i.goals ?? []).length) left.push({ key: "goal", step: "did", ask: "Tick the support plan goal this session worked on." });
-  const more = String(i.summary ?? "").trim() ? wordsLeft(i.summary, SESSION_RULES.minWordsDid) : 0; // an empty box is already asked for above
-  if (more) left.push({ key: "didWords", step: "did", ask: `Add ${more} more word${more > 1 ? "s" : ""} to What you did.` });
+  const more = String(i.summary ?? "").trim() ? ownLeft(i) : 0; // an empty box is already asked for above
+  if (more) left.push({ key: "didWords", step: "did", ask: `Add ${more} more word${more > 1 ? "s" : ""} of your own to What you did.` });
   const next = nextStepProblem(steps);
   if (next) left.push({ key: "next", step: "next", ask: next === "Add a next step, the date and who will do it." ? "Pick or write a next step, with a date and who does it." : next });
   const order = ["visit", "presented", "did", "result", "next"];
@@ -292,10 +307,10 @@ export function signProblem(draft) {
   if (steps) return steps;
   const gap = draft.input && "safeguarding" in draft.input && complianceGap(draft.input); // drafts from before the checklist are not held to it
   if (gap) return gap.ask;
-  const did = wordsLeft(draft.input?.summary, SESSION_RULES.minWordsDid);
+  const did = ownLeft(draft.input);
   if (did) return `Add a bit more about what you did (${did} more word${did > 1 ? "s" : ""}).`;
   const details = wordsLeft(draft.note?.rmsDetails, SESSION_RULES.minWordsDetails);
-  return details ? `The Full Details for RMS need ${details} more word${details > 1 ? "s" : ""}. Add a bit more about what you did, then write the note again.` : "";
+  return details ? `The full note needs ${details} more word${details > 1 ? "s" : ""}. Answer the questions about what is missing, then elaborate it again.` : "";
 }
 export const agreedSteps = (draft) => [...(draft.input?.nextSteps ?? []), ...(draft.suggested ?? []).filter((x) => x.status === "accepted").map(({ text, due, who }) => ({ text, due, who }))];
 

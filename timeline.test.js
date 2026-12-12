@@ -127,7 +127,7 @@ test("suggested next steps: an unconfirmed suggestion blocks signing; accepted o
   assert.equal(sug.length, 2);
   assert.deepEqual([sug[0].due, sug[0].dateSuggested], ["2026-12-14", false]);
   assert.deepEqual([sug[1].due, sug[1].dateSuggested], ["2026-12-17", true]);
-  const draft = { input: { nextSteps: [], summary: "word ".repeat(50) }, note: { rmsDetails: "word ".repeat(150) }, suggested: sug };
+  const draft = { input: { nextSteps: [], summary: "word ".repeat(50) }, note: { rmsDetails: "word ".repeat(200) }, suggested: sug };
   assert.match(signProblem(draft), /Accept or remove each suggested next step first \(2 waiting\)/);
   sug[0].status = "accepted"; sug[1].status = "removed";
   assert.equal(signProblem(draft), "");
@@ -154,14 +154,31 @@ test("minimum words: counter maths and signing blocked until met", () => {
   assert.equal(wordCount(""), 0);
   assert.equal(wordsLeft("one two three", 5), 2);
   assert.equal(wordsLeft("word ".repeat(60), 50), 0);
-  assert.deepEqual([SESSION_RULES.minWordsDid, SESSION_RULES.minWordsDetails], [50, 150]);
+  assert.deepEqual([SESSION_RULES.minWordsDid, SESSION_RULES.minWordsDetails, SESSION_RULES.maxWordsDetails], [50, 200, 350]);
   const step = [{ text: "Check rent", due: "2026-12-17", who: "Jo" }];
-  const draft = { input: { nextSteps: step, summary: "word ".repeat(32) }, note: { rmsDetails: "word ".repeat(150) } };
+  const draft = { input: { nextSteps: step, summary: "word ".repeat(32) }, note: { rmsDetails: "word ".repeat(200) } };
   assert.equal(signProblem(draft), "Add a bit more about what you did (18 more words).");
   draft.input.summary += "word ".repeat(18);
   assert.equal(signProblem(draft), "");
-  draft.note.rmsDetails = "word ".repeat(149);
-  assert.match(signProblem(draft), /Full Details for RMS need 1 more word\./);
+  draft.note.rmsDetails = "word ".repeat(199);
+  assert.match(signProblem(draft), /full note needs 1 more word\./);
+});
+
+test("minimum words: Elaborate's words never count towards the worker's own 50", () => {
+  const i = { summary: "word ".repeat(60), aiAddedWords: 25 }; // 35 typed, 25 added by Elaborate
+  assert.equal(ownWords(i), 35);
+  assert.equal(sessionLeft(i).find((x) => x.key === "didWords").ask, "Add 15 more words of your own to What you did.");
+  const draft = { input: { ...i, nextSteps: [{ text: "Check rent", due: "2026-12-17", who: "Jo" }] }, note: { rmsDetails: "word ".repeat(250) } };
+  assert.equal(signProblem(draft), "Add a bit more about what you did (15 more words).");
+  draft.input.aiAddedWords = 0;
+  assert.equal(signProblem(draft), "");
+});
+
+test("full note short of facts: questions back to the worker, none already answered", () => {
+  const i = { summary: "Rang the council.", outcome: "", residentDid: "", barriers: "" };
+  assert.deepEqual(gapQuestions(i, "Robin"), ["What did Robin do themselves?", "What came out of it? Say it so it can be checked: a date, a reference or what was sent.", "Did anything get in the way, or make it easier?"]);
+  const answered = gapQuestions({ ...i, gapAnswers: [{ q: "What did Robin do themselves?", a: "Read the letter out" }] }, "Robin");
+  assert.ok(!answered.includes("What did Robin do themselves?") && answered.length === 3);
 });
 
 test("pickers: next session on the usual day, end time from length, 48-hour cut-off", () => {
@@ -209,7 +226,7 @@ test("workerStats: expected is one per full week since move-in, per resident", (
 
 test("shortDate reads like Thu 26 Nov", () => assert.equal(shortDate("2026-11-26"), "Thu 26 Nov"));
 
-import { complianceChecklist, complianceGap } from "./public/timeline.js";
+import { complianceChecklist, complianceGap, ownWords, gapQuestions, sessionLeft } from "./public/timeline.js";
 test("compliance checklist: required items, then the safeguarding line, then all clear", () => {
   const full = { start: "10:00", duration: "45 minutes", location: "Resident's room", present: "Alex and Jo", presented: ["Settled"], safeguarding: "none", risks: ["Money"], summary: "Budget", timeOn: [{ what: "Budget", mins: 30 }], residentDid: "Wrote the list", words: "Good", outcome: "Budget done", proof: "photo", barriers: "None" };
   assert.equal(complianceGap(full), undefined);
@@ -222,7 +239,7 @@ test("compliance checklist: required items, then the safeguarding line, then all
 });
 
 test("sessionLeft: everything still needed to sign, in page order, while writing", async () => {
-  const { sessionLeft } = await import("./public/timeline.js");
+
   const steps = [{ text: "Call GP", due: "2026-12-17", who: "Jo" }];
   const full = { date: "2026-12-12", start: "10:00", duration: "45 minutes", location: "Room", present: "Alex and Jo", presented: ["Settled"], home: "Clean and tidy", safeguarding: "none", risks: ["Money"], goals: ["Maintain tenancy"],
     summary: "word ".repeat(SESSION_RULES.minWordsDid), timeOn: [{ what: "Money", mins: 45 }], residentDid: "Rang them", words: "Good" };
