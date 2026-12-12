@@ -863,7 +863,7 @@ function wireElaborate(root, id, saved) {
     try {
       const res = await api("/api/elaborate", { id, kind: b.dataset.kind, label: b.dataset.label, text });
       const asks = res.questions.length ? `<div class="el-ask">${res.questions.map((q) => `<div>• ${esc(q)}</div>`).join("")}</div>` : "";
-      if (!res.ok) return (out.innerHTML = `<div class="chg blocked"><div class="muted">Kept your words: the rewrite was not used. ${esc(res.reason)}</div>${asks}</div>`);
+      if (!res.ok) return (out.innerHTML = `<div class="chg blocked"><div class="muted">${/^Not enough/.test(res.reason) ? "" : "Kept your words: the rewrite was not used. "}${esc(res.reason)}</div>${asks}</div>`);
       out.innerHTML = `<div class="chg"><div><span class="label">You typed</span><div class="muted">${esc(res.before)}</div></div><label class="label" for="ea-${field}">Elaborated (edit if needed)</label><textarea id="ea-${field}" rows="4" class="big">${esc(res.after)}</textarea>${asks}
         <div class="row"><button type="button" class="btn sm" data-acc>Use this</button><button type="button" class="btn ghost sm" data-keep>Keep mine</button></div></div>`;
       out.querySelector("[data-acc]").onclick = () => {
@@ -1223,7 +1223,7 @@ async function session(id, step = "") {
       out.innerHTML = `<div class="label">Full note</div>
         <div><span class="label">What you did</span> <span class="muted">${ownWords(body)} of your own words</span><div class="muted">${esc(mine)}</div></div>
         <div><span class="label">Elaborated</span> <span class="pill ${n < aim || n > max ? "AMBER" : "GREEN"}">${n} words</span> <span class="muted">aim ${aim} to ${max} (${min} needed to sign)</span>${d.audit?.rag ? ` <span class="pill ${esc(d.audit.rag)}">Note check: ${esc(d.audit.rag)}</span>` : ""}<div class="full-text">${esc(d.note.rmsDetails)}</div></div>
-        ${d.gaps?.length ? `<div class="alert">Under ${min} words: there were not enough facts, so nothing was made up to fill it. Answer what you can, then elaborate again.</div>
+        ${d.gaps?.length ? `<div class="alert">Under ${aim} words: there were not enough facts, so nothing was made up to fill it. Answer what you can, then elaborate again.</div>
           ${d.gaps.map((q, k) => `<label for="gap${k}">${esc(q)}</label><textarea id="gap${k}" data-gap="${esc(q)}" rows="2" class="big"></textarea>`).join("")}` : ""}
         <div class="row"><a class="btn" href="#/check/${id}" id="use-full">Use this</a><button type="button" class="btn ghost" id="keep-mine">Keep mine</button></div>`;
       $("#use-full").onclick = () => (app.oninput = app.onchange = null);

@@ -81,8 +81,12 @@ export function answerList(ans = {}) {
   return out;
 }
 
+// Quote marks the worker typed round the resident's words, taken off so the app's own quotes are not doubled.
+export const unquote = (s) => { const t = String(s ?? "").trim(); return /^["“][^"“”]*["”]$/.test(t) || /^['‘][^'‘’]*['’]$/.test(t) ? t.slice(1, -1).trim() : t; };
 // What the AI sees: answers only (no name), each with its id. Resident's words are marked to be quoted exactly.
-export const answersText = (ans) => answerList(ans).map((x) => `[${x.id}] ${areaOf(x.area).name}. ${x.question}: ${x.words ? `"${x.answer}" (RESIDENT'S OWN WORDS: quote exactly)` : x.answer}`).join("\n");
+export const answersText = (ans) => answerList(ans).map((x) => `[${x.id}] ${areaOf(x.area).name}. ${x.question}: ${x.words ? `"${unquote(x.answer)}" (RESIDENT'S OWN WORDS: quote exactly)` : x.answer}`).join("\n");
+// Areas the worker rated 5 or more, highest first: each needs its own plan and at least one goal.
+export const highRisks = (ans = {}) => flagged(ans).map((a) => ({ id: a.id, name: a.name, score: +ans.screen[a.id].rating })).filter((a) => a.score >= 5).sort((x, y) => y.score - x.score);
 
 const norm = (s) => String(s ?? "").replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, " ").trim();
 // A quote counts only if it is word for word inside something the resident said.
@@ -103,7 +107,7 @@ export function checkDraft(ai = {}, ans = {}) {
     const s = ans.screen?.[a.id] ?? {}, score = +s.rating || null, ai1 = byArea(ai.risks, a.id)[0] ?? {};
     const from = keep(ai1.from), planFrom = keep(ai1.planFrom);
     const why = !concern(a, s) ? (score ? "No concerns at screening." : NOT_ASKED) : from.length && str(ai1.why) ? str(ai1.why, 400) : NOT_ASKED;
-    const plan = score >= 5 && planFrom.length ? str(ai1.plan, 300) : "";
+    const plan = score >= 5 && planFrom.length ? str(ai1.plan, 600) : "";
     // A 5+ risk needs its plan: anything it rests on that was not asked is listed as "Not asked yet" for the worker.
     const missing = score >= 5 ? PLAN_NEEDS.filter(([, keys]) => !keys.some((k) => ids.has(`${a.id}.${k}`))).map(([what]) => what) : [];
     return { area: a.id, name: a.name, score, why, from: from.length ? from : [`${a.id}.rating`].filter((id) => ids.has(id)), plan, planFrom, missing, warn: warn(`${why} ${plan}`) };
@@ -114,8 +118,10 @@ export function checkDraft(ai = {}, ans = {}) {
     return (lines.length ? lines : [{ area: a.id, name: a.name, text: NOT_ASKED, from: [] }]).map((n) => ({ ...n, warn: warn(n.text) }));
   });
   const goals = (Array.isArray(ai.goals) ? ai.goals : []).filter((g) => areaOf(g?.area) && keep(g.from).length && str(g.text))
-    .map((g) => { const words = isTheirWords(g.words, list) ? norm(g.words) : ""; return { area: g.area, name: areaOf(g.area).name, text: str(g.text, 300), words, from: keep(g.from), warn: warn(g.text) || (str(g.words) && !words ? "Their words could not be found word for word, so they were left out." : "") }; })
-    .sort((x, y) => scoreOf(y.area) - scoreOf(x.area));
+    .map((g) => { const words = isTheirWords(g.words, list) ? norm(g.words) : ""; return { area: g.area, name: areaOf(g.area).name, text: str(g.text, 300), words, from: keep(g.from), warn: warn(g.text) || (str(g.words) && !words ? "Their words could not be found word for word, so they were left out." : "") }; });
+  // Every 5+ risk gets a goal row: an empty one, marked for the worker, when the draft gave none.
+  for (const k of risks) if (k.score >= 5 && !goals.some((g) => g.area === k.area)) goals.push({ area: k.area, name: k.name, text: "", words: "", from: [], warn: `Scored ${k.score}: add a goal for this risk with them.` });
+  goals.sort((x, y) => scoreOf(y.area) - scoreOf(x.area));
   return { risks, needs, goals };
 }
 
@@ -125,6 +131,7 @@ export function signProblems(forms) {
   for (const k of forms.risks) {
     if (!(Number.isInteger(+k.score) && +k.score >= 1 && +k.score <= 10)) out.push(`${k.name}: give a score from 1 to 10.`);
     else if (+k.score >= 5 && !str(k.plan)) out.push(`${k.name} is scored ${k.score}: a risk of 5 or more needs its own plan.`);
+    if (+k.score >= 5 && !forms.goals.some((g) => g.area === k.area && str(g.text))) out.push(`${k.name} is scored ${k.score}: add at least one goal for it.`);
   }
   if (!forms.goals.some((g) => str(g.text))) out.push("Add at least one goal to the support plan.");
   return out;
@@ -134,7 +141,7 @@ export function signProblems(forms) {
 export function toAssessment(forms, { date, by }) {
   return {
     date, files: [], problems: 0, riskForm: true,
-    risks: forms.risks.map((k) => ({ name: k.name, score: +k.score, plan: str(k.plan) ? date : null, planText: str(k.plan, 300) })),
+    risks: forms.risks.map((k) => ({ name: k.name, score: +k.score, plan: str(k.plan) ? date : null, planText: str(k.plan, 600) })),
     goals: forms.goals.filter((g) => str(g.text)).map((g) => ({ text: str(g.text, 300), risk: g.name ?? areaOf(g.area)?.name ?? "", ...(g.words && { words: g.words }) })),
     needs: forms.needs.filter((n) => str(n.text) && n.text !== NOT_ASKED).map((n) => `${n.name}: ${str(n.text, 400)}`).join("\n").slice(0, 2000),
     guided: { by, signedOn: date, forms },
@@ -144,7 +151,7 @@ export function toAssessment(forms, { date, by }) {
 // What the browser sends to sign, rebuilt from the fixed areas so nothing else gets in. Quotes not word for word in the answers are dropped.
 export function cleanForms(f = {}, ans = {}) {
   const list = answerList(ans), arr = (x) => (Array.isArray(x) ? x : []), ids = (x) => arr(x).map((y) => str(y, 40)).slice(0, 20);
-  const risks = AREAS.map((a) => { const k = arr(f.risks).find((x) => x?.area === a.id) ?? {}; return { area: a.id, name: a.name, score: Number(k.score), why: str(k.why, 400), from: ids(k.from), plan: str(k.plan, 300), planFrom: ids(k.planFrom) }; });
+  const risks = AREAS.map((a) => { const k = arr(f.risks).find((x) => x?.area === a.id) ?? {}; return { area: a.id, name: a.name, score: Number(k.score), why: str(k.why, 400), from: ids(k.from), plan: str(k.plan, 600), planFrom: ids(k.planFrom) }; });
   const rows = (x, n) => arr(x).filter((y) => areaOf(y?.area) && str(y.text)).slice(0, n);
   return {
     risks,
