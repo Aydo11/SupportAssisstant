@@ -68,3 +68,14 @@ test("sessionsSheet: one column per part, one row per session, quotes removed fo
   rows.slice(1).forEach((row) => assert.equal(row.length, SHEET_COLUMNS.length));
   assert.ok(!sessionsSheet(r, {}, true).includes(r.name.split(" ")[0] + "'s"));
 });
+
+test("risk assessment export: highest first, a 5+ risk with no plan says so, and cells are spreadsheet-safe", async () => {
+  const { riskRows, risksSheet } = await import("./public/exportlog.js");
+  const r = { name: "Test Person", risks: [{ name: "Isolation", score: 3, plan: null }, { name: "Money", score: 7, plan: "2026-01-05", planText: "=Budget weekly" }, { name: "Mood", score: 5, plan: null }], notes: [], proofs: [] };
+  const rows = riskRows(r, "2026-12-12");
+  assert.deepEqual(rows.map((x) => x[0]), ["Money", "Mood", "Isolation"]);
+  assert.equal(rows[0][5], "05/01/2027");
+  assert.equal(riskRows({ ...r, risks: [{ name: "Old", score: 6, plan: "2025-01-05" }] }, "2026-12-12")[0][5], "05/01/2026 (overdue)");
+  assert.match(rows[1][3], /NO PLAN/);
+  assert.ok(risksSheet(r).includes("'=Budget weekly"));
+});

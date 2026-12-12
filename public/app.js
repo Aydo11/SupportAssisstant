@@ -12,7 +12,7 @@ import { proofLine, proofForm, proofWire, readFile, fileBrowser } from "/files.j
 import { sortDrop } from "/sortdrop.js";
 import { staffPage } from "/staffview.js";
 import { workerLabel } from "/staff.js";
-import { headHtml, wireHead, mapHtml, wireMap, planLine, sessionList, todoView, todoCount, exportMenuHtml, wireExports, exportCard, exportOne, printDoc } from "/actions.js";
+import { headHtml, wireHead, mapHtml, wireMap, planLine, sessionList, todoView, todoCount, exportMenuHtml, wireExports, exportCard, exportOne, printDoc, exportRisks } from "/actions.js";
 import { audit as auditPage, auditReason } from "/auditview.js";
 import { residentWording, wordingCard, wireWording } from "/wordingview.js";
 import { supportLog } from "/logview.js";
@@ -554,7 +554,7 @@ function overviewPanel(r) {
 function planPanel(r) {
   const id = r.id, gone = !!r.archived, live = !gone && canAdd();
   return `${gone ? "" : staleCard(r)}${reviewsCard(r)}
-  <div class="card"><h2>Risks (${esc(codeOr("risk", r))})</h2><div class="muted">Each risk scored 1 to 10. A risk of 5 or more needs its own plan.</div>${riskRows([...r.risks].sort((a, b) => b.score - a.score), r) || `<div class="muted">No risks on file yet.</div>`}</div>
+  <div class="card"><div class="row between wrap"><h2>Risks (${esc(codeOr("risk", r))})</h2>${r.risks.length ? `<div class="row"><button type="button" class="btn ghost sm" data-risk-exp="pdf">${icon("download", 18)} PDF</button><button type="button" class="btn ghost sm" data-risk-exp="sheet">Spreadsheet</button></div>` : ""}</div><div class="muted">Each risk scored 1 to 10. A risk of 5 or more needs its own plan.</div>${riskRows([...r.risks].sort((a, b) => b.score - a.score), r) || `<div class="muted">No risks on file yet.</div>`}</div>
   ${r.roadmap ? mapHtml(r, `<details class="card progress-more" open><summary>Plan and progress details</summary>${planGaps(r)}${journeyScale(r)}${progress(r)}
       ${live ? `<div class="row between"><div class="muted">At a review, or when this plan no longer fits, start the next one. This plan is kept as a completed chapter.</div>${btn(`#/roadmap/${id}?new=1`, "Start a new plan", true)}</div>` : ""}</details>`)
     : `<section class="map-top" aria-label="Journey map">${gone ? empty(`No weekly plan was running when ${first(r)} moved out.`) : empty(`${plans(r).length ? `Plan ${plans(r).length} is complete. ` : ""}No weekly plan yet.${live ? " Build one to see the journey map." : ""}`, live ? btn(`#/roadmap/${id}`, plans(r).length ? `Build plan ${plans(r).length + 1}` : "Build weekly plan") : "")}</section>`}`;
@@ -651,6 +651,7 @@ async function person(id, tab) {
   if (tab === "wording" && !r.agentView) wireWording(app, residentWording(r, everyone()), { worker: workerLabel(r) });
   if (tab === "requests") wireRequestsTab(app, r, { api, toast, fail, redraw: () => person(id, "requests") });
   if (tab === "plan" && r.roadmap) wireMap(app, r);
+  if (tab === "plan") app.querySelectorAll("[data-risk-exp]").forEach((b) => (b.onclick = () => exportRisks(r, b.dataset.riskExp)));
   playRings();
 }
 

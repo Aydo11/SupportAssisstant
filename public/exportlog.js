@@ -72,3 +72,14 @@ export function sessionsSheet(r, f = {}, anon = false) {
     clean(s.text, anon), [s.outcome, clean(s.outcomeText, anon)].filter(Boolean).join(": "), anon ? "" : s.words.join(" "), proofsOf(s),
     s.nextSteps.map((x) => clean(x.text, anon)).join("; "), uk(s.nextSteps.find((x) => x.due)?.due), lateLines(s, anon).join("; ")])]);
 }
+
+// The risk assessment as rows, highest score first: what the Plan & risks tab shows, plus when each risk was last worked on.
+export const RISK_COLUMNS = ["Risk", "Score (1-10)", "Level", "Risk management plan", "Plan agreed", "Plan review due", "Last worked on in a session"];
+export function riskRows(r, today = new Date().toISOString().slice(0, 10)) {
+  const list = sessions(r).filter((s) => s.type !== "Missed");
+  const lastOn = (k) => list.filter((s) => s.risks?.includes(k.name)).map((s) => s.date).sort().at(-1) ?? "";
+  const yearOn = (d) => (d ? `${Number(d.slice(0, 4)) + 1}${d.slice(4, 10)}` : "");
+  return [...r.risks].sort((a, b) => b.score - a.score).map((k) => [k.name, k.score, k.score >= 7 ? "High" : k.score >= 5 ? "Medium" : "Low",
+    k.planText || (k.plan ? "Plan agreed (text not on file)" : k.score >= 5 ? "NO PLAN: needed for a risk of 5 or more" : "Not needed"), uk(k.plan), k.plan ? `${uk(yearOn(k.plan))}${yearOn(k.plan) < today ? " (overdue)" : ""}` : "", uk(lastOn(k))]);
+}
+export const risksSheet = (r) => toCsv([RISK_COLUMNS, ...riskRows(r)]);
