@@ -1047,7 +1047,7 @@ a.quarter{color:inherit;text-decoration:none}a.quarter:hover{border-color:var(--
 .rq-warn{font-size:13px;color:var(--red-ink);font-weight:600}
 .rq-quote{margin:0;padding:8px 12px;border-left:3px solid var(--brand);background:var(--soft);border-radius:6px;font-style:italic}
 .rq-add{gap:8px;flex-wrap:wrap}.rq-add select{flex:1;min-width:180px}
-@media (max-width:560px){.rq-scale{grid-template-columns:repeat(5,1fr)}.rq-opts:not(.rq-scale) .rq-opt{flex:1 1 100%}}
+@media (max-width:560px){.rq-scale{grid-template-columns:repeat(5,1fr)}.rq-opts:not(.rq-scale){gap:6px}.rq-opts:not(.rq-scale) .rq-opt{flex:1 1 auto}.rq-opts:not(.rq-scale) .rq-opt span{padding:6px 10px}}
 /* Session page: what is left before signing, and next-step ideas */
 .left-card .left-list{margin:6px 0;padding-left:20px;display:flex;flex-direction:column;gap:6px}
 .left-card .left-list a{color:inherit}
