@@ -1204,7 +1204,7 @@ async function session(id, step = "") {
       out.innerHTML = `<div class="label">Full note</div>
         <div><span class="label">What you did</span> <span class="muted">${ownWords(body)} of your own words</span><div class="muted">${esc(mine)}</div></div>
         <div><span class="label">Elaborated</span> <span class="pill ${n < aim || n > max ? "AMBER" : "GREEN"}">${n} words</span> <span class="muted">aim ${aim} to ${max} (${min} needed to sign)</span>${d.audit?.rag ? ` <span class="pill ${esc(d.audit.rag)}">Note check: ${esc(d.audit.rag)}</span>` : ""}<div class="full-text">${esc(d.note.rmsDetails)}</div></div>
-        ${d.gaps?.length ? `<div class="alert">Under ${min} words: there were not enough facts, so nothing was made up to fill it. Answer what you can, then elaborate again.</div>
+        ${d.gaps?.length ? `<div class="alert">Under ${aim} words: there were not enough facts, so nothing was made up to fill it. Answer what you can, then elaborate again.</div>
           ${d.gaps.map((q, k) => `<label for="gap${k}">${esc(q)}</label><textarea id="gap${k}" data-gap="${esc(q)}" rows="2" class="big"></textarea>`).join("")}` : ""}
         <div class="row"><a class="btn" href="#/check/${id}" id="use-full">Use this</a><button type="button" class="btn ghost" id="keep-mine">Keep mine</button></div>`;
       $("#use-full").onclick = () => (app.oninput = app.onchange = null);

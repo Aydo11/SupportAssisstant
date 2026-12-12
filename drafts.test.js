@@ -118,7 +118,8 @@ test("server: signing the note clears the draft", async () => {
   assert.equal(w.status, 200, w.text);
   const n = w.json.note.rmsDetails.split(/\s+/).filter(Boolean).length;
   assert.ok(n >= 200 && n <= 350, `${n} words`); // the demo full note from a whole session
-  assert.deepEqual(w.json.gaps, []);
+  assert.equal(w.json.gaps.length > 0, n < 300, `${n} words`); // under the 300-word aim: 1 to 3 questions, never padding
+  assert.ok(w.json.gaps.length <= 3);
   assert.deepEqual(w.json.suggested, []); // the worker picked a next step, so no extra AI ones wait to be accepted before signing
   const a = await call("jo.bloggs", "/api/approve", { id: "robin", signedBy: "x", tenantSig: { reason: "Did not want to sign today" } });
   assert.equal(a.status, 200, a.text);
