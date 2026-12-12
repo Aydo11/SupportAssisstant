@@ -371,3 +371,10 @@ export function readyQuestions(open = [], questions = [], max = 5) {
   const steps = open.slice(0, 3).map((x) => ({ text: `Did "${x.text}" happen? What came of it?`, forRisk: "Last time's next step" }));
   return [...steps, ...questions.filter((q) => !open.some((x) => q.text.includes(x.text)))].slice(0, max);
 }
+
+// This quarter's signed sessions (quarters run from move-in): average score /20, how many, how many RED. Missed visits and unscored notes don't count.
+export function quarterScores(r, today) {
+  const q = quarters(r.moveIn, today).at(-1);
+  const list = sessions(r).filter((s) => s.date >= q.start && s.date <= today && s.score != null);
+  return { q: q.q, n: list.length, avg: list.length ? Math.round((list.reduce((t, s) => t + s.score, 0) / list.length) * 10) / 10 : null, red: list.filter((s) => s.rag === "RED").length };
+}

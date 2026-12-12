@@ -307,3 +307,14 @@ test("Get ready: last time's next steps are asked first, five questions at most"
   assert.deepEqual(out, ['Did "Ring the GP" happen? What came of it?', 'Did "Bring the letter" happen? What came of it?', "How is money?", "How is your mood?", "Q4"]);
   assert.deepEqual(readyQuestions([], qs.slice(1, 3)).map((q) => q.text), ["How is money?", "How is your mood?"]); // first visit: the prepared questions
 });
+
+test("quarterScores: averages this quarter's scored sessions only", async () => {
+  const { quarterScores } = await import("./public/timeline.js");
+  const note = (date, score, rag) => ({ date, created: date, text: "Session.", worker: "Jo", how: "In Person", score, rag });
+  const r = { name: "T", moveIn: "2026-06-01", risks: [], proofs: [], notes: [note("2026-08-20", 20, "GREEN"), note("2026-09-05", 16, "GREEN"), note("2026-10-01", 9, "RED"), note("2026-10-02", null, null)] };
+  const q = quarterScores(r, "2026-10-10");
+  assert.equal(q.q, 2);
+  assert.equal(q.n, 2);
+  assert.equal(q.avg, 12.5);
+  assert.equal(q.red, 1);
+});
