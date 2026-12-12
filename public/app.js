@@ -2,7 +2,7 @@ import { downloadPdf, htmlToBlocks } from "/pdfwrite.js";
 // Single-page app: Dashboard, Residents, profile (forms → roadmap) → get ready → session → check and sign.
 import { actionState } from "/todo.js";
 import { battery, quarters } from "/plan.js";
-import { renderJourney, journeyScale, stopsFor, EDIT_LABEL } from "/journey.js";
+import { renderJourney, journeyScale, stopsFor } from "/journey.js";
 import { PRESENTED, complianceChecklist, sessionLeft, handoverLines, readyQuestions, ownWords, sessions, timeline, filterRows, alerts, openItems, workerStats, groupFor, OUTCOMES, canWriteNote, goalsOf, daysBetween, signProblem, agreedSteps, TIMING, writtenLabel, pastReminder, SESSION_RULES, wordCount, sessionDateProblem, nextSessionDate, addDays, dayWords, roundTo5, prefTimes, calendarFlags, whenWords, endTime, sinceContact, notSeenForAWeek, contactCounts, contactLate, contactEvery } from "/timeline.js";
 import { dateField, timeField, lengthField, wirePickers } from "/datepick.js";
 import { CSV_COLUMNS } from "/exportlog.js";
@@ -399,42 +399,61 @@ function analysisCard(a) {
 }
 
 // ---------- One session in full ----------
+// The record first, in the order of the note; actions open in panels; AI folded away after the record.
 async function visit(id, noteId) {
   await load();
   const r = find(id), s = r && sessions(r).find((x) => x.id === noteId);
   if (!s) return (location.hash = r ? `#/residents/${id}/sessions` : "#/");
   app.classList.toggle("is-archived", !!r.archived);
-  const k = r.risks.find((x) => x.name === s.risk), stop = r.roadmap && stopsFor(r).find((x) => x.from <= s.date && s.date <= x.to);
+  const stop = r.roadmap && stopsFor(r).find((x) => x.from <= s.date && s.date <= x.to);
   const statusPill = { done: "GREEN", pending: "soft", failed: "RED" };
-  app.innerHTML = `<div class="row between wrap"><a class="back" href="#/residents/${id}/sessions">${icon("back", 20)} ${esc(r.name)}: sessions</a>${r.archived ? "" : `<a class="btn ghost sm" href="#/visit/${id}/${noteId}#amend">${esc(EDIT_LABEL)}</a>`}</div>
-  <div class="card"><div class="row between"><div><div class="label">${esc(nice(s.date))}${s.start ? ` · ${esc(s.start)}–${esc(s.end)}` : ""}</div><h1>${esc(s.title)}</h1></div>${outPill(s.outcome)}</div>
-    <dl class="dl"><dt>Support type</dt><dd>${esc(s.supportType)} <span class="pill ${s.kind === "housing" ? "AMBER" : "soft"}">${esc(KINDS[s.kind])}</span></dd><dt>Mode</dt><dd>${esc(s.mode)}</dd><dt>Worker</dt><dd>${esc(s.worker)}</dd>${s.location ? `<dt>Location</dt><dd>${esc(s.location)}</dd>` : ""}${s.interpreter ? `<dt>Interpreter</dt><dd>${esc(s.interpreter)}</dd>` : ""}
-      ${s.kind !== "support" && !s.risks.length ? "" : `<dt>Risks (${esc(codeOr("risk", r))})</dt><dd>${s.risks.length ? s.risks.map((n) => { const x = r.risks.find((y) => y.name === n); return `${esc(n)}${x ? ` · now ${x.score}/10 ${batt(x.score)}` : ""}`; }).join("<br>") : "Not linked"}</dd>`}
-      ${s.goals.length ? `<dt>Plan goals</dt><dd>${s.goals.map(esc).join("<br>")}</dd>` : ""}${stop ? `<dt>Roadmap stop</dt><dd>Week ${stop.week}: ${esc(stop.title)}</dd>` : ""}</dl></div>
+  const card = (title, body) => `<section class="card"><h2>${title}</h2>${body}</section>`;
+  const a = r.analyses?.[s.id], hasAnalysis = a && !a.failed;
+  const worked = [
+    ...(s.kind !== "support" && !s.risks.length ? [] : s.risks.length ? s.risks.map((n) => { const x = r.risks.find((y) => y.name === n); return `<div>${esc(n)}${x ? ` <span class="muted">· now ${x.score}/10</span> ${batt(x.score)}` : ""}</div>`; }) : [`<div class="muted">No risk linked (${esc(codeOr("risk", r))}).</div>`]),
+    ...s.goals.map((g) => `<div>Goal: ${esc(g)}</div>`),
+    ...(stop ? [`<div class="muted">Roadmap week ${stop.week}: ${esc(stop.title)}</div>`] : []),
+  ].join("");
+  const btn = (k, ico, label) => `<button type="button" class="btn ghost" data-panel="${k}" aria-expanded="false" aria-controls="pn-${k}">${icon(ico, 20)} ${label}</button>`;
+  app.innerHTML = `<a class="back" href="#/residents/${id}/sessions">${icon("back", 20)} ${esc(r.name)}: sessions</a>
+  <section class="card visit-head"><div class="row between"><div><div class="label">${esc(nice(s.date))}${s.start ? ` · ${esc(s.start)}–${esc(s.end)}` : ""}</div><h1>${esc(s.title)}</h1></div><div class="row">${rag(s.rag, s.score != null ? ` ${s.score}/20` : "")}${outPill(s.outcome)}</div></div>
+    <div class="visit-status">${s.signedAt ? `Signed by ${esc(s.signedBy ?? s.worker)}` : `Saved by ${esc(s.worker)}`} · ${s.writtenAfter > TIMING.onTimeDays ? `<b class="warn-text">${writtenLabel(s.writtenAfter)}</b>` : writtenLabel(s.writtenAfter)}${s.kind === "support" ? ` · ${s.hasProof ? "Proof attached" : `<b class="warn-text">Talk only: no proof yet</b>${term("Talk only", "What does this mean?")}`}` : ""}</div>
+    <dl class="dl"><dt>Worker</dt><dd>${esc(s.worker)}</dd><dt>Type</dt><dd>${esc(s.supportType)} <span class="pill ${s.kind === "housing" ? "AMBER" : "soft"}">${esc(KINDS[s.kind])}</span></dd><dt>How</dt><dd>${esc(s.mode)}${s.location ? `, ${esc(s.location)}` : ""}</dd>${s.interpreter ? `<dt>Interpreter</dt><dd>${esc(s.interpreter)}</dd>` : ""}</dl></section>
+  <div class="visit-acts" role="group" aria-label="Session actions">${btn("proof", "upload", "Add proof")}${btn("late", "note", "Correct this note")}${btn("share", "download", "Share or export")}</div>
+  <div id="pn-proof" class="visit-panel" hidden>${proofForm(r, s.id)}</div>
+  <div id="pn-late" class="visit-panel" hidden><form id="late" class="card"><h2>Correct this note</h2><div class="muted">The signed note is never changed. What you write here is added under it as a LATE ENTRY, with today's date, your name and the reason.</div>
+    <label for="l-text">What to add or correct</label><textarea id="l-text" rows="3" required></textarea><div class="grid"><div><label for="l-why">Reason</label><input id="l-why" placeholder="e.g. Reference number added" required></div><div><label for="l-who">Your name</label><input id="l-who" value="${esc(r.worker)}"></div></div><div class="row"><button class="btn">Add late entry</button><button type="button" class="btn ghost" data-close="late">Cancel</button></div></form></div>
+  <div id="pn-share" class="visit-panel" hidden>${exportCard(s)}${rmsCard(s.rms)}</div>
   ${s.managerTold ? `<div class="card warn"><b>Manager told:</b> ${esc(s.managerTold.name)}, ${esc(at(s.managerTold.at))}. It is on their list as Urgent.</div>` : ""}
-  ${s.followUps?.length ? `<div class="card"><h2>Followed up from last time</h2>${s.followUps.map((f) => `<div class="row between"><span>${esc(f.text)} <span class="muted">· agreed ${esc(nice(f.from))}</span>${f.cameOf ? `<br>${esc(f.cameOf)}` : ""}${f.reason ? `<br><span class="muted">Dropped because: ${esc(f.reason)}</span>` : ""}</span><span class="pill ${{ done: "GREEN", dropped: "AMBER" }[f.status] ?? "soft"}">${{ done: "Done", partly: "Partly: carried forward", no: "Not done: carried forward", dropped: "Dropped" }[f.status] ?? "Carried forward"}</span></div>`).join("")}</div>` : ""}
-  ${s.kind === "support" ? `<div class="card"><h2>Outcome</h2><div>${s.outcomeText ? esc(s.outcomeText) : `<span class="muted">Not recorded separately: see what happened below.</span>`}</div></div>` : ""}
-  <div class="card"><h2>What happened</h2><div class="note-text">${esc(s.text)}</div>${s.aiAssisted ? `<div class="muted">AI-assisted, signed by ${esc(s.worker)}.</div>` : ""}</div>
-  ${s.actions.length ? `<div class="card"><h2>Actions</h2>${s.actions.map((a) => `<div class="row between"><span>${esc(a.text)} <span class="muted">· ${esc(a.who)}, ${esc(nice(a.when))}</span></span><span class="pill ${statusPill[a.status]}">${esc(a.status)}</span></div>`).join("")}${s.proofMissing ? `<div class="warn-text"><b>Proof missing:</b> actions are marked done but no proof is attached.</div>` : ""}</div>` : ""}
-  ${s.words.length ? `<div class="card"><h2>${esc(first(r))}'s own words</h2>${s.words.map((w) => `<blockquote>${esc(w)}</blockquote>`).join("")}</div>` : ""}
-  ${s.nextSteps.length ? `<div class="card"><h2>Next steps</h2>${s.nextSteps.map((x) => `<div>• ${esc(x.text)}${x.due ? ` <span class="muted">(due ${esc(nice(x.due))})</span>` : ""}${x.who ? ` <span class="muted">· ${esc(x.who)}</span>` : ""}</div>`).join("")}<div class="muted">These carry forward into each Get ready until done or dropped with a reason.</div></div>` : ""}
-  ${s.linked?.length ? `<div class="card"><h2>Referrals, appointments, applications</h2>${s.linked.map((x) => `<div>• ${esc(x)}</div>`).join("")}</div>` : ""}
-  <div class="card"><div class="row between"><h2>Proof</h2>${s.hasProof ? "" : `<span class="pill AMBER">Talk only</span>`}</div>${s.proofs.length ? s.proofs.map((p) => proofLine(r, p)).join("") : s.proof ? `<div>Noted: ${esc(s.proof)} <span class="muted">(no file attached)</span></div>` : `<div class="warn-text">No proof yet.</div>`}</div>
-  ${rmsCard(s.rms)}
-  ${analysisCard(r.analyses?.[s.id])}
-  ${proofForm(r, s.id)}
-  ${exportCard(s)}
-  <div class="card"><h2>Record trail</h2><dl class="dl"><dt>Session date</dt><dd>${esc(nice(s.date))}</dd><dt>Written</dt><dd>${s.createdAt ? esc(at(s.createdAt)) : esc(nice(s.created ?? s.date))}<br>${s.writtenAfter ? `<b class="warn-text">${writtenLabel(s.writtenAfter)}</b>` : "Written on the day"}</dd>${s.signedAt ? `<dt>Signed</dt><dd>${esc(at(s.signedAt))} by ${esc(s.signedBy)}</dd>` : ""}${s.tenantSig ? `<dt>Resident</dt><dd>${s.tenantSig.image ? `<img class="sig-img" src="${s.tenantSig.image}" alt="Resident's signature"><br>Signed ${esc(at(s.tenantSig.at))}${s.tenantSig.name ? ` by ${esc(s.tenantSig.name)}` : ""}` : `Did not sign: ${esc(s.tenantSig.reason)}`}</dd>` : ""}${s.wordCounts ? `<dt>Words</dt><dd>${s.wordCounts.workerTyped} typed by the worker, ${s.wordCounts.afterElaborate} after Elaborate (minimum ${s.wordCounts.minDid}); Full Details ${s.wordCounts.fullDetails}</dd>` : ""}${s.lateReason ? `<dt>Why late</dt><dd>${esc(s.lateReason)}</dd>` : ""}<dt>By</dt><dd>${esc(s.worker)}</dd></dl>
-    ${s.lateEntries.map((l) => `<div class="late"><div class="label">LATE ENTRY · ${esc(at(l.createdAt))} · ${esc(l.author)}</div><div>${esc(l.text)}</div><div class="muted">Reason: ${esc(l.reason)}</div></div>`).join("")}
+  ${s.followUps?.length ? card("Followed up from last time", s.followUps.map((f) => `<div class="row between"><span>${esc(f.text)} <span class="muted">· agreed ${esc(nice(f.from))}</span>${f.cameOf ? `<br>${esc(f.cameOf)}` : ""}${f.reason ? `<br><span class="muted">Dropped because: ${esc(f.reason)}</span>` : ""}</span><span class="pill ${{ done: "GREEN", dropped: "AMBER" }[f.status] ?? "soft"}">${{ done: "Done", partly: "Partly: carried forward", no: "Not done: carried forward", dropped: "Dropped" }[f.status] ?? "Carried forward"}</span></div>`).join("")) : ""}
+  ${worked ? card("What we worked on", worked) : ""}
+  <section class="card"><h2>What happened</h2><div class="note-text">${esc(s.text)}</div>${s.aiAssisted ? `<div class="muted">AI-assisted, signed by ${esc(s.worker)}.</div>` : ""}</section>
+  ${s.kind === "support" ? card("What changed", s.outcomeText ? `<div>${esc(s.outcomeText)}</div>` : `<div class="muted">Not written separately: see What happened.</div>`) : ""}
+  ${s.actions.length ? card("Actions", `${s.actions.map((x) => `<div class="row between"><span>${esc(x.text)} <span class="muted">· ${esc(x.who)}, ${esc(nice(x.when))}</span></span><span class="pill ${statusPill[x.status]}">${esc(x.status)}</span></div>`).join("")}${s.proofMissing ? `<div class="warn-text"><b>Proof missing:</b> actions are marked done but no proof is attached.</div>` : ""}`) : ""}
+  ${s.words.length ? card(`${esc(first(r))}'s own words`, `${s.words.map((w) => `<blockquote>${esc(w)}</blockquote>`).join("")}<div class="muted">Word for word, as written in the note.</div>`) : ""}
+  <section class="card"><div class="row between"><h2>Proof</h2>${s.hasProof ? "" : `<span class="pill AMBER">Talk only</span>`}</div>${s.proofs.length ? s.proofs.map((p) => proofLine(r, p)).join("") : s.proof ? `<div>Noted: ${esc(s.proof)} <span class="muted">(no file attached)</span></div>` : `<div class="warn-text">No proof yet. Tap Add proof above to upload a letter, photo or screenshot.</div>`}</section>
+  ${s.nextSteps.length ? card("Next steps", `${s.nextSteps.map((x) => `<div>• ${esc(x.text)}${x.due ? ` <span class="muted">(due ${esc(nice(x.due))})</span>` : ""}${x.who ? ` <span class="muted">· ${esc(x.who)}</span>` : ""}</div>`).join("")}<div class="muted">These carry forward into each Get ready until done or dropped with a reason.</div>`) : ""}
+  ${s.linked?.length ? card("Referrals, appointments, applications", s.linked.map((x) => `<div>• ${esc(x)}</div>`).join("")) : ""}
+  ${s.lateEntries.length ? card("Late entries", `${s.lateEntries.map((l) => `<div class="late"><div class="label">LATE ENTRY · ${esc(at(l.createdAt))} · ${esc(l.author)}</div><div>${esc(l.text)}</div><div class="muted">Reason: ${esc(l.reason)}</div></div>`).join("")}<div class="muted">Added after signing. The original note above is unchanged.</div>`) : ""}
+  <details class="card ai-fold"${location.hash.endsWith("#ai") ? " open" : ""}><summary><span>${icon("spark", 20)} <b>Ask AI about this session</b></span><span class="pill AMBER">Advice only</span></summary>
+    <div id="ask-bar"></div>${hasAnalysis ? analysisCard(a) : ""}</details>
+  <footer class="visit-trail"><div class="label">Record trail</div><dl class="dl"><dt>Session date</dt><dd>${esc(nice(s.date))}</dd><dt>Written</dt><dd>${s.createdAt ? esc(at(s.createdAt)) : esc(nice(s.created ?? s.date))} · ${s.writtenAfter > TIMING.onTimeDays ? `<b class="warn-text">${writtenLabel(s.writtenAfter)}</b>` : writtenLabel(s.writtenAfter)}</dd>${s.signedAt ? `<dt>Signed</dt><dd>${esc(at(s.signedAt))} by ${esc(s.signedBy)}</dd>` : ""}${s.tenantSig ? `<dt>Resident</dt><dd>${s.tenantSig.image ? `<img class="sig-img" src="${s.tenantSig.image}" alt="Resident's signature"><br>Signed ${esc(at(s.tenantSig.at))}${s.tenantSig.name ? ` by ${esc(s.tenantSig.name)}` : ""}` : `Did not sign: ${esc(s.tenantSig.reason)}`}</dd>` : ""}${s.wordCounts ? `<dt>Words</dt><dd>${s.wordCounts.workerTyped} typed by the worker, ${s.wordCounts.afterElaborate} after Elaborate (minimum ${s.wordCounts.minDid}); Full Details ${s.wordCounts.fullDetails}</dd>` : ""}${s.lateReason ? `<dt>Why late</dt><dd>${esc(s.lateReason)}</dd>` : ""}<dt>By</dt><dd>${esc(s.worker)}</dd></dl>
     ${Object.keys(s.typed ?? {}).length ? `<details><summary>What the worker typed before Elaborate</summary>${Object.entries(s.typed).map(([k, t]) => `<div class="label">${esc(k)}</div><div>${esc(t)}</div>`).join("")}</details>` : ""}
-    <div class="muted">The original is never changed. Corrections are added below as a LATE ENTRY with today's date.</div>
-    <form id="late"><label for="l-text">${esc(EDIT_LABEL)}</label><div class="muted">Saved as a LATE ENTRY with today's date, your name and the reason. The session is not redone.</div><textarea id="l-text" rows="2"></textarea><div class="grid"><div><label for="l-why">Reason</label><input id="l-why" placeholder="e.g. Reference number added"></div><div><label for="l-who">Your name</label><input id="l-who" value="${esc(r.worker)}"></div></div><button class="btn ghost">Add late entry</button></form></div>`;
-  proofWire(app, r, () => visit(id, noteId));
+    <div class="muted">The original is never changed. Corrections are added as a LATE ENTRY with today's date.</div></footer>`;
   visitFlags(app, r, noteId, () => visit(id, noteId));
   rmsWire(s.rms);
-  // Arriving from the journey map: #amend opens the amendment form, #proof the upload.
-  const jump = location.hash.endsWith("#amend") ? "#l-text" : location.hash.endsWith("#proof") ? "#proof-form" : "";
-  if (jump && app.querySelector(jump)) { app.querySelector(jump).scrollIntoView({ block: "center" }); if (jump === "#l-text") app.querySelector(jump).focus({ preventScroll: true }); }
+  const fold = app.querySelector(".ai-fold");
+  if (!fold.querySelector("#ask-bar").childElementCount && !hasAnalysis) fold.remove(); // no AI for this role and nothing to show
+  proofWire(app, r, () => visit(id, noteId));
+  const open = (k, show) => {
+    app.querySelectorAll("[data-panel]").forEach((b) => { const on = show && b.dataset.panel === k; b.setAttribute("aria-expanded", String(on)); b.classList.toggle("on", on); app.querySelector(`#pn-${b.dataset.panel}`).hidden = !on; });
+    if (show) app.querySelector(`#pn-${k}`).scrollIntoView({ block: "nearest", behavior: "smooth" });
+  };
+  app.querySelector(".visit-acts").onclick = (e) => { const b = e.target.closest("[data-panel]"); if (b) open(b.dataset.panel, b.getAttribute("aria-expanded") !== "true"); };
+  app.querySelector("[data-close=late]").onclick = () => open("late", false);
+  // Older links: #amend opens the correction, #proof the upload.
+  if (location.hash.endsWith("#amend")) { open("late", true); app.querySelector("#l-text").focus({ preventScroll: true }); }
+  if (location.hash.endsWith("#proof")) open("proof", true);
   app.querySelector(".exp-btns").onclick = (e) => { const b = e.target.closest("[data-exp]"); if (b) exportOne(r, s, b.dataset.exp, b.closest(".card").querySelector(".sum-slot")); };
   app.querySelector("#late").onsubmit = async (e) => {
     e.preventDefault();
