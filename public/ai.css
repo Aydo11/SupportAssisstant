@@ -135,3 +135,21 @@ a.line .fl-chip{color:var(--ink)}
 .help-try{border-top:1px solid var(--line);padding-top:12px}.help-try h3{margin:0 0 6px;font-size:16px}
 .help-try dl{margin:8px 0;display:grid;gap:2px}.help-try dt{font-weight:650;margin-top:6px}.help-try dd{margin:0;background:var(--brand-soft);border-radius:6px;padding:6px 8px;user-select:all}
 #help-n:empty{display:none}
+
+/* Assistant, nicer: a soft glow at the top of the pop-out panel, the page dimmed behind it, a friendly empty state,
+   and on a resident's Assistant tab a tall chat with the message box kept in reach. */
+.asst-panel{background:radial-gradient(120% 60% at 100% 0,color-mix(in srgb,var(--c-violet,#7c6cf2) 22%,transparent),transparent 70%),radial-gradient(90% 50% at 0 0,color-mix(in srgb,var(--brand) 20%,transparent),transparent 70%),var(--card);border-radius:18px 0 0 18px;box-shadow:0 0 0 100vmax color-mix(in srgb,#000 38%,transparent),-12px 0 32px color-mix(in srgb,#000 28%,transparent)}
+.asst-panel:not([hidden]){animation:asst-in .22s cubic-bezier(.2,.8,.2,1)}
+@keyframes asst-in{from{transform:translateX(24px);opacity:0}}
+.asst-panel .asst{background:transparent;padding:20px}
+.asst-panel .asst-head h2::before,#tab-body .asst-head h2::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px;background:linear-gradient(135deg,var(--brand),var(--c-violet,#7c6cf2));vertical-align:1px}
+.asst-empty{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:28px 12px;margin:auto 0}
+.asst-empty .ai-orb{width:48px;height:48px;margin-bottom:4px}.asst-empty .ai-orb.still,.asst-empty .ai-orb.still svg{animation:orb-glow 2.4s ease-in-out infinite}
+.asst-panel .asst-log{flex:1}
+.asst-panel .asst-main{min-height:calc(100vh - 150px)}
+.asst-panel .asst-form,#tab-body .asst-form{position:sticky;bottom:0;padding:10px 0;background:var(--card);z-index:1}
+#tab-body .asst{padding:22px;gap:14px}
+#tab-body .asst-log{max-height:none;min-height:45vh;padding:8px 4px;gap:14px}
+#tab-body .asst-bubble{padding:12px 14px}
+#tab-body .asst-head{flex-wrap:wrap;gap:10px}
+@media (max-width:599px){.asst-panel{border-radius:0}}

@@ -78,7 +78,7 @@ export function assistantChat(el, { resident = null, prompts = [], context = () 
     $(".asst-title").hidden = !chatId;
     $(".asst-name").textContent = title;
     log.innerHTML = msgs.map(bubble).join("") + (typing ? `<div class="asst-msg ai"><span class="asst-av" aria-hidden="true">AI</span><div class="asst-bubble asst-typing" aria-label="Thinking"><i></i><i></i><i></i></div></div>` : "")
-      || `<div class="muted asst-empty">${resident ? `Ask anything about ${esc(first)}, or pick a question below.` : "Pick a question below, or ask your own."}</div>`;
+      || `<div class="asst-empty"><span class="ai-orb still" aria-hidden="true">${SPARK}</span><b>${resident ? `Ask me anything about ${esc(first)}` : "Ask me about your residents"}</b><span class="muted">${resident ? "I read their whole file and link every answer to the record." : "Pick a question below, or type your own."}</span></div>`;
     log.scrollTop = log.scrollHeight;
   };
   const setChat = (id) => { chatId = id; id ? sessionStorage.setItem(key, id) : sessionStorage.removeItem(key); };
