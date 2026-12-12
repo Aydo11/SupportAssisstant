@@ -98,37 +98,64 @@ function todoHtml(st) {
 }
 
 // ---------- Calendar ----------
-const VIEWS = [["week", "Week"], ["month", "Month"]];
+// Day (an agenda), Week (best on a phone) and Month. Tap a day for its list and "Add to my to-dos"; tap an item for its
+// details and one button to the real screen. Anything still open from before today is amber with "Catch up".
+const VIEWS = [["day", "Day"], ["week", "Week"], ["month", "Month"]];
+const GO = { session: "Get ready", missed: "Get ready", step: "Open actions", action: "Open actions", task: "Open actions", review: "Start review", plan: "Open risk plan", deadline: "Open file", movein: "Open file" };
+const tone = (x) => (x.late ? "AMBER" : KINDS[x.kind].tone);
+const word = (x) => (x.late ? "Catch up" : KINDS[x.kind].word);
+const chip = (x) => `<span class="pill ${tone(x)}">${esc(word(x))}</span>`;
+const daysLate = (d, today) => { const n = Math.round((Date.parse(today) - Date.parse(d)) / 864e5); return `${n} day${n > 1 ? "s" : ""} late`; };
 function calRange(st) {
+  if (st.view === "day") return [st.anchor, st.anchor];
   if (st.view === "week") { const from = monday(st.anchor); return [from, addDays(from, 6)]; }
-  const first = `${st.anchor.slice(0, 7)}-01`, from = monday(first), next = new Date(`${first}T12:00`); next.setMonth(next.getMonth() + 1);
+  const first = `${st.anchor.slice(0, 7)}-01`, next = new Date(`${first}T12:00`); next.setMonth(next.getMonth() + 1);
   const last = addDays(`${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, "0")}-01`, -1);
-  return [from, addDays(monday(last), 6)];
+  return [monday(first), addDays(monday(last), 6)];
 }
-const calRow = (x) => `<li><a class="pl-main" href="${x.href || "#/today"}">${pill(x.kind)} <span>${x.resident ? `<b>${esc(x.resident)}</b> · ` : ""}${esc(x.text)}${x.time ? ` · ${esc(x.time)}` : ""}</span></a></li>`;
-const dayList = (d, list, today) => `<div class="cal-day"><h3>${d === today ? "Today · " : ""}${esc(dayWords(d))}</h3><ul class="pl-list">${list.map(calRow).join("") || '<li class="muted">Nothing on this day.</li>'}</ul></div>`;
-function calHtml(st, items, residents) {
+// One item as a full-width row button (day lists) or a small chip (week columns).
+const itemBtn = (x, i, st, small) => `<button type="button" class="cal-it${small ? " sm" : ""} t-${tone(x)}" data-item="${i}">${chip(x)}<span>${x.resident ? `<b>${esc(x.resident)}</b> · ` : ""}${esc(x.text)}${x.time ? ` · ${esc(x.time)}` : ""}${x.late && !small ? ` · <b>${daysLate(x.date, st.today)}</b>` : ""}${st.lead && !x.mine ? ` <span class="muted">(${esc(x.worker)})</span>` : ""}</span></button>`;
+const dayName = (d, today) => `${d === today ? "Today · " : ""}${esc(dayWords(d))}`;
+function calHtml(st, items, late, residents, workers) {
   const [from, to] = calRange(st), days = [];
   for (let d = from; d <= to; d = addDays(d, 1)) days.push(d);
-  const on = (d) => items.filter((x) => x.date === d);
-  const title = st.view === "week" ? `Week of ${dayWords(from)}` : new Date(`${st.anchor}T12:00`).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
-  const kinds = [...new Set(items.map((x) => x.kind))];
+  const on = (d) => items.map((x, i) => [x, i]).filter(([x]) => x.date === d);
+  const title = st.view === "day" ? dayName(st.anchor, st.today) : st.view === "week" ? `Week of ${esc(dayWords(from))}` : new Date(`${st.anchor}T12:00`).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+  const unit = st.view === "day" ? "day" : st.view;
+  const sel = (k, label, all, opts) => `<label>${label} <select data-cf="${k}"><option value="">${all}</option>${opts.map(([v, l]) => `<option value="${esc(v)}"${st[k] === v ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`;
+  const used = [st.worker, st.res, st.kind].filter(Boolean).length;
   const head = `<div class="row between wrap"><h2>Calendar</h2><div class="seg" role="group" aria-label="Calendar view">${VIEWS.map(([k, l]) => `<button type="button" data-view="${k}" aria-pressed="${st.view === k}">${l}</button>`).join("")}</div></div>
-    <div class="cal-nav"><button type="button" class="icon-btn" data-step="-1" aria-label="Back">${icon("back", 22)}</button><b aria-live="polite">${esc(title)}</b>
-      <button type="button" class="icon-btn flip" data-step="1" aria-label="Forward">${icon("back", 22)}</button><button type="button" class="btn ghost sm" data-today>Today</button></div>
-    <div class="cal-filters"><label>Resident <select data-cf="res"><option value="">Everyone</option>${residents.map((r) => `<option value="${esc(r.id)}"${st.res === r.id ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>
-      <label>Kind <select data-cf="kind"><option value="">All kinds</option>${Object.entries(KINDS).filter(([k]) => k !== "overdue" && k !== "sign" && k !== "signoff").map(([k, v]) => `<option value="${k}"${st.kind === k ? " selected" : ""}>${esc(v.word)}</option>`).join("")}</select></label></div>`;
-  const key = `<div class="cal-key">${kinds.map((k) => pill(k)).join("")}</div>`;
-  const dl = `<button type="button" class="btn ghost" data-ics>${icon("download", 20)} Download to my calendar</button><div class="muted">Your own items for the next 3 months, as an .ics file for your phone or Outlook. Residents show as initials only.</div>`;
-  if (st.view === "week") return `${head}${key}${days.filter((d) => d === st.today || on(d).length).map((d) => dayList(d, on(d), st.today)).join("") || '<div class="muted">Nothing on this week.</div>'}${dl}`;
-  const cell = (d) => {
-    const xs = on(d), other = d.slice(0, 7) !== st.anchor.slice(0, 7);
-    return `<button type="button" class="cal-cell${other ? " other" : ""}${d === st.today ? " is-today" : ""}" data-day="${d}" aria-pressed="${st.day === d}" aria-label="${esc(dayWords(d))}: ${xs.length ? `${xs.length} item${xs.length > 1 ? "s" : ""}` : "nothing"}">
-      <span class="cal-n">${+d.slice(8)}</span>${xs.slice(0, 3).map((x) => `<span class="cal-ev t-${KINDS[x.kind].tone}">${esc(KINDS[x.kind].word)}</span>`).join("")}${xs.length > 3 ? `<span class="cal-more">+${xs.length - 3}</span>` : ""}${xs.length ? `<span class="cal-c">${xs.length}</span>` : ""}</button>`;
-  };
-  return `${head}${key}<div class="cal-grid" role="group" aria-label="${esc(title)}">${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => `<div class="cal-h" aria-hidden="true">${d}</div>`).join("")}${days.map(cell).join("")}</div>
-    ${st.day ? dayList(st.day, on(st.day), st.today) : '<div class="muted">Tap a day to see what is on.</div>'}${dl}`;
+    <div class="cal-nav"><button type="button" class="icon-btn" data-step="-1" aria-label="Last ${unit}">${icon("back", 22)}</button><b aria-live="polite">${title}</b>
+      <button type="button" class="icon-btn flip" data-step="1" aria-label="Next ${unit}">${icon("back", 22)}</button><button type="button" class="btn ghost sm" data-today>Today</button></div>
+    ${late.length ? `<button type="button" class="cal-catch" data-catch>${icon("warn", 20)}<span><b>${late.length} to catch up</b> · missed or overdue, still open</span>${icon("chevron", 20)}</button>` : ""}
+    <details class="cal-filt"${used ? " open" : ""}><summary>Filter${used ? ` (${used})` : ""}</summary><div class="cal-filters">
+      ${st.lead ? sel("worker", "Worker", "All workers", workers.map((w) => [w, w])) : ""}${sel("res", "Resident", "Everyone", residents.map((r) => [r.id, r.name]))}
+      ${sel("kind", "Kind", "All kinds", Object.entries(KINDS).filter(([k]) => !["overdue", "sign", "signoff", "request"].includes(k)).map(([k, v]) => [k, v.word]))}</div></details>`;
+  const kinds = [...new Set(items.filter((x) => !x.late).map((x) => x.kind))];
+  const key = `<div class="cal-key" aria-label="What the colours mean">${kinds.map((k) => `<span class="cal-k"><i class="t-${KINDS[k].tone}"></i>${esc(KINDS[k].word)}</span>`).join("")}${items.some((x) => x.late) || late.length ? '<span class="cal-k"><i class="t-AMBER"></i>Catch up</span>' : ""}</div>`;
+  const dl = `<div class="cal-dl"><button type="button" class="btn ghost" data-ics>${icon("download", 20)} Download to my calendar</button><div class="muted">Your own items for the next 3 months, as an .ics file for your phone or Outlook. Residents show as initials only.</div></div>`;
+  let body;
+  if (st.view === "day") {
+    const xs = on(st.anchor);
+    body = `<ul class="cal-list">${xs.map(([x, i]) => `<li>${itemBtn(x, i, st)}</li>`).join("") || '<li class="muted">Nothing on this day.</li>'}</ul>${addForm(st.anchor)}`;
+  } else if (st.view === "week") {
+    body = `<div class="cal-week">${days.map((d) => { const xs = on(d); return `<div class="cal-wd${d === st.today ? " is-today" : ""}">
+      <button type="button" class="cal-wh" data-day="${d}" aria-label="${dayName(d, st.today)}: ${xs.length || "nothing"}${xs.length ? ` item${xs.length > 1 ? "s" : ""}` : ""}. Open the day."><span>${esc(dayWords(d).split(" ")[0])}</span><b class="cal-n">${+d.slice(8)}</b>${d === st.today ? '<span class="cal-tag">Today</span>' : ""}</button>
+      <div class="cal-wl">${xs.map(([x, i]) => itemBtn(x, i, st, true)).join("") || '<span class="muted cal-none">Free</span>'}</div></div>`; }).join("")}</div>`;
+  } else {
+    const cell = (d) => {
+      const xs = on(d).map(([x]) => x), other = d.slice(0, 7) !== st.anchor.slice(0, 7);
+      return `<button type="button" class="cal-cell${other ? " other" : ""}${d === st.today ? " is-today" : ""}" data-day="${d}" aria-label="${dayName(d, st.today)}: ${xs.length ? `${xs.length} item${xs.length > 1 ? "s" : ""}` : "nothing"}">
+        <span class="cal-n">${+d.slice(8)}</span>${xs.slice(0, 3).map((x) => `<span class="cal-ev t-${tone(x)}">${esc(x.resident ? x.resident.split(" ")[0] : word(x))}</span>`).join("")}${xs.length > 3 ? `<span class="cal-more">+${xs.length - 3} more</span>` : ""}
+        <span class="cal-dots" aria-hidden="true">${xs.slice(0, 4).map((x) => `<i class="t-${tone(x)}"></i>`).join("")}</span></button>`;
+    };
+    body = `<div class="cal-grid" role="group" aria-label="${esc(title)}">${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => `<div class="cal-h" aria-hidden="true">${d}</div>`).join("")}${days.map(cell).join("")}</div>`;
+  }
+  return `${head}${key}<div class="cal-body">${body}</div><div class="muted cal-hint">Tap a day to see it and add a to-do. On a phone, swipe left or right to move.</div>${dl}<dialog class="qt-dlg cal-dlg" aria-labelledby="cal-dh"></dialog>`;
 }
+const addForm = (d) => `<form class="cal-add" data-add="${d}"><label for="cal-new-${d}">Add to my to-dos on ${esc(dayWords(d))}</label>
+  <div class="row"><input id="cal-new-${d}" maxlength="200" autocomplete="off" required placeholder="e.g. Ring the council"><button class="btn">${icon("add", 20)} Add</button></div><div class="muted">Only you see these.</div></form>`;
+const dlgHead = (h, back) => `<div class="row between">${back ? `<button type="button" class="icon-btn" data-back aria-label="Back to the day">${icon("back", 22)}</button>` : ""}<h2 id="cal-dh">${h}</h2><button type="button" class="icon-btn" data-x aria-label="Close">${icon("close", 22)}</button></div>`;
 
 // ---------- Wiring ----------
 export async function wirePlanner(root, { api, residents, user, today, toast, fail }) {
@@ -137,8 +164,9 @@ export async function wirePlanner(root, { api, residents, user, today, toast, fa
   const slot = (k) => root.querySelector(`[data-pl="${k}"]`);
   if (slot("tools")) { slot("tools").innerHTML = toolsHtml(me.role); wireTools(slot("tools"), { residents, user, api, toast }); }
   let personal = await api("/api/mytodos");
-  const st = { tab: "me", all: false, today, lead: ["manager", "auditor", "admin"].includes(me.role), view: matchMedia("(max-width: 700px)").matches ? "week" : "month", anchor: today, day: today, res: "", kind: "" };
+  const st = { tab: "me", all: false, today, lead: ["manager", "auditor", "admin"].includes(me.role), view: matchMedia("(max-width: 700px)").matches ? "week" : "month", anchor: today, worker: "", res: "", kind: "" };
   const todo = slot("todo"), cal = slot("cal");
+  const change = async (body, msg) => { try { await api("/api/mytodos", body); personal = await api("/api/mytodos"); drawTodo(); drawCal(); if (msg) toast(msg); return true; } catch (e) { fail(e); } };
   const drawTodo = () => {
     if (!todo) return;
     st.items = todoItems(residents, me, today, personal);
@@ -147,25 +175,70 @@ export async function wirePlanner(root, { api, residents, user, today, toast, fa
     wirePickers(todo);
     todo.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => { st.tab = b.dataset.tab; drawTodo(); }));
     todo.querySelector("[data-all]")?.addEventListener("click", () => { st.all = !st.all; drawTodo(); });
-    const change = async (body, msg) => { try { await api("/api/mytodos", body); personal = await api("/api/mytodos"); drawTodo(); drawCal(); if (msg) toast(msg); } catch (e) { fail(e); } };
     todo.querySelector("#pl-add")?.addEventListener("submit", (e) => { e.preventDefault(); change({ op: "add", text: todo.querySelector("#pl-text").value, due: todo.querySelector("#pl-due").value }, "Added"); });
     todo.querySelectorAll("[data-tick]").forEach((c) => (c.onchange = () => change({ op: "tick", todoId: c.dataset.tick, done: c.checked }, "Done ✓")));
     todo.querySelectorAll("[data-del]").forEach((b) => (b.onclick = () => change({ op: "delete", todoId: b.dataset.del }, "Deleted")));
   };
-  const drawCal = () => {
+  const sorted = [...residents].sort((a, b) => a.name.localeCompare(b.name)), workers = [...new Set(residents.map((r) => r.worker).filter(Boolean))].sort();
+  const pick = (x) => (!st.worker || x.worker === st.worker) && (!st.res || x.residentId === st.res) && (!st.kind || x.kind === st.kind);
+  const step = (n) => {
+    if (st.view === "month") { const d = new Date(`${st.anchor.slice(0, 7)}-15T12:00`); d.setMonth(d.getMonth() + n); st.anchor = d.toISOString().slice(0, 10); }
+    else st.anchor = addDays(st.anchor, (st.view === "week" ? 7 : 1) * n);
+    drawCal(`[data-step="${n}"]`);
+  };
+  const drawCal = (focus) => {
     if (!cal) return;
     const [from, to] = calRange(st);
-    const items = calendarItems(residents, me, from, to, personal, undefined, today).filter((x) => (!st.res || x.residentId === st.res) && (!st.kind || x.kind === st.kind));
-    cal.innerHTML = `<div class="card pl-cal">${calHtml(st, items, [...residents].sort((a, b) => a.name.localeCompare(b.name)))}</div>`;
-    cal.querySelectorAll("[data-view]").forEach((b) => (b.onclick = () => { st.view = b.dataset.view; drawCal(); }));
-    cal.querySelectorAll("[data-step]").forEach((b) => (b.onclick = () => {
-      if (st.view === "week") st.anchor = addDays(st.anchor, 7 * +b.dataset.step);
-      else { const d = new Date(`${st.anchor.slice(0, 7)}-15T12:00`); d.setMonth(d.getMonth() + +b.dataset.step); st.anchor = d.toISOString().slice(0, 10); }
-      st.day = ""; drawCal();
+    const items = calendarItems(residents, me, from, to, personal, undefined, today).filter(pick);
+    const late = calendarItems(residents, me, "2000-01-01", addDays(today, -1), personal, undefined, today).filter((x) => x.late && pick(x));
+    cal.innerHTML = `<div class="card pl-cal">${calHtml(st, items, late, sorted, workers)}</div>`;
+    if (focus) cal.querySelector(focus)?.focus();
+    const dlg = cal.querySelector(".cal-dlg");
+    const wireAdd = (box) => box.querySelectorAll("[data-add]").forEach((f) => (f.onsubmit = async (e) => {
+      e.preventDefault();
+      if (await change({ op: "add", text: f.querySelector("input").value, due: f.dataset.add }, `Added to your to-dos for ${dayWords(f.dataset.add)}`)) dlg.open && dlg.close();
     }));
-    cal.querySelector("[data-today]").onclick = () => { st.anchor = st.day = today; drawCal(); };
-    cal.querySelectorAll("[data-day]").forEach((b) => (b.onclick = () => { st.day = b.dataset.day; drawCal(); cal.querySelector(".cal-day")?.scrollIntoView({ block: "nearest" }); }));
-    cal.querySelectorAll("[data-cf]").forEach((s) => (s.onchange = () => { st[s.dataset.cf] = s.value; drawCal(); }));
+    // A list (a day, or the catch-up list) in the panel; each row opens that item.
+    const showList = (h, list, day) => {
+      dlg.innerHTML = `${dlgHead(h)}<ul class="cal-list">${list.map(([x, i]) => `<li>${itemBtn(x, i, st)}</li>`).join("") || '<li class="muted">Nothing on this day.</li>'}</ul>${day ? addForm(day) : ""}
+        ${day && st.view !== "day" ? `<button type="button" class="link-btn" data-open-day="${day}">Open this day</button>` : ""}`;
+      dlg.querySelector("[data-x]").onclick = () => dlg.close();
+      dlg.querySelectorAll("[data-item]").forEach((b) => (b.onclick = () => showItem(src[b.dataset.item], () => showList(h, list, day))));
+      dlg.querySelector("[data-open-day]")?.addEventListener("click", () => { dlg.close(); st.view = "day"; st.anchor = day; drawCal(); });
+      wireAdd(dlg);
+      if (!dlg.open) dlg.showModal();
+    };
+    let src = items;
+    const showItem = (x, back) => {
+      const who = x.resident ? `<dt>Resident</dt><dd>${esc(x.resident)}</dd>${st.lead ? `<dt>Worker</dt><dd>${esc(x.worker)}</dd>` : ""}` : "";
+      const btn = x.kind === "mine" ? `<button type="button" class="btn" data-done>${icon("check", 20)} Mark done</button>` : `<a class="btn" href="${x.href}">${esc(GO[x.kind] ?? "Open file")}</a>`;
+      dlg.innerHTML = `${dlgHead(esc(KINDS[x.kind].word), back)}<div class="cal-pills">${x.late ? `${chip(x)} ` : ""}<span class="pill ${KINDS[x.kind].tone}">${esc(KINDS[x.kind].word)}</span></div>
+        <p class="cal-what">${esc(x.text)}</p><dl class="dl">${who}<dt>When</dt><dd>${esc(dayWords(x.date))}${x.time ? `, about ${esc(x.time)}` : ""}${x.late ? ` · <b class="warn-text">${daysLate(x.date, today)}</b>` : ""}</dd></dl>
+        ${x.kind === "mine" ? '<div class="muted">Your own to-do. Only you see it.</div>' : ""}<div class="cal-go">${btn}</div>`;
+      dlg.querySelector("[data-x]").onclick = () => dlg.close();
+      dlg.querySelector("[data-back]")?.addEventListener("click", back);
+      dlg.querySelector("[data-done]")?.addEventListener("click", async () => { if (await change({ op: "tick", todoId: x.id, done: true }, "Done ✓")) dlg.open && dlg.close(); });
+      dlg.querySelector("a.btn")?.addEventListener("click", () => dlg.close());
+      if (!dlg.open) dlg.showModal();
+      dlg.querySelector(".cal-go .btn").focus();
+    };
+    cal.querySelectorAll("[data-view]").forEach((b) => (b.onclick = () => { st.view = b.dataset.view; drawCal(`[data-view="${st.view}"]`); }));
+    cal.querySelectorAll("[data-step]").forEach((b) => (b.onclick = () => step(+b.dataset.step)));
+    cal.querySelector("[data-today]").onclick = () => { st.anchor = today; drawCal("[data-today]"); };
+    cal.querySelectorAll("[data-cf]").forEach((s) => (s.onchange = () => { st[s.dataset.cf] = s.value; drawCal(`[data-cf="${s.dataset.cf}"]`); }));
+    cal.querySelectorAll(".cal-body [data-item]").forEach((b) => (b.onclick = () => { src = items; showItem(items[b.dataset.item]); }));
+    cal.querySelectorAll(".cal-body [data-day]").forEach((b) => (b.onclick = () => { src = items; const d = b.dataset.day; showList(dayName(d, today), items.map((x, i) => [x, i]).filter(([x]) => x.date === d), d); }));
+    cal.querySelector("[data-catch]")?.addEventListener("click", () => { src = late; showList("To catch up", late.map((x, i) => [x, i])); });
+    wireAdd(cal.querySelector(".cal-body"));
+    // Swipe left or right on the calendar to move on or back (phones).
+    const body = cal.querySelector(".cal-body");
+    let sx = null, sy = 0;
+    body.addEventListener("touchstart", (e) => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+    body.addEventListener("touchend", (e) => {
+      if (sx === null) return;
+      const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy; sx = null;
+      if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) step(dx < 0 ? 1 : -1);
+    }, { passive: true });
     cal.querySelector("[data-ics]").onclick = () => {
       const own = calendarItems(residents, me, today, addDays(today, 92), personal, undefined, today).filter((x) => x.mine);
       if (!own.length) return toast("You have no dates of your own in the next 3 months. Add a to-do with a date first.");

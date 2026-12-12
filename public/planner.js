@@ -2,7 +2,8 @@
 // notes waiting to be signed, reviews, deadlines) plus their own personal to-dos. Pure: no DOM, no network.
 // Record items (actions, tasks, steps) are only listed here and link to where they are done; they are never changed here.
 import { actionState, carried } from "./todo.js";
-import { sessions, nextSessionDate, prefTimes, calendarFlags, addDays } from "./timeline.js";
+import { sessions, nextSessionDate, prefTimes, addDays } from "./timeline.js";
+import { addMonths as plusMonths } from "./plan.js";
 import { reviewsDue } from "./review.js";
 
 // Each kind has a word as well as a colour, so colour is never the only clue.
@@ -15,10 +16,11 @@ export const KINDS = {
   action: { word: "Action", tone: "soft" },
   step: { word: "Next step", tone: "soft" },
   session: { word: "Visit", tone: "GREEN" },
-  review: { word: "Review", tone: "violet" },
-  plan: { word: "Plan review", tone: "violet" },
-  deadline: { word: "BCC/HB deadline", tone: "RED" },
-  movein: { word: "Move-in", tone: "GREEN" },
+  review: { word: "Quarterly review", tone: "violet" },
+  plan: { word: "Risk plan review", tone: "violet" },
+  deadline: { word: "BCC deadline", tone: "RED" },
+  missed: { word: "Missed visit", tone: "AMBER" },
+  movein: { word: "Move-in anniversary", tone: "GREEN" },
   mine: { word: "My to-do", tone: "blue" },
 };
 
@@ -62,21 +64,32 @@ export function teamOverdue(residents, today) {
 }
 
 // Calendar items from..to (inclusive, YYYY-MM-DD). see(r): may this person see this tenant (access.js seer); the browser
-// already only holds tenants the server allowed, so there it is left out. today: planned visits start from it. mine: the person's own items, for the .ics file.
+// already only holds tenants the server allowed, so there it is left out. today: planned visits start from it; anything
+// still open before it is late ("Catch up"). Each item says whose it is (worker) so a manager can filter by worker.
+const CAN_BE_LATE = new Set(["step", "action", "task", "review", "plan", "deadline", "missed", "mine"]);
 export function calendarItems(residents, me, from, to, personal = [], see = () => true, today = from) {
   if (!["worker", "manager", "admin", "auditor"].includes(me?.role)) return [];
   const out = [], inside = (d) => d && d >= from && d <= to;
-  const add = (r, kind, date, text, href, extra = {}) => inside(date) && out.push({ kind, date, text, href, resident: r?.name ?? "", residentId: r?.id ?? "", mine: r ? r.worker === me.name : true, ...extra });
+  const add = (r, kind, date, text, href, extra = {}) => inside(date) && out.push({ kind, date, text, href, resident: r?.name ?? "", residentId: r?.id ?? "", worker: r?.worker ?? me.name, mine: r ? r.worker === me.name : true, late: CAN_BE_LATE.has(kind) && date < today, ...extra });
   for (const r of residents.filter((x) => !x.archived && see(x))) {
-    const past = sessions(r).filter((s) => s.type !== "Missed").map((s) => s.date).sort(), time = prefTimes(r.preferences)[0]?.time ?? "";
+    const all = sessions(r), past = all.filter((s) => s.type !== "Missed").map((s) => s.date).sort(), time = prefTimes(r.preferences)[0]?.time ?? "";
     // Next visit on their usual day after the last one, then every week; only from today on (earlier ones were done or missed).
+    // If that day has passed with no visit, it stays on its day as a visit to catch up.
+    const ready = r.prep ? `#/session/${r.id}` : `#/prep/${r.id}`;
     let d = nextSessionDate(past, past.at(-1) ?? r.moveIn);
+    if (d < today) add(r, "session", d, "Visit due, not done yet", ready, { time, late: true });
     while (d < from || d < today) d = addDays(d, 7);
-    for (; d <= to; d = addDays(d, 7)) add(r, "session", d, "Planned visit", r.prep ? `#/session/${r.id}` : `#/prep/${r.id}`, { time });
+    for (; d <= to; d = addDays(d, 7)) add(r, "session", d, "Planned visit", ready, { time });
+    // A missed visit with no visit since is still to catch up.
+    for (const s of all.filter((s) => s.type === "Missed" && !past.some((p) => p > s.date))) add(r, "missed", s.date, "Missed visit: no visit since", ready);
     for (const x of carried(r)) add(r, "step", x.due, x.text, file(r, "actions"), { mine: mineStep(r, x, me.name) });
     for (const a of actionState(r).filter((a) => a.status === "open")) add(r, a.source === "audit" ? "task" : "action", a.due, a.text, file(r, "actions"), { mine: a.owner === me.name });
-    for (const [d, label] of calendarFlags(r)) add(r, /deadline/i.test(label) ? "deadline" : /^12-/.test(label) ? "plan" : "review", d, label, file(r));
-    add(r, "movein", r.moveIn, "Moved in", file(r));
+    // Quarterly reviews (every 3 months from move-in) until the worker has done one; then they drop off.
+    for (let q = 1; q <= 40; q++) { const due = plusMonths(r.moveIn, 3 * q); if (due > to) break; if (!(r.reviews ?? []).some((v) => v.q === q)) add(r, "review", due, `Quarter ${q} review`, `#/review/${r.id}/${q}`); }
+    // Each risk plan is reviewed at least every 12 months (timeline.js planOverdue).
+    for (const k of r.risks ?? []) if (/^\d{4}-\d{2}-\d{2}/.test(k.plan ?? "")) add(r, "plan", plusMonths(k.plan.slice(0, 10), 12), `Risk plan review: ${k.name}`, file(r, "actions"));
+    if (r.deadline) add(r, "deadline", r.deadline, "BCC deadline", file(r));
+    for (let y = 0; y <= 20; y++) { const a = plusMonths(r.moveIn, 12 * y); if (a > to) break; add(r, "movein", a, y ? `${y} year${y > 1 ? "s" : ""} since moving in` : "Moved in", file(r)); }
   }
   for (const t of personal) if (!t.done) add(null, "mine", t.due, t.text, "", { id: t.id });
   return out.sort((a, b) => a.date.localeCompare(b.date) || (a.time || "99").localeCompare(b.time || "99"));
