@@ -13,6 +13,6 @@ export function tourSteps(role) {
     writes
       ? { ico: "note", title: "Writing a note", text: "Answer a few short questions. Pathway helps you write the note. Read it, change anything that is wrong, then sign it." }
       : { ico: "search", title: "Finding things", text: "Use the menu to find residents, homes and reports. Tap a name to see more." },
-    { ico: "info", title: "Help is close", text: "Stuck? Help (the i in the menu) has a 2-minute video and a step-by-step guide, or ask your manager or admin. You can change your password and turn on dark mode in Settings." },
+    { ico: "info", title: "Help is close", text: "Stuck? Tap Help (the ? button) for short guides, or ask your manager or admin. You can change your password and turn on dark mode in Settings." },
   ];
 }

@@ -7,6 +7,7 @@
 // Voice uses the browser's own speech recognition and speech synthesis. In Chrome (and some other browsers) speech
 // recognition sends the audio to the browser maker's servers (Google for Chrome) to turn it into text. That is a
 // data flow to a third party, so it must be covered in the DPIA before real resident details are spoken.
+import { ask } from "/ask.js";
 import { esc, post, jump } from "/aiui.js";
 
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -123,12 +124,12 @@ export function assistantChat(el, { resident = null, prompts = [], context = () 
   search.oninput = drawList;
   $(".asst-list").onclick = (e) => { const b = e.target.closest("[data-chat]"); if (b) openChat(b.dataset.chat); };
   $(".asst-ren").onclick = async () => {
-    const t = prompt("Name this chat", title)?.trim();
+    const t = await ask({ title: "Rename this chat", input: title, ok: "Save" });
     if (!t) return;
     try { await post("/api/assistant/chats", { op: "rename", chatId, title: t }); title = t; draw(); loadList(); } catch (e) { alert(e.message); }
   };
   $(".asst-del").onclick = async () => {
-    if (!confirm(`Delete the chat "${title}"? It goes from your list. The record of what you asked stays in the AI activity log.`)) return;
+    if (!(await ask({ title: "Delete this chat?", text: `"${title}" will go from your list.\nThe record of what you asked stays in the AI activity log. Nothing in the resident's file changes.`, ok: "Delete chat", cancel: "Keep it", danger: true }))) return;
     try { await post("/api/assistant/chats", { op: "delete", chatId }); await openChat(""); loadList(); } catch (e) { alert(e.message); }
   };
   $(".asst-spk")?.addEventListener("click", (e) => {
@@ -233,7 +234,7 @@ export function floatingAssistant({ canUse, findResident }) {
       const writing = ["session", "prep", "check", "record", "guided", "risk"].includes(page);
       assistantChat(panel, {
         resident: r, onClose: close, pageBox,
-        prompts: r ? (writing ? ["Tidy this box", page === "check" ? "Fix the note" : "What's overdue?", "How did the last session go?"] : ["How did the last session go?", "What's overdue?", "Prepare today's session"]) : ["Who hasn't been seen this week?", "Which risks of 5+ have no plan?", "Find notes about rent arrears"],
+        prompts: r ? (writing ? ["Tidy this box", page === "check" ? "Fix the note" : "What's overdue?", "How did the last session go?"] : ["How did the last session go?", "What's overdue?", "Prepare today's session", "Check the risk assessment: anything missing, out of date or not followed up?"]) : ["Who hasn't been seen this week?", "Which risks of 5+ have no plan?", "Find notes about rent arrears"],
         context: () => { const w = where(); return { ...(w.noteId && { noteId: w.noteId }), ...(box?.isConnected && { box: { label: BOX_LABEL(box), text: box.value, kind: document.querySelector(`[data-el="${box.id}"]`)?.dataset.kind ?? "" } }) }; },
       });
     }
@@ -255,3 +256,4 @@ export function floatingAssistant({ canUse, findResident }) {
   return { sync };
 }
 const SPARK = `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>`;
+

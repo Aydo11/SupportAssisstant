@@ -246,6 +246,25 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
         out.reply = rows.length ? `${rows.length} ${rows.length === 1 ? "item" : "items"} ${t ? `on ${first}'s file` : "across your residents"}: ${label}. ${rows.slice(0, 3).map((i) => `${t ? "" : `${i.r.name}: `}${i.text}`).join(". ")}.`
           : `Nothing ${t ? `on ${first}'s file ` : ""}is ${label} right now.`;
         out.links = rows.slice(0, 30).map((i) => link(`${i.r.name} · ${i.kind}`, i.href, i.text));
+      } else if (pick.intent === "riskcheck") {
+        // Every risk on the file, from code: plan for 5+, plan under 12 months old, worked on in the last 2 weeks.
+        if (!t) need();
+        else {
+          const days = (d) => Math.round((Date.parse(today) - Date.parse(d)) / 864e5), list = sessions(full).filter((s) => s.type !== "Missed");
+          const lastOn = (k) => list.filter((s) => s.risks?.includes(k.name)).map((s) => s.date).sort().at(-1);
+          const issues = [...full.risks].sort((a, b2) => b2.score - a.score).flatMap((k) => {
+            const out2 = [], last = lastOn(k);
+            if (k.score >= 5 && !k.plan) out2.push(`${k.name} ${k.score}/10 has no risk management plan`);
+            if (k.plan && days(k.plan) > 365) out2.push(`${k.name}: the plan was agreed on ${shortDate(k.plan)}, over 12 months ago, so review it`);
+            if (k.score >= 5 && (!last || days(last) > 14)) out2.push(`${k.name} ${k.score}/10 ${last ? `was last worked on ${shortDate(last)}` : "has not been worked on in any session"}`);
+            return out2;
+          });
+          out.reply = !full.risks.length ? `${first} has no risk assessment on file yet. Do a guided risk assessment or upload the signed form.`
+            : issues.length ? `${first}'s risk assessment has ${full.risks.length} risks. ${issues.length} ${issues.length === 1 ? "thing" : "things"} to look at: ${issues.join(". ")}.`
+            : `${first}'s ${full.risks.length} risks are all scored, every risk of 5 or more has a plan less than 12 months old, and each was worked on in the last 2 weeks.`;
+          out.links = [link("Plan & risks", `#/residents/${t.id}/plan`), link("Actions", `#/residents/${t.id}/actions`)];
+          out.actions = [{ kind: "link", label: "Open Plan & risks", href: `#/residents/${t.id}/plan` }, { kind: "link", label: "Guided risk assessment", href: `#/guided/${t.id}` }];
+        }
       } else if (pick.intent === "changes") {
         if (!t) need();
         else {

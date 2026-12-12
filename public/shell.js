@@ -60,6 +60,7 @@ const P = {
   digest: '<path d="M4 4h16v16H4zM8 9h8M8 13h8M8 17h5"/>',
   staff: '<circle cx="9" cy="7" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 4a3 3 0 0 1 0 6M21 20c0-2.6-1.6-4.8-4-5.6"/>',
 };
+P.help = '<circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01"/>';
 P.governance = P.verified;
 P.requests = P.letter;
 P.weekly = P.dashboard;
@@ -105,7 +106,7 @@ export const ROLES = {
   admin: { label: "Admin", rail: ["home", "residents", "requests", "files", "audits", "dashboard", "weekly", "staff", "digest", "chats"], tabs: ["home", "residents", "add", "chats", "dashboard"], start: "#/dashboard",
     pages: [...FILE_PAGES, ...WRITE_PAGES, ...AUDIT_PAGES, "files", "dashboard", "staff", "digest", "weekly", "ailog", "accesslog", "governance", "requests"] },
 };
-// Settings (password, photo, theme) and Chats (members only, checked by the server) are open to everyone.
+// Settings (password, photo, theme), Help and Chats (members only, checked by the server) are open to everyone.
 // Everyone opens their own staff profile (#/staff/<their name>).
 export const canOpenPage = (role, page, id) => page === "settings" || page === "help" || page === "chats" || (page === "staff" && !!id && decodeURIComponent(id) === me.name) || (!!ROLES[role]?.pages.includes(page) && !(page === "residents" && id && ROLES[role].files === false));
 // Who is signed in, from /api/me at start-up. The server checks the role on every request; this only shapes the screens.
@@ -174,7 +175,7 @@ export function renderShell(residents, here, current, today) {
   document.querySelector(".rail").innerHTML = `<button class="rail-i drawer-btn" aria-label="Show residents list" data-tip="Residents list" aria-expanded="false">${icon("menu")}</button>
     <a href="#/" class="rail-logo" aria-label="Pathway, home" data-tip="Pathway"><img src="/icon.svg" width="34" height="34" alt=""></a>
     <div class="rail-sep"></div><button class="rail-i search-btn" aria-label="Search (Ctrl+K)" data-tip="Search · Ctrl+K">${icon("search")}</button>${["worker", "manager", "auditor", "admin"].includes(u.role) ? `<button class="rail-i asst-btn" aria-label="Open the assistant" data-tip="Assistant">${icon("spark")}</button>` : ""}${role.rail.map(railLink).join("")}
-    <div class="rail-end"><a href="#/help" class="rail-i${active("help") ? " on" : ""}" aria-label="Help and guides" data-tip="Help and guides">${icon("info")}</a><a href="#/settings" class="rail-i${active("settings") ? " on" : ""}" aria-label="Settings" data-tip="Settings">${icon("settings")}</a>
+    <div class="rail-end"><a href="#/help" class="rail-i${active("help") ? " on" : ""}" aria-label="Help" data-tip="Help"${active("help") ? ' aria-current="page"' : ""}>${icon("help")}</a><a href="#/settings" class="rail-i${active("settings") ? " on" : ""}" aria-label="Settings" data-tip="Settings">${icon("settings")}</a>
       <a href="#/staff/${encodeURIComponent(u.name)}" class="me" aria-label="Your profile: ${esc(u.name)}, ${role.label}" data-tip="${esc(u.name)} · ${role.label}">${meFace(u)}<i>${esc(role.label.split(" ").map((w) => w[0]).join(""))}</i></a></div>`;
 
   const showSide = role.rail.includes("residents");

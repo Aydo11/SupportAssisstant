@@ -82,8 +82,7 @@ export function visitFlags(app, r, noteId, reload) {
   card.classList.add("flaggable");
   card.dataset.note = noteId;
   card.insertAdjacentHTML("afterend", `${all.length ? `<div class="card" id="fl-list"><h2>Flags <span class="count">${open.length} open</span></h2>
-    ${all.map((f) => chip(f, f.status === "open" ? (canFlag() ? `<span class="fl-act"><button class="btn ghost sm" data-resolve="${f.id}">Resolve</button></span>` : "") : `<span class="pill soft">Resolved by ${esc(f.resolvedBy)}</span>`)).join("")}</div>` : ""}
-    <div id="ask-bar"></div>`);
+    ${all.map((f) => chip(f, f.status === "open" ? (canFlag() ? `<span class="fl-act"><button class="btn ghost sm" data-resolve="${f.id}">Resolve</button></span>` : "") : `<span class="pill soft">Resolved by ${esc(f.resolvedBy)}</span>`)).join("")}</div>` : ""}${app.querySelector("#ask-bar") ? "" : `<div id="ask-bar"></div>`}`);
   app.querySelector("#fl-list")?.addEventListener("click", async (e) => {
     const b = e.target.closest("[data-resolve]");
     if (b) { try { await post("/api/flags/resolve", { id: r.id, flagId: b.dataset.resolve }); reload(); } catch (err) { alert(err.message); } }

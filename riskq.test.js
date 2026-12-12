@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { AREAS, FOLLOW_UPS, deeperOf, depthOf, concern, flagged, unrated, answerList, answersText, checkDraft, signProblems, toAssessment, cleanForms, NOT_ASKED } from "./public/riskq.js";
+import { AREAS, FOLLOW_UPS, deeperOf, depthOf, concern, flagged, unrated, answerList, answersText, checkDraft, signProblems, toAssessment, cleanForms, NOT_ASKED, highRisks, unquote } from "./public/riskq.js";
 
 process.env.MOCK_AI = "1";
 const { ask } = await import("./ai.js");
@@ -150,4 +150,26 @@ test("demo mode: extra questions and a draft that passes the code checks", async
   assert.match(money.plan, /Writing a list of bills/);
   assert.equal(f.goals[0].words, "I owe the gas people about 300 quid.");
   assert.ok(f.goals.every((g) => !g.warn));
+});
+
+test("every 5+ risk, highest first, is named for the AI and gets a goal row, and signing needs a goal for each", () => {
+  const ans = answers();
+  ans.screen.isolation = { q: { alone: 2 }, rating: 9 };
+  assert.deepEqual(highRisks(ans).map((a) => [a.id, a.score]), [["isolation", 9], ["money", 7]]);
+  const f = checkDraft({ goals: [{ area: "money", text: "Clear the gas debt", words: "", from: ["money.words"] }] }, ans);
+  assert.deepEqual(f.goals.map((g) => [g.area, g.text]), [["isolation", ""], ["money", "Clear the gas debt"]]); // empty row for the highest, marked
+  assert.match(f.goals[0].warn, /Scored 9: add a goal/);
+  assert.ok(signProblems(f).some((x) => /Social isolation is scored 9: add at least one goal/.test(x)));
+  f.goals[0].text = "Go out once a week";
+  assert.ok(!signProblems(f).some((x) => /add at least one goal/.test(x)));
+});
+
+test("quotes the worker typed round the resident's words are not doubled", () => {
+  assert.equal(unquote('"Talking to my sister helps."'), "Talking to my sister helps.");
+  assert.equal(unquote("“I'm fine”"), "I'm fine");
+  assert.equal(unquote("I said 'no'"), "I said 'no'"); // only quotes round the whole answer come off
+  assert.equal(unquote('"Yes" she said, "fine"'), '"Yes" she said, "fine"');
+  const ans = answers();
+  ans.screen.money.words = '"I want to sort it out"';
+  assert.ok(answersText(ans).includes('"I want to sort it out" (RESIDENT\'S OWN WORDS'));
 });

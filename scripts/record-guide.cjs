@@ -1,7 +1,7 @@
 // Re-records the help video (public/guide/demo.mp4) and the walkthrough pictures from the demo.
 // 1. Start a clean demo:  DATA_DIR=$(mktemp -d) PORT=3000 node server.js --demo   (copy data/properties.json into that folder first)
 // 2. Pictures:  PW=<jo.bloggs password from the console> OUT=/tmp/steps node scripts/record-guide.cjs
-//    then crop the left menu off and save as public/guide/<name>.webp (names in public/help.js).
+//    then crop the left menu off and save as public/guide/<name>.webp (names in public/walkthrough.js).
 // 3. Restart the demo clean, then the video:  PW=<new password> VIDEO=1 node scripts/record-guide.cjs
 //    ffmpeg -i /tmp/guide-video/*.webm -c:v libx264 -crf 30 -preset slow -pix_fmt yuv420p -movflags +faststart -an public/guide/demo.mp4
 // Needs Playwright (not a dependency of the app). Captions and the cursor dot are drawn only in the video run.

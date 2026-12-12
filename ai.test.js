@@ -11,6 +11,27 @@ test("a failed analysis does not block signing: it resolves as 'not available'",
   assert.match(a.error, /model down/);
 });
 
+test("full note over the word cap: one more try to cut it; never a longer one, never more than two calls", async () => {
+  const { writeNote } = await import("./ai.js");
+  const words = (n) => Array(n).fill("w").join(" ");
+  const run = async (first, second) => { const asked = []; const note = await writeNote("IN", 350, async (_, ctx) => (asked.push(ctx), { rmsDetails: words(asked.length === 1 ? first : second) })); return { n: note.rmsDetails.split(" ").length, asked }; };
+  assert.deepEqual((await run(340, 0)).asked, ["IN"]); // within the cap: one call
+  const cut = await run(378, 330);
+  assert.equal(cut.n, 330);
+  assert.match(cut.asked[1], /TOO LONG: your rmsDetails had 378 words[\s\S]*at most 350 words/);
+  assert.equal((await run(378, 400)).n, 378); // the retry came back longer: keep the first
+});
+
+test("file audit JSON read from text is checked against the schema", async () => {
+  const { readJson } = await import("./ai.js");
+  const z = await import("zod/v4");
+  const s = z.object({ headline: z.string(), rag: z.enum(["GREEN", "RED"]) });
+  assert.deepEqual(readJson('```json\n{"headline":"ok","rag":"RED"}\n```', s), { headline: "ok", rag: "RED" });
+  assert.deepEqual(readJson('Here it is: {"headline":"ok","rag":"GREEN"}', s), { headline: "ok", rag: "GREEN" });
+  assert.throws(() => readJson('{"headline":"ok","rag":"PINK"}', s), /could not be read/);
+  assert.throws(() => readJson("no json here", s), /could not be read/);
+});
+
 test("demo analysis cites sources, quotes the resident exactly and only suggests scores", async () => {
   const ctx = 'SIGNED NOTE x:\nRISKS: Money and rent\nRISK SCORES: Money and rent 7; Isolation 4\nGOALS: Maintain tenancy\nWORDS: I had twelve quid left\nOUTCOME: Rent paid\nPROOF: receipt.jpg\nNEXT STEPS: [{"text":"Set up standing order","due":"2026-12-17","who":"Jo"}]';
   const { result } = await analyse(ctx, ask);
@@ -62,6 +83,9 @@ test("Elaborate never pads: stock filler and repeated sentences are rejected; sh
   assert.match(checkElaborate(typed, "We went through the budget. There was positive engagement.").reason, /stock wording/);
   assert.equal(checkElaborate("positive engagement, rent paid", "There was positive engagement and the rent was paid.").ok, true); // the worker's own words are allowed
   assert.match(checkElaborate(typed, "We went through the budget together. We went through the budget together.").reason, /same sentence twice/);
+  const asks = checkElaborate("stays in room, doesnt eat, stops answering phone", "• Did Alex say any of this in their own words?\n• How long has this been going on?");
+  assert.equal(asks.ok, false); // only questions came back: never offered as the answer
+  assert.deepEqual(asks.asks, ["Did Alex say any of this in their own words?", "How long has this been going on?"]);
   assert.match(checkElaborate(typed, "We went through the budget together carefully.", ["Rent first. We went through the budget together carefully."]).reason, /earlier note/);
   const short = await ask("ELABORATE", `RESIDENT: Alex Sample\nKIND: did\nLABEL: What you did\nMINIMUM WORDS: 50 (typed so far: 5). Never pad.\nNOTES:\n${typed}`);
   assert.deepEqual(short.questions, ["What did you do first?", "What did Alex say?", "What's the next step?"]);

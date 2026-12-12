@@ -108,7 +108,7 @@ export const schemas = {
   }),
   ASK: z.object({ known: z.boolean(), answer: z.string(), sources: z.array(z.object({ noteId: z.string(), quote: z.string() })) }),
   // The assistant chat: only works out what is being asked. Code (or ASK, SEARCH, PREPARE) then answers from the file.
-  ASSIST: z.object({ intent: z.enum(["prepare", "last", "overdue", "changes", "unseen", "riskgaps", "caseload", "find", "todo", "open", "rephrase", "change", "ask"]), resident: z.string(), worker: z.string(), task: z.string(),
+  ASSIST: z.object({ intent: z.enum(["prepare", "last", "overdue", "changes", "unseen", "riskgaps", "riskcheck", "caseload", "find", "todo", "open", "rephrase", "change", "ask"]), resident: z.string(), worker: z.string(), task: z.string(),
     // For "change": what kind of edit, with the details in the worker's own words. Code turns it into a proposal the worker must Apply.
     what: z.enum(["box", "note", "late-entry", "file-folder", "file-link", "file-rename", "task-add", "task-done", "task-date", "profile", "risk-score", "sign", "other"]),
     file: z.string(), folder: z.string(), date: z.string(), text: z.string(), reason: z.string() }),
@@ -129,22 +129,48 @@ export async function analyse(context, askFn = ask) {
   try { return { ...meta, result: await askFn("ANALYSE", context) }; } catch (e) { return { ...meta, failed: true, error: String(e?.message ?? e) }; }
 }
 
+// FILEAUDIT's schema is too big for a strict output grammar (the API answers 400 "compiled grammar is too large"),
+// so it asks for the JSON in words and readJson checks it against the same schema.
+const LOOSE = new Set(["FILEAUDIT"]);
+export function readJson(text, schema) {
+  const body = String(text ?? "").trim().replace(/^```(?:json)?\s*|\s*```$/g, "");
+  let data;
+  try { data = JSON.parse(body.slice(body.indexOf("{"), body.lastIndexOf("}") + 1)); } catch { data = undefined; }
+  const ok = schema.safeParse(data);
+  if (!ok.success) throw new Error("The assistant's reply could not be read. Please try again.");
+  return ok.data;
+}
+
 // files: [{ type: "application/pdf" | "image/png" | "image/jpeg", data: base64 }], sent before the text.
 export async function ask(mode, context, files = []) {
   if (MOCK) return mocks[mode](context, files);
   const docs = files.map((f) => ({ type: f.type === "application/pdf" ? "document" : "image", source: { type: "base64", media_type: f.type, data: f.data } }));
-  const res = await client.beta.messages.parse({
+  const loose = LOOSE.has(mode);
+  const params = {
     model: MODEL,
-    max_tokens: 16000,
+    max_tokens: loose ? 32000 : 16000,
     betas: ["server-side-fallback-2026-07-01"],
     fallbacks: "default",
-    output_config: { effort: mode.endsWith("AUDIT") ? "high" : "medium", format: betaZodOutputFormat(schemas[mode]) },
+    output_config: { effort: mode.endsWith("AUDIT") ? "high" : "medium", ...(!loose && { format: betaZodOutputFormat(schemas[mode]) }) },
     system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } }],
-    messages: [{ role: "user", content: [...docs, { type: "text", text: `MODE: ${mode}\nToday: ${new Date().toDateString()}\n\n${context}` }] }],
-  });
+    messages: [{ role: "user", content: [...docs, { type: "text", text: `MODE: ${mode}\nToday: ${new Date().toDateString()}\n\n${context}${loose ? `\n\nReply with only one JSON object, no other text, matching this JSON Schema:\n${JSON.stringify(z.toJSONSchema(schemas[mode]))}` : ""}` }] }],
+  };
+  // The long file audit streams: the SDK refuses a request that may take over 10 minutes without it.
+  const res = loose ? await client.beta.messages.stream(params).finalMessage() : await client.beta.messages.parse(params);
   if (res.stop_reason === "refusal") throw new Error("The assistant declined this request. Please check the input with your manager.");
+  if (loose) return readJson(res.content.filter((c) => c.type === "text").map((c) => c.text).join(""), schemas[mode]);
   if (!res.parsed_output) throw new Error("The assistant's reply could not be read. Please try again.");
   return res.parsed_output;
+}
+
+// The full note (rmsDetails) has a word cap. Over it: one more try that cuts, keeping every fact; never padded.
+export async function writeNote(input, max, askFn = ask) {
+  const words = (t) => String(t ?? "").split(/\s+/).filter(Boolean).length;
+  const note = await askFn("WRITE", input);
+  const n = words(note.rmsDetails);
+  if (n <= max) return note;
+  const again = await askFn("WRITE", `${input}\n\nTOO LONG: your rmsDetails had ${n} words. Write everything again with rmsDetails at most ${max} words: keep every fact and the resident's words exactly, and cut repeats, filler and restated labels first.`);
+  return words(again.rmsDetails) < n ? again : note;
 }
 
 // Demo long RMS note: fictional, built only from facts in the request, so it passes the code checks.
@@ -451,7 +477,7 @@ const mocks = {
     if (/this box|tidy|rewrite|full sentences|fill (in )?(this|the box)|put .+ in (this|the) box/.test(q)) return change("box", { text: after(/^put\s+["“]?(.+?)["”]?\s+in (?:this|the) box/i) });
     if (/fix (the )?(note|draft|what needs fixing)|(change|make) the (draft|note)\b/.test(q)) return change("note");
     const intent = task ? "todo" : /prepare|get ready|prep\b/.test(q) ? "prepare" : /caseload|workload/.test(q) ? "caseload" : /hasn.?t been seen|not been seen|not seen|no contact/.test(q) ? "unseen"
-      : /(5\+|5 or more|five).*(no|without) (a )?plan|no (risk )?plan/.test(q) ? "riskgaps" : /overdue|late|behind/.test(q) ? "overdue" : /changed|since (they )?moved? in|progress/.test(q) ? "changes"
+      : /risk assessment|check (the |their |all )?risks|review (the |their )?risks/.test(q) ? "riskcheck" : /(5\+|5 or more|five).*(no|without) (a )?plan|no (risk )?plan/.test(q) ? "riskgaps" : /overdue|late|behind/.test(q) ? "overdue" : /changed|since (they )?moved? in|progress/.test(q) ? "changes"
       : /last session|last visit|how did .*go/.test(q) ? "last" : /^(open|show|go to)\b/.test(q) && resident ? "open" : /^find|notes? about|search|anything about/.test(q) || !resident ? "find" : "ask";
     return { intent, resident, worker, task };
   },

@@ -1,5 +1,6 @@
 // Chats: group chats and one-to-ones between staff. List → chat on a phone, side by side on a laptop.
 // Shared app items are links: opening one goes through the normal access check. Rules: chat.js on the server.
+import { ask } from "/ask.js";
 import { icon, user, setChatBadge } from "/shell.js";
 import { readFile } from "/files.js";
 import { FOLDERS, folderName } from "/filemeta.js";
@@ -70,7 +71,7 @@ export async function sendToChat(share, { toast = () => {}, keyWorker = "", pdf 
       const body = { chat, text: d.querySelector("#sc-text").value, share, attach };
       try { await api("/api/chats/send", body); }
       catch (err) {
-        if (!err.data?.cannotSee || !confirm(`${err.message}\n\nSend it anyway?`)) throw err;
+        if (!err.data?.cannotSee || !(await ask({ title: "Send it anyway?", text: err.message, ok: "Send anyway" }))) throw err;
         await api("/api/chats/send", { ...body, confirmShare: true });
       }
       d.close();
@@ -193,7 +194,7 @@ export async function chatsPage({ app, residents, toast }, id) {
     info.querySelector("[data-mng]")?.addEventListener("click", () => manage(c, list, info.querySelector(".chat-pop")));
     info.querySelector("[data-log]")?.addEventListener("click", () => auditLog(c.id, info.querySelector(".chat-pop")));
     info.querySelector("[data-leave]").onclick = async () => {
-      if (!confirm(`Leave ${c.name}? You will stop seeing its messages.`)) return;
+      if (!(await ask({ title: `Leave ${c.name}?`, text: "You will stop seeing its messages.", ok: "Leave chat", danger: true }))) return;
       try { await api("/api/chats/leave", { chat: c.id }); location.hash = "#/chats"; } catch (err) { toast(err.message); }
     };
   };
@@ -294,7 +295,7 @@ export async function chatsPage({ app, residents, toast }, id) {
       el.querySelectorAll("[data-tsign]").forEach((b) => (b.onclick = () => taskOp(m, b, "signoff")));
       el.querySelectorAll("[data-tback]").forEach((b) => (b.onclick = () => taskOp(m, b, "sendback")));
       el.querySelector("[data-del]")?.addEventListener("click", async () => {
-        if (!confirm("Delete this message? Everyone in the chat will see “Message removed”. Managers and admins can still read it in the audit log.")) return;
+        if (!(await ask({ title: "Delete this message?", text: "Everyone in the chat will see “Message removed”. Managers and admins can still read it in the audit log.", ok: "Delete message", cancel: "Keep it", danger: true }))) return;
         try { await api("/api/chats/delete", { chat: c.id, msg: m.id }); refresh(); } catch (err) { toast(err.message); }
       });
       el.querySelector("[data-edit]")?.addEventListener("click", () => {
@@ -309,7 +310,7 @@ export async function chatsPage({ app, residents, toast }, id) {
           const body = { chat: c.id, msg: m.id, text: f.querySelector("textarea").value };
           try { await api("/api/chats/edit", body); }
           catch (err) {
-            if (!err.data?.sensitive || !confirm(`${err.message}\n\nSave it anyway?`)) return toast(err.message);
+            if (!err.data?.sensitive || !(await ask({ title: "Save it anyway?", text: err.message, ok: "Save anyway" }))) return toast(err.message);
             await api("/api/chats/edit", { ...body, confirmSensitive: true }).catch((x) => toast(x.message));
           }
           st.editing = null; refresh();

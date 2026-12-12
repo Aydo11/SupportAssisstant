@@ -48,6 +48,14 @@ test("on a resident's file: last session, overdue and changes answer from that f
   }
 });
 
+test("'Check the risk assessment' goes through every risk on that file: 5+ with no plan, and risks not worked on", async () => {
+  const { status, json } = await say("jo.bloggs", "Check the risk assessment: anything missing, out of date or not followed up?", "alex");
+  assert.equal(status, 200);
+  assert.equal(json.intent, "riskcheck");
+  assert.match(json.reply, /risk assessment has \d+ risks/);
+  assert.ok(json.links.every((l) => l.href.includes("/alex")));
+});
+
 test("a worker can't reach another worker's tenant through the assistant", async () => {
   assert.equal((await say("jo.bloggs", "How did the last session go?", "sam")).status, 403);
   const asked = await say("jo.bloggs", "How is Sam Example getting on with money?");

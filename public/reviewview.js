@@ -1,5 +1,6 @@
 // Quarterly review screen (public/review.js has the rules). Before it is signed: a guided form. After: the signed record,
 // read-only, with the manager's sign-off, late entries, a PDF and "Build next plan from this review".
+import { ask } from "/ask.js";
 import { esc } from "/aiui.js";
 import { user } from "/shell.js";
 import { downloadPdf } from "/pdfwrite.js";
@@ -84,7 +85,7 @@ function signedView(app, { api, r, q, head, toast, fail, reload }) {
   ], `${r.name} - ${v.code} Q${v.q}`);
   if ($("#rv-sign")) $("#rv-sign").onclick = async () => { try { await api("/api/review/signoff", { id: r.id, q: v.q }); toast("Review signed off."); await reload(); } catch (e) { fail(e); } };
   if ($("#rv-plan")) $("#rv-plan").onclick = async (e) => {
-    if (!confirm("Build a new 12-week plan from this review? The current plan is kept as a closed chapter.")) return;
+    if (!(await ask({ title: "Build a new 12-week plan from this review?", text: "The current plan is kept as a closed chapter.", ok: "Build plan" }))) return;
     e.target.disabled = true; e.target.textContent = "Building the plan…";
     try { await api("/api/plan", { id: r.id, weeks: 12 }); location.hash = `#/roadmap/${r.id}`; } catch (err) { e.target.disabled = false; e.target.textContent = "Build next plan from this review"; fail(err); }
   };
