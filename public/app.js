@@ -30,7 +30,7 @@ import { weeklyPage } from "/weekly.js";
 import { reviewPage } from "/reviewview.js";
 import { reviewQuarters } from "/review.js";
 import { highlight } from "/aiui.js";
-import { loginPage, passwordPage, signOut } from "/login.js";
+import { loginPage, passwordPage, firstRun, signOut } from "/login.js";
 import { split } from "/directory.js";
 import { residentsList } from "/residentsview.js";
 import { stayLine, stayLength, plans } from "/stay.js";
@@ -1511,6 +1511,8 @@ matchMedia("(min-width: 1280px)").addEventListener("change", (e) => {
 });
 // Start: no session shows the sign-in page; a temporary password must be changed first.
 const meRes = await fetch("/api/me"), signedIn = meRes.ok && (await meRes.json());
-if (!signedIn) loginPage(app);
-else if (signedIn.mustChange) passwordPage(app, { first: true, name: signedIn.name });
-else { setUser(signedIn); route(); startChatFeed(toast); }
+// Signing in does not reload the page: the app starts underneath the welcome animation.
+const start = (me) => { document.body.classList.remove("signed-out"); setUser(me); route(); startChatFeed(toast); };
+if (!signedIn) loginPage(app, start);
+else if (signedIn.mustChange) firstRun(app, signedIn, start, true);
+else start(signedIn);
