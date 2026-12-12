@@ -108,7 +108,7 @@ export const schemas = {
   }),
   ASK: z.object({ known: z.boolean(), answer: z.string(), sources: z.array(z.object({ noteId: z.string(), quote: z.string() })) }),
   // The assistant chat: only works out what is being asked. Code (or ASK, SEARCH, PREPARE) then answers from the file.
-  ASSIST: z.object({ intent: z.enum(["prepare", "last", "overdue", "changes", "unseen", "riskgaps", "caseload", "find", "todo", "open", "rephrase", "change", "ask"]), resident: z.string(), worker: z.string(), task: z.string(),
+  ASSIST: z.object({ intent: z.enum(["prepare", "last", "overdue", "changes", "unseen", "riskgaps", "riskcheck", "caseload", "find", "todo", "open", "rephrase", "change", "ask"]), resident: z.string(), worker: z.string(), task: z.string(),
     // For "change": what kind of edit, with the details in the worker's own words. Code turns it into a proposal the worker must Apply.
     what: z.enum(["box", "note", "late-entry", "file-folder", "file-link", "file-rename", "task-add", "task-done", "task-date", "profile", "risk-score", "sign", "other"]),
     file: z.string(), folder: z.string(), date: z.string(), text: z.string(), reason: z.string() }),
@@ -451,7 +451,7 @@ const mocks = {
     if (/this box|tidy|rewrite|full sentences|fill (in )?(this|the box)|put .+ in (this|the) box/.test(q)) return change("box", { text: after(/^put\s+["“]?(.+?)["”]?\s+in (?:this|the) box/i) });
     if (/fix (the )?(note|draft|what needs fixing)|(change|make) the (draft|note)\b/.test(q)) return change("note");
     const intent = task ? "todo" : /prepare|get ready|prep\b/.test(q) ? "prepare" : /caseload|workload/.test(q) ? "caseload" : /hasn.?t been seen|not been seen|not seen|no contact/.test(q) ? "unseen"
-      : /(5\+|5 or more|five).*(no|without) (a )?plan|no (risk )?plan/.test(q) ? "riskgaps" : /overdue|late|behind/.test(q) ? "overdue" : /changed|since (they )?moved? in|progress/.test(q) ? "changes"
+      : /risk assessment|check (the |their |all )?risks|review (the |their )?risks/.test(q) ? "riskcheck" : /(5\+|5 or more|five).*(no|without) (a )?plan|no (risk )?plan/.test(q) ? "riskgaps" : /overdue|late|behind/.test(q) ? "overdue" : /changed|since (they )?moved? in|progress/.test(q) ? "changes"
       : /last session|last visit|how did .*go/.test(q) ? "last" : /^(open|show|go to)\b/.test(q) && resident ? "open" : /^find|notes? about|search|anything about/.test(q) || !resident ? "find" : "ask";
     return { intent, resident, worker, task };
   },

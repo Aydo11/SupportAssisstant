@@ -646,7 +646,7 @@ async function person(id, tab) {
     if (location.hash.endsWith("#upload")) app.querySelector("#proof-form").scrollIntoView();
   }
   if (tab === "sessions") sessionsWire(r);
-  if (tab === "assistant" && app.querySelector("#asst")) assistantChat(app.querySelector("#asst"), { resident: r, prompts: ["How did the last session go?", "What's overdue?", gone ? "What changed since move-in?" : "Prepare today's session", "What changed since move-in?"].filter((x, i, a) => a.indexOf(x) === i) });
+  if (tab === "assistant" && app.querySelector("#asst")) assistantChat(app.querySelector("#asst"), { resident: r, prompts: ["How did the last session go?", "What's overdue?", gone ? "What changed since move-in?" : "Prepare today's session", "What changed since move-in?", "Check the risk assessment: anything missing, out of date or not followed up?"].filter((x, i, a) => a.indexOf(x) === i) });
   if (tab === "wording" && !r.agentView) wireWording(app, residentWording(r, everyone()), { worker: workerLabel(r) });
   if (tab === "requests") wireRequestsTab(app, r, { api, toast, fail, redraw: () => person(id, "requests") });
   if (tab === "plan" && r.roadmap) wireMap(app, r);
