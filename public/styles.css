@@ -1143,3 +1143,5 @@ a.rp-strip{text-decoration:none}
 .sayq summary{display:flex;gap:10px;align-items:flex-start;cursor:pointer;font-weight:600;min-height:32px;list-style:none}.sayq summary::-webkit-details-marker{display:none}
 .sayq[open] summary{margin-bottom:8px}.sayq-s{font-weight:500;color:var(--green-ink,var(--brand));font-size:13px;max-width:45%;text-align:right}
 .sayq[open] .sayq-s{display:none}.sayq.done:not([open]){border-color:color-mix(in srgb,var(--green) 45%,var(--line))}
+
+.qlist li{margin-bottom:10px}.qlist label{display:block;font-weight:550;margin-bottom:4px}.gr-ans{width:100%;min-height:44px;resize:vertical}
