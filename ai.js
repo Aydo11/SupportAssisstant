@@ -146,7 +146,7 @@ export async function ask(mode, context, files = []) {
   if (MOCK) return mocks[mode](context, files);
   const docs = files.map((f) => ({ type: f.type === "application/pdf" ? "document" : "image", source: { type: "base64", media_type: f.type, data: f.data } }));
   const loose = LOOSE.has(mode);
-  const res = await client.beta.messages.parse({
+  const params = {
     model: MODEL,
     max_tokens: loose ? 32000 : 16000,
     betas: ["server-side-fallback-2026-07-01"],
@@ -154,7 +154,9 @@ export async function ask(mode, context, files = []) {
     output_config: { effort: mode.endsWith("AUDIT") ? "high" : "medium", ...(!loose && { format: betaZodOutputFormat(schemas[mode]) }) },
     system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } }],
     messages: [{ role: "user", content: [...docs, { type: "text", text: `MODE: ${mode}\nToday: ${new Date().toDateString()}\n\n${context}${loose ? `\n\nReply with only one JSON object, no other text, matching this JSON Schema:\n${JSON.stringify(z.toJSONSchema(schemas[mode]))}` : ""}` }] }],
-  });
+  };
+  // The long file audit streams: the SDK refuses a request that may take over 10 minutes without it.
+  const res = loose ? await client.beta.messages.stream(params).finalMessage() : await client.beta.messages.parse(params);
   if (res.stop_reason === "refusal") throw new Error("The assistant declined this request. Please check the input with your manager.");
   if (loose) return readJson(res.content.filter((c) => c.type === "text").map((c) => c.text).join(""), schemas[mode]);
   if (!res.parsed_output) throw new Error("The assistant's reply could not be read. Please try again.");
