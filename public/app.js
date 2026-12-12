@@ -95,11 +95,11 @@ const address = (p) => [...p.address.lines, p.address.postcode].filter(Boolean).
 const REASONS = { "moved-on": "Moved on", evicted: "Evicted", abandoned: "Abandoned", other: "Other" };
 const isManager = () => ["manager", "auditor", "admin"].includes(user().role);
 
-function busy(title, lines) {
+function busy(title, lines, steps) {
   app.dataset.view = "";
-  // Skeleton shaped like the note sections that are coming, so nothing jumps when they arrive.
-  app.innerHTML = `<div class="card busy" aria-busy="true"><div class="row"><div class="spin"></div><div><h2 role="status">${esc(title)}…</h2><div class="muted">${esc(lines)}</div></div></div>
-  ${[92, 70, 84].map((w) => `<div class="skel"><div class="bar" style="width:22%"></div><div class="bar" style="width:${w}%"></div><div class="bar" style="width:${w - 24}%"></div></div>`).join("")}</div>`;
+  // The same "AI working" look as Elaborate: a glowing spark, steps that change as it goes and a moving bar.
+  app.innerHTML = `<div class="card busy" aria-busy="true"><h2>${esc(title)}…</h2><div class="muted">${esc(lines)}</div><div id="busy-ai"></div></div>`;
+  aiWorking(app.querySelector("#busy-ai"), steps ?? [`${title}…`]);
 }
 // Motion: transform and opacity only, and none at all when the person asks for less motion.
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
@@ -326,7 +326,7 @@ function formsWire(r) {
     const big = picked.find((x) => x.size > 10e6);
     if (big) return fail(new Error(`${big.name} is over 10 MB.`));
     const files = await Promise.all(picked.map(async (x) => ({ kind: "", name: x.name, type: x.type, data: await readFile(x) })));
-    busy("Reading the forms", "Finding each risk score, plan and goal, then checking them");
+    busy("Reading the forms", "Finding each risk score, plan and goal, then checking them", ["Opening the forms…", "Finding each risk and its score…", "Finding the plans and goals…", "Checking nothing is missing…"]);
     try { await api("/api/forms", { id: r.id, files }); } catch (e) { await person(r.id, "files"); return fail(e); }
     person(r.id, "files");
   });
@@ -692,7 +692,7 @@ async function roadmap(id, query = "") {
       <button class="btn" id="go">Build roadmap</button></div>`;
     app.querySelectorAll(".seg button").forEach((b) => (b.onclick = () => { weeks = +b.dataset.n; app.querySelectorAll(".seg button").forEach((x) => x.setAttribute("aria-pressed", x === b)); }));
     app.querySelector("#go").onclick = async () => {
-      busy("Building roadmap", "Reading risk scores, putting the highest first, writing an outcome for each week");
+      busy("Building roadmap", "Reading risk scores, putting the highest first, writing an outcome for each week", ["Reading the risk scores…", "Putting the highest risks first…", "Writing an outcome for each week…", "Checking each week has proof to collect…"]);
       try { await api("/api/plan", { id, weeks }); location.hash = `#/residents/${id}`; } catch (e) { roadmap(id).then(() => fail(e)); }
     };
     return;
@@ -775,7 +775,7 @@ async function prep(id) {
   await pullDraft(r);
   if (r.session && !canWriteNote(r.session.startedAt)) return lateSession(r);
   if (!r.prep) {
-    busy("Preparing the session", "Reading the roadmap and last note, choosing the focus and questions");
+    busy("Preparing the session", "Reading the roadmap and last note, choosing the focus and questions", ["Reading the last session…", "Checking what was agreed last time…", "Looking at the risks and the plan…", "Choosing today's focus…", `Writing questions for ${first(r)}…`]);
     try { await api("/api/prepare", { id, worker: user().name, open: openItems(r) }); await load(); r = find(id); } catch (e) {
       app.innerHTML = e.offline ? `${back(r)}<h1>Get ready</h1><div class="card"><div>Get ready for ${esc(first(r))} was not made before the signal went, so it can't be made now.</div><div class="muted">Use a paper session sheet with ${esc(first(r))}'s risks, and type it up when you have signal.</div><div class="row"><button type="button" class="btn" id="paper-print">Print a paper session sheet</button></div></div>` : "";
       app.querySelector("#paper-print")?.addEventListener("click", () => paperSheet(r));
@@ -792,8 +792,9 @@ async function prep(id) {
     <button type="button" class="btn ghost sm" id="more-btn" aria-expanded="false" aria-controls="more-prep">More${fl.length ? ` <span class="count">${fl.length}</span>` : ""}</button></div>
   ${handoverLite(r, last, sg)}
   ${followCard(r)}
-  <div class="card"><div class="label">Ask ${esc(first(r))}</div><ol class="qlist">${readyQuestions(openItems(r), p.questions).map((q, i) => `<li><label for="q${i}">${esc(q.text)}</label><textarea id="q${i}" rows="1" class="gr-ans" placeholder="Their answer (you can also write it in the session)"></textarea></li>`).join("")}</ol>
-    <div class="muted">Answers you write here carry into the session ("What did ${esc(first(r))} say?") and into the session note. Put their exact words in quotes.</div></div>
+  <div class="card ask-card"><div class="row between"><div class="label">Ask ${esc(first(r))}</div><span class="pill soft" id="ask-count" aria-live="polite"></span></div>
+    <div class="muted">Answers you write here carry into the session ("What did ${esc(first(r))} say?") and into the session note. Put their exact words in quotes.</div>
+    <ol class="qlist">${readyQuestions(openItems(r), p.questions).map((q, i) => `<li class="ask-q" style="--i:${i}"><span class="ask-n" aria-hidden="true">${i + 1}</span><div class="grow"><label for="q${i}">${esc(q.text)}</label><textarea id="q${i}" rows="1" class="gr-ans" placeholder="Their answer (or write it in the session)"></textarea></div></li>`).join("")}</ol></div>
   <div class="stack" id="more-prep" hidden><h2>More before you go</h2>${fl.length ? `<div class="muted">${fl.length} flag${fl.length > 1 ? "s" : ""} below.</div>` : ""}
   ${lastTimeCard(r, p)}
   ${flagCard(r)}
@@ -824,6 +825,11 @@ async function prep(id) {
   };
   app.querySelector("#more-btn").onclick = (e) => { const m = app.querySelector("#more-prep"); m.hidden = !m.hidden; e.currentTarget.setAttribute("aria-expanded", String(!m.hidden)); if (!m.hidden) m.scrollIntoView({ block: "start" }); };
   wireElaborate(app, id, keep(id, r.session?.startedAt));
+  // Ask card: a tick and "2 of 4 answered" as answers go in; boxes grow with the answer.
+  const askQs = [...app.querySelectorAll(".ask-q")];
+  const askDraw = () => { const n = askQs.filter((li) => li.querySelector("textarea").value.trim()).length; askQs.forEach((li) => li.classList.toggle("done", !!li.querySelector("textarea").value.trim())); const c = app.querySelector("#ask-count"); if (c) c.textContent = `${n} of ${askQs.length} answered`; };
+  askQs.forEach((li) => { const t = li.querySelector("textarea"); t.addEventListener("input", () => { t.style.height = "auto"; t.style.height = `${t.scrollHeight + 2}px`; askDraw(); }); });
+  askDraw();
   app.querySelector("#ho-make").onclick = async (e) => {
     const out = app.querySelector("#ho-out"), b = e.currentTarget;
     b.disabled = true; out.innerHTML = `<div class="muted">Writing the handout…</div>`;
