@@ -17,37 +17,51 @@ const isoToday = () => new Date().toISOString().slice(0, 10);
 const initials = (n) => n.split(" ").map((p) => p[0]).join("").slice(0, 2);
 const first = (r) => r.name.split(" ")[0];
 
-// ---------- Header: Start session is the main action; Get ready next to it; a labelled Profile toggle ----------
-export const headHtml = (r, meta, extra = "") => `<div class="rp-head">
+// ---------- Header: one main button (Get ready, Start session, Carry on or Build plan); everything else in the ⋯ menu ----------
+// main: { href, label, icon } or null. items: [{ href } or { id }, label, icon]; ids are wired by the page.
+export const headHtml = (r, meta, main, items) => `<div class="rp-head">
   <div class="rp-who">${avatar(r, "xl")}<div><h1>${esc(r.name)}</h1><div class="row wrap">${meta}</div></div></div>
   <div class="rp-actions">
-    ${!canAdd() ? "" : `<a class="btn rp-start" href="#/session/${r.id}">${icon("play", 20)} Start session</a>
-    ${r.roadmap ? `<a class="btn rp-ready" href="#/prep/${r.id}">${icon("todo", 20)} Get ready</a>` : `<a class="btn rp-ready" href="#/roadmap/${r.id}">${icon("map", 20)} Build plan</a>`}`}
-    <button type="button" class="rp-profile" aria-controls="panel" aria-expanded="false">${avatar(r, "sm").replace(/ alt="[^"]*"/, ' alt=""').replace("<span class", '<span aria-hidden="true" class')}<span>Profile</span>${icon("panel", 20)}</button>
-    ${canAdd() ? `<a class="icon-btn" href="#/residents/${r.id}/files#upload" aria-label="Upload proof" data-tip="Upload proof">${icon("upload", 20)}<span class="ph-label" aria-hidden="true">Upload</span></a>` : ""}${extra}
+    ${main ? `<a class="btn rp-start" href="${esc(main.href)}">${icon(main.icon, 20)} ${esc(main.label)}</a>` : ""}
+    <details class="row-menu rp-more"><summary class="btn ghost" aria-label="More actions for ${esc(r.name)}">${icon("more", 20)}<span class="rp-more-l">More actions</span></summary>
+      <div class="menu">${items.map((x) => x.href
+        ? `<a href="${esc(x.href)}">${icon(x.icon, 18)}<span>${esc(x.label)}</span></a>`
+        : `<button type="button" id="${esc(x.id)}">${icon(x.icon, 18)}<span>${esc(x.label)}</span></button>`).join("")}</div></details>
   </div></div>`;
 
 const panelShown = () => document.body.classList.contains("panel-open") || document.body.classList.contains("sheet-open");
 export function wireHead(root) {
-  const b = root.querySelector(".rp-profile"), sync = () => { b.setAttribute("aria-expanded", panelShown()); b.classList.toggle("on", panelShown()); };
+  const menu = root.querySelector(".rp-more"), close = () => menu.removeAttribute("open");
+  // Closes after a choice, on Escape (focus back on ⋯), and on a click anywhere else.
+  menu.querySelector(".menu").addEventListener("click", (e) => e.target.closest("a,button") && close());
+  menu.addEventListener("keydown", (e) => { if (e.key === "Escape" && menu.open) { close(); menu.querySelector("summary").focus(); } });
+  const outside = (e) => { if (!menu.isConnected) return document.removeEventListener("click", outside); if (!menu.contains(e.target)) close(); };
+  document.addEventListener("click", outside);
+  menu.addEventListener("toggle", () => menu.open && menu.querySelector(".menu a, .menu button")?.focus());
+  const b = root.querySelector("#rp-profile");
+  if (!b) return;
+  b.querySelector("span").textContent = panelShown() ? "Hide profile details" : "Profile details";
   b.onclick = () => {
     if (panelShown()) { localStorage.setItem("panel", "closed"); document.body.classList.remove("panel-open", "sheet-open"); return; }
     localStorage.setItem("panel", "open");
     document.body.classList.add(matchMedia("(min-width: 1280px)").matches ? "panel-open" : "sheet-open");
     document.querySelector("#panel-close")?.focus();
   };
-  new MutationObserver(sync).observe(document.body, { attributes: true, attributeFilter: ["class"] });
-  sync();
+  new MutationObserver(() => (b.querySelector("span").textContent = panelShown() ? "Hide profile details" : "Profile details")).observe(document.body, { attributes: true, attributeFilter: ["class"] });
 }
 
 // ---------- Journey map: full, or a slim strip. Remembered for each user. ----------
 const mapKey = () => `mapCollapsed:${user().name}`;
+// "Plan · week 11 of 12 · next stop: …": on the Overview and over the map.
+export function planLine(r) {
+  const stops = stopsFor(r), today = isoToday(), i = stops.findIndex((s) => today <= s.to), now = stops[i === -1 ? stops.length - 1 : Math.max(0, i)];
+  const next = stops.find((s) => ["current", "overdue", "upcoming"].includes(s.state));
+  return `Plan · week ${now?.week ?? 1} of ${stops.length} · ${next ? `next stop: ${next.title}` : "every stop reached"}`;
+}
 export const mapHtml = (r, details) => `<section class="map-top" aria-label="Journey map"><div id="map-slot"></div>${details}</section>`;
 export function wireMap(root, r) {
   const slot = root.querySelector("#map-slot"), details = root.querySelector(".progress-more");
-  const stops = stopsFor(r), today = isoToday(), i = stops.findIndex((s) => today <= s.to), now = stops[i === -1 ? stops.length - 1 : Math.max(0, i)];
-  const next = stops.find((s) => ["current", "overdue", "upcoming"].includes(s.state));
-  const summary = `Plan · week ${now?.week ?? 1} of ${stops.length} · ${next ? `next stop: ${next.title}` : "every stop reached"}`;
+  const summary = planLine(r);
   const draw = () => {
     const closed = localStorage.getItem(mapKey()) === "1";
     slot.innerHTML = closed

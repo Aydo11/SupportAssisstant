@@ -1,0 +1,54 @@
+// Resident page tabs: a few groups, each with its own sections. Pure, so it can be tested.
+// The URL stays #/residents/<id>/<section>, so every old link (…/notes, …/actions, …/audit) still lands in the right place.
+// Workers: Overview, Sessions, Plan & risks, Files, Assistant, More (wording, requests, audit).
+// Managers, auditors and admins: the same, with Audit as its own tab.
+const AUDIT_FIRST = ["manager", "auditor", "admin"];
+
+export const SECTION_LABEL = { overview: "Summary", actions: "To do", sessions: "Sessions", notes: "Full notes", plan: "Plan & risks", files: "Files", assistant: "Assistant", wording: "Wording", requests: "Requests", audit: "Audit" };
+
+export function groupsFor(role) {
+  const more = AUDIT_FIRST.includes(role) ? ["wording", "requests"] : ["wording", "requests", "audit"];
+  return [
+    { key: "overview", label: "Overview", sections: ["overview", "actions"] },
+    { key: "sessions", label: "Sessions", sections: ["sessions", "notes"] },
+    { key: "plan", label: "Plan & risks", sections: ["plan"] },
+    { key: "files", label: "Files", sections: ["files"] },
+    { key: "assistant", label: "Assistant", sections: ["assistant"] },
+    ...(AUDIT_FIRST.includes(role) ? [{ key: "audit", label: "Audit", sections: ["audit"] }] : []),
+    { key: "more", label: "More", sections: more },
+  ];
+}
+
+// Which group and section a URL's last part opens. Unknown or missing: the Overview.
+// A group's own name (e.g. "more") opens its first section.
+export function placeFor(tab, role) {
+  const groups = groupsFor(role);
+  const byGroup = groups.find((g) => g.key === tab && !g.sections.includes(tab));
+  if (byGroup) return { group: byGroup.key, section: byGroup.sections[0] };
+  const g = groups.find((x) => x.sections.includes(tab));
+  return g ? { group: g.key, section: tab } : { group: "overview", section: "overview" };
+}
+
+// A group's tab opens its first section.
+export const groupHref = (id, g) => `#/residents/${id}/${g.sections[0]}`;
+
+// What to do next: one plain line. Order: a session already started, then getting ready, then building a plan.
+export function nextLine(r, { canAdd, today }) {
+  const name = r.name.split(" ")[0];
+  if (r.archived) return `${name} has moved out. This file is read-only.`;
+  if (!canAdd) return "";
+  if (r.session) return r.typingSaved || r.draft ? `Finish the session you started with ${name}.` : `You started a session with ${name}. Carry on or cancel it.`;
+  if (!r.roadmap) return `Build ${name}'s weekly plan, then get ready for the first session.`;
+  if (r.prep) return `You are ready. Start the session with ${name}.`;
+  const due = r.deadline && r.deadline <= today ? " The BCC deadline has passed." : "";
+  return `Get ready for the next session with ${name}.${due}`;
+}
+
+// The one main button in the header, and the rest for the ⋯ menu.
+export function mainAction(r, { canAdd, draftHref }) {
+  if (r.archived || !canAdd) return null;
+  if (r.session) return { href: draftHref, label: "Carry on with session", icon: "play" };
+  if (!r.roadmap) return { href: `#/roadmap/${r.id}`, label: "Build plan", icon: "map" };
+  if (r.prep) return { href: `#/session/${r.id}`, label: "Start session", icon: "play" };
+  return { href: `#/prep/${r.id}`, label: "Get ready", icon: "todo" };
+}

@@ -62,10 +62,12 @@ addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLow
 document.addEventListener("click", (e) => { if (e.target.closest(".search-btn")) openSearch(); });
 
 // ---------- Ask about this resident: answers only from the file, with sources, or says it doesn't know ----------
-export function askResident(app, r) {
-  if (who().role === "rsl") return;
-  app.querySelector(".map-top")?.insertAdjacentHTML("beforebegin", `<form class="card ask-res" id="ask-res"><label for="ar-q"><b>Ask about ${esc(r.name.split(" ")[0])}</b> <span class="muted">Answers only from this file, with links to the notes.</span></label>
-    <div class="row ask-row"><input id="ar-q" placeholder="e.g. Is ${esc(r.name.split(" ")[0])} registered with a GP?" autocomplete="off"><button class="btn">Ask</button></div><div class="ar-out" aria-live="polite"></div></form>`);
+// Sits on the resident's Assistant tab, under the chat. slot: the element to fill.
+export function askResident(slot, r) {
+  if (who().role === "rsl" || !slot) return;
+  const app = slot;
+  slot.innerHTML = `<form class="card ask-res" id="ask-res"><label for="ar-q"><b>Quick question about ${esc(r.name.split(" ")[0])}</b> <span class="muted">One answer, only from this file, with links to the notes it came from.</span></label>
+    <div class="row ask-row"><input id="ar-q" placeholder="e.g. Is ${esc(r.name.split(" ")[0])} registered with a GP?" autocomplete="off"><button class="btn">Ask</button></div><div class="ar-out" aria-live="polite"></div></form>`;
   const form = app.querySelector("#ask-res"), out = form.querySelector(".ar-out");
   form.onsubmit = async (e) => {
     e.preventDefault();

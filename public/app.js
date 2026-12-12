@@ -12,7 +12,7 @@ import { proofLine, proofForm, proofWire, readFile, fileBrowser } from "/files.j
 import { sortDrop } from "/sortdrop.js";
 import { staffPage } from "/staffview.js";
 import { workerLabel } from "/staff.js";
-import { headHtml, wireHead, mapHtml, wireMap, sessionList, todoView, todoCount, exportMenuHtml, wireExports, exportCard, exportOne, printDoc } from "/actions.js";
+import { headHtml, wireHead, mapHtml, wireMap, planLine, sessionList, todoView, todoCount, exportMenuHtml, wireExports, exportCard, exportOne, printDoc } from "/actions.js";
 import { audit as auditPage, auditReason } from "/auditview.js";
 import { residentWording, wordingCard, wireWording } from "/wordingview.js";
 import { supportLog } from "/logview.js";
@@ -25,6 +25,7 @@ import { oversight, wireOversight, itemsFor, itemRow } from "/oversight.js";
 import { plannerSlots, wirePlanner } from "/plannerview.js";
 import { governancePage, rslRequestsCard } from "/rslview.js";
 import { askResident } from "/search.js";
+import { groupsFor, placeFor, groupHref, SECTION_LABEL, nextLine, mainAction } from "/profiletabs.js";
 import { assistantChat } from "/assistant.js";
 import { digestPage, aiLogPage, accessLogPage } from "/digest.js";
 import { weeklyPage } from "/weekly.js";
@@ -458,17 +459,18 @@ async function evidence(id) {
   app.querySelector("#pdf").onclick = () => downloadPdf(`${r.name} - Evidence pack - ${today}`, htmlToBlocks(app), "Prototype: fictional data");
 }
 
-// ---------- Resident page: header, journey map on top, four tabs; profile summary in the side panel ----------
-const TABS = { sessions: "Sessions", assistant: "Assistant", actions: "Actions", notes: "Notes", wording: "Wording", files: "Files", audit: "Audit", requests: "Requests" };
+// ---------- Resident page: header with one main button, then a few tabs (profiletabs.js); details in the side panel ----------
 // Who may use the assistant chat (access.js: POST /api/assistant). Not the RSL or the managing agent.
 const canAssist = () => ["worker", "manager", "auditor", "admin"].includes(user().role);
 const DASH_PROMPTS = (who) => ["Who hasn't been seen this week?", "Which risks of 5+ have no plan?", who ? `Summarise ${who.split(" ")[0]}'s caseload` : "Summarise my caseload", "Find notes about rent arrears"];
 const level = (s) => (s >= 7 ? "hi" : s >= 5 ? "mid" : "lo");
 const planGaps = (r) => (r.roadmap.gaps.length ? `<div class="card warn"><div class="label">To check with your manager</div>${r.roadmap.gaps.map((g) => `<div>${esc(g)}</div>`).join("")}<div class="muted">The weekly stops are suggestions to agree with ${esc(first(r))}. Check them against the original risk assessment.</div></div>` : "");
 const PANELS = {
+  overview: overviewPanel,
+  plan: planPanel,
   sessions: sessionsPanel,
   actions: () => `<div id="todo" class="stack"></div>`,
-  assistant: (r) => (canAssist() && !r.agentView ? `<div id="asst"></div>` : empty("The assistant is for staff who can read the notes.")),
+  assistant: (r) => `${canAssist() && !r.agentView ? `<div id="asst"></div>` : empty("The assistant is for staff who can read the notes.")}<div id="ask-slot"></div>`,
   requests: (r) => requestsTab(r, user()),
   notes: (r) => (r.notes.length ? [...r.notes].reverse().map((n) => `<div class="card"><div class="row between"><div><b>${esc(nice(n.date))}</b> · ${esc(n.worker)}</div>
     <div class="row">${n.aiAssisted ? `<span class="pill soft">AI-assisted, signed</span>` : ""}${n.created && n.created !== n.date ? `<span class="pill AMBER">Written ${esc(nice(n.created))}</span>` : ""}${rag(n.rag, n.score != null ? ` ${n.score}/20` : "")}</div></div>
@@ -480,29 +482,60 @@ const PANELS = {
     <div class="muted">${plural(r.audit.actions.length, "action")} · ${plural((r.audit.findings ?? r.audit.flags).length, "finding")} · ${plural(r.audit.gaps.reduce((s, g) => s + g.weeks, 0), "week")} with no note</div>${btn(`#/audit/${r.id}`, "Open full audit")}</div>`
     : empty("This file has not been audited yet.", btn(`#/audit/${r.id}`, "Run audit"))),
 };
-const addMonths = (d, m) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCMonth(x.getUTCMonth() + m); return x.toISOString().slice(0, 10); };
 
-// Right panel: profile summary, top risks, next step, key dates. Docked on wide screens, a sheet on smaller ones.
+// Right panel: photo and profile details. Docked on wide screens, a sheet on smaller ones.
+// Flags, top risks, next step and key dates are on the Overview tab, so they are not repeated here.
 const panelOpen = () => localStorage.getItem("panel") !== "closed";
 function renderPanel(r) {
-  const panel = document.getElementById("panel"), next = openItems(r), lastStep = r.notes.at(-1) && nextStep(r.notes.at(-1));
-  const review = [3, 6, 9, 12].map((m) => addMonths(r.moveIn, m)).find((d) => d >= isoToday());
-  panel.innerHTML = `<div class="row between"><h2>Profile</h2><button class="icon-btn" id="panel-close" aria-label="Close profile panel" data-tip="Close">${icon("close", 20)}</button></div>
+  const panel = document.getElementById("panel");
+  panel.innerHTML = `<div class="row between"><h2>Profile details</h2><button class="icon-btn" id="panel-close" aria-label="Close profile panel" data-tip="Close">${icon("close", 20)}</button></div>
     <div id="pp-slot">${avatar(r, "xxl")}</div>
-    ${flagCard(r)}
     <dl class="dl"><dt>Age</dt><dd>${r.age}</dd><dt>Room</dt><dd>${esc(r.room)}</dd><dt>Moved in</dt><dd>${esc(nice(r.moveIn))}${r.archived ? "" : ` (week ${r.weeksIn})`}</dd><dt>Key worker</dt><dd>${esc(workerLabel(r))}</dd>
       <dt>Referral</dt><dd>${esc(r.tenancy?.referral ?? "Not on file")}</dd><dt>Licence</dt><dd>${r.tenancy?.licenceSigned ? esc(nice(r.tenancy.licenceSigned)) : "<b>Not on file</b>"}</dd>
       <dt>HB claim</dt><dd>${r.hbClaim ? `${esc(r.hbClaim.name)}, from ${esc(nice(r.hbClaim.from))}` : "<b>Not on file</b>"}</dd><dt>Prefers</dt><dd>${esc(r.preferences)}</dd></dl>
-    <div class="label">Top risks (${esc(codeOr("risk", r))})</div>${[...r.risks].sort((a, b) => b.score - a.score).slice(0, 4).map((k) => `<div><div class="row between"><span>${esc(k.name)}${k.original ? ` <span class="muted">(form: ${esc(k.original)})</span>` : ""}</span><b>${k.score}/10</b></div><div class="meter ${level(k.score)}"><div style="width:${k.score * 10}%"></div></div>
-      <div class="muted">${k.plan ? `Plan agreed ${esc(nice(k.plan))}` : k.score >= 5 ? `<b class="bad">No risk management plan</b>` : "No plan"}</div></div>`).join("")}
-    <div class="label">Next step</div>${next.length ? next.map((x) => `<div>• ${esc(x.text)}${x.due ? ` <span class="${x.due < isoToday() ? "warn-text" : "muted"}">(${esc(nice(x.due))})</span>` : ""}</div>`).join("") : `<div>${esc(lastStep || "None agreed yet.")}</div>`}
-    <div class="label">Key dates</div><dl class="dl">${r.archived ? `<dt>Moved out</dt><dd>${esc(nice(r.archived.date))}</dd>` : `<dt>Next review</dt><dd>${review ? esc(nice(review)) : "–"}</dd>`}<dt>BCC deadline</dt><dd>${r.deadline ? esc(nice(r.deadline)) : "Not set"}</dd></dl>
     <div class="label">Background</div><div class="muted">${esc(r.summary)}</div>
     <a href="#/journey/${r.id}">${esc(first(r))}'s view: My journey</a>`;
   panel.hidden = false;
   if (canAdd()) photoPicker(panel.querySelector("#pp-slot"), avatar(r, "xxl"), { path: "/api/photo", body: { id: r.id }, consent: true, current: r.photo, done: () => dispatchEvent(new HashChangeEvent("hashchange")) });
   document.body.classList.toggle("panel-open", panelOpen() && matchMedia("(min-width: 1280px)").matches);
   panel.querySelector("#panel-close").onclick = () => { localStorage.setItem("panel", "closed"); document.body.classList.remove("panel-open", "sheet-open"); };
+}
+
+// ---------- Overview tab: what to do next, flags, top risks, dates. Short on purpose; each part links to the full section. ----------
+// Several overdue quarterly reviews read as one line here; each one is listed with its date on Plan & risks.
+function attention(r) {
+  if (r.archived) return [];
+  const list = flags(r), reviews = list.filter((x) => /^Quarter \d review/.test(x)), rest = list.filter((x) => !reviews.includes(x));
+  const qs = reviewQuarters(r, isoToday()).filter((x) => x.status === "due" || x.status === "overdue");
+  const stale = alerts(r, isoToday()).filter((x) => x.kind === "Risk not worked on").map((x) => x.text);
+  return [...rest, ...stale, ...(reviews.length === 1 ? reviews : reviews.length ? [`${reviews.length} quarterly reviews to do (${qs.map((q) => `Q${q.q}`).join(", ")}). The oldest was due ${nice(qs[0].due)}. Open them under Plan & risks.`] : [])];
+}
+const riskRows = (list, r) => list.map((k) => `<div class="rpo-risk"><div class="row between"><span>${esc(k.name)}${k.original ? ` <span class="muted">(form: ${esc(k.original)})</span>` : ""}</span><b>${k.score}/10</b></div><div class="meter ${level(k.score)}"><div style="width:${k.score * 10}%"></div></div>
+  <div class="muted">${k.plan ? `Plan agreed ${esc(nice(k.plan))}` : k.score >= 5 ? `<b class="bad">No risk management plan</b>` : "No plan"}</div></div>`).join("");
+function overviewPanel(r) {
+  const id = r.id, line = nextLine(r, { canAdd: canAdd(), today: isoToday() }), steps = openItems(r), lastStep = r.notes.at(-1) && nextStep(r.notes.at(-1));
+  const flagList = attention(r), top = [...r.risks].sort((a, b) => b.score - a.score);
+  const review = reviewQuarters(r, isoToday()).find((q) => q.due >= isoToday())?.due, next = !r.archived && nextFor(r);
+  return `${reqBanner(r)}${r.archived ? "" : draftCard(r)}
+  <div class="card rpo-next"><h2>What to do next</h2>${line ? `<p class="rpo-line">${esc(line)}</p>` : ""}
+    <div class="label">Next steps agreed</div>${steps.length ? `<ul class="rpo-list">${steps.slice(0, 3).map((x) => `<li>${esc(x.text)}${x.due ? ` <span class="${x.due < isoToday() ? "warn-text" : "muted"}">(${esc(nice(x.due))})</span>` : ""}</li>`).join("")}</ul>${steps.length > 3 ? `<a href="#/residents/${id}/actions">See all ${steps.length} in To do</a>` : ""}` : `<div>${esc(lastStep || "None agreed yet.")}</div>`}</div>
+  ${flagList.length ? `<div class="card warn rpo-flags"><h2>Needs attention <span class="count">${flagList.length}</span></h2><ul class="rpo-list">${flagList.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
+  <div class="rpo-grid">
+    <div class="card"><div class="row between"><h2>Top risks</h2><a href="#/residents/${id}/plan">All ${r.risks.length} risks</a></div><div class="muted">From the ${esc(codeOr("risk", r))}, highest first.</div>${riskRows(top.slice(0, 3), r) || `<div class="muted">No risks on file yet.</div>`}</div>
+    <div class="card"><h2>Key dates</h2><dl class="dl">${next ? `<dt>Next session</dt><dd>${esc(dayWords(next))}</dd>` : ""}
+      ${r.archived ? `<dt>Moved out</dt><dd>${esc(nice(r.archived.date))}</dd>` : `<dt>Next review</dt><dd>${review ? esc(nice(review)) : "–"}</dd>`}<dt>BCC deadline</dt><dd>${r.deadline ? esc(nice(r.deadline)) : "Not set"}</dd>
+      <dt>Moved in</dt><dd>${esc(nice(r.moveIn))}${r.archived ? "" : ` (week ${r.weeksIn})`}</dd></dl></div>
+  </div>
+  ${r.roadmap ? `<a class="rp-strip" href="#/residents/${id}/plan">${icon("map", 20)}<span>${esc(planLine(r))}</span><span class="rp-strip-act">Show map ${icon("chevron", 18)}</span></a>` : ""}`;
+}
+// ---------- Plan & risks tab: risks not worked on, quarterly reviews, every risk with its plan, then the journey map and plan details ----------
+function planPanel(r) {
+  const id = r.id, gone = !!r.archived, live = !gone && canAdd();
+  return `${gone ? "" : staleCard(r)}${reviewsCard(r)}
+  <div class="card"><h2>Risks (${esc(codeOr("risk", r))})</h2><div class="muted">Each risk scored 1 to 10. A risk of 5 or more needs its own plan.</div>${riskRows([...r.risks].sort((a, b) => b.score - a.score), r) || `<div class="muted">No risks on file yet.</div>`}</div>
+  ${r.roadmap ? mapHtml(r, `<details class="card progress-more" open><summary>Plan and progress details</summary>${planGaps(r)}${journeyScale(r)}${progress(r)}
+      ${live ? `<div class="row between"><div class="muted">At a review, or when this plan no longer fits, start the next one. This plan is kept as a completed chapter.</div>${btn(`#/roadmap/${id}?new=1`, "Start a new plan", true)}</div>` : ""}</details>`)
+    : `<section class="map-top" aria-label="Journey map">${gone ? empty(`No weekly plan was running when ${first(r)} moved out.`) : empty(`${plans(r).length ? `Plan ${plans(r).length} is complete. ` : ""}No weekly plan yet.${live ? " Build one to see the journey map." : ""}`, live ? btn(`#/roadmap/${id}`, plans(r).length ? `Build plan ${plans(r).length + 1}` : "Build weekly plan") : "")}</section>`}`;
 }
 
 // Risks scored 5+ with no session for 2+ weeks, shown over the journey map.
@@ -549,19 +582,40 @@ async function person(id, tab) {
   await load();
   const r = find(id);
   if (!r) return (location.hash = "#/residents");
-  if (!TABS[tab]) tab = "sessions";
+  const role = user().role, groups = groupsFor(role), place = placeFor(tab, role);
+  if (tab && tab !== place.section) history.replaceState(null, "", `#/residents/${id}/${place.section}`); // e.g. …/more shows …/wording
+  tab = place.section;
   const gone = !!r.archived, live = !gone && canAdd();
   app.classList.toggle("is-archived", gone);
-  const meta = `${r.audit ? rag(r.audit.rag, ` ${r.audit.total}/20`) : `<span class="pill soft">Not audited</span>`}<span class="muted">${esc(r.room.split(",")[0])}</span>${gone ? `<span class="pill soft">Archived</span>` : ""}<div class="stay-line">${esc(gone ? `Stayed ${stayLength(r.moveIn, r.archived.date).replace(" in", "")} · moved out ${nice(r.archived.date)}` : stayLine(r, isoToday()))}</div>`;
-  app.innerHTML = `${headHtml(r, meta, `${live ? `<a class="btn ghost" href="#/record/${id}">Record contact</a>` : ""}${!gone && isManager() ? `<button class="btn ghost" id="arch-open">Archive</button>` : ""}`)}
-  ${reqBanner(r)}${archiveCard(r)}${gone ? "" : `<div id="arch-form"></div>${draftCard(r)}${staleCard(r)}`}${reviewsCard(r)}
-  ${r.roadmap ? mapHtml(r, `<details class="card progress-more"><summary>Plan and progress details</summary>${planGaps(r)}${journeyScale(r)}${progress(r)}
-      ${live ? `<div class="row between"><div class="muted">At a review, or when this plan no longer fits, start the next one. This plan is kept as a completed chapter.</div>${btn(`#/roadmap/${id}?new=1`, "Start a new plan", true)}</div>` : ""}</details>`)
-    : `<section class="map-top" aria-label="Journey map">${gone ? empty(`No weekly plan was running when ${first(r)} moved out.`) : empty(`${plans(r).length ? `Plan ${plans(r).length} is complete. ` : ""}No weekly plan yet.${live ? " Build one to see the journey map." : ""}`, live ? btn(`#/roadmap/${id}`, plans(r).length ? `Build plan ${plans(r).length + 1}` : "Build weekly plan") : "")}</section>`}
-  <nav class="tabs" aria-label="${esc(first(r))}'s file">${Object.entries(TABS).map(([k, label]) => `<a href="#/residents/${id}/${k}"${k === tab ? ' aria-current="page"' : ""}>${label}${k === "sessions" || k === "notes" ? ` <span class="count">${r.notes.length}</span>` : k === "files" ? ` <span class="count">${r.proofs.length}</span>` : k === "actions" ? ` <span class="count">${todoCount(r)}</span>` : k === "requests" && r.requests?.length ? ` <span class="count">${r.requests.length}</span>` : ""}</a>`).join("")}</nav>
+  const meta = `${r.audit ? rag(r.audit.rag, ` ${r.audit.total}/20`) : `<span class="pill soft">Not audited</span>`}<span class="muted">${esc(r.room)}</span>${gone ? `<span class="pill soft">Archived</span>` : ""}<div class="stay-line">${esc(gone ? `Stayed ${stayLength(r.moveIn, r.archived.date).replace(" in", "")} · moved out ${nice(r.archived.date)}` : stayLine(r, isoToday()))}</div>`;
+  const main = mainAction(r, { canAdd: canAdd(), draftHref: draftHref(r) });
+  // Everything that used to sit next to Start session, in the ⋯ menu. Nothing removed.
+  const items = [
+    ...(live && r.roadmap && main?.label !== "Get ready" && !r.session ? [{ href: `#/prep/${id}`, label: "Get ready", icon: "todo" }] : []),
+    ...(live && main?.label !== "Start session" ? [{ href: `#/session/${id}`, label: "Start session", icon: "play" }] : []),
+    ...(live ? [{ href: `#/record/${id}`, label: "Record contact", icon: "phone" }, { href: `#/residents/${id}/sessions?miss`, label: "Record missed visit", icon: "close" }, { href: `#/residents/${id}/files#upload`, label: "Upload proof", icon: "upload" }] : []),
+    { href: `#/evidence/${id}`, label: "Evidence pack", icon: "pdf" },
+    { id: "rp-profile", label: "Profile details", icon: "panel" },
+    { href: `#/journey/${id}`, label: `${first(r)}'s view: My journey`, icon: "person" },
+    ...(!gone && isManager() ? [{ id: "arch-open", label: "Archive (moved out)", icon: "folder" }] : []),
+  ];
+  const counts = { overview: todoCount(r), actions: todoCount(r), sessions: r.notes.length, notes: r.notes.length, files: r.proofs.length, requests: (r.requests ?? []).filter((q) => q.open).length };
+  const count = (k) => (counts[k] ? ` <span class="count">${counts[k]}</span>` : "");
+  const group = groups.find((g) => g.key === place.group);
+  const moreCount = (g) => (g.key === "more" && counts.requests ? count("requests") : "");
+  app.innerHTML = `${headHtml(r, meta, main, items)}
+  ${archiveCard(r)}${gone ? "" : `<div id="arch-form"></div>`}
+  <nav class="tabs rp-tabs" aria-label="${esc(first(r))}'s file">${groups.map((g) => `<a href="${groupHref(id, g)}"${g.key === place.group ? ' aria-current="page"' : ""}>${esc(g.label)}${g.key === "overview" || g.key === "sessions" || g.key === "files" ? count(g.key) : moreCount(g)}</a>`).join("")}</nav>
+  ${group.sections.length > 1 ? `<nav class="subtabs" aria-label="${esc(group.label)} sections">${group.sections.map((k) => `<a href="#/residents/${id}/${k}"${k === tab ? ' aria-current="page"' : ""}>${esc(SECTION_LABEL[k])}${k === "overview" ? "" : count(k)}</a>`).join("")}</nav>` : ""}
   <div id="tab-body" class="stack">${PANELS[tab](r)}</div>`;
+  // Phone: the tabs are a strip you can swipe. It fades on the right while there is more to see.
+  const strip = app.querySelector(".rp-tabs"), edge = () => strip.classList.toggle("at-end", strip.scrollLeft + strip.clientWidth >= strip.scrollWidth - 4);
+  strip.addEventListener("scroll", edge, { passive: true });
+  new ResizeObserver(edge).observe(strip);
+  strip.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  edge();
   renderPanel(r);
-  askResident(app, r);
+  if (tab === "assistant") askResident(app.querySelector("#ask-slot"), r);
   archiveWire(r);
   wireHead(app);
   if (tab === "actions") todoView(app.querySelector("#todo"), r, () => person(id, "actions"));
@@ -574,7 +628,7 @@ async function person(id, tab) {
   if (tab === "assistant" && app.querySelector("#asst")) assistantChat(app.querySelector("#asst"), { resident: r, prompts: ["How did the last session go?", "What's overdue?", gone ? "What changed since move-in?" : "Prepare today's session", "What changed since move-in?"].filter((x, i, a) => a.indexOf(x) === i) });
   if (tab === "wording" && !r.agentView) wireWording(app, residentWording(r, everyone()), { worker: workerLabel(r) });
   if (tab === "requests") wireRequestsTab(app, r, { api, toast, fail, redraw: () => person(id, "requests") });
-  if (r.roadmap) wireMap(app, r);
+  if (tab === "plan" && r.roadmap) wireMap(app, r);
   playRings();
 }
 
