@@ -107,6 +107,8 @@ export const schemas = {
     flagType: z.enum(["any", "safeguarding", "compliance", "tip"]), flagStatus: z.enum(["any", "open", "resolved"]), latest: z.boolean(), explain: z.string(),
   }),
   ASK: z.object({ known: z.boolean(), answer: z.string(), sources: z.array(z.object({ noteId: z.string(), quote: z.string() })) }),
+  // The assistant chat: only works out what is being asked. Code (or ASK, SEARCH, PREPARE) then answers from the file.
+  ASSIST: z.object({ intent: z.enum(["prepare", "last", "overdue", "changes", "unseen", "riskgaps", "caseload", "find", "todo", "open", "ask"]), resident: z.string(), worker: z.string(), task: z.string() }),
   DIGEST: z.object({ summary: z.string(), priorities: z.array(z.string()) }),
   WEEKLY: z.object({ wentWell: z.array(z.string()), nextWeek: z.array(z.string()) }),
 };
@@ -385,6 +387,17 @@ const mocks = {
     const best = notes.flatMap((n) => n.text.split(/(?<=[.!?])\s+/).map((s) => ({ n, s, hits: words.filter((w) => s.toLowerCase().includes(w)).length }))).sort((a, b) => b.hits - a.hits)[0];
     if (best?.hits) return { known: true, answer: `[Mock] The notes say: ${best.s}`, sources: [{ noteId: best.n.id, quote: best.s }] };
     return { known: false, answer: "[Mock] I can't find this in the file, so I don't know. Check with the key worker.", sources: [] };
+  },
+  // Demo assistant: simple word rules, so voice and chat work with no API key.
+  ASSIST: (ctx) => {
+    const raw = ctx.match(/^QUESTION: (.*)$/m)?.[1] ?? "", q = raw.toLowerCase(), list = (k) => (ctx.match(new RegExp(`^${k}: (.*)$`, "m"))?.[1] ?? "").split("; ").filter(Boolean);
+    const named = (names) => names.find((n) => q.includes(n.toLowerCase()) || new RegExp(`\\b${n.split(" ")[0].toLowerCase()}\\b`).test(q)) ?? "";
+    const worker = /caseload|workload/.test(q) ? named(list("WORKERS")) : "", resident = worker ? "" : named(list("RESIDENTS"));
+    const task = raw.match(/(?:remind me to|add (?:a )?(?:task|reminder|to-?do)(?: to)?|to-?do:?)\s+(.+)/i)?.[1] ?? "";
+    const intent = task ? "todo" : /prepare|get ready|prep\b/.test(q) ? "prepare" : /caseload|workload/.test(q) ? "caseload" : /hasn.?t been seen|not been seen|not seen|no contact/.test(q) ? "unseen"
+      : /(5\+|5 or more|five).*(no|without) (a )?plan|no (risk )?plan/.test(q) ? "riskgaps" : /overdue|late|behind/.test(q) ? "overdue" : /changed|since (they )?moved? in|progress/.test(q) ? "changes"
+      : /last session|last visit|how did .*go/.test(q) ? "last" : /^(open|show|go to)\b/.test(q) && resident ? "open" : /^find|notes? about|search|anything about/.test(q) || !resident ? "find" : "ask";
+    return { intent, resident, worker, task };
   },
   DIGEST: (ctx) => {
     const d = JSON.parse(ctx.match(/^DIGEST: (.*)$/m)?.[1] ?? "{}"), n = (k) => (Array.isArray(d[k]) ? d[k].length : d[k]?.total ?? 0);

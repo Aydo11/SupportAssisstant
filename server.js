@@ -270,6 +270,9 @@ LAST SESSION ANALYSIS (AI, unconfirmed): ${lastAnalysis ? JSON.stringify(lastAna
 LATEST QUARTERLY REVIEW (signed): ${reviewLine(s.reviews?.at(-1))}`;
 };
 
+// A tenant's whole file as the browser gets it (before shapeFor cuts it for the role). Also what the assistant reads.
+const fullOf = (r, me) => ({ ...r, workerOffList: offList(r), weeksIn: weeksIn(r), ...state(r.id), risks: withPlans(r.risks, state(r.id).riskPlans), photo: photoOut(state(r.id).photoLog), photoLog: undefined, typing: undefined, typingSaved: draftLine(me, state(r.id)), notes: allNotes(r), proofs: allProofs(r), files: formFiles(r), requests: reqsOf(r.id) });
+
 // Field-by-field values for the RMS support log, plus the long Full Details. Only built for a signed, non-RED note.
 const ukDate = (iso) => (isDate(iso) ? iso.split("-").reverse().join("/") : "");
 // The long note is written before the worker accepts the suggested next steps, so the accepted ones are put in here.
@@ -367,7 +370,7 @@ const routes = {
     const opened = residents.find((r) => r.id === url.searchParams.get("open"));
     if (opened && !me.see(opened)) throw Object.assign(new Error(NOT_YOURS), { status: 403 });
     if (opened && logOpen((store._accessLog ??= []), me, opened, `Opened the file (${String(url.searchParams.get("page") ?? "file").slice(0, 30)})`)) save();
-    return residents.filter((r) => me.see(r)).map((r) => shapeFor(me, { ...r, workerOffList: offList(r), weeksIn: weeksIn(r), ...state(r.id), risks: withPlans(r.risks, state(r.id).riskPlans), photo: photoOut(state(r.id).photoLog), photoLog: undefined, typing: undefined, typingSaved: draftLine(me, state(r.id)), notes: allNotes(r), proofs: allProofs(r), files: formFiles(r), requests: reqsOf(r.id) }));
+    return residents.filter((r) => me.see(r)).map((r) => shapeFor(me, fullOf(r, me)));
   },
     // An open session's autosaved draft: what was typed, kept for whoever may write the note. Each save is a new version with who and when.
   // Refused once the session is closed (signed, cancelled or late entry), so a draft can never land on a signed note.
@@ -1117,7 +1120,7 @@ const lean = ({ rows, scoreSum, prevSum, prevN, ...x }) => x;
 const rslLogs = (today) => ({ requests: requestState(store._rslRequests, store._rslReplies, today).reverse(), settingsLog: store._rslSettings ?? [] });
 const rslOnly = (me) => { if (me?.role !== "rsl") bad("Only the RSL can do this."); };
 
-const { judge, refreshPattern } = aiRoutes({ routes, residents, store, state, save, allNotes, allProofs, context, bad, ask, todayIso });
+const { judge, refreshPattern } = aiRoutes({ routes, residents, store, state, save, allNotes, allProofs, context, bad, ask, todayIso, fullOf });
 
 // The note check (score and RAG), run when the draft is written and again after each fix the worker accepts.
 const auditDraft = async (r, d) => {
