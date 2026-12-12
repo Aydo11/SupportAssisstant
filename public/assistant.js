@@ -128,7 +128,7 @@ export function assistantChat(el, { resident = null, prompts = [], context = () 
     try { await post("/api/assistant/chats", { op: "rename", chatId, title: t }); title = t; draw(); loadList(); } catch (e) { alert(e.message); }
   };
   $(".asst-del").onclick = async () => {
-    if (!confirm(`Delete the chat "${title}"? It goes from your list. The record of what you asked stays in the AI activity log.`)) return;
+    if (!(await askDelete(title))) return;
     try { await post("/api/assistant/chats", { op: "delete", chatId }); await openChat(""); loadList(); } catch (e) { alert(e.message); }
   };
   $(".asst-spk")?.addEventListener("click", (e) => {
@@ -255,3 +255,20 @@ export function floatingAssistant({ canUse, findResident }) {
   return { sync };
 }
 const SPARK = `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>`;
+
+// In-app "are you sure?" box for deleting a chat (instead of the browser's own confirm).
+function askDelete(title) {
+  const d = document.createElement("dialog");
+  d.className = "chat-dialog asst-confirm";
+  d.setAttribute("aria-labelledby", "ac-h");
+  d.innerHTML = `<h2 id="ac-h">Delete this chat?</h2><p><b>${esc(title)}</b> will go from your list.</p>
+    <p class="muted">The record of what you asked stays in the AI activity log. Nothing in the resident's file changes.</p>
+    <div class="row" style="justify-content:flex-end;gap:8px"><button type="button" class="btn ghost" value="no">Keep it</button><button type="button" class="btn danger" value="yes">Delete chat</button></div>`;
+  document.body.append(d);
+  return new Promise((done) => {
+    d.onclick = (e) => { const v = e.target.closest("button")?.value; if (v || e.target === d) d.close(v ?? "no"); };
+    d.onclose = () => { done(d.returnValue === "yes"); d.remove(); };
+    d.showModal();
+    d.querySelector('[value="no"]').focus();
+  });
+}
