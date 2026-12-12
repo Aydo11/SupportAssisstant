@@ -110,6 +110,13 @@ export const schemas = {
   // The assistant chat: only works out what is being asked. Code (or ASK, SEARCH, PREPARE) then answers from the file.
   ASSIST: z.object({ intent: z.enum(["prepare", "last", "overdue", "changes", "unseen", "riskgaps", "caseload", "find", "todo", "open", "ask"]), resident: z.string(), worker: z.string(), task: z.string() }),
   DIGEST: z.object({ summary: z.string(), priorities: z.array(z.string()) }),
+  // Guided risk assessment (public/riskq.js): extra phase 2 questions, then the draft forms. Code checks every line (checkDraft).
+  RISKQ: z.object({ questions: z.array(z.object({ area: z.string(), text: z.string() })) }),
+  RISKDRAFT: z.object({
+    risks: z.array(z.object({ area: z.string(), why: z.string(), from: z.array(z.string()), plan: z.string(), planFrom: z.array(z.string()) })),
+    needs: z.array(z.object({ area: z.string(), text: z.string(), from: z.array(z.string()) })),
+    goals: z.array(z.object({ area: z.string(), text: z.string(), words: z.string(), from: z.array(z.string()) })),
+  }),
   WEEKLY: z.object({ wentWell: z.array(z.string()), nextWeek: z.array(z.string()) }),
 };
 
@@ -239,7 +246,26 @@ function mockIntake(files) {
 }
 
 // shortcut: canned replies so the app runs with no API key (MOCK_AI=1); demo only.
+// Demo guided risk assessment: the answer lines as { id, area, question, answer, words }.
+const answerLines = (ctx) => [...ctx.matchAll(/^\[(\w+)\.(\w+)\] [^.]+\. (.+?): (.*)$/gm)].map((m) => ({ id: `${m[1]}.${m[2]}`, area: m[1], key: m[2], question: m[3], answer: m[4].replace(/^"(.*)" \(RESIDENT'S OWN WORDS: quote exactly\)$/, "$1"), words: /RESIDENT'S OWN WORDS/.test(m[4]) }));
+const flaggedOf = (ctx) => (ctx.match(/^FLAGGED: (.*)$/m)?.[1] ?? "").split(", ").filter(Boolean).map((x) => x.split(" = "));
 const mocks = {
+  RISKQ: (ctx) => {
+    const lines = answerLines(ctx);
+    return { questions: flaggedOf(ctx).flatMap(([id]) => lines.filter((x) => x.area === id && !x.words && x.key !== "rating" && !/^(No|Yes)$/.test(x.answer)).slice(0, 2)
+      .map((x) => ({ area: id, text: `[Mock] You answered "${x.answer}" to "${x.question}" What has changed since then?` }))) };
+  },
+  RISKDRAFT: (ctx) => {
+    const lines = answerLines(ctx), out = { risks: [], needs: [], goals: [] };
+    for (const [id, name] of flaggedOf(ctx)) {
+      const mine = lines.filter((x) => x.area === id), first = mine.find((x) => !x.words && x.key !== "rating") ?? mine[0], words = mine.find((x) => x.words), helps = mine.find((x) => x.key === "helps");
+      if (!first) continue;
+      out.risks.push({ area: id, why: `[Mock] ${first.question} ${first.answer}.`, from: [first.id], plan: helps ? `[Mock] Check in each week about ${name.toLowerCase()}. What helps: ${helps.answer}` : "", planFrom: helps ? [helps.id] : [] });
+      out.needs.push({ area: id, text: `[Mock] Needs support with ${name.toLowerCase()}: ${first.answer.toLowerCase()}.`, from: [first.id] });
+      if (words) out.goals.push({ area: id, text: `[Mock] Work on ${name.toLowerCase()} together`, words: words.answer.split(/(?<=[.!?])\s/)[0], from: [words.id] });
+    }
+    return out;
+  },
   PLAN: () => ({
     weeks: [
       { week: 1, title: "Money: where it goes", outcome: "Alex lists his income and bills, and rent is paid on a set day.", risk: "Money 7", proof: "Payment set-up" },

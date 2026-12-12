@@ -36,6 +36,7 @@ import { split } from "/directory.js";
 import { residentsList } from "/residentsview.js";
 import { stayLine, stayLength, plans } from "/stay.js";
 import { intakePage } from "/intake.js";
+import { guidedPage } from "/guided.js";
 import { formLabel, codeFor, typeName, typeOf, useFormSets, formSets, READ_TYPES } from "/formtypes.js";
 import { formCodesCard } from "/formsettings.js";
 import { pickDraft, ago, lateText, hasTyping } from "/drafts.js";
@@ -285,7 +286,8 @@ function formsPanel(r) {
     <div class="alert">Fictional residents only until the DPIA is signed off: uploaded forms are sent to the AI provider.</div>
     <label for="f-forms">Forms (up to 6)</label><input type="file" id="f-forms" multiple accept="application/pdf,image/png,image/jpeg">
     <button class="btn" id="read">Upload and read</button></div>
-  <div class="card"><h2>History</h2>${(r.assessments ?? []).length ? `<table class="tbl"><tr><th>Date</th><th>Forms</th><th>Risks</th><th>Goals</th><th>Problems</th></tr>${[...r.assessments].reverse().map((a) => `<tr><td>${esc(nice(a.date))}</td><td>${a.review ? `Quarter ${a.review} review` : a.files.map((f) => esc(f.code || typeName(typeOf(f.kind) ?? "proof"))).join(", ")}</td><td>${a.risks.length}</td><td>${a.goals.length}</td><td>${a.problems}</td></tr>`).join("")}</table>` : `<div class="muted">No forms uploaded yet. The risks on file came from the move-in details.</div>`}</div>`;
+  <div class="card"><h2>No forms, or time to review?</h2><div class="muted">Do a guided risk assessment with ${esc(r.name.split(" ")[0])}: set questions, then the assistant drafts the ${esc(READ_TYPES.map((t) => codeOr(t, r)).join(", "))} for you to check and sign. Signed forms start a new plan.</div><div class="actions"><a class="btn ghost" href="#/guided/${esc(r.id)}">Start a guided risk assessment</a></div></div>
+  <div class="card"><h2>History</h2>${(r.assessments ?? []).length ? `<table class="tbl"><tr><th>Date</th><th>Forms</th><th>Risks</th><th>Goals</th><th>Problems</th></tr>${[...r.assessments].reverse().map((a) => `<tr><td>${esc(nice(a.date))}</td><td>${a.review ? `Quarter ${a.review} review` : a.guided ? `Guided risk assessment, signed by ${esc(a.guided.by)}` : a.files.map((f) => esc(f.code || typeName(typeOf(f.kind) ?? "proof"))).join(", ")}</td><td>${a.risks.length}</td><td>${a.goals.length}</td><td>${a.problems}</td></tr>`).join("")}</table>` : `<div class="muted">No forms uploaded yet. The risks on file came from the move-in details.</div>`}</div>`;
 }
 function formsWire(r) {
   const go = async (body) => { try { await api("/api/forms/confirm", { id: r.id, ...body }); if (!body.discard) toast("Saved"); person(r.id, body.discard ? "files" : "sessions"); } catch (e) { fail(e); } };
@@ -1433,10 +1435,10 @@ function reminders() {
 }
 
 // ---------- Router: the URL always matches the screen ----------
-const AREA = { requests: "requests", chats: "chats", governance: "governance", staff: "staff", today: "home", residents: "residents", property: "residents", add: "add", files: "files", audits: "audits", audit: "audits", supportlog: "audits", dayaudit: "audits", workers: "audits", worker: "audits", dashboard: "dashboard", digest: "digest", weekly: "weekly", review: "residents", ailog: "dashboard", accesslog: "dashboard", settings: "settings", visit: "residents", evidence: "residents", welfare: "residents", record: "residents", log: "residents", advice: "residents", journey: "residents", roadmap: "residents", prep: "flow", session: "flow", check: "flow" };
+const AREA = { requests: "requests", chats: "chats", governance: "governance", staff: "staff", today: "home", residents: "residents", property: "residents", add: "add", files: "files", audits: "audits", audit: "audits", supportlog: "audits", dayaudit: "audits", workers: "audits", worker: "audits", dashboard: "dashboard", digest: "digest", weekly: "weekly", review: "residents", ailog: "dashboard", accesslog: "dashboard", settings: "settings", visit: "residents", evidence: "residents", welfare: "residents", record: "residents", log: "residents", advice: "residents", journey: "residents", roadmap: "residents", guided: "add", prep: "flow", session: "flow", check: "flow" };
 let lastPath = null;
 // Pages whose id is a tenant: opening one is recorded in the access log on the server.
-const FILE_OPENS = ["review", "residents", "visit", "evidence", "journey", "roadmap", "prep", "session", "check", "audit", "welfare", "record", "log", "supportlog"];
+const FILE_OPENS = ["guided", "review", "residents", "visit", "evidence", "journey", "roadmap", "prep", "session", "check", "audit", "welfare", "record", "log", "supportlog"];
 // A page this role does not use, or a file the server refused: a plain message instead of a broken page.
 function noAccess(why = "") {
   const role = ROLES[user().role];
@@ -1467,6 +1469,7 @@ async function route() {
     renderShell(residents, AREA[page] ?? "dashboard", resident ? id : page === "visit" || page === "evidence" ? id : "", isoToday());
     document.body.classList.toggle("in-flow", AREA[page] === "flow");
     if (page === "add") await (new URLSearchParams(query).has("manual") ? addResident(query) : intakePage(app, { api, esc, icon, toast, user, loadProps, occ, residents, query, today: isoToday() }));
+    else if (page === "guided") await guidedPage(app, { api, esc, icon, toast, user, loadProps, occ, residents, query, today: isoToday() }, id);
     else if (page === "property") await propertyPage(id, tab);
     else if (page === "today") await todayPage();
     else if (page === "settings") await settingsPage();

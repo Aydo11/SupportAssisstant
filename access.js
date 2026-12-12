@@ -20,6 +20,7 @@ export const ROUTE_ROLES = {
   "GET /api/residents": ALL, "GET /api/pickup": ["worker"], // filtered: the RSL gets an empty list
   "GET /api/properties": PEOPLE, "POST /api/properties": LEADS,
   "POST /api/residents": FILE_WRITERS, "POST /api/intake/read": FILE_WRITERS, "POST /api/intake/save": FILE_WRITERS, "POST /api/sort": FILE_WRITERS,
+  ...Object.fromEntries(["list", "save", "discard", "questions", "draft", "sign"].map((p) => [`POST /api/guided/${p}`, FILE_WRITERS])), // guided risk assessment (public/riskq.js)
   "GET /api/form-sets": ALL, "POST /api/form-sets": ["admin"], // form codes per provider: no tenant data
   "POST /api/archive": LEADS, "POST /api/unarchive": LEADS,
   // The tenant's file: sessions, notes, proofs, plans, forms, photo, flags and AI help while writing.

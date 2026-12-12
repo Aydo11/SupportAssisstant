@@ -1032,3 +1032,21 @@ a.quarter{color:inherit;text-decoration:none}a.quarter:hover{border-color:var(--
 .cl-dlg .sf-pick label,.cl-dlg label.dir-toggle{flex-direction:row;align-items:center;gap:10px;font-weight:400}.cl-dlg .sf-pick label{align-items:flex-start}
 .sf-head{position:relative}.sf-set{position:absolute;top:16px;right:16px;display:inline-flex;align-items:center;gap:6px;text-decoration:none}
 @media (max-width:600px){.sf-set{top:12px;right:12px}}
+/* Guided risk assessment (guided.js): big tap targets, one area per fold */
+.rq-area>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;cursor:pointer;font:650 17px var(--font);list-style:none}
+.rq-area>summary::-webkit-details-marker{display:none}.rq-area>summary::after{content:"+";font-size:22px;color:var(--muted)}.rq-area[open]>summary::after{content:"\2013"}
+.rq-chip{margin-left:auto;font:550 13px var(--font);color:var(--muted)}
+.rq-q{border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}.rq-q legend{font-weight:600;padding:0;margin-bottom:8px}
+.rq-opts{display:flex;flex-wrap:wrap;gap:8px}.rq-scale{display:grid;grid-template-columns:repeat(10,1fr)}
+.rq-opt{position:relative;display:flex;align-items:center;min-height:48px;cursor:pointer}
+.rq-opts .rq-opt input{position:absolute;opacity:0;inset:0;cursor:pointer}
+.rq-opts .rq-opt span{flex:1;display:flex;align-items:center;justify-content:center;text-align:center;min-height:48px;padding:6px 14px;border:1px solid var(--line-strong);border-radius:10px;background:var(--card);font-weight:550}
+.rq-opts .rq-opt input:checked+span{background:var(--brand-soft);border-color:var(--brand);color:var(--brand-text);box-shadow:inset 0 0 0 1px var(--brand)}
+.rq-opts .rq-opt input:focus-visible+span{outline:2px solid var(--brand);outline-offset:2px}
+.rq-scale .rq-opt span{padding:6px 0}
+.rq-check{gap:12px;font-weight:550}.rq-check input{width:24px;height:24px;flex:none}
+.rq-from{font-size:13px;color:var(--muted);line-height:1.4}.rq-from.miss{color:var(--amber-ink);font-weight:600}
+.rq-warn{font-size:13px;color:var(--red-ink);font-weight:600}
+.rq-quote{margin:0;padding:8px 12px;border-left:3px solid var(--brand);background:var(--soft);border-radius:6px;font-style:italic}
+.rq-add{gap:8px;flex-wrap:wrap}.rq-add select{flex:1;min-width:180px}
+@media (max-width:560px){.rq-scale{grid-template-columns:repeat(5,1fr)}.rq-opts:not(.rq-scale) .rq-opt{flex:1 1 100%}}
