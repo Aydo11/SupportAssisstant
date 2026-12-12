@@ -8,7 +8,7 @@ import { sessions, writtenLabel } from "/timeline.js";
 import { proofForm, proofWire } from "/files.js";
 import { post } from "/aiui.js";
 import { todoList, actionState, dueFor } from "/todo.js";
-import { summary, sessionsText, sessionsCsv, pick, nameFor, sessionsSheet } from "/exportlog.js";
+import { summary, sessionsText, sessionsCsv, pick, nameFor, sessionsSheet, risksSheet, riskRows, RISK_COLUMNS } from "/exportlog.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const nice = (d) => new Date(d).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
@@ -147,7 +147,7 @@ export function todoView(el, r, reload) {
   el.innerHTML = `<div class="row between"><h2>Actions <span class="count">${count}</span></h2><button type="button" class="btn sm" data-act="add-free">${icon("add", 18)}Add action</button></div>
     <div class="todo-form todo-free" hidden></div>
     ${count ? "" : `<div class="card empty"><div class="muted">Nothing to do for ${esc(first(r))} right now.</div></div>`}
-    ${Object.entries(groups).filter(([, list]) => list.length).map(([g, list]) => `<section class="card todo-group" aria-labelledby="tg-${g}"><div><h3 id="tg-${g}">${GROUPS[g][0]} <span class="count">${list.length}</span></h3><div class="muted">${GROUPS[g][1]}${g === "audit" && canManage() ? ` <button type="button" class="btn sm" data-act="task-all">Set all as tasks for ${esc(r.worker)}</button>` : ""}</div></div>
+    ${Object.entries(groups).filter(([, list]) => list.length).map(([g, list]) => `<section class="card todo-group" aria-labelledby="tg-${g}" data-guide="todo-${g}"><div><h3 id="tg-${g}">${GROUPS[g][0]} <span class="count">${list.length}</span></h3><div class="muted">${GROUPS[g][1]}${g === "audit" && canManage() ? ` <button type="button" class="btn sm" data-act="task-all">Set all as tasks for ${esc(r.worker)}</button>` : ""}</div></div>
       <ul class="todo-list">${list.map((x) => item(g, x)).join("")}</ul></section>`).join("")}
     ${done.length ? `<details class="card"><summary>Recently closed (${done.length})</summary><ul class="todo-list">${done.map((a) => `<li class="todo-item closed"><div class="todo-main"><b>${esc(a.text)}</b><div class="todo-meta"><span class="pill ${a.status === "dropped" ? "soft" : "GREEN"}">${{ done: "Done", "signed off": "Signed off", dropped: "Dropped" }[a.status]}</span> · ${esc(a.closedBy)}, ${esc(short(a.closedAt))}${a.reason ? ` · ${esc(a.reason)}` : ""}</div></div></li>`).join("")}</ul></details>` : ""}
     <div class="sr" role="status" id="todo-status"></div>`;
@@ -290,6 +290,14 @@ export function exportAll(r, f, format) {
   if (format === "sheet") download(`${name} (spreadsheet).csv`, sessionsSheet(r, f, a), "text/csv;charset=utf-8");
   if (format === "pdf") downloadHtmlPdf(name, `${sheetHead(r, `${nameFor(r, a)}: sessions`, `${from} to ${to} · ${list.length} session${list.length === 1 ? "" : "s"}`)}${list.map((s) => `<div class="ev">${block(summary(r, s, a))}</div>`).join("")}`);
   logExport(r, `${list.length} sessions, ${from} to ${to}${Object.entries(f).filter(([k, v]) => v && !["from", "to"].includes(k)).map(([k, v]) => `, ${k}: ${v}`).join("")}`, format);
+}
+// The risk assessment (Plan & risks tab) as a PDF or a spreadsheet, from the stored records.
+export function exportRisks(r, format) {
+  if (!r.risks.length) return alert("There are no risks on file yet, so there is nothing to export.");
+  const a = anon(), name = `${nameFor(r, a)} - Risk assessment - ${new Date().toISOString().slice(0, 10)}`;
+  if (format === "sheet") download(`${name}.csv`, risksSheet(r), "text/csv;charset=utf-8");
+  if (format === "pdf") downloadHtmlPdf(name, `${sheetHead(r, `${nameFor(r, a)}: risk assessment`, `${r.risks.length} risks, highest first`)}${riskRows(r).map((row) => `<div class="ev"><h2>${esc(row[0])}: ${esc(row[1])}/10 (${esc(row[2])})</h2>${RISK_COLUMNS.slice(3).map((c, i) => `<p><b>${esc(c)}:</b> ${esc(row[i + 3] || "None")}</p>`).join("")}</div>`).join("")}${r.goals?.length ? `<div class="ev"><h2>Support plan goals</h2>${r.goals.map((g) => `<p>${esc(g.text ?? g)}</p>`).join("")}</div>` : ""}`);
+  logExport(r, `risk assessment, ${r.risks.length} risks`, format);
 }
 export const exportMenuHtml = () => `<details class="row-menu exp-menu"><summary class="btn ghost sm">${icon("download", 18)} Export</summary><div class="menu">
   <button type="button" data-all="pdf">Download PDF</button><button type="button" data-all="sheet">Spreadsheet for Excel (one column each)</button><button type="button" data-all="text">Text (.txt)</button><button type="button" data-all="csv">CSV for RMS (pastes into RMS)</button>

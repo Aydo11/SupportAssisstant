@@ -19,7 +19,7 @@ export function recentTurns(turns, max = CHAT_TURNS, chars = CHAT_CHARS) {
 // Resident ids a saved answer is about (the open file, and every link and button), so it can be hidden from someone who loses access.
 export const idsIn = (t) => [...new Set([t.residentId, ...[...(t.out?.links ?? []), ...(t.out?.actions ?? [])].map((x) => x.residentId ?? String(x.href ?? "").match(/^#\/(?:residents|visit|prep|session)\/([\w-]+)/)?.[1])].filter(Boolean))];
 // The only routes an Apply may run: never signing, approving, a risk score or a signed record (a correction is a late entry).
-export const EDIT_ROUTES = { "POST /api/files": () => true, "POST /api/actions": (b) => ["add", "done"].includes(b.op), "POST /api/late-entry": () => true, "POST /api/edit/apply": () => true };
+export const EDIT_ROUTES = { "POST /api/files": () => true, "POST /api/actions": (b) => ["add", "done"].includes(b.op), "POST /api/late-entry": () => true, "POST /api/edit/apply": () => true, "POST /api/welfare": () => true };
 // What the assistant will not do, in plain words.
 const NO_CHANGE = {
   sign: "I can't sign anything. Open Check and sign, read the note and sign it yourself.",
@@ -340,6 +340,18 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
             const from = full.notes.find((x) => x.id === file.noteId);
             edit(`${w === "file-folder" ? "Move" : "Link"} ${file.name}`, w === "file-folder" ? `In ${folderName(file.folder, t.formSet)}` : from ? `Linked to ${shortDate(from.date)}` : "Not linked to a session",
               w === "file-folder" ? `In ${folderName(folder, t.formSet)}` : `Proof for ${shortDate(n.date)}`, { route: "POST /api/files", body: { id: t.id, keys: [file.key], by: who.name, ...(w === "file-folder" ? { folder } : { noteId: n.id }) } });
+          }
+        } else if (w === "welfare") {
+          // A quick wellbeing check, from the worker's own words. Never guessed: anything not said is asked for. Saved only when they press Apply.
+          const how = pick.presented, sg = pick.safeguarding, line = String(pick.text ?? "").trim(), concern = String(pick.concern ?? "").trim();
+          const missing = [!how && `how ${first} seemed (doing well, OK, struggling or not well)`, !sg && "whether there were any safeguarding concerns today", sg === "concern" && !concern && "what the safeguarding concern is", !line && `one line on how ${first} is, in your words`].filter(Boolean);
+          if (missing.length) out.reply = `To log a wellbeing check for ${first}, tell me ${missing.join("; ")}. For example: "Wellbeing check for ${first}: doing well, no concerns, said 'I'm sleeping better'".`;
+          else {
+            const next = /^\d{4}-\d{2}-\d{2}$/.test(pick.date) && pick.date >= today ? pick.date : new Date(Date.parse(today) + 2 * 864e5).toISOString().slice(0, 10); // about 3 a week
+            const mode = /\b(phone|call|rang)\b/i.test(message) ? "By Phone" : /\btext(ed)?\b/i.test(message) ? "Text Message" : "In Person";
+            out.reply = `I've drafted a wellbeing check for ${first}. Check it, then press Apply: it saves to ${first}'s file with today's date and time, signed by you.${sg === "concern" ? " Your manager is told about the safeguarding concern straight away." : ""}`;
+            edit(`Log a wellbeing check for ${first}`, "", `${mode}. Presented: ${how}. Safeguarding: ${sg === "concern" ? `concern: ${concern}` : "no concerns today"}. Next contact: ${shortDate(next)}.`,
+              { route: "POST /api/welfare", body: { id: t.id, how, safeguarding: sg, safeguardingNote: sg === "concern" ? concern : "", next, line, mode, signedBy: who.name }, fields: ["line"] });
           }
         } else if (w === "task-add") {
           const due = /^\d{4}-\d{2}-\d{2}$/.test(pick.date) && pick.date >= today ? pick.date : "";

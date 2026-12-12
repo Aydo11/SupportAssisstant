@@ -11,7 +11,7 @@ export const ukTime = (t) => new Date(t).toLocaleTimeString("en-GB", { timeZone:
 export const addDays = (d, k) => new Date(Date.parse(`${d}T00:00:00Z`) + k * 864e5).toISOString().slice(0, 10);
 const gap = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
 // Older notes only have a written date, no time.
-const signedDay = (n) => (n.createdAt ? ukDay(n.createdAt) : n.created ?? n.date);
+const signedDay = (n) => n.recordedOn ?? (n.createdAt ? ukDay(n.createdAt) : n.created ?? n.date);
 export const kindOf = (n) => (/miss/i.test(n.contact ?? "") ? "Missed visit" : n.welfare || /welfare/i.test(n.title ?? "") ? "Welfare call" : "Session");
 export const STATUS = { audited: "Audited ✓", waiting: "Waiting to sign", red: "RED to fix", late: "Written late", missing: "Missing" };
 

@@ -25,7 +25,7 @@ function say(text) {
 
 // A proposed change: before and after, and Apply / Not now. Nothing is saved until Apply. A late entry's words and
 // reason, and a task's reason, can be edited first; everything else comes from the saved proposal on the server.
-const FIELD = { text: "The words to add", reason: "Reason (needed)" };
+const FIELD = { text: "The words to add", reason: "Reason (needed)", line: "How they are, in your words (goes in the log)" };
 const editCard = (a, i, j) => `<div class="asst-edit"><div class="label">${esc(a.label)}</div>
   <div class="asst-ba"><div><span class="muted">${a.route === "POST /api/late-entry" ? "Signed note (stays as it is)" : "Before"}</span><div class="${a.route === "POST /api/late-entry" ? "asst-kept" : "asst-before"}">${a.before ? esc(a.before) : '<span class="muted">(empty)</span>'}</div></div>
   <div><span class="muted">After</span>${a.fields?.includes("text") && !a.done ? "" : `<div class="asst-after">${esc(a.after)}</div>`}
@@ -78,7 +78,7 @@ export function assistantChat(el, { resident = null, prompts = [], context = () 
     $(".asst-title").hidden = !chatId;
     $(".asst-name").textContent = title;
     log.innerHTML = msgs.map(bubble).join("") + (typing ? `<div class="asst-msg ai"><span class="asst-av" aria-hidden="true">AI</span><div class="asst-bubble asst-typing" aria-label="Thinking"><i></i><i></i><i></i></div></div>` : "")
-      || `<div class="muted asst-empty">${resident ? `Ask anything about ${esc(first)}, or pick a question below.` : "Pick a question below, or ask your own."}</div>`;
+      || `<div class="asst-empty"><span class="ai-orb still" aria-hidden="true">${SPARK}</span><b>${resident ? `Ask me anything about ${esc(first)}` : "Ask me about your residents"}</b><span class="muted">${resident ? "I read their whole file and link every answer to the record." : "Pick a question below, or type your own."}</span></div>`;
     log.scrollTop = log.scrollHeight;
   };
   const setChat = (id) => { chatId = id; id ? sessionStorage.setItem(key, id) : sessionStorage.removeItem(key); };
@@ -145,7 +145,12 @@ export function assistantChat(el, { resident = null, prompts = [], context = () 
     Object.assign(rec, { lang: "en-GB", interimResults: true, maxAlternatives: 1 });
     let heard = "";
     rec.onresult = (e) => { heard = [...e.results].map((r) => r[0].transcript).join(""); input.value = heard; };
-    rec.onerror = (e) => { input.placeholder = e.error === "not-allowed" ? "Microphone blocked: allow it in the browser to speak" : "Didn't catch that. Try again or type"; };
+    rec.onerror = (e) => {
+      const msg = { "not-allowed": "The microphone is blocked here. Allow it in your browser (the lock by the address), or open Pathway in Chrome or Edge, or tap the microphone on your phone's keyboard.", "service-not-allowed": "This browser can't turn speech into text. Use Chrome or Edge, or your phone keyboard's microphone.", network: "Speech needs internet in this browser. Check your signal, or type instead.", "audio-capture": "No microphone found. Plug one in, or type instead." }[e.error];
+      input.placeholder = msg ? "Microphone not available: type instead" : "Didn't catch that. Try again or type";
+      const form = el.querySelector(".asst-form"), say = form.nextElementSibling?.classList.contains("asst-mic-msg") ? form.nextElementSibling : form.insertAdjacentElement("afterend", Object.assign(document.createElement("div"), { className: "warn-text asst-mic-msg", role: "status" }));
+      say.textContent = msg || "";
+    };
     rec.onend = () => { rec = null; mic.setAttribute("aria-pressed", "false"); mic.classList.remove("listening"); if (heard) send(heard, true); };
     mic.setAttribute("aria-pressed", "true");
     mic.classList.add("listening");
@@ -208,6 +213,20 @@ export function floatingAssistant({ canUse, findResident }) {
   panel.setAttribute("role", "dialog");
   panel.setAttribute("aria-label", "Assistant");
   fab.setAttribute("aria-expanded", "false");
+  // Drag the left edge to make the panel wider or narrower (laptop only). Arrow keys work on the edge too. Remembered on this device.
+  const grip = Object.assign(document.createElement("div"), { className: "asst-grip", tabIndex: 0, title: "Drag to resize" });
+  grip.setAttribute("role", "separator"); grip.setAttribute("aria-orientation", "vertical"); grip.setAttribute("aria-label", "Resize the assistant");
+  const chatEl = document.createElement("div");
+  panel.append(grip, chatEl);
+  const setW = (w) => { w = Math.round(Math.min(Math.max(w, 360), window.innerWidth - 80)); panel.style.width = `${w}px`; localStorage.setItem("asstWidth", w); grip.setAttribute("aria-valuenow", w); };
+  if (+localStorage.getItem("asstWidth")) panel.style.width = `${Math.min(+localStorage.getItem("asstWidth"), window.innerWidth - 80)}px`;
+  grip.onpointerdown = (e) => {
+    e.preventDefault(); grip.setPointerCapture(e.pointerId); panel.classList.add("resizing");
+    grip.onpointermove = (m) => setW(window.innerWidth - m.clientX);
+    grip.onpointerup = () => { grip.onpointermove = null; panel.classList.remove("resizing"); };
+  };
+  grip.onkeydown = (e) => { const d = { ArrowLeft: 40, ArrowRight: -40 }[e.key]; if (d) { e.preventDefault(); setW(panel.offsetWidth + d); } };
+  grip.ondblclick = () => { localStorage.removeItem("asstWidth"); panel.style.width = ""; };
   document.body.append(fab, panel);
   let box = null, shownFor = null;
   // The last box typed in on the page (not in the assistant, not read-only): what "tidy this box" means.
@@ -232,7 +251,7 @@ export function floatingAssistant({ canUse, findResident }) {
     if (shownFor !== key) {
       shownFor = key;
       const writing = ["session", "prep", "check", "record", "guided", "risk"].includes(page);
-      assistantChat(panel, {
+      assistantChat(chatEl, {
         resident: r, onClose: close, pageBox,
         prompts: r ? (writing ? ["Tidy this box", page === "check" ? "Fix the note" : "What's overdue?", "How did the last session go?"] : ["How did the last session go?", "What's overdue?", "Prepare today's session", "Check the risk assessment: anything missing, out of date or not followed up?"]) : ["Who hasn't been seen this week?", "Which risks of 5+ have no plan?", "Find notes about rent arrears"],
         context: () => { const w = where(); return { ...(w.noteId && { noteId: w.noteId }), ...(box?.isConnected && { box: { label: BOX_LABEL(box), text: box.value, kind: document.querySelector(`[data-el="${box.id}"]`)?.dataset.kind ?? "" } }) }; },

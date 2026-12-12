@@ -221,3 +221,19 @@ test("the RSL and agent can't apply; a worker can't apply a change on a tenant t
   assert.equal((await apply("jo.bloggs", a)).status, 403);
   assert.equal((await say("jo.bloggs", "Add a task: call the landlord", "kit")).status, 403);
 });
+
+test("wellbeing check: asks for what's missing, drafts from the worker's words, saves time-stamped only on Apply", async () => {
+  const ask1 = (await say("jo.bloggs", "Log a wellbeing check for Alex", "alex")).json;
+  assert.ok(!ask1.actions.some((x) => x.kind === "edit"));
+  assert.match(ask1.reply, /how Alex seemed.*safeguarding/);
+  const a = (await say("jo.bloggs", "Wellbeing check for Alex: doing well, no concerns, said 'I'm sleeping better'", "alex")).json;
+  const p = a.actions.find((x) => x.kind === "edit");
+  assert.match(p.after, /Presented: Doing well\. Safeguarding: no concerns today/);
+  const before = (await alex()).notes.length;
+  assert.equal((await apply("jo.bloggs", a, { fields: { line: "Alex said \"I'm sleeping better\"." } })).status, 200);
+  const n = (await alex()).notes.at(-1);
+  assert.equal((await alex()).notes.length, before + 1);
+  assert.equal(n.supportType, "Welfare Check");
+  assert.match(n.text, /sleeping better.*Presented: Doing well/);
+  assert.ok(n.createdAt && n.worker === "Jo Bloggs");
+});

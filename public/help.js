@@ -6,7 +6,15 @@ const WRITERS = ["worker", "manager", "auditor", "admin"], CHECKERS = ["manager"
 
 export const GUIDES = [
   // Support workers
-  { group: "worker", roles: WRITERS, title: "Get ready and do a session", go: "#/today", steps: [
+  { group: "worker", roles: WRITERS, title: "Get ready and do a session", go: "#/today", walk: { screens: ["today", "prep", "session", "check"], steps: [
+    { go: "#/today", at: '.today-card a[href="#/residents/{r}"], .today-card', why: "{name} is not due today. You can open them from Residents." },
+    { go: "#/residents/{r}", at: ".rp-start" },
+    { go: "#/prep/{r}", at: '.cta a[href^="#/session/"]', why: "This screen opens when you tap Get ready." },
+    { go: "#/session/{r}/did", at: "#go", type: ["#sum", "Read a letter from the council together and phoned the housing benefit team."] },
+    { go: "#/session/{r}/check", at: "#go" },
+    { go: "#/check/{r}", at: "#approve", why: "Check and sign opens after you tap Use this on the full note." },
+  ] },
+    steps: [
     "Open Today. Find the resident under Due today.",
     "Tap Get ready. If there is no plan yet, tap Build plan first.",
     "Read Ask (their name), then tap Start session.",
@@ -21,7 +29,15 @@ export const GUIDES = [
     ["Any safeguarding worries today?", "No worries"],
     ["What happens next?", "Robin takes the letter to the appointment. Robin. Next Tuesday."],
   ] } },
-  { group: "worker", roles: WRITERS, title: "Use Elaborate and get the full note", go: "#/today", steps: [
+  { group: "worker", roles: WRITERS, title: "Use Elaborate and get the full note", go: "#/today", walk: { want: "session", screens: ["session", "prep"], steps: [
+    { go: "#/session/{r}/did", at: "#sum", type: ["#sum", "council letter. phoned HB. gave ref"] },
+    { at: '[data-el="sum"]', press: '[data-el="sum"]' },
+    { at: '#el-sum .chg, [data-el="sum"]' },
+    { at: '#el-sum [data-acc], #el-sum [data-keep], [data-el="sum"]', why: "Use this shows up once Elaborate has written something." },
+    { go: "#/session/{r}/check", at: "#go" },
+    { at: "#full:not([hidden]), #go" },
+  ] },
+    steps: [
     "In a session, type a few short words in the box.",
     "Tap Elaborate under the box.",
     "Read what it wrote. It only uses what you typed.",
@@ -29,7 +45,15 @@ export const GUIDES = [
     "On the last screen tap Elaborate into full note.",
     "If it asks for more facts, answer and tap Elaborate again. Then tap Use this.",
   ] },
-  { group: "worker", roles: WRITERS, title: "Fix a RED note", go: "#/residents/{r}/actions", steps: [
+  { group: "worker", roles: WRITERS, title: "Fix a RED note", go: "#/residents/{r}/actions", walk: { want: "session", screens: ["check", "residents/actions", "residents/overview"], steps: [
+    { go: "#/check/{r}", at: "#to-sug, #fix-host", why: "Check and sign opens at the end of a session." },
+    { at: "#fixes [data-ai], #fixes [data-answer], #fixes a.btn, #fix-host", why: "Check and sign opens at the end of a session." },
+    { at: "#fix-host", why: "Check and sign opens at the end of a session." },
+    { go: "#/residents/{r}/actions", at: ".subtabs a[aria-current], .rp-tabs a[aria-current]" },
+    { at: '[data-guide="todo-audit"] [data-act="late"]', why: "Nothing from an audit needs fixing for {name} right now." },
+    { at: "#todo" },
+  ] },
+    steps: [
     "Before signing: on Check and sign, tap Show what needs fixing.",
     "For each item tap Fix with AI, or Add it to type it yourself.",
     "Tap Accept, Edit or Skip, then Done. When all is clear you see Ready to sign.",
@@ -37,14 +61,28 @@ export const GUIDES = [
     "Under From the latest audit, tap Late entry, fill it in, then tap Add late entry.",
     "A signed note is never changed. The late entry is added next to it.",
   ] },
-  { group: "worker", roles: WRITERS, title: "Add proof with the camera", go: "#/residents/{r}/files#upload", steps: [
+  { group: "worker", roles: WRITERS, title: "Add proof with the camera", go: "#/residents/{r}/files#upload", walk: { want: "session", screens: ["session/proof", "residents/files", "visit"], steps: [
+    { go: "#/session/{r}/proof", at: ".cam", why: "This is in a session. Tap Get ready, then Start session." },
+    { at: "#cam-list .proof, .cam", why: "This is in a session. Tap Get ready, then Start session." },
+    { go: "#/residents/{r}", at: ".rp-more summary" },
+    { go: "#/residents/{r}/files#upload", at: "#drop" },
+    { at: "#pf-risk" },
+  ] },
+    steps: [
     "In a session, on Any proof? Take a photo, tap Take a photo.",
     "Take the photo. You see a tick and saved to Proofs.",
     "Later: open the resident, tap More actions, then Upload proof.",
     "In Add proof, tap the box to take or choose a photo.",
     "Pick what it Proves progress on, add Your name, then tap Upload.",
   ] },
-  { group: "worker", roles: WRITERS, title: "Record a missed visit", go: "#/residents/{r}/sessions?miss", steps: [
+  { group: "worker", roles: WRITERS, title: "Record a missed visit", go: "#/residents/{r}/sessions?miss", walk: { screens: ["residents/sessions", "session"], steps: [
+    { go: "#/residents/{r}/sessions", at: ".rp-tabs a[aria-current]" },
+    { at: "#miss-open" },
+    { at: "#m-who", click: "#miss-open" },
+    { at: '#miss [aria-labelledby="m-mode-l"]', click: "#miss-open" },
+    { at: "#miss > button.btn", click: "#miss-open", type: ["#m-why", "Not in. Left a card and sent a text."] },
+  ] },
+    steps: [
     "Open the resident and go to Sessions.",
     "Tap Record missed visit.",
     "Fill in Date and Your name.",
@@ -58,9 +96,16 @@ export const GUIDES = [
     "Answer Anything new? and when the next session is.",
     "Tap Write the line. Check the line, then tap Sign and save.",
   ] },
-  { group: "worker", roles: WRITERS, title: "Write a late entry", go: "#/residents/{r}/sessions", steps: [
+  { group: "worker", roles: WRITERS, title: "Write a late entry", go: "#/residents/{r}/sessions", walk: { want: "notes", screens: ["visit", "residents/sessions"], steps: [
+    { go: "#/residents/{r}/sessions", at: '#sess-list a[href^="#/visit/"], #sess-list', why: "{name} has no notes yet." },
+    { go: "#/visit/{r}/{n}", at: '[data-panel="late"]', why: "{name} has no signed notes yet." },
+    { at: "#l-text", click: '[data-panel="late"]', type: ["#l-text", "Council reference number: HB-00000 (made up)."], why: "{name} has no signed notes yet." },
+    { at: "#late button.btn:not(.ghost)", click: '[data-panel="late"]', type: ["#l-why", "Reference number added"], why: "{name} has no signed notes yet." },
+    { go: "#/residents/{r}/sessions", at: "#sess-list" },
+  ] },
+    steps: [
     "Open the resident, go to Sessions and tap the note.",
-    "Tap Edit (adds a dated amendment — the original is kept).",
+    "Tap Correct this note. The signed note is kept as it is.",
     "Write what was missing, the Reason and Your name.",
     "Tap Add late entry. The first note stays the same.",
     "More than 48 hours after a session? The session page turns into Late entry. Fill it in and tap Save late entry.",
@@ -100,7 +145,15 @@ export const GUIDES = [
     "Tap Run audit.",
     "Read the report. Tap Download PDF or Send to chat.",
   ] },
-  { group: "manager", roles: CHECKERS, title: "Deal with a RED audit", go: "#/residents/{r}/actions", steps: [
+  { group: "manager", roles: CHECKERS, title: "Deal with a RED audit", go: "#/residents/{r}/actions", walk: { want: "red", screens: ["residents/actions", "residents/overview", "audits", "audit", "dayaudit"], steps: [
+    { go: "#/residents/{r}/actions", at: ".subtabs a[aria-current], .rp-tabs a[aria-current]" },
+    { at: '[data-act="task-all"], [data-guide="todo-audit"] [data-act="task"]', why: "Nothing from an audit for {name} right now." },
+    { at: ".todo-f .btn:not(.ghost)", click: '[data-guide="todo-audit"] [data-act="task"]', type: ["#t-msg", "Please add a late entry with what they did themselves, and upload the letter as proof."], why: "Nothing from an audit for {name} right now." },
+    { at: '[data-act="finish"], #todo' },
+    { at: '[data-act="signoff"], #todo' },
+    { at: "#todo" },
+  ] },
+    steps: [
     "Open the resident, then Overview and To do.",
     "Under From the latest audit, tap Set all as tasks for (the worker), or Set as task on one item.",
     "Check the Task, Worker and Due date. Add a Message to the worker. Tap Set task.",
@@ -169,7 +222,14 @@ export const GUIDES = [
     "Check each row: Resident, Folder and Save as. Change any that are wrong.",
     "Tap File (number) checked files.",
   ] },
-  { group: "admin", roles: WRITERS, title: "Do the guided risk assessment", go: "#/guided/{r}", steps: [
+  { group: "admin", roles: WRITERS, title: "Do the guided risk assessment", go: "#/guided/{r}", walk: { screens: ["guided", "residents/files"], steps: [
+    { go: "#/residents/{r}/files", at: 'a[href="#/guided/{r}"]', click: 'details.fold:has(a[href="#/guided/{r}"]) > summary' },
+    { go: "#/guided/{r}", at: ".rq-none, #gq-new, [data-open]", click: ".rq-area summary", why: "Screening is step 2. Fill in About them first." },
+    { at: "#gq-next, .ik-head h1" },
+    { at: ".ik-body .actions [data-step]:not(.ghost)", why: "Next: draft the forms is on the next screen, after the deeper questions." },
+    { at: "#gq-sign", why: "Sign and date is on the last screen, once the forms are drafted. Build the roadmap comes after." },
+  ] },
+    steps: [
     "Open the resident, go to Files, then tap Start a guided risk assessment.",
     "Screening: answer each area. Tap No concerns here if there are none.",
     "Tap Next: deeper questions and answer them. Use their own words.",

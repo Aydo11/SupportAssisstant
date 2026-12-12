@@ -1,7 +1,7 @@
 // Chats: group chats and one-to-ones between staff. List → chat on a phone, side by side on a laptop.
 // Shared app items are links: opening one goes through the normal access check. Rules: chat.js on the server.
 import { ask } from "/ask.js";
-import { icon, user, setChatBadge } from "/shell.js";
+import { icon, user, setChatBadge, tint } from "/shell.js";
 import { readFile } from "/files.js";
 import { FOLDERS, folderName } from "/filemeta.js";
 import { hideSensitive } from "/chatcheck.js";
@@ -96,7 +96,7 @@ export async function chatsPage({ app, residents, toast }, id) {
 
   function drawList(l) {
     const row = (c) => `<a class="chat-row${c.id === id ? " on" : ""}" href="#/chats/${c.id}"${c.id === id ? ' aria-current="page"' : ""}>
-      <span class="avatar sm${c.kind === "group" ? " grp" : ""}">${c.kind === "group" ? icon("staff", 18) : esc(initials(c.name))}</span>
+      <span class="avatar sm${c.kind === "group" ? " grp" : tint(c.name)}">${c.kind === "group" ? icon("staff", 18) : esc(initials(c.name))}</span>
       <span class="chat-row-t"><b>${esc(c.name)}</b><span>${c.last ? `${esc(c.last.by === me.name ? "You" : c.last.by.split(" ")[0])}: ${esc(c.last.text)}` : `${c.members.length} members`}</span></span>
       <span class="chat-row-r">${c.last ? `<small>${esc(time(c.last.at))}</small>` : ""}${c.mentions ? `<b class="chat-at" aria-label="You were mentioned">@</b>` : ""}${c.unread ? `<b class="chat-n" aria-label="${c.unread} unread">${c.unread}</b>` : ""}</span></a>`;
     listEl.innerHTML = `<div class="row between chat-list-head"><h1>Chats</h1><div class="row">

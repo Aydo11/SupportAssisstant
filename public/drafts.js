@@ -30,3 +30,14 @@ export function lateText(d = {}, questions = []) {
 
 // Has anything been typed or ticked? (Only the bookkeeping keys starting with _ means nothing.)
 export const hasTyping = (d = {}) => Object.entries(d).some(([k, v]) => !k.startsWith("_") && (Array.isArray(v) ? v.length : typeof v === "object" ? v && Object.keys(v).length : String(v ?? "").trim()));
+
+// Offline sync: never overwrite someone else's typing without asking. local._base = the server copy's time this device last had
+// (sent or loaded); server.device = the device that saved the server copy. Both changed since then, on two devices, with
+// different answers: keep both and ask the worker which to keep ("both").
+const answers = (d) => JSON.stringify(Object.entries(d ?? {}).filter(([k]) => !k.startsWith("_")).sort(([a], [b]) => (a < b ? -1 : 1)));
+export function clash(local = {}, server = null, device = "") {
+  if (!server) return false;
+  const base = Number(local._base) || 0;
+  return Date.parse(server.at) > base && (Number(local._at) || 0) > base && server.device !== device && hasTyping(local) && answers(local) !== answers(server.data);
+}
+export const mergeDraft = (local = {}, server = null, device = "") => (clash(local, server, device) ? { use: "both", mine: local, theirs: server } : pickDraft(local, server));

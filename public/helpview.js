@@ -1,6 +1,7 @@
 // The Help page (#/help): short guides for the signed-in person's role first, a search box, and demo-only practice examples.
 import { guidesFor, ROLE_NAMES, GROUP_OF, fill } from "/help.js";
 import { walkthroughHtml, wireWalkthrough } from "/walkthrough.js";
+import { playWalk } from "/walk.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
@@ -14,7 +15,7 @@ export function helpPage(app, { user, canOpen, residents }) {
     const t = u.demo && g.tryIt && byName(g.tryIt.resident);
     return `<details class="card help-g" data-k="${esc([g.title, ...g.steps].join(" ").toLowerCase())}"><summary><b>${esc(g.title)}</b></summary>
     <ol class="help-steps">${g.steps.map((s) => `<li>${esc(s)}</li>`).join("")}</ol>
-    <div class="row"><a class="btn" href="${esc(href(g))}">Show me</a></div>
+    <div class="row"><a class="btn" href="${esc(href(g))}">Show me</a>${g.walk ? `<button type="button" class="btn ghost" data-walk="${esc(g.title)}">▶ Play walkthrough</button>` : ""}</div>
     ${t ? `<div class="help-try"><h3>Try it on a demo resident</h3><p>${esc(g.tryIt.intro.replace("{name}", g.tryIt.resident))}</p>
       <dl>${g.tryIt.answers.map(([q, a]) => `<dt>${esc(q)}</dt><dd>${esc(a)}</dd>`).join("")}</dl>
       <p class="muted">Made-up practice answers. Copy them or use your own words.</p>
@@ -22,13 +23,14 @@ export function helpPage(app, { user, canOpen, residents }) {
   };
   const order = [GROUP_OF[u.role], ...Object.keys(ROLE_NAMES).filter((k) => k !== GROUP_OF[u.role])]; // your own role first
   const groups = order.map((k) => [k, shown.filter((g) => (g.group === "any" ? GROUP_OF[u.role] : g.group) === k)]).filter(([, list]) => list.length);
-  app.innerHTML = `<h1>Help</h1><p class="muted">Short guides. Tap one to open it, then tap <b>Show me</b> to go to that screen.</p>
+  app.innerHTML = `<h1>Help</h1><p class="muted">Short guides. Tap one to open it, then tap <b>Show me</b> to go to that screen, or <b>Play walkthrough</b> to watch how on the real screens.</p>
     <label class="sr" for="help-q">Search the guides</label><input id="help-q" type="search" placeholder="Search, for example: late entry" autocomplete="off">
     <p class="muted" id="help-n" role="status"></p>
     ${groups.map(([k, list]) => `<section class="help-sec"><h2>${esc(ROLE_NAMES[k])}</h2>${list.map(card).join("")}</section>`).join("")}`;
   // People who write notes also get the demo video and the picture walkthrough of a session, above the guides.
   const writes = ["worker", "manager", "auditor", "admin"].includes(u.role);
   if (writes) { app.querySelector("h1 + p").insertAdjacentHTML("afterend", walkthroughHtml()); wireWalkthrough(app, true); }
+  app.querySelectorAll("[data-walk]").forEach((b) => (b.onclick = () => playWalk(shown.find((g) => g.title === b.dataset.walk))));
   const q = app.querySelector("#help-q");
   q.oninput = () => {
     const words = q.value.toLowerCase().trim().split(/\s+/).filter(Boolean);

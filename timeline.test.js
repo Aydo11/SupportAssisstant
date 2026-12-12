@@ -307,3 +307,22 @@ test("Get ready: last time's next steps are asked first, five questions at most"
   assert.deepEqual(out, ['Did "Ring the GP" happen? What came of it?', 'Did "Bring the letter" happen? What came of it?', "How is money?", "How is your mood?", "Q4"]);
   assert.deepEqual(readyQuestions([], qs.slice(1, 3)).map((q) => q.text), ["How is money?", "How is your mood?"]); // first visit: the prepared questions
 });
+
+test("quarterScores: averages this quarter's scored sessions only", async () => {
+  const { quarterScores } = await import("./public/timeline.js");
+  const note = (date, score, rag) => ({ date, created: date, text: "Session.", worker: "Jo", how: "In Person", score, rag });
+  const r = { name: "T", moveIn: "2026-06-01", risks: [], proofs: [], notes: [note("2026-08-20", 20, "GREEN"), note("2026-09-05", 16, "GREEN"), note("2026-10-01", 9, "RED"), note("2026-10-02", null, null)] };
+  const q = quarterScores(r, "2026-10-10");
+  assert.equal(q.q, 2);
+  assert.equal(q.n, 2);
+  assert.equal(q.avg, 12.5);
+  assert.equal(q.red, 1);
+});
+
+test("wellbeing checks: flagged when fewer than 3 in the last 7 days", async () => {
+  const { alerts } = await import("./public/timeline.js");
+  const wb = (date) => ({ date, created: date, text: "Welfare check.", worker: "Jo", supportType: "Welfare Check" });
+  const r = (dates) => ({ name: "T", moveIn: "2026-10-01", risks: [], proofs: [], notes: dates.map(wb) });
+  assert.match(alerts(r(["2026-12-10"]), "2026-12-12").find((a) => a.kind === "Wellbeing checks due").text, /1 of 3/);
+  assert.ok(!alerts(r(["2026-12-07", "2026-12-09", "2026-12-11"]), "2026-12-12").some((a) => a.kind === "Wellbeing checks due"));
+});

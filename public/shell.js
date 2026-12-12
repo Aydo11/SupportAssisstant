@@ -121,13 +121,27 @@ export function setTheme(t) {
   document.querySelector('meta[name="theme-color"]').content = getComputedStyle(document.documentElement).getPropertyValue("--rail").trim();
 }
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => !theme() && setTheme(""));
+// Page background: a built-in design or one of the person's own pictures, faded so writing stays easy to read. Saved in this browser only.
+export const BACKGROUNDS = [["", "Plain"], ["sunrise", "Sunrise"], ["hills", "Hills"], ["dots", "Dots"], ["waves", "Waves"]];
+export const FADE = { min: 92, max: 98 }; // below 92% a dark or busy picture can make grey text too faint (checked in both themes)
+export const bgPhotos = () => { try { return JSON.parse(localStorage.getItem("bgPhotos") || "[]"); } catch { return []; } };
+export function applyBackground() {
+  const d = document.documentElement, k = localStorage.getItem("bg") || "", img = k.startsWith("photo:") ? bgPhotos()[+k.slice(6)] : "";
+  d.dataset.bg = k.startsWith("photo:") ? (img ? "photo" : "") : k;
+  d.dataset.bgKey = img || !k.startsWith("photo:") ? k : "";
+  d.style.setProperty("--bg-photo", img ? `url("${img}")` : "none");
+  d.style.setProperty("--bg-fade", `${Math.min(FADE.max, Math.max(FADE.min, +localStorage.getItem("bgFade") || 94))}%`);
+}
+applyBackground();
 // Printouts and PDFs are always light.
 let printTheme;
 addEventListener("beforeprint", () => { printTheme = document.documentElement.dataset.theme; document.documentElement.dataset.theme = "light"; });
 addEventListener("afterprint", () => (document.documentElement.dataset.theme = printTheme));
 // Profile photos: the resident's photo, or initials when there is none or the role must not see photos (RSL).
 export const photoUrl = (r) => (r.photo && canSeePhotos(user().role) ? `/api/photo?id=${encodeURIComponent(r.id)}&file=${encodeURIComponent(r.photo.file)}&as=${user().role}` : "");
-export const avatar = (r, cls = "") => { const src = photoUrl(r); return src ? `<img class="avatar ${cls}" src="${src}" alt="${esc(r.name)}">` : `<span class="avatar ${cls}">${esc(initials(r.name))}</span>`; };
+// Initials circles get one of five accent colours, always the same for the same name.
+export const tint = (name = "") => ` t${[...name].reduce((h, c) => h + c.charCodeAt(0), 0) % 5}`;
+export const avatar = (r, cls = "") => { const src = photoUrl(r); return src ? `<img class="avatar ${cls}" src="${src}" alt="${esc(r.name)}">` : `<span class="avatar ${cls}${tint(r.name)}">${esc(initials(r.name))}</span>`; };
 let staffPhotos = {};
 export const setStaffPhotos = (m) => (staffPhotos = m ?? {});
 export const staffPhotoUrl = (name) => (staffPhotos[name] ? `/api/staff-photo?name=${encodeURIComponent(name)}&file=${encodeURIComponent(staffPhotos[name])}` : "");
@@ -171,7 +185,7 @@ export function renderShell(residents, here, current, today) {
   const gvOn = sub ?? Object.keys(ITEMS).find((k) => k.startsWith("gv") && location.hash.startsWith(ITEMS[k].href));
   const active = (k) => (k.startsWith("gv") ? k === gvOn : k === "governance" ? here === k && !gvOn : here === k), grow = here !== lastHere ? " grow" : "";
   lastHere = here;
-  const railLink = (k) => `<a href="${href(k)}" class="rail-i${active(k) ? ` on${grow}` : ""}" aria-label="${tip(k)}" data-tip="${tip(k)}"${active(k) ? ' aria-current="page"' : ""}>${icon(k === "home" ? "board" : ITEMS[k].icon ?? k)}${pip(k)}</a>`;
+  const railLink = (k) => `<a href="${href(k)}" class="rail-i${active(k) ? ` on${grow}` : ""}" data-k="${k}" aria-label="${tip(k)}" data-tip="${tip(k)}"${active(k) ? ' aria-current="page"' : ""}>${icon(k === "home" ? "board" : ITEMS[k].icon ?? k)}${pip(k)}</a>`;
   document.querySelector(".rail").innerHTML = `<button class="rail-i drawer-btn" aria-label="Show residents list" data-tip="Residents list" aria-expanded="false">${icon("menu")}</button>
     <a href="#/" class="rail-logo" aria-label="Pathway, home" data-tip="Pathway"><img src="/icon.svg" width="34" height="34" alt=""></a>
     <div class="rail-sep"></div><button class="rail-i search-btn" aria-label="Search (Ctrl+K)" data-tip="Search · Ctrl+K">${icon("search")}</button>${["worker", "manager", "auditor", "admin"].includes(u.role) ? `<button class="rail-i asst-btn" aria-label="Open the assistant" data-tip="Assistant">${icon("spark")}</button>` : ""}${role.rail.map(railLink).join("")}
@@ -185,7 +199,7 @@ export function renderShell(residents, here, current, today) {
 
   document.querySelector(".tabbar").innerHTML = role.tabs.map((k) => k === "add"
     ? (canAdd() ? `<a href="#/add" class="tab-add" aria-label="Add resident"><span class="tab-add-ico">${icon("add", 20)}</span><span>Add</span></a>` : "")
-    : `<a href="${href(k)}" aria-label="${tip(k).replace(/^Home/, "Today")}"${active(k) ? ' aria-current="page"' : ""}>${icon(k === "home" ? "board" : ITEMS[k].icon ?? k)}<span>${k === "home" ? "Today" : ITEMS[k].label}</span>${pip(k)}</a>`).join("");
+    : `<a href="${href(k)}" data-k="${k}" aria-label="${tip(k).replace(/^Home/, "Today")}"${active(k) ? ' aria-current="page"' : ""}>${icon(k === "home" ? "board" : ITEMS[k].icon ?? k)}<span>${k === "home" ? "Today" : ITEMS[k].label}</span>${pip(k)}</a>`).join("");
   Object.assign(document.querySelector(".mtop .me"), { innerHTML: meFace(u), href: `#/staff/${encodeURIComponent(u.name)}` });
 }
 

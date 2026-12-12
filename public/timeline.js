@@ -5,6 +5,7 @@ import { quarters, addMonths as plusMonths } from "./plan.js";
 import { classify, MISSED_MODES } from "./rmstypes.js";
 
 const DAY = 864e5;
+export const WELLBEING_PER_WEEK = 3;
 // When a note counts as on time. Same calendar day = on the day; within lateEntryHours = allowed but labelled "Written 1 day after";
 // after that only a LATE ENTRY. reminderAt: local time of the end-of-day reminder for unsigned sessions started today.
 // minWordsDid: the worker's own words in "What you did" before signing (Elaborate's words never count); min/aim/maxWordsDetails: the full note (RMS Full Details): 200 to sign, aim for 300 to 350.
@@ -29,7 +30,7 @@ const riskFor = (r, n) => {
 
 export function sessions(r) {
   return r.notes.map((n) => {
-    const rms = classify(n), type = typeOf(rms.mode);
+    const rms = classify(n), type = typeOf(rms.mode), wd = writtenDay(n);
     const proofs = r.proofs.filter((p) => p.noteId === n.id || (!p.noteId && p.date === n.date));
     const hasProof = proofs.length > 0 || !!n.proof || /saved in proofs/i.test(n.text);
     // A claimed outcome without proof is talk only, whatever was ticked. Entries that are not support need no outcome.
@@ -38,13 +39,13 @@ export function sessions(r) {
     return {
       ...n, ...rms, type, proofs, hasProof, outcome, actions,
       risk: riskFor(r, n), risks: n.risks ?? [riskFor(r, n)].filter(Boolean), goals: n.goals ?? [], followUps: n.followUps,
-      writtenAfter: n.created ? days(n.date, n.created.slice(0, 10)) : 0,
+      writtenAfter: wd ? days(n.date, wd) : 0,
       title: n.title || n.text.replace(/^Need:\s*/i, "").split(/[.!?]/)[0].slice(0, 70).replace(/^./, (c) => c.toUpperCase()),
       words: n.text.match(/"[^"]+"|“[^”]+”/g) ?? [],
       nextSteps: n.nextSteps ?? (n.text.match(/Next step:?\s*(.*)$/i)?.[1] ? [{ text: n.text.match(/Next step:?\s*(.*)$/i)[1], due: "" }] : []),
       proofMissing: actions.some((a) => a.status === "done") && !hasProof,
-      late: !!n.created && days(n.date, n.created.slice(0, 10)) > TIMING.onTimeDays,
-      onTheDay: !n.created || days(n.date, n.created.slice(0, 10)) <= TIMING.onTimeDays,
+      late: !!wd && days(n.date, wd) > TIMING.onTimeDays,
+      onTheDay: !wd || days(n.date, wd) <= TIMING.onTimeDays,
     };
   });
 }
@@ -102,6 +103,15 @@ export function stayFacts(r, today) {
 
 // The normal note can be written for 48 hours after the session started; after that only a LATE ENTRY with a reason.
 export const canWriteNote = (startedAt, now = Date.now()) => now - Date.parse(startedAt) <= TIMING.lateEntryHours * 36e5;
+// The day a note counts as written. Recorded with no signal: the day it was typed on the phone (checked by offlineStamp
+// on the server), not the day it was sent or signed. The note still keeps its real created date.
+export const writtenDay = (n) => n.recordedOn ?? n.created?.slice(0, 10);
+// A phone's time stamp, trusted only between from (e.g. the session's start) and when the server got it, with 5 minutes'
+// slack for a phone clock that is a little out. Never later than the server's own time. Anything else: null.
+export function offlineStamp(at, from, received = Date.now()) {
+  const t = Number(at), slack = 5 * 6e4;
+  return Number.isFinite(t) && t >= Date.parse(from) - slack && t <= received + slack ? new Date(Math.min(t, received)).toISOString() : null;
+}
 export const writtenLabel = (n) => (n <= TIMING.onTimeDays ? "Written on the day" : `Written ${n} day${n > 1 ? "s" : ""} after the session`);
 // End-of-day reminder: true once local time passes TIMING.reminderAt.
 export const pastReminder = (now = new Date()) => `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}` >= TIMING.reminderAt;
@@ -185,6 +195,9 @@ export function alerts(r, today) {
   }
   for (const k of r.risks.filter((k) => planOverdue(k, today))) out.push({ kind: "Risk plan out of date", risk: k.name, text: `${k.name}: plan dated ${withYear(k.plan)}, over 12 months old. Review it with ${r.name.split(" ")[0]}.` });
   for (const g of recycledOutcomes(r.notes ?? [])) out.push({ kind: "Likely copied or recycled outcome", text: `"${g.text}" marked achieved ${g.dates.length} times: ${g.dates.map(withYear).join(", ")}`, noteId: g.noteId });
+  // Wellbeing (welfare) checks: about 3 a week once someone has been in for a week.
+  const wb = (r.notes ?? []).filter((n) => n.supportType === "Welfare Check" && days(n.date, today) < 7).length;
+  if (!r.archived && days(r.moveIn, today) >= 7 && wb < WELLBEING_PER_WEEK) out.push({ kind: "Wellbeing checks due", text: `${wb} of ${WELLBEING_PER_WEEK} wellbeing checks in the last 7 days` });
   // A risk scored 5+ needs a session on it at least every 2 weeks.
   const recent = list.filter((s) => s.kind === "support" && days(s.date, today) < 14);
   if (days(r.moveIn, today) >= 14) for (const k of r.risks.filter((k) => k.score >= 5 && !recent.some((s) => s.risks.includes(k.name))))
@@ -370,4 +383,11 @@ export function handoverLines(n, analysis) {
 export function readyQuestions(open = [], questions = [], max = 5) {
   const steps = open.slice(0, 3).map((x) => ({ text: `Did "${x.text}" happen? What came of it?`, forRisk: "Last time's next step" }));
   return [...steps, ...questions.filter((q) => !open.some((x) => q.text.includes(x.text)))].slice(0, max);
+}
+
+// This quarter's signed sessions (quarters run from move-in): average score /20, how many, how many RED. Missed visits and unscored notes don't count.
+export function quarterScores(r, today) {
+  const q = quarters(r.moveIn, today).at(-1);
+  const list = sessions(r).filter((s) => s.date >= q.start && s.date <= today && s.score != null);
+  return { q: q.q, n: list.length, avg: list.length ? Math.round((list.reduce((t, s) => t + s.score, 0) / list.length) * 10) / 10 : null, red: list.filter((s) => s.rag === "RED").length };
 }
