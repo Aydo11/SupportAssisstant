@@ -104,3 +104,24 @@ a.line .fl-chip{color:var(--ink)}
 /* No saved chats yet: no empty sidebar, the chat takes the full width */
 .asst.no-chats .asst-side,.asst.no-chats .asst-hist{display:none!important}
 @container (min-width:520px){.asst.no-chats .asst-body{grid-template-columns:minmax(0,1fr)}}
+/* The assistant on every page: a floating button, a side panel on a laptop, a full-screen sheet on a phone */
+.asst-fab{position:fixed;right:20px;bottom:20px;z-index:40;width:56px;height:56px;border-radius:50%;border:0;background:var(--brand);color:var(--on-brand);display:grid;place-items:center;cursor:pointer;box-shadow:0 4px 14px color-mix(in srgb,#000 25%,transparent)}
+.asst-fab:hover{background:var(--brand-hover)}.asst-fab[aria-expanded="true"],.asst-fab[hidden]{display:none}
+.asst-panel{position:fixed;top:0;right:0;bottom:0;width:min(440px,100vw);z-index:60;background:var(--card);border-left:1px solid var(--line);box-shadow:-8px 0 24px color-mix(in srgb,#000 18%,transparent);overflow-y:auto;overscroll-behavior:contain}
+.asst-panel .asst{border:0;box-shadow:none;border-radius:0;min-height:100%;animation:none}
+.asst-panel .asst-log{max-height:none;min-height:30vh}
+.asst-close{margin-left:2px}
+@media (max-width:599px){
+  .asst-fab{right:14px;bottom:calc(76px + env(safe-area-inset-bottom))}
+  .asst-panel{width:100vw;border-left:0;padding-bottom:env(safe-area-inset-bottom)}
+  body.asst-open{overflow:hidden}
+}
+@media print{.asst-fab,.asst-panel{display:none!important}}
+/* A proposed change: before and after */
+.asst-edit{border:1px solid var(--line-strong);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px;background:var(--card)}
+.asst-ba{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+@container (max-width:420px){.asst-ba{grid-template-columns:1fr}}
+.asst-kept{color:var(--muted);white-space:pre-wrap}
+.asst-before{text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--red) 60%,transparent);color:var(--muted);white-space:pre-wrap}
+.asst-after{background:var(--brand-soft);border-radius:6px;padding:4px 6px;white-space:pre-wrap}
+.asst-field{display:flex;flex-direction:column;gap:2px;font-size:13px;font-weight:600}.asst-field textarea{font-weight:400}
