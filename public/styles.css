@@ -1112,3 +1112,19 @@ a.rp-strip{text-decoration:none}
 .rq-none{align-self:flex-start}
 
 .ask-dlg p{margin:0}.ask-dlg h2{margin:0}.ask-dlg input{width:100%}.ask-btns{justify-content:flex-end;gap:8px}
+
+/* One session page: header, one action bar, panels that open on tap, AI folded after the record, small trail footer. */
+.visit-status{margin:6px 0 12px;font-size:14px}
+.visit-acts{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
+.visit-acts .btn{flex:1 1 150px;min-height:48px;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.visit-acts .btn .ico{margin:0}
+.visit-acts .btn.on{background:var(--soft);border-color:var(--brand);color:var(--brand-text)}
+.visit-panel[hidden]{display:none}
+.visit-panel>.card,.visit-panel>form.card{border-color:var(--brand)}
+.ai-fold>summary{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:48px;cursor:pointer;list-style:none}
+.ai-fold>summary::-webkit-details-marker{display:none}
+.ai-fold>summary>span:first-child{display:inline-flex;align-items:center;gap:8px}
+.ai-fold>summary>span:first-child::after{content:"▸";color:var(--muted)}.ai-fold[open]>summary>span:first-child::after{content:"▾"}
+.ai-fold .card{box-shadow:none}
+.visit-trail{margin:8px 4px 24px;padding-top:12px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
+.visit-trail .dl{gap:4px 16px}.visit-trail .dl dt{font-size:12.5px}
