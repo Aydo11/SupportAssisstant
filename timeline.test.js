@@ -229,7 +229,7 @@ test("sessionLeft: everything still needed to sign, in page order, while writing
   const now = new Date(2026, 11, 12, 12);
   assert.deepEqual(sessionLeft(full, steps, { goalsNeeded: true, now }), []);
   assert.deepEqual(sessionLeft({ ...full, duration: "" }, steps, { now }).map((x) => x.ask), ["Add the length."]);
-  assert.deepEqual(sessionLeft({ ...full, goals: [], home: "", summary: "Budget sheet" }, [], { goalsNeeded: true, now }).map((x) => x.key), ["home", "goal", "words", "next"]);
+  assert.deepEqual(sessionLeft({ ...full, goals: [], home: "", summary: "Budget sheet" }, [], { goalsNeeded: true, now }).map((x) => x.key), ["home", "goal", "didWords", "next"]);
   assert.deepEqual(sessionLeft({ ...full, goals: [] }, steps, { now }), []); // no goals on file: nothing to tick
   assert.equal(sessionLeft(full, [{ text: "Call GP", due: "", who: "Jo" }], { now })[0].ask, 'Next step "Call GP" needs a date.');
   assert.equal(sessionLeft({ ...full, date: "2026-12-09" }, steps, { now })[0].key, "date"); // over 48 hours: late entry

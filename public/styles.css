@@ -1038,3 +1038,23 @@ a.quarter{color:inherit;text-decoration:none}a.quarter:hover{border-color:var(--
 .ns-step{display:flex;flex-direction:column;gap:8px;padding:12px 0;border-top:1px solid var(--line)}
 .ns-idea{text-align:left;white-space:normal;height:auto;line-height:1.35;padding-block:8px}
 .ns-meta{display:block;font-size:12.5px}
+/* Get ready on one phone screen */
+.gr-who{gap:12px;align-items:center}.gr-who h1{margin:0}
+.gr-focus b{font-size:18px;line-height:1.35}
+.choices.three{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.fu-more>summary,.more-prep>summary{cursor:pointer;color:var(--muted);font-size:14px;padding:6px 0}
+.more-prep>summary{font-weight:600;color:var(--ink);padding:10px 0}
+/* Session: one question per screen */
+.scr h1{font-size:26px;line-height:1.2;margin:0}
+.scr textarea.big{font-size:17px}
+.mic{display:flex;gap:6px;align-items:center;font-size:13.5px}
+.big-choices{flex-direction:column}.big-choices .check{flex:0 0 auto;padding:16px;font-size:18px;font-weight:600}
+.big-btn{min-height:64px;font-size:18px;justify-content:center;gap:8px}
+.gr-who{align-items:flex-start}.gr-focus{margin-top:2px;line-height:1.35}.gr-focus b{font-size:16px}
+.choices.three .check{padding:8px 6px;justify-content:center;white-space:nowrap;min-height:44px}
+.follow .fu-more>summary{padding:2px 0;font-size:13px}
+.qlist{margin:4px 0;padding-left:20px}
+.fu-rest>summary{cursor:pointer;color:var(--muted);font-size:14px;padding:6px 0}
+.gr-who+*~.card .qlist li,.qlist li{font-size:15px;line-height:1.35}
+.follow{padding:6px 0}.gr-who~.card{padding-block:12px}
+.gr-who .grow{flex:1;min-width:0}

@@ -277,7 +277,7 @@ export function sessionLeft(i = {}, steps = [], { goalsNeeded = false, now } = {
   if (!String(i.home ?? "").trim()) left.push({ key: "home", step: "presented", ask: 'Say how their room or home was, or tap "Not seen today".' }); // blank shows as [NOT GIVEN] in the note
   if (goalsNeeded && !(i.goals ?? []).length) left.push({ key: "goal", step: "did", ask: "Tick the support plan goal this session worked on." });
   const more = String(i.summary ?? "").trim() ? wordsLeft(i.summary, SESSION_RULES.minWordsDid) : 0; // an empty box is already asked for above
-  if (more) left.push({ key: "words", step: "did", ask: `Add ${more} more word${more > 1 ? "s" : ""} to What you did.` });
+  if (more) left.push({ key: "didWords", step: "did", ask: `Add ${more} more word${more > 1 ? "s" : ""} to What you did.` });
   const next = nextStepProblem(steps);
   if (next) left.push({ key: "next", step: "next", ask: next === "Add a next step, the date and who will do it." ? "Pick or write a next step, with a date and who does it." : next });
   const order = ["visit", "presented", "did", "result", "next"];
