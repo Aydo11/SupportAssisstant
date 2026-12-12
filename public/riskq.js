@@ -35,12 +35,14 @@ export const AREAS = [
     deeper: ["What papers do they have, and when do they run out?", "Do they have a solicitor or adviser?"] },
 ];
 
-// Phase 2: the same set follow-ups for every flagged area, after the area's own deeper questions.
-export const FOLLOW_UPS = [
-  ["what", "What happens? Say it in plain words."], ["often", "How often does it happen?"], ["triggers", "What sets it off or makes it worse?"],
-  ["who", "Who else is involved (family, services, others)?"], ["helps", "What helps?"], ["past", "What support have they had before, and did it work?"],
-];
+// Phase 2: three set follow-ups for every flagged area, after the area's own deeper questions.
+// Together they give what a risk management plan needs: what happens, triggers, what helps, who is involved.
+export const FOLLOW_UPS = [["what", "What happens, and how often?"], ["triggers", "What sets it off, and what helps?"], ["who", "Who else is involved, and what support have they had before?"]];
+// Drafts saved before the follow-ups were merged into three still load: their answers keep these questions.
+export const OLD_FOLLOW_UPS = [["often", "How often does it happen?"], ["helps", "What helps?"], ["past", "What support have they had before, and did it work?"]];
 export const deeperOf = (area) => [...area.deeper.map((text, i) => [`d${i}`, text]), ...FOLLOW_UPS];
+// What a plan for a 5+ risk rests on, with the answer keys (old and new) that cover each.
+export const PLAN_NEEDS = [["what happens", ["what", "often"]], ["what sets it off and what helps", ["triggers", "helps"]], ["who is involved", ["who", "past"]]];
 
 export const NOT_ASKED = "Not asked yet";
 const areaOf = (id) => AREAS.find((a) => a.id === id);
@@ -49,6 +51,16 @@ const str = (x, n = 2000) => String(x ?? "").trim().slice(0, n);
 // "Yes" (any answer but the first) or a rating above 1 opens the "In their own words" box and flags the area for phase 2.
 export const concern = (area, s = {}) => +s.rating > 1 || area.questions.some((x) => +(s.q?.[x.id] ?? 0) > 0);
 export const flagged = (ans = {}) => AREAS.filter((a) => concern(a, ans.screen?.[a.id]));
+// How much phase 2 asks. "full": rated 5+, a "Yes, now", any concern about self-harm or safeguarding (safety first), or the worker
+// chose "Ask more": the 2 area questions, the 3 follow-ups, an optional suggested question and their words.
+// "light" (rated 2-4 or "Yes, in the past"): "What happens, and how often?" and their words.
+const ALWAYS_FULL = ["selfharm", "safeguarding"];
+export function depthOf(area, s = {}, more = false) {
+  if (!concern(area, s)) return "none";
+  const now = area.questions.some((x) => x.options[+(s.q?.[x.id] ?? 0)] === "Yes, now");
+  return more || +s.rating >= 5 || now || ALWAYS_FULL.includes(area.id) ? "full" : "light";
+}
+
 // Phase 1 is done when every area has a rating: a skipped area is never scored as "no risk" by default.
 export const unrated = (ans = {}) => AREAS.filter((a) => !(+ans.screen?.[a.id]?.rating >= 1 && +ans.screen[a.id].rating <= 10));
 
@@ -62,7 +74,7 @@ export function answerList(ans = {}) {
     if (s.rating) out.push({ id: `${a.id}.rating`, area: a.id, question: "Worker's rating (1 = no risk, 10 = very high)", answer: String(s.rating) });
     if (str(s.words)) out.push({ id: `${a.id}.words`, area: a.id, question: "In their own words", answer: str(s.words), words: true });
     if (!concern(a, s)) continue;
-    for (const [k, text] of deeperOf(a)) if (str(d.a?.[k])) out.push({ id: `${a.id}.${k}`, area: a.id, question: text, answer: str(d.a[k]) });
+    for (const [k, text] of [...deeperOf(a), ...OLD_FOLLOW_UPS]) if (str(d.a?.[k])) out.push({ id: `${a.id}.${k}`, area: a.id, question: text, answer: str(d.a[k]) });
     (d.extra ?? []).forEach((x, i) => { if (str(x.a)) out.push({ id: `${a.id}.x${i}`, area: a.id, question: str(x.q, 300), answer: str(x.a) }); });
     if (str(d.words)) out.push({ id: `${a.id}.more`, area: a.id, question: "More in their own words", answer: str(d.words), words: true });
   }
@@ -92,7 +104,9 @@ export function checkDraft(ai = {}, ans = {}) {
     const from = keep(ai1.from), planFrom = keep(ai1.planFrom);
     const why = !concern(a, s) ? (score ? "No concerns at screening." : NOT_ASKED) : from.length && str(ai1.why) ? str(ai1.why, 400) : NOT_ASKED;
     const plan = score >= 5 && planFrom.length ? str(ai1.plan, 300) : "";
-    return { area: a.id, name: a.name, score, why, from: from.length ? from : [`${a.id}.rating`].filter((id) => ids.has(id)), plan, planFrom, warn: warn(`${why} ${plan}`) };
+    // A 5+ risk needs its plan: anything it rests on that was not asked is listed as "Not asked yet" for the worker.
+    const missing = score >= 5 ? PLAN_NEEDS.filter(([, keys]) => !keys.some((k) => ids.has(`${a.id}.${k}`))).map(([what]) => what) : [];
+    return { area: a.id, name: a.name, score, why, from: from.length ? from : [`${a.id}.rating`].filter((id) => ids.has(id)), plan, planFrom, missing, warn: warn(`${why} ${plan}`) };
   });
   const scoreOf = (id) => risks.find((k) => k.area === id)?.score ?? 0;
   const needs = flagged(ans).flatMap((a) => {

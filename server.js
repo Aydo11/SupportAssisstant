@@ -613,7 +613,8 @@ const routes = {
     const list = flagged(b.answers);
     if (!list.length) return { questions: [] };
     const ai = await ask("RISKQ", `FLAGGED: ${list.map((a) => `${a.id} = ${a.name}`).join(", ")}\nSET QUESTIONS: ${list.map((a) => a.deeper.join(" ")).join(" ")}\nANSWERS:\n${answersText(b.answers)}`);
-    return { questions: ai.questions.filter((q) => list.some((a) => a.id === q.area) && String(q.text ?? "").trim()).map((q) => ({ area: q.area, text: String(q.text).trim().slice(0, 300) })).slice(0, 30) };
+    // At most one optional extra question per area.
+    return { questions: list.map((a) => ai.questions.find((q) => q.area === a.id && String(q.text ?? "").trim())).filter(Boolean).map((q) => ({ area: q.area, text: String(q.text).trim().slice(0, 300) })) };
   },
   "POST /api/guided/draft": async (_, b) => {
     const missing = unrated(b.answers);
@@ -847,8 +848,9 @@ BARRIERS: ${line(b.barriers) || "[NOT GIVEN]"}` : "";
     const text = String(b.text ?? "").trim().slice(0, 3000), kind = ["answer", "did", "outcome", "resident", "seemed", "home", "safeguarding", "barriers", "followup"].includes(b.kind) ? b.kind : "answer";
     if (!text) bad("Type a few words first.");
     const min = kind === "did" ? SESSION_RULES.minWordsDid : 0;
-    const ai = await ask("ELABORATE", `RESIDENT: ${r.name}\nKIND: ${kind}\nLABEL: ${String(b.label ?? "").slice(0, 300)}\n${min ? `MINIMUM WORDS: ${min} (typed so far: ${wordCount(text)}). Never pad to reach it: ask for the missing facts instead.\n` : ""}NOTES:\n${text}`);
-    const check = checkElaborate(text, ai.text, allNotes(r).map((n) => n.text));
+    // r is missing only in a guided risk assessment for someone not yet added (public/guided.js).
+    const ai = await ask("ELABORATE", `RESIDENT: ${r?.name ?? "the resident"}\nKIND: ${kind}\nLABEL: ${String(b.label ?? "").slice(0, 300)}\n${min ? `MINIMUM WORDS: ${min} (typed so far: ${wordCount(text)}). Never pad to reach it: ask for the missing facts instead.\n` : ""}NOTES:\n${text}`);
+    const check = checkElaborate(text, ai.text, r ? allNotes(r).map((n) => n.text) : []);
     return { before: text, after: check.ok ? ai.text : "", ok: check.ok, reason: check.reason ?? "", questions: ai.questions.slice(0, 2) };
   },
   // Next steps suggested while writing up, from what is typed so far. They only fill the boxes; the worker edits them.
@@ -1461,7 +1463,7 @@ createServer(async (req, res) => {
       if (pickUp && store[resident.id]?.session && store[resident.id].session.worker !== me.name) return send(409, { error: `${store[resident.id].session.worker} already has a session open with ${resident.name}.` });
       if (resident && !pickUp && !me.see(resident)) return send(403, { error: NOT_YOURS });
       if (resident) opened(resident, `Used ${url.pathname.replace("/api/", "")}`);
-      if (req.method === "POST" && !resident && !["/api/residents", "/api/properties", "/api/intake/read", "/api/sort", "/api/intake/save", "/api/guided/list", "/api/guided/save", "/api/guided/discard", "/api/guided/questions", "/api/guided/draft", "/api/day/run", "/api/worker/signoff", "/api/staff-photo", "/api/staff", "/api/settings", "/api/login", "/api/logout", "/api/password", "/api/account", "/api/rsl/settings", "/api/form-sets", "/api/rsl/request", "/api/rsl/reply", "/api/mytodos", "/api/requests/raise", "/api/requests/withdraw", "/api/views", "/api/bulk", "/api/weekly/summary"].includes(url.pathname) && !NO_RESIDENT.has(url.pathname) && !url.pathname.startsWith("/api/chats/")) return send(404, { error: "Unknown resident" });
+      if (req.method === "POST" && !resident && !["/api/residents", "/api/properties", "/api/intake/read", "/api/sort", "/api/intake/save", "/api/guided/list", "/api/guided/save", "/api/guided/discard", "/api/guided/questions", "/api/guided/draft", "/api/elaborate", "/api/day/run", "/api/worker/signoff", "/api/staff-photo", "/api/staff", "/api/settings", "/api/login", "/api/logout", "/api/password", "/api/account", "/api/rsl/settings", "/api/form-sets", "/api/rsl/request", "/api/rsl/reply", "/api/mytodos", "/api/requests/raise", "/api/requests/withdraw", "/api/views", "/api/bulk", "/api/weekly/summary"].includes(url.pathname) && !NO_RESIDENT.has(url.pathname) && !url.pathname.startsWith("/api/chats/")) return send(404, { error: "Unknown resident" });
       if (req.method === "POST" && resident && isArchived(resident) && !OPEN_WHEN_ARCHIVED.has(url.pathname)) return send(409, { error: `${resident.name} moved out on ${new Date(store[resident.id].archived.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}. Their file is read-only.` });
       return send(200, await handler(resident, body, url, me, res));
     }

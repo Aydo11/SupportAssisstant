@@ -1606,7 +1606,7 @@ async function route() {
     renderShell(residents, AREA[page] ?? "dashboard", resident ? id : page === "visit" || page === "evidence" ? id : "", isoToday());
     document.body.classList.toggle("in-flow", AREA[page] === "flow");
     if (page === "add") await (new URLSearchParams(query).has("manual") ? addResident(query) : intakePage(app, { api, esc, icon, toast, user, loadProps, occ, residents, query, today: isoToday() }));
-    else if (page === "guided") await guidedPage(app, { api, esc, icon, toast, user, loadProps, occ, residents, query, today: isoToday() }, id);
+    else if (page === "guided") await guidedPage(app, { api, esc, icon, toast, user, loadProps, occ, residents, query, today: isoToday(), elBtn, wireElaborate }, id);
     else if (page === "property") await propertyPage(id, tab);
     else if (page === "today") await todayPage();
     else if (page === "settings") await settingsPage();

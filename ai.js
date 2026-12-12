@@ -259,13 +259,13 @@ const flaggedOf = (ctx) => (ctx.match(/^FLAGGED: (.*)$/m)?.[1] ?? "").split(", "
 const mocks = {
   RISKQ: (ctx) => {
     const lines = answerLines(ctx);
-    return { questions: flaggedOf(ctx).flatMap(([id]) => lines.filter((x) => x.area === id && !x.words && x.key !== "rating" && !/^(No|Yes)$/.test(x.answer)).slice(0, 2)
+    return { questions: flaggedOf(ctx).flatMap(([id]) => lines.filter((x) => x.area === id && !x.words && x.key !== "rating" && !/^(No|Yes)$/.test(x.answer)).slice(0, 1)
       .map((x) => ({ area: id, text: `[Mock] You answered "${x.answer}" to "${x.question}" What has changed since then?` }))) };
   },
   RISKDRAFT: (ctx) => {
     const lines = answerLines(ctx), out = { risks: [], needs: [], goals: [] };
     for (const [id, name] of flaggedOf(ctx)) {
-      const mine = lines.filter((x) => x.area === id), first = mine.find((x) => !x.words && x.key !== "rating") ?? mine[0], words = mine.find((x) => x.words), helps = mine.find((x) => x.key === "helps");
+      const mine = lines.filter((x) => x.area === id), first = mine.find((x) => !x.words && x.key !== "rating") ?? mine[0], words = mine.find((x) => x.words), helps = mine.find((x) => x.key === "triggers") ?? mine.find((x) => x.key === "helps");
       if (!first) continue;
       out.risks.push({ area: id, why: `[Mock] ${first.question} ${first.answer}.`, from: [first.id], plan: helps ? `[Mock] Check in each week about ${name.toLowerCase()}. What helps: ${helps.answer}` : "", planFrom: helps ? [helps.id] : [] });
       out.needs.push({ area: id, text: `[Mock] Needs support with ${name.toLowerCase()}: ${first.answer.toLowerCase()}.`, from: [first.id] });
