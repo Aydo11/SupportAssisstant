@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { AREAS, FOLLOW_UPS, deeperOf, concern, flagged, unrated, answerList, answersText, checkDraft, signProblems, toAssessment, cleanForms, NOT_ASKED } from "./public/riskq.js";
+import { AREAS, FOLLOW_UPS, deeperOf, depthOf, concern, flagged, unrated, answerList, answersText, checkDraft, signProblems, toAssessment, cleanForms, NOT_ASKED } from "./public/riskq.js";
 
 process.env.MOCK_AI = "1";
 const { ask } = await import("./ai.js");
@@ -21,8 +21,8 @@ test("the question data: every area the task names, 2 to 4 questions each, ids u
     assert.equal(new Set(a.questions.map((q) => q.id)).size, a.questions.length, a.id);
     for (const q of a.questions) { assert.ok(q.options.length >= 2, q.id); assert.ok(!["words", "rating", "more"].includes(q.id) && !/^(x|d)\d/.test(q.id), `${q.id} clashes with an answer id`); }
     assert.ok(a.deeper.length >= 1);
-    // what, how often, triggers, who else, what helps, past support: the set follow-ups for every flagged area
-    assert.deepEqual(deeperOf(a).slice(-6).map(([k]) => k), FOLLOW_UPS.map(([k]) => k));
+    // three set follow-ups for every flagged area: what and how often, triggers and what helps, who else and past support
+    assert.deepEqual(deeperOf(a).map(([k]) => k), ["d0", "d1", "what", "triggers", "who"].slice(2 - a.deeper.length));
   }
   // Safety questions are always asked.
   assert.ok(AREAS.find((a) => a.id === "selfharm").questions.some((q) => /ending their life/.test(q.text)));
@@ -39,6 +39,35 @@ test("yes or a rating above 1 flags an area; every area must be rated", () => {
   assert.equal(unrated({}).length, AREAS.length);
   assert.deepEqual(unrated(answers()), []);
   assert.equal(unrated({ screen: { ...answers().screen, drugs: { rating: 11 } } })[0].id, "drugs");
+});
+
+test("phase 2 scales by risk: full for 5+, 'Yes, now' or safety areas, short for the rest, more when asked", () => {
+  const [money, selfharm] = ["money", "selfharm"].map((id) => AREAS.find((a) => a.id === id));
+  assert.equal(depthOf(money, { rating: 1 }), "none");
+  assert.equal(depthOf(money, { rating: 3, q: { debt: 1 } }), "light");
+  assert.equal(depthOf(money, { rating: 3 }, true), "full");
+  assert.equal(depthOf(money, { rating: 5 }), "full");
+  assert.equal(depthOf(money, { rating: 2, q: { debt: 2 } }), "full");
+  assert.equal(depthOf(selfharm, { rating: 2 }), "full");
+  // Boxes for 5 flagged areas (4 rated 3, 1 rated 7): was 10 each (2 area + 6 follow-ups + up to 2 suggested... + words), now 2 or 7.
+  const areas = AREAS.slice(0, 5), boxes = (depth) => (depth === "full" ? 2 + FOLLOW_UPS.length + 1 + 1 : 2);
+  assert.equal(areas.map((a, i) => boxes(depthOf(a, { rating: i ? 3 : 7 }))).reduce((x, y) => x + y), 15);
+});
+
+test("old drafts with the six follow-up answers still load and still count", () => {
+  const ans = answers(); // money has the old "helps" answer
+  ans.deep.money.a = { what: "Bills pile up", often: "Every month", helps: "A list of bills", past: "Citizens Advice once" };
+  const list = answerList(ans);
+  assert.equal(list.find((x) => x.id === "money.helps").question, "What helps?");
+  assert.equal(list.find((x) => x.id === "money.often").answer, "Every month");
+  assert.deepEqual(checkDraft({}, ans).risks.find((k) => k.area === "money").missing, [], "old answers cover what a plan needs");
+});
+
+test("a 5+ risk lists what its plan still needs as Not asked yet", () => {
+  const ans = answers();
+  ans.deep.money.a = { what: "Bills pile up" };
+  assert.deepEqual(checkDraft({}, ans).risks.find((k) => k.area === "money").missing, ["what sets it off and what helps", "who is involved"]);
+  assert.deepEqual(checkDraft({}, ans).risks.find((k) => k.area === "mental").missing, [], "only for 5+");
 });
 
 test("every answer gets an id; the resident's words are marked; the name is never sent", () => {

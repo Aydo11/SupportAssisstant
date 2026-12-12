@@ -1,13 +1,13 @@
 // Guided risk assessment: screening → deeper questions → AI draft of the risk assessment, needs and support plan → the worker checks, edits and signs.
 // Works when adding a tenant (#/guided, then property, room and save as in Add resident) and for anyone already on file (#/guided/<id>, e.g. at review).
 // Progress is saved as a draft on the server as the worker goes. The questions are fixed data (riskq.js); only the signed forms count.
-import { AREAS, deeperOf, concern, flagged, unrated, answerList, signProblems, NOT_ASKED } from "/riskq.js";
+import { AREAS, FOLLOW_UPS, OLD_FOLLOW_UPS, deeperOf, depthOf, concern, flagged, unrated, answerList, signProblems, NOT_ASKED } from "/riskq.js";
 import { formLabel } from "/formtypes.js";
 import { intakePage } from "/intake.js";
 import { ago } from "/drafts.js";
 
 export async function guidedPage(app, ctx, id) {
-  const { api, esc, icon, toast, user, loadProps, residents, today } = ctx;
+  const { api, esc, icon, toast, user, loadProps, residents, today, elBtn, wireElaborate } = ctx;
   const r = id ? residents.find((x) => x.id === id) : null;
   if (id && !r) throw Object.assign(new Error("You don't have access to this tenant's file."), { status: 403 });
   const props = r ? [] : await loadProps();
@@ -58,16 +58,20 @@ export async function guidedPage(app, ctx, id) {
         <div class="rq-words"${concern(a, s) ? "" : " hidden"}><label for="w-${a.id}">In their own words</label><div class="muted">Write exactly what they say. It is kept word for word.</div><textarea id="w-${a.id}" data-words="${a.id}" rows="3" maxlength="2000">${esc(s.words ?? "")}</textarea></div></div></details>`; }).join("")}
       ${nav(`<button type="button" class="btn" id="gq-next">Next: deeper questions</button>`, !r)}`,
     "Deeper questions": () => { const list = flagged(answers());
-      return `<div class="muted">${list.length ? `More detail on the ${list.length} area${list.length > 1 ? "s" : ""} flagged at screening. Leave a box empty if you didn't ask it: it shows as "${NOT_ASKED}".` : "No area was flagged at screening, so there are no deeper questions."}</div>
+      return `<div class="muted">${list.length ? `More detail on the ${list.length} area${list.length > 1 ? "s" : ""} flagged at screening: the most for risks rated 5 or more or happening now, less for the rest. Short notes are fine: press Elaborate to write them out. Leave a box empty if you didn't ask it: it shows as "${NOT_ASKED}".` : "No area was flagged at screening, so there are no deeper questions."}</div>
       ${st.busy ? `<div class="card busy" aria-busy="true"><div class="row"><div class="spin"></div><div role="status">Finding extra questions from the screening answers…</div></div></div>` : ""}
       ${st.err ? `<div class="alert" role="alert">${esc(st.err)} <button type="button" class="link-btn" id="gq-ask">Try again</button></div>` : ""}
-      ${list.map((a) => { const dd = d().deep[a.id] ?? {}, ta = (k, text, v, tag = "") => `<div><label for="dq-${esc(k)}">${esc(text)}${tag}</label><textarea id="dq-${esc(k)}" data-deep="${esc(k)}" rows="2" maxlength="2000">${esc(v ?? "")}</textarea></div>`;
+      ${list.map((a) => { const dd = d().deep[a.id] ?? {}, depth = depthOf(a, d().screen[a.id], d().more?.[a.id]);
+        // Answer boxes get Elaborate; their own words never do (kept exactly as said).
+        const ta = (k, text, v, tag = "", words = false) => { const f = `dq-${k.replace(/\|/g, "-")}`; return `<div><label for="${f}">${esc(text)}${tag}</label><textarea id="${f}" data-deep="${esc(k)}" rows="2" maxlength="2000">${esc(v ?? "")}</textarea>${words ? "" : elBtn(f, "answer", text)}</div>`; };
+        const asked = depth === "full" ? deeperOf(a) : FOLLOW_UPS.slice(0, 1), old = OLD_FOLLOW_UPS.filter(([k]) => String(dd.a?.[k] ?? "").trim());
         const said = answerList(answers()).filter((x) => x.area === a.id && x.id !== `${a.id}.rating` && (x.words || a.questions.find((q) => `${a.id}.${q.id}` === x.id)?.options.indexOf(x.answer) > 0));
         return `<details class="card rq-area" open><summary><span>${esc(a.name)}</span><span class="rq-chip">${chip(a)}</span></summary><div class="stack">
           ${said.length ? `<div class="rq-from">At screening: ${said.map((x) => `${esc(x.question)} <b>${esc(x.words ? `"${short(x.answer)}"` : x.answer)}</b>`).join("; ")}</div>` : ""}
-          ${deeperOf(a).map(([k, text]) => ta(`${a.id}|a|${k}`, text, dd.a?.[k])).join("")}
-          ${(dd.extra ?? []).map((x, i) => ta(`${a.id}|x|${i}`, x.q, x.a, ` <span class="pill">Suggested by the assistant</span>`)).join("")}
-          ${ta(`${a.id}|more`, "More in their own words (kept word for word)", dd.words)}</div></details>`; }).join("")}
+          ${[...asked, ...old].map(([k, text]) => ta(`${a.id}|a|${k}`, text, dd.a?.[k])).join("")}
+          ${depth === "full" ? (dd.extra ?? []).map((x, i) => ta(`${a.id}|x|${i}`, x.q, x.a, ` <span class="pill">Optional: suggested by the assistant</span>`)).join("") : ""}
+          ${ta(`${a.id}|more`, "In their own words (kept word for word)", dd.words, "", true)}
+          ${depth === "light" ? `<button type="button" class="link-btn" data-more="${a.id}">Ask more about ${esc(a.name.toLowerCase())}</button>` : ""}</div></details>`; }).join("")}
       ${nav(`<button type="button" class="btn" data-step="${d().step + 1}">Next: draft the forms</button>`, true)}`; },
     "Check and sign": () => {
       if (st.busy || !d().forms) return `${st.err ? `<div class="alert" role="alert">${esc(st.err)} <button type="button" class="link-btn" id="gq-draft">Try again</button></div>` : `<div class="card busy" aria-busy="true"><div class="row"><div class="spin"></div><div><h2 role="status">Drafting the forms…</h2><div class="muted">From your answers only. You check and edit every line next.</div></div></div></div>`}${nav("", true)}`;
@@ -79,7 +83,7 @@ export async function guidedPage(app, ctx, id) {
       const riskRow = (k, i) => `<div class="ik-row"><div class="row between"><b>${esc(k.name)}</b>${+k.score !== rating(k.area) ? `<span class="pill RED">Changed from ${rating(k.area)} at screening</span>` : `<span class="muted">Your rating at screening</span>`}</div>${warn(k)}
         <div class="grid"><div><label for="rs${i}">Score (1 to 10)</label><input id="rs${i}" type="number" min="1" max="10" data-sec="risks" data-i="${i}" data-f="score" value="${esc(k.score ?? "")}"></div></div>
         <div><label for="rw${i}">Why</label><textarea id="rw${i}" rows="2" maxlength="400" data-sec="risks" data-i="${i}" data-f="why">${esc(k.why)}</textarea>${src(k.from)}</div>
-        ${+k.score >= 5 || k.plan ? `<div><label for="rp${i}">Risk management plan${+k.score >= 5 ? " <span class=\"bad\">(needed: scored 5 or more)</span>" : ""}</label><textarea id="rp${i}" rows="3" maxlength="300" data-sec="risks" data-i="${i}" data-f="plan" placeholder="What will be done, by whom, and how often">${esc(k.plan)}</textarea>${k.plan ? src(k.planFrom, true) : ""}</div>` : ""}</div>`;
+        ${+k.score >= 5 || k.plan ? `<div><label for="rp${i}">Risk management plan${+k.score >= 5 ? " <span class=\"bad\">(needed: scored 5 or more)</span>" : ""}</label><textarea id="rp${i}" rows="3" maxlength="300" data-sec="risks" data-i="${i}" data-f="plan" placeholder="What will be done, by whom, and how often">${esc(k.plan)}</textarea>${k.plan ? src(k.planFrom, true) : ""}${+k.score >= 5 && k.missing?.length ? `<div class="rq-from miss">${NOT_ASKED} for this plan: ${esc(k.missing.join("; "))}</div>` : ""}</div>` : ""}</div>`;
       const order = f.risks.map((k, i) => [k, i]).sort(([a], [b]) => (+b.score || 0) - (+a.score || 0)), quiet = order.filter(([k]) => +k.score <= 1 && k.why === "No concerns at screening.");
       const addRow = (sec, what) => `<div class="row rq-add"><label class="sr" for="add-${sec}">Area for the new ${what}</label><select id="add-${sec}">${AREAS.map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join("")}</select><button type="button" class="btn ghost" data-add="${sec}">Add a ${what}</button></div>`;
       const problems = signProblems(f);
@@ -166,6 +170,10 @@ export async function guidedPage(app, ctx, id) {
         changed();
       };
       $("#gq-ask")?.addEventListener("click", askExtra);
+      app.querySelectorAll("[data-more]").forEach((b) => (b.onclick = () => { (d().more ??= {})[b.dataset.more] = true; later(); draw(true); }));
+      const saved = (d().elab ??= {}); // what was typed before Elaborate, kept for the record
+      saved.store = later;
+      wireElaborate(app, id ?? "", saved);
       if (!d().asked && !st.busy && !st.err && flagged(answers()).length) askExtra();
     }
     if (k === "Check and sign") {
