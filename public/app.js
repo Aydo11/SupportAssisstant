@@ -761,7 +761,7 @@ async function prep(id) {
     <button type="button" class="btn ghost sm" id="more-btn" aria-expanded="false" aria-controls="more-prep">More${fl.length ? ` <span class="count">${fl.length}</span>` : ""}</button></div>
   ${handoverLite(r, last, sg)}
   ${followCard(r)}
-  <div class="card"><div class="label">Ask ${esc(first(r))}</div><ol class="qlist">${readyQuestions(openItems(r), p.questions).map((q) => `<li>${esc(q.text)}</li>`).join("")}</ol></div>
+  <div class="card"><div class="label">Ask ${esc(first(r))}</div><ol class="qlist">${readyQuestions(openItems(r), p.questions).map((q) => `<li>${esc(q.text)}</li>`).join("")}</ol><div class="muted">Write their answers in the session: each question gets its own box on "What did ${esc(first(r))} say?"</div></div>
   <div class="stack" id="more-prep" hidden><h2>More before you go</h2>${fl.length ? `<div class="muted">${fl.length} flag${fl.length > 1 ? "s" : ""} below.</div>` : ""}
   ${lastTimeCard(r, p)}
   ${flagCard(r)}
