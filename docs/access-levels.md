@@ -34,6 +34,7 @@ cancelled, and it is logged. *Other option:* workers see every file in their tea
 | Session drafts (autosaved typing before the note is signed) | ✅ own + picked up | ✅ team | ✅ | ❌ | ❌ | ✅ |
 | Proofs, photos, form files (downloads) | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ (logged) |
 | Audits: run a file audit, day audit, worker audits | ❌ see their own worker audit and today's list | ✅ team | ✅ all | 👁 counts only | 👁 counts only | ✅ |
+| Staff action plans (from a worker audit; send, track, sign off) | 👁 own: mark actions done with a note | ✅ team: make, send, sign off | ✅ all | ❌ | ❌ | ✅ all, + all-staff summary |
 | Audit results (score, RAG) | ✅ | ✅ | ✅ | 👁 score and RAG, not the written findings | 👁 anonymised (Governance) | ✅ |
 | Actions / to-do | ✅ add, done, drop | ✅ + sign off / send back audit tasks | ✅ + sign off / send back audit tasks | ❌ | ❌ | ✅ |
 | Staff page | ❌ | 👁 own team | 👁 everyone | ❌ | ❌ | ✅ |

@@ -63,9 +63,13 @@ export const itemRow = (x) => `<a class="ov-row" href="${x.href}" data-level="${
     <span class="ov-main"><span><b>${esc(x.r.name)}</b> · ${esc(x.kind)}</span><span class="muted">${esc(x.text)}</span></span>
     <span class="ov-who muted">${x.r.worker ? esc(x.r.worker) : "No key worker"}${x.r.workerOffList ? ` <span class="tag" title="This name is not on the Staff page">not on staff list</span>` : ""} · ${esc(x.r.property)}</span><span class="ov-go" aria-hidden="true">Open file →</span></a>`;
 
-export function oversight(residents, today, role) {
+// Overdue actions on staff action plans (GET /api/staffplans lines), one item per worker, opening their worker audit.
+export const planItems = (plans = {}) => Object.entries(plans).filter(([, p]) => p.overdue).map(([w, p]) => ({ level: 1, kind: "Action plan overdue", r: { name: w, worker: w, property: "" },
+  text: `${p.overdue} of ${p.total} action${p.total === 1 ? "" : "s"} past due: ${p.overdueActions.map((a) => `${a.text} (due ${a.due})`).join("; ")}`, href: `#/worker/${encodeURIComponent(w)}` }));
+
+export function oversight(residents, today, role, plans = {}) {
   if (!["manager", "admin", "auditor"].includes(role)) return ""; // the managing agent gets figures, not a to-do list into files they cannot open
-  const items = residents.flatMap((r) => itemsFor(r, today)).sort((a, b) => a.level - b.level || a.r.name.localeCompare(b.r.name));
+  const items = [...residents.flatMap((r) => itemsFor(r, today)), ...planItems(plans)].sort((a, b) => a.level - b.level || a.r.name.localeCompare(b.r.name));
   const workers = workerStats(residents, today);
   const props = [...new Set(residents.map((r) => r.property))].sort();
   const opt = (v, label = v) => `<option value="${esc(v)}">${esc(label)}</option>`;

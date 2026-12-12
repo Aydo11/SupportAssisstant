@@ -1,5 +1,6 @@
 import { downloadPdf, htmlToBlocks, makePdf } from "./pdfwrite.js";
 import { workerWording, wordingCard, wireWording } from "./wordingview.js";
+import { planSection, statusPill } from "./staffplanview.js";
 // Worker audit pages: Audits > Workers (all-workers summary) and one worker (with the PDF pack). Data from workeraudit.js.
 import { user } from "/shell.js";
 
@@ -24,15 +25,16 @@ export async function workersPage({ app, api }) {
   style();
   const u = user(), d = await api(`/api/workers?${who()}`);
   if (d.rows && u.role === "worker") return location.replace(href(u.name));
-  const head = `<div class="row between"><div><h1>Workers</h1><div class="muted">Last 8 weeks. Riskiest first: worst RAG, then lowest average file score, then lowest % written on the day. Checked in code, no AI.</div></div><a class="btn ghost" href="#/audits">Audits</a></div>`;
+  const plans = d.rows ? await api("/api/staffplans").catch(() => ({})) : {};
+  const head = `<div class="row between"><div><h1>Workers</h1><div class="muted">Last 8 weeks. Riskiest first: worst RAG, then lowest average file score, then lowest % written on the day. Checked in code, no AI.</div></div><div class="row">${u.role === "admin" ? `<a class="btn ghost" href="#/staffaudit">All staff summary</a>` : ""}<a class="btn ghost" href="#/audits">Audits</a></div></div>`;
   if (d.counts) {
     const c = d.counts;
     app.innerHTML = `<div class="wa">${head}<div class="grid stats"><div class="card stat"><div class="muted">Workers</div><div class="big">${c.workers}</div></div><div class="card stat"><div class="muted">Worst RAG RED</div><div class="big">${c.RED}</div></div><div class="card stat"><div class="muted">AMBER</div><div class="big">${c.AMBER}</div></div><div class="card stat"><div class="muted">GREEN</div><div class="big">${c.GREEN}</div></div><div class="card stat"><div class="muted">Average written on the day</div><div class="big">${pc(c.onDay)}</div></div></div>
       <div class="muted">Counts only: worker names are not shown at this level.</div></div>`;
     return;
   }
-  app.innerHTML = `<div class="wa">${head}<div class="card"><div class="scroll"><table class="tbl"><tr><th>Worker</th><th>Residents</th><th>Average score</th><th>Worst RAG</th><th>Written on the day</th><th>Talk only</th><th>Overdue actions</th></tr>
-    ${d.rows.map((x) => `<tr><td><a href="${href(x.worker)}">${esc(x.worker)}</a></td><td>${x.residents}</td><td>${x.avg == null ? "–" : `${x.avg}/20`}</td><td>${rag(x.rag)}</td><td>${pc(x.onDay)}</td><td>${pc(x.talkOnly)}</td><td>${x.overdue ? `<b class="bad">${x.overdue}</b>` : 0}</td></tr>`).join("") || `<tr><td colspan="7" class="muted">No workers yet.</td></tr>`}</table></div></div></div>`;
+  app.innerHTML = `<div class="wa">${head}<div class="card"><div class="scroll"><table class="tbl"><tr><th>Worker</th><th>Residents</th><th>Average score</th><th>Worst RAG</th><th>Written on the day</th><th>Talk only</th><th>Overdue actions</th><th>Action plan</th></tr>
+    ${d.rows.map((x) => `<tr><td><a href="${href(x.worker)}">${esc(x.worker)}</a></td><td>${x.residents}</td><td>${x.avg == null ? "–" : `${x.avg}/20`}</td><td>${rag(x.rag)}</td><td>${pc(x.onDay)}</td><td>${pc(x.talkOnly)}</td><td>${x.overdue ? `<b class="bad">${x.overdue}</b>` : 0}</td><td>${statusPill(plans[x.worker]?.status ?? "no plan")}${plans[x.worker]?.total && plans[x.worker].status !== "signed off" ? ` <span class="muted">${plans[x.worker].done} of ${plans[x.worker].total}</span>` : ""}</td></tr>`).join("") || `<tr><td colspan="8" class="muted">No workers yet.</td></tr>`}</table></div></div></div>`;
 }
 
 // Trend: bars are % written on the day, the line is the average rule-checked file score (out of 20).
@@ -53,7 +55,7 @@ const TEMPLATE = `<table class="tbl tpl"><tr><th>Session date and time</th><td><
   <tr><th>Next step: what, who, by when</th><td></td></tr><tr><th>Signed by, date and time written</th><td></td></tr></table>`;
 
 // ---------- One worker ----------
-export async function workerPage({ app, api, fail, residents = [] }, raw) {
+export async function workerPage({ app, api, fail, toast = () => {}, residents = [] }, raw) {
   style();
   const u = user(), [name, q = ""] = (raw ?? "").split("?"), w = decodeURIComponent(name), weeks = Number(new URLSearchParams(q).get("weeks")) || 8;
   let a;
@@ -84,6 +86,7 @@ export async function workerPage({ app, api, fail, residents = [] }, raw) {
   <div class="card"><h2>Findings by severity</h2>${a.findings.map((f) => `<div class="sev ${f.severity}"><b>${esc(f.severity)} · ${esc(f.title)}</b> <span class="muted">(${f.evidence.length})</span><div>${esc(f.detail)}</div>
     ${f.evidence.map((e) => `<div class="muted">Source: ${ev(e)}${e.quote ? ` · "${esc(e.quote)}"` : ""}</div>`).join("")}</div>`).join("") || `<div class="muted">No findings.</div>`}</div>
   ${wordingCard(wd, { title: `Note wording: every note ${a.worker} wrote` })}
+  <div id="sp-box" class="no-print"></div>
   <div class="card"><h2>Actions</h2>${a.actions.map((x) => `<label class="tick"><input type="checkbox"><span><b>${esc(x.text)}</b><br><span class="muted">${esc(x.who)} · by ${esc(nice(x.due))}</span></span></label>`).join("") || `<div class="muted">No actions.</div>`}</div>
   <div class="card print-only"><h2>LATE ENTRY rules</h2>${LATE_RULES}</div>
   <div class="card print-only"><h2>Session note template</h2>${TEMPLATE}</div>
@@ -93,14 +96,15 @@ export async function workerPage({ app, api, fail, residents = [] }, raw) {
     <div class="grid print-only"><div><b>Worker</b><div class="box">Name, signature, date</div></div><div><b>Manager</b><div class="box">Name, signature, date</div></div></div></div>
   </div>`;
   app.querySelector("#wk").onchange = (e) => (location.hash = href(a.worker, e.target.value));
-  const blocks = () => { const c = app.cloneNode(true); c.querySelectorAll(".wd").forEach((x) => x.remove()); return htmlToBlocks(c); }; // the wording check has its own PDF
+  const blocks = () => { const c = app.cloneNode(true); c.querySelectorAll(".wd,#sp-box").forEach((x) => x.remove()); return htmlToBlocks(c); }; // the wording check has its own PDF
   app.querySelector("#pdf").onclick = () => downloadPdf(title, blocks(), "Prototype: fictional data");
   wireWording(app, wd);
+  await planSection(app.querySelector("#sp-box"), { api, toast, fail, a, wd }).catch(fail);
   app.querySelector("#tochat").onclick = async () => (await import("/chat.js")).sendToChat({ kind: "worker", worker: a.worker }, { keyWorker: a.worker, pdf: () => new File([makePdf(blocks(), "Prototype: fictional data")], `${title}.pdf`) });
   const so = app.querySelector("#so");
   if (so) so.onsubmit = async (e) => {
     e.preventDefault();
-    try { await api("/api/worker/signoff", { worker: a.worker, by: app.querySelector("#so-by").value, role: u.role, weeks: a.weeks }); await workerPage({ app, api, fail }, raw); }
+    try { await api("/api/worker/signoff", { worker: a.worker, by: app.querySelector("#so-by").value, role: u.role, weeks: a.weeks }); await workerPage({ app, api, fail, toast, residents }, raw); }
     catch (err) { fail(err); }
   };
 }
