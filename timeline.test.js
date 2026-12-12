@@ -267,3 +267,26 @@ test("the same outcome marked achieved 3+ times is flagged as likely recycled, w
   const a = alerts({ moveIn: "2026-11-01", notes, risks: [], proofs: [] }, "2026-12-01").find((x) => x.kind === "Likely copied or recycled outcome");
   assert.match(a.text, /3 times/);
 });
+
+test("Get ready: a short handover from the last note, old or new", async () => {
+  const { handoverLines } = await import("./public/timeline.js");
+  const fresh = { summary: "Went through the budget together. Then rang the council.", outcomeText: "Payment plan agreed", words: "I feel calmer", presented: ["Settled", "Tired"], safeguarding: "concern", safeguardingNote: "Unpaid debt to a neighbour", text: "" };
+  assert.deepEqual(handoverLines(fresh, { concerns: [{ text: "Mood low at weekends" }] }), { did: "Went through the budget together.", came: "Payment plan agreed", said: "I feel calmer", seemed: "settled, tired",
+    worries: ["Safeguarding: Unpaid debt to a neighbour", "Mood low at weekends"] });
+  const old = handoverLines({ title: "", text: 'Checked the rent account. Alex presented as: settled. Alex said: "it is all written down".' });
+  assert.deepEqual([old.did, old.said, old.seemed, old.came, old.worries], ["Checked the rent account.", "it is all written down", "settled", "", []]);
+  assert.equal(handoverLines({ text: "", words: ['"From a sessions row"'] }).said, "From a sessions row");
+  const mock = handoverLines({ title: "Form sent", outcomeText: "Form sent", text: "On 12 Dec, Robin and Jo met. During the session we looked at the course together. As a result: Form sent." });
+  assert.deepEqual([mock.did, mock.came], ["We looked at the course together.", "Form sent"]);
+  assert.equal(handoverLines({ title: "Form sent", outcomeText: "Form sent", text: "Form sent." }).did, ""); // never the same line twice
+  assert.equal(handoverLines({ text: "Goal / risk: Money (risk score 4); Keep the tenancy What we did: [Mock] Looked at the certificate together. Next part." }).did, "Looked at the certificate together.");
+  assert.equal(handoverLines(undefined), null);
+});
+
+test("Get ready: last time's next steps are asked first, five questions at most", async () => {
+  const { readyQuestions } = await import("./public/timeline.js");
+  const qs = [{ text: 'Did "Ring the GP" happen? What came of it?' }, { text: "How is money?" }, { text: "How is your mood?" }, { text: "Q4" }, { text: "Q5" }];
+  const out = readyQuestions([{ text: "Ring the GP" }, { text: "Bring the letter" }], qs).map((q) => q.text);
+  assert.deepEqual(out, ['Did "Ring the GP" happen? What came of it?', 'Did "Bring the letter" happen? What came of it?', "How is money?", "How is your mood?", "Q4"]);
+  assert.deepEqual(readyQuestions([], qs.slice(1, 3)).map((q) => q.text), ["How is money?", "How is your mood?"]); // first visit: the prepared questions
+});

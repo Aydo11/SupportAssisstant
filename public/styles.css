@@ -1076,3 +1076,4 @@ a.quarter{color:inherit;text-decoration:none}a.quarter:hover{border-color:var(--
 .gr-who+*~.card .qlist li,.qlist li{font-size:15px;line-height:1.35}
 .follow{padding:6px 0}.gr-who~.card{padding-block:12px}
 .gr-who .grow{flex:1;min-width:0}
+.handover-lite .brief{margin:6px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:4px;line-height:1.4}

@@ -332,3 +332,27 @@ export function calendarFlags(r) {
   return out;
 }
 export const whenWords = (date, start, mins) => `${dayWords(date)}${start ? `, ${start}${mins ? `–${endTime(start, mins)} (${mins} min)` : ""}` : ""}`;
+
+// ---------- Get ready ----------
+// The handover from the last session, in a few plain lines. Newer notes keep these as fields; older ones are read from the note text.
+const firstSentence = (t) => String(t ?? "").trim().split(/(?<=[.!?])\s+/)[0] ?? "";
+export function handoverLines(n, analysis) {
+  if (!n) return null;
+  const said = Array.isArray(n.words) ? n.words[0] : n.words; // a sessions() row has the quotes as a list
+  const quote = String(said || String(n.text ?? "").match(/"[^"]+"|“[^”]+”/)?.[0] || "").trim().replace(/^["“]+|["”]+$/g, "");
+  const section = String(n.text ?? "").match(/what we did:\s*(?:\[mock\]\s*)?([^.!?]+[.!?])/i)?.[1]; // notes are "Heading: text" sections in a row
+  const weDid = section || String(n.text ?? "").split(/(?<=[.!?])\s+/).find((x) => /\bwe\b/i.test(x) && !/^(next step|we started from)/i.test(x.trim()))?.replace(/^during the session we /i, "We ");
+  const did = firstSentence(n.summary) || weDid || n.title || firstSentence(n.text), came = n.outcomeText || "";
+  return {
+    did: did === came ? "" : did,
+    came,
+    said: quote,
+    seemed: (n.presented ?? []).join(", ").toLowerCase() || String(n.text ?? "").match(/presented as:?\s*([^.]+)/i)?.[1]?.trim() || "",
+    worries: [n.safeguarding === "concern" && `Safeguarding: ${n.safeguardingNote || "a concern was raised"}`, ...(analysis?.concerns ?? []).map((c) => c.text)].filter(Boolean),
+  };
+}
+// Questions for today: last time's open next steps first ("Did ... happen?"), then the prepared ones, five at most.
+export function readyQuestions(open = [], questions = [], max = 5) {
+  const steps = open.slice(0, 3).map((x) => ({ text: `Did "${x.text}" happen? What came of it?`, forRisk: "Last time's next step" }));
+  return [...steps, ...questions.filter((q) => !open.some((x) => q.text.includes(x.text)))].slice(0, max);
+}
