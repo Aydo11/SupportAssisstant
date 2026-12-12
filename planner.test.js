@@ -82,3 +82,34 @@ test("icsFile: own items only, all-day or timed, initials not names, escaped", (
   assert.ok(!/Alex|Sample|Tom/.test(out));
   assert.match(out, /END:VCALENDAR\r\n$/);
 });
+
+test("calendarItems: reviews, risk plans, anniversaries, missed visits and catch-up; scoped like the files", () => {
+  const a = tenant("a", "Jo", { moveIn: "2025-12-20", reviews: [{ q: 1 }], risks: [{ name: "Money", score: 6, plan: "2025-12-15" }],
+    actions: [{ id: "a1", text: "Call the GP", due: "2026-12-05", owner: "Jo", by: "Jo" }] });
+  a.notes.push({ id: "a-2", date: "2026-12-08", worker: "Jo", text: "Missed visit. Not in.", mode: "Missed", followUps: [], nextSteps: [] });
+  const c = tenant("c", "Tom", { deadline: "2026-12-21" });
+  const range = (me, see) => calendarItems([a, c], me, "2026-12-01", "2026-12-31", [{ id: "p1", text: "Ring council", due: "2026-12-02", done: false }], see, today);
+  const jo = range({ name: "Jo", role: "worker" }, seer({ name: "Jo", role: "worker" }, { staff }));
+  const of = (k) => jo.filter((x) => x.kind === k).map((x) => [x.date, x.text, x.late]);
+  assert.deepEqual(of("movein"), [["2026-12-20", "1 year since moving in", false]]);
+  assert.deepEqual(of("plan"), [["2026-12-15", "Risk plan review: Money", false]]);
+  assert.deepEqual(of("review"), [["2026-12-20", "Quarter 4 review", false]], "quarter 1 is done; 2 and 3 fall before this month");
+  assert.deepEqual(of("action"), [["2026-12-05", "Call the GP", true]], "open and past its date: catch up");
+  assert.deepEqual(of("mine"), [["2026-12-02", "Ring council", true]]);
+  assert.ok(jo.every((x) => x.residentId !== "c" && x.worker === "Jo"), "never another worker's tenant");
+  assert.ok(jo.filter((x) => x.kind === "session" && !x.late).every((x) => x.date >= today), "planned visits from today on");
+  assert.deepEqual(of("session").filter((x) => x[2]), [], "a visit on the 8th is a missed one, so the usual day is not yet due");
+  const b = tenant("b", "Jo"); // last visit Thu 3 Dec: Thu 10 Dec (today) planned; on the 12th it is a visit to catch up
+  assert.deepEqual(calendarItems([b], { name: "Jo", role: "worker" }, "2026-12-07", "2026-12-13", [], undefined, "2026-12-12").filter((x) => x.kind === "session").map((x) => [x.kind, x.date, x.late]), [["session", "2026-12-10", true]]);
+  // The missed visit shows until there is a visit after it.
+  const missed = (r) => calendarItems([r], { name: "Jo", role: "worker" }, "2026-12-01", "2026-12-31", [], undefined, today).filter((x) => x.kind === "missed");
+  assert.deepEqual(missed(a).map((x) => [x.date, x.late]), [["2026-12-08", true]]);
+  assert.deepEqual(missed({ ...a, notes: [...a.notes, { id: "a-3", date: "2026-12-09", worker: "Jo", text: "Visit.", proof: "x", followUps: [], nextSteps: [] }] }), [], "a visit since: caught up");
+  // Manager Ann: only her team (Jo); admin: everyone, with each item saying whose it is (for the worker filter).
+  const ann = range({ name: "Ann", role: "manager" }, seer({ name: "Ann", role: "manager" }, { staff }));
+  assert.ok(ann.some((x) => x.residentId === "a") && !ann.some((x) => x.residentId === "c"));
+  assert.ok(ann.filter((x) => x.residentId === "a").every((x) => x.worker === "Jo" && !x.mine));
+  const admin = range({ name: "Alex", role: "admin" }, seer({ name: "Alex", role: "admin" }, { staff }));
+  assert.deepEqual([...new Set(admin.filter((x) => x.residentId).map((x) => x.worker))].sort(), ["Jo", "Tom"]);
+  assert.deepEqual(range({ name: "R", role: "rsl" }), []);
+});
