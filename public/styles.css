@@ -1284,3 +1284,10 @@ body.walking .stuck,body.walking .asst-fab{display:none}
 .offline-bar { background: #fff4d6; color: #3d2f00; border-bottom: 1px solid #e8c766; padding: .55rem 1rem; font-weight: 600; font-size: .95rem; }
 [data-theme="dark"] .offline-bar { background: #3a2f0b; color: #ffe8a3; border-color: #6b5718; }
 body.offline :is([data-el], [data-el-all], #ho-make, #ho-again, .asst-fab, #approve, #fix-host .btn) { opacity: .45; cursor: not-allowed; }
+
+/* Accepting an AI fix: a moving bar while it saves, then a green tick */
+.fix-progress{display:flex;flex-direction:column;gap:6px;font-weight:550}
+.fix-bar{height:6px;border-radius:3px;background:var(--soft);overflow:hidden}
+.fix-bar div{height:100%;width:40%;border-radius:3px;background:linear-gradient(90deg,var(--brand),var(--c-sky,#2bb3c0));animation:fix-slide 1.1s ease-in-out infinite}
+@keyframes fix-slide{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
+.fix-progress.ok{color:var(--green-ink)}.fix-progress.ok .fix-bar div{width:100%;animation:none;background:var(--green)}

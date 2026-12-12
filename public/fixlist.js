@@ -116,9 +116,21 @@ export function fixList(host, { r, d, flags, post, esc, diff, reload }) {
         if (!b) return;
         if (b.dataset.r === "edit") { box.querySelector(".after").outerHTML = `<label for="fix-edit">Your version</label><textarea id="fix-edit" rows="4">${esc(c.after)}</textarea>`; b.remove(); return; }
         if (b.dataset.r === "accept") {
-          const after = box.querySelector("#fix-edit")?.value.trim() || c.after;
-          try { score(await post("/api/edit/apply", { id: r.id, instruction: x.instruction, accepted: [{ section: c.section, before: c.before, after }], rejected: 0 })); changed = true; tick(x); }
-          catch (err) { return oops(box.querySelector(".fix-review"), err); }
+          const after = box.querySelector("#fix-edit")?.value.trim() || c.after, row = b.parentElement;
+          // Show it working, then that it worked, so the worker knows the fix went in before the next one appears.
+          const was = row.innerHTML;
+          row.outerHTML = `<div class="fix-progress" role="status" aria-live="polite"><div class="fix-bar"><div></div></div><span>Saving the fix and re-checking the note…</span></div>`;
+          const prog = box.querySelector(".fix-progress");
+          try {
+            const res = await post("/api/edit/apply", { id: r.id, instruction: x.instruction, accepted: [{ section: c.section, before: c.before, after }], rejected: 0 });
+            score(res); changed = true; tick(x);
+            prog.classList.add("ok");
+            prog.querySelector("span").textContent = `✓ Fix accepted and saved to the note${res?.audit ? `. The note now scores ${res.audit.total}/20 (${res.audit.rag})` : ""}.`;
+            await new Promise((ok) => setTimeout(ok, 1400));
+          } catch (err) {
+            prog.outerHTML = `<div class="row">${was}</div>`;
+            return oops(box.querySelector(".fix-review"), err);
+          }
         }
         n++; next();
       };
