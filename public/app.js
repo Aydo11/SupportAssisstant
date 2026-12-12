@@ -44,6 +44,7 @@ import { formCodesCard } from "/formsettings.js";
 import { pickDraft, ago, lateText, hasTyping } from "/drafts.js";
 import { SUPPORT_TYPES, typeInfo, SESSION_MODES, ENTRY_MODES, MISSED_MODES, DURATIONS, RMS_PROMPTS, KINDS, modeOf } from "/rmstypes.js";
 import { chatsPage, startChatFeed, leaveChats, sendToChat } from "/chat.js";
+import { initWalk, nudgesOn, setNudges } from "/walk.js";
 import { reqMark, reqBanner, requestsCard, requestsTab, wireRequestsTab, raiseDialog, requestsPage } from "/requestsview.js";
 const app = document.getElementById("app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -644,7 +645,7 @@ async function person(id, tab) {
   if (tab === "files") {
     fileBrowser(app.querySelector("#fb"), { residents: everyone(), load: async () => (await load(), everyone()), resident: id, folder: new URLSearchParams(location.hash.split("?")[1]).get("folder") }); // ?folder= from a link shared in chat
     formsWire(r);
-    if (location.hash.endsWith("#upload")) app.querySelector("#proof-form").scrollIntoView();
+    if (location.hash.endsWith("#upload")) { const f = app.querySelector("#proof-form"); f.closest("details")?.setAttribute("open", ""); f.scrollIntoView(); } // Upload proof: open its fold too
   }
   if (tab === "sessions") sessionsWire(r);
   if (tab === "assistant" && app.querySelector("#asst")) assistantChat(app.querySelector("#asst"), { resident: r, prompts: ["How did the last session go?", "What's overdue?", gone ? "What changed since move-in?" : "Prepare today's session", "What changed since move-in?", "Check the risk assessment: anything missing, out of date or not followed up?"].filter((x, i, a) => a.indexOf(x) === i) });
@@ -1471,7 +1472,9 @@ async function settingsPage() {
   <div class="card"><h2>Your photo</h2><div class="muted">Shown next to your name in this app. Cropped to a square in your browser; location data is removed.</div><div id="me-photo"></div></div>
   <div class="card"><h2>Appearance</h2><div class="muted">Dark mode is easier on the eyes at night. Saved in this browser straight away.</div>
     <div class="seg" role="group" aria-label="Theme">${[["light", "Light", "sun"], ["dark", "Dark", "moon"], ["", "Match device", "device"]].map(([k, l, i]) => `<button type="button" data-theme-pick="${k}" aria-pressed="${theme() === k}">${icon(i, 20)} ${l}</button>`).join("")}</div></div>
+  <div class="card"><h2>Help tips</h2><label class="check"><input type="checkbox" id="walk-nudge"${nudgesOn() ? " checked" : ""}><span>Show "Need a hand? Watch how" if I stop on a session screen for a minute</span></label></div>
   <div id="form-codes"></div>`;
+  app.querySelector("#walk-nudge").onchange = (e) => setNudges(e.target.checked);
   const face = staffPhotoUrl(u.name) ? `<img class="avatar xxl" src="${staffPhotoUrl(u.name)}" alt="${esc(u.name)}">` : `<span class="avatar xxl">${esc(initials(u.name))}</span>`;
   photoPicker(app.querySelector("#me-photo"), face, { path: "/api/staff-photo", body: {}, consent: false, current: staffPhotoUrl(u.name), done: () => dispatchEvent(new HashChangeEvent("hashchange")) });
   app.querySelectorAll("[data-theme-pick]").forEach((b) => (b.onclick = () => {
@@ -1646,7 +1649,7 @@ async function route() {
   if (!page) return location.replace(ROLES[user().role]?.start ?? "#/dashboard");
   if (page === "person") return location.replace(`#/residents/${id}${tab ? `/${tab}` : ""}`);
   // Moving between steps of the same session page keeps what was typed.
-  if ((page === "session" || page === "check") && app.dataset.view === `${page}/${id}` && app.stepTo) return app.stepTo(tab);
+  if ((page === "session" || page === "check") && app.dataset.view === `${page}/${id}` && app.stepTo) return app.stepTo(tab), dispatchEvent(new Event("routed"));
   // Switching tabs on the same resident's page keeps your place instead of jumping to the top.
   const sameFile = (page === "governance" || ((page === "residents" || page === "staff") && id)) && lastPath?.split("/").slice(0, page === "governance" ? 4 : 3).join("/") === path.split("/").slice(0, page === "governance" ? 4 : 3).join("/"), keepY = scrollY;
   if (Object.keys(unsent).length) sendDrafts(); // leaving a session page: send what was typed now, not in 1.5 s
@@ -1658,7 +1661,7 @@ async function route() {
   panel.hidden = true;
   document.body.classList.remove("panel-open", "sheet-open", "drawer");
   try {
-    if (!canOpenPage(user().role, page, id)) return noAccess();
+    if (!canOpenPage(user().role, page, id)) return noAccess(), dispatchEvent(new Event("routed"));
     await load(FILE_OPENS.includes(page) ? id : "", page);
     const resident = page === "residents" && id && find(id);
     renderShell(residents, AREA[page] ?? "dashboard", resident ? id : page === "visit" || page === "evidence" ? id : "", isoToday());
@@ -1707,6 +1710,7 @@ async function route() {
   // Switching areas: the new page fades in and rises 8px. Filters that only change the query string do not replay it.
   if (lastPath !== null && path !== lastPath && !sameFile && !calm.matches) app.animate([{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: 180, easing: "ease-out" });
   lastPath = path;
+  dispatchEvent(new Event("routed")); // the page is drawn: walkthroughs and the Stuck? button (walk.js) wait for this
 }
 addEventListener("hashchange", () => document.body.classList.contains("signed-out") || route());
 // Something in the page's place while the first data loads, so it never flashes empty.
@@ -1719,8 +1723,8 @@ matchMedia("(min-width: 1280px)").addEventListener("change", (e) => {
 // Start: no session shows the sign-in page; a temporary password must be changed first.
 const meRes = await fetch("/api/me"), signedIn = meRes.ok && (await meRes.json());
 // Signing in does not reload the page: the app starts underneath the welcome animation.
-let fab;
-const start = (me) => { document.body.classList.remove("signed-out"); setUser(me); route(); startChatFeed(toast); (fab ??= floatingAssistant({ canUse: canAssist, findResident: (id) => find(id) })).sync(); };
+let fab, walkReady = false;
+const start = (me) => { document.body.classList.remove("signed-out"); setUser(me); if (!walkReady) walkReady = initWalk({ user, residents: () => residents }) ?? true; route(); startChatFeed(toast); (fab ??= floatingAssistant({ canUse: canAssist, findResident: (id) => find(id) })).sync(); };
 if (!signedIn) loginPage(app, start);
 else if (signedIn.mustChange) firstRun(app, signedIn, start, true);
 else start(signedIn);
