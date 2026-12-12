@@ -1380,7 +1380,7 @@ async function todayPage() {
   // Urgent items on the worker's own residents (the same list their manager sees on the dashboard).
   const urgent = mine.flatMap((r) => itemsFor(r, today)).filter((x) => x.level === 0);
   app.innerHTML = `<div class="row between wrap"><div><h1>Today</h1><div class="muted">${esc(nice(today))}${u.role === "worker" ? ` · ${esc(u.name)}'s residents` : ""}</div></div><a class="btn ghost sm" href="#/weekly">Weekly report</a></div>
-  ${urgent.length ? `<section class="card ov"><h2>Needs your attention <span class="count">${urgent.length}</span></h2><div class="ov-list">${urgent.map(itemRow).join("")}</div></section>` : ""}
+  ${urgent.length ? `<section class="card ov today-urgent"><h2>Needs your attention <span class="count">${urgent.length}</span></h2><div class="muted">Urgent for your residents. Open one to go straight to that part of the file.</div><div class="ov-list">${urgent.map(itemRow).join("")}</div></section>` : ""}
   ${plannerSlots("tools")}${plannerSlots("todo")}
   ${open.length ? `<h2>Drafts in progress <span class="count">${open.length}</span></h2>${open.map((r) => draftCard(r).replace("<b>", `<b>${esc(r.name)}: `)).join("")}` : ""}
   <h2>Due today <span class="count">${due.length}</span></h2>${due.map(card).join("") || `<div class="card empty"><div class="muted">Nobody's weekly visit falls due today.</div></div>`}
@@ -1393,7 +1393,10 @@ async function todayPage() {
     <div class="muted">Tenants of others in your team. Picking one up starts a session in your name and opens their file to you until the note is signed or the session is cancelled. Their key worker sees the note.</div>
     <label for="pk-q">Search by name or room</label><input id="pk-q" type="search" autocomplete="off">
     <div id="pk-list" class="stack">${team.map((r) => `<div class="row between" data-q="${esc(`${r.name} ${r.room}`.toLowerCase())}"><span><b>${esc(r.name)}</b> <span class="muted">· ${esc(r.room.split(",")[0])} · key worker ${esc(r.worker)}</span></span>${!residents.includes(r) ? `<button type="button" class="btn ghost sm" data-pick="${esc(r.id)}">Pick up</button>` : btn(r.prep ? `#/session/${r.id}` : `#/prep/${r.id}`, r.prep ? "Start session" : "Get ready", true)}</div>`).join("")}</div></details>` : ""}`;
-  app.querySelector("h1").parentElement.parentElement.insertAdjacentHTML("afterend", (await todayCard(api)) + requestsCard(mine) + (canAssist() ? `<div id="asst"></div>` : ""));
+  // Paperwork first, then the urgent list, then the assistant.
+  const head = app.querySelector("h1").parentElement.parentElement;
+  head.insertAdjacentHTML("afterend", (await todayCard(api)) + requestsCard(mine));
+  (app.querySelector(".today-urgent") ?? head.nextElementSibling ?? head).insertAdjacentHTML("afterend", canAssist() ? `<div id="asst"></div>` : "");
   if (canAssist()) assistantChat(app.querySelector("#asst"), { prompts: [due[0] || late[0] ? `Prepare today's session for ${first(due[0] || late[0])}` : "", ...DASH_PROMPTS("")].filter(Boolean) });
   stagger(app.querySelectorAll(".today-card"));
   await wirePlanner(app, { api, residents, user, today, toast, fail });
@@ -1640,7 +1643,7 @@ async function route() {
     else if (page === "chats") await chatsPage({ app, residents, toast }, id);
     else if (page === "governance") await governancePage({ app, api, user, toast }, id, tab);
     else await dashboard();
-    if (AREA[page] !== "flow" && !["welfare", "record", "log", "chats"].includes(page)) reminders();
+    if (AREA[page] !== "flow" && !["welfare", "record", "log", "chats", "today"].includes(page)) reminders(); // Today's own "Still to do today" card already lists them
   } catch (e) { if (e.status === 403) noAccess(e.message); else fail(e); }
   if (sameFile) window.scrollTo(0, keepY);
   else if (!rawTab?.includes("#")) window.scrollTo(0, 0);

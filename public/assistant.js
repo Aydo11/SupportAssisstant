@@ -57,6 +57,7 @@ export function assistantChat(el, { resident = null, prompts = [] } = {}) {
     const q = search.value.trim().toLowerCase(), shown = list.filter((c) => !q || c.title.toLowerCase().includes(q));
     $(".asst-list").innerHTML = shown.map((c) => `<button type="button" class="asst-item" data-chat="${esc(c.id)}"${c.id === chatId ? ' aria-current="true"' : ""}><span>${esc(c.title)}</span><span class="muted">${esc(when(c.updated))} · ${c.count} ${c.count === 1 ? "question" : "questions"}</span></button>`).join("")
       || `<div class="muted">${list.length ? "No chats match." : "No saved chats yet."}</div>`;
+    box.classList.toggle("no-chats", !list.length); // no empty sidebar until there is a chat to list
   };
   // The list only (titles and dates), never every message, so old chats never slow the page.
   const loadList = async () => { try { const res = await fetch(`/api/assistant/chats${place ? `?resident=${encodeURIComponent(place)}` : ""}`); list = res.ok ? await res.json() : []; } catch { list = []; } drawList(); };
