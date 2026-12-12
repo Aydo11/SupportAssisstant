@@ -19,6 +19,7 @@ export const ROUTE_ROLES = {
   "GET /api/staff/profile": ALL, // their own profile; managers their team; admins and auditors anyone (checked in server.js)
   "GET /api/residents": ALL, "GET /api/pickup": ["worker"], // filtered: the RSL gets an empty list
   "GET /api/properties": PEOPLE, "POST /api/properties": LEADS,
+  "POST /api/import": LEADS, // bulk import: properties and staff admins only, residents leads too (server.js)
   "POST /api/residents": FILE_WRITERS, "POST /api/intake/read": FILE_WRITERS, "POST /api/intake/save": FILE_WRITERS, "POST /api/sort": FILE_WRITERS,
   ...Object.fromEntries(["list", "save", "discard", "questions", "draft", "sign"].map((p) => [`POST /api/guided/${p}`, FILE_WRITERS])), // guided risk assessment (public/riskq.js)
   "GET /api/form-sets": ALL, "POST /api/form-sets": ["admin"], // form codes per provider: no tenant data

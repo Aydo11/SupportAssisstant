@@ -1309,3 +1309,13 @@ body.offline :is([data-el], [data-el-all], #ho-make, #ho-again, .asst-fab, #appr
 @keyframes ask-in{from{opacity:0;transform:translateY(8px)}}
 .busy #busy-ai{margin-top:12px}
 .ask-q>div{flex:1;min-width:0}.ask-q .gr-ans{width:100%}
+
+.im-up{border:1px solid var(--line);border-radius:12px;padding:8px 14px;margin:12px 0}.im-up label{display:flex;gap:10px;align-items:center;min-height:44px;font-weight:400}.im-up input{width:auto;margin:0}
+/* Spreadsheet import (importview.js): on a phone each table row becomes a card, so the drop-downs fit */
+@media (max-width:640px){
+  .im-tbl,.im-tbl tbody{display:block}.im-tbl thead{display:none}
+  .im-tbl tr{display:block;padding:12px;border:1px solid var(--line);border-radius:12px;margin-bottom:10px}
+  .im-tbl th,.im-tbl td{display:block;border:0;padding:2px 0;text-align:left;background:none}
+  .im-tbl td[data-label]::before{content:attr(data-label);display:block;font-size:11.5px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+  .im-tbl select{width:100%}
+}

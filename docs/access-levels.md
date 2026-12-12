@@ -41,6 +41,7 @@ cancelled, and it is logged. *Other option:* workers see every file in their tea
 | Assign a key worker, "Move all to…" | ❌ | ✅ within their team | ✅ anyone | ❌ | ❌ | ✅ |
 | Sign-in accounts: make, reset password, lock, change username or role, turn off (left) | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ |
 | Add a tenant, properties | ✅ add tenant | ✅ add tenant, edit properties | ✅ add tenant, edit properties | 👁 their properties | ❌ | ✅ |
+| Import from a spreadsheet (never deletes) | ❌ | ✅ residents | ✅ residents | ❌ | ❌ | ✅ properties, residents, staff |
 | Move out / move back in | ❌ | ✅ | ✅ | ❌ | ❌ | ✅ |
 | RSL governance | ❌ | ❌ | ❌ | reply to RSL requests for their organisation | ✅ | 👁 |
 | Settings (own password, own photo, theme) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |

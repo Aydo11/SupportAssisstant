@@ -123,6 +123,8 @@ export const schemas = {
     goals: z.array(z.object({ area: z.string(), text: z.string(), words: z.string(), from: z.array(z.string()) })),
   }),
   WEEKLY: z.object({ wentWell: z.array(z.string()), nextWeek: z.array(z.string()) }),
+  // Spreadsheet import: which Pathway field each unplaced column holds. Code keeps only valid, unused fields (sheetimport.js).
+  COLUMNS: z.object({ matches: z.array(z.object({ column: z.number(), field: z.string() })) }),
 };
 
 // After signing: never throws, so a failed analysis can never block or undo the signed note.
@@ -491,6 +493,13 @@ const mocks = {
     return { summary: `[Mock] This week: ${n("risks")} risk items, ${n("gaps")} gaps in support, ${n("reviews")} reviews and ${n("audit")} notes that could fail audit.`, priorities: ["[Mock] Start with any open safeguarding flag.", "[Mock] Then write risk plans for scores of 5 or more."] };
   },
   // Demo weekly report summary: a fixed text, so the demo never pretends to read the figures.
+  // Demo: guesses from the example values only: a postcode, an email or a date.
+  COLUMNS: (ctx) => {
+    const { fields, columns } = JSON.parse(ctx), has = (k) => fields.some((f) => f.key === k);
+    const guess = (ex) => (has("postcode") && ex.some((x) => /^[A-Z]{1,2}\d[A-Z\d]? ?\d[A-Z]{2}$/i.test(x)) ? "postcode" : has("username") && ex.some((x) => x.includes("@")) ? "username"
+      : has("moveIn") && ex.some((x) => /^\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}$/.test(x)) ? "moveIn" : "");
+    return { matches: columns.map((c) => ({ column: c.column, field: guess(c.examples) })).filter((m) => m.field) };
+  },
   WEEKLY: () => ({ wentWell: ["[Mock] Most planned sessions took place this week.", "[Mock] Notes were mostly written on the day."], nextWeek: ["[Mock] See everyone with no contact for 7+ days first.", "[Mock] Clear the overdue actions."] }),
   ANALYSE: (ctx) => {
     const get = (k) => ctx.match(new RegExp(`^${k}: (.*)$`, "m"))?.[1] ?? "";
