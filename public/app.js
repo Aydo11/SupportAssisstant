@@ -864,6 +864,7 @@ function wireElaborate(root, id, saved) {
     try {
       const res = await api("/api/elaborate", { id, kind: b.dataset.kind, label: b.dataset.label, text });
       const asks = res.questions.length ? `<div class="el-ask">${res.questions.map((q) => `<div>• ${esc(q)}</div>`).join("")}</div>` : "";
+      if (res.ok && res.after.trim() === text) return (out.innerHTML = `<div class="chg blocked"><div class="muted">Nothing to add from what you typed.</div>${asks}</div>`); // same words back: no "Use this"
       if (!res.ok) return (out.innerHTML = `<div class="chg blocked"><div class="muted">${/^Not enough/.test(res.reason) ? "" : "Kept your words: the rewrite was not used. "}${esc(res.reason)}</div>${asks}</div>`);
       out.innerHTML = `<div class="chg"><div><span class="label">You typed</span><div class="muted">${esc(res.before)}</div></div><label class="label" for="ea-${field}">Elaborated (edit if needed)</label><textarea id="ea-${field}" rows="4" class="big">${esc(res.after)}</textarea>${asks}
         <div class="row"><button type="button" class="btn sm" data-acc>Use this</button><button type="button" class="btn ghost sm" data-keep>Keep mine</button></div></div>`;
@@ -882,6 +883,7 @@ function wireElaborate(root, id, saved) {
   };
   root.querySelectorAll("[data-el]").forEach((b) => (b.onclick = () => elaborate(b)));
   root.querySelectorAll("[data-el-all]").forEach((b) => (b.onclick = async () => {
+    root.querySelector(`[data-scr="${b.dataset.elAll}"] .el-out`)?.closest("div:not(.el-out)")?.scrollIntoView({ block: "start", behavior: "smooth" }); // the results show under each question, above this button
     for (const x of root.querySelectorAll(`[data-scr="${b.dataset.elAll}"] [data-el]`)) if ($(`#${x.dataset.el}`).value.trim() !== $(`#${x.dataset.el}`).dataset.used) await elaborate(x); // skip parts already elaborated and kept as they are
   }));
 }
@@ -1013,8 +1015,9 @@ async function session(id, step = "") {
     <label class="sr" for="outcome">What came out of it</label><textarea id="outcome" rows="3" class="big"></textarea>${elBtn("outcome", "outcome", "What came out of it")}
     <div role="group" aria-labelledby="t-ostat"><div class="label" id="t-ostat">Is it finished?</div><div class="choices">${choice("ostat", "Outcome achieved", "Yes, done", true)}${choice("ostat", "In progress", "Still going")}</div></div>
     <label class="label" for="barriers">Did anything get in the way?</label>${tapChips("barriers", ["None", "Missed appointment", "No phone credit", "Agency did not answer", "Not ready yet"])}<textarea id="barriers" rows="2"></textarea>${elBtn("barriers", "barriers", "What got in the way")}`)}
-  ${scr("say", `What did ${esc(first)} say?`, `${qs.map((q, i) => `<div><label for="q${i}">${i + 1}. ${esc(q.text)}</label><textarea id="q${i}" rows="2" class="big" placeholder="Put ${esc(first)}'s exact words in quotes."></textarea></div>`).join("")}
-    <button type="button" class="btn ghost sm" data-el-all="say">Elaborate my answers</button>${qs.map((q, i) => `<button type="button" hidden data-el="q${i}" data-kind="answer" data-label="${esc(q.text)}"></button><div class="el-out" id="el-q${i}"></div>`).join("")}
+  ${scr("say", `What did ${esc(first)} say?`, `${qs.map((q, i) => `<div><label for="q${i}">${i + 1}. ${esc(q.text)}</label><textarea id="q${i}" rows="2" class="big" placeholder="Put ${esc(first)}'s exact words in quotes."></textarea>
+      <button type="button" hidden data-el="q${i}" data-kind="answer" data-label="${esc(q.text)}"></button><div class="el-out" id="el-q${i}"></div></div>`).join("")}
+    <button type="button" class="btn ghost sm" data-el-all="say">Elaborate my answers</button><div class="muted">Each answer is written out under its own question. Check each one, then press Use this or Keep mine.</div>
     <div class="card part"><label for="words"><h2>Their words for the note</h2></label><div class="muted">Tap one, or type it exactly as they said it. It goes in the note in quotes, word for word.</div>
     <div class="chips tap" id="quotes"></div><textarea id="words" rows="2" class="big"></textarea></div>${mic}`)}
   ${scr("seem", `How did ${esc(first)} seem today?`, `<div class="choices">${PRESENTED.map((x) => tick("presented", x)).join("")}</div>
