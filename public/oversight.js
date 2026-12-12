@@ -3,7 +3,6 @@
 import { alerts, sinceContact, workerStats, contactLate, contactUrgent } from "./timeline.js";
 import { actionState } from "./todo.js";
 import { ago } from "./drafts.js";
-import { workerLabel } from "./staff.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
@@ -62,7 +61,7 @@ export function itemsFor(r, today) {
 export const itemRow = (x) => `<a class="ov-row" href="${x.href}" data-level="${x.level}" data-worker="${esc(x.r.worker)}" data-prop="${esc(x.r.property)}">
     <span class="pill ${LEVELS[x.level].pill}">${LEVELS[x.level].label}</span>
     <span class="ov-main"><span><b>${esc(x.r.name)}</b> · ${esc(x.kind)}</span><span class="muted">${esc(x.text)}</span></span>
-    <span class="ov-who muted">${esc(workerLabel(x.r))} · ${esc(x.r.property)}</span><span class="ov-go" aria-hidden="true">Open file →</span></a>`;
+    <span class="ov-who muted">${x.r.worker ? esc(x.r.worker) : "No key worker"}${x.r.workerOffList ? ` <span class="tag" title="This name is not on the Staff page">not on staff list</span>` : ""} · ${esc(x.r.property)}</span><span class="ov-go" aria-hidden="true">Open file →</span></a>`;
 
 export function oversight(residents, today, role) {
   if (!["manager", "admin", "auditor"].includes(role)) return ""; // the managing agent gets figures, not a to-do list into files they cannot open

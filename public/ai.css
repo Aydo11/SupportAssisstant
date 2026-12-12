@@ -101,3 +101,6 @@ a.line .fl-chip{color:var(--ink)}
   .asst-side,.asst.show-side .asst-side{display:flex;max-height:none;align-self:stretch}
   .asst-hist{display:none}
 }
+/* No saved chats yet: no empty sidebar, the chat takes the full width */
+.asst.no-chats .asst-side,.asst.no-chats .asst-hist{display:none!important}
+@container (min-width:520px){.asst.no-chats .asst-body{grid-template-columns:minmax(0,1fr)}}
