@@ -4,9 +4,11 @@ import { shapeFor, agentLine } from "./access.js";
 import { patternFlags, checkChange, cleanWho, forRole, keywordSearch, runFilter, digest, LOG_ROLES, FLAG_TYPES } from "./public/aicore.js";
 import { itemsFor } from "./public/oversight.js";
 import { openItems, sinceContact, sessions, shortDate } from "./public/timeline.js";
+import { FOLDERS, folderName, withEvents } from "./public/filemeta.js";
+import { actionState, carried } from "./public/todo.js";
 
 // Routes that do not need a resident id in the body.
-export const NO_RESIDENT = new Set(["/api/search", "/api/digest", "/api/ailog", "/api/ai/outcome", "/api/assistant", "/api/assistant/chats"]);
+export const NO_RESIDENT = new Set(["/api/search", "/api/digest", "/api/ailog", "/api/ai/outcome", "/api/assistant", "/api/assistant/chats", "/api/assistant/apply"]);
 // Follow-on questions: the last few turns of a saved chat go with the next question, capped so it can never grow without limit.
 export const CHAT_TURNS = 6, CHAT_CHARS = 3000;
 export function recentTurns(turns, max = CHAT_TURNS, chars = CHAT_CHARS) {
@@ -15,13 +17,24 @@ export function recentTurns(turns, max = CHAT_TURNS, chars = CHAT_CHARS) {
   return lines.join("\n");
 }
 // Resident ids a saved answer is about (the open file, and every link and button), so it can be hidden from someone who loses access.
-export const idsIn = (t) => [...new Set([t.residentId, ...[...(t.out?.links ?? []), ...(t.out?.actions ?? [])].map((x) => String(x.href ?? "").match(/^#\/(?:residents|visit|prep|session)\/([\w-]+)/)?.[1])].filter(Boolean))];
+export const idsIn = (t) => [...new Set([t.residentId, ...[...(t.out?.links ?? []), ...(t.out?.actions ?? [])].map((x) => x.residentId ?? String(x.href ?? "").match(/^#\/(?:residents|visit|prep|session)\/([\w-]+)/)?.[1])].filter(Boolean))];
+// The only routes an Apply may run: never signing, approving, a risk score or a signed record (a correction is a late entry).
+export const EDIT_ROUTES = { "POST /api/files": () => true, "POST /api/actions": (b) => ["add", "done"].includes(b.op), "POST /api/late-entry": () => true, "POST /api/edit/apply": () => true };
+// What the assistant will not do, in plain words.
+const NO_CHANGE = {
+  sign: "I can't sign anything. Open Check and sign, read the note and sign it yourself.",
+  "risk-score": "I can't change a risk score. Scores only change when you review the risk assessment and sign it.",
+  profile: "Profile details (room, phone, GP, key dates) can't be changed in the app yet, by hand or by me. Ask an admin.",
+  "file-rename": "Files can't be renamed in the app yet. I can move a file to another folder, or link it to a session.",
+  "task-date": "A task's date can't be changed in the app yet. I can mark it done and add a new task with the new date.",
+  other: "I can't make that change. I can fill or tidy a box, fix the draft note, add a late entry, move or link a file, or add a task or mark one done.",
+};
 const ACTIONS = ["flag", "edit", "search", "ask", "digest", "assistant"];
 const ALERT = ["Key worker", "Team manager", "Safeguarding lead"];
 const norm = (s) => String(s ?? "").toLowerCase().replace(/\s+/g, " ").trim();
 const newId = () => `f${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
-export function aiRoutes({ routes, residents, store, state, save, allNotes, allProofs, context, bad, ask, todayIso, fullOf }) {
+export function aiRoutes({ routes, residents, store, state, save, allNotes, allProofs, context, bad, ask, todayIso, fullOf, callRoute }) {
   // Who is asking comes from the signed-in session (server.js passes it to every route).
   // Append-only: entries are only ever pushed, never edited or removed.
   const log = (who, action, what, outcome, residentId = "") => { (store._aiLog ??= []).push({ at: new Date().toISOString(), who: who.name, role: who.role, action, what: String(what).slice(0, 300), outcome, residentId }); save(); };
@@ -260,7 +273,67 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
       } else if (pick.intent === "rephrase") {
         // Shorter, from the last answer's own words only: no new facts, the same sources and buttons.
         if (!prev) out.reply = "There is no earlier answer in this chat to change.";
-        else Object.assign(out, prev.out, { intent: "rephrase", reply: prev.out.reply.split(/(?<=[.!?])\s+/).slice(0, 2).join(" "), actions: prev.out.actions.map(({ done, ...a }) => a) });
+        else Object.assign(out, prev.out, { intent: "rephrase", reply: prev.out.reply.split(/(?<=[.!?])\s+/).slice(0, 2).join(" "), actions: prev.out.actions.filter((a) => a.kind !== "edit").map(({ done, ...a }) => a) });
+      } else if (pick.intent === "change") {
+        // A proposal only: before and after, and the exact route call. Nothing changes until the worker presses Apply.
+        const w = pick.what, box = b.box && typeof b.box === "object" ? { label: String(b.box.label ?? "this box").slice(0, 120), text: String(b.box.text ?? "").slice(0, 3000), kind: String(b.box.kind ?? "") } : null;
+        const edit = (label, before, after, extra = {}) => out.actions.push({ kind: "edit", label, before, after, residentId: t?.id ?? "", ...extra });
+        const note = b.noteId && full?.notes.find((n) => n.id === b.noteId) || (pick.date ? full?.notes.filter((n) => n.date === pick.date).at(-1) : null);
+        const files = full ? [...full.proofs, ...full.files].map((f) => withEvents(f, state(t.id).fileEvents)) : [], file = pick.file && files.find((f) => norm(f.name).includes(norm(pick.file)));
+        if (NO_CHANGE[w]) {
+          out.reply = NO_CHANGE[w];
+          if (w === "sign" && t && state(t.id).draft) out.actions = [{ kind: "link", label: "Open Check and sign", href: `#/check/${t.id}` }];
+        } else if (w === "box") {
+          // The box the worker is typing in. Filled with their own words, or tidied by Elaborate (no new facts, quotes exact).
+          if (!box) out.reply = "Tap in the box you want me to work on first, then ask again.";
+          else if (!box.text.trim() && !pick.text) out.reply = `"${box.label}" is empty. Tell me what to put in it, in your words.`;
+          else if (!box.text.trim()) { out.reply = `I can put your words into "${box.label}".`; edit(`Fill "${box.label}"`, "", pick.text, { box: true }); }
+          else {
+            const e = await routes["POST /api/elaborate"](t, { text: box.text, kind: box.kind, label: box.label });
+            if (!e.ok) out.reply = `I couldn't tidy this safely: ${e.reason || "nothing came back"}${e.questions?.length ? ` ${e.questions.join(" ")}` : ""}`;
+            else { out.reply = `Here is "${box.label}" in full sentences, using only what you typed.${e.questions?.length ? ` To make it better: ${e.questions.join(" ")}` : ""}`; edit(`Rewrite "${box.label}"`, e.before, e.after, { box: true }); }
+          }
+        } else if (!t) need();
+        else if (w === "note" && !b.noteId) {
+          if (!state(t.id).draft) out.reply = `${first} has no unsigned note to change. Signed notes are never changed: I can draft a late entry instead. Open the session and ask me.`;
+          else {
+            const e = await routes["POST /api/edit"](t, { instruction: message }, url, who);
+            for (const c of e.changes.filter((c) => c.ok)) edit(`Change "${c.section}" in the draft note`, c.before, c.after, { route: "POST /api/edit/apply", body: { id: t.id, accepted: [{ section: c.section, before: c.before, after: c.after }], instruction: message } });
+            const blocked = e.changes.filter((c) => !c.ok);
+            out.reply = `${out.actions.length ? `${out.actions.length} ${out.actions.length === 1 ? "change" : "changes"} to check.` : "No safe change to suggest."}${blocked.length ? ` ${blocked.length} blocked by the checks: ${blocked.map((c) => c.reason).join("; ")}.` : ""}${e.cannotDo ? ` ${e.cannotDo}` : ""}`;
+          }
+        } else if (w === "late-entry" || w === "note") {
+          // A signed note never changes: the correction is a LATE ENTRY with today's date, your name and the reason.
+          const n = note ?? full.notes.at(-1);
+          if (!n) out.reply = `There is no signed note on ${first}'s file to add to.`;
+          else {
+            out.reply = `Signed notes never change. Here is a late entry for the session on ${shortDate(n.date)}, dated today in your name. Check the words and the reason, then Apply.`;
+            edit(`Late entry on the ${shortDate(n.date)} note`, n.text.slice(0, 300), pick.text, { route: "POST /api/late-entry", body: { id: t.id, noteId: n.id, text: pick.text, reason: pick.reason, author: who.name }, fields: ["text", "reason"] });
+          }
+        } else if (w === "file-folder" || w === "file-link") {
+          const folder = FOLDERS.find((k) => norm(k) === norm(pick.folder) || norm(folderName(k, t.formSet)).includes(norm(pick.folder)) || (pick.folder && norm(pick.folder).includes(norm(folderName(k, t.formSet)))));
+          const n = note ?? (w === "file-link" ? full.notes.at(-1) : null);
+          if (!file) out.reply = `I can't find a file called "${pick.file}" on ${first}'s file.`;
+          else if (w === "file-folder" && !folder) out.reply = `Which folder? For example: ${FOLDERS.map((k) => folderName(k, t.formSet)).join(", ")}.`;
+          else if (w === "file-link" && !n) out.reply = "Which session? Say its date.";
+          else {
+            out.reply = w === "file-folder" ? `I can move ${file.name}. The file itself is not changed or copied.` : `I can link ${file.name} to the session on ${shortDate(n.date)} as its proof.`;
+            const from = full.notes.find((x) => x.id === file.noteId);
+            edit(`${w === "file-folder" ? "Move" : "Link"} ${file.name}`, w === "file-folder" ? `In ${folderName(file.folder, t.formSet)}` : from ? `Linked to ${shortDate(from.date)}` : "Not linked to a session",
+              w === "file-folder" ? `In ${folderName(folder, t.formSet)}` : `Proof for ${shortDate(n.date)}`, { route: "POST /api/files", body: { id: t.id, keys: [file.key], by: who.name, ...(w === "file-folder" ? { folder } : { noteId: n.id }) } });
+          }
+        } else if (w === "task-add") {
+          const due = /^\d{4}-\d{2}-\d{2}$/.test(pick.date) && pick.date >= today ? pick.date : "";
+          if (!pick.text) out.reply = "What should the task say?";
+          else { out.reply = `I can add this to ${first}'s actions.`; edit(`Add a task for ${first}`, "", `${pick.text}${due ? ` (due ${shortDate(due)})` : ""}`, { route: "POST /api/actions", body: { id: t.id, op: "add", text: pick.text, due, by: who.name } }); }
+        } else if (w === "task-done") {
+          const open = [...actionState(full).filter((a) => a.status === "open"), ...carried(full)], a = pick.text && open.find((x) => norm(x.text).includes(norm(pick.text)));
+          if (!a) out.reply = `I can't find an open task like "${pick.text}" on ${first}'s file.`;
+          else {
+            out.reply = `I can mark "${a.text}" as done. Say what you did in the reason.`;
+            edit(`Mark a task done`, `${a.text} (open)`, `${a.text} (done)`, { route: "POST /api/actions", body: { id: t.id, op: "done", reason: pick.reason, by: who.name, ...(a.id ? { actionId: a.id } : { text: a.text, ref: a.ref }) }, fields: ["reason"] });
+          }
+        }
       } else if (pick.intent === "ask" && t) {
         const a = await routes["POST /api/ask"](t, { question: message, history }, url, who);
         out.reply = a.answer;
@@ -305,11 +378,36 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
       if (!c) bad("That chat is not yours.");
       if (b.op === "rename") { const title = String(b.title ?? "").trim().slice(0, 80); if (!title) bad("Give the chat a name."); c.title = title; }
       else if (b.op === "delete") Object.assign(c, { deleted: true, deletedAt: new Date().toISOString() });
-      else if (b.op === "acted") { const a = c.turns[Number(b.turn)]?.out?.actions?.[Number(b.action)]; if (!a) bad("That button is not in this chat."); a.done = String(b.done ?? "Done").slice(0, 120); }
+      else if (b.op === "acted") { const a = c.turns[Number(b.turn)]?.out?.actions?.[Number(b.action)]; if (!a || a.kind === "edit") bad("That button is not in this chat."); a.done = String(b.done ?? "Done").slice(0, 120); }
       else bad("Unknown chat change.");
       save();
       if (b.op !== "acted") log(who, "assistant", `${b.op === "delete" ? "Deleted" : "Renamed"} chat: ${c.title}`, b.op, c.residentId);
       return { ok: true };
+    },
+    // Apply or Not now on a proposed change. The proposal is read from the saved chat, never from the browser, and run
+    // through the same route and checks as doing it by hand. Only the words the worker may edit (fields) come from the card.
+    "POST /api/assistant/apply": async (_, b, _url, who) => {
+      const c = chatFor(who, b.chatId), a = c?.turns[Number(b.turn)]?.out?.actions?.[Number(b.action)];
+      if (!a || a.kind !== "edit") bad("That change is not in this chat.");
+      if (a.done) bad(`That change was already dealt with: ${a.done}.`);
+      if (b.decision === "no") {
+        a.done = "Not applied";
+        log(who, "assistant", `Not applied: ${a.label}`, "rejected", a.residentId);
+        return { ok: true, done: a.done };
+      }
+      const body = { ...a.body };
+      for (const k of a.fields ?? []) if (b.fields?.[k] !== undefined) body[k] = String(b.fields[k]).trim().slice(0, 2000);
+      if (a.route) {
+        if (!EDIT_ROUTES[a.route]?.(body)) bad("I can't make that change.");
+        a.done = "Applying"; // a double tap can't apply it twice
+        try { await callRoute(who, a.route, body); } catch (e) { delete a.done; throw e; }
+      }
+      const after = a.fields?.includes("text") ? body.text : a.after, at = new Date().toISOString();
+      a.done = `Applied by ${who.name}`;
+      // History: on the resident's record and in the AI activity log, with the before and after.
+      if (a.residentId) (state(a.residentId).assistantEdits ??= []).push({ at, by: who.name, what: a.label, before: a.before, after, ...(a.fields?.includes("reason") && { reason: body.reason }) });
+      log(who, "assistant", `Suggested by the assistant, applied by ${who.name}: ${a.label}`, `Before: ${String(a.before).slice(0, 200) || "(empty)"} | After: ${String(after).slice(0, 200)}`, a.residentId);
+      return { ok: true, done: a.done, after, box: !!a.box };
     },
     "POST /api/digest": async (_, b, _url, who) => {
       // The agent's digest is worked out from their tenants' whole files (so proof counts are right), then cut to figures.

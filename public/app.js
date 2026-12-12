@@ -26,7 +26,7 @@ import { plannerSlots, wirePlanner } from "/plannerview.js";
 import { governancePage, rslRequestsCard } from "/rslview.js";
 import { askResident } from "/search.js";
 import { groupsFor, placeFor, groupHref, SECTION_LABEL, nextLine, mainAction } from "/profiletabs.js";
-import { assistantChat } from "/assistant.js";
+import { assistantChat, floatingAssistant } from "/assistant.js";
 import { digestPage, aiLogPage, accessLogPage } from "/digest.js";
 import { weeklyPage } from "/weekly.js";
 import { reviewPage } from "/reviewview.js";
@@ -471,7 +471,9 @@ const PANELS = {
   plan: planPanel,
   sessions: sessionsPanel,
   actions: () => `<div id="todo" class="stack"></div>`,
-  assistant: (r) => `${canAssist() && !r.agentView ? `<div id="asst"></div>` : empty("The assistant is for staff who can read the notes.")}<div id="ask-slot"></div>`,
+  assistant: (r) => `${canAssist() && !r.agentView ? `<div id="asst"></div>` : empty("The assistant is for staff who can read the notes.")}<div id="ask-slot"></div>
+    ${r.assistantEdits?.length ? `<details class="card"><summary><b>Changes made with the assistant</b> <span class="count">${r.assistantEdits.length}</span></summary><div class="muted">Each one was suggested by the assistant and applied by the person named.</div>
+      ${[...r.assistantEdits].reverse().map((e) => `<div class="line"><div><b>${esc(e.what)}</b> <span class="muted">· applied by ${esc(e.by)} · ${esc(nice(e.at.slice(0, 10)))}</span></div><div class="muted">Before: ${esc(e.before || "(empty)")}</div><div>After: ${esc(e.after)}</div>${e.reason ? `<div class="muted">Reason: ${esc(e.reason)}</div>` : ""}</div>`).join("")}</details>` : ""}`,
   requests: (r) => requestsTab(r, user()),
   notes: (r) => (r.notes.length ? [...r.notes].reverse().map((n) => `<div class="card"><div class="row between"><div><b>${esc(nice(n.date))}</b> · ${esc(n.worker)}</div>
     <div class="row">${n.aiAssisted ? `<span class="pill soft">AI-assisted, signed</span>` : ""}${n.created && n.created !== n.date ? `<span class="pill AMBER">Written ${esc(nice(n.created))}</span>` : ""}${rag(n.rag, n.score != null ? ` ${n.score}/20` : "")}</div></div>
@@ -1192,12 +1194,12 @@ async function session(id, step = "") {
     if (body.followUps.some((f) => f.status === "dropped" && !f.reason.trim())) return alertInline("On Get ready, give the reason for each action you drop.");
     fullNote();
   };
-  // Elaborate into full note: every answer here plus the facts on file, 200-350 words, checked like any note. Short of facts? Questions, never padding.
+  // Elaborate into full note: every answer here plus the facts on file, aiming for 300-350 words, checked like any note. Short of facts? Questions, never padding.
   const fullNote = async () => {
     const answered = [...app.querySelectorAll("[data-gap]")].map((x) => ({ q: x.dataset.gap, a: x.value.trim() })).filter((g) => g.a);
     saved.gapAnswers = [...(saved.gapAnswers ?? []).filter((g) => !answered.some((x) => x.q === g.q)), ...answered];
     saved.store();
-    const body = gather(), out = $("#full"), { minWordsDetails: min, maxWordsDetails: max } = SESSION_RULES;
+    const body = gather(), out = $("#full"), { minWordsDetails: min, aimWordsDetails: aim, maxWordsDetails: max } = SESSION_RULES;
     sessionStorage.setItem("draftWorker", body.worker);
     out.hidden = false; out.innerHTML = `<div class="muted">Writing your full note from your answers and the file…</div>`; $("#go").disabled = true;
     out.scrollIntoView({ block: "start" });
@@ -1205,7 +1207,7 @@ async function session(id, step = "") {
       const d = await api("/api/write", body), n = wordCount(d.note.rmsDetails), mine = body.summary; // what is in the box now; the first short version is kept in typed
       out.innerHTML = `<div class="label">Full note</div>
         <div><span class="label">What you did</span> <span class="muted">${ownWords(body)} of your own words</span><div class="muted">${esc(mine)}</div></div>
-        <div><span class="label">Elaborated</span> <span class="pill ${n < min || n > max ? "AMBER" : "GREEN"}">${n} words</span> <span class="muted">aim ${min} to ${max}</span>${d.audit?.rag ? ` <span class="pill ${esc(d.audit.rag)}">Note check: ${esc(d.audit.rag)}</span>` : ""}<div class="full-text">${esc(d.note.rmsDetails)}</div></div>
+        <div><span class="label">Elaborated</span> <span class="pill ${n < aim || n > max ? "AMBER" : "GREEN"}">${n} words</span> <span class="muted">aim ${aim} to ${max} (${min} needed to sign)</span>${d.audit?.rag ? ` <span class="pill ${esc(d.audit.rag)}">Note check: ${esc(d.audit.rag)}</span>` : ""}<div class="full-text">${esc(d.note.rmsDetails)}</div></div>
         ${d.gaps?.length ? `<div class="alert">Under ${min} words: there were not enough facts, so nothing was made up to fill it. Answer what you can, then elaborate again.</div>
           ${d.gaps.map((q, k) => `<label for="gap${k}">${esc(q)}</label><textarea id="gap${k}" data-gap="${esc(q)}" rows="2" class="big"></textarea>`).join("")}` : ""}
         <div class="row"><a class="btn" href="#/check/${id}" id="use-full">Use this</a><button type="button" class="btn ghost" id="keep-mine">Keep mine</button></div>`;
@@ -1614,7 +1616,7 @@ async function route() {
     renderShell(residents, AREA[page] ?? "dashboard", resident ? id : page === "visit" || page === "evidence" ? id : "", isoToday());
     document.body.classList.toggle("in-flow", AREA[page] === "flow");
     if (page === "add") await (new URLSearchParams(query).has("manual") ? addResident(query) : intakePage(app, { api, esc, icon, toast, user, loadProps, occ, residents, query, today: isoToday() }));
-    else if (page === "guided") await guidedPage(app, { api, esc, icon, toast, user, loadProps, occ, residents, query, today: isoToday() }, id);
+    else if (page === "guided") await guidedPage(app, { api, esc, icon, toast, user, loadProps, occ, residents, query, today: isoToday(), elBtn, wireElaborate }, id);
     else if (page === "property") await propertyPage(id, tab);
     else if (page === "today") await todayPage();
     else if (page === "settings") await settingsPage();
@@ -1669,7 +1671,8 @@ matchMedia("(min-width: 1280px)").addEventListener("change", (e) => {
 // Start: no session shows the sign-in page; a temporary password must be changed first.
 const meRes = await fetch("/api/me"), signedIn = meRes.ok && (await meRes.json());
 // Signing in does not reload the page: the app starts underneath the welcome animation.
-const start = (me) => { document.body.classList.remove("signed-out"); setUser(me); route(); startChatFeed(toast); };
+let fab;
+const start = (me) => { document.body.classList.remove("signed-out"); setUser(me); route(); startChatFeed(toast); (fab ??= floatingAssistant({ canUse: canAssist, findResident: (id) => find(id) })).sync(); };
 if (!signedIn) loginPage(app, start);
 else if (signedIn.mustChange) firstRun(app, signedIn, start, true);
 else start(signedIn);

@@ -22,24 +22,36 @@ function say(text) {
   speechSynthesis.speak(u);
 }
 
+// A proposed change: before and after, and Apply / Not now. Nothing is saved until Apply. A late entry's words and
+// reason, and a task's reason, can be edited first; everything else comes from the saved proposal on the server.
+const FIELD = { text: "The words to add", reason: "Reason (needed)" };
+const editCard = (a, i, j) => `<div class="asst-edit"><div class="label">${esc(a.label)}</div>
+  <div class="asst-ba"><div><span class="muted">${a.route === "POST /api/late-entry" ? "Signed note (stays as it is)" : "Before"}</span><div class="${a.route === "POST /api/late-entry" ? "asst-kept" : "asst-before"}">${a.before ? esc(a.before) : '<span class="muted">(empty)</span>'}</div></div>
+  <div><span class="muted">After</span>${a.fields?.includes("text") && !a.done ? "" : `<div class="asst-after">${esc(a.after)}</div>`}
+  ${a.done ? "" : (a.fields ?? []).map((k) => `<label class="asst-field">${FIELD[k] ?? k}<textarea rows="${k === "text" ? 3 : 2}" data-field="${k}">${esc(k === "text" ? a.after : a.body?.[k] ?? "")}</textarea></label>`).join("")}</div></div>
+  ${a.route === "POST /api/late-entry" ? '<div class="muted">Added as a LATE ENTRY dated today in your name. The signed note stays as it is.</div>' : ""}
+  ${a.done ? `<span class="pill soft">${esc(a.done)}</span>` : `<div class="asst-acts"><button type="button" class="btn sm" data-apply="${i}:${j}">Apply</button><button type="button" class="btn ghost sm" data-notnow="${i}:${j}">Not now</button></div>`}</div>`;
+
 const bubble = (m, i) => m.from === "me" ? `<div class="asst-msg you"><div class="asst-bubble">${esc(m.text)}</div></div>`
   : `<div class="asst-msg ai"><span class="asst-av" aria-hidden="true">AI</span><div class="asst-bubble">
     ${m.error ? `<div class="alert" role="alert">${esc(m.error)}</div>` : `<div>${esc(m.reply)}</div>
     ${m.links?.length ? `<details class="asst-src"${m.links.length <= 4 ? " open" : ""}><summary>Sources and records (${m.links.length})</summary>${m.links.map((l) => `<a class="hit-row" href="${esc(l.href)}" data-hl="${esc(l.hl)}"><b>${esc(l.title)}</b>${l.text ? `<span class="muted">${esc(l.text)}</span>` : ""}</a>`).join("")}</details>` : ""}
-    ${m.actions?.length ? `<div class="asst-acts">${m.actions.map((a, j) => a.done ? `<span class="pill soft">${esc(a.done)}</span>` : `<button type="button" class="btn sm${j ? " ghost" : ""}" data-act="${i}:${j}">${esc(a.label)}</button>`).join("")}${m.actions.some((a) => a.kind === "todo" && !a.done) ? `<button type="button" class="btn ghost sm" data-no="${i}">No thanks</button>` : ""}</div>` : ""}
+    ${(m.actions ?? []).map((a, j) => (a.kind === "edit" ? editCard(a, i, j) : "")).join("")}
+    ${m.actions?.some((a) => a.kind !== "edit") ? `<div class="asst-acts">${m.actions.map((a, j) => a.kind === "edit" ? "" : a.done ? `<span class="pill soft">${esc(a.done)}</span>` : `<button type="button" class="btn sm${j ? " ghost" : ""}" data-act="${i}:${j}">${esc(a.label)}</button>`).join("")}${m.actions.some((a) => a.kind === "todo" && !a.done) ? `<button type="button" class="btn ghost sm" data-no="${i}">No thanks</button>` : ""}</div>` : ""}
     <div class="ai-check" role="note"><b>Check this.</b> ${esc(m.check)}</div>`}</div></div>`;
 
 const when = (iso) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", ...(new Date(iso).getFullYear() !== new Date().getFullYear() && { year: "numeric" }) });
 
 // el: an empty element. resident: the open file (or none for the dashboard). prompts: suggested questions.
-export function assistantChat(el, { resident = null, prompts = [] } = {}) {
+// context(): what the page knows (the box being typed in, the note on screen). pageBox: that box, for an Apply.
+export function assistantChat(el, { resident = null, prompts = [], context = () => ({}), pageBox = null, onClose = null } = {}) {
   const place = resident?.id ?? "", key = `asst-chat:${place || "all"}`, first = resident?.name.split(" ")[0];
   let chatId = sessionStorage.getItem(key) || "", title = "", msgs = [], list = [], rec = null;
   el.innerHTML = `<section class="card asst" aria-label="Assistant">
     <div class="row between asst-head"><div><h2>${resident ? `${esc(first)}'s assistant` : "Assistant"}</h2>
       <div class="muted">${resident ? `Reads ${esc(first)}'s whole file as it is now: risks, plan, sessions, actions and proofs.` : "Ask about anyone you can see, like searching a drive. Answers link to the record."}</div></div>
       <div class="row asst-tools"><button type="button" class="btn ghost sm asst-hist" aria-expanded="false">History</button><button type="button" class="btn ghost sm asst-new">New chat</button>
-      ${canSpeak ? `<button type="button" class="icon-btn asst-spk" aria-pressed="${speakPref() === "on"}" title="Read answers out loud" aria-label="Read answers out loud">${SPK}</button>` : ""}</div></div>
+      ${canSpeak ? `<button type="button" class="icon-btn asst-spk" aria-pressed="${speakPref() === "on"}" title="Read answers out loud" aria-label="Read answers out loud">${SPK}</button>` : ""}${onClose ? '<button type="button" class="icon-btn asst-close" aria-label="Close the assistant">✕</button>' : ""}</div></div>
     <div class="asst-body">
       <aside class="asst-side" aria-label="Your chats"><label class="sr" for="${key}-s">Search your chats</label><input id="${key}-s" type="search" placeholder="Search chats" autocomplete="off"><div class="asst-list"></div></aside>
       <div class="asst-main">
@@ -94,7 +106,7 @@ export function assistantChat(el, { resident = null, prompts = [] } = {}) {
     msgs.push({ from: "me", text });
     draw(true);
     try {
-      const a = await post("/api/assistant", { message: text, ...(resident && { id: resident.id }), ...(chatId && { chatId }) });
+      const a = await post("/api/assistant", { ...context(), message: text, ...(resident && { id: resident.id }), ...(chatId && { chatId }) });
       if (a.chatId !== chatId) { setChat(a.chatId); title = a.title; }
       msgs.push({ from: "ai", ...a });
       loadList();
@@ -106,6 +118,7 @@ export function assistantChat(el, { resident = null, prompts = [] } = {}) {
   $(".asst-form").onsubmit = (e) => { e.preventDefault(); send(input.value); };
   el.querySelectorAll(".asst-chips button").forEach((b) => (b.onclick = () => send(b.textContent)));
   $(".asst-new").onclick = () => { openChat(""); input.focus(); };
+  if (onClose) $(".asst-close").onclick = onClose;
   $(".asst-hist").onclick = (e) => { const on = box.classList.toggle("show-side"); e.currentTarget.setAttribute("aria-expanded", on); if (on) search.focus(); };
   search.oninput = drawList;
   $(".asst-list").onclick = (e) => { const b = e.target.closest("[data-chat]"); if (b) openChat(b.dataset.chat); };
@@ -139,7 +152,23 @@ export function assistantChat(el, { resident = null, prompts = [] } = {}) {
     rec.start();
   };
   log.addEventListener("click", async (e) => {
-    const a = e.target.closest("a.hit-row"), act = e.target.closest("[data-act]"), no = e.target.closest("[data-no]");
+    const a = e.target.closest("a.hit-row"), act = e.target.closest("[data-act]"), no = e.target.closest("[data-no]"), ap = e.target.closest("[data-apply],[data-notnow]");
+    if (ap) {
+      const [i, j] = (ap.dataset.apply ?? ap.dataset.notnow).split(":").map(Number), m = msgs[i], x = m.actions[j], card = ap.closest(".asst-edit");
+      const fields = Object.fromEntries([...card.querySelectorAll("[data-field]")].map((f) => [f.dataset.field, f.value]));
+      const yes = "apply" in ap.dataset, warn = (t) => { card.querySelector(".alert")?.remove(); card.insertAdjacentHTML("beforeend", `<div class="alert" role="alert">${esc(t)}</div>`); };
+      // A box change is checked on the page first: the box must still be there, holding what it held when asked.
+      const problem = yes && x.box && (pageBox?.check(x.before) ?? "Open the page with that box, tap in it, and ask again.");
+      if (problem) return warn(problem);
+      ap.disabled = true;
+      try {
+        const res = await post("/api/assistant/apply", { chatId, turn: m.turn, action: j, decision: yes ? "yes" : "no", fields });
+        if (yes && res.box) pageBox.set(res.after);
+        x.done = res.done;
+        draw();
+      } catch (err) { ap.disabled = false; warn(err.message); }
+      return;
+    }
     if (a) { e.preventDefault(); jump(a.getAttribute("href"), a.dataset.hl); }
     const outcome = (what, result) => post("/api/ai/outcome", { action: "assistant", outcome: result, what, residentId: resident?.id ?? "" }).catch(() => {});
     // A pressed button is remembered in the saved chat, so it shows as done when the chat is reopened.
@@ -166,3 +195,63 @@ export function assistantChat(el, { resident = null, prompts = [] } = {}) {
 
 const MIC = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>`;
 const SPK = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/></svg>`;
+
+// ---------- On every page: a floating button that opens the assistant for this page ----------
+// A side panel on a laptop, a full-screen sheet on a phone. On a resident's pages (file, Get ready, session, Check and
+// sign, a note) it is that resident's assistant and knows the note on screen and the box last typed in; elsewhere it is
+// the overview one. Same saved chats as the Assistant tab and the dashboard.
+const BOX_LABEL = (x) => (x.id && document.querySelector(`label[for="${CSS.escape(x.id)}"]`)?.textContent.trim()) || x.getAttribute("aria-label") || x.placeholder || "this box";
+export function floatingAssistant({ canUse, findResident }) {
+  const fab = Object.assign(document.createElement("button"), { type: "button", className: "asst-fab", innerHTML: `${SPARK}<span class="sr">Open the assistant</span>` });
+  const panel = Object.assign(document.createElement("div"), { className: "asst-panel", hidden: true });
+  panel.setAttribute("role", "dialog");
+  panel.setAttribute("aria-label", "Assistant");
+  fab.setAttribute("aria-expanded", "false");
+  document.body.append(fab, panel);
+  let box = null, shownFor = null;
+  // The last box typed in on the page (not in the assistant, not read-only): what "tidy this box" means.
+  document.addEventListener("focusin", (e) => {
+    const x = e.target;
+    if (x.closest(".asst") || x.readOnly || x.disabled) return;
+    if (x.tagName === "TEXTAREA" || (x.tagName === "INPUT" && x.type === "text" && !/score|rating/i.test(`${x.name} ${x.id}`))) box = x;
+  });
+  const where = () => {
+    const m = location.hash.match(/^#\/([\w-]+)\/([\w-]+)(?:\/([\w-]+))?/), r = m && findResident(m[2]);
+    return { r, page: m?.[1] ?? location.hash.slice(2), noteId: r && m[1] === "visit" ? m[3] : "" };
+  };
+  const pageBox = {
+    check: (before) => (!box?.isConnected ? "That box is no longer on screen. Open it, tap in it and ask again." : box.value.trim() !== String(before).trim() ? "The box has changed since you asked. Ask again." : ""),
+    set: (text) => { box.value = text; box.dispatchEvent(new Event("input", { bubbles: true })); box.dispatchEvent(new Event("change", { bubbles: true })); },
+  };
+  const close = () => { panel.hidden = true; fab.setAttribute("aria-expanded", "false"); document.body.classList.remove("asst-open"); fab.focus(); };
+  const open = () => {
+    const inline = document.querySelector("#app #asst .asst"); // the page already has the full chat (dashboard, Today, Assistant tab)
+    if (inline) { inline.scrollIntoView({ behavior: "smooth", block: "start" }); return inline.querySelector(".asst-form input").focus(); }
+    const { r, page, noteId } = where(), key = `${r?.id ?? ""}`;
+    if (shownFor !== key) {
+      shownFor = key;
+      const writing = ["session", "prep", "check", "record", "guided", "risk"].includes(page);
+      assistantChat(panel, {
+        resident: r, onClose: close, pageBox,
+        prompts: r ? (writing ? ["Tidy this box", page === "check" ? "Fix the note" : "What's overdue?", "How did the last session go?"] : ["How did the last session go?", "What's overdue?", "Prepare today's session"]) : ["Who hasn't been seen this week?", "Which risks of 5+ have no plan?", "Find notes about rent arrears"],
+        context: () => { const w = where(); return { ...(w.noteId && { noteId: w.noteId }), ...(box?.isConnected && { box: { label: BOX_LABEL(box), text: box.value, kind: document.querySelector(`[data-el="${box.id}"]`)?.dataset.kind ?? "" } }) }; },
+      });
+    }
+    panel.hidden = false;
+    fab.setAttribute("aria-expanded", "true");
+    document.body.classList.add("asst-open");
+    panel.querySelector(".asst-form input").focus();
+  };
+  fab.onclick = () => (panel.hidden ? open() : close());
+  document.addEventListener("click", (e) => { if (e.target.closest(".asst-btn") && !fab.hidden) fab.click(); }); // side-menu icon does the same
+  panel.addEventListener("keydown", (e) => e.key === "Escape" && close());
+  const sync = () => {
+    fab.hidden = !canUse() || document.body.classList.contains("signed-out");
+    if (!panel.hidden && shownFor !== `${where().r?.id ?? ""}`) { panel.hidden = true; open(); } // moved to another resident: their assistant
+    if (fab.hidden) close();
+  };
+  addEventListener("hashchange", () => { box = null; sync(); });
+  sync();
+  return { sync };
+}
+const SPARK = `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>`;

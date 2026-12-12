@@ -141,3 +141,75 @@ test("the context sent with a follow-on is capped", () => {
   assert.ok(h.includes("question 49") && !h.includes("question 43"));
   assert.deepEqual(idsIn({ residentId: "kit", out: { links: [{ href: "#/visit/alex/a1" }, { href: "#/residents/kit" }], actions: [{ href: "#/prep/robin" }] } }), ["kit", "alex", "robin"]);
 });
+
+// ---------- Edits: proposed by the assistant, applied only by the worker ----------
+const alex = async (who = "jo.bloggs") => (await call(who, "/api/residents")).json.find((r) => r.id === "alex");
+const apply = (who, a, extra = {}) => call(who, "/api/assistant/apply", { chatId: a.chatId, turn: a.turn, action: a.actions.findIndex((x) => x.kind === "edit"), ...extra });
+
+test("nothing changes until Apply; Apply goes in the record's history and the AI log; it can't be applied twice; Not now changes nothing", async () => {
+  const a = (await say("jo.bloggs", "Add a task: ring the council about the bins by 2099-01-01", "alex")).json;
+  const p = a.actions.find((x) => x.kind === "edit");
+  assert.equal(p.after, "ring the council about the bins (due Thu 1 Jan)");
+  assert.ok(!(await alex()).actions?.some((x) => /council about the bins/.test(x.text)));
+  assert.equal((await apply("jo.bloggs", a)).status, 200);
+  const r = await alex();
+  assert.ok(r.actions.some((x) => x.text === "ring the council about the bins" && x.due === "2099-01-01" && x.by === "Jo Bloggs"));
+  assert.deepEqual(r.assistantEdits.map((e) => [e.by, e.what]), [["Jo Bloggs", "Add a task for Alex"]]);
+  assert.match((await apply("jo.bloggs", a)).text, /already dealt with/);
+  const log = (await call("alex.reid", "/api/ailog", {})).json;
+  assert.ok(log.some((e) => e.what === "Suggested by the assistant, applied by Jo Bloggs: Add a task for Alex" && /After: ring the council/.test(e.outcome)));
+  const b = (await say("jo.bloggs", "Move the weekly budget to the needs folder", "alex")).json;
+  assert.equal((await apply("jo.bloggs", b, { decision: "no" })).json.done, "Not applied");
+  assert.ok(!(await alex()).fileEvents?.length);
+});
+
+test("files and tasks go through the same routes: move a file, link it to a session, mark a next step done", async () => {
+  for (const q of ["Move the GP registration letter to the needs folder", "Link weekly budget to the 2026-11-26 session", "Mark check the budget done because we checked it together"]) {
+    const a = (await say("jo.bloggs", q, "alex")).json;
+    assert.ok(a.actions.some((x) => x.kind === "edit"), `${q}: ${a.reply}`);
+    assert.equal((await apply("jo.bloggs", a)).status, 200, q);
+  }
+  const r = await alex();
+  assert.equal(r.fileEvents.length, 2);
+  assert.ok(r.actionEvents.some((e) => e.status === "done" && e.reason === "we checked it together"));
+});
+
+test("a signed note is never changed: the assistant drafts a late entry, dated today in the worker's name", async () => {
+  const notes = (await alex()).notes, n = notes.at(-1);
+  const a = (await call("jo.bloggs", "/api/assistant", { message: "Fix the note", id: "alex", noteId: n.id })).json;
+  const p = a.actions.find((x) => x.kind === "edit");
+  assert.match(a.reply, /Signed notes never change/);
+  assert.equal(p.route, "POST /api/late-entry");
+  assert.equal((await apply("jo.bloggs", a, { fields: { text: "Rent was paid on Friday, not Thursday.", reason: "Wrong day written" } })).status, 200);
+  const after = (await alex()).notes.find((x) => x.id === n.id);
+  assert.equal(after.text, n.text);
+  assert.deepEqual(after.lateEntries.map((l) => [l.author, l.text, l.reason]), [["Jo Bloggs", "Rent was paid on Friday, not Thursday.", "Wrong day written"]]);
+});
+
+test("never: signing, a risk score, profile details; only allowed routes can be applied", async () => {
+  const before = (await alex()).risks;
+  for (const q of ["Change Alex's money score to 5", "Sign the note", "Update Alex's phone number"]) {
+    const a = (await say("jo.bloggs", q, "alex")).json;
+    assert.ok(!a.actions.some((x) => x.kind === "edit"), q);
+  }
+  assert.deepEqual((await alex()).risks, before);
+  const { EDIT_ROUTES } = await import("./airoutes.js");
+  assert.ok(!EDIT_ROUTES["POST /api/approve"] && !EDIT_ROUTES["POST /api/guided/sign"] && !EDIT_ROUTES["POST /api/actions"]({ op: "plan" }));
+});
+
+test("tidying a box: a proposal from the worker's own words, nothing saved by the server", async () => {
+  const a = (await call("jo.bloggs", "/api/assistant", { message: "Tidy this box", id: "alex", box: { label: "What you did", kind: "did", text: "went to job centre. alex said \"I want work\"" } })).json;
+  const p = a.actions.find((x) => x.kind === "edit");
+  assert.ok(p?.box, a.reply);
+  assert.ok(p.after.includes('"I want work"'));
+  assert.equal((await apply("jo.bloggs", a)).json.box, true);
+});
+
+test("the RSL and agent can't apply; a worker can't apply a change on a tenant they lost", async () => {
+  const a = (await say("jo.bloggs", "Add a task: call Kit's landlord")).json;
+  assert.equal((await apply("rhona.price", a)).status, 403);
+  assert.equal((await apply("lee.turner", a)).status, 403);
+  assert.equal((await call("alex.reid", "/api/assign", { id: "kit", worker: "Tom Hart" })).status, 200);
+  assert.equal((await apply("jo.bloggs", a)).status, 403);
+  assert.equal((await say("jo.bloggs", "Add a task: call the landlord", "kit")).status, 403);
+});

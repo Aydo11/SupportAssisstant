@@ -108,7 +108,10 @@ export const schemas = {
   }),
   ASK: z.object({ known: z.boolean(), answer: z.string(), sources: z.array(z.object({ noteId: z.string(), quote: z.string() })) }),
   // The assistant chat: only works out what is being asked. Code (or ASK, SEARCH, PREPARE) then answers from the file.
-  ASSIST: z.object({ intent: z.enum(["prepare", "last", "overdue", "changes", "unseen", "riskgaps", "caseload", "find", "todo", "open", "rephrase", "ask"]), resident: z.string(), worker: z.string(), task: z.string() }),
+  ASSIST: z.object({ intent: z.enum(["prepare", "last", "overdue", "changes", "unseen", "riskgaps", "caseload", "find", "todo", "open", "rephrase", "change", "ask"]), resident: z.string(), worker: z.string(), task: z.string(),
+    // For "change": what kind of edit, with the details in the worker's own words. Code turns it into a proposal the worker must Apply.
+    what: z.enum(["box", "note", "late-entry", "file-folder", "file-link", "file-rename", "task-add", "task-done", "task-date", "profile", "risk-score", "sign", "other"]),
+    file: z.string(), folder: z.string(), date: z.string(), text: z.string(), reason: z.string() }),
   DIGEST: z.object({ summary: z.string(), priorities: z.array(z.string()) }),
   // Guided risk assessment (public/riskq.js): extra phase 2 questions, then the draft forms. Code checks every line (checkDraft).
   RISKQ: z.object({ questions: z.array(z.object({ area: z.string(), text: z.string() })) }),
@@ -259,13 +262,13 @@ const flaggedOf = (ctx) => (ctx.match(/^FLAGGED: (.*)$/m)?.[1] ?? "").split(", "
 const mocks = {
   RISKQ: (ctx) => {
     const lines = answerLines(ctx);
-    return { questions: flaggedOf(ctx).flatMap(([id]) => lines.filter((x) => x.area === id && !x.words && x.key !== "rating" && !/^(No|Yes)$/.test(x.answer)).slice(0, 2)
+    return { questions: flaggedOf(ctx).flatMap(([id]) => lines.filter((x) => x.area === id && !x.words && x.key !== "rating" && !/^(No|Yes)$/.test(x.answer)).slice(0, 1)
       .map((x) => ({ area: id, text: `[Mock] You answered "${x.answer}" to "${x.question}" What has changed since then?` }))) };
   },
   RISKDRAFT: (ctx) => {
     const lines = answerLines(ctx), out = { risks: [], needs: [], goals: [] };
     for (const [id, name] of flaggedOf(ctx)) {
-      const mine = lines.filter((x) => x.area === id), first = mine.find((x) => !x.words && x.key !== "rating") ?? mine[0], words = mine.find((x) => x.words), helps = mine.find((x) => x.key === "helps");
+      const mine = lines.filter((x) => x.area === id), first = mine.find((x) => !x.words && x.key !== "rating") ?? mine[0], words = mine.find((x) => x.words), helps = mine.find((x) => x.key === "triggers") ?? mine.find((x) => x.key === "helps");
       if (!first) continue;
       out.risks.push({ area: id, why: `[Mock] ${first.question} ${first.answer}.`, from: [first.id], plan: helps ? `[Mock] Check in each week about ${name.toLowerCase()}. What helps: ${helps.answer}` : "", planFrom: helps ? [helps.id] : [] });
       out.needs.push({ area: id, text: `[Mock] Needs support with ${name.toLowerCase()}: ${first.answer.toLowerCase()}.`, from: [first.id] });
@@ -422,7 +425,8 @@ const mocks = {
     return { known: false, answer: "[Mock] I can't find this in the file, so I don't know. Check with the key worker.", sources: [] };
   },
   // Demo assistant: simple word rules, so voice and chat work with no API key.
-  ASSIST: (ctx) => {
+  ASSIST: (ctx) => ({ what: "other", file: "", folder: "", date: "", text: "", reason: "", ...mocks.ASSIST_RULES(ctx) }),
+  ASSIST_RULES: (ctx) => {
     const raw = ctx.match(/^QUESTION: (.*)$/m)?.[1] ?? "", q = raw.toLowerCase(), list = (k) => (ctx.match(new RegExp(`^${k}: (.*)$`, "m"))?.[1] ?? "").split("; ").filter(Boolean);
     const named = (names) => names.find((n) => q.includes(n.toLowerCase()) || new RegExp(`\\b${n.split(" ")[0].toLowerCase()}\\b`).test(q)) ?? "";
     const worker = /caseload|workload/.test(q) ? named(list("WORKERS")) : "", resident = worker ? "" : named(list("RESIDENTS"));
@@ -431,6 +435,21 @@ const mocks = {
     const prev = ctx.match(/^PREVIOUS INTENT: (\w+)$/m)?.[1];
     if (prev && /^(make (that|it)|say (that|it)|shorter|simpler|in short)/.test(q)) return { intent: "rephrase", resident: "", worker: "", task: "" };
     if (prev && /^(and |what about |how about )/.test(q) && !/prepare|overdue|caseload|seen|plan|find/.test(q)) return { intent: prev, resident, worker, task: "" };
+    // Edits: the assistant only proposes; code checks each one and the worker must press Apply.
+    const iso = raw.match(/\d{4}-\d{2}-\d{2}/)?.[0] ?? "", after = (re) => raw.match(re)?.[1]?.trim() ?? "";
+    const change = (what, x = {}) => ({ intent: "change", resident, worker: "", task: "", what, date: iso, ...x });
+    if (/\b(sign|approve)\b/.test(q)) return change("sign");
+    if (/\b(score|rating)\b/.test(q) && /\b(change|set|lower|raise|make|put|update|reduce|increase)\b/.test(q)) return change("risk-score");
+    if (/\b(phone|room|gp|doctor|birthday|date of birth|move-?in date|address|key dates?)\b/.test(q) && /\b(change|update|set|edit)\b/.test(q)) return change("profile");
+    if (/\brename\b/.test(q)) return change("file-rename");
+    if (/\b(change|move) the (due )?date\b/.test(q)) return change("task-date");
+    if (/late entry|correct(ion)? (to|on)|add to the .*(note|session)/.test(q)) return change("late-entry", { text: after(/:\s*(.+?)(?:\s+because\s+.*)?$/i), reason: after(/\bbecause\s+(.+)$/i) });
+    if (/^move\b/.test(q)) return change("file-folder", { file: after(/^move\s+(?:the\s+)?(.+?)\s+(?:to|into)\s+/i), folder: after(/\s(?:to|into)\s+(?:the\s+)?(.+?)(?:\s+folder)?$/i) });
+    if (/^link\b/.test(q)) return change("file-link", { file: after(/^link\s+(?:the\s+)?(.+?)\s+to\s+/i) });
+    if (/^mark\b.*\bdone\b/.test(q)) return change("task-done", { text: after(/^mark\s+(?:the\s+)?(.+?)\s+(?:task\s+)?(?:as\s+)?done/i), reason: after(/done[,:]?\s+(?:because|as)\s+(.+)$/i) });
+    if (/^(add|new) (a |an )?(task|action|next step)\b/.test(q)) return change("task-add", { text: after(/^(?:add|new) (?:a |an )?(?:task|action|next step)[:\s]+(?:to\s+)?(.+?)(?:\s+by\s+\d{4}-\d{2}-\d{2})?$/i) });
+    if (/this box|tidy|rewrite|full sentences|fill (in )?(this|the box)|put .+ in (this|the) box/.test(q)) return change("box", { text: after(/^put\s+["“]?(.+?)["”]?\s+in (?:this|the) box/i) });
+    if (/fix (the )?(note|draft|what needs fixing)|(change|make) the (draft|note)\b/.test(q)) return change("note");
     const intent = task ? "todo" : /prepare|get ready|prep\b/.test(q) ? "prepare" : /caseload|workload/.test(q) ? "caseload" : /hasn.?t been seen|not been seen|not seen|no contact/.test(q) ? "unseen"
       : /(5\+|5 or more|five).*(no|without) (a )?plan|no (risk )?plan/.test(q) ? "riskgaps" : /overdue|late|behind/.test(q) ? "overdue" : /changed|since (they )?moved? in|progress/.test(q) ? "changes"
       : /last session|last visit|how did .*go/.test(q) ? "last" : /^(open|show|go to)\b/.test(q) && resident ? "open" : /^find|notes? about|search|anything about/.test(q) || !resident ? "find" : "ask";

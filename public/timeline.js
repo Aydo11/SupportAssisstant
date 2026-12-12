@@ -7,8 +7,8 @@ import { classify, MISSED_MODES } from "./rmstypes.js";
 const DAY = 864e5;
 // When a note counts as on time. Same calendar day = on the day; within lateEntryHours = allowed but labelled "Written 1 day after";
 // after that only a LATE ENTRY. reminderAt: local time of the end-of-day reminder for unsigned sessions started today.
-// minWordsDid: the worker's own words in "What you did" before signing (Elaborate's words never count); min/maxWordsDetails: the full note (RMS Full Details).
-export const SESSION_RULES = { onTimeDays: 0, lateEntryHours: 48, reminderAt: "17:30", minWordsDid: 50, minWordsDetails: 200, maxWordsDetails: 350 };
+// minWordsDid: the worker's own words in "What you did" before signing (Elaborate's words never count); min/aim/maxWordsDetails: the full note (RMS Full Details): 200 to sign, aim for 300 to 350.
+export const SESSION_RULES = { onTimeDays: 0, lateEntryHours: 48, reminderAt: "17:30", minWordsDid: 50, minWordsDetails: 200, aimWordsDetails: 300, maxWordsDetails: 350 };
 export const TIMING = SESSION_RULES; // same object; the name the daily audit already uses
 // "Thu 26 Nov": how dates read in tables and alerts.
 export const shortDate = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).replace(",", "");
