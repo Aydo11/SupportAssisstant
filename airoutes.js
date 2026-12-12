@@ -6,7 +6,16 @@ import { itemsFor } from "./public/oversight.js";
 import { openItems, sinceContact, sessions, shortDate } from "./public/timeline.js";
 
 // Routes that do not need a resident id in the body.
-export const NO_RESIDENT = new Set(["/api/search", "/api/digest", "/api/ailog", "/api/ai/outcome", "/api/assistant"]);
+export const NO_RESIDENT = new Set(["/api/search", "/api/digest", "/api/ailog", "/api/ai/outcome", "/api/assistant", "/api/assistant/chats"]);
+// Follow-on questions: the last few turns of a saved chat go with the next question, capped so it can never grow without limit.
+export const CHAT_TURNS = 6, CHAT_CHARS = 3000;
+export function recentTurns(turns, max = CHAT_TURNS, chars = CHAT_CHARS) {
+  const lines = turns.slice(-max).map((t) => `Q: ${String(t.q).slice(0, 300)}\nA: ${String(t.out?.reply ?? "").slice(0, 400)}`);
+  while (lines.join("\n").length > chars) lines.shift();
+  return lines.join("\n");
+}
+// Resident ids a saved answer is about (the open file, and every link and button), so it can be hidden from someone who loses access.
+export const idsIn = (t) => [...new Set([t.residentId, ...[...(t.out?.links ?? []), ...(t.out?.actions ?? [])].map((x) => String(x.href ?? "").match(/^#\/(?:residents|visit|prep|session)\/([\w-]+)/)?.[1])].filter(Boolean))];
 const ACTIONS = ["flag", "edit", "search", "ask", "digest", "assistant"];
 const ALERT = ["Key worker", "Team manager", "Safeguarding lead"];
 const norm = (s) => String(s ?? "").toLowerCase().replace(/\s+/g, " ").trim();
@@ -21,6 +30,10 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
   // and forRole then turns every result into counts and initials, so no name or text reaches them.
   const data = (who) => residents.filter((r) => who.role === "rsl" || who.see(r))
     .map((r) => shapeFor(who, { ...r, notes: allNotes(r), proofs: allProofs(r), flags: flagsOf(r), assessments: state(r.id).assessments ?? [] }));
+  // A saved assistant chat: the owner's own, not deleted, and (for a resident's chat) only while they can still see that resident.
+  const ownerOf = (who) => who.account?.username ?? who.name; // the sign-in, not the display name, so two people with one name never share chats
+  const mayOpen = (who, c) => !c.residentId || residents.some((x) => x.id === c.residentId && who.see(x));
+  const chatFor = (who, id) => (store._asstChats ?? []).find((c) => c.id === id && c.owner === ownerOf(who) && !c.deleted && mayOpen(who, c));
   const mustOpen = (r, who) => { if (!who.see?.(r)) throw Object.assign(new Error("You don't have access to this tenant's file. It is not in your caseload."), { status: 403 }); };
 
   // The draft as named sections the worker sees, so the AI can only change what is on screen.
@@ -163,7 +176,8 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
       const notes = allNotes(r);
       const file = notes.map((n) => `[${n.id}] ${n.date}: ${n.text}${n.lateEntries.map((l) => ` LATE ENTRY ${l.date} (${l.author}): ${l.text}`).join("")}`).join("\n");
       const full = fullOf(r, who);
-      const ai = await ask("ASK", `${context(r)}\nRISK SCORES: ${full.risks.map((k) => `${k.name} ${k.score}/10${k.plan ? "" : " (no risk plan)"}`).join("; ") || "none"}\nLAST AUDIT: ${full.audit ? `${full.audit.rag} ${full.audit.total}/20 on ${full.audit.today}` : "none"}\nPROOFS: ${allProofs(r).map((p) => `${p.date} ${p.name}`).join("; ") || "none"}\n\nQUESTION: ${question}\nNOTES:\n${file}`);
+      const earlier = String(b.history ?? "").slice(0, CHAT_CHARS);
+      const ai = await ask("ASK", `${context(r)}\n${earlier ? `EARLIER IN THIS CHAT (for what "it" or "that" means; facts still only from the NOTES):\n${earlier}\n` : ""}RISK SCORES: ${full.risks.map((k) => `${k.name} ${k.score}/10${k.plan ? "" : " (no risk plan)"}`).join("; ") || "none"}\nLAST AUDIT: ${full.audit ? `${full.audit.rag} ${full.audit.total}/20 on ${full.audit.today}` : "none"}\nPROOFS: ${allProofs(r).map((p) => `${p.date} ${p.name}`).join("; ") || "none"}\n\nQUESTION: ${question}\nNOTES:\n${file}`);
       // A source counts only if its quote really is in that note.
       const sources = ai.sources.filter((s) => notes.some((n) => n.id === s.noteId && norm(`${n.text} ${n.lateEntries.map((l) => l.text).join(" ")}`).includes(norm(s.quote))));
       const known = ai.known && sources.length > 0;
@@ -176,12 +190,17 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
     "POST /api/assistant": async (r, b, url, who) => {
       const message = String(b.message ?? "").trim().slice(0, 500);
       if (!message) bad("Type or say a question.");
+      // The saved chat this question belongs to (only the asker's own, in the same place), or a new one.
+      const chat = b.chatId ? chatFor(who, b.chatId) : null;
+      if (b.chatId && (!chat || chat.residentId !== (r?.id ?? ""))) bad("That chat is not yours or is not about this resident. Start a new chat.");
+      const prev = chat?.turns.at(-1), history = chat ? recentTurns(chat.turns) : "";
       const mine = residents.filter((x) => who.see(x)), today = todayIso();
       const workers = [...new Set(mine.map((x) => x.worker).filter(Boolean))];
-      const pick = await ask("ASSIST", `QUESTION: ${message}\nTHIS RESIDENT: ${r?.name ?? "none"}\nRESIDENTS: ${mine.map((x) => x.name).join("; ")}\nWORKERS: ${workers.join("; ")}`);
+      const pick = await ask("ASSIST", `QUESTION: ${message}\nTHIS RESIDENT: ${r?.name ?? "none"}\nRESIDENTS: ${mine.map((x) => x.name).join("; ")}\nWORKERS: ${workers.join("; ")}${prev ? `\nPREVIOUS INTENT: ${prev.out.intent}\nEARLIER IN THIS CHAT:\n${history}` : ""}`);
       // Only names this person may see were offered, so a name outside their caseload is never found (and never confirmed).
       const byName = (n) => mine.find((x) => norm(x.name) === norm(n)) ?? mine.find((x) => norm(x.name).split(" ")[0] === norm(n).split(" ")[0]);
-      const t = (pick.resident && byName(pick.resident)) || r, full = t && fullOf(t, who), first = t?.name.split(" ")[0];
+      const before = prev?.residentId && mine.find((x) => x.id === prev.residentId); // a follow-on with no name is about whoever was talked about last
+      const t = (pick.resident && byName(pick.resident)) || r || (!pick.resident && before) || undefined, full = t && fullOf(t, who), first = t?.name.split(" ")[0];
       const link = (title, href, text = "", hl = "") => ({ title, href, text, hl });
       const out = { intent: pick.intent, reply: "", links: [], actions: [], check: "" };
       const need = () => { out.reply = pick.resident ? `I can't find ${pick.resident} in the residents you can see.` : "Which resident? Say their name, for example: \"Prepare today's session for Alex\"."; };
@@ -238,8 +257,12 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
       } else if (pick.intent === "open") {
         if (!t) need();
         else { out.reply = `Here is ${first}'s file.`; out.actions = [{ kind: "link", label: `Open ${first}'s file`, href: `#/residents/${t.id}` }]; }
+      } else if (pick.intent === "rephrase") {
+        // Shorter, from the last answer's own words only: no new facts, the same sources and buttons.
+        if (!prev) out.reply = "There is no earlier answer in this chat to change.";
+        else Object.assign(out, prev.out, { intent: "rephrase", reply: prev.out.reply.split(/(?<=[.!?])\s+/).slice(0, 2).join(" "), actions: prev.out.actions.map(({ done, ...a }) => a) });
       } else if (pick.intent === "ask" && t) {
-        const a = await routes["POST /api/ask"](t, { question: message }, url, who);
+        const a = await routes["POST /api/ask"](t, { question: message, history }, url, who);
         out.reply = a.answer;
         out.links = a.sources.map((x) => link(`Note ${full.notes.find((n) => n.id === x.noteId)?.date ?? x.noteId}`, `#/visit/${t.id}/${x.noteId}`, `"${x.quote}"`, x.quote));
         out.check = a.known ? "" : "The AI does not guess. Check the notes or ask the key worker.";
@@ -254,7 +277,39 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
       if (out.actions.length === 0 && t && !["open", "todo"].includes(pick.intent) && !r) out.actions.push({ kind: "link", label: `Open ${first}'s file`, href: `#/residents/${t.id}` });
       out.check ||= "AI can be wrong. Open the sources and check them before you act on it.";
       log(who, "assistant", `${t ? `${t.name}: ` : ""}${message}`, `${pick.intent}: ${out.links.length} sources, ${out.actions.length} offers`, t?.id ?? "");
-      return out;
+      // Saved for the asker only, like a Claude chat: title from the first question.
+      const at = new Date().toISOString(), c = chat ?? { id: `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, owner: ownerOf(who), residentId: r?.id ?? "", title: message.slice(0, 80), created: at, turns: [] };
+      if (!chat) (store._asstChats ??= []).push(c);
+      c.turns.push({ at, q: message, residentId: t?.id ?? "", out });
+      c.updated = at;
+      save();
+      return { ...out, chatId: c.id, title: c.title, turn: c.turns.length - 1 };
+    },
+    // Saved chats: the list only (no messages), so old chats never slow a page down. Own chats only; a resident's chats
+    // only while the asker can still see that resident.
+    "GET /api/assistant/chats": (_, __, url, who) => {
+      const place = url.searchParams.get("resident") ?? "";
+      return (store._asstChats ?? []).filter((c) => c.owner === ownerOf(who) && !c.deleted && c.residentId === place && mayOpen(who, c))
+        .map(({ id, title, created, updated, turns }) => ({ id, title, created, updated, count: turns.length })).sort((a, b) => b.updated.localeCompare(a.updated));
+    },
+    // One chat, every turn as it was. A turn about a resident this person can no longer see is hidden.
+    "GET /api/assistant/chat": (_, __, url, who) => {
+      const c = chatFor(who, url.searchParams.get("chat"));
+      if (!c) throw Object.assign(new Error("That chat is not yours, or you no longer have access to the resident it is about."), { status: 404 });
+      const gone = (t) => idsIn(t).some((id) => { const x = residents.find((y) => y.id === id); return !x || !who.see(x); });
+      return { id: c.id, title: c.title, residentId: c.residentId, created: c.created, turns: c.turns.map((t) => (gone(t) ? { at: t.at, hidden: true } : t)) };
+    },
+    // Rename, delete (hidden from the list, kept for the audit trail) and remember a pressed button.
+    "POST /api/assistant/chats": (_, b, _url, who) => {
+      const c = chatFor(who, b.chatId);
+      if (!c) bad("That chat is not yours.");
+      if (b.op === "rename") { const title = String(b.title ?? "").trim().slice(0, 80); if (!title) bad("Give the chat a name."); c.title = title; }
+      else if (b.op === "delete") Object.assign(c, { deleted: true, deletedAt: new Date().toISOString() });
+      else if (b.op === "acted") { const a = c.turns[Number(b.turn)]?.out?.actions?.[Number(b.action)]; if (!a) bad("That button is not in this chat."); a.done = String(b.done ?? "Done").slice(0, 120); }
+      else bad("Unknown chat change.");
+      save();
+      if (b.op !== "acted") log(who, "assistant", `${b.op === "delete" ? "Deleted" : "Renamed"} chat: ${c.title}`, b.op, c.residentId);
+      return { ok: true };
     },
     "POST /api/digest": async (_, b, _url, who) => {
       // The agent's digest is worked out from their tenants' whole files (so proof counts are right), then cut to figures.

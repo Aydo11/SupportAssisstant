@@ -5,6 +5,7 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { recentTurns, idsIn, CHAT_CHARS } from "./airoutes.js";
 
 const PORT = 35000 + Math.floor(Math.random() * 2000), dir = mkdtempSync(join(tmpdir(), "assistant-")), base = `http://localhost:${PORT}`;
 let server, jar = {};
@@ -51,7 +52,8 @@ test("a worker can't reach another worker's tenant through the assistant", async
   assert.equal((await say("jo.bloggs", "How did the last session go?", "sam")).status, 403);
   const asked = await say("jo.bloggs", "How is Sam Example getting on with money?");
   assert.equal(asked.status, 200);
-  assert.ok(!asked.text.includes("Sam Example") && !asked.text.includes("#/residents/sam"), asked.text);
+  const answer = JSON.stringify({ reply: asked.json.reply, links: asked.json.links, actions: asked.json.actions }); // the title is the worker's own words
+  assert.ok(!answer.includes("Sam Example") && !answer.includes("/sam"), answer);
   assert.ok(!(await say("jo.bloggs", "Prepare today's session for Sam")).text.includes("#/prep/sam"));
 });
 
@@ -71,4 +73,71 @@ test("dashboard questions for a manager; a to-do is only offered, never saved un
   assert.deepEqual((await call("jo.bloggs", "/api/mytodos")).json, []);
   const log = (await call("alex.reid", "/api/ailog", {})).json;
   assert.ok(log.some((e) => e.action === "assistant" && e.who === "Jo Bloggs" && /Prepare today's session/.test(e.what)));
+});
+
+// ---------- Saved chats ----------
+const chats = (who, resident = "") => call(who, `/api/assistant/chats${resident ? `?resident=${resident}` : ""}`).then((x) => x.json);
+const open = (who, chat) => call(who, `/api/assistant/chat?chat=${chat}`);
+
+test("every question is saved in the asker's chat; reopening gives every turn back; the list has no messages", async () => {
+  const a = (await say("jo.bloggs", "How did the last session go?", "kit")).json;
+  const b = (await call("jo.bloggs", "/api/assistant", { message: "What's overdue?", id: "kit", chatId: a.chatId })).json;
+  assert.equal(b.chatId, a.chatId);
+  assert.equal(a.title, "How did the last session go?");
+  const list = await chats("jo.bloggs", "kit");
+  assert.deepEqual(list.map((c) => [c.id, c.count]), [[a.chatId, 2]]);
+  assert.equal(list[0].turns, undefined);
+  assert.ok(!(await chats("jo.bloggs")).some((c) => c.id === a.chatId)); // the dashboard list is a different place
+  const c = (await open("jo.bloggs", a.chatId)).json;
+  assert.deepEqual(c.turns.map((t) => t.q), ["How did the last session go?", "What's overdue?"]);
+  assert.deepEqual(c.turns[1].out.links, b.links);
+});
+
+test("follow-ons: 'and what about Robin?' keeps the question; 'make that shorter' reworks the last answer; a pressed button stays pressed", async () => {
+  const a = (await say("jo.bloggs", "How did the last session go?", "alex")).json;
+  const next = (m, id = "alex") => call("jo.bloggs", "/api/assistant", { message: m, id, chatId: a.chatId }).then((x) => x.json);
+  const b = await next("And what about Robin?");
+  assert.equal(b.intent, "last");
+  assert.ok(b.links.every((l) => l.href.includes("/robin")));
+  const s = await next("Make that shorter");
+  assert.equal(s.intent, "rephrase");
+  assert.ok(s.reply.length <= b.reply.length);
+  const p = (await say("jo.bloggs", "Prepare today's session for Alex")).json;
+  assert.equal((await call("jo.bloggs", "/api/assistant/chats", { op: "acted", chatId: p.chatId, turn: 0, action: 0, done: "Opened" })).status, 200);
+  assert.equal((await open("jo.bloggs", p.chatId)).json.turns[0].out.actions[0].done, "Opened");
+});
+
+test("chats are the owner's only; rename and delete by the owner; deleted chats are hidden but kept", async () => {
+  const a = (await say("jo.bloggs", "who hasn't been seen this week")).json;
+  assert.equal((await open("sam.patel", a.chatId)).status, 404);
+  assert.equal((await open("alex.reid", a.chatId)).status, 404);
+  assert.ok(!(await chats("sam.patel")).some((c) => c.id === a.chatId));
+  assert.equal((await call("sam.patel", "/api/assistant/chats", { op: "rename", chatId: a.chatId, title: "x" })).status, 400);
+  assert.equal((await call("sam.patel", "/api/assistant", { message: "and Kit?", chatId: a.chatId })).status, 400);
+  assert.equal((await call("jo.bloggs", "/api/assistant/chats", { op: "rename", chatId: a.chatId, title: "Weekly check" })).status, 200);
+  assert.equal((await chats("jo.bloggs")).find((c) => c.id === a.chatId).title, "Weekly check");
+  await call("jo.bloggs", "/api/assistant/chats", { op: "delete", chatId: a.chatId });
+  assert.ok(!(await chats("jo.bloggs")).some((c) => c.id === a.chatId));
+  assert.equal((await open("jo.bloggs", a.chatId)).status, 404);
+  assert.equal((await call("rhona.price", "/api/assistant/chats")).status, 403);
+  assert.ok((await call("alex.reid", "/api/ailog", {})).json.some((e) => e.what === "Deleted chat: Weekly check")); // still in the audit trail
+});
+
+test("a worker loses a resident's chats when the tenant is reassigned", async () => {
+  const a = (await say("jo.bloggs", "What's overdue?", "robin")).json;
+  const d = (await say("jo.bloggs", "which risks of 5+ have no plan")).json; // a dashboard answer that mentions Robin
+  assert.equal((await call("alex.reid", "/api/assign", { ids: ["robin"], worker: "Tom Hart", id: "robin", residentId: "robin" })).status, 200);
+  assert.ok(!(await chats("jo.bloggs", "robin")).some((c) => c.id === a.chatId));
+  assert.equal((await open("jo.bloggs", a.chatId)).status, 404);
+  const turns = (await open("jo.bloggs", d.chatId)).json.turns;
+  assert.equal(turns[0].hidden, true);
+  assert.ok(!JSON.stringify(turns).includes("Robin"));
+});
+
+test("the context sent with a follow-on is capped", () => {
+  const turns = Array.from({ length: 50 }, (_, i) => ({ q: `question ${i} ${"x".repeat(900)}`, out: { reply: "y".repeat(900) } }));
+  const h = recentTurns(turns);
+  assert.ok(h.length <= CHAT_CHARS);
+  assert.ok(h.includes("question 49") && !h.includes("question 43"));
+  assert.deepEqual(idsIn({ residentId: "kit", out: { links: [{ href: "#/visit/alex/a1" }, { href: "#/residents/kit" }], actions: [{ href: "#/prep/robin" }] } }), ["kit", "alex", "robin"]);
 });

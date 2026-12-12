@@ -108,7 +108,7 @@ export const schemas = {
   }),
   ASK: z.object({ known: z.boolean(), answer: z.string(), sources: z.array(z.object({ noteId: z.string(), quote: z.string() })) }),
   // The assistant chat: only works out what is being asked. Code (or ASK, SEARCH, PREPARE) then answers from the file.
-  ASSIST: z.object({ intent: z.enum(["prepare", "last", "overdue", "changes", "unseen", "riskgaps", "caseload", "find", "todo", "open", "ask"]), resident: z.string(), worker: z.string(), task: z.string() }),
+  ASSIST: z.object({ intent: z.enum(["prepare", "last", "overdue", "changes", "unseen", "riskgaps", "caseload", "find", "todo", "open", "rephrase", "ask"]), resident: z.string(), worker: z.string(), task: z.string() }),
   DIGEST: z.object({ summary: z.string(), priorities: z.array(z.string()) }),
   // Guided risk assessment (public/riskq.js): extra phase 2 questions, then the draft forms. Code checks every line (checkDraft).
   RISKQ: z.object({ questions: z.array(z.object({ area: z.string(), text: z.string() })) }),
@@ -422,6 +422,10 @@ const mocks = {
     const named = (names) => names.find((n) => q.includes(n.toLowerCase()) || new RegExp(`\\b${n.split(" ")[0].toLowerCase()}\\b`).test(q)) ?? "";
     const worker = /caseload|workload/.test(q) ? named(list("WORKERS")) : "", resident = worker ? "" : named(list("RESIDENTS"));
     const task = raw.match(/(?:remind me to|add (?:a )?(?:task|reminder|to-?do)(?: to)?|to-?do:?)\s+(.+)/i)?.[1] ?? "";
+    // Follow-on: "and what about Kit?" asks the previous question again about someone else; "make that shorter" reworks the last answer.
+    const prev = ctx.match(/^PREVIOUS INTENT: (\w+)$/m)?.[1];
+    if (prev && /^(make (that|it)|say (that|it)|shorter|simpler|in short)/.test(q)) return { intent: "rephrase", resident: "", worker: "", task: "" };
+    if (prev && /^(and |what about |how about )/.test(q) && !/prepare|overdue|caseload|seen|plan|find/.test(q)) return { intent: prev, resident, worker, task: "" };
     const intent = task ? "todo" : /prepare|get ready|prep\b/.test(q) ? "prepare" : /caseload|workload/.test(q) ? "caseload" : /hasn.?t been seen|not been seen|not seen|no contact/.test(q) ? "unseen"
       : /(5\+|5 or more|five).*(no|without) (a )?plan|no (risk )?plan/.test(q) ? "riskgaps" : /overdue|late|behind/.test(q) ? "overdue" : /changed|since (they )?moved? in|progress/.test(q) ? "changes"
       : /last session|last visit|how did .*go/.test(q) ? "last" : /^(open|show|go to)\b/.test(q) && resident ? "open" : /^find|notes? about|search|anything about/.test(q) || !resident ? "find" : "ask";
