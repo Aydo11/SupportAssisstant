@@ -109,7 +109,7 @@ const PROPS = join(DATA, "properties.json");
 const db = existsSync(PROPS) ? JSON.parse(readFileSync(PROPS, "utf8")) : { properties: [], links: {} };
 const saveProps = () => { gov = caseCache = null; writeFileSync(PROPS, JSON.stringify(db, null, 2)); };
 const propOf = (r) => db.properties.find((p) => p.id === r.propertyId);
-const relink = (r) => { r.propertyId = db.links[r.id]; r.roomName = roomOf(r); const p = propOf(r); if (p) Object.assign(r, { property: p.name, room: `${r.roomName}, ${p.name}`, formSet: p.formSet ?? "" }); };
+const relink = (r) => { r.propertyId = db.links[r.id]; r.roomName = roomOf(r); const p = propOf(r); if (p) Object.assign(r, { property: p.name, room: `${r.roomName}, ${p.name}`, formSet: p.formSet ?? "", provider: p.provider ?? "" }); };
 if (migrate(db, residents) | (DEMO && seedAgents(db.properties))) saveProps();
 residents.forEach(relink);
 const isArchived = (r) => !!store[r.id]?.archived;
