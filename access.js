@@ -27,7 +27,7 @@ export const ROUTE_ROLES = {
     "plan", "handout", "prepare", "write", "draft/answer", "elaborate", "suggest-steps", "suggested", "approve", "flags", "flags/resolve", "edit", "edit/apply"].map((p) => [`POST /api/${p}`, FILE_WRITERS])),
   "POST /api/actions": READERS, // who may set, sign off or send back audit tasks: actionProblem
   "GET /api/proof-file": READERS, "GET /api/form-file": READERS, "GET /api/photo": READERS,
-  "POST /api/export-log": READERS, "POST /api/ask": READERS,
+  "POST /api/export-log": READERS, "POST /api/ask": READERS, "POST /api/assistant": READERS, // assistant chat: no RSL or agent (no names, no note text)
   "POST /api/search": ALL, "POST /api/digest": ALL, "POST /api/ai/outcome": ALL, // the RSL gets counts and initials, the agent no note text
   "GET /api/dashboard": PEOPLE,
   // Residents list at scale (caseload.js): names, rooms and figures, never note text. Bulk changes: leads only, each tenant checked by canSee.

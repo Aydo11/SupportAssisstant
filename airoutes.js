@@ -2,15 +2,17 @@
 // Every AI reply is checked in code (public/aicore.js) before it is shown, and nothing is saved without the worker's OK.
 import { shapeFor, agentLine } from "./access.js";
 import { patternFlags, checkChange, cleanWho, forRole, keywordSearch, runFilter, digest, LOG_ROLES, FLAG_TYPES } from "./public/aicore.js";
+import { itemsFor } from "./public/oversight.js";
+import { openItems, sinceContact, sessions, shortDate } from "./public/timeline.js";
 
 // Routes that do not need a resident id in the body.
-export const NO_RESIDENT = new Set(["/api/search", "/api/digest", "/api/ailog", "/api/ai/outcome"]);
-const ACTIONS = ["flag", "edit", "search", "ask", "digest"];
+export const NO_RESIDENT = new Set(["/api/search", "/api/digest", "/api/ailog", "/api/ai/outcome", "/api/assistant"]);
+const ACTIONS = ["flag", "edit", "search", "ask", "digest", "assistant"];
 const ALERT = ["Key worker", "Team manager", "Safeguarding lead"];
 const norm = (s) => String(s ?? "").toLowerCase().replace(/\s+/g, " ").trim();
 const newId = () => `f${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
-export function aiRoutes({ routes, residents, store, state, save, allNotes, allProofs, context, bad, ask, todayIso }) {
+export function aiRoutes({ routes, residents, store, state, save, allNotes, allProofs, context, bad, ask, todayIso, fullOf }) {
   // Who is asking comes from the signed-in session (server.js passes it to every route).
   // Append-only: entries are only ever pushed, never edited or removed.
   const log = (who, action, what, outcome, residentId = "") => { (store._aiLog ??= []).push({ at: new Date().toISOString(), who: who.name, role: who.role, action, what: String(what).slice(0, 300), outcome, residentId }); save(); };
@@ -160,12 +162,99 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
       mustOpen(r, who);
       const notes = allNotes(r);
       const file = notes.map((n) => `[${n.id}] ${n.date}: ${n.text}${n.lateEntries.map((l) => ` LATE ENTRY ${l.date} (${l.author}): ${l.text}`).join("")}`).join("\n");
-      const ai = await ask("ASK", `${context(r)}\nPROOFS: ${allProofs(r).map((p) => `${p.date} ${p.name}`).join("; ") || "none"}\n\nQUESTION: ${question}\nNOTES:\n${file}`);
+      const full = fullOf(r, who);
+      const ai = await ask("ASK", `${context(r)}\nRISK SCORES: ${full.risks.map((k) => `${k.name} ${k.score}/10${k.plan ? "" : " (no risk plan)"}`).join("; ") || "none"}\nLAST AUDIT: ${full.audit ? `${full.audit.rag} ${full.audit.total}/20 on ${full.audit.today}` : "none"}\nPROOFS: ${allProofs(r).map((p) => `${p.date} ${p.name}`).join("; ") || "none"}\n\nQUESTION: ${question}\nNOTES:\n${file}`);
       // A source counts only if its quote really is in that note.
       const sources = ai.sources.filter((s) => notes.some((n) => n.id === s.noteId && norm(`${n.text} ${n.lateEntries.map((l) => l.text).join(" ")}`).includes(norm(s.quote))));
       const known = ai.known && sources.length > 0;
       log(who, "ask", `${r.name}: ${question}`, known ? `answered with ${sources.length} sources` : "said it does not know", r.id);
       return { known, answer: known ? ai.answer : ai.known ? "I could not back this up with a note on file, so I won't guess. Check the notes or ask the key worker." : ai.answer, sources };
+    },
+    // The assistant chat (public/assistant.js): one resident's file (b.id) or everything this person may see.
+    // ASSIST only says what is being asked; the answer comes from code, ASK, SEARCH or PREPARE, always from the file as it is now.
+    // It never saves or changes a record: anything it offers to do is a button the worker presses.
+    "POST /api/assistant": async (r, b, url, who) => {
+      const message = String(b.message ?? "").trim().slice(0, 500);
+      if (!message) bad("Type or say a question.");
+      const mine = residents.filter((x) => who.see(x)), today = todayIso();
+      const workers = [...new Set(mine.map((x) => x.worker).filter(Boolean))];
+      const pick = await ask("ASSIST", `QUESTION: ${message}\nTHIS RESIDENT: ${r?.name ?? "none"}\nRESIDENTS: ${mine.map((x) => x.name).join("; ")}\nWORKERS: ${workers.join("; ")}`);
+      // Only names this person may see were offered, so a name outside their caseload is never found (and never confirmed).
+      const byName = (n) => mine.find((x) => norm(x.name) === norm(n)) ?? mine.find((x) => norm(x.name).split(" ")[0] === norm(n).split(" ")[0]);
+      const t = (pick.resident && byName(pick.resident)) || r, full = t && fullOf(t, who), first = t?.name.split(" ")[0];
+      const link = (title, href, text = "", hl = "") => ({ title, href, text, hl });
+      const out = { intent: pick.intent, reply: "", links: [], actions: [], check: "" };
+      const need = () => { out.reply = pick.resident ? `I can't find ${pick.resident} in the residents you can see.` : "Which resident? Say their name, for example: \"Prepare today's session for Alex\"."; };
+      if (pick.intent === "prepare") {
+        if (!t) need();
+        else if (state(t.id).archived) out.reply = `${first} has moved out, so there is no session to prepare.`;
+        else {
+          const open = openItems(full), p = await routes["POST /api/prepare"](t, { worker: who.name, open });
+          out.reply = `${first}'s session is ready. Main focus: ${p.mainFocus}. Planned outcome: ${p.plannedOutcome} ${p.questions.length ? `First question: ${p.questions[0].text}` : ""}`;
+          out.links = [...p.questions.map((q) => link("Question", `#/prep/${t.id}`, `${q.text}${q.forRisk ? ` (${q.forRisk})` : ""}`)), ...p.proofToCollect.map((x) => link("Proof to collect", `#/prep/${t.id}`, x)),
+            ...open.filter((x) => x.noteId).map((x) => link(`Open next step from ${x.from}`, `#/visit/${t.id}/${x.noteId}`, x.text, x.text))];
+          out.actions = [{ kind: "link", label: "Open Get ready", href: `#/prep/${t.id}` }, { kind: "link", label: "Start session", href: `#/session/${t.id}` }];
+          out.check = "Prepared by AI from the file. Check it on Get ready before the session.";
+        }
+      } else if (pick.intent === "last") {
+        const last = t && sessions(full).filter((s) => s.type !== "Missed").sort((a, b2) => a.date.localeCompare(b2.date)).at(-1), note = last;
+        if (!t) need();
+        else if (!note) out.reply = `There are no sessions on ${first}'s file yet.`;
+        else {
+          const said = note.text.split(/(?<=[.!?])\s+/).slice(0, 2).join(" ");
+          out.reply = `The last session was on ${shortDate(note.date)} with ${note.worker}. ${said}${last.nextSteps?.length ? ` Next step agreed: ${last.nextSteps[0].text.replace(/\.+$/, "")}.` : ""}`;
+          out.links = [link(`Session ${note.date}`, `#/visit/${t.id}/${note.id}`, said, said)];
+        }
+      } else if (["overdue", "unseen", "riskgaps"].includes(pick.intent)) {
+        const scope = t ? [full] : mine.map((x) => fullOf(x, who));
+        const rows = pick.intent === "unseen" ? scope.map((x) => ({ x, d: sinceContact(x, today) })).filter(({ d }) => d == null || d > 7).map(({ x, d }) => ({ r: x, kind: "No contact", text: d == null ? "No contact recorded yet" : `Last contact ${d} days ago`, href: `#/residents/${x.id}/sessions` }))
+          : pick.intent === "riskgaps" ? scope.flatMap((x) => x.risks.filter((k) => k.score >= 5 && !k.plan).map((k) => ({ r: x, kind: "No risk plan", text: `${k.name} ${k.score}/10`, href: `#/residents/${x.id}/actions` })))
+          : scope.flatMap((x) => itemsFor(x, today)).filter((i) => t || i.level === 0);
+        const label = { unseen: "not been seen for over 7 days", riskgaps: "a risk of 5 or more with no plan", overdue: t ? "overdue or needing attention" : "urgent" }[pick.intent];
+        out.reply = rows.length ? `${rows.length} ${rows.length === 1 ? "item" : "items"} ${t ? `on ${first}'s file` : "across your residents"}: ${label}. ${rows.slice(0, 3).map((i) => `${t ? "" : `${i.r.name}: `}${i.text}`).join(". ")}.`
+          : `Nothing ${t ? `on ${first}'s file ` : ""}is ${label} right now.`;
+        out.links = rows.slice(0, 30).map((i) => link(`${i.r.name} · ${i.kind}`, i.href, i.text));
+      } else if (pick.intent === "changes") {
+        if (!t) need();
+        else {
+          const start = Object.fromEntries((state(t.id).roadmap?.risks ?? []).map((k) => [k.name, k.score])), list = sessions(full).filter((s) => s.type !== "Missed");
+          const moved = full.risks.filter((k) => start[k.name] != null && start[k.name] !== k.score).map((k) => `${k.name} ${start[k.name]} to ${k.score}`);
+          out.reply = `${first} moved in on ${shortDate(t.moveIn)}. Since then: ${list.length} sessions and ${full.proofs.length} proofs on file. ${moved.length ? `Risk scores changed since the plan started: ${moved.join("; ")}.` : "No risk score has changed since the plan started."} Open next steps: ${openItems(full).length}.`;
+          out.links = [link("Sessions timeline", `#/residents/${t.id}/sessions`), link("Proofs and files", `#/residents/${t.id}/files`), link("Actions", `#/residents/${t.id}/actions`)];
+        }
+      } else if (pick.intent === "caseload") {
+        const w = workers.find((n) => norm(n) === norm(pick.worker)) ?? (who.role === "worker" ? who.name : "");
+        const list = mine.filter((x) => x.worker === w).map((x) => fullOf(x, who));
+        if (!w) out.reply = pick.worker ? `I can't find ${pick.worker}'s caseload among the residents you can see.` : "Whose caseload? Say the worker's name.";
+        else {
+          const urgent = list.flatMap((x) => itemsFor(x, today)).filter((i) => i.level === 0), unseen = list.filter((x) => { const d = sinceContact(x, today); return d == null || d > 7; });
+          out.reply = `${w} has ${list.length} residents you can see. ${unseen.length} not seen for over 7 days. ${urgent.length} urgent ${urgent.length === 1 ? "item" : "items"}. ${list.filter((x) => !x.roadmap).length} with no weekly plan.`;
+          out.links = list.map((x) => { const d = sinceContact(x, today); return link(x.name, `#/residents/${x.id}`, `${d == null ? "Never seen" : `Last contact ${d} days ago`} · top risk ${[...x.risks].sort((a, b2) => b2.score - a.score)[0]?.name ?? "none"} · ${itemsFor(x, today).filter((i) => i.level === 0).length} urgent`); });
+        }
+      } else if (pick.intent === "todo") {
+        const text = pick.task.trim().slice(0, 200);
+        out.reply = text ? `I can add this to your own to-do list: "${text}". Press Add to confirm.` : "What should the to-do say?";
+        if (text) out.actions = [{ kind: "todo", label: "Add to my to-do list", text: t ? `${text} (${t.name})` : text }];
+      } else if (pick.intent === "open") {
+        if (!t) need();
+        else { out.reply = `Here is ${first}'s file.`; out.actions = [{ kind: "link", label: `Open ${first}'s file`, href: `#/residents/${t.id}` }]; }
+      } else if (pick.intent === "ask" && t) {
+        const a = await routes["POST /api/ask"](t, { question: message }, url, who);
+        out.reply = a.answer;
+        out.links = a.sources.map((x) => link(`Note ${full.notes.find((n) => n.id === x.noteId)?.date ?? x.noteId}`, `#/visit/${t.id}/${x.noteId}`, `"${x.quote}"`, x.quote));
+        out.check = a.known ? "" : "The AI does not guess. Check the notes or ask the key worker.";
+      } else {
+        // find, or a question with no resident: search everything this person may see.
+        const { results } = await routes["POST /api/search"](undefined, { q: t && !pick.resident ? `${t.name} ${message}` : message, ai: true }, url, who);
+        const list = Array.isArray(results) ? results : [];
+        out.intent = "find";
+        out.reply = list.length ? `I found ${list.length} ${list.length === 1 ? "record" : "records"}. ${list.slice(0, 3).map((x) => x.title).join("; ")}.` : "I found nothing on file for that.";
+        out.links = list.slice(0, 30).map((x) => link(x.title, x.href, (x.snippet || x.text || "").slice(0, 180), x.kind === "note" ? x.snippet : x.kind === "proof" ? x.title : x.quote ?? ""));
+      }
+      if (out.actions.length === 0 && t && !["open", "todo"].includes(pick.intent) && !r) out.actions.push({ kind: "link", label: `Open ${first}'s file`, href: `#/residents/${t.id}` });
+      out.check ||= "AI can be wrong. Open the sources and check them before you act on it.";
+      log(who, "assistant", `${t ? `${t.name}: ` : ""}${message}`, `${pick.intent}: ${out.links.length} sources, ${out.actions.length} offers`, t?.id ?? "");
+      return out;
     },
     "POST /api/digest": async (_, b, _url, who) => {
       // The agent's digest is worked out from their tenants' whole files (so proof counts are right), then cut to figures.
