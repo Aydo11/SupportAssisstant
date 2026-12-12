@@ -26,7 +26,7 @@ import { plannerSlots, wirePlanner } from "/plannerview.js";
 import { governancePage, rslRequestsCard } from "/rslview.js";
 import { askResident } from "/search.js";
 import { groupsFor, placeFor, groupHref, SECTION_LABEL, nextLine, mainAction } from "/profiletabs.js";
-import { assistantChat } from "/assistant.js";
+import { assistantChat, floatingAssistant } from "/assistant.js";
 import { digestPage, aiLogPage, accessLogPage } from "/digest.js";
 import { weeklyPage } from "/weekly.js";
 import { reviewPage } from "/reviewview.js";
@@ -470,7 +470,9 @@ const PANELS = {
   plan: planPanel,
   sessions: sessionsPanel,
   actions: () => `<div id="todo" class="stack"></div>`,
-  assistant: (r) => `${canAssist() && !r.agentView ? `<div id="asst"></div>` : empty("The assistant is for staff who can read the notes.")}<div id="ask-slot"></div>`,
+  assistant: (r) => `${canAssist() && !r.agentView ? `<div id="asst"></div>` : empty("The assistant is for staff who can read the notes.")}<div id="ask-slot"></div>
+    ${r.assistantEdits?.length ? `<details class="card"><summary><b>Changes made with the assistant</b> <span class="count">${r.assistantEdits.length}</span></summary><div class="muted">Each one was suggested by the assistant and applied by the person named.</div>
+      ${[...r.assistantEdits].reverse().map((e) => `<div class="line"><div><b>${esc(e.what)}</b> <span class="muted">· applied by ${esc(e.by)} · ${esc(nice(e.at.slice(0, 10)))}</span></div><div class="muted">Before: ${esc(e.before || "(empty)")}</div><div>After: ${esc(e.after)}</div>${e.reason ? `<div class="muted">Reason: ${esc(e.reason)}</div>` : ""}</div>`).join("")}</details>` : ""}`,
   requests: (r) => requestsTab(r, user()),
   notes: (r) => (r.notes.length ? [...r.notes].reverse().map((n) => `<div class="card"><div class="row between"><div><b>${esc(nice(n.date))}</b> · ${esc(n.worker)}</div>
     <div class="row">${n.aiAssisted ? `<span class="pill soft">AI-assisted, signed</span>` : ""}${n.created && n.created !== n.date ? `<span class="pill AMBER">Written ${esc(nice(n.created))}</span>` : ""}${rag(n.rag, n.score != null ? ` ${n.score}/20` : "")}</div></div>
@@ -1663,7 +1665,8 @@ matchMedia("(min-width: 1280px)").addEventListener("change", (e) => {
 // Start: no session shows the sign-in page; a temporary password must be changed first.
 const meRes = await fetch("/api/me"), signedIn = meRes.ok && (await meRes.json());
 // Signing in does not reload the page: the app starts underneath the welcome animation.
-const start = (me) => { document.body.classList.remove("signed-out"); setUser(me); route(); startChatFeed(toast); };
+let fab;
+const start = (me) => { document.body.classList.remove("signed-out"); setUser(me); route(); startChatFeed(toast); (fab ??= floatingAssistant({ canUse: canAssist, findResident: (id) => find(id) })).sync(); };
 if (!signedIn) loginPage(app, start);
 else if (signedIn.mustChange) firstRun(app, signedIn, start, true);
 else start(signedIn);

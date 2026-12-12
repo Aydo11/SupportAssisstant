@@ -1176,7 +1176,20 @@ const lean = ({ rows, scoreSum, prevSum, prevN, ...x }) => x;
 const rslLogs = (today) => ({ requests: requestState(store._rslRequests, store._rslReplies, today).reverse(), settingsLog: store._rslSettings ?? [] });
 const rslOnly = (me) => { if (me?.role !== "rsl") bad("Only the RSL can do this."); };
 
-const { judge, refreshPattern } = aiRoutes({ routes, residents, store, state, save, allNotes, allProofs, context, bad, ask, todayIso, fullOf });
+const { judge, refreshPattern } = aiRoutes({ routes, residents, store, state, save, allNotes, allProofs, context, bad, ask, todayIso, fullOf, callRoute });
+// The assistant's Apply runs a change through the same route, with the same checks, as if the person did it by hand
+// (the same as the request handler below: their role, their tenants, archived files read-only, names from the sign-in).
+async function callRoute(me, route, body) {
+  const no = routeProblem(me, route);
+  if (no) throw Object.assign(new Error(no), { status: 403 });
+  const b = { ...body, role: me.role };
+  for (const k of ["by", "signedBy", "author"]) if (k in b) b[k] = me.name;
+  const r = residents.find((x) => x.id === b.id), path = route.split(" ")[1];
+  if (!r) bad("That resident is not on file.");
+  if (!me.see(r)) throw Object.assign(new Error(NOT_YOURS), { status: 403 });
+  if (isArchived(r) && !OPEN_WHEN_ARCHIVED.has(path)) throw Object.assign(new Error(`${r.name} has moved out. Their file is read-only.`), { status: 409 });
+  return routes[route](r, b, new URL(`http://x${path}`), me);
+}
 
 // The note check (score and RAG), run when the draft is written and again after each fix the worker accepts.
 const auditDraft = async (r, d) => {
