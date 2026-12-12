@@ -3,7 +3,7 @@ import { downloadPdf, htmlToBlocks } from "/pdfwrite.js";
 import { actionState } from "/todo.js";
 import { battery, quarters } from "/plan.js";
 import { renderJourney, journeyScale, stopsFor } from "/journey.js";
-import { quarterScores, PRESENTED, complianceChecklist, sessionLeft, handoverLines, readyQuestions, ownWords, sessions, timeline, filterRows, alerts, openItems, workerStats, groupFor, OUTCOMES, canWriteNote, goalsOf, daysBetween, signProblem, agreedSteps, TIMING, writtenLabel, pastReminder, SESSION_RULES, wordCount, sessionDateProblem, nextSessionDate, addDays, dayWords, roundTo5, prefTimes, calendarFlags, whenWords, endTime, sinceContact, notSeenForAWeek, contactCounts, contactLate, contactEvery } from "/timeline.js";
+import { quarterScores, PRESENTED, complianceChecklist, sessionLeft, handoverLines, readyQuestions, ownWords, sessions, timeline, filterRows, alerts, openItems, workerStats, groupFor, OUTCOMES, canWriteNote, goalsOf, daysBetween, signProblem, agreedSteps, TIMING, writtenLabel, writtenDay, pastReminder, SESSION_RULES, wordCount, sessionDateProblem, nextSessionDate, addDays, dayWords, roundTo5, prefTimes, calendarFlags, whenWords, endTime, sinceContact, notSeenForAWeek, contactCounts, contactLate, contactEvery } from "/timeline.js";
 import { dateField, timeField, lengthField, wirePickers } from "/datepick.js";
 import { CSV_COLUMNS } from "/exportlog.js";
 import { renderShell, icon, user, setUser, ROLES, canAdd, canEditProps, theme, setTheme, BACKGROUNDS, FADE, applyBackground, bgPhotos, avatar, tint, photoUrl, setStaffPhotos, staffPhotoUrl, canOpenPage } from "/shell.js";
@@ -34,6 +34,7 @@ import { reviewQuarters } from "/review.js";
 import { highlight } from "/aiui.js";
 import { loginPage, passwordPage, firstRun, signOut } from "/login.js";
 import { helpPage } from "/helpview.js";
+import { ask } from "/ask.js";
 import { split } from "/directory.js";
 import { residentsList } from "/residentsview.js";
 import { stayLine, stayLength, plans } from "/stay.js";
@@ -41,7 +42,9 @@ import { intakePage } from "/intake.js";
 import { guidedPage } from "/guided.js";
 import { formLabel, codeFor, typeName, typeOf, useFormSets, formSets, READ_TYPES } from "/formtypes.js";
 import { formCodesCard } from "/formsettings.js";
-import { pickDraft, ago, lateText, hasTyping } from "/drafts.js";
+import { mergeDraft, ago, lateText, hasTyping } from "/drafts.js";
+import { getCopy, putCopy, offlineCopy, queuePhoto, queuedPhotos, dropPhoto, wipe, KEEP_MS } from "/offline.js";
+import { paperBlocks } from "/paper.js";
 import { SUPPORT_TYPES, typeInfo, SESSION_MODES, ENTRY_MODES, MISSED_MODES, DURATIONS, RMS_PROMPTS, KINDS, modeOf } from "/rmstypes.js";
 import { chatsPage, startChatFeed, leaveChats, sendToChat } from "/chat.js";
 import { initWalk, nudgesOn, setNudges } from "/walk.js";
@@ -51,16 +54,36 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const initials = (n) => n.split(" ").map((p) => p[0]).join("");
 let residents = [], archived = [], properties = [];
 
+// No signal: a support worker's own residents come from the copy kept on this phone (offline.js); anything else says it needs signal.
+const COPY = ["/api/residents", "/api/staff-photos", "/api/form-sets"];
+const NEEDS_SIGNAL = "Needs signal: your answers are safe, this runs when you're back online.";
+const noSignal = (fallback) => (e) => (e.offline ? fallback : Promise.reject(e)); // a part of a page that can be left out with no signal
+const keepsCopy = () => user().role === "worker"; // never a manager's, auditor's, agent's or RSL's view
 async function api(path, body) {
-  const res = await fetch(path, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {});
+  const base = path.split("?")[0];
+  let res;
+  try { res = await fetch(path, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {}); } catch {
+    setOffline(true);
+    const copy = !body && keepsCopy() && COPY.includes(base) && (await getCopy(base));
+    if (copy) return copy.data;
+    throw Object.assign(new Error(NEEDS_SIGNAL), { offline: true });
+  }
+  if (offline) setOffline(false);
   if (res.status === 401) location.reload(); // signed out or expired: back to the sign-in page
   const data = await res.json();
   if (!res.ok) throw Object.assign(new Error(data.error || "Request failed"), { status: res.status });
+  if (!body && keepsCopy() && COPY.includes(base)) putCopy(base, base === "/api/residents" ? offlineCopy(data, user()) : data);
   return data;
 }
 // residents: current tenants only, so every count, badge and list leaves out those who moved out. archived: kept apart, read-only.
 // open: the tenant whose file this page opens, so the server can log who opened it (access log).
-const load = async (open, page) => { const [all] = await Promise.all([api(`/api/residents${open ? `?open=${encodeURIComponent(open)}&page=${encodeURIComponent(page)}` : ""}`), api("/api/staff-photos").then(setStaffPhotos), api("/api/form-sets").then(useFormSets)]); ({ current: residents, archived } = split(all)); return residents; };
+const load = async (open, page) => {
+  const [all] = await Promise.all([api(`/api/residents${open ? `?open=${encodeURIComponent(open)}&page=${encodeURIComponent(page)}` : ""}`), api("/api/staff-photos").then(setStaffPhotos), api("/api/form-sets").then(useFormSets)]);
+  ({ current: residents, archived } = split(all));
+  // A session started with no signal is not on the server yet: it lives in this phone's draft until it is sent.
+  if (offline) for (const r of residents) { const d = localDraft(r.id); if (!r.session && d._offStart) r.session = { date: d._sess.slice(0, 10), startedAt: d._sess, worker: user().name, offline: true }; }
+  return residents;
+};
 const everyone = () => [...residents, ...archived];
 const find = (id) => everyone().find((r) => r.id === id);
 const loadProps = async () => (properties = await api("/api/properties"));
@@ -439,7 +462,7 @@ async function visit(id, noteId) {
   ${s.lateEntries.length ? card("Late entries", `${s.lateEntries.map((l) => `<div class="late"><div class="label">LATE ENTRY · ${esc(at(l.createdAt))} · ${esc(l.author)}</div><div>${esc(l.text)}</div><div class="muted">Reason: ${esc(l.reason)}</div></div>`).join("")}<div class="muted">Added after signing. The original note above is unchanged.</div>`) : ""}
   <details class="card ai-fold"${location.hash.endsWith("#ai") ? " open" : ""}><summary><span>${icon("spark", 20)} <b>Ask AI about this session</b></span><span class="pill AMBER">Advice only</span></summary>
     <div id="ask-bar"></div>${hasAnalysis ? analysisCard(a) : ""}</details>
-  <footer class="visit-trail"><div class="label">Record trail</div><dl class="dl"><dt>Session date</dt><dd>${esc(nice(s.date))}</dd><dt>Written</dt><dd>${s.createdAt ? esc(at(s.createdAt)) : esc(nice(s.created ?? s.date))} · ${s.writtenAfter > TIMING.onTimeDays ? `<b class="warn-text">${writtenLabel(s.writtenAfter)}</b>` : writtenLabel(s.writtenAfter)}</dd>${s.signedAt ? `<dt>Signed</dt><dd>${esc(at(s.signedAt))} by ${esc(s.signedBy)}</dd>` : ""}${s.tenantSig ? `<dt>Resident</dt><dd>${s.tenantSig.image ? `<img class="sig-img" src="${s.tenantSig.image}" alt="Resident's signature"><br>Signed ${esc(at(s.tenantSig.at))}${s.tenantSig.name ? ` by ${esc(s.tenantSig.name)}` : ""}` : `Did not sign: ${esc(s.tenantSig.reason)}`}</dd>` : ""}${s.wordCounts ? `<dt>Words</dt><dd>${s.wordCounts.workerTyped} typed by the worker, ${s.wordCounts.afterElaborate} after Elaborate (minimum ${s.wordCounts.minDid}); Full Details ${s.wordCounts.fullDetails}</dd>` : ""}${s.lateReason ? `<dt>Why late</dt><dd>${esc(s.lateReason)}</dd>` : ""}<dt>By</dt><dd>${esc(s.worker)}</dd></dl>
+  <footer class="visit-trail"><div class="label">Record trail</div><dl class="dl"><dt>Session date</dt><dd>${esc(nice(s.date))}</dd>${s.recordedOffline ? `<dt>Recorded offline</dt><dd>Typed on the phone with no signal, last at ${esc(at(s.offlineAt))}. It counts as written on ${esc(nice(s.recordedOn))}; it reached the server when the signal came back.</dd>` : ""}<dt>${s.recordedOffline ? "Sent and signed" : "Written"}</dt><dd>${s.createdAt ? esc(at(s.createdAt)) : esc(nice(s.created ?? s.date))} · ${s.writtenAfter > TIMING.onTimeDays ? `<b class="warn-text">${writtenLabel(s.writtenAfter)}</b>` : writtenLabel(s.writtenAfter)}</dd>${s.signedAt ? `<dt>Signed</dt><dd>${esc(at(s.signedAt))} by ${esc(s.signedBy)}</dd>` : ""}${s.tenantSig ? `<dt>Resident</dt><dd>${s.tenantSig.image ? `<img class="sig-img" src="${s.tenantSig.image}" alt="Resident's signature"><br>Signed ${esc(at(s.tenantSig.at))}${s.tenantSig.name ? ` by ${esc(s.tenantSig.name)}` : ""}` : `Did not sign: ${esc(s.tenantSig.reason)}`}</dd>` : ""}${s.wordCounts ? `<dt>Words</dt><dd>${s.wordCounts.workerTyped} typed by the worker, ${s.wordCounts.afterElaborate} after Elaborate (minimum ${s.wordCounts.minDid}); Full Details ${s.wordCounts.fullDetails}</dd>` : ""}${s.lateReason ? `<dt>Why late</dt><dd>${esc(s.lateReason)}</dd>` : ""}<dt>By</dt><dd>${esc(s.worker)}</dd></dl>
     ${Object.keys(s.typed ?? {}).length ? `<details><summary>What the worker typed before Elaborate</summary>${Object.entries(s.typed).map(([k, t]) => `<div class="label">${esc(k)}</div><div>${esc(t)}</div>`).join("")}</details>` : ""}
     <div class="muted">The original is never changed. Corrections are added as a LATE ENTRY with today's date.</div></footer>`;
   visitFlags(app, r, noteId, () => visit(id, noteId));
@@ -496,7 +519,7 @@ const PANELS = {
       ${[...r.assistantEdits].reverse().map((e) => `<div class="line"><div><b>${esc(e.what)}</b> <span class="muted">· applied by ${esc(e.by)} · ${esc(nice(e.at.slice(0, 10)))}</span></div><div class="muted">Before: ${esc(e.before || "(empty)")}</div><div>After: ${esc(e.after)}</div>${e.reason ? `<div class="muted">Reason: ${esc(e.reason)}</div>` : ""}</div>`).join("")}</details>` : ""}`,
   requests: (r) => requestsTab(r, user()),
   notes: (r) => (r.notes.length ? [...r.notes].reverse().map((n) => `<div class="card"><div class="row between"><div><b>${esc(nice(n.date))}</b> · ${esc(n.worker)}</div>
-    <div class="row">${n.aiAssisted ? `<span class="pill soft">AI-assisted, signed</span>` : ""}${n.created && n.created !== n.date ? `<span class="pill AMBER">Written ${esc(nice(n.created))}</span>` : ""}${rag(n.rag, n.score != null ? ` ${n.score}/20` : "")}</div></div>
+    <div class="row">${n.aiAssisted ? `<span class="pill soft">AI-assisted, signed</span>` : ""}${n.recordedOffline ? `<span class="pill soft">Recorded offline</span>` : ""}${n.created && writtenDay(n) !== n.date ? `<span class="pill AMBER">Written ${esc(nice(writtenDay(n)))}</span>` : ""}${rag(n.rag, n.score != null ? ` ${n.score}/20` : "")}</div></div>
     <div>${esc(n.text)}</div>${(n.lateEntries ?? []).map((l) => `<div class="late"><b>LATE ENTRY ${esc(nice(l.date))}, ${esc(l.author)}:</b> ${esc(l.text)} <span class="muted">(${esc(l.reason)})</span></div>`).join("")}</div>`).join("") : empty("No notes yet.")),
   wording: (r) => (r.agentView ? empty("Note wording is checked by staff who can read the notes.") : wordingCard(residentWording(r, everyone()), { title: `Note wording: ${first(r)}`, rid: r.id })),
   files: (r) => `<div id="fb"></div><details class="fold"${r.pendingForms ? " open" : ""}><summary>Signed forms (${esc(READ_TYPES.map((t) => codeOr(t, r)).join(", "))}): upload and history</summary>${formsPanel(r)}</details>`,
@@ -753,7 +776,11 @@ async function prep(id) {
   if (r.session && !canWriteNote(r.session.startedAt)) return lateSession(r);
   if (!r.prep) {
     busy("Preparing the session", "Reading the roadmap and last note, choosing the focus and questions");
-    try { await api("/api/prepare", { id, worker: user().name, open: openItems(r) }); await load(); r = find(id); } catch (e) { app.innerHTML = ""; return fail(e); }
+    try { await api("/api/prepare", { id, worker: user().name, open: openItems(r) }); await load(); r = find(id); } catch (e) {
+      app.innerHTML = e.offline ? `${back(r)}<h1>Get ready</h1><div class="card"><div>Get ready for ${esc(first(r))} was not made before the signal went, so it can't be made now.</div><div class="muted">Use a paper session sheet with ${esc(first(r))}'s risks, and type it up when you have signal.</div><div class="row"><button type="button" class="btn" id="paper-print">Print a paper session sheet</button></div></div>` : "";
+      app.querySelector("#paper-print")?.addEventListener("click", () => paperSheet(r));
+      return e.offline || fail(e);
+    }
   }
   const p = r.prep;
   const list = (items, key) => items.map((x, i) => `<label class="check"><input type="checkbox" name="ck-${key}${i}" value="1"><span><b>${esc(x.title)}</b><br><span class="muted">${esc(x.why)}</span></span></label>`).join("");
@@ -779,7 +806,22 @@ async function prep(id) {
     <div><b>Planned outcome:</b> ${esc(p.plannedOutcome)}</div><div class="muted"><b>Why this focus:</b> ${esc(p.whyThisFocus)}</div><div class="muted"><b>Where now:</b> ${esc(p.whereNow)}</div></div>
   <div class="seg" role="group" aria-label="Checklists">${[["Before", p.before], ["What to bring", p.bring], ["After", p.after]].map(([t, items], i) => `<button data-t="${i}" aria-pressed="${i === 0}">${t} <span class="count">${items.length}</span></button>`).join("")}</div>
   <div class="card" data-p="0">${list(p.before, "b")}</div><div class="card" data-p="1" hidden>${list(p.bring, "w")}</div><div class="card" data-p="2" hidden>${list(p.after, "a")}</div></div>
+  <div class="card no-print"><h2>No signal where you are going?</h2><div class="muted">The session works on this phone with no signal. As a back-up, print a paper sheet with ${esc(first(r))}'s questions, risks and proof to collect.</div>
+    <div class="row"><button type="button" class="btn ghost" id="paper-print">Print a paper session sheet</button></div>
+    <details><summary>Type up a paper sheet</summary><form id="paper-form" class="stack" data-nokeep><div class="muted">It is saved as a LATE ENTRY: the date of the visit, today's date as the day it was written, your name, and the reason "Paper sheet: no signal".</div>
+      ${dateField({ id: "pp-date", label: "Date of the visit (on the sheet)", value: "", chips: dayChips(), rule: notFuture, marks: calMarks(r) })}
+      <label for="pp-text">Everything the sheet says</label><textarea id="pp-text" rows="8" class="big" placeholder="Times, their answers, their words in quotes, what you did, risks worked on, proof, next steps (what, who, when)"></textarea>
+      <button class="btn">Save late entry</button></form></details></div>
   <div class="cta">${btn(`#/session/${id}`, "Start session")}</div>`;
+  app.querySelector("#paper-print").onclick = () => paperSheet(r, readyQuestions(openItems(r), p.questions), p.proofToCollect ?? []);
+  wirePickers(app);
+  app.querySelector("#paper-form").onsubmit = async (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const date = app.querySelector("#pp-date").value, text = app.querySelector("#pp-text").value.trim();
+    if (!date || !text) return alertInline("Give the date of the visit and type up what the sheet says.");
+    try { await api("/api/paper-entry", { id, date, text }); toast("Late entry saved"); location.hash = `#/residents/${id}/sessions`; } catch (err) { fail(err); }
+  };
   app.querySelector("#more-btn").onclick = (e) => { const m = app.querySelector("#more-prep"); m.hidden = !m.hidden; e.currentTarget.setAttribute("aria-expanded", String(!m.hidden)); if (!m.hidden) m.scrollIntoView({ block: "start" }); };
   wireElaborate(app, id, keep(id, r.session?.startedAt));
   app.querySelector("#ho-make").onclick = async (e) => {
@@ -805,55 +847,163 @@ async function prep(id) {
   }));
 }
 
+// The paper back-up: a one- or two-page PDF (paper.js). r null: a blank sheet, from Help.
+const paperSheet = (r, questions = [], proof = []) => downloadPdf(`${r ? `${r.name} - ` : ""}Paper session sheet - ${isoToday()}`, paperBlocks(r, questions, proof), "Pathway paper session sheet. Type it up as a LATE ENTRY.");
+
 // ---------- Session ----------
 // Typed answers are saved as a draft as the worker goes: on this device straight away (so closing the browser or losing signal loses
 // nothing), and on the server 1.5 s after typing stops or when the page is left, so another device or a colleague who picks the
 // session up gets them too. Shared by Get ready, the session and Check and sign. The draft goes when the note is signed or the session closed.
-const localDraft = (id) => { try { return JSON.parse(localStorage.getItem(`sess-${id}`) || "{}"); } catch { return {}; } };
-const dropDraft = (id) => { localStorage.removeItem(`sess-${id}`); delete unsent[id]; };
+const localDraft = (id) => live[id] ?? (() => { try { return JSON.parse(localStorage.getItem(`sess-${id}`) || "{}"); } catch { return {}; } })();
+const putDraft = (id, d) => { if (live[id] !== d) delete live[id]; localStorage.setItem(`sess-${id}`, JSON.stringify(d)); };
+const dropDraft = (id) => { localStorage.removeItem(`sess-${id}`); delete unsent[id]; delete live[id]; };
 const unsent = {}; // id -> draft waiting to reach the server
+const live = {}; // id -> the draft a page on screen is typing into, so a sync updates that same copy
+// This phone, so the server can tell typing from another device apart (drafts.js clash). Not personal: a random name.
+const DEVICE = localStorage.getItem("device") || (localStorage.setItem("device", crypto.randomUUID?.() ?? String(Math.random()).slice(2)), localStorage.getItem("device"));
 let sendTimer, retryTimer, shown = { state: "", at: 0 };
 function draftStatus(state = shown.state, at = shown.at) {
   shown = { state, at };
   const el = document.getElementById("draft-status");
   if (!el) return;
-  el.textContent = { saving: "Saving…", offline: "Not saved yet — no signal. Kept on this device.", device: "Saved on this device", signin: "Not saved yet — sign in again. Kept on this device.", saved: Date.now() - at < 10e3 ? "Saved" : `Draft saved ${ago(at)}` }[state] ?? "";
+  el.textContent = { saving: "Saving…", offline: "Not saved yet — no signal. Kept on this device.", device: "Saved on this device", clash: "Changed on another device too. Open it again to choose which copy to keep.", signin: "Not saved yet — sign in again. Kept on this device.", saved: Date.now() - at < 10e3 ? "Saved" : `Draft saved ${ago(at)}` }[state] ?? "";
   el.dataset.state = state;
 }
 setInterval(() => draftStatus(), 30e3);
 // leaving: keepalive lets the request finish after the page has gone.
+// Returns how many sessions reached the server and how many were changed on another device too (kept, for the worker to choose).
 async function sendDrafts(leaving = false) {
   clearTimeout(sendTimer);
+  let sent = 0, clashes = 0;
   for (const [id, d] of Object.entries(unsent)) {
-    const at = d._at, body = JSON.stringify({ id, at, where: d._where, data: d });
     try {
+      if (d._offStart) { // started with no signal: open it on the server first, with the time it really started on this phone
+        const sess = await api("/api/start", { id, worker: user().name, startedAt: d._sess });
+        d._sess = sess.startedAt;
+        delete d._offStart;
+        putDraft(id, d);
+      }
+      const at = d._at, body = JSON.stringify({ id, at, where: d._where, data: d, base: d._base ?? 0, device: DEVICE });
       const res = await fetch("/api/typing", { method: "POST", headers: { "content-type": "application/json" }, body, keepalive: leaving && body.length < 6e4 });
       if (unsent[id]?._at === at) delete unsent[id];
-      if (res.status === 409) { draftStatus("device"); continue; }
+      if (res.status === 409) { // closed (no draft to save: this device's copy stays), or changed on another device too
+        const clash = !!(await res.json().catch(() => ({}))).conflict;
+        if (clash) { clashes++; d._clash = true; putDraft(id, d); }
+        draftStatus(clash ? "clash" : "device");
+        continue;
+      }
       if (res.status === 401) { unsent[id] ??= d; draftStatus("signin"); continue; } // signed out (e.g. the server restarted): sent after signing in again // no open session yet (Get ready) or closed: this device's copy stays
       if (!res.ok) throw new Error(res.status);
+      d._base = Date.parse((await res.json()).at);
+      if (d._at === at) d._dirty = false;
+      putDraft(id, d);
+      sent++;
       draftStatus("saved", at);
-    } catch {
+    } catch (e) {
+      if (e.status) { delete unsent[id]; toast(e.message); continue; } // the server said no (e.g. someone else has a session open): kept on this phone
       unsent[id] ??= d;
       if (!leaving) { draftStatus("offline"); clearTimeout(retryTimer); retryTimer = setTimeout(sendDrafts, 15e3); }
     }
   }
+  return { sent, clashes };
 }
-addEventListener("online", () => sendDrafts());
+
+// ---------- No signal ----------
+// offline: the last request could not reach the server. A banner says so; AI buttons and signing are greyed out with why;
+// typing, proof photos and next steps are kept on this phone and sent by syncNow when the signal is back.
+let offline = false, pingTimer, syncing = false;
+const AI_BUTTONS = "[data-el],[data-el-all],#ho-make,#ho-again,.asst-fab,#approve,[data-fix],#fix-host .btn";
+const markAi = () => document.querySelectorAll(AI_BUTTONS).forEach((b) => { if (offline) { b.setAttribute("aria-disabled", "true"); b.title = NEEDS_SIGNAL; } else if (b.title === NEEDS_SIGNAL) { b.removeAttribute("aria-disabled"); b.title = ""; } });
+document.addEventListener("click", (e) => { if (offline && e.target.closest(AI_BUTTONS)) { e.preventDefault(); e.stopImmediatePropagation(); toast(NEEDS_SIGNAL); } }, true);
+function setOffline(v) {
+  const was = offline;
+  offline = v;
+  document.body.classList.toggle("offline", v);
+  let bar = document.querySelector(".offline-bar");
+  markAi();
+  if (!v) { bar?.remove(); clearInterval(pingTimer); pingTimer = null; if (was) syncNow(); return; }
+  if (!bar) { bar = Object.assign(document.createElement("div"), { className: "offline-bar" }); bar.setAttribute("role", "status"); document.querySelector(".main-col")?.prepend(bar); }
+  getCopy("/api/residents").then((c) => { bar.textContent = c && keepsCopy() ? `Offline: using your copy from ${at(c.at)}. It sends when you have signal.` : "Offline: no signal. Pages open again when you have signal."; });
+  // Is the server back? (The phone can say "online" while there is still no way through, or the server itself was down.)
+  pingTimer ??= setInterval(() => fetch("/api/me", { cache: "no-store" }).then((r) => r.status < 500 && setOffline(false), () => {}), 15e3);
+}
+addEventListener("online", () => setOffline(false));
+addEventListener("offline", () => setOffline(true));
+// Signal back: proof photos first (so the draft lists them), then every session typed on this phone. "3 sessions sent".
+async function syncNow() {
+  if (syncing || !user().name) return;
+  syncing = true;
+  try {
+    for (const k of Object.keys(localStorage)) if (/^sess-/.test(k)) { const id = k.slice(5), d = localDraft(id); if ((d._dirty || d._offStart) && !d._clash) unsent[id] ??= d; }
+    for (const p of await queuedPhotos()) {
+      try {
+        const pr = await api("/api/proofs", { id: p.id, name: p.name, type: p.type, data: p.data, by: user().name, risk: p.risk, takenAt: p.takenAt });
+        const d = localDraft(p.id);
+        d.proofFiles = [...(d.proofFiles ?? []), { name: pr.name, file: pr.file }];
+        d.proofQueued = (d.proofQueued ?? []).filter((x) => x.key !== p.key);
+        Object.assign(d, { _at: Date.now(), _dirty: true });
+        putDraft(p.id, d);
+        unsent[p.id] = d;
+        await dropPhoto(p.key);
+      } catch (e) { if (e.offline) return; toast(`${p.name}: ${e.message}`); }
+    }
+    const { sent, clashes } = await sendDrafts();
+    const words = [sent && `${plural(sent, "session")} sent`, clashes && `${plural(clashes, "session")} changed on another device too: open ${clashes > 1 ? "them" : "it"} to choose which copy to keep`].filter(Boolean);
+    if (words.length) toast(words.join(". "));
+  } finally { syncing = false; }
+}
+// Sign-out, or someone else signing in on this phone: the offline copy, waiting photos and typed drafts all go.
+async function clearOffline() {
+  await wipe();
+  for (const k of Object.keys(localStorage)) if (/^sess-/.test(k)) localStorage.removeItem(k);
+  for (const k of Object.keys(unsent)) delete unsent[k];
+}
+async function signOutHere() {
+  if (Object.keys(localStorage).some((k) => /^sess-/.test(k))) await syncNow();
+  const waiting = Object.keys(localStorage).filter((k) => /^sess-/.test(k) && (localDraft(k.slice(5))._dirty || localDraft(k.slice(5))._offStart)).length + (await queuedPhotos()).length;
+  if (waiting && !(await ask({ title: "Not sent yet", text: `Some of your work on this phone has not been sent yet (${waiting} ${waiting > 1 ? "sessions or photos" : "session or photo"}). Signing out deletes it from this phone. Wait for signal so it can be sent, or sign out anyway?`, ok: "Sign out anyway", danger: true }))) return;
+  await clearOffline();
+  signOut();
+}
 addEventListener("pagehide", () => sendDrafts(true));
 document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" && sendDrafts(true));
 // Before a session page draws: use whichever copy, this device's or the server's, was typed last. A copy left from a session
 // that has since closed (signed or cancelled on another device) is dropped. No signal: this device's copy is used.
 async function pullDraft(r) {
   let local = localDraft(r.id);
-  if (local._sess && local._sess !== r.session?.startedAt) { dropDraft(r.id); local = {}; }
-  if (!r.session) return;
+  if (local._sess && local._sess !== r.session?.startedAt && !local._offStart) { dropDraft(r.id); local = {}; }
+  if (!r.session || r.session.offline && local._offStart) return;
   let server = null;
   try { ({ draft: server } = await api("/api/typing/load", { id: r.id })); } catch { return draftStatus("offline"); }
-  const pick = pickDraft(local, server);
-  if (pick.use === "server") localStorage.setItem(`sess-${r.id}`, JSON.stringify(pick.data));
+  const pick = mergeDraft(local, server, DEVICE);
+  if (pick.use === "both") return chooseCopy(r, local, server);
+  if (pick.use === "server") putDraft(r.id, { ...pick.data, _base: Date.parse(server.at), _sess: r.session.startedAt, _dirty: false, _clash: false });
   else if (pick.push && hasTyping(local)) { unsent[r.id] = { ...local, _sess: r.session.startedAt }; sendDrafts(); }
   draftStatus(server || pick.push ? "saved" : "", server ? Date.parse(server.at) : 0);
+}
+// Typed on this phone with no signal while someone changed the same session on another device: both copies are kept
+// until the worker picks one. The one not kept stays in the server's draft history (5 versions).
+const FIELD = { sum: "What you did together", rdid: "What they did themselves", outcome: "How it went", ostat: "Is it finished?", barriers: "What got in the way", words: "Their words", presented: "How they seemed", home: "Their room", pnote: "Anything new", sg: "Safeguarding", sgnote: "The worry", proof: "Proof", loc: "Where", present: "Who was there" };
+const fieldName = (k) => FIELD[k] ?? (/^q(\d)$/.test(k) ? `Answer ${+k.slice(1) + 1}` : /^[nwd](\d)$/.test(k) ? `Next step ${+k.slice(1) + 1} (${{ n: "what", w: "who", d: "when" }[k[0]]})` : k);
+const shownValue = (v) => (Array.isArray(v) ? v.join(", ") : typeof v === "object" && v ? JSON.stringify(v) : String(v ?? ""));
+function chooseCopy(r, mine, theirs) {
+  const keys = [...new Set([...Object.keys(mine), ...Object.keys(theirs.data)])].filter((k) => !k.startsWith("_") && k !== "store" && shownValue(mine[k]) !== shownValue(theirs.data[k]));
+  app.innerHTML = `${back(r)}<h1>Two copies of this session</h1>
+  <div class="card warn"><div>While this phone had no signal, this session with ${esc(first(r))} was also changed on another device (${esc(theirs.by)}, ${esc(at(theirs.at))}). Both copies are kept until you choose. Nothing has been overwritten.</div></div>
+  <div class="card scroll"><table class="tbl"><tr><th>Question</th><th>On this phone</th><th>Other copy</th></tr>${keys.map((k) => `<tr><td>${esc(fieldName(k))}</td><td>${esc(shownValue(mine[k])) || "<span class=muted>(empty)</span>"}</td><td>${esc(shownValue(theirs.data[k])) || "<span class=muted>(empty)</span>"}</td></tr>`).join("")}</table></div>
+  <div class="cta"><button type="button" class="btn" id="keep-mine">Keep this phone's copy</button><button type="button" class="btn ghost" id="keep-theirs">Keep the other copy</button></div>`;
+  app.querySelector("h1").tabIndex = -1;
+  app.querySelector("h1").focus();
+  return new Promise((done) => {
+    app.querySelector("#keep-mine").onclick = () => { // a new save, so it becomes the latest copy on the server too
+      const d = { ...mine, _at: Date.now(), _base: Date.parse(theirs.at), _dirty: true, _clash: false };
+      putDraft(r.id, d); delete live[r.id]; unsent[r.id] = d; sendDrafts(); toast("Kept this phone's copy"); done();
+    };
+    app.querySelector("#keep-theirs").onclick = () => {
+      putDraft(r.id, { ...theirs.data, _at: Date.parse(theirs.at), _base: Date.parse(theirs.at), _sess: r.session.startedAt, _dirty: false, _clash: false, _offStart: false });
+      delete live[r.id]; delete unsent[r.id]; toast("Kept the other copy"); done();
+    };
+  });
 }
 // sessionStart: the open session's start stamp (none on Get ready before the session starts).
 // Elaborate on any box the worker writes in their own words (never "What did they say?": their words stay as said).
@@ -920,7 +1070,8 @@ function wireElaborate(root, id, saved) {
   }));
 }
 function keep(id, sessionStart) {
-  const k = `sess-${id}`, saved = localDraft(id);
+  const k = `sess-${id}`, saved = { ...localDraft(id) };
+  live[id] = saved;
   const fill = (data) => app.querySelectorAll("input:not([type=file]), textarea, select").forEach((el) => {
     const key = el.name || el.id, v = data[key];
     if (!key || v == null || key === "ok" || el === document.activeElement) return; // "I have read this note" is always ticked afresh
@@ -940,7 +1091,7 @@ function keep(id, sessionStart) {
     sendTimer = setTimeout(sendDrafts, 1500);
   };
   saved.store = () => {
-    Object.assign(saved, { _at: Date.now(), _where: location.hash, _sess: sessionStart || saved._sess });
+    Object.assign(saved, { _at: Date.now(), _where: location.hash, _sess: sessionStart || saved._sess, _dirty: true, ...(offline && { _off: Date.now() }) }); // _off: typed with no signal, at this time on the phone
     localStorage.setItem(k, JSON.stringify(saved));
     unsent[id] = saved;
     draftStatus("saving");
@@ -949,7 +1100,7 @@ function keep(id, sessionStart) {
   };
   app.oninput = app.onchange = (e) => {
     const el = e.target, key = el.name || el.id;
-    if (!key || el.type === "file" || key === "ok") return;
+    if (!key || el.type === "file" || key === "ok" || el.closest("[data-nokeep]")) return;
     saved[key] = el.type === "checkbox" ? [...app.querySelectorAll(`[name="${key}"]:checked`)].map((x) => x.value) : el.value;
     saved.store();
   };
@@ -1023,7 +1174,17 @@ async function session(id, step = "") {
   const p = r.prep;
   if (r.session && !canWriteNote(r.session.startedAt)) return lateSession(r);
   if (!p) return (location.hash = `#/prep/${id}`);
-  if (!r.session) { await api("/api/start", { id, worker: user().name }); await load(); r = find(id); }
+  if (!r.session) {
+    const d = localDraft(id);
+    try {
+      if (offline) throw Object.assign(new Error(NEEDS_SIGNAL), { offline: true });
+      await api("/api/start", { id, worker: user().name, ...(d._offStart && { startedAt: d._sess }) }); await load(); r = find(id);
+    } catch (e) { // no signal: the session starts on this phone, stamped now, and is opened on the server when the signal is back
+      if (!e.offline) throw e;
+      r.session = { date: isoToday(), startedAt: new Date().toISOString(), worker: user().name, offline: true };
+      putDraft(id, { ...d, _sess: r.session.startedAt, _offStart: true, _at: Date.now(), _off: Date.now(), _dirty: true });
+    }
+  }
   const first = r.name.split(" ")[0], carried = openItems(r), sess = r.session, after = daysBetween(sess.date, isoToday());
   const focus = `${p.mainFocus}`.toLowerCase(), mainRisk = r.risks.find((k) => focus.includes(k.name.split(" ")[0].toLowerCase()));
   const goals = goalsOf(r), goalRisk = (g) => r.goals?.find((x) => x.text === g)?.risk, qs = readyQuestions(carried, p.questions); // the questions shown on Get ready
@@ -1115,19 +1276,26 @@ async function session(id, step = "") {
   const saved = keep(id, sess.startedAt), v = (s) => app.querySelector(s).value.trim(), $ = (s) => app.querySelector(s);
   const ticked = (name) => [...app.querySelectorAll(`[name="${name}"]:checked`)].map((x) => x.value);
   const drawProof = () => {
-    const files = saved.proofFiles ?? [];
-    $("#cam-list").innerHTML = files.map((f) => `<div class="good">✓ ${esc(f.name)} saved to Proofs</div>`).join("");
-    $("#talk").hidden = !!(files.length || v("#proof"));
+    const files = saved.proofFiles ?? [], queued = saved.proofQueued ?? [];
+    $("#cam-list").innerHTML = files.map((f) => `<div class="good">✓ ${esc(f.name)} saved to Proofs</div>`).join("")
+      + queued.map((f) => `<div class="muted">Kept on this phone: ${esc(f.name)}, taken ${esc(at(f.takenAt))}. It sends when you have signal.</div>`).join("");
+    $("#talk").hidden = !!(files.length || queued.length || v("#proof"));
   };
   $("#proof").addEventListener("input", drawProof);
   $("#cam").onchange = async (e) => {
     for (const f of e.target.files) {
       $("#cam-list").insertAdjacentHTML("beforeend", `<div class="muted" data-up>Uploading ${esc(f.name)}…</div>`);
       try {
+        if (offline) throw Object.assign(new Error(NEEDS_SIGNAL), { offline: true });
         const pr = await api("/api/proofs", { id, name: f.name, type: f.type, data: await readFile(f), by: v("#who"), risk: ticked("risk")[0] || "" });
         (saved.proofFiles ??= []).push({ name: pr.name, file: pr.file });
         saved.store();
-      } catch (err) { fail(err); }
+      } catch (err) {
+        if (!err.offline) { fail(err); continue; }
+        // No signal: the photo waits on this phone with the time it was taken, and is sent when the signal is back.
+        const takenAt = Date.now(), key = `${id}-${takenAt}-${f.name}`;
+        try { await queuePhoto({ key, id, name: f.name, type: f.type, data: await readFile(f), takenAt, risk: ticked("risk")[0] || "" }); (saved.proofQueued ??= []).push({ key, name: f.name, takenAt }); saved.store(); } catch { fail(new Error(`${f.name} could not be kept on this phone. Is it full?`)); }
+      }
     }
     e.target.value = "";
     drawProof();
@@ -1270,6 +1438,11 @@ async function session(id, step = "") {
   };
   // Elaborate into full note: every answer here plus the facts on file, aiming for 300-350 words, checked like any note. Short of facts? Questions, never padding.
   const fullNote = async () => {
+    if (offline) { // the note is written by AI on the server: the answers wait here, and nothing is lost
+      $("#full").hidden = false;
+      $("#full").innerHTML = `<div class="label">Saved on this phone</div><div>${esc(NEEDS_SIGNAL)}</div><div class="muted">When you have signal, open this session again and press Elaborate into full note. Then check and sign as normal. If you recorded it today, it still counts as written on the day.</div>`;
+      return $("#full").scrollIntoView({ block: "start" });
+    }
     const answered = [...app.querySelectorAll("[data-gap]")].map((x) => ({ q: x.dataset.gap, a: x.value.trim() })).filter((g) => g.a);
     saved.gapAnswers = [...(saved.gapAnswers ?? []).filter((g) => !answered.some((x) => x.q === g.q)), ...answered];
     saved.store();
@@ -1444,7 +1617,7 @@ async function todayPage() {
   const today = isoToday(), u = user();
   const mine = u.role === "worker" ? residents.filter((r) => r.worker === u.name) : residents;
   // Cover: tenants whose session you picked up (their file is open to you), then teammates' tenants you could pick up (names only).
-  const team = [...residents.filter((r) => !mine.includes(r)), ...(u.role === "worker" ? await api("/api/pickup") : [])];
+  const team = [...residents.filter((r) => !mine.includes(r)), ...(u.role === "worker" ? await api("/api/pickup").catch(noSignal([])) : [])];
   const list = (g) => mine.filter((r) => groupFor(r, today) === g);
   const card = (r) => {
     const d = sinceContact(r, today), last = sessions(r).filter((s) => s.kind === "support").at(-1);
@@ -1475,11 +1648,11 @@ async function todayPage() {
     <div id="pk-list" class="stack">${team.map((r) => `<div class="row between" data-q="${esc(`${r.name} ${r.room}`.toLowerCase())}"><span><b>${esc(r.name)}</b> <span class="muted">· ${esc(r.room.split(",")[0])} · key worker ${esc(r.worker)}</span></span>${!residents.includes(r) ? `<button type="button" class="btn ghost sm" data-pick="${esc(r.id)}">Pick up</button>` : btn(r.prep ? `#/session/${r.id}` : `#/prep/${r.id}`, r.prep ? "Start session" : "Get ready", true)}</div>`).join("")}</div></details>` : ""}`;
   // Paperwork first, then the urgent list, then the assistant.
   const head = app.querySelector("h1").parentElement.parentElement;
-  head.insertAdjacentHTML("afterend", (await todayCard(api)) + requestsCard(mine));
+  head.insertAdjacentHTML("afterend", (await todayCard(api).catch(noSignal(""))) + requestsCard(mine)); // the day's summary and planner need signal; the residents below do not
   (app.querySelector(".today-urgent") ?? head.nextElementSibling ?? head).insertAdjacentHTML("afterend", canAssist() ? `<div id="asst"></div>` : "");
   if (canAssist()) assistantChat(app.querySelector("#asst"), { prompts: [due[0] || late[0] ? `Prepare today's session for ${first(due[0] || late[0])}` : "", ...DASH_PROMPTS("")].filter(Boolean) });
   stagger(app.querySelectorAll(".today-card"));
-  await wirePlanner(app, { api, residents, user, today, toast, fail });
+  await wirePlanner(app, { api, residents, user, today, toast, fail }).catch(noSignal());
   const q = app.querySelector("#pk-q");
   app.querySelectorAll("[data-pick]").forEach((b) => (b.onclick = async () => {
     try { await api("/api/start", { id: b.dataset.pick, worker: u.name }); location.hash = `#/prep/${b.dataset.pick}`; } catch (e) { fail(e); }
@@ -1540,7 +1713,7 @@ async function settingsPage() {
       setPics(pics); pickBg(`photo:${pics.length - 1}`); toast("Picture added and chosen");
     } catch (err) { toast(err?.name === "QuotaExceededError" ? "There's no room for another picture. Remove one first." : "That picture could not be used. Try a JPG or PNG photo."); }
   };
-  app.querySelector("#sign-out").onclick = signOut;
+  app.querySelector("#sign-out").onclick = signOutHere;
   app.querySelector("#pw-change").onclick = () => passwordPage(app);
   formCodesCard(app.querySelector("#form-codes"), { api, toast, user });
   if (u.role !== "admin") return;
@@ -1703,6 +1876,13 @@ function noAccess(why = "") {
   app.innerHTML = `<h1>You don't have access to this</h1><div class="card"><div>${esc(why || `This page is not part of your role (${role?.label ?? "unknown"}).`)}</div>
     <div class="muted">If you think you need it, ask your manager or an admin.</div><div class="row"><a class="btn" href="${role?.start ?? "#/"}">Go to your start page</a></div></div>`;
 }
+// A page that is not kept on this phone, with no signal: say so plainly, and link to what does work (their residents).
+function noSignalPage() {
+  const mine = keepsCopy() ? residents.filter((r) => r.worker === user().name) : [];
+  app.innerHTML = `<h1>No signal</h1><div class="card"><div>This page is not kept on your phone, so it needs signal to open.</div>
+    ${mine.length ? `<div class="muted">Your residents' profiles, Get ready and sessions work with no signal. What you type is kept on this phone and sent when the signal is back.</div>` : `<div class="muted">Try again when you have signal.</div>`}</div>
+    ${mine.length ? `<div class="card"><h2>Your residents</h2>${mine.map((r) => `<div class="row between"><a href="#/residents/${r.id}">${esc(r.name)}</a>${r.prep ? btn(`#/prep/${r.id}`, "Get ready", true) : ""}</div>`).join("")}</div>` : ""}`;
+}
 async function route() {
   const [path, query = ""] = location.hash.split("?"), [, page = "", id, rawTab] = path.split("/"), tab = rawTab?.split("#")[0];
   if (!page) return location.replace(ROLES[user().role]?.start ?? "#/dashboard");
@@ -1730,7 +1910,13 @@ async function route() {
     else if (page === "property") await propertyPage(id, tab);
     else if (page === "today") await todayPage();
     else if (page === "settings") await settingsPage();
-    else if (page === "help") helpPage(app, { user, canOpen: canOpenPage, residents });
+    else if (page === "help") {
+      helpPage(app, { user, canOpen: canOpenPage, residents });
+      if (canAdd()) {
+        app.insertAdjacentHTML("beforeend", `<div class="card no-print"><h2>Paper session sheet</h2><div class="muted">For a visit with no signal and no phone: a blank sheet to fill in by hand. Type it up later from the resident's Get ready (Type up a paper sheet).</div><div class="row"><button type="button" class="btn ghost" id="paper-blank">Print a blank paper session sheet</button></div></div>`);
+        app.querySelector("#paper-blank").onclick = () => paperSheet(null);
+      }
+    }
     else if (page === "files") await filesPage();
     else if (page === "audits") await auditsPage();
     else if (page === "supportlog") await supportLog({ app, api, residents, esc, nice, fail, busy, id });
@@ -1762,7 +1948,8 @@ async function route() {
     else if (page === "governance") await governancePage({ app, api, user, toast }, id, tab);
     else await dashboard();
     if (AREA[page] !== "flow" && !["welfare", "record", "log", "chats", "today"].includes(page)) reminders(); // Today's own "Still to do today" card already lists them
-  } catch (e) { if (e.status === 403) noAccess(e.message); else fail(e); }
+  } catch (e) { if (e.status === 403) noAccess(e.message); else if (e.offline) noSignalPage(); else fail(e); }
+  markAi();
   if (sameFile) window.scrollTo(0, keepY);
   else if (!rawTab?.includes("#")) window.scrollTo(0, 0);
   highlight();
@@ -1780,10 +1967,25 @@ matchMedia("(min-width: 1280px)").addEventListener("change", (e) => {
   if (e.matches) document.body.classList.remove("sheet-open");
 });
 // Start: no session shows the sign-in page; a temporary password must be changed first.
-const meRes = await fetch("/api/me"), signedIn = meRes.ok && (await meRes.json());
+// No signal at start-up: a support worker signed in on this phone in the last 12 hours opens on their offline copy.
+navigator.serviceWorker?.register("/sw.js").catch(() => {});
+let signedIn = null;
+try { const meRes = await fetch("/api/me"); signedIn = meRes.ok && (await meRes.json()); } catch {
+  const c = await getCopy("me");
+  if (c && Date.now() - c.at < KEEP_MS) { signedIn = c.data; setOffline(true); } else await wipe(); // too old: the residents' copy goes; typing not yet sent stays, to send after signing in
+}
 // Signing in does not reload the page: the app starts underneath the welcome animation.
 let fab, walkReady = false;
-const start = (me) => { document.body.classList.remove("signed-out"); setUser(me); if (!walkReady) walkReady = initWalk({ user, residents: () => residents }) ?? true; route(); startChatFeed(toast); (fab ??= floatingAssistant({ canUse: canAssist, findResident: (id) => find(id) })).sync(); };
-if (!signedIn) loginPage(app, start);
+const start = async (me) => {
+  const was = await getCopy("me");
+  if (was && was.data.username !== me.username) await clearOffline(); // someone else's copy never stays on this phone
+  setUser(me);
+  if (!walkReady) walkReady = initWalk({ user, residents: () => residents }) ?? true;
+  if (keepsCopy() && !offline) putCopy("me", me); else if (!keepsCopy()) await wipe();
+  document.body.classList.remove("signed-out"); route(); startChatFeed(toast); (fab ??= floatingAssistant({ canUse: canAssist, findResident: (id) => find(id) })).sync();
+  if (!offline) syncNow(); // anything typed with no signal last time, then the phone was closed
+};
+if (signedIn === null) app.innerHTML = `<h1>No signal</h1><div class="card"><div>Signing in needs signal. Try again when you have signal.</div><div class="muted">No signal at the visit? Use a paper session sheet and type it up later.</div></div>`;
+else if (!signedIn) loginPage(app, start);
 else if (signedIn.mustChange) firstRun(app, signedIn, start, true);
 else start(signedIn);

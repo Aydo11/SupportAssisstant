@@ -1279,3 +1279,8 @@ body.walking .stuck,body.walking .asst-fab{display:none}
 .stuck-nudge{display:flex;align-items:center;gap:8px}.stuck-nudge span{flex:1;font-weight:600}
 @media (max-width:599px){.stuck{right:80px;bottom:calc(82px + env(safe-area-inset-bottom))}}
 @media print{.stuck,.wk-bar,.wk-dim,.wk-spot,.wk-hand{display:none!important}}
+
+/* No signal (app.js setOffline): a plain banner, and AI buttons and signing greyed out with the reason in their title. */
+.offline-bar { background: #fff4d6; color: #3d2f00; border-bottom: 1px solid #e8c766; padding: .55rem 1rem; font-weight: 600; font-size: .95rem; }
+[data-theme="dark"] .offline-bar { background: #3a2f0b; color: #ffe8a3; border-color: #6b5718; }
+body.offline :is([data-el], [data-el-all], #ho-make, #ho-again, .asst-fab, #approve, #fix-host .btn) { opacity: .45; cursor: not-allowed; }

@@ -1,6 +1,7 @@
 // Minimal API + static server. Fictional data only: see README.
 import { createServer } from "node:http";
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
+import { clash } from "./public/drafts.js";
 import { extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash, createHmac, randomUUID, randomBytes } from "node:crypto";
@@ -29,7 +30,7 @@ import { routeProblem, seer, shapeFor, NOT_YOURS, actionProblem, logOpen, orgOf,
 import { checkHandout } from "./handout.js";
 import { login, newSession, sessionFor, sessionCookie, endSessions, whoOf, gate, setAccount, changePassword, hashPassword, accountOp, statusOf, tempPassword } from "./auth.js";
 import { checkElaborate } from "./public/aicore.js";
-import { canWriteNote, nextStepProblem, repeatedSentence, stayFacts, rmsProblems, CONTACT_DAYS, checkSuggestions, nextPlanned, signProblem, agreedSteps, SESSION_RULES, wordCount, sessionDateProblem, nextSessionDate, gapQuestions } from "./public/timeline.js";
+import { offlineStamp, canWriteNote, nextStepProblem, repeatedSentence, stayFacts, rmsProblems, CONTACT_DAYS, checkSuggestions, nextPlanned, signProblem, agreedSteps, SESSION_RULES, wordCount, sessionDateProblem, nextSessionDate, gapQuestions } from "./public/timeline.js";
 import { AREAS, flagged, unrated, answersText, checkDraft, cleanForms, signProblems, toAssessment, highRisks } from "./public/riskq.js";
 import { checkUpload, prefill, checkRead, checkSave, fileForms, settleRead, MAX_FORMS } from "./intake.js";
 import { migrate, occupancy, checkRoom, propertyFrom, archive, unarchive, roomOf, seedAgents } from "./properties.js";
@@ -155,6 +156,7 @@ const archivePlan = (r) => {
 const bad = (message) => { throw Object.assign(new Error(message), { status: 400 }); };
 const todayIso = () => new Date().toISOString().slice(0, 10);
 const isDate = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d ?? "");
+const PAPER_REASON = "Paper sheet: no signal";
 const LATE = "It is more than 48 hours since this session started, so the normal note can no longer be written. Write a LATE ENTRY with the reason instead.";
 // The session is stamped by the server when it starts; the note must follow within 48 hours.
 // Autosaved typing of an open session (POST /api/typing). Not a note: it never goes into notes, audits, exports or counts.
@@ -388,7 +390,13 @@ const routes = {
     if (!data || typeof data !== "object" || Array.isArray(data) || !Number.isFinite(at) || JSON.stringify(data).length > 400e3) bad("The draft could not be read.");
     const list = (s.typing ??= []), when = new Date(Math.min(at, Date.now())).toISOString(); // a phone clock ahead of ours cannot win for ever
     if (JSON.stringify(list.at(-1)?.data) === JSON.stringify(data)) return { ok: true, at: list.at(-1).at };
-    list.push({ at: when, savedAt: new Date().toISOString(), by: me.name, where: String(b.where ?? "").slice(0, 80), data });
+    // Typed with no signal and changed on another device meanwhile: keep both and let the worker choose (drafts.js clash).
+    const device = String(b.device ?? "").slice(0, 40), latest = latestTyping(s);
+    if ("base" in b && clash({ ...data, _at: at, _base: b.base }, latest, device)) throw Object.assign(new Error("This session was changed on another device. Choose which copy to keep."), { status: 409, extra: { conflict: latest } });
+    // Recorded offline: the latest time typed on the phone with no signal, if it falls inside the session (timeline.js offlineStamp).
+    const off = offlineStamp(data._off, s.session.startedAt);
+    if (off && off > (s.session.offlineAt ?? "")) s.session.offlineAt = off;
+    list.push({ at: when, savedAt: new Date().toISOString(), by: me.name, device, where: String(b.where ?? "").slice(0, 80), data });
     list.splice(0, list.length - DRAFT_KEEP);
     save();
     return { ok: true, at: latestTyping(s).at };
@@ -450,10 +458,11 @@ const routes = {
     if (typeof b.data !== "string" || b.data.length * 0.75 > 10e6) bad(`${name} is over 10 MB.`);
     if (b.noteId && !allNotes(r).some((n) => n.id === b.noteId)) bad("That session is not on file.");
     const s = state(r.id), at = new Date().toISOString(), bytes = Buffer.from(b.data, "base64");
+    const takenAt = b.takenAt ? offlineStamp(b.takenAt, new Date(Date.now() - SESSION_RULES.lateEntryHours * 36e5).toISOString()) : null; // taken with no signal, sent later
     const file = `${at.replace(/[:.]/g, "-")}-${name}`;
     mkdirSync(PROOF_DIR(r.id), { recursive: true });
     writeFileSync(join(PROOF_DIR(r.id), file), bytes, { flag: "wx" }); // wx: fail rather than overwrite
-    const proof = { name, file, type: b.type, date: at.slice(0, 10), uploadedAt: at, by, noteId: b.noteId || null, risk: String(b.risk || ""), sha256: sha256(bytes), duringAudit: !!s.audit, folder: typeOf(b.folder) ?? "proof" };
+    const proof = { name, file, type: b.type, date: (takenAt ?? at).slice(0, 10), uploadedAt: at, ...(takenAt && { takenAt }), by, noteId: b.noteId || null, risk: String(b.risk || ""), sha256: sha256(bytes), duringAudit: !!s.audit, folder: typeOf(b.folder) ?? "proof" };
     (s.proofs ??= []).push(proof);
     save();
     return proof;
@@ -678,7 +687,9 @@ const routes = {
   "POST /api/start": (r, b, _, me) => {
     const s = state(r.id), w = String(b.worker ?? "").trim();
     const worker = me.role !== "worker" && store._staff.some((x) => x.name === w && x.role === "worker") && me.see({ worker: w }) ? w : me.name;
-    s.session ??= { date: todayIso(), startedAt: new Date().toISOString(), worker };
+    // Started on a phone with no signal: its start time counts, if it is inside the last 48 hours (never in the future).
+    const off = b.startedAt && offlineStamp(Date.parse(b.startedAt), new Date(Date.now() - SESSION_RULES.lateEntryHours * 36e5).toISOString()), startedAt = off || new Date().toISOString();
+    s.session ??= { date: startedAt.slice(0, 10), startedAt, worker, ...(off && { offline: true }) };
     save();
     return s.session;
   },
@@ -693,6 +704,17 @@ const routes = {
       lateEntry: true, lateReason: reason, followUps: [],
       text: `LATE ENTRY – written ${today} by ${author}. Relates to the session on ${s.session.date}. ${text} Reason it is late: ${reason}.` });
     s.session = s.draft = s.prep = s.typing = null;
+    save();
+    return { ok: true };
+  },
+  // A paper session sheet typed up later (public/paper.js): a LATE ENTRY for the real session date, written today, by the signed-in worker.
+  "POST /api/paper-entry": (r, b, _, me) => {
+    const s = state(r.id), text = String(b.text || "").trim().slice(0, 8000), date = String(b.date || ""), today = todayIso();
+    if (!isDate(date) || date > today) bad("Give the date of the visit on the paper sheet. It can't be in the future.");
+    if (!text) bad("Type up what the paper sheet says.");
+    s.notes.push({ date, created: today, createdAt: new Date().toISOString(), ...signed(me.name), worker: me.name, contact: "In person", title: "Late entry (paper sheet)",
+      lateEntry: true, lateReason: PAPER_REASON, paper: true, followUps: [],
+      text: `LATE ENTRY – written ${today} by ${me.name}. Relates to the session on ${date}. ${text} Reason it is late: ${PAPER_REASON}.` });
     save();
     return { ok: true };
   },
@@ -893,7 +915,7 @@ BARRIERS: ${line(b.barriers) || "[NOT GIVEN]"}` : "";
     const noteId = `${r.id}-a${s.notes.length}`;
     for (const p of s.proofs ?? []) if (!p.noteId && files.includes(p.file)) p.noteId = noteId; // link proof taken during the session
     s.notes.push({
-      date: sess.date, created: today, createdAt: new Date().toISOString(), ...signed(b.signedBy, sess), worker: b.signedBy, contact: sessionMode(i.how), supportType: sessionType(i.supportType), proof: i.proof || "", text, rag: s.draft.audit.rag, score: s.draft.audit.total, aiAssisted: true,
+      date: sess.date, created: today, createdAt: new Date().toISOString(), ...signed(b.signedBy, sess), ...(sess.offlineAt && { recordedOffline: true, recordedOn: sess.offlineAt.slice(0, 10), offlineAt: sess.offlineAt }), worker: b.signedBy, contact: sessionMode(i.how), supportType: sessionType(i.supportType), proof: i.proof || "", text, rag: s.draft.audit.rag, score: s.draft.audit.total, aiAssisted: true,
       title: str(i.title) || str(i.outcome).slice(0, 70), start: str(i.start), end: str(i.end), location: str(i.location), interpreter: str(i.interpreter), goal: str(i.goal),
       outcomeStatus: i.outcomeStatus === "In progress" ? "In progress" : "Outcome achieved", outcomeText: str(i.outcome),
       summary: str(i.summary), presented: (Array.isArray(i.presented) ? i.presented : []).map(str).filter(Boolean), safeguarding: str(i.safeguarding), safeguardingNote: str(i.safeguardingNote), // for the next visit's handover
@@ -1481,6 +1503,7 @@ createServer(async (req, res) => {
       if (req.method === "POST" && resident && isArchived(resident) && !OPEN_WHEN_ARCHIVED.has(url.pathname)) return send(409, { error: `${resident.name} moved out on ${new Date(store[resident.id].archived.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}. Their file is read-only.` });
       return send(200, await handler(resident, body, url, me, res));
     }
+    if (url.pathname === "/sw-files.json") return send(200, ["/", ...readdirSync(join(ROOT, "public")).filter((f) => TYPES[extname(f)]).map((f) => `/${f}`)]); // what the service worker keeps for no signal (sw.js)
     const file = normalize(join(ROOT, "public", url.pathname === "/" ? "index.html" : url.pathname));
     if (!file.startsWith(join(ROOT, "public")) || !existsSync(file)) return send(404, "Not found", "text/plain");
     send(200, readFileSync(file), TYPES[extname(file)] || "application/octet-stream");
