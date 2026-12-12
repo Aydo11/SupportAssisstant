@@ -1128,3 +1128,18 @@ a.rp-strip{text-decoration:none}
 .ai-fold .card{box-shadow:none}
 .visit-trail{margin:8px 4px 24px;padding-top:12px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
 .visit-trail .dl{gap:4px 16px}.visit-trail .dl dt{font-size:12.5px}
+
+/* AI working: a glowing spark, changing steps and a moving bar (all off with reduced motion) */
+.ai-work{display:flex;gap:12px;align-items:flex-start;padding:12px;border:1px solid var(--brand-soft);border-radius:12px;background:color-mix(in srgb,var(--brand) 6%,var(--card))}
+.ai-orb{width:34px;height:34px;flex:none;border-radius:50%;display:grid;place-items:center;color:#fff;background:conic-gradient(from 0deg,var(--brand),#7c6cf2,#2bb3c0,var(--brand));animation:spin 2.4s linear infinite,orb-glow 1.6s ease-in-out infinite}
+.ai-orb svg{animation:spin 2.4s linear infinite reverse}
+@keyframes orb-glow{50%{box-shadow:0 0 0 6px color-mix(in srgb,var(--brand) 22%,transparent)}}
+.ai-step{font-weight:600;margin-bottom:6px}
+.ai-prog{height:4px;border-radius:2px;background:var(--soft);overflow:hidden;margin-bottom:10px}.ai-prog div{height:100%;width:0;border-radius:2px;background:linear-gradient(90deg,var(--brand),#2bb3c0);transition:width .4s ease-out}
+.ai-work .skel{padding:0;background:none}
+
+/* What did they say: answered questions fold to one line */
+.sayq{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--card)}
+.sayq summary{display:flex;gap:10px;align-items:flex-start;cursor:pointer;font-weight:600;min-height:32px;list-style:none}.sayq summary::-webkit-details-marker{display:none}
+.sayq[open] summary{margin-bottom:8px}.sayq-s{font-weight:500;color:var(--green-ink,var(--brand));font-size:13px;max-width:45%;text-align:right}
+.sayq[open] .sayq-s{display:none}.sayq.done:not([open]){border-color:color-mix(in srgb,var(--green) 45%,var(--line))}

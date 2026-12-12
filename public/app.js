@@ -855,12 +855,38 @@ async function pullDraft(r) {
 // Elaborate on any box the worker writes in their own words (never "What did they say?": their words stay as said).
 const elBtn = (field, kind, label) => `<div class="row el-row"><button type="button" class="btn ghost sm" data-el="${field}" data-kind="${kind}" data-label="${esc(label)}">Elaborate</button></div><div class="el-out" id="el-${field}"></div>`;
 // Before and after; the worker accepts (or edits) it. Their short note is kept for the record, and the words it adds are counted apart (aiAdded).
+// "AI is working": a glowing spark, steps that change as it goes, a bar that keeps moving and a sheen over the
+// lines that are coming. It stops by itself once the box is filled with something else.
+function aiWorking(el, steps) {
+  el.innerHTML = `<div class="ai-work" role="status" aria-live="polite"><div class="ai-orb" aria-hidden="true">${icon("spark", 18)}</div>
+    <div class="grow"><div class="ai-step">${esc(steps[0])}</div><div class="ai-prog" aria-hidden="true"><div></div></div>
+    <div class="skel"><div class="bar" style="width:88%"></div><div class="bar" style="width:72%"></div><div class="bar" style="width:54%"></div></div></div></div>`;
+  const box = el.firstElementChild, step = box.querySelector(".ai-step"), bar = box.querySelector(".ai-prog div"), t0 = Date.now();
+  let i = 0;
+  const tick = setInterval(() => {
+    if (!box.isConnected) return clearInterval(tick);
+    const secs = (Date.now() - t0) / 1000;
+    bar.style.width = `${Math.round(95 * (1 - Math.exp(-secs / 8)))}%`; // fast at first, never quite full until the answer lands
+    if (secs > (i + 1) * 2.2 && i < steps.length - 1) { step.textContent = steps[++i]; if (!calm.matches) step.animate([{ opacity: 0, transform: "translateY(4px)" }, { opacity: 1, transform: "none" }], { duration: 220, easing: "ease-out" }); }
+  }, 200);
+}
+// The answer slides in once it lands, so the change is easy to spot.
+const landed = (el) => { if (!calm.matches) el.firstElementChild?.animate([{ opacity: 0, transform: "translateY(6px) scale(.99)" }, { opacity: 1, transform: "none" }], { duration: 260, easing: "cubic-bezier(.2,.8,.2,1)" }); };
 function wireElaborate(root, id, saved) {
   const $ = (s) => root.querySelector(s);
+  // Answered questions fold to one line (the question, a tick and the first words), so the screen stays short. Tap to open.
+  const sumUp = (d) => { const t = d.querySelector("textarea")?.value.trim() ?? ""; d.querySelector(".sayq-s").textContent = t ? `✓ ${t.length > 40 ? `${t.slice(0, 40)}…` : t}` : ""; d.classList.toggle("done", !!t); };
+  const fold = (out) => { const d = out.closest("details.sayq"); if (d) { sumUp(d); d.open = false; } };
+  root.querySelectorAll("details.sayq").forEach((d) => {
+    sumUp(d);
+    if (d.classList.contains("done")) d.open = false; // a saved draft opens with its answered questions folded
+    d.querySelector("textarea").addEventListener("input", () => sumUp(d));
+    d.querySelector("textarea").addEventListener("change", () => { sumUp(d); if (d.classList.contains("done") && !d.querySelector(".el-out").innerHTML.trim()) d.open = false; }); // folds when they move on from a filled box
+  });
   const elaborate = async (b) => {
     const field = b.dataset.el, el = $(`#${field}`), out = $(`#el-${field}`), text = el.value.trim();
     if (!text) return;
-    out.innerHTML = `<div class="muted">Writing it out…</div>`;
+    aiWorking(out, ["Reading what you typed…", "Keeping their words exactly as said…", "Writing it out in full sentences…", "Checking nothing new was added…"]);
     try {
       const res = await api("/api/elaborate", { id, kind: b.dataset.kind, label: b.dataset.label, text });
       const asks = res.questions.length ? `<div class="el-ask">${res.questions.map((q) => `<div>• ${esc(q)}</div>`).join("")}</div>` : "";
@@ -868,6 +894,7 @@ function wireElaborate(root, id, saved) {
       if (!res.ok) return (out.innerHTML = `<div class="chg blocked"><div class="muted">${/^Not enough/.test(res.reason) ? "" : "Kept your words: the rewrite was not used. "}${esc(res.reason)}</div>${asks}</div>`);
       out.innerHTML = `<div class="chg"><div><span class="label">You typed</span><div class="muted">${esc(res.before)}</div></div><label class="label" for="ea-${field}">Elaborated (edit if needed)</label><textarea id="ea-${field}" rows="4" class="big">${esc(res.after)}</textarea>${asks}
         <div class="row"><button type="button" class="btn sm" data-acc>Use this</button><button type="button" class="btn ghost sm" data-keep>Keep mine</button></div></div>`;
+      landed(out);
       out.querySelector("[data-acc]").onclick = () => {
         const typed = (saved.typed ??= {});
         typed[field] ??= text;
@@ -877,8 +904,9 @@ function wireElaborate(root, id, saved) {
         el.dispatchEvent(new Event("input", { bubbles: true }));
         saved.store();
         out.innerHTML = `<div class="good">✓ Updated. Your short note is kept in the record.</div>`;
+        fold(out);
       };
-      out.querySelector("[data-keep]").onclick = () => (out.innerHTML = "");
+      out.querySelector("[data-keep]").onclick = () => { out.innerHTML = ""; fold(out); };
     } catch (err) { out.innerHTML = `<div class="warn-text">${esc(err.message)}</div>`; }
   };
   root.querySelectorAll("[data-el]").forEach((b) => (b.onclick = () => elaborate(b)));
@@ -1015,8 +1043,9 @@ async function session(id, step = "") {
     <label class="sr" for="outcome">What came out of it</label><textarea id="outcome" rows="3" class="big"></textarea>${elBtn("outcome", "outcome", "What came out of it")}
     <div role="group" aria-labelledby="t-ostat"><div class="label" id="t-ostat">Is it finished?</div><div class="choices">${choice("ostat", "Outcome achieved", "Yes, done", true)}${choice("ostat", "In progress", "Still going")}</div></div>
     <label class="label" for="barriers">Did anything get in the way?</label>${tapChips("barriers", ["None", "Missed appointment", "No phone credit", "Agency did not answer", "Not ready yet"])}<textarea id="barriers" rows="2"></textarea>${elBtn("barriers", "barriers", "What got in the way")}`)}
-  ${scr("say", `What did ${esc(first)} say?`, `${qs.map((q, i) => `<div><label for="q${i}">${i + 1}. ${esc(q.text)}</label><textarea id="q${i}" rows="2" class="big" placeholder="Put ${esc(first)}'s exact words in quotes."></textarea>
-      <button type="button" hidden data-el="q${i}" data-kind="answer" data-label="${esc(q.text)}"></button><div class="el-out" id="el-q${i}"></div></div>`).join("")}
+  ${scr("say", `What did ${esc(first)} say?`, `${qs.map((q, i) => `<details class="sayq" open><summary><span class="grow">${i + 1}. ${esc(q.text)}</span><span class="sayq-s" aria-hidden="true"></span></summary>
+      <label class="sr" for="q${i}">${esc(q.text)}</label><textarea id="q${i}" rows="2" class="big" placeholder="Put ${esc(first)}'s exact words in quotes."></textarea>
+      <button type="button" hidden data-el="q${i}" data-kind="answer" data-label="${esc(q.text)}"></button><div class="el-out" id="el-q${i}"></div></details>`).join("")}
     <button type="button" class="btn ghost sm" data-el-all="say">Elaborate my answers</button><div class="muted">Each answer is written out under its own question. Check each one, then press Use this or Keep mine.</div>
     <div class="card part"><label for="words"><h2>Their words for the note</h2></label><div class="muted">Tap one, or type it exactly as they said it. It goes in the note in quotes, word for word.</div>
     <div class="chips tap" id="quotes"></div><textarea id="words" rows="2" class="big"></textarea></div>${mic}`)}
@@ -1220,7 +1249,7 @@ async function session(id, step = "") {
     saved.store();
     const body = gather(), out = $("#full"), { minWordsDetails: min, aimWordsDetails: aim, maxWordsDetails: max } = SESSION_RULES;
     sessionStorage.setItem("draftWorker", body.worker);
-    out.hidden = false; out.innerHTML = `<div class="muted">Writing your full note from your answers and the file…</div>`; $("#go").disabled = true;
+    out.hidden = false; aiWorking(out, ["Gathering your answers…", "Reading the file: risks, goals and last session…", "Writing the full note…", "Keeping quotes word for word…", "Aiming for 300 to 350 words…", "Checking it against the audit rules…"]); $("#go").disabled = true;
     out.scrollIntoView({ block: "start" });
     try {
       const d = await api("/api/write", body), n = wordCount(d.note.rmsDetails), mine = body.summary; // what is in the box now; the first short version is kept in typed
