@@ -29,7 +29,7 @@ const riskFor = (r, n) => {
 
 export function sessions(r) {
   return r.notes.map((n) => {
-    const rms = classify(n), type = typeOf(rms.mode);
+    const rms = classify(n), type = typeOf(rms.mode), wd = writtenDay(n);
     const proofs = r.proofs.filter((p) => p.noteId === n.id || (!p.noteId && p.date === n.date));
     const hasProof = proofs.length > 0 || !!n.proof || /saved in proofs/i.test(n.text);
     // A claimed outcome without proof is talk only, whatever was ticked. Entries that are not support need no outcome.
@@ -38,13 +38,13 @@ export function sessions(r) {
     return {
       ...n, ...rms, type, proofs, hasProof, outcome, actions,
       risk: riskFor(r, n), risks: n.risks ?? [riskFor(r, n)].filter(Boolean), goals: n.goals ?? [], followUps: n.followUps,
-      writtenAfter: n.created ? days(n.date, n.created.slice(0, 10)) : 0,
+      writtenAfter: wd ? days(n.date, wd) : 0,
       title: n.title || n.text.replace(/^Need:\s*/i, "").split(/[.!?]/)[0].slice(0, 70).replace(/^./, (c) => c.toUpperCase()),
       words: n.text.match(/"[^"]+"|“[^”]+”/g) ?? [],
       nextSteps: n.nextSteps ?? (n.text.match(/Next step:?\s*(.*)$/i)?.[1] ? [{ text: n.text.match(/Next step:?\s*(.*)$/i)[1], due: "" }] : []),
       proofMissing: actions.some((a) => a.status === "done") && !hasProof,
-      late: !!n.created && days(n.date, n.created.slice(0, 10)) > TIMING.onTimeDays,
-      onTheDay: !n.created || days(n.date, n.created.slice(0, 10)) <= TIMING.onTimeDays,
+      late: !!wd && days(n.date, wd) > TIMING.onTimeDays,
+      onTheDay: !wd || days(n.date, wd) <= TIMING.onTimeDays,
     };
   });
 }
@@ -102,6 +102,15 @@ export function stayFacts(r, today) {
 
 // The normal note can be written for 48 hours after the session started; after that only a LATE ENTRY with a reason.
 export const canWriteNote = (startedAt, now = Date.now()) => now - Date.parse(startedAt) <= TIMING.lateEntryHours * 36e5;
+// The day a note counts as written. Recorded with no signal: the day it was typed on the phone (checked by offlineStamp
+// on the server), not the day it was sent or signed. The note still keeps its real created date.
+export const writtenDay = (n) => n.recordedOn ?? n.created?.slice(0, 10);
+// A phone's time stamp, trusted only between from (e.g. the session's start) and when the server got it, with 5 minutes'
+// slack for a phone clock that is a little out. Never later than the server's own time. Anything else: null.
+export function offlineStamp(at, from, received = Date.now()) {
+  const t = Number(at), slack = 5 * 6e4;
+  return Number.isFinite(t) && t >= Date.parse(from) - slack && t <= received + slack ? new Date(Math.min(t, received)).toISOString() : null;
+}
 export const writtenLabel = (n) => (n <= TIMING.onTimeDays ? "Written on the day" : `Written ${n} day${n > 1 ? "s" : ""} after the session`);
 // End-of-day reminder: true once local time passes TIMING.reminderAt.
 export const pastReminder = (now = new Date()) => `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}` >= TIMING.reminderAt;

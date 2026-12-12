@@ -60,7 +60,7 @@ export const fmt = (d) => new Date(`${d.slice(0, 10)}T00:00:00Z`).toLocaleDateSt
 const reEsc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const words = (t) => t.toLowerCase().replace(/[^a-z0-9']+/g, " ").trim().split(" ").filter(Boolean);
 const s = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-export const wrote = (n) => (n.created ?? n.createdAt ?? n.date).slice(0, 10);
+export const wrote = (n) => (n.recordedOn ?? n.created ?? n.createdAt ?? n.date).slice(0, 10);
 const source = (n) => `Note for ${fmt(n.date)} (written ${fmt(wrote(n))}${n.worker ? ` by ${n.worker}` : ", no author"})`;
 // Up to 12 words around the first match (or the start): evidence quotes stay under 15 words.
 export function quote(text, re) {
@@ -109,7 +109,7 @@ export function checkFile(r, notes, others, opts = {}) {
   // ---- Critical ----
   for (const n of notes) {
     if (wrote(n) < n.date) add("beforeSession", "Note written before the session", `The note for ${fmt(n.date)} was written on ${fmt(wrote(n))}, ${s(days(wrote(n), n.date), "day")} before the session.`, n);
-    if (req && n.date <= req && wrote(n) > req) add("afterRequest", "Note written after the records were requested", `Records were requested on ${fmt(req)}. The note for ${fmt(n.date)} was written on ${fmt(wrote(n))}.`, n);
+    if (req && n.date <= req && (n.created ?? wrote(n)) > req) add("afterRequest", "Note written after the records were requested", `Records were requested on ${fmt(req)}. The note for ${fmt(n.date)} was written on ${fmt(n.created ?? wrote(n))}.`, n); // sent after the request, even if recorded offline before it
     if (AI_LINK.test(n.text)) add("aiLink", "AI chat link in a note", `The note for ${fmt(n.date)} contains a link to an AI chat tool.`, n, AI_LINK);
     if (PASSWORD.test(n.text)) add("password", "Password in a note", `The note for ${fmt(n.date)} records a password or PIN. Passwords must never be kept in notes.`, n, PASSWORD);
     for (const o of others) {

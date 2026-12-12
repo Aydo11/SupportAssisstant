@@ -7,7 +7,7 @@ import { addDays, ukDay, kindOf } from "./daily.js";
 
 const RANK = { RED: 0, AMBER: 1, GREEN: 2 };
 const gap = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
-const written = (n) => (n.createdAt ? ukDay(n.createdAt) : n.created ?? n.date);
+const written = (n) => n.recordedOn ?? (n.createdAt ? ukDay(n.createdAt) : n.created ?? n.date);
 const pct = (a, b) => (b ? Math.round((a / b) * 100) : null);
 const round1 = (x) => Math.round(x * 10) / 10;
 const SEV = { Critical: 0, High: 1, Medium: 2 };
