@@ -30,7 +30,7 @@ import { checkHandout } from "./handout.js";
 import { login, newSession, sessionFor, sessionCookie, endSessions, whoOf, gate, setAccount, changePassword, hashPassword, accountOp, statusOf, tempPassword } from "./auth.js";
 import { checkElaborate } from "./public/aicore.js";
 import { canWriteNote, nextStepProblem, repeatedSentence, stayFacts, rmsProblems, CONTACT_DAYS, checkSuggestions, nextPlanned, signProblem, agreedSteps, SESSION_RULES, wordCount, sessionDateProblem, nextSessionDate, gapQuestions } from "./public/timeline.js";
-import { AREAS, flagged, unrated, answersText, checkDraft, cleanForms, signProblems, toAssessment } from "./public/riskq.js";
+import { AREAS, flagged, unrated, answersText, checkDraft, cleanForms, signProblems, toAssessment, highRisks } from "./public/riskq.js";
 import { checkUpload, prefill, checkRead, checkSave, fileForms, settleRead, MAX_FORMS } from "./intake.js";
 import { migrate, occupancy, checkRoom, propertyFrom, archive, unarchive, roomOf, seedAgents } from "./properties.js";
 import { raiseRequest, requestEvent, requestsFor, requestList } from "./public/requests.js";
@@ -620,7 +620,8 @@ const routes = {
     const missing = unrated(b.answers);
     if (missing.length) bad(`Give ${missing[0].name} a rating from 1 to 10 first.`);
     const list = flagged(b.answers);
-    const ai = list.length ? await ask("RISKDRAFT", `FLAGGED: ${list.map((a) => `${a.id} = ${a.name}`).join(", ")}\nANSWERS:\n${answersText(b.answers)}`) : {};
+    const high = highRisks(b.answers);
+    const ai = list.length ? await ask("RISKDRAFT", `FLAGGED: ${list.map((a) => `${a.id} = ${a.name}`).join(", ")}\nSCORED 5 OR MORE, highest first (each needs a plan and at least one goal): ${high.map((a) => `${a.id} = ${a.name} (${a.score})`).join(", ") || "none"}\nANSWERS:\n${answersText(b.answers)}`) : {};
     return checkDraft(ai, b.answers);
   },
   // An existing tenant (e.g. at review): the signed forms are filed like uploaded ones, and a new plan starts.
@@ -851,7 +852,7 @@ BARRIERS: ${line(b.barriers) || "[NOT GIVEN]"}` : "";
     // r is missing only in a guided risk assessment for someone not yet added (public/guided.js).
     const ai = await ask("ELABORATE", `RESIDENT: ${r?.name ?? "the resident"}\nKIND: ${kind}\nLABEL: ${String(b.label ?? "").slice(0, 300)}\n${min ? `MINIMUM WORDS: ${min} (typed so far: ${wordCount(text)}). Never pad to reach it: ask for the missing facts instead.\n` : ""}NOTES:\n${text}`);
     const check = checkElaborate(text, ai.text, r ? allNotes(r).map((n) => n.text) : []);
-    return { before: text, after: check.ok ? ai.text : "", ok: check.ok, reason: check.reason ?? "", questions: ai.questions.slice(0, 2) };
+    return { before: text, after: check.ok ? ai.text : "", ok: check.ok, reason: check.reason ?? "", questions: [...new Set([...ai.questions, ...(check.asks ?? [])])].slice(0, 3) };
   },
   // Next steps suggested while writing up, from what is typed so far. They only fill the boxes; the worker edits them.
   "POST /api/suggest-steps": async (r, b) => {
