@@ -30,6 +30,7 @@ import { checkHandout } from "./handout.js";
 import { login, newSession, sessionFor, sessionCookie, endSessions, whoOf, gate, setAccount, changePassword, hashPassword, accountOp, statusOf, tempPassword } from "./auth.js";
 import { checkElaborate } from "./public/aicore.js";
 import { canWriteNote, nextStepProblem, repeatedSentence, stayFacts, rmsProblems, CONTACT_DAYS, checkSuggestions, nextPlanned, signProblem, agreedSteps, SESSION_RULES, wordCount, sessionDateProblem, nextSessionDate } from "./public/timeline.js";
+import { AREAS, flagged, unrated, answersText, checkDraft, cleanForms, signProblems, toAssessment } from "./public/riskq.js";
 import { checkUpload, prefill, checkRead, checkSave, fileForms, settleRead, MAX_FORMS } from "./intake.js";
 import { migrate, occupancy, checkRoom, propertyFrom, archive, unarchive, roomOf, seedAgents } from "./properties.js";
 import { raiseRequest, requestEvent, requestsFor, requestList } from "./public/requests.js";
@@ -134,6 +135,13 @@ const createResident = (b) => {
   writeFileSync(ADDED, JSON.stringify(added, null, 2));
   return r;
 };
+// The worker's signed guided forms, checked again here: only the fixed areas, a 1-10 score each, a plan for every 5+, quotes word for word.
+const signedGuided = (b, me) => {
+  const forms = cleanForms(b.forms, b.answers), problems = signProblems(forms);
+  if (problems.length) bad(problems[0]);
+  if (unrated(b.answers).length) bad("Every area needs a rating from 1 to 10 before signing.");
+  return { ...toAssessment(forms, { date: todayIso(), by: me.name }), guided: { by: me.name, signedOn: todayIso(), forms, answers: b.answers } };
+};
 // shortcut: forms waiting between "read" and "save" are held in memory for an hour; a restart loses them and the worker uploads again.
 const intakes = new Map();
 // Starting a new plan keeps the old one as a closed chapter, never overwritten.
@@ -180,7 +188,7 @@ const applyForms = (r) => {
   r.goals = a.goals;
   r.documents = { ...r.documents,
     risk: `${formLabel("risk", r.formSet)} (uploaded ${a.date}), scored 1-10. ${a.risks.map((k) => `${k.name}: ${k.score}${k.original ? ` (on the form: ${k.original})` : ""}${k.planText ? ` (plan: ${k.planText})` : " (no plan)"}`).join(". ")}.`,
-    plan: `${formLabel("plan", r.formSet)} goals: ${a.goals.map((g, i) => `${i + 1}) ${g.text}`).join(" ")}` };
+    plan: `${formLabel("plan", r.formSet)} goals: ${a.goals.map((g, i) => `${i + 1}) ${g.text}`).join(" ")}`, ...(a.needs && { needs: a.needs }) };
 };
 residents.forEach(applyForms);
 
@@ -562,24 +570,65 @@ const routes = {
     }
   },
   // Step 5: the worker has checked every field. Creates the resident (room cap applies), files the forms, records the move-in baseline.
-  "POST /api/intake/save": (_, b) => {
-    const intake = intakes.get(String(b.token ?? ""));
-    checkSave(intake);
+  "POST /api/intake/save": (_, b, __, me) => {
+    // Guided path: the signed guided risk assessment stands in for uploaded forms.
+    const g = b.guided && signedGuided(b.guided, me);
+    const intake = g ? null : intakes.get(String(b.token ?? ""));
+    if (g) Object.assign(b, { risks: g.risks, goals: g.goals, needs: g.needs || b.needs });
+    else checkSave(intake);
     const risks = Array.isArray(b.risks) ? b.risks : [], goals = (Array.isArray(b.goals) ? b.goals : []).map((g) => ({ text: String(g.text ?? "").trim().slice(0, 300), risk: String(g.risk ?? "").slice(0, 60) })).filter((g) => g.text);
     for (const k of risks) {
       if (!String(k.name ?? "").trim()) bad("Each risk needs a name.");
       if (!Number.isInteger(Number(k.score)) || k.score === "" || k.score < 1 || k.score > 10) bad(`${k.name}: give a score from 1 to 10.`);
     }
     const r = createResident({ ...b, risks: risks.map((k) => `${String(k.name).trim()}: ${Number(k.score)}`).join("\n"), plan: goals.map((g) => g.text).join(" ").slice(0, 1000) });
-    const date = todayIso(), files = fileForms(join(DATA, "uploads", r.id), intake.files, date);
-    const planDate = intake.read?.documents.find((d) => d.type === "risk")?.date || date, s = state(r.id);
+    const date = todayIso(), files = g ? [] : fileForms(join(DATA, "uploads", r.id), intake.files, date);
+    const planDate = intake?.read?.documents.find((d) => d.type === "risk")?.date || date, s = state(r.id);
     s.baseline = r.risks.map((k) => ({ ...k }));
-    s.assessments = [{ date, files, problems: intake.checks?.problems.length ?? 0, goals,
+    s.assessments = [g ? { ...g, guided: { ...g.guided, set: r.formSet ?? "" } } : { date, files, problems: intake.checks?.problems.length ?? 0, goals,
       risks: risks.map((k) => ({ name: String(k.name).trim(), score: Number(k.score), ...(k.original && { original: String(k.original).slice(0, 40) }), plan: String(k.plan ?? "").trim() ? planDate : null, planText: String(k.plan ?? "").trim().slice(0, 300) })) }];
     applyForms(r);
+    if (g) delete store._guided?.[String(b.guided.draftId ?? "")];
     save();
     intakes.delete(String(b.token));
     return { id: r.id };
+  },
+  // Guided risk assessment (public/riskq.js). Drafts are kept per worker so they can stop and come back; nothing counts until signed.
+  "POST /api/guided/list": (r, _, __, me) => Object.entries(store._guided ?? {}).filter(([, d]) => d.owner === me.name && d.residentId === (r?.id ?? "")).map(([draftId, d]) => ({ draftId, ...d })),
+  "POST /api/guided/save": (r, b, _, me) => {
+    const draftId = b.draftId ? String(b.draftId) : randomUUID(), old = store._guided?.[draftId];
+    if (b.draftId && old?.owner !== me.name) bad("This draft was signed or removed. Start a new one.");
+    const data = b.data && typeof b.data === "object" ? b.data : {};
+    if (JSON.stringify(data).length > 3e5) bad("This draft is too long to save.");
+    const at = new Date().toISOString();
+    (store._guided ??= {})[draftId] = { owner: me.name, residentId: r?.id ?? "", label: String(b.label ?? "").slice(0, 80), at, data };
+    save();
+    return { draftId, at };
+  },
+  "POST /api/guided/discard": (_, b, __, me) => { if (store._guided?.[b.draftId]?.owner === me.name) { delete store._guided[b.draftId]; save(); } return { ok: true }; },
+  "POST /api/guided/questions": async (_, b) => {
+    const list = flagged(b.answers);
+    if (!list.length) return { questions: [] };
+    const ai = await ask("RISKQ", `FLAGGED: ${list.map((a) => `${a.id} = ${a.name}`).join(", ")}\nSET QUESTIONS: ${list.map((a) => a.deeper.join(" ")).join(" ")}\nANSWERS:\n${answersText(b.answers)}`);
+    return { questions: ai.questions.filter((q) => list.some((a) => a.id === q.area) && String(q.text ?? "").trim()).map((q) => ({ area: q.area, text: String(q.text).trim().slice(0, 300) })).slice(0, 30) };
+  },
+  "POST /api/guided/draft": async (_, b) => {
+    const missing = unrated(b.answers);
+    if (missing.length) bad(`Give ${missing[0].name} a rating from 1 to 10 first.`);
+    const list = flagged(b.answers);
+    const ai = list.length ? await ask("RISKDRAFT", `FLAGGED: ${list.map((a) => `${a.id} = ${a.name}`).join(", ")}\nANSWERS:\n${answersText(b.answers)}`) : {};
+    return checkDraft(ai, b.answers);
+  },
+  // An existing tenant (e.g. at review): the signed forms are filed like uploaded ones, and a new plan starts.
+  "POST /api/guided/sign": (r, b, _, me) => {
+    const s = state(r.id), a = signedGuided(b, me);
+    s.baseline ??= r.risks;
+    (s.assessments ??= []).push({ ...a, guided: { ...a.guided, set: r.formSet ?? "" } });
+    applyForms(r);
+    archivePlan(r);
+    delete store._guided?.[String(b.draftId ?? "")];
+    save();
+    return { ok: true };
   },
   // Upload signed forms from any provider (PDF or photo). The AI decides what each one is from its content, code checks it, the worker confirms.
   "POST /api/forms": async (r, b) => {
@@ -1404,7 +1453,7 @@ createServer(async (req, res) => {
       if (pickUp && store[resident.id]?.session && store[resident.id].session.worker !== me.name) return send(409, { error: `${store[resident.id].session.worker} already has a session open with ${resident.name}.` });
       if (resident && !pickUp && !me.see(resident)) return send(403, { error: NOT_YOURS });
       if (resident) opened(resident, `Used ${url.pathname.replace("/api/", "")}`);
-      if (req.method === "POST" && !resident && !["/api/residents", "/api/properties", "/api/intake/read", "/api/sort", "/api/intake/save", "/api/day/run", "/api/worker/signoff", "/api/staff-photo", "/api/staff", "/api/settings", "/api/login", "/api/logout", "/api/password", "/api/account", "/api/rsl/settings", "/api/form-sets", "/api/rsl/request", "/api/rsl/reply", "/api/mytodos", "/api/requests/raise", "/api/requests/withdraw", "/api/views", "/api/bulk", "/api/weekly/summary"].includes(url.pathname) && !NO_RESIDENT.has(url.pathname) && !url.pathname.startsWith("/api/chats/")) return send(404, { error: "Unknown resident" });
+      if (req.method === "POST" && !resident && !["/api/residents", "/api/properties", "/api/intake/read", "/api/sort", "/api/intake/save", "/api/guided/list", "/api/guided/save", "/api/guided/discard", "/api/guided/questions", "/api/guided/draft", "/api/day/run", "/api/worker/signoff", "/api/staff-photo", "/api/staff", "/api/settings", "/api/login", "/api/logout", "/api/password", "/api/account", "/api/rsl/settings", "/api/form-sets", "/api/rsl/request", "/api/rsl/reply", "/api/mytodos", "/api/requests/raise", "/api/requests/withdraw", "/api/views", "/api/bulk", "/api/weekly/summary"].includes(url.pathname) && !NO_RESIDENT.has(url.pathname) && !url.pathname.startsWith("/api/chats/")) return send(404, { error: "Unknown resident" });
       if (req.method === "POST" && resident && isArchived(resident) && !OPEN_WHEN_ARCHIVED.has(url.pathname)) return send(409, { error: `${resident.name} moved out on ${new Date(store[resident.id].archived.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}. Their file is read-only.` });
       return send(200, await handler(resident, body, url, me, res));
     }

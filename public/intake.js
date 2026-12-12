@@ -7,9 +7,10 @@ const MAX = 6; // any provider's forms: the reader decides which is which from t
 const STEPS = ["Upload forms", "Read", "Check and correct", "Property and room", "Save", "Carry on"];
 const MISSING = "Not found — please add";
 
-export function intakePage(app, { api, esc, icon, toast, user, loadProps, occ, residents, query, today }) {
-  const pre = new URLSearchParams(query).get("prop") ?? "";
-  const st = { step: 1, files: [], res: null, form: null, prop: pre, room: "", id: null, weeks: 12, built: false };
+// guided: a signed guided risk assessment (guided.js) stands in for the forms: it starts at "Property and room" and is filed when saved.
+export function intakePage(app, { api, esc, icon, toast, user, loadProps, occ, residents, query, today }, guided = null) {
+  const pre = guided?.prop ?? new URLSearchParams(query).get("prop") ?? "";
+  const st = { step: guided ? 4 : 1, files: [], res: null, form: guided?.form ?? null, guided: guided?.guided ?? null, prop: pre, room: "", id: null, weeks: 12, built: false };
   let properties = [];
 
   const from = (text) => `<span class="ik-from${text === MISSING ? " miss" : ""}">${esc(text)}</span>`;
@@ -29,6 +30,7 @@ export function intakePage(app, { api, esc, icon, toast, user, loadProps, occ, r
         ${st.files.length < MAX ? `<div class="ik-slot"><label class="ik-pick"><span class="ik-tick" aria-hidden="true"></span><span><b>${st.files.length ? "Add another form" : "Add forms"}</b><br><span class="muted">Tap to add PDFs or photos (up to ${MAX})</span></span>
         <input type="file" class="sr" multiple accept="application/pdf,image/*" id="ik-add" aria-label="Add forms"></label></div>` : ""}</div>
       <div class="actions"><button class="btn" id="ik-read"${st.files.length ? "" : " disabled"}>Read the forms</button></div>
+      <div class="card"><h2>No signed forms yet?</h2><div class="muted">Do a guided risk assessment with them instead. You answer set questions together, the assistant drafts the risk assessment, needs and support plan, and you check and sign them.</div><div class="actions"><a class="btn ghost" href="#/guided">Start a guided risk assessment</a></div></div>
       <a href="#/add?manual=1${pre ? `&prop=${encodeURIComponent(pre)}` : ""}">No forms yet? Enter details by hand</a>`,
     2: () => `<div class="card busy" aria-busy="true"><div class="row"><div class="spin"></div><div><h2 role="status">Reading the forms…</h2><div class="muted">Names, dates, risk scores, plans and goals. You check everything next.</div></div></div>
       ${[92, 70, 84].map((w) => `<div class="skel"><div class="bar" style="width:22%"></div><div class="bar" style="width:${w}%"></div><div class="bar" style="width:${w - 24}%"></div></div>`).join("")}</div>`,
@@ -57,13 +59,13 @@ export function intakePage(app, { api, esc, icon, toast, user, loadProps, occ, r
     4: () => `<form id="ik-room" class="card stack" novalidate>
         <div><label for="ik-prop">Property</label><div class="muted">Full properties can't be picked.</div><select id="ik-prop" required><option value="">Pick a property</option>${[...properties].sort((a, b) => a.name.localeCompare(b.name)).map((p) => `<option value="${esc(p.id)}"${p.free.length ? "" : " disabled"}${p.id === st.prop ? " selected" : ""}>${esc(p.name)} (${occ(p)}${p.free.length ? "" : ", full"})</option>`).join("")}</select></div>
         <div><label for="ik-rm">Room</label><div class="muted">Free rooms only</div><select id="ik-rm" required></select></div>
-        <div class="actions"><button class="btn">Next: check and save</button><button type="button" class="btn ghost" data-go="3">Back</button></div></form>`,
+        <div class="actions"><button class="btn">Next: check and save</button>${st.guided ? `<a class="btn ghost" href="#/guided">Back to the risk assessment</a>` : `<button type="button" class="btn ghost" data-go="3">Back</button>`}</div></form>`,
     5: () => {
       const f = st.form, p = properties.find((x) => x.id === st.prop), files = st.files;
       return `<div class="card"><h2>${esc(f.name)}</h2><dl class="dl"><dt>Age</dt><dd>${esc(f.age)}</dd><dt>Moved in</dt><dd>${esc(new Date(f.moveIn).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" }))}</dd><dt>Room</dt><dd>${esc(st.room)}, ${esc(p?.name ?? "")}</dd><dt>Key worker</dt><dd>${esc(f.worker)}</dd>
         <dt>Risks</dt><dd>${f.risks.map((k) => `${esc(k.name)} ${esc(k.score)}/10`).join(", ") || "None"}</dd><dt>Goals</dt><dd>${f.goals.length}</dd></dl>
-        <div class="label">Forms to file</div>${files.length ? files.map((x, i) => `<div>${icon("check", 16)} ${esc(x.name)} → <b>${esc(fileLabel(x, i))}</b> folder</div>`).join("") : `<div class="muted">No forms: entered by hand.</div>`}
-        <div class="muted">The risk scores are kept as the move-in starting point. Forms are never overwritten and each gets a SHA-256 fingerprint.</div></div>
+        <div class="label">Forms to file</div>${st.guided ? `<div>${icon("check", 16)} Guided risk assessment, signed by ${esc(user().name)}: ${["risk", "needs", "plan"].map((t) => esc(formLabel(t, p?.formSet))).join(", ")}</div>` : files.length ? files.map((x, i) => `<div>${icon("check", 16)} ${esc(x.name)} → <b>${esc(fileLabel(x, i))}</b> folder</div>`).join("") : `<div class="muted">No forms: entered by hand.</div>`}
+        <div class="muted">The risk scores are kept as the move-in starting point.${st.guided ? " The signed answers and forms are kept on file with who signed them and when." : " Forms are never overwritten and each gets a SHA-256 fingerprint."}</div></div>
         ${blocked().length ? `<div class="alert" role="alert">Can't save yet: ${esc(blocked()[0].text)}</div>` : ""}
         <div class="actions"><button class="btn" id="ik-save"${blocked().length ? " disabled" : ""}>Save ${esc(f.name.split(" ")[0])}</button><button type="button" class="btn ghost" data-go="4">Back</button></div>`;
     },
@@ -144,7 +146,7 @@ export function intakePage(app, { api, esc, icon, toast, user, loadProps, occ, r
       const f = st.form;
       e.target.disabled = true;
       try {
-        ({ id: st.id } = await api("/api/intake/save", { token: st.res?.token, propertyId: st.prop, room: st.room, name: f.name, age: +f.age, moveIn: f.moveIn, worker: f.worker, licenceSigned: f.licenceSigned,
+        ({ id: st.id } = await api("/api/intake/save", { token: st.res?.token, guided: st.guided ?? undefined, propertyId: st.prop, room: st.room, name: f.name, age: +f.age, moveIn: f.moveIn, worker: f.worker, licenceSigned: f.licenceSigned,
           summary: f.summary, needs: f.needs, risks: f.risks.map((k) => ({ name: k.name, score: +k.score, original: k.original ?? "", plan: k.plan })), goals: f.goals }));
         toast("Saved");
         go(6);
