@@ -1294,3 +1294,5 @@ body.offline :is([data-el], [data-el-all], #ho-make, #ho-again, .asst-fab, #appr
 
 .fix-add{margin-top:8px;border-top:1px dashed var(--line);padding-top:8px}.fix-add summary{cursor:pointer;font-weight:600;color:var(--brand-text,var(--brand))}
 .fix-add[open]{display:flex;flex-direction:column;gap:6px}
+
+.why-list{margin:4px 0;padding-left:18px;display:flex;flex-direction:column;gap:2px}.why-more summary{cursor:pointer;font-size:13px;color:var(--muted)}

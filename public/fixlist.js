@@ -37,6 +37,13 @@ export function gatherProblems(d, flags = [], name = "the resident") {
   return out.sort((a, b) => a.rank - b.rank);
 }
 
+// The AI's reason as a short checklist: its "- " lines, or its sentences, at most 3 shown; anything longer is folded away.
+const whyList = (why) => {
+  const parts = String(why ?? "").split(/\n+|(?<=[.!?])\s+(?=[A-Z])/).map((x) => x.replace(/^[-•*]\s*/, "").trim()).filter(Boolean);
+  if (!parts.length) return "";
+  const li = (x) => `<li>${x.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c])}</li>`;
+  return `<ul class="why-list">${parts.slice(0, 3).map(li).join("")}</ul>${parts.length > 3 ? `<details class="why-more"><summary>${parts.length - 3} more</summary><ul class="why-list">${parts.slice(3).map(li).join("")}</ul></details>` : ""}`;
+};
 // ---------- On the page ----------
 const done = new Map(); // resident id → [{ key, what }] fixed while this page is open, shown ticked off
 const SHOW = 5;
@@ -101,7 +108,7 @@ export function fixList(host, { r, d, flags, post, esc, diff, reload }) {
       if (n >= queue.length) { queue = await fetchNext(); n = 0; }
       if (!queue.length) {
         allBtn && (allBtn.hidden = false);
-        const left = cannot.map(({ x, why }) => `<li><b>${esc(x.what)}</b><div class="muted">AI can't fix this from what you typed${why ? `: ${esc(why)}` : "."} Add the fact yourself in <a href="#/session/${r.id}/did">What you did</a>, or leave it.</div></li>`).join("");
+        const left = cannot.map(({ x, why }) => `<li><b>${esc(x.what)}</b><div class="muted">AI needs more from you to fix this.</div>${whyList(why)}<div class="muted">Then use <b>Add the missing details yourself</b> on this item in the list, or <a href="#/session/${r.id}/did">What you did</a>.</div></li>`).join("");
         box.innerHTML = changed || left || blocked ? `<div class="fix-review">${left ? `<div class="label">Needs you</div><ul class="fix-list">${left}</ul>` : ""}${blocked ? `<div class="muted">${blocked} change${blocked > 1 ? "s were" : " was"} not offered: ${blocked > 1 ? "they" : "it"} would have added facts or changed ${esc(r.name.split(" ")[0])}'s words.</div>` : ""}
           <button type="button" class="btn ghost" id="fix-done">Done</button></div>` : was;
         box.querySelector("#fix-done")?.addEventListener("click", () => (changed ? reload() : (box.innerHTML = was)));
