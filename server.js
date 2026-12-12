@@ -339,10 +339,11 @@ const routes = {
     let a;
     try { a = login(store._accounts, b.username, b.password); } finally { save(); } // the wrong-password count is kept
     if (!whoOf(a, store._staff)) throw Object.assign(new Error(store._staff.find((s) => s.name === a.name)?.disabled ? "This sign-in has been turned off. Ask an admin if you think this is wrong." : "This account is not on the staff list. Ask an admin."), { status: 403 });
+    const first = !a.lastLogin; // never signed in before: the app shows a short tour
     a.lastLogin = new Date().toISOString();
     save();
     res.setHeader("set-cookie", sessionCookie(newSession(sessions, a.username)));
-    return { ok: true, mustChange: a.mustChange };
+    return { ok: true, mustChange: a.mustChange, first };
   },
   "POST /api/logout": (_, __, ___, me, res) => { sessions.delete(me.token); res.setHeader("set-cookie", sessionCookie("", 0)); return { ok: true }; },
   "GET /api/me": (_, __, ___, me) => ({ name: me.name, role: me.role, username: me.account.username, mustChange: me.account.mustChange }),
