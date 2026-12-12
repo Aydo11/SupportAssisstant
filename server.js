@@ -357,7 +357,7 @@ const routes = {
     return { ok: true, mustChange: a.mustChange, first };
   },
   "POST /api/logout": (_, __, ___, me, res) => { sessions.delete(me.token); res.setHeader("set-cookie", sessionCookie("", 0)); return { ok: true }; },
-  "GET /api/me": (_, __, ___, me) => ({ name: me.name, role: me.role, username: me.account.username, mustChange: me.account.mustChange }),
+  "GET /api/me": (_, __, ___, me) => ({ name: me.name, role: me.role, username: me.account.username, mustChange: me.account.mustChange, demo: DEMO }),
   "POST /api/password": (_, b, __, me) => { changePassword(me.account, b.current, b.next); save(); return { ok: true }; },
   // Admins only: set up or change someone's sign-in. create and reset make a one-time temporary password, returned once
   // for the admin to give in person and never stored or logged; they must choose their own at next sign-in.
