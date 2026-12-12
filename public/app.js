@@ -702,7 +702,7 @@ const followCard = (r) => {
     <div class="choices">${choice(`fu-s${i}`, "dropped", "Drop it: not needed any more")}</div>
     <div data-why="${i}" hidden><label for="fu-r${i}">Why drop it?</label><input id="fu-r${i}" name="fu-r${i}" placeholder="The reason is kept in the history"></div></details></div>`;
   // The first one on the screen; any others folded, so Get ready still fits a phone (unanswered ones simply carry forward).
-  return `<div class="card"><div class="label">Last time you agreed</div>${one(items[0], 0)}${items.length > 1 ? `<details class="fu-rest"><summary>${items.length - 1} more from before</summary>${items.slice(1).map((x, k) => one(x, k + 1)).join("")}</details>` : ""}</div>`;
+  return `<div class="card"><div class="label">${items[0].from ? `At the last session (${esc(nice(items[0].from))}), we agreed to:` : "Last session, we agreed to:"}</div>${one(items[0], 0)}${items.length > 1 ? `<details class="fu-rest"><summary>${items.length - 1} more from before</summary>${items.slice(1).map((x, k) => one(x, k + 1)).join("")}</details>` : ""}</div>`;
 };
 // Handover: everything another worker needs to pick up, in under a minute. Each point links to the note it comes from.
 // A few lines on the last session, so whoever visits knows what to pick up. From the signed note and its AI review; nothing new is written.
