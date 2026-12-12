@@ -13,7 +13,7 @@ import { proofLine, proofForm, proofWire, readFile, fileBrowser } from "/files.j
 import { sortDrop } from "/sortdrop.js";
 import { staffPage } from "/staffview.js";
 import { workerLabel } from "/staff.js";
-import { headHtml, wireHead, mapHtml, wireMap, planLine, sessionList, todoView, todoCount, exportMenuHtml, wireExports, exportCard, exportOne, printDoc, exportRisks } from "/actions.js";
+import { headHtml, wireHead, mapHtml, wireMap, planLine, sessionList, todoView, todoCount, exportMenuHtml, wireExports, exportCard, exportOne, printDoc, exportRisks, wholeFileDialog } from "/actions.js";
 import { audit as auditPage, auditReason } from "/auditview.js";
 import { residentWording, wordingCard, wireWording } from "/wordingview.js";
 import { supportLog } from "/logview.js";
@@ -574,7 +574,8 @@ function overviewPanel(r) {
       ${r.archived ? `<dt>Moved out</dt><dd>${esc(nice(r.archived.date))}</dd>` : `<dt>Next review</dt><dd>${review ? esc(nice(review)) : "–"}</dd>`}<dt>BCC deadline</dt><dd>${r.deadline ? esc(nice(r.deadline)) : "Not set"}</dd>
       <dt>Moved in</dt><dd>${esc(nice(r.moveIn))}${r.archived ? "" : ` (week ${r.weeksIn})`}</dd></dl></div>
   </div>
-  ${r.roadmap ? `<a class="rp-strip" href="#/residents/${id}/plan">${icon("map", 20)}<span>${esc(planLine(r))}</span><span class="rp-strip-act">Show map ${icon("chevron", 18)}</span></a>` : ""}`;
+  ${r.roadmap ? `<a class="rp-strip" href="#/residents/${id}/plan">${icon("map", 20)}<span>${esc(planLine(r))}</span><span class="rp-strip-act">Show map ${icon("chevron", 18)}</span></a>` : ""}
+  <div class="row"><button type="button" class="btn ghost sm" data-whole>${icon("download", 18)} Download whole file</button></div>`;
 }
 // ---------- Plan & risks tab: risks not worked on, quarterly reviews, every risk with its plan, then the journey map and plan details ----------
 function planPanel(r) {
@@ -644,6 +645,7 @@ async function person(id, tab) {
     ...(live && main?.label !== "Start session" ? [{ href: `#/session/${id}`, label: "Start session", icon: "play" }] : []),
     ...(live ? [{ href: `#/record/${id}`, label: "Record contact", icon: "phone" }, { href: `#/residents/${id}/sessions?miss`, label: "Record missed visit", icon: "close" }, { href: `#/residents/${id}/files#upload`, label: "Upload proof", icon: "upload" }] : []),
     { href: `#/evidence/${id}`, label: "Evidence pack", icon: "pdf" },
+    { id: "wf-open", label: "Download whole file", icon: "download" },
     { id: "rp-profile", label: "Profile details", icon: "panel" },
     { href: `#/journey/${id}`, label: `${first(r)}'s view: My journey`, icon: "person" },
     ...(!gone && isManager() ? [{ id: "arch-open", label: "Archive (moved out)", icon: "folder" }] : []),
@@ -667,6 +669,7 @@ async function person(id, tab) {
   if (tab === "assistant") askResident(app.querySelector("#ask-slot"), r);
   archiveWire(r);
   wireHead(app);
+  app.querySelectorAll("#wf-open, [data-whole]").forEach((b) => (b.onclick = () => wholeFileDialog(r)));
   if (tab === "actions") todoView(app.querySelector("#todo"), r, () => person(id, "actions"));
   if (tab === "files") {
     fileBrowser(app.querySelector("#fb"), { residents: everyone(), load: async () => (await load(), everyone()), resident: id, folder: new URLSearchParams(location.hash.split("?")[1]).get("folder") }); // ?folder= from a link shared in chat

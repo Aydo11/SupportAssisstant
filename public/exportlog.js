@@ -5,12 +5,12 @@ import { sessions, filterRows } from "./timeline.js";
 import { rmsDuration } from "./rmstypes.js";
 
 export const CSV_COLUMNS = ["Support Date", "Support Type", "Mode", "Duration", "Follow-Up Date", "Attachments", "Created By", "Created On", "Assign To", "Full Details"];
-const uk = (iso) => (iso ? iso.slice(0, 10).split("-").reverse().join("/") : "");
+export const uk = (iso) => (iso ? iso.slice(0, 10).split("-").reverse().join("/") : "");
 const ukTime = (iso) => (iso && iso.length > 10 ? `${uk(iso)} ${new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" })}` : uk(iso));
 const long = (iso) => new Date(iso).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
 const initials = (n) => n.split(" ").map((p) => `${p[0]}.`).join("");
 export const nameFor = (r, anon) => (anon ? initials(r.name) : r.name);
-const clean = (t, anon) => (anon ? String(t ?? "").replace(/"[^"]*"|“[^”]*”/g, "[quote removed]") : String(t ?? ""));
+export const clean = (t, anon) => (anon ? String(t ?? "").replace(/"[^"]*"|“[^”]*”/g, "[quote removed]") : String(t ?? ""));
 const mins = (s) => { if (!s.start || !s.end) return 0; const [a, b] = [s.start, s.end].map((t) => t.split(":").reduce((h, m) => h * 60 + +m)); return b > a ? b - a : 0; };
 const proofLine = (p) => `${p.name}${p.sha256 ? ` (SHA-256 ${p.sha256})` : ""}`;
 const proofsOf = (s) => (s.proofs.length ? s.proofs.map(proofLine).join("; ") : s.proof ? `Noted: ${s.proof} (no file attached)` : "None");
@@ -66,11 +66,11 @@ export function sessionsCsv(r, f = {}, anon = false) {
 
 // The same sessions laid out for reading in Excel: one column per part of the note, one row per session.
 export const SHEET_COLUMNS = ["Date", "Start", "End", "Minutes", "Support type", "Mode", "Worker", "Risk or goal", "What we did", "What came out of it", "In their own words", "Proof", "Next step", "Next step by", "Late entries"];
-export function sessionsSheet(r, f = {}, anon = false) {
-  const { list } = pick(r, f);
-  return toCsv([SHEET_COLUMNS, ...list.map((s) => [uk(s.date), s.start ?? "", s.end ?? "", mins(s) || "", s.supportType, s.mode, s.worker, s.risk || "Not linked",
+export const sessionsSheet = (r, f = {}, anon = false) => toCsv([SHEET_COLUMNS, ...sheetRows(r, pick(r, f).list, anon)]);
+export function sheetRows(r, list, anon = false) {
+  return list.map((s) => [uk(s.date), s.start ?? "", s.end ?? "", mins(s) || "", s.supportType, s.mode, s.worker, s.risk || "Not linked",
     clean(s.text, anon), [s.outcome, clean(s.outcomeText, anon)].filter(Boolean).join(": "), anon ? "" : s.words.join(" "), proofsOf(s),
-    s.nextSteps.map((x) => clean(x.text, anon)).join("; "), uk(s.nextSteps.find((x) => x.due)?.due), lateLines(s, anon).join("; ")])]);
+    s.nextSteps.map((x) => clean(x.text, anon)).join("; "), uk(s.nextSteps.find((x) => x.due)?.due), lateLines(s, anon).join("; ")]);
 }
 
 // The risk assessment as rows, highest score first: what the Plan & risks tab shows, plus when each risk was last worked on.

@@ -20,16 +20,19 @@ function wrap(text, size, width) {
   return out;
 }
 
+// blocks: { page } starts a new page; { mark: key } on any block records its page number in marks[key].
 // blocks: { h1 }, { h2, band? }, { p, muted?, bold?, color?: [r,g,b], size? }, { table: [[...head], ...rows], widths? }, { gap }.
 // A table cell is text, or { s, bold?, strike?, color?, size? } (strike draws a line through the words), or { box: true } (a tick box).
 const rgb = (c) => (c ? `${c.join(" ")} rg` : null);
-export function makePdf(blocks, footer = "") {
+export function makePdf(blocks, footer = "", marks = {}) {
   const pages = [];
   let ops = [], y = H - M;
   const page = () => { if (ops.length) pages.push(ops); ops = []; y = H - M; };
   const text = (s, x, size, bold = false, grey = false, color = null) => ops.push(`BT ${rgb(color) ?? (grey ? "0.4 0.4 0.4 rg" : "0 0 0 rg")} /F${bold ? 2 : 1} ${size} Tf ${x} ${y} Td (${esc(s)}) Tj ET`);
   const need = (h) => { if (y - h < BOTTOM) page(); };
   for (const b of blocks) {
+    if (b.page) { page(); continue; }
+    if (b.mark) { need(60); marks[b.mark] = pages.length + 1; }
     if (b.gap) { y -= b.gap; continue; }
     if (b.h1 != null) { need(30); text(b.h1, M, 18, true); y -= 26; continue; }
     if (b.h2 != null && b.band) { need(46); y -= 6; ops.push(`0.12 0.23 0.37 rg ${M} ${y - 6} ${W - 2 * M} 20 re f`); text(b.h2, M + 6, 12, true, false, [1, 1, 1]); y -= 22; continue; }

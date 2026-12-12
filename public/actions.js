@@ -1,4 +1,5 @@
-import { downloadHtmlPdf, downloadPdf, htmlToBlocks } from "/pdfwrite.js";
+import { downloadHtmlPdf, downloadPdf, htmlToBlocks, makePdf } from "/pdfwrite.js";
+import { wholeFile, wholeCsv, wholePdfBlocks, sectionsFor, coveredTo } from "/wholefile.js";
 // Resident page: header (Start session, Get ready, Profile), the collapsible journey map, the Sessions list by month,
 // and the Actions tab: one to-do list for the resident, each item dealt with in one or two taps.
 // Signed notes are never edited: fixes are LATE ENTRIES or new records, with who and when.
@@ -298,6 +299,32 @@ export function exportRisks(r, format) {
   if (format === "sheet") download(`${name}.csv`, risksSheet(r), "text/csv;charset=utf-8");
   if (format === "pdf") downloadHtmlPdf(name, `${sheetHead(r, `${nameFor(r, a)}: risk assessment`, `${r.risks.length} risks, highest first`)}${riskRows(r).map((row) => `<div class="ev"><h2>${esc(row[0])}: ${esc(row[1])}/10 (${esc(row[2])})</h2>${RISK_COLUMNS.slice(3).map((c, i) => `<p><b>${esc(c)}:</b> ${esc(row[i + 3] || "None")}</p>`).join("")}</div>`).join("")}${r.goals?.length ? `<div class="ev"><h2>Support plan goals</h2>${r.goals.map((g) => `<p>${esc(g.text ?? g)}</p>`).join("")}</div>` : ""}`);
   logExport(r, `risk assessment, ${r.risks.length} risks`, format);
+}
+// "Download whole file": tick what to include (all ticked to start), then one PDF or one spreadsheet. Same access as opening the file.
+export function exportWhole(r, keys, format) {
+  const a = anon(), today = new Date().toISOString().slice(0, 10), who = nameFor(r, a), name = `${who} - Whole file - ${today}`, secs = wholeFile(r, { anon: a, today, keys });
+  if (format === "sheet") download(`${name}.csv`, wholeCsv(secs), "text/csv;charset=utf-8");
+  if (format === "pdf") downloadPdf(name, wholePdfBlocks(secs, { name: who, from: r.moveIn, to: coveredTo(r, today), by: user().name, when: nice(new Date()) }, makePdf), "Prototype: fictional residents only");
+  logExport(r, `whole file: ${secs.map((s) => s.title).join(", ")}`, format === "sheet" ? "csv" : "pdf");
+}
+export function wholeFileDialog(r) {
+  const d = Object.assign(document.createElement("dialog"), { className: "chat-dialog" });
+  d.setAttribute("aria-labelledby", "wf-h");
+  d.innerHTML = `<form method="dialog" class="stack"><h2 id="wf-h">Download whole file</h2><div class="muted">Everything in ${esc(nameFor(r, anon()))}'s file, in one download. Untick anything you don't need.</div>
+    <fieldset class="choices" style="border:0;padding:0;margin:0"><legend class="sr">What to include</legend>${sectionsFor(r).map(([k, t]) => `<label class="check"><input type="checkbox" name="wf" value="${k}" checked> ${esc(t)}</label>`).join("")}</fieldset>
+    <div class="row wrap"><button type="button" class="btn" data-f="pdf">${icon("download", 18)} Download PDF</button><button type="button" class="btn ghost" data-f="sheet">Download spreadsheet</button><button class="btn ghost">Close</button></div>
+    <div class="muted" role="status"></div></form>`;
+  document.body.append(d);
+  d.addEventListener("close", () => d.remove());
+  d.onclick = (e) => {
+    const b = e.target.closest("[data-f]"), say = (t) => (d.querySelector("[role=status]").textContent = t);
+    if (!b) return;
+    const keys = [...d.querySelectorAll("[name=wf]:checked")].map((x) => x.value);
+    if (!keys.length) return say("Tick at least one part to include.");
+    exportWhole(r, keys, b.dataset.f);
+    say(b.dataset.f === "pdf" ? "PDF downloaded." : "Spreadsheet downloaded. It opens in Excel.");
+  };
+  d.showModal();
 }
 export const exportMenuHtml = () => `<details class="row-menu exp-menu"><summary class="btn ghost sm">${icon("download", 18)} Export</summary><div class="menu">
   <button type="button" data-all="pdf">Download PDF</button><button type="button" data-all="sheet">Spreadsheet for Excel (one column each)</button><button type="button" data-all="text">Text (.txt)</button><button type="button" data-all="csv">CSV for RMS (pastes into RMS)</button>
