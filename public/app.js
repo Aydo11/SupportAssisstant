@@ -6,7 +6,7 @@ import { renderJourney, journeyScale, stopsFor } from "/journey.js";
 import { quarterScores, PRESENTED, complianceChecklist, sessionLeft, handoverLines, readyQuestions, ownWords, sessions, timeline, filterRows, alerts, openItems, workerStats, groupFor, OUTCOMES, canWriteNote, goalsOf, daysBetween, signProblem, agreedSteps, TIMING, writtenLabel, pastReminder, SESSION_RULES, wordCount, sessionDateProblem, nextSessionDate, addDays, dayWords, roundTo5, prefTimes, calendarFlags, whenWords, endTime, sinceContact, notSeenForAWeek, contactCounts, contactLate, contactEvery } from "/timeline.js";
 import { dateField, timeField, lengthField, wirePickers } from "/datepick.js";
 import { CSV_COLUMNS } from "/exportlog.js";
-import { renderShell, icon, user, setUser, ROLES, canAdd, canEditProps, theme, setTheme, avatar, photoUrl, setStaffPhotos, staffPhotoUrl, canOpenPage } from "/shell.js";
+import { renderShell, icon, user, setUser, ROLES, canAdd, canEditProps, theme, setTheme, BACKGROUNDS, FADE, applyBackground, bgPhotos, avatar, tint, photoUrl, setStaffPhotos, staffPhotoUrl, canOpenPage } from "/shell.js";
 import { photoPicker } from "/photoui.js";
 import { proofLine, proofForm, proofWire, readFile, fileBrowser } from "/files.js";
 import { sortDrop } from "/sortdrop.js";
@@ -182,7 +182,7 @@ async function addResident(query = "") {
 
 // ---------- Residents: the server-paged list for 1,000+ tenants (residentsview.js) ----------
 const short = (d) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
-const archRow = (r) => `<a class="res res-arch" href="#/residents/${r.id}"><span class="avatar sm" aria-hidden="true">${esc(initials(r.name).slice(0, 2))}</span>
+const archRow = (r) => `<a class="res res-arch" href="#/residents/${r.id}"><span class="avatar sm${tint(r.name)}" aria-hidden="true">${esc(initials(r.name).slice(0, 2))}</span>
     <span class="res-main"><b class="res-name">${esc(r.name)}</b><span class="muted">${esc(r.room.split(",")[0])} · ${esc(workerLabel(r))}</span></span>
     <span class="res-when">Moved out ${esc(short(r.archived.date))}</span><span class="res-rag"><span class="pill soft">Archived</span></span>
     <span class="res-next">${esc(REASONS[r.archived.reason] ?? "")}${r.archived.note ? `: ${esc(r.archived.note)}` : ""}</span></a>`;
@@ -418,7 +418,7 @@ async function visit(id, noteId) {
   const btn = (k, ico, label) => `<button type="button" class="btn ghost" data-panel="${k}" aria-expanded="false" aria-controls="pn-${k}">${icon(ico, 20)} ${label}</button>`;
   app.innerHTML = `<a class="back" href="#/residents/${id}/sessions">${icon("back", 20)} ${esc(r.name)}: sessions</a>
   <section class="card visit-head"><div class="row between"><div><div class="label">${esc(nice(s.date))}${s.start ? ` · ${esc(s.start)}–${esc(s.end)}` : ""}</div><h1>${esc(s.title)}</h1></div><div class="row">${rag(s.rag, s.score != null ? ` ${s.score}/20` : "")}${outPill(s.outcome)}</div></div>
-    <div class="visit-status">${s.signedAt ? `Signed by ${esc(s.signedBy ?? s.worker)}` : `Saved by ${esc(s.worker)}`} · ${s.writtenAfter > TIMING.onTimeDays ? `<b class="warn-text">${writtenLabel(s.writtenAfter)}</b>` : writtenLabel(s.writtenAfter)}${s.kind === "support" ? ` · ${s.hasProof ? "Proof attached" : `<b class="warn-text">Talk only: no proof yet</b>${term("Talk only", "What does this mean?")}`}` : ""}</div>
+    <div class="visit-status">${s.signedAt ? `<span class="pill GREEN">${icon("check", 14)} Signed by ${esc(s.signedBy ?? s.worker)}</span>` : `Saved by ${esc(s.worker)}`} · ${s.writtenAfter > TIMING.onTimeDays ? `<b class="warn-text">${writtenLabel(s.writtenAfter)}</b>` : writtenLabel(s.writtenAfter)}${s.kind === "support" ? ` · ${s.hasProof ? "Proof attached" : `<b class="warn-text">Talk only: no proof yet</b>${term("Talk only", "What does this mean?")}`}` : ""}</div>
     <dl class="dl"><dt>Worker</dt><dd>${esc(s.worker)}</dd><dt>Type</dt><dd>${esc(s.supportType)} <span class="pill ${s.kind === "housing" ? "AMBER" : "soft"}">${esc(KINDS[s.kind])}</span></dd><dt>How</dt><dd>${esc(s.mode)}${s.location ? `, ${esc(s.location)}` : ""}</dd>${s.interpreter ? `<dt>Interpreter</dt><dd>${esc(s.interpreter)}</dd>` : ""}</dl></section>
   <div class="visit-acts" role="group" aria-label="Session actions">${btn("proof", "upload", "Add proof")}${btn("late", "note", "Correct this note")}${btn("share", "download", "Share or export")}</div>
   <div id="pn-proof" class="visit-panel" hidden>${proofForm(r, s.id)}</div>
@@ -628,9 +628,9 @@ async function person(id, tab) {
   const moreCount = (g) => (g.key === "more" && counts.requests ? count("requests") : "");
   app.innerHTML = `${headHtml(r, meta, main, items)}
   ${archiveCard(r)}${gone ? "" : `<div id="arch-form"></div>`}
-  <nav class="tabs rp-tabs" aria-label="${esc(first(r))}'s file">${groups.map((g) => `<a href="${groupHref(id, g)}"${g.key === place.group ? ' aria-current="page"' : ""}>${esc(g.label)}${g.key === "overview" || g.key === "sessions" || g.key === "files" ? count(g.key) : moreCount(g)}</a>`).join("")}</nav>
+  <nav class="tabs rp-tabs" aria-label="${esc(first(r))}'s file">${groups.map((g) => `<a href="${groupHref(id, g)}" data-g="${g.key}"${g.key === place.group ? ' aria-current="page"' : ""}>${esc(g.label)}${g.key === "overview" || g.key === "sessions" || g.key === "files" ? count(g.key) : moreCount(g)}</a>`).join("")}</nav>
   ${group.sections.length > 1 ? `<nav class="subtabs" aria-label="${esc(group.label)} sections">${group.sections.map((k) => `<a href="#/residents/${id}/${k}"${k === tab ? ' aria-current="page"' : ""}>${esc(SECTION_LABEL[k])}${k === "overview" ? "" : count(k)}</a>`).join("")}</nav>` : ""}
-  <div id="tab-body" class="stack">${PANELS[tab](r)}</div>`;
+  <div id="tab-body" class="stack" data-g="${group.key}">${PANELS[tab](r)}</div>`;
   // Phone: the tabs are a strip you can swipe. It fades on the right while there is more to see.
   const strip = app.querySelector(".rp-tabs"), edge = () => strip.classList.toggle("at-end", strip.scrollLeft + strip.clientWidth >= strip.scrollWidth - 4);
   strip.addEventListener("scroll", edge, { passive: true });
@@ -1472,14 +1472,49 @@ async function settingsPage() {
     <div class="row"><button type="button" class="btn ghost" id="pw-change">Change password</button><button type="button" class="btn ghost" id="sign-out">Sign out</button></div></div>
   <div class="card"><h2>Your photo</h2><div class="muted">Shown next to your name in this app. Cropped to a square in your browser; location data is removed.</div><div id="me-photo"></div></div>
   <div class="card"><h2>Appearance</h2><div class="muted">Dark mode is easier on the eyes at night. Saved in this browser straight away.</div>
-    <div class="seg" role="group" aria-label="Theme">${[["light", "Light", "sun"], ["dark", "Dark", "moon"], ["", "Match device", "device"]].map(([k, l, i]) => `<button type="button" data-theme-pick="${k}" aria-pressed="${theme() === k}">${icon(i, 20)} ${l}</button>`).join("")}</div></div>
+    <div class="seg" role="group" aria-label="Theme">${[["light", "Light", "sun"], ["dark", "Dark", "moon"], ["", "Match device", "device"]].map(([k, l, i]) => `<button type="button" data-theme-pick="${k}" aria-pressed="${theme() === k}">${icon(i, 20)} ${l}</button>`).join("")}</div>
+    <h3>Background</h3><div class="muted">A soft design behind your pages. Pick one, or use your own picture. It stays on this device only, so please don't use photos of residents.</div>
+    <div id="bg-box"></div><input type="file" id="bg-file" accept="image/*" hidden>
+    <div><label for="bg-fade">Fade: more fade keeps the writing easy to read</label><input type="range" id="bg-fade" min="${FADE.min}" max="${FADE.max}" step="1" value="${parseInt(getComputedStyle(document.documentElement).getPropertyValue("--bg-fade"))}"></div></div>
   <div id="form-codes"></div>`;
-  const face = staffPhotoUrl(u.name) ? `<img class="avatar xxl" src="${staffPhotoUrl(u.name)}" alt="${esc(u.name)}">` : `<span class="avatar xxl">${esc(initials(u.name))}</span>`;
+  const face = staffPhotoUrl(u.name) ? `<img class="avatar xxl" src="${staffPhotoUrl(u.name)}" alt="${esc(u.name)}">` : `<span class="avatar xxl${tint(u.name)}">${esc(initials(u.name))}</span>`;
   photoPicker(app.querySelector("#me-photo"), face, { path: "/api/staff-photo", body: {}, consent: false, current: staffPhotoUrl(u.name), done: () => dispatchEvent(new HashChangeEvent("hashchange")) });
   app.querySelectorAll("[data-theme-pick]").forEach((b) => (b.onclick = () => {
     setTheme(b.dataset.themePick);
     app.querySelectorAll("[data-theme-pick]").forEach((x) => x.setAttribute("aria-pressed", x === b));
   }));
+  // Backgrounds: the built-in designs, then the person's own pictures (up to 6), each one a choice that can be removed.
+  const MAX_PICS = 6, setPics = (list) => localStorage.setItem("bgPhotos", JSON.stringify(list));
+  const pickBg = (k) => { k ? localStorage.setItem("bg", k) : localStorage.removeItem("bg"); applyBackground(); drawBg(); };
+  const drawBg = () => {
+    const on = document.documentElement.dataset.bgKey || "", pics = bgPhotos();
+    const opt = (k, label, swatch, extra = "") => `<div class="bg-item"><button type="button" class="bg-opt" data-bg-pick="${k}" aria-pressed="${on === k}">${swatch}${label}</button>${extra}</div>`;
+    app.querySelector("#bg-box").innerHTML = `<div class="bg-pick" role="group" aria-label="Background">
+      ${BACKGROUNDS.map(([k, l]) => opt(k, l, `<span class="bg-swatch" data-bg="${k}" aria-hidden="true"></span>`)).join("")}
+      ${pics.map((src, i) => opt(`photo:${i}`, `Picture ${i + 1}`, `<span class="bg-swatch" aria-hidden="true" style="background:url('${src}') center/cover"></span>`, `<button type="button" class="link-btn bg-del" data-bg-del="${i}" aria-label="Remove picture ${i + 1}">Remove</button>`)).join("")}</div>
+      <div class="row">${pics.length < MAX_PICS ? `<button type="button" class="btn ghost" id="bg-choose">${icon("upload", 20)} Add your own picture</button>` : `<span class="muted">You have ${MAX_PICS} pictures. Remove one to add another.</span>`}</div>`;
+    app.querySelectorAll("[data-bg-pick]").forEach((b) => (b.onclick = () => pickBg(b.dataset.bgPick)));
+    app.querySelectorAll("[data-bg-del]").forEach((b) => (b.onclick = () => {
+      const i = +b.dataset.bgDel, cur = localStorage.getItem("bg") || "", n = cur.startsWith("photo:") ? +cur.slice(6) : -1;
+      setPics(bgPhotos().filter((_, j) => j !== i));
+      pickBg(n === i ? "" : n > i ? `photo:${n - 1}` : cur); // keep the chosen picture chosen when one before it goes
+      toast("Picture removed");
+    }));
+    app.querySelector("#bg-choose")?.addEventListener("click", () => app.querySelector("#bg-file").click());
+  };
+  drawBg();
+  app.querySelector("#bg-fade").oninput = (e) => { localStorage.setItem("bgFade", e.target.value); applyBackground(); };
+  app.querySelector("#bg-file").onchange = async (e) => {
+    const f = e.target.files[0]; e.target.value = "";
+    if (!f) return;
+    try { // shrink to at most 1600px so several fit in the browser's storage
+      const img = await createImageBitmap(f), k = Math.min(1, 1600 / Math.max(img.width, img.height)), c = document.createElement("canvas");
+      [c.width, c.height] = [Math.round(img.width * k), Math.round(img.height * k)];
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      const pics = [...bgPhotos(), c.toDataURL("image/jpeg", 0.8)];
+      setPics(pics); pickBg(`photo:${pics.length - 1}`); toast("Picture added and chosen");
+    } catch (err) { toast(err?.name === "QuotaExceededError" ? "There's no room for another picture. Remove one first." : "That picture could not be used. Try a JPG or PNG photo."); }
+  };
   app.querySelector("#sign-out").onclick = signOut;
   app.querySelector("#pw-change").onclick = () => passwordPage(app);
   formCodesCard(app.querySelector("#form-codes"), { api, toast, user });

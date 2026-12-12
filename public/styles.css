@@ -1,18 +1,25 @@
 :root{
   /* All colours live here. Light theme first, dark below. RAG and source colours are always shown with a word or icon too. */
   color-scheme:light;
-  --rail:#f2f3f5;--side:#ffffff;--bg:#f8f9fb;--card:#ffffff;--raised:#ffffff;
+  --rail:#e8f2f0;--side:#ffffff;--bg:#f3f7f8;--card:#ffffff;--raised:#ffffff;
   --ink:#1f2328;--ink-strong:#111418;--muted:#5c6370;--faint:#6d7580;
-  --line:#e3e5e8;--line-strong:#cfd3d8;--hover:#f1f3f5;--soft:#f2f3f5;
+  --line:#dfe6e9;--line-strong:#c9d2d7;--hover:#ebf2f3;--soft:#edf3f4;
   --logo:#1f8a70;--logo-word:#0e4a3e;--logo-accent:#f29e4c;
   --brand:#1f8a70;--brand-hover:#17705a;--btn:#17705a;--btn-hover:#125a48;--brand-text:#146650;--brand-soft:#e4f3ee;--on-brand:#ffffff;
-  --rail-ico:#4e5058;--rail-btn:#ffffff;--rail-sep:#d7d9dc;--tip-bg:#111214;--tip-ink:#ffffff;
+  --rail-ico:#4e5058;--rail-btn:#ffffff;--rail-sep:#cddfdb;--tip-bg:#111214;--tip-ink:#ffffff;
   --green:#23a55a;--amber:#f0b232;--red:#da373c;
   --green-soft:#e8f6ee;--green-ink:#146b38;--green-line:#bfe3cc;
   --amber-soft:#fdf3df;--amber-ink:#7a4c00;--amber-line:#f1d7a1;
   --red-soft:#fdecec;--red-ink:#a3262a;--red-line:#f3c4c5;
   --violet-soft:#f1ecfb;--violet-ink:#5b3a9c;--violet-line:#d9cbf3;--blue-soft:#e8f0fc;--blue-ink:#1f4f9a;--blue-line:#c3d5f3;
   --good:var(--green-ink);--bad:var(--red-ink);--warn:var(--amber-ink);
+  /* Decorative accents: one per area (menu icons, tabs, stat cards, initials). Never used for RAG or safeguarding meaning.
+     solid = fills under white icons/text; soft = tinted backgrounds; ink = text and icons on card, soft or rail. */
+  --c-teal:#17705a;--c-teal-soft:#e0f3ec;--c-teal-ink:#12664f;
+  --c-sky:#0a6fa3;--c-sky-soft:#e0f1fa;--c-sky-ink:#075a85;
+  --c-indigo:#4450d0;--c-indigo-soft:#eaedfd;--c-indigo-ink:#3640ad;
+  --c-violet:#7444c8;--c-violet-soft:#f1eafc;--c-violet-ink:#5d33a6;
+  --c-pink:#b62d6c;--c-pink-soft:#fbe8f1;--c-pink-ink:#972258;
   --worker:#5865f2;--worker-soft:#eef0fe;--resident:#23a55a;--resident-soft:#e8f6ee;--both:#9b84ee;--both-soft:#f3f0fd;--plan:#8a919b;--plan-soft:#f2f3f5;
   --sel:#1a5fd0;--sel-soft:#e6eefc;--letter:#4450c8;--letter-soft:#eef0fd;
   --map-bg:#e8f0ea;--map-hill1:#d3e3d6;--map-hill2:#dbe8dd;--map-river:#c9dfe8;--map-road:#f4ecdc;--map-road-line:#ffffff;--map-tree:#a9c7ae;--map-tree2:#97bba0;--map-trunk:#8f8574;
@@ -24,14 +31,19 @@
 [data-theme=dark]{
   --logo:#5fd0ad;--logo-word:#f2f3f5;
   color-scheme:dark;
-  --rail:#1e2124;--side:#2b2d31;--bg:#313338;--card:#2b2d31;--raised:#383a40;
+  --rail:#191d23;--side:#232830;--bg:#2a3038;--card:#232830;--raised:#313843;
   --ink:#dbdee1;--ink-strong:#f2f3f5;--muted:#b5bac1;--faint:#a3a9b2;
-  --line:#3f4147;--line-strong:#5a5d66;--hover:#35373c;--soft:#383a40;
-  --brand-text:#5fd0ad;--brand-soft:#21423a;--rail-ico:#b5bac1;--rail-btn:#313338;--rail-sep:#35373c;
+  --line:#38404a;--line-strong:#556070;--hover:#2f3640;--soft:#313843;
+  --brand-text:#5fd0ad;--brand-soft:#21423a;--rail-ico:#b5bac1;--rail-btn:#2a3038;--rail-sep:#323a44;
   --green-soft:#1d3a2a;--green-ink:#6ad696;--green-line:#2d5c41;
   --amber-soft:#3b311d;--amber-ink:#f3c35f;--amber-line:#5f4b22;
   --red-soft:#43262a;--red-ink:#f8999b;--red-line:#6d3439;
   --violet-soft:#332a45;--violet-ink:#c9b2f5;--violet-line:#4e3f6b;--blue-soft:#22304a;--blue-ink:#9fc1f5;--blue-line:#34496e;
+  --c-teal:#1a7a62;--c-teal-soft:#1b3b35;--c-teal-ink:#6fd8b8;
+  --c-sky:#1670a3;--c-sky-soft:#1a3446;--c-sky-ink:#85cdf2;
+  --c-indigo:#4b56cf;--c-indigo-soft:#272d57;--c-indigo-ink:#aab3ff;
+  --c-violet:#7a4ccc;--c-violet-soft:#33294f;--c-violet-ink:#cdb4fb;
+  --c-pink:#b23772;--c-pink-soft:#432539;--c-pink-ink:#f5a5ca;
   --worker-soft:#2e3256;--resident-soft:#1d3a2a;--both-soft:#352f52;--plan-soft:#383a40;
   --sel:#7aa2f7;--sel-soft:#283552;--letter:#a5acfa;--letter-soft:#2e3256;
   --map-bg:#1f2b25;--map-hill1:#25352c;--map-hill2:#293b31;--map-river:#27434f;--map-road:#4a4539;--map-road-line:#6b6555;--map-tree:#3d5a45;--map-tree2:#35503d;--map-trunk:#5b5446;
@@ -1176,3 +1188,52 @@ a.rp-strip{text-decoration:none}
 .sayq[open] .sayq-s{display:none}.sayq.done:not([open]){border-color:color-mix(in srgb,var(--green) 45%,var(--line))}
 
 .qlist li{margin-bottom:10px}.qlist label{display:block;font-weight:550;margin-bottom:4px}.gr-ans{width:100%;min-height:44px;resize:vertical}
+
+/* Colour refresh: each area keeps its own accent (--k, --k-soft, --k-ink). Decorative only: RAG and safeguarding keep their own colours, words and icons. */
+[data-k=home],[data-k=staff],[data-k=governance],[data-g=overview],.stats>.stat:nth-child(5n+1),.qt>:nth-child(5n+1),.avatar.t0{--k:var(--c-teal);--k-soft:var(--c-teal-soft);--k-ink:var(--c-teal-ink)}
+[data-k=residents],[data-k=weekly],[data-k=gvAgents],[data-k=gvRequests],[data-g=sessions],.stats>.stat:nth-child(5n+2),.qt>:nth-child(5n+2),.avatar.t1{--k:var(--c-sky);--k-soft:var(--c-sky-soft);--k-ink:var(--c-sky-ink)}
+[data-k=audits],[data-k=requests],[data-k=gvProps],[data-k=gvFlags],[data-g=plan],[data-g=audit],.stats>.stat:nth-child(5n+3),.qt>:nth-child(5n+3),.avatar.t2{--k:var(--c-indigo);--k-soft:var(--c-indigo-soft);--k-ink:var(--c-indigo-ink)}
+[data-k=files],[data-k=digest],[data-k=gvTenants],[data-k=gvReports],[data-g=files],[data-g=assistant],.stats>.stat:nth-child(5n+4),.qt>:nth-child(5n+4),.avatar.t3{--k:var(--c-violet);--k-soft:var(--c-violet-soft);--k-ink:var(--c-violet-ink)}
+[data-k=dashboard],[data-k=chats],[data-g=more],.stats>.stat:nth-child(5n+5),.qt>:nth-child(5n+5),.avatar.t4{--k:var(--c-pink);--k-soft:var(--c-pink-soft);--k-ink:var(--c-pink-ink)}
+/* Menu icons: each in its area's colour; hover and the open page fill with it */
+.rail-i[data-k]{color:var(--k-ink)}
+.rail-i[data-k]:hover,.rail-i[data-k]:focus-visible,.rail-i[data-k].on{background:var(--k);color:#fff}
+.rail-i[data-k].on::before{background:var(--k)}
+.tabbar a[data-k] svg{color:var(--k-ink)}
+.tabbar a[data-k][aria-current]{color:var(--k-ink)}
+.tabbar a[data-k][aria-current] svg{background:var(--k-soft);border-radius:999px;padding:2px 12px;box-sizing:content-box}
+/* Initials circles: five friendly tints */
+.avatar[class*=" t"]{background:var(--k-soft);color:var(--k-ink)}
+.me{background:var(--c-indigo)}
+/* Stat and summary cards: a coloured top edge and number */
+.stats>.stat{border-top:4px solid var(--k)}.stats>.stat .big{color:var(--k-ink)}
+/* Resident tabs: the open tab and its section headers take the tab's colour; plain cards get a soft wash at the top */
+.rp-tabs a[data-g][aria-current]{color:var(--k-ink);border-bottom-color:var(--k)}
+.rp-tabs a[data-g][aria-current] .count{background:var(--k-soft);color:var(--k-ink)}
+#tab-body[data-g] .card:not(.warn):not(.alert)>h2{color:var(--k-ink)}
+/* Quick tools: each icon on its own soft colour (the safeguarding tile keeps its red) */
+.qt-btn:not(.urgent) .ico{color:var(--k-ink);background:var(--k-soft);border-radius:8px;padding:6px;box-sizing:content-box}
+#tab-body[data-g] .card:not(.warn):not(.alert){background-image:linear-gradient(var(--k-soft),transparent 72px)}
+/* Rewarding moments: done, signed, achieved, no concerns. Always with a word and a tick. */
+.done-card{background-image:linear-gradient(var(--green-soft),transparent 160px);border-color:var(--green-line)}
+.done-tick{color:var(--green-ink)}
+.visit-status .pill.GREEN{font-size:13px;line-height:22px}
+.rq-chip.ok{color:var(--green-ink);font-weight:650}.rq-chip.ok::before{content:"\2713  "}
+.rq-area:has(.rq-chip.ok){border-left:4px solid var(--green)}
+.map .stop.done .disc{fill:var(--green-ink);stroke:var(--green-ink)}
+
+/* Page backgrounds (Settings > Appearance). Built from the soft accent tints, so text on them passes the same contrast checks. Cards stay solid. */
+[data-bg]{--bg-art:none}
+[data-bg=sunrise]{--bg-art:radial-gradient(circle at 0 0,var(--c-teal-soft),transparent 45%),radial-gradient(circle at 100% 0,var(--c-pink-soft),transparent 40%),radial-gradient(circle at 100% 100%,var(--c-sky-soft),transparent 50%),radial-gradient(circle at 0 100%,var(--c-violet-soft),transparent 45%)}
+[data-bg=hills]{--bg-art:radial-gradient(70% 45% at 15% 112%,var(--c-teal-soft) 99%,transparent 100%),radial-gradient(80% 50% at 80% 118%,var(--c-sky-soft) 99%,transparent 100%),radial-gradient(60% 40% at 50% 125%,var(--c-violet-soft) 99%,transparent 100%),linear-gradient(var(--c-sky-soft),transparent 35%)}
+[data-bg=dots]{--bg-art:radial-gradient(var(--c-teal-soft) 4px,transparent 4.5px) 0 0/36px 36px,radial-gradient(var(--c-pink-soft) 4px,transparent 4.5px) 18px 18px/36px 36px}
+[data-bg=waves]{--bg-art:repeating-radial-gradient(circle at 50% 130%,transparent 0 34px,var(--c-sky-soft) 34px 42px,transparent 42px 76px,var(--c-teal-soft) 76px 84px)}
+[data-bg=photo]{--bg-art:linear-gradient(color-mix(in srgb,var(--bg) var(--bg-fade),transparent),color-mix(in srgb,var(--bg) var(--bg-fade),transparent)),var(--bg-photo) center/cover no-repeat}
+html[data-bg] body{background:var(--bg-art),var(--bg);background-attachment:fixed}
+.bg-pick{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px}
+.bg-item{display:flex;flex-direction:column;align-items:center;gap:2px}.bg-item .bg-opt{width:100%}.bg-del{font-size:13px}
+.bg-opt{display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px;border:2px solid var(--line);border-radius:var(--radius-sm);background:var(--card);color:var(--ink);font:550 14px var(--font);cursor:pointer}
+.bg-opt[aria-pressed=true]{border-color:var(--brand);background:var(--brand-soft);color:var(--brand-text)}
+.bg-opt[aria-pressed=true]::after{content:"\2713  Chosen";font-size:12px}
+.bg-swatch{width:100%;height:56px;border-radius:6px;border:1px solid var(--line);background:var(--bg-art),var(--bg)}
+input[type=range]#bg-fade{width:100%;accent-color:var(--brand)}
