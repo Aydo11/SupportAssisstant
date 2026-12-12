@@ -37,7 +37,8 @@ export async function guidedPage(app, ctx, id) {
     <div class="ik-prog" role="progressbar" aria-label="Guided risk assessment" aria-valuemin="1" aria-valuemax="${STEPS.length}" aria-valuenow="${d().step + 1}"><i style="transform:scaleX(${(d().step + 1) / STEPS.length})"></i></div>
     ${step() === "Signed" ? "" : `<div class="row between"><span id="gq-saved" class="muted" role="status">${st.at ? `Draft saved ${esc(ago(st.at))}` : ""}</span><button type="button" class="link-btn" id="gq-stop">Save and stop</button></div>`}</div>`;
   const radio = (name, v, text, on) => `<label class="rq-opt"><input type="radio" name="${esc(name)}" value="${v}"${on ? " checked" : ""}><span>${esc(text)}</span></label>`;
-  const chip = (a) => { const s = d().screen[a.id] ?? {}; return s.rating ? `Rated ${s.rating}${concern(a, s) ? " · follow up" : ""}` : "Not done"; };
+  const clear = (a) => { const s = d().screen[a.id] ?? {}; return +s.rating === 1 && !concern(a, s); }; // "No concerns here" shows green
+  const chip = (a) => { const s = d().screen[a.id] ?? {}; return s.rating ? `Rated ${s.rating}${concern(a, s) ? " · follow up" : clear(a) ? " · no concerns" : ""}` : "Not done"; };
   const short = (s, n = 140) => (s.length > n ? `${s.slice(0, n)}…` : s);
   const blockers = (p) => (p.length ? `<div class="label">Before you can sign</div>${p.map((x) => `<div>• ${esc(x)}</div>`).join("")}` : "");
   const nav = (next, back) => `<div class="actions">${next}${back ? `<button type="button" class="btn ghost" data-step="${d().step - 1}">Back</button>` : ""}</div>`;
@@ -53,7 +54,7 @@ export async function guidedPage(app, ctx, id) {
         <div><label for="ab-prop">Property</label><div class="muted">Sets whose form names are used. Full properties can't be picked.</div><select id="ab-prop" data-ab="prop" required><option value="">Pick a property</option>${[...props].sort((x, y) => x.name.localeCompare(y.name)).map((p) => `<option value="${esc(p.id)}"${p.free.length ? "" : " disabled"}${p.id === a.prop ? " selected" : ""}>${esc(p.name)}${p.free.length ? "" : " (full)"}</option>`).join("")}</select></div>
         ${nav(`<button class="btn">Next: screening</button>`)}</form>`; },
     Screening: () => `<div class="muted">Go through each area with ${esc(first())}. Pick an answer for each question and give a rating from 1 (no risk) to 10 (very high). If they say yes, or the rating is above 1, write down what they say in their own words.</div>
-      ${AREAS.map((a) => { const s = d().screen[a.id] ?? {}; return `<details class="card rq-area" data-area="${a.id}"><summary><span>${esc(a.name)}</span><span class="rq-chip">${chip(a)}</span></summary><div class="stack">
+      ${AREAS.map((a) => { const s = d().screen[a.id] ?? {}; return `<details class="card rq-area" data-area="${a.id}"><summary><span>${esc(a.name)}</span><span class="rq-chip${clear(a) ? " ok" : ""}">${chip(a)}</span></summary><div class="stack">
         <button type="button" class="btn ghost rq-none" data-none="${a.id}">No concerns here</button>
         ${a.questions.map((x) => `<fieldset class="rq-q"><legend>${esc(x.text)}</legend><div class="rq-opts">${x.options.map((o, i) => radio(`${a.id}.${x.id}`, i, o, s.q?.[x.id] === i)).join("")}</div></fieldset>`).join("")}
         <fieldset class="rq-q"><legend>Your rating: 1 = no risk, 10 = very high</legend><div class="rq-opts rq-scale">${Array.from({ length: 10 }, (_, i) => radio(`${a.id}.rating`, i + 1, String(i + 1), +s.rating === i + 1)).join("")}</div></fieldset>
@@ -68,7 +69,7 @@ export async function guidedPage(app, ctx, id) {
         const ta = (k, text, v, tag = "", words = false) => { const f = `dq-${k.replace(/\|/g, "-")}`; return `<div><label for="${f}">${esc(text)}${tag}</label><textarea id="${f}" data-deep="${esc(k)}" rows="2" maxlength="2000">${esc(v ?? "")}</textarea>${words ? "" : elBtn(f, "answer", text)}</div>`; };
         const asked = depth === "full" ? deeperOf(a) : FOLLOW_UPS.slice(0, 1), old = OLD_FOLLOW_UPS.filter(([k]) => String(dd.a?.[k] ?? "").trim());
         const said = answerList(answers()).filter((x) => x.area === a.id && x.id !== `${a.id}.rating` && (x.words || a.questions.find((q) => `${a.id}.${q.id}` === x.id)?.options.indexOf(x.answer) > 0));
-        return `<details class="card rq-area" open><summary><span>${esc(a.name)}</span><span class="rq-chip">${chip(a)}</span></summary><div class="stack">
+        return `<details class="card rq-area" open><summary><span>${esc(a.name)}</span><span class="rq-chip${clear(a) ? " ok" : ""}">${chip(a)}</span></summary><div class="stack">
           ${said.length ? `<div class="rq-from">At screening: ${said.map((x) => `${esc(x.question)} <b>${esc(x.words ? `"${short(x.answer)}"` : x.answer)}</b>`).join("; ")}</div>` : ""}
           ${[...asked, ...old].map(([k, text]) => ta(`${a.id}|a|${k}`, text, dd.a?.[k])).join("")}
           ${depth === "full" ? (dd.extra ?? []).map((x, i) => ta(`${a.id}|x|${i}`, x.q, x.a, ` <span class="pill">Optional: suggested by the assistant</span>`)).join("") : ""}
@@ -150,7 +151,7 @@ export async function guidedPage(app, ctx, id) {
         const [area, q] = t.name.split("."), s = (d().screen[area] ??= {});
         if (q === "rating") s.rating = +t.value; else (s.q ??= {})[q] = +t.value;
         const a = AREAS.find((x) => x.id === area), box = app.querySelector(`[data-area="${area}"]`);
-        box.querySelector(".rq-chip").textContent = chip(a);
+        box.querySelector(".rq-chip").textContent = chip(a); box.querySelector(".rq-chip").classList.toggle("ok", clear(a));
         box.querySelector(".rq-words").hidden = !concern(a, s);
         changed();
       };
@@ -161,7 +162,7 @@ export async function guidedPage(app, ctx, id) {
         const a = AREAS.find((x) => x.id === id), box = app.querySelector(`[data-area="${id}"]`), s = (d().screen[id] ??= {});
         s.q = Object.fromEntries(a.questions.map((x) => [x.id, 0])); s.rating = 1;
         box.querySelectorAll('input[type="radio"]').forEach((r) => (r.checked = r.value === (r.name.endsWith(".rating") ? "1" : "0")));
-        box.querySelector(".rq-chip").textContent = chip(a);
+        box.querySelector(".rq-chip").textContent = chip(a); box.querySelector(".rq-chip").classList.toggle("ok", clear(a));
         box.querySelector(".rq-words").hidden = !concern(a, s);
         box.open = false; box.nextElementSibling?.matches?.(".rq-area") && (box.nextElementSibling.open = true);
         changed();

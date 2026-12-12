@@ -1,7 +1,7 @@
 // Staff: the list (#/staff: search, filters, a card per person) and each person's profile (#/staff/<name>/<tab>).
 // Admins change everything; managers see and assign tenants within their team; everyone sees their own profile.
 // The server checks every rule again (server.js, access.js, auth.js, staff.js); this only shapes the screens.
-import { user, staffPhotoUrl, icon, canOpenPage } from "/shell.js";
+import { user, staffPhotoUrl, icon, tint, canOpenPage } from "/shell.js";
 import { photoPicker } from "/photoui.js";
 import { passwordPage } from "/login.js";
 import { workerWording } from "/wordingview.js";
@@ -15,7 +15,7 @@ const STATUS = { active: ["GREEN", "Active"], locked: ["AMBER", "Locked"], disab
 const LEAD = ["admin", "manager", "auditor"];
 const initials = (n) => String(n).split(/\s+/).filter(Boolean).map((p) => p[0]).join("").slice(0, 2).toUpperCase();
 const first = (n) => String(n).split(" ")[0];
-const face = (name, cls = "") => (staffPhotoUrl(name) ? `<img class="avatar ${cls}" src="${staffPhotoUrl(name)}" alt="">` : `<span class="avatar ${cls}" aria-hidden="true">${esc(initials(name))}</span>`);
+const face = (name, cls = "") => (staffPhotoUrl(name) ? `<img class="avatar ${cls}" src="${staffPhotoUrl(name)}" alt="">` : `<span class="avatar ${cls}${tint(name)}" aria-hidden="true">${esc(initials(name))}</span>`);
 const dateOf = (iso) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 const timeOf = (iso) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 function when(iso) {
