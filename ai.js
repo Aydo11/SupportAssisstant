@@ -164,20 +164,25 @@ function mockSteps(ctx) {
     ...(did ? [{ text: `Carry on together at the next session: ${did}`, due: "", who: `${name} and ${worker}`, whoKind: "resident", basis: did }] : []),
   ];
 }
+// Demo full note (rmsDetails): every answer and fact in the input, outcome first, nothing added. Short input makes a short note.
 function mockRms(ctx) {
   const get = (k) => ctx.match(new RegExp(`^${k}: (.*)$`, "m"))?.[1] ?? "";
   const name = ctx.match(/RESIDENT: (\w+)/)?.[1] ?? "The resident", worker = ctx.match(/Worker: ([^.\n]+)\./)?.[1] ?? "the worker";
   const mode = { "Phone call": "by phone", "Video call": "by video call" }[ctx.match(/^SESSION: [^,]*, ([^.]+)\./m)?.[1]] ?? "face to face";
-  const goals = get("SUPPORT PLAN GOALS WORKED ON"), proof = get("PROOF SAVED"), follow = get("FOLLOW-UP FROM LAST TIME");
+  const goals = get("SUPPORT PLAN GOALS WORKED ON"), proof = get("PROOF SAVED"), follow = get("FOLLOW-UP FROM LAST TIME"), day = longDate(get("SESSION DATE"));
   const steps = get("AGREED NEXT STEPS").split("; ").map((x) => x.match(/^(.+?) by (\d{4}-\d{2}-\d{2}), (.+)$/)).filter(Boolean).map((m) => `${m[1]}, by ${longDate(m[2])}, to be done by ${m[3]}`);
-  const lc = (s) => s.charAt(0).toLowerCase() + s.slice(1);
-  const v = visitLines(ctx);
+  const lc = (s) => (s.startsWith(name) ? s : s.charAt(0).toLowerCase() + s.slice(1)), dot = (s) => s.replace(/\s*$/, "").replace(/([^.!?"])$/, "$1.");
+  const given = (x) => x && !/NOT GIVEN/.test(x) ? x : "";
+  const v = visitLines(ctx), sum = ctx.match(/WORKER SUMMARY:\n([^\n]*)/)?.[1] ?? "", outcome = get("WHAT CAME OUT OF IT \\(worker\\)");
+  const answers = [...ctx.matchAll(/^Q\d+: (.*)\nRESIDENT ANSWER \(as typed\): (.+)$/gm)].filter((m) => m[2].trim()).map((m) => `Asked ${lc(m[1].replace(/["“”]/g, "").replace(/\?.*$/, ""))}, ${name} answered: ${dot(m[2].trim())}`); // the question unquoted: quotes are for the resident's words only
+  const extra = (get("WORKER'S ANSWERS TO EARLIER QUESTIONS \\(facts, in the worker's words\\)").split(" | ").filter(Boolean)).filter((x) => x.includes(" Answer: ")).map((x) => dot((x.split(" Answer: ")[1] ?? "").replace(/^./, (c) => c.toUpperCase())));
   return [
-    ...(v ? [`The session ${v.about.replace(/^started/, "started at").replace(/\.$/, "")}. ${name} presented as: ${lc(v.presented)}. Their room or home: ${lc(v.home)}. Safeguarding check: ${lc(v.sg)}. Time was spent as follows: ${v.time}.`] : []),
-    `On ${longDate(get("SESSION DATE"))}, ${name} and ${worker} met ${mode}${get("START") ? ` at ${get("START")}` : ""} to work on ${get("RISKS WORKED ON \\(risk assessment\\)")}${goals && goals !== "[NOT GIVEN]" ? `, which links to the support plan goal: ${lc(goals)}` : ""}.${follow && follow !== "none" ? ` We started from the step agreed last time (${follow}).` : ""}`,
-    `During the session we ${lc(ctx.match(/WORKER SUMMARY:\n([^\n]*)/)?.[1] ?? "[NOT GIVEN]").replace(/^we /i, "").replace(/\.$/, "")}. As a result: ${get("WHAT CAME OUT OF IT \\(worker\\)") || "[NOT GIVEN]"}.`,
-    `${v ? `${name} did this themselves: ${lc(v.did)}. ` : ""}${name} said: "${ctx.match(/RESIDENT'S OWN WORDS \(quote exactly\): "(.*)"$/m)?.[1] ?? ""}"${v ? ` What got in the way: ${lc(v.barriers)}.` : ""}`,
-    proof === "none" ? `No proof was saved for the ${longDate(get("SESSION DATE"))} session, so it is recorded as talk only until the next step produces some.` : `Proof on file for ${name}: ${proof}.`,
+    `On ${day} we worked on ${get("RISKS WORKED ON \\(risk assessment\\)") || "[NOT GIVEN]"}${given(goals) ? `, which links to ${name}'s support plan goal: ${lc(goals)}` : ""}.${follow && follow !== "none" ? ` We started from the step agreed last time: ${dot(follow)}` : ""}`,
+    `${name} and ${worker} met ${mode}${get("START") ? ` at ${get("START")}` : ""}.${v ? ` The session ${v.about.replace(/^started/, "started at").replace(/\.$/, "")}. ${name} presented as: ${lc(v.presented)}. Their room or home: ${lc(v.home)}. Safeguarding check: ${lc(v.sg)}. Time was spent as follows: ${v.time}.` : ""}`,
+    `During the session we ${lc(sum || "[NOT GIVEN]").replace(/^we /i, "").replace(/\.$/, "")}.${v && given(v.did) ? ` ${name} did this themselves: ${dot(lc(v.did))}` : ""}${extra.length ? ` ${extra.join(" ")}` : ""}`,
+    `What came out of it: ${dot(outcome || "[NOT GIVEN]")}${v && given(v.barriers) ? ` What got in the way: ${dot(lc(v.barriers))}` : ""}${answers.length ? ` ${answers.join(" ")}` : ""}`,
+    `What changed: ${name} said: "${ctx.match(/RESIDENT'S OWN WORDS \(quote exactly\): "(.*)"$/m)?.[1] ?? ""}"`,
+    proof === "none" ? `No proof was saved for the ${day} session, so it is recorded as talk only until the next step produces some.` : `Proof on file for ${name}: ${proof}.`,
     `Next step for ${name}: ${steps.join("; ") || "[NOT GIVEN]"}.`,
   ].join("\n\n");
 }
@@ -455,7 +460,12 @@ const mocks = {
   ELABORATE: (ctx) => {
     const kind = ctx.match(/^KIND: (\w+)/m)?.[1], name = ctx.match(/^RESIDENT: (\w+)/m)?.[1] ?? "the resident", notes = ctx.split("NOTES:\n")[1] ?? "";
     const ABBR = { "w/": "with", "&": "and", appt: "appointment", "approx": "about", re: "about", tel: "phone" };
-    const text = notes.split(/\s*(?:;|\n)\s*/).filter(Boolean).map((f) => f.replace(/(^|\s)(w\/|&|appt|approx|re|tel)(?=\s|$)/gi, (m, sp, w) => sp + ABBR[w.toLowerCase()]).replace(/^./, (c) => c.toUpperCase()).replace(/([^.!?"])$/, "$1.")).join(" ");
+    // Each fragment becomes a sentence with the subject the box is about, so the box reads as a short paragraph. Nothing is added.
+    const SUBJECT = { did: "We", resident: name, seemed: `${name} was`, home: "Their room was", safeguarding: "The worry raised:", barriers: "What got in the way:", followup: "Since last time:" };
+    const owned = /^(we|i|he|she|they|it|there|the|a|an|his|her|their|my|our|no|not|nothing|none)\b/i;
+    const text = notes.split(/\s*(?:;|\n|(?<=[.!?])\s+)\s*/).filter(Boolean).map((f) => f.replace(/(^|\s)(w\/|&|appt|approx|re|tel)(?=\s|$)/gi, (m, sp, w) => sp + ABBR[w.toLowerCase()]))
+      .map((f, k) => (SUBJECT[kind] && (k === 0 || kind === "did" || kind === "resident") && !owned.test(f) && !f.startsWith(name) && !/^"/.test(f) ? `${SUBJECT[kind]} ${f.replace(/^./, (c) => c.toLowerCase())}` : f))
+      .map((f) => f.replace(/^./, (c) => c.toUpperCase()).replace(/([^.!?])$/, "$1.")).join(" ");
     const vague = /\b(discuss|explain|encourag|could|might|help(ed)? (him|her|them)|talked)/i.test(notes), dated = /\d|day\b|tomorrow|week/i.test(notes);
     const questions = [
       ...(kind === "answer" && !/"/.test(notes) ? [`What did ${name} say, in their words?`] : []),

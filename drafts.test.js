@@ -105,9 +105,20 @@ test("server: signing the note clears the draft", async () => {
   const ideas = await call("jo.bloggs", "/api/suggest-steps", { id: "robin", summary: "Read the council letter together. Rang the council.", outcome: "Payment plan agreed", words: "I sorted the letter", answers: [] });
   assert.equal(ideas.json.steps.length, 3, ideas.text); // the session's next-step chips: each with what, who and a date
   assert.ok(ideas.json.steps.every((x) => x.text && x.who && /^\d{4}-\d{2}-\d{2}$/.test(x.due)));
-  const w = await call("jo.bloggs", "/api/write", { id: "robin", words: "I sorted the letter", summary: "Read the council letter about the rent arrears together, line by line, so Robin knew what it was asking for. Rang the council housing team on speaker, gave the reference number and asked for a payment plan. They agreed four pounds a week from next Monday and will post a letter to confirm it. Wrote the amounts in the budget sheet together.", outcome: "Payment plan agreed, letter in Proofs", answers: [],
+  const sparse = { id: "robin", words: "I sorted the letter", summary: "Rang the council about the letter.", outcome: "Plan agreed", answers: [], nextSteps: [{ text: "Ring the council back", due: new Date(Date.now() + 2 * 864e5).toISOString().slice(0, 10), who: "Jo Bloggs" }] };
+  const short = await call("jo.bloggs", "/api/write", sparse);
+  assert.equal(short.status, 200, short.text); // too few facts for 200 words: a short true note and questions, never padding
+  assert.ok(short.json.gaps.length >= 1 && short.json.gaps.length <= 3, short.text);
+  assert.ok(short.json.note.rmsDetails.split(/\s+/).length < 200);
+  const visit = { safeguarding: "none", presented: ["Calm"], home: "Clean and tidy", residentDid: "Read the letter out and found the reference number", barriers: "The council line was busy at first",
+    start: "10:00", duration: "45 minutes", how: "In Person", location: "Resident's room", present: "Robin and Jo Bloggs", risks: ["Money and rent"], timeOn: [{ what: "Money and rent", mins: 45 }],
+    gapAnswers: [{ q: "What did Robin do themselves?", a: "Robin read the letter out and found the reference number" }] };
+  const w = await call("jo.bloggs", "/api/write", { ...visit, id: "robin", words: "I sorted the letter", summary: "Read the council letter about the rent arrears together, line by line, so Robin knew what it was asking for. Rang the council housing team on speaker, gave the reference number and asked for a payment plan. They agreed four pounds a week from next Monday and will post a letter to confirm it. Wrote the amounts in the budget sheet together.", outcome: "Payment plan agreed, letter in Proofs", answers: [],
     nextSteps: [{ text: "Ring the council back", due: new Date(Date.now() + 2 * 864e5).toISOString().slice(0, 10), who: "Jo Bloggs" }] });
   assert.equal(w.status, 200, w.text);
+  const n = w.json.note.rmsDetails.split(/\s+/).filter(Boolean).length;
+  assert.ok(n >= 200 && n <= 350, `${n} words`); // the demo full note from a whole session
+  assert.deepEqual(w.json.gaps, []);
   assert.deepEqual(w.json.suggested, []); // the worker picked a next step, so no extra AI ones wait to be accepted before signing
   const a = await call("jo.bloggs", "/api/approve", { id: "robin", signedBy: "x", tenantSig: { reason: "Did not want to sign today" } });
   assert.equal(a.status, 200, a.text);

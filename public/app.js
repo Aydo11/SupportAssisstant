@@ -3,7 +3,7 @@ import { downloadPdf, htmlToBlocks } from "/pdfwrite.js";
 import { actionState } from "/todo.js";
 import { battery, quarters } from "/plan.js";
 import { renderJourney, journeyScale, stopsFor, EDIT_LABEL } from "/journey.js";
-import { PRESENTED, complianceChecklist, sessionLeft, sessions, timeline, filterRows, alerts, openItems, workerStats, groupFor, OUTCOMES, canWriteNote, goalsOf, daysBetween, signProblem, agreedSteps, TIMING, writtenLabel, pastReminder, SESSION_RULES, wordCount, sessionDateProblem, nextSessionDate, addDays, dayWords, roundTo5, prefTimes, calendarFlags, whenWords, endTime, sinceContact, notSeenForAWeek, contactCounts, contactLate, contactEvery } from "/timeline.js";
+import { PRESENTED, complianceChecklist, sessionLeft, handoverLines, readyQuestions, ownWords, sessions, timeline, filterRows, alerts, openItems, workerStats, groupFor, OUTCOMES, canWriteNote, goalsOf, daysBetween, signProblem, agreedSteps, TIMING, writtenLabel, pastReminder, SESSION_RULES, wordCount, sessionDateProblem, nextSessionDate, addDays, dayWords, roundTo5, prefTimes, calendarFlags, whenWords, endTime, sinceContact, notSeenForAWeek, contactCounts, contactLate, contactEvery } from "/timeline.js";
 import { dateField, timeField, lengthField, wirePickers } from "/datepick.js";
 import { CSV_COLUMNS } from "/exportlog.js";
 import { renderShell, icon, user, setUser, ROLES, canAdd, canEditProps, theme, setTheme, avatar, photoUrl, setStaffPhotos, staffPhotoUrl, canOpenPage } from "/shell.js";
@@ -620,7 +620,7 @@ const followCard = (r) => {
   const one = (x, i) => `<div class="follow" role="group" aria-labelledby="fu${i}">
     <div id="fu${i}"><b>${esc(x.text)}</b> <span class="muted">${x.due ? `due ${esc(nice(x.due))}` : "no date"}${x.who ? ` · ${esc(x.who)}` : ""}</span></div>
     <div class="choices three">${choice(`fu-s${i}`, "done", "Done")}${choice(`fu-s${i}`, "partly", "Partly")}${choice(`fu-s${i}`, "no", "Not done")}</div>
-    <details class="fu-more"><summary>Add what came of it, or drop it</summary><label for="fu-c${i}">What came of it?</label><input id="fu-c${i}" name="fu-c${i}" placeholder="e.g. Appointment booked for Mon 14 Dec">
+    <details class="fu-more"><summary>Add what came of it, or drop it</summary><label for="fu-c${i}">What came of it?</label><textarea id="fu-c${i}" name="fu-c${i}" rows="2" placeholder="e.g. Appointment booked for Mon 14 Dec"></textarea>${elBtn(`fu-c${i}`, "followup", "What came of last time's step")}
     <div class="choices">${choice(`fu-s${i}`, "dropped", "Drop it: not needed any more")}</div>
     <div data-why="${i}" hidden><label for="fu-r${i}">Why drop it?</label><input id="fu-r${i}" name="fu-r${i}" placeholder="The reason is kept in the history"></div></details></div>`;
   // The first one on the screen; any others folded, so Get ready still fits a phone (unanswered ones simply carry forward).
@@ -642,6 +642,14 @@ function lastTimeCard(r, p) {
     </ul>
     <div class="focus-today"><span class="label">Focus today</span> <b>${esc(a?.nextFocus || p.mainFocus)}</b></div>
     ${a ? `<div class="muted">From the AI review of the signed note: check this.</div>` : ""}</div>`;
+}
+// Handover in a few lines, so anyone picking up the visit gets it in 20 seconds. From the signed note; nothing new is written.
+function handoverLite(r, last, sg) {
+  if (!last) return `<div class="card"><div class="label">Last time</div><div>No sessions yet: this is the first visit.</div>${sg.map((f) => `<div class="warn-text"><b>Safeguarding:</b> ${esc(f.reason)}</div>`).join("")}</div>`;
+  const h = handoverLines(last, r.analyses?.[last.id]?.result), line = (k, v) => (v ? `<li><b>${k}</b> ${esc(v)}</li>` : "");
+  return `<div class="card handover-lite"><div class="label">Last time · <a href="#/visit/${r.id}/${last.id}">${esc(nice(last.date))}, ${esc(last.worker)}</a></div><ul class="brief">
+    ${line("We did:", h.did)}${line("What came of it:", h.came)}${h.said ? `<li><b>${esc(first(r))} said:</b> “${esc(h.said)}”</li>` : ""}${line("Seemed:", h.seemed)}
+    ${[...sg.map((f) => `Safeguarding: ${f.reason}`), ...h.worries].map((w) => `<li class="warn-text"><b>Worry:</b> ${esc(w)}</li>`).join("")}</ul></div>`;
 }
 function handoverCard(r, p) {
   const today = isoToday(), last = sessions(r).filter((s) => s.kind === "support").at(-1), a = last && r.analyses?.[last.id]?.result;
@@ -670,18 +678,17 @@ async function prep(id) {
   }
   const p = r.prep;
   const list = (items, key) => items.map((x, i) => `<label class="check"><input type="checkbox" name="ck-${key}${i}" value="1"><span><b>${esc(x.title)}</b><br><span class="muted">${esc(x.why)}</span></span></label>`).join("");
-  // One phone screen: who, the one focus, did last time's step happen, the questions, Start. Everything else is behind More.
+  // Who, the one focus, a short handover from last time, did last time's step happen, the questions, Start. Everything else is behind More.
   const last = sessions(r).filter((s) => s.kind === "support").at(-1), focus = (last && r.analyses?.[last.id]?.result?.nextFocus) || p.mainFocus;
   const fl = r.archived ? [] : flags(r), sg = (r.flags ?? []).filter((f) => f.status === "open" && f.type === "safeguarding");
   app.innerHTML = `${flowBar(1, `#/residents/${id}`, id)}
   <div class="row gr-who">${avatar(r, "md")}<div class="grow"><h1>${esc(r.name)}</h1><div class="gr-focus"><span class="muted">Today:</span> <b>${esc(focus)}</b></div></div>
     <button type="button" class="btn ghost sm" id="more-btn" aria-expanded="false" aria-controls="more-prep">More${fl.length ? ` <span class="count">${fl.length}</span>` : ""}</button></div>
-  ${sg.map((f) => `<div class="card warn"><b>Safeguarding:</b> ${esc(f.reason)}</div>`).join("")}
+  ${handoverLite(r, last, sg)}
   ${followCard(r)}
-  <div class="card"><div class="label">Ask ${esc(first(r))}</div><ol class="qlist">${p.questions.slice(0, 2).map((q) => `<li>${esc(q.text)}</li>`).join("")}</ol></div>
+  <div class="card"><div class="label">Ask ${esc(first(r))}</div><ol class="qlist">${readyQuestions(openItems(r), p.questions).map((q) => `<li>${esc(q.text)}</li>`).join("")}</ol></div>
   <div class="stack" id="more-prep" hidden><h2>More before you go</h2>${fl.length ? `<div class="muted">${fl.length} flag${fl.length > 1 ? "s" : ""} below.</div>` : ""}
   ${lastTimeCard(r, p)}
-  <div class="card"><h2>All questions for today</h2><ol class="qlist">${p.questions.map((q) => `<li>${esc(q.text)} <span class="muted">(${esc(q.forRisk)})</span></li>`).join("")}</ol></div>
   ${flagCard(r)}
   ${p.proofToCollect?.length ? `<div class="card"><div class="label">Proof to collect today</div>${p.proofToCollect.map((x) => `<div>• ${esc(x)}</div>`).join("")}</div>` : ""}
   ${handoverCard(r, p)}
@@ -694,7 +701,7 @@ async function prep(id) {
   <div class="card" data-p="0">${list(p.before, "b")}</div><div class="card" data-p="1" hidden>${list(p.bring, "w")}</div><div class="card" data-p="2" hidden>${list(p.after, "a")}</div></div>
   <div class="cta">${btn(`#/session/${id}`, "Start session")}</div>`;
   app.querySelector("#more-btn").onclick = (e) => { const m = app.querySelector("#more-prep"); m.hidden = !m.hidden; e.currentTarget.setAttribute("aria-expanded", String(!m.hidden)); if (!m.hidden) m.scrollIntoView({ block: "start" }); };
-  keep(id, r.session?.startedAt);
+  wireElaborate(app, id, keep(id, r.session?.startedAt));
   app.querySelector("#ho-make").onclick = async (e) => {
     const out = app.querySelector("#ho-out"), b = e.currentTarget;
     b.disabled = true; out.innerHTML = `<div class="muted">Writing the handout…</div>`;
@@ -769,6 +776,39 @@ async function pullDraft(r) {
   draftStatus(server || pick.push ? "saved" : "", server ? Date.parse(server.at) : 0);
 }
 // sessionStart: the open session's start stamp (none on Get ready before the session starts).
+// Elaborate on any box the worker writes in their own words (never "What did they say?": their words stay as said).
+const elBtn = (field, kind, label) => `<div class="row el-row"><button type="button" class="btn ghost sm" data-el="${field}" data-kind="${kind}" data-label="${esc(label)}">Elaborate</button></div><div class="el-out" id="el-${field}"></div>`;
+// Before and after; the worker accepts (or edits) it. Their short note is kept for the record, and the words it adds are counted apart (aiAdded).
+function wireElaborate(root, id, saved) {
+  const $ = (s) => root.querySelector(s);
+  const elaborate = async (b) => {
+    const field = b.dataset.el, el = $(`#${field}`), out = $(`#el-${field}`), text = el.value.trim();
+    if (!text) return;
+    out.innerHTML = `<div class="muted">Writing it out…</div>`;
+    try {
+      const res = await api("/api/elaborate", { id, kind: b.dataset.kind, label: b.dataset.label, text });
+      const asks = res.questions.length ? `<div class="el-ask">${res.questions.map((q) => `<div>• ${esc(q)}</div>`).join("")}</div>` : "";
+      if (!res.ok) return (out.innerHTML = `<div class="chg blocked"><div class="muted">Kept your words: the rewrite was not used. ${esc(res.reason)}</div>${asks}</div>`);
+      out.innerHTML = `<div class="chg"><div><span class="label">You typed</span><div class="muted">${esc(res.before)}</div></div><label class="label" for="ea-${field}">Elaborated (edit if needed)</label><textarea id="ea-${field}" rows="4" class="big">${esc(res.after)}</textarea>${asks}
+        <div class="row"><button type="button" class="btn sm" data-acc>Use this</button><button type="button" class="btn ghost sm" data-keep>Keep mine</button></div></div>`;
+      out.querySelector("[data-acc]").onclick = () => {
+        const typed = (saved.typed ??= {});
+        typed[field] ??= text;
+        const added = (saved.aiAdded ??= {});
+        added[field] = (added[field] ?? 0) + wordCount($(`#ea-${field}`).value) - wordCount(text); // words Elaborate added: never the worker's own
+        el.value = el.dataset.used = $(`#ea-${field}`).value.trim();
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+        saved.store();
+        out.innerHTML = `<div class="good">✓ Updated. Your short note is kept in the record.</div>`;
+      };
+      out.querySelector("[data-keep]").onclick = () => (out.innerHTML = "");
+    } catch (err) { out.innerHTML = `<div class="warn-text">${esc(err.message)}</div>`; }
+  };
+  root.querySelectorAll("[data-el]").forEach((b) => (b.onclick = () => elaborate(b)));
+  root.querySelectorAll("[data-el-all]").forEach((b) => (b.onclick = async () => {
+    for (const x of root.querySelectorAll(`[data-scr="${b.dataset.elAll}"] [data-el]`)) if ($(`#${x.dataset.el}`).value.trim() !== $(`#${x.dataset.el}`).dataset.used) await elaborate(x); // skip parts already elaborated and kept as they are
+  }));
+}
 function keep(id, sessionStart) {
   const k = `sess-${id}`, saved = localDraft(id);
   const fill = (data) => app.querySelectorAll("input:not([type=file]), textarea, select").forEach((el) => {
@@ -876,8 +916,7 @@ async function session(id, step = "") {
   if (!r.session) { await api("/api/start", { id, worker: user().name }); await load(); r = find(id); }
   const first = r.name.split(" ")[0], carried = openItems(r), sess = r.session, after = daysBetween(sess.date, isoToday());
   const focus = `${p.mainFocus}`.toLowerCase(), mainRisk = r.risks.find((k) => focus.includes(k.name.split(" ")[0].toLowerCase()));
-  const goals = goalsOf(r), goalRisk = (g) => r.goals?.find((x) => x.text === g)?.risk;
-  const elBtn = (field, kind, label) => `<div class="row el-row"><button type="button" class="btn ghost sm" data-el="${field}" data-kind="${kind}" data-label="${esc(label)}">Elaborate</button></div><div class="el-out" id="el-${field}"></div>`;
+  const goals = goalsOf(r), goalRisk = (g) => r.goals?.find((x) => x.text === g)?.risk, qs = readyQuestions(carried, p.questions); // the questions shown on Get ready
   // Defaults the worker can change: start = when they pressed Start, length = time since (one visit's worth), place = last session's.
   const sinceMin = (Date.now() - Date.parse(sess.startedAt)) / 6e4, defStart = sess.date === isoToday() ? roundTo5(new Date(sess.startedAt)) : "";
   const defLen = sinceMin >= 10 && sinceMin <= 105 ? String([15, 30, 45, 60, 90].reduce((a, b) => (Math.abs(b - sinceMin) < Math.abs(a - sinceMin) ? b : a))) : "";
@@ -893,21 +932,21 @@ async function session(id, step = "") {
   ${sess.worker && sess.worker !== user().name ? `<div class="card warn"><div class="label">Picking up</div><div>${esc(sess.worker)} started this session ${esc(at(sess.startedAt))}. Anything they typed was saved as a draft and is filled in below: check it with them if you can, and write only what you know. The note goes under the name you give at the end.</div></div>` : ""}
   ${scr("did", "What did you do together?", `<div class="muted">Step by step: calls, forms, referrals, reference numbers. Tap to add, then add the details.</div>${tapChips("sum", DID_CHIPS)}
     <label class="sr" for="sum">What you did together</label><textarea id="sum" rows="6" class="big"></textarea><div class="wc" id="wc-sum" aria-live="polite"></div>${mic}${elBtn("sum", "did", "What you did")}`)}
-  ${scr("rdid", `What did ${esc(first)} do themselves?`, `${tapChips("rdid", RDID_CHIPS)}<label class="sr" for="rdid">What they did themselves</label><textarea id="rdid" rows="3" class="big"></textarea>${mic}`)}
+  ${scr("rdid", `What did ${esc(first)} do themselves?`, `${tapChips("rdid", RDID_CHIPS)}<label class="sr" for="rdid">What they did themselves</label><textarea id="rdid" rows="3" class="big"></textarea>${mic}${elBtn("rdid", "resident", "What they did themselves")}`)}
   ${scr("how", "How did it go?", `<div class="muted">Something you can check: "Registered for the course", not "could help".</div>${tapChips("outcome", OUT_CHIPS)}
     <label class="sr" for="outcome">What came out of it</label><textarea id="outcome" rows="3" class="big"></textarea>${elBtn("outcome", "outcome", "What came out of it")}
     <div role="group" aria-labelledby="t-ostat"><div class="label" id="t-ostat">Is it finished?</div><div class="choices">${choice("ostat", "Outcome achieved", "Yes, done", true)}${choice("ostat", "In progress", "Still going")}</div></div>
-    <label class="label" for="barriers">Did anything get in the way?</label>${tapChips("barriers", ["None", "Missed appointment", "No phone credit", "Agency did not answer", "Not ready yet"])}<input id="barriers">`)}
-  ${scr("say", `What did ${esc(first)} say?`, `${p.questions.map((q, i) => `<div><label for="q${i}">${i + 1}. ${esc(q.text)}</label><textarea id="q${i}" rows="2" class="big" placeholder="Put ${esc(first)}'s exact words in quotes."></textarea></div>`).join("")}
-    <button type="button" class="btn ghost sm" data-el-all="say">Elaborate my answers</button>${p.questions.map((q, i) => `<button type="button" hidden data-el="q${i}" data-kind="answer" data-label="${esc(q.text)}"></button><div class="el-out" id="el-q${i}"></div>`).join("")}
+    <label class="label" for="barriers">Did anything get in the way?</label>${tapChips("barriers", ["None", "Missed appointment", "No phone credit", "Agency did not answer", "Not ready yet"])}<textarea id="barriers" rows="2"></textarea>${elBtn("barriers", "barriers", "What got in the way")}`)}
+  ${scr("say", `What did ${esc(first)} say?`, `${qs.map((q, i) => `<div><label for="q${i}">${i + 1}. ${esc(q.text)}</label><textarea id="q${i}" rows="2" class="big" placeholder="Put ${esc(first)}'s exact words in quotes."></textarea></div>`).join("")}
+    <button type="button" class="btn ghost sm" data-el-all="say">Elaborate my answers</button>${qs.map((q, i) => `<button type="button" hidden data-el="q${i}" data-kind="answer" data-label="${esc(q.text)}"></button><div class="el-out" id="el-q${i}"></div>`).join("")}
     <div class="card part"><label for="words"><h2>Their words for the note</h2></label><div class="muted">Tap one, or type it exactly as they said it. It goes in the note in quotes, word for word.</div>
     <div class="chips tap" id="quotes"></div><textarea id="words" rows="2" class="big"></textarea></div>${mic}`)}
   ${scr("seem", `How did ${esc(first)} seem today?`, `<div class="choices">${PRESENTED.map((x) => tick("presented", x)).join("")}</div>
-    <label class="label" for="home">Their room</label>${tapChips("home", ["Clean and tidy", "Needs attention", "Not seen today"])}<input id="home">
-    <details><summary>Anything new or different? (optional)</summary><label for="pnote">One line</label><input id="pnote" placeholder="e.g. new job interview on Monday"></details>`)}
+    <label class="label" for="home">Their room</label>${tapChips("home", ["Clean and tidy", "Needs attention", "Not seen today"])}<textarea id="home" rows="2"></textarea>${elBtn("home", "home", "Their room")}
+    <details><summary>Anything new or different? (optional)</summary><label for="pnote">One line</label><textarea id="pnote" rows="2" placeholder="e.g. new job interview on Monday"></textarea>${elBtn("pnote", "seemed", "How they seemed")}</details>`)}
   ${scr("safe", "Any safeguarding worries today?", `<div class="muted">For ${esc(first)} or anyone else. ${term("Safeguarding", "What counts?")}</div>
     <div class="choices big-choices">${choice("sg", "none", "No worries")}${choice("sg", "concern", "Yes, I'm worried")}</div>
-    <div id="sg-more" hidden><label for="sgnote">What is the worry? (one line)</label><input id="sgnote"><div class="alert">Follow the safeguarding procedure now and tell your manager or on-call. In an emergency call 999.</div></div>`)}
+    <div id="sg-more" hidden><label for="sgnote">What is the worry?</label><textarea id="sgnote" rows="2"></textarea>${elBtn("sgnote", "safeguarding", "The safeguarding worry")}<div class="alert">Follow the safeguarding procedure now and tell your manager or on-call. In an emergency call 999.</div></div>`)}
   ${scr("proof", "Any proof? Take a photo", `<div class="muted">A letter, a screenshot, a certificate. Without proof the session counts as talk only. ${term("Talk only", "What does talk only mean?")}</div>
     <label class="btn cam big-btn">${icon("camera", 20)} Take a photo<input type="file" id="cam" accept="image/*" capture="environment" class="sr"></label>
     <div id="cam-list" class="stack"></div><span class="pill AMBER" id="talk" hidden>Talk only</span>
@@ -944,7 +983,8 @@ async function session(id, step = "") {
     <form id="cancel-form" class="stack"><div class="muted">Cancelling closes it without a note. It is logged with your name and the reason, and is never deleted. If the visit was planned but did not happen, record a missed visit instead.</div>
       <label for="c-why">Why cancel it?</label><input id="c-why" placeholder="e.g. Opened the wrong resident">
       <label for="c-who">Your name</label><input id="c-who" value="${esc(me)}">
-      <button class="btn ghost">Cancel this session</button></form></details>`)}
+      <button class="btn ghost">Cancel this session</button></form></details>
+    <div class="card full-card" id="full" aria-live="polite" hidden></div>`)}
   <div class="cta"><button class="btn" id="go">Next</button></div>`;
   const saved = keep(id, sess.startedAt), v = (s) => app.querySelector(s).value.trim(), $ = (s) => app.querySelector(s);
   const ticked = (name) => [...app.querySelectorAll(`[name="${name}"]:checked`)].map((x) => x.value);
@@ -977,13 +1017,13 @@ async function session(id, step = "") {
   }));
   // Quote picker: their answers (quoted parts first) become one-tap choices for "in their words".
   const drawQuotes = () => {
-    const picks = [...new Set(p.questions.flatMap((q, i) => { return [...v(`#q${i}`).matchAll(/"([^"]+)"|“([^”]+)”/g)].map((m) => m[1] ?? m[2]); }))].slice(0, 6); // only what was typed in quotes: never the worker's paraphrase
+    const picks = [...new Set(qs.flatMap((q, i) => { return [...v(`#q${i}`).matchAll(/"([^"]+)"|“([^”]+)”/g)].map((m) => m[1] ?? m[2]); }))].slice(0, 6); // only what was typed in quotes: never the worker's paraphrase
     $("#quotes").innerHTML = picks.length ? "" : `<span class="muted">No quotes in the answers yet.</span>`;
     $("#quotes").innerHTML += picks.map((x) => `<button type="button" class="chip" data-quote="${esc(x)}">“${esc(x.length > 70 ? `${x.slice(0, 70)}…` : x)}”</button>`).join("");
     app.querySelectorAll("[data-quote]").forEach((b) => (b.onclick = () => { $("#words").value = b.dataset.quote; $("#words").dispatchEvent(new Event("input", { bubbles: true })); }));
   };
   drawQuotes();
-  const drawCount = () => { const n = wordCount(v("#sum")), min = SESSION_RULES.minWordsDid; $("#wc-sum").textContent = `${n} / ${min} words`; $("#wc-sum").classList.toggle("met", n >= min); };
+  const drawCount = () => { const n = ownWords({ summary: v("#sum"), aiAddedWords: saved.aiAdded?.sum }), min = SESSION_RULES.minWordsDid; $("#wc-sum").textContent = `${n} / ${min} of your own words`; $("#wc-sum").classList.toggle("met", n >= min); };
   drawCount();
   liveWording(app);
   const drawWhen = () => {
@@ -992,45 +1032,18 @@ async function session(id, step = "") {
   wirePickers(app, drawWhen);
   drawWhen();
   app.addEventListener("input", (e) => { if (/^q\d/.test(e.target.id)) drawQuotes(); if (e.target.id === "sum") drawCount(); });
-  // Elaborate: before and after, the worker accepts (or edits) it; their short note is kept for the record.
-  const elaborate = async (b) => {
-    const field = b.dataset.el, el = $(`#${field}`), out = $(`#el-${field}`), text = el.value.trim();
-    if (!text) return;
-    out.innerHTML = `<div class="muted">Writing it out…</div>`;
-    try {
-      const res = await api("/api/elaborate", { id, kind: b.dataset.kind, label: b.dataset.label, text });
-      const asks = res.questions.length ? `<div class="el-ask">${res.questions.map((q) => `<div>• ${esc(q)}</div>`).join("")}</div>` : "";
-      if (!res.ok) return (out.innerHTML = `<div class="chg blocked"><div class="muted">Kept your words: the rewrite was not used. ${esc(res.reason)}</div>${asks}</div>`);
-      out.innerHTML = `<div class="chg"><div><span class="label">You typed</span><div class="muted">${esc(res.before)}</div></div><label class="label" for="ea-${field}">Elaborated (edit if needed)</label><textarea id="ea-${field}" rows="4" class="big">${esc(res.after)}</textarea>${asks}
-        <div class="row"><button type="button" class="btn sm" data-acc>Use this</button><button type="button" class="btn ghost sm" data-keep>Keep mine</button></div></div>`;
-      out.querySelector("[data-acc]").onclick = () => {
-        const typed = (saved.typed ??= {});
-        typed[field] ??= text;
-        const added = (saved.aiAdded ??= {});
-        added[field] = (added[field] ?? 0) + wordCount($(`#ea-${field}`).value) - wordCount(text); // words Elaborate added, for the audit
-        el.value = el.dataset.used = $(`#ea-${field}`).value.trim();
-        el.dispatchEvent(new Event("input", { bubbles: true }));
-        saved.store();
-        out.innerHTML = `<div class="good">✓ Updated. Your short note is kept in the record.</div>`;
-      };
-      out.querySelector("[data-keep]").onclick = () => (out.innerHTML = "");
-    } catch (err) { out.innerHTML = `<div class="warn-text">${esc(err.message)}</div>`; }
-  };
-  app.querySelectorAll("[data-el]").forEach((b) => (b.onclick = () => elaborate(b)));
-  app.querySelectorAll("[data-el-all]").forEach((b) => (b.onclick = async () => {
-    for (const x of app.querySelectorAll(`[data-scr="${b.dataset.elAll}"] [data-el]`)) if ($(`#${x.dataset.el}`).value.trim() !== $(`#${x.dataset.el}`).dataset.used) await elaborate(x); // skip parts already elaborated and kept as they are
-  }));
+  wireElaborate(app, id, saved);
   function gather() {
     const len = +v("#len") || 0;
     const followUps = carried.map((x, i) => ({ text: x.text, from: x.from, status: saved[`fu-s${i}`] || "open", cameOf: saved[`fu-c${i}`] || "", reason: saved[`fu-s${i}`] === "dropped" ? saved[`fu-r${i}`] || "" : "" }));
     const nextSteps = [0, 1, 2].map((i) => ({ text: v(`#n${i}`), due: v(`#d${i}`), who: v(`#w${i}`) })).filter((x) => x.text || x.who);
-    return { id, answers: p.questions.map((q, i) => ({ q: q.text, a: v(`#q${i}`) })), words: v("#words"), summary: v("#sum"), how: ticked("how")[0] || "In Person", supportType: ticked("stype")[0] || "Support", prompts: Object.fromEntries(RMS_PROMPTS.map(([k]) => [k, v(`#rp-${k}`)])), duration: len ? `${len} minutes${v("#start") ? ` (${v("#start")} to ${v("#end")})` : ""}` : "", date: v("#sdate"), worker: v("#who"),
+    return { id, answers: qs.map((q, i) => ({ q: q.text, a: v(`#q${i}`) })), words: v("#words"), summary: v("#sum"), how: ticked("how")[0] || "In Person", supportType: ticked("stype")[0] || "Support", prompts: Object.fromEntries(RMS_PROMPTS.map(([k]) => [k, v(`#rp-${k}`)])), duration: len ? `${len} minutes${v("#start") ? ` (${v("#start")} to ${v("#end")})` : ""}` : "", date: v("#sdate"), worker: v("#who"),
       proof: v("#proof"), proofFiles: (saved.proofFiles ?? []).map((f) => f.file), proofNames: (saved.proofFiles ?? []).map((f) => f.name),
       title: v("#title"), risks: ticked("risk"), goals: ticked("goal"), goal: ticked("risk")[0] || "", start: v("#start"), end: v("#end"), location: v("#loc"), interpreter: v("#interp"), present: v("#present"), presented: ticked("presented"), presentedNote: v("#pnote"), home: v("#home"),
       safeguarding: ticked("sg")[0] || "", safeguardingNote: v("#sgnote"), residentDid: v("#rdid"), barriers: v("#barriers"),
       timeOn: [0, 1, 2].map((k) => ({ what: v(`#ta${k}`) || (+v(`#tm${k}`) ? ticked("risk")[k] || ticked("risk")[0] || "Support" : ""), mins: +v(`#tm${k}`) || 0 })).filter((t) => t.what || t.mins), outcome: v("#outcome"), outcomeStatus: ticked("ostat")[0] || "Outcome achieved",
       aiAddedWords: Math.max(0, saved.aiAdded?.sum ?? 0),
-      typed: Object.fromEntries(Object.entries(saved.typed ?? {}).map(([f, t]) => [f === "sum" ? "What we did" : f === "outcome" ? "What came out of it" : p.questions[+f.slice(1)]?.text ?? f, t])),
+      typed: Object.fromEntries(Object.entries(saved.typed ?? {}).map(([f, t]) => [f === "sum" ? "What we did" : f === "outcome" ? "What came out of it" : /^q\d/.test(f) ? qs[+f.slice(1)]?.text ?? f : app.querySelector(`[data-el="${f}"]`)?.dataset.label ?? f, t])), gapAnswers: saved.gapAnswers ?? [],
       actions: v("#acts").split("\n").filter((x) => x.trim()).map((text) => ({ text: text.trim(), status: "done" })), followUps, nextSteps, linked: v("#linked") };
   }
   // One question per screen; the URL names the screen (#/session/id/how), so the phone's Back button goes back one question.
@@ -1062,7 +1075,7 @@ async function session(id, step = "") {
       <div class="muted">Then: check the note, and ${esc(first)} signs (or you say why not).</div>` : `<div class="good">✓ Everything needed is here.</div>`;
     $("#visit-sum").textContent = [b.supportType, b.how, b.location, b.present].filter(Boolean).join(" · ");
     app.querySelectorAll("[data-scr] .alert[role=alert]").forEach((a) => !left.some((x) => (SCREEN_OF[x.key] ?? "check") === a.closest("[data-scr]").dataset.scr) && a.remove()); // that question is answered now
-    $("#go").textContent = cur !== "check" ? "Next" : left.length ? "Fix the first thing left" : "Write my note";
+    $("#go").textContent = cur !== "check" ? "Next" : left.length ? "Fix the first thing left" : $("#full").hidden ? "Elaborate into full note" : "Elaborate again";
     return left;
   };
   // Next step: 2-3 ideas from what was typed (STEPS), one tap each; who and when come filled in.
@@ -1119,10 +1132,30 @@ async function session(id, step = "") {
       return;
     }
     if (body.followUps.some((f) => f.status === "dropped" && !f.reason.trim())) return alertInline("On Get ready, give the reason for each action you drop.");
-    app.oninput = app.onchange = null;
+    fullNote();
+  };
+  // Elaborate into full note: every answer here plus the facts on file, 200-350 words, checked like any note. Short of facts? Questions, never padding.
+  const fullNote = async () => {
+    const answered = [...app.querySelectorAll("[data-gap]")].map((x) => ({ q: x.dataset.gap, a: x.value.trim() })).filter((g) => g.a);
+    saved.gapAnswers = [...(saved.gapAnswers ?? []).filter((g) => !answered.some((x) => x.q === g.q)), ...answered];
+    saved.store();
+    const body = gather(), out = $("#full"), { minWordsDetails: min, maxWordsDetails: max } = SESSION_RULES;
     sessionStorage.setItem("draftWorker", body.worker);
-    busy("Shaping your note", "Using only what you typed, then checking it against the audit");
-    try { await api("/api/write", body); location.hash = `#/check/${id}`; } catch (e) { session(id, "check").then(() => fail(e)); }
+    out.hidden = false; out.innerHTML = `<div class="muted">Writing your full note from your answers and the file…</div>`; $("#go").disabled = true;
+    out.scrollIntoView({ block: "start" });
+    try {
+      const d = await api("/api/write", body), n = wordCount(d.note.rmsDetails), mine = body.summary; // what is in the box now; the first short version is kept in typed
+      out.innerHTML = `<div class="label">Full note</div>
+        <div><span class="label">What you did</span> <span class="muted">${ownWords(body)} of your own words</span><div class="muted">${esc(mine)}</div></div>
+        <div><span class="label">Elaborated</span> <span class="pill ${n < min || n > max ? "AMBER" : "GREEN"}">${n} words</span> <span class="muted">aim ${min} to ${max}</span>${d.audit?.rag ? ` <span class="pill ${esc(d.audit.rag)}">Note check: ${esc(d.audit.rag)}</span>` : ""}<div class="full-text">${esc(d.note.rmsDetails)}</div></div>
+        ${d.gaps?.length ? `<div class="alert">Under ${min} words: there were not enough facts, so nothing was made up to fill it. Answer what you can, then elaborate again.</div>
+          ${d.gaps.map((q, k) => `<label for="gap${k}">${esc(q)}</label><textarea id="gap${k}" data-gap="${esc(q)}" rows="2" class="big"></textarea>`).join("")}` : ""}
+        <div class="row"><a class="btn" href="#/check/${id}" id="use-full">Use this</a><button type="button" class="btn ghost" id="keep-mine">Keep mine</button></div>`;
+      $("#use-full").onclick = () => (app.oninput = app.onchange = null);
+      $("#keep-mine").onclick = () => (out.innerHTML = `<div class="muted">Not used. Change any answer, then elaborate again.</div>`);
+    } catch (e) { out.innerHTML = `<div class="warn-text">${esc(e.message)}</div>`; }
+    $("#go").disabled = false;
+    drawLeft();
   };
   // Start on the question asked for; a draft picks up at the first thing left, a new session at the first question.
   { const k = ALIAS[step] ?? step; show(SCREENS.includes(k) ? k : gather().summary ? SCREEN_OF[drawLeft()[0]?.key] ?? "check" : SCREENS[0]); }
