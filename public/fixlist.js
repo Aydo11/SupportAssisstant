@@ -52,7 +52,10 @@ export function fixList(host, { r, d, flags, post, esc, diff, reload }) {
   const row = (x, n) => `<li class="fix-row${x.must ? " must" : ""}" data-k="${esc(x.key)}"${x.flagId ? ` data-chip="${esc(x.flagId)}"` : ""}${n >= SHOW ? " hidden" : ""}>
     <div class="fix-what">${x.wrong ? `<s class="fl-wrong">${esc(x.wrong)}</s> → <b class="fl-use">${esc(x.use)}</b>` : `<b>${esc(x.what)}</b>`}${x.must ? ' <span class="pill RED">Before signing</span>' : ""}</div>
     <div class="muted">${esc(x.why)}</div>${x.fix ? `<div class="fix-how">${esc(x.fix)}</div>` : ""}
-    <div class="fix-do">${action(x)}</div></li>`;
+    <div class="fix-do">${action(x)}</div>${x.act === "sug" || x.act === "ask" ? "" : `<details class="fix-add"><summary>Add the missing details yourself</summary>
+      <label for="fx-${n}">What's missing, in your own words</label><textarea id="fx-${n}" rows="2" placeholder="e.g. Rang the GP surgery at 10:15, appointment booked for Mon 14 Dec"></textarea>
+      <div class="muted">It's added to what you did, then the whole note is written again and checked again.</div>
+      <div class="row"><button type="button" class="btn" data-extra>Add and rewrite the note</button></div></details>`}</li>`;
   const action = (x) => {
     if (x.act === "ai") return `<div class="row"><button type="button" class="btn" data-ai>Fix with AI</button>${x.flagId ? `<button type="button" class="btn ghost" data-resolve>Not needed</button>` : ""}</div>`;
     if (x.act === "add") return `<a class="btn" href="#/session/${r.id}/${x.step}">Add it</a>`;
@@ -147,6 +150,17 @@ export function fixList(host, { r, d, flags, post, esc, diff, reload }) {
   const allBtn = card.querySelector("#fix-all");
   allBtn?.addEventListener("click", () => { allBtn.hidden = true; review(ai, card.querySelector("#fix-review")); });
   card.addEventListener("click", async (e) => {
+    const add = e.target.closest("[data-extra]");
+    if (add) {
+      const li = add.closest("[data-k]"), ta = li.querySelector(".fix-add textarea"), text = ta.value.trim();
+      if (!text) return ta.focus();
+      add.parentElement.outerHTML = `<div class="fix-progress" role="status" aria-live="polite"><div class="fix-bar"><div></div></div><span>Adding it and writing the note again… this takes about half a minute.</span></div>`;
+      try {
+        const dd = await post("/api/draft/extra", { id: r.id, text });
+        try { const k = `sess-${r.id}`, s = JSON.parse(localStorage.getItem(k) || "{}"); s.sum = `${s.sum ?? ""}\n${text}`.trim(); localStorage.setItem(k, JSON.stringify(s)); } catch {} // keep the session screens in step
+        score(dd); tick(find(add)); return reload();
+      } catch (err) { li.querySelector(".fix-progress")?.remove(); return oops(li, err); }
+    }
     const b = e.target.closest("[data-ai],[data-answer],[data-resolve],[data-sg]");
     if (!b || !b.closest("[data-k]")) return;
     const x = find(b), li = b.closest("[data-k]");

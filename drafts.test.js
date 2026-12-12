@@ -121,6 +121,11 @@ test("server: signing the note clears the draft", async () => {
   assert.equal(w.json.gaps.length > 0, n < 300, `${n} words`); // under the 300-word aim: 1 to 3 questions, never padding
   assert.ok(w.json.gaps.length <= 3);
   assert.deepEqual(w.json.suggested, []); // the worker picked a next step, so no extra AI ones wait to be accepted before signing
+  // A detail added from the fix list joins what they did, and the note is written again from everything.
+  const x = await call("jo.bloggs", "/api/draft/extra", { id: "robin", text: "Reference number 4471 given by the council" });
+  assert.equal(x.status, 200, x.text);
+  assert.match(x.json.input.summary, /Reference number 4471 given by the council$/);
+  assert.ok(x.json.note && x.json.audit);
   const a = await call("jo.bloggs", "/api/approve", { id: "robin", signedBy: "x", tenantSig: { reason: "Did not want to sign today" } });
   assert.equal(a.status, 200, a.text);
   assert.equal(await loadDraft("jo.bloggs", "robin"), null);

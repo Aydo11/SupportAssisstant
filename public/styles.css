@@ -1291,3 +1291,6 @@ body.offline :is([data-el], [data-el-all], #ho-make, #ho-again, .asst-fab, #appr
 .fix-bar div{height:100%;width:40%;border-radius:3px;background:linear-gradient(90deg,var(--brand),var(--c-sky,#2bb3c0));animation:fix-slide 1.1s ease-in-out infinite}
 @keyframes fix-slide{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
 .fix-progress.ok{color:var(--green-ink)}.fix-progress.ok .fix-bar div{width:100%;animation:none;background:var(--green)}
+
+.fix-add{margin-top:8px;border-top:1px dashed var(--line);padding-top:8px}.fix-add summary{cursor:pointer;font-weight:600;color:var(--brand-text,var(--brand))}
+.fix-add[open]{display:flex;flex-direction:column;gap:6px}

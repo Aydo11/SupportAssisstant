@@ -1230,6 +1230,16 @@ routes["POST /api/edit/apply"] = async (r, b, url, who) => {
   if (b.accepted?.length) { await auditDraft(r, d); save(); }
   return d;
 };
+// Fix list on Check and sign: the worker adds a missing detail in their own words. It joins what they typed for "What we did",
+// then the whole note is written again from all their answers and checked again (same rules as the first time).
+routes["POST /api/draft/extra"] = async (r, b, url, who) => {
+  const d = state(r.id).draft;
+  if (!d?.input) bad("There is no draft note to add to. Write the note first.");
+  const text = String(b.text ?? "").replace(/\s+/g, " ").trim().slice(0, 1000);
+  if (!text) bad("Type the missing details first.");
+  const input = { ...d.input, summary: `${String(d.input.summary ?? "").trim()}\n${text}`.trim() };
+  return routes["POST /api/write"](r, input, url, who);
+};
 // Fix list on Check and sign: a fact only the worker knows (what came out of it, the proof, something they did), in their own words.
 // No AI: the answer goes into the input and the matching part of the note, then the note is checked again.
 const ANSWER = { outcome: ["What came out of it", "replace"], proof: ["Proof", "replace"], did: ["What we did", "add"] };
