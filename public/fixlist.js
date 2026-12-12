@@ -124,12 +124,19 @@ export function fixList(host, { r, d, flags, post, esc, diff, reload }) {
           try {
             const res = await post("/api/edit/apply", { id: r.id, instruction: x.instruction, accepted: [{ section: c.section, before: c.before, after }], rejected: 0 });
             score(res); changed = true; tick(x);
+            // Later changes to the same part of the note were written against the old wording: point them at the new wording.
+            for (const q of queue.slice(n + 1)) if (q.c.section === c.section && c.before && q.c.before?.includes(c.before)) q.c = { ...q.c, before: q.c.before.replace(c.before, after) };
             prog.classList.add("ok");
             prog.querySelector("span").textContent = `✓ Fix accepted and saved to the note${res?.audit ? `. The note now scores ${res.audit.total}/20 (${res.audit.rag})` : ""}.`;
             await new Promise((ok) => setTimeout(ok, 1400));
           } catch (err) {
-            prog.outerHTML = `<div class="row">${was}</div>`;
-            return oops(box.querySelector(".fix-review"), err);
+            if (/not in the note any more/.test(err.message)) { // an earlier fix already rewrote these words: nothing left to do for this one
+              prog.querySelector("span").textContent = "Already covered: the fix you accepted just before changed these words. Moving on.";
+              await new Promise((ok) => setTimeout(ok, 1600));
+            } else {
+              prog.outerHTML = `<div class="row">${was}</div>`;
+              return oops(box.querySelector(".fix-review"), err);
+            }
           }
         }
         n++; next();
