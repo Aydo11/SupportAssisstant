@@ -1237,3 +1237,13 @@ html[data-bg] body{background:var(--bg-art),var(--bg);background-attachment:fixe
 .bg-opt[aria-pressed=true]::after{content:"\2713  Chosen";font-size:12px}
 .bg-swatch{width:100%;height:56px;border-radius:6px;border:1px solid var(--line);background:var(--bg-art),var(--bg)}
 input[type=range]#bg-fade{width:100%;accent-color:var(--brand)}
+
+/* What happens next: each step a tidy card; who and when side by side on wider screens */
+.ns-intro{display:flex;flex-direction:column;gap:6px}.ns-intro p{margin:0}
+.ns-eg{font-size:14px;line-height:1.9;padding:10px 12px;border-radius:10px;background:var(--soft)}.ns-eg .pill{margin-right:6px}
+.ns-step{border:1px solid var(--line);border-radius:14px;padding:14px;background:var(--card);gap:10px}
+.ns-step + .ns-step{margin-top:4px}
+.ns-num{display:flex;align-items:center;gap:8px;font-weight:650}
+.ns-num span{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--brand-soft);color:var(--brand-text,var(--brand));font-size:13px}
+.ns-grid{display:grid;gap:12px}.ns-grid input{margin-top:6px}
+@media (min-width:760px){.ns-grid{grid-template-columns:1fr 1fr;align-items:start}}

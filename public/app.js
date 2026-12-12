@@ -1063,13 +1063,16 @@ async function session(id, step = "") {
     <div id="cam-list" class="stack"></div><span class="pill AMBER" id="talk" hidden>Talk only</span>
     <label for="proof">Or say what proof there is and where</label><input id="proof" placeholder="e.g. confirmation email in Proofs">
     <button type="button" class="btn ghost" id="no-proof">No proof today</button>`)}
-  ${scr("next", "What happens next?", `<div class="muted">Tap one to add it. Who and when are filled in: change them if you need to.</div>
+  ${scr("next", "What happens next?", `<div class="ns-intro"><p>Agree 1 to 3 next steps with ${esc(first)} before you leave. Each one says <b>what</b> will happen, <b>who</b> does it and <b>by when</b>.</p>
+      <p class="muted">They show on Get ready next time, so whoever visits next can check they happened. Open ones carry forward until they're done or dropped with a reason.</p>
+      <div class="ns-eg"><span class="pill GREEN">Clear</span> "${esc(first)} to book a GP appointment by Fri and bring the letter next visit."<br><span class="pill AMBER">Too vague</span> "Support with health."</div>
+      <div class="muted">Ideas from what you typed are below: tap one to add it, then change who or when if you need to.</div></div>
     <div class="chips tap ns-ideas" id="ns-ideas" aria-live="polite"></div>
-    ${[0, 1, 2].map((i) => `<div class="ns-step" data-ns="${i}" hidden><div class="row between"><label class="label" for="n${i}">Next step ${i + 1}</label><button type="button" class="btn ghost sm" data-ns-del="${i}">Remove</button></div>
-      <textarea id="n${i}" rows="2" placeholder="What will happen"></textarea>
-      <div class="label" id="wl${i}">Who does it</div><div class="chips tap" role="group" aria-labelledby="wl${i}">${[[first, first], ["Me", me], ["Both", `${first} and ${me}`]].map(([l, val]) => `<button type="button" class="chip dp-chip" data-who="${i}" data-v="${esc(val)}" aria-pressed="false">${esc(l)}</button>`).join("")}</div>
-      <input id="w${i}" aria-labelledby="wl${i}" placeholder="Or type a name or agency">
-      ${dateField({ id: `d${i}`, label: "When", chips: stepChips(r, sess.date), other: "Pick a date…", rule: notPast, marks: calMarks(r) })}</div>`).join("")}`)}
+    ${[0, 1, 2].map((i) => `<div class="ns-step" data-ns="${i}" hidden><div class="row between"><label class="ns-num" for="n${i}"><span aria-hidden="true">${i + 1}</span>Next step ${i + 1}</label><button type="button" class="btn ghost sm" data-ns-del="${i}">Remove</button></div>
+      <textarea id="n${i}" rows="2" placeholder="What will happen, and what will show it's done (e.g. a letter or screenshot)"></textarea>
+      <div class="ns-grid"><div><div class="label" id="wl${i}">Who does it</div><div class="chips tap" role="group" aria-labelledby="wl${i}">${[[first, first], ["Me", me], ["Both", `${first} and ${me}`]].map(([l, val]) => `<button type="button" class="chip dp-chip" data-who="${i}" data-v="${esc(val)}" aria-pressed="false">${esc(l)}</button>`).join("")}<button type="button" class="chip dp-chip" data-who-other="${i}" aria-pressed="false">Someone else…</button></div>
+      <input id="w${i}" aria-labelledby="wl${i}" placeholder="Name or agency, e.g. Job Centre"></div>
+      <div>${dateField({ id: `d${i}`, label: "By when", chips: stepChips(r, sess.date), other: "Pick a date…", rule: notPast, marks: calMarks(r) })}</div></div></div>`).join("")}`)}
   ${scr("check", "Nearly done: is this right?", `<div class="card left-card" id="left" aria-live="polite"></div>
     <div class="card"><div class="label">The visit</div><div id="visit-sum"></div><div class="muted" id="when-words" aria-live="polite"></div>
       <details id="visit-more"><summary>Change</summary><div class="stack">
@@ -1193,7 +1196,14 @@ async function session(id, step = "") {
   let ideas = null;
   const row = (i) => $(`[data-ns="${i}"]`), freeRow = () => [0, 1, 2].find((i) => row(i).hidden);
   const fire = (el) => { el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true })); };
-  const drawWho = (i) => app.querySelectorAll(`[data-who="${i}"]`).forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === v(`#w${i}`))));
+  // The name box only shows for "Someone else…" (or a name that isn't one of the chips), so the chosen person isn't shown twice.
+  const drawWho = (i) => {
+    const val = v(`#w${i}`), chips = [...app.querySelectorAll(`[data-who="${i}"]`)], known = chips.some((b) => b.dataset.v === val);
+    chips.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === val)));
+    const other = row(i).classList.contains("ns-other") || (val && !known);
+    $(`[data-who-other="${i}"]`).setAttribute("aria-pressed", String(other));
+    $(`#w${i}`).hidden = !other;
+  };
   const addStep = (x = {}) => {
     const i = freeRow();
     if (i === undefined) return $("#ns-ideas").insertAdjacentHTML("beforeend", `<div class="muted">Three steps is the most: remove one first.</div>`);
@@ -1218,7 +1228,8 @@ async function session(id, step = "") {
     row(i).hidden = !v(`#n${i}`) && !v(`#w${i}`); // a step restored from the draft shows
     drawWho(i);
     $(`#w${i}`).addEventListener("input", () => drawWho(i));
-    app.querySelectorAll(`[data-who="${i}"]`).forEach((b) => (b.onclick = () => { $(`#w${i}`).value = b.dataset.v; fire($(`#w${i}`)); }));
+    app.querySelectorAll(`[data-who="${i}"]`).forEach((b) => (b.onclick = () => { row(i).classList.remove("ns-other"); $(`#w${i}`).value = b.dataset.v; fire($(`#w${i}`)); drawWho(i); }));
+    $(`[data-who-other="${i}"]`).onclick = () => { row(i).classList.add("ns-other"); $(`#w${i}`).value = ""; fire($(`#w${i}`)); drawWho(i); $(`#w${i}`).focus(); };
     $(`[data-ns-del="${i}"]`).onclick = () => { for (const f of ["n", "w", "d"]) { $(`#${f}${i}`).value = ""; fire($(`#${f}${i}`)); } row(i).hidden = true; drawIdeas(); drawLeft(); };
   });
   drawIdeas();
