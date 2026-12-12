@@ -11,6 +11,7 @@ Needs Node 20+.
 ```bash
 npm install
 npm run demo          # no API key needed: canned AI replies, for clicking through
+npm run try-ai        # demo logins and fictional residents, but real Claude (key in .env, see .env.example)
 ```
 
 To use Claude Opus live:

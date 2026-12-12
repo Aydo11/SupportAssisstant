@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash, createHmac, randomUUID, randomBytes } from "node:crypto";
-import { ask, MOCK, analyse } from "./ai.js";
+import { ask, MOCK, DEMO, analyse } from "./ai.js";
 import { checkFile, ragFor, finalScores, auditPrompt, scoreNote } from "./audit.js";
 import { redactor } from "./redact.js";
 import { analyseLog } from "./supportlog.js";
@@ -60,10 +60,10 @@ store._formSets ??= [];
 useFormSets(store._formSets.at(-1));
 const allCodes = () => Object.keys(formSets().sets).map(codesLine).join(" | ");
 // Demo only: one account per role, with fresh random passwords printed to this console on every start (never in the UI or the repo).
-if (MOCK) {
-  const DEMO = [["worker", "Jo Bloggs", "jo.bloggs"], ["manager", "Sam Patel", "sam.patel"], ["admin", "Alex Reid", "alex.reid"], ["auditor", "Priya Shah", "priya.shah"], ["agent", "Lee Turner", "lee.turner"], ["rsl", "Rhona Price", "rhona.price"]];
+if (DEMO) {
+  const DEMO_USERS = [["worker", "Jo Bloggs", "jo.bloggs"], ["manager", "Sam Patel", "sam.patel"], ["admin", "Alex Reid", "alex.reid"], ["auditor", "Priya Shah", "priya.shah"], ["agent", "Lee Turner", "lee.turner"], ["rsl", "Rhona Price", "rhona.price"]];
   const lines = [];
-  for (const [role, name, username] of DEMO) {
+  for (const [role, name, username] of DEMO_USERS) {
     if (!store._staff.some((s) => s.name === name)) store._staff.push({ name, role, manager: role === "worker" ? "Sam Patel" : "" });
     const st = store._staff.find((s) => s.name === name);
     if (role === "worker") st.manager ||= "Sam Patel"; // a demo team, so the manager sees someone
@@ -108,7 +108,7 @@ const db = existsSync(PROPS) ? JSON.parse(readFileSync(PROPS, "utf8")) : { prope
 const saveProps = () => { gov = caseCache = null; writeFileSync(PROPS, JSON.stringify(db, null, 2)); };
 const propOf = (r) => db.properties.find((p) => p.id === r.propertyId);
 const relink = (r) => { r.propertyId = db.links[r.id]; r.roomName = roomOf(r); const p = propOf(r); if (p) Object.assign(r, { property: p.name, room: `${r.roomName}, ${p.name}`, formSet: p.formSet ?? "" }); };
-if (migrate(db, residents) | (MOCK && seedAgents(db.properties))) saveProps();
+if (migrate(db, residents) | (DEMO && seedAgents(db.properties))) saveProps();
 residents.forEach(relink);
 const isArchived = (r) => !!store[r.id]?.archived;
 const current = () => residents.filter((r) => !isArchived(r));
@@ -247,7 +247,7 @@ const placeholderPng = (rgb, size = 256) => {
   const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(size, 0); ihdr.writeUInt32BE(size, 4); ihdr[8] = 8; ihdr[9] = 2;
   return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", ihdr), chunk("IDAT", deflateSync(Buffer.from(Array.from({ length: size }, (_, y) => row(y)).flat()))), chunk("IEND", Buffer.alloc(0))]);
 };
-if (MOCK && residents[0] && !state(residents[0].id).photoLog) {
+if (DEMO && residents[0] && !state(residents[0].id).photoLog) {
   state(residents[0].id).photoLog = [{ ...savePhoto(PHOTO_DIR(residents[0].id), { type: "image/png", data: placeholderPng([47, 158, 128]).toString("base64") }, "Demo data"), consentBy: "Demo data", consentAt: new Date().toISOString() }];
   save();
 }

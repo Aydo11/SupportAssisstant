@@ -5,7 +5,8 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "demo": "node server.js --demo"
+    "demo": "node server.js --demo",
+    "try-ai": "node server.js --demo --real-ai"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.19.0",

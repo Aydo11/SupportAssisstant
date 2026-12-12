@@ -2,13 +2,18 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import * as z from "zod/v4";
-import { readFileSync } from "node:fs";
+import { readFileSync, existsSync } from "node:fs";
 import { TYPES, classify, findCode, typeOf, typeName } from "./public/formtypes.js";
 const TYPE_KEYS = Object.keys(TYPES);
 
 const SYSTEM = readFileSync(new URL("./prompts/system.md", import.meta.url), "utf8");
 const MODEL = "claude-opus-5-5";
-export const MOCK = process.env.MOCK_AI === "1" || process.argv.includes("--demo");
+// --demo gives demo logins and fictional data; add --real-ai to use real Claude with them (key from .env or `ant auth login`).
+export const DEMO = process.argv.includes("--demo");
+export const MOCK = process.env.MOCK_AI === "1" || (DEMO && !process.argv.includes("--real-ai"));
+// The key lives only in a local, git-ignored .env file (or the environment), never in the code.
+const ENV = new URL("./.env", import.meta.url);
+if (!MOCK && existsSync(ENV)) process.loadEnvFile(ENV);
 const client = MOCK ? null : new Anthropic();
 
 const Item = z.object({ title: z.string(), why: z.string() });
