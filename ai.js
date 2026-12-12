@@ -129,22 +129,46 @@ export async function analyse(context, askFn = ask) {
   try { return { ...meta, result: await askFn("ANALYSE", context) }; } catch (e) { return { ...meta, failed: true, error: String(e?.message ?? e) }; }
 }
 
+// FILEAUDIT's schema is too big for a strict output grammar (the API answers 400 "compiled grammar is too large"),
+// so it asks for the JSON in words and readJson checks it against the same schema.
+const LOOSE = new Set(["FILEAUDIT"]);
+export function readJson(text, schema) {
+  const body = String(text ?? "").trim().replace(/^```(?:json)?\s*|\s*```$/g, "");
+  let data;
+  try { data = JSON.parse(body.slice(body.indexOf("{"), body.lastIndexOf("}") + 1)); } catch { data = undefined; }
+  const ok = schema.safeParse(data);
+  if (!ok.success) throw new Error("The assistant's reply could not be read. Please try again.");
+  return ok.data;
+}
+
 // files: [{ type: "application/pdf" | "image/png" | "image/jpeg", data: base64 }], sent before the text.
 export async function ask(mode, context, files = []) {
   if (MOCK) return mocks[mode](context, files);
   const docs = files.map((f) => ({ type: f.type === "application/pdf" ? "document" : "image", source: { type: "base64", media_type: f.type, data: f.data } }));
+  const loose = LOOSE.has(mode);
   const res = await client.beta.messages.parse({
     model: MODEL,
-    max_tokens: 16000,
+    max_tokens: loose ? 32000 : 16000,
     betas: ["server-side-fallback-2026-07-01"],
     fallbacks: "default",
-    output_config: { effort: mode.endsWith("AUDIT") ? "high" : "medium", format: betaZodOutputFormat(schemas[mode]) },
+    output_config: { effort: mode.endsWith("AUDIT") ? "high" : "medium", ...(!loose && { format: betaZodOutputFormat(schemas[mode]) }) },
     system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } }],
-    messages: [{ role: "user", content: [...docs, { type: "text", text: `MODE: ${mode}\nToday: ${new Date().toDateString()}\n\n${context}` }] }],
+    messages: [{ role: "user", content: [...docs, { type: "text", text: `MODE: ${mode}\nToday: ${new Date().toDateString()}\n\n${context}${loose ? `\n\nReply with only one JSON object, no other text, matching this JSON Schema:\n${JSON.stringify(z.toJSONSchema(schemas[mode]))}` : ""}` }] }],
   });
   if (res.stop_reason === "refusal") throw new Error("The assistant declined this request. Please check the input with your manager.");
+  if (loose) return readJson(res.content.filter((c) => c.type === "text").map((c) => c.text).join(""), schemas[mode]);
   if (!res.parsed_output) throw new Error("The assistant's reply could not be read. Please try again.");
   return res.parsed_output;
+}
+
+// The full note (rmsDetails) has a word cap. Over it: one more try that cuts, keeping every fact; never padded.
+export async function writeNote(input, max, askFn = ask) {
+  const words = (t) => String(t ?? "").split(/\s+/).filter(Boolean).length;
+  const note = await askFn("WRITE", input);
+  const n = words(note.rmsDetails);
+  if (n <= max) return note;
+  const again = await askFn("WRITE", `${input}\n\nTOO LONG: your rmsDetails had ${n} words. Write everything again with rmsDetails at most ${max} words: keep every fact and the resident's words exactly, and cut repeats, filler and restated labels first.`);
+  return words(again.rmsDetails) < n ? again : note;
 }
 
 // Demo long RMS note: fictional, built only from facts in the request, so it passes the code checks.
