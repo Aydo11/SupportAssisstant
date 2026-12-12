@@ -33,6 +33,7 @@ import { reviewPage } from "/reviewview.js";
 import { reviewQuarters } from "/review.js";
 import { highlight } from "/aiui.js";
 import { loginPage, passwordPage, firstRun, signOut } from "/login.js";
+import { helpPage } from "/helpview.js";
 import { split } from "/directory.js";
 import { residentsList } from "/residentsview.js";
 import { stayLine, stayLength, plans } from "/stay.js";
@@ -1596,7 +1597,7 @@ function reminders() {
 }
 
 // ---------- Router: the URL always matches the screen ----------
-const AREA = { requests: "requests", chats: "chats", governance: "governance", staff: "staff", today: "home", residents: "residents", property: "residents", add: "add", files: "files", audits: "audits", audit: "audits", supportlog: "audits", dayaudit: "audits", workers: "audits", worker: "audits", dashboard: "dashboard", digest: "digest", weekly: "weekly", review: "residents", ailog: "dashboard", accesslog: "dashboard", settings: "settings", visit: "residents", evidence: "residents", welfare: "residents", record: "residents", log: "residents", advice: "residents", journey: "residents", roadmap: "residents", guided: "add", prep: "flow", session: "flow", check: "flow" };
+const AREA = { help: "help", requests: "requests", chats: "chats", governance: "governance", staff: "staff", today: "home", residents: "residents", property: "residents", add: "add", files: "files", audits: "audits", audit: "audits", supportlog: "audits", dayaudit: "audits", workers: "audits", worker: "audits", dashboard: "dashboard", digest: "digest", weekly: "weekly", review: "residents", ailog: "dashboard", accesslog: "dashboard", settings: "settings", visit: "residents", evidence: "residents", welfare: "residents", record: "residents", log: "residents", advice: "residents", journey: "residents", roadmap: "residents", guided: "add", prep: "flow", session: "flow", check: "flow" };
 let lastPath = null;
 // Pages whose id is a tenant: opening one is recorded in the access log on the server.
 const FILE_OPENS = ["guided", "review", "residents", "visit", "evidence", "journey", "roadmap", "prep", "session", "check", "audit", "welfare", "record", "log", "supportlog"];
@@ -1634,6 +1635,7 @@ async function route() {
     else if (page === "property") await propertyPage(id, tab);
     else if (page === "today") await todayPage();
     else if (page === "settings") await settingsPage();
+    else if (page === "help") helpPage(app, { user, canOpen: canOpenPage, residents });
     else if (page === "files") await filesPage();
     else if (page === "audits") await auditsPage();
     else if (page === "supportlog") await supportLog({ app, api, residents, esc, nice, fail, busy, id });

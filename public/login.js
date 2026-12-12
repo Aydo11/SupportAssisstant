@@ -83,7 +83,7 @@ function tour(app, role, step, of, finish, i = 0) {
   const html = `<div class="card login-card tour">${dots(step + i, of)}<span class="tour-ico">${icon(s.ico, 28)}</span>
     <div><h1 tabindex="-1">${s.title}</h1><p class="muted">${s.text}</p></div>
     <div class="tour-go">${i ? `<button type="button" class="btn ghost" id="t-back">Back</button>` : ""}<button type="button" class="btn login-go" id="t-next">${last ? "Get started" : "Next"}</button></div>
-    ${last ? "" : `<button type="button" class="linkish" id="t-skip">Skip the tour</button>`}</div>`;
+    ${last ? `<button type="button" class="linkish" id="t-help">Open the Help guides</button>` : `<button type="button" class="linkish" id="t-skip">Skip the tour</button>`}</div>`;
   const old = app.querySelector(".tour"); // only the card changes between steps; the page around it stays still
   old ? (old.outerHTML = html) : frame(app, html);
   const card = app.querySelector(".tour");
@@ -92,6 +92,7 @@ function tour(app, role, step, of, finish, i = 0) {
   card.querySelector("#t-next").onclick = () => (last ? finish() : tour(app, role, step, of, finish, i + 1));
   if (i) card.querySelector("#t-back").onclick = () => tour(app, role, step, of, finish, i - 1);
   if (!last) card.querySelector("#t-skip").onclick = finish;
+  else card.querySelector("#t-help").onclick = () => { history.replaceState(null, "", "#/help"); finish(); }; // no hashchange: the app starts on Help
 }
 
 // First sign-in: choose your own password (if it was a temporary one), then the tour, then into the app.
