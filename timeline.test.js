@@ -154,7 +154,7 @@ test("minimum words: counter maths and signing blocked until met", () => {
   assert.equal(wordCount(""), 0);
   assert.equal(wordsLeft("one two three", 5), 2);
   assert.equal(wordsLeft("word ".repeat(60), 50), 0);
-  assert.deepEqual([SESSION_RULES.minWordsDid, SESSION_RULES.minWordsDetails, SESSION_RULES.maxWordsDetails], [50, 200, 350]);
+  assert.deepEqual([SESSION_RULES.minWordsDid, SESSION_RULES.minWordsDetails, SESSION_RULES.aimWordsDetails, SESSION_RULES.maxWordsDetails], [50, 200, 300, 350]);
   const step = [{ text: "Check rent", due: "2026-12-17", who: "Jo" }];
   const draft = { input: { nextSteps: step, summary: "word ".repeat(32) }, note: { rmsDetails: "word ".repeat(200) } };
   assert.equal(signProblem(draft), "Add a bit more about what you did (18 more words).");
