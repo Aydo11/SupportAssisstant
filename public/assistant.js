@@ -208,6 +208,20 @@ export function floatingAssistant({ canUse, findResident }) {
   panel.setAttribute("role", "dialog");
   panel.setAttribute("aria-label", "Assistant");
   fab.setAttribute("aria-expanded", "false");
+  // Drag the left edge to make the panel wider or narrower (laptop only). Arrow keys work on the edge too. Remembered on this device.
+  const grip = Object.assign(document.createElement("div"), { className: "asst-grip", tabIndex: 0, title: "Drag to resize" });
+  grip.setAttribute("role", "separator"); grip.setAttribute("aria-orientation", "vertical"); grip.setAttribute("aria-label", "Resize the assistant");
+  const chatEl = document.createElement("div");
+  panel.append(grip, chatEl);
+  const setW = (w) => { w = Math.round(Math.min(Math.max(w, 360), window.innerWidth - 80)); panel.style.width = `${w}px`; localStorage.setItem("asstWidth", w); grip.setAttribute("aria-valuenow", w); };
+  if (+localStorage.getItem("asstWidth")) panel.style.width = `${Math.min(+localStorage.getItem("asstWidth"), window.innerWidth - 80)}px`;
+  grip.onpointerdown = (e) => {
+    e.preventDefault(); grip.setPointerCapture(e.pointerId); panel.classList.add("resizing");
+    grip.onpointermove = (m) => setW(window.innerWidth - m.clientX);
+    grip.onpointerup = () => { grip.onpointermove = null; panel.classList.remove("resizing"); };
+  };
+  grip.onkeydown = (e) => { const d = { ArrowLeft: 40, ArrowRight: -40 }[e.key]; if (d) { e.preventDefault(); setW(panel.offsetWidth + d); } };
+  grip.ondblclick = () => { localStorage.removeItem("asstWidth"); panel.style.width = ""; };
   document.body.append(fab, panel);
   let box = null, shownFor = null;
   // The last box typed in on the page (not in the assistant, not read-only): what "tidy this box" means.
@@ -232,7 +246,7 @@ export function floatingAssistant({ canUse, findResident }) {
     if (shownFor !== key) {
       shownFor = key;
       const writing = ["session", "prep", "check", "record", "guided", "risk"].includes(page);
-      assistantChat(panel, {
+      assistantChat(chatEl, {
         resident: r, onClose: close, pageBox,
         prompts: r ? (writing ? ["Tidy this box", page === "check" ? "Fix the note" : "What's overdue?", "How did the last session go?"] : ["How did the last session go?", "What's overdue?", "Prepare today's session", "Check the risk assessment: anything missing, out of date or not followed up?"]) : ["Who hasn't been seen this week?", "Which risks of 5+ have no plan?", "Find notes about rent arrears"],
         context: () => { const w = where(); return { ...(w.noteId && { noteId: w.noteId }), ...(box?.isConnected && { box: { label: BOX_LABEL(box), text: box.value, kind: document.querySelector(`[data-el="${box.id}"]`)?.dataset.kind ?? "" } }) }; },

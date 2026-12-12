@@ -153,3 +153,11 @@ a.line .fl-chip{color:var(--ink)}
 #tab-body .asst-bubble{padding:12px 14px}
 #tab-body .asst-head{flex-wrap:wrap;gap:10px}
 @media (max-width:599px){.asst-panel{border-radius:0}}
+
+/* Resize edge on the pop-out assistant (laptop only) */
+.asst-grip{position:absolute;left:0;top:0;bottom:0;width:10px;cursor:ew-resize;z-index:2;touch-action:none}
+.asst-grip::after{content:"";position:absolute;left:3px;top:50%;width:4px;height:48px;margin-top:-24px;border-radius:2px;background:var(--line-strong,var(--line));transition:background .15s,height .15s}
+.asst-grip:hover::after,.asst-grip:focus-visible::after,.asst-panel.resizing .asst-grip::after{background:var(--brand);height:72px;margin-top:-36px}
+.asst-panel.resizing{user-select:none;animation:none}
+.asst-panel>div:last-child{min-height:100%}
+@media (max-width:599px){.asst-grip{display:none}.asst-panel{width:100vw!important}}
