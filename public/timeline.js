@@ -119,7 +119,7 @@ export function nextStepProblem(steps = []) {
 // Copied sentences: returns the first sentence of text (4+ words) that already appears in an earlier note, or "".
 const norm = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 // Short labelled facts ("Who was there: Robin and Jo Bloggs.") are the same every visit, so they never count as copied.
-const labelledFact = (x) => /^(who was there|where|location|interpreter|contact|length|date|time|room|their room or home|safeguarding check)\b[^:]{0,20}:\s/i.test(x.trim()) && x.split(/\s+/).length < 12;
+const labelledFact = (x) => /^(\w+ )?(who was there|where|location|interpreter|contact|length|date|time|room|their room or home|presented as|time was spent as follows|safeguarding check)\b[^:]{0,20}:\s/i.test(x.trim()) && x.split(/\s+/).length < 12;
 const sentencesOf = (t) => String(t ?? "").split(/(?<=[.!?])\s+/).filter((x) => !labelledFact(x) && !x.includes("[NOT GIVEN]")).map((x) => [x, norm(x)]).filter(([, n]) => n.split(" ").length >= 4);
 export function repeatedSentence(text, notes) {
   const seen = new Set(notes.flatMap((n) => sentencesOf(n.text).map(([, x]) => x)));
@@ -252,7 +252,7 @@ export const PRESENTED = ["Settled", "Positive", "Low mood", "Anxious", "Tired",
 export function complianceChecklist(i = {}, steps = []) {
   const has = (x) => String(x ?? "").trim().length > 0;
   return [
-    { key: "visit", step: "visit", required: true, label: "Visit details: date, start, length, contact type, place", ok: has(i.start) && has(i.duration) && has(i.location), ask: "Add the start time, the length and where the session took place." },
+    { key: "visit", step: "visit", required: true, label: "Visit details: date, start, length, contact type, place", ok: has(i.start) && has(i.duration) && has(i.location), ask: `Add ${[!has(i.start) && "the start time", !has(i.duration) && "the length", !has(i.location) && "where it took place"].filter(Boolean).join(" and ") || "the visit details"}.` },
     { key: "present", step: "visit", required: true, label: "Who was there", ok: has(i.present), ask: "Say who was there." },
     { key: "presented", step: "presented", required: true, label: "How the resident presented", ok: (i.presented ?? []).length > 0 || has(i.presentedNote), ask: "Tap how they presented today." },
     { key: "safeguarding", step: "presented", required: true, label: "Safeguarding check", ok: i.safeguarding === "none" || (i.safeguarding === "concern" && has(i.safeguardingNote)), ask: i.safeguarding === "concern" ? "Say in one line what the safeguarding concern is." : "Answer the safeguarding check: any concerns today?" },
@@ -263,11 +263,26 @@ export function complianceChecklist(i = {}, steps = []) {
     { key: "words", step: "result", required: true, label: "The resident's own words", ok: has(i.words), ask: "Add what they said, in their words." },
     { key: "result", step: "result", required: false, label: "What came out of it", ok: has(i.outcome), ask: "Add what came out of it." },
     { key: "proof", step: "proof", required: false, label: "Proof on file", ok: has(i.proof) || (i.proofFiles ?? []).length > 0, ask: "No proof yet, so this counts as talk only." },
-    { key: "barriers", step: "next", required: false, label: "Anything that got in the way", ok: has(i.barriers), ask: 'Say what got in the way, or "None".' },
+    { key: "barriers", step: "result", required: false, label: "Anything that got in the way", ok: has(i.barriers), ask: 'Say what got in the way, or "None".' },
     { key: "next", step: "next", required: false, label: "Next step, date and who", ok: steps.length > 0 && !nextStepProblem(steps), ask: "Agree a next step with a date and who does it." },
   ];
 }
 export const complianceGap = (i, steps) => complianceChecklist(i, steps).find((x) => x.required && !x.ok);
+// Everything still needed before the note can be written and signed, in the order of the session page, so the worker
+// sees it while writing instead of as an error at the end. goalsNeeded: the resident has support plan goals to tick.
+export function sessionLeft(i = {}, steps = [], { goalsNeeded = false, now } = {}) {
+  const left = complianceChecklist(i, steps).filter((x) => x.required && !x.ok).map(({ key, step, ask }) => ({ key, step, ask }));
+  const when = i.date ? sessionDateProblem(i.date, i.start, now) : "";
+  if (when) left.unshift({ key: "date", step: "visit", ask: when === "future" ? "The session can't be in the future: check the date and start time." : "That date is over 48 hours ago: save it as a late entry instead." });
+  if (!String(i.home ?? "").trim()) left.push({ key: "home", step: "presented", ask: 'Say how their room or home was, or tap "Not seen today".' }); // blank shows as [NOT GIVEN] in the note
+  if (goalsNeeded && !(i.goals ?? []).length) left.push({ key: "goal", step: "did", ask: "Tick the support plan goal this session worked on." });
+  const more = String(i.summary ?? "").trim() ? wordsLeft(i.summary, SESSION_RULES.minWordsDid) : 0; // an empty box is already asked for above
+  if (more) left.push({ key: "words", step: "did", ask: `Add ${more} more word${more > 1 ? "s" : ""} to What you did.` });
+  const next = nextStepProblem(steps);
+  if (next) left.push({ key: "next", step: "next", ask: next === "Add a next step, the date and who will do it." ? "Pick or write a next step, with a date and who does it." : next });
+  const order = ["visit", "presented", "did", "result", "next"];
+  return left.sort((a, b) => order.indexOf(a.step) - order.indexOf(b.step));
+}
 
 // What still stops a draft being signed: an unconfirmed suggestion, the next-step rule, the compliance checklist, then the minimum words.
 export function signProblem(draft) {

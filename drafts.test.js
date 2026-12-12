@@ -102,10 +102,13 @@ test("server: cancelling the session clears the draft, and it cannot be saved ag
 test("server: signing the note clears the draft", async () => {
   await call("jo.bloggs", "/api/start", { id: "robin" });
   await typing("jo.bloggs", "robin", { q0: SECRET });
+  const ideas = await call("jo.bloggs", "/api/suggest-steps", { id: "robin", summary: "Read the council letter together. Rang the council.", outcome: "Payment plan agreed", words: "I sorted the letter", answers: [] });
+  assert.equal(ideas.json.steps.length, 3, ideas.text); // the session's next-step chips: each with what, who and a date
+  assert.ok(ideas.json.steps.every((x) => x.text && x.who && /^\d{4}-\d{2}-\d{2}$/.test(x.due)));
   const w = await call("jo.bloggs", "/api/write", { id: "robin", words: "I sorted the letter", summary: "Read the council letter about the rent arrears together, line by line, so Robin knew what it was asking for. Rang the council housing team on speaker, gave the reference number and asked for a payment plan. They agreed four pounds a week from next Monday and will post a letter to confirm it. Wrote the amounts in the budget sheet together.", outcome: "Payment plan agreed, letter in Proofs", answers: [],
     nextSteps: [{ text: "Ring the council back", due: new Date(Date.now() + 2 * 864e5).toISOString().slice(0, 10), who: "Jo Bloggs" }] });
   assert.equal(w.status, 200, w.text);
-  for (let i = 0; i < (w.json.suggested ?? []).length; i++) await call("jo.bloggs", "/api/suggested", { id: "robin", i, action: "remove" });
+  assert.deepEqual(w.json.suggested, []); // the worker picked a next step, so no extra AI ones wait to be accepted before signing
   const a = await call("jo.bloggs", "/api/approve", { id: "robin", signedBy: "x", tenantSig: { reason: "Did not want to sign today" } });
   assert.equal(a.status, 200, a.text);
   assert.equal(await loadDraft("jo.bloggs", "robin"), null);

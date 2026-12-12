@@ -775,9 +775,9 @@ BARRIERS: ${line(b.barriers) || "[NOT GIVEN]"}` : "";
     const withOutcome = (t) => `${t}${/what came out of it/i.test(t) ? "" : `\n\nWhat came out of it: ${cameOut}`}${/what changed/i.test(t) ? "" : `\n\nWhat changed: ${quoteLine}`}`;
     note.crmSummary = withOutcome(note.crmSummary);
     note.rmsDetails = withOutcome(note.rmsDetails);
-    // Suggested next steps: only from this session's own words; dates the session did not give become "suggested date — confirm".
+    // Suggested next steps (only when the worker picked none): only from this session's own words; dates the session did not give become "suggested date — confirm".
     const said = [b.summary, b.outcome, words, b.linked, ...(b.answers || []).map((a) => a.a), ...(b.actions || []).map((a) => a.text)].filter(Boolean).join("\n");
-    const draft = { note, input: b, suggested: checkSuggestions(note.suggestedSteps.filter((x) => !(b.nextSteps || []).some((n) => String(n.text).trim().toLowerCase() === String(x.text).trim().toLowerCase())), { sources: said, nextSession: nextSessionDate(allNotes(r).filter((n) => n.contact !== "Missed").map((n) => n.date), sess.date) }) };
+    const draft = { note, input: b, suggested: (b.nextSteps || []).length ? [] : checkSuggestions(note.suggestedSteps, { sources: said, nextSession: nextSessionDate(allNotes(r).filter((n) => n.contact !== "Missed").map((n) => n.date), sess.date) }) };
     // Code check on the long RMS version: nothing the session and file do not contain. Any problem makes the draft RED (see auditDraft).
     draft.rmsProblems = rmsProblems(note.rmsDetails, { answers: [words, ...(b.answers || []).map((a) => a.a)], sources: `${input}\n${todayIso()}`,
       earlier: allNotes(r).map((n) => ({ text: n.rms?.details ?? n.text })) });
