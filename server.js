@@ -24,6 +24,7 @@ import { checkPhoto, currentPhoto, photoRequest } from "./public/photo.js";
 import { deflateSync, crc32 } from "node:zlib";
 import { aiRoutes, NO_RESIDENT } from "./airoutes.js";
 import { checkSort } from "./sort.js";
+import { readFile as readSheet, autoMatch, takeSuggestions, columnsForAi, examples, checkRows, FIELDS, KINDS, norm } from "./sheetimport.js";
 import { seedStaff, staffOp, assignOp, teamUnder, keyWorkerOf, disableOp } from "./public/staff.js";
 import { TYPE_NAMES, typeInfo, SESSION_MODES, ENTRY_MODES, MISSED_MODES, DURATIONS, RMS_PROMPTS, modeOf, rmsDuration } from "./public/rmstypes.js";
 import { routeProblem, seer, shapeFor, NOT_YOURS, actionProblem, logOpen, orgOf, canPickUp, ROUTE_ROLES } from "./access.js";
@@ -556,6 +557,59 @@ const routes = {
   "POST /api/archive": (r, b) => { archive(state(r.id), r, b, todayIso()); save(); return { ok: true }; },
   "POST /api/unarchive": (r, b) => { unarchive(state(r.id), r, propOf(r), current(), b); save(); return { ok: true }; },
   "POST /api/residents": (_, b) => ({ id: createResident(b).id }),
+  // Bulk import from a spreadsheet (sheetimport.js): read (match columns), check (nothing saved), run. The file comes with each step; nothing is kept.
+  // Admins import anything; managers and auditors only residents, as they add residents one at a time too. OK rows go through the same
+  // routes as adding one person, so every check still applies. Nothing is ever deleted.
+  "POST /api/import": async (_, b, __, me) => {
+    const kind = String(b.kind ?? "");
+    if (!KINDS.includes(kind)) bad("Pick what to import: properties, residents or staff.");
+    if (kind !== "residents" && me.role !== "admin") throw Object.assign(new Error("Only an admin can import properties or staff."), { status: 403 });
+    const name = String(b.name ?? "").slice(0, 120), read = readSheet(Buffer.from(String(b.data ?? ""), "base64"), name, b.sheet);
+    const maps = ((store._importMaps ??= {})[kind] ??= {}); // how each heading was matched last time, for next time
+    if (b.op === "read") {
+      const { mapping, unplaced } = autoMatch(kind, read.headings, maps);
+      let out = { mapping, suggested: [] }, aiNote = "";
+      // Only the headings code could not place, with at most 3 example values each, ever go to the assistant.
+      if (unplaced.length) try { out = takeSuggestions(kind, mapping, unplaced, (await ask("COLUMNS", columnsForAi(kind, read, unplaced))).matches); } catch { aiNote = "The assistant could not suggest matches this time. Pick them yourself."; }
+      return { sheets: read.sheets, sheet: read.sheet, date1904: read.date1904, rows: read.rows.length, headings: read.headings, examples: read.headings.map((_, i) => examples(read, i)), ...out, aiNote,
+        fields: FIELDS[kind].map(([key, label, required]) => ({ key, label, required })) };
+    }
+    const mapping = read.headings.map((_, i) => (FIELDS[kind].some((f) => f[0] === b.mapping?.[i]) ? b.mapping[i] : ""));
+    if (new Set(mapping.filter(Boolean)).size !== mapping.filter(Boolean).length) bad("Two columns are matched to the same Pathway field. Pick one of them.");
+    read.headings.forEach((h, i) => (maps[norm(h)] = mapping[i]));
+    const checked = checkRows(kind, read, mapping, { properties: db.properties, current: current(), staff: store._staff, accounts: store._accounts, formSets: formSets().sets, today: todayIso() });
+    save();
+    if (b.op !== "run") return checked;
+    const results = [], temps = [], did = (r, outcome, why = "") => results.push({ row: r.row, name: r.label ?? "", outcome, why });
+    const one = (r) => {
+      if (r.status === "existing" && !b.update) return did(r, "skipped", "Already there. You chose to leave these as they are.");
+      if (r.status === "existing" && !r.change) return did(r, "skipped", "Already there, with nothing new to change.");
+      try {
+        if (kind === "properties") routes["POST /api/properties"](null, r.data);
+        if (kind === "residents" && r.status === "existing") routes["POST /api/assign"](residents.find((x) => x.id === r.data.id), { worker: r.data.worker, reason: "Spreadsheet import" }, null, me);
+        if (kind === "residents" && r.status === "new") routes["POST /api/residents"](null, r.data);
+        if (kind === "staff") {
+          routes["POST /api/staff"](null, r.data, null, me);
+          // A new sign-in works as for one person: a one-time temporary password, shown once to the admin; they choose their own at first sign-in.
+          if (r.data.username) temps.push({ name: r.data.name, username: r.data.username, temp: routes["POST /api/account"](null, { name: r.data.name, username: r.data.username }, null, me).temp });
+        }
+        did(r, r.status === "existing" ? "updated" : "added", r.change ?? "");
+      } catch (e) { did(r, "skipped", e.message); }
+    };
+    for (const r of checked.rows) if (r.status === "problem") did(r, "skipped", r.reasons.join(" "));
+    // Staff: a manager may be further down the file, so add in rounds until nobody else can be added.
+    for (let todo = checked.rows.filter((r) => r.status !== "problem"); todo.length;) {
+      const ready = kind === "staff" ? todo.filter((r) => !r.data.manager || store._staff.some((s) => s.name === r.data.manager)) : todo;
+      if (!ready.length) { todo.forEach((r) => did(r, "skipped", `${r.data.manager} was not added, so cannot be their manager.`)); break; }
+      ready.forEach(one);
+      todo = todo.filter((r) => !ready.includes(r));
+    }
+    const counts = Object.fromEntries(["added", "updated", "skipped"].map((k) => [k, results.filter((x) => x.outcome === k).length]));
+    (store._accessLog ??= []).push({ at: new Date().toISOString(), who: me.name, role: me.role, residentId: "", resident: "", keyWorker: "",
+      what: `Imported ${kind} from the spreadsheet "${name}"${read.sheet ? ` (sheet ${read.sheet})` : ""}: ${counts.added} added, ${counts.updated} updated, ${counts.skipped} skipped` });
+    save();
+    return { results: results.sort((x, y) => x.row - y.row), counts, temps };
+  },
   // Add resident from the forms, step 2: the AI reads them and code checks them. The files wait here until the worker saves.
   // Drop-anything sorter: the AI suggests whose file, which folder and a name. Nothing is stored until the worker files it through /api/proofs.
   "POST /api/sort": async (_, b, __, me) => {
@@ -1533,7 +1587,7 @@ createServer(async (req, res) => {
       let body = {};
       if (req.method === "POST") {
         let raw = "";
-        for await (const chunk of req) { raw += chunk; if (raw.length > (url.pathname === "/api/forms" || url.pathname === "/api/intake/read" ? 42e6 : /photo$/.test(url.pathname) ? 7.2e6 : url.pathname === "/api/proofs" || url.pathname === "/api/requests/update" || url.pathname === "/api/sort" || url.pathname === "/api/chats/send" ? 14e6 : url.pathname === "/api/supportlog" ? 6e6 : 1e6)) return send(413, { error: "Too large" }); }
+        for await (const chunk of req) { raw += chunk; if (raw.length > (url.pathname === "/api/forms" || url.pathname === "/api/intake/read" ? 42e6 : /photo$/.test(url.pathname) || url.pathname === "/api/import" ? 7.2e6 : url.pathname === "/api/proofs" || url.pathname === "/api/requests/update" || url.pathname === "/api/sort" || url.pathname === "/api/chats/send" ? 14e6 : url.pathname === "/api/supportlog" ? 6e6 : 1e6)) return send(413, { error: "Too large" }); }
         body = raw ? JSON.parse(raw) : {};
         // Names on signatures and audit trails are the signed-in person's, whatever the form said.
         if (me) for (const k of ["by", "signedBy", "author"]) if (k in body) body[k] = me.name;
@@ -1545,7 +1599,7 @@ createServer(async (req, res) => {
       if (pickUp && store[resident.id]?.session && store[resident.id].session.worker !== me.name) return send(409, { error: `${store[resident.id].session.worker} already has a session open with ${resident.name}.` });
       if (resident && !pickUp && !me.see(resident)) return send(403, { error: NOT_YOURS });
       if (resident) opened(resident, `Used ${url.pathname.replace("/api/", "")}`);
-      if (req.method === "POST" && !resident && !["/api/residents", "/api/properties", "/api/intake/read", "/api/sort", "/api/intake/save", "/api/guided/list", "/api/guided/save", "/api/guided/discard", "/api/guided/questions", "/api/guided/draft", "/api/elaborate", "/api/day/run", "/api/worker/signoff", "/api/staff-photo", "/api/staff", "/api/settings", "/api/login", "/api/logout", "/api/password", "/api/account", "/api/rsl/settings", "/api/form-sets", "/api/rsl/request", "/api/rsl/reply", "/api/mytodos", "/api/staffplan", "/api/requests/raise", "/api/requests/withdraw", "/api/views", "/api/bulk", "/api/weekly/summary"].includes(url.pathname) && !NO_RESIDENT.has(url.pathname) && !url.pathname.startsWith("/api/chats/")) return send(404, { error: "Unknown resident" });
+      if (req.method === "POST" && !resident && !["/api/residents", "/api/properties", "/api/import", "/api/staffplan", "/api/intake/read", "/api/sort", "/api/intake/save", "/api/guided/list", "/api/guided/save", "/api/guided/discard", "/api/guided/questions", "/api/guided/draft", "/api/elaborate", "/api/day/run", "/api/worker/signoff", "/api/staff-photo", "/api/staff", "/api/settings", "/api/login", "/api/logout", "/api/password", "/api/account", "/api/rsl/settings", "/api/form-sets", "/api/rsl/request", "/api/rsl/reply", "/api/mytodos", "/api/requests/raise", "/api/requests/withdraw", "/api/views", "/api/bulk", "/api/weekly/summary"].includes(url.pathname) && !NO_RESIDENT.has(url.pathname) && !url.pathname.startsWith("/api/chats/")) return send(404, { error: "Unknown resident" });
       if (req.method === "POST" && resident && isArchived(resident) && !OPEN_WHEN_ARCHIVED.has(url.pathname)) return send(409, { error: `${resident.name} moved out on ${new Date(store[resident.id].archived.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}. Their file is read-only.` });
       return send(200, await handler(resident, body, url, me, res));
     }
