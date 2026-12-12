@@ -1,6 +1,7 @@
 // Residents page at scale (1,000+ tenants): the server filters, sorts and pages (GET /api/caseload, caseload.js);
 // the filters live in the address, so the back button and links work. Saved views, bulk actions on ticked tenants,
 // and a summary at the top when the list is one property or one worker.
+import { ask } from "/ask.js";
 import { downloadHtmlPdf } from "/pdfwrite.js";
 import { raiseDialog } from "/requestsview.js";
 import { canOpenPage } from "/shell.js";
@@ -132,7 +133,7 @@ export async function residentsList({ app, api, user, toast, fail, icon, actions
   $("#cl-size").onchange = (e) => setQ({ size: e.target.value === "50" ? "" : e.target.value });
   $("#cl-grp").onchange = (e) => setQ({ group: e.target.checked ? "property" : "" });
   $("#cl-save")?.addEventListener("click", () => saveView(api, toast, fail));
-  app.querySelectorAll("[data-del]").forEach((b) => (b.onclick = async () => { if (!confirm(`Delete the saved view "${b.dataset.del}"?`)) return; try { await api("/api/views", { op: "delete", name: b.dataset.del }); toast("View deleted"); dispatchEvent(new HashChangeEvent("hashchange")); } catch (e) { fail(e); } }));
+  app.querySelectorAll("[data-del]").forEach((b) => (b.onclick = async () => { if (!(await ask({ title: "Delete this saved view?", text: `"${b.dataset.del}"`, ok: "Delete view", danger: true }))) return; try { await api("/api/views", { op: "delete", name: b.dataset.del }); toast("View deleted"); dispatchEvent(new HashChangeEvent("hashchange")); } catch (e) { fail(e); } }));
   if (!lead) return;
 
   // ---------- Ticking and bulk actions ----------
@@ -239,7 +240,7 @@ const ACTIONS = {
     const MAX = 100, rows = (await ctx.chosen()).filter((x) => !x.archived);
     if (rows.length > MAX) throw new Error(`That is ${rows.length} tenants. Run audits for up to ${MAX} at a time: narrow the filters or tick fewer.`);
     if (!rows.length) throw new Error("None of the ticked tenants can be audited.");
-    if (!confirm(`Run a full file audit for ${plural(rows.length, "tenant")}? Each one takes a few seconds and replaces their current audit result (the old score stays in their history).`)) return;
+    if (!(await ask({ title: `Run a full file audit for ${plural(rows.length, "tenant")}?`, text: "Each one takes a few seconds and replaces their current audit result. The old score stays in their history.", ok: "Run audits" }))) return;
     let done = 0, failed = [];
     const status = document.querySelector("#cl-n");
     for (const x of rows) {

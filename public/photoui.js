@@ -1,5 +1,6 @@
 // Photo picker for the profile panel (resident, with consent) and Settings (your own avatar, no consent step).
 // The photo is cropped to a square and resized to 256px in the browser; redrawing it on a canvas drops EXIF (location etc.).
+import { ask } from "/ask.js";
 import { icon } from "/shell.js";
 import { post } from "/aiui.js";
 import { PHOTO_TYPES, PHOTO_MAX } from "/photo.js";
@@ -50,7 +51,7 @@ export function photoPicker(host, face, o) {
     catch (err) { say(err.message, true); }
   };
   host.querySelectorAll("[data-op]").forEach((b) => (b.onclick = async () => {
-    if (b.dataset.op === "withdraw" && !confirm("Record that the resident withdrew consent? The photo will be hidden. The file is kept on record.")) return;
+    if (b.dataset.op === "withdraw" && !(await ask({ title: "Record that consent was withdrawn?", text: "The photo will be hidden. The file is kept on record.", ok: "Record it" }))) return;
     try { await post(o.path, { ...o.body, op: b.dataset.op }); o.done(); } catch (err) { say(err.message, true); }
   }));
 }

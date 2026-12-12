@@ -1,6 +1,7 @@
 // Guided risk assessment: screening → deeper questions → AI draft of the risk assessment, needs and support plan → the worker checks, edits and signs.
 // Works when adding a tenant (#/guided, then property, room and save as in Add resident) and for anyone already on file (#/guided/<id>, e.g. at review).
 // Progress is saved as a draft on the server as the worker goes. The questions are fixed data (riskq.js); only the signed forms count.
+import { ask } from "/ask.js";
 import { AREAS, FOLLOW_UPS, OLD_FOLLOW_UPS, deeperOf, depthOf, concern, flagged, unrated, answerList, signProblems, NOT_ASKED } from "/riskq.js";
 import { formLabel } from "/formtypes.js";
 import { intakePage } from "/intake.js";
@@ -245,7 +246,7 @@ export async function guidedPage(app, ctx, id) {
   app.querySelector("#gq-new").onclick = () => begin();
   app.querySelectorAll("[data-open]").forEach((b) => (b.onclick = () => begin(mine[+b.dataset.open])));
   app.querySelectorAll("[data-drop]").forEach((b) => (b.onclick = async () => {
-    if (!confirm("Delete this draft? Its answers will be gone.")) return;
+    if (!(await ask({ title: "Delete this draft?", text: "Its answers will be gone.", ok: "Delete draft", cancel: "Keep it", danger: true }))) return;
     await api("/api/guided/discard", { draftId: mine[+b.dataset.drop].draftId });
     guidedPage(app, ctx, id);
   }));
