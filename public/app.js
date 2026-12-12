@@ -1036,7 +1036,18 @@ async function session(id, step = "") {
   const defMode = SESSION_MODES.includes(lastSup?.mode) ? lastSup.mode : SESSION_MODES[0], me = user().name || r.worker;
   const mic = `<div class="mic muted">${icon("info", 16)} Talk instead of typing: tap the microphone on your keyboard.</div>`;
   // One question per screen. Each screen's answer goes into the same fields as before, so the note, drafts and checks are unchanged.
-  const scr = (k, q, body) => `<section class="scr stack" data-scr="${k}" hidden><div class="scr-n muted" aria-live="polite"></div><h1 tabindex="-1">${q}</h1>${body}</section>`;
+  // Under each heading: why this step matters and what to do, in plain words.
+  const INFO = {
+    did: ["This is the main part of the note: what the support actually was.", "Tap what you did, then add the details: who you rang, which form, any reference numbers. Write it as it happened."],
+    rdid: [`Shows ${esc(first)} doing things for themselves, not just being helped.`, `Note anything ${esc(first)} did on their own or with a little help, like making a call or filling in part of a form.`],
+    how: ["This is the outcome: what changed because of the session.", "Write something you could check later, like \"Appointment booked for Mon\". If nothing changed yet, say what's still waiting."],
+    say: [`${esc(first)}'s own words make the note person-centred. Auditors look for them.`, "Write their answer to each question. Put anything they said word for word in quotes. Leave a question blank if you didn't ask it."],
+    seem: [`Tracks ${esc(first)}'s wellbeing from visit to visit.`, "Pick how they came across today. Add a line if something was different from usual."],
+    safe: ["Every session must answer this, even when the answer is no.", "Pick No if there were no worries. If there was a worry, say what it is and follow the safeguarding procedure straight away."],
+    proof: ["Proof turns talk into a result. Without it, the session counts as talk only.", "Take a photo of a letter, screenshot or certificate, or say where the proof is. Tap No proof today if there isn't any."],
+    check: ["The last check before the note is written and signed.", "Read each part. Fix anything listed as missing, then press Elaborate into full note, read it, and sign."],
+  };
+  const scr = (k, q, body) => `<section class="scr stack" data-scr="${k}" hidden><div class="scr-n muted" aria-live="polite"></div><h1 tabindex="-1">${q}</h1>${INFO[k] ? `<div class="scr-info"><div><b>Why:</b> ${INFO[k][0]}</div><div><b>What to do:</b> ${INFO[k][1]}</div></div>` : ""}${body}</section>`;
   app.innerHTML = `${flowBar(2, `#/prep/${id}`, id)}
   ${sess.worker && sess.worker !== user().name ? `<div class="card warn"><div class="label">Picking up</div><div>${esc(sess.worker)} started this session ${esc(at(sess.startedAt))}. Anything they typed was saved as a draft and is filled in below: check it with them if you can, and write only what you know. The note goes under the name you give at the end.</div></div>` : ""}
   ${scr("did", "What did you do together?", `<div class="muted">Step by step: calls, forms, referrals, reference numbers. Tap to add, then add the details.</div>${tapChips("sum", DID_CHIPS)}
