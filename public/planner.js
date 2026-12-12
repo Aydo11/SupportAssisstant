@@ -12,6 +12,7 @@ export const KINDS = {
   request: { word: "Records requested", tone: "RED" },
   sign: { word: "Sign note", tone: "AMBER" },
   task: { word: "Audit task", tone: "AMBER" },
+  staffplan: { word: "Action plan", tone: "AMBER" },
   signoff: { word: "Sign off", tone: "AMBER" },
   action: { word: "Action", tone: "soft" },
   step: { word: "Next step", tone: "soft" },
@@ -28,7 +29,8 @@ const file = (r, tab = "") => `#/residents/${r.id}${tab ? `/${tab}` : ""}`;
 const mineStep = (r, x, name) => (x.who ? x.who === name : r.worker === name);
 
 // Everything this person must do, worst and soonest first. me: { name, role }. personal: their own to-dos.
-export function todoItems(residents, me, today, personal = []) {
+// plan: the open actions on their own staff action plan ([{ text, due }], public/staffplan.js).
+export function todoItems(residents, me, today, personal = [], plan = []) {
   if (!["worker", "manager", "admin", "auditor"].includes(me?.role)) return []; // the RSL and the managing agent get no list with names
   const out = [], lead = ["manager", "auditor", "admin"].includes(me.role);
   const add = (r, kind, text, due, href, extra = {}) => out.push({ kind, text, due: due || "", href, resident: r?.name ?? "", residentId: r?.id ?? "", worker: r?.worker ?? "", ...extra });
@@ -50,6 +52,7 @@ export function todoItems(residents, me, today, personal = []) {
     if (r.worker === me.name || lead) for (const q of reviewsDue(r, today)) add(r, "review", `Quarter ${q.q} review${r.worker === me.name ? "" : ` (${r.worker})`}`, q.due, `#/review/${r.id}/${q.q}`);
     if (lead) for (const v of (r.reviews ?? []).filter((v) => !v.managerSignedAt)) add(r, "signoff", `Quarter ${v.q} review signed by ${v.signedBy}`, "", `#/review/${r.id}/${v.q}`);
   }
+  for (const a of plan) out.push({ kind: "staffplan", text: a.text, due: a.due || "", resident: "", href: "#/plan" });
   for (const t of personal) if (!t.done) out.push({ kind: "mine", text: t.text, due: t.due || "", id: t.id, resident: "", href: "" });
   // Overdue first (longest late first), then today, then soonest; undated last. Same day: the more serious kind first.
   const rank = Object.keys(KINDS);

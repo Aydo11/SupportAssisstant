@@ -5,6 +5,7 @@ import { user, staffPhotoUrl, icon, tint, canOpenPage } from "/shell.js";
 import { photoPicker } from "/photoui.js";
 import { passwordPage } from "/login.js";
 import { workerWording } from "/wordingview.js";
+import { statusPill as planPill } from "/staffplanview.js";
 import { ragPill, contactCell, reviewCell, dialog, checkThenDo } from "/residentsview.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -194,13 +195,15 @@ const TAB = {
     body.querySelector("#sf-assign")?.addEventListener("click", () => assignPicker(ctx, p, name, residents));
   },
 
-  async work({ p, name, body, residents }) {
+  async work({ p, name, body, residents, api }) {
+    const plan = p.person.role === "worker" ? (await api(`/api/staffplan?w=${enc(name)}`).catch(() => null))?.active : null;
     const u = user(), w = workerWording(name, residents), open = residents.filter((r) => r.session && (r.session.worker || r.worker) === name);
     const acts = p.tenants.reduce((t, x) => t + (x.actions || 0), 0), stat = (label, big, sub) => `<div class="card stat"><div class="muted">${label}</div><div class="big">${big}</div><div class="muted">${sub}</div></div>`;
     body.innerHTML = `<div class="grid stats">
       ${stat("Notes waiting to sign", open.length, open.length ? open.map((r) => `<a href="#/residents/${esc(r.id)}">${esc(r.name)}</a>`).join(", ") : "None open")}
       ${stat("Open tasks", acts, acts ? `<a href="#/residents?worker=${enc(name)}&sort=actions&dir=desc">See which tenants</a>` : "On their tenants' files")}
-      ${stat("Note wording score", w.avg == null ? "–" : `<span class="pill ${w.rag}">${w.avg}/7</span>`, w.count ? `Average over ${w.count} notes` : "No notes to check yet")}</div>
+      ${stat("Note wording score", w.avg == null ? "–" : `<span class="pill ${w.rag}">${w.avg}/7</span>`, w.count ? `Average over ${w.count} notes` : "No notes to check yet")}
+      ${p.person.role === "worker" ? stat("Action plan", plan ? `${plan.done} of ${plan.total}` : "–", plan ? `${planPill(plan.status)} <a href="${u.name === name ? "#/plan" : `#/worker/${enc(name)}`}">Open the plan</a>` : "No plan going") : ""}</div>
       <div class="card"><h2>Reports</h2><ul class="sf-links">
         ${canOpenPage(u.role, "worker") ? `<li><a href="#/worker/${enc(name)}">Worker audit</a> <span class="muted">their notes and files checked: scores, findings, note wording and sign-off</span></li>` : ""}
         ${canOpenPage(u.role, "weekly") ? `<li><a href="#/weekly${LEAD.includes(u.role) ? `?worker=${enc(name)}` : ""}">Weekly report</a> <span class="muted">last week's sessions, notes and risks${LEAD.includes(u.role) ? ` for ${esc(first(name))}'s tenants` : ""}</span></li>` : ""}
@@ -214,6 +217,7 @@ const TAB = {
       if (e.kind === "staff") return `${e.changed?.[0] === "added" ? `Added as ${esc(ROLE[e.role])}${e.manager ? `, reporting to ${esc(e.manager)}` : ""}` : !e.changed ? `Set as ${esc(ROLE[e.role])}${e.manager ? `, reporting to ${esc(e.manager)}` : ""}` : !e.changed.length ? "Details saved, nothing changed" : `Changed ${e.changed.map((k) => (k === "role" ? `role to ${esc(ROLE[e.role])}` : k === "manager" ? `manager to ${esc(e.manager || "nobody")}` : { jobTitle: "job title", startDate: "start date", email: "work email", org: "organisation" }[k] ?? k)).join(", ")}`} ${by}`;
       const OPS = { create: `Sign-in made (username ${esc(e.username)}), with a temporary password`, reset: "Password reset: a temporary password was given", lock: "Sign-in locked", unlock: "Sign-in unlocked",
         username: `Username changed from ${esc(e.from)} to ${esc(e.username)}`, disable: `Sign-in turned off${e.reason ? `: ${esc(e.reason)}` : ""}`, enable: "Sign-in turned back on" };
+      if (e.kind === "plan") return `Action plan ${e.op === "sent" ? `sent (${e.actions} action${e.actions === 1 ? "" : "s"})` : "signed off"} ${by}`;
       return `${OPS[e.op] ?? `Sign-in set up (username ${esc(e.username)})`} ${by}`;
     };
     body.innerHTML = `<div class="card"><h2>History</h2><div class="muted">Changes to ${esc(first(p.person.name))}'s record and sign-in, and tenants moved to or from them. Newest first. Passwords are never logged.</div>

@@ -36,6 +36,7 @@ import { checkUpload, prefill, checkRead, checkSave, fileForms, settleRead, MAX_
 import { migrate, occupancy, checkRoom, propertyFrom, archive, unarchive, roomOf, seedAgents } from "./properties.js";
 import { raiseRequest, requestEvent, requestsFor, requestList } from "./public/requests.js";
 import { weekReport, mondayOf, lastWeek } from "./weekly.js";
+import { planOp, planView, planLine, activePlan } from "./public/staffplan.js";
 import { checkReview, saveReview, signOffReview, lateEntry, afterReview } from "./public/review.js";
 import { rowOf, listOf as caseList, choicesOf, readyViews, viewOp, bulkRun, BULK } from "./caseload.js";
 import { rollup, factsOf, tenantRow, flatOf, listOf, monthsOf, tenantSummary, checkSettings, requestFrom, replyFrom, requestState, DEFAULTS, NO_AGENT, REQUEST_KINDS } from "./governance.js";
@@ -1311,7 +1312,7 @@ const attachOf = (chat, b) => {
 // Plan cards carry each task's live state, audit cards the open task count.
 const shareView = (sh, me, may) => {
   if (!sh) return null;
-  if (sh.kind === "worker") return workerSeen(me, sh.worker) ? sh : { kind: sh.kind, blocked: true, label: NO_ACCESS };
+  if (sh.kind === "worker" || sh.kind === "staffplan") return workerSeen(me, sh.worker) ? (sh.kind === "staffplan" ? { ...sh, ...planLine(store._staffPlans[sh.worker], ukDay(new Date())) } : sh) : { kind: sh.kind, blocked: true, label: NO_ACCESS };
   const r = residents.find((x) => x.id === sh.id), out = shareFor(sh, me, r, may);
   if (out.blocked) return out;
   const tasks = actionState(state(r.id)).filter((a) => a.source === "audit");
@@ -1413,6 +1414,41 @@ routes["POST /api/chats/plan"] = (r, b, __, me) => {
   ping(chat.members, chat.id);
   return { ok: true, id: m.id, tasks: m.share.tasks };
 };
+// Staff action plans (public/staffplan.js). A worker sees only their own; managers their team; auditors and admins everyone
+// (the same rule as tenants: me.see). The RSL and the managing agent are refused by access.js.
+store._staffPlans ??= {};
+const planWorker = (me, w) => {
+  if (!store._staff.some((s) => s.name === w && s.role === "worker") && !store._staffPlans[w]) bad("Pick a support worker.");
+  if (me.role === "worker" ? w !== me.name : !me.see({ worker: w })) throw Object.assign(new Error("You don't have access to this action plan. Workers see their own; managers their team."), { status: 403 });
+  return (store._staffPlans[w] ??= []);
+};
+routes["GET /api/staffplan"] = (_, __, url, me) => {
+  const w = url.searchParams.get("w") || me.name, plans = planWorker(me, w), today = ukDay(new Date());
+  return { worker: w, today, active: activePlan(plans) && planView(activePlan(plans), today), history: plans.slice(0, activePlan(plans) ? -1 : undefined).reverse().map((p) => planView(p, today)) };
+};
+// One line per worker this person may see, for #/workers, the all-staff summary and the oversight list.
+routes["GET /api/staffplans"] = (_, __, ___, me) => {
+  const today = ukDay(new Date()), names = new Set([...store._staff.filter((s) => s.role === "worker").map((s) => s.name), ...Object.keys(store._staffPlans)]);
+  return Object.fromEntries([...names].filter((w) => (me.role === "worker" ? w === me.name : me.see({ worker: w }))).map((w) => [w, planLine(store._staffPlans[w], today)]));
+};
+routes["POST /api/staffplan"] = (_, b, __, me) => {
+  const w = String(b.worker ?? ""), plans = planWorker(me, w), today = ukDay(new Date()), was = activePlan(plans);
+  const out = planOp(plans, { ...b, worker: w }, me, today);
+  if (b.op === "send") {
+    // To the worker: a one-to-one chat message with the plan as a PDF, made in the browser by the PDF maker.
+    const chat = createChat(store._chats, store._chatLog, store._staff, me, { kind: "direct", with: w });
+    const m = postMessage(store._chatMsgs, chat, me, { text: `Your action plan is ready: ${out.actions.length} action${out.actions.length === 1 ? "" : "s"}. Open it from your Today page, mark each one done and add a short note on what you did.` },
+      { share: { kind: "staffplan", worker: w, name: `Action plan for ${w}`, plan: out.id }, attach: b.pdf ? "pending" : null });
+    if (b.pdf) try { m.attach = attachOf(chat, b.pdf); } catch (e) { store._chatMsgs.pop(); plans.pop(); if (was) { delete was.endedAt; delete was.ended; } throw e; }
+    out.chat = chat.id;
+    ping(chat.members.filter((n) => n !== me.name), chat.id, { from: me.name });
+  }
+  // The staff audit log (each person's History tab): who sent or signed off whose plan, and when.
+  if (b.op !== "done") store._staffLog.push({ kind: "plan", op: b.op === "send" ? "sent" : "signed off", name: w, plan: plans.at(-1).id, actions: plans.at(-1).actions.length, by: me.name, at: new Date().toISOString() });
+  save();
+  return planView(plans.at(-1), today);
+};
+
 // The chat's audit log: admins for any chat, managers for chats they are in.
 routes["GET /api/chats/audit"] = (_, __, url, me) => {
   const chat = chatOf(url.searchParams.get("chat"));
@@ -1509,7 +1545,7 @@ createServer(async (req, res) => {
       if (pickUp && store[resident.id]?.session && store[resident.id].session.worker !== me.name) return send(409, { error: `${store[resident.id].session.worker} already has a session open with ${resident.name}.` });
       if (resident && !pickUp && !me.see(resident)) return send(403, { error: NOT_YOURS });
       if (resident) opened(resident, `Used ${url.pathname.replace("/api/", "")}`);
-      if (req.method === "POST" && !resident && !["/api/residents", "/api/properties", "/api/intake/read", "/api/sort", "/api/intake/save", "/api/guided/list", "/api/guided/save", "/api/guided/discard", "/api/guided/questions", "/api/guided/draft", "/api/elaborate", "/api/day/run", "/api/worker/signoff", "/api/staff-photo", "/api/staff", "/api/settings", "/api/login", "/api/logout", "/api/password", "/api/account", "/api/rsl/settings", "/api/form-sets", "/api/rsl/request", "/api/rsl/reply", "/api/mytodos", "/api/requests/raise", "/api/requests/withdraw", "/api/views", "/api/bulk", "/api/weekly/summary"].includes(url.pathname) && !NO_RESIDENT.has(url.pathname) && !url.pathname.startsWith("/api/chats/")) return send(404, { error: "Unknown resident" });
+      if (req.method === "POST" && !resident && !["/api/residents", "/api/properties", "/api/intake/read", "/api/sort", "/api/intake/save", "/api/guided/list", "/api/guided/save", "/api/guided/discard", "/api/guided/questions", "/api/guided/draft", "/api/elaborate", "/api/day/run", "/api/worker/signoff", "/api/staff-photo", "/api/staff", "/api/settings", "/api/login", "/api/logout", "/api/password", "/api/account", "/api/rsl/settings", "/api/form-sets", "/api/rsl/request", "/api/rsl/reply", "/api/mytodos", "/api/staffplan", "/api/requests/raise", "/api/requests/withdraw", "/api/views", "/api/bulk", "/api/weekly/summary"].includes(url.pathname) && !NO_RESIDENT.has(url.pathname) && !url.pathname.startsWith("/api/chats/")) return send(404, { error: "Unknown resident" });
       if (req.method === "POST" && resident && isArchived(resident) && !OPEN_WHEN_ARCHIVED.has(url.pathname)) return send(409, { error: `${resident.name} moved out on ${new Date(store[resident.id].archived.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}. Their file is read-only.` });
       return send(200, await handler(resident, body, url, me, res));
     }

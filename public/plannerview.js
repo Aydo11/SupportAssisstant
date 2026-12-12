@@ -164,12 +164,13 @@ export async function wirePlanner(root, { api, residents, user, today, toast, fa
   const slot = (k) => root.querySelector(`[data-pl="${k}"]`);
   if (slot("tools")) { slot("tools").innerHTML = toolsHtml(me.role); wireTools(slot("tools"), { residents, user, api, toast }); }
   let personal = await api("/api/mytodos");
+  const plan = me.role === "worker" ? ((await api("/api/staffplan").catch(() => null))?.active?.actions ?? []).filter((a) => a.status !== "done") : [];
   const st = { tab: "me", all: false, today, lead: ["manager", "auditor", "admin"].includes(me.role), view: matchMedia("(max-width: 700px)").matches ? "week" : "month", anchor: today, worker: "", res: "", kind: "" };
   const todo = slot("todo"), cal = slot("cal");
   const change = async (body, msg) => { try { await api("/api/mytodos", body); personal = await api("/api/mytodos"); drawTodo(); drawCal(); if (msg) toast(msg); return true; } catch (e) { fail(e); } };
   const drawTodo = () => {
     if (!todo) return;
-    st.items = todoItems(residents, me, today, personal);
+    st.items = todoItems(residents, me, today, personal, plan);
     st.team = st.lead ? teamOverdue(residents.filter((r) => r.worker !== me.name), today) : [];
     todo.innerHTML = `<div class="card pl-todo">${todoHtml(st)}</div>`;
     wirePickers(todo);

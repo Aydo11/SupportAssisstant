@@ -38,6 +38,7 @@ export const ROUTE_ROLES = {
   "GET /api/mytodos": READERS, "POST /api/mytodos": READERS, "POST /api/concern": FILE_WRITERS, // own to-do list; a safeguarding concern on a tenant they can see
   "POST /api/audit": AUDIT, "POST /api/supportlog": AUDIT, "POST /api/day/run": AUDIT, "POST /api/worker/signoff": LEADS,
   "GET /api/day": ALL, "GET /api/workers": ALL, "GET /api/worker": READERS, // workers: their own; agent and RSL: counts only
+  "GET /api/staffplan": READERS, "POST /api/staffplan": READERS, "GET /api/staffplans": READERS, // staff action plans: own, team or everyone (server.js); never the RSL or agent
   "POST /api/ailog": AUDIT, "GET /api/access-log": ["auditor", "admin"],
   "GET /api/rsl": ["rsl", "admin"], "GET /api/rsl/agent": ["rsl", "admin"], "GET /api/rsl/property": ["rsl", "admin"], "GET /api/rsl/list": ["rsl", "admin"], "GET /api/rsl/tenant": ["rsl", "admin"], "GET /api/rsl/flags": ["rsl", "admin"],
   // Staff chats: open to every role; who is in which chat, and what a shared tenant item shows, is checked in chat.js.
