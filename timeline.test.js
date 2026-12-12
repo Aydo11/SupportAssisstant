@@ -221,8 +221,23 @@ test("compliance checklist: required items, then the safeguarding line, then all
   assert.equal(list.find((x) => x.key === "next").ok, true);
 });
 
+test("sessionLeft: everything still needed to sign, in page order, while writing", async () => {
+  const { sessionLeft } = await import("./public/timeline.js");
+  const steps = [{ text: "Call GP", due: "2026-12-17", who: "Jo" }];
+  const full = { date: "2026-12-12", start: "10:00", duration: "45 minutes", location: "Room", present: "Alex and Jo", presented: ["Settled"], home: "Clean and tidy", safeguarding: "none", risks: ["Money"], goals: ["Maintain tenancy"],
+    summary: "word ".repeat(SESSION_RULES.minWordsDid), timeOn: [{ what: "Money", mins: 45 }], residentDid: "Rang them", words: "Good" };
+  const now = new Date(2026, 11, 12, 12);
+  assert.deepEqual(sessionLeft(full, steps, { goalsNeeded: true, now }), []);
+  assert.deepEqual(sessionLeft({ ...full, duration: "" }, steps, { now }).map((x) => x.ask), ["Add the length."]);
+  assert.deepEqual(sessionLeft({ ...full, goals: [], home: "", summary: "Budget sheet" }, [], { goalsNeeded: true, now }).map((x) => x.key), ["home", "goal", "didWords", "next"]);
+  assert.deepEqual(sessionLeft({ ...full, goals: [] }, steps, { now }), []); // no goals on file: nothing to tick
+  assert.equal(sessionLeft(full, [{ text: "Call GP", due: "", who: "Jo" }], { now })[0].ask, 'Next step "Call GP" needs a date.');
+  assert.equal(sessionLeft({ ...full, date: "2026-12-09" }, steps, { now })[0].key, "date"); // over 48 hours: late entry
+});
+
 test("short labelled visit facts are not counted as copied", async () => {
   const { repeatedSentence } = await import("./public/timeline.js");
+  assert.equal(repeatedSentence("Alex presented as: settled. Time was spent as follows: Money and rent (30 minutes).", [{ text: "Alex presented as: settled. Time was spent as follows: Money and rent (30 minutes)." }]), "");
   assert.equal(repeatedSentence("Who was there: Robin and Jo Bloggs. Something new today.", [{ text: "Who was there: Robin and Jo Bloggs." }]), "");
   assert.match(repeatedSentence("We looked at the free one-day course together.", [{ text: "We looked at the free one-day course together." }]), /course/);
 });

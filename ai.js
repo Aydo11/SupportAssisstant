@@ -157,9 +157,11 @@ const visitLines = (ctx) => {
 function mockSteps(ctx) {
   const name = ctx.match(/RESIDENT: (\w+)/)?.[1] ?? "The resident", worker = ctx.match(/Worker: ([^.\n]+)\./)?.[1] ?? "";
   const outcome = ctx.match(/WHAT CAME OUT OF IT \(worker\): ([^\n]*)/)?.[1], words = ctx.match(/RESIDENT'S OWN WORDS \(quote exactly\): "(.*)"$/m)?.[1];
+  const did = ctx.match(/WHAT WE DID \(worker\): ([^.\n]{6,80})/)?.[1]?.trim().replace(/^./, (c) => c.toLowerCase()); // first sentence of What we did
   return [
     ...(outcome ? [{ text: `Check with ${name} how this went: ${outcome}`, due: "", who: worker, whoKind: "worker", basis: outcome }] : []),
     ...(words ? [{ text: `${name} to bring any letters about this to the next session`, due: "", who: name, whoKind: "resident", basis: words }] : []),
+    ...(did ? [{ text: `Carry on together at the next session: ${did}`, due: "", who: `${name} and ${worker}`, whoKind: "resident", basis: did }] : []),
   ];
 }
 function mockRms(ctx) {
@@ -175,7 +177,7 @@ function mockRms(ctx) {
     `On ${longDate(get("SESSION DATE"))}, ${name} and ${worker} met ${mode}${get("START") ? ` at ${get("START")}` : ""} to work on ${get("RISKS WORKED ON \\(risk assessment\\)")}${goals && goals !== "[NOT GIVEN]" ? `, which links to the support plan goal: ${lc(goals)}` : ""}.${follow && follow !== "none" ? ` We started from the step agreed last time (${follow}).` : ""}`,
     `During the session we ${lc(ctx.match(/WORKER SUMMARY:\n([^\n]*)/)?.[1] ?? "[NOT GIVEN]").replace(/^we /i, "").replace(/\.$/, "")}. As a result: ${get("WHAT CAME OUT OF IT \\(worker\\)") || "[NOT GIVEN]"}.`,
     `${v ? `${name} did this themselves: ${lc(v.did)}. ` : ""}${name} said: "${ctx.match(/RESIDENT'S OWN WORDS \(quote exactly\): "(.*)"$/m)?.[1] ?? ""}"${v ? ` What got in the way: ${lc(v.barriers)}.` : ""}`,
-    proof === "none" ? `No proof was saved for this ${name} session, so it is recorded as talk only until the next step produces some.` : `Proof on file for ${name}: ${proof}.`,
+    proof === "none" ? `No proof was saved for the ${longDate(get("SESSION DATE"))} session, so it is recorded as talk only until the next step produces some.` : `Proof on file for ${name}: ${proof}.`,
     `Next step for ${name}: ${steps.join("; ") || "[NOT GIVEN]"}.`,
   ].join("\n\n");
 }

@@ -29,7 +29,7 @@ export function gatherProblems(d, flags = [], name = "the resident") {
   for (const f of open.filter((f) => f.type === "compliance")) add(3, flagItem(f));
   const red = d.audit?.rag === "RED";
   for (const f of d.audit?.fixBeforeApproval ?? []) {
-    if ((noProof && /proof/i.test(f)) || (vague && /came out of it|result/i.test(f))) continue; // already in the list in plain words
+    if (!/same as an earlier note/i.test(f) && ((noProof && /proof/i.test(f)) || (vague && /came out of it|result/i.test(f)))) continue; // already in the list in plain words (a copied sentence never is, whatever it says)
     add(red ? 1 : 4, { key: `audit:${f}`, act: "ai", what: f, why: red ? "The note check scored this RED: it can't be signed until it's fixed." : "From the note check: this makes the note stronger.", fix: AI_FIX, instruction: f });
   }
   if ("safeguarding" in i) for (const x of complianceChecklist(i, agreedSteps(d))) if (!x.ok && !x.required && !["proof", "next", "result"].includes(x.key)) add(4, { key: `gap:${x.key}`, act: "add", step: x.step, what: `Missing: ${x.label.toLowerCase()}`, why: x.ask });

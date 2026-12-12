@@ -36,6 +36,13 @@ test("fix list: a RED audit fix must be done before signing", () => {
   assert.deepEqual(list.map((x) => [x.key, x.must]), [["audit:Remove the sentence copied from an earlier note.", true]]);
 });
 
+test("fix list: a RED copied sentence that mentions proof still shows, even with no proof saved", () => {
+  const copied = 'This sentence is the same as an earlier note: "No proof was saved for this session". Add what was different about today, then write the note again.';
+  const list = gatherProblems(draft({ suggested: [], audit: { total: 8, rag: "RED", fixBeforeApproval: [copied, "Add proof (a photo of the receipt or letter) so this is more than talk."] }, input: { ...input, outcome: "Registered for the course by 31 Dec", nextSteps: [{ text: "Call", due: "2026-12-16", who: "Jo" }] } }));
+  assert.ok(list.some((x) => x.key === `audit:${copied}` && x.must));
+  assert.equal(list.filter((x) => /proof/i.test(x.what) && !x.must).length, 1); // the plain "No proof saved" row, once
+});
+
 test("fix list: no next step left after removing suggestions sends the worker to add one", () => {
   const list = gatherProblems(draft({ suggested: [{ text: "x", status: "removed" }] }));
   assert.deepEqual(list[0], { ...list[0], key: "sign", act: "add", step: "next", must: true });
