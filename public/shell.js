@@ -106,7 +106,7 @@ export const ROLES = {
 };
 // Settings (password, photo, theme) and Chats (members only, checked by the server) are open to everyone.
 // Everyone opens their own staff profile (#/staff/<their name>).
-export const canOpenPage = (role, page, id) => page === "settings" || page === "chats" || (page === "staff" && !!id && decodeURIComponent(id) === me.name) || (!!ROLES[role]?.pages.includes(page) && !(page === "residents" && id && ROLES[role].files === false));
+export const canOpenPage = (role, page, id) => page === "settings" || page === "help" || page === "chats" || (page === "staff" && !!id && decodeURIComponent(id) === me.name) || (!!ROLES[role]?.pages.includes(page) && !(page === "residents" && id && ROLES[role].files === false));
 // Who is signed in, from /api/me at start-up. The server checks the role on every request; this only shapes the screens.
 let me = { role: "", name: "" };
 export const user = () => me;
@@ -173,7 +173,7 @@ export function renderShell(residents, here, current, today) {
   document.querySelector(".rail").innerHTML = `<button class="rail-i drawer-btn" aria-label="Show residents list" data-tip="Residents list" aria-expanded="false">${icon("menu")}</button>
     <a href="#/" class="rail-logo" aria-label="Pathway, home" data-tip="Pathway"><img src="/icon.svg" width="34" height="34" alt=""></a>
     <div class="rail-sep"></div><button class="rail-i search-btn" aria-label="Search (Ctrl+K)" data-tip="Search · Ctrl+K">${icon("search")}</button>${role.rail.map(railLink).join("")}
-    <div class="rail-end"><a href="#/settings" class="rail-i${active("settings") ? " on" : ""}" aria-label="Settings" data-tip="Settings">${icon("settings")}</a>
+    <div class="rail-end"><a href="#/help" class="rail-i${active("help") ? " on" : ""}" aria-label="Help and guides" data-tip="Help and guides">${icon("info")}</a><a href="#/settings" class="rail-i${active("settings") ? " on" : ""}" aria-label="Settings" data-tip="Settings">${icon("settings")}</a>
       <a href="#/staff/${encodeURIComponent(u.name)}" class="me" aria-label="Your profile: ${esc(u.name)}, ${role.label}" data-tip="${esc(u.name)} · ${role.label}">${meFace(u)}<i>${esc(role.label.split(" ").map((w) => w[0]).join(""))}</i></a></div>`;
 
   const showSide = role.rail.includes("residents");

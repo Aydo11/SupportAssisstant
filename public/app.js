@@ -38,6 +38,7 @@ import { residentsList } from "/residentsview.js";
 import { stayLine, stayLength, plans } from "/stay.js";
 import { intakePage } from "/intake.js";
 import { guidedPage } from "/guided.js";
+import { helpPage } from "/help.js";
 import { formLabel, codeFor, typeName, typeOf, useFormSets, formSets, READ_TYPES } from "/formtypes.js";
 import { formCodesCard } from "/formsettings.js";
 import { pickDraft, ago, lateText, hasTyping } from "/drafts.js";
@@ -1107,9 +1108,12 @@ async function session(id, step = "") {
   let cur = "";
   const go = (k) => (location.hash = `#/session/${id}/${k}`);
   const show = (k) => {
+    const was = cur ? SCREENS.indexOf(cur) : -1;
     cur = SCREENS.includes(k) ? k : SCREENS[0];
     const n = SCREENS.indexOf(cur);
     app.querySelectorAll("[data-scr]").forEach((x) => (x.hidden = x.dataset.scr !== cur));
+    // The next question slides in from the right, going back from the left.
+    if (was >= 0 && was !== n && !calm.matches) $(`[data-scr="${cur}"]`).animate([{ opacity: 0, transform: `translateX(${n > was ? 18 : -18}px)` }, { opacity: 1, transform: "none" }], { duration: 220, easing: "cubic-bezier(.2,.8,.2,1)" });
     $(`[data-scr="${cur}"] .scr-n`).textContent = `Question ${n + 1} of ${SCREENS.length}`;
     $(".flow-prog div").style.transform = `scaleX(${(1 + (n + 1) / SCREENS.length) / 3})`; // the one bar moves with each question
     $("#flow-back").href = n ? `#/session/${id}/${SCREENS[n - 1]}` : `#/prep/${id}`;
@@ -1182,7 +1186,7 @@ async function session(id, step = "") {
     if (left.length) { // take the worker to the question, and say there what is missing
       const k = SCREEN_OF[left[0].key] ?? "check";
       go(k);
-      setTimeout(() => $(`[data-scr="${k}"] h1`).insertAdjacentHTML("afterend", `<div class="alert" role="alert">${esc(left[0].ask)}</div>`), 50);
+      setTimeout(() => { app.querySelectorAll("[data-scr] > .alert[role=alert]").forEach((x) => x.remove()); $(`[data-scr="${k}"] h1`).insertAdjacentHTML("afterend", `<div class="alert" role="alert">${esc(left[0].ask)}</div>`); }, 50);
       return;
     }
     if (body.followUps.some((f) => f.status === "dropped" && !f.reason.trim())) return alertInline("On Get ready, give the reason for each action you drop.");
@@ -1379,7 +1383,7 @@ async function todayPage() {
   const byOthers = mine.flatMap((r) => sessions(r).filter((s) => s.worker && s.worker !== r.worker && s.worker !== u.name && daysBetween(s.date, today) <= 7).map((s) => ({ r, s })));
   // Urgent items on the worker's own residents (the same list their manager sees on the dashboard).
   const urgent = mine.flatMap((r) => itemsFor(r, today)).filter((x) => x.level === 0);
-  app.innerHTML = `<div class="row between wrap"><div><h1>Today</h1><div class="muted">${esc(nice(today))}${u.role === "worker" ? ` · ${esc(u.name)}'s residents` : ""}</div></div><a class="btn ghost sm" href="#/weekly">Weekly report</a></div>
+  app.innerHTML = `<div class="row between wrap"><div><h1>Today</h1><div class="muted">${esc(nice(today))}${u.role === "worker" ? ` · ${esc(u.name)}'s residents` : ""}</div></div><div class="row"><a class="btn ghost sm" href="#/help">${icon("info", 18)} How it works</a><a class="btn ghost sm" href="#/weekly">Weekly report</a></div></div>
   ${urgent.length ? `<section class="card ov today-urgent"><h2>Needs your attention <span class="count">${urgent.length}</span></h2><div class="muted">Urgent for your residents. Open one to go straight to that part of the file.</div><div class="ov-list">${urgent.map(itemRow).join("")}</div></section>` : ""}
   ${plannerSlots("tools")}${plannerSlots("todo")}
   ${open.length ? `<h2>Drafts in progress <span class="count">${open.length}</span></h2>${open.map((r) => draftCard(r).replace("<b>", `<b>${esc(r.name)}: `)).join("")}` : ""}
@@ -1416,6 +1420,7 @@ async function settingsPage() {
   <div class="card"><h2>Your photo</h2><div class="muted">Shown next to your name in this app. Cropped to a square in your browser; location data is removed.</div><div id="me-photo"></div></div>
   <div class="card"><h2>Appearance</h2><div class="muted">Dark mode is easier on the eyes at night. Saved in this browser straight away.</div>
     <div class="seg" role="group" aria-label="Theme">${[["light", "Light", "sun"], ["dark", "Dark", "moon"], ["", "Match device", "device"]].map(([k, l, i]) => `<button type="button" data-theme-pick="${k}" aria-pressed="${theme() === k}">${icon(i, 20)} ${l}</button>`).join("")}</div></div>
+  <div class="card"><h2>Help and guides</h2><div class="muted">A 2-minute video and a step-by-step walkthrough of a session, from Get ready to a signed note.</div><div><a class="btn ghost" href="#/help">${icon("info", 20)} Open help</a></div></div>
   <div id="form-codes"></div>`;
   const face = staffPhotoUrl(u.name) ? `<img class="avatar xxl" src="${staffPhotoUrl(u.name)}" alt="${esc(u.name)}">` : `<span class="avatar xxl">${esc(initials(u.name))}</span>`;
   photoPicker(app.querySelector("#me-photo"), face, { path: "/api/staff-photo", body: {}, consent: false, current: staffPhotoUrl(u.name), done: () => dispatchEvent(new HashChangeEvent("hashchange")) });
@@ -1575,7 +1580,7 @@ function reminders() {
 }
 
 // ---------- Router: the URL always matches the screen ----------
-const AREA = { requests: "requests", chats: "chats", governance: "governance", staff: "staff", today: "home", residents: "residents", property: "residents", add: "add", files: "files", audits: "audits", audit: "audits", supportlog: "audits", dayaudit: "audits", workers: "audits", worker: "audits", dashboard: "dashboard", digest: "digest", weekly: "weekly", review: "residents", ailog: "dashboard", accesslog: "dashboard", settings: "settings", visit: "residents", evidence: "residents", welfare: "residents", record: "residents", log: "residents", advice: "residents", journey: "residents", roadmap: "residents", guided: "add", prep: "flow", session: "flow", check: "flow" };
+const AREA = { requests: "requests", chats: "chats", governance: "governance", staff: "staff", today: "home", residents: "residents", property: "residents", add: "add", files: "files", audits: "audits", audit: "audits", supportlog: "audits", dayaudit: "audits", workers: "audits", worker: "audits", dashboard: "dashboard", digest: "digest", weekly: "weekly", review: "residents", ailog: "dashboard", accesslog: "dashboard", settings: "settings", help: "help", visit: "residents", evidence: "residents", welfare: "residents", record: "residents", log: "residents", advice: "residents", journey: "residents", roadmap: "residents", guided: "add", prep: "flow", session: "flow", check: "flow" };
 let lastPath = null;
 // Pages whose id is a tenant: opening one is recorded in the access log on the server.
 const FILE_OPENS = ["guided", "review", "residents", "visit", "evidence", "journey", "roadmap", "prep", "session", "check", "audit", "welfare", "record", "log", "supportlog"];
@@ -1613,6 +1618,7 @@ async function route() {
     else if (page === "property") await propertyPage(id, tab);
     else if (page === "today") await todayPage();
     else if (page === "settings") await settingsPage();
+    else if (page === "help") helpPage(app, { canWrite: canAdd() });
     else if (page === "files") await filesPage();
     else if (page === "audits") await auditsPage();
     else if (page === "supportlog") await supportLog({ app, api, residents, esc, nice, fail, busy, id });

@@ -1373,7 +1373,7 @@ routes["GET /api/chats/audit"] = (_, __, url, me) => {
   return [...store._chatLog.filter((e) => e.chat === chat.id)].reverse();
 };
 
-const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json" };
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp", ".jpg": "image/jpeg", ".mp4": "video/mp4", ".webmanifest": "application/manifest+json" };
 
 createServer(async (req, res) => {
   const url = new URL(req.url, "http://x");
@@ -1467,7 +1467,14 @@ createServer(async (req, res) => {
     }
     const file = normalize(join(ROOT, "public", url.pathname === "/" ? "index.html" : url.pathname));
     if (!file.startsWith(join(ROOT, "public")) || !existsSync(file)) return send(404, "Not found", "text/plain");
-    send(200, readFileSync(file), TYPES[extname(file)] || "application/octet-stream");
+    const data = readFileSync(file), range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? "");
+    // The help video: Safari only plays a video when the server answers byte ranges.
+    if (range && extname(file) === ".mp4") {
+      const start = +range[1] || 0, end = range[2] ? Math.min(+range[2], data.length - 1) : data.length - 1;
+      res.writeHead(206, { "content-type": "video/mp4", "content-range": `bytes ${start}-${end}/${data.length}`, "accept-ranges": "bytes", "content-length": end - start + 1 });
+      return res.end(data.subarray(start, end + 1));
+    }
+    send(200, data, TYPES[extname(file)] || "application/octet-stream");
   } catch (e) {
     console.error(e);
     send(e.status || 500, { error: e.status ? e.message : "Something went wrong. " + (e.message || ""), ...e.extra });
