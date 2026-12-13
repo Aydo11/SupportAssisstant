@@ -136,7 +136,7 @@ test("server: the resident's choice drives Get ready and the note; signing moves
     outcome: "Plan agreed", answers: [], nextSteps: [{ text: "Ring them back", due: new Date(Date.now() + 2 * 864e5).toISOString().slice(0, 10), who: "Jo Bloggs" }] });
   assert.equal(w.status, 200, w.text);
   assert.match(w.json.note.sections.find((x) => x.heading === "What we did").text, /Robin chose it \(the resident.s choice\)/);
-  assert.match(w.json.note.rmsDetails, /Today.s focus was [^:]+: Robin chose it \(the resident.s choice\)/);
+  assert.match(w.json.note.rmsDetails, /Today.s focus was [^;]+; Robin chose it\./);
   const a = await call("/api/approve", { id: "robin", signedBy: "Jo Bloggs", tenantSig: { reason: "Did not want to sign today" } });
   assert.equal(a.status, 200, a.text);
   assert.match(a.json.planUpdate, new RegExp(`^Plan updated: week ${wk.week} done \\(talk only\\), on ${pick.name}\\. ${wk.title.replace(/[()]/g, "\\$&")} moved to week \\d+\\.`));

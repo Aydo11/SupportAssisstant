@@ -359,6 +359,8 @@ export function sessionLeft(i = {}, steps = [], { goalsNeeded = false, now } = {
   const when = i.date ? sessionDateProblem(i.date, i.start, now) : "";
   if (when) left.unshift({ key: "date", step: "visit", ask: when === "future" ? "The session can't be in the future: check the date and start time." : "That date is over 48 hours ago: save it as a late entry instead." });
   if (!String(i.home ?? "").trim()) left.push({ key: "home", step: "presented", ask: 'Say how their room or home was, or tap "Not seen today".' }); // blank shows as [NOT GIVEN] in the note
+  const spent = (i.timeOn ?? []).reduce((a, t) => a + (+t.mins || 0), 0), length = parseInt(i.duration, 10);
+  if (length > 0 && spent > length + 5) left.push({ key: "timeTotal", step: "did", ask: `The minutes under Time on each part add up to ${spent}, but the session was ${length} minutes: check them.` });
   if (goalsNeeded && !(i.goals ?? []).length) left.push({ key: "goal", step: "did", ask: "Tick the support plan goal this session worked on." });
   const more = String(i.summary ?? "").trim() ? ownLeft(i) : 0; // an empty box is already asked for above
   if (more) left.push({ key: "didWords", step: "did", ask: `Add ${more} more word${more > 1 ? "s" : ""} of your own to What you did.` });

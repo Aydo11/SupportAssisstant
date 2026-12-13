@@ -168,3 +168,11 @@ test("AI errors reach workers as plain sentences", async () => {
   assert.match(plainAiError({ status: 401, message: "invalid x-api-key" }), /not set up/);
   assert.doesNotMatch(plainAiError({ status: 400, message: "req_011 invalid_request_error" }), /req_|invalid_request/);
 });
+
+test("demo note turns task lists and focus labels into plain sentences", async () => {
+  const { didWords, focusWords } = await import("./ai.js");
+  assert.equal(didWords("- Checked last time's step: ring the GP. - Started on getting ID. - Agreed the next step."), "We checked last time's step: ring the GP, started on getting ID and agreed the next step.");
+  assert.equal(didWords("We read the letter together."), "We read the letter together.");
+  assert.equal(focusWords("Ring the GP together next week.. Picked from the plan and risks (Agreed last time); Jo kept it", "Dee"), "Today's focus was ring the GP together next week; it came from the support plan.");
+  assert.equal(focusWords("Money. Dee chose it (the resident's choice)", "Dee"), "Today's focus was money; Dee chose it.");
+});

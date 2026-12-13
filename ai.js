@@ -235,6 +235,17 @@ function mockSteps(ctx) {
     ...(did ? [{ text: `Carry on together at the next session: ${did}`, due: "", who: `${name} and ${worker}`, whoKind: "resident", basis: did }] : []),
   ];
 }
+// Plain sentences for the demo note: no list dashes, no internal labels.
+const noDot = (s) => String(s).trim().replace(/[.\s]+$/, "");
+export const didWords = (sum) => { const items = String(sum ?? "").split(/(?:^|\s)-\s+/).map(noDot).filter(Boolean);
+  if (!items.length) return "We [NOT GIVEN].";
+  const parts = items.map((x, i) => (i === 0 ? x.replace(/^we\s+/i, "") : x).replace(/^./, (c) => c.toLowerCase()));
+  return `We ${parts.length < 2 ? parts[0] : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`}.`; };
+const followWords = (f) => { const m = String(f).match(/^(.*?):\s*(open|done|dropped)\b(.*)$/i); if (!m) return noDot(f);
+  return `${noDot(m[1]).replace(/^./, (c) => c.toLowerCase())} (${{ open: "still to do", done: "done", dropped: "dropped" }[m[2].toLowerCase()]}${noDot(m[3].replace(/^,\s*/, "")) ? `: ${noDot(m[3].replace(/^,\s*/, ""))}` : ""})`; };
+export const focusWords = (line, name) => { const [title, ...rest] = String(line).split(/\.\s+/), why = rest.join(". ");
+  const how = /chose it \(the resident's choice\)/.test(why) ? `${name} chose it` : /^Picked from/.test(why) ? "it came from the support plan" : /didn't mind/.test(why) ? `the worker chose it as ${name} didn't mind` : "";
+  return `Today's focus was ${noDot(title).replace(/^./, (c) => c.toLowerCase())}${how ? `; ${how}` : ""}.`; };
 // Demo full note (rmsDetails): the compiled note in its 11 parts (public/compile.js), every fact in the input, taps as sentences,
 // nothing added. Short input makes a short note; a part with nothing to say is left out.
 function mockRms(ctx) {
@@ -247,15 +258,15 @@ function mockRms(ctx) {
   const lc = (s) => (s.startsWith(name) ? s : s.charAt(0).toLowerCase() + s.slice(1)), dot = (s) => s.replace(/\s*$/, "").replace(/([^.!?"])$/, "$1.");
   const given = (x) => x && !/NOT GIVEN/.test(x) ? x : "";
   const v = visitLines(ctx), sum = ctx.match(/WORKER SUMMARY:\n([^\n]*)/)?.[1] ?? "", outcome = get("WHAT CAME OUT OF IT \\(worker\\)");
-  const answers = [...ctx.matchAll(/^Q\d+: (.*)\nRESIDENT ANSWER \(as typed\): (.+)$/gm)].filter((m) => m[2].trim()).map((m) => `Asked ${lc(m[1].replace(/["“”]/g, "").replace(/\?.*$/, ""))}, ${name} answered: ${dot(m[2].trim())}`); // the question unquoted: quotes are for the resident's words only
+  const answers = [...ctx.matchAll(/^Q\d+: (.*)\nRESIDENT ANSWER \(as typed\): (.+)$/gm)].filter((m) => m[2].trim()).map((m) => `We asked: ${m[1].replace(/["“”]/g, "").trim().replace(/([^?])$/, "$1?")} ${name}'s answer: ${dot(m[2].trim())}`); // the question unquoted: quotes are for the resident's words only
   const extra = (get("WORKER'S ANSWERS TO EARLIER QUESTIONS \\(facts, in the worker's words\\)").split(" | ").filter(Boolean)).filter((x) => x.includes(" Answer: ")).map((x) => dot((x.split(" Answer: ")[1] ?? "").replace(/^./, (c) => c.toUpperCase())));
   const well = get("WHAT'S GOING WELL \\(resident's words, quote exactly\\)"), felt = get("HOW THE RESIDENT FELT IT WENT"), material = get("MATERIAL USED"), words = ctx.match(/RESIDENT'S OWN WORDS \(quote exactly\): "(.*)"$/m)?.[1] ?? "";
   const [H1, H2, H3, H4, H5, H6, H7, H8, H9, H10, H11] = noteHeadings(name);
   const sg = v ? (/^CONCERN RAISED: /.test(v.sg) ? `A safeguarding concern was raised: ${dot(v.sg.replace(/^CONCERN RAISED: /, ""))} The worker followed the safeguarding procedure.` : `No safeguarding concerns today.`) : "";
   return [
-    `${H1}: We worked on ${get("RISKS WORKED ON \\(risk assessment\\)") || "[NOT GIVEN]"}${(([, c]) => (c ? ` on the risk assessment (${c})` : ""))(get("FORM CODES").match(/\b([A-Z]+-?\d+) = Risk assessment/) ?? [])}${given(goals) ? `, which links to ${name}'s support plan goal: ${lc(goals)}` : ""}.${follow && follow !== "none" ? ` We started from the step agreed last time: ${dot(follow)}` : ""}${get("FOCUS CHOSEN") ? ` Today's focus was ${get("FOCUS CHOSEN").replace(/^(.*?)\. /, (_, t) => `${lc(t)}: `)}` : ""}`,
+    `${H1}: We worked on ${get("RISKS WORKED ON \\(risk assessment\\)") || "[NOT GIVEN]"}${(([, c]) => (c ? ` on the risk assessment (${c})` : ""))(get("FORM CODES").match(/\b([A-Z]+-?\d+) = Risk assessment/) ?? [])}${given(goals) ? `, which links to ${name}'s support plan goal: ${lc(goals)}` : ""}.${follow && follow !== "none" ? ` We started from what was agreed last time: ${follow.split("; ").map(followWords).join("; ")}.` : ""}${get("FOCUS CHOSEN") ? ` ${focusWords(get("FOCUS CHOSEN"), name)}` : ""}`,
     `${H2}: On ${day}, ${name} and ${worker} met ${mode}${get("START") && !v ? ` at ${get("START")}` : ""}.${v ? ` The session ${v.about.replace(/^started/, "started at").replace(/\.$/, "")}. ${tapSentences({ first: name, presented: v.presented.split("; "), home: given(v.home) })} Time was spent as follows: ${v.time}.` : ""}`,
-    `${H3}: We ${lc(sum || "[NOT GIVEN]").replace(/^we /i, "").replace(/\.$/, "")}.${material ? ` We filled in the ${material} together.` : ""}${extra.length ? ` ${extra.join(" ")}` : ""}`,
+    `${H3}: ${didWords(sum)}${material ? ` We filled in the ${material} together.` : ""}${extra.length ? ` ${extra.join(" ")}` : ""}`,
     v && given(v.did) ? `${H4}: ${dot(v.did.replace(/^./, (c) => c.toUpperCase()))}` : "",
     `${H5}: ${dot(outcome || "[NOT GIVEN]")} ${proof === "none" ? "No proof was saved, so this is recorded as talk only until the next step produces some." : `Proof on file: ${dot(proof)}`}`,
     `${H6}: ${name} said: "${words}"${answers.length ? ` ${answers.join(" ")}` : ""}`,

@@ -73,7 +73,8 @@ export function stageBarHtml({ id, current, state = {} }) {
   const at = stageAt(current);
   return `<nav class="stage-bar" aria-label="Session stages"><div class="sb-clock" data-clock></div>${GROUPS.map((gname) => `<div class="sb-group"><div class="sb-g">${gname}</div><ol>${STAGES.map((st, i) => [st, i]).filter(([st]) => st.group === gname).map(([st, i]) => {
     const [n, of] = stageCount(st.key, state), done = stageDone(st.key, state), here = i === at;
-    return `<li class="sb-st${done ? " done" : ""}${here ? " here" : ""}${i > at ? " later" : ""}"><a href="${stageHref(st.key, id)}"${here ? ' aria-current="step"' : ""} data-stage="${st.key}"><span class="sb-n" aria-hidden="true">${done ? "✓" : i + 1}</span><span class="sb-t">${esc(st.title)}<span class="sb-c">${n} of ${of} done${done ? "" : ""}</span></span><span class="sr">${done ? ", done" : here ? ", you are here" : ""}</span></a></li>`;
+    const left = stageChecks(st.key, state).filter((x) => !x.ok).map((x) => x.label).join("; ");
+    return `<li class="sb-st${done ? " done" : ""}${here ? " here" : ""}${i > at ? " later" : ""}"><a href="${stageHref(st.key, id)}"${here ? ' aria-current="step"' : ""} data-stage="${st.key}"${left ? ` title="Still to do: ${esc(left)}"` : ""}><span class="sb-n" aria-hidden="true">${done ? "✓" : i + 1}</span><span class="sb-t">${esc(st.title)}<span class="sb-c">${n} of ${of} done${done ? "" : ""}</span></span><span class="sr">${done ? ", done" : `${left ? `, still to do: ${esc(left)}` : ""}${here ? ", you are here" : ""}`}</span></a></li>`;
   }).join("")}</ol></div>`).join("")}</nav>`;
 }
 

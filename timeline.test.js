@@ -326,3 +326,9 @@ test("wellbeing checks: flagged when fewer than 3 in the last 7 days", async () 
   assert.match(alerts(r(["2026-12-10"]), "2026-12-12").find((a) => a.kind === "Welfare checks due").text, /1 of 3/);
   assert.ok(!alerts(r(["2026-12-07", "2026-12-09", "2026-12-11"]), "2026-12-12").some((a) => a.kind === "Welfare checks due"));
 });
+
+test("minutes on activities can't add up to more than the session", () => {
+  const i = { duration: "20 minutes", timeOn: [{ mins: 45 }] };
+  assert.ok(sessionLeft(i).some((x) => x.key === "timeTotal" && /45.*20 minutes/.test(x.ask)));
+  assert.ok(!sessionLeft({ duration: "50", timeOn: [{ mins: 30 }, { mins: 20 }] }).some((x) => x.key === "timeTotal"));
+});

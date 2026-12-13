@@ -383,7 +383,7 @@ const rmsRow = ({ date, type, mode, mins, followUp, attachments, assignTo, detai
 const sessionType = (t) => (typeInfo(t)?.form === "session" ? t : "Support");
 const sessionMode = (m) => (SESSION_MODES.includes(modeOf(m)) ? modeOf(m) : "In Person");
 const rmsFields = (i, sess, nextSteps, details, by) => rmsRow({ date: sess.date, type: sessionType(i.supportType), mode: sessionMode(i.how), mins: parseInt(i.duration, 10), followUp: nextSteps[0]?.due,
-  attachments: [...(i.proofNames || []), i.proof].filter(Boolean).join(", "), assignTo: [...new Set(nextSteps.map((x) => x.who))].join(", "), details: withSteps(details, nextSteps), by });
+  attachments: [...(i.proofNames || []), i.proof].filter(Boolean).join(", "), assignTo: [...new Set(nextSteps.flatMap((x) => String(x.who ?? "").split(/,\s*| and /)).map((n) => n.trim()).filter((n) => store._staff.some((s) => s.name === n)))].join(", "), details: withSteps(details, nextSteps), by });
 // Safeguarding and Incident entries (and a welfare check with a concern) tell the manager straight away: an Urgent item on their oversight list.
 const tellManager = (r, noteId, type, what, by) => {
   const manager = store._staff.find((x) => x.name === r.worker)?.manager || store._staff.find((x) => x.name === by)?.manager || "the team manager", at = new Date().toISOString();

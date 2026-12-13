@@ -93,5 +93,7 @@ for (const g of SESSIONS) test(`golden: ${g.name}`, async () => {
   // The CRM summary is cut from the same note: every quote, number and date in it is in the full note.
   assert.equal(crm.replace(/\n\nWhat came out of it: [\s\S]*$/, "").split("\n\n")[0], crmFrom(rms, first).split("\n\n")[0]);
   for (const bit of [...crm.matchAll(/"[^"]+"|£?\d+(?:[.:]\d+)?/g)].map((m) => m[0])) assert.ok(rms.includes(bit), bit);
+  // Plain sentences: no list dashes, no ".:" , no internal labels.
+  assert.doesNotMatch(rms, /\s-\s[A-Z]|\.:|kept it|answered:/, rms);
   if (g.id === "alex") console.log(`\n--- Compiled mock note (${words(rms)} words) ---\n${rms}\n--- CRM summary ---\n${crm}\n`);
 });
