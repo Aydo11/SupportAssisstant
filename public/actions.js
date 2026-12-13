@@ -1,4 +1,4 @@
-import { downloadHtmlPdf, downloadPdf, htmlToBlocks, makePdf } from "/pdfwrite.js";
+import { downloadHtmlPdf, downloadHtmlCsv, downloadPdf, htmlToBlocks, makePdf } from "/pdfwrite.js";
 import { wholeFile, wholeCsv, wholePdfBlocks, sectionsFor, coveredTo } from "/wholefile.js";
 // Resident page: header (Start session, Get ready, Profile), the collapsible journey map, the Sessions list by month,
 // and the Actions tab: one to-do list for the resident, each item dealt with in one or two taps.
@@ -244,7 +244,7 @@ export function todoView(el, r, reload) {
 }
 
 // ---------- Exports: one session or the filtered list. Built here from the stored records, never changing them. ----------
-const EXP_BUTTONS = `<button type="button" data-exp="summary">Copy summary</button><button type="button" data-exp="pdf">Download PDF</button><button type="button" data-exp="text">Download text (.txt)</button>`;
+const EXP_BUTTONS = `<button type="button" data-exp="summary">Copy summary</button><button type="button" data-exp="pdf">Download PDF</button><button type="button" data-exp="csv">Download CSV</button><button type="button" data-exp="text">Download text (.txt)</button>`;
 const anon = () => user().role === "rsl";
 const logExport = (r, what, format) => post("/api/export-log", { id: r.id, what, format }).catch(() => {}); // the export itself never waits on the log
 function download(name, text, type) {
@@ -284,7 +284,9 @@ export function exportOne(r, s, format, slot) {
   const a = anon(), text = summary(r, s, a), name = `${nameFor(r, a)} - Session - ${s.date}`;
   if (format === "summary") showSummary(slot, text);
   if (format === "text") download(`${name}.txt`, text, "text/plain;charset=utf-8");
-  if (format === "pdf") downloadHtmlPdf(name, `${sheetHead(r, `${nameFor(r, a)}: session`, s.date)}<div class="ev">${block(text)}</div>`);
+  const html = `${sheetHead(r, `${nameFor(r, a)}: session`, s.date)}<div class="ev">${block(text)}</div>`;
+  if (format === "pdf") downloadHtmlPdf(name, html);
+  if (format === "csv") downloadHtmlCsv(name, html);
   logExport(r, `Session ${s.date}`, format);
 }
 export function exportAll(r, f, format) {
