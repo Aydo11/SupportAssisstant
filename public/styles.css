@@ -1687,3 +1687,8 @@ main#app:has(.fd-lay){max-width:1320px}
 }
 @media (prefers-reduced-motion:reduce){.sheet,.sheet-in{transition:none}}
 body:has(.sheet.open) .stuck-btn,body:has(.sheet.open) .asst-fab,body:has(.sheet.open) .stuck-nudge{visibility:hidden} /* the floating buttons would cover the week card's Previous/Next */
+/* Every plain file picker looks like a drop box (you can also drag files onto it); the .drop boxes keep their own hidden input */
+input[type=file]:not(.drop input){display:block;width:100%;box-sizing:border-box;padding:18px 16px;border:2px dashed var(--line-strong);border-radius:12px;background:var(--hover);color:var(--muted);font:inherit;cursor:pointer;transition:border-color .15s,background .15s}
+input[type=file]:not(.drop input):hover,input[type=file]:not(.drop input):focus-visible{border-color:var(--brand);background:var(--brand-soft);outline:none}
+input[type=file]:not(.drop input)::file-selector-button{margin-right:12px;padding:9px 16px;border:0;border-radius:8px;background:var(--brand);color:#fff;font:inherit;font-weight:600;cursor:pointer}
+input[type=file]:not(.drop input)::file-selector-button:hover{filter:brightness(1.08)}
