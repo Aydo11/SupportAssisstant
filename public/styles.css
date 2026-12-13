@@ -2010,3 +2010,11 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
 @media (prefers-reduced-motion: reduce){.practice .practice-next{animation:none}}
 @media (max-width:640px){.live{font-size:18px}.st-head{font-size:17px}}
 .demo-top b{flex:1;min-width:0}
+/* Friendlier session screen: the speech bubble, tickable Do together */
+.live .lv-key .lv-say{position:relative;background:color-mix(in srgb,var(--acc,var(--brand)) 16%,var(--card));border-radius:20px 20px 20px 6px;padding:14px 16px;font-size:20px;line-height:1.35;font-weight:600}
+.lv-tog{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:6px}
+.lv-tick{display:flex;align-items:center;gap:12px;width:100%;min-height:48px;padding:8px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.lv-tick .lv-box{flex:none;width:26px;height:26px;border:2px solid var(--line-strong);border-radius:8px;display:grid;place-items:center;font-weight:800}
+.lv-tick[aria-pressed="true"]{border-color:var(--c-green-ink,#166534)}
+.lv-tick[aria-pressed="true"] .lv-box{background:var(--c-green-soft,#dcfce7);color:var(--c-green-ink,#166534);border-color:currentColor}
+.lv-tick[aria-pressed="true"]>:last-child{text-decoration:line-through;opacity:.75}

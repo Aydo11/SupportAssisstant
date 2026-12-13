@@ -120,14 +120,14 @@ export function livePage(app, ctx) {
         <div class="muted">It goes in the note under What changed, word for word.</div>`;
   const svcOf = (x) => (x.serviceId && g?.services?.find((v) => v.id === x.serviceId)) || null;
   const area = areaOf([r.prep.choice?.risk, g?.builtFor?.risk].find(Boolean) ?? "", r.prep.mainFocus);
-  const fold = (title, inner, open = false) => inner ? `<details class="lv-fold"${open ? " open" : ""}><summary>${title}</summary><div>${inner}</div></details>` : "";
+  const fold = (title, inner, open = false) => inner ? `<details class="lv-fold" name="lv-fold"${open ? " open" : ""}><summary>${title}</summary><div>${inner}</div></details>` : "";
   const bullets = (a) => (a?.length ? `<ul>${a.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : "");
   const ASK = SVG('<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>', 26);
   const out = (t) => taskOut(t, L, saved), doneN = () => tasks.filter((t) => out(t)?.s === "done").length;
   const label = (t, k) => (t.kind === "safe" && k === "done" ? "No worries" : OUTCOME[k]);
   const small = (k, n = 18) => OUT_ICON[k].replace(/width="22" height="22"/, `width="${n}" height="${n}"`);
   const resPill = (t, o) => (o ? `<div class="lv-res ${o.s}">${small(o.s)} ${o.answered ? "Answered" : o.worry ? "Concern raised" : label(t, o.s)}${o.at ? ` at ${hm(o.at)}` : ""}${o.why ? `: ${esc(o.why)}` : ""}</div>` : "");
-  const head = (t, ico, h) => `<div class="lv-head"><span class="lv-ico">${ico}</span><div class="grow"><div class="lv-n" aria-live="polite">Task ${tasks.indexOf(t) + 1} of ${tasks.length}${t.focus ? " · Today's focus" : t.kind === "ask" ? " · Question" : ""}</div><h1 id="lv-h" tabindex="-1">${h}</h1></div></div>`;
+  const head = (t, ico, h) => `<div class="lv-head"><span class="lv-ico">${ico}</span><div class="grow"><div class="lv-n" aria-live="polite">Step ${tasks.indexOf(t) + 1} of ${tasks.length}${t.focus ? " · Today's focus" : t.kind === "ask" ? " · Question" : ""}</div><h1 id="lv-h" tabindex="-1">${h}</h1></div></div>`;
   // Each stage: what to do now (with Show me how), why it matters, something to say, numbered prompts, a tip, its checklist.
   const stageHead = (t) => {
     const k = stageOf(t), st = STAGES[stageAt(k)], firstTask = firstOf(k) === tasks.indexOf(t), x = steps[t.i];
@@ -182,7 +182,7 @@ export function livePage(app, ctx) {
         ${x.show || x.showOther ? `<button type="button" class="btn ghost lv-show-btn" id="lv-show-btn">${EYE} Show ${esc(first)}</button>` : ""}
         ${mats.filter((m) => m.step === t.i).map((m) => `<button type="button" class="btn lv-mat-btn" data-mat="${esc(m.id)}">${icon("list", 20)} <span>Material: ${esc(m.name)}</span></button>`).join("")}
         ${L.proof?.[t.i] ? `<div class="lv-res done">${small("done")} Proof saved: ${esc(L.proof[t.i])}</div>` : ""}
-        ${fold("Do together", bullets(x.together?.length ? x.together : []), true)}
+        ${fold("Do together", x.together?.length ? `<ul class="lv-tog">${x.together.map((y, k) => `<li><button type="button" class="lv-tick" data-tog="${k}" aria-pressed="${!!L.tog?.[t.i]?.[k]}"><span class="lv-box" aria-hidden="true">${L.tog?.[t.i]?.[k] ? "✓" : ""}</span><span>${esc(y)}</span></button></li>`).join("")}</ul><div class="muted lv-tog-n" aria-live="polite">${(L.tog?.[t.i] ?? []).filter(Boolean).length} of ${x.together.length} done together</div>` : "", true)}
         ${fold("What to expect", x.expect ? `<p>${esc(x.expect)}</p>` : "")}
         ${fold(`If ${esc(first)} says no or isn't ready`, x.ifNo ? `<p>${esc(x.ifNo)}</p>` : "")}
         ${fold("Tips", bullets(x.tips))}
@@ -235,6 +235,11 @@ export function livePage(app, ctx) {
       body.querySelectorAll("[data-felt]").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.felt === L.felt.pick))); drawStages(); }));
     body.querySelectorAll("[data-seem]").forEach((b) => (b.onclick = () => { const v = b.dataset.seem; L.seemed = L.seemed.includes(v) ? L.seemed.filter((x) => x !== v) : [...L.seemed, v]; store(); buzz();
       b.setAttribute("aria-pressed", String(L.seemed.includes(v))); drawStages(); }));
+    body.querySelectorAll("[data-tog]").forEach((b) => (b.onclick = () => { const k = +b.dataset.tog, row = ((L.tog ??= {})[t.i] ??= []);
+      row[k] = !row[k]; store(); buzz(); b.setAttribute("aria-pressed", String(!!row[k])); b.firstElementChild.textContent = row[k] ? "✓" : "";
+      if (row[k] && !reduced()) b.firstElementChild.animate([{ transform: "scale(.5)" }, { transform: "scale(1.2)" }, { transform: "scale(1)" }], { duration: 240, easing: "ease-out" });
+      const all = body.querySelectorAll("[data-tog]").length, n = row.filter(Boolean).length;
+      body.querySelector(".lv-tog-n").textContent = n === all ? "All done together. Nice." : `${n} of ${all} done together`; }));
     if (t.kind !== "agree") return;
     L.agree ??= {};
     body.querySelectorAll("[data-ag]").forEach((b) => (b.onclick = () => { const k = b.dataset.ag; L.agree[k] = L.agree[k] === b.dataset.v ? "" : b.dataset.v; store(); buzz();
