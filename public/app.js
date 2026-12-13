@@ -1845,6 +1845,7 @@ const LOOK_GROUPS = [
   ["text", "Text size", "", [["", "Normal"], ["l", "Large"], ["xl", "Extra large"]]],
   ["density", "Spacing", "Compact fits more on the screen.", [["", "Comfortable"], ["compact", "Compact"]]],
   ["corners", "Corners", "", [["", "Rounded"], ["square", "Square"]]],
+  ["roadmap", "Roadmap style", "How a resident's weekly plan is laid out. You can also switch it on the roadmap.", [["", "Path"], ["timeline", "Timeline"], ["board", "Board"]]],
   ["labels", "Words under menu icons", "On laptops and tablets, show each menu icon's name under it.", [["", "Hide"], ["on", "Show"]]],
 ];
 async function settingsPage() {
