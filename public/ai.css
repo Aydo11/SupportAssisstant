@@ -234,3 +234,16 @@ body:is(.asst-open,.asst-picking) .asst-target{outline:3px solid var(--brand);ou
 @keyframes ai-shim{from{background-position:120% 0}to{background-position:-120% 0}}
 @media (prefers-reduced-motion:reduce){.ai-p-work i,.ai-prompt.working{animation:none}}
 @media print{.ai-box-btn,.ai-prompt{display:none!important}}
+
+/* Phones and tablets: room under the page for the floating Ask AI and Stuck? buttons, so they never sit on the last
+   card or the Next bar once you scroll to the end. Session pages already have Ask AI: no Stuck? button there. */
+@media (max-width:899px){
+  body:not(.in-flow) main#app{padding-bottom:calc(150px + env(safe-area-inset-bottom))}
+  body.in-flow main#app{padding-bottom:calc(140px + env(safe-area-inset-bottom))}
+  body.in-flow .stuck-btn{display:none}
+}
+/* Phones: the AI button on a box takes its own line just above the box, on the left (clear of the Ask AI button on the
+   right), instead of floating over the question text or over the Next bar when the page scrolls. */
+@media (pointer:coarse),(max-width:599px){
+  .ai-box-btn{position:static;display:flex;width:max-content;margin:4px auto 6px 0}
+}

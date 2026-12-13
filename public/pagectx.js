@@ -34,7 +34,7 @@ export const PAGES = {
   help: ["Help", "Short guides for each task, and walkthroughs you can watch."],
   settings: ["Settings", "Your own settings: look, help tips and password."],
   weekly: ["Weekly report", "Last week's figures and what needs doing this week."],
-  digest: ["Weekly digest", "A summary of the week across residents."],
+  digest: ["Due this week", "What needs doing this week across residents."],
   governance: ["Governance", "Audits, flags, requests and reports for the homes you oversee."],
   audits: ["Audits", "Audit a resident's records and see the results."],
   dayaudit: ["Today's audit", "Check the notes written today against the rules."],
