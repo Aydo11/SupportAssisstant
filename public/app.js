@@ -44,6 +44,7 @@ import { residentsList } from "/residentsview.js";
 import { stayLine, stayLength, plans, planWeek } from "/stay.js";
 import { REASONS as SWAP_REASONS, swapWeeks, swapProblems, timesSwapped, REVIEW_AFTER, HIGH, MAX_CHECK_INS } from "/swap.js";
 import { intakePage } from "/intake.js";
+import { focusOptions, overdueRisks, chosenLine } from "/focus.js";
 import { guidedPage } from "/guided.js";
 import { formLabel, codeFor, typeName, typeOf, useFormSets, formSets, READ_TYPES } from "/formtypes.js";
 import { formCodesCard } from "/formsettings.js";
@@ -444,6 +445,8 @@ async function visit(id, noteId) {
     ...(s.kind !== "support" && !s.risks.length ? [] : s.risks.length ? s.risks.map((n) => { const x = r.risks.find((y) => y.name === n); return `<div>${esc(n)}${x ? ` <span class="muted">· now ${x.score}/10</span> ${batt(x.score)}` : ""}</div>`; }) : [`<div class="muted">No risk linked (${esc(codeOr("risk", r))}).</div>`]),
     ...s.goals.map((g) => `<div>Goal: ${esc(g)}</div>`),
     ...(stop ? [`<div class="muted">Roadmap week ${stop.week}: ${esc(stop.title)}</div>`] : []),
+    ...(s.focus ? [`<div class="muted">Focus: ${esc(s.focus.title)} · ${esc(chosenLine(s.focus, first(r)))}</div>`] : []),
+    ...(s.planUpdate ? [`<div class="plan-upd">${icon("map", 16)} ${esc(s.planUpdate)}</div>`] : []),
   ].join("");
   const btn = (k, ico, label) => `<button type="button" class="btn ghost" data-panel="${k}" aria-expanded="false" aria-controls="pn-${k}">${icon(ico, 20)} ${label}</button>`;
   app.innerHTML = `<a class="back" href="#/residents/${id}/sessions">${icon("back", 20)} ${esc(r.name)}: sessions</a>
@@ -836,14 +839,44 @@ function handoverCard(r, p) {
     <div class="label">Today</div><div><b>${esc(p.mainFocus)}</b>: ${esc(p.plannedOutcome)}</div></div>`;
 }
 
-async function prep(id) {
+// Open safeguarding flags always go at the top of Get ready, whatever focus is picked.
+const sgTop = (sg) => sg.map((f) => `<div class="alert error" role="alert"><b>Safeguarding (open):</b> ${esc(f.reason)}</div>`).join("");
+// Step one of Get ready: up to 3 focus options from the risks, goals and plan (no AI). The resident picks; then the session is prepared for it.
+function chooseFocus(r, opts, sg) {
+  const id = r.id, fn = first(r), must = overdueRisks(r, isoToday()).slice(0, MAX_CHECK_INS);
+  app.innerHTML = `${flowBar(1, `#/residents/${id}`, id)}${sgTop(sg)}
+  <div class="row gr-who">${avatar(r, "md")}<div class="grow"><h1>${esc(r.name)}</h1><div class="muted">Get ready: choose today's focus together</div></div></div>
+  <form id="fo-form" class="card stack" data-nokeep novalidate>
+    <fieldset class="stack fo-set"><legend><span class="label">Ask ${esc(fn)}</span><br><b class="fo-ask">“Which of these would you like to focus on today?”</b></legend>
+    ${opts.map((o, i) => `<label class="check fo-opt"><input type="radio" name="fo" value="${i}"><span class="fo-ico">${icon(o.icon)}</span><span class="grow"><b>${esc(o.title)}</b>${o.score != null ? ` <span class="pill soft">${o.score}/10</span>` : ""}<br><span class="muted">${esc(o.why)}</span></span></label>`).join("")}
+    <label class="check fo-opt"><input type="radio" name="fo" value="other"><span class="fo-ico">${icon("more")}</span><span class="grow"><b>Something else</b><br><span class="muted">In ${esc(fn)}'s words</span></span></label>
+    <div id="fo-other-wrap" hidden><label for="fo-other">What would ${esc(fn)} like to work on?</label><input id="fo-other" maxlength="120" placeholder="e.g. Finding a cheap gym"></div></fieldset>
+    <fieldset class="stack"><legend class="label">Who chose?</legend><div class="choices">${choice("fo-by", "resident", `${fn} chose`, true)}${choice("fo-by", "worker", `${fn} didn't mind, so I chose`)}</div></fieldset>
+    ${must.length ? `<div class="muted">If ${esc(fn)} picks something else, a quick check-in on ${must.map((k) => `<b>${esc(k.name)} (${k.score}/10)</b>`).join(" and ")} stays in: not worked on for 2 weeks or more.</div>` : ""}
+    <div id="fo-err" class="warn-text" role="alert"></div>
+    <button class="btn">Get ready with this focus</button></form>`;
+  const f = app.querySelector("#fo-form"), wrap = app.querySelector("#fo-other-wrap"), err = (t) => (app.querySelector("#fo-err").textContent = t);
+  f.addEventListener("change", () => { wrap.hidden = f.elements.fo.value !== "other"; if (!wrap.hidden) app.querySelector("#fo-other").focus(); });
+  f.onsubmit = (e) => {
+    e.preventDefault();
+    const v = f.elements.fo.value, by = f.elements["fo-by"].value, t = app.querySelector("#fo-other").value.trim(), o = opts[v];
+    if (!v) return err(`Pick one focus with ${fn} first.`);
+    if (v === "other" && !t) return err(`Type what ${fn} would like to work on.`);
+    prep(id, v === "other" ? { other: t, by } : { title: o.title, risk: o.risk, why: o.why, by });
+  };
+}
+
+async function prep(id, choice) {
   await load();
   let r = find(id);
   await pullDraft(r);
   if (r.session && !canWriteNote(r.session.startedAt)) return lateSession(r);
+  const sg = (r.flags ?? []).filter((f) => f.status === "open" && f.type === "safeguarding");
   if (!r.prep) {
+    const opts = !choice && !r.archived ? focusOptions(r, isoToday()) : [];
+    if (opts.length) return chooseFocus(r, opts, sg);
     busy("Preparing the session", "Reading the roadmap and last note, choosing the focus and questions", ["Reading the last session…", "Checking what was agreed last time…", "Looking at the risks and the plan…", "Choosing today's focus…", `Writing questions for ${first(r)}…`]);
-    try { await api("/api/prepare", { id, worker: user().name, open: openItems(r) }); await load(); r = find(id); } catch (e) {
+    try { await api("/api/prepare", { id, worker: user().name, open: openItems(r), choice }); await load(); r = find(id); } catch (e) {
       app.innerHTML = e.offline ? `${back(r)}<h1>Get ready</h1><div class="card"><div>Get ready for ${esc(first(r))} was not made before the signal went, so it can't be made now.</div><div class="muted">Use a paper session sheet with ${esc(first(r))}'s risks, and type it up when you have signal.</div><div class="row"><button type="button" class="btn" id="paper-print">Print a paper session sheet</button></div></div>` : "";
       app.querySelector("#paper-print")?.addEventListener("click", () => paperSheet(r));
       return e.offline || fail(e);
@@ -852,12 +885,12 @@ async function prep(id) {
   const p = r.prep;
   const list = (items, key) => items.map((x, i) => `<label class="check"><input type="checkbox" name="ck-${key}${i}" value="1"><span><b>${esc(x.title)}</b><br><span class="muted">${esc(x.why)}</span></span></label>`).join("");
   // Who, the one focus, a short handover from last time, did last time's step happen, the questions, Start. Everything else is behind More.
-  const wk = r.roadmap?.weeks.find((w) => w.week === thisWeek(r)), last = sessions(r).filter((s) => s.kind === "support").at(-1), focus = (!wk?.swap && last && r.analyses?.[last.id]?.result?.nextFocus) || p.mainFocus;
-  const fl = r.archived ? [] : flags(r), sg = (r.flags ?? []).filter((f) => f.status === "open" && f.type === "safeguarding");
-  app.innerHTML = `${flowBar(1, `#/residents/${id}`, id)}
-  <div class="row gr-who">${avatar(r, "md")}<div class="grow"><h1>${esc(r.name)}</h1><div class="gr-focus"><span class="muted">Today:</span> <b>${esc(focus)}</b></div>${wk && !r.archived ? `<a class="sm" href="#/swap/${id}/${wk.week}">Work on something else this week</a>` : ""}</div>
+  const wk = r.roadmap?.weeks.find((w) => w.week === thisWeek(r)), last = sessions(r).filter((s) => s.kind === "support").at(-1), focus = (!wk?.swap && !p.choice && last && r.analyses?.[last.id]?.result?.nextFocus) || p.mainFocus;
+  const fl = r.archived ? [] : flags(r);
+  app.innerHTML = `${flowBar(1, `#/residents/${id}`, id)}${sgTop(sg)}
+  <div class="row gr-who">${avatar(r, "md")}<div class="grow"><h1>${esc(r.name)}</h1><div class="gr-focus"><span class="muted">Today:</span> <b>${esc(focus)}</b>${p.choice ? ` <span class="pill soft">${esc(chosenLine(p.choice, first(r)))}</span>` : ""}</div>${p.checkIns?.length ? `<div class="muted">Quick check-in: ${p.checkIns.map(esc).join(", ")}</div>` : ""}${wk && !r.archived ? `<a class="sm" href="#/swap/${id}/${wk.week}">Work on something else this week</a>` : ""}</div>
     <button type="button" class="btn ghost sm" id="more-btn" aria-expanded="false" aria-controls="more-prep">More${fl.length ? ` <span class="count">${fl.length}</span>` : ""}</button></div>
-  ${handoverLite(r, last, sg)}
+  ${handoverLite(r, last, [])}
   ${followCard(r)}
   <div class="card ask-card"><div class="row between"><div class="label">Ask ${esc(first(r))}</div><span class="pill soft" id="ask-count" aria-live="polite"></span></div>
     <div class="muted">Answers you write here carry into the session ("What did ${esc(first(r))} say?") and into the session note. Put their exact words in quotes.</div>
@@ -1642,10 +1675,10 @@ async function check(id, step = "note") {
   drawSign();
   btn.onclick = async () => {
     try {
-      const { crmSummary, rms } = await api("/api/approve", { id, signedBy: sessionStorage.getItem("draftWorker") || user().name, tenantSig: tenantSig() });
+      const { crmSummary, rms, planUpdate } = await api("/api/approve", { id, signedBy: sessionStorage.getItem("draftWorker") || user().name, tenantSig: tenantSig() });
       dropDraft(id);
       app.dataset.view = "";
-      app.innerHTML = `<div class="card done-card"><svg class="done-tick" width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" pathLength="1"/><path d="M7 12.5l3.2 3L17 9" pathLength="1"/></svg><h2 tabindex="-1">Note saved</h2><div class="muted">The next session's questions will be built from this note, for any worker.</div><div style="width:100%;text-align:left"><div class="label">Summary for the CRM</div><textarea id="crm" rows="6">${esc(crmSummary || "")}</textarea></div><div class="actions" style="width:100%"><button class="btn" id="copy">Copy summary</button><a class="btn ghost" href="#/residents/${id}/sessions">See all notes</a></div></div>${rmsCard(rms)}`;
+      app.innerHTML = `<div class="card done-card"><svg class="done-tick" width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" pathLength="1"/><path d="M7 12.5l3.2 3L17 9" pathLength="1"/></svg><h2 tabindex="-1">Note saved</h2><div class="muted">The next session's questions will be built from this note, for any worker.</div>${planUpdate ? `<div class="plan-upd">${icon("map", 16)} ${esc(planUpdate)} <a href="#/residents/${id}/plan">See the plan</a></div>` : ""}<div style="width:100%;text-align:left"><div class="label">Summary for the CRM</div><textarea id="crm" rows="6">${esc(crmSummary || "")}</textarea></div><div class="actions" style="width:100%"><button class="btn" id="copy">Copy summary</button><a class="btn ghost" href="#/residents/${id}/sessions">See all notes</a></div></div>${rmsCard(rms)}`;
       rmsWire(rms);
       toast("Saved");
       app.querySelector(".done-card h2").focus();
