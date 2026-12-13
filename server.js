@@ -2041,7 +2041,8 @@ createServer(async (req, res) => {
     if (url.pathname === "/sw-files.json") return send(200, ["/", ...readdirSync(join(ROOT, "public")).filter((f) => TYPES[extname(f)]).map((f) => `/${f}`)]); // what the service worker keeps for no signal (sw.js)
     const file = normalize(join(ROOT, "public", url.pathname === "/" ? "index.html" : url.pathname));
     if (!file.startsWith(join(ROOT, "public")) || !existsSync(file)) return send(404, "Not found", "text/plain");
-    send(200, readFileSync(file), TYPES[extname(file)] || "application/octet-stream");
+    // no-cache: the browser checks for a newer copy every time, so an update never leaves people on an old screen
+    res.writeHead(200, { "content-type": TYPES[extname(file)] || "application/octet-stream", "cache-control": "no-cache" }); res.end(readFileSync(file));
   } catch (e) {
     console.error(e);
     send(e.status || 500, { error: e.status ? e.message : "Something went wrong. " + (e.message || ""), ...e.extra });
