@@ -27,8 +27,9 @@ export const strengthsQ = (hadVisit) => STRENGTHS[hadVisit ? 0 : 1];
 export const wellLine = (words) => (String(words ?? "").trim() ? `What's going well: "${String(words).trim()}"` : "");
 
 // ---- How they felt it went: their view, beside the worker's "How they seemed" ----
-export const FELT = { good: "Good", ok: "OK", bad: "Not great" };
-export const FACE = { good: "🙂", ok: "😐", bad: "🙁" };
+// A 1 to 5 face scale, worst to best.
+export const FELT = { awful: "Really bad", bad: "Not great", ok: "OK", good: "Good", great: "Really good" };
+export const FACE = { awful: "😞", bad: "🙁", ok: "😐", good: "🙂", great: "😀" };
 export function feltLine(first, felt) {
   const pick = FELT[felt?.pick] ?? "", words = String(felt?.words ?? "").trim();
   if (!pick && !words) return "";

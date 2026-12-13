@@ -126,7 +126,11 @@ export function writeUpFill(draft, { steps, live, first, me, mode = "In Person",
   patch.how = mode;
   if (risk && !draft.risk?.length) patch.risk = [risk];
   patch.liveSuggest = liveSuggest(steps, live.out, { first, me, asks });
-  if (![0, 1, 2].some((i) => has(`n${i}`))) patch.liveSuggest.next.slice(0, 3).forEach((x, i) => { patch[`n${i}`] = x.text; patch[`w${i}`] = x.who; });
+  // Agreed on the session screen (taps or typing): the same boxes typing fills, with who, when and whose idea.
+  const agreed = (live.next ?? []).filter((x) => String(x.text ?? "").trim()).slice(0, 3);
+  if (agreed.length && ![0, 1, 2].some((i) => has(`n${i}`))) agreed.forEach((x, i) => Object.assign(patch, { [`n${i}`]: x.text.trim(), [`w${i}`]: x.who ?? "", [`d${i}`]: x.due ?? "", [`i${i}`]: x.idea || "together" }));
+  if ((live.seemed ?? []).length && !(draft.presented ?? []).length) patch.presented = [...live.seemed]; // how they seemed: the same ticks as the write-up
+  if (!agreed.length && ![0, 1, 2].some((i) => has(`n${i}`))) patch.liveSuggest.next.slice(0, 3).forEach((x, i) => { patch[`n${i}`] = x.text; patch[`w${i}`] = x.who; });
   if (live.caps?.some((c) => c.k === "worry")) { patch.sg = "concern"; if (!has("sgnote")) patch.sgnote = live.caps.filter((c) => c.k === "worry").map((c) => c.text).join(" "); }
   return patch;
 }

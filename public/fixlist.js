@@ -87,7 +87,7 @@ export function fixList(host, { r, d, flags, post, esc, diff, reload }) {
       <div class="row"><button type="button" class="btn" data-extra>Add and rewrite the note</button></div></details>`}</li>`; };
   const action = (x) => {
     if (x.act === "ai") return `<div class="row"><button type="button" class="btn" data-ai>Fix with AI</button>${x.flagId ? `<button type="button" class="btn ghost" data-resolve>Not needed</button>` : ""}</div>`;
-    if (x.act === "add") return `<a class="btn" href="#/session/${r.id}/${x.step}">Add it</a>`;
+    if (x.act === "add") return `<a class="btn" href="#/session/${r.id}/${x.step === "check" ? "visit" : x.step}">Add it</a>`; // "check" is now the Check the note stage
     if (x.act === "ask") return `<label for="ans-${esc(x.key)}">${esc(x.ask)}</label>${x.hint ? `<div class="muted">${esc(x.hint)}</div>` : ""}<textarea id="ans-${esc(x.key)}" rows="2"></textarea>
       <div class="row"><button type="button" class="btn" data-answer>Add it</button>${x.upload ? `<a class="btn ghost" href="#/session/${r.id}/${x.upload}">Upload a photo instead</a>` : ""}${x.flagId ? `<button type="button" class="btn ghost" data-resolve>Not needed</button>` : ""}</div>`;
     const s = x.sug;

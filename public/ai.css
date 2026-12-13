@@ -207,7 +207,7 @@ body:is(.asst-open,.asst-picking) .asst-target{outline:3px solid var(--brand);ou
 @media (prefers-reduced-motion:reduce){.asst-flash{animation:none;outline:3px solid var(--brand)}}
 
 /* The AI button on a box (boxai.js): over the box's top-right edge. Laptop: on hover or focus. Phone: always. */
-.ai-box-btn{position:absolute;z-index:5;display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 14px 0 11px;border-radius:999px;border:1px solid color-mix(in srgb,var(--brand) 55%,transparent);background:var(--raised,var(--card));color:var(--brand-text,var(--brand));font:700 14px var(--font);cursor:pointer;box-shadow:var(--shadow);opacity:0;pointer-events:none;transition:opacity .12s}
+.ai-box-btn{position:absolute;z-index:5;display:inline-flex;align-items:center;gap:6px;height:44px;padding:0 14px 0 11px;border-radius:999px;border:1px solid color-mix(in srgb,var(--brand) 55%,transparent);background:var(--raised,var(--card));color:var(--brand-text,var(--brand));font:700 14px var(--font);cursor:pointer;box-shadow:var(--shadow);opacity:0;pointer-events:none;transition:opacity .12s}
 .ai-box-btn[hidden]{display:none}
 .ai-box-btn:is(:hover,:focus-visible),.ai-box-btn:has(+ :is(textarea,input):is(:hover,:focus)){opacity:1;pointer-events:auto}
 .ai-box-btn:hover{background:var(--brand-soft)}
