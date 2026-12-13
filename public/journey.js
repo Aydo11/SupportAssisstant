@@ -345,6 +345,7 @@ export function renderJourney(el, r, { resident = false, onMilestone, onExport }
     const d = t.dataset, act = d.act;
     if (d.g !== undefined) return open(+d.g);
     if (act === "close") return close();
+    if (e.target === sheet) return close(); // tapping the dim backdrop around the card (laptop) closes it
     if (act === "prev" || act === "next") return open(openIdx + (act === "next" ? 1 : -1));
     if (act === "now") return toNow();
     if (act === "export") return onExport();
