@@ -30,19 +30,33 @@ export function splitQuote(said = "", now = "") {
   return { quote: q, note: n && n !== q ? n : "" };
 }
 
-// Which step each "Ask [name]" question shows on: the step sharing the most words with it. No match: the second step
-// (the main step; the first is usually checking in), or the only one.
-// shortcut: plain word matching, so a question can land on a less fitting step; it can still be answered there.
-const words = (t) => new Set(String(t ?? "").toLowerCase().match(/[a-z]{5,}/g) ?? []);
-export function askOn(steps, questions) {
-  const sw = steps.map((s) => words(`${s.title} ${s.say} ${s.do}`));
-  return questions.map((q) => {
-    const qw = words(q.text ?? q);
-    let best = Math.min(1, steps.length - 1), top = 0;
-    sw.forEach((w, i) => { const n = [...qw].filter((x) => w.has(x)).length; if (n > top) { top = n; best = i; } });
-    return best;
-  });
+// The tasks on the session screen, one per screen, in this order: the guide's first step (checking in), last time's
+// agreed steps and check-in questions from Get ready, the other Get ready questions, the guide's middle steps, the
+// safeguarding check, and agreeing the next step last. Every guide step and every Get ready question is a task.
+const opening = (q) => q?.forRisk === "Last time's next step" || /^Did ".*" happen\?|check-in|how (are|have) things/i.test(q?.text ?? "");
+// Today's focus: the step just before agreeing the next step (the main piece of work), or the only one.
+export const focusStep = (steps) => (steps.length >= 3 ? steps.length - 2 : 0);
+export function liveTasks(steps = [], questions = []) {
+  const qs = questions.map((q, k) => ({ id: `q${k}`, kind: "ask", k, title: q?.text ?? String(q) }));
+  const st = steps.map((x, i) => ({ id: `s${i}`, kind: "step", i, title: x.title, ...(i === focusStep(steps) && { required: true, focus: true }) }));
+  const last = st.length > 1 ? st.pop() : null, head = st.length > 1 ? [st.shift()] : [];
+  return [...head, ...qs.filter((t) => opening(questions[t.k])), ...qs.filter((t) => !opening(questions[t.k])), ...st,
+    { id: "sg", kind: "safe", title: "Safeguarding check", required: true }, ...(last ? [last] : [])];
 }
+// A task's outcome: { s: "done" | "not" | "no", why, at }, or null. A question with an answer (typed here or on Get ready)
+// is done; so is the safeguarding check once a worry was raised. live: the draft's live part; draft: the session draft.
+export function taskOut(t, live = {}, draft = {}) {
+  const o = t.kind === "step" ? live.out?.[t.i] : live.more?.[t.id];
+  if (o) return o;
+  if (t.kind === "ask" && String(draft[t.id] ?? "").trim()) return { s: "done", answered: true };
+  if (t.kind === "safe" && live.caps?.some((c) => c.k === "worry")) return { s: "done", worry: true };
+  return null;
+}
+export const undone = (tasks, live, draft) => tasks.filter((t) => !taskOut(t, live, draft));
+// Safeguarding and today's focus can't be left blank: Done, They said no, or Not today WITH a reason.
+export const outcomeOk = (t, s, why = "") => !t.required || s !== "not" || !!String(why).trim();
+// Questions marked Not today or refused, for liveSuggest and writeUpFill.
+export const asksLeft = (tasks, live) => tasks.filter((t) => t.kind === "ask" && ["not", "no"].includes(live.more?.[t.id]?.s)).map((t) => ({ title: t.title, ...live.more[t.id] }));
 
 export const OUTCOME = { done: "Done", not: "Not today", no: "They said no" };
 // out: { [step index]: { s: "done" | "not" | "no", why, at } }
@@ -57,11 +71,14 @@ export function liveStarter(steps, out, first = "They") {
 }
 
 // Not today and refused steps become suggestions the worker can accept: barriers ("What got in the way") and next steps.
-export function liveSuggest(steps, out, { first = "They", me = "" } = {}) {
-  const name = (i) => steps[i]?.title ?? `Step ${i + 1}`;
+// asks: questions not asked today or refused (asksLeft), after the steps.
+export function liveSuggest(steps, out, { first = "They", me = "", asks = [] } = {}) {
+  const name = (i) => steps[i]?.title ?? `Step ${i + 1}`, who = me ? `${first} and ${me}` : first;
   return {
-    barriers: [...idx(out, "not").map((i) => `Not done today: ${name(i)}`), ...idx(out, "no").map((i) => `${first} said no to ${name(i)}${out[i].why ? `: ${out[i].why}` : ""}`)],
-    next: [...idx(out, "not"), ...idx(out, "no")].sort((a, b) => a - b).map((i) => ({ text: `${out[i].s === "no" ? "Ask again about" : "Try again"}: ${name(i)}`, who: me ? `${first} and ${me}` : first, due: "" })),
+    barriers: [...idx(out, "not").map((i) => `Not done today: ${name(i)}${out[i].why ? `: ${out[i].why}` : ""}`), ...idx(out, "no").map((i) => `${first} said no to ${name(i)}${out[i].why ? `: ${out[i].why}` : ""}`),
+      ...asks.map((a) => (a.s === "no" ? `${first} didn't want to answer: ${a.title}` : `Not asked today: ${a.title}`))],
+    next: [...[...idx(out, "not"), ...idx(out, "no")].sort((a, b) => (b === focusStep(steps)) - (a === focusStep(steps)) || a - b).map((i) => ({ text: `${out[i].s === "no" ? "Ask again about" : "Try again"}: ${name(i)}`, who, due: "" })),
+      ...asks.map((a) => ({ text: `Ask again: ${a.title}`, who, due: "" }))],
   };
 }
 
@@ -73,7 +90,9 @@ export const minutes = (from, to) => Math.max(1, Math.round((Date.parse(to) - Da
 // What "Write it up now" puts in the write-up's draft (session(), by the boxes' ids). A box already typed in keeps its words:
 // "What you did" only gets the lines it does not have yet. live: { out, caps, start, end }.
 // risk: the risk today's focus is on (Get ready's choice), ticked under "Worked on" unless the worker already ticked some.
-export function writeUpFill(draft, { steps, live, first, me, mode = "In Person", risk = "" }) {
+// asks: asksLeft(). Not today and refused become the write-up's next steps (if none are written yet), so once signed they
+// show on next time's Get ready as agreed last time (openItems in timeline.js), like any next step.
+export function writeUpFill(draft, { steps, live, first, me, mode = "In Person", risk = "", asks = [] }) {
   const patch = {}, has = (k) => String(draft[k] ?? "").trim();
   const starter = liveStarter(steps, live.out, first);
   if (starter) patch.sum = [has("sum"), ...starter.split("\n").filter((l) => !has("sum").includes(l))].filter(Boolean).join("\n");
@@ -82,7 +101,8 @@ export function writeUpFill(draft, { steps, live, first, me, mode = "In Person",
   if (live.start && live.end) { patch.start = roundTo5(new Date(live.start)); patch.len = String(minutes(live.start, live.end)); }
   patch.how = mode;
   if (risk && !draft.risk?.length) patch.risk = [risk];
-  patch.liveSuggest = liveSuggest(steps, live.out, { first, me });
+  patch.liveSuggest = liveSuggest(steps, live.out, { first, me, asks });
+  if (![0, 1, 2].some((i) => has(`n${i}`))) patch.liveSuggest.next.slice(0, 3).forEach((x, i) => { patch[`n${i}`] = x.text; patch[`w${i}`] = x.who; });
   if (live.caps?.some((c) => c.k === "worry")) { patch.sg = "concern"; if (!has("sgnote")) patch.sgnote = live.caps.filter((c) => c.k === "worry").map((c) => c.text).join(" "); }
   return patch;
 }

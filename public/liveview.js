@@ -2,7 +2,7 @@
 // Session guide per screen with big buttons, quick captures (their words, photo proof, a note, a worry), then Finish and a
 // summary. Every tap goes into the session draft (saved.store(): this phone at once, the server soon after, kept on the
 // phone with no signal), so a refresh, a closed app or lost signal loses nothing. Rules: live.js.
-import { liveSteps, askOn, OUTCOME, minutes, writeUpFill, splitQuote } from "/live.js";
+import { liveSteps, liveTasks, taskOut, undone, outcomeOk, asksLeft, OUTCOME, minutes, writeUpFill, splitQuote } from "/live.js";
 import { SAFETY } from "/guide.js";
 import { icon } from "/shell.js";
 import { serviceBody } from "/guideview.js";
@@ -25,11 +25,12 @@ const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 // draftStatus(), writeUp() }
 export function livePage(app, ctx) {
   const { r, saved, first, me, questions, api, toast } = ctx;
-  const steps = liveSteps(r.prep), g = r.prep.guide, on = askOn(steps, questions);
+  // Every guide step, every Get ready question and the safeguarding check, one per screen (liveTasks in live.js).
+  const steps = liveSteps(r.prep), g = r.prep.guide, tasks = liveTasks(steps, questions);
   const L = (saved.live ??= { at: 0, out: {}, caps: [] });
   L.start = r.session.startedAt; // the server's stamp from /api/start
-  L.out ??= {}; L.caps ??= [];
-  L.at = Math.min(Math.max(0, L.at ?? 0), steps.length - 1);
+  L.out ??= {}; L.caps ??= []; L.more ??= {}; // out: the guide steps' outcomes by step number; more: the questions' and the safeguarding check's
+  L.at = Math.min(Math.max(0, L.at ?? 0), tasks.length - 1);
   const store = () => saved.store();
   const now = () => new Date().toISOString();
 
@@ -46,7 +47,8 @@ export function livePage(app, ctx) {
     <ol class="lv-tl" id="lv-tl" aria-label="Captured so far"></ol>
     <div id="lv-body"></div>
     <dialog class="lv-sheet" id="lv-sheet" data-nokeep aria-labelledby="lv-sh"></dialog>
-    <dialog class="lv-show" id="lv-show" data-nokeep aria-label="Show ${esc(first)}"></dialog></div>`;
+    <dialog class="lv-show" id="lv-show" data-nokeep aria-label="Show ${esc(first)}"></dialog>
+    <dialog class="lv-sheet" id="lv-tasks" data-nokeep aria-labelledby="lv-th"></dialog></div>`;
   const root = app.querySelector("#live"), $ = (s) => root.querySelector(s), body = $("#lv-body"), sheet = $("#lv-sheet");
   ctx.draftStatus();
 
@@ -61,45 +63,67 @@ export function livePage(app, ctx) {
 
   // The small timeline at the top: every tap and capture with its time, latest last.
   const drawTl = () => {
-    const items = [...Object.entries(L.out).filter(([, o]) => o).map(([i, o]) => ({ at: o.at, text: `${OUTCOME[o.s]}: ${steps[i]?.title ?? ""}`, k: o.s })),
+    const items = [...tasks.map((t) => [t, t.kind === "step" ? L.out[t.i] : L.more[t.id]]).filter(([, o]) => o?.at).map(([t, o]) => ({ at: o.at, text: `${label(t, o.s)}: ${t.title}`, k: o.s })),
       ...L.caps.map((c) => ({ at: c.at, text: c.k === "quote" ? `“${c.text}”` : `${CAP[c.k]}: ${c.text}`, k: c.k }))].sort((a, b) => (a.at < b.at ? -1 : 1));
     $("#lv-tl").innerHTML = items.length ? items.map((x) => `<li class="lv-ev ${x.k}">${OUT_ICON[x.k] ? OUT_ICON[x.k].replace(/width="22" height="22"/, 'width="14" height="14"') : ""}<time>${hm(x.at)}</time> ${esc(x.text.length > 60 ? `${x.text.slice(0, 60)}…` : x.text)}</li>`).join("") : `<li class="muted">Taps and captures show here with the time.</li>`;
     $("#lv-tl").scrollLeft = 1e6;
     clock();
   };
 
-  // ---------- One step per screen ----------
-  const svcOf = (s) => (s.serviceId && g?.services?.find((x) => x.id === s.serviceId)) || null;
+  // ---------- One task per screen ----------
+  const svcOf = (x) => (x.serviceId && g?.services?.find((v) => v.id === x.serviceId)) || null;
   const area = areaOf([r.prep.choice?.risk, g?.builtFor?.risk].find(Boolean) ?? "", r.prep.mainFocus);
   const fold = (title, inner, open = false) => inner ? `<details class="lv-fold"${open ? " open" : ""}><summary>${title}</summary><div>${inner}</div></details>` : "";
   const bullets = (a) => (a?.length ? `<ul>${a.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : "");
-  const drawStep = (focus = true, dir = 0) => {
-    const i = L.at, s = steps[i], st = L.out[i], svc = svcOf(s), last = i === steps.length - 1;
-    const asks = questions.map((q, k) => [q, k]).filter(([, k]) => on[k] === i);
-    const key = s.say || s.do || s.show || "", extra = s.say && s.do ? s.do : "", done = Object.values(L.out).filter(Boolean).length;
-    body.innerHTML = `<section class="lv-step" id="lv-step" aria-labelledby="lv-h">
-      <div class="lv-prog"><div class="lv-track" role="progressbar" aria-label="Steps marked" aria-valuemin="0" aria-valuemax="${steps.length}" aria-valuenow="${done}"><i style="width:${Math.round((100 * done) / steps.length)}%"></i></div>
-        <div class="lv-dots" aria-hidden="true">${steps.map((_, k) => `<span class="${[k === i ? "on" : "", L.out[k]?.s ?? ""].join(" ")}"></span>`).join("")}</div></div>
-      <article class="lv-card${dir ? ` lv-in-${dir > 0 ? "next" : "back"}` : ""}" style="--acc:var(--c-${area.accent});--acc-soft:var(--c-${area.accent}-soft);--acc-ink:var(--c-${area.accent}-ink)">
-        <div class="lv-head"><span class="lv-ico">${areaIcon(area.icon, 26)}</span><div class="grow"><div class="lv-n" aria-live="polite">Step ${i + 1} of ${steps.length}</div><h1 id="lv-h" tabindex="-1">${esc(s.title)}</h1></div></div>
-        ${st ? `<div class="lv-res ${st.s}">${OUT_ICON[st.s].replace(/width="22" height="22"/, 'width="18" height="18"')} ${OUTCOME[st.s]} at ${hm(st.at)}${st.why ? `: ${esc(st.why)}` : ""}</div>` : ""}
+  const ASK = SVG('<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>', 26);
+  const out = (t) => taskOut(t, L, saved), doneN = () => tasks.filter((t) => out(t)?.s === "done").length;
+  const label = (t, k) => (t.kind === "safe" && k === "done" ? "No worries" : OUTCOME[k]);
+  const small = (k, n = 18) => OUT_ICON[k].replace(/width="22" height="22"/, `width="${n}" height="${n}"`);
+  const resPill = (t, o) => (o ? `<div class="lv-res ${o.s}">${small(o.s)} ${o.answered ? "Answered" : o.worry ? "Concern raised" : label(t, o.s)}${o.at ? ` at ${hm(o.at)}` : ""}${o.why ? `: ${esc(o.why)}` : ""}</div>` : "");
+  const head = (t, ico, h) => `<div class="lv-head"><span class="lv-ico">${ico}</span><div class="grow"><div class="lv-n" aria-live="polite">Task ${tasks.indexOf(t) + 1} of ${tasks.length}${t.focus ? " · Today's focus" : t.kind === "ask" ? " · Question" : ""}</div><h1 id="lv-h" tabindex="-1">${h}</h1></div></div>`;
+  const micBtn = (id, what) => (SR ? `<button type="button" class="icon-btn lv-mic" data-mic="${id}" aria-pressed="false" aria-label="${what}">${MIC}</button>` : "");
+  const cardHtml = (t) => {
+    const o = out(t);
+    if (t.kind === "ask") {
+      const has = String(saved[t.id] ?? "").trim();
+      return `${head(t, ASK, `Ask ${esc(first)}`)}${resPill(t, o)}
+        <div class="lv-key"><div class="lv-lbl">Ask</div><p class="lv-say">${esc(t.title)}</p></div>
+        <label class="label" for="${t.id}">${esc(first)}'s answer</label>
+        <div class="lv-in"><textarea id="${t.id}" rows="3" placeholder="Their answer. Put their exact words in quotes.">${esc(saved[t.id] ?? "")}</textarea>${micBtn(t.id, "Say their answer")}</div>
+        <div class="muted">${has ? "Already answered, here or on Get ready. Add to it if you need to." : `Their exact words are kept: if the AI tidies the answer, what ${esc(first)} said is saved in Their words too.`}</div>`;
+    }
+    if (t.kind === "safe") return `${head(t, icon("shield", 26), "Any safeguarding worries today?")}${resPill(t, o)}
+        <div class="lv-key"><div class="lv-lbl">Ask yourself</div><p class="lv-say">Did anything today worry you about ${esc(first)}'s safety, or anyone else's?</p></div>
+        ${fold("When to raise a concern", bullets(SAFETY))}
+        <button type="button" class="btn lv-raise" id="lv-sg-raise">${icon("warn", 20)} Yes, I'm worried: raise a concern</button>
+        <div class="muted">In an emergency call <a href="tel:999"><b>999</b></a>.</div>`;
+    const x = steps[t.i], svc = svcOf(x), key = x.say || x.do || x.show || "", extra = x.say && x.do ? x.do : "";
+    return `${head(t, areaIcon(area.icon, 26), esc(x.title))}${resPill(t, o)}
         ${key ? `<div class="lv-key"><div class="lv-lbl">What to say</div><p class="lv-say">${esc(key)}</p>${extra ? `<p class="lv-do">${esc(extra)}</p>` : ""}</div>` : ""}
-        ${s.show || s.showOther ? `<button type="button" class="btn ghost lv-show-btn" id="lv-show-btn">${EYE} Show ${esc(first)}</button>` : ""}
-        ${fold("Do together", bullets(s.together?.length ? s.together : []), true)}
-        ${fold("What to expect", s.expect ? `<p>${esc(s.expect)}</p>` : "")}
-        ${fold(`If ${esc(first)} says no or isn't ready`, s.ifNo ? `<p>${esc(s.ifNo)}</p>` : "")}
-        ${fold("Tips", bullets(s.tips))}
+        ${x.show || x.showOther ? `<button type="button" class="btn ghost lv-show-btn" id="lv-show-btn">${EYE} Show ${esc(first)}</button>` : ""}
+        ${fold("Do together", bullets(x.together?.length ? x.together : []), true)}
+        ${fold("What to expect", x.expect ? `<p>${esc(x.expect)}</p>` : "")}
+        ${fold(`If ${esc(first)} says no or isn't ready`, x.ifNo ? `<p>${esc(x.ifNo)}</p>` : "")}
+        ${fold("Tips", bullets(x.tips))}
         ${svc ? `<div class="lv-svc svc">${serviceBody(svc, today())}</div>` : ""}
-        ${asks.map(([q, k]) => `<details class="lv-ask"${String(saved[`q${k}`] ?? "").trim() ? " open" : ""}><summary>Ask ${esc(first)}: ${esc(q.text)}</summary>
-          <label class="sr" for="q${k}">${esc(q.text)}</label><textarea id="q${k}" rows="2" placeholder="Their answer. Put their exact words in quotes.">${esc(saved[`q${k}`] ?? "")}</textarea></details>`).join("")}
-        ${s.why || s.from?.length ? `<details class="lv-why"><summary>Why this step</summary><div>${esc(s.why)}${s.from?.length ? ` <span class="muted">${s.from.map(esc).join(" · ")}</span>` : ""}</div></details>` : ""}
+        ${x.why || x.from?.length ? `<details class="lv-why"><summary>Why this step</summary><div>${esc(x.why)}${x.from?.length ? ` <span class="muted">${x.from.map(esc).join(" · ")}</span>` : ""}</div></details>` : ""}`;
+  };
+  const drawTask = (focus = true, dir = 0) => {
+    const i = L.at, t = tasks[i], o = out(t), last = i === tasks.length - 1, n = doneN();
+    body.innerHTML = `<section class="lv-step" id="lv-step" aria-labelledby="lv-h">
+      <div class="lv-prog"><button type="button" class="lv-count" id="lv-list-btn" aria-haspopup="dialog">${icon("check", 16)} ${n} of ${tasks.length} done</button>
+        <div class="lv-track" role="progressbar" aria-label="Tasks done" aria-valuemin="0" aria-valuemax="${tasks.length}" aria-valuenow="${n}"><i style="width:${Math.round((100 * n) / tasks.length)}%"></i></div></div>
+      <div class="lv-dots" aria-hidden="true">${tasks.map((x, k) => `<span class="${[k === i ? "on" : "", out(x)?.s ?? ""].join(" ")}"></span>`).join("")}</div>
+      <article class="lv-card lv-${t.kind}${dir ? ` lv-in-${dir > 0 ? "next" : "back"}` : ""}" style="--acc:var(--c-${t.kind === "ask" ? "violet" : t.kind === "safe" ? "indigo" : area.accent});--acc-soft:var(--c-${t.kind === "ask" ? "violet" : t.kind === "safe" ? "indigo" : area.accent}-soft);--acc-ink:var(--c-${t.kind === "ask" ? "violet" : t.kind === "safe" ? "indigo" : area.accent}-ink)">
+        ${cardHtml(t)}
       </article>
-      <div class="lv-no card" id="lv-no" data-nokeep hidden><label for="lv-why">Why did ${esc(first)} say no? (optional)</label>
-        <div class="row lv-in"><input id="lv-why" maxlength="200" placeholder="One line, or tap the microphone">${SR ? `<button type="button" class="icon-btn lv-mic" data-mic="lv-why" aria-pressed="false" aria-label="Say the reason">${MIC}</button>` : ""}</div>
+      <div class="lv-no card" id="lv-no" data-nokeep hidden><label for="lv-why" id="lv-why-l"></label>
+        <div class="row lv-in"><input id="lv-why" maxlength="200" placeholder="One line, or tap the microphone">${micBtn("lv-why", "Say the reason")}</div>
+        <div id="lv-why-msg" class="muted" role="alert"></div>
         <div class="row"><button type="button" class="btn" id="lv-no-save">Save</button><button type="button" class="btn ghost" id="lv-no-skip">No reason</button></div></div>
     </section>
-    <div class="lv-bar" role="group" aria-label="This step">
-      <div class="lv-row">${["done", "not", "no"].map((k) => `<button type="button" class="btn lv-out ${k}" data-out="${k}" aria-pressed="${st?.s === k}">${OUT_ICON[k]}<span>${OUTCOME[k]}</span></button>`).join("")}</div>
+    <div class="lv-bar" role="group" aria-label="This task">
+      <div class="lv-row">${["done", "not", "no"].filter((k) => !(t.kind === "safe" && k === "no")).map((k) => `<button type="button" class="btn lv-out ${k}" data-out="${k}" aria-pressed="${!!o && !o.answered && !o.worry && o.s === k}">${OUT_ICON[k]}<span>${label(t, k)}</span></button>`).join("")}</div>
       <div class="lv-row"><button type="button" class="btn ghost" id="lv-back"${i ? "" : " disabled"}>${icon("back", 18)} Back</button>
         <button type="button" class="btn ${last ? "" : "ghost"}" id="lv-next">${last ? "Finish session" : `Next ${icon("chevron", 18)}`}</button></div></div>`;
     root.classList.remove("lv-done-view");
@@ -107,44 +131,90 @@ export function livePage(app, ctx) {
     if (focus) $("#lv-h").focus({ preventScroll: true });
     body.querySelectorAll("[data-out]").forEach((b) => (b.onclick = () => mark(b.dataset.out)));
     $("#lv-back").onclick = () => go(-1);
-    $("#lv-next").onclick = () => (last ? finish() : go(1));
-    $("#lv-no-save").onclick = () => setOut("no", $("#lv-why").value.trim());
-    $("#lv-no-skip").onclick = () => setOut("no", "");
+    $("#lv-next").onclick = () => (last ? tryFinish() : go(1));
+    $("#lv-list-btn").onclick = showTasks;
+    $("#lv-no-save").onclick = () => { const why = $("#lv-why").value.trim(), k = $("#lv-no").dataset.k;
+      if (!outcomeOk(t, k, why)) { $("#lv-why-msg").textContent = "Say why in a few words: this one can't be left without a reason."; return $("#lv-why").focus(); }
+      setOut(k, why); };
+    $("#lv-no-skip").onclick = () => setOut($("#lv-no").dataset.k, "");
+    $("#lv-sg-raise")?.addEventListener("click", () => SHEETS.worry());
     wireMics(body);
-    const sb = $("#lv-show-btn"); if (sb) sb.onclick = () => showThem(s);
+    const sb = $("#lv-show-btn"); if (sb) sb.onclick = () => showThem(steps[t.i]);
   };
   // Show them: the step in big, plain words (and in their language, if the guide has it) to turn the phone round.
   const showDlg = $("#lv-show");
-  const showThem = (s) => {
-    showDlg.innerHTML = `<div class="lv-show-in">${s.show ? `<p lang="en">${esc(s.show)}</p>` : ""}${s.showOther ? `<p class="lv-other">${esc(s.showOther)}</p>` : ""}
+  const showThem = (x) => {
+    showDlg.innerHTML = `<div class="lv-show-in">${x.show ? `<p lang="en">${esc(x.show)}</p>` : ""}${x.showOther ? `<p class="lv-other">${esc(x.showOther)}</p>` : ""}
       <button type="button" class="btn big-btn" data-x>Done</button></div>`;
     showDlg.querySelector("[data-x]").onclick = () => showDlg.close();
     showDlg.showModal(); showDlg.querySelector("[data-x]").focus();
   };
-  // What the assistant knows about the screen (pagectx.js): this step, how many are marked, and their language.
-  app.pageState = () => ({ guide: { next: { title: steps[L.at].title, say: steps[L.at].say || steps[L.at].do || steps[L.at].show }, n: L.at, done: Object.values(L.out).filter(Boolean).length, total: steps.length }, language: g?.language ?? "" });
+  // The checklist: every task and how it stands; tap one to go to it.
+  const listDlg = $("#lv-tasks");
+  listDlg.addEventListener("click", (e) => { if (e.target.closest("[data-x]") || e.target === listDlg) listDlg.close(); const b = e.target.closest("[data-go]"); if (b) { listDlg.close(); jump(+b.dataset.go); } });
+  const taskRows = (list, tap = true) => `<ul class="lv-list lv-tasklist">${list.map((t) => { const o = out(t), k = tasks.indexOf(t);
+    return `<li class="${o?.s ?? "none"}${tap && k === L.at ? " here" : ""}"><${tap ? `button type="button" data-go="${k}"` : "div"}><span class="lv-tick">${o ? small(o.s) : ""}</span><span><b>${esc(t.title)}</b>${t.required ? ' <span class="pill soft">needed</span>' : ""}<span class="muted lv-st">${o ? (o.answered ? "Answered" : `${label(t, o.s)}${o.why ? `: ${esc(o.why)}` : ""}`) : "Not done yet"}</span></span></${tap ? "button" : "div"}></li>`; }).join("")}</ul>`;
+  const showTasks = () => {
+    listDlg.innerHTML = `<div class="stack lv-sheet-in"><div class="row between"><h2 id="lv-th">${doneN()} of ${tasks.length} done</h2><button type="button" class="icon-btn" data-x aria-label="Close">${icon("close")}</button></div>
+      <div class="muted">Tap a task to go to it.</div>${taskRows(tasks)}</div>`;
+    listDlg.showModal(); listDlg.querySelector("[data-x]").focus();
+  };
+  const jump = (n) => { const d = n - L.at; L.at = n; store(); drawTask(true, reduced() ? 0 : Math.sign(d)); root.scrollTop = 0; };
+  // What the assistant knows about the screen (pagectx.js): this task, how many are done, and their language.
+  app.pageState = () => { const t = tasks[L.at], x = t.kind === "step" ? steps[t.i] : null;
+    return { guide: { next: { title: t.kind === "ask" ? `Ask ${first}: ${t.title}` : t.title, say: x ? x.say || x.do || x.show : t.kind === "safe" ? "Any safeguarding worries today?" : t.title }, n: L.at, done: doneN(), total: tasks.length }, language: g?.language ?? "" }; };
   const go = (d) => {
     const n = L.at + d;
-    if (n < 0 || n >= steps.length) return;
-    L.at = n; store(); drawStep(true, reduced() ? 0 : d); root.scrollTop = 0;
+    if (n < 0 || n >= tasks.length) return;
+    jump(n);
   };
-  // Done also ticks the guide step (gdtick), so the guide card and its "What we did" starter agree.
+  // Done on a guide step also ticks it (gdtick), so "What we did" and the guide agree.
   const setOut = (k, why = "") => {
-    const i = L.at;
-    L.out[i] = { s: k, at: now(), ...(why && { why }) };
-    if (g) saved.gdtick = [...new Set([...(saved.gdtick ?? []).map(String).filter((x) => x !== String(i)), ...(k === "done" ? [String(i)] : [])])];
+    const t = tasks[L.at], o = { s: k, at: now(), ...(why && { why }) };
+    if (t.kind === "step") {
+      L.out[t.i] = o;
+      if (g) saved.gdtick = [...new Set([...(saved.gdtick ?? []).map(String).filter((x) => x !== String(t.i)), ...(k === "done" ? [String(t.i)] : [])])];
+    } else L.more[t.id] = o;
+    if (t.kind === "safe" && k === "done" && !saved.sg) saved.sg = "none"; // the write-up's safeguarding question, pre-filled: the worker still checks it
     store();
-    toast(`${OUTCOME[k]}: ${steps[i].title}`);
-    if (i < steps.length - 1) go(1); else drawStep();
+    toast(`${label(t, k)}: ${t.title}`);
+    if (L.at < tasks.length - 1) go(1); else drawTask();
   };
   const mark = (k) => {
-    if (L.out[L.at]?.s === k) { // tapped again: undo
-      delete L.out[L.at];
-      if (g) saved.gdtick = (saved.gdtick ?? []).map(String).filter((x) => x !== String(L.at));
-      store(); return drawStep();
+    const t = tasks[L.at], o = t.kind === "step" ? L.out[t.i] : L.more[t.id];
+    if (o?.s === k) { // tapped again: undo
+      if (t.kind === "step") { delete L.out[t.i]; if (g) saved.gdtick = (saved.gdtick ?? []).map(String).filter((x) => x !== String(t.i)); }
+      else delete L.more[t.id];
+      store(); return drawTask();
     }
-    if (k !== "no") return setOut(k);
-    $("#lv-no").hidden = false; $("#lv-no").scrollIntoView({ block: "center" }); $("#lv-why").focus({ preventScroll: true });
+    if (t.kind === "ask" && k === "done" && !$(`#${t.id}`).value.trim()) { toast(`Write or say ${first}'s answer first, or tap Not today.`); return $(`#${t.id}`).focus(); }
+    if (k === "done" || (k === "not" && !t.required)) return setOut(k);
+    const p = $("#lv-no"); p.dataset.k = k; p.hidden = false;
+    $("#lv-why-l").textContent = k === "no" ? `Why did ${first} say no? (optional)` : `Why not today? (needed: ${t.focus ? "today's focus" : "the safeguarding check"} can't be left blank)`;
+    $("#lv-no-skip").hidden = !outcomeOk(t, k, ""); $("#lv-why-msg").textContent = "";
+    p.scrollIntoView({ block: "center" }); $("#lv-why").focus({ preventScroll: true });
+  };
+  // Finish: a friendly check first if anything has no outcome. Never stuck: Not today is always allowed, with a
+  // reason where one is needed (safeguarding and today's focus).
+  const tryFinish = () => {
+    const left = undone(tasks, L, saved);
+    if (!left.length) return finish();
+    listDlg.innerHTML = `<form class="stack lv-sheet-in" id="lv-left"><div class="row between"><h2 id="lv-th">${left.length} thing${left.length > 1 ? "s" : ""} not done yet</h2><button type="button" class="icon-btn" data-x aria-label="Close">${icon("close")}</button></div>
+      <div class="muted">Go back to them, or mark them Not today.</div>${taskRows(left)}
+      ${left.filter((t) => t.required).map((t) => `<label for="lv-r-${t.id}">Why not today: ${esc(t.title)}? <span class="muted">(needed)</span></label><input id="lv-r-${t.id}" maxlength="200">`).join("")}
+      ${left.some((t) => !t.required) ? `<label for="lv-r-all">Reason for the others <span class="muted">(optional)</span></label><input id="lv-r-all" maxlength="200">` : ""}
+      <div id="lv-left-msg" role="alert"></div>
+      <div class="lv-row"><button type="button" class="btn ghost" data-x>Go back</button><button class="btn" id="lv-left-ok">Mark them Not today and finish</button></div></form>`;
+    listDlg.querySelector("form").onsubmit = (e) => {
+      e.preventDefault();
+      const why = (t) => listDlg.querySelector(`#lv-r-${t.required ? t.id : "all"}`)?.value.trim() ?? "";
+      const miss = left.find((t) => !outcomeOk(t, "not", why(t)));
+      if (miss) { listDlg.querySelector("#lv-left-msg").innerHTML = `<div class="alert">Say why ${esc(miss.title)} wasn't done today. It can't be left blank.</div>`; return listDlg.querySelector(`#lv-r-${miss.id}`).focus(); }
+      const at = now();
+      for (const t of left) { const o = { s: "not", at, ...(why(t) && { why: why(t) }) }; if (t.kind === "step") L.out[t.i] = o; else L.more[t.id] = o; }
+      store(); listDlg.close(); finish();
+    };
+    listDlg.showModal(); listDlg.querySelector("[data-go]")?.focus();
   };
   // Swipe left or right for Next and Back (not while typing in a box).
   let sx = null, sy = 0;
@@ -162,7 +232,7 @@ export function livePage(app, ctx) {
       const box = el.querySelector(`#${m.dataset.mic}`);
       if (m.rec) return m.rec.stop();
       const rec = (m.rec = Object.assign(new SR(), { lang: "en-GB", interimResults: true, maxAlternatives: 1 })), was = box.value.trim();
-      rec.onresult = (e) => { box.value = `${was}${was ? " " : ""}${[...e.results].map((x) => x[0].transcript).join("")}`; if (!box.dataset.ai) box.dataset.said = box.value; };
+      rec.onresult = (e) => { box.value = `${was}${was ? " " : ""}${[...e.results].map((x) => x[0].transcript).join("")}`; box.mic = true; box.dispatchEvent(new Event("input", { bubbles: true })); box.mic = false; }; // saved like typing, and counted as their words
       rec.onerror = (e) => toast(e.error === "not-allowed" ? "The microphone is blocked here. Type instead, or tap the microphone on your keyboard." : "Didn't catch that. Try again or type.");
       rec.onend = () => { m.rec = null; m.setAttribute("aria-pressed", "false"); m.classList.remove("listening"); box.focus(); };
       m.setAttribute("aria-pressed", "true"); m.classList.add("listening");
@@ -175,7 +245,14 @@ export function livePage(app, ctx) {
   const openSheet = (html, wire) => { sheet.innerHTML = `<form method="dialog" class="stack">${html}</form>`; wireMics(sheet); wire(sheet.querySelector("form")); sheet.showModal(); sheet.querySelector("textarea,input")?.focus(); };
   const close = `<button type="button" class="icon-btn" data-x aria-label="Close">${icon("close")}</button>`;
   // Which words are really theirs: typing and the microphone count; a change the AI writes in (an untrusted input event) does not.
-  sheet.addEventListener("input", (e) => { const t = e.target; if (t.id !== "lv-q") return; if (!e.isTrusted) t.dataset.ai = "1"; else if (!t.dataset.ai) t.dataset.said = t.value; });
+  // An answer box the AI changes: what they said (typed or spoken) is saved in Their words, so their exact words are kept.
+  root.addEventListener("input", (e) => {
+    const t = e.target; if (t.id !== "lv-q" && !/^q\d+$/.test(t.id)) return;
+    if (e.isTrusted || t.mic) { if (!t.dataset.ai) t.dataset.said = t.value; return; }
+    t.dataset.ai = "1";
+    const said = String(t.dataset.said ?? "").trim();
+    if (t.id !== "lv-q" && said && said !== t.value.trim() && !L.caps.some((c) => c.k === "quote" && c.text === said)) { capture("quote", said); toast("Their exact words are kept in Their words"); }
+  });
   sheet.addEventListener("click", (e) => { if (e.target.closest("[data-x]") || e.target === sheet) sheet.close(); });
   const SHEETS = {
     quote: () => openSheet(`<div class="row between"><h2 id="lv-sh">${esc(first)}'s words</h2>${close}</div>
@@ -231,14 +308,14 @@ export function livePage(app, ctx) {
     store(); drawSummary();
   };
   const drawSummary = () => {
-    const n = (k) => Object.values(L.out).filter((o) => o?.s === k).length, caps = (k) => L.caps.filter((c) => c.k === k);
+    const n = (k) => tasks.filter((t) => out(t)?.s === k).length, caps = (k) => L.caps.filter((c) => c.k === k);
     const due = new Date(Date.parse(L.start) + 48 * 36e5);
     body.innerHTML = `<section class="lv-sum stack" aria-labelledby="lv-h">
       <div class="lv-fin">${icon("check", 30)}</div><h1 id="lv-h" tabindex="-1">Session finished</h1>
       <div class="card"><div><b>${hm(L.start)} to ${hm(L.end)}</b> · ${minutes(L.start, L.end)} minute${minutes(L.start, L.end) === 1 ? "" : "s"} · In person</div><div class="muted">Focus: ${esc(r.prep.mainFocus)}</div>
         ${L.endOnPhone ? `<div class="muted">Finished with no signal: the time is from this phone.</div>` : ""}</div>
       <div class="lv-counts"><span class="pill GREEN">${n("done")} done</span><span class="pill AMBER">${n("not")} not today</span><span class="pill RED">${n("no")} said no</span></div>
-      <ul class="lv-list">${steps.map((s, i) => { const o = L.out[i]; return `<li class="${o?.s ?? "none"}"><span class="lv-tick">${o ? OUT_ICON[o.s].replace(/width="22" height="22"/, 'width="18" height="18"') : ""}</span><div><b>${esc(s.title)}</b><div class="muted">${o ? `${OUTCOME[o.s]}${o.why ? `: ${esc(o.why)}` : ""}` : "Not marked"}</div></div></li>`; }).join("")}</ul>
+      ${taskRows(tasks, false)}
       ${caps("quote").length ? `<div class="card"><div class="label">Their words</div>${caps("quote").map((c) => `<blockquote>“${esc(c.text)}”</blockquote>`).join("")}</div>` : ""}
       ${caps("photo").length ? `<div class="card"><div class="label">Photos</div>${caps("photo").map((c) => `<div>${icon("camera", 16)} ${esc(c.text)}${c.queued ? ' <span class="muted">(on this phone, sends with signal)</span>' : ""}</div>`).join("")}</div>` : ""}
       ${caps("note").length ? `<div class="card"><div class="label">Your notes</div>${caps("note").map((c) => `<div>• ${esc(c.text)}</div>`).join("")}</div>` : ""}
@@ -249,12 +326,12 @@ export function livePage(app, ctx) {
     root.classList.add("lv-done-view");
     drawTl();
     $("#lv-h").focus({ preventScroll: true }); root.scrollTop = 0;
-    $("#lv-resume").onclick = () => { delete L.end; delete L.endOnPhone; store(); drawStep(); };
+    $("#lv-resume").onclick = () => { delete L.end; delete L.endOnPhone; store(); drawTask(); };
     $("#lv-later").onclick = () => toast("Saved as a draft. Write it up from Today or the resident's page.");
     $("#lv-write").onclick = () => { const risk = [r.prep.choice?.risk, g?.builtFor?.risk].find((k) => r.risks.some((x) => x.name === k)) ?? "";
-      Object.assign(saved, writeUpFill(saved, { steps, live: L, first, me, risk })); store(); ctx.writeUp(); };
+      Object.assign(saved, writeUpFill(saved, { steps, live: L, first, me, risk, asks: asksLeft(tasks, L) })); store(); ctx.writeUp(); };
   };
 
-  if (L.end) drawSummary(); else drawStep(false);
+  if (L.end) drawSummary(); else drawTask(false);
   store(); // the start stamp and the step are in the draft from the first second
 }

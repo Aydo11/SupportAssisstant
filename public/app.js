@@ -51,7 +51,7 @@ import { focusOptions, overdueRisks, chosenLine } from "/focus.js";
 import { guidedPage } from "/guided.js";
 import { formLabel, codeFor, typeName, typeOf, useFormSets, formSets, READ_TYPES } from "/formtypes.js";
 import { formCodesCard } from "/formsettings.js";
-import { servicesCard, guideCard, guideStarter } from "/guideview.js";
+import { servicesCard, guideCard } from "/guideview.js";
 import { livePage } from "/liveview.js";
 import { canGoLive } from "/live.js";
 import { mergeDraft, ago, lateText, hasTyping } from "/drafts.js";
@@ -1424,12 +1424,12 @@ async function session(id, step = "") {
   // Under each heading: why this step matters and what to do, in plain words.
   const INFO = Object.fromEntries(Object.keys(STEP_INFO).filter((k) => k !== "next" && k !== "sign").map((k) => { const x = stepInfo(k, esc(first)); return [k, [x.why, x.todo]]; })); // shared with the assistant (pagectx.js)
   const scr = (k, q, body) => `<section class="scr stack" data-scr="${k}" hidden><div class="scr-n muted" aria-live="polite"></div><h1 tabindex="-1">${q}</h1>${INFO[k] ? `<div class="scr-info"><div><b>Why:</b> ${INFO[k][0]}</div><div><b>What to do:</b> ${INFO[k][1]}</div></div>` : ""}<div class="coach" role="note" hidden></div>${body}</section>`;
-  app.innerHTML = `${flowBar(2, `#/prep/${id}`, id)}<div id="gd"></div>
+  app.innerHTML = `${flowBar(2, `#/prep/${id}`, id)}
   ${sess.worker && sess.worker !== user().name ? `<div class="card warn"><div class="label">Picking up</div><div>${esc(sess.worker)} started this session ${esc(at(sess.startedAt))}. Anything they typed was saved as a draft and is filled in below: check it with them if you can, and write only what you know. The note goes under the name you give at the end.</div></div>` : ""}
   ${scr("did", "What did you do together?", `<div class="muted">Step by step: calls, forms, referrals, reference numbers. Tap to add, then add the details.</div>${tapChips("sum", DID_CHIPS)}
     <label class="sr" for="sum">What you did together</label><textarea id="sum" rows="6" class="big"></textarea><div class="wc" id="wc-sum" aria-live="polite"></div>${mic}${elBtn("sum", "did", "What you did")}
     ${liveNotes.length ? `<div class="card soft"><div class="label">Your notes from the session</div>${liveNotes.map((c) => `<div>• ${esc(c.text)}</div>`).join("")}<div class="muted">Only for you: add anything from them to the boxes in your own words.</div></div>` : ""}
-    ${p.guide ? `<button type="button" class="btn ghost sm" id="gd-starter">Add the steps I ticked in the Session guide</button><div class="muted" id="gd-starter-msg" aria-live="polite"></div>` : ""}`)}
+`)}
   ${scr("rdid", `What did ${esc(first)} do themselves?`, `${tapChips("rdid", RDID_CHIPS)}<label class="sr" for="rdid">What they did themselves</label><textarea id="rdid" rows="3" class="big"></textarea>${mic}${elBtn("rdid", "resident", "What they did themselves")}`)}
   ${scr("how", "How did it go?", `<div class="muted">Something you can check: "Registered for the course", not "could help".</div>${tapChips("outcome", OUT_CHIPS)}
     <label class="sr" for="outcome">What came out of it</label><textarea id="outcome" rows="3" class="big"></textarea>${elBtn("outcome", "outcome", "What came out of it")}
@@ -1490,17 +1490,6 @@ async function session(id, step = "") {
     <div class="card full-card" id="full" aria-live="polite" hidden></div>`)}
   <div class="cta"><button class="btn" id="go">Next</button></div>`;
   const saved = keep(id, sess.startedAt), v = (s) => app.querySelector(s).value.trim(), $ = (s) => app.querySelector(s);
-  let gd = null;
-  guideCard($("#gd"), { api, r, first, draft: saved, mode: "session", toast }).then((x) => (gd = x));
-  // "What we did" starter: only the guide steps the worker ticked. Added to what they typed, never replacing it.
-  $("#gd-starter")?.addEventListener("click", () => {
-    const t = guideStarter(r, saved), box = $("#sum"), msg = $("#gd-starter-msg");
-    if (!t) return (msg.textContent = "Tick the steps you did in the Session guide first (at the top of the page).");
-    box.value = [box.value.trim(), ...t.split("\n").filter((l) => !box.value.includes(l))].filter(Boolean).join("\n"); // pressed twice: nothing doubled
-    box.dispatchEvent(new Event("input", { bubbles: true }));
-    msg.textContent = "Added. Now add the details: who you rang, what was said, any reference numbers.";
-    box.focus();
-  });
   const ticked = (name) => [...app.querySelectorAll(`[name="${name}"]:checked`)].map((x) => x.value);
   const drawProof = () => {
     const files = saved.proofFiles ?? [], queued = saved.proofQueued ?? [];
@@ -1594,7 +1583,7 @@ async function session(id, step = "") {
   const BOX_OF = { did: "sum", didWords: "sum", resident: "rdid", words: "words", home: "home", present: "present" };
   app.pageState = () => {
     const b = gather(), here = complianceChecklist(b, b.nextSteps).filter((x) => x.required && (SCREEN_OF[x.key] ?? "check") === cur);
-    return { step: cur, guide: gd?.state() ?? null, filled: here.filter((x) => x.ok).map((x) => x.label), empty: here.filter((x) => !x.ok).map((x) => x.label),
+    return { step: cur, filled: here.filter((x) => x.ok).map((x) => x.label), empty: here.filter((x) => !x.ok).map((x) => x.label),
       left: drawLeft().map((x) => ({ ask: x.ask, step: SCREEN_OF[x.key] ?? "check", box: BOX_OF[x.key] })) };
   };
   // Next step: 2-3 ideas from what was typed (STEPS), one tap each; who and when come filled in.

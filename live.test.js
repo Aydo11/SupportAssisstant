@@ -6,7 +6,9 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { liveSteps, askOn, liveStarter, liveSuggest, quotesText, writeUpFill, minutes, canGoLive, splitQuote } from "./public/live.js";
+import { liveSteps, liveTasks, taskOut, undone, outcomeOk, asksLeft, focusStep, liveStarter, liveSuggest, quotesText, writeUpFill, minutes, canGoLive, splitQuote } from "./public/live.js";
+import { openItems, readyQuestions } from "./public/timeline.js";
+import { readFileSync } from "node:fs";
 import { fallbackGuide } from "./public/guide.js";
 
 const guide = fallbackGuide({ topic: "money", focus: "Money and debt" });
@@ -55,14 +57,12 @@ test("times, length and mode go into the write-up; what was typed in What you di
   assert.deepEqual([worried.sg, worried.sgnote], ["concern", "Bruise on arm"]);
 });
 
-test("no guide yet: the steps come from Get ready's focus, and each question lands on one step", () => {
+test("no guide yet: the steps come from Get ready's focus", () => {
   const s = liveSteps({ mainFocus: "Benefits: Universal Credit journal", plannedOutcome: "Journal message sent", checkIns: ["Mood"] });
   assert.equal(s.length, 3);
   assert.equal(s[1].title, "Benefits: Universal Credit journal");
   assert.ok(s[0].say.includes("Mood") && s[1].say.includes("Journal message sent"));
   assert.equal(liveSteps({ guide }), steps);
-  const on = askOn(s, [{ text: "Have you got your Universal Credit journal?" }, { text: "Anything else?" }, { text: "Quick check-in: how is your mood?" }]);
-  assert.deepEqual(on, [1, 1, 0]); // no shared word: the main step
 });
 
 test("the 48-hour rule still holds: an open session past it cannot come back to this screen", () => {
@@ -125,4 +125,63 @@ test("with no guide, every step still has the sections, from Get ready and the t
   assert.match(s[1].together[0], /debt advice/); // the money topic's "do together"
   assert.equal(s[1].show, "Today we want to: Ring the debt advice line");
   assert.doesNotMatch(JSON.stringify(s), /\b0\d{3,}/); // no phone numbers made up
+});
+
+// ---- The session screen's tasks: the guide and Get ready's questions together, made sure of before Finish.
+const QS = [{ text: 'Did "Ring the GP" happen? What came of it?', forRisk: "Last time's next step" }, { text: "Today is about money. What would make it useful for you?" }, { text: "Quick check-in: how are things with sleep?" }];
+
+test("every Get ready question and every guide step is a task, in order: check-in, questions, the focus, safeguarding, next step", () => {
+  const t = liveTasks(steps, QS);
+  assert.deepEqual(t.filter((x) => x.kind === "step").map((x) => x.i).sort(), steps.map((_, i) => i));
+  assert.deepEqual(t.filter((x) => x.kind === "ask").map((x) => x.title).sort(), QS.map((q) => q.text).sort());
+  assert.deepEqual(t.map((x) => x.id), ["s0", "q0", "q2", "q1", ...steps.slice(1, -1).map((_, i) => `s${i + 1}`), "sg", `s${steps.length - 1}`]);
+  assert.deepEqual(t.filter((x) => x.required).map((x) => x.id), [`s${focusStep(steps)}`, "sg"]); // today's focus and safeguarding
+  assert.equal(steps[focusStep(steps)].title, "Do one thing together");
+  assert.equal(liveTasks(liveSteps({ mainFocus: "Rent" }), []).find((x) => x.focus).title, "Rent"); // no guide: the focus step itself
+});
+
+test("answers typed on Get ready carry over as done; Finish lists what is not done yet", () => {
+  const t = liveTasks(steps, QS), live = { out: { 0: { s: "done" } }, more: {}, caps: [] };
+  assert.deepEqual(taskOut(t.find((x) => x.id === "q0"), live, { q0: "Yes, booked for Monday" }), { s: "done", answered: true });
+  assert.equal(taskOut(t.find((x) => x.id === "q1"), live, { q1: "   " }), null); // blank is not an answer
+  const left = undone(t, live, { q0: "Yes, booked for Monday" });
+  assert.deepEqual(left.map((x) => x.id), ["q2", "q1", ...steps.slice(1, -1).map((_, i) => `s${i + 1}`), "sg", `s${steps.length - 1}`]);
+  const all = { out: Object.fromEntries(steps.map((_, i) => [i, { s: "done" }])), more: { q1: { s: "not" }, q2: { s: "no" } }, caps: [{ k: "worry", text: "x" }] };
+  assert.deepEqual(undone(t, all, { q0: "Yes" }), []); // a raised worry answers the safeguarding check
+});
+
+test("safeguarding and today's focus can't be left blank: Done, They said no, or Not today with a reason", () => {
+  const t = liveTasks(steps, QS), sg = t.find((x) => x.id === "sg"), focus = t.find((x) => x.focus), q = t.find((x) => x.kind === "ask");
+  for (const x of [sg, focus]) {
+    assert.equal(outcomeOk(x, "not", ""), false);
+    assert.equal(outcomeOk(x, "not", "  "), false);
+    assert.equal(outcomeOk(x, "not", "Ran out of time"), true);
+    assert.equal(outcomeOk(x, "done"), true);
+    assert.equal(outcomeOk(x, "no"), true);
+  }
+  assert.equal(outcomeOk(q, "not", ""), true); // anything else: Not today is always allowed, reason optional
+});
+
+test("Not today and refused become next steps, and next time's Get ready asks about them (agreed last time)", () => {
+  const t = liveTasks(steps, QS), live = { out: { 1: { s: "not", why: "No time" }, 2: { s: "no" } }, more: { q2: { s: "not" } }, caps: [], start: "2026-12-13T10:00:00Z", end: "2026-12-13T10:40:00Z" };
+  const fill = writeUpFill({}, { steps, live, first: "Sam", me: "Jo Bloggs", asks: asksLeft(t, live) });
+  assert.deepEqual([fill.n0, fill.n1, fill.n2], [`Try again: ${steps[1].title}`, `Ask again about: ${steps[2].title}`, `Ask again: ${QS[2].text}`]);
+  assert.equal(fill.w0, "Sam and Jo Bloggs");
+  assert.ok(fill.liveSuggest.barriers.includes(`Not asked today: ${QS[2].text}`));
+  const many = writeUpFill({}, { steps, live: { ...live, out: { 0: { s: "not" }, 1: { s: "not" }, 2: { s: "not" }, 3: { s: "not", why: "No time" } } }, first: "Sam", me: "Jo", asks: [] });
+  assert.equal(many.n0, `Try again: ${steps[3].title}`); // today's focus comes first: only 3 next steps fit
+  assert.equal(writeUpFill({ n0: "Sam to ring the GP" }, { steps, live, first: "Sam", me: "Jo", asks: [] }).n0, undefined); // the worker's own next steps are kept
+  // Signed: the note's next steps are open items, which Get ready asks about next time.
+  const nextSteps = [0, 1, 2].map((i) => ({ text: fill[`n${i}`], who: fill[`w${i}`], due: "" }));
+  const r = { notes: [{ id: "n1", date: "2026-12-13", text: "We met and talked about money.", nextSteps }], proofs: [], risks: [] };
+  const asks = readyQuestions(openItems(r), []).map((q) => q.text);
+  assert.deepEqual(asks, nextSteps.map((x) => `Did "${x.text}" happen? What came of it?`));
+});
+
+test("the write-up has no guide panel, and Get ready has no ticks: steps are ticked only on the session screen", () => {
+  const app = readFileSync(new URL("./public/app.js", import.meta.url), "utf8"), gv = readFileSync(new URL("./public/guideview.js", import.meta.url), "utf8");
+  const writeUp = app.slice(app.indexOf("async function session("), app.indexOf("\nasync function ", app.indexOf("async function session(") + 10));
+  assert.ok(writeUp.length > 1000);
+  assert.doesNotMatch(writeUp, /guideCard|id="gd"|gd-starter/);
+  assert.doesNotMatch(gv, /name="gdtick"|Mark step done/);
 });

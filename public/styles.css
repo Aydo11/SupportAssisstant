@@ -1805,6 +1805,20 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
 .lv-sum>.card{background:var(--card)}
 @media (prefers-reduced-motion:reduce){.lv-in-next,.lv-in-back{animation:none}.lv-track i,.lv-fold>summary::before,.lv-cap{transition:none}}
 .lv-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.lv-ask>summary{list-style:none;display:flex;gap:8px;align-items:baseline}.lv-ask>summary::-webkit-details-marker{display:none}
-.lv-ask>summary::before{content:"";flex:none;width:8px;height:8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg);transition:transform .2s;margin:0 4px}
-.lv-ask[open]>summary::before{transform:rotate(45deg)}
+.lv-ask>summary,.lv-why>summary{list-style:none;display:flex;gap:8px;align-items:baseline}.lv-ask>summary::-webkit-details-marker,.lv-why>summary::-webkit-details-marker{display:none}
+.lv-ask>summary::before,.lv-why>summary::before{content:"";flex:none;width:8px;height:8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg);transition:transform .2s;margin:0 4px}
+.lv-ask[open]>summary::before,.lv-why[open]>summary::before{transform:rotate(45deg)}
+/* In the session: the task checklist ("6 of 8 done"), the finish check and the safeguarding task */
+.lv-count{flex:none;display:inline-flex;align-items:center;gap:4px;min-height:36px;padding:4px 12px;border:1px solid var(--line-strong);border-radius:999px;background:var(--card);color:var(--ink);font:700 14px/1 var(--font);cursor:pointer}
+.lv-count:focus-visible{outline:3px solid var(--sel);outline-offset:2px}
+.lv-step>.lv-dots{margin:0 0 10px;flex-wrap:wrap}
+.lv-tasklist li{padding:0;display:block}
+.lv-tasklist li>button,.lv-tasklist li>div{display:flex;gap:10px;align-items:flex-start;width:100%;padding:10px 12px;border:0;background:none;color:inherit;font:inherit;text-align:left;border-radius:14px}
+.lv-tasklist li>button{cursor:pointer}.lv-tasklist li>button:hover{background:var(--hover)}
+.lv-tasklist li.here{border-color:var(--brand);box-shadow:0 0 0 2px var(--brand)}
+.lv-tasklist .lv-st{display:block;font-size:15px}
+.lv-sheet-in{padding:16px;max-height:80dvh;overflow:auto}
+#lv-tasks .lv-row>.btn{flex:1;min-height:52px;justify-content:center}
+.lv-raise{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:52px;margin:6px 0;background:var(--red-soft);color:var(--red-ink);border:2px solid var(--red);font-weight:700}
+.lv-ask .lv-in textarea,.lv-card textarea{font-size:17px}
+.lv-card .lv-in textarea{margin:0;min-width:0}
