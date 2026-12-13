@@ -58,3 +58,9 @@ test("itemsFor: the same flag on several notes shows once per resident, with a c
   assert.match(items[0].text, /3 times: 2026-12-01, 2026-12-04, 2026-12-08/);
   assert.equal(items[0].href, "#/visit/t1/t1-a2");
 });
+
+test("itemsFor: no key worker is urgent on Needs you now, says who it was, and opens the staff picker", () => {
+  const x = itemsFor({ ...base, worker: "", workerWhy: "'adam' isn't on the staff list" }, "2026-12-10").find((i) => i.kind === "No key worker");
+  assert.deepEqual([x.level, x.text, x.href], [0, "'adam' isn't on the staff list: pick someone", "#/residents?assign=t1"]);
+  assert.ok(!itemsFor(base, "2026-12-10").some((i) => i.kind === "No key worker"));
+});

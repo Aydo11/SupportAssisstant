@@ -6,6 +6,7 @@ import { downloadHtmlPdf } from "/pdfwrite.js";
 import { raiseDialog } from "/requestsview.js";
 import { canOpenPage } from "/shell.js";
 import { sideHtml, sideWire, folderHead, roomsPanel, emptyRooms, pickFolder, FOLDER_EDITORS } from "/folderview.js";
+import { holders, workerSelect } from "/staff.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const enc = encodeURIComponent;
@@ -49,7 +50,7 @@ const COLS = [
   ["Name", "name", (x) => (canOpenPage(USER.role, "residents", x.id) ? `<a href="#/residents/${esc(x.id)}">${esc(x.name)}</a>` : esc(x.name)) + `${x.requestOpen ? ` <span class="pill AMBER" title="Records request open">Request</span>` : ""}${x.riskNoPlan ? ` <span class="pill RED" title="${x.riskNoPlan} risk${x.riskNoPlan > 1 ? "s" : ""} scored 5+ with no plan">No risk plan</span>` : ""}`, (x) => x.name],
   ["Property", "property", (x) => (x.propertyId ? `<button type="button" class="link-btn" data-rooms="${esc(x.propertyId)}" aria-haspopup="dialog">${esc(x.property)}</button>` : esc(x.property || "–")), (x) => x.property],
   ["Room", "room", (x) => esc(x.room), (x) => x.room],
-  ["Key worker", "worker", (x) => (x.worker ? `<a href="#/residents?worker=${enc(x.worker)}">${esc(x.worker)}</a>` : `<span class="muted">None</span>`), (x) => x.worker],
+  ["Key worker", "worker", (x) => (x.worker ? `<a href="#/residents?worker=${enc(x.worker)}">${esc(x.worker)}</a>` : `<span class="pill AMBER">No key worker</span>`), (x) => x.worker || "No key worker"],
   ["Provider", "provider", (x) => esc(x.provider || "–"), (x) => x.provider],
   ["Audit", "score", ragPill, (x) => (x.score == null ? "Not audited" : `${x.score}/20 ${x.rag}`)],
   ["Last contact", "contact", contactCell, (x) => x.lastContact ?? "Never"],
@@ -119,10 +120,17 @@ export async function residentsList({ app, api, user, toast, fail, icon, actions
   ${lead ? `<div class="rq-bar card cl-bar" id="cl-bar" hidden><span id="cl-n" role="status"></span>
     <div class="cl-acts"><button type="button" class="btn ghost sm" data-do="reassign">Change key worker</button><button type="button" class="btn ghost sm" data-do="request">Records request</button><button type="button" class="btn ghost sm" data-do="audit">Run audits</button>
     <button type="button" class="btn ghost sm" data-do="archive">Archive</button>${editor && folders ? `<button type="button" class="btn ghost sm" data-do="file">Put in a folder</button>${folder ? `<button type="button" class="btn ghost sm" data-do="unfile">Take out of ${esc(folder.name)}</button>` : ""}` : ""}<button type="button" class="btn ghost sm" data-do="csv">Export CSV</button><button type="button" class="btn ghost sm" data-do="pdf">PDF summary</button><button type="button" class="btn ghost sm" data-do="clear">Untick all</button></div></div>` : ""}`;
-  app.innerHTML = `${headHtml}<div class="fd-lay">${sideHtml(q, d, folders, editor, USER.name)}<div class="fd-main">${folder ? folderHead(folder, editor) : emptyView ? `<div class="fd-head"><h2>Empty rooms</h2><span class="muted">Properties with a free room. Pick one to see its rooms.</span></div>` : ""}${listHtml}</div></div>`;
+  // No key worker: at the top for admins and managers, each with Assign. Never hidden: they stay here until someone is picked.
+  const noWorker = d.noWorker?.length ? `<section class="card warn nkw" aria-labelledby="nkw-h"><h2 id="nkw-h">No key worker <span class="count">${d.noWorker.length}</span></h2>
+    <div class="muted">These tenants have nobody to visit them. Pick a key worker for each.</div><ul class="plain stack">${d.noWorker.map((x) => `<li class="row between wrap"><span><a href="#/residents/${esc(x.id)}"><b>${esc(x.name)}</b></a> · ${esc(x.room)}${x.why ? ` <span class="muted">· ${esc(x.why)}</span>` : ""}</span>
+    <button type="button" class="btn sm" data-assign="${esc(x.id)}" data-name="${esc(x.name)}">Assign</button></li>`).join("")}</ul></section>` : "";
+  app.innerHTML = `${headHtml}${noWorker}<div class="fd-lay">${sideHtml(q, d, folders, editor, USER.name)}<div class="fd-main">${folder ? folderHead(folder, editor) : emptyView ? `<div class="fd-head"><h2>Empty rooms</h2><span class="muted">Properties with a free room. Pick one to see its rooms.</span></div>` : ""}${listHtml}</div></div>`;
   app.dataset.loadMs = Math.round(performance.now() - t0); // shown nowhere; read when checking the speed
 
   const $ = (s) => app.querySelector(s), form = $("#cl-form");
+  app.querySelectorAll("[data-assign]").forEach((b) => (b.onclick = () => assignDialog(api, toast, b.dataset.assign, b.dataset.name)));
+  const auto = d.noWorker?.find((x) => x.id === q.get("assign")); // from the Dashboard's "Needs you now"
+  if (auto) assignDialog(api, toast, auto.id, auto.name);
   const ctxF = { api, toast, fail, folders, folder, editor, role: USER.role };
   sideWire(app, ctxF);
   $(".fd-main").onclick = (e) => { const b = e.target.closest("[data-rooms]"); if (b) roomsPanel(b.dataset.rooms, ctxF, b); };
@@ -170,6 +178,19 @@ export async function residentsList({ app, api, user, toast, fail, icon, actions
   };
 }
 const filtersOnly = () => { const q = here(), out = new URLSearchParams(); for (const k of FILTER_KEYS) if (q.get(k)) out.set(k, q.get(k)); for (const k of ["sort", "dir", "group"]) if (q.get(k)) out.set(k, q.get(k)); return out.toString(); };
+
+// Assign a key worker from the staff list (people who can hold a caseload; a manager sees their own team).
+async function assignDialog(api, toast, id, name) {
+  const people = holders((await api("/api/staff")).staff);
+  const dlg = dialog(`<h2>Key worker for ${esc(name)}</h2><label for="as-w">Key worker</label>${workerSelect("as-w", people, "", 'name="worker"')}
+    <label>Why <span class="muted">(optional, goes in their history)</span><input name="reason" maxlength="200" placeholder="e.g. New tenant"></label>`, "Assign");
+  dlg.ok = async (f) => {
+    await api("/api/assign", { id, worker: f.get("worker"), reason: f.get("reason") });
+    toast(`${f.get("worker")} is now ${name}'s key worker`);
+    const q = here();
+    if (q.has("assign")) { q.delete("assign"); go(q); } else dispatchEvent(new HashChangeEvent("hashchange"));
+  };
+}
 
 async function saveView(api, toast, fail) {
   const dlg = dialog(`<h2>Save this view</h2><div class="muted">Saves these filters with a name, for you only. It shows at the top of the Residents page.</div>

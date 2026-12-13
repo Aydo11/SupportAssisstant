@@ -3,6 +3,7 @@
 import { inflateRawSync } from "node:zlib";
 import { parseCsv } from "./supportlog.js";
 import { propertyFrom, occupancy } from "./properties.js";
+import { findStaff, canHold } from "./public/staff.js";
 
 export const MAX_BYTES = 5 * 1024 * 1024, MAX_ROWS = 2000;
 const fail = (message) => { throw Object.assign(new Error(message), { status: 400 }); };
@@ -108,7 +109,7 @@ export const FIELDS = {
     ["moveIn", "Move-in date", true, ["move in date", "move in", "moved in", "date moved in", "start date", "tenancy start", "tenancy start date", "licence start", "licence start date", "occupation date", "check in date", "entry date"]],
     ["dob", "Date of birth", false, ["dob", "date of birth", "birth date", "birthday", "born"]],
     ["age", "Age", false, ["age", "age years"]],
-    ["keyWorker", "Key worker", true, ["key worker", "keyworker", "support worker", "worker", "assigned worker", "case worker", "caseworker", "allocated worker", "staff"]],
+    ["keyWorker", "Key worker", false, ["key worker", "keyworker", "support worker", "worker", "assigned worker", "case worker", "caseworker", "allocated worker", "staff"]],
     ["provider", "Provider or form set", false, ["provider", "rsl", "landlord", "housing provider", "form set", "forms", "registered provider"]],
   ],
   staff: [
@@ -239,8 +240,10 @@ export function checkRows(kind, read, mapping, ctx) {
       const age = dob ? yearsOn(dob, ctx.today) : v.age && /^\d+$/.test(v.age.trim()) ? +v.age : null;
       if (!v.dob && !v.age) why.push("Date of birth (or age) is missing.");
       else if ((dob || !v.dob) && (age == null || age < 16 || age > 120)) why.push(`Age must be from 16 to 120. This row gives ${dob ? `a date of birth of ${nice(dob)}` : `"${v.age}"`}.`);
-      const kw = v.keyWorker && ctx.staff.find((s) => norm(s.name) === norm(v.keyWorker));
-      if (v.keyWorker && (!kw || kw.disabled || !["worker", "manager"].includes(kw.role))) why.push(kw ? `${kw.name} is not a support worker or manager who is still working, so cannot be a key worker.` : `${v.keyWorker} is not on the staff list. Add them on the Staff page first.`);
+      // Matched by name or username, ignoring case and spaces. Anyone else: imported with "No key worker yet" and a warning, never hidden.
+      const found = v.keyWorker && findStaff(ctx.staff, v.keyWorker, ctx.accounts), kw = canHold(found) ? found : null;
+      if (!v.keyWorker) row.warnings = ["No key worker given: pick someone. They'll show under \"No key worker\" until you do."];
+      if (v.keyWorker && !kw) row.warnings = [found ? `${found.name} can't hold a caseload: pick someone. They'll show under "No key worker" until you do.` : `'${v.keyWorker.trim()}' isn't on the staff list: pick someone. They'll show under "No key worker" until you do.`];
       const provider = v.provider && providerOf(v.provider);
       if (v.provider && !provider) why.push(`Pathway does not know the provider "${v.provider}". Use one of: ${providers.join(", ")}.`);
       else if (provider && p && ![p.provider, ctx.formSets?.[p.formSet]?.name].filter(Boolean).some((x) => norm(x) === norm(provider)) && (p.provider || p.formSet)) why.push(`${p.name} is run by ${p.provider || ctx.formSets[p.formSet]?.name}, not ${provider}.`);
@@ -249,6 +252,7 @@ export function checkRows(kind, read, mapping, ctx) {
       if (old) {
         Object.assign(row, { status: "existing", match: `${old.name}, ${p.name}`, change: kw && kw.name !== old.worker ? `Key worker ${old.worker || "none"} → ${kw.name}` : "" });
         row.data = { id: old.id, worker: kw?.name };
+        delete row.warnings; // they keep the key worker they have
       } else if (p) {
         const busy = new Set([...occupancy(p, ctx.current).occupied.map((o) => o.room), ...(taken.get(p.id) ?? [])]);
         const room = v.room ? p.rooms.find((x) => norm(x) === norm(v.room) || norm(x) === norm(`Room ${v.room}`)) : p.rooms.find((x) => !busy.has(x));

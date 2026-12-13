@@ -107,7 +107,7 @@ export async function importPage({ app, api, icon, user }, kind) {
       <div class="scroll"><table class="tbl im-tbl"><thead><tr><th scope="col">Row</th><th scope="col">${kind === "properties" ? "Property" : "Name"}</th><th scope="col">Status</th><th scope="col">Why</th></tr></thead><tbody id="im-rows"></tbody></table></div>
       <div class="muted" id="im-more"></div><div class="alert" role="alert" id="im-err3" hidden></div>
       <div class="actions"><button type="button" class="btn" id="im-run"></button></div></div>`);
-    const why = (r) => (r.status === "problem" ? r.reasons.map(esc).join("<br>") : r.status === "existing" ? `Matches ${esc(r.match)}. ${r.change ? `Would change: ${esc(r.change)}.` : "Nothing new to change."}` : "");
+    const why = (r) => (r.status === "problem" ? r.reasons.map(esc).join("<br>") : r.status === "existing" ? `Matches ${esc(r.match)}. ${r.change ? `Would change: ${esc(r.change)}.` : "Nothing new to change."}` : (r.warnings ?? []).map((w) => `<span class="warn-text">${esc(w)}</span>`).join("<br>"));
     const rowsFor = (f) => checked.rows.filter((r) => !f || r.status === f);
     const draw = (f) => {
       const list = rowsFor(f);

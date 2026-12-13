@@ -38,7 +38,7 @@ export function newResident(b, ids, today = new Date().toISOString().slice(0, 10
   const summary = text(b.summary, 600, "Summary");
   return {
     id, name, age, property, room: `${room}, ${property}`, moveIn,
-    worker: text(b.worker, 80, "Key worker", true),
+    worker: text(b.worker, 80, "Key worker"), // checked against the staff list by the caller (createResident)
     summary,
     preferences: text(b.preferences, 400, "Preferences"),
     tenancy: { licenceSigned: date(b.licenceSigned, "Licence signed date", today), referral: text(b.referral, 200, "Referral") || null },

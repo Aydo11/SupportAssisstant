@@ -31,7 +31,7 @@ import { aiRoutes, NO_RESIDENT } from "./airoutes.js";
 import { checkSort } from "./sort.js";
 import { readFile as readSheet, autoMatch, takeSuggestions, columnsForAi, examples, checkRows, FIELDS, KINDS, norm, toDate } from "./sheetimport.js";
 import { SEED as SERVICE_SEED, cleanService, pickServices, topicOf, makeGuide, personFacts, clip, AREAS as SERVICE_AREAS } from "./public/guide.js";
-import { seedStaff, staffOp, assignOp, teamUnder, keyWorkerOf, disableOp } from "./public/staff.js";
+import { seedStaff, staffOp, assignOp, teamUnder, keyWorkerOf, namedWorker, findStaff, canHold, whyNone, disableOp } from "./public/staff.js";
 import { TYPE_NAMES, typeInfo, SESSION_MODES, ENTRY_MODES, MISSED_MODES, DURATIONS, RMS_PROMPTS, modeOf, rmsDuration } from "./public/rmstypes.js";
 import { routeProblem, seer, shapeFor, NOT_YOURS, actionProblem, logOpen, orgOf, canPickUp, ROUTE_ROLES } from "./access.js";
 import { checkHandout } from "./handout.js";
@@ -96,7 +96,16 @@ if (DEMO) {
   console.log(`Demo sign-ins (new passwords each start):\n${lines.join("\n")}`);
 }
 // One source for the key worker (keyWorkerOf): set at start, on assignment, when staff change and for each new resident.
-const setWorkers = () => residents.forEach((r) => (r.worker = keyWorkerOf(r, store[r.id]?.keyWorkers, store._staff)));
+// named: the name first on their record, kept so a name that comes back on the staff list works again. workerWas: the name
+// they point at when it isn't someone who can hold a caseload, so the "No key worker" list can say who it was.
+const setWorker = (r) => {
+  r.named ??= r.worker ?? "";
+  const h = store[r.id]?.keyWorkers;
+  r.worker = keyWorkerOf({ worker: r.named }, h, store._staff);
+  r.workerWas = r.worker ? "" : namedWorker({ worker: r.named }, h);
+  r.workerWhy = whyNone(r.workerWas, store._staff);
+};
+const setWorkers = () => residents.forEach(setWorker);
 setWorkers();
 // App settings, set by an admin. contactDays: how often each tenant should be contacted (default weekly).
 // shortcut: one value for everyone; a per-provider value would be picked here from the resident's property.
@@ -130,7 +139,9 @@ const ask = (mode, text, files = []) => {
   }
   return askAi(mode, text, files);
 };
-const offList = (r) => !!r.worker && !store._staff.some((s) => s.name === r.worker);
+const offList = (r) => !!r.workerWas;
+// The properties where this worker has tenants: they can cover a tenant there who has no key worker.
+const myProps = (me) => current().filter((r) => r.worker === me.name).map((r) => r.propertyId);
 // Stable fields for the daily audit: when the session started, when the note was signed and by whom (server time).
 // The resident's signature on the note: a small PNG drawn on screen, or why they did not sign. Needed for in-person sessions.
 const tenantSigOf = (t, how) => {
@@ -161,19 +172,24 @@ const OPEN_WHEN_ARCHIVED = new Set(["/api/unarchive", "/api/audit", "/api/ask", 
 // Demo residents can arrive with plan history in residents.json; it seeds their state once.
 for (const r of residents) if ((r.roadmap || r.plans) && !store[r.id]) Object.assign(state(r.id), { roadmap: r.roadmap ?? null, plans: r.plans ?? [] });
 // Adds a resident into a free room of a property. The room cap is checked on the server, whichever way the resident is added.
-const createResident = (b) => {
+// The key worker must be someone on the staff list who can hold a caseload. noneOk: imports, where an unknown name becomes "No key worker".
+const createResident = (b, noneOk = false) => {
   const p = db.properties.find((x) => x.id === b.propertyId);
   if (!p) bad("Pick a property.");
+  const w = String(b.worker ?? "").trim(), kw = findStaff(store._staff, w, store._accounts);
+  if (w && !canHold(kw)) bad(kw ? `${kw.name} can't be a key worker. Pick a support worker or manager from the list.` : `"${w}" isn't on the staff list. Pick a key worker from the list.`);
+  if (!w && !noneOk) bad("Pick a key worker from the list.");
+  b = { ...b, worker: kw?.name ?? "" };
   checkRoom(p, String(b.room ?? ""), current());
   const r = newResident({ ...b, property: p.name, formSet: p.formSet }, residents.map((x) => x.id));
   db.links[r.id] = p.id;
   saveProps();
   relink(r);
-  r.worker = keyWorkerOf(r, null, store._staff);
   r.contactDays = store._settings.contactDays;
   residents.push(r);
   added.push(r);
   writeFileSync(ADDED, JSON.stringify(added, null, 2));
+  setWorker(r);
   return r;
 };
 // The worker's signed guided forms, checked again here: only the fixed areas, a 1-10 score each, a plan for every 5+, quotes word for word.
@@ -433,7 +449,7 @@ const routes = {
   "POST /api/account": (_, b, __, me) => {
     const name = String(b.name ?? ""), at = new Date().toISOString(), op = b.op || "create";
     let out = {}, a = store._accounts.find((x) => x.name === name);
-    if (op === "disable" || op === "enable") disableOp(store._staff, store._staffLog, b, me.name, current().filter((r) => r.worker === name).length);
+    if (op === "disable" || op === "enable") { const n = current().filter((r) => r.worker === name).length; disableOp(store._staff, store._staffLog, b, me.name, n); setWorkers(); if (op === "disable") out.unassigned = n; }
     else if (op === "create") { const temp = tempPassword(); a = setAccount(store._accounts, store._staff, { ...b, password: temp }); out = { temp }; }
     else out = accountOp(a, b, store._accounts);
     if (a) endSessions(sessions, out.from ?? a.username);
@@ -469,7 +485,7 @@ const routes = {
   },
   "POST /api/typing/load": (r) => ({ draft: latestTyping(state(r.id)) }),
   // Cover: names and rooms only of teammates' tenants a worker may pick up (access.js).
-  "GET /api/pickup": (_, __, ___, me) => current().filter((r) => !me.see(r) && canPickUp(me, r, store._staff)).map((r) => ({ id: r.id, name: r.name, room: r.room, worker: r.worker })),
+  "GET /api/pickup": (_, __, ___, me) => current().filter((r) => !me.see(r) && canPickUp(me, r, store._staff, myProps(me))).map((r) => ({ id: r.id, name: r.name, room: r.room, worker: r.worker || "No key worker" })),
   // Who opened which tenant's file, other than their key worker. Append-only. Admins and auditors only (access.js).
   "GET /api/access-log": () => [...(store._accessLog ?? [])].reverse().slice(0, 500),
   // A visit that did not happen. Recorded by the worker, no AI.
@@ -661,6 +677,7 @@ const routes = {
   },
   "POST /api/assign": (r, b, _, me) => {
     const s = state(r.id), e = assignOp(store._staff, (s.keyWorkers ??= []), b, me, r.worker);
+    if (!e.from && r.workerWas) e.from = r.workerWas; // the history says who it was, e.g. someone who has left
     setWorkers(); save(); return e;
   },
   "POST /api/archive": (r, b) => { archive(state(r.id), r, b, todayIso()); save(); return { ok: true }; },
@@ -696,7 +713,7 @@ const routes = {
       try {
         if (kind === "properties") routes["POST /api/properties"](null, r.data);
         if (kind === "residents" && r.status === "existing") routes["POST /api/assign"](residents.find((x) => x.id === r.data.id), { worker: r.data.worker, reason: "Spreadsheet import" }, null, me);
-        if (kind === "residents" && r.status === "new") routes["POST /api/residents"](null, r.data);
+        if (kind === "residents" && r.status === "new") createResident(r.data, true); // an unknown key worker: "No key worker yet" (row warning)
         if (kind === "staff") {
           routes["POST /api/staff"](null, r.data, null, me);
           // A new sign-in works as for one person: a one-time temporary password, shown once to the admin; they choose their own at first sign-in.
@@ -746,7 +763,7 @@ const routes = {
         const rmId = idCol >= 0 ? read.rows.find((x) => x.n === row.row)?.cells[idCol] ?? "" : "", old = row.status === "existing" && people.find((x) => x.key === `r:${row.data.id}`);
         if (old) { Object.assign(old, { fromExport: true, rmId: old.rmId || rmId, label: `${row.label} (row ${row.row})` }); continue; }
         const why = row.status === "existing" ? ["Already on Pathway, in a caseload you cannot see."] : row.reasons;
-        people.push({ key: `n:${row.row}`, name: row.values.name || `Row ${row.row}`, rmId, room: row.values.room, status: why.length ? "problem" : "new", fromExport: true, label: `${row.label || row.values.name} (row ${row.row})`, problems: why, data: row.data });
+        people.push({ key: `n:${row.row}`, name: row.values.name || `Row ${row.row}`, rmId, room: row.values.room, status: why.length ? "problem" : "new", fromExport: true, label: `${row.label || row.values.name} (row ${row.row})`, problems: [...why, ...(row.warnings ?? [])], data: row.data });
       }
     }
     const text = (f) => { const buf = Buffer.from(String(f.data ?? ""), "base64"), utf = buf.toString("utf8"); return utf.includes("\uFFFD") ? buf.toString("latin1") : utf; };
@@ -766,7 +783,7 @@ const routes = {
     for (const row of plan.rows) {
       const p = people.find((x) => x.key === row.key);
       let r = live(row.key);
-      if (!r && p.status === "new") try { r = createResident(p.data); did(r.name, "Account", "added", `${r.roomName}, ${r.property}`); } catch (e) { did(p.name, "Account", "skipped", e.message); }
+      if (!r && p.status === "new") try { r = createResident(p.data, true); did(r.name, "Account", "added", `${r.roomName}, ${r.property}`); } catch (e) { did(p.name, "Account", "skipped", e.message); }
       else if (!r) did(p.name, "Account", "skipped", p.problems.join(" "));
       else if (p.fromExport) did(r.name, "Account", "skipped", "Already on Pathway: left as it is.");
       if (!r) { row.items.forEach((x) => did(p.name, itemName(x), "skipped", "Their account could not be made.")); continue; }
@@ -1332,6 +1349,7 @@ BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[
   "POST /api/worker/signoff": (_, b, __, me) => {
     const by = me.name, w = String(b.worker ?? "");
     if (!["manager", "auditor", "admin"].includes(me.role)) bad("Only a manager, auditor or admin can sign off a worker audit.");
+    if (!w) bad("Pick a support worker.");
     if (!by) bad("Add your name to sign off.");
     if (by === w) bad("You cannot sign off your own worker audit. Someone else must check your work.");
     if (!me.see({ worker: w })) throw Object.assign(new Error("This worker is not in your team."), { status: 403 });
@@ -1474,7 +1492,9 @@ BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[
     const teams = me.role === "agent" ? [] : store._staff.filter((s) => s.role === "manager" && (me.role !== "manager" || me.see({ worker: s.name }))).map((s) => s.name).sort();
     const now = mine.filter((x) => !x.archived); // counts beside the ready-made folders on the left
     const counts = { all: now.length, attention: now.filter((x) => x.group === "attention").length, red: now.filter((x) => x.rag === "RED").length, mine: now.filter((x) => x.worker === me.name).length };
-    return { ...caseList(mine, p, caseCtx(p)), choices: choicesOf(now), teams, archived: mine.length - now.length, counts };
+    // No key worker: shown at the top for admins and managers, with Assign (never hidden from them).
+    const noWorker = ["admin", "manager"].includes(me.role) ? current().filter((r) => !r.worker && me.see(r)).map((r) => ({ id: r.id, name: r.name, room: r.room, was: r.workerWas, why: r.workerWhy })) : [];
+    return { ...caseList(mine, p, caseCtx(p)), choices: choicesOf(now), teams, archived: mine.length - now.length, counts: { ...counts, noWorker: noWorker.length }, noWorker };
   },
   // Saved views (filters with a name), each person's own, plus the ready-made ones.
   "GET /api/views": (_, __, ___, me) => ({ ready: readyViews(me), mine: store._views?.[me.name] ?? [] }),
@@ -2073,7 +2093,7 @@ createServer(async (req, res) => {
       }
       const resident = residents.find((r) => r.id === body.id);
       // Picking up a teammate's tenant: starting the session is what opens their file (see /api/start).
-      const pickUp = url.pathname === "/api/start" && resident && canPickUp(me, resident, store._staff);
+      const pickUp = url.pathname === "/api/start" && resident && canPickUp(me, resident, store._staff, myProps(me));
       if (pickUp && store[resident.id]?.session && store[resident.id].session.worker !== me.name) return send(409, { error: `${store[resident.id].session.worker} already has a session open with ${resident.name}.` });
       if (resident && !pickUp && !me.see(resident)) return send(403, { error: NOT_YOURS });
       if (resident) opened(resident, `Used ${url.pathname.replace("/api/", "")}`);

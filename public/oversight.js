@@ -24,6 +24,8 @@ const ALERT = {
 export function itemsFor(r, today) {
   const out = [], add = (level, kind, text, href) => out.push({ level, kind, text, href, r });
   const file = (tab = "") => `#/residents/${r.id}${tab ? `/${tab}` : ""}`;
+  // Nobody to visit them: urgent, and one click opens the staff picker on the Residents page.
+  if (!r.worker && !r.archived) add(0, "No key worker", r.workerWhy ? `${r.workerWhy}: pick someone` : "Pick a key worker", `#/residents?assign=${encodeURIComponent(r.id)}`);
   // The same flag on several notes is one item, with how many times and on which dates; it opens the latest note.
   const open = (r.flags ?? []).filter((f) => f.status === "open" && f.noteId !== "draft" && f.type !== "tip");
   const dateOf = (f) => (r.notes ?? []).find((n) => n.id === f.noteId)?.date ?? f.at?.slice(0, 10) ?? "";

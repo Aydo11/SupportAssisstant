@@ -75,7 +75,8 @@ export function seer(me, { staff = [], properties = [] } = {}) {
   if (role === "worker") return (r, session) => r.worker === me.name || session?.worker === me.name;
   if (role === "manager") {
     const team = teamUnder(staff, me.name).add(me.name);
-    return (r, session) => team.has(r.worker) || team.has(session?.worker);
+    // A tenant with no key worker (r.id: a real tenant, not a { worker } probe) is in every manager's "No key worker" list.
+    return (r, session) => team.has(r.worker) || team.has(session?.worker) || (!!r.id && !r.worker);
   }
   if (role === "agent") {
     const org = orgOf(staff, me.name), mine = new Set(properties.filter((p) => org && p.managingAgent === org).map((p) => p.id));
@@ -85,16 +86,19 @@ export function seer(me, { staff = [], properties = [] } = {}) {
 }
 // Cover: tenants of the other workers under the same manager. A worker sees only their names and rooms (GET /api/pickup)
 // until they start a session with one; then the file is open to them while that session is open.
-export function canPickUp(me, r, staff = []) {
+// No key worker: still covered by the team (their last key worker was in it) or by a worker with tenants at the same property (myProps).
+export function canPickUp(me, r, staff = [], myProps = []) {
   const manager = me?.role === "worker" && staff.find((s) => s.name === me.name)?.manager;
-  return !!manager && r.worker !== me.name && teamUnder(staff, manager).has(r.worker);
+  if (!manager || r.worker === me.name) return false;
+  const team = teamUnder(staff, manager);
+  return team.has(r.worker) || (!r.worker && (team.has(r.workerWas) || myProps.includes(r.propertyId)));
 }
 export const canSee = (me, r, ctx = {}) => seer(me, ctx)(r, ctx.session);
 export const NOT_YOURS = "You don't have access to this tenant's file. It is not in your caseload.";
 
 // The managing agent sees names, rooms, dates, scores and audit results, never what was written (see docs/access-levels.md).
 const NOTE_KEEP = ["id", "date", "created", "createdAt", "worker", "contact", "rag", "score", "lateEntry", "startedAt", "signedAt", "signedBy"];
-const RES_KEEP = ["id", "name", "age", "room", "roomName", "property", "propertyId", "moveIn", "deadline", "worker", "workerOffList", "contactDays", "weeksIn", "archived", "auditHistory"];
+const RES_KEEP = ["id", "name", "age", "room", "roomName", "property", "propertyId", "moveIn", "deadline", "worker", "workerOffList", "workerWas", "workerWhy", "contactDays", "weeksIn", "archived", "auditHistory"];
 const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o?.[k] !== undefined).map((k) => [k, o[k]]));
 export function shapeFor(me, r) {
   if (me?.role !== "agent") return r;

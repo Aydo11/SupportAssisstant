@@ -5,6 +5,7 @@ import { ask } from "/ask.js";
 import { AREAS, FOLLOW_UPS, OLD_FOLLOW_UPS, deeperOf, depthOf, concern, flagged, unrated, answerList, answersText, signProblems, NOT_ASKED, unquote } from "/riskq.js";
 import { formLabel } from "/formtypes.js";
 import { intakePage } from "/intake.js";
+import { workerSelect } from "/staff.js";
 import { ago } from "/drafts.js";
 
 // Each risk area's icon (shell.js) and accent colour. Decorative only: risk levels keep the RAG colours, always with words.
@@ -66,7 +67,7 @@ export async function guidedPage(app, ctx, id) {
       return `<div class="muted">Start with who they are and where they are moving in. Then you go through the risk questions together.</div>
       <form id="gq-about" class="card stack" novalidate>${f("name", "Full name", 'required maxlength="80" autocomplete="off"')}
         <div class="grid">${f("age", "Age", 'type="number" min="16" max="120" required')}${f("moveIn", "Move-in date", `type="date" required max="${today}"`)}</div>
-        <div class="grid"><div><label for="ab-worker">Key worker</label><input id="ab-worker" data-ab="worker" list="gq-workers" required maxlength="80" value="${esc(a.worker ?? user().name)}"><datalist id="gq-workers">${[...new Set(residents.map((x) => x.worker))].map((w) => `<option value="${esc(w)}">`).join("")}</datalist></div>
+        <div class="grid"><div><label for="ab-worker">Key worker</label>${workerSelect("ab-worker", ctx.people ?? [], a.worker ?? user().name, 'data-ab="worker"')}</div>
           ${f("licenceSigned", "Licence signed", `type="date" max="${today}"`)}</div>
         <div><label for="ab-prop">Property</label><div class="muted">Sets whose form names are used. Full properties can't be picked.</div><select id="ab-prop" data-ab="prop" required><option value="">Pick a property</option>${[...props].sort((x, y) => x.name.localeCompare(y.name)).map((p) => `<option value="${esc(p.id)}"${p.free.length ? "" : " disabled"}${p.id === a.prop ? " selected" : ""}>${esc(p.name)}${p.free.length ? "" : " (full)"}</option>`).join("")}</select></div>
         ${nav(`<button class="btn">Next: screening</button>`)}</form>`; },

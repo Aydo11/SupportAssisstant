@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { seedStaff, staffOp, assignOp, teamUnder, keyWorkerOf, workerLabel, disableOp } from "./public/staff.js";
+import { seedStaff, staffOp, assignOp, teamUnder, keyWorkerOf, workerLabel, whyNone, disableOp } from "./public/staff.js";
 
 const setup = () => {
   const staff = seedStaff([{ worker: "Jo Bloggs" }, { worker: "Tom Hart" }, { worker: "Jo Bloggs" }]), log = [];
@@ -33,8 +33,10 @@ test("one key worker: latest assignment wins, names spelled as on the staff list
   assert.equal(keyWorkerOf(sam, [], staff), "Tom Hart");
   assert.equal(keyWorkerOf(sam, [{ worker: "Tom Hart" }, { worker: "Jo Bloggs" }], staff), "Jo Bloggs");
   assert.equal(keyWorkerOf({ worker: " jo bloggs " }, null, staff), "Jo Bloggs");
-  assert.equal(keyWorkerOf({ worker: "adam" }, null, staff), "adam");
-  assert.equal(workerLabel({ worker: "adam", workerOffList: true }), "adam (not on staff list)");
+  assert.equal(keyWorkerOf({ worker: "adam" }, null, staff), ""); // not on the staff list: no key worker, never a hidden name
+  assert.equal(keyWorkerOf({ worker: "  JO   bloggs" }, null, staff), "Jo Bloggs"); // case and extra spaces ignored
+  assert.equal(workerLabel({ worker: "", workerWhy: whyNone("adam", staff) }), "No key worker yet ('adam' isn't on the staff list)");
+  assert.equal(workerLabel({ worker: "" }), "No key worker yet");
   assert.equal(workerLabel({ worker: "Jo Bloggs", workerOffList: false }), "Jo Bloggs");
 });
 
@@ -54,13 +56,15 @@ test("profile details are kept when the role changes; a bad email is refused", (
   assert.throws(() => staffOp(staff, log, { name: "Jo Bloggs", role: "worker", email: "not an email" }, "Ann Admin"), /email/);
 });
 
-test("turning off a leaver's sign-in: tenants moved first, team given a new manager first, never yourself", () => {
+test("turning off a leaver's sign-in: their tenants go to No key worker, team given a new manager first, never yourself", () => {
   const { staff, log } = setup();
-  assert.throws(() => disableOp(staff, log, { name: "Jo Bloggs" }, "Ann Admin", 3), /key worker for 3 tenants. Move them/);
   assert.throws(() => disableOp(staff, log, { name: "Mo Manager" }, "Ann Admin", 0), /1 person reports to Mo Manager/);
   assert.throws(() => disableOp(staff, log, { name: "Tom Hart" }, "Tom Hart", 0), /your own/);
-  disableOp(staff, log, { name: "Jo Bloggs", reason: "Left" }, "Ann Admin", 0);
+  disableOp(staff, log, { name: "Jo Bloggs", reason: "Left" }, "Ann Admin", 3);
   assert.equal(staff.find((s) => s.name === "Jo Bloggs").disabled.by, "Ann Admin");
+  assert.equal(log.at(-1).tenants, 3);
+  assert.equal(keyWorkerOf({ worker: "Jo Bloggs" }, null, staff), ""); // archived: their tenants show under No key worker
+  assert.equal(whyNone("Jo Bloggs", staff), "Jo Bloggs has left");
   assert.throws(() => assignOp(staff, [], { worker: "Jo Bloggs" }, { role: "admin", name: "Ann Admin" }, "Tom Hart"), /turned off/);
   staffOp(staff, log, { name: "Jo Bloggs", role: "worker", manager: "Mo Manager" }, "Ann Admin");
   assert.ok(staff.find((s) => s.name === "Jo Bloggs").disabled, "editing details does not turn sign-in back on");

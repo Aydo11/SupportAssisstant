@@ -2,13 +2,14 @@
 // The AI only fills fields. The worker checks and edits everything; nothing is saved until step 5.
 import { readFile } from "/files.js";
 import { formLabel, typeOf } from "/formtypes.js";
+import { workerSelect } from "/staff.js";
 
 const MAX = 6; // any provider's forms: the reader decides which is which from the content
 const STEPS = ["Upload forms", "Read", "Check and correct", "Property and room", "Save", "Carry on"];
 const MISSING = "Not found — please add";
 
 // guided: a signed guided risk assessment (guided.js) stands in for the forms: it starts at "Property and room" and is filed when saved.
-export function intakePage(app, { api, esc, icon, toast, user, loadProps, occ, residents, query, today }, guided = null) {
+export function intakePage(app, { api, esc, icon, toast, user, loadProps, occ, residents, query, today, people = [] }, guided = null) {
   const pre = guided?.prop ?? new URLSearchParams(query).get("prop") ?? "";
   const st = { step: guided ? 4 : 1, files: [], res: null, form: guided?.form ?? null, guided: guided?.guided ?? null, prop: pre, room: "", id: null, weeks: 12, built: false };
   let properties = [];
@@ -42,7 +43,7 @@ export function intakePage(app, { api, esc, icon, toast, user, loadProps, occ, r
       <form id="ik-form" class="stack" novalidate>
         <div class="card"><h2>Details</h2>${text("name", "Full name", 'required maxlength="80" autocomplete="off"')}
           <div class="grid">${text("age", "Age", 'type="number" min="16" max="120" required')}${text("moveIn", "Move-in date", `type="date" required max="${today}"`)}</div>
-          <div class="grid"><div><label for="worker">Key worker</label><input id="worker" list="ik-workers" required maxlength="80" value="${esc(f.worker)}"><datalist id="ik-workers">${[...new Set(residents.map((r) => r.worker))].map((w) => `<option value="${esc(w)}">`).join("")}</datalist></div>
+          <div class="grid"><div><label for="worker">Key worker</label>${workerSelect("worker", people, f.worker)}</div>
             <div><label for="licenceSigned">Licence signed</label><input id="licenceSigned" type="date" max="${today}" value="${esc(f.licenceSigned)}"></div></div></div>
         <div class="card"><h2>${esc(docLabel("risk"))}: risks</h2><div class="muted">Scored 1 to 10. A risk scored 5 or more needs its own plan. Scores on another scale were turned into 1 to 10; the form's own score is shown.</div>
           <div id="ik-risks" class="stack">${f.risks.map((k, i) => `<div class="ik-row" data-row="${i}">${from(k.from)}<div class="ik-risk"><div><label for="rn${i}">Risk area</label><input id="rn${i}" data-k="name" value="${esc(k.name)}" maxlength="60"></div><div><label for="rs${i}">Score${k.original ? ` <span class="muted">(form: ${esc(k.original)})</span>` : ""}</label><input id="rs${i}" data-k="score" type="number" min="1" max="10" value="${esc(k.score)}"></div></div>

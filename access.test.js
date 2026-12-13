@@ -251,16 +251,36 @@ test("server: staff profiles: own for everyone, team for managers; only admins r
   assert.equal((await call("casey.leaver", "/api/me")).json.mustChange, true);
   assert.ok(!JSON.stringify((await call("alex.reid", "/api/staff/profile?name=Casey%20Leaver")).json.history).includes(reset.json.temp)); // logged, password never
 
-  // Turning off: refused while Casey has a tenant; then the tenant moves and the sign-in stops.
-  const no = await call("alex.reid", "/api/account", { name: "Casey Leaver", op: "disable" });
-  assert.equal(no.status, 400);
-  assert.match(no.json.error, /key worker for 1 tenant/);
-  await call("alex.reid", "/api/bulk", { op: "reassign", match: "worker=Casey Leaver", worker: "Jo Bloggs", reason: "Casey left" });
-  assert.equal((await call("alex.reid", "/api/account", { name: "Casey Leaver", op: "disable", reason: "Left" })).json.status, "disabled");
+  // Add resident: the key worker must come from the staff list. Free text is refused with a plain message; nothing is added.
+  const prop = (await call("alex.reid", "/api/properties")).json.find((p) => p.free?.length);
+  const add = (worker) => call("alex.reid", "/api/residents", { name: "Free Text", age: 30, propertyId: prop.id, room: prop.free[0], moveIn: "2026-10-01", worker });
+  for (const [w, msg] of [["adam", /"adam" isn't on the staff list. Pick a key worker from the list/], ["", /Pick a key worker from the list/], ["Priya Shah", /can't be a key worker/]]) {
+    const res = await add(w);
+    assert.equal(res.status, 400, w);
+    assert.match(res.json.error, msg);
+  }
+  assert.ok(!(await call("alex.reid", "/api/residents")).json.some((r) => r.name === "Free Text"));
+
+  // Turning off: Casey's tenant shows under "No key worker" straight away (never hidden), for the admin and the manager, and is counted.
+  const off = await call("alex.reid", "/api/account", { name: "Casey Leaver", op: "disable", reason: "Left" });
+  assert.equal(off.json.status, "disabled");
+  assert.equal(off.json.unassigned, 1);
+  for (const who of ["alex.reid", "sam.patel"]) {
+    const cl = (await call(who, "/api/caseload")).json;
+    assert.deepEqual(cl.noWorker.map((x) => [x.id, x.was]), [["kit", "Casey Leaver"]], who);
+    assert.equal(cl.counts.noWorker, 1);
+    assert.ok((await call(who, "/api/residents")).json.some((r) => r.id === "kit" && r.worker === "" && r.workerWhy === "Casey Leaver has left"));
+  }
+  assert.equal((await call("jo.bloggs", "/api/caseload")).json.noWorker.length, 0); // workers: not in their caseload
+  assert.ok((await call("jo.bloggs", "/api/pickup")).json.some((x) => x.id === "kit")); // but their team can cover
+  // Assigning from the list fixes it.
+  assert.equal((await call("alex.reid", "/api/assign", { id: "kit", worker: "Jo Bloggs", reason: "Casey left" })).status, 200);
+  assert.equal((await call("alex.reid", "/api/caseload")).json.noWorker.length, 0);
+  assert.ok((await call("jo.bloggs", "/api/residents")).json.some((r) => r.id === "kit"));
   assert.equal((await call("casey.leaver", "/api/me")).status, 401);
   const tryIn = await fetch(`${base}/api/login`, { method: "POST", body: JSON.stringify({ username: "casey.leaver", password: reset.json.temp }) });
   assert.equal(tryIn.status, 403);
   assert.match((await tryIn.json()).error, /turned off/);
   const hist = (await call("alex.reid", "/api/staff/profile?name=Casey%20Leaver")).json.history.map((e) => e.op ?? e.kind);
-  assert.deepEqual(hist.slice(0, 4), ["disable", "assign", "reset", "assign"]);
+  assert.deepEqual(hist.slice(0, 4), ["assign", "disable", "reset", "assign"]); // moved from Casey after they left
 });
