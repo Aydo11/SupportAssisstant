@@ -1,0 +1,227 @@
+// Session material: ready-to-use sheets the worker uses WITH the resident (a budget sheet, a GP checklist, a coping plan…).
+// Made on Get ready with the Session guide and kept with it (prep.guide.material), so the session screen has them with no signal.
+// Every kind has a built-in template that works with no AI. The AI (the HANDOUT task, with a KIND) only rewords it;
+// checkMaterial keeps the template's shape and takes out any phone number or web address that is not in the Services directory.
+// Pure: no files, no network. Used by the server, the page and the tests.
+import { cleanText } from "./guide.js";
+
+export const BLOCK_TYPES = ["checklist", "table", "lines", "bring", "questions", "service", "means"];
+const C = (heading, items) => ({ type: "checklist", heading, items });
+const T = (heading, cols, rows) => ({ type: "table", heading, cols, rows }); // "" in a row is an empty cell to fill in
+const Ln = (heading, items, values = []) => ({ type: "lines", heading, items, values }); // fill-in lines: a label each, maybe prefilled from the file
+const B = (heading, items) => ({ type: "bring", heading, items });
+const Q = (heading, items) => ({ type: "questions", heading, items });
+const M = (heading, text) => ({ type: "means", heading, text });
+const S = (serviceId = "") => ({ type: "service", heading: "Who can help", serviceId });
+const empty = (n, cols) => Array.from({ length: n }, () => Array(cols).fill(""));
+const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+// What the file says about money: the names of income and bills it mentions, and an amount only where the file gives one.
+const INCOME = [["Universal Credit", /universal credit|\buc\b/i], ["Housing Benefit", /housing benefit/i], ["PIP", /\bpip\b/i], ["ESA", /\besa\b/i], ["Child Benefit", /child benefit/i], ["Pension", /pension/i], ["Wages", /\b(wages|salary|part-time job|full-time job)\b/i]];
+const BILLS = [["Rent and service charge", /./], ["Gas and electric", /./], ["Phone", /./], ["Food", /./], ["Travel", /./], ["Rent arrears", /arrear/i], ["Debts and loans", /\b(debts?|loans?|owes?)\b/i]];
+const amount = (text, name) => text.match(new RegExp(`${name.split(" ")[0]}[^.£]{0,40}(£\\s?\\d+(?:\\.\\d\\d)?(?:\\s?(?:a|per|each)\\s(?:week|month|fortnight))?)`, "i"))?.[1] ?? "";
+export function moneyFromFile(text = "") {
+  const t = String(text);
+  return { income: INCOME.filter(([, re]) => re.test(t)).map(([n]) => [n, amount(t, n)]), bills: BILLS.filter(([, re]) => re.test(t)).map(([n]) => [n, amount(t, n)]) };
+}
+
+// Each kind: its name and its template. f: { first, goal, last, file, serviceId }.
+export const KINDS = {
+  budget: { name: "Budget sheet", make: (f) => { const m = moneyFromFile(f.file);
+    return { title: `${f.first}'s weekly budget`, intro: "Write down the money that comes in and the money that goes out. Check with letters or the bank app.",
+      blocks: [T("Money in", ["What", "How much"], [...m.income, ...empty(m.income.length ? 1 : 3, 2)]), T("Money out", ["What", "How much"], [...m.bills, ...empty(2, 2)]),
+        Ln("Totals", ["Money in each week: £", "Money out each week: £", "Left over each week: £"]),
+        M("What this means", "If more goes out than comes in, pay the most important bills first: rent, council tax, gas and electric. Then we look for help together.")] }; } },
+  bills: { name: "Bill priority list", make: (f) => ({ title: "Which bills to pay first", intro: "Some bills matter more than others. Pay these first, even if it is a small amount.",
+    blocks: [M("What this means", "If you don't pay the first ones, you could lose your home, your gas and electric, or have to go to court."),
+      T("Pay these first", ["Bill", "Who to", "How much I owe", "Paid?"], [["Rent and service charge", "", "", ""], ["Council tax", "", "", ""], ["Gas and electric", "", "", ""], ["Court fines", "", "", ""]]),
+      T("Then these", ["Bill", "Who to", "How much I owe", "Paid?"], [["Phone and internet", "", "", ""], ["Credit cards and catalogues", "", "", ""], ["Money owed to friends or family", "", "", ""]]),
+      Q("Questions to ask", ["Can I pay a smaller amount each week?", "Can you stop extra charges while I get help?"]), S(f.serviceId)] }) },
+  gpReg: { name: "GP registration checklist", make: (f) => ({ title: "Register with a GP", intro: "A GP is your local doctor. Anyone can register with one.",
+    blocks: [C("Steps", ["Find a GP surgery near where you live", "Ask if they take new patients", "Fill in the registration form (online or on paper)", "Wait for a text or letter to say you are registered"]),
+      B("What to bring, if you have it", ["Something with your address on it", "Photo ID", "Your NHS number", "A list of any medicine you take"]),
+      M("What this means", "You do not need ID or proof of address to register. If the surgery says no, ask them to tell you why."),
+      Ln("Write it down", ["Surgery name:", "Date I registered:", "My NHS number:"]), S(f.serviceId)] }) },
+  gpAppt: { name: "Appointment prep card", make: () => ({ title: "Ready for my appointment", intro: "Take this card with you. Show it to the doctor or nurse if that helps.",
+    blocks: [Ln("My appointment", ["Date and time:", "Doctor or nurse:", "Where:"]), Ln("What I want to talk about", ["1.", "2.", "3."]),
+      Q("Questions for the GP", ["What is wrong, in simple words?", "What happens next?", "Do I need a test or new medicine?", "When should I come back?"]),
+      B("What to bring", ["This card", "Your medicine, or the boxes", "Someone with you, if you want"])] }) },
+  meds: { name: "Medication reminder chart", make: () => ({ title: "My medicine this week", intro: "Tick each day you take your medicine.",
+    blocks: [T("My medicine", ["Medicine", "When", ...DAYS], empty(4, 9)), C("Tips", ["Keep your medicine in the same place", "Set an alarm on your phone", "Ask the chemist about a weekly pill box"]),
+      M("What this means", "If you miss some, tell your GP or chemist. Don't stop taking medicine without asking them first.")] }) },
+  coping: { name: "Coping plan card", make: (f) => ({ title: `${f.first}'s coping plan`, intro: "What helps when things get hard. Keep it on your phone or by your bed.",
+    blocks: [Ln("Signs I'm struggling", ["1.", "2."]), Ln("Things that help me", ["1.", "2.", "3."]), Ln("People I can talk to", ["Name:", "Name:"]), S(f.serviceId),
+      M("If you feel unsafe", "If you think you might hurt yourself, call 999 or go to A&E now.")] }) },
+  goodBad: { name: "Good days and bad days", make: () => ({ title: "Good days and bad days", intro: "Each day, write how it went. We look at it together next time.",
+    blocks: [T("This week", ["Day", "Good, OK or bad?", "What happened?"], DAYS.map((d) => [d, "", ""])), Ln("What made the good days good?", ["", ""]), Ln("What could help on bad days?", ["", ""])] }) },
+  course: { name: "Course search worksheet", make: (f) => ({ title: "Find a course", intro: "Look for courses together. Write down the ones you like.",
+    blocks: [Ln("What I want to learn", ["Subject:", "Why I want to learn it:"]), T("Courses we found", ["Course", "Where", "Start date", "Cost", "Next step"], empty(3, 5)),
+      C("Before you apply", ["Check the start date", "Ask if it is free on benefits", "Ask about help with English or maths"]), S(f.serviceId)] }) },
+  cv: { name: "Simple CV", make: () => ({ title: "My CV", intro: "A CV is one or two pages about you, for jobs. Keep it short and true.",
+    blocks: [Ln("About me", ["Name:", "Phone or email:", "A few words about me:"]), T("Work and volunteering", ["When", "Where", "What I did"], empty(3, 3)),
+      T("School and training", ["When", "Where", "What I learned"], empty(2, 3)), Ln("Things I am good at", ["1.", "2.", "3."])] }) },
+  interview: { name: "Interview prep card", make: () => ({ title: "Ready for my interview", intro: "Practise the answers out loud before the day.",
+    blocks: [Ln("The interview", ["Job:", "Date and time:", "Where:", "Who with:"]), Q("Questions they may ask", ["Tell us about yourself.", "Why do you want this job?", "What are you good at?", "When can you start?"]),
+      Ln("My short answers", ["About me:", "Why this job:", "I'm good at:"]), B("What to bring", ["ID", "Your CV", "This card"]), Q("Questions I can ask them", ["What hours would I work?", "What training is there?"])] }) },
+  letter: { name: "Letter template", make: () => ({ title: "Letter to the council or Housing Benefit", intro: "Fill in the gaps together. Keep a copy and write down the day you sent it.",
+    blocks: [Ln("The letter", ["To:", "My name:", "My address:", "My reference number:", "Date:", "I am writing about:", "What happened:", "What I am asking for:", "Signed:"]),
+      B("Send it with", ["Copies (not the originals) of any letters about this"]), M("What this means", "Writing it down means there is a record. Ask them to reply in writing.")] }) },
+  letterMeans: { name: "What this letter means", make: (f) => ({ title: "What this letter means", intro: "Read the letter together, then fill this in.",
+    blocks: [Ln("The letter", ["Who sent it:", "Date on it:", "Reference number:"]), Ln("In plain words", ["What it says:", "What they want me to do:", "By when:"]),
+      C("What we will do", ["Read it together", "Put the deadline in my phone", "Reply or ring before the deadline", "Keep the letter safe"]), S(f.serviceId)] }) },
+  firstAppt: { name: "What happens at your first appointment", make: (f) => ({ title: "Your first appointment", intro: "What usually happens, so there are no surprises.",
+    blocks: [M("What happens", "The first meeting is to get to know you. They ask about what you use, your health and what you want. You don't have to stop to get help."),
+      Q("They may ask", ["What do you use, and how much?", "How long have you used it?", "What would you like to change?"]),
+      Ln("My appointment", ["Date and time:", "Where:", "Who with:"]), B("What to bring", ["Any letters from the service or GP", "A list of any medicine you take"]), S(f.serviceId)] }) },
+  goalsCard: { name: "Goals card", make: (f) => ({ title: `${f.first}'s goals`, intro: "Small steps count. Look at this card every week.",
+    blocks: [Ln("What I want to change", ["", ""]), Ln("Last time we agreed", [""], [f.last]), Ln("One small step this week", ["Step:", "By when:"]), Ln("How I'll know it's working", [""])] }) },
+  safetyPlan: { name: "Personal safety plan", make: (f) => ({ title: "My safety plan", intro: "Keep this where only you can see it.",
+    blocks: [Ln("Places I feel safe", ["1.", "2."]), Ln("People I can call", ["Name:", "Name:"]), C("If I feel unsafe", ["Go to a safe place", "Call someone I trust", "If I am in danger now, call 999"]),
+      B("Things to keep ready", ["Phone, charged", "Keys", "ID and bank card", "Any medicine"]), S(f.serviceId)] }) },
+  tryThings: { name: "Things I'd like to try", make: () => ({ title: "Things I'd like to try", intro: "Tick anything you'd like to try. Then we plan one together.",
+    blocks: [C("Ideas", ["A sport or exercise group", "A walk with someone", "A class or course", "Volunteering", "A faith or community group", "A hobby group"]),
+      T("My plan", ["What", "Where", "When", "Who could come with me"], empty(2, 4)), Ln("What would make it easier?", [""])] }) },
+  general: { name: "My goal and next steps", make: (f) => ({ title: "My goal and next steps", intro: "What we are working on, and what happens next.",
+    blocks: [Ln("My goal", [""], [f.goal]), Ln("Last time we agreed", [""], [f.last]), Ln("Next steps", ["1.", "2.", "3."]), Ln("Who does what, by when", [""]), S(f.serviceId)] }) },
+};
+
+// The risk areas (SD-9 and the focus words) to kinds. Order matters: "Mental health" before "health", "Money and rent" before "housing".
+const BY_AREA = [
+  [/money|debt|rent|arrear|budget|bill|loan|financ/i, ["budget", "bills"]],
+  [/mental|mood|anxi|depress|wellbeing|stress|self.?harm|suicid/i, ["coping", "goodBad"]],
+  [/benefit|universal credit|\buc\b|housing|tenan|evict|homeless|move.?on|licence|council/i, ["letter", "letterMeans"]],
+  [/physical|health|\bgp\b|doctor|medic|dental|dentist/i, ["gpReg", "gpAppt", "meds"]],
+  [/work|job|employ|training|education|college|course|volunteer|\bcv\b/i, ["course", "cv", "interview"]],
+  [/drug|alcohol|drink|substance|addict|recovery/i, ["firstAppt", "goalsCard"]],
+  [/safe|abuse|domestic|violence|exploit|harm|threat/i, ["safetyPlan"]],
+  [/isolat|social|lonel|friend|group|football|communit|activit|hobb/i, ["tryThings"]],
+];
+export const kindsFor = (area) => BY_AREA.find(([re]) => re.test(String(area ?? "")))?.[1] ?? ["general"];
+
+// Which guide step each sheet goes with: the main one on the "do it together" step, the others on the steps around it.
+export function stepsFor(kinds, steps = []) {
+  const n = steps.length, mid = n > 2 ? steps.map((_, i) => i).slice(1, -1) : steps.map((_, i) => i);
+  const doIt = mid.find((i) => /together|chase|referral|do one/i.test(steps[i]?.title ?? "")) ?? mid.at(-1) ?? 0;
+  const order = [doIt, ...mid.filter((i) => i !== doIt).reverse()];
+  return kinds.map((_, k) => order[k % order.length] ?? 0);
+}
+
+// The template for one kind, from code only.
+export function template(kind, f = {}) {
+  const k = KINDS[kind] ?? KINDS.general;
+  const f2 = { first: "My", goal: "", last: "", file: "", serviceId: "", ...f };
+  return { kind: KINDS[kind] ? kind : "general", name: k.name, ...k.make(f2), source: "template", translation: null, dropped: 0 };
+}
+
+// The AI's version, checked: the template's blocks in the template's order; only the words change. Tables keep the template's
+// rows (prefilled by code from the file), so the AI never fills in figures. Services only from the directory, never from the AI.
+const SCORE = /\b(?:risk|score)\w*\s*:?\s*\d+\s*\/\s*10\b|\b\d+\s*\/\s*10\b/gi;
+export function checkMaterial(ai, tpl, services = [], language = "") {
+  let dropped = 0;
+  const c = (t, n = 200) => { const r = cleanText(String(t ?? "").replace(SCORE, ""), services, n); dropped += r.dropped; return r.text; };
+  const list = (a, n = 8) => (Array.isArray(a) ? a : []).slice(0, n).map((x) => c(x, 160)).filter(Boolean);
+  const block = (b, x, keep) => {
+    if (!x || x.type !== b.type || b.type === "service") return keep ? b : null;
+    const out = { ...b, heading: c(x.heading, 80) || b.heading };
+    if (["checklist", "bring", "questions"].includes(b.type)) out.items = list(x.items).length ? list(x.items) : b.items;
+    if (b.type === "lines") out.items = Array.isArray(x.items) && x.items.length === b.items.length ? x.items.map((s, i) => c(s, 80) || b.items[i]) : b.items;
+    if (b.type === "table") out.cols = Array.isArray(x.cols) && x.cols.length === b.cols.length ? x.cols.map((s, i) => c(s, 40) || b.cols[i]) : b.cols;
+    if (b.type === "means") out.text = c(x.text, 400) || b.text;
+    return out;
+  };
+  if (!ai || !Array.isArray(ai.blocks)) return tpl;
+  const en = { title: c(ai.title, 80) || tpl.title, intro: c(ai.intro, 300) || tpl.intro, blocks: tpl.blocks.map((b, i) => block(b, ai.blocks[i], true)) };
+  const tr = ai.translation, lang = String(tr?.language ?? "").trim().slice(0, 30);
+  const translation = language && lang && !/^english$/i.test(lang) && Array.isArray(tr.blocks)
+    ? { language: lang, title: c(tr.title, 120), intro: c(tr.intro, 400), blocks: en.blocks.map((b, i) => block(b, tr.blocks[i], false)) } : null;
+  return { ...tpl, ...en, source: "ai", translation, dropped };
+}
+
+// All the sheets for today's guide. Never throws: a failed or missing AI answer leaves the template.
+// f: { area (focus and risk words), steps (the guide's), services (picked from the directory), first, goal, last, file, language }.
+// askFn(kind, template) gives the AI's HANDOUT answer for that kind.
+export async function makeMaterial(f, askFn = null) {
+  const kinds = kindsFor(f.area), at = stepsFor(kinds, f.steps), serviceId = f.services?.[0]?.id ?? "";
+  return Promise.all(kinds.map(async (kind, i) => {
+    const tpl = { ...template(kind, { ...f, serviceId }), id: `${kind}-${i}`, step: at[i] };
+    if (!askFn) return tpl;
+    try { return checkMaterial(await askFn(kind, tpl), tpl, f.services ?? [], f.language ?? ""); } catch { return tpl; }
+  }));
+}
+
+// The label every sheet carries.
+export const sourceLabel = (m) => (m.source === "ai" ? "AI-made, check before use" : "Pathway template");
+
+// ---------- Drawing ----------
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
+// Where a filled-in value is kept: "b.r.c" for a table cell, "b.i" for a line or a tick.
+export const cellKey = (b, r, c) => `${b}.${r}.${c}`;
+// The value in a cell or line: what was filled in, else what the sheet already had.
+const valueOf = (fill, key, given) => (fill && key in fill ? fill[key] : given ?? "");
+
+// The sheet as HTML. mode: "view" (read), "fill" (empty cells and lines become inputs), "edit" (every text is a box).
+// services: the directory entries the guide picked (the only source of a service's details). serviceHtml: how the page draws one.
+export function sheetHtml(m, { fill = {}, mode = "view", services = [], serviceHtml = null, idp = "mt" } = {}) {
+  const tr = m.translation, two = (en, other, tag = "span") => (other && other !== en ? `<${tag} class="mt-other" dir="auto">${esc(other)}</${tag}><${tag} class="mt-en" lang="en">${esc(en)}</${tag}>` : `<${tag}>${esc(en)}</${tag}>`);
+  const ed = (path, v, label, rows = 1) => (rows > 1 ? `<textarea class="mt-edit" data-edit="${path}" rows="${rows}" aria-label="${esc(label)}">${esc(v)}</textarea>` : `<input class="mt-edit" data-edit="${path}" value="${esc(v)}" aria-label="${esc(label)}">`);
+  const txt = (path, en, other, label, tag, rows) => (mode === "edit" ? ed(path, en, label, rows) : two(en, other, tag));
+  const input = (key, v, label) => `<input class="mt-in" id="${idp}-${key.replace(/\./g, "-")}" data-fill="${key}" value="${esc(v)}" aria-label="${esc(label)}">`;
+  const body = m.blocks.map((b, bi) => {
+    const o = tr?.blocks?.[bi], h = b.type === "service" ? "" : `<h3>${txt(`${bi}.heading`, b.heading, o?.heading, "Heading")}</h3>`;
+    if (b.type === "service") {
+      const s = services.find((x) => x.id === b.serviceId);
+      return `<section class="mt-block mt-service"><h3>${esc(b.heading)}</h3>${s ? (serviceHtml ? serviceHtml(s) : `<div><b>${esc(s.name)}</b>${s.phone ? ` · ${esc(s.phone)}` : ""}${s.website ? ` · ${esc(s.website)}` : ""}</div>`) : `<p class="muted">Ask your worker. No service is in the directory for this yet.</p>`}</section>`;
+    }
+    if (b.type === "means") return `<section class="mt-block mt-means">${h}${mode === "edit" ? ed(`${bi}.text`, b.text, b.heading, 3) : two(b.text, o?.text, "p")}</section>`;
+    if (b.type === "table") {
+      const head = `<tr>${b.cols.map((c, ci) => `<th scope="col">${txt(`${bi}.cols.${ci}`, c, o?.cols?.[ci], "Column")}</th>`).join("")}</tr>`;
+      const rows = b.rows.map((row, ri) => `<tr>${row.map((cell, ci) => { const k = cellKey(bi, ri, ci), v = valueOf(fill, k, cell);
+        return `<td>${mode === "fill" && (!cell || k in fill || ci > 0) ? input(k, v, `${b.cols[ci]}${row[0] ? `, ${row[0]}` : `, row ${ri + 1}`}`) : v ? esc(v) : '<span class="mt-gap" aria-label="empty"></span>'}</td>`; }).join("")}</tr>`).join("");
+      return `<section class="mt-block">${h}<div class="mt-scroll"><table class="mt-table"><thead>${head}</thead><tbody>${rows}</tbody></table></div></section>`;
+    }
+    if (b.type === "lines") return `<section class="mt-block">${h}<div class="mt-lines">${b.items.map((l, i) => { const k = `${bi}.${i}`, v = valueOf(fill, k, b.values?.[i]);
+      return `<div class="mt-line">${l || mode === "edit" ? `<span class="mt-lbl">${txt(`${bi}.items.${i}`, l, o?.items?.[i], "Line label")}</span>` : ""}${mode === "fill" ? input(k, v, l || b.heading) : `<span class="mt-val">${v ? esc(v) : ""}</span>`}</div>`; }).join("")}</div></section>`;
+    const tick = b.type === "checklist";
+    return `<section class="mt-block mt-${b.type}">${h}<ul class="mt-list${tick ? " mt-ticks" : ""}">${b.items.map((it, i) => { const k = `${bi}.${i}`;
+      if (mode === "edit") return `<li>${ed(`${bi}.items.${i}`, it, "Item")}</li>`;
+      if (tick && mode === "fill") return `<li><label><input type="checkbox" data-fill="${k}"${fill[k] ? " checked" : ""}> ${two(it, o?.items?.[i])}</label></li>`;
+      return `<li>${tick ? `<span class="mt-box${fill[k] ? " on" : ""}" aria-label="${fill[k] ? "ticked" : "not ticked"}"></span>` : ""}${two(it, o?.items?.[i])}</li>`; }).join("")}</ul></section>`;
+  }).join("");
+  return `<article class="mt-sheet" aria-labelledby="${idp}-title">
+    <div class="mt-badge ${m.source === "ai" ? "ai" : ""}">${esc(sourceLabel(m))}${m.edited ? " · changed by the worker" : ""}</div>
+    <h2 id="${idp}-title" tabindex="-1">${txt("title", m.title, tr?.title, "Title", "span")}</h2>
+    ${tr ? `<div class="muted">In ${esc(tr.language)}, with English underneath.</div>` : ""}
+    <div class="mt-intro">${txt("intro", m.intro, tr?.intro, "Intro", "p", 2)}</div>${body}</article>`;
+}
+
+// An edit from the page: "title", "intro", "2.heading", "2.items.1", "2.cols.0", "2.text". Returns a new sheet.
+export function applyEdit(m, path, value) {
+  const out = structuredClone(m), v = String(value ?? "").slice(0, 400), p = path.split(".");
+  if (p.length === 1 && (p[0] === "title" || p[0] === "intro")) out[p[0]] = v;
+  else if (out.blocks[+p[0]]) { const b = out.blocks[+p[0]]; if (p.length === 2 && ["heading", "text"].includes(p[1])) b[p[1]] = v; else if (p.length === 3 && Array.isArray(b[p[1]]) && +p[2] < b[p[1]].length) b[p[1]][+p[2]] = v; }
+  out.edited = true;
+  out.translation = null; // the other language no longer matches the worker's words
+  return out;
+}
+
+// The sheet as PDF blocks (public/pdfwrite.js makePdf), in English, with what was filled in exactly as typed.
+export function sheetBlocks(m, { fill = {}, services = [], first = "" } = {}) {
+  const out = [{ h1: m.title }, { p: `${sourceLabel(m)}${first ? ` · For ${first}` : ""}`, muted: true }, { p: m.intro }];
+  m.blocks.forEach((b, bi) => {
+    if (b.type === "service") { const s = services.find((x) => x.id === b.serviceId); out.push({ h2: b.heading }, { p: s ? [s.name, s.phone, s.website].filter(Boolean).join("  ·  ") : "Ask your worker." }); return; }
+    out.push({ h2: b.heading });
+    if (b.type === "means") return out.push({ p: b.text });
+    if (b.type === "table") return out.push({ table: [b.cols, ...b.rows.map((row, ri) => row.map((cell, ci) => valueOf(fill, cellKey(bi, ri, ci), cell) || " "))] });
+    if (b.type === "lines") return b.items.forEach((l, i) => out.push({ p: `${l ? `${l} ` : ""}${valueOf(fill, `${bi}.${i}`, b.values?.[i]) || "______________________________"}` }));
+    if (b.type === "checklist") return out.push({ table: [["", "Item"], ...b.items.map((it, i) => [fill[`${bi}.${i}`] ? "Yes" : { box: true }, it])], widths: [30, 469] });
+    b.items.forEach((it) => out.push({ p: `- ${it}` }));
+  });
+  return out;
+}
+
+// After the filled-in copy is saved to Proofs: what was typed is kept as typed, and that step's proof is ticked (live.proof by step).
+export function keepFilled(saved, m, fill, proofName) {
+  (saved.matFill ??= {})[m.id] = { ...fill };
+  ((saved.live ??= { at: 0, out: {}, caps: [] }).proof ??= {})[m.step] = proofName;
+  return saved;
+}

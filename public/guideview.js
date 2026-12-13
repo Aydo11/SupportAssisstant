@@ -4,6 +4,7 @@ import { icon } from "/shell.js";
 import { drop } from "/roommatchview.js";
 import { readFile } from "/files.js";
 import { printDoc } from "/actions.js";
+import { openMaterial } from "/materialview.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const referWords = (s) => (s.refer ?? []).map((k) => REFER.find((r) => r[0] === k)?.[1]).filter(Boolean).join(", ");
@@ -142,9 +143,13 @@ export async function guideCard(el, { api, r, first, draft, toast, open = [], on
     if (g) onReady?.(g);
     const head = `<div class="row between"><h2>${icon("map", 20)} Session guide</h2>${g ? `<span class="pill soft">${g.steps.length} steps</span>` : ""}</div>`;
     const body = g ? guideHtml({ ...g, rid: id }, { first, onCall, today }) : "";
+    const mats = g?.material ?? [];
     el.innerHTML = `<div class="card gd-card">${head}<div class="muted">Step by step for today: what to say, who to use, what to expect and what proof to save.</div>
+        ${mats.length ? `<div class="mt-ready">${icon("note", 16)} <span>Material ready: ${mats.map((m) => `<button type="button" class="link-btn" data-mat="${esc(m.id)}" aria-label="Preview ${esc(m.name)}">${esc(m.name)}</button>`).join(", ")}</span> <span class="muted">· tap to preview</span></div>` : ""}
         ${g ? `<details${el.dataset.open ? " open" : ""}><summary>Open session guide</summary>${body}</details>` : `<button type="button" class="btn" id="gd-make">Open session guide</button><div id="gd-msg" aria-live="polite"></div>`}</div>`;
     el.querySelector("details")?.addEventListener("toggle", (e) => (el.dataset.open = e.target.open ? "1" : ""));
+    el.querySelectorAll("[data-mat]").forEach((b) => (b.onclick = () => openMaterial(mats.find((m) => m.id === b.dataset.mat), { first, services: g.services ?? [], serviceHtml: (s) => serviceBody(s, today), toast: toast ?? (() => {}), preview: true })
+      .addEventListener("close", () => b.focus())));
     el.querySelector("#gd-make")?.addEventListener("click", () => make(false));
     el.querySelector("#gd-again")?.addEventListener("click", () => make(true));
     el.querySelector("#gd-print")?.addEventListener("click", () => printDoc(`${r.name} - Session guide - ${today}`, checklistHtml(g, { first, onCall })));

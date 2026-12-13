@@ -35,6 +35,7 @@ import { seedStaff, staffOp, assignOp, teamUnder, keyWorkerOf, disableOp } from 
 import { TYPE_NAMES, typeInfo, SESSION_MODES, ENTRY_MODES, MISSED_MODES, DURATIONS, RMS_PROMPTS, modeOf, rmsDuration } from "./public/rmstypes.js";
 import { routeProblem, seer, shapeFor, NOT_YOURS, actionProblem, logOpen, orgOf, canPickUp, ROUTE_ROLES } from "./access.js";
 import { checkHandout } from "./handout.js";
+import { makeMaterial } from "./public/material.js";
 import { login, newSession, sessionFor, sessionCookie, endSessions, whoOf, gate, setAccount, changePassword, hashPassword, accountOp, statusOf, tempPassword } from "./auth.js";
 import { checkElaborate, elabInput, sessionFacts } from "./public/aicore.js";
 import { sessions as noteList, offlineStamp, canWriteNote, nextStepProblem, repeatedSentence, mostlyRepeated, stayFacts, rmsProblems, CONTACT_DAYS, checkSuggestions, nextPlanned, signProblem, agreedSteps, SESSION_RULES, wordCount, sessionDateProblem, nextSessionDate, gapQuestions, minsSince, signReminders } from "./public/timeline.js";
@@ -1101,6 +1102,12 @@ const routes = {
     const person = personFacts({ ...r, notes: allNotes(r) }, { topic, risk, goal: input.goal, week: input.week, open, goalFrom: wk ? "" : "Today's planned outcome (Get ready)" });
     const g = await makeGuide(input, services, ask, person);
     p.guide = { ...g, topic, area, focus, builtFor, at: new Date().toISOString(), services: g.services.map((x) => ({ ...store._services.find((y) => y.id === x.id), why: x.why })) };
+    // Session material for the steps that need it: templates from code, worded for this person by the AI (HANDOUT with a KIND).
+    // Kept in the guide, so the session screen has it with no signal. Services only from the guide's directory picks.
+    const file = `${r.documents.needs}\n${r.documents.plan}\n${r.preferences}`, language = /kurdish sorani/i.test(file) && /^kurdish$/i.test(person.language) ? "Kurdish Sorani" : person.language;
+    const svcLine = p.guide.services.map((x) => `- id ${x.id}: ${x.name}`).join("\n") || "none";
+    p.guide.material = await makeMaterial({ area: `${p.choice?.risk ?? ""} ${focus} ${named?.name ?? ""}`, steps: g.steps, services: p.guide.services, first: person.first, goal: input.goal, last: last?.text ?? "", file, language },
+      (kind, tpl) => ask("HANDOUT", `${context(r)}\n\nKIND: ${kind} (${tpl.name})\nTODAY'S FOCUS: ${focus}\nGUIDE STEP: ${g.steps[tpl.step]?.title ?? ""}${language ? `\nALSO IN: ${language}` : ""}\nSERVICE BLOCK (from the directory; copy as it is): ${svcLine}\nTEMPLATE: ${JSON.stringify({ kind, title: tpl.title, intro: tpl.intro, blocks: tpl.blocks.map(({ values, rows, ...b }) => b) })}`));
     save();
     return p.guide;
   },

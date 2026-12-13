@@ -1866,3 +1866,37 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
 .today-sec>h2{margin-top:18px}
 .needs-now .ov-row{margin:0}
 .fold-body>.card,.fold-body>section.card,.fold-body>.ov>.card{border:0;background:none;box-shadow:none;padding:0}
+/* Session material (material.js, materialview.js): a sheet full screen, readable when turned round to the resident. */
+.mt-ready{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;font-size:14px}.mt-ready .link-btn{font-size:14px;text-decoration:underline;min-height:32px}
+.lv-mats{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:6px 12px;border:1px solid var(--line-strong);border-radius:999px;font:600 14px/1 var(--font);color:var(--ink);background:var(--card);cursor:pointer;white-space:nowrap}
+.lv-mats:focus-visible{outline:3px solid var(--sel);outline-offset:2px}
+@media (max-width:420px){.lv-mats span{font-size:13px}.lv-mats{padding:6px 9px}}
+.lv-mat-btn{display:flex;align-items:center;justify-content:flex-start;gap:8px;width:100%;min-height:52px;margin:4px 0;text-align:left}
+.mt-dlg{border:0;padding:0;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;background:var(--bg);color:var(--ink);display:flex;flex-direction:column}
+.mt-dlg:not([open]){display:none}.mt-dlg::backdrop{background:var(--scrim)}
+.mt-top{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--card);border-bottom:1px solid var(--line)}
+.mt-body{flex:1;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:10px}
+.mt-bar{display:flex;flex-wrap:wrap;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--line)}
+.mt-bar .btn{flex:1 1 140px;min-height:48px}
+.mt-sheet{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px;max-width:820px;width:100%;margin:0 auto;box-sizing:border-box;display:flex;flex-direction:column;gap:14px;font-size:17px;line-height:1.5}
+.mt-sheet h2{margin:0;font-size:24px;line-height:1.25}.mt-sheet h2:focus{outline:none}.mt-sheet h3{margin:0 0 6px;font-size:17px;color:var(--brand-text)}
+.mt-badge{align-self:flex-start;font:600 12.5px var(--font);padding:2px 8px;border-radius:6px;background:var(--soft);color:var(--muted);border:1px solid var(--line)}
+.mt-badge.ai{background:var(--amber-soft);color:var(--amber-ink);border-color:var(--amber-line)}
+.mt-intro p{margin:0}.mt-means{background:var(--brand-soft);border-radius:10px;padding:12px 14px}.mt-means p{margin:0}
+.mt-other{display:block;font-weight:600}.mt-en{display:block;color:var(--muted);font-size:.88em}
+.mt-list{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px}.mt-ticks{list-style:none;padding-left:0}
+.mt-ticks li{display:flex;gap:10px;align-items:flex-start}.mt-ticks label{display:flex;gap:10px;align-items:flex-start;font-weight:400;cursor:pointer}
+.mt-ticks input[type=checkbox]{width:24px;height:24px;margin:2px 0 0;flex:none}
+.mt-box{flex:none;width:20px;height:20px;margin-top:3px;border:2px solid var(--line-strong);border-radius:4px}.mt-box.on{background:var(--brand);border-color:var(--brand)}
+.mt-scroll{overflow-x:auto}.mt-table{border-collapse:collapse;width:100%;min-width:100%}
+.mt-table th,.mt-table td{border:1px solid var(--line-strong);padding:6px 8px;text-align:left;vertical-align:top;min-width:64px}.mt-table th{background:var(--soft);font-size:15px}
+.mt-gap{display:block;min-height:24px}
+.mt-lines{display:flex;flex-direction:column;gap:10px}.mt-line{display:flex;flex-wrap:wrap;align-items:flex-end;gap:4px 8px}
+.mt-lbl{font-weight:600}.mt-val{flex:1;min-width:140px;min-height:26px;border-bottom:1.5px solid var(--line-strong)}
+.mt-in{margin:0;min-height:40px;font-size:16px}.mt-line .mt-in{flex:1;min-width:160px}.mt-table .mt-in{min-width:90px}
+.mt-edit{margin:0;font-size:15px}
+.mt-help{max-width:820px;width:100%;margin:0 auto}
+.mt-big .mt-sheet{font-size:24px;max-width:960px}.mt-big .mt-sheet h2{font-size:clamp(30px,6vw,42px)}.mt-big .mt-sheet h3{font-size:24px}
+.mt-big .mt-table th{font-size:20px}.mt-big .mt-badge{font-size:15px}
+@media (max-width:600px){.mt-body{padding:8px}.mt-sheet{padding:14px;font-size:16px}.mt-bar .btn{flex:1 1 45%}}
+@media print{.mt-top,.mt-bar{display:none}}
