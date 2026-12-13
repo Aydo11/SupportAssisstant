@@ -1,4 +1,4 @@
-import { downloadPdf, htmlToBlocks, makePdf } from "./pdfwrite.js";
+import { downloadPdf, downloadCsv, htmlToBlocks, makePdf } from "./pdfwrite.js";
 import { workerWording, wordingCard, wireWording } from "./wordingview.js";
 import { planSection, statusPill } from "./staffplanview.js";
 // Worker audit pages: Audits > Workers (all-workers summary) and one worker (with the PDF pack). Data from workeraudit.js.
@@ -66,7 +66,7 @@ export async function workerPage({ app, api, fail, toast = () => {}, residents =
   const wd = workerWording(a.worker, residents);
   const title = `${a.worker} - Worker Audit - ${a.rag ?? "No residents"} - ${a.today}`;
   app.innerHTML = `<div class="wa">
-  <div class="row between no-print"><a href="#/workers">← Workers</a><div class="row"><label class="row">Weeks <select id="wk">${[4, 8, 12].map((k) => `<option${k === a.weeks ? " selected" : ""}>${k}</option>`).join("")}</select></label><button class="btn ghost" id="tochat">Send to chat</button><button class="btn ghost" id="pdf">Download PDF</button></div></div>
+  <div class="row between no-print"><a href="#/workers">← Workers</a><div class="row"><label class="row">Weeks <select id="wk">${[4, 8, 12].map((k) => `<option${k === a.weeks ? " selected" : ""}>${k}</option>`).join("")}</select></label><button class="btn ghost" id="tochat">Send to chat</button><button class="btn ghost" id="csv">Download CSV</button><button class="btn ghost" id="pdf">Download PDF</button></div></div>
   <div class="card banner ${a.rag ?? ""}"><div class="row between"><div><div class="label">Worker audit · ${esc(nice(a.from))} to ${esc(nice(a.today))}</div><h1>${esc(a.worker)}</h1></div>
     <div class="row"><div class="big">${a.avg == null ? "–" : a.avg}<span class="muted">/20 average</span></div>${rag(a.rag, " worst")}</div></div>
     <div>${a.residents.length} resident${a.residents.length === 1 ? "" : "s"} · ${r.total} notes · ${pc(r.onDayPct)} written on the day · ${a.findings.length} findings. Score: the average of the residents' file scores. RAG: the worst resident's RAG. Checked in code, no AI.</div></div>
@@ -98,6 +98,7 @@ export async function workerPage({ app, api, fail, toast = () => {}, residents =
   app.querySelector("#wk").onchange = (e) => (location.hash = href(a.worker, e.target.value));
   const blocks = () => { const c = app.cloneNode(true); c.querySelectorAll(".wd,#sp-box").forEach((x) => x.remove()); return htmlToBlocks(c); }; // the wording check has its own PDF
   app.querySelector("#pdf").onclick = () => downloadPdf(title, blocks(), "Prototype: fictional data");
+  app.querySelector("#csv").onclick = () => downloadCsv(title, blocks());
   wireWording(app, wd);
   await planSection(app.querySelector("#sp-box"), { api, toast, fail, a, wd }).catch(fail);
   app.querySelector("#tochat").onclick = async () => (await import("/chat.js")).sendToChat({ kind: "worker", worker: a.worker }, { keyWorker: a.worker, pdf: () => new File([makePdf(blocks(), "Prototype: fictional data")], `${title}.pdf`) });

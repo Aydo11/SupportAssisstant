@@ -2,7 +2,7 @@
 // the worker's own plan page (#/plan), the Today card and the all-staff summary for admins (#/staffaudit).
 // The rules are in staffplan.js; the server checks every step again.
 import { draftPlan, STATUS, LEADS } from "./staffplan.js";
-import { htmlToBlocks, makePdf, downloadPdf } from "./pdfwrite.js";
+import { htmlToBlocks, makePdf, downloadPdf, downloadCsv } from "./pdfwrite.js";
 import { readFile } from "./files.js";
 import { ask } from "./ask.js";
 import { workerWording } from "./wordingview.js";
@@ -152,12 +152,13 @@ export async function staffAuditPage({ app, api, residents }) {
     const get = COLS.find((c) => c[0] === st.by)[2];
     rows.sort((x, y) => { const a = get(x), b = get(y); return (typeof a === "string" ? a.localeCompare(b) : a - b) * st.dir || x.n.localeCompare(y.n); });
     app.innerHTML = `<div class="row between"><div><h1>All staff audit summary</h1><div class="muted">Every support worker: worker audit RAG and score (last 8 weeks), note wording score out of 7, action plan and overdue actions (on residents' files and on their plan). Checked in code, no AI.</div></div>
-      <div class="row no-print"><a class="btn ghost" href="#/workers">Workers</a><button type="button" class="btn ghost" id="sp-pdf">Download PDF</button></div></div>
+      <div class="row no-print"><a class="btn ghost" href="#/workers">Workers</a><button type="button" class="btn ghost" id="sp-pdf">Download PDF</button><button type="button" class="btn ghost" id="sp-csv">Download CSV</button></div></div>
       <div class="card"><div class="scroll"><table class="tbl sp-tbl"><caption class="sr">Sort by pressing a column heading</caption><tr>${COLS.map(([k, l]) => `<th aria-sort="${st.by === k ? (st.dir > 0 ? "ascending" : "descending") : "none"}"><button type="button" data-sort="${k}">${l}${st.by === k ? (st.dir > 0 ? " ▲" : " ▼") : ""}</button></th>`).join("")}</tr>
       ${rows.map((x) => `<tr><td><a href="#/worker/${enc(x.n)}">${esc(x.n)}</a></td><td>${x.rag ? `<span class="pill ${x.rag}">${x.rag}</span>` : `<span class="pill soft">No residents</span>`}</td><td>${x.avg == null ? "–" : `${x.avg}/20`}</td>
         <td>${x.wording == null ? "–" : `<span class="pill ${x.wordingRag}">${x.wording}/7</span>`}</td><td>${statusPill(x.plan.status)}${x.plan.total && x.plan.status !== "signed off" ? ` <span class="muted">${x.plan.done} of ${x.plan.total}</span>` : ""}</td><td>${x.overdue ? `<b class="bad">${x.overdue}</b>` : 0}</td></tr>`).join("") || `<tr><td colspan="6" class="muted">No workers yet.</td></tr>`}</table></div></div>`;
     app.querySelectorAll("[data-sort]").forEach((b) => (b.onclick = () => { st.dir = st.by === b.dataset.sort ? -st.dir : 1; st.by = b.dataset.sort; draw(); app.querySelector(`[data-sort="${st.by}"]`).focus(); }));
     app.querySelector("#sp-pdf").onclick = () => downloadPdf(`All staff audit summary - ${new Date().toISOString().slice(0, 10)}`, htmlToBlocks(app), FOOT);
+    app.querySelector("#sp-csv").onclick = () => downloadCsv(`All staff audit summary - ${new Date().toISOString().slice(0, 10)}`, htmlToBlocks(app));
   };
   draw();
 }

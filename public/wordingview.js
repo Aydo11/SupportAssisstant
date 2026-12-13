@@ -1,7 +1,7 @@
 // Note wording check on the page: the Wording tab, the audit page, the worker page and the support log all show this card.
 // The checks themselves are in wording.js (plain code, no AI). Signed notes are never changed: fixes are LATE ENTRIES.
 import { wordingReport, wordingPdf, pointsLine, SHAPE, LATE_LINE, initialsOf } from "./wording.js";
-import { downloadPdf } from "./pdfwrite.js";
+import { exportBlocks } from "./pdfwrite.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const dm = (d) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}` : "");
@@ -23,7 +23,7 @@ export function wordingCard(rep, opts = {}) {
   if (!rep.count) return `<div class="card wd"><h2>${esc(opts.title ?? "Note wording")}</h2><div class="muted">No session notes to check yet.</div></div>`;
   const f = opts.anonymise ? initialsOf(rep.name) : rep.first, link = (c) => (c.id && (opts.rid || c.rid) ? `#/visit/${opts.rid || c.rid}/${c.id}#amend` : "");
   const strike = (m) => `<s class="fl-wrong">${esc(m.wrong)}</s>`;
-  return `<div class="card wd banner ${rep.rag}"><div class="row between wrap"><h2>${esc(opts.title ?? "Note wording")}</h2><button type="button" class="btn ghost no-print" data-wd-pdf>Download PDF</button></div>
+  return `<div class="card wd banner ${rep.rag}"><div class="row between wrap"><h2>${esc(opts.title ?? "Note wording")}</h2><button type="button" class="btn ghost no-print" data-wd-pdf>Download PDF</button><button type="button" class="btn ghost no-print" data-wd-csv>Download CSV</button></div>
     <div class="wd-sum"><b>Average wording score: <span class="pill ${rep.rag}">${rep.avg}/7 ${rep.rag}</span></b> · Writing mistakes found: <b>${rep.mistakesTotal}</b> · ${rep.count} notes (${esc(dm(rep.from))} to ${esc(dm(rep.to))})</div>
     <details class="muted"><summary>The 7 points</summary>${esc(pointsLine(f))}</details>
     <div class="muted">${esc(LATE_LINE)}</div>
@@ -44,5 +44,7 @@ export function wordingCard(rep, opts = {}) {
 export function wireWording(root, rep, opts = {}) {
   const b = root.querySelector("[data-wd-pdf]");
   if (!b) return;
-  b.onclick = () => { const { title, blocks } = wordingPdf(rep, { worker: opts.worker ?? "", today: todayLong(), anonymise: !!opts.anonymise }); downloadPdf(opts.pdfName ?? title, blocks, "Prototype: fictional data - CONFIDENTIAL - STAFF"); };
+  const out = (format) => { const { title, blocks } = wordingPdf(rep, { worker: opts.worker ?? "", today: todayLong(), anonymise: !!opts.anonymise }); exportBlocks(format, opts.pdfName ?? title, blocks, "Prototype: fictional data - CONFIDENTIAL - STAFF"); };
+  b.onclick = () => out("pdf");
+  root.querySelector("[data-wd-csv]").onclick = () => out("csv");
 }

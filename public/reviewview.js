@@ -3,7 +3,7 @@
 import { ask } from "/ask.js";
 import { esc } from "/aiui.js";
 import { user } from "/shell.js";
-import { downloadPdf } from "/pdfwrite.js";
+import { exportBlocks } from "/pdfwrite.js";
 import { reviewQuarters, risksAt, quarterSessions, QUESTIONS, GOAL_STATUS, goalList } from "/review.js";
 import { formLabel } from "/formtypes.js";
 
@@ -61,7 +61,7 @@ function signedView(app, { api, r, q, head, toast, fail, reload }) {
   const signed = `Signed by ${v.signedBy} on ${day(v.signedAt)}. ${v.managerSignedAt ? `Signed off by ${v.managerSignedBy} on ${day(v.managerSignedAt)}.` : "Waiting for a manager to sign it off."}`;
   app.innerHTML = `${head}
   <div class="card"><div class="row between wrap"><div><span class="pill ${v.managerSignedAt ? "GREEN" : "AMBER"}">${v.managerSignedAt ? "Signed off" : "Waiting for sign-off"}</span> <span class="muted">${esc(signed)}</span></div>
-    <div class="row wrap"><button type="button" class="btn ghost sm" id="rv-pdf">Download PDF</button>
+    <div class="row wrap"><button type="button" class="btn ghost sm" id="rv-pdf">Download PDF</button><button type="button" class="btn ghost sm" id="rv-csv">Download CSV</button>
     ${["manager", "admin"].includes(role) && !v.managerSignedAt ? `<button type="button" class="btn sm" id="rv-sign">Sign off</button>` : ""}
     ${["worker", "manager", "admin"].includes(role) ? `<button type="button" class="btn ghost sm" id="rv-plan">Build next plan from this review</button>` : ""}</div></div></div>
   <div class="card"><h2>Risks</h2>${table(risks)}</div>
@@ -73,7 +73,7 @@ function signedView(app, { api, r, q, head, toast, fail, reload }) {
   <div class="card"><h2>Late entries</h2>${v.lateEntries.map((l) => `<div class="line"><b>LATE ENTRY ${esc(day(l.at))}, ${esc(l.by)}:</b> ${esc(l.text)} <span class="muted">Why late: ${esc(l.reason)}</span></div>`).join("") || '<div class="muted">None. The signed review above is never changed.</div>'}
     ${["worker", "manager", "admin"].includes(role) ? `<details><summary>Add a late entry</summary><form id="rv-late" class="stack"><label>What to add<textarea name="text" rows="2"></textarea></label><label>Why it is late<input name="reason"></label><button class="btn sm" type="submit">Add late entry</button></form></details>` : ""}</div>`;
   const $ = (s) => app.querySelector(s);
-  $("#rv-pdf").onclick = () => downloadPdf(`${r.name} Quarter ${v.q} review`, [
+  const out = (format) => exportBlocks(format, `${r.name} Quarter ${v.q} review`, [
     { h1: `${r.name}: Quarter ${v.q} review` }, { p: `${v.code}. ${day(v.start)} to ${day(v.end)}. ${signed}`, muted: true },
     { h2: "Risks" }, { table: risks, widths: [120, 70, 70, 45, 190] }, { h2: "Goals" }, { table: goals, widths: [180, 70, 245] },
     { h2: "Sessions and outcomes this quarter" }, { p: `${v.sessions.done} contacts (${v.sessions.faceToFace} face to face), ${v.sessions.missed} missed, ${v.sessions.outcomes} outcomes achieved.` },
@@ -83,6 +83,8 @@ function signedView(app, { api, r, q, head, toast, fail, reload }) {
     { h2: "Next quarter's focus" }, { p: v.focus },
     ...(v.lateEntries.length ? [{ h2: "Late entries" }, ...v.lateEntries.map((l) => ({ p: `LATE ENTRY ${day(l.at)}, ${l.by}: ${l.text} Why late: ${l.reason}` }))] : []),
   ], `${r.name} - ${v.code} Q${v.q}`);
+  $("#rv-pdf").onclick = () => out("pdf");
+  $("#rv-csv").onclick = () => out("csv");
   if ($("#rv-sign")) $("#rv-sign").onclick = async () => { try { await api("/api/review/signoff", { id: r.id, q: v.q }); toast("Review signed off."); await reload(); } catch (e) { fail(e); } };
   if ($("#rv-plan")) $("#rv-plan").onclick = async (e) => {
     if (!(await ask({ title: "Build a new 12-week plan from this review?", text: "The current plan is kept as a closed chapter.", ok: "Build plan" }))) return;

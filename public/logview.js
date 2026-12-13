@@ -1,4 +1,4 @@
-import { downloadPdf, htmlToBlocks } from "./pdfwrite.js";
+import { exportBlocks, htmlToBlocks } from "./pdfwrite.js";
 import { wordingCard, wireWording } from "./wordingview.js";
 // Analyse support log: upload an RMS support-log CSV, see coverage, late and batch writing, missing follow-up,
 // copied text, risk and goal coverage and the support type mix. h: helpers from app.js.
@@ -48,7 +48,7 @@ export async function supportLog(h) {
     <div class="row"><button class="btn">Analyse</button></div></form>`;
   const render = () => {
     const a = last?.a;
-    app.innerHTML = `<div class="log"><div class="row between no-print"><a class="back" href="#/audits">← Audits</a>${a ? `<button class="btn" id="pdf">Download PDF</button>` : ""}</div>
+    app.innerHTML = `<div class="log"><div class="row between no-print"><a class="back" href="#/audits">← Audits</a>${a ? `<div class="row"><button class="btn ghost" id="csv">Download CSV</button><button class="btn" id="pdf">Download PDF</button></div>` : ""}</div>
     <h1>Analyse support log</h1>${dpia}${form}${a ? report(a, last.file) : ""}${a?.wording ? wordingCard(a.wording, { title: "Note wording: the Full Details text" }) : ""}</div>`;
     if (a?.wording) wireWording(app, a.wording);
     const f = app.querySelector("#log-form");
@@ -62,7 +62,8 @@ export async function supportLog(h) {
       render();
     };
     const pdf = app.querySelector("#pdf");
-    if (pdf) pdf.onclick = () => { const c = app.cloneNode(true); c.querySelectorAll(".wd").forEach((x) => x.remove()); downloadPdf(`${a.resident} - Support log analysis - ${a.from} to ${a.to}`, htmlToBlocks(c), "Prototype: fictional data"); };
+    const out = (format) => { const c = app.cloneNode(true); c.querySelectorAll(".wd").forEach((x) => x.remove()); exportBlocks(format, `${a.resident} - Support log analysis - ${a.from} to ${a.to}`, htmlToBlocks(c), "Prototype: fictional data"); };
+    if (pdf) { pdf.onclick = () => out("pdf"); app.querySelector("#csv").onclick = () => out("csv"); }
   };
 
   const report = (a, file) => {
