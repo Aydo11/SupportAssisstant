@@ -1,7 +1,7 @@
 // Page-aware help (public/pagectx.js): the page context, guide matching, the answer lines and the "Need a hand?" rule.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { pageContext, cleanPage, helpLines, nudgeDue, NUDGE_MS, coachHint, missingBox, pageLabel, canTarget, planApply } from "./public/pagectx.js";
+import { pageContext, cleanPage, helpLines, nudgeDue, NUDGE_MS, coachHint, missingBox, pageLabel, canTarget, planApply, asstAutoOpen, asstDock, aiButtonFor, promptFacts } from "./public/pagectx.js";
 import { matchGuide } from "./public/help.js";
 
 test("pageContext: a session step gives its name, Why / What to do, boxes and what is left, with no resident's name", () => {
@@ -110,4 +110,39 @@ test("Apply all on 2 boxes where 1 changed since asking: that one is skipped wit
   assert.equal(plan[1].problem, "The box has changed since you asked. Ask again.");
   assert.match(planApply(edits, [now[0], { connected: false, value: "appt booked" }])[1].problem, /no longer on screen/);
   assert.match(planApply(edits, [now[0]])[1].problem, /choose it and ask again/);
+});
+
+test("assistant opens by itself on session pages only, beside the page, and remembers being closed", () => {
+  assert.equal(asstAutoOpen({ page: "session", dock: true, pref: null }), true);
+  assert.equal(asstAutoOpen({ page: "prep", dock: true, pref: "closed" }), false);
+  assert.equal(asstAutoOpen({ page: "check", dock: false, pref: "open" }), false); // phone or tablet: never by itself
+  assert.equal(asstAutoOpen({ page: "today", dock: true, pref: null }), false);
+  assert.equal(asstAutoOpen({ page: "residents", dock: true, pref: "open" }), true);
+});
+
+test("docked assistant keeps the page at least 480px: profile panel goes first, then the residents list", () => {
+  assert.equal(asstDock({ vw: 899 }), null); // tablet: slides over the page
+  assert.deepEqual(asstDock({ vw: 1280 }), { width: 420, max: 488, side: true, panel: false });
+  assert.deepEqual(asstDock({ vw: 1024 }), { width: 420, max: 472, side: false, panel: false });
+  assert.deepEqual(asstDock({ vw: 1600 }), { width: 420, max: 640, side: true, panel: true });
+  assert.equal(asstDock({ vw: 1280, want: 900 }).width, 488); // dragged too wide: capped
+  assert.equal(asstDock({ vw: 1280, want: 100 }).width, 340); // never narrower than 340
+  assert.equal(asstDock({ vw: 900 }).width, 348);
+  assert.equal(asstDock({ vw: 1280, side: false }).side, false);
+});
+
+test("AI button: on writable boxes of session pages only; the prompt's facts without the instruction words", () => {
+  const box = (x) => ({ tag: "TEXTAREA", ...x });
+  assert.equal(aiButtonFor({ page: "session", box: box() }), true);
+  assert.equal(aiButtonFor({ page: "prep", box: { tag: "INPUT", type: "text" } }), true);
+  assert.equal(aiButtonFor({ page: "visit", box: box({ readOnly: true }) }), false); // a signed note
+  assert.equal(aiButtonFor({ page: "check", box: box({ disabled: true }) }), false);
+  assert.equal(aiButtonFor({ page: "guided", box: { tag: "INPUT", type: "text", name: "score" } }), false);
+  assert.equal(aiButtonFor({ page: "session", box: { tag: "INPUT", type: "date" } }), false);
+  assert.equal(aiButtonFor({ page: "dashboard", box: box() }), false);
+  assert.equal(promptFacts("say we rang the GP and booked for Monday"), "we rang the GP and booked for Monday");
+  assert.equal(promptFacts("Please add that he chose the date"), "he chose the date");
+  assert.equal(promptFacts("make it shorter"), "");
+  assert.equal(promptFacts("Tidy this"), "");
+  assert.equal(promptFacts("booked the dentist"), "booked the dentist");
 });

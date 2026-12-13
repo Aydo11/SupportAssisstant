@@ -325,3 +325,24 @@ test("the weekly plan: the assistant proposes a one-week swap by the same rules,
   assert.ok(big.actions.some((x) => x.href === "#/roadmap/alex?new=1") && !big.actions.some((x) => x.kind === "edit"));
   assert.match((await say("jo.bloggs", "Change Alex's money risk score to 3", "alex")).json.reply, /can't change a risk score/);
 });
+
+test("AI button on a box: the prompt is written in with what was there; Undo leaves the exact text; Keep is recorded", async () => {
+  const had = "  rang housing  benefit\n", page = { page: "session", step: "did" };
+  const ask = (message, text, chatId) => call("jo.bloggs", "/api/assistant", { message, id: "alex", prompt: true, boxes: [{ label: "What you did together", text, kind: "did" }], page, ...(chatId && { chatId }) });
+  const r0 = await ask("say we rang the GP and booked for Monday", had), a = r0.json;
+  assert.equal(r0.status, 200, r0.text);
+  const edit = a.actions.find((x) => x.kind === "edit");
+  assert.equal(edit.before, had); // exactly as typed, spaces and all: what Undo leaves in the box
+  assert.match(edit.after, /rang the GP and booked for Monday/);
+  assert.match(edit.after, /housing\s+benefit/i); // what was already there is kept
+  const undo = (await call("jo.bloggs", "/api/assistant/apply", { chatId: a.chatId, turn: a.turn, action: a.actions.indexOf(edit), decision: "no" })).json;
+  assert.equal(undo.done, "Not applied");
+  // Logged in the same chat as the next prompt; Keep returns the words to write in.
+  const b = (await ask("make it shorter", "", a.chatId)).json;
+  assert.equal(b.chatId, a.chatId);
+  assert.match(b.reply, /Tell me what to write/); // only an instruction, and an empty box: nothing to write from
+  const c = (await ask("add that Alex chose the date", "We rang the GP.", a.chatId)).json, e2 = c.actions.find((x) => x.kind === "edit");
+  const kept = (await call("jo.bloggs", "/api/assistant/apply", { chatId: c.chatId, turn: c.turn, action: c.actions.indexOf(e2), decision: "yes" })).json;
+  assert.equal(kept.after, e2.after);
+  assert.equal(kept.box, true);
+});

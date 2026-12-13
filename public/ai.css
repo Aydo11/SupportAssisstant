@@ -107,7 +107,7 @@ a.line .fl-chip{color:var(--ink)}
 /* The assistant on every page: a floating button, a side panel on a laptop, a full-screen sheet on a phone */
 .asst-fab{position:fixed;right:20px;bottom:20px;z-index:40;width:56px;height:56px;border-radius:50%;border:0;background:var(--brand);color:var(--on-brand);display:grid;place-items:center;cursor:pointer;box-shadow:0 4px 14px color-mix(in srgb,#000 25%,transparent)}
 .asst-fab:hover{background:var(--brand-hover)}.asst-fab[aria-expanded="true"],.asst-fab[hidden]{display:none}
-.asst-panel{position:fixed;top:0;right:0;bottom:0;width:min(440px,100vw);z-index:60;background:var(--card);border-left:1px solid var(--line);box-shadow:-8px 0 24px color-mix(in srgb,#000 18%,transparent);overflow-y:auto;overscroll-behavior:contain}
+.asst-panel{position:fixed;top:0;right:0;bottom:0;width:min(440px,100vw);z-index:60;background:var(--card);border-left:1px solid var(--line);box-shadow:-8px 0 24px color-mix(in srgb,#000 18%,transparent);overflow:hidden}
 .asst-panel .asst{border:0;box-shadow:none;border-radius:0;min-height:100%;animation:none}
 .asst-panel .asst-log{max-height:none;min-height:30vh}
 .asst-close{margin-left:2px}
@@ -154,12 +154,43 @@ a.line .fl-chip{color:var(--ink)}
 #tab-body .asst-head{flex-wrap:wrap;gap:10px}
 @media (max-width:599px){.asst-panel{border-radius:0}}
 
-/* Resize edge on the pop-out assistant (laptop only) */
-.asst-grip{position:absolute;left:0;top:0;bottom:0;width:10px;cursor:ew-resize;z-index:2;touch-action:none}
-.asst-grip::after{content:"";position:absolute;left:3px;top:50%;width:4px;height:48px;margin-top:-24px;border-radius:2px;background:var(--line-strong,var(--line));transition:background .15s,height .15s}
-.asst-grip:hover::after,.asst-grip:focus-visible::after,.asst-panel.resizing .asst-grip::after{background:var(--brand);height:72px;margin-top:-36px}
+/* Resize edge on the assistant (laptop and tablet): a wide strip to grab, with a visible handle in the middle */
+.asst-grip{position:absolute;left:0;top:0;bottom:0;width:16px;cursor:col-resize;z-index:2;touch-action:none;outline:none}
+.asst-grip::after{content:"";position:absolute;left:5px;top:50%;width:6px;height:56px;margin-top:-28px;border-radius:3px;background:var(--line-strong,var(--line));transition:background .15s,height .15s}
+.asst-grip:hover::after,.asst-grip:focus-visible::after,.asst-panel.resizing .asst-grip::after{background:var(--brand);height:88px;margin-top:-44px}
+.asst-grip:focus-visible{box-shadow:inset 3px 0 0 var(--brand)}
 .asst-panel.resizing{user-select:none;animation:none}
-.asst-panel>div:last-child{min-height:100%}
+.asst-panel>div:last-child{height:100%;overflow-y:auto;overscroll-behavior:contain} /* the chat scrolls, the resize edge stays put */
+
+/* Beside the page (laptop, 900px and wider: assistant.js layout()): the page gets narrower, nothing is covered, no dimming */
+body.asst-docked{padding-right:var(--asst-w)}
+body.asst-docked .asst-panel{border-radius:0;box-shadow:none;border-left:1px solid var(--line-strong,var(--line))}
+body.asst-docked .stuck{right:calc(var(--asst-w) + 24px)}
+body.asst-docked .toasts{right:calc(var(--asst-w) + 20px)}
+body.asst-docked .sheet,body.asst-docked.sheet-open .panel:not([hidden]){right:var(--asst-w)}
+body.asst-docked .wk-bar{left:calc(50% - var(--asst-w) / 2)}
+/* No room for the profile panel: it is hidden (Profile details still opens it over the page) */
+body.asst-nopanel.panel-open .shell{grid-template-columns:72px 240px minmax(0,1fr)}
+body.no-side.asst-nopanel.panel-open .shell,body.asst-noside .shell,body.asst-noside.panel-open .shell{grid-template-columns:72px minmax(0,1fr)}
+body.asst-nopanel.panel-open:not(.sheet-open) .panel{display:none}
+/* No room for the residents list either: it becomes the drawer it is on a tablet (the menu button on the rail) */
+body.asst-noside .drawer-btn{display:grid!important}
+body.asst-noside .side{position:fixed;left:72px;top:0;bottom:0;height:auto;width:290px;transform:translateX(calc(-100% - 80px));transition:transform .2s ease-out;box-shadow:var(--shadow-lg);z-index:36}
+body.asst-noside.drawer .side{transform:none}
+
+/* The open button. On a laptop: a tab on the right edge saying Ask AI. On a session page on a phone or tablet: a pill with Ask AI. */
+.asst-fab-l{display:none}
+@media (min-width:900px){
+  .asst-fab{top:50%;bottom:auto;right:0;width:44px;height:auto;padding:14px 0;border-radius:12px 0 0 12px;transform:translateY(-50%);display:flex;flex-direction:column;align-items:center;gap:8px}
+  .asst-fab svg{width:22px;height:22px}
+  .asst-fab-l{display:block;writing-mode:vertical-rl;font:700 15px var(--font);letter-spacing:.02em}
+  .stuck{right:24px;bottom:96px} /* the open button is on the edge now: Stuck? sits above the page's own Next button */
+}
+@media (max-width:899px){
+  body.asst-sess .asst-fab{width:auto;padding:0 20px 0 16px;border-radius:999px;gap:8px;grid-auto-flow:column}
+  body.asst-sess .asst-fab-l{display:inline;font:700 16px var(--font)}
+  body.asst-sess .stuck{right:150px}
+}
 @media (max-width:599px){.asst-grip{display:none}.asst-panel{width:100vw!important}}
 .asst-reply{white-space:pre-line}
 /* Pick the boxes the AI writes in (assistant.js): dashed on hover, solid when chosen, a short flash when written */
@@ -174,3 +205,29 @@ body:is(.asst-open,.asst-picking) .asst-target{outline:3px solid var(--brand);ou
 @keyframes asst-flash{0%{box-shadow:0 0 0 6px color-mix(in srgb,var(--brand) 60%,transparent)}100%{box-shadow:0 0 0 0 transparent}}
 .asst-flash{animation:asst-flash 1.2s ease-out}
 @media (prefers-reduced-motion:reduce){.asst-flash{animation:none;outline:3px solid var(--brand)}}
+
+/* The AI button on a box (boxai.js): over the box's top-right edge. Laptop: on hover or focus. Phone: always. */
+.ai-box-btn{position:absolute;z-index:5;display:inline-flex;align-items:center;gap:4px;height:26px;padding:0 10px 0 8px;border-radius:999px;border:1px solid color-mix(in srgb,var(--brand) 55%,transparent);background:var(--raised,var(--card));color:var(--brand-text,var(--brand));font:700 12.5px var(--font);cursor:pointer;box-shadow:var(--shadow);opacity:0;pointer-events:none;transition:opacity .12s}
+.ai-box-btn[hidden]{display:none}
+.ai-box-btn:is(:hover,:focus-visible),.ai-box-btn:has(+ :is(textarea,input):is(:hover,:focus)){opacity:1;pointer-events:auto}
+.ai-box-btn:hover{background:var(--brand-soft)}
+@media (pointer:coarse),(max-width:599px){.ai-box-btn{opacity:1;pointer-events:auto;height:32px;font-size:13.5px}}
+.ai-hide{display:none!important}
+/* Prompt mode: the box becomes a tinted prompt bar until Keep, Undo or Cancel */
+.ai-prompt{border:2px solid var(--brand);border-radius:var(--radius-sm,10px);background:color-mix(in srgb,var(--brand) 10%,var(--card));padding:10px;display:flex;flex-direction:column;gap:8px;box-sizing:border-box;width:100%}
+.ai-p-cur{font-size:13px;color:var(--muted);opacity:.85}.ai-p-curl{font-weight:600}.ai-p-curt{white-space:pre-wrap;max-height:4.6em;overflow:auto;opacity:.8}
+.ai-p-row{display:flex;gap:8px;align-items:flex-start}.ai-p-row[hidden]{display:none}
+.ai-p-row textarea{flex:1;min-width:0;margin:0;min-height:48px;background:var(--card)}
+.ai-p-spark{color:var(--brand-text,var(--brand));padding-top:12px;flex:none}
+.ai-p-mic[aria-pressed="true"]{background:var(--brand);color:#fff}
+.ai-p-out{display:flex;flex-direction:column;gap:6px}.ai-p-out[hidden]{display:none}
+.ai-p-outl{font-size:12.5px;font-weight:700;color:var(--brand-text,var(--brand));text-transform:uppercase;letter-spacing:.03em}
+.ai-p-outt{white-space:pre-wrap;background:var(--card);border:1px dashed var(--brand);border-radius:8px;padding:8px 10px}
+.ai-p-acts{display:flex;gap:8px;flex-wrap:wrap}.ai-p-acts:empty{display:none}
+.ai-p-work{display:flex;align-items:center;gap:6px;font-weight:600;color:var(--brand-text,var(--brand))}.ai-p-work[hidden]{display:none}
+.ai-p-work i{width:7px;height:7px;border-radius:50%;background:currentColor;animation:ai-dot 1s ease-in-out infinite}.ai-p-work i:nth-child(2){animation-delay:.15s}.ai-p-work i:nth-child(3){animation-delay:.3s}
+.ai-prompt.working{background-image:linear-gradient(100deg,transparent 30%,color-mix(in srgb,var(--brand) 16%,transparent) 50%,transparent 70%);background-size:250% 100%;animation:ai-shim 1.4s linear infinite}
+@keyframes ai-dot{50%{opacity:.25;transform:translateY(-3px)}}
+@keyframes ai-shim{from{background-position:120% 0}to{background-position:-120% 0}}
+@media (prefers-reduced-motion:reduce){.ai-p-work i,.ai-prompt.working{animation:none}}
+@media print{.ai-box-btn,.ai-prompt{display:none!important}}

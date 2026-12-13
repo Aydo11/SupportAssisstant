@@ -9,7 +9,7 @@ import { actionState, carried } from "./public/todo.js";
 import { proposeSwap, assistantSwapOk } from "./public/swap.js";
 import { planWeek, plans } from "./public/stay.js";
 import { stopsFor } from "./public/journey.js";
-import { cleanPage, pageLabel, helpLines, missingBox, stepInfo, OVERSIGHT, MAX_BOXES } from "./public/pagectx.js";
+import { cleanPage, pageLabel, helpLines, missingBox, stepInfo, OVERSIGHT, MAX_BOXES, promptFacts } from "./public/pagectx.js";
 import { GUIDES, matchGuide, fill } from "./public/help.js";
 import { gatherProblems } from "./public/fixlist.js";
 import { signProblem, TIMING } from "./public/timeline.js";
@@ -223,7 +223,9 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
       if (side) r = undefined;
       const mine = side ? [] : residents.filter((x) => who.see(x)), today = todayIso();
       const workers = [...new Set(mine.map((x) => x.worker).filter(Boolean))];
-      const pick = await ask("ASSIST", `QUESTION: ${message}\nPAGE: ${pageLabel(page)}${Array.isArray(b.boxes) && b.boxes.length ? `\nBOXES CHOSEN: ${Math.min(b.boxes.length, MAX_BOXES)}` : ""}\nTHIS RESIDENT: ${r?.name ?? "none"}\nRESIDENTS: ${mine.map((x) => x.name).join("; ")}\nWORKERS: ${workers.join("; ")}${prev ? `\nPREVIOUS INTENT: ${prev.out.intent}\nEARLIER IN THIS CHAT:\n${history}` : ""}`);
+      // The AI button on one box (public/boxai.js): no need to work out what is asked, it is always "write in this box".
+      const boxPrompt = !!b.prompt && !side && Array.isArray(b.boxes) && b.boxes.length === 1;
+      const pick = boxPrompt ? { intent: "change", what: "box", resident: "", worker: "", task: "", text: "", date: "", file: "", folder: "", reason: "", topic: "" } : await ask("ASSIST", `QUESTION: ${message}\nPAGE: ${pageLabel(page)}${Array.isArray(b.boxes) && b.boxes.length ? `\nBOXES CHOSEN: ${Math.min(b.boxes.length, MAX_BOXES)}` : ""}\nTHIS RESIDENT: ${r?.name ?? "none"}\nRESIDENTS: ${mine.map((x) => x.name).join("; ")}\nWORKERS: ${workers.join("; ")}${prev ? `\nPREVIOUS INTENT: ${prev.out.intent}\nEARLIER IN THIS CHAT:\n${history}` : ""}`);
       // Only names this person may see were offered, so a name outside their caseload is never found (and never confirmed).
       const byName = (n) => mine.find((x) => norm(x.name) === norm(n)) ?? mine.find((x) => norm(x.name).split(" ")[0] === norm(n).split(" ")[0]);
       const before = prev?.residentId && mine.find((x) => x.id === prev.residentId); // a follow-on with no name is about whoever was talked about last
@@ -343,6 +345,16 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
         if (NO_CHANGE[w]) {
           out.reply = NO_CHANGE[w];
           if (w === "sign" && t && state(t.id).draft) out.actions = [{ kind: "link", label: "Open Check and sign", href: `#/check/${t.id}` }];
+        } else if (boxPrompt) {
+          // The worker's prompt and what is already in the box, written up by Elaborate: no facts beyond these, quotes exact.
+          // before is the box exactly as it was, so Undo (never pressing Keep) leaves it untouched.
+          const notes = [box.text.trim(), promptFacts(message)].filter(Boolean).join("\n");
+          if (!notes) out.reply = `Tell me what to write in "${box.label}", in your words.`;
+          else {
+            const e = await routes["POST /api/elaborate"](t, { text: notes, kind: box.kind, label: box.label, ask: message });
+            if (!e.ok || !e.after) out.reply = `I couldn't write this safely: ${e.reason || "nothing came back"}${e.questions?.length ? ` ${e.questions.join(" ")}` : ""}`;
+            else { out.reply = `Here is "${box.label}", using only what you told me${box.text.trim() ? " and what was already there" : ""}.${e.questions?.length ? ` To make it better: ${e.questions.join(" ")}` : ""}`; edit(`AI writing in "${box.label}"`, box.text, e.after, { box: 0 }); }
+          }
         } else if (w === "box" && boxes.length > 1) {
           // Several boxes, one request: one change per box, each tidied by Elaborate (no new facts, quotes exact). Empty or unsafe ones are skipped.
           const skipped = [];
