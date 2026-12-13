@@ -940,7 +940,7 @@ async function prep(id, choice) {
   await pullDraft(r);
   if (r.session && !canWriteNote(r.session.startedAt)) return lateSession(r);
   const sg = (r.flags ?? []).filter((f) => f.status === "open" && f.type === "safeguarding");
-  if (!r.prep) {
+  if (!r.prep || choice) { // a new choice (also "Choose a different focus") makes Get ready again for it
     const opts = !choice && !r.archived ? focusOptions(r, isoToday()) : [];
     if (opts.length) return chooseFocus(r, opts, sg);
     busy("Preparing the session", "Reading the roadmap and last note, choosing the focus and questions", ["Reading the last session…", "Checking what was agreed last time…", "Looking at the risks and the plan…", "Choosing today's focus…", `Writing questions for ${first(r)}…`]);
@@ -951,13 +951,14 @@ async function prep(id, choice) {
     }
   }
   const p = r.prep;
+  queueMicrotask(() => app.querySelector("#refocus-btn")?.addEventListener("click", () => chooseFocus(r, focusOptions(r, isoToday()), sg)));
   const list = (items, key) => items.map((x, i) => `<label class="check"><input type="checkbox" name="ck-${key}${i}" value="1"><span><b>${esc(x.title)}</b><br><span class="muted">${esc(x.why)}</span></span></label>`).join("");
   // Who, the one focus, a short handover from last time, did last time's step happen, the questions, Start. Everything else is behind More.
   const wk = r.roadmap?.weeks.find((w) => w.week === thisWeek(r)), last = sessions(r).filter((s) => s.kind === "support").at(-1), focus = (!wk?.swap && !p.choice && last && r.analyses?.[last.id]?.result?.nextFocus) || p.mainFocus;
   const fl = r.archived ? [] : flags(r);
   app.innerHTML = `${flowBar(1, `#/residents/${id}`, id)}${sgTop(sg)}
   <div class="row gr-who">${avatar(r, "md")}<div class="grow"><h1>${esc(r.name)}</h1><div class="gr-focus"><span class="muted">Today:</span> <b>${esc(focus)}</b>${p.choice ? ` <span class="pill soft">${esc(chosenLine(p.choice, first(r)))}</span>` : ""}</div>${p.checkIns?.length ? `<div class="muted">Quick check-in: ${p.checkIns.map(esc).join(", ")}</div>` : ""}${wk && !r.archived ? `<a class="sm" href="#/swap/${id}/${wk.week}">Work on something else this week</a>` : ""}</div>
-    <button type="button" class="btn ghost sm" id="more-btn" aria-expanded="false" aria-controls="more-prep">More${fl.length ? ` <span class="count">${fl.length}</span>` : ""}</button></div>
+    ${!r.archived && focusOptions(r, isoToday()).length ? `<button type="button" class="btn ghost sm" id="refocus-btn">Choose a different focus</button>` : ""}<button type="button" class="btn ghost sm" id="more-btn" aria-expanded="false" aria-controls="more-prep">More${fl.length ? ` <span class="count">${fl.length}</span>` : ""}</button></div>
   ${handoverLite(r, last, [])}
   ${followCard(r)}
   <div id="gd"></div>
