@@ -1639,7 +1639,9 @@ async function session(id, step = "") {
   };
   // "What's still needed": only what is missing, each a question answered right there (taps or a box that writes into its part).
   // Answered ones tick off. A question with no quick answer (a next step with who and when, the visit date) opens its part.
-  const seen = new Map(), chipsOf = (kind, f, list) => `<div class="chips tap">${list.map(([label, val]) => `<button type="button" class="chip" data-gx="${kind}" data-f="${esc(f)}" data-v="${esc(val)}">${esc(label)}</button>`).join("")}</div>`;
+  // A ticked item can be opened again with Change: the same taps, showing what is picked now.
+  const picked = (kind, f, val) => (kind === "tick" ? !![...app.querySelectorAll(`[name="${f}"]`)].find((y) => y.value === String(val))?.checked : kind === "chip" || kind === "set" ? String($(`#${f}`)?.value ?? "").trim() === String(val) : false);
+  const seen = new Map(), editing = new Set(), chipsOf = (kind, f, list) => `<div class="chips tap">${list.map(([label, val]) => `<button type="button" class="chip" data-gx="${kind}" data-f="${esc(f)}" data-v="${esc(val)}" aria-pressed="${picked(kind, f, val)}">${esc(label)}</button>`).join("")}</div>`;
   const boxFor = (f, ph = "") => `<label class="sr" for="gx-${f}">Your answer</label><textarea id="gx-${f}" data-mirror="${f}" rows="2" placeholder="${esc(ph)}">${esc(v(`#${f}`))}</textarea>`;
   const quoted = () => [...new Set(qs.flatMap((_, i) => [...v(`#q${i}`).matchAll(/"([^"]+)"|“([^”]+)”/g)].map((m) => m[1] ?? m[2])))].slice(0, 4);
   const GAP_UI = {
@@ -1664,11 +1666,13 @@ async function session(id, step = "") {
     $("#visit-sum").textContent = [b.supportType, b.how, b.location, b.present].filter(Boolean).join(" · ");
     gaps.forEach((x) => seen.set(x.key, x));
     const open = new Set(gaps.map((x) => x.key)), rows = [...seen.values()];
-    $("#left").innerHTML = open.size ? `<div class="label">What's still needed <span class="count">${left.length}</span></div>
-      <ul class="left-list gap-list">${rows.map((x) => { if (!open.has(x.key)) return `<li class="ok">✓ <s>${esc(x.ask)}</s></li>`;
+    $("#left").innerHTML = rows.length ? `<div class="label">What's still needed <span class="count">${left.length}</span></div>
+      <ul class="left-list gap-list">${rows.map((x) => { if (!open.has(x.key)) return editing.has(x.key)
+          ? `<li class="gap-q gap-edit" data-key="${x.key}"><div><b>✓ ${esc(x.ask)}</b></div>${GAP_UI[x.key]?.() ?? ""}<div class="row"><button type="button" class="gap-go" data-gap-go="${x.part}">Open ${TITLE[x.part]}</button><button type="button" class="btn sm" data-gap-done="${x.key}">Done</button></div></li>`
+          : `<li class="ok">✓ <s>${esc(x.ask)}</s> <button type="button" class="gap-go gap-change" data-gap-edit="${x.key}" aria-label="Change: ${esc(x.ask)}">Change</button></li>`;
         const ask = gaps.find((g) => g.key === x.key).ask, ui = GAP_UI[x.key]?.() ?? "";
         return `<li class="gap-q"><div><b>${esc(ask)}</b></div>${ui}<button type="button" class="gap-go" data-gap-go="${x.part}">${ui ? "Or open" : "Open"} ${TITLE[x.part]}</button></li>`; }).join("")}</ul>
-      <div class="muted">Answer them here. Then write the full note, check it, and sign.</div>` : `<div class="good">✓ Everything needed is here. Write the full note below.</div>`;
+      ${open.size ? `<div class="muted">Answer them here. Then write the full note, check it, and sign.</div>` : `<div class="good">✓ Everything needed is here. Write the full note below. Tap Change to edit an answer.</div>`}` : `<div class="good">✓ Everything needed is here. Write the full note below.</div>`;
     for (const k of SCREENS) {
       const n = gaps.filter((x) => x.part === k).length;
       sec(k).querySelector("[data-prev]").textContent = PREVIEW[k]() || "Not filled in yet";
@@ -1681,15 +1685,20 @@ async function session(id, step = "") {
   };
   $("#left").addEventListener("click", (e) => {
     const b = e.target.closest("[data-gap-go]"); if (b) return go(b.dataset.gapGo, true);
+    const ed = e.target.closest("[data-gap-edit]"), dn = e.target.closest("[data-gap-done]");
+    if (ed || dn) { const k = (ed ?? dn).dataset[ed ? "gapEdit" : "gapDone"]; ed ? editing.add(k) : editing.delete(k); drawLeft(); return $(ed ? `#left [data-key="${k}"] button, #left [data-key="${k}"] textarea` : "#left .gap-change")?.focus({ preventScroll: true }); }
     const x = e.target.closest("[data-gx]"); if (!x) return;
+    const change = !!x.closest(".gap-edit"); // changing an answer: ticks toggle and a chip replaces, instead of only adding
     const { gx, f, v: val } = x.dataset, fire = (el) => { el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true })); };
-    if (gx === "tick") { const el = [...app.querySelectorAll(`[name="${f}"]`)].find((y) => y.value === val); if (el && !el.checked) el.click(); }
+    if (gx === "tick") { const el = [...app.querySelectorAll(`[name="${f}"]`)].find((y) => y.value === val); if (el && (change || !el.checked)) el.click(); }
+    else if (gx === "chip" && change) { const el = $(`#${f}`); el.value = val; fire(el); }
     else if (gx === "chip") [...app.querySelectorAll(`[data-for="${f}"]`)].find((y) => y.dataset.chip === val)?.click();
     else if (gx === "set") { const el = $(`#${f}`); el.value = val; fire(el); }
     else if (gx === "quote") { const el = $(`#${f}`); el.value = val; fire(el); }
     else if (gx === "noproof") { saved.noProof = true; saved.store(); drawProof(); }
     else if (gx === "len") { const el = $("#len"); el.value = val; fire(el); saved.lenOk = true; saved.store(); drawWhen(); }
-    drawLeft(); $("#left .gap-q button, #left .gap-q textarea")?.focus({ preventScroll: true }); // the next question, for keyboards
+    drawLeft(); if (change) return $(`#left .gap-edit [data-gx="${gx}"][data-v="${CSS.escape(val ?? "")}"]`)?.focus({ preventScroll: true });
+    $("#left .gap-q:not(.gap-edit) button, #left .gap-q:not(.gap-edit) textarea")?.focus({ preventScroll: true }); // the next question, for keyboards
   });
   // A box in the list writes into its part when you leave it (so the list isn't redrawn while you type).
   $("#left").addEventListener("change", (e) => { const m = e.target.dataset?.mirror; if (!m) return; e.stopPropagation(); const el = $(`#${m}`); el.value = e.target.value; el.dispatchEvent(new Event("input", { bubbles: true })); drawLeft(); });

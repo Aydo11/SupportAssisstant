@@ -292,7 +292,9 @@ export function livePage(app, ctx) {
       <div class="muted">Tap a task to go to it.</div>${taskRows(tasks)}</div>`;
     listDlg.showModal(); listDlg.querySelector("[data-x]").focus();
   };
-  const jump = (n) => { const d = n - L.at; L.at = n; store(); drawTask(true, reduced() ? 0 : Math.sign(d)); root.scrollTop = 0; };
+  // Next/Back land on the new task card (or the stage's "What to do now" when the stage changes), not the top of the page.
+  const jump = (n) => { const d = n - L.at, newStage = taskStage(tasks[n], tasks) !== taskStage(tasks[L.at], tasks); L.at = n; store(); drawTask(true, reduced() ? 0 : Math.sign(d));
+    const to = (newStage && $(".st-head")) || $("#lv-step"); root.scrollTop = to ? Math.max(0, root.scrollTop + to.getBoundingClientRect().top - root.getBoundingClientRect().top - 8) : 0; };
   // What the assistant knows about the screen (pagectx.js): this task, how many are done, and their language.
   app.pageState = () => { const t = tasks[L.at], x = t.kind === "step" ? steps[t.i] : null;
     return { guide: { next: { title: t.kind === "ask" ? `Ask ${first}: ${t.title}` : t.title, say: x ? x.say || x.do || x.show : t.kind === "safe" ? "Any safeguarding worries today?" : t.title }, n: L.at, done: doneN(), total: tasks.length }, language: g?.language ?? "" }; };

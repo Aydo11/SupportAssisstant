@@ -2035,3 +2035,5 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
 .stage-bar .sr{left:0;top:0}
 .lv-caps{grid-template-columns:repeat(4,minmax(0,1fr))}
 .lv-faces5{flex-wrap:nowrap;gap:6px}.lv-faces5 .lv-face{flex:1 1 0;min-width:0;padding:6px 2px}.lv-face span+span{font-size:13px;line-height:1.2;text-align:center}
+.gap-list li.ok{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.gap-change{font-size:14px;min-height:32px;padding:0}
+.gap-edit .row{display:flex;gap:12px;align-items:center}.gap-q .chip[aria-pressed="true"]{background:var(--brand);color:#fff;border-color:var(--brand)}
