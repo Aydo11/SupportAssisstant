@@ -3,7 +3,7 @@ import { downloadPdf, downloadCsv, htmlToBlocks } from "/pdfwrite.js";
 import { actionState } from "/todo.js";
 import { battery, quarters } from "/plan.js";
 import { renderJourney, journeyScale, stopsFor } from "/journey.js";
-import { quarterScores, PRESENTED, complianceChecklist, handoverLines, readyQuestions, ownWords, sessions, timeline, filterRows, alerts, openItems, workerStats, groupFor, OUTCOMES, canWriteNote, goalsOf, daysBetween, signProblem, agreedSteps, TIMING, signedLine, onTime, hoursMins, signClock, signedOnTime, writtenLabel, writtenDay, pastReminder, SESSION_RULES, wordCount, sessionDateProblem, nextSessionDate, addDays, dayWords, roundTo5, prefTimes, calendarFlags, whenWords, endTime, sinceContact, notSeenForAWeek, contactCounts, contactLate, contactEvery, shortDate } from "/timeline.js";
+import { quarterScores, PRESENTED, complianceChecklist, handoverLines, readyQuestions, moreQuestions, ASK_MAX, doneAlone, ownWords, sessions, timeline, filterRows, alerts, openItems, workerStats, groupFor, OUTCOMES, canWriteNote, goalsOf, daysBetween, signProblem, agreedSteps, TIMING, signedLine, onTime, hoursMins, signClock, signedOnTime, writtenLabel, writtenDay, pastReminder, SESSION_RULES, wordCount, sessionDateProblem, nextSessionDate, addDays, dayWords, roundTo5, prefTimes, calendarFlags, whenWords, endTime, sinceContact, notSeenForAWeek, contactCounts, contactLate, contactEvery, shortDate } from "/timeline.js";
 import { dateField, timeField, lengthField, wirePickers } from "/datepick.js";
 import { CSV_COLUMNS } from "/exportlog.js";
 import { WELFARE_TAPS, WELFARE_LINES } from "/welfare.js";
@@ -62,7 +62,7 @@ import { canGoLive, pickIdeas, placeText, liveSteps, liveTasks, taskOut } from "
 import { STAGES, stageAt, stageHref, stageBarHtml, stageGuide, stageForTab, signBlockers, byStage, taskStage, checkInName, knowLines, timeGuide } from "/stages.js";
 import { openDemo } from "/demo.js";
 import { aiWorking, landed, autoTick } from "/working.js";
-import { strengthsQ, feltLine, FELT, FACE, IDEAS, ideaOf, ideaLabel, readBack, readBackLine, readBackProblem } from "/voice.js";
+import { strengthsQ, feltLine, FELT, FACE, IDEAS, SIZES, sizeOf, ideaOf, ideaLabel, readBack, readBackLine, readBackProblem } from "/voice.js";
 import { mergeDraft, ago, lateText, hasTyping } from "/drafts.js";
 import { getCopy, putCopy, offlineCopy, queuePhoto, queuedPhotos, dropPhoto, wipe, KEEP_MS } from "/offline.js";
 import { paperBlocks } from "/paper.js";
@@ -127,7 +127,7 @@ function busy(title, lines, steps) {
 }
 // Motion: transform and opacity only, and none at all when the person asks for less motion.
 // Questions to ask in a session: at most 3, so Check in stays about 4 tasks (with last time's step).
-const ASK_MAX = 3;
+
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 autoTick(); // every AI wait card ticks: steps, time so far, the bar
 // List items fade in 30ms apart. Only the first 12 wait, so 300 rows still settle in well under half a second.
@@ -510,7 +510,7 @@ async function visit(id, noteId) {
   sec("proof", `Proof${s.kind === "support" && !s.hasProof ? ` <span class="pill AMBER">Talk only</span>` : ""}`, s.proofs.length ? `<div class="thumbs">${s.proofs.map(thumb).join("")}</div>${s.proofs.map((p) => proofLine(r, p)).join("")}`
     : s.proof ? `<div>Noted: ${esc(s.proof)} <span class="muted">(no file attached)</span></div>` : `<div class="${s.kind === "support" ? "warn-text" : "muted"}">No proof yet.${canAdd() ? " Tap Add proof to upload a letter, photo or screenshot." : ""}</div>`);
   // Next steps: always shown
-  sec("next", "Next steps", s.nextSteps.length ? `<ul class="note-steps">${s.nextSteps.map((x) => `<li><b>${esc(x.text)}</b><span class="muted">${x.who ? `${esc(x.who)}` : "Who: not given"} · ${x.due ? `by ${esc(nice(x.due))}` : "no date"}${x.idea ? ` · ${esc(ideaLabel(x.idea, first(r), s.worker))}` : ""}</span></li>`).join("")}</ul>${s.readBack ? `<div>${icon("check", 16)} ${esc(readBackLine(first(r), s.readBack))}</div>` : ""}<div class="muted">These carry forward into each Get ready until done or dropped with a reason.</div>`
+  sec("next", "Next steps", s.nextSteps.length ? `<ul class="note-steps">${s.nextSteps.map((x) => `<li><b>${esc(x.text)}</b><span class="muted">${x.who ? `${esc(x.who)}` : "Who: not given"} · ${x.due ? `by ${esc(nice(x.due))}` : "no date"}${x.idea ? ` · ${esc(ideaLabel(x.idea, first(r), s.worker))}` : ""}${SIZES[x.size] ? ` · ${SIZES[x.size]}` : ""}</span></li>`).join("")}</ul>${s.readBack ? `<div>${icon("check", 16)} ${esc(readBackLine(first(r), s.readBack))}</div>` : ""}<div class="muted">These carry forward into each Get ready until done or dropped with a reason.</div>`
     : `<div class="${kind === "support" ? "warn-text" : "muted"}">No next step recorded${kind === "missed" ? " for a missed visit" : ""}.</div>`);
   sec("plan", "Plan updated", s.planUpdate ? `<div class="plan-upd">${icon("map", 16)} ${esc(s.planUpdate)} <a href="#/residents/${id}/plan">See the plan</a></div>` : "");
   sec("last", "Followed up from last time", (s.followUps ?? []).map((x) => `<div class="row between"><span>${esc(x.text)} <span class="muted">· agreed ${esc(nice(x.from))}</span>${x.cameOf ? `<br>${esc(x.cameOf)}` : ""}${x.reason ? `<br><span class="muted">Dropped because: ${esc(x.reason)}</span>` : ""}</span><span class="pill ${{ done: "GREEN", dropped: "AMBER" }[x.status] ?? "soft"}">${{ done: "Done", partly: "Partly: carried forward", no: "Not done: carried forward", dropped: "Dropped" }[x.status] ?? "Carried forward"}</span></div>`).join(""));
@@ -653,6 +653,9 @@ function attention(r) {
 }
 const riskRows = (list, r) => list.map((k) => `<div class="rpo-risk"><div class="row between"><span>${esc(k.name)}${k.original ? ` <span class="muted">(form: ${esc(k.original)})</span>` : ""}</span><b>${k.score}/10</b></div><div class="meter ${level(k.score)}"><div style="width:${k.score * 10}%"></div></div>
   <div class="muted">${k.plan ? `Plan agreed ${esc(nice(k.plan))}` : k.score >= 5 ? `<b class="bad">No risk management plan</b>` : "No plan"}</div></div>`).join("");
+// Things they now do alone: word for word from signed notes, each with its date and a link to its note. Never made up.
+const aloneCard = (r) => { const list = doneAlone(r), f = first(r);
+  return `<div class="card rpo-alone"><h2>Things ${esc(f)} now does alone</h2>${list.length ? `<ul class="rpo-list">${list.slice(0, 5).map((x) => `<li>${esc(x.text)} <a class="muted" href="#/visit/${esc(r.id)}/${esc(x.noteId)}">${esc(nice(x.date))}</a></li>`).join("")}</ul>${list.length > 5 ? `<a href="#/residents/${esc(r.id)}/sessions">See all notes</a>` : ""}` : `<div class="muted">Nothing yet. It fills in from signed notes: next steps ${esc(f)} did on their own, and What ${esc(f)} did themselves.</div>`}</div>`; };
 function overviewPanel(r) {
   const id = r.id, line = nextLine(r, { canAdd: canAdd(), today: isoToday() }), steps = openItems(r), lastStep = r.notes.at(-1) && nextStep(r.notes.at(-1));
   const flagList = attention(r), top = [...r.risks].sort((a, b) => b.score - a.score);
@@ -663,6 +666,7 @@ function overviewPanel(r) {
   <div class="card"><div class="row between"><h2>Top risks</h2><a href="#/residents/${id}/plan">All ${r.risks.length} risks</a></div><div class="muted">From the ${esc(codeOr("risk", r))}, highest first.</div>${riskRows(top.slice(0, 3), r) || `<div class="muted">No risks on file yet. Add the signed risk assessment in Files.</div>`}</div>
   ${flagList.length ? `<div class="card warn rpo-flags"><h2>Things to look at <span class="count">${flagList.length}</span></h2><ul class="rpo-list">${flagList.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
   ${r.roadmap ? `<a class="rp-strip" href="#/residents/${id}/plan">${icon("map", 20)}<span>${esc(planLine(r))}</span><span class="rp-strip-act">Show map ${icon("chevron", 18)}</span></a>` : ""}
+  ${aloneCard(r)}
   ${fold("profile-dates", "Key dates", `<dl class="dl">${next ? `<dt>Next session</dt><dd>${esc(dayWords(next))}</dd>` : ""}
       ${r.archived ? `<dt>Moved out</dt><dd>${esc(nice(r.archived.date))}</dd>` : `<dt>Next review</dt><dd>${review ? esc(nice(review)) : "–"}</dd>`}<dt>Council deadline (BCC) ${explain("BCC deadline")}</dt><dd>${r.deadline ? esc(nice(r.deadline)) : "Not set"}</dd>
       <dt>Moved in</dt><dd>${esc(nice(r.moveIn))}${r.archived ? "" : ` (week ${r.weeksIn})`}</dd></dl>`, { hint: next ? `Next session ${dayWords(next)}` : "" })}`;
@@ -948,6 +952,8 @@ function chooseFocus(r, opts, sg) {
   };
 }
 
+// Questions past the first 3: optional, only if there's time. Never tasks on the session screen.
+const moreAsk = (r, p = r.prep) => { const m = moreQuestions(openItems(r), p?.questions ?? [], first(r)); return m.length ? `<details class="ask-more-q"><summary>More questions (optional)</summary><ul>${m.map((q) => `<li>${esc(q.text)}</li>`).join("")}</ul><div class="muted">Only if there's time. They are not on the task list.</div></details>` : ""; };
 async function prep(id, choice) {
   await load();
   let r = find(id);
@@ -978,8 +984,8 @@ async function prep(id, choice) {
   <div class="card gr-know" id="gr-know" hidden></div>
   <div class="card ask-card"><div class="row between"><div class="label">Ask ${esc(first(r))}</div><span class="pill soft" id="ask-count" aria-live="polite"></span></div>
     <div class="muted">You ask these on the session screen, one at a time.</div>
-    <ol class="qlist">${readyQuestions(openItems(r), p.questions, ASK_MAX, first(r)).map((q, i) => `<li class="ask-q" style="--i:${i}"${i > 1 ? " data-more hidden" : ""}><span class="ask-n" aria-hidden="true">${i + 1}</span><div class="grow"><label for="q${i}">${esc(q.text)}</label><textarea id="q${i}" rows="1" class="gr-ans" placeholder="Optional: their answer, their exact words in quotes" hidden></textarea></div></li>`).join("")}</ol>
-    <div class="row">${readyQuestions(openItems(r), p.questions, ASK_MAX, first(r)).length > 2 ? `<button type="button" class="linkish" id="ask-more" aria-expanded="false">+${readyQuestions(openItems(r), p.questions, ASK_MAX, first(r)).length - 2} more</button>` : ""}<button type="button" class="linkish" id="ask-now" aria-expanded="false">Answer now (optional)</button></div></div>
+    <ol class="qlist">${readyQuestions(openItems(r), p.questions, ASK_MAX, first(r)).map((q, i) => `<li class="ask-q" style="--i:${i}"><span class="ask-n" aria-hidden="true">${i + 1}</span><div class="grow"><label for="q${i}">${esc(q.text)}</label><textarea id="q${i}" rows="1" class="gr-ans" placeholder="Optional: their answer, their exact words in quotes" hidden></textarea></div></li>`).join("")}</ol>
+    ${moreAsk(r, p)}<div class="row"><button type="button" class="linkish" id="ask-now" aria-expanded="false">Answer now (optional)</button></div></div>
   <div class="row gr-more"><button type="button" class="btn ghost" id="more-btn" aria-expanded="false" aria-controls="more-prep">More: last time, handout, checklists, paper sheet${fl.length ? ` <span class="count">${fl.length}</span>` : ""}</button></div>
   <div class="stack" id="more-prep" hidden><h2>More before you go</h2>${fl.length ? `<div class="muted">${fl.length} flag${fl.length > 1 ? "s" : ""} below.</div>` : ""}
   ${wk && !r.archived ? `<a class="sm" href="#/swap/${id}/${wk.week}">Work on something else this week</a>` : ""}
@@ -1030,8 +1036,7 @@ async function prep(id, choice) {
   const askDraw = () => { const n = askQs.filter((li) => li.querySelector("textarea").value.trim()).length; askQs.forEach((li) => li.classList.toggle("done", !!li.querySelector("textarea").value.trim())); const c = app.querySelector("#ask-count"); if (c) c.textContent = `${n} of ${askQs.length} answered`; };
   askQs.forEach((li) => { const t = li.querySelector("textarea"); t.addEventListener("input", () => { t.style.height = "auto"; t.style.height = `${t.scrollHeight + 2}px`; askDraw(); }); });
   askDraw();
-  app.querySelector("#ask-more")?.addEventListener("click", (e) => { const open = e.currentTarget.getAttribute("aria-expanded") !== "true"; app.querySelectorAll(".ask-q[data-more]").forEach((li) => (li.hidden = !open)); e.currentTarget.setAttribute("aria-expanded", String(open)); e.currentTarget.textContent = open ? "Show fewer" : `+${askQs.length - 2} more`; });
-  app.querySelector("#ask-now").onclick = (e) => { app.querySelectorAll(".ask-q").forEach((li) => { li.hidden = false; li.querySelector("textarea").hidden = false; }); e.currentTarget.hidden = true; app.querySelector("#ask-more")?.setAttribute("hidden", ""); askQs[0]?.querySelector("textarea").focus(); };
+  app.querySelector("#ask-now").onclick = (e) => { app.querySelectorAll(".ask-q").forEach((li) => { li.hidden = false; li.querySelector("textarea").hidden = false; }); e.currentTarget.hidden = true; askQs[0]?.querySelector("textarea").focus(); };
   if (askQs.some((li) => li.querySelector("textarea").value.trim())) app.querySelector("#ask-now").click(); // answers already typed stay in view
   wireDemos(app);
   app.querySelector("#ho-make").onclick = async (e) => {
@@ -1394,7 +1399,7 @@ async function liveSession(id, tab = "") {
   let onCall = "";
   try { onCall = (await api("/api/settings")).onCall ?? ""; } catch {}
   const saved = keep(id, r.session.startedAt), me = user().name || r.worker;
-  livePage(app, { r, saved, first: first(r), me, stage: stageForTab("live", tab, saved.stage), questions: readyQuestions(openItems(r), r.prep.questions, ASK_MAX, first(r)), onCall, api, toast, draftStatus, offline: () => offline,
+  livePage(app, { r, saved, first: first(r), me, stage: stageForTab("live", tab, saved.stage), questions: readyQuestions(openItems(r), r.prep.questions, ASK_MAX, first(r)), more: moreQuestions(openItems(r), r.prep.questions, first(r)), onCall, api, toast, draftStatus, offline: () => offline,
     photo: (files) => addProofs(id, files, saved, me, ""), writeUp: () => { sendDrafts(); location.hash = `#/session/${id}/tell`; } });
 }
 
@@ -1408,7 +1413,7 @@ async function session(id, step = "") {
   r = await startSession(r);
   const first = r.name.split(" ")[0], carried = openItems(r), sess = r.session, after = daysBetween(sess.date, isoToday());
   const focus = `${p.mainFocus}`.toLowerCase(), mainRisk = r.risks.find((k) => focus.includes(k.name.split(" ")[0].toLowerCase()));
-  const goals = goalsOf(r), goalRisk = (g) => r.goals?.find((x) => x.text === g)?.risk, qs = readyQuestions(carried, p.questions, 5, first); // the questions shown on Get ready
+  const goals = goalsOf(r), goalRisk = (g) => r.goals?.find((x) => x.text === g)?.risk, qs = readyQuestions(carried, p.questions, ASK_MAX, first); // the same questions as Get ready and the session screen
   // Defaults the worker can change: start = when they pressed Start, length = time since (one visit's worth), place = last session's.
   const sinceMin = (Date.now() - Date.parse(sess.startedAt)) / 6e4, defStart = sess.date === isoToday() ? roundTo5(new Date(sess.startedAt)) : "";
   const defLen = sinceMin >= 10 && sinceMin <= 105 ? String([15, 30, 45, 60, 90].reduce((a, b) => (Math.abs(b - sinceMin) < Math.abs(a - sinceMin) ? b : a))) : "";
@@ -1475,7 +1480,8 @@ async function session(id, step = "") {
       <div class="ns-grid"><div><div class="label" id="wl${i}">Who does it</div><div class="chips tap" role="group" aria-labelledby="wl${i}">${[[first, first], ["Me", me], ["Both", `${first} and ${me}`]].map(([l, val]) => `<button type="button" class="chip dp-chip" data-who="${i}" data-v="${esc(val)}" aria-pressed="false">${esc(l)}</button>`).join("")}<button type="button" class="chip dp-chip" data-who-other="${i}" aria-pressed="false">Someone else…</button></div>
       <input id="w${i}" aria-labelledby="wl${i}" placeholder="Name or agency, e.g. Job Centre"></div>
       <div>${dateField({ id: `d${i}`, label: "By when", chips: stepChips(r, sess.date), other: "Pick a date…", rule: notPast, marks: calMarks(r) })}</div></div>
-      <div class="ns-idea-pick" role="group" aria-labelledby="il${i}"><div class="label" id="il${i}">Whose idea?</div><div class="choices">${Object.entries(IDEAS).map(([k, w]) => choice(`i${i}`, k, k === "theirs" ? `${first}'s idea` : w, k === "together")).join("")}</div></div></div>`).join("")}`)}
+      <div class="ns-idea-pick" role="group" aria-labelledby="il${i}"><div class="label" id="il${i}">Whose idea?</div><div class="choices">${Object.entries(IDEAS).map(([k, w]) => choice(`i${i}`, k, k === "theirs" ? `${first}'s idea` : w, k === "together")).join("")}</div></div>
+      <div class="ns-idea-pick" role="group" aria-labelledby="zl${i}"><div class="label" id="zl${i}">How big a step? <span class="muted">(optional)</span></div><div class="choices">${Object.entries(SIZES).map(([k, w]) => choice(`z${i}`, k, w, false)).join("")}</div></div></div>`).join("")}`)}
   ${scr("check", "Times, length, mode, place and what you worked on. Already filled in: change anything that's wrong.", `
     <div class="card"><div class="label">The visit</div><div id="visit-sum"></div><div class="muted" id="when-words" aria-live="polite"></div>
       <details id="visit-more"><summary>Change</summary><div class="stack">
@@ -1573,7 +1579,7 @@ async function session(id, step = "") {
   function gather() {
     const len = +v("#len") || 0;
     const followUps = carried.map((x, i) => ({ text: x.text, from: x.from, status: saved[`fu-s${i}`] || "open", cameOf: saved[`fu-c${i}`] || "", reason: saved[`fu-s${i}`] === "dropped" ? saved[`fu-r${i}`] || "" : "" }));
-    const nextSteps = [0, 1, 2].map((i) => ({ text: v(`#n${i}`), due: v(`#d${i}`), who: v(`#w${i}`), idea: ideaOf(ticked(`i${i}`)[0]) })).filter((x) => x.text || x.who);
+    const nextSteps = [0, 1, 2].map((i) => ({ text: v(`#n${i}`), due: v(`#d${i}`), who: v(`#w${i}`), idea: ideaOf(ticked(`i${i}`)[0]), ...(sizeOf(ticked(`z${i}`)[0]) && { size: sizeOf(ticked(`z${i}`)[0]) }) })).filter((x) => x.text || x.who);
     return { id, answers: qs.map((q, i) => ({ q: q.text, a: v(`#q${i}`) })), words: v("#words"), summary: v("#sum"), how: ticked("how")[0] || "In Person", supportType: ticked("stype")[0] || "Support", prompts: Object.fromEntries(RMS_PROMPTS.map(([k]) => [k, v(`#rp-${k}`)])), duration: len ? `${len} minutes${v("#start") ? ` (${v("#start")} to ${v("#end")})` : ""}` : "", date: v("#sdate"), worker: v("#who"),
       proof: v("#proof"), proofFiles: (saved.proofFiles ?? []).map((f) => f.file), proofNames: (saved.proofFiles ?? []).map((f) => f.name),
       title: v("#title"), risks: ticked("risk"), goals: ticked("goal"), goal: ticked("risk")[0] || "", start: v("#start"), end: v("#end"), location: placeText(v("#loc"), v("#loc2"), first), interpreter: v("#interp"), present: v("#present"), presented: ticked("presented"), presentedNote: v("#pnote"), home: v("#home"),

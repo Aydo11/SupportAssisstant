@@ -128,6 +128,21 @@ export function openItems(r) {
   return open;
 }
 
+// "Things they now do alone", from signed notes only (r.notes: drafts are never here), word for word, newest first:
+// next steps that were theirs alone (who: the resident) and later marked done, and each note's "What they did themselves".
+export function doneAlone(r) {
+  const low = (x) => String(x ?? "").trim().toLowerCase(), notes = [...(r.notes ?? [])].sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  const them = [low(r.name), low(String(r.name ?? "").split(" ")[0])].filter(Boolean), out = [];
+  for (const n of notes) {
+    for (const f of n.followUps ?? []) {
+      const step = f.status === "done" && notes.find((m) => m.date === f.from && m.nextSteps?.some((x) => x.text === f.text))?.nextSteps.find((x) => x.text === f.text);
+      if (step && them.includes(low(step.who))) out.push({ text: String(f.text).trim(), date: n.date, noteId: n.id, kind: "step" });
+    }
+    if (String(n.residentDid ?? "").trim()) out.push({ text: String(n.residentDid).trim(), date: n.date, noteId: n.id, kind: "did" });
+  }
+  return out.reverse();
+}
+
 // Running summary of the whole stay for Get ready: quarters, work per risk, risks with no recent work, every open action however old.
 export function stayFacts(r, today) {
   const list = sessions(r).filter((s) => s.type !== "Missed").sort((a, b) => a.date.localeCompare(b.date));
@@ -444,11 +459,25 @@ export function handoverLines(n, analysis) {
   };
 }
 // Questions for today: last time's open next steps first, said to them like talk ("Last time you were going to ring the GP.
-// How did that go?", askAbout in voice.js: never the note's own words), then the prepared ones, five at most. first: their first name.
-export function readyQuestions(open = [], questions = [], max = 5, first = "") {
-  const steps = [...new Set(open.slice(0, 3).map((x) => askAbout(x, first)).filter(Boolean))].map((text) => ({ text, forRisk: "Last time's next step" }));
-  return [...steps, ...questions.filter((q) => !open.some((x) => q.text.includes(x.text)) && !steps.some((x) => x.text === q.text))].slice(0, max);
+// How did that go?", askAbout in voice.js: never the note's own words), then the prepared ones. first: their first name.
+// ASK_MAX before the focus, the same list on Get ready, the session screen and the write-up: last time's agreed step first,
+// then one more of last time's steps, then the best prepared question. Near-identical ones are asked once; the general
+// "How have things been" goes last (the check-in asks it anyway). Anything past ASK_MAX is moreQuestions(): optional.
+export const ASK_MAX = 3;
+const GENERIC = "How have things been for you since last time?";
+const STOP = new Set("last time you we were was going to agreed how did that go the a an and your said have has been for since is of on in it i at with do what things are about this week".split(" "));
+const keyWords = (t) => new Set(String(t).toLowerCase().match(/[a-z']{3,}/g)?.filter((w) => !STOP.has(w)) ?? []);
+const sameQ = (a, b) => { if (a === b) return true; const x = keyWords(a), y = keyWords(b), n = [...x].filter((w) => y.has(w)).length; return n >= Math.max(1, Math.min(x.size, y.size) * 0.6); };
+function allQuestions(open, questions, first) {
+  const fu = [...new Set(open.slice(0, 3).map((x) => askAbout(x, first)).filter(Boolean))], own = fu.filter((t) => t !== GENERIC);
+  const prep = questions.filter((q) => q?.text && !open.some((x) => q.text.includes(x.text)));
+  const order = [...own.slice(0, 2).map((text) => ({ text, forRisk: "Last time's next step" })), ...prep.slice(0, 1), ...own.slice(2).map((text) => ({ text, forRisk: "Last time's next step" })), ...prep.slice(1),
+    ...(fu.includes(GENERIC) ? [{ text: GENERIC, forRisk: "Last time's next step" }] : [])];
+  if (!own.length && order.at(-1)?.text === GENERIC) order.unshift(order.pop()); // no clear step to ask about: the general one is the follow-up
+  return order.reduce((out, q) => (out.some((x) => sameQ(x.text, q.text)) ? out : [...out, q]), []);
 }
+export const readyQuestions = (open = [], questions = [], max = ASK_MAX, first = "") => allQuestions(open, questions, first).slice(0, max);
+export const moreQuestions = (open = [], questions = [], first = "") => allQuestions(open, questions, first).slice(ASK_MAX);
 
 // This quarter's signed sessions (quarters run from move-in): average score /20, how many, how many RED. Missed visits and unscored notes don't count.
 export function quarterScores(r, today) {

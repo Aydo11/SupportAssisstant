@@ -61,7 +61,10 @@ export function taskOut(t, live = {}, draft = {}) {
 }
 export const undone = (tasks, live, draft) => tasks.filter((t) => !taskOut(t, live, draft));
 // Safeguarding and today's focus can't be left blank: Done, They said no, or Not today WITH a reason.
-export const outcomeOk = (t, s, why = "") => !t.required || s !== "not" || !!String(why).trim();
+// Today's focus Done needs one short line of what happened, in the worker's words (focusLine): a few words is enough.
+export const outcomeOk = (t, s, why = "") => !((t.required && s === "not") || (t.focus && s === "done")) || !!String(why).trim();
+export const FOCUS_ASK = "What happened? e.g. Rang the drop-in, booked Thursday 11am";
+export const focusLine = (steps, out) => String(out?.[focusStep(steps)]?.s === "done" ? out[focusStep(steps)].what ?? "" : "").trim();
 // Questions marked Not today or refused, for liveSuggest and writeUpFill.
 export const asksLeft = (tasks, live) => tasks.filter((t) => t.kind === "ask" && ["not", "no"].includes(live.more?.[t.id]?.s)).map((t) => ({ title: t.title, ...live.more[t.id] }));
 
@@ -116,6 +119,8 @@ export function writeUpFill(draft, { steps, live, first, me, mode = "In Person",
   const starter = liveStarter(steps, live.out);
   if (starter) patch.sum = [has("sum"), ...starter.split("\n").filter((l) => !has("sum").includes(l))].filter(Boolean).join("\n");
   patch.notDone = notDoneLine(steps, live.out, first);
+  const what = focusLine(steps, live.out); // what happened on today's focus, the worker's own words, into What came out of it
+  if (what && !has("outcome").includes(what)) patch.outcome = [has("outcome"), what].filter(Boolean).join("\n");
   const q = quotesText(live.caps);
   if (q && !has("words")) patch.words = q;
   if (String(live.well ?? "").trim() && !has("well")) patch.well = live.well.trim(); // what's going well, word for word
@@ -134,11 +139,19 @@ export function writeUpFill(draft, { steps, live, first, me, mode = "In Person",
   patch.liveSuggest = liveSuggest(steps, live.out, { first, me, asks });
   // Agreed on the session screen (taps or typing): the same boxes typing fills, with who, when and whose idea.
   const agreed = (live.next ?? []).filter((x) => String(x.text ?? "").trim()).slice(0, 3);
-  if (agreed.length && ![0, 1, 2].some((i) => has(`n${i}`))) agreed.forEach((x, i) => Object.assign(patch, { [`n${i}`]: x.text.trim(), [`w${i}`]: x.who ?? "", [`d${i}`]: x.due ?? "", [`i${i}`]: x.idea || "together" }));
+  if (agreed.length && ![0, 1, 2].some((i) => has(`n${i}`))) agreed.forEach((x, i) => Object.assign(patch, { [`n${i}`]: x.text.trim(), [`w${i}`]: x.who ?? "", [`d${i}`]: x.due ?? "", [`i${i}`]: x.idea || "together", [`z${i}`]: x.size ?? "" }));
   if ((live.seemed ?? []).length && !(draft.presented ?? []).length) patch.presented = [...live.seemed]; // how they seemed: the same ticks as the write-up
   if (!agreed.length && ![0, 1, 2].some((i) => has(`n${i}`))) patch.liveSuggest.next.slice(0, 3).forEach((x, i) => { patch[`n${i}`] = x.text; patch[`w${i}`] = x.who; });
   if (live.caps?.some((c) => c.k === "worry")) { patch.sg = "concern"; if (!has("sgnote")) patch.sgnote = live.caps.filter((c) => c.k === "worry").map((c) => c.text).join(" "); }
   return patch;
+}
+
+// The last 3 sessions' next steps (signed notes) were all the worker's to do ("Me") or the worker's idea: Agree what's next
+// gives a gentle nudge to let them take one. Never a block. me: the worker's name, as the "Me" chip writes it.
+export function workerLed(notes = []) {
+  const low = (x) => String(x ?? "").trim().toLowerCase();
+  const last = [...notes].filter((n) => n.nextSteps?.length).sort((a, b) => String(a.date).localeCompare(String(b.date))).slice(-3);
+  return last.length === 3 && last.every((n) => n.nextSteps.every((x) => x.idea === "mine" || (low(x.who) && [low(n.worker), "me"].includes(low(x.who)))));
 }
 
 // The 48-hour rule holds here too: an open session past it goes to a LATE ENTRY, never back to this screen.

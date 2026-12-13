@@ -159,9 +159,12 @@ test("safeguarding and today's focus can't be left blank: Done, They said no, or
     assert.equal(outcomeOk(x, "not", ""), false);
     assert.equal(outcomeOk(x, "not", "  "), false);
     assert.equal(outcomeOk(x, "not", "Ran out of time"), true);
-    assert.equal(outcomeOk(x, "done"), true);
     assert.equal(outcomeOk(x, "no"), true);
   }
+  assert.equal(outcomeOk(sg, "done"), true); // No worries: one tap
+  assert.equal(outcomeOk(focus, "done", ""), false); // today's focus Done needs one line of what happened
+  assert.equal(outcomeOk(focus, "done", "Rang the drop-in, booked Thursday 11am"), true);
+  assert.equal(outcomeOk(q, "done"), true); // other steps stay one tap
   assert.equal(outcomeOk(q, "not", ""), true); // anything else: Not today is always allowed, reason optional
 });
 

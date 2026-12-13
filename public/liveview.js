@@ -2,7 +2,7 @@
 // Session guide per screen with big buttons, quick captures (their words, photo proof, a note, a worry), then Finish and a
 // summary. Every tap goes into the session draft (saved.store(): this phone at once, the server soon after, kept on the
 // phone with no signal), so a refresh, a closed app or lost signal loses nothing. Rules: live.js.
-import { liveSteps, liveTasks, taskOut, undone, outcomeOk, asksLeft, OUTCOME, minutes, writeUpFill, splitQuote } from "/live.js";
+import { liveSteps, liveTasks, taskOut, undone, outcomeOk, asksLeft, FOCUS_ASK, workerLed, OUTCOME, minutes, writeUpFill, splitQuote } from "/live.js";
 import { SAFETY } from "/guide.js";
 import { icon } from "/shell.js";
 import { serviceBody, personCard } from "/guideview.js";
@@ -14,7 +14,7 @@ import { SR, MIC, micBtn, wireMics as wireMicsIn } from "/mic.js";
 import { tellCard, wireTellKind } from "/tellui.js";
 import { byStage, taskStage, STAGES, stageAt, stageHref, stageBarHtml, stageGuide, stageChecks, stageDone, CHIPS, whenChip, shortVisit } from "/stages.js";
 import { PRESENTED, nextSessionDate, dayWords } from "/timeline.js";
-import { IDEAS } from "/voice.js";
+import { IDEAS, SIZES } from "/voice.js";
 import { openDemo } from "/demo.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -130,7 +130,7 @@ export function livePage(app, ctx) {
   const out = (t) => taskOut(t, L, saved), doneN = () => tasks.filter((t) => out(t)?.s === "done").length;
   const label = (t, k) => (t.kind === "safe" && k === "done" ? "No worries" : OUTCOME[k]);
   const small = (k, n = 18) => OUT_ICON[k].replace(/width="22" height="22"/, `width="${n}" height="${n}"`);
-  const resPill = (t, o) => (o ? `<div class="lv-res ${o.s}">${small(o.s)} ${o.answered ? "Answered" : o.worry ? "Concern raised" : label(t, o.s)}${o.at ? ` at ${hm(o.at)}` : ""}${o.why ? `: ${esc(o.why)}` : ""}</div>` : "");
+  const resPill = (t, o) => (o ? `<div class="lv-res ${o.s}">${small(o.s)} ${o.answered ? "Answered" : o.worry ? "Concern raised" : label(t, o.s)}${o.at ? ` at ${hm(o.at)}` : ""}${o.why || o.what ? `: ${esc(o.why || o.what)}` : ""}</div>` : "");
   const head = (t, ico, h) => `<div class="lv-head"><span class="lv-ico">${ico}</span><div class="grow"><div class="lv-n" aria-live="polite">${inStage(t)}${t.focus ? " · Today's focus" : t.kind === "ask" ? " · Question" : ""}</div><h1 id="lv-h" tabindex="-1">${h}</h1></div></div>`;
   // Each stage: what to do now (with Show me how), why it matters, something to say, numbered prompts, a tip, its checklist.
   const stageHead = (t) => {
@@ -151,11 +151,13 @@ export function livePage(app, ctx) {
       const pend = L.agree ?? {}, chips = (kind, list) => list.map(([l, v]) => `<button type="button" class="chip" data-ag="${kind}" data-v="${esc(v)}" aria-pressed="${pend[kind] === v}">${esc(l)}</button>`).join("");
       return `${head(t, icon("flag", 26), "Agree what's next")}${resPill(t, o)}
         <div class="lv-key"><div class="lv-lbl">Ask</div><p class="lv-say">What would you like to do before we next meet, ${esc(first)}?</p></div>
-        ${L.next.length ? `<ol class="ag-list">${L.next.map((x, n) => `<li><b>${esc(x.text)}</b><span class="muted">${esc(x.who || "who?")} · ${esc(x.due ? dayWords(x.due) : "when?")} · ${esc(x.idea === "theirs" ? `${first}'s idea` : IDEAS[x.idea] ?? "")}</span><button type="button" class="btn ghost sm" data-ag-del="${n}" aria-label="Remove next step ${n + 1}">Remove</button></li>`).join("")}</ol>` : ""}
+        ${workerLed(r.notes) ? `<div class="lv-nudge" role="note">${icon("info", 18)} <span>Could ${esc(first)} take this one? It builds their confidence.</span></div>` : ""}
+        ${L.next.length ? `<ol class="ag-list">${L.next.map((x, n) => `<li><b>${esc(x.text)}</b><span class="muted">${esc(x.who || "who?")} · ${esc(x.due ? dayWords(x.due) : "when?")} · ${esc(x.idea === "theirs" ? `${first}'s idea` : IDEAS[x.idea] ?? "")}${x.size ? ` · ${esc(SIZES[x.size] ?? "")}` : ""}</span><button type="button" class="btn ghost sm" data-ag-del="${n}" aria-label="Remove next step ${n + 1}">Remove</button></li>`).join("")}</ol>` : ""}
         ${L.next.length < 3 ? `<label class="label" for="ag-text">What will happen?</label><div class="lv-in"><textarea id="ag-text" rows="2" placeholder="e.g. Post the form to the council and keep the receipt">${esc(pend.text ?? "")}</textarea>${micBtn("ag-text", "Say the next step")}</div>
         <div class="label" id="ag-who-l">Who does it?</div><div class="chips tap" role="group" aria-labelledby="ag-who-l">${chips("who", CHIPS.who(first, me))}</div>
         <div class="label" id="ag-due-l">By when?</div><div class="chips tap" role="group" aria-labelledby="ag-due-l">${chips("due", CHIPS.when.map(([l, d]) => [l, whenChip(d, today(), nextVisit)]).filter(([, v]) => v))}</div>
         <div class="label" id="ag-idea-l">Whose idea?</div><div class="chips tap" role="group" aria-labelledby="ag-idea-l">${chips("idea", Object.entries(IDEAS).map(([k2, w]) => [k2 === "theirs" ? `${first}'s idea` : w, k2]))}</div>
+        <div class="label" id="ag-size-l">How big a step? <span class="muted">(optional)</span></div><div class="chips tap" role="group" aria-labelledby="ag-size-l">${chips("size", Object.entries(SIZES).map(([k2, w]) => [w, k2]))}</div>
         <button type="button" class="btn" id="ag-add">Add this step</button><div class="muted" role="status" id="ag-msg"></div>` : `<div class="muted">That's 3: enough for one visit.</div>`}`;
     }
     if (t.kind === "felt") return `${head(t, icon("heart", 26), `How did today feel for ${esc(first)}?`)}${resPill(t, o)}
@@ -172,7 +174,8 @@ export function livePage(app, ctx) {
         <div class="lv-key"><div class="lv-lbl">Ask</div><p class="lv-say">${esc(t.title)}</p></div>
         <label class="label" for="${t.id}">${esc(first)}'s answer</label>
         <div class="lv-in"><textarea id="${t.id}" rows="3" placeholder="Their answer. Put their exact words in quotes.">${esc(saved[t.id] ?? "")}</textarea>${micBtn(t.id, "Say their answer")}</div>
-        <div class="muted">${has ? "Already answered, here or on Get ready. Add to it if you need to." : `Their exact words are kept: if the AI tidies the answer, what ${esc(first)} said is saved in Their words too.`}</div>`;
+        <div class="muted">${has ? "Already answered, here or on Get ready. Add to it if you need to." : `Their exact words are kept: if the AI tidies the answer, what ${esc(first)} said is saved in Their words too.`}</div>
+        ${ctx.more?.length && t === tasks.filter((x) => x.kind === "ask").at(-1) ? fold("More questions (optional)", `${bullets(ctx.more.map((q) => q.text))}<p class="muted">Only if there's time. They are not tasks.</p>`) : ""}`;
     }
     if (t.kind === "safe") return `${head(t, icon("shield", 26), "Any safeguarding worries today?")}${resPill(t, o)}
         <div class="lv-key"><div class="lv-lbl">Ask yourself</div><p class="lv-say">Did anything today worry you about ${esc(first)}'s safety, or anyone else's?</p></div>
@@ -183,6 +186,8 @@ export function livePage(app, ctx) {
     return `${head(t, areaIcon(area.icon, 26), esc(x.title))}${resPill(t, o)}
         ${key ? `<div class="lv-key"><div class="lv-lbl">What to say</div><p class="lv-say">${esc(key)}</p>${extra ? `<p class="lv-do">${esc(extra)}</p>` : ""}</div>` : ""}
         ${tasks.indexOf(t) === 0 ? wellBox() : ""}
+        ${t.focus ? `<div class="lv-whodoes"><p><b>Who does what today?</b> What will ${esc(first)} do, and what will you do?</p>
+          <label class="label" for="rdid">What ${esc(first)} did themselves <span class="muted">(optional)</span></label><div class="lv-in"><textarea id="rdid" rows="2" placeholder="e.g. Made the call and gave their reference number">${esc(saved.rdid ?? "")}</textarea>${micBtn("rdid", "Say what they did")}</div></div>` : ""}
         ${x.show || x.showOther ? `<button type="button" class="btn ghost lv-show-btn" id="lv-show-btn">${EYE} Show ${esc(first)}</button>` : ""}
         ${mats.filter((m) => m.step === t.i).map((m) => `<button type="button" class="btn lv-mat-btn" data-mat="${esc(m.id)}">${icon("list", 20)} <span>Material: ${esc(m.name)}</span></button>`).join("")}
         ${L.proof?.[t.i] ? `<div class="lv-res done">${small("done")} Proof saved: ${esc(L.proof[t.i])}</div>` : ""}
@@ -220,7 +225,7 @@ export function livePage(app, ctx) {
     $("#lv-next").onclick = () => (last ? tryFinish() : go(1));
     $("#lv-list-btn").onclick = showTasks;
     $("#lv-no-save").onclick = () => { const why = $("#lv-why").value.trim(), k = $("#lv-no").dataset.k;
-      if (!outcomeOk(t, k, why)) { $("#lv-why-msg").textContent = "Say why in a few words: this one can't be left without a reason."; return $("#lv-why").focus(); }
+      if (!outcomeOk(t, k, why)) { $("#lv-why-msg").textContent = k === "done" ? "Say what happened in a few words first." : "Say why in a few words: this one can't be left without a reason."; return $("#lv-why").focus(); }
       setOut(k, why); };
     $("#lv-no-skip").onclick = () => setOut($("#lv-no").dataset.k, "");
     $("#lv-sg-raise")?.addEventListener("click", () => SHEETS.worry());
@@ -251,7 +256,7 @@ export function livePage(app, ctx) {
     $("#ag-text")?.addEventListener("input", (e) => { L.agree.text = e.target.value; store(); });
     $("#ag-add")?.addEventListener("click", () => { const a = L.agree, text = String(a.text ?? "").trim();
       if (!text) { $("#ag-msg").textContent = "Say what will happen first."; return $("#ag-text").focus(); }
-      L.next.push({ text, who: a.who ?? "", due: a.due ?? "", idea: a.idea || "together" }); L.agree = {}; store(); buzz();
+      L.next.push({ text, who: a.who ?? "", due: a.due ?? "", idea: a.idea || "together", ...(a.size && { size: a.size }) }); L.agree = {}; store(); buzz();
       toast(a.who && a.due ? "Next step added" : "Added. Add who and when in the write-up if you can."); drawTask(false); });
     body.querySelectorAll("[data-ag-del]").forEach((b) => (b.onclick = () => { L.next.splice(+b.dataset.agDel, 1); store(); drawTask(false); }));
   };
@@ -306,7 +311,7 @@ export function livePage(app, ctx) {
   };
   // Done on a guide step also ticks it (gdtick), so "What we did" and the guide agree.
   const setOut = (k, why = "") => {
-    const t = tasks[L.at], o = { s: k, at: now(), ...(why && { why }) };
+    const t = tasks[L.at], o = { s: k, at: now(), ...(why && (k === "done" ? { what: why } : { why })) }; // done: what happened (today's focus)
     if (t.kind === "step") {
       L.out[t.i] = o;
       if (g) saved.gdtick = [...new Set([...(saved.gdtick ?? []).map(String).filter((x) => x !== String(t.i)), ...(k === "done" ? [String(t.i)] : [])])];
@@ -333,9 +338,10 @@ export function livePage(app, ctx) {
       store(); return drawTask();
     }
     if (t.kind === "ask" && k === "done" && !$(`#${t.id}`).value.trim()) { toast(`Write or say ${first}'s answer first, or tap Not today.`); return $(`#${t.id}`).focus(); }
-    if (k === "done" || (k === "not" && !t.required)) return setOut(k);
+    if ((k === "done" && !t.focus) || (k === "not" && !t.required)) return setOut(k);
     const p = $("#lv-no"); p.dataset.k = k; p.hidden = false;
-    $("#lv-why-l").textContent = k === "no" ? `Why did ${first} say no? (optional)` : `Why not today? (needed: ${t.focus ? "today's focus" : "the safeguarding check"} can't be left blank)`;
+    $("#lv-why-l").textContent = k === "done" ? FOCUS_ASK : k === "no" ? `Why did ${first} say no? (optional)` : `Why not today? (needed: ${t.focus ? "today's focus" : "the safeguarding check"} can't be left blank)`;
+    $("#lv-why").placeholder = k === "done" ? "A few words, or tap the microphone" : "One line, or tap the microphone";
     $("#lv-no-skip").hidden = !outcomeOk(t, k, ""); $("#lv-why-msg").textContent = "";
     p.scrollIntoView({ block: "center" }); $("#lv-why").focus({ preventScroll: true });
   };
