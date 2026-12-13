@@ -74,3 +74,42 @@ test("RMS export words are exactly as RMS has them", () => {
   assert.deepEqual(MISSED_MODES, ["No Access", "Absent"]);
   assert.deepEqual(CSV_COLUMNS, ["Support Date", "Support Type", "Mode", "Duration", "Follow-Up Date", "Attachments", "Created By", "Created On", "Assign To", "Full Details"]);
 });
+
+// ---------- Fewer boxes: Today, the Dashboard and folded sections ----------
+import { todaySections } from "./public/firstrun.js";
+import { needsNow, NEEDS_NOW } from "./public/oversight.js";
+import { fold, foldUser, isOpen, remember } from "./public/fold.js";
+
+test("Today shows only Still to write up and Who to see today; the rest is folded under More", () => {
+  globalThis.localStorage = undefined;
+  const html = todaySections({ writeUp: ["<div>Note A</div>"], toSee: ["<div>Card 1</div>", "<div>Card 2</div>"], more: "<div>Weekly report and quick tools</div>" });
+  assert.deepEqual([...html.matchAll(/<section id="([\w-]+)"/g)].map((m) => m[1]), ["write-up", "to-see"]);
+  assert.match(html, /<details class="card fold" data-fold="today-more">/); // closed by default
+  assert.ok(html.indexOf("Weekly report") > html.indexOf("data-fold"), "everything else is inside More");
+  assert.match(todaySections({}), /Nothing to write up/);
+  assert.match(todaySections({ sg: "<section class=\"sg-strip\"></section>" }), /^<section class="sg-strip">/); // a safeguarding concern is never folded away
+});
+
+test("the Dashboard's Needs you now shows at most 5 items, safeguarding first", () => {
+  const items = Array.from({ length: 8 }, (_, i) => ({ level: 0, kind: "No risk plan", r: { id: `r${i}`, name: `A${i}` } }));
+  items.push({ level: 0, kind: "Safeguarding flag", r: { id: "z", name: "Zed" } });
+  const top = needsNow(items);
+  assert.equal(NEEDS_NOW, 5);
+  assert.equal(top.length, 5);
+  assert.equal(top[0].kind, "Safeguarding flag");
+  const one = [{ level: 0, kind: "Safeguarding flag", r: { id: "d", name: "Dee" } }, ...["Proof missing", "Review due", "Proof missing"].map((kind) => ({ level: 2, kind, r: { id: "d", name: "Dee" } })), { level: 0, kind: "No risk plan", r: { id: "a", name: "Amy" } }];
+  assert.deepEqual(needsNow(one).slice(0, 2).map((x) => x.kind), ["Safeguarding flag", "No risk plan"]); // one resident cannot fill the list with small things
+});
+
+test("a folded section remembers, per person, whether it was left open", () => {
+  const store = {};
+  globalThis.localStorage = { getItem: (k) => store[k] ?? null, setItem: (k, v) => (store[k] = String(v)) };
+  foldUser("sam.patel");
+  assert.equal(isOpen("dash-props"), false);
+  assert.doesNotMatch(fold("dash-props", "Properties", "x"), / open>/);
+  remember("dash-props", true); // what opening it saves
+  assert.match(fold("dash-props", "Properties", "x"), / open>/);
+  foldUser("jo.bloggs");
+  assert.equal(isOpen("dash-props"), false); // someone else's choice is their own
+  globalThis.localStorage = undefined;
+});

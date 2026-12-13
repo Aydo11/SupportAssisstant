@@ -1767,3 +1767,9 @@ body:has(.live) .toasts{bottom:calc(150px + env(safe-area-inset-bottom))}
 .sg-line .ov-go{float:right;color:var(--brand-text)}
 .ov-all{margin-top:8px;min-height:44px}
 .side-g.sg .side-gl{display:inline-flex;align-items:center;gap:4px;color:var(--bad);font-weight:700}
+/* Folded sections (fold.js): the summary is a big, plain tap target. */
+.fold>summary{min-height:44px;display:flex;align-items:center;flex-wrap:wrap;gap:6px;cursor:pointer}
+.fold>.fold-body{margin-top:10px}
+.today-sec>h2{margin-top:18px}
+.needs-now .ov-row{margin:0}
+.fold-body>.card,.fold-body>section.card,.fold-body>.ov>.card{border:0;background:none;box-shadow:none;padding:0}

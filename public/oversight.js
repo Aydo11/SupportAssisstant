@@ -78,7 +78,10 @@ export const itemRow = (x) => `<a class="ov-row${isSafeguarding(x) ? " sg" : ""}
     <span class="ov-main"><span><b>${esc(x.r.name)}</b> · ${esc(x.kind)}</span><span class="muted">${esc(x.text)}</span></span>
     <span class="ov-who muted">${x.r.worker ? esc(x.r.worker) : "No key worker"}${x.r.workerOffList ? ` <span class="tag" title="This name is not on the Staff page">not on staff list</span>` : ""} · ${esc(x.r.property)}</span><span class="ov-go" aria-hidden="true">Open file →</span></a>`;
 // A list of items, most urgent first, grouped by resident: the first 5 residents, then "Show all".
-export const SHOW_FIRST = 5;
+export const SHOW_FIRST = 5; // residents shown before "Show all"
+export const NEEDS_NOW = 5; // items in the Dashboard's "Needs you now"
+// The most urgent items themselves (not grouped by resident), so one resident cannot fill all 5.
+export const needsNow = (items) => [...items].sort((a, b) => urgency(a) - urgency(b) || a.level - b.level || a.r.name.localeCompare(b.r.name)).slice(0, NEEDS_NOW);
 export function itemList(items, empty = "") {
   const by = new Map(); // a Map keeps the sorted order whatever the ids look like
   for (const x of byUrgency(items)) by.set(key(x), [...(by.get(key(x)) ?? []), x]);

@@ -27,7 +27,7 @@ import { myPlanPage, planTodayCard, staffAuditPage } from "/staffplanview.js";
 import { liveWording, noteFlags, visitFlags, flagRollup, diff } from "/flags.js";
 import { fixList } from "/fixlist.js";
 import { post, quickAsks, wireAsks } from "/aiui.js";
-import { oversight, wireOversight, itemsFor, itemRow, itemList, sgStrip, byUrgency } from "/oversight.js";
+import { oversight, wireOversight, itemsFor, itemRow, itemList, sgStrip, byUrgency, planItems, isSafeguarding, urgency, NEEDS_NOW, needsNow } from "/oversight.js";
 import { plannerSlots, wirePlanner } from "/plannerview.js";
 import { governancePage, rslRequestsCard } from "/rslview.js";
 import { askResident } from "/search.js";
@@ -39,7 +39,7 @@ import { reviewPage } from "/reviewview.js";
 import { reviewQuarters } from "/review.js";
 import { highlight } from "/aiui.js";
 import { loginPage, passwordPage, firstRun, signOut } from "/login.js";
-import { welcomeSummary, dayCounts, bannerShows, bannerTitle } from "/firstrun.js";
+import { welcomeSummary, dayCounts, bannerShows, bannerTitle, todaySections } from "/firstrun.js";
 import { helpPage } from "/helpview.js";
 import { ask } from "/ask.js";
 import { split } from "/directory.js";
@@ -62,6 +62,7 @@ import { chatsPage, startChatFeed, leaveChats, sendToChat } from "/chat.js";
 import { initWalk, nudgesOn, setNudges } from "/walk.js";
 import { STEP_INFO, stepInfo, coachHint } from "/pagectx.js";
 import { explain, say } from "/words.js";
+import { fold, foldUser } from "/fold.js";
 import { reqMark, reqBanner, requestsCard, requestsTab, wireRequestsTab, raiseDialog, requestsPage } from "/requestsview.js";
 const app = document.getElementById("app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -645,15 +646,12 @@ function overviewPanel(r) {
   return `${reqBanner(r)}${r.archived ? "" : draftCard(r)}
   <div class="card rpo-next"><h2>What to do next</h2>${line ? `<p class="rpo-line">${esc(line)}</p>` : ""}
     <div class="label">Next steps agreed</div>${steps.length ? `<ul class="rpo-list">${steps.slice(0, 3).map((x) => `<li>${esc(x.text)}${x.due ? ` <span class="${x.due < isoToday() ? "warn-text" : "muted"}">(${esc(nice(x.due))})</span>` : ""}</li>`).join("")}</ul>${steps.length > 3 ? `<a href="#/residents/${id}/actions">See all ${steps.length} in To do</a>` : ""}` : `<div>${esc(lastStep || "None agreed yet.")}</div>`}</div>
+  <div class="card"><div class="row between"><h2>Top risks</h2><a href="#/residents/${id}/plan">All ${r.risks.length} risks</a></div><div class="muted">From the ${esc(codeOr("risk", r))}, highest first.</div>${riskRows(top.slice(0, 3), r) || `<div class="muted">No risks on file yet. Add the signed risk assessment in Files.</div>`}</div>
   ${flagList.length ? `<div class="card warn rpo-flags"><h2>Things to look at <span class="count">${flagList.length}</span></h2><ul class="rpo-list">${flagList.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
-  <div class="rpo-grid">
-    <div class="card"><div class="row between"><h2>Top risks</h2><a href="#/residents/${id}/plan">All ${r.risks.length} risks</a></div><div class="muted">From the ${esc(codeOr("risk", r))}, highest first.</div>${riskRows(top.slice(0, 3), r) || `<div class="muted">No risks on file yet. Add the signed risk assessment in Files.</div>`}</div>
-    <div class="card"><h2>Key dates</h2><dl class="dl">${next ? `<dt>Next session</dt><dd>${esc(dayWords(next))}</dd>` : ""}
-      ${r.archived ? `<dt>Moved out</dt><dd>${esc(nice(r.archived.date))}</dd>` : `<dt>Next review</dt><dd>${review ? esc(nice(review)) : "–"}</dd>`}<dt>Council deadline (BCC) ${explain("BCC deadline")}</dt><dd>${r.deadline ? esc(nice(r.deadline)) : "Not set"}</dd>
-      <dt>Moved in</dt><dd>${esc(nice(r.moveIn))}${r.archived ? "" : ` (week ${r.weeksIn})`}</dd></dl></div>
-  </div>
   ${r.roadmap ? `<a class="rp-strip" href="#/residents/${id}/plan">${icon("map", 20)}<span>${esc(planLine(r))}</span><span class="rp-strip-act">Show map ${icon("chevron", 18)}</span></a>` : ""}
-  <div class="row"><button type="button" class="btn ghost sm" data-whole>${icon("download", 18)} Download whole file</button></div>`;
+  ${fold("profile-dates", "Key dates", `<dl class="dl">${next ? `<dt>Next session</dt><dd>${esc(dayWords(next))}</dd>` : ""}
+      ${r.archived ? `<dt>Moved out</dt><dd>${esc(nice(r.archived.date))}</dd>` : `<dt>Next review</dt><dd>${review ? esc(nice(review)) : "–"}</dd>`}<dt>Council deadline (BCC) ${explain("BCC deadline")}</dt><dd>${r.deadline ? esc(nice(r.deadline)) : "Not set"}</dd>
+      <dt>Moved in</dt><dd>${esc(nice(r.moveIn))}${r.archived ? "" : ` (week ${r.weeksIn})`}</dd></dl>`, { hint: next ? `Next session ${dayWords(next)}` : "" })}`;
 }
 // ---------- Plan & risks tab: risks not worked on, quarterly reviews, every risk with its plan, then the journey map and plan details ----------
 function planPanel(r) {
@@ -1804,26 +1802,45 @@ async function dashboard() {
   await loadProps();
   const scored = d.rag.GREEN + d.rag.AMBER + d.rag.RED, w = (n) => `${(n / (scored || 1)) * 100}%`;
   await load();
-  const today = isoToday(), red = residents.filter((r) => r.audit?.rag === "RED").length;
+  const today = isoToday(), red = residents.filter((r) => r.audit?.rag === "RED").length, role = user().role, lead = ["manager", "auditor", "admin"].includes(role);
+  const plans = lead ? await api("/api/staffplans").catch(() => ({})) : {};
+  const items = lead ? byUrgency([...residents.flatMap((r) => itemsFor(r, today)), ...planItems(plans)]) : [];
   const stat = (label, value, sub = "") => `<div class="card stat"><div class="muted">${label}</div><div class="big">${value}</div>${sub ? `<div class="muted">${esc(sub)}</div>` : ""}</div>`;
-  app.innerHTML = `<div class="row between"><h1>Dashboard</h1><div class="row"><a class="btn ghost sm" href="#/weekly">Weekly report</a>${addBtn()}</div></div>
-  <div class="grid stats">${stat("Properties", properties.length)}${stat("Residents", d.residents)}${stat("Notes on file", d.notes)}${stat("No roadmap yet", d.noRoadmap.length)}${stat("Files audited RED", red)}</div>
-  <div class="card"><div class="row between"><h2>Properties</h2><div class="row">${canEditProps() ? `<a href="#/property/new">Add property</a>` : ""}${user().role === "admin" ? `<a href="#/import/properties">Import from a spreadsheet</a>` : ""}<a href="#/residents">See all residents</a></div></div><div class="scroll"><table class="tbl num"><tr><th>Property</th><th>Rooms</th><th>Free rooms</th><th>No contact for over 7 days</th><th>No roadmap</th><th>Audited RED</th></tr>
+  // One row of key numbers: what needs a manager first; the managing agent keeps its figures.
+  const stats = lead ? stat("Safeguarding concerns", items.filter(isSafeguarding).length ? `<b class="bad">${items.filter(isSafeguarding).length}</b>` : 0) + stat("Urgent or late", items.filter((x) => urgency(x) === 1).length)
+      + stat("Notes waiting to be signed", items.filter((x) => x.kind === "Note not signed").length) + stat("Files audited RED", red) + stat("Residents", d.residents)
+    : stat("Properties", properties.length) + stat("Residents", d.residents) + stat("Notes on file", d.notes) + stat("No roadmap yet", d.noRoadmap.length) + stat("Files audited RED", red);
+  // Needs you now: the top 5, safeguarding first; Show all opens the full team list below.
+  const needs = lead ? `<section class="card needs-now" aria-labelledby="nn-h"><div class="row between"><h2 id="nn-h">Needs you now <span class="count">${items.length}</span></h2>${items.length > NEEDS_NOW ? `<button type="button" class="link-btn" data-open-fold="dash-oversight">Show all ${items.length}</button>` : ""}</div>
+    <div class="ov-list">${needsNow(items).map(itemRow).join("") || `<div class="banner GREEN">No one needs attention. Nice work ✓</div>`}</div></section>` : "";
+  const menu = [["#/weekly", "Weekly report"], ...(canOpenPage(role, "digest") ? [["#/digest", "Weekly digest"]] : []), ...(canEditProps() ? [["#/property/new", "Add property"]] : []), ...(role === "admin" ? [["#/import/properties", "Import properties from a spreadsheet"]] : []), ["#/residents", "See all residents"]];
+  const propsTable = `<div class="scroll"><table class="tbl num"><tr><th>Property</th><th>Rooms</th><th>Free rooms</th><th>No contact for over 7 days</th><th>No roadmap</th><th>Audited RED</th></tr>
     ${[...properties].sort((a, b) => a.name.localeCompare(b.name)).map((p) => {
       const list = residents.filter((r) => r.property === p.name), n = (f) => list.filter(f).length, show = (x) => (x ? `<b class="bad">${x}</b>` : "0");
       return `<tr><td><a href="#/property/${esc(p.id)}">${esc(p.name)}</a></td><td>${occ(p)}</td><td class="text">${p.free.length ? esc(p.free.join(", ")) : "Full"}</td><td>${show(n((r) => notSeenForAWeek(r, today)))}</td><td>${show(n((r) => !r.roadmap))}</td><td>${show(n((r) => r.audit?.rag === "RED"))}</td></tr>`;
-    }).join("")}</table></div></div>
-  <div class="card"><h2>Note quality ${explain("RAG")}</h2><div class="muted">Notes written in the app are scored when they are signed. ${scored} of ${d.notes} notes are scored.</div>
+    }).join("")}</table></div>`;
+  const quality = `<div class="muted">Notes written in the app are scored when they are signed. ${scored} of ${d.notes} notes are scored. ${explain("RAG")}</div>
     <div class="chips">${rag("GREEN", ` ${d.rag.GREEN}`)}${rag("AMBER", ` ${d.rag.AMBER}`)}${rag("RED", ` ${d.rag.RED}`)}</div>
-    <div class="ragbar"><div style="width:${w(d.rag.GREEN)};background:var(--green)"></div><div style="width:${w(d.rag.AMBER)};background:var(--amber)"></div><div style="width:${w(d.rag.RED)};background:var(--red)"></div></div></div>
-  <div class="card"><h2>Recent notes</h2>${d.recent.length ? d.recent.map((n) => `<a class="line"${canOpenPage(user().role, "residents", n.id) ? ` href="#/residents/${n.id}/sessions"` : ""}><div class="row between"><div><b>${esc(n.resident)}</b> · ${esc(nice(n.date))} · ${esc(n.worker)}</div>${rag(n.rag, n.score != null ? ` ${n.score}/20` : "")}</div><div class="muted clamp">${esc(n.text)}</div></a>`).join("") : `<div class="muted">No notes yet. Signed notes show here.</div>`}</div>`;
-  const role = user().role, over = oversight(residents, today, role, ["manager", "auditor", "admin"].includes(role) ? await api("/api/staffplans").catch(() => ({})) : {});
-  app.querySelector(".stats").insertAdjacentHTML("afterend", (role === "agent" ? "" : requestsCard(residents)) + (over || flagRollup(residents))); // the RSL keeps counts only
-  app.querySelector(".stats").insertAdjacentHTML("afterend", await daySummary(api));
-  if (new Date().getDay() === 1) app.querySelector(".stats").insertAdjacentHTML("beforebegin", `<a class="card line" href="#/weekly"><b>Last week's report is ready</b> <span class="muted">Sessions, notes, risks and what needs doing this week. Open the weekly report.</span></a>`);
-  app.querySelector("h1").parentElement.insertAdjacentHTML("afterend", `${canAssist() ? `<div id="asst"></div>` : ""}${plannerSlots("tools")}<div class="pl-grid">${plannerSlots("todo")}${plannerSlots("cal")}</div>`);
+    <div class="ragbar"><div style="width:${w(d.rag.GREEN)};background:var(--green)"></div><div style="width:${w(d.rag.AMBER)};background:var(--amber)"></div><div style="width:${w(d.rag.RED)};background:var(--red)"></div></div>`;
+  const recent = d.recent.length ? d.recent.map((n) => `<a class="line"${canOpenPage(role, "residents", n.id) ? ` href="#/residents/${n.id}/sessions"` : ""}><div class="row between"><div><b>${esc(n.resident)}</b> · ${esc(nice(n.date))} · ${esc(n.worker)}</div>${rag(n.rag, n.score != null ? ` ${n.score}/20` : "")}</div><div class="muted clamp">${esc(n.text)}</div></a>`).join("") : `<div class="muted">No notes yet. Signed notes show here.</div>`;
+  const reqs = role === "agent" ? "" : requestsCard(residents), over = oversight(residents, today, role, plans);
+  app.innerHTML = `<div class="row between"><h1>Dashboard</h1><div class="row">${addBtn()}
+    <details class="row-menu rp-more"><summary class="btn ghost" aria-label="More pages">${icon("more", 20)}<span class="rp-more-l">More</span></summary><div class="menu">${menu.map(([h, l]) => `<a href="${h}"><span>${esc(l)}</span></a>`).join("")}</div></details></div></div>
+  ${lead ? sgStrip(items) : ""}
+  <div class="grid stats">${stats}</div>
+  ${needs}
+  ${new Date().getDay() === 1 ? `<a class="card line" href="#/weekly"><b>Last week's report is ready</b> <span class="muted">Open the weekly report.</span></a>` : ""}
+  ${over ? fold("dash-oversight", "Team oversight", over, { hint: "Every issue with filters, and each support worker" }) : fold("dash-flags", "Flags", flagRollup(residents) || `<div class="muted">No flags. Nothing needs a look.</div>`)}
+  ${fold("dash-day", "Today's audit", `<div id="day-slot"></div>`, { hint: "Notes still to sign today" })}
+  ${reqs ? fold("dash-requests", "Records requested", reqs) : ""}
+  ${canAssist() ? fold("dash-asst", "Assistant", `<div id="asst"></div>`, { hint: "Ask about anyone you can see" }) : ""}
+  ${fold("dash-plan", "To-do, quick tools and calendar", `${plannerSlots("tools")}<div class="pl-grid">${plannerSlots("todo")}${plannerSlots("cal")}</div>`)}
+  ${fold("dash-props", "Properties", propsTable, { count: properties.length })}
+  ${fold("dash-quality", "Note quality", quality, { hint: `${scored} of ${d.notes} notes scored` })}
+  ${fold("dash-recent", "Recent notes", recent)}`;
+  wireHead(app);
+  app.querySelector("#day-slot").innerHTML = await daySummary(api);
   if (canAssist()) assistantChat(app.querySelector("#asst"), { prompts: DASH_PROMPTS(role === "worker" ? "" : [...new Set(residents.map((r) => r.worker).filter(Boolean))].sort()[0]) });
-  if (isManager()) app.querySelector("h1").parentElement.insertAdjacentHTML("afterend", sgStrip(residents.flatMap((r) => itemsFor(r, today)))); // safeguarding above everything else
   await wirePlanner(app, { api, residents, user, today, toast, fail });
   wireOversight(app);
   if (role === "agent") await rslRequestsCard({ app, api, user, toast }, [...new Set(properties.map((p) => p.managingAgent).filter(Boolean))], dashboard); // shortcut: the agent's organisation is whoever runs the properties they see, until sign-in says who they are
@@ -1836,38 +1853,35 @@ async function todayPage() {
   const day = dayCounts(residents, today, u.role, u.name), mine = day.mine; // the same counts as the welcome card
   // Cover: tenants whose session you picked up (their file is open to you), then teammates' tenants you could pick up (names only).
   const team = [...residents.filter((r) => !mine.includes(r)), ...(u.role === "worker" ? await api("/api/pickup").catch(noSignal([])) : [])];
-  const card = (r) => {
+  const card = (r, late) => {
     const d = sinceContact(r, today), last = sessions(r).filter((s) => s.kind === "support").at(-1);
     const focus = r.prep?.mainFocus ?? openItems(r)[0]?.text ?? [...r.risks].sort((a, b) => b.score - a.score)[0]?.name ?? "First visit";
-    return `<div class="card today-card"><div class="row">${avatar(r, "md")}<div><h2><a href="#/residents/${r.id}">${esc(r.name)}</a></h2><div class="muted">${esc(r.room.split(",")[0])} · ${d === null ? "Never seen" : d === 0 ? "Seen today" : `Last seen ${d} day${d > 1 ? "s" : ""} ago`}</div></div></div>
+    const main = mainAction(r, { canAdd: canAdd(), draftHref: draftHref(r) }); // the profile's main button: Get ready, or Carry on with session
+    return `<div class="card today-card"><div class="row">${avatar(r, "md")}<div><h2><a href="#/residents/${r.id}">${esc(r.name)}</a>${late ? ' <span class="pill RED">Overdue</span>' : ""}</h2><div class="muted">${esc(r.room.split(",")[0])} · ${d === null ? "Never seen" : d === 0 ? "Seen today" : `Last seen ${d} day${d > 1 ? "s" : ""} ago`}</div></div></div>
       <div><span class="label">Focus</span> ${esc(focus)}</div>
       ${last && last.worker !== r.worker ? `<div><a class="pill soft" href="#/visit/${r.id}/${last.id}">Session by ${esc(last.worker)} on ${esc(nice(last.date))}</a></div>` : ""}
-      <div class="cta-inline">${btn(`#/record/${r.id}`, "Record contact", true)}${r.roadmap ? btn(`#/prep/${r.id}`, "Get ready") : btn(`#/roadmap/${r.id}`, "Build plan")}</div></div>`;
+      <div class="cta-inline">${btn(`#/record/${r.id}`, "Record contact", true)}${(main ? btn(main.href, main.label) : "")}</div></div>`;
   };
   const due = day.due, late = day.late;
   const open = day.notes; // unfinished sessions: their draft is waiting
   const byOthers = mine.flatMap((r) => sessions(r).filter((s) => s.worker && s.worker !== r.worker && s.worker !== u.name && daysBetween(s.date, today) <= 7).map((s) => ({ r, s })));
   // Urgent items on the worker's own residents (the same list their manager sees on the dashboard).
   const all = mine.flatMap((r) => itemsFor(r, today)), urgent = all.filter((x) => x.level === 0);
-  app.innerHTML = `<div class="row between wrap"><div><h1>Today</h1><div class="muted">${esc(nice(today))}${u.role === "worker" ? ` · ${esc(u.name)}'s residents` : ""}</div></div><a class="btn ghost sm" href="#/weekly">Weekly report</a></div>
-  ${isManager() ? sgStrip(all) : ""}
+  // Two sections first: what to write up, and who to see. Everything else is one tap away under More.
+  const more = `<div class="row"><a class="btn ghost sm" href="#/weekly">Weekly report</a></div><div id="more-top"></div>
   ${urgent.length ? `<section class="card ov today-urgent"><h2>Needs your attention <span class="count">${urgent.length}</span></h2><div class="muted">Urgent for your residents, safeguarding first. Open one to go straight to that part of the file.</div><div class="ov-list">${itemList(urgent)}</div></section>` : ""}
-  ${plannerSlots("tools")}${plannerSlots("todo")}
-  ${open.length ? `<h2>Notes to write or sign <span class="count">${open.length}</span></h2>${open.map((r) => draftCard(r).replace("<b>", `<b>${esc(r.name)}: `)).join("")}` : ""}
-  <h2>Visits due today <span class="count">${due.length}</span></h2>${due.map(card).join("") || `<div class="card empty"><div class="muted">No visits fall due today. Check Overdue below, or plan ahead in the calendar.</div></div>`}
-  <h2>Overdue <span class="count">${late.length}</span></h2><div class="muted">A visit or action is late, or the file was audited RED.</div>${late.map(card).join("") || `<div class="card empty"><div class="muted">No one is overdue. Nice work.</div></div>`}
+  ${canAssist() ? `<div id="asst"></div>` : ""}${plannerSlots("tools")}${plannerSlots("todo")}
   ${byOthers.length ? `<h2>Seen by someone else <span class="count">${byOthers.length}</span></h2>${byOthers.map(({ r, s }) => `<div class="card"><div><a href="#/visit/${r.id}/${s.id}"><b>Session by ${esc(s.worker)} on ${esc(nice(s.date))}</b></a> with ${esc(r.name)}</div><div class="muted">${esc(s.title)}</div>
     <div class="cta-inline">${btn(`#/residents/${r.id}/sessions`, "Timeline", true)}${btn(r.prep ? `#/session/${r.id}` : `#/prep/${r.id}`, "Carry on")}</div></div>`).join("")}` : ""}
-  <div class="muted">No appointment times yet: the list is worked out from each resident's last contact and agreed next steps.</div>
   ${plannerSlots("cal")}
   ${u.role === "worker" && team.length ? `<details class="card" id="pickup"${mine.length ? "" : " open"}><summary><b>Start a session with someone else</b></summary>
     <div class="muted">Tenants of others in your team. Picking one up starts a session in your name and opens their file to you until the note is signed or the session is cancelled. Their key worker sees the note.</div>
     <label for="pk-q">Search by name or room</label><input id="pk-q" type="search" autocomplete="off">
     <div id="pk-list" class="stack">${team.map((r) => `<div class="row between" data-q="${esc(`${r.name} ${r.room}`.toLowerCase())}"><span><b>${esc(r.name)}</b> <span class="muted">· ${esc(r.room.split(",")[0])} · key worker ${esc(r.worker)}</span></span>${!residents.includes(r) ? `<button type="button" class="btn ghost sm" data-pick="${esc(r.id)}">Pick up</button>` : btn(r.prep ? `#/live/${r.id}` : `#/prep/${r.id}`, r.prep ? "Start session" : "Get ready", true)}</div>`).join("")}</div></details>` : ""}`;
-  // Paperwork first, then the urgent list, then the assistant.
-  const head = app.querySelector("h1").parentElement.parentElement;
-  head.insertAdjacentHTML("afterend", (await todayCard(api).catch(noSignal(""))) + (u.role === "worker" ? await planTodayCard(api).catch(noSignal("")) : "") + requestsCard(mine)); // the day's summary and planner need signal; the residents below do not
-  (app.querySelector(".today-urgent") ?? head.nextElementSibling ?? head).insertAdjacentHTML("afterend", canAssist() ? `<div id="asst"></div>` : "");
+  app.innerHTML = `<div><h1>Today</h1><div class="muted">${esc(nice(today))}${u.role === "worker" ? ` · ${esc(u.name)}'s residents` : ""}</div></div>
+  ${todaySections({ sg: sgStrip(all), writeUp: open.map((r) => draftCard(r).replace("<b>", `<b>${esc(r.name)}: `)), toSee: [...late.map((r) => card(r, true)), ...due.map((r) => card(r))], more, openMore: !mine.length })}`;
+  // The day's summary and planner need signal; the residents above do not.
+  app.querySelector("#more-top").innerHTML = (await todayCard(api).catch(noSignal(""))) + (u.role === "worker" ? await planTodayCard(api).catch(noSignal("")) : "") + requestsCard(mine);
   if (canAssist()) assistantChat(app.querySelector("#asst"), { prompts: [due[0] || late[0] ? `Prepare today's session for ${first(due[0] || late[0])}` : "", ...DASH_PROMPTS("")].filter(Boolean) });
   stagger(app.querySelectorAll(".today-card"));
   await wirePlanner(app, { api, residents, user, today, toast, fail }).catch(noSignal());
@@ -2142,7 +2156,8 @@ function reminders(page) {
     return `<div class="row between wrap">${!canWriteNote(s.startedAt) ? `<span><b>${esc(r.name)}</b>: over ${TIMING.lateEntryHours} hours, so it needs a late entry with the reason</span>${btn(`#/session/${r.id}`, "Write late entry")}`
       : `<span><a href="#/session/${r.id}/did">${esc(r.name)}</a>${s.date === today ? "" : `: from ${esc(nice(s.date))}, still fine until ${esc(at(deadline(s)))} (it will show as written a day after)`}</span>`}</div>`;
   };
-  app.insertAdjacentHTML("afterbegin", `<details class="card reminder"${late.length === list.length ? " open" : ""}><summary><b>Before you finish:</b> ${bannerTitle(list.length, late.length)}</summary><div class="muted">A couple of minutes each:</div>${list.map(line).join("")}</details>`);
+  const slot = app.querySelector("#write-up h2"), html = `<details class="card reminder"${late.length === list.length ? " open" : ""}><summary><b>Before you finish:</b> ${bannerTitle(list.length, late.length)}</summary><div class="muted">A couple of minutes each:</div>${list.map(line).join("")}</details>`;
+  if (slot) slot.insertAdjacentHTML("afterend", html); else app.insertAdjacentHTML("afterbegin", html); // on Today it sits in Still to write up
 }
 
 // ---------- Router: the URL always matches the screen ----------
@@ -2267,6 +2282,7 @@ const start = async (me) => {
   const was = await getCopy("me");
   if (was && was.data.username !== me.username) await clearOffline(); // someone else's copy never stays on this phone
   setUser(me);
+  foldUser(me.username);
   if (!walkReady) walkReady = initWalk({ user, residents: () => residents, ask: (q) => fab?.ask(q) }) ?? true;
   if (keepsCopy() && !offline) putCopy("me", me); else if (!keepsCopy()) await wipe();
   document.body.classList.remove("signed-out"); route(); startChatFeed(toast); (fab ??= floatingAssistant({ canUse: () => !!user().role, pageOnly: () => !canAssist(), pageState: () => app.pageState?.() ?? null, findResident: (id) => find(id) })).sync();

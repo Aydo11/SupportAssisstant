@@ -1,6 +1,7 @@
 // Words for the first sign-in and the welcome card: kept apart from the screens so they can be tested.
 import { itemsFor, planItems, byUrgency } from "./oversight.js";
 import { groupFor, notSeenForAWeek } from "./timeline.js";
+import { fold } from "./fold.js";
 
 export const firstName = (name) => String(name ?? "").trim().split(/\s+/)[0];
 // The tour after a first sign-in: three cards, worded for the person's role.
@@ -67,3 +68,13 @@ export function welcomeSummary(role, { residents = [], me = "", today, plans = {
 export const bannerShows = (page, role) => page === "today" || (page === "dashboard" && ["manager", "auditor", "admin"].includes(role));
 // Its heading. late: how many of the notes are past 48 hours, so only a late entry is possible.
 export const bannerTitle = (n, late) => (late === n ? (n === 1 ? "1 note needs a late entry" : `${n} notes need a late entry`) : n === 1 ? "1 note waiting to be signed" : `${n} notes waiting to be signed`);
+
+// The Today page: two sections first (Still to write up, Who to see today), and everything else folded under More.
+// sg: the red safeguarding strip, shown above them whenever there is an open concern (never folded away).
+export function todaySections({ sg = "", writeUp = [], toSee = [], more = "", openMore = false }) {
+  return `${sg}
+  <section id="write-up" class="today-sec"><h2>Still to write up <span class="count">${writeUp.length}</span></h2>${writeUp.join("") || `<p class="muted">Nothing to write up ✓</p>`}</section>
+  <section id="to-see" class="today-sec"><h2>Who to see today <span class="count">${toSee.length}</span></h2><div class="muted">Overdue first, then due today.</div>
+    ${toSee.join("") || `<div class="card empty"><div class="muted">No one to see today. Nice work. Open More for the week ahead.</div></div>`}</section>
+  ${fold("today-more", "More", more, { open: openMore, hint: "Weekly report, quick tools, planner, urgent list, cover visits" })}`;
+}
