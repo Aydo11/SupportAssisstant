@@ -6,6 +6,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { TYPES, classify, findCode, typeOf, typeName } from "./public/formtypes.js";
 import { readAnswers, welfareWriteUp, WELFARE_TAPS } from "./public/welfare.js";
 import { fallbackGuide, topicOf } from "./public/guide.js";
+import { BLOCK_TYPES } from "./public/material.js";
 const TYPE_KEYS = Object.keys(TYPES);
 
 const SYSTEM = readFileSync(new URL("./prompts/system.md", import.meta.url), "utf8");
@@ -22,6 +23,8 @@ const Item = z.object({ title: z.string(), why: z.string() });
 // The only "AI suggests" flags the file audit may raise.
 export const FLAG_CODES = ["VAGUE_NOTES", "NO_OUTCOMES", "COPY_PASTE", "RISK_NOT_IN_ASSESSMENT", "MISSED_DISCLOSURE", "RISK_SCORE_MISMATCH", "RECORDS_CONFLICT"];
 
+// One block of a session material sheet. Rows of tables are never asked for: code fills them from the file.
+const MAT_BLOCK = z.object({ type: z.enum(BLOCK_TYPES), heading: z.string(), items: z.array(z.string()), cols: z.array(z.string()), text: z.string() });
 export const schemas = {
   PLAN: z.object({
     weeks: z.array(z.object({ week: z.number(), title: z.string(), outcome: z.string(), risk: z.string(), proof: z.string() })),
@@ -87,7 +90,9 @@ export const schemas = {
     nextFocus: z.string(),
     questions: z.array(z.object({ text: z.string(), forRisk: z.string() })),
   }),
-  HANDOUT: z.object({ title: z.string(), sections: z.array(z.object({ heading: z.string(), lines: z.array(z.string()) })), translation: z.object({ language: z.string(), title: z.string(), sections: z.array(z.object({ heading: z.string(), lines: z.array(z.string()) })) }) }),
+  // With a KIND it is session material (public/material.js): the template's blocks reworded, same types in the same order; sections stay [].
+  HANDOUT: z.object({ kind: z.string(), title: z.string(), intro: z.string(), sections: z.array(z.object({ heading: z.string(), lines: z.array(z.string()) })), blocks: z.array(MAT_BLOCK),
+    translation: z.object({ language: z.string(), title: z.string(), intro: z.string(), sections: z.array(z.object({ heading: z.string(), lines: z.array(z.string()) })), blocks: z.array(MAT_BLOCK) }) }),
   // Session guide (public/guide.js checks it): steps and wording only. Services by directory id, never a name, number or link of its own.
   GUIDE: z.object({ before: z.array(z.string()), bring: z.array(z.string()),
     steps: z.array(z.object({ title: z.string(), say: z.string(), do: z.string(), together: z.array(z.string()), expect: z.string(), ifNo: z.string(), tips: z.array(z.string()), show: z.string(), showOther: z.string(), done: z.string(), serviceId: z.string(), why: z.string(), facts: z.array(z.string()) })),
@@ -325,6 +330,13 @@ const chosenPrep = (ctx) => {
   };
 };
 
+// Demo session material: the template as given, marked [Mock], and in the other language when ALSO IN names one.
+const mockMaterial = (ctx) => {
+  const t = JSON.parse(ctx.match(/^TEMPLATE: (.*)$/m)[1]), lang = ctx.match(/^ALSO IN: (.*)$/m)?.[1] ?? "";
+  const blocks = (tag) => t.blocks.map((b) => ({ type: b.type, heading: `${tag}${b.heading ?? ""}`, items: (b.items ?? []).map((x) => (x ? `${tag}${x}` : x)), cols: (b.cols ?? []).map((x) => `${tag}${x}`), text: b.text ? `${tag}${b.text}` : "" }));
+  return { kind: t.kind, title: `[Mock] ${t.title}`, intro: t.intro, sections: [], blocks: blocks(""),
+    translation: { language: lang, title: lang ? `[Mock ${lang}] ${t.title}` : "", intro: lang ? `[Mock ${lang}] ${t.intro}` : "", sections: [], blocks: lang ? blocks(`[Mock ${lang}] `) : [] } };
+};
 const mocks = {
   RISKQ: (ctx) => {
     const lines = answerLines(ctx);
@@ -624,6 +636,7 @@ const mocks = {
   },
   // Mock pretends the new forms show each 5+ risk one point lower, with a plan.
   HANDOUT: (ctx) => {
+    if (/^KIND: /m.test(ctx)) return mockMaterial(ctx);
     const name = ctx.match(/^RESIDENT: ([^ ,]+)/m)?.[1] ?? "you", focus = ctx.match(/^TODAY'S FOCUS: (.*)$/m)?.[1] ?? "today's goal", lang = ctx.match(/^ALSO IN: (.*)$/m)?.[1] ?? "";
     const help = (ctx.split(/^WHO CAN HELP.*$/m)[1] ?? "").split("\n").filter((l) => l.startsWith("- ")).map((l) => l.slice(2));
     const sections = [{ heading: "What we are working on", lines: [`[Mock] ${focus}.`] }, { heading: "Steps", lines: ["1. We look at it together today.", "2. You try the next step this week.", "3. We check how it went next time."] }, ...(help.length ? [{ heading: "Who can help", lines: help }] : []), { heading: "Bring next time", lines: ["Any letters about this."] }];

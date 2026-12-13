@@ -4,6 +4,7 @@ import { icon } from "/shell.js";
 import { drop } from "/roommatchview.js";
 import { readFile } from "/files.js";
 import { printDoc } from "/actions.js";
+import { openMaterial } from "/materialview.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const referWords = (s) => (s.refer ?? []).map((k) => REFER.find((r) => r[0] === k)?.[1]).filter(Boolean).join(", ");
@@ -131,6 +132,15 @@ export const checklistHtml = (g, { first, onCall }) => `<h2>Session guide: ${esc
   <h3>Who to use</h3><ul>${g.services.map((s) => `<li>${esc(s.name)}${s.phone ? `, ${esc(s.phone)}` : ""}${s.website ? `, ${esc(s.website)}` : ""}${referWords(s) ? `. How to refer: ${esc(referWords(s))}` : ""}${s.bring ? `. Bring: ${esc(s.bring)}` : ""}</li>`).join("") || "<li>No service in the directory yet.</li>"}</ul>
   <h3>Proof to save</h3><ul>${g.proof.map((x) => `<li>☐ ${esc(x)}</li>`).join("")}</ul>
   <h3>Safety</h3><ul>${SAFETY.map((x) => `<li>${esc(x)}</li>`).join("")}</ul><p>Emergency: 999. Manager or on-call: ${esc(onCall || "ask your manager")}.</p>`;
+
+// Get ready: one small line naming the session material made with the guide (material.js); each name opens a preview.
+export function materialLine(el, g, { first, toast }) {
+  const mats = g?.material ?? [], today = new Date().toISOString().slice(0, 10);
+  if (!mats.length) return;
+  el.insertAdjacentHTML("beforeend", `<div class="mt-ready">${icon("list", 16)} Material ready: ${mats.map((m) => `<button type="button" class="link-btn" data-mat="${esc(m.id)}" aria-label="Preview ${esc(m.name)}">${esc(m.name)}</button>`).join(", ")} <span class="muted">(tap to preview)</span></div>`);
+  el.querySelectorAll("[data-mat]").forEach((b) => (b.onclick = () => openMaterial(mats.find((m) => m.id === b.dataset.mat), { first, services: g.services ?? [], serviceHtml: (s) => serviceBody(s, today), toast, preview: true })
+    .addEventListener("close", () => b.focus())));
+}
 
 export async function guideCard(el, { api, r, first, draft, toast, open = [], onReady, auto = false }) {
   const id = r.id, today = new Date().toISOString().slice(0, 10);

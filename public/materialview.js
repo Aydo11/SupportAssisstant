@@ -1,0 +1,67 @@
+// One sheet of session material, full screen (material.js has the rules). Read it, show it in big text, fill it in together,
+// change the words, download the PDF or save it to the resident's Proofs. Works with no signal: the sheet is in Get ready's guide,
+// fills and edits go in the session draft, and Proofs uploads wait on the phone (the same queue as Photo proof).
+import { sheetHtml, sheetBlocks, applyEdit, keepFilled, sourceLabel } from "/material.js";
+import { downloadPdf, makePdf } from "/pdfwrite.js";
+import { icon } from "/shell.js";
+
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const day = () => new Date().toISOString().slice(0, 10);
+
+// opts: { first, services, serviceHtml, saved (the session draft, or none on Get ready), toProofs(file) → Promise<bool>,
+// onFilled(name), toast, preview (Get ready: read, show and download only) }
+export function openMaterial(m0, opts) {
+  const { first = "", services = [], saved = null, toast = () => {} } = opts;
+  let m = saved?.matEdit?.[m0.id] ?? m0, mode = "view", big = false;
+  const fill = { ...(saved?.matFill?.[m0.id] ?? {}) };
+  const dlg = Object.assign(document.createElement("dialog"), { className: "mt-dlg" });
+  dlg.setAttribute("aria-labelledby", "mt-title");
+  dlg.dataset.nokeep = "";
+  document.body.append(dlg);
+  dlg.addEventListener("close", () => dlg.remove());
+  const pdfName = (filled) => `${first ? `${first} - ` : ""}${m.name}${filled ? " filled in" : ""} - ${day()}`;
+  const pdfFile = (filled) => new File([makePdf(sheetBlocks(m, { fill, services, first }), `Pathway session material. ${sourceLabel(m)}.`)], `${pdfName(filled)}.pdf`, { type: "application/pdf" });
+  const btn = (id, label, cls = "ghost") => `<button type="button" class="btn ${cls}" id="${id}">${label}</button>`;
+  const bar = () => mode === "fill" ? btn("mt-fill-save", `${icon("check", 18)} Save filled copy`, "") + btn("mt-cancel", "Cancel")
+    : mode === "edit" ? btn("mt-edit-save", `${icon("check", 18)} Save changes`, "") + btn("mt-cancel", "Cancel")
+    : [btn("mt-big", big ? "Normal size" : `Show ${esc(first || "them")}`, big ? "ghost" : ""), ...(opts.preview ? [] : [btn("mt-fill", "Fill in together")]), btn("mt-pdf", "Download PDF"),
+      ...(opts.preview ? [] : [btn("mt-save", "Save to their file"), btn("mt-edit", "Edit")])].join("");
+  const draw = () => {
+    dlg.className = `mt-dlg${big ? " mt-big" : ""}${mode !== "view" ? ` mt-${mode}` : ""}`;
+    dlg.innerHTML = `<div class="mt-top"><div class="grow"><b>${esc(m.name)}</b>${mode === "fill" ? ` <span class="muted">· Fill in together</span>` : mode === "edit" ? ` <span class="muted">· Change the words</span>` : ""}</div>
+        <button type="button" class="icon-btn" id="mt-x" aria-label="Close">${icon("close")}</button></div>
+      <div class="mt-body">${mode === "fill" ? `<div class="muted mt-help">Type in the boxes together. What ${esc(first || "they")} types is kept exactly.</div>` : ""}
+        ${sheetHtml(m, { fill, mode, services, serviceHtml: opts.serviceHtml })}</div>
+      <div class="mt-bar" role="group" aria-label="Sheet actions">${bar()}</div>`;
+    const $ = (s) => dlg.querySelector(s), on = (s, f) => $(s)?.addEventListener("click", f);
+    on("#mt-x", () => dlg.close());
+    on("#mt-big", () => { big = !big; draw(); $("#mt-title").focus(); });
+    on("#mt-fill", () => { mode = "fill"; big = false; draw(); $("[data-fill]")?.focus(); });
+    on("#mt-edit", () => { mode = "edit"; big = false; draw(); $("[data-edit]")?.focus(); });
+    on("#mt-cancel", () => { mode = "view"; draw(); });
+    on("#mt-pdf", () => { downloadPdf(pdfName(false), sheetBlocks(m, { fill, services, first }), `Pathway session material. ${sourceLabel(m)}.`); toast("PDF downloaded"); });
+    on("#mt-save", async (e) => { e.currentTarget.disabled = true; if (await opts.toProofs?.(pdfFile(false))) toast("Saved to their Proofs"); draw(); });
+    on("#mt-edit-save", () => {
+      dlg.querySelectorAll("[data-edit]").forEach((x) => { m = applyEdit(m, x.dataset.edit, x.value); });
+      if (saved) { (saved.matEdit ??= {})[m0.id] = m; saved.store?.(); }
+      mode = "view"; draw(); toast("Changes kept for this session");
+    });
+    // Every key: kept in the draft as typed (no trimming), so a refresh or no signal loses nothing.
+    dlg.querySelectorAll("[data-fill]").forEach((x) => x.addEventListener(x.type === "checkbox" ? "change" : "input", () => {
+      fill[x.dataset.fill] = x.type === "checkbox" ? x.checked : x.value;
+      if (saved) { (saved.matFill ??= {})[m0.id] = { ...fill }; saved.store?.(); }
+    }));
+    on("#mt-fill-save", async (e) => {
+      e.currentTarget.disabled = true;
+      const file = pdfFile(true);
+      if (!(await opts.toProofs?.(file))) { e.currentTarget.disabled = false; return; }
+      if (saved) { keepFilled(saved, m, fill, file.name); saved.store?.(); }
+      opts.onFilled?.(file.name);
+      mode = "view"; draw(); toast("Filled copy saved to their Proofs. This step's proof is ticked.");
+    });
+  };
+  draw();
+  dlg.showModal();
+  dlg.querySelector("#mt-title")?.focus();
+  return dlg;
+}

@@ -53,7 +53,7 @@ import { clockChip } from "/signclock.js";
 import { guidedPage } from "/guided.js";
 import { formLabel, codeFor, typeName, typeOf, useFormSets, formSets, READ_TYPES } from "/formtypes.js";
 import { formCodesCard } from "/formsettings.js";
-import { servicesCard, guideCard } from "/guideview.js";
+import { servicesCard, guideCard, materialLine } from "/guideview.js";
 import { livePage } from "/liveview.js";
 import { canGoLive } from "/live.js";
 import { mergeDraft, ago, lateText, hasTyping } from "/drafts.js";
@@ -1006,7 +1006,7 @@ async function prep(id, choice) {
   // Session guide: step by step for today's focus. The assistant can say the next step from it.
   // What to know and today's steps, short, on the screen; the whole guide is under More.
   const know = (g) => { const k = app.querySelector("#gr-know"); if (!k || !g) return; k.hidden = false;
-    k.innerHTML = `${g.know?.length ? `<div class="label">What to know about ${esc(first(r))}</div><ul class="brief gd-know">${g.know.slice(0, 4).map((x) => `<li>${esc(x.text)}</li>`).join("")}</ul>` : ""}<div class="label">Today's steps</div><ol class="brief">${g.steps.map((x) => `<li>${esc(x.title)}</li>`).join("")}</ol><div class="muted">You go through them one at a time on the session screen.</div>`; };
+    k.innerHTML = `${g.know?.length ? `<div class="label">What to know about ${esc(first(r))}</div><ul class="brief gd-know">${g.know.slice(0, 4).map((x) => `<li>${esc(x.text)}</li>`).join("")}</ul>` : ""}<div class="label">Today's steps</div><ol class="brief">${g.steps.map((x) => `<li>${esc(x.title)}</li>`).join("")}</ol><div class="muted">You go through them one at a time on the session screen.</div>`; materialLine(k, g, { first: first(r), toast }); };
   know(r.prep.guide);
   guideCard(app.querySelector("#gd"), { api, r, first: first(r), draft: kept, toast, open: openItems(r), onReady: know, auto: true }).then((gd) => (app.pageState = () => ({ guide: gd.state() })));
   // Ask card: a tick and "2 of 4 answered" as answers go in; boxes grow with the answer.

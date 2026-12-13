@@ -8,13 +8,14 @@ import { icon } from "/shell.js";
 import { serviceBody } from "/guideview.js";
 import { clockChip } from "/signclock.js";
 import { areaOf, svg as areaIcon } from "/journey.js";
+import { openMaterial } from "/materialview.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition; // the same browser speech recognition as the assistant and the ✨ AI box
 const MIC = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>`;
 const hm = (iso) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 const tel = (p) => `tel:${String(p).replace(/[^\d+]/g, "")}`;
-const CAP = { quote: "“”", photo: "Photo", note: "Note", worry: "Worried" };
+const CAP = { quote: "“”", photo: "Proof", note: "Note", worry: "Worried" };
 const SVG = (d, size = 22) => `<svg class="ico" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const SPARK = SVG('<path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>', 20);
 const OUT_ICON = { done: icon("check", 22), not: SVG('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'), no: icon("close", 22) };
@@ -28,6 +29,7 @@ export function livePage(app, ctx) {
   const { r, saved, first, me, questions, api, toast } = ctx;
   // Every guide step, every Get ready question and the safeguarding check, one per screen (liveTasks in live.js).
   const steps = liveSteps(r.prep), g = r.prep.guide, tasks = liveTasks(steps, questions);
+  const mats = g?.material ?? []; // session material made on Get ready (material.js), kept with the guide for no signal
   const L = (saved.live ??= { at: 0, out: {}, caps: [] });
   L.start = r.session.startedAt; // the server's stamp from /api/start
   L.out ??= {}; L.caps ??= []; L.more ??= {}; // out: the guide steps' outcomes by step number; more: the questions' and the safeguarding check's
@@ -38,6 +40,7 @@ export function livePage(app, ctx) {
   app.innerHTML = `<div class="live" id="live">
     <header class="lv-top"><a class="icon-btn" href="#/prep/${esc(r.id)}" aria-label="Back to Get ready">${icon("back")}</a>
       <div class="grow lv-who"><div class="lv-name"><b>${esc(first)}</b> <span class="muted">· ${esc(r.prep.mainFocus)}</span></div><div class="muted lv-clock" id="lv-clock"></div><div class="draft-status muted" id="draft-status" role="status"></div></div>
+      ${mats.length ? `<button type="button" class="lv-mats" id="lv-mats" aria-haspopup="dialog" aria-label="Materials (${mats.length})">${icon("list", 18)}<span><span class="lv-mats-w">Materials </span>(${mats.length})</span></button>` : ""}
       <button type="button" class="lv-ai asst-btn" aria-label="Ask AI about this step">${SPARK}<span>Ask AI</span></button>
       <a class="lv-skip" href="#/session/${esc(r.id)}">Skip to write-up</a></header>
     <div class="lv-signbar"><div id="lv-sign-clock"></div></div>
@@ -104,6 +107,8 @@ export function livePage(app, ctx) {
     return `${head(t, areaIcon(area.icon, 26), esc(x.title))}${resPill(t, o)}
         ${key ? `<div class="lv-key"><div class="lv-lbl">What to say</div><p class="lv-say">${esc(key)}</p>${extra ? `<p class="lv-do">${esc(extra)}</p>` : ""}</div>` : ""}
         ${x.show || x.showOther ? `<button type="button" class="btn ghost lv-show-btn" id="lv-show-btn">${EYE} Show ${esc(first)}</button>` : ""}
+        ${mats.filter((m) => m.step === t.i).map((m) => `<button type="button" class="btn lv-mat-btn" data-mat="${esc(m.id)}">${icon("list", 20)} <span>Material: ${esc(m.name)}</span></button>`).join("")}
+        ${L.proof?.[t.i] ? `<div class="lv-res done">${small("done")} Proof saved: ${esc(L.proof[t.i])}</div>` : ""}
         ${fold("Do together", bullets(x.together?.length ? x.together : []), true)}
         ${fold("What to expect", x.expect ? `<p>${esc(x.expect)}</p>` : "")}
         ${fold(`If ${esc(first)} says no or isn't ready`, x.ifNo ? `<p>${esc(x.ifNo)}</p>` : "")}
@@ -143,6 +148,7 @@ export function livePage(app, ctx) {
     $("#lv-sg-raise")?.addEventListener("click", () => SHEETS.worry());
     wireMics(body);
     const sb = $("#lv-show-btn"); if (sb) sb.onclick = () => showThem(steps[t.i]);
+    body.querySelectorAll("[data-mat]").forEach((b) => (b.onclick = () => openMat(b.dataset.mat)));
   };
   // Show them: the step in big, plain words (and in their language, if the guide has it) to turn the phone round.
   const showDlg = $("#lv-show");
@@ -152,9 +158,29 @@ export function livePage(app, ctx) {
     showDlg.querySelector("[data-x]").onclick = () => showDlg.close();
     showDlg.showModal(); showDlg.querySelector("[data-x]").focus();
   };
+  // Session material: the sheet full screen (materialview.js). Saving to Proofs uses the same path as Photo proof, so with
+  // no signal it waits on the phone. A filled-in copy also ticks this step's proof.
+  const toProofs = async (file) => {
+    const before = (saved.proofFiles?.length ?? 0) + (saved.proofQueued?.length ?? 0);
+    await ctx.photo([file]);
+    const added = [...(saved.proofFiles ?? []), ...(saved.proofQueued ?? [])].slice(before);
+    added.forEach((p) => capture("photo", p.name, { file: p.file ?? "", queued: !p.file }));
+    if (added.some((p) => !p.file)) toast("No signal: kept on this phone. It goes to their Proofs when you have signal.");
+    return added.length > 0;
+  };
+  const openMat = (id) => { const m = mats.find((x) => x.id === id); if (!m) return;
+    openMaterial(m, { first, services: g?.services ?? [], serviceHtml: (s) => serviceBody(s, today()), saved, toast, toProofs,
+      onFilled: () => { if (!root.classList.contains("lv-done-view")) drawTask(false); } }).addEventListener("close", () => body.querySelector(`[data-mat="${CSS.escape(id)}"]`)?.focus()); };
+  $("#lv-mats")?.addEventListener("click", () => {
+    listDlg.innerHTML = `<div class="stack lv-sheet-in"><div class="row between"><h2 id="lv-th">Materials (${mats.length})</h2><button type="button" class="icon-btn" data-x aria-label="Close">${icon("close")}</button></div>
+      <div class="muted">Sheets to use with ${esc(first)} today. Tap one to open it.</div>
+      <ul class="lv-list lv-tasklist">${mats.map((m) => `<li class="${L.proof?.[m.step] ? "done" : "none"}"><button type="button" data-open-mat="${esc(m.id)}"><span class="lv-tick">${L.proof?.[m.step] ? small("done") : icon("list", 18)}</span><span><b>${esc(m.name)}</b><span class="muted lv-st">For: ${esc(steps[m.step]?.title ?? "today")}${L.proof?.[m.step] ? " · filled-in copy saved" : ""}</span></span></button></li>`).join("")}</ul></div>`;
+    listDlg.showModal(); listDlg.querySelector("[data-open-mat]")?.focus();
+  });
   // The checklist: every task and how it stands; tap one to go to it.
   const listDlg = $("#lv-tasks");
-  listDlg.addEventListener("click", (e) => { if (e.target.closest("[data-x]") || e.target === listDlg) listDlg.close(); const b = e.target.closest("[data-go]"); if (b) { listDlg.close(); jump(+b.dataset.go); } });
+  listDlg.addEventListener("click", (e) => { if (e.target.closest("[data-x]") || e.target === listDlg) listDlg.close(); const b = e.target.closest("[data-go]"); if (b) { listDlg.close(); jump(+b.dataset.go); }
+    const mb = e.target.closest("[data-open-mat]"); if (mb) { listDlg.close(); openMat(mb.dataset.openMat); } });
   const taskRows = (list, tap = true) => `<ul class="lv-list lv-tasklist">${list.map((t) => { const o = out(t), k = tasks.indexOf(t);
     return `<li class="${o?.s ?? "none"}${tap && k === L.at ? " here" : ""}"><${tap ? `button type="button" data-go="${k}"` : "div"}><span class="lv-tick">${o ? small(o.s) : ""}</span><span><b>${esc(t.title)}</b>${t.required ? ' <span class="pill soft">needed</span>' : ""}<span class="muted lv-st">${o ? (o.answered ? "Answered" : `${label(t, o.s)}${o.why ? `: ${esc(o.why)}` : ""}`) : "Not done yet"}</span></span></${tap ? "button" : "div"}></li>`; }).join("")}</ul>`;
   const showTasks = () => {
