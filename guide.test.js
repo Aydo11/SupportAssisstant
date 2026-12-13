@@ -133,7 +133,9 @@ test("same topic, different people: steps follow each person's file, and each sa
   assert.equal(titles(gc)[0], "Start gently");
   // What to know: only the file's own words, with where each came from.
   assert.ok(gb.know.some((k) => k.text === "No photo ID." && k.source === "SD-1 needs"));
-  assert.ok(ga.know.every((k) => [referred.documents.needs, referred.documents.risk, ...referred.notes.map((n) => `${n.title}: ${n.outcomeStatus}. ${n.text}`), "Drugs and alcohol scored 7/10 on the risk assessment."].some((src) => src.includes(k.text.split(". ")[0].replace(/\.$/, "")))));
+  // Session lines: the note's own title and status, plus only the resident's exact words or one sentence from the note.
+  for (const k of ga.know.filter((k) => k.source.startsWith("Session"))) assert.ok(referred.notes.some((n) => k.text.startsWith(n.title.slice(0, 40))), k.text);
+  assert.ok(ga.know.filter((k) => !k.source.startsWith("Session")).every((k) => [referred.documents.needs, referred.documents.risk, ...referred.notes.map((n) => `${n.title}: ${n.outcomeStatus}. ${n.text}`), "Drugs and alcohol scored 7/10 on the risk assessment."].some((src) => src.includes(k.text.split(". ")[0].replace(/\.$/, "")))));
 });
 
 test("the AI's 'why' is only shown when it points to a fact from the file", () => {
@@ -240,4 +242,16 @@ test("server: choosing a different focus makes the guide again for that focus", 
   assert.notEqual(after.at, before.at);
   assert.notDeepEqual(after.steps.map((x) => x.done), before.steps.map((x) => x.done));
   assert.ok(after.services.every((s) => s.topics.includes("benefits")));
+});
+
+test("What to know lines are short and whole: never cut mid-word, the resident's words kept exactly", async () => {
+  const { clip, personFacts } = await import("./public/guide.js");
+  const long = "Rent paid on the set day for week 12; volunteering application form done: Outcome achieved. Presented as: Settled. Proof: Screenshot of the rent payment and the form";
+  assert.match(clip(long, 120), /[.…]$/);
+  assert.ok(!clip(long, 120).includes("Proof"));
+  assert.equal(clip("short line", 120), "short line");
+  const { facts } = personFacts({ name: "Robin P", notes: [{ date: "2026-12-09", title: "Rent paid for week 12", outcomeStatus: "Outcome achieved", text: 'Presented as: Settled. Robin said: "I checked the app myself this time" Proof: Screenshot.' }] }, { topic: "money" });
+  const s = facts.find((f) => f.source.startsWith("Session"));
+  assert.equal(s.text, 'Rent paid for week 12 (outcome achieved). They said "I checked the app myself this time".');
+  assert.ok(facts.every((f) => f.text.length <= 220 && !/\w$/.test(f.text) || f.text.length < 220));
 });

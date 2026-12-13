@@ -78,6 +78,8 @@ export const LOCAL_IDEAS = ["The local drug and alcohol service (for example CGL
 
 const fail = (m) => { throw Object.assign(new Error(m), { status: 400 }); };
 const txt = (v, n = 300) => String(v ?? "").replace(/[\u0000-\u001F\u007F]+/g, " ").trim().slice(0, n);
+// Short and whole: cut at the last full sentence that fits, else the last whole word, with "…". Never mid-word.
+export const clip = (v, n) => { const s = txt(v, 100000); if (s.length <= n) return s; const cut = s.slice(0, n), end = cut.search(/[.!?]["”']?\s[^.!?]*$/); return end > n / 3 ? cut.slice(0, end + 1).trim() : `${cut.replace(/\s+\S*$/, "")}…`; };
 const PHONE_OK = /^[0-9 +()-]{3,20}$/;
 // One service as saved: checked and cut to size. Throws plain words when something is wrong.
 export function cleanService(b = {}, { id, by = "", today = "" } = {}) {
@@ -135,7 +137,7 @@ export const FLAG_RULES = {
 // goalFrom: where the goal came from when it is not this week's plan (e.g. "Today's planned outcome").
 export function personFacts(r = {}, { topic = "", risk = null, goal = "", week = null, open = [], goalFrom = "Support plan" } = {}) {
   const t = TOPICS.find((x) => x.id === topic), about = (s) => !!t && t.words.test(s), facts = [];
-  const add = (source, text) => { const v = txt(text, 220); if (v && !facts.some((f) => f.text === v)) facts.push({ id: `F${facts.length + 1}`, source, text: v }); };
+  const add = (source, text) => { const v = clip(text, 220); if (v && !facts.some((f) => f.text === v)) facts.push({ id: `F${facts.length + 1}`, source, text: v }); };
   const docs = r.documents ?? {}, needsCode = codeOf(docs.needs, "Needs assessment"), riskCode = codeOf(docs.risk, "Risk assessment");
   if (risk) add(`${riskCode} ${risk.name} ${risk.score}/10`, `${risk.name} scored ${risk.score}/10 on the risk assessment.`);
   sentences(docs.risk).filter((s) => about(s) && !/^[\w ]+:\s*\d+(\/10)?\.?$/.test(s)).slice(0, 2).forEach((s) => add(`${riskCode} risk`, s)); // "Drugs and alcohol: 7." is the score again
@@ -144,8 +146,9 @@ export function personFacts(r = {}, { topic = "", risk = null, goal = "", week =
   if (goal) add(week?.n ? `Plan week ${week.n}` : goalFrom, goal);
   const onTopic = (r.notes ?? []).filter((n) => about(`${n.goal ?? ""} ${n.title ?? ""} ${n.text ?? ""}`)).slice(-3);
   for (const n of onTopic) {
-    const keep = sentences(n.text).filter((s) => FLAG_RULES.referred.test(s) || FLAG_RULES.refused.test(s) || /next step|said|agreed|rang|booked|sent/i.test(s)).slice(0, 2);
-    add(`Session ${day(n.date)}`, [n.title, n.outcomeStatus].filter(Boolean).join(": ") + (keep.length ? `. ${keep.join(" ")}` : ""));
+    const keep = sentences(n.text).filter((s) => !/^(presented as|outcome|proof|what changed)\b/i.test(s) && (FLAG_RULES.referred.test(s) || FLAG_RULES.refused.test(s) || /next step|said|agreed|rang|booked|sent/i.test(s))).slice(0, 1);
+    const said = String(n.text ?? "").match(/[“"][^”"]{3,140}[”"]/)?.[0]; // their own words, exact
+    add(`Session ${day(n.date)}`, `${String(n.title ?? "").length === 70 ? clip(`${n.title} x`, 70) : clip(n.title, 90)}${n.outcomeStatus ? ` (${n.outcomeStatus.toLowerCase()})` : ""}.${said ? ` They said ${said}.` : keep.length ? ` ${clip(keep[0], 110)}` : ""}`);
   }
   open.slice(0, 3).forEach((o) => add("Open next step", `${o.text}${o.status ? ` (${o.status})` : " (not checked yet)"}`));
   sentences(r.preferences).filter((s) => ACCESS.test(s) || /prefer|likes/i.test(s)).slice(0, 2).forEach((s) => add("Preferences", s));

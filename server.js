@@ -30,7 +30,7 @@ import { deflateSync, crc32 } from "node:zlib";
 import { aiRoutes, NO_RESIDENT } from "./airoutes.js";
 import { checkSort } from "./sort.js";
 import { readFile as readSheet, autoMatch, takeSuggestions, columnsForAi, examples, checkRows, FIELDS, KINDS, norm, toDate } from "./sheetimport.js";
-import { SEED as SERVICE_SEED, cleanService, pickServices, topicOf, makeGuide, personFacts, AREAS as SERVICE_AREAS } from "./public/guide.js";
+import { SEED as SERVICE_SEED, cleanService, pickServices, topicOf, makeGuide, personFacts, clip, AREAS as SERVICE_AREAS } from "./public/guide.js";
 import { seedStaff, staffOp, assignOp, teamUnder, keyWorkerOf, disableOp } from "./public/staff.js";
 import { TYPE_NAMES, typeInfo, SESSION_MODES, ENTRY_MODES, MISSED_MODES, DURATIONS, RMS_PROMPTS, modeOf, rmsDuration } from "./public/rmstypes.js";
 import { routeProblem, seer, shapeFor, NOT_YOURS, actionProblem, logOpen, orgOf, canPickUp, ROUTE_ROLES } from "./access.js";
@@ -1239,7 +1239,7 @@ BARRIERS: ${line(b.barriers) || "[NOT GIVEN]"}` : "";
     for (const p of s.proofs ?? []) if (!p.noteId && files.includes(p.file)) p.noteId = noteId; // link proof taken during the session
     s.notes.push({
       date: sess.date, created: today, createdAt: new Date().toISOString(), ...signed(b.signedBy, sess), ...(sess.offlineAt && { recordedOffline: true, recordedOn: sess.offlineAt.slice(0, 10), offlineAt: sess.offlineAt }), worker: b.signedBy, contact: sessionMode(i.how), supportType: sessionType(i.supportType), proof: i.proof || "", text, rag: s.draft.audit.rag, score: s.draft.audit.total, aiAssisted: true,
-      title: str(i.title) || str(i.outcome).slice(0, 70), start: str(i.start), end: str(i.end), location: str(i.location), interpreter: str(i.interpreter), goal: str(i.goal),
+      title: str(i.title) || clip(str(i.outcome), 70), start: str(i.start), end: str(i.end), location: str(i.location), interpreter: str(i.interpreter), goal: str(i.goal),
       outcomeStatus: i.outcomeStatus === "In progress" ? "In progress" : "Outcome achieved", outcomeText: str(i.outcome),
       summary: str(i.summary), presented: (Array.isArray(i.presented) ? i.presented : []).map(str).filter(Boolean), safeguarding: str(i.safeguarding), safeguardingNote: str(i.safeguardingNote), // for the next visit's handover
       // Kept on their own too, so the note page can show each part (they are also in the signed text and Full Details).
