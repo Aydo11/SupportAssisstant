@@ -117,41 +117,106 @@ export function cleanText(t, allowed = [], n = 300) {
     .replace(/\(\s*\)|\s{2,}/g, " ").replace(/\s+([.,;:])/g, "$1").trim();
   return { text: out, dropped };
 }
+// ---------- This person's facts ----------
+// Short facts copied from the file (never reworded), each with where it came from, so every step can say why it is there.
+const sentences = (t) => String(t ?? "").split(/(?<=[.!?])\s+|\s*\n\s*/).map((s) => s.trim()).filter(Boolean);
+const codeOf = (t, fallback) => String(t ?? "").match(/^([A-Z]{1,4}-\d+[A-Z]?)\b/)?.[1] ?? fallback;
+const day = (iso) => (/^\d{4}-\d{2}-\d{2}/.test(iso ?? "") ? new Date(`${iso.slice(0, 10)}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }) : "");
+const ACCESS = /interpreter|first language|speaks |english|translat|no (photo )?id\b|no passport|lost (their|his|her) id|without id|no phone|no credit|no mobile|read(s|ing)?\b|writ(e|ing)\b|literacy|hearing|deaf|sight|wheelchair|mobility|learning (disab|diffic)/i;
+export const FLAG_RULES = {
+  referred: /\breferr(al|ed)\b|appointment|waiting list|assessment (is )?booked|on (the|their) books|already (with|seeing|under)/i,
+  refused: /refus|didn.?t want|did not want|not ready|declined|said no|wasn.?t ready/i,
+  noId: /no (photo )?id\b|no passport|lost (their|his|her) id|without id|no identification/i,
+  noPhone: /no phone|no credit|no mobile|phone (is )?(often )?(broken|lost|off)/i,
+  literacy: /can.?t read|cannot read|read(s|ing)? (english )?(a little|with help|poorly)|literacy|hard to read|struggles? (to|with) read/i,
+  interpreter: /interpreter/i,
+};
+// r: the resident ({ name, documents, preferences, notes, risks }). ctx: { topic, risk, goal, week, open: [{ text, status }] }.
+// goalFrom: where the goal came from when it is not this week's plan (e.g. "Today's planned outcome").
+export function personFacts(r = {}, { topic = "", risk = null, goal = "", week = null, open = [], goalFrom = "Support plan" } = {}) {
+  const t = TOPICS.find((x) => x.id === topic), about = (s) => !!t && t.words.test(s), facts = [];
+  const add = (source, text) => { const v = txt(text, 220); if (v && !facts.some((f) => f.text === v)) facts.push({ id: `F${facts.length + 1}`, source, text: v }); };
+  const docs = r.documents ?? {}, needsCode = codeOf(docs.needs, "Needs assessment"), riskCode = codeOf(docs.risk, "Risk assessment");
+  if (risk) add(`${riskCode} ${risk.name} ${risk.score}/10`, `${risk.name} scored ${risk.score}/10 on the risk assessment.`);
+  sentences(docs.risk).filter((s) => about(s) && !/^[\w ]+:\s*\d+(\/10)?\.?$/.test(s)).slice(0, 2).forEach((s) => add(`${riskCode} risk`, s)); // "Drugs and alcohol: 7." is the score again
+  sentences(docs.needs).filter((s) => about(s) || ACCESS.test(s)).slice(0, 4).forEach((s) => add(`${needsCode} needs`, s));
+  sentences(docs.plan).filter(about).slice(0, 2).forEach((s) => add("Support plan", s));
+  if (goal) add(week?.n ? `Plan week ${week.n}` : goalFrom, goal);
+  const onTopic = (r.notes ?? []).filter((n) => about(`${n.goal ?? ""} ${n.title ?? ""} ${n.text ?? ""}`)).slice(-3);
+  for (const n of onTopic) {
+    const keep = sentences(n.text).filter((s) => FLAG_RULES.referred.test(s) || FLAG_RULES.refused.test(s) || /next step|said|agreed|rang|booked|sent/i.test(s)).slice(0, 2);
+    add(`Session ${day(n.date)}`, [n.title, n.outcomeStatus].filter(Boolean).join(": ") + (keep.length ? `. ${keep.join(" ")}` : ""));
+  }
+  open.slice(0, 3).forEach((o) => add("Open next step", `${o.text}${o.status ? ` (${o.status})` : " (not checked yet)"}`));
+  sentences(r.preferences).filter((s) => ACCESS.test(s) || /prefer|likes/i.test(s)).slice(0, 2).forEach((s) => add("Preferences", s));
+  (r.notes ?? []).slice(-5).flatMap((n) => sentences(n.text).filter((s) => FLAG_RULES.noId.test(s) || FLAG_RULES.noPhone.test(s) || FLAG_RULES.interpreter.test(s)).map((s) => [n, s])).slice(0, 2).forEach(([n, s]) => add(`Session ${day(n.date)}`, s));
+  // What the steps react to. Referral and refusal only count from this topic's sessions and open steps; the rest from anywhere.
+  const find = (re, pool) => pool.find((f) => re.test(f.text))?.id ?? "";
+  const topicFacts = facts.filter((f) => f.source.startsWith("Session") && onTopic.some((n) => f.source === `Session ${day(n.date)}`) || f.source === "Open next step");
+  const lastTopic = facts.filter((f) => onTopic.length && f.source === `Session ${day(onTopic.at(-1).date)}`);
+  const language = facts.map((f) => f.text.match(/[Ff]irst language (?:is )?([A-Z][a-z]+)|[Ss]peaks ([A-Z][a-z]+)|([A-Z][a-z]+) (?:is (?:their|his|her) first language|interpreter)/)).find(Boolean);
+  const flags = {
+    referred: find(FLAG_RULES.referred, topicFacts), refused: find(FLAG_RULES.refused, lastTopic),
+    noId: find(FLAG_RULES.noId, facts), noPhone: find(FLAG_RULES.noPhone, facts), literacy: find(FLAG_RULES.literacy, facts), interpreter: find(FLAG_RULES.interpreter, facts),
+  };
+  const lang = language ? (language[1] || language[2] || language[3]) : "";
+  return { first: String(r.name ?? "").split(" ")[0] || "the resident", facts: facts.slice(0, 14), flags, language: /^english$/i.test(lang) ? "" : lang };
+}
+const labels = (ids, person) => [...new Set((ids ?? []).map((id) => person?.facts.find((f) => f.id === id)?.source).filter(Boolean))];
+
 // The AI's guide, checked: services only by directory id (from the ones it was given), no phone or link that is not theirs,
-// 3 to 6 steps. Anything missing comes from the standard template. Safety is never the AI's: the page always adds it from code.
-export function checkGuide(ai, { services = [], fallback }) {
+// 3 to 6 steps, and each step's "why" only from fact ids it was given. Anything missing comes from the standard guide.
+// Safety and "What to know" are never the AI's: the page adds them from code.
+export function checkGuide(ai, { services = [], fallback, person = null }) {
   let dropped = 0;
   const pick = (ai?.services ?? []).map((x) => ({ s: services.find((s) => s.id === x?.id), why: x?.why })).filter((x) => x.s).filter((x, i, all) => all.findIndex((y) => y.s.id === x.s.id) === i).slice(0, 3);
   const ids = pick.map((x) => x.s.id), allowed = pick.map((x) => x.s);
   const clean = (t, n) => { const c = cleanText(t, allowed, n); dropped += c.dropped; return c.text; };
   const list = (a, n = 6) => (Array.isArray(a) ? a : []).map((x) => clean(x, 200)).filter(Boolean).slice(0, n);
-  const steps = (Array.isArray(ai?.steps) ? ai.steps : []).map((x) => ({ title: clean(x?.title, 100), say: clean(x?.say, 300), do: clean(x?.do, 300), ifNo: clean(x?.ifNo, 300), done: clean(x?.done, 200), serviceId: ids.includes(x?.serviceId) ? x.serviceId : "" }))
-    .filter((x) => x.title && (x.say || x.do)).slice(0, 6);
+  const steps = (Array.isArray(ai?.steps) ? ai.steps : []).map((x) => {
+    const from = labels((Array.isArray(x?.facts) ? x.facts : []).filter((id) => person?.facts.some((f) => f.id === id)), person);
+    // A reason with no fact from the file behind it could be made up, so it is not shown.
+    return { title: clean(x?.title, 100), say: clean(x?.say, 300), do: clean(x?.do, 300), ifNo: clean(x?.ifNo, 300), done: clean(x?.done, 200), serviceId: ids.includes(x?.serviceId) ? x.serviceId : "",
+      why: from.length ? clean(x?.why, 160) : "A usual step for this topic.", from };
+  }).filter((x) => x.title && (x.say || x.do)).slice(0, 6);
   const ok = steps.length >= 3, or = (k) => { const l = list(ai?.[k]); return l.length ? l : fallback[k]; };
-  const out = { source: ok ? "ai" : "template", before: or("before"), bring: or("bring"), steps: ok ? steps.map((x) => ({ ...x, done: x.done || x.title })) : fallback.steps,
+  const out = { ...fallback, source: ok ? "ai" : "template", before: or("before"), bring: or("bring"), steps: ok ? steps.map((x) => ({ ...x, done: x.done || x.title })) : fallback.steps,
     questions: or("questions"), capture: clean(ai?.capture, 200) || fallback.capture, expect: or("expect"), problems: or("problems"), proof: or("proof"),
     services: pick.length ? pick.map((x) => ({ id: x.s.id, why: clean(x.why, 160) })) : fallback.services };
   return { ...out, dropped };
 }
 
-// The standard guide, from code only. input: { topic, focus, score, goal, week, last: { text, status } }, services: the picked ones.
-export function fallbackGuide(input = {}, services = []) {
+// The standard guide, from code only, shaped by this person's facts where the file has them.
+// input: { topic, focus, score, goal, week, last: { text, status } }, services: the picked ones, person: personFacts().
+export function fallbackGuide(input = {}, services = [], person = null) {
   const t = TOPICS.find((x) => x.id === input.topic), focus = txt(input.focus, 100) || t?.label || "today's focus", about = (t?.label ?? focus).toLowerCase(), svc = services[0];
+  const p = person ?? { first: "they", facts: [], flags: {}, language: "" }, fl = p.flags, name = person ? p.first : "they";
+  const fid = (re) => p.facts.find((f) => re.test(f.source))?.id;
+  const riskId = fid(/\/10$/), goalId = fid(/^Plan week|^Support plan/), openId = fid(/^Open next step/);
   const last = input.last?.text ? txt(input.last.text, 160).replace(/[.!\s]+$/, "") : "";
-  const steps = [
-    last ? { title: "Check last time's step", say: `Ask: "Last time we agreed: ${last}. How did it go?"`, do: input.last.status === "done" ? "Say well done. Ask what helped." : "If it didn't happen, ask what got in the way. No blame.", ifNo: "That's OK. Agree if it still matters, and when to try again.", done: `Checked last time's step: ${last}.`, serviceId: "" }
-      : { title: "Start with how they are", say: `Ask: "How are things with ${about} this week?"`, do: "Listen. Write down anything they say in their own words.", ifNo: "That's OK. Ask what would make today useful for them.", done: `Talked about how things are with ${about}.`, serviceId: "" },
-    { title: "Ask what they want", say: `Ask: "${t?.ask[1] ?? "What would you like to be different?"}"`, do: "Write their answer in their own words, in quotes.", ifNo: "If they are not ready, say that's fine and you can come back to it next time.", done: `Asked what they want to change about ${about}.`, serviceId: "" },
-    { title: "Look at who can help", say: svc ? `Say: "${svc.name} can help with this. Shall we look at it together?"` : "Say: \"Let's look at who could help with this.\"", do: svc ? `Show them the details under Who to use. Explain how to refer${svc.refer?.length ? ` (${svc.refer.map((k) => REFER.find((r) => r[0] === k)?.[1].toLowerCase()).filter(Boolean).join(" or ")})` : ""}.` : "Ask your manager which service to use. No service is in Settings → Services for this yet.", ifNo: "Leave the details with them, in case they change their mind.", done: svc ? `Looked at ${svc.name} together.` : "Talked about who could help.", serviceId: svc?.id ?? "" },
-    { title: "Do one thing together", say: `Ask: "Shall we do it now, while I'm here?"`, do: `Do together: ${t?.act ?? "one small step they choose"}. Let them do as much as they can.`, ifNo: "Agree a day to do it, and write it as a next step.", done: `Did one step together on ${about}.`, serviceId: svc?.id ?? "" },
-    { title: "Agree the next step", say: "Ask: \"What will you do next, and by when?\"", do: "Write the next step: what, who and by when. Save any proof.", ifNo: "Agree to talk about it again next session.", done: "Agreed the next step: what, who and by when.", serviceId: "" },
-  ];
+  const step = (title, say, d, ifNo, done, facts = [], serviceId = "") => ({ title, say, do: d, ifNo, done, serviceId, facts: facts.filter(Boolean) });
+  const steps = [];
+  if (fl.refused) steps.push(step("Start gently", `Say: "Last time it wasn't the right time, and that's OK. How are things with ${about} now?"`, "Listen. Don't push. Let them lead.", "Leave it for today. Ask if you can bring it up next time.", `Checked in gently about ${about}.`, [fl.refused]));
+  else if (last) steps.push(step("Check last time's step", `Ask: "Last time we agreed: ${last}. How did it go?"`, input.last.status === "done" ? "Say well done. Ask what helped." : "If it didn't happen, ask what got in the way. No blame.", "That's OK. Agree if it still matters, and when to try again.", `Checked last time's step: ${last}.`, [openId]));
+  else steps.push(step("Start with how they are", `Ask: "How are things with ${about} this week?"`, "Listen. Write down anything they say in their own words.", "That's OK. Ask what would make today useful for them.", `Talked about how things are with ${about}.`, [riskId]));
+  if (fl.noId && input.topic !== "id") steps.push(step("Sort out ID first", `Say: "Lots of services ask for ID. Shall we start getting yours?"`, "Do together: find out which ID they can get first and fill in the form. Many services still help without ID, so ask them too.", "Ask the service what they accept instead of ID.", "Started on getting ID.", [fl.noId]));
+  steps.push(step("Ask what they want", `Ask: "${t?.ask[1] ?? "What would you like to be different?"}"`, "Write their answer in their own words, in quotes.", "If they are not ready, say that's fine and you can come back to it next time.", `Asked what they want to change about ${about}.`, [goalId ?? riskId]));
+  const how = svc?.refer?.length ? ` (${svc.refer.map((k) => REFER.find((r) => r[0] === k)?.[1].toLowerCase()).filter(Boolean).join(" or ")})` : "";
+  if (fl.referred) steps.push(step("Chase the referral", `Ask: "Have you heard back about the referral or appointment?"`, `Do together: ring ${svc ? svc.name : "the service"} to ask for the appointment date. Write down any reference number. Don't start a new referral.`, "Offer to ring for them, with their OK.", "Chased the referral together.", [fl.referred], svc?.id ?? ""));
+  else {
+    steps.push(step("Look at who can help", svc ? `Say: "${svc.name} can help with this. Shall we look at it together?"` : "Say: \"Let's look at who could help with this.\"", svc ? `Show them the details under Who to use. Explain how to refer${how}.` : "Ask your manager which service to use. No service is in Settings → Services for this yet.", "Leave the details with them, in case they change their mind.", svc ? `Looked at ${svc.name} together.` : "Talked about who could help.", [], svc?.id ?? ""));
+    steps.push(step("Do one thing together", `Ask: "Shall we do it now, while I'm here?"`, `Do together: ${t?.act ?? "one small step they choose"}. Let them do as much as they can.${fl.literacy ? " Read things out with them; don't leave them to fill in forms alone." : ""}`, "Agree a day to do it, and write it as a next step.", `Did one step together on ${about}.`, [fl.literacy], svc?.id ?? ""));
+  }
+  steps.push(step("Agree the next step", "Ask: \"What will you do next, and by when?\"", "Write the next step: what, who and by when. Save any proof.", "Agree to talk about it again next session.", "Agreed the next step: what, who and by when."));
+  const done = steps.slice(0, 6).map((s) => ({ ...s, why: s.facts.length ? "From the file:" : "A usual step for this topic.", from: labels(s.facts, p) }));
   return {
-    source: "template",
-    before: [`Read last week's note and the ${about} part of the risk assessment${input.score ? ` (scored ${input.score}/10)` : ""}.`, ...(input.goal ? [`Check the plan goal: ${txt(input.goal, 160)}`] : []), "Check the service details below are still right."],
-    bring: [...(t?.bring ?? ["Any letters about this"]), "Your work phone, charged, with credit"],
-    steps, questions: t?.ask ?? ["How are things this week?", "What would you like to work on?"],
-    capture: `What they want to change about ${about}, in their own words.`,
+    source: "template", first: p.first, language: p.language,
+    know: p.facts.slice(0, 8).map((f) => ({ source: f.source, text: f.text })),
+    before: [`Read last week's note and the ${about} part of the risk assessment${input.score ? ` (scored ${input.score}/10)` : ""}.`, ...(input.goal ? [`Check the plan goal: ${txt(input.goal, 160)}`] : []),
+      ...(fl.interpreter || p.language ? [`Book an interpreter${p.language ? ` (${p.language})` : ""}, or check one is coming.`] : []), "Check the service details below are still right."],
+    bring: [...(t?.bring ?? ["Any letters about this"]), fl.noPhone ? `Your work phone, charged, with credit: ${name} may have no phone or credit` : "Your work phone, charged, with credit"],
+    steps: done, questions: t?.ask ?? ["How are things this week?", "What would you like to work on?"],
+    capture: `What ${person ? p.first : "they"} wants to change about ${about}, in their own words.`.replace(/^What they wants/, "What they want"),
     expect: t?.expect ?? ["Things can take time. Small steps count."], problems: t?.problems ?? ["No ID or no phone credit can slow things down. Note it as a next step."],
     proof: t?.proof ?? ["A letter, screenshot or text that shows the step happened"],
     services: services.map((s) => ({ id: s.id, why: "" })), dropped: 0,
@@ -159,12 +224,15 @@ export function fallbackGuide(input = {}, services = []) {
 }
 
 // Ask the AI for the guide; if it is off, fails or gives too little, the standard guide is used. Never throws.
-export async function makeGuide(input, services, askFn) {
-  const fallback = fallbackGuide(input, services);
+export async function makeGuide(input, services, askFn, person = null) {
+  const fallback = fallbackGuide(input, services, person);
   const forAi = services.map((s) => ({ id: s.id, name: s.name, area: s.area, topics: s.topics.map(topicName), refer: s.refer.map((k) => REFER.find((r) => r[0] === k)?.[1]), bring: s.bring, expect: s.expect, languages: s.languages }));
   try {
-    const ai = await askFn("GUIDE", `INPUT: ${JSON.stringify({ topic: topicName(input.topic) || "General", focus: input.focus, score: input.score ?? null, goal: input.goal ?? "", week: input.week ?? null, last: input.last ?? null })}\nSERVICES (the only ones you may name, by id): ${JSON.stringify(forAi)}`);
-    return checkGuide(ai, { services, fallback });
+    const ai = await askFn("GUIDE", `INPUT: ${JSON.stringify({ topic: topicName(input.topic) || "General", focus: input.focus, score: input.score ?? null, goal: input.goal ?? "", week: input.week ?? null, last: input.last ?? null })}
+PERSON: ${JSON.stringify({ firstName: person?.first ?? "", language: person?.language ?? "", flags: Object.fromEntries(Object.entries(person?.flags ?? {}).filter(([, v]) => v)) })}
+FACTS (the only facts about this person; cite them by id): ${JSON.stringify(person?.facts ?? [])}
+SERVICES (the only ones you may name, by id): ${JSON.stringify(forAi)}`);
+    return checkGuide(ai, { services, fallback, person });
   } catch { return fallback; }
 }
 

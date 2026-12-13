@@ -997,7 +997,7 @@ async function prep(id, choice) {
   const kept = keep(id, r.session?.startedAt);
   wireElaborate(app, id, kept);
   // Session guide: step by step for today's focus. The assistant can say the next step from it.
-  guideCard(app.querySelector("#gd"), { api, r, first: first(r), draft: kept, mode: "prep", toast, lastStep: openItems(r)[0] }).then((gd) => (app.pageState = () => ({ guide: gd.state() })));
+  guideCard(app.querySelector("#gd"), { api, r, first: first(r), draft: kept, mode: "prep", toast, open: openItems(r) }).then((gd) => (app.pageState = () => ({ guide: gd.state() })));
   // Ask card: a tick and "2 of 4 answered" as answers go in; boxes grow with the answer.
   const askQs = [...app.querySelectorAll(".ask-q")];
   const askDraw = () => { const n = askQs.filter((li) => li.querySelector("textarea").value.trim()).length; askQs.forEach((li) => li.classList.toggle("done", !!li.querySelector("textarea").value.trim())); const c = app.querySelector("#ask-count"); if (c) c.textContent = `${n} of ${askQs.length} answered`; };

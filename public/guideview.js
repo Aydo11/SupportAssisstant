@@ -102,12 +102,15 @@ export function guideHtml(g, { first, onCall, today, ticked = [] }) {
   const svc = (id) => g.services.find((s) => s.id === id);
   const list = (a) => `<ul class="brief">${a.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`;
   return `<div class="guide stack">
-    ${g.source === "template" ? `<div class="muted">Standard steps for this topic (the AI was not used).</div>` : `<div class="muted">Written by AI from today's focus. Check it fits ${esc(first)}.</div>`}
+    <div class="gd-for"><b>Made for:</b> ${esc(g.builtFor?.title || g.focus)}${g.builtFor?.by ? ` <span class="pill soft">${g.builtFor.by === "resident" ? `${esc(first)} chose` : "Worker chose"}</span>` : ""}</div>
+    ${g.source === "template" ? `<div class="muted">Standard steps, fitted to ${esc(first)}'s file (the AI was not used).</div>` : `<div class="muted">Written by AI from ${esc(first)}'s file. Each step says why: check it fits.</div>`}
+    ${g.know?.length ? `<div class="label">What to know about ${esc(first)}</div><ul class="brief gd-know">${g.know.map((k) => `<li>${esc(k.text)} <span class="muted">(${esc(k.source)})</span></li>`).join("")}</ul>` : `<div class="muted">Nothing on file about this yet: ask ${esc(first)}.</div>`}
     <div class="label">Before you go</div>${list(g.before)}<div class="label">Bring</div>${list(g.bring)}
     <div class="label">During the session</div>
     <ol class="gd-steps">${g.steps.map((s, i) => `<li class="gd-step${ticked.includes(i) ? " done" : ""}"><div class="gd-head"><b>${esc(s.title)}</b></div>
       ${s.say ? `<div>${icon("chats", 16)} ${esc(s.say)}</div>` : ""}${s.do ? `<div>${esc(s.do)}${s.serviceId && svc(s.serviceId) ? ` <a href="#gd-svc-${esc(s.serviceId)}">${esc(svc(s.serviceId).name)}</a>` : ""}</div>` : ""}
       ${s.ifNo ? `<div class="muted"><b>If ${esc(first)} says no or isn't ready:</b> ${esc(s.ifNo)}</div>` : ""}
+      ${s.why || s.from?.length ? `<div class="gd-why"><b>Why this step:</b> ${esc(s.why)}${s.from?.length ? ` <span class="gd-src">${s.from.map(esc).join(" · ")}</span>` : ""}</div>` : ""}
       <label class="check gd-tick"><input type="checkbox" name="gdtick" value="${i}"${ticked.includes(i) ? " checked" : ""}><span>Mark step done</span></label></li>`).join("")}</ol>
     <div class="label">Questions to ask</div>${list(g.questions)}
     <div class="label">Write down in ${esc(first)}'s own words</div><div>${esc(g.capture)}</div>
@@ -117,22 +120,24 @@ export function guideHtml(g, { first, onCall, today, ticked = [] }) {
     <div class="alert gd-safe" role="note"><b>${icon("warn", 16)} Safety: stop and raise a safeguarding concern if</b>${list(SAFETY)}
       <div>In an emergency call <a href="tel:999"><b>999</b></a>. Then call your manager or on-call${onCall ? `: <a href="${esc(tel(onCall))}"><b>${esc(onCall)}</b></a>` : " (ask your manager for the on-call number)"}.</div>
       <div>The safeguarding question in the session still has to be answered.</div></div>
-    <div class="row no-print"><label class="sr" for="gd-lang">Handout also in (optional)</label><input id="gd-lang" placeholder="Also in… e.g. Arabic (optional)"><button type="button" class="btn ghost" id="gd-handout">Make a handout for this</button><button type="button" class="btn ghost" id="gd-print">Print worker checklist</button><button type="button" class="btn ghost sm" id="gd-again">Make the guide again</button></div>
+    <div class="row no-print"><label class="sr" for="gd-lang">Handout also in (optional)</label><input id="gd-lang" value="${esc(g.language ?? "")}" placeholder="Also in… e.g. Arabic (optional)"><button type="button" class="btn ghost" id="gd-handout">Make a handout for this</button><button type="button" class="btn ghost" id="gd-print">Print worker checklist</button><button type="button" class="btn ghost sm" id="gd-again">Make the guide again</button></div>
     <div id="gd-ho"></div></div>`;
 }
 export const checklistHtml = (g, { first, onCall }) => `<h2>Session guide: ${esc(g.focus)}</h2>
   <h3>Before you go</h3><ul>${[...g.before, ...g.bring.map((b) => `Bring: ${b}`)].map((x) => `<li>☐ ${esc(x)}</li>`).join("")}</ul>
-  <h3>During</h3><ol>${g.steps.map((s) => `<li>☐ <b>${esc(s.title)}</b><br>${esc(s.say)}<br>${esc(s.do)}<br><i>If not ready: ${esc(s.ifNo)}</i></li>`).join("")}</ol>
+  ${g.know?.length ? `<h3>What to know about ${esc(first)}</h3><ul>${g.know.map((k) => `<li>${esc(k.text)} (${esc(k.source)})</li>`).join("")}</ul>` : ""}
+  <h3>During</h3><ol>${g.steps.map((s) => `<li>☐ <b>${esc(s.title)}</b><br>${esc(s.say)}<br>${esc(s.do)}<br><i>If not ready: ${esc(s.ifNo)}</i>${s.from?.length ? `<br>Why: ${esc(s.from.join(", "))}` : ""}</li>`).join("")}</ol>
   <h3>Write down in ${esc(first)}'s words</h3><p>${esc(g.capture)}</p>
   <h3>Who to use</h3><ul>${g.services.map((s) => `<li>${esc(s.name)}${s.phone ? `, ${esc(s.phone)}` : ""}${s.website ? `, ${esc(s.website)}` : ""}${referWords(s) ? `. How to refer: ${esc(referWords(s))}` : ""}${s.bring ? `. Bring: ${esc(s.bring)}` : ""}</li>`).join("") || "<li>No service in the directory yet.</li>"}</ul>
   <h3>Proof to save</h3><ul>${g.proof.map((x) => `<li>☐ ${esc(x)}</li>`).join("")}</ul>
   <h3>Safety</h3><ul>${SAFETY.map((x) => `<li>${esc(x)}</li>`).join("")}</ul><p>Emergency: 999. Manager or on-call: ${esc(onCall || "ask your manager")}.</p>`;
 
-export async function guideCard(el, { api, r, first, draft, mode, toast, lastStep }) {
+export async function guideCard(el, { api, r, first, draft, mode, toast, open = [] }) {
   const id = r.id, today = new Date().toISOString().slice(0, 10);
   let g = r.prep?.guide, onCall = "";
   try { onCall = (await api("/api/settings")).onCall ?? ""; } catch {}
-  const last = () => { const f = document.querySelector('[name="fu-s0"]:checked')?.value; return lastStep ? { text: lastStep.text, status: { done: "done", partly: "partly", no: "not done", dropped: "not done" }[f] ?? "" } : null; };
+  // Last time's next steps, with what the worker ticked on Get ready (Done, Partly, Not done).
+  const steps = () => open.slice(0, 3).map((x, i) => ({ text: x.text, status: { done: "done", partly: "partly", no: "not done", dropped: "not done" }[document.querySelector(`[name="fu-s${i}"]:checked`)?.value] ?? "" }));
   const draw = () => {
     const done = ticks(draft).filter((i) => i < (g?.steps.length ?? 0)).length;
     const head = `<div class="row between"><h2>${icon("map", 20)} Session guide</h2>${g ? `<span class="pill soft gd-count" aria-live="polite">${done} of ${g.steps.length} done</span>` : ""}</div>`;
@@ -166,12 +171,14 @@ export async function guideCard(el, { api, r, first, draft, mode, toast, lastSte
     const msg = el.querySelector("#gd-msg") ?? el.querySelector("#gd-ho");
     if (msg) msg.innerHTML = `<div class="muted">Making the guide…</div>`;
     try {
-      g = await api("/api/guide", { id, again, last: last() }); r.prep.guide = g; el.dataset.open = "1";
+      g = await api("/api/guide", { id, again, open: steps() }); r.prep.guide = g; el.dataset.open = "1";
       if (again && draft?.gdtick?.length) { draft.gdtick = []; draft.store?.(); } // new steps: old ticks no longer fit them
       draw(); el.querySelector(".gd-steps")?.scrollIntoView({ block: "nearest" }); }
     catch (err) { if (msg) msg.innerHTML = `<div class="alert" role="alert">${esc(err.message)}</div>`; else toast?.(err.message); }
   };
   draw();
+  // A new focus was chosen ("Choose a different focus"): make the guide again for it straight away.
+  if (!g && r.prep?.guideWanted && mode === "prep") make(false);
   return { state: () => { if (!g) return null; const t = ticks(draft), n = g.steps.findIndex((_, i) => !t.includes(i)); return { next: g.steps[n], n: n + 1, done: t.length, total: g.steps.length }; } };
 }
 

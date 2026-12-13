@@ -1712,3 +1712,6 @@ input[type=file]:not(.drop input)::file-selector-button:hover{filter:brightness(
 .svc-links{gap:8px;flex-wrap:wrap;margin:6px 0}
 .sv-list{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:10px}
 .sv-name{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.gd-why{font-size:.92em;padding:6px 10px;border-radius:10px;background:color-mix(in srgb,var(--c-sky,var(--brand)) 8%,var(--card))}
+.gd-src{display:inline-block;font-weight:600;color:var(--brand-text,var(--brand))}
+.gd-for{font-size:.95em}

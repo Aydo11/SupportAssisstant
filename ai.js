@@ -90,7 +90,7 @@ export const schemas = {
   HANDOUT: z.object({ title: z.string(), sections: z.array(z.object({ heading: z.string(), lines: z.array(z.string()) })), translation: z.object({ language: z.string(), title: z.string(), sections: z.array(z.object({ heading: z.string(), lines: z.array(z.string()) })) }) }),
   // Session guide (public/guide.js checks it): steps and wording only. Services by directory id, never a name, number or link of its own.
   GUIDE: z.object({ before: z.array(z.string()), bring: z.array(z.string()),
-    steps: z.array(z.object({ title: z.string(), say: z.string(), do: z.string(), ifNo: z.string(), done: z.string(), serviceId: z.string() })),
+    steps: z.array(z.object({ title: z.string(), say: z.string(), do: z.string(), ifNo: z.string(), done: z.string(), serviceId: z.string(), why: z.string(), facts: z.array(z.string()) })),
     questions: z.array(z.string()), capture: z.string(), expect: z.array(z.string()), problems: z.array(z.string()), proof: z.array(z.string()),
     services: z.array(z.object({ id: z.string(), why: z.string() })) }),
   SORT: z.object({ residentName: z.string(), folder: z.enum(TYPE_KEYS), code: z.string(), docType: z.string(), docDate: z.string(), reason: z.string(), warnings: z.array(z.string()) }),
@@ -625,9 +625,10 @@ const mocks = {
   },
   // Mock: the standard guide from code, marked [Mock], with the services it was given.
   GUIDE: (ctx) => {
-    const input = JSON.parse(ctx.match(/^INPUT: (.*)$/m)[1]), svc = JSON.parse(ctx.match(/^SERVICES[^:]*: (.*)$/m)[1]);
-    const g = fallbackGuide({ ...input, topic: topicOf(input.topic) }, svc.map((x) => ({ ...x, refer: [] })));
-    return { ...g, steps: g.steps.map((x) => ({ ...x, title: `[Mock] ${x.title}` })), services: svc.slice(0, 3).map((x) => ({ id: x.id, why: `[Mock] Works on ${String(input.topic).toLowerCase()}.` })) };
+    const input = JSON.parse(ctx.match(/^INPUT: (.*)$/m)[1]), svc = JSON.parse(ctx.match(/^SERVICES[^:]*: (.*)$/m)[1]), who = JSON.parse(ctx.match(/^PERSON: (.*)$/m)[1]);
+    const person = { first: who.firstName, language: who.language, flags: who.flags, facts: JSON.parse(ctx.match(/^FACTS[^:]*: (.*)$/m)[1]) };
+    const g = fallbackGuide({ ...input, topic: topicOf(input.topic) }, svc.map((x) => ({ ...x, refer: [] })), person);
+    return { ...g, steps: g.steps.map((x) => ({ ...x, title: `[Mock] ${x.title}`, why: x.facts.length ? "[Mock] Because of what the file says." : "" })), services: svc.slice(0, 3).map((x) => ({ id: x.id, why: `[Mock] Works on ${String(input.topic).toLowerCase()}.` })) };
   },
   // Demo: the type from the words in the file when it has any (see textOf), else from the file name.
   SORT: (ctx, files = []) => {

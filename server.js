@@ -30,7 +30,7 @@ import { deflateSync, crc32 } from "node:zlib";
 import { aiRoutes, NO_RESIDENT } from "./airoutes.js";
 import { checkSort } from "./sort.js";
 import { readFile as readSheet, autoMatch, takeSuggestions, columnsForAi, examples, checkRows, FIELDS, KINDS, norm, toDate } from "./sheetimport.js";
-import { SEED as SERVICE_SEED, cleanService, pickServices, topicOf, makeGuide, AREAS as SERVICE_AREAS } from "./public/guide.js";
+import { SEED as SERVICE_SEED, cleanService, pickServices, topicOf, makeGuide, personFacts, AREAS as SERVICE_AREAS } from "./public/guide.js";
 import { seedStaff, staffOp, assignOp, teamUnder, keyWorkerOf, disableOp } from "./public/staff.js";
 import { TYPE_NAMES, typeInfo, SESSION_MODES, ENTRY_MODES, MISSED_MODES, DURATIONS, RMS_PROMPTS, modeOf, rmsDuration } from "./public/rmstypes.js";
 import { routeProblem, seer, shapeFor, NOT_YOURS, actionProblem, logOpen, orgOf, canPickUp, ROUTE_ROLES } from "./access.js";
@@ -1049,16 +1049,21 @@ const routes = {
   "POST /api/guide": async (r, b) => {
     const s = state(r.id), p = s.prep;
     if (!p) bad("Get ready first: choose today's focus.");
-    if (p.guide && !b.again) return p.guide;
+    // Built for the focus chosen today: a different choice (or "Choose a different focus") makes it again.
+    const builtFor = { title: String(p.choice?.title || p.mainFocus || ""), risk: p.choice?.risk ?? "", by: p.choice?.by ?? "" };
+    if (p.guide && !b.again && p.guide.builtFor?.title === builtFor.title && p.guide.builtFor?.risk === builtFor.risk) return p.guide;
     const focus = String(p.choice?.title || p.mainFocus || "").replace(/\s*\(\d{1,2}\)$/, ""), named = r.risks.find((k) => k.name === p.choice?.risk) ?? r.risks.find((k) => focus.toLowerCase().includes(k.name.split(" ")[0].toLowerCase()));
     const topic = topicOf(`${p.choice?.risk ?? ""} ${focus} ${named?.name ?? ""}`), risk = named ?? r.risks.find((k) => topic && topicOf(k.name) === topic); // "the local drug service" is the Drugs and alcohol risk
     const wk = s.roadmap?.weeks.find((w) => w.week === planWeek(s.roadmap.start ?? r.moveIn, todayIso()));
     const area = SERVICE_AREAS.find((a) => a !== "National" && new RegExp(a, "i").test(propOf(r)?.town ?? "")) ?? "Birmingham"; // shortcut: every home counts as Birmingham unless its town says otherwise
-    const last = b.last?.text ? { text: String(b.last.text).slice(0, 200), status: ["done", "partly", "not done"].includes(b.last.status) ? b.last.status : "not checked yet" } : null;
+    const step = (x) => (x?.text ? { text: String(x.text).slice(0, 200), status: ["done", "partly", "not done"].includes(x.status) ? x.status : "" } : null);
+    const open = (Array.isArray(b.open) ? b.open : [b.last]).map(step).filter(Boolean).slice(0, 3), last = open[0] ? { ...open[0], status: open[0].status || "not checked yet" } : null;
     const services = pickServices(store._services, topic, area);
     const input = { topic, focus, score: risk?.score ?? null, goal: wk?.outcome ?? p.plannedOutcome ?? "", week: wk ? { n: wk.week, title: wk.title } : null, last };
-    const g = await makeGuide(input, services, ask);
-    p.guide = { ...g, topic, area, focus, at: new Date().toISOString(), services: g.services.map((x) => ({ ...store._services.find((y) => y.id === x.id), why: x.why })) };
+    // This person's own facts, copied from the file with where each came from (needs, risk, plan, sessions on this topic, open steps).
+    const person = personFacts({ ...r, notes: allNotes(r) }, { topic, risk, goal: input.goal, week: input.week, open, goalFrom: wk ? "" : "Today's planned outcome (Get ready)" });
+    const g = await makeGuide(input, services, ask, person);
+    p.guide = { ...g, topic, area, focus, builtFor, at: new Date().toISOString(), services: g.services.map((x) => ({ ...store._services.find((y) => y.id === x.id), why: x.why })) };
     save();
     return p.guide;
   },
@@ -1069,6 +1074,7 @@ const routes = {
     const choice = b.choice && focusChoice(r, b.choice, me), score = choice && r.risks.find((k) => k.name === choice.risk)?.score;
     const must = choice ? forcedCheckIns({ ...r, notes: allNotes(r), proofs: allProofs(r), roadmap: s.roadmap }, today, choice) : [];
     const chose = choice && `\n${first.toUpperCase()} CHOSE TODAY'S FOCUS: "${choice.title}"${choice.risk ? ` (risk: ${choice.risk} ${score})` : ""}. ${chosenLine(choice, first)}. Use it as the main focus: write the questions, what to bring and the proof to collect for it.${must.length ? ` Keep a quick check-in on ${must.join(" and ")} (scored 5+ and not worked on for 2 weeks or more).` : ""}`;
+    const hadGuide = !!s.prep?.guide; // after "Choose a different focus", the guide is made again for the new focus
     s.prep = await ask("PREPARE", `${context(r)}\n\nOPEN NEXT STEPS (start the session from these): ${JSON.stringify(b.open ?? [])}\nWorker for this session: ${b.worker || r.worker}${b.worker && b.worker !== r.worker ? " (cover)" : ""}.${chose || (swap ? `\nTHIS WEEK'S FOCUS WAS CHANGED BY THE WORKER to "${swap.to}" (${swap.reason}). Use it as the main focus.${swap.checkIns.length ? ` Keep a check-in on ${swap.checkIns.join(" and ")}.` : ""}` : "")}${wk?.checkIns?.length ? `\nKeep a quick check-in on ${wk.checkIns.join(" and ")} (added to the plan after the last session).` : ""}`);
     // The resident's choice (or the worker's swap) wins over the AI's own choice of focus. Check-ins are kept once each, never the main focus.
     const w1 = (x) => String(x).toLowerCase().split(" ")[0], keepIns = (main, lead) => [...lead, ...(wk?.checkIns ?? []), ...s.prep.checkIns].filter((c, k, all) => w1(c) !== w1(main) && all.findIndex((d) => w1(d) === w1(c)) === k).slice(0, MAX_CHECK_INS);
@@ -1076,6 +1082,7 @@ const routes = {
       const planned = wk && w1(choice.risk || choice.title) === w1(wk.risk || wk.title);
       Object.assign(s.prep, { choice, mainFocus: score ? `${choice.title} (${score})` : choice.title, ...(planned && { plannedOutcome: wk.outcome }), whyThisFocus: `${chosenLine(choice, first)}${choice.why ? ` (${choice.why.toLowerCase()})` : ""}.`, checkIns: keepIns(choice.risk || choice.title, must) });
     } else if (swap) Object.assign(s.prep, { mainFocus: swap.to, plannedOutcome: wk.outcome, whyThisFocus: `Changed this week by ${swap.by}: ${swap.reason}.`, checkIns: keepIns(swap.to, swap.checkIns) });
+    if (hadGuide) s.prep.guideWanted = true;
     save();
     return s.prep;
   },

@@ -6,7 +6,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { cleanPage, helpLines } from "./public/pagectx.js";
-import { SEED, cleanService, checkWarning, pickServices, topicOf, checkGuide, fallbackGuide, makeGuide, starterText, cleanText } from "./public/guide.js";
+import { SEED, cleanService, checkWarning, pickServices, topicOf, checkGuide, fallbackGuide, makeGuide, starterText, cleanText, personFacts } from "./public/guide.js";
 
 const local = cleanService({ name: "Example Recovery Service (fictional)", topics: ["drugs"], area: "Birmingham", phone: "0121 496 0000", website: "example.org/recovery", refer: ["self", "worker"], lastChecked: "2026-12-01" }, { id: "erk", by: "Alex" });
 const wm = cleanService({ name: "West Mids Example (fictional)", topics: "Drugs and alcohol", area: "West Midlands" }, { id: "wm" });
@@ -81,6 +81,52 @@ test("with the AI off or failing, the standard guide is used and always works", 
   const none = await makeGuide({ topic: "", focus: "Isolation" }, [], async () => { throw new Error("off"); });
   assert.deepEqual(none.services, []);
   assert.match(none.steps[2].do, /Settings → Services/);
+});
+
+// Two fictional people, same topic, different files.
+const risk = { name: "Drugs and alcohol", score: 7 };
+const referred = { name: "Ash Example", documents: { needs: "SD-1 needs (fictional). Ash drinks every day.", risk: "SD-9 Risk assessment. Drugs and alcohol: 7.", plan: "" }, preferences: "",
+  notes: [{ date: "2026-12-02", goal: "Drugs and alcohol", title: "Referral to the drug service", outcomeStatus: "In progress", text: "Rang the drug and alcohol service together. Referral sent on 2 Dec; Ash is on the waiting list for an assessment." }] };
+const noId = { name: "Bo Example", documents: { needs: "SD-1 needs (fictional). Bo uses drugs most weekends. No photo ID. Speaks Arabic and needs an interpreter.", risk: "SD-9 Risk assessment. Drugs and alcohol: 7.", plan: "" }, preferences: "", notes: [] };
+const refused = { ...noId, name: "Cy Example", documents: { ...noId.documents, needs: "SD-1 needs (fictional). Cy drinks most days." },
+  notes: [{ date: "2026-12-05", goal: "Drugs and alcohol", title: "Talked about drinking", outcomeStatus: "In progress", text: "Cy said they were not ready to talk to a service yet." }] };
+
+test("same topic, different people: steps follow each person's file, and each says why", async () => {
+  const svc = pickServices(list, "drugs"), input = { topic: "drugs", focus: "Drugs and alcohol", score: 7 };
+  const a = personFacts(referred, { topic: "drugs", risk }), b = personFacts(noId, { topic: "drugs", risk }), c = personFacts(refused, { topic: "drugs", risk });
+  assert.ok(a.flags.referred && !a.flags.noId);
+  assert.ok(b.flags.noId && b.flags.interpreter && !b.flags.referred);
+  assert.equal(b.language, "Arabic");
+  const off = async () => { throw new Error("AI off"); };
+  const ga = await makeGuide(input, svc, off, a), gb = await makeGuide(input, svc, off, b), gc = await makeGuide(input, svc, off, c);
+  const titles = (g) => g.steps.map((x) => x.title);
+  assert.notDeepEqual(titles(ga), titles(gb));
+  // Already referred: chase it, no new referral.
+  assert.ok(titles(ga).includes("Chase the referral") && !titles(ga).includes("Look at who can help"));
+  assert.deepEqual(ga.steps.find((x) => x.title === "Chase the referral").from, ["Session 2 Dec"]);
+  // No ID: the ID step comes straight after the opening, and the interpreter is in Before you go.
+  assert.equal(titles(gb)[1], "Sort out ID first");
+  assert.deepEqual(gb.steps[1].from, ["SD-1 needs"]);
+  assert.ok(titles(gb).includes("Look at who can help"));
+  assert.match(gb.before.join(" "), /interpreter \(Arabic\)/);
+  assert.equal(gb.language, "Arabic");
+  assert.match(gb.steps[0].from.join(), /SD-9 Drugs and alcohol 7\/10/);
+  // Refused last time: start gently.
+  assert.equal(titles(gc)[0], "Start gently");
+  // What to know: only the file's own words, with where each came from.
+  assert.ok(gb.know.some((k) => k.text === "No photo ID." && k.source === "SD-1 needs"));
+  assert.ok(ga.know.every((k) => [referred.documents.needs, referred.documents.risk, ...referred.notes.map((n) => `${n.title}: ${n.outcomeStatus}. ${n.text}`), "Drugs and alcohol scored 7/10 on the risk assessment."].some((src) => src.includes(k.text.split(". ")[0].replace(/\.$/, "")))));
+});
+
+test("the AI's 'why' is only shown when it points to a fact from the file", () => {
+  const svc = pickServices(list, "drugs"), person = personFacts(noId, { topic: "drugs", risk });
+  const step = (facts) => ({ title: "Step", say: "Ask: \"Hi\"", do: "Listen.", ifNo: "", done: "", serviceId: "", why: "Because they were referred last week.", facts });
+  const g = checkGuide({ steps: [step(["F1"]), step(["F99"]), step([])] }, { services: svc, fallback: fallbackGuide({ topic: "drugs" }, svc, person), person });
+  assert.equal(g.steps[0].why, "Because they were referred last week.");
+  assert.deepEqual(g.steps[0].from, [person.facts[0].source]);
+  assert.equal(g.steps[1].why, "A usual step for this topic."); // a made-up fact id is not a reason
+  assert.deepEqual(g.steps[1].from, []);
+  assert.equal(g.steps[2].why, "A usual step for this topic.");
 });
 
 test("the What we did starter comes from the ticked steps only", () => {
@@ -158,4 +204,22 @@ test("server: the guide for a drugs and alcohol focus uses the local service fir
   assert.match(JSON.stringify(h), /0121 496 0000/);
   assert.equal(h.blanked, 0);
   assert.equal((await call("jo.bloggs", "/api/guide", { id: "sam" })).status, 403); // not Jo's tenant
+  // Made for Dee: her file says no photo ID, so that step comes early, with why.
+  assert.equal(g.builtFor.title, "Drugs and alcohol");
+  assert.ok(g.steps.some((x) => /Sort out ID first/.test(x.title) && x.from.includes("SD-1 needs")));
+  assert.ok(g.know.some((k) => /interpreter/.test(k.text)));
+});
+
+test("server: choosing a different focus makes the guide again for that focus", async () => {
+  const before = (await call("jo.bloggs", "/api/guide", { id: "dee" })).json;
+  const p = (await call("jo.bloggs", "/api/prepare", { id: "dee", worker: "Jo Bloggs", open: [], choice: { title: "Benefits", risk: "Benefits", why: "Not worked on", by: "worker" } })).json;
+  assert.equal(p.guideWanted, true); // the page makes it again straight away
+  assert.equal(p.guide, undefined);
+  const after = (await call("jo.bloggs", "/api/guide", { id: "dee" })).json;
+  assert.equal(after.builtFor.title, "Benefits");
+  assert.equal(after.builtFor.by, "worker");
+  assert.equal(after.topic, "benefits");
+  assert.notEqual(after.at, before.at);
+  assert.notDeepEqual(after.steps.map((x) => x.done), before.steps.map((x) => x.done));
+  assert.ok(after.services.every((s) => s.topics.includes("benefits")));
 });
