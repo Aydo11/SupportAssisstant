@@ -97,7 +97,7 @@ export async function residentsList({ app, api, user, toast, fail, icon, actions
   <form class="card cl-tools" role="search" id="cl-form"><div class="cl-search">${icon("search", 18)}<label class="sr" for="cl-q">Search residents</label><input id="cl-q" type="search" value="${esc(q.get("q") ?? "")}" placeholder="Search name, room, property or provider" autocomplete="off" enterkeyhint="search"><button class="btn">Search</button>
       <button type="button" class="btn ghost cl-open" aria-expanded="false" aria-controls="cl-drawer">Filters${nFilters ? ` (${nFilters})` : ""}</button></div>
     <div class="cl-drawer" id="cl-drawer"><div class="cl-drawer-head"><h2>Filters</h2><button type="button" class="btn ghost sm cl-close">Done</button></div><div class="cl-grid">
-      ${opt("show", [["attention", "Needs attention"], ["today", "Due today"], ["archived", "Archived (moved out)"]], ["Show", "Current tenants"], showVal)}
+      ${opt("show", [["attention", "Overdue"], ["today", "Due today"], ["archived", "Archived (moved out)"]], ["Show", "Current tenants"], showVal)}
       ${opt("property", d.choices.properties.map((p) => [p.id, p.name]), ["Property", `Any property (${d.choices.properties.length})`])}
       ${opt("provider", d.choices.providers.map((p) => [p, p]), ["Provider", "Any provider"])}
       ${opt("worker", d.choices.workers.map((w) => [w, w]), ["Key worker", "Anyone"])}

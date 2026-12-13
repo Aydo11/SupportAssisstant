@@ -40,7 +40,7 @@ export async function supportLog(h) {
   const { app, api, residents, esc, nice, fail, busy } = h;
   if (!document.getElementById("log-css")) document.head.insertAdjacentHTML("beforeend", `<style id="log-css">${CSS}</style>`);
   const pill = (cls, t) => `<span class="pill ${cls}">${esc(t)}</span>`;
-  const dpia = `<div class="alert"><b>Made-up logs only.</b> Do not upload a real resident's support log until the DPIA is approved. The file is checked in memory and is not saved or sent to the AI.</div>`;
+  const dpia = `<div class="alert"><b>Made-up logs only.</b> Do not upload a real resident's support log until the data protection check (DPIA) is approved. The file is checked in memory and is not saved or sent to the AI.</div>`;
   const form = `<form class="card no-print" id="log-form"><h2>Upload an RMS support log (CSV)</h2>
     <div class="muted">Columns: Support Date, Support Type, Mode, Duration, Follow-Up Date, Attachments, Created By, Created On, Full Details. Pick the resident so their risk assessment risks and support plan goals can be checked.</div>
     <label>Resident<select name="id" required>${residents.map((r) => `<option value="${r.id}"${(last?.id ?? h.id) === r.id ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>
@@ -97,7 +97,7 @@ export async function supportLog(h) {
       <div class="label">Risk assessment risks</div>${covTable(a.risks, "Risk")}<div class="label">Support plan goals</div>${covTable(a.goals, "Goal")}</div>
 
     <div class="card"><h2>Findings by date</h2>${a.findings.map((f) => `<div class="find ${f.severity}"><div class="row between"><b>${f.date ? `${esc(nice(f.date))} · ` : ""}${esc(f.title)}</b>${pill(SEV[f.severity], f.severity)}</div>
-      <div>${esc(f.detail)}</div>${f.quote ? `<div class="muted">“${esc(f.quote)}”</div>` : ""}${f.source ? `<div class="muted">Source: ${esc(f.source.replace(/^Note for/, "Row for"))}</div>` : ""}</div>`).join("") || `<div class="muted">No findings.</div>`}
+      <div>${esc(f.detail)}</div>${f.quote ? `<div class="muted">“${esc(f.quote)}”</div>` : ""}${f.source ? `<div class="muted">Source: ${esc(f.source.replace(/^Note for/, "Row for"))}</div>` : ""}</div>`).join("") || `<div class="muted">No findings. Nothing to fix.</div>`}
       <div class="muted">Fixes are LATE ENTRIES in RMS, dated the day they are written, with the author and the reason. Never edit, delete or backdate a record.</div></div>`;
   };
   render();

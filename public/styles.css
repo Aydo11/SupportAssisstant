@@ -655,6 +655,7 @@ img.avatar{object-fit:cover;padding:0;border:1px solid var(--line)}
 
 /* Tap-to-explain terms, and the cancel-session box */
 .term{display:inline-flex;align-items:center;gap:4px;background:none;border:0;padding:2px 4px;margin-left:4px;color:var(--brand-text);font:600 12.5px var(--font,Inter),system-ui,sans-serif;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
+.term.q{margin-left:2px;padding:0;min-width:24px;min-height:24px;justify-content:center}
 .term span{display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;border:1px solid currentColor;font-size:11px;text-decoration:none}
 .term-tip{display:block;margin:6px 0;padding:8px 10px;border-radius:8px;background:var(--soft);color:var(--ink);font-size:13.5px;font-weight:400}
 .term-tip[hidden]{display:none}
@@ -1775,6 +1776,115 @@ input[type=file]:not(.drop input)::file-selector-button:hover{filter:brightness(
 .lv-sum .lv-bar{margin:12px -16px -16px}.lv-counts{display:flex;gap:8px;flex-wrap:wrap}.lv-list{padding-left:22px;line-height:1.6}
 .lv-sheet{border:0;border-radius:16px;padding:0;width:min(560px,calc(100vw - 24px));background:var(--raised);color:var(--ink);box-shadow:var(--shadow-lg)}
 .lv-sheet::backdrop{background:var(--scrim)}.lv-sheet form{padding:16px}.lv-sheet h2{margin:0}.lv-sheet textarea{font-size:17px}
-body:has(.live) .asst-fab{width:44px;height:44px;bottom:calc(150px + env(safe-area-inset-bottom));right:10px;opacity:.85}
+body:has(.live) .asst-fab,body:has(.live) .stuck-btn{display:none} /* the screen stays calm: its own Ask AI button opens the assistant */
 @media (min-width:900px){.lv-step h1,.lv-sum h1{font-size:34px}.lv-top,.lv-caps,.lv-tl{padding-inline:max(12px,calc(50% - 360px))}}
 body:has(.live) .toasts{bottom:calc(150px + env(safe-area-inset-bottom))}
+/* In the session, the second look: a card per step in the topic's colour, a progress bar, clear coloured buttons */
+.live::before{content:"";position:fixed;inset:0;z-index:-1;background:var(--bg-art,none);pointer-events:none;opacity:.9}
+.live{isolation:isolate}
+.lv-ai{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:6px 12px;border:0;border-radius:999px;font:600 14px/1 var(--font);color:#fff;background:linear-gradient(135deg,var(--brand),var(--c-violet,#7c6cf2));cursor:pointer;white-space:nowrap}
+.lv-ai:focus-visible{outline:3px solid var(--sel);outline-offset:2px}
+body:has(.asst-fab[hidden]) .lv-ai{display:none}
+@media (max-width:420px){.lv-ai span{display:none}.lv-ai{padding:8px}}
+.lv-cap{border:0;background:var(--soft);transition:transform .12s}.lv-cap:active{transform:scale(.96)}
+.lv-cap .ico,.lv-cap svg{width:24px;height:24px}
+.lv-quote{background:var(--c-violet-soft);color:var(--c-violet-ink)}.lv-photo{background:var(--c-sky-soft);color:var(--c-sky-ink)}.lv-note{background:var(--c-teal-soft);color:var(--c-teal-ink)}
+.lv-worry{border:0}
+.lv-ev{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line)}.lv-ev .ico{flex:none}
+.lv-ev.quote{background:var(--c-violet-soft);color:var(--c-violet-ink)}.lv-ev.photo{background:var(--c-sky-soft);color:var(--c-sky-ink)}.lv-ev.note{background:var(--c-teal-soft);color:var(--c-teal-ink)}
+.lv-prog{display:flex;align-items:center;gap:10px;margin:6px 0 10px}
+.lv-track{flex:1;height:8px;border-radius:999px;background:var(--line);overflow:hidden}.lv-track i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,var(--brand),var(--green));transition:width .3s}
+.lv-prog .lv-dots{margin:0}.lv-dots span{width:10px;height:10px}
+.lv-card{position:relative;background:var(--card);border:1px solid var(--line);border-top:6px solid var(--acc,var(--brand));border-radius:18px;padding:14px 16px 10px;box-shadow:var(--shadow,0 2px 10px color-mix(in srgb,#000 8%,transparent))}
+.lv-head{display:flex;gap:12px;align-items:center}.lv-head h1{margin:0!important}
+.lv-ico{flex:none;width:48px;height:48px;border-radius:14px;display:grid;place-items:center;background:var(--acc-soft);color:var(--acc-ink)}
+.lv-n{margin:0;font-weight:600;color:var(--acc-ink,var(--muted))}
+.lv-res{margin-top:10px}
+.lv-key{margin:12px 0 8px;padding:12px 14px;border-radius:14px;background:var(--acc-soft);color:var(--ink)}
+.lv-lbl{font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--acc-ink)}
+.lv-key .lv-say{font-size:22px;margin:4px 0 0}.lv-key .lv-do{margin:8px 0 0;font-size:17px}
+.lv-show-btn{display:inline-flex;align-items:center;gap:6px;margin:2px 0 6px}
+.lv-fold{border-top:1px solid var(--line)}.lv-fold>summary{cursor:pointer;padding:12px 2px;font-weight:700;list-style:none;display:flex;align-items:center;gap:8px}
+.lv-fold>summary::-webkit-details-marker{display:none}
+.lv-fold>summary::before{content:"";width:8px;height:8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg);transition:transform .2s;margin:0 4px}
+.lv-fold[open]>summary::before{transform:rotate(45deg)}
+.lv-fold>div{padding:0 2px 12px;line-height:1.5}.lv-fold p{margin:0}.lv-fold ul{margin:0;padding-left:22px;display:grid;gap:6px}
+.lv-svc{background:var(--soft)}.lv-svc .btn{min-height:44px}
+.lv-in-next{animation:lv-next .25s cubic-bezier(.2,.8,.2,1)}.lv-in-back{animation:lv-back .25s cubic-bezier(.2,.8,.2,1)}
+@keyframes lv-next{from{opacity:0;transform:translateX(40px)}}@keyframes lv-back{from{opacity:0;transform:translateX(-40px)}}
+.lv-out{flex-direction:column;gap:2px!important;font-weight:700;border:2px solid transparent}
+.lv-out.done{background:color-mix(in srgb,var(--green) 72%,#000);color:#fff}.lv-out.not{background:var(--amber-soft);color:var(--amber-ink);border-color:var(--amber)}.lv-out.no{background:var(--red-soft);color:var(--red-ink);border-color:var(--red)}
+.lv-out[aria-pressed=true]{outline:3px solid var(--ink);outline-offset:2px}
+.lv-out.not[aria-pressed=true]{background:var(--amber);color:#1a1200}.lv-out.no[aria-pressed=true]{background:var(--red);color:#fff}
+.lv-show{border:0;padding:0;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;background:var(--card);color:var(--ink)}
+.lv-show::backdrop{background:var(--scrim)}
+.lv-show-in{min-height:100%;box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;gap:24px;padding:24px;max-width:760px;margin:0 auto}
+.lv-show-in p{font-size:clamp(30px,8vw,48px);line-height:1.25;font-weight:700;margin:0}.lv-show-in .lv-other{color:var(--brand-text,var(--brand))}
+.lv-fin{width:56px;height:56px;border-radius:50%;display:grid;place-items:center;background:var(--green);color:#fff;margin-top:8px}
+.lv-list{list-style:none;padding:0;margin:0;display:grid;gap:8px}
+.lv-list li{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:14px;background:var(--card);border:1px solid var(--line)}
+.lv-tick{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--soft)}
+.lv-list .done .lv-tick{background:color-mix(in srgb,var(--green) 72%,#000);color:#fff}.lv-list .not .lv-tick{background:var(--amber-soft);color:var(--amber-ink)}.lv-list .no .lv-tick{background:var(--red-soft);color:var(--red-ink)}
+.lv-sum>.card{background:var(--card)}
+@media (prefers-reduced-motion:reduce){.lv-in-next,.lv-in-back{animation:none}.lv-track i,.lv-fold>summary::before,.lv-cap{transition:none}}
+.lv-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lv-ask>summary,.lv-why>summary{list-style:none;display:flex;gap:8px;align-items:baseline}.lv-ask>summary::-webkit-details-marker,.lv-why>summary::-webkit-details-marker{display:none}
+.lv-ask>summary::before,.lv-why>summary::before{content:"";flex:none;width:8px;height:8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg);transition:transform .2s;margin:0 4px}
+.lv-ask[open]>summary::before,.lv-why[open]>summary::before{transform:rotate(45deg)}
+/* In the session: the task checklist ("6 of 8 done"), the finish check and the safeguarding task */
+.lv-count{flex:none;display:inline-flex;align-items:center;gap:4px;min-height:36px;padding:4px 12px;border:1px solid var(--line-strong);border-radius:999px;background:var(--card);color:var(--ink);font:700 14px/1 var(--font);cursor:pointer}
+.lv-count:focus-visible{outline:3px solid var(--sel);outline-offset:2px}
+.lv-step>.lv-dots{margin:0 0 10px;flex-wrap:wrap}
+.lv-tasklist li{padding:0;display:block}
+.lv-tasklist li>button,.lv-tasklist li>div{display:flex;gap:10px;align-items:flex-start;width:100%;padding:10px 12px;border:0;background:none;color:inherit;font:inherit;text-align:left;border-radius:14px}
+.lv-tasklist li>button{cursor:pointer}.lv-tasklist li>button:hover{background:var(--hover)}
+.lv-tasklist li.here{border-color:var(--brand);box-shadow:0 0 0 2px var(--brand)}
+.lv-tasklist .lv-st{display:block;font-size:15px}
+.lv-sheet-in{padding:16px;max-height:80dvh;overflow:auto}
+#lv-tasks .lv-row>.btn{flex:1;min-height:52px;justify-content:center}
+.lv-raise{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:52px;margin:6px 0;background:var(--red-soft);color:var(--red-ink);border:2px solid var(--red);font-weight:700}
+.lv-ask .lv-in textarea,.lv-card textarea{font-size:17px}
+.lv-card .lv-in textarea{margin:0;min-width:0}
+/* Write up and sign: one page of folding parts, gaps first */
+.wu-sec{padding:0}.wu-sec>summary{list-style:none;display:flex;gap:10px;align-items:center;padding:14px 16px;cursor:pointer;min-height:56px}
+.wu-sec>summary::-webkit-details-marker{display:none}
+.wu-sec>summary::before{content:"";flex:none;width:8px;height:8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg);transition:transform .2s;margin:0 4px}
+.wu-sec[open]>summary::before{transform:rotate(45deg)}
+.wu-head{display:flex;flex-direction:column;min-width:0}.wu-prev{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px}
+.wu-sec[open] .wu-prev{display:none}
+.wu-tick{flex:none;font-size:13px;font-weight:700;color:var(--good)}.wu-sec.needs .wu-tick{color:var(--warn)}
+.wu-sec.needs{border-color:var(--amber-line,var(--line))}
+.wu-body{padding:0 16px 16px}.wu-q{font-weight:600}.wu-body .card{box-shadow:none}
+.scr-info>summary{color:var(--muted);font-size:14px;cursor:pointer}
+.gap-list{list-style:none;padding-left:0!important}.gap-go{background:none;border:0;padding:6px 0;text-align:left;font:inherit;color:var(--brand-text);text-decoration:underline;cursor:pointer;min-height:40px}
+.gap-list li.ok{color:var(--good)}.gap-list li.ok s{color:var(--muted)}
+.sign-part{margin-top:8px}
+.gr-focus .linkish{background:none;border:0;padding:4px 6px;min-height:36px;color:var(--brand-text);font:600 15px var(--font);text-decoration:underline;cursor:pointer}
+.gr-more{margin:4px 0}
+@media (prefers-reduced-motion:reduce){.wu-sec>summary::before{transition:none}}
+.gr-focus .pill{white-space:normal;max-width:100%}
+.gap-q{display:flex;flex-direction:column;gap:6px;padding:8px 0;border-top:1px solid var(--line)}.gap-q:first-child{border-top:0}
+.gap-q .chips{margin:0}.gap-q textarea{margin:0}.gap-q .gap-go{align-self:flex-start;font-size:14px;min-height:36px;padding:0}
+/* Session and write-up time left: calm, amber near the end, words (not only colour) when over */
+.sign-clock{display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:600;padding:4px 10px;border-radius:999px;background:var(--hover);color:var(--muted);margin:4px 0}
+.sign-clock::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor;opacity:.6}
+.sign-clock.amber{background:var(--amber-soft);color:var(--amber-ink)}
+.sign-clock.over{background:none;padding-left:0;color:var(--bad)}
+.gr-time{margin:6px 0}
+.lv-signbar{padding:0 14px}.lv-signbar .sign-clock{font-size:13px;padding:2px 10px;margin:2px 0}.lv-signbar .sign-clock.over{padding-left:0}
+/* Safeguarding: always red, always in words, with a shield. */
+.sg-pill{display:inline-flex;align-items:center;gap:4px}
+.ov-row.sg{border-left:4px solid var(--red);background:color-mix(in srgb,var(--red) 8%,transparent)}
+.sg-strip{border:2px solid var(--red);background:color-mix(in srgb,var(--red) 8%,var(--card,transparent))}
+.sg-strip h2{display:flex;align-items:center;gap:6px;color:var(--bad)}
+.sg-strip h2 svg{width:20px;height:20px}
+.sg-line{display:block;padding:8px 0;border-top:1px solid var(--line);color:inherit;text-decoration:none}
+.sg-line .ov-go{float:right;color:var(--brand-text)}
+.ov-all{margin-top:8px;min-height:44px}
+.side-g.sg .side-gl{display:inline-flex;align-items:center;gap:4px;color:var(--bad);font-weight:700}
+/* Folded sections (fold.js): the summary is a big, plain tap target. */
+.fold>summary{min-height:44px;display:flex;align-items:center;flex-wrap:wrap;gap:6px;cursor:pointer}
+.fold>.fold-body{margin-top:10px}
+.today-sec>h2{margin-top:18px}
+.needs-now .ov-row{margin:0}
+.fold-body>.card,.fold-body>section.card,.fold-body>.ov>.card{border:0;background:none;box-shadow:none;padding:0}

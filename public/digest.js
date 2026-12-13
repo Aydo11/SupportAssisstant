@@ -9,7 +9,7 @@ export async function digestPage(app) {
   const section = (k) => {
     const x = d[k];
     if (x.anonymised) return `<div class="card"><h2>${SECTIONS[k]} <span class="count">${x.total}</span></h2><div class="muted">Residents (initials only): ${esc(x.initials.join(", ") || "none")}</div></div>`;
-    return `<div class="card"><h2>${SECTIONS[k]} <span class="count">${x.length}</span></h2>${x.map((i) => `<a class="line" href="${esc(i.href)}"><b>${esc(i.resident)}</b> <span class="muted">${esc(i.text)}</span></a>`).join("") || '<div class="muted">Nothing this week.</div>'}</div>`;
+    return `<div class="card"><h2>${SECTIONS[k]} <span class="count">${x.length}</span></h2>${x.map((i) => `<a class="line" href="${esc(i.href)}"><b>${esc(i.resident)}</b> <span class="muted">${esc(i.text)}</span></a>`).join("") || '<div class="muted">Nothing this week. Nice work.</div>'}</div>`;
   };
   app.innerHTML = `<div class="row between"><div><h1>Weekly digest</h1><div class="muted">${esc(ROLES[u.role]?.label ?? u.role)} · ${u.role === "worker" ? `${esc(u.name)}'s residents` : u.role === "rsl" ? "counts and initials only" : u.role === "agent" ? "tenants in your properties, figures only" : u.role === "manager" ? "your team's residents" : "all residents"} · worked out from the records on file</div></div>
     <button class="btn ghost" id="dg-ai">Write AI summary</button></div><div id="dg-sum"></div>${Object.keys(SECTIONS).map(section).join("")}`;

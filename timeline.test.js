@@ -323,6 +323,6 @@ test("wellbeing checks: flagged when fewer than 3 in the last 7 days", async () 
   const { alerts } = await import("./public/timeline.js");
   const wb = (date) => ({ date, created: date, text: "Welfare check.", worker: "Jo", supportType: "Welfare Check" });
   const r = (dates) => ({ name: "T", moveIn: "2026-10-01", risks: [], proofs: [], notes: dates.map(wb) });
-  assert.match(alerts(r(["2026-12-10"]), "2026-12-12").find((a) => a.kind === "Wellbeing checks due").text, /1 of 3/);
-  assert.ok(!alerts(r(["2026-12-07", "2026-12-09", "2026-12-11"]), "2026-12-12").some((a) => a.kind === "Wellbeing checks due"));
+  assert.match(alerts(r(["2026-12-10"]), "2026-12-12").find((a) => a.kind === "Welfare checks due").text, /1 of 3/);
+  assert.ok(!alerts(r(["2026-12-07", "2026-12-09", "2026-12-11"]), "2026-12-12").some((a) => a.kind === "Welfare checks due"));
 });

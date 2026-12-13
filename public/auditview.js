@@ -103,7 +103,7 @@ export async function audit(id, h) {
     return fs.length ? `<div class="sev"><h3>${pill(SEV[sev], sev)} ${fs.length}</h3>${groups.map(([f, ...more]) => `<div class="finding ${sev}"><div class="row between"><b>${esc(f.title)}${more.length ? ` (${more.length + 1} times)` : ""}</b><span class="muted">${f.from}</span></div>
       <div>${esc(f.detail)}</div>${f.quote ? `<div class="quote">“${esc(f.quote)}”</div>` : ""}${f.source ? `<div class="muted">Source: ${src(f)}</div>` : ""}
       ${more.map((m) => `<div class="muted">• ${esc(m.detail)}${m.source ? ` Source: ${src(m)}` : ""}</div>`).join("")}</div>`).join("")}</div>` : "";
-  }).join("") || `<div class="muted">No findings.</div>`;
+  }).join("") || `<div class="muted">No findings. Nothing to fix.</div>`;
 
   // Contact record.
   const c = a.contact, max = Math.max(1, ...c.weeks.map((w) => w.faceToFace + w.other + w.missed));
@@ -130,6 +130,7 @@ export async function audit(id, h) {
     <div><b>${esc(a.summary)}</b></div>${ai.conclusion ? `<div>${esc(ai.conclusion)}</div>` : ""}
     <div class="grid">${Object.entries(AREAS).map(([k, label]) => `<div><div class="row between"><span>${label}</span><b>${a.scores[k].score}/4</b></div><div class="meter"><div style="width:${a.scores[k].score * 25}%"></div></div></div>`).join("")}</div>
     ${timeline}</div>
+  <div class="card no-print row between wrap"><div><b>Turn this audit into work</b><div class="muted">Set the findings as tasks for ${esc(workerLabel(r))}. They see them on Today and mark them done for you to sign off.</div></div><a class="btn" href="#/residents/${r.id}/actions">Set tasks for ${esc(workerLabel(r))}</a></div>
 
   ${ai.profile ? `<div class="card"><h2>Profile and records</h2><div>${esc(ai.profile)}</div><div><b>How the records were made.</b> ${esc(ai.records)}</div>
     <table class="tbl"><tr><th>Document</th><th>Date</th><th>Status</th><th>Why</th></tr>${(ai.documents ?? []).map((d) => `<tr><td>${esc(d.name)}</td><td>${d.date ? esc(nice(d.date)) : "–"}</td><td>${pill(DOC[d.status], d.status)}</td><td>${esc(d.note)}</td></tr>`).join("")}</table></div>` : ""}
@@ -146,7 +147,7 @@ export async function audit(id, h) {
     <div class="label">Weeks with no support delivered since move-in</div>${list(a.gaps, (g) => `<div>${esc(nice(g.from))} to ${esc(nice(g.to))} (${g.weeks} week${g.weeks > 1 ? "s" : ""})</div>`)}</div>
 
   <div class="card"><h2>3-monthly review</h2>
-    <table class="tbl"><tr><th>Quarter</th><th>Records</th><th>Summary</th><th>Results</th><th>RAG</th></tr>${c.quarters.map((q) => { const x = quarterAi(q); return `<tr><td><b>Q${q.q}</b><br><span class="muted">${esc(nice(q.start))} to ${esc(nice(q.end))}</span></td>
+    <table class="tbl"><tr><th>Quarter</th><th>Records</th><th>Summary</th><th>Results</th><th>Rating</th></tr>${c.quarters.map((q) => { const x = quarterAi(q); return `<tr><td><b>Q${q.q}</b><br><span class="muted">${esc(nice(q.start))} to ${esc(nice(q.end))}</span></td>
       <td>${q.notes} (${q.faceToFace} face to face, ${q.other} other, ${q.missed} missed)<br><span class="muted">${q.withProof} with proof</span></td>
       <td>${esc(x.summary ?? "–")}</td><td>${esc(x.results ?? "–")}${(x.outcomeNotes ?? []).map((n) => `<div class="muted">• ${esc(n)}</div>`).join("")}</td><td>${x.rag ? pill(x.rag, x.rag) : "–"}</td></tr>`; }).join("")}</table></div>
 

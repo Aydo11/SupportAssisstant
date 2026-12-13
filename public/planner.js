@@ -19,7 +19,7 @@ export const KINDS = {
   session: { word: "Visit", tone: "GREEN" },
   review: { word: "Quarterly review", tone: "violet" },
   plan: { word: "Risk plan review", tone: "violet" },
-  deadline: { word: "BCC deadline", tone: "RED" },
+  deadline: { word: "Council deadline (BCC)", tone: "RED" },
   missed: { word: "Missed visit", tone: "AMBER" },
   movein: { word: "Move-in anniversary", tone: "GREEN" },
   mine: { word: "My to-do", tone: "blue" },
@@ -91,7 +91,7 @@ export function calendarItems(residents, me, from, to, personal = [], see = () =
     for (let q = 1; q <= 40; q++) { const due = plusMonths(r.moveIn, 3 * q); if (due > to) break; if (!(r.reviews ?? []).some((v) => v.q === q)) add(r, "review", due, `Quarter ${q} review`, `#/review/${r.id}/${q}`); }
     // Each risk plan is reviewed at least every 12 months (timeline.js planOverdue).
     for (const k of r.risks ?? []) if (/^\d{4}-\d{2}-\d{2}/.test(k.plan ?? "")) add(r, "plan", plusMonths(k.plan.slice(0, 10), 12), `Risk plan review: ${k.name}`, file(r, "actions"));
-    if (r.deadline) add(r, "deadline", r.deadline, "BCC deadline", file(r));
+    if (r.deadline) add(r, "deadline", r.deadline, "Council deadline (BCC)", file(r));
     for (let y = 0; y <= 20; y++) { const a = plusMonths(r.moveIn, 12 * y); if (a > to) break; add(r, "movein", a, y ? `${y} year${y > 1 ? "s" : ""} since moving in` : "Moved in", file(r)); }
   }
   for (const t of personal) if (!t.done) add(null, "mine", t.due, t.text, "", { id: t.id });

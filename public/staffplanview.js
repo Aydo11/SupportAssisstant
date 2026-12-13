@@ -146,12 +146,12 @@ export async function staffAuditPage({ app, api, residents }) {
   const RANK = { RED: 0, AMBER: 1, GREEN: 2 }, PRANK = { overdue: 0, "ready to sign off": 1, "on track": 2, "no plan": 3, "signed off": 4 };
   const rows = names.map((n) => { const a = w.rows.find((x) => x.worker === n) ?? {}, wd = workerWording(n, residents), p = plans[n] ?? { status: "no plan", done: 0, total: 0, overdue: 0 };
     return { n, rag: a.rag ?? null, avg: a.avg ?? null, wording: wd.avg, wordingRag: wd.rag, plan: p, overdue: (a.overdue ?? 0) + p.overdue }; });
-  const COLS = [["n", "Worker", (x) => x.n], ["rag", "Audit RAG", (x) => RANK[x.rag] ?? 3], ["avg", "Average score", (x) => x.avg ?? 99], ["wording", "Wording score", (x) => x.wording ?? 99], ["plan", "Action plan", (x) => PRANK[x.plan.status] ?? 5], ["overdue", "Overdue actions", (x) => -x.overdue]];
+  const COLS = [["n", "Worker", (x) => x.n], ["rag", "Audit rating", (x) => RANK[x.rag] ?? 3], ["avg", "Average score", (x) => x.avg ?? 99], ["wording", "Wording score", (x) => x.wording ?? 99], ["plan", "Action plan", (x) => PRANK[x.plan.status] ?? 5], ["overdue", "Overdue actions", (x) => -x.overdue]];
   const st = { by: "rag", dir: 1 };
   const draw = () => {
     const get = COLS.find((c) => c[0] === st.by)[2];
     rows.sort((x, y) => { const a = get(x), b = get(y); return (typeof a === "string" ? a.localeCompare(b) : a - b) * st.dir || x.n.localeCompare(y.n); });
-    app.innerHTML = `<div class="row between"><div><h1>All staff audit summary</h1><div class="muted">Every support worker: worker audit RAG and score (last 8 weeks), note wording score out of 7, action plan and overdue actions (on residents' files and on their plan). Checked in code, no AI.</div></div>
+    app.innerHTML = `<div class="row between"><div><h1>All staff audit summary</h1><div class="muted">Every support worker: worker audit rating and score (last 8 weeks), note wording score out of 7, action plan and overdue actions (on residents' files and on their plan). Checked in code, no AI.</div></div>
       <div class="row no-print"><a class="btn ghost" href="#/workers">Workers</a><button type="button" class="btn ghost" id="sp-pdf">Download PDF</button><button type="button" class="btn ghost" id="sp-csv">Download CSV</button></div></div>
       <div class="card"><div class="scroll"><table class="tbl sp-tbl"><caption class="sr">Sort by pressing a column heading</caption><tr>${COLS.map(([k, l]) => `<th aria-sort="${st.by === k ? (st.dir > 0 ? "ascending" : "descending") : "none"}"><button type="button" data-sort="${k}">${l}${st.by === k ? (st.dir > 0 ? " ▲" : " ▼") : ""}</button></th>`).join("")}</tr>
       ${rows.map((x) => `<tr><td><a href="#/worker/${enc(x.n)}">${esc(x.n)}</a></td><td>${x.rag ? `<span class="pill ${x.rag}">${x.rag}</span>` : `<span class="pill soft">No residents</span>`}</td><td>${x.avg == null ? "–" : `${x.avg}/20`}</td>

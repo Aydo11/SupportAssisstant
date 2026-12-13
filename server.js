@@ -37,7 +37,7 @@ import { routeProblem, seer, shapeFor, NOT_YOURS, actionProblem, logOpen, orgOf,
 import { checkHandout } from "./handout.js";
 import { login, newSession, sessionFor, sessionCookie, endSessions, whoOf, gate, setAccount, changePassword, hashPassword, accountOp, statusOf, tempPassword } from "./auth.js";
 import { checkElaborate, elabInput, sessionFacts } from "./public/aicore.js";
-import { sessions as noteList, offlineStamp, canWriteNote, nextStepProblem, repeatedSentence, mostlyRepeated, stayFacts, rmsProblems, CONTACT_DAYS, checkSuggestions, nextPlanned, signProblem, agreedSteps, SESSION_RULES, wordCount, sessionDateProblem, nextSessionDate, gapQuestions } from "./public/timeline.js";
+import { sessions as noteList, offlineStamp, canWriteNote, nextStepProblem, repeatedSentence, mostlyRepeated, stayFacts, rmsProblems, CONTACT_DAYS, checkSuggestions, nextPlanned, signProblem, agreedSteps, SESSION_RULES, wordCount, sessionDateProblem, nextSessionDate, gapQuestions, minsSince, signReminders } from "./public/timeline.js";
 import { AREAS, flagged, unrated, answersText, checkDraft, cleanForms, signProblems, toAssessment, highRisks } from "./public/riskq.js";
 import { checkUpload, prefill, checkRead, checkSave, fileForms, settleRead, MAX_FORMS } from "./intake.js";
 import { migrate, occupancy, checkRoom, propertyFrom, archive, unarchive, roomOf, seedAgents } from "./properties.js";
@@ -106,8 +106,20 @@ store._settingsLog ??= [];
 store._services ??= SERVICE_SEED.map((x) => ({ ...x }));
 // How many tenants one key worker should have. Over it shows as overloaded on the Staff pages.
 const CASELOAD_TARGET = 20, caseloadTarget = () => store._settings.caseloadTarget ?? CASELOAD_TARGET;
-const setContact = () => residents.forEach((r) => (r.contactDays = store._settings.contactDays));
+// signWithinMins (Settings): new sessions get it, and each file carries it so Get ready can say it with no signal.
+const SIGN_DEFAULT = SESSION_RULES.signWithinMins;
+const setContact = () => { SESSION_RULES.signWithinMins = store._settings.signWithinMins ?? SIGN_DEFAULT; residents.forEach((r) => { r.contactDays = store._settings.contactDays; r.signWithinMins = SESSION_RULES.signWithinMins; }); };
 setContact();
+// One reminder to the worker when a session isn't signed by its target: a to-do (shown on Today), ticked off when the note is signed.
+const remindSign = () => {
+  const open = residents.map((r) => ({ id: r.id, name: r.name, session: store[r.id]?.session })).filter((x) => x.session);
+  for (const x of signReminders(open)) {
+    const t = personalOp(((store._todos ??= {})[x.worker] ??= []), { op: "add", text: x.text, due: todayIso() });
+    store[x.id].session.signReminded = { at: new Date().toISOString(), todoId: t.id };
+  }
+  return open.length;
+};
+setInterval(() => { try { const before = JSON.stringify(store._todos ?? {}); remindSign(); if (JSON.stringify(store._todos ?? {}) !== before) save(); } catch {} }, 60e3).unref();
 // Nothing imported from RoomMatch goes to the AI until an admin records that the DPIA is signed off (Settings). Every AI call passes here.
 const NO_AI_IMPORT = "The AI is off for records imported from RoomMatch until the DPIA is signed off.";
 const ask = (mode, text, files = []) => {
@@ -326,7 +338,7 @@ const newPlanVersion = (plan, weeks, rec) => {
 };
 // The resident's choice of focus on Get ready (from the option cards, or "Something else"). Checked here: the page is not trusted.
 const focusChoice = (r, c, me) => {
-  const by = c?.by === "worker" ? "worker" : "resident", why = String(c?.why ?? "").trim().slice(0, 100);
+  const by = ["worker", "picked"].includes(c?.by) ? c.by : "resident", why = String(c?.why ?? "").trim().slice(0, 100);
   const f = c?.other ? otherFocus(r, c.other) : { title: String(c?.title ?? "").trim().slice(0, 120), risk: r.risks.some((k) => k.name === c?.risk) ? c.risk : "" };
   if (!f.title) bad("Pick one focus, or type what they would like to work on.");
   return { ...f, why: c?.other ? "Their own idea" : why, by, worker: me?.name ?? "", at: new Date().toISOString() };
@@ -592,7 +604,7 @@ const routes = {
     if (who.role !== "admin") bad("Only an admin can change staff.");
     const row = staffOp(store._staff, store._staffLog, b, who.name); setWorkers(); save(); return row;
   },
-  "GET /api/settings": () => ({ ...store._settings, caseloadTarget: caseloadTarget(), dpiaSignedOff: !!store._settings.dpiaSignedOff }),
+  "GET /api/settings": () => ({ ...store._settings, caseloadTarget: caseloadTarget(), dpiaSignedOff: !!store._settings.dpiaSignedOff, signWithinMins: SESSION_RULES.signWithinMins }),
   "POST /api/settings": (_, b, __, me) => {
     const contactDays = Number(b.contactDays ?? store._settings.contactDays), caseloadTarget = Number(b.caseloadTarget ?? store._settings.caseloadTarget ?? CASELOAD_TARGET);
     if (!Number.isInteger(contactDays) || contactDays < 1 || contactDays > 60) bad("Expected contact: give a whole number of days from 1 to 60.");
@@ -602,8 +614,10 @@ const routes = {
     // onCall: the number workers ring out of hours, shown on every Session guide's safety box.
     const onCall = b.onCall === undefined ? store._settings.onCall ?? "" : String(b.onCall).trim().slice(0, 20);
     if (onCall && !/^[0-9 +()-]{3,20}$/.test(onCall)) bad("On-call number: use only numbers and spaces.");
-    store._settings = { ...store._settings, contactDays, caseloadTarget, dpiaSignedOff, onCall };
-    store._settingsLog.push({ contactDays, caseloadTarget, dpiaSignedOff, onCall, by: me.name, at: new Date().toISOString() });
+    const signWithinMins = Number(b.signWithinMins ?? store._settings.signWithinMins ?? SIGN_DEFAULT);
+    if (!Number.isInteger(signWithinMins) || signWithinMins < 30 || signWithinMins > 480) bad("Session and write-up time: give a whole number of minutes from 30 to 480.");
+    store._settings = { ...store._settings, contactDays, caseloadTarget, dpiaSignedOff, onCall, signWithinMins };
+    store._settingsLog.push({ contactDays, caseloadTarget, dpiaSignedOff, onCall, signWithinMins, by: me.name, at: new Date().toISOString() });
     setContact(); save(); return store._settings;
   },
   // Settings → Services. Everyone reads it (the Session guide uses it); managers and admins change it; only admins import.
@@ -910,7 +924,7 @@ const routes = {
     const worker = me.role !== "worker" && store._staff.some((x) => x.name === w && x.role === "worker") && me.see({ worker: w }) ? w : me.name;
     // Started on a phone with no signal: its start time counts, if it is inside the last 48 hours (never in the future).
     const off = b.startedAt && offlineStamp(Date.parse(b.startedAt), new Date(Date.now() - SESSION_RULES.lateEntryHours * 36e5).toISOString()), startedAt = off || new Date().toISOString();
-    s.session ??= { date: startedAt.slice(0, 10), startedAt, worker, ...(off && { offline: true }) };
+    s.session ??= { date: startedAt.slice(0, 10), startedAt, worker, signWithinMins: SESSION_RULES.signWithinMins, ...(off && { offline: true }) };
     save();
     return s.session;
   },
@@ -1131,7 +1145,7 @@ BARRIERS: ${line(b.barriers) || "[NOT GIVEN]"}` : "";
     const prompts = RMS_PROMPTS.map(([k, q]) => [q, line(b.prompts?.[k])]).filter(([, a]) => a);
     const answers = [`SUPPORT TYPE (RMS): ${sessionType(b.supportType)}. MODE (RMS): ${sessionMode(b.how)}.`, ...(b.answers || []).map((a, i) => `Q${i + 1}: ${a.q}\nRESIDENT ANSWER (as typed): ${a.a}`),
       ...(prompts.length ? [`RMS PROMPTS (worker's answers, use them where they fit): ${prompts.map(([q, a]) => `${q}: ${a}`).join("; ")}`] : [])].join("\n");
-    const input = `${context(r)}\n\nSESSION: ${b.duration || "[NOT GIVEN]"}, ${b.how || "in person"}. Worker: ${b.worker || r.worker}.${visit}\n${answers}\nWORKER SUMMARY:\n${String(b.summary || "").replace(/\s*\n\s*/g, " ")}\nSESSION DATE: ${sess.date}\nSTART: ${b.start || ""}\nNEXT PLANNED SESSION: ${nextSessionDate(allNotes(r).filter((n) => n.contact !== "Missed").map((n) => n.date), sess.date)}${s.prep?.choice ? `\nFOCUS CHOSEN: ${s.prep.choice.title}. ${s.prep.choice.by === "resident" ? `${r.name.split(" ")[0]} chose it (the resident's choice)` : `${s.prep.choice.worker} chose it because ${r.name.split(" ")[0]} didn't mind`}.` : ""}\nRISKS WORKED ON (risk assessment): ${(b.risks || []).map((n) => `${n} (risk score ${r.risks.find((k) => k.name === n)?.score ?? "[NOT GIVEN]"})`).join("; ") || "[NOT GIVEN]"}\nSUPPORT PLAN GOALS WORKED ON: ${(b.goals || []).join("; ") || "[NOT GIVEN]"}\nRESIDENT'S OWN WORDS (quote exactly): "${words}"\nFOLLOW-UP FROM LAST TIME: ${(b.followUps || []).map((f) => `${f.text}: ${f.status}${f.cameOf ? `, ${f.cameOf}` : ""}${f.reason ? ` (dropped: ${f.reason})` : ""}`).join("; ") || "none"}\nPROOF SAVED: ${[b.proof, ...(b.proofNames || [])].filter(Boolean).join("; ") || "none"}${b.outcome ? `\nWHAT CAME OUT OF IT (worker): ${String(b.outcome).replace(/\s*\n\s*/g, " ")}` : ""}${(b.actions || []).length ? `\nACTIONS: ${b.actions.map((a) => `${a.text} (${a.status})`).join("; ")}` : ""}${(b.nextSteps || []).length ? `\nAGREED NEXT STEPS: ${b.nextSteps.map((x) => `${x.text}${x.due ? ` by ${x.due}` : ""}${x.who ? `, ${x.who}` : ""}`).join("; ")}` : ""}${gaps.length ? `\nWORKER'S ANSWERS TO EARLIER QUESTIONS (facts, in the worker's words): ${gaps.map((g) => `${g.q} Answer: ${g.a}`).join(" | ")}` : ""}`;
+    const input = `${context(r)}\n\nSESSION: ${b.duration || "[NOT GIVEN]"}, ${b.how || "in person"}. Worker: ${b.worker || r.worker}.${visit}\n${answers}\nWORKER SUMMARY:\n${String(b.summary || "").replace(/\s*\n\s*/g, " ")}\nSESSION DATE: ${sess.date}\nSTART: ${b.start || ""}\nNEXT PLANNED SESSION: ${nextSessionDate(allNotes(r).filter((n) => n.contact !== "Missed").map((n) => n.date), sess.date)}${s.prep?.choice ? `\nFOCUS CHOSEN: ${s.prep.choice.title}. ${s.prep.choice.by === "resident" ? `${r.name.split(" ")[0]} chose it (the resident's choice)` : s.prep.choice.by === "picked" ? `Picked from the plan and risks (${s.prep.choice.why}); ${s.prep.choice.worker} kept it` : `${s.prep.choice.worker} chose it because ${r.name.split(" ")[0]} didn't mind`}.` : ""}\nRISKS WORKED ON (risk assessment): ${(b.risks || []).map((n) => `${n} (risk score ${r.risks.find((k) => k.name === n)?.score ?? "[NOT GIVEN]"})`).join("; ") || "[NOT GIVEN]"}\nSUPPORT PLAN GOALS WORKED ON: ${(b.goals || []).join("; ") || "[NOT GIVEN]"}\nRESIDENT'S OWN WORDS (quote exactly): "${words}"\nFOLLOW-UP FROM LAST TIME: ${(b.followUps || []).map((f) => `${f.text}: ${f.status}${f.cameOf ? `, ${f.cameOf}` : ""}${f.reason ? ` (dropped: ${f.reason})` : ""}`).join("; ") || "none"}\nPROOF SAVED: ${[b.proof, ...(b.proofNames || [])].filter(Boolean).join("; ") || "none"}${b.outcome ? `\nWHAT CAME OUT OF IT (worker): ${String(b.outcome).replace(/\s*\n\s*/g, " ")}` : ""}${(b.actions || []).length ? `\nACTIONS: ${b.actions.map((a) => `${a.text} (${a.status})`).join("; ")}` : ""}${(b.nextSteps || []).length ? `\nAGREED NEXT STEPS: ${b.nextSteps.map((x) => `${x.text}${x.due ? ` by ${x.due}` : ""}${x.who ? `, ${x.who}` : ""}`).join("; ")}` : ""}${gaps.length ? `\nWORKER'S ANSWERS TO EARLIER QUESTIONS (facts, in the worker's words): ${gaps.map((g) => `${g.q} Answer: ${g.a}`).join(" | ")}` : ""}`;
     const note = await writeNote(input, SESSION_RULES.maxWordsDetails, ask);
     if (b.safeguarding === "concern") { note.safeguardingFlag = true; note.safeguardingMessage ||= "A safeguarding concern was raised in this session. Follow the safeguarding procedure now and tell your manager or on-call."; }
     // The outcome always has its own place: "What came out of it" and "What changed" (their words, exactly) in the note, CRM summary and RMS text.
@@ -1201,6 +1215,7 @@ BARRIERS: ${line(b.barriers) || "[NOT GIVEN]"}` : "";
   "POST /api/approve": (r, b) => {
     const s = state(r.id);
     if (!s.draft) throw Object.assign(new Error("No draft to approve."), { status: 400 });
+    if (s.draft.auditStale) throw Object.assign(new Error("The note was changed and has not been checked again yet. Reload this page to check it, then sign."), { status: 400 });
     if (s.draft.audit.rag === "RED") throw Object.assign(new Error("A RED note cannot be approved. Fix the listed items first."), { status: 400 });
     if (!b.signedBy) throw Object.assign(new Error("Sign the note before approving."), { status: 400 });
     const sess = openSession(s), i = s.draft.input, str = (x) => String(x ?? "").trim().slice(0, 300);
@@ -1232,13 +1247,17 @@ BARRIERS: ${line(b.barriers) || "[NOT GIVEN]"}` : "";
       typed: Object.fromEntries(Object.entries(i.typed && typeof i.typed === "object" ? i.typed : {}).slice(0, 20).map(([k, v]) => [str(k), String(v ?? "").slice(0, 3000)])),
       linked: str(i.linked) ? str(i.linked).split("\n").map((x) => x.trim()).filter(Boolean) : [],
       ...(choice && { focus: { title: choice.title, risk: choice.risk, by: choice.by, worker: choice.worker } }),
+      // Minutes from the server-stamped start to signing, and the target that applied (shown on the note, counted by managers).
+      signedMins: minsSince(sess.startedAt, new Date().toISOString()), signTarget: sess.signWithinMins ?? SESSION_RULES.signWithinMins,
     });
+    const rem = sess.signReminded && (store._todos?.[sess.worker] ?? []).find((t) => t.id === sess.signReminded.todoId);
+    if (rem) Object.assign(rem, { done: true, doneAt: new Date().toISOString() }); // the reminder is done: the note is signed
     // The roadmap after the session: the week is done (with proof or talk only, from its notes). If they chose something else,
     // the planned topic moves later (a new plan version), and a 5+ risk that would wait too long gets a check-in next week.
     if (stop && !followed) {
       const first = r.name.split(" ")[0], proof = !!(i.proof || files.length || (Array.isArray(i.proofNames) && i.proofNames.length));
       const u = choice && planAfterSession(r.risks, plan.weeks, n, choice, s.notes.at(-1).risks);
-      if (u) newPlanVersion(plan, u.weeks, { date: today, at: new Date().toISOString(), by: b.signedBy, via: "after session", week: n, from: u.from, fromRisk: stop.risk, reason: `Changed after the session on ${ukDate(sess.date)}: ${choice.by === "resident" ? `${first} chose` : `${choice.worker} chose (${first} didn't mind)`} ${choice.title}`, movedTo: u.movedTo, checkIns: u.checkIns });
+      if (u) newPlanVersion(plan, u.weeks, { date: today, at: new Date().toISOString(), by: b.signedBy, via: "after session", week: n, from: u.from, fromRisk: stop.risk, reason: `Changed after the session on ${ukDate(sess.date)}: ${choice.by === "resident" ? `${first} chose` : choice.by === "picked" ? `picked from the plan (${choice.worker} kept it):` : `${choice.worker} chose (${first} didn't mind)`} ${choice.title}`, movedTo: u.movedTo, checkIns: u.checkIns });
       s.notes.at(-1).planUpdate = `Plan updated: week ${n} done${proof ? "" : " (talk only)"}${u ? `, on ${choice.title}. ${u.from} moved to week ${u.movedTo}.${u.checkIns.length ? ` Quick check-in on ${u.checkIns.join(" and ")} added to week ${n + 1}.` : ""} The plan before is kept as version ${plan.versions.length}.` : "."}`;
     }
     const crmSummary = withSteps(s.draft.note.crmSummary, nextSteps); // steps accepted after the draft was written
@@ -1378,7 +1397,7 @@ BARRIERS: ${line(b.barriers) || "[NOT GIVEN]"}` : "";
     return e;
   },
   // Personal to-dos: the signed-in person's own list (planner on the dashboard and Today). Not part of any tenant's file.
-  "GET /api/mytodos": (_, __, ___, me) => store._todos?.[me.name] ?? [],
+  "GET /api/mytodos": (_, __, ___, me) => { if (remindSign()) save(); return store._todos?.[me.name] ?? []; },
   "POST /api/mytodos": (_, b, __, me) => { const t = personalOp(((store._todos ??= {})[me.name] ??= []), b); save(); return t; },
   // A safeguarding concern raised from the quick tools, outside a session. Kept as an open safeguarding flag (never deleted),
   // so it shows at the top of the manager's "Needs your attention" until it is resolved.
@@ -1543,12 +1562,20 @@ const auditDraft = async (r, d) => {
   // Rule checks cap the AI's scores (scoreNote): no proof, no resident's words, [NOT GIVEN] parts, no next step. Any RMS-text problem makes it RED.
   const i = d.input;
   Object.assign(audit, scoreNote(audit, d.note.sections.map((x) => `${x.heading}: ${x.text}`).join("\n"), { words: String(i.words || "").trim(), proof: [i.proof, ...(i.proofNames || [])].filter(Boolean).join("; "), steps: [...(i.nextSteps || []), ...(d.suggested || [])] }, d.rmsProblems ?? []));
+  d.auditStale = false;
   return (d.audit = audit);
 };
 const applyEdit = routes["POST /api/edit/apply"];
 routes["POST /api/edit/apply"] = async (r, b, url, who) => {
   const d = applyEdit(r, b, url, who);
-  if (b.accepted?.length) { await auditDraft(r, d); save(); }
+  // A run of fixes skips the slow full AI re-check on each Accept (recheck: false) and asks for one at the end (/api/edit/recheck).
+  if (b.accepted?.length) { if (b.recheck === false) d.auditStale = true; else await auditDraft(r, d); save(); }
+  return d;
+};
+routes["POST /api/edit/recheck"] = async (r) => {
+  const d = state(r.id).draft;
+  if (!d?.note) bad("There is no draft note to check.");
+  await auditDraft(r, d); save();
   return d;
 };
 // Fix list on Check and sign: the worker adds a missing detail in their own words. It joins what they typed for "What we did",

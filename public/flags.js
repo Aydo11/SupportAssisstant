@@ -187,6 +187,6 @@ export function flagRollup(residents) {
   if (role === "rsl") return `<div class="card"><h2>Open flags on signed notes</h2>${counts}<div class="muted">Counts only. Names and notes are not shown to the RSL.</div>${links}</div>`;
   const order = { safeguarding: 0, compliance: 1, tip: 2 };
   return `<div class="card"><div class="row between"><h2>Open flags <span class="count">${open.length}</span></h2>${links}</div>${counts}
-    ${open.sort((a, b) => order[a.type] - order[b.type] || b.at.localeCompare(a.at)).slice(0, 12).map((f) => `<a class="line" href="#/visit/${f.r.id}/${f.noteId}">${chip(f)}<div class="muted">${esc(f.r.name)} · ${esc(f.r.property)} · ${esc(f.at.slice(0, 10))}</div></a>`).join("") || '<div class="muted">No open flags on signed notes.</div>'}
+    ${open.sort((a, b) => order[a.type] - order[b.type] || b.at.localeCompare(a.at)).slice(0, 12).map((f) => `<a class="line" href="#/visit/${f.r.id}/${f.noteId}">${chip(f)}<div class="muted">${esc(f.r.name)} · ${esc(f.r.property)} · ${esc(f.at.slice(0, 10))}</div></a>`).join("") || '<div class="muted">No open flags on signed notes. Nice work.</div>'}
     <div class="muted">${role === "manager" ? "Your team's open flags." : "All open flags."} Draft notes are not counted until they are signed.</div></div>`;
 }

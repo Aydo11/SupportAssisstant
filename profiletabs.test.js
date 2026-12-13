@@ -49,11 +49,11 @@ test("a group's tab links to its first section", () => {
 });
 
 const base = { id: "alex", name: "Alex Sample", roadmap: { stops: [] } };
-test("one main button: carry on, build plan, start session or get ready", () => {
+test("one main button: carry on, build plan or get ready", () => {
   const opts = { canAdd: true, draftHref: "#/check/alex" };
   assert.equal(mainAction({ ...base, session: {} }, opts).label, "Carry on with session");
   assert.equal(mainAction({ ...base, roadmap: null }, opts).label, "Build plan");
-  assert.equal(mainAction({ ...base, prep: {} }, opts).label, "Start session");
+  assert.equal(mainAction({ ...base, prep: {} }, opts).label, "Get ready"); // Get ready always comes first, even when it was made earlier
   assert.equal(mainAction(base, opts).href, "#/prep/alex");
   assert.equal(mainAction(base, { canAdd: false }), null);
   assert.equal(mainAction({ ...base, archived: { date: "2026-01-01" } }, opts), null);
@@ -64,7 +64,7 @@ test("what to do next is one plain line", () => {
   assert.match(nextLine(base, o), /^Get ready for the next session with Alex\.$/);
   assert.match(nextLine({ ...base, prep: {} }, o), /Start the session with Alex/);
   assert.match(nextLine({ ...base, roadmap: null }, o), /Build Alex's weekly plan/);
-  assert.match(nextLine({ ...base, deadline: "2026-12-01" }, o), /BCC deadline has passed/);
+  assert.match(nextLine({ ...base, deadline: "2026-12-01" }, o), /council deadline \(BCC\) has passed/);
   assert.match(nextLine({ ...base, archived: {} }, o), /moved out/);
   assert.equal(nextLine(base, { canAdd: false, today: "2026-12-12" }), "");
 });

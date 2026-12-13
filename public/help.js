@@ -6,21 +6,21 @@ const WRITERS = ["worker", "manager", "auditor", "admin"], CHECKERS = ["manager"
 
 export const GUIDES = [
   // Support workers
-  { group: "worker", roles: WRITERS, title: "Get ready and do a session", go: "#/today", walk: { screens: ["today", "prep", "session", "check"], steps: [
+  { group: "worker", roles: WRITERS, title: "Get ready and do a session", go: "#/today", walk: { screens: ["today", "prep", "live", "session"], steps: [
     { go: "#/today", at: '.today-card a[href="#/residents/{r}"], .today-card', why: "{name} is not due today. You can open them from Residents." },
     { go: "#/residents/{r}", at: ".rp-start" },
     { go: "#/prep/{r}", at: '.cta a[href^="#/session/"]', why: "This screen opens when you tap Get ready." },
-    { go: "#/session/{r}/did", at: "#go", type: ["#sum", "Read a letter from the council together and phoned the housing benefit team."] },
-    { go: "#/session/{r}/check", at: "#go" },
-    { go: "#/check/{r}", at: "#approve", why: "Check and sign opens after you tap Use this on the full note." },
+    { go: "#/live/{r}", at: "#lv-next, .lv-step", why: "This screen opens when you tap Start session." },
+    { go: "#/session/{r}", at: "#left, #go" },
+    { go: "#/session/{r}/sign", at: "#approve, #go", why: "Check and sign shows under the note once you tap Write the full note." },
   ] },
     steps: [
     "Open Today. Find the resident under Due today.",
     "Tap Get ready. If there is no plan yet, tap Build plan first.",
-    "Read Ask (their name), then tap Start session.",
-    "Answer one question on each screen. Tap Next to move on.",
-    "On the last screen tap Elaborate into full note, read it, then tap Use this.",
-    "On Check and sign, let them sign, tick the box, then tap Approve and sign.",
+    "Check today's focus (tap Change to pick another), then tap Start session.",
+    "Go through each task with them on the session screen, then tap Write it up now.",
+    "On Write up and sign, answer what's still needed at the top, then tap Write the full note.",
+    "Under the note, let them sign, tick the box, then tap Approve and sign.",
   ], tryIt: { resident: "Robin Placeholder", go: "#/residents/{r}", intro: "Robin already has a plan. Open Robin, tap Get ready, then Start session. Use these made-up answers:", answers: [
     ["What did you do together?", "Read a letter from the council together and made a phone call to the housing benefit team."],
     ["What did Robin do themselves?", "Robin made the call and gave their reference number."],
@@ -34,7 +34,7 @@ export const GUIDES = [
     { at: '[data-el="sum"]', press: '[data-el="sum"]' },
     { at: '#el-sum .chg, [data-el="sum"]' },
     { at: '#el-sum [data-acc], #el-sum [data-keep], [data-el="sum"]', why: "Use this shows up once Elaborate has written something." },
-    { go: "#/session/{r}/check", at: "#go" },
+    { go: "#/session/{r}", at: "#go" },
     { at: "#full:not([hidden]), #go" },
   ] },
     steps: [
@@ -42,11 +42,11 @@ export const GUIDES = [
     "Tap Elaborate under the box.",
     "Read what it wrote. It only uses what you typed.",
     "Tap Use this, or Keep mine if yours is better.",
-    "On the last screen tap Elaborate into full note.",
-    "If it asks for more facts, answer and tap Elaborate again. Then tap Use this.",
+    "At the bottom of Write up and sign tap Write the full note.",
+    "If it asks for more facts, answer and tap Write the full note again. Then check it and sign.",
   ] },
-  { group: "worker", roles: WRITERS, title: "Fix a RED note", go: "#/residents/{r}/actions", walk: { want: "session", screens: ["check", "residents/actions", "residents/overview"], steps: [
-    { go: "#/check/{r}", at: "#to-sug, #fix-host", why: "Check and sign opens at the end of a session." },
+  { group: "worker", roles: WRITERS, title: "Fix a RED note", go: "#/residents/{r}/actions", walk: { want: "session", screens: ["session", "residents/actions", "residents/overview"], steps: [
+    { go: "#/session/{r}/sign", at: "#to-sug, #fix-host", why: "Check and sign shows on Write up and sign once the full note is written." },
     { at: "#fixes [data-ai], #fixes [data-answer], #fixes a.btn, #fix-host", why: "Check and sign opens at the end of a session." },
     { at: "#fix-host", why: "Check and sign opens at the end of a session." },
     { go: "#/residents/{r}/actions", at: ".subtabs a[aria-current], .rp-tabs a[aria-current]" },
@@ -54,7 +54,7 @@ export const GUIDES = [
     { at: "#todo" },
   ] },
     steps: [
-    "Before signing: on Check and sign, tap Show what needs fixing.",
+    "Before signing: under the full note, tap Show what needs fixing.",
     "For each item tap Fix with AI, or Add it to type it yourself.",
     "Tap Accept, Edit or Skip, then Done. When all is clear you see Ready to sign.",
     "After signing: open the resident, then Overview and To do.",
@@ -196,7 +196,7 @@ export const GUIDES = [
   ] },
   { group: "manager", roles: CHECKERS, title: "Quarterly review", go: "#/residents/{r}/plan", steps: [
     "Open the resident and go to Plan & risks.",
-    "Under Quarterly reviews, tap the quarter that is due. This is the SD-12 form.",
+    "Under Quarterly reviews, tap the quarter that is due. This is the 3-monthly review form.",
     "Fill in the 6 parts, with the resident's own words in part 4.",
     "Tick that you went through it with them. Tap Sign and save the review.",
     "Then tap Sign off, Download PDF, or Build next plan from this review.",

@@ -14,7 +14,7 @@ export function intakePage(app, { api, esc, icon, toast, user, loadProps, occ, r
   let properties = [];
 
   const from = (text) => `<span class="ik-from${text === MISSING ? " miss" : ""}">${esc(text)}</span>`;
-  const head = () => `<div class="alert">Fictional residents only. Do not enter real tenant details until the DPIA is signed off.</div>
+  const head = () => `<div class="alert">Fictional residents only. Do not enter real tenant details until the data protection check (DPIA) is signed off.</div>
     <div class="ik-head"><a class="back" href="#/residents">${icon("back", 20)} Residents</a><div class="label">Step ${st.step} of ${STEPS.length}</div><h1 tabindex="-1">${STEPS[st.step - 1]}</h1>
     <div class="ik-prog" role="progressbar" aria-label="Add resident" aria-valuemin="1" aria-valuemax="${STEPS.length}" aria-valuenow="${st.step}"><i style="transform:scaleX(${st.step / STEPS.length})"></i></div></div>`;
   // What the reader found each file to be, in the provider's own code when it saw one.

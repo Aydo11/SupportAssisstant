@@ -9,8 +9,40 @@ export const WELLBEING_PER_WEEK = 3;
 // When a note counts as on time. Same calendar day = on the day; within lateEntryHours = allowed but labelled "Written 1 day after";
 // after that only a LATE ENTRY. reminderAt: local time of the end-of-day reminder for unsigned sessions started today.
 // minWordsDid: the worker's own words in "What you did" before signing (Elaborate's words never count); min/aim/maxWordsDetails: the full note (RMS Full Details): 200 to sign, aim for 300 to 350.
-export const SESSION_RULES = { onTimeDays: 0, lateEntryHours: 48, reminderAt: "17:30", minWordsDid: 50, minWordsDetails: 200, aimWordsDetails: 300, maxWordsDetails: 350 };
+// signWithinMins: the session and its write-up should be signed within this many minutes of the start. An admin
+// changes it in Settings; each session keeps the value it started with. Shown and counted, never enforced.
+export const SESSION_RULES = { onTimeDays: 0, lateEntryHours: 48, reminderAt: "17:30", minWordsDid: 50, minWordsDetails: 200, aimWordsDetails: 300, maxWordsDetails: 350, signWithinMins: 90 };
 export const TIMING = SESSION_RULES; // same object; the name the daily audit already uses
+
+// ---------- Session and write-up within signWithinMins ----------
+export const SIGN_AMBER_MINS = 15; // the chip turns amber with this many minutes left
+export const minsSince = (from, to) => Math.max(0, Math.floor((Date.parse(to) - Date.parse(from)) / 6e4));
+export const hoursMins = (m) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${String(m % 60).padStart(2, "0")}` : ""}`); // 65 → "1 h 05"
+// The chip: time left from the server-stamped start, amber near the end, then "over" in words. null with no start time.
+export function signClock(startedAt, now = new Date(), target = SESSION_RULES.signWithinMins) {
+  if (!startedAt || Number.isNaN(Date.parse(startedAt))) return null;
+  const left = target - minsSince(startedAt, new Date(now).toISOString()), state = left <= 0 ? "over" : left <= SIGN_AMBER_MINS ? "amber" : "ok";
+  return { left, state, text: state === "over" ? `Over ${hoursMins(target)}, finish and sign now` : `Session and write-up: ${hoursMins(left)} left` };
+}
+// On a signed note. Notes from before (no signedMins) show nothing rather than a guess.
+export const signTarget = (n) => n?.signTarget ?? SESSION_RULES.signWithinMins;
+export const onTime = (n) => n?.signedMins != null && n.signedMins <= signTarget(n);
+export const signedLine = (n) => (n?.signedMins == null ? "" : `Signed ${hoursMins(n.signedMins)} after the start (${onTime(n) ? "on time" : `over ${hoursMins(signTarget(n))}`})`);
+// Managers: per worker, sessions signed within the time over the last `days` days, lowest first. often: 3+ sessions and under 3 in 4 on time.
+export function signedOnTime(notes, today, days = 28) {
+  const from = addDays(today, 1 - days), by = new Map();
+  for (const n of notes) {
+    if (n.signedMins == null || n.date < from || n.date > today) continue;
+    const x = by.get(n.worker || "Not recorded") ?? { worker: n.worker || "Not recorded", total: 0, onTime: 0 };
+    x.total++; if (onTime(n)) x.onTime++;
+    by.set(x.worker, x);
+  }
+  return [...by.values()].map((x) => ({ ...x, over: x.total - x.onTime, pct: Math.round((100 * x.onTime) / x.total), often: x.total >= 3 && x.onTime / x.total < 0.75 })).sort((a, b) => a.pct - b.pct || b.total - a.total);
+}
+// One reminder per session not signed by the target: [{ id, worker, text }]. open: [{ id, name, session }].
+const ukTime = (iso) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" });
+export const signReminders = (open, now = new Date()) => open.filter((x) => x.session && !x.session.signReminded && signClock(x.session.startedAt, now, x.session.signWithinMins ?? SESSION_RULES.signWithinMins)?.state === "over")
+  .map((x) => ({ id: x.id, worker: x.session.worker, text: `${String(x.name).split(" ")[0]}'s session from ${ukTime(x.session.startedAt)} isn't written up yet` }));
 // "Thu 26 Nov": how dates read in tables and alerts.
 export const shortDate = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).replace(",", "");
 const days = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / DAY);
@@ -209,7 +241,7 @@ export function alerts(r, today) {
   for (const g of recycledOutcomes(r.notes ?? [])) out.push({ kind: "Likely copied or recycled outcome", text: `"${g.text}" marked achieved ${g.dates.length} times: ${g.dates.map(withYear).join(", ")}`, noteId: g.noteId });
   // Wellbeing (welfare) checks: about 3 a week once someone has been in for a week.
   const wb = (r.notes ?? []).filter((n) => n.supportType === "Welfare Check" && days(n.date, today) < 7).length;
-  if (!r.archived && days(r.moveIn, today) >= 7 && wb < WELLBEING_PER_WEEK) out.push({ kind: "Wellbeing checks due", text: `${wb} of ${WELLBEING_PER_WEEK} wellbeing checks in the last 7 days` });
+  if (!r.archived && days(r.moveIn, today) >= 7 && wb < WELLBEING_PER_WEEK) out.push({ kind: "Welfare checks due", text: `${wb} of ${WELLBEING_PER_WEEK} welfare checks in the last 7 days` });
   // A risk scored 5+ needs a session on it at least every 2 weeks.
   const recent = list.filter((s) => s.kind === "support" && days(s.date, today) < 14);
   if (days(r.moveIn, today) >= 14) for (const k of r.risks.filter((k) => k.score >= 5 && !recent.some((s) => s.risks.includes(k.name))))
@@ -364,11 +396,11 @@ export function sessionDateProblem(iso, time, now = new Date()) {
 // Quick start times from the resident's preferences ("Mornings work best" → Morning 10:00).
 export const prefTimes = (pref = "") => [["morning", "Morning", "10:00"], ["lunch", "Lunchtime", "12:00"], ["afternoon", "Afternoon", "14:00"], ["evening", "Evening", "18:00"]]
   .filter(([k]) => pref.toLowerCase().includes(k)).map(([, label, time]) => ({ label: `${label} ${time}`, time }));
-// Review (every 3 months from move-in) and BCC deadline flags for the calendar.
+// Review (every 3 months from move-in) and Council deadline (BCC) flags for the calendar.
 export function calendarFlags(r) {
   const out = new Map();
   for (let m = 3; m <= 120; m += 3) out.set(plusMonths(r.moveIn, m), `${m}-month review`); // same dates as the quarterly reviews (review.js)
-  if (r.deadline) out.set(r.deadline, "BCC deadline");
+  if (r.deadline) out.set(r.deadline, "Council deadline (BCC)");
   return out;
 }
 export const whenWords = (date, start, mins) => `${dayWords(date)}${start ? `, ${start}${mins ? `–${endTime(start, mins)} (${mins} min)` : ""}` : ""}`;
