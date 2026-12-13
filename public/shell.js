@@ -98,7 +98,7 @@ const ITEMS = {
   gvFlags: { label: "Flags", href: "#/governance/flags", icon: "flag" },
   gvRequests: { label: "Requests", href: "#/governance/requests", icon: "letter" },
   gvReports: { label: "Reports", href: "#/governance/reports", icon: "download" },
-  digest: { label: "Weekly digest", href: "#/digest" },
+  digest: { label: "Due this week", href: "#/digest" },
   weekly: { label: "Weekly report", href: "#/weekly" },
   staff: { label: "Staff", href: "#/staff" },
   add: { label: "Add", href: "#/add" },
@@ -158,7 +158,7 @@ export const cardLook = () => { const k = localStorage.getItem("cardLook"); retu
 applyBackground();
 // Personal look (Settings > Appearance): colour scheme, menu icon colours, text size, spacing, corners, menu words. Saved in this browser only.
 // index.html puts the saved scheme in place before the page paints; this keeps it up to date.
-export const LOOK = { scheme: "", custom: "#1f8a70", icons: "", text: "", density: "", corners: "", labels: "", roadmap: "" };
+export const LOOK = { scheme: "", custom: "#1f8a70", icons: "", text: "", density: "", corners: "", labels: "on", roadmap: "" }; // menu words on unless the person hides them
 export const look = () => { try { return { ...LOOK, ...JSON.parse(localStorage.getItem("look") || "{}") }; } catch { return { ...LOOK }; } };
 export function applyLook() {
   const l = look(), d = document.documentElement, css = schemeCss(l.scheme, l.custom);

@@ -1318,7 +1318,7 @@ const ADVICE = `<details class="card advice"><summary>Advice: what a good note l
 // Tap a term to see what it means: for new starters and cover workers. The words and the click handler are in words.js.
 const term = explain;
 // Tap to add common words; the worker finishes the sentence with the details (names, dates, reference numbers).
-const DID_CHIPS = ["Read a letter together", "Made a phone call together", "Filled in a form together", "Went through the budget", "Checked in on how they are", "Looked at the support plan goals"];
+const DID_CHIPS = ["Read a letter together", "Made a phone call together", "Filled in a form together", "Did the budget together", "Asked how they are doing", "Looked at the support plan goals"];
 const RDID_CHIPS = ["Made the call", "Filled in the form", "Brought the letter", "Checked their bank app", "Came to the office", "Listened, nothing more this time"];
 const OUT_CHIPS = ["Form sent", "Appointment booked", "Registered", "Referral made", "Bill paid", "Nothing changed yet"];
 const tapChips = (field, list) => `<div class="chips tap" role="group" aria-label="Tap to add">${list.map((x) => `<button type="button" class="chip" data-for="${field}" data-chip="${esc(x)}">+ ${esc(x)}</button>`).join("")}</div>`;
@@ -1869,7 +1869,7 @@ async function dashboard() {
   // Needs you now: the top 5, safeguarding first; Show all opens the full team list below.
   const needs = lead ? `<section class="card needs-now" aria-labelledby="nn-h"><div class="row between"><h2 id="nn-h">Needs you now <span class="count">${items.length}</span></h2>${items.length > NEEDS_NOW ? `<button type="button" class="link-btn" data-open-fold="dash-oversight">Show all ${items.length}</button>` : ""}</div>
     <div class="ov-list">${needsNow(items).map(itemRow).join("") || `<div class="banner GREEN">No one needs attention. Nice work ✓</div>`}</div></section>` : "";
-  const menu = [["#/weekly", "Weekly report"], ...(canOpenPage(role, "digest") ? [["#/digest", "Weekly digest"]] : []), ...(canEditProps() ? [["#/property/new", "Add property"]] : []), ...(role === "admin" ? [["#/import/properties", "Import properties from a spreadsheet"]] : []), ["#/residents", "See all residents"]];
+  const menu = [["#/weekly", "Weekly report"], ...(canOpenPage(role, "digest") ? [["#/digest", "Due this week"]] : []), ...(canEditProps() ? [["#/property/new", "Add property"]] : []), ...(role === "admin" ? [["#/import/properties", "Import properties from a spreadsheet"]] : []), ["#/residents", "See all residents"]];
   const propsTable = `<div class="scroll"><table class="tbl num"><tr><th>Property</th><th>Rooms</th><th>Free rooms</th><th>No contact for over 7 days</th><th>No roadmap</th><th>Audited RED</th></tr>
     ${[...properties].sort((a, b) => a.name.localeCompare(b.name)).map((p) => {
       const list = residents.filter((r) => r.property === p.name), n = (f) => list.filter(f).length, show = (x) => (x ? `<b class="bad">${x}</b>` : "0");
@@ -1963,6 +1963,7 @@ async function settingsPage() {
   app.innerHTML = `<h1>Settings</h1><div class="card"><h2>You</h2>
     <div>Signed in as <b>${esc(u.name)}</b> (${esc(ROLES[u.role]?.label ?? u.role)})<div class="muted">Username ${esc(u.username)}. Your role is set by an admin on the Staff page.</div></div>
     <div class="row"><button type="button" class="btn ghost" id="pw-change">Change password</button><button type="button" class="btn ghost" id="sign-out">Sign out</button></div></div>
+  <div id="services-set"></div><div id="form-codes"></div><div id="rm-settings"></div>
   <div class="card"><h2>Your photo</h2><div class="muted">Shown next to your name in this app. Cropped to a square in your browser; location data is removed.</div><div id="me-photo"></div></div>
   <div class="card"><h2>Appearance</h2><div class="muted">Dark mode is easier on the eyes at night. Saved in this browser straight away.</div>
     <div class="seg" role="group" aria-label="Theme">${[["light", "Light", "sun"], ["dark", "Dark", "moon"], ["", "Match device", "device"]].map(([k, l, i]) => `<button type="button" data-theme-pick="${k}" aria-pressed="${theme() === k}">${icon(i, 20)} ${l}</button>`).join("")}</div>
@@ -1975,8 +1976,7 @@ async function settingsPage() {
       <div class="seg" role="group" aria-labelledby="card-see-h">${CARD_LOOKS.map(([k, l]) => `<button type="button" data-card-look="${k}" aria-pressed="${cardLook() === k}">${l}</button>`).join("")}</div></div>
     ${LOOK_GROUPS.map(([k, label, hint, opts]) => `<div class="stack look-g" id="lookg-${k}"><h3 id="look-${k}">${label}</h3>${hint ? `<div class="muted">${hint}</div>` : ""}<div class="seg" role="group" aria-labelledby="look-${k}">${opts.map(([v, l]) => `<button type="button" data-look="${k}" data-v="${v}" aria-pressed="false">${l}</button>`).join("")}</div></div>`).join("")}
     <div class="row"><button type="button" class="btn ghost" id="look-reset">Reset colours, icons and sizes</button></div></div>
-  <div class="card"><h2>Help tips</h2><label class="check"><input type="checkbox" id="walk-nudge"${nudgesOn() ? " checked" : ""}><span>Help tips: a "Need a hand?" bubble if I stop on a session step for 2 minutes, and an idea line on session steps</span></label></div>
-  <div id="services-set"></div><div id="form-codes"></div><div id="rm-settings"></div>`;
+  <div class="card"><h2>Help tips</h2><label class="check"><input type="checkbox" id="walk-nudge"${nudgesOn() ? " checked" : ""}><span>Help tips: a "Need a hand?" bubble if I stop on a session step for 2 minutes, and an idea line on session steps</span></label></div>`;
   app.querySelector("#walk-nudge").onchange = (e) => setNudges(e.target.checked);
   const face = staffPhotoUrl(u.name) ? `<img class="avatar xxl" src="${staffPhotoUrl(u.name)}" alt="${esc(u.name)}">` : `<span class="avatar xxl${tint(u.name)}">${esc(initials(u.name))}</span>`;
   photoPicker(app.querySelector("#me-photo"), face, { path: "/api/staff-photo", body: {}, consent: false, current: staffPhotoUrl(u.name), done: () => dispatchEvent(new HashChangeEvent("hashchange")) });
@@ -2054,7 +2054,7 @@ async function settingsPage() {
   if (u.role !== "admin") return;
   // Admin only: how often every tenant should be contacted. Gaps longer than this are flagged; twice as long is urgent.
   const set = await api("/api/settings");
-  app.insertAdjacentHTML("beforeend", `<form class="card" id="contact-set"><h2>Expected contact</h2><div class="muted">How often each tenant should be seen or spoken to. A longer gap is flagged; twice as long is urgent.</div>
+  app.querySelector("#rm-settings").insertAdjacentHTML("afterend", `<form class="card" id="contact-set"><h2>Expected contact</h2><div class="muted">How often each tenant should be seen or spoken to. A longer gap is flagged; twice as long is urgent.</div>
     <label for="c-days">Every (days)</label><div class="row"><input id="c-days" type="number" min="1" max="60" step="1" required value="${set.contactDays}" style="max-width:8em"><button class="btn">Save</button></div></form>
   <form class="card" id="target-set"><h2>Caseload target</h2><div class="muted">How many tenants one key worker should have. Anyone over it shows in red on the Staff pages.</div>
     <label for="c-target">Tenants per key worker</label><div class="row"><input id="c-target" type="number" min="1" max="200" step="1" required value="${set.caseloadTarget}" style="max-width:8em"><button class="btn">Save</button></div></form>
