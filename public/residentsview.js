@@ -5,6 +5,7 @@ import { ask } from "/ask.js";
 import { downloadHtmlPdf } from "/pdfwrite.js";
 import { raiseDialog } from "/requestsview.js";
 import { canOpenPage } from "/shell.js";
+import { sideHtml, sideWire, folderHead, roomsPanel, emptyRooms, pickFolder, FOLDER_EDITORS } from "/folderview.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const enc = encodeURIComponent;
@@ -13,8 +14,8 @@ const plural = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? "" : "s"}`;
 const LEADS = ["manager", "auditor", "admin"];
 const REASONS = { "moved-on": "Moved on", evicted: "Evicted", abandoned: "Abandoned", other: "Other" };
 // Filters kept in the address. page, size, sort, dir and group are how it is shown, not what is picked.
-const FILTER_KEYS = ["q", "property", "prop", "provider", "worker", "team", "rag", "audit", "contact", "review", "risk", "request", "filter", "archived"];
-const SHOW_KEYS = ["sort", "dir", "page", "size", "group"];
+const FILTER_KEYS = ["q", "folder", "property", "prop", "provider", "worker", "team", "rag", "audit", "contact", "review", "risk", "request", "filter", "archived"];
+const SHOW_KEYS = ["sort", "dir", "page", "size", "group", "view"];
 
 const here = () => new URLSearchParams(location.hash.split("?")[1] ?? "");
 const go = (q) => { location.hash = `#/residents${q.size ? `?${q}` : ""}`; };
@@ -39,13 +40,14 @@ function legacy(q, me) {
 // Ticked tenants: kept while you page through the same filters; cleared when the filters change.
 let picked = { key: null, ids: new Map(), all: false };
 
-export const ragPill = (x) => (x.score == null ? `<span class="pill soft">Not audited</span>` : `<span class="pill ${x.rag}" title="Audited ${esc(short(x.auditDate))}">${x.score}/20</span>`);
+const WORD = { GREEN: "Green", AMBER: "Amber", RED: "Red" };
+export const ragPill = (x) => (x.score == null ? `<span class="pill soft">Not audited</span>` : `<span class="pill ${x.rag}" title="Audited ${esc(short(x.auditDate))}">${WORD[x.rag] ?? ""} ${x.score}/20</span>`);
 export const contactCell = (x) => (x.contact == null ? `<b class="bad">Never</b>` : x.contact >= 7 ? `<b class="bad">${x.contact} days ago</b>` : x.contact === 0 ? "Today" : `${x.contact} days ago`);
 export const reviewCell = (x) => (x.archived ? "–" : x.reviewStatus === "overdue" ? `<b class="bad">Overdue ${esc(short(x.review))}</b>` : x.reviewStatus === "due" ? `<span class="warn-text">${esc(short(x.review))}</span>` : esc(short(x.review)) || "–");
 // [heading, sort key, cell, CSV value]
 const COLS = [
   ["Name", "name", (x) => (canOpenPage(USER.role, "residents", x.id) ? `<a href="#/residents/${esc(x.id)}">${esc(x.name)}</a>` : esc(x.name)) + `${x.requestOpen ? ` <span class="pill AMBER" title="Records request open">Request</span>` : ""}${x.riskNoPlan ? ` <span class="pill RED" title="${x.riskNoPlan} risk${x.riskNoPlan > 1 ? "s" : ""} scored 5+ with no plan">No risk plan</span>` : ""}`, (x) => x.name],
-  ["Property", "property", (x) => (x.propertyId ? `<a href="#/residents?property=${enc(x.propertyId)}">${esc(x.property)}</a>` : esc(x.property || "–")), (x) => x.property],
+  ["Property", "property", (x) => (x.propertyId ? `<button type="button" class="link-btn" data-rooms="${esc(x.propertyId)}" aria-haspopup="dialog">${esc(x.property)}</button>` : esc(x.property || "–")), (x) => x.property],
   ["Room", "room", (x) => esc(x.room), (x) => x.room],
   ["Key worker", "worker", (x) => (x.worker ? `<a href="#/residents?worker=${enc(x.worker)}">${esc(x.worker)}</a>` : `<span class="muted">None</span>`), (x) => x.worker],
   ["Provider", "provider", (x) => esc(x.provider || "–"), (x) => x.provider],
@@ -68,7 +70,7 @@ export async function residentsList({ app, api, user, toast, fail, icon, actions
   const q = here();
   if (legacy(q, USER.name)) return;
   const t0 = performance.now();
-  const [d, views] = await Promise.all([api(`/api/caseload?${q}`), api("/api/views")]);
+  const [d, views, folders] = await Promise.all([api(`/api/caseload?${q}`), api("/api/views"), api("/api/folders").catch(() => null)]); // null: this role has no folders
   const key = filterKey(q);
   if (picked.key !== key) picked = { key, ids: new Map(), all: false };
   const lead = LEADS.includes(USER.role), sort = q.get("sort") ?? "name", dir = q.get("dir") ?? "asc", grouped = q.get("group") === "property";
@@ -76,19 +78,20 @@ export async function residentsList({ app, api, user, toast, fail, icon, actions
   const one = (prop || worker) && FILTER_KEYS.filter((k) => q.get(k)).length === 1; // a property's or a worker's own page
   const opt = (k, list, all, cur = q.get(k) ?? "") => `<label class="cl-f"><span>${all[0]}</span><select data-f="${k}">${[["", all[1]], ...list].map(([v, l]) => `<option value="${esc(v)}"${cur === v ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`;
   const showVal = q.get("archived") === "1" ? "archived" : q.get("filter") ?? "";
-  const nFilters = FILTER_KEYS.filter((k) => k !== "q" && q.get(k)).length;
+  const nFilters = FILTER_KEYS.filter((k) => !["q", "folder"].includes(k) && q.get(k)).length; // the folder is picked on the left, not in Filters
   const viewChip = (v, mine) => `<span class="cl-view${q.toString() === v.q || (filterKey(new URLSearchParams(v.q)) === key && key) ? " on" : ""}"><a href="#/residents?${esc(v.q)}">${esc(v.name)}</a>${mine ? `<button type="button" class="cl-x" data-del="${esc(v.name)}" aria-label="Delete the saved view ${esc(v.name)}">×</button>` : ""}</span>`;
+  const folder = folders?.find((f) => f.id === q.get("folder")), editor = FOLDER_EDITORS.includes(USER.role), emptyView = q.get("view") === "empty";
   const title = one && prop ? esc(prop.name) : one && worker ? esc(worker) : "Residents";
   const sub = one && prop ? `<a href="#/property/${enc(prop.id)}">Rooms and address</a>` : one && worker && lead ? `<a href="#/worker/${enc(worker)}">Worker audit</a>` : `${plural(d.summary.tenants, "tenant")}${d.archived && !one ? ` · ${d.archived} archived` : ""}`;
   const head = COLS.map(([h, k]) => `<th scope="col"><button type="button" class="sort" data-sort="${k}" aria-label="Sort by ${h}">${h}${sort === k ? (dir === "desc" ? " ▼" : " ▲") : ""}</button></th>`).join("");
   let lastProp = null;
   const row = (x) => {
-    const g = grouped && x.property !== lastProp ? `<tr class="group-row"><td colspan="${COLS.length + (lead ? 1 : 0)}"><a href="#/residents?property=${enc(x.propertyId)}">${esc(x.property || "No property")}</a></td></tr>` : "";
+    const g = grouped && x.property !== lastProp ? `<tr class="group-row"><td colspan="${COLS.length + (lead ? 1 : 0)}">${x.propertyId ? `<button type="button" class="link-btn" data-rooms="${esc(x.propertyId)}" aria-haspopup="dialog">${esc(x.property)}</button>` : "No property"}</td></tr>` : "";
     lastProp = x.property;
     return `${g}<tr${picked.all || picked.ids.has(x.id) ? ' class="on"' : ""}>${lead ? `<td class="cl-tick"><input type="checkbox" data-pick="${esc(x.id)}" data-name="${esc(x.name)}"${picked.all || picked.ids.has(x.id) ? " checked" : ""}${picked.all ? " disabled" : ""} aria-label="Tick ${esc(x.name)}"></td>` : ""}${COLS.map(([h, , cell]) => `<td data-label="${h}">${cell(x)}</td>`).join("")}</tr>`;
   };
-  app.innerHTML = `<div class="dir-head"><div>${one ? `<a class="back" href="#/residents">${icon("back", 20)} All residents</a>` : ""}<h1>${title}</h1><div class="muted">${sub}</div></div>${one ? "" : actionsHtml}</div>
-  <div class="cl-views" aria-label="Saved views">${views.ready.map((v) => viewChip(v, false)).join("")}${views.mine.map((v) => viewChip(v, true)).join("")}
+  const headHtml = `<div class="dir-head"><div>${one ? `<a class="back" href="#/residents">${icon("back", 20)} All residents</a>` : ""}<h1>${title}</h1><div class="muted">${sub}</div></div>${one ? "" : actionsHtml}</div>`;
+  const listHtml = emptyView ? `<div id="fd-empty" class="card"><div class="muted">Finding empty rooms…</div></div>` : `<div class="cl-views" aria-label="Saved views">${views.ready.map((v) => viewChip(v, false)).join("")}${views.mine.map((v) => viewChip(v, true)).join("")}
     ${nFilters || q.get("q") ? `<button type="button" class="link-btn" id="cl-save">+ Save this view</button>` : ""}</div>
   ${one ? summaryCards(d.summary) : ""}
   <form class="card cl-tools" role="search" id="cl-form"><div class="cl-search">${icon("search", 18)}<label class="sr" for="cl-q">Search residents</label><input id="cl-q" type="search" value="${esc(q.get("q") ?? "")}" placeholder="Search name, room, property or provider" autocomplete="off" enterkeyhint="search"><button class="btn">Search</button>
@@ -115,14 +118,19 @@ export async function residentsList({ app, api, user, toast, fail, icon, actions
   ${d.pages > 1 ? `<div class="row between rsl-pager"><button type="button" class="btn ghost" data-page="${d.page - 1}"${d.page === 1 ? " disabled" : ""}>← Previous</button><span class="muted">Page ${d.page} of ${d.pages}</span><button type="button" class="btn ghost" data-page="${d.page + 1}"${d.page === d.pages ? " disabled" : ""}>Next →</button></div>` : ""}
   ${lead ? `<div class="rq-bar card cl-bar" id="cl-bar" hidden><span id="cl-n" role="status"></span>
     <div class="cl-acts"><button type="button" class="btn ghost sm" data-do="reassign">Change key worker</button><button type="button" class="btn ghost sm" data-do="request">Records request</button><button type="button" class="btn ghost sm" data-do="audit">Run audits</button>
-    <button type="button" class="btn ghost sm" data-do="archive">Archive</button><button type="button" class="btn ghost sm" data-do="csv">Export CSV</button><button type="button" class="btn ghost sm" data-do="pdf">PDF summary</button><button type="button" class="btn ghost sm" data-do="clear">Untick all</button></div></div>` : ""}`;
+    <button type="button" class="btn ghost sm" data-do="archive">Archive</button>${editor && folders ? `<button type="button" class="btn ghost sm" data-do="file">Put in a folder</button>${folder ? `<button type="button" class="btn ghost sm" data-do="unfile">Take out of ${esc(folder.name)}</button>` : ""}` : ""}<button type="button" class="btn ghost sm" data-do="csv">Export CSV</button><button type="button" class="btn ghost sm" data-do="pdf">PDF summary</button><button type="button" class="btn ghost sm" data-do="clear">Untick all</button></div></div>` : ""}`;
+  app.innerHTML = `${headHtml}<div class="fd-lay">${sideHtml(q, d, folders, editor, USER.name)}<div class="fd-main">${folder ? folderHead(folder, editor) : emptyView ? `<div class="fd-head"><h2>Empty rooms</h2><span class="muted">Properties with a free room. Pick one to see its rooms.</span></div>` : ""}${listHtml}</div></div>`;
   app.dataset.loadMs = Math.round(performance.now() - t0); // shown nowhere; read when checking the speed
 
   const $ = (s) => app.querySelector(s), form = $("#cl-form");
+  const ctxF = { api, toast, fail, folders, folder, editor, role: USER.role };
+  sideWire(app, ctxF);
+  $(".fd-main").onclick = (e) => { const b = e.target.closest("[data-rooms]"); if (b) roomsPanel(b.dataset.rooms, ctxF, b); };
+  if (emptyView) return emptyRooms(app, api, q.get("provider"));
   form.onsubmit = (e) => { e.preventDefault(); setQ({ q: $("#cl-q").value.trim() }); };
   $("#cl-q").addEventListener("search", () => { if (!$("#cl-q").value) setQ({ q: "" }); }); // the × in the box
   app.querySelectorAll("[data-f]").forEach((el) => (el.onchange = () => (el.dataset.f === "show" ? setQ({ filter: ["attention", "today"].includes(el.value) ? el.value : "", archived: el.value === "archived" ? "1" : "" }) : setQ({ [el.dataset.f]: el.value }))));
-  form.querySelector("[data-clear]")?.addEventListener("click", () => { const keep = new URLSearchParams(); for (const k of SHOW_KEYS) if (here().get(k) && k !== "page") keep.set(k, here().get(k)); go(keep); });
+  form.querySelector("[data-clear]")?.addEventListener("click", () => { const keep = new URLSearchParams(); for (const k of [...SHOW_KEYS, "folder"]) if (here().get(k) && k !== "page") keep.set(k, here().get(k)); go(keep); });
   // Phone: filters slide up as a drawer.
   const open = (on) => { document.body.classList.toggle("cl-drawer-open", on); $(".cl-open").setAttribute("aria-expanded", on); if (on) $(".cl-drawer select")?.focus(); };
   $(".cl-open").onclick = () => open(!document.body.classList.contains("cl-drawer-open"));
@@ -153,7 +161,7 @@ export async function residentsList({ app, api, user, toast, fail, icon, actions
   };
   const target = () => (picked.all ? { match: filtersOnly() } : { ids: [...picked.ids.keys()] });
   const reload = () => { picked = { key: null, ids: new Map(), all: false }; dispatchEvent(new HashChangeEvent("hashchange")); };
-  const ctx = { api, toast, fail, count, target, chosen, reload, name: `${title.replace(/&[^;]+;/g, "")} ${new Date().toISOString().slice(0, 10)}`, user: USER };
+  const ctx = { api, toast, fail, count, target, chosen, reload, folders, folder, name: `${title.replace(/&[^;]+;/g, "")} ${new Date().toISOString().slice(0, 10)}`, user: USER };
   $("#cl-bar").onclick = async (e) => {
     const b = e.target.closest("[data-do]");
     if (!b) return;
@@ -264,4 +272,12 @@ const ACTIONS = {
     downloadHtmlPdf(`Residents ${ctx.name}`, html, "Prototype: fictional data");
   },
   async clear(ctx) { ctx.reload(); },
+  async file(ctx) { const ids = (await ctx.chosen()).map((x) => x.id); pickFolder(ctx, { people: ids }, plural(ids.length, "resident"), ctx.reload); },
+  async unfile(ctx) {
+    const rows = await ctx.chosen(), direct = rows.filter((x) => ctx.folder.people.includes(x.id)), via = rows.length - direct.length;
+    if (!direct.length) throw new Error(`These residents are in ${ctx.folder.name} through their property. Take the property out from its rooms panel.`);
+    if (!(await ask({ title: `Take ${plural(direct.length, "resident")} out of ${ctx.folder.name}?`, text: `They stay on file: only the folder changes.${via ? ` ${plural(via, "other resident")} ${via === 1 ? "is" : "are"} in it through their property: take the property out from its rooms panel.` : ""}`, ok: "Take out" }))) return;
+    await ctx.api("/api/folders", { op: "remove", id: ctx.folder.id, people: direct.map((x) => x.id) });
+    ctx.toast("Taken out of the folder"); ctx.reload();
+  },
 };
