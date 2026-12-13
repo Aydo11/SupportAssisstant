@@ -1,7 +1,7 @@
 // Page-aware help (public/pagectx.js): the page context, guide matching, the answer lines and the "Need a hand?" rule.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { pageContext, cleanPage, helpLines, nudgeDue, NUDGE_MS, coachHint, missingBox, pageLabel } from "./public/pagectx.js";
+import { pageContext, cleanPage, helpLines, nudgeDue, NUDGE_MS, coachHint, missingBox, pageLabel, canTarget, planApply } from "./public/pagectx.js";
 import { matchGuide } from "./public/help.js";
 
 test("pageContext: a session step gives its name, Why / What to do, boxes and what is left, with no resident's name", () => {
@@ -87,4 +87,27 @@ test("coach: suggests a question for the risk worked on, or last time's agreed s
   assert.equal(coachHint({ step: "did", carried: [{ text: "Ring the council" }] }), 'Last time you agreed: "Ring the council". Did it happen?');
   assert.match(coachHint({ step: "check", left: [{ ask: "Tick the risk." }] }), /Still missing before you can sign: Tick the risk\./);
   assert.equal(coachHint({ step: "seem" }), "");
+});
+
+test("canTarget: the AI may write in a textarea or a plain text box; never read-only, off, a score, or the assistant's own box", () => {
+  assert.equal(canTarget({ tag: "TEXTAREA", type: "textarea", id: "words" }), true);
+  assert.equal(canTarget({ tag: "INPUT", type: "text", id: "proof" }), true);
+  assert.equal(canTarget({ tag: "TEXTAREA", readOnly: true }), false); // a signed note shown in a box
+  assert.equal(canTarget({ tag: "TEXTAREA", disabled: true }), false);
+  assert.equal(canTarget({ tag: "INPUT", type: "text", name: "riskScore" }), false);
+  assert.equal(canTarget({ tag: "INPUT", type: "text", id: "rating-2" }), false);
+  for (const type of ["password", "search", "checkbox", "date", "number"]) assert.equal(canTarget({ tag: "INPUT", type }), false, type);
+  assert.equal(canTarget({ tag: "TEXTAREA", inAssistant: true }), false);
+  assert.equal(canTarget({ tag: "SELECT" }), false);
+  assert.equal(canTarget(null), false);
+});
+
+test("Apply all on 2 boxes where 1 changed since asking: that one is skipped with a plain reason, the other still applies", () => {
+  const edits = [{ j: 0, box: 0, before: "rang HB" }, { j: 1, box: 1, before: "appt booked" }];
+  const now = [{ connected: true, value: "rang HB " }, { connected: true, value: "appt booked for Tue" }];
+  const plan = planApply(edits, now);
+  assert.equal(plan[0].problem, "");
+  assert.equal(plan[1].problem, "The box has changed since you asked. Ask again.");
+  assert.match(planApply(edits, [now[0], { connected: false, value: "appt booked" }])[1].problem, /no longer on screen/);
+  assert.match(planApply(edits, [now[0]])[1].problem, /choose it and ask again/);
 });

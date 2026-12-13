@@ -927,7 +927,7 @@ BARRIERS: ${line(b.barriers) || "[NOT GIVEN]"}` : "";
     if (!text) bad("Type a few words first.");
     const min = kind === "did" ? SESSION_RULES.minWordsDid : 0;
     // r is missing only in a guided risk assessment for someone not yet added (public/guided.js).
-    const ai = await ask("ELABORATE", `RESIDENT: ${r?.name ?? "the resident"}\nKIND: ${kind}\nLABEL: ${String(b.label ?? "").slice(0, 300)}\n${min ? `MINIMUM WORDS: ${min} (typed so far: ${wordCount(text)}). Never pad to reach it: ask for the missing facts instead.\n` : ""}NOTES:\n${text}`);
+    const ai = await ask("ELABORATE", `RESIDENT: ${r?.name ?? "the resident"}\nKIND: ${kind}\nLABEL: ${String(b.label ?? "").slice(0, 300)}\n${b.ask ? `WORKER ASKED: ${String(b.ask).slice(0, 200)}\n` : ""}${min ? `MINIMUM WORDS: ${min} (typed so far: ${wordCount(text)}). Never pad to reach it: ask for the missing facts instead.\n` : ""}NOTES:\n${text}`);
     const check = checkElaborate(text, ai.text, r ? allNotes(r).map((n) => n.text) : []);
     return { before: text, after: check.ok ? ai.text : "", ok: check.ok, reason: check.reason ?? "", questions: [...new Set([...ai.questions, ...(check.asks ?? [])])].slice(0, 3) };
   },

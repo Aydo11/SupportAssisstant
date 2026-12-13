@@ -11,7 +11,7 @@ import { ask } from "/ask.js";
 import { esc, post, jump } from "/aiui.js";
 import { GUIDES } from "/help.js";
 import { playWalk } from "/walk.js";
-import { pageContext } from "/pagectx.js";
+import { pageContext, canTarget, planApply, MAX_BOXES } from "/pagectx.js";
 
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const canSpeak = "speechSynthesis" in window;
@@ -34,22 +34,28 @@ const editCard = (a, i, j) => `<div class="asst-edit"><div class="label">${esc(a
   <div><span class="muted">After</span>${a.fields?.includes("text") && !a.done ? "" : `<div class="asst-after">${esc(a.after)}</div>`}
   ${a.done ? "" : (a.fields ?? []).map((k) => `<label class="asst-field">${FIELD[k] ?? k}<textarea rows="${k === "text" ? 3 : 2}" data-field="${k}">${esc(k === "text" ? a.after : a.body?.[k] ?? "")}</textarea></label>`).join("")}</div></div>
   ${a.route === "POST /api/late-entry" ? '<div class="muted">Added as a LATE ENTRY dated today in your name. The signed note stays as it is.</div>' : ""}
+  ${a.problem && !a.done ? `<div class="alert" role="alert">Skipped: ${esc(a.problem)}</div>` : ""}
   ${a.done ? `<span class="pill soft">${esc(a.done)}</span>` : `<div class="asst-acts"><button type="button" class="btn sm" data-apply="${i}:${j}">Apply</button><button type="button" class="btn ghost sm" data-notnow="${i}:${j}">Not now</button></div>`}</div>`;
 
 const bubble = (m, i) => m.from === "me" ? `<div class="asst-msg you"><div class="asst-bubble">${esc(m.text)}</div></div>`
   : `<div class="asst-msg ai"><span class="asst-av" aria-hidden="true">AI</span><div class="asst-bubble">
     ${m.error ? `<div class="alert" role="alert">${esc(m.error)}</div>` : `<div class="asst-reply">${esc(m.reply)}</div>
     ${m.links?.length ? `<details class="asst-src"${m.links.length <= 4 ? " open" : ""}><summary>Sources and records (${m.links.length})</summary>${m.links.map((l) => `<a class="hit-row" href="${esc(l.href)}" data-hl="${esc(l.hl)}"><b>${esc(l.title)}</b>${l.text ? `<span class="muted">${esc(l.text)}</span>` : ""}</a>`).join("")}</details>` : ""}
-    ${(m.actions ?? []).map((a, j) => (a.kind === "edit" ? editCard(a, i, j) : "")).join("")}
+    ${(m.actions ?? []).some((a) => a.kind === "edit") ? `<div class="asst-edits">${(m.actions ?? []).map((a, j) => (a.kind === "edit" ? editCard(a, i, j) : "")).join("")}
+      ${(m.actions ?? []).filter((a) => isBox(a) && !a.done).length > 1 ? `<button type="button" class="btn sm" data-applyall="${i}">Apply all (${m.actions.filter((a) => isBox(a) && !a.done).length})</button>` : ""}</div>` : ""}
     ${m.actions?.some((a) => a.kind !== "edit") ? `<div class="asst-acts">${m.actions.map((a, j) => a.kind === "edit" ? "" : a.done ? `<span class="pill soft">${esc(a.done)}</span>` : `<button type="button" class="btn sm${j ? " ghost" : ""}" data-act="${i}:${j}">${esc(a.label)}</button>`).join("")}${m.actions.some((a) => a.kind === "todo" && !a.done) ? `<button type="button" class="btn ghost sm" data-no="${i}">No thanks</button>` : ""}</div>` : ""}
     <div class="ai-check" role="note"><b>Check this.</b> ${esc(m.check)}</div>`}</div></div>`;
 
+// A box edit, and which chosen box it is for (older saved chats said true for the one box).
+const isBox = (a) => a.kind === "edit" && a.box != null && a.box !== false;
+const boxAt = (a) => (a.box === true ? 0 : a.box);
 const when = (iso) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", ...(new Date(iso).getFullYear() !== new Date().getFullYear() && { year: "numeric" }) });
 
 // el: an empty element. resident: the open file (or none for the dashboard). prompts: suggested questions.
 // context(): what the page knows (the box being typed in, the note on screen). pageBox: that box, for an Apply.
 // pageOnly: the RSL and the managing agent: help with the page only, no residents and no saved chats.
-export function assistantChat(el, { resident = null, prompts = [], context = () => ({}), pageBox = null, onClose = null, pageOnly = false } = {}) {
+// targets: the boxes chosen on the page for the AI to write in ({ list, remove, clear, pick }), on the floating panel only.
+export function assistantChat(el, { resident = null, prompts = [], context = () => ({}), pageBox = null, onClose = null, pageOnly = false, targets = null } = {}) {
   const place = resident?.id ?? "", key = `asst-chat:${place || "all"}`, first = resident?.name.split(" ")[0];
   let chatId = sessionStorage.getItem(key) || "", title = "", msgs = [], list = [], rec = null;
   el.innerHTML = `<section class="card asst" aria-label="Assistant">
@@ -62,6 +68,7 @@ export function assistantChat(el, { resident = null, prompts = [], context = () 
       <div class="asst-main">
         <div class="row between asst-title" hidden><b class="asst-name"></b><span class="row"><button type="button" class="btn ghost sm asst-ren">Rename</button><button type="button" class="btn ghost sm asst-del">Delete</button></span></div>
         <div class="asst-log" aria-live="polite"></div>
+        ${targets ? `<div class="asst-targets" aria-label="Boxes the AI writes in"></div>` : ""}
         <div class="chips asst-chips">${prompts.map((p) => `<button type="button" class="pill soft">${esc(p)}</button>`).join("")}</div>
         <form class="asst-form"><label class="sr" for="${key}-q">Message the assistant</label>
           <input id="${key}-q" autocomplete="off" placeholder="${SR ? "Type, or press the microphone and speak" : "Type a question"}">
@@ -111,10 +118,11 @@ export function assistantChat(el, { resident = null, prompts = [], context = () 
     input.value = "";
     msgs.push({ from: "me", text });
     draw(true);
+    const els = pageBox?.snapshot?.() ?? []; // the boxes as asked about: an Apply writes into these, and only if unchanged
     try {
       const a = await post("/api/assistant", { ...context(), message: text, ...(resident && { id: resident.id }), ...(chatId && { chatId }) });
       if (a.chatId !== chatId) { setChat(a.chatId); title = a.title; }
-      msgs.push({ from: "ai", ...a });
+      msgs.push({ from: "ai", ...a, els });
       loadList();
     } catch (e) { msgs.push({ from: "ai", error: e.message }); }
     draw();
@@ -123,6 +131,20 @@ export function assistantChat(el, { resident = null, prompts = [], context = () 
     if (m.reply && (speakPref() === "on" || (spoken && speakPref() !== "off"))) say(m.reply);
   };
   $(".asst-form").onsubmit = (e) => { e.preventDefault(); send(input.value); };
+  // One chip per chosen box, each with its own ✕, Clear all, and Pick a box (the way to choose on a phone or by keyboard).
+  const drawTargets = (note = "") => {
+    const t = $(".asst-targets"), list = targets?.list() ?? [];
+    if (!t) return;
+    t.innerHTML = `${list.map((b, k) => `<span class="pill asst-tchip"><span title="${esc(b.label)}">${k ? "" : "Writing in: "}${esc(b.label)}</span><button type="button" class="asst-tx" data-untarget="${k}" aria-label="Stop writing in ${esc(b.label)}">✕</button></span>`).join("")}
+      ${list.length > 1 ? `<button type="button" class="btn ghost sm" data-untarget="all">Clear all</button>` : ""}<button type="button" class="btn ghost sm" data-pick>${list.length ? "Pick more boxes" : "Pick a box"}</button>
+      ${note ? `<div class="warn-text" role="status">${esc(note)}</div>` : list.length ? "" : `<span class="muted">Or click a box on the page. On a keyboard: Alt+Enter in a box.</span>`}`;
+  };
+  $(".asst-targets")?.addEventListener("click", (e) => {
+    const u = e.target.closest("[data-untarget]");
+    if (u) return u.dataset.untarget === "all" ? targets.clear() : targets.remove(+u.dataset.untarget);
+    if (e.target.closest("[data-pick]")) targets.pick();
+  });
+  drawTargets();
   const setPrompts = (list) => { $(".asst-chips").innerHTML = list.map((p) => `<button type="button" class="pill soft">${esc(p)}</button>`).join(""); };
   $(".asst-chips").onclick = (e) => { const b = e.target.closest("button"); if (b) send(b.textContent); };
   $(".asst-new").onclick = () => { openChat(""); input.focus(); };
@@ -166,17 +188,32 @@ export function assistantChat(el, { resident = null, prompts = [], context = () 
   };
   log.addEventListener("click", async (e) => {
     const a = e.target.closest("a.hit-row"), act = e.target.closest("[data-act]"), no = e.target.closest("[data-no]"), ap = e.target.closest("[data-apply],[data-notnow]");
+    const all = e.target.closest("[data-applyall]");
+    if (all) { // each box checked on its own: one that fails is skipped with its reason, the others still apply
+      const m = msgs[+all.dataset.applyall];
+      all.disabled = true;
+      const plan = planApply(m.actions.map((x, j) => ({ j, x, before: x.before, box: boxAt(x) })).filter(({ x }) => isBox(x) && !x.done), (m.els ?? []).map((b) => ({ connected: b.isConnected, value: b.value })));
+      for (const { j, x, problem } of plan) {
+        x.problem = problem;
+        if (problem) continue;
+        try { const res = await post("/api/assistant/apply", { chatId, turn: m.turn, action: j, decision: "yes", fields: {} }); pageBox.write(m.els[boxAt(x)], res.after); x.done = res.done; } catch (err) { x.problem = err.message; }
+      }
+      const done = plan.filter((p) => !p.x.problem).length;
+      pageBox.say?.(`${done} of ${plan.length} boxes changed.${done < plan.length ? " The others were skipped: see why under each." : ""}`);
+      return draw();
+    }
     if (ap) {
       const [i, j] = (ap.dataset.apply ?? ap.dataset.notnow).split(":").map(Number), m = msgs[i], x = m.actions[j], card = ap.closest(".asst-edit");
       const fields = Object.fromEntries([...card.querySelectorAll("[data-field]")].map((f) => [f.dataset.field, f.value]));
       const yes = "apply" in ap.dataset, warn = (t) => { card.querySelector(".alert")?.remove(); card.insertAdjacentHTML("beforeend", `<div class="alert" role="alert">${esc(t)}</div>`); };
       // A box change is checked on the page first: the box must still be there, holding what it held when asked.
-      const problem = yes && x.box && (pageBox?.check(x.before) ?? "Open the page with that box, tap in it, and ask again.");
+      const target = isBox(x) ? m.els?.[boxAt(x)] : null;
+      const problem = yes && isBox(x) && planApply([{ before: x.before, box: 0 }], target ? [{ connected: target.isConnected, value: target.value }] : [])[0].problem;
       if (problem) return warn(problem);
       ap.disabled = true;
       try {
         const res = await post("/api/assistant/apply", { chatId, turn: m.turn, action: j, decision: yes ? "yes" : "no", fields });
-        if (yes && res.box) pageBox.set(res.after);
+        if (yes && res.box) pageBox.write(target, res.after);
         x.done = res.done;
         draw();
       } catch (err) { ap.disabled = false; warn(err.message); }
@@ -207,7 +244,7 @@ export function assistantChat(el, { resident = null, prompts = [], context = () 
   });
   const loading = openChat(chatId);
   loadList();
-  return { send, setPrompts };
+  return { send, setPrompts, drawTargets };
 }
 
 // Open a page (if not already there) and put the cursor in a box; the step's heading if the box is not on screen.
@@ -262,22 +299,93 @@ export function floatingAssistant({ canUse, findResident, pageOnly = () => false
   grip.onkeydown = (e) => { const d = { ArrowLeft: 40, ArrowRight: -40 }[e.key]; if (d) { e.preventDefault(); setW(panel.offsetWidth + d); } };
   grip.ondblclick = () => { localStorage.removeItem("asstWidth"); panel.style.width = ""; };
   document.body.append(fab, panel);
-  let box = null, shownFor = null, chat = null;
-  // The last box typed in on the page (not in the assistant, not read-only): what "tidy this box" means.
-  document.addEventListener("focusin", (e) => {
-    const x = e.target;
-    if (x.closest(".asst") || x.readOnly || x.disabled) return;
-    if (x.tagName === "TEXTAREA" || (x.tagName === "INPUT" && x.type === "text" && !/score|rating/i.test(`${x.name} ${x.id}`))) box = x;
+  let box = null, shownFor = null, chat = null, picking = null;
+  // A box the assistant may write in (pagectx.js canTarget): never read-only, a score, or a box in the assistant itself.
+  const ok = (x) => x instanceof HTMLElement && canTarget({ tag: x.tagName, type: x.type, readOnly: x.readOnly, disabled: x.disabled, name: x.name, id: x.id, inAssistant: !!x.closest(".asst, .asst-panel, .asst-pickbar, .stuck") });
+  // The last box typed in: what "tidy this box" means when no box has been chosen.
+  document.addEventListener("focusin", (e) => { if (ok(e.target)) box = e.target; });
+  // Chosen boxes (at most MAX_BOXES): outlined on the page, one chip each in the panel. Screen readers hear each change.
+  let targets = [];
+  const live = Object.assign(document.createElement("div"), { className: "sr" });
+  live.setAttribute("role", "status");
+  const say = (t) => { live.textContent = ""; setTimeout(() => (live.textContent = t), 60); };
+  const tip = Object.assign(document.createElement("div"), { className: "asst-tip", hidden: true });
+  tip.setAttribute("aria-hidden", "true");
+  const bar = Object.assign(document.createElement("div"), { className: "asst-pickbar", hidden: true });
+  bar.setAttribute("role", "region"); bar.setAttribute("aria-label", "Pick the boxes the AI writes in");
+  bar.innerHTML = `<div><b>Tap the box you want me to write in.</b> <span class="asst-pickn"></span></div><div class="row"><button type="button" class="btn sm" data-done>Done</button><button type="button" class="btn ghost sm" data-cancel>Cancel</button></div>`;
+  document.body.append(live, tip, bar);
+  const prompts = () => targets.length ? [targets.length > 1 ? "Tidy these boxes" : "Tidy this box", "Elaborate", "Make it outcome-based"] : promptsFor(where().page, where().r, pageOnly(), pageState()?.step);
+  const changed = (note = "") => {
+    targets = targets.filter((x) => x.isConnected || (x.classList.remove("asst-target"), false)); // gone with the page
+    chat?.drawTargets(note);
+    chat?.setPrompts(prompts());
+    bar.querySelector(".asst-pickn").textContent = note || (targets.length ? `${targets.length} chosen.` : "");
+  };
+  const choose = (x) => {
+    if (targets.includes(x)) return;
+    if (targets.length >= MAX_BOXES) { const n = `You can choose up to ${MAX_BOXES} boxes at once, so each request stays small. Remove one first.`; say(n); return changed(n); }
+    targets.push(x); x.classList.add("asst-target");
+    if (!tip.hidden && x.classList.contains("asst-hover")) tip.textContent = `Writing in: ${BOX_LABEL(x)}`;
+    say(`Writing in: ${BOX_LABEL(x)}. ${targets.length} ${targets.length === 1 ? "box" : "boxes"} chosen.`);
+    changed();
+  };
+  const unchoose = (x) => { targets = targets.filter((y) => y !== x); x.classList.remove("asst-target"); say(`Not writing in ${BOX_LABEL(x)} any more.`); changed(); };
+  const targetApi = {
+    list: () => targets.map((x) => ({ label: BOX_LABEL(x) })),
+    remove: (k) => targets[k] && unchoose(targets[k]),
+    clear: () => { targets.forEach((x) => x.classList.remove("asst-target")); targets = []; say("No boxes chosen."); changed(); },
+    pick: () => startPick(),
+  };
+  // Hover (laptop): while the panel is open or picking, a writable box gets an outline and "Write here: <label>".
+  const hoverOn = () => !panel.hidden || !!picking;
+  document.addEventListener("mouseover", (e) => {
+    const x = e.target.closest?.("textarea, input");
+    document.querySelectorAll(".asst-hover").forEach((y) => y !== x && y.classList.remove("asst-hover"));
+    if (!hoverOn() || !ok(x)) return (tip.hidden = true);
+    x.classList.add("asst-hover");
+    const r = x.getBoundingClientRect();
+    tip.textContent = targets.includes(x) ? `Writing in: ${BOX_LABEL(x)}` : `Write here: ${BOX_LABEL(x)}`;
+    Object.assign(tip.style, { left: `${Math.max(8, r.left)}px`, top: `${Math.max(8, r.top - 30)}px` });
+    tip.hidden = false;
   });
+  // Click (or tap while picking) chooses a box; another click adds another. The ✕ on its chip, or Alt+Enter, takes it off.
+  document.addEventListener("pointerdown", (e) => { if (picking && ok(e.target.closest?.("textarea, input"))) e.preventDefault(); }, true); // picking on a phone: no keyboard pops up
+  document.addEventListener("click", (e) => { const x = e.target.closest?.("textarea, input"); if (hoverOn() && ok(x)) choose(x); }, true);
+  document.addEventListener("keydown", (e) => {
+    if (e.altKey && e.key === "Enter" && ok(document.activeElement)) { e.preventDefault(); const x = document.activeElement; targets.includes(x) ? unchoose(x) : choose(x); }
+    if (e.key === "Escape" && picking) stopPick(false);
+  });
+  // Pick a box (needed on a phone, where the panel covers the page): the panel hides until Done or Cancel.
+  const startPick = () => {
+    picking = [...targets];
+    panel.hidden = true; document.body.classList.replace("asst-open", "asst-picking") || document.body.classList.add("asst-picking");
+    bar.hidden = false; changed();
+    bar.querySelector("[data-done]").focus();
+    say("Tap the box you want me to write in. Then press Done.");
+  };
+  const stopPick = (keep) => {
+    if (!keep) { targets.forEach((x) => !picking.includes(x) && x.classList.remove("asst-target")); targets = picking; picking.forEach((x) => x.classList.add("asst-target")); }
+    picking = null; bar.hidden = true; document.body.classList.remove("asst-picking"); changed(); open();
+  };
+  bar.querySelector("[data-done]").onclick = () => stopPick(true);
+  bar.querySelector("[data-cancel]").onclick = () => stopPick(false);
   const where = () => {
     const m = location.hash.match(/^#\/([\w-]+)\/([\w-]+)(?:\/([\w-]+))?/), r = m && !pageOnly() && findResident(m[2]);
     return { r, page: m?.[1] ?? location.hash.slice(2), noteId: r && m[1] === "visit" ? m[3] : "" };
   };
   const pageBox = {
-    check: (before) => (!box?.isConnected ? "That box is no longer on screen. Open it, tap in it and ask again." : box.value.trim() !== String(before).trim() ? "The box has changed since you asked. Ask again." : ""),
-    set: (text) => { box.value = text; box.dispatchEvent(new Event("input", { bubbles: true })); box.dispatchEvent(new Event("change", { bubbles: true })); },
+    snapshot: () => (targets.length ? [...targets] : box?.isConnected ? [box] : []), // the boxes a question is about
+    // Apply: the words go in, the page's own autosave saves them, and the box flashes (a still outline with reduced motion).
+    write: (el, text) => {
+      if (!el?.isConnected || !ok(el)) return;
+      el.value = text; el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true }));
+      el.classList.remove("asst-flash"); void el.offsetWidth; el.classList.add("asst-flash"); setTimeout(() => el.classList.remove("asst-flash"), 1600);
+      say(`Written in ${BOX_LABEL(el)}.`);
+    },
+    say,
   };
-  const close = () => { panel.hidden = true; fab.setAttribute("aria-expanded", "false"); document.body.classList.remove("asst-open"); fab.focus(); };
+  const close = () => { tip.hidden = true; document.querySelectorAll(".asst-hover").forEach((y) => y.classList.remove("asst-hover")); panel.hidden = true; fab.setAttribute("aria-expanded", "false"); document.body.classList.remove("asst-open"); fab.focus(); };
   const open = () => {
     const inline = document.querySelector("#app #asst .asst"); // the page already has the full chat (dashboard, Today, Assistant tab)
     if (inline) { inline.scrollIntoView({ behavior: "smooth", block: "start" }); return inline.querySelector(".asst-form input").focus(); }
@@ -287,10 +395,14 @@ export function floatingAssistant({ canUse, findResident, pageOnly = () => false
       chat = assistantChat(chatEl, {
         resident: r, onClose: close, pageBox, pageOnly: pageOnly(),
         // Every question carries the page it was asked on (pagectx.js): page and step names, box labels and counts.
-        context: () => { const w = where(); return { page: pageContext({ hash: location.hash, state: pageOnly() ? null : pageState() }), ...(w.noteId && { noteId: w.noteId }), ...(box?.isConnected && { box: { label: BOX_LABEL(box), text: box.value, kind: document.querySelector(`[data-el="${box.id}"]`)?.dataset.kind ?? "" } }) }; },
+        targets: pageOnly() ? null : targetApi,
+        context: () => {
+          const w = where(), info = (x) => ({ label: BOX_LABEL(x), text: x.value, kind: document.querySelector(`[data-el="${x.id}"]`)?.dataset.kind ?? "" });
+          return { page: pageContext({ hash: location.hash, state: pageOnly() ? null : pageState() }), ...(w.noteId && { noteId: w.noteId }), ...(targets.length ? { boxes: targets.map(info) } : box?.isConnected && { box: info(box) }) };
+        },
       });
     }
-    chat.setPrompts(promptsFor(page, r, pageOnly(), pageState()?.step));
+    changed();
     panel.hidden = false;
     fab.setAttribute("aria-expanded", "true");
     document.body.classList.add("asst-open");
@@ -305,7 +417,7 @@ export function floatingAssistant({ canUse, findResident, pageOnly = () => false
     if (fab.hidden) close();
   };
   addEventListener("hashchange", () => { box = null; sync(); });
-  addEventListener("routed", () => { if (!panel.hidden && chat) { const { r, page } = where(); chat.setPrompts(promptsFor(page, r, pageOnly(), pageState()?.step)); } }); // chips follow the step
+  addEventListener("routed", () => { if (chat) changed(); }); // chips follow the step; boxes gone with the page are dropped
   sync();
   // Open the assistant with a question already asked (the "Need a hand?" bubble).
   const askNow = (q) => { if (fab.hidden) return; open(); if (!panel.hidden) chat?.send(q); };

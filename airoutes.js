@@ -6,7 +6,7 @@ import { itemsFor } from "./public/oversight.js";
 import { openItems, sinceContact, sessions, shortDate } from "./public/timeline.js";
 import { FOLDERS, folderName, withEvents } from "./public/filemeta.js";
 import { actionState, carried } from "./public/todo.js";
-import { cleanPage, pageLabel, helpLines, missingBox, stepInfo, OVERSIGHT } from "./public/pagectx.js";
+import { cleanPage, pageLabel, helpLines, missingBox, stepInfo, OVERSIGHT, MAX_BOXES } from "./public/pagectx.js";
 import { GUIDES, matchGuide, fill } from "./public/help.js";
 import { gatherProblems } from "./public/fixlist.js";
 import { signProblem, TIMING } from "./public/timeline.js";
@@ -220,7 +220,7 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
       if (side) r = undefined;
       const mine = side ? [] : residents.filter((x) => who.see(x)), today = todayIso();
       const workers = [...new Set(mine.map((x) => x.worker).filter(Boolean))];
-      const pick = await ask("ASSIST", `QUESTION: ${message}\nPAGE: ${pageLabel(page)}\nTHIS RESIDENT: ${r?.name ?? "none"}\nRESIDENTS: ${mine.map((x) => x.name).join("; ")}\nWORKERS: ${workers.join("; ")}${prev ? `\nPREVIOUS INTENT: ${prev.out.intent}\nEARLIER IN THIS CHAT:\n${history}` : ""}`);
+      const pick = await ask("ASSIST", `QUESTION: ${message}\nPAGE: ${pageLabel(page)}${Array.isArray(b.boxes) && b.boxes.length ? `\nBOXES CHOSEN: ${Math.min(b.boxes.length, MAX_BOXES)}` : ""}\nTHIS RESIDENT: ${r?.name ?? "none"}\nRESIDENTS: ${mine.map((x) => x.name).join("; ")}\nWORKERS: ${workers.join("; ")}${prev ? `\nPREVIOUS INTENT: ${prev.out.intent}\nEARLIER IN THIS CHAT:\n${history}` : ""}`);
       // Only names this person may see were offered, so a name outside their caseload is never found (and never confirmed).
       const byName = (n) => mine.find((x) => norm(x.name) === norm(n)) ?? mine.find((x) => norm(x.name).split(" ")[0] === norm(n).split(" ")[0]);
       const before = prev?.residentId && mine.find((x) => x.id === prev.residentId); // a follow-on with no name is about whoever was talked about last
@@ -331,22 +331,34 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
         else Object.assign(out, prev.out, { intent: "rephrase", reply: prev.out.reply.split(/(?<=[.!?])\s+/).slice(0, 2).join(" "), actions: prev.out.actions.filter((a) => a.kind !== "edit").map(({ done, ...a }) => a) });
       } else if (pick.intent === "change") {
         // A proposal only: before and after, and the exact route call. Nothing changes until the worker presses Apply.
-        const w = pick.what, box = b.box && typeof b.box === "object" ? { label: String(b.box.label ?? "this box").slice(0, 120), text: String(b.box.text ?? "").slice(0, 3000), kind: String(b.box.kind ?? "") } : null;
+        // The boxes the worker chose on the page (at most MAX_BOXES), or the one they last typed in.
+        const w = pick.what, boxes = (Array.isArray(b.boxes) ? b.boxes : b.box ? [b.box] : []).filter((x) => x && typeof x === "object").slice(0, MAX_BOXES)
+          .map((x) => ({ label: String(x.label ?? "this box").slice(0, 120), text: String(x.text ?? "").slice(0, 3000), kind: String(x.kind ?? "") })), box = boxes[0];
         const edit = (label, before, after, extra = {}) => out.actions.push({ kind: "edit", label, before, after, residentId: t?.id ?? "", ...extra });
         const note = b.noteId && full?.notes.find((n) => n.id === b.noteId) || (pick.date ? full?.notes.filter((n) => n.date === pick.date).at(-1) : null);
         const files = full ? [...full.proofs, ...full.files].map((f) => withEvents(f, state(t.id).fileEvents)) : [], file = pick.file && files.find((f) => norm(f.name).includes(norm(pick.file)));
         if (NO_CHANGE[w]) {
           out.reply = NO_CHANGE[w];
           if (w === "sign" && t && state(t.id).draft) out.actions = [{ kind: "link", label: "Open Check and sign", href: `#/check/${t.id}` }];
+        } else if (w === "box" && boxes.length > 1) {
+          // Several boxes, one request: one change per box, each tidied by Elaborate (no new facts, quotes exact). Empty or unsafe ones are skipped.
+          const skipped = [];
+          for (const [k, x] of boxes.entries()) {
+            if (!x.text.trim()) { skipped.push(`"${x.label}" is empty`); continue; }
+            const e = await routes["POST /api/elaborate"](t, { text: x.text, kind: x.kind, label: x.label, ask: message });
+            if (!e.ok) skipped.push(`"${x.label}": ${e.reason || "nothing came back"}`);
+            else edit(`Rewrite "${x.label}"`, e.before, e.after, { box: k });
+          }
+          out.reply = `${out.actions.length ? `${out.actions.length} of ${boxes.length} boxes to check, each with its own before and after, using only what is already in them.` : "No safe change to suggest."}${skipped.length ? ` Not changed: ${skipped.join("; ")}.` : ""}`;
         } else if (w === "box") {
-          // The box the worker is typing in. Filled with their own words, or tidied by Elaborate (no new facts, quotes exact).
-          if (!box) out.reply = "Tap in the box you want me to work on first, then ask again.";
+          // The box the worker chose or is typing in. Filled with their own words, or tidied by Elaborate (no new facts, quotes exact).
+          if (!box) out.reply = "Tap in the box you want me to work on first, or press Pick a box, then ask again.";
           else if (!box.text.trim() && !pick.text) out.reply = `"${box.label}" is empty. Tell me what to put in it, in your words.`;
-          else if (!box.text.trim()) { out.reply = `I can put your words into "${box.label}".`; edit(`Fill "${box.label}"`, "", pick.text, { box: true }); }
+          else if (!box.text.trim()) { out.reply = `I can put your words into "${box.label}".`; edit(`Fill "${box.label}"`, "", pick.text, { box: 0 }); }
           else {
-            const e = await routes["POST /api/elaborate"](t, { text: box.text, kind: box.kind, label: box.label });
+            const e = await routes["POST /api/elaborate"](t, { text: box.text, kind: box.kind, label: box.label, ask: message });
             if (!e.ok) out.reply = `I couldn't tidy this safely: ${e.reason || "nothing came back"}${e.questions?.length ? ` ${e.questions.join(" ")}` : ""}`;
-            else { out.reply = `Here is "${box.label}" in full sentences, using only what you typed.${e.questions?.length ? ` To make it better: ${e.questions.join(" ")}` : ""}`; edit(`Rewrite "${box.label}"`, e.before, e.after, { box: true }); }
+            else { out.reply = `Here is "${box.label}" in full sentences, using only what you typed.${e.questions?.length ? ` To make it better: ${e.questions.join(" ")}` : ""}`; edit(`Rewrite "${box.label}"`, e.before, e.after, { box: 0 }); }
           }
         } else if (!t) need();
         else if (w === "note" && !b.noteId) {
@@ -477,7 +489,7 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
       // History: on the resident's record and in the AI activity log, with the before and after.
       if (a.residentId) (state(a.residentId).assistantEdits ??= []).push({ at, by: who.name, what: a.label, before: a.before, after, ...(a.fields?.includes("reason") && { reason: body.reason }) });
       log(who, "assistant", `Suggested by the assistant, applied by ${who.name}: ${a.label}`, `Before: ${String(a.before).slice(0, 200) || "(empty)"} | After: ${String(after).slice(0, 200)}`, a.residentId);
-      return { ok: true, done: a.done, after, box: !!a.box };
+      return { ok: true, done: a.done, after, box: a.box != null && a.box !== false };
     },
     "POST /api/digest": async (_, b, _url, who) => {
       // The agent's digest is worked out from their tenants' whole files (so proof counts are right), then cut to figures.

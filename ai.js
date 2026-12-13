@@ -495,7 +495,7 @@ const mocks = {
       text: after(/["“'](.+?)["”']/) || after(/:\s*(.+)$/), presented: (q.match(/doing well|not well|struggling|\bok\b/)?.[0] ?? "").replace(/^ok$/, "OK").replace(/^./, (c) => c.toUpperCase()),
       safeguarding: /no (safeguarding )?concerns?|nothing to worry/.test(q) ? "none" : /safeguarding|concern/.test(q) ? "concern" : "", concern: after(/concern(?:ed)?(?: is| about)?[:\s]+(.+?)(?:[.;]|$)/i) });
     if (/^(add|new) (a |an )?(task|action|next step)\b/.test(q)) return change("task-add", { text: after(/^(?:add|new) (?:a |an )?(?:task|action|next step)[:\s]+(?:to\s+)?(.+?)(?:\s+by\s+\d{4}-\d{2}-\d{2})?$/i) });
-    if (/this box|tidy|rewrite|full sentences|fill (in )?(this|the box)|put .+ in (this|the) box/.test(q)) return change("box", { text: after(/^put\s+["“]?(.+?)["”]?\s+in (?:this|the) box/i) });
+    if (/this box|these boxes|tidy|rewrite|full sentences|^elaborate\b|outcome.based|fill (in )?(this|the box)|put .+ in (this|the) box/.test(q)) return change("box", { text: after(/^put\s+["“]?(.+?)["”]?\s+in (?:this|the) box/i) });
     if (/fix (the )?(note|draft|what needs fixing)|(change|make) the (draft|note)\b/.test(q)) return change("note");
     const intent = task ? "todo" : /prepare|get ready|prep\b/.test(q) ? "prepare" : /caseload|workload/.test(q) ? "caseload" : /hasn.?t been seen|not been seen|not seen|no contact/.test(q) ? "unseen"
       : /risk assessment|check (the |their |all )?risks|review (the |their )?risks/.test(q) ? "riskcheck" : /(5\+|5 or more|five).*(no|without) (a )?plan|no (risk )?plan/.test(q) ? "riskgaps" : /overdue|late|behind/.test(q) ? "overdue" : /changed|since (they )?moved? in|progress/.test(q) ? "changes"

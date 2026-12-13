@@ -115,6 +115,22 @@ test("'How do I write a late entry?' answers from the Help guide, with Show me a
   assert.deepEqual(none.actions.map((a) => a.href), ["#/help"]);
 });
 
+test("chosen boxes: one request gives one change per box, each applied on its own; at most 6 boxes; empty ones are skipped", async () => {
+  const boxes = [{ label: "What you did together", text: "rang housing benefit. gave ref", kind: "did" }, { label: "What came out of it", text: "appt booked tues", kind: "outcome" }, { label: "Their room", text: "", kind: "home" }];
+  const a = (await call("jo.bloggs", "/api/assistant", { message: "Tidy these boxes", id: "robin", boxes, page: { page: "session", step: "did" } })).json;
+  assert.equal(a.intent, "change");
+  const edits = a.actions.filter((x) => x.kind === "edit");
+  assert.deepEqual(edits.map((x) => [x.box, x.before]), [[0, boxes[0].text], [1, boxes[1].text]]);
+  assert.match(a.reply, /2 of 3 boxes/);
+  assert.match(a.reply, /"Their room" is empty/);
+  for (const k of [0, 1]) {
+    const res = (await call("jo.bloggs", "/api/assistant/apply", { chatId: a.chatId, turn: a.turn, action: a.actions.indexOf(edits[k]), decision: "yes", fields: {} })).json;
+    assert.deepEqual([res.box, res.after], [true, edits[k].after]);
+  }
+  const many = (await call("jo.bloggs", "/api/assistant", { message: "Tidy these boxes", id: "robin", boxes: [...Array(9)].map((_, i) => ({ label: `Box ${i}`, text: `words ${i}` })) })).json;
+  assert.ok(many.actions.filter((x) => x.kind === "edit").length <= 6);
+});
+
 test("a stuck question is logged by its page only, never its words", async () => {
   await call("jo.bloggs", "/api/assistant", { message: "I'm stuck on the purple elephant", id: "alex", page: SAY_PAGE });
   const log = (await call("alex.reid", "/api/ailog", {})).json;
@@ -260,7 +276,7 @@ test("never: signing, a risk score, profile details; only allowed routes can be 
 test("tidying a box: a proposal from the worker's own words, nothing saved by the server", async () => {
   const a = (await call("jo.bloggs", "/api/assistant", { message: "Tidy this box", id: "alex", box: { label: "What you did", kind: "did", text: "went to job centre. alex said \"I want work\"" } })).json;
   const p = a.actions.find((x) => x.kind === "edit");
-  assert.ok(p?.box, a.reply);
+  assert.equal(p?.box, 0, a.reply); // the first (here the only) box
   assert.ok(p.after.includes('"I want work"'));
   assert.equal((await apply("jo.bloggs", a)).json.box, true);
 });

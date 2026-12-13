@@ -128,3 +128,17 @@ export function coachHint({ step, risk = "", questions = [], carried = [], left 
   }
   return "";
 }
+
+// ---------- Pick the boxes the AI writes in ----------
+// At most this many boxes in one request, so it stays small.
+export const MAX_BOXES = 6;
+// Which boxes the assistant may write in: a textarea or a plain text box on the page (not in the assistant itself),
+// not read-only or switched off (signed notes are never boxes), and not a score. x: { tag, type, readOnly, disabled, name, id, inAssistant }.
+export const canTarget = (x) => !!x && !x.inAssistant && !x.readOnly && !x.disabled
+  && (x.tag === "TEXTAREA" || (x.tag === "INPUT" && (x.type || "text") === "text" && !/score|rating/i.test(`${x.name ?? ""} ${x.id ?? ""}`)));
+// Before Apply writes into a box: it must still be on the page, holding what it held when asked. "" when fine.
+export const boxProblem = (box, before) => !box?.connected ? "That box is no longer on screen. Open it, tap in it and ask again."
+  : String(box.value ?? "").trim() !== String(before ?? "").trim() ? "The box has changed since you asked. Ask again." : "";
+// Apply all: each box edit checked on its own. A box that fails is skipped with its reason; the others still apply.
+// edits: [{ j, before, box }] (box = its place in boxes). boxes: [{ connected, value }] as they are now.
+export const planApply = (edits, boxes) => edits.map((e) => ({ ...e, problem: boxes[e.box] ? boxProblem(boxes[e.box], e.before) : "Open the page with that box, choose it and ask again." }));
