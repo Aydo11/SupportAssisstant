@@ -31,7 +31,7 @@ export function boxAi({ ok, label, page, say, write, kindOf, ask, canUse }) {
       }
       const off = !x.offsetParent || x.classList.contains("ai-hide");
       if (b.hidden !== off) b.hidden = off;
-      if (!off) Object.assign(b.style, { top: `${x.offsetTop - b.offsetHeight + 8}px`, left: `${x.offsetLeft + x.offsetWidth - b.offsetWidth - 8}px` });
+      if (!off) Object.assign(b.style, { top: `${x.offsetTop - b.offsetHeight + 3}px`, left: `${x.offsetLeft + x.offsetWidth - b.offsetWidth - 8}px` });
     }
   };
   let queued = 0;
