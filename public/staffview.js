@@ -229,11 +229,11 @@ const TAB = {
 function leaver(p, name, api, send) {
   const n = p.tenants.length;
   const dlg = dialog(`<h2>Turn off ${esc(first(name))}'s sign-in?</h2><p>For when someone leaves. They are signed out and cannot sign in. Their record and history stay. An admin can turn it back on.</p>
-    ${n ? `<div class="alert">${esc(first(name))} is key worker for ${n} tenant${n === 1 ? "" : "s"}. They move first.</div>
-      <label>Move them to<select name="worker" required><option value="">Pick someone</option>${p.people.filter((x) => x !== name).map((x) => `<option>${esc(x)}</option>`).join("")}</select></label>` : ""}
-    <label>Reason <span class="muted">(goes in the history${n ? " and each tenant's history" : ""})</span><input name="reason" required maxlength="200" placeholder="e.g. Left on 11 December"></label>`, n ? `Move ${n} and turn off` : "Turn off sign-in");
+    ${n ? `<div class="alert">${esc(first(name))} is key worker for ${n} tenant${n === 1 ? "" : "s"}. Move them now, or they show under "No key worker" for an admin or manager to pick someone.</div>
+      <label>Move them to<select name="worker"><option value="">Nobody yet: show them under "No key worker"</option>${p.people.filter((x) => x !== name).map((x) => `<option>${esc(x)}</option>`).join("")}</select></label>` : ""}
+    <label>Reason <span class="muted">(goes in the history${n ? " and each tenant's history" : ""})</span><input name="reason" required maxlength="200" placeholder="e.g. Left on 11 December"></label>`, "Turn off sign-in");
   dlg.ok = async (f) => {
-    if (n) {
+    if (n && f.get("worker")) {
       const r = await api("/api/bulk", { op: "reassign", match: new URLSearchParams({ worker: name }).toString(), worker: f.get("worker"), reason: f.get("reason") });
       if (r.skipped.length) throw new Error(`${r.skipped.length} could not move: ${r.skipped.map((x) => `${x.name} (${x.why})`).join("; ")}. Sign-in left on.`);
     }

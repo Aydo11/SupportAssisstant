@@ -274,7 +274,7 @@ export function groupFor(r, today) {
 // Expected: one contact every expected period from move-in. Done: contacts recorded (missed visits do not count).
 export function workerStats(residents, today) {
   const by = {};
-  for (const r of residents) {
+  for (const r of residents.filter((x) => x.worker)) { // no key worker: on the "No key worker" list, not a worker card
     const w = (by[r.worker] ??= { worker: r.worker, residents: 0, expected: 0, done: 0, withProof: 0, overdue: 0, noContact: [], each: [] });
     const list = sessions(r).filter((s) => s.type !== "Missed");
     const last = lastContact(r);

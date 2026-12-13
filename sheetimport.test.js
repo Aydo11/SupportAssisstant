@@ -119,14 +119,30 @@ test("residents: full property, room that does not exist, bad dates, duplicates,
     [4, "problem", 'There is no room "Room 7" at 9 Big Rd. Its rooms are Room 1, Room 2, Room 3.'],
     [5, "problem", 'The move-in date "31/02/2026" could not be read. Use a date like 14/03/2026.'],
     [6, "problem", 'The date of birth "next year" could not be read. Use a date like 14/03/1990.'],
-    [7, "problem", 'Pat Nobody is not on the staff list. Add them on the Staff page first. Pathway does not know the provider "Acme". Use one of: Concept, Dawson, Windrush. The same name at the same property is on row 6 of this file.'],
-    [8, "problem", "The move-in date 2 Oct 2027 is in the future. Age must be from 16 to 120. This row gives a date of birth of 12 Apr 2015. Lee Test is not a support worker or manager who is still working, so cannot be a key worker. 9 Big Rd is run by Dawson, not Concept."],
+    [7, "problem", 'Pathway does not know the provider "Acme". Use one of: Concept, Dawson, Windrush. The same name at the same property is on row 6 of this file.'],
+    [8, "problem", "The move-in date 2 Oct 2027 is in the future. Age must be from 16 to 120. This row gives a date of birth of 12 Apr 2015. 9 Big Rd is run by Dawson, not Concept."],
     [9, "existing", ""],
-    [10, "problem", 'Name is missing. Move-in date is missing. Key worker is missing. Pathway has no property called "Nowhere". Add it first, then import the residents. Date of birth (or age) is missing.'],
+    [10, "problem", 'Name is missing. Move-in date is missing. Pathway has no property called "Nowhere". Add it first, then import the residents. Date of birth (or age) is missing.'],
   ]);
   assert.deepEqual(res.rows[0].data, { name: "Bo New", age: 36, propertyId: "small", room: "Room 2", moveIn: "2026-10-01", worker: "Jo Test" });
   assert.deepEqual(res.counts, { new: 1, existing: 1, problem: 7 });
   assert.match(checkRows("residents", rows(["Bo"]), ["name"], CTX).rows[0].reasons.join(" "), /No column is matched to Property/);
+});
+
+test("residents: key worker matched by name or username ignoring case and spaces; anyone else is No key worker yet with a warning", () => {
+  const map = ["name", "property", "room", "moveIn", "age", "keyWorker"], ctx = { ...CTX, current: [] };
+  const res = checkRows("residents", rows(
+    ["Al New", "9 Big Rd", "1", "01/10/2026", "30", "  JO   test "],
+    ["Bea New", "9 Big Rd", "2", "01/10/2026", "30", "Jo.Test"],
+    ["Cal New", "9 Big Rd", "3", "01/10/2026", "30", "adam"],
+    ["Dee New", "1 Small St", "", "01/10/2026", "30", "Lee Test"],
+  ), map, ctx);
+  assert.deepEqual(res.rows.map((r) => [r.status, r.data.worker, r.warnings ?? []]), [
+    ["new", "Jo Test", []],
+    ["new", "Jo Test", []],
+    ["new", undefined, [`'adam' isn't on the staff list: pick someone. They'll show under "No key worker" until you do.`]],
+    ["new", undefined, [`Lee Test can't hold a caseload: pick someone. They'll show under "No key worker" until you do.`]],
+  ]);
 });
 
 test("properties and staff: duplicates, numbers, providers, matches with what is there", () => {
@@ -191,7 +207,10 @@ test("server: the sample files import in order, never delete, and a second run c
   assert.deepEqual(s.json.temps.map((t) => t.username), ["morgan.fictional", "drew.example", "casey.imagined"]); // Morgan first: the others report to them
   assert.ok(s.json.temps.every((t) => /^[a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4}$/.test(t.temp)));
   const r = await run("alex.reid", "residents", "sample-residents.xlsx", { update: true });
-  assert.deepEqual(r.json.counts, { added: 6, updated: 1, skipped: 5 });
+  assert.deepEqual(r.json.counts, { added: 7, updated: 1, skipped: 4 });
+  // A key worker not on the staff list: still added, under "No key worker" for the admin to pick someone (never hidden).
+  const none = (await call("alex.reid", "/api/caseload")).json.noWorker;
+  assert.ok(none.length && none.every((x) => r.json.results.some((y) => y.outcome === "added" && y.name.startsWith(x.name))), JSON.stringify(none));
   assert.match(r.json.results.find((x) => x.row === 8).why, /full/);
   const after = { res: (await call("alex.reid", "/api/residents")).json.map((r) => r.id), props: (await call("alex.reid", "/api/properties")).json, staff: (await call("alex.reid", "/api/staff")).json.staff.map((s) => s.name) };
   for (const k of ["res", "staff"]) assert.deepEqual(before[k].filter((x) => !after[k].includes(x)), [], `nothing removed from ${k}`);

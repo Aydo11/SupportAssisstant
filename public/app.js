@@ -16,7 +16,7 @@ import { sortDrop } from "/sortdrop.js";
 import { staffPage } from "/staffview.js";
 import { importPage } from "/importview.js";
 import { roommatchSettings, canRoomMatch } from "/roommatchview.js";
-import { workerLabel } from "/staff.js";
+import { workerLabel, holders, workerSelect } from "/staff.js";
 import { headHtml, wireHead, mapHtml, wireMap, planLine, sessionList, todoView, todoCount, exportMenuHtml, wireExports, exportCard, exportOne, printDoc, exportRisks, wholeFileDialog } from "/actions.js";
 import { audit as auditPage, auditReason } from "/auditview.js";
 import { residentWording, wordingCard, wireWording } from "/wordingview.js";
@@ -178,22 +178,22 @@ const addBtn = () => (canAdd() ? `<a class="btn" href="#/add">${icon("add", 20)}
 const groupHead = (name, n) => `<div class="group-head"><h2>${esc(name)}</h2><span class="count">${n}</span></div>`;
 
 // ---------- Add resident ----------
+// Key worker pickers: people who can hold a caseload. A support worker can't list the staff, so they get themselves.
+const keyWorkers = () => api("/api/staff").then((d) => holders(d.staff), () => [user().name]);
 async function addResident(query = "") {
-  await Promise.all([load(), loadProps()]);
+  const [people] = await Promise.all([keyWorkers(), load(), loadProps()]);
   const pre = new URLSearchParams(query).get("prop") ?? "";
   const today = new Date().toISOString().slice(0, 10);
-  const opts = (list) => [...new Set(list.filter(Boolean))].map((v) => `<option value="${esc(v)}">`).join("");
   const field = (id, label, attrs = "", hint = "") => `<div><label for="${id}">${label}</label>${hint ? `<div class="muted">${hint}</div>` : ""}<input id="${id}" name="${id}" ${attrs}></div>`;
   const area = (id, label, hint = "", rows = 3) => `<div><label for="${id}">${label}</label>${hint ? `<div class="muted">${hint}</div>` : ""}<textarea id="${id}" name="${id}" rows="${rows}"></textarea></div>`;
   app.innerHTML = `<a class="back" href="#/">${icon("back", 20)} Dashboard</a><h1>Add resident</h1>
   <div class="alert">Fictional residents only. Do not enter real tenant details until the data protection check (DPIA) is signed off. ${explain("DPIA")}</div><a href="#/add${pre ? `?prop=${encodeURIComponent(pre)}` : ""}">Have the signed forms? Start from them instead</a>
-  <datalist id="workers">${opts(residents.map((r) => r.worker))}</datalist>
   <form id="add" class="stack" novalidate>
     <div class="card"><h2>Details</h2>
       <div class="grid">${field("name", "Full name", 'required maxlength="80" autocomplete="off"')}${field("age", "Age", 'type="number" min="16" max="120" required')}</div>
       <div class="grid"><div><label for="propertyId">Property</label><div class="muted">Full properties can't be picked. <a href="#/property/new">Add a property</a></div><select id="propertyId" name="propertyId" required><option value="">Pick a property</option>${[...properties].sort((a, b) => a.name.localeCompare(b.name)).map((p) => `<option value="${esc(p.id)}"${p.free.length ? "" : " disabled"}${p.id === pre && p.free.length ? " selected" : ""}>${esc(p.name)} (${occ(p)}${p.free.length ? "" : ", full"})</option>`).join("")}</select></div>
         <div><label for="room">Room</label><div class="muted">Free rooms only</div><select id="room" name="room" required></select></div></div>
-      <div class="grid">${field("moveIn", "Move-in date", `type="date" required max="${today}"`)}${field("worker", "Key worker", 'list="workers" required maxlength="80"')}</div>
+      <div class="grid">${field("moveIn", "Move-in date", `type="date" required max="${today}"`)}<div><label for="worker">Key worker</label><div class="muted">Someone on the staff list</div>${workerSelect("worker", people, people.length === 1 ? people[0] : "", 'name="worker"')}</div></div>
       <div class="grid">${field("licenceSigned", "Licence signed", `type="date" max="${today}"`, "Leave blank if not signed yet")}${field("referral", "Referral", 'maxlength="200" placeholder="e.g. Council housing options, 28 Oct 2026"')}</div></div>
     <div class="card"><h2>Assessments</h2>
       ${area("summary", "Summary", "Two or three lines: background and what they want.")}
@@ -1864,7 +1864,7 @@ async function dashboard() {
   const stat = (label, value, sub = "") => `<div class="card stat"><div class="muted">${label}</div><div class="big">${value}</div>${sub ? `<div class="muted">${esc(sub)}</div>` : ""}</div>`;
   // One row of key numbers: what needs a manager first; the managing agent keeps its figures.
   const stats = lead ? stat("Safeguarding concerns", items.filter(isSafeguarding).length ? `<b class="bad">${items.filter(isSafeguarding).length}</b>` : 0) + stat("Urgent or late", items.filter((x) => urgency(x) === 1).length)
-      + stat("Notes waiting to be signed", items.filter((x) => x.kind === "Note not signed").length) + stat("Files audited RED", red) + stat("Residents", d.residents)
+      + stat("Notes waiting to be signed", items.filter((x) => x.kind === "Note not signed").length) + stat("No key worker", (n => (n ? `<b class="bad">${n}</b>` : 0))(residents.filter((r) => !r.worker).length)) + stat("Files audited RED", red) + stat("Residents", d.residents)
     : stat("Properties", properties.length) + stat("Residents", d.residents) + stat("Notes on file", d.notes) + stat("No roadmap yet", d.noRoadmap.length) + stat("Files audited RED", red);
   // Needs you now: the top 5, safeguarding first; Show all opens the full team list below.
   const needs = lead ? `<section class="card needs-now" aria-labelledby="nn-h"><div class="row between"><h2 id="nn-h">Needs you now <span class="count">${items.length}</span></h2>${items.length > NEEDS_NOW ? `<button type="button" class="link-btn" data-open-fold="dash-oversight">Show all ${items.length}</button>` : ""}</div>
@@ -2265,8 +2265,8 @@ async function route() {
     const resident = page === "residents" && id && find(id);
     renderShell(residents, (page === "import" ? { staff: "staff", properties: "dashboard" }[id] : null) ?? AREA[page] ?? "dashboard", resident ? id : page === "visit" || page === "evidence" ? id : "", isoToday());
     document.body.classList.toggle("in-flow", AREA[page] === "flow");
-    if (page === "add") await (new URLSearchParams(query).has("manual") ? addResident(query) : intakePage(app, { api, esc, icon, toast, user, loadProps, occ, residents, query, today: isoToday() }));
-    else if (page === "guided") await guidedPage(app, { api, esc, icon, toast, user, loadProps, occ, residents, query, today: isoToday(), elBtn, wireElaborate }, id);
+    if (page === "add") await (new URLSearchParams(query).has("manual") ? addResident(query) : intakePage(app, { api, esc, icon, toast, user, loadProps, occ, residents, query, today: isoToday(), people: await keyWorkers() }));
+    else if (page === "guided") await guidedPage(app, { api, esc, icon, toast, user, loadProps, occ, residents, query, today: isoToday(), elBtn, wireElaborate, people: await keyWorkers() }, id);
     else if (page === "property") await propertyPage(id, tab);
     else if (page === "today") await todayPage();
     else if (page === "settings") await settingsPage();
