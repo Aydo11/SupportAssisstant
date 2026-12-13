@@ -53,6 +53,10 @@ export const ROUTE_ROLES = {
   // a manager or admin marks it submitted (requests.js); only an admin withdraws. Which tenants: canSee.
   "GET /api/requests": READERS, "GET /api/request-file": READERS, "POST /api/requests/raise": LEADS, "POST /api/requests/update": FILE_WRITERS, "POST /api/requests/withdraw": ["admin"],
   "GET /api/rsl/requests": ["rsl", "agent", "admin"], "POST /api/rsl/settings": ["rsl"], "POST /api/rsl/request": ["rsl"], "POST /api/rsl/reply": ["agent"],
+  // Council lists and batches: leads match a pasted list and raise one batch; only an admin sends it to the RSL or lets names into the pack;
+  // the RSL sees batches for its own tenants (references and figures), downloads the pack and marks it sent to the council (server.js).
+  "POST /api/requests/match": LEADS, "POST /api/requests/send": ["admin"], "POST /api/requests/grant": ["admin"],
+  "GET /api/rsl/batches": ["rsl", "admin"], "GET /api/rsl/batch": ["rsl", "admin"], "GET /api/rsl/pack": ["rsl", "admin"], "POST /api/rsl/council": ["rsl"],
 };
 
 const ROLE_WORDS = { worker: "a support worker", manager: "a team manager", auditor: "an internal auditor", agent: "a managing agent", rsl: "the RSL", admin: "an admin" };

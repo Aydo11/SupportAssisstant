@@ -81,7 +81,7 @@ export function propertyFrom(b, list, current, existing = null) {
 }
 
 // Demo only: fictional managing agents for properties that have none yet. Returns true if anything changed.
-export const DEMO_AGENTS = [["Northgate Support Partners", "Northgate Move-On Scheme"], ["Riverside Housing Services", "Riverside Supported Living"]];
+export const DEMO_AGENTS = [["Northgate Support Partners", "Dawson"], ["Riverside Housing Services", "Concept"]];
 export function seedAgents(properties) {
   const todo = properties.filter((p) => p.managingAgent === undefined);
   todo.forEach((p, i) => Object.assign(p, { managingAgent: DEMO_AGENTS[i % 2][0], provider: DEMO_AGENTS[i % 2][1] }));

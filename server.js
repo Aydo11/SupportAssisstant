@@ -40,13 +40,17 @@ import { sessions as noteList, offlineStamp, canWriteNote, nextStepProblem, repe
 import { AREAS, flagged, unrated, answersText, checkDraft, cleanForms, signProblems, toAssessment, highRisks } from "./public/riskq.js";
 import { checkUpload, prefill, checkRead, checkSave, fileForms, settleRead, MAX_FORMS } from "./intake.js";
 import { migrate, occupancy, checkRoom, propertyFrom, archive, unarchive, roomOf, seedAgents } from "./properties.js";
-import { raiseRequest, requestEvent, requestsFor, requestList } from "./public/requests.js";
+import { raiseRequest, requestEvent, requestsFor, requestList, tenantState, batchEvent, batchState, batchFigures, fileGaps, BATCH_WORD, WANTS } from "./public/requests.js";
+import { linesOf, matchLines } from "./councillist.js";
+import { zipStream } from "./packzip.js";
+import { wholeFile, wholeCsv, wholePdfBlocks, coveredTo } from "./public/wholefile.js";
+import { makePdf } from "./public/pdfwrite.js";
 import { weekReport, mondayOf, lastWeek } from "./weekly.js";
 import { planOp, planView, planLine, activePlan } from "./public/staffplan.js";
 import { checkReview, saveReview, signOffReview, lateEntry, afterReview } from "./public/review.js";
 import { folderOp, folderList } from "./folders.js";
 import { rowOf, listOf as caseList, choicesOf, readyViews, viewOp, bulkRun, BULK } from "./caseload.js";
-import { rollup, factsOf, tenantRow, flatOf, listOf, monthsOf, tenantSummary, checkSettings, requestFrom, replyFrom, requestState, DEFAULTS, NO_AGENT, REQUEST_KINDS } from "./governance.js";
+import { rollup, factsOf, tenantRow, flatOf, listOf, monthsOf, tenantSummary, checkSettings, requestFrom, replyFrom, requestState, DEFAULTS, NO_AGENT, REQUEST_KINDS, initialsOf } from "./governance.js";
 
 const ROOT = fileURLToPath(new URL(".", import.meta.url));
 // DATA_DIR keeps a test run's store and uploads apart from the real ones.
@@ -59,7 +63,8 @@ const residents = [...JSON.parse(readFileSync(join(ROOT, "data/residents.json"),
 const store = existsSync(STORE) ? JSON.parse(readFileSync(STORE, "utf8")) : {};
 let gov = null; // the RSL roll-up, cached until something is saved (see govNow)
 let caseCache = null; // the Residents list rows (caseRows), rebuilt after any save
-const save = () => { gov = caseCache = null; writeFileSync(STORE, JSON.stringify(store, null, 2)); };
+let reqIx = null; // record requests by tenant, their events by request, and the RSL's batch lists: rebuilt after any save
+const save = () => { gov = caseCache = reqIx = null; writeFileSync(STORE, JSON.stringify(store, null, 2)); };
 // Staff layers and key-worker changes: the latest assignment wins, so every screen sees the current key worker.
 store._staff ??= seedStaff(residents);
 store._staffLog ??= [];
@@ -78,6 +83,7 @@ if (DEMO) {
     const st = store._staff.find((s) => s.name === name);
     if (role === "worker") st.manager ||= "Sam Patel"; // a demo team, so the manager sees someone
     if (role === "agent") st.org ||= "Northgate Support Partners"; // the agent runs the first demo properties
+    if (role === "rsl") st.org ||= "Dawson"; // the RSL sees only its own tenants' record requests
     const a = store._accounts.find((x) => x.name === name);
     if (a && !a.demo) { lines.push(`  ${role.padEnd(8)} ${a.username.padEnd(12)} (own password set)`); continue; }
     const password = randomBytes(9).toString("base64url");
@@ -226,7 +232,15 @@ const allProofs = (r) => [...r.proofs.map((p) => ({ ...p, key: `listed:${p.name}
   return { ...p, key: p.file, verified: existsSync(f) && sha256(readFileSync(f)) === p.sha256 };
 })].map((p) => withEvents(p, state(r.id).fileEvents));
 // Record requests on one tenant, newest first (public/requests.js).
-const reqsOf = (id) => requestsFor(id, store._recReqs, store._recEvents, todayIso());
+const reqIndex = () => {
+  if (reqIx) return reqIx;
+  const byTenant = new Map(), events = new Map();
+  for (const q of store._recReqs ?? []) for (const id of q.residentIds) { const l = byTenant.get(id); l ? l.push(q) : byTenant.set(id, [q]); }
+  for (const e of store._recEvents ?? []) { const l = events.get(e.req); l ? l.push(e) : events.set(e.req, [e]); }
+  return (reqIx = { byTenant, events, rsl: new Map() });
+};
+const evOf = (q) => reqIndex().events.get(q.id) ?? [];
+const reqsOf = (id) => { const qs = reqIndex().byTenant.get(id) ?? []; return requestsFor(id, qs, qs.flatMap(evOf), todayIso()); };
 // What was sent, or the receipt: kept with the request, never overwritten, fingerprinted like proofs.
 const REQ_DIR = (reqId) => join(DATA, "request-files", reqId);
 const requestFile = (q, r, f) => {
@@ -379,7 +393,7 @@ const caseCtx = (p) => ({ today: todayIso(), team: p.team ? teamUnder(store._sta
   folder: p.folder ? store._folders?.find((f) => f.id === p.folder) ?? { props: [], people: [] } : null }); // a deleted folder matches no one
 const forReview = (r) => { const s = state(r.id); return { ...r, notes: allNotes(r), proofs: allProofs(r), reviews: s.reviews ?? [], assessments: s.assessments ?? r.assessments ?? [], baseline: s.baseline ?? r.baseline }; };
 const weeksOf = (url) => Number(url.searchParams.get("weeks")) || 8;
-const dailyTick = () => { if (tick((store.dayAudits ??= []), people(), new Date(), CLOSE).length) save(); };
+const dailyTick = () => { if (tick((store.dayAudits ??= []), people(), new Date(), CLOSE).length) save(); remindTick(); };
 
 const routes = {
   // Sign-in. The cookie holds only a random token; who someone is and their role are looked up on the server.
@@ -1298,18 +1312,21 @@ BARRIERS: ${line(b.barriers) || "[NOT GIVEN]"}` : "";
   // Record requests (public/requests.js). Requests and their events are append-only; the state is worked out from them.
   "GET /api/requests": (_, __, ___, me) => {
     const see = (id) => { const r = residents.find((x) => x.id === id); return !!r && me.see(r); };
-    return { today: todayIso(), list: requestList(store._recReqs, store._recEvents, todayIso(), see), names: Object.fromEntries(residents.filter((r) => me.see(r)).map((r) => [r.id, r.name])) };
+    const list = requestList(store._recReqs, store._recEvents, todayIso(), see), byId = new Map(residents.map((r) => [r.id, r])), ids = new Set(list.flatMap((q) => q.tenants.map((t) => t.id)));
+    return { today: todayIso(), list, names: Object.fromEntries([...ids].map((id) => [id, byId.get(id).name])), workers: Object.fromEntries([...ids].map((id) => [id, byId.get(id).worker || ""])),
+      rsl: Object.fromEntries(list.map((q) => [q.id, [...new Set(q.tenants.map((t) => byId.get(t.id).provider).filter(Boolean))].join(" and ") || "the RSL"])) };
   },
   "POST /api/requests/raise": (_, b, __, me) => {
     const canSee = (id) => { const r = residents.find((x) => x.id === id); return !!r && me.see(r); };
     const q = raiseRequest(b, { by: me.name, canSee, today: todayIso(), n: (store._recReqs ??= []).length + 1 });
     store._recReqs.push(q);
+    const told = tellWorkers(q, me); // one message and one to-do per key worker
     save();
-    return q;
+    return { ...q, told };
   },
   "POST /api/requests/update": (r, b, _, me) => {
     const q = (store._recReqs ?? []).find((x) => x.id === b.req), events = (store._recEvents ??= []);
-    const e = requestEvent({ ...b, file: null }, q, events, { by: me.name, role: me.role, staff: store._staff });
+    const e = requestEvent({ ...b, file: null }, q, events, { by: me.name, role: me.role, staff: store._staff, keyWorker: r.worker, gaps: b.op === "ready" && q ? fileGaps(fullOf(r, me), q.wants, todayIso()) : [] });
     if (e.op === "submit" && b.file) e.file = requestFile(q, r, b.file);
     events.push(e);
     save();
@@ -1681,6 +1698,183 @@ routes["GET /api/chats/audit"] = (_, __, url, me) => {
 
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json" };
 
+// ---------- Council lists and batches (public/requests.js, councillist.js) ----------
+// Paste a council list → one batch request → each key worker told → workers mark ready → admin sends to the RSL →
+// the RSL downloads the pack and marks it sent to the council. Every step is a new event: nothing is edited or removed.
+const reqById = (id) => (store._recReqs ?? []).find((q) => q.id === id);
+const shortDay = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+const liveStaff = (name) => store._staff.some((s) => s.name === name && !s.disabled);
+// One chat message and one to-do per key worker per batch, listing only their own tenants. No key worker: the person who raised it.
+// kind: new | soon (2 days before the due date) | overdue. Reminders leave out tenants already ready. Returns who was told.
+const tellWorkers = (q, from, kind = "new") => {
+  const evs = evOf(q), by = new Map();
+  for (const id of q.residentIds) {
+    const r = residents.find((x) => x.id === id), t = tenantState(q, evs, id);
+    if (!r || t.submitted || (kind !== "new" && q.wants.every((k) => t.items[k]))) continue;
+    const w = r.worker && liveStaff(r.worker) ? r.worker : from.name;
+    by.set(w, [...(by.get(w) ?? []), r]);
+  }
+  for (const [w, list] of by) {
+    const n = list.length, lead = { new: "", soon: "Reminder, due in 2 days. ", overdue: "Overdue. " }[kind];
+    const text = `${lead}${n} of your residents ${n === 1 ? "is" : "are"} in ${q.name} (${q.id}), due ${shortDay(q.due)}: ${list.map((r) => r.name).join(", ")}. On each file open Requests, tick what they asked for and press Mark ready.`;
+    personalOp(((store._todos ??= {})[w] ??= []), { op: "add", text: `${lead}Get ${n} file${n === 1 ? "" : "s"} ready for ${q.name} (${q.id})`.slice(0, 200), due: q.due });
+    if (w !== from.name && liveStaff(w)) {
+      const chat = createChat(store._chats, store._chatLog, store._staff, from, { kind: "direct", with: w });
+      postMessage(store._chatMsgs, chat, from, { text, confirmSensitive: true });
+      ping([w], chat.id, { from: from.name });
+    }
+  }
+  return [...by.keys()];
+};
+// Once a day: a reminder 2 days before the due date and one when it is overdue, each sent once per batch.
+const remindTick = () => {
+  const today = todayIso();
+  if (store._remindDay === today) return;
+  store._remindDay = today;
+  const soon = new Date(Date.parse(`${today}T12:00:00Z`) + 2 * 864e5).toISOString().slice(0, 10);
+  for (const q of store._recReqs ?? []) {
+    const b = batchState(q, evOf(q)), kind = q.due < today ? "overdue" : q.due <= soon ? "soon" : null;
+    if (!kind || b.sent || b.withdrawn || b.council || b.reminded.includes(kind)) continue;
+    const to = tellWorkers(q, { name: q.by, role: "admin" }, kind);
+    if (to.length) store._recEvents.push({ req: q.id, id: "", op: "remind", kind, to, by: "Pathway", role: "system", at: new Date().toISOString() });
+  }
+  save();
+};
+
+routes["POST /api/requests/match"] = async (_, b, __, me) => {
+  const rows = linesOf({ text: b.text, file: b.file });
+  // The AI only reads lines no rule could match, and only once the DPIA is signed off. It never sees the tenant list.
+  const aiRead = store._settings.dpiaSignedOff ? async (lines) => {
+    (store._aiLog ??= []).push({ at: new Date().toISOString(), who: me.name, role: me.role, action: "council-list", what: `Read ${lines.length} council list line${lines.length === 1 ? "" : "s"} that could not be matched`, outcome: "shown as possible matches", residentId: "" });
+    return (await ask("COUNCILLINES", `LINES:\n${JSON.stringify(lines)}`)).lines;
+  } : null;
+  const out = await matchLines(rows, residents.filter((r) => me.see(r)), { refsOf: (r) => [r.id, refOf(r.id), r.hbClaim?.ref, r.ref], aiRead });
+  if (aiRead) save();
+  return { ...out, ai: !!aiRead };
+};
+
+// The RSL people for a batch: RSL accounts whose organisation runs one of its tenants' properties.
+const rslPeople = (q) => { const provs = new Set(q.residentIds.map((id) => residents.find((r) => r.id === id)?.provider).filter(Boolean)); return store._staff.filter((s) => s.role === "rsl" && !s.disabled && provs.has(s.org)); };
+const tellRsl = (q, me, text) => { for (const s of rslPeople(q)) { const chat = createChat(store._chats, store._chatLog, store._staff, me, { kind: "direct", with: s.name }); postMessage(store._chatMsgs, chat, me, { text, confirmSensitive: true }); ping([s.name], chat.id, { from: me.name }); } };
+const NAMES_WORD = "Names are left out until an admin allows them for this batch.";
+routes["POST /api/requests/send"] = (_, b, __, me) => {
+  const q = reqById(b.req), evs = (store._recEvents ??= []), ctx = { by: me.name, role: me.role, today: todayIso() };
+  const e = batchEvent({ op: "send" }, q, evs, ctx), g = b.named ? batchEvent({ op: "grant", reason: b.reason }, q, evs, ctx) : null; // both checked before either is kept
+  evs.push(e, ...(g ? [g] : []));
+  tellRsl(q, me, `${q.name} (${q.id}) is ready: ${q.residentIds.length} tenant${q.residentIds.length === 1 ? "" : "s"}, due ${shortDay(q.due)}. Open Governance, then Record requests, to download the pack.${g ? "" : ` ${NAMES_WORD}`}`);
+  save();
+  return { ok: true, told: rslPeople(q).map((s) => s.name) };
+};
+routes["POST /api/requests/grant"] = (_, b, __, me) => {
+  const q = reqById(b.req), e = batchEvent({ op: "grant", reason: b.reason }, q, (store._recEvents ??= []), { by: me.name, role: me.role, today: todayIso() });
+  store._recEvents.push(e);
+  if (batchState(q, store._recEvents).sent) tellRsl(q, me, `Names are now allowed in the pack for ${q.name} (${q.id}). Download it again from Record requests.`);
+  save();
+  return e;
+};
+
+// ---------- The RSL side: every batch across every managing agent, one page at a time ----------
+// "*": an admin sees every tenant. An RSL account sees only tenants in properties its organisation runs; none if it has no organisation.
+const rslOrg = (me) => (me.role === "rsl" ? orgOf(store._staff, me.name) || null : "*");
+const rslMay = (org) => (r) => !!r && (org === "*" || r.provider === org);
+// The RSL's rows and the figures strip, worked out once per day and organisation and kept until the next save.
+const rslBatches = (me) => {
+  const org = rslOrg(me), ix = reqIndex(), today = todayIso(), key = `${org}|${today}`;
+  if (ix.rsl.has(key)) return ix.rsl.get(key);
+  const byId = new Map(residents.map((r) => [r.id, r])), may = rslMay(org), agentOf = (r) => propOf(r)?.managingAgent || NO_AGENT, per = new Map(), rows = [];
+  for (const q of org ? store._recReqs ?? [] : []) {
+    const ids = q.residentIds.filter((id) => may(byId.get(id)));
+    if (!ids.length) continue;
+    const f = batchFigures(q, evOf(q), today, ids), agents = new Set();
+    for (const t of f.rows) {
+      const agent = agentOf(byId.get(t.id)), a = per.get(agent) ?? per.set(agent, { agent, open: 0, ready: 0, overdue: 0, days: 0, n: 0 }).get(agent), ready = !!t.submitted || q.wants.every((k) => t.items[k]);
+      agents.add(agent);
+      if (!["council", "withdrawn"].includes(f.status)) { a.open++; if (ready) a.ready++; else if (q.due < today && !f.sent) a.overdue++; }
+      if (t.readyMark) { a.days += Math.max(0, Math.round((Date.parse(t.readyMark.at.slice(0, 10)) - Date.parse(q.requestDate)) / 864e5)); a.n++; }
+    }
+    rows.push({ id: q.id, name: q.name ?? q.id, from: q.from, fromName: q.fromName, ref: q.ref, requestDate: q.requestDate, due: q.due, wants: q.wants, agents: [...agents].sort(),
+      tenants: f.tenants, ready: f.ready, overdue: f.overdue, status: f.status, named: !!f.granted, sentAt: f.sent?.at ?? null, council: f.council ? { sentOn: f.council.sentOn, how: f.council.how } : null, downloads: f.downloads.length });
+  }
+  const strip = [...per.values()].map(({ days, n, ...a }) => ({ ...a, avgDays: n ? Math.round((days / n) * 10) / 10 : null })).sort((a, b) => b.overdue - a.overdue || b.open - a.open || a.agent.localeCompare(b.agent));
+  const sum = (k) => strip.reduce((t, a) => t + a[k], 0), all = [...per.values()].reduce((t, a) => [t[0] + a.days, t[1] + a.n], [0, 0]);
+  const out = { org, rows, strip, totals: { batches: rows.filter((r) => !["council", "withdrawn"].includes(r.status)).length, open: sum("open"), ready: sum("ready"), overdue: sum("overdue"), avgDays: all[1] ? Math.round((all[0] / all[1]) * 10) / 10 : null } };
+  ix.rsl.set(key, out);
+  return out;
+};
+const RSL_STATUS_RANK = { overdue: 0, soon: 1, open: 2, ready: 3, sent: 4, council: 5, withdrawn: 6 };
+// ?agent=&council=&status=&due=overdue|7|30&q=&page=
+routes["GET /api/rsl/batches"] = (_, __, url, me) => {
+  const p = Object.fromEntries(url.searchParams), d = rslBatches(me), today = todayIso(), q = String(p.q ?? "").trim().toLowerCase();
+  const until = /^\d+$/.test(p.due ?? "") ? new Date(Date.parse(`${today}T12:00:00Z`) + Number(p.due) * 864e5).toISOString().slice(0, 10) : null;
+  const list = d.rows.filter((r) => (!p.agent || r.agents.includes(p.agent)) && (!p.council || r.from === p.council) && (!p.status || (p.status === "live" ? !["council", "withdrawn"].includes(r.status) : r.status === p.status))
+    && (!p.due || (p.due === "overdue" ? r.overdue > 0 : r.due >= today && r.due <= until)) && (!q || [r.id, r.name, r.ref, r.from, r.fromName].some((v) => String(v ?? "").toLowerCase().includes(q))))
+    .sort((a, b) => RSL_STATUS_RANK[a.status] - RSL_STATUS_RANK[b.status] || a.due.localeCompare(b.due));
+  const size = 25, pages = Math.max(1, Math.ceil(list.length / size)), page = Math.min(pages, Math.max(1, Number(p.page) || 1));
+  return { org: d.org, today, total: list.length, page, pages, rows: list.slice((page - 1) * size, page * size), strip: d.strip, totals: d.totals, words: BATCH_WORD,
+    agents: d.strip.map((a) => a.agent).sort(), councils: [...new Set(d.rows.map((r) => r.from))].sort() };
+};
+// One batch for the RSL: references, initials and figures; no names (the pack has them only if an admin allowed it).
+routes["GET /api/rsl/batch"] = (_, __, url, me) => {
+  const org = rslOrg(me), q = reqById(url.searchParams.get("id")), may = rslMay(org), byId = new Map(residents.map((r) => [r.id, r]));
+  const ids = q && org ? q.residentIds.filter((id) => may(byId.get(id))) : [];
+  if (!ids.length) throw Object.assign(new Error("That request is not one of yours."), { status: 404 });
+  const evs = evOf(q), f = batchFigures(q, evs, todayIso(), ids), row = rslBatches(me).rows.find((x) => x.id === q.id);
+  return { ...row, note: q.note, raisedBy: q.by, words: BATCH_WORD, wantsWords: q.wants.map((k) => WANTS[k]), today: todayIso(),
+    canDownload: !!f.sent && (me.role === "admin" || !!f.granted), named: !!f.granted, grant: f.granted ? { by: f.granted.by, at: f.granted.at, reason: f.granted.reason } : null,
+    tenantList: f.rows.map((t) => { const r = byId.get(t.id); return { ref: refOf(r.id), initials: initialsOf(r.name), agent: propOf(r)?.managingAgent || NO_AGENT, property: propOf(r)?.name ?? "",
+      status: t.submitted ? "Sent" : q.wants.every((k) => t.items[k]) ? "Ready" : "Not ready", readyOn: t.readyMark?.at.slice(0, 10) ?? null, gaps: t.readyMark?.gaps ?? [] }; }),
+    log: evs.filter((e) => !e.id && e.op !== "remind").map(({ op, by, at, how, sentOn, reason, named, file }) => ({ op, by, at, how, sentOn, reason, named, file: file ? { name: file.name, file: file.file } : null })) };
+};
+routes["POST /api/rsl/council"] = (_, b, __, me) => {
+  const org = rslOrg(me), q = reqById(b.req);
+  if (!q || !org || !q.residentIds.some((id) => rslMay(org)(residents.find((r) => r.id === id)))) throw Object.assign(new Error("That request is not one of yours."), { status: 404 });
+  // shortcut: a batch with tenants of more than one RSL is closed by the first RSL to send it; split by provider if that ever happens.
+  const e = batchEvent({ ...b, op: "council", file: null }, q, (store._recEvents ??= []), { by: me.name, role: me.role, today: todayIso() });
+  if (b.file) e.file = requestFile(q, { id: "council" }, b.file);
+  store._recEvents.push(e);
+  save();
+  return e;
+};
+
+// The records pack: one zip, a folder per tenant with their whole file (PDF, spreadsheet, forms, documents, proofs), and a cover sheet.
+// Streamed tenant by tenant, so memory holds one tenant at a time. The RSL gets names only when an admin allowed them for this batch.
+const safeName = (t) => String(t ?? "").replace(/[\\/:*?"<>|\u0000-\u001f]/g, "-").trim().slice(0, 80) || "file";
+async function sendPack(res, me, id) {
+  const send = (code, text) => { res.writeHead(code, { "content-type": "text/plain; charset=utf-8" }); res.end(text); };
+  const org = rslOrg(me), q = reqById(id), may = rslMay(org), list = q && org ? q.residentIds.map((x) => residents.find((r) => r.id === x)).filter(may) : [];
+  if (!list.length) return send(404, "That request is not one of yours.");
+  const b = batchState(q, evOf(q));
+  if (!b.sent) return send(409, "The managing agent has not sent this batch yet.");
+  if (me.role === "rsl" && !b.granted) return send(403, `This pack has tenants' names and records. ${NAMES_WORD} Ask the managing agent's admin to allow names for ${q.id}.`);
+  store._recEvents.push(batchEvent({ op: "download", tenants: list.length }, q, store._recEvents, { by: me.name, role: me.role, today: todayIso() }));
+  save();
+  const today = todayIso(), when = new Date().toLocaleString("en-GB", { timeZone: "Europe/London" }), base = safeName(`${q.name} ${q.id} records pack ${today}`), evs = evOf(q);
+  res.writeHead(200, { "content-type": "application/zip", "content-disposition": `attachment; filename="${base.replace(/[^\w .()-]/g, "_")}.zip"` });
+  const zip = zipStream(res), cover = [];
+  for (const [i, r] of list.entries()) {
+    const rec = fullOf(r, me), secs = wholeFile(rec, { anon: false, today }), folder = `${String(i + 1).padStart(3, "0")} ${safeName(r.name)} (${refOf(r.id)})`, used = new Set();
+    const uniq = (p) => { let x = p, k = 2; while (used.has(x.toLowerCase())) x = p.replace(/(\.[^.]*)?$/, (m) => ` (${k++})${m}`); used.add(x.toLowerCase()); return x; };
+    await zip.add(uniq(`${folder}/${safeName(r.name)} - Whole file - ${today}.pdf`), makePdf(wholePdfBlocks(secs, { name: r.name, from: r.moveIn, to: coveredTo(rec, today), by: me.name, when }, makePdf), "Prototype: fictional residents only"));
+    await zip.add(uniq(`${folder}/${safeName(r.name)} - Whole file - ${today}.csv`), Buffer.from(wholeCsv(secs), "utf8"));
+    let files = 0;
+    const docs = [...formFiles(r).map((f) => ({ ...f, path: join(DATA, "uploads", r.id, f.file) })), ...allProofs(r).filter((p) => p.file && p.uploadedAt).map((p) => ({ ...p, path: join(PROOF_DIR(r.id), p.file) }))];
+    for (const d of docs) if (existsSync(d.path)) { await zip.add(uniq(`${folder}/${safeName(folderName(d.folder ?? "proof", r.formSet))}/${safeName(d.name ?? d.file)}`), readFileSync(d.path)); files++; }
+    const t = tenantState(q, evs, r.id);
+    cover.push([String(i + 1), r.name, refOf(r.id), propOf(r)?.managingAgent || NO_AGENT, r.room ?? "", t.submitted ? "Sent" : q.wants.every((k) => t.items[k]) ? "Ready" : "Not ready",
+      t.readyMark ? `${t.readyMark.at.slice(0, 10)} by ${t.readyMark.by}` : "", `Whole file PDF and spreadsheet, ${files} document${files === 1 ? "" : "s"} and proof${files === 1 ? "" : "s"}`, (t.readyMark?.gaps ?? []).join(" ") || "Nothing flagged"]);
+    logOpen((store._accessLog ??= []), me, r, `In the records pack for ${q.id}`);
+  }
+  const head = ["No.", "Tenant", "Reference", "Managing agent", "Room", "Status", "Marked ready", "Included", "Missing from the file"];
+  const csvCell = (v) => (/[",\r\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
+  await zip.add("000 Cover sheet.csv", Buffer.from([head, ...cover].map((row) => row.map(csvCell).join(",")).join("\r\n"), "utf8"));
+  await zip.add("000 Cover sheet.pdf", makePdf([{ h1: `${q.name} (${q.id}): records pack` }, { p: `Asked by ${q.fromName ? `${q.from} (${q.fromName})` : q.from} on ${q.requestDate}${q.ref ? `, their reference ${q.ref}` : ""}. Due ${q.due}.` },
+    { p: `What they asked for: ${q.wants.map((k) => WANTS[k]).join(", ")}.` }, { p: `Made by ${me.name} on ${when}. ${list.length} tenant${list.length === 1 ? "" : "s"}, one folder each.` },
+    { table: [["No.", "Tenant", "Reference", "Status", "Missing from the file"], ...cover.map((c) => [c[0], c[1], c[2], c[5], c[8]])], widths: [30, 120, 90, 60, 195] }], "Prototype: fictional residents only"));
+  await zip.end();
+  res.end();
+  save();
+}
+
 createServer(async (req, res) => {
   const url = new URL(req.url, "http://x");
   const send = (code, body, type = "application/json") => { res.writeHead(code, { "content-type": type }); res.end(type === "application/json" ? JSON.stringify(body) : body); };
@@ -1726,6 +1920,7 @@ createServer(async (req, res) => {
       opened(r, `Downloaded what was sent for ${q.id}`);
       return send(200, readFileSync(join(REQ_DIR(q.id), e.file.file)), e.file.type);
     }
+    if (url.pathname === "/api/rsl/pack") return await sendPack(res, me, url.searchParams.get("id"));
     if (url.pathname === "/api/chat-file") {
       const chat = chatOf(url.searchParams.get("chat"));
       if (!chat || !isMember(chat, me.name)) return send(403, "You don't have access to this. Only members of the chat can open its files.", "text/plain");
@@ -1755,7 +1950,7 @@ createServer(async (req, res) => {
       let body = {};
       if (req.method === "POST") {
         let raw = "";
-        for await (const chunk of req) { raw += chunk; if (raw.length > (url.pathname === "/api/forms" || url.pathname === "/api/intake/read" || url.pathname === "/api/roommatch" ? 42e6 : /photo$/.test(url.pathname) || url.pathname === "/api/import" ? 7.2e6 : url.pathname === "/api/proofs" || url.pathname === "/api/requests/update" || url.pathname === "/api/sort" || url.pathname === "/api/chats/send" ? 14e6 : url.pathname === "/api/supportlog" ? 6e6 : 1e6)) return send(413, { error: "Too large" }); }
+        for await (const chunk of req) { raw += chunk; if (raw.length > (url.pathname === "/api/forms" || url.pathname === "/api/intake/read" || url.pathname === "/api/roommatch" ? 42e6 : /photo$/.test(url.pathname) || url.pathname === "/api/import" || url.pathname === "/api/requests/match" ? 7.2e6 : url.pathname === "/api/proofs" || url.pathname === "/api/requests/update" || url.pathname === "/api/rsl/council" || url.pathname === "/api/sort" || url.pathname === "/api/chats/send" ? 14e6 : url.pathname === "/api/supportlog" ? 6e6 : 1e6)) return send(413, { error: "Too large" }); }
         body = raw ? JSON.parse(raw) : {};
         // Names on signatures and audit trails are the signed-in person's, whatever the form said.
         if (me) for (const k of ["by", "signedBy", "author"]) if (k in body) body[k] = me.name;
@@ -1767,7 +1962,7 @@ createServer(async (req, res) => {
       if (pickUp && store[resident.id]?.session && store[resident.id].session.worker !== me.name) return send(409, { error: `${store[resident.id].session.worker} already has a session open with ${resident.name}.` });
       if (resident && !pickUp && !me.see(resident)) return send(403, { error: NOT_YOURS });
       if (resident) opened(resident, `Used ${url.pathname.replace("/api/", "")}`);
-      if (req.method === "POST" && !resident && !["/api/residents", "/api/properties", "/api/import", "/api/roommatch", "/api/folders", "/api/staffplan", "/api/intake/read", "/api/sort", "/api/intake/save", "/api/guided/list", "/api/guided/save", "/api/guided/discard", "/api/guided/questions", "/api/guided/draft", "/api/elaborate", "/api/day/run", "/api/worker/signoff", "/api/staff-photo", "/api/staff", "/api/settings", "/api/login", "/api/logout", "/api/password", "/api/account", "/api/rsl/settings", "/api/form-sets", "/api/rsl/request", "/api/rsl/reply", "/api/mytodos", "/api/requests/raise", "/api/requests/withdraw", "/api/views", "/api/bulk", "/api/weekly/summary"].includes(url.pathname) && !NO_RESIDENT.has(url.pathname) && !url.pathname.startsWith("/api/chats/")) return send(404, { error: "Unknown resident" });
+      if (req.method === "POST" && !resident && !["/api/residents", "/api/properties", "/api/import", "/api/roommatch", "/api/folders", "/api/staffplan", "/api/intake/read", "/api/sort", "/api/intake/save", "/api/guided/list", "/api/guided/save", "/api/guided/discard", "/api/guided/questions", "/api/guided/draft", "/api/elaborate", "/api/day/run", "/api/worker/signoff", "/api/staff-photo", "/api/staff", "/api/settings", "/api/login", "/api/logout", "/api/password", "/api/account", "/api/rsl/settings", "/api/form-sets", "/api/rsl/request", "/api/rsl/reply", "/api/mytodos", "/api/requests/raise", "/api/requests/withdraw", "/api/requests/match", "/api/requests/send", "/api/requests/grant", "/api/rsl/council", "/api/views", "/api/bulk", "/api/weekly/summary"].includes(url.pathname) && !NO_RESIDENT.has(url.pathname) && !url.pathname.startsWith("/api/chats/")) return send(404, { error: "Unknown resident" });
       if (req.method === "POST" && resident && isArchived(resident) && !OPEN_WHEN_ARCHIVED.has(url.pathname)) return send(409, { error: `${resident.name} moved out on ${new Date(store[resident.id].archived.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}. Their file is read-only.` });
       return send(200, await handler(resident, body, url, me, res));
     }

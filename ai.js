@@ -132,6 +132,8 @@ export const schemas = {
   WEEKLY: z.object({ wentWell: z.array(z.string()), nextWeek: z.array(z.string()) }),
   // Spreadsheet import: which Pathway field each unplaced column holds. Code keeps only valid, unused fields (sheetimport.js).
   COLUMNS: z.object({ matches: z.array(z.object({ column: z.number(), field: z.string() })) }),
+  // Council list lines no rule could match: read into parts only. Code does the matching; a person confirms (councillist.js).
+  COUNCILLINES: z.object({ lines: z.array(z.object({ n: z.number(), name: z.string(), dob: z.string(), ref: z.string(), address: z.string() })) }),
 };
 
 // After signing: never throws, so a failed analysis can never block or undo the signed note.
@@ -545,6 +547,10 @@ const mocks = {
       : has("moveIn") && ex.some((x) => /^\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}$/.test(x)) ? "moveIn" : "");
     return { matches: columns.map((c) => ({ column: c.column, field: guess(c.examples) })).filter((m) => m.field) };
   },
+  COUNCILLINES: (ctx) => ({ lines: JSON.parse(ctx.slice(ctx.indexOf("["))).map(({ n, text }) => {
+    const cells = text.split(/[,;\t|]|\s{2,}/).map((c) => c.trim()).filter(Boolean), name = cells.find((c) => /^[A-Za-z][A-Za-z' -]+$/.test(c) && c.includes(" ")) ?? "";
+    return { n, name: name.replace(/\b(mr|mrs|ms|miss|mx)\.?\s+/i, ""), dob: cells.find((c) => /\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}/.test(c)) ?? "", ref: "", address: cells.filter((c) => c !== name).join(", ") };
+  }) }),
   WEEKLY: () => ({ wentWell: ["[Mock] Most planned sessions took place this week.", "[Mock] Notes were mostly written on the day."], nextWeek: ["[Mock] See everyone with no contact for 7+ days first.", "[Mock] Clear the overdue actions."] }),
   ANALYSE: (ctx) => {
     const get = (k) => ctx.match(new RegExp(`^${k}: (.*)$`, "m"))?.[1] ?? "";
