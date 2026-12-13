@@ -33,7 +33,7 @@ import { TYPE_NAMES, typeInfo, SESSION_MODES, ENTRY_MODES, MISSED_MODES, DURATIO
 import { routeProblem, seer, shapeFor, NOT_YOURS, actionProblem, logOpen, orgOf, canPickUp, ROUTE_ROLES } from "./access.js";
 import { checkHandout } from "./handout.js";
 import { login, newSession, sessionFor, sessionCookie, endSessions, whoOf, gate, setAccount, changePassword, hashPassword, accountOp, statusOf, tempPassword } from "./auth.js";
-import { checkElaborate } from "./public/aicore.js";
+import { checkElaborate, elabInput, sessionFacts } from "./public/aicore.js";
 import { sessions as noteList, offlineStamp, canWriteNote, nextStepProblem, repeatedSentence, stayFacts, rmsProblems, CONTACT_DAYS, checkSuggestions, nextPlanned, signProblem, agreedSteps, SESSION_RULES, wordCount, sessionDateProblem, nextSessionDate, gapQuestions } from "./public/timeline.js";
 import { AREAS, flagged, unrated, answersText, checkDraft, cleanForms, signProblems, toAssessment, highRisks } from "./public/riskq.js";
 import { checkUpload, prefill, checkRead, checkSave, fileForms, settleRead, MAX_FORMS } from "./intake.js";
@@ -976,12 +976,19 @@ BARRIERS: ${line(b.barriers) || "[NOT GIVEN]"}` : "";
   },
   // Elaborate one part of the session: short notes into full sentences. Checked in code; nothing replaces the worker's text until they accept.
   "POST /api/elaborate": async (r, b) => {
-    const text = String(b.text ?? "").trim().slice(0, 3000), kind = ["answer", "did", "outcome", "resident", "seemed", "home", "safeguarding", "barriers", "followup"].includes(b.kind) ? b.kind : "answer";
+    const text = String(b.text ?? "").trim().slice(0, 3000), kind = ["answer", "did", "outcome", "resident", "seemed", "home", "safeguarding", "barriers", "followup", "risk"].includes(b.kind) ? b.kind : "answer";
     if (!text) bad("Type a few words first.");
-    const min = kind === "did" ? SESSION_RULES.minWordsDid : 0;
+    const label = String(b.label ?? "").slice(0, 300);
+    // SESSION FACTS: the rest of this session (draft, Get ready, plan), built here. The guided risk assessment sends its own answers instead.
     // r is missing only in a guided risk assessment for someone not yet added (public/guided.js).
-    const ai = await ask("ELABORATE", `RESIDENT: ${r?.name ?? "the resident"}\nKIND: ${kind}\nLABEL: ${String(b.label ?? "").slice(0, 300)}\n${b.ask ? `WORKER ASKED: ${String(b.ask).slice(0, 200)}\n` : ""}${min ? `MINIMUM WORDS: ${min} (typed so far: ${wordCount(text)}). Never pad to reach it: ask for the missing facts instead.\n` : ""}NOTES:\n${text}`);
-    const check = checkElaborate(text, ai.text, r ? allNotes(r).map((n) => n.text) : []);
+    let facts = String(b.facts ?? "").trim().slice(0, 3000);
+    if (r && !facts) {
+      const s = state(r.id), plan = s.roadmap, n = plan && planWeek(plan.start ?? r.moveIn, todayIso()), wk = plan?.weeks.find((w) => w.week === n);
+      facts = sessionFacts({ r: { ...r, notes: allNotes(r), proofs: allProofs(r) }, prep: s.prep, session: s.session, draft: latestTyping(s)?.data ?? {}, week: wk && { n, title: wk.title, outcome: wk.outcome }, kind, label, text });
+    }
+    const x = elabInput({ name: r?.name, kind, label, ask: b.ask, text, facts, answers: b.answers });
+    const ai = await ask("ELABORATE", x.input);
+    const check = checkElaborate(text, ai.text, r ? allNotes(r).map((n) => n.text) : [], x.facts);
     return { before: text, after: check.ok ? ai.text : "", ok: check.ok, reason: check.reason ?? "", questions: [...new Set([...ai.questions, ...(check.asks ?? [])])].slice(0, 3) };
   },
   // Next steps suggested while writing up, from what is typed so far. They only fill the boxes; the worker edits them.

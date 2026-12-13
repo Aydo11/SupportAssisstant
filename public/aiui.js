@@ -51,3 +51,17 @@ export function marked(text, spans) {
   }
   return out + esc(text.slice(at));
 }
+
+// Elaborate's questions as quick answers: a small box under each question, then "Add and rewrite" runs Elaborate again with
+// the answers added as facts, so the text grows from real information. Skip keeps the current version. Never part of the text.
+export const quickAsks = (qs) => (qs?.length ? `<div class="qa" role="group" aria-label="Answer to make it fuller">${qs.map((q, i) => { const id = `qa-${Date.now().toString(36)}-${i}`; return `<label class="qa-q" for="${id}">${esc(q)}</label><input id="${id}" data-nokeep data-qa="${esc(q)}" placeholder="Your answer (leave blank to skip)">`; }).join("")}
+  <div class="row"><button type="button" class="btn sm" data-qa-go>Add and rewrite</button><button type="button" class="btn ghost sm" data-qa-skip>Skip</button></div></div>` : "");
+export const quickAnswers = (root) => [...root.querySelectorAll("[data-qa]")].map((x) => ({ q: x.dataset.qa, a: x.value.trim() })).filter((x) => x.a);
+// Wire one quick-answer block. rewrite(answers) runs Elaborate again; earlier answers are kept so each run has them all.
+export function wireAsks(root, rewrite) {
+  const box = root.querySelector(".qa");
+  if (!box) return;
+  box.querySelector("[data-qa-skip]").onclick = () => box.remove();
+  box.querySelector("[data-qa-go]").onclick = () => { const a = quickAnswers(box); if (!a.length) return box.querySelector("[data-qa]").focus(); rewrite(a); };
+  box.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.matches("[data-qa]")) { e.preventDefault(); box.querySelector("[data-qa-go]").click(); } });
+}

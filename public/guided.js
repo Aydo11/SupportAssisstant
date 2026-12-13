@@ -2,7 +2,7 @@
 // Works when adding a tenant (#/guided, then property, room and save as in Add resident) and for anyone already on file (#/guided/<id>, e.g. at review).
 // Progress is saved as a draft on the server as the worker goes. The questions are fixed data (riskq.js); only the signed forms count.
 import { ask } from "/ask.js";
-import { AREAS, FOLLOW_UPS, OLD_FOLLOW_UPS, deeperOf, depthOf, concern, flagged, unrated, answerList, signProblems, NOT_ASKED, unquote } from "/riskq.js";
+import { AREAS, FOLLOW_UPS, OLD_FOLLOW_UPS, deeperOf, depthOf, concern, flagged, unrated, answerList, answersText, signProblems, NOT_ASKED, unquote } from "/riskq.js";
 import { formLabel } from "/formtypes.js";
 import { intakePage } from "/intake.js";
 import { ago } from "/drafts.js";
@@ -85,7 +85,7 @@ export async function guidedPage(app, ctx, id) {
       ${st.err ? `<div class="alert" role="alert">${esc(st.err)} <button type="button" class="link-btn" id="gq-ask">Try again</button></div>` : ""}
       ${list.map((a) => { const dd = d().deep[a.id] ?? {}, depth = depthOf(a, d().screen[a.id], d().more?.[a.id]);
         // Answer boxes get Elaborate; their own words never do (kept exactly as said).
-        const ta = (k, text, v, tag = "", words = false) => { const f = `dq-${k.replace(/\|/g, "-")}`; return `<div class="rq-box"><label for="${f}">${esc(text)}${tag}</label><textarea id="${f}" data-deep="${esc(k)}" rows="2" maxlength="2000">${esc(v ?? "")}</textarea>${words ? "" : elBtn(f, "answer", text)}</div>`; };
+        const ta = (k, text, v, tag = "", words = false) => { const f = `dq-${k.replace(/\|/g, "-")}`; return `<div class="rq-box"><label for="${f}">${esc(text)}${tag}</label><textarea id="${f}" data-deep="${esc(k)}" rows="2" maxlength="2000">${esc(v ?? "")}</textarea>${words ? "" : elBtn(f, "risk", text)}</div>`; };
         const asked = depth === "full" ? deeperOf(a) : FOLLOW_UPS.slice(0, 1), old = OLD_FOLLOW_UPS.filter(([k]) => String(dd.a?.[k] ?? "").trim());
         const said = answerList(answers()).filter((x) => x.area === a.id && x.id !== `${a.id}.rating` && (x.words || a.questions.find((q) => `${a.id}.${q.id}` === x.id)?.options.indexOf(x.answer) > 0));
         return `<details class="card rq-area${ac(a.id)}" data-area="${a.id}" open><summary>${ico(a.id)}<span>${esc(a.name)}</span><span class="rq-chip${clear(a) ? " ok" : ""}">${chip(a)}</span></summary><div class="stack">
@@ -219,7 +219,7 @@ export async function guidedPage(app, ctx, id) {
       app.querySelectorAll("[data-more]").forEach((b) => (b.onclick = () => { (d().more ??= {})[b.dataset.more] = true; later(); draw(true); }));
       const saved = (d().elab ??= {}); // what was typed before Elaborate, kept for the record
       saved.store = later;
-      wireElaborate(app, id ?? "", saved);
+      wireElaborate(app, id ?? "", saved, () => answersText(answers())); // its own answers are the facts Elaborate may use
       if (!d().asked && !st.busy && !st.err && flagged(answers()).length) askExtra();
     }
     if (k === "Check and sign") {
