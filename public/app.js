@@ -51,6 +51,7 @@ import { focusOptions, overdueRisks, chosenLine } from "/focus.js";
 import { guidedPage } from "/guided.js";
 import { formLabel, codeFor, typeName, typeOf, useFormSets, formSets, READ_TYPES } from "/formtypes.js";
 import { formCodesCard } from "/formsettings.js";
+import { servicesCard, guideCard, guideStarter } from "/guideview.js";
 import { mergeDraft, ago, lateText, hasTyping } from "/drafts.js";
 import { getCopy, putCopy, offlineCopy, queuePhoto, queuedPhotos, dropPhoto, wipe, KEEP_MS } from "/offline.js";
 import { paperBlocks } from "/paper.js";
@@ -959,6 +960,7 @@ async function prep(id, choice) {
     <button type="button" class="btn ghost sm" id="more-btn" aria-expanded="false" aria-controls="more-prep">More${fl.length ? ` <span class="count">${fl.length}</span>` : ""}</button></div>
   ${handoverLite(r, last, [])}
   ${followCard(r)}
+  <div id="gd"></div>
   <div class="card ask-card"><div class="row between"><div class="label">Ask ${esc(first(r))}</div><span class="pill soft" id="ask-count" aria-live="polite"></span></div>
     <div class="muted">Answers you write here carry into the session ("What did ${esc(first(r))} say?") and into the session note. Put their exact words in quotes.</div>
     <ol class="qlist">${readyQuestions(openItems(r), p.questions).map((q, i) => `<li class="ask-q" style="--i:${i}"><span class="ask-n" aria-hidden="true">${i + 1}</span><div class="grow"><label for="q${i}">${esc(q.text)}</label><textarea id="q${i}" rows="1" class="gr-ans" placeholder="Their answer (or write it in the session)"></textarea></div></li>`).join("")}</ol></div>
@@ -991,7 +993,10 @@ async function prep(id, choice) {
     try { await api("/api/paper-entry", { id, date, text }); toast("Late entry saved"); location.hash = `#/residents/${id}/sessions`; } catch (err) { fail(err); }
   };
   app.querySelector("#more-btn").onclick = (e) => { const m = app.querySelector("#more-prep"); m.hidden = !m.hidden; e.currentTarget.setAttribute("aria-expanded", String(!m.hidden)); if (!m.hidden) m.scrollIntoView({ block: "start" }); };
-  wireElaborate(app, id, keep(id, r.session?.startedAt));
+  const kept = keep(id, r.session?.startedAt);
+  wireElaborate(app, id, kept);
+  // Session guide: step by step for today's focus. The assistant can say the next step from it.
+  guideCard(app.querySelector("#gd"), { api, r, first: first(r), draft: kept, mode: "prep", toast, lastStep: openItems(r)[0] }).then((gd) => (app.pageState = () => ({ guide: gd.state() })));
   // Ask card: a tick and "2 of 4 answered" as answers go in; boxes grow with the answer.
   const askQs = [...app.querySelectorAll(".ask-q")];
   const askDraw = () => { const n = askQs.filter((li) => li.querySelector("textarea").value.trim()).length; askQs.forEach((li) => li.classList.toggle("done", !!li.querySelector("textarea").value.trim())); const c = app.querySelector("#ask-count"); if (c) c.textContent = `${n} of ${askQs.length} answered`; };
@@ -1378,10 +1383,11 @@ async function session(id, step = "") {
   // Under each heading: why this step matters and what to do, in plain words.
   const INFO = Object.fromEntries(Object.keys(STEP_INFO).filter((k) => k !== "next" && k !== "sign").map((k) => { const x = stepInfo(k, esc(first)); return [k, [x.why, x.todo]]; })); // shared with the assistant (pagectx.js)
   const scr = (k, q, body) => `<section class="scr stack" data-scr="${k}" hidden><div class="scr-n muted" aria-live="polite"></div><h1 tabindex="-1">${q}</h1>${INFO[k] ? `<div class="scr-info"><div><b>Why:</b> ${INFO[k][0]}</div><div><b>What to do:</b> ${INFO[k][1]}</div></div>` : ""}<div class="coach" role="note" hidden></div>${body}</section>`;
-  app.innerHTML = `${flowBar(2, `#/prep/${id}`, id)}
+  app.innerHTML = `${flowBar(2, `#/prep/${id}`, id)}<div id="gd"></div>
   ${sess.worker && sess.worker !== user().name ? `<div class="card warn"><div class="label">Picking up</div><div>${esc(sess.worker)} started this session ${esc(at(sess.startedAt))}. Anything they typed was saved as a draft and is filled in below: check it with them if you can, and write only what you know. The note goes under the name you give at the end.</div></div>` : ""}
   ${scr("did", "What did you do together?", `<div class="muted">Step by step: calls, forms, referrals, reference numbers. Tap to add, then add the details.</div>${tapChips("sum", DID_CHIPS)}
-    <label class="sr" for="sum">What you did together</label><textarea id="sum" rows="6" class="big"></textarea><div class="wc" id="wc-sum" aria-live="polite"></div>${mic}${elBtn("sum", "did", "What you did")}`)}
+    <label class="sr" for="sum">What you did together</label><textarea id="sum" rows="6" class="big"></textarea><div class="wc" id="wc-sum" aria-live="polite"></div>${mic}${elBtn("sum", "did", "What you did")}
+    ${p.guide ? `<button type="button" class="btn ghost sm" id="gd-starter">Add the steps I ticked in the Session guide</button><div class="muted" id="gd-starter-msg" aria-live="polite"></div>` : ""}`)}
   ${scr("rdid", `What did ${esc(first)} do themselves?`, `${tapChips("rdid", RDID_CHIPS)}<label class="sr" for="rdid">What they did themselves</label><textarea id="rdid" rows="3" class="big"></textarea>${mic}${elBtn("rdid", "resident", "What they did themselves")}`)}
   ${scr("how", "How did it go?", `<div class="muted">Something you can check: "Registered for the course", not "could help".</div>${tapChips("outcome", OUT_CHIPS)}
     <label class="sr" for="outcome">What came out of it</label><textarea id="outcome" rows="3" class="big"></textarea>${elBtn("outcome", "outcome", "What came out of it")}
@@ -1442,6 +1448,17 @@ async function session(id, step = "") {
     <div class="card full-card" id="full" aria-live="polite" hidden></div>`)}
   <div class="cta"><button class="btn" id="go">Next</button></div>`;
   const saved = keep(id, sess.startedAt), v = (s) => app.querySelector(s).value.trim(), $ = (s) => app.querySelector(s);
+  let gd = null;
+  guideCard($("#gd"), { api, r, first, draft: saved, mode: "session", toast }).then((x) => (gd = x));
+  // "What we did" starter: only the guide steps the worker ticked. Added to what they typed, never replacing it.
+  $("#gd-starter")?.addEventListener("click", () => {
+    const t = guideStarter(r, saved), box = $("#sum"), msg = $("#gd-starter-msg");
+    if (!t) return (msg.textContent = "Tick the steps you did in the Session guide first (at the top of the page).");
+    box.value = [box.value.trim(), ...t.split("\n").filter((l) => !box.value.includes(l))].filter(Boolean).join("\n"); // pressed twice: nothing doubled
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+    msg.textContent = "Added. Now add the details: who you rang, what was said, any reference numbers.";
+    box.focus();
+  });
   const ticked = (name) => [...app.querySelectorAll(`[name="${name}"]:checked`)].map((x) => x.value);
   const drawProof = () => {
     const files = saved.proofFiles ?? [], queued = saved.proofQueued ?? [];
@@ -1547,7 +1564,7 @@ async function session(id, step = "") {
   const BOX_OF = { did: "sum", didWords: "sum", resident: "rdid", words: "words", home: "home", present: "present" };
   app.pageState = () => {
     const b = gather(), here = complianceChecklist(b, b.nextSteps).filter((x) => x.required && (SCREEN_OF[x.key] ?? "check") === cur);
-    return { step: cur, filled: here.filter((x) => x.ok).map((x) => x.label), empty: here.filter((x) => !x.ok).map((x) => x.label),
+    return { step: cur, guide: gd?.state() ?? null, filled: here.filter((x) => x.ok).map((x) => x.label), empty: here.filter((x) => !x.ok).map((x) => x.label),
       left: drawLeft().map((x) => ({ ask: x.ask, step: SCREEN_OF[x.key] ?? "check", box: BOX_OF[x.key] })) };
   };
   // Next step: 2-3 ideas from what was typed (STEPS), one tap each; who and when come filled in.
@@ -1871,7 +1888,7 @@ async function settingsPage() {
     ${LOOK_GROUPS.map(([k, label, hint, opts]) => `<div class="stack look-g" id="lookg-${k}"><h3 id="look-${k}">${label}</h3>${hint ? `<div class="muted">${hint}</div>` : ""}<div class="seg" role="group" aria-labelledby="look-${k}">${opts.map(([v, l]) => `<button type="button" data-look="${k}" data-v="${v}" aria-pressed="false">${l}</button>`).join("")}</div></div>`).join("")}
     <div class="row"><button type="button" class="btn ghost" id="look-reset">Reset colours, icons and sizes</button></div></div>
   <div class="card"><h2>Help tips</h2><label class="check"><input type="checkbox" id="walk-nudge"${nudgesOn() ? " checked" : ""}><span>Help tips: a "Need a hand?" bubble if I stop on a session step for 2 minutes, and an idea line on session steps</span></label></div>
-  <div id="form-codes"></div><div id="rm-settings"></div>`;
+  <div id="services-set"></div><div id="form-codes"></div><div id="rm-settings"></div>`;
   app.querySelector("#walk-nudge").onchange = (e) => setNudges(e.target.checked);
   const face = staffPhotoUrl(u.name) ? `<img class="avatar xxl" src="${staffPhotoUrl(u.name)}" alt="${esc(u.name)}">` : `<span class="avatar xxl${tint(u.name)}">${esc(initials(u.name))}</span>`;
   photoPicker(app.querySelector("#me-photo"), face, { path: "/api/staff-photo", body: {}, consent: false, current: staffPhotoUrl(u.name), done: () => dispatchEvent(new HashChangeEvent("hashchange")) });
@@ -1943,6 +1960,7 @@ async function settingsPage() {
   };
   app.querySelector("#sign-out").onclick = signOutHere;
   app.querySelector("#pw-change").onclick = () => passwordPage(app);
+  servicesCard(app.querySelector("#services-set"), { api, toast, user }).catch(() => {});
   formCodesCard(app.querySelector("#form-codes"), { api, toast, user });
   roommatchSettings(app.querySelector("#rm-settings"), { api, toast, user });
   if (u.role !== "admin") return;
@@ -1951,7 +1969,13 @@ async function settingsPage() {
   app.insertAdjacentHTML("beforeend", `<form class="card" id="contact-set"><h2>Expected contact</h2><div class="muted">How often each tenant should be seen or spoken to. A longer gap is flagged; twice as long is urgent.</div>
     <label for="c-days">Every (days)</label><div class="row"><input id="c-days" type="number" min="1" max="60" step="1" required value="${set.contactDays}" style="max-width:8em"><button class="btn">Save</button></div></form>
   <form class="card" id="target-set"><h2>Caseload target</h2><div class="muted">How many tenants one key worker should have. Anyone over it shows in red on the Staff pages.</div>
-    <label for="c-target">Tenants per key worker</label><div class="row"><input id="c-target" type="number" min="1" max="200" step="1" required value="${set.caseloadTarget}" style="max-width:8em"><button class="btn">Save</button></div></form>`);
+    <label for="c-target">Tenants per key worker</label><div class="row"><input id="c-target" type="number" min="1" max="200" step="1" required value="${set.caseloadTarget}" style="max-width:8em"><button class="btn">Save</button></div></form>
+  <form class="card" id="oncall-set"><h2>On-call number</h2><div class="muted">Shown on every Session guide, next to 999, so workers know who to ring when they are worried.</div>
+    <label for="c-oncall">On-call phone number</label><div class="row"><input id="c-oncall" inputmode="tel" maxlength="20" value="${esc(set.onCall ?? "")}" style="max-width:14em"><button class="btn">Save</button></div></form>`);
+  app.querySelector("#oncall-set").onsubmit = async (e) => {
+    e.preventDefault();
+    try { await api("/api/settings", { onCall: app.querySelector("#c-oncall").value }); toast("Saved"); } catch (err) { fail(err); }
+  };
   app.querySelector("#contact-set").onsubmit = async (e) => {
     e.preventDefault();
     try { await api("/api/settings", { contactDays: Number(app.querySelector("#c-days").value) }); await load(); toast("Saved"); } catch (err) { fail(err); }

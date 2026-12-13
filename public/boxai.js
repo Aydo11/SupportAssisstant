@@ -36,7 +36,7 @@ export function boxAi({ ok, label, page, say, write, kindOf, ask, canUse }) {
   };
   let queued = 0;
   const later = () => { clearTimeout(queued); queued = setTimeout(place, 30); }; // once per burst of page changes
-  new MutationObserver(later).observe(app, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
+  new MutationObserver(later).observe(app, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden", "open"] }); // "open": a <details> opening moves the boxes below it
   addEventListener("resize", later);
   addEventListener("routed", later);
   document.addEventListener("input", later);

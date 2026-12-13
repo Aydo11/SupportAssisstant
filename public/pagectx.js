@@ -61,7 +61,9 @@ export function pageContext({ hash = "", state = null } = {}) {
     leftCount: arr(state.left).length,
     left: [...arr(state.left)].sort((a, b) => (b?.step === state.step) - (a?.step === state.step)).slice(0, 6).map((x) => ({ ask: cut(x?.ask, 140), step: x?.step, ...(x?.box && { box: x.box }) })), // this step's first
     blocked: arr(state.blocked).slice(0, 4).map((x) => ({ button: cut(x?.button, 40), why: list(x?.why, 4, 140) })),
-    ...(state.rag && { rag: state.rag }), ...(state.fixes != null && { fixes: +state.fixes || 0 }) };
+    ...(state.rag && { rag: state.rag }), ...(state.fixes != null && { fixes: +state.fixes || 0 }),
+    // The Session guide on this page: the first step not ticked yet, and how many are ticked.
+    ...(state.guide && { guide: { next: cut(state.guide.next?.title, 100), say: cut(state.guide.next?.say || state.guide.next?.do, 200), n: Math.min(Math.max(0, Math.floor(+state.guide.n) || 0), 6), done: Math.min(Math.max(0, Math.floor(+state.guide.done) || 0), 6), total: Math.min(Math.max(0, Math.floor(+state.guide.total) || 0), 6) } }) };
 }
 
 // Server side: the page context as sent, trusted for nothing. Known pages and steps only; strings cut; ids safe for a selector.
@@ -69,7 +71,7 @@ const ID = /^[\w-]{1,40}$/;
 export function cleanPage(p) {
   if (!p || typeof p !== "object") return { page: "", name: "" };
   const page = PAGES[p.page] ? p.page : "", step = STEP_INFO[p.step] ? p.step : "";
-  const ctx = pageContext({ hash: `#/${page}`, state: step || p.left || p.blocked ? { ...p, step } : null });
+  const ctx = pageContext({ hash: `#/${page}`, state: step || p.left || p.blocked || p.guide ? { ...p, step, guide: p.guide && { next: { title: p.guide.next, say: p.guide.say }, n: p.guide.n, done: p.guide.done, total: p.guide.total } } : null });
   ctx.left = (ctx.left ?? []).map((x) => ({ ask: x.ask, ...(STEP_INFO[x.step] && { step: x.step }), ...(ID.test(x.box ?? "") && { box: x.box }) }));
   if (ctx.leftCount != null) ctx.leftCount = Math.max(ctx.leftCount, Math.min(Math.floor(+p.leftCount) || 0, 99)); // the browser sends 6 at most, and the real count
   if (!["RED", "AMBER", "GREEN"].includes(ctx.rag)) delete ctx.rag;
@@ -100,6 +102,8 @@ export function helpLines({ topic = "here", page = {}, draft = null, lateHours =
   if (topic === "late") return ["A signed note is never changed. To add to it or correct it, you write a LATE ENTRY.", "It is dated today, in your name, with the reason.", `More than ${lateHours} hours after a session, the whole note can only be saved as a late entry.`];
   // "here": what this step is for, what is missing, the next thing to do.
   const lines = [page.why ? `This step: ${page.why}` : page.about ? `This page: ${page.about}` : `You are on ${page.name || "this page"}.`];
+  const g = page.guide;
+  if (g?.total) lines.push(g.next ? `Session guide, step ${g.n} of ${g.total}: ${g.next}.${g.say ? ` ${g.say}` : ""}` : `You have ticked every step in the Session guide (${g.total} of ${g.total}).`);
   if (missing.length) lines.push(`Still missing: ${missing.slice(0, 2).join(" ")}`);
   else if (page.step && allLeft.length) lines.push(`Nothing missing here. Still to do before signing: ${allLeft.length}.`);
   lines.push(missing.length || !page.todo ? (page.todo ? `What to do: ${page.todo}` : "Ask me \"How do I…?\" for the steps.") : `What to do: ${page.todo}${page.step && page.step !== "check" && page.step !== "sign" ? " Then tap Next." : ""}`);
