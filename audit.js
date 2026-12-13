@@ -327,7 +327,9 @@ export function scoreNote(ai, text, { words = "", proof = "", steps = [] } = {},
   const scores = Object.fromEntries(Object.keys(AREAS).map((k) => [k, Math.max(0, Math.min(4, Math.round(Number(ai?.scores?.[k]) || 0), ...caps.filter((c) => c.area === k).map((c) => c.max)))]));
   const total = Object.values(scores).reduce((a, b) => a + b, 0);
   const fixes = [...critical, ...(ai?.fixBeforeApproval ?? []), ...caps.map((c) => c.fix)];
-  return { scores, total, rag: ragFor(total, critical), capped: caps.map((c) => `${AREAS[c.area]}: ${c.why}`), fixBeforeApproval: [...new Set(fixes)] };
+  // Whose idea a next step was is a positive sign only: it never caps a score or asks for a fix ("Agreed together" is fine too).
+  const positives = steps.some((x) => x?.idea === "theirs") ? [`${AREAS.personCentred}: a next step was the resident's own idea`] : [];
+  return { scores, total, rag: ragFor(total, critical), capped: caps.map((c) => `${AREAS[c.area]}: ${c.why}`), fixBeforeApproval: [...new Set(fixes)], positives };
 }
 
 // Prompt for the AI review. Notes are oldest first; if too long, the oldest whole notes are left out.

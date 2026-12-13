@@ -56,6 +56,7 @@ export function records(worker, people, from, today) {
   return {
     notes, total: notes.length, onDay: notes.length - late.length, onDayPct: pct(notes.length - late.length, notes.length),
     late, avgLate: late.length ? round1(late.reduce((t, n) => t + n.days, 0) / late.length) : 0, batches, copied,
+    theirIdea: sess.filter((n) => n.nextSteps.some((x) => x.idea === "theirs")), // a positive sign only: never a finding
     sessions: sess.length, talkOnly: sess.filter((n) => n.outcome === "Talk only"), noNextStep: sess.filter((n) => !n.nextSteps.length || n.nextSteps.some((x) => !x.due)),
     overdue: people.filter(({ r }) => r.worker === worker).flatMap(({ r }) => openItems(r).filter((x) => x.due && x.due < today).map((x) => ({ ...x, rid: r.id, rname: r.name }))),
   };
@@ -106,6 +107,7 @@ export function feedback(rec, risks, scores, findings) {
     rec.total && rec.onDayPct >= 80 && { text: `${rec.onDayPct}% of your notes were written on the day.`, evidence: any },
     rec.total && !rec.copied.length && { text: "Each note is in its own words: no copied text found.", evidence: any },
     rec.sessions && rec.talkOnly.length / rec.sessions <= 0.2 && { text: `Proof kept for ${rec.sessions - rec.talkOnly.length} of ${rec.sessions} sessions.`, evidence: rec.notes.filter((n) => n.hasProof).slice(-2).map(src) },
+    rec.theirIdea?.length && { text: `${rec.theirIdea.length} session${rec.theirIdea.length > 1 ? "s" : ""} had a next step that was the resident's own idea.`, evidence: rec.theirIdea.slice(-2).map(src) },
     rec.sessions && !rec.noNextStep.length && { text: "Every session ends with a dated next step.", evidence: any },
     scores.length && !risks.length && { text: "Every high risk had a session in the last 14 days.", evidence: scores.map((x) => ({ text: x.rname, link: `#/residents/${x.rid}/sessions`, key: x.rid })) },
     scores.length && !rec.overdue.length && { text: "No overdue actions.", evidence: [] },

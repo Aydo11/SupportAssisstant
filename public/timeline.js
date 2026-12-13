@@ -4,6 +4,7 @@
 import { quarters, addMonths as plusMonths } from "./plan.js";
 import { classify, MISSED_MODES } from "./rmstypes.js";
 import { placeholders } from "./guide.js";
+import { askAbout } from "./voice.js";
 
 const DAY = 864e5;
 export const WELLBEING_PER_WEEK = 3;
@@ -430,10 +431,11 @@ export function handoverLines(n, analysis) {
     worries: [n.safeguarding === "concern" && `Safeguarding: ${n.safeguardingNote || "a concern was raised"}`, ...(analysis?.concerns ?? []).map((c) => c.text)].filter(Boolean),
   };
 }
-// Questions for today: last time's open next steps first ("Did ... happen?"), then the prepared ones, five at most.
-export function readyQuestions(open = [], questions = [], max = 5) {
-  const steps = open.slice(0, 3).map((x) => ({ text: `Did "${x.text}" happen? What came of it?`, forRisk: "Last time's next step" }));
-  return [...steps, ...questions.filter((q) => !open.some((x) => q.text.includes(x.text)))].slice(0, max);
+// Questions for today: last time's open next steps first, said to them like talk ("Last time you were going to ring the GP.
+// How did that go?", askAbout in voice.js: never the note's own words), then the prepared ones, five at most. first: their first name.
+export function readyQuestions(open = [], questions = [], max = 5, first = "") {
+  const steps = [...new Set(open.slice(0, 3).map((x) => askAbout(x, first)).filter(Boolean))].map((text) => ({ text, forRisk: "Last time's next step" }));
+  return [...steps, ...questions.filter((q) => !open.some((x) => q.text.includes(x.text)) && !steps.some((x) => x.text === q.text))].slice(0, max);
 }
 
 // This quarter's signed sessions (quarters run from move-in): average score /20, how many, how many RED. Missed visits and unscored notes don't count.

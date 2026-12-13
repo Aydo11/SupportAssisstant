@@ -7,6 +7,7 @@ import { TYPES, classify, findCode, typeOf, typeName } from "./public/formtypes.
 import { readAnswers, welfareWriteUp, WELFARE_TAPS } from "./public/welfare.js";
 import { fallbackGuide, topicOf } from "./public/guide.js";
 import { BLOCK_TYPES } from "./public/material.js";
+import { askAbout } from "./public/voice.js";
 const TYPE_KEYS = Object.keys(TYPES);
 
 const SYSTEM = readFileSync(new URL("./prompts/system.md", import.meta.url), "utf8");
@@ -575,7 +576,7 @@ const mocks = {
     const get = (k) => ctx.match(new RegExp(`^${k}: (.*)$`, "m"))?.[1] ?? "";
     const risks = get("RISKS").split("; ").filter(Boolean), goals = get("GOALS").split("; ").filter(Boolean), words = get("WORDS"), proof = get("PROOF"), steps = JSON.parse(get("NEXT STEPS") || "[]");
     const scores = Object.fromEntries(get("RISK SCORES").split("; ").map((x) => [x.replace(/ \d+$/, ""), +x.match(/\d+$/)?.[0]]));
-    const main = risks[0] ?? "the main risk", step = steps[0]?.text ?? "the next step";
+    const main = risks[0] ?? "the main risk", step = steps[0]?.text ?? "the next step", name = ctx.match(/^(?:RESIDENT|NAME): (\w+)/m)?.[1] ?? "";
     return {
       worked: [...risks.map((area) => ({ area, kind: "risk", moved: words ? "better" : "unclear", evidence: words ? `"${words}"` : "No change recorded.", source: "Note: What changed" })),
         ...goals.map((area) => ({ area, kind: "goal", moved: "unclear", evidence: "[Mock] Worked on; no measure yet.", source: "Note: Goal / risk" }))],
@@ -584,7 +585,7 @@ const mocks = {
       journey: risks.filter((x) => scores[x]).map((risk) => ({ risk, now: scores[risk], suggested: proof !== "none" ? Math.max(1, scores[risk] - 1) : scores[risk], why: proof !== "none" ? "[Mock] Outcome with proof on file; check at review." : "[Mock] Talk only, so no change suggested.", source: "Note: Proof" })),
       concerns: [],
       nextFocus: `${main}: follow up "${step}"`,
-      questions: [{ text: `Did "${step}" happen? What came of it?`, forRisk: main }, { text: `In your own words, how is ${main.toLowerCase()} going this week?`, forRisk: main },
+      questions: [{ text: askAbout(steps[0] ?? {}, name) || "How have things been for you since last time?", forRisk: main }, { text: `In your own words, how is ${main.toLowerCase()} going this week?`, forRisk: main },
         ...goals.slice(0, 1).map((g) => ({ text: `What is the next small step towards "${g}"?`, forRisk: g }))],
     };
   },
@@ -639,6 +640,8 @@ const mocks = {
   HANDOUT: (ctx) => {
     if (/^KIND: /m.test(ctx)) return mockMaterial(ctx);
     const name = ctx.match(/^RESIDENT: ([^ ,]+)/m)?.[1] ?? "you", focus = ctx.match(/^TODAY'S FOCUS: (.*)$/m)?.[1] ?? "today's goal", lang = ctx.match(/^ALSO IN: (.*)$/m)?.[1] ?? "";
+    const rb = (ctx.split(/^READ BACK.*$/m)[1] ?? "").split("\n").filter((l) => l.startsWith("- ")).map((l) => l.slice(2));
+    if (rb.length) return { title: "Read back", sections: [{ heading: "Read back", lines: rb }], translation: { language: lang, title: `[Mock ${lang}] Read back`, sections: [{ heading: `[Mock ${lang}]`, lines: rb.map((l) => `[Mock ${lang}] ${l}`) }] } };
     const help = (ctx.split(/^WHO CAN HELP.*$/m)[1] ?? "").split("\n").filter((l) => l.startsWith("- ")).map((l) => l.slice(2));
     const sections = [{ heading: "What we are working on", lines: [`[Mock] ${focus}.`] }, { heading: "Steps", lines: ["1. We look at it together today.", "2. You try the next step this week.", "3. We check how it went next time."] }, ...(help.length ? [{ heading: "Who can help", lines: help }] : []), { heading: "Bring next time", lines: ["Any letters about this."] }];
     return { title: `${name}'s plan for today`, sections, translation: { language: lang, title: lang ? `[Mock ${lang}] ${name}'s plan for today` : "", sections: lang ? sections : [] } };

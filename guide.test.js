@@ -90,7 +90,7 @@ test("with the AI off or failing, the standard guide is used and always works", 
   const g = await makeGuide(input, svc, async () => { throw new Error("AI off"); });
   assert.equal(g.source, "template");
   assert.ok(g.steps.length >= 3 && g.steps.length <= 6);
-  assert.match(g.steps[0].say, /Look at the drug service/); // last time's agreed step comes first
+  assert.equal(g.steps[0].say, 'Ask: "Last time we agreed to look at the drug service. How did that go?"'); // last time's agreed step comes first, said like talk
   assert.deepEqual(g.services.map((s) => s.id), ["erk", "wm", "frank"]);
   assert.match(g.steps[2].say, /Example Recovery Service/);
   // A reply that is not a guide at all also falls back.

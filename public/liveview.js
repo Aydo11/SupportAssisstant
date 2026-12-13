@@ -9,6 +9,7 @@ import { serviceBody } from "/guideview.js";
 import { clockChip } from "/signclock.js";
 import { areaOf, svg as areaIcon } from "/journey.js";
 import { openMaterial } from "/materialview.js";
+import { strengthsQ, FELT, FACE } from "/voice.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition; // the same browser speech recognition as the assistant and the ✨ AI box
@@ -77,6 +78,12 @@ export function livePage(app, ctx) {
   };
 
   // ---------- One task per screen ----------
+  // The check-in (the first task) always asks one strengths question; the answer is kept word for word (L.well).
+  const wellQ = strengthsQ((r.notes ?? []).length > 0);
+  const wellBox = () => `<div class="lv-key lv-well"><div class="lv-lbl">Ask: what's going well</div><p class="lv-say">“${esc(wellQ)}”</p></div>
+        <label class="label" for="lv-well">${esc(first)}'s answer, in their words</label>
+        <div class="lv-in"><textarea id="lv-well" rows="2" placeholder="Exactly as ${esc(first)} says it">${esc(L.well ?? "")}</textarea>${micBtn("lv-well", "Say what they said")}</div>
+        <div class="muted">It goes in the note under What changed, word for word.</div>`;
   const svcOf = (x) => (x.serviceId && g?.services?.find((v) => v.id === x.serviceId)) || null;
   const area = areaOf([r.prep.choice?.risk, g?.builtFor?.risk].find(Boolean) ?? "", r.prep.mainFocus);
   const fold = (title, inner, open = false) => inner ? `<details class="lv-fold"${open ? " open" : ""}><summary>${title}</summary><div>${inner}</div></details>` : "";
@@ -106,6 +113,7 @@ export function livePage(app, ctx) {
     const x = steps[t.i], svc = svcOf(x), key = x.say || x.do || x.show || "", extra = x.say && x.do ? x.do : "";
     return `${head(t, areaIcon(area.icon, 26), esc(x.title))}${resPill(t, o)}
         ${key ? `<div class="lv-key"><div class="lv-lbl">What to say</div><p class="lv-say">${esc(key)}</p>${extra ? `<p class="lv-do">${esc(extra)}</p>` : ""}</div>` : ""}
+        ${tasks.indexOf(t) === 0 ? wellBox() : ""}
         ${x.show || x.showOther ? `<button type="button" class="btn ghost lv-show-btn" id="lv-show-btn">${EYE} Show ${esc(first)}</button>` : ""}
         ${mats.filter((m) => m.step === t.i).map((m) => `<button type="button" class="btn lv-mat-btn" data-mat="${esc(m.id)}">${icon("list", 20)} <span>Material: ${esc(m.name)}</span></button>`).join("")}
         ${L.proof?.[t.i] ? `<div class="lv-res done">${small("done")} Proof saved: ${esc(L.proof[t.i])}</div>` : ""}
@@ -276,7 +284,9 @@ export function livePage(app, ctx) {
   // Which words are really theirs: typing and the microphone count; a change the AI writes in (an untrusted input event) does not.
   // An answer box the AI changes: what they said (typed or spoken) is saved in Their words, so their exact words are kept.
   root.addEventListener("input", (e) => {
-    const t = e.target; if (t.id !== "lv-q" && !/^q\d+$/.test(t.id)) return;
+    const t = e.target;
+    if (t.id === "lv-well" || t.id === "lv-feltw") { if (e.isTrusted || t.mic) { if (t.id === "lv-well") L.well = t.value; else (L.felt ??= {}).words = t.value; store(); } return; }
+    if (t.id !== "lv-q" && !/^q\d+$/.test(t.id)) return;
     if (e.isTrusted || t.mic) { if (!t.dataset.ai) t.dataset.said = t.value; return; }
     t.dataset.ai = "1";
     const said = String(t.dataset.said ?? "").trim();
@@ -343,6 +353,11 @@ export function livePage(app, ctx) {
       <div class="lv-fin">${icon("check", 30)}</div><h1 id="lv-h" tabindex="-1">Session finished</h1>
       <div class="card"><div><b>${hm(L.start)} to ${hm(L.end)}</b> · ${minutes(L.start, L.end)} minute${minutes(L.start, L.end) === 1 ? "" : "s"} · In person</div><div class="muted">Focus: ${esc(r.prep.mainFocus)}</div>
         ${L.endOnPhone ? `<div class="muted">Finished with no signal: the time is from this phone.</div>` : ""}</div>
+      <div class="card lv-felt" role="group" aria-labelledby="lv-felt-h"><div class="label" id="lv-felt-h">Ask ${esc(first)} (optional)</div><p class="lv-say">“How did today feel for you?”</p>
+        <div class="lv-faces">${Object.entries(FELT).map(([k, w]) => `<button type="button" class="lv-face" data-felt="${k}" aria-pressed="${L.felt?.pick === k}"><span aria-hidden="true">${FACE[k]}</span>${w}</button>`).join("")}</div>
+        <label class="label" for="lv-feltw">In ${esc(first)}'s own words <span class="muted">(optional)</span></label>
+        <div class="lv-in"><textarea id="lv-feltw" rows="2" placeholder="Exactly as they say it">${esc(L.felt?.words ?? "")}</textarea>${micBtn("lv-feltw", "Say what they said")}</div>
+        <div class="muted">Their view goes in the note beside How ${esc(first)} seemed (yours).</div></div>
       <div class="lv-counts"><span class="pill GREEN">${n("done")} done</span><span class="pill AMBER">${n("not")} not today</span><span class="pill RED">${n("no")} said no</span></div>
       ${taskRows(tasks, false)}
       ${caps("quote").length ? `<div class="card"><div class="label">Their words</div>${caps("quote").map((c) => `<blockquote>“${esc(c.text)}”</blockquote>`).join("")}</div>` : ""}
@@ -355,6 +370,9 @@ export function livePage(app, ctx) {
     root.classList.add("lv-done-view");
     drawTl();
     $("#lv-h").focus({ preventScroll: true }); root.scrollTop = 0;
+    wireMics(body);
+    body.querySelectorAll("[data-felt]").forEach((b) => (b.onclick = () => { const k = b.dataset.felt; L.felt ??= {}; L.felt.pick = L.felt.pick === k ? "" : k; store();
+      body.querySelectorAll("[data-felt]").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.felt === L.felt.pick))); }));
     $("#lv-resume").onclick = () => { delete L.end; delete L.endOnPhone; store(); drawTask(); };
     $("#lv-later").onclick = () => toast("Saved as a draft. Write it up from Today or the resident's page.");
     $("#lv-write").onclick = () => { const risk = [r.prep.choice?.risk, g?.builtFor?.risk].find((k) => r.risks.some((x) => x.name === k)) ?? "";

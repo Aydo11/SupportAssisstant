@@ -2,6 +2,7 @@
 // Everything here is built only from what the worker tapped or typed during the session: nothing is made up.
 import { starterText, TOPICS, topicOf } from "./guide.js";
 import { canWriteNote, roundTo5 } from "./timeline.js";
+import { strengthsQ } from "./voice.js";
 
 // The steps to follow: the Session guide's, or (no guide yet) from Get ready's focus, so the screen still works.
 // The same sections as the guide's (together, expect, ifNo, tips, show), from Get ready and the topic's own text in guide.js.
@@ -10,9 +11,9 @@ export function liveSteps(prep = {}) {
   const focus = prep.mainFocus || "today's focus", t = TOPICS.find((x) => x.id === topicOf(focus));
   const act = t ? `${t.act[0].toUpperCase()}${t.act.slice(1)}.` : "Do one small step on it together.";
   return [
-    { title: "Check in", say: `Ask: "How have things been since last time?"${prep.checkIns?.length ? ` Check in on: ${prep.checkIns.join(", ")}.` : ""}`, why: "Start with how they are before the main work.",
+    { title: "Check in", say: `Ask: "How have things been since last time?" Then: "${strengthsQ(true)}"${prep.checkIns?.length ? ` Check in on: ${prep.checkIns.join(", ")}.` : ""}`, why: "Start with how they are before the main work.",
       together: ["Ask how things have been.", "Listen, and let them lead.", ...(prep.checkIns ?? []).slice(0, 2).map((c) => `Check in on ${c}.`)], expect: "About 5 minutes.",
-      ifNo: "That's OK. Ask what would make today useful for them.", tips: ["Use Their words at the top to save what they say exactly."], show: "How have things been since last time?" },
+      ifNo: "That's OK. Ask what would make today useful for them.", tips: ["Use Their words at the top to save what they say exactly."], show: `How have things been since last time? ${strengthsQ(true)}` },
     { title: focus, say: prep.plannedOutcome ? `Aim for today: ${prep.plannedOutcome}` : "", do: prep.whereNow ? `Where things are now: ${prep.whereNow}` : "", why: prep.whyThisFocus || "Today's focus from Get ready.",
       together: [act, "Let them do as much as they can.", "Write down any reference number."], expect: t?.expect[0] ?? "Things can take time. Small steps count.",
       ifNo: "That's OK. Agree when to try again, and write it as a next step.", tips: [t?.bring[0] && `Have ready: ${t.bring[0]}.`, t?.problems[0]].filter(Boolean),
@@ -33,7 +34,7 @@ export function splitQuote(said = "", now = "") {
 // The tasks on the session screen, one per screen, in this order: the guide's first step (checking in), last time's
 // agreed steps and check-in questions from Get ready, the other Get ready questions, the guide's middle steps, the
 // safeguarding check, and agreeing the next step last. Every guide step and every Get ready question is a task.
-const opening = (q) => q?.forRisk === "Last time's next step" || /^Did ".*" happen\?|check-in|how (are|have) things/i.test(q?.text ?? "");
+const opening = (q) => q?.forRisk === "Last time's next step" || /^Last time (you|we)\b|check-in|how (are|have) things/i.test(q?.text ?? "");
 // Today's focus: the step just before agreeing the next step (the main piece of work), or the only one.
 export const focusStep = (steps) => (steps.length >= 3 ? steps.length - 2 : 0);
 export function liveTasks(steps = [], questions = []) {
@@ -111,6 +112,9 @@ export function writeUpFill(draft, { steps, live, first, me, mode = "In Person",
   patch.notDone = notDoneLine(steps, live.out, first);
   const q = quotesText(live.caps);
   if (q && !has("words")) patch.words = q;
+  if (String(live.well ?? "").trim() && !has("well")) patch.well = live.well.trim(); // what's going well, word for word
+  if (live.felt?.pick && !has("felt")) patch.felt = live.felt.pick; // how they felt it went: their view, beside How they seemed
+  if (String(live.felt?.words ?? "").trim() && !has("feltw")) patch.feltw = live.felt.words.trim();
   // Start to Finish is only the visit length when it is 2 hours or less; longer (the screen left open), the length is the
   // time-on minutes and the write-up asks the worker to confirm it (longVisit). The 1.5-hour timer is separate.
   if (live.start && live.end) {

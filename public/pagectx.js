@@ -139,7 +139,8 @@ export function coachHint({ step, risk = "", questions = [], carried = [], left 
 export const MAX_BOXES = 6;
 // Which boxes the assistant may write in: a textarea or a plain text box on the page (not in the assistant itself),
 // not read-only or switched off (signed notes are never boxes), and not a score. x: { tag, type, readOnly, disabled, name, id, inAssistant }.
-export const canTarget = (x) => !!x && !x.inAssistant && !x.readOnly && !x.disabled
+// The resident's own words (what's going well, how today felt, a read-back change) are theirs: no AI writes in them.
+export const canTarget = (x) => !!x && !x.inAssistant && !x.readOnly && !x.disabled && !/^(lv-)?(well|feltw)$|^rb-change$/.test(x.id ?? "")
   && (x.tag === "TEXTAREA" || (x.tag === "INPUT" && (x.type || "text") === "text" && !/score|rating/i.test(`${x.name ?? ""} ${x.id ?? ""}`)));
 // Before Apply writes into a box: it must still be on the page, holding what it held when asked. "" when fine.
 export const boxProblem = (box, before) => !box?.connected ? "That box is no longer on screen. Open it, tap in it and ask again."
