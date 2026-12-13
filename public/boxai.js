@@ -4,7 +4,7 @@
 // box and the file (the same request and checks as choosing a box). The result is a preview: nothing changes in the box
 // until Keep, which writes it in the way Apply does (input and change events, so the page's draft saves as usual).
 // Undo and Esc leave the box exactly as it was: its text is never touched before Keep.
-import { esc } from "/aiui.js";
+import { esc, quickAsks, wireAsks } from "/aiui.js";
 import { aiButtonFor } from "/pagectx.js";
 
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -62,7 +62,7 @@ export function boxAi({ ok, label, page, say, write, kindOf, ask, canUse }) {
     const q = bar.querySelector("textarea"), acts = bar.querySelector(".ai-p-acts"), out = bar.querySelector(".ai-p-out"), work = bar.querySelector(".ai-p-work");
     // The prompt is not part of the page's form: its typing must not reach the page's autosave or shortcuts.
     for (const t of ["input", "change", "keydown", "keyup"]) bar.addEventListener(t, (e) => e.stopPropagation());
-    let m = null, state = "";
+    let m = null, state = "", answers = []; // answers: quick answers so far, each Add and rewrite sends them all
     const show = (s) => {
       state = s;
       bar.classList.toggle("working", s === "working");
@@ -73,21 +73,24 @@ export function boxAi({ ok, label, page, say, write, kindOf, ask, canUse }) {
         error: `<button type="button" class="btn sm" data-again>Try again</button><button type="button" class="btn ghost sm" data-cancel>Cancel</button>`, working: "" }[s];
     };
     const finish = () => { rec?.stop(); bar.remove(); x.classList.remove("ai-hide"); later(); x.focus({ preventScroll: true }); };
-    const send = async () => {
+    const send = async (more = []) => {
       const text = q.value.trim();
       if (!text) { q.focus(); return say("Type what you want the AI to write first."); }
       show("working"); out.hidden = true;
       say(`AI is writing in ${name}.`);
-      m = await ask(text, x, { label: name, text: had, kind: kindOf(x) });
+      if (more.length) { drop(); answers = [...answers, ...more]; }
+      m = await ask(text, x, { label: name, text: had, kind: kindOf(x) }, answers);
       const edit = m.actions?.find((a) => a.kind === "edit");
       out.hidden = false;
       if (edit) {
-        out.innerHTML = `<div class="ai-p-outl">AI's version, not saved yet</div><div class="ai-p-outt">${esc(edit.after)}</div>${m.reply?.includes("To make it better") ? `<div class="muted">${esc(m.reply.split("To make it better:")[1].trim())}</div>` : ""}`;
+        out.innerHTML = `<div class="ai-p-outl">AI's version, not saved yet</div><div class="ai-p-outt">${esc(edit.after)}</div>${quickAsks(m.questions)}`;
+        wireAsks(out, send);
         show("preview");
         acts.querySelector("[data-keep]").focus();
         say(`Here is the AI's version for ${name}: ${edit.after}. Keep, Undo or Try again.`);
       } else {
-        out.innerHTML = `<div class="warn-text">${esc(m.error || m.reply || "Nothing came back.")}</div>`;
+        out.innerHTML = `<div class="warn-text">${esc(m.error || m.reply || "Nothing came back.")}</div>${quickAsks(m.questions)}`;
+        wireAsks(out, send);
         show("error");
         acts.querySelector("[data-again]").focus();
         say(m.error || m.reply || "Nothing came back.");
@@ -110,12 +113,12 @@ export function boxAi({ ok, label, page, say, write, kindOf, ask, canUse }) {
     acts.onclick = (e) => {
       const b = e.target.closest("button");
       if (!b) return;
-      if ("send" in b.dataset) send(); else if ("keep" in b.dataset) keep(); else if ("undo" in b.dataset) undo(); else if ("again" in b.dataset) again();
+      if ("send" in b.dataset) { answers = []; send(); } else if ("keep" in b.dataset) keep(); else if ("undo" in b.dataset) undo(); else if ("again" in b.dataset) again();
       else if ("cancel" in b.dataset) { drop(); finish(); say("Cancelled."); }
     };
     bar.addEventListener("keydown", (e) => {
       if (e.key === "Escape") { e.preventDefault(); if (state === "preview") undo(); else if (state !== "working") { drop(); finish(); say("Cancelled."); } }
-      if (e.key === "Enter" && !e.shiftKey && e.target === q && state === "ask") { e.preventDefault(); send(); }
+      if (e.key === "Enter" && !e.shiftKey && e.target === q && state === "ask") { e.preventDefault(); answers = []; send(); }
     });
     // Speak the prompt instead of typing it (Chrome, Edge, Safari).
     let rec = null;

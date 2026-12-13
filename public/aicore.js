@@ -1,6 +1,6 @@
 // AI-first helpers that are plain code: pattern flags, quote and fact guards, role scope, search filters, the weekly digest.
 // Shared by the browser and the server, and tested with node --test. Pure functions only.
-import { sessions, alerts, contactLate } from "./timeline.js";
+import { sessions, alerts, contactLate, openItems, readyQuestions, shortDate } from "./timeline.js";
 import { writingMistakes, VAGUE_VERBS } from "./wording.js";
 
 const DAY = 864e5;
@@ -85,23 +85,75 @@ const DATE_WORDS = /\b(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|mon|tue|tues
 // Stock phrases that add words but no facts. Rejected unless the worker typed them.
 export const FILLER = [/productive (session|meeting|discussion)/i, /positive(ly)? engage(d|ment)?/i, /engaged well/i, /good rapport/i, /in good spirits/i,
   /(fruitful|meaningful|constructive) (discussion|conversation|session)/i, /went well overall/i, /(was|were) receptive/i, /holistic(ally)?/i, /moving forward/i, /all (areas|aspects) (were )?(covered|discussed)/i, /no further (concerns|issues)/i];
+// Feelings and reactions Elaborate may not add (checked outside quotes; the first 5 letters must appear in what was typed).
+const FEELINGS = /\b(happy|happier|unhappy|pleased|glad|relieved|grateful|thankful|excited|upset|sad|angry|annoyed|frustrated|anxious|worried|nervous|scared|afraid|stressed|calm|calmer|confident|hopeful|proud|embarrassed|ashamed|lonely|overwhelmed|motivated|keen|eager|reluctant|enthusiastic|delighted|disappointed|content|comfortable|uncomfortable|positive|negative|felt|feels|feeling|seemed)\b/gi;
+const SAID = /\b(said|says|told (me|us|them|him|her)|mentioned|explained|expressed|shared that|reported)\b/i;
 const sentenceKeys = (t) => String(t ?? "").split(/(?<=[.!?])\s+/).map((x) => x.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()).filter((x) => x.split(" ").length >= 4);
-export function checkElaborate(original, after, earlier = []) {
+// facts: SESSION FACTS the worker already gave (other boxes, focus, plan, answers). Dates, numbers and quotes in them count as typed.
+export function checkElaborate(original, after, earlier = [], facts = "") {
   if (!String(after ?? "").trim()) return { ok: false, reason: "Nothing came back." };
   // Only questions came back (not enough facts to write more): they must never replace the answer.
   const lines = String(after).split(/\n+|(?<=\?)\s+/).map((x) => x.replace(/^[\s•*-]+/, "").trim()).filter(Boolean);
   if (lines.every((x) => x.endsWith("?"))) return { ok: false, reason: "Not enough to write more yet, so your answer stays as it is.", asks: lines };
+  // Questions go under the text as quick answers, never inside it (a question inside their quoted words is fine).
+  if (String(after).replace(/"[^"]*"|“[^”]*”/g, "").includes("?")) return { ok: false, reason: "Put a question inside the text. Questions go below it." };
+  const known = `${original}\n${facts}`, bare = (t) => String(t).replace(/"[^"]*"|“[^”]*”/g, " ");
   const pad = FILLER.find((f) => f.test(after) && !f.test(original));
   if (pad) return { ok: false, reason: `Adds stock wording ("${after.match(pad)[0]}") instead of facts.` };
+  // No feelings, reactions or reported words nobody typed: "John said he was happy" needs "said" and "happy" in what was typed.
+  const feel = bare(after).match(FEELINGS)?.find((w) => !new RegExp(`\\b${w.slice(0, 5)}`, "i").test(known));
+  if (feel) return { ok: false, reason: `Adds a feeling or reaction ("${feel}") that nobody typed.` };
+  if (SAID.test(bare(after)) && !SAID.test(bare(known)) && !quotesIn(known).length) return { ok: false, reason: `Reports what someone said ("${bare(after).match(SAID)[0]}"), but nobody typed what they said.` };
   const keys = sentenceKeys(after), seen = new Set(earlier.flatMap(sentenceKeys));
   if (new Set(keys).size < keys.length) return { ok: false, reason: "Says the same sentence twice." };
-  const copied = keys.find((k) => seen.has(k) && !sentenceKeys(original).includes(k));
+  const copied = keys.find((k) => seen.has(k) && !sentenceKeys(known).includes(k));
   if (copied) return { ok: false, reason: "Repeats a sentence from an earlier note." };
-  const res = checkChange({ sectionText: original, before: original, after }, original);
+  const res = checkChange({ sectionText: original, before: original, after }, known);
   if (!res.ok) return res;
-  const had = new Set((String(original).match(DATE_WORDS) ?? []).map((w) => w.toLowerCase().slice(0, 3)));
+  const had = new Set((known.match(DATE_WORDS) ?? []).map((w) => w.toLowerCase().slice(0, 3)));
   const added = (String(after).match(DATE_WORDS) ?? []).find((w) => !had.has(w.toLowerCase().slice(0, 3)));
   return added ? { ok: false, reason: `Adds a time or date ("${added}") that is not in what you typed.` } : { ok: true };
+}
+
+// How long each Elaborate box should be. Only a target: short facts give short text plus questions, never padding.
+export const elabWords = (kind) => (kind === "did" ? [80, 150] : [40, 80]);
+// The ELABORATE input. answers: the worker's quick answers to the last run's questions, added as facts.
+export function elabInput({ name = "the resident", kind, label = "", ask = "", text, facts = "", answers = [] }) {
+  const said = (Array.isArray(answers) ? answers : []).map((x) => ({ q: String(x?.q ?? "").trim().slice(0, 200), a: String(x?.a ?? "").trim().slice(0, 600) })).filter((x) => x.a);
+  const all = [String(facts).trim(), said.length ? `Worker's answers to your questions:\n${said.map((x) => `- ${x.q} ${x.a}`).join("\n")}` : ""].filter(Boolean).join("\n");
+  const [lo, hi] = elabWords(kind), typed = String(text).split(/\s+/).filter(Boolean).length;
+  return { facts: all, input: `RESIDENT: ${name}\nKIND: ${kind}\nLABEL: ${String(label).slice(0, 300)}\n${ask ? `WORKER ASKED: ${String(ask).slice(0, 200)}\n` : ""}TARGET WORDS: ${lo} to ${hi} (typed so far: ${typed}). Never pad to reach it: write what the facts support and ask for what is missing.\n${all ? `SESSION FACTS:\n${all}\n` : ""}NOTES:\n${text}` };
+}
+
+// SESSION FACTS for Elaborate, from the open session's draft and Get ready: short and labelled. The box being written is left out.
+// r: the resident with all notes; week: this week of the plan ({ n, title, outcome }) or null.
+const DRAFT_BOXES = { sum: "What you did together", rdid: "What they did themselves", outcome: "What came out of it", ostat: "Is it finished", barriers: "What got in the way", words: "Their words (exact)", presented: "How they seemed", home: "Their room", pnote: "Anything new", sgnote: "Safeguarding worry", proof: "Proof" };
+const BOX_OF = { did: "sum", resident: "rdid", outcome: "outcome", barriers: "barriers", home: "home", seemed: "pnote", safeguarding: "sgnote" };
+const STEP_STATE = { done: "done", partly: "partly done", no: "not done", dropped: "dropped" };
+export function sessionFacts({ r, prep = null, session = null, draft = {}, week = null, kind = "", label = "", text = "" }) {
+  const cut = (x, n = 300) => { const t = String(Array.isArray(x) ? x.join(", ") : x ?? "").replace(/\s+/g, " ").trim(); return t.length > n ? `${t.slice(0, n)}…` : t; };
+  const out = [], open = openItems(r), own = String(text).trim();
+  if (session) out.push(`Visit: ${[shortDate(draft.sdate || session.date), draft.how, draft.loc, draft.len && `${draft.len} minutes`].filter(Boolean).join(", ")}`);
+  if (prep?.mainFocus) out.push(`Today's focus: ${cut(prep.mainFocus, 120)}`);
+  if (prep?.whyThisFocus) out.push(`Why this focus: ${cut(prep.whyThisFocus, 160)}`);
+  const focus = String(prep?.mainFocus ?? "").toLowerCase(), ticked = Array.isArray(draft.risk) ? draft.risk : [];
+  const risks = (r.risks ?? []).filter((k) => (ticked.length ? ticked.includes(k.name) : prep?.choice?.risk ? k.name === prep.choice.risk : focus && focus.includes(k.name.split(" ")[0].toLowerCase())));
+  for (const k of risks.slice(0, 2)) out.push(`Linked risk: ${k.name} (${k.score}/10)`);
+  const goals = Array.isArray(draft.goal) && draft.goal.length ? draft.goal : (r.goals ?? []).filter((g) => risks.some((k) => k.name === g.risk)).map((g) => g.text);
+  for (const g of goals.slice(0, 2)) out.push(`Plan goal: ${cut(g, 160)}`);
+  if (week) out.push(`Plan week ${week.n}: ${cut(week.title, 120)}${week.outcome ? `, aiming for: ${cut(week.outcome, 160)}` : ""}`);
+  open.slice(0, 3).forEach((x, i) => {
+    const st = STEP_STATE[draft[`fu-s${i}`]], came = cut(draft[`fu-c${i}`]);
+    out.push(`Last time's agreed step (${shortDate(x.from)}): ${cut(x.text, 160).replace(/[.!?]+$/, "")}${st ? `. Now: ${st}` : ""}${came && came !== own ? `. What came of it: ${came}` : ""}`);
+  });
+  const qs = readyQuestions(open, prep?.questions ?? []), boxes = [];
+  for (const [f, name] of [...Object.entries(DRAFT_BOXES), ...qs.map((q, i) => [`q${i}`, q.text])]) {
+    const v = cut(draft[f]);
+    if (!v || f === BOX_OF[kind] || (kind === "answer" && name === label) || v === own) continue;
+    boxes.push(`- ${name}: ${v}`);
+  }
+  if (boxes.length) out.push(`Other boxes typed in this session:\n${boxes.join("\n")}`);
+  return out.map((x) => (x.startsWith("Other boxes") ? x : `- ${x}`)).join("\n");
 }
 
 // ---------- Roles ----------

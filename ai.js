@@ -571,19 +571,38 @@ const mocks = {
     // Each fragment becomes a sentence with the subject the box is about, so the box reads as a short paragraph. Nothing is added.
     const SUBJECT = { did: "We", resident: name, seemed: `${name} was`, home: "Their room was", safeguarding: "The worry raised:", barriers: "What got in the way:", followup: "Since last time:" };
     const owned = /^(we|i|he|she|they|it|there|the|a|an|his|her|their|my|our|no|not|nothing|none)\b/i;
-    const text = notes.split(/\s*(?:;|\n|(?<=[.!?])\s+)\s*/).filter(Boolean).map((f) => f.replace(/(^|\s)(w\/|&|appt|approx|re|tel)(?=\s|$)/gi, (m, sp, w) => sp + ABBR[w.toLowerCase()]))
+    const sentence = (f) => f.trim().replace(/^./, (c) => c.toUpperCase()).replace(/([^.!?"])$/, "$1.").replace(/"$/, '".');
+    const tidy = notes.split(/\s*(?:;|\n|(?<=[.!?])\s+)\s*/).filter(Boolean).map((f) => f.replace(/(^|\s)(w\/|&|appt|approx|re|tel)(?=\s|$)/gi, (m, sp, w) => sp + ABBR[w.toLowerCase()]))
       .map((f, k) => (SUBJECT[kind] && (k === 0 || kind === "did" || kind === "resident") && !owned.test(f) && !f.startsWith(name) && !/^"/.test(f) ? `${SUBJECT[kind]} ${f.replace(/^./, (c) => c.toLowerCase())}` : f))
-      .map((f) => f.replace(/^./, (c) => c.toUpperCase()).replace(/([^.!?])$/, "$1.")).join(" ");
+      .map(sentence);
+    // SESSION FACTS: link and explain with them, copied as given (so the checks pass), never adding to them.
+    const facts = ctx.match(/^SESSION FACTS:\n([\s\S]*?)\nNOTES:/m)?.[1] ?? "", fact = (k) => facts.match(new RegExp(`^- ${k}: (.*)$`, "m"))?.[1];
+    const answers = [...(facts.split("Worker's answers to your questions:\n")[1] ?? "").matchAll(/^- (.*?\?) (.*)$/gm)].map((m) => ({ q: m[1], a: m[2] }));
+    const visit = fact("Visit"), focus = fact("Today's focus"), step = facts.match(/^- Last time's agreed step \([^)]*\): (.*)$/m)?.[1], risk = fact("Linked risk"), goal = fact("Plan goal"), result = fact("What came out of it");
+    const links = { did: true, outcome: true, resident: true, barriers: true, followup: true }[kind];
+    const extra = [
+      ...answers.map((x) => sentence(x.a)),
+      ...(kind === "did" && visit ? [`The visit was on ${visit.split(", ")[0]}${visit.includes(", ") ? ` (${visit.split(", ").slice(1).join(", ").toLowerCase()})` : ""}.`] : []),
+      ...(kind === "did" && focus ? [`Today's focus was ${focus.replace(/ \(\d+\)$/, "")}.`, ...(fact("Why this focus") ? [sentence(fact("Why this focus"))] : [])] : []),
+      ...(kind === "did" && facts.match(/^- Plan week (\d+): (.*)$/m) ? [sentence(`This was week ${facts.match(/^- Plan week (\d+): (.*)$/m)[1]} of the plan: ${facts.match(/^- Plan week (\d+): (.*)$/m)[2]}`)] : []),
+      ...(links && step ? [sentence(`This followed on from the step agreed last time: ${step.replace(/\.? Now: /, ", now ")}`)] : []),
+      ...(kind === "did" && result ? [`The result: ${result.replace(/^./, (c) => c.toLowerCase()).replace(/[.!?]?$/, ".")}`] : []),
+      ...(links && risk ? [`This links to the ${risk.replace(/ \((\d+\/10)\)$/, " risk ($1)")} on the plan.`] : []),
+      ...(["did", "outcome"].includes(kind) && goal ? [`It works towards the plan goal: ${goal.replace(/^./, (c) => c.toLowerCase()).replace(/[.!?]?$/, ".")}`] : []),
+    ];
+    const text = (kind === "did" && extra.length > 1 ? [extra.find((x) => x.startsWith("The visit")), ...tidy, ...extra.filter((x) => !x.startsWith("The visit"))] : [...tidy, ...extra]).filter(Boolean).join(" ");
     const vague = /\b(discuss|explain|encourag|could|might|help(ed)? (him|her|them)|talked)/i.test(notes), dated = /\d|day\b|tomorrow|week/i.test(notes);
+    // Short of the target, or too few typed words about what happened (links never say that): ask for facts (1 or 2), never pad. Answered questions are not asked again.
+    const lo = +(ctx.match(/^TARGET WORDS: (\d+)/m)?.[1] ?? 0), short = text.split(/\s+/).length < lo || (notes + answers.map((x) => x.a).join(" ")).split(/\s+/).length < lo / 4, quoted = /"/.test(notes + facts), asked = new Set(answers.map((x) => x.q));
     const questions = [
       ...(kind === "answer" && !/"/.test(notes) ? [`What did ${name} say, in their words?`] : []),
       ...(kind === "outcome" && vague ? [`What changed for ${name} because of this? Say it so it can be checked, e.g. "Registered for the course".`] : []),
       ...(kind === "outcome" && !dated ? ["When will it happen, or when did it? Add the date if you know it."] : []),
-      // Short of the minimum: ask for facts, never pad.
-      ...(kind === "did" && /^MINIMUM WORDS: \d+ \(typed so far: \d+\)/m.test(ctx) && +ctx.match(/typed so far: (\d+)/)[1] < +ctx.match(/MINIMUM WORDS: (\d+)/)[1]
-        ? ["What did you do first?", ...(/"/.test(notes) ? [] : [`What did ${name} say?`]), ...(/next|book|call|send/i.test(notes) ? [] : ["What's the next step?"])].slice(0, 3) : []),
-    ];
-    return { text, questions };
+      ...(short ? { did: ["What did you do first, and what came next?", ...(quoted ? [] : [`What did ${name} say about it, in their words?`]), ...(/next|book|call|send/i.test(notes) ? [] : ["What's the next step, and by when?"])],
+        resident: [`What did ${name} do on their own?`], barriers: ["What happened because of it?"], home: ["What did you see in the room?"], seemed: [`What did ${name} say or do that showed this?`],
+        followup: ["What happened since last time, and is there proof?"], risk: [`What did ${name} say about this, in their words?`] }[kind] ?? [] : []),
+    ].filter((q) => !asked.has(q));
+    return { text, questions: [...new Set(questions)].slice(0, 2) };
   },
   // Mock: the same plain write-up the seed uses, from only the answers given. It says things another way when told a sentence was already used.
   WELFARE: (ctx) => {

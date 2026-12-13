@@ -8,7 +8,7 @@
 // recognition sends the audio to the browser maker's servers (Google for Chrome) to turn it into text. That is a
 // data flow to a third party, so it must be covered in the DPIA before real resident details are spoken.
 import { ask } from "/ask.js";
-import { esc, post, jump } from "/aiui.js";
+import { esc, post, jump, quickAsks, quickAnswers } from "/aiui.js";
 import { GUIDES } from "/help.js";
 import { playWalk } from "/walk.js";
 import { boxAi } from "/boxai.js";
@@ -29,6 +29,8 @@ function say(text) {
 
 // A proposed change: before and after, and Apply / Not now. Nothing is saved until Apply. A late entry's words and
 // reason, and a task's reason, can be edited first; everything else comes from the saved proposal on the server.
+// Elaborate's questions under a reply or a box change, as quick answers (aiui.js). A saved chat reopened shows them as plain questions.
+const asks = (qs, off, i) => (!qs?.length ? "" : off ? `<div class="el-ask">${qs.map((q) => `<div>• ${esc(q)}</div>`).join("")}</div>` : `<div data-qa-i="${i}">${quickAsks(qs)}</div>`);
 const FIELD = { text: "The words to add", reason: "Reason (needed)", line: "How they are, in your words (goes in the log)" };
 const editCard = (a, i, j) => `<div class="asst-edit"><div class="label">${esc(a.label)}</div>
   <div class="asst-ba"><div><span class="muted">${a.route === "POST /api/late-entry" ? "Signed note (stays as it is)" : "Before"}</span><div class="${a.route === "POST /api/late-entry" ? "asst-kept" : "asst-before"}">${a.before ? esc(a.before) : '<span class="muted">(empty)</span>'}</div></div>
@@ -36,11 +38,12 @@ const editCard = (a, i, j) => `<div class="asst-edit"><div class="label">${esc(a
   ${a.done ? "" : (a.fields ?? []).map((k) => `<label class="asst-field">${FIELD[k] ?? k}<textarea rows="${k === "text" ? 3 : 2}" data-field="${k}">${esc(k === "text" ? a.after : a.body?.[k] ?? "")}</textarea></label>`).join("")}</div></div>
   ${a.route === "POST /api/late-entry" ? '<div class="muted">Added as a LATE ENTRY dated today in your name. The signed note stays as it is.</div>' : ""}
   ${a.problem && !a.done ? `<div class="alert" role="alert">Skipped: ${esc(a.problem)}</div>` : ""}
+  ${asks(a.done ? null : a.questions, false, i)}
   ${a.done ? `<span class="pill soft">${esc(a.done)}</span>` : `<div class="asst-acts"><button type="button" class="btn sm" data-apply="${i}:${j}">Apply</button><button type="button" class="btn ghost sm" data-notnow="${i}:${j}">Not now</button></div>`}</div>`;
 
 const bubble = (m, i) => m.from === "me" ? `<div class="asst-msg you"><div class="asst-bubble">${esc(m.text)}</div></div>`
   : `<div class="asst-msg ai"><span class="asst-av" aria-hidden="true">AI</span><div class="asst-bubble">
-    ${m.error ? `<div class="alert" role="alert">${esc(m.error)}</div>` : `<div class="asst-reply">${esc(m.reply)}</div>
+    ${m.error ? `<div class="alert" role="alert">${esc(m.error)}</div>` : `<div class="asst-reply">${esc(m.reply)}</div>${asks(m.questions, m.qaDone || !m.req, i)}
     ${m.links?.length ? `<details class="asst-src"${m.links.length <= 4 ? " open" : ""}><summary>Sources and records (${m.links.length})</summary>${m.links.map((l) => `<a class="hit-row" href="${esc(l.href)}" data-hl="${esc(l.hl)}"><b>${esc(l.title)}</b>${l.text ? `<span class="muted">${esc(l.text)}</span>` : ""}</a>`).join("")}</details>` : ""}
     ${(m.actions ?? []).some((a) => a.kind === "edit") ? `<div class="asst-edits">${(m.actions ?? []).map((a, j) => (a.kind === "edit" ? editCard(a, i, j) : "")).join("")}
       ${(m.actions ?? []).filter((a) => isBox(a) && !a.done).length > 1 ? `<button type="button" class="btn sm" data-applyall="${i}">Apply all (${m.actions.filter((a) => isBox(a) && !a.done).length})</button>` : ""}</div>` : ""}
@@ -121,9 +124,10 @@ export function assistantChat(el, { resident = null, prompts = [], context = () 
     draw(true);
     const els = pageBox?.snapshot?.() ?? []; // the boxes as asked about: an Apply writes into these, and only if unchanged
     try {
-      const a = await post("/api/assistant", { ...context(), message: text, ...(resident && { id: resident.id }), ...(chatId && { chatId }) });
+      const req = { ...context(), message: text, ...(resident && { id: resident.id }) };
+      const a = await post("/api/assistant", { ...req, ...(chatId && { chatId }) });
       if (a.chatId !== chatId) { setChat(a.chatId); title = a.title; }
-      msgs.push({ from: "ai", ...a, els });
+      msgs.push({ from: "ai", ...a, els, req });
       loadList();
     } catch (e) { msgs.push({ from: "ai", error: e.message }); }
     draw();
@@ -188,6 +192,14 @@ export function assistantChat(el, { resident = null, prompts = [], context = () 
     rec.start();
   };
   log.addEventListener("click", async (e) => {
+    const qa = e.target.closest("[data-qa-go],[data-qa-skip]");
+    if (qa) { // quick answers to Elaborate's questions: Add and rewrite, or Skip (keep this version)
+      const i = +qa.closest("[data-qa-i]").dataset.qaI, m = msgs[i];
+      if (!m.req) return;
+      if ("qaSkip" in qa.dataset) { m.qaDone = true; return draw(); }
+      const a = quickAnswers(qa.closest(".qa"));
+      return a.length ? rewrite(i, a) : qa.closest(".qa").querySelector("[data-qa]").focus();
+    }
     const a = e.target.closest("a.hit-row"), act = e.target.closest("[data-act]"), no = e.target.closest("[data-no]"), ap = e.target.closest("[data-apply],[data-notnow]");
     const all = e.target.closest("[data-applyall]");
     if (all) { // each box checked on its own: one that fails is skipped with its reason, the others still apply
@@ -246,15 +258,16 @@ export function assistantChat(el, { resident = null, prompts = [], context = () 
   const loading = openChat(chatId);
   loadList();
   // The AI button on a box (boxai.js): one prompt for one box, kept in this chat like any other question.
-  const askBox = async (text, el, info) => {
+  const askBox = async (text, el, info, answers = []) => {
     await loading;
-    msgs.push({ from: "me", text });
+    msgs.push({ from: "me", text: answers.length ? `${text}\n${answers.map((x) => `${x.q} ${x.a}`).join("\n")}` : text });
     draw(true);
     let m;
     try {
-      const a = await post("/api/assistant", { ...context(), box: undefined, boxes: [info], prompt: true, message: text, ...(resident && { id: resident.id }), ...(chatId && { chatId }) });
+      const req = { ...context(), box: undefined, boxes: [info], prompt: true, message: text, answers, ...(resident && { id: resident.id }) };
+      const a = await post("/api/assistant", { ...req, ...(chatId && { chatId }) });
       if (a.chatId !== chatId) { setChat(a.chatId); title = a.title; }
-      m = { from: "ai", ...a, els: [el] };
+      m = { from: "ai", ...a, els: [el], req };
       loadList();
     } catch (e) { m = { from: "ai", error: e.message }; }
     msgs.push(m);
@@ -267,8 +280,22 @@ export function assistantChat(el, { resident = null, prompts = [], context = () 
     if (j < 0) return null;
     const res = await post("/api/assistant/apply", { chatId, turn: m.turn, action: j, decision: yes ? "yes" : "no", fields: {} });
     m.actions[j].done = res.done;
+    m.qaDone = true; // decided: its questions are done with too
     draw();
     return res;
+  };
+  // Add and rewrite: the same request again with the quick answers added as facts. The earlier version is recorded as not applied.
+  const rewrite = async (i, answers) => {
+    const m = msgs[i], all = [...(m.req.answers ?? []), ...answers];
+    m.qaDone = true;
+    for (const [j, x] of (m.actions ?? []).entries()) if (x.kind === "edit" && !x.done) x.done = (await post("/api/assistant/apply", { chatId, turn: m.turn, action: j, decision: "no", fields: {} }).catch(() => ({ done: "Not applied" }))).done;
+    msgs.push({ from: "me", text: answers.map((x) => `${x.q} ${x.a}`).join("\n") });
+    draw(true);
+    try {
+      const a = await post("/api/assistant", { ...m.req, answers: all, ...(chatId && { chatId }) });
+      msgs.push({ from: "ai", ...a, els: m.els, req: { ...m.req, answers: all } });
+    } catch (e) { msgs.push({ from: "ai", error: e.message }); }
+    draw();
   };
   return { send, setPrompts, drawTargets, askBox, decideBox };
 }
@@ -345,7 +372,7 @@ export function floatingAssistant({ canUse, findResident, pageOnly = () => false
   document.body.append(fab, panel);
   let box = null, shownFor = null, chat = null, picking = null;
   // A box the assistant may write in (pagectx.js canTarget): never read-only, a score, or a box in the assistant itself.
-  const ok = (x) => x instanceof HTMLElement && canTarget({ tag: x.tagName, type: x.type, readOnly: x.readOnly, disabled: x.disabled, name: x.name, id: x.id, inAssistant: !!x.closest(".asst, .asst-panel, .asst-pickbar, .stuck, .ai-prompt") });
+  const ok = (x) => x instanceof HTMLElement && canTarget({ tag: x.tagName, type: x.type, readOnly: x.readOnly, disabled: x.disabled, name: x.name, id: x.id, inAssistant: !!x.closest(".asst, .asst-panel, .asst-pickbar, .stuck, .ai-prompt, .qa") });
   // The last box typed in: what "tidy this box" means when no box has been chosen.
   document.addEventListener("focusin", (e) => { if (ok(e.target)) box = e.target; });
   // Chosen boxes (at most MAX_BOXES): outlined on the page, one chip each in the panel. Screen readers hear each change.
@@ -492,7 +519,7 @@ export function floatingAssistant({ canUse, findResident, pageOnly = () => false
   // The AI button on each writable box of a session page (boxai.js).
   boxAi({ ok, label: BOX_LABEL, page: () => where().page, say, write: pageBox.write, kindOf: (x) => document.querySelector(`[data-el="${x.id}"]`)?.dataset.kind ?? "",
     canUse: () => !fab.hidden && !pageOnly(), // the RSL and the agent get page help only
-    ask: async (text, el, info) => { const c = ensureChat(), m = await c.askBox(text, el, info); m.decide = (yes) => c.decideBox(m, yes); return m; } });
+    ask: async (text, el, info, answers) => { const c = ensureChat(), m = await c.askBox(text, el, info, answers); m.decide = (yes) => c.decideBox(m, yes); return m; } });
   return { sync, ask: askNow };
 }
 const SPARK = `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>`;

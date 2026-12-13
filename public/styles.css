@@ -399,6 +399,9 @@ textarea.big { font-size: 18px; line-height: 1.5; }
 .el-row { justify-content: flex-end; }
 .el-out:empty { display: none; }
 .el-ask { color: inherit; border-left: 4px solid var(--amber, #d99a00); padding: 4px 10px; font-weight: 600; }
+.qa { display: grid; gap: 6px; border-left: 4px solid var(--amber, #d99a00); padding: 6px 10px; margin-top: 8px; }
+.qa-q { font-weight: 600; font-size: 15px; margin: 4px 0 0; }
+.qa input { width: 100%; font-size: 16px; }
 .ok-card { border-color: var(--green-ink, #1f7a4d); color: var(--green-ink, #1f7a4d); }
 .soft-ask { border-left: 4px solid var(--amber, #d99a00); }
 .wc { font-size: 14px; color: var(--muted, #8a8f98); text-align: right; }

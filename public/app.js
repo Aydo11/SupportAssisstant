@@ -25,7 +25,7 @@ import { workersPage, workerPage } from "/workerview.js";
 import { myPlanPage, planTodayCard, staffAuditPage } from "/staffplanview.js";
 import { liveWording, noteFlags, visitFlags, flagRollup, diff } from "/flags.js";
 import { fixList } from "/fixlist.js";
-import { post } from "/aiui.js";
+import { post, quickAsks, wireAsks } from "/aiui.js";
 import { oversight, wireOversight, itemsFor, itemRow } from "/oversight.js";
 import { plannerSlots, wirePlanner } from "/plannerview.js";
 import { governancePage, rslRequestsCard } from "/rslview.js";
@@ -1194,7 +1194,8 @@ function aiWorking(el, steps) {
 }
 // The answer slides in once it lands, so the change is easy to spot.
 const landed = (el) => { if (!calm.matches) el.firstElementChild?.animate([{ opacity: 0, transform: "translateY(6px) scale(.99)" }, { opacity: 1, transform: "none" }], { duration: 260, easing: "cubic-bezier(.2,.8,.2,1)" }); };
-function wireElaborate(root, id, saved) {
+// facts(): the guided risk assessment's own answers. Sessions leave it out: the server builds SESSION FACTS from the open session.
+function wireElaborate(root, id, saved, facts) {
   const $ = (s) => root.querySelector(s);
   // Answered questions fold to one line (the question, a tick and the first words), so the screen stays short. Tap to open.
   const sumUp = (d) => { const t = d.querySelector("textarea")?.value.trim() ?? ""; d.querySelector(".sayq-s").textContent = t ? `✓ ${t.length > 40 ? `${t.slice(0, 40)}…` : t}` : ""; d.classList.toggle("done", !!t); };
@@ -1205,18 +1206,21 @@ function wireElaborate(root, id, saved) {
     d.querySelector("textarea").addEventListener("input", () => sumUp(d));
     d.querySelector("textarea").addEventListener("change", () => { sumUp(d); if (d.classList.contains("done") && !d.querySelector(".el-out").innerHTML.trim()) d.open = false; }); // folds when they move on from a filled box
   });
+  const said = {}; // each box's quick answers so far: every rewrite gets them all
   const elaborate = async (b) => {
     const field = b.dataset.el, el = $(`#${field}`), out = $(`#el-${field}`), text = el.value.trim();
     if (!text) return;
-    aiWorking(out, ["Reading what you typed…", "Keeping their words exactly as said…", "Writing it out in full sentences…", "Checking nothing new was added…"]);
+    aiWorking(out, ["Reading what you typed…", "Keeping their words exactly as said…", "Linking it to the rest of the session…", "Checking nothing new was added…"]);
     try {
-      const res = await api("/api/elaborate", { id, kind: b.dataset.kind, label: b.dataset.label, text });
-      const asks = res.questions.length ? `<div class="el-ask">${res.questions.map((q) => `<div>• ${esc(q)}</div>`).join("")}</div>` : "";
-      if (res.ok && res.after.trim() === text) return (out.innerHTML = `<div class="chg blocked"><div class="muted">Nothing to add from what you typed.</div>${asks}</div>`); // same words back: no "Use this"
-      if (!res.ok) return (out.innerHTML = `<div class="chg blocked"><div class="muted">${/^Not enough/.test(res.reason) ? "" : "Kept your words: the rewrite was not used. "}${esc(res.reason)}</div>${asks}</div>`);
-      out.innerHTML = `<div class="chg"><div><span class="label">You typed</span><div class="muted">${esc(res.before)}</div></div><label class="label" for="ea-${field}">Elaborated (edit if needed)</label><textarea id="ea-${field}" rows="4" class="big">${esc(res.after)}</textarea>${asks}
-        <div class="row"><button type="button" class="btn sm" data-acc>Use this</button><button type="button" class="btn ghost sm" data-keep>Keep mine</button></div></div>`;
+      if (!facts) await sendDrafts(); // the other boxes reach the server first, so SESSION FACTS are up to date
+      const res = await api("/api/elaborate", { id, kind: b.dataset.kind, label: b.dataset.label, text, answers: said[field] ?? [], ...(facts && { facts: facts() }) });
+      const asks = quickAsks(res.questions), again = () => wireAsks(out, (a) => { said[field] = [...(said[field] ?? []), ...a]; elaborate(b); });
+      if (res.ok && res.after.trim() === text) return (out.innerHTML = `<div class="chg blocked"><div class="muted">Nothing to add from what you typed.${asks ? " Answer a question to add more." : ""}</div>${asks}</div>`), again(); // same words back: no "Use this"
+      if (!res.ok) return (out.innerHTML = `<div class="chg blocked"><div class="muted">${/^Not enough/.test(res.reason) ? "" : "Kept your words: the rewrite was not used. "}${esc(res.reason)}</div>${asks}</div>`), again();
+      out.innerHTML = `<div class="chg"><div><span class="label">You typed</span><div class="muted">${esc(res.before)}</div></div><label class="label" for="ea-${field}">Elaborated (edit if needed)</label><textarea id="ea-${field}" rows="${Math.min(10, 3 + Math.round(res.after.length / 90))}" class="big">${esc(res.after)}</textarea>
+        <div class="row"><button type="button" class="btn sm" data-acc>Use this</button><button type="button" class="btn ghost sm" data-keep>Keep mine</button></div>${asks}</div>`;
       landed(out);
+      again();
       out.querySelector("[data-acc]").onclick = () => {
         const typed = (saved.typed ??= {});
         typed[field] ??= text;

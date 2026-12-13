@@ -87,9 +87,55 @@ test("Elaborate never pads: stock filler and repeated sentences are rejected; sh
   assert.equal(asks.ok, false); // only questions came back: never offered as the answer
   assert.deepEqual(asks.asks, ["Did Alex say any of this in their own words?", "How long has this been going on?"]);
   assert.match(checkElaborate(typed, "We went through the budget together carefully.", ["Rent first. We went through the budget together carefully."]).reason, /earlier note/);
-  const short = await ask("ELABORATE", `RESIDENT: Alex Sample\nKIND: did\nLABEL: What you did\nMINIMUM WORDS: 50 (typed so far: 5). Never pad.\nNOTES:\n${typed}`);
-  assert.deepEqual(short.questions, ["What did you do first?", "What did Alex say?", "What's the next step?"]);
-  assert.ok(short.text.split(/\s+/).length < 10); // no padding towards 50
+  const short = await ask("ELABORATE", `RESIDENT: Alex Sample\nKIND: did\nLABEL: What you did\nTARGET WORDS: 80 to 150 (typed so far: 5). Never pad.\nNOTES:\n${typed}`);
+  assert.deepEqual(short.questions, ["What did you do first, and what came next?", "What did Alex say about it, in their words?"]); // 1 or 2, facts only
+  assert.ok(short.text.split(/\s+/).length < 10); // no padding towards 80
+});
+
+test("Elaborate may use SESSION FACTS: their dates, numbers and quotes count, anything else is still rejected", async () => {
+  const { checkElaborate } = await import("./public/aicore.js");
+  const typed = "went through budget, rang council", facts = '- Linked risk: Money and debt (8/10)\n- Last time\'s agreed step (Tue 8 Dec): ring the council\n- Their words (exact): "I want it sorted"';
+  assert.equal(checkElaborate(typed, 'We went through the budget and rang the council, following the step agreed on Tue 8 Dec. This links to the Money and debt risk (8/10). Alex said "I want it sorted".', [], facts).ok, true);
+  assert.match(checkElaborate(typed, "We rang the council on 9 Dec.", [], facts).reason, /number or date \(9\)/); // in no fact
+  assert.match(checkElaborate(typed, "We rang the council on Friday.", [], facts).reason, /"Friday"/);
+  assert.match(checkElaborate(typed, 'Alex said "sort it out".', [], facts).reason, /Adds a quote/);
+  assert.match(checkElaborate(typed, "We rang the council (8/10).").reason, /number or date/); // without the facts, 8 is new
+  assert.match(checkElaborate(typed, "What did Alex say? We rang the council.", [], facts).reason, /question/); // questions never go in the text
+});
+
+test("Elaborate length targets per box", async () => {
+  const { elabWords, elabInput } = await import("./public/aicore.js");
+  assert.deepEqual(elabWords("did"), [80, 150]);
+  for (const k of ["outcome", "answer", "resident", "seemed", "home", "barriers", "followup", "risk"]) assert.deepEqual(elabWords(k), [40, 80]);
+  assert.match(elabInput({ kind: "did", text: "rang council" }).input, /^TARGET WORDS: 80 to 150 \(typed so far: 2\)/m);
+  assert.match(elabInput({ kind: "risk", text: "x" }).input, /^TARGET WORDS: 40 to 80/m);
+});
+
+test("Elaborate: the demo links session facts into a longer paragraph, and an answered question is a fact next time", async () => {
+  const { checkElaborate, elabInput, sessionFacts } = await import("./public/aicore.js");
+  const r = { name: "Robin Example", risks: [{ name: "Money and debt", score: 8 }], goals: [{ text: "Pay rent on time", risk: "Money and debt" }],
+    notes: [{ id: "n1", date: "2026-12-08", worker: "Jo", text: "Budget", nextSteps: [{ text: "Robin to ring the council about council tax", due: "2026-12-11" }], followUps: [], actions: [], risks: [] }], proofs: [] };
+  const facts = sessionFacts({ r, prep: { mainFocus: "Money and debt (8)", whyThisFocus: "Robin chose.", questions: [] }, session: { date: "2026-12-13" },
+    draft: { sum: "went through budget, rang council", outcome: "Payment plan set up", how: "In Person", "fu-s0": "done" }, week: { n: 3, title: "Budget check" }, kind: "did", text: "went through budget, rang council" });
+  assert.match(facts, /^- Today's focus: Money and debt \(8\)$/m);
+  assert.match(facts, /^- Linked risk: Money and debt \(8\/10\)$/m);
+  assert.match(facts, /^- Plan goal: Pay rent on time$/m);
+  assert.match(facts, /^- Plan week 3: Budget check$/m);
+  assert.match(facts, /Last time's agreed step \(Tue 8 Dec\): Robin to ring the council about council tax\. Now: done/);
+  assert.match(facts, /^- What came out of it: Payment plan set up$/m);
+  assert.doesNotMatch(facts, /What you did together/); // the box being written is left out
+  const typed = "went through budget, rang council", first = elabInput({ name: r.name, kind: "did", text: typed, facts });
+  const one = await ask("ELABORATE", first.input);
+  assert.ok(one.text.split(/\s+/).length > typed.split(/\s+/).length * 4, one.text); // fuller, from the facts
+  assert.match(one.text, /Money and debt risk \(8\/10\)/);
+  assert.equal(checkElaborate(typed, one.text, [], first.facts).ok, true);
+  assert.ok(one.questions.length >= 1 && one.questions.length <= 2);
+  const answers = [{ q: one.questions[0], a: "we rang the council together and set up 12 payments" }], next = elabInput({ name: r.name, kind: "did", text: typed, facts, answers });
+  assert.match(next.facts, /Worker's answers to your questions:\n- What did you do first.* we rang the council together and set up 12 payments/);
+  const two = await ask("ELABORATE", next.input);
+  assert.match(two.text, /We rang the council together and set up 12 payments\./);
+  assert.equal(checkElaborate(typed, two.text, [], next.facts).ok, true); // 12 is allowed: it came from the answer
+  assert.ok(!two.questions.includes(answers[0].q)); // not asked again
 });
 
 test("demo reader types forms by their content, keeps the provider's code and the form's own score", async () => {
@@ -101,4 +147,16 @@ test("demo reader types forms by their content, keeps the provider's code and th
   assert.equal(read.personName, "Kit Demo");
   const sorted = await ask("SORT", "RESIDENTS: Kit Demo; Sam Example\nFILE NAME: kit-scan-2.pdf", [files[1]]);
   assert.deepEqual([sorted.folder, sorted.code, sorted.residentName], ["plan", "WR-5", "Kit Demo"]);
+});
+
+test("Elaborate never invents a feeling, a reaction or what someone said", async () => {
+  const { checkElaborate } = await import("./public/aicore.js");
+  const typed = "We rang the GP together. The GP told us that John has been accepted.";
+  // The real AI's answer to this box: "John said he was happy with this" was never typed.
+  const real = "We rang the GP together, and the GP told us that John has been accepted. John said he was happy with this. We then looked at his support plan to focus on money management.";
+  assert.match(checkElaborate(typed, real).reason, /feeling or reaction \("happy"\)/);
+  assert.match(checkElaborate("rang the GP, John accepted", "We rang the GP. John was accepted. He said it was a big step.").reason, /Reports what someone said/);
+  assert.match(checkElaborate(typed, "We rang the GP together. John seemed relieved.").reason, /"seemed"|"relieved"/);
+  assert.equal(checkElaborate(typed, "We rang the GP together, and the GP told us that John has been accepted. John was happy with this.", [], "Worker's answers to your questions:\n- How did John react? he was happy").ok, true); // the worker's answer
+  assert.equal(checkElaborate('rang GP; John said "brilliant"', 'We rang the GP. John said "brilliant".').ok, true); // their quoted words
 });

@@ -340,6 +340,7 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
         // The boxes the worker chose on the page (at most MAX_BOXES), or the one they last typed in.
         const w = pick.what, boxes = (Array.isArray(b.boxes) ? b.boxes : b.box ? [b.box] : []).filter((x) => x && typeof x === "object").slice(0, MAX_BOXES)
           .map((x) => ({ label: String(x.label ?? "this box").slice(0, 120), text: String(x.text ?? "").slice(0, 3000), kind: String(x.kind ?? "") })), box = boxes[0];
+        const answers = Array.isArray(b.answers) ? b.answers.slice(0, 6) : []; // quick answers to Elaborate's last questions (Add and rewrite)
         const edit = (label, before, after, extra = {}) => out.actions.push({ kind: "edit", label, before, after, residentId: t?.id ?? "", ...extra });
         const note = b.noteId && full?.notes.find((n) => n.id === b.noteId) || (pick.date ? full?.notes.filter((n) => n.date === pick.date).at(-1) : null);
         const files = full ? [...full.proofs, ...full.files].map((f) => withEvents(f, state(t.id).fileEvents)) : [], file = pick.file && files.find((f) => norm(f.name).includes(norm(pick.file)));
@@ -352,18 +353,19 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
           const notes = [box.text.trim(), promptFacts(message)].filter(Boolean).join("\n");
           if (!notes) out.reply = `Tell me what to write in "${box.label}", in your words.`;
           else {
-            const e = await routes["POST /api/elaborate"](t, { text: notes, kind: box.kind, label: box.label, ask: message });
-            if (!e.ok || !e.after) out.reply = `I couldn't write this safely: ${e.reason || "nothing came back"}${e.questions?.length ? ` ${e.questions.join(" ")}` : ""}`;
-            else { out.reply = `Here is "${box.label}", using only what you told me${box.text.trim() ? " and what was already there" : ""}.${e.questions?.length ? ` To make it better: ${e.questions.join(" ")}` : ""}`; edit(`AI writing in "${box.label}"`, box.text, e.after, { box: 0 }); }
+            const e = await routes["POST /api/elaborate"](t, { text: notes, kind: box.kind, label: box.label, ask: message, answers });
+            out.questions = e.questions; // shown as quick answers under the reply (Add and rewrite), never in the text
+            if (!e.ok || !e.after) out.reply = `I couldn't write this safely: ${e.reason || "nothing came back"}${e.questions?.length ? " Answer below to give me more to go on." : ""}`;
+            else { out.reply = `Here is "${box.label}", using only what you told me${box.text.trim() ? " and what was already there" : ""}${answers.length ? ", and your answers" : ""}.${e.questions?.length ? " Answer below to make it fuller." : ""}`; edit(`AI writing in "${box.label}"`, box.text, e.after, { box: 0 }); }
           }
         } else if (w === "box" && boxes.length > 1) {
           // Several boxes, one request: one change per box, each tidied by Elaborate (no new facts, quotes exact). Empty or unsafe ones are skipped.
           const skipped = [];
           for (const [k, x] of boxes.entries()) {
             if (!x.text.trim()) { skipped.push(`"${x.label}" is empty`); continue; }
-            const e = await routes["POST /api/elaborate"](t, { text: x.text, kind: x.kind, label: x.label, ask: message });
+            const e = await routes["POST /api/elaborate"](t, { text: x.text, kind: x.kind, label: x.label, ask: message, answers });
             if (!e.ok) skipped.push(`"${x.label}": ${e.reason || "nothing came back"}`);
-            else edit(`Rewrite "${x.label}"`, e.before, e.after, { box: k });
+            else edit(`Rewrite "${x.label}"`, e.before, e.after, { box: k, questions: e.questions });
           }
           out.reply = `${out.actions.length ? `${out.actions.length} of ${boxes.length} boxes to check, each with its own before and after, using only what is already in them.` : "No safe change to suggest."}${skipped.length ? ` Not changed: ${skipped.join("; ")}.` : ""}`;
         } else if (w === "box") {
@@ -372,9 +374,10 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
           else if (!box.text.trim() && !pick.text) out.reply = `"${box.label}" is empty. Tell me what to put in it, in your words.`;
           else if (!box.text.trim()) { out.reply = `I can put your words into "${box.label}".`; edit(`Fill "${box.label}"`, "", pick.text, { box: 0 }); }
           else {
-            const e = await routes["POST /api/elaborate"](t, { text: box.text, kind: box.kind, label: box.label, ask: message });
-            if (!e.ok) out.reply = `I couldn't tidy this safely: ${e.reason || "nothing came back"}${e.questions?.length ? ` ${e.questions.join(" ")}` : ""}`;
-            else { out.reply = `Here is "${box.label}" in full sentences, using only what you typed.${e.questions?.length ? ` To make it better: ${e.questions.join(" ")}` : ""}`; edit(`Rewrite "${box.label}"`, e.before, e.after, { box: 0 }); }
+            const e = await routes["POST /api/elaborate"](t, { text: box.text, kind: box.kind, label: box.label, ask: message, answers });
+            out.questions = e.questions;
+            if (!e.ok) out.reply = `I couldn't tidy this safely: ${e.reason || "nothing came back"}${e.questions?.length ? " Answer below to give me more to go on." : ""}`;
+            else { out.reply = `Here is "${box.label}" in full, using only what you typed and this session${answers.length ? ", and your answers" : ""}.${e.questions?.length ? " Answer below to make it fuller." : ""}`; edit(`Rewrite "${box.label}"`, e.before, e.after, { box: 0 }); }
           }
         } else if (!t) need();
         else if ((w === "plan-swap" || w === "plan-new") && !full.roadmap) {
