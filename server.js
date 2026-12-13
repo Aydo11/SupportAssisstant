@@ -6,7 +6,7 @@ import { cleanTaps, welfareAnswers } from "./public/welfare.js";
 import { extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash, createHmac, randomUUID, randomBytes } from "node:crypto";
-import { ask as askAi, MOCK, DEMO, analyse, writeNote } from "./ai.js";
+import { ask as askAi, MOCK, DEMO, analyse, writeNote, onUsage, costSummary } from "./ai.js";
 import { readLogs, readDocs, planImport, importedNote, aiBit, flat, SOURCE as RM_SOURCE } from "./roommatch.js";
 import { checkFile, ragFor, finalScores, auditPrompt, scoreNote } from "./audit.js";
 import { redactor } from "./redact.js";
@@ -114,6 +114,9 @@ setWorkers();
 // shortcut: one value for everyone; a per-provider value would be picked here from the resident's property.
 store._settings ??= { contactDays: CONTACT_DAYS };
 store._settingsLog ??= [];
+// AI costs (Settings, admins): one row per real AI call (mode, model, tokens, pence), the last 5,000 only. No tenant data.
+store._aiCosts ??= [];
+onUsage((row) => { store._aiCosts.push(row); store._aiCosts.splice(0, store._aiCosts.length - 5000); save(); });
 // Settings → Services: the organisation's services directory. Starts with a few national services, each marked "Check before use".
 // shortcut: one directory for the whole organisation, like _settings; a per-provider list would be keyed here.
 store._services ??= SERVICE_SEED.map((x) => ({ ...x }));
@@ -624,6 +627,7 @@ const routes = {
     if (who.role !== "admin") bad("Only an admin can change staff.");
     const row = staffOp(store._staff, store._staffLog, b, who.name); setWorkers(); save(); return row;
   },
+  "GET /api/ai-costs": () => ({ ...costSummary(store._aiCosts), demoAi: MOCK }),
   "GET /api/settings": () => ({ ...store._settings, caseloadTarget: caseloadTarget(), dpiaSignedOff: !!store._settings.dpiaSignedOff, signWithinMins: SESSION_RULES.signWithinMins }),
   "POST /api/settings": (_, b, __, me) => {
     const contactDays = Number(b.contactDays ?? store._settings.contactDays), caseloadTarget = Number(b.caseloadTarget ?? store._settings.caseloadTarget ?? CASELOAD_TARGET);

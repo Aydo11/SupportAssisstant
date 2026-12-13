@@ -2186,7 +2186,15 @@ async function settingsPage() {
   <form class="card" id="sign-set"><h2>Session and write-up time</h2><div class="muted">From Start session to the signed note. Workers see the time left; after it they get one reminder, and managers see who is often over. It never stops anyone signing. A change applies to sessions started after it.</div>
     <label for="c-sign">Minutes</label><div class="row"><input id="c-sign" type="number" min="30" max="480" step="5" required value="${set.signWithinMins}" style="max-width:8em"><button class="btn">Save</button></div></form>
   <form class="card" id="oncall-set"><h2>On-call number</h2><div class="muted">Shown on every Session guide, next to 999, so workers know who to ring when they are worried.</div>
-    <label for="c-oncall">On-call phone number</label><div class="row"><input id="c-oncall" inputmode="tel" maxlength="20" value="${esc(set.onCall ?? "")}" style="max-width:14em"><button class="btn">Save</button></div></form>`);
+    <label for="c-oncall">On-call phone number</label><div class="row"><input id="c-oncall" inputmode="tel" maxlength="20" value="${esc(set.onCall ?? "")}" style="max-width:14em"><button class="btn">Save</button></div></form>
+  <div class="card" id="ai-costs"><h2>AI costs</h2><div class="muted">Loading…</div></div>`);
+  // What the AI cost, worked out from each call's token counts (ai.js costPence). Approximate: the AI account's bill is the true figure.
+  api("/api/ai-costs").then((c) => {
+    const gbp = (p) => (p == null ? "–" : `£${(p / 100).toFixed(2)}`);
+    app.querySelector("#ai-costs").innerHTML = `<h2>AI costs</h2><div class="muted">About what the AI cost, from each call's size. The AI account's bill is the true figure.</div>
+      <p>Today: <b>${gbp(c.today)}</b> · Last 7 days: <b>${gbp(c.week)}</b> (${c.calls} AI calls) · Per session note: <b>${gbp(c.perNote)}</b>${c.notes ? ` (all AI spend ÷ ${c.notes} notes written)` : ""}</p>
+      ${c.models.length ? `<table><tr><th>Model (last 7 days)</th><th>Calls</th><th>Cost</th></tr>${c.models.map((m) => `<tr><td>${esc(m.model)}</td><td>${m.calls}</td><td>${gbp(m.pence)}</td></tr>`).join("")}</table>` : `<p class="muted">No AI calls in the last 7 days.${c.demoAi ? " The demo AI is free and is not counted." : ""}</p>`}`;
+  }).catch(() => { app.querySelector("#ai-costs").remove(); });
   app.querySelector("#sign-set").onsubmit = async (e) => {
     e.preventDefault();
     try { await api("/api/settings", { signWithinMins: Number(app.querySelector("#c-sign").value) }); await load(); toast("Saved"); } catch (err) { fail(err); }

@@ -14,7 +14,7 @@ const PEOPLE = ["worker", "manager", "auditor", "agent", "admin"]; // see tenant
 export const ROUTE_ROLES = {
   "POST /api/login": ALL, "POST /api/logout": ALL, "GET /api/me": ALL, "POST /api/password": ALL,
   "POST /api/staff-photo": ALL, "GET /api/staff-photos": ALL, "GET /api/staff-photo": ALL,
-  "POST /api/account": ["admin"], "POST /api/staff": ["admin"], "GET /api/settings": ALL, "POST /api/settings": ["admin"],
+  "POST /api/account": ["admin"], "POST /api/staff": ["admin"], "GET /api/settings": ALL, "POST /api/settings": ["admin"], "GET /api/ai-costs": ["admin"],
   "GET /api/services": READERS, "POST /api/services": LEADS, // Settings → Services: managers (and the auditor, who has their rights) and admins; imports admins only (server.js)
   "GET /api/staff": LEADS, "POST /api/assign": LEADS,
   "GET /api/staff/profile": ALL, // their own profile; managers their team; admins and auditors anyone (checked in server.js)

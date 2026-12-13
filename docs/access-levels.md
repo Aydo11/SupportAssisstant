@@ -78,6 +78,7 @@ and their own worker audit.
 - **Turn off sign-in (left)**: their tenants must move to someone else first (the page offers to move them in the same step), and anyone who reports to them needs a new manager. Their record and history stay. Someone turned off cannot sign in, and cannot be picked as a key worker.
 - Every change is in the person's **History** tab with who and when, along with tenants moved to or from them.
 - **Caseload target** (Settings, admin, default 20): key workers over it show in red on the Staff pages.
+- **AI costs** (Settings, admin only): roughly what the AI cost, from each call's job, model and token counts. No tenant data.
 
 ## Chats
 

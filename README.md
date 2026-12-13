@@ -43,7 +43,27 @@ The support audit's factual checks (weekly coverage, late or batch notes, copies
 
 - The master prompt is in `prompts/system.md` (edit the [ORGANISATION], [MANAGING AGENT] and [RSL] placeholders).
 - Sample residents are in `data/residents.json`. Approved notes are saved to `data/store.json` (ignored by git).
-- Every reply is schema-checked JSON. Requests use `claude-opus-5-5` with server-side refusal fallbacks turned on.
+- Every reply is schema-checked JSON. Each AI job uses the model in the table below; Opus and Sonnet jobs have server-side refusal fallbacks turned on (Haiku has none).
+
+## Which AI model does each job
+
+The table is `MODELS` in `ai.js`. A job not in it uses Opus.
+
+| Model | Jobs | Why |
+|---|---|---|
+| Opus 5.5 (`claude-opus-5-5`) | WRITE, AUDIT, FILEAUDIT, EDIT, RISKDRAFT, PLAN | The signed note, the audit checks, fixes to the note and risk or plan drafts: the record and the checks on it |
+| Sonnet 5.5 (`claude-sonnet-5-5`) | PREPARE, GUIDE, HANDOUT, TELL, ELABORATE, STEPS, ANALYSE, RISKQ, ASK, FLAGS, READDOCS, WEEKLY, DIGEST, ASSIST, SEARCH, PAGEHELP, COUNCILLINES | Help while working; code checks each reply and the worker confirms it |
+| Haiku 5.5 (`claude-haiku-5-5`) | WELFARE, SORT, COLUMNS | Short, frequent jobs whose reply code checks or a person confirms |
+
+**To change a job's model without editing code**, set `AI_MODEL_<JOB>` in the environment (or `.env`) and restart. In PowerShell:
+
+```powershell
+$env:AI_MODEL_WRITE = "claude-sonnet-5-5"; node server.js
+```
+
+Remove the setting to go back to the table. A model the app does not know is priced as Opus on the cost card.
+
+**AI costs** (Settings, admins only) shows roughly what the AI cost today, in the last 7 days, per session note (all AI spend divided by notes written) and by model. It is worked out from each call's token counts at the list prices in `ai.js` (`PRICES`, at about £0.80 to the dollar), so the AI account's bill is the true figure. The store keeps the last 5,000 calls: the job, model, token counts and pence only, never anything about a tenant. The demo AI is free and is not counted.
 
 ## Not done yet
 
