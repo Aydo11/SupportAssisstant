@@ -24,7 +24,7 @@ test("current and upcoming stops get ready, overdue ones catch up, a draft is co
   assert.equal(labels({ ...r, draft: {} }, stop("current"))[0], "Continue draft (not signed yet)");
 });
 
-import { scoreHistory, scoreAt, dateAt, daysFrom } from "./public/journey.js";
+import { scoreHistory, scoreAt, monthsOf, folded, GOAL, journeyOf, areaOf } from "./public/journey.js";
 
 test("a trail's battery along the path uses only recorded scores", () => {
   const r = {
@@ -42,8 +42,22 @@ test("a trail's battery along the path uses only recorded scores", () => {
   assert.equal(scoreAt(h, "Housing", "2026-12-10"), null);
 });
 
-test("the scrubber turns day offsets into dates and back", () => {
-  assert.equal(dateAt("2026-01-05", 0), "2026-01-05");
-  assert.equal(dateAt("2026-01-05", 30), "2026-02-04");
-  assert.equal(daysFrom("2026-01-05", "2026-02-04"), 30);
+
+test("weeks group into months of 4 that fold once they are past", () => {
+  const w = (from, to) => ({ from, to });
+  const ms = monthsOf([w("2026-11-01", "2026-11-07"), w("2026-11-08", "2026-11-14"), w("2026-11-15", "2026-11-21"), w("2026-11-22", "2026-11-28"),
+    w("2026-11-29", "2026-12-05"), w("2026-12-06", "2026-12-12"), w("2026-12-13", "2026-12-19"), w("2026-12-20", "2026-12-26"), w("2026-12-27", "2027-01-02")], "2026-12-13");
+  assert.deepEqual(ms.map((m) => [m.m, m.weeks.length, m.when]), [[1, 4, "past"], [2, 4, "now"], [3, 1, "ahead"]]);
+  assert.equal(folded(ms[0]), true);
+  assert.equal(folded(ms[0], { showAll: true }), false);
+  assert.equal(folded(ms[0], { opened: true }), false);
+  assert.equal(folded(ms[1]), false);
+});
+
+test("a need is reached at 8 out of 10, and areas get their icon", () => {
+  assert.equal(GOAL, 8);
+  assert.equal(journeyOf(3) >= GOAL, true);
+  assert.equal(journeyOf(4) >= GOAL, false);
+  assert.equal(areaOf("Money").icon, "coin");
+  assert.deepEqual(areaOf("Something new"), { icon: "half", accent: "teal" });
 });

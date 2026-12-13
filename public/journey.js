@@ -1,48 +1,49 @@
-// Journey map: the weekly plan as a winding path over a calm landscape. Plain SVG, CSS and Web Animations.
-// Staff view shows trails per risk on the risk assessment, overdue "catch up" stops and the journey scale.
-// Resident view ("My journey"): plain words, large text, no risk scores, no staff notes.
+// Roadmap: the weekly plan as a board of months, each week a tile, needs shown as rings (1-10, start vs now).
+// Long stays zoom out: Month (weeks), Quarter (months folded), Year (one tile per quarter). Past months fold up.
+// Resident view ("My journey"): plain words, large text, no risk scores, no rings, no staff notes.
 
-import { plans, planWeek, stayLength } from "./stay.js";
+import { plans } from "./stay.js";
 import { sessions, openItems } from "./timeline.js";
-import { battery } from "./plan.js";
+import { quarters, addMonths } from "./plan.js";
 import { codeFor } from "./formtypes.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const DAY = 864e5;
 const iso = (t) => new Date(t).toISOString().slice(0, 10);
 const nice = (d) => new Date(d).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
-const addMonths = (d, m) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCMonth(x.getUTCMonth() + m); return iso(x); };
-const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
-const TRAIL_COLOURS = ["#c2603f", "#3f7fb5", "#8a6cc0", "#3c9a6b", "#b58a2a", "#5f7f7a"];
-const W = 400, GAP = 120, PAD = 110;
-
-// Icon for a week's focus, from words in its title and risk.
-const ICONS = {
-  money: `<circle r="7" fill="none" stroke="currentColor" stroke-width="1.8"/><text y="3.6" text-anchor="middle" font-size="10" font-weight="700" fill="currentColor">£</text>`,
-  health: `<path d="M0 6C-9-1-5-8 0-4 5-8 9-1 0 6Z" fill="currentColor"/>`,
-  housing: `<circle cx="-4" cy="0" r="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M-.5 0H7M4 0v3M6.5 0v2.5" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/>`,
-  mental: `<circle cx="-2" cy="-2" r="3.5" fill="currentColor"/><path d="M-6 5h10a3 3 0 0 0 0-6 4 4 0 0 0-7.5 1A2.6 2.6 0 0 0-6 5Z" fill="currentColor" opacity=".75"/>`,
-  work: `<rect x="-7" y="-3" width="14" height="10" rx="2" fill="currentColor"/><path d="M-3-3v-2.5h6V-3" fill="none" stroke="currentColor" stroke-width="1.8"/>`,
-  social: `<circle cx="-3.5" cy="-3" r="2.6" fill="currentColor"/><circle cx="3.5" cy="-3" r="2.6" fill="currentColor"/><path d="M-8 6c0-4 2-5.5 4.5-5.5S-1 2-1 6ZM1 6c0-4 2-5.5 4.5-5.5S8 2 8 6Z" fill="currentColor"/>`,
-  safety: `<path d="M0-7 6-4.5V0c0 4-2.6 6.4-6 7.5C-3.4 6.4-6 4-6 0v-4.5Z" fill="currentColor"/>`,
-  other: `<circle r="4" fill="currentColor"/>`,
-  chapter: `<path d="M-7-6h5.5A1.5 1.5 0 0 1 0-4.5V7a1.5 1.5 0 0 0-1.5-1.5H-7ZM7-6H1.5A1.5 1.5 0 0 0 0-4.5V7a1.5 1.5 0 0 1 1.5-1.5H7Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>`,
-};
+const short = (d) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+const monYr = (d) => new Date(d).toLocaleDateString("en-GB", { month: "short", year: "numeric" });
 const longDate = (d) => new Date(d).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
-const planSub = (p) => `${p.length} weeks${p.outcome ? ` · ${p.outcome.done + p.outcome.talk} of ${p.outcome.total} done` : ""}`;
-// An earlier plan folds into one stop on the map.
-const chapterStop = (p) => ({ kind: "plan", plan: p, week: null, title: `Plan ${p.n} completed`, risk: "", outcome: "", from: p.start, to: p.end, state: "done", icon: "chapter", notes: [], proofs: [], words: [], next: "" });
-const iconFor = (text) => {
-  const t = text.toLowerCase();
-  if (/safeguard|safety|risk to|harm/.test(t)) return "safety";
-  if (/money|rent|budget|debt|benefit|bill|£/.test(t)) return "money";
-  if (/mental|mood|anxiety|steadier|calm|wellbeing/.test(t)) return "mental";
-  if (/health|gp|doctor|dentist|medic/.test(t)) return "health";
-  if (/work|job|college|course|education|training|cv/.test(t)) return "work";
-  if (/social|isolation|group|friend|football|active|community/.test(t)) return "social";
-  if (/hous|tenan|licence|flat|home|move/.test(t)) return "housing";
-  return "other";
+const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// Area icons and accent colours, the same as the guided risk assessment (guided.js LOOK, shell.js icons).
+// shortcut: paths copied from shell.js because this file also runs on the server (stay.js imports it); move them to a shared file if they change.
+const PATHS = {
+  coin: '<circle cx="12" cy="12" r="9"/><path d="M14.8 8.6A2.6 2.6 0 0 0 10 10v6M8.5 16h7M8.5 12.5H13"/>',
+  mind: '<path d="M12 2v2M4.9 4.9l1.4 1.4M20 12h2M19.1 4.9l-1.4 1.4M15.9 12.6A4 4 0 0 0 10 8.5"/><path d="M13 22H7a5 5 0 1 1 4.9-6H13a3 3 0 0 1 0 6z"/>',
+  heart: '<path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7z"/>',
+  glass: '<path d="M8 22h8M7 10h10M12 15v7M12 15a5 5 0 0 0 5-5c0-2-.5-4-2-8H9c-1.5 4-2 6-2 8a5 5 0 0 0 5 5z"/>',
+  shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+  key: '<path d="M2.6 17.4A2 2 0 0 0 2 18.8V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.2a2 2 0 0 0 1.4-.6l.8-.8a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r="1.5"/>',
+  briefcase: '<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>',
+  staff: '<circle cx="9" cy="7" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 4a3 3 0 0 1 0 6M21 20c0-2.6-1.6-4.8-4-5.6"/>',
+  half: '<circle cx="12" cy="12" r="9"/><path d="M12 3v18"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  flag: '<path d="M4 22V4M4 4h13l-2 4 2 4H4"/>',
+  clip: '<path d="M21 11.5 12.6 20a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4L15.5 7"/>',
+  swap: '<path d="M4 9h15l-4-4M20 15H5l4 4"/>',
+  down: '<path d="m6 9 6 6 6-6"/>',
 };
+const svg = (name, size = 18) => `<svg class="ico" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PATHS[name]}</svg>`;
+const AREAS = [ // [words, icon, accent]
+  [/safeguard|safety|risk to|harm|exploit/, "shield", "indigo"], [/drug|alcohol|drink|substance/, "glass", "violet"],
+  [/money|rent|budget|debt|benefit|bill|£|grant|saving/, "coin", "teal"], [/mental|mood|anxiety|steadier|calm|wellbeing|sleep|therap/, "mind", "sky"],
+  [/health|gp|doctor|dentist|medic|physical/, "heart", "pink"], [/work|job|college|course|education|training|cv|volunteer/, "briefcase", "indigo"],
+  [/social|isolation|group|friend|football|active|community/, "staff", "teal"], [/hous|tenan|licence|flat|home|move|bidding/, "key", "sky"],
+];
+const match = (t) => AREAS.find(([re]) => re.test(String(t ?? "").toLowerCase()));
+export const areaOf = (risk, title = "") => { const a = match(risk) ?? match(title); return a ? { icon: a[1], accent: a[2] } : { icon: "half", accent: "teal" }; };
+const planSub = (p) => `${p.length} weeks${p.outcome ? ` · ${p.outcome.done + p.outcome.talk} of ${p.outcome.total} done` : ""}`;
 
 // Works out each stop's dates and state from the plan, notes and proofs.
 export function stopsFor(r, today = iso(Date.now())) {
@@ -55,7 +56,7 @@ export function stopsFor(r, today = iso(Date.now())) {
     const state = notes.length ? (proofs.length ? "done" : "talk") : from <= today && today <= to ? "current" : to < today ? "overdue" : "upcoming";
     const words = notes.flatMap((n) => n.text.match(/"[^"]+"|“[^”]+”/g) ?? []);
     const next = notes.at(-1)?.text.match(/Next step:?\s*(.*)$/i)?.[1] ?? "";
-    return { ...w, i, from, to, notes, proofs, state, words, next, icon: iconFor(`${w.title} ${w.risk}`) };
+    return { ...w, i, from, to, notes, proofs, state, words, next, area: areaOf(w.risk, w.title) };
   });
 }
 
@@ -89,379 +90,271 @@ export function scoreAt(history, name, date) {
   for (const h of history) { if (h.date > date) break; const k = h.risks.find((x) => x.name === name); if (k) v = k.score; }
   return v;
 }
-// The scrubber under the map: day offsets from move-in.
-export const dateAt = (moveIn, days) => iso(Date.parse(moveIn) + days * DAY);
-export const daysFrom = (moveIn, date) => Math.round((Date.parse(date) - Date.parse(moveIn)) / DAY);
 
-const LEVEL = (b) => (b <= 2 ? "--red" : b === 3 ? "--amber" : "--green");
-// A small battery: 5 cells, fewer lit as the risk score rises (see plan.js).
-const batteryHtml = (score) => { const b = battery(score); return `<span class="jb" role="img" aria-label="Battery ${b} of 5, risk ${score} of 10">${[1, 2, 3, 4, 5].map((i) => `<i${i <= b ? ` style="background:var(${LEVEL(b)})"` : ""}></i>`).join("")}</span>`; };
-const batterySvg = (score) => { const b = battery(score); return `<rect x="0" y="0" width="22" height="10" rx="2" style="fill:var(--map-disc);stroke:var(--map-pole)" stroke-width="1"/><rect x="22" y="3" width="2" height="4" style="fill:var(--map-pole)"/>${[0, 1, 2, 3, 4].map((i) => `<rect x="${2 + i * 4}" y="2" width="3" height="6" style="fill:var(${i < b ? LEVEL(b) : "--map-disc"})"/>`).join("")}<text x="28" y="9" class="t2">${score}</text>`; };
-const CLIP = `<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M21 11.5 12.6 20a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4L15.5 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
+// A need's goal is reached at 8 of 10 on the journey scale ("learning to do it"), that is risk 3 or lower.
+export const GOAL = 8;
+export const journeyOf = (score) => 11 - score;
+// A plan's weeks in blocks of 4 ("Month 1, 2, 3"), each past, now or ahead of today.
+export function monthsOf(stops, today) {
+  const out = [];
+  for (let i = 0; i < stops.length; i += 4) {
+    const weeks = stops.slice(i, i + 4), from = weeks[0].from, to = weeks.at(-1).to;
+    out.push({ m: i / 4 + 1, weeks, from, to, when: to < today ? "past" : from > today ? "ahead" : "now" });
+  }
+  return out;
+}
+// Folded: a month fully in the past, unless "Show all" is on or it was opened. The month now and the next one never fold.
+export const folded = (month, { showAll = false, opened = false } = {}) => month.when === "past" && !showAll && !opened;
 
 const STATE_WORDS = { done: "Done, proof on file", talk: "Done, talk only: add proof", current: "This week", overdue: "Catch up", upcoming: "Coming up" };
 const RESIDENT_WORDS = { done: "Done", talk: "Done", current: "This week", overdue: "Coming up", upcoming: "Coming up" };
+const CHIP = { done: ["Done", "ok"], talk: ["Done · add proof", "talk"], current: ["This week", "now"], overdue: ["Catch up", "catch"], upcoming: ["Coming up", "next"] };
 
-export function renderJourney(el, r, { resident = false, onMilestone, photo = "" } = {}) {
-  const today = r.archived?.date ?? iso(Date.now()), chapters = plans(r).filter((p) => !p.current); // a stay that ended stops on the move-out date
-  const stops = [...chapters.map(chapterStop), ...stopsFor(r, today)].map((s, i) => ({ ...s, i })), n = stops.length;
-  const first = r.name.split(" ")[0], initials = r.name.split(" ").map((p) => p[0]).join("");
-  const H = PAD * 2 + (n + 1) * GAP;
-  // Points bottom to top: 0 = moved in, 1..n = stops, n+1 = ready to move on.
-  const pts = Array.from({ length: n + 2 }, (_, i) => ({ x: W / 2 + 115 * Math.sin(i * 1.35), y: H - PAD - i * GAP }));
-  const curve = (list, dx = 0) => list.map((p, i) => (i ? `C${list[i - 1].x + dx} ${list[i - 1].y - GAP / 2} ${p.x + dx} ${p.y + GAP / 2} ${p.x + dx} ${p.y}` : `M${p.x + dx} ${p.y}`)).join(" ");
-  const reached = stops.filter((s) => s.state === "done" || s.state === "talk").length;
-  // The avatar stands on today's stop: before the plan it waits at "Moved in", after it at the last stop.
-  const nowIdx = stops.findIndex((s) => today <= s.to);
-  const here = !n ? 0 : nowIdx === -1 ? n : today < stops[0].from ? 0 : nowIdx + 1;
-  const filled = curve(pts.slice(0, Math.max(1, Math.max(...stops.filter((s) => s.state === "done" || s.state === "talk").map((s) => s.i + 1), 0)) + 1));
+// A rating ring: filled to "now", a hollow dot where it started, a tick once the goal is reached. Staff only.
+function ring(k, size = 56, label = true) {
+  const r = size / 2 - 5, C = 2 * Math.PI * r, a = ((k.start ?? k.now) / 10) * 2 * Math.PI - Math.PI / 2, won = k.now >= GOAL, big = size > 40, d = k.start == null ? 0 : k.now - k.start;
+  const words = `${k.name}: ${k.now} of 10${k.start != null ? `, was ${k.start}` : ""}${won ? ", goal reached" : ""}`;
+  return `<span class="rg ac-${areaOf(k.name).accent}${won ? " won" : ""}"${label ? "" : ` title="${esc(words)}"`}><svg width="${size}" height="${size}" viewBox="${-size / 2} ${-size / 2} ${size} ${size}" role="img" aria-label="${esc(words)}">
+    <circle r="${r}" class="rg-track" stroke-width="${big ? 6 : 4}"/><circle r="${r}" class="rg-fill" stroke-width="${big ? 6 : 4}" stroke-dasharray="${((C * k.now) / 10).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90)"/>
+    ${k.start != null && big ? `<circle cx="${(r * Math.cos(a)).toFixed(1)}" cy="${(r * Math.sin(a)).toFixed(1)}" r="3.5" class="rg-was"/>` : ""}
+    <text y="${big ? 5 : 3.5}" text-anchor="middle" class="rg-n" font-size="${big ? 15 : 10.5}">${k.now}</text>
+    ${won ? `<g transform="translate(${(r * 0.75).toFixed(1)} ${(-r * 0.75).toFixed(1)})"><circle r="${big ? 8 : 5.5}" class="rg-tick"/><path d="${big ? "M-3.5 0l2.3 2.3 4.5-4.5" : "M-2.3 0l1.5 1.5 3-3"}" class="rg-tick-l"/></g>` : ""}</svg>
+    ${label ? `<b>${esc(k.short ?? k.name)}</b><small>${k.start != null ? `was ${k.start} ${d > 0 ? `<em class="up">↑${d}</em>` : d < 0 ? `<em class="dn">↓${-d}</em>` : "→"}` : ""}</small>` : ""}</span>`;
+}
 
-  // Trails: one per risk on the risk assessment, linked to stops by the risk's first word.
-  const risks = resident ? [] : [...r.risks].sort((a, b) => b.score - a.score).slice(0, TRAIL_COLOURS.length);
+export function renderJourney(el, r, { resident = false, onMilestone } = {}) {
+  const today = r.archived?.date ?? iso(Date.now()), first = r.name.split(" ")[0]; // a stay that ended stops on the move-out date
+  const list = plans(r), cur = list.find((p) => p.current) ?? null;
+  // Every week of the stay, plan by plan. A plan closed early keeps only the weeks it reached.
+  const all = [];
+  for (const p of list) for (const s of stopsFor({ ...r, roadmap: p }, today)) if (p.current || s.from <= p.end) all.push({ ...s, plan: p, g: all.length });
+  const weeksOf = (p) => all.filter((s) => s.plan === p);
+  const hist = scoreHistory(r, today), sess = sessions(r), open$ = openItems(r);
+  const risks = resident ? [] : [...r.risks].sort((a, b) => b.score - a.score);
+  const shortName = (n) => n.split(" ")[0].replace(/^Drugs$/, "Drink & drugs");
+  const ringsAt = (date) => risks.map((k) => { const v = scoreAt(hist, k.name, date); return v == null ? null : { name: k.name, short: shortName(k.name), now: journeyOf(v) }; }).filter(Boolean);
+  const strip = (date) => (resident ? "" : `<span class="rstrip">${ringsAt(date).map((k) => ring(k, 28, false)).join("")}</span>`);
   const key = (name) => name.split(" ")[0].toLowerCase();
   const linked = (s, k) => `${s.risk} ${s.title}`.toLowerCase().includes(key(k.name));
-
-  // Landmarks placed by date between the stops either side.
-  const yFor = (date) => {
-    if (date <= (stops[0]?.from ?? today)) return { ...pts[0], at: 0 };
-    for (let i = 0; i < n; i++) {
-      const a = stops[i], b = stops[i + 1];
-      if (!b || date < b.from) {
-        const span = b ? Date.parse(b.from) - Date.parse(a.from) : 7 * DAY, t = Math.min(1, (Date.parse(date) - Date.parse(a.from)) / span);
-        const p = pts[i + 1], q = pts[i + 2];
-        return { x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t, at: i + 1 + t };
-      }
-    }
-    return { ...pts[n + 1], at: n + 1 };
-  };
+  const won = (from, to) => r.notes.filter((x) => x.date >= from && x.date <= to && (x.outcomeText || x.outcomeStatus === "Outcome achieved"));
+  const counts = (ws) => ({ proof: ws.filter((s) => s.state === "done").length, talk: ws.filter((s) => s.state === "talk").length, n: ws.length, catchUp: ws.filter((s) => s.state === "overdue").length });
+  const bar = (c) => `<span class="jbar" aria-hidden="true"><i style="width:${(c.proof / Math.max(1, c.n)) * 100}%"></i><u style="width:${(c.talk / Math.max(1, c.n)) * 100}%"></u></span>`;
+  const doneLine = (c) => `${c.proof + c.talk} of ${c.n} done${resident ? "" : ` · ${c.proof} with proof`}`;
   const reviews = (until) => Array.from({ length: 40 }, (_, k) => [`${(k + 1) * 3}-month review${k || !codeFor("review", r.formSet) ? "" : ` (${codeFor("review", r.formSet)})`}`, addMonths(r.moveIn, (k + 1) * 3)]).filter(([, d]) => d <= until);
-  const marks = [...reviews(stops.at(-1)?.to ?? today), ...(r.deadline ? [["BCC deadline", r.deadline]] : [])].map(([label, date]) => ({ label, date, ...yFor(date) })).filter((m) => m.at > 0 && m.at < n + 1);
+  const lastDay = [today, ...list.map((p) => p.end)].sort().at(-1);
+  const marks = [...reviews(addMonths(lastDay, 6)), ...(r.deadline ? [["BCC deadline", r.deadline]] : [])].sort((a, b) => a[1].localeCompare(b[1]));
+  const qs = quarters(r.moveIn, lastDay), years = Math.ceil(qs.length / 4);
+  const qNow = qs.find((q) => q.start <= today && today <= q.end) ?? qs.at(-1);
+  const st = { zoom: "month", plan: cur ?? list.at(-1), year: Math.ceil((qNow?.q ?? 1) / 4), showAll: false, opened: new Set(), list: false, earlier: false };
 
-  // Calm landscape: hills, a river, trees and houses away from the path.
-  let seed = [...r.id].reduce((a, c) => a + c.charCodeAt(0), 7);
-  const rand = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
-  const scenery = [];
-  for (let y = H - 40; y > 0; y -= 70) {
-    const near = pts.reduce((a, p) => (Math.abs(p.y - y) < Math.abs(a.y - y) ? p : a)), left = near.x > W / 2;
-    const x = left ? 18 + rand() * 70 : W - 88 + rand() * 70;
-    scenery.push(rand() < 0.7
-      ? `<g transform="translate(${x.toFixed(0)} ${y.toFixed(0)})"><rect x="-1.5" y="2" width="3" height="9" style="fill:var(--map-trunk)"/><circle r="9" style="fill:var(${rand() < 0.5 ? "--map-tree" : "--map-tree2"})"/></g>`
-      : `<g transform="translate(${x.toFixed(0)} ${y.toFixed(0)})"><rect x="-10" y="-4" width="20" height="14" rx="1.5" style="fill:var(--map-house)"/><path d="M-12-3 0-13 12-3Z" style="fill:var(--map-roof)"/><rect x="-2.5" y="3" width="5" height="7" style="fill:var(--map-door)"/></g>`);
-  }
-  const hills = Array.from({ length: Math.ceil(H / 380) }, (_, k) => `<path d="M0 ${H - k * 380} Q${W * 0.3} ${H - k * 380 - 90} ${W * 0.6} ${H - k * 380 - 30} T${W} ${H - k * 380 - 60} V${H - k * 380 + 40} H0Z" style="fill:var(${k % 2 ? "--map-hill2" : "--map-hill1"})"/>`).join("");
-  const riverY = H * 0.45;
-  const river = `<path d="M-10 ${riverY} C${W * 0.25} ${riverY - 60} ${W * 0.45} ${riverY + 70} ${W * 0.7} ${riverY + 10} S${W + 10} ${riverY - 40} ${W + 10} ${riverY - 40}" fill="none" style="stroke:var(--map-river)" stroke-width="16" stroke-linecap="round"/>`;
-
-  const label = (s) => (s.kind === "plan" ? `${s.title}, ${nice(s.from)} to ${nice(s.to)}: ${planSub(s.plan)}.` : `Week ${s.week}, ${nice(s.from)} to ${nice(s.to)}: ${s.title}. ${(resident ? RESIDENT_WORDS : STATE_WORDS)[s.state]}.`);
-  const node = (s) => {
-    const p = pts[s.i + 1], side = p.x > W / 2 ? -1 : 1, st = resident && s.state === "overdue" ? "upcoming" : resident && s.state === "talk" ? "done" : s.state;
-    const tag = resident ? "" : { done: "Proof on file", talk: "Add proof", overdue: "Catch up" }[st] ?? "";
-    return `<g class="stop ${st}" data-i="${s.i}" transform="translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})" tabindex="0" role="button" aria-label="${esc(label(s))}" style="--d:${0.6 + s.i * 0.12}s">
-      <title>${esc(label(s))}</title><g class="pop"><g class="lift">
-      ${st === "current" ? `<circle class="glow" r="30"/>` : ""}
-      <circle class="disc" r="21"/>
-      <g class="ico" style="color:${st === "done" ? "#fff" : st === "upcoming" ? "var(--map-ico-dim)" : "var(--brand)"}">${ICONS[s.icon]}</g>
-      ${st === "done" ? `<g transform="translate(15 -15)"><circle r="7.5" style="fill:var(--map-done);stroke:var(--map-disc)" stroke-width="2"/><path d="M-3 0l2 2 4-4" stroke="#fff" stroke-width="1.8" fill="none" stroke-linecap="round"/></g>` : ""}
-      ${risks.filter((k) => linked(s, k)).map((k, j) => `<circle cx="${-14 + j * 7}" cy="22" r="3.2" fill="${TRAIL_COLOURS[risks.indexOf(k)]}" style="stroke:var(--map-disc)" stroke-width="1"/>`).join("")}
-      <text class="t1" x="${side * 32}" y="-2" text-anchor="${side > 0 ? "start" : "end"}">${esc(s.title.length > 24 ? `${s.title.slice(0, 23)}…` : s.title)}</text>
-      <text class="t2" x="${side * 32}" y="14" text-anchor="${side > 0 ? "start" : "end"}">${s.kind === "plan" ? esc(planSub(s.plan)) : `Week ${s.week}${tag ? ` · ${tag}` : ""}`}</text></g></g></g>`;
+  // ---------- pieces ----------
+  const isHere = (s) => s.plan.current && s.from <= today && today <= s.to;
+  const chip = (s) => { const word = resident ? RESIDENT_WORDS[s.state] : s.plan.current || s.state !== "overdue" ? CHIP[s.state][0] : "No session"; const c = resident && s.state === "overdue" ? "next" : CHIP[s.state][1]; return `<span class="jchip j-${s.plan.current || s.state !== "overdue" ? c : "next"}">${esc(word)}</span>`; };
+  const label = (s) => `Week ${s.week}, ${nice(s.from)} to ${nice(s.to)}: ${s.title}. ${(resident ? RESIDENT_WORDS : STATE_WORDS)[s.state]}.${s.checkIns?.length && !resident ? ` Quick check-in: ${s.checkIns.join(" and ")}.` : ""}`;
+  const tile = (s, k) => {
+    const now = isHere(s), acts = now && !resident ? stopActions(r, s).filter((a) => a.label !== EDIT_LABEL) : []; // Edit stays in the card
+    return `<div class="jt ac-${s.area.accent}${now ? " now" : ""}${s.state === "upcoming" ? " ahead" : ""}" style="--d:${k}">
+      <button type="button" class="jt-main" data-g="${s.g}" aria-label="${esc(label(s))}">
+        ${now ? `<span class="jt-here">You are here</span>` : ""}
+        <span class="jt-top"><small>Week ${s.week} · ${esc(short(s.from))}</small><span class="jt-ico">${svg(s.area.icon, 18)}</span></span>
+        <b>${esc(s.title)}</b>${now && s.outcome ? `<span class="jt-out">${esc(s.outcome)}</span>` : ""}
+        <span class="jt-foot">${chip(s)}${!resident && s.state === "done" ? `<span class="jproof">${svg("clip", 14)} Proof</span>` : ""}${!resident && s.swap ? `<span class="jswap">${svg("swap", 14)} Changed</span>` : ""}</span>
+        ${s.checkIns?.length ? `<span class="jt-ci">Quick check-in: ${esc(s.checkIns.join(", "))}</span>` : ""}
+      </button>
+      ${acts.length ? `<div class="jt-acts">${acts.map((a) => `<a class="btn${a.primary ? "" : " ghost"} sm" href="${esc(a.href)}">${a.label.startsWith("Work on") ? `${svg("swap", 16)} Work on something else` : esc(a.label)}</a>`).join("")}</div>` : ""}
+    </div>`;
   };
-  const flag = (m, i) => {
-    const side = m.x > W / 2 ? -1 : 1, fx = m.x + side * 46;
-    return `<g class="flag" transform="translate(${fx.toFixed(1)} ${m.y.toFixed(1)})" style="--d:${1 + i * 0.15}s"><title>${esc(`${m.label}: ${nice(m.date)}`)}</title>
-      <path d="M0 8V-16" style="stroke:var(--map-pole)" stroke-width="1.6"/><path d="M0-16h${side * 14}l${-side * 4} 4 ${side * 4} 4H0Z" style="fill:var(--amber)"/>
-      <text x="${side * 6}" y="22" text-anchor="${side > 0 ? "start" : "end"}" class="t2">${esc(m.label)} · ${esc(nice(m.date))}</text></g>`;
+  const markTag = ([l, d]) => `<span class="jmark${l.startsWith("BCC") ? " dl" : ""}">${svg("flag", 14)} ${esc(l)} · ${esc(short(d))}</span>`;
+  const foldCard = (p, mo, attrs) => { const c = counts(mo.weeks); return `<button type="button" class="jfold" ${attrs} aria-label="Month ${mo.m} of plan ${p.n}, ${short(mo.from)} to ${short(mo.to)}: ${doneLine(c)}. Open">
+    <span class="jfold-h"><b>Month ${mo.m}</b><small>${esc(short(mo.from))} to ${esc(short(mo.to))}</small></span>
+    <span class="jfold-done">${c.proof + c.talk === c.n ? svg("check", 14) : ""} ${c.proof + c.talk} of ${c.n} done</span>
+    <span class="jfold-bar">${bar(c)}${resident ? "" : `<small>${c.proof} with proof</small>`}</span>${strip(mo.to < today ? mo.to : today)}
+    <span class="jfold-open">Open ${svg("down", 14)}</span></button>`; };
+
+  const goals = () => {
+    if (!cur && !list.length) return "";
+    const start = (name) => { const b = (r.baseline ?? hist[0]?.risks ?? []).find((x) => x.name === name); return b ? journeyOf(b.score) : null; };
+    const ks = r.risks.map((k) => ({ name: k.name, short: shortName(k.name), now: journeyOf(k.score), start: start(k.name) })).sort((a, b) => a.now - b.now);
+    const going = ks.filter((k) => k.now < GOAL), reached = ks.filter((k) => k.now >= GOAL);
+    const next = marks.filter(([, d]) => d >= today).slice(0, 3);
+    if (resident) return reached.length ? `<div class="jgoals"><div class="jg-won"><h3>${svg("check", 16)} Things you've reached</h3><ul class="plain">${reached.map((k) => `<li>${esc(k.name)}</li>`).join("")}</ul></div></div>` : "";
+    return `<div class="jgoals"><div class="jg-open"><h3>How ${esc(first)} is doing · was → now</h3><div class="jg-rings">${going.map((k) => ring(k)).join("") || `<span class="muted">Every need has reached its goal.</span>`}</div></div>
+      ${reached.length ? `<div class="jg-won"><h3>${svg("check", 16)} Achieved</h3><div class="jg-rings">${reached.map((k) => ring(k)).join("")}</div><small class="muted">Goal of ${GOAL} out of 10 reached. Still on the plan if needed.</small></div>` : ""}
+      ${next.length ? `<div class="jg-next"><h3>Coming up</h3>${next.map(markTag).join("")}</div>` : ""}</div>`;
   };
-  const end = (p, text, sub) => `<g transform="translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})"><circle r="14" style="fill:var(--map-disc);stroke:var(--brand)" stroke-width="2"/><path d="M-4 3V-7M-4-7h9l-2 3 2 3h-9" style="stroke:var(--brand);fill:var(--brand)" stroke-width="1.6"/>
-    <text class="t1" x="${p.x > W / 2 ? -22 : 22}" y="-1" text-anchor="${p.x > W / 2 ? "end" : "start"}">${esc(text)}</text><text class="t2" x="${p.x > W / 2 ? -22 : 22}" y="14" text-anchor="${p.x > W / 2 ? "end" : "start"}">${esc(sub)}</text></g>`;
 
-  // Timeline scrubber: move-in to today (or the plan's end), with the review and deadline flags.
-  const endDate = [today, stops.at(-1)?.to ?? today].sort().at(-1), span = Math.max(1, daysFrom(r.moveIn, endDate)), nowAt = Math.min(span, Math.max(0, daysFrom(r.moveIn, today)));
-  const scrubFlags = [...reviews(endDate), ...(r.deadline ? [["BCC deadline", r.deadline]] : [])].filter(([, d]) => d >= r.moveIn && d <= endDate);
-  const scrubber = () => `<div class="scrub"><div class="scrub-track" aria-hidden="true"><span class="scrub-now" style="left:${(nowAt / span) * 100}%"></span>${scrubFlags.map(([l, d]) => `<span class="scrub-flag${l.startsWith("BCC") ? " bcc" : ""}" style="left:${(daysFrom(r.moveIn, d) / span) * 100}%" title="${esc(`${l}: ${nice(d)}`)}"></span>`).join("")}</div>
-      <input type="range" class="scrub-in" min="0" max="${span}" value="${nowAt}" aria-label="Move along the stay" aria-valuetext="${esc(longDate(today))}">
-      <div class="scrub-ends"><span>Moved in</span><b class="scrub-date" aria-hidden="true">Today</b><span>${endDate > today ? esc(nice(endDate)) : "Today"}</span></div></div>`;
+  const complete = (p) => {
+    const ws = weeksOf(p), c = counts(ws), got = won(p.start, p.end).slice(-3);
+    return `<div class="jdone" role="status"><h2><span class="jdone-ic">${svg("check", 18)}</span>Plan ${p.n} complete</h2>
+      <div>${esc(short(p.start))} to ${esc(short(p.end))} · ${doneLine(c)}</div>
+      ${got.length ? `<div><b>What ${esc(first)} reached</b><ul>${got.map((x) => `<li>${esc(x.outcomeText || x.title || x.text.slice(0, 80))}</li>`).join("")}</ul></div>` : ""}
+      ${strip(today)}${resident || r.archived ? "" : `<div class="jdone-acts"><a class="btn" href="#/roadmap/${esc(r.id)}?new=1">Build the next plan</a></div>`}</div>`;
+  };
 
-  el.innerHTML = `<div class="journey${resident ? " resident" : ""}">
-    <div class="journey-bar">
-      ${risks.length ? `<div class="chips trail-chips" role="group" aria-label="Trails: pick one need to follow it"><button class="chip chip-all" data-all aria-pressed="true">Show all</button>${risks.map((k, j) => `<button class="chip" aria-pressed="false" data-k="${j}"><i style="background:${TRAIL_COLOURS[j]}"></i>${esc(k.name)}</button>`).join("")}</div>` : ""}
-      <div class="row journey-tools"><button class="btn ghost sm" data-act="now">Jump to now</button>
-        <button class="btn ghost sm" data-act="out" aria-label="Zoom out">−</button><button class="btn ghost sm" data-act="in" aria-label="Zoom in">+</button>
-        <button class="btn ghost sm" data-act="stay" aria-pressed="false">Whole stay</button>
-        <button class="btn ghost sm" data-act="list" aria-pressed="false">List view</button></div></div>
+  // A thin line through every week of the plan: it draws in, done weeks fill, this week pulses.
+  const rail = (ws) => {
+    const n = ws.length, x = (i) => 12 + (i * 976) / Math.max(1, n - 1), doneTo = ws.reduce((a, s, i) => (s.state === "done" || s.state === "talk" || isHere(s) ? i : a), -1);
+    return `<svg class="jrail" viewBox="0 0 1000 24" preserveAspectRatio="none" aria-hidden="true"><path class="jrail-line" d="M12 12H988" pathLength="1"/>${doneTo > 0 ? `<path class="jrail-done" d="M12 12H${x(doneTo).toFixed(1)}" pathLength="1"/>` : ""}</svg>
+      <div class="jrail-dots" aria-hidden="true">${ws.map((s, i) => `<i class="jd-${s.state}${isHere(s) ? " pulse" : ""}" style="left:${(x(i) / 10).toFixed(2)}%;--d:${i}"></i>`).join("")}</div>`;
+  };
+
+  // ---------- Month: the weeks of one plan, past months folded ----------
+  const monthView = () => {
+    const p = st.plan;
+    if (!p) return "";
+    const ws = weeksOf(p), months = monthsOf(ws, today), earlier = list.filter((x) => !x.current && x !== p);
+    const top = !p.current
+      ? `<div class="jearly"><span class="grow"><b>Plan ${p.n}</b> <span class="muted">· ${esc(short(p.start))} to ${esc(short(p.end))} · ${esc(planSub(p))}</span></span>${cur ? `<button type="button" class="btn ghost sm" data-act="now">Back to now</button>` : ""}</div>`
+      : earlier.length ? `<div class="jearly">${svg("check", 18)}<span class="grow"><b>Earlier plan${earlier.length > 1 ? `s 1 to ${earlier.length}` : " 1"}</b><span class="muted"> · ${esc(monYr(earlier[0].start))} to ${esc(monYr(earlier.at(-1).end))} · ${doneLine(counts(earlier.flatMap(weeksOf)))}</span></span>
+          <button type="button" class="btn ghost sm" data-act="earlier" aria-expanded="${st.earlier}">${st.earlier ? "Hide" : "Open"}</button>
+          ${st.earlier ? `<div class="jearly-list">${earlier.map((x) => `<button type="button" class="btn ghost sm" data-plan="${x.n}">Plan ${x.n} · ${esc(monYr(x.start))}</button>`).join("")}</div>` : ""}</div>` : "";
+    const done = p.current && today > p.end;
+    const col = (mo) => {
+      const k = `${p.n}-${mo.m}`, inMonth = marks.filter(([, d]) => d >= mo.from && d <= mo.to);
+      if (folded(mo, { showAll: st.showAll, opened: st.opened.has(k) })) return `<div class="jcol folded">${foldCard(p, mo, `data-open="${k}"`)}</div>`;
+      const c = counts(mo.weeks);
+      return `<section class="jcol" aria-label="Month ${mo.m}"><div class="jcol-h"><b>Month ${mo.m}</b><small>${esc(short(mo.from))} to ${esc(short(mo.to))}${mo.when === "now" && p.current ? " · now" : ""}</small>
+        ${bar(c)}<span class="jcnt"><span>${doneLine(c)}</span>${!resident && c.catchUp && p.current ? `<span>${c.catchUp} to catch up</span>` : ""}</span>
+        ${mo.when === "past" && st.opened.has(k) ? `<button type="button" class="linkish" data-close="${k}">Fold up</button>` : ""}</div>
+        ${inMonth.map(markTag).join("")}<div class="jtiles">${mo.weeks.map((s, i) => tile(s, i)).join("")}</div></section>`;
+    };
+    const cols = months.map((mo) => (folded(mo, { showAll: st.showAll, opened: st.opened.has(`${p.n}-${mo.m}`) }) ? "150px" : "minmax(0,1fr)")).join(" ");
+    return `${done ? complete(p) : ""}${top}${rail(ws)}<div class="jboard" style="--cols:${cols}">${months.map(col).join("")}</div>`;
+  };
+
+  // ---------- Quarter and Year: from move-in, in 3-month quarters, 4 to a year ----------
+  const blocks = (q) => list.flatMap((p) => monthsOf(weeksOf(p), today).filter((mo) => mo.from >= q.start && mo.from <= q.end).map((mo) => ({ p, mo })));
+  const yearTabs = () => (years < 2 ? "" : `<div class="jyears" role="group" aria-label="Year">${Array.from({ length: years }, (_, i) => i + 1).map((y) => { const q0 = qs[(y - 1) * 4]; return `<button type="button" data-year="${y}" aria-pressed="${st.year === y}">Year ${y}<small>${esc(monYr(q0.start))}${y === Math.ceil(qNow.q / 4) ? " · now" : ""}</small></button>`; }).join("")}</div>`);
+  const yearQs = () => { const out = qs.filter((q) => Math.ceil(q.q / 4) === st.year); while (out.length < 4) { const l = out.at(-1); out.push({ q: l.q + 1, start: addMonths(r.moveIn, 3 * l.q), end: iso(Date.parse(addMonths(r.moveIn, 3 * l.q + 3)) - DAY), later: true }); } return out; };
+  const qHead = (q) => `<b>Q${q.q}</b><small>${esc(monYr(q.start))} to ${esc(monYr(q.end))}</small>`;
+  const quarterView = () => `${yearTabs()}<div class="jboard quarters">${yearQs().map((q) => {
+    const bs = q.later ? [] : blocks(q), ws = bs.flatMap((b) => b.mo.weeks), c = counts(ws), isNow = q === qNow;
+    return `<section class="jcol${isNow ? " now" : ""}" aria-label="Quarter ${q.q}"><div class="jcol-h">${isNow ? `<span class="jt-here">You are here</span>` : ""}${qHead(q)}${ws.length ? `${bar(c)}<span class="jcnt"><span>${doneLine(c)}</span></span>` : ""}</div>
+      ${bs.length ? bs.map(({ p, mo }, i) => `${i && bs[i - 1].p === p ? "" : `<span class="jcol-plan">Plan ${p.n}</span>`}${foldCard(p, mo, `data-plan="${p.n}" data-month="${mo.m}"`)}`).join("") : `<div class="jlater">${q.start > today ? "Not planned yet" : "No weekly plan then"}</div>`}</section>`;
+  }).join("")}</div>`;
+  const yearView = () => `${yearTabs()}<div class="jqgrid">${yearQs().map((q) => {
+    const bs = q.later ? [] : blocks(q), ws = bs.flatMap((b) => b.mo.weeks), c = counts(ws), isNow = q === qNow, names = [...new Set(bs.map((b) => b.p.n))];
+    if (!ws.length) return `<div class="jq later"><span class="jq-h">${qHead(q)}</span><span>${q.start > today ? "Not planned yet" : "No weekly plan then"}</span></div>`;
+    const got = won(q.start, q.end).length, hi = ws.filter((s) => s.state === "done").slice(-2).map((s) => s.title.replace(/\s*\(\d+\)$/, ""));
+    return `<button type="button" class="jq${isNow ? " now" : ""}" data-q="${q.q}" aria-label="Quarter ${q.q}, ${monYr(q.start)} to ${monYr(q.end)}: ${doneLine(c)}, ${got} outcomes reached. Open">
+      ${isNow ? `<span class="jt-here">You are here</span>` : ""}<span class="jq-h">${qHead(q)}</span><span class="muted">Plan ${names.join(" and ")}</span>
+      ${bar(c)}<span class="jcnt"><span>${doneLine(c)}</span></span>${strip(q.end < today ? q.end : today)}
+      <span class="jq-won">${svg("check", 14)} ${got} outcome${got === 1 ? "" : "s"} reached</span>${hi.length ? `<span class="jq-hl">${esc(hi.join(" · "))}</span>` : ""}</button>`;
+  }).join("")}</div>`;
+
+  const listView = () => `<ol class="stop-list">${list.map((p) => `<li class="stop-list-plan"><b>Plan ${p.n}</b> <span class="muted">${esc(short(p.start))} to ${esc(short(p.end))}</span><ol class="stop-list">${weeksOf(p).map((s) => `<li><button type="button" class="stop-row ${s.state}" data-g="${s.g}"><b>Week ${s.week}: ${esc(s.title)}</b><span>${esc(nice(s.from))} to ${esc(nice(s.to))} · ${esc((resident ? RESIDENT_WORDS : STATE_WORDS)[s.state])}${s.checkIns?.length && !resident ? ` · quick check-in: ${esc(s.checkIns.join(", "))}` : ""}</span></button></li>`).join("")}</ol></li>`).join("")}</ol>`;
+
+  el.innerHTML = `<div class="jr${resident ? " resident" : ""}">
+    <div class="jr-tools"><button type="button" class="btn sm" data-act="now">Jump to now</button>
+      ${resident || list.length < 2 && years < 2 ? "" : `<div class="seg jzoom" role="group" aria-label="Zoom">${["year", "quarter", "month"].map((z) => `<button type="button" data-zoom="${z}" aria-pressed="${z === "month"}">${z[0].toUpperCase() + z.slice(1)}</button>`).join("")}</div>`}
+      <button type="button" class="btn ghost sm" data-act="all" aria-pressed="false">Show all</button>
+      <button type="button" class="btn ghost sm" data-act="list" aria-pressed="false">List view</button></div>
     <div class="milestone" role="status" hidden></div>
-    <div class="map-scroll" tabindex="-1">
-      <svg class="map" viewBox="0 0 ${W} ${H}" width="100%" role="group" aria-label="${esc(first)}'s journey map: ${chapters.length ? `${chapters.length} earlier plan${chapters.length > 1 ? "s" : ""}, then ` : ""}${n - chapters.length} weekly stops">
-        <defs><linearGradient id="half" x1="0" y1="1" x2="0" y2="0"><stop offset=".5" style="stop-color:var(--map-half)"/><stop offset=".5" style="stop-color:var(--map-disc)"/></linearGradient></defs><rect width="${W}" height="${H}" style="fill:var(--map-bg)"/>${hills}${river}${scenery.join("")}
-        ${risks.map((k, j) => `<path class="trail" data-k="${j}" d="${curve(pts, 15 + j * 5)}" stroke="${TRAIL_COLOURS[j]}"/>`).join("")}
-        <path class="road" d="${curve(pts)}" pathLength="1"/><path class="road-line" d="${curve(pts)}" pathLength="1"/>
-        <path class="road-done" d="${filled}" pathLength="1"/>
-        ${marks.map(flag).join("")}
-        ${end(pts[0], "Moved in", nice(r.moveIn))}${end(pts[n + 1], "Ready to move on", "Your next home")}
-        ${stops.map(node).join("")}<g class="bat-layer"></g>
-        <g class="avatar-pin" transform="translate(${pts[here].x.toFixed(1)} ${(pts[here].y - 40).toFixed(1)})"><g class="bob"><path d="M0 16 -6 6H6Z" style="fill:var(--brand)"/><circle r="14" style="fill:var(--brand);stroke:var(--map-disc)" stroke-width="2.5"/>${photo ? `<clipPath id="pin-clip"><circle r="12.5"/></clipPath><image href="${esc(photo)}" x="-12.5" y="-12.5" width="25" height="25" clip-path="url(#pin-clip)" preserveAspectRatio="xMidYMid slice"><title>${esc(r.name)}</title></image>` : `<text y="4.5" text-anchor="middle" fill="#fff" font-size="11.5" font-weight="700">${esc(initials)}</text>`}</g></g>
-      </svg></div>
-    <div class="map-peek" aria-hidden="true" hidden></div>
-    ${scrubber()}
-    <div class="stay-scroll map-scroll" hidden></div>
-    <ol class="stop-list" hidden>${stops.map((s) => `<li><button class="stop-row ${s.state}" data-i="${s.i}"><b>${s.kind === "plan" ? esc(s.title) : `Week ${s.week}: ${esc(s.title)}`}</b><span>${esc(nice(s.from))} to ${esc(nice(s.to))} · ${esc(s.kind === "plan" ? planSub(s.plan) : (resident ? RESIDENT_WORDS : STATE_WORDS)[s.state])}</span></button></li>`).join("")}</ul>
-    ${risks.length ? `<div class="muted">Trails: each coloured line is one need from the risk assessment. Pick one to follow it and see its battery at each stop. Dots on a stop show which needs it works on.</div>` : ""}
-    <div class="muted map-help"><span class="touch-only">Swipe to move around, pinch or double-tap to zoom, tap a stop to open it.</span><span class="mouse-only">Drag to move around, double-click to zoom. Arrow keys move between stops; Enter opens one.</span></div>
+    ${goals()}<div class="jr-body"></div>
   </div>
   <div class="sheet" role="dialog" aria-modal="false" aria-labelledby="sheet-h" hidden></div>`;
-
-  const root = el.querySelector(".journey"), svg = el.querySelector(".map"), scroller = el.querySelector(".map-scroll"), sheet = el.querySelector(".sheet");
-  let zoom = 1, lastFocus = null;
-  // Zoom out as far as the whole journey fitting in the box; zoom in to 2.5x. Keeps the same spot in the middle.
-  const fitZoom = () => Math.min(1, (scroller.clientHeight - 12) / ((scroller.clientWidth * H) / W));
-  // Zooms keeping the point under (cx, cy) in place; the middle of the view when no point is given.
-  const setZoom = (z, cx, cy) => {
-    const box = scroller.getBoundingClientRect(), px = cx ?? box.left + box.width / 2, py = cy ?? box.top + box.height / 2, before = svg.getBoundingClientRect();
-    const fx = (px - before.left) / before.width, fy = (py - before.top) / before.height, min = fitZoom();
-    zoom = Math.min(2.5, Math.max(min, z));
-    svg.style.width = `${zoom * 100}%`;
-    svg.style.margin = zoom < 1 ? "0 auto" : "";
-    const after = svg.getBoundingClientRect();
-    scroller.scrollLeft += after.left + fx * after.width - px;
-    scroller.scrollTop += after.top + fy * after.height - py;
-    el.querySelector('[data-act="out"]').disabled = zoom <= min + 0.001;
-    el.querySelector('[data-act="in"]').disabled = zoom >= 2.5;
+  const root = el.querySelector(".jr"), body = el.querySelector(".jr-body"), sheet = el.querySelector(".sheet");
+  const draw = () => {
+    body.innerHTML = st.list ? listView() : st.zoom === "year" ? yearView() : st.zoom === "quarter" ? quarterView() : monthView();
+    el.querySelectorAll("[data-zoom]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.zoom === st.zoom));
+    el.querySelector('[data-act="all"]').hidden = st.zoom !== "month" || st.list || !st.plan || !monthsOf(weeksOf(st.plan), today).some((m) => m.when === "past");
   };
-  const zoomAt = (x, y) => setZoom(zoom >= 2.4 ? 1 : zoom * 1.6, x, y);
-  scroller.addEventListener("wheel", (e) => { if (e.ctrlKey || e.metaKey) { e.preventDefault(); setZoom(zoom * (e.deltaY > 0 ? 0.9 : 1.1), e.clientX, e.clientY); } }, { passive: false });
-  const scrollTo = (i, smooth = true) => { const y = (pts[i].y / H) * svg.getBoundingClientRect().height; scroller.scrollTo({ top: y - scroller.clientHeight / 2, behavior: smooth && !calm() ? "smooth" : "auto" }); };
 
-  // Card that slides up when a stop is tapped.
-  const show = (html) => { sheet.innerHTML = html; sheet.hidden = false; requestAnimationFrame(() => sheet.classList.add("open")); sheet.querySelector("#sheet-h").focus(); };
-  const openPlan = (p) => {
-    if (sheet.hidden) lastFocus = document.activeElement;
-    const inPlan = (d) => d >= p.start && d <= p.end, o = p.outcome;
-    const won = r.notes.filter((x) => inPlan(x.date) && (x.outcomeText || x.outcomeStatus === "Outcome achieved")).map((x) => `${nice(x.date)}: ${x.outcomeText || x.title || x.text.slice(0, 80)}`);
-    const proofs = r.proofs.filter((x) => inPlan(x.uploadedAt?.slice(0, 10) ?? x.date)).map((x) => x.name);
-    show(`<div class="sheet-in"><div class="row between"><div><div class="label">${esc(longDate(p.start))} to ${esc(longDate(p.end))}</div><h2 id="sheet-h" tabindex="-1">Plan ${p.n} ${resident ? "done" : "completed"}</h2></div><button class="btn ghost sm" data-act="close" aria-label="Close">✕</button></div>
-      ${!resident && o ? `<div>${p.length}-week plan: ${o.done} week${o.done === 1 ? "" : "s"} done with proof, ${o.talk} talk only, ${o.missed} missed${o.notReached ? `, ${o.notReached} not reached before the next plan` : ""}.</div>` : ""}
-      <div class="label">${resident ? "What you achieved" : "Outcomes achieved"}</div>${won.length ? won.map((x) => `<div>• ${esc(x)}</div>`).join("") : `<div class="muted">None recorded in this plan.</div>`}
-      ${resident ? "" : `<div class="label">Proof</div>${proofs.length ? proofs.map((x) => `<div>• ${esc(x)}</div>`).join("") : `<div class="muted">No proof on file for these dates.</div>`}`}
-      <div class="label">The weeks</div><ol class="plan-weeks">${p.weeks.map((w) => `<li>${esc(w.title)}</li>`).join("")}</ul></div>`);
-  };
-  const hist = scoreHistory(r, today), sess = sessions(r), open$ = openItems(r);
-  const inStop = (st, d) => d >= st.from && d <= st.to;
-  const proofsAt = (st) => r.proofs.filter((p) => inStop(st, (p.uploadedAt ?? p.date ?? "").slice(0, 10)));
+  // ---------- the card that slides up when a week is tapped ----------
+  let lastFocus = null, openIdx = -1;
+  const nav = (s) => `<div class="sheet-nav"><button class="btn ghost sm" data-act="prev"${s.g ? "" : " disabled"} aria-label="Previous week">‹ Previous</button><span class="muted">Week ${s.week} of ${s.plan.length} · plan ${s.plan.n}</span><button class="btn ghost sm" data-act="next"${s.g < all.length - 1 ? "" : " disabled"} aria-label="Next week">Next ›</button></div>`;
+  const nextStatus = (text) => { const o = open$.find((x) => x.text === text); return !o ? "Picked up at a later session" : o.due ? (o.due < today ? `Overdue: was due ${nice(o.due)}` : `Open, due ${nice(o.due)}`) : "Open"; };
   const thumb = (p) => {
     const url = p.file ? `/api/proof-file?id=${encodeURIComponent(r.id)}&file=${encodeURIComponent(p.file)}` : `#/residents/${r.id}/files`;
     return `<a class="thumb" href="${esc(url)}"${p.file ? ' target="_blank" rel="noopener"' : ""} title="${esc(p.name)}">${p.file && p.type?.startsWith("image/") ? `<img src="${esc(url)}" alt="" loading="lazy">` : `<span class="thumb-doc">${p.type === "application/pdf" || /\.pdf$/i.test(p.name) ? "PDF" : "File"}</span>`}<span class="thumb-name">${esc(p.name)}</span></a>`;
   };
-  const nextStatus = (text) => { const o = open$.find((x) => x.text === text); return !o ? "Picked up at a later session" : o.due ? (o.due < today ? `Overdue: was due ${nice(o.due)}` : `Open, due ${nice(o.due)}`) : "Open"; };
-  const nav = (i) => `<div class="sheet-nav"><button class="btn ghost sm" data-act="prev"${i ? "" : " disabled"} aria-label="Previous stop">‹ Previous</button><span class="muted">${i + 1} of ${n}</span><button class="btn ghost sm" data-act="next"${i < n - 1 ? "" : " disabled"} aria-label="Next stop">Next ›</button></div>`;
-  let openIdx = -1;
-  const open = (i) => {
-    const s = stops[i];
-    if (sheet.hidden) lastFocus = document.activeElement; // moving between stops in the card keeps where focus goes back to
-    openIdx = i;
-    if (s.kind === "plan") { openPlan(s.plan); sheet.querySelector(".sheet-in").insertAdjacentHTML("beforeend", nav(i)); return; }
-    const here$ = sess.filter((x) => inStop(s, x.date)), proofs = proofsAt(s), reachedStop = s.state !== "upcoming";
-    const linkedRisks = risks.length ? risks.filter((k) => linked(s, k)) : [];
-    const bat = linkedRisks.map((k) => { const a = scoreAt(hist, k.name, iso(Date.parse(s.from) - DAY)) ?? scoreAt(hist, k.name, s.from), b = scoreAt(hist, k.name, s.to < today ? s.to : today); return a == null || b == null ? "" : `<div class="bat-row"><span>${esc(k.name)}</span>${batteryHtml(a)}<span aria-hidden="true">→</span>${batteryHtml(b)}<span class="muted">${a === b ? "same" : b < a ? `risk down ${a - b}` : `risk up ${b - a}`}</span></div>`; }).join("");
-    sheet.innerHTML = `<div class="sheet-in"><div class="row between"><div><div class="label">Week ${s.week} · ${esc(nice(s.from))} to ${esc(nice(s.to))}</div><h2 id="sheet-h" tabindex="-1">${esc(s.title)}</h2></div><button class="btn ghost sm" data-act="close" aria-label="Close">✕</button></div>
+  const open = (g) => {
+    const s = all[g];
+    if (sheet.hidden) lastFocus = document.activeElement; // moving between weeks in the card keeps where focus goes back to
+    openIdx = g;
+    const inStop = (d) => d >= s.from && d <= s.to, here$ = sess.filter((x) => inStop(x.date)), proofs = r.proofs.filter((p) => inStop((p.uploadedAt ?? p.date ?? "").slice(0, 10)));
+    const rings = s.state === "upcoming" ? "" : risks.filter((k) => linked(s, k)).map((k) => { const a = scoreAt(hist, k.name, iso(Date.parse(s.from) - DAY)) ?? scoreAt(hist, k.name, s.from), b = scoreAt(hist, k.name, s.to < today ? s.to : today); return a == null || b == null ? "" : ring({ name: k.name, short: shortName(k.name), start: journeyOf(a), now: journeyOf(b) }, 48); }).join("");
+    const acts = s.plan.current ? stopActions(r, s) : s.notes.length ? stopActions(r, s).slice(0, 1) : [];
+    sheet.innerHTML = `<div class="sheet-in"><div class="row between"><div><div class="label">Week ${s.week} · ${esc(nice(s.from))} to ${esc(nice(s.to))}${s.plan.current ? "" : ` · plan ${s.plan.n}`}</div><h2 id="sheet-h" tabindex="-1">${esc(s.title)}</h2></div><button class="btn ghost sm" data-act="close" aria-label="Close">✕</button></div>
       <div><b>${resident ? "What we are working towards" : "Planned outcome"}:</b> ${esc(s.outcome)}</div>
-      ${s.swap && !resident ? `<div class="muted">Changed from ${esc(s.swap.from)} by ${esc(s.swap.by)}${s.swap.via === "assistant" ? " (suggested by the assistant)" : ""} on ${esc(nice(s.swap.date))}: ${esc(s.swap.reason)}</div>${(() => { const v = r.roadmap.versions?.[s.swap.version - 2]; return v ? `<details><summary>Plan version ${v.version}, before this change</summary><ul class="plain">${v.weeks.map((w) => `<li>Week ${w.week}: ${esc(w.title)}</li>`).join("")}</ul></details>` : ""; })()}` : ""}
-      <div class="pill ${s.state === "done" ? "GREEN" : s.state === "overdue" && !resident ? "AMBER" : "soft"}">${esc((resident ? RESIDENT_WORDS : STATE_WORDS)[s.state])}</div>
+      ${s.checkIns?.length ? `<div><b>Quick check-in:</b> ${esc(s.checkIns.join(", "))}</div>` : ""}
+      ${s.swap && !resident ? `<div class="muted">Changed from ${esc(s.swap.from)} by ${esc(s.swap.by)}${s.swap.via === "assistant" ? " (suggested by the assistant)" : ""} on ${esc(nice(s.swap.date))}: ${esc(s.swap.reason)}</div>${(() => { const v = r.roadmap?.versions?.[s.swap.version - 2]; return v && s.plan.current ? `<details><summary>Plan version ${v.version}, before this change</summary><ul class="plain">${v.weeks.map((w) => `<li>Week ${w.week}: ${esc(w.title)}</li>`).join("")}</ul></details>` : ""; })()}` : ""}
+      <div class="pill ${s.state === "done" ? "GREEN" : s.state === "overdue" && !resident && s.plan.current ? "AMBER" : "soft"}">${esc(resident ? RESIDENT_WORDS[s.state] : s.plan.current || s.state !== "overdue" ? STATE_WORDS[s.state] : "No session that week")}</div>
       ${resident ? `${s.words.length ? `<div class="label">Your words</div>${s.words.map((w) => `<blockquote>${esc(w)}</blockquote>`).join("")}` : ""}` : `
       ${here$.length ? `<div class="label">Sessions</div>${here$.map((x) => `<a class="sess-line" href="#/visit/${r.id}/${x.id}"><b>${esc(nice(x.date))}</b> · ${esc(x.worker)} · ${esc(x.type)}<span class="muted clamp">${esc(x.text)}</span></a>`).join("")}` : ""}
       ${s.words.length ? `<div class="label">${esc(first)}'s own words</div>${s.words.map((w) => `<blockquote>${esc(w)}</blockquote>`).join("")}` : ""}
       <div class="label">Proof</div>${proofs.length ? `<div class="thumbs">${proofs.map(thumb).join("")}</div>` : s.proofs.length ? `<div>${s.proofs.map(esc).join("<br>")}</div>` : `<span class="warn-text">No proof yet. Proof to save: ${esc(s.proof)}</span>`}
       ${s.next ? `<div class="label">Next step</div><div>${esc(s.next)} <span class="pill soft">${esc(nextStatus(s.next))}</span></div>` : ""}
-      ${bat && reachedStop ? `<div class="label">Battery: start of the week → end</div>${bat}` : ""}
-      <div class="actions">${stopActions(r, s).map((a) => `<a class="btn${a.primary ? "" : " ghost"}${a.label === EDIT_LABEL ? " wide" : ""}" href="${esc(a.href)}">${esc(a.label)}</a>`).join("")}</div>`}
-      ${nav(i)}</div>`;
+      ${rings ? `<div class="label">Ratings: start of the week → end</div><div class="jg-rings">${rings}</div>` : ""}
+      ${acts.length ? `<div class="actions">${acts.map((a) => `<a class="btn${a.primary ? "" : " ghost"}${a.label === EDIT_LABEL ? " wide" : ""}" href="${esc(a.href)}">${esc(a.label)}</a>`).join("")}</div>` : ""}`}
+      ${nav(s)}</div>`;
     sheet.hidden = false;
     requestAnimationFrame(() => sheet.classList.add("open"));
     sheet.querySelector("#sheet-h").focus();
   };
   const close = () => { sheet.classList.remove("open"); setTimeout(() => (sheet.hidden = true), calm() ? 0 : 250); lastFocus?.focus(); };
 
-  // Whole stay: one stop per plan, each section as long as it really lasted, with review and deadline flags.
-  const stayBox = el.querySelector(".stay-scroll"), list = plans(r);
-  const setView = (whole) => {
-    el.querySelector('[data-act="stay"]').setAttribute("aria-pressed", whole);
-    if (whole && !stayBox.innerHTML) stayBox.innerHTML = stayMap(r, list, today, resident);
+  // Jump to now: this plan's month view, this week in the middle and focused.
+  const toNow = () => {
+    Object.assign(st, { zoom: "month", plan: cur ?? list.at(-1), list: false, year: Math.ceil((qNow?.q ?? 1) / 4) });
     el.querySelector('[data-act="list"]').setAttribute("aria-pressed", false);
-    el.querySelector(".stop-list").hidden = true;
-    scroller.hidden = whole; stayBox.hidden = !whole; el.querySelector(".scrub").hidden = whole;
-    el.querySelectorAll('[data-act="in"],[data-act="out"],.trail-chips .chip').forEach((b) => (b.disabled = whole));
-    const box = whole ? stayBox : scroller;
-    if (!calm()) box.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: "ease-out" });
-    requestAnimationFrame(() => (whole ? (stayBox.scrollTop = 0) : scrollTo(here, false))); // the top of the whole stay is today
+    draw();
+    const t = body.querySelector(".jt.now .jt-main") ?? [...body.querySelectorAll(".jt-main")].at(-1);
+    t?.scrollIntoView({ block: "center", behavior: calm() ? "auto" : "smooth" });
+    t?.focus({ preventScroll: true });
   };
-  // Trails: pick one need to follow it (the others dim) and see its battery at each stop; "Show all" goes back.
-  let solo = null;
-  const setTrail = (j) => {
-    solo = j;
-    el.querySelectorAll(".trail-chips .chip").forEach((c) => c.setAttribute("aria-pressed", c.hasAttribute("data-all") ? j === null : +c.dataset.k === j));
-    el.querySelector(".chip-all")?.classList.toggle("call", j !== null);
-    el.querySelectorAll(".trail").forEach((t) => { t.classList.toggle("dim", j !== null && +t.dataset.k !== j); t.classList.toggle("hi", +t.dataset.k === j); });
-    el.querySelectorAll(".stop").forEach((g) => g.classList.toggle("dim", j !== null && !linked(stops[+g.dataset.i], risks[j])));
-    const k = risks[j];
-    el.querySelector(".bat-layer").innerHTML = j === null ? "" : stops.filter((x) => x.kind !== "plan" && x.state !== "upcoming").map((x) => {
-      const v = scoreAt(hist, k.name, x.to < today ? x.to : today), p = pts[x.i + 1], side = p.x > W / 2 ? 1 : -1;
-      return v == null ? "" : `<g class="bat" transform="translate(${(side > 0 ? p.x + 46 : p.x - 64).toFixed(1)} ${(p.y - 5).toFixed(1)})"><title>${esc(`${k.name} at ${nice(x.to < today ? x.to : today)}: ${v}/10`)}</title>${batterySvg(v)}</g>`;
-    }).join("");
-  };
-
   el.addEventListener("click", (e) => {
-    if (dragged) { dragged = false; return; } // the end of a drag is not a tap
-    const pn = e.target.closest("[data-pn]"), stop = e.target.closest("[data-i]"), act = e.target.closest("[data-act]")?.dataset.act;
-    if (pn) { const p = list[+pn.dataset.pn]; return p.current ? setView(false) : openPlan(p); }
-    if (stop) { hidePeek(); return open(+stop.dataset.i); }
-    if (act === "stay") return setView(e.target.closest("button").getAttribute("aria-pressed") !== "true");
+    const t = e.target.closest("button,[data-g]");
+    if (!t || !el.contains(t)) return;
+    const d = t.dataset, act = d.act;
+    if (d.g !== undefined) return open(+d.g);
     if (act === "close") return close();
     if (act === "prev" || act === "next") return open(openIdx + (act === "next" ? 1 : -1));
-    if (act === "now") { setScrub(nowAt); return stayBox.hidden ? scrollTo(here) : stayBox.scrollTo({ top: 0, behavior: calm() ? "auto" : "smooth" }); }
-    if (act === "in" || act === "out") return setZoom(zoom * (act === "in" ? 1.4 : 1 / 1.4));
-    if (act === "list") { const b = e.target.closest("button"), on = b.getAttribute("aria-pressed") !== "true"; if (!stayBox.hidden) setView(false); b.setAttribute("aria-pressed", on); scroller.hidden = on; el.querySelector(".scrub").hidden = on; el.querySelector(".stop-list").hidden = !on; return; }
-    const chip = e.target.closest(".trail-chips .chip");
-    if (chip) setTrail(chip.hasAttribute("data-all") || +chip.dataset.k === solo ? null : +chip.dataset.k);
-  });
-  el.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !sheet.hidden) return close();
-    const stop = e.target.closest?.("g.stop");
-    if (stop && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); stop.dispatchEvent(new MouseEvent("click", { bubbles: true })); }
-    // Arrow keys walk the path: up or right is forward in time, down or left is back.
-    const step = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key];
-    if (stop && step && stop.dataset.i !== undefined && !stop.dataset.pn) {
-      const j = Math.min(n - 1, Math.max(0, +stop.dataset.i + step));
-      e.preventDefault();
-      const next = svg.querySelector(`g.stop[data-i="${j}"]`);
-      next.focus({ preventScroll: true });
-      scrollTo(j + 1);
+    if (act === "now") return toNow();
+    if (act === "list") { st.list = t.getAttribute("aria-pressed") !== "true"; t.setAttribute("aria-pressed", st.list); return draw(); }
+    if (act === "all") { st.showAll = t.getAttribute("aria-pressed") !== "true"; t.setAttribute("aria-pressed", st.showAll); return draw(); }
+    if (act === "earlier") { st.earlier = !st.earlier; draw(); return body.querySelector('[data-act="earlier"]').focus(); }
+    if (d.zoom) { st.zoom = d.zoom; st.list = false; el.querySelector('[data-act="list"]').setAttribute("aria-pressed", false); return draw(); }
+    if (d.year) { st.year = +d.year; draw(); return body.querySelector(`[data-year="${d.year}"]`).focus(); }
+    if (d.q) { st.zoom = "quarter"; draw(); return body.querySelector(`[aria-label="Quarter ${d.q}"]`)?.scrollIntoView({ block: "nearest", inline: "center" }); }
+    if (d.open || d.close) { const k = d.open ?? d.close; st.opened[d.open ? "add" : "delete"](k); draw(); return body.querySelector(d.open ? `[aria-label^="Month ${k.split("-")[1]}"] .jt-main` : `[data-open="${k}"]`)?.focus(); }
+    if (d.plan) {
+      st.plan = list.find((p) => p.n === +d.plan); st.zoom = "month"; st.earlier = false;
+      if (d.month) st.opened.add(`${d.plan}-${d.month}`);
+      draw();
+      const f = body.querySelector(d.month ? `[aria-label="Month ${d.month}"] .jt-main` : ".jt-main");
+      f?.scrollIntoView({ block: "nearest" }); f?.focus({ preventScroll: true });
     }
   });
-
-  // Move around: drag with the mouse (touch scrolls natively), pinch to zoom, double-click or double-tap to zoom in there.
-  let drag = null, dragged = false, lastTap = null;
-  scroller.addEventListener("pointerdown", (e) => {
-    if (e.pointerType !== "mouse" || e.button !== 0) return;
-    drag = { x: e.clientX, y: e.clientY, left: scroller.scrollLeft, top: scroller.scrollTop, moved: false };
-  });
-  scroller.addEventListener("pointermove", (e) => {
-    if (drag) {
-      const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-      if (!drag.moved && Math.hypot(dx, dy) < 4) return;
-      if (!drag.moved) { drag.moved = true; scroller.setPointerCapture(e.pointerId); scroller.classList.add("grabbing"); hidePeek(); }
-      scroller.scrollLeft = drag.left - dx;
-      scroller.scrollTop = drag.top - dy;
-    }
-  });
-  const endDrag = () => { if (drag?.moved) dragged = true; drag = null; scroller.classList.remove("grabbing"); setTimeout(() => (dragged = false), 0); };
-  scroller.addEventListener("pointerup", endDrag);
-  scroller.addEventListener("pointercancel", endDrag);
-  scroller.addEventListener("dblclick", (e) => { if (!e.target.closest(".stop")) zoomAt(e.clientX, e.clientY); });
-  scroller.addEventListener("pointerup", (e) => {
-    if (e.pointerType !== "touch" || e.target.closest(".stop")) return;
-    const t = { x: e.clientX, y: e.clientY, at: e.timeStamp };
-    if (lastTap && t.at - lastTap.at < 320 && Math.hypot(t.x - lastTap.x, t.y - lastTap.y) < 30) { zoomAt(t.x, t.y); lastTap = null; } else lastTap = t;
-  });
-  // Pinch uses touch events: once the browser starts scrolling it cancels pointer events, but a touchmove can still be stopped.
-  let pinch = null;
-  const gap = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
-  scroller.addEventListener("touchstart", (e) => { if (e.touches.length === 2) pinch = { d: gap(e.touches), z: zoom }; }, { passive: true });
-  scroller.addEventListener("touchmove", (e) => {
-    if (!pinch || e.touches.length !== 2) return;
-    e.preventDefault();
-    const [a, b] = e.touches;
-    setZoom(pinch.z * (gap(e.touches) / pinch.d), (a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2);
-  }, { passive: false });
-  scroller.addEventListener("touchend", (e) => { if (e.touches.length < 2) pinch = null; });
-
-  // Hover preview (mouse only): date, title, outcome badge, proof.
-  const peek = el.querySelector(".map-peek");
-  const hidePeek = () => (peek.hidden = true);
-  svg.addEventListener("pointerover", (e) => {
-    const g = e.target.closest("g.stop");
-    if (!g || e.pointerType !== "mouse" || drag?.moved) return;
-    const s = stops[+g.dataset.i], b = g.querySelector(".disc").getBoundingClientRect(), box = root.getBoundingClientRect();
-    const word = (resident ? RESIDENT_WORDS : STATE_WORDS)[s.state];
-    peek.innerHTML = `<div class="muted">${s.kind === "plan" ? `${esc(nice(s.from))} to ${esc(nice(s.to))}` : `Week ${s.week} · ${esc(nice(s.from))}`}</div><b>${esc(s.title)}</b>
-      <div class="row"><span class="pill ${s.state === "done" ? "GREEN" : s.state === "overdue" && !resident ? "AMBER" : "soft"}">${esc(s.kind === "plan" ? planSub(s.plan) : word)}</span>${s.proofs.length ? `<span class="peek-proof">${CLIP} Proof</span>` : ""}</div>`;
-    peek.hidden = false;
-    const x = Math.min(box.width - peek.offsetWidth - 8, Math.max(8, b.left - box.left + b.width / 2 - peek.offsetWidth / 2));
-    const y = b.top - box.top - peek.offsetHeight - 10;
-    peek.style.transform = `translate(${x}px, ${y < 0 ? b.bottom - box.top + 10 : y}px)`;
-  });
-  svg.addEventListener("pointerout", (e) => { if (e.target.closest("g.stop") && !e.relatedTarget?.closest?.("g.stop")) hidePeek(); });
-  scroller.addEventListener("scroll", hidePeek, { passive: true });
-
-  // Swipe the card left or right for the next or previous stop.
+  el.addEventListener("keydown", (e) => { if (e.key === "Escape" && !sheet.hidden) close(); });
+  // Swipe the card left or right for the next or previous week.
   let swipe = null;
   sheet.addEventListener("pointerdown", (e) => { if (e.pointerType !== "mouse") swipe = { x: e.clientX, y: e.clientY }; });
   sheet.addEventListener("pointerup", (e) => {
     if (!swipe) return;
     const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y;
     swipe = null;
-    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) { const j = openIdx + (dx < 0 ? 1 : -1); if (j >= 0 && j < n) open(j); }
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) { const j = openIdx + (dx < 0 ? 1 : -1); if (j >= 0 && j < all.length) open(j); }
   });
   sheet.addEventListener("pointercancel", () => (swipe = null));
 
-  // Scrubber: dragging moves the "you are here" avatar along the path and the map with it.
-  const avatar = el.querySelector(".avatar-pin"), scrubIn = el.querySelector(".scrub-in"), scrubDate = el.querySelector(".scrub-date");
-  const setScrub = (v) => {
-    const d = dateAt(r.moveIn, v), p = v >= nowAt ? pts[here] : yFor(d);
-    scrubIn.value = v;
-    scrubIn.setAttribute("aria-valuetext", longDate(d));
-    scrubDate.textContent = v === nowAt ? "Today" : longDate(d);
-    avatar.setAttribute("transform", `translate(${p.x.toFixed(1)} ${(p.y - 40).toFixed(1)})`);
-    return p;
-  };
-  scrubIn.addEventListener("input", () => {
-    const p = setScrub(+scrubIn.value), y = (p.y / H) * svg.getBoundingClientRect().height;
-    scroller.scrollTop = y - scroller.clientHeight / 2;
-  });
+  // Animations (not with reduced motion): the line draws in, tiles appear one after another, this week pulses. Only on first show.
+  if (!calm()) { root.classList.add("animate"); setTimeout(() => root.classList.remove("animate"), 2500); }
+  draw();
+  if (cur && !resident) requestAnimationFrame(() => body.querySelector(".jt.now")?.scrollIntoView({ block: "nearest", inline: "nearest" }));
 
-  // Animations: the path draws itself, stops pop in, and a newly reached stop gets a walk and a banner.
-  if (!calm()) root.classList.add("animate");
+  // A newly reached week since the last visit gets a banner, and its tile a short glow.
+  const curWeeks = cur ? weeksOf(cur) : [], reached = curWeeks.filter((s) => s.state === "done" || s.state === "talk").length;
   const seenKey = `journey-seen-${r.id}`, seen = localStorage.getItem(seenKey); // null on the first visit: no banner then
   localStorage.setItem(seenKey, reached);
-  requestAnimationFrame(() => scrollTo(here, false));
   if (!resident && seen !== null && Number(seen) < reached) {
-    const s = stops.filter((x) => x.state === "done" || x.state === "talk").at(-1), from = pts[Math.max(0, here - 1)], to = pts[here];
-    const banner = el.querySelector(".milestone");
+    const s = curWeeks.filter((x) => x.state === "done" || x.state === "talk").at(-1), banner = el.querySelector(".milestone");
     banner.textContent = `Milestone reached: ${s.title}`;
     banner.hidden = false;
     setTimeout(() => (banner.hidden = true), 6000);
-    if (!calm()) {
-      el.querySelector(".avatar-pin").animate([{ transform: `translate(${from.x}px, ${from.y - 40}px)` }, { transform: `translate(${to.x}px, ${to.y - 40}px)` }], { duration: 1400, easing: "cubic-bezier(.4,0,.2,1)", delay: 900, fill: "backwards" });
-      el.querySelector(".road-done").animate([{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { duration: 1400, delay: 900, fill: "backwards" });
-      // The stop just reached fills in, and the trails of the needs it worked on brighten along with it.
-      svg.querySelector(`g.stop[data-i="${s.i}"]`)?.classList.add("just");
-      risks.forEach((k, j) => { if (linked(s, k)) svg.querySelector(`.trail[data-k="${j}"]`)?.animate([{ opacity: 0.5 }, { opacity: 1, strokeWidth: 4 }, { opacity: 0.5 }], { duration: 1600, delay: 1800, easing: "ease-in-out" }); });
-    }
+    if (!calm()) body.querySelector(`[data-g="${s.g}"]`)?.closest(".jt")?.classList.add("just");
     onMilestone?.(s);
   }
-}
-
-// The whole stay drawn to scale: moved in at the bottom, today (or the BCC deadline) at the top.
-function stayMap(r, list, today, resident) {
-  const days = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / DAY);
-  const last = [today, ...list.map((p) => p.end), ...(r.deadline ? [r.deadline] : [])].sort().at(-1);
-  const total = Math.max(7, days(r.moveIn, last)), ppd = Math.max(0.8, Math.min(6, 600 / total)), H = PAD * 2 + total * ppd;
-  const y = (d) => H - PAD - Math.max(0, days(r.moveIn, d)) * ppd, x = (yy) => W / 2 + 70 * Math.sin((H - yy) / 170);
-  const path = (from, to) => { const out = []; for (let yy = y(from); yy >= y(to) - 0.1; yy -= 10) out.push(`${x(yy).toFixed(1)} ${yy.toFixed(1)}`); out.push(`${x(y(to)).toFixed(1)} ${y(to).toFixed(1)}`); return `M${out.join(" L")}`; };
-  const flags = [...Array.from({ length: 40 }, (_, k) => [`${(k + 1) * 3}-month review`, addMonths(r.moveIn, (k + 1) * 3)]).filter(([, d]) => d <= last && d !== r.deadline), ...(r.deadline ? [["BCC deadline", r.deadline]] : [])];
-  const monthYear = (d) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
-  const flag = ([label, d], i) => `<g class="flag" transform="translate(12 ${y(d).toFixed(1)})" style="--d:${0.5 + i * 0.1}s"><title>${esc(`${label}: ${nice(d)}`)}</title><path d="M0 0H${(x(y(d)) - 26).toFixed(1)}" style="stroke:var(--map-pole)" stroke-width="1" stroke-dasharray="2 3"/><path d="M0 0V-16h14l-4 4 4 4H0" style="fill:var(${label.startsWith("BCC") ? "--red" : "--amber"})"/>
-    <text class="t2" x="18" y="-9">${esc(label)}</text><text class="t2" x="18" y="4">${esc(monthYear(d))}</text></g>`;
-  const stop = (p, i) => {
-    const mid = new Date((Date.parse(p.start) + Date.parse(p.current && p.end > today ? today : p.end)) / 2).toISOString().slice(0, 10), yy = y(mid), xx = x(yy);
-    const sub = p.current ? (today < p.start ? "Starts soon" : `Now · week ${Math.min(planWeek(p.start, today), p.length)} of ${p.length}`) : resident ? "Done" : planSub(p);
-    return `<line x1="${(x(y(p.start)) - 16).toFixed(1)}" x2="${(x(y(p.start)) + 16).toFixed(1)}" y1="${y(p.start).toFixed(1)}" y2="${y(p.start).toFixed(1)}" style="stroke:var(--brand)" stroke-width="2.5" stroke-linecap="round"/>
-      <g class="stop ${p.current ? "current" : "done"}" data-pn="${i}" transform="translate(${xx.toFixed(1)} ${yy.toFixed(1)})" tabindex="0" role="button" aria-label="${esc(`Plan ${p.n}, ${nice(p.start)} to ${nice(p.end)}: ${sub}`)}" style="--d:${0.4 + i * 0.15}s"><g class="pop">
-      ${p.current ? `<circle class="glow" r="28"/>` : ""}<circle class="disc" r="19"/><g class="ico" style="color:${p.current ? "var(--brand)" : "#fff"}">${ICONS.chapter}</g>
-      ${(() => { const side = xx > W / 2 ? -1 : 1, a = side > 0 ? "start" : "end"; return `<text class="t1" x="${side * 28}" y="-2" text-anchor="${a}">Plan ${p.n}</text><text class="t2" x="${side * 28}" y="13" text-anchor="${a}">${esc(sub)}</text>`; })()}</g></g>`;
-  };
-  const end = (d, text) => `<g transform="translate(${x(y(d)).toFixed(1)} ${y(d).toFixed(1)})"><circle r="6" style="fill:var(--brand)"/><text class="t1" x="${x(y(d)) > W / 2 ? -14 : 14}" y="4" text-anchor="${x(y(d)) > W / 2 ? "end" : "start"}">${esc(text)}</text></g>`;
-  return `<svg class="map" viewBox="0 0 ${W} ${H}" width="100%" role="group" aria-label="Whole stay to scale: ${list.length} plan${list.length === 1 ? "" : "s"} over ${esc(stayLength(r.moveIn, today).replace(" in", ""))}">
-    <rect width="${W}" height="${H}" style="fill:var(--map-bg)"/><path class="road" d="${path(r.moveIn, last)}" pathLength="1"/><path class="road-done" d="${path(r.moveIn, today)}" pathLength="1"/>
-    ${flags.map(flag).join("")}${end(r.moveIn, `Moved in · ${monthYear(r.moveIn)}`)}${last > today && last !== r.deadline ? end(last, "Plan ends") : ""}${last > today ? end(today, "Today") : ""}${list.map(stop).join("")}</svg>`;
 }
 
 // 1-10 journey scale per need (10 = self-reliant), start vs now. Risk scores are turned round: journey = 11 - risk.
