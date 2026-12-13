@@ -914,6 +914,15 @@ const routes = {
     save();
     return s.session;
   },
+  // End of a session (Finish session on the In the session screen): the server stamps the time. Finishing again moves it on.
+  // Finished with no signal: the phone's time counts, if it falls inside the session (offlineStamp).
+  "POST /api/session-end": (r, b) => {
+    const s = state(r.id);
+    if (!s.session) bad("There is no open session to finish.");
+    s.session.endedAt = (b.endedAt && offlineStamp(Number(b.endedAt), s.session.startedAt)) || new Date().toISOString();
+    save();
+    return s.session;
+  },
   // After 48 hours the normal note is closed: the session is recorded as a LATE ENTRY, dated today, with the reason.
   "POST /api/late-session": (r, b) => {
     const s = state(r.id), text = String(b.text || "").trim(), reason = String(b.reason || "").trim(), author = String(b.author || "").trim();
