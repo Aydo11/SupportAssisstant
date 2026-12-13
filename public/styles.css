@@ -992,7 +992,7 @@ ul.plain{list-style:none;padding:0;margin:8px 0;display:grid;gap:6px}
 .rq-item{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;padding:10px 0;border-top:1px solid var(--line)}
 .rq-tick{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;min-height:44px;flex:1}.rq-tick input{width:22px;height:22px}
 .rq-after{flex-basis:100%;font-size:13.5px;line-height:1.7}
-.rq-submit>summary{list-style:none;display:inline-flex}.rq-submit>summary::-webkit-details-marker{display:none}
+.rq-submit{display:flex;flex-direction:column;align-items:center}.rq-submit[open]{align-items:stretch}.rq-submit>summary{list-style:none;display:flex;align-items:center;justify-content:center;align-self:center;min-height:48px;padding:0 28px;line-height:1}.rq-done{display:flex;flex-direction:column;align-items:center;gap:8px;padding:24px 8px}.rq-submit>summary::-webkit-details-marker{display:none}
 .rq-log{margin:6px 0 0;padding-left:18px;font-size:13.5px}
 .rq-tenants{display:flex;flex-wrap:wrap;gap:6px 16px}
 .rq-wants{display:flex;flex-wrap:wrap;gap:8px 16px;border:1px solid var(--line);border-radius:10px;padding:10px 12px}.rq-wants label{display:flex;gap:6px;align-items:center;min-height:36px}
