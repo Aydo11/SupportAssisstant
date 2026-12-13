@@ -1201,6 +1201,7 @@ BARRIERS: ${line(b.barriers) || "[NOT GIVEN]"}` : "";
   "POST /api/approve": (r, b) => {
     const s = state(r.id);
     if (!s.draft) throw Object.assign(new Error("No draft to approve."), { status: 400 });
+    if (s.draft.auditStale) throw Object.assign(new Error("The note was changed and has not been checked again yet. Reload this page to check it, then sign."), { status: 400 });
     if (s.draft.audit.rag === "RED") throw Object.assign(new Error("A RED note cannot be approved. Fix the listed items first."), { status: 400 });
     if (!b.signedBy) throw Object.assign(new Error("Sign the note before approving."), { status: 400 });
     const sess = openSession(s), i = s.draft.input, str = (x) => String(x ?? "").trim().slice(0, 300);
@@ -1543,12 +1544,20 @@ const auditDraft = async (r, d) => {
   // Rule checks cap the AI's scores (scoreNote): no proof, no resident's words, [NOT GIVEN] parts, no next step. Any RMS-text problem makes it RED.
   const i = d.input;
   Object.assign(audit, scoreNote(audit, d.note.sections.map((x) => `${x.heading}: ${x.text}`).join("\n"), { words: String(i.words || "").trim(), proof: [i.proof, ...(i.proofNames || [])].filter(Boolean).join("; "), steps: [...(i.nextSteps || []), ...(d.suggested || [])] }, d.rmsProblems ?? []));
+  d.auditStale = false;
   return (d.audit = audit);
 };
 const applyEdit = routes["POST /api/edit/apply"];
 routes["POST /api/edit/apply"] = async (r, b, url, who) => {
   const d = applyEdit(r, b, url, who);
-  if (b.accepted?.length) { await auditDraft(r, d); save(); }
+  // A run of fixes skips the slow full AI re-check on each Accept (recheck: false) and asks for one at the end (/api/edit/recheck).
+  if (b.accepted?.length) { if (b.recheck === false) d.auditStale = true; else await auditDraft(r, d); save(); }
+  return d;
+};
+routes["POST /api/edit/recheck"] = async (r) => {
+  const d = state(r.id).draft;
+  if (!d?.note) bad("There is no draft note to check.");
+  await auditDraft(r, d); save();
   return d;
 };
 // Fix list on Check and sign: the worker adds a missing detail in their own words. It joins what they typed for "What we did",
