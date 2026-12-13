@@ -938,7 +938,7 @@ ul.plain{list-style:none;padding:0;margin:8px 0;display:grid;gap:6px}
 .rq-item{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;padding:10px 0;border-top:1px solid var(--line)}
 .rq-tick{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;min-height:44px;flex:1}.rq-tick input{width:22px;height:22px}
 .rq-after{flex-basis:100%;font-size:13.5px;line-height:1.7}
-.rq-submit>summary{list-style:none;display:inline-flex}.rq-submit>summary::-webkit-details-marker{display:none}
+.rq-submit{display:flex;flex-direction:column;align-items:center}.rq-submit[open]{align-items:stretch}.rq-submit>summary{list-style:none;display:flex;align-items:center;justify-content:center;align-self:center;min-height:48px;padding:0 28px;line-height:1}.rq-done{display:flex;flex-direction:column;align-items:center;gap:8px;padding:24px 8px}.rq-submit>summary::-webkit-details-marker{display:none}
 .rq-log{margin:6px 0 0;padding-left:18px;font-size:13.5px}
 .rq-tenants{display:flex;flex-wrap:wrap;gap:6px 16px}
 .rq-wants{display:flex;flex-wrap:wrap;gap:8px 16px;border:1px solid var(--line);border-radius:10px;padding:10px 12px}.rq-wants label{display:flex;gap:6px;align-items:center;min-height:36px}
@@ -1558,3 +1558,67 @@ button.jq:hover{background:var(--hover)}
   .jline>*::before{top:14px;left:-31px}.jline>.now::before{top:10px;left:-35px}
   .jr.animate .jst::before,.jr.animate .jline::before{transform-origin:top;animation-name:grow-y}
 }
+/* ---------- Note page (app.js visit): summary header, sticky actions, labelled sections, "On this page" on wide screens ---------- */
+.note-head{gap:12px}
+.nh-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.nh-chips{display:flex;flex-wrap:wrap;gap:6px}.nh-chips .pill{display:inline-flex;align-items:center;gap:4px;font-size:13px;line-height:22px}
+.nh-nav{display:flex;gap:6px;flex:none}.icon-btn.off{opacity:.35;cursor:default}
+.note-head h1{margin:2px 0 0;font-size:clamp(22px,3vw,28px);line-height:1.2}
+.visit-acts{position:sticky;top:0;z-index:6;margin:0 0 14px;padding:8px;border:1px solid var(--line);border-radius:var(--radius);background:color-mix(in srgb,var(--card) 88%,transparent);box-shadow:var(--shadow)}
+@supports ((-webkit-backdrop-filter:blur(1px)) or (backdrop-filter:blur(1px))){.visit-acts{-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}}
+@supports not ((-webkit-backdrop-filter:blur(1px)) or (backdrop-filter:blur(1px))){.visit-acts{background:var(--card)}}
+.visit-acts .btn{flex:1 1 140px;min-height:44px}
+@media (max-width:899px){.visit-acts{top:56px}}
+@media (max-width:560px){.visit-acts{gap:6px;padding:6px}.visit-acts .btn{flex:1 1 30%;min-width:0;flex-direction:column;gap:2px;font-size:12.5px;line-height:1.2;padding:6px 4px;white-space:normal;text-align:center}}
+.note-layout{container-type:inline-size}
+.note-body{display:flex;flex-direction:column;gap:16px;min-width:0}
+.note-toc{display:none}
+@container (min-width:820px){
+  .note-grid.has-toc{display:grid;grid-template-columns:190px minmax(0,1fr);gap:20px;align-items:start}
+  .note-toc{display:block;position:sticky;top:84px;font-size:14px}
+}
+.note-toc ul{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:2px;border-left:2px solid var(--line)}
+.note-toc a{display:block;padding:5px 10px;margin-left:-2px;border-left:2px solid transparent;color:var(--muted);text-decoration:none;border-radius:0 6px 6px 0}
+.note-toc a:hover,.note-toc a:focus-visible{color:var(--ink);border-left-color:var(--brand);background:var(--soft)}
+.note-sec{gap:10px;scroll-margin-top:84px}
+.note-sec>h2,.note-sec>summary>h2{display:flex;align-items:center;gap:10px;margin:0;font-size:17px}
+.note-sec>h2 .ico,.note-sec>summary>h2 .ico{flex:none;padding:6px;box-sizing:content-box;border-radius:10px;background:var(--brand-soft);color:var(--brand-text)}
+.note-sec p{margin:0;line-height:1.65;max-width:70ch}
+.note-sec .dl{grid-template-columns:minmax(110px,max-content) 1fr;gap:10px 20px}.note-sec .dl dd{line-height:1.5}
+@media (max-width:480px){.note-sec .dl{grid-template-columns:1fr;gap:2px}.note-sec .dl dd{margin-bottom:8px}}
+.note-text{white-space:pre-wrap;line-height:1.65;max-width:72ch}
+.fold-sec>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;cursor:pointer}
+.fold-sec>summary::-webkit-details-marker{display:none}
+.fold-sec>summary>h2::after{content:"▸";color:var(--muted);font-size:14px}.fold-sec[open]>summary>h2::after{content:"▾"}
+.fold-sec .card.rms{border:0;padding:0;box-shadow:none;background:none;backdrop-filter:none;-webkit-backdrop-filter:none}
+blockquote.quote{position:relative;margin:0;padding:12px 16px 10px 40px;border-left:4px solid var(--resident);background:var(--resident-soft);border-radius:0 12px 12px 0}
+blockquote.quote::before{content:"“";position:absolute;left:10px;top:-2px;font:700 40px/1 Georgia,serif;color:var(--resident)}
+blockquote.quote p{margin:0;font-size:17px;line-height:1.55;font-style:italic;color:var(--ink)}
+blockquote.quote footer{margin-top:4px;font-size:13px;color:var(--muted)}blockquote.quote footer::before{content:"— "}
+.sg-box{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px;border-radius:10px;border:1px solid var(--green-line);background:var(--green-soft);color:var(--green-ink)}
+.sg-box.concern{flex-direction:column;align-items:flex-start;border-color:var(--red-line,var(--amber-line));background:var(--red-soft,var(--amber-soft));color:var(--ink)}
+.sg-box.concern b{display:inline-flex;align-items:center;gap:6px;color:var(--red-ink,var(--amber-ink))}
+.risk-line{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.risk-line>span:first-child{font-weight:600}
+.note-time,.note-steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.note-time li{display:flex;justify-content:space-between;gap:12px;padding:8px 12px;border-radius:8px;background:var(--soft)}
+.note-steps li{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-left:3px solid var(--brand);border-radius:0 8px 8px 0;background:var(--soft)}
+.ai-fold .muted{margin-top:4px}
+
+/* ---------- See-through cards (Settings > Appearance, shell.js cardLook): the background shows through, blurred.
+   --card stays solid for menus, inputs and pop-ups; only page cards use --card-fill. Writing passes AA on every background (cards.test.js). */
+:root{--card-fill:var(--card)}
+@supports ((-webkit-backdrop-filter:blur(1px)) or (backdrop-filter:blur(1px))){
+  html[data-cards=soft],html[data-cards=glass]{--card-fill:color-mix(in srgb,var(--card) var(--card-see),transparent)}
+  html[data-cards=soft]{--card-blur:3px}html[data-cards=glass]{--card-blur:6px}
+  html[data-cards=soft] :is(.card,.sec,.fold,.sess-row,.rp-strip,.room-row),html[data-cards=glass] :is(.card,.sec,.fold,.sess-row,.rp-strip,.room-row){background:var(--card-fill);-webkit-backdrop-filter:blur(var(--card-blur)) saturate(1.2);backdrop-filter:blur(var(--card-blur)) saturate(1.2)}
+  /* a card inside a card is already on a card: no second blur */
+  html[data-cards] :is(.card,.sec,.fold) :is(.card,.sec,.fold,.sess-row,.room-row){-webkit-backdrop-filter:none;backdrop-filter:none}
+}
+
+/* ---------- Welfare check (app.js welfare): compact optional taps, so the whole check fits on about one screen ---------- */
+.wf-taps{gap:12px}
+.wf-row{display:flex;flex-direction:column;gap:6px}
+.wf-lab{font-weight:600;font-size:14px}
+.choices.taps{gap:6px}
+.choices.taps .check{flex:0 1 auto;align-items:center;min-height:40px;padding:6px 12px;border-radius:999px;font-size:14.5px;gap:6px}
+.choices.taps .check input{width:18px;height:18px;margin:0}

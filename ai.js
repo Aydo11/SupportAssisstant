@@ -4,6 +4,7 @@ import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import * as z from "zod/v4";
 import { readFileSync, existsSync } from "node:fs";
 import { TYPES, classify, findCode, typeOf, typeName } from "./public/formtypes.js";
+import { readAnswers, welfareWriteUp, WELFARE_TAPS } from "./public/welfare.js";
 const TYPE_KEYS = Object.keys(TYPES);
 
 const SYSTEM = readFileSync(new URL("./prompts/system.md", import.meta.url), "utf8");
@@ -115,6 +116,8 @@ export const schemas = {
     what: z.enum(["box", "note", "late-entry", "file-folder", "file-link", "file-rename", "task-add", "task-done", "task-date", "profile", "risk-score", "sign", "welfare", "plan-swap", "plan-new", "other"]),
     // For what "welfare": how they presented and the safeguarding check, only as the worker said them ("" when not said).
     presented: z.enum(["", "Doing well", "OK", "Struggling", "Not well"]), safeguarding: z.enum(["", "none", "concern"]), concern: z.string(),
+    // Also for "welfare": any welfare check taps the worker named, word for word from the tap lists (public/welfare.js), e.g. "Calm", "Eating well". [] when none.
+    taps: z.array(z.string()),
     file: z.string(), folder: z.string(), date: z.string(), text: z.string(), reason: z.string() }),
   DIGEST: z.object({ summary: z.string(), priorities: z.array(z.string()) }),
   // Page help: the FACTS code worked out, said in 2 to 4 short plain lines (code falls back to the facts if this fails).
@@ -515,7 +518,8 @@ const mocks = {
     if (/^mark\b.*\bdone\b/.test(q)) return change("task-done", { text: after(/^mark\s+(?:the\s+)?(.+?)\s+(?:task\s+)?(?:as\s+)?done/i), reason: after(/done[,:]?\s+(?:because|as)\s+(.+)$/i) });
     if (/\b(welfare|wellbeing|well-being)\b/.test(q) && !/how many|who|overdue|due/.test(q)) return change("welfare", {
       text: after(/["“'](.+?)["”']/) || after(/:\s*(.+)$/), presented: (q.match(/doing well|not well|struggling|\bok\b/)?.[0] ?? "").replace(/^ok$/, "OK").replace(/^./, (c) => c.toUpperCase()),
-      safeguarding: /no (safeguarding )?concerns?|nothing to worry/.test(q) ? "none" : /safeguarding|concern/.test(q) ? "concern" : "", concern: after(/concern(?:ed)?(?: is| about)?[:\s]+(.+?)(?:[.;]|$)/i) });
+      safeguarding: /no (safeguarding )?concerns?|nothing to worry/.test(q) ? "none" : /safeguarding|concern/.test(q) ? "concern" : "", concern: after(/concern(?:ed)?(?: is| about)?[:\s]+(.+?)(?:[.;]|$)/i),
+      taps: WELFARE_TAPS.flatMap(([, , opts]) => opts).filter((o) => o !== "OK" && q.includes(o.toLowerCase())) });
     if (/^(add|new) (a |an )?(task|action|next step)\b/.test(q)) return change("task-add", { text: after(/^(?:add|new) (?:a |an )?(?:task|action|next step)[:\s]+(?:to\s+)?(.+?)(?:\s+by\s+\d{4}-\d{2}-\d{2})?$/i) });
     if (/this box|these boxes|tidy|rewrite|full sentences|^elaborate\b|outcome.based|fill (in )?(this|the box)|put .+ in (this|the) box/.test(q)) return change("box", { text: after(/^put\s+["“]?(.+?)["”]?\s+in (?:this|the) box/i) });
     if (/fix (the )?(note|draft|what needs fixing)|(change|make) the (draft|note)\b/.test(q)) return change("note");
@@ -581,12 +585,11 @@ const mocks = {
     ];
     return { text, questions };
   },
-  // Mock varies its wording when told a sentence was already used, so demo mode shows the copied-sentence check.
+  // Mock: the same plain write-up the seed uses, from only the answers given. It says things another way when told a sentence was already used.
   WELFARE: (ctx) => {
-    const [, how, news, next] = ctx.match(/how \w+ is: ([^.]+)\. Anything new: (.*)\. Next session confirmed: (\S+)\./);
-    const name = ctx.match(/RESIDENT: (\w+)/)[1], when = new Date(next).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
-    const feel = how === "OK" ? "OK" : how.toLowerCase(), bit = news === "no" ? "nothing new since last time" : `new this week: ${news}`;
-    return { line: /DO NOT REPEAT/.test(ctx) ? `On the phone ${name} told me things are ${feel}, with ${bit}; we are meeting again ${when}.` : `How ${name} is: ${feel}, ${bit}. Next session booked for ${when}.` };
+    const name = ctx.match(/RESIDENT: (\w+)/)[1], w = readAnswers(ctx.split("WELFARE CHECK ANSWERS")[1] ?? "");
+    let n = /DO NOT REPEAT/.test(ctx) ? 1 : 0;
+    return { line: welfareWriteUp(w, name, (list) => list[n++ % list.length]) };
   },
   // Mock pretends the new forms show each 5+ risk one point lower, with a plan.
   HANDOUT: (ctx) => {

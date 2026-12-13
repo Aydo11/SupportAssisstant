@@ -3,7 +3,7 @@ import { groupFor } from "/timeline.js";
 import { sideGroups } from "/directory.js";
 import { canSeePhotos } from "/photo.js";
 import { reqMark } from "/requestsview.js";
-import { schemeCss } from "/themes.js";
+import { schemeCss, SEE_THROUGH } from "/themes.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const initials = (n) => n.split(" ").map((p) => p[0]).join("").slice(0, 2);
@@ -148,7 +148,13 @@ export function applyBackground() {
   d.dataset.bgKey = img || !k.startsWith("photo:") ? k : "";
   d.style.setProperty("--bg-photo", img ? `url("${img}")` : "none");
   d.style.setProperty("--bg-fade", `${Math.min(FADE.max, Math.max(FADE.min, +localStorage.getItem("bgFade") || 94))}%`);
+  // See-through cards: the person's choice, else Soft when a design or picture is behind the page, Solid when it is plain.
+  const see = cardLook();
+  d.dataset.cards = see;
+  d.style.setProperty("--card-see", `${SEE_THROUGH[see]}%`);
 }
+export const CARD_LOOKS = [["solid", "Solid"], ["soft", "Soft"], ["glass", "Glass"]];
+export const cardLook = () => { const k = localStorage.getItem("cardLook"); return k in SEE_THROUGH ? k : localStorage.getItem("bg") ? "soft" : "solid"; };
 applyBackground();
 // Personal look (Settings > Appearance): colour scheme, menu icon colours, text size, spacing, corners, menu words. Saved in this browser only.
 // index.html puts the saved scheme in place before the page paints; this keeps it up to date.

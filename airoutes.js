@@ -13,6 +13,7 @@ import { cleanPage, pageLabel, helpLines, missingBox, stepInfo, OVERSIGHT, MAX_B
 import { GUIDES, matchGuide, fill } from "./public/help.js";
 import { gatherProblems } from "./public/fixlist.js";
 import { signProblem, TIMING } from "./public/timeline.js";
+import { WELFARE_TAPS, cleanTaps, welfareAnswers } from "./public/welfare.js";
 
 const PAGE_HELP = new Set(["here", "howto", "rule"]);
 // The guide a rule question points to, for its "Show me" walkthrough.
@@ -432,9 +433,13 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
           else {
             const next = /^\d{4}-\d{2}-\d{2}$/.test(pick.date) && pick.date >= today ? pick.date : new Date(Date.parse(today) + 2 * 864e5).toISOString().slice(0, 10); // about 3 a week
             const mode = /\b(phone|call|rang)\b/i.test(message) ? "By Phone" : /\btext(ed)?\b/i.test(message) ? "Text Message" : "In Person";
-            out.reply = `I've drafted a wellbeing check for ${first}. Check it, then press Apply: it saves to ${first}'s file with today's date and time, signed by you.${sg === "concern" ? " Your manager is told about the safeguarding concern straight away." : ""}`;
-            edit(`Log a wellbeing check for ${first}`, "", `${mode}. Presented: ${how}. Safeguarding: ${sg === "concern" ? `concern: ${concern}` : "no concerns today"}. Next contact: ${shortDate(next)}.`,
-              { route: "POST /api/welfare", body: { id: t.id, how, safeguarding: sg, safeguardingNote: sg === "concern" ? concern : "", next, line, mode, signedBy: who.name }, fields: ["line"] });
+            // The same short write-up as the welfare form, from only what the worker said: any taps they named, and their line (the resident's words when quoted).
+            const taps = cleanTaps(Object.fromEntries(WELFARE_TAPS.map(([k, , opts, many]) => { const hit = opts.filter((o) => (pick.taps ?? []).some((x) => x.toLowerCase() === o.toLowerCase())); return [k, many ? hit : hit[0]]; })));
+            const quoted = /["“'‘].+["”'’]/.test(message), w = { how, mode, mins: 0, news: false, newsLine: "", ...taps, ...(quoted ? { words: line } : { workerLine: line }) };
+            const { line: writeUp } = await ask("WELFARE", `${context(t)}\n\nWELFARE CHECK ANSWERS (use only these):\n${welfareAnswers({ ...w, date: today }, first)}\nNext session confirmed: ${next}.`);
+            out.reply = `I've drafted a wellbeing check for ${first} from what you told me. Check it, then press Apply: it saves to ${first}'s file with today's date and time, signed by you.${sg === "concern" ? " Your manager is told about the safeguarding concern straight away." : ""}`;
+            edit(`Log a wellbeing check for ${first}`, "", `${writeUp} Presented: ${how}. Safeguarding: ${sg === "concern" ? `concern: ${concern}` : "no concerns today"}. Next contact: ${shortDate(next)}.`,
+              { route: "POST /api/welfare", body: { id: t.id, how, safeguarding: sg, safeguardingNote: sg === "concern" ? concern : "", next, line: writeUp, mode, ...taps, signedBy: who.name }, fields: ["line"] });
           }
         } else if (w === "task-add") {
           const due = /^\d{4}-\d{2}-\d{2}$/.test(pick.date) && pick.date >= today ? pick.date : "";

@@ -2,6 +2,7 @@
 import { createServer } from "node:http";
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
 import { clash } from "./public/drafts.js";
+import { cleanTaps, welfareAnswers } from "./public/welfare.js";
 import { extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash, createHmac, randomUUID, randomBytes } from "node:crypto";
@@ -34,7 +35,7 @@ import { routeProblem, seer, shapeFor, NOT_YOURS, actionProblem, logOpen, orgOf,
 import { checkHandout } from "./handout.js";
 import { login, newSession, sessionFor, sessionCookie, endSessions, whoOf, gate, setAccount, changePassword, hashPassword, accountOp, statusOf, tempPassword } from "./auth.js";
 import { checkElaborate } from "./public/aicore.js";
-import { sessions as noteList, offlineStamp, canWriteNote, nextStepProblem, repeatedSentence, stayFacts, rmsProblems, CONTACT_DAYS, checkSuggestions, nextPlanned, signProblem, agreedSteps, SESSION_RULES, wordCount, sessionDateProblem, nextSessionDate, gapQuestions } from "./public/timeline.js";
+import { sessions as noteList, offlineStamp, canWriteNote, nextStepProblem, repeatedSentence, mostlyRepeated, stayFacts, rmsProblems, CONTACT_DAYS, checkSuggestions, nextPlanned, signProblem, agreedSteps, SESSION_RULES, wordCount, sessionDateProblem, nextSessionDate, gapQuestions } from "./public/timeline.js";
 import { AREAS, flagged, unrated, answersText, checkDraft, cleanForms, signProblems, toAssessment, highRisks } from "./public/riskq.js";
 import { checkUpload, prefill, checkRead, checkSave, fileForms, settleRead, MAX_FORMS } from "./intake.js";
 import { migrate, occupancy, checkRoom, propertyFrom, archive, unarchive, roomOf, seedAgents } from "./properties.js";
@@ -184,7 +185,7 @@ const welfareInput = (b) => {
   if (mins && !DURATIONS.includes(mins)) bad("Pick the length in 5-minute steps.");
   if (news && !line) bad("Add one line on what is new.");
   if (!isDate(next) || next < todayIso()) bad("Give the date of the next session (today or later).");
-  return { how, news, newsLine: news ? line : "", next, mode, mins, safeguarding: b.safeguarding, safeguardingNote: b.safeguarding === "concern" ? sgNote : "" };
+  return { how, news, newsLine: news ? line : "", next, mode, mins, safeguarding: b.safeguarding, safeguardingNote: b.safeguarding === "concern" ? sgNote : "", ...cleanTaps(b) };
 };
 
 // Confirmed form uploads replace the risks and goals on file. The first set is kept as the starting point (state.baseline).
@@ -803,21 +804,22 @@ const routes = {
     save();
     return { ok: true };
   },
-  // Welfare call: three answers, one short personal line from the AI, never a sentence copied from an earlier note.
+  // Welfare check: the taps and short boxes, written up by the AI as one short paragraph (about 60 to 120 words) from only those answers.
+  // Plain facts ("Jordan was eating well.") come up again and again, so only a write-up that is mostly copied is refused.
   "POST /api/welfare/draft": async (r, b) => {
     const w = welfareInput(b), notes = allNotes(r);
-    const input = `${context(r)}\n\nWELFARE CALL ANSWERS: how ${r.name.split(" ")[0]} is: ${w.how}. Anything new: ${w.news ? w.newsLine : "no"}. Next session confirmed: ${w.next}.`;
+    const input = `${context(r)}\n\nWELFARE CHECK ANSWERS (use only these):\n${welfareAnswers({ ...w, date: todayIso() }, r.name.split(" ")[0])}\nNext session confirmed: ${w.next}.`;
     let { line } = await ask("WELFARE", input);
-    let repeated = repeatedSentence(line, notes);
+    let repeated = mostlyRepeated(line, notes);
     if (repeated) ({ line } = await ask("WELFARE", `${input}\nDO NOT REPEAT THIS SENTENCE FROM AN EARLIER NOTE, use different words: "${repeated}"`));
-    repeated = repeatedSentence(line, notes);
+    repeated = mostlyRepeated(line, notes);
     return { line, repeated };
   },
   "POST /api/welfare": (r, b) => {
-    const w = welfareInput(b), line = String(b.line || "").trim().slice(0, 400), by = String(b.signedBy || "").trim();
-    if (!line) bad("Add the line for the note.");
+    const w = welfareInput(b), line = String(b.line || "").trim().slice(0, 1500), by = String(b.signedBy || "").trim();
+    if (!line) bad("Add the write-up for the note.");
     if (!by) bad("Add your name to sign.");
-    const repeated = repeatedSentence(line, allNotes(r));
+    const repeated = mostlyRepeated(line, allNotes(r));
     if (repeated) bad(`This sentence is already in an earlier note: "${repeated}" Write what was different this time.`);
     const today = todayIso(), noteId = nextNoteId(r);
     const text = `Welfare check. ${line} Presented: ${w.how}. Safeguarding check: ${w.safeguarding === "concern" ? `concern raised: ${w.safeguardingNote}` : "no concerns today"}. Next step: next session ${w.next}, ${by}.`;
@@ -1030,6 +1032,9 @@ BARRIERS: ${line(b.barriers) || "[NOT GIVEN]"}` : "";
       title: str(i.title) || str(i.outcome).slice(0, 70), start: str(i.start), end: str(i.end), location: str(i.location), interpreter: str(i.interpreter), goal: str(i.goal),
       outcomeStatus: i.outcomeStatus === "In progress" ? "In progress" : "Outcome achieved", outcomeText: str(i.outcome),
       summary: str(i.summary), presented: (Array.isArray(i.presented) ? i.presented : []).map(str).filter(Boolean), safeguarding: str(i.safeguarding), safeguardingNote: str(i.safeguardingNote), // for the next visit's handover
+      // Kept on their own too, so the note page can show each part (they are also in the signed text and Full Details).
+      present: str(i.present), home: str(i.home), presentedNote: str(i.presentedNote), residentDid: str(i.residentDid), barriers: str(i.barriers),
+      timeOn: (Array.isArray(i.timeOn) ? i.timeOn : []).slice(0, 6).map((t) => ({ what: str(t?.what), mins: Math.max(0, Math.min(600, parseInt(t?.mins, 10) || 0)) })).filter((t) => t.what || t.mins),
       actions: (Array.isArray(i.actions) ? i.actions : []).filter((a) => str(a.text)).map((a) => ({ text: str(a.text), status: ["done", "pending", "failed"].includes(a.status) ? a.status : "done", who: str(a.who) || b.signedBy, when: today })),
       nextSteps, tenantSig, words: str(i.words), risks: (Array.isArray(i.risks) ? i.risks : []).map(str).filter(Boolean), goals: (Array.isArray(i.goals) ? i.goals : []).map(str).filter(Boolean),
       followUps: (Array.isArray(i.followUps) ? i.followUps : []).map((f) => ({ text: str(f.text), from: str(f.from), status: ["done", "partly", "no", "open", "dropped"].includes(f.status) ? f.status : "open", cameOf: str(f.cameOf), reason: f.status === "dropped" ? str(f.reason) : "" })),

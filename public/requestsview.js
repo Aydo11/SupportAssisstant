@@ -79,7 +79,10 @@ export function wireRequestsTab(root, r, { api, toast, fail, redraw }) {
     if (s) s.onsubmit = async (e) => {
       e.preventDefault();
       const f = new FormData(s), file = f.get("file");
-      go({ req, op: "submit", how: f.get("how"), sentOn: f.get("sentOn"), note: f.get("note"), file: file?.size ? { name: file.name, type: file.type, data: await readFile(file) } : null }, "Marked submitted");
+      try { await api("/api/requests/update", { id: r.id, req, op: "submit", how: f.get("how"), sentOn: f.get("sentOn"), note: f.get("note"), file: file?.size ? { name: file.name, type: file.type, data: await readFile(file) } : null }); } catch (err) { return fail(err); }
+      // A short tick before the list redraws (reduced motion: the tick is simply shown).
+      c.innerHTML = `<div class="done-card rq-done" role="status"><svg class="done-tick" width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" pathLength="1"/><path d="M7 12.5l3.2 3L17 9" pathLength="1"/></svg><h2>Request complete</h2><div class="muted">Marked submitted. It stays on file for good.</div></div>`;
+      setTimeout(redraw, 1800);
     };
     const w = c.querySelector("[data-withdraw]");
     if (w) w.onsubmit = (e) => { e.preventDefault(); go({ req, op: "withdraw", reason: new FormData(w).get("reason") }, "Request withdrawn"); };
