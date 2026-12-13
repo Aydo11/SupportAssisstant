@@ -1508,3 +1508,13 @@ blockquote.quote footer{margin-top:4px;font-size:13px;color:var(--muted)}blockqu
 .choices.taps{gap:6px}
 .choices.taps .check{flex:0 1 auto;align-items:center;min-height:40px;padding:6px 12px;border-radius:999px;font-size:14.5px;gap:6px}
 .choices.taps .check input{width:18px;height:18px;margin:0}
+/* Import from RoomMatch: three drop boxes side by side on a laptop, stacked on a phone */
+.rm-drops{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:12px 0}
+.rm-drop{position:relative;align-items:flex-start;text-align:left;min-height:170px}
+.rm-drop .rm-pick{display:inline-block;margin:10px 0 6px;padding:6px 12px;border-radius:8px;background:var(--btn,var(--brand));color:#fff;font-weight:600}
+.rm-drop .rm-hint{display:block;font-size:.85em}
+.rm-drop .rm-got{display:block;margin-top:8px;font-weight:600;word-break:break-word}
+.rm-drop.has{border-style:solid;border-color:var(--brand)}
+.rm-counts{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin:12px 0}
+.rm-counts>div{background:var(--hover);border-radius:10px;padding:8px 10px}.rm-counts dt{font-size:.85em;color:var(--muted)}.rm-counts dd{margin:0;font-size:1.3em}
+.rm-probs td{border-top:0;padding-top:0}.rm-probs ul{margin:4px 0 0}

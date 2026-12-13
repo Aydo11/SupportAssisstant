@@ -10,7 +10,7 @@ const AGAIN = "Open it in Excel and save it again as .xlsx (Excel Workbook) or .
 
 // ---------- Reading the file ----------
 // The zip's central directory, read with Node's own zlib: no extra package. Each entry is unpacked only when asked for.
-function unzip(buf) {
+export function unzip(buf) {
   let end = -1;
   for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--) if (buf.readUInt32LE(i) === 0x06054b50) { end = i; break; }
   if (end < 0) fail(`This file could not be opened. ${AGAIN}`);
