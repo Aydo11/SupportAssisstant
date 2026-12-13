@@ -22,8 +22,12 @@ export function overdueRisks(r, today) {
     .filter((k) => k.days >= OVERDUE_DAYS).sort((a, b) => b.score - a.score || b.days - a.days);
 }
 
-// The option cards. Rules: this week's plan focus is always in; overdue 5+ risks must be in (highest first);
-// the rest skip whatever the last 2 sessions were about, so it isn't the same every time. At most 3.
+// The option cards. Their wishes come first: a step that was their idea last time, what was agreed last time, their goals.
+// Rules: this week's plan focus is always in; the highest overdue 5+ risk is always in (more if there is room once a wish
+// has a place; any left out still become quick check-ins, forcedCheckIns); the rest skip whatever the last 2 sessions were
+// about, so it isn't the same every time. At most 3. Risk is a small note on a card (score), never the reason it leads.
+const WISH = ["They asked for this last time", "Agreed last time", "Their goal"];
+const rank = (o) => (o.why.some((w) => WISH.includes(w)) ? 0 : o.why.includes("This week on the plan") ? 1 : 2);
 export function focusOptions(r, today) {
   const out = [], wk = thisWeekOf(r, today), recent = sessions(r).filter((s) => s.kind === "support").sort((a, b) => a.date.localeCompare(b.date)).slice(-2).map(focusOf);
   const add = (o, forced, filler) => {
@@ -32,14 +36,18 @@ export function focusOptions(r, today) {
     if (out.length >= MAX_OPTIONS || (!forced && recent.some((f) => same(f, o.risk || o.title)))) return;
     out.push({ ...o, score: k?.score ?? null, why: [o.why] });
   };
+  const open = openItems(r), theirs = open.find((x) => x.idea === "theirs"), agreed = open.find((x) => x !== theirs);
+  const wishes = [theirs && { title: theirs.text, risk: riskIn(r, theirs.text)?.name ?? "", why: WISH[0], icon: "person" },
+    agreed && { title: agreed.text, risk: riskIn(r, agreed.text)?.name ?? "", why: WISH[1], icon: "check" },
+    ...goalsOf(r).map((g) => ({ title: g, risk: r.goals?.find((x) => x.text === g)?.risk || riskIn(r, g)?.name || "", why: WISH[2], icon: "person" }))].filter(Boolean);
   if (wk) add({ title: wk.title.replace(/\s*\(\d+\)$/, ""), risk: riskIn(r, wk.risk || wk.title)?.name ?? "", why: "This week on the plan", icon: "map", outcome: wk.outcome }, true);
-  for (const k of overdueRisks(r, today)) add({ title: k.name, risk: k.name, why: `Not worked on for ${k.days} days`, icon: "warn" }, true);
-  const byScore = [...r.risks].sort((a, b) => b.score - a.score), agreed = openItems(r)[0];
-  if (byScore[0]) add({ title: byScore[0].name, risk: byScore[0].name, why: "Highest risk", icon: "bang" });
-  if (agreed) add({ title: agreed.text, risk: riskIn(r, agreed.text)?.name ?? "", why: "Agreed last time", icon: "check" });
-  for (const g of goalsOf(r)) add({ title: g, risk: r.goals?.find((x) => x.text === g)?.risk || riskIn(r, g)?.name || "", why: "Their goal", icon: "person" });
-  for (const k of byScore.slice(1)) add({ title: k.name, risk: k.name, why: `Risk scored ${k.score}`, icon: "flag" }, false, true);
-  return out.map((o) => ({ ...o, why: o.why.join(" · ") }));
+  const over = overdueRisks(r, today), room = wishes.length ? Math.max(1, MAX_OPTIONS - out.length - 1) : MAX_OPTIONS;
+  const overCard = (k) => ({ title: k.name, risk: k.name, why: `Not worked on for ${k.days} days`, icon: "warn" });
+  over.slice(0, room).forEach((k) => add(overCard(k), true));
+  for (const w of wishes) add(w);
+  over.slice(room).forEach((k) => add(overCard(k)));
+  for (const k of [...r.risks].sort((a, b) => b.score - a.score)) add({ title: k.name, risk: k.name, why: "On their risk plan", icon: "flag" }, false, true);
+  return out.sort((a, b) => rank(a) - rank(b)).map((o) => ({ ...o, why: o.why.join(" · ") }));
 }
 
 // "Something else": a risk on file if the words name one, else their own words.

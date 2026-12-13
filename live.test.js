@@ -178,7 +178,7 @@ test("Not today and refused become next steps, and next time's Get ready asks ab
   const nextSteps = [0, 1].map((i) => ({ text: fill[`n${i}`], who: fill[`w${i}`], due: "" }));
   const r = { notes: [{ id: "n1", date: "2026-12-13", text: "We met and talked about money.", nextSteps }], proofs: [], risks: [] };
   const asks = readyQuestions(openItems(r), []).map((q) => q.text);
-  assert.deepEqual(asks, nextSteps.map((x) => `Did "${x.text}" happen? What came of it?`));
+  assert.deepEqual(asks, ["How have things been for you since last time?"]); // step labels are never read out to them; asked once
 });
 
 test("the write-up has no guide panel, and Get ready has no ticks: steps are ticked only on the session screen", () => {

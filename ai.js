@@ -7,6 +7,9 @@ import { TYPES, classify, findCode, typeOf, typeName } from "./public/formtypes.
 import { readAnswers, welfareWriteUp, WELFARE_TAPS } from "./public/welfare.js";
 import { fallbackGuide, topicOf } from "./public/guide.js";
 import { BLOCK_TYPES } from "./public/material.js";
+import { askAbout } from "./public/voice.js";
+import { readTell } from "./public/tell.js";
+import { noteHeadings, tapSentences, stepSentence, crmFrom } from "./public/compile.js";
 const TYPE_KEYS = Object.keys(TYPES);
 
 const SYSTEM = readFileSync(new URL("./prompts/system.md", import.meta.url), "utf8");
@@ -79,6 +82,10 @@ export const schemas = {
     flags: z.array(z.object({ code: z.enum(FLAG_CODES), detail: z.string(), source: z.string() })),
   }),
   WELFARE: z.object({ line: z.string() }),
+  // "Tell me about the visit": the worker's own account read into the write-up boxes. "" / [] / null for anything not said. Code checks it (public/tell.js).
+  TELL: z.object({ contactKind: z.enum(["session", "welfare", "phone", "missed", "noaccess"]), mode: z.string(), where: z.string(), minutes: z.number().nullable(), start: z.string(),
+    did: z.string(), residentDid: z.string(), outcome: z.string(), quotes: z.array(z.string()), presented: z.array(z.string()), safeguarding: z.enum(["", "none", "concern"]), safeguardingNote: z.string(),
+    nextSteps: z.array(z.object({ text: z.string(), who: z.string(), due: z.string() })) }),
   ELABORATE: z.object({ text: z.string(), questions: z.array(z.string()) }),
   STEPS: z.object({ suggestedSteps: z.array(z.object({ text: z.string(), due: z.string(), who: z.string(), whoKind: z.enum(["worker", "resident", "agency"]), basis: z.string() })) }),
   ANALYSE: z.object({
@@ -217,45 +224,36 @@ function mockSteps(ctx) {
     ...(did ? [{ text: `Carry on together at the next session: ${did}`, due: "", who: `${name} and ${worker}`, whoKind: "resident", basis: did }] : []),
   ];
 }
-// Demo full note (rmsDetails): every answer and fact in the input, outcome first, nothing added. Short input makes a short note.
+// Demo full note (rmsDetails): the compiled note in its 11 parts (public/compile.js), every fact in the input, taps as sentences,
+// nothing added. Short input makes a short note; a part with nothing to say is left out.
 function mockRms(ctx) {
   const get = (k) => ctx.match(new RegExp(`^${k}: (.*)$`, "m"))?.[1] ?? "";
   const name = ctx.match(/RESIDENT: (\w+)/)?.[1] ?? "The resident", worker = ctx.match(/Worker: ([^.\n]+)\./)?.[1] ?? "the worker";
-  const mode = { "Phone call": "by phone", "Video call": "by video call" }[ctx.match(/^SESSION: [^,]*, ([^.]+)\./m)?.[1]] ?? "face to face";
+  const mode = { "Phone call": "by phone", "Video call": "by video call", "By Phone": "by phone", Video: "by video call" }[ctx.match(/^SESSION: [^,]*, ([^.]+)\./m)?.[1]] ?? "face to face";
   const goals = get("SUPPORT PLAN GOALS WORKED ON"), proof = get("PROOF SAVED"), follow = get("FOLLOW-UP FROM LAST TIME"), day = longDate(get("SESSION DATE"));
-  const steps = get("AGREED NEXT STEPS").split("; ").map((x) => x.match(/^(.+?) by (\d{4}-\d{2}-\d{2}), (.+)$/)).filter(Boolean).map((m) => `${m[1]}, by ${longDate(m[2])}, to be done by ${m[3]}`);
+  const steps = get("AGREED NEXT STEPS").split("; ").map((x) => x.match(/^(.+?) by (\d{4}-\d{2}-\d{2}), (.+?)(?: \[idea: (.+)\])?$/)).filter(Boolean)
+    .map((m) => stepSentence({ text: m[1], when: longDate(m[2]), who: m[3], idea: m[4] }));
   const lc = (s) => (s.startsWith(name) ? s : s.charAt(0).toLowerCase() + s.slice(1)), dot = (s) => s.replace(/\s*$/, "").replace(/([^.!?"])$/, "$1.");
   const given = (x) => x && !/NOT GIVEN/.test(x) ? x : "";
   const v = visitLines(ctx), sum = ctx.match(/WORKER SUMMARY:\n([^\n]*)/)?.[1] ?? "", outcome = get("WHAT CAME OUT OF IT \\(worker\\)");
   const answers = [...ctx.matchAll(/^Q\d+: (.*)\nRESIDENT ANSWER \(as typed\): (.+)$/gm)].filter((m) => m[2].trim()).map((m) => `Asked ${lc(m[1].replace(/["“”]/g, "").replace(/\?.*$/, ""))}, ${name} answered: ${dot(m[2].trim())}`); // the question unquoted: quotes are for the resident's words only
   const extra = (get("WORKER'S ANSWERS TO EARLIER QUESTIONS \\(facts, in the worker's words\\)").split(" | ").filter(Boolean)).filter((x) => x.includes(" Answer: ")).map((x) => dot((x.split(" Answer: ")[1] ?? "").replace(/^./, (c) => c.toUpperCase())));
+  const well = get("WHAT'S GOING WELL \\(resident's words, quote exactly\\)"), felt = get("HOW THE RESIDENT FELT IT WENT"), material = get("MATERIAL USED"), words = ctx.match(/RESIDENT'S OWN WORDS \(quote exactly\): "(.*)"$/m)?.[1] ?? "";
+  const [H1, H2, H3, H4, H5, H6, H7, H8, H9, H10, H11] = noteHeadings(name);
+  const sg = v ? (/^CONCERN RAISED: /.test(v.sg) ? `A safeguarding concern was raised: ${dot(v.sg.replace(/^CONCERN RAISED: /, ""))} The worker followed the safeguarding procedure.` : `No safeguarding concerns today.`) : "";
   return [
-    `On ${day} we worked on ${get("RISKS WORKED ON \\(risk assessment\\)") || "[NOT GIVEN]"}${given(goals) ? `, which links to ${name}'s support plan goal: ${lc(goals)}` : ""}.${follow && follow !== "none" ? ` We started from the step agreed last time: ${dot(follow)}` : ""}${get("FOCUS CHOSEN") ? ` Today's focus was ${get("FOCUS CHOSEN").replace(/^(.*?)\. /, (_, t) => `${lc(t)}: `)}` : ""}`,
-    `${name} and ${worker} met ${mode}${get("START") ? ` at ${get("START")}` : ""}.${v ? ` The session ${v.about.replace(/^started/, "started at").replace(/\.$/, "")}. ${name} presented as: ${lc(v.presented)}. Their room or home: ${lc(v.home)}. Safeguarding check: ${lc(v.sg)}. Time was spent as follows: ${v.time}.` : ""}`,
-    `During the session we ${lc(sum || "[NOT GIVEN]").replace(/^we /i, "").replace(/\.$/, "")}.${v && given(v.did) ? ` ${name} did this themselves: ${dot(lc(v.did))}` : ""}${extra.length ? ` ${extra.join(" ")}` : ""}`,
-    `What came out of it: ${dot(outcome || "[NOT GIVEN]")}${v && given(v.barriers) ? ` What got in the way: ${dot(lc(v.barriers))}` : ""}${answers.length ? ` ${answers.join(" ")}` : ""}`,
-    `What changed: ${name} said: "${ctx.match(/RESIDENT'S OWN WORDS \(quote exactly\): "(.*)"$/m)?.[1] ?? ""}"`,
-    proof === "none" ? `No proof was saved for the ${day} session, so it is recorded as talk only until the next step produces some.` : `Proof on file for ${name}: ${proof}.`,
-    `Next step for ${name}: ${steps.join("; ") || "[NOT GIVEN]"}.`,
-  ].join("\n\n");
-}
-// Demo CRM summary: the same facts as the note, as short labelled paragraphs.
-function mockCrm(ctx) {
-  const get = (k) => ctx.match(new RegExp(`^${k}: (.*)$`, "m"))?.[1] ?? "";
-  const name = ctx.match(/RESIDENT: (\w+)/)?.[1] ?? "The resident", worker = ctx.match(/Worker: ([^.\n]+)\./)?.[1] ?? "the worker";
-  const mode = ctx.match(/^SESSION: [^,]*, ([^.]+)\./m)?.[1] ?? "In person", proof = get("PROOF SAVED"), follow = get("FOLLOW-UP FROM LAST TIME");
-  const steps = get("AGREED NEXT STEPS").split("; ").map((x) => x.match(/^(.+?) by (\d{4}-\d{2}-\d{2}), (.+)$/)).filter(Boolean).map((m) => `${m[1]}, by ${longDate(m[2])}, ${m[3]}`);
-  return [
-    `[Mock] Contact: ${longDate(get("SESSION DATE"))}, ${mode.toLowerCase()} session with ${name} and ${worker}.`,
-    ...(visitLines(ctx) ? [`Presentation and safeguarding: ${visitLines(ctx).presented}; safeguarding check: ${visitLines(ctx).sg}.`] : []),
-    `Goal / risk: ${get("RISKS WORKED ON \\(risk assessment\\)") || "[NOT GIVEN]"}${get("SUPPORT PLAN GOALS WORKED ON") ? `; support plan goal: ${get("SUPPORT PLAN GOALS WORKED ON")}` : ""}.`,
-    `Follow-up from last time: ${follow && follow !== "none" ? follow : "None"}.`,
-    `What we did: ${(ctx.match(/WORKER SUMMARY:\n([^\n]*)/)?.[1] ?? "[NOT GIVEN]").replace(/\.$/, "")}.`,
-    `What came out of it: ${get("WHAT CAME OUT OF IT \\(worker\\)") || "[NOT GIVEN]"}.`,
-    `What changed: ${name} said: "${ctx.match(/RESIDENT'S OWN WORDS \(quote exactly\): "(.*)"$/m)?.[1] ?? ""}"`,
-    `Proof: ${proof && proof !== "none" ? proof : "Talk only: no proof yet."}`,
-    `Next step: ${steps.join("; ") || "[NOT GIVEN]"}.`,
-  ].join("\n\n");
+    `${H1}: We worked on ${get("RISKS WORKED ON \\(risk assessment\\)") || "[NOT GIVEN]"}${(([, c]) => (c ? ` on the risk assessment (${c})` : ""))(get("FORM CODES").match(/\b([A-Z]+-?\d+) = Risk assessment/) ?? [])}${given(goals) ? `, which links to ${name}'s support plan goal: ${lc(goals)}` : ""}.${follow && follow !== "none" ? ` We started from the step agreed last time: ${dot(follow)}` : ""}${get("FOCUS CHOSEN") ? ` Today's focus was ${get("FOCUS CHOSEN").replace(/^(.*?)\. /, (_, t) => `${lc(t)}: `)}` : ""}`,
+    `${H2}: On ${day}, ${name} and ${worker} met ${mode}${get("START") && !v ? ` at ${get("START")}` : ""}.${v ? ` The session ${v.about.replace(/^started/, "started at").replace(/\.$/, "")}. ${tapSentences({ first: name, presented: v.presented.split("; "), home: given(v.home) })} Time was spent as follows: ${v.time}.` : ""}`,
+    `${H3}: We ${lc(sum || "[NOT GIVEN]").replace(/^we /i, "").replace(/\.$/, "")}.${material ? ` We filled in the ${material} together.` : ""}${extra.length ? ` ${extra.join(" ")}` : ""}`,
+    v && given(v.did) ? `${H4}: ${dot(v.did.replace(/^./, (c) => c.toUpperCase()))}` : "",
+    `${H5}: ${dot(outcome || "[NOT GIVEN]")} ${proof === "none" ? "No proof was saved, so this is recorded as talk only until the next step produces some." : `Proof on file: ${dot(proof)}`}`,
+    `${H6}: ${name} said: "${words}"${answers.length ? ` ${answers.join(" ")}` : ""}`,
+    well ? `${H7}: ${name} said: "${well}"` : "",
+    felt ? `${H8}: ${((pick, rest) => `${name} said today felt ${pick.toLowerCase()}${rest ? `: ${rest}` : "."}`)(felt.split(", ")[0], felt.split(", ").slice(1).join(", "))}` : "",
+    sg ? `${H9}: ${sg}` : "",
+    v && given(v.barriers) ? `${H10}: ${dot(v.barriers.replace(/^./, (c) => c.toUpperCase()))}` : "",
+    `${H11}: ${steps.join(" ") || "[NOT GIVEN]"}`,
+  ].filter(Boolean).join("\n\n");
 }
 // Demo reader: reads the words inside an uncompressed PDF (the made-up forms in fixtures/forms), so the type comes from the content.
 // Photos and other PDFs have no readable words here, so the demo falls back to the file name.
@@ -338,6 +336,7 @@ const mockMaterial = (ctx) => {
     translation: { language: lang, title: lang ? `[Mock ${lang}] ${t.title}` : "", intro: lang ? `[Mock ${lang}] ${t.intro}` : "", sections: [], blocks: lang ? blocks(`[Mock ${lang}] `) : [] } };
 };
 const mocks = {
+  TELL: (ctx) => readTell(ctx.split("WHAT THE WORKER SAID:\n")[1] ?? "", { first: ctx.match(/^RESIDENT: (\w+)/m)?.[1] ?? "", worker: ctx.match(/^WORKER: (.*)$/m)?.[1] ?? "", today: ctx.match(/^TODAY: (\S+)/m)?.[1] }),
   RISKQ: (ctx) => {
     const lines = answerLines(ctx);
     return { questions: flaggedOf(ctx).flatMap(([id]) => lines.filter((x) => x.area === id && !x.words && x.key !== "rating" && !/^(No|Yes)$/.test(x.answer)).slice(0, 1)
@@ -393,7 +392,7 @@ const mocks = {
     nextStep: "Thu 17 Dec: check the budget again.",
     rmsDetails: mockRms(ctx),
     suggestedSteps: mockSteps(ctx),
-    crmSummary: mockCrm(ctx),
+    crmSummary: crmFrom(mockRms(ctx), ctx.match(/RESIDENT: (\w+)/)?.[1]),
     questionsBeforeApproval: /PROOF SAVED: none/.test(ctx) ? ["Was proof saved? If so, what and where?"] : [],
     safeguardingFlag: false,
     safeguardingMessage: "",
@@ -575,7 +574,7 @@ const mocks = {
     const get = (k) => ctx.match(new RegExp(`^${k}: (.*)$`, "m"))?.[1] ?? "";
     const risks = get("RISKS").split("; ").filter(Boolean), goals = get("GOALS").split("; ").filter(Boolean), words = get("WORDS"), proof = get("PROOF"), steps = JSON.parse(get("NEXT STEPS") || "[]");
     const scores = Object.fromEntries(get("RISK SCORES").split("; ").map((x) => [x.replace(/ \d+$/, ""), +x.match(/\d+$/)?.[0]]));
-    const main = risks[0] ?? "the main risk", step = steps[0]?.text ?? "the next step";
+    const main = risks[0] ?? "the main risk", step = steps[0]?.text ?? "the next step", name = ctx.match(/^(?:RESIDENT|NAME): (\w+)/m)?.[1] ?? "";
     return {
       worked: [...risks.map((area) => ({ area, kind: "risk", moved: words ? "better" : "unclear", evidence: words ? `"${words}"` : "No change recorded.", source: "Note: What changed" })),
         ...goals.map((area) => ({ area, kind: "goal", moved: "unclear", evidence: "[Mock] Worked on; no measure yet.", source: "Note: Goal / risk" }))],
@@ -584,7 +583,7 @@ const mocks = {
       journey: risks.filter((x) => scores[x]).map((risk) => ({ risk, now: scores[risk], suggested: proof !== "none" ? Math.max(1, scores[risk] - 1) : scores[risk], why: proof !== "none" ? "[Mock] Outcome with proof on file; check at review." : "[Mock] Talk only, so no change suggested.", source: "Note: Proof" })),
       concerns: [],
       nextFocus: `${main}: follow up "${step}"`,
-      questions: [{ text: `Did "${step}" happen? What came of it?`, forRisk: main }, { text: `In your own words, how is ${main.toLowerCase()} going this week?`, forRisk: main },
+      questions: [{ text: askAbout(steps[0] ?? {}, name) || "How have things been for you since last time?", forRisk: main }, { text: `In your own words, how is ${main.toLowerCase()} going this week?`, forRisk: main },
         ...goals.slice(0, 1).map((g) => ({ text: `What is the next small step towards "${g}"?`, forRisk: g }))],
     };
   },
@@ -639,6 +638,8 @@ const mocks = {
   HANDOUT: (ctx) => {
     if (/^KIND: /m.test(ctx)) return mockMaterial(ctx);
     const name = ctx.match(/^RESIDENT: ([^ ,]+)/m)?.[1] ?? "you", focus = ctx.match(/^TODAY'S FOCUS: (.*)$/m)?.[1] ?? "today's goal", lang = ctx.match(/^ALSO IN: (.*)$/m)?.[1] ?? "";
+    const rb = (ctx.split(/^READ BACK.*$/m)[1] ?? "").split("\n").filter((l) => l.startsWith("- ")).map((l) => l.slice(2));
+    if (rb.length) return { title: "Read back", sections: [{ heading: "Read back", lines: rb }], translation: { language: lang, title: `[Mock ${lang}] Read back`, sections: [{ heading: `[Mock ${lang}]`, lines: rb.map((l) => `[Mock ${lang}] ${l}`) }] } };
     const help = (ctx.split(/^WHO CAN HELP.*$/m)[1] ?? "").split("\n").filter((l) => l.startsWith("- ")).map((l) => l.slice(2));
     const sections = [{ heading: "What we are working on", lines: [`[Mock] ${focus}.`] }, { heading: "Steps", lines: ["1. We look at it together today.", "2. You try the next step this week.", "3. We check how it went next time."] }, ...(help.length ? [{ heading: "Who can help", lines: help }] : []), { heading: "Bring next time", lines: ["Any letters about this."] }];
     return { title: `${name}'s plan for today`, sections, translation: { language: lang, title: lang ? `[Mock ${lang}] ${name}'s plan for today` : "", sections: lang ? sections : [] } };

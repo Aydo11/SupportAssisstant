@@ -2,6 +2,7 @@
 // Each has one button: Fix with AI (before/after, Accept / Edit / Skip), Add it (the worker gives the fact), or Accept / Remove
 // for a suggested next step. Nothing is saved without the worker's OK; AI changes go through the same checks as Ask AI.
 import { complianceChecklist, agreedSteps, signProblem, draftBlanks } from "./timeline.js";
+import { aiWorking } from "./working.js";
 
 // Outcome that cannot be checked: empty, or only says talk happened or might help.
 export const vagueOutcome = (t = "") => !String(t).trim() || /\b(discuss(ed)?|explain(ed)?|encourag(ed|e)|could (help|improve)|might|talked|advised|signposted)\b/i.test(t) && !/\d/.test(t);
@@ -87,7 +88,7 @@ export function fixList(host, { r, d, flags, post, esc, diff, reload }) {
       <div class="row"><button type="button" class="btn" data-extra>Add and rewrite the note</button></div></details>`}</li>`; };
   const action = (x) => {
     if (x.act === "ai") return `<div class="row"><button type="button" class="btn" data-ai>Fix with AI</button>${x.flagId ? `<button type="button" class="btn ghost" data-resolve>Not needed</button>` : ""}</div>`;
-    if (x.act === "add") return `<a class="btn" href="#/session/${r.id}/${x.step}">Add it</a>`;
+    if (x.act === "add") return `<a class="btn" href="#/session/${r.id}/${x.step === "check" ? "visit" : x.step}">Add it</a>`; // "check" is now the Check the note stage
     if (x.act === "ask") return `<label for="ans-${esc(x.key)}">${esc(x.ask)}</label>${x.hint ? `<div class="muted">${esc(x.hint)}</div>` : ""}<textarea id="ans-${esc(x.key)}" rows="2"></textarea>
       <div class="row"><button type="button" class="btn" data-answer>Add it</button>${x.upload ? `<a class="btn ghost" href="#/session/${r.id}/${x.upload}">Upload a photo instead</a>` : ""}${x.flagId ? `<button type="button" class="btn ghost" data-resolve>Not needed</button>` : ""}</div>`;
     const s = x.sug;
@@ -103,7 +104,8 @@ export function fixList(host, { r, d, flags, post, esc, diff, reload }) {
     <ul class="fix-list">${[...fold.must, ...fold.top].map(row).join("")}${ticked.map((x) => `<li class="fix-row done">✓ ${esc(x.what)}</li>`).join("")}</ul>
     ${fold.rest.length ? `<details class="fix-fold"><summary>${fold.rest.length} smaller suggestion${fold.rest.length > 1 ? "s" : ""}</summary><ul class="fix-list">${fold.rest.map(row).join("")}</ul></details>` : ""}</div>`;
   const card = host.querySelector("#fixes"), find = (el) => items.find((x) => x.key === el.closest("[data-k]").dataset.k);
-  const tick = (x) => { done.set(r.id, [...(done.get(r.id) ?? []), { key: x.key, what: x.what }]); const li = card.querySelector(`[data-k="${CSS.escape(x.key)}"]`); if (li) { li.className = "fix-row done"; li.innerHTML = `✓ ${esc(x.what)}`; } };
+  const tick = (x) => { done.set(r.id, [...(done.get(r.id) ?? []), { key: x.key, what: x.what }]); const li = card.querySelector(`[data-k="${CSS.escape(x.key)}"]`); if (li) { li.className = "fix-row done"; li.innerHTML = `✓ ${esc(x.what)}`;
+    if (!globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches) li.animate([{ opacity: 0.4, transform: "translateX(-6px)" }, { opacity: 1, transform: "none" }], { duration: 240, easing: "ease-out" }); } };
   const score = (dd) => { const s = card.querySelector("#fix-score"); if (s && dd?.audit) { s.textContent = `${dd.audit.total}/20`; s.className = `pill ${dd.audit.rag}`; } };
   const oops = (where, e) => { where.querySelector(".alert")?.remove(); where.insertAdjacentHTML("afterbegin", `<div class="alert" role="alert">${esc(e.message)}</div>`); };
 
@@ -116,7 +118,7 @@ export function fixList(host, { r, d, flags, post, esc, diff, reload }) {
     const fetchNext = async (quiet) => {
       while (k < list.length) {
         const x = list[k++];
-        if (!quiet) box.innerHTML = `<div class="row muted"><div class="spin sm"></div>Asking AI for changes${list.length > 1 ? ` (${k} of ${list.length})` : ""}…</div>`;
+        if (!quiet) aiWorking(box, [`Asking AI for changes${list.length > 1 ? ` (${k} of ${list.length})` : ""}…`, "Using only what you already gave…", "Checking nothing new was added…"], { compact: true });
         try {
           const res = await post("/api/edit", { id: r.id, instruction: x.instruction, fix: x.fixText ?? "" }), ok = res.changes.filter((c) => c.ok);
           blocked += res.changes.length - ok.length;

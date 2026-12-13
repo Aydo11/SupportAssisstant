@@ -2,6 +2,7 @@
 // Works when adding a tenant (#/guided, then property, room and save as in Add resident) and for anyone already on file (#/guided/<id>, e.g. at review).
 // Progress is saved as a draft on the server as the worker goes. The questions are fixed data (riskq.js); only the signed forms count.
 import { ask } from "/ask.js";
+import { workingHtml } from "/working.js";
 import { AREAS, FOLLOW_UPS, OLD_FOLLOW_UPS, deeperOf, depthOf, concern, flagged, unrated, answerList, answersText, signProblems, NOT_ASKED, unquote } from "/riskq.js";
 import { formLabel } from "/formtypes.js";
 import { intakePage } from "/intake.js";
@@ -82,7 +83,7 @@ export async function guidedPage(app, ctx, id) {
     "Deeper questions": () => { const list = flagged(answers());
       return `<div class="muted">${list.length ? `More detail on the ${list.length} area${list.length > 1 ? "s" : ""} flagged at screening: the most for risks rated 5 or more or happening now, less for the rest. Short notes are fine: press Elaborate to write them out. Leave a box empty if you didn't ask it: it shows as "${NOT_ASKED}".` : "No area was flagged at screening, so there are no deeper questions."}</div>
       ${list.length ? `<div class="rq-flags" role="group" aria-label="Areas flagged at screening">${list.map((a) => `<button type="button" class="rq-flag${ac(a.id)}" data-go="${a.id}">${ico(a.id, 18)}<span>${esc(a.name)} <b>· rated ${+d().screen[a.id]?.rating}</b></span></button>`).join("")}</div>` : ""}
-      ${st.busy ? `<div class="card busy" aria-busy="true"><div class="row"><div class="spin"></div><div role="status">Finding extra questions from the screening answers…</div></div></div>` : ""}
+      ${st.busy ? `<div class="card busy" aria-busy="true">${workingHtml(["Finding extra questions from the screening answers…", "Checking each risk area…"])}</div>` : ""}
       ${st.err ? `<div class="alert" role="alert">${esc(st.err)} <button type="button" class="link-btn" id="gq-ask">Try again</button></div>` : ""}
       ${list.map((a) => { const dd = d().deep[a.id] ?? {}, depth = depthOf(a, d().screen[a.id], d().more?.[a.id]);
         // Answer boxes get Elaborate; their own words never do (kept exactly as said).
@@ -97,7 +98,7 @@ export async function guidedPage(app, ctx, id) {
           ${depth === "light" ? `<button type="button" class="link-btn" data-more="${a.id}">Ask more about ${esc(a.name.toLowerCase())}</button>` : ""}</div></details>`; }).join("")}
       ${nav(`<button type="button" class="btn" data-step="${d().step + 1}">Next: draft the forms</button>`, true)}`; },
     "Check and sign": () => {
-      if (st.busy || !d().forms) return `${st.err ? `<div class="alert" role="alert">${esc(st.err)} <button type="button" class="link-btn" id="gq-draft">Try again</button></div>` : `<div class="card busy" aria-busy="true"><div class="row"><div class="spin"></div><div><h2 role="status">Drafting the forms…</h2><div class="muted">From your answers only. You check and edit every line next.</div></div></div></div>`}${nav("", true)}`;
+      if (st.busy || !d().forms) return `${st.err ? `<div class="alert" role="alert">${esc(st.err)} <button type="button" class="link-btn" id="gq-draft">Try again</button></div>` : `<div class="card busy" aria-busy="true"><h2>Drafting the forms…</h2><div class="muted">From your answers only. You check and edit every line next.</div>${workingHtml(["Reading your answers…", "Drafting the risk assessment…", "Drafting the plan and goals…", "Checking nothing new was added…"])}</div>`}${nav("", true)}`;
       const f = d().forms, all = answerList(answers()), rating = (a) => +d().screen[a]?.rating || null;
       const src = (ids, added) => { const xs = (ids ?? []).map((i) => all.find((x) => x.id === i)).filter(Boolean);
         return xs.length ? `<div class="rq-from">From: ${xs.map((x) => `${esc(x.question)} <b>${esc(x.words ? `"${short(unquote(x.answer))}"` : short(x.answer))}</b>`).join("; ")}</div>` : `<div class="rq-from miss">${added ? "Added by you" : NOT_ASKED}</div>`; };

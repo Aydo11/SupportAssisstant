@@ -302,9 +302,9 @@ test("Get ready: a short handover from the last note, old or new", async () => {
 
 test("Get ready: last time's next steps are asked first, five questions at most", async () => {
   const { readyQuestions } = await import("./public/timeline.js");
-  const qs = [{ text: 'Did "Ring the GP" happen? What came of it?' }, { text: "How is money?" }, { text: "How is your mood?" }, { text: "Q4" }, { text: "Q5" }];
-  const out = readyQuestions([{ text: "Ring the GP" }, { text: "Bring the letter" }], qs).map((q) => q.text);
-  assert.deepEqual(out, ['Did "Ring the GP" happen? What came of it?', 'Did "Bring the letter" happen? What came of it?', "How is money?", "How is your mood?", "Q4"]);
+  const qs = [{ text: "Last time you were going to ring the GP. How did that go?" }, { text: "How is money?" }, { text: "How is your mood?" }, { text: "Q4" }, { text: "Q5" }];
+  const out = readyQuestions([{ text: "Ring the GP", who: "Sam" }, { text: "Bring the letter" }], qs, 5, "Sam").map((q) => q.text);
+  assert.deepEqual(out, ["Last time you were going to ring the GP. How did that go?", "Last time we agreed to bring the letter. How did that go?", "How is money?", "How is your mood?", "Q4"]);
   assert.deepEqual(readyQuestions([], qs.slice(1, 3)).map((q) => q.text), ["How is money?", "How is your mood?"]); // first visit: the prepared questions
 });
 

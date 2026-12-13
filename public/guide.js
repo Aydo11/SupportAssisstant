@@ -1,6 +1,8 @@
 // Services directory and Session guide: the rules, shared by the server, the page and the tests. Pure: no files, no network.
 // The directory is the only place a service, phone number or web address can come from. The AI (GUIDE) names services by id only.
 
+import { askAbout } from "./voice.js";
+
 export const AREAS = ["Birmingham", "West Midlands", "National"];
 export const REFER = [["self", "Self-referral"], ["worker", "Worker referral"], ["gp", "Through the GP"]];
 export const STALE_DAYS = 183; // about 6 months
@@ -205,8 +207,8 @@ export function fallbackGuide(input = {}, services = [], person = null) {
   const steps = [];
   if (fl.refused) steps.push(step("Start gently", `Say: "Last time it wasn't the right time, and that's OK. How are things with ${about} now?"`, "Listen. Don't push. Let them lead.", "Leave it for today. Ask if you can bring it up next time.", `Checked in gently about ${about}.`, [fl.refused], "",
     { together: ["Sit where they feel comfortable.", "Listen more than you talk.", "Let them choose how much to say."], expect: "About 5 minutes. They may not want to talk about it today, and that's OK.", tips: ["Keep your voice calm and friendly.", interp], show: `We can talk about ${about} only if you want to. It's OK to say no.` }));
-  else if (last) steps.push(step("Check last time's step", `Ask: "Last time we agreed: ${last}. How did it go?"`, input.last.status === "done" ? "Say well done. Ask what helped." : "If it didn't happen, ask what got in the way. No blame.", "That's OK. Agree if it still matters, and when to try again.", `Checked last time's step: ${last}.`, [openId], "",
-    { together: ["Ask how it went.", "Look at any letter or text about it together.", "Write down what happened, in their words."], expect: "About 5 minutes.", tips: ["If there is a letter or text, take a photo of it as proof.", interp], show: `Last time we agreed: ${last}. How did it go?` }));
+  else if (last) steps.push(step("Check last time's step", `Ask: "${askAbout(input.last, person ? p.first : "") || "How have things been for you since last time?"}"`, input.last.status === "done" ? "Say well done. Ask what helped." : "If it didn't happen, ask what got in the way. No blame.", "That's OK. Agree if it still matters, and when to try again.", `Checked last time's step: ${last}.`, [openId], "",
+    { together: ["Ask how it went.", "Look at any letter or text about it together.", "Write down what happened, in their words."], expect: "About 5 minutes.", tips: ["If there is a letter or text, take a photo of it as proof.", interp], show: askAbout(input.last, person ? p.first : "") || "How have things been for you since last time?" }));
   else steps.push(step("Start with how they are", `Ask: "How are things with ${about} this week?"`, "Listen. Write down anything they say in their own words.", "That's OK. Ask what would make today useful for them.", `Talked about how things are with ${about}.`, [riskId], "",
     { together: ["Ask how their week has been.", "Listen, and let them lead.", "Write down anything important in their own words."], expect: "About 5 minutes.", tips: ["Use Their words at the top to save what they say exactly.", interp], show: `How are things with ${about} this week?` }));
   if (fl.noId && input.topic !== "id") steps.push(step("Sort out ID first", `Say: "Lots of services ask for ID. Shall we start getting yours?"`, "Do together: find out which ID they can get first and fill in the form. Many services still help without ID, so ask them too.", "Ask the service what they accept instead of ID.", "Started on getting ID.", [fl.noId], "",

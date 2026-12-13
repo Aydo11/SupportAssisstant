@@ -1,7 +1,8 @@
 // Flags in notes (live while typing, on the draft, on signed notes), manual flags, the dashboard roll-up,
 // and "Ask AI..." editing with a before/after review. Nothing is saved without the worker's OK.
-import { patternFlags, FLAG_TYPES } from "/aicore.js";
-import { esc, post, who, checkThis, spinner, marked } from "/aiui.js";
+import { patternFlags, draftWarnings, SAFE_STEPS, FLAG_TYPES } from "/aicore.js";
+import { esc, post, who, checkThis, marked } from "/aiui.js";
+import { aiWorking } from "/working.js";
 
 const ICON = {
   safeguarding: '<svg class="ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>',
@@ -47,6 +48,36 @@ export function liveWording(app, ids = ["sum", "outcome"]) {
   let t;
   app.addEventListener("input", (e) => { if (ids.includes(e.target.id)) { clearTimeout(t); t = setTimeout(() => run(e.target), 400); } });
   ids.forEach((id) => { const el = app.querySelector(`#${id}`); if (el?.value.trim()) run(el); });
+}
+
+// ---------- Write up (and Tell me): warn while writing, in code, debounced, no pop-ups ----------
+// Each box: a safeguarding word (with the steps), talk only, another resident (not staff), a [blank]. Over the form: no outcome, no next step.
+const WU_BOXES = 'textarea[id^="q"], #tell, #sum, #rdid, #outcome, #barriers, #words, #well, #sgnote, #pnote, #home, #feltw, textarea[id^="n"]';
+export function writeUpWarnings(app, r, residents = [], get = () => ({})) {
+  const ctx = () => ({ today: today(), hasProof: true, others: residents.filter((x) => x.id !== r.id).map((x) => x.name), staff: [who().name, r.worker].filter(Boolean) });
+  const BOX_RULES = new Set(["safeguarding-word", "other-resident"]), TALK = new Set(["talk-only"]);
+  const whole = document.createElement("div");
+  Object.assign(whole, { className: "fl-live wu-warn", id: "wu-warn" });
+  whole.setAttribute("aria-live", "polite");
+  app.querySelector("#left")?.after(whole);
+  const run = () => {
+    const c = ctx(), fields = [...app.querySelectorAll(WU_BOXES)];
+    for (const el of fields) {
+      let box = el.parentElement.querySelector(`.fl-live[data-warn="${el.id}"]`);
+      if (!box) { el.insertAdjacentHTML("afterend", `<div class="fl-live" data-warn="${el.id}" aria-live="polite"></div>`); box = el.nextElementSibling; }
+      const seen = new Set(), talk = !["sum", "outcome"].includes(el.id); // sum and outcome already get the wording tips (liveWording)
+      const fl = patternFlags(el.value, c).filter((f) => (BOX_RULES.has(f.rule) || (talk && TALK.has(f.rule))) && !seen.has(f.rule + f.match.toLowerCase()) && seen.add(f.rule + f.match.toLowerCase()));
+      const blanks = [...new Set(el.value.match(/\[[^\]\n]{1,40}\]/g) ?? [])].map((m) => ({ type: "compliance", rule: "placeholder", match: m, reason: "A blank is still in: fill it in or take it out." }));
+      box.innerHTML = [...fl.map((f) => (f.rule === "safeguarding-word" ? { ...f, reason: `${f.reason} ${SAFE_STEPS}` } : f)), ...blanks].slice(0, 4).map((f) => chip(f)).join("");
+    }
+    const g = get();
+    whole.innerHTML = fields.some((el) => el.value.trim()) ? draftWarnings({ outcome: g.outcome, steps: g.steps ?? [] }).filter((f) => f.rule !== "placeholder").map((f) => chip({ ...f, text: f.match })).join("") : "";
+  };
+  let t;
+  app.addEventListener("input", () => { clearTimeout(t); t = setTimeout(run, 400); });
+  app.addEventListener("change", () => { clearTimeout(t); t = setTimeout(run, 400); });
+  run();
+  return run;
 }
 
 // ---------- Draft note (check step): marks in the text, chips with Fix with AI, manual flags, Ask AI bar ----------
@@ -148,7 +179,7 @@ export function askBar(host, r, noteId, reload) {
   async function run(instruction, fix = "") {
     if (!instruction.trim()) return input.focus();
     input.value = instruction;
-    out.innerHTML = spinner("Asking AI for changes…");
+    aiWorking(out, ["Asking AI for changes…", "Using only what is in the note and file…", "Checking nothing new was added…"], { compact: true });
     host.scrollIntoView({ block: "nearest" });
     let res;
     try { res = await post("/api/edit", { id: r.id, noteId, instruction, fix }); } catch (e) { out.innerHTML = `<div class="alert" role="alert">${esc(e.message)}</div>`; return; }

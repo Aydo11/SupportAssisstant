@@ -65,6 +65,20 @@ export function patternFlags(text, ctx = {}) {
   return out.sort((a, b) => a.start - b.start);
 }
 
+// While writing up (and in "Tell me"): what the whole write-up is still missing, worked out in code (no AI, works offline).
+// texts: every box's words; steps: [{ text, who, due }]. Same flag shape as patternFlags, with start -1 (about the whole write-up).
+export const SAFE_STEPS = "Safeguarding steps: make sure they are safe now; tell your manager or on-call today; write who you told and when. In an emergency call 999.";
+export function draftWarnings({ texts = [], outcome = "", steps = [] }) {
+  const out = [], add = (type, rule, reason, match = "") => out.push({ type, rule, start: -1, end: -1, match, reason });
+  if (!String(outcome).trim()) add("compliance", "no-outcome", "No outcome yet: say what came out of it, something you can check. If nothing did, say so: it counts as talk only.");
+  const real = steps.filter((x) => String(x.text ?? "").trim());
+  if (!real.length) add("compliance", "no-next-step", "No next step yet: agree one, with who does it and by when.");
+  for (const x of real) { const miss = [!String(x.who ?? "").trim() && "who does it", !String(x.due ?? "").trim() && "by when"].filter(Boolean);
+    if (miss.length) add("compliance", "next-step-gap", `This next step has no ${miss.join(" and no ")}: add it.`, x.text); }
+  for (const m of new Set(texts.join("\n").match(/\[[^\]\n]{1,40}\]/g) ?? [])) add("compliance", "placeholder", `A blank is still in: fill in ${m} or take it out.`, m);
+  return out;
+}
+
 // ---------- Quote and fact guards for AI edits ----------
 export const quotesIn = (text) => [...String(text ?? "").matchAll(/"([^"]+)"|“([^”]+)”/g)].map((m) => m[1] ?? m[2]);
 const numbers = (text) => String(text ?? "").match(/\d[\d:/.-]*\d|\d/g) ?? [];
@@ -151,7 +165,7 @@ export function sessionFacts({ r, prep = null, session = null, draft = {}, week 
     const st = STEP_STATE[draft[`fu-s${i}`]], came = cut(draft[`fu-c${i}`]);
     out.push(`Last time's agreed step (${shortDate(x.from)}): ${cut(x.text, 160).replace(/[.!?]+$/, "")}${st ? `. Now: ${st}` : ""}${came && came !== own ? `. What came of it: ${came}` : ""}`);
   });
-  const qs = readyQuestions(open, prep?.questions ?? []), boxes = [];
+  const qs = readyQuestions(open, prep?.questions ?? [], 5, String(r.name ?? "").split(" ")[0]), boxes = [];
   for (const [f, name] of [...Object.entries(DRAFT_BOXES), ...qs.map((q, i) => [`q${i}`, q.text])]) {
     const v = cut(draft[f]);
     if (!v || f === BOX_OF[kind] || (kind === "answer" && name === label) || v === own) continue;

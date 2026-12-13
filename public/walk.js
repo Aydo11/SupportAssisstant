@@ -3,6 +3,7 @@
 // In demo mode it may type made-up text into a box (put back when it leaves the page) and press Elaborate (mock AI).
 // Also: the "Stuck?" button on the main working screens, and a one-off "Need a hand?" nudge on a session or sign step.
 import { GUIDES } from "/help.js";
+import { HAND } from "/demo.js";
 import { STEP_INFO, nudgeDue, NUDGE_MS } from "/pagectx.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -44,7 +45,7 @@ export function playWalk(g, residentId) {
   let speed = localStorage.getItem("walk-speed") in SPEEDS ? localStorage.getItem("walk-speed") : "normal", talk = voice && localStorage.getItem("walk-voice") === "on";
 
   const dim = Object.assign(document.createElement("div"), { className: "wk-dim" }), spot = Object.assign(document.createElement("div"), { className: "wk-spot" });
-  const hand = Object.assign(document.createElement("div"), { className: "wk-hand", innerHTML: `<svg width="34" height="34" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3l14 8-6 1.6L10 19z" fill="#fff" stroke="#111418" stroke-width="1.6" stroke-linejoin="round"/></svg>` });
+  const hand = Object.assign(document.createElement("div"), { className: "wk-hand", innerHTML: HAND });
   const bar = Object.assign(document.createElement("section"), { className: "wk-bar" });
   bar.setAttribute("aria-label", `Walkthrough: ${g.title}`);
   bar.innerHTML = `<div class="wk-top"><b class="wk-title">${esc(g.title)}</b><button type="button" class="wk-x" data-k="close" aria-label="Close the walkthrough">✕</button></div>

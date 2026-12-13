@@ -1,5 +1,6 @@
 // Small helpers shared by the AI-first screens (flags.js, search.js, digest.js).
 import { user } from "/shell.js";
+import { workingHtml } from "/working.js";
 
 export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 export const who = () => { const u = user(); return { role: u.role, name: u.name }; };
@@ -12,7 +13,8 @@ export async function post(path, body = {}) {
   return data;
 }
 export const checkThis = (extra = "") => `<div class="ai-check" role="note"><b>Check this.</b> AI can be wrong. ${esc(extra || "Open the sources and check them before you act on it.")}</div>`;
-export const spinner = (text) => `<div class="row muted"><div class="spin sm"></div>${esc(text)}</div>`;
+// Every AI wait looks the same: the processing card (working.js). Rendered as a string here, it starts ticking once on the page.
+export const spinner = (text) => workingHtml([text], true);
 
 // Remember what to highlight on the next page (a sentence, a proof name, flagged words), then go there.
 export const jump = (href, text) => { if (text) sessionStorage.setItem("hl", text); if (location.hash === href) highlight(); else location.hash = href; };
