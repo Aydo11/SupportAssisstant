@@ -19,7 +19,7 @@ test("a done stop gives View and Edit, never Get ready or Start session", () => 
 test("current and upcoming stops get ready, overdue ones catch up, a draft is continued", () => {
   assert.equal(labels(r, stop("current"))[0], "Get ready");
   assert.equal(labels(r, stop("upcoming"))[0], "Get ready");
-  assert.equal(labels({ ...r, prep: {} }, stop("current"))[0], "Start session");
+  assert.equal(labels({ ...r, prep: {} }, stop("current"))[0], "Get ready"); // Get ready always comes first
   assert.equal(labels(r, stop("overdue"))[0], "Catch up");
   assert.equal(labels({ ...r, draft: {} }, stop("current"))[0], "Continue draft (not signed yet)");
 });

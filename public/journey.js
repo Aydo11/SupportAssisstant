@@ -70,7 +70,7 @@ export function stopActions(r, s) {
     ...(s.state === "talk" ? [{ label: "Add proof", href: `${visit}#proof` }] : []),
   ];
   if (r.draft) return [{ label: "Continue draft (not signed yet)", href: `#/check/${r.id}`, primary: true }]; // the unsigned session for this week
-  const go = r.prep ? { label: "Start session", href: `#/session/${r.id}`, primary: true } : { label: s.state === "overdue" ? "Catch up" : "Get ready", href: `#/prep/${r.id}`, primary: true };
+  const go = { label: s.state === "overdue" ? "Catch up" : "Get ready", href: `#/prep/${r.id}`, primary: true }; // Get ready always first; it has Start session
   return [go, { label: "Add proof", href: `#/residents/${r.id}/files#upload` }, { label: s.state === "current" ? "Work on something else this week" : `Work on something else in week ${s.week}`, href: `#/swap/${r.id}/${s.week}` }];
 }
 
