@@ -18,7 +18,8 @@ import { checkReview, saveReview, signOffReview, afterReview } from "../public/r
 import { raiseRequest, requestEvent } from "../public/requests.js";
 import { actionOp, withPlans, dueFor } from "../public/todo.js";
 import { closePlan } from "../public/stay.js";
-import { openItems, repeatedSentence, nextStepProblem, wordCount, endTime, SESSION_RULES } from "../public/timeline.js";
+import { openItems, repeatedSentence, mostlyRepeated, nextStepProblem, wordCount, endTime, SESSION_RULES } from "../public/timeline.js";
+import { welfareWriteUp, cleanTaps } from "../public/welfare.js";
 import { rmsDuration } from "../public/rmstypes.js";
 import { formLabel, codeFor } from "../public/formtypes.js";
 import { occupancy, roomOf } from "../properties.js";
@@ -37,7 +38,7 @@ const addMonths = (iso, m) => { const d = new Date(`${iso}T00:00:00Z`), day = d.
 const at = (date, time = "10:00") => `${date}T${time}:00.000Z`;
 const uk = (iso) => (iso ? iso.split("-").reverse().join("/") : "");
 const sha = (buf) => createHash("sha256").update(buf).digest("hex");
-let seed = 2026; // the same data every run
+let seed = 2028; // the same data every run
 const rand = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
 const pick = (list) => list[Math.floor(rand() * list.length)];
 
@@ -167,7 +168,7 @@ function session(date, spec, { by = WORKER, start = "10:00", mins = 60, late = 0
   const step = { text: next, due: nextDate, who: by };
   if (nextStepProblem([step])) throw new Error(nextStepProblem([step]));
   const fu = followUps.filter((f) => f.text !== "Next session").map((f) => f.text.replace(/\.$/, ""));
-  const summary = `We met at ${where} and ${FIRST} seemed ${presented.join(" and ").toLowerCase()}. ${did} We spent about ${mins - 15} minutes on this and 15 minutes going over last week${fu.length ? `: ${fu.join("; ").toLowerCase()}` : ""}. ${pick(SELF)}`;
+  const self = pick(SELF), summary = `We met at ${where} and ${FIRST} seemed ${presented.join(" and ").toLowerCase()}. ${did} We spent about ${mins - 15} minutes on this and 15 minutes going over last week${fu.length ? `: ${fu.join("; ").toLowerCase()}` : ""}. ${self}`;
   const proofLine = proofName ? `${proofName} (saved to Proofs).` : "Talk only: no proof yet.";
   const sections = [
     ["About the visit", `${uk(date)}, ${start}, ${mins} minutes, in person at ${where}. Who was there: ${FIRST} and ${by}.`],
@@ -177,11 +178,12 @@ function session(date, spec, { by = WORKER, start = "10:00", mins = 60, late = 0
     ["What changed", `${FIRST} said: "${words}"`],
     ["Proof", proofLine],
   ];
+  const barrier = pick(BARRIERS);
   const details = [...sections.map(([h, t]) => `${h}: ${t}`),
     `How ${FIRST} presented: ${presented.join(", ").toLowerCase()}. Room or home: tidy, no repairs reported. Safeguarding check: no concerns today.`,
     `Follow-up from last time: ${followUps.length ? followUps.map((f) => `${f.text} (${f.status}, ${f.cameOf.toLowerCase()})`).join("; ") : "none"}.`,
     `What ${FIRST} did themselves: ${FIRST} led the task and agreed the next step in their own words.`,
-    `Barriers: ${pick(BARRIERS)}`,
+    `Barriers: ${barrier}`,
     `Why this matters: ${risk} is scored ${r.risks.find((k) => k.name === risk)?.score ?? "-"} out of 10 on the ${formLabel("risk", SET).toLowerCase()}. The plan for it says: ${r.risks.find((k) => k.name === risk)?.planText || "no plan written yet"}.`,
     `Next session: ${uk(nextDate)} at ${start}, the same place unless ${FIRST} texts to change it.`,
     `Next step: ${next}, by ${uk(nextDate)}, ${by}.`].join("\n\n");
@@ -197,7 +199,8 @@ function session(date, spec, { by = WORKER, start = "10:00", mins = 60, late = 0
     actions: p ? [{ text: `Save ${p.name} to Proofs`, status: "done", who: by, when: date }] : [], nextSteps: [step],
     tenantSig: { image: signature(s.notes.length), name: NAME, at: at(date, "10:55") }, words, risks: [risk], goals: goal ? [goal] : [], followUps,
     rms: rms(date, type, "In Person", mins, nextDate, details, by, p?.name), wordCounts: { workerTyped: wordCount(summary), afterElaborate: wordCount(summary), fullDetails: wordCount(details), minDid: SESSION_RULES.minWordsDid, minDetails: SESSION_RULES.minWordsDetails },
-    typed: {}, linked: [],
+    typed: {}, linked: [], present: `${FIRST} and ${by}`, home: "Tidy, no repairs reported", residentDid: self, barriers: barrier,
+    timeOn: [{ what: risk, mins: mins - 15 }, { what: "Going over last week", mins: 15 }],
   });
   return id;
 }
@@ -206,29 +209,74 @@ function missed(date, mode, reason) {
   sentenceOk(reason);
   s.notes.push({ date, created: date, createdAt: at(date, "11:20"), ...signedAt(date, "10:00", WORKER, 0), signedAt: at(date, "11:20"), worker: WORKER, contact: mode, supportType: "Support", title: "Missed visit", text, rms: rms(date, "Support", mode, 0, "", text, WORKER) });
 }
-const HOW = ["Doing well", "OK", "OK", "Doing well", "Struggling"];
-const MODE = ["By Phone", "By Phone", "Text Message", "In Person", "By Phone"];
-// Each line is one new sentence: never the same twice (the server refuses a repeated sentence).
-const OPEN = ["Rang at lunchtime and", "Quick call before work, and", "Texted first, then rang:", "Popped my head in at the house and", "Caught up on the phone after tea;", "Called in the morning and", "Spoke at the front door and", "A short call this evening:", "Checked in by text, then a call:", "Rang after the walking group;"];
-const NEWS = ["Jordan had done a big food shop with the budget list", "Jordan was cooking pasta and sounded cheerful", "Jordan said sleep was better this week", "Jordan was tired after a long day out", "Jordan had cleaned the room and changed the bed", "Jordan was watching football with a housemate", "Jordan was on the way back from the library", "Jordan had a quiet day in and read a book", "Jordan had been for a long walk in the park", "Jordan said the heating was working fine now", "Jordan was getting ready for a shift at the food bank", "Jordan had topped up the gas meter on time", "Jordan was writing a shopping list for the week", "Jordan had spoken to family on the phone", "Jordan was making soup for the next two days", "Jordan had paid the service charge at the office", "Jordan said the recovery meeting was helpful", "Jordan had a lie-in and felt rested", "Jordan was fixing a bike lent by a neighbour", "Jordan had a haircut and was pleased with it"];
-const THEN = ["and said there was nothing new to report.", "and had no worries to raise.", "and asked about the next session time.", "and said money was fine until payday.", "and said the week was going to plan.", "and wanted to talk more at the next session.", "and had no problems in the house.", "and was looking forward to the weekend."];
-const usedLines = new Set();
-function welfareLine() {
-  for (let i = 0; i < 500; i++) {
-    const line = `${pick(OPEN)} ${pick(NEWS)} ${pick(THEN)}`.replace(/^(.)/, (c) => c.toUpperCase());
-    if (!usedLines.has(line) && !repeatedSentence(line, s.notes)) { usedLines.add(line); return line; }
-  }
-  throw new Error("Ran out of different wellbeing lines.");
+// ---- wellbeing checks: quick taps and a few words, written up the same way as the app's demo AI (public/welfare.js) ----
+// Facts follow Jordan's year: what Jordan was doing that week (WEEKS), the groups Jordan had joined by then, sleep and mood as the sessions say.
+// Their own random numbers, so the rest of the year stays the same. Never the same text twice, and never mostly copied (the server's rule).
+let wseed = 7;
+const wrand = () => ((wseed = (wseed * 1103515245 + 12345) % 2147483648) / 2147483648);
+const wpick = (list) => list[Math.floor(wrand() * list.length)];
+const maybe = (p) => wrand() < p;
+// [from week, to week, text]: only true for Jordan in those weeks.
+const W_NEWS = [[0, 3, "Jordan had unpacked the last boxes and put some photos up"], [1, 51, "Jordan had done a big food shop with the budget list"], [2, 8, "Jordan had the first GP nurse check-up booked in the diary"],
+  [4, 51, "Jordan had been to the Tuesday recovery group"], [5, 51, "Jordan had kept to the weekly budget written on paper"], [8, 51, "The rent and service charge went out by standing order"],
+  [9, 51, "Jordan had been on the Thursday walk with the group"], [10, 28, "Jordan had a talking therapies session this week"], [13, 30, "Jordan had the dentist check-up booked"],
+  [15, 17, "Jordan had been to the funeral and was spending time with family"], [16, 49, "Jordan had paid this week's five pounds off the old phone bill"], [19, 51, "Jordan had cooked the vegetable curry again at home"],
+  [20, 51, "Jordan had topped up the gas on Monday, the new day"], [24, 51, "Jordan had done a food bank shift"], [26, 51, "Five pounds had gone into the savings pot on payday"],
+  [31, 35, "Jordan had looked at warehouse jobs on the list from the job fair"], [34, 35, "Jordan had planned the bus route for the interview"], [41, 51, "Jordan had checked the housing register account"],
+  [43, 51, "Jordan had put in bids for flats this week"], [44, 51, "Jordan had followed the winter plan and gone out every day"], [46, 51, "Jordan had signed up to help at the food bank Christmas lunch"],
+  [47, 51, "Jordan had a letter about the warehouse skills course"], [48, 51, "Jordan had put the food bank certificate up on the wall"]];
+const W_WORDS = [[0, 4, "Still getting used to the quiet here."], [0, 8, "I slept a bit better last night."], [1, 9, "The nurse was kind, I didn't expect that."], [3, 12, "The diary's on the fridge so I can't ignore it."],
+  [4, 14, "The group's alright. Nobody judges you."], [5, 20, "I've still got twenty quid left and it's Thursday."], [7, 30, "Rent's gone out, I checked the app."], [9, 20, "My legs ache but it was worth it."],
+  [10, 28, "Talking about it is getting easier."], [11, 20, "Friday's still the hard one."], [14, 40, "I know everyone's name on the walk now."], [15, 18, "Some days are heavy. Today's alright."],
+  [17, 30, "I didn't pick up. I just let it ring."], [19, 40, "I made enough curry for three days."], [20, 51, "Mondays for the gas, I've got it in my phone."], [22, 30, "I'm getting proper sleep now, most nights."],
+  [24, 51, "I love the food bank. I'm good at sorting."], [26, 51, "Seeing the savings go up makes me smile."], [27, 29, "It was a rough week but I'm back on track."], [28, 31, "Sleep's gone funny again, but I know what to do."],
+  [29, 51, "They asked me to do Saturdays too!"], [30, 33, "No more toothache. Best thing ever."], [32, 36, "I can't believe I've got a CV."], [35, 38, "I'll apply again when they're hiring."],
+  [36, 51, "I don't even think about a drink most days."], [37, 49, "It's been quiet. No calls at all."], [38, 51, "I showed a new lad how to stack the shelves."], [41, 51, "A flat of my own. Can you imagine?"],
+  [43, 51, "I bid on two this week. Fingers crossed."], [44, 51, "The dark nights aren't getting to me this year."], [46, 51, "Christmas at the food bank sounds good to me."], [47, 51, "I want that forklift course."],
+  [48, 51, "That certificate is going in a frame."], [49, 51, "I'm proud of this year, honestly."]];
+const W_WORRY = [[5, 20, "Money is tight until payday"], [11, 20, "Weekends are when the urge to drink is strongest"], [15, 18, "Missing family after the funeral"], [17, 20, "The old crowd rang again"],
+  [27, 29, "The family phone call is still on Jordan's mind"], [28, 31, "Lying awake again some nights"], [31, 35, "Not knowing if the warehouse will reply"], [43, 51, "How long the housing list might take"], [44, 51, "The dark evenings coming in"]];
+const W_AGREED = ["Jordan will bring the latest letters to the next session", "Jordan will text me if anything changes before Monday", "We will look at the budget sheet together at the next session",
+  "Jordan will write any worries in the notebook to talk about on Monday", "Jordan will ring the office if the old crowd get in touch", "Jordan will keep the drink diary going this week",
+  "Jordan will put the next food bank shift on the calendar", "Jordan will check the bids on Sunday evening", "We will go through the winter plan again on Monday", "Jordan will bring the sleep diary on Monday"];
+const inWeek = (list, w) => list.filter(([a, b]) => w >= a && w <= b).map(([, , x]) => x);
+const usedWords = new Set(), usedTexts = new Set();
+function welfareTaps(w, dayN, concern) {
+  const inPerson = concern || maybe(0.25), mode = inPerson ? "In Person" : wpick(["By Phone", "By Phone", "By Phone", "Text Message", "Video"]);
+  const hard = [15, 16, 27, 28, 35, 44].includes(w), poorSleep = w < 22 || (w >= 28 && w <= 30);
+  const how = concern ? "Struggling" : hard ? wpick(["OK", "Struggling", "OK"]) : wpick(["Doing well", "OK", "Doing well", "Doing well"]);
+  const mood = concern ? ["Worried", "Quiet"] : hard ? wpick([["Quiet"], ["Low"], ["Tired", "Quiet"]]) : wpick([["Calm"], ["Cheerful"], ["Calm", "Chatty"], ["Cheerful", "Chatty"], ["Tired"], ["Calm", "Tired"]]);
+  const today = dayN === 3 && w >= 24 ? ["Work or volunteering"] : dayN === 6 && w >= 29 ? ["Work or volunteering"] : wpick([["Staying in"], ["Shopping or errands"], ["Seeing friends or family"], ["Staying in", "Shopping or errands"], []]);
+  const news = inWeek(W_NEWS, w), words = inWeek(W_WORDS, w).filter((x) => !usedWords.has(x)), worry = inWeek(W_WORRY, w);
+  const t = {
+    mode, mins: mode === "Text Message" ? 0 : wpick([5, 10, 10, 15]), how, mood, today,
+    look: inPerson || mode === "Video" ? wpick(["Well kept", "Well kept", "OK"]) : "", home: inPerson ? wpick(["Clean and tidy", "Clean and tidy", "OK"]) : "",
+    eating: maybe(0.6) ? (hard && maybe(0.5) ? "Not eating much" : "Eating well") : "", sleep: maybe(0.6) ? (poorSleep && maybe(0.6) ? "Poor sleep" : "Sleeping well") : "", meds: "",
+    news: !!concern || (news.length > 0 && maybe(0.7)), newsLine: concern ? "A visitor from the old crowd came to the door" : "",
+    words: words.length && maybe(0.75) ? wpick(words) : "", worry: !concern && worry.length && maybe(0.4) ? wpick(worry) : "", agreed: maybe(0.55) ? wpick(W_AGREED) : "",
+  };
+  if (t.news && !concern) t.newsLine = wpick(news);
+  if (concern) { t.words = "I didn't open the door. I don't want that life back."; t.agreed = "Jordan will ring the office straight away if he comes back, and we will go through the safety plan on Monday"; }
+  return t;
 }
-function welfare(date, next, concern = "") {
-  const how = concern ? "Struggling" : pick(HOW), mode = concern ? "In Person" : pick(MODE), mins = pick([5, 10, 10, 15]), line = concern ? `Popped in at the house: ${FIRST} said a man from the old crowd came to the door twice this week asking for ${FIRST} by name.` : welfareLine();
-  const w = { how, news: !!concern, newsLine: concern ? "Visitor from the old crowd at the door" : "", next, mode, mins, safeguarding: concern ? "concern" : "none", safeguardingNote: concern };
-  const text = `Welfare check. ${line} Presented: ${how}. Safeguarding check: ${concern ? `concern raised: ${concern}` : "no concerns today"}. Next step: next session ${next}, ${WORKER}.`;
-  const id = `${ID}-a${s.notes.length}`, t = at(date, concern ? "15:10" : pick(["11:30", "13:15", "16:45", "18:20"]));
-  const managerTold = concern ? { name: MANAGER, at: t } : null;
-  if (concern) (s.flags ??= []).push({ id: `f${Date.parse(t).toString(36)}seed`, noteId: id, source: "entry", type: "safeguarding", rule: "Welfare Check", text: "", reason: `Welfare Check recorded by ${WORKER}: ${concern}`, by: WORKER, at: t, status: "open", alert: MANAGER });
-  s.notes.push({ date, created: date, createdAt: t, startedAt: t, signedAt: t, signedBy: WORKER, worker: WORKER, contact: mode, supportType: "Welfare Check", title: "Welfare check", aiAssisted: true,
-    welfare: w, followUps: [], nextSteps: [{ text: "Next session", due: next, who: WORKER }], text, managerTold, rms: rms(date, "Welfare Check", mode, mins, next, text, WORKER) });
+function welfare(date, next, w, dayN, concern = "") {
+  let t, line; const why = { short: 0, long: 0, same: 0, copied: 0 };
+  for (let i = 0; i < 400 && !line; i++) {
+    t = welfareTaps(w, dayN, concern);
+    const text = welfareWriteUp({ ...t, date }, FIRST, wpick), n = wordCount(text);
+    if (n >= 60 && n <= 120 && !usedTexts.has(text) && !mostlyRepeated(text, s.notes)) line = text;
+    else why[n < 60 ? "short" : n > 120 ? "long" : usedTexts.has(text) ? "same" : "copied"]++;
+  }
+  if (!line) throw new Error(`${date}: no wellbeing write-up of 60 to 120 words that is not copied (${JSON.stringify(why)}).`);
+  usedTexts.add(line);
+  if (t.words) usedWords.add(t.words);
+  const wf = { how: t.how, news: t.news, newsLine: t.newsLine, next, mode: t.mode, mins: t.mins, safeguarding: concern ? "concern" : "none", safeguardingNote: concern, ...cleanTaps(t) };
+  const text = `Welfare check. ${line} Presented: ${t.how}. Safeguarding check: ${concern ? `concern raised: ${concern}` : "no concerns today"}. Next step: next session ${next}, ${WORKER}.`;
+  const id = `${ID}-a${s.notes.length}`, at_ = at(date, concern ? "15:10" : wpick(["11:30", "13:15", "16:45", "18:20"]));
+  const managerTold = concern ? { name: MANAGER, at: at_ } : null;
+  if (concern) (s.flags ??= []).push({ id: `f${Date.parse(at_).toString(36)}seed`, noteId: id, source: "entry", type: "safeguarding", rule: "Welfare Check", text: "", reason: `Welfare Check recorded by ${WORKER}: ${concern}`, by: WORKER, at: at_, status: "open", alert: MANAGER });
+  s.notes.push({ date, created: date, createdAt: at_, startedAt: at_, signedAt: at_, signedBy: WORKER, worker: WORKER, contact: t.mode, supportType: "Welfare Check", title: "Welfare check", aiAssisted: true,
+    welfare: wf, followUps: [], nextSteps: [{ text: "Next session", due: next, who: WORKER }], text, managerTold, rms: rms(date, "Welfare Check", t.mode, t.mins, next, text, WORKER) });
 }
 function entry(date, type, mode, mins, f, by = WORKER) { // short-form entries (no AI), as POST /api/entry builds them
   const dot = (x) => (/[.!?]$/.test(x) ? x : `${x}.`);
@@ -357,7 +405,7 @@ for (let w = 0; w < 52; w++) {
   if (w === 12) on(day(4), 2, () => entry(day(4), "Correspondence", "By Post", 5, { text: "Housing Benefit award letter received from the council and filed." }));
   if (w === 22) on(day(4), 2, () => entry(day(4), "Resident Charge", "In Person", 5, { text: "Service charge checked on the rent statement: fully paid, no arrears." }));
   // Three wellbeing checks a week; the last week has only two so far, so the app shows one is due.
-  for (const d of w === 51 ? [3, 5] : [3, 5, 6]) on(day(d), 3, () => welfare(day(d), nextSession, w === 50 && d === 3 ? "A man from the old crowd came to the door twice asking for Jordan. Jordan did not let him in. Manager told; safety plan to be gone through at the next session." : ""));
+  for (const d of w === 51 ? [3, 5] : [3, 5, 6]) on(day(d), 3, () => welfare(day(d), nextSession, w, d, w === 50 && d === 3 ? "A man from the old crowd came to the door twice asking for Jordan. Jordan did not let him in. Manager told; safety plan to be gone through at the next session." : ""));
 }
 // 4-month audit: RED, because Safeguarding (5) had no plan. The task is set, done and signed off, and plans are added.
 on(add(MOVE_IN, 120), 4, () => {

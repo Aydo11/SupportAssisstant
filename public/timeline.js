@@ -138,6 +138,15 @@ export function repeatedSentence(text, notes) {
   const seen = new Set(notes.flatMap((n) => sentencesOf(n.text).map(([, x]) => x)));
   return sentencesOf(text).find(([, x]) => seen.has(x))?.[0] ?? "";
 }
+// Welfare checks repeat plain facts ("Jordan was eating well."), so they are refused only when copied the way the file audit counts it
+// (audit.js "copied"): 85% or more of the write-up's 5-word phrases are in one earlier note. Returns a sentence to show, or "".
+const phrases5 = (t) => { const w = norm(String(t ?? "")).split(" ").filter(Boolean), out = new Set(); for (let i = 0; i + 5 <= w.length; i++) out.add(w.slice(i, i + 5).join(" ")); return out; };
+export function mostlyRepeated(text, notes) {
+  const mine = phrases5(text);
+  if (mine.size < 4) return repeatedSentence(text, notes);
+  const hit = notes.find((n) => { const p = phrases5(n.text); return [...mine].filter((x) => p.has(x)).length / mine.size >= 0.85; });
+  return hit ? (sentencesOf(text).find(([, x]) => norm(hit.text).includes(x))?.[0] ?? String(text).split(/(?<=[.!?])\s/)[0]) : "";
+}
 
 // Dates in any usual form ("2026-12-14", "14/12/2026", "Mon 14 Dec", "December 14") as "day month" keys, with the text found.
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];

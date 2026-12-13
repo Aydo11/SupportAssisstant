@@ -79,3 +79,9 @@ export function customNote(hex) {
   if (!/^#[0-9a-f]{6}$/i.test(hex ?? "")) return "";
   return contrast(hex, WHITE) < 4.8 ? "This colour is quite light, so buttons use a darker shade of it. That keeps the white words on them easy to read." : "";
 }
+
+// See-through cards (Settings > Appearance): how much of the card colour stays, in %. The rest is the background showing through, blurred.
+// Picked so writing still passes WCAG AA on every background in both modes (cards.test.js). Solid is 100.
+export const SEE_THROUGH = { solid: 100, soft: 78, glass: 58 };
+// The colour a card ends up when a % of it sits over another colour (what the contrast test reads writing against).
+export const over = (card, under, pct) => mix(under, card, pct / 100);
