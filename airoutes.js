@@ -70,7 +70,10 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
   };
   const draftText = (d) => sectionsOf(d).slice(0, -1).map((s) => `${s.heading}: ${s.text}`).join("\n");
   const sourcesOf = (r, d) => `${JSON.stringify(d.input)}\n${draftText(d)}\nUPLOADED FILES: ${allProofs(r).map((p) => p.name).join(", ")}`;
-  const flagCtx = (r, hasProof) => ({ today: todayIso(), others: residents.filter((x) => x !== r).map((x) => x.name), risks: r.risks, hasProof,
+  // staff: names that are never another resident: every staff account, the key worker, this session's worker and who was there.
+  const staffNames = (r, d) => [...(store._staff ?? []), ...(store._accounts ?? [])].map((x) => x.name)
+    .concat(r.worker, d?.input?.worker, ...String(d?.input?.present ?? "").split(/,|\band\b|&|\+/)).map((x) => String(x ?? "").trim()).filter(Boolean);
+  const flagCtx = (r, hasProof, d) => ({ today: todayIso(), others: residents.filter((x) => x !== r).map((x) => x.name), staff: staffNames(r, d), risks: r.risks, hasProof,
     previous: residents.flatMap((x) => allNotes(x).map((n) => ({ date: n.date, text: n.text }))) });
 
   // Pattern flags on the draft are re-worked out whenever the draft changes; AI and manual flags are kept.
@@ -82,13 +85,13 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
     const hasProof = !!d.input.proof || allProofs(r).some((p) => p.date === todayIso());
     for (const s of sectionsOf(d).slice(0, -1)) {
       // The heading tells the date check that a next step is meant to be in the future.
-      for (const f of patternFlags(s.heading === "Next step" ? `Next step: ${s.text}` : s.text, flagCtx(r, hasProof))) {
+      for (const f of patternFlags(s.heading === "Next step" ? `Next step: ${s.text}` : s.text, flagCtx(r, hasProof, d))) {
         if (seen.has(f.rule + f.match) || !fresh(f)) continue;
         seen.add(f.rule + f.match);
         state(r.id).flags.push({ id: newId(), noteId: "draft", source: "pattern", type: f.type, rule: f.rule, text: f.match, ...(f.use ? { use: f.use } : {}), reason: f.reason, by: "Pattern check", at, status: "open", alert: f.type === "safeguarding" ? "Team manager" : "" });
       }
     }
-    for (const f of patternFlags(draftText(d), { ...flagCtx(r, hasProof), whole: true }).filter((f) => f.start === -1 && fresh({ ...f, match: "" })))
+    for (const f of patternFlags(draftText(d), { ...flagCtx(r, hasProof, d), whole: true }).filter((f) => f.start === -1 && fresh({ ...f, match: "" })))
       state(r.id).flags.push({ id: newId(), noteId: "draft", source: "pattern", type: f.type, rule: f.rule, text: "", reason: f.reason, by: "Pattern check", at, status: "open", alert: "" });
     // An AI flag whose words were edited away is resolved, with who and when.
     for (const f of flagsOf(r)) if (f.noteId === "draft" && f.source === "ai" && f.status === "open" && f.text && !norm(draftText(d)).includes(norm(f.text))) Object.assign(f, { status: "resolved", resolvedBy: "Edit accepted", resolvedAt: at });

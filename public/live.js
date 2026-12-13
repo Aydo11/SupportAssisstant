@@ -62,28 +62,40 @@ export const OUTCOME = { done: "Done", not: "Not today", no: "They said no" };
 // out: { [step index]: { s: "done" | "not" | "no", why, at } }
 const idx = (out, s) => Object.entries(out ?? {}).filter(([, o]) => o?.s === s).map(([i]) => +i).sort((a, b) => a - b);
 
-// "What you did together": the guide's own starter for the steps done (starterText), then the ones not done today or refused.
-export function liveStarter(steps, out, first = "They") {
-  const name = (i) => steps[i]?.title ?? `Step ${i + 1}`;
-  return [starterText(steps, idx(out, "done")),
-    ...idx(out, "not").map((i) => `- Not done today: ${name(i)}`),
-    ...idx(out, "no").map((i) => `- ${first} said no to: ${name(i)}${out[i].why ? ` (reason given: ${out[i].why})` : ""}`)].filter(Boolean).join("\n");
+// "What you did together": only the steps done (the guide's own starter, starterText). Steps not done go in notDoneLine.
+export const liveStarter = (steps, out) => starterText(steps, idx(out, "done"));
+
+// Steps marked Not today or They said no, as one short line the note writer can use under what got in the way or what's next:
+// "Not done today: X (reason), Y; Sam said no to: Z (reason)". Never in What we did.
+export function notDoneLine(steps, out, first = "They") {
+  const name = (i) => `${steps[i]?.title ?? `Step ${i + 1}`}${out[i].why ? ` (${out[i].why})` : ""}`, not = idx(out, "not").map(name), no = idx(out, "no").map(name);
+  return [not.length && `Not done today: ${not.join(", ")}`, no.length && `${first} said no to: ${no.join(", ")}`].filter(Boolean).join("; ");
 }
 
-// Not today and refused steps become suggestions the worker can accept: barriers ("What got in the way") and next steps.
-// asks: questions not asked today or refused (asksLeft), after the steps.
+// Not today and refused steps become next steps the worker can accept (today's focus first). Get ready's questions never
+// become "Ask again" steps; ones not asked or refused are offered as barriers only. asks: asksLeft().
 export function liveSuggest(steps, out, { first = "They", me = "", asks = [] } = {}) {
   const name = (i) => steps[i]?.title ?? `Step ${i + 1}`, who = me ? `${first} and ${me}` : first;
   return {
-    barriers: [...idx(out, "not").map((i) => `Not done today: ${name(i)}${out[i].why ? `: ${out[i].why}` : ""}`), ...idx(out, "no").map((i) => `${first} said no to ${name(i)}${out[i].why ? `: ${out[i].why}` : ""}`),
-      ...asks.map((a) => (a.s === "no" ? `${first} didn't want to answer: ${a.title}` : `Not asked today: ${a.title}`))],
-    next: [...[...idx(out, "not"), ...idx(out, "no")].sort((a, b) => (b === focusStep(steps)) - (a === focusStep(steps)) || a - b).map((i) => ({ text: `${out[i].s === "no" ? "Ask again about" : "Try again"}: ${name(i)}`, who, due: "" })),
-      ...asks.map((a) => ({ text: `Ask again: ${a.title}`, who, due: "" }))],
+    barriers: asks.map((a) => (a.s === "no" ? `${first} didn't want to answer: ${a.title}` : `Not asked today: ${a.title}`)),
+    next: [...idx(out, "not"), ...idx(out, "no")].sort((a, b) => (b === focusStep(steps)) - (a === focusStep(steps)) || a - b).map((i) => ({ text: `${out[i].s === "no" ? "Ask again about" : "Try again"}: ${name(i)}`, who, due: "" })),
   };
+}
+
+// Next-step ideas on the write-up: ones made from what was typed today first, then at most one "Try again" for an undone
+// guide step; 3 at most, none already written. With 2 or more steps written they fold behind "More ideas (N)".
+export function pickIdeas(typed = [], live = [], used = [], have = 0) {
+  const u = used.map((t) => String(t).trim().toLowerCase()).filter(Boolean), fresh = (x) => !u.includes(String(x.text).toLowerCase());
+  const again = live.filter((x) => fresh(x) && !/^Ask again: /.test(x.text)).slice(0, 1); // "Ask again:" came from Get ready's questions in older drafts
+  return { list: [...typed.filter(fresh), ...again].slice(0, 3), fold: have >= 2 };
 }
 
 // Their words, exactly as typed or said. One quote as it is; several each in quote marks.
 export const quotesText = (caps = []) => { const q = caps.filter((c) => c.k === "quote" && c.text).map((c) => c.text); return q.length > 1 ? q.map((t) => `“${t}”`).join(" ") : q[0] ?? ""; };
+
+// Where the visit was: one place, or a second when it moved ("Casey's room, then the GP surgery"), never a list.
+export const placeText = (where = "", also = "", first = "the resident") => [where, also].map((x) => String(x).trim()).filter(Boolean)
+  .map((x) => (x === "Resident's room" ? `${first}'s room` : x)).join(", then ");
 
 export const minutes = (from, to) => Math.max(1, Math.round((Date.parse(to) - Date.parse(from)) / 6e4));
 
@@ -94,11 +106,19 @@ export const minutes = (from, to) => Math.max(1, Math.round((Date.parse(to) - Da
 // show on next time's Get ready as agreed last time (openItems in timeline.js), like any next step.
 export function writeUpFill(draft, { steps, live, first, me, mode = "In Person", risk = "", asks = [] }) {
   const patch = {}, has = (k) => String(draft[k] ?? "").trim();
-  const starter = liveStarter(steps, live.out, first);
+  const starter = liveStarter(steps, live.out);
   if (starter) patch.sum = [has("sum"), ...starter.split("\n").filter((l) => !has("sum").includes(l))].filter(Boolean).join("\n");
+  patch.notDone = notDoneLine(steps, live.out, first);
   const q = quotesText(live.caps);
   if (q && !has("words")) patch.words = q;
-  if (live.start && live.end) { patch.start = roundTo5(new Date(live.start)); patch.len = String(minutes(live.start, live.end)); }
+  // Start to Finish is only the visit length when it is 2 hours or less; longer (the screen left open), the length is the
+  // time-on minutes and the write-up asks the worker to confirm it (longVisit). The 1.5-hour timer is separate.
+  if (live.start && live.end) {
+    const span = minutes(live.start, live.end), timeOn = [0, 1, 2].reduce((t, k) => t + (+draft[`tm${k}`] || 0), 0);
+    patch.start = roundTo5(new Date(live.start));
+    if (span <= 120) patch.len = String(span);
+    else { patch.longVisit = span; if (!draft.lenOk) patch.len = timeOn ? String(timeOn) : ""; }
+  }
   patch.how = mode;
   if (risk && !draft.risk?.length) patch.risk = [risk];
   patch.liveSuggest = liveSuggest(steps, live.out, { first, me, asks });

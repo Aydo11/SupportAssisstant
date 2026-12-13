@@ -3,6 +3,7 @@
 
 import { quarters, addMonths as plusMonths } from "./plan.js";
 import { classify, MISSED_MODES } from "./rmstypes.js";
+import { placeholders } from "./guide.js";
 
 const DAY = 864e5;
 export const WELLBEING_PER_WEEK = 3;
@@ -366,8 +367,14 @@ export function signProblem(draft) {
   if (gap) return gap.ask;
   const did = ownLeft(draft.input);
   if (did) return `Add a bit more about what you did (${did} more word${did > 1 ? "s" : ""}).`;
-  const details = wordsLeft(draft.note?.rmsDetails, SESSION_RULES.minWordsDetails);
-  return details ? `The full note needs ${details} more word${details > 1 ? "s" : ""}. Answer the questions about what is missing, then elaborate it again.` : "";
+  const details = wordsLeft(draft.note?.rmsDetails, SESSION_RULES.minWordsDetails), blanks = draftBlanks(draft);
+  return details ? `The full note needs ${details} more word${details > 1 ? "s" : ""}. Answer the questions about what is missing, then elaborate it again.`
+    : blanks.length ? `Fill in or remove: ${blanks.join(", ")}` : "";
+}
+// Template blanks ("[yes or no]") left in what the worker typed or in the full note. The history of typing (typed) is not checked.
+export function draftBlanks(draft) {
+  const { typed, ...input } = draft?.input ?? {}, n = draft?.note ?? {};
+  return placeholders([JSON.stringify(input), ...(n.sections ?? []).map((s) => s.text), n.rmsDetails, n.crmSummary, n.nextStep].join("\n"));
 }
 export const agreedSteps = (draft) => [...(draft.input?.nextSteps ?? []), ...(draft.suggested ?? []).filter((x) => x.status === "accepted").map(({ text, due, who }) => ({ text, due, who }))];
 

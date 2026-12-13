@@ -6,7 +6,7 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { liveSteps, liveTasks, taskOut, undone, outcomeOk, asksLeft, focusStep, liveStarter, liveSuggest, quotesText, writeUpFill, minutes, canGoLive, splitQuote } from "./public/live.js";
+import { liveSteps, liveTasks, taskOut, undone, outcomeOk, asksLeft, focusStep, liveStarter, liveSuggest, quotesText, writeUpFill, minutes, canGoLive, splitQuote, notDoneLine, pickIdeas } from "./public/live.js";
 import { openItems, readyQuestions } from "./public/timeline.js";
 import { readFileSync } from "node:fs";
 import { fallbackGuide } from "./public/guide.js";
@@ -15,10 +15,12 @@ const guide = fallbackGuide({ topic: "money", focus: "Money and debt" });
 const steps = guide.steps; // 4 steps: start, ask, look at who can help, do one thing, agree the next step (from code, no AI)
 const out = { 0: { s: "done", at: "2026-12-13T10:05:00.000Z" }, 1: { s: "not", at: "2026-12-13T10:10:00.000Z" }, 2: { s: "no", why: "Not ready to ring them", at: "2026-12-13T10:15:00.000Z" } };
 
-test("the starter is built only from the ticks and outcomes: nothing added", () => {
-  const t = liveStarter(steps, out, "Sam");
-  assert.deepEqual(t.split("\n"), [`- ${steps[0].done}`, `- Not done today: ${steps[1].title}`, `- Sam said no to: ${steps[2].title} (reason given: Not ready to ring them)`]);
-  assert.equal(liveStarter(steps, {}, "Sam"), ""); // nothing tapped: nothing written
+test("the starter is only what was done; steps not done are one separate line", () => {
+  const t = liveStarter(steps, out);
+  assert.deepEqual(t.split("\n"), [`- ${steps[0].done}`]); // What we did is only what was done
+  assert.equal(notDoneLine(steps, out, "Sam"), `Not done today: ${steps[1].title}; Sam said no to: ${steps[2].title} (Not ready to ring them)`);
+  assert.equal(notDoneLine(steps, { 1: { s: "not", why: "No time" }, 3: { s: "not" } }, "Sam"), `Not done today: ${steps[1].title} (No time), ${steps[3].title}`);
+  assert.equal(liveStarter(steps, {}), ""); // nothing tapped: nothing written
   assert.ok(!t.includes(steps[3].title)); // an untouched step is never in it
 });
 
@@ -34,7 +36,7 @@ test("quotes are carried over exactly, as typed or said", () => {
 
 test("not-today and refused steps become suggested barriers and next steps, to accept", () => {
   const s = liveSuggest(steps, out, { first: "Sam", me: "Jo Bloggs" });
-  assert.deepEqual(s.barriers, [`Not done today: ${steps[1].title}`, `Sam said no to ${steps[2].title}: Not ready to ring them`]);
+  assert.deepEqual(s.barriers, []); // the steps are in the not-done line instead (notDoneLine)
   assert.deepEqual(s.next.map((x) => x.text), [`Try again: ${steps[1].title}`, `Ask again about: ${steps[2].title}`]);
   assert.ok(s.next.every((x) => x.who === "Sam and Jo Bloggs" && x.due === "")); // the worker picks the date
   const fill = writeUpFill({}, { steps, live: { out, caps: [] }, first: "Sam", me: "Jo Bloggs" });
@@ -165,14 +167,15 @@ test("safeguarding and today's focus can't be left blank: Done, They said no, or
 test("Not today and refused become next steps, and next time's Get ready asks about them (agreed last time)", () => {
   const t = liveTasks(steps, QS), live = { out: { 1: { s: "not", why: "No time" }, 2: { s: "no" } }, more: { q2: { s: "not" } }, caps: [], start: "2026-12-13T10:00:00Z", end: "2026-12-13T10:40:00Z" };
   const fill = writeUpFill({}, { steps, live, first: "Sam", me: "Jo Bloggs", asks: asksLeft(t, live) });
-  assert.deepEqual([fill.n0, fill.n1, fill.n2], [`Try again: ${steps[1].title}`, `Ask again about: ${steps[2].title}`, `Ask again: ${QS[2].text}`]);
+  assert.deepEqual([fill.n0, fill.n1, fill.n2], [`Try again: ${steps[1].title}`, `Ask again about: ${steps[2].title}`, undefined]); // Get ready's questions are not next steps
+  assert.ok(!fill.liveSuggest.next.some((x) => x.text.startsWith("Ask again: ")));
   assert.equal(fill.w0, "Sam and Jo Bloggs");
   assert.ok(fill.liveSuggest.barriers.includes(`Not asked today: ${QS[2].text}`));
   const many = writeUpFill({}, { steps, live: { ...live, out: { 0: { s: "not" }, 1: { s: "not" }, 2: { s: "not" }, 3: { s: "not", why: "No time" } } }, first: "Sam", me: "Jo", asks: [] });
   assert.equal(many.n0, `Try again: ${steps[3].title}`); // today's focus comes first: only 3 next steps fit
   assert.equal(writeUpFill({ n0: "Sam to ring the GP" }, { steps, live, first: "Sam", me: "Jo", asks: [] }).n0, undefined); // the worker's own next steps are kept
   // Signed: the note's next steps are open items, which Get ready asks about next time.
-  const nextSteps = [0, 1, 2].map((i) => ({ text: fill[`n${i}`], who: fill[`w${i}`], due: "" }));
+  const nextSteps = [0, 1].map((i) => ({ text: fill[`n${i}`], who: fill[`w${i}`], due: "" }));
   const r = { notes: [{ id: "n1", date: "2026-12-13", text: "We met and talked about money.", nextSteps }], proofs: [], risks: [] };
   const asks = readyQuestions(openItems(r), []).map((q) => q.text);
   assert.deepEqual(asks, nextSteps.map((x) => `Did "${x.text}" happen? What came of it?`));

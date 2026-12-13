@@ -66,7 +66,7 @@ export function noteFlags(app, r, residents, reload) {
   askBar(app.querySelector("#ask-bar"), r, null, reload);
   card.addEventListener("click", (e) => {
     const m = e.target.closest("mark[data-flag]"), row = m && app.querySelector(`[data-chip="${m.dataset.flag}"]`);
-    if (row) { row.hidden = false; row.scrollIntoView({ block: "center" }); }
+    if (row) { row.closest("details")?.setAttribute("open", ""); row.scrollIntoView({ block: "center" }); } // it may be in the folded "smaller suggestions"
   });
   manualFlag(card, r, reload);
 }

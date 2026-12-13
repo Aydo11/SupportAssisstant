@@ -253,8 +253,15 @@ SERVICES (the only ones you may name, by id): ${JSON.stringify(forAi)}`);
   } catch { return fallback; }
 }
 
-// "What we did" starter: only the steps the worker ticked, in order. Nothing else is added.
-export const starterText = (steps = [], ticked = []) => steps.filter((_, i) => ticked.map(Number).includes(i)).map((s) => `- ${s.done || s.title}`).join("\n");
+// A template blank left to fill in: "[yes or no]", "[name]", "[date]", "[ask your worker]". Not "[NOT GIVEN]" (the note's own
+// marker for a missing fact, handled by the note check), "[R]" or initials (redaction), or the demo AI's "[Mock]".
+const BLANK = /\[(?!Mock\])[A-Za-z][a-z0-9 ,.'/-]{1,40}\]/g;
+export const placeholders = (text) => [...new Set(String(text ?? "").match(BLANK) ?? [])];
+
+// "What we did" starter: only the steps the worker ticked, in order. Nothing else is added, and never an unfilled blank:
+// a step's "done" line with one falls back to its title, and a title with one is left out.
+export const starterText = (steps = [], ticked = []) => steps.filter((_, i) => ticked.map(Number).includes(i))
+  .map((s) => [s.done, s.title].find((t) => t && !placeholders(t).length)).filter(Boolean).map((t) => `- ${t}`).join("\n");
 
 // Always on the guide, never from the AI.
 export const SAFETY = ["They say someone is hurting them, threatening them or making them do things.", "They talk about ending their life or hurting themselves.", "A child or another adult may be at risk.", "They seem very unwell, very drunk or high, or may have overdosed."];

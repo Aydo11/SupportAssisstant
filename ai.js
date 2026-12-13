@@ -470,7 +470,8 @@ const mocks = {
     if (/^LOCKED: yes/m.test(ctx)) return { changes: [{ section: "Late entry", before: "", after: `[Mock] Clarification added at the worker's request (${instruction}). The original note above is unchanged.`, why: `Worker asked: ${instruction}` }], cannotDo: "" };
     const inSec = (t) => sections.find((s) => s.text.includes(t));
     if (fix && inSec(fix)) {
-      const after = fix.replace(/\b(discussed|talked about|chatted|spoke about)\b/gi, "worked through").replace(/\b(Sam|Alex)( \w+)?\b/g, "another resident");
+      if (/^\[[^\]]+\]$/.test(fix)) return { changes: [{ section: inSec(fix).heading, before: fix, after: "", why: "[Mock] Takes out the unfilled blank." }], cannotDo: "" };
+      const after = fix.replace(/\b(discussed|talked about|chatted|spoke about)\b/gi, "worked through").replace(/\b(Sam|Alex)( \w+)?\b/g, (m) => (/another resident/i.test(instruction) ? "another resident" : m));
       return { changes: [{ section: inSec(fix).heading, before: fix, after: after === fix ? `[Mock] ${fix}` : after, why: "[Mock] Fixes the flagged text using only what is already there." }], cannotDo: "" };
     }
     const did = sections.find((s) => /did/i.test(s.heading)) ?? sections[0], quoted = sections.find((s) => /"[^"]+"/.test(s.text)), crm = sections.find((s) => s.heading === "CRM summary");
