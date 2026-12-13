@@ -49,6 +49,6 @@ export function mainAction(r, { canAdd, draftHref }) {
   if (r.archived || !canAdd) return null;
   if (r.session) return { href: draftHref, label: "Carry on with session", icon: "play" };
   if (!r.roadmap) return { href: `#/roadmap/${r.id}`, label: "Build plan", icon: "map" };
-  if (r.prep) return { href: `#/session/${r.id}`, label: "Start session", icon: "play" };
+  if (r.prep) return { href: `#/live/${r.id}`, label: "Start session", icon: "play" };
   return { href: `#/prep/${r.id}`, label: "Get ready", icon: "todo" };
 }
