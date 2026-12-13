@@ -4,6 +4,7 @@
 import { exportBlocks } from "/pdfwrite.js";
 import { dateField, wirePickers } from "/datepick.js";
 import { addDays, localIso } from "/timeline.js";
+import { readFile } from "/files.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const nice = (d) => (d ? new Date(`${d}T12:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "");
@@ -71,7 +72,7 @@ const setQ = (changes) => {
   for (const [k, v] of Object.entries(changes)) v === "" || v == null ? q.delete(k) : q.set(k, v);
   location.hash = `#/${path}${q.size ? `?${q}` : ""}`;
 };
-const TABS = [["overview", "Overview"], ["agents", "Managing agents"], ["properties", "Properties"], ["tenants", "Tenants (audits)"], ["flags", "Flags"], ["requests", "Requests"], ["reports", "Reports"]];
+const TABS = [["overview", "Overview"], ["agents", "Managing agents"], ["properties", "Properties"], ["tenants", "Tenants (audits)"], ["flags", "Flags"], ["requests", "Requests"], ["records", "Record requests"], ["reports", "Reports"]];
 const AGENT_TABS = [["summary", "Summary"], ["properties", "Properties"], ["tenants", "Tenants"], ["flags", "Flags"], ["history", "Audit history"], ["requests", "Requests"]];
 const tabBar = (list, on, href, label) => `<nav class="tabs" aria-label="${label}">${list.map(([k, l]) => `<a href="${href(k)}"${k === on ? ' aria-current="page"' : ""}>${l}</a>`).join("")}</nav>`;
 const crumbs = (list) => `<nav class="crumbs muted" aria-label="Where you are">${list.map(([l, h], i) => (h && i < list.length - 1 ? `<a href="${h}">${esc(l)}</a>` : `<span>${esc(l)}</span>`)).join(" › ")}</nav>`;
@@ -185,6 +186,7 @@ export async function governancePage(ctx) {
   if (first === "agent") return agentPage(ctx, a, b || "summary");
   if (first === "property") return propertyPage(ctx, a, b);
   if (first === "tenant") return tenantPage(ctx, a);
+  if (first === "batch") return batchPage(ctx, a);
   const { app, api, user, toast } = ctx, tab = TABS.some(([k]) => k === first) ? first : "overview", t0 = performance.now(), d = await api("/api/rsl"), ms = Math.round(performance.now() - t0), o = d.overall;
   const open = d.requests.filter((q) => q.status !== "done");
   app.innerHTML = `<div class="row between wrap"><div><h1>Governance</h1><div class="muted">${d.agentCount.toLocaleString()} managing agents · ${d.propertyCount.toLocaleString()} properties · ${o.tenants.toLocaleString()} tenants. Counts, scores and initials only: no names or notes.${d.scale ? " <b>Fictional scale dataset.</b>" : ""}</div></div><a class="btn ghost sm" href="#/weekly">Weekly report</a></div>
@@ -214,6 +216,9 @@ export async function governancePage(ctx) {
     body.querySelector("form").onsubmit = (e) => { e.preventDefault(); setQ({ q: body.querySelector("#fq").value.trim() }); };
     body.querySelector("[data-f]").onchange = (e) => setQ({ level: e.target.value });
     body.querySelectorAll("[data-page]").forEach((x) => (x.onclick = () => { setQ({ page: x.dataset.page }); scrollTo(0, 0); }));
+  } else if (tab === "records") {
+    body.innerHTML = `<div class="muted" role="status">Loading…</div>`;
+    await recordsTab(ctx, body);
   } else if (tab === "requests") {
     const { q } = here(), st = q.get("status") ?? "";
     const list = d.requests.filter((r) => !st || r.status === st);
@@ -349,3 +354,67 @@ export async function rslRequestsCard({ app, api, user, toast }, agents, reload)
     catch (err) { f.insertAdjacentHTML("afterbegin", `<div class="alert" role="alert">${esc(err.message)}</div>`); }
   }));
 }
+
+// ---------- Record requests from councils: every batch across every managing agent (server-paged), and one batch with its pack ----------
+const B_PILL = { overdue: "RED", soon: "AMBER", open: "soft", ready: "GREEN", sent: "blue", council: "GREEN", withdrawn: "soft" };
+const bPill = (st, words) => `<span class="pill ${B_PILL[st]}">${esc(words[st])}</span>`;
+const bMeter = (a, b) => `<div class="meter lo" role="img" aria-label="${a} of ${b} ready"><div style="width:${b ? Math.round((a / b) * 100) : 0}%"></div></div>`;
+const toBatch = (id) => `#/governance/batch/${enc(id)}`;
+const NO_ORG = `<div class="card empty"><div class="muted">Your account is not linked to an RSL yet, so no record requests are shown. Ask an admin to set your organisation on the Staff page.</div></div>`;
+
+async function recordsTab(ctx, body) {
+  const { api } = ctx, { q } = here(), d = await api(`/api/rsl/batches?${q}`), t = d.totals;
+  if (!d.org) return (body.innerHTML = NO_ORG);
+  const opt = (k, list, all) => `<select data-f="${k}" aria-label="${all}"><option value="">${all}</option>${list.map(([v, l]) => `<option value="${esc(v)}"${q.get(k) === v ? " selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
+  body.innerHTML = `<div class="grid stats">${stat("Open batches", t.batches.toLocaleString(), `${t.open.toLocaleString()} tenants asked for`)}${stat("Ready", t.ready.toLocaleString(), t.open ? `${Math.round((t.ready / t.open) * 100)}% of open tenants` : "")}
+      ${stat("Overdue", t.overdue ? `<b class="bad">${t.overdue.toLocaleString()}</b>` : "0", "tenants past the due date, not ready")}${stat("Average days to ready", t.avgDays ?? "–", "from the council's request to marked ready")}</div>
+    <details class="card"${q.get("agent") ? "" : " open"}><summary><b>By managing agent</b> <span class="muted">${d.strip.length.toLocaleString()} with requests · most overdue first</span></summary>
+      <div class="scroll"><table class="tbl num"><tr><th>Managing agent</th><th>Open</th><th>Ready</th><th>Overdue</th><th>Average days to ready</th></tr>
+      ${d.strip.slice(0, 15).map((a) => `<tr><td class="text"><button type="button" class="link-btn" data-agent="${esc(a.agent)}">${esc(a.agent)}</button></td><td>${a.open.toLocaleString()}</td><td>${a.ready.toLocaleString()}</td><td>${n(a.overdue)}</td><td>${a.avgDays ?? "–"}</td></tr>`).join("")}</table></div>
+      ${d.strip.length > 15 ? `<div class="muted">Showing the 15 with most overdue. Pick any agent in the filter below to see all of theirs.</div>` : ""}</details>
+    <form class="rsl-filter" role="search"><label class="sr" for="bq">Search batches</label><input id="bq" type="search" value="${esc(q.get("q") ?? "")}" placeholder="Batch name, ID or council reference"><button class="btn">Search</button>
+      ${opt("agent", d.agents.map((a) => [a, a]), "Any managing agent")}${opt("council", d.councils.map((c) => [c, c]), "Any council")}
+      ${opt("status", [["live", "Still open"], ...Object.entries(d.words)], "Any status")}${opt("due", [["overdue", "Overdue"], ["7", "Due in 7 days"], ["30", "Due in 30 days"]], "Any due date")}
+      ${[...q.keys()].some((k) => k !== "page") ? `<button type="button" class="btn ghost" data-clear>Clear filters</button>` : ""}</form>
+    <div class="muted" aria-live="polite">${d.total.toLocaleString()} batch${d.total === 1 ? "" : "es"}${d.pages > 1 ? ` · page ${d.page} of ${d.pages.toLocaleString()}` : ""}. Overdue first. References and figures only.</div>
+    <div class="stack">${d.rows.map((r) => `<a class="card rsl-batch" href="${toBatch(r.id)}"><div class="row between wrap"><b>${esc(r.name)}</b>${bPill(r.status, d.words)}</div>
+      <div class="muted">${esc(r.id)} · ${esc(r.from)}${r.ref ? ` · ref ${esc(r.ref)}` : ""} · due ${esc(nice(r.due))} · ${esc(r.agents.slice(0, 3).join(", "))}${r.agents.length > 3 ? ` and ${r.agents.length - 3} more` : ""}</div>
+      <div><b>${r.ready.toLocaleString()} of ${r.tenants.toLocaleString()}</b> ready${r.overdue ? ` · <b class="bad">${r.overdue} overdue</b>` : ""}${r.council ? ` · sent to the council ${esc(nice(r.council.sentOn))}` : ""}</div>${bMeter(r.ready, r.tenants)}</a>`).join("") || `<div class="card empty"><div class="muted">No batches match. Try clearing a filter.</div></div>`}</div>
+    ${d.pages > 1 ? `<div class="row between rsl-pager"><button type="button" class="btn ghost" data-page="${d.page - 1}"${d.page === 1 ? " disabled" : ""}>← Previous</button><span class="muted">Page ${d.page} of ${d.pages.toLocaleString()}</span><button type="button" class="btn ghost" data-page="${d.page + 1}"${d.page === d.pages ? " disabled" : ""}>Next →</button></div>` : ""}`;
+  body.querySelector(".rsl-filter").onsubmit = (e) => { e.preventDefault(); setQ({ q: body.querySelector("#bq").value.trim() }); };
+  body.querySelectorAll("[data-f]").forEach((el) => (el.onchange = () => setQ({ [el.dataset.f]: el.value })));
+  body.querySelectorAll("[data-agent]").forEach((b) => (b.onclick = () => setQ({ agent: b.dataset.agent })));
+  body.querySelector("[data-clear]")?.addEventListener("click", () => (location.hash = "#/governance/records"));
+  body.querySelectorAll("[data-page]").forEach((b) => (b.onclick = () => { setQ({ page: b.dataset.page }); scrollTo(0, 0); }));
+}
+
+const B_LOG = { send: "Sent to you", grant: "Names allowed in the pack", download: "Pack downloaded", council: "Marked sent to the council", withdraw: "Withdrawn" };
+async function batchPage(ctx, id) {
+  const { app, api, user, toast } = ctx, b = await api(`/api/rsl/batch?id=${enc(id)}`), u = user(), open = !["council", "withdrawn"].includes(b.status);
+  app.innerHTML = `${crumbs([["Governance", "#/governance/overview"], ["Record requests", "#/governance/records"], [b.name]])}
+    <div class="row between wrap"><div><h1>${esc(b.name)}</h1><div class="muted">${esc(b.id)} · ${esc(b.fromName ? `${b.from} (${b.fromName})` : b.from)}${b.ref ? ` · ref ${esc(b.ref)}` : ""} · asked ${esc(nice(b.requestDate))} · due ${esc(nice(b.due))}</div></div>${bPill(b.status, b.words)}</div>
+    <section class="card stack"><div><b>${b.ready} of ${b.tenants}</b> of your tenants ready${b.overdue ? ` · <b class="bad">${b.overdue} overdue</b>` : ""}. They asked for: ${esc(b.wantsWords.join(", "))}.</div>${bMeter(b.ready, b.tenants)}
+      ${b.status === "council" ? `<div class="banner GREEN card"><b>Sent to the council ${esc(nice(b.council.sentOn))} (${esc(b.council.how)}).</b> This batch is closed. It stays in each tenant's history.</div>`
+        : !b.sentAt ? `<div class="muted">The managing agent is still getting these ready. You can download the pack once they send it to you.</div>`
+        : b.canDownload ? `<div class="row wrap"><a class="btn" href="/api/rsl/pack?id=${enc(b.id)}" download>Download pack (.zip)</a><span class="muted">One folder per tenant with their whole file (PDF, spreadsheet, forms, documents and proofs) and a cover sheet. Every download is logged.</span></div>`
+        : `<div class="card banner" role="note"><b>The pack is not available yet: it has tenants' names.</b> You see references and figures only. To get the pack with names, the managing agent's admin must allow names for this batch (${esc(b.id)}), saying why. They do this on their Record requests page; you get a message when it is done.</div>`}
+      ${u.role === "rsl" && b.sentAt && open ? `<details><summary class="btn ghost">Mark sent to the council</summary><form class="stack" data-council>
+        <div class="grid"><div><label>How it was sent<select name="how">${["Email", "Secure portal", "Post", "By hand"].map((h) => `<option>${h}</option>`).join("")}</select></label></div>
+        <div><label>Date sent<input type="date" name="sentOn" value="${b.today}" min="${esc(b.requestDate)}" max="${b.today}"></label></div></div>
+        <label>Note <span class="muted">(optional)</span><textarea name="note" rows="2" maxlength="500"></textarea></label>
+        <label>Receipt <span class="muted">(optional: PDF or photo)</span><input type="file" name="file" accept="application/pdf,image/png,image/jpeg,image/webp"></label>
+        <div class="alert" role="alert" hidden></div><div class="actions"><button class="btn">Mark sent and close the batch</button></div></form></details>` : ""}</section>
+    <section class="card"><h2>Tenants <span class="count">${b.tenants}</span></h2><div class="scroll"><table class="tbl"><tr><th>Reference</th><th>Initials</th><th>Managing agent</th><th>Property</th><th>Status</th><th>Missing from the file</th></tr>
+      ${tenantRowsOf(b)}</table></div></section>
+    <section class="card"><h2>History</h2><ul class="rq-log"><li>${esc(nice(b.requestDate))}: asked by ${esc(b.from)}; raised by ${esc(b.raisedBy)}</li>${b.log.map((e) => `<li>${esc(nice(e.at.slice(0, 10)))}: ${esc(B_LOG[e.op] ?? e.op)}${e.op === "grant" ? ` (${esc(e.reason)})` : ""}${e.op === "council" ? ` (${esc(e.how)}, ${esc(nice(e.sentOn))})` : ""}${e.op === "download" ? (e.named ? ", with names" : "") : ""} by ${esc(e.by)}</li>`).join("")}</ul></section>`;
+  const f = app.querySelector("[data-council]");
+  if (f) f.onsubmit = async (e) => {
+    e.preventDefault();
+    const v = new FormData(f), file = v.get("file");
+    try {
+      await api("/api/rsl/council", { req: b.id, how: v.get("how"), sentOn: v.get("sentOn"), note: v.get("note"), file: file?.size ? { name: file.name, type: file.type, data: await readFile(file) } : null });
+      toast("Marked sent to the council. The batch is closed."); batchPage(ctx, id);
+    } catch (err) { const a = f.querySelector(".alert"); a.hidden = false; a.textContent = err.message; }
+  };
+}
+const tenantRowsOf = (b) => b.tenantList.map((t) => `<tr><td>${esc(t.ref)}</td><td>${esc(t.initials)}</td><td>${esc(t.agent)}</td><td>${esc(t.property)}</td><td>${t.status === "Not ready" ? `<b class="bad">Not ready</b>` : esc(t.status)}${t.readyOn ? ` <span class="muted">${esc(nice(t.readyOn))}</span>` : ""}</td><td>${t.gaps.length ? esc(t.gaps.join(" ")) : `<span class="muted">Nothing flagged</span>`}</td></tr>`).join("");

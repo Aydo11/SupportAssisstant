@@ -2210,7 +2210,7 @@ async function route() {
     else if (page === "review") { if (!find(id)) return noAccess(); reviewPage(app, { api, r: find(id), q: tab, today: isoToday(), toast, fail, reload: route }); }
     else if (page === "ailog") await aiLogPage(app);
     else if (page === "accesslog") await accessLogPage(app);
-    else if (page === "requests") await requestsPage({ app, api, user });
+    else if (page === "requests") await requestsPage({ app, api, user, toast });
     else if (page === "chats") await chatsPage({ app, residents, toast }, id);
     else if (page === "governance") await governancePage({ app, api, user, toast }, id, tab);
     else await dashboard();

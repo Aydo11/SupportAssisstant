@@ -1,6 +1,6 @@
 [
   {
-    "id": "alex",
+    "id": "alex", "dob": "1992-05-14",
     "name": "Alex Sample",
     "age": 34,
     "property": "10 Example Street",
@@ -86,7 +86,7 @@
     ]
   },
   {
-    "id": "sam",
+    "id": "sam", "dob": "1999-02-03",
     "name": "Sam Example",
     "age": 27,
     "property": "10 Example Street",
@@ -144,7 +144,7 @@
     ]
   },
   {
-    "id": "robin",
+    "id": "robin", "dob": "1985-08-21",
     "name": "Robin Placeholder",
     "age": 41,
     "property": "22 Sample Road",
@@ -1020,7 +1020,7 @@
     }
   },
   {
-    "id": "kit",
+    "id": "kit", "dob": "1997-11-30",
     "name": "Kit Demo",
     "age": 29,
     "property": "4 Harbour Row",
