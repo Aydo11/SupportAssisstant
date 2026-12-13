@@ -202,7 +202,17 @@ export function rmsProblems(text, { answers = [], sources = "", earlier = [] }) 
   const cut = (t) => (t.length > 90 ? `${t.slice(0, 90)}…` : t);
   return [...quotes.filter((q) => !answers.some((a) => String(a ?? "").includes(q))).map((q) => `The note quotes "${cut(q)}", but that is not in what the resident said: check their words in Questions, then write the note again.`),
     ...[...datesIn(text)].filter(([k]) => !known.has(k)).map(([, raw]) => `The note mentions ${raw}, but that date is not in the session or the file: check the dates, then write the note again.`),
-    ...(copied ? [`This sentence is the same as an earlier note: "${cut(copied)}". Add what was different about today, then write the note again.`] : [])];
+    ...(copied ? [`This sentence is the same as an earlier note: "${cut(copied)}". Add what was different about today, then write the note again.`] : []),
+    ...newFacts(text, sources).map((x) => `The note says "${x}", but that is not in the session or the file: check it, then write the note again.`)];
+}
+// Numbers and names in the note that the session and file never gave (dates and quotes are checked above). At most 3.
+const COMMON_CAPS = new Set(["The", "This", "That", "They", "Their", "Then", "There", "These", "She", "Her", "His", "And", "But", "When", "After", "Before", "During", "Today", "Next", "Asked", "Proof", "No", "On", "We", "Need", "About", "What", "How", "Safeguarding", "Time", "Steps", "Agreed", "Also", "Both", "Some", "Any", "All", "One", "Two", "Three", "Ring", "Post", "Check", "Bring", "Book", "Set", "Call", "Send", "Read", "Write", "Fill", "Find", "Take", "Get", "Keep", "Make", "Go", "Use", "Help", "Look", "Ask", "Tell", "Talk", "Pay", "Open", "Visit", "Meet", "See", "Start", "Stop", "Try", "Work", "Plan", "Rent", "Money", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday", "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December", "In", "Person", "Phone", "Video", "Text", "Message", "Room", "Office", "Support", "Mock", "NOT", "GIVEN", "OK", "Good", "Not", "Yes", "Talk", "Only", "Settled", "Positive", "Low", "Anxious", "Tired", "Unwell", "Angry", "Seemed", "Calm", "None", "Resident", "Worker"]);
+export function newFacts(text, sources) {
+  const src = String(sources ?? ""), low = src.toLowerCase(), t = String(text ?? "").replace(/"[^"]*"|“[^”]*”/g, " "); // quotes: checked word for word above
+  const noDates = [...datesIn(t).values()].reduce((x, raw) => x.split(raw).join(" "), t).replace(/\b(19|20)\d{2}\b/g, " ");
+  const nums = [...new Set(noDates.match(/£?\d+(?:[.:]\d+)?/g) ?? [])].filter((n) => !src.includes(n.replace(/^£/, "")));
+  const names = [...new Set(noDates.match(/\b[A-Z][a-z]{2,}(?:\s[A-Z][a-z]{2,})*\b/g) ?? [])].flatMap((n) => n.split(/\s/)).filter((w) => !COMMON_CAPS.has(w) && !low.includes(w.toLowerCase()));
+  return [...nums, ...new Set(names)].slice(0, 3);
 }
 
 // Support plan goals: from the uploaded support plan, else from the plan text on file ("1) ... 2) ...").

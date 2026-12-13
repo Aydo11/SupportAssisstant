@@ -1574,7 +1574,7 @@ async function session(id, step = "") {
     return { id, answers: qs.map((q, i) => ({ q: q.text, a: v(`#q${i}`) })), words: v("#words"), summary: v("#sum"), how: ticked("how")[0] || "In Person", supportType: ticked("stype")[0] || "Support", prompts: Object.fromEntries(RMS_PROMPTS.map(([k]) => [k, v(`#rp-${k}`)])), duration: len ? `${len} minutes${v("#start") ? ` (${v("#start")} to ${v("#end")})` : ""}` : "", date: v("#sdate"), worker: v("#who"),
       proof: v("#proof"), proofFiles: (saved.proofFiles ?? []).map((f) => f.file), proofNames: (saved.proofFiles ?? []).map((f) => f.name),
       title: v("#title"), risks: ticked("risk"), goals: ticked("goal"), goal: ticked("risk")[0] || "", start: v("#start"), end: v("#end"), location: placeText(v("#loc"), v("#loc2"), first), interpreter: v("#interp"), present: v("#present"), presented: ticked("presented"), presentedNote: v("#pnote"), home: v("#home"),
-      wentWell: v("#well"), felt: { pick: ticked("felt")[0] || "", words: v("#feltw") },
+      wentWell: v("#well"), felt: { pick: ticked("felt")[0] || "", words: v("#feltw") }, tell: v("#tell"),
       safeguarding: ticked("sg")[0] || "", safeguardingNote: v("#sgnote"), residentDid: v("#rdid"), barriers: v("#barriers"), notDone: lv.notDone ?? "",
       timeOn: [0, 1, 2].map((k) => ({ what: v(`#ta${k}`) || (+v(`#tm${k}`) ? ticked("risk")[k] || ticked("risk")[0] || "Support" : ""), mins: +v(`#tm${k}`) || 0 })).filter((t) => t.what || t.mins), outcome: v("#outcome"), outcomeStatus: ticked("ostat")[0] || "Outcome achieved",
       aiAddedWords: Math.max(0, saved.aiAdded?.sum ?? 0),
