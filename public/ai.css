@@ -161,3 +161,4 @@ a.line .fl-chip{color:var(--ink)}
 .asst-panel.resizing{user-select:none;animation:none}
 .asst-panel>div:last-child{min-height:100%}
 @media (max-width:599px){.asst-grip{display:none}.asst-panel{width:100vw!important}}
+.asst-reply{white-space:pre-line}

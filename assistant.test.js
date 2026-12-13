@@ -65,9 +65,61 @@ test("a worker can't reach another worker's tenant through the assistant", async
   assert.ok(!(await say("jo.bloggs", "Prepare today's session for Sam")).text.includes("#/prep/sam"));
 });
 
-test("the RSL and the managing agent can't use the assistant (no names, no note text)", async () => {
-  assert.equal((await say("rhona.price", "who hasn't been seen this week")).status, 403);
-  assert.equal((await say("lee.turner", "who hasn't been seen this week")).status, 403);
+test("the RSL and the managing agent get page help only: no names, no note text, no saved chat", async () => {
+  for (const who of ["rhona.price", "lee.turner"]) {
+    const file = await call(who, "/api/assistant", { message: "How did the last session go?", id: "alex" }); // never a resident's file: refused, or page help only
+    assert.ok(file.status === 403 || (/can't answer questions about residents/.test(file.json.reply) && !file.json.links.length), file.text);
+    const asked = await call(who, "/api/assistant", { message: "who hasn't been seen this week", page: { page: "governance" } });
+    assert.equal(asked.status, 200, who);
+    assert.match(asked.json.reply, /can't answer questions about residents/);
+    assert.ok(!/Alex|Sam|Kit|#\/residents\//.test(JSON.stringify(asked.json)), asked.text);
+    const help = (await call(who, "/api/assistant", { message: "What do I do here?", page: { page: "governance" } })).json;
+    assert.equal(help.intent, "here");
+    assert.match(help.reply, /Governance|homes you oversee/);
+    assert.equal(help.chatId, "");
+  }
+  assert.equal((await call("rhona.price", "/api/assistant/chats")).status, 403);
+});
+
+// ---------- Page help: "What do I do here?", "Why can't I sign?", "How do I…?" ----------
+const SAY_PAGE = { page: "session", step: "say", filled: [], empty: ["The resident's own words"], left: [{ ask: "Add what they said, in their words.", step: "say", box: "words" }, { ask: "Pick or write a next step, with a date and who does it.", step: "next" }] };
+test("'What do I do here?' on a session step answers for that step in 2 to 4 lines, with a jump to the missing box", async () => {
+  const { status, json } = await call("jo.bloggs", "/api/assistant", { message: "I'm stuck. What do I do here?", id: "alex", page: SAY_PAGE });
+  assert.equal(status, 200);
+  assert.equal(json.intent, "here");
+  const lines = json.reply.split("\n");
+  assert.ok(lines.length >= 2 && lines.length <= 4, json.reply);
+  assert.match(json.reply, /own words/);
+  assert.match(json.reply, /Add what they said/);
+  assert.deepEqual(json.actions.find((a) => a.kind === "jump"), { kind: "jump", label: "Go to the missing box", href: "#/session/alex/say", focus: "words" });
+});
+
+test("'Why can't I sign?' lists what blocks Approve; 'What's a late entry?' explains the rule", async () => {
+  const sign = (await call("jo.bloggs", "/api/assistant", { message: "Why can't I sign?", id: "alex", page: { page: "check", step: "sign", blocked: [{ button: "Approve and sign", why: ["Tick to say you have read the note and it is accurate."] }] } })).json;
+  assert.equal(sign.intent, "rule");
+  assert.match(sign.reply, /Tick to say you have read the note/);
+  const late = (await call("jo.bloggs", "/api/assistant", { message: "What's a late entry?", id: "alex", page: { page: "visit" } })).json;
+  assert.match(late.reply, /never changed/);
+  assert.ok(late.actions.some((a) => a.kind === "walk" && a.guide === "Write a late entry"));
+});
+
+test("'How do I write a late entry?' answers from the Help guide, with Show me and Take me there; an unknown task is not made up", async () => {
+  const how = (await call("jo.bloggs", "/api/assistant", { message: "How do I write a late entry?", id: "alex", page: { page: "residents" } })).json;
+  assert.equal(how.intent, "howto");
+  assert.match(how.reply, /Guide: Write a late entry/);
+  assert.match(how.reply, /Tap Add late entry/);
+  assert.deepEqual(how.actions.map((a) => a.label), ["Show me", "Take me there"]);
+  assert.equal(how.actions[1].href, "#/residents/alex/sessions");
+  const none = (await call("jo.bloggs", "/api/assistant", { message: "How do I bake a cake?", page: { page: "today" } })).json;
+  assert.match(none.reply, /don't have a guide/);
+  assert.deepEqual(none.actions.map((a) => a.href), ["#/help"]);
+});
+
+test("a stuck question is logged by its page only, never its words", async () => {
+  await call("jo.bloggs", "/api/assistant", { message: "I'm stuck on the purple elephant", id: "alex", page: SAY_PAGE });
+  const log = (await call("alex.reid", "/api/ailog", {})).json;
+  assert.ok(log.some((e) => e.what === "Page help on Session / What did they say?" && e.who === "Jo Bloggs"));
+  assert.ok(!JSON.stringify(log).includes("purple elephant"));
 });
 
 test("dashboard questions for a manager; a to-do is only offered, never saved until pressed; every question is logged", async () => {

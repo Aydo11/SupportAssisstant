@@ -9,6 +9,9 @@
 // data flow to a third party, so it must be covered in the DPIA before real resident details are spoken.
 import { ask } from "/ask.js";
 import { esc, post, jump } from "/aiui.js";
+import { GUIDES } from "/help.js";
+import { playWalk } from "/walk.js";
+import { pageContext } from "/pagectx.js";
 
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const canSpeak = "speechSynthesis" in window;
@@ -35,7 +38,7 @@ const editCard = (a, i, j) => `<div class="asst-edit"><div class="label">${esc(a
 
 const bubble = (m, i) => m.from === "me" ? `<div class="asst-msg you"><div class="asst-bubble">${esc(m.text)}</div></div>`
   : `<div class="asst-msg ai"><span class="asst-av" aria-hidden="true">AI</span><div class="asst-bubble">
-    ${m.error ? `<div class="alert" role="alert">${esc(m.error)}</div>` : `<div>${esc(m.reply)}</div>
+    ${m.error ? `<div class="alert" role="alert">${esc(m.error)}</div>` : `<div class="asst-reply">${esc(m.reply)}</div>
     ${m.links?.length ? `<details class="asst-src"${m.links.length <= 4 ? " open" : ""}><summary>Sources and records (${m.links.length})</summary>${m.links.map((l) => `<a class="hit-row" href="${esc(l.href)}" data-hl="${esc(l.hl)}"><b>${esc(l.title)}</b>${l.text ? `<span class="muted">${esc(l.text)}</span>` : ""}</a>`).join("")}</details>` : ""}
     ${(m.actions ?? []).map((a, j) => (a.kind === "edit" ? editCard(a, i, j) : "")).join("")}
     ${m.actions?.some((a) => a.kind !== "edit") ? `<div class="asst-acts">${m.actions.map((a, j) => a.kind === "edit" ? "" : a.done ? `<span class="pill soft">${esc(a.done)}</span>` : `<button type="button" class="btn sm${j ? " ghost" : ""}" data-act="${i}:${j}">${esc(a.label)}</button>`).join("")}${m.actions.some((a) => a.kind === "todo" && !a.done) ? `<button type="button" class="btn ghost sm" data-no="${i}">No thanks</button>` : ""}</div>` : ""}
@@ -45,13 +48,14 @@ const when = (iso) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric"
 
 // el: an empty element. resident: the open file (or none for the dashboard). prompts: suggested questions.
 // context(): what the page knows (the box being typed in, the note on screen). pageBox: that box, for an Apply.
-export function assistantChat(el, { resident = null, prompts = [], context = () => ({}), pageBox = null, onClose = null } = {}) {
+// pageOnly: the RSL and the managing agent: help with the page only, no residents and no saved chats.
+export function assistantChat(el, { resident = null, prompts = [], context = () => ({}), pageBox = null, onClose = null, pageOnly = false } = {}) {
   const place = resident?.id ?? "", key = `asst-chat:${place || "all"}`, first = resident?.name.split(" ")[0];
   let chatId = sessionStorage.getItem(key) || "", title = "", msgs = [], list = [], rec = null;
   el.innerHTML = `<section class="card asst" aria-label="Assistant">
     <div class="row between asst-head"><div><h2>${resident ? `${esc(first)}'s assistant` : "Assistant"}</h2>
-      <div class="muted">${resident ? `Reads ${esc(first)}'s whole file as it is now: risks, plan, sessions, actions and proofs.` : "Ask about anyone you can see, like searching a drive. Answers link to the record."}</div></div>
-      <div class="row asst-tools"><button type="button" class="btn ghost sm asst-hist" aria-expanded="false">History</button><button type="button" class="btn ghost sm asst-new">New chat</button>
+      <div class="muted">${pageOnly ? "Help with the page you are on: what it is for and how to use it." : resident ? `Reads ${esc(first)}'s whole file as it is now: risks, plan, sessions, actions and proofs.` : "Ask about anyone you can see, like searching a drive. Answers link to the record."}</div></div>
+      <div class="row asst-tools"><button type="button" class="btn ghost sm asst-hist" aria-expanded="false"${pageOnly ? " hidden" : ""}>History</button><button type="button" class="btn ghost sm asst-new">New chat</button>
       ${canSpeak ? `<button type="button" class="icon-btn asst-spk" aria-pressed="${speakPref() === "on"}" title="Read answers out loud" aria-label="Read answers out loud">${SPK}</button>` : ""}${onClose ? '<button type="button" class="icon-btn asst-close" aria-label="Close the assistant">✕</button>' : ""}</div></div>
     <div class="asst-body">
       <aside class="asst-side" aria-label="Your chats"><label class="sr" for="${key}-s">Search your chats</label><input id="${key}-s" type="search" placeholder="Search chats" autocomplete="off"><div class="asst-list"></div></aside>
@@ -64,7 +68,7 @@ export function assistantChat(el, { resident = null, prompts = [], context = () 
           ${SR ? `<button type="button" class="icon-btn asst-mic" aria-pressed="false" aria-label="Speak your question">${MIC}</button>` : ""}
           <button class="btn">Send</button></form>
         ${SR ? "" : `<div class="muted asst-novoice">Voice is not available in this browser, so the microphone is hidden. Chrome, Edge or Safari can listen.</div>`}
-        <div class="muted asst-note">Your chats are saved for you only. AI never signs, saves or changes a record: it offers buttons and you decide.${SR ? " Speech may be sent to your browser's maker (Google in Chrome) to be turned into text." : ""}</div></div></div></section>`;
+        <div class="muted asst-note">${pageOnly ? "Page help is not saved as a chat." : "Your chats are saved for you only."} AI never signs, saves or changes a record: it offers buttons and you decide.${SR ? " Speech may be sent to your browser's maker (Google in Chrome) to be turned into text." : ""}</div></div></div></section>`;
   const $ = (s) => el.querySelector(s), box = $(".asst"), log = $(".asst-log"), input = $(".asst-form input"), mic = $(".asst-mic"), search = $(".asst-side input");
   const drawList = () => {
     const q = search.value.trim().toLowerCase(), shown = list.filter((c) => !q || c.title.toLowerCase().includes(q));
@@ -73,12 +77,12 @@ export function assistantChat(el, { resident = null, prompts = [], context = () 
     box.classList.toggle("no-chats", !list.length); // no empty sidebar until there is a chat to list
   };
   // The list only (titles and dates), never every message, so old chats never slow the page.
-  const loadList = async () => { try { const res = await fetch(`/api/assistant/chats${place ? `?resident=${encodeURIComponent(place)}` : ""}`); list = res.ok ? await res.json() : []; } catch { list = []; } drawList(); };
+  const loadList = async () => { if (pageOnly) return drawList(); try { const res = await fetch(`/api/assistant/chats${place ? `?resident=${encodeURIComponent(place)}` : ""}`); list = res.ok ? await res.json() : []; } catch { list = []; } drawList(); };
   const draw = (typing = false) => {
     $(".asst-title").hidden = !chatId;
     $(".asst-name").textContent = title;
     log.innerHTML = msgs.map(bubble).join("") + (typing ? `<div class="asst-msg ai"><span class="asst-av" aria-hidden="true">AI</span><div class="asst-bubble asst-typing" aria-label="Thinking"><i></i><i></i><i></i></div></div>` : "")
-      || `<div class="asst-empty"><span class="ai-orb still" aria-hidden="true">${SPARK}</span><b>${resident ? `Ask me anything about ${esc(first)}` : "Ask me about your residents"}</b><span class="muted">${resident ? "I read their whole file and link every answer to the record." : "Pick a question below, or type your own."}</span></div>`;
+      || `<div class="asst-empty"><span class="ai-orb still" aria-hidden="true">${SPARK}</span><b>${pageOnly ? "Stuck? Ask me about this page" : resident ? `Ask me anything about ${esc(first)}` : "Ask me about your residents"}</b><span class="muted">${resident ? "I read their whole file and link every answer to the record." : "Pick a question below, or type your own."}</span></div>`;
     log.scrollTop = log.scrollHeight;
   };
   const setChat = (id) => { chatId = id; id ? sessionStorage.setItem(key, id) : sessionStorage.removeItem(key); };
@@ -103,6 +107,7 @@ export function assistantChat(el, { resident = null, prompts = [], context = () 
   const send = async (text, spoken = false) => {
     text = text.trim();
     if (!text) return;
+    await loading; // a question asked as the panel opens (the "Need a hand?" bubble) waits for the saved chat to load
     input.value = "";
     msgs.push({ from: "me", text });
     draw(true);
@@ -113,11 +118,13 @@ export function assistantChat(el, { resident = null, prompts = [], context = () 
       loadList();
     } catch (e) { msgs.push({ from: "ai", error: e.message }); }
     draw();
+    if (el.closest(".asst-panel")) [...log.querySelectorAll(".asst-msg.you")].at(-1)?.scrollIntoView({ block: "start" }); // on a phone the whole sheet scrolls: show the question and its answer
     const m = msgs.at(-1);
     if (m.reply && (speakPref() === "on" || (spoken && speakPref() !== "off"))) say(m.reply);
   };
   $(".asst-form").onsubmit = (e) => { e.preventDefault(); send(input.value); };
-  el.querySelectorAll(".asst-chips button").forEach((b) => (b.onclick = () => send(b.textContent)));
+  const setPrompts = (list) => { $(".asst-chips").innerHTML = list.map((p) => `<button type="button" class="pill soft">${esc(p)}</button>`).join(""); };
+  $(".asst-chips").onclick = (e) => { const b = e.target.closest("button"); if (b) send(b.textContent); };
   $(".asst-new").onclick = () => { openChat(""); input.focus(); };
   if (onClose) $(".asst-close").onclick = onClose;
   $(".asst-hist").onclick = (e) => { const on = box.classList.toggle("show-side"); e.currentTarget.setAttribute("aria-expanded", on); if (on) search.focus(); };
@@ -188,6 +195,9 @@ export function assistantChat(el, { resident = null, prompts = [], context = () 
     if (!act) return;
     const [i, j] = act.dataset.act.split(":").map(Number), m = msgs[i], x = m.actions[j];
     if (x.kind === "link") { outcome(x.label, "accepted"); location.hash = x.href; return; }
+    // Page help: go to the missing box, or play the matching walkthrough. The panel closes so the screen can be seen.
+    if (x.kind === "jump") { outcome(x.label, "accepted"); onClose?.(); goTo(x.href, x.focus); return; }
+    if (x.kind === "walk") { const g = GUIDES.find((y) => y.title === x.guide); if (g?.walk) { outcome(x.label, "accepted"); onClose?.(); playWalk(g, resident?.id); } return; }
     if (x.kind === "todo") {
       act.disabled = true;
       try { await post("/api/mytodos", { op: "add", text: x.text }); x.done = "Added to your to-do list"; keep(m, j); outcome(x.text, "accepted"); }
@@ -195,8 +205,22 @@ export function assistantChat(el, { resident = null, prompts = [], context = () 
       draw();
     }
   });
-  openChat(chatId);
+  const loading = openChat(chatId);
   loadList();
+  return { send, setPrompts };
+}
+
+// Open a page (if not already there) and put the cursor in a box; the step's heading if the box is not on screen.
+function goTo(href, id) {
+  const focus = () => {
+    const box = id && document.getElementById(id), seen = box && box.getClientRects().length;
+    const el = seen ? box : document.querySelector("[data-scr]:not([hidden]) h1, #app h1");
+    el?.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    el?.focus({ preventScroll: true });
+  };
+  if (location.hash === href) return focus();
+  addEventListener("routed", () => setTimeout(focus, 50), { once: true });
+  location.hash = href;
 }
 
 const MIC = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>`;
@@ -207,7 +231,17 @@ const SPK = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke=
 // sign, a note) it is that resident's assistant and knows the note on screen and the box last typed in; elsewhere it is
 // the overview one. Same saved chats as the Assistant tab and the dashboard.
 const BOX_LABEL = (x) => (x.id && document.querySelector(`label[for="${CSS.escape(x.id)}"]`)?.textContent.trim()) || x.getAttribute("aria-label") || x.placeholder || "this box";
-export function floatingAssistant({ canUse, findResident }) {
+// Questions to tap, for the page and step on screen. The RSL and the agent get page help only.
+function promptsFor(page, r, pageOnly, step) {
+  const here = "What do I do here?";
+  if (pageOnly) return [here, "How do I see the flags?"];
+  if (page === "check") return ["Why can't I sign?", "Why is this RED?", "Fix the note"];
+  if (page === "session") return [here, step === "proof" ? "What counts as proof?" : step === "check" ? "Why can't I sign?" : "I'm stuck", "Tidy this box"];
+  if (page === "visit") return ["What's a late entry?", "How do I write a late entry?", "How did the last session go?"];
+  if (["prep", "record", "guided", "risk", "welfare"].includes(page)) return [here, "Tidy this box", "What's overdue?"];
+  return r ? ["How did the last session go?", "What's overdue?", "Prepare today's session", here] : ["Who hasn't been seen this week?", "Which risks of 5+ have no plan?", "Find notes about rent arrears", here];
+}
+export function floatingAssistant({ canUse, findResident, pageOnly = () => false, pageState = () => null }) {
   const fab = Object.assign(document.createElement("button"), { type: "button", className: "asst-fab", innerHTML: `${SPARK}<span class="sr">Open the assistant</span>` });
   const panel = Object.assign(document.createElement("div"), { className: "asst-panel", hidden: true });
   panel.setAttribute("role", "dialog");
@@ -228,7 +262,7 @@ export function floatingAssistant({ canUse, findResident }) {
   grip.onkeydown = (e) => { const d = { ArrowLeft: 40, ArrowRight: -40 }[e.key]; if (d) { e.preventDefault(); setW(panel.offsetWidth + d); } };
   grip.ondblclick = () => { localStorage.removeItem("asstWidth"); panel.style.width = ""; };
   document.body.append(fab, panel);
-  let box = null, shownFor = null;
+  let box = null, shownFor = null, chat = null;
   // The last box typed in on the page (not in the assistant, not read-only): what "tidy this box" means.
   document.addEventListener("focusin", (e) => {
     const x = e.target;
@@ -236,7 +270,7 @@ export function floatingAssistant({ canUse, findResident }) {
     if (x.tagName === "TEXTAREA" || (x.tagName === "INPUT" && x.type === "text" && !/score|rating/i.test(`${x.name} ${x.id}`))) box = x;
   });
   const where = () => {
-    const m = location.hash.match(/^#\/([\w-]+)\/([\w-]+)(?:\/([\w-]+))?/), r = m && findResident(m[2]);
+    const m = location.hash.match(/^#\/([\w-]+)\/([\w-]+)(?:\/([\w-]+))?/), r = m && !pageOnly() && findResident(m[2]);
     return { r, page: m?.[1] ?? location.hash.slice(2), noteId: r && m[1] === "visit" ? m[3] : "" };
   };
   const pageBox = {
@@ -247,16 +281,16 @@ export function floatingAssistant({ canUse, findResident }) {
   const open = () => {
     const inline = document.querySelector("#app #asst .asst"); // the page already has the full chat (dashboard, Today, Assistant tab)
     if (inline) { inline.scrollIntoView({ behavior: "smooth", block: "start" }); return inline.querySelector(".asst-form input").focus(); }
-    const { r, page, noteId } = where(), key = `${r?.id ?? ""}`;
+    const { r, page } = where(), key = `${r?.id ?? ""}`;
     if (shownFor !== key) {
       shownFor = key;
-      const writing = ["session", "prep", "check", "record", "guided", "risk"].includes(page);
-      assistantChat(chatEl, {
-        resident: r, onClose: close, pageBox,
-        prompts: r ? (writing ? ["Tidy this box", page === "check" ? "Fix the note" : "What's overdue?", "How did the last session go?"] : ["How did the last session go?", "What's overdue?", "Prepare today's session", "Check the risk assessment: anything missing, out of date or not followed up?"]) : ["Who hasn't been seen this week?", "Which risks of 5+ have no plan?", "Find notes about rent arrears"],
-        context: () => { const w = where(); return { ...(w.noteId && { noteId: w.noteId }), ...(box?.isConnected && { box: { label: BOX_LABEL(box), text: box.value, kind: document.querySelector(`[data-el="${box.id}"]`)?.dataset.kind ?? "" } }) }; },
+      chat = assistantChat(chatEl, {
+        resident: r, onClose: close, pageBox, pageOnly: pageOnly(),
+        // Every question carries the page it was asked on (pagectx.js): page and step names, box labels and counts.
+        context: () => { const w = where(); return { page: pageContext({ hash: location.hash, state: pageOnly() ? null : pageState() }), ...(w.noteId && { noteId: w.noteId }), ...(box?.isConnected && { box: { label: BOX_LABEL(box), text: box.value, kind: document.querySelector(`[data-el="${box.id}"]`)?.dataset.kind ?? "" } }) }; },
       });
     }
+    chat.setPrompts(promptsFor(page, r, pageOnly(), pageState()?.step));
     panel.hidden = false;
     fab.setAttribute("aria-expanded", "true");
     document.body.classList.add("asst-open");
@@ -271,8 +305,11 @@ export function floatingAssistant({ canUse, findResident }) {
     if (fab.hidden) close();
   };
   addEventListener("hashchange", () => { box = null; sync(); });
+  addEventListener("routed", () => { if (!panel.hidden && chat) { const { r, page } = where(); chat.setPrompts(promptsFor(page, r, pageOnly(), pageState()?.step)); } }); // chips follow the step
   sync();
-  return { sync };
+  // Open the assistant with a question already asked (the "Need a hand?" bubble).
+  const askNow = (q) => { if (fab.hidden) return; open(); if (!panel.hidden) chat?.send(q); };
+  return { sync, ask: askNow };
 }
 const SPARK = `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>`;
 

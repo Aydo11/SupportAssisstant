@@ -6,6 +6,14 @@ import { itemsFor } from "./public/oversight.js";
 import { openItems, sinceContact, sessions, shortDate } from "./public/timeline.js";
 import { FOLDERS, folderName, withEvents } from "./public/filemeta.js";
 import { actionState, carried } from "./public/todo.js";
+import { cleanPage, pageLabel, helpLines, missingBox, stepInfo, OVERSIGHT } from "./public/pagectx.js";
+import { GUIDES, matchGuide, fill } from "./public/help.js";
+import { gatherProblems } from "./public/fixlist.js";
+import { signProblem, TIMING } from "./public/timeline.js";
+
+const PAGE_HELP = new Set(["here", "howto", "rule"]);
+// The guide a rule question points to, for its "Show me" walkthrough.
+const RULE_GUIDE = { late: "write a late entry", proof: "add proof with the camera", red: "fix a red note" };
 
 // Routes that do not need a resident id in the body.
 export const NO_RESIDENT = new Set(["/api/search", "/api/digest", "/api/ailog", "/api/ai/outcome", "/api/assistant", "/api/assistant/chats", "/api/assistant/apply"]);
@@ -207,9 +215,12 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
       const chat = b.chatId ? chatFor(who, b.chatId) : null;
       if (b.chatId && (!chat || chat.residentId !== (r?.id ?? ""))) bad("That chat is not yours or is not about this resident. Start a new chat.");
       const prev = chat?.turns.at(-1), history = chat ? recentTurns(chat.turns) : "";
-      const mine = residents.filter((x) => who.see(x)), today = todayIso();
+      // The page they are on (public/pagectx.js): names and counts only. The RSL and the agent get page help only: no residents at all.
+      const page = cleanPage(b.page), side = OVERSIGHT.includes(who.role);
+      if (side) r = undefined;
+      const mine = side ? [] : residents.filter((x) => who.see(x)), today = todayIso();
       const workers = [...new Set(mine.map((x) => x.worker).filter(Boolean))];
-      const pick = await ask("ASSIST", `QUESTION: ${message}\nTHIS RESIDENT: ${r?.name ?? "none"}\nRESIDENTS: ${mine.map((x) => x.name).join("; ")}\nWORKERS: ${workers.join("; ")}${prev ? `\nPREVIOUS INTENT: ${prev.out.intent}\nEARLIER IN THIS CHAT:\n${history}` : ""}`);
+      const pick = await ask("ASSIST", `QUESTION: ${message}\nPAGE: ${pageLabel(page)}\nTHIS RESIDENT: ${r?.name ?? "none"}\nRESIDENTS: ${mine.map((x) => x.name).join("; ")}\nWORKERS: ${workers.join("; ")}${prev ? `\nPREVIOUS INTENT: ${prev.out.intent}\nEARLIER IN THIS CHAT:\n${history}` : ""}`);
       // Only names this person may see were offered, so a name outside their caseload is never found (and never confirmed).
       const byName = (n) => mine.find((x) => norm(x.name) === norm(n)) ?? mine.find((x) => norm(x.name).split(" ")[0] === norm(n).split(" ")[0]);
       const before = prev?.residentId && mine.find((x) => x.id === prev.residentId); // a follow-on with no name is about whoever was talked about last
@@ -217,7 +228,32 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
       const link = (title, href, text = "", hl = "") => ({ title, href, text, hl });
       const out = { intent: pick.intent, reply: "", links: [], actions: [], check: "" };
       const need = () => { out.reply = pick.resident ? `I can't find ${pick.resident} in the residents you can see.` : "Which resident? Say their name, for example: \"Prepare today's session for Alex\"."; };
-      if (pick.intent === "prepare") {
+      if (side && !PAGE_HELP.has(pick.intent)) {
+        out.reply = "I can help you use the pages you can open. Ask \"What do I do here?\" or \"How do I…?\". I can't answer questions about residents.";
+      } else if (PAGE_HELP.has(pick.intent)) {
+        // Stuck: answered from this screen, the app's own rules and Help guides, and the real draft and its fix list. Never a made-up screen.
+        const topic = pick.intent === "rule" ? pick.topic || "here" : "here", d = t && state(t.id).draft;
+        const draft = d && { rag: d.audit?.rag, score: d.audit?.total, signProblem: signProblem(d), noProof: !String(d.input?.proof ?? "").trim() && !(d.input?.proofFiles ?? []).length,
+          must: gatherProblems(d, state(t.id).flags ?? [], first).filter((x) => x.must).map((x) => String(x.what)).slice(0, 3) };
+        const g = pick.intent === "howto" ? matchGuide(message, who.role) : RULE_GUIDE[topic] ? matchGuide(RULE_GUIDE[topic], who.role)
+          : topic === "here" ? GUIDES.find((x) => x.roles.includes(who.role) && x.walk?.screens.some((s) => s === page.page || s === `${page.page}/${page.tab}`)) : null;
+        if (t && page.step) ({ why: page.why, todo: page.todo } = stepInfo(page.step, first)); // their first name, not "the resident"
+        const facts = pick.intent === "howto" ? (g ? [`Guide: ${g.title}.`, ...g.steps] : []) : helpLines({ topic, page, draft, lateHours: TIMING.lateEntryHours });
+        if (!facts.length) {
+          out.reply = "I don't have a guide for that, so I won't guess. Open Help to see every guide, or ask your manager.";
+          out.actions.push({ kind: "link", label: "Open Help", href: "#/help" });
+        } else {
+          const said = await ask("PAGEHELP", `QUESTION: ${message}\nPAGE: ${pageLabel(page)}\nFACTS:\n${facts.map((f) => `- ${f}`).join("\n")}`).catch(() => null);
+          const ok = said?.lines?.length && said.lines.length <= Math.max(4, facts.length) && said.lines.every((l) => l.length <= 300);
+          out.reply = (ok ? said.lines : facts).join("\n");
+          const box = missingBox(page);
+          if (t && box && (page.page === "session" || topic === "sign")) out.actions.push({ kind: "jump", label: "Go to the missing box", href: `#/session/${t.id}/${box.step}`, focus: box.box });
+          else if (t && draft && page.page === "check" && (topic === "sign" || topic === "red") && draft.must.length) out.actions.push({ kind: "jump", label: "Show what needs fixing", href: `#/check/${t.id}`, focus: "to-sug" });
+          if (g?.walk) out.actions.push({ kind: "walk", label: "Show me", guide: g.title });
+          if (g && pick.intent === "howto") out.actions.push({ kind: "link", label: "Take me there", href: fill(g.go, t?.id) });
+        }
+        out.check = "From this screen and the app's own rules and guides. If it doesn't match what you see, ask your manager.";
+      } else if (pick.intent === "prepare") {
         if (!t) need();
         else if (state(t.id).archived) out.reply = `${first} has moved out, so there is no session to prepare.`;
         else {
@@ -378,9 +414,12 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
         out.reply = list.length ? `I found ${list.length} ${list.length === 1 ? "record" : "records"}. ${list.slice(0, 3).map((x) => x.title).join("; ")}.` : "I found nothing on file for that.";
         out.links = list.slice(0, 30).map((x) => link(x.title, x.href, (x.snippet || x.text || "").slice(0, 180), x.kind === "note" ? x.snippet : x.kind === "proof" ? x.title : x.quote ?? ""));
       }
-      if (out.actions.length === 0 && t && !["open", "todo"].includes(pick.intent) && !r) out.actions.push({ kind: "link", label: `Open ${first}'s file`, href: `#/residents/${t.id}` });
+      if (out.actions.length === 0 && t && !["open", "todo", ...PAGE_HELP].includes(pick.intent) && !r) out.actions.push({ kind: "link", label: `Open ${first}'s file`, href: `#/residents/${t.id}` });
       out.check ||= "AI can be wrong. Open the sources and check them before you act on it.";
-      log(who, "assistant", `${t ? `${t.name}: ` : ""}${message}`, `${pick.intent}: ${out.links.length} sources, ${out.actions.length} offers`, t?.id ?? "");
+      // A "stuck" question is logged by the page it was asked on, never its words.
+      if (PAGE_HELP.has(pick.intent) || side) log(who, "assistant", `Page help on ${pageLabel(page)}`, `${pick.intent}${pick.topic ? `: ${pick.topic}` : ""}`);
+      else log(who, "assistant", `${t ? `${t.name}: ` : ""}${message}`, `${pick.intent}: ${out.links.length} sources, ${out.actions.length} offers`, t?.id ?? "");
+      if (side) return { ...out, chatId: "", title: "", turn: -1 }; // page help for the RSL and the agent is not kept as a chat
       // Saved for the asker only, like a Claude chat: title from the first question.
       const at = new Date().toISOString(), c = chat ?? { id: `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, owner: ownerOf(who), residentId: r?.id ?? "", title: message.slice(0, 80), created: at, turns: [] };
       if (!chat) (store._asstChats ??= []).push(c);

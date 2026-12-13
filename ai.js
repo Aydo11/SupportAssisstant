@@ -108,13 +108,17 @@ export const schemas = {
   }),
   ASK: z.object({ known: z.boolean(), answer: z.string(), sources: z.array(z.object({ noteId: z.string(), quote: z.string() })) }),
   // The assistant chat: only works out what is being asked. Code (or ASK, SEARCH, PREPARE) then answers from the file.
-  ASSIST: z.object({ intent: z.enum(["prepare", "last", "overdue", "changes", "unseen", "riskgaps", "riskcheck", "caseload", "find", "todo", "open", "rephrase", "change", "ask"]), resident: z.string(), worker: z.string(), task: z.string(),
+  ASSIST: z.object({ intent: z.enum(["prepare", "last", "overdue", "changes", "unseen", "riskgaps", "riskcheck", "caseload", "find", "todo", "open", "rephrase", "change", "ask", "here", "howto", "rule"]), resident: z.string(), worker: z.string(), task: z.string(),
+    // Page help: which rule a "rule" question is about ("" otherwise).
+    topic: z.enum(["", "sign", "red", "proof", "late"]),
     // For "change": what kind of edit, with the details in the worker's own words. Code turns it into a proposal the worker must Apply.
     what: z.enum(["box", "note", "late-entry", "file-folder", "file-link", "file-rename", "task-add", "task-done", "task-date", "profile", "risk-score", "sign", "welfare", "other"]),
     // For what "welfare": how they presented and the safeguarding check, only as the worker said them ("" when not said).
     presented: z.enum(["", "Doing well", "OK", "Struggling", "Not well"]), safeguarding: z.enum(["", "none", "concern"]), concern: z.string(),
     file: z.string(), folder: z.string(), date: z.string(), text: z.string(), reason: z.string() }),
   DIGEST: z.object({ summary: z.string(), priorities: z.array(z.string()) }),
+  // Page help: the FACTS code worked out, said in 2 to 4 short plain lines (code falls back to the facts if this fails).
+  PAGEHELP: z.object({ lines: z.array(z.string()) }),
   // Guided risk assessment (public/riskq.js): extra phase 2 questions, then the draft forms. Code checks every line (checkDraft).
   RISKQ: z.object({ questions: z.array(z.object({ area: z.string(), text: z.string() })) }),
   RISKDRAFT: z.object({
@@ -455,7 +459,9 @@ const mocks = {
     return { known: false, answer: "[Mock] I can't find this in the file, so I don't know. Check with the key worker.", sources: [] };
   },
   // Demo assistant: simple word rules, so voice and chat work with no API key.
-  ASSIST: (ctx) => ({ what: "other", file: "", folder: "", date: "", text: "", reason: "", presented: "", safeguarding: "", concern: "", ...mocks.ASSIST_RULES(ctx) }),
+  ASSIST: (ctx) => ({ what: "other", file: "", folder: "", date: "", text: "", reason: "", presented: "", safeguarding: "", concern: "", topic: "", ...mocks.ASSIST_RULES(ctx) }),
+  // Demo page help: the facts as they are, so nothing is reworded or added.
+  PAGEHELP: (ctx) => ({ lines: [...ctx.matchAll(/^- (.*)$/gm)].map((m) => m[1]) }),
   ASSIST_RULES: (ctx) => {
     const raw = ctx.match(/^QUESTION: (.*)$/m)?.[1] ?? "", q = raw.toLowerCase(), list = (k) => (ctx.match(new RegExp(`^${k}: (.*)$`, "m"))?.[1] ?? "").split("; ").filter(Boolean);
     const named = (names) => names.find((n) => q.includes(n.toLowerCase()) || new RegExp(`\\b${n.split(" ")[0].toLowerCase()}\\b`).test(q)) ?? "";
@@ -465,6 +471,14 @@ const mocks = {
     const prev = ctx.match(/^PREVIOUS INTENT: (\w+)$/m)?.[1];
     if (prev && /^(make (that|it)|say (that|it)|shorter|simpler|in short)/.test(q)) return { intent: "rephrase", resident: "", worker: "", task: "" };
     if (prev && /^(and |what about |how about )/.test(q) && !/prepare|overdue|caseload|seen|plan|find/.test(q)) return { intent: prev, resident, worker, task: "" };
+    // Page help, before the edit rules: "Why can't I sign?" asks why, it does not ask to sign.
+    const help = (intent, topic = "") => ({ intent, resident: "", worker: "", task: "", topic });
+    if (/why can.?t i (sign|approve)|can.?t (sign|approve)|(sign|approve)\b.*\b(grey|greyed|blocked|not working|won.?t)/.test(q)) return help("rule", "sign");
+    if (/why is (this|it|the note|my note) red|what does red mean|\bred\b.*\bmean/.test(q)) return help("rule", "red");
+    if (/what counts as proof|what is proof|what proof (do|should|counts)|what.?s proof/.test(q)) return help("rule", "proof");
+    if (/what.?s a late entry|what is a late entry|late entry mean/.test(q)) return help("rule", "late");
+    if (/^(how (do|can|should) i|how to|show me how)\b/.test(q)) return help("howto");
+    if (/what do i do (here|now|next)|i.?m stuck|\bstuck\b|need a hand|what is this (page|step|screen)|what.?s this (page|step|screen)/.test(q)) return help("here");
     // Edits: the assistant only proposes; code checks each one and the worker must press Apply.
     const iso = raw.match(/\d{4}-\d{2}-\d{2}/)?.[0] ?? "", after = (re) => raw.match(re)?.[1]?.trim() ?? "";
     const change = (what, x = {}) => ({ intent: "change", resident, worker: "", task: "", what, date: iso, ...x });
