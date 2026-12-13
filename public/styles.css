@@ -1097,16 +1097,16 @@ a.quarter{color:inherit;text-decoration:none}a.quarter:hover{border-color:var(--
 .rq-opts{display:flex;flex-wrap:wrap;gap:8px}.rq-scale{display:grid;grid-template-columns:repeat(10,1fr)}
 .rq-opt{position:relative;display:flex;align-items:center;min-height:48px;cursor:pointer}
 .rq-opts .rq-opt input{position:absolute;opacity:0;inset:0;cursor:pointer}
-.rq-opts .rq-opt span{flex:1;display:flex;align-items:center;justify-content:center;text-align:center;min-height:48px;padding:6px 14px;border:1px solid var(--line-strong);border-radius:10px;background:var(--card);font-weight:550}
+.rq-opts .rq-opt>span{flex:1;display:flex;align-items:center;justify-content:center;text-align:center;min-height:48px;padding:6px 14px;border:1px solid var(--line-strong);border-radius:10px;background:var(--card);font-weight:550}
 .rq-opts .rq-opt input:checked+span{background:var(--brand-soft);border-color:var(--brand);color:var(--brand-text);box-shadow:inset 0 0 0 1px var(--brand)}
 .rq-opts .rq-opt input:focus-visible+span{outline:2px solid var(--brand);outline-offset:2px}
-.rq-scale .rq-opt span{padding:6px 0}
+.rq-scale .rq-opt>span{padding:6px 0}
 .rq-check{gap:12px;font-weight:550}.rq-check input{width:24px;height:24px;flex:none}
 .rq-from{font-size:13px;color:var(--muted);line-height:1.4}.rq-from.miss{color:var(--amber-ink);font-weight:600}
 .rq-warn{font-size:13px;color:var(--red-ink);font-weight:600}
 .rq-quote{margin:0;padding:8px 12px;border-left:3px solid var(--brand);background:var(--soft);border-radius:6px;font-style:italic}
 .rq-add{gap:8px;flex-wrap:wrap}.rq-add select{flex:1;min-width:180px}
-@media (max-width:560px){.rq-scale{grid-template-columns:repeat(5,1fr)}.rq-opts:not(.rq-scale){gap:6px}.rq-opts:not(.rq-scale) .rq-opt{flex:1 1 auto}.rq-opts:not(.rq-scale) .rq-opt span{padding:6px 10px}}
+@media (max-width:560px){.rq-scale{grid-template-columns:repeat(5,1fr)}.rq-opts:not(.rq-scale){gap:6px}.rq-opts:not(.rq-scale) .rq-opt{flex:1 1 auto}.rq-opts:not(.rq-scale) .rq-opt>span{padding:6px 10px}}
 /* Session page: what is left before signing, and next-step ideas */
 .left-card .left-list{margin:6px 0;padding-left:20px;display:flex;flex-direction:column;gap:6px}
 .left-card .left-list a{color:inherit}
@@ -1380,3 +1380,66 @@ html[data-look-labels=on] .rail [data-tip]::after{display:none}
 .plan-upd{display:block;padding:8px 10px;border:1px solid var(--green-line);background:var(--green-soft);border-radius:10px;text-align:left}
 #fo-form fieldset{border:0;padding:0;margin:0;min-width:0}
 .plan-upd .ico{vertical-align:-3px;margin-right:4px}
+
+/* ---------- Guided risk assessment: an icon and accent colour for each area (guided.js LOOK). Decorative only: risk levels use RAG with words. ---------- */
+.ac-teal{--a:var(--c-teal);--a-soft:var(--c-teal-soft);--a-ink:var(--c-teal-ink)}.ac-sky{--a:var(--c-sky);--a-soft:var(--c-sky-soft);--a-ink:var(--c-sky-ink)}
+.ac-indigo{--a:var(--c-indigo);--a-soft:var(--c-indigo-soft);--a-ink:var(--c-indigo-ink)}.ac-violet{--a:var(--c-violet);--a-soft:var(--c-violet-soft);--a-ink:var(--c-violet-ink)}
+.ac-pink{--a:var(--c-pink);--a-soft:var(--c-pink-soft);--a-ink:var(--c-pink-ink)}
+.rq-ico{display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:50%;background:var(--a,var(--brand));color:#fff;position:relative}
+.rq-area{border-left:4px solid var(--a);background:color-mix(in srgb,var(--a-soft) 45%,var(--card))}
+.rq-area>summary{justify-content:flex-start}
+.rq-area.is-done>summary .rq-ico::after{content:"\2713";position:absolute;right:-5px;bottom:-5px;width:18px;height:18px;border-radius:50%;background:var(--card);color:var(--a-ink);font:800 12px/18px var(--font);text-align:center;box-shadow:0 0 0 2px var(--a)}
+.rq-name{display:inline-flex;align-items:center;gap:8px}.rq-name .rq-ico{width:28px;height:28px}
+.rq-none{display:inline-flex;align-items:center;gap:6px}
+/* Answer chips: lift on hover, press in on tap, the area's colour and a tick when picked. Still real radio buttons underneath. */
+.rq-opts .rq-opt>span{position:relative;gap:6px;border-radius:14px;transition:transform .15s ease-out,box-shadow .15s ease-out,background-color .15s,border-color .15s}
+.rq-opts .rq-opt>span .ico{flex:none;opacity:.75}
+@media (hover:hover){.rq-opts .rq-opt:hover>span{transform:translateY(-2px);box-shadow:var(--shadow);border-color:var(--a,var(--brand))}}
+.rq-opts .rq-opt:active>span{transform:scale(.96)}
+.rq-opts .rq-opt input:checked+span{background:var(--a-soft,var(--brand-soft));border-color:var(--a,var(--brand));color:var(--a-ink,var(--brand-text));box-shadow:inset 0 0 0 1px var(--a,var(--brand))}
+.rq-opts .rq-opt input:checked+span .ico{opacity:1}
+.rq-opt .tk{display:none;position:absolute;top:-8px;right:-8px;width:22px;height:22px;border-radius:50%;background:var(--a,var(--brand));color:#fff;place-items:center;box-shadow:0 0 0 2px var(--card)}
+.rq-opt .tk .ico{opacity:1}
+.rq-opts .rq-opt input:checked+span .tk{display:grid;animation:rq-pop .25s ease-out}
+/* Rating: numbered circles. Calm green for low, amber for 5 to 6, red only for 7 to 10. The words are in the key and read out. */
+.rq-scale .rq-opt{justify-content:center}
+.rq-scale .rq-opt>span{flex:none;width:min(100%,52px);aspect-ratio:1;min-height:0;border-radius:50%;font:700 17px var(--font);border-width:2px}
+.rq-scale .rq-opt .tk{display:none!important}
+.rq-n.AMBER>span{border-color:var(--amber-line)}.rq-n.RED>span{border-color:var(--red-line)}
+.rq-opts .rq-n.GREEN input:checked+span{background:var(--green-soft);color:var(--green-ink);border-color:var(--green);box-shadow:0 0 0 3px var(--green-line)}
+.rq-opts .rq-n.AMBER input:checked+span{background:var(--amber-soft);color:var(--amber-ink);border-color:var(--amber);box-shadow:0 0 0 3px var(--amber-line)}
+.rq-opts .rq-n.RED input:checked+span{background:var(--red-soft);color:var(--red-ink);border-color:var(--red);box-shadow:0 0 0 3px var(--red-line)}
+.rq-key{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;font-weight:600;color:var(--muted);margin-top:2px}.rq-key .GREEN{color:var(--green-ink)}.rq-key .AMBER{color:var(--amber-ink)}.rq-key .RED{color:var(--red-ink)}
+/* Their own words open smoothly when needed */
+.rq-words:not([hidden]){animation:rq-open .3s ease-out}
+/* Room top-right of each writing box for the AI button (assistant-dock branch) */
+.rq-box{position:relative}.rq-box>label,.rq-box>.rq-name{padding-right:72px}
+/* Progress: one icon per area that lights up when it has a rating */
+.rq-prog{display:flex;flex-direction:column;gap:10px}
+.rq-dots{display:flex;flex-wrap:wrap;gap:6px}
+.rq-dot{display:grid;place-items:center;width:40px;height:40px;padding:0;border-radius:50%;border:2px dashed var(--line-strong);background:var(--card);color:var(--muted);cursor:pointer;transition:transform .15s ease-out,background-color .2s,border-color .2s}
+.rq-dot .rq-ico{width:auto;height:auto;background:none;color:inherit}
+.rq-dot.on{border:2px solid var(--a);background:var(--a);color:#fff}
+@media (hover:hover){.rq-dot:hover{transform:translateY(-2px);border-color:var(--a)}}
+.rq-count{font-weight:650;color:var(--ink-strong)}
+/* Finishing an area: a calm pop on its icon and its dot */
+.rq-yay>summary .rq-ico,.rq-dot.rq-yay{animation:rq-pop .45s ease-out}
+.rq-yay>summary .rq-ico::after{animation:rq-pop .45s .1s ease-out both}
+@keyframes rq-pop{0%{transform:scale(.6)}60%{transform:scale(1.15)}100%{transform:scale(1)}}
+@keyframes rq-open{from{opacity:0;transform:translateY(-6px)}}
+/* Deeper questions: the flagged areas as chips */
+.rq-flags{display:flex;flex-wrap:wrap;gap:8px}
+.rq-flag{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:4px 14px 4px 4px;border-radius:999px;border:1px solid var(--a);background:var(--a-soft);color:var(--a-ink);font:600 14px var(--font);cursor:pointer;transition:transform .15s ease-out}
+.rq-flag .rq-ico{width:34px;height:34px}
+@media (hover:hover){.rq-flag:hover{transform:translateY(-2px)}}
+/* Check and sign: a card per area with a score ring */
+.rq-cards{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:10px}
+.rq-card{display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 8px;border-radius:12px;background:var(--a-soft);text-align:center}
+.rq-cname{font-weight:600;font-size:13.5px;line-height:1.25;color:var(--ink-strong)}
+.rq-ring{--c:var(--a);display:grid;place-items:center;width:56px;height:56px;border-radius:50%;background:conic-gradient(var(--c) var(--p),var(--line) 0);margin-top:auto}
+.rq-ring.GREEN{--c:var(--green)}.rq-ring.AMBER{--c:var(--amber)}.rq-ring.RED{--c:var(--red)}
+.rq-ring>span{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--card);font:700 18px var(--font);color:var(--ink-strong)}
+.rq-word::first-letter{text-transform:uppercase}.rq-word{font-size:13px;font-weight:650;color:var(--a-ink)}.rq-word.GREEN{color:var(--green-ink)}.rq-word.AMBER{color:var(--amber-ink)}.rq-word.RED{color:var(--red-ink)}
+.rq-opts:not(.rq-scale) .rq-opt{flex:1 1 140px}.rq-opts:not(.rq-scale) .rq-opt>span{min-height:52px;padding:8px 16px;font-size:15.5px}
+@media (max-width:560px){.rq-cards{grid-template-columns:repeat(3,1fr);gap:8px}.rq-card{padding:10px 4px;gap:4px}.rq-card>.rq-ico{width:30px;height:30px}.rq-cname{font-size:12.5px}.rq-ring{width:46px;height:46px}.rq-ring>span{width:36px;height:36px;font-size:16px}.rq-word{font-size:12px}}
+.rq-area:not([open]){gap:0}
