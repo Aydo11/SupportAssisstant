@@ -6,7 +6,8 @@ const lowerFirst = (s) => (/^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(
 const reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 // "Last time you were going to ring the GP. How did that go?" "" for a step that is not a real thing to ask about.
 export function askAbout(step, first = "") {
-  let t = String(step?.text ?? step ?? "").trim().replace(/[.!?\s]+$/, "");
+  // A date at the front ("Thu 10 Dec, check the budget") is dropped: the question is about the thing itself.
+  let t = String(step?.text ?? step ?? "").trim().replace(/[.!?\s]+$/, "").replace(/^(?:(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?\s+)?\d{1,2}(?:st|nd|rd|th)?\s+[a-z]{3,9}\.?(?:\s+\d{4})?\s*[,:-]\s*/i, "");
   const who = String(step?.who ?? "").trim(), name = String(first ?? "").trim();
   if (!t || /^next (session|visit)\b/i.test(t)) return "";
   // Internal note text (a label and colon, quotes, a long line, "check with X how this went") is never read out to them.
@@ -42,8 +43,14 @@ export const ideaLabel = (idea, first, worker = "") => ({ theirs: `${first}'s id
 
 // ---- Read it back before they sign: the note's key points in plain words, from its sections (no AI) ----
 const sectionText = (note, re) => String(note?.sections?.find((s) => re.test(s.heading))?.text ?? "").trim();
-const firstSentence = (t, max = 160) => { const s = String(t ?? "").replace(/\s+/g, " ").trim().split(/(?<=[.!?])\s+/)[0] ?? ""; return s.length > max ? `${s.slice(0, max).replace(/\s+\S*$/, "")}…` : s; };
+// The first plain sentence: labels ("Focus: …") and who chose the focus are for the record, not for reading back.
+const LABEL = /^(\[[^\]]*\]\s*)?[A-Z][\w' ]{0,25}:\s|\bchose it\b/;
+const firstSentence = (t, max = 160) => { const all = String(t ?? "").replace(/\s+/g, " ").trim().split(/(?<=[.!?])\s+/), s = all.find((x) => !LABEL.test(x)) ?? all[0] ?? ""; return s.length > max ? `${s.slice(0, max).replace(/\s+\S*$/, "")}…` : s; };
 const dayName = (iso) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+// Said to them: "Alex to ring the GP" → "Ring the GP"; "a letter to Alex" → "a letter to you".
+const toYou = (t, first) => { if (!first) return t; const n = reEsc(first);
+  const s = t.replace(new RegExp(`^${n}\\s+(?:to|will)\\s+`, "i"), "").replace(new RegExp(`\\b${n}'s\\b`, "gi"), "your").replace(new RegExp(`\\b${n}\\b`, "gi"), "you");
+  return s.charAt(0).toUpperCase() + s.slice(1); };
 // lines: [{ label, text }]. input: the write-up's answers (residentDid). steps: the agreed next steps.
 export function readBack(note, steps = [], { first = "you", worker = "", input = {} } = {}) {
   const did = firstSentence(sectionText(note, /^what we did/i) || input.summary);
@@ -54,7 +61,7 @@ export function readBack(note, steps = [], { first = "you", worker = "", input =
     did && { label: "What we did", text: did },
     own && { label: "What you did", text: own },
     came && { label: "What came of it", text: came },
-    ...steps.filter((x) => x?.text).map((x) => ({ label: "What's next", text: `${firstSentence(x.text, 200)}${who(x.who) ? `. Who: ${who(x.who)}` : ""}${x.due ? `. By: ${dayName(x.due)}` : ""}` })),
+    ...steps.filter((x) => x?.text).map((x) => ({ label: "What's next", text: `${toYou(firstSentence(x.text, 200), first)}${who(x.who) ? `. Who: ${who(x.who)}` : ""}${x.due ? `. By: ${dayName(x.due)}` : ""}` })),
   ].filter(Boolean);
 }
 // Their answer to the read-back. { ok: true } or { change: "…", fixed: bool }. "" when nothing was read back.

@@ -16,6 +16,7 @@ test("questions from last time's steps sound like talk: second person, short, on
   assert.equal(askAbout({ text: "Casey to bring the gas letter" }, "Casey"), "Last time you were going to bring the gas letter. How did that go?");
   assert.equal(askAbout({ text: "Casey and Jo to look at bus times", who: "Casey and Jo Bloggs" }, "Casey"), "Last time we were going to look at bus times. How did that go?");
   assert.equal(askAbout({ text: "Chase the GP referral", who: "Jo Bloggs" }, "Casey"), "Last time we agreed to chase the GP referral. How did that go?");
+  assert.equal(askAbout({ text: "Thu 10 Dec, check the budget lasted the week." }, "Alex"), "Last time we agreed to check the budget lasted the week. How did that go?");
   // Internal wording is never read out: the before was `Did "Check with Casey how this went: …" happen? What came of it?`
   const before = { text: "Check with Casey how this went: Plan agreed with the council for £5 a week", who: "Jo Bloggs" };
   const q = askAbout(before, "Casey");
@@ -48,12 +49,12 @@ test("how they felt it went is their words, beside the worker's view", () => {
 });
 
 test("read-back is made from the note's sections, in plain lines; a change asked for blocks signing until made", () => {
-  const note = { sections: [{ heading: "What we did", text: "We read the gas letter together and rang the supplier. They agreed a plan." }, { heading: "What came out of it", text: "A payment plan of £5 a week." }, { heading: "What changed", text: 'Casey said: "I feel better"' }] };
-  const lines = readBack(note, [{ text: "Post the form", who: "Casey", due: "2026-12-18" }, { text: "Ring the council", who: "Jo Bloggs" }], { first: "Casey", worker: "Jo Bloggs", input: { residentDid: "Casey dialled the number and gave their reference." } });
+  const note = { sections: [{ heading: "What we did", text: "Focus: Money. Casey chose it (the resident's choice). We read the gas letter together and rang the supplier. They agreed a plan." }, { heading: "What came out of it", text: "A payment plan of £5 a week." }, { heading: "What changed", text: 'Casey said: "I feel better"' }] };
+  const lines = readBack(note, [{ text: "Casey to post the form", who: "Casey", due: "2026-12-18" }, { text: "Send Casey's letter to the council", who: "Jo Bloggs" }], { first: "Casey", worker: "Jo Bloggs", input: { residentDid: "Casey dialled the number and gave their reference." } });
   assert.deepEqual(lines.map((l) => l.label), ["What we did", "What you did", "What came of it", "What's next", "What's next"]);
   assert.equal(lines[0].text, "We read the gas letter together and rang the supplier.");
   assert.equal(lines[3].text, "Post the form. Who: you. By: Friday 18 December");
-  assert.equal(lines[4].text, "Ring the council. Who: me");
+  assert.equal(lines[4].text, "Send your letter to the council. Who: me");
   assert.equal(readBackLine("Casey", { ok: true }), "Read back to Casey: agreed");
   assert.equal(readBackLine("Casey", { change: "It was £6 not £5", fixed: true }), "Read back to Casey: asked to change: It was £6 not £5 (changed before signing)");
   assert.match(readBackProblem("Casey", { change: "It was £6" }), /Casey asked to change/);
