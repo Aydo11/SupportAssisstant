@@ -1692,3 +1692,26 @@ input[type=file]:not(.drop input){display:block;width:100%;box-sizing:border-box
 input[type=file]:not(.drop input):hover,input[type=file]:not(.drop input):focus-visible{border-color:var(--brand);background:var(--brand-soft);outline:none}
 input[type=file]:not(.drop input)::file-selector-button{margin-right:12px;padding:9px 16px;border:0;border-radius:8px;background:var(--brand);color:#fff;font:inherit;font-weight:600;cursor:pointer}
 input[type=file]:not(.drop input)::file-selector-button:hover{filter:brightness(1.08)}
+/* Session guide and Settings → Services (guideview.js) */
+.guide .brief,.sv-row .brief,.svc .brief{margin:4px 0;padding-left:18px;display:grid;gap:4px;line-height:1.4}
+.card.soft{background:color-mix(in srgb,var(--c-sky,var(--brand)) 6%,var(--card));box-shadow:none}
+.gd-steps{list-style:none;counter-reset:gd;margin:0;padding:0;display:grid;gap:10px}
+.gd-step{counter-increment:gd;position:relative;padding:12px 12px 12px 52px;border-radius:14px;border:1px solid var(--line);background:var(--card);display:grid;gap:6px;line-height:1.45}
+.gd-step::before{content:counter(gd);position:absolute;left:12px;top:12px;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:700;color:#fff;background:linear-gradient(135deg,var(--brand),var(--c-sky,#2bb3c0))}
+.gd-step.done{background:color-mix(in srgb,var(--green) 9%,var(--card));border-color:color-mix(in srgb,var(--green) 45%,var(--line))}
+.gd-step.done::before{content:"✓";background:var(--green)}
+.gd-tick{margin-top:2px}
+.gd-fold>summary,.gd-card>details>summary{cursor:pointer}
+.gd-fold>summary{display:flex;align-items:center;gap:8px;list-style:none}
+.gd-fold>summary::-webkit-details-marker{display:none}
+.gd-fold>summary>.row{flex:1}
+.gd-chev{display:inline-flex;transition:transform .2s}
+.gd-fold[open] .gd-chev{transform:rotate(90deg)}
+.gd-fold>summary h2{margin:0}
+.gd-safe .brief{padding-left:18px}
+.svc-links{gap:8px;flex-wrap:wrap;margin:6px 0}
+.sv-list{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:10px}
+.sv-name{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.gd-why{font-size:.92em;padding:6px 10px;border-radius:10px;background:color-mix(in srgb,var(--c-sky,var(--brand)) 8%,var(--card))}
+.gd-src{display:inline-block;font-weight:600;color:var(--brand-text,var(--brand))}
+.gd-for{font-size:.95em}

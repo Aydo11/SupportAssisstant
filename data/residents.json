@@ -1110,5 +1110,70 @@
         "risk": "Money and rent"
       }
     ]
+  },
+  {
+    "id": "dee",
+    "name": "Dee Sample",
+    "age": 34,
+    "property": "4 Harbour Row",
+    "room": "Room 4, 4 Harbour Row",
+    "moveIn": "2026-11-23",
+    "worker": "Jo Bloggs",
+    "summary": "Fictional resident to show the Session guide. Drinks more than they want to and has used drugs; wants to cut down. Benefits not set up yet.",
+    "preferences": "Afternoons. Likes things written down. Phone often has no credit.",
+    "documents": {
+      "needs": "SD-1 Referral and needs assessment (23 Nov 2026, signed). Dee, 34. Drinks more than they want to and wants to cut down. No photo ID. First language Polish; reads English a little and wants an interpreter for appointments. Benefits not set up yet.",
+      "risk": "SD-9 Risk assessment (24 Nov 2026). Drugs and alcohol: 7. Drinks most days, more when on their own at weekends. Tried to stop alone last year and it did not last. Benefits: 5. Mental health: 4.",
+      "plan": "Support plan: 1) Get in touch with the local drug and alcohol service. 2) Set up Universal Credit. 3) Register with a GP."
+    },
+    "notes": [
+      {
+        "date": "2026-12-01",
+        "created": "2026-12-01",
+        "worker": "Jo Bloggs",
+        "contact": "In person",
+        "goal": "Drugs and alcohol",
+        "title": "Talked about cutting down",
+        "outcomeStatus": "In progress",
+        "text": "Need: drugs and alcohol (SD-9, scored 7). We talked about how much Dee drinks in a week and what they want to change. Dee said \"I want to be able to stop when I want to\". Next step: look at the local drug and alcohol service together next week."
+      }
+    ],
+    "deadline": "2027-02-23",
+    "tenancy": {
+      "licenceSigned": "2026-11-23",
+      "referral": "Council housing options, 18 Nov 2026"
+    },
+    "hbClaim": null,
+    "risks": [
+      {
+        "name": "Drugs and alcohol",
+        "score": 7,
+        "plan": "2026-11-24"
+      },
+      {
+        "name": "Benefits",
+        "score": 5,
+        "plan": null
+      },
+      {
+        "name": "Mental health",
+        "score": 4,
+        "plan": null
+      }
+    ],
+    "proofs": [
+      {
+        "name": "SD-1 Referral and needs assessment.pdf",
+        "date": "2026-11-23",
+        "risk": "",
+        "folder": "needs"
+      },
+      {
+        "name": "SD-9 Risk assessment.pdf",
+        "date": "2026-11-24",
+        "risk": "",
+        "folder": "risk"
+      }
+    ]
   }
 ]

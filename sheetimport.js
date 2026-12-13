@@ -118,7 +118,24 @@ export const FIELDS = {
     ["manager", "Team or manager", false, ["manager", "team", "line manager", "reports to", "supervisor", "team manager", "team leader", "manager name"]],
   ],
 };
-export const KINDS = Object.keys(FIELDS);
+// Settings → Services (public/guide.js checks each row). Not one of the import page's kinds.
+FIELDS.services = [
+  ["name", "Service name", true, ["name", "service", "service name", "organisation", "organization", "provider", "agency"]],
+  ["topics", "Topics", true, ["topics", "topic", "category", "categories", "type", "support type", "area of support", "what it helps with"]],
+  ["area", "Area", true, ["area", "region", "coverage", "location", "where"]],
+  ["phone", "Phone", false, ["phone", "telephone", "tel", "phone number", "contact number", "helpline"]],
+  ["website", "Website", false, ["website", "web", "url", "web address", "site", "link"]],
+  ["address", "Address", false, ["address", "street address", "postcode"]],
+  ["hours", "Opening hours", false, ["opening hours", "hours", "open", "opening times", "times"]],
+  ["refer", "How to refer", false, ["how to refer", "referral", "refer", "referral route", "access"]],
+  ["bring", "What to bring", false, ["what to bring", "bring", "documents needed"]],
+  ["expect", "What to expect", false, ["what to expect", "expect", "waiting time", "wait"]],
+  ["languages", "Languages", false, ["languages", "language", "languages spoken"]],
+  ["lastChecked", "Last checked", false, ["last checked", "checked", "date checked", "verified", "last verified"]],
+  ["checkedBy", "Checked by", false, ["checked by", "verified by"]],
+  ["notes", "Notes", false, ["notes", "note", "comments"]],
+];
+export const KINDS = ["properties", "residents", "staff"];
 export const norm = (s) => String(s ?? "").toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]/g, "");
 export const isPassword = (h) => /pass(word|code)?|pwd|pin$/.test(norm(h));
 

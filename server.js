@@ -29,7 +29,8 @@ import { checkPhoto, currentPhoto, photoRequest } from "./public/photo.js";
 import { deflateSync, crc32 } from "node:zlib";
 import { aiRoutes, NO_RESIDENT } from "./airoutes.js";
 import { checkSort } from "./sort.js";
-import { readFile as readSheet, autoMatch, takeSuggestions, columnsForAi, examples, checkRows, FIELDS, KINDS, norm } from "./sheetimport.js";
+import { readFile as readSheet, autoMatch, takeSuggestions, columnsForAi, examples, checkRows, FIELDS, KINDS, norm, toDate } from "./sheetimport.js";
+import { SEED as SERVICE_SEED, cleanService, pickServices, topicOf, makeGuide, personFacts, AREAS as SERVICE_AREAS } from "./public/guide.js";
 import { seedStaff, staffOp, assignOp, teamUnder, keyWorkerOf, disableOp } from "./public/staff.js";
 import { TYPE_NAMES, typeInfo, SESSION_MODES, ENTRY_MODES, MISSED_MODES, DURATIONS, RMS_PROMPTS, modeOf, rmsDuration } from "./public/rmstypes.js";
 import { routeProblem, seer, shapeFor, NOT_YOURS, actionProblem, logOpen, orgOf, canPickUp, ROUTE_ROLES } from "./access.js";
@@ -94,6 +95,9 @@ setWorkers();
 // shortcut: one value for everyone; a per-provider value would be picked here from the resident's property.
 store._settings ??= { contactDays: CONTACT_DAYS };
 store._settingsLog ??= [];
+// Settings → Services: the organisation's services directory. Starts with a few national services, each marked "Check before use".
+// shortcut: one directory for the whole organisation, like _settings; a per-provider list would be keyed here.
+store._services ??= SERVICE_SEED.map((x) => ({ ...x }));
 // How many tenants one key worker should have. Over it shows as overloaded on the Staff pages.
 const CASELOAD_TARGET = 20, caseloadTarget = () => store._settings.caseloadTarget ?? CASELOAD_TARGET;
 const setContact = () => residents.forEach((r) => (r.contactDays = store._settings.contactDays));
@@ -581,9 +585,50 @@ const routes = {
     if (!Number.isInteger(caseloadTarget) || caseloadTarget < 1 || caseloadTarget > 200) bad("Caseload target: give a whole number of tenants from 1 to 200.");
     // dpiaSignedOff: an admin records that the DPIA is signed off. Until then RoomMatch imports keep the warning and send nothing to the AI.
     const dpiaSignedOff = b.dpiaSignedOff === undefined ? !!store._settings.dpiaSignedOff : b.dpiaSignedOff === true;
-    store._settings = { ...store._settings, contactDays, caseloadTarget, dpiaSignedOff };
-    store._settingsLog.push({ contactDays, caseloadTarget, dpiaSignedOff, by: me.name, at: new Date().toISOString() });
+    // onCall: the number workers ring out of hours, shown on every Session guide's safety box.
+    const onCall = b.onCall === undefined ? store._settings.onCall ?? "" : String(b.onCall).trim().slice(0, 20);
+    if (onCall && !/^[0-9 +()-]{3,20}$/.test(onCall)) bad("On-call number: use only numbers and spaces.");
+    store._settings = { ...store._settings, contactDays, caseloadTarget, dpiaSignedOff, onCall };
+    store._settingsLog.push({ contactDays, caseloadTarget, dpiaSignedOff, onCall, by: me.name, at: new Date().toISOString() });
     setContact(); save(); return store._settings;
+  },
+  // Settings → Services. Everyone reads it (the Session guide uses it); managers and admins change it; only admins import.
+  "GET /api/services": () => ({ services: store._services, areas: SERVICE_AREAS, today: todayIso() }),
+  "POST /api/services": (_, b, __, me) => {
+    const list = store._services, at = new Date().toISOString(), today = todayIso(), log = (what) => (store._accessLog ??= []).push({ at, who: me.name, role: me.role, residentId: "", resident: "", keyWorker: "", what });
+    if (b.op === "save") {
+      const old = list.find((x) => x.id === b.service?.id), row = cleanService({ ...b.service, seeded: old?.seeded }, { id: old?.id, by: me.name, today });
+      if (old) Object.assign(old, row); else list.push(row);
+      log(`${old ? "Changed" : "Added"} the service ${row.name} in Settings → Services`); save(); return row;
+    }
+    if (b.op === "checked") {
+      const row = list.find((x) => x.id === b.id) ?? bad("That service is not in the list.");
+      Object.assign(row, { lastChecked: today, checkedBy: me.name, seeded: false }); log(`Checked the service ${row.name}`); save(); return row;
+    }
+    if (b.op === "delete") {
+      const i = list.findIndex((x) => x.id === b.id);
+      if (i < 0) bad("That service is not in the list.");
+      log(`Removed the service ${list[i].name}`); list.splice(i, 1); save(); return { ok: true };
+    }
+    if (b.op === "import-check" || b.op === "import-run") {
+      if (me.role !== "admin") throw Object.assign(new Error("Only an admin can import services."), { status: 403 });
+      const name = String(b.name ?? "").slice(0, 120), read = readSheet(Buffer.from(String(b.data ?? ""), "base64"), name, b.sheet), { mapping } = autoMatch("services", read.headings);
+      const missing = FIELDS.services.filter(([k, , req]) => req && !mapping.includes(k)).map(([, label]) => label);
+      if (missing.length) bad(`No column is matched to ${missing.join(", ")}. Name the columns like the example: Service name, Topics, Area.`);
+      const rows = read.rows.map((r) => {
+        const v = Object.fromEntries(FIELDS.services.map(([k]) => [k, mapping.includes(k) ? r.cells[mapping.indexOf(k)] ?? "" : ""]));
+        if (v.lastChecked) v.lastChecked = toDate(v.lastChecked, read.date1904) || "";
+        try { const row = cleanService(v, { by: me.name, today }), same = list.find((x) => norm(x.name) === norm(row.name) && x.area === row.area); return { row: r.n, name: row.name, status: same ? "existing" : "new", service: row, id: same?.id }; }
+        catch (e) { return { row: r.n, name: v.name, status: "problem", why: e.message }; }
+      });
+      const matched = read.headings.map((h, i) => ({ heading: h, field: FIELDS.services.find((f) => f[0] === mapping[i])?.[1] ?? "" }));
+      if (b.op === "import-check") return { rows: rows.map(({ service, ...x }) => x), matched };
+      let added = 0, updated = 0;
+      for (const x of rows) if (x.status === "new") { list.push(x.service); added++; } else if (x.status === "existing") { Object.assign(list.find((s) => s.id === x.id), { ...x.service, id: x.id }); updated++; }
+      log(`Imported services from the spreadsheet "${name}": ${added} added, ${updated} updated, ${rows.length - added - updated} skipped`); save();
+      return { added, updated, skipped: rows.length - added - updated };
+    }
+    bad("Unknown change.");
   },
   "POST /api/assign": (r, b, _, me) => {
     const s = state(r.id), e = assignOp(store._staff, (s.keyWorkers ??= []), b, me, r.worker);
@@ -994,8 +1039,33 @@ const routes = {
   "POST /api/handout": async (r, b) => {
     const s = state(r.id), focus = String(b.focus || s.prep?.mainFocus || "").replace(/\s*\(\d{1,2}(?:\/10)?\)/g, "").trim().slice(0, 200), lang = String(b.language || "").trim().slice(0, 30);
     if (!focus) bad("Get ready first, or say what the handout is about.");
-    const ctx = `${context(r)}\n\nTODAY'S FOCUS: ${focus}${s.prep?.plannedOutcome ? `\nPLANNED OUTCOME: ${s.prep.plannedOutcome}` : ""}${lang ? `\nALSO IN: ${lang}` : ""}`;
+    // From the Session guide: the chosen services' real details, from the directory only.
+    const svc = b.guide ? (s.prep?.guide?.services ?? []).map((x) => store._services.find((y) => y.id === x.id)).filter(Boolean) : [];
+    const ctx = `${context(r)}\n\nTODAY'S FOCUS: ${focus}${s.prep?.plannedOutcome ? `\nPLANNED OUTCOME: ${s.prep.plannedOutcome}` : ""}${lang ? `\nALSO IN: ${lang}` : ""}${svc.length ? `\nWHO CAN HELP (from the services directory: copy these details exactly, add no others):\n${svc.map((x) => `- ${[x.name, x.phone && `phone ${x.phone}`, x.website, x.refer.length && `how to start: ${x.refer.map((k) => ({ self: "you can contact them yourself", worker: "your worker can refer you", gp: "ask your GP" })[k]).join(" or ")}`, x.bring && `bring: ${x.bring}`].filter(Boolean).join(", ")}`).join("\n")}` : ""}`;
     return checkHandout(await ask("HANDOUT", ctx), ctx);
+  },
+  // Session guide for today's focus: steps from the AI (GUIDE) or the standard template, services only from the directory.
+  // Saved on Get ready (prep), so it is made again only when asked or when the focus changes.
+  "POST /api/guide": async (r, b) => {
+    const s = state(r.id), p = s.prep;
+    if (!p) bad("Get ready first: choose today's focus.");
+    // Built for the focus chosen today: a different choice (or "Choose a different focus") makes it again.
+    const builtFor = { title: String(p.choice?.title || p.mainFocus || ""), risk: p.choice?.risk ?? "", by: p.choice?.by ?? "" };
+    if (p.guide && !b.again && p.guide.builtFor?.title === builtFor.title && p.guide.builtFor?.risk === builtFor.risk) return p.guide;
+    const focus = String(p.choice?.title || p.mainFocus || "").replace(/\s*\(\d{1,2}\)$/, ""), named = r.risks.find((k) => k.name === p.choice?.risk) ?? r.risks.find((k) => focus.toLowerCase().includes(k.name.split(" ")[0].toLowerCase()));
+    const topic = topicOf(`${p.choice?.risk ?? ""} ${focus} ${named?.name ?? ""}`), risk = named ?? r.risks.find((k) => topic && topicOf(k.name) === topic); // "the local drug service" is the Drugs and alcohol risk
+    const wk = s.roadmap?.weeks.find((w) => w.week === planWeek(s.roadmap.start ?? r.moveIn, todayIso()));
+    const area = SERVICE_AREAS.find((a) => a !== "National" && new RegExp(a, "i").test(propOf(r)?.town ?? "")) ?? "Birmingham"; // shortcut: every home counts as Birmingham unless its town says otherwise
+    const step = (x) => (x?.text ? { text: String(x.text).slice(0, 200), status: ["done", "partly", "not done"].includes(x.status) ? x.status : "" } : null);
+    const open = (Array.isArray(b.open) ? b.open : [b.last]).map(step).filter(Boolean).slice(0, 3), last = open[0] ? { ...open[0], status: open[0].status || "not checked yet" } : null;
+    const services = pickServices(store._services, topic, area);
+    const input = { topic, focus, score: risk?.score ?? null, goal: wk?.outcome ?? p.plannedOutcome ?? "", week: wk ? { n: wk.week, title: wk.title } : null, last };
+    // This person's own facts, copied from the file with where each came from (needs, risk, plan, sessions on this topic, open steps).
+    const person = personFacts({ ...r, notes: allNotes(r) }, { topic, risk, goal: input.goal, week: input.week, open, goalFrom: wk ? "" : "Today's planned outcome (Get ready)" });
+    const g = await makeGuide(input, services, ask, person);
+    p.guide = { ...g, topic, area, focus, builtFor, at: new Date().toISOString(), services: g.services.map((x) => ({ ...store._services.find((y) => y.id === x.id), why: x.why })) };
+    save();
+    return p.guide;
   },
   "POST /api/prepare": async (r, b, _, me) => {
     const s = state(r.id), today = todayIso(), first = r.name.split(" ")[0];
@@ -1004,6 +1074,7 @@ const routes = {
     const choice = b.choice && focusChoice(r, b.choice, me), score = choice && r.risks.find((k) => k.name === choice.risk)?.score;
     const must = choice ? forcedCheckIns({ ...r, notes: allNotes(r), proofs: allProofs(r), roadmap: s.roadmap }, today, choice) : [];
     const chose = choice && `\n${first.toUpperCase()} CHOSE TODAY'S FOCUS: "${choice.title}"${choice.risk ? ` (risk: ${choice.risk} ${score})` : ""}. ${chosenLine(choice, first)}. Use it as the main focus: write the questions, what to bring and the proof to collect for it.${must.length ? ` Keep a quick check-in on ${must.join(" and ")} (scored 5+ and not worked on for 2 weeks or more).` : ""}`;
+    const hadGuide = !!s.prep?.guide; // after "Choose a different focus", the guide is made again for the new focus
     s.prep = await ask("PREPARE", `${context(r)}\n\nOPEN NEXT STEPS (start the session from these): ${JSON.stringify(b.open ?? [])}\nWorker for this session: ${b.worker || r.worker}${b.worker && b.worker !== r.worker ? " (cover)" : ""}.${chose || (swap ? `\nTHIS WEEK'S FOCUS WAS CHANGED BY THE WORKER to "${swap.to}" (${swap.reason}). Use it as the main focus.${swap.checkIns.length ? ` Keep a check-in on ${swap.checkIns.join(" and ")}.` : ""}` : "")}${wk?.checkIns?.length ? `\nKeep a quick check-in on ${wk.checkIns.join(" and ")} (added to the plan after the last session).` : ""}`);
     // The resident's choice (or the worker's swap) wins over the AI's own choice of focus. Check-ins are kept once each, never the main focus.
     const w1 = (x) => String(x).toLowerCase().split(" ")[0], keepIns = (main, lead) => [...lead, ...(wk?.checkIns ?? []), ...s.prep.checkIns].filter((c, k, all) => w1(c) !== w1(main) && all.findIndex((d) => w1(d) === w1(c)) === k).slice(0, MAX_CHECK_INS);
@@ -1011,6 +1082,7 @@ const routes = {
       const planned = wk && w1(choice.risk || choice.title) === w1(wk.risk || wk.title);
       Object.assign(s.prep, { choice, mainFocus: score ? `${choice.title} (${score})` : choice.title, ...(planned && { plannedOutcome: wk.outcome }), whyThisFocus: `${chosenLine(choice, first)}${choice.why ? ` (${choice.why.toLowerCase()})` : ""}.`, checkIns: keepIns(choice.risk || choice.title, must) });
     } else if (swap) Object.assign(s.prep, { mainFocus: swap.to, plannedOutcome: wk.outcome, whyThisFocus: `Changed this week by ${swap.by}: ${swap.reason}.`, checkIns: keepIns(swap.to, swap.checkIns) });
+    if (hadGuide) s.prep.guideWanted = true;
     save();
     return s.prep;
   },
@@ -1767,7 +1839,7 @@ createServer(async (req, res) => {
       if (pickUp && store[resident.id]?.session && store[resident.id].session.worker !== me.name) return send(409, { error: `${store[resident.id].session.worker} already has a session open with ${resident.name}.` });
       if (resident && !pickUp && !me.see(resident)) return send(403, { error: NOT_YOURS });
       if (resident) opened(resident, `Used ${url.pathname.replace("/api/", "")}`);
-      if (req.method === "POST" && !resident && !["/api/residents", "/api/properties", "/api/import", "/api/roommatch", "/api/folders", "/api/staffplan", "/api/intake/read", "/api/sort", "/api/intake/save", "/api/guided/list", "/api/guided/save", "/api/guided/discard", "/api/guided/questions", "/api/guided/draft", "/api/elaborate", "/api/day/run", "/api/worker/signoff", "/api/staff-photo", "/api/staff", "/api/settings", "/api/login", "/api/logout", "/api/password", "/api/account", "/api/rsl/settings", "/api/form-sets", "/api/rsl/request", "/api/rsl/reply", "/api/mytodos", "/api/requests/raise", "/api/requests/withdraw", "/api/views", "/api/bulk", "/api/weekly/summary"].includes(url.pathname) && !NO_RESIDENT.has(url.pathname) && !url.pathname.startsWith("/api/chats/")) return send(404, { error: "Unknown resident" });
+      if (req.method === "POST" && !resident && !["/api/residents", "/api/properties", "/api/import", "/api/roommatch", "/api/folders", "/api/staffplan", "/api/intake/read", "/api/sort", "/api/intake/save", "/api/guided/list", "/api/guided/save", "/api/guided/discard", "/api/guided/questions", "/api/guided/draft", "/api/elaborate", "/api/day/run", "/api/worker/signoff", "/api/staff-photo", "/api/staff", "/api/settings", "/api/services", "/api/login", "/api/logout", "/api/password", "/api/account", "/api/rsl/settings", "/api/form-sets", "/api/rsl/request", "/api/rsl/reply", "/api/mytodos", "/api/requests/raise", "/api/requests/withdraw", "/api/views", "/api/bulk", "/api/weekly/summary"].includes(url.pathname) && !NO_RESIDENT.has(url.pathname) && !url.pathname.startsWith("/api/chats/")) return send(404, { error: "Unknown resident" });
       if (req.method === "POST" && resident && isArchived(resident) && !OPEN_WHEN_ARCHIVED.has(url.pathname)) return send(409, { error: `${resident.name} moved out on ${new Date(store[resident.id].archived.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}. Their file is read-only.` });
       return send(200, await handler(resident, body, url, me, res));
     }
