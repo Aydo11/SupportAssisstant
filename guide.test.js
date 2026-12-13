@@ -63,8 +63,26 @@ test("GUIDE output: only directory services by id; any phone number or link not 
   assert.equal(g.dropped, 3);
   // A number of a directory service the AI did not pick is taken out too.
   assert.doesNotMatch(cleanText("Ring 116 123", [local]).text, /116/);
+  // The new sections (Do together, What to expect, Tips, Show them) are cleaned the same way: no made-up numbers or links.
+  const g2 = checkGuide({ ...ai, steps: ai.steps.map((x, i) => ({ ...x, together: ["Ring 07700 900123 together.", "Ring 0121 496 0000."], expect: "See www.made-up-help.org", tips: ["Call 0800 000 0000"], show: "We can ring 07700 900123", showOther: "Zadzwonimy" })) }, { services: svc, fallback });
+  assert.doesNotMatch(JSON.stringify(g2.steps), /07700|0800 000|made-up-help/i);
+  assert.match(g2.steps[1].together.join(" "), /0121 496 0000/);
+  assert.equal(g2.steps[0].showOther, ""); // no language for this person: no translation kept
+  assert.deepEqual(g.steps[0].together, ["Listen."]); // the AI left it out: "Do together" is the step's own "do"
   // Too few steps: the standard steps are used instead.
   assert.equal(checkGuide({ ...ai, steps: ai.steps.slice(0, 1) }, { services: svc, fallback }).source, "template");
+});
+
+test("the standard guide (AI off) has every section on every step, from code and the directory only", () => {
+  const svc = pickServices(list, "drugs"), g = fallbackGuide({ topic: "drugs", focus: "Drug use" }, svc, { first: "Robin", language: "Polish", flags: { referred: "" }, facts: [] });
+  for (const s of g.steps) {
+    assert.ok(s.say && s.ifNo && s.expect && s.show, s.title);
+    assert.ok(s.together.length >= 2 && s.together.length <= 4, s.title);
+    assert.ok(s.tips.length >= 1 && s.tips.length <= 3, s.title);
+  }
+  assert.match(JSON.stringify(g.steps), /interpreter \(Polish\)/); // their language, from the file
+  const phones = JSON.stringify(g.steps).match(/\b0\d[\d ]{8,}/g) ?? []; // any phone number is a directory one
+  assert.ok(phones.every((n) => svc.some((s) => s.phone && s.phone.replace(/\D/g, "") === n.replace(/\D/g, ""))));
 });
 
 test("with the AI off or failing, the standard guide is used and always works", async () => {

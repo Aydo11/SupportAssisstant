@@ -134,7 +134,7 @@ test("chosen boxes: one request gives one change per box, each applied on its ow
 test("a stuck question is logged by its page only, never its words", async () => {
   await call("jo.bloggs", "/api/assistant", { message: "I'm stuck on the purple elephant", id: "alex", page: SAY_PAGE });
   const log = (await call("alex.reid", "/api/ailog", {})).json;
-  assert.ok(log.some((e) => e.what === "Page help on Session / What did they say?" && e.who === "Jo Bloggs"));
+  assert.ok(log.some((e) => e.what === "Page help on Write up and sign / What did they say?" && e.who === "Jo Bloggs"));
   assert.ok(!JSON.stringify(log).includes("purple elephant"));
 });
 

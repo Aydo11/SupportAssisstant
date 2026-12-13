@@ -130,4 +130,7 @@ test("server: the resident's choice drives Get ready and the note; signing moves
   assert.match(moved.swap.reason, /^Changed after the session on \d\d\/\d\d\/\d{4}: Robin chose /);
   assert.equal(after.roadmap.versions.at(-1).weeks.find((w2) => w2.week === wk.week).title, wk.title); // the plan before is kept
   assert.equal(after.notes.at(-1).focus.by, "resident");
+  // The minutes from the server-stamped start to signing are on the note, with the target that applied.
+  assert.ok(Number.isInteger(after.notes.at(-1).signedMins) && after.notes.at(-1).signedMins >= 0 && after.notes.at(-1).signedMins < 5);
+  assert.equal(after.notes.at(-1).signTarget, 90);
 });

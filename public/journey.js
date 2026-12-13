@@ -34,7 +34,7 @@ const PATHS = {
   swap: '<path d="M4 9h15l-4-4M20 15H5l4 4"/>',
   down: '<path d="m6 9 6 6 6-6"/>',
 };
-const svg = (name, size = 18) => `<svg class="ico" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PATHS[name]}</svg>`;
+export const svg = (name, size = 18) => `<svg class="ico" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PATHS[name]}</svg>`;
 const AREAS = [ // [words, icon, accent]
   [/safeguard|safety|risk to|harm|exploit/, "shield", "indigo"], [/drug|alcohol|drink|substance/, "glass", "violet"],
   [/money|rent|budget|debt|benefit|bill|£|grant|saving/, "coin", "teal"], [/mental|mood|anxiety|steadier|calm|wellbeing|sleep|therap/, "mind", "sky"],

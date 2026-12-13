@@ -1,5 +1,5 @@
 // Settings → Services (the directory) and the Session guide card (Get ready and the session). Rules: guide.js.
-import { TOPICS, AREAS, REFER, LOCAL_IDEAS, SAFETY, topicName, checkWarning, starterText } from "/guide.js";
+import { TOPICS, AREAS, REFER, LOCAL_IDEAS, SAFETY, topicName, checkWarning } from "/guide.js";
 import { icon } from "/shell.js";
 import { drop } from "/roommatchview.js";
 import { readFile } from "/files.js";
@@ -95,14 +95,14 @@ export async function servicesCard(el, { api, toast, user }) {
 }
 
 // ---------- Session guide ----------
-// el: where it goes. ctx: { api, r, first, draft (the session draft from keep()), mode: "prep" | "session", onCall }.
-// Ticks are saved in the session draft (name "gdtick"), so they carry from Get ready into the session and to other devices.
+// el: where it goes (Get ready only: a read-only preview). ctx: { api, r, first, draft (the session draft from keep()), onCall }.
+// Steps are ticked only on the session screen (liveview.js), saved in the draft as "gdtick".
 const ticks = (draft) => (Array.isArray(draft?.gdtick) ? draft.gdtick : []).map(Number);
 export function guideHtml(g, { first, onCall, today, ticked = [] }) {
   const svc = (id) => g.services.find((s) => s.id === id);
   const list = (a) => `<ul class="brief">${a.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`;
   return `<div class="guide stack">
-    <div class="gd-for"><b>Made for:</b> ${esc(g.builtFor?.title || g.focus)}${g.builtFor?.by ? ` <span class="pill soft">${g.builtFor.by === "resident" ? `${esc(first)} chose` : "Worker chose"}</span>` : ""}</div>
+    <div class="gd-for"><b>Made for:</b> ${esc(g.builtFor?.title || g.focus)}${g.builtFor?.by ? ` <span class="pill soft">${g.builtFor.by === "resident" ? `${esc(first)} chose` : g.builtFor.by === "picked" ? "Picked from the plan" : "Worker chose"}</span>` : ""}</div>
     ${g.source === "template" ? `<div class="muted">Standard steps, fitted to ${esc(first)}'s file (the AI was not used).</div>` : `<div class="muted">Written by AI from ${esc(first)}'s file. Each step says why: check it fits.</div>`}
     ${g.know?.length ? `<div class="label">What to know about ${esc(first)}</div><ul class="brief gd-know">${g.know.map((k) => `<li>${esc(k.text)} <span class="muted">(${esc(k.source)})</span></li>`).join("")}</ul>` : `<div class="muted">Nothing on file about this yet: ask ${esc(first)}.</div>`}
     <div class="label">Before you go</div>${list(g.before)}<div class="label">Bring</div>${list(g.bring)}
@@ -110,8 +110,8 @@ export function guideHtml(g, { first, onCall, today, ticked = [] }) {
     <ol class="gd-steps">${g.steps.map((s, i) => `<li class="gd-step${ticked.includes(i) ? " done" : ""}"><div class="gd-head"><b>${esc(s.title)}</b></div>
       ${s.say ? `<div>${icon("chats", 16)} ${esc(s.say)}</div>` : ""}${s.do ? `<div>${esc(s.do)}${s.serviceId && svc(s.serviceId) ? ` <a href="#gd-svc-${esc(s.serviceId)}">${esc(svc(s.serviceId).name)}</a>` : ""}</div>` : ""}
       ${s.ifNo ? `<div class="muted"><b>If ${esc(first)} says no or isn't ready:</b> ${esc(s.ifNo)}</div>` : ""}
-      ${s.why || s.from?.length ? `<div class="gd-why"><b>Why this step:</b> ${esc(s.why)}${s.from?.length ? ` <span class="gd-src">${s.from.map(esc).join(" · ")}</span>` : ""}</div>` : ""}
-      <label class="check gd-tick"><input type="checkbox" name="gdtick" value="${i}"${ticked.includes(i) ? " checked" : ""}><span>Mark step done</span></label></li>`).join("")}</ol>
+      ${s.why || s.from?.length ? `<div class="gd-why"><b>Why this step:</b> ${esc(s.why)}${s.from?.length ? ` <span class="gd-src">${s.from.map(esc).join(" · ")}</span>` : ""}</div>` : ""}</li>`).join("")}</ol>
+    <div class="muted">You work through these steps with ${esc(first)} on the session screen (Start session), with Get ready's questions.</div>
     <div class="label">Questions to ask</div>${list(g.questions)}
     <div class="label">Write down in ${esc(first)}'s own words</div><div>${esc(g.capture)}</div>
     <div class="label">Who to use</div>${g.services.length ? g.services.map((s) => `<div class="card soft svc" id="gd-svc-${esc(s.id)}">${serviceBody(s, today)}</div>`).join("") : `<div class="card soft">No service for this yet. Ask your manager to add one in Settings → Services.</div>`}
@@ -132,27 +132,21 @@ export const checklistHtml = (g, { first, onCall }) => `<h2>Session guide: ${esc
   <h3>Proof to save</h3><ul>${g.proof.map((x) => `<li>☐ ${esc(x)}</li>`).join("")}</ul>
   <h3>Safety</h3><ul>${SAFETY.map((x) => `<li>${esc(x)}</li>`).join("")}</ul><p>Emergency: 999. Manager or on-call: ${esc(onCall || "ask your manager")}.</p>`;
 
-export async function guideCard(el, { api, r, first, draft, mode, toast, open = [] }) {
+export async function guideCard(el, { api, r, first, draft, toast, open = [], onReady, auto = false }) {
   const id = r.id, today = new Date().toISOString().slice(0, 10);
   let g = r.prep?.guide, onCall = "";
   try { onCall = (await api("/api/settings")).onCall ?? ""; } catch {}
   // Last time's next steps, with what the worker ticked on Get ready (Done, Partly, Not done).
   const steps = () => open.slice(0, 3).map((x, i) => ({ text: x.text, status: { done: "done", partly: "partly", no: "not done", dropped: "not done" }[document.querySelector(`[name="fu-s${i}"]:checked`)?.value] ?? "" }));
   const draw = () => {
-    const done = ticks(draft).filter((i) => i < (g?.steps.length ?? 0)).length;
-    const head = `<div class="row between"><h2>${icon("map", 20)} Session guide</h2>${g ? `<span class="pill soft gd-count" aria-live="polite">${done} of ${g.steps.length} done</span>` : ""}</div>`;
-    const body = g ? guideHtml({ ...g, rid: id }, { first, onCall, today, ticked: ticks(draft) }) : "";
-    el.innerHTML = mode === "session" ? `<details class="card gd-fold"${el.dataset.open ? " open" : ""}><summary><span class="gd-chev" aria-hidden="true">${icon("chevron", 18)}</span>${head}</summary>${body || `<div class="muted">Open Get ready to make the guide.</div>`}</details>`
-      : `<div class="card gd-card">${head}<div class="muted">Step by step for today: what to say, who to use, what to expect and what proof to save.</div>
+    if (g) onReady?.(g);
+    const head = `<div class="row between"><h2>${icon("map", 20)} Session guide</h2>${g ? `<span class="pill soft">${g.steps.length} steps</span>` : ""}</div>`;
+    const body = g ? guideHtml({ ...g, rid: id }, { first, onCall, today }) : "";
+    el.innerHTML = `<div class="card gd-card">${head}<div class="muted">Step by step for today: what to say, who to use, what to expect and what proof to save.</div>
         ${g ? `<details${el.dataset.open ? " open" : ""}><summary>Open session guide</summary>${body}</details>` : `<button type="button" class="btn" id="gd-make">Open session guide</button><div id="gd-msg" aria-live="polite"></div>`}</div>`;
     el.querySelector("details")?.addEventListener("toggle", (e) => (el.dataset.open = e.target.open ? "1" : ""));
     el.querySelector("#gd-make")?.addEventListener("click", () => make(false));
     el.querySelector("#gd-again")?.addEventListener("click", () => make(true));
-    // Show the tick without redrawing, so focus stays on the box. keep() saves it in the draft.
-    el.querySelectorAll('[name="gdtick"]').forEach((c) => c.addEventListener("change", () => {
-      c.closest(".gd-step").classList.toggle("done", c.checked);
-      el.querySelector(".gd-count").textContent = `${el.querySelectorAll('[name="gdtick"]:checked').length} of ${g.steps.length} done`;
-    }));
     el.querySelector("#gd-print")?.addEventListener("click", () => printDoc(`${r.name} - Session guide - ${today}`, checklistHtml(g, { first, onCall })));
     el.querySelector("#gd-handout")?.addEventListener("click", async (e) => {
       const out = el.querySelector("#gd-ho"), b = e.currentTarget;
@@ -177,10 +171,8 @@ export async function guideCard(el, { api, r, first, draft, mode, toast, open = 
     catch (err) { if (msg) msg.innerHTML = `<div class="alert" role="alert">${esc(err.message)}</div>`; else toast?.(err.message); }
   };
   draw();
-  // A new focus was chosen ("Choose a different focus"): make the guide again for it straight away.
-  if (!g && r.prep?.guideWanted && mode === "prep") make(false);
+  // A new focus was chosen ("Change"), or Get ready wants the steps: make the guide straight away.
+  if (!g && (auto || r.prep?.guideWanted) && navigator.onLine !== false) make(false); // auto: Get ready shows the steps without a tap
   return { state: () => { if (!g) return null; const t = ticks(draft), n = g.steps.findIndex((_, i) => !t.includes(i)); return { next: g.steps[n], n: n + 1, done: t.length, total: g.steps.length }; } };
 }
 
-// The "What we did" starter from this session's ticks only.
-export const guideStarter = (r, draft) => (r.prep?.guide ? starterText(r.prep.guide.steps, ticks(draft)) : "");

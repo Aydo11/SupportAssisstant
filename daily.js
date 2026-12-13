@@ -3,7 +3,7 @@
 // what is still unsigned, what was written after the day, and rule findings that are new that day.
 // people: [{ r: resident with notes and proofs, session: open (unsigned) session or null, draftRag: RAG of its draft or null }]
 import { checkFile } from "./audit.js";
-import { sessions } from "./public/timeline.js";
+import { sessions, onTime, signedLine } from "./public/timeline.js";
 
 const TZ = "Europe/London"; // "the day" is the UK working day, not UTC
 export const ukDay = (t) => new Date(t).toLocaleDateString("en-CA", { timeZone: TZ });
@@ -27,6 +27,7 @@ export function dayItems(people, day) {
     for (const n of rows.filter((x) => x.date === day)) {
       const kind = kindOf(n), onDay = signedDay(n) === day;
       items.push({ id: r.id, resident: r.name, worker: n.worker, kind, noteId: n.id, title: n.title, signed: true, signedAt: n.createdAt ?? n.created ?? "", onDay, rag: n.rag ?? null,
+        ...(n.signedMins != null && !onTime(n) && { overTime: signedLine(n) }), // over the session and write-up time: listed, not a finding
         status: n.rag === "RED" ? "red" : onDay ? "audited" : "late",
         flags: [...(kind === "Session" && !n.hasProof ? ["No proof"] : []), ...(kind === "Session" && !n.nextSteps.length ? ["No next step"] : []), ...(n.lateEntry ? ["Late entry"] : [])] });
     }
@@ -73,7 +74,7 @@ export function dayAudit(people, day, { now = new Date(), closeAt = "17:30", kin
   });
   const closed = isClosed(day, now, closeAt);
   return {
-    day, kind, at: new Date(now).toISOString(), closeAt, closed, items, findings, files, carried, workers, counts: count(items),
+    day, kind, at: new Date(now).toISOString(), closeAt, closed, items, findings, files, carried, workers, counts: count(items), overTime: items.filter((x) => x.overTime),
     dayClosed: !items.some((x) => !x.signed && x.status !== "missing") && !carried.length,
     unsignedAfterClose: closed ? items.filter((x) => !x.signed && x.status !== "missing") : [],
   };
