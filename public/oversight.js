@@ -100,7 +100,7 @@ if (typeof document !== "undefined") document.addEventListener("click", (e) => {
 export function sgStrip(items) {
   const sg = items.filter(isSafeguarding);
   if (!sg.length) return "";
-  return `<section class="card sg-strip" role="alert" aria-labelledby="sg-h"><h2 id="sg-h">${SHIELD} Safeguarding: ${sg.length === 1 ? "1 concern" : `${sg.length} concerns`} to act on</h2>
+  return `<section class="card sg-strip" aria-labelledby="sg-h"><h2 id="sg-h">${SHIELD} Safeguarding: ${sg.length === 1 ? "1 concern" : `${sg.length} concerns`} to act on</h2>
     ${sg.map((x) => `<a class="sg-line" href="${x.href}"><b>${esc(x.r.name)}</b> · ${esc(x.text)} <span class="ov-go">Open →</span></a>`).join("")}</section>`;
 }
 
