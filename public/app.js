@@ -41,7 +41,8 @@ import { helpPage } from "/helpview.js";
 import { ask } from "/ask.js";
 import { split } from "/directory.js";
 import { residentsList } from "/residentsview.js";
-import { stayLine, stayLength, plans } from "/stay.js";
+import { stayLine, stayLength, plans, planWeek } from "/stay.js";
+import { REASONS as SWAP_REASONS, swapWeeks, swapProblems, timesSwapped, REVIEW_AFTER, HIGH, MAX_CHECK_INS } from "/swap.js";
 import { intakePage } from "/intake.js";
 import { guidedPage } from "/guided.js";
 import { formLabel, codeFor, typeName, typeOf, useFormSets, formSets, READ_TYPES } from "/formtypes.js";
@@ -707,6 +708,64 @@ async function roadmap(id, query = "") {
   location.replace(`#/residents/${id}`);
 }
 
+// ---------- Work on something else this week: change one week's focus, keep the rest of the plan ----------
+const thisWeek = (r) => r.roadmap && planWeek(r.roadmap.start ?? r.moveIn, isoToday());
+async function swapPage(id, n) {
+  await load();
+  const r = find(id), week = r?.roadmap?.weeks.find((w) => w.week === n);
+  if (!week) return location.replace(`#/residents/${id}`);
+  const word = (x) => String(x).split(" ")[0].toLowerCase(), mine = word(week.risk || week.title), now = n === thisWeek(r);
+  const options = [...[...r.risks].sort((a, b) => b.score - a.score).filter((k) => word(k.name) !== mine).map((k) => ({ title: k.name, risk: k.name, label: `${k.name} (risk ${k.score})` })),
+    ...(r.goals ?? []).filter((g) => word(g.risk || g.text) !== mine).map((g) => ({ title: g.text, risk: g.risk, label: `Goal: ${g.text}` }))];
+  const times = timesSwapped(r.roadmap.swaps, week.risk || week.title) + 1;
+  app.innerHTML = `${back(r)}<h1>Work on something else ${now ? "this week" : `in week ${n}`}</h1>
+  <form id="sw-form" class="stack" novalidate>
+    <div class="card"><div class="label">Planned for week ${n}</div><div><b>${esc(week.title)}</b></div><div class="muted">${esc(week.outcome)}</div>
+      <div class="muted">Nothing is lost: ${esc(week.title)} moves to a later week. The rest of the plan stays the same.</div></div>
+    ${times >= REVIEW_AFTER ? `<div class="card warn" role="note"><div>This would be time ${times} that ${esc(week.title)} has been put off. It may be time to look at the plan with ${esc(first(r))}: talk it through together, or build a new one.</div><div class="row">${btn(`#/roadmap/${id}?new=1`, "Build a new plan", true)}</div></div>` : ""}
+    <fieldset class="card"><legend class="label">What to work on instead</legend>
+      ${options.map((o, i) => `<label class="check"><input type="radio" name="sw-pick" value="${i}"${i ? "" : " checked"}><span>${esc(o.label)}</span></label>`).join("")}
+      <label class="check"><input type="radio" name="sw-pick" value="own"${options.length ? "" : " checked"}><span>${esc(first(r))}'s own choice</span></label>
+      <label for="sw-own" class="sr">${esc(first(r))}'s own choice, in their words</label><input id="sw-own" maxlength="120" placeholder="In their words, e.g. Join the Tuesday football"></fieldset>
+    <div class="card"><label for="sw-why" class="label">Why? (one line)</label>
+      <div class="chips tap" role="group" aria-label="Quick reasons">${SWAP_REASONS.map((x) => `<button type="button" class="btn ghost sm" data-why="${esc(x)}">${esc(x)}</button>`).join("")}</div>
+      <input id="sw-why" maxlength="200" placeholder="Or write your own reason"></div>
+    <fieldset class="card"><legend class="label">Quick check-ins this week (up to ${MAX_CHECK_INS}, one question each)</legend>
+      ${[{ v: week.risk || week.title, l: week.title }, ...r.risks.filter((k) => k.score >= HIGH && word(k.name) !== mine).map((k) => ({ v: k.name, l: `${k.name} (risk ${k.score})` }))].map((c) => `<label class="check"><input type="checkbox" name="sw-ci" value="${esc(c.v)}"><span>${esc(c.l)}</span></label>`).join("")}</fieldset>
+    <div id="sw-warn" role="status" aria-live="polite"></div>
+    <div class="row"><button class="btn">Save change</button><a class="btn ghost" href="#/residents/${id}/plan">Cancel</a></div>
+  </form>`;
+  const $ = (q) => app.querySelector(q), pick = () => {
+    const v = app.querySelector("input[name=sw-pick]:checked")?.value;
+    return v === "own" || v == null ? { title: $("#sw-own").value.trim(), risk: "" } : options[+v];
+  };
+  // Shows the guard rail as the worker picks: the server checks the same rule again.
+  const cis = () => [...app.querySelectorAll("input[name=sw-ci]:checked")].map((x) => x.value);
+  const check = () => {
+    const p = pick(), k = r.risks.find((x) => x.name === p.risk), problems = p.title ? swapProblems(r.risks, r.roadmap.weeks, swapWeeks(r.roadmap.weeks, n, { title: p.title, risk: k ? k.name : "" }).weeks, n, cis()) : [];
+    const many = cis().length > MAX_CHECK_INS ? [`Keep up to ${MAX_CHECK_INS} check-ins. Pick something else for the main focus instead.`] : [];
+    const all = [...problems.map((x) => x.text), ...many];
+    $("#sw-warn").innerHTML = all.length ? `<div class="card warn">${all.map((x) => `<div>${esc(x)}</div>`).join("")}</div>` : "";
+    return all;
+  };
+  $("#sw-own").addEventListener("input", () => { if ($("#sw-own").value) app.querySelector("input[name=sw-pick][value=own]").checked = true; check(); });
+  app.querySelectorAll("input[name=sw-pick], input[name=sw-ci]").forEach((x) => x.addEventListener("change", check));
+  app.querySelectorAll("[data-why]").forEach((b) => (b.onclick = () => { $("#sw-why").value = b.dataset.why; $("#sw-why").focus(); }));
+  check();
+  $("#sw-form").onsubmit = async (e) => {
+    e.preventDefault();
+    const p = pick(), reason = $("#sw-why").value.trim();
+    if (!p.title) return alertInline(`Pick what to work on instead, or type ${first(r)}'s own choice.`);
+    if (!reason) return alertInline("Say why, in one line. You can tap a quick reason.");
+    if (check().length) return $("#sw-warn").scrollIntoView({ block: "center" });
+    try {
+      const out = await api("/api/swap", { id, week: n, title: p.title, risk: p.risk, reason, checkIns: cis() });
+      toast(`Week ${n} changed. ${week.title} is now week ${out.movedTo}.${out.review ? " It has been put off a few times: think about reviewing the plan together." : ""}`);
+      location.hash = now ? `#/prep/${id}` : `#/residents/${id}/plan`;
+    } catch (err) { alertInline(err.message); }
+  };
+}
+
 // ---------- My journey: the resident's own view. Plain words, large text, no scores or staff notes ----------
 async function myJourney(id) {
   await load();
@@ -792,10 +851,10 @@ async function prep(id) {
   const p = r.prep;
   const list = (items, key) => items.map((x, i) => `<label class="check"><input type="checkbox" name="ck-${key}${i}" value="1"><span><b>${esc(x.title)}</b><br><span class="muted">${esc(x.why)}</span></span></label>`).join("");
   // Who, the one focus, a short handover from last time, did last time's step happen, the questions, Start. Everything else is behind More.
-  const last = sessions(r).filter((s) => s.kind === "support").at(-1), focus = (last && r.analyses?.[last.id]?.result?.nextFocus) || p.mainFocus;
+  const wk = r.roadmap?.weeks.find((w) => w.week === thisWeek(r)), last = sessions(r).filter((s) => s.kind === "support").at(-1), focus = (!wk?.swap && last && r.analyses?.[last.id]?.result?.nextFocus) || p.mainFocus;
   const fl = r.archived ? [] : flags(r), sg = (r.flags ?? []).filter((f) => f.status === "open" && f.type === "safeguarding");
   app.innerHTML = `${flowBar(1, `#/residents/${id}`, id)}
-  <div class="row gr-who">${avatar(r, "md")}<div class="grow"><h1>${esc(r.name)}</h1><div class="gr-focus"><span class="muted">Today:</span> <b>${esc(focus)}</b></div></div>
+  <div class="row gr-who">${avatar(r, "md")}<div class="grow"><h1>${esc(r.name)}</h1><div class="gr-focus"><span class="muted">Today:</span> <b>${esc(focus)}</b></div>${wk && !r.archived ? `<a class="sm" href="#/swap/${id}/${wk.week}">Work on something else this week</a>` : ""}</div>
     <button type="button" class="btn ghost sm" id="more-btn" aria-expanded="false" aria-controls="more-prep">More${fl.length ? ` <span class="count">${fl.length}</span>` : ""}</button></div>
   ${handoverLite(r, last, sg)}
   ${followCard(r)}
@@ -1918,10 +1977,10 @@ function reminders() {
 }
 
 // ---------- Router: the URL always matches the screen ----------
-const AREA = { import: "residents", plan: "home", staffaudit: "audits", help: "help", requests: "requests", chats: "chats", governance: "governance", staff: "staff", today: "home", residents: "residents", property: "residents", add: "add", files: "files", audits: "audits", audit: "audits", supportlog: "audits", dayaudit: "audits", workers: "audits", worker: "audits", dashboard: "dashboard", digest: "digest", weekly: "weekly", review: "residents", ailog: "dashboard", accesslog: "dashboard", settings: "settings", visit: "residents", evidence: "residents", welfare: "residents", record: "residents", log: "residents", advice: "residents", journey: "residents", roadmap: "residents", guided: "add", prep: "flow", session: "flow", check: "flow" };
+const AREA = { import: "residents", plan: "home", staffaudit: "audits", help: "help", requests: "requests", chats: "chats", governance: "governance", staff: "staff", today: "home", residents: "residents", property: "residents", add: "add", files: "files", audits: "audits", audit: "audits", supportlog: "audits", dayaudit: "audits", workers: "audits", worker: "audits", dashboard: "dashboard", digest: "digest", weekly: "weekly", review: "residents", ailog: "dashboard", accesslog: "dashboard", settings: "settings", visit: "residents", evidence: "residents", welfare: "residents", record: "residents", log: "residents", advice: "residents", journey: "residents", roadmap: "residents", swap: "residents", guided: "add", prep: "flow", session: "flow", check: "flow" };
 let lastPath = null;
 // Pages whose id is a tenant: opening one is recorded in the access log on the server.
-const FILE_OPENS = ["guided", "review", "residents", "visit", "evidence", "journey", "roadmap", "prep", "session", "check", "audit", "welfare", "record", "log", "supportlog"];
+const FILE_OPENS = ["guided", "review", "residents", "visit", "evidence", "journey", "roadmap", "swap", "prep", "session", "check", "audit", "welfare", "record", "log", "supportlog"];
 // A page this role does not use, or a file the server refused: a plain message instead of a broken page.
 function noAccess(why = "") {
   const role = ROLES[user().role];
@@ -1985,6 +2044,7 @@ async function route() {
     else if (page === "residents") await residentsPage(id, query);
     else if (page === "roadmap") await roadmap(id, query);
     else if (page === "prep") await prep(id);
+    else if (page === "swap") await swapPage(id, Number(tab));
     else if (page === "session") await session(id, tab);
     else if (page === "check") await check(id, tab);
     else if (page === "audit") await audit(id);

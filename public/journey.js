@@ -70,7 +70,7 @@ export function stopActions(r, s) {
   ];
   if (r.draft) return [{ label: "Continue draft (not signed yet)", href: `#/check/${r.id}`, primary: true }]; // the unsigned session for this week
   const go = r.prep ? { label: "Start session", href: `#/session/${r.id}`, primary: true } : { label: s.state === "overdue" ? "Catch up" : "Get ready", href: `#/prep/${r.id}`, primary: true };
-  return [go, { label: "Add proof", href: `#/residents/${r.id}/files#upload` }];
+  return [go, { label: "Add proof", href: `#/residents/${r.id}/files#upload` }, { label: s.state === "current" ? "Work on something else this week" : `Work on something else in week ${s.week}`, href: `#/swap/${r.id}/${s.week}` }];
 }
 
 // Each risk's score over time, from the records only: the move-in baseline, each plan's start, form reviews, and now.
@@ -264,6 +264,7 @@ export function renderJourney(el, r, { resident = false, onMilestone, photo = ""
     const bat = linkedRisks.map((k) => { const a = scoreAt(hist, k.name, iso(Date.parse(s.from) - DAY)) ?? scoreAt(hist, k.name, s.from), b = scoreAt(hist, k.name, s.to < today ? s.to : today); return a == null || b == null ? "" : `<div class="bat-row"><span>${esc(k.name)}</span>${batteryHtml(a)}<span aria-hidden="true">→</span>${batteryHtml(b)}<span class="muted">${a === b ? "same" : b < a ? `risk down ${a - b}` : `risk up ${b - a}`}</span></div>`; }).join("");
     sheet.innerHTML = `<div class="sheet-in"><div class="row between"><div><div class="label">Week ${s.week} · ${esc(nice(s.from))} to ${esc(nice(s.to))}</div><h2 id="sheet-h" tabindex="-1">${esc(s.title)}</h2></div><button class="btn ghost sm" data-act="close" aria-label="Close">✕</button></div>
       <div><b>${resident ? "What we are working towards" : "Planned outcome"}:</b> ${esc(s.outcome)}</div>
+      ${s.swap && !resident ? `<div class="muted">Changed from ${esc(s.swap.from)} by ${esc(s.swap.by)} on ${esc(nice(s.swap.date))}: ${esc(s.swap.reason)}</div>` : ""}
       <div class="pill ${s.state === "done" ? "GREEN" : s.state === "overdue" && !resident ? "AMBER" : "soft"}">${esc((resident ? RESIDENT_WORDS : STATE_WORDS)[s.state])}</div>
       ${resident ? `${s.words.length ? `<div class="label">Your words</div>${s.words.map((w) => `<blockquote>${esc(w)}</blockquote>`).join("")}` : ""}` : `
       ${here$.length ? `<div class="label">Sessions</div>${here$.map((x) => `<a class="sess-line" href="#/visit/${r.id}/${x.id}"><b>${esc(nice(x.date))}</b> · ${esc(x.worker)} · ${esc(x.type)}<span class="muted clamp">${esc(x.text)}</span></a>`).join("")}` : ""}

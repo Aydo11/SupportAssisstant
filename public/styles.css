@@ -1368,3 +1368,5 @@ html[data-look-labels=on] .rail [data-tip]::after{display:none}
   .im-tbl td[data-label]::before{content:attr(data-label);display:block;font-size:11.5px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
   .im-tbl select{width:100%}
 }
+.swap-row{border:1px solid var(--line-strong);background:var(--card);color:var(--ink)}.swap-row .muted{color:var(--muted)}
+#sw-form fieldset.card{display:flex;flex-direction:column;gap:8px;margin:0}#sw-form fieldset.card legend{padding:0}

@@ -13,7 +13,9 @@ import { tick, dayAudit, trend, ukDay } from "./daily.js";
 import { workerAudit, summary, listFor, canOpen } from "./workeraudit.js";
 import { newResident } from "./residents.js";
 import { checkForms } from "./assessment.js";
-import { closePlan } from "./public/stay.js";
+import { closePlan, planWeek } from "./public/stay.js";
+import { swapWeeks, swapProblems, needsReview, MAX_CHECK_INS } from "./public/swap.js";
+import { stopsFor } from "./public/journey.js";
 import { FOLDERS, withEvents, folderName } from "./public/filemeta.js";
 import { createChat, changeMembers, leaveChat, postMessage, editMessage, deleteMessage, shareFor, cannotSee, shapeMessage, summaryFor, memberOnly, pickable, isMember, planTasks, topFindings, LEADS, NO_ACCESS } from "./chat.js";
 import { auditReason } from "./public/auditview.js";
@@ -860,6 +862,30 @@ const routes = {
     save();
     return state(r.id).roadmap;
   },
+  // "Work on something else this week": one week's focus changes, the rest of the plan is kept, and the swap is on the record (who, when, why).
+  "POST /api/swap": (r, b, _, me) => {
+    const s = state(r.id), plan = s.roadmap, n = Number(b.week), str = (x, k = 200) => String(x ?? "").trim().slice(0, k), today = todayIso();
+    if (!plan) bad("Build a weekly plan first.");
+    const week = plan.weeks.find((w) => w.week === n), stop = week && stopsFor({ ...r, notes: allNotes(r), proofs: allProofs(r), roadmap: plan }, today).find((x) => x.week === n);
+    if (!week) bad("That week is not in this plan.");
+    if (stop.state === "done" || stop.state === "talk") bad("This week already has a session, so its focus can't be changed.");
+    const title = str(b.title, 120), reason = str(b.reason), k = r.risks.find((x) => x.name === b.risk), risk = k ? `${k.name} (${k.score})` : "";
+    if (!title) bad("Pick what to work on instead, or type their choice.");
+    if (!reason) bad("Say why, in one line.");
+    if ([title, risk].some((x) => x && x.toLowerCase().split(" ")[0] === (week.risk || week.title).toLowerCase().split(" ")[0])) bad(`${week.title} is already this week's focus. Pick something else.`);
+    const { weeks, movedTo } = swapWeeks(plan.weeks, n, { title, risk });
+    const checkIns = (Array.isArray(b.checkIns) ? b.checkIns : []).map((x) => str(x, 120)).filter(Boolean);
+    if (checkIns.length > MAX_CHECK_INS) bad(`Keep up to ${MAX_CHECK_INS} check-ins. Pick something else for the main focus instead.`);
+    const problems = swapProblems(r.risks, plan.weeks, weeks, n, checkIns);
+    if (problems.length) bad(problems.map((x) => x.text).join(" "));
+    const rec = { date: today, at: new Date().toISOString(), by: me.name, week: n, from: week.title, fromRisk: week.risk, to: weeks.find((w) => w.week === n).title, reason, movedTo, checkIns };
+    weeks.find((w) => w.week === n).swap = rec;
+    plan.weeks = weeks;
+    (plan.swaps ??= []).push(rec);
+    if (planWeek(plan.start ?? r.moveIn, today) === n) s.prep = null; // Get ready is made again with the new focus
+    save();
+    return { ok: true, movedTo, review: needsReview(plan.swaps, week.risk || week.title) };
+  },
   // A one-page handout for the resident on today's focus. Not stored: the worker checks it, then prints or shows it.
   "POST /api/handout": async (r, b) => {
     const s = state(r.id), focus = String(b.focus || s.prep?.mainFocus || "").replace(/\s*\(\d{1,2}(?:\/10)?\)/g, "").trim().slice(0, 200), lang = String(b.language || "").trim().slice(0, 30);
@@ -869,7 +895,11 @@ const routes = {
   },
   "POST /api/prepare": async (r, b) => {
     const s = state(r.id);
-    s.prep = await ask("PREPARE", `${context(r)}\n\nOPEN NEXT STEPS (start the session from these): ${JSON.stringify(b.open ?? [])}\nWorker for this session: ${b.worker || r.worker}${b.worker && b.worker !== r.worker ? " (cover)" : ""}.`);
+    const wk = s.roadmap?.weeks.find((w) => w.week === planWeek(s.roadmap.start ?? r.moveIn, todayIso())), swap = wk?.swap;
+    s.prep = await ask("PREPARE", `${context(r)}\n\nOPEN NEXT STEPS (start the session from these): ${JSON.stringify(b.open ?? [])}\nWorker for this session: ${b.worker || r.worker}${b.worker && b.worker !== r.worker ? " (cover)" : ""}.${swap ? `\nTHIS WEEK'S FOCUS WAS CHANGED BY THE WORKER to "${swap.to}" (${swap.reason}). Use it as the main focus.${swap.checkIns.length ? ` Keep a check-in on ${swap.checkIns.join(" and ")}.` : ""}` : ""}`);
+    // The worker's swap wins over the AI's own choice of focus. Check-ins are kept once each, never the new main focus.
+    const w1 = (x) => String(x).toLowerCase().split(" ")[0];
+    if (swap) Object.assign(s.prep, { mainFocus: swap.to, plannedOutcome: wk.outcome, whyThisFocus: `Changed this week by ${swap.by}: ${swap.reason}.`, checkIns: [...swap.checkIns, ...s.prep.checkIns].filter((c, k, all) => w1(c) !== w1(swap.to) && all.findIndex((d) => w1(d) === w1(c)) === k).slice(0, 2) });
     save();
     return s.prep;
   },

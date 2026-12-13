@@ -79,7 +79,9 @@ export function wireMap(root, r) {
 const TYPE_ICON = { "Face to face": "person", Phone: "phone", Video: "video", Other: "info", Missed: "close" };
 const OUT_PILL = { "Outcome achieved": "GREEN", "In progress": "soft", "Talk only": "AMBER", Logged: "soft", Missed: "RED" };
 const month = (d) => new Date(d).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
-const row = (r, s) => s.gap
+const row = (r, s) => s.swap
+  ? `<div class="gap-row swap-row" role="note">${icon("map", 20)}<span><b>Week ${s.swap.week} focus changed: ${esc(s.swap.from)} → ${esc(s.swap.to)}</b><span class="muted"> · ${esc(short(s.date))} · ${esc(s.swap.by)} · ${esc(s.swap.reason)} · ${esc(s.swap.from)} moved to week ${s.swap.movedTo}${s.swap.checkIns?.length ? ` · check-in kept on ${esc(s.swap.checkIns.join(" and "))}` : ""}</span></span></div>`
+  : s.gap
   ? `<div class="gap-row${s.open ? " open" : ""}" role="note">${icon("warn", 20)}<span><b>No contact for ${s.gap} days</b><span class="muted"> · ${esc(short(s.from))} to ${esc(short(s.to))}${s.open ? " · still open" : ""}</span></span></div>`
   : `<div class="sess-item" data-sid="${esc(s.id)}"><a class="sess-row" href="#/visit/${r.id}/${s.id}">
     <span class="sr-date"><b>${new Date(s.date).getDate()}</b><span>${new Date(s.date).toLocaleDateString("en-GB", { weekday: "short" })}</span></span>
@@ -93,7 +95,7 @@ export function sessionList(r, rows) {
   if (!rows.length) return `<div class="card empty"><div class="muted">No sessions match.</div></div>`;
   const groups = [];
   for (const s of rows) { const m = month(s.gap ? s.to : s.date); if (groups.at(-1)?.m !== m) groups.push({ m, list: [] }); groups.at(-1).list.push(s); }
-  return groups.map((g) => `<section class="sess-month" aria-label="${esc(g.m)}"><h3>${esc(g.m)} <span class="count">${g.list.filter((s) => !s.gap).length}</span></h3>
+  return groups.map((g) => `<section class="sess-month" aria-label="${esc(g.m)}"><h3>${esc(g.m)} <span class="count">${g.list.filter((s) => !s.gap && !s.swap).length}</span></h3>
     <div class="sess-rows">${g.list.map((s) => row(r, s)).join("")}</div></section>`).join("");
 }
 
