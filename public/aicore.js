@@ -135,7 +135,21 @@ export function checkElaborate(original, after, earlier = [], facts = "") {
 }
 
 // How long each Elaborate box should be. Only a target: short facts give short text plus questions, never padding.
-export const elabWords = (kind) => (kind === "did" ? [80, 150] : [40, 80]);
+export const elabWords = (kind) => ({ did: [80, 150], tell: [120, 250], step: [8, 25] })[kind] ?? [40, 80];
+// Too few words to expand honestly (under SESSION_RULES.elaborateFrom): Elaborate asks these instead of writing. Facts only, never advice.
+const SHORT_ASKS = {
+  did: ["What did you do first, and who did you contact?", "What did you fill in, send or book?"],
+  resident: ["What did {n} do themselves?", "Did {n} make a call, fill in a form or bring something?"],
+  outcome: ["What happened as a result?", "Is there a date, a reference or something sent that shows it?"],
+  barriers: ["What got in the way, and what did you do about it?"],
+  safeguarding: ["What did you see or hear, and when?", "Who have you told so far?"],
+  seemed: ["What was new or different today?"],
+  home: ["What did you notice about their room?"],
+  tell: ["Where did you meet, and for how long?", "What did you do, and what did {n} do themselves?"],
+  step: ["Who will do it, and by when?", "What will show it is done?"],
+  followup: ["Did it happen? What came of it?"],
+};
+export const shortAsks = (kind, name = "they") => (SHORT_ASKS[kind] ?? ["What happened, step by step?"]).map((q) => q.replaceAll("{n}", name));
 // The ELABORATE input. answers: the worker's quick answers to the last run's questions, added as facts.
 export function elabInput({ name = "the resident", kind, label = "", ask = "", text, facts = "", answers = [] }) {
   const said = (Array.isArray(answers) ? answers : []).map((x) => ({ q: String(x?.q ?? "").trim().slice(0, 200), a: String(x?.a ?? "").trim().slice(0, 600) })).filter((x) => x.a);

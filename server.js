@@ -40,7 +40,7 @@ import { routeProblem, seer, shapeFor, NOT_YOURS, actionProblem, logOpen, orgOf,
 import { checkHandout } from "./handout.js";
 import { makeMaterial } from "./public/material.js";
 import { login, newSession, sessionFor, sessionCookie, endSessions, whoOf, gate, setAccount, changePassword, hashPassword, accountOp, statusOf, tempPassword } from "./auth.js";
-import { checkElaborate, elabInput, sessionFacts } from "./public/aicore.js";
+import { checkElaborate, elabInput, sessionFacts, shortAsks } from "./public/aicore.js";
 import { sessions as noteList, offlineStamp, canWriteNote, nextStepProblem, repeatedSentence, mostlyRepeated, stayFacts, rmsProblems, CONTACT_DAYS, checkSuggestions, nextPlanned, signProblem, agreedSteps, SESSION_RULES, wordCount, sessionDateProblem, nextSessionDate, gapQuestions, minsSince, signReminders } from "./public/timeline.js";
 import { AREAS, flagged, unrated, answersText, checkDraft, cleanForms, signProblems, toAssessment, highRisks } from "./public/riskq.js";
 import { checkUpload, prefill, checkRead, checkSave, fileForms, settleRead, MAX_FORMS } from "./intake.js";
@@ -1225,8 +1225,12 @@ BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[
     return checkTell(text, ai, { today });
   },
   "POST /api/elaborate": async (r, b) => {
-    const text = String(b.text ?? "").trim().slice(0, 3000), kind = ["answer", "did", "outcome", "resident", "seemed", "home", "safeguarding", "barriers", "followup", "risk"].includes(b.kind) ? b.kind : "answer";
+    const text = String(b.text ?? "").trim().slice(0, 3000), kind = ["answer", "did", "outcome", "resident", "seemed", "home", "safeguarding", "barriers", "followup", "risk", "tell", "step"].includes(b.kind) ? b.kind : "answer";
     if (!text) bad("Type a few words first.");
+    // Too little to expand honestly: ask for the facts instead of padding. Their answers count as typed, so the next run can write.
+    // Not when the worker asked for a change (the assistant's "tidy this box"): that rewrites, it does not expand.
+    const typed = wordCount(text) + (Array.isArray(b.answers) ? b.answers : []).reduce((n, x) => n + wordCount(x?.a), 0);
+    if (typed < SESSION_RULES.elaborateFrom && !b.ask && !["answer", "risk"].includes(kind)) return { before: text, after: "", ok: false, reason: "Not enough to write more from yet. Answer a question below, then tap Add and rewrite.", questions: shortAsks(kind, r?.name?.split(" ")[0]) };
     const label = String(b.label ?? "").slice(0, 300);
     // SESSION FACTS: the rest of this session (draft, Get ready, plan), built here. The guided risk assessment sends its own answers instead.
     // r is missing only in a guided risk assessment for someone not yet added (public/guided.js).

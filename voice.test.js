@@ -101,7 +101,7 @@ test("server: what's going well and how they felt go in the note in their words;
   assert.equal((await call("/api/prepare", { id: "robin", worker: "Jo Bloggs", open: [], choice: { title: pick.name, risk: pick.name, by: "resident" } })).status, 200);
   await call("/api/start", { id: "robin" });
   const due = new Date(Date.now() + 2 * 864e5).toISOString().slice(0, 10), well = "I went to the shop on my own, first time in ages";
-  const w = await call("/api/write", { id: "robin", safeguarding: "none", presented: ["Calm"], home: "Tidy", residentDid: "Read the letter out", barriers: "None", start: "10:00", duration: "45 minutes", how: "In Person", location: "Room", present: "Robin and Jo Bloggs",
+  const w = await call("/api/write", { id: "robin", safeguarding: "none", presented: ["Calm"], home: "Tidy", residentDid: "Read the letter out and found the reference number", barriers: "None", start: "10:00", duration: "45 minutes", how: "In Person", location: "Room", present: "Robin and Jo Bloggs",
     gapAnswers: [{ q: "What did Robin do themselves?", a: "Robin read the letter out and found the reference number, then rang the office on speaker with Jo there" }],
     risks: [pick.name], timeOn: [{ what: pick.name, mins: 45 }], words: "I picked this one", wentWell: well, felt: { pick: "good", words: "Better than last week" },
     summary: "Read the letter together line by line and rang the office to ask for a plan. They agreed a small weekly amount and will post a letter to confirm it. Wrote the amounts in the budget sheet together, then Robin read the plan back in their own words and put the letter in the folder by the door.",

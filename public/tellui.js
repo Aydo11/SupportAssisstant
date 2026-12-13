@@ -5,10 +5,11 @@ import { esc } from "/aiui.js";
 import { micBtn, wireMics } from "/mic.js";
 import { kindHint, KIND, tellBoxes } from "/tell.js";
 
-export const tellCard = ({ first, live = false }) => `<section class="card tell" id="tell-card" aria-labelledby="tell-h">
+// extra: what goes under the box (the write-up adds its word count and Elaborate).
+export const tellCard = ({ first, live = false, extra = "" }) => `<section class="card tell" id="tell-card" aria-labelledby="tell-h">
   <h2 id="tell-h">Tell me about the visit</h2>
   <div class="muted">Say or type what happened, in your own words: where, how long, what you did, what ${esc(first)} did, what came of it, what they said (in quotes), how they seemed, any worries, and what's next.${live ? " It fills in the write-up for you to check." : " The boxes below fill in as suggestions. Nothing is kept until you check it."}</div>
-  <div class="lv-in"><label class="sr" for="tell">What happened</label><textarea id="tell" rows="5" class="big" placeholder="e.g. Met ${esc(first)} in their room at 2pm for 45 minutes. We rang the council together. ${esc(first)} filled in the form themselves. They said &quot;I feel calmer now&quot;. Next step: ${esc(first)} to post the form by Friday."></textarea>${micBtn("tell", "Speak instead of typing")}</div>
+  <div class="lv-in"><label class="sr" for="tell">What happened</label><textarea id="tell" rows="5" class="big" placeholder="e.g. Met ${esc(first)} in their room at 2pm for 45 minutes. We rang the council together. ${esc(first)} filled in the form themselves. They said &quot;I feel calmer now&quot;. Next step: ${esc(first)} to post the form by Friday."></textarea>${micBtn("tell", "Speak instead of typing")}</div>${extra}
   <div id="tell-kind" aria-live="polite"></div>
   ${live ? "" : `<div class="cta-inline"><button type="button" class="btn" id="tell-go">Fill in the boxes</button></div><div id="tell-out" aria-live="polite"></div>`}
 </section>`;

@@ -242,7 +242,7 @@ test("sessionLeft: everything still needed to sign, in page order, while writing
 
   const steps = [{ text: "Call GP", due: "2026-12-17", who: "Jo" }];
   const full = { date: "2026-12-12", start: "10:00", duration: "45 minutes", location: "Room", present: "Alex and Jo", presented: ["Settled"], home: "Clean and tidy", safeguarding: "none", risks: ["Money"], goals: ["Maintain tenancy"],
-    summary: "word ".repeat(SESSION_RULES.minWordsDid), timeOn: [{ what: "Money", mins: 45 }], residentDid: "Rang them", words: "Good" };
+    summary: "word ".repeat(SESSION_RULES.minWordsDid), timeOn: [{ what: "Money", mins: 45 }], residentDid: "Rang the council themselves and gave their reference number", words: "Good" };
   const now = new Date(2026, 11, 12, 12);
   assert.deepEqual(sessionLeft(full, steps, { goalsNeeded: true, now }), []);
   assert.deepEqual(sessionLeft({ ...full, duration: "" }, steps, { now }).map((x) => x.ask), ["Add the length."]);

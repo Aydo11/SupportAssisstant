@@ -3,7 +3,7 @@ import { downloadPdf, downloadCsv, htmlToBlocks } from "/pdfwrite.js";
 import { actionState } from "/todo.js";
 import { battery, quarters } from "/plan.js";
 import { renderJourney, journeyScale, stopsFor } from "/journey.js";
-import { quarterScores, PRESENTED, complianceChecklist, handoverLines, readyQuestions, ownWords, sessions, timeline, filterRows, alerts, openItems, workerStats, groupFor, OUTCOMES, canWriteNote, goalsOf, daysBetween, signProblem, agreedSteps, TIMING, signedLine, onTime, hoursMins, signClock, signedOnTime, writtenLabel, writtenDay, pastReminder, SESSION_RULES, wordCount, sessionDateProblem, nextSessionDate, addDays, dayWords, roundTo5, prefTimes, calendarFlags, whenWords, endTime, sinceContact, notSeenForAWeek, contactCounts, contactLate, contactEvery, shortDate } from "/timeline.js";
+import { quarterScores, PRESENTED, complianceChecklist, handoverLines, readyQuestions, ownWords, sessions, timeline, filterRows, alerts, openItems, workerStats, groupFor, OUTCOMES, canWriteNote, goalsOf, daysBetween, signProblem, agreedSteps, TIMING, signedLine, onTime, hoursMins, signClock, signedOnTime, writtenLabel, writtenDay, pastReminder, SESSION_RULES, wordCount, wordsNote, boxRule, sessionDateProblem, nextSessionDate, addDays, dayWords, roundTo5, prefTimes, calendarFlags, whenWords, endTime, sinceContact, notSeenForAWeek, contactCounts, contactLate, contactEvery, shortDate } from "/timeline.js";
 import { dateField, timeField, lengthField, wirePickers } from "/datepick.js";
 import { CSV_COLUMNS } from "/exportlog.js";
 import { WELFARE_TAPS, WELFARE_LINES } from "/welfare.js";
@@ -1217,7 +1217,8 @@ function chooseCopy(r, mine, theirs) {
 }
 // sessionStart: the open session's start stamp (none on Get ready before the session starts).
 // Elaborate on any box the worker writes in their own words (never "What did they say?": their words stay as said).
-const elBtn = (field, kind, label) => `<div class="row el-row"><button type="button" class="btn ghost sm" data-el="${field}" data-kind="${kind}" data-label="${esc(label)}">Elaborate</button></div><div class="el-out" id="el-${field}"></div>`;
+// A box with a minimum (SESSION_RULES.boxes) also gets its live count of the worker's own words.
+const elBtn = (field, kind, label) => `${boxRule(field) ? `<div class="wc" id="wc-${field}" aria-live="polite"></div>` : ""}<div class="row el-row"><button type="button" class="btn ghost sm" data-el="${field}" data-kind="${kind}" data-label="${esc(label)}">Elaborate</button></div><div class="el-out" id="el-${field}"></div>`;
 // Before and after; the worker accepts (or edits) it. Their short note is kept for the record, and the words it adds are counted apart (aiAdded).
 // "AI is working": a glowing spark, steps that change as it goes, a bar that keeps moving and a sheen over the
 // lines that are coming. It stops by itself once the box is filled with something else.
@@ -1234,6 +1235,12 @@ function wireElaborate(root, id, saved, facts) {
     d.querySelector("textarea").addEventListener("change", () => { sumUp(d); if (d.classList.contains("done") && !d.querySelector(".el-out").innerHTML.trim()) d.open = false; }); // folds when they move on from a filled box
   });
   const said = {}; // each box's quick answers so far: every rewrite gets them all
+  const count = (field) => { const out = $(`#wc-${field}`); if (!out) return;
+    const ends = saved.aiFrom?.[field], now = $(`#${field}`).value;
+    if (saved.aiAdded?.[field] && (!now.trim() || (ends && !ends.some((x) => now.includes(x))))) { delete saved.aiAdded[field]; saved.store?.(); } // the elaborated text was replaced: all the words in it are theirs now
+    const x = wordsNote($(`#${field}`).value, saved.aiAdded?.[field], field); out.textContent = x.text; out.classList.toggle("met", x.met); };
+  root.querySelectorAll(".wc[id^='wc-']").forEach((o) => count(o.id.slice(3)));
+  root.addEventListener("input", (e) => { if (e.target.id && root.querySelector(`#wc-${CSS.escape(e.target.id)}`)) count(e.target.id); });
   const elaborate = async (b) => {
     const field = b.dataset.el, el = $(`#${field}`), out = $(`#el-${field}`), text = el.value.trim();
     if (!text) return;
@@ -1252,7 +1259,11 @@ function wireElaborate(root, id, saved, facts) {
         const typed = (saved.typed ??= {});
         typed[field] ??= text;
         const added = (saved.aiAdded ??= {});
-        added[field] = (added[field] ?? 0) + wordCount($(`#ea-${field}`).value) - wordCount(text); // words Elaborate added: never the worker's own
+        const answered = (said[field] ?? []).reduce((n, x) => n + wordCount(x.a), 0); // their answers to its questions are their own words
+        added[field] = Math.max(0, (added[field] ?? 0) + wordCount($(`#ea-${field}`).value) - wordCount(text) - answered); // words Elaborate added: never the worker's own
+        said[field] = []; // now in the box
+        const got = $(`#ea-${field}`).value.trim();
+        (saved.aiFrom ??= {})[field] = [got.slice(0, 30), got.slice(-30)]; // its first and last words: both gone means the worker replaced it
         el.value = el.dataset.used = $(`#ea-${field}`).value.trim();
         el.dispatchEvent(new Event("input", { bubbles: true }));
         saved.store();
@@ -1431,12 +1442,12 @@ async function session(id, step = "") {
   app.innerHTML = `${flowBar(stage, lv.live ? `#/live/${id}/felt` : `#/prep/${id}`, id)}
   <h1 tabindex="-1" id="wu-h">${STAGES[stageAt(stage)].title}</h1>
   <div id="wu-heads">${["tell", "check", "sign"].map((k) => `<div data-stage-part="${k}">${stageHeadHtml(k, sctx)}</div>`).join("")}</div>
-  <div data-stage-part="tell">${tellCard({ first })}
+  <div data-stage-part="tell">${tellCard({ first, extra: elBtn("tell", "tell", "Tell me about the visit") })}
   <div class="card left-card" id="left" aria-live="polite" data-nokeep></div></div>
   <div id="wu-form" class="stack" data-stage-part="tell">
   ${sess.worker && sess.worker !== user().name ? `<div class="card warn"><div class="label">Picking up</div><div>${esc(sess.worker)} started this session ${esc(at(sess.startedAt))}. Anything they typed was saved as a draft and is filled in below: check it with them if you can, and write only what you know. The note goes under the name you give at the end.</div></div>` : ""}
   ${scr("did", "What did you do together?", `<div class="muted">Step by step: calls, forms, referrals, reference numbers. Tap to add, then add the details.</div>${tapChips("sum", DID_CHIPS)}
-    <label class="sr" for="sum">What you did together</label><textarea id="sum" rows="6" class="big"></textarea><div class="wc" id="wc-sum" aria-live="polite"></div>${mic}${elBtn("sum", "did", "What you did")}
+    <label class="sr" for="sum">What you did together</label><textarea id="sum" rows="6" class="big"></textarea>${mic}${elBtn("sum", "did", "What you did")}
     ${liveNotes.length ? `<div class="card soft"><div class="label">Your notes from the session</div>${liveNotes.map((c) => `<div>• ${esc(c.text)}</div>`).join("")}<div class="muted">Only for you: add anything from them to the boxes in your own words.</div></div>` : ""}
 `)}
   ${scr("rdid", `What did ${esc(first)} do themselves?`, `${tapChips("rdid", RDID_CHIPS)}<label class="sr" for="rdid">What they did themselves</label><textarea id="rdid" rows="3" class="big"></textarea>${mic}${elBtn("rdid", "resident", "What they did themselves")}`)}
@@ -1471,7 +1482,7 @@ async function session(id, step = "") {
       <div class="muted">Ideas from what you typed are below: tap one to add it, then change who or when if you need to.</div></div>
     <div class="chips tap ns-ideas" id="ns-ideas" aria-live="polite"></div>
     ${[0, 1, 2].map((i) => `<div class="ns-step" data-ns="${i}" hidden><div class="row between"><label class="ns-num" for="n${i}"><span aria-hidden="true">${i + 1}</span>Next step ${i + 1}</label><button type="button" class="btn ghost sm" data-ns-del="${i}">Remove</button></div>
-      <textarea id="n${i}" rows="2" placeholder="What will happen, and what will show it's done (e.g. a letter or screenshot)"></textarea>
+      <textarea id="n${i}" rows="2" placeholder="What will happen, and what will show it's done (e.g. a letter or screenshot)"></textarea>${elBtn(`n${i}`, "step", `Next step ${i + 1}`)}
       <div class="ns-grid"><div><div class="label" id="wl${i}">Who does it</div><div class="chips tap" role="group" aria-labelledby="wl${i}">${[[first, first], ["Me", me], ["Both", `${first} and ${me}`]].map(([l, val]) => `<button type="button" class="chip dp-chip" data-who="${i}" data-v="${esc(val)}" aria-pressed="false">${esc(l)}</button>`).join("")}<button type="button" class="chip dp-chip" data-who-other="${i}" aria-pressed="false">Someone else…</button></div>
       <input id="w${i}" aria-labelledby="wl${i}" placeholder="Name or agency, e.g. Job Centre"></div>
       <div>${dateField({ id: `d${i}`, label: "By when", chips: stepChips(r, sess.date), other: "Pick a date…", rule: notPast, marks: calMarks(r) })}</div></div>
@@ -1541,15 +1552,13 @@ async function session(id, step = "") {
     app.querySelectorAll("[data-quote]").forEach((b) => (b.onclick = () => { $("#words").value = b.dataset.quote; $("#words").dispatchEvent(new Event("input", { bubbles: true })); }));
   };
   drawQuotes();
-  const drawCount = () => { const n = ownWords({ summary: v("#sum"), aiAddedWords: saved.aiAdded?.sum }), min = SESSION_RULES.minWordsDid; $("#wc-sum").textContent = `${n} / ${min} of your own words`; $("#wc-sum").classList.toggle("met", n >= min); };
-  drawCount();
   liveWording(app);
   const drawWhen = () => {
     if (v("#len") && !$("#tm0").value && !("tm0" in saved)) { $("#tm0").value = v("#len"); $("#tm0").dispatchEvent(new Event("change", { bubbles: true })); } // time on the main risk = the whole length, until changed
     $("#end").value = v("#start") && v("#len") ? endTime(v("#start"), v("#len")) : ""; $("#when-words").textContent = whenWords(v("#sdate") || sess.date, v("#start"), v("#len")); };
   wirePickers(app, (id) => { if (id === "len") { saved.lenOk = true; saved.store(); } drawWhen(); }); // picking a length confirms it
   drawWhen();
-  app.addEventListener("input", (e) => { if (/^q\d/.test(e.target.id)) drawQuotes(); if (e.target.id === "sum") drawCount(); });
+  app.addEventListener("input", (e) => { if (/^q\d/.test(e.target.id)) drawQuotes(); });
   wireElaborate(app, id, saved);
   // Tell me about the visit: a told account (typed here or on the session screen's Finish) fills the boxes as suggestions to check.
   if (!v("#tell") && lv.live?.tell) $("#tell").value = lv.live.tell;
@@ -1580,12 +1589,12 @@ async function session(id, step = "") {
       wentWell: v("#well"), felt: { pick: ticked("felt")[0] || "", words: v("#feltw") }, tell: v("#tell"),
       safeguarding: ticked("sg")[0] || "", safeguardingNote: v("#sgnote"), residentDid: v("#rdid"), barriers: v("#barriers"), notDone: lv.notDone ?? "",
       timeOn: [0, 1, 2].map((k) => ({ what: v(`#ta${k}`) || (+v(`#tm${k}`) ? ticked("risk")[k] || ticked("risk")[0] || "Support" : ""), mins: +v(`#tm${k}`) || 0 })).filter((t) => t.what || t.mins), outcome: v("#outcome"), outcomeStatus: ticked("ostat")[0] || "Outcome achieved",
-      aiAddedWords: Math.max(0, saved.aiAdded?.sum ?? 0),
+      aiAddedWords: Math.max(0, saved.aiAdded?.sum ?? 0), aiAdded: Object.fromEntries(SESSION_RULES.boxes.filter((x) => saved.aiAdded?.[x.el]).map((x) => [x.key, saved.aiAdded[x.el]])),
       typed: Object.fromEntries(Object.entries(saved.typed ?? {}).map(([f, t]) => [f === "sum" ? "What we did" : f === "outcome" ? "What came out of it" : /^q\d/.test(f) ? qs[+f.slice(1)]?.text ?? f : app.querySelector(`[data-el="${f}"]`)?.dataset.label ?? f, t])), gapAnswers: saved.gapAnswers ?? [],
       actions: v("#acts").split("\n").filter((x) => x.trim()).map((text) => ({ text: text.trim(), status: "done" })), followUps, nextSteps, linked: v("#linked") };
   }
   // One page. The URL can name a part (#/session/id/how, from older links, the checklist and the assistant): it opens there.
-  const SCREENS = PARTS, SCREEN_OF = Object.fromEntries(["date", "visit", "present", "risk", "goal", "time", "presented", "home", "safeguarding", "did", "didWords", "resident", "words", "next", "proof"].map((k) => [k, partOf(k)]));
+  const SCREENS = PARTS, SCREEN_OF = Object.fromEntries(["date", "visit", "present", "risk", "goal", "time", "presented", "home", "safeguarding", "did", "didWords", "resident", "residentWords", "sgWords", "words", "next", "proof"].map((k) => [k, partOf(k)]));
   let cur = "";
   const sec = (k) => $(`[data-scr="${k}"]`);
   const coach = (k) => { // Session coach (Help tips on): one idea for this part. It only suggests; it never fills a box.
@@ -1653,7 +1662,7 @@ async function session(id, step = "") {
     longVisit: () => chipsOf("len", "len", [...[30, 45, 60, 90].map((m) => [`${m} min`, m]), [`Yes, ${hm(saved.longVisit)}`, saved.longVisit]]),
     risk: () => chipsOf("tick", "risk", r.risks.map((k) => [k.name, k.name])),
     goal: () => chipsOf("tick", "goal", goals.map((g) => [g, g])),
-    resident: () => boxFor("rdid", `What did ${first} do themselves?`), did: () => boxFor("sum", "What you did, step by step"), didWords: () => boxFor("sum"),
+    resident: () => boxFor("rdid", `What did ${first} do themselves?`), did: () => boxFor("sum", "What you did, step by step"), didWords: () => boxFor("sum"), residentWords: () => boxFor("rdid"), sgWords: () => boxFor("sgnote"),
     words: () => `${quoted().length ? chipsOf("quote", "words", quoted().map((x) => [`“${x.length > 60 ? `${x.slice(0, 60)}…` : x}”`, x])) : ""}${boxFor("words", "Exactly as they said it")}`,
     proof: () => `<div class="chips tap"><label class="chip" for="cam">${icon("camera", 16)} Take a photo</label><button type="button" class="chip" data-gx="noproof">No proof today</button></div>`,
   };
@@ -1703,7 +1712,7 @@ async function session(id, step = "") {
   // A box in the list writes into its part when you leave it (so the list isn't redrawn while you type).
   $("#left").addEventListener("change", (e) => { const m = e.target.dataset?.mirror; if (!m) return; e.stopPropagation(); const el = $(`#${m}`); el.value = e.target.value; el.dispatchEvent(new Event("input", { bubbles: true })); drawLeft(); });
   // For the assistant (pagectx.js): the part open now, its required parts done and not done, and what is left, with the box to jump to.
-  const BOX_OF = { did: "sum", didWords: "sum", resident: "rdid", words: "words", home: "home", present: "present" };
+  const BOX_OF = { did: "sum", didWords: "sum", resident: "rdid", residentWords: "rdid", sgWords: "sgnote", words: "words", home: "home", present: "present" };
   app.pageState = () => {
     const b = gather(), here = complianceChecklist(b, b.nextSteps).filter((x) => x.required && partOf(x.key) === cur);
     return { step: cur || "did", filled: here.filter((x) => x.ok).map((x) => x.label), empty: here.filter((x) => !x.ok).map((x) => x.label),

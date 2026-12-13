@@ -9,7 +9,7 @@ import { chosenLine } from "./public/focus.js";
 
 const words = (n) => Array.from({ length: n }, (_, i) => `word${i}`).join(" ");
 const full = { start: "10:00", duration: "45 minutes", location: "Room", present: "Robin and Jo", presented: ["Settled"], safeguarding: "none", risks: ["Money"],
-  summary: words(60), timeOn: [{ what: "Money", mins: 45 }], residentDid: "Rang the office", words: "It's getting easier", home: "Clean and tidy", proof: "Letter in Proofs" };
+  summary: words(60), timeOn: [{ what: "Money", mins: 45 }], residentDid: "Rang the housing office himself and asked about the rent", words: "It's getting easier", home: "Clean and tidy", proof: "Letter in Proofs" };
 const step = [{ text: "Robin to bring the letter", due: "2026-12-20", who: "Robin" }];
 
 test("the gaps list asks only what is missing, in the part where it is answered, and answering removes it", () => {
