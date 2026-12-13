@@ -6,6 +6,9 @@ import { itemsFor } from "./public/oversight.js";
 import { openItems, sinceContact, sessions, shortDate } from "./public/timeline.js";
 import { FOLDERS, folderName, withEvents } from "./public/filemeta.js";
 import { actionState, carried } from "./public/todo.js";
+import { proposeSwap, assistantSwapOk } from "./public/swap.js";
+import { planWeek, plans } from "./public/stay.js";
+import { stopsFor } from "./public/journey.js";
 
 // Routes that do not need a resident id in the body.
 export const NO_RESIDENT = new Set(["/api/search", "/api/digest", "/api/ailog", "/api/ai/outcome", "/api/assistant", "/api/assistant/chats", "/api/assistant/apply"]);
@@ -19,7 +22,7 @@ export function recentTurns(turns, max = CHAT_TURNS, chars = CHAT_CHARS) {
 // Resident ids a saved answer is about (the open file, and every link and button), so it can be hidden from someone who loses access.
 export const idsIn = (t) => [...new Set([t.residentId, ...[...(t.out?.links ?? []), ...(t.out?.actions ?? [])].map((x) => x.residentId ?? String(x.href ?? "").match(/^#\/(?:residents|visit|prep|session)\/([\w-]+)/)?.[1])].filter(Boolean))];
 // The only routes an Apply may run: never signing, approving, a risk score or a signed record (a correction is a late entry).
-export const EDIT_ROUTES = { "POST /api/files": () => true, "POST /api/actions": (b) => ["add", "done"].includes(b.op), "POST /api/late-entry": () => true, "POST /api/edit/apply": () => true, "POST /api/welfare": () => true };
+export const EDIT_ROUTES = { "POST /api/files": () => true, "POST /api/actions": (b) => ["add", "done"].includes(b.op), "POST /api/late-entry": () => true, "POST /api/edit/apply": () => true, "POST /api/welfare": () => true, "POST /api/swap": assistantSwapOk };
 // What the assistant will not do, in plain words.
 const NO_CHANGE = {
   sign: "I can't sign anything. Open Check and sign, read the note and sign it yourself.",
@@ -27,7 +30,7 @@ const NO_CHANGE = {
   profile: "Profile details (room, phone, GP, key dates) can't be changed in the app yet, by hand or by me. Ask an admin.",
   "file-rename": "Files can't be renamed in the app yet. I can move a file to another folder, or link it to a session.",
   "task-date": "A task's date can't be changed in the app yet. I can mark it done and add a new task with the new date.",
-  other: "I can't make that change. I can fill or tidy a box, fix the draft note, add a late entry, move or link a file, or add a task or mark one done.",
+  other: "I can't make that change. I can fill or tidy a box, fix the draft note, add a late entry, move or link a file, add a task or mark one done, or change a week's focus on the weekly plan.",
 };
 const ACTIONS = ["flag", "edit", "search", "ask", "digest", "assistant"];
 const ALERT = ["Key worker", "Team manager", "Safeguarding lead"];
@@ -313,7 +316,27 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
             else { out.reply = `Here is "${box.label}" in full sentences, using only what you typed.${e.questions?.length ? ` To make it better: ${e.questions.join(" ")}` : ""}`; edit(`Rewrite "${box.label}"`, e.before, e.after, { box: true }); }
           }
         } else if (!t) need();
-        else if (w === "note" && !b.noteId) {
+        else if ((w === "plan-swap" || w === "plan-new") && !full.roadmap) {
+          out.reply = `${first} has no weekly plan yet. Build one first.`;
+          out.actions.push({ kind: "link", label: "Build weekly plan", href: `#/roadmap/${t.id}` });
+        } else if (w === "plan-new") {
+          // A bigger change is a new plan (PLAN mode), never a run of swaps. The current plan is kept as a finished chapter.
+          out.reply = `That is a bigger change than one week, so it needs a new plan. Build it with ${first}: plan ${plans(full).length} is kept on the journey map as a finished chapter, with its weeks and proof.`;
+          out.actions.push({ kind: "link", label: "Build a new plan", href: `#/roadmap/${t.id}?new=1` });
+        } else if (w === "plan-swap") {
+          // One week's focus, by the same rules as doing it by hand. A week that already had a session never changes, so that means next week.
+          const now = planWeek(full.roadmap.start ?? full.moveIn, today), stops = stopsFor(full, today), had = (n) => ["done", "talk"].includes(stops.find((x) => x.week === n)?.state);
+          let n = /next week/i.test(message) ? now + 1 : now;
+          if (had(n)) n += 1;
+          const p = proposeSwap(full.risks, full.roadmap.weeks, n, pick.text);
+          if (p.problems.length) out.reply = `${p.problems.map((x) => x.text).join(" ")}${p.old ? " You can still change it by hand from the journey map, and pick the check-ins yourself." : ""}`;
+          else {
+            const ci = p.checkIns.length ? ` Quick check-in on ${p.checkIns.join(" and ")}.` : "";
+            out.reply = `Here is the change for week ${n}. ${p.old.title} moves to week ${p.movedTo}; the rest of the plan stays the same.${p.checkIns.length ? ` I've added a quick check-in on ${p.checkIns.join(" and ")} this week: a risk of 5 or more can't go more than 2 weeks without being worked on.` : ""} Check the reason, then Apply. The plan as it is now is kept, so you can look back at it.`;
+            edit(`Change week ${n} of ${first}'s plan`, `Week ${n}: ${p.old.title}`, `Week ${n}: ${p.title}${p.risk ? "" : ` (${first}'s choice)`}. ${p.old.title} moves to week ${p.movedTo}.${ci}`,
+              { route: "POST /api/swap", body: { id: t.id, week: n, title: p.title, risk: p.risk, reason: pick.reason || "Their choice", checkIns: p.checkIns, via: "assistant" }, fields: ["reason"] });
+          }
+        } else if (w === "note" && !b.noteId) {
           if (!state(t.id).draft) out.reply = `${first} has no unsigned note to change. Signed notes are never changed: I can draft a late entry instead. Open the session and ask me.`;
           else {
             const e = await routes["POST /api/edit"](t, { instruction: message }, url, who);
