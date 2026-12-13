@@ -48,7 +48,8 @@ test("the agent's digest keeps the figure, not the words", () => {
   assert.equal(agentLine({ text: "No contact for 9 days.", href: "#/residents/a" }).href, "#/residents");
 });
 test("the auditor has every right a manager has; only managers, auditors and admins sign off audit tasks", () => {
-  for (const [route, roles] of Object.entries(ROUTE_ROLES)) if (roles.includes("manager")) assert.ok(roles.includes("auditor"), route);
+  // One exception, asked for: "Our folders" on the Residents page are changed by managers and admins only (folders.js).
+  for (const [route, roles] of Object.entries(ROUTE_ROLES)) if (roles.includes("manager") && route !== "POST /api/folders") assert.ok(roles.includes("auditor"), route);
   assert.equal(actionProblem({ role: "auditor" }, { op: "add" }), null);
   assert.equal(actionProblem({ role: "auditor" }, { op: "signoff" }), null);
   assert.match(actionProblem({ role: "worker" }, { op: "signoff" }), /Only a manager/);

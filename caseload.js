@@ -4,6 +4,7 @@ import { sortRows, pageOf } from "./governance.js";
 import { groupFor, lastContact } from "./public/timeline.js";
 import { reviewQuarters } from "./public/review.js";
 import { actionState } from "./public/todo.js";
+import { inFolder } from "./folders.js";
 
 const DAY = 864e5;
 const daysFrom = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / DAY);
@@ -29,13 +30,13 @@ export function rowOf(r, p, today) {
 
 export const RAGS = ["GREEN", "AMBER", "RED", "none"];
 export const SORTS = ["name", "property", "room", "worker", "provider", "score", "contact", "review", "actions"];
-// p: the query string as an object. team: the names in the team asked for (worked out by the caller). Unknown filters are ignored.
-export function matches(rows, p = {}, { today, team = null } = {}) {
+// p: the query string as an object. team: the names in the team asked for, folder: the folder asked for (both worked out by the caller). Unknown filters are ignored.
+export function matches(rows, p = {}, { today, team = null, folder = null } = {}) {
   const q = String(p.q ?? "").trim().toLowerCase(), month = addDays(today, 30), old = addDays(today, -AUDIT_DAYS);
   return rows.filter((x) => (p.archived === "1" ? x.archived : !x.archived)
     && (!q || [x.name, x.room, x.property, x.provider].some((v) => v.toLowerCase().includes(q)))
     && (!p.property || x.propertyId === p.property) && (!p.prop || x.property === p.prop) // prop: a property's name, from older links
-    && (!p.provider || x.provider === p.provider) && (!p.worker || x.worker === p.worker) && (!team || team.has(x.worker))
+    && (!p.provider || x.provider === p.provider) && (!p.worker || x.worker === p.worker) && (!team || team.has(x.worker)) && (!folder || inFolder(folder, x))
     && (!RAGS.includes(p.rag) || (x.rag ?? "none") === p.rag)
     && (p.audit !== "old" || !x.auditDate || x.auditDate < old)
     && (p.contact !== "7" || x.contact == null || x.contact >= NO_CONTACT)

@@ -35,6 +35,7 @@ export const ROUTE_ROLES = {
   "GET /api/dashboard": PEOPLE,
   // Residents list at scale (caseload.js): names, rooms and figures, never note text. Bulk changes: leads only, each tenant checked by canSee.
   "GET /api/caseload": PEOPLE, "GET /api/views": PEOPLE, "POST /api/views": PEOPLE, "POST /api/bulk": LEADS,
+  "GET /api/folders": READERS, "POST /api/folders": ["manager", "admin"], // "Our folders" (folders.js): staff see them, managers and admins change them
   "GET /api/weekly": ALL, "POST /api/weekly/summary": ALL, // weekly report: the RSL and the agent get figures only (weekly.js)
   "POST /api/review": FILE_WRITERS, "POST /api/review/late": FILE_WRITERS, "POST /api/review/signoff": LEADS, // quarterly review (public/review.js)
   "GET /api/mytodos": READERS, "POST /api/mytodos": READERS, "POST /api/concern": FILE_WRITERS, // own to-do list; a safeguarding concern on a tenant they can see

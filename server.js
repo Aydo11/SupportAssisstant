@@ -43,6 +43,7 @@ import { raiseRequest, requestEvent, requestsFor, requestList } from "./public/r
 import { weekReport, mondayOf, lastWeek } from "./weekly.js";
 import { planOp, planView, planLine, activePlan } from "./public/staffplan.js";
 import { checkReview, saveReview, signOffReview, lateEntry, afterReview } from "./public/review.js";
+import { folderOp, folderList } from "./folders.js";
 import { rowOf, listOf as caseList, choicesOf, readyViews, viewOp, bulkRun, BULK } from "./caseload.js";
 import { rollup, factsOf, tenantRow, flatOf, listOf, monthsOf, tenantSummary, checkSettings, requestFrom, replyFrom, requestState, DEFAULTS, NO_AGENT, REQUEST_KINDS } from "./governance.js";
 
@@ -364,7 +365,8 @@ const caseRows = () => {
   caseCache = { today, rows: rows.sort((a, b) => a.name.localeCompare(b.name)) };
   return caseCache.rows;
 };
-const caseCtx = (p) => ({ today: todayIso(), team: p.team ? teamUnder(store._staff, p.team).add(p.team) : null });
+const caseCtx = (p) => ({ today: todayIso(), team: p.team ? teamUnder(store._staff, p.team).add(p.team) : null,
+  folder: p.folder ? store._folders?.find((f) => f.id === p.folder) ?? { props: [], people: [] } : null }); // a deleted folder matches no one
 const forReview = (r) => { const s = state(r.id); return { ...r, notes: allNotes(r), proofs: allProofs(r), reviews: s.reviews ?? [], assessments: s.assessments ?? r.assessments ?? [], baseline: s.baseline ?? r.baseline }; };
 const weeksOf = (url) => Number(url.searchParams.get("weeks")) || 8;
 const dailyTick = () => { if (tick((store.dayAudits ??= []), people(), new Date(), CLOSE).length) save(); };
@@ -1255,11 +1257,16 @@ BARRIERS: ${line(b.barriers) || "[NOT GIVEN]"}` : "";
   "GET /api/caseload": (_, __, url, me) => {
     const p = Object.fromEntries(url.searchParams), mine = caseRows().filter((x) => me.see(x));
     const teams = me.role === "agent" ? [] : store._staff.filter((s) => s.role === "manager" && (me.role !== "manager" || me.see({ worker: s.name }))).map((s) => s.name).sort();
-    return { ...caseList(mine, p, caseCtx(p)), choices: choicesOf(mine.filter((x) => !x.archived)), teams, archived: mine.filter((x) => x.archived).length };
+    const now = mine.filter((x) => !x.archived); // counts beside the ready-made folders on the left
+    const counts = { all: now.length, attention: now.filter((x) => x.group === "attention").length, red: now.filter((x) => x.rag === "RED").length, mine: now.filter((x) => x.worker === me.name).length };
+    return { ...caseList(mine, p, caseCtx(p)), choices: choicesOf(now), teams, archived: mine.length - now.length, counts };
   },
   // Saved views (filters with a name), each person's own, plus the ready-made ones.
   "GET /api/views": (_, __, ___, me) => ({ ready: readyViews(me), mine: store._views?.[me.name] ?? [] }),
   "POST /api/views": (_, b, __, me) => { const list = viewOp(store._views?.[me.name] ?? [], b); (store._views ??= {})[me.name] = list; save(); return list; },
+  // "Our folders" (folders.js): the organisation's own groups of properties and residents. Managers and admins change them.
+  "GET /api/folders": (_, __, ___, me) => folderList(store._folders ?? [], caseRows().filter((x) => me.see(x)), me),
+  "POST /api/folders": (_, b, __, me) => { store._folders = folderOp(store._folders ?? [], b, me); save(); return folderList(store._folders, caseRows().filter((x) => me.see(x)), me); },
   // Bulk change on ticked tenants (ids) or on everything a filter matches (match: the query string). dry: say what would change, change nothing.
   // Each tenant goes through the same checks as one at a time; any that cannot change are listed with the reason. Logged in _bulkLog.
   "POST /api/bulk": (_, b, __, me) => {
@@ -1669,7 +1676,7 @@ createServer(async (req, res) => {
       if (pickUp && store[resident.id]?.session && store[resident.id].session.worker !== me.name) return send(409, { error: `${store[resident.id].session.worker} already has a session open with ${resident.name}.` });
       if (resident && !pickUp && !me.see(resident)) return send(403, { error: NOT_YOURS });
       if (resident) opened(resident, `Used ${url.pathname.replace("/api/", "")}`);
-      if (req.method === "POST" && !resident && !["/api/residents", "/api/properties", "/api/import", "/api/staffplan", "/api/intake/read", "/api/sort", "/api/intake/save", "/api/guided/list", "/api/guided/save", "/api/guided/discard", "/api/guided/questions", "/api/guided/draft", "/api/elaborate", "/api/day/run", "/api/worker/signoff", "/api/staff-photo", "/api/staff", "/api/settings", "/api/login", "/api/logout", "/api/password", "/api/account", "/api/rsl/settings", "/api/form-sets", "/api/rsl/request", "/api/rsl/reply", "/api/mytodos", "/api/requests/raise", "/api/requests/withdraw", "/api/views", "/api/bulk", "/api/weekly/summary"].includes(url.pathname) && !NO_RESIDENT.has(url.pathname) && !url.pathname.startsWith("/api/chats/")) return send(404, { error: "Unknown resident" });
+      if (req.method === "POST" && !resident && !["/api/residents", "/api/properties", "/api/import", "/api/staffplan", "/api/intake/read", "/api/sort", "/api/intake/save", "/api/guided/list", "/api/guided/save", "/api/guided/discard", "/api/guided/questions", "/api/guided/draft", "/api/elaborate", "/api/day/run", "/api/worker/signoff", "/api/staff-photo", "/api/staff", "/api/settings", "/api/login", "/api/logout", "/api/password", "/api/account", "/api/rsl/settings", "/api/form-sets", "/api/rsl/request", "/api/rsl/reply", "/api/mytodos", "/api/requests/raise", "/api/requests/withdraw", "/api/views", "/api/folders", "/api/bulk", "/api/weekly/summary"].includes(url.pathname) && !NO_RESIDENT.has(url.pathname) && !url.pathname.startsWith("/api/chats/")) return send(404, { error: "Unknown resident" });
       if (req.method === "POST" && resident && isArchived(resident) && !OPEN_WHEN_ARCHIVED.has(url.pathname)) return send(409, { error: `${resident.name} moved out on ${new Date(store[resident.id].archived.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}. Their file is read-only.` });
       return send(200, await handler(resident, body, url, me, res));
     }
