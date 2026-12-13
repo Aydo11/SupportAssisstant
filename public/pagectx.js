@@ -166,3 +166,14 @@ export function asstDock({ vw, want = ASST_W, side = true }) {
   }
   return null;
 }
+
+// ---------- The AI button on a box (public/boxai.js) ----------
+// Which boxes get it: a box the assistant may write in (canTarget), on a session page. Never on a signed or read-only note.
+export const aiButtonFor = ({ page, box }) => SESSION_PAGES.includes(page) && canTarget(box);
+// The facts in a prompt, without the instruction words: "say we rang the GP" → "we rang the GP".
+// "" when it is only an instruction ("make it shorter"): then the box's own text is all there is to work with.
+export const promptFacts = (p) => {
+  const s = String(p ?? "").trim();
+  if (/^(please\s+)?(tidy|rewrite|elaborate|shorten|fix|improve|correct|check|make (it|this|that))\b/i.test(s)) return "";
+  return s.replace(/^(please\s+)?(say|write|add|put|mention|note|include)\s+(that\s+)?/i, "").trim();
+};

@@ -11,6 +11,7 @@ import { ask } from "/ask.js";
 import { esc, post, jump } from "/aiui.js";
 import { GUIDES } from "/help.js";
 import { playWalk } from "/walk.js";
+import { boxAi } from "/boxai.js";
 import { pageContext, canTarget, planApply, MAX_BOXES, SESSION_PAGES, ASST_MIN, ASST_W, asstAutoOpen, asstDock } from "/pagectx.js";
 
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -244,7 +245,32 @@ export function assistantChat(el, { resident = null, prompts = [], context = () 
   });
   const loading = openChat(chatId);
   loadList();
-  return { send, setPrompts, drawTargets };
+  // The AI button on a box (boxai.js): one prompt for one box, kept in this chat like any other question.
+  const askBox = async (text, el, info) => {
+    await loading;
+    msgs.push({ from: "me", text });
+    draw(true);
+    let m;
+    try {
+      const a = await post("/api/assistant", { ...context(), box: undefined, boxes: [info], prompt: true, message: text, ...(resident && { id: resident.id }), ...(chatId && { chatId }) });
+      if (a.chatId !== chatId) { setChat(a.chatId); title = a.title; }
+      m = { from: "ai", ...a, els: [el] };
+      loadList();
+    } catch (e) { m = { from: "ai", error: e.message }; }
+    msgs.push(m);
+    draw();
+    return m;
+  };
+  // Keep (yes) or Undo (no) on askBox's change: recorded like Apply and Not now, so the chat and the AI log show it.
+  const decideBox = async (m, yes) => {
+    const j = m.actions?.findIndex((x) => x.kind === "edit" && !x.done) ?? -1;
+    if (j < 0) return null;
+    const res = await post("/api/assistant/apply", { chatId, turn: m.turn, action: j, decision: yes ? "yes" : "no", fields: {} });
+    m.actions[j].done = res.done;
+    draw();
+    return res;
+  };
+  return { send, setPrompts, drawTargets, askBox, decideBox };
 }
 
 // Open a page (if not already there) and put the cursor in a box; the step's heading if the box is not on screen.
@@ -319,7 +345,7 @@ export function floatingAssistant({ canUse, findResident, pageOnly = () => false
   document.body.append(fab, panel);
   let box = null, shownFor = null, chat = null, picking = null;
   // A box the assistant may write in (pagectx.js canTarget): never read-only, a score, or a box in the assistant itself.
-  const ok = (x) => x instanceof HTMLElement && canTarget({ tag: x.tagName, type: x.type, readOnly: x.readOnly, disabled: x.disabled, name: x.name, id: x.id, inAssistant: !!x.closest(".asst, .asst-panel, .asst-pickbar, .stuck") });
+  const ok = (x) => x instanceof HTMLElement && canTarget({ tag: x.tagName, type: x.type, readOnly: x.readOnly, disabled: x.disabled, name: x.name, id: x.id, inAssistant: !!x.closest(".asst, .asst-panel, .asst-pickbar, .stuck, .ai-prompt") });
   // The last box typed in: what "tidy this box" means when no box has been chosen.
   document.addEventListener("focusin", (e) => { if (ok(e.target)) box = e.target; });
   // Chosen boxes (at most MAX_BOXES): outlined on the page, one chip each in the panel. Screen readers hear each change.
@@ -419,7 +445,15 @@ export function floatingAssistant({ canUse, findResident, pageOnly = () => false
     const inline = inlineChat();
     if (inline) { inline.scrollIntoView({ behavior: "smooth", block: "start" }); return inline.querySelector(".asst-form input").focus(); }
     if (focus) localStorage.setItem(prefKey(), "open");
-    const { r, page } = where(), key = `${r?.id ?? ""}`;
+    ensureChat();
+    changed();
+    keepScroll(() => { panel.hidden = false; B.add("asst-open"); layout(); });
+    fab.setAttribute("aria-expanded", "true");
+    if (focus) panel.querySelector(".asst-form input").focus({ preventScroll: true });
+  };
+  // The chat for the resident on screen (made once per resident): the panel shows it, and the AI button on a box writes to it.
+  const ensureChat = () => {
+    const { r } = where(), key = `${r?.id ?? ""}`;
     if (shownFor !== key) {
       shownFor = key;
       chat = assistantChat(chatEl, {
@@ -432,10 +466,7 @@ export function floatingAssistant({ canUse, findResident, pageOnly = () => false
         },
       });
     }
-    changed();
-    keepScroll(() => { panel.hidden = false; B.add("asst-open"); layout(); });
-    fab.setAttribute("aria-expanded", "true");
-    if (focus) panel.querySelector(".asst-form input").focus({ preventScroll: true });
+    return chat;
   };
   fab.onclick = () => (panel.hidden ? open() : close());
   document.addEventListener("click", (e) => { if (e.target.closest(".asst-btn") && !fab.hidden) fab.click(); }); // side-menu icon does the same
@@ -458,6 +489,10 @@ export function floatingAssistant({ canUse, findResident, pageOnly = () => false
   sync();
   // Open the assistant with a question already asked (the "Need a hand?" bubble).
   const askNow = (q) => { if (fab.hidden) return; open(); if (!panel.hidden) chat?.send(q); };
+  // The AI button on each writable box of a session page (boxai.js).
+  boxAi({ ok, label: BOX_LABEL, page: () => where().page, say, write: pageBox.write, kindOf: (x) => document.querySelector(`[data-el="${x.id}"]`)?.dataset.kind ?? "",
+    canUse: () => !fab.hidden && !pageOnly(), // the RSL and the agent get page help only
+    ask: async (text, el, info) => { const c = ensureChat(), m = await c.askBox(text, el, info); m.decide = (yes) => c.decideBox(m, yes); return m; } });
   return { sync, ask: askNow };
 }
 const SPARK = `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>`;

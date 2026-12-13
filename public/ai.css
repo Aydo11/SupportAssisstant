@@ -205,3 +205,29 @@ body:is(.asst-open,.asst-picking) .asst-target{outline:3px solid var(--brand);ou
 @keyframes asst-flash{0%{box-shadow:0 0 0 6px color-mix(in srgb,var(--brand) 60%,transparent)}100%{box-shadow:0 0 0 0 transparent}}
 .asst-flash{animation:asst-flash 1.2s ease-out}
 @media (prefers-reduced-motion:reduce){.asst-flash{animation:none;outline:3px solid var(--brand)}}
+
+/* The AI button on a box (boxai.js): over the box's top-right edge. Laptop: on hover or focus. Phone: always. */
+.ai-box-btn{position:absolute;z-index:5;display:inline-flex;align-items:center;gap:4px;height:26px;padding:0 10px 0 8px;border-radius:999px;border:1px solid color-mix(in srgb,var(--brand) 55%,transparent);background:var(--raised,var(--card));color:var(--brand-text,var(--brand));font:700 12.5px var(--font);cursor:pointer;box-shadow:var(--shadow);opacity:0;pointer-events:none;transition:opacity .12s}
+.ai-box-btn[hidden]{display:none}
+.ai-box-btn:is(:hover,:focus-visible),.ai-box-btn:has(+ :is(textarea,input):is(:hover,:focus)){opacity:1;pointer-events:auto}
+.ai-box-btn:hover{background:var(--brand-soft)}
+@media (pointer:coarse),(max-width:599px){.ai-box-btn{opacity:1;pointer-events:auto;height:32px;font-size:13.5px}}
+.ai-hide{display:none!important}
+/* Prompt mode: the box becomes a tinted prompt bar until Keep, Undo or Cancel */
+.ai-prompt{border:2px solid var(--brand);border-radius:var(--radius-sm,10px);background:color-mix(in srgb,var(--brand) 10%,var(--card));padding:10px;display:flex;flex-direction:column;gap:8px;box-sizing:border-box;width:100%}
+.ai-p-cur{font-size:13px;color:var(--muted);opacity:.85}.ai-p-curl{font-weight:600}.ai-p-curt{white-space:pre-wrap;max-height:4.6em;overflow:auto;opacity:.8}
+.ai-p-row{display:flex;gap:8px;align-items:flex-start}.ai-p-row[hidden]{display:none}
+.ai-p-row textarea{flex:1;min-width:0;margin:0;min-height:48px;background:var(--card)}
+.ai-p-spark{color:var(--brand-text,var(--brand));padding-top:12px;flex:none}
+.ai-p-mic[aria-pressed="true"]{background:var(--brand);color:#fff}
+.ai-p-out{display:flex;flex-direction:column;gap:6px}.ai-p-out[hidden]{display:none}
+.ai-p-outl{font-size:12.5px;font-weight:700;color:var(--brand-text,var(--brand));text-transform:uppercase;letter-spacing:.03em}
+.ai-p-outt{white-space:pre-wrap;background:var(--card);border:1px dashed var(--brand);border-radius:8px;padding:8px 10px}
+.ai-p-acts{display:flex;gap:8px;flex-wrap:wrap}.ai-p-acts:empty{display:none}
+.ai-p-work{display:flex;align-items:center;gap:6px;font-weight:600;color:var(--brand-text,var(--brand))}.ai-p-work[hidden]{display:none}
+.ai-p-work i{width:7px;height:7px;border-radius:50%;background:currentColor;animation:ai-dot 1s ease-in-out infinite}.ai-p-work i:nth-child(2){animation-delay:.15s}.ai-p-work i:nth-child(3){animation-delay:.3s}
+.ai-prompt.working{background-image:linear-gradient(100deg,transparent 30%,color-mix(in srgb,var(--brand) 16%,transparent) 50%,transparent 70%);background-size:250% 100%;animation:ai-shim 1.4s linear infinite}
+@keyframes ai-dot{50%{opacity:.25;transform:translateY(-3px)}}
+@keyframes ai-shim{from{background-position:120% 0}to{background-position:-120% 0}}
+@media (prefers-reduced-motion:reduce){.ai-p-work i,.ai-prompt.working{animation:none}}
+@media print{.ai-box-btn,.ai-prompt{display:none!important}}
