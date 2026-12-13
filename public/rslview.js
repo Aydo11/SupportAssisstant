@@ -5,6 +5,7 @@ import { exportBlocks } from "/pdfwrite.js";
 import { dateField, wirePickers } from "/datepick.js";
 import { addDays, localIso } from "/timeline.js";
 import { readFile } from "/files.js";
+import { explain } from "/words.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const nice = (d) => (d ? new Date(`${d}T12:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "");
@@ -196,12 +197,12 @@ export async function governancePage(ctx) {
     body.innerHTML = `<div class="grid stats">${stat("Governance score", `${o.avg ?? "–"}<span class="muted">/20</span>`, `${o.avgRag ? `<span class="pill ${o.avgRag}">${o.avgRag}</span> ` : ""}average of ${o.audited.toLocaleString()} audited tenants`)}
       ${stat(`Audited in the last ${d.settings.auditDays} days`, pct(o.coverage), `${o.rag.none.toLocaleString()} never audited`)}${stat("Sessions with proof", pct(o.proofPct), `${pct(o.onDayPct)} written on the day`)}
       ${stat("Trend vs last month", trend(o.trend), `${open.length} request${open.length === 1 ? "" : "s"} open`)}</div>
-    <div class="grid two"><section class="card"><h2>Every tenant by result</h2>${mix(o.rag)}<div class="muted">GREEN, AMBER, RED and not audited. <a href="#/governance/tenants?rag=RED">See every RED tenant</a> · <a href="#/governance/tenants?audited=no">never audited</a></div>
+    <div class="grid two"><section class="card"><h2>Every tenant by result ${explain("RAG")}</h2>${mix(o.rag)}<div class="muted">GREEN, AMBER, RED and not audited. <a href="#/governance/tenants?rag=RED">See every RED tenant</a> · <a href="#/governance/tenants?audited=no">never audited</a></div>
         <h3>Average score, last 6 months</h3>${bars(d.months.map((m) => [monthName(m.month), m.avg]), 20, "Average score by month")}</section>
       <section class="card"><h2>This month</h2><ul class="plain"><li><b>${d.changed.auditedThisMonth.toLocaleString()}</b> tenants audited</li><li><b class="bad">${d.changed.dropped.toLocaleString()}</b> scores dropped ${d.settings.dropPoints}+ points</li><li><b class="good">${d.changed.rose.toLocaleString()}</b> scores rose ${d.settings.dropPoints}+ points</li></ul>
         <h3>Top risks across all tenants</h3>${d.topRisks.length ? `<ul class="plain">${d.topRisks.map((r) => `<li>${esc(r.name)}: <b>${r.count.toLocaleString()}</b> tenants scored 5+</li>`).join("")}</ul>` : `<div class="muted">No risk scores on file.</div>`}</section></div>
-    <section class="card"><div class="row between"><h2>10 worst managing agents</h2><a href="#/governance/agents">All ${d.agentCount.toLocaleString()} →</a></div>${table("Managing agent", d.worst, (x) => `<a href="${go(x.name)}">${esc(x.name)}</a><div class="muted">${x.properties.toLocaleString()} properties</div>`)}${table("All agents", [o], () => "<b>RSL total</b>")}</section>
-    <section class="card"><div class="row between"><h2>Most urgent flags <span class="count">${d.flagCount.toLocaleString()}</span></h2><a href="#/governance/flags">All flags →</a></div><div class="rsl-flags">${d.flags.slice(0, 8).map(flagRow).join("") || `<div class="muted">No flags.</div>`}</div></section>
+    <section class="card"><div class="row between"><h2>10 worst managing agents ${explain("managing agent")}</h2><a href="#/governance/agents">All ${d.agentCount.toLocaleString()} →</a></div>${table("Managing agent", d.worst, (x) => `<a href="${go(x.name)}">${esc(x.name)}</a><div class="muted">${x.properties.toLocaleString()} properties</div>`)}${table("All agents", [o], () => "<b>RSL total</b>")}</section>
+    <section class="card"><div class="row between"><h2>Most urgent flags <span class="count">${d.flagCount.toLocaleString()}</span></h2><a href="#/governance/flags">All flags →</a></div><div class="rsl-flags">${d.flags.slice(0, 8).map(flagRow).join("") || `<div class="muted">No flags. Nothing needs a look.</div>`}</div></section>
     <div class="muted">Worked out in ${ms} ms. Archived tenants are left out; tenants never audited are shown as not audited, not as 0.</div>`;
   } else if (["agents", "properties", "tenants"].includes(tab)) {
     body.innerHTML = `<div class="muted" role="status">Loading…</div>`;
@@ -211,7 +212,7 @@ export async function governancePage(ctx) {
     body.innerHTML = `<form class="rsl-filter" role="search"><label class="sr" for="fq">Search managing agent</label><input id="fq" type="search" value="${esc(q.get("q") ?? "")}" placeholder="Managing agent"><button class="btn">Search</button>
       <select data-f="level" aria-label="How urgent"><option value="">Any urgency</option>${LEVEL_WORD.map((w, i) => `<option value="${i}"${lv === String(i) ? " selected" : ""}>${w}</option>`).join("")}</select></form>
       <div class="muted">${fl.total.toLocaleString()} flags, most urgent first. Safeguarding is a count only.</div>
-      <section class="card"><div class="rsl-flags">${list.map(flagRow).join("") || `<div class="muted">No flags match.</div>`}</div></section>
+      <section class="card"><div class="rsl-flags">${list.map(flagRow).join("") || `<div class="muted">No flags match. Try clearing a filter.</div>`}</div></section>
       ${pages > 1 ? `<div class="row between rsl-pager"><button type="button" class="btn ghost" data-page="${page - 1}"${page === 1 ? " disabled" : ""}>← Previous</button><span class="muted">Page ${page} of ${pages}</span><button type="button" class="btn ghost" data-page="${page + 1}"${page >= pages ? " disabled" : ""}>Next →</button></div>` : ""}`;
     body.querySelector("form").onsubmit = (e) => { e.preventDefault(); setQ({ q: body.querySelector("#fq").value.trim() }); };
     body.querySelector("[data-f]").onchange = (e) => setQ({ level: e.target.value });
@@ -271,12 +272,12 @@ async function agentPage(ctx, name, tab) {
       <div class="grid two"><section class="card"><h2>Average score, last 12 months</h2>${bars(a.months.map((m) => [monthName(m.month), m.avg]), 20, "Average score by month")}</section>
       <section class="card"><h2>Every tenant by result</h2>${mix(a.rag)}<div class="muted"><a href="${base}/tenants?rag=RED">RED tenants</a> · <a href="${base}/tenants?audited=no">never audited</a> · <a href="${base}/tenants?flag=noContact">no contact</a></div>
         <h3>About</h3><ul class="plain"><li>First tenant moved in: <b>${a.firstMoveIn ? esc(nice(a.firstMoveIn)) : "–"}</b></li><li>Latest audit: <b>${a.lastAudit ? esc(nice(a.lastAudit)) : "None"}</b></li><li>Safeguarding flags open: <b>${a.n.safeguarding.toLocaleString()}</b> (count only)</li><li>Requests from you: <b>${a.requests.length}</b>, ${a.requests.filter((q) => q.status === "overdue").length} overdue</li></ul></section></div>
-      <section class="card"><h2>Flags <span class="count">${a.flags.length}</span></h2><div class="rsl-flags">${a.flags.slice(0, 5).map(flagRow).join("") || `<div class="muted">No flags.</div>`}</div>${a.flags.length > 5 ? `<a href="${base}/flags">All ${a.flags.length} flags →</a>` : ""}</section>`;
+      <section class="card"><h2>Flags <span class="count">${a.flags.length}</span></h2><div class="rsl-flags">${a.flags.slice(0, 5).map(flagRow).join("") || `<div class="muted">No flags. Nothing needs a look.</div>`}</div>${a.flags.length > 5 ? `<a href="${base}/flags">All ${a.flags.length} flags →</a>` : ""}</section>`;
   } else if (tab === "properties" || tab === "tenants") {
     body.innerHTML = `<div class="muted" role="status">Loading…</div>`;
     body.replaceChildren(mount(await listBlock(ctx, tab, { agent: a.name }, { providers: a.providers })));
   } else if (tab === "flags") {
-    body.innerHTML = `<section class="card"><div class="rsl-flags">${a.flags.map(flagRow).join("") || `<div class="muted">No flags.</div>`}</div></section>`;
+    body.innerHTML = `<section class="card"><div class="rsl-flags">${a.flags.map(flagRow).join("") || `<div class="muted">No flags. Nothing needs a look.</div>`}</div></section>`;
   } else if (tab === "history") {
     body.innerHTML = `<section class="card"><h2>Audits, month by month</h2><div class="muted">Average is each tenant's latest audit at the end of the month.</div>${bars(a.months.map((m) => [monthName(m.month), m.avg]), 20, "Average score by month")}
       <div class="scroll"><table class="tbl num"><tr><th>Month</th><th>Average score</th><th>Tenants with an audit</th><th>Audits done that month</th></tr>${[...a.months].reverse().map((m) => `<tr><td>${esc(new Date(`${m.month}-15T12:00`).toLocaleDateString("en-GB", { month: "long", year: "numeric" }))}</td><td>${m.avg ?? "–"}</td><td>${m.audited.toLocaleString()}</td><td>${m.audits.toLocaleString()}</td></tr>`).join("")}</table></div></section>`;

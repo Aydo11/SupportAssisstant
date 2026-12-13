@@ -31,8 +31,8 @@ test("the welcome card counts what matters to each role", () => {
   const n = (s) => Object.fromEntries(s.tiles.map((t) => [t.label, t.n]));
   const w = welcomeSummary("worker", { residents, me: "Jo Bloggs", today });
   assert.equal(w.tiles.length, 4);
-  assert.equal(n(w)["Notes to finish or sign"], 1); // only Jo's own residents
-  assert.equal(n(w)["Wellbeing checks due"], 2);
+  assert.equal(n(w)["Notes to write or sign"], 1); // only Jo's own residents
+  assert.equal(n(w)["Welfare checks due"], 2);
   assert.deepEqual(w.top, { text: "RED audit: no tasks set for Amy Red.", href: "#/residents/a/actions" }); // the most urgent item comes first
   const m = welcomeSummary("manager", { residents, today, plans: { "Jo Bloggs": { overdue: 2, total: 3, overdueActions: [] }, "Sam Lee": { overdue: 0 } } });
   assert.deepEqual(n(m), { "Files audited RED": 1, "Overdue actions": 0, "Waiting for sign-off": 1, "Staff with overdue plans": 1 });

@@ -64,7 +64,7 @@ test("what to do next is one plain line", () => {
   assert.match(nextLine(base, o), /^Get ready for the next session with Alex\.$/);
   assert.match(nextLine({ ...base, prep: {} }, o), /Start the session with Alex/);
   assert.match(nextLine({ ...base, roadmap: null }, o), /Build Alex's weekly plan/);
-  assert.match(nextLine({ ...base, deadline: "2026-12-01" }, o), /BCC deadline has passed/);
+  assert.match(nextLine({ ...base, deadline: "2026-12-01" }, o), /council deadline \(BCC\) has passed/);
   assert.match(nextLine({ ...base, archived: {} }, o), /moved out/);
   assert.equal(nextLine(base, { canAdd: false, today: "2026-12-12" }), "");
 });

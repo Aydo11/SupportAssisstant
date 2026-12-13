@@ -214,10 +214,10 @@ export function renderShell(residents, here, current, today) {
   const mine = u.role === "worker" ? counts(residents.filter((r) => r.worker === u.name), today) : c; // Today shows only a worker's own residents
   // Each badge counts exactly what the page it opens lists first: Today's two lists, the Residents "Needs attention" filter, RED audits.
   const badge = { home: mine.today + mine.attention, residents: c.attention, audits: c.red, chats: chatUnread, requests: residents.filter((r) => r.requests?.some((q) => q.open)).length };
-  const says = { home: "to see today (due today or needing attention)", residents: "need attention", audits: "audited RED", requests: "with records requested, not yet submitted" };
+  const says = { home: "to see today (due today or needing attention)", residents: "are overdue (visit or action late, or audited RED)", audits: "audited RED", requests: "with records requested, not yet submitted" };
   const href = (k) => (k === "residents" && badge.residents ? "#/residents?filter=attention" : ITEMS[k].href);
   const pip = (k) => (badge[k] ? `<b class="badge" aria-hidden="true">${badge[k] > 9 ? "9+" : badge[k]}</b>` : "");
-  const tip = (k) => k === "chats" ? chatTip() : `${ITEMS[k].label}${badge[k] ? `: ${badge[k]} ${badge[k] === 1 ? "resident" : "residents"} ${badge[k] === 1 ? says[k].replace("need ", "needs ") : says[k]}` : ""}`;
+  const tip = (k) => k === "chats" ? chatTip() : `${ITEMS[k].label}${badge[k] ? `: ${badge[k]} ${badge[k] === 1 ? "resident" : "residents"} ${badge[k] === 1 ? says[k].replace("are ", "is ") : says[k]}` : ""}`;
   const sub = { agent: "gvAgents", property: "gvProps", tenant: "gvTenants" }[location.hash.split("/")[2]];
   const gvOn = sub ?? Object.keys(ITEMS).find((k) => k.startsWith("gv") && location.hash.startsWith(ITEMS[k].href));
   const active = (k) => (k.startsWith("gv") ? k === gvOn : k === "governance" ? here === k && !gvOn : here === k), grow = here !== lastHere ? " grow" : "";
@@ -247,14 +247,14 @@ function drawSide(residents, current, today) {
     ${reqMark(r, true)}${r.audit ? `<span class="dot ${r.audit.rag}" title="Audit ${RAG_WORD[r.audit.rag]}"><span class="sr">Audit ${RAG_WORD[r.audit.rag]}</span></span>` : ""}</a>`;
   const isOpen = (k) => (sideQuery.trim() ? searchOpen[k] ?? true : sideOpen[k] ?? !k.startsWith("p:")); // properties start closed
   const rag = (g) => (g.red || g.amber ? `<span class="side-rag">${g.red ? `<span class="dot RED" aria-hidden="true"></span>${g.red} Red` : ""}${g.amber ? `<span class="dot AMBER" aria-hidden="true"></span>${g.amber} Amber` : ""}</span>` : "");
-  const group = (g) => `<section class="side-g"><h2><button type="button" class="side-gb${g.prop === undefined ? "" : " prop"}" data-g="${esc(g.key)}" aria-expanded="${isOpen(g.key)}"><span class="side-gl">${esc(g.label)}</span>${rag(g)}<span class="count">${g.total}<span class="sr"> residents</span></span></button></h2>
+  const group = (g) => `<section class="side-g${g.key === "safeguarding" ? " sg" : ""}"><h2><button type="button" class="side-gb${g.prop === undefined ? "" : " prop"}" data-g="${esc(g.key)}" aria-expanded="${isOpen(g.key)}"><span class="side-gl">${g.key === "safeguarding" ? icon("shield", 16) : ""}${esc(g.label)}</span>${rag(g)}<span class="count">${g.total}<span class="sr"> residents</span></span></button></h2>
     ${isOpen(g.key) ? (g.rows.map(row).join("") || `<div class="side-empty">None</div>`) + (g.total > g.rows.length ? `<a class="side-more" href="${esc(g.more)}">Show all ${g.total}${g.prop ? ` in ${esc(g.label)}` : ""}</a>` : "") : ""}</section>`;
   side.innerHTML = `<div class="side-top"><label class="sr" for="side-q">Search residents</label><input id="side-q" type="search" placeholder="Name, room or property" value="${esc(sideQuery)}" autocomplete="off"><p class="side-n" role="status"></p></div>
     <div class="side-list"></div>
     ${canAdd() ? `<a class="btn ghost side-add" href="#/add">${icon("add", 20)} Add resident</a>` : ""}`;
   const input = side.querySelector("#side-q"), list = side.querySelector(".side-list"), status = side.querySelector(".side-n");
   const draw = () => {
-    const s = sideGroups(residents, today, sideQuery);
+    const s = sideGroups(residents, today, sideQuery, user().role);
     list.innerHTML = s.groups.map(group).join("");
     status.textContent = sideQuery.trim() ? `${s.matches} ${s.matches === 1 ? "match" : "matches"}` : "";
   };

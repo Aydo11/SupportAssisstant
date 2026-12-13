@@ -57,11 +57,52 @@ export function itemsFor(r, today) {
   return out;
 }
 
+// Urgency for every alert list: 0 safeguarding, 1 overdue or late (or anything urgent), 2 due today, 3 the rest.
+export const isSafeguarding = (x) => x.kind === "Safeguarding flag" || x.kind === "Incident flag";
+export const urgency = (x) => (isSafeguarding(x) ? 0 : x.level === 0 || /overdue|late|No contact/i.test(x.kind) ? 1 : x.level === 1 ? 2 : 3);
+const key = (x) => x.r.id ?? `w:${x.r.name}`;
+// Sorted by urgency and grouped by resident: the resident with the most urgent item first, their items together.
+export function byUrgency(items) {
+  const best = {};
+  for (const x of items) best[key(x)] = Math.min(best[key(x)] ?? 9, urgency(x));
+  return [...items].sort((a, b) => best[key(a)] - best[key(b)] || a.r.name.localeCompare(b.r.name) || key(a).localeCompare(key(b)) || urgency(a) - urgency(b) || a.level - b.level);
+}
+// A resident has an open safeguarding concern (for the side list and the red strip).
+export const hasSafeguarding = (r) => (r.flags ?? []).some((f) => f.status === "open" && f.type === "safeguarding" && f.noteId !== "draft");
+
+const SHIELD = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>';
+const pill = (x) => (isSafeguarding(x) ? `<span class="pill RED sg-pill">${SHIELD} Safeguarding</span>` : `<span class="pill ${LEVELS[x.level].pill}">${LEVELS[x.level].label}</span>`);
 // One item as a row linking into the file. Used here and on the worker's Today page.
-export const itemRow = (x) => `<a class="ov-row" href="${x.href}" data-level="${x.level}" data-worker="${esc(x.r.worker)}" data-prop="${esc(x.r.property)}">
-    <span class="pill ${LEVELS[x.level].pill}">${LEVELS[x.level].label}</span>
+export const itemRow = (x) => `<a class="ov-row${isSafeguarding(x) ? " sg" : ""}" href="${x.href}" data-level="${x.level}" data-worker="${esc(x.r.worker)}" data-prop="${esc(x.r.property)}">
+    ${pill(x)}
     <span class="ov-main"><span><b>${esc(x.r.name)}</b> · ${esc(x.kind)}</span><span class="muted">${esc(x.text)}</span></span>
     <span class="ov-who muted">${x.r.worker ? esc(x.r.worker) : "No key worker"}${x.r.workerOffList ? ` <span class="tag" title="This name is not on the Staff page">not on staff list</span>` : ""} · ${esc(x.r.property)}</span><span class="ov-go" aria-hidden="true">Open file →</span></a>`;
+// A list of items, most urgent first, grouped by resident: the first 5 residents, then "Show all".
+export const SHOW_FIRST = 5;
+export function itemList(items, empty = "") {
+  const by = new Map(); // a Map keeps the sorted order whatever the ids look like
+  for (const x of byUrgency(items)) by.set(key(x), [...(by.get(key(x)) ?? []), x]);
+  const groups = [...by.values()];
+  if (!groups.length) return empty;
+  return groups.map((g, i) => `<div class="ov-group" role="group" aria-label="${esc(g[0].r.name)}"${i >= SHOW_FIRST ? " data-more hidden" : ""}>${g.map(itemRow).join("")}</div>`).join("")
+    + (groups.length > SHOW_FIRST ? `<button type="button" class="link-btn ov-all">Show all ${groups.length}</button>` : "");
+}
+if (typeof document !== "undefined") document.addEventListener("click", (e) => {
+  const b = e.target.closest(".ov-all");
+  if (!b) return;
+  const list = b.parentElement;
+  list.classList.add("all");
+  list.querySelectorAll(".ov-group[data-more]").forEach((g) => (g.hidden = !g.querySelector(".ov-row:not([hidden])")));
+  list.querySelector(".ov-group[data-more] a")?.focus();
+  b.remove();
+});
+// The red strip at the top of a manager's Today and Dashboard: every open safeguarding concern, in words, with a shield.
+export function sgStrip(items) {
+  const sg = items.filter(isSafeguarding);
+  if (!sg.length) return "";
+  return `<section class="card sg-strip" role="alert" aria-labelledby="sg-h"><h2 id="sg-h">${SHIELD} Safeguarding: ${sg.length === 1 ? "1 concern" : `${sg.length} concerns`} to act on</h2>
+    ${sg.map((x) => `<a class="sg-line" href="${x.href}"><b>${esc(x.r.name)}</b> · ${esc(x.text)} <span class="ov-go">Open →</span></a>`).join("")}</section>`;
+}
 
 // Overdue actions on staff action plans (GET /api/staffplans lines), one item per worker, opening their worker audit.
 export const planItems = (plans = {}) => Object.entries(plans).filter(([, p]) => p.overdue).map(([w, p]) => ({ level: 1, kind: "Action plan overdue", r: { name: w, worker: w, property: "" },
@@ -69,7 +110,7 @@ export const planItems = (plans = {}) => Object.entries(plans).filter(([, p]) =>
 
 export function oversight(residents, today, role, plans = {}) {
   if (!["manager", "admin", "auditor"].includes(role)) return ""; // the managing agent gets figures, not a to-do list into files they cannot open
-  const items = [...residents.flatMap((r) => itemsFor(r, today)), ...planItems(plans)].sort((a, b) => a.level - b.level || a.r.name.localeCompare(b.r.name));
+  const items = byUrgency([...residents.flatMap((r) => itemsFor(r, today)), ...planItems(plans)]);
   const workers = workerStats(residents, today);
   const props = [...new Set(residents.map((r) => r.property))].sort();
   const opt = (v, label = v) => `<option value="${esc(v)}">${esc(label)}</option>`;
@@ -84,11 +125,11 @@ export function oversight(residents, today, role, plans = {}) {
   const count = (lvl) => items.filter((x) => x.level === lvl).length;
   return `<section class="ov" aria-labelledby="ov-h"><div class="card"><div class="row between"><h2 id="ov-h">Needs your attention <span class="count">${items.length}</span></h2>
       <div class="row"><a href="#/dayaudit">Today's audit</a><a href="#/workers">All workers</a><a href="#/digest">Weekly digest</a>${["manager", "auditor", "admin"].includes(role) ? '<a href="#/ailog">AI activity log</a>' : ""}${["auditor", "admin"].includes(role) ? '<a href="#/accesslog">File access log</a>' : ""}</div></div>
-    <div class="muted">Every open issue across the team, most urgent first. Open one to go straight to that part of the tenant's file.</div>
+    <div class="muted">Every open issue across the team. Safeguarding first, then anything late, then what is due today. Open one to go straight to that part of the tenant's file.</div>
     <div class="ov-filters"><div class="chips" role="group" aria-label="Urgency">${LEVELS.map((l, i) => `<button class="chip" data-lvl="${i}" aria-pressed="true">${l.label} <b>${count(i)}</b></button>`).join("")}</div>
       <label>Worker <select data-f="worker"><option value="">Everyone</option>${workers.map((w) => opt(w.worker)).join("")}</select></label>
       <label>Property <select data-f="prop"><option value="">All</option>${props.map((p) => opt(p)).join("")}</select></label></div>
-    <div class="ov-list">${items.map(itemRow).join("") || `<div class="banner GREEN">Nothing needs your attention right now ✓</div>`}</div>
+    <div class="ov-list">${itemList(items, `<div class="banner GREEN">No one needs attention. Nice work ✓</div>`)}</div>
     <div class="muted ov-none" hidden>Nothing matches these filters.</div></div>
     <h2>Support staff</h2><div class="ov-cards">${workers.map(card).join("")}</div></section>`;
 }
@@ -103,6 +144,9 @@ export function wireOversight(root) {
       const ok = f.lvl.has(+el.dataset.level) && (!f.worker || el.dataset.worker === f.worker) && (!f.prop || el.dataset.prop === f.prop);
       el.hidden = !ok; shown += ok;
     }
+    const list = box.querySelector(".ov-list"), filtered = f.worker || f.prop || f.lvl.size < 3;
+    for (const g of box.querySelectorAll(".ov-group")) g.hidden = (g.hasAttribute("data-more") && !filtered && !list.classList.contains("all")) || !g.querySelector(".ov-row:not([hidden])");
+    const more = box.querySelector(".ov-all"); if (more) more.hidden = !!filtered;
     box.querySelector(".ov-none").hidden = !!shown || !box.querySelector(".ov-row");
   };
   box.querySelectorAll("[data-lvl]").forEach((b) => (b.onclick = () => {

@@ -27,7 +27,7 @@ import { myPlanPage, planTodayCard, staffAuditPage } from "/staffplanview.js";
 import { liveWording, noteFlags, visitFlags, flagRollup, diff } from "/flags.js";
 import { fixList } from "/fixlist.js";
 import { post, quickAsks, wireAsks } from "/aiui.js";
-import { oversight, wireOversight, itemsFor, itemRow } from "/oversight.js";
+import { oversight, wireOversight, itemsFor, itemRow, itemList, sgStrip, byUrgency } from "/oversight.js";
 import { plannerSlots, wirePlanner } from "/plannerview.js";
 import { governancePage, rslRequestsCard } from "/rslview.js";
 import { askResident } from "/search.js";
@@ -39,7 +39,7 @@ import { reviewPage } from "/reviewview.js";
 import { reviewQuarters } from "/review.js";
 import { highlight } from "/aiui.js";
 import { loginPage, passwordPage, firstRun, signOut } from "/login.js";
-import { welcomeSummary } from "/firstrun.js";
+import { welcomeSummary, dayCounts, bannerShows, bannerTitle } from "/firstrun.js";
 import { helpPage } from "/helpview.js";
 import { ask } from "/ask.js";
 import { split } from "/directory.js";
@@ -61,6 +61,7 @@ import { SUPPORT_TYPES, typeInfo, SESSION_MODES, ENTRY_MODES, MISSED_MODES, DURA
 import { chatsPage, startChatFeed, leaveChats, sendToChat } from "/chat.js";
 import { initWalk, nudgesOn, setNudges } from "/walk.js";
 import { STEP_INFO, stepInfo, coachHint } from "/pagectx.js";
+import { explain, say } from "/words.js";
 import { reqMark, reqBanner, requestsCard, requestsTab, wireRequestsTab, raiseDialog, requestsPage } from "/requestsview.js";
 const app = document.getElementById("app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -182,7 +183,7 @@ async function addResident(query = "") {
   const field = (id, label, attrs = "", hint = "") => `<div><label for="${id}">${label}</label>${hint ? `<div class="muted">${hint}</div>` : ""}<input id="${id}" name="${id}" ${attrs}></div>`;
   const area = (id, label, hint = "", rows = 3) => `<div><label for="${id}">${label}</label>${hint ? `<div class="muted">${hint}</div>` : ""}<textarea id="${id}" name="${id}" rows="${rows}"></textarea></div>`;
   app.innerHTML = `<a class="back" href="#/">${icon("back", 20)} Dashboard</a><h1>Add resident</h1>
-  <div class="alert">Fictional residents only. Do not enter real tenant details until the DPIA is signed off.</div><a href="#/add${pre ? `?prop=${encodeURIComponent(pre)}` : ""}">Have the signed forms? Start from them instead</a>
+  <div class="alert">Fictional residents only. Do not enter real tenant details until the data protection check (DPIA) is signed off. ${explain("DPIA")}</div><a href="#/add${pre ? `?prop=${encodeURIComponent(pre)}` : ""}">Have the signed forms? Start from them instead</a>
   <datalist id="workers">${opts(residents.map((r) => r.worker))}</datalist>
   <form id="add" class="stack" novalidate>
     <div class="card"><h2>Details</h2>
@@ -322,7 +323,7 @@ function formsPanel(r) {
     <div class="label">Goals (${esc(codeOr("plan", r))})</div>${p.read.goals.map((g) => `<div>• ${esc(g.text)} <span class="muted">(${esc(g.risk)})</span></div>`).join("") || `<div class="muted">None found.</div>`}
     <div class="actions"><button class="btn" id="use"${p.blocked ? " disabled" : ""}>${p.blocked ? "Wrong person: cannot be used" : "Use these risks and goals"}</button><button class="btn ghost" id="discard">Discard</button></div></div>`;
   return `<div class="card"><h2>Upload signed forms</h2><div class="muted">At move-in and at every quarterly review: the ${esc(READ_TYPES.map((t) => lc(formLabel(t, r.formSet))).join(", "))}. Any provider's forms work: the assistant works out which is which from what each form says. A PDF or a clear photo, up to 10 MB each. You check everything before anything changes.</div>
-    <div class="alert">Fictional residents only until the DPIA is signed off: uploaded forms are sent to the AI provider.</div>
+    <div class="alert">Fictional residents only until the data protection check (DPIA) is signed off: uploaded forms are sent to the AI provider.</div>
     <label for="f-forms">Forms (up to 6)</label><input type="file" id="f-forms" multiple accept="application/pdf,image/png,image/jpeg">
     <button class="btn" id="read">Upload and read</button></div>
   <div class="card"><h2>No forms, or time to review?</h2><div class="muted">Do a guided risk assessment with ${esc(r.name.split(" ")[0])}: set questions, then the assistant drafts the ${esc(READ_TYPES.map((t) => codeOr(t, r)).join(", "))} for you to check and sign. Signed forms start a new plan.</div><div class="actions"><a class="btn ghost" href="#/guided/${esc(r.id)}">Start a guided risk assessment</a></div></div>
@@ -577,7 +578,7 @@ async function evidence(id) {
   <div class="card"><h2>Outcomes achieved (${won.length})</h2>${won.map((s) => `<div>• ${esc(nice(s.date))}: ${esc(s.outcomeText || s.title)} <span class="muted">(${s.proofs.length ? s.proofs.map((p) => esc(p.name)).join(", ") : esc(s.proof || "proof noted")})</span></div>`).join("") || `<div class="muted">None with proof yet.</div>`}</div>
   <div class="card"><h2>All sessions</h2>${list.map((s) => `<div class="ev"><div class="row between"><b>${esc(nice(s.date))} · ${esc(s.title)}</b>${outPill(s.outcome)}</div><div class="muted">${esc(s.type)} · ${esc(s.worker)}${s.risk ? ` · ${esc(s.risk)}` : ""}${s.late ? " · written late" : ""}</div><div>${esc(s.text)}</div>
     ${s.lateEntries.map((l) => `<div class="late"><b>LATE ENTRY ${esc(nice(l.date))}, ${esc(l.author)}:</b> ${esc(l.text)} <span class="muted">(${esc(l.reason)})</span></div>`).join("")}
-    <div class="muted">Proof: ${s.proofs.length ? s.proofs.map((p) => `${esc(p.name)}${p.sha256 ? ` (SHA-256 ${p.sha256.slice(0, 12)}…, ${esc(at(p.uploadedAt))}, ${esc(p.by)})` : ""}`).join("; ") : esc(s.proof || "none")}</div></div>`).join("") || `<div class="muted">No sessions yet.</div>`}</div>`;
+    <div class="muted">Proof: ${s.proofs.length ? s.proofs.map((p) => `${esc(p.name)}${p.sha256 ? ` (SHA-256 ${p.sha256.slice(0, 12)}…, ${esc(at(p.uploadedAt))}, ${esc(p.by)})` : ""}`).join("; ") : esc(s.proof || "none")}</div></div>`).join("") || `<div class="muted">No sessions yet. They show here once signed.</div>`}</div>`;
   app.querySelector("#pdf").onclick = () => downloadPdf(`${r.name} - Evidence pack - ${today}`, htmlToBlocks(app), "Prototype: fictional data");
   app.querySelector("#csv").onclick = () => downloadCsv(`${r.name} - Evidence pack - ${today}`, htmlToBlocks(app));
 }
@@ -599,7 +600,7 @@ const PANELS = {
   requests: (r) => requestsTab(r, user()),
   notes: (r) => (r.notes.length ? [...r.notes].reverse().map((n) => `<div class="card"><div class="row between"><div><b>${esc(nice(n.date))}</b> · ${esc(n.worker)}</div>
     <div class="row">${n.aiAssisted ? `<span class="pill soft">AI-assisted, signed</span>` : ""}${n.recordedOffline ? `<span class="pill soft">Recorded offline</span>` : ""}${n.created && writtenDay(n) !== n.date ? `<span class="pill AMBER">Written ${esc(nice(writtenDay(n)))}</span>` : ""}${rag(n.rag, n.score != null ? ` ${n.score}/20` : "")}</div></div>
-    <div>${esc(n.text)}</div>${(n.lateEntries ?? []).map((l) => `<div class="late"><b>LATE ENTRY ${esc(nice(l.date))}, ${esc(l.author)}:</b> ${esc(l.text)} <span class="muted">(${esc(l.reason)})</span></div>`).join("")}</div>`).join("") : empty("No notes yet.")),
+    <div>${esc(n.text)}</div>${(n.lateEntries ?? []).map((l) => `<div class="late"><b>LATE ENTRY ${esc(nice(l.date))}, ${esc(l.author)}:</b> ${esc(l.text)} <span class="muted">(${esc(l.reason)})</span></div>`).join("")}</div>`).join("") : empty("No notes yet. Notes show here once a session is signed.")),
   wording: (r) => (r.agentView ? empty("Note wording is checked by staff who can read the notes.") : wordingCard(residentWording(r, everyone()), { title: `Note wording: ${first(r)}`, rid: r.id })),
   files: (r) => `<div id="fb"></div><details class="fold"${r.pendingForms ? " open" : ""}><summary>Signed forms (${esc(READ_TYPES.map((t) => codeOr(t, r)).join(", "))}): upload and history</summary>${formsPanel(r)}</details>`,
   audit: (r) => (r.audit ? `<div class="card banner ${r.audit.rag}"><div class="row between"><div class="label">Last audit · ${esc(nice(r.audit.today))}</div>${ring(r.audit.total, 20, r.audit.rag)}</div>
@@ -615,9 +616,9 @@ function renderPanel(r) {
   const panel = document.getElementById("panel");
   panel.innerHTML = `<div class="row between"><h2>Profile details</h2><button class="icon-btn" id="panel-close" aria-label="Close profile panel" data-tip="Close">${icon("close", 20)}</button></div>
     <div id="pp-slot">${avatar(r, "xxl")}</div>
-    <dl class="dl"><dt>Age</dt><dd>${r.age}</dd><dt>Room</dt><dd>${esc(r.room)}</dd><dt>Moved in</dt><dd>${esc(nice(r.moveIn))}${r.archived ? "" : ` (week ${r.weeksIn})`}</dd><dt>Key worker</dt><dd>${esc(workerLabel(r))}</dd>
+    <dl class="dl"><dt>Age</dt><dd>${r.age}</dd><dt>Room</dt><dd>${esc(r.room)}</dd><dt>Moved in</dt><dd>${esc(nice(r.moveIn))}${r.archived ? "" : ` (week ${r.weeksIn})`}</dd><dt>Key worker ${explain("key worker")}</dt><dd>${esc(workerLabel(r))}</dd>
       <dt>Referral</dt><dd>${esc(r.tenancy?.referral ?? "Not on file")}</dd><dt>Licence</dt><dd>${r.tenancy?.licenceSigned ? esc(nice(r.tenancy.licenceSigned)) : "<b>Not on file</b>"}</dd>
-      <dt>HB claim</dt><dd>${r.hbClaim ? `${esc(r.hbClaim.name)}, from ${esc(nice(r.hbClaim.from))}` : "<b>Not on file</b>"}</dd><dt>Prefers</dt><dd>${esc(r.preferences)}</dd></dl>
+      <dt>Housing Benefit claim (HB) ${explain("HB")}</dt><dd>${r.hbClaim ? `${esc(r.hbClaim.name)}, from ${esc(nice(r.hbClaim.from))}` : "<b>Not on file</b>"}</dd><dt>Prefers</dt><dd>${esc(r.preferences)}</dd></dl>
     <div class="label">Background</div><div class="muted">${esc(r.summary)}</div>
     <a href="#/journey/${r.id}">${esc(first(r))}'s view: My journey</a>`;
   panel.hidden = false;
@@ -644,11 +645,11 @@ function overviewPanel(r) {
   return `${reqBanner(r)}${r.archived ? "" : draftCard(r)}
   <div class="card rpo-next"><h2>What to do next</h2>${line ? `<p class="rpo-line">${esc(line)}</p>` : ""}
     <div class="label">Next steps agreed</div>${steps.length ? `<ul class="rpo-list">${steps.slice(0, 3).map((x) => `<li>${esc(x.text)}${x.due ? ` <span class="${x.due < isoToday() ? "warn-text" : "muted"}">(${esc(nice(x.due))})</span>` : ""}</li>`).join("")}</ul>${steps.length > 3 ? `<a href="#/residents/${id}/actions">See all ${steps.length} in To do</a>` : ""}` : `<div>${esc(lastStep || "None agreed yet.")}</div>`}</div>
-  ${flagList.length ? `<div class="card warn rpo-flags"><h2>Needs attention <span class="count">${flagList.length}</span></h2><ul class="rpo-list">${flagList.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
+  ${flagList.length ? `<div class="card warn rpo-flags"><h2>Things to look at <span class="count">${flagList.length}</span></h2><ul class="rpo-list">${flagList.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
   <div class="rpo-grid">
-    <div class="card"><div class="row between"><h2>Top risks</h2><a href="#/residents/${id}/plan">All ${r.risks.length} risks</a></div><div class="muted">From the ${esc(codeOr("risk", r))}, highest first.</div>${riskRows(top.slice(0, 3), r) || `<div class="muted">No risks on file yet.</div>`}</div>
+    <div class="card"><div class="row between"><h2>Top risks</h2><a href="#/residents/${id}/plan">All ${r.risks.length} risks</a></div><div class="muted">From the ${esc(codeOr("risk", r))}, highest first.</div>${riskRows(top.slice(0, 3), r) || `<div class="muted">No risks on file yet. Add the signed risk assessment in Files.</div>`}</div>
     <div class="card"><h2>Key dates</h2><dl class="dl">${next ? `<dt>Next session</dt><dd>${esc(dayWords(next))}</dd>` : ""}
-      ${r.archived ? `<dt>Moved out</dt><dd>${esc(nice(r.archived.date))}</dd>` : `<dt>Next review</dt><dd>${review ? esc(nice(review)) : "–"}</dd>`}<dt>BCC deadline</dt><dd>${r.deadline ? esc(nice(r.deadline)) : "Not set"}</dd>
+      ${r.archived ? `<dt>Moved out</dt><dd>${esc(nice(r.archived.date))}</dd>` : `<dt>Next review</dt><dd>${review ? esc(nice(review)) : "–"}</dd>`}<dt>Council deadline (BCC) ${explain("BCC deadline")}</dt><dd>${r.deadline ? esc(nice(r.deadline)) : "Not set"}</dd>
       <dt>Moved in</dt><dd>${esc(nice(r.moveIn))}${r.archived ? "" : ` (week ${r.weeksIn})`}</dd></dl></div>
   </div>
   ${r.roadmap ? `<a class="rp-strip" href="#/residents/${id}/plan">${icon("map", 20)}<span>${esc(planLine(r))}</span><span class="rp-strip-act">Show map ${icon("chevron", 18)}</span></a>` : ""}
@@ -658,7 +659,7 @@ function overviewPanel(r) {
 function planPanel(r) {
   const id = r.id, gone = !!r.archived, live = !gone && canAdd();
   return `${gone ? "" : staleCard(r)}${reviewsCard(r)}
-  <div class="card"><div class="row between wrap"><h2>Risks (${esc(codeOr("risk", r))})</h2>${r.risks.length ? `<div class="row"><button type="button" class="btn ghost sm" data-risk-exp="pdf">${icon("download", 18)} PDF</button><button type="button" class="btn ghost sm" data-risk-exp="sheet">Spreadsheet</button></div>` : ""}</div><div class="muted">Each risk scored 1 to 10. A risk of 5 or more needs its own plan.</div>${riskRows([...r.risks].sort((a, b) => b.score - a.score), r) || `<div class="muted">No risks on file yet.</div>`}</div>
+  <div class="card"><div class="row between wrap"><h2>Risks (${esc(codeOr("risk", r))})</h2>${r.risks.length ? `<div class="row"><button type="button" class="btn ghost sm" data-risk-exp="pdf">${icon("download", 18)} PDF</button><button type="button" class="btn ghost sm" data-risk-exp="sheet">Spreadsheet</button></div>` : ""}</div><div class="muted">Each risk scored 1 to 10. A risk of 5 or more needs its own plan.</div>${riskRows([...r.risks].sort((a, b) => b.score - a.score), r) || `<div class="muted">No risks on file yet. Add the signed risk assessment in Files.</div>`}</div>
   ${r.roadmap ? mapHtml(r, `<details class="card progress-more" open><summary>Plan and progress details</summary>${planGaps(r)}${journeyScale(r)}${progress(r)}
       ${live ? `<div class="row between"><div class="muted">At a review, or when this plan no longer fits, start the next one. This plan is kept as a completed chapter.</div>${btn(`#/roadmap/${id}?new=1`, "Start a new plan", true)}</div>` : ""}</details>`)
     : `<section class="map-top" aria-label="Journey map">${gone ? empty(`No weekly plan was running when ${first(r)} moved out.`) : empty(`${plans(r).length ? `Plan ${plans(r).length} is complete. ` : ""}No weekly plan yet.${live ? " Build one to see the journey map." : ""}`, live ? btn(`#/roadmap/${id}`, plans(r).length ? `Build plan ${plans(r).length + 1}` : "Build weekly plan") : "")}</section>`}`;
@@ -803,7 +804,7 @@ async function swapPage(id, n) {
     <div class="card"><label for="sw-why" class="label">Why? (one line)</label>
       <div class="chips tap" role="group" aria-label="Quick reasons">${SWAP_REASONS.map((x) => `<button type="button" class="btn ghost sm" data-why="${esc(x)}">${esc(x)}</button>`).join("")}</div>
       <input id="sw-why" maxlength="200" placeholder="Or write your own reason"></div>
-    <fieldset class="card"><legend class="label">Quick check-ins this week (up to ${MAX_CHECK_INS}, one question each)</legend>
+    <fieldset class="card"><legend class="label">Quick check-ins this week (up to ${MAX_CHECK_INS}, one question each) ${explain("check-ins")}</legend>
       ${[{ v: week.risk || week.title, l: week.title }, ...r.risks.filter((k) => k.score >= HIGH && word(k.name) !== mine).map((k) => ({ v: k.name, l: `${k.name} (risk ${k.score})` }))].map((c) => `<label class="check"><input type="checkbox" name="sw-ci" value="${esc(c.v)}"><span>${esc(c.l)}</span></label>`).join("")}</fieldset>
     <div id="sw-warn" role="status" aria-live="polite"></div>
     <div class="row"><button class="btn">Save change</button><a class="btn ghost" href="#/residents/${id}/plan">Cancel</a></div>
@@ -902,7 +903,7 @@ function handoverCard(r, p) {
   return `<div class="card handover"><div class="row between"><h2>Handover</h2><span class="muted">Key worker ${esc(workerLabel(r))}</span></div>
     <div class="label">Where things are</div><div>Week ${Math.floor(daysBetween(r.moveIn, today) / 7) + 1} since moving in${stop ? ` · plan: ${esc(stop.title)}` : ""}</div>
     <div class="chips">${top.map((k) => `<span class="pill soft">${esc(k.name)} ${k.score}/10</span>`).join("")}</div>
-    <div class="label">Last session</div>${last ? `<div>${esc(nice(last.date))}, ${esc(last.worker)}: ${esc(last.title)}${src(last.id)}</div>${last.words.length ? `<blockquote>${esc(last.words[0])}</blockquote>` : ""}${a ? `<div class="muted">AI analysis (check this): ${esc(a.nextFocus)}</div>` : ""}` : `<div class="muted">No sessions yet.</div>`}
+    <div class="label">Last session</div>${last ? `<div>${esc(nice(last.date))}, ${esc(last.worker)}: ${esc(last.title)}${src(last.id)}</div>${last.words.length ? `<blockquote>${esc(last.words[0])}</blockquote>` : ""}${a ? `<div class="muted">AI analysis (check this): ${esc(a.nextFocus)}</div>` : ""}` : `<div class="muted">No sessions yet. They show here once signed.</div>`}
     <div class="label">Open actions <span class="count">${open.length}</span></div>${open.map((x) => `<div>• ${esc(x.text)} <span class="muted">· ${esc(x.who || "who?")}, ${x.due ? `${x.due < today ? `<b class="warn-text">overdue ${esc(nice(x.due))}</b>` : `due ${esc(nice(x.due))}`}` : "no date"}</span>${src(x.noteId)}</div>`).join("") || `<div class="muted">None open.</div>`}
     ${watch.length || r.preferences ? `<div class="label">Watch</div>${watch.map((w) => `<div class="warn-text">• ${esc(w.text)}${src(w.noteId)}</div>`).join("")}${r.preferences ? `<div>• Preferences: ${esc(r.preferences)}</div>` : ""}` : ""}
     <div class="label">Today</div><div><b>${esc(p.mainFocus)}</b>: ${esc(p.plannedOutcome)}</div></div>`;
@@ -1305,23 +1306,8 @@ const ADVICE = `<details class="card advice"><summary>Advice: what a good note l
   <li><b>What came out of it:</b> Registered for the course on Tue 24 Nov (confirmation email screenshot saved to Proofs).</li><li><b>What changed:</b> Resident A said: "I want more certificates for my CV."</li>
   <li><b>Next step:</b> Attend the course Mon 30 Nov; worker to drop off and collect. Next session: talk about how it went and add the certificate to the CV.</li></ul>
   <div class="muted">Short lines, not a story. Their words in quotes. Proof. A next step with a date and who does it. Turn "could improve his prospects" into something you can check: "Registered by Fri; certificate on file by the end of the month".</div></details>`;
-// Tap a term to see what it means: for new starters and cover workers.
-const TERMS = {
-  risk: "The risk assessment. Each risk is scored 1 to 10 (scores on other scales are converted, and the form's own score is kept); a risk scored 5 or more needs its own plan.",
-  plan: "The support plan: the resident's goals, in their words.",
-  "Talk only": "A session with no proof on file (no letter, screenshot or form). It still counts, but it is weaker evidence.",
-  RMS: "Your organisation's records system. The app writes a version of the note for you to copy into it.",
-  RAG: "The note's score out of 20: GREEN 15-20 is good, AMBER 10-14 could be stronger, RED 0-9 must be fixed before signing.",
-  Safeguarding: "Any risk of harm, abuse or neglect to the resident or someone else. Follow your safeguarding procedure and tell your manager or on-call.",
-};
-const term = (key, label = key) => `<button type="button" class="term" aria-expanded="false" data-term="${esc(key)}">${esc(label)}<span aria-hidden="true">i</span></button><span class="term-tip" role="note" hidden>${esc(TERMS[key])}</span>`;
-document.addEventListener("click", (e) => {
-  const b = e.target.closest("[data-term]");
-  if (!b) return;
-  const tip = b.nextElementSibling;
-  tip.hidden = !tip.hidden;
-  b.setAttribute("aria-expanded", String(!tip.hidden));
-});
+// Tap a term to see what it means: for new starters and cover workers. The words and the click handler are in words.js.
+const term = explain;
 // Tap to add common words; the worker finishes the sentence with the details (names, dates, reference numbers).
 const DID_CHIPS = ["Read a letter together", "Made a phone call together", "Filled in a form together", "Went through the budget", "Checked in on how they are", "Looked at the support plan goals"];
 const RDID_CHIPS = ["Made the call", "Filled in the form", "Brought the letter", "Checked their bank app", "Came to the office", "Listened, nothing more this time"];
@@ -1827,16 +1813,17 @@ async function dashboard() {
       const list = residents.filter((r) => r.property === p.name), n = (f) => list.filter(f).length, show = (x) => (x ? `<b class="bad">${x}</b>` : "0");
       return `<tr><td><a href="#/property/${esc(p.id)}">${esc(p.name)}</a></td><td>${occ(p)}</td><td class="text">${p.free.length ? esc(p.free.join(", ")) : "Full"}</td><td>${show(n((r) => notSeenForAWeek(r, today)))}</td><td>${show(n((r) => !r.roadmap))}</td><td>${show(n((r) => r.audit?.rag === "RED"))}</td></tr>`;
     }).join("")}</table></div></div>
-  <div class="card"><h2>Note quality</h2><div class="muted">Notes written in the app are scored when they are signed. ${scored} of ${d.notes} notes are scored.</div>
+  <div class="card"><h2>Note quality ${explain("RAG")}</h2><div class="muted">Notes written in the app are scored when they are signed. ${scored} of ${d.notes} notes are scored.</div>
     <div class="chips">${rag("GREEN", ` ${d.rag.GREEN}`)}${rag("AMBER", ` ${d.rag.AMBER}`)}${rag("RED", ` ${d.rag.RED}`)}</div>
     <div class="ragbar"><div style="width:${w(d.rag.GREEN)};background:var(--green)"></div><div style="width:${w(d.rag.AMBER)};background:var(--amber)"></div><div style="width:${w(d.rag.RED)};background:var(--red)"></div></div></div>
-  <div class="card"><h2>Recent notes</h2>${d.recent.length ? d.recent.map((n) => `<a class="line"${canOpenPage(user().role, "residents", n.id) ? ` href="#/residents/${n.id}/sessions"` : ""}><div class="row between"><div><b>${esc(n.resident)}</b> · ${esc(nice(n.date))} · ${esc(n.worker)}</div>${rag(n.rag, n.score != null ? ` ${n.score}/20` : "")}</div><div class="muted clamp">${esc(n.text)}</div></a>`).join("") : `<div class="muted">No notes yet.</div>`}</div>`;
+  <div class="card"><h2>Recent notes</h2>${d.recent.length ? d.recent.map((n) => `<a class="line"${canOpenPage(user().role, "residents", n.id) ? ` href="#/residents/${n.id}/sessions"` : ""}><div class="row between"><div><b>${esc(n.resident)}</b> · ${esc(nice(n.date))} · ${esc(n.worker)}</div>${rag(n.rag, n.score != null ? ` ${n.score}/20` : "")}</div><div class="muted clamp">${esc(n.text)}</div></a>`).join("") : `<div class="muted">No notes yet. Signed notes show here.</div>`}</div>`;
   const role = user().role, over = oversight(residents, today, role, ["manager", "auditor", "admin"].includes(role) ? await api("/api/staffplans").catch(() => ({})) : {});
   app.querySelector(".stats").insertAdjacentHTML("afterend", (role === "agent" ? "" : requestsCard(residents)) + (over || flagRollup(residents))); // the RSL keeps counts only
   app.querySelector(".stats").insertAdjacentHTML("afterend", await daySummary(api));
   if (new Date().getDay() === 1) app.querySelector(".stats").insertAdjacentHTML("beforebegin", `<a class="card line" href="#/weekly"><b>Last week's report is ready</b> <span class="muted">Sessions, notes, risks and what needs doing this week. Open the weekly report.</span></a>`);
   app.querySelector("h1").parentElement.insertAdjacentHTML("afterend", `${canAssist() ? `<div id="asst"></div>` : ""}${plannerSlots("tools")}<div class="pl-grid">${plannerSlots("todo")}${plannerSlots("cal")}</div>`);
   if (canAssist()) assistantChat(app.querySelector("#asst"), { prompts: DASH_PROMPTS(role === "worker" ? "" : [...new Set(residents.map((r) => r.worker).filter(Boolean))].sort()[0]) });
+  if (isManager()) app.querySelector("h1").parentElement.insertAdjacentHTML("afterend", sgStrip(residents.flatMap((r) => itemsFor(r, today)))); // safeguarding above everything else
   await wirePlanner(app, { api, residents, user, today, toast, fail });
   wireOversight(app);
   if (role === "agent") await rslRequestsCard({ app, api, user, toast }, [...new Set(properties.map((p) => p.managingAgent).filter(Boolean))], dashboard); // shortcut: the agent's organisation is whoever runs the properties they see, until sign-in says who they are
@@ -1846,10 +1833,9 @@ async function dashboard() {
 // ---------- Today: who to see, one big card each ----------
 async function todayPage() {
   const today = isoToday(), u = user();
-  const mine = u.role === "worker" ? residents.filter((r) => r.worker === u.name) : residents;
+  const day = dayCounts(residents, today, u.role, u.name), mine = day.mine; // the same counts as the welcome card
   // Cover: tenants whose session you picked up (their file is open to you), then teammates' tenants you could pick up (names only).
   const team = [...residents.filter((r) => !mine.includes(r)), ...(u.role === "worker" ? await api("/api/pickup").catch(noSignal([])) : [])];
-  const list = (g) => mine.filter((r) => groupFor(r, today) === g);
   const card = (r) => {
     const d = sinceContact(r, today), last = sessions(r).filter((s) => s.kind === "support").at(-1);
     const focus = r.prep?.mainFocus ?? openItems(r)[0]?.text ?? [...r.risks].sort((a, b) => b.score - a.score)[0]?.name ?? "First visit";
@@ -1858,17 +1844,18 @@ async function todayPage() {
       ${last && last.worker !== r.worker ? `<div><a class="pill soft" href="#/visit/${r.id}/${last.id}">Session by ${esc(last.worker)} on ${esc(nice(last.date))}</a></div>` : ""}
       <div class="cta-inline">${btn(`#/record/${r.id}`, "Record contact", true)}${r.roadmap ? btn(`#/prep/${r.id}`, "Get ready") : btn(`#/roadmap/${r.id}`, "Build plan")}</div></div>`;
   };
-  const due = list("today"), late = list("attention");
-  const open = residents.filter((r) => r.session && (u.role !== "worker" || (r.session.worker || r.worker) === u.name)); // unfinished sessions: their draft is waiting
+  const due = day.due, late = day.late;
+  const open = day.notes; // unfinished sessions: their draft is waiting
   const byOthers = mine.flatMap((r) => sessions(r).filter((s) => s.worker && s.worker !== r.worker && s.worker !== u.name && daysBetween(s.date, today) <= 7).map((s) => ({ r, s })));
   // Urgent items on the worker's own residents (the same list their manager sees on the dashboard).
-  const urgent = mine.flatMap((r) => itemsFor(r, today)).filter((x) => x.level === 0);
+  const all = mine.flatMap((r) => itemsFor(r, today)), urgent = all.filter((x) => x.level === 0);
   app.innerHTML = `<div class="row between wrap"><div><h1>Today</h1><div class="muted">${esc(nice(today))}${u.role === "worker" ? ` · ${esc(u.name)}'s residents` : ""}</div></div><a class="btn ghost sm" href="#/weekly">Weekly report</a></div>
-  ${urgent.length ? `<section class="card ov today-urgent"><h2>Needs your attention <span class="count">${urgent.length}</span></h2><div class="muted">Urgent for your residents. Open one to go straight to that part of the file.</div><div class="ov-list">${urgent.map(itemRow).join("")}</div></section>` : ""}
+  ${isManager() ? sgStrip(all) : ""}
+  ${urgent.length ? `<section class="card ov today-urgent"><h2>Needs your attention <span class="count">${urgent.length}</span></h2><div class="muted">Urgent for your residents, safeguarding first. Open one to go straight to that part of the file.</div><div class="ov-list">${itemList(urgent)}</div></section>` : ""}
   ${plannerSlots("tools")}${plannerSlots("todo")}
-  ${open.length ? `<h2>Drafts in progress <span class="count">${open.length}</span></h2>${open.map((r) => draftCard(r).replace("<b>", `<b>${esc(r.name)}: `)).join("")}` : ""}
-  <h2>Due today <span class="count">${due.length}</span></h2>${due.map(card).join("") || `<div class="card empty"><div class="muted">Nobody's weekly visit falls due today.</div></div>`}
-  <h2>Needs attention <span class="count">${late.length}</span></h2>${late.map(card).join("") || `<div class="card empty"><div class="muted">Nobody needs attention.</div></div>`}
+  ${open.length ? `<h2>Notes to write or sign <span class="count">${open.length}</span></h2>${open.map((r) => draftCard(r).replace("<b>", `<b>${esc(r.name)}: `)).join("")}` : ""}
+  <h2>Visits due today <span class="count">${due.length}</span></h2>${due.map(card).join("") || `<div class="card empty"><div class="muted">No visits fall due today. Check Overdue below, or plan ahead in the calendar.</div></div>`}
+  <h2>Overdue <span class="count">${late.length}</span></h2><div class="muted">A visit or action is late, or the file was audited RED.</div>${late.map(card).join("") || `<div class="card empty"><div class="muted">No one is overdue. Nice work.</div></div>`}
   ${byOthers.length ? `<h2>Seen by someone else <span class="count">${byOthers.length}</span></h2>${byOthers.map(({ r, s }) => `<div class="card"><div><a href="#/visit/${r.id}/${s.id}"><b>Session by ${esc(s.worker)} on ${esc(nice(s.date))}</b></a> with ${esc(r.name)}</div><div class="muted">${esc(s.title)}</div>
     <div class="cta-inline">${btn(`#/residents/${r.id}/sessions`, "Timeline", true)}${btn(r.prep ? `#/session/${r.id}` : `#/prep/${r.id}`, "Carry on")}</div></div>`).join("")}` : ""}
   <div class="muted">No appointment times yet: the list is worked out from each resident's last contact and agreed next steps.</div>
@@ -2143,17 +2130,19 @@ async function welfare(id) {
 }
 
 // End-of-day reminder: sessions started without a signed note. After 48 hours only a late entry is possible.
-function reminders() {
-  if (!canAdd()) return; // agents and the RSL cannot sign notes
+function reminders(page) {
+  if (!canAdd() || !bannerShows(page, user().role)) return; // agents and the RSL cannot sign notes; other pages stay clear
   const today = isoToday(), u = user();
   // Today's unsigned sessions wait until the end of the working day (TIMING.reminderAt); older ones always show.
   const list = residents.filter((r) => r.session && (u.role !== "worker" || !r.session.worker || r.session.worker === u.name) && (r.session.date !== today || pastReminder()));
   if (!list.length) return;
+  const late = list.filter((r) => !canWriteNote(r.session.startedAt));
   const line = (r) => {
     const s = r.session;
-    return `<div>• <a href="#/session/${r.id}/did">${esc(r.name)}</a>${!canWriteNote(s.startedAt) ? `: over ${TIMING.lateEntryHours} hours, so it needs a late entry with the reason` : s.date === today ? "" : `: from ${esc(nice(s.date))}, still fine until ${esc(at(deadline(s)))} (it will show as written a day after)`}</div>`;
+    return `<div class="row between wrap">${!canWriteNote(s.startedAt) ? `<span><b>${esc(r.name)}</b>: over ${TIMING.lateEntryHours} hours, so it needs a late entry with the reason</span>${btn(`#/session/${r.id}`, "Write late entry")}`
+      : `<span><a href="#/session/${r.id}/did">${esc(r.name)}</a>${s.date === today ? "" : `: from ${esc(nice(s.date))}, still fine until ${esc(at(deadline(s)))} (it will show as written a day after)`}</span>`}</div>`;
   };
-  app.insertAdjacentHTML("afterbegin", `<details class="card reminder"><summary><b>Before you finish:</b> ${list.length === 1 ? "1 note waiting to be signed" : `${list.length} notes waiting to be signed`}</summary><div class="muted">A couple of minutes each:</div>${list.map(line).join("")}</details>`);
+  app.insertAdjacentHTML("afterbegin", `<details class="card reminder"${late.length === list.length ? " open" : ""}><summary><b>Before you finish:</b> ${bannerTitle(list.length, late.length)}</summary><div class="muted">A couple of minutes each:</div>${list.map(line).join("")}</details>`);
 }
 
 // ---------- Router: the URL always matches the screen ----------
@@ -2245,7 +2234,7 @@ async function route() {
     else if (page === "chats") await chatsPage({ app, residents, toast }, id);
     else if (page === "governance") await governancePage({ app, api, user, toast }, id, tab);
     else await dashboard();
-    if (AREA[page] !== "flow" && !["welfare", "record", "log", "chats", "today"].includes(page)) reminders(); // Today's own "Still to do today" card already lists them
+    if (AREA[page] !== "flow") reminders(page); // only Today, and the Dashboard for managers
   } catch (e) { if (e.status === 403) noAccess(e.message); else if (e.offline) noSignalPage(); else fail(e); }
   markAi();
   if (sameFile) window.scrollTo(0, keepY);

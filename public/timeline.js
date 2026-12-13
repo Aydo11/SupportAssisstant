@@ -209,7 +209,7 @@ export function alerts(r, today) {
   for (const g of recycledOutcomes(r.notes ?? [])) out.push({ kind: "Likely copied or recycled outcome", text: `"${g.text}" marked achieved ${g.dates.length} times: ${g.dates.map(withYear).join(", ")}`, noteId: g.noteId });
   // Wellbeing (welfare) checks: about 3 a week once someone has been in for a week.
   const wb = (r.notes ?? []).filter((n) => n.supportType === "Welfare Check" && days(n.date, today) < 7).length;
-  if (!r.archived && days(r.moveIn, today) >= 7 && wb < WELLBEING_PER_WEEK) out.push({ kind: "Wellbeing checks due", text: `${wb} of ${WELLBEING_PER_WEEK} wellbeing checks in the last 7 days` });
+  if (!r.archived && days(r.moveIn, today) >= 7 && wb < WELLBEING_PER_WEEK) out.push({ kind: "Welfare checks due", text: `${wb} of ${WELLBEING_PER_WEEK} welfare checks in the last 7 days` });
   // A risk scored 5+ needs a session on it at least every 2 weeks.
   const recent = list.filter((s) => s.kind === "support" && days(s.date, today) < 14);
   if (days(r.moveIn, today) >= 14) for (const k of r.risks.filter((k) => k.score >= 5 && !recent.some((s) => s.risks.includes(k.name))))
@@ -364,11 +364,11 @@ export function sessionDateProblem(iso, time, now = new Date()) {
 // Quick start times from the resident's preferences ("Mornings work best" → Morning 10:00).
 export const prefTimes = (pref = "") => [["morning", "Morning", "10:00"], ["lunch", "Lunchtime", "12:00"], ["afternoon", "Afternoon", "14:00"], ["evening", "Evening", "18:00"]]
   .filter(([k]) => pref.toLowerCase().includes(k)).map(([, label, time]) => ({ label: `${label} ${time}`, time }));
-// Review (every 3 months from move-in) and BCC deadline flags for the calendar.
+// Review (every 3 months from move-in) and Council deadline (BCC) flags for the calendar.
 export function calendarFlags(r) {
   const out = new Map();
   for (let m = 3; m <= 120; m += 3) out.set(plusMonths(r.moveIn, m), `${m}-month review`); // same dates as the quarterly reviews (review.js)
-  if (r.deadline) out.set(r.deadline, "BCC deadline");
+  if (r.deadline) out.set(r.deadline, "Council deadline (BCC)");
   return out;
 }
 export const whenWords = (date, start, mins) => `${dayWords(date)}${start ? `, ${start}${mins ? `–${endTime(start, mins)} (${mins} min)` : ""}` : ""}`;

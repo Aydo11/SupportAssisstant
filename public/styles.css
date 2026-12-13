@@ -655,6 +655,7 @@ img.avatar{object-fit:cover;padding:0;border:1px solid var(--line)}
 
 /* Tap-to-explain terms, and the cancel-session box */
 .term{display:inline-flex;align-items:center;gap:4px;background:none;border:0;padding:2px 4px;margin-left:4px;color:var(--brand-text);font:600 12.5px var(--font,Inter),system-ui,sans-serif;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
+.term.q{margin-left:2px;padding:0;min-width:24px;min-height:24px;justify-content:center}
 .term span{display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;border:1px solid currentColor;font-size:11px;text-decoration:none}
 .term-tip{display:block;margin:6px 0;padding:8px 10px;border-radius:8px;background:var(--soft);color:var(--ink);font-size:13.5px;font-weight:400}
 .term-tip[hidden]{display:none}
@@ -1756,3 +1757,13 @@ input[type=file]:not(.drop input)::file-selector-button:hover{filter:brightness(
 body:has(.live) .asst-fab{width:44px;height:44px;bottom:calc(150px + env(safe-area-inset-bottom));right:10px;opacity:.85}
 @media (min-width:900px){.lv-step h1,.lv-sum h1{font-size:34px}.lv-top,.lv-caps,.lv-tl{padding-inline:max(12px,calc(50% - 360px))}}
 body:has(.live) .toasts{bottom:calc(150px + env(safe-area-inset-bottom))}
+/* Safeguarding: always red, always in words, with a shield. */
+.sg-pill{display:inline-flex;align-items:center;gap:4px}
+.ov-row.sg{border-left:4px solid var(--red);background:color-mix(in srgb,var(--red) 8%,transparent)}
+.sg-strip{border:2px solid var(--red);background:color-mix(in srgb,var(--red) 8%,var(--card,transparent))}
+.sg-strip h2{display:flex;align-items:center;gap:6px;color:var(--bad)}
+.sg-strip h2 svg{width:20px;height:20px}
+.sg-line{display:block;padding:8px 0;border-top:1px solid var(--line);color:inherit;text-decoration:none}
+.sg-line .ov-go{float:right;color:var(--brand-text)}
+.ov-all{margin-top:8px;min-height:44px}
+.side-g.sg .side-gl{display:inline-flex;align-items:center;gap:4px;color:var(--bad);font-weight:700}

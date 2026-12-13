@@ -23,7 +23,7 @@ export async function importPage({ app, api, icon, user }, kind) {
   const head = `<a class="back" href="${k.back[0]}">${icon("back", 20)} ${k.back[1]}</a><h1>Import ${k.what} from a spreadsheet</h1>`;
   if (!canImport(user().role, kind)) return (app.innerHTML = `${head}<div class="card empty"><div class="muted">Only an admin can import ${k.what}.</div></div>`);
   app.innerHTML = `${head}
-    ${kind === "residents" ? `<div class="alert">Fictional residents only. Do not import real tenant details until the DPIA is signed off.</div>` : ""}
+    ${kind === "residents" ? `<div class="alert">Fictional residents only. Do not import real tenant details until the data protection check (DPIA) is signed off.</div>` : ""}
     ${kind === "residents" ? `<div class="card"><b>Moving from RoomMatch?</b> <a href="#/import/roommatch">Import from RoomMatch</a> brings in residents, their past support notes and their documents together.</div>` : ""}
     <div class="card"><h2>1. Pick the file</h2>
       <p class="muted">An Excel workbook (.xlsx) or a .csv file, up to 5 MB and 2,000 rows, with headings in the first row. Pathway looks for: ${k.cols}.

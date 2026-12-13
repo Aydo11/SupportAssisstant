@@ -12,7 +12,7 @@ export const addDays = (d, k) => new Date(Date.parse(`${d}T00:00:00Z`) + k * 864
 const gap = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
 // Older notes only have a written date, no time.
 const signedDay = (n) => n.recordedOn ?? (n.createdAt ? ukDay(n.createdAt) : n.created ?? n.date);
-export const kindOf = (n) => (/miss/i.test(n.contact ?? "") ? "Missed visit" : n.welfare || /welfare/i.test(n.title ?? "") ? "Welfare call" : "Session");
+export const kindOf = (n) => (/miss/i.test(n.contact ?? "") ? "Missed visit" : n.welfare || /welfare/i.test(n.title ?? "") ? "Welfare check" : "Session");
 export const STATUS = { audited: "Audited ✓", waiting: "Waiting to sign", red: "RED to fix", late: "Written late", missing: "Missing" };
 
 // Is the day over? True once the close time has passed on that day, or on any later day.

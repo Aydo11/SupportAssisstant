@@ -27,7 +27,7 @@ function trendCard(trend, who) {
   };
   const workers = [...new Set(trend.flatMap((w) => Object.keys(w.workers)))].filter((w) => !who || w === who).sort();
   const wk = (w) => new Date(`${w.from}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
-  return `<div class="card"><h2>Audited on the day: last 4 weeks</h2><div class="muted">Sessions and welfare calls signed (and so audited) on the day they happened. Missed visits are not counted.</div>
+  return `<div class="card"><h2>Audited on the day: last 4 weeks</h2><div class="muted">Sessions and welfare checks signed (and so audited) on the day they happened. Missed visits are not counted.</div>
     <div class="scroll"><table class="tbl trend"><tr><th></th>${trend.map((w) => `<th>Week of ${wk(w)}</th>`).join("")}</tr>
     ${who ? "" : `<tr><td><b>Overall</b></td>${trend.map((w) => cell(w.overall)).join("")}</tr>`}
     ${workers.map((k) => `<tr><td>${esc(k)}</td>${trend.map((w) => cell(w.workers[k])).join("")}</tr>`).join("")}</table></div></div>`;
@@ -61,11 +61,11 @@ export async function dayAuditPage({ app, api, fail }, date) {
   const workerCard = (w) => {
     const items = a.items.filter((x) => x.worker === w.worker), carried = a.carried.filter((x) => x.worker === w.worker);
     return `<div class="card"><div class="row between"><h2>${esc(w.worker)}</h2>${w.dayClosed ? pill("GREEN", "Day closed ✓") : pill("AMBER", "Day open")}</div>${chips(w.counts)}
-      ${items.length ? `<div class="scroll"><table class="tbl"><tr><th>Resident</th><th>What</th><th>Status</th><th>RAG</th><th>Signed</th><th></th></tr>${items.map(row).join("")}</table></div>` : `<div class="muted">Nothing on the list.</div>`}
+      ${items.length ? `<div class="scroll"><table class="tbl"><tr><th>Resident</th><th>What</th><th>Status</th><th>Rating</th><th>Signed</th><th></th></tr>${items.map(row).join("")}</table></div>` : `<div class="muted">Nothing on the list. All done for this day.</div>`}
       ${carried.length ? `<div class="alert">Not done on the day: ${carried.map((x) => `<a href="#/check/${x.id}">${esc(x.resident)}</a> (started ${esc(x.date)})`).join(", ")}</div>` : ""}</div>`;
   };
   app.innerHTML = `<div class="day">${head}${banner}<div class="card"><h2>${sc === "own" ? "Your day" : "The team's day"}</h2>${chips(c)}</div>
-    ${a.workers.map(workerCard).join("") || `<div class="card empty"><div class="muted">No sessions, missed visits or welfare calls ${isToday ? "today" : "that day"}.</div></div>`}
+    ${a.workers.map(workerCard).join("") || `<div class="card empty"><div class="muted">No sessions, missed visits or welfare checks ${isToday ? "today" : "that day"}.</div></div>`}
     <div class="card"><h2>New findings ${isToday ? "today" : "that day"} <span class="count">${a.findings.length}</span></h2>${a.findings.length ? a.findings.map((f) => `<div><b>${esc(f.title)}</b> · <a href="${f.noteId ? `#/visit/${f.id}/${f.noteId}` : `#/residents/${f.id}/sessions`}">${esc(f.resident)}</a> · ${esc(f.worker)}<div class="muted">${esc(f.detail)}</div></div>`).join("") : `<div class="muted">None: no copied text, batch writing, missing proof or missing next step.</div>`}</div>
     ${a.files.length ? `<div class="card"><h2>Whole-file checks</h2><div class="muted">The file audit's rule checks for every current resident, run each day (no AI). The full audit with the AI review is still run from Audits.</div>
       <div class="scroll"><table class="tbl"><tr><th>Resident</th><th>Worker</th><th>Rating</th><th>Critical</th><th>High</th><th>Medium</th></tr>${a.files.map((f) => `<tr><td><a href="#/audit/${f.id}">${esc(f.name)}</a></td><td>${esc(f.worker)}</td><td>${pill({ MAJOR: "RED", HIGH: "RED", MEDIUM: "AMBER", OK: "GREEN" }[f.rating] ?? "soft", f.rating)}</td><td>${f.critical ? `<b class="bad">${f.critical}</b>` : 0}</td><td>${f.high}</td><td>${f.medium}</td></tr>`).join("")}</table></div></div>` : ""}

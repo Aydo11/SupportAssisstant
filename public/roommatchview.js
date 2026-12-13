@@ -6,7 +6,7 @@ const plural = (n, w, many = `${w}s`) => `${n.toLocaleString("en-GB")} ${n === 1
 const nice = (d) => (d ? new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "");
 const STATUS = { new: ["GREEN", "New account"], existing: ["soft", "Already on Pathway"], problem: ["RED", "Problem"] };
 const FOLDER = { needs: "Needs assessment", risk: "Risk assessment", plan: "Support plan", review: "Review", note: "Session notes", licence: "Licence", hb: "HB claim", proof: "Proofs" };
-export const WARNING = "Fictional test data only until the DPIA is signed off. Do not upload real tenant records.";
+export const WARNING = "Fictional test data only until the data protection check (DPIA) is signed off. Do not upload real tenant records.";
 export const canRoomMatch = (role) => ["admin", "manager", "auditor"].includes(role); // the server checks the same
 
 // A drop box (the .drop style from the Files page): click or press Enter to choose, or drag files onto it. The chosen names show inside.
@@ -20,7 +20,7 @@ export async function roommatchPage({ app, api, icon, user }) {
   if (!canRoomMatch(user().role)) return (app.innerHTML = `${head}<div class="card empty"><div class="muted">Only an admin, a manager or an auditor can import from RoomMatch.</div></div>`);
   const dpia = !!(await api("/api/settings").catch(() => ({}))).dpiaSignedOff;
   app.innerHTML = `${head}
-    ${dpia ? `<div class="card"><b>The DPIA is recorded as signed off.</b> <span class="muted">An admin can change this in Settings.</span></div>`
+    ${dpia ? `<div class="card"><b>The data protection check (DPIA) is recorded as signed off.</b> <span class="muted">An admin can change this in Settings.</span></div>`
       : `<div class="alert" role="note"><b>${esc(WARNING)}</b> Nothing imported here is sent to the AI.</div>`}
     <div class="card"><h2>1. Pick the files</h2>
       <p class="muted">Any mix of the three. Nothing is saved until you press Import, and nothing already on Pathway is changed or deleted. Importing the same files again skips what is already there.</p>
@@ -102,7 +102,7 @@ export async function roommatchPage({ app, api, icon, user }) {
       ${skipped.length ? `<details${skipped.length <= 10 ? " open" : ""}><summary>Why ${plural(skipped.length, "item was", "items were")} left out</summary><ul>${skipped.slice(0, 500).map((r) => `<li>${r.resident ? `${esc(r.resident)}: ` : ""}${esc(r.item)}: ${esc(r.why)}</li>`).join("")}</ul></details>` : ""}
       <div class="scroll"><table class="tbl"><thead><tr><th scope="col">Resident</th><th scope="col">Imported</th><th scope="col">Forms</th></tr></thead><tbody>
       ${done.residents.map((r) => `<tr><th scope="row"><a href="#/residents/${encodeURIComponent(r.id)}">${esc(r.name)}</a></th><td>${plural(r.notes, "note")}, ${plural(r.files, "document")}</td>
-        <td>${r.forms ? (done.dpia ? `<button type="button" class="btn ghost sm" data-read="${esc(r.id)}">Read forms with AI</button>` : `<span class="muted">Reading forms with AI is off until the DPIA is signed off.</span>`) : `<span class="muted">No forms to read</span>`}</td></tr>`).join("")}</tbody></table></div>
+        <td>${r.forms ? (done.dpia ? `<button type="button" class="btn ghost sm" data-read="${esc(r.id)}">Read forms with AI</button>` : `<span class="muted">Reading forms with AI is off until the data protection check (DPIA) is signed off.</span>`) : `<span class="muted">No forms to read</span>`}</td></tr>`).join("")}</tbody></table></div>
       <div class="alert" role="alert" id="rm-err3" hidden></div>
       <div class="actions"><button type="button" class="btn ghost" id="rm-csv">Download the report (CSV)</button><a class="btn" href="#/residents">Back to Residents</a></div></div>`);
     app.querySelectorAll("[data-read]").forEach((b) => (b.onclick = async () => {
@@ -124,10 +124,10 @@ export async function roommatchSettings(el, { api, toast, user }) {
   if (user().role !== "admin") return;
   const on = !!(await api("/api/settings").catch(() => ({}))).dpiaSignedOff;
   el.innerHTML = `<div class="card"><h2>Import from RoomMatch</h2><p><a href="#/import/roommatch">Import residents, past notes and documents from RoomMatch</a></p>
-    <label class="check"><input type="checkbox" id="rm-dpia"${on ? " checked" : ""} aria-describedby="rm-dpia-hint"><span>The DPIA for RoomMatch data is signed off</span></label>
+    <label class="check"><input type="checkbox" id="rm-dpia"${on ? " checked" : ""} aria-describedby="rm-dpia-hint"><span>The data protection check (DPIA) for RoomMatch data is signed off</span></label>
     <div class="muted" id="rm-dpia-hint">Leave this off until the Data Protection Impact Assessment is signed off. While it is off, the import screen says to use fictional test data only, and nothing imported is sent to the AI. Every change is kept with your name and the time.</div></div>`;
   el.querySelector("#rm-dpia").onchange = async (e) => {
-    try { await api("/api/settings", { dpiaSignedOff: e.target.checked }); toast(e.target.checked ? "Recorded: DPIA signed off" : "Recorded: DPIA not signed off"); }
+    try { await api("/api/settings", { dpiaSignedOff: e.target.checked }); toast(e.target.checked ? "Recorded: data protection check (DPIA) signed off" : "Recorded: data protection check (DPIA) not signed off"); }
     catch (err) { e.target.checked = !e.target.checked; toast(err.message); }
   };
 }

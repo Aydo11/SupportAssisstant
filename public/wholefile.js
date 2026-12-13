@@ -9,7 +9,7 @@ import { actionState } from "./todo.js";
 import { folderName } from "./filemeta.js";
 import { WANTS } from "./requests.js";
 
-export const SECTIONS = [["profile", "Profile"], ["risks", "Risks and risk plans"], ["plan", "Support plan and journey"], ["sessions", "Sessions"], ["welfare", "Wellbeing checks"],
+export const SECTIONS = [["profile", "Profile"], ["risks", "Risks and risk plans"], ["plan", "Support plan and journey"], ["sessions", "Sessions"], ["welfare", "Welfare checks"],
   ["reviews", "Quarterly reviews"], ["actions", "Actions and next steps"], ["audits", "Audits"], ["files", "Files and proofs"], ["requests", "Record requests"]];
 // Record requests only when there are some; every other section always.
 export const sectionsFor = (r) => SECTIONS.filter(([k]) => k !== "requests" || r.requests?.length);
@@ -24,7 +24,7 @@ const BUILD = {
   profile: (r, a, today) => {
     const next = reviewQuarters(r, today).find((q) => q.due >= today && !q.review);
     return { columns: ["Detail", "Value"], rows: [["Name", nameFor(r, a)], ["Room", r.room ?? ""], ["Property", r.property ?? ""], ["Provider", r.provider || "Not on file"],
-      ["Form set", r.formSet || "Standard"], ["Moved in", uk(r.moveIn)], ["Key worker", r.worker ?? ""], ["BCC deadline", uk(r.deadline) || "Not set"],
+      ["Form set", r.formSet || "Standard"], ["Moved in", uk(r.moveIn)], ["Key worker", r.worker ?? ""], ["Council deadline (BCC)", uk(r.deadline) || "Not set"],
       ["Next quarterly review", next ? uk(next.due) : "None due"], ["Archived", r.archived ? `Yes: moved out ${uk(r.archived.date)}${r.archived.note ? `. ${clean(r.archived.note, a)}` : ""}` : "No"]] };
   },
   risks: (r, a, today) => ({ columns: RISK_COLUMNS, rows: riskRows(r, today).map((row) => row.map((c, i) => (i === 3 ? clean(c, a) : c))) }),

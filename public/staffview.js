@@ -200,10 +200,10 @@ const TAB = {
     const u = user(), w = workerWording(name, residents), open = residents.filter((r) => r.session && (r.session.worker || r.worker) === name);
     const acts = p.tenants.reduce((t, x) => t + (x.actions || 0), 0), stat = (label, big, sub) => `<div class="card stat"><div class="muted">${label}</div><div class="big">${big}</div><div class="muted">${sub}</div></div>`;
     body.innerHTML = `<div class="grid stats">
-      ${stat("Notes waiting to sign", open.length, open.length ? open.map((r) => `<a href="#/residents/${esc(r.id)}">${esc(r.name)}</a>`).join(", ") : "None open")}
+      ${stat("Notes waiting to be signed", open.length, open.length ? open.map((r) => `<a href="#/residents/${esc(r.id)}">${esc(r.name)}</a>`).join(", ") : "None. All signed.")}
       ${stat("Open tasks", acts, acts ? `<a href="#/residents?worker=${enc(name)}&sort=actions&dir=desc">See which tenants</a>` : "On their tenants' files")}
       ${stat("Note wording score", w.avg == null ? "–" : `<span class="pill ${w.rag}">${w.avg}/7</span>`, w.count ? `Average over ${w.count} notes` : "No notes to check yet")}
-      ${p.person.role === "worker" ? stat("Action plan", plan ? `${plan.done} of ${plan.total}` : "–", plan ? `${planPill(plan.status)} <a href="${u.name === name ? "#/plan" : `#/worker/${enc(name)}`}">Open the plan</a>` : "No plan going") : ""}</div>
+      ${p.person.role === "worker" ? stat("Action plan", plan ? `${plan.done} of ${plan.total}` : "–", plan ? `${planPill(plan.status)} <a href="${u.name === name ? "#/plan" : `#/worker/${enc(name)}`}">Open the plan</a>` : u.name !== name && canOpenPage(u.role, "worker") ? `No plan going. <a href="#/worker/${enc(name)}">Make action plan</a>` : "No plan going") : ""}</div>
       <div class="card"><h2>Reports</h2><ul class="sf-links">
         ${canOpenPage(u.role, "worker") ? `<li><a href="#/worker/${enc(name)}">Worker audit</a> <span class="muted">their notes and files checked: scores, findings, note wording and sign-off</span></li>` : ""}
         ${canOpenPage(u.role, "weekly") ? `<li><a href="#/weekly${LEAD.includes(u.role) ? `?worker=${enc(name)}` : ""}">Weekly report</a> <span class="muted">last week's sessions, notes and risks${LEAD.includes(u.role) ? ` for ${esc(first(name))}'s tenants` : ""}</span></li>` : ""}

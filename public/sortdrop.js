@@ -13,7 +13,7 @@ export function sortDrop(el, residents, done) {
     el.innerHTML = `<section class="card sort-drop">
       <label class="drop" for="sd-in">${icon("upload", 28)}<b>Drop any files here</b><span class="muted">Forms, letters, screenshots, photos, for any resident. The assistant suggests whose each one is and where it goes; you check before anything is saved.</span></label>
       <input id="sd-in" type="file" multiple accept="${TYPES.join(",")}" class="sr">
-      <div class="alert">Fictional residents only until the DPIA is signed off: dropped files are sent to the AI provider to be read.</div>
+      <div class="alert">Fictional residents only until the data protection check (DPIA) is signed off: dropped files are sent to the AI provider to be read.</div>
       ${rows.length ? `<table class="tbl sort-tbl"><tr><th>File</th><th>Resident</th><th>Folder</th><th>Save as</th></tr>${rows.map((x, i) => `<tr data-i="${i}">
         <td><b>${esc(x.f.name)}</b>${x.state === "reading" ? `<div class="muted">Reading…</div>` : ""}${x.state === "filed" ? `<div class="good">Filed</div>` : ""}${x.err ? `<div class="alert">${esc(x.err)}</div>` : ""}${x.s?.reason ? `<div class="muted">${esc(x.s.reason)}</div>` : ""}${(x.s?.warnings ?? []).map((w) => `<div class="warn-text">⚠ ${esc(w)}</div>`).join("")}</td>
         <td><select data-k="residentId" aria-label="Resident for ${esc(x.f.name)}"${x.state === "filed" ? " disabled" : ""}><option value="">Pick…</option>${residents.map((r) => `<option value="${esc(r.id)}"${r.id === x.s?.residentId ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select></td>

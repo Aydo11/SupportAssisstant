@@ -36,7 +36,7 @@ export function sideHtml(q, d, folders, editor, me) {
   const group = (title, open, inner) => `<details class="fd-g"${open ? " open" : ""}><summary>${esc(title)}</summary>${inner}</details>`;
   const provs = d.choices.providers, props = d.choices.properties;
   const html = `<div class="fd-h">Ready-made</div>
-    ${item("all", "All residents", href(), c.all)}${item("attention", "Needs attention", href("filter", "attention"), c.attention)}
+    ${item("all", "All residents", href(), c.all)}${item("attention", "Overdue", href("filter", "attention"), c.attention)}
     ${item("red", "Audited Red", href("rag", "RED"), c.red)}${item("empty", "Empty rooms", href("view", "empty"))}
     ${c.mine && c.mine < c.all ? item("mine", "My caseload", href("worker", me), c.mine) : ""}
     ${provs.length > 1 ? group("By provider", cur.startsWith("p:"), provs.map((p) => item(`p:${p}`, p, href("provider", p), null, true)).join("")) : ""}
