@@ -102,7 +102,7 @@ export function guideHtml(g, { first, onCall, today, ticked = [] }) {
   const svc = (id) => g.services.find((s) => s.id === id);
   const list = (a) => `<ul class="brief">${a.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`;
   return `<div class="guide stack">
-    <div class="gd-for"><b>Made for:</b> ${esc(g.builtFor?.title || g.focus)}${g.builtFor?.by ? ` <span class="pill soft">${g.builtFor.by === "resident" ? `${esc(first)} chose` : "Worker chose"}</span>` : ""}</div>
+    <div class="gd-for"><b>Made for:</b> ${esc(g.builtFor?.title || g.focus)}${g.builtFor?.by ? ` <span class="pill soft">${g.builtFor.by === "resident" ? `${esc(first)} chose` : g.builtFor.by === "picked" ? "Picked from the plan" : "Worker chose"}</span>` : ""}</div>
     ${g.source === "template" ? `<div class="muted">Standard steps, fitted to ${esc(first)}'s file (the AI was not used).</div>` : `<div class="muted">Written by AI from ${esc(first)}'s file. Each step says why: check it fits.</div>`}
     ${g.know?.length ? `<div class="label">What to know about ${esc(first)}</div><ul class="brief gd-know">${g.know.map((k) => `<li>${esc(k.text)} <span class="muted">(${esc(k.source)})</span></li>`).join("")}</ul>` : `<div class="muted">Nothing on file about this yet: ask ${esc(first)}.</div>`}
     <div class="label">Before you go</div>${list(g.before)}<div class="label">Bring</div>${list(g.bring)}
@@ -132,13 +132,14 @@ export const checklistHtml = (g, { first, onCall }) => `<h2>Session guide: ${esc
   <h3>Proof to save</h3><ul>${g.proof.map((x) => `<li>☐ ${esc(x)}</li>`).join("")}</ul>
   <h3>Safety</h3><ul>${SAFETY.map((x) => `<li>${esc(x)}</li>`).join("")}</ul><p>Emergency: 999. Manager or on-call: ${esc(onCall || "ask your manager")}.</p>`;
 
-export async function guideCard(el, { api, r, first, draft, toast, open = [] }) {
+export async function guideCard(el, { api, r, first, draft, toast, open = [], onReady, auto = false }) {
   const id = r.id, today = new Date().toISOString().slice(0, 10);
   let g = r.prep?.guide, onCall = "";
   try { onCall = (await api("/api/settings")).onCall ?? ""; } catch {}
   // Last time's next steps, with what the worker ticked on Get ready (Done, Partly, Not done).
   const steps = () => open.slice(0, 3).map((x, i) => ({ text: x.text, status: { done: "done", partly: "partly", no: "not done", dropped: "not done" }[document.querySelector(`[name="fu-s${i}"]:checked`)?.value] ?? "" }));
   const draw = () => {
+    if (g) onReady?.(g);
     const head = `<div class="row between"><h2>${icon("map", 20)} Session guide</h2>${g ? `<span class="pill soft">${g.steps.length} steps</span>` : ""}</div>`;
     const body = g ? guideHtml({ ...g, rid: id }, { first, onCall, today }) : "";
     el.innerHTML = `<div class="card gd-card">${head}<div class="muted">Step by step for today: what to say, who to use, what to expect and what proof to save.</div>
@@ -170,8 +171,8 @@ export async function guideCard(el, { api, r, first, draft, toast, open = [] }) 
     catch (err) { if (msg) msg.innerHTML = `<div class="alert" role="alert">${esc(err.message)}</div>`; else toast?.(err.message); }
   };
   draw();
-  // A new focus was chosen ("Choose a different focus"): make the guide again for it straight away.
-  if (!g && r.prep?.guideWanted) make(false);
+  // A new focus was chosen ("Change"), or Get ready wants the steps: make the guide straight away.
+  if (!g && (auto || r.prep?.guideWanted) && navigator.onLine !== false) make(false); // auto: Get ready shows the steps without a tap
   return { state: () => { if (!g) return null; const t = ticks(draft), n = g.steps.findIndex((_, i) => !t.includes(i)); return { next: g.steps[n], n: n + 1, done: t.length, total: g.steps.length }; } };
 }
 

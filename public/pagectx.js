@@ -12,7 +12,7 @@ export const STEP_INFO = {
   safe: { short: "safeguarding", name: "Any safeguarding worries?", why: "Every session must answer this, even when the answer is no.", todo: "Pick No if there were no worries. If there was a worry, say what it is and follow the safeguarding procedure straight away." },
   proof: { short: "proof", name: "Any proof?", why: "Proof turns talk into a result. Without it, the session counts as talk only.", todo: "Take a photo of a letter, screenshot or certificate, or say where the proof is. Tap No proof today if there isn't any." },
   next: { short: "next steps", name: "What happens next?", why: "Next steps show on Get ready next time, so whoever visits can check they happened.", todo: "Agree 1 to 3 next steps. Each one says what will happen, who does it and by when." },
-  check: { short: "the last check", name: "Nearly done: is this right?", why: "The last check before the note is written and signed.", todo: "Read each part. Fix anything listed as missing, then press Elaborate into full note, read it, and sign." },
+  check: { short: "about the visit", name: "About the visit", why: "Times, length, mode, place and the risks worked on: the facts a reviewer checks first.", todo: "Check what is filled in, change anything that is wrong, then press Write the full note at the bottom." },
   sign: { short: "signing", name: "Check and sign", why: "You and {name} agree the note is right. Once signed it is never changed.", todo: "Fix anything in the list at the top, let them sign, tick the box, then tap Approve and sign." },
 };
 export const stepInfo = (k, first = "the resident") => STEP_INFO[k] && Object.fromEntries(Object.entries(STEP_INFO[k]).map(([f, t]) => [f, t.replaceAll("{name}", first)]));
@@ -23,7 +23,7 @@ export const PAGES = {
   dashboard: ["Dashboard", "The overview: properties, note quality and what needs doing."],
   residents: ["Residents", "A resident's file: overview, sessions, plan, actions and files."],
   prep: ["Get ready", "Get ready for the session: the plan, the questions to ask and last time's next steps."],
-  session: ["Session", "Write the session, one question per screen."],
+  session: ["Write up and sign", "One page: what's still needed at the top, each part of the note filled in from the session, then the full note, Check and sign."],
   check: ["Check and sign", "Check the note, fix anything listed, then sign it."],
   visit: ["A signed note", "A signed note. It is never changed: add a late entry to correct it."],
   welfare: ["Welfare check", "A quick check on how someone is, logged in a line."],
@@ -107,7 +107,7 @@ export function helpLines({ topic = "here", page = {}, draft = null, lateHours =
   if (g?.total) lines.push(g.next ? `Session guide, step ${g.n} of ${g.total}: ${g.next}.${g.say ? ` ${g.say}` : ""}` : `You have ticked every step in the Session guide (${g.total} of ${g.total}).`);
   if (missing.length) lines.push(`Still missing: ${missing.slice(0, 2).join(" ")}`);
   else if (page.step && allLeft.length) lines.push(`Nothing missing here. Still to do before signing: ${allLeft.length}.`);
-  lines.push(missing.length || !page.todo ? (page.todo ? `What to do: ${page.todo}` : "Ask me \"How do I…?\" for the steps.") : `What to do: ${page.todo}${page.step && page.step !== "check" && page.step !== "sign" ? " Then tap Next." : ""}`);
+  lines.push(missing.length || !page.todo ? (page.todo ? `What to do: ${page.todo}` : "Ask me \"How do I…?\" for the steps.") : `What to do: ${page.todo}${page.step && page.step !== "check" && page.step !== "sign" ? " Then the next part." : ""}`);
   return lines.slice(0, 4);
 }
 // The first thing to fill: on this step first, then anywhere in the session (its box, or just its step when it is a choice).

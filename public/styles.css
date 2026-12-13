@@ -1822,3 +1822,23 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
 .lv-raise{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:52px;margin:6px 0;background:var(--red-soft);color:var(--red-ink);border:2px solid var(--red);font-weight:700}
 .lv-ask .lv-in textarea,.lv-card textarea{font-size:17px}
 .lv-card .lv-in textarea{margin:0;min-width:0}
+/* Write up and sign: one page of folding parts, gaps first */
+.wu-sec{padding:0}.wu-sec>summary{list-style:none;display:flex;gap:10px;align-items:center;padding:14px 16px;cursor:pointer;min-height:56px}
+.wu-sec>summary::-webkit-details-marker{display:none}
+.wu-sec>summary::before{content:"";flex:none;width:8px;height:8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg);transition:transform .2s;margin:0 4px}
+.wu-sec[open]>summary::before{transform:rotate(45deg)}
+.wu-head{display:flex;flex-direction:column;min-width:0}.wu-prev{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px}
+.wu-sec[open] .wu-prev{display:none}
+.wu-tick{flex:none;font-size:13px;font-weight:700;color:var(--good)}.wu-sec.needs .wu-tick{color:var(--warn)}
+.wu-sec.needs{border-color:var(--amber-line,var(--line))}
+.wu-body{padding:0 16px 16px}.wu-q{font-weight:600}.wu-body .card{box-shadow:none}
+.scr-info>summary{color:var(--muted);font-size:14px;cursor:pointer}
+.gap-list{list-style:none;padding-left:0!important}.gap-go{background:none;border:0;padding:6px 0;text-align:left;font:inherit;color:var(--brand-text);text-decoration:underline;cursor:pointer;min-height:40px}
+.gap-list li.ok{color:var(--good)}.gap-list li.ok s{color:var(--muted)}
+.sign-part{margin-top:8px}
+.gr-focus .linkish{background:none;border:0;padding:4px 6px;min-height:36px;color:var(--brand-text);font:600 15px var(--font);text-decoration:underline;cursor:pointer}
+.gr-more{margin:4px 0}
+@media (prefers-reduced-motion:reduce){.wu-sec>summary::before{transition:none}}
+.gr-focus .pill{white-space:normal;max-width:100%}
+.gap-q{display:flex;flex-direction:column;gap:6px;padding:8px 0;border-top:1px solid var(--line)}.gap-q:first-child{border-top:0}
+.gap-q .chips{margin:0}.gap-q textarea{margin:0}.gap-q .gap-go{align-self:flex-start;font-size:14px;min-height:36px;padding:0}
