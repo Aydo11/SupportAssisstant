@@ -1856,7 +1856,7 @@ async function todayPage() {
     return `<div class="card today-card"><div class="row">${avatar(r, "md")}<div><h2><a href="#/residents/${r.id}">${esc(r.name)}</a></h2><div class="muted">${esc(r.room.split(",")[0])} · ${d === null ? "Never seen" : d === 0 ? "Seen today" : `Last seen ${d} day${d > 1 ? "s" : ""} ago`}</div></div></div>
       <div><span class="label">Focus</span> ${esc(focus)}</div>
       ${last && last.worker !== r.worker ? `<div><a class="pill soft" href="#/visit/${r.id}/${last.id}">Session by ${esc(last.worker)} on ${esc(nice(last.date))}</a></div>` : ""}
-      <div class="cta-inline">${btn(`#/record/${r.id}`, "Record contact", true)}${r.prep ? btn(`#/live/${r.id}`, "Start session") : r.roadmap ? btn(`#/prep/${r.id}`, "Get ready") : btn(`#/roadmap/${r.id}`, "Build plan")}</div></div>`;
+      <div class="cta-inline">${btn(`#/record/${r.id}`, "Record contact", true)}${r.roadmap ? btn(`#/prep/${r.id}`, "Get ready") : btn(`#/roadmap/${r.id}`, "Build plan")}</div></div>`;
   };
   const due = list("today"), late = list("attention");
   const open = residents.filter((r) => r.session && (u.role !== "worker" || (r.session.worker || r.worker) === u.name)); // unfinished sessions: their draft is waiting
