@@ -36,6 +36,7 @@ import { reviewPage } from "/reviewview.js";
 import { reviewQuarters } from "/review.js";
 import { highlight } from "/aiui.js";
 import { loginPage, passwordPage, firstRun, signOut } from "/login.js";
+import { welcomeSummary } from "/firstrun.js";
 import { helpPage } from "/helpview.js";
 import { ask } from "/ask.js";
 import { split } from "/directory.js";
@@ -2015,7 +2016,7 @@ async function route() {
 }
 addEventListener("hashchange", () => document.body.classList.contains("signed-out") || route());
 // Something in the page's place while the first data loads, so it never flashes empty.
-app.innerHTML = `<div class="card skel" aria-hidden="true"><div class="bar" style="width:38%"></div><div class="bar" style="width:92%"></div><div class="bar" style="width:76%"></div></div>`;
+app.innerHTML = `<div class="card skel boot" aria-hidden="true"><div class="bar" style="width:38%"></div><div class="bar" style="width:92%"></div><div class="bar" style="width:76%"></div></div>`;
 // Docked panel only fits on wide screens: re-check when the window is resized.
 matchMedia("(min-width: 1280px)").addEventListener("change", (e) => {
   if (!document.getElementById("panel").hidden) document.body.classList.toggle("panel-open", e.matches && localStorage.getItem("panel") !== "closed");
@@ -2040,7 +2041,15 @@ const start = async (me) => {
   document.body.classList.remove("signed-out"); route(); startChatFeed(toast); (fab ??= floatingAssistant({ canUse: canAssist, findResident: (id) => find(id) })).sync();
   if (!offline) syncNow(); // anything typed with no signal last time, then the phone was closed
 };
+// The welcome card's counts: wait for the first page to load the residents, then count from them (no extra load unless it had none).
+const summary = async (me) => {
+  await Promise.race([new Promise((r) => addEventListener("routed", r, { once: true })), new Promise((r) => setTimeout(r, 6000))]);
+  const role = me.role, today = isoToday();
+  if (role === "rsl") return welcomeSummary(role, { rsl: await api("/api/rsl") });
+  if (!residents.length) await load();
+  return welcomeSummary(role, { residents, me: me.name, today, plans: ["manager", "auditor", "admin"].includes(role) ? await api("/api/staffplans").catch(() => ({})) : {} });
+};
 if (signedIn === null) app.innerHTML = `<h1>No signal</h1><div class="card"><div>Signing in needs signal. Try again when you have signal.</div><div class="muted">No signal at the visit? Use a paper session sheet and type it up later.</div></div>`;
-else if (!signedIn) loginPage(app, start);
+else if (!signedIn) loginPage(app, start, summary);
 else if (signedIn.mustChange) firstRun(app, signedIn, start, true);
 else start(signedIn);
