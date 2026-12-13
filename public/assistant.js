@@ -12,6 +12,7 @@ import { esc, post, jump, quickAsks, quickAnswers } from "/aiui.js";
 import { GUIDES } from "/help.js";
 import { playWalk } from "/walk.js";
 import { boxAi } from "/boxai.js";
+import { aiWorking } from "/working.js";
 import { pageContext, canTarget, planApply, MAX_BOXES, SESSION_PAGES, ASST_MIN, ASST_W, asstAutoOpen, asstDock } from "/pagectx.js";
 
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -92,8 +93,9 @@ export function assistantChat(el, { resident = null, prompts = [], context = () 
   const draw = (typing = false) => {
     $(".asst-title").hidden = !chatId;
     $(".asst-name").textContent = title;
-    log.innerHTML = msgs.map(bubble).join("") + (typing ? `<div class="asst-msg ai"><span class="asst-av" aria-hidden="true">AI</span><div class="asst-bubble asst-typing" aria-label="Thinking"><i></i><i></i><i></i></div></div>` : "")
+    log.innerHTML = msgs.map(bubble).join("") + (typing ? `<div class="asst-msg ai"><span class="asst-av" aria-hidden="true">AI</span><div class="asst-bubble asst-wait"></div></div>` : "")
       || `<div class="asst-empty"><span class="ai-orb still" aria-hidden="true">${SPARK}</span><b>${pageOnly ? "Stuck? Ask me about this page" : resident ? `Ask me anything about ${esc(first)}` : "Ask me about your residents"}</b><span class="muted">${resident ? "I read their whole file and link every answer to the record." : "Pick a question below, or type your own."}</span></div>`;
+    const wait = log.querySelector(".asst-wait"); if (wait) aiWorking(wait, ["Reading the file…", "Finding the answer…", "Checking it against the record…"], { compact: true });
     log.scrollTop = log.scrollHeight;
   };
   const setChat = (id) => { chatId = id; id ? sessionStorage.setItem(key, id) : sessionStorage.removeItem(key); };

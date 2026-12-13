@@ -308,7 +308,16 @@ export function livePage(app, ctx) {
     if (t.kind === "safe" && k === "done" && !saved.sg) saved.sg = "none"; // the write-up's safeguarding question, pre-filled: the worker still checks it
     store();
     toast(k === "done" ? `Nice, that's done: ${t.title}` : k === "no" ? `That's their choice. Noted: ${t.title}` : `OK, not today: ${t.title}`);
-    if (L.at < tasks.length - 1) go(1); else drawTask();
+    const next = () => (L.at < tasks.length - 1 ? go(1) : drawTask());
+    if (reduced()) return next();
+    // Done: the card pops with a tick and its dot fills; Not today and They said no fade gently. Then the next card slides in.
+    const card = body.querySelector(".lv-card"), dot = body.querySelectorAll(".lv-dots span")[L.at];
+    dot?.classList.add(k);
+    dot?.animate([{ transform: "scale(1)" }, { transform: "scale(1.6)" }, { transform: "scale(1)" }], { duration: 220, easing: "ease-out" });
+    if (k === "done") { const t2 = Object.assign(document.createElement("span"), { className: "tick-pop lv-pop", textContent: "✓" }); card?.append(t2);
+      t2.animate([{ transform: "scale(.4)", opacity: 0 }, { transform: "scale(1.2)", opacity: 1 }, { transform: "scale(1)", opacity: 1 }], { duration: 240, easing: "ease-out", fill: "forwards" }); }
+    else card?.animate([{ opacity: 1 }, { opacity: 0.45 }], { duration: 200, fill: "forwards" });
+    setTimeout(next, 260);
   };
   const mark = (k) => {
     const t = tasks[L.at], o = t.kind === "step" ? L.out[t.i] : L.more[t.id];
@@ -431,7 +440,7 @@ export function livePage(app, ctx) {
     const n = (k) => tasks.filter((t) => out(t)?.s === k).length, caps = (k) => L.caps.filter((c) => c.k === k);
     const due = new Date(Date.parse(L.start) + 48 * 36e5);
     body.innerHTML = `<section class="lv-sum stack" aria-labelledby="lv-h">
-      <div class="lv-fin">${icon("check", 30)}</div><h1 id="lv-h" tabindex="-1">Session finished</h1>
+      <div class="lv-fin">${icon("check", 30)}</div><h1 id="lv-h" tabindex="-1">Session done. Well done.</h1>
       <div class="card"><div><b>${hm(L.start)} to ${hm(L.end)}</b> · ${minutes(L.start, L.end)} minute${minutes(L.start, L.end) === 1 ? "" : "s"} · In person</div><div class="muted">Focus: ${esc(r.prep.mainFocus)}</div>
         ${L.endOnPhone ? `<div class="muted">Finished with no signal: the time is from this phone.</div>` : ""}</div>
       ${tellCard({ first, live: true })}
@@ -453,6 +462,8 @@ export function livePage(app, ctx) {
     $("#tell").addEventListener("input", () => { L.tell = $("#tell").value; store(); });
     wireTellKind(body, r.id);
     drawStages();
+    if (!reduced()) { body.querySelector(".lv-fin")?.animate([{ transform: "scale(.5)", opacity: 0 }, { transform: "scale(1.15)", opacity: 1 }, { transform: "scale(1)", opacity: 1 }], { duration: 300, easing: "cubic-bezier(.2,.8,.2,1)" });
+      [...body.querySelectorAll(".lv-sum > *")].slice(1, 8).forEach((el, k) => el.animate([{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: 220, delay: 120 + k * 50, fill: "backwards" })); }
     $("#lv-resume").onclick = () => { delete L.end; delete L.endOnPhone; store(); drawTask(); };
     $("#lv-later").onclick = () => toast("Saved as a draft. Write it up from Today or the resident's page.");
     $("#lv-write").onclick = toWriteUp;

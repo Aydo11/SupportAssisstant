@@ -1,6 +1,7 @@
 // Settings → Services (the directory) and the Session guide card (Get ready and the session). Rules: guide.js.
 import { TOPICS, AREAS, REFER, LOCAL_IDEAS, SAFETY, topicName, checkWarning } from "/guide.js";
 import { icon } from "/shell.js";
+import { aiWorking } from "/working.js";
 import { drop } from "/roommatchview.js";
 import { readFile } from "/files.js";
 import { printDoc } from "/actions.js";
@@ -160,7 +161,7 @@ export async function guideCard(el, { api, r, first, draft, toast, open = [], on
     el.querySelector("#gd-print")?.addEventListener("click", () => printDoc(`${r.name} - Session guide - ${today}`, checklistHtml(g, { first, onCall })));
     el.querySelector("#gd-handout")?.addEventListener("click", async (e) => {
       const out = el.querySelector("#gd-ho"), b = e.currentTarget;
-      b.disabled = true; out.innerHTML = `<div class="muted">Writing the handout…</div>`;
+      b.disabled = true; aiWorking(out, ["Reading today's focus…", "Writing the handout in plain words…", "Checking every number and address…"]);
       try {
         const h = await api("/api/handout", { id, guide: true, language: el.querySelector("#gd-lang").value });
         const page = (x) => `<div class="handout"><h3>${esc(x.title)}</h3>${x.sections.map((sec) => `<div class="label">${esc(sec.heading)}</div><ul>${sec.lines.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>`).join("")}</div>`;
@@ -173,7 +174,7 @@ export async function guideCard(el, { api, r, first, draft, toast, open = [], on
   };
   const make = async (again) => {
     const msg = el.querySelector("#gd-msg") ?? el.querySelector("#gd-ho");
-    if (msg) msg.innerHTML = `<div class="muted">Making the guide…</div>`;
+    if (msg) aiWorking(msg, ["Reading the plan and last session…", "Picking the steps for today's focus…", "Finding who can help…", "Making the material…"]);
     try {
       g = await api("/api/guide", { id, again, open: steps() }); r.prep.guide = g; el.dataset.open = "1";
       if (again && draft?.gdtick?.length) { draft.gdtick = []; draft.store?.(); } // new steps: old ticks no longer fit them

@@ -1,7 +1,8 @@
 // Flags in notes (live while typing, on the draft, on signed notes), manual flags, the dashboard roll-up,
 // and "Ask AI..." editing with a before/after review. Nothing is saved without the worker's OK.
 import { patternFlags, draftWarnings, SAFE_STEPS, FLAG_TYPES } from "/aicore.js";
-import { esc, post, who, checkThis, spinner, marked } from "/aiui.js";
+import { esc, post, who, checkThis, marked } from "/aiui.js";
+import { aiWorking } from "/working.js";
 
 const ICON = {
   safeguarding: '<svg class="ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>',
@@ -178,7 +179,7 @@ export function askBar(host, r, noteId, reload) {
   async function run(instruction, fix = "") {
     if (!instruction.trim()) return input.focus();
     input.value = instruction;
-    out.innerHTML = spinner("Asking AI for changes…");
+    aiWorking(out, ["Asking AI for changes…", "Using only what is in the note and file…", "Checking nothing new was added…"], { compact: true });
     host.scrollIntoView({ block: "nearest" });
     let res;
     try { res = await post("/api/edit", { id: r.id, noteId, instruction, fix }); } catch (e) { out.innerHTML = `<div class="alert" role="alert">${esc(e.message)}</div>`; return; }

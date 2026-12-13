@@ -6,6 +6,7 @@
 // Undo and Esc leave the box exactly as it was: its text is never touched before Keep.
 import { esc, quickAsks, wireAsks } from "/aiui.js";
 import { aiButtonFor } from "/pagectx.js";
+import { aiWorking } from "/working.js";
 
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const SPARK = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>`;
@@ -67,6 +68,7 @@ export function boxAi({ ok, label, page, say, write, kindOf, ask, canUse }) {
       state = s;
       bar.classList.toggle("working", s === "working");
       work.hidden = s !== "working";
+      if (s === "working") aiWorking(work, ["AI is writing…", "Using only what you gave…", "Keeping their words exactly…"], { compact: true });
       q.closest(".ai-p-row").hidden = s === "preview";
       acts.innerHTML = { ask: `<button type="button" class="btn sm" data-send>Send</button><button type="button" class="btn ghost sm" data-cancel>Cancel</button>`,
         preview: `<button type="button" class="btn sm" data-keep>Keep</button><button type="button" class="btn ghost sm" data-undo>Undo</button><button type="button" class="btn ghost sm" data-again>Try again</button>`,

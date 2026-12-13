@@ -1144,7 +1144,15 @@ a.rp-strip{text-decoration:none}
 .ai-orb svg{animation:spin 2.4s linear infinite reverse}
 @keyframes orb-glow{50%{box-shadow:0 0 0 6px color-mix(in srgb,var(--brand) 22%,transparent)}}
 .ai-step{font-weight:600;margin-bottom:6px}
-.ai-prog{height:4px;border-radius:2px;background:var(--soft);overflow:hidden;margin-bottom:10px}.ai-prog div{height:100%;width:0;border-radius:2px;background:linear-gradient(90deg,var(--brand),#2bb3c0);transition:width .4s ease-out}
+.ai-prog{height:4px;border-radius:2px;background:var(--soft);overflow:hidden;margin-bottom:10px}.ai-prog div{height:100%;width:100%;transform:scaleX(0);transform-origin:left;border-radius:2px;background:linear-gradient(90deg,var(--brand),#2bb3c0);transition:transform .4s ease-out}
+.ai-top{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.ai-time{font-variant-numeric:tabular-nums;font-size:13px}
+.ai-steps{list-style:none;margin:0 0 8px;padding:0;font-size:14px;display:flex;flex-direction:column;gap:2px;color:var(--muted)}
+.ai-steps li{display:flex;gap:8px;align-items:center}
+.ai-steps .ai-tk{width:16px;text-align:center;flex:none}
+.ai-steps li.done{color:var(--ink)}.ai-steps li.done .ai-tk{color:var(--c-green-ink,#16a34a);font-weight:800}
+.ai-steps li.now{color:var(--ink);font-weight:600}
+.ai-work.compact{padding:8px 10px}.ai-work.compact .ai-orb{width:26px;height:26px}
 .ai-work .skel{padding:0;background:none}
 
 /* What did they say: answered questions fold to one line */
@@ -2018,3 +2026,7 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
 .lv-tick[aria-pressed="true"]{border-color:var(--c-green-ink,#166534)}
 .lv-tick[aria-pressed="true"] .lv-box{background:var(--c-green-soft,#dcfce7);color:var(--c-green-ink,#166534);border-color:currentColor}
 .lv-tick[aria-pressed="true"]>:last-child{text-decoration:line-through;opacity:.75}
+.lv-card{position:relative}.lv-pop{position:absolute;top:12px;right:12px;width:40px;height:40px;font-size:22px}
+/* The score ring fills when it appears (the reduced-motion rule above stops it) */
+.ring-fg{animation:ring-fill .8s cubic-bezier(.2,.8,.2,1) backwards}
+@keyframes ring-fill{from{stroke-dashoffset:100}}
