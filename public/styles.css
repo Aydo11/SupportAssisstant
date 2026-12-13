@@ -1371,3 +1371,6 @@ html[data-look-labels=on] .rail [data-tip]::after{display:none}
 .swap-row{border:1px solid var(--line-strong);background:var(--card);color:var(--ink)}.swap-row .muted{color:var(--muted)}
 #sw-form fieldset.card{display:flex;flex-direction:column;gap:8px;margin:0}#sw-form fieldset.card legend{padding:0}
 .swap-row .grow{flex:1;min-width:0}.swap-row summary{cursor:pointer;margin-top:6px}
+/* Page help (pagectx.js): the coach's idea line on a session step, and the "Need a hand?" bubble's question button */
+.coach{border-left:3px solid var(--line-strong);padding:6px 10px;font-size:14.5px;color:var(--ink);background:var(--hover);border-radius:0 8px 8px 0}.coach[hidden]{display:none}
+.stuck-ask{flex:1;text-align:left;border:0;background:none;color:var(--ink);font:600 15px var(--font);padding:8px 4px;min-height:44px;cursor:pointer;border-radius:8px}.stuck-ask:hover{background:var(--hover)}

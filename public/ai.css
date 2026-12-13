@@ -161,3 +161,16 @@ a.line .fl-chip{color:var(--ink)}
 .asst-panel.resizing{user-select:none;animation:none}
 .asst-panel>div:last-child{min-height:100%}
 @media (max-width:599px){.asst-grip{display:none}.asst-panel{width:100vw!important}}
+.asst-reply{white-space:pre-line}
+/* Pick the boxes the AI writes in (assistant.js): dashed on hover, solid when chosen, a short flash when written */
+body:is(.asst-open,.asst-picking) .asst-hover{outline:2px dashed var(--brand);outline-offset:2px}
+body:is(.asst-open,.asst-picking) .asst-target{outline:3px solid var(--brand);outline-offset:2px}
+.asst-tip{position:fixed;z-index:80;pointer-events:none;background:var(--brand);color:#fff;font:600 13px var(--font);padding:4px 8px;border-radius:6px;max-width:min(320px,80vw);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.asst-tip[hidden]{display:none}
+.asst-pickbar{position:fixed;z-index:80;left:8px;right:8px;top:calc(8px + env(safe-area-inset-top));display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;background:var(--raised);border:2px solid var(--brand);border-radius:var(--radius);box-shadow:var(--shadow-lg);padding:10px 12px}.asst-pickbar[hidden]{display:none}
+.asst-targets{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0}
+.asst-tchip{display:inline-flex;align-items:center;gap:4px;border:2px solid var(--brand);max-width:100%;box-sizing:border-box}.asst-tchip>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.asst-tx{flex:none}
+.asst-tx{border:0;background:none;color:inherit;cursor:pointer;min-width:32px;min-height:32px;font-size:14px;border-radius:6px}.asst-tx:hover{background:var(--hover)}
+.asst-edits{display:flex;flex-direction:column;gap:8px}
+@keyframes asst-flash{0%{box-shadow:0 0 0 6px color-mix(in srgb,var(--brand) 60%,transparent)}100%{box-shadow:0 0 0 0 transparent}}
+.asst-flash{animation:asst-flash 1.2s ease-out}
+@media (prefers-reduced-motion:reduce){.asst-flash{animation:none;outline:3px solid var(--brand)}}

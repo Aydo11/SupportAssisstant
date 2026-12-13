@@ -281,3 +281,16 @@ export const fill = (go, id) => (go.includes("{r}") ? (id ? go.replace("{r}", en
 export const pageOf = (href) => { const [, page = "", id] = href.split("?")[0].split("#")[1].split("/"); return { page, id }; };
 // Guides for a role, keeping only links the role may open.
 export const guidesFor = (role, canOpen) => GUIDES.filter((g) => g.roles.includes(role) && (({ page, id }) => canOpen(page, id))(pageOf(fill(g.go, "x"))));
+
+// "How do I…?": the guide that best matches the question, among those for this role. Title words count most, then step words.
+// null when nothing matches well enough, so the assistant says so instead of making up a screen.
+const STOP = new Set("how do i can you a an the to of in on for my me it is what and with this that should where get use".split(" "));
+const stem = (w) => w.replace(/(ing|ies|es|s|ed)$/, "");
+const words = (t) => [...new Set(String(t).toLowerCase().split(/[^a-z0-9+]+/).filter((w) => w.length > 2 && !STOP.has(w)).map(stem))];
+export function matchGuide(question, role) {
+  const q = words(question);
+  if (!q.length) return null;
+  const score = (g) => { const t = words(g.title), s = words(g.steps.join(" ")); return q.reduce((n, w) => n + (t.includes(w) ? 3 : s.includes(w) ? 1 : 0), 0); };
+  const best = GUIDES.filter((g) => g.roles.includes(role)).map((g) => ({ g, n: score(g) })).sort((a, b) => b.n - a.n)[0];
+  return best && best.n >= 3 ? best.g : null;
+}

@@ -1,8 +1,9 @@
 // Walkthroughs: a guide from help.js played like a short video on the real screens. Each step goes to its page, dims the rest,
 // moves a pointer to the button and shows the step as a caption. It never presses Save, Sign, Send or Delete: it only points.
 // In demo mode it may type made-up text into a box (put back when it leaves the page) and press Elaborate (mock AI).
-// Also: the "Stuck?" button on the main working screens, and a one-off "Need a hand?" nudge on an idle session screen.
+// Also: the "Stuck?" button on the main working screens, and a one-off "Need a hand?" nudge on a session or sign step.
 import { GUIDES } from "/help.js";
+import { STEP_INFO, nudgeDue, NUDGE_MS } from "/pagectx.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
@@ -215,25 +216,31 @@ export function initWalk(c) {
   };
   wrap.addEventListener("keydown", (e) => { if (e.key === "Escape" && !menu.hidden) { hide(); btn.focus(); } });
   document.addEventListener("click", (e) => { if (!wrap.contains(e.target)) hide(); });
-  // Nothing typed on a session screen for about a minute: a gentle offer, once per screen, unless turned off in Settings.
-  const arm = (key) => {
-    clearTimeout(idle);
-    if (!nudgesOn() || !list.length || JSON.parse(sessionStorage.getItem("walk-nudged") || "[]").includes(key)) return;
-    idle = setTimeout(() => {
-      if (player || where().page !== "session") return;
-      sessionStorage.setItem("walk-nudged", JSON.stringify([...JSON.parse(sessionStorage.getItem("walk-nudged") || "[]"), key]));
-      nudge.innerHTML = `<span>Need a hand?</span><button type="button" class="btn sm" data-watch>▶ Watch how</button><button type="button" class="wk-x" data-shut aria-label="No thanks">✕</button>`;
-      nudge.hidden = false;
-      nudge.querySelector("[data-watch]").onclick = () => play(list[0]);
-      nudge.querySelector("[data-shut]").onclick = () => (nudge.hidden = true);
-    }, 60000);
+  // "Need a hand with <step>?" by the assistant button: about 2 minutes on one step without typing, or the same button
+  // refused twice. Never while typing, once per step per visit, off with Help tips in Settings. Tapping it asks the assistant.
+  const stepNow = () => where().page === "check" ? "sign" : where().page === "session" ? document.querySelector("[data-scr]:not([hidden])")?.dataset.scr ?? "" : "";
+  const keyNow = () => `${location.hash.split("?")[0]}|${stepNow()}`;
+  const shown = () => JSON.parse(sessionStorage.getItem("walk-nudged") || "[]");
+  let lastTyped = 0;
+  const refused = {};
+  const offer = (why, times = 0) => {
+    const step = stepNow(), key = keyNow(), name = STEP_INFO[step]?.short;
+    if (player || !name || !nudgeDue({ on: nudgesOn(), typing: Date.now() - lastTyped < 5000, idleMs: why === "idle" ? NUDGE_MS : 0, refused: times, key, shown: shown() })) return;
+    sessionStorage.setItem("walk-nudged", JSON.stringify([...shown(), key]));
+    nudge.innerHTML = `<button type="button" class="stuck-ask" data-ask>Need a hand with ${esc(name)}?</button><button type="button" class="wk-x" data-shut aria-label="No thanks">✕</button>`;
+    nudge.hidden = false;
+    nudge.querySelector("[data-ask]").onclick = () => { nudge.hidden = true; ctx.ask?.(`I'm stuck on "${STEP_INFO[step].name}". What do I do here?`); };
+    nudge.querySelector("[data-shut]").onclick = () => (nudge.hidden = true);
   };
-  document.addEventListener("input", (e) => { if (!e.target.closest(".stuck, .asst-panel") && where().page === "session") arm(location.hash.split("?")[0]); });
+  const arm = () => { clearTimeout(idle); if (stepNow()) idle = setTimeout(() => offer("idle"), NUDGE_MS); };
+  document.addEventListener("input", (e) => { if (e.target.closest(".stuck, .asst-panel")) return; lastTyped = Date.now(); nudge.hidden = true; arm(); });
+  // Counted per button; offered on the step the refusal leads to (Next on the last check jumps to what is missing).
+  addEventListener("refused", (e) => { const n = (refused[e.detail] = (refused[e.detail] ?? 0) + 1); setTimeout(() => n >= 2 && offer("refused", n), 400); });
   addEventListener("routed", () => {
     const { page, id, tab } = where(), role = ctx.user().role;
     hide(); nudge.hidden = true; clearTimeout(idle);
     list = walksFor(role, page, tab);
     wrap.hidden = !STUCK_PAGES.includes(page) || (page === "residents" && !id);
-    if (!wrap.hidden && page === "session") arm(location.hash.split("?")[0]);
+    arm(); // each step starts its own 2 minutes
   });
 }

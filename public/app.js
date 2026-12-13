@@ -53,6 +53,7 @@ import { paperBlocks } from "/paper.js";
 import { SUPPORT_TYPES, typeInfo, SESSION_MODES, ENTRY_MODES, MISSED_MODES, DURATIONS, RMS_PROMPTS, KINDS, modeOf } from "/rmstypes.js";
 import { chatsPage, startChatFeed, leaveChats, sendToChat } from "/chat.js";
 import { initWalk, nudgesOn, setNudges } from "/walk.js";
+import { STEP_INFO, stepInfo, coachHint } from "/pagectx.js";
 import { reqMark, reqBanner, requestsCard, requestsTab, wireRequestsTab, raiseDialog, requestsPage } from "/requestsview.js";
 const app = document.getElementById("app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -1271,17 +1272,8 @@ async function session(id, step = "") {
   const mic = `<div class="mic muted">${icon("info", 16)} Talk instead of typing: tap the microphone on your keyboard.</div>`;
   // One question per screen. Each screen's answer goes into the same fields as before, so the note, drafts and checks are unchanged.
   // Under each heading: why this step matters and what to do, in plain words.
-  const INFO = {
-    did: ["This is the main part of the note: what the support actually was.", "Tap what you did, then add the details: who you rang, which form, any reference numbers. Write it as it happened."],
-    rdid: [`Shows ${esc(first)} doing things for themselves, not just being helped.`, `Note anything ${esc(first)} did on their own or with a little help, like making a call or filling in part of a form.`],
-    how: ["This is the outcome: what changed because of the session.", "Write something you could check later, like \"Appointment booked for Mon\". If nothing changed yet, say what's still waiting."],
-    say: [`${esc(first)}'s own words make the note person-centred. Auditors look for them.`, "Write their answer to each question. Put anything they said word for word in quotes. Leave a question blank if you didn't ask it."],
-    seem: [`Tracks ${esc(first)}'s wellbeing from visit to visit.`, "Pick how they came across today. Add a line if something was different from usual."],
-    safe: ["Every session must answer this, even when the answer is no.", "Pick No if there were no worries. If there was a worry, say what it is and follow the safeguarding procedure straight away."],
-    proof: ["Proof turns talk into a result. Without it, the session counts as talk only.", "Take a photo of a letter, screenshot or certificate, or say where the proof is. Tap No proof today if there isn't any."],
-    check: ["The last check before the note is written and signed.", "Read each part. Fix anything listed as missing, then press Elaborate into full note, read it, and sign."],
-  };
-  const scr = (k, q, body) => `<section class="scr stack" data-scr="${k}" hidden><div class="scr-n muted" aria-live="polite"></div><h1 tabindex="-1">${q}</h1>${INFO[k] ? `<div class="scr-info"><div><b>Why:</b> ${INFO[k][0]}</div><div><b>What to do:</b> ${INFO[k][1]}</div></div>` : ""}${body}</section>`;
+  const INFO = Object.fromEntries(Object.keys(STEP_INFO).filter((k) => k !== "next" && k !== "sign").map((k) => { const x = stepInfo(k, esc(first)); return [k, [x.why, x.todo]]; })); // shared with the assistant (pagectx.js)
+  const scr = (k, q, body) => `<section class="scr stack" data-scr="${k}" hidden><div class="scr-n muted" aria-live="polite"></div><h1 tabindex="-1">${q}</h1>${INFO[k] ? `<div class="scr-info"><div><b>Why:</b> ${INFO[k][0]}</div><div><b>What to do:</b> ${INFO[k][1]}</div></div>` : ""}<div class="coach" role="note" hidden></div>${body}</section>`;
   app.innerHTML = `${flowBar(2, `#/prep/${id}`, id)}
   ${sess.worker && sess.worker !== user().name ? `<div class="card warn"><div class="label">Picking up</div><div>${esc(sess.worker)} started this session ${esc(at(sess.startedAt))}. Anything they typed was saved as a draft and is filled in below: check it with them if you can, and write only what you know. The note goes under the name you give at the end.</div></div>` : ""}
   ${scr("did", "What did you do together?", `<div class="muted">Step by step: calls, forms, referrals, reference numbers. Tap to add, then add the details.</div>${tapChips("sum", DID_CHIPS)}
@@ -1428,6 +1420,9 @@ async function session(id, step = "") {
     if (cur === "next") loadIdeas();
     if (cur === "check") $("#visit-more").open ||= drawLeft().some((x) => SCREEN_OF[x.key] === "check" && x.key !== "risk" && x.key !== "goal");
     drawLeft();
+    // Session coach (Help tips on): one idea for this step. It only suggests; it never fills a box.
+    const hint = nudgesOn() && coachHint({ step: cur, risk: ticked("risk")[0] || mainRisk?.name, questions: qs, carried });
+    Object.assign($(`[data-scr="${cur}"] .coach`), { hidden: !hint, textContent: hint ? `Idea: ${hint}` : "" });
     window.scrollTo(0, 0);
     $(`[data-scr="${cur}"] h1`).focus({ preventScroll: true });
   };
@@ -1443,6 +1438,13 @@ async function session(id, step = "") {
     app.querySelectorAll("[data-scr] .alert[role=alert]").forEach((a) => !left.some((x) => (SCREEN_OF[x.key] ?? "check") === a.closest("[data-scr]").dataset.scr) && a.remove()); // that question is answered now
     $("#go").textContent = cur !== "check" ? "Next" : left.length ? "Fix the first thing left" : $("#full").hidden ? "Elaborate into full note" : "Elaborate again";
     return left;
+  };
+  // For the assistant (pagectx.js): this step, its required parts done and not done, and what is left, with the box to jump to.
+  const BOX_OF = { did: "sum", didWords: "sum", resident: "rdid", words: "words", home: "home", present: "present" };
+  app.pageState = () => {
+    const b = gather(), here = complianceChecklist(b, b.nextSteps).filter((x) => x.required && (SCREEN_OF[x.key] ?? "check") === cur);
+    return { step: cur, filled: here.filter((x) => x.ok).map((x) => x.label), empty: here.filter((x) => !x.ok).map((x) => x.label),
+      left: drawLeft().map((x) => ({ ask: x.ask, step: SCREEN_OF[x.key] ?? "check", box: BOX_OF[x.key] })) };
   };
   // Next step: 2-3 ideas from what was typed (STEPS), one tap each; who and when come filled in.
   let ideas = null;
@@ -1500,6 +1502,7 @@ async function session(id, step = "") {
     if (cur !== "check") return go(SCREENS[SCREENS.indexOf(cur) + 1]);
     const body = gather(), left = drawLeft();
     if (left.length) { // take the worker to the question, and say there what is missing
+      dispatchEvent(new CustomEvent("refused", { detail: "go" })); // twice: the "Need a hand?" bubble (walk.js)
       const k = SCREEN_OF[left[0].key] ?? "check";
       go(k);
       setTimeout(() => $(`[data-scr="${k}"] h1`).insertAdjacentHTML("afterend", `<div class="alert" role="alert">${esc(left[0].ask)}</div>`), 50);
@@ -1624,8 +1627,12 @@ async function check(id, step = "note") {
   const ok = app.querySelector("#ok"), btn = app.querySelector("#approve");
   // Everything still needed to sign, listed by the button (the server holds the same rules), instead of an error after pressing it.
   const needSig = modeOf(d.input.how) === "In Person";
+  let signLeft = [];
+  app.pageState = () => ({ step: "sign", rag: audit.rag, fixes: app.querySelectorAll("#fixes .fix-row.must").length, blocked: btn.disabled ? [{ button: "Approve and sign", why: signLeft }] : [] });
+  // A press on the grey Approve button is a refusal too (disabled buttons get no click, but do get pointerdown).
+  btn.parentElement.addEventListener("pointerdown", (e) => e.target.closest("#approve:disabled") && dispatchEvent(new CustomEvent("refused", { detail: "approve" })));
   const drawSign = () => {
-    const left = [audit.rag === "RED" && "Fix the RED items in the list at the top.", nsp, needSig && !inked && !app.querySelector("#sig-why").value.trim() && `${first(r)} signs in the box above, or tap "${first(r)} did not sign" and say why.`, !ok.checked && "Tick to say you have read the note and it is accurate."].filter(Boolean);
+    const left = signLeft = [audit.rag === "RED" && "Fix the RED items in the list at the top.", nsp, needSig && !inked && !app.querySelector("#sig-why").value.trim() && `${first(r)} signs in the box above, or tap "${first(r)} did not sign" and say why.`, !ok.checked && "Tick to say you have read the note and it is accurate."].filter(Boolean);
     app.querySelector("#sign-left").hidden = !left.length;
     app.querySelector("#sign-left").innerHTML = `<div class="label">Left before you can sign <span class="count">${left.length}</span></div><ul class="left-list">${left.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`;
     btn.disabled = left.length > 0;
@@ -1756,7 +1763,7 @@ async function settingsPage() {
     <div><label for="bg-fade">Fade: more fade keeps the writing easy to read</label><input type="range" id="bg-fade" min="${FADE.min}" max="${FADE.max}" step="1" value="${parseInt(getComputedStyle(document.documentElement).getPropertyValue("--bg-fade"))}"></div>
     ${LOOK_GROUPS.map(([k, label, hint, opts]) => `<div class="stack look-g" id="lookg-${k}"><h3 id="look-${k}">${label}</h3>${hint ? `<div class="muted">${hint}</div>` : ""}<div class="seg" role="group" aria-labelledby="look-${k}">${opts.map(([v, l]) => `<button type="button" data-look="${k}" data-v="${v}" aria-pressed="false">${l}</button>`).join("")}</div></div>`).join("")}
     <div class="row"><button type="button" class="btn ghost" id="look-reset">Reset colours, icons and sizes</button></div></div>
-  <div class="card"><h2>Help tips</h2><label class="check"><input type="checkbox" id="walk-nudge"${nudgesOn() ? " checked" : ""}><span>Show "Need a hand? Watch how" if I stop on a session screen for a minute</span></label></div>
+  <div class="card"><h2>Help tips</h2><label class="check"><input type="checkbox" id="walk-nudge"${nudgesOn() ? " checked" : ""}><span>Help tips: a "Need a hand?" bubble if I stop on a session step for 2 minutes, and an idea line on session steps</span></label></div>
   <div id="form-codes"></div>`;
   app.querySelector("#walk-nudge").onchange = (e) => setNudges(e.target.checked);
   const face = staffPhotoUrl(u.name) ? `<img class="avatar xxl" src="${staffPhotoUrl(u.name)}" alt="${esc(u.name)}">` : `<span class="avatar xxl${tint(u.name)}">${esc(initials(u.name))}</span>`;
@@ -2005,6 +2012,7 @@ async function route() {
   const sameFile = (page === "governance" || ((page === "residents" || page === "staff") && id)) && lastPath?.split("/").slice(0, page === "governance" ? 4 : 3).join("/") === path.split("/").slice(0, page === "governance" ? 4 : 3).join("/"), keepY = scrollY;
   if (Object.keys(unsent).length) sendDrafts(); // leaving a session page: send what was typed now, not in 1.5 s
   app.dataset.view = "";
+  app.pageState = null; // the session and sign pages set it again (what the assistant knows about the screen)
   app.classList.remove("is-archived");
   app.oninput = app.onchange = window.onstorage = null;
   leaveChats();
@@ -2096,9 +2104,9 @@ const start = async (me) => {
   const was = await getCopy("me");
   if (was && was.data.username !== me.username) await clearOffline(); // someone else's copy never stays on this phone
   setUser(me);
-  if (!walkReady) walkReady = initWalk({ user, residents: () => residents }) ?? true;
+  if (!walkReady) walkReady = initWalk({ user, residents: () => residents, ask: (q) => fab?.ask(q) }) ?? true;
   if (keepsCopy() && !offline) putCopy("me", me); else if (!keepsCopy()) await wipe();
-  document.body.classList.remove("signed-out"); route(); startChatFeed(toast); (fab ??= floatingAssistant({ canUse: canAssist, findResident: (id) => find(id) })).sync();
+  document.body.classList.remove("signed-out"); route(); startChatFeed(toast); (fab ??= floatingAssistant({ canUse: () => !!user().role, pageOnly: () => !canAssist(), pageState: () => app.pageState?.() ?? null, findResident: (id) => find(id) })).sync();
   if (!offline) syncNow(); // anything typed with no signal last time, then the phone was closed
 };
 // The welcome card's counts: wait for the first page to load the residents, then count from them (no extra load unless it had none).
