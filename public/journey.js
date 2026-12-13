@@ -93,6 +93,12 @@ export function scoreAt(history, name, date) {
 
 // A need's goal is reached at 8 of 10 on the journey scale ("learning to do it"), that is risk 3 or lower.
 export const GOAL = 8;
+// Roadmap style (Settings > Appearance, or the switch on the roadmap): saved with the rest of the look, in this browser only. "" means Path.
+export const STYLES = ["path", "timeline", "board"];
+const lookIn = (store) => { try { return JSON.parse(store.getItem("look") || "{}"); } catch { return {}; } };
+export const roadmapStyle = (store) => (STYLES.includes(lookIn(store).roadmap) ? lookIn(store).roadmap : "path");
+export const setRoadmapStyle = (store, v) => store.setItem("look", JSON.stringify({ ...lookIn(store), roadmap: v === "path" || !STYLES.includes(v) ? "" : v }));
+const PHASE = ["Settling in", "Building habits", "Keeping it going"];
 export const journeyOf = (score) => 11 - score;
 // A plan's weeks in blocks of 4 ("Month 1, 2, 3"), each past, now or ahead of today.
 export function monthsOf(stops, today) {
@@ -145,7 +151,7 @@ export function renderJourney(el, r, { resident = false, onMilestone } = {}) {
   const marks = [...reviews(addMonths(lastDay, 6)), ...(r.deadline ? [["BCC deadline", r.deadline]] : [])].sort((a, b) => a[1].localeCompare(b[1]));
   const qs = quarters(r.moveIn, lastDay), years = Math.ceil(qs.length / 4);
   const qNow = qs.find((q) => q.start <= today && today <= q.end) ?? qs.at(-1);
-  const st = { zoom: "month", plan: cur ?? list.at(-1), year: Math.ceil((qNow?.q ?? 1) / 4), showAll: false, opened: new Set(), list: false, earlier: false };
+  const st = { style: resident ? "board" : roadmapStyle(localStorage), zoom: "month", plan: cur ?? list.at(-1), year: Math.ceil((qNow?.q ?? 1) / 4), showAll: false, opened: new Set(), list: false, earlier: false };
 
   // ---------- pieces ----------
   const isHere = (s) => s.plan.current && s.from <= today && today <= s.to;
@@ -218,6 +224,15 @@ export function renderJourney(el, r, { resident = false, onMilestone } = {}) {
         ${mo.when === "past" && st.opened.has(k) ? `<button type="button" class="linkish" data-close="${k}">Fold up</button>` : ""}</div>
         ${inMonth.map(markTag).join("")}<div class="jtiles">${mo.weeks.map((s, i) => tile(s, i)).join("")}</div></section>`;
     };
+    // Path and Timeline: one line through the weeks, each week a stop hanging off it; a folded month is a short thick piece of line.
+    const stop = (s, i) => `<li class="jst st-${p.current || s.state !== "overdue" ? s.state : "upcoming"}${isHere(s) ? " here" : ""}" style="--d:${i}"><i class="jdot" aria-hidden="true">${s.state === "done" || s.state === "talk" ? svg("check", 12) : ""}</i>${tile(s, i)}</li>`;
+    const stretch = (mo) => {
+      const k = `${p.n}-${mo.m}`, sign = `<span class="jm-sign"><b>Month ${mo.m}</b>${PHASE[mo.m - 1] ? ` · ${PHASE[mo.m - 1]}` : ""}${mo.when === "now" && p.current ? " · now" : ""}</span>`;
+      if (folded(mo, { showAll: st.showAll, opened: st.opened.has(k) })) return `<section class="jm folded">${sign}<span class="jm-seg" aria-hidden="true"></span>${foldCard(p, mo, `data-open="${k}"`)}</section>`;
+      return `<section class="jm${mo.when === "now" ? " now" : ""}" aria-label="Month ${mo.m}">${sign}${mo.when === "past" && st.opened.has(k) ? `<button type="button" class="linkish" data-close="${k}">Fold up</button>` : ""}
+        <ol class="jm-weeks">${mo.weeks.map(stop).join("")}</ol>${marks.filter(([, d]) => d >= mo.from && d <= mo.to).map(markTag).join("")}</section>`;
+    };
+    if (st.style !== "board") return `${done ? complete(p) : ""}${top}<div class="jtl ${st.style}">${months.map(stretch).join("")}</div>`;
     const cols = months.map((mo) => (folded(mo, { showAll: st.showAll, opened: st.opened.has(`${p.n}-${mo.m}`) }) ? "150px" : "minmax(0,1fr)")).join(" ");
     return `${done ? complete(p) : ""}${top}${rail(ws)}<div class="jboard" style="--cols:${cols}">${months.map(col).join("")}</div>`;
   };
@@ -227,12 +242,12 @@ export function renderJourney(el, r, { resident = false, onMilestone } = {}) {
   const yearTabs = () => (years < 2 ? "" : `<div class="jyears" role="group" aria-label="Year">${Array.from({ length: years }, (_, i) => i + 1).map((y) => { const q0 = qs[(y - 1) * 4]; return `<button type="button" data-year="${y}" aria-pressed="${st.year === y}">Year ${y}<small>${esc(monYr(q0.start))}${y === Math.ceil(qNow.q / 4) ? " · now" : ""}</small></button>`; }).join("")}</div>`);
   const yearQs = () => { const out = qs.filter((q) => Math.ceil(q.q / 4) === st.year); while (out.length < 4) { const l = out.at(-1); out.push({ q: l.q + 1, start: addMonths(r.moveIn, 3 * l.q), end: iso(Date.parse(addMonths(r.moveIn, 3 * l.q + 3)) - DAY), later: true }); } return out; };
   const qHead = (q) => `<b>Q${q.q}</b><small>${esc(monYr(q.start))} to ${esc(monYr(q.end))}</small>`;
-  const quarterView = () => `${yearTabs()}<div class="jboard quarters">${yearQs().map((q) => {
+  const quarterView = () => `${yearTabs()}<div class="jboard quarters${st.style === "board" ? "" : " jline"}">${yearQs().map((q) => {
     const bs = q.later ? [] : blocks(q), ws = bs.flatMap((b) => b.mo.weeks), c = counts(ws), isNow = q === qNow;
     return `<section class="jcol${isNow ? " now" : ""}" aria-label="Quarter ${q.q}"><div class="jcol-h">${isNow ? `<span class="jt-here">You are here</span>` : ""}${qHead(q)}${ws.length ? `${bar(c)}<span class="jcnt"><span>${doneLine(c)}</span></span>` : ""}</div>
       ${bs.length ? bs.map(({ p, mo }, i) => `${i && bs[i - 1].p === p ? "" : `<span class="jcol-plan">Plan ${p.n}</span>`}${foldCard(p, mo, `data-plan="${p.n}" data-month="${mo.m}"`)}`).join("") : `<div class="jlater">${q.start > today ? "Not planned yet" : "No weekly plan then"}</div>`}</section>`;
   }).join("")}</div>`;
-  const yearView = () => `${yearTabs()}<div class="jqgrid">${yearQs().map((q) => {
+  const yearView = () => `${yearTabs()}<div class="jqgrid${st.style === "board" ? "" : " jline"}">${yearQs().map((q) => {
     const bs = q.later ? [] : blocks(q), ws = bs.flatMap((b) => b.mo.weeks), c = counts(ws), isNow = q === qNow, names = [...new Set(bs.map((b) => b.p.n))];
     if (!ws.length) return `<div class="jq later"><span class="jq-h">${qHead(q)}</span><span>${q.start > today ? "Not planned yet" : "No weekly plan then"}</span></div>`;
     const got = won(q.start, q.end).length, hi = ws.filter((s) => s.state === "done").slice(-2).map((s) => s.title.replace(/\s*\(\d+\)$/, ""));
@@ -246,6 +261,7 @@ export function renderJourney(el, r, { resident = false, onMilestone } = {}) {
 
   el.innerHTML = `<div class="jr${resident ? " resident" : ""}">
     <div class="jr-tools"><button type="button" class="btn sm" data-act="now">Jump to now</button>
+      ${resident ? "" : `<div class="seg jstyle" role="group" aria-label="View"><span class="jstyle-l" aria-hidden="true">View</span>${STYLES.map((v) => `<button type="button" data-style="${v}" aria-pressed="${st.style === v}">${v[0].toUpperCase() + v.slice(1)}</button>`).join("")}</div>`}
       ${resident || list.length < 2 && years < 2 ? "" : `<div class="seg jzoom" role="group" aria-label="Zoom">${["year", "quarter", "month"].map((z) => `<button type="button" data-zoom="${z}" aria-pressed="${z === "month"}">${z[0].toUpperCase() + z.slice(1)}</button>`).join("")}</div>`}
       <button type="button" class="btn ghost sm" data-act="all" aria-pressed="false">Show all</button>
       <button type="button" class="btn ghost sm" data-act="list" aria-pressed="false">List view</button></div>
@@ -257,6 +273,9 @@ export function renderJourney(el, r, { resident = false, onMilestone } = {}) {
   const draw = () => {
     body.innerHTML = st.list ? listView() : st.zoom === "year" ? yearView() : st.zoom === "quarter" ? quarterView() : monthView();
     el.querySelectorAll("[data-zoom]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.zoom === st.zoom));
+    el.querySelectorAll("[data-style]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.style === st.style));
+    const strip = body.querySelector(".jtl.timeline"), mNow = strip?.querySelector(".jm.now"); // the sideways strip opens at the start of this month
+    if (mNow) strip.scrollLeft += mNow.getBoundingClientRect().left - strip.getBoundingClientRect().left;
     el.querySelector('[data-act="all"]').hidden = st.zoom !== "month" || st.list || !st.plan || !monthsOf(weeksOf(st.plan), today).some((m) => m.when === "past");
   };
 
@@ -314,9 +333,10 @@ export function renderJourney(el, r, { resident = false, onMilestone } = {}) {
     if (act === "list") { st.list = t.getAttribute("aria-pressed") !== "true"; t.setAttribute("aria-pressed", st.list); return draw(); }
     if (act === "all") { st.showAll = t.getAttribute("aria-pressed") !== "true"; t.setAttribute("aria-pressed", st.showAll); return draw(); }
     if (act === "earlier") { st.earlier = !st.earlier; draw(); return body.querySelector('[data-act="earlier"]').focus(); }
+    if (d.style) { st.style = d.style; setRoadmapStyle(localStorage, d.style); st.list = false; el.querySelector('[data-act="list"]').setAttribute("aria-pressed", false); return draw(); }
     if (d.zoom) { st.zoom = d.zoom; st.list = false; el.querySelector('[data-act="list"]').setAttribute("aria-pressed", false); return draw(); }
     if (d.year) { st.year = +d.year; draw(); return body.querySelector(`[data-year="${d.year}"]`).focus(); }
-    if (d.q) { st.zoom = "quarter"; draw(); return body.querySelector(`[aria-label="Quarter ${d.q}"]`)?.scrollIntoView({ block: "nearest", inline: "center" }); }
+    if (d.q) { st.zoom = "quarter"; draw(); return body.querySelector(`[aria-label="Quarter ${d.q}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" }); }
     if (d.open || d.close) { const k = d.open ?? d.close; st.opened[d.open ? "add" : "delete"](k); draw(); return body.querySelector(d.open ? `[aria-label^="Month ${k.split("-")[1]}"] .jt-main` : `[data-open="${k}"]`)?.focus(); }
     if (d.plan) {
       st.plan = list.find((p) => p.n === +d.plan); st.zoom = "month"; st.earlier = false;
@@ -341,7 +361,7 @@ export function renderJourney(el, r, { resident = false, onMilestone } = {}) {
   // Animations (not with reduced motion): the line draws in, tiles appear one after another, this week pulses. Only on first show.
   if (!calm()) { root.classList.add("animate"); setTimeout(() => root.classList.remove("animate"), 2500); }
   draw();
-  if (cur && !resident) requestAnimationFrame(() => body.querySelector(".jt.now")?.scrollIntoView({ block: "nearest", inline: "nearest" }));
+  if (cur && !resident) requestAnimationFrame(() => body.querySelector(".jt.now")?.scrollIntoView({ block: "nearest", inline: "center" }));
 
   // A newly reached week since the last visit gets a banner, and its tile a short glow.
   const curWeeks = cur ? weeksOf(cur) : [], reached = curWeeks.filter((s) => s.state === "done" || s.state === "talk").length;

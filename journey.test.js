@@ -24,7 +24,7 @@ test("current and upcoming stops get ready, overdue ones catch up, a draft is co
   assert.equal(labels({ ...r, draft: {} }, stop("current"))[0], "Continue draft (not signed yet)");
 });
 
-import { scoreHistory, scoreAt, monthsOf, folded, GOAL, journeyOf, areaOf } from "./public/journey.js";
+import { scoreHistory, scoreAt, monthsOf, folded, GOAL, journeyOf, areaOf, stopsFor, STYLES, roadmapStyle, setRoadmapStyle } from "./public/journey.js";
 
 test("a trail's battery along the path uses only recorded scores", () => {
   const r = {
@@ -60,4 +60,32 @@ test("a need is reached at 8 out of 10, and areas get their icon", () => {
   assert.equal(journeyOf(4) >= GOAL, false);
   assert.equal(areaOf("Money").icon, "coin");
   assert.deepEqual(areaOf("Something new"), { icon: "half", accent: "teal" });
+});
+
+test("every roadmap style gets the same weeks: dates, state, area, check-ins and the swap", () => {
+  const swap = { from: "GP review booked", by: "Jo Bloggs", version: 2 };
+  const res = { moveIn: "2026-11-30", notes: [{ date: "2026-12-01", text: "Paid rent. Next step: set up a standing order", proof: "Receipt" }], proofs: [],
+    roadmap: { weeks: [{ week: 1, title: "Rent paid on a set day", risk: "Money" }, { week: 2, title: "Joins the walking group", risk: "Isolation", checkIns: ["Money"], swap }, { week: 3, title: "GP review booked", risk: "Health" }] } };
+  const [w1, w2, w3] = stopsFor(res, "2026-12-08");
+  assert.deepEqual([w1.from, w1.to, w1.state, w1.next, w1.area.icon], ["2026-11-30", "2026-12-06", "done", "set up a standing order", "coin"]);
+  assert.deepEqual([w2.state, w2.checkIns, w2.swap], ["current", ["Money"], swap]);
+  assert.equal(w3.state, "upcoming");
+});
+
+test("the roadmap style is remembered on this device, Path by default, and keeps the rest of the look", () => {
+  const box = new Map(), store = { getItem: (k) => box.get(k) ?? null, setItem: (k, v) => box.set(k, String(v)) };
+  assert.deepEqual(STYLES, ["path", "timeline", "board"]);
+  assert.equal(roadmapStyle(store), "path");
+  store.setItem("look", JSON.stringify({ scheme: "ocean" }));
+  setRoadmapStyle(store, "timeline");
+  assert.equal(roadmapStyle(store), "timeline");
+  assert.equal(JSON.parse(box.get("look")).scheme, "ocean");
+  setRoadmapStyle(store, "board");
+  assert.equal(roadmapStyle(store), "board");
+  setRoadmapStyle(store, "path");
+  assert.equal(JSON.parse(box.get("look")).roadmap, ""); // same as Settings > Appearance, where "" is Path
+  setRoadmapStyle(store, "nonsense");
+  assert.equal(roadmapStyle(store), "path");
+  store.setItem("look", "{broken");
+  assert.equal(roadmapStyle(store), "path");
 });

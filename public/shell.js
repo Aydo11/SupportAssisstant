@@ -152,7 +152,7 @@ export function applyBackground() {
 applyBackground();
 // Personal look (Settings > Appearance): colour scheme, menu icon colours, text size, spacing, corners, menu words. Saved in this browser only.
 // index.html puts the saved scheme in place before the page paints; this keeps it up to date.
-export const LOOK = { scheme: "", custom: "#1f8a70", icons: "", text: "", density: "", corners: "", labels: "" };
+export const LOOK = { scheme: "", custom: "#1f8a70", icons: "", text: "", density: "", corners: "", labels: "", roadmap: "" };
 export const look = () => { try { return { ...LOOK, ...JSON.parse(localStorage.getItem("look") || "{}") }; } catch { return { ...LOOK }; } };
 export function applyLook() {
   const l = look(), d = document.documentElement, css = schemeCss(l.scheme, l.custom);

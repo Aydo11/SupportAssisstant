@@ -1497,3 +1497,64 @@ button.jq:hover{background:var(--hover)}
   .jt-acts .btn{flex-basis:100%;min-height:44px}
   .jr-tools .seg{flex-basis:100%;order:-1}
 }
+/* ---------- Roadmap Path and Timeline: one line through the weeks, each week a stop on it ---------- */
+.jr-tools .jstyle{flex:0 1 300px}.jstyle-l{align-self:center;padding:0 6px 0 8px;font-size:13px;font-weight:600;color:var(--muted)}
+.jtl{display:flex;flex-direction:column;gap:14px}
+.jm{position:relative;display:flex;flex-direction:column;gap:8px;min-width:0}
+.jm-sign{display:inline-flex;align-items:center;gap:4px;width:max-content;max-width:100%;font-size:12.5px;color:var(--brand-text);background:var(--brand-soft);border:1px solid var(--brand);border-radius:6px;padding:2px 10px}
+.jm-sign b{font-family:var(--font-head)}
+.jm-weeks{list-style:none;margin:0;padding:0;display:flex;gap:12px}
+.jst{position:relative;flex:1 1 0;display:flex;flex-direction:column;padding-top:32px;min-width:0}.jst.here{flex-grow:1.7}
+.jst::before{content:"";position:absolute;top:12px;left:-12px;right:0;height:4px;border-radius:2px;background:var(--line-strong)}
+.jst:first-child::before{left:0}
+.jst.st-done::before,.jst.st-talk::before,.jst.here::before{background:var(--brand)}
+.jdot{position:absolute;z-index:1;top:4px;left:calc(50% - 10px);width:20px;height:20px;box-sizing:border-box;display:grid;place-items:center;border-radius:50%;background:var(--card);border:3px solid var(--line-strong);color:var(--on-brand)}
+.st-done .jdot{background:var(--brand);border-color:var(--brand)}
+.st-talk .jdot{background:var(--brand-soft);border-color:var(--brand);color:var(--brand-text)}
+.st-overdue .jdot{background:var(--amber-soft);border-color:var(--amber)}
+.jst.here .jdot{top:0;left:calc(50% - 14px);width:28px;height:28px;border:5px solid var(--brand);animation:jdot 2.6s ease-in-out 1.4s infinite}
+.jm-seg{display:block;width:72px;height:10px;border-radius:5px;background:var(--brand)}
+.jm.folded{flex-direction:row;flex-wrap:wrap;align-items:center;gap:10px}
+.jm.folded .jfold{flex:1 1 300px;max-width:560px;flex-direction:row;flex-wrap:wrap;align-items:center;gap:6px 14px}
+/* Path, laptop: months stack down a spine on the left, and each month's line runs left to right off it */
+.jtl.path{border-left:4px solid var(--line-strong);padding-left:16px}
+.jtl.path .jm-sign{margin-left:-20px;border-radius:0 6px 6px 0}
+/* Timeline, laptop: one strip left to right that scrolls sideways */
+.jtl.timeline{flex-direction:row;gap:12px;overflow-x:auto;padding-bottom:10px;align-items:flex-start}
+.jtl.timeline .jm{flex:none}
+.jtl.timeline .jm-weeks{display:flex}
+.jtl.timeline .jst{flex:none;width:220px}.jtl.timeline .jst.here{width:290px}
+.jtl.timeline .jm:not(:first-child) .jst:first-child::before{left:-24px}
+.jtl.timeline .jm.folded{width:220px;flex-direction:column;align-items:stretch;gap:8px}
+.jtl.timeline .jm.folded .jm-seg{width:auto;margin:2px -12px 4px -12px;height:10px}
+.jtl.timeline .jm.folded .jfold{flex-direction:column;align-items:stretch;flex:none}
+/* Year and Quarter in Path and Timeline: a line running through the tiles */
+.jline{position:relative;padding-top:30px}.jline::before{content:"";position:absolute;left:0;right:0;top:12px;height:4px;background:var(--brand);border-radius:2px}
+.jline>*{position:relative}
+.jline>*::before{content:"";position:absolute;z-index:1;top:-26px;left:calc(50% - 9px);width:18px;height:18px;box-sizing:border-box;border-radius:50%;background:var(--brand);border:3px solid var(--card)}
+.jline>.later::before{background:var(--card);border-color:var(--line-strong)}
+.jline>.now::before{width:26px;height:26px;top:-30px;left:calc(50% - 13px);background:var(--card);border:5px solid var(--brand);animation:jdot 2.6s ease-in-out 1.4s infinite}
+.jr.animate .jst::before{transform-origin:left;animation:grow-x .45s ease-out calc(var(--d,0) * 90ms) both}
+.jr.animate .jdot{animation:up .35s cubic-bezier(.2,.8,.2,1) calc(var(--d,0) * 90ms + 200ms) both}
+.jr.animate .jline::before{transform-origin:left;animation:grow-x .8s ease-out both}
+@keyframes grow-y{from{transform:scaleY(0)}}
+@media (prefers-reduced-motion:reduce){.jst.here .jdot,.jline>.now::before{animation:none}}
+@media (max-width:700px){
+  /* Phone: both run down the page, the line on the left and each week to its right */
+  .jtl.path,.jtl.timeline{flex-direction:column;overflow:visible;border-left:0;padding-left:0;gap:10px}
+  .jtl .jm{width:auto!important;padding-left:36px}
+  .jtl .jm::before{content:"";position:absolute;left:14px;top:-10px;bottom:0;width:4px;background:var(--line-strong)}
+  .jtl .jm:first-child::before{top:12px}
+  .jtl.path .jm-sign{margin-left:0;border-radius:6px}
+  .jm-weeks,.jtl.timeline .jm-weeks{display:flex;flex-direction:column;gap:10px}
+  .jst,.jtl.timeline .jst,.jtl.timeline .jst.here{width:auto;padding-top:0}
+  .jst::before,.jst:first-child::before,.jtl.timeline .jm:not(:first-child) .jst:first-child::before{top:-10px;bottom:0;left:-22px;right:auto;width:4px;height:auto;border-radius:0}
+  .jdot{top:6px;left:-30px}.jst.here .jdot{top:2px;left:-34px}
+  .jm.folded{flex-direction:column;align-items:stretch}
+  .jtl .jm.folded .jm-seg{position:absolute;left:11px;top:0;bottom:0;width:10px;height:auto;margin:0}
+  .jm.folded .jfold,.jtl.timeline .jm.folded .jfold{flex:none;max-width:none;display:grid}
+  .jqgrid.jline{grid-template-columns:1fr}
+  .jline{padding:0 0 0 34px}.jline::before{left:12px;right:auto;top:0;bottom:0;width:4px;height:auto}
+  .jline>*::before{top:14px;left:-31px}.jline>.now::before{top:10px;left:-35px}
+  .jr.animate .jst::before,.jr.animate .jline::before{transform-origin:top;animation-name:grow-y}
+}
