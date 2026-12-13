@@ -15,7 +15,7 @@ const SR = window.SpeechRecognition || window.webkitSpeechRecognition; // the sa
 const MIC = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>`;
 const hm = (iso) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 const tel = (p) => `tel:${String(p).replace(/[^\d+]/g, "")}`;
-const CAP = { quote: "“”", photo: "Photo", note: "Note", worry: "Worried" };
+const CAP = { quote: "“”", photo: "Proof", note: "Note", worry: "Worried" };
 const SVG = (d, size = 22) => `<svg class="ico" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const SPARK = SVG('<path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>', 20);
 const OUT_ICON = { done: icon("check", 22), not: SVG('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'), no: icon("close", 22) };
@@ -40,7 +40,7 @@ export function livePage(app, ctx) {
   app.innerHTML = `<div class="live" id="live">
     <header class="lv-top"><a class="icon-btn" href="#/prep/${esc(r.id)}" aria-label="Back to Get ready">${icon("back")}</a>
       <div class="grow lv-who"><div class="lv-name"><b>${esc(first)}</b> <span class="muted">· ${esc(r.prep.mainFocus)}</span></div><div class="muted lv-clock" id="lv-clock"></div><div class="draft-status muted" id="draft-status" role="status"></div></div>
-      ${mats.length ? `<button type="button" class="lv-mats" id="lv-mats" aria-haspopup="dialog">${icon("note", 18)}<span>Materials (${mats.length})</span></button>` : ""}
+      ${mats.length ? `<button type="button" class="lv-mats" id="lv-mats" aria-haspopup="dialog" aria-label="Materials (${mats.length})">${icon("list", 18)}<span><span class="lv-mats-w">Materials </span>(${mats.length})</span></button>` : ""}
       <button type="button" class="lv-ai asst-btn" aria-label="Ask AI about this step">${SPARK}<span>Ask AI</span></button>
       <a class="lv-skip" href="#/session/${esc(r.id)}">Skip to write-up</a></header>
     <div class="lv-signbar"><div id="lv-sign-clock"></div></div>
@@ -107,7 +107,7 @@ export function livePage(app, ctx) {
     return `${head(t, areaIcon(area.icon, 26), esc(x.title))}${resPill(t, o)}
         ${key ? `<div class="lv-key"><div class="lv-lbl">What to say</div><p class="lv-say">${esc(key)}</p>${extra ? `<p class="lv-do">${esc(extra)}</p>` : ""}</div>` : ""}
         ${x.show || x.showOther ? `<button type="button" class="btn ghost lv-show-btn" id="lv-show-btn">${EYE} Show ${esc(first)}</button>` : ""}
-        ${mats.filter((m) => m.step === t.i).map((m) => `<button type="button" class="btn lv-mat-btn" data-mat="${esc(m.id)}">${icon("note", 20)} <span>Material: ${esc(m.name)}</span></button>`).join("")}
+        ${mats.filter((m) => m.step === t.i).map((m) => `<button type="button" class="btn lv-mat-btn" data-mat="${esc(m.id)}">${icon("list", 20)} <span>Material: ${esc(m.name)}</span></button>`).join("")}
         ${L.proof?.[t.i] ? `<div class="lv-res done">${small("done")} Proof saved: ${esc(L.proof[t.i])}</div>` : ""}
         ${fold("Do together", bullets(x.together?.length ? x.together : []), true)}
         ${fold("What to expect", x.expect ? `<p>${esc(x.expect)}</p>` : "")}
@@ -174,7 +174,7 @@ export function livePage(app, ctx) {
   $("#lv-mats")?.addEventListener("click", () => {
     listDlg.innerHTML = `<div class="stack lv-sheet-in"><div class="row between"><h2 id="lv-th">Materials (${mats.length})</h2><button type="button" class="icon-btn" data-x aria-label="Close">${icon("close")}</button></div>
       <div class="muted">Sheets to use with ${esc(first)} today. Tap one to open it.</div>
-      <ul class="lv-list">${mats.map((m) => `<li><button type="button" data-open-mat="${esc(m.id)}"><span><b>${esc(m.name)}</b><span class="muted lv-st">For: ${esc(steps[m.step]?.title ?? "today")}${L.proof?.[m.step] ? " · proof saved" : ""}</span></span></button></li>`).join("")}</ul></div>`;
+      <ul class="lv-list lv-tasklist">${mats.map((m) => `<li class="${L.proof?.[m.step] ? "done" : "none"}"><button type="button" data-open-mat="${esc(m.id)}"><span class="lv-tick">${L.proof?.[m.step] ? small("done") : icon("list", 18)}</span><span><b>${esc(m.name)}</b><span class="muted lv-st">For: ${esc(steps[m.step]?.title ?? "today")}${L.proof?.[m.step] ? " · filled-in copy saved" : ""}</span></span></button></li>`).join("")}</ul></div>`;
     listDlg.showModal(); listDlg.querySelector("[data-open-mat]")?.focus();
   });
   // The checklist: every task and how it stands; tap one to go to it.

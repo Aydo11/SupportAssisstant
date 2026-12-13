@@ -133,6 +133,15 @@ export const checklistHtml = (g, { first, onCall }) => `<h2>Session guide: ${esc
   <h3>Proof to save</h3><ul>${g.proof.map((x) => `<li>☐ ${esc(x)}</li>`).join("")}</ul>
   <h3>Safety</h3><ul>${SAFETY.map((x) => `<li>${esc(x)}</li>`).join("")}</ul><p>Emergency: 999. Manager or on-call: ${esc(onCall || "ask your manager")}.</p>`;
 
+// Get ready: one small line naming the session material made with the guide (material.js); each name opens a preview.
+export function materialLine(el, g, { first, toast }) {
+  const mats = g?.material ?? [], today = new Date().toISOString().slice(0, 10);
+  if (!mats.length) return;
+  el.insertAdjacentHTML("beforeend", `<div class="mt-ready">${icon("list", 16)} Material ready: ${mats.map((m) => `<button type="button" class="link-btn" data-mat="${esc(m.id)}" aria-label="Preview ${esc(m.name)}">${esc(m.name)}</button>`).join(", ")} <span class="muted">(tap to preview)</span></div>`);
+  el.querySelectorAll("[data-mat]").forEach((b) => (b.onclick = () => openMaterial(mats.find((m) => m.id === b.dataset.mat), { first, services: g.services ?? [], serviceHtml: (s) => serviceBody(s, today), toast, preview: true })
+    .addEventListener("close", () => b.focus())));
+}
+
 export async function guideCard(el, { api, r, first, draft, toast, open = [], onReady, auto = false }) {
   const id = r.id, today = new Date().toISOString().slice(0, 10);
   let g = r.prep?.guide, onCall = "";
@@ -143,13 +152,9 @@ export async function guideCard(el, { api, r, first, draft, toast, open = [], on
     if (g) onReady?.(g);
     const head = `<div class="row between"><h2>${icon("map", 20)} Session guide</h2>${g ? `<span class="pill soft">${g.steps.length} steps</span>` : ""}</div>`;
     const body = g ? guideHtml({ ...g, rid: id }, { first, onCall, today }) : "";
-    const mats = g?.material ?? [];
     el.innerHTML = `<div class="card gd-card">${head}<div class="muted">Step by step for today: what to say, who to use, what to expect and what proof to save.</div>
-        ${mats.length ? `<div class="mt-ready">${icon("note", 16)} <span>Material ready: ${mats.map((m) => `<button type="button" class="link-btn" data-mat="${esc(m.id)}" aria-label="Preview ${esc(m.name)}">${esc(m.name)}</button>`).join(", ")}</span> <span class="muted">· tap to preview</span></div>` : ""}
         ${g ? `<details${el.dataset.open ? " open" : ""}><summary>Open session guide</summary>${body}</details>` : `<button type="button" class="btn" id="gd-make">Open session guide</button><div id="gd-msg" aria-live="polite"></div>`}</div>`;
     el.querySelector("details")?.addEventListener("toggle", (e) => (el.dataset.open = e.target.open ? "1" : ""));
-    el.querySelectorAll("[data-mat]").forEach((b) => (b.onclick = () => openMaterial(mats.find((m) => m.id === b.dataset.mat), { first, services: g.services ?? [], serviceHtml: (s) => serviceBody(s, today), toast: toast ?? (() => {}), preview: true })
-      .addEventListener("close", () => b.focus())));
     el.querySelector("#gd-make")?.addEventListener("click", () => make(false));
     el.querySelector("#gd-again")?.addEventListener("click", () => make(true));
     el.querySelector("#gd-print")?.addEventListener("click", () => printDoc(`${r.name} - Session guide - ${today}`, checklistHtml(g, { first, onCall })));
