@@ -214,7 +214,7 @@ function mockRms(ctx) {
   const answers = [...ctx.matchAll(/^Q\d+: (.*)\nRESIDENT ANSWER \(as typed\): (.+)$/gm)].filter((m) => m[2].trim()).map((m) => `Asked ${lc(m[1].replace(/["“”]/g, "").replace(/\?.*$/, ""))}, ${name} answered: ${dot(m[2].trim())}`); // the question unquoted: quotes are for the resident's words only
   const extra = (get("WORKER'S ANSWERS TO EARLIER QUESTIONS \\(facts, in the worker's words\\)").split(" | ").filter(Boolean)).filter((x) => x.includes(" Answer: ")).map((x) => dot((x.split(" Answer: ")[1] ?? "").replace(/^./, (c) => c.toUpperCase())));
   return [
-    `On ${day} we worked on ${get("RISKS WORKED ON \\(risk assessment\\)") || "[NOT GIVEN]"}${given(goals) ? `, which links to ${name}'s support plan goal: ${lc(goals)}` : ""}.${follow && follow !== "none" ? ` We started from the step agreed last time: ${dot(follow)}` : ""}`,
+    `On ${day} we worked on ${get("RISKS WORKED ON \\(risk assessment\\)") || "[NOT GIVEN]"}${given(goals) ? `, which links to ${name}'s support plan goal: ${lc(goals)}` : ""}.${follow && follow !== "none" ? ` We started from the step agreed last time: ${dot(follow)}` : ""}${get("FOCUS CHOSEN") ? ` Today's focus was ${get("FOCUS CHOSEN").replace(/^(.*?)\. /, (_, t) => `${lc(t)}: `)}` : ""}`,
     `${name} and ${worker} met ${mode}${get("START") ? ` at ${get("START")}` : ""}.${v ? ` The session ${v.about.replace(/^started/, "started at").replace(/\.$/, "")}. ${name} presented as: ${lc(v.presented)}. Their room or home: ${lc(v.home)}. Safeguarding check: ${lc(v.sg)}. Time was spent as follows: ${v.time}.` : ""}`,
     `During the session we ${lc(sum || "[NOT GIVEN]").replace(/^we /i, "").replace(/\.$/, "")}.${v && given(v.did) ? ` ${name} did this themselves: ${dot(lc(v.did))}` : ""}${extra.length ? ` ${extra.join(" ")}` : ""}`,
     `What came out of it: ${dot(outcome || "[NOT GIVEN]")}${v && given(v.barriers) ? ` What got in the way: ${dot(lc(v.barriers))}` : ""}${answers.length ? ` ${answers.join(" ")}` : ""}`,
@@ -293,6 +293,27 @@ function mockIntake(files) {
 // Demo guided risk assessment: the answer lines as { id, area, question, answer, words }.
 const answerLines = (ctx) => [...ctx.matchAll(/^\[(\w+)\.(\w+)\] [^.]+\. (.+?): (.*)$/gm)].map((m) => ({ id: `${m[1]}.${m[2]}`, area: m[1], key: m[2], question: m[3], answer: m[4].replace(/^"(.*)" \(RESIDENT'S OWN WORDS: quote exactly\)$/, "$1"), words: /RESIDENT'S OWN WORDS/.test(m[4]) }));
 const flaggedOf = (ctx) => (ctx.match(/^FLAGGED: (.*)$/m)?.[1] ?? "").split(", ").filter(Boolean).map((x) => x.split(" = "));
+const chosenPrep = (ctx) => {
+  const m = ctx.match(/^([A-Z]+) CHOSE TODAY'S FOCUS: "(.*?)"(?: \(risk: (.*?)\))?\. (.*?)\. Use it/m);
+  if (!m) return null;
+  const [, who, t, risk = "", how] = m, name = who[0] + who.slice(1).toLowerCase(), checks = ctx.match(/Keep a quick check-in on (.*?) \(/)?.[1].split(" and ") ?? [];
+  return {
+    proofToCollect: [`Something that shows the step on ${t}: a letter, screenshot or photo`],
+    whereNow: `${how}: ${t}.`,
+    plannedOutcome: `${name} agrees one small step on ${t} and does it, with proof saved.`,
+    mainFocus: t, checkIns: checks, whyThisFocus: `${how}.`,
+    questions: [
+      { text: `Today is about ${t}. What would make it useful for you?`, forRisk: risk },
+      { text: `What is happening with ${t} right now?`, forRisk: risk },
+      { text: `What is one small step on ${t} you could do this week?`, forRisk: risk },
+      ...checks.map((c) => ({ text: `Quick check-in: how are things with ${c.replace(/\s*\(\d+\)/, "").toLowerCase()}?`, forRisk: c })),
+    ],
+    before: [{ title: "Read last week's note", why: "Start from what was agreed." }, { title: "Tell a colleague your visit times", why: "Lone working." }],
+    bring: [{ title: `Anything about ${t} (letters, numbers, forms)`, why: `So ${name} can act on it today.` }],
+    after: [{ title: "Save proof the same day", why: "A note without proof counts as talk only." }],
+  };
+};
+
 const mocks = {
   RISKQ: (ctx) => {
     const lines = answerLines(ctx);
@@ -319,7 +340,8 @@ const mocks = {
     ],
     gaps: ["Money (7) and mental health (6) have no signed risk management plan in the risk assessment."],
   }),
-  PREPARE: (ctx) => ({
+  // With a chosen focus the mock follows it, so --demo shows the choice carried through.
+  PREPARE: (ctx) => chosenPrep(ctx) ?? ({
     proofToCollect: ["Rent statement or payment screenshot showing this week's rent went out"],
     whereNow: "Week 6. Budget written last week; the open next step is to check it lasted the week.",
     plannedOutcome: "Rent paid on time by Fri, with the payment screenshot saved to Proofs; Alex keeps to the budget for a second week.",
@@ -340,7 +362,7 @@ const mocks = {
     sections: [
       ...(visitLines(ctx) ? [{ heading: "About the visit", text: `[Mock] ${visitLines(ctx).about} Presented as: ${visitLines(ctx).presented}. Room or home: ${visitLines(ctx).home}. Safeguarding check: ${visitLines(ctx).sg}. Time: ${visitLines(ctx).time}.`, source: "worker" }] : []),
       { heading: "Goal / risk", text: ctx.match(/RISKS WORKED ON \(risk assessment\): ([^\n]*)/)?.[1] + "; " + ctx.match(/GOALS WORKED ON: ([^\n]*)/)?.[1], source: "plan" },
-      { heading: "What we did", text: "[Mock] " + (ctx.match(/WORKER SUMMARY:\n([^\n]*)/)?.[1] ?? ""), source: "worker" },
+      { heading: "What we did", text: "[Mock] " + (ctx.match(/^FOCUS CHOSEN: (.*)$/m)?.[1].replace(/^(.*?)\. (.*)\.$/, "Focus: $1. $2. ") ?? "") + (ctx.match(/WORKER SUMMARY:\n([^\n]*)/)?.[1] ?? ""), source: "worker" },
       { heading: "What came out of it", text: "[Mock] " + (ctx.match(/WHAT CAME OUT OF IT \(worker\): ([^\n]*)/)?.[1] ?? "[NOT GIVEN]").replace(/\.$/, "") + ".", source: "worker" },
       { heading: "What changed", text: `${ctx.match(/RESIDENT: (\w+)/)?.[1] ?? "The resident"} said: "${ctx.match(/RESIDENT'S OWN WORDS \(quote exactly\): "(.*)"$/m)?.[1] ?? ""}"`, source: "resident" },
       { heading: "Proof", text: /PROOF SAVED: none/.test(ctx) ? "Talk only: no proof yet." : ctx.match(/PROOF SAVED: ([^\n]*)/)[1] + " (saved to Proofs).", source: "worker" },
