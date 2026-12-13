@@ -460,7 +460,7 @@ const routes = {
   // Exports are built in the browser from the stored records; each one is logged here (append-only), nothing else changes.
   "POST /api/export-log": (r, b, _, who) => {
     const format = String(b.format ?? "");
-    if (!["summary", "text", "pdf", "csv"].includes(format)) bad("Unknown export format.");
+    if (!["summary", "text", "pdf", "csv", "zip"].includes(format)) bad("Unknown export format.");
     (store._aiLog ??= []).push({ at: new Date().toISOString(), who: who.name, role: who.role, action: "export", what: `${r.name}: ${String(b.what ?? "").slice(0, 200)}`, outcome: format, residentId: r.id });
     save();
     return { ok: true };
