@@ -132,11 +132,12 @@ test("with no guide, every step still has the sections, from Get ready and the t
 // ---- The session screen's tasks: the guide and Get ready's questions together, made sure of before Finish.
 const QS = [{ text: 'Did "Ring the GP" happen? What came of it?', forRisk: "Last time's next step" }, { text: "Today is about money. What would make it useful for you?" }, { text: "Quick check-in: how are things with sleep?" }];
 
-test("every Get ready question and every guide step is a task, in order: check-in, questions, the focus, safeguarding, next step", () => {
+test("every Get ready question and every guide step is a task, in order: check-in, questions, the focus, safeguarding (the Agree what's next card is the next step)", () => {
   const t = liveTasks(steps, QS);
-  assert.deepEqual(t.filter((x) => x.kind === "step").map((x) => x.i).sort(), steps.map((_, i) => i));
+  assert.equal(steps.at(-1).title, "Agree the next step");
+  assert.deepEqual(t.filter((x) => x.kind === "step").map((x) => x.i).sort(), steps.slice(0, -1).map((_, i) => i));
   assert.deepEqual(t.filter((x) => x.kind === "ask").map((x) => x.title).sort(), QS.map((q) => q.text).sort());
-  assert.deepEqual(t.map((x) => x.id), ["s0", "q0", "q2", "q1", ...steps.slice(1, -1).map((_, i) => `s${i + 1}`), "sg", `s${steps.length - 1}`]);
+  assert.deepEqual(t.map((x) => x.id), ["s0", "q0", "q2", "q1", ...steps.slice(1, -1).map((_, i) => `s${i + 1}`), "sg"]);
   assert.deepEqual(t.filter((x) => x.required).map((x) => x.id), [`s${focusStep(steps)}`, "sg"]); // today's focus and safeguarding
   assert.equal(steps[focusStep(steps)].title, "Do one thing together");
   assert.equal(liveTasks(liveSteps({ mainFocus: "Rent" }), []).find((x) => x.focus).title, "Rent"); // no guide: the focus step itself
@@ -147,7 +148,7 @@ test("answers typed on Get ready carry over as done; Finish lists what is not do
   assert.deepEqual(taskOut(t.find((x) => x.id === "q0"), live, { q0: "Yes, booked for Monday" }), { s: "done", answered: true });
   assert.equal(taskOut(t.find((x) => x.id === "q1"), live, { q1: "   " }), null); // blank is not an answer
   const left = undone(t, live, { q0: "Yes, booked for Monday" });
-  assert.deepEqual(left.map((x) => x.id), ["q2", "q1", ...steps.slice(1, -1).map((_, i) => `s${i + 1}`), "sg", `s${steps.length - 1}`]);
+  assert.deepEqual(left.map((x) => x.id), ["q2", "q1", ...steps.slice(1, -1).map((_, i) => `s${i + 1}`), "sg"]);
   const all = { out: Object.fromEntries(steps.map((_, i) => [i, { s: "done" }])), more: { q1: { s: "not" }, q2: { s: "no" } }, caps: [{ k: "worry", text: "x" }] };
   assert.deepEqual(undone(t, all, { q0: "Yes" }), []); // a raised worry answers the safeguarding check
 });
@@ -187,4 +188,11 @@ test("the write-up has no guide panel, and Get ready has no ticks: steps are tic
   assert.ok(writeUp.length > 1000);
   assert.doesNotMatch(writeUp, /guideCard|id="gd"|gd-starter/);
   assert.doesNotMatch(gv, /name="gdtick"|Mark step done/);
+});
+
+test("no double tasks: a Last time question replaces the check-last-time step", () => {
+  const st = [{ title: "Check last time's step" }, { title: "Ask what they want" }, { title: "Do one thing together" }, { title: "Agree the next step" }];
+  const t = liveTasks(st, [{ text: "Last time we agreed to look at college courses. How did that go?" }]);
+  assert.deepEqual(t.map((x) => x.title), ["Last time we agreed to look at college courses. How did that go?", "Ask what they want", "Do one thing together", "Safeguarding check"]);
+  assert.equal(liveTasks(st, []).at(0).title, "Check last time's step"); // kept when there is no Last time question
 });

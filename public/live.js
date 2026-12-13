@@ -40,7 +40,10 @@ export const focusStep = (steps) => (steps.length >= 3 ? steps.length - 2 : 0);
 export function liveTasks(steps = [], questions = []) {
   const qs = questions.map((q, k) => ({ id: `q${k}`, kind: "ask", k, title: q?.text ?? String(q) }));
   const st = steps.map((x, i) => ({ id: `s${i}`, kind: "step", i, title: x.title, ...(i === focusStep(steps) && { required: true, focus: true }) }));
-  const last = st.length > 1 ? st.pop() : null, head = st.length > 1 ? [st.shift()] : [];
+  let last = st.length > 1 ? st.pop() : null, head = st.length > 1 ? [st.shift()] : [];
+  // No doubles: the "Agree what's next" card (added by every caller) is the next step, and a "Last time…" question is the check on last time's step.
+  if (last && !last.focus && /next step/i.test(last.title)) last = null;
+  if (head[0] && !head[0].focus && /last time/i.test(head[0].title) && questions.some((q) => q?.forRisk === "Last time's next step" || /^Last time (you|we)\b/i.test(q?.text ?? ""))) head = [];
   return [...head, ...qs.filter((t) => opening(questions[t.k])), ...qs.filter((t) => !opening(questions[t.k])), ...st,
     { id: "sg", kind: "safe", title: "Safeguarding check", required: true }, ...(last ? [last] : [])];
 }
