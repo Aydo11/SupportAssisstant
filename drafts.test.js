@@ -126,6 +126,16 @@ test("server: signing the note clears the draft", async () => {
   assert.equal(x.status, 200, x.text);
   assert.match(x.json.input.summary, /Reference number 4471 given by the council$/);
   assert.ok(x.json.note && x.json.audit);
+  // A run of fixes saves each Accept without the slow full re-check; the note can't be signed until it is checked once.
+  const sec = x.json.note.sections.find((y) => / /.test(y.text)), word = sec.text.split(" ")[0];
+  const fix = await call("jo.bloggs", "/api/edit/apply", { id: "robin", instruction: "test", accepted: [{ section: sec.heading, before: word, after: word }], rejected: 0, recheck: false });
+  assert.equal(fix.status, 200, fix.text);
+  assert.equal(fix.json.auditStale, true);
+  assert.equal((await call("jo.bloggs", "/api/approve", { id: "robin", signedBy: "x" })).status, 400); // not checked again yet
+  const rc = await call("jo.bloggs", "/api/edit/recheck", { id: "robin" });
+  assert.equal(rc.status, 200, rc.text);
+  assert.equal(rc.json.auditStale, false);
+  assert.ok(rc.json.audit);
   const a = await call("jo.bloggs", "/api/approve", { id: "robin", signedBy: "x", tenantSig: { reason: "Did not want to sign today" } });
   assert.equal(a.status, 200, a.text);
   assert.equal(await loadDraft("jo.bloggs", "robin"), null);

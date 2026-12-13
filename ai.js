@@ -170,7 +170,7 @@ export async function ask(mode, context, files = []) {
     max_tokens: loose ? 32000 : 16000,
     betas: ["server-side-fallback-2026-07-01"],
     fallbacks: "default",
-    output_config: { effort: mode.endsWith("AUDIT") ? "high" : "medium", ...(!loose && { format: betaZodOutputFormat(schemas[mode]) }) },
+    output_config: { effort: mode.endsWith("AUDIT") ? "high" : mode === "EDIT" ? "low" : "medium", ...(!loose && { format: betaZodOutputFormat(schemas[mode]) }) },
     system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } }],
     messages: [{ role: "user", content: [...docs, { type: "text", text: `MODE: ${mode}\nToday: ${new Date().toDateString()}\n\n${context}${loose ? `\n\nReply with only one JSON object, no other text, matching this JSON Schema:\n${JSON.stringify(z.toJSONSchema(schemas[mode]))}` : ""}` }] }],
   };

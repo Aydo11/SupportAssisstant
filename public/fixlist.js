@@ -91,10 +91,11 @@ export function fixList(host, { r, d, flags, post, esc, diff, reload }) {
     const cannot = [], was = box.id === "fix-review" ? "" : box.innerHTML; // a single item's own buttons come back if nothing changed
     let blocked = 0, k = 0, queue = [], n = 0, changed = false;
     // Ask for one item's changes only once the ones before it are settled, so each fix sees the note as it is now.
-    const fetchNext = async () => {
+    let pending = null;
+    const fetchNext = async (quiet) => {
       while (k < list.length) {
         const x = list[k++];
-        box.innerHTML = `<div class="row muted"><div class="spin sm"></div>Asking AI for changes${list.length > 1 ? ` (${k} of ${list.length})` : ""}…</div>`;
+        if (!quiet) box.innerHTML = `<div class="row muted"><div class="spin sm"></div>Asking AI for changes${list.length > 1 ? ` (${k} of ${list.length})` : ""}…</div>`;
         try {
           const res = await post("/api/edit", { id: r.id, instruction: x.instruction, fix: x.fixText ?? "" }), ok = res.changes.filter((c) => c.ok);
           blocked += res.changes.length - ok.length;
@@ -105,7 +106,14 @@ export function fixList(host, { r, d, flags, post, esc, diff, reload }) {
       return [];
     };
     const next = async () => {
-      if (n >= queue.length) { queue = await fetchNext(); n = 0; }
+      if (n >= queue.length) {
+        if (pending) box.innerHTML = `<div class="row muted"><div class="spin sm"></div>Getting the next fix…</div>`;
+        queue = await (pending ?? fetchNext()); pending = null; n = 0;
+      }
+      if (!queue.length && changed) { // one full check of the note at the end, not after every Accept
+        box.innerHTML = `<div class="fix-progress" role="status" aria-live="polite"><div class="fix-bar"><div></div></div><span>All fixes in. Checking the whole note once…</span></div>`;
+        try { score(await post("/api/edit/recheck", { id: r.id })); } catch {} // if this fails, Check and sign checks it when the page reloads
+      }
       if (!queue.length) {
         allBtn && (allBtn.hidden = false);
         const left = cannot.map(({ x, why }) => `<li><b>${esc(x.what)}</b><div class="muted">AI needs more from you to fix this.</div>${whyList(why)}<div class="muted">Then use <b>Add the missing details yourself</b> on this item in the list, or <a href="#/session/${r.id}/did">What you did</a>.</div></li>`).join("");
@@ -121,6 +129,7 @@ export function fixList(host, { r, d, flags, post, esc, diff, reload }) {
         <div class="ai-check" role="note"><b>Check this.</b> Accept only what is true.</div>
         <div class="row"><button type="button" class="btn" data-r="accept">Accept</button><button type="button" class="btn ghost" data-r="edit">Edit</button><button type="button" class="btn ghost" data-r="skip">Skip</button></div></div>`;
       box.querySelector(".fix-review").scrollIntoView({ block: "nearest" });
+      if (n === queue.length - 1 && k < list.length && !pending) pending = fetchNext(true); // ask for the next fix while this one is read
       box.onclick = async (e) => {
         const b = e.target.closest("[data-r]");
         if (!b) return;
@@ -129,20 +138,20 @@ export function fixList(host, { r, d, flags, post, esc, diff, reload }) {
           const after = box.querySelector("#fix-edit")?.value.trim() || c.after, row = b.parentElement;
           // Show it working, then that it worked, so the worker knows the fix went in before the next one appears.
           const was = row.innerHTML;
-          row.outerHTML = `<div class="fix-progress" role="status" aria-live="polite"><div class="fix-bar"><div></div></div><span>Saving the fix and re-checking the note…</span></div>`;
+          row.outerHTML = `<div class="fix-progress" role="status" aria-live="polite"><div class="fix-bar"><div></div></div><span>Saving the fix…</span></div>`;
           const prog = box.querySelector(".fix-progress");
           try {
-            const res = await post("/api/edit/apply", { id: r.id, instruction: x.instruction, accepted: [{ section: c.section, before: c.before, after }], rejected: 0 });
-            score(res); changed = true; tick(x);
+            await post("/api/edit/apply", { id: r.id, instruction: x.instruction, accepted: [{ section: c.section, before: c.before, after }], rejected: 0, recheck: false });
+            changed = true; tick(x);
             // Later changes to the same part of the note were written against the old wording: point them at the new wording.
             for (const q of queue.slice(n + 1)) if (q.c.section === c.section && c.before && q.c.before?.includes(c.before)) q.c = { ...q.c, before: q.c.before.replace(c.before, after) };
             prog.classList.add("ok");
-            prog.querySelector("span").textContent = `✓ Fix accepted and saved to the note${res?.audit ? `. The note now scores ${res.audit.total}/20 (${res.audit.rag})` : ""}.`;
-            await new Promise((ok) => setTimeout(ok, 1400));
+            prog.querySelector("span").textContent = "✓ Fix saved to the note. The score is checked once, after the last fix.";
+            await new Promise((ok) => setTimeout(ok, 700));
           } catch (err) {
             if (/not in the note any more/.test(err.message)) { // an earlier fix already rewrote these words: nothing left to do for this one
               prog.querySelector("span").textContent = "Already covered: the fix you accepted just before changed these words. Moving on.";
-              await new Promise((ok) => setTimeout(ok, 1600));
+              await new Promise((ok) => setTimeout(ok, 900));
             } else {
               prog.outerHTML = `<div class="row">${was}</div>`;
               return oops(box.querySelector(".fix-review"), err);

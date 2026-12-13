@@ -1732,6 +1732,7 @@ async function check(id, step = "note") {
   await pullDraft(r);
   if (r.session && !canWriteNote(r.session.startedAt)) return lateSession(r);
   if (!d || !r.session) return (location.hash = `#/residents/${id}`);
+  if (d.auditStale) { busy("Checking the note again", "Your accepted fixes are in. Scoring the whole note once.", ["Reading the note…", "Scoring it…"]); try { await api("/api/edit/recheck", { id }); } catch (e) { return fail(e); } return check(id, step); }
   const { note, audit } = d, after = daysBetween(r.session.date, isoToday()), nsp = signProblem(d), waiting = d.suggested?.some((x) => x.status === "suggested");
   app.innerHTML = `${flowBar(3, `#/session/${id}/next`, id)}
   <section data-step="note" class="stack"><h1>Check and sign</h1>
