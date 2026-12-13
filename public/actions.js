@@ -30,7 +30,8 @@ export const headHtml = (r, meta, main, items) => `<div class="rp-head">
         : `<button type="button" id="${esc(x.id)}">${icon(x.icon, 18)}<span>${esc(x.label)}</span></button>`).join("")}</div></details>
   </div></div>`;
 
-const panelShown = () => document.body.classList.contains("panel-open") || document.body.classList.contains("sheet-open");
+// The assistant beside the page may leave no room for the profile panel (asst-nopanel): it then slides over instead.
+const panelShown = () => (document.body.classList.contains("panel-open") && !document.body.classList.contains("asst-nopanel")) || document.body.classList.contains("sheet-open");
 export function wireHead(root) {
   const menu = root.querySelector(".rp-more"), close = () => menu.removeAttribute("open");
   // Closes after a choice, on Escape (focus back on ⋯), and on a click anywhere else.
@@ -45,7 +46,7 @@ export function wireHead(root) {
   b.onclick = () => {
     if (panelShown()) { localStorage.setItem("panel", "closed"); document.body.classList.remove("panel-open", "sheet-open"); return; }
     localStorage.setItem("panel", "open");
-    document.body.classList.add(matchMedia("(min-width: 1280px)").matches ? "panel-open" : "sheet-open");
+    document.body.classList.add(matchMedia("(min-width: 1280px)").matches && !document.body.classList.contains("asst-nopanel") ? "panel-open" : "sheet-open");
     document.querySelector("#panel-close")?.focus();
   };
   new MutationObserver(() => (b.querySelector("span").textContent = panelShown() ? "Hide profile details" : "Profile details")).observe(document.body, { attributes: true, attributeFilter: ["class"] });
