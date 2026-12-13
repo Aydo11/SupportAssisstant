@@ -2,10 +2,17 @@
 // Works when adding a tenant (#/guided, then property, room and save as in Add resident) and for anyone already on file (#/guided/<id>, e.g. at review).
 // Progress is saved as a draft on the server as the worker goes. The questions are fixed data (riskq.js); only the signed forms count.
 import { ask } from "/ask.js";
-import { AREAS, FOLLOW_UPS, OLD_FOLLOW_UPS, deeperOf, depthOf, concern, flagged, unrated, answerList, signProblems, NOT_ASKED, unquote } from "/riskq.js";
+import { AREAS, FOLLOW_UPS, OLD_FOLLOW_UPS, deeperOf, depthOf, concern, flagged, unrated, answerList, answersText, signProblems, NOT_ASKED, unquote } from "/riskq.js";
 import { formLabel } from "/formtypes.js";
 import { intakePage } from "/intake.js";
 import { ago } from "/drafts.js";
+
+// Each risk area's icon (shell.js) and accent colour. Decorative only: risk levels keep the RAG colours, always with words.
+const LOOK = { mental: ["mind", "sky"], physical: ["heart", "pink"], drugs: ["glass", "violet"], money: ["coin", "teal"], benefits: ["receipt", "indigo"],
+  housing: ["key", "sky"], offending: ["scales", "violet"], safeguarding: ["shield", "indigo"], selfharm: ["lifebuoy", "pink"], isolation: ["staff", "teal"],
+  work: ["briefcase", "indigo"], living: ["pot", "sky"], immigration: ["globe", "violet"] };
+// The same bands as the risk export (exportlog.js): 7+ high, 5-6 medium, below 5 low. RAG colours, so a colour scheme never changes what they mean.
+const band = (n) => (n >= 7 ? ["RED", "high"] : n >= 5 ? ["AMBER", "medium"] : n > 1 ? ["GREEN", "low"] : [n ? "GREEN" : "", n ? "no risk" : "no score"]);
 
 export async function guidedPage(app, ctx, id) {
   const { api, esc, icon, toast, user, loadProps, residents, today, elBtn, wireElaborate } = ctx;
@@ -36,8 +43,18 @@ export async function guidedPage(app, ctx, id) {
     <div class="label">Guided risk assessment · step ${d().step + 1} of ${STEPS.length}</div><h1 tabindex="-1">${esc(step())}</h1>
     <div class="ik-prog" role="progressbar" aria-label="Guided risk assessment" aria-valuemin="1" aria-valuemax="${STEPS.length}" aria-valuenow="${d().step + 1}"><i style="transform:scaleX(${(d().step + 1) / STEPS.length})"></i></div>
     ${step() === "Signed" ? "" : `<div class="row between"><span id="gq-saved" class="muted" role="status">${st.at ? `Draft saved ${esc(ago(st.at))}` : ""}</span><button type="button" class="link-btn" id="gq-stop">Save and stop</button></div>`}</div>`;
-  const radio = (name, v, text, on) => `<label class="rq-opt"><input type="radio" name="${esc(name)}" value="${v}"${on ? " checked" : ""}><span>${esc(text)}</span></label>`;
-  const clear = (a) => { const s = d().screen[a.id] ?? {}; return +s.rating === 1 && !concern(a, s); }; // "No concerns here" shows green
+  // A small shape beside the common answers, so they can be found at a glance. The words are always there too.
+  const glyph = (o) => (/^yes/i.test(o) ? "check" : /^no$/i.test(o) ? "close" : /not sure|maybe/i.test(o) ? "help" : /^(sometimes|a bit|a little|some|with help|rarely)$/i.test(o) ? "half" : "");
+  const radio = (name, v, text, on, cls = "", extra = "") => `<label class="rq-opt${cls}"><input type="radio" name="${esc(name)}" value="${v}"${on ? " checked" : ""}><span>${glyph(text) ? icon(glyph(text), 16) : ""}${esc(text)}${extra}<i class="tk" aria-hidden="true">${icon("check", 12)}</i></span></label>`;
+  const done = (a) => +d().screen[a.id]?.rating >= 1;
+  const ico = (id, n = 20) => `<span class="rq-ico" aria-hidden="true">${icon(LOOK[id]?.[0] ?? "flag", n)}</span>`;
+  const ac = (id) => ` ac-${LOOK[id]?.[1] ?? "teal"}`;
+  // Rating 1 to 10 as a row of circles: calm for low, amber for medium, red only for high, always with the word.
+  const scale = (a, s) => `<fieldset class="rq-q"><legend>Your rating: 1 = no risk, 10 = very high</legend><div class="rq-opts rq-scale">${Array.from({ length: 10 }, (_, i) => { const [c, w] = band(i + 1); return radio(`${a.id}.rating`, i + 1, String(i + 1), +s.rating === i + 1, ` rq-n ${c}`, `<span class="sr"> (${w})</span>`); }).join("")}</div>
+    <div class="rq-key" aria-hidden="true"><span class="GREEN">1 no risk</span><span class="GREEN">2 to 4 low</span><span class="AMBER">5 to 6 medium</span><span class="RED">7 to 10 high</span></div></fieldset>`;
+  const dots = () => AREAS.map((a) => `<button type="button" class="rq-dot${ac(a.id)}${done(a) ? " on" : ""}" data-go="${a.id}" title="${esc(a.name)}" aria-label="${esc(a.name)}: ${done(a) ? "done" : "not done yet"}">${ico(a.id, 16)}</button>`).join("");
+  const count = () => { const n = AREAS.findIndex((a) => !done(a)); return n < 0 ? `All ${AREAS.length} areas done` : `Area ${n + 1} of ${AREAS.length}: ${AREAS[n].name}`; };
+  const clear =(a) => { const s = d().screen[a.id] ?? {}; return +s.rating === 1 && !concern(a, s); }; // "No concerns here" shows green
   const chip = (a) => { const s = d().screen[a.id] ?? {}; return s.rating ? `Rated ${s.rating}${concern(a, s) ? " · follow up" : clear(a) ? " · no concerns" : ""}` : "Not done"; };
   const short = (s, n = 140) => (s.length > n ? `${s.slice(0, n)}…` : s);
   const blockers = (p) => (p.length ? `<div class="label">Before you can sign</div>${p.map((x) => `<div>• ${esc(x)}</div>`).join("")}` : "");
@@ -54,22 +71,24 @@ export async function guidedPage(app, ctx, id) {
         <div><label for="ab-prop">Property</label><div class="muted">Sets whose form names are used. Full properties can't be picked.</div><select id="ab-prop" data-ab="prop" required><option value="">Pick a property</option>${[...props].sort((x, y) => x.name.localeCompare(y.name)).map((p) => `<option value="${esc(p.id)}"${p.free.length ? "" : " disabled"}${p.id === a.prop ? " selected" : ""}>${esc(p.name)}${p.free.length ? "" : " (full)"}</option>`).join("")}</select></div>
         ${nav(`<button class="btn">Next: screening</button>`)}</form>`; },
     Screening: () => `<div class="muted">Go through each area with ${esc(first())}. Pick an answer for each question and give a rating from 1 (no risk) to 10 (very high). If they say yes, or the rating is above 1, write down what they say in their own words.</div>
-      ${AREAS.map((a) => { const s = d().screen[a.id] ?? {}; return `<details class="card rq-area" data-area="${a.id}"><summary><span>${esc(a.name)}</span><span class="rq-chip${clear(a) ? " ok" : ""}">${chip(a)}</span></summary><div class="stack">
-        <button type="button" class="btn ghost rq-none" data-none="${a.id}">No concerns here</button>
+      <div class="card rq-prog"><div class="rq-dots" role="group" aria-label="Areas: pick one to go to it">${dots()}</div><div class="rq-count" role="status">${count()}</div></div>
+      ${AREAS.map((a) => { const s = d().screen[a.id] ?? {}; return `<details class="card rq-area${ac(a.id)}${done(a) ? " is-done" : ""}" data-area="${a.id}"><summary>${ico(a.id)}<span>${esc(a.name)}</span><span class="rq-chip${clear(a) ? " ok" : ""}">${chip(a)}</span></summary><div class="stack">
+        <button type="button" class="btn ghost rq-none" data-none="${a.id}">${icon("check", 18)} No concerns here</button>
         ${a.questions.map((x) => `<fieldset class="rq-q"><legend>${esc(x.text)}</legend><div class="rq-opts">${x.options.map((o, i) => radio(`${a.id}.${x.id}`, i, o, s.q?.[x.id] === i)).join("")}</div></fieldset>`).join("")}
-        <fieldset class="rq-q"><legend>Your rating: 1 = no risk, 10 = very high</legend><div class="rq-opts rq-scale">${Array.from({ length: 10 }, (_, i) => radio(`${a.id}.rating`, i + 1, String(i + 1), +s.rating === i + 1)).join("")}</div></fieldset>
-        <div class="rq-words"${concern(a, s) ? "" : " hidden"}><label for="w-${a.id}">In their own words</label><div class="muted">Write exactly what they say. It is kept word for word.</div><textarea id="w-${a.id}" data-words="${a.id}" rows="3" maxlength="2000">${esc(s.words ?? "")}</textarea></div></div></details>`; }).join("")}
+        ${scale(a, s)}
+        <div class="rq-words rq-box"${concern(a, s) ? "" : " hidden"}><label for="w-${a.id}">In their own words</label><div class="muted">Write exactly what they say. It is kept word for word.</div><textarea id="w-${a.id}" data-words="${a.id}" rows="3" maxlength="2000">${esc(s.words ?? "")}</textarea></div></div></details>`; }).join("")}
       ${nav(`<button type="button" class="btn" id="gq-next">Next: deeper questions</button>`, !r)}`,
     "Deeper questions": () => { const list = flagged(answers());
       return `<div class="muted">${list.length ? `More detail on the ${list.length} area${list.length > 1 ? "s" : ""} flagged at screening: the most for risks rated 5 or more or happening now, less for the rest. Short notes are fine: press Elaborate to write them out. Leave a box empty if you didn't ask it: it shows as "${NOT_ASKED}".` : "No area was flagged at screening, so there are no deeper questions."}</div>
+      ${list.length ? `<div class="rq-flags" role="group" aria-label="Areas flagged at screening">${list.map((a) => `<button type="button" class="rq-flag${ac(a.id)}" data-go="${a.id}">${ico(a.id, 18)}<span>${esc(a.name)} <b>· rated ${+d().screen[a.id]?.rating}</b></span></button>`).join("")}</div>` : ""}
       ${st.busy ? `<div class="card busy" aria-busy="true"><div class="row"><div class="spin"></div><div role="status">Finding extra questions from the screening answers…</div></div></div>` : ""}
       ${st.err ? `<div class="alert" role="alert">${esc(st.err)} <button type="button" class="link-btn" id="gq-ask">Try again</button></div>` : ""}
       ${list.map((a) => { const dd = d().deep[a.id] ?? {}, depth = depthOf(a, d().screen[a.id], d().more?.[a.id]);
         // Answer boxes get Elaborate; their own words never do (kept exactly as said).
-        const ta = (k, text, v, tag = "", words = false) => { const f = `dq-${k.replace(/\|/g, "-")}`; return `<div><label for="${f}">${esc(text)}${tag}</label><textarea id="${f}" data-deep="${esc(k)}" rows="2" maxlength="2000">${esc(v ?? "")}</textarea>${words ? "" : elBtn(f, "answer", text)}</div>`; };
+        const ta = (k, text, v, tag = "", words = false) => { const f = `dq-${k.replace(/\|/g, "-")}`; return `<div class="rq-box"><label for="${f}">${esc(text)}${tag}</label><textarea id="${f}" data-deep="${esc(k)}" rows="2" maxlength="2000">${esc(v ?? "")}</textarea>${words ? "" : elBtn(f, "risk", text)}</div>`; };
         const asked = depth === "full" ? deeperOf(a) : FOLLOW_UPS.slice(0, 1), old = OLD_FOLLOW_UPS.filter(([k]) => String(dd.a?.[k] ?? "").trim());
         const said = answerList(answers()).filter((x) => x.area === a.id && x.id !== `${a.id}.rating` && (x.words || a.questions.find((q) => `${a.id}.${q.id}` === x.id)?.options.indexOf(x.answer) > 0));
-        return `<details class="card rq-area" open><summary><span>${esc(a.name)}</span><span class="rq-chip${clear(a) ? " ok" : ""}">${chip(a)}</span></summary><div class="stack">
+        return `<details class="card rq-area${ac(a.id)}" data-area="${a.id}" open><summary>${ico(a.id)}<span>${esc(a.name)}</span><span class="rq-chip${clear(a) ? " ok" : ""}">${chip(a)}</span></summary><div class="stack">
           ${said.length ? `<div class="rq-from">At screening: ${said.map((x) => `${esc(x.question)} <b>${esc(x.words ? `"${short(unquote(x.answer))}"` : x.answer)}</b>`).join("; ")}</div>` : ""}
           ${[...asked, ...old].map(([k, text]) => ta(`${a.id}|a|${k}`, text, dd.a?.[k])).join("")}
           ${depth === "full" ? (dd.extra ?? []).map((x, i) => ta(`${a.id}|x|${i}`, x.q, x.a, ` <span class="pill">Optional: suggested by the assistant</span>`)).join("") : ""}
@@ -83,21 +102,23 @@ export async function guidedPage(app, ctx, id) {
         return xs.length ? `<div class="rq-from">From: ${xs.map((x) => `${esc(x.question)} <b>${esc(x.words ? `"${short(unquote(x.answer))}"` : short(x.answer))}</b>`).join("; ")}</div>` : `<div class="rq-from miss">${added ? "Added by you" : NOT_ASKED}</div>`; };
       const warn = (x) => (x.warn ? `<div class="rq-warn" role="note">${esc(x.warn)}</div>` : "");
       const rm = (sec, i) => `<button type="button" class="link-btn" data-rm="${sec}" data-i="${i}">Remove</button>`;
-      const riskRow = (k, i) => `<div class="ik-row"><div class="row between"><b>${esc(k.name)}</b>${+k.score !== rating(k.area) ? `<span class="pill RED">Changed from ${rating(k.area)} at screening</span>` : `<span class="muted">Your rating at screening</span>`}</div>${warn(k)}
+      const riskRow = (k, i) => `<div class="ik-row" id="rk-${k.area}"><div class="row between"><b class="rq-name">${ico(k.area, 18)}${esc(k.name)}</b>${+k.score !== rating(k.area) ? `<span class="pill RED">Changed from ${rating(k.area)} at screening</span>` : `<span class="muted">Your rating at screening</span>`}</div>${warn(k)}
         <div class="grid"><div><label for="rs${i}">Score (1 to 10)</label><input id="rs${i}" type="number" min="1" max="10" data-sec="risks" data-i="${i}" data-f="score" value="${esc(k.score ?? "")}"></div></div>
-        <div><label for="rw${i}">Why</label><textarea id="rw${i}" rows="2" maxlength="400" data-sec="risks" data-i="${i}" data-f="why">${esc(k.why)}</textarea>${src(k.from)}</div>
-        ${+k.score >= 5 || k.plan ? `<div><label for="rp${i}">Risk management plan${+k.score >= 5 ? " <span class=\"bad\">(needed: scored 5 or more)</span>" : ""}</label><textarea id="rp${i}" rows="4" maxlength="600" data-sec="risks" data-i="${i}" data-f="plan" placeholder="What will be done, by whom, and how often">${esc(k.plan)}</textarea>${k.plan ? src(k.planFrom, true) : ""}${+k.score >= 5 && k.missing?.length ? `<div class="rq-from miss">${NOT_ASKED} for this plan: ${esc(k.missing.join("; "))}</div>` : ""}</div>` : ""}</div>`;
+        <div class="rq-box"><label for="rw${i}">Why</label><textarea id="rw${i}" rows="2" maxlength="400" data-sec="risks" data-i="${i}" data-f="why">${esc(k.why)}</textarea>${src(k.from)}</div>
+        ${+k.score >= 5 || k.plan ? `<div class="rq-box"><label for="rp${i}">Risk management plan${+k.score >= 5 ? " <span class=\"bad\">(needed: scored 5 or more)</span>" : ""}</label><textarea id="rp${i}" rows="4" maxlength="600" data-sec="risks" data-i="${i}" data-f="plan" placeholder="What will be done, by whom, and how often">${esc(k.plan)}</textarea>${k.plan ? src(k.planFrom, true) : ""}${+k.score >= 5 && k.missing?.length ? `<div class="rq-from miss">${NOT_ASKED} for this plan: ${esc(k.missing.join("; "))}</div>` : ""}</div>` : ""}</div>`;
       const order = f.risks.map((k, i) => [k, i]).sort(([a], [b]) => (+b.score || 0) - (+a.score || 0)), quiet = order.filter(([k]) => +k.score <= 1 && k.why === "No concerns at screening.");
       const addRow = (sec, what) => `<div class="row rq-add"><label class="sr" for="add-${sec}">Area for the new ${what}</label><select id="add-${sec}">${AREAS.map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join("")}</select><button type="button" class="btn ghost" data-add="${sec}">Add a ${what}</button></div>`;
       const problems = signProblems(f);
+      const ring = (k) => { const n = +k.score || 0, [c, w] = band(n); return `<li class="rq-card${ac(k.area)}">${ico(k.area)}<span class="rq-cname">${esc(k.name)}</span><span class="rq-ring ${c}" style="--p:${n * 10}%"><span><span class="sr">score </span>${n || "?"}</span></span><span class="rq-word ${c}">${w}</span></li>`; };
       return `<div class="muted">Drafted from your answers. Check every line with ${esc(first())}, change anything that is wrong, then sign. Each line shows the answer it came from. Nothing counts until you sign.</div>
         ${d().stale ? `<div class="card warn" role="note">You changed answers after this draft was made. <button type="button" class="link-btn" id="gq-draft">Draft again from the answers</button> (your edits here will be replaced).</div>` : ""}
+        <div class="card stack"><h2>At a glance</h2><div class="muted">Each area's score, highest first.</div><ul class="rq-cards">${order.map(([k]) => ring(k)).join("")}</ul></div>
         <div class="card stack"><h2>${esc(label("risk"))}</h2><div class="muted">Each area scored 1 to 10. Any risk of 5 or more needs its own plan, reviewed at least every 12 months.</div>
           ${order.filter((x) => !quiet.includes(x)).map(([k, i]) => riskRow(k, i)).join("")}
           ${quiet.length ? `<details class="fold"><summary>No concerns at screening (${quiet.length})</summary>${quiet.map(([k, i]) => riskRow(k, i)).join("")}</details>` : ""}</div>
-        <div class="card stack"><h2>${esc(label("needs"))}</h2>${f.needs.map((n, i) => `<div class="ik-row"><b>${esc(n.name)}</b>${warn(n)}<label class="sr" for="nn${i}">Need</label><textarea id="nn${i}" rows="2" maxlength="400" data-sec="needs" data-i="${i}" data-f="text">${esc(n.text)}</textarea>${src(n.from, n.added)}${rm("needs", i)}</div>`).join("") || `<div class="muted">No needs: nothing was flagged.</div>`}${addRow("needs", "need")}</div>
+        <div class="card stack"><h2>${esc(label("needs"))}</h2>${f.needs.map((n, i) => `<div class="ik-row rq-box"><b class="rq-name">${ico(n.area, 18)}${esc(n.name)}</b>${warn(n)}<label class="sr" for="nn${i}">Need</label><textarea id="nn${i}" rows="2" maxlength="400" data-sec="needs" data-i="${i}" data-f="text">${esc(n.text)}</textarea>${src(n.from, n.added)}${rm("needs", i)}</div>`).join("") || `<div class="muted">No needs: nothing was flagged.</div>`}${addRow("needs", "need")}</div>
         <div class="card stack"><h2>${esc(label("plan"))}: goals</h2><div class="muted">Highest risks first. Their own words are kept exactly as they said them.</div>
-          ${f.goals.map((g, i) => `<div class="ik-row"><b>${esc(g.name)}</b>${warn(g)}${g.words ? `<blockquote class="rq-quote">"${esc(unquote(g.words))}"</blockquote>` : ""}<label for="gt${i}">Goal</label><input id="gt${i}" maxlength="300" data-sec="goals" data-i="${i}" data-f="text" value="${esc(g.text)}">${src(g.from, g.added)}${rm("goals", i)}</div>`).join("") || `<div class="muted">${NOT_ASKED}: add a goal with ${esc(first())}.</div>`}${addRow("goals", "goal")}</div>
+          ${f.goals.map((g, i) => `<div class="ik-row rq-box"><b class="rq-name">${ico(g.area, 18)}${esc(g.name)}</b>${warn(g)}${g.words ? `<blockquote class="rq-quote">"${esc(unquote(g.words))}"</blockquote>` : ""}<label for="gt${i}">Goal</label><input id="gt${i}" maxlength="300" data-sec="goals" data-i="${i}" data-f="text" value="${esc(g.text)}">${src(g.from, g.added)}${rm("goals", i)}</div>`).join("") || `<div class="muted">${NOT_ASKED}: add a goal with ${esc(first())}.</div>`}${addRow("goals", "goal")}</div>
         <div class="card stack"><h2>Sign and date</h2><div id="gq-problems" class="stack">${blockers(problems)}</div>
           <label class="rq-opt rq-check"><input type="checkbox" id="gq-ok"><span>I have checked every line with ${esc(first())}. These are my forms.</span></label>
           <div class="muted">Signed by ${esc(user().name)} on ${esc(new Date(`${today}T12:00:00`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" }))}.</div>
@@ -132,6 +153,12 @@ export async function guidedPage(app, ctx, id) {
     const $ = (s) => app.querySelector(s);
     if ($("#gq-stop")) $("#gq-stop").onclick = async () => { await save(); toast("Draft saved: carry on any time"); location.hash = r ? `#/residents/${r.id}/files` : "#/residents"; };
     app.querySelectorAll("[data-step]").forEach((b) => (b.onclick = () => goStep(+b.dataset.step)));
+    // The area icons and chips at the top: open that area and go to it.
+    $(".rq-dots, .rq-flags")?.addEventListener("click", (e) => {
+      const box = app.querySelector(`[data-area="${e.target.closest("[data-go]")?.dataset.go}"]`);
+      if (!box) return;
+      box.open = true; box.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); box.querySelector("summary").focus({ preventScroll: true });
+    });
     const k = step();
     if (k === "About them") {
       app.oninput = app.onchange = (e) => { if (e.target.dataset.ab) { d().about[e.target.dataset.ab] = e.target.value.trim(); later(); } };
@@ -149,23 +176,28 @@ export async function guidedPage(app, ctx, id) {
         const t = e.target;
         if (t.type !== "radio") return;
         const [area, q] = t.name.split("."), s = (d().screen[area] ??= {});
+        const a = AREAS.find((x) => x.id === area), was = done(a);
         if (q === "rating") s.rating = +t.value; else (s.q ??= {})[q] = +t.value;
-        const a = AREAS.find((x) => x.id === area), box = app.querySelector(`[data-area="${area}"]`);
-        box.querySelector(".rq-chip").textContent = chip(a); box.querySelector(".rq-chip").classList.toggle("ok", clear(a));
-        box.querySelector(".rq-words").hidden = !concern(a, s);
-        changed();
+        refresh(a, was);
       };
       app.oninput = (e) => { const w = e.target.dataset.words; if (w) { (d().screen[w] ??= {}).words = e.target.value; changed(); } };
+      // Chip, their-words box and the area icons at the top follow every answer. Finishing an area gets a small tick.
+      const refresh = (a, was) => {
+        const box = app.querySelector(`[data-area="${a.id}"]`), c = box.querySelector(".rq-chip");
+        c.textContent = chip(a); c.classList.toggle("ok", clear(a)); box.classList.toggle("is-done", done(a));
+        box.querySelector(".rq-words").hidden = !concern(a, d().screen[a.id]);
+        $(".rq-dots").innerHTML = dots(); $(".rq-count").textContent = count();
+        if (!was && done(a)) { box.classList.add("rq-yay"); $(`.rq-dot[data-go="${a.id}"]`).classList.add("rq-yay"); setTimeout(() => box.classList.remove("rq-yay"), 900); }
+        changed();
+      };
       app.onclick = (e) => { // one tap: every answer "no concern" (always the first option) and a rating of 1
         const id = e.target.closest("[data-none]")?.dataset.none;
         if (!id) return;
-        const a = AREAS.find((x) => x.id === id), box = app.querySelector(`[data-area="${id}"]`), s = (d().screen[id] ??= {});
+        const a = AREAS.find((x) => x.id === id), box = app.querySelector(`[data-area="${id}"]`), s = (d().screen[id] ??= {}), was = done(a);
         s.q = Object.fromEntries(a.questions.map((x) => [x.id, 0])); s.rating = 1;
         box.querySelectorAll('input[type="radio"]').forEach((r) => (r.checked = r.value === (r.name.endsWith(".rating") ? "1" : "0")));
-        box.querySelector(".rq-chip").textContent = chip(a); box.querySelector(".rq-chip").classList.toggle("ok", clear(a));
-        box.querySelector(".rq-words").hidden = !concern(a, s);
+        refresh(a, was);
         box.open = false; box.nextElementSibling?.matches?.(".rq-area") && (box.nextElementSibling.open = true);
-        changed();
       };
       $("#gq-next").onclick = () => {
         const left = unrated(answers());
@@ -187,7 +219,7 @@ export async function guidedPage(app, ctx, id) {
       app.querySelectorAll("[data-more]").forEach((b) => (b.onclick = () => { (d().more ??= {})[b.dataset.more] = true; later(); draw(true); }));
       const saved = (d().elab ??= {}); // what was typed before Elaborate, kept for the record
       saved.store = later;
-      wireElaborate(app, id ?? "", saved);
+      wireElaborate(app, id ?? "", saved, () => answersText(answers())); // its own answers are the facts Elaborate may use
       if (!d().asked && !st.busy && !st.err && flagged(answers()).length) askExtra();
     }
     if (k === "Check and sign") {

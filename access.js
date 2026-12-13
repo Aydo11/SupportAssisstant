@@ -15,29 +15,35 @@ export const ROUTE_ROLES = {
   "POST /api/login": ALL, "POST /api/logout": ALL, "GET /api/me": ALL, "POST /api/password": ALL,
   "POST /api/staff-photo": ALL, "GET /api/staff-photos": ALL, "GET /api/staff-photo": ALL,
   "POST /api/account": ["admin"], "POST /api/staff": ["admin"], "GET /api/settings": ALL, "POST /api/settings": ["admin"],
+  "GET /api/services": READERS, "POST /api/services": LEADS, // Settings → Services: managers (and the auditor, who has their rights) and admins; imports admins only (server.js)
   "GET /api/staff": LEADS, "POST /api/assign": LEADS,
   "GET /api/staff/profile": ALL, // their own profile; managers their team; admins and auditors anyone (checked in server.js)
   "GET /api/residents": ALL, "GET /api/pickup": ["worker"], // filtered: the RSL gets an empty list
   "GET /api/properties": PEOPLE, "POST /api/properties": LEADS,
+  "POST /api/roommatch": LEADS, // Import from RoomMatch (the auditor has a manager's rights): residents, past notes and documents (server.js)
+  "POST /api/import": LEADS, // bulk import: properties and staff admins only, residents leads too (server.js)
   "POST /api/residents": FILE_WRITERS, "POST /api/intake/read": FILE_WRITERS, "POST /api/intake/save": FILE_WRITERS, "POST /api/sort": FILE_WRITERS,
   ...Object.fromEntries(["list", "save", "discard", "questions", "draft", "sign"].map((p) => [`POST /api/guided/${p}`, FILE_WRITERS])), // guided risk assessment (public/riskq.js)
   "GET /api/form-sets": ALL, "POST /api/form-sets": ["admin"], // form codes per provider: no tenant data
   "POST /api/archive": LEADS, "POST /api/unarchive": LEADS,
   // The tenant's file: sessions, notes, proofs, plans, forms, photo, flags and AI help while writing.
-  ...Object.fromEntries(["missed", "photo", "late-entry", "proofs", "files", "forms", "forms/confirm", "start", "late-session", "paper-entry", "cancel-session", "typing", "typing/load", "welfare/draft", "welfare", "entry",
-    "plan", "handout", "prepare", "write", "draft/answer", "elaborate", "suggest-steps", "suggested", "approve", "flags", "flags/resolve", "edit", "edit/apply"].map((p) => [`POST /api/${p}`, FILE_WRITERS])),
+  ...Object.fromEntries(["missed", "photo", "late-entry", "proofs", "files", "forms", "forms/confirm", "start", "session-end", "late-session", "paper-entry", "cancel-session", "typing", "typing/load", "welfare/draft", "welfare", "entry",
+    "plan", "swap", "handout", "guide", "prepare", "write", "draft/answer", "draft/extra", "elaborate", "suggest-steps", "suggested", "approve", "flags", "flags/resolve", "edit", "edit/apply"].map((p) => [`POST /api/${p}`, FILE_WRITERS])),
   "POST /api/actions": READERS, // who may set, sign off or send back audit tasks: actionProblem
   "GET /api/proof-file": READERS, "GET /api/form-file": READERS, "GET /api/photo": READERS,
-  "POST /api/export-log": READERS, "POST /api/ask": READERS, "POST /api/assistant": READERS, "GET /api/assistant/chats": READERS, "GET /api/assistant/chat": READERS, "POST /api/assistant/chats": READERS, "POST /api/assistant/apply": READERS, // Apply re-checks the real route's own rule (server.js callRoute) // assistant chat: no RSL or agent (no names, no note text)
+  "POST /api/export-log": READERS, "POST /api/ask": READERS, "POST /api/assistant": ALL, // the RSL and the agent: page help only, no residents (airoutes.js)
+   "GET /api/assistant/chats": READERS, "GET /api/assistant/chat": READERS, "POST /api/assistant/chats": READERS, "POST /api/assistant/apply": READERS, // Apply re-checks the real route's own rule (server.js callRoute) // assistant chat: no RSL or agent (no names, no note text)
   "POST /api/search": ALL, "POST /api/digest": ALL, "POST /api/ai/outcome": ALL, // the RSL gets counts and initials, the agent no note text
   "GET /api/dashboard": PEOPLE,
   // Residents list at scale (caseload.js): names, rooms and figures, never note text. Bulk changes: leads only, each tenant checked by canSee.
   "GET /api/caseload": PEOPLE, "GET /api/views": PEOPLE, "POST /api/views": PEOPLE, "POST /api/bulk": LEADS,
+  "GET /api/folders": READERS, "POST /api/folders": ["manager", "admin"], // "Our folders" (folders.js): staff see them, managers and admins change them
   "GET /api/weekly": ALL, "POST /api/weekly/summary": ALL, // weekly report: the RSL and the agent get figures only (weekly.js)
   "POST /api/review": FILE_WRITERS, "POST /api/review/late": FILE_WRITERS, "POST /api/review/signoff": LEADS, // quarterly review (public/review.js)
   "GET /api/mytodos": READERS, "POST /api/mytodos": READERS, "POST /api/concern": FILE_WRITERS, // own to-do list; a safeguarding concern on a tenant they can see
   "POST /api/audit": AUDIT, "POST /api/supportlog": AUDIT, "POST /api/day/run": AUDIT, "POST /api/worker/signoff": LEADS,
   "GET /api/day": ALL, "GET /api/workers": ALL, "GET /api/worker": READERS, // workers: their own; agent and RSL: counts only
+  "GET /api/staffplan": READERS, "POST /api/staffplan": READERS, "GET /api/staffplans": READERS, // staff action plans: own, team or everyone (server.js); never the RSL or agent
   "POST /api/ailog": AUDIT, "GET /api/access-log": ["auditor", "admin"],
   "GET /api/rsl": ["rsl", "admin"], "GET /api/rsl/agent": ["rsl", "admin"], "GET /api/rsl/property": ["rsl", "admin"], "GET /api/rsl/list": ["rsl", "admin"], "GET /api/rsl/tenant": ["rsl", "admin"], "GET /api/rsl/flags": ["rsl", "admin"],
   // Staff chats: open to every role; who is in which chat, and what a shared tenant item shows, is checked in chat.js.
@@ -48,6 +54,10 @@ export const ROUTE_ROLES = {
   // a manager or admin marks it submitted (requests.js); only an admin withdraws. Which tenants: canSee.
   "GET /api/requests": READERS, "GET /api/request-file": READERS, "POST /api/requests/raise": LEADS, "POST /api/requests/update": FILE_WRITERS, "POST /api/requests/withdraw": ["admin"],
   "GET /api/rsl/requests": ["rsl", "agent", "admin"], "POST /api/rsl/settings": ["rsl"], "POST /api/rsl/request": ["rsl"], "POST /api/rsl/reply": ["agent"],
+  // Council lists and batches: leads match a pasted list and raise one batch; only an admin sends it to the RSL or lets names into the pack;
+  // the RSL sees batches for its own tenants (references and figures), downloads the pack and marks it sent to the council (server.js).
+  "POST /api/requests/match": LEADS, "POST /api/requests/send": ["admin"], "POST /api/requests/grant": ["admin"],
+  "GET /api/rsl/batches": ["rsl", "admin"], "GET /api/rsl/batch": ["rsl", "admin"], "GET /api/rsl/pack": ["rsl", "admin"], "POST /api/rsl/council": ["rsl"],
 };
 
 const ROLE_WORDS = { worker: "a support worker", manager: "a team manager", auditor: "an internal auditor", agent: "a managing agent", rsl: "the RSL", admin: "an admin" };

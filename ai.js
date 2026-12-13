@@ -4,6 +4,8 @@ import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import * as z from "zod/v4";
 import { readFileSync, existsSync } from "node:fs";
 import { TYPES, classify, findCode, typeOf, typeName } from "./public/formtypes.js";
+import { readAnswers, welfareWriteUp, WELFARE_TAPS } from "./public/welfare.js";
+import { fallbackGuide, topicOf } from "./public/guide.js";
 const TYPE_KEYS = Object.keys(TYPES);
 
 const SYSTEM = readFileSync(new URL("./prompts/system.md", import.meta.url), "utf8");
@@ -86,6 +88,11 @@ export const schemas = {
     questions: z.array(z.object({ text: z.string(), forRisk: z.string() })),
   }),
   HANDOUT: z.object({ title: z.string(), sections: z.array(z.object({ heading: z.string(), lines: z.array(z.string()) })), translation: z.object({ language: z.string(), title: z.string(), sections: z.array(z.object({ heading: z.string(), lines: z.array(z.string()) })) }) }),
+  // Session guide (public/guide.js checks it): steps and wording only. Services by directory id, never a name, number or link of its own.
+  GUIDE: z.object({ before: z.array(z.string()), bring: z.array(z.string()),
+    steps: z.array(z.object({ title: z.string(), say: z.string(), do: z.string(), ifNo: z.string(), done: z.string(), serviceId: z.string(), why: z.string(), facts: z.array(z.string()) })),
+    questions: z.array(z.string()), capture: z.string(), expect: z.array(z.string()), problems: z.array(z.string()), proof: z.array(z.string()),
+    services: z.array(z.object({ id: z.string(), why: z.string() })) }),
   SORT: z.object({ residentName: z.string(), folder: z.enum(TYPE_KEYS), code: z.string(), docType: z.string(), docDate: z.string(), reason: z.string(), warnings: z.array(z.string()) }),
   READDOCS: z.object({
     personName: z.string(),
@@ -108,13 +115,19 @@ export const schemas = {
   }),
   ASK: z.object({ known: z.boolean(), answer: z.string(), sources: z.array(z.object({ noteId: z.string(), quote: z.string() })) }),
   // The assistant chat: only works out what is being asked. Code (or ASK, SEARCH, PREPARE) then answers from the file.
-  ASSIST: z.object({ intent: z.enum(["prepare", "last", "overdue", "changes", "unseen", "riskgaps", "riskcheck", "caseload", "find", "todo", "open", "rephrase", "change", "ask"]), resident: z.string(), worker: z.string(), task: z.string(),
+  ASSIST: z.object({ intent: z.enum(["prepare", "last", "overdue", "changes", "unseen", "riskgaps", "riskcheck", "caseload", "find", "todo", "open", "rephrase", "change", "ask", "here", "howto", "rule"]), resident: z.string(), worker: z.string(), task: z.string(),
+    // Page help: which rule a "rule" question is about ("" otherwise).
+    topic: z.enum(["", "sign", "red", "proof", "late"]),
     // For "change": what kind of edit, with the details in the worker's own words. Code turns it into a proposal the worker must Apply.
-    what: z.enum(["box", "note", "late-entry", "file-folder", "file-link", "file-rename", "task-add", "task-done", "task-date", "profile", "risk-score", "sign", "welfare", "other"]),
+    what: z.enum(["box", "note", "late-entry", "file-folder", "file-link", "file-rename", "task-add", "task-done", "task-date", "profile", "risk-score", "sign", "welfare", "plan-swap", "plan-new", "other"]),
     // For what "welfare": how they presented and the safeguarding check, only as the worker said them ("" when not said).
     presented: z.enum(["", "Doing well", "OK", "Struggling", "Not well"]), safeguarding: z.enum(["", "none", "concern"]), concern: z.string(),
+    // Also for "welfare": any welfare check taps the worker named, word for word from the tap lists (public/welfare.js), e.g. "Calm", "Eating well". [] when none.
+    taps: z.array(z.string()),
     file: z.string(), folder: z.string(), date: z.string(), text: z.string(), reason: z.string() }),
   DIGEST: z.object({ summary: z.string(), priorities: z.array(z.string()) }),
+  // Page help: the FACTS code worked out, said in 2 to 4 short plain lines (code falls back to the facts if this fails).
+  PAGEHELP: z.object({ lines: z.array(z.string()) }),
   // Guided risk assessment (public/riskq.js): extra phase 2 questions, then the draft forms. Code checks every line (checkDraft).
   RISKQ: z.object({ questions: z.array(z.object({ area: z.string(), text: z.string() })) }),
   RISKDRAFT: z.object({
@@ -123,6 +136,10 @@ export const schemas = {
     goals: z.array(z.object({ area: z.string(), text: z.string(), words: z.string(), from: z.array(z.string()) })),
   }),
   WEEKLY: z.object({ wentWell: z.array(z.string()), nextWeek: z.array(z.string()) }),
+  // Spreadsheet import: which Pathway field each unplaced column holds. Code keeps only valid, unused fields (sheetimport.js).
+  COLUMNS: z.object({ matches: z.array(z.object({ column: z.number(), field: z.string() })) }),
+  // Council list lines no rule could match: read into parts only. Code does the matching; a person confirms (councillist.js).
+  COUNCILLINES: z.object({ lines: z.array(z.object({ n: z.number(), name: z.string(), dob: z.string(), ref: z.string(), address: z.string() })) }),
 };
 
 // After signing: never throws, so a failed analysis can never block or undo the signed note.
@@ -208,7 +225,7 @@ function mockRms(ctx) {
   const answers = [...ctx.matchAll(/^Q\d+: (.*)\nRESIDENT ANSWER \(as typed\): (.+)$/gm)].filter((m) => m[2].trim()).map((m) => `Asked ${lc(m[1].replace(/["“”]/g, "").replace(/\?.*$/, ""))}, ${name} answered: ${dot(m[2].trim())}`); // the question unquoted: quotes are for the resident's words only
   const extra = (get("WORKER'S ANSWERS TO EARLIER QUESTIONS \\(facts, in the worker's words\\)").split(" | ").filter(Boolean)).filter((x) => x.includes(" Answer: ")).map((x) => dot((x.split(" Answer: ")[1] ?? "").replace(/^./, (c) => c.toUpperCase())));
   return [
-    `On ${day} we worked on ${get("RISKS WORKED ON \\(risk assessment\\)") || "[NOT GIVEN]"}${given(goals) ? `, which links to ${name}'s support plan goal: ${lc(goals)}` : ""}.${follow && follow !== "none" ? ` We started from the step agreed last time: ${dot(follow)}` : ""}`,
+    `On ${day} we worked on ${get("RISKS WORKED ON \\(risk assessment\\)") || "[NOT GIVEN]"}${given(goals) ? `, which links to ${name}'s support plan goal: ${lc(goals)}` : ""}.${follow && follow !== "none" ? ` We started from the step agreed last time: ${dot(follow)}` : ""}${get("FOCUS CHOSEN") ? ` Today's focus was ${get("FOCUS CHOSEN").replace(/^(.*?)\. /, (_, t) => `${lc(t)}: `)}` : ""}`,
     `${name} and ${worker} met ${mode}${get("START") ? ` at ${get("START")}` : ""}.${v ? ` The session ${v.about.replace(/^started/, "started at").replace(/\.$/, "")}. ${name} presented as: ${lc(v.presented)}. Their room or home: ${lc(v.home)}. Safeguarding check: ${lc(v.sg)}. Time was spent as follows: ${v.time}.` : ""}`,
     `During the session we ${lc(sum || "[NOT GIVEN]").replace(/^we /i, "").replace(/\.$/, "")}.${v && given(v.did) ? ` ${name} did this themselves: ${dot(lc(v.did))}` : ""}${extra.length ? ` ${extra.join(" ")}` : ""}`,
     `What came out of it: ${dot(outcome || "[NOT GIVEN]")}${v && given(v.barriers) ? ` What got in the way: ${dot(lc(v.barriers))}` : ""}${answers.length ? ` ${answers.join(" ")}` : ""}`,
@@ -287,6 +304,27 @@ function mockIntake(files) {
 // Demo guided risk assessment: the answer lines as { id, area, question, answer, words }.
 const answerLines = (ctx) => [...ctx.matchAll(/^\[(\w+)\.(\w+)\] [^.]+\. (.+?): (.*)$/gm)].map((m) => ({ id: `${m[1]}.${m[2]}`, area: m[1], key: m[2], question: m[3], answer: m[4].replace(/^"(.*)" \(RESIDENT'S OWN WORDS: quote exactly\)$/, "$1"), words: /RESIDENT'S OWN WORDS/.test(m[4]) }));
 const flaggedOf = (ctx) => (ctx.match(/^FLAGGED: (.*)$/m)?.[1] ?? "").split(", ").filter(Boolean).map((x) => x.split(" = "));
+const chosenPrep = (ctx) => {
+  const m = ctx.match(/^([A-Z]+) CHOSE TODAY'S FOCUS: "(.*?)"(?: \(risk: (.*?)\))?\. (.*?)\. Use it/m);
+  if (!m) return null;
+  const [, who, t, risk = "", how] = m, name = who[0] + who.slice(1).toLowerCase(), checks = ctx.match(/Keep a quick check-in on (.*?) \(/)?.[1].split(" and ") ?? [];
+  return {
+    proofToCollect: [`Something that shows the step on ${t}: a letter, screenshot or photo`],
+    whereNow: `${how}: ${t}.`,
+    plannedOutcome: `${name} agrees one small step on ${t} and does it, with proof saved.`,
+    mainFocus: t, checkIns: checks, whyThisFocus: `${how}.`,
+    questions: [
+      { text: `Today is about ${t}. What would make it useful for you?`, forRisk: risk },
+      { text: `What is happening with ${t} right now?`, forRisk: risk },
+      { text: `What is one small step on ${t} you could do this week?`, forRisk: risk },
+      ...checks.map((c) => ({ text: `Quick check-in: how are things with ${c.replace(/\s*\(\d+\)/, "").toLowerCase()}?`, forRisk: c })),
+    ],
+    before: [{ title: "Read last week's note", why: "Start from what was agreed." }, { title: "Tell a colleague your visit times", why: "Lone working." }],
+    bring: [{ title: `Anything about ${t} (letters, numbers, forms)`, why: `So ${name} can act on it today.` }],
+    after: [{ title: "Save proof the same day", why: "A note without proof counts as talk only." }],
+  };
+};
+
 const mocks = {
   RISKQ: (ctx) => {
     const lines = answerLines(ctx);
@@ -313,7 +351,8 @@ const mocks = {
     ],
     gaps: ["Money (7) and mental health (6) have no signed risk management plan in the risk assessment."],
   }),
-  PREPARE: (ctx) => ({
+  // With a chosen focus the mock follows it, so --demo shows the choice carried through.
+  PREPARE: (ctx) => chosenPrep(ctx) ?? ({
     proofToCollect: ["Rent statement or payment screenshot showing this week's rent went out"],
     whereNow: "Week 6. Budget written last week; the open next step is to check it lasted the week.",
     plannedOutcome: "Rent paid on time by Fri, with the payment screenshot saved to Proofs; Alex keeps to the budget for a second week.",
@@ -334,7 +373,7 @@ const mocks = {
     sections: [
       ...(visitLines(ctx) ? [{ heading: "About the visit", text: `[Mock] ${visitLines(ctx).about} Presented as: ${visitLines(ctx).presented}. Room or home: ${visitLines(ctx).home}. Safeguarding check: ${visitLines(ctx).sg}. Time: ${visitLines(ctx).time}.`, source: "worker" }] : []),
       { heading: "Goal / risk", text: ctx.match(/RISKS WORKED ON \(risk assessment\): ([^\n]*)/)?.[1] + "; " + ctx.match(/GOALS WORKED ON: ([^\n]*)/)?.[1], source: "plan" },
-      { heading: "What we did", text: "[Mock] " + (ctx.match(/WORKER SUMMARY:\n([^\n]*)/)?.[1] ?? ""), source: "worker" },
+      { heading: "What we did", text: "[Mock] " + (ctx.match(/^FOCUS CHOSEN: (.*)$/m)?.[1].replace(/^(.*?)\. (.*)\.$/, "Focus: $1. $2. ") ?? "") + (ctx.match(/WORKER SUMMARY:\n([^\n]*)/)?.[1] ?? ""), source: "worker" },
       { heading: "What came out of it", text: "[Mock] " + (ctx.match(/WHAT CAME OUT OF IT \(worker\): ([^\n]*)/)?.[1] ?? "[NOT GIVEN]").replace(/\.$/, "") + ".", source: "worker" },
       { heading: "What changed", text: `${ctx.match(/RESIDENT: (\w+)/)?.[1] ?? "The resident"} said: "${ctx.match(/RESIDENT'S OWN WORDS \(quote exactly\): "(.*)"$/m)?.[1] ?? ""}"`, source: "resident" },
       { heading: "Proof", text: /PROOF SAVED: none/.test(ctx) ? "Talk only: no proof yet." : ctx.match(/PROOF SAVED: ([^\n]*)/)[1] + " (saved to Proofs).", source: "worker" },
@@ -453,7 +492,9 @@ const mocks = {
     return { known: false, answer: "[Mock] I can't find this in the file, so I don't know. Check with the key worker.", sources: [] };
   },
   // Demo assistant: simple word rules, so voice and chat work with no API key.
-  ASSIST: (ctx) => ({ what: "other", file: "", folder: "", date: "", text: "", reason: "", presented: "", safeguarding: "", concern: "", ...mocks.ASSIST_RULES(ctx) }),
+  ASSIST: (ctx) => ({ what: "other", file: "", folder: "", date: "", text: "", reason: "", presented: "", safeguarding: "", concern: "", topic: "", ...mocks.ASSIST_RULES(ctx) }),
+  // Demo page help: the facts as they are, so nothing is reworded or added.
+  PAGEHELP: (ctx) => ({ lines: [...ctx.matchAll(/^- (.*)$/gm)].map((m) => m[1]) }),
   ASSIST_RULES: (ctx) => {
     const raw = ctx.match(/^QUESTION: (.*)$/m)?.[1] ?? "", q = raw.toLowerCase(), list = (k) => (ctx.match(new RegExp(`^${k}: (.*)$`, "m"))?.[1] ?? "").split("; ").filter(Boolean);
     const named = (names) => names.find((n) => q.includes(n.toLowerCase()) || new RegExp(`\\b${n.split(" ")[0].toLowerCase()}\\b`).test(q)) ?? "";
@@ -463,6 +504,14 @@ const mocks = {
     const prev = ctx.match(/^PREVIOUS INTENT: (\w+)$/m)?.[1];
     if (prev && /^(make (that|it)|say (that|it)|shorter|simpler|in short)/.test(q)) return { intent: "rephrase", resident: "", worker: "", task: "" };
     if (prev && /^(and |what about |how about )/.test(q) && !/prepare|overdue|caseload|seen|plan|find/.test(q)) return { intent: prev, resident, worker, task: "" };
+    // Page help, before the edit rules: "Why can't I sign?" asks why, it does not ask to sign.
+    const help = (intent, topic = "") => ({ intent, resident: "", worker: "", task: "", topic });
+    if (/why can.?t i (sign|approve)|can.?t (sign|approve)|(sign|approve)\b.*\b(grey|greyed|blocked|not working|won.?t)/.test(q)) return help("rule", "sign");
+    if (/why is (this|it|the note|my note) red|what does red mean|\bred\b.*\bmean/.test(q)) return help("rule", "red");
+    if (/what counts as proof|what is proof|what proof (do|should|counts)|what.?s proof/.test(q)) return help("rule", "proof");
+    if (/what.?s a late entry|what is a late entry|late entry mean/.test(q)) return help("rule", "late");
+    if (/^(how (do|can|should) i|how to|show me how)\b/.test(q)) return help("howto");
+    if (/what do i do (here|now|next)|i.?m stuck|\bstuck\b|need a hand|what is this (page|step|screen)|what.?s this (page|step|screen)/.test(q)) return help("here");
     // Edits: the assistant only proposes; code checks each one and the worker must press Apply.
     const iso = raw.match(/\d{4}-\d{2}-\d{2}/)?.[0] ?? "", after = (re) => raw.match(re)?.[1]?.trim() ?? "";
     const change = (what, x = {}) => ({ intent: "change", resident, worker: "", task: "", what, date: iso, ...x });
@@ -477,10 +526,16 @@ const mocks = {
     if (/^mark\b.*\bdone\b/.test(q)) return change("task-done", { text: after(/^mark\s+(?:the\s+)?(.+?)\s+(?:task\s+)?(?:as\s+)?done/i), reason: after(/done[,:]?\s+(?:because|as)\s+(.+)$/i) });
     if (/\b(welfare|wellbeing|well-being)\b/.test(q) && !/how many|who|overdue|due/.test(q)) return change("welfare", {
       text: after(/["“'](.+?)["”']/) || after(/:\s*(.+)$/), presented: (q.match(/doing well|not well|struggling|\bok\b/)?.[0] ?? "").replace(/^ok$/, "OK").replace(/^./, (c) => c.toUpperCase()),
-      safeguarding: /no (safeguarding )?concerns?|nothing to worry/.test(q) ? "none" : /safeguarding|concern/.test(q) ? "concern" : "", concern: after(/concern(?:ed)?(?: is| about)?[:\s]+(.+?)(?:[.;]|$)/i) });
+      safeguarding: /no (safeguarding )?concerns?|nothing to worry/.test(q) ? "none" : /safeguarding|concern/.test(q) ? "concern" : "", concern: after(/concern(?:ed)?(?: is| about)?[:\s]+(.+?)(?:[.;]|$)/i),
+      taps: WELFARE_TAPS.flatMap(([, , opts]) => opts).filter((o) => o !== "OK" && q.includes(o.toLowerCase())) });
     if (/^(add|new) (a |an )?(task|action|next step)\b/.test(q)) return change("task-add", { text: after(/^(?:add|new) (?:a |an )?(?:task|action|next step)[:\s]+(?:to\s+)?(.+?)(?:\s+by\s+\d{4}-\d{2}-\d{2})?$/i) });
-    if (/this box|tidy|rewrite|full sentences|fill (in )?(this|the box)|put .+ in (this|the) box/.test(q)) return change("box", { text: after(/^put\s+["“]?(.+?)["”]?\s+in (?:this|the) box/i) });
+    if (/this box|these boxes|tidy|rewrite|full sentences|^elaborate\b|outcome.based|fill (in )?(this|the box)|put .+ in (this|the) box/.test(q)) return change("box", { text: after(/^put\s+["“]?(.+?)["”]?\s+in (?:this|the) box/i) });
     if (/fix (the )?(note|draft|what needs fixing)|(change|make) the (draft|note)\b/.test(q)) return change("note");
+    // The weekly plan: a bigger change is a new plan; "can we do cooking this week?" changes one week's focus.
+    if (/new plan|start (the plan )?again|rebuild the plan|redo the plan|change the whole plan|getting a job now/.test(q)) return change("plan-new");
+    if (/\b(this|next) week\b|\binstead\b|fed up|bored|break from/.test(q) && /\b(do|work on|focus on|try|swap)\b/.test(q))
+      return change("plan-swap", { text: after(/\b(?:do|work on|focus on|try|swap (?:to|for))\s+(?:some\s+|a bit of\s+)?(.+?)(?:\s+(?:this|next) week|\s+instead)?[?.!]*$/i),
+        reason: /fed up|bored|break from/.test(q) ? "Wants a break from this" : /urgent/.test(q) ? "Something urgent came up" : "" });
     const intent = task ? "todo" : /prepare|get ready|prep\b/.test(q) ? "prepare" : /caseload|workload/.test(q) ? "caseload" : /hasn.?t been seen|not been seen|not seen|no contact/.test(q) ? "unseen"
       : /risk assessment|check (the |their |all )?risks|review (the |their )?risks/.test(q) ? "riskcheck" : /(5\+|5 or more|five).*(no|without) (a )?plan|no (risk )?plan/.test(q) ? "riskgaps" : /overdue|late|behind/.test(q) ? "overdue" : /changed|since (they )?moved? in|progress/.test(q) ? "changes"
       : /last session|last visit|how did .*go/.test(q) ? "last" : /^(open|show|go to)\b/.test(q) && resident ? "open" : /^find|notes? about|search|anything about/.test(q) || !resident ? "find" : "ask";
@@ -491,6 +546,17 @@ const mocks = {
     return { summary: `[Mock] This week: ${n("risks")} risk items, ${n("gaps")} gaps in support, ${n("reviews")} reviews and ${n("audit")} notes that could fail audit.`, priorities: ["[Mock] Start with any open safeguarding flag.", "[Mock] Then write risk plans for scores of 5 or more."] };
   },
   // Demo weekly report summary: a fixed text, so the demo never pretends to read the figures.
+  // Demo: guesses from the example values only: a postcode, an email or a date.
+  COLUMNS: (ctx) => {
+    const { fields, columns } = JSON.parse(ctx), has = (k) => fields.some((f) => f.key === k);
+    const guess = (ex) => (has("postcode") && ex.some((x) => /^[A-Z]{1,2}\d[A-Z\d]? ?\d[A-Z]{2}$/i.test(x)) ? "postcode" : has("username") && ex.some((x) => x.includes("@")) ? "username"
+      : has("moveIn") && ex.some((x) => /^\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}$/.test(x)) ? "moveIn" : "");
+    return { matches: columns.map((c) => ({ column: c.column, field: guess(c.examples) })).filter((m) => m.field) };
+  },
+  COUNCILLINES: (ctx) => ({ lines: JSON.parse(ctx.slice(ctx.indexOf("["))).map(({ n, text }) => {
+    const cells = text.split(/[,;\t|]|\s{2,}/).map((c) => c.trim()).filter(Boolean), name = cells.find((c) => /^[A-Za-z][A-Za-z' -]+$/.test(c) && c.includes(" ")) ?? "";
+    return { n, name: name.replace(/\b(mr|mrs|ms|miss|mx)\.?\s+/i, ""), dob: cells.find((c) => /\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}/.test(c)) ?? "", ref: "", address: cells.filter((c) => c !== name).join(", ") };
+  }) }),
   WEEKLY: () => ({ wentWell: ["[Mock] Most planned sessions took place this week.", "[Mock] Notes were mostly written on the day."], nextWeek: ["[Mock] See everyone with no contact for 7+ days first.", "[Mock] Clear the overdue actions."] }),
   ANALYSE: (ctx) => {
     const get = (k) => ctx.match(new RegExp(`^${k}: (.*)$`, "m"))?.[1] ?? "";
@@ -517,32 +583,58 @@ const mocks = {
     // Each fragment becomes a sentence with the subject the box is about, so the box reads as a short paragraph. Nothing is added.
     const SUBJECT = { did: "We", resident: name, seemed: `${name} was`, home: "Their room was", safeguarding: "The worry raised:", barriers: "What got in the way:", followup: "Since last time:" };
     const owned = /^(we|i|he|she|they|it|there|the|a|an|his|her|their|my|our|no|not|nothing|none)\b/i;
-    const text = notes.split(/\s*(?:;|\n|(?<=[.!?])\s+)\s*/).filter(Boolean).map((f) => f.replace(/(^|\s)(w\/|&|appt|approx|re|tel)(?=\s|$)/gi, (m, sp, w) => sp + ABBR[w.toLowerCase()]))
+    const sentence = (f) => f.trim().replace(/^./, (c) => c.toUpperCase()).replace(/([^.!?"])$/, "$1.").replace(/"$/, '".');
+    const tidy = notes.split(/\s*(?:;|\n|(?<=[.!?])\s+)\s*/).filter(Boolean).map((f) => f.replace(/(^|\s)(w\/|&|appt|approx|re|tel)(?=\s|$)/gi, (m, sp, w) => sp + ABBR[w.toLowerCase()]))
       .map((f, k) => (SUBJECT[kind] && (k === 0 || kind === "did" || kind === "resident") && !owned.test(f) && !f.startsWith(name) && !/^"/.test(f) ? `${SUBJECT[kind]} ${f.replace(/^./, (c) => c.toLowerCase())}` : f))
-      .map((f) => f.replace(/^./, (c) => c.toUpperCase()).replace(/([^.!?])$/, "$1.")).join(" ");
+      .map(sentence);
+    // SESSION FACTS: link and explain with them, copied as given (so the checks pass), never adding to them.
+    const facts = ctx.match(/^SESSION FACTS:\n([\s\S]*?)\nNOTES:/m)?.[1] ?? "", fact = (k) => facts.match(new RegExp(`^- ${k}: (.*)$`, "m"))?.[1];
+    const answers = [...(facts.split("Worker's answers to your questions:\n")[1] ?? "").matchAll(/^- (.*?\?) (.*)$/gm)].map((m) => ({ q: m[1], a: m[2] }));
+    const visit = fact("Visit"), focus = fact("Today's focus"), step = facts.match(/^- Last time's agreed step \([^)]*\): (.*)$/m)?.[1], risk = fact("Linked risk"), goal = fact("Plan goal"), result = fact("What came out of it");
+    const links = { did: true, outcome: true, resident: true, barriers: true, followup: true }[kind];
+    const extra = [
+      ...answers.map((x) => sentence(x.a)),
+      ...(kind === "did" && visit ? [`The visit was on ${visit.split(", ")[0]}${visit.includes(", ") ? ` (${visit.split(", ").slice(1).join(", ").toLowerCase()})` : ""}.`] : []),
+      ...(kind === "did" && focus ? [`Today's focus was ${focus.replace(/ \(\d+\)$/, "")}.`, ...(fact("Why this focus") ? [sentence(fact("Why this focus"))] : [])] : []),
+      ...(kind === "did" && facts.match(/^- Plan week (\d+): (.*)$/m) ? [sentence(`This was week ${facts.match(/^- Plan week (\d+): (.*)$/m)[1]} of the plan: ${facts.match(/^- Plan week (\d+): (.*)$/m)[2]}`)] : []),
+      ...(links && step ? [sentence(`This followed on from the step agreed last time: ${step.replace(/\.? Now: /, ", now ")}`)] : []),
+      ...(kind === "did" && result ? [`The result: ${result.replace(/^./, (c) => c.toLowerCase()).replace(/[.!?]?$/, ".")}`] : []),
+      ...(links && risk ? [`This links to the ${risk.replace(/ \((\d+\/10)\)$/, " risk ($1)")} on the plan.`] : []),
+      ...(["did", "outcome"].includes(kind) && goal ? [`It works towards the plan goal: ${goal.replace(/^./, (c) => c.toLowerCase()).replace(/[.!?]?$/, ".")}`] : []),
+    ];
+    const text = (kind === "did" && extra.length > 1 ? [extra.find((x) => x.startsWith("The visit")), ...tidy, ...extra.filter((x) => !x.startsWith("The visit"))] : [...tidy, ...extra]).filter(Boolean).join(" ");
     const vague = /\b(discuss|explain|encourag|could|might|help(ed)? (him|her|them)|talked)/i.test(notes), dated = /\d|day\b|tomorrow|week/i.test(notes);
+    // Short of the target, or too few typed words about what happened (links never say that): ask for facts (1 or 2), never pad. Answered questions are not asked again.
+    const lo = +(ctx.match(/^TARGET WORDS: (\d+)/m)?.[1] ?? 0), short = text.split(/\s+/).length < lo || (notes + answers.map((x) => x.a).join(" ")).split(/\s+/).length < lo / 4, quoted = /"/.test(notes + facts), asked = new Set(answers.map((x) => x.q));
     const questions = [
       ...(kind === "answer" && !/"/.test(notes) ? [`What did ${name} say, in their words?`] : []),
       ...(kind === "outcome" && vague ? [`What changed for ${name} because of this? Say it so it can be checked, e.g. "Registered for the course".`] : []),
       ...(kind === "outcome" && !dated ? ["When will it happen, or when did it? Add the date if you know it."] : []),
-      // Short of the minimum: ask for facts, never pad.
-      ...(kind === "did" && /^MINIMUM WORDS: \d+ \(typed so far: \d+\)/m.test(ctx) && +ctx.match(/typed so far: (\d+)/)[1] < +ctx.match(/MINIMUM WORDS: (\d+)/)[1]
-        ? ["What did you do first?", ...(/"/.test(notes) ? [] : [`What did ${name} say?`]), ...(/next|book|call|send/i.test(notes) ? [] : ["What's the next step?"])].slice(0, 3) : []),
-    ];
-    return { text, questions };
+      ...(short ? { did: ["What did you do first, and what came next?", ...(quoted ? [] : [`What did ${name} say about it, in their words?`]), ...(/next|book|call|send/i.test(notes) ? [] : ["What's the next step, and by when?"])],
+        resident: [`What did ${name} do on their own?`], barriers: ["What happened because of it?"], home: ["What did you see in the room?"], seemed: [`What did ${name} say or do that showed this?`],
+        followup: ["What happened since last time, and is there proof?"], risk: [`What did ${name} say about this, in their words?`] }[kind] ?? [] : []),
+    ].filter((q) => !asked.has(q));
+    return { text, questions: [...new Set(questions)].slice(0, 2) };
   },
-  // Mock varies its wording when told a sentence was already used, so demo mode shows the copied-sentence check.
+  // Mock: the same plain write-up the seed uses, from only the answers given. It says things another way when told a sentence was already used.
   WELFARE: (ctx) => {
-    const [, how, news, next] = ctx.match(/how \w+ is: ([^.]+)\. Anything new: (.*)\. Next session confirmed: (\S+)\./);
-    const name = ctx.match(/RESIDENT: (\w+)/)[1], when = new Date(next).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
-    const feel = how === "OK" ? "OK" : how.toLowerCase(), bit = news === "no" ? "nothing new since last time" : `new this week: ${news}`;
-    return { line: /DO NOT REPEAT/.test(ctx) ? `On the phone ${name} told me things are ${feel}, with ${bit}; we are meeting again ${when}.` : `How ${name} is: ${feel}, ${bit}. Next session booked for ${when}.` };
+    const name = ctx.match(/RESIDENT: (\w+)/)[1], w = readAnswers(ctx.split("WELFARE CHECK ANSWERS")[1] ?? "");
+    let n = /DO NOT REPEAT/.test(ctx) ? 1 : 0;
+    return { line: welfareWriteUp(w, name, (list) => list[n++ % list.length]) };
   },
   // Mock pretends the new forms show each 5+ risk one point lower, with a plan.
   HANDOUT: (ctx) => {
     const name = ctx.match(/^RESIDENT: ([^ ,]+)/m)?.[1] ?? "you", focus = ctx.match(/^TODAY'S FOCUS: (.*)$/m)?.[1] ?? "today's goal", lang = ctx.match(/^ALSO IN: (.*)$/m)?.[1] ?? "";
-    const sections = [{ heading: "What we are working on", lines: [`[Mock] ${focus}.`] }, { heading: "Steps", lines: ["1. We look at it together today.", "2. You try the next step this week.", "3. We check how it went next time."] }, { heading: "Bring next time", lines: ["Any letters about this."] }];
+    const help = (ctx.split(/^WHO CAN HELP.*$/m)[1] ?? "").split("\n").filter((l) => l.startsWith("- ")).map((l) => l.slice(2));
+    const sections = [{ heading: "What we are working on", lines: [`[Mock] ${focus}.`] }, { heading: "Steps", lines: ["1. We look at it together today.", "2. You try the next step this week.", "3. We check how it went next time."] }, ...(help.length ? [{ heading: "Who can help", lines: help }] : []), { heading: "Bring next time", lines: ["Any letters about this."] }];
     return { title: `${name}'s plan for today`, sections, translation: { language: lang, title: lang ? `[Mock ${lang}] ${name}'s plan for today` : "", sections: lang ? sections : [] } };
+  },
+  // Mock: the standard guide from code, marked [Mock], with the services it was given.
+  GUIDE: (ctx) => {
+    const input = JSON.parse(ctx.match(/^INPUT: (.*)$/m)[1]), svc = JSON.parse(ctx.match(/^SERVICES[^:]*: (.*)$/m)[1]), who = JSON.parse(ctx.match(/^PERSON: (.*)$/m)[1]);
+    const person = { first: who.firstName, language: who.language, flags: who.flags, facts: JSON.parse(ctx.match(/^FACTS[^:]*: (.*)$/m)[1]) };
+    const g = fallbackGuide({ ...input, topic: topicOf(input.topic) }, svc.map((x) => ({ ...x, refer: [] })), person);
+    return { ...g, steps: g.steps.map((x) => ({ ...x, title: `[Mock] ${x.title}`, why: x.facts.length ? "[Mock] Because of what the file says." : "" })), services: svc.slice(0, 3).map((x) => ({ id: x.id, why: `[Mock] Works on ${String(input.topic).toLowerCase()}.` })) };
   },
   // Demo: the type from the words in the file when it has any (see textOf), else from the file name.
   SORT: (ctx, files = []) => {

@@ -34,6 +34,7 @@ cancelled, and it is logged. *Other option:* workers see every file in their tea
 | Session drafts (autosaved typing before the note is signed) | ✅ own + picked up | ✅ team | ✅ | ❌ | ❌ | ✅ |
 | Proofs, photos, form files (downloads) | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ (logged) |
 | Audits: run a file audit, day audit, worker audits | ❌ see their own worker audit and today's list | ✅ team | ✅ all | 👁 counts only | 👁 counts only | ✅ |
+| Staff action plans (from a worker audit; send, track, sign off) | 👁 own: mark actions done with a note | ✅ team: make, send, sign off | ✅ all | ❌ | ❌ | ✅ all, + all-staff summary |
 | Audit results (score, RAG) | ✅ | ✅ | ✅ | 👁 score and RAG, not the written findings | 👁 anonymised (Governance) | ✅ |
 | Actions / to-do | ✅ add, done, drop | ✅ + sign off / send back audit tasks | ✅ + sign off / send back audit tasks | ❌ | ❌ | ✅ |
 | Staff page | ❌ | 👁 own team | 👁 everyone | ❌ | ❌ | ✅ |
@@ -41,8 +42,10 @@ cancelled, and it is logged. *Other option:* workers see every file in their tea
 | Assign a key worker, "Move all to…" | ❌ | ✅ within their team | ✅ anyone | ❌ | ❌ | ✅ |
 | Sign-in accounts: make, reset password, lock, change username or role, turn off (left) | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ |
 | Add a tenant, properties | ✅ add tenant | ✅ add tenant, edit properties | ✅ add tenant, edit properties | 👁 their properties | ❌ | ✅ |
+| Import from a spreadsheet (never deletes) | ❌ | ✅ residents | ✅ residents | ❌ | ❌ | ✅ properties, residents, staff |
 | Move out / move back in | ❌ | ✅ | ✅ | ❌ | ❌ | ✅ |
 | RSL governance | ❌ | ❌ | ❌ | reply to RSL requests for their organisation | ✅ | 👁 |
+| Assistant: page help ("What do I do here?", "How do I…?", "Why can't I sign?") | ✅ own tenants | ✅ team | ✅ all | 👁 how to use their own pages only, no resident details | 👁 how to use their own pages only, no resident details | ✅ |
 | Settings (own password, own photo, theme) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Exports and PDFs of a file | ✅ | ✅ | ✅ | ❌ | ❌ (Governance CSV is anonymised) | ✅ |
 | Search | ✅ | ✅ | ✅ | names and figures only, no note text | counts and initials only | ✅ |

@@ -3,6 +3,7 @@ import { groupFor } from "/timeline.js";
 import { sideGroups } from "/directory.js";
 import { canSeePhotos } from "/photo.js";
 import { reqMark } from "/requestsview.js";
+import { schemeCss, SEE_THROUGH } from "/themes.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const initials = (n) => n.split(" ").map((p) => p[0]).join("").slice(0, 2);
@@ -63,8 +64,24 @@ const P = {
 P.help = '<circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01"/>';
 P.governance = P.verified;
 P.requests = P.letter;
-P.weekly = P.dashboard;
-P.chats = '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>';
+P.weekly = '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4M7 17l3-3 2 2 5-5"/>'; // calendar with a trend line, so it doesn't look like Dashboard
+// Risk areas in the guided risk assessment (guided.js LOOK): same 24px stroke style as the rest.
+Object.assign(P, {
+  mind: '<path d="M12 2v2M4.9 4.9l1.4 1.4M20 12h2M19.1 4.9l-1.4 1.4M15.9 12.6A4 4 0 0 0 10 8.5"/><path d="M13 22H7a5 5 0 1 1 4.9-6H13a3 3 0 0 1 0 6z"/>',
+  heart: '<path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7z"/>',
+  glass: '<path d="M8 22h8M7 10h10M12 15v7M12 15a5 5 0 0 0 5-5c0-2-.5-4-2-8H9c-1.5 4-2 6-2 8a5 5 0 0 0 5 5z"/>',
+  coin: '<circle cx="12" cy="12" r="9"/><path d="M14.8 8.6A2.6 2.6 0 0 0 10 10v6M8.5 16h7M8.5 12.5H13"/>',
+  receipt: '<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1z"/><path d="M16 8H8M16 12H8M13 16H8"/>',
+  key: '<path d="M2.6 17.4A2 2 0 0 0 2 18.8V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.2a2 2 0 0 0 1.4-.6l.8-.8a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r="1.5"/>',
+  scales: '<path d="m16 16 3-8 3 8c-.9.7-1.9 1-3 1s-2.1-.3-3-1zM2 16l3-8 3 8c-.9.7-1.9 1-3 1s-2.1-.3-3-1zM7 21h10M12 3v18M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"/>',
+  shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+  lifebuoy: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/><path d="m4.9 4.9 4.3 4.3M14.8 9.2l4.3-4.3M14.8 14.8l4.3 4.3M9.2 14.8l-4.3 4.3"/>',
+  briefcase: '<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>',
+  pot: '<path d="M2 12h20M20 12v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8M4 8l16-4M8.9 6.8l-.5-1.8a2 2 0 0 1 1.5-2.4l1.9-.5a2 2 0 0 1 2.4 1.5l.5 1.8"/>',
+  globe: '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20M2 12h20"/>',
+  half: '<circle cx="12" cy="12" r="9"/><path d="M12 3v18"/>',
+});
+P.chats ='<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>';
 export const icon = (name, size = 22) => `<svg class="ico" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name]}</svg>`;
 
 const ITEMS = {
@@ -91,20 +108,20 @@ const ITEMS = {
 // rail: laptop icons; tabs: phone bottom bar (up to 5 items, "add" is the raised button); start: where "#/" lands.
 // pages: the pages this role may open (docs/access-levels.md); any other shows "You don't have access to this".
 // files: false means the tenant list only, never a tenant's own file. The server enforces the same (access.js).
-const FILE_PAGES = ["residents", "property", "visit", "evidence", "journey", "advice", "review"], WRITE_PAGES = ["today", "add", "guided", "roadmap", "prep", "session", "check", "welfare", "record", "log"];
+const FILE_PAGES = ["residents", "property", "visit", "evidence", "journey", "advice", "review"], WRITE_PAGES = ["today", "add", "guided", "roadmap", "swap", "prep", "live", "session", "check", "welfare", "record", "log"];
 const AUDIT_PAGES = ["audits", "audit", "supportlog", "dayaudit", "workers", "worker"];
 export const ROLES = {
   worker: { label: "Support worker", rail: ["home", "residents", "files", "weekly", "digest", "chats"], tabs: ["home", "residents", "add", "chats", "files"], start: "#/today",
-    pages: [...FILE_PAGES, ...WRITE_PAGES, "files", "digest", "weekly", "dayaudit", "workers", "worker", "requests"] },
+    pages: [...FILE_PAGES, ...WRITE_PAGES, "files", "digest", "weekly", "dayaudit", "workers", "worker", "requests", "plan"] },
   manager: { label: "Team manager", rail: ["home", "residents", "requests", "files", "audits", "dashboard", "weekly", "staff", "digest", "chats"], tabs: ["dashboard", "residents", "audits", "chats", "files"], start: "#/dashboard",
-    pages: [...FILE_PAGES, ...WRITE_PAGES, ...AUDIT_PAGES, "files", "dashboard", "staff", "digest", "weekly", "ailog", "requests"] },
+    pages: [...FILE_PAGES, ...WRITE_PAGES, ...AUDIT_PAGES, "files", "dashboard", "staff", "import", "digest", "weekly", "ailog", "requests"] },
   auditor: { label: "Internal auditor", rail: ["home", "residents", "requests", "files", "audits", "dashboard", "weekly", "staff", "digest", "chats"], tabs: ["audits", "residents", "dashboard", "chats", "files"], start: "#/audits",
-    pages: [...FILE_PAGES, ...WRITE_PAGES, ...AUDIT_PAGES, "files", "dashboard", "staff", "digest", "weekly", "ailog", "accesslog", "requests"] },
+    pages: [...FILE_PAGES, ...WRITE_PAGES, ...AUDIT_PAGES, "files", "dashboard", "staff", "import", "digest", "weekly", "ailog", "accesslog", "requests"] },
   agent: { label: "Managing agent", rail: ["residents", "dashboard", "weekly", "digest", "chats"], tabs: ["dashboard", "residents", "chats", "digest"], start: "#/dashboard",
     pages: ["residents", "property", "dashboard", "digest", "weekly", "workers"], files: false },
   rsl: { label: "RSL", rail: ["governance", "gvAgents", "gvProps", "gvTenants", "gvFlags", "gvRequests", "gvReports", "weekly", "digest", "chats"], tabs: ["governance", "gvAgents", "gvTenants", "gvFlags", "chats"], start: "#/governance", pages: ["governance", "digest", "weekly"], files: false },
   admin: { label: "Admin", rail: ["home", "residents", "requests", "files", "audits", "dashboard", "weekly", "staff", "digest", "chats"], tabs: ["home", "residents", "add", "chats", "dashboard"], start: "#/dashboard",
-    pages: [...FILE_PAGES, ...WRITE_PAGES, ...AUDIT_PAGES, "files", "dashboard", "staff", "digest", "weekly", "ailog", "accesslog", "governance", "requests"] },
+    pages: [...FILE_PAGES, ...WRITE_PAGES, ...AUDIT_PAGES, "files", "dashboard", "staff", "import", "digest", "weekly", "ailog", "accesslog", "governance", "requests", "staffaudit"] },
 };
 // Settings (password, photo, theme), Help and Chats (members only, checked by the server) are open to everyone.
 // Everyone opens their own staff profile (#/staff/<their name>).
@@ -131,8 +148,28 @@ export function applyBackground() {
   d.dataset.bgKey = img || !k.startsWith("photo:") ? k : "";
   d.style.setProperty("--bg-photo", img ? `url("${img}")` : "none");
   d.style.setProperty("--bg-fade", `${Math.min(FADE.max, Math.max(FADE.min, +localStorage.getItem("bgFade") || 94))}%`);
+  // See-through cards: the person's choice, else Soft when a design or picture is behind the page, Solid when it is plain.
+  const see = cardLook();
+  d.dataset.cards = see;
+  d.style.setProperty("--card-see", `${SEE_THROUGH[see]}%`);
 }
+export const CARD_LOOKS = [["solid", "Solid"], ["soft", "Soft"], ["glass", "Glass"]];
+export const cardLook = () => { const k = localStorage.getItem("cardLook"); return k in SEE_THROUGH ? k : localStorage.getItem("bg") ? "soft" : "solid"; };
 applyBackground();
+// Personal look (Settings > Appearance): colour scheme, menu icon colours, text size, spacing, corners, menu words. Saved in this browser only.
+// index.html puts the saved scheme in place before the page paints; this keeps it up to date.
+export const LOOK = { scheme: "", custom: "#1f8a70", icons: "", text: "", density: "", corners: "", labels: "", roadmap: "" };
+export const look = () => { try { return { ...LOOK, ...JSON.parse(localStorage.getItem("look") || "{}") }; } catch { return { ...LOOK }; } };
+export function applyLook() {
+  const l = look(), d = document.documentElement, css = schemeCss(l.scheme, l.custom);
+  for (const k of ["icons", "text", "density", "corners", "labels"]) l[k] ? d.setAttribute(`data-look-${k}`, l[k]) : d.removeAttribute(`data-look-${k}`);
+  let tag = document.getElementById("look-css");
+  if (!tag) document.head.append((tag = Object.assign(document.createElement("style"), { id: "look-css" })));
+  tag.textContent = css;
+  localStorage.setItem("lookCss", css);
+}
+export const setLook = (changes) => { localStorage.setItem("look", JSON.stringify(changes ? { ...look(), ...changes } : LOOK)); applyLook(); };
+applyLook();
 // Printouts and PDFs are always light.
 let printTheme;
 addEventListener("beforeprint", () => { printTheme = document.documentElement.dataset.theme; document.documentElement.dataset.theme = "light"; });
@@ -185,11 +222,11 @@ export function renderShell(residents, here, current, today) {
   const gvOn = sub ?? Object.keys(ITEMS).find((k) => k.startsWith("gv") && location.hash.startsWith(ITEMS[k].href));
   const active = (k) => (k.startsWith("gv") ? k === gvOn : k === "governance" ? here === k && !gvOn : here === k), grow = here !== lastHere ? " grow" : "";
   lastHere = here;
-  const railLink = (k) => `<a href="${href(k)}" class="rail-i${active(k) ? ` on${grow}` : ""}" data-k="${k}" aria-label="${tip(k)}" data-tip="${tip(k)}"${active(k) ? ' aria-current="page"' : ""}>${icon(k === "home" ? "board" : ITEMS[k].icon ?? k)}${pip(k)}</a>`;
+  const railLink = (k) => `<a href="${href(k)}" class="rail-i${active(k) ? ` on${grow}` : ""}" data-k="${k}" aria-label="${tip(k)}" data-tip="${tip(k)}"${active(k) ? ' aria-current="page"' : ""}>${icon(k === "home" ? "board" : ITEMS[k].icon ?? k)}<span class="rail-l" aria-hidden="true">${k === "home" ? "Today" : ITEMS[k].label}</span>${pip(k)}</a>`;
   document.querySelector(".rail").innerHTML = `<button class="rail-i drawer-btn" aria-label="Show residents list" data-tip="Residents list" aria-expanded="false">${icon("menu")}</button>
     <a href="#/" class="rail-logo" aria-label="Pathway, home" data-tip="Pathway"><img src="/icon.svg" width="34" height="34" alt=""></a>
-    <div class="rail-sep"></div><button class="rail-i search-btn" aria-label="Search (Ctrl+K)" data-tip="Search · Ctrl+K">${icon("search")}</button>${["worker", "manager", "auditor", "admin"].includes(u.role) ? `<button class="rail-i asst-btn" aria-label="Open the assistant" data-tip="Assistant">${icon("spark")}</button>` : ""}${role.rail.map(railLink).join("")}
-    <div class="rail-end"><a href="#/help" class="rail-i${active("help") ? " on" : ""}" aria-label="Help" data-tip="Help"${active("help") ? ' aria-current="page"' : ""}>${icon("help")}</a><a href="#/settings" class="rail-i${active("settings") ? " on" : ""}" aria-label="Settings" data-tip="Settings">${icon("settings")}</a>
+    <div class="rail-sep"></div><button class="rail-i search-btn" aria-label="Search (Ctrl+K)" data-tip="Search · Ctrl+K">${icon("search")}<span class="rail-l" aria-hidden="true">Search</span></button>${["worker", "manager", "auditor", "admin"].includes(u.role) ? `<button class="rail-i asst-btn" aria-label="Open the assistant" data-tip="Assistant">${icon("spark")}<span class="rail-l" aria-hidden="true">Assistant</span></button>` : ""}${role.rail.map(railLink).join("")}
+    <div class="rail-end"><a href="#/help" class="rail-i${active("help") ? " on" : ""}" aria-label="Help" data-tip="Help"${active("help") ? ' aria-current="page"' : ""}>${icon("help")}<span class="rail-l" aria-hidden="true">Help</span></a><a href="#/settings" class="rail-i${active("settings") ? " on" : ""}" aria-label="Settings" data-tip="Settings">${icon("settings")}<span class="rail-l" aria-hidden="true">Settings</span></a>
       <a href="#/staff/${encodeURIComponent(u.name)}" class="me" aria-label="Your profile: ${esc(u.name)}, ${role.label}" data-tip="${esc(u.name)} · ${role.label}">${meFace(u)}<i>${esc(role.label.split(" ").map((w) => w[0]).join(""))}</i></a></div>`;
 
   const showSide = role.rail.includes("residents");

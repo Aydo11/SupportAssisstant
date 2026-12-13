@@ -1,6 +1,6 @@
 // Sign-in page, the welcome animation, and the first sign-in steps (own password, then a short tour). The server sets the session cookie.
 import { icon } from "/shell.js";
-import { tourSteps, firstName } from "/firstrun.js";
+import { tourSteps, firstName, greeting } from "/firstrun.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
@@ -8,8 +8,6 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const STONES = [[8.2, 25], [8.2, 19.4], [8.2, 13.8], [8.2, 8.2], [8.2, 2.6], [13.8, 2.6], [19.4, 8.2], [13.8, 13.8]];
 const logo = (cls, w, h) => `<svg class="logo-mark ${cls}" width="${w}" height="${h}" viewBox="8 2.4 16 27.2" aria-hidden="true">${STONES.map(([x, y], i) =>
   `<rect x="${x}" y="${y}" width="4.4" height="4.4" rx="1.47" style="fill:var(--logo${i === 7 ? "-accent" : ""})"/>`).join("")}</svg>`;
-// Calm background: stones along a winding path, lighting up one after another like footsteps.
-const PATH = Array.from({ length: 14 }, (_, i) => `<i style="left:${3 + i * 7}%;top:${78 - i * 5 + 9 * Math.sin(i * 0.8) + (i % 2 ? 3 : -3)}%;animation-delay:${(i * 0.45).toFixed(2)}s"${i === 13 ? ' class="accent"' : ""}></i>`).join("");
 
 const send = async (path, body) => {
   let res, data;
@@ -25,7 +23,7 @@ const dots = (at, of) => (of ? `<div class="steps"><span class="dots" aria-hidde
 
 function frame(app, inner) {
   document.body.classList.add("signed-out");
-  app.innerHTML = `<div class="login"><div class="login-bg" aria-hidden="true">${PATH}</div><div class="login-brand">${logo("", 34, 58)}<span>Pathway</span></div>
+  app.innerHTML = `<div class="login"><div class="login-head"><div class="login-brand">${logo("", 34, 58)}<span>Pathway</span></div><p class="login-tag">Support records made simple</p></div>
     ${inner}<p class="muted login-note">Prototype. Fictional residents only.</p></div>`;
 }
 
@@ -54,28 +52,69 @@ function page(app, title, sub, fields, button, submit, step = []) {
   form.querySelector("input").focus();
 }
 
-// The short welcome after signing in: the stones step into place, then the words. Tap or any key skips it.
-// The page underneath is already loading, so it never slows anyone down.
-export function welcome(text) {
+// The welcome card after signing in: hello, the date, a few counts for their role and the most important thing today.
+// summary: a promise of { tiles, top } (firstrun.js welcomeSummary), or none for a first sign-in. The app loads underneath.
+// It stays until Continue, Esc, Enter or a tap outside the card, because people need time to read it. Resolves once it has gone.
+export function welcome(text, summary) {
+  const now = new Date(), day = now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
   const el = document.createElement("div");
   el.className = "welcome";
-  el.setAttribute("role", "status");
-  el.innerHTML = `${logo("welcome-logo", 64, 109)}<p class="welcome-text">${esc(text)}</p>`;
+  el.setAttribute("role", "dialog");
+  el.setAttribute("aria-modal", "true");
+  el.setAttribute("aria-labelledby", "wl-h");
+  el.innerHTML = `<div class="welcome-card"><div class="welcome-head">${logo("welcome-logo", 30, 51)}<div><p class="muted">${greeting(now)} · ${day}</p><h1 id="wl-h">${esc(text)}</h1></div></div>
+    ${summary ? `<div class="wl-tiles" aria-busy="true">${'<div class="wl-tile"><b>&nbsp;</b><span>&nbsp;</span></div>'.repeat(4)}</div><div class="wl-top" hidden></div>`
+      : `<p class="wl-first">Let's take a quick look around, so you know where things are.</p>`}
+    <div class="wl-go"><a class="btn ghost" data-go="top" hidden>Go there</a><button type="button" class="btn" data-go="continue">Continue</button></div></div>`;
+  const others = [...document.body.children].filter((x) => !x.inert);
+  others.forEach((x) => (x.inert = true)); // keyboard and screen readers stay in the card while it is open
   document.body.append(el);
-  const moving = calm.matches ? [] : [...el.querySelectorAll("rect")].map((s, i) => s.animate([{ opacity: 0, transform: "translateY(8px) scale(.4)" }, { opacity: 1, transform: "none" }], { duration: 320, delay: i * 70, easing: "cubic-bezier(.3,1.4,.5,1)", fill: "backwards" }))
-    .concat(el.querySelector("p").animate([{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: 300, delay: 520, easing: "ease-out", fill: "backwards" }));
-  let timer;
+  const card = el.querySelector(".welcome-card"), go = el.querySelector("[data-go=top]");
+  const move = (node, frames, o) => (calm.matches ? null : node.animate(frames, { easing: "cubic-bezier(.2,.8,.2,1)", fill: "backwards", ...o }));
+  move(el, [{ opacity: 0 }, { opacity: 1 }], { duration: 200 });
+  move(card, [{ opacity: 0, transform: "translateY(16px) scale(.98)" }, { opacity: 1, transform: "none" }], { duration: 360 });
+  el.querySelectorAll(".welcome-logo rect").forEach((s, i) => move(s, [{ opacity: 0.25 }, { opacity: 1 }], { duration: 240, delay: 100 + i * 35 })); // a soft shimmer up the logo
+  el.querySelector("[data-go=continue]").focus();
+  summary?.then(({ tiles, top }) => {
+    if (!el.isConnected) return;
+    const box = el.querySelector(".wl-tiles");
+    if (!tiles.length) return box.remove();
+    box.removeAttribute("aria-busy");
+    box.innerHTML = tiles.map((t) => `<div class="wl-tile${t.n ? "" : " zero"}"><b>${calm.matches ? t.n : 0}</b><span>${esc(t.label)}</span></div>`).join("");
+    box.querySelectorAll(".wl-tile").forEach((tile, i) => {
+      move(tile, [{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: 260, delay: i * 60 });
+      const n = tiles[i].n, b = tile.querySelector("b"), t0 = performance.now() + i * 60;
+      if (calm.matches || !n) return (b.textContent = n);
+      const step = (t) => { const p = Math.min(1, Math.max(0, (t - t0) / 450)); b.textContent = Math.round(n * (1 - (1 - p) ** 3)); if (p < 1) requestAnimationFrame(step); };
+      requestAnimationFrame(step);
+    });
+    const line = el.querySelector(".wl-top");
+    line.innerHTML = `<span class="label">Most important today</span><span>${esc(top?.text ?? "Nothing urgent right now.")}</span>`;
+    line.hidden = false;
+    move(line, [{ opacity: 0 }, { opacity: 1 }], { duration: 260, delay: tiles.length * 60 });
+    if (top?.href) { go.href = top.href; go.hidden = false; }
+  }).catch(() => el.querySelector(".wl-tiles")?.remove()); // no signal: just the hello
+  let done;
+  const gone = new Promise((r) => (done = r));
   const leave = (e) => {
-    clearTimeout(timer);
-    removeEventListener("keydown", leave, true);
-    e?.preventDefault(); // the skipping key does not also type into the page underneath
-    moving.forEach((a) => a.finish());
+    if (!el.isConnected || el.dataset.leaving) return;
+    el.dataset.leaving = 1;
+    removeEventListener("keydown", key, true);
+    others.forEach((x) => (x.inert = false));
     el.style.pointerEvents = "none";
-    el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: calm.matches ? 200 : 250, easing: "ease-in", fill: "forwards" }).finished.then(() => el.remove());
+    if (e?.currentTarget === go) location.hash = go.getAttribute("href");
+    const out = calm.matches ? Promise.resolve() : Promise.all([card.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(.96)" }], { duration: 220, easing: "ease-in", fill: "forwards" }).finished,
+      el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 260, easing: "ease-in", fill: "forwards" }).finished]);
+    out.then(() => { el.remove(); done(); });
   };
-  timer = setTimeout(leave, calm.matches ? 500 : 1250);
-  el.onpointerdown = leave;
-  addEventListener("keydown", leave, true);
+  const key = (e) => {
+    if (e.key === "Escape" || (e.key === "Enter" && !e.target.closest?.("a,button"))) { e.preventDefault(); leave(); } // Enter on a button presses that button
+  };
+  addEventListener("keydown", key, true);
+  el.querySelector("[data-go=continue]").onclick = leave;
+  go.onclick = (e) => { e.preventDefault(); leave(e); };
+  el.onclick = (e) => { if (!card.contains(e.target)) leave(); }; // tap outside the card
+  return gone;
 }
 
 function tour(app, role, step, of, finish, i = 0) {
@@ -102,15 +141,17 @@ export function firstRun(app, me, start, needPassword) {
   passwordPage(app, { first: true, step: [1, of], done: () => tour(app, me.role, 2, of, done) });
 }
 
-export function loginPage(app, start) {
-  page(app, "Welcome", "Sign in to Pathway, your support records.", `<div><label for="li-user">Username</label><input id="li-user" autocomplete="username" autocapitalize="none" spellcheck="false" required></div>${pw("li-pw", "Password", "current-password")}`,
+// summary(me): a promise of the welcome card's counts, asked for before the app starts loading underneath.
+export function loginPage(app, start, summary) {
+  page(app, "Sign in", "", `<div><label for="li-user">Username</label><input id="li-user" autocomplete="username" autocapitalize="none" spellcheck="false" required></div>${pw("li-pw", "Password", "current-password")}`,
     "Sign in", async (v) => {
       const res = await send("/api/login", { username: v("li-user"), password: v("li-pw") });
       const meRes = await fetch("/api/me");
       if (!meRes.ok) return location.reload();
       const me = await meRes.json(), fresh = res.mustChange || res.first;
-      welcome(fresh ? `Welcome to Pathway, ${firstName(me.name)}` : `Welcome back, ${firstName(me.name)}`);
-      fresh ? firstRun(app, me, start, res.mustChange) : start(me);
+      if (fresh) return welcome(`Welcome to Pathway, ${firstName(me.name)}`).then(() => firstRun(app, me, start, res.mustChange)); // the tour starts after the welcome, not under it
+      welcome(`Welcome back, ${firstName(me.name)}`, summary?.(me));
+      start(me);
     });
   app.querySelector(".login-go").insertAdjacentHTML("afterend", `<p class="muted login-help">Forgot your password? Ask your manager or admin to reset it.</p>`);
 }

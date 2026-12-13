@@ -37,6 +37,13 @@ export function gatherProblems(d, flags = [], name = "the resident") {
   return out.sort((a, b) => a.rank - b.rank);
 }
 
+// The AI's reason as a short checklist: its "- " lines, or its sentences, at most 3 shown; anything longer is folded away.
+const whyList = (why) => {
+  const parts = String(why ?? "").split(/\n+|(?<=[.!?])\s+(?=[A-Z])/).map((x) => x.replace(/^[-•*]\s*/, "").trim()).filter(Boolean);
+  if (!parts.length) return "";
+  const li = (x) => `<li>${x.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c])}</li>`;
+  return `<ul class="why-list">${parts.slice(0, 3).map(li).join("")}</ul>${parts.length > 3 ? `<details class="why-more"><summary>${parts.length - 3} more</summary><ul class="why-list">${parts.slice(3).map(li).join("")}</ul></details>` : ""}`;
+};
 // ---------- On the page ----------
 const done = new Map(); // resident id → [{ key, what }] fixed while this page is open, shown ticked off
 const SHOW = 5;
@@ -52,7 +59,10 @@ export function fixList(host, { r, d, flags, post, esc, diff, reload }) {
   const row = (x, n) => `<li class="fix-row${x.must ? " must" : ""}" data-k="${esc(x.key)}"${x.flagId ? ` data-chip="${esc(x.flagId)}"` : ""}${n >= SHOW ? " hidden" : ""}>
     <div class="fix-what">${x.wrong ? `<s class="fl-wrong">${esc(x.wrong)}</s> → <b class="fl-use">${esc(x.use)}</b>` : `<b>${esc(x.what)}</b>`}${x.must ? ' <span class="pill RED">Before signing</span>' : ""}</div>
     <div class="muted">${esc(x.why)}</div>${x.fix ? `<div class="fix-how">${esc(x.fix)}</div>` : ""}
-    <div class="fix-do">${action(x)}</div></li>`;
+    <div class="fix-do">${action(x)}</div>${x.act === "sug" || x.act === "ask" ? "" : `<details class="fix-add"><summary>Add the missing details yourself</summary>
+      <label for="fx-${n}">What's missing, in your own words</label><textarea id="fx-${n}" rows="2" placeholder="e.g. Rang the GP surgery at 10:15, appointment booked for Mon 14 Dec"></textarea>
+      <div class="muted">It's added to what you did, then the whole note is written again and checked again.</div>
+      <div class="row"><button type="button" class="btn" data-extra>Add and rewrite the note</button></div></details>`}</li>`;
   const action = (x) => {
     if (x.act === "ai") return `<div class="row"><button type="button" class="btn" data-ai>Fix with AI</button>${x.flagId ? `<button type="button" class="btn ghost" data-resolve>Not needed</button>` : ""}</div>`;
     if (x.act === "add") return `<a class="btn" href="#/session/${r.id}/${x.step}">Add it</a>`;
@@ -98,7 +108,7 @@ export function fixList(host, { r, d, flags, post, esc, diff, reload }) {
       if (n >= queue.length) { queue = await fetchNext(); n = 0; }
       if (!queue.length) {
         allBtn && (allBtn.hidden = false);
-        const left = cannot.map(({ x, why }) => `<li><b>${esc(x.what)}</b><div class="muted">AI can't fix this from what you typed${why ? `: ${esc(why)}` : "."} Add the fact yourself in <a href="#/session/${r.id}/did">What you did</a>, or leave it.</div></li>`).join("");
+        const left = cannot.map(({ x, why }) => `<li><b>${esc(x.what)}</b><div class="muted">AI needs more from you to fix this.</div>${whyList(why)}<div class="muted">Then use <b>Add the missing details yourself</b> on this item in the list, or <a href="#/session/${r.id}/did">What you did</a>.</div></li>`).join("");
         box.innerHTML = changed || left || blocked ? `<div class="fix-review">${left ? `<div class="label">Needs you</div><ul class="fix-list">${left}</ul>` : ""}${blocked ? `<div class="muted">${blocked} change${blocked > 1 ? "s were" : " was"} not offered: ${blocked > 1 ? "they" : "it"} would have added facts or changed ${esc(r.name.split(" ")[0])}'s words.</div>` : ""}
           <button type="button" class="btn ghost" id="fix-done">Done</button></div>` : was;
         box.querySelector("#fix-done")?.addEventListener("click", () => (changed ? reload() : (box.innerHTML = was)));
@@ -116,9 +126,28 @@ export function fixList(host, { r, d, flags, post, esc, diff, reload }) {
         if (!b) return;
         if (b.dataset.r === "edit") { box.querySelector(".after").outerHTML = `<label for="fix-edit">Your version</label><textarea id="fix-edit" rows="4">${esc(c.after)}</textarea>`; b.remove(); return; }
         if (b.dataset.r === "accept") {
-          const after = box.querySelector("#fix-edit")?.value.trim() || c.after;
-          try { score(await post("/api/edit/apply", { id: r.id, instruction: x.instruction, accepted: [{ section: c.section, before: c.before, after }], rejected: 0 })); changed = true; tick(x); }
-          catch (err) { return oops(box.querySelector(".fix-review"), err); }
+          const after = box.querySelector("#fix-edit")?.value.trim() || c.after, row = b.parentElement;
+          // Show it working, then that it worked, so the worker knows the fix went in before the next one appears.
+          const was = row.innerHTML;
+          row.outerHTML = `<div class="fix-progress" role="status" aria-live="polite"><div class="fix-bar"><div></div></div><span>Saving the fix and re-checking the note…</span></div>`;
+          const prog = box.querySelector(".fix-progress");
+          try {
+            const res = await post("/api/edit/apply", { id: r.id, instruction: x.instruction, accepted: [{ section: c.section, before: c.before, after }], rejected: 0 });
+            score(res); changed = true; tick(x);
+            // Later changes to the same part of the note were written against the old wording: point them at the new wording.
+            for (const q of queue.slice(n + 1)) if (q.c.section === c.section && c.before && q.c.before?.includes(c.before)) q.c = { ...q.c, before: q.c.before.replace(c.before, after) };
+            prog.classList.add("ok");
+            prog.querySelector("span").textContent = `✓ Fix accepted and saved to the note${res?.audit ? `. The note now scores ${res.audit.total}/20 (${res.audit.rag})` : ""}.`;
+            await new Promise((ok) => setTimeout(ok, 1400));
+          } catch (err) {
+            if (/not in the note any more/.test(err.message)) { // an earlier fix already rewrote these words: nothing left to do for this one
+              prog.querySelector("span").textContent = "Already covered: the fix you accepted just before changed these words. Moving on.";
+              await new Promise((ok) => setTimeout(ok, 1600));
+            } else {
+              prog.outerHTML = `<div class="row">${was}</div>`;
+              return oops(box.querySelector(".fix-review"), err);
+            }
+          }
         }
         n++; next();
       };
@@ -128,6 +157,17 @@ export function fixList(host, { r, d, flags, post, esc, diff, reload }) {
   const allBtn = card.querySelector("#fix-all");
   allBtn?.addEventListener("click", () => { allBtn.hidden = true; review(ai, card.querySelector("#fix-review")); });
   card.addEventListener("click", async (e) => {
+    const add = e.target.closest("[data-extra]");
+    if (add) {
+      const li = add.closest("[data-k]"), ta = li.querySelector(".fix-add textarea"), text = ta.value.trim();
+      if (!text) return ta.focus();
+      add.parentElement.outerHTML = `<div class="fix-progress" role="status" aria-live="polite"><div class="fix-bar"><div></div></div><span>Adding it and writing the note again… this takes about half a minute.</span></div>`;
+      try {
+        const dd = await post("/api/draft/extra", { id: r.id, text });
+        try { const k = `sess-${r.id}`, s = JSON.parse(localStorage.getItem(k) || "{}"); s.sum = `${s.sum ?? ""}\n${text}`.trim(); localStorage.setItem(k, JSON.stringify(s)); } catch {} // keep the session screens in step
+        score(dd); tick(find(add)); return reload();
+      } catch (err) { li.querySelector(".fix-progress")?.remove(); return oops(li, err); }
+    }
     const b = e.target.closest("[data-ai],[data-answer],[data-resolve],[data-sg]");
     if (!b || !b.closest("[data-k]")) return;
     const x = find(b), li = b.closest("[data-k]");

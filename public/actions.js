@@ -1,9 +1,12 @@
-import { downloadHtmlPdf, downloadPdf, htmlToBlocks } from "/pdfwrite.js";
+import { downloadHtmlPdf, downloadHtmlCsv, downloadPdf, htmlToBlocks, makePdf } from "/pdfwrite.js";
+import { wholeFile, wholeCsv, wholePdfBlocks, sectionsFor, coveredTo } from "/wholefile.js";
 // Resident page: header (Start session, Get ready, Profile), the collapsible journey map, the Sessions list by month,
 // and the Actions tab: one to-do list for the resident, each item dealt with in one or two taps.
 // Signed notes are never edited: fixes are LATE ENTRIES or new records, with who and when.
 import { icon, user, avatar, photoUrl, canAdd } from "/shell.js";
-import { renderJourney, stopsFor } from "/journey.js";
+import { folderName } from "/filemeta.js";
+import { makeZip } from "/zipwrite.js";
+import { renderJourney, stopsFor, achievements } from "/journey.js";
 import { sessions, writtenLabel } from "/timeline.js";
 import { proofForm, proofWire } from "/files.js";
 import { post } from "/aiui.js";
@@ -29,7 +32,8 @@ export const headHtml = (r, meta, main, items) => `<div class="rp-head">
         : `<button type="button" id="${esc(x.id)}">${icon(x.icon, 18)}<span>${esc(x.label)}</span></button>`).join("")}</div></details>
   </div></div>`;
 
-const panelShown = () => document.body.classList.contains("panel-open") || document.body.classList.contains("sheet-open");
+// The assistant beside the page may leave no room for the profile panel (asst-nopanel): it then slides over instead.
+const panelShown = () => (document.body.classList.contains("panel-open") && !document.body.classList.contains("asst-nopanel")) || document.body.classList.contains("sheet-open");
 export function wireHead(root) {
   const menu = root.querySelector(".rp-more"), close = () => menu.removeAttribute("open");
   // Closes after a choice, on Escape (focus back on ⋯), and on a click anywhere else.
@@ -44,7 +48,7 @@ export function wireHead(root) {
   b.onclick = () => {
     if (panelShown()) { localStorage.setItem("panel", "closed"); document.body.classList.remove("panel-open", "sheet-open"); return; }
     localStorage.setItem("panel", "open");
-    document.body.classList.add(matchMedia("(min-width: 1280px)").matches ? "panel-open" : "sheet-open");
+    document.body.classList.add(matchMedia("(min-width: 1280px)").matches && !document.body.classList.contains("asst-nopanel") ? "panel-open" : "sheet-open");
     document.querySelector("#panel-close")?.focus();
   };
   new MutationObserver(() => (b.querySelector("span").textContent = panelShown() ? "Hide profile details" : "Profile details")).observe(document.body, { attributes: true, attributeFilter: ["class"] });
@@ -69,7 +73,7 @@ export function wireMap(root, r) {
       : `<div class="row between rp-map-bar"><span class="muted">${esc(summary)}</span><button type="button" class="btn ghost sm rp-collapse" aria-expanded="true">Hide map</button></div><div id="journey"></div>`;
     if (details) details.hidden = closed;
     slot.querySelector("button").onclick = () => { localStorage.setItem(mapKey(), closed ? "0" : "1"); draw(); slot.querySelector("button").focus(); };
-    if (!closed) renderJourney(slot.querySelector("#journey"), r, { photo: photoUrl(r) });
+    if (!closed) renderJourney(slot.querySelector("#journey"), r, { onExport: () => exportAchievements(r) });
   };
   draw();
 }
@@ -78,13 +82,16 @@ export function wireMap(root, r) {
 const TYPE_ICON = { "Face to face": "person", Phone: "phone", Video: "video", Other: "info", Missed: "close" };
 const OUT_PILL = { "Outcome achieved": "GREEN", "In progress": "soft", "Talk only": "AMBER", Logged: "soft", Missed: "RED" };
 const month = (d) => new Date(d).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
-const row = (r, s) => s.gap
+const row = (r, s) => s.swap
+  ? `<div class="gap-row swap-row" role="note">${icon("map", 20)}<span class="grow"><b>Week ${s.swap.week} focus changed: ${esc(s.swap.from)} → ${esc(s.swap.to)}</b><span class="muted"> · ${esc(short(s.date))} · ${esc(s.swap.by)}${s.swap.via === "assistant" ? " (suggested by the assistant)" : ""} · ${esc(s.swap.reason)} · ${esc(s.swap.from)} moved to week ${s.swap.movedTo}${s.swap.checkIns?.length ? ` · check-in kept on ${esc(s.swap.checkIns.join(" and "))}` : ""}</span>
+    ${s.swap.version && s.before.length ? `<details><summary>Plan version ${s.swap.version - 1}, before this change</summary><ul class="plain">${s.before.map((w) => `<li>Week ${w.week}: ${esc(w.title)}</li>`).join("")}</ul></details>` : ""}</span></div>`
+  : s.gap
   ? `<div class="gap-row${s.open ? " open" : ""}" role="note">${icon("warn", 20)}<span><b>No contact for ${s.gap} days</b><span class="muted"> · ${esc(short(s.from))} to ${esc(short(s.to))}${s.open ? " · still open" : ""}</span></span></div>`
   : `<div class="sess-item" data-sid="${esc(s.id)}"><a class="sess-row" href="#/visit/${r.id}/${s.id}">
     <span class="sr-date"><b>${new Date(s.date).getDate()}</b><span>${new Date(s.date).toLocaleDateString("en-GB", { weekday: "short" })}</span></span>
     <span class="sr-type" title="${esc(s.type)}">${icon(TYPE_ICON[s.type] ?? "person", 20)}<span class="sr">${esc(s.type)}</span></span>
     <span class="sr-main"><b>${esc(s.title)}</b><span class="muted">${esc(s.supportType)} · ${esc(s.mode)} · ${esc(s.worker)}${s.risk ? ` · ${esc(s.risk)}` : ""}</span></span>
-    <span class="sr-tags">${s.lateEntry ? `<span class="pill AMBER">Late entry</span>` : s.late ? `<span class="pill AMBER">${writtenLabel(s.writtenAfter)}</span>` : ""}${s.lateEntries.length ? `<span class="pill soft">Late entry</span>` : ""}${s.worker && s.worker !== r.worker ? `<span class="pill soft">Session by ${esc(s.worker)}</span>` : ""}
+    <span class="sr-tags">${s.source ? `<span class="pill soft" title="Imported from RoomMatch">Imported</span>` : ""}${s.lateEntry ? `<span class="pill AMBER">Late entry</span>` : s.late ? `<span class="pill AMBER">${writtenLabel(s.writtenAfter)}</span>` : ""}${s.lateEntries.length ? `<span class="pill soft">Late entry</span>` : ""}${s.worker && s.worker !== r.worker ? `<span class="pill soft">Session by ${esc(s.worker)}</span>` : ""}
       ${s.kind === "housing" ? `<span class="pill AMBER">Housing management</span>` : ""}${s.kind !== "support" ? "" : s.hasProof ? `<span class="sr-proof ok" title="Proof on file">${icon("clip", 18)}<span class="sr">Proof on file</span></span>` : `<span class="sr-proof" title="No proof yet">${icon("clip", 18)}<span class="sr">No proof yet</span></span>`}
       <span class="pill ${OUT_PILL[s.outcome]}">${esc(s.outcome)}</span></span></a>
     <details class="row-menu"><summary aria-label="More for the session on ${esc(short(s.date))}">${icon("more", 20)}</summary><div class="menu">${EXP_BUTTONS}</div></details><div class="sum-slot"></div></div>`;
@@ -92,7 +99,7 @@ export function sessionList(r, rows) {
   if (!rows.length) return `<div class="card empty"><div class="muted">No sessions match.</div></div>`;
   const groups = [];
   for (const s of rows) { const m = month(s.gap ? s.to : s.date); if (groups.at(-1)?.m !== m) groups.push({ m, list: [] }); groups.at(-1).list.push(s); }
-  return groups.map((g) => `<section class="sess-month" aria-label="${esc(g.m)}"><h3>${esc(g.m)} <span class="count">${g.list.filter((s) => !s.gap).length}</span></h3>
+  return groups.map((g) => `<section class="sess-month" aria-label="${esc(g.m)}"><h3>${esc(g.m)} <span class="count">${g.list.filter((s) => !s.gap && !s.swap).length}</span></h3>
     <div class="sess-rows">${g.list.map((s) => row(r, s)).join("")}</div></section>`).join("");
 }
 
@@ -239,7 +246,7 @@ export function todoView(el, r, reload) {
 }
 
 // ---------- Exports: one session or the filtered list. Built here from the stored records, never changing them. ----------
-const EXP_BUTTONS = `<button type="button" data-exp="summary">Copy summary</button><button type="button" data-exp="pdf">Download PDF</button><button type="button" data-exp="text">Download text (.txt)</button>`;
+const EXP_BUTTONS = `<button type="button" data-exp="summary">Copy summary</button><button type="button" data-exp="pdf">Download PDF</button><button type="button" data-exp="csv">Download CSV</button><button type="button" data-exp="text">Download text (.txt)</button>`;
 const anon = () => user().role === "rsl";
 const logExport = (r, what, format) => post("/api/export-log", { id: r.id, what, format }).catch(() => {}); // the export itself never waits on the log
 function download(name, text, type) {
@@ -279,7 +286,9 @@ export function exportOne(r, s, format, slot) {
   const a = anon(), text = summary(r, s, a), name = `${nameFor(r, a)} - Session - ${s.date}`;
   if (format === "summary") showSummary(slot, text);
   if (format === "text") download(`${name}.txt`, text, "text/plain;charset=utf-8");
-  if (format === "pdf") downloadHtmlPdf(name, `${sheetHead(r, `${nameFor(r, a)}: session`, s.date)}<div class="ev">${block(text)}</div>`);
+  const html = `${sheetHead(r, `${nameFor(r, a)}: session`, s.date)}<div class="ev">${block(text)}</div>`;
+  if (format === "pdf") downloadHtmlPdf(name, html);
+  if (format === "csv") downloadHtmlCsv(name, html);
   logExport(r, `Session ${s.date}`, format);
 }
 export function exportAll(r, f, format) {
@@ -298,6 +307,68 @@ export function exportRisks(r, format) {
   if (format === "sheet") download(`${name}.csv`, risksSheet(r), "text/csv;charset=utf-8");
   if (format === "pdf") downloadHtmlPdf(name, `${sheetHead(r, `${nameFor(r, a)}: risk assessment`, `${r.risks.length} risks, highest first`)}${riskRows(r).map((row) => `<div class="ev"><h2>${esc(row[0])}: ${esc(row[1])}/10 (${esc(row[2])})</h2>${RISK_COLUMNS.slice(3).map((c, i) => `<p><b>${esc(c)}:</b> ${esc(row[i + 3] || "None")}</p>`).join("")}</div>`).join("")}${r.goals?.length ? `<div class="ev"><h2>Support plan goals</h2>${r.goals.map((g) => `<p>${esc(g.text ?? g)}</p>`).join("")}</div>` : ""}`);
   logExport(r, `risk assessment, ${r.risks.length} risks`, format);
+}
+// A copy for the resident of what they have achieved, in plain words: no scores and nothing missed.
+export function exportAchievements(r) {
+  const a = anon(), x = achievements(r), who = a ? nameFor(r, a) : x.first, today = new Date().toISOString().slice(0, 10);
+  if (!x.done.length && !x.outcomes.length && !x.reached.length) return alert(`Nothing to show yet. Once ${who} has done a step on the roadmap, it will be here.`);
+  const ul = (items) => `<ul>${items.map((i) => `<li>${esc(i)}</li>`).join("")}</ul>`;
+  downloadHtmlPdf(`${nameFor(r, a)} - What I have achieved - ${today}`, `<h1>Well done, ${esc(who)}</h1>
+    <p>This is what you have achieved since you moved in on ${esc(nice(x.since))}.${x.plansDone ? ` You have finished ${x.plansDone} plan${x.plansDone === 1 ? "" : "s"}.` : ""}</p>
+    ${x.reached.length ? `<h2>Things you have reached</h2>${ul(x.reached)}` : ""}
+    ${x.outcomes.length ? `<h2>What you have achieved</h2>${ul(x.outcomes.map((o) => `${nice(o.date)}: ${o.text}`))}` : ""}
+    ${x.done.length ? `<h2>Steps you have done (${x.done.length})</h2>${ul(x.done.map((d) => `${nice(d.date)}: ${d.title}`))}` : ""}
+    ${x.words.length ? `<h2>In your own words</h2>${x.words.map((w) => `<p>${esc(w)}</p>`).join("")}` : ""}
+    ${x.next.length ? `<h2>Coming up next</h2>${ul(x.next)}` : ""}
+    <p class="muted">From ${esc(user().name)}, your support worker, on ${esc(nice(today))}.</p>`, "Prototype: fictional residents only");
+  logExport(r, "what the resident has achieved", "pdf");
+}
+// "Download whole file": tick what to include (all ticked to start), then one PDF or one spreadsheet. Same access as opening the file.
+export function exportWhole(r, keys, format) {
+  const a = anon(), today = new Date().toISOString().slice(0, 10), who = nameFor(r, a), name = `${who} - Whole file - ${today}`, secs = wholeFile(r, { anon: a, today, keys });
+  if (format === "sheet") download(`${name}.csv`, wholeCsv(secs), "text/csv;charset=utf-8");
+  if (format === "pdf") downloadPdf(name, wholePdfBlocks(secs, { name: who, from: r.moveIn, to: coveredTo(r, today), by: user().name, when: nice(new Date()) }, makePdf), "Prototype: fictional residents only");
+  logExport(r, `whole file: ${secs.map((s) => s.title).join(", ")}`, format === "sheet" ? "csv" : "pdf");
+}
+// The whole file as one .zip: the PDF and spreadsheet, plus every form, document and proof in its own folder.
+async function exportZip(r, keys, say) {
+  const a = anon(), today = new Date().toISOString().slice(0, 10), who = nameFor(r, a), base = `${who} - Whole file - ${today}`.replace(/[\\/:*?"<>|]/g, "-"), secs = wholeFile(r, { anon: a, today, keys });
+  const enc = new TextEncoder(), safe = (t) => String(t).replace(/[\\/:*?"<>|]/g, "-").trim() || "file", used = new Set();
+  const uniq = (p) => { let q = p, i = 2; while (used.has(q.toLowerCase())) q = p.replace(/(\.[^.]*)?$/, (x) => ` (${i++})${x}`); used.add(q.toLowerCase()); return q; };
+  const pdf = new Uint8Array(await new Blob([makePdf(wholePdfBlocks(secs, { name: who, from: r.moveIn, to: coveredTo(r, today), by: user().name, when: nice(new Date()) }, makePdf), "Prototype: fictional residents only")]).arrayBuffer());
+  const out = [{ name: uniq(`${base}.pdf`), data: pdf }, { name: uniq(`${base}.csv`), data: enc.encode(wholeCsv(secs)) }];
+  const items = [...(r.files ?? []).map((f) => ({ ...f, isForm: true })), ...(r.proofs ?? [])].filter((it) => it.file);
+  let failed = 0;
+  for (const [i, it] of items.entries()) {
+    say(`Adding files ${i + 1} of ${items.length}…`);
+    const res = await fetch(`/api/${it.isForm ? "form-file" : "proof-file"}?id=${encodeURIComponent(r.id)}&file=${encodeURIComponent(it.file)}`).catch(() => null);
+    if (!res?.ok) { failed++; continue; }
+    out.push({ name: uniq(`${safe(folderName(it.folder ?? (it.isForm ? "note" : "proof"), r.formSet))}/${safe(it.name ?? it.file)}`), data: new Uint8Array(await res.arrayBuffer()) });
+  }
+  const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(makeZip(out)), download: `${base}.zip` });
+  document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  logExport(r, `whole file (zip): ${secs.map((s) => s.title).join(", ")}, ${items.length - failed} files`, "zip");
+  return { files: items.length - failed, failed };
+}
+export function wholeFileDialog(r) {
+  const d = Object.assign(document.createElement("dialog"), { className: "chat-dialog" });
+  d.setAttribute("aria-labelledby", "wf-h");
+  d.innerHTML = `<form method="dialog" class="stack"><h2 id="wf-h">Download whole file</h2><div class="muted">Everything in ${esc(nameFor(r, anon()))}'s file, in one download. Untick anything you don't need.</div>
+    <fieldset class="choices" style="border:0;padding:0;margin:0"><legend class="sr">What to include</legend>${sectionsFor(r).map(([k, t]) => `<label class="check"><input type="checkbox" name="wf" value="${k}" checked> ${esc(t)}</label>`).join("")}</fieldset>
+    <div class="row wrap"><button type="button" class="btn" data-f="pdf">${icon("download", 18)} Download PDF</button><button type="button" class="btn ghost" data-f="sheet">Download spreadsheet</button><button type="button" class="btn ghost" data-f="zip">${icon("download", 18)} Download .zip (with documents and proofs)</button><button class="btn ghost">Close</button></div>
+    <div class="muted" role="status"></div></form>`;
+  document.body.append(d);
+  d.addEventListener("close", () => d.remove());
+  d.onclick = (e) => {
+    const b = e.target.closest("[data-f]"), say = (t) => (d.querySelector("[role=status]").textContent = t);
+    if (!b) return;
+    const keys = [...d.querySelectorAll("[name=wf]:checked")].map((x) => x.value);
+    if (!keys.length) return say("Tick at least one part to include.");
+    if (b.dataset.f === "zip") { b.disabled = true; return exportZip(r, keys, say).then((x) => say(`Zip downloaded: the file PDF, the spreadsheet and ${x.files} document${x.files === 1 ? "" : "s"} and proof${x.files === 1 ? "" : "s"}${x.failed ? `. ${x.failed} could not be added.` : "."}`), (err) => say(`Could not make the zip: ${err.message}`)).finally(() => (b.disabled = false)); }
+    exportWhole(r, keys, b.dataset.f);
+    say(b.dataset.f === "pdf" ? "PDF downloaded." : "Spreadsheet downloaded. It opens in Excel.");
+  };
+  d.showModal();
 }
 export const exportMenuHtml = () => `<details class="row-menu exp-menu"><summary class="btn ghost sm">${icon("download", 18)} Export</summary><div class="menu">
   <button type="button" data-all="pdf">Download PDF</button><button type="button" data-all="sheet">Spreadsheet for Excel (one column each)</button><button type="button" data-all="text">Text (.txt)</button><button type="button" data-all="csv">CSV for RMS (pastes into RMS)</button>

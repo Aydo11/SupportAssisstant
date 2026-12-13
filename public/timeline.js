@@ -70,11 +70,14 @@ export function timeline(r, today) {
     rows.push(s);
   }
   if (days(last, today) > contactEvery(r)) rows.push({ gap: days(last, today), from: last, to: today, open: true });
+  // Changes to a week's focus ("Work on something else"), from every plan, so auditors see who changed what, when and why.
+  rows.push(...[...(r.plans ?? []), r.roadmap].flatMap((p) => (p?.swaps ?? []).map((x) => ({ swap: x, date: x.date, before: p.versions?.[x.version - 2]?.weeks ?? [] }))));
+  rows.sort((a, b) => (a.date ?? a.to).localeCompare(b.date ?? b.to)); // stable: a change goes after that day's sessions
   return { rows: rows.reverse(), contacts: contacts.length };
 }
 
 export function filterRows(rows, f) {
-  return rows.filter((s) => s.gap ? !(f.risk || f.worker || f.outcome || f.noProof) && (!f.from || s.to >= f.from) && (!f.to || s.from <= f.to)
+  return rows.filter((s) => s.gap || s.swap ? !(f.risk || f.worker || f.outcome || f.noProof) && (!f.from || (s.to ?? s.date) >= f.from) && (!f.to || (s.from ?? s.date) <= f.to)
     : (!f.risk || s.risk === f.risk) && (!f.worker || s.worker === f.worker) && (!f.outcome || s.outcome === f.outcome)
       && (!f.noProof || (!s.hasProof && s.kind === "support")) && (!f.from || s.date >= f.from) && (!f.to || s.date <= f.to));
 }
@@ -134,6 +137,15 @@ const sentencesOf = (t) => String(t ?? "").split(/(?<=[.!?])\s+/).filter((x) => 
 export function repeatedSentence(text, notes) {
   const seen = new Set(notes.flatMap((n) => sentencesOf(n.text).map(([, x]) => x)));
   return sentencesOf(text).find(([, x]) => seen.has(x))?.[0] ?? "";
+}
+// Welfare checks repeat plain facts ("Jordan was eating well."), so they are refused only when copied the way the file audit counts it
+// (audit.js "copied"): 85% or more of the write-up's 5-word phrases are in one earlier note. Returns a sentence to show, or "".
+const phrases5 = (t) => { const w = norm(String(t ?? "")).split(" ").filter(Boolean), out = new Set(); for (let i = 0; i + 5 <= w.length; i++) out.add(w.slice(i, i + 5).join(" ")); return out; };
+export function mostlyRepeated(text, notes) {
+  const mine = phrases5(text);
+  if (mine.size < 4) return repeatedSentence(text, notes);
+  const hit = notes.find((n) => { const p = phrases5(n.text); return [...mine].filter((x) => p.has(x)).length / mine.size >= 0.85; });
+  return hit ? (sentencesOf(text).find(([, x]) => norm(hit.text).includes(x))?.[0] ?? String(text).split(/(?<=[.!?])\s/)[0]) : "";
 }
 
 // Dates in any usual form ("2026-12-14", "14/12/2026", "Mon 14 Dec", "December 14") as "day month" keys, with the text found.

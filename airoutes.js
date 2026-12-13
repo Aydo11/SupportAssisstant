@@ -6,6 +6,18 @@ import { itemsFor } from "./public/oversight.js";
 import { openItems, sinceContact, sessions, shortDate } from "./public/timeline.js";
 import { FOLDERS, folderName, withEvents } from "./public/filemeta.js";
 import { actionState, carried } from "./public/todo.js";
+import { proposeSwap, assistantSwapOk } from "./public/swap.js";
+import { planWeek, plans } from "./public/stay.js";
+import { stopsFor } from "./public/journey.js";
+import { cleanPage, pageLabel, helpLines, missingBox, stepInfo, OVERSIGHT, MAX_BOXES, promptFacts } from "./public/pagectx.js";
+import { GUIDES, matchGuide, fill } from "./public/help.js";
+import { gatherProblems } from "./public/fixlist.js";
+import { signProblem, TIMING } from "./public/timeline.js";
+import { WELFARE_TAPS, cleanTaps, welfareAnswers } from "./public/welfare.js";
+
+const PAGE_HELP = new Set(["here", "howto", "rule"]);
+// The guide a rule question points to, for its "Show me" walkthrough.
+const RULE_GUIDE = { late: "write a late entry", proof: "add proof with the camera", red: "fix a red note" };
 
 // Routes that do not need a resident id in the body.
 export const NO_RESIDENT = new Set(["/api/search", "/api/digest", "/api/ailog", "/api/ai/outcome", "/api/assistant", "/api/assistant/chats", "/api/assistant/apply"]);
@@ -19,7 +31,7 @@ export function recentTurns(turns, max = CHAT_TURNS, chars = CHAT_CHARS) {
 // Resident ids a saved answer is about (the open file, and every link and button), so it can be hidden from someone who loses access.
 export const idsIn = (t) => [...new Set([t.residentId, ...[...(t.out?.links ?? []), ...(t.out?.actions ?? [])].map((x) => x.residentId ?? String(x.href ?? "").match(/^#\/(?:residents|visit|prep|session)\/([\w-]+)/)?.[1])].filter(Boolean))];
 // The only routes an Apply may run: never signing, approving, a risk score or a signed record (a correction is a late entry).
-export const EDIT_ROUTES = { "POST /api/files": () => true, "POST /api/actions": (b) => ["add", "done"].includes(b.op), "POST /api/late-entry": () => true, "POST /api/edit/apply": () => true, "POST /api/welfare": () => true };
+export const EDIT_ROUTES = { "POST /api/files": () => true, "POST /api/actions": (b) => ["add", "done"].includes(b.op), "POST /api/late-entry": () => true, "POST /api/edit/apply": () => true, "POST /api/welfare": () => true, "POST /api/swap": assistantSwapOk };
 // What the assistant will not do, in plain words.
 const NO_CHANGE = {
   sign: "I can't sign anything. Open Check and sign, read the note and sign it yourself.",
@@ -27,7 +39,7 @@ const NO_CHANGE = {
   profile: "Profile details (room, phone, GP, key dates) can't be changed in the app yet, by hand or by me. Ask an admin.",
   "file-rename": "Files can't be renamed in the app yet. I can move a file to another folder, or link it to a session.",
   "task-date": "A task's date can't be changed in the app yet. I can mark it done and add a new task with the new date.",
-  other: "I can't make that change. I can fill or tidy a box, fix the draft note, add a late entry, move or link a file, or add a task or mark one done.",
+  other: "I can't make that change. I can fill or tidy a box, fix the draft note, add a late entry, move or link a file, add a task or mark one done, or change a week's focus on the weekly plan.",
 };
 const ACTIONS = ["flag", "edit", "search", "ask", "digest", "assistant"];
 const ALERT = ["Key worker", "Team manager", "Safeguarding lead"];
@@ -207,9 +219,14 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
       const chat = b.chatId ? chatFor(who, b.chatId) : null;
       if (b.chatId && (!chat || chat.residentId !== (r?.id ?? ""))) bad("That chat is not yours or is not about this resident. Start a new chat.");
       const prev = chat?.turns.at(-1), history = chat ? recentTurns(chat.turns) : "";
-      const mine = residents.filter((x) => who.see(x)), today = todayIso();
+      // The page they are on (public/pagectx.js): names and counts only. The RSL and the agent get page help only: no residents at all.
+      const page = cleanPage(b.page), side = OVERSIGHT.includes(who.role);
+      if (side) r = undefined;
+      const mine = side ? [] : residents.filter((x) => who.see(x)), today = todayIso();
       const workers = [...new Set(mine.map((x) => x.worker).filter(Boolean))];
-      const pick = await ask("ASSIST", `QUESTION: ${message}\nTHIS RESIDENT: ${r?.name ?? "none"}\nRESIDENTS: ${mine.map((x) => x.name).join("; ")}\nWORKERS: ${workers.join("; ")}${prev ? `\nPREVIOUS INTENT: ${prev.out.intent}\nEARLIER IN THIS CHAT:\n${history}` : ""}`);
+      // The AI button on one box (public/boxai.js): no need to work out what is asked, it is always "write in this box".
+      const boxPrompt = !!b.prompt && !side && Array.isArray(b.boxes) && b.boxes.length === 1;
+      const pick = boxPrompt ? { intent: "change", what: "box", resident: "", worker: "", task: "", text: "", date: "", file: "", folder: "", reason: "", topic: "" } : await ask("ASSIST", `QUESTION: ${message}\nPAGE: ${pageLabel(page)}${Array.isArray(b.boxes) && b.boxes.length ? `\nBOXES CHOSEN: ${Math.min(b.boxes.length, MAX_BOXES)}` : ""}\nTHIS RESIDENT: ${r?.name ?? "none"}\nRESIDENTS: ${mine.map((x) => x.name).join("; ")}\nWORKERS: ${workers.join("; ")}${prev ? `\nPREVIOUS INTENT: ${prev.out.intent}\nEARLIER IN THIS CHAT:\n${history}` : ""}`);
       // Only names this person may see were offered, so a name outside their caseload is never found (and never confirmed).
       const byName = (n) => mine.find((x) => norm(x.name) === norm(n)) ?? mine.find((x) => norm(x.name).split(" ")[0] === norm(n).split(" ")[0]);
       const before = prev?.residentId && mine.find((x) => x.id === prev.residentId); // a follow-on with no name is about whoever was talked about last
@@ -217,7 +234,32 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
       const link = (title, href, text = "", hl = "") => ({ title, href, text, hl });
       const out = { intent: pick.intent, reply: "", links: [], actions: [], check: "" };
       const need = () => { out.reply = pick.resident ? `I can't find ${pick.resident} in the residents you can see.` : "Which resident? Say their name, for example: \"Prepare today's session for Alex\"."; };
-      if (pick.intent === "prepare") {
+      if (side && !PAGE_HELP.has(pick.intent)) {
+        out.reply = "I can help you use the pages you can open. Ask \"What do I do here?\" or \"How do I…?\". I can't answer questions about residents.";
+      } else if (PAGE_HELP.has(pick.intent)) {
+        // Stuck: answered from this screen, the app's own rules and Help guides, and the real draft and its fix list. Never a made-up screen.
+        const topic = pick.intent === "rule" ? pick.topic || "here" : "here", d = t && state(t.id).draft;
+        const draft = d && { rag: d.audit?.rag, score: d.audit?.total, signProblem: signProblem(d), noProof: !String(d.input?.proof ?? "").trim() && !(d.input?.proofFiles ?? []).length,
+          must: gatherProblems(d, state(t.id).flags ?? [], first).filter((x) => x.must).map((x) => String(x.what)).slice(0, 3) };
+        const g = pick.intent === "howto" ? matchGuide(message, who.role) : RULE_GUIDE[topic] ? matchGuide(RULE_GUIDE[topic], who.role)
+          : topic === "here" ? GUIDES.find((x) => x.roles.includes(who.role) && x.walk?.screens.some((s) => s === page.page || s === `${page.page}/${page.tab}`)) : null;
+        if (t && page.step) ({ why: page.why, todo: page.todo } = stepInfo(page.step, first)); // their first name, not "the resident"
+        const facts = pick.intent === "howto" ? (g ? [`Guide: ${g.title}.`, ...g.steps] : []) : helpLines({ topic, page, draft, lateHours: TIMING.lateEntryHours });
+        if (!facts.length) {
+          out.reply = "I don't have a guide for that, so I won't guess. Open Help to see every guide, or ask your manager.";
+          out.actions.push({ kind: "link", label: "Open Help", href: "#/help" });
+        } else {
+          const said = await ask("PAGEHELP", `QUESTION: ${message}\nPAGE: ${pageLabel(page)}\nFACTS:\n${facts.map((f) => `- ${f}`).join("\n")}`).catch(() => null);
+          const ok = said?.lines?.length && said.lines.length <= Math.max(4, facts.length) && said.lines.every((l) => l.length <= 300);
+          out.reply = (ok ? said.lines : facts).join("\n");
+          const box = missingBox(page);
+          if (t && box && (page.page === "session" || topic === "sign")) out.actions.push({ kind: "jump", label: "Go to the missing box", href: `#/session/${t.id}/${box.step}`, focus: box.box });
+          else if (t && draft && page.page === "check" && (topic === "sign" || topic === "red") && draft.must.length) out.actions.push({ kind: "jump", label: "Show what needs fixing", href: `#/check/${t.id}`, focus: "to-sug" });
+          if (g?.walk) out.actions.push({ kind: "walk", label: "Show me", guide: g.title });
+          if (g && pick.intent === "howto") out.actions.push({ kind: "link", label: "Take me there", href: fill(g.go, t?.id) });
+        }
+        out.check = "From this screen and the app's own rules and guides. If it doesn't match what you see, ask your manager.";
+      } else if (pick.intent === "prepare") {
         if (!t) need();
         else if (state(t.id).archived) out.reply = `${first} has moved out, so there is no session to prepare.`;
         else {
@@ -295,25 +337,70 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
         else Object.assign(out, prev.out, { intent: "rephrase", reply: prev.out.reply.split(/(?<=[.!?])\s+/).slice(0, 2).join(" "), actions: prev.out.actions.filter((a) => a.kind !== "edit").map(({ done, ...a }) => a) });
       } else if (pick.intent === "change") {
         // A proposal only: before and after, and the exact route call. Nothing changes until the worker presses Apply.
-        const w = pick.what, box = b.box && typeof b.box === "object" ? { label: String(b.box.label ?? "this box").slice(0, 120), text: String(b.box.text ?? "").slice(0, 3000), kind: String(b.box.kind ?? "") } : null;
+        // The boxes the worker chose on the page (at most MAX_BOXES), or the one they last typed in.
+        const w = pick.what, boxes = (Array.isArray(b.boxes) ? b.boxes : b.box ? [b.box] : []).filter((x) => x && typeof x === "object").slice(0, MAX_BOXES)
+          .map((x) => ({ label: String(x.label ?? "this box").slice(0, 120), text: String(x.text ?? "").slice(0, 3000), kind: String(x.kind ?? "") })), box = boxes[0];
+        const answers = Array.isArray(b.answers) ? b.answers.slice(0, 6) : []; // quick answers to Elaborate's last questions (Add and rewrite)
         const edit = (label, before, after, extra = {}) => out.actions.push({ kind: "edit", label, before, after, residentId: t?.id ?? "", ...extra });
         const note = b.noteId && full?.notes.find((n) => n.id === b.noteId) || (pick.date ? full?.notes.filter((n) => n.date === pick.date).at(-1) : null);
         const files = full ? [...full.proofs, ...full.files].map((f) => withEvents(f, state(t.id).fileEvents)) : [], file = pick.file && files.find((f) => norm(f.name).includes(norm(pick.file)));
         if (NO_CHANGE[w]) {
           out.reply = NO_CHANGE[w];
           if (w === "sign" && t && state(t.id).draft) out.actions = [{ kind: "link", label: "Open Check and sign", href: `#/check/${t.id}` }];
-        } else if (w === "box") {
-          // The box the worker is typing in. Filled with their own words, or tidied by Elaborate (no new facts, quotes exact).
-          if (!box) out.reply = "Tap in the box you want me to work on first, then ask again.";
-          else if (!box.text.trim() && !pick.text) out.reply = `"${box.label}" is empty. Tell me what to put in it, in your words.`;
-          else if (!box.text.trim()) { out.reply = `I can put your words into "${box.label}".`; edit(`Fill "${box.label}"`, "", pick.text, { box: true }); }
+        } else if (boxPrompt) {
+          // The worker's prompt and what is already in the box, written up by Elaborate: no facts beyond these, quotes exact.
+          // before is the box exactly as it was, so Undo (never pressing Keep) leaves it untouched.
+          const notes = [box.text.trim(), promptFacts(message)].filter(Boolean).join("\n");
+          if (!notes) out.reply = `Tell me what to write in "${box.label}", in your words.`;
           else {
-            const e = await routes["POST /api/elaborate"](t, { text: box.text, kind: box.kind, label: box.label });
-            if (!e.ok) out.reply = `I couldn't tidy this safely: ${e.reason || "nothing came back"}${e.questions?.length ? ` ${e.questions.join(" ")}` : ""}`;
-            else { out.reply = `Here is "${box.label}" in full sentences, using only what you typed.${e.questions?.length ? ` To make it better: ${e.questions.join(" ")}` : ""}`; edit(`Rewrite "${box.label}"`, e.before, e.after, { box: true }); }
+            const e = await routes["POST /api/elaborate"](t, { text: notes, kind: box.kind, label: box.label, ask: message, answers });
+            out.questions = e.questions; // shown as quick answers under the reply (Add and rewrite), never in the text
+            if (!e.ok || !e.after) out.reply = `I couldn't write this safely: ${e.reason || "nothing came back"}${e.questions?.length ? " Answer below to give me more to go on." : ""}`;
+            else { out.reply = `Here is "${box.label}", using only what you told me${box.text.trim() ? " and what was already there" : ""}${answers.length ? ", and your answers" : ""}.${e.questions?.length ? " Answer below to make it fuller." : ""}`; edit(`AI writing in "${box.label}"`, box.text, e.after, { box: 0 }); }
+          }
+        } else if (w === "box" && boxes.length > 1) {
+          // Several boxes, one request: one change per box, each tidied by Elaborate (no new facts, quotes exact). Empty or unsafe ones are skipped.
+          const skipped = [];
+          for (const [k, x] of boxes.entries()) {
+            if (!x.text.trim()) { skipped.push(`"${x.label}" is empty`); continue; }
+            const e = await routes["POST /api/elaborate"](t, { text: x.text, kind: x.kind, label: x.label, ask: message, answers });
+            if (!e.ok) skipped.push(`"${x.label}": ${e.reason || "nothing came back"}`);
+            else edit(`Rewrite "${x.label}"`, e.before, e.after, { box: k, questions: e.questions });
+          }
+          out.reply = `${out.actions.length ? `${out.actions.length} of ${boxes.length} boxes to check, each with its own before and after, using only what is already in them.` : "No safe change to suggest."}${skipped.length ? ` Not changed: ${skipped.join("; ")}.` : ""}`;
+        } else if (w === "box") {
+          // The box the worker chose or is typing in. Filled with their own words, or tidied by Elaborate (no new facts, quotes exact).
+          if (!box) out.reply = "Tap in the box you want me to work on first, or press Pick a box, then ask again.";
+          else if (!box.text.trim() && !pick.text) out.reply = `"${box.label}" is empty. Tell me what to put in it, in your words.`;
+          else if (!box.text.trim()) { out.reply = `I can put your words into "${box.label}".`; edit(`Fill "${box.label}"`, "", pick.text, { box: 0 }); }
+          else {
+            const e = await routes["POST /api/elaborate"](t, { text: box.text, kind: box.kind, label: box.label, ask: message, answers });
+            out.questions = e.questions;
+            if (!e.ok) out.reply = `I couldn't tidy this safely: ${e.reason || "nothing came back"}${e.questions?.length ? " Answer below to give me more to go on." : ""}`;
+            else { out.reply = `Here is "${box.label}" in full, using only what you typed and this session${answers.length ? ", and your answers" : ""}.${e.questions?.length ? " Answer below to make it fuller." : ""}`; edit(`Rewrite "${box.label}"`, e.before, e.after, { box: 0 }); }
           }
         } else if (!t) need();
-        else if (w === "note" && !b.noteId) {
+        else if ((w === "plan-swap" || w === "plan-new") && !full.roadmap) {
+          out.reply = `${first} has no weekly plan yet. Build one first.`;
+          out.actions.push({ kind: "link", label: "Build weekly plan", href: `#/roadmap/${t.id}` });
+        } else if (w === "plan-new") {
+          // A bigger change is a new plan (PLAN mode), never a run of swaps. The current plan is kept as a finished chapter.
+          out.reply = `That is a bigger change than one week, so it needs a new plan. Build it with ${first}: plan ${plans(full).length} is kept on the journey map as a finished chapter, with its weeks and proof.`;
+          out.actions.push({ kind: "link", label: "Build a new plan", href: `#/roadmap/${t.id}?new=1` });
+        } else if (w === "plan-swap") {
+          // One week's focus, by the same rules as doing it by hand. A week that already had a session never changes, so that means next week.
+          const now = planWeek(full.roadmap.start ?? full.moveIn, today), stops = stopsFor(full, today), had = (n) => ["done", "talk"].includes(stops.find((x) => x.week === n)?.state);
+          let n = /next week/i.test(message) ? now + 1 : now;
+          if (had(n)) n += 1;
+          const p = proposeSwap(full.risks, full.roadmap.weeks, n, pick.text);
+          if (p.problems.length) out.reply = `${p.problems.map((x) => x.text).join(" ")}${p.old ? " You can still change it by hand from the journey map, and pick the check-ins yourself." : ""}`;
+          else {
+            const ci = p.checkIns.length ? ` Quick check-in on ${p.checkIns.join(" and ")}.` : "";
+            out.reply = `Here is the change for week ${n}. ${p.old.title} moves to week ${p.movedTo}; the rest of the plan stays the same.${p.checkIns.length ? ` I've added a quick check-in on ${p.checkIns.join(" and ")} this week: a risk of 5 or more can't go more than 2 weeks without being worked on.` : ""} Check the reason, then Apply. The plan as it is now is kept, so you can look back at it.`;
+            edit(`Change week ${n} of ${first}'s plan`, `Week ${n}: ${p.old.title}`, `Week ${n}: ${p.title}${p.risk ? "" : ` (${first}'s choice)`}. ${p.old.title} moves to week ${p.movedTo}.${ci}`,
+              { route: "POST /api/swap", body: { id: t.id, week: n, title: p.title, risk: p.risk, reason: pick.reason || "Their choice", checkIns: p.checkIns, via: "assistant" }, fields: ["reason"] });
+          }
+        } else if (w === "note" && !b.noteId) {
           if (!state(t.id).draft) out.reply = `${first} has no unsigned note to change. Signed notes are never changed: I can draft a late entry instead. Open the session and ask me.`;
           else {
             const e = await routes["POST /api/edit"](t, { instruction: message }, url, who);
@@ -349,9 +436,13 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
           else {
             const next = /^\d{4}-\d{2}-\d{2}$/.test(pick.date) && pick.date >= today ? pick.date : new Date(Date.parse(today) + 2 * 864e5).toISOString().slice(0, 10); // about 3 a week
             const mode = /\b(phone|call|rang)\b/i.test(message) ? "By Phone" : /\btext(ed)?\b/i.test(message) ? "Text Message" : "In Person";
-            out.reply = `I've drafted a wellbeing check for ${first}. Check it, then press Apply: it saves to ${first}'s file with today's date and time, signed by you.${sg === "concern" ? " Your manager is told about the safeguarding concern straight away." : ""}`;
-            edit(`Log a wellbeing check for ${first}`, "", `${mode}. Presented: ${how}. Safeguarding: ${sg === "concern" ? `concern: ${concern}` : "no concerns today"}. Next contact: ${shortDate(next)}.`,
-              { route: "POST /api/welfare", body: { id: t.id, how, safeguarding: sg, safeguardingNote: sg === "concern" ? concern : "", next, line, mode, signedBy: who.name }, fields: ["line"] });
+            // The same short write-up as the welfare form, from only what the worker said: any taps they named, and their line (the resident's words when quoted).
+            const taps = cleanTaps(Object.fromEntries(WELFARE_TAPS.map(([k, , opts, many]) => { const hit = opts.filter((o) => (pick.taps ?? []).some((x) => x.toLowerCase() === o.toLowerCase())); return [k, many ? hit : hit[0]]; })));
+            const quoted = /["“'‘].+["”'’]/.test(message), w = { how, mode, mins: 0, news: false, newsLine: "", ...taps, ...(quoted ? { words: line } : { workerLine: line }) };
+            const { line: writeUp } = await ask("WELFARE", `${context(t)}\n\nWELFARE CHECK ANSWERS (use only these):\n${welfareAnswers({ ...w, date: today }, first)}\nNext session confirmed: ${next}.`);
+            out.reply = `I've drafted a wellbeing check for ${first} from what you told me. Check it, then press Apply: it saves to ${first}'s file with today's date and time, signed by you.${sg === "concern" ? " Your manager is told about the safeguarding concern straight away." : ""}`;
+            edit(`Log a wellbeing check for ${first}`, "", `${writeUp} Presented: ${how}. Safeguarding: ${sg === "concern" ? `concern: ${concern}` : "no concerns today"}. Next contact: ${shortDate(next)}.`,
+              { route: "POST /api/welfare", body: { id: t.id, how, safeguarding: sg, safeguardingNote: sg === "concern" ? concern : "", next, line: writeUp, mode, ...taps, signedBy: who.name }, fields: ["line"] });
           }
         } else if (w === "task-add") {
           const due = /^\d{4}-\d{2}-\d{2}$/.test(pick.date) && pick.date >= today ? pick.date : "";
@@ -378,9 +469,12 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
         out.reply = list.length ? `I found ${list.length} ${list.length === 1 ? "record" : "records"}. ${list.slice(0, 3).map((x) => x.title).join("; ")}.` : "I found nothing on file for that.";
         out.links = list.slice(0, 30).map((x) => link(x.title, x.href, (x.snippet || x.text || "").slice(0, 180), x.kind === "note" ? x.snippet : x.kind === "proof" ? x.title : x.quote ?? ""));
       }
-      if (out.actions.length === 0 && t && !["open", "todo"].includes(pick.intent) && !r) out.actions.push({ kind: "link", label: `Open ${first}'s file`, href: `#/residents/${t.id}` });
+      if (out.actions.length === 0 && t && !["open", "todo", ...PAGE_HELP].includes(pick.intent) && !r) out.actions.push({ kind: "link", label: `Open ${first}'s file`, href: `#/residents/${t.id}` });
       out.check ||= "AI can be wrong. Open the sources and check them before you act on it.";
-      log(who, "assistant", `${t ? `${t.name}: ` : ""}${message}`, `${pick.intent}: ${out.links.length} sources, ${out.actions.length} offers`, t?.id ?? "");
+      // A "stuck" question is logged by the page it was asked on, never its words.
+      if (PAGE_HELP.has(pick.intent) || side) log(who, "assistant", `Page help on ${pageLabel(page)}`, `${pick.intent}${pick.topic ? `: ${pick.topic}` : ""}`);
+      else log(who, "assistant", `${t ? `${t.name}: ` : ""}${message}`, `${pick.intent}: ${out.links.length} sources, ${out.actions.length} offers`, t?.id ?? "");
+      if (side) return { ...out, chatId: "", title: "", turn: -1 }; // page help for the RSL and the agent is not kept as a chat
       // Saved for the asker only, like a Claude chat: title from the first question.
       const at = new Date().toISOString(), c = chat ?? { id: `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, owner: ownerOf(who), residentId: r?.id ?? "", title: message.slice(0, 80), created: at, turns: [] };
       if (!chat) (store._asstChats ??= []).push(c);
@@ -438,7 +532,7 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
       // History: on the resident's record and in the AI activity log, with the before and after.
       if (a.residentId) (state(a.residentId).assistantEdits ??= []).push({ at, by: who.name, what: a.label, before: a.before, after, ...(a.fields?.includes("reason") && { reason: body.reason }) });
       log(who, "assistant", `Suggested by the assistant, applied by ${who.name}: ${a.label}`, `Before: ${String(a.before).slice(0, 200) || "(empty)"} | After: ${String(after).slice(0, 200)}`, a.residentId);
-      return { ok: true, done: a.done, after, box: !!a.box };
+      return { ok: true, done: a.done, after, box: a.box != null && a.box !== false };
     },
     "POST /api/digest": async (_, b, _url, who) => {
       // The agent's digest is worked out from their tenants' whole files (so proof counts are right), then cut to figures.

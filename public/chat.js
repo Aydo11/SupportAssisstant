@@ -217,8 +217,11 @@ export async function chatsPage({ app, residents, toast }, id) {
       <small class="muted">For ${esc(t.owner)} · due ${esc(nice(t.due))}${t.status !== "open" && t.closedBy ? ` · ${esc(t.closedBy)}${t.reason ? `: “${esc(t.reason)}”` : ""}` : ""}</small>
       <div class="row"><span class="pill ${cls}">${label}</span>${t.status === "open" && t.owner === me.name ? `<button type="button" class="btn ghost sm" data-tdone>Mark done</button>` : ""}
       ${t.status === "done" && lead ? (t.owner === me.name || t.closedBy === me.name ? `<small class="muted">Your own work: someone else signs it off</small>` : `<button type="button" class="btn sm" data-tsign>Sign off</button>`) + `<button type="button" class="btn ghost sm" data-tback>Send back</button>` : ""}</div></li>`; }).join("") || `<li class="muted">No tasks.</li>`}</ul></div>`;
+  const PLAN_PILL = { "on track": "GREEN", overdue: "RED", "ready to sign off": "AMBER", "signed off": "GREEN" };
+  const staffPlanCard = (s) => `<div class="chat-card"><div class="row between"><b>${esc(s.name)}</b>${s.total ? `<span class="pill ${PLAN_PILL[s.status] ?? "soft"}">${esc(s.status === "no plan" ? "Replaced" : `${s.done} of ${s.total} done · ${s.status}`)}</span>` : ""}</div>
+    <small class="muted">Each action has what to do, why, a due date and how it will be checked.</small><a class="btn ghost sm" href="${s.worker === me.name ? "#/plan" : `#/worker/${encodeURIComponent(s.worker)}`}">Open the plan</a></div>`;
   const shareCard = (s, m) => s.blocked ? `<div class="chat-share blocked">${icon("warn", 18)}<span>${esc(s.label)}</span></div>`
-    : s.kind === "audit" || s.kind === "worker" ? auditCard(s, m) : s.kind === "plan" ? planCard(s) :
+    : s.kind === "audit" || s.kind === "worker" ? auditCard(s, m) : s.kind === "plan" ? planCard(s) : s.kind === "staffplan" ? staffPlanCard(s) :
     `<a class="chat-share" href="${shareHref(s)}"${s.kind === "proof" || s.kind === "form" ? ' target="_blank" rel="noopener"' : ""}>${icon(s.kind === "folder" ? "folder" : s.kind === "resident" ? "person" : "pdf", 20)}<span><b>${esc(s.name)}</b><small>${esc(s.resident)} · opens only for people allowed to see this file</small></span></a>`;
   const fileCard = (a) => { const url = `/api/chat-file?chat=${encodeURIComponent(c.id)}&file=${encodeURIComponent(a.file)}`;
     return `<a class="chat-file" href="${url}" target="_blank" rel="noopener">${a.type.startsWith("image/") ? `<img src="${url}" alt="${esc(a.name)}" loading="lazy">` : `${icon("pdf", 22)} <b>${esc(a.name)}</b>`}</a>

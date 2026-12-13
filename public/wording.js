@@ -240,3 +240,37 @@ export function wordingPdf(rep, { worker = "", today, anonymise = false } = {}) 
     { p: "Note wording check - checked in code, no AI. Wording only: this does not re-score the support audit.", muted: true, size: 8 });
   return { title: ttl, blocks };
 }
+
+// ---------- Examples for a staff action plan (public/staffplan.js) ----------
+// Up to `max` examples of one habit from the worker's own notes: the sentence as written, and a better version that
+// uses only what that note already says. When the note has no fact to use, the better version has [brackets] to fill
+// in (fill: true): nothing is invented. Newest notes first; examples with a real fact come before ones to fill in.
+const FIND = { vague: one(VAGUE_RE), specific: one(VAGUE_RE), result: UNDERSTAND, plans: new RegExp(FUTURE.source, "i"), judging: one(JUDGE_RE), quote: /\b(said|told|felt|understood|explained)\b/i };
+const USE_FACT = new Set(["vague", "specific", "result", "plans"]);
+const FILL = { vague: () => "We [rang / filled in / looked up] [what]. Result: [what changed].", specific: () => "We [rang / filled in / looked up] [the service, form or website].",
+  result: (c) => `${c.first} [what they did that you saw]. Proof: [where it is saved].`, plans: () => "This session we [what you did together].", short: () => "Keep what you wrote, then add: [what you did, step by step] and [the result].",
+  quote: (c) => `${c.first} said: "[their exact words]".`,
+  // A next step with no date keeps its own words: only who and when are added, in brackets.
+  next: (c) => { const own = sentences(c.text).at(-1).match(/^next(?: steps?)?\s*[:-]\s*(.+?)\.?$/i)?.[1]; return `Next: ${own ?? "[what]"}, [who], by ${short(addDays(c.date, 7))}.`; }, copied: () => "[What happened in this session, in new words.]" };
+export function habitExamples(rep, key, max = 2) {
+  const out = [];
+  for (const c of [...rep.notes].reverse()) {
+    if (!c.problems.some((p) => p.key === key)) continue;
+    const ss = sentences(c.text);
+    const before = key === "copied" ? c.copied[0] : key === "next" ? ss.at(-1) : key === "short" ? (c.text.length > 160 ? `${c.text.slice(0, 157)}…` : c.text) : ss.find((s) => FIND[key]?.test(s));
+    if (!before || (!FILL[key] && key !== "judging")) continue;
+    const fact = USE_FACT.has(key) && ss.find((s) => s !== before && DONE.test(s) && !one(VAGUE_RE).test(s) && !UNDERSTAND.test(s) && !FIND.plans.test(s));
+    const after = fact || (key === "judging" ? before.replace(one(JUDGE_RE), "[what they said or did]") : FILL[key](c));
+    out.push({ date: c.date, resident: c.resident, rid: c.rid ?? "", id: c.id ?? "", before, after, fill: !fact });
+  }
+  return out.sort((a, b) => a.fill - b.fill).slice(0, max);
+}
+// Jargon and spelling: the sentence part as written, and the same words with the plain or right word swapped in.
+export const wordExamples = (rep, max = 2) => rep.mistakes.filter((m) => ["jargon", "spelling"].includes(m.rule) && !m.use.startsWith("(")).slice(0, max)
+  .map((m) => ({ date: "", resident: "", before: m.where, after: m.where.replace(new RegExp(m.wrong.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i"), m.use), fill: false, dates: m.dates }));
+// The vague word used most, for the habit's name ("Write what changed, not 'encouraged'").
+export const topVague = (rep) => {
+  const n = new Map();
+  for (const c of rep.notes) for (const m of c.text.match(VAGUE_RE) ?? []) { const k = m.toLowerCase().replace(/\s+/g, " "); n.set(k, (n.get(k) ?? 0) + 1); }
+  return [...n].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "discussed";
+};

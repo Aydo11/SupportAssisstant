@@ -1,6 +1,14 @@
 // A small PDF writer: headings, wrapped text and simple tables on A4 pages, in Helvetica. No library, no print window:
 // the result downloads as a real .pdf file. shortcut: plain Latin text only (other characters become "?"); fine for figures and initials.
-const W = 595, H = 842, M = 50, BOTTOM = 60;
+// One house style for every export: a Pathway header with the title on each page, teal headings, shaded table heads,
+// striped rows, Red/Amber/Green shown as coloured words, and a footer with page numbers. The same blocks also make a CSV.
+const W = 595, H = 842, M = 48, TOP = H - 56, BOTTOM = 60;
+// Colours (0-1 RGB). Print is always light, so these are fixed rather than the screen's colour scheme.
+const C = { ink: [0.07, 0.08, 0.1], muted: [0.38, 0.41, 0.45], brand: [0.09, 0.44, 0.35], brandSoft: [0.89, 0.95, 0.93], line: [0.85, 0.88, 0.9], stripe: [0.965, 0.975, 0.98],
+  RED: [[0.64, 0.15, 0.16], [0.99, 0.92, 0.92]], AMBER: [[0.48, 0.3, 0], [0.99, 0.95, 0.87]], GREEN: [[0.08, 0.42, 0.22], [0.91, 0.96, 0.93]] };
+const fill = (c) => `${c.join(" ")} rg`, stroke = (c) => `${c.join(" ")} RG`;
+// A cell that starts with a RAG word ("RED", "Amber 13/20") gets that colour, so the meaning stays in the words too.
+const ragOf = (s) => /^(red|amber|green)\b/i.exec(String(s ?? "").trim())?.[1].toUpperCase();
 const ASCII = { "–": "-", "—": "-", "·": "-", "’": "'", "‘": "'", "“": '"', "”": '"', "…": "...", "→": "->", "▲": "^", "▼": "v", "£": "£" };
 const clean = (s) => String(s ?? "").replace(/[–—·’‘“”…→▲▼]/g, (c) => ASCII[c]).replace(/[^\n\x20-\x7e -ÿ]/g, "?");
 const esc = (s) => clean(s).replace(/[\\()]/g, (c) => `\\${c}`);
@@ -20,40 +28,48 @@ function wrap(text, size, width) {
   return out;
 }
 
+// blocks: { page } starts a new page; { mark: key } on any block records its page number in marks[key].
 // blocks: { h1 }, { h2, band? }, { p, muted?, bold?, color?: [r,g,b], size? }, { table: [[...head], ...rows], widths? }, { gap }.
 // A table cell is text, or { s, bold?, strike?, color?, size? } (strike draws a line through the words), or { box: true } (a tick box).
 const rgb = (c) => (c ? `${c.join(" ")} rg` : null);
-export function makePdf(blocks, footer = "") {
-  const pages = [];
-  let ops = [], y = H - M;
-  const page = () => { if (ops.length) pages.push(ops); ops = []; y = H - M; };
-  const text = (s, x, size, bold = false, grey = false, color = null) => ops.push(`BT ${rgb(color) ?? (grey ? "0.4 0.4 0.4 rg" : "0 0 0 rg")} /F${bold ? 2 : 1} ${size} Tf ${x} ${y} Td (${esc(s)}) Tj ET`);
+export function makePdf(blocks, footer = "", marks = {}) {
+  const pages = [], title = blocks.find((b) => b.h1 != null)?.h1 ?? "";
+  let ops = [], y = TOP;
+  const page = () => { if (ops.length) pages.push(ops); ops = []; y = TOP; };
+  const text = (s, x, size, bold = false, grey = false, color = null) => ops.push(`BT ${rgb(color) ?? fill(grey ? C.muted : C.ink)} /F${bold ? 2 : 1} ${size} Tf ${x} ${y} Td (${esc(s)}) Tj ET`);
   const need = (h) => { if (y - h < BOTTOM) page(); };
   for (const b of blocks) {
+    if (b.page) { page(); continue; }
+    if (b.mark) { need(60); marks[b.mark] = pages.length + 1; }
     if (b.gap) { y -= b.gap; continue; }
-    if (b.h1 != null) { need(30); text(b.h1, M, 18, true); y -= 26; continue; }
-    if (b.h2 != null && b.band) { need(46); y -= 6; ops.push(`0.12 0.23 0.37 rg ${M} ${y - 6} ${W - 2 * M} 20 re f`); text(b.h2, M + 6, 12, true, false, [1, 1, 1]); y -= 22; continue; }
-    if (b.h2 != null) { need(40); y -= 6; text(b.h2, M, 13, true); y -= 6; ops.push(`0.8 0.8 0.8 RG ${M} ${y} m ${W - M} ${y} l S`); y -= 14; continue; }
+    if (b.h1 != null) { for (const l of wrap(b.h1, 19, W - 2 * M)) { need(30); text(l, M, 19, true); y -= 23; } ops.push(`${fill(C.brand)} ${M} ${y + 11} 44 2.5 re f`); y -= 5; continue; }
+    if (b.h2 != null && b.band) { need(46); y -= 6; ops.push(`${fill(C.brand)} ${M} ${y - 6} ${W - 2 * M} 21 re f`); text(b.h2, M + 8, 12, true, false, [1, 1, 1]); y -= 22; continue; }
+    if (b.h2 != null) { need(40); y -= 6; text(b.h2, M, 12.5, true, false, C.brand); y -= 6; ops.push(`${stroke(C.line)} 0.8 w ${M} ${y} m ${W - M} ${y} l S 1 w`); y -= 14; continue; }
     if (b.p != null) { const size = b.size ?? 10, lh = size * 1.4; for (const l of wrap(b.p, size, W - 2 * M)) { need(lh); text(l, M, size, !!b.bold, b.muted, b.color); y -= lh; } y -= 4; continue; }
     if (b.table) {
       const [head, ...rows] = b.table, n = head.length, widths = b.widths ?? head.map(() => (W - 2 * M) / n);
+      let stripe = 0;
       const row = (cells, bold) => {
-        const cs = cells.map((c) => (c && typeof c === "object" ? c : { s: c })), lines = cs.map((c, i) => (c.box ? [""] : wrap(c.s, c.size ?? 9, widths[i] - 6)));
+        const cs = cells.map((c) => (c && typeof c === "object" ? c : { s: c })), lines = cs.map((c, i) => (c.box ? [""] : wrap(c.s, c.size ?? 9, widths[i] - 10)));
         const h = Math.max(...lines.map((l, i) => l.length * ((cs[i].size ?? 9) + 3))) + 4;
-        need(h);
+        need(h + 4);
+        // The row's background first: the head shaded in brand, every other row striped.
+        if (bold) { stripe = 0; ops.push(`${fill(C.brandSoft)} ${M} ${y - h + 8} ${W - 2 * M} ${h + 4} re f`); }
+        else if (stripe++ % 2) ops.push(`${fill(C.stripe)} ${M} ${y - h + 8} ${W - 2 * M} ${h + 4} re f`);
         let x = M;
         lines.forEach((ls, i) => {
-          const c = cs[i], size = c.size ?? 9, yy = y;
+          const c = cs[i], size = c.size ?? 9, yy = y, rag = !bold && !c.color && ragOf(c.s);
           if (c.box) ops.push(`0.3 0.3 0.3 RG ${x + 4} ${y - 1} 8 8 re S`);
+          if (rag && ls[0]) ops.push(`${fill(C[rag][1])} ${x + 2} ${y - 3} ${Math.min(widths[i] - 6, ls[0].length * size * 0.55 + 8)} ${size + 5} re f`);
           ls.forEach((l, k) => {
             y = yy - k * (size + 3);
-            text(l, x, size, bold || c.bold, false, c.color);
+            text(l, x + 5, size, bold || c.bold || !!rag, false, c.color ?? (rag ? C[rag][0] : bold ? C.brand : null));
             if (c.strike && l) ops.push(`${c.color ? `${c.color.join(" ")} RG` : "0 0 0 RG"} 0.8 w ${x} ${y + size * 0.3} m ${x + l.length * size * 0.45} ${y + size * 0.3} l S 1 w`);
           });
           y = yy; x += widths[i];
         });
         y -= h;
-        ops.push(`0.9 0.9 0.9 RG ${M} ${y + 8} m ${W - M} ${y + 8} l S`);
+        ops.push(`${stroke(C.line)} 0.5 w ${M} ${y + 8} m ${W - M} ${y + 8} l S 1 w`);
       };
       row(head, true);
       for (const r of rows) { if (y - 16 < BOTTOM) { page(); row(head, true); } row(r, false); }
@@ -65,8 +81,13 @@ export function makePdf(blocks, footer = "") {
   const objs = ["<< /Type /Catalog /Pages 2 0 R >>", "", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"];
   const kids = [];
   pages.forEach((p, i) => {
-    const foot = `BT 0.4 0.4 0.4 rg /F1 8 Tf ${M} 30 Td (${esc(`${footer}${footer ? "  -  " : ""}Page ${i + 1} of ${pages.length}`)}) Tj ET`;
-    const stream = [...p, foot].join("\n");
+    // Header: a brand strip, "Pathway" and the title on every page. Footer: a rule, the footer words, page x of y on the right.
+    const right = (s, size, yy, c) => `BT ${fill(c)} /F1 ${size} Tf ${W - M - clean(s).length * size * 0.5} ${yy} Td (${esc(s)}) Tj ET`;
+    const t = clean(title).length > 70 ? `${clean(title).slice(0, 69)}...` : title, pg = `Page ${i + 1} of ${pages.length}`;
+    const head = [`${fill(C.brand)} 0 ${H - 6} ${W} 6 re f`, `BT ${fill(C.brand)} /F2 10 Tf ${M} ${H - 24} Td (Pathway) Tj ET`, ...(i && t ? [right(t, 8, H - 24, C.muted)] : []),
+      `${stroke(C.line)} 0.5 w ${M} ${H - 32} m ${W - M} ${H - 32} l S 1 w`];
+    const foot = [`${stroke(C.line)} 0.5 w ${M} 46 m ${W - M} 46 l S 1 w`, `BT ${fill(C.muted)} /F1 8 Tf ${M} 32 Td (${esc(footer)}) Tj ET`, right(pg, 8, 32, C.muted)];
+    const stream = [...head, ...p, ...foot].join("\n");
     objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Contents ${objs.length + 2} 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> >>`);
     kids.push(`${objs.length} 0 R`);
     objs.push(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
@@ -115,3 +136,29 @@ export function htmlToBlocks(root) {
   return out;
 }
 export const downloadHtmlPdf = (name, html, footer) => { const d = document.createElement("div"); d.innerHTML = html; downloadPdf(name, htmlToBlocks(d), footer); };
+
+// ---------- The same blocks as a CSV, for Excel: tables keep their columns; titles, headings and lines get a row each ----------
+const csvCell = (v) => {
+  const s = String(v && typeof v === "object" ? (v.box ? "" : v.s ?? "") : v ?? "").replace(/\s+/g, " ").trim();
+  return `"${(/^[=+\-@]/.test(s) ? `'${s}` : s).replace(/"/g, '""')}"`; // a leading = + - @ would run as a formula in Excel
+};
+export function blocksToCsv(blocks) {
+  const rows = [];
+  for (const b of blocks) {
+    if (b.h1 != null) rows.push([b.h1]);
+    else if (b.h2 != null) rows.push([], [b.h2]);
+    else if (b.p != null) rows.push([String(b.p).replace(/^- /, "")]);
+    else if (b.table) rows.push([], ...b.table);
+  }
+  return rows.map((r) => r.map(csvCell).join(",")).join("\r\n");
+}
+export function downloadCsv(name, blocks) {
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob(["\ufeff" + blocksToCsv(blocks)], { type: "text/csv;charset=utf-8" })), download: `${String(name).replace(/[\\/:*?"<>|]/g, "-")}.csv` });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+// Either download from one set of blocks: format "csv" or "pdf".
+export const exportBlocks = (format, name, blocks, footer) => (format === "csv" ? downloadCsv(name, blocks) : downloadPdf(name, blocks, footer));
+export const downloadHtmlCsv = (name, html) => { const d = document.createElement("div"); d.innerHTML = html; downloadCsv(name, htmlToBlocks(d)); };

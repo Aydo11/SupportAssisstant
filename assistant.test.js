@@ -65,9 +65,77 @@ test("a worker can't reach another worker's tenant through the assistant", async
   assert.ok(!(await say("jo.bloggs", "Prepare today's session for Sam")).text.includes("#/prep/sam"));
 });
 
-test("the RSL and the managing agent can't use the assistant (no names, no note text)", async () => {
-  assert.equal((await say("rhona.price", "who hasn't been seen this week")).status, 403);
-  assert.equal((await say("lee.turner", "who hasn't been seen this week")).status, 403);
+test("the RSL and the managing agent get page help only: no names, no note text, no saved chat", async () => {
+  for (const who of ["rhona.price", "lee.turner"]) {
+    const file = await call(who, "/api/assistant", { message: "How did the last session go?", id: "alex" }); // never a resident's file: refused, or page help only
+    assert.ok(file.status === 403 || (/can't answer questions about residents/.test(file.json.reply) && !file.json.links.length), file.text);
+    const asked = await call(who, "/api/assistant", { message: "who hasn't been seen this week", page: { page: "governance" } });
+    assert.equal(asked.status, 200, who);
+    assert.match(asked.json.reply, /can't answer questions about residents/);
+    assert.ok(!/Alex|Sam|Kit|#\/residents\//.test(JSON.stringify(asked.json)), asked.text);
+    const help = (await call(who, "/api/assistant", { message: "What do I do here?", page: { page: "governance" } })).json;
+    assert.equal(help.intent, "here");
+    assert.match(help.reply, /Governance|homes you oversee/);
+    assert.equal(help.chatId, "");
+  }
+  assert.equal((await call("rhona.price", "/api/assistant/chats")).status, 403);
+});
+
+// ---------- Page help: "What do I do here?", "Why can't I sign?", "How do I…?" ----------
+const SAY_PAGE = { page: "session", step: "say", filled: [], empty: ["The resident's own words"], left: [{ ask: "Add what they said, in their words.", step: "say", box: "words" }, { ask: "Pick or write a next step, with a date and who does it.", step: "next" }] };
+test("'What do I do here?' on a session step answers for that step in 2 to 4 lines, with a jump to the missing box", async () => {
+  const { status, json } = await call("jo.bloggs", "/api/assistant", { message: "I'm stuck. What do I do here?", id: "alex", page: SAY_PAGE });
+  assert.equal(status, 200);
+  assert.equal(json.intent, "here");
+  const lines = json.reply.split("\n");
+  assert.ok(lines.length >= 2 && lines.length <= 4, json.reply);
+  assert.match(json.reply, /own words/);
+  assert.match(json.reply, /Add what they said/);
+  assert.deepEqual(json.actions.find((a) => a.kind === "jump"), { kind: "jump", label: "Go to the missing box", href: "#/session/alex/say", focus: "words" });
+});
+
+test("'Why can't I sign?' lists what blocks Approve; 'What's a late entry?' explains the rule", async () => {
+  const sign = (await call("jo.bloggs", "/api/assistant", { message: "Why can't I sign?", id: "alex", page: { page: "check", step: "sign", blocked: [{ button: "Approve and sign", why: ["Tick to say you have read the note and it is accurate."] }] } })).json;
+  assert.equal(sign.intent, "rule");
+  assert.match(sign.reply, /Tick to say you have read the note/);
+  const late = (await call("jo.bloggs", "/api/assistant", { message: "What's a late entry?", id: "alex", page: { page: "visit" } })).json;
+  assert.match(late.reply, /never changed/);
+  assert.ok(late.actions.some((a) => a.kind === "walk" && a.guide === "Write a late entry"));
+});
+
+test("'How do I write a late entry?' answers from the Help guide, with Show me and Take me there; an unknown task is not made up", async () => {
+  const how = (await call("jo.bloggs", "/api/assistant", { message: "How do I write a late entry?", id: "alex", page: { page: "residents" } })).json;
+  assert.equal(how.intent, "howto");
+  assert.match(how.reply, /Guide: Write a late entry/);
+  assert.match(how.reply, /Tap Add late entry/);
+  assert.deepEqual(how.actions.map((a) => a.label), ["Show me", "Take me there"]);
+  assert.equal(how.actions[1].href, "#/residents/alex/sessions");
+  const none = (await call("jo.bloggs", "/api/assistant", { message: "How do I bake a cake?", page: { page: "today" } })).json;
+  assert.match(none.reply, /don't have a guide/);
+  assert.deepEqual(none.actions.map((a) => a.href), ["#/help"]);
+});
+
+test("chosen boxes: one request gives one change per box, each applied on its own; at most 6 boxes; empty ones are skipped", async () => {
+  const boxes = [{ label: "What you did together", text: "rang housing benefit. gave ref", kind: "did" }, { label: "What came out of it", text: "appt booked tues", kind: "outcome" }, { label: "Their room", text: "", kind: "home" }];
+  const a = (await call("jo.bloggs", "/api/assistant", { message: "Tidy these boxes", id: "robin", boxes, page: { page: "session", step: "did" } })).json;
+  assert.equal(a.intent, "change");
+  const edits = a.actions.filter((x) => x.kind === "edit");
+  assert.deepEqual(edits.map((x) => [x.box, x.before]), [[0, boxes[0].text], [1, boxes[1].text]]);
+  assert.match(a.reply, /2 of 3 boxes/);
+  assert.match(a.reply, /"Their room" is empty/);
+  for (const k of [0, 1]) {
+    const res = (await call("jo.bloggs", "/api/assistant/apply", { chatId: a.chatId, turn: a.turn, action: a.actions.indexOf(edits[k]), decision: "yes", fields: {} })).json;
+    assert.deepEqual([res.box, res.after], [true, edits[k].after]);
+  }
+  const many = (await call("jo.bloggs", "/api/assistant", { message: "Tidy these boxes", id: "robin", boxes: [...Array(9)].map((_, i) => ({ label: `Box ${i}`, text: `words ${i}` })) })).json;
+  assert.ok(many.actions.filter((x) => x.kind === "edit").length <= 6);
+});
+
+test("a stuck question is logged by its page only, never its words", async () => {
+  await call("jo.bloggs", "/api/assistant", { message: "I'm stuck on the purple elephant", id: "alex", page: SAY_PAGE });
+  const log = (await call("alex.reid", "/api/ailog", {})).json;
+  assert.ok(log.some((e) => e.what === "Page help on Session / What did they say?" && e.who === "Jo Bloggs"));
+  assert.ok(!JSON.stringify(log).includes("purple elephant"));
 });
 
 test("dashboard questions for a manager; a to-do is only offered, never saved until pressed; every question is logged", async () => {
@@ -208,7 +276,7 @@ test("never: signing, a risk score, profile details; only allowed routes can be 
 test("tidying a box: a proposal from the worker's own words, nothing saved by the server", async () => {
   const a = (await call("jo.bloggs", "/api/assistant", { message: "Tidy this box", id: "alex", box: { label: "What you did", kind: "did", text: "went to job centre. alex said \"I want work\"" } })).json;
   const p = a.actions.find((x) => x.kind === "edit");
-  assert.ok(p?.box, a.reply);
+  assert.equal(p?.box, 0, a.reply); // the first (here the only) box
   assert.ok(p.after.includes('"I want work"'));
   assert.equal((await apply("jo.bloggs", a)).json.box, true);
 });
@@ -236,4 +304,45 @@ test("wellbeing check: asks for what's missing, drafts from the worker's words, 
   assert.equal(n.supportType, "Welfare Check");
   assert.match(n.text, /sleeping better.*Presented: Doing well/);
   assert.ok(n.createdAt && n.worker === "Jo Bloggs");
+});
+
+test("the weekly plan: the assistant proposes a one-week swap by the same rules, nothing changes until Apply, the old version is kept", async () => {
+  assert.equal((await call("jo.bloggs", "/api/plan", { id: "alex", weeks: 4 })).status, 200);
+  const before = (await alex()).roadmap.weeks.map((w) => w.title);
+  const a = (await say("jo.bloggs", "Alex is fed up with budgeting, can we do cooking this week?", "alex")).json;
+  const p = a.actions.find((x) => x.kind === "edit");
+  const n = Number(p.after.match(/^Week (\d+): Cooking \(Alex's choice\)\. .+ moves to week (\d+)\./)?.[1]); // this week, or next if this week had a session
+  assert.ok(n === 1 || n === 2);
+  assert.deepEqual((await alex()).roadmap.weeks.map((w) => w.title), before); // only a proposal
+  assert.equal((await apply("jo.bloggs", a, { fields: { reason: "Alex is fed up with budgeting" } })).status, 200);
+  const r = await alex(), swap = r.roadmap.swaps.at(-1);
+  assert.equal(r.roadmap.weeks[n - 1].title, "Cooking");
+  assert.deepEqual(r.roadmap.weeks.filter((w) => w.week !== n).map((w) => w.title), before); // nothing lost: everything moved back one week
+  assert.deepEqual([swap.by, swap.via, swap.reason, swap.version], ["Jo Bloggs", "assistant", "Alex is fed up with budgeting", 2]);
+  assert.deepEqual(r.roadmap.versions[0].weeks.map((w) => w.title), before);
+  // A bigger change is a new plan, offered as a link; a risk score is still never changed.
+  const big = (await say("jo.bloggs", "She wants to work on getting a job now, can we change the whole plan?", "alex")).json;
+  assert.ok(big.actions.some((x) => x.href === "#/roadmap/alex?new=1") && !big.actions.some((x) => x.kind === "edit"));
+  assert.match((await say("jo.bloggs", "Change Alex's money risk score to 3", "alex")).json.reply, /can't change a risk score/);
+});
+
+test("AI button on a box: the prompt is written in with what was there; Undo leaves the exact text; Keep is recorded", async () => {
+  const had = "  rang housing  benefit\n", page = { page: "session", step: "did" };
+  const ask = (message, text, chatId) => call("jo.bloggs", "/api/assistant", { message, id: "alex", prompt: true, boxes: [{ label: "What you did together", text, kind: "did" }], page, ...(chatId && { chatId }) });
+  const r0 = await ask("say we rang the GP and booked for Monday", had), a = r0.json;
+  assert.equal(r0.status, 200, r0.text);
+  const edit = a.actions.find((x) => x.kind === "edit");
+  assert.equal(edit.before, had); // exactly as typed, spaces and all: what Undo leaves in the box
+  assert.match(edit.after, /rang the GP and booked for Monday/);
+  assert.match(edit.after, /housing\s+benefit/i); // what was already there is kept
+  const undo = (await call("jo.bloggs", "/api/assistant/apply", { chatId: a.chatId, turn: a.turn, action: a.actions.indexOf(edit), decision: "no" })).json;
+  assert.equal(undo.done, "Not applied");
+  // Logged in the same chat as the next prompt; Keep returns the words to write in.
+  const b = (await ask("make it shorter", "", a.chatId)).json;
+  assert.equal(b.chatId, a.chatId);
+  assert.match(b.reply, /Tell me what to write/); // only an instruction, and an empty box: nothing to write from
+  const c = (await ask("add that Alex chose the date", "We rang the GP.", a.chatId)).json, e2 = c.actions.find((x) => x.kind === "edit");
+  const kept = (await call("jo.bloggs", "/api/assistant/apply", { chatId: c.chatId, turn: c.turn, action: c.actions.indexOf(e2), decision: "yes" })).json;
+  assert.equal(kept.after, e2.after);
+  assert.equal(kept.box, true);
 });

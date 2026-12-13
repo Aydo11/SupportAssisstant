@@ -2,10 +2,12 @@
 import { createServer } from "node:http";
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
 import { clash } from "./public/drafts.js";
+import { cleanTaps, welfareAnswers } from "./public/welfare.js";
 import { extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash, createHmac, randomUUID, randomBytes } from "node:crypto";
-import { ask, MOCK, DEMO, analyse, writeNote } from "./ai.js";
+import { ask as askAi, MOCK, DEMO, analyse, writeNote } from "./ai.js";
+import { readLogs, readDocs, planImport, importedNote, aiBit, flat, SOURCE as RM_SOURCE } from "./roommatch.js";
 import { checkFile, ragFor, finalScores, auditPrompt, scoreNote } from "./audit.js";
 import { redactor } from "./redact.js";
 import { analyseLog } from "./supportlog.js";
@@ -13,7 +15,10 @@ import { tick, dayAudit, trend, ukDay } from "./daily.js";
 import { workerAudit, summary, listFor, canOpen } from "./workeraudit.js";
 import { newResident } from "./residents.js";
 import { checkForms } from "./assessment.js";
-import { closePlan } from "./public/stay.js";
+import { closePlan, planWeek } from "./public/stay.js";
+import { swapWeeks, swapProblems, needsReview, MAX_CHECK_INS } from "./public/swap.js";
+import { stopsFor } from "./public/journey.js";
+import { forcedCheckIns, otherFocus, chosenLine, planAfterSession, thisWeekOf } from "./public/focus.js";
 import { FOLDERS, withEvents, folderName } from "./public/filemeta.js";
 import { createChat, changeMembers, leaveChat, postMessage, editMessage, deleteMessage, shareFor, cannotSee, shapeMessage, summaryFor, memberOnly, pickable, isMember, planTasks, topFindings, LEADS, NO_ACCESS } from "./chat.js";
 import { auditReason } from "./public/auditview.js";
@@ -24,21 +29,29 @@ import { checkPhoto, currentPhoto, photoRequest } from "./public/photo.js";
 import { deflateSync, crc32 } from "node:zlib";
 import { aiRoutes, NO_RESIDENT } from "./airoutes.js";
 import { checkSort } from "./sort.js";
+import { readFile as readSheet, autoMatch, takeSuggestions, columnsForAi, examples, checkRows, FIELDS, KINDS, norm, toDate } from "./sheetimport.js";
+import { SEED as SERVICE_SEED, cleanService, pickServices, topicOf, makeGuide, personFacts, AREAS as SERVICE_AREAS } from "./public/guide.js";
 import { seedStaff, staffOp, assignOp, teamUnder, keyWorkerOf, disableOp } from "./public/staff.js";
 import { TYPE_NAMES, typeInfo, SESSION_MODES, ENTRY_MODES, MISSED_MODES, DURATIONS, RMS_PROMPTS, modeOf, rmsDuration } from "./public/rmstypes.js";
 import { routeProblem, seer, shapeFor, NOT_YOURS, actionProblem, logOpen, orgOf, canPickUp, ROUTE_ROLES } from "./access.js";
 import { checkHandout } from "./handout.js";
 import { login, newSession, sessionFor, sessionCookie, endSessions, whoOf, gate, setAccount, changePassword, hashPassword, accountOp, statusOf, tempPassword } from "./auth.js";
-import { checkElaborate } from "./public/aicore.js";
-import { offlineStamp, canWriteNote, nextStepProblem, repeatedSentence, stayFacts, rmsProblems, CONTACT_DAYS, checkSuggestions, nextPlanned, signProblem, agreedSteps, SESSION_RULES, wordCount, sessionDateProblem, nextSessionDate, gapQuestions } from "./public/timeline.js";
+import { checkElaborate, elabInput, sessionFacts } from "./public/aicore.js";
+import { sessions as noteList, offlineStamp, canWriteNote, nextStepProblem, repeatedSentence, mostlyRepeated, stayFacts, rmsProblems, CONTACT_DAYS, checkSuggestions, nextPlanned, signProblem, agreedSteps, SESSION_RULES, wordCount, sessionDateProblem, nextSessionDate, gapQuestions } from "./public/timeline.js";
 import { AREAS, flagged, unrated, answersText, checkDraft, cleanForms, signProblems, toAssessment, highRisks } from "./public/riskq.js";
 import { checkUpload, prefill, checkRead, checkSave, fileForms, settleRead, MAX_FORMS } from "./intake.js";
 import { migrate, occupancy, checkRoom, propertyFrom, archive, unarchive, roomOf, seedAgents } from "./properties.js";
-import { raiseRequest, requestEvent, requestsFor, requestList } from "./public/requests.js";
+import { raiseRequest, requestEvent, requestsFor, requestList, tenantState, batchEvent, batchState, batchFigures, fileGaps, BATCH_WORD, WANTS } from "./public/requests.js";
+import { linesOf, matchLines } from "./councillist.js";
+import { zipStream } from "./packzip.js";
+import { wholeFile, wholeCsv, wholePdfBlocks, coveredTo } from "./public/wholefile.js";
+import { makePdf } from "./public/pdfwrite.js";
 import { weekReport, mondayOf, lastWeek } from "./weekly.js";
+import { planOp, planView, planLine, activePlan } from "./public/staffplan.js";
 import { checkReview, saveReview, signOffReview, lateEntry, afterReview } from "./public/review.js";
+import { folderOp, folderList } from "./folders.js";
 import { rowOf, listOf as caseList, choicesOf, readyViews, viewOp, bulkRun, BULK } from "./caseload.js";
-import { rollup, factsOf, tenantRow, flatOf, listOf, monthsOf, tenantSummary, checkSettings, requestFrom, replyFrom, requestState, DEFAULTS, NO_AGENT, REQUEST_KINDS } from "./governance.js";
+import { rollup, factsOf, tenantRow, flatOf, listOf, monthsOf, tenantSummary, checkSettings, requestFrom, replyFrom, requestState, DEFAULTS, NO_AGENT, REQUEST_KINDS, initialsOf } from "./governance.js";
 
 const ROOT = fileURLToPath(new URL(".", import.meta.url));
 // DATA_DIR keeps a test run's store and uploads apart from the real ones.
@@ -51,7 +64,8 @@ const residents = [...JSON.parse(readFileSync(join(ROOT, "data/residents.json"),
 const store = existsSync(STORE) ? JSON.parse(readFileSync(STORE, "utf8")) : {};
 let gov = null; // the RSL roll-up, cached until something is saved (see govNow)
 let caseCache = null; // the Residents list rows (caseRows), rebuilt after any save
-const save = () => { gov = caseCache = null; writeFileSync(STORE, JSON.stringify(store, null, 2)); };
+let reqIx = null; // record requests by tenant, their events by request, and the RSL's batch lists: rebuilt after any save
+const save = () => { gov = caseCache = reqIx = null; writeFileSync(STORE, JSON.stringify(store, null, 2)); };
 // Staff layers and key-worker changes: the latest assignment wins, so every screen sees the current key worker.
 store._staff ??= seedStaff(residents);
 store._staffLog ??= [];
@@ -70,6 +84,7 @@ if (DEMO) {
     const st = store._staff.find((s) => s.name === name);
     if (role === "worker") st.manager ||= "Sam Patel"; // a demo team, so the manager sees someone
     if (role === "agent") st.org ||= "Northgate Support Partners"; // the agent runs the first demo properties
+    if (role === "rsl") st.org ||= "Dawson"; // the RSL sees only its own tenants' record requests
     const a = store._accounts.find((x) => x.name === name);
     if (a && !a.demo) { lines.push(`  ${role.padEnd(8)} ${a.username.padEnd(12)} (own password set)`); continue; }
     const password = randomBytes(9).toString("base64url");
@@ -86,10 +101,22 @@ setWorkers();
 // shortcut: one value for everyone; a per-provider value would be picked here from the resident's property.
 store._settings ??= { contactDays: CONTACT_DAYS };
 store._settingsLog ??= [];
+// Settings → Services: the organisation's services directory. Starts with a few national services, each marked "Check before use".
+// shortcut: one directory for the whole organisation, like _settings; a per-provider list would be keyed here.
+store._services ??= SERVICE_SEED.map((x) => ({ ...x }));
 // How many tenants one key worker should have. Over it shows as overloaded on the Staff pages.
 const CASELOAD_TARGET = 20, caseloadTarget = () => store._settings.caseloadTarget ?? CASELOAD_TARGET;
 const setContact = () => residents.forEach((r) => (r.contactDays = store._settings.contactDays));
 setContact();
+// Nothing imported from RoomMatch goes to the AI until an admin records that the DPIA is signed off (Settings). Every AI call passes here.
+const NO_AI_IMPORT = "The AI is off for records imported from RoomMatch until the DPIA is signed off.";
+const ask = (mode, text, files = []) => {
+  if (!store._settings.dpiaSignedOff) {
+    const t = flat(text), bits = residents.flatMap((r) => (store[r.id]?.notes ?? []).filter((n) => n.source === RM_SOURCE).map((n) => aiBit(n.text)).filter(Boolean));
+    if (bits.some((b) => t.includes(b))) return Promise.reject(Object.assign(new Error(NO_AI_IMPORT), { status: 409 }));
+  }
+  return askAi(mode, text, files);
+};
 const offList = (r) => !!r.worker && !store._staff.some((s) => s.name === r.worker);
 // Stable fields for the daily audit: when the session started, when the note was signed and by whom (server time).
 // The resident's signature on the note: a small PNG drawn on screen, or why they did not sign. Needed for in-person sessions.
@@ -109,7 +136,7 @@ const PROPS = join(DATA, "properties.json");
 const db = existsSync(PROPS) ? JSON.parse(readFileSync(PROPS, "utf8")) : { properties: [], links: {} };
 const saveProps = () => { gov = caseCache = null; writeFileSync(PROPS, JSON.stringify(db, null, 2)); };
 const propOf = (r) => db.properties.find((p) => p.id === r.propertyId);
-const relink = (r) => { r.propertyId = db.links[r.id]; r.roomName = roomOf(r); const p = propOf(r); if (p) Object.assign(r, { property: p.name, room: `${r.roomName}, ${p.name}`, formSet: p.formSet ?? "" }); };
+const relink = (r) => { r.propertyId = db.links[r.id]; r.roomName = roomOf(r); const p = propOf(r); if (p) Object.assign(r, { property: p.name, room: `${r.roomName}, ${p.name}`, formSet: p.formSet ?? "", provider: p.provider ?? "" }); };
 if (migrate(db, residents) | (DEMO && seedAgents(db.properties))) saveProps();
 residents.forEach(relink);
 const isArchived = (r) => !!store[r.id]?.archived;
@@ -179,7 +206,7 @@ const welfareInput = (b) => {
   if (mins && !DURATIONS.includes(mins)) bad("Pick the length in 5-minute steps.");
   if (news && !line) bad("Add one line on what is new.");
   if (!isDate(next) || next < todayIso()) bad("Give the date of the next session (today or later).");
-  return { how, news, newsLine: news ? line : "", next, mode, mins, safeguarding: b.safeguarding, safeguardingNote: b.safeguarding === "concern" ? sgNote : "" };
+  return { how, news, newsLine: news ? line : "", next, mode, mins, safeguarding: b.safeguarding, safeguardingNote: b.safeguarding === "concern" ? sgNote : "", ...cleanTaps(b) };
 };
 
 // Confirmed form uploads replace the risks and goals on file. The first set is kept as the starting point (state.baseline).
@@ -209,7 +236,15 @@ const allProofs = (r) => [...r.proofs.map((p) => ({ ...p, key: `listed:${p.name}
   return { ...p, key: p.file, verified: existsSync(f) && sha256(readFileSync(f)) === p.sha256 };
 })].map((p) => withEvents(p, state(r.id).fileEvents));
 // Record requests on one tenant, newest first (public/requests.js).
-const reqsOf = (id) => requestsFor(id, store._recReqs, store._recEvents, todayIso());
+const reqIndex = () => {
+  if (reqIx) return reqIx;
+  const byTenant = new Map(), events = new Map();
+  for (const q of store._recReqs ?? []) for (const id of q.residentIds) { const l = byTenant.get(id); l ? l.push(q) : byTenant.set(id, [q]); }
+  for (const e of store._recEvents ?? []) { const l = events.get(e.req); l ? l.push(e) : events.set(e.req, [e]); }
+  return (reqIx = { byTenant, events, rsl: new Map() });
+};
+const evOf = (q) => reqIndex().events.get(q.id) ?? [];
+const reqsOf = (id) => { const qs = reqIndex().byTenant.get(id) ?? []; return requestsFor(id, qs, qs.flatMap(evOf), todayIso()); };
 // What was sent, or the receipt: kept with the request, never overwritten, fingerprinted like proofs.
 const REQ_DIR = (reqId) => join(DATA, "request-files", reqId);
 const requestFile = (q, r, f) => {
@@ -280,6 +315,23 @@ LAST SESSION ANALYSIS (AI, unconfirmed): ${lastAnalysis ? JSON.stringify(lastAna
 LATEST QUARTERLY REVIEW (signed): ${reviewLine(s.reviews?.at(-1))}`;
 };
 
+// Each change makes a new version of the plan; the one before is kept as it was, so it can still be looked at. rec: who, when, why.
+const newPlanVersion = (plan, weeks, rec) => {
+  rec.version = (plan.versions ??= []).push({ version: plan.versions.length + 1, weeks: plan.weeks, until: rec.at, by: rec.by, reason: rec.reason, via: rec.via }) + 1;
+  rec.to = weeks.find((w) => w.week === rec.week).title;
+  weeks.find((w) => w.week === rec.week).swap = rec;
+  plan.weeks = weeks;
+  (plan.swaps ??= []).push(rec);
+  return rec;
+};
+// The resident's choice of focus on Get ready (from the option cards, or "Something else"). Checked here: the page is not trusted.
+const focusChoice = (r, c, me) => {
+  const by = c?.by === "worker" ? "worker" : "resident", why = String(c?.why ?? "").trim().slice(0, 100);
+  const f = c?.other ? otherFocus(r, c.other) : { title: String(c?.title ?? "").trim().slice(0, 120), risk: r.risks.some((k) => k.name === c?.risk) ? c.risk : "" };
+  if (!f.title) bad("Pick one focus, or type what they would like to work on.");
+  return { ...f, why: c?.other ? "Their own idea" : why, by, worker: me?.name ?? "", at: new Date().toISOString() };
+};
+
 // A tenant's whole file as the browser gets it (before shapeFor cuts it for the role). Also what the assistant reads.
 const fullOf = (r, me) => ({ ...r, workerOffList: offList(r), weeksIn: weeksIn(r), ...state(r.id), risks: withPlans(r.risks, state(r.id).riskPlans), photo: photoOut(state(r.id).photoLog), photoLog: undefined, typing: undefined, typingSaved: draftLine(me, state(r.id)), notes: allNotes(r), proofs: allProofs(r), files: formFiles(r), requests: reqsOf(r.id) });
 
@@ -313,7 +365,7 @@ const analyseNote = (r, noteId, proofNames = []) => {
   const s = state(r.id), n = allNotes(r).find((x) => x.id === noteId);
   (s.analyses ??= {})[noteId] = { pending: true, at: new Date().toISOString() };
   save();
-  analyse(`${context(r)}\n\nSIGNED NOTE ${noteId} (session ${n.date}, signed by ${n.worker}):\n${n.text}\nRISKS: ${(n.risks ?? []).join("; ")}\nRISK SCORES: ${r.risks.map((k) => `${k.name} ${k.score}`).join("; ")}\nGOALS: ${(n.goals ?? []).join("; ")}\nWORDS: ${n.words ?? ""}\nOUTCOME: ${n.outcomeText ?? ""}\nPROOF: ${[n.proof, ...proofNames].filter(Boolean).join("; ") || "none"}\nNEXT STEPS: ${JSON.stringify(n.nextSteps ?? [])}`)
+  analyse(`${context(r)}\n\nSIGNED NOTE ${noteId} (session ${n.date}, signed by ${n.worker}):\n${n.text}\nRISKS: ${(n.risks ?? []).join("; ")}\nRISK SCORES: ${r.risks.map((k) => `${k.name} ${k.score}`).join("; ")}\nGOALS: ${(n.goals ?? []).join("; ")}\nWORDS: ${n.words ?? ""}\nOUTCOME: ${n.outcomeText ?? ""}\nPROOF: ${[n.proof, ...proofNames].filter(Boolean).join("; ") || "none"}\nNEXT STEPS: ${JSON.stringify(n.nextSteps ?? [])}`, ask)
     .then((a) => { s.analyses[noteId] = a; save(); });
 };
 
@@ -341,10 +393,11 @@ const caseRows = () => {
   caseCache = { today, rows: rows.sort((a, b) => a.name.localeCompare(b.name)) };
   return caseCache.rows;
 };
-const caseCtx = (p) => ({ today: todayIso(), team: p.team ? teamUnder(store._staff, p.team).add(p.team) : null });
+const caseCtx = (p) => ({ today: todayIso(), team: p.team ? teamUnder(store._staff, p.team).add(p.team) : null,
+  folder: p.folder ? store._folders?.find((f) => f.id === p.folder) ?? { props: [], people: [] } : null }); // a deleted folder matches no one
 const forReview = (r) => { const s = state(r.id); return { ...r, notes: allNotes(r), proofs: allProofs(r), reviews: s.reviews ?? [], assessments: s.assessments ?? r.assessments ?? [], baseline: s.baseline ?? r.baseline }; };
 const weeksOf = (url) => Number(url.searchParams.get("weeks")) || 8;
-const dailyTick = () => { if (tick((store.dayAudits ??= []), people(), new Date(), CLOSE).length) save(); };
+const dailyTick = () => { if (tick((store.dayAudits ??= []), people(), new Date(), CLOSE).length) save(); remindTick(); };
 
 const routes = {
   // Sign-in. The cookie holds only a random token; who someone is and their role are looked up on the server.
@@ -425,7 +478,7 @@ const routes = {
   // Exports are built in the browser from the stored records; each one is logged here (append-only), nothing else changes.
   "POST /api/export-log": (r, b, _, who) => {
     const format = String(b.format ?? "");
-    if (!["summary", "text", "pdf", "csv"].includes(format)) bad("Unknown export format.");
+    if (!["summary", "text", "pdf", "csv", "zip"].includes(format)) bad("Unknown export format.");
     (store._aiLog ??= []).push({ at: new Date().toISOString(), who: who.name, role: who.role, action: "export", what: `${r.name}: ${String(b.what ?? "").slice(0, 200)}`, outcome: format, residentId: r.id });
     save();
     return { ok: true };
@@ -539,14 +592,57 @@ const routes = {
     if (who.role !== "admin") bad("Only an admin can change staff.");
     const row = staffOp(store._staff, store._staffLog, b, who.name); setWorkers(); save(); return row;
   },
-  "GET /api/settings": () => ({ ...store._settings, caseloadTarget: caseloadTarget() }),
+  "GET /api/settings": () => ({ ...store._settings, caseloadTarget: caseloadTarget(), dpiaSignedOff: !!store._settings.dpiaSignedOff }),
   "POST /api/settings": (_, b, __, me) => {
     const contactDays = Number(b.contactDays ?? store._settings.contactDays), caseloadTarget = Number(b.caseloadTarget ?? store._settings.caseloadTarget ?? CASELOAD_TARGET);
     if (!Number.isInteger(contactDays) || contactDays < 1 || contactDays > 60) bad("Expected contact: give a whole number of days from 1 to 60.");
     if (!Number.isInteger(caseloadTarget) || caseloadTarget < 1 || caseloadTarget > 200) bad("Caseload target: give a whole number of tenants from 1 to 200.");
-    store._settings = { ...store._settings, contactDays, caseloadTarget };
-    store._settingsLog.push({ contactDays, caseloadTarget, by: me.name, at: new Date().toISOString() });
+    // dpiaSignedOff: an admin records that the DPIA is signed off. Until then RoomMatch imports keep the warning and send nothing to the AI.
+    const dpiaSignedOff = b.dpiaSignedOff === undefined ? !!store._settings.dpiaSignedOff : b.dpiaSignedOff === true;
+    // onCall: the number workers ring out of hours, shown on every Session guide's safety box.
+    const onCall = b.onCall === undefined ? store._settings.onCall ?? "" : String(b.onCall).trim().slice(0, 20);
+    if (onCall && !/^[0-9 +()-]{3,20}$/.test(onCall)) bad("On-call number: use only numbers and spaces.");
+    store._settings = { ...store._settings, contactDays, caseloadTarget, dpiaSignedOff, onCall };
+    store._settingsLog.push({ contactDays, caseloadTarget, dpiaSignedOff, onCall, by: me.name, at: new Date().toISOString() });
     setContact(); save(); return store._settings;
+  },
+  // Settings → Services. Everyone reads it (the Session guide uses it); managers and admins change it; only admins import.
+  "GET /api/services": () => ({ services: store._services, areas: SERVICE_AREAS, today: todayIso() }),
+  "POST /api/services": (_, b, __, me) => {
+    const list = store._services, at = new Date().toISOString(), today = todayIso(), log = (what) => (store._accessLog ??= []).push({ at, who: me.name, role: me.role, residentId: "", resident: "", keyWorker: "", what });
+    if (b.op === "save") {
+      const old = list.find((x) => x.id === b.service?.id), row = cleanService({ ...b.service, seeded: old?.seeded }, { id: old?.id, by: me.name, today });
+      if (old) Object.assign(old, row); else list.push(row);
+      log(`${old ? "Changed" : "Added"} the service ${row.name} in Settings → Services`); save(); return row;
+    }
+    if (b.op === "checked") {
+      const row = list.find((x) => x.id === b.id) ?? bad("That service is not in the list.");
+      Object.assign(row, { lastChecked: today, checkedBy: me.name, seeded: false }); log(`Checked the service ${row.name}`); save(); return row;
+    }
+    if (b.op === "delete") {
+      const i = list.findIndex((x) => x.id === b.id);
+      if (i < 0) bad("That service is not in the list.");
+      log(`Removed the service ${list[i].name}`); list.splice(i, 1); save(); return { ok: true };
+    }
+    if (b.op === "import-check" || b.op === "import-run") {
+      if (me.role !== "admin") throw Object.assign(new Error("Only an admin can import services."), { status: 403 });
+      const name = String(b.name ?? "").slice(0, 120), read = readSheet(Buffer.from(String(b.data ?? ""), "base64"), name, b.sheet), { mapping } = autoMatch("services", read.headings);
+      const missing = FIELDS.services.filter(([k, , req]) => req && !mapping.includes(k)).map(([, label]) => label);
+      if (missing.length) bad(`No column is matched to ${missing.join(", ")}. Name the columns like the example: Service name, Topics, Area.`);
+      const rows = read.rows.map((r) => {
+        const v = Object.fromEntries(FIELDS.services.map(([k]) => [k, mapping.includes(k) ? r.cells[mapping.indexOf(k)] ?? "" : ""]));
+        if (v.lastChecked) v.lastChecked = toDate(v.lastChecked, read.date1904) || "";
+        try { const row = cleanService(v, { by: me.name, today }), same = list.find((x) => norm(x.name) === norm(row.name) && x.area === row.area); return { row: r.n, name: row.name, status: same ? "existing" : "new", service: row, id: same?.id }; }
+        catch (e) { return { row: r.n, name: v.name, status: "problem", why: e.message }; }
+      });
+      const matched = read.headings.map((h, i) => ({ heading: h, field: FIELDS.services.find((f) => f[0] === mapping[i])?.[1] ?? "" }));
+      if (b.op === "import-check") return { rows: rows.map(({ service, ...x }) => x), matched };
+      let added = 0, updated = 0;
+      for (const x of rows) if (x.status === "new") { list.push(x.service); added++; } else if (x.status === "existing") { Object.assign(list.find((s) => s.id === x.id), { ...x.service, id: x.id }); updated++; }
+      log(`Imported services from the spreadsheet "${name}": ${added} added, ${updated} updated, ${rows.length - added - updated} skipped`); save();
+      return { added, updated, skipped: rows.length - added - updated };
+    }
+    bad("Unknown change.");
   },
   "POST /api/assign": (r, b, _, me) => {
     const s = state(r.id), e = assignOp(store._staff, (s.keyWorkers ??= []), b, me, r.worker);
@@ -555,6 +651,131 @@ const routes = {
   "POST /api/archive": (r, b) => { archive(state(r.id), r, b, todayIso()); save(); return { ok: true }; },
   "POST /api/unarchive": (r, b) => { unarchive(state(r.id), r, propOf(r), current(), b); save(); return { ok: true }; },
   "POST /api/residents": (_, b) => ({ id: createResident(b).id }),
+  // Bulk import from a spreadsheet (sheetimport.js): read (match columns), check (nothing saved), run. The file comes with each step; nothing is kept.
+  // Admins import anything; managers and auditors only residents, as they add residents one at a time too. OK rows go through the same
+  // routes as adding one person, so every check still applies. Nothing is ever deleted.
+  "POST /api/import": async (_, b, __, me) => {
+    const kind = String(b.kind ?? "");
+    if (!KINDS.includes(kind)) bad("Pick what to import: properties, residents or staff.");
+    if (kind !== "residents" && me.role !== "admin") throw Object.assign(new Error("Only an admin can import properties or staff."), { status: 403 });
+    const name = String(b.name ?? "").slice(0, 120), read = readSheet(Buffer.from(String(b.data ?? ""), "base64"), name, b.sheet);
+    const maps = ((store._importMaps ??= {})[kind] ??= {}); // how each heading was matched last time, for next time
+    if (b.op === "read") {
+      const { mapping, unplaced } = autoMatch(kind, read.headings, maps);
+      let out = { mapping, suggested: [] }, aiNote = "";
+      // Only the headings code could not place, with at most 3 example values each, ever go to the assistant.
+      if (unplaced.length) try { out = takeSuggestions(kind, mapping, unplaced, (await ask("COLUMNS", columnsForAi(kind, read, unplaced))).matches); } catch { aiNote = "The assistant could not suggest matches this time. Pick them yourself."; }
+      return { sheets: read.sheets, sheet: read.sheet, date1904: read.date1904, rows: read.rows.length, headings: read.headings, examples: read.headings.map((_, i) => examples(read, i)), ...out, aiNote,
+        fields: FIELDS[kind].map(([key, label, required]) => ({ key, label, required })) };
+    }
+    const mapping = read.headings.map((_, i) => (FIELDS[kind].some((f) => f[0] === b.mapping?.[i]) ? b.mapping[i] : ""));
+    if (new Set(mapping.filter(Boolean)).size !== mapping.filter(Boolean).length) bad("Two columns are matched to the same Pathway field. Pick one of them.");
+    read.headings.forEach((h, i) => (maps[norm(h)] = mapping[i]));
+    const checked = checkRows(kind, read, mapping, { properties: db.properties, current: current(), staff: store._staff, accounts: store._accounts, formSets: formSets().sets, today: todayIso() });
+    save();
+    if (b.op !== "run") return checked;
+    const results = [], temps = [], did = (r, outcome, why = "") => results.push({ row: r.row, name: r.label ?? "", outcome, why });
+    const one = (r) => {
+      if (r.status === "existing" && !b.update) return did(r, "skipped", "Already there. You chose to leave these as they are.");
+      if (r.status === "existing" && !r.change) return did(r, "skipped", "Already there, with nothing new to change.");
+      try {
+        if (kind === "properties") routes["POST /api/properties"](null, r.data);
+        if (kind === "residents" && r.status === "existing") routes["POST /api/assign"](residents.find((x) => x.id === r.data.id), { worker: r.data.worker, reason: "Spreadsheet import" }, null, me);
+        if (kind === "residents" && r.status === "new") routes["POST /api/residents"](null, r.data);
+        if (kind === "staff") {
+          routes["POST /api/staff"](null, r.data, null, me);
+          // A new sign-in works as for one person: a one-time temporary password, shown once to the admin; they choose their own at first sign-in.
+          if (r.data.username) temps.push({ name: r.data.name, username: r.data.username, temp: routes["POST /api/account"](null, { name: r.data.name, username: r.data.username }, null, me).temp });
+        }
+        did(r, r.status === "existing" ? "updated" : "added", r.change ?? "");
+      } catch (e) { did(r, "skipped", e.message); }
+    };
+    for (const r of checked.rows) if (r.status === "problem") did(r, "skipped", r.reasons.join(" "));
+    // Staff: a manager may be further down the file, so add in rounds until nobody else can be added.
+    for (let todo = checked.rows.filter((r) => r.status !== "problem"); todo.length;) {
+      const ready = kind === "staff" ? todo.filter((r) => !r.data.manager || store._staff.some((s) => s.name === r.data.manager)) : todo;
+      if (!ready.length) { todo.forEach((r) => did(r, "skipped", `${r.data.manager} was not added, so cannot be their manager.`)); break; }
+      ready.forEach(one);
+      todo = todo.filter((r) => !ready.includes(r));
+    }
+    const counts = Object.fromEntries(["added", "updated", "skipped"].map((k) => [k, results.filter((x) => x.outcome === k).length]));
+    (store._accessLog ??= []).push({ at: new Date().toISOString(), who: me.name, role: me.role, residentId: "", resident: "", keyWorker: "",
+      what: `Imported ${kind} from the spreadsheet "${name}"${read.sheet ? ` (sheet ${read.sheet})` : ""}: ${counts.added} added, ${counts.updated} updated, ${counts.skipped} skipped` });
+    save();
+    return { results: results.sort((x, y) => x.row - y.row), counts, temps };
+  },
+  // Import from RoomMatch (roommatch.js): a residents export, RMS support logs and documents, matched and checked (op "check": nothing saved),
+  // then saved (op "run") through the same create and upload routes as one at a time. Nothing is deleted or overwritten; a second run skips what is there.
+  // Admins, managers and auditors, as for importing residents (managers file only into tenants they can see). Never the AI, except "Read forms with AI" once the DPIA is signed off.
+  "POST /api/roommatch": async (_, b, __, me) => {
+    const arr = (x) => (Array.isArray(x) ? x : []);
+    if (b.op === "readforms") {
+      if (!store._settings.dpiaSignedOff) bad("Reading forms with AI is off until the DPIA is signed off. An admin records that in Settings.");
+      const r = residents.find((x) => x.id === b.rid);
+      if (!r || !me.see(r)) throw Object.assign(new Error(NOT_YOURS), { status: 403 });
+      const files = allProofs(r).filter((p) => p.source === RM_SOURCE && ["needs", "risk", "plan"].includes(p.folder) && ["application/pdf", "image/png", "image/jpeg"].includes(p.type)).slice(0, MAX_FORMS)
+        .map((p) => ({ kind: p.folder, name: p.name, type: p.type, data: readFileSync(join(PROOF_DIR(r.id), p.file)).toString("base64") }));
+      if (!files.length) bad(`${r.name} has no imported needs assessment, risk assessment or support plan to read.`);
+      await routes["POST /api/forms"](r, { files });
+      return { ok: true, rid: r.id };
+    }
+    // The residents export: read, matched and checked by the spreadsheet import (sheetimport.js). Unknown headings stay unmatched: no AI here.
+    const people = residents.filter((r) => me.see(r)).map((r) => ({ key: `r:${r.id}`, name: r.name, rmId: state(r.id).roomMatchId ?? "", room: r.room, roomName: r.roomName, status: "existing" }));
+    if (b.residents?.data) {
+      const read = readSheet(Buffer.from(String(b.residents.data), "base64"), String(b.residents.name ?? "").slice(0, 120));
+      // A RoomMatch ID column ("Tenant ID") is kept for matching the notes, never taken as the name.
+      const idCol = read.headings.findIndex((h) => /^(tenant|resident|client|customer|roommatch|rm)?(id|ref|reference|no|number)$/.test(norm(h)));
+      const { mapping } = autoMatch("residents", read.headings, { ...store._importMaps?.residents, ...(idCol >= 0 && { [norm(read.headings[idCol])]: "" }) });
+      const checked = checkRows("residents", read, mapping, { properties: db.properties, current: current(), staff: store._staff, accounts: store._accounts, formSets: formSets().sets, today: todayIso() });
+      for (const row of checked.rows) {
+        const rmId = idCol >= 0 ? read.rows.find((x) => x.n === row.row)?.cells[idCol] ?? "" : "", old = row.status === "existing" && people.find((x) => x.key === `r:${row.data.id}`);
+        if (old) { Object.assign(old, { fromExport: true, rmId: old.rmId || rmId, label: `${row.label} (row ${row.row})` }); continue; }
+        const why = row.status === "existing" ? ["Already on Pathway, in a caseload you cannot see."] : row.reasons;
+        people.push({ key: `n:${row.row}`, name: row.values.name || `Row ${row.row}`, rmId, room: row.values.room, status: why.length ? "problem" : "new", fromExport: true, label: `${row.label || row.values.name} (row ${row.row})`, problems: why, data: row.data });
+      }
+    }
+    const text = (f) => { const buf = Buffer.from(String(f.data ?? ""), "base64"), utf = buf.toString("utf8"); return utf.includes("\uFFFD") ? buf.toString("latin1") : utf; };
+    const logs = readLogs(arr(b.logs).map((f) => ({ name: String(f.name ?? "log.csv").slice(-120), text: text(f), for: String(f.for ?? "") })));
+    const docs = readDocs(arr(b.docs));
+    const live = (key) => residents.find((r) => `r:${r.id}` === key);
+    const onFile = Object.fromEntries(people.filter((p) => p.status === "existing").map((p) => [p.key, allNotes(live(p.key))]));
+    const docsOnFile = Object.fromEntries(people.filter((p) => p.status === "existing").map((p) => [p.key, allProofs(live(p.key)).map((x) => x.sha256).filter(Boolean)]));
+    const assign = Object.fromEntries(Object.entries(b.assign ?? {}).filter(([, v]) => people.some((p) => p.key === v)));
+    const plan = planImport({ people, logs: logs.rows, docs, assign, onFile, docsOnFile, sha: (d) => sha256(Buffer.from(d.data, "base64")) });
+    const lean = (x) => { const { data, ...rest } = x; return rest; };
+    const choices = people.filter((p) => p.status !== "problem").map((p) => ({ key: p.key, label: p.fromExport && p.status === "new" ? `${p.name} (new, from the export)` : `${p.name}${p.roomName ? `, ${p.roomName}` : ""}` }));
+    if (b.op !== "run") return { ...plan, rows: plan.rows.map((r) => ({ ...r, items: r.items.map(lean) })), unplaced: plan.unplaced.map(lean), errors: logs.errors, choices, dpia: !!store._settings.dpiaSignedOff };
+    if (logs.errors.length) bad(`Fix these first: ${logs.errors.join(" ")}`);
+    const at = new Date().toISOString(), results = [], touched = [], did = (who, what, outcome, why = "") => results.push({ resident: who, item: what, outcome, why });
+    const itemName = (x) => (x.line ? `Note: ${x.file} row ${x.line} (${x.date || x.rms.supportDate}, ${x.rms.supportType || "no type"})` : `Document: ${x.hint ? `${x.hint}/` : ""}${x.name}`);
+    for (const row of plan.rows) {
+      const p = people.find((x) => x.key === row.key);
+      let r = live(row.key);
+      if (!r && p.status === "new") try { r = createResident(p.data); did(r.name, "Account", "added", `${r.roomName}, ${r.property}`); } catch (e) { did(p.name, "Account", "skipped", e.message); }
+      else if (!r) did(p.name, "Account", "skipped", p.problems.join(" "));
+      else if (p.fromExport) did(r.name, "Account", "skipped", "Already on Pathway: left as it is.");
+      if (!r) { row.items.forEach((x) => did(p.name, itemName(x), "skipped", "Their account could not be made.")); continue; }
+      const s = state(r.id);
+      if (p.rmId && !s.roomMatchId) s.roomMatchId = p.rmId; // so the next import matches by ID
+      let notes = 0, files = 0;
+      for (const x of row.items) {
+        if (x.action !== "import") { did(r.name, itemName(x), "skipped", x.why); continue; }
+        try {
+          if (x.line) { s.notes.push(importedNote(x, me.name, at)); notes++; }
+          else { const proof = routes["POST /api/proofs"](r, { by: me.name, name: x.name, type: x.type, data: x.data, folder: x.folder }); proof.source = RM_SOURCE; files++; }
+          did(r.name, itemName(x), "added", x.line ? "" : `Filed in ${folderName(x.folder, r.formSet)}`);
+        } catch (e) { did(r.name, itemName(x), "skipped", e.message); }
+      }
+      touched.push({ id: r.id, name: r.name, notes, files, forms: row.items.some((x) => !x.line && x.action === "import" && ["needs", "risk", "plan"].includes(x.folder)) });
+      (store._accessLog ??= []).push({ at, who: me.name, role: me.role, residentId: r.id, resident: r.name, keyWorker: r.worker ?? "", what: `Imported from RoomMatch: ${notes} past note${notes === 1 ? "" : "s"} and ${files} document${files === 1 ? "" : "s"}` });
+    }
+    plan.unplaced.forEach((x) => did("", itemName(x), "skipped", "No resident matched. Pick one under Unplaced, then import again."));
+    const counts = Object.fromEntries(["added", "skipped"].map((k) => [k, results.filter((x) => x.outcome === k).length]));
+    (store._accessLog ??= []).push({ at, who: me.name, role: me.role, residentId: "", resident: "", keyWorker: "",
+      what: `Imported from RoomMatch (${[b.residents?.name, ...arr(b.logs).map((f) => f.name), ...arr(b.docs).map((f) => f.name)].filter(Boolean).map((n) => String(n).slice(0, 80)).join(", ")}): ${counts.added} added, ${counts.skipped} skipped` });
+    save();
+    return { results, counts, at, residents: touched, dpia: !!store._settings.dpiaSignedOff };
+  },
   // Add resident from the forms, step 2: the AI reads them and code checks them. The files wait here until the worker saves.
   // Drop-anything sorter: the AI suggests whose file, which folder and a name. Nothing is stored until the worker files it through /api/proofs.
   "POST /api/sort": async (_, b, __, me) => {
@@ -693,6 +914,15 @@ const routes = {
     save();
     return s.session;
   },
+  // End of a session (Finish session on the In the session screen): the server stamps the time. Finishing again moves it on.
+  // Finished with no signal: the phone's time counts, if it falls inside the session (offlineStamp).
+  "POST /api/session-end": (r, b) => {
+    const s = state(r.id);
+    if (!s.session) bad("There is no open session to finish.");
+    s.session.endedAt = (b.endedAt && offlineStamp(Number(b.endedAt), s.session.startedAt)) || new Date().toISOString();
+    save();
+    return s.session;
+  },
   // After 48 hours the normal note is closed: the session is recorded as a LATE ENTRY, dated today, with the reason.
   "POST /api/late-session": (r, b) => {
     const s = state(r.id), text = String(b.text || "").trim(), reason = String(b.reason || "").trim(), author = String(b.author || "").trim();
@@ -728,21 +958,22 @@ const routes = {
     save();
     return { ok: true };
   },
-  // Welfare call: three answers, one short personal line from the AI, never a sentence copied from an earlier note.
+  // Welfare check: the taps and short boxes, written up by the AI as one short paragraph (about 60 to 120 words) from only those answers.
+  // Plain facts ("Jordan was eating well.") come up again and again, so only a write-up that is mostly copied is refused.
   "POST /api/welfare/draft": async (r, b) => {
     const w = welfareInput(b), notes = allNotes(r);
-    const input = `${context(r)}\n\nWELFARE CALL ANSWERS: how ${r.name.split(" ")[0]} is: ${w.how}. Anything new: ${w.news ? w.newsLine : "no"}. Next session confirmed: ${w.next}.`;
+    const input = `${context(r)}\n\nWELFARE CHECK ANSWERS (use only these):\n${welfareAnswers({ ...w, date: todayIso() }, r.name.split(" ")[0])}\nNext session confirmed: ${w.next}.`;
     let { line } = await ask("WELFARE", input);
-    let repeated = repeatedSentence(line, notes);
+    let repeated = mostlyRepeated(line, notes);
     if (repeated) ({ line } = await ask("WELFARE", `${input}\nDO NOT REPEAT THIS SENTENCE FROM AN EARLIER NOTE, use different words: "${repeated}"`));
-    repeated = repeatedSentence(line, notes);
+    repeated = mostlyRepeated(line, notes);
     return { line, repeated };
   },
   "POST /api/welfare": (r, b) => {
-    const w = welfareInput(b), line = String(b.line || "").trim().slice(0, 400), by = String(b.signedBy || "").trim();
-    if (!line) bad("Add the line for the note.");
+    const w = welfareInput(b), line = String(b.line || "").trim().slice(0, 1500), by = String(b.signedBy || "").trim();
+    if (!line) bad("Add the write-up for the note.");
     if (!by) bad("Add your name to sign.");
-    const repeated = repeatedSentence(line, allNotes(r));
+    const repeated = mostlyRepeated(line, allNotes(r));
     if (repeated) bad(`This sentence is already in an earlier note: "${repeated}" Write what was different this time.`);
     const today = todayIso(), noteId = nextNoteId(r);
     const text = `Welfare check. ${line} Presented: ${w.how}. Safeguarding check: ${w.safeguarding === "concern" ? `concern raised: ${w.safeguardingNote}` : "no concerns today"}. Next step: next session ${w.next}, ${by}.`;
@@ -805,16 +1036,76 @@ const routes = {
     save();
     return state(r.id).roadmap;
   },
+  // "Work on something else this week": one week's focus changes, the rest of the plan is kept, and the swap is on the record (who, when, why).
+  "POST /api/swap": (r, b, _, me) => {
+    const s = state(r.id), plan = s.roadmap, n = Number(b.week), str = (x, k = 200) => String(x ?? "").trim().slice(0, k), today = todayIso();
+    if (!plan) bad("Build a weekly plan first.");
+    const week = plan.weeks.find((w) => w.week === n), stop = week && stopsFor({ ...r, notes: allNotes(r), proofs: allProofs(r), roadmap: plan }, today).find((x) => x.week === n);
+    if (!week) bad("That week is not in this plan.");
+    if (stop.state === "done" || stop.state === "talk") bad("This week already has a session, so its focus can't be changed.");
+    const title = str(b.title, 120), reason = str(b.reason), k = r.risks.find((x) => x.name === b.risk), risk = k ? `${k.name} (${k.score})` : "";
+    if (!title) bad("Pick what to work on instead, or type their choice.");
+    if (!reason) bad("Say why, in one line.");
+    if ([title, risk].some((x) => x && x.toLowerCase().split(" ")[0] === (week.risk || week.title).toLowerCase().split(" ")[0])) bad(`${week.title} is already this week's focus. Pick something else.`);
+    const { weeks, movedTo } = swapWeeks(plan.weeks, n, { title, risk });
+    const checkIns = (Array.isArray(b.checkIns) ? b.checkIns : []).map((x) => str(x, 120)).filter(Boolean);
+    if (checkIns.length > MAX_CHECK_INS) bad(`Keep up to ${MAX_CHECK_INS} check-ins. Pick something else for the main focus instead.`);
+    const problems = swapProblems(r.risks, plan.weeks, weeks, n, checkIns);
+    if (problems.length) bad(problems.map((x) => x.text).join(" "));
+    const via = b.via === "assistant" ? "assistant" : "by hand", at = new Date().toISOString();
+    newPlanVersion(plan, weeks, { date: today, at, by: me.name, via, week: n, from: week.title, fromRisk: week.risk, reason, movedTo, checkIns });
+    if (planWeek(plan.start ?? r.moveIn, today) === n) s.prep = null; // Get ready is made again with the new focus
+    save();
+    return { ok: true, movedTo, review: needsReview(plan.swaps, week.risk || week.title) };
+  },
   // A one-page handout for the resident on today's focus. Not stored: the worker checks it, then prints or shows it.
   "POST /api/handout": async (r, b) => {
     const s = state(r.id), focus = String(b.focus || s.prep?.mainFocus || "").replace(/\s*\(\d{1,2}(?:\/10)?\)/g, "").trim().slice(0, 200), lang = String(b.language || "").trim().slice(0, 30);
     if (!focus) bad("Get ready first, or say what the handout is about.");
-    const ctx = `${context(r)}\n\nTODAY'S FOCUS: ${focus}${s.prep?.plannedOutcome ? `\nPLANNED OUTCOME: ${s.prep.plannedOutcome}` : ""}${lang ? `\nALSO IN: ${lang}` : ""}`;
+    // From the Session guide: the chosen services' real details, from the directory only.
+    const svc = b.guide ? (s.prep?.guide?.services ?? []).map((x) => store._services.find((y) => y.id === x.id)).filter(Boolean) : [];
+    const ctx = `${context(r)}\n\nTODAY'S FOCUS: ${focus}${s.prep?.plannedOutcome ? `\nPLANNED OUTCOME: ${s.prep.plannedOutcome}` : ""}${lang ? `\nALSO IN: ${lang}` : ""}${svc.length ? `\nWHO CAN HELP (from the services directory: copy these details exactly, add no others):\n${svc.map((x) => `- ${[x.name, x.phone && `phone ${x.phone}`, x.website, x.refer.length && `how to start: ${x.refer.map((k) => ({ self: "you can contact them yourself", worker: "your worker can refer you", gp: "ask your GP" })[k]).join(" or ")}`, x.bring && `bring: ${x.bring}`].filter(Boolean).join(", ")}`).join("\n")}` : ""}`;
     return checkHandout(await ask("HANDOUT", ctx), ctx);
   },
-  "POST /api/prepare": async (r, b) => {
-    const s = state(r.id);
-    s.prep = await ask("PREPARE", `${context(r)}\n\nOPEN NEXT STEPS (start the session from these): ${JSON.stringify(b.open ?? [])}\nWorker for this session: ${b.worker || r.worker}${b.worker && b.worker !== r.worker ? " (cover)" : ""}.`);
+  // Session guide for today's focus: steps from the AI (GUIDE) or the standard template, services only from the directory.
+  // Saved on Get ready (prep), so it is made again only when asked or when the focus changes.
+  "POST /api/guide": async (r, b) => {
+    const s = state(r.id), p = s.prep;
+    if (!p) bad("Get ready first: choose today's focus.");
+    // Built for the focus chosen today: a different choice (or "Choose a different focus") makes it again.
+    const builtFor = { title: String(p.choice?.title || p.mainFocus || ""), risk: p.choice?.risk ?? "", by: p.choice?.by ?? "" };
+    if (p.guide && !b.again && p.guide.builtFor?.title === builtFor.title && p.guide.builtFor?.risk === builtFor.risk) return p.guide;
+    const focus = String(p.choice?.title || p.mainFocus || "").replace(/\s*\(\d{1,2}\)$/, ""), named = r.risks.find((k) => k.name === p.choice?.risk) ?? r.risks.find((k) => focus.toLowerCase().includes(k.name.split(" ")[0].toLowerCase()));
+    const topic = topicOf(`${p.choice?.risk ?? ""} ${focus} ${named?.name ?? ""}`), risk = named ?? r.risks.find((k) => topic && topicOf(k.name) === topic); // "the local drug service" is the Drugs and alcohol risk
+    const wk = s.roadmap?.weeks.find((w) => w.week === planWeek(s.roadmap.start ?? r.moveIn, todayIso()));
+    const area = SERVICE_AREAS.find((a) => a !== "National" && new RegExp(a, "i").test(propOf(r)?.town ?? "")) ?? "Birmingham"; // shortcut: every home counts as Birmingham unless its town says otherwise
+    const step = (x) => (x?.text ? { text: String(x.text).slice(0, 200), status: ["done", "partly", "not done"].includes(x.status) ? x.status : "" } : null);
+    const open = (Array.isArray(b.open) ? b.open : [b.last]).map(step).filter(Boolean).slice(0, 3), last = open[0] ? { ...open[0], status: open[0].status || "not checked yet" } : null;
+    const services = pickServices(store._services, topic, area);
+    const input = { topic, focus, score: risk?.score ?? null, goal: wk?.outcome ?? p.plannedOutcome ?? "", week: wk ? { n: wk.week, title: wk.title } : null, last };
+    // This person's own facts, copied from the file with where each came from (needs, risk, plan, sessions on this topic, open steps).
+    const person = personFacts({ ...r, notes: allNotes(r) }, { topic, risk, goal: input.goal, week: input.week, open, goalFrom: wk ? "" : "Today's planned outcome (Get ready)" });
+    const g = await makeGuide(input, services, ask, person);
+    p.guide = { ...g, topic, area, focus, builtFor, at: new Date().toISOString(), services: g.services.map((x) => ({ ...store._services.find((y) => y.id === x.id), why: x.why })) };
+    save();
+    return p.guide;
+  },
+  "POST /api/prepare": async (r, b, _, me) => {
+    const s = state(r.id), today = todayIso(), first = r.name.split(" ")[0];
+    const wk = s.roadmap?.weeks.find((w) => w.week === planWeek(s.roadmap.start ?? r.moveIn, today)), swap = wk?.swap;
+    // The resident's choice from the option cards. A 5+ risk not worked on for 14+ days stays in as a check-in, whatever they pick.
+    const choice = b.choice && focusChoice(r, b.choice, me), score = choice && r.risks.find((k) => k.name === choice.risk)?.score;
+    const must = choice ? forcedCheckIns({ ...r, notes: allNotes(r), proofs: allProofs(r), roadmap: s.roadmap }, today, choice) : [];
+    const chose = choice && `\n${first.toUpperCase()} CHOSE TODAY'S FOCUS: "${choice.title}"${choice.risk ? ` (risk: ${choice.risk} ${score})` : ""}. ${chosenLine(choice, first)}. Use it as the main focus: write the questions, what to bring and the proof to collect for it.${must.length ? ` Keep a quick check-in on ${must.join(" and ")} (scored 5+ and not worked on for 2 weeks or more).` : ""}`;
+    const hadGuide = !!s.prep?.guide; // after "Choose a different focus", the guide is made again for the new focus
+    s.prep = await ask("PREPARE", `${context(r)}\n\nOPEN NEXT STEPS (start the session from these): ${JSON.stringify(b.open ?? [])}\nWorker for this session: ${b.worker || r.worker}${b.worker && b.worker !== r.worker ? " (cover)" : ""}.${chose || (swap ? `\nTHIS WEEK'S FOCUS WAS CHANGED BY THE WORKER to "${swap.to}" (${swap.reason}). Use it as the main focus.${swap.checkIns.length ? ` Keep a check-in on ${swap.checkIns.join(" and ")}.` : ""}` : "")}${wk?.checkIns?.length ? `\nKeep a quick check-in on ${wk.checkIns.join(" and ")} (added to the plan after the last session).` : ""}`);
+    // The resident's choice (or the worker's swap) wins over the AI's own choice of focus. Check-ins are kept once each, never the main focus.
+    const w1 = (x) => String(x).toLowerCase().split(" ")[0], keepIns = (main, lead) => [...lead, ...(wk?.checkIns ?? []), ...s.prep.checkIns].filter((c, k, all) => w1(c) !== w1(main) && all.findIndex((d) => w1(d) === w1(c)) === k).slice(0, MAX_CHECK_INS);
+    if (choice) {
+      const planned = wk && w1(choice.risk || choice.title) === w1(wk.risk || wk.title);
+      Object.assign(s.prep, { choice, mainFocus: score ? `${choice.title} (${score})` : choice.title, ...(planned && { plannedOutcome: wk.outcome }), whyThisFocus: `${chosenLine(choice, first)}${choice.why ? ` (${choice.why.toLowerCase()})` : ""}.`, checkIns: keepIns(choice.risk || choice.title, must) });
+    } else if (swap) Object.assign(s.prep, { mainFocus: swap.to, plannedOutcome: wk.outcome, whyThisFocus: `Changed this week by ${swap.by}: ${swap.reason}.`, checkIns: keepIns(swap.to, swap.checkIns) });
+    if (hadGuide) s.prep.guideWanted = true;
     save();
     return s.prep;
   },
@@ -840,8 +1131,8 @@ BARRIERS: ${line(b.barriers) || "[NOT GIVEN]"}` : "";
     const prompts = RMS_PROMPTS.map(([k, q]) => [q, line(b.prompts?.[k])]).filter(([, a]) => a);
     const answers = [`SUPPORT TYPE (RMS): ${sessionType(b.supportType)}. MODE (RMS): ${sessionMode(b.how)}.`, ...(b.answers || []).map((a, i) => `Q${i + 1}: ${a.q}\nRESIDENT ANSWER (as typed): ${a.a}`),
       ...(prompts.length ? [`RMS PROMPTS (worker's answers, use them where they fit): ${prompts.map(([q, a]) => `${q}: ${a}`).join("; ")}`] : [])].join("\n");
-    const input = `${context(r)}\n\nSESSION: ${b.duration || "[NOT GIVEN]"}, ${b.how || "in person"}. Worker: ${b.worker || r.worker}.${visit}\n${answers}\nWORKER SUMMARY:\n${String(b.summary || "").replace(/\s*\n\s*/g, " ")}\nSESSION DATE: ${sess.date}\nSTART: ${b.start || ""}\nNEXT PLANNED SESSION: ${nextSessionDate(allNotes(r).filter((n) => n.contact !== "Missed").map((n) => n.date), sess.date)}\nRISKS WORKED ON (risk assessment): ${(b.risks || []).map((n) => `${n} (risk score ${r.risks.find((k) => k.name === n)?.score ?? "[NOT GIVEN]"})`).join("; ") || "[NOT GIVEN]"}\nSUPPORT PLAN GOALS WORKED ON: ${(b.goals || []).join("; ") || "[NOT GIVEN]"}\nRESIDENT'S OWN WORDS (quote exactly): "${words}"\nFOLLOW-UP FROM LAST TIME: ${(b.followUps || []).map((f) => `${f.text}: ${f.status}${f.cameOf ? `, ${f.cameOf}` : ""}${f.reason ? ` (dropped: ${f.reason})` : ""}`).join("; ") || "none"}\nPROOF SAVED: ${[b.proof, ...(b.proofNames || [])].filter(Boolean).join("; ") || "none"}${b.outcome ? `\nWHAT CAME OUT OF IT (worker): ${String(b.outcome).replace(/\s*\n\s*/g, " ")}` : ""}${(b.actions || []).length ? `\nACTIONS: ${b.actions.map((a) => `${a.text} (${a.status})`).join("; ")}` : ""}${(b.nextSteps || []).length ? `\nAGREED NEXT STEPS: ${b.nextSteps.map((x) => `${x.text}${x.due ? ` by ${x.due}` : ""}${x.who ? `, ${x.who}` : ""}`).join("; ")}` : ""}${gaps.length ? `\nWORKER'S ANSWERS TO EARLIER QUESTIONS (facts, in the worker's words): ${gaps.map((g) => `${g.q} Answer: ${g.a}`).join(" | ")}` : ""}`;
-    const note = await writeNote(input, SESSION_RULES.maxWordsDetails);
+    const input = `${context(r)}\n\nSESSION: ${b.duration || "[NOT GIVEN]"}, ${b.how || "in person"}. Worker: ${b.worker || r.worker}.${visit}\n${answers}\nWORKER SUMMARY:\n${String(b.summary || "").replace(/\s*\n\s*/g, " ")}\nSESSION DATE: ${sess.date}\nSTART: ${b.start || ""}\nNEXT PLANNED SESSION: ${nextSessionDate(allNotes(r).filter((n) => n.contact !== "Missed").map((n) => n.date), sess.date)}${s.prep?.choice ? `\nFOCUS CHOSEN: ${s.prep.choice.title}. ${s.prep.choice.by === "resident" ? `${r.name.split(" ")[0]} chose it (the resident's choice)` : `${s.prep.choice.worker} chose it because ${r.name.split(" ")[0]} didn't mind`}.` : ""}\nRISKS WORKED ON (risk assessment): ${(b.risks || []).map((n) => `${n} (risk score ${r.risks.find((k) => k.name === n)?.score ?? "[NOT GIVEN]"})`).join("; ") || "[NOT GIVEN]"}\nSUPPORT PLAN GOALS WORKED ON: ${(b.goals || []).join("; ") || "[NOT GIVEN]"}\nRESIDENT'S OWN WORDS (quote exactly): "${words}"\nFOLLOW-UP FROM LAST TIME: ${(b.followUps || []).map((f) => `${f.text}: ${f.status}${f.cameOf ? `, ${f.cameOf}` : ""}${f.reason ? ` (dropped: ${f.reason})` : ""}`).join("; ") || "none"}\nPROOF SAVED: ${[b.proof, ...(b.proofNames || [])].filter(Boolean).join("; ") || "none"}${b.outcome ? `\nWHAT CAME OUT OF IT (worker): ${String(b.outcome).replace(/\s*\n\s*/g, " ")}` : ""}${(b.actions || []).length ? `\nACTIONS: ${b.actions.map((a) => `${a.text} (${a.status})`).join("; ")}` : ""}${(b.nextSteps || []).length ? `\nAGREED NEXT STEPS: ${b.nextSteps.map((x) => `${x.text}${x.due ? ` by ${x.due}` : ""}${x.who ? `, ${x.who}` : ""}`).join("; ")}` : ""}${gaps.length ? `\nWORKER'S ANSWERS TO EARLIER QUESTIONS (facts, in the worker's words): ${gaps.map((g) => `${g.q} Answer: ${g.a}`).join(" | ")}` : ""}`;
+    const note = await writeNote(input, SESSION_RULES.maxWordsDetails, ask);
     if (b.safeguarding === "concern") { note.safeguardingFlag = true; note.safeguardingMessage ||= "A safeguarding concern was raised in this session. Follow the safeguarding procedure now and tell your manager or on-call."; }
     // The outcome always has its own place: "What came out of it" and "What changed" (their words, exactly) in the note, CRM summary and RMS text.
     const quoteLine = `${r.name.split(" ")[0]} said: "${words}"`, cameOut = String(b.outcome || "").trim() || "[NOT GIVEN]";
@@ -868,12 +1159,19 @@ BARRIERS: ${line(b.barriers) || "[NOT GIVEN]"}` : "";
   },
   // Elaborate one part of the session: short notes into full sentences. Checked in code; nothing replaces the worker's text until they accept.
   "POST /api/elaborate": async (r, b) => {
-    const text = String(b.text ?? "").trim().slice(0, 3000), kind = ["answer", "did", "outcome", "resident", "seemed", "home", "safeguarding", "barriers", "followup"].includes(b.kind) ? b.kind : "answer";
+    const text = String(b.text ?? "").trim().slice(0, 3000), kind = ["answer", "did", "outcome", "resident", "seemed", "home", "safeguarding", "barriers", "followup", "risk"].includes(b.kind) ? b.kind : "answer";
     if (!text) bad("Type a few words first.");
-    const min = kind === "did" ? SESSION_RULES.minWordsDid : 0;
+    const label = String(b.label ?? "").slice(0, 300);
+    // SESSION FACTS: the rest of this session (draft, Get ready, plan), built here. The guided risk assessment sends its own answers instead.
     // r is missing only in a guided risk assessment for someone not yet added (public/guided.js).
-    const ai = await ask("ELABORATE", `RESIDENT: ${r?.name ?? "the resident"}\nKIND: ${kind}\nLABEL: ${String(b.label ?? "").slice(0, 300)}\n${min ? `MINIMUM WORDS: ${min} (typed so far: ${wordCount(text)}). Never pad to reach it: ask for the missing facts instead.\n` : ""}NOTES:\n${text}`);
-    const check = checkElaborate(text, ai.text, r ? allNotes(r).map((n) => n.text) : []);
+    let facts = String(b.facts ?? "").trim().slice(0, 3000);
+    if (r && !facts) {
+      const s = state(r.id), plan = s.roadmap, n = plan && planWeek(plan.start ?? r.moveIn, todayIso()), wk = plan?.weeks.find((w) => w.week === n);
+      facts = sessionFacts({ r: { ...r, notes: allNotes(r), proofs: allProofs(r) }, prep: s.prep, session: s.session, draft: latestTyping(s)?.data ?? {}, week: wk && { n, title: wk.title, outcome: wk.outcome }, kind, label, text });
+    }
+    const x = elabInput({ name: r?.name, kind, label, ask: b.ask, text, facts, answers: b.answers });
+    const ai = await ask("ELABORATE", x.input);
+    const check = checkElaborate(text, ai.text, r ? allNotes(r).map((n) => n.text) : [], `${x.facts}\n${String(b.ask ?? "").slice(0, 200)}`); // WORKER ASKED counts as typed too
     return { before: text, after: check.ok ? ai.text : "", ok: check.ok, reason: check.reason ?? "", questions: [...new Set([...ai.questions, ...(check.asks ?? [])])].slice(0, 3) };
   },
   // Next steps suggested while writing up, from what is typed so far. They only fill the boxes; the worker edits them.
@@ -912,13 +1210,19 @@ BARRIERS: ${line(b.barriers) || "[NOT GIVEN]"}` : "";
     if (problem) bad(problem);
     const text = s.draft.note.sections.map((x) => `${x.heading}: ${x.text}`).join(" ") + ` Next step: ${nextSteps.map((x) => `${x.text}, by ${x.due}, ${x.who}`).join("; ")}.`;
     const today = todayIso(), files = Array.isArray(i.proofFiles) ? i.proofFiles : [];
-    const noteId = `${r.id}-a${s.notes.length}`;
+    const noteId = `${r.id}-a${s.notes.length}`, choice = s.prep?.choice;
+    const plan = s.roadmap, n = plan && planWeek(plan.start ?? r.moveIn, sess.date), stop = plan && stopsFor({ ...r, notes: allNotes(r), proofs: allProofs(r), roadmap: plan }, today).find((x) => x.week === n);
+    // Wellbeing checks and other logs don't count: only an earlier support session that week means the plan was already followed.
+    const followed = stop && noteList({ ...r, notes: allNotes(r), proofs: allProofs(r) }).some((x) => x.kind === "support" && x.date >= stop.from && x.date <= stop.to);
     for (const p of s.proofs ?? []) if (!p.noteId && files.includes(p.file)) p.noteId = noteId; // link proof taken during the session
     s.notes.push({
       date: sess.date, created: today, createdAt: new Date().toISOString(), ...signed(b.signedBy, sess), ...(sess.offlineAt && { recordedOffline: true, recordedOn: sess.offlineAt.slice(0, 10), offlineAt: sess.offlineAt }), worker: b.signedBy, contact: sessionMode(i.how), supportType: sessionType(i.supportType), proof: i.proof || "", text, rag: s.draft.audit.rag, score: s.draft.audit.total, aiAssisted: true,
       title: str(i.title) || str(i.outcome).slice(0, 70), start: str(i.start), end: str(i.end), location: str(i.location), interpreter: str(i.interpreter), goal: str(i.goal),
       outcomeStatus: i.outcomeStatus === "In progress" ? "In progress" : "Outcome achieved", outcomeText: str(i.outcome),
       summary: str(i.summary), presented: (Array.isArray(i.presented) ? i.presented : []).map(str).filter(Boolean), safeguarding: str(i.safeguarding), safeguardingNote: str(i.safeguardingNote), // for the next visit's handover
+      // Kept on their own too, so the note page can show each part (they are also in the signed text and Full Details).
+      present: str(i.present), home: str(i.home), presentedNote: str(i.presentedNote), residentDid: str(i.residentDid), barriers: str(i.barriers),
+      timeOn: (Array.isArray(i.timeOn) ? i.timeOn : []).slice(0, 6).map((t) => ({ what: str(t?.what), mins: Math.max(0, Math.min(600, parseInt(t?.mins, 10) || 0)) })).filter((t) => t.what || t.mins),
       actions: (Array.isArray(i.actions) ? i.actions : []).filter((a) => str(a.text)).map((a) => ({ text: str(a.text), status: ["done", "pending", "failed"].includes(a.status) ? a.status : "done", who: str(a.who) || b.signedBy, when: today })),
       nextSteps, tenantSig, words: str(i.words), risks: (Array.isArray(i.risks) ? i.risks : []).map(str).filter(Boolean), goals: (Array.isArray(i.goals) ? i.goals : []).map(str).filter(Boolean),
       followUps: (Array.isArray(i.followUps) ? i.followUps : []).map((f) => ({ text: str(f.text), from: str(f.from), status: ["done", "partly", "no", "open", "dropped"].includes(f.status) ? f.status : "open", cameOf: str(f.cameOf), reason: f.status === "dropped" ? str(f.reason) : "" })),
@@ -927,12 +1231,21 @@ BARRIERS: ${line(b.barriers) || "[NOT GIVEN]"}` : "";
       wordCounts: wordCounts(i, s.draft.note),
       typed: Object.fromEntries(Object.entries(i.typed && typeof i.typed === "object" ? i.typed : {}).slice(0, 20).map(([k, v]) => [str(k), String(v ?? "").slice(0, 3000)])),
       linked: str(i.linked) ? str(i.linked).split("\n").map((x) => x.trim()).filter(Boolean) : [],
+      ...(choice && { focus: { title: choice.title, risk: choice.risk, by: choice.by, worker: choice.worker } }),
     });
+    // The roadmap after the session: the week is done (with proof or talk only, from its notes). If they chose something else,
+    // the planned topic moves later (a new plan version), and a 5+ risk that would wait too long gets a check-in next week.
+    if (stop && !followed) {
+      const first = r.name.split(" ")[0], proof = !!(i.proof || files.length || (Array.isArray(i.proofNames) && i.proofNames.length));
+      const u = choice && planAfterSession(r.risks, plan.weeks, n, choice, s.notes.at(-1).risks);
+      if (u) newPlanVersion(plan, u.weeks, { date: today, at: new Date().toISOString(), by: b.signedBy, via: "after session", week: n, from: u.from, fromRisk: stop.risk, reason: `Changed after the session on ${ukDate(sess.date)}: ${choice.by === "resident" ? `${first} chose` : `${choice.worker} chose (${first} didn't mind)`} ${choice.title}`, movedTo: u.movedTo, checkIns: u.checkIns });
+      s.notes.at(-1).planUpdate = `Plan updated: week ${n} done${proof ? "" : " (talk only)"}${u ? `, on ${choice.title}. ${u.from} moved to week ${u.movedTo}.${u.checkIns.length ? ` Quick check-in on ${u.checkIns.join(" and ")} added to week ${n + 1}.` : ""} The plan before is kept as version ${plan.versions.length}.` : "."}`;
+    }
     const crmSummary = withSteps(s.draft.note.crmSummary, nextSteps); // steps accepted after the draft was written
     s.draft = s.prep = s.session = s.typing = null;
     save();
     analyseNote(r, noteId, i.proofNames);
-    return { ok: true, crmSummary, noteId, rms: s.notes.at(-1).rms };
+    return { ok: true, crmSummary, noteId, rms: s.notes.at(-1).rms, planUpdate: s.notes.at(-1).planUpdate };
   },
   // Whole-file audit: rule checks (facts), then a redacted AI review. If the AI fails, the rules still give a report.
   "POST /api/audit": async (r, b) => {
@@ -1080,18 +1393,21 @@ BARRIERS: ${line(b.barriers) || "[NOT GIVEN]"}` : "";
   // Record requests (public/requests.js). Requests and their events are append-only; the state is worked out from them.
   "GET /api/requests": (_, __, ___, me) => {
     const see = (id) => { const r = residents.find((x) => x.id === id); return !!r && me.see(r); };
-    return { today: todayIso(), list: requestList(store._recReqs, store._recEvents, todayIso(), see), names: Object.fromEntries(residents.filter((r) => me.see(r)).map((r) => [r.id, r.name])) };
+    const list = requestList(store._recReqs, store._recEvents, todayIso(), see), byId = new Map(residents.map((r) => [r.id, r])), ids = new Set(list.flatMap((q) => q.tenants.map((t) => t.id)));
+    return { today: todayIso(), list, names: Object.fromEntries([...ids].map((id) => [id, byId.get(id).name])), workers: Object.fromEntries([...ids].map((id) => [id, byId.get(id).worker || ""])),
+      rsl: Object.fromEntries(list.map((q) => [q.id, [...new Set(q.tenants.map((t) => byId.get(t.id).provider).filter(Boolean))].join(" and ") || "the RSL"])) };
   },
   "POST /api/requests/raise": (_, b, __, me) => {
     const canSee = (id) => { const r = residents.find((x) => x.id === id); return !!r && me.see(r); };
     const q = raiseRequest(b, { by: me.name, canSee, today: todayIso(), n: (store._recReqs ??= []).length + 1 });
     store._recReqs.push(q);
+    const told = tellWorkers(q, me); // one message and one to-do per key worker
     save();
-    return q;
+    return { ...q, told };
   },
   "POST /api/requests/update": (r, b, _, me) => {
     const q = (store._recReqs ?? []).find((x) => x.id === b.req), events = (store._recEvents ??= []);
-    const e = requestEvent({ ...b, file: null }, q, events, { by: me.name, role: me.role, staff: store._staff });
+    const e = requestEvent({ ...b, file: null }, q, events, { by: me.name, role: me.role, staff: store._staff, keyWorker: r.worker, gaps: b.op === "ready" && q ? fileGaps(fullOf(r, me), q.wants, todayIso()) : [] });
     if (e.op === "submit" && b.file) e.file = requestFile(q, r, b.file);
     events.push(e);
     save();
@@ -1130,11 +1446,16 @@ BARRIERS: ${line(b.barriers) || "[NOT GIVEN]"}` : "";
   "GET /api/caseload": (_, __, url, me) => {
     const p = Object.fromEntries(url.searchParams), mine = caseRows().filter((x) => me.see(x));
     const teams = me.role === "agent" ? [] : store._staff.filter((s) => s.role === "manager" && (me.role !== "manager" || me.see({ worker: s.name }))).map((s) => s.name).sort();
-    return { ...caseList(mine, p, caseCtx(p)), choices: choicesOf(mine.filter((x) => !x.archived)), teams, archived: mine.filter((x) => x.archived).length };
+    const now = mine.filter((x) => !x.archived); // counts beside the ready-made folders on the left
+    const counts = { all: now.length, attention: now.filter((x) => x.group === "attention").length, red: now.filter((x) => x.rag === "RED").length, mine: now.filter((x) => x.worker === me.name).length };
+    return { ...caseList(mine, p, caseCtx(p)), choices: choicesOf(now), teams, archived: mine.length - now.length, counts };
   },
   // Saved views (filters with a name), each person's own, plus the ready-made ones.
   "GET /api/views": (_, __, ___, me) => ({ ready: readyViews(me), mine: store._views?.[me.name] ?? [] }),
   "POST /api/views": (_, b, __, me) => { const list = viewOp(store._views?.[me.name] ?? [], b); (store._views ??= {})[me.name] = list; save(); return list; },
+  // "Our folders" (folders.js): the organisation's own groups of properties and residents. Managers and admins change them.
+  "GET /api/folders": (_, __, ___, me) => folderList(store._folders ?? [], caseRows().filter((x) => me.see(x)), me),
+  "POST /api/folders": (_, b, __, me) => { store._folders = folderOp(store._folders ?? [], b, me); save(); return folderList(store._folders, caseRows().filter((x) => me.see(x)), me); },
   // Bulk change on ticked tenants (ids) or on everything a filter matches (match: the query string). dry: say what would change, change nothing.
   // Each tenant goes through the same checks as one at a time; any that cannot change are listed with the reason. Logged in _bulkLog.
   "POST /api/bulk": (_, b, __, me) => {
@@ -1230,6 +1551,16 @@ routes["POST /api/edit/apply"] = async (r, b, url, who) => {
   if (b.accepted?.length) { await auditDraft(r, d); save(); }
   return d;
 };
+// Fix list on Check and sign: the worker adds a missing detail in their own words. It joins what they typed for "What we did",
+// then the whole note is written again from all their answers and checked again (same rules as the first time).
+routes["POST /api/draft/extra"] = async (r, b, url, who) => {
+  const d = state(r.id).draft;
+  if (!d?.input) bad("There is no draft note to add to. Write the note first.");
+  const text = String(b.text ?? "").replace(/\s+/g, " ").trim().slice(0, 1000);
+  if (!text) bad("Type the missing details first.");
+  const input = { ...d.input, summary: `${String(d.input.summary ?? "").trim()}\n${text}`.trim() };
+  return routes["POST /api/write"](r, input, url, who);
+};
 // Fix list on Check and sign: a fact only the worker knows (what came out of it, the proof, something they did), in their own words.
 // No AI: the answer goes into the input and the matching part of the note, then the note is checked again.
 const ANSWER = { outcome: ["What came out of it", "replace"], proof: ["Proof", "replace"], did: ["What we did", "add"] };
@@ -1301,7 +1632,7 @@ const attachOf = (chat, b) => {
 // Plan cards carry each task's live state, audit cards the open task count.
 const shareView = (sh, me, may) => {
   if (!sh) return null;
-  if (sh.kind === "worker") return workerSeen(me, sh.worker) ? sh : { kind: sh.kind, blocked: true, label: NO_ACCESS };
+  if (sh.kind === "worker" || sh.kind === "staffplan") return workerSeen(me, sh.worker) ? (sh.kind === "staffplan" ? { ...sh, ...planLine(store._staffPlans[sh.worker], ukDay(new Date())) } : sh) : { kind: sh.kind, blocked: true, label: NO_ACCESS };
   const r = residents.find((x) => x.id === sh.id), out = shareFor(sh, me, r, may);
   if (out.blocked) return out;
   const tasks = actionState(state(r.id)).filter((a) => a.source === "audit");
@@ -1403,6 +1734,41 @@ routes["POST /api/chats/plan"] = (r, b, __, me) => {
   ping(chat.members, chat.id);
   return { ok: true, id: m.id, tasks: m.share.tasks };
 };
+// Staff action plans (public/staffplan.js). A worker sees only their own; managers their team; auditors and admins everyone
+// (the same rule as tenants: me.see). The RSL and the managing agent are refused by access.js.
+store._staffPlans ??= {};
+const planWorker = (me, w) => {
+  if (!store._staff.some((s) => s.name === w && s.role === "worker") && !store._staffPlans[w]) bad("Pick a support worker.");
+  if (me.role === "worker" ? w !== me.name : !me.see({ worker: w })) throw Object.assign(new Error("You don't have access to this action plan. Workers see their own; managers their team."), { status: 403 });
+  return (store._staffPlans[w] ??= []);
+};
+routes["GET /api/staffplan"] = (_, __, url, me) => {
+  const w = url.searchParams.get("w") || me.name, plans = planWorker(me, w), today = ukDay(new Date());
+  return { worker: w, today, active: activePlan(plans) && planView(activePlan(plans), today), history: plans.slice(0, activePlan(plans) ? -1 : undefined).reverse().map((p) => planView(p, today)) };
+};
+// One line per worker this person may see, for #/workers, the all-staff summary and the oversight list.
+routes["GET /api/staffplans"] = (_, __, ___, me) => {
+  const today = ukDay(new Date()), names = new Set([...store._staff.filter((s) => s.role === "worker").map((s) => s.name), ...Object.keys(store._staffPlans)]);
+  return Object.fromEntries([...names].filter((w) => (me.role === "worker" ? w === me.name : me.see({ worker: w }))).map((w) => [w, planLine(store._staffPlans[w], today)]));
+};
+routes["POST /api/staffplan"] = (_, b, __, me) => {
+  const w = String(b.worker ?? ""), plans = planWorker(me, w), today = ukDay(new Date()), was = activePlan(plans);
+  const out = planOp(plans, { ...b, worker: w }, me, today);
+  if (b.op === "send") {
+    // To the worker: a one-to-one chat message with the plan as a PDF, made in the browser by the PDF maker.
+    const chat = createChat(store._chats, store._chatLog, store._staff, me, { kind: "direct", with: w });
+    const m = postMessage(store._chatMsgs, chat, me, { text: `Your action plan is ready: ${out.actions.length} action${out.actions.length === 1 ? "" : "s"}. Open it from your Today page, mark each one done and add a short note on what you did.` },
+      { share: { kind: "staffplan", worker: w, name: `Action plan for ${w}`, plan: out.id }, attach: b.pdf ? "pending" : null });
+    if (b.pdf) try { m.attach = attachOf(chat, b.pdf); } catch (e) { store._chatMsgs.pop(); plans.pop(); if (was) { delete was.endedAt; delete was.ended; } throw e; }
+    out.chat = chat.id;
+    ping(chat.members.filter((n) => n !== me.name), chat.id, { from: me.name });
+  }
+  // The staff audit log (each person's History tab): who sent or signed off whose plan, and when.
+  if (b.op !== "done") store._staffLog.push({ kind: "plan", op: b.op === "send" ? "sent" : "signed off", name: w, plan: plans.at(-1).id, actions: plans.at(-1).actions.length, by: me.name, at: new Date().toISOString() });
+  save();
+  return planView(plans.at(-1), today);
+};
+
 // The chat's audit log: admins for any chat, managers for chats they are in.
 routes["GET /api/chats/audit"] = (_, __, url, me) => {
   const chat = chatOf(url.searchParams.get("chat"));
@@ -1412,6 +1778,183 @@ routes["GET /api/chats/audit"] = (_, __, url, me) => {
 };
 
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp", ".jpg": "image/jpeg", ".mp4": "video/mp4", ".webmanifest": "application/manifest+json" };
+
+// ---------- Council lists and batches (public/requests.js, councillist.js) ----------
+// Paste a council list → one batch request → each key worker told → workers mark ready → admin sends to the RSL →
+// the RSL downloads the pack and marks it sent to the council. Every step is a new event: nothing is edited or removed.
+const reqById = (id) => (store._recReqs ?? []).find((q) => q.id === id);
+const shortDay = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+const liveStaff = (name) => store._staff.some((s) => s.name === name && !s.disabled);
+// One chat message and one to-do per key worker per batch, listing only their own tenants. No key worker: the person who raised it.
+// kind: new | soon (2 days before the due date) | overdue. Reminders leave out tenants already ready. Returns who was told.
+const tellWorkers = (q, from, kind = "new") => {
+  const evs = evOf(q), by = new Map();
+  for (const id of q.residentIds) {
+    const r = residents.find((x) => x.id === id), t = tenantState(q, evs, id);
+    if (!r || t.submitted || (kind !== "new" && q.wants.every((k) => t.items[k]))) continue;
+    const w = r.worker && liveStaff(r.worker) ? r.worker : from.name;
+    by.set(w, [...(by.get(w) ?? []), r]);
+  }
+  for (const [w, list] of by) {
+    const n = list.length, lead = { new: "", soon: "Reminder, due in 2 days. ", overdue: "Overdue. " }[kind];
+    const text = `${lead}${n} of your residents ${n === 1 ? "is" : "are"} in ${q.name} (${q.id}), due ${shortDay(q.due)}: ${list.map((r) => r.name).join(", ")}. On each file open Requests, tick what they asked for and press Mark ready.`;
+    personalOp(((store._todos ??= {})[w] ??= []), { op: "add", text: `${lead}Get ${n} file${n === 1 ? "" : "s"} ready for ${q.name} (${q.id})`.slice(0, 200), due: q.due });
+    if (w !== from.name && liveStaff(w)) {
+      const chat = createChat(store._chats, store._chatLog, store._staff, from, { kind: "direct", with: w });
+      postMessage(store._chatMsgs, chat, from, { text, confirmSensitive: true });
+      ping([w], chat.id, { from: from.name });
+    }
+  }
+  return [...by.keys()];
+};
+// Once a day: a reminder 2 days before the due date and one when it is overdue, each sent once per batch.
+const remindTick = () => {
+  const today = todayIso();
+  if (store._remindDay === today) return;
+  store._remindDay = today;
+  const soon = new Date(Date.parse(`${today}T12:00:00Z`) + 2 * 864e5).toISOString().slice(0, 10);
+  for (const q of store._recReqs ?? []) {
+    const b = batchState(q, evOf(q)), kind = q.due < today ? "overdue" : q.due <= soon ? "soon" : null;
+    if (!kind || b.sent || b.withdrawn || b.council || b.reminded.includes(kind)) continue;
+    const to = tellWorkers(q, { name: q.by, role: "admin" }, kind);
+    if (to.length) store._recEvents.push({ req: q.id, id: "", op: "remind", kind, to, by: "Pathway", role: "system", at: new Date().toISOString() });
+  }
+  save();
+};
+
+routes["POST /api/requests/match"] = async (_, b, __, me) => {
+  const rows = linesOf({ text: b.text, file: b.file });
+  // The AI only reads lines no rule could match, and only once the DPIA is signed off. It never sees the tenant list.
+  const aiRead = store._settings.dpiaSignedOff ? async (lines) => {
+    (store._aiLog ??= []).push({ at: new Date().toISOString(), who: me.name, role: me.role, action: "council-list", what: `Read ${lines.length} council list line${lines.length === 1 ? "" : "s"} that could not be matched`, outcome: "shown as possible matches", residentId: "" });
+    return (await ask("COUNCILLINES", `LINES:\n${JSON.stringify(lines)}`)).lines;
+  } : null;
+  const out = await matchLines(rows, residents.filter((r) => me.see(r)), { refsOf: (r) => [r.id, refOf(r.id), r.hbClaim?.ref, r.ref], aiRead });
+  if (aiRead) save();
+  return { ...out, ai: !!aiRead };
+};
+
+// The RSL people for a batch: RSL accounts whose organisation runs one of its tenants' properties.
+const rslPeople = (q) => { const provs = new Set(q.residentIds.map((id) => residents.find((r) => r.id === id)?.provider).filter(Boolean)); return store._staff.filter((s) => s.role === "rsl" && !s.disabled && provs.has(s.org)); };
+const tellRsl = (q, me, text) => { for (const s of rslPeople(q)) { const chat = createChat(store._chats, store._chatLog, store._staff, me, { kind: "direct", with: s.name }); postMessage(store._chatMsgs, chat, me, { text, confirmSensitive: true }); ping([s.name], chat.id, { from: me.name }); } };
+const NAMES_WORD = "Names are left out until an admin allows them for this batch.";
+routes["POST /api/requests/send"] = (_, b, __, me) => {
+  const q = reqById(b.req), evs = (store._recEvents ??= []), ctx = { by: me.name, role: me.role, today: todayIso() };
+  const e = batchEvent({ op: "send" }, q, evs, ctx), g = b.named ? batchEvent({ op: "grant", reason: b.reason }, q, evs, ctx) : null; // both checked before either is kept
+  evs.push(e, ...(g ? [g] : []));
+  tellRsl(q, me, `${q.name} (${q.id}) is ready: ${q.residentIds.length} tenant${q.residentIds.length === 1 ? "" : "s"}, due ${shortDay(q.due)}. Open Governance, then Record requests, to download the pack.${g ? "" : ` ${NAMES_WORD}`}`);
+  save();
+  return { ok: true, told: rslPeople(q).map((s) => s.name) };
+};
+routes["POST /api/requests/grant"] = (_, b, __, me) => {
+  const q = reqById(b.req), e = batchEvent({ op: "grant", reason: b.reason }, q, (store._recEvents ??= []), { by: me.name, role: me.role, today: todayIso() });
+  store._recEvents.push(e);
+  if (batchState(q, store._recEvents).sent) tellRsl(q, me, `Names are now allowed in the pack for ${q.name} (${q.id}). Download it again from Record requests.`);
+  save();
+  return e;
+};
+
+// ---------- The RSL side: every batch across every managing agent, one page at a time ----------
+// "*": an admin sees every tenant. An RSL account sees only tenants in properties its organisation runs; none if it has no organisation.
+const rslOrg = (me) => (me.role === "rsl" ? orgOf(store._staff, me.name) || null : "*");
+const rslMay = (org) => (r) => !!r && (org === "*" || r.provider === org);
+// The RSL's rows and the figures strip, worked out once per day and organisation and kept until the next save.
+const rslBatches = (me) => {
+  const org = rslOrg(me), ix = reqIndex(), today = todayIso(), key = `${org}|${today}`;
+  if (ix.rsl.has(key)) return ix.rsl.get(key);
+  const byId = new Map(residents.map((r) => [r.id, r])), may = rslMay(org), agentOf = (r) => propOf(r)?.managingAgent || NO_AGENT, per = new Map(), rows = [];
+  for (const q of org ? store._recReqs ?? [] : []) {
+    const ids = q.residentIds.filter((id) => may(byId.get(id)));
+    if (!ids.length) continue;
+    const f = batchFigures(q, evOf(q), today, ids), agents = new Set();
+    for (const t of f.rows) {
+      const agent = agentOf(byId.get(t.id)), a = per.get(agent) ?? per.set(agent, { agent, open: 0, ready: 0, overdue: 0, days: 0, n: 0 }).get(agent), ready = !!t.submitted || q.wants.every((k) => t.items[k]);
+      agents.add(agent);
+      if (!["council", "withdrawn"].includes(f.status)) { a.open++; if (ready) a.ready++; else if (q.due < today && !f.sent) a.overdue++; }
+      if (t.readyMark) { a.days += Math.max(0, Math.round((Date.parse(t.readyMark.at.slice(0, 10)) - Date.parse(q.requestDate)) / 864e5)); a.n++; }
+    }
+    rows.push({ id: q.id, name: q.name ?? q.id, from: q.from, fromName: q.fromName, ref: q.ref, requestDate: q.requestDate, due: q.due, wants: q.wants, agents: [...agents].sort(),
+      tenants: f.tenants, ready: f.ready, overdue: f.overdue, status: f.status, named: !!f.granted, sentAt: f.sent?.at ?? null, council: f.council ? { sentOn: f.council.sentOn, how: f.council.how } : null, downloads: f.downloads.length });
+  }
+  const strip = [...per.values()].map(({ days, n, ...a }) => ({ ...a, avgDays: n ? Math.round((days / n) * 10) / 10 : null })).sort((a, b) => b.overdue - a.overdue || b.open - a.open || a.agent.localeCompare(b.agent));
+  const sum = (k) => strip.reduce((t, a) => t + a[k], 0), all = [...per.values()].reduce((t, a) => [t[0] + a.days, t[1] + a.n], [0, 0]);
+  const out = { org, rows, strip, totals: { batches: rows.filter((r) => !["council", "withdrawn"].includes(r.status)).length, open: sum("open"), ready: sum("ready"), overdue: sum("overdue"), avgDays: all[1] ? Math.round((all[0] / all[1]) * 10) / 10 : null } };
+  ix.rsl.set(key, out);
+  return out;
+};
+const RSL_STATUS_RANK = { overdue: 0, soon: 1, open: 2, ready: 3, sent: 4, council: 5, withdrawn: 6 };
+// ?agent=&council=&status=&due=overdue|7|30&q=&page=
+routes["GET /api/rsl/batches"] = (_, __, url, me) => {
+  const p = Object.fromEntries(url.searchParams), d = rslBatches(me), today = todayIso(), q = String(p.q ?? "").trim().toLowerCase();
+  const until = /^\d+$/.test(p.due ?? "") ? new Date(Date.parse(`${today}T12:00:00Z`) + Number(p.due) * 864e5).toISOString().slice(0, 10) : null;
+  const list = d.rows.filter((r) => (!p.agent || r.agents.includes(p.agent)) && (!p.council || r.from === p.council) && (!p.status || (p.status === "live" ? !["council", "withdrawn"].includes(r.status) : r.status === p.status))
+    && (!p.due || (p.due === "overdue" ? r.overdue > 0 : r.due >= today && r.due <= until)) && (!q || [r.id, r.name, r.ref, r.from, r.fromName].some((v) => String(v ?? "").toLowerCase().includes(q))))
+    .sort((a, b) => RSL_STATUS_RANK[a.status] - RSL_STATUS_RANK[b.status] || a.due.localeCompare(b.due));
+  const size = 25, pages = Math.max(1, Math.ceil(list.length / size)), page = Math.min(pages, Math.max(1, Number(p.page) || 1));
+  return { org: d.org, today, total: list.length, page, pages, rows: list.slice((page - 1) * size, page * size), strip: d.strip, totals: d.totals, words: BATCH_WORD,
+    agents: d.strip.map((a) => a.agent).sort(), councils: [...new Set(d.rows.map((r) => r.from))].sort() };
+};
+// One batch for the RSL: references, initials and figures; no names (the pack has them only if an admin allowed it).
+routes["GET /api/rsl/batch"] = (_, __, url, me) => {
+  const org = rslOrg(me), q = reqById(url.searchParams.get("id")), may = rslMay(org), byId = new Map(residents.map((r) => [r.id, r]));
+  const ids = q && org ? q.residentIds.filter((id) => may(byId.get(id))) : [];
+  if (!ids.length) throw Object.assign(new Error("That request is not one of yours."), { status: 404 });
+  const evs = evOf(q), f = batchFigures(q, evs, todayIso(), ids), row = rslBatches(me).rows.find((x) => x.id === q.id);
+  return { ...row, note: q.note, raisedBy: q.by, words: BATCH_WORD, wantsWords: q.wants.map((k) => WANTS[k]), today: todayIso(),
+    canDownload: !!f.sent && (me.role === "admin" || !!f.granted), named: !!f.granted, grant: f.granted ? { by: f.granted.by, at: f.granted.at, reason: f.granted.reason } : null,
+    tenantList: f.rows.map((t) => { const r = byId.get(t.id); return { ref: refOf(r.id), initials: initialsOf(r.name), agent: propOf(r)?.managingAgent || NO_AGENT, property: propOf(r)?.name ?? "",
+      status: t.submitted ? "Sent" : q.wants.every((k) => t.items[k]) ? "Ready" : "Not ready", readyOn: t.readyMark?.at.slice(0, 10) ?? null, gaps: t.readyMark?.gaps ?? [] }; }),
+    log: evs.filter((e) => !e.id && e.op !== "remind").map(({ op, by, at, how, sentOn, reason, named, file }) => ({ op, by, at, how, sentOn, reason, named, file: file ? { name: file.name, file: file.file } : null })) };
+};
+routes["POST /api/rsl/council"] = (_, b, __, me) => {
+  const org = rslOrg(me), q = reqById(b.req);
+  if (!q || !org || !q.residentIds.some((id) => rslMay(org)(residents.find((r) => r.id === id)))) throw Object.assign(new Error("That request is not one of yours."), { status: 404 });
+  // shortcut: a batch with tenants of more than one RSL is closed by the first RSL to send it; split by provider if that ever happens.
+  const e = batchEvent({ ...b, op: "council", file: null }, q, (store._recEvents ??= []), { by: me.name, role: me.role, today: todayIso() });
+  if (b.file) e.file = requestFile(q, { id: "council" }, b.file);
+  store._recEvents.push(e);
+  save();
+  return e;
+};
+
+// The records pack: one zip, a folder per tenant with their whole file (PDF, spreadsheet, forms, documents, proofs), and a cover sheet.
+// Streamed tenant by tenant, so memory holds one tenant at a time. The RSL gets names only when an admin allowed them for this batch.
+const safeName = (t) => String(t ?? "").replace(/[\\/:*?"<>|\u0000-\u001f]/g, "-").trim().slice(0, 80) || "file";
+async function sendPack(res, me, id) {
+  const send = (code, text) => { res.writeHead(code, { "content-type": "text/plain; charset=utf-8" }); res.end(text); };
+  const org = rslOrg(me), q = reqById(id), may = rslMay(org), list = q && org ? q.residentIds.map((x) => residents.find((r) => r.id === x)).filter(may) : [];
+  if (!list.length) return send(404, "That request is not one of yours.");
+  const b = batchState(q, evOf(q));
+  if (!b.sent) return send(409, "The managing agent has not sent this batch yet.");
+  if (me.role === "rsl" && !b.granted) return send(403, `This pack has tenants' names and records. ${NAMES_WORD} Ask the managing agent's admin to allow names for ${q.id}.`);
+  store._recEvents.push(batchEvent({ op: "download", tenants: list.length }, q, store._recEvents, { by: me.name, role: me.role, today: todayIso() }));
+  save();
+  const today = todayIso(), when = new Date().toLocaleString("en-GB", { timeZone: "Europe/London" }), base = safeName(`${q.name} ${q.id} records pack ${today}`), evs = evOf(q);
+  res.writeHead(200, { "content-type": "application/zip", "content-disposition": `attachment; filename="${base.replace(/[^\w .()-]/g, "_")}.zip"` });
+  const zip = zipStream(res), cover = [];
+  for (const [i, r] of list.entries()) {
+    const rec = fullOf(r, me), secs = wholeFile(rec, { anon: false, today }), folder = `${String(i + 1).padStart(3, "0")} ${safeName(r.name)} (${refOf(r.id)})`, used = new Set();
+    const uniq = (p) => { let x = p, k = 2; while (used.has(x.toLowerCase())) x = p.replace(/(\.[^.]*)?$/, (m) => ` (${k++})${m}`); used.add(x.toLowerCase()); return x; };
+    await zip.add(uniq(`${folder}/${safeName(r.name)} - Whole file - ${today}.pdf`), makePdf(wholePdfBlocks(secs, { name: r.name, from: r.moveIn, to: coveredTo(rec, today), by: me.name, when }, makePdf), "Prototype: fictional residents only"));
+    await zip.add(uniq(`${folder}/${safeName(r.name)} - Whole file - ${today}.csv`), Buffer.from(wholeCsv(secs), "utf8"));
+    let files = 0;
+    const docs = [...formFiles(r).map((f) => ({ ...f, path: join(DATA, "uploads", r.id, f.file) })), ...allProofs(r).filter((p) => p.file && p.uploadedAt).map((p) => ({ ...p, path: join(PROOF_DIR(r.id), p.file) }))];
+    for (const d of docs) if (existsSync(d.path)) { await zip.add(uniq(`${folder}/${safeName(folderName(d.folder ?? "proof", r.formSet))}/${safeName(d.name ?? d.file)}`), readFileSync(d.path)); files++; }
+    const t = tenantState(q, evs, r.id);
+    cover.push([String(i + 1), r.name, refOf(r.id), propOf(r)?.managingAgent || NO_AGENT, r.room ?? "", t.submitted ? "Sent" : q.wants.every((k) => t.items[k]) ? "Ready" : "Not ready",
+      t.readyMark ? `${t.readyMark.at.slice(0, 10)} by ${t.readyMark.by}` : "", `Whole file PDF and spreadsheet, ${files} document${files === 1 ? "" : "s"} and proof${files === 1 ? "" : "s"}`, (t.readyMark?.gaps ?? []).join(" ") || "Nothing flagged"]);
+    logOpen((store._accessLog ??= []), me, r, `In the records pack for ${q.id}`);
+  }
+  const head = ["No.", "Tenant", "Reference", "Managing agent", "Room", "Status", "Marked ready", "Included", "Missing from the file"];
+  const csvCell = (v) => (/[",\r\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
+  await zip.add("000 Cover sheet.csv", Buffer.from([head, ...cover].map((row) => row.map(csvCell).join(",")).join("\r\n"), "utf8"));
+  await zip.add("000 Cover sheet.pdf", makePdf([{ h1: `${q.name} (${q.id}): records pack` }, { p: `Asked by ${q.fromName ? `${q.from} (${q.fromName})` : q.from} on ${q.requestDate}${q.ref ? `, their reference ${q.ref}` : ""}. Due ${q.due}.` },
+    { p: `What they asked for: ${q.wants.map((k) => WANTS[k]).join(", ")}.` }, { p: `Made by ${me.name} on ${when}. ${list.length} tenant${list.length === 1 ? "" : "s"}, one folder each.` },
+    { table: [["No.", "Tenant", "Reference", "Status", "Missing from the file"], ...cover.map((c) => [c[0], c[1], c[2], c[5], c[8]])], widths: [30, 120, 90, 60, 195] }], "Prototype: fictional residents only"));
+  await zip.end();
+  res.end();
+  save();
+}
 
 createServer(async (req, res) => {
   const url = new URL(req.url, "http://x");
@@ -1458,6 +2001,7 @@ createServer(async (req, res) => {
       opened(r, `Downloaded what was sent for ${q.id}`);
       return send(200, readFileSync(join(REQ_DIR(q.id), e.file.file)), e.file.type);
     }
+    if (url.pathname === "/api/rsl/pack") return await sendPack(res, me, url.searchParams.get("id"));
     if (url.pathname === "/api/chat-file") {
       const chat = chatOf(url.searchParams.get("chat"));
       if (!chat || !isMember(chat, me.name)) return send(403, "You don't have access to this. Only members of the chat can open its files.", "text/plain");
@@ -1487,7 +2031,7 @@ createServer(async (req, res) => {
       let body = {};
       if (req.method === "POST") {
         let raw = "";
-        for await (const chunk of req) { raw += chunk; if (raw.length > (url.pathname === "/api/forms" || url.pathname === "/api/intake/read" ? 42e6 : /photo$/.test(url.pathname) ? 7.2e6 : url.pathname === "/api/proofs" || url.pathname === "/api/requests/update" || url.pathname === "/api/sort" || url.pathname === "/api/chats/send" ? 14e6 : url.pathname === "/api/supportlog" ? 6e6 : 1e6)) return send(413, { error: "Too large" }); }
+        for await (const chunk of req) { raw += chunk; if (raw.length > (url.pathname === "/api/forms" || url.pathname === "/api/intake/read" || url.pathname === "/api/roommatch" ? 42e6 : /photo$/.test(url.pathname) || url.pathname === "/api/import" || url.pathname === "/api/requests/match" ? 7.2e6 : url.pathname === "/api/proofs" || url.pathname === "/api/requests/update" || url.pathname === "/api/rsl/council" || url.pathname === "/api/sort" || url.pathname === "/api/chats/send" ? 14e6 : url.pathname === "/api/supportlog" ? 6e6 : 1e6)) return send(413, { error: "Too large" }); }
         body = raw ? JSON.parse(raw) : {};
         // Names on signatures and audit trails are the signed-in person's, whatever the form said.
         if (me) for (const k of ["by", "signedBy", "author"]) if (k in body) body[k] = me.name;
@@ -1499,7 +2043,7 @@ createServer(async (req, res) => {
       if (pickUp && store[resident.id]?.session && store[resident.id].session.worker !== me.name) return send(409, { error: `${store[resident.id].session.worker} already has a session open with ${resident.name}.` });
       if (resident && !pickUp && !me.see(resident)) return send(403, { error: NOT_YOURS });
       if (resident) opened(resident, `Used ${url.pathname.replace("/api/", "")}`);
-      if (req.method === "POST" && !resident && !["/api/residents", "/api/properties", "/api/intake/read", "/api/sort", "/api/intake/save", "/api/guided/list", "/api/guided/save", "/api/guided/discard", "/api/guided/questions", "/api/guided/draft", "/api/elaborate", "/api/day/run", "/api/worker/signoff", "/api/staff-photo", "/api/staff", "/api/settings", "/api/login", "/api/logout", "/api/password", "/api/account", "/api/rsl/settings", "/api/form-sets", "/api/rsl/request", "/api/rsl/reply", "/api/mytodos", "/api/requests/raise", "/api/requests/withdraw", "/api/views", "/api/bulk", "/api/weekly/summary"].includes(url.pathname) && !NO_RESIDENT.has(url.pathname) && !url.pathname.startsWith("/api/chats/")) return send(404, { error: "Unknown resident" });
+      if (req.method === "POST" && !resident && !["/api/residents", "/api/services", "/api/properties", "/api/import", "/api/roommatch", "/api/folders", "/api/staffplan", "/api/intake/read", "/api/sort", "/api/intake/save", "/api/guided/list", "/api/guided/save", "/api/guided/discard", "/api/guided/questions", "/api/guided/draft", "/api/elaborate", "/api/day/run", "/api/worker/signoff", "/api/staff-photo", "/api/staff", "/api/settings", "/api/login", "/api/logout", "/api/password", "/api/account", "/api/rsl/settings", "/api/form-sets", "/api/rsl/request", "/api/rsl/reply", "/api/mytodos", "/api/requests/raise", "/api/requests/withdraw", "/api/requests/match", "/api/requests/send", "/api/requests/grant", "/api/rsl/council", "/api/views", "/api/bulk", "/api/weekly/summary"].includes(url.pathname) && !NO_RESIDENT.has(url.pathname) && !url.pathname.startsWith("/api/chats/")) return send(404, { error: "Unknown resident" });
       if (req.method === "POST" && resident && isArchived(resident) && !OPEN_WHEN_ARCHIVED.has(url.pathname)) return send(409, { error: `${resident.name} moved out on ${new Date(store[resident.id].archived.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}. Their file is read-only.` });
       return send(200, await handler(resident, body, url, me, res));
     }
@@ -1510,10 +2054,11 @@ createServer(async (req, res) => {
     // The help video: Safari only plays a video when the server answers byte ranges.
     if (range && extname(file) === ".mp4") {
       const start = +range[1] || 0, end = range[2] ? Math.min(+range[2], data.length - 1) : data.length - 1;
-      res.writeHead(206, { "content-type": "video/mp4", "content-range": `bytes ${start}-${end}/${data.length}`, "accept-ranges": "bytes", "content-length": end - start + 1 });
+      res.writeHead(206, { "content-type": "video/mp4", "content-range": `bytes ${start}-${end}/${data.length}`, "accept-ranges": "bytes", "content-length": end - start + 1, "cache-control": "no-cache" });
       return res.end(data.subarray(start, end + 1));
     }
-    send(200, data, TYPES[extname(file)] || "application/octet-stream");
+    // no-cache: the browser checks for a newer copy every time, so an update never leaves people on an old screen
+    res.writeHead(200, { "content-type": TYPES[extname(file)] || "application/octet-stream", "cache-control": "no-cache" }); res.end(data);
   } catch (e) {
     console.error(e);
     send(e.status || 500, { error: e.status ? e.message : "Something went wrong. " + (e.message || ""), ...e.extra });
