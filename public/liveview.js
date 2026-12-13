@@ -10,10 +10,10 @@ import { clockChip } from "/signclock.js";
 import { areaOf, svg as areaIcon } from "/journey.js";
 import { openMaterial } from "/materialview.js";
 import { strengthsQ, FELT, FACE } from "/voice.js";
+import { SR, MIC, micBtn, wireMics as wireMicsIn } from "/mic.js";
+import { tellCard, wireTellKind } from "/tellui.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-const SR = window.SpeechRecognition || window.webkitSpeechRecognition; // the same browser speech recognition as the assistant and the ✨ AI box
-const MIC = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>`;
 const hm = (iso) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 const tel = (p) => `tel:${String(p).replace(/[^\d+]/g, "")}`;
 const CAP = { quote: "“”", photo: "Proof", note: "Note", worry: "Worried" };
@@ -94,7 +94,6 @@ export function livePage(app, ctx) {
   const small = (k, n = 18) => OUT_ICON[k].replace(/width="22" height="22"/, `width="${n}" height="${n}"`);
   const resPill = (t, o) => (o ? `<div class="lv-res ${o.s}">${small(o.s)} ${o.answered ? "Answered" : o.worry ? "Concern raised" : label(t, o.s)}${o.at ? ` at ${hm(o.at)}` : ""}${o.why ? `: ${esc(o.why)}` : ""}</div>` : "");
   const head = (t, ico, h) => `<div class="lv-head"><span class="lv-ico">${ico}</span><div class="grow"><div class="lv-n" aria-live="polite">Task ${tasks.indexOf(t) + 1} of ${tasks.length}${t.focus ? " · Today's focus" : t.kind === "ask" ? " · Question" : ""}</div><h1 id="lv-h" tabindex="-1">${h}</h1></div></div>`;
-  const micBtn = (id, what) => (SR ? `<button type="button" class="icon-btn lv-mic" data-mic="${id}" aria-pressed="false" aria-label="${what}">${MIC}</button>` : "");
   const cardHtml = (t) => {
     const o = out(t);
     if (t.kind === "ask") {
@@ -263,19 +262,7 @@ export function livePage(app, ctx) {
     sx = null;
   }, { passive: true });
 
-  // Speak instead of typing: the browser's own speech recognition into the box (Chrome, Edge, Safari). Typing always works.
-  function wireMics(el) {
-    el.querySelectorAll("[data-mic]").forEach((m) => (m.onclick = () => {
-      const box = el.querySelector(`#${m.dataset.mic}`);
-      if (m.rec) return m.rec.stop();
-      const rec = (m.rec = Object.assign(new SR(), { lang: "en-GB", interimResults: true, maxAlternatives: 1 })), was = box.value.trim();
-      rec.onresult = (e) => { box.value = `${was}${was ? " " : ""}${[...e.results].map((x) => x[0].transcript).join("")}`; box.mic = true; box.dispatchEvent(new Event("input", { bubbles: true })); box.mic = false; }; // saved like typing, and counted as their words
-      rec.onerror = (e) => toast(e.error === "not-allowed" ? "The microphone is blocked here. Type instead, or tap the microphone on your keyboard." : "Didn't catch that. Try again or type.");
-      rec.onend = () => { m.rec = null; m.setAttribute("aria-pressed", "false"); m.classList.remove("listening"); box.focus(); };
-      m.setAttribute("aria-pressed", "true"); m.classList.add("listening");
-      rec.start();
-    }));
-  }
+  const wireMics = (el) => wireMicsIn(el, toast);
 
   // ---------- Quick captures ----------
   const capture = (k, text, extra = {}) => { L.caps.push({ k, text, at: now(), step: L.at, ...extra }); store(); drawTl(); };
@@ -358,6 +345,7 @@ export function livePage(app, ctx) {
         <label class="label" for="lv-feltw">In ${esc(first)}'s own words <span class="muted">(optional)</span></label>
         <div class="lv-in"><textarea id="lv-feltw" rows="2" placeholder="Exactly as they say it">${esc(L.felt?.words ?? "")}</textarea>${micBtn("lv-feltw", "Say what they said")}</div>
         <div class="muted">Their view goes in the note beside How ${esc(first)} seemed (yours).</div></div>
+      ${tellCard({ first, live: true })}
       <div class="lv-counts"><span class="pill GREEN">${n("done")} done</span><span class="pill AMBER">${n("not")} not today</span><span class="pill RED">${n("no")} said no</span></div>
       ${taskRows(tasks, false)}
       ${caps("quote").length ? `<div class="card"><div class="label">Their words</div>${caps("quote").map((c) => `<blockquote>“${esc(c.text)}”</blockquote>`).join("")}</div>` : ""}
@@ -371,6 +359,10 @@ export function livePage(app, ctx) {
     drawTl();
     $("#lv-h").focus({ preventScroll: true }); root.scrollTop = 0;
     wireMics(body);
+    // Tell me about the visit: kept with the session draft (works offline); the write-up fills its boxes from it.
+    $("#tell").value = L.tell ?? "";
+    $("#tell").addEventListener("input", () => { L.tell = $("#tell").value; store(); });
+    wireTellKind(body, r.id);
     body.querySelectorAll("[data-felt]").forEach((b) => (b.onclick = () => { const k = b.dataset.felt; L.felt ??= {}; L.felt.pick = L.felt.pick === k ? "" : k; store();
       body.querySelectorAll("[data-felt]").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.felt === L.felt.pick))); }));
     $("#lv-resume").onclick = () => { delete L.end; delete L.endOnPhone; store(); drawTask(); };

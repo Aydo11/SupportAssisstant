@@ -24,7 +24,10 @@ import { supportLog } from "/logview.js";
 import { dayAuditPage, daySummary, todayCard } from "/dayview.js";
 import { workersPage, workerPage } from "/workerview.js";
 import { myPlanPage, planTodayCard, staffAuditPage } from "/staffplanview.js";
-import { liveWording, noteFlags, visitFlags, flagRollup, diff } from "/flags.js";
+import { liveWording, writeUpWarnings, noteFlags, visitFlags, flagRollup, diff } from "/flags.js";
+import { tellCard, wireTellKind, fillFromTell, unchecked, takeCarry } from "/tellui.js";
+import { KIND } from "/tell.js";
+import { wireMics } from "/mic.js";
 import { fixList } from "/fixlist.js";
 import { post, quickAsks, wireAsks } from "/aiui.js";
 import { oversight, wireOversight, itemsFor, itemRow, itemList, sgStrip, byUrgency, planItems, isSafeguarding, urgency, NEEDS_NOW, needsNow } from "/oversight.js";
@@ -398,6 +401,8 @@ function sessionsWire(r) {
   wireExports(app.querySelector("#tab-body"), r, () => ({ ...sessFilter }));
   if ($("#miss-open")) $("#miss-open").onclick = () => { $("#miss").hidden = !$("#miss").hidden; $("#m-why").focus(); };
   if (location.hash.endsWith("?miss")) $("#miss-open")?.click(); // from the quick tools
+  const carry = takeCarry(r.id); // from "Tell me about the visit": the worker chose the short form
+  if (carry && $("#miss")) { $("#miss").hidden = false; $("#m-why").value = carry.text.slice(0, 300); app.querySelector(`[name=m-mode][value="${carry.kind === "missed" ? "Absent" : "No Access"}"]`).checked = true; }
   $("#miss").onsubmit = async (e) => {
     e.preventDefault();
     try { await api("/api/missed", { id: r.id, date: $("#m-date").value, worker: $("#m-who").value, reason: $("#m-why").value, mode: app.querySelector("[name=m-mode]:checked")?.value }); toast("Saved"); person(r.id, "sessions"); } catch (err) { fail(err); }
@@ -1295,7 +1300,7 @@ function keep(id, sessionStart) {
   };
   app.oninput = app.onchange = (e) => {
     const el = e.target, key = el.name || el.id;
-    if (!key || el.type === "file" || key === "ok" || el.closest("[data-nokeep]")) return;
+    if (!key || el.type === "file" || key === "ok" || el.closest("[data-nokeep]") || el.dataset.tell) return; // data-tell: a "Tell me" suggestion not checked yet
     saved[key] = el.type === "checkbox" ? [...app.querySelectorAll(`[name="${key}"]:checked`)].map((x) => x.value) : el.value;
     saved.store();
   };
@@ -1425,6 +1430,7 @@ async function session(id, step = "") {
     <div class="stack wu-body"><div class="wu-q">${q}</div>${INFO[k] ? `<details class="scr-info"><summary>Why and what to do</summary><div><b>Why:</b> ${INFO[k][0]}</div><div><b>What to do:</b> ${INFO[k][1]}</div></details>` : ""}<div class="coach" role="note" hidden></div>${body}</div></details>`;
   app.innerHTML = `${flowBar(3, lv.live ? `#/live/${id}` : `#/prep/${id}`, id)}
   <h1 tabindex="-1">Write up and sign</h1><div id="wu-clock"></div><div class="muted">Filled in from the session. Check each part and add what's still needed. Then write the full note, check it and sign, all on this page.</div>
+  ${tellCard({ first })}
   <div class="card left-card" id="left" aria-live="polite" data-nokeep></div>
   <div id="wu-form" class="stack">
   ${sess.worker && sess.worker !== user().name ? `<div class="card warn"><div class="label">Picking up</div><div>${esc(sess.worker)} started this session ${esc(at(sess.startedAt))}. Anything they typed was saved as a draft and is filled in below: check it with them if you can, and write only what you know. The note goes under the name you give at the end.</div></div>` : ""}
@@ -1543,6 +1549,24 @@ async function session(id, step = "") {
   drawWhen();
   app.addEventListener("input", (e) => { if (/^q\d/.test(e.target.id)) drawQuotes(); if (e.target.id === "sum") drawCount(); });
   wireElaborate(app, id, saved);
+  // Tell me about the visit: a told account (typed here or on the session screen's Finish) fills the boxes as suggestions to check.
+  if (!v("#tell") && lv.live?.tell) $("#tell").value = lv.live.tell;
+  const kindDraw = wireTellKind(app, id);
+  wireMics(app.querySelector("#tell-card"), toast);
+  $("#tell-go").onclick = async () => {
+    if (!v("#tell")) return toast("Say or type what happened first.");
+    const out = $("#tell-out");
+    aiWorking(out, ["Reading what you said…", "Finding where, when and how long…", "Keeping their words exactly as said…", "Filling the boxes for you to check…"]);
+    try {
+      const x = await api("/api/tell", { id, text: v("#tell") });
+      const n = fillFromTell(app, x, { onDone: drawLeft });
+      out.innerHTML = `<div class="${n.length ? "good" : "muted"}">${n.length ? `✓ ${n.length} part${n.length > 1 ? "s" : ""} filled in. Each is marked <b>From what you said, check it</b>: tap Looks right or change it.` : "Nothing new to fill in: the boxes already have it, or it was not said."} Anything not said stays in What's still needed.</div>`;
+      if (KIND[x.contactKind]) kindDraw(x.contactKind);
+      app.querySelectorAll("[data-scr]").forEach((d) => { if (d.querySelector(".tell-mark")) d.open = true; });
+      drawLeft();
+    } catch (e) { out.innerHTML = `<div class="alert">${esc(e.message || "Could not read it. Try again, or fill in the boxes below.")}</div>`; }
+  };
+  writeUpWarnings(app, r, residents, () => ({ outcome: v("#outcome"), steps: gather().nextSteps }));
   function gather() {
     const len = +v("#len") || 0;
     const followUps = carried.map((x, i) => ({ text: x.text, from: x.from, status: saved[`fu-s${i}`] || "open", cameOf: saved[`fu-c${i}`] || "", reason: saved[`fu-s${i}`] === "dropped" ? saved[`fu-r${i}`] || "" : "" }));
@@ -1709,6 +1733,8 @@ async function session(id, step = "") {
   drawSg();
   $("#no-proof").onclick = () => { saved.noProof = true; saved.store(); drawProof(); drawLeft(); go("next"); };
   $("#go").onclick = async () => {
+    const tm = unchecked(app);
+    if (tm) { tm.closest("[data-scr]") && (tm.closest("[data-scr]").open = true); tm.scrollIntoView({ block: "center" }); return toast("Check the parts marked From what you said first: tap Looks right, change it, or Clear."); }
     const body = gather(), left = drawLeft();
     if (left.length) { // open the part, and say there what is missing
       dispatchEvent(new CustomEvent("refused", { detail: "go" })); // twice: the "Need a hand?" bubble (walk.js)
@@ -2177,6 +2203,8 @@ async function logEntry(id, typeName = "") {
     <div class="cta"><button class="btn">Save ${esc(t.name.toLowerCase())}</button></div></form>`;
   wirePickers(app);
   const $ = (q) => app.querySelector(q), v = (q) => $(q)?.value.trim() ?? "";
+  const carry = takeCarry(id); // from "Tell me about the visit"
+  if (carry) { if ($("#le-text")) $("#le-text").value = carry.text; if (carry.kind === "phone") app.querySelector('[name=le-mode][value="By Phone"]')?.click(); }
   app.querySelectorAll("[data-chip]").forEach((b) => (b.onclick = () => { const el = $(`#${b.dataset.for}`); el.value = el.value.trim() ? `${el.value.trim()}; ${b.dataset.chip}` : b.dataset.chip; el.focus(); }));
   $("#le").onsubmit = async (e) => {
     e.preventDefault();
@@ -2216,6 +2244,9 @@ async function welfare(id) {
     <div class="cta"><button class="btn">Write it up</button></div></form><div id="wf-out"></div>`;
   const $ = (q) => app.querySelector(q), val = (n) => app.querySelector(`[name=${n}]:checked`)?.value, all = (n) => [...app.querySelectorAll(`[name=${n}]:checked`)].map((x) => x.value);
   wirePickers(app);
+  const carry = takeCarry(id); // from "Tell me about the visit": what's new, and their words if quoted
+  if (carry) { app.querySelector("[name=news][value=yes]").checked = true; app.querySelector("#wf-line").hidden = false; app.querySelector("#w-line").value = carry.text.slice(0, 200);
+    const q = carry.text.match(/"([^"]+)"|“([^”]+)”/); if (q && app.querySelector("#w-words")) app.querySelector("#w-words").value = q[1] ?? q[2]; }
   // Optional single taps can be cleared by tapping the chosen one again.
   app.querySelectorAll(".wf-taps input[type=radio]").forEach((x) => { x.onpointerdown = () => (x.dataset.was = x.checked); x.onclick = () => { if (x.dataset.was === "true") x.checked = false; x.dataset.was = ""; }; });
   const ans = () => ({ id, how: val("how"), news: val("news"), newsLine: $("#w-line").value, next: $("#w-next").value, mode: val("mode"), mins: $("#w-len").value, safeguarding: val("sg"), safeguardingNote: $("#w-sg").value,

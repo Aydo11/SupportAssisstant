@@ -20,6 +20,7 @@ import { swapWeeks, swapProblems, needsReview, MAX_CHECK_INS } from "./public/sw
 import { stopsFor } from "./public/journey.js";
 import { forcedCheckIns, otherFocus, chosenLine, planAfterSession, thisWeekOf } from "./public/focus.js";
 import { wellLine, feltLine, ideaOf, readBackLine, readBackProblem } from "./public/voice.js";
+import { checkTell } from "./public/tell.js";
 import { FOLDERS, withEvents, folderName } from "./public/filemeta.js";
 import { createChat, changeMembers, leaveChat, postMessage, editMessage, deleteMessage, shareFor, cannotSee, shapeMessage, summaryFor, memberOnly, pickable, isMember, planTasks, topFindings, LEADS, NO_ACCESS } from "./chat.js";
 import { auditReason } from "./public/auditview.js";
@@ -1193,6 +1194,15 @@ BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[
     return s.draft;
   },
   // Elaborate one part of the session: short notes into full sentences. Checked in code; nothing replaces the worker's text until they accept.
+  // "Tell me about the visit": the worker's account read into the write-up boxes. Suggestions only: nothing is saved here,
+  // and code drops any quote not word for word in what they said and any number or name they did not say.
+  "POST /api/tell": async (r, b, _, me) => {
+    const text = String(b.text ?? "").trim().slice(0, 6000);
+    if (!text) bad("Say or type what happened first.");
+    const today = todayIso();
+    const ai = await ask("TELL", `RESIDENT: ${r.name}\nWORKER: ${me?.name || r.worker}\nTODAY: ${today}\nWHAT THE WORKER SAID:\n${text}`);
+    return checkTell(text, ai, { today });
+  },
   "POST /api/elaborate": async (r, b) => {
     const text = String(b.text ?? "").trim().slice(0, 3000), kind = ["answer", "did", "outcome", "resident", "seemed", "home", "safeguarding", "barriers", "followup", "risk"].includes(b.kind) ? b.kind : "answer";
     if (!text) bad("Type a few words first.");

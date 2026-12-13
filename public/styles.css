@@ -1911,3 +1911,14 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
 .rb-lines li{font-size:20px;line-height:1.45}.rb-lines b{display:block;font-size:14px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
 .rb-other li{font-size:18px}
 .ns-idea-pick{margin-top:6px}
+
+/* Tell me about the visit: suggestions stay marked until the worker checks them */
+.tell .lv-in { position: relative; }
+.tell textarea { min-height: 8rem; font-size: 1.05rem; }
+.from-tell { outline: 2px dashed var(--brand); outline-offset: 2px; background: var(--brand-soft); }
+.tell-mark { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .35rem 0 .6rem; padding: .4rem .6rem; border-radius: 10px; background: var(--brand-soft); color: var(--ink); font-size: .95rem; }
+.tell-mark span { font-weight: 600; flex: 1 1 12rem; }
+.tell-mark .btn { min-height: 44px; }
+.tell-kind { margin-top: .5rem; }
+.tell-kind .row { gap: .5rem; margin-top: .4rem; flex-wrap: wrap; }
+.wu-warn:empty { display: none; }
