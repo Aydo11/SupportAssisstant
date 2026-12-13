@@ -322,9 +322,10 @@ const SPK = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke=
 // the overview one. Same saved chats as the Assistant tab and the dashboard.
 const BOX_LABEL = (x) => (x.id && document.querySelector(`label[for="${CSS.escape(x.id)}"]`)?.textContent.trim()) || x.getAttribute("aria-label") || x.placeholder || "this box";
 // Questions to tap, for the page and step on screen. The RSL and the agent get page help only.
-function promptsFor(page, r, pageOnly, step) {
+function promptsFor(page, r, pageOnly, step, language = "") {
   const here = "What do I do here?";
   if (pageOnly) return [here, "How do I see the flags?"];
+  if (page === "live") return ["What do I say next?", "They're upset, what do I do?", "Explain this to them simply", "What if they say no?", `Translate this step into ${language || "their language"}`];
   if (page === "check") return ["Why can't I sign?", "Why is this RED?", "Fix the note"];
   if (page === "session") return [here, step === "proof" ? "What counts as proof?" : step === "check" ? "Why can't I sign?" : "I'm stuck", "Tidy this box"];
   if (page === "visit") return ["What's a late entry?", "How do I write a late entry?", "How did the last session go?"];
@@ -351,7 +352,7 @@ export function floatingAssistant({ canUse, findResident, pageOnly = () => false
   const B = document.body.classList;
   const layout = () => {
     const want = +localStorage.getItem("asstWidth") || ASST_W, hasSide = !B.contains("no-side");
-    dock = panel.hidden ? null : asstDock({ vw: document.documentElement.clientWidth, want, side: hasSide });
+    dock = panel.hidden || where().page === "live" ? null : asstDock({ vw: document.documentElement.clientWidth, want, side: hasSide }); // In the session: a sheet over the screen, never beside it
     const w = dock ? dock.width : Math.min(Math.max(want, ASST_MIN), innerWidth - 80);
     panel.style.width = `${w}px`;
     document.body.style.setProperty("--asst-w", `${w}px`);
@@ -386,7 +387,7 @@ export function floatingAssistant({ canUse, findResident, pageOnly = () => false
   bar.setAttribute("role", "region"); bar.setAttribute("aria-label", "Pick the boxes the AI writes in");
   bar.innerHTML = `<div><b>Tap the box you want me to write in.</b> <span class="asst-pickn"></span></div><div class="row"><button type="button" class="btn sm" data-done>Done</button><button type="button" class="btn ghost sm" data-cancel>Cancel</button></div>`;
   document.body.append(live, tip, bar);
-  const prompts = () => targets.length ? [targets.length > 1 ? "Tidy these boxes" : "Tidy this box", "Elaborate", "Make it outcome-based"] : promptsFor(where().page, where().r, pageOnly(), pageState()?.step);
+  const prompts = () => targets.length ? [targets.length > 1 ? "Tidy these boxes" : "Tidy this box", "Elaborate", "Make it outcome-based"] : promptsFor(where().page, where().r, pageOnly(), pageState()?.step, pageState()?.language);
   const changed = (note = "") => {
     targets = targets.filter((x) => x.isConnected || (x.classList.remove("asst-target"), false)); // gone with the page
     chat?.drawTargets(note);

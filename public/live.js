@@ -1,17 +1,33 @@
 // In the session: the rules for the screen used WITH the resident (liveview.js), shared by the page and the tests. Pure.
 // Everything here is built only from what the worker tapped or typed during the session: nothing is made up.
-import { starterText } from "./guide.js";
+import { starterText, TOPICS, topicOf } from "./guide.js";
 import { canWriteNote, roundTo5 } from "./timeline.js";
 
 // The steps to follow: the Session guide's, or (no guide yet) from Get ready's focus, so the screen still works.
+// The same sections as the guide's (together, expect, ifNo, tips, show), from Get ready and the topic's own text in guide.js.
 export function liveSteps(prep = {}) {
   if (prep.guide?.steps?.length) return prep.guide.steps;
-  const focus = prep.mainFocus || "today's focus";
+  const focus = prep.mainFocus || "today's focus", t = TOPICS.find((x) => x.id === topicOf(focus));
+  const act = t ? `${t.act[0].toUpperCase()}${t.act.slice(1)}.` : "Do one small step on it together.";
   return [
-    { title: "Check in", say: `Ask: "How have things been since last time?"${prep.checkIns?.length ? ` Check in on: ${prep.checkIns.join(", ")}.` : ""}`, why: "Start with how they are before the main work." },
-    { title: focus, say: prep.plannedOutcome ? `Aim for today: ${prep.plannedOutcome}` : "", do: prep.whereNow ? `Where things are now: ${prep.whereNow}` : "", why: prep.whyThisFocus || "Today's focus from Get ready." },
-    { title: "Agree the next step", say: 'Ask: "What will you do next, and by when?"', do: "Agree what, who and by when.", why: "A next step with a date makes the support count." },
+    { title: "Check in", say: `Ask: "How have things been since last time?"${prep.checkIns?.length ? ` Check in on: ${prep.checkIns.join(", ")}.` : ""}`, why: "Start with how they are before the main work.",
+      together: ["Ask how things have been.", "Listen, and let them lead.", ...(prep.checkIns ?? []).slice(0, 2).map((c) => `Check in on ${c}.`)], expect: "About 5 minutes.",
+      ifNo: "That's OK. Ask what would make today useful for them.", tips: ["Use Their words at the top to save what they say exactly."], show: "How have things been since last time?" },
+    { title: focus, say: prep.plannedOutcome ? `Aim for today: ${prep.plannedOutcome}` : "", do: prep.whereNow ? `Where things are now: ${prep.whereNow}` : "", why: prep.whyThisFocus || "Today's focus from Get ready.",
+      together: [act, "Let them do as much as they can.", "Write down any reference number."], expect: t?.expect[0] ?? "Things can take time. Small steps count.",
+      ifNo: "That's OK. Agree when to try again, and write it as a next step.", tips: [t?.bring[0] && `Have ready: ${t.bring[0]}.`, t?.problems[0]].filter(Boolean),
+      show: prep.plannedOutcome ? `Today we want to: ${prep.plannedOutcome}` : `Let's work on ${focus} together.` },
+    { title: "Agree the next step", say: 'Ask: "What will you do next, and by when?"', do: "Agree what, who and by when.", why: "A next step with a date makes the support count.",
+      together: ["Agree what will happen.", "Agree who does it.", "Agree by when."], expect: "About 5 minutes.", ifNo: "Agree to talk about it again next session.",
+      tips: ["Write it so anyone could check it happened.", "Take a photo of any proof before you go."], show: "What will you do next, and by when?" },
   ];
+}
+
+// Their words stay exactly as typed or said. said: the box as the worker last typed or spoke it, before any AI change.
+// now: the box when saved. If the AI changed it (tidied or translated), the original is the quote and the AI's version a note.
+export function splitQuote(said = "", now = "") {
+  const q = String(said).trim(), n = String(now).trim();
+  return { quote: q, note: n && n !== q ? n : "" };
 }
 
 // Which step each "Ask [name]" question shows on: the step sharing the most words with it. No match: the second step

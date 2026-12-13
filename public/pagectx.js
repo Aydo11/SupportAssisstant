@@ -30,6 +30,7 @@ export const PAGES = {
   record: ["Record contact", "Log a contact, a missed visit or a concern."],
   roadmap: ["Build plan", "The support plan and roadmap for this resident."],
   guided: ["Risk assessment", "The guided risk assessment, one question at a time."],
+  live: ["In the session", "The full-screen screen used with the resident during the session: one step of the Session guide at a time."],
   help: ["Help", "Short guides for each task, and walkthroughs you can watch."],
   settings: ["Settings", "Your own settings: look, help tips and password."],
   weekly: ["Weekly report", "Last week's figures and what needs doing this week."],
@@ -174,7 +175,7 @@ export function asstDock({ vw, want = ASST_W, side = true }) {
 
 // ---------- The AI button on a box (public/boxai.js) ----------
 // Which boxes get it: a box the assistant may write in (canTarget), on a session page. Never on a signed or read-only note.
-export const aiButtonFor = ({ page, box }) => SESSION_PAGES.includes(page) && canTarget(box);
+export const aiButtonFor = ({ page, box }) => [...SESSION_PAGES, "live"].includes(page) && canTarget(box);
 // The facts in a prompt, without the instruction words: "say we rang the GP" → "we rang the GP".
 // "" when it is only an instruction ("make it shorter"): then the box's own text is all there is to work with.
 export const promptFacts = (p) => {

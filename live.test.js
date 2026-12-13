@@ -6,7 +6,7 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { liveSteps, askOn, liveStarter, liveSuggest, quotesText, writeUpFill, minutes, canGoLive } from "./public/live.js";
+import { liveSteps, askOn, liveStarter, liveSuggest, quotesText, writeUpFill, minutes, canGoLive, splitQuote } from "./public/live.js";
 import { fallbackGuide } from "./public/guide.js";
 
 const guide = fallbackGuide({ topic: "money", focus: "Money and debt" });
@@ -109,4 +109,20 @@ test("server: start and end times are stamped by the server; a reload gets every
   const r = (await call("jo.bloggs", "/api/residents")).json.find((x) => x.id === "alex");
   assert.equal(r.typingSaved.where, "#/live/alex"); // Continue on Today goes back to this screen
   assert.equal(r.session.endedAt, end.endedAt);
+});
+
+test("their words stay exact: an AI change is kept apart as a note, never as the quote", () => {
+  assert.deepEqual(splitQuote("i aint got no money for the gas", "i aint got no money for the gas"), { quote: "i aint got no money for the gas", note: "" });
+  assert.deepEqual(splitQuote("nie mam pieniędzy", "I have no money"), { quote: "nie mam pieniędzy", note: "I have no money" }); // translated
+  assert.deepEqual(splitQuote("", "AI wrote all of this"), { quote: "", note: "AI wrote all of this" }); // nobody typed or said it
+  assert.deepEqual(splitQuote(" ok ", "ok"), { quote: "ok", note: "" });
+});
+
+test("with no guide, every step still has the sections, from Get ready and the topic's own text", () => {
+  const s = liveSteps({ mainFocus: "Money and debt", plannedOutcome: "Ring the debt advice line", checkIns: ["sleep"] });
+  for (const x of s) assert.ok(x.together.length && x.expect && x.ifNo && x.tips.length && x.show, x.title);
+  assert.match(s[0].together.join(" "), /sleep/);
+  assert.match(s[1].together[0], /debt advice/); // the money topic's "do together"
+  assert.equal(s[1].show, "Today we want to: Ring the debt advice line");
+  assert.doesNotMatch(JSON.stringify(s), /\b0\d{3,}/); // no phone numbers made up
 });
