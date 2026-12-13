@@ -1,5 +1,6 @@
 // Import from a spreadsheet (#/import/<properties|residents|staff>): pick a file, match its columns, check every row, then import.
 // The server reads and checks everything again on each step (sheetimport.js, server.js); this only shapes the screens.
+import { roommatchPage } from "/roommatchview.js";
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const plural = (n, w) => `${n.toLocaleString("en-GB")} ${w}${n === 1 ? "" : "s"}`;
 const KINDS = {
@@ -16,12 +17,14 @@ export const excelDay = (n, date1904) => new Date(Date.UTC(date1904 ? 1904 : 189
 export const csvCell = (v) => `"${String(v ?? "").replace(/^([=+\-@\t\r])/, "'$1").replace(/"/g, '""')}"`;
 
 export async function importPage({ app, api, icon, user }, kind) {
+  if (kind === "roommatch") return roommatchPage({ app, api, icon, user });
   const k = KINDS[kind];
   if (!k) return (location.hash = "#/residents");
   const head = `<a class="back" href="${k.back[0]}">${icon("back", 20)} ${k.back[1]}</a><h1>Import ${k.what} from a spreadsheet</h1>`;
   if (!canImport(user().role, kind)) return (app.innerHTML = `${head}<div class="card empty"><div class="muted">Only an admin can import ${k.what}.</div></div>`);
   app.innerHTML = `${head}
     ${kind === "residents" ? `<div class="alert">Fictional residents only. Do not import real tenant details until the DPIA is signed off.</div>` : ""}
+    ${kind === "residents" ? `<div class="card"><b>Moving from RoomMatch?</b> <a href="#/import/roommatch">Import from RoomMatch</a> brings in residents, their past support notes and their documents together.</div>` : ""}
     <div class="card"><h2>1. Pick the file</h2>
       <p class="muted">An Excel workbook (.xlsx) or a .csv file, up to 5 MB and 2,000 rows, with headings in the first row. Pathway looks for: ${k.cols}.
       It never runs formulas or macros${kind === "staff" ? ", and never imports passwords: each new person with a username gets a one-time password and chooses their own when they first sign in" : ""}. Nothing is saved until you press Import.</p>

@@ -15,6 +15,7 @@ import { proofLine, proofForm, proofWire, readFile, fileBrowser } from "/files.j
 import { sortDrop } from "/sortdrop.js";
 import { staffPage } from "/staffview.js";
 import { importPage } from "/importview.js";
+import { roommatchSettings, canRoomMatch } from "/roommatchview.js";
 import { workerLabel } from "/staff.js";
 import { headHtml, wireHead, mapHtml, wireMap, planLine, sessionList, todoView, todoCount, exportMenuHtml, wireExports, exportCard, exportOne, printDoc, exportRisks, wholeFileDialog } from "/actions.js";
 import { audit as auditPage, auditReason } from "/auditview.js";
@@ -222,7 +223,7 @@ const archRow = (r) => `<a class="res res-arch" href="#/residents/${r.id}"><span
 
 async function residentsPage(legacyProp, query = "") {
   if (legacyProp) return location.replace(`#/residents?prop=${legacyProp}`); // old #/residents/property/<name> style links
-  await residentsList({ app, api, user, toast, fail, icon, actionsHtml: canAdd() ? `<div class="actions">${canEditProps() ? btn("#/import/residents", "Import from a spreadsheet", true) + btn("#/property/new", "Add property", true) : ""}${addBtn()}</div>` : "" });
+  await residentsList({ app, api, user, toast, fail, icon, actionsHtml: canAdd() ? `<div class="actions">${canEditProps() ? btn("#/import/residents", "Import from a spreadsheet", true) + (canRoomMatch(user().role) ? btn("#/import/roommatch", "Import from RoomMatch", true) : "") + btn("#/property/new", "Add property", true) : ""}${addBtn()}</div>` : "" });
 }
 
 // ---------- Property: rooms, who is in them, archived tenants; add and edit ----------
@@ -435,7 +436,7 @@ function analysisCard(a) {
 // ---------- One note in full ----------
 // A summary header, a sticky bar of actions, then every part of the record in labelled sections (notepage.js finds the facts).
 // Empty sections are left out, except Proof and Next steps, which say what is missing. AI advice is folded away after the record.
-const SEC_ICON = { about: "today", did: "todo", self: "person", how: "check", said: "note", seemed: "heart", safe: "shield", worked: "scales", time: "grid", proof: "clip", next: "chevron", plan: "map", last: "open", acts: "todo", linked: "link", note: "note", rms: "form", audit: "audits" };
+const SEC_ICON = { about: "today", did: "todo", self: "person", how: "check", said: "note", seemed: "heart", safe: "shield", worked: "scales", time: "grid", proof: "clip", next: "chevron", plan: "map", last: "open", acts: "todo", linked: "link", note: "note", rms: "form", audit: "audits", imported: "upload" };
 async function visit(id, noteId) {
   await load();
   const r = find(id), list = r ? sessions(r) : [], s = list.find((x) => x.id === noteId);
@@ -450,6 +451,9 @@ async function visit(id, noteId) {
   const dl = (rows) => { const x = rows.filter(([, v]) => v); return x.length ? `<dl class="dl">${x.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>` : ""; };
   const para = (t) => (t ? `<p>${esc(t)}</p>` : "");
   const time = s.start ? `${esc(s.start)}${s.end ? `–${esc(s.end)}` : ""}` : s.createdAt && ["welfare", "missed", "entry"].includes(kind) ? `Logged at ${esc(new Date(s.createdAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }))}` : "";
+  // Imported from RoomMatch: the original row word for word. Read-only and never signed in Pathway.
+  if (s.source) sec("imported", "Imported from RoomMatch", `<p>This note was written in RoomMatch and imported on ${esc(at(s.imported?.at))} by ${esc(s.imported?.by)}. It is read-only and kept exactly as it was: Pathway has not signed it again and no AI wrote any of it. Corrections are added as a late entry.</p>
+    ${dl([["Support Date", esc(s.rms?.supportDate)], ["Support Type", esc(s.rms?.supportType)], ["Mode", esc(s.rms?.mode)], ["Duration", esc(s.rms?.duration)], ["Follow-Up Date", esc(s.rms?.followUp)], ["Attachments", esc(s.rms?.attachments)], ["Created By", esc(s.rms?.createdBy)], ["Created On", esc(s.rms?.createdOn)], ["From the file", esc(`${s.imported?.file ?? ""}, row ${s.imported?.row ?? ""}`)]])}`);
   // About the visit
   sec("about", "About the visit", dl([["Date", esc(nice(s.date))], ["Time", time], ["Length", esc(f.duration)], ["How", esc(s.mode)], ["Where", esc(f.where)], ["Who was there", esc(f.who)], ["Interpreter", esc(s.interpreter)], ["Support type", `${esc(s.supportType)}${kind === "support" ? "" : ` <span class="pill ${s.kind === "housing" ? "AMBER" : "soft"}">${esc(KINDS[s.kind])}</span>`}`], ["Worker", esc(s.worker)]]));
   // What happened: the note's own words. Sessions are split into their headings; other entries are short and shown whole.
@@ -496,7 +500,7 @@ async function visit(id, noteId) {
   // The signed note word for word (sessions only: other entries are shown whole above). Opens when it has an open flag.
   const openFlag = (r.flags ?? []).some((x) => x.noteId === s.id && x.status === "open");
   if (parsed) secs.push({ k: "note", title: "Signed note, word for word", html: `<details class="card note-sec fold-sec" id="sec-note"${openFlag ? " open" : ""}><summary><h2>${icon("note", 20)} Signed note, word for word</h2></summary><div class="note-text">${esc(s.text)}</div>${s.aiAssisted ? `<div class="muted">AI-assisted, signed by ${esc(s.worker)}.</div>` : ""}</details>` });
-  if (s.rms) secs.push({ k: "rms", title: "Full RMS text", html: `<details class="card note-sec fold-sec" id="sec-rms"><summary><h2>${icon("form", 20)} Full RMS text</h2><span class="muted">Copy for RMS</span></summary>${rmsCard(s.rms)}</details>` });
+  if (s.rms && !s.source) secs.push({ k: "rms", title: "Full RMS text", html: `<details class="card note-sec fold-sec" id="sec-rms"><summary><h2>${icon("form", 20)} Full RMS text</h2><span class="muted">Copy for RMS</span></summary>${rmsCard(s.rms)}</details>` });
   // Audit result and the history of late entries
   const audit = [
     s.rag ? `<div class="row">${rag(s.rag, s.score != null ? ` ${s.score}/20` : "")}<span class="muted">Checked before signing.</span></div>` : kind === "support" ? "" : `<div class="muted">${kind === "welfare" ? "Welfare checks are logged, not support, so they are not scored." : "Not scored: only support sessions are."}</div>`,
@@ -508,7 +512,7 @@ async function visit(id, noteId) {
   const chips = [`<span class="pill ${kind === "welfare" ? "soft" : kind === "missed" ? "RED" : s.kind === "housing" ? "AMBER" : "GREEN"}">${esc(kind === "missed" ? "Missed visit" : s.supportType || "Note")}</span>`,
     s.signedAt ? `<span class="pill GREEN">${icon("check", 14)} Signed by ${esc(s.signedBy ?? s.worker)}</span>` : `<span class="pill soft">Saved by ${esc(s.worker)}</span>`,
     `<span class="pill ${onDay ? "soft" : "AMBER"}">${esc(writtenLabel(s.writtenAfter))}</span>`, f.duration ? `<span class="pill soft">${icon("today", 14)} ${esc(f.duration)}</span>` : "",
-    s.lateEntry ? `<span class="pill AMBER">Late entry</span>` : "", s.lateEntries.length ? `<span class="pill AMBER">${plural(s.lateEntries.length, "late entry", "late entries")}</span>` : ""].join("");
+    s.source ? `<span class="pill soft">Imported</span>` : "", s.lateEntry ? `<span class="pill AMBER">Late entry</span>` : "", s.lateEntries.length ? `<span class="pill AMBER">${plural(s.lateEntries.length, "late entry", "late entries")}</span>` : ""].join("");
   const arrow = (x, dir) => (x ? `<a class="icon-btn" href="#/visit/${id}/${x.id}" aria-label="${dir === "back" ? "Older" : "Newer"} note: ${esc(nice(x.date))}, ${esc(x.title)}" data-tip="${dir === "back" ? "Older" : "Newer"}: ${esc(shortDate(x.date))}">${icon(dir === "back" ? "back" : "chevron", 20)}</a>` : `<span class="icon-btn off" aria-hidden="true">${icon(dir === "back" ? "back" : "chevron", 20)}</span>`);
   const btn = (k, ico, label) => `<button type="button" class="btn ghost" data-panel="${k}" aria-expanded="false" aria-controls="pn-${k}">${icon(ico, 20)} ${label}</button>`;
   const toc = secs.length >= 6 ? `<nav class="note-toc" aria-label="On this page"><div class="label">On this page</div><ul>${secs.map((x) => `<li><a href="#sec-${x.k}" data-jump="sec-${x.k}">${x.title.replace(/<span[^]*<\/span>/, "").replace(/<[^>]+>/g, "").trim()}</a></li>`).join("")}</ul></nav>` : "";
@@ -528,9 +532,9 @@ async function visit(id, noteId) {
     ${Object.keys(s.typed ?? {}).length ? `<details><summary>What the worker typed before Elaborate</summary>${Object.entries(s.typed).map(([k, t]) => `<div class="label">${esc(k)}</div><div>${esc(t)}</div>`).join("")}</details>` : ""}
     <div class="muted">The original is never changed. Corrections are added as a LATE ENTRY with today's date.</div></footer></div></div></div>`;
   visitFlags(app, r, noteId, () => visit(id, noteId));
-  rmsWire(s.rms);
+  rmsWire(!s.source && s.rms);
   const fold = app.querySelector(".ai-fold");
-  if (!fold.querySelector("#ask-bar").childElementCount && !hasAnalysis) fold.remove(); // no AI for this role and nothing to show
+  if (s.source || (!fold.querySelector("#ask-bar").childElementCount && !hasAnalysis)) fold.remove(); // imported notes: no AI // no AI for this role and nothing to show
   proofWire(app, r, () => visit(id, noteId));
   const open = (k, show) => {
     app.querySelectorAll("[data-panel]").forEach((b) => { const on = show && b.dataset.panel === k; b.setAttribute("aria-expanded", String(on)); b.classList.toggle("on", on); app.querySelector(`#pn-${b.dataset.panel}`).hidden = !on; });
@@ -1867,7 +1871,7 @@ async function settingsPage() {
     ${LOOK_GROUPS.map(([k, label, hint, opts]) => `<div class="stack look-g" id="lookg-${k}"><h3 id="look-${k}">${label}</h3>${hint ? `<div class="muted">${hint}</div>` : ""}<div class="seg" role="group" aria-labelledby="look-${k}">${opts.map(([v, l]) => `<button type="button" data-look="${k}" data-v="${v}" aria-pressed="false">${l}</button>`).join("")}</div></div>`).join("")}
     <div class="row"><button type="button" class="btn ghost" id="look-reset">Reset colours, icons and sizes</button></div></div>
   <div class="card"><h2>Help tips</h2><label class="check"><input type="checkbox" id="walk-nudge"${nudgesOn() ? " checked" : ""}><span>Help tips: a "Need a hand?" bubble if I stop on a session step for 2 minutes, and an idea line on session steps</span></label></div>
-  <div id="form-codes"></div>`;
+  <div id="form-codes"></div><div id="rm-settings"></div>`;
   app.querySelector("#walk-nudge").onchange = (e) => setNudges(e.target.checked);
   const face = staffPhotoUrl(u.name) ? `<img class="avatar xxl" src="${staffPhotoUrl(u.name)}" alt="${esc(u.name)}">` : `<span class="avatar xxl${tint(u.name)}">${esc(initials(u.name))}</span>`;
   photoPicker(app.querySelector("#me-photo"), face, { path: "/api/staff-photo", body: {}, consent: false, current: staffPhotoUrl(u.name), done: () => dispatchEvent(new HashChangeEvent("hashchange")) });
@@ -1940,6 +1944,7 @@ async function settingsPage() {
   app.querySelector("#sign-out").onclick = signOutHere;
   app.querySelector("#pw-change").onclick = () => passwordPage(app);
   formCodesCard(app.querySelector("#form-codes"), { api, toast, user });
+  roommatchSettings(app.querySelector("#rm-settings"), { api, toast, user });
   if (u.role !== "admin") return;
   // Admin only: how often every tenant should be contacted. Gaps longer than this are flagged; twice as long is urgent.
   const set = await api("/api/settings");

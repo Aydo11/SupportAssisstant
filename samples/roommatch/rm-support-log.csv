@@ -1,0 +1,58 @@
+Tenant ID,Tenant Name,Support Date,Support Type,Mode,Duration,Follow-Up Date,Attachments,Created By,Created On,Full Details
+RM1001,Nadia Fictive,07/09/2026,Support,In Person,45,14/09/2026,,Jo Bloggs,07/09/2026 16:30,Nadia and I met. We worked through the weekly budget sheet together and set aside money for the gas top-up. Next step: check the bank statement next week.
+RM1001,Nadia Fictive,14/09/2026,Welfare Check,By Phone,10,,,Jo Bloggs,14/09/2026 16:30,Nadia and I met. A quick call to check in. They said they were sleeping better and had eaten today. No concerns raised.
+RM1001,Nadia Fictive,21/09/2026,Appointment,In Person,60,,,Jo Bloggs,21/09/2026 16:30,Nadia and I met. We went to the GP surgery together for the health check. The nurse booked a follow-up blood test for next month.
+RM1001,Nadia Fictive,28/09/2026,Housing Benefit,In Person,30,05/10/2026,budget-sheet.pdf,Jo Bloggs,28/09/2026 16:30,Nadia and I met. We filled in the change of circumstances form for Housing Benefit and posted it. A copy is attached.
+RM1001,Nadia Fictive,05/10/2026,Finance,By Phone,20,,,Jo Bloggs,05/10/2026 16:30,Nadia and I met. We called the energy company about the old debt and agreed a repayment plan of five pounds a week.
+RM1001,Nadia Fictive,12/10/2026,Room Check,In Person,15,,,Jo Bloggs,28/10/2026 16:30,Nadia and I met. The room was clean and tidy. The smoke alarm was tested and works. No repairs needed.
+RM1001,Nadia Fictive,19/10/2026,Support,Video,30,26/10/2026,,Jo Bloggs,19/10/2026 16:30,Nadia and I met. We looked at local college courses online and picked two to ask about. They will email the college this week.
+RM1001,Nadia Fictive,26/10/2026,Support,In Person,45,,budget-sheet.pdf,Jo Bloggs,26/10/2026 16:30,Nadia and I met. We worked through the weekly budget sheet together and set aside money for the gas top-up. Next step: check the bank statement next week.
+RM1001,Nadia Fictive,02/11/2026,Welfare Check,By Phone,10,,,Jo Bloggs,02/11/2026 16:30,Nadia and I met. A quick call to check in. They said they were sleeping better and had eaten today. No concerns raised.
+RM1001,Nadia Fictive,09/11/2026,Appointment,In Person,60,16/11/2026,,Jo Bloggs,09/11/2026 16:30,Nadia and I met. We went to the GP surgery together for the health check. The nurse booked a follow-up blood test for next month.
+RM1001,Nadia Fictive,16/11/2026,Housing Benefit,In Person,30,,,Jo Bloggs,16/11/2026 16:30,Nadia and I met. We filled in the change of circumstances form for Housing Benefit and posted it. A copy is attached.
+RM1001,Nadia Fictive,23/11/2026,Finance,By Phone,20,,budget-sheet.pdf,Jo Bloggs,23/11/2026 16:30,Nadia and I met. We called the energy company about the old debt and agreed a repayment plan of five pounds a week.
+RM1002,,08/09/2026,Support,In Person,45,,,Jo Bloggs,08/09/2026 17:45,Owen and I met. We worked through the weekly budget sheet together and set aside money for the gas top-up. Next step: check the bank statement next week.
+RM1002,,15/09/2026,Welfare Check,By Phone,10,,,Jo Bloggs,15/09/2026 17:45,Owen and I met. A quick call to check in. They said they were sleeping better and had eaten today. No concerns raised.
+RM1002,,22/09/2026,Appointment,In Person,60,,,Jo Bloggs,22/09/2026 17:45,Owen and I met. We went to the GP surgery together for the health check. The nurse booked a follow-up blood test for next month.
+RM1002,,29/09/2026,Housing Benefit,In Person,30,,,Jo Bloggs,29/09/2026 17:45,Owen and I met. We filled in the change of circumstances form for Housing Benefit and posted it. A copy is attached.
+RM1002,,27/10/2026,Finance,By Phone,20,,,Jo Bloggs,20/11/2026 17:45,Owen and I met. We called the energy company about the old debt and agreed a repayment plan of five pounds a week.
+RM1002,,03/11/2026,Room Check,In Person,15,,,Jo Bloggs,20/11/2026 17:45,Owen and I met. The room was clean and tidy. The smoke alarm was tested and works. No repairs needed.
+RM1002,,10/11/2026,Support,In Person,45,,,Jo Bloggs,20/11/2026 17:45,Owen and I met. We worked through the weekly budget sheet together and set aside money for the gas top-up. Next step: check the bank statement next week.
+RM1002,,17/11/2026,Welfare Check,By Phone,10,,,Jo Bloggs,20/11/2026 17:45,Owen and I met. A quick call to check in. They said they were sleeping better and had eaten today. No concerns raised.
+RM1002,,24/11/2026,Appointment,In Person,60,,,Jo Bloggs,24/11/2026 17:45,Owen and I met. We went to the GP surgery together for the health check. The nurse booked a follow-up blood test for next month.
+RM1002,,01/12/2026,Housing Benefit,In Person,30,,,Jo Bloggs,01/12/2026 17:45,Owen and I met. We filled in the change of circumstances form for Housing Benefit and posted it. A copy is attached.
+RM1002,,08/12/2026,Support,Video,30,,,Jo Bloggs,08/12/2026 17:45,Owen and I met. We looked at local college courses online and picked two to ask about. They will email the college this week.
+,Tess Imaginary,10/09/2026,Appointment,In Person,60,,,Jo Bloggs,10/09/2026 16:30,Tess and I met. We went to the GP surgery together for the health check. The nurse booked a follow-up blood test for next month.
+,Tess Imaginary,18/09/2026,Housing Benefit,In Person,30,,,Sam Patel,27/09/2026 16:30,Tess and I met. We filled in the change of circumstances form for Housing Benefit and posted it. A copy is attached.
+,Tess Imaginary,26/09/2026,Finance,By Phone,20,,,Jo Bloggs,26/09/2026 16:30,Tess and I met. We called the energy company about the old debt and agreed a repayment plan of five pounds a week.
+,Tess Imaginary,04/10/2026,Room Check,In Person,15,,,Sam Patel,04/10/2026 16:30,Tess and I met. The room was clean and tidy. The smoke alarm was tested and works. No repairs needed.
+,Tess Imaginary,12/10/2026,Support,Video,30,,,Jo Bloggs,21/10/2026 16:30,Tess and I met. We looked at local college courses online and picked two to ask about. They will email the college this week.
+,Tess Imaginary,20/10/2026,Support,In Person,45,,,Sam Patel,20/10/2026 16:30,Tess and I met. We worked through the weekly budget sheet together and set aside money for the gas top-up. Next step: check the bank statement next week.
+,Tess Imaginary,28/10/2026,Welfare Check,By Phone,10,,,Jo Bloggs,28/10/2026 16:30,Tess and I met. A quick call to check in. They said they were sleeping better and had eaten today. No concerns raised.
+,Tess Imaginary,05/11/2026,Appointment,In Person,60,,,Sam Patel,14/11/2026 16:30,Tess and I met. We went to the GP surgery together for the health check. The nurse booked a follow-up blood test for next month.
+,Tess Imaginary,13/11/2026,Housing Benefit,In Person,30,,,Jo Bloggs,13/11/2026 16:30,Tess and I met. We filled in the change of circumstances form for Housing Benefit and posted it. A copy is attached.
+,Tess Imaginary,21/11/2026,Finance,By Phone,20,,,Sam Patel,21/11/2026 16:30,Tess and I met. We called the energy company about the old debt and agreed a repayment plan of five pounds a week.
+,Tess Imaginary,29/11/2026,Room Check,In Person,15,,,Jo Bloggs,08/12/2026 16:30,Tess and I met. The room was clean and tidy. The smoke alarm was tested and works. No repairs needed.
+,Tess Imaginary,05/12/2026,Welfare Check,By Phone,10,,,Jo Bloggs,05/12/2026 16:30,
+,Tess Imaginary,29/11/2026,Room Check,In Person,15,,,Jo Bloggs,08/12/2026 16:30,Tess and I met. The room was clean and tidy. The smoke alarm was tested and works. No repairs needed.
+RM1004,Victor Pretend,03/09/2026,Finance,By Phone,20,,,Sam Patel,03/09/2026 16:30,Victor and I met. We called the energy company about the old debt and agreed a repayment plan of five pounds a week.
+RM1004,Victor Pretend,10/09/2026,Room Check,In Person,15,,,Sam Patel,10/09/2026 16:30,Victor and I met. The room was clean and tidy. The smoke alarm was tested and works. No repairs needed.
+RM1004,Victor Pretend,17/09/2026,Support,Video,30,,,Sam Patel,17/09/2026 16:30,Victor and I met. We looked at local college courses online and picked two to ask about. They will email the college this week.
+RM1004,Victor Pretend,24/09/2026,Support,In Person,45,,,Sam Patel,24/09/2026 16:30,Victor and I met. We worked through the weekly budget sheet together and set aside money for the gas top-up. Next step: check the bank statement next week.
+RM1004,Victor Pretend,01/10/2026,Welfare Check,By Phone,10,,,Sam Patel,01/10/2026 16:30,Victor and I met. A quick call to check in. They said they were sleeping better and had eaten today. No concerns raised.
+RM1004,Victor Pretend,08/10/2026,Appointment,In Person,60,,,Sam Patel,08/10/2026 16:30,Victor and I met. We went to the GP surgery together for the health check. The nurse booked a follow-up blood test for next month.
+RM1004,Victor Pretend,15/10/2026,Housing Benefit,In Person,30,,,Sam Patel,15/10/2026 16:30,Victor and I met. We filled in the change of circumstances form for Housing Benefit and posted it. A copy is attached.
+RM1004,Victor Pretend,22/10/2026,Finance,By Phone,20,,,Sam Patel,22/10/2026 16:30,Victor and I met. We called the energy company about the old debt and agreed a repayment plan of five pounds a week.
+RM1004,Victor Pretend,29/10/2026,Room Check,In Person,15,,,Sam Patel,29/10/2026 16:30,Victor and I met. The room was clean and tidy. The smoke alarm was tested and works. No repairs needed.
+RM1004,Victor Pretend,05/11/2026,Support,Video,30,,,Sam Patel,05/11/2026 16:30,Victor and I met. We looked at local college courses online and picked two to ask about. They will email the college this week.
+RM1004,Victor Pretend,12/11/2026,Support,In Person,45,,,Sam Patel,12/11/2026 16:30,Victor and I met. We worked through the weekly budget sheet together and set aside money for the gas top-up. Next step: check the bank statement next week.
+RM1004,Victor Pretend,19/11/2026,Welfare Check,By Phone,10,,,Sam Patel,19/11/2026 16:30,Victor and I met. A quick call to check in. They said they were sleeping better and had eaten today. No concerns raised.
+RM1004,Victor Pretend,19/11/2026,Welfare Check,By Phone,10,,,Sam Patel,19/11/2026 16:30,Victor and I met. A quick call to check in. They said they were sleeping better and had eaten today. No concerns raised.
+RM1004,Victor Pretend,31/02/2026,Support,In Person,30,,,Sam Patel,02/03/2026 10:00,Victor and I met to talk about his move-in paperwork.
+RM1005,Kit Demo,04/09/2026,Welfare Check,By Phone,10,,,Jo Bloggs,04/09/2026 16:30,Kit and I met. A quick call to check in. They said they were sleeping better and had eaten today. No concerns raised.
+RM1005,Kit Demo,11/09/2026,Appointment,In Person,60,,,Jo Bloggs,11/09/2026 16:30,Kit and I met. We went to the GP surgery together for the health check. The nurse booked a follow-up blood test for next month.
+RM1005,Kit Demo,18/09/2026,Housing Benefit,In Person,30,,,Jo Bloggs,18/09/2026 16:30,Kit and I met. We filled in the change of circumstances form for Housing Benefit and posted it. A copy is attached.
+RM1005,Kit Demo,25/09/2026,Finance,By Phone,20,,,Jo Bloggs,25/09/2026 16:30,Kit and I met. We called the energy company about the old debt and agreed a repayment plan of five pounds a week.
+RM1005,Kit Demo,02/10/2026,Room Check,In Person,15,,,Jo Bloggs,02/10/2026 16:30,Kit and I met. The room was clean and tidy. The smoke alarm was tested and works. No repairs needed.
+RM1005,Kit Demo,09/10/2026,Support,Video,30,,,Jo Bloggs,09/10/2026 16:30,Kit and I met. We looked at local college courses online and picked two to ask about. They will email the college this week.
+RM1099,Lenny Unknown,12/11/2026,Support,In Person,45,,,Jo Bloggs,12/11/2026 16:30,Lenny and I met. We worked through the weekly budget sheet together and set aside money for the gas top-up. Next step: check the bank statement next week.

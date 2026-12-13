@@ -6,7 +6,8 @@ import { cleanTaps, welfareAnswers } from "./public/welfare.js";
 import { extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash, createHmac, randomUUID, randomBytes } from "node:crypto";
-import { ask, MOCK, DEMO, analyse, writeNote } from "./ai.js";
+import { ask as askAi, MOCK, DEMO, analyse, writeNote } from "./ai.js";
+import { readLogs, readDocs, planImport, importedNote, aiBit, flat, SOURCE as RM_SOURCE } from "./roommatch.js";
 import { checkFile, ragFor, finalScores, auditPrompt, scoreNote } from "./audit.js";
 import { redactor } from "./redact.js";
 import { analyseLog } from "./supportlog.js";
@@ -97,6 +98,15 @@ store._settingsLog ??= [];
 const CASELOAD_TARGET = 20, caseloadTarget = () => store._settings.caseloadTarget ?? CASELOAD_TARGET;
 const setContact = () => residents.forEach((r) => (r.contactDays = store._settings.contactDays));
 setContact();
+// Nothing imported from RoomMatch goes to the AI until an admin records that the DPIA is signed off (Settings). Every AI call passes here.
+const NO_AI_IMPORT = "The AI is off for records imported from RoomMatch until the DPIA is signed off.";
+const ask = (mode, text, files = []) => {
+  if (!store._settings.dpiaSignedOff) {
+    const t = flat(text), bits = residents.flatMap((r) => (store[r.id]?.notes ?? []).filter((n) => n.source === RM_SOURCE).map((n) => aiBit(n.text)).filter(Boolean));
+    if (bits.some((b) => t.includes(b))) return Promise.reject(Object.assign(new Error(NO_AI_IMPORT), { status: 409 }));
+  }
+  return askAi(mode, text, files);
+};
 const offList = (r) => !!r.worker && !store._staff.some((s) => s.name === r.worker);
 // Stable fields for the daily audit: when the session started, when the note was signed and by whom (server time).
 // The resident's signature on the note: a small PNG drawn on screen, or why they did not sign. Needed for in-person sessions.
@@ -337,7 +347,7 @@ const analyseNote = (r, noteId, proofNames = []) => {
   const s = state(r.id), n = allNotes(r).find((x) => x.id === noteId);
   (s.analyses ??= {})[noteId] = { pending: true, at: new Date().toISOString() };
   save();
-  analyse(`${context(r)}\n\nSIGNED NOTE ${noteId} (session ${n.date}, signed by ${n.worker}):\n${n.text}\nRISKS: ${(n.risks ?? []).join("; ")}\nRISK SCORES: ${r.risks.map((k) => `${k.name} ${k.score}`).join("; ")}\nGOALS: ${(n.goals ?? []).join("; ")}\nWORDS: ${n.words ?? ""}\nOUTCOME: ${n.outcomeText ?? ""}\nPROOF: ${[n.proof, ...proofNames].filter(Boolean).join("; ") || "none"}\nNEXT STEPS: ${JSON.stringify(n.nextSteps ?? [])}`)
+  analyse(`${context(r)}\n\nSIGNED NOTE ${noteId} (session ${n.date}, signed by ${n.worker}):\n${n.text}\nRISKS: ${(n.risks ?? []).join("; ")}\nRISK SCORES: ${r.risks.map((k) => `${k.name} ${k.score}`).join("; ")}\nGOALS: ${(n.goals ?? []).join("; ")}\nWORDS: ${n.words ?? ""}\nOUTCOME: ${n.outcomeText ?? ""}\nPROOF: ${[n.proof, ...proofNames].filter(Boolean).join("; ") || "none"}\nNEXT STEPS: ${JSON.stringify(n.nextSteps ?? [])}`, ask)
     .then((a) => { s.analyses[noteId] = a; save(); });
 };
 
@@ -564,13 +574,15 @@ const routes = {
     if (who.role !== "admin") bad("Only an admin can change staff.");
     const row = staffOp(store._staff, store._staffLog, b, who.name); setWorkers(); save(); return row;
   },
-  "GET /api/settings": () => ({ ...store._settings, caseloadTarget: caseloadTarget() }),
+  "GET /api/settings": () => ({ ...store._settings, caseloadTarget: caseloadTarget(), dpiaSignedOff: !!store._settings.dpiaSignedOff }),
   "POST /api/settings": (_, b, __, me) => {
     const contactDays = Number(b.contactDays ?? store._settings.contactDays), caseloadTarget = Number(b.caseloadTarget ?? store._settings.caseloadTarget ?? CASELOAD_TARGET);
     if (!Number.isInteger(contactDays) || contactDays < 1 || contactDays > 60) bad("Expected contact: give a whole number of days from 1 to 60.");
     if (!Number.isInteger(caseloadTarget) || caseloadTarget < 1 || caseloadTarget > 200) bad("Caseload target: give a whole number of tenants from 1 to 200.");
-    store._settings = { ...store._settings, contactDays, caseloadTarget };
-    store._settingsLog.push({ contactDays, caseloadTarget, by: me.name, at: new Date().toISOString() });
+    // dpiaSignedOff: an admin records that the DPIA is signed off. Until then RoomMatch imports keep the warning and send nothing to the AI.
+    const dpiaSignedOff = b.dpiaSignedOff === undefined ? !!store._settings.dpiaSignedOff : b.dpiaSignedOff === true;
+    store._settings = { ...store._settings, contactDays, caseloadTarget, dpiaSignedOff };
+    store._settingsLog.push({ contactDays, caseloadTarget, dpiaSignedOff, by: me.name, at: new Date().toISOString() });
     setContact(); save(); return store._settings;
   },
   "POST /api/assign": (r, b, _, me) => {
@@ -632,6 +644,78 @@ const routes = {
       what: `Imported ${kind} from the spreadsheet "${name}"${read.sheet ? ` (sheet ${read.sheet})` : ""}: ${counts.added} added, ${counts.updated} updated, ${counts.skipped} skipped` });
     save();
     return { results: results.sort((x, y) => x.row - y.row), counts, temps };
+  },
+  // Import from RoomMatch (roommatch.js): a residents export, RMS support logs and documents, matched and checked (op "check": nothing saved),
+  // then saved (op "run") through the same create and upload routes as one at a time. Nothing is deleted or overwritten; a second run skips what is there.
+  // Admins, managers and auditors, as for importing residents (managers file only into tenants they can see). Never the AI, except "Read forms with AI" once the DPIA is signed off.
+  "POST /api/roommatch": async (_, b, __, me) => {
+    const arr = (x) => (Array.isArray(x) ? x : []);
+    if (b.op === "readforms") {
+      if (!store._settings.dpiaSignedOff) bad("Reading forms with AI is off until the DPIA is signed off. An admin records that in Settings.");
+      const r = residents.find((x) => x.id === b.rid);
+      if (!r || !me.see(r)) throw Object.assign(new Error(NOT_YOURS), { status: 403 });
+      const files = allProofs(r).filter((p) => p.source === RM_SOURCE && ["needs", "risk", "plan"].includes(p.folder) && ["application/pdf", "image/png", "image/jpeg"].includes(p.type)).slice(0, MAX_FORMS)
+        .map((p) => ({ kind: p.folder, name: p.name, type: p.type, data: readFileSync(join(PROOF_DIR(r.id), p.file)).toString("base64") }));
+      if (!files.length) bad(`${r.name} has no imported needs assessment, risk assessment or support plan to read.`);
+      await routes["POST /api/forms"](r, { files });
+      return { ok: true, rid: r.id };
+    }
+    // The residents export: read, matched and checked by the spreadsheet import (sheetimport.js). Unknown headings stay unmatched: no AI here.
+    const people = residents.filter((r) => me.see(r)).map((r) => ({ key: `r:${r.id}`, name: r.name, rmId: state(r.id).roomMatchId ?? "", room: r.room, roomName: r.roomName, status: "existing" }));
+    if (b.residents?.data) {
+      const read = readSheet(Buffer.from(String(b.residents.data), "base64"), String(b.residents.name ?? "").slice(0, 120));
+      // A RoomMatch ID column ("Tenant ID") is kept for matching the notes, never taken as the name.
+      const idCol = read.headings.findIndex((h) => /^(tenant|resident|client|customer|roommatch|rm)?(id|ref|reference|no|number)$/.test(norm(h)));
+      const { mapping } = autoMatch("residents", read.headings, { ...store._importMaps?.residents, ...(idCol >= 0 && { [norm(read.headings[idCol])]: "" }) });
+      const checked = checkRows("residents", read, mapping, { properties: db.properties, current: current(), staff: store._staff, accounts: store._accounts, formSets: formSets().sets, today: todayIso() });
+      for (const row of checked.rows) {
+        const rmId = idCol >= 0 ? read.rows.find((x) => x.n === row.row)?.cells[idCol] ?? "" : "", old = row.status === "existing" && people.find((x) => x.key === `r:${row.data.id}`);
+        if (old) { Object.assign(old, { fromExport: true, rmId: old.rmId || rmId, label: `${row.label} (row ${row.row})` }); continue; }
+        const why = row.status === "existing" ? ["Already on Pathway, in a caseload you cannot see."] : row.reasons;
+        people.push({ key: `n:${row.row}`, name: row.values.name || `Row ${row.row}`, rmId, room: row.values.room, status: why.length ? "problem" : "new", fromExport: true, label: `${row.label || row.values.name} (row ${row.row})`, problems: why, data: row.data });
+      }
+    }
+    const text = (f) => { const buf = Buffer.from(String(f.data ?? ""), "base64"), utf = buf.toString("utf8"); return utf.includes("\uFFFD") ? buf.toString("latin1") : utf; };
+    const logs = readLogs(arr(b.logs).map((f) => ({ name: String(f.name ?? "log.csv").slice(-120), text: text(f), for: String(f.for ?? "") })));
+    const docs = readDocs(arr(b.docs));
+    const live = (key) => residents.find((r) => `r:${r.id}` === key);
+    const onFile = Object.fromEntries(people.filter((p) => p.status === "existing").map((p) => [p.key, allNotes(live(p.key))]));
+    const docsOnFile = Object.fromEntries(people.filter((p) => p.status === "existing").map((p) => [p.key, allProofs(live(p.key)).map((x) => x.sha256).filter(Boolean)]));
+    const assign = Object.fromEntries(Object.entries(b.assign ?? {}).filter(([, v]) => people.some((p) => p.key === v)));
+    const plan = planImport({ people, logs: logs.rows, docs, assign, onFile, docsOnFile, sha: (d) => sha256(Buffer.from(d.data, "base64")) });
+    const lean = (x) => { const { data, ...rest } = x; return rest; };
+    const choices = people.filter((p) => p.status !== "problem").map((p) => ({ key: p.key, label: p.fromExport && p.status === "new" ? `${p.name} (new, from the export)` : `${p.name}${p.roomName ? `, ${p.roomName}` : ""}` }));
+    if (b.op !== "run") return { ...plan, rows: plan.rows.map((r) => ({ ...r, items: r.items.map(lean) })), unplaced: plan.unplaced.map(lean), errors: logs.errors, choices, dpia: !!store._settings.dpiaSignedOff };
+    if (logs.errors.length) bad(`Fix these first: ${logs.errors.join(" ")}`);
+    const at = new Date().toISOString(), results = [], touched = [], did = (who, what, outcome, why = "") => results.push({ resident: who, item: what, outcome, why });
+    const itemName = (x) => (x.line ? `Note: ${x.file} row ${x.line} (${x.date || x.rms.supportDate}, ${x.rms.supportType || "no type"})` : `Document: ${x.hint ? `${x.hint}/` : ""}${x.name}`);
+    for (const row of plan.rows) {
+      const p = people.find((x) => x.key === row.key);
+      let r = live(row.key);
+      if (!r && p.status === "new") try { r = createResident(p.data); did(r.name, "Account", "added", `${r.roomName}, ${r.property}`); } catch (e) { did(p.name, "Account", "skipped", e.message); }
+      else if (!r) did(p.name, "Account", "skipped", p.problems.join(" "));
+      else if (p.fromExport) did(r.name, "Account", "skipped", "Already on Pathway: left as it is.");
+      if (!r) { row.items.forEach((x) => did(p.name, itemName(x), "skipped", "Their account could not be made.")); continue; }
+      const s = state(r.id);
+      if (p.rmId && !s.roomMatchId) s.roomMatchId = p.rmId; // so the next import matches by ID
+      let notes = 0, files = 0;
+      for (const x of row.items) {
+        if (x.action !== "import") { did(r.name, itemName(x), "skipped", x.why); continue; }
+        try {
+          if (x.line) { s.notes.push(importedNote(x, me.name, at)); notes++; }
+          else { const proof = routes["POST /api/proofs"](r, { by: me.name, name: x.name, type: x.type, data: x.data, folder: x.folder }); proof.source = RM_SOURCE; files++; }
+          did(r.name, itemName(x), "added", x.line ? "" : `Filed in ${folderName(x.folder, r.formSet)}`);
+        } catch (e) { did(r.name, itemName(x), "skipped", e.message); }
+      }
+      touched.push({ id: r.id, name: r.name, notes, files, forms: row.items.some((x) => !x.line && x.action === "import" && ["needs", "risk", "plan"].includes(x.folder)) });
+      (store._accessLog ??= []).push({ at, who: me.name, role: me.role, residentId: r.id, resident: r.name, keyWorker: r.worker ?? "", what: `Imported from RoomMatch: ${notes} past note${notes === 1 ? "" : "s"} and ${files} document${files === 1 ? "" : "s"}` });
+    }
+    plan.unplaced.forEach((x) => did("", itemName(x), "skipped", "No resident matched. Pick one under Unplaced, then import again."));
+    const counts = Object.fromEntries(["added", "skipped"].map((k) => [k, results.filter((x) => x.outcome === k).length]));
+    (store._accessLog ??= []).push({ at, who: me.name, role: me.role, residentId: "", resident: "", keyWorker: "",
+      what: `Imported from RoomMatch (${[b.residents?.name, ...arr(b.logs).map((f) => f.name), ...arr(b.docs).map((f) => f.name)].filter(Boolean).map((n) => String(n).slice(0, 80)).join(", ")}): ${counts.added} added, ${counts.skipped} skipped` });
+    save();
+    return { results, counts, at, residents: touched, dpia: !!store._settings.dpiaSignedOff };
   },
   // Add resident from the forms, step 2: the AI reads them and code checks them. The files wait here until the worker saves.
   // Drop-anything sorter: the AI suggests whose file, which folder and a name. Nothing is stored until the worker files it through /api/proofs.
@@ -953,7 +1037,7 @@ BARRIERS: ${line(b.barriers) || "[NOT GIVEN]"}` : "";
     const answers = [`SUPPORT TYPE (RMS): ${sessionType(b.supportType)}. MODE (RMS): ${sessionMode(b.how)}.`, ...(b.answers || []).map((a, i) => `Q${i + 1}: ${a.q}\nRESIDENT ANSWER (as typed): ${a.a}`),
       ...(prompts.length ? [`RMS PROMPTS (worker's answers, use them where they fit): ${prompts.map(([q, a]) => `${q}: ${a}`).join("; ")}`] : [])].join("\n");
     const input = `${context(r)}\n\nSESSION: ${b.duration || "[NOT GIVEN]"}, ${b.how || "in person"}. Worker: ${b.worker || r.worker}.${visit}\n${answers}\nWORKER SUMMARY:\n${String(b.summary || "").replace(/\s*\n\s*/g, " ")}\nSESSION DATE: ${sess.date}\nSTART: ${b.start || ""}\nNEXT PLANNED SESSION: ${nextSessionDate(allNotes(r).filter((n) => n.contact !== "Missed").map((n) => n.date), sess.date)}${s.prep?.choice ? `\nFOCUS CHOSEN: ${s.prep.choice.title}. ${s.prep.choice.by === "resident" ? `${r.name.split(" ")[0]} chose it (the resident's choice)` : `${s.prep.choice.worker} chose it because ${r.name.split(" ")[0]} didn't mind`}.` : ""}\nRISKS WORKED ON (risk assessment): ${(b.risks || []).map((n) => `${n} (risk score ${r.risks.find((k) => k.name === n)?.score ?? "[NOT GIVEN]"})`).join("; ") || "[NOT GIVEN]"}\nSUPPORT PLAN GOALS WORKED ON: ${(b.goals || []).join("; ") || "[NOT GIVEN]"}\nRESIDENT'S OWN WORDS (quote exactly): "${words}"\nFOLLOW-UP FROM LAST TIME: ${(b.followUps || []).map((f) => `${f.text}: ${f.status}${f.cameOf ? `, ${f.cameOf}` : ""}${f.reason ? ` (dropped: ${f.reason})` : ""}`).join("; ") || "none"}\nPROOF SAVED: ${[b.proof, ...(b.proofNames || [])].filter(Boolean).join("; ") || "none"}${b.outcome ? `\nWHAT CAME OUT OF IT (worker): ${String(b.outcome).replace(/\s*\n\s*/g, " ")}` : ""}${(b.actions || []).length ? `\nACTIONS: ${b.actions.map((a) => `${a.text} (${a.status})`).join("; ")}` : ""}${(b.nextSteps || []).length ? `\nAGREED NEXT STEPS: ${b.nextSteps.map((x) => `${x.text}${x.due ? ` by ${x.due}` : ""}${x.who ? `, ${x.who}` : ""}`).join("; ")}` : ""}${gaps.length ? `\nWORKER'S ANSWERS TO EARLIER QUESTIONS (facts, in the worker's words): ${gaps.map((g) => `${g.q} Answer: ${g.a}`).join(" | ")}` : ""}`;
-    const note = await writeNote(input, SESSION_RULES.maxWordsDetails);
+    const note = await writeNote(input, SESSION_RULES.maxWordsDetails, ask);
     if (b.safeguarding === "concern") { note.safeguardingFlag = true; note.safeguardingMessage ||= "A safeguarding concern was raised in this session. Follow the safeguarding procedure now and tell your manager or on-call."; }
     // The outcome always has its own place: "What came out of it" and "What changed" (their words, exactly) in the note, CRM summary and RMS text.
     const quoteLine = `${r.name.split(" ")[0]} said: "${words}"`, cameOut = String(b.outcome || "").trim() || "[NOT GIVEN]";
@@ -1671,7 +1755,7 @@ createServer(async (req, res) => {
       let body = {};
       if (req.method === "POST") {
         let raw = "";
-        for await (const chunk of req) { raw += chunk; if (raw.length > (url.pathname === "/api/forms" || url.pathname === "/api/intake/read" ? 42e6 : /photo$/.test(url.pathname) || url.pathname === "/api/import" ? 7.2e6 : url.pathname === "/api/proofs" || url.pathname === "/api/requests/update" || url.pathname === "/api/sort" || url.pathname === "/api/chats/send" ? 14e6 : url.pathname === "/api/supportlog" ? 6e6 : 1e6)) return send(413, { error: "Too large" }); }
+        for await (const chunk of req) { raw += chunk; if (raw.length > (url.pathname === "/api/forms" || url.pathname === "/api/intake/read" || url.pathname === "/api/roommatch" ? 42e6 : /photo$/.test(url.pathname) || url.pathname === "/api/import" ? 7.2e6 : url.pathname === "/api/proofs" || url.pathname === "/api/requests/update" || url.pathname === "/api/sort" || url.pathname === "/api/chats/send" ? 14e6 : url.pathname === "/api/supportlog" ? 6e6 : 1e6)) return send(413, { error: "Too large" }); }
         body = raw ? JSON.parse(raw) : {};
         // Names on signatures and audit trails are the signed-in person's, whatever the form said.
         if (me) for (const k of ["by", "signedBy", "author"]) if (k in body) body[k] = me.name;
@@ -1683,7 +1767,7 @@ createServer(async (req, res) => {
       if (pickUp && store[resident.id]?.session && store[resident.id].session.worker !== me.name) return send(409, { error: `${store[resident.id].session.worker} already has a session open with ${resident.name}.` });
       if (resident && !pickUp && !me.see(resident)) return send(403, { error: NOT_YOURS });
       if (resident) opened(resident, `Used ${url.pathname.replace("/api/", "")}`);
-      if (req.method === "POST" && !resident && !["/api/residents", "/api/properties", "/api/import", "/api/staffplan", "/api/intake/read", "/api/sort", "/api/intake/save", "/api/guided/list", "/api/guided/save", "/api/guided/discard", "/api/guided/questions", "/api/guided/draft", "/api/elaborate", "/api/day/run", "/api/worker/signoff", "/api/staff-photo", "/api/staff", "/api/settings", "/api/login", "/api/logout", "/api/password", "/api/account", "/api/rsl/settings", "/api/form-sets", "/api/rsl/request", "/api/rsl/reply", "/api/mytodos", "/api/requests/raise", "/api/requests/withdraw", "/api/views", "/api/folders", "/api/bulk", "/api/weekly/summary"].includes(url.pathname) && !NO_RESIDENT.has(url.pathname) && !url.pathname.startsWith("/api/chats/")) return send(404, { error: "Unknown resident" });
+      if (req.method === "POST" && !resident && !["/api/residents", "/api/properties", "/api/import", "/api/roommatch", "/api/folders", "/api/staffplan", "/api/intake/read", "/api/sort", "/api/intake/save", "/api/guided/list", "/api/guided/save", "/api/guided/discard", "/api/guided/questions", "/api/guided/draft", "/api/elaborate", "/api/day/run", "/api/worker/signoff", "/api/staff-photo", "/api/staff", "/api/settings", "/api/login", "/api/logout", "/api/password", "/api/account", "/api/rsl/settings", "/api/form-sets", "/api/rsl/request", "/api/rsl/reply", "/api/mytodos", "/api/requests/raise", "/api/requests/withdraw", "/api/views", "/api/bulk", "/api/weekly/summary"].includes(url.pathname) && !NO_RESIDENT.has(url.pathname) && !url.pathname.startsWith("/api/chats/")) return send(404, { error: "Unknown resident" });
       if (req.method === "POST" && resident && isArchived(resident) && !OPEN_WHEN_ARCHIVED.has(url.pathname)) return send(409, { error: `${resident.name} moved out on ${new Date(store[resident.id].archived.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}. Their file is read-only.` });
       return send(200, await handler(resident, body, url, me, res));
     }
