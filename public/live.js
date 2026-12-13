@@ -51,6 +51,9 @@ export function taskOut(t, live = {}, draft = {}) {
   if (o) return o;
   if (t.kind === "ask" && String(draft[t.id] ?? "").trim()) return { s: "done", answered: true };
   if (t.kind === "safe" && live.caps?.some((c) => c.k === "worry")) return { s: "done", worry: true };
+  // The tap-first cards are done once their taps are in: a next step agreed; a face or how they seemed.
+  if (t.kind === "agree" && (live.next ?? []).some((x) => String(x.text ?? "").trim())) return { s: "done" };
+  if (t.kind === "felt" && (live.felt?.pick || (live.seemed ?? []).length)) return { s: "done" };
   return null;
 }
 export const undone = (tasks, live, draft) => tasks.filter((t) => !taskOut(t, live, draft));

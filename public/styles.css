@@ -2021,12 +2021,17 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
 /* Friendlier session screen: the speech bubble, tickable Do together */
 .live .lv-key .lv-say{position:relative;background:color-mix(in srgb,var(--acc,var(--brand)) 16%,var(--card));border-radius:20px 20px 20px 6px;padding:14px 16px;font-size:20px;line-height:1.35;font-weight:600}
 .lv-tog{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:6px}
-.lv-tick{display:flex;align-items:center;gap:12px;width:100%;min-height:48px;padding:8px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font:inherit;text-align:left;cursor:pointer}
-.lv-tick .lv-box{flex:none;width:26px;height:26px;border:2px solid var(--line-strong);border-radius:8px;display:grid;place-items:center;font-weight:800}
-.lv-tick[aria-pressed="true"]{border-color:var(--c-green-ink,#166534)}
-.lv-tick[aria-pressed="true"] .lv-box{background:var(--c-green-soft,#dcfce7);color:var(--c-green-ink,#166534);border-color:currentColor}
-.lv-tick[aria-pressed="true"]>:last-child{text-decoration:line-through;opacity:.75}
+.lv-tog-b{display:flex;align-items:center;gap:12px;width:100%;min-height:48px;padding:8px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.lv-tog-b .lv-box{flex:none;width:26px;height:26px;border:2px solid var(--line-strong);border-radius:8px;display:grid;place-items:center;font-weight:800}
+.lv-tog-b[aria-pressed="true"]{border-color:var(--c-green-ink,#166534)}
+.lv-tog-b[aria-pressed="true"] .lv-box{background:var(--c-green-soft,#dcfce7);color:var(--c-green-ink,#166534);border-color:currentColor}
+.lv-tog-b[aria-pressed="true"]>:last-child{text-decoration:line-through;opacity:.75}
 .lv-card{position:relative}.lv-pop{position:absolute;top:12px;right:12px;width:40px;height:40px;font-size:22px}
 /* The score ring fills when it appears (the reduced-motion rule above stops it) */
 .ring-fg{animation:ring-fill .8s cubic-bezier(.2,.8,.2,1) backwards}
 @keyframes ring-fill{from{stroke-dashoffset:100}}
+/* The stage bar's screen-reader labels stay inside its own scroll box (they widened the page on phones) */
+.stage-bar{position:relative}
+.stage-bar .sr{left:0;top:0}
+.lv-caps{grid-template-columns:repeat(4,minmax(0,1fr))}
+.lv-faces5{flex-wrap:nowrap;gap:6px}.lv-faces5 .lv-face{flex:1 1 0;min-width:0;padding:6px 2px}.lv-face span+span{font-size:13px;line-height:1.2;text-align:center}

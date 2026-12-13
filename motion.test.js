@@ -70,5 +70,6 @@ test("Get ready: Start near the top, Before you go short, questions folded, the 
   assert.match(page, /class="gr-ans"[^>]*hidden><\/textarea>/, "no answer boxes until asked");
   assert.match(page, /Answer now \(optional\)/);
   assert.match(page, /Also check in on: /);
-  assert.match(app, /<h2 class="gr-bg">Before you go<\/h2>\$\{g\.know\?\.length \? `[^`]*\$\{g\.know\.slice\(0, 3\)/);
+  assert.match(app, /<h2 class="gr-bg">Before you go<\/h2>\$\{g\.know\?\.length \? `[^`]*\$\{knowLines\(g\.know\.map/);
+  assert.match(page, /Also check in on: \$\{p\.checkIns\.map\(\(c\) => esc\(checkInName\(c\)\)\)/);
 });

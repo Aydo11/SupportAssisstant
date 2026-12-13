@@ -87,7 +87,7 @@ export function stageGuide(key, { first = "them", focus = "today's focus", say =
       prompts: ["Read what to know about " + first, "Look at today's steps", "Have the material ready"], tips: ["You can change the focus with Change if they want something else."] },
     checkin: { todo: `Ask how things have been and how last time's steps went.`, why: `Starting from last time shows ${first} their steps count, and you can see what moved.`, say: lastAsk || `How have things been for you since last time, ${first}?`,
       prompts: [lastAsk || "How have things been since last time?", strengthsQ(hadVisit), "Ask today's questions, one at a time"], tips: [`Put anything ${first} says word for word in quotes.`, "Tap Not today if a question doesn't fit."] },
-    focus: { todo: `Work through today's steps on ${focus} together.`, why: STEP_INFO.did.why, say: say || `Shall we start on ${focus}, ${first}?`,
+    focus: { todo: `Work through today's steps together, one at a time.`, why: STEP_INFO.did.why, say: say || `Shall we start on ${focus}, ${first}?`,
       prompts: ["Say what the step is for", `Do it together; let ${first} do what they can`, "Tap Done, Not today or They said no"], tips: [`If ${first} says no, that's their choice: say why in one line.`, "Use the material sheet if there is one."] },
     next: { todo: `Agree 1 to 3 next steps: what, who and when.`, why: info("next").why, say: `What would you like to do before we next meet, ${first}?`,
       prompts: ["What will happen?", "Who does it: them, me or both?", "By when?", "Whose idea was it?"], tips: [`${first}'s own idea counts most: tap ${first}'s idea.`] },
@@ -119,3 +119,23 @@ export const whenChip = (days, today, nextVisit = "") => {
   d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().slice(0, 10);
 };
+
+// Get ready in plain words. A check-in is just the area ("Isolation", not "Isolation 2/10: one question on…").
+export const checkInName = (s) => String(s ?? "").split(":")[0].replace(/\s*\(?\d+(\/10)?\)?\s*$/, "").trim();
+// What to know: at most 3 lines, no score said twice, form codes in brackets after the words.
+// "Money and rent: 8 (form: 4/5)" is the score again and goes; "Money and rent: 7 (past arrears, no budget)" keeps its words;
+// "WR-5 Support plan: 1) Keep the tenancy." becomes "Support plan (WR-5): Keep the tenancy."
+export function knowLines(texts, max = 3) {
+  const out = [];
+  for (const raw of texts) {
+    let t = String(raw ?? "").trim();
+    const score = t.match(/^([A-Za-z][\w ,&'-]*?):\s*\d+(?:\/10)?\s*(?:\(([^)]*)\))?\.?$/);
+    if (score) { const why = (score[2] ?? "").trim(); if (!why || /\bform\b|^\d|\d\/\d/.test(why)) continue; t = `${score[1]}: ${why}.`; }
+    const code = t.match(/^([A-Z]{1,4}-\d+)\s+(.+?):\s*(.*)$/);
+    if (code) t = `${code[2]} (${code[1]}): ${code[3]}`;
+    t = t.replace(/:\s*\d\)\s*/, ": ").replace(/\s{2,}/g, " ");
+    if (t && !out.some((x) => x.toLowerCase() === t.toLowerCase())) out.push(t);
+    if (out.length === max) break;
+  }
+  return out;
+}

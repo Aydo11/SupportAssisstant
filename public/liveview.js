@@ -42,6 +42,9 @@ export function livePage(app, ctx) {
   L.next ??= []; L.seemed ??= [];
   L.at = Math.min(Math.max(0, L.at ?? 0), tasks.length - 1);
   const stageOf = (t) => taskStage(t, tasks), firstOf = (k) => tasks.findIndex((t) => stageOf(t) === k);
+  // Counted within its stage ("Check in · 2 of 4"), never one long run of 10 or more.
+  const ofStage = (t) => tasks.filter((x) => stageOf(x) === stageOf(t));
+  const inStage = (t) => `${STAGES[stageAt(stageOf(t))].title} · ${ofStage(t).indexOf(t) + 1} of ${ofStage(t).length}`;
   if (ctx.stage && firstOf(ctx.stage) >= 0 && stageOf(tasks[L.at]) !== ctx.stage) L.at = firstOf(ctx.stage); // #/live/id/focus opens that stage
   const store = () => saved.store();
   const now = () => new Date().toISOString();
@@ -92,7 +95,7 @@ export function livePage(app, ctx) {
     $("#lv-stages").querySelectorAll("[data-stage]").forEach((a) => { const k = a.dataset.stage, n = firstOf(k);
       if (n >= 0) a.onclick = (e) => { e.preventDefault(); if (L.end) { delete L.end; delete L.endOnPhone; } jump(n); };
       else if (STAGES[stageAt(k)].page === "session") a.onclick = toWriteUp; });
-    if (saved.stage !== cur) { saved.stage = cur; history.replaceState(null, "", stageHref(cur, r.id)); }
+    if (!L.end && saved.stage !== cur) { saved.stage = cur; history.replaceState(null, "", stageHref(cur, r.id)); } // after Finish the address stays here until Write it up carries the answers over
     const box = body.querySelector(".st-check span"); // the stage's live counter
     if (box && !L.end) { const c = stageChecks(cur, stState()), ok = c.filter((y) => y.ok).length, done = stageDone(cur, stState());
       const was = box.parentElement.classList.contains("done");
@@ -127,7 +130,7 @@ export function livePage(app, ctx) {
   const label = (t, k) => (t.kind === "safe" && k === "done" ? "No worries" : OUTCOME[k]);
   const small = (k, n = 18) => OUT_ICON[k].replace(/width="22" height="22"/, `width="${n}" height="${n}"`);
   const resPill = (t, o) => (o ? `<div class="lv-res ${o.s}">${small(o.s)} ${o.answered ? "Answered" : o.worry ? "Concern raised" : label(t, o.s)}${o.at ? ` at ${hm(o.at)}` : ""}${o.why ? `: ${esc(o.why)}` : ""}</div>` : "");
-  const head = (t, ico, h) => `<div class="lv-head"><span class="lv-ico">${ico}</span><div class="grow"><div class="lv-n" aria-live="polite">Step ${tasks.indexOf(t) + 1} of ${tasks.length}${t.focus ? " · Today's focus" : t.kind === "ask" ? " · Question" : ""}</div><h1 id="lv-h" tabindex="-1">${h}</h1></div></div>`;
+  const head = (t, ico, h) => `<div class="lv-head"><span class="lv-ico">${ico}</span><div class="grow"><div class="lv-n" aria-live="polite">${inStage(t)}${t.focus ? " · Today's focus" : t.kind === "ask" ? " · Question" : ""}</div><h1 id="lv-h" tabindex="-1">${h}</h1></div></div>`;
   // Each stage: what to do now (with Show me how), why it matters, something to say, numbered prompts, a tip, its checklist.
   const stageHead = (t) => {
     const k = stageOf(t), st = STAGES[stageAt(k)], firstTask = firstOf(k) === tasks.indexOf(t), x = steps[t.i];
@@ -182,7 +185,7 @@ export function livePage(app, ctx) {
         ${x.show || x.showOther ? `<button type="button" class="btn ghost lv-show-btn" id="lv-show-btn">${EYE} Show ${esc(first)}</button>` : ""}
         ${mats.filter((m) => m.step === t.i).map((m) => `<button type="button" class="btn lv-mat-btn" data-mat="${esc(m.id)}">${icon("list", 20)} <span>Material: ${esc(m.name)}</span></button>`).join("")}
         ${L.proof?.[t.i] ? `<div class="lv-res done">${small("done")} Proof saved: ${esc(L.proof[t.i])}</div>` : ""}
-        ${fold("Do together", x.together?.length ? `<ul class="lv-tog">${x.together.map((y, k) => `<li><button type="button" class="lv-tick" data-tog="${k}" aria-pressed="${!!L.tog?.[t.i]?.[k]}"><span class="lv-box" aria-hidden="true">${L.tog?.[t.i]?.[k] ? "✓" : ""}</span><span>${esc(y)}</span></button></li>`).join("")}</ul><div class="muted lv-tog-n" aria-live="polite">${(L.tog?.[t.i] ?? []).filter(Boolean).length} of ${x.together.length} done together</div>` : "", true)}
+        ${fold("Do together", x.together?.length ? `<ul class="lv-tog">${x.together.map((y, k) => `<li><button type="button" class="lv-tog-b" data-tog="${k}" aria-pressed="${!!L.tog?.[t.i]?.[k]}"><span class="lv-box" aria-hidden="true">${L.tog?.[t.i]?.[k] ? "✓" : ""}</span><span>${esc(y)}</span></button></li>`).join("")}</ul><div class="muted lv-tog-n" aria-live="polite">${(L.tog?.[t.i] ?? []).filter(Boolean).length} of ${x.together.length} done together</div>` : "", true)}
         ${fold("What to expect", x.expect ? `<p>${esc(x.expect)}</p>` : "")}
         ${fold(`If ${esc(first)} says no or isn't ready`, x.ifNo ? `<p>${esc(x.ifNo)}</p>` : "")}
         ${fold("Tips", bullets(x.tips))}
@@ -192,9 +195,9 @@ export function livePage(app, ctx) {
   const drawTask = (focus = true, dir = 0) => {
     const i = L.at, t = tasks[i], o = out(t), last = i === tasks.length - 1, n = doneN();
     body.innerHTML = `<section class="lv-step" id="lv-step" aria-labelledby="lv-h">
-      <div class="lv-prog"><button type="button" class="lv-count" id="lv-list-btn" aria-haspopup="dialog">${icon("check", 16)} ${n} of ${tasks.length} done</button>
+      <div class="lv-prog"><button type="button" class="lv-count" id="lv-list-btn" aria-haspopup="dialog" aria-label="All tasks: ${n} of ${tasks.length} done">${icon("list", 16)} All tasks</button>
         <div class="lv-track" role="progressbar" aria-label="Tasks done" aria-valuemin="0" aria-valuemax="${tasks.length}" aria-valuenow="${n}"><i style="width:${Math.round((100 * n) / tasks.length)}%"></i></div></div>
-      <div class="lv-dots" aria-hidden="true">${tasks.map((x, k) => `<span class="${[k === i ? "on" : "", out(x)?.s ?? ""].join(" ")}"></span>`).join("")}</div>
+      <div class="lv-dots" aria-hidden="true">${ofStage(t).map((x) => `<span class="${[x === t ? "on" : "", out(x)?.s ?? ""].join(" ")}"></span>`).join("")}</div>
       ${stageHead(t)}
       <article class="lv-card lv-${t.kind}${dir ? ` lv-in-${dir > 0 ? "next" : "back"}` : ""}" style="--acc:var(--c-${t.kind === "ask" ? "violet" : t.kind === "safe" ? "indigo" : area.accent});--acc-soft:var(--c-${t.kind === "ask" ? "violet" : t.kind === "safe" ? "indigo" : area.accent}-soft);--acc-ink:var(--c-${t.kind === "ask" ? "violet" : t.kind === "safe" ? "indigo" : area.accent}-ink)">
         ${cardHtml(t)}
@@ -311,7 +314,7 @@ export function livePage(app, ctx) {
     const next = () => (L.at < tasks.length - 1 ? go(1) : drawTask());
     if (reduced()) return next();
     // Done: the card pops with a tick and its dot fills; Not today and They said no fade gently. Then the next card slides in.
-    const card = body.querySelector(".lv-card"), dot = body.querySelectorAll(".lv-dots span")[L.at];
+    const card = body.querySelector(".lv-card"), dot = body.querySelectorAll(".lv-dots span")[ofStage(t).indexOf(t)];
     dot?.classList.add(k);
     dot?.animate([{ transform: "scale(1)" }, { transform: "scale(1.6)" }, { transform: "scale(1)" }], { duration: 220, easing: "ease-out" });
     if (k === "done") { const t2 = Object.assign(document.createElement("span"), { className: "tick-pop lv-pop", textContent: "✓" }); card?.append(t2);

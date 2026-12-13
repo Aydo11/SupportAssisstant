@@ -59,7 +59,7 @@ import { formCodesCard } from "/formsettings.js";
 import { servicesCard, guideCard, materialLine } from "/guideview.js";
 import { livePage } from "/liveview.js";
 import { canGoLive, pickIdeas, placeText, liveSteps, liveTasks, taskOut } from "/live.js";
-import { STAGES, stageAt, stageHref, stageBarHtml, stageGuide, stageForTab, signBlockers, byStage, taskStage } from "/stages.js";
+import { STAGES, stageAt, stageHref, stageBarHtml, stageGuide, stageForTab, signBlockers, byStage, taskStage, checkInName, knowLines } from "/stages.js";
 import { openDemo } from "/demo.js";
 import { aiWorking, landed, autoTick } from "/working.js";
 import { strengthsQ, feltLine, FELT, FACE, IDEAS, ideaOf, ideaLabel, readBack, readBackLine, readBackProblem } from "/voice.js";
@@ -126,6 +126,8 @@ function busy(title, lines, steps) {
   aiWorking(app.querySelector("#busy-ai"), steps ?? [`${title}…`]);
 }
 // Motion: transform and opacity only, and none at all when the person asks for less motion.
+// Questions to ask in a session: at most 3, so Check in stays about 4 tasks (with last time's step).
+const ASK_MAX = 3;
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 autoTick(); // every AI wait card ticks: steps, time so far, the bar
 // List items fade in 30ms apart. Only the first 12 wait, so 300 rows still settle in well under half a second.
@@ -970,14 +972,14 @@ async function prep(id, choice) {
   const wk = r.roadmap?.weeks.find((w) => w.week === thisWeek(r)), last = sessions(r).filter((s) => s.kind === "support").at(-1), focus = (!wk?.swap && !p.choice && last && r.analyses?.[last.id]?.result?.nextFocus) || p.mainFocus;
   const fl = r.archived ? [] : flags(r);
   app.innerHTML = `${flowBar("ready", `#/residents/${id}`, id)}${sgTop(sg)}
-  <div class="row gr-who">${avatar(r, "md")}<div class="grow"><h1>${esc(r.name)}</h1><div class="gr-focus"><span class="muted">Today's focus:</span> <b>${esc(focus)}</b>${p.choice ? ` <span class="pill soft">${esc(chosenLine(p.choice, first(r)))}</span>` : ""}${!r.archived && focusOptions(r, isoToday()).length ? ` <button type="button" class="linkish" id="refocus-btn">Change</button>` : ""}</div>${p.checkIns?.length ? `<div class="muted">Also check in on: ${p.checkIns.map(esc).join(", ")}</div>` : ""}</div></div>
+  <div class="row gr-who">${avatar(r, "md")}<div class="grow"><h1>${esc(r.name)}</h1><div class="gr-focus"><span class="muted">Today's focus:</span> <b>${esc(focus)}</b>${p.choice ? ` <span class="pill soft">${esc(chosenLine(p.choice, first(r)))}</span>` : ""}${!r.archived && focusOptions(r, isoToday()).length ? ` <button type="button" class="linkish" id="refocus-btn">Change</button>` : ""}</div>${p.checkIns?.length ? `<div class="muted">Also check in on: ${p.checkIns.map((c) => esc(checkInName(c))).join(", ")}</div>` : ""}</div></div>
   <div class="st-todo gr-todo"><span><b>What to do now:</b> ${esc(stageGuide("ready", { first: first(r) }).todo)}</span><button type="button" class="btn ghost sm st-demo" data-demo="ready">${icon("chevron", 16)} Show me how</button></div>
   <div class="cta gr-start-top">${btn(`#/live/${id}`, "Start session")}</div>
   <div class="card gr-know" id="gr-know" hidden></div>
   <div class="card ask-card"><div class="row between"><div class="label">Ask ${esc(first(r))}</div><span class="pill soft" id="ask-count" aria-live="polite"></span></div>
     <div class="muted">You ask these on the session screen, one at a time.</div>
-    <ol class="qlist">${readyQuestions(openItems(r), p.questions, 5, first(r)).map((q, i) => `<li class="ask-q" style="--i:${i}"${i > 1 ? " data-more hidden" : ""}><span class="ask-n" aria-hidden="true">${i + 1}</span><div class="grow"><label for="q${i}">${esc(q.text)}</label><textarea id="q${i}" rows="1" class="gr-ans" placeholder="Optional: their answer, their exact words in quotes" hidden></textarea></div></li>`).join("")}</ol>
-    <div class="row">${readyQuestions(openItems(r), p.questions, 5, first(r)).length > 2 ? `<button type="button" class="linkish" id="ask-more" aria-expanded="false">+${readyQuestions(openItems(r), p.questions, 5, first(r)).length - 2} more</button>` : ""}<button type="button" class="linkish" id="ask-now" aria-expanded="false">Answer now (optional)</button></div></div>
+    <ol class="qlist">${readyQuestions(openItems(r), p.questions, ASK_MAX, first(r)).map((q, i) => `<li class="ask-q" style="--i:${i}"${i > 1 ? " data-more hidden" : ""}><span class="ask-n" aria-hidden="true">${i + 1}</span><div class="grow"><label for="q${i}">${esc(q.text)}</label><textarea id="q${i}" rows="1" class="gr-ans" placeholder="Optional: their answer, their exact words in quotes" hidden></textarea></div></li>`).join("")}</ol>
+    <div class="row">${readyQuestions(openItems(r), p.questions, ASK_MAX, first(r)).length > 2 ? `<button type="button" class="linkish" id="ask-more" aria-expanded="false">+${readyQuestions(openItems(r), p.questions, ASK_MAX, first(r)).length - 2} more</button>` : ""}<button type="button" class="linkish" id="ask-now" aria-expanded="false">Answer now (optional)</button></div></div>
   <div class="row gr-more"><button type="button" class="btn ghost" id="more-btn" aria-expanded="false" aria-controls="more-prep">More: last time, handout, checklists, paper sheet${fl.length ? ` <span class="count">${fl.length}</span>` : ""}</button></div>
   <div class="stack" id="more-prep" hidden><h2>More before you go</h2>${fl.length ? `<div class="muted">${fl.length} flag${fl.length > 1 ? "s" : ""} below.</div>` : ""}
   ${wk && !r.archived ? `<a class="sm" href="#/swap/${id}/${wk.week}">Work on something else this week</a>` : ""}
@@ -1003,7 +1005,7 @@ async function prep(id, choice) {
       <button class="btn">Save late entry</button></form></details></div></div>
   ${r.session ? `<div id="gr-clock"></div>` : `<div class="muted gr-time">From Start session you have ${hoursMins(r.signWithinMins ?? SESSION_RULES.signWithinMins)} for the session and the write-up, signed.</div>`}
   <div class="cta">${btn(`#/live/${id}`, "Start session")}</div>`;
-  app.querySelector("#paper-print").onclick = () => paperSheet(r, readyQuestions(openItems(r), p.questions, 5, first(r)), p.proofToCollect ?? []);
+  app.querySelector("#paper-print").onclick = () => paperSheet(r, readyQuestions(openItems(r), p.questions, ASK_MAX, first(r)), p.proofToCollect ?? []);
   wirePickers(app);
   app.querySelector("#paper-form").onsubmit = async (e) => {
     e.preventDefault();
@@ -1020,7 +1022,7 @@ async function prep(id, choice) {
   // Session guide: step by step for today's focus. The assistant can say the next step from it.
   // What to know and today's steps, short, on the screen; the whole guide is under More.
   const know = (g) => { const k = app.querySelector("#gr-know"); if (!k || !g) return; k.hidden = false;
-    k.innerHTML = `<h2 class="gr-bg">Before you go</h2>${g.know?.length ? `<div class="label">What to know about ${esc(first(r))}</div><ul class="brief gd-know">${g.know.slice(0, 3).map((x) => `<li>${esc(x.text)}</li>`).join("")}</ul>` : ""}<div class="label">Today's steps</div><ol class="brief">${g.steps.map((x) => `<li>${esc(x.title)}</li>`).join("")}</ol><div class="muted">You go through them one at a time on the session screen.</div>`; materialLine(k, g, { first: first(r), toast }); };
+    k.innerHTML = `<h2 class="gr-bg">Before you go</h2>${g.know?.length ? `<div class="label">What to know about ${esc(first(r))}</div><ul class="brief gd-know">${knowLines(g.know.map((x) => x.text)).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}<div class="label">Today's steps</div><ol class="brief">${g.steps.map((x) => `<li>${esc(x.title)}</li>`).join("")}</ol><div class="muted">You go through them one at a time on the session screen.</div>`; materialLine(k, g, { first: first(r), toast }); };
   know(r.prep.guide);
   guideCard(app.querySelector("#gd"), { api, r, first: first(r), draft: kept, toast, open: openItems(r), onReady: know, auto: true }).then((gd) => (app.pageState = () => ({ guide: gd.state() })));
   // Ask card: a tick and "2 of 4 answered" as answers go in; boxes grow with the answer.
@@ -1392,7 +1394,7 @@ async function liveSession(id, tab = "") {
   let onCall = "";
   try { onCall = (await api("/api/settings")).onCall ?? ""; } catch {}
   const saved = keep(id, r.session.startedAt), me = user().name || r.worker;
-  livePage(app, { r, saved, first: first(r), me, stage: stageForTab("live", tab, saved.stage), questions: readyQuestions(openItems(r), r.prep.questions, 5, first(r)), onCall, api, toast, draftStatus, offline: () => offline,
+  livePage(app, { r, saved, first: first(r), me, stage: stageForTab("live", tab, saved.stage), questions: readyQuestions(openItems(r), r.prep.questions, ASK_MAX, first(r)), onCall, api, toast, draftStatus, offline: () => offline,
     photo: (files) => addProofs(id, files, saved, me, ""), writeUp: () => { sendDrafts(); location.hash = `#/session/${id}/tell`; } });
 }
 
@@ -1824,7 +1826,7 @@ const flowBar = (key, backHref, id) => { const n = stageAt(key) + 1, st = STAGES
   <div class="flow-prog" role="progressbar" aria-label="Session progress" aria-valuemin="1" aria-valuemax="8" aria-valuenow="${n}"><div style="transform:scaleX(${n / 8})"></div></div><div id="stage-host"></div>`; };
 // What the stage bar knows on Get ready and the write-up: the session screen's taps (from the draft) and the write-up so far.
 function stageState(r, saved, extra = {}) {
-  const L = saved.live ?? {}, tasks = r.prep ? byStage([...liveTasks(liveSteps(r.prep), readyQuestions(openItems(r), r.prep.questions, 5, first(r))), { id: "agree", kind: "agree" }, { id: "felt", kind: "felt" }]) : [];
+  const L = saved.live ?? {}, tasks = r.prep ? byStage([...liveTasks(liveSteps(r.prep), readyQuestions(openItems(r), r.prep.questions, ASK_MAX, first(r))), { id: "agree", kind: "agree" }, { id: "felt", kind: "felt" }]) : [];
   return { focus: !!r.prep, questions: !!r.prep?.questions?.length, material: r.prep?.guide?.material?.length ? true : null, well: L.well || saved.well, tasks: tasks.map((t) => ({ stage: taskStage(t, tasks), s: taskOut(t, L, saved)?.s, focus: t.focus })), tell: saved.tell || L.tell, words: saved.words, ...extra,
     // the write-up's answer wins; until it has one, the session screen's taps count
     next: extra.next?.length ? extra.next : L.next ?? [], seemed: extra.seemed?.length ? extra.seemed : L.seemed ?? [], felt: extra.felt || L.felt?.pick, safe: !!(extra.safe || saved.sg || taskOut({ kind: "safe", id: "sg" }, L, saved)) };
@@ -1834,7 +1836,8 @@ function drawStageBar(key, id, state) {
   if (!host) return;
   host.innerHTML = stageBarHtml({ id, current: key, state });
   const r = find(id);
-  if (r?.session) clockChip(host.querySelector("[data-clock]"), r.session.startedAt, r.session.signWithinMins);
+  const slot = host.querySelector("[data-clock]"); // the chip goes inside the slot, so the slot keeps its place on the bar
+  if (r?.session && slot) clockChip(slot.appendChild(document.createElement("div")), r.session.startedAt, r.session.signWithinMins);
   host.querySelector(".here")?.scrollIntoView({ block: "nearest", inline: "center" });
 }
 // A stage's own header: what to do now (with Show me how), why it matters, something to say, numbered prompts, a tip.

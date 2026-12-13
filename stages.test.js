@@ -2,8 +2,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { STAGES, GROUPS, stageAt, stageHref, taskStage, byStage, stageForTab, resumeStage, stageChecks, stageDone, signBlockers, stageBarHtml, stageGuide, CHIPS, whenChip } from "./public/stages.js";
-import { writeUpFill } from "./public/live.js";
+import { checkInName, knowLines, STAGES, GROUPS, stageAt, stageHref, taskStage, byStage, stageForTab, resumeStage, stageChecks, stageDone, signBlockers, stageBarHtml, stageGuide, CHIPS, whenChip } from "./public/stages.js";
+import { writeUpFill, taskOut } from "./public/live.js";
 
 const KEYS = ["ready", "checkin", "focus", "next", "felt", "tell", "check", "sign"];
 const css = readFileSync(new URL("./public/styles.css", import.meta.url), "utf8");
@@ -142,4 +142,30 @@ test("motion respects reduced motion: no buzz, no shake, still demos", () => {
   const live = src("liveview.js"), app = src("app.js");
   assert.match(live, /const buzz = \(\) => !reduced\(\) && navigator\.vibrate/);
   assert.match(app, /if \(!calm\.matches\) \{ box\.animate\(/);
+});
+
+test("Get ready in plain words: check-ins are just the area; What to know has 3 lines, no score twice, codes in brackets", () => {
+  assert.equal(checkInName("Isolation 2/10: one question on how the week was"), "Isolation");
+  assert.equal(checkInName("Mental health (6)"), "Mental health");
+  const lines = knowLines(["Money and rent scored 8/10 on the risk assessment.", "Money and rent: 8 (form: 4/5)", "WR-5 Support plan: 1) Pay rent on time.", "Money and rent: 7 (past arrears, no budget).", "Prefers mornings."]);
+  assert.deepEqual(lines, ["Money and rent scored 8/10 on the risk assessment.", "Support plan (WR-5): Pay rent on time.", "Money and rent: past arrears, no budget."]);
+});
+
+test("the session counts tasks within each stage, and asks at most 3 questions", () => {
+  const live = src("liveview.js"), app = src("app.js");
+  assert.match(live, /const inStage = \(t\) => `\$\{STAGES\[stageAt\(stageOf\(t\)\)\]\.title\} · \$\{ofStage\(t\)\.indexOf\(t\) \+ 1\} of \$\{ofStage\(t\)\.length\}`/);
+  assert.doesNotMatch(live, /Task \$\{tasks\.indexOf/);
+  assert.match(app, /const ASK_MAX = 3;/);
+  assert.doesNotMatch(app, /readyQuestions\(openItems\(r\), (r\.prep|p)\.questions, 5,/);
+  // A 6-step guide with 3 questions: no stage has more than 4 tasks.
+  const tasks = [{ kind: "step", i: 0 }, ...[1, 2, 3].map((n) => ({ kind: "ask", id: `q${n}` })), ...[1, 2, 3, 4, 5].map((i) => ({ kind: "step", i })), { kind: "safe", id: "sg" }, { kind: "agree", id: "agree" }, { kind: "felt", id: "felt" }];
+  const per = {}; for (const t of tasks) per[taskStage(t, tasks)] = (per[taskStage(t, tasks)] ?? 0) + 1;
+  assert.ok(Object.values(per).every((n) => n <= 4), JSON.stringify(per));
+});
+
+test("the tap-first cards count as done once their taps are in", () => {
+  assert.ok(!taskOut({ kind: "agree", id: "agree" }, { next: [] }));
+  assert.equal(taskOut({ kind: "agree", id: "agree" }, { next: [{ text: "Post the form" }] }).s, "done");
+  assert.equal(taskOut({ kind: "felt", id: "felt" }, { seemed: ["Settled"] }).s, "done");
+  assert.match(src("styles.css"), /\.lv-tog-b\{/); // its own class: .lv-tick is the task list's
 });

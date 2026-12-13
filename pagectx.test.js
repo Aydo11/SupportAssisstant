@@ -118,6 +118,10 @@ test("assistant opens by itself on session pages only, beside the page, and reme
   assert.equal(asstAutoOpen({ page: "check", dock: false, pref: "open" }), false); // phone or tablet: never by itself
   assert.equal(asstAutoOpen({ page: "today", dock: true, pref: null }), false);
   assert.equal(asstAutoOpen({ page: "residents", dock: true, pref: "open" }), true);
+  // Session stages on a laptop under 1280px: folded to its side tab unless the worker opened it before.
+  assert.equal(asstAutoOpen({ page: "session", dock: true, pref: null, vw: 1200 }), false);
+  assert.equal(asstAutoOpen({ page: "session", dock: true, pref: "open", vw: 1200 }), true);
+  assert.equal(asstAutoOpen({ page: "session", dock: true, pref: null, vw: 1440 }), true);
 });
 
 test("docked assistant keeps the page at least 480px: profile panel goes first, then the residents list", () => {
