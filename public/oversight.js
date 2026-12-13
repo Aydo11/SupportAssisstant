@@ -1,6 +1,6 @@
 // Manager oversight: one list of everything that needs a manager's eye across the team, sorted by urgency,
 // each item linking straight into the right part of the tenant's file, plus one card per support worker.
-import { alerts, sinceContact, workerStats, contactLate, contactUrgent } from "./timeline.js";
+import { alerts, sinceContact, workerStats, contactLate, contactUrgent, signedOnTime, hoursMins, SESSION_RULES } from "./timeline.js";
 import { actionState } from "./todo.js";
 import { ago } from "./drafts.js";
 
@@ -71,6 +71,9 @@ export function oversight(residents, today, role, plans = {}) {
   if (!["manager", "admin", "auditor"].includes(role)) return ""; // the managing agent gets figures, not a to-do list into files they cannot open
   const items = [...residents.flatMap((r) => itemsFor(r, today)), ...planItems(plans)].sort((a, b) => a.level - b.level || a.r.name.localeCompare(b.r.name));
   const workers = workerStats(residents, today);
+  // Sessions signed within the session and write-up time (Settings), last 4 weeks. Only notes with a start time count.
+  const signing = signedOnTime(residents.flatMap((r) => r.notes ?? []), today), within = hoursMins(SESSION_RULES.signWithinMins), often = signing.filter((x) => x.often);
+  const signOf = (name) => signing.find((x) => x.worker === name);
   const props = [...new Set(residents.map((r) => r.property))].sort();
   const opt = (v, label = v) => `<option value="${esc(v)}">${esc(label)}</option>`;
   const card = (w) => {
@@ -78,7 +81,8 @@ export function oversight(residents, today, role, plans = {}) {
     return `<div class="card ov-staff"><div class="row between"><b>${esc(w.worker)}</b>${urgent ? `<span class="pill RED">${urgent} urgent</span>` : mine.length ? `<span class="pill AMBER">${mine.length} to check</span>` : `<span class="pill GREEN">All clear</span>`}</div>
       <dl class="ov-figs"><div><dt>Residents</dt><dd>${w.residents}</dd></div><div><dt>Contacts</dt><dd title="Contacts done against the expected contacts since move-in">${w.done} of ${w.expected}</dd></div>
       <div><dt>With proof</dt><dd>${w.done ? Math.round((w.withProof / w.done) * 100) : 0}%</dd></div><div><dt>Overdue actions</dt><dd>${w.overdue ? `<b class="bad">${w.overdue}</b>` : 0}</dd></div>
-      <div><dt>Not seen 7+ days</dt><dd>${w.noContact.length ? `<b class="bad">${w.noContact.length}</b>` : 0}</dd></div></dl>
+      <div><dt>Not seen 7+ days</dt><dd>${w.noContact.length ? `<b class="bad">${w.noContact.length}</b>` : 0}</dd></div>
+      <div><dt>Signed within ${within}</dt><dd title="Sessions in the last 4 weeks signed within ${within} of the start">${signOf(w.worker) ? `${signOf(w.worker).often ? `<b class="bad">${signOf(w.worker).pct}%</b>` : `${signOf(w.worker).pct}%`} <span class="muted">of ${signOf(w.worker).total}</span>` : "–"}</dd></div></dl>
       <div class="row"><button class="link-btn" data-show="${esc(w.worker)}">Show their items (${mine.length})</button><a href="#/worker/${encodeURIComponent(w.worker)}">Worker audit</a></div></div>`;
   };
   const count = (lvl) => items.filter((x) => x.level === lvl).length;
@@ -90,6 +94,8 @@ export function oversight(residents, today, role, plans = {}) {
       <label>Property <select data-f="prop"><option value="">All</option>${props.map((p) => opt(p)).join("")}</select></label></div>
     <div class="ov-list">${items.map(itemRow).join("") || `<div class="banner GREEN">Nothing needs your attention right now ✓</div>`}</div>
     <div class="muted ov-none" hidden>Nothing matches these filters.</div></div>
+    <div class="card ov-sign"><h2>Sessions signed within ${within}</h2><div class="muted">Last 4 weeks, from Start session to signing. Only shown: nothing is blocked. Older notes with no start time are not counted.</div>
+      ${signing.length ? `<ul class="brief">${signing.map((x) => `<li><b>${esc(x.worker)}</b>: ${x.pct}% (${x.onTime} of ${x.total})${x.often ? ` <span class="pill AMBER">Often over</span>` : ""}</li>`).join("")}</ul>${often.length ? `<div>Often over ${within}: ${often.map((x) => esc(x.worker)).join(", ")}.</div>` : ""}` : `<div class="muted">No signed sessions with a start time in the last 4 weeks.</div>`}</div>
     <h2>Support staff</h2><div class="ov-cards">${workers.map(card).join("")}</div></section>`;
 }
 

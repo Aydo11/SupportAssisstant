@@ -6,6 +6,7 @@ import { liveSteps, liveTasks, taskOut, undone, outcomeOk, asksLeft, OUTCOME, mi
 import { SAFETY } from "/guide.js";
 import { icon } from "/shell.js";
 import { serviceBody } from "/guideview.js";
+import { clockChip } from "/signclock.js";
 import { areaOf, svg as areaIcon } from "/journey.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -39,6 +40,7 @@ export function livePage(app, ctx) {
       <div class="grow lv-who"><div class="lv-name"><b>${esc(first)}</b> <span class="muted">· ${esc(r.prep.mainFocus)}</span></div><div class="muted lv-clock" id="lv-clock"></div><div class="draft-status muted" id="draft-status" role="status"></div></div>
       <button type="button" class="lv-ai asst-btn" aria-label="Ask AI about this step">${SPARK}<span>Ask AI</span></button>
       <a class="lv-skip" href="#/session/${esc(r.id)}">Skip to write-up</a></header>
+    <div class="lv-signbar"><div id="lv-sign-clock"></div></div>
     <div class="lv-caps" role="group" aria-label="Quick captures">
       <button type="button" class="lv-cap lv-quote" data-cap="quote">${MIC}<span>Their words</span></button>
       <label class="lv-cap lv-photo">${icon("camera")}<span>Photo proof</span><input type="file" id="lv-cam" accept="image/*" capture="environment" class="sr" data-nokeep></label>
@@ -59,6 +61,7 @@ export function livePage(app, ctx) {
   wake(); document.addEventListener("visibilitychange", back);
   const clock = () => { const el = document.getElementById("lv-clock"); if (el) el.textContent = `Started ${hm(L.start)}${L.end ? ` · finished ${hm(L.end)} (${minutes(L.start, L.end)} min)` : ` · ${minutes(L.start, now())} min so far`}`; };
   const tick = setInterval(clock, 30e3);
+  clockChip(document.getElementById("lv-sign-clock"), r.session.startedAt, r.session.signWithinMins);
   addEventListener("hashchange", () => { lock?.release?.().catch(() => {}); document.removeEventListener("visibilitychange", back); clearInterval(tick); }, { once: true });
 
   // The small timeline at the top: every tap and capture with its time, latest last.

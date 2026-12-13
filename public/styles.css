@@ -1842,3 +1842,10 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
 .gr-focus .pill{white-space:normal;max-width:100%}
 .gap-q{display:flex;flex-direction:column;gap:6px;padding:8px 0;border-top:1px solid var(--line)}.gap-q:first-child{border-top:0}
 .gap-q .chips{margin:0}.gap-q textarea{margin:0}.gap-q .gap-go{align-self:flex-start;font-size:14px;min-height:36px;padding:0}
+/* Session and write-up time left: calm, amber near the end, words (not only colour) when over */
+.sign-clock{display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:600;padding:4px 10px;border-radius:999px;background:var(--hover);color:var(--muted);margin:4px 0}
+.sign-clock::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor;opacity:.6}
+.sign-clock.amber{background:var(--amber-soft);color:var(--amber-ink)}
+.sign-clock.over{background:none;padding-left:0;color:var(--bad)}
+.gr-time{margin:6px 0}
+.lv-signbar{padding:0 14px}.lv-signbar .sign-clock{font-size:13px;padding:2px 10px;margin:2px 0}.lv-signbar .sign-clock.over{padding-left:0}

@@ -2,7 +2,7 @@
 import { sessions } from "./public/timeline.js";
 import { quarters, addMonths } from "./public/plan.js";
 import { formLabel } from "./public/formtypes.js";
-import { planOverdue, recycledOutcomes } from "./public/timeline.js";
+import { planOverdue, recycledOutcomes, onTime, hoursMins, signTarget } from "./public/timeline.js";
 import { classify } from "./public/rmstypes.js";
 
 // Every threshold in one place.
@@ -40,7 +40,7 @@ export const RULES = {
   disclosure: ["High", "riskAssessed"], future: ["High", "honestRecords"], noPlan: ["High", "riskAssessed"], oldPlan: ["High", "riskAssessed"], recycled: ["High", "outcomeBased"],
   noSupport: ["High", "supportDelivered"], noFollowUp7: ["High", "riskAssessed"], mostlyWelfare: ["Medium", "supportDelivered"],
   sharedLogin: ["Medium", "honestRecords"], manyWriters: ["Medium", "personCentred"], noWorker: ["Medium", "supportDelivered"],
-  outOfOrder: ["Medium", "honestRecords"], noAuthor: ["Medium", "honestRecords"], oneLiner: ["Medium", "personCentred"],
+  signedLate: ["Medium", "honestRecords"], outOfOrder: ["Medium", "honestRecords"], noAuthor: ["Medium", "honestRecords"], oneLiner: ["Medium", "personCentred"],
   short: ["Medium", "outcomeBased"], tenancy: ["Medium", "honestRecords"], riskJump: ["Medium", "riskAssessed"], idInProofs: ["Medium", "honestRecords"],
 };
 export const AREAS = { riskAssessed: "Risk assessed", personCentred: "Person-centred", supportDelivered: "Support delivered", outcomeBased: "Outcome-based", honestRecords: "Honest records" };
@@ -153,6 +153,9 @@ export function checkFile(r, notes, others, opts = {}) {
   if (blank.length) add("blankScores", "Risks with no score", `${blank.map((k) => k.name).join(", ")} ${blank.length === 1 ? "has" : "have"} no score.`, null);
   const late = notes.filter((n) => days(n.date, wrote(n)) >= C.lateDays);
   if (late.length) add("late", `${s(late.length, "note")} entered ${C.lateDays}+ days late`, late.map((n) => `${fmt(n.date)} written ${fmt(wrote(n))} (${days(n.date, wrote(n))} days)`).join("; ") + ".", late[0]);
+  // Signed within the session and write-up time (Settings): counted under Honest records, Medium only, so never a RED on its own.
+  const timed = notes.filter((n) => n.signedMins != null), overTime = timed.filter((n) => !onTime(n));
+  if (overTime.length) add("signedLate", `${overTime.length} of ${timed.length} sessions signed over ${hoursMins(signTarget(overTime[0]))} after the start`, `${timed.length - overTime.length} of ${timed.length} sessions with a start time were signed on time. Over: ${overTime.map((n) => `${fmt(n.date)} (${hoursMins(n.signedMins)})`).join("; ")}.`, overTime[0]);
   const byDay = Object.groupBy(notes, wrote);
   for (const [day, list] of Object.entries(byDay)) if (list.length >= C.sittingNotes)
     add("batch", `${list.length} notes written in one sitting`, `${list.length} notes were written on ${fmt(day)}, for sessions on ${list.map((n) => fmt(n.date)).join(", ")}.`, list[0], null, undefined, day);

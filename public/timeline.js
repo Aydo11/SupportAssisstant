@@ -9,8 +9,40 @@ export const WELLBEING_PER_WEEK = 3;
 // When a note counts as on time. Same calendar day = on the day; within lateEntryHours = allowed but labelled "Written 1 day after";
 // after that only a LATE ENTRY. reminderAt: local time of the end-of-day reminder for unsigned sessions started today.
 // minWordsDid: the worker's own words in "What you did" before signing (Elaborate's words never count); min/aim/maxWordsDetails: the full note (RMS Full Details): 200 to sign, aim for 300 to 350.
-export const SESSION_RULES = { onTimeDays: 0, lateEntryHours: 48, reminderAt: "17:30", minWordsDid: 50, minWordsDetails: 200, aimWordsDetails: 300, maxWordsDetails: 350 };
+// signWithinMins: the session and its write-up should be signed within this many minutes of the start. An admin
+// changes it in Settings; each session keeps the value it started with. Shown and counted, never enforced.
+export const SESSION_RULES = { onTimeDays: 0, lateEntryHours: 48, reminderAt: "17:30", minWordsDid: 50, minWordsDetails: 200, aimWordsDetails: 300, maxWordsDetails: 350, signWithinMins: 90 };
 export const TIMING = SESSION_RULES; // same object; the name the daily audit already uses
+
+// ---------- Session and write-up within signWithinMins ----------
+export const SIGN_AMBER_MINS = 15; // the chip turns amber with this many minutes left
+export const minsSince = (from, to) => Math.max(0, Math.floor((Date.parse(to) - Date.parse(from)) / 6e4));
+export const hoursMins = (m) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${String(m % 60).padStart(2, "0")}` : ""}`); // 65 → "1 h 05"
+// The chip: time left from the server-stamped start, amber near the end, then "over" in words. null with no start time.
+export function signClock(startedAt, now = new Date(), target = SESSION_RULES.signWithinMins) {
+  if (!startedAt || Number.isNaN(Date.parse(startedAt))) return null;
+  const left = target - minsSince(startedAt, new Date(now).toISOString()), state = left <= 0 ? "over" : left <= SIGN_AMBER_MINS ? "amber" : "ok";
+  return { left, state, text: state === "over" ? `Over ${hoursMins(target)}, finish and sign now` : `Session and write-up: ${hoursMins(left)} left` };
+}
+// On a signed note. Notes from before (no signedMins) show nothing rather than a guess.
+export const signTarget = (n) => n?.signTarget ?? SESSION_RULES.signWithinMins;
+export const onTime = (n) => n?.signedMins != null && n.signedMins <= signTarget(n);
+export const signedLine = (n) => (n?.signedMins == null ? "" : `Signed ${hoursMins(n.signedMins)} after the start (${onTime(n) ? "on time" : `over ${hoursMins(signTarget(n))}`})`);
+// Managers: per worker, sessions signed within the time over the last `days` days, lowest first. often: 3+ sessions and under 3 in 4 on time.
+export function signedOnTime(notes, today, days = 28) {
+  const from = addDays(today, 1 - days), by = new Map();
+  for (const n of notes) {
+    if (n.signedMins == null || n.date < from || n.date > today) continue;
+    const x = by.get(n.worker || "Not recorded") ?? { worker: n.worker || "Not recorded", total: 0, onTime: 0 };
+    x.total++; if (onTime(n)) x.onTime++;
+    by.set(x.worker, x);
+  }
+  return [...by.values()].map((x) => ({ ...x, over: x.total - x.onTime, pct: Math.round((100 * x.onTime) / x.total), often: x.total >= 3 && x.onTime / x.total < 0.75 })).sort((a, b) => a.pct - b.pct || b.total - a.total);
+}
+// One reminder per session not signed by the target: [{ id, worker, text }]. open: [{ id, name, session }].
+const ukTime = (iso) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" });
+export const signReminders = (open, now = new Date()) => open.filter((x) => x.session && !x.session.signReminded && signClock(x.session.startedAt, now, x.session.signWithinMins ?? SESSION_RULES.signWithinMins)?.state === "over")
+  .map((x) => ({ id: x.id, worker: x.session.worker, text: `${String(x.name).split(" ")[0]}'s session from ${ukTime(x.session.startedAt)} isn't written up yet` }));
 // "Thu 26 Nov": how dates read in tables and alerts.
 export const shortDate = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).replace(",", "");
 const days = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / DAY);
