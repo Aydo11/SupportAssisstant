@@ -988,7 +988,7 @@ BARRIERS: ${line(b.barriers) || "[NOT GIVEN]"}` : "";
     }
     const x = elabInput({ name: r?.name, kind, label, ask: b.ask, text, facts, answers: b.answers });
     const ai = await ask("ELABORATE", x.input);
-    const check = checkElaborate(text, ai.text, r ? allNotes(r).map((n) => n.text) : [], x.facts);
+    const check = checkElaborate(text, ai.text, r ? allNotes(r).map((n) => n.text) : [], `${x.facts}\n${String(b.ask ?? "").slice(0, 200)}`); // WORKER ASKED counts as typed too
     return { before: text, after: check.ok ? ai.text : "", ok: check.ok, reason: check.reason ?? "", questions: [...new Set([...ai.questions, ...(check.asks ?? [])])].slice(0, 3) };
   },
   // Next steps suggested while writing up, from what is typed so far. They only fill the boxes; the worker edits them.

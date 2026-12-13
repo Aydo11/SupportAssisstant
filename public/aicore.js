@@ -85,6 +85,9 @@ const DATE_WORDS = /\b(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|mon|tue|tues
 // Stock phrases that add words but no facts. Rejected unless the worker typed them.
 export const FILLER = [/productive (session|meeting|discussion)/i, /positive(ly)? engage(d|ment)?/i, /engaged well/i, /good rapport/i, /in good spirits/i,
   /(fruitful|meaningful|constructive) (discussion|conversation|session)/i, /went well overall/i, /(was|were) receptive/i, /holistic(ally)?/i, /moving forward/i, /all (areas|aspects) (were )?(covered|discussed)/i, /no further (concerns|issues)/i];
+// Feelings and reactions Elaborate may not add (checked outside quotes; the first 5 letters must appear in what was typed).
+const FEELINGS = /\b(happy|happier|unhappy|pleased|glad|relieved|grateful|thankful|excited|upset|sad|angry|annoyed|frustrated|anxious|worried|nervous|scared|afraid|stressed|calm|calmer|confident|hopeful|proud|embarrassed|ashamed|lonely|overwhelmed|motivated|keen|eager|reluctant|enthusiastic|delighted|disappointed|content|comfortable|uncomfortable|positive|negative|felt|feels|feeling|seemed)\b/gi;
+const SAID = /\b(said|says|told (me|us|them|him|her)|mentioned|explained|expressed|shared that|reported)\b/i;
 const sentenceKeys = (t) => String(t ?? "").split(/(?<=[.!?])\s+/).map((x) => x.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()).filter((x) => x.split(" ").length >= 4);
 // facts: SESSION FACTS the worker already gave (other boxes, focus, plan, answers). Dates, numbers and quotes in them count as typed.
 export function checkElaborate(original, after, earlier = [], facts = "") {
@@ -94,9 +97,13 @@ export function checkElaborate(original, after, earlier = [], facts = "") {
   if (lines.every((x) => x.endsWith("?"))) return { ok: false, reason: "Not enough to write more yet, so your answer stays as it is.", asks: lines };
   // Questions go under the text as quick answers, never inside it (a question inside their quoted words is fine).
   if (String(after).replace(/"[^"]*"|“[^”]*”/g, "").includes("?")) return { ok: false, reason: "Put a question inside the text. Questions go below it." };
-  const known = `${original}\n${facts}`;
+  const known = `${original}\n${facts}`, bare = (t) => String(t).replace(/"[^"]*"|“[^”]*”/g, " ");
   const pad = FILLER.find((f) => f.test(after) && !f.test(original));
   if (pad) return { ok: false, reason: `Adds stock wording ("${after.match(pad)[0]}") instead of facts.` };
+  // No feelings, reactions or reported words nobody typed: "John said he was happy" needs "said" and "happy" in what was typed.
+  const feel = bare(after).match(FEELINGS)?.find((w) => !new RegExp(`\\b${w.slice(0, 5)}`, "i").test(known));
+  if (feel) return { ok: false, reason: `Adds a feeling or reaction ("${feel}") that nobody typed.` };
+  if (SAID.test(bare(after)) && !SAID.test(bare(known)) && !quotesIn(known).length) return { ok: false, reason: `Reports what someone said ("${bare(after).match(SAID)[0]}"), but nobody typed what they said.` };
   const keys = sentenceKeys(after), seen = new Set(earlier.flatMap(sentenceKeys));
   if (new Set(keys).size < keys.length) return { ok: false, reason: "Says the same sentence twice." };
   const copied = keys.find((k) => seen.has(k) && !sentenceKeys(known).includes(k));

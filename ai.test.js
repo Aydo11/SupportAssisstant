@@ -148,3 +148,15 @@ test("demo reader types forms by their content, keeps the provider's code and th
   const sorted = await ask("SORT", "RESIDENTS: Kit Demo; Sam Example\nFILE NAME: kit-scan-2.pdf", [files[1]]);
   assert.deepEqual([sorted.folder, sorted.code, sorted.residentName], ["plan", "WR-5", "Kit Demo"]);
 });
+
+test("Elaborate never invents a feeling, a reaction or what someone said", async () => {
+  const { checkElaborate } = await import("./public/aicore.js");
+  const typed = "We rang the GP together. The GP told us that John has been accepted.";
+  // The real AI's answer to this box: "John said he was happy with this" was never typed.
+  const real = "We rang the GP together, and the GP told us that John has been accepted. John said he was happy with this. We then looked at his support plan to focus on money management.";
+  assert.match(checkElaborate(typed, real).reason, /feeling or reaction \("happy"\)/);
+  assert.match(checkElaborate("rang the GP, John accepted", "We rang the GP. John was accepted. He said it was a big step.").reason, /Reports what someone said/);
+  assert.match(checkElaborate(typed, "We rang the GP together. John seemed relieved.").reason, /"seemed"|"relieved"/);
+  assert.equal(checkElaborate(typed, "We rang the GP together, and the GP told us that John has been accepted. John was happy with this.", [], "Worker's answers to your questions:\n- How did John react? he was happy").ok, true); // the worker's answer
+  assert.equal(checkElaborate('rang GP; John said "brilliant"', 'We rang the GP. John said "brilliant".').ok, true); // their quoted words
+});
