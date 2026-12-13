@@ -99,6 +99,22 @@ const lookIn = (store) => { try { return JSON.parse(store.getItem("look") || "{}
 export const roadmapStyle = (store) => (STYLES.includes(lookIn(store).roadmap) ? lookIn(store).roadmap : "path");
 export const setRoadmapStyle = (store, v) => store.setItem("look", JSON.stringify({ ...lookIn(store), roadmap: v === "path" || !STYLES.includes(v) ? "" : v }));
 const PHASE = ["Settling in", "Building habits", "Keeping it going"];
+const plainTitle = (t) => t.replace(/\s*\(\d+\)$/, ""); // "CV written (3)" → "CV written"
+// What a resident has achieved, for a copy they keep: steps done, needs reached, outcomes, their own words, what's next.
+// Only what went well: no scores, no missed weeks.
+export function achievements(r, today = r.archived?.date ?? iso(Date.now())) {
+  const list = plans(r), cur = list.find((p) => p.current);
+  const done = list.flatMap((p) => stopsFor({ ...r, roadmap: p }, today).filter((s) => (p.current || s.from <= p.end) && (s.state === "done" || s.state === "talk"))
+    .map((s) => ({ plan: p.n, title: plainTitle(s.title), date: s.notes.at(-1)?.date ?? s.from, words: s.words })));
+  return {
+    first: r.name.split(" ")[0], since: r.moveIn, done,
+    plansDone: list.filter((p) => !p.current || today > p.end).length,
+    reached: r.risks.filter((k) => journeyOf(k.score) >= GOAL).map((k) => k.name),
+    outcomes: r.notes.filter((x) => x.date <= today && x.outcomeText).map((x) => ({ date: x.date, text: x.outcomeText })),
+    words: [...new Set(done.flatMap((d) => d.words))].slice(-6),
+    next: cur && !r.archived ? stopsFor({ ...r, roadmap: cur }, today).filter((s) => s.state === "current" || s.state === "upcoming").slice(0, 3).map((s) => plainTitle(s.title)) : [],
+  };
+}
 export const journeyOf = (score) => 11 - score;
 // A plan's weeks in blocks of 4 ("Month 1, 2, 3"), each past, now or ahead of today.
 export function monthsOf(stops, today) {
@@ -128,7 +144,7 @@ function ring(k, size = 56, label = true) {
     ${label ? `<b>${esc(k.short ?? k.name)}</b><small>${k.start != null ? `was ${k.start} ${d > 0 ? `<em class="up">↑${d}</em>` : d < 0 ? `<em class="dn">↓${-d}</em>` : "→"}` : ""}</small>` : ""}</span>`;
 }
 
-export function renderJourney(el, r, { resident = false, onMilestone } = {}) {
+export function renderJourney(el, r, { resident = false, onMilestone, onExport } = {}) {
   const today = r.archived?.date ?? iso(Date.now()), first = r.name.split(" ")[0]; // a stay that ended stops on the move-out date
   const list = plans(r), cur = list.find((p) => p.current) ?? null;
   // Every week of the stay, plan by plan. A plan closed early keeps only the weeks it reached.
@@ -264,7 +280,8 @@ export function renderJourney(el, r, { resident = false, onMilestone } = {}) {
       ${resident ? "" : `<div class="seg jstyle" role="group" aria-label="View"><span class="jstyle-l" aria-hidden="true">View</span>${STYLES.map((v) => `<button type="button" data-style="${v}" aria-pressed="${st.style === v}">${v[0].toUpperCase() + v.slice(1)}</button>`).join("")}</div>`}
       ${resident || list.length < 2 && years < 2 ? "" : `<div class="seg jzoom" role="group" aria-label="Zoom">${["year", "quarter", "month"].map((z) => `<button type="button" data-zoom="${z}" aria-pressed="${z === "month"}">${z[0].toUpperCase() + z.slice(1)}</button>`).join("")}</div>`}
       <button type="button" class="btn ghost sm" data-act="all" aria-pressed="false">Show all</button>
-      <button type="button" class="btn ghost sm" data-act="list" aria-pressed="false">List view</button></div>
+      <button type="button" class="btn ghost sm" data-act="list" aria-pressed="false">List view</button>
+      ${onExport && !resident ? `<button type="button" class="btn ghost sm" data-act="export">${svg("check", 16)} What ${esc(first)} has achieved (PDF)</button>` : ""}</div>
     <div class="milestone" role="status" hidden></div>
     ${goals()}<div class="jr-body"></div>
   </div>
@@ -330,6 +347,7 @@ export function renderJourney(el, r, { resident = false, onMilestone } = {}) {
     if (act === "close") return close();
     if (act === "prev" || act === "next") return open(openIdx + (act === "next" ? 1 : -1));
     if (act === "now") return toNow();
+    if (act === "export") return onExport();
     if (act === "list") { st.list = t.getAttribute("aria-pressed") !== "true"; t.setAttribute("aria-pressed", st.list); return draw(); }
     if (act === "all") { st.showAll = t.getAttribute("aria-pressed") !== "true"; t.setAttribute("aria-pressed", st.showAll); return draw(); }
     if (act === "earlier") { st.earlier = !st.earlier; draw(); return body.querySelector('[data-act="earlier"]').focus(); }

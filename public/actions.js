@@ -4,7 +4,7 @@ import { wholeFile, wholeCsv, wholePdfBlocks, sectionsFor, coveredTo } from "/wh
 // and the Actions tab: one to-do list for the resident, each item dealt with in one or two taps.
 // Signed notes are never edited: fixes are LATE ENTRIES or new records, with who and when.
 import { icon, user, avatar, photoUrl, canAdd } from "/shell.js";
-import { renderJourney, stopsFor } from "/journey.js";
+import { renderJourney, stopsFor, achievements } from "/journey.js";
 import { sessions, writtenLabel } from "/timeline.js";
 import { proofForm, proofWire } from "/files.js";
 import { post } from "/aiui.js";
@@ -71,7 +71,7 @@ export function wireMap(root, r) {
       : `<div class="row between rp-map-bar"><span class="muted">${esc(summary)}</span><button type="button" class="btn ghost sm rp-collapse" aria-expanded="true">Hide map</button></div><div id="journey"></div>`;
     if (details) details.hidden = closed;
     slot.querySelector("button").onclick = () => { localStorage.setItem(mapKey(), closed ? "0" : "1"); draw(); slot.querySelector("button").focus(); };
-    if (!closed) renderJourney(slot.querySelector("#journey"), r, { photo: photoUrl(r) });
+    if (!closed) renderJourney(slot.querySelector("#journey"), r, { onExport: () => exportAchievements(r) });
   };
   draw();
 }
@@ -303,6 +303,21 @@ export function exportRisks(r, format) {
   if (format === "sheet") download(`${name}.csv`, risksSheet(r), "text/csv;charset=utf-8");
   if (format === "pdf") downloadHtmlPdf(name, `${sheetHead(r, `${nameFor(r, a)}: risk assessment`, `${r.risks.length} risks, highest first`)}${riskRows(r).map((row) => `<div class="ev"><h2>${esc(row[0])}: ${esc(row[1])}/10 (${esc(row[2])})</h2>${RISK_COLUMNS.slice(3).map((c, i) => `<p><b>${esc(c)}:</b> ${esc(row[i + 3] || "None")}</p>`).join("")}</div>`).join("")}${r.goals?.length ? `<div class="ev"><h2>Support plan goals</h2>${r.goals.map((g) => `<p>${esc(g.text ?? g)}</p>`).join("")}</div>` : ""}`);
   logExport(r, `risk assessment, ${r.risks.length} risks`, format);
+}
+// A copy for the resident of what they have achieved, in plain words: no scores and nothing missed.
+export function exportAchievements(r) {
+  const a = anon(), x = achievements(r), who = a ? nameFor(r, a) : x.first, today = new Date().toISOString().slice(0, 10);
+  if (!x.done.length && !x.outcomes.length && !x.reached.length) return alert(`Nothing to show yet. Once ${who} has done a step on the roadmap, it will be here.`);
+  const ul = (items) => `<ul>${items.map((i) => `<li>${esc(i)}</li>`).join("")}</ul>`;
+  downloadHtmlPdf(`${nameFor(r, a)} - What I have achieved - ${today}`, `<h1>Well done, ${esc(who)}</h1>
+    <p>This is what you have achieved since you moved in on ${esc(nice(x.since))}.${x.plansDone ? ` You have finished ${x.plansDone} plan${x.plansDone === 1 ? "" : "s"}.` : ""}</p>
+    ${x.reached.length ? `<h2>Things you have reached</h2>${ul(x.reached)}` : ""}
+    ${x.outcomes.length ? `<h2>What you have achieved</h2>${ul(x.outcomes.map((o) => `${nice(o.date)}: ${o.text}`))}` : ""}
+    ${x.done.length ? `<h2>Steps you have done (${x.done.length})</h2>${ul(x.done.map((d) => `${nice(d.date)}: ${d.title}`))}` : ""}
+    ${x.words.length ? `<h2>In your own words</h2>${x.words.map((w) => `<p>${esc(w)}</p>`).join("")}` : ""}
+    ${x.next.length ? `<h2>Coming up next</h2>${ul(x.next)}` : ""}
+    <p class="muted">From ${esc(user().name)}, your support worker, on ${esc(nice(today))}.</p>`, "Prototype: fictional residents only");
+  logExport(r, "what the resident has achieved", "pdf");
 }
 // "Download whole file": tick what to include (all ticked to start), then one PDF or one spreadsheet. Same access as opening the file.
 export function exportWhole(r, keys, format) {
