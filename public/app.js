@@ -56,10 +56,10 @@ import { clockChip } from "/signclock.js";
 import { guidedPage } from "/guided.js";
 import { formLabel, codeFor, typeName, typeOf, useFormSets, formSets, READ_TYPES } from "/formtypes.js";
 import { formCodesCard } from "/formsettings.js";
-import { servicesCard, guideCard, materialLine } from "/guideview.js";
+import { servicesCard, guideCard, materialLine, personCard } from "/guideview.js";
 import { livePage } from "/liveview.js";
 import { canGoLive, pickIdeas, placeText, liveSteps, liveTasks, taskOut } from "/live.js";
-import { STAGES, stageAt, stageHref, stageBarHtml, stageGuide, stageForTab, signBlockers, byStage, taskStage, checkInName, knowLines } from "/stages.js";
+import { STAGES, stageAt, stageHref, stageBarHtml, stageGuide, stageForTab, signBlockers, byStage, taskStage, checkInName, knowLines, timeGuide } from "/stages.js";
 import { openDemo } from "/demo.js";
 import { aiWorking, landed, autoTick } from "/working.js";
 import { strengthsQ, feltLine, FELT, FACE, IDEAS, ideaOf, ideaLabel, readBack, readBackLine, readBackProblem } from "/voice.js";
@@ -1003,7 +1003,7 @@ async function prep(id, choice) {
       ${dateField({ id: "pp-date", label: "Date of the visit (on the sheet)", value: "", chips: dayChips(), rule: notFuture, marks: calMarks(r) })}
       <label for="pp-text">Everything the sheet says</label><textarea id="pp-text" rows="8" class="big" placeholder="Times, their answers, their words in quotes, what you did, risks worked on, proof, next steps (what, who, when)"></textarea>
       <button class="btn">Save late entry</button></form></details></div></div>
-  ${r.session ? `<div id="gr-clock"></div>` : `<div class="muted gr-time">From Start session you have ${hoursMins(r.signWithinMins ?? SESSION_RULES.signWithinMins)} for the session and the write-up, signed.</div>`}
+  ${r.session ? `<div id="gr-clock"></div>` : `<div class="muted gr-time">About an hour with them: ${esc(timeGuide())}.</div><div class="muted gr-time">From Start session you have ${hoursMins(r.signWithinMins ?? SESSION_RULES.signWithinMins)} for the session and the write-up, signed.</div>`}
   <div class="cta">${btn(`#/live/${id}`, "Start session")}</div>`;
   app.querySelector("#paper-print").onclick = () => paperSheet(r, readyQuestions(openItems(r), p.questions, ASK_MAX, first(r)), p.proofToCollect ?? []);
   wirePickers(app);
@@ -1022,7 +1022,7 @@ async function prep(id, choice) {
   // Session guide: step by step for today's focus. The assistant can say the next step from it.
   // What to know and today's steps, short, on the screen; the whole guide is under More.
   const know = (g) => { const k = app.querySelector("#gr-know"); if (!k || !g) return; k.hidden = false;
-    k.innerHTML = `<h2 class="gr-bg">Before you go</h2>${g.know?.length ? `<div class="label">What to know about ${esc(first(r))}</div><ul class="brief gd-know">${knowLines(g.know.map((x) => x.text)).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}<div class="label">Today's steps</div><ol class="brief">${g.steps.map((x) => `<li>${esc(x.title)}</li>`).join("")}</ol><div class="muted">You go through them one at a time on the session screen.</div>`; materialLine(k, g, { first: first(r), toast }); };
+    k.innerHTML = `<h2 class="gr-bg">Before you go</h2>${personCard(r, first(r))}${g.know?.length ? `<div class="label">What to know about ${esc(first(r))}</div><ul class="brief gd-know">${knowLines(g.know.map((x) => x.text)).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}<div class="label">Today's steps</div><ol class="brief">${g.steps.map((x) => `<li>${esc(x.title)}</li>`).join("")}</ol><div class="muted">You go through them one at a time on the session screen.</div>`; materialLine(k, g, { first: first(r), toast }); };
   know(r.prep.guide);
   guideCard(app.querySelector("#gd"), { api, r, first: first(r), draft: kept, toast, open: openItems(r), onReady: know, auto: true }).then((gd) => (app.pageState = () => ({ guide: gd.state() })));
   // Ask card: a tick and "2 of 4 answered" as answers go in; boxes grow with the answer.

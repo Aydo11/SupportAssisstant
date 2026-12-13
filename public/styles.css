@@ -2037,3 +2037,6 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
 .lv-faces5{flex-wrap:nowrap;gap:6px}.lv-faces5 .lv-face{flex:1 1 0;min-width:0;padding:6px 2px}.lv-face span+span{font-size:13px;line-height:1.2;text-align:center}
 .gap-list li.ok{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.gap-change{font-size:14px;min-height:32px;padding:0}
 .gap-edit .row{display:flex;gap:12px;align-items:center}.gap-q .chip[aria-pressed="true"]{background:var(--brand);color:#fff;border-color:var(--brand)}
+.person-card{border-left:4px solid var(--brand);padding:10px 14px;margin:8px 0}.person-card summary{cursor:pointer;min-height:36px;display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.person-card .brief{margin:6px 0;padding-left:18px;display:grid;gap:4px;line-height:1.4}.person-card .pc-src{font-size:12px}
+.person-card[open] summary .muted{display:none}

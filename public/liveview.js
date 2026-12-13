@@ -5,14 +5,14 @@
 import { liveSteps, liveTasks, taskOut, undone, outcomeOk, asksLeft, OUTCOME, minutes, writeUpFill, splitQuote } from "/live.js";
 import { SAFETY } from "/guide.js";
 import { icon } from "/shell.js";
-import { serviceBody } from "/guideview.js";
+import { serviceBody, personCard } from "/guideview.js";
 import { clockChip } from "/signclock.js";
 import { areaOf, svg as areaIcon } from "/journey.js";
 import { openMaterial } from "/materialview.js";
 import { strengthsQ, FELT, FACE } from "/voice.js";
 import { SR, MIC, micBtn, wireMics as wireMicsIn } from "/mic.js";
 import { tellCard, wireTellKind } from "/tellui.js";
-import { byStage, taskStage, STAGES, stageAt, stageHref, stageBarHtml, stageGuide, stageChecks, stageDone, CHIPS, whenChip } from "/stages.js";
+import { byStage, taskStage, STAGES, stageAt, stageHref, stageBarHtml, stageGuide, stageChecks, stageDone, CHIPS, whenChip, shortVisit } from "/stages.js";
 import { PRESENTED, nextSessionDate, dayWords } from "/timeline.js";
 import { IDEAS } from "/voice.js";
 import { openDemo } from "/demo.js";
@@ -57,6 +57,7 @@ export function livePage(app, ctx) {
         ${mats.length ? `<button type="button" class="lv-mats" id="lv-mats" aria-haspopup="dialog" aria-label="Materials (${mats.length})">${icon("list", 18)}<span>Materials (${mats.length})</span></button>` : ""}
         <a class="lv-skip" href="#/session/${esc(r.id)}/tell">Skip to write-up</a></div></details></header>
     <div id="lv-stages"></div><div id="lv-sign-clock" hidden></div>
+    ${personCard(r, first, { open: false })}
     <div class="lv-caps" role="group" aria-label="Quick captures">
       <button type="button" class="lv-cap lv-quote" data-cap="quote">${MIC}<span>Their words</span></button>
       <label class="lv-cap lv-photo">${icon("camera")}<span>Photo proof</span><input type="file" id="lv-cam" accept="image/*" capture="environment" class="sr" data-nokeep></label>
@@ -136,7 +137,7 @@ export function livePage(app, ctx) {
     const k = stageOf(t), st = STAGES[stageAt(k)], firstTask = firstOf(k) === tasks.indexOf(t), x = steps[t.i];
     const gd = stageGuide(k, { first, focus: r.prep.mainFocus, say: x?.say || "", lastAsk: tasks.find((y) => y.kind === "ask")?.title ?? "", hadVisit: (r.notes ?? []).length > 0, me });
     const c = stageChecks(k, stState()), ok = c.filter((y) => y.ok).length, done = stageDone(k, stState());
-    return `<div class="st-head" data-st="${k}"><div class="st-top"><span class="st-n">Stage ${stageAt(k) + 1} of 8 · ${st.group}</span><h2 class="st-title">${esc(st.title)}</h2></div>
+    return `<div class="st-head" data-st="${k}"><div class="st-top"><span class="st-n">Stage ${stageAt(k) + 1} of 8 · ${st.group}${st.mins ? ` · about ${st.mins} min` : ""}</span><h2 class="st-title">${esc(st.title)}</h2></div>
       <div class="st-todo"><span><b>What to do now:</b> ${esc(gd.todo)}</span><button type="button" class="btn ghost sm st-demo" data-demo="${k}">${icon("chevron", 16)} Show me how</button></div>
       <div class="st-why">Why it matters: ${esc(gd.why)}</div>
       ${firstTask ? `${gd.say ? `<div class="st-say"><div class="lv-lbl">Say something like…</div><p class="lv-say">“${esc(gd.say)}”</p></div>` : ""}
@@ -447,7 +448,7 @@ export function livePage(app, ctx) {
     body.innerHTML = `<section class="lv-sum stack" aria-labelledby="lv-h">
       <div class="lv-fin">${icon("check", 30)}</div><h1 id="lv-h" tabindex="-1">Session done. Well done.</h1>
       <div class="card"><div><b>${hm(L.start)} to ${hm(L.end)}</b> · ${minutes(L.start, L.end)} minute${minutes(L.start, L.end) === 1 ? "" : "s"} · In person</div><div class="muted">Focus: ${esc(r.prep.mainFocus)}</div>
-        ${L.endOnPhone ? `<div class="muted">Finished with no signal: the time is from this phone.</div>` : ""}</div>
+        ${L.endOnPhone ? `<div class="muted">Finished with no signal: the time is from this phone.</div>` : ""}${shortVisit(minutes(L.start, L.end), first) ? `<div class="alert info" role="note">${esc(shortVisit(minutes(L.start, L.end), first))}</div>` : ""}</div>
       ${tellCard({ first, live: true })}
       <div class="lv-counts"><span class="pill GREEN">${n("done")} done</span><span class="pill AMBER">${n("not")} not today</span><span class="pill RED">${n("no")} said no</span></div>
       ${taskRows(tasks, false)}

@@ -135,6 +135,24 @@ export const FLAG_RULES = {
   literacy: /can.?t read|cannot read|read(s|ing)? (english )?(a little|with help|poorly)|literacy|hard to read|struggles? (to|with) read/i,
   interpreter: /interpreter/i,
 };
+// "How to work with them": language, interpreter, reading, phone, best time, likes and dislikes, copied word for word from
+// the needs assessment and preferences, so it is never cut or reworded. Language and interpreter first.
+const HOW = /interpreter|first language|speaks |translat|read(s|ing)?\b|writ(e|ten|ing)\b|literacy|hearing|deaf|sight|wheelchair|mobility|learning (disab|diffic)|no phone|no credit|no mobile|morning|afternoon|evening|prefer|likes?\b|doesn.?t like|dislikes?|avoid|trigger|calm|anxious in|female worker|male worker/i;
+export function workWith(r = {}) {
+  const docs = r.documents ?? {}, out = [];
+  for (const [source, t] of [["Needs assessment", docs.needs], ["Preferences", r.preferences], ["Risk assessment", docs.risk]]) {
+    for (const s of sentences(t)) if (HOW.test(s) && !/^[A-Z]{1,4}-\d+/.test(s) && !out.some((x) => x.text === s)) out.push({ source, text: s });
+  }
+  const first = (x) => (/interpreter|first language|speaks |translat/i.test(x.text) ? 0 : 1);
+  return out.sort((a, b) => first(a) - first(b)).slice(0, 5);
+}
+// "What they want", in their own words: wishes from the needs assessment, then their latest quoted words from a signed note.
+export function wantsOf(r = {}) {
+  const out = sentences(r.documents?.needs).filter((s) => /\bwants?\b|would like|hopes?\b|wish|goal is|dreams?\b/i.test(s) && !/interpreter|translat/i.test(s)).map((text) => ({ source: "Needs assessment", text }));
+  const n = [...(r.notes ?? [])].sort((a, b) => String(b.date ?? "").localeCompare(String(a.date ?? ""))).find((x) => /[“"][^”"]{3,160}[”"]/.test(x.text ?? ""));
+  if (n) out.push({ source: `Last session${n.date ? ` (${day(n.date)})` : ""}`, text: `They said ${n.text.match(/[“"][^”"]{3,160}[”"]/)[0]}` });
+  return out.slice(0, 3);
+}
 // r: the resident ({ name, documents, preferences, notes, risks }). ctx: { topic, risk, goal, week, open: [{ text, status }] }.
 // goalFrom: where the goal came from when it is not this week's plan (e.g. "Today's planned outcome").
 export function personFacts(r = {}, { topic = "", risk = null, goal = "", week = null, open = [], goalFrom = "Support plan" } = {}) {

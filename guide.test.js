@@ -255,3 +255,14 @@ test("What to know lines are short and whole: never cut mid-word, the resident's
   assert.equal(s.text, 'Rent paid for week 12 (outcome achieved). They said "I checked the app myself this time".');
   assert.ok(facts.every((f) => f.text.length <= 220 && !/\w$/.test(f.text) || f.text.length < 220));
 });
+
+test("How to work with them and What they want come word for word from the file", async () => {
+  const { workWith, wantsOf } = await import("./public/guide.js");
+  const r = { documents: { needs: "SD-1 Needs (1 Nov). Drinks more than they want to and wants to cut down. No photo ID. First language Polish; wants an interpreter for appointments." }, preferences: "Afternoons. Likes things written down.",
+    notes: [{ date: "2026-11-01", text: 'They said "old words"' }, { date: "2026-12-01", text: 'Dee said "I want to stop when I want to"' }] };
+  const how = workWith(r).map((x) => x.text);
+  assert.equal(how[0], "First language Polish; wants an interpreter for appointments."); // language first
+  assert.ok(how.includes("Likes things written down."));
+  assert.deepEqual(wantsOf(r).map((x) => x.text), ["Drinks more than they want to and wants to cut down.", 'They said "I want to stop when I want to"']);
+  assert.deepEqual(workWith({}), []);
+});

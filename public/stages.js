@@ -5,15 +5,20 @@ import { strengthsQ } from "./voice.js";
 
 export const STAGES = [
   { key: "ready", group: "Before", title: "Get ready", page: "prep" },
-  { key: "checkin", group: "During", title: "Check in", page: "live" },
-  { key: "focus", group: "During", title: "Today's focus", page: "live" },
-  { key: "next", group: "During", title: "Agree what's next", page: "live" },
-  { key: "felt", group: "During", title: "How it felt", page: "live" },
+  { key: "checkin", group: "During", title: "Check in", page: "live", mins: 10 },
+  { key: "focus", group: "During", title: "Today's focus", page: "live", mins: 30 },
+  { key: "next", group: "During", title: "Agree what's next", page: "live", mins: 10 },
+  { key: "felt", group: "During", title: "How it felt", page: "live", mins: 5 },
   { key: "tell", group: "After", title: "Tell me and fill the gaps", page: "session" },
   { key: "check", group: "After", title: "Check the note", page: "session" },
   { key: "sign", group: "After", title: "Read back and sign", page: "session" },
 ];
 export const GROUPS = ["Before", "During", "After"];
+// A rough guide for an hour's support, not a rule: "Check in about 10 min · Today's focus about 30 min · …".
+export const VISIT_MINS = STAGES.reduce((a, s) => a + (s.mins ?? 0), 0);
+export const timeGuide = () => STAGES.filter((s) => s.mins).map((s) => `${s.title} about ${s.mins} min`).join(" · ");
+// Under 20 minutes is short for a support session: a gentle word on the finish screen, never a block.
+export const shortVisit = (mins, first = "them") => (mins > 0 && mins < 20 ? `That was ${mins} minute${mins === 1 ? "" : "s"}. A support session is usually about an hour. If it was short on purpose (${first} had to go, or wasn't up to it), say why in the write-up.` : "");
 export const stageAt = (key) => STAGES.findIndex((s) => s.key === key);
 export const stageHref = (key, id) => { const s = STAGES[stageAt(key)]; return s.page === "prep" ? `#/prep/${id}` : `#/${s.page}/${id}/${key}`; };
 

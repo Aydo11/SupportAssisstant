@@ -174,3 +174,11 @@ test("the stage bar says what is still to do in each stage", () => {
   const html = stageBarHtml({ id: "dee", current: "felt", state: { tasks: [{ stage: "checkin", s: "done" }] } });
   assert.match(html, /data-stage="checkin" title="Still to do: [^"]*Asked what&#39;s gone well/);
 });
+
+test("a time guide adds up to about an hour, and a short visit gets a gentle word", async () => {
+  const { VISIT_MINS, timeGuide, shortVisit } = await import("./public/stages.js");
+  assert.equal(VISIT_MINS, 55);
+  assert.match(timeGuide(), /^Check in about 10 min · Today's focus about 30 min/);
+  assert.match(shortVisit(8, "Dee"), /8 minutes.*Dee had to go/);
+  assert.equal(shortVisit(45), "");
+});

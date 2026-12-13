@@ -1,5 +1,5 @@
 // Settings → Services (the directory) and the Session guide card (Get ready and the session). Rules: guide.js.
-import { TOPICS, AREAS, REFER, LOCAL_IDEAS, SAFETY, topicName, checkWarning } from "/guide.js";
+import { TOPICS, AREAS, REFER, LOCAL_IDEAS, SAFETY, topicName, checkWarning, workWith, wantsOf } from "/guide.js";
 import { icon } from "/shell.js";
 import { aiWorking } from "/working.js";
 import { drop } from "/roommatchview.js";
@@ -135,6 +135,14 @@ export const checklistHtml = (g, { first, onCall }) => `<h2>Session guide: ${esc
   <h3>Safety</h3><ul>${SAFETY.map((x) => `<li>${esc(x)}</li>`).join("")}</ul><p>Emergency: 999. Manager or on-call: ${esc(onCall || "ask your manager")}.</p>`;
 
 // Get ready: one small line naming the session material made with the guide (material.js); each name opens a preview.
+// "How to work with them" and "What they want": straight from their file, word for word, never cut. Empty when the file has neither.
+export function personCard(r, first, { open = true } = {}) {
+  const how = workWith(r), want = wantsOf(r), li = (x) => `<li>${esc(x.text)} <span class="muted pc-src">${esc(x.source)}</span></li>`;
+  if (!how.length && !want.length) return "";
+  return `<details class="card person-card"${open ? " open" : ""}><summary><b>How to work with ${esc(first)}</b>${how[0] ? ` <span class="muted">· ${esc(how[0].text.length > 50 ? `${how[0].text.slice(0, 50)}…` : how[0].text)}</span>` : ""}</summary>
+    ${how.length ? `<ul class="brief">${how.map(li).join("")}</ul>` : `<div class="muted">Nothing in the file yet about language, reading or best times. Ask ${esc(first)} and add it to their preferences.</div>`}
+    ${want.length ? `<div class="label">What ${esc(first)} wants</div><ul class="brief">${want.map(li).join("")}</ul>` : ""}</details>`;
+}
 export function materialLine(el, g, { first, toast }) {
   const mats = g?.material ?? [], today = new Date().toISOString().slice(0, 10);
   if (!mats.length) return;
