@@ -10,7 +10,7 @@ export const WARNING = "Fictional test data only until the DPIA is signed off. D
 export const canRoomMatch = (role) => ["admin", "manager", "auditor"].includes(role); // the server checks the same
 
 // A drop box (the .drop style from the Files page): click or press Enter to choose, or drag files onto it. The chosen names show inside.
-const drop = (id, title, kinds, hint, accept, many) => `<label class="drop rm-drop" for="${id}"><input type="file" id="${id}" accept="${accept}"${many ? " multiple" : ""} aria-describedby="${id}-hint ${id}-got">
+export const drop = (id, title, kinds, hint, accept, many) => `<label class="drop rm-drop" for="${id}"><input type="file" id="${id}" accept="${accept}"${many ? " multiple" : ""} aria-describedby="${id}-hint ${id}-got">
   <span><b>${title}</b><br><span class="muted">${kinds}</span><br><span class="rm-pick">Choose ${many ? "files" : "a file"} or drop ${many ? "them" : "it"} here</span>
   <span class="muted rm-hint" id="${id}-hint">${hint}</span><span class="rm-got" id="${id}-got" aria-live="polite">Nothing chosen yet</span></span></label>`;
 const readB64 = (f) => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] ?? ""); r.onerror = no; r.readAsDataURL(f); });

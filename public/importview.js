@@ -1,6 +1,6 @@
 // Import from a spreadsheet (#/import/<properties|residents|staff>): pick a file, match its columns, check every row, then import.
 // The server reads and checks everything again on each step (sheetimport.js, server.js); this only shapes the screens.
-import { roommatchPage } from "/roommatchview.js";
+import { roommatchPage, drop } from "/roommatchview.js";
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const plural = (n, w) => `${n.toLocaleString("en-GB")} ${w}${n === 1 ? "" : "s"}`;
 const KINDS = {
@@ -28,8 +28,7 @@ export async function importPage({ app, api, icon, user }, kind) {
     <div class="card"><h2>1. Pick the file</h2>
       <p class="muted">An Excel workbook (.xlsx) or a .csv file, up to 5 MB and 2,000 rows, with headings in the first row. Pathway looks for: ${k.cols}.
       It never runs formulas or macros${kind === "staff" ? ", and never imports passwords: each new person with a username gets a one-time password and chooses their own when they first sign in" : ""}. Nothing is saved until you press Import.</p>
-      <label for="im-file">Spreadsheet file</label>
-      <input type="file" id="im-file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv">
+      <div class="rm-drops one">${drop("im-file", "Spreadsheet file", ".xlsx or .csv", `Headings in the first row: ${k.cols}.`, ".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv", false)}</div>
       <div class="alert" role="alert" id="im-err" hidden></div></div>
     <div id="im-map"></div><div id="im-check"></div><div id="im-done"></div><div class="sr" aria-live="polite" id="im-say"></div>`;
   const $ = (s) => app.querySelector(s), say = (t) => ($("#im-say").textContent = t);
@@ -39,8 +38,15 @@ export async function importPage({ app, api, icon, user }, kind) {
   const show = (sel, html) => { $(sel).innerHTML = html; const h = $(`${sel} h2`); if (h) { h.tabIndex = -1; h.focus(); } };
   const clearFrom = (...sels) => sels.forEach((s) => ($(s).innerHTML = ""));
 
+  { // the drop box: click to choose, or drag a file onto it (same box as Import from RoomMatch)
+    const input = $("#im-file"), box = input.closest(".drop");
+    box.ondragover = (e) => { e.preventDefault(); box.classList.add("over"); };
+    box.ondragleave = () => box.classList.remove("over");
+    box.ondrop = (e) => { e.preventDefault(); box.classList.remove("over"); const dt = new DataTransfer(); const f0 = e.dataTransfer.files[0]; if (!f0) return; dt.items.add(f0); input.files = dt.files; input.dispatchEvent(new Event("change")); };
+  }
   $("#im-file").onchange = async (e) => {
     const f = e.target.files[0];
+    $("#im-file-got").textContent = f ? `Chosen: ${f.name}` : "Nothing chosen yet"; $("#im-file").closest(".drop").classList.toggle("has", !!f);
     $("#im-err").hidden = true; clearFrom("#im-map", "#im-check", "#im-done");
     if (!f) return;
     if (!/\.(xlsx|csv)$/i.test(f.name)) return oops(new Error(/\.xlsm$/i.test(f.name) ? "This file has macros (.xlsm). Pathway does not take files with macros. Save it as .xlsx or .csv." : /\.xls$/i.test(f.name) ? "This is an old Excel file (.xls). Open it in Excel and save it as .xlsx or .csv." : "Pathway takes .xlsx or .csv files."));
@@ -128,7 +134,7 @@ export async function importPage({ app, api, icon, user }, kind) {
     try { done = await post("run", { update: !!app.querySelector("[name=im-up]:checked")?.value }); } catch (e) { btn.disabled = false; btn.textContent = "Try again"; throw e; }
     const { counts: n, results, temps } = done, skipped = results.filter((r) => r.outcome === "skipped");
     clearFrom("#im-map", "#im-check");
-    $("#im-file").value = "";
+    $("#im-file").value = ""; $("#im-file-got").textContent = "Nothing chosen yet"; $("#im-file").closest(".drop").classList.remove("has");
     show("#im-done", `<div class="card"><h2>Done</h2>
       <p><b>${n.added} added, ${n.updated} updated, ${n.skipped} skipped.</b> This import is logged with your name and the time.</p>
       ${skipped.length ? `<details${skipped.length <= 10 ? " open" : ""}><summary>Why ${skipped.length === 1 ? "1 row was" : `${skipped.length} rows were`} skipped</summary><ul>${skipped.slice(0, SHOW_MAX).map((r) => `<li>Row ${r.row}${r.name ? `, ${esc(r.name)}` : ""}: ${esc(r.why)}</li>`).join("")}</ul></details>` : ""}
