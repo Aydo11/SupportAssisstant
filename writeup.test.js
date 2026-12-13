@@ -36,10 +36,11 @@ test("proof is asked for too, but only as a prompt: a photo, a line, or No proof
 test("what the session screen fills in lands in a part of the page", () => {
   const steps = [{ title: "Check last time's step" }, { title: "Look at the rent statement" }, { title: "Agree the next step" }];
   const fill = writeUpFill({}, { steps, live: { out: { 0: { s: "done" }, 1: { s: "not", why: "Ran out of time" } }, caps: [{ k: "quote", text: "It's getting easier" }, { k: "worry", text: "Mentioned a debt collector" }], start: "2026-12-13T10:00:00Z", end: "2026-12-13T10:45:00Z" }, first: "Robin", me: "Jo Bloggs", risk: "Money" });
-  const boxes = Object.keys(fill).filter((k) => k !== "liveSuggest");
+  const boxes = Object.keys(fill).filter((k) => k !== "liveSuggest" && k !== "notDone"); // notDone: a line for the note writer, not a box
   for (const k of boxes) assert.ok(partOfBox(k), `${k} has a part`);
   assert.equal(partOfBox("sum"), "did"); assert.equal(partOfBox("words"), "say"); assert.equal(partOfBox("sg"), "safe"); assert.equal(partOfBox("n0"), "next"); assert.equal(partOfBox("len"), "check"); assert.equal(partOfBox("q3"), "say");
-  assert.match(fill.sum, /Not done today: Look at the rent statement/);
+  assert.doesNotMatch(fill.sum, /Not done today/); // What we did is only what was done
+  assert.equal(fill.notDone, "Not done today: Look at the rent statement (Ran out of time)");
   assert.equal(fill.sg, "concern");
   assert.ok(fill.n0 && fill.w0, "the step not done today is a next step");
 });

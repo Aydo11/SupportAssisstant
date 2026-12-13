@@ -26,7 +26,7 @@ const DATES = /\b(\d{4}-\d{2}-\d{2})\b|\b(\d{1,2}) (jan|feb|mar|apr|may|jun|jul|
 const PLANNED = /next|due|\bby\b|booked|appointment|\bwill\b|plan|review|\bon\b.*\bat\b/i;
 const sentenceAt = (text, i) => { const s = text.lastIndexOf(".", i - 1) + 1, e = text.indexOf(".", i); return text.slice(s, e < 0 ? undefined : e); };
 
-// ctx: { today, others: [names], risks: [{ name, score }], hasProof, previous: [{ date, text }], whole }
+// ctx: { today, others: [names], staff: [names never read as another resident], risks: [{ name, score }], hasProof, previous: [{ date, text }], whole }
 // Returns [{ type, rule, start, end, match, reason }]; start -1 means the flag is about the whole note.
 export function patternFlags(text, ctx = {}) {
   text = String(text ?? "");
@@ -36,9 +36,14 @@ export function patternFlags(text, ctx = {}) {
   for (const m of text.matchAll(VAGUE)) add("tip", "talk-only", m, `Reads as talk only: say what was done or decided.`);
   for (const m of writingMistakes(text)) out.push({ type: "tip", rule: `wording-${m.rule}`, start: m.start, end: m.end, match: m.match, use: m.use, reason: WORDING_REASON[m.rule](m) });
   if (!ctx.hasProof) for (const m of text.matchAll(DONE)) add("compliance", "missing-proof", m, `Says this was done but no proof is saved: add the letter, receipt or screenshot.`);
+  // Another resident: their full name first; their first name alone only when no staff member (ctx.staff: the worker, staff
+  // accounts, who was there) has that first name, so "Alex" written by or about Alex Reid is not read as Alex Sample.
+  const staffFirst = new Set((ctx.staff ?? []).map((n) => String(n).trim().split(/\s+/)[0].toLowerCase()).filter(Boolean));
+  const reOf = (part) => new RegExp(`\\b${part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "g");
   for (const name of ctx.others ?? []) {
-    for (const part of new Set([name, name.split(" ")[0]])) {
-      for (const m of text.matchAll(new RegExp(`\\b${part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "g"))) {
+    const first = name.split(" ")[0];
+    for (const part of new Set([name, ...(staffFirst.has(first.toLowerCase()) ? [] : [first])])) {
+      for (const m of text.matchAll(reOf(part))) {
         if (!out.some((f) => f.rule === "other-resident" && f.start <= m.index && m.index < f.end)) add("compliance", "other-resident", m, `Names another resident (${name}): remove their details from this file.`);
       }
     }

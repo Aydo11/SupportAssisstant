@@ -55,7 +55,7 @@ import { formLabel, codeFor, typeName, typeOf, useFormSets, formSets, READ_TYPES
 import { formCodesCard } from "/formsettings.js";
 import { servicesCard, guideCard, materialLine } from "/guideview.js";
 import { livePage } from "/liveview.js";
-import { canGoLive } from "/live.js";
+import { canGoLive, pickIdeas, placeText } from "/live.js";
 import { mergeDraft, ago, lateText, hasTyping } from "/drafts.js";
 import { getCopy, putCopy, offlineCopy, queuePhoto, queuedPhotos, dropPhoto, wipe, KEEP_MS } from "/offline.js";
 import { paperBlocks } from "/paper.js";
@@ -1407,7 +1407,7 @@ async function session(id, step = "") {
   // Defaults the worker can change: start = when they pressed Start, length = time since (one visit's worth), place = last session's.
   const sinceMin = (Date.now() - Date.parse(sess.startedAt)) / 6e4, defStart = sess.date === isoToday() ? roundTo5(new Date(sess.startedAt)) : "";
   const defLen = sinceMin >= 10 && sinceMin <= 105 ? String([15, 30, 45, 60, 90].reduce((a, b) => (Math.abs(b - sinceMin) < Math.abs(a - sinceMin) ? b : a))) : "";
-  const lastLoc = r.notes.filter((n) => n.location).at(-1)?.location ?? "";
+  const lastLoc = (r.notes.filter((n) => n.location).at(-1)?.location ?? "").split(/;\s*|, then /)[0]; // one place: older notes may list several
   const timeRow = (k) => `<div class="time-row"><label class="sr" for="ta${k}">Activity ${k + 1}</label><input id="ta${k}" placeholder="Activity ${k + 1}"><label class="sr" for="tm${k}">Minutes</label><select id="tm${k}"><option value="">Minutes</option>${[5, 10, 15, 20, 30, 45, 60, 75, 90].map((m) => `<option value="${m}">${m} min</option>`).join("")}</select></div>`;
   const lastSup = sessions(r).filter((s) => s.kind === "support").at(-1); // smart defaults: last session's support type, mode and goals
   const defType = sessionStorage.getItem(`rmsType:${id}`) || (SUPPORT_TYPES.some((t) => t.form === "session" && t.name === lastSup?.supportType) ? lastSup.supportType : "Support");
@@ -1435,7 +1435,7 @@ async function session(id, step = "") {
   ${scr("how", "How did it go?", `<div class="muted">Something you can check: "Registered for the course", not "could help".</div>${tapChips("outcome", OUT_CHIPS)}
     <label class="sr" for="outcome">What came out of it</label><textarea id="outcome" rows="3" class="big"></textarea>${elBtn("outcome", "outcome", "What came out of it")}
     <div role="group" aria-labelledby="t-ostat"><div class="label" id="t-ostat">Is it finished?</div><div class="choices">${choice("ostat", "Outcome achieved", "Yes, done", true)}${choice("ostat", "In progress", "Still going")}</div></div>
-    <label class="label" for="barriers">Did anything get in the way?</label>${fromLive.barriers.length ? `<div class="muted">From the session: tap to add</div>${tapChips("barriers", fromLive.barriers)}` : ""}${tapChips("barriers", ["None", "Missed appointment", "No phone credit", "Agency did not answer", "Not ready yet"])}<textarea id="barriers" rows="2"></textarea>${elBtn("barriers", "barriers", "What got in the way")}`)}
+    <label class="label" for="barriers">Did anything get in the way?</label>${lv.notDone ? `<div class="muted">From the session: ${esc(lv.notDone)}. The note says this under what got in the way, or what's next.</div>` : ""}${fromLive.barriers.length ? `<div class="muted">From the session: tap to add</div>${tapChips("barriers", fromLive.barriers)}` : ""}${tapChips("barriers", ["None", "Missed appointment", "No phone credit", "Agency did not answer", "Not ready yet"])}<textarea id="barriers" rows="2"></textarea>${elBtn("barriers", "barriers", "What got in the way")}`)}
   ${scr("say", `What did ${esc(first)} say?`, `${qs.map((q, i) => `<details class="sayq" open><summary><span class="grow">${i + 1}. ${esc(q.text)}</span><span class="sayq-s" aria-hidden="true"></span></summary>
       <label class="sr" for="q${i}">${esc(q.text)}</label><textarea id="q${i}" rows="2" class="big" placeholder="Put ${esc(first)}'s exact words in quotes."></textarea>
       <button type="button" hidden data-el="q${i}" data-kind="answer" data-label="${esc(q.text)}"></button><div class="el-out" id="el-q${i}"></div></details>`).join("")}
@@ -1472,6 +1472,7 @@ async function session(id, step = "") {
       <div role="group" aria-labelledby="t-stype"><div class="label" id="t-stype">Support type (as in RMS)</div><div class="choices">${SUPPORT_TYPES.filter((t) => t.form === "session").map((t) => choice("stype", t.name, t.name, t.name === defType)).join("")}</div></div>
       <div role="group" aria-labelledby="t-how"><div class="label" id="t-how">Mode (as in RMS)</div><div class="choices">${SESSION_MODES.map((x) => choice("how", x, x, x === defMode)).join("")}</div></div>
       <label for="loc">Where</label>${tapChips("loc", ["Resident's room", "Office", "Out in the community", "By phone"])}<input id="loc" placeholder="e.g. resident's room" value="${esc(lastLoc)}">
+      <details id="loc-also"><summary>Also somewhere else</summary><label for="loc2">Where did the visit move to?</label><input id="loc2" placeholder="e.g. the GP surgery"></details>
       <label for="present">Who was there</label><input id="present" value="${esc(`${first} and ${me}`)}">
       <label for="interp">Interpreter's name (if used)</label><input id="interp">
       <div class="label">Time on each part</div><div class="muted">Filled in from the length. Change it if you split the time.</div>${timeRow(0)}${timeRow(1)}${timeRow(2)}</div></details></div>
@@ -1493,6 +1494,7 @@ async function session(id, step = "") {
   <div class="card full-card" id="full" aria-live="polite" hidden></div>
   <div id="sign-host"></div>`;
   const saved = keep(id, sess.startedAt), v = (s) => app.querySelector(s).value.trim(), $ = (s) => app.querySelector(s);
+  $("#loc-also").open = !!v("#loc2");
   const ticked = (name) => [...app.querySelectorAll(`[name="${name}"]:checked`)].map((x) => x.value);
   const drawProof = () => {
     const files = saved.proofFiles ?? [], queued = saved.proofQueued ?? [];
@@ -1511,6 +1513,7 @@ async function session(id, step = "") {
   drawProof();
   app.querySelectorAll("[data-chip]").forEach((b) => (b.onclick = () => {
     const el = $(`#${b.dataset.for}`), add = b.dataset.chip;
+    if (b.dataset.for === "loc") { el.value = add; el.dispatchEvent(new Event("input", { bubbles: true })); return el.focus(); } // one place: a tap picks it
     if (el.value.split(/[.;]\s*/).map((x) => x.trim()).includes(add)) return el.focus(); // tapped twice: don't add it again
     el.value = el.value.trim() ? `${el.value.trim().replace(/[.;]?$/, el.tagName === "INPUT" ? ";" : ".")} ${add}` : add;
     el.dispatchEvent(new Event("input", { bubbles: true })); // keep() saves it
@@ -1530,7 +1533,7 @@ async function session(id, step = "") {
   const drawWhen = () => {
     if (v("#len") && !$("#tm0").value && !("tm0" in saved)) { $("#tm0").value = v("#len"); $("#tm0").dispatchEvent(new Event("change", { bubbles: true })); } // time on the main risk = the whole length, until changed
     $("#end").value = v("#start") && v("#len") ? endTime(v("#start"), v("#len")) : ""; $("#when-words").textContent = whenWords(v("#sdate") || sess.date, v("#start"), v("#len")); };
-  wirePickers(app, drawWhen);
+  wirePickers(app, (id) => { if (id === "len") { saved.lenOk = true; saved.store(); } drawWhen(); }); // picking a length confirms it
   drawWhen();
   app.addEventListener("input", (e) => { if (/^q\d/.test(e.target.id)) drawQuotes(); if (e.target.id === "sum") drawCount(); });
   wireElaborate(app, id, saved);
@@ -1540,8 +1543,8 @@ async function session(id, step = "") {
     const nextSteps = [0, 1, 2].map((i) => ({ text: v(`#n${i}`), due: v(`#d${i}`), who: v(`#w${i}`) })).filter((x) => x.text || x.who);
     return { id, answers: qs.map((q, i) => ({ q: q.text, a: v(`#q${i}`) })), words: v("#words"), summary: v("#sum"), how: ticked("how")[0] || "In Person", supportType: ticked("stype")[0] || "Support", prompts: Object.fromEntries(RMS_PROMPTS.map(([k]) => [k, v(`#rp-${k}`)])), duration: len ? `${len} minutes${v("#start") ? ` (${v("#start")} to ${v("#end")})` : ""}` : "", date: v("#sdate"), worker: v("#who"),
       proof: v("#proof"), proofFiles: (saved.proofFiles ?? []).map((f) => f.file), proofNames: (saved.proofFiles ?? []).map((f) => f.name),
-      title: v("#title"), risks: ticked("risk"), goals: ticked("goal"), goal: ticked("risk")[0] || "", start: v("#start"), end: v("#end"), location: v("#loc"), interpreter: v("#interp"), present: v("#present"), presented: ticked("presented"), presentedNote: v("#pnote"), home: v("#home"),
-      safeguarding: ticked("sg")[0] || "", safeguardingNote: v("#sgnote"), residentDid: v("#rdid"), barriers: v("#barriers"),
+      title: v("#title"), risks: ticked("risk"), goals: ticked("goal"), goal: ticked("risk")[0] || "", start: v("#start"), end: v("#end"), location: placeText(v("#loc"), v("#loc2"), first), interpreter: v("#interp"), present: v("#present"), presented: ticked("presented"), presentedNote: v("#pnote"), home: v("#home"),
+      safeguarding: ticked("sg")[0] || "", safeguardingNote: v("#sgnote"), residentDid: v("#rdid"), barriers: v("#barriers"), notDone: lv.notDone ?? "",
       timeOn: [0, 1, 2].map((k) => ({ what: v(`#ta${k}`) || (+v(`#tm${k}`) ? ticked("risk")[k] || ticked("risk")[0] || "Support" : ""), mins: +v(`#tm${k}`) || 0 })).filter((t) => t.what || t.mins), outcome: v("#outcome"), outcomeStatus: ticked("ostat")[0] || "Outcome achieved",
       aiAddedWords: Math.max(0, saved.aiAdded?.sum ?? 0),
       typed: Object.fromEntries(Object.entries(saved.typed ?? {}).map(([f, t]) => [f === "sum" ? "What we did" : f === "outcome" ? "What came out of it" : /^q\d/.test(f) ? qs[+f.slice(1)]?.text ?? f : app.querySelector(`[data-el="${f}"]`)?.dataset.label ?? f, t])), gapAnswers: saved.gapAnswers ?? [],
@@ -1593,14 +1596,19 @@ async function session(id, step = "") {
     safeguarding: () => (ticked("sg")[0] === "concern" ? boxFor("sgnote", "What is the worry?") : chipsOf("tick", "sg", [["No worries", "none"], ["Yes, I'm worried", "concern"]])),
     visit: () => (v("#start") && v("#len") && !v("#loc") ? chipsOf("chip", "loc", ["Resident's room", "Office", "Out in the community", "By phone"].map((x) => [x, x])) : ""),
     time: () => chipsOf("set", "tm0", [15, 30, 45, 60].map((m) => [`${m} min`, m])),
+    longVisit: () => chipsOf("len", "len", [...[30, 45, 60, 90].map((m) => [`${m} min`, m]), [`Yes, ${hm(saved.longVisit)}`, saved.longVisit]]),
     risk: () => chipsOf("tick", "risk", r.risks.map((k) => [k.name, k.name])),
     goal: () => chipsOf("tick", "goal", goals.map((g) => [g, g])),
     resident: () => boxFor("rdid", `What did ${first} do themselves?`), did: () => boxFor("sum", "What you did, step by step"), didWords: () => boxFor("sum"),
     words: () => `${quoted().length ? chipsOf("quote", "words", quoted().map((x) => [`“${x.length > 60 ? `${x.slice(0, 60)}…` : x}”`, x])) : ""}${boxFor("words", "Exactly as they said it")}`,
     proof: () => `<div class="chips tap"><label class="chip" for="cam">${icon("camera", 16)} Take a photo</label><button type="button" class="chip" data-gx="noproof">No proof today</button></div>`,
   };
+  // Start to Finish over 2 hours (the session screen left open): the worker says how long the visit really was.
+  const hm = (m) => `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}`;
+  const longVisit = () => (saved.longVisit && !saved.lenOk ? [{ key: "longVisit", part: "check", ask: `Was the visit really ${hm(saved.longVisit)}? Set the real length` }] : []);
+  let gaps = [];
   const drawLeft = () => {
-    const b = gather(), gaps = writeUpGaps(b, b.nextSteps, { goalsNeeded: goals.length > 0, noProof: !!saved.noProof }), left = gaps.filter((x) => !x.soft);
+    const b = gather(), left = (gaps = [...longVisit(), ...writeUpGaps(b, b.nextSteps, { goalsNeeded: goals.length > 0, noProof: !!saved.noProof })]).filter((x) => !x.soft);
     $("#visit-sum").textContent = [b.supportType, b.how, b.location, b.present].filter(Boolean).join(" · ");
     gaps.forEach((x) => seen.set(x.key, x));
     const open = new Set(gaps.map((x) => x.key)), rows = [...seen.values()];
@@ -1628,6 +1636,7 @@ async function session(id, step = "") {
     else if (gx === "set") { const el = $(`#${f}`); el.value = val; fire(el); }
     else if (gx === "quote") { const el = $(`#${f}`); el.value = val; fire(el); }
     else if (gx === "noproof") { saved.noProof = true; saved.store(); drawProof(); }
+    else if (gx === "len") { const el = $("#len"); el.value = val; fire(el); saved.lenOk = true; saved.store(); drawWhen(); }
     drawLeft(); $("#left .gap-q button, #left .gap-q textarea")?.focus({ preventScroll: true }); // the next question, for keyboards
   });
   // A box in the list writes into its part when you leave it (so the list isn't redrawn while you type).
@@ -1659,9 +1668,10 @@ async function session(id, step = "") {
     if (!x.text) $(`#n${i}`).focus();
   };
   const drawIdeas = (msg = "") => {
-    const used = [0, 1, 2].map((i) => v(`#n${i}`).toLowerCase());
-    const all = [...fromLive.next, ...(ideas ?? [])], list = all.filter((x) => !used.includes(x.text.toLowerCase())); // the session's not-today and refused steps first
-    $("#ns-ideas").innerHTML = `${list.map((x) => `<button type="button" class="chip ns-idea" data-idea="${esc(x.text)}"><span>+ ${esc(x.text)}<span class="muted ns-meta">${esc(x.who || "who?")} · ${x.due ? esc(dayWords(x.due).replace(/ \d{4}$/, "")) : "when?"}</span></span></button>`).join("")}
+    const used = [0, 1, 2].map((i) => v(`#n${i}`)), all = [...(ideas ?? []), ...fromLive.next];
+    const { list, fold } = pickIdeas(ideas ?? [], fromLive.next, used, used.filter(Boolean).length); // today's typing first, at most 3
+    const chips = list.map((x) => `<button type="button" class="chip ns-idea" data-idea="${esc(x.text)}"><span>+ ${esc(x.text)}<span class="muted ns-meta">${esc(x.who || "who?")} · ${x.due ? esc(dayWords(x.due).replace(/ \d{4}$/, "")) : "when?"}</span></span></button>`).join("");
+    $("#ns-ideas").innerHTML = `${fold && list.length ? `<details class="ns-more"><summary>More ideas (${list.length})</summary><div class="chips tap">${chips}</div></details>` : chips}
       <button type="button" class="chip" data-idea="">+ Write my own</button>${msg ? `<div class="muted">${esc(msg)}</div>` : ""}`;
     app.querySelectorAll("[data-idea]").forEach((b) => (b.onclick = () => { addStep(all.find((x) => x.text === b.dataset.idea)); drawIdeas(); drawLeft(); }));
   };

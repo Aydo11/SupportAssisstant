@@ -1147,7 +1147,7 @@ ROOM OR HOME: ${line(b.home) || "[NOT GIVEN]"}
 SAFEGUARDING CHECK: ${b.safeguarding === "concern" ? `CONCERN RAISED: ${line(b.safeguardingNote)}` : "No concerns today"}
 TIME ON EACH ACTIVITY: ${(b.timeOn || []).filter((t) => t.what).map((t) => `${line(t.what)}${+t.mins ? ` (${+t.mins} minutes)` : ""}`).join("; ") || "[NOT GIVEN]"}
 WHAT THE RESIDENT DID THEMSELVES: ${line(b.residentDid) || "[NOT GIVEN]"}
-BARRIERS: ${line(b.barriers) || "[NOT GIVEN]"}` : "";
+BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[NOT GIVEN]"}` : ""; // notDone: steps not done today, from the session screen
     const gaps = (Array.isArray(b.gapAnswers) ? b.gapAnswers : []).map((g) => ({ q: line(g?.q).slice(0, 200), a: line(g?.a).slice(0, 1000) })).filter((g) => g.a).slice(0, 6);
     const prompts = RMS_PROMPTS.map(([k, q]) => [q, line(b.prompts?.[k])]).filter(([, a]) => a);
     const answers = [`SUPPORT TYPE (RMS): ${sessionType(b.supportType)}. MODE (RMS): ${sessionMode(b.how)}.`, ...(b.answers || []).map((a, i) => `Q${i + 1}: ${a.q}\nRESIDENT ANSWER (as typed): ${a.a}`),

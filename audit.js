@@ -113,9 +113,9 @@ export function checkFile(r, notes, others, opts = {}) {
     if (AI_LINK.test(n.text)) add("aiLink", "AI chat link in a note", `The note for ${fmt(n.date)} contains a link to an AI chat tool.`, n, AI_LINK);
     if (PASSWORD.test(n.text)) add("password", "Password in a note", `The note for ${fmt(n.date)} records a password or PIN. Passwords must never be kept in notes.`, n, PASSWORD);
     for (const o of others) {
-      // Full name in any case, or the first name as a capitalised word (3+ letters, not this resident's own).
+      // Full name in any case, or the first name as a capitalised word (3+ letters, not this resident's or the note's worker's own).
       const firstName = o.name.split(" ")[0], re = new RegExp(`${reEsc(o.name)}|\\b${reEsc(firstName)}\\b`, "i"), firstRe = new RegExp(`\\b${reEsc(firstName)}\\b`);
-      if (n.text.toLowerCase().includes(o.name.toLowerCase()) || (firstName.length >= 3 && firstName !== r.name.split(" ")[0] && firstRe.test(n.text)))
+      if (n.text.toLowerCase().includes(o.name.toLowerCase()) || (firstName.length >= 3 && firstName !== r.name.split(" ")[0] && firstName !== String(n.worker ?? "").split(" ")[0] && firstRe.test(n.text)))
         add("otherResident", "Another resident named in a note", `The note for ${fmt(n.date)} names ${o.name}, who lives elsewhere on the books.`, n, re);
     }
   }
