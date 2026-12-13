@@ -164,7 +164,7 @@ export function renderJourney(el, r, { resident = false, onMilestone, onExport }
   const doneLine = (c) => `${c.proof + c.talk} of ${c.n} done${resident ? "" : ` · ${c.proof} with proof`}`;
   const reviews = (until) => Array.from({ length: 40 }, (_, k) => [`${(k + 1) * 3}-month review${k || !codeFor("review", r.formSet) ? "" : ` (${codeFor("review", r.formSet)})`}`, addMonths(r.moveIn, (k + 1) * 3)]).filter(([, d]) => d <= until);
   const lastDay = [today, ...list.map((p) => p.end)].sort().at(-1);
-  const marks = [...reviews(addMonths(lastDay, 6)), ...(r.deadline ? [["BCC deadline", r.deadline]] : [])].sort((a, b) => a[1].localeCompare(b[1]));
+  const marks = [...reviews(addMonths(lastDay, 6)), ...(r.deadline ? [["Council deadline (BCC)", r.deadline]] : [])].sort((a, b) => a[1].localeCompare(b[1]));
   const qs = quarters(r.moveIn, lastDay), years = Math.ceil(qs.length / 4);
   const qNow = qs.find((q) => q.start <= today && today <= q.end) ?? qs.at(-1);
   const st = { style: resident ? "board" : roadmapStyle(localStorage), zoom: "month", plan: cur ?? list.at(-1), year: Math.ceil((qNow?.q ?? 1) / 4), showAll: false, opened: new Set(), list: false, earlier: false };
@@ -186,7 +186,7 @@ export function renderJourney(el, r, { resident = false, onMilestone, onExport }
       ${acts.length ? `<div class="jt-acts">${acts.map((a) => `<a class="btn${a.primary ? "" : " ghost"} sm" href="${esc(a.href)}">${a.label.startsWith("Work on") ? `${svg("swap", 16)} Work on something else` : esc(a.label)}</a>`).join("")}</div>` : ""}
     </div>`;
   };
-  const markTag = ([l, d]) => `<span class="jmark${l.startsWith("BCC") ? " dl" : ""}">${svg("flag", 14)} ${esc(l)} · ${esc(short(d))}</span>`;
+  const markTag = ([l, d]) => `<span class="jmark${l.startsWith("Council deadline") ? " dl" : ""}">${svg("flag", 14)} ${esc(l)} · ${esc(short(d))}</span>`;
   const foldCard = (p, mo, attrs) => { const c = counts(mo.weeks); return `<button type="button" class="jfold" ${attrs} aria-label="Month ${mo.m} of plan ${p.n}, ${short(mo.from)} to ${short(mo.to)}: ${doneLine(c)}. Open">
     <span class="jfold-h"><b>Month ${mo.m}</b><small>${esc(short(mo.from))} to ${esc(short(mo.to))}</small></span>
     <span class="jfold-done">${c.proof + c.talk === c.n ? svg("check", 14) : ""} ${c.proof + c.talk} of ${c.n} done</span>

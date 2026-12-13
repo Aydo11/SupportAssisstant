@@ -75,7 +75,7 @@ export const MAX_VIEWS = 30;
 // Ready-made views everyone starts with. A manager's "My team" is their own team.
 export const readyViews = (me) => [
   ...(me.role === "manager" ? [{ name: "My team", q: `team=${encodeURIComponent(me.name)}` }] : []),
-  { name: "Needs attention", q: "filter=attention" }, { name: "Reviews due this month", q: "review=month&sort=review" }, { name: "Reviews overdue", q: "review=overdue&sort=review" }, { name: `Not audited in ${AUDIT_DAYS} days`, q: "audit=old" },
+  { name: "Overdue", q: "filter=attention" }, { name: "Reviews due this month", q: "review=month&sort=review" }, { name: "Reviews overdue", q: "review=overdue&sort=review" }, { name: `Not audited in ${AUDIT_DAYS} days`, q: "audit=old" },
 ];
 // op: save (a name already used is replaced) | delete. Returns the new list.
 export function viewOp(list, b) {

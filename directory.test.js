@@ -25,14 +25,14 @@ test("sidebar: a big list caps each group, groups the rest by property and searc
     i < 12 ? null : "2026-12-08", i === 20 ? { audit: { rag: "AMBER", total: 13 } } : i === 0 ? { audit: { rag: "RED", total: 8 } } : {}));
   const s = sideGroups(many, TODAY);
   assert.equal(s.big, true);
-  assert.deepEqual(s.groups.map((g) => [g.label, g.total, g.rows.length]), [["Needs attention", 12, SIDE_CAP], ["Due today", 0, 0], ["10 Example Street", 16, SIDE_CAP], ["4 Harbour Row", 32, SIDE_CAP]]);
+  assert.deepEqual(s.groups.map((g) => [g.label, g.total, g.rows.length]), [["Overdue", 12, SIDE_CAP], ["Due today", 0, 0], ["10 Example Street", 16, SIDE_CAP], ["4 Harbour Row", 32, SIDE_CAP]]);
   assert.equal(s.groups[0].more, "#/residents?filter=attention");
   const ex = s.groups[2];
   assert.equal(ex.more, "#/residents?prop=10+Example+Street");
-  assert.deepEqual([ex.red, ex.amber], [1, 0]); // the property's RED tenant counts though they are listed under Needs attention
+  assert.deepEqual([ex.red, ex.amber], [1, 0]); // the property's RED tenant counts though they are listed under Overdue
   const q = sideGroups(many, TODAY, "harbour");
   assert.equal(q.matches, 40);
-  assert.deepEqual(q.groups.map((g) => g.label), ["Needs attention", "Due today", "4 Harbour Row"]);
+  assert.deepEqual(q.groups.map((g) => g.label), ["Overdue", "Due today", "4 Harbour Row"]);
   assert.equal(q.groups[2].more, "#/residents?prop=4+Harbour+Row&q=harbour");
   assert.equal(sideGroups(many, TODAY, "person 05").matches, 1);
 });

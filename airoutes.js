@@ -432,7 +432,7 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
           // A quick wellbeing check, from the worker's own words. Never guessed: anything not said is asked for. Saved only when they press Apply.
           const how = pick.presented, sg = pick.safeguarding, line = String(pick.text ?? "").trim(), concern = String(pick.concern ?? "").trim();
           const missing = [!how && `how ${first} seemed (doing well, OK, struggling or not well)`, !sg && "whether there were any safeguarding concerns today", sg === "concern" && !concern && "what the safeguarding concern is", !line && `one line on how ${first} is, in your words`].filter(Boolean);
-          if (missing.length) out.reply = `To log a wellbeing check for ${first}, tell me ${missing.join("; ")}. For example: "Wellbeing check for ${first}: doing well, no concerns, said 'I'm sleeping better'".`;
+          if (missing.length) out.reply = `To log a welfare check for ${first}, tell me ${missing.join("; ")}. For example: "Welfare check for ${first}: doing well, no concerns, said 'I'm sleeping better'".`;
           else {
             const next = /^\d{4}-\d{2}-\d{2}$/.test(pick.date) && pick.date >= today ? pick.date : new Date(Date.parse(today) + 2 * 864e5).toISOString().slice(0, 10); // about 3 a week
             const mode = /\b(phone|call|rang)\b/i.test(message) ? "By Phone" : /\btext(ed)?\b/i.test(message) ? "Text Message" : "In Person";
@@ -440,8 +440,8 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
             const taps = cleanTaps(Object.fromEntries(WELFARE_TAPS.map(([k, , opts, many]) => { const hit = opts.filter((o) => (pick.taps ?? []).some((x) => x.toLowerCase() === o.toLowerCase())); return [k, many ? hit : hit[0]]; })));
             const quoted = /["“'‘].+["”'’]/.test(message), w = { how, mode, mins: 0, news: false, newsLine: "", ...taps, ...(quoted ? { words: line } : { workerLine: line }) };
             const { line: writeUp } = await ask("WELFARE", `${context(t)}\n\nWELFARE CHECK ANSWERS (use only these):\n${welfareAnswers({ ...w, date: today }, first)}\nNext session confirmed: ${next}.`);
-            out.reply = `I've drafted a wellbeing check for ${first} from what you told me. Check it, then press Apply: it saves to ${first}'s file with today's date and time, signed by you.${sg === "concern" ? " Your manager is told about the safeguarding concern straight away." : ""}`;
-            edit(`Log a wellbeing check for ${first}`, "", `${writeUp} Presented: ${how}. Safeguarding: ${sg === "concern" ? `concern: ${concern}` : "no concerns today"}. Next contact: ${shortDate(next)}.`,
+            out.reply = `I've drafted a welfare check for ${first} from what you told me. Check it, then press Apply: it saves to ${first}'s file with today's date and time, signed by you.${sg === "concern" ? " Your manager is told about the safeguarding concern straight away." : ""}`;
+            edit(`Log a welfare check for ${first}`, "", `${writeUp} Presented: ${how}. Safeguarding: ${sg === "concern" ? `concern: ${concern}` : "no concerns today"}. Next contact: ${shortDate(next)}.`,
               { route: "POST /api/welfare", body: { id: t.id, how, safeguarding: sg, safeguardingNote: sg === "concern" ? concern : "", next, line: writeUp, mode, ...taps, signedBy: who.name }, fields: ["line"] });
           }
         } else if (w === "task-add") {

@@ -71,7 +71,7 @@ test("icsFile: own items only, all-day or timed, initials not names, escaped", (
   const out = icsFile([
     { kind: "session", date: "2026-12-17", time: "10:00", text: "Planned visit", resident: "Alex Sample", residentId: "a", mine: true },
     { kind: "mine", date: "2026-12-11", text: "Buy stamps; envelopes, too", mine: true, id: "p1" },
-    { kind: "deadline", date: "2026-12-20", text: "BCC deadline", resident: "Tom Other", residentId: "c", mine: false },
+    { kind: "deadline", date: "2026-12-20", text: "Council deadline (BCC)", resident: "Tom Other", residentId: "c", mine: false },
   ], new Date("2026-12-10T09:00:00Z"));
   assert.match(out, /^BEGIN:VCALENDAR\r\n/);
   assert.equal(out.match(/BEGIN:VEVENT/g).length, 2);

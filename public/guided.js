@@ -38,7 +38,7 @@ export async function guidedPage(app, ctx, id) {
   const later = () => { clearTimeout(timer); status("Saving…"); timer = setTimeout(save, 1200); };
 
   // ---------- shared bits ----------
-  const head = () => `<div class="alert">Fictional residents only. Do not enter real tenant details until the DPIA is signed off.</div>
+  const head = () => `<div class="alert">Fictional residents only. Do not enter real tenant details until the data protection check (DPIA) is signed off.</div>
     <div class="ik-head"><a class="back" href="${r ? `#/residents/${esc(r.id)}/files` : "#/add"}">${icon("back", 20)} ${r ? esc(r.name) : "Add resident"}</a>
     <div class="label">Guided risk assessment · step ${d().step + 1} of ${STEPS.length}</div><h1 tabindex="-1">${esc(step())}</h1>
     <div class="ik-prog" role="progressbar" aria-label="Guided risk assessment" aria-valuemin="1" aria-valuemax="${STEPS.length}" aria-valuenow="${d().step + 1}"><i style="transform:scaleX(${(d().step + 1) / STEPS.length})"></i></div>

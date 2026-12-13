@@ -219,7 +219,7 @@ export async function requestsPage({ app, api, user, toast = () => {} }) {
   const draw = () => {
     const list = d.list.filter((q) => (!view.from || q.from === view.from) && (view.status === "all" || (view.status === "live" ? ["overdue", "soon", "open", "ready", "sent"].includes(q.status) : q.status === view.status)));
     const box = app.querySelector("#rq-list");
-    box.innerHTML = list.map((q) => batchCard(q, d, u)).join("") || `<div class="card empty"><div class="muted">No requests match.</div></div>`;
+    box.innerHTML = list.map((q) => batchCard(q, d, u)).join("") || `<div class="card empty"><div class="muted">No requests match. Clear a filter, or use Paste a council list above to start one.</div></div>`;
     box.querySelectorAll(".rq-batch").forEach((c) => {
       const q = d.list.find((x) => x.id === c.dataset.req);
       c.querySelector("[data-show]").onchange = (e) => c.querySelectorAll("[data-word]").forEach((a) => (a.hidden = !!e.target.value && a.dataset.word !== e.target.value));

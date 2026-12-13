@@ -196,7 +196,7 @@ export const GUIDES = [
   ] },
   { group: "manager", roles: CHECKERS, title: "Quarterly review", go: "#/residents/{r}/plan", steps: [
     "Open the resident and go to Plan & risks.",
-    "Under Quarterly reviews, tap the quarter that is due. This is the SD-12 form.",
+    "Under Quarterly reviews, tap the quarter that is due. This is the 3-monthly review form.",
     "Fill in the 6 parts, with the resident's own words in part 4.",
     "Tick that you went through it with them. Tap Sign and save the review.",
     "Then tap Sign off, Download PDF, or Build next plan from this review.",
