@@ -173,6 +173,15 @@ export function readJson(text, schema) {
 }
 
 // files: [{ type: "application/pdf" | "image/png" | "image/jpeg", data: base64 }], sent before the text.
+// Workers see a plain sentence, never the raw API error.
+export function plainAiError(e) {
+  const m = String(e?.message ?? ""), st = e?.status;
+  if (/credit balance/i.test(m)) return "The AI is not available right now: the AI account needs more credit. Your work is saved. Tell your admin, or carry on without the AI.";
+  if (st === 401 || st === 403) return "The AI is not set up correctly. Your work is saved. Tell your admin.";
+  if (st === 429 || st === 529 || st >= 500) return "The AI is busy right now. Your work is saved. Please try again in a minute.";
+  return "The AI could not answer. Your work is saved. Please try again.";
+}
+
 export async function ask(mode, context, files = []) {
   if (MOCK) return mocks[mode](context, files);
   const docs = files.map((f) => ({ type: f.type === "application/pdf" ? "document" : "image", source: { type: "base64", media_type: f.type, data: f.data } }));
@@ -187,7 +196,9 @@ export async function ask(mode, context, files = []) {
     messages: [{ role: "user", content: [...docs, { type: "text", text: `MODE: ${mode}\nToday: ${new Date().toDateString()}\n\n${context}${loose ? `\n\nReply with only one JSON object, no other text, matching this JSON Schema:\n${JSON.stringify(z.toJSONSchema(schemas[mode]))}` : ""}` }] }],
   };
   // The long file audit streams: the SDK refuses a request that may take over 10 minutes without it.
-  const res = loose ? await client.beta.messages.stream(params).finalMessage() : await client.beta.messages.parse(params);
+  let res;
+  try { res = loose ? await client.beta.messages.stream(params).finalMessage() : await client.beta.messages.parse(params); }
+  catch (e) { console.error(e); throw new Error(plainAiError(e)); }
   if (res.stop_reason === "refusal") throw new Error("The assistant declined this request. Please check the input with your manager.");
   if (loose) return readJson(res.content.filter((c) => c.type === "text").map((c) => c.text).join(""), schemas[mode]);
   if (!res.parsed_output) throw new Error("The assistant's reply could not be read. Please try again.");

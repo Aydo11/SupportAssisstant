@@ -160,3 +160,11 @@ test("Elaborate never invents a feeling, a reaction or what someone said", async
   assert.equal(checkElaborate(typed, "We rang the GP together, and the GP told us that John has been accepted. John was happy with this.", [], "Worker's answers to your questions:\n- How did John react? he was happy").ok, true); // the worker's answer
   assert.equal(checkElaborate('rang GP; John said "brilliant"', 'We rang the GP. John said "brilliant".').ok, true); // their quoted words
 });
+
+test("AI errors reach workers as plain sentences", async () => {
+  const { plainAiError } = await import("./ai.js");
+  assert.match(plainAiError({ status: 400, message: "400 Your credit balance is too low to access the Anthropic API." }), /needs more credit/);
+  assert.match(plainAiError({ status: 529, message: "Overloaded" }), /busy/);
+  assert.match(plainAiError({ status: 401, message: "invalid x-api-key" }), /not set up/);
+  assert.doesNotMatch(plainAiError({ status: 400, message: "req_011 invalid_request_error" }), /req_|invalid_request/);
+});
