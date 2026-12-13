@@ -47,3 +47,28 @@ test("swapping the same focus 3 times suggests a review", () => {
   assert.equal(needsReview(swaps, "Money and rent"), false);
   assert.equal(needsReview([...swaps, { fromRisk: "Money and rent (8)" }], "Money and rent (7)"), true);
 });
+
+import { proposeSwap, assistantSwapOk } from "./public/swap.js";
+
+test("assistant proposal: a risk named in the words, else their own choice, with check-ins added to keep the rules", () => {
+  const p = proposeSwap(risks, plan, 3, "cooking");
+  assert.equal(p.title, "Cooking");
+  assert.equal(p.movedTo, 4);
+  assert.deepEqual(p.checkIns, ["Money and rent"]); // Money would be pushed from week 4 to 5
+  assert.deepEqual(p.problems, []);
+  assert.equal(proposeSwap(risks, plan, 3, "health this week").risk, "Health");
+  assert.match(proposeSwap(risks, plan, 1, "more money stuff").problems[0].text, /already week 1's focus/);
+  assert.match(proposeSwap(risks, plan, 9, "cooking").problems[0].text, /no week 9/);
+});
+
+test("an assistant Apply may only change one week's focus: no scores, no signing, no other fields", () => {
+  const ok = { id: "robin", week: 6, title: "Cooking", risk: "", reason: "Their choice", checkIns: [], via: "assistant" };
+  assert.equal(assistantSwapOk(ok), true);
+  assert.equal(assistantSwapOk({ ...ok, score: 3 }), false);
+  assert.equal(assistantSwapOk({ ...ok, sign: true }), false);
+  assert.equal(assistantSwapOk({ ...ok, via: "hand" }), false);
+  assert.equal(assistantSwapOk({ ...ok, week: "6" }), false);
+  assert.equal(assistantSwapOk({ ...ok, title: " " }), false);
+  assert.equal(assistantSwapOk({ ...ok, checkIns: ["a", "b", "c"] }), false);
+  assert.equal(assistantSwapOk(null), false);
+});

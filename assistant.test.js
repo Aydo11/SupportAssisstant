@@ -237,3 +237,23 @@ test("wellbeing check: asks for what's missing, drafts from the worker's words, 
   assert.match(n.text, /sleeping better.*Presented: Doing well/);
   assert.ok(n.createdAt && n.worker === "Jo Bloggs");
 });
+
+test("the weekly plan: the assistant proposes a one-week swap by the same rules, nothing changes until Apply, the old version is kept", async () => {
+  assert.equal((await call("jo.bloggs", "/api/plan", { id: "alex", weeks: 4 })).status, 200);
+  const before = (await alex()).roadmap.weeks.map((w) => w.title);
+  const a = (await say("jo.bloggs", "Alex is fed up with budgeting, can we do cooking this week?", "alex")).json;
+  const p = a.actions.find((x) => x.kind === "edit");
+  const n = Number(p.after.match(/^Week (\d+): Cooking \(Alex's choice\)\. .+ moves to week (\d+)\./)?.[1]); // this week, or next if this week had a session
+  assert.ok(n === 1 || n === 2);
+  assert.deepEqual((await alex()).roadmap.weeks.map((w) => w.title), before); // only a proposal
+  assert.equal((await apply("jo.bloggs", a, { fields: { reason: "Alex is fed up with budgeting" } })).status, 200);
+  const r = await alex(), swap = r.roadmap.swaps.at(-1);
+  assert.equal(r.roadmap.weeks[n - 1].title, "Cooking");
+  assert.deepEqual(r.roadmap.weeks.filter((w) => w.week !== n).map((w) => w.title), before); // nothing lost: everything moved back one week
+  assert.deepEqual([swap.by, swap.via, swap.reason, swap.version], ["Jo Bloggs", "assistant", "Alex is fed up with budgeting", 2]);
+  assert.deepEqual(r.roadmap.versions[0].weeks.map((w) => w.title), before);
+  // A bigger change is a new plan, offered as a link; a risk score is still never changed.
+  const big = (await say("jo.bloggs", "She wants to work on getting a job now, can we change the whole plan?", "alex")).json;
+  assert.ok(big.actions.some((x) => x.href === "#/roadmap/alex?new=1") && !big.actions.some((x) => x.kind === "edit"));
+  assert.match((await say("jo.bloggs", "Change Alex's money risk score to 3", "alex")).json.reply, /can't change a risk score/);
+});

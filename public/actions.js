@@ -80,7 +80,8 @@ const TYPE_ICON = { "Face to face": "person", Phone: "phone", Video: "video", Ot
 const OUT_PILL = { "Outcome achieved": "GREEN", "In progress": "soft", "Talk only": "AMBER", Logged: "soft", Missed: "RED" };
 const month = (d) => new Date(d).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
 const row = (r, s) => s.swap
-  ? `<div class="gap-row swap-row" role="note">${icon("map", 20)}<span><b>Week ${s.swap.week} focus changed: ${esc(s.swap.from)} → ${esc(s.swap.to)}</b><span class="muted"> · ${esc(short(s.date))} · ${esc(s.swap.by)} · ${esc(s.swap.reason)} · ${esc(s.swap.from)} moved to week ${s.swap.movedTo}${s.swap.checkIns?.length ? ` · check-in kept on ${esc(s.swap.checkIns.join(" and "))}` : ""}</span></span></div>`
+  ? `<div class="gap-row swap-row" role="note">${icon("map", 20)}<span class="grow"><b>Week ${s.swap.week} focus changed: ${esc(s.swap.from)} → ${esc(s.swap.to)}</b><span class="muted"> · ${esc(short(s.date))} · ${esc(s.swap.by)}${s.swap.via === "assistant" ? " (suggested by the assistant)" : ""} · ${esc(s.swap.reason)} · ${esc(s.swap.from)} moved to week ${s.swap.movedTo}${s.swap.checkIns?.length ? ` · check-in kept on ${esc(s.swap.checkIns.join(" and "))}` : ""}</span>
+    ${s.swap.version && s.before.length ? `<details><summary>Plan version ${s.swap.version - 1}, before this change</summary><ul class="plain">${s.before.map((w) => `<li>Week ${w.week}: ${esc(w.title)}</li>`).join("")}</ul></details>` : ""}</span></div>`
   : s.gap
   ? `<div class="gap-row${s.open ? " open" : ""}" role="note">${icon("warn", 20)}<span><b>No contact for ${s.gap} days</b><span class="muted"> · ${esc(short(s.from))} to ${esc(short(s.to))}${s.open ? " · still open" : ""}</span></span></div>`
   : `<div class="sess-item" data-sid="${esc(s.id)}"><a class="sess-row" href="#/visit/${r.id}/${s.id}">

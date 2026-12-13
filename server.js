@@ -878,7 +878,10 @@ const routes = {
     if (checkIns.length > MAX_CHECK_INS) bad(`Keep up to ${MAX_CHECK_INS} check-ins. Pick something else for the main focus instead.`);
     const problems = swapProblems(r.risks, plan.weeks, weeks, n, checkIns);
     if (problems.length) bad(problems.map((x) => x.text).join(" "));
-    const rec = { date: today, at: new Date().toISOString(), by: me.name, week: n, from: week.title, fromRisk: week.risk, to: weeks.find((w) => w.week === n).title, reason, movedTo, checkIns };
+    const via = b.via === "assistant" ? "assistant" : "by hand", at = new Date().toISOString();
+    // Each change makes a new version of the plan; the one before is kept as it was, so it can still be looked at.
+    const version = (plan.versions ??= []).push({ version: plan.versions.length + 1, weeks: plan.weeks, until: at, by: me.name, reason, via }) + 1;
+    const rec = { date: today, at, by: me.name, via, version, week: n, from: week.title, fromRisk: week.risk, to: weeks.find((w) => w.week === n).title, reason, movedTo, checkIns };
     weeks.find((w) => w.week === n).swap = rec;
     plan.weeks = weeks;
     (plan.swaps ??= []).push(rec);

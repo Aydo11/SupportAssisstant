@@ -204,7 +204,7 @@ export function renderJourney(el, r, { resident = false, onMilestone, photo = ""
     <div class="map-peek" aria-hidden="true" hidden></div>
     ${scrubber()}
     <div class="stay-scroll map-scroll" hidden></div>
-    <ol class="stop-list" hidden>${stops.map((s) => `<li><button class="stop-row ${s.state}" data-i="${s.i}"><b>${s.kind === "plan" ? esc(s.title) : `Week ${s.week}: ${esc(s.title)}`}</b><span>${esc(nice(s.from))} to ${esc(nice(s.to))} · ${esc(s.kind === "plan" ? planSub(s.plan) : (resident ? RESIDENT_WORDS : STATE_WORDS)[s.state])}</span></button></li>`).join("")}</ol>
+    <ol class="stop-list" hidden>${stops.map((s) => `<li><button class="stop-row ${s.state}" data-i="${s.i}"><b>${s.kind === "plan" ? esc(s.title) : `Week ${s.week}: ${esc(s.title)}`}</b><span>${esc(nice(s.from))} to ${esc(nice(s.to))} · ${esc(s.kind === "plan" ? planSub(s.plan) : (resident ? RESIDENT_WORDS : STATE_WORDS)[s.state])}</span></button></li>`).join("")}</ul>
     ${risks.length ? `<div class="muted">Trails: each coloured line is one need from the risk assessment. Pick one to follow it and see its battery at each stop. Dots on a stop show which needs it works on.</div>` : ""}
     <div class="muted map-help"><span class="touch-only">Swipe to move around, pinch or double-tap to zoom, tap a stop to open it.</span><span class="mouse-only">Drag to move around, double-click to zoom. Arrow keys move between stops; Enter opens one.</span></div>
   </div>
@@ -242,7 +242,7 @@ export function renderJourney(el, r, { resident = false, onMilestone, photo = ""
       ${!resident && o ? `<div>${p.length}-week plan: ${o.done} week${o.done === 1 ? "" : "s"} done with proof, ${o.talk} talk only, ${o.missed} missed${o.notReached ? `, ${o.notReached} not reached before the next plan` : ""}.</div>` : ""}
       <div class="label">${resident ? "What you achieved" : "Outcomes achieved"}</div>${won.length ? won.map((x) => `<div>• ${esc(x)}</div>`).join("") : `<div class="muted">None recorded in this plan.</div>`}
       ${resident ? "" : `<div class="label">Proof</div>${proofs.length ? proofs.map((x) => `<div>• ${esc(x)}</div>`).join("") : `<div class="muted">No proof on file for these dates.</div>`}`}
-      <div class="label">The weeks</div><ol class="plan-weeks">${p.weeks.map((w) => `<li>${esc(w.title)}</li>`).join("")}</ol></div>`);
+      <div class="label">The weeks</div><ol class="plan-weeks">${p.weeks.map((w) => `<li>${esc(w.title)}</li>`).join("")}</ul></div>`);
   };
   const hist = scoreHistory(r, today), sess = sessions(r), open$ = openItems(r);
   const inStop = (st, d) => d >= st.from && d <= st.to;
@@ -264,7 +264,7 @@ export function renderJourney(el, r, { resident = false, onMilestone, photo = ""
     const bat = linkedRisks.map((k) => { const a = scoreAt(hist, k.name, iso(Date.parse(s.from) - DAY)) ?? scoreAt(hist, k.name, s.from), b = scoreAt(hist, k.name, s.to < today ? s.to : today); return a == null || b == null ? "" : `<div class="bat-row"><span>${esc(k.name)}</span>${batteryHtml(a)}<span aria-hidden="true">→</span>${batteryHtml(b)}<span class="muted">${a === b ? "same" : b < a ? `risk down ${a - b}` : `risk up ${b - a}`}</span></div>`; }).join("");
     sheet.innerHTML = `<div class="sheet-in"><div class="row between"><div><div class="label">Week ${s.week} · ${esc(nice(s.from))} to ${esc(nice(s.to))}</div><h2 id="sheet-h" tabindex="-1">${esc(s.title)}</h2></div><button class="btn ghost sm" data-act="close" aria-label="Close">✕</button></div>
       <div><b>${resident ? "What we are working towards" : "Planned outcome"}:</b> ${esc(s.outcome)}</div>
-      ${s.swap && !resident ? `<div class="muted">Changed from ${esc(s.swap.from)} by ${esc(s.swap.by)} on ${esc(nice(s.swap.date))}: ${esc(s.swap.reason)}</div>` : ""}
+      ${s.swap && !resident ? `<div class="muted">Changed from ${esc(s.swap.from)} by ${esc(s.swap.by)}${s.swap.via === "assistant" ? " (suggested by the assistant)" : ""} on ${esc(nice(s.swap.date))}: ${esc(s.swap.reason)}</div>${(() => { const v = r.roadmap.versions?.[s.swap.version - 2]; return v ? `<details><summary>Plan version ${v.version}, before this change</summary><ul class="plain">${v.weeks.map((w) => `<li>Week ${w.week}: ${esc(w.title)}</li>`).join("")}</ul></details>` : ""; })()}` : ""}
       <div class="pill ${s.state === "done" ? "GREEN" : s.state === "overdue" && !resident ? "AMBER" : "soft"}">${esc((resident ? RESIDENT_WORDS : STATE_WORDS)[s.state])}</div>
       ${resident ? `${s.words.length ? `<div class="label">Your words</div>${s.words.map((w) => `<blockquote>${esc(w)}</blockquote>`).join("")}` : ""}` : `
       ${here$.length ? `<div class="label">Sessions</div>${here$.map((x) => `<a class="sess-line" href="#/visit/${r.id}/${x.id}"><b>${esc(nice(x.date))}</b> · ${esc(x.worker)} · ${esc(x.type)}<span class="muted clamp">${esc(x.text)}</span></a>`).join("")}` : ""}

@@ -43,3 +43,22 @@ export const MAX_CHECK_INS = 2;
 // How many times this plan's week focus on a risk (or title) has been swapped away.
 export const timesSwapped = (swaps, from) => (swaps ?? []).filter((s) => key(s.fromRisk || s.from) === key(from)).length;
 export const needsReview = (swaps, from) => timesSwapped(swaps, from) >= REVIEW_AFTER;
+
+// The assistant's proposal for "can we do cooking this week?": a risk on file if the words name one, else the resident's own choice.
+// 5+ risks the swap would leave too long are added as check-ins (up to 2); anything still wrong is in problems and nothing is offered.
+export function proposeSwap(risks, weeks, n, text) {
+  const old = weeks.find((w) => w.week === n), words = String(text ?? "").trim(), k = risks.find((x) => key(x.name) && words.toLowerCase().includes(key(x.name)));
+  if (!old) return { problems: [{ text: `There is no week ${n} in this plan.` }] };
+  if (!words) return { problems: [{ text: "What would they like to work on instead?" }] };
+  const focus = k ? { title: k.name, risk: k.name } : { title: words.replace(/^./, (c) => c.toUpperCase()).slice(0, 120), risk: "" };
+  if (key(focus.risk || focus.title) === key(old.risk || old.title)) return { ...focus, problems: [{ text: `${old.title} is already week ${n}'s focus.` }] };
+  const { weeks: after, movedTo } = swapWeeks(weeks, n, focus), need = swapProblems(risks, weeks, after, n).map((p) => p.risk);
+  const checkIns = need.length > MAX_CHECK_INS ? [] : need;
+  return { ...focus, old, movedTo, checkIns, problems: swapProblems(risks, weeks, after, n, checkIns) };
+}
+
+// What an assistant Apply may send to the swap route: one week's focus, a reason and check-ins. Never a score, a signature or anything else.
+const SWAP_KEYS = ["id", "week", "title", "risk", "reason", "checkIns", "via"];
+export const assistantSwapOk = (b) => !!b && b.via === "assistant" && Object.keys(b).every((k) => SWAP_KEYS.includes(k))
+  && Number.isInteger(b.week) && b.week > 0 && typeof b.title === "string" && !!b.title.trim() && typeof b.reason === "string"
+  && Array.isArray(b.checkIns) && b.checkIns.length <= MAX_CHECK_INS && b.checkIns.every((c) => typeof c === "string");

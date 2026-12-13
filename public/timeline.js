@@ -71,7 +71,7 @@ export function timeline(r, today) {
   }
   if (days(last, today) > contactEvery(r)) rows.push({ gap: days(last, today), from: last, to: today, open: true });
   // Changes to a week's focus ("Work on something else"), from every plan, so auditors see who changed what, when and why.
-  rows.push(...[...(r.plans ?? []), r.roadmap].flatMap((p) => p?.swaps ?? []).map((x) => ({ swap: x, date: x.date })));
+  rows.push(...[...(r.plans ?? []), r.roadmap].flatMap((p) => (p?.swaps ?? []).map((x) => ({ swap: x, date: x.date, before: p.versions?.[x.version - 2]?.weeks ?? [] }))));
   rows.sort((a, b) => (a.date ?? a.to).localeCompare(b.date ?? b.to)); // stable: a change goes after that day's sessions
   return { rows: rows.reverse(), contacts: contacts.length };
 }

@@ -110,7 +110,7 @@ export const schemas = {
   // The assistant chat: only works out what is being asked. Code (or ASK, SEARCH, PREPARE) then answers from the file.
   ASSIST: z.object({ intent: z.enum(["prepare", "last", "overdue", "changes", "unseen", "riskgaps", "riskcheck", "caseload", "find", "todo", "open", "rephrase", "change", "ask"]), resident: z.string(), worker: z.string(), task: z.string(),
     // For "change": what kind of edit, with the details in the worker's own words. Code turns it into a proposal the worker must Apply.
-    what: z.enum(["box", "note", "late-entry", "file-folder", "file-link", "file-rename", "task-add", "task-done", "task-date", "profile", "risk-score", "sign", "welfare", "other"]),
+    what: z.enum(["box", "note", "late-entry", "file-folder", "file-link", "file-rename", "task-add", "task-done", "task-date", "profile", "risk-score", "sign", "welfare", "plan-swap", "plan-new", "other"]),
     // For what "welfare": how they presented and the safeguarding check, only as the worker said them ("" when not said).
     presented: z.enum(["", "Doing well", "OK", "Struggling", "Not well"]), safeguarding: z.enum(["", "none", "concern"]), concern: z.string(),
     file: z.string(), folder: z.string(), date: z.string(), text: z.string(), reason: z.string() }),
@@ -483,6 +483,11 @@ const mocks = {
     if (/^(add|new) (a |an )?(task|action|next step)\b/.test(q)) return change("task-add", { text: after(/^(?:add|new) (?:a |an )?(?:task|action|next step)[:\s]+(?:to\s+)?(.+?)(?:\s+by\s+\d{4}-\d{2}-\d{2})?$/i) });
     if (/this box|tidy|rewrite|full sentences|fill (in )?(this|the box)|put .+ in (this|the) box/.test(q)) return change("box", { text: after(/^put\s+["“]?(.+?)["”]?\s+in (?:this|the) box/i) });
     if (/fix (the )?(note|draft|what needs fixing)|(change|make) the (draft|note)\b/.test(q)) return change("note");
+    // The weekly plan: a bigger change is a new plan; "can we do cooking this week?" changes one week's focus.
+    if (/new plan|start (the plan )?again|rebuild the plan|redo the plan|change the whole plan|getting a job now/.test(q)) return change("plan-new");
+    if (/\b(this|next) week\b|\binstead\b|fed up|bored|break from/.test(q) && /\b(do|work on|focus on|try|swap)\b/.test(q))
+      return change("plan-swap", { text: after(/\b(?:do|work on|focus on|try|swap (?:to|for))\s+(?:some\s+|a bit of\s+)?(.+?)(?:\s+(?:this|next) week|\s+instead)?[?.!]*$/i),
+        reason: /fed up|bored|break from/.test(q) ? "Wants a break from this" : /urgent/.test(q) ? "Something urgent came up" : "" });
     const intent = task ? "todo" : /prepare|get ready|prep\b/.test(q) ? "prepare" : /caseload|workload/.test(q) ? "caseload" : /hasn.?t been seen|not been seen|not seen|no contact/.test(q) ? "unseen"
       : /risk assessment|check (the |their |all )?risks|review (the |their )?risks/.test(q) ? "riskcheck" : /(5\+|5 or more|five).*(no|without) (a )?plan|no (risk )?plan/.test(q) ? "riskgaps" : /overdue|late|behind/.test(q) ? "overdue" : /changed|since (they )?moved? in|progress/.test(q) ? "changes"
       : /last session|last visit|how did .*go/.test(q) ? "last" : /^(open|show|go to)\b/.test(q) && resident ? "open" : /^find|notes? about|search|anything about/.test(q) || !resident ? "find" : "ask";

@@ -1370,3 +1370,4 @@ html[data-look-labels=on] .rail [data-tip]::after{display:none}
 }
 .swap-row{border:1px solid var(--line-strong);background:var(--card);color:var(--ink)}.swap-row .muted{color:var(--muted)}
 #sw-form fieldset.card{display:flex;flex-direction:column;gap:8px;margin:0}#sw-form fieldset.card legend{padding:0}
+.swap-row .grow{flex:1;min-width:0}.swap-row summary{cursor:pointer;margin-top:6px}
