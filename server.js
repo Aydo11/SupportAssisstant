@@ -6,12 +6,12 @@ import { cleanTaps, welfareAnswers } from "./public/welfare.js";
 import { extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash, createHmac, randomUUID, randomBytes } from "node:crypto";
-import { ask as askAi, MOCK, DEMO, analyse, writeNote, onUsage, costSummary } from "./ai.js";
+import { ask as askAi, MOCK, DEMO, analyse, writeNote, onUsage, costSummary, concernSent } from "./ai.js";
 import { readLogs, readDocs, planImport, importedNote, aiBit, flat, SOURCE as RM_SOURCE } from "./roommatch.js";
 import { checkFile, ragFor, finalScores, auditPrompt, scoreNote } from "./audit.js";
 import { redactor } from "./redact.js";
 import { analyseLog } from "./supportlog.js";
-import { tick, dayAudit, trend, ukDay } from "./daily.js";
+import { tick, dayAudit, trend, ukDay, ukTime } from "./daily.js";
 import { workerAudit, summary, listFor, canOpen } from "./workeraudit.js";
 import { newResident } from "./residents.js";
 import { checkForms } from "./assessment.js";
@@ -40,7 +40,7 @@ import { routeProblem, seer, shapeFor, NOT_YOURS, actionProblem, logOpen, orgOf,
 import { checkHandout } from "./handout.js";
 import { makeMaterial } from "./public/material.js";
 import { login, newSession, sessionFor, sessionCookie, endSessions, whoOf, gate, setAccount, changePassword, hashPassword, accountOp, statusOf, tempPassword } from "./auth.js";
-import { checkElaborate, elabInput, sessionFacts, shortAsks } from "./public/aicore.js";
+import { checkElaborate, elabInput, shortAsks, stripAdded } from "./public/aicore.js";
 import { sessions as noteList, offlineStamp, canWriteNote, nextStepProblem, repeatedSentence, mostlyRepeated, stayFacts, rmsProblems, CONTACT_DAYS, checkSuggestions, nextPlanned, signProblem, agreedSteps, SESSION_RULES, wordCount, sessionDateProblem, nextSessionDate, gapQuestions, minsSince, signReminders } from "./public/timeline.js";
 import { AREAS, flagged, unrated, answersText, checkDraft, cleanForms, signProblems, toAssessment, highRisks } from "./public/riskq.js";
 import { checkUpload, prefill, checkRead, checkSave, fileForms, settleRead, MAX_FORMS } from "./intake.js";
@@ -1174,7 +1174,7 @@ const routes = {
     const visit = "safeguarding" in b ? `\nABOUT THE VISIT: ${b.start ? `started ${b.start}` : "[start NOT GIVEN]"}, ${b.duration || "[length NOT GIVEN]"}, ${b.how || "in person"}, at ${line(b.location) || "[place NOT GIVEN]"}. Who was there: ${line(b.present) || "[NOT GIVEN]"}.${b.interpreter ? ` Interpreter: ${line(b.interpreter)}.` : ""}
 HOW THE RESIDENT PRESENTED (worker's observation): ${[...(b.presented || []), line(b.presentedNote)].filter(Boolean).join("; ") || "[NOT GIVEN]"}
 ROOM OR HOME: ${line(b.home) || "[NOT GIVEN]"}
-SAFEGUARDING CHECK: ${b.safeguarding === "concern" ? `CONCERN RAISED: ${line(b.safeguardingNote)}` : "No concerns today"}
+SAFEGUARDING CHECK: ${b.safeguarding === "concern" ? `CONCERN RAISED: ${line(b.safeguardingNote)}${concernSent(s.flags, sess.date, ukDay, ukTime)}` : "No concerns today"}
 TIME ON EACH ACTIVITY: ${(b.timeOn || []).filter((t) => t.what).map((t) => `${line(t.what)}${+t.mins ? ` (${+t.mins} minutes)` : ""}`).join("; ") || "[NOT GIVEN]"}
 WHAT THE RESIDENT DID THEMSELVES: ${line(b.residentDid) || "[NOT GIVEN]"}
 BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[NOT GIVEN]"}` : ""; // notDone: steps not done today, from the session screen
@@ -1236,17 +1236,16 @@ BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[
     const typed = wordCount(text) + (Array.isArray(b.answers) ? b.answers : []).reduce((n, x) => n + wordCount(x?.a), 0);
     if (typed < SESSION_RULES.elaborateFrom && !b.ask && !["answer", "risk"].includes(kind)) return { before: text, after: "", ok: false, reason: "Not enough to write more from yet. Answer a question below, then tap Add and rewrite.", questions: shortAsks(kind, r?.name?.split(" ")[0]) };
     const label = String(b.label ?? "").slice(0, 300);
-    // SESSION FACTS: the rest of this session (draft, Get ready, plan), built here. The guided risk assessment sends its own answers instead.
-    // r is missing only in a guided risk assessment for someone not yet added (public/guided.js).
-    let facts = String(b.facts ?? "").trim().slice(0, 3000);
-    if (r && !facts) {
-      const s = state(r.id), plan = s.roadmap, n = plan && planWeek(plan.start ?? r.moveIn, todayIso()), wk = plan?.weeks.find((w) => w.week === n);
-      facts = sessionFacts({ r: { ...r, notes: allNotes(r), proofs: allProofs(r) }, prep: s.prep, session: s.session, draft: latestTyping(s)?.data ?? {}, week: wk && { n, title: wk.title, outcome: wk.outcome }, kind, label, text });
-    }
-    const x = elabInput({ name: r?.name, kind, label, ask: b.ask, text, facts, answers: b.answers });
+    // Only this box's own words and the worker's answers to its questions: never other facts from the session or plan (today's
+    // focus, last time's step, risk scores), so the AI cannot make them look like they happened. The guided risk assessment
+    // (kind "risk") sends its own answers as facts; r is missing only there, for someone not yet added (public/guided.js).
+    const facts = kind === "risk" ? String(b.facts ?? "").trim().slice(0, 3000) : "";
+    const x = elabInput({ name: r?.name, kind, label, ask: b.ask, text, facts, answers: b.answers }), known = `${r?.name ?? ""}\n${text}\n${x.facts}\n${String(b.ask ?? "").slice(0, 200)}`; // WORKER ASKED counts as typed too
     const ai = await ask("ELABORATE", x.input);
-    const check = checkElaborate(text, ai.text, r ? allNotes(r).map((n) => n.text) : [], `${x.facts}\n${String(b.ask ?? "").slice(0, 200)}`); // WORKER ASKED counts as typed too
-    return { before: text, after: check.ok ? ai.text : "", ok: check.ok, reason: check.reason ?? "", questions: [...new Set([...ai.questions, ...(check.asks ?? [])])].slice(0, 3) };
+    // The code check after the AI: sentences not built from the worker's words are taken out, then the usual checks run.
+    const strip = stripAdded(ai.text, known), out = strip.text || (strip.removed.length ? "" : ai.text);
+    const check = out ? checkElaborate(text, out, r ? allNotes(r).map((n) => n.text) : [], known) : { ok: false, reason: "Everything it wrote was not in your words, so your words stay as they are." };
+    return { before: text, after: check.ok ? out : "", ok: check.ok, reason: check.reason ?? "", removed: strip.removed, added: check.ok ? strip.added : [], questions: [...new Set([...ai.questions, ...(check.asks ?? [])])].slice(0, 3) };
   },
   // Next steps suggested while writing up, from what is typed so far. They only fill the boxes; the worker edits them.
   "POST /api/suggest-steps": async (r, b) => {
@@ -1657,15 +1656,16 @@ routes["POST /api/draft/extra"] = async (r, b, url, who) => {
 };
 // Fix list on Check and sign: a fact only the worker knows (what came out of it, the proof, something they did), in their own words.
 // No AI: the answer goes into the input and the matching part of the note, then the note is checked again.
-const ANSWER = { outcome: ["What came out of it", "replace"], proof: ["Proof", "replace"], did: ["What we did", "add"] };
+// safeguarding: the worker's answer to a safeguarding must-fix item (who they told, when, is the resident safe), added to the concern.
+const ANSWER = { outcome: ["What came out of it", "replace"], proof: ["Proof", "replace"], did: ["What we did", "add"], safeguarding: ["Safeguarding", "add", "safeguardingNote"] };
 routes["POST /api/draft/answer"] = async (r, b) => {
-  const d = state(r.id).draft, [heading, how] = ANSWER[b.key] ?? [];
+  const d = state(r.id).draft, [heading, how, field = b.key] = ANSWER[b.key] ?? [];
   if (!d) bad("There is no draft note to change.");
   if (!heading) bad("Unknown part of the note.");
   const text = String(b.text ?? "").replace(/\s+/g, " ").trim().slice(0, 1000);
   if (!text) bad("Type your answer first.");
   const i = d.input, sec = d.note.sections.find((s) => s.heading.toLowerCase().startsWith(heading.toLowerCase()));
-  if (b.key === "did") i.summary = `${i.summary ?? ""} ${text}`.trim(); else i[b.key] = text;
+  if (b.key === "did") i.summary = `${i.summary ?? ""} ${text}`.trim(); else i[field] = how === "add" ? `${i[field] ?? ""} ${text}`.trim() : text;
   const next = (old) => (how === "add" ? `${old} ${text}` : text);
   if (sec) sec.text = next(sec.text); else d.note.sections.push({ heading, text, source: "worker" });
   const line = new RegExp(`(${heading}: )([^\\n]*)`);

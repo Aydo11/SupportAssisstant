@@ -245,5 +245,5 @@ body:is(.asst-open,.asst-picking) .asst-target{outline:3px solid var(--brand);ou
 /* Phones: the AI button on a box takes its own line just above the box, on the left (clear of the Ask AI button on the
    right), instead of floating over the question text or over the Next bar when the page scrolls. */
 @media (pointer:coarse),(max-width:599px){
-  .ai-box-btn{position:static;display:flex;width:max-content;margin:4px auto 6px 0}
+  .ai-box-btn{position:relative;display:flex;width:max-content;margin:4px auto 6px 0}
 }

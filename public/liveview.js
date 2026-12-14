@@ -2,7 +2,7 @@
 // Session guide per screen with big buttons, quick captures (their words, photo proof, a note, a worry), then Finish and a
 // summary. Every tap goes into the session draft (saved.store(): this phone at once, the server soon after, kept on the
 // phone with no signal), so a refresh, a closed app or lost signal loses nothing. Rules: live.js.
-import { liveSteps, liveTasks, taskOut, undone, outcomeOk, asksLeft, FOCUS_ASK, workerLed, OUTCOME, minutes, writeUpFill, splitQuote } from "/live.js";
+import { liveSteps, liveTasks, taskOut, undone, outcomeOk, asksLeft, FOCUS_ASK, workerLed, OUTCOME, minutes, writeUpFill, splitQuote, keepTypedStep } from "/live.js";
 import { SAFETY } from "/guide.js";
 import { icon } from "/shell.js";
 import { serviceBody, personCard } from "/guideview.js";
@@ -214,7 +214,7 @@ export function livePage(app, ctx) {
         <div class="row"><button type="button" class="btn" id="lv-no-save">Save</button><button type="button" class="btn ghost" id="lv-no-skip">No reason</button></div></div>
     </section>
     <div class="lv-bar" role="group" aria-label="This task">
-      <div class="lv-row">${["done", "not", "no"].filter((k) => !(t.kind === "safe" && k === "no")).map((k) => `<button type="button" class="btn lv-out ${k}" data-out="${k}" aria-pressed="${!!o && !o.answered && !o.worry && o.s === k}">${OUT_ICON[k]}<span>${label(t, k)}</span></button>`).join("")}</div>
+      <div class="lv-row">${["done", "not", "no"].filter((k) => !(t.kind === "safe" && (k === "no" || o?.worry))).map((k) => `<button type="button" class="btn lv-out ${k}" data-out="${k}" aria-pressed="${!!o && !o.answered && !o.worry && o.s === k}">${OUT_ICON[k]}<span>${label(t, k)}</span></button>`).join("")}</div>
       <div class="lv-row"><button type="button" class="btn ghost" id="lv-back"${i ? "" : " disabled"}>${icon("back", 18)} Back</button>
         <button type="button" class="btn ${last ? "" : "ghost"}" id="lv-next">${last ? "Finish session" : `Next ${icon("chevron", 18)}`}</button></div></div>`;
     root.classList.remove("lv-done-view");
@@ -254,9 +254,9 @@ export function livePage(app, ctx) {
     body.querySelectorAll("[data-ag]").forEach((b) => (b.onclick = () => { const k = b.dataset.ag; L.agree[k] = L.agree[k] === b.dataset.v ? "" : b.dataset.v; store(); buzz();
       body.querySelectorAll(`[data-ag="${k}"]`).forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.v === L.agree[k]))); }));
     $("#ag-text")?.addEventListener("input", (e) => { L.agree.text = e.target.value; store(); });
-    $("#ag-add")?.addEventListener("click", () => { const a = L.agree, text = String(a.text ?? "").trim();
-      if (!text) { $("#ag-msg").textContent = "Say what will happen first."; return $("#ag-text").focus(); }
-      L.next.push({ text, who: a.who ?? "", due: a.due ?? "", idea: a.idea || "together", ...(a.size && { size: a.size }) }); L.agree = {}; store(); buzz();
+    $("#ag-add")?.addEventListener("click", () => { const a = L.agree;
+      if (!keepTypedStep(L)) { $("#ag-msg").textContent = "Say what will happen first."; return $("#ag-text").focus(); }
+      store(); buzz();
       toast(a.who && a.due ? "Next step added" : "Added. Add who and when in the write-up if you can."); drawTask(false); });
     body.querySelectorAll("[data-ag-del]").forEach((b) => (b.onclick = () => { L.next.splice(+b.dataset.agDel, 1); store(); drawTask(false); }));
   };
@@ -292,14 +292,15 @@ export function livePage(app, ctx) {
   listDlg.addEventListener("click", (e) => { if (e.target.closest("[data-x]") || e.target === listDlg) listDlg.close(); const b = e.target.closest("[data-go]"); if (b) { listDlg.close(); jump(+b.dataset.go); }
     const mb = e.target.closest("[data-open-mat]"); if (mb) { listDlg.close(); openMat(mb.dataset.openMat); } });
   const taskRows = (list, tap = true) => `<ul class="lv-list lv-tasklist">${list.map((t) => { const o = out(t), k = tasks.indexOf(t);
-    return `<li class="${o?.s ?? "none"}${tap && k === L.at ? " here" : ""}"><${tap ? `button type="button" data-go="${k}"` : "div"}><span class="lv-tick">${o ? small(o.s) : ""}</span><span><b>${esc(t.title)}</b>${t.required ? ' <span class="pill soft">needed</span>' : ""}<span class="muted lv-st">${o ? (o.answered ? "Answered" : `${label(t, o.s)}${o.why ? `: ${esc(o.why)}` : ""}`) : "Not done yet"}</span></span></${tap ? "button" : "div"}></li>`; }).join("")}</ul>`;
+    return `<li class="${o?.s ?? "none"}${tap && k === L.at ? " here" : ""}"><${tap ? `button type="button" data-go="${k}"` : "div"}><span class="lv-tick">${o ? small(o.s) : ""}</span><span><b>${esc(t.title)}</b>${t.required ? ' <span class="pill soft">needed</span>' : ""}<span class="muted lv-st">${o ? (o.answered ? "Answered" : o.worry ? "Concern raised" : `${label(t, o.s)}${o.why || o.what ? `: ${esc(o.why || o.what)}` : ""}`) : "Not done yet"}</span></span></${tap ? "button" : "div"}></li>`; }).join("")}</ul>`;
   const showTasks = () => {
     listDlg.innerHTML = `<div class="stack lv-sheet-in"><div class="row between"><h2 id="lv-th">${doneN()} of ${tasks.length} done</h2><button type="button" class="icon-btn" data-x aria-label="Close">${icon("close")}</button></div>
       <div class="muted">Tap a task to go to it.</div>${taskRows(tasks)}</div>`;
     listDlg.showModal(); listDlg.querySelector("[data-x]").focus();
   };
   // Next/Back land on the new task card (or the stage's "What to do now" when the stage changes), not the top of the page.
-  const jump = (n) => { const d = n - L.at, newStage = taskStage(tasks[n], tasks) !== taskStage(tasks[L.at], tasks); L.at = n; store(); drawTask(true, reduced() ? 0 : Math.sign(d));
+  const jump = (n) => { if (tasks[L.at]?.kind === "agree" && keepTypedStep(L)) toast("Your next step is saved");
+    const d = n - L.at, newStage = taskStage(tasks[n], tasks) !== taskStage(tasks[L.at], tasks); L.at = n; store(); drawTask(true, reduced() ? 0 : Math.sign(d));
     const to = (newStage && $(".st-head")) || $("#lv-step"); root.scrollTop = to ? Math.max(0, root.scrollTop + to.getBoundingClientRect().top - root.getBoundingClientRect().top - 8) : 0; };
   // What the assistant knows about the screen (pagectx.js): this task, how many are done, and their language.
   app.pageState = () => { const t = tasks[L.at], x = t.kind === "step" ? steps[t.i] : null;
@@ -332,6 +333,7 @@ export function livePage(app, ctx) {
   };
   const mark = (k) => {
     const t = tasks[L.at], o = t.kind === "step" ? L.out[t.i] : L.more[t.id];
+    if (t.kind === "agree" && k === "done") keepTypedStep(L); // the big Done saves what was typed, as Add this step does
     if (o?.s === k) { // tapped again: undo
       if (t.kind === "step") { delete L.out[t.i]; if (g) saved.gdtick = (saved.gdtick ?? []).map(String).filter((x) => x !== String(t.i)); }
       else delete L.more[t.id];
@@ -348,6 +350,7 @@ export function livePage(app, ctx) {
   // Finish: a friendly check first if anything has no outcome. Never stuck: Not today is always allowed, with a
   // reason where one is needed (safeguarding and today's focus).
   const tryFinish = () => {
+    if (tasks[L.at]?.kind === "agree" && keepTypedStep(L)) store();
     const left = undone(tasks, L, saved);
     if (!left.length) return finish();
     listDlg.innerHTML = `<form class="stack lv-sheet-in" id="lv-left"><div class="row between"><h2 id="lv-th">${left.length} thing${left.length > 1 ? "s" : ""} not done yet</h2><button type="button" class="icon-btn" data-x aria-label="Close">${icon("close")}</button></div>
@@ -424,8 +427,8 @@ export function livePage(app, ctx) {
       try { if (ctx.offline()) throw { offline: true }; await api("/api/concern", { id: r.id, text: t }); }
       catch (err) { if (!err.offline) return (f.querySelector("#lv-sg-msg").innerHTML = `<div class="alert">${esc(err.message)}</div>`); sent = false; }
       capture("worry", t, { sent });
-      saved.sg = "concern"; saved.sgnote = [String(saved.sgnote ?? "").trim(), t].filter(Boolean).join(" "); store();
-      sheet.close();
+      saved.sg = "concern"; saved.sgnote = [String(saved.sgnote ?? "").trim(), t].filter(Boolean).join(" "); delete L.more.sg; store();
+      sheet.close(); drawTask(false);
       toast(sent ? "Concern sent to your manager" : "No signal: it is saved here. Phone your manager or on-call now.");
     })),
   };

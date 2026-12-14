@@ -1,6 +1,6 @@
 // In the session: the rules for the screen used WITH the resident (liveview.js), shared by the page and the tests. Pure.
 // Everything here is built only from what the worker tapped or typed during the session: nothing is made up.
-import { starterText, TOPICS, topicOf } from "./guide.js";
+import { TOPICS, topicOf } from "./guide.js";
 import { canWriteNote, roundTo5 } from "./timeline.js";
 import { strengthsQ } from "./voice.js";
 
@@ -50,14 +50,24 @@ export function liveTasks(steps = [], questions = []) {
 // A task's outcome: { s: "done" | "not" | "no", why, at }, or null. A question with an answer (typed here or on Get ready)
 // is done; so is the safeguarding check once a worry was raised. live: the draft's live part; draft: the session draft.
 export function taskOut(t, live = {}, draft = {}) {
+  // A concern raised wins over an earlier "No worries" tap: the record must never say both.
+  if (t.kind === "safe" && live.caps?.some((c) => c.k === "worry")) return { s: "done", worry: true };
   const o = t.kind === "step" ? live.out?.[t.i] : live.more?.[t.id];
   if (o) return o;
   if (t.kind === "ask" && String(draft[t.id] ?? "").trim()) return { s: "done", answered: true };
-  if (t.kind === "safe" && live.caps?.some((c) => c.k === "worry")) return { s: "done", worry: true };
   // The tap-first cards are done once their taps are in: a next step agreed; a face or how they seemed.
   if (t.kind === "agree" && (live.next ?? []).some((x) => String(x.text ?? "").trim())) return { s: "done" };
   if (t.kind === "felt" && (live.felt?.pick || (live.seemed ?? []).length)) return { s: "done" };
   return null;
+}
+// A next step typed on Agree what's next but not yet added (Add this step): kept when the worker taps Done, Next or Finish
+// instead, so typed words are never lost. live: { agree, next }. Returns true when one was added.
+export function keepTypedStep(live) {
+  const a = live.agree ?? {}, text = String(a.text ?? "").trim();
+  if (!text || (live.next ??= []).length >= 3) return false;
+  live.next.push({ text, who: a.who ?? "", due: a.due ?? "", idea: a.idea || "together", ...(a.size && { size: a.size }) });
+  live.agree = {};
+  return true;
 }
 export const undone = (tasks, live, draft) => tasks.filter((t) => !taskOut(t, live, draft));
 // Safeguarding and today's focus can't be left blank: Done, They said no, or Not today WITH a reason.
@@ -72,8 +82,11 @@ export const OUTCOME = { done: "Done", not: "Not today", no: "They said no" };
 // out: { [step index]: { s: "done" | "not" | "no", why, at } }
 const idx = (out, s) => Object.entries(out ?? {}).filter(([, o]) => o?.s === s).map(([i]) => +i).sort((a, b) => a - b);
 
-// "What you did together": only the steps done (the guide's own starter, starterText). Steps not done go in notDoneLine.
-export const liveStarter = (steps, out) => starterText(steps, idx(out, "done"));
+// "What you did together": only lines the worker typed for a step marked Done. A bare tap on Done writes nothing: the
+// step's scripted "done" sentence is never put in, as it may not be what happened. Today's focus line goes to How it went
+// instead (writeUpFill), so it is not said twice. Steps not done go in notDoneLine.
+export const liveStarter = (steps, out) => idx(out, "done").filter((i) => i !== focusStep(steps))
+  .map((i) => String(out[i]?.what ?? "").trim()).filter(Boolean).map((t) => `- ${t}`).join("\n");
 
 // Steps marked Not today or They said no, as one short line the note writer can use under what got in the way or what's next:
 // "Not done today: X (reason), Y; Sam said no to: Z (reason)". Never in What we did.

@@ -134,6 +134,28 @@ export function checkElaborate(original, after, earlier = [], facts = "") {
   return added ? { ok: false, reason: `Adds a time or date ("${added}") that is not in what you typed.` } : { ok: true };
 }
 
+// Elaborate may only write out the box's own words. A sentence built mostly from words the worker never typed (today's focus,
+// last time's step, a risk score from the plan) is taken out before the worker sees it. known: what they typed, their
+// answers to its questions and what they asked for. Returns { text, removed: [sentences] }.
+const GLUE = new Set(("about after again also and any are back been before being but came can come could did does done during each for from gave get give "
+  + "going got had has have help helped her here him his how into its just let made make more much need next not now off once only other our out over "
+  + "same she should some still such than that the their them then there these they this those through time today together too took two very "
+  + "was way went were what when where which while who why will with would you your yes ok okay").split(" "));
+const words = (t) => (String(t ?? "").match(/[A-Za-z][A-Za-z'’-]*|\d+/g) ?? []).filter((w) => /\d/.test(w) || (w.length >= 3 && !GLUE.has(w.toLowerCase().replace(/['’]s$/, ""))));
+export function stripAdded(after, known) {
+  const have = words(known).map((w) => w.toLowerCase().replace(/['’]s$/, ""));
+  // A word counts as theirs when it shares its start with one they typed: "min" and "minutes", "rang" and "ringing" do not, so allow 3 letters.
+  const theirs = (w) => { const x = w.toLowerCase().replace(/['’]s$/, ""), k = x.slice(0, Math.min(4, x.length)); return have.some((h) => h.startsWith(k) || (h.length >= 3 && x.startsWith(h))); };
+  const kept = [], removed = [], added = new Set();
+  for (const sent of String(after ?? "").split(/(?<=[.!?]["”]?)\s+/).filter((x) => x.trim())) {
+    const w = words(sent.replace(/"[^"]*"|“[^”]*”/g, " ")), fresh = w.filter((x) => !theirs(x));
+    const name = w.find((x, i) => i > 0 && /^[A-Z]/.test(x) && !theirs(x)); // a new name or place (a service, a risk) is never made up
+    if ((fresh.length >= 2 && fresh.length / w.length > 0.4) || name || (w.length && fresh.length === w.length)) removed.push(sent.trim());
+    else { kept.push(sent.trim()); fresh.forEach((x) => added.add(x.toLowerCase())); }
+  }
+  return { text: kept.join(" "), removed, added: [...added] }; // added: words in what is kept that they did not type, shown to check
+}
+
 // How long each Elaborate box should be. Only a target: short facts give short text plus questions, never padding.
 export const elabWords = (kind) => ({ did: [80, 150], tell: [120, 250], step: [8, 25] })[kind] ?? [40, 80];
 // Too few words to expand honestly (under SESSION_RULES.elaborateFrom): Elaborate asks these instead of writing. Facts only, never advice.

@@ -45,8 +45,7 @@ test("2. Next-step ideas: today's typing first, at most 3, at most 1 Try again, 
 test("3. What we did is only what was done; not-done steps are one separate line for the note", () => {
   const live = { out: { 0: { s: "done" }, 1: { s: "not", why: "No time" }, 2: { s: "no" }, 3: { s: "not" } }, caps: [] };
   const fill = writeUpFill({}, { steps, live, first: "Casey", me: "Jo" });
-  assert.equal(fill.sum, "- Checked in");
-  assert.doesNotMatch(fill.sum, /Not done today/);
+  assert.equal(fill.sum, undefined); // a bare tap on Done is not proof it happened: What we did stays the worker's to write
   assert.equal(fill.notDone, "Not done today: Choose a GP (No time), Agree the next step; Casey said no to: Ring the GP");
   assert.ok(fill.n0); // still a next step, so it carries to next time's Get ready
 });

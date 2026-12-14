@@ -285,6 +285,12 @@ function mockSteps(ctx) {
     ...(did ? [{ text: `Carry on together at the next session: ${did}`, due: "", who: `${name} and ${worker}`, whoKind: "resident", basis: did }] : []),
   ];
 }
+// A concern raised in the app (POST /api/concern) on the session day: the one thing the note may say was done about it.
+// Nothing else is assumed (never "followed the safeguarding procedure"). flags: the resident's flags; date: YYYY-MM-DD.
+export const concernSent = (flags = [], date = "", ukDay = (t) => String(t).slice(0, 10), ukTime = (t) => String(t).slice(11, 16)) => {
+  const f = (flags ?? []).filter((x) => x.source === "concern" && ukDay(x.at) === date);
+  return f.length ? ` Sent to the manager in the app by ${f[0].by} at ${ukTime(f[0].at)}.` : "";
+};
 // Plain sentences for the demo note: no list dashes, no internal labels.
 const noDot = (s) => String(s).trim().replace(/[.\s]+$/, "");
 export const didWords = (sum) => { const items = String(sum ?? "").split(/(?:^|\s)-\s+/).map(noDot).filter(Boolean);
@@ -312,7 +318,7 @@ function mockRms(ctx) {
   const extra = (get("WORKER'S ANSWERS TO EARLIER QUESTIONS \\(facts, in the worker's words\\)").split(" | ").filter(Boolean)).filter((x) => x.includes(" Answer: ")).map((x) => dot((x.split(" Answer: ")[1] ?? "").replace(/^./, (c) => c.toUpperCase())));
   const well = get("WHAT'S GOING WELL \\(resident's words, quote exactly\\)"), felt = get("HOW THE RESIDENT FELT IT WENT"), material = get("MATERIAL USED"), words = ctx.match(/RESIDENT'S OWN WORDS \(quote exactly\): "(.*)"$/m)?.[1] ?? "";
   const [H1, H2, H3, H4, H5, H6, H7, H8, H9, H10, H11] = noteHeadings(name);
-  const sg = v ? (/^CONCERN RAISED: /.test(v.sg) ? `A safeguarding concern was raised: ${dot(v.sg.replace(/^CONCERN RAISED: /, ""))} The worker followed the safeguarding procedure.` : `No safeguarding concerns today.`) : "";
+  const sg = v ? (/^CONCERN RAISED: /.test(v.sg) ? `A safeguarding concern was raised: ${dot(v.sg.replace(/^CONCERN RAISED: /, ""))}` : `No safeguarding concerns today.`) : "";
   return [
     `${H1}: We worked on ${get("RISKS WORKED ON \\(risk assessment\\)") || "[NOT GIVEN]"}${(([, c]) => (c ? ` on the risk assessment (${c})` : ""))(get("FORM CODES").match(/\b([A-Z]+-?\d+) = Risk assessment/) ?? [])}${given(goals) ? `, which links to ${name}'s support plan goal: ${lc(goals)}` : ""}.${follow && follow !== "none" ? ` We started from what was agreed last time: ${follow.split("; ").map(followWords).join("; ")}.` : ""}${get("FOCUS CHOSEN") ? ` ${focusWords(get("FOCUS CHOSEN"), name)}` : ""}`,
     `${H2}: On ${day}, ${name} and ${worker} met ${mode}${get("START") && !v ? ` at ${get("START")}` : ""}.${v ? ` The session ${v.about.replace(/^started/, "started at").replace(/\.$/, "")}. ${tapSentences({ first: name, presented: v.presented.split("; "), home: given(v.home) })} Time was spent as follows: ${v.time}.` : ""}`,

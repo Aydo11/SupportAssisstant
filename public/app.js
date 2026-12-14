@@ -1250,14 +1250,15 @@ function wireElaborate(root, id, saved, facts) {
   const elaborate = async (b) => {
     const field = b.dataset.el, el = $(`#${field}`), out = $(`#el-${field}`), text = el.value.trim();
     if (!text) return;
-    aiWorking(out, ["Reading what you typed…", "Keeping their words exactly as said…", "Linking it to the rest of the session…", "Checking nothing new was added…"]);
+    aiWorking(out, ["Reading what you typed…", "Keeping their words exactly as said…", "Writing out only your words…", "Checking nothing new was added…"]);
     try {
-      if (!facts) await sendDrafts(); // the other boxes reach the server first, so SESSION FACTS are up to date
       const res = await api("/api/elaborate", { id, kind: b.dataset.kind, label: b.dataset.label, text, answers: said[field] ?? [], ...(facts && { facts: facts() }) });
       const asks = quickAsks(res.questions), again = () => wireAsks(out, (a) => { said[field] = [...(said[field] ?? []), ...a]; elaborate(b); });
       if (res.ok && res.after.trim() === text) return (out.innerHTML = `<div class="chg blocked"><div class="muted">Nothing to add from what you typed.${asks ? " Answer a question to add more." : ""}</div>${asks}</div>`), again(); // same words back: no "Use this"
       if (!res.ok) return (out.innerHTML = `<div class="chg blocked"><div class="muted">${/^Not enough/.test(res.reason) ? "" : "Kept your words: the rewrite was not used. "}${esc(res.reason)}</div>${asks}</div>`), again();
-      out.innerHTML = `<div class="chg"><div><span class="label">You typed</span><div class="muted">${esc(res.before)}</div></div><label class="label" for="ea-${field}">Elaborated (edit if needed)</label><textarea id="ea-${field}" rows="${Math.min(10, 3 + Math.round(res.after.length / 90))}" class="big">${esc(res.after)}</textarea>
+      const left = res.removed?.length ? `<details class="el-removed"><summary>${res.removed.length} sentence${res.removed.length > 1 ? "s" : ""} taken out: not in your words</summary><ul>${res.removed.map((x) => `<li><s>${esc(x)}</s></li>`).join("")}</ul></details>` : "";
+      out.innerHTML = `<div class="chg"><div><span class="label">You typed</span><div class="muted">${esc(res.before)}</div></div><label class="label" for="ea-${field}">Written out in full (edit if needed)</label>
+        <div class="ai-check" role="note"><b>Check every line.</b> ${res.added?.length ? `Words the AI added: <b>${esc(res.added.slice(0, 8).join(", "))}</b>. Are they true?` : "It only used your words."}</div>${left}<textarea id="ea-${field}" rows="${Math.min(10, 3 + Math.round(res.after.length / 90))}" class="big">${esc(res.after)}</textarea>
         <div class="row"><button type="button" class="btn sm" data-acc>Use this</button><button type="button" class="btn ghost sm" data-keep>Keep mine</button></div>${asks}</div>`;
       landed(out);
       again();
