@@ -26,6 +26,20 @@ export function writeUpGaps(input = {}, steps = [], { goalsNeeded = false, noPro
   return proof ? left : [...left, { key: "proof", part: "proof", ask: 'Take a photo of any proof, or tap "No proof today" (it counts as talk only).', soft: true }];
 }
 
+// The parts as the page shows them: in the note's order, in 3 plain groups.
+export const GROUPS = [["The visit", ["check"]], ["What happened", ["did", "rdid", "how", "say", "seem", "safe"]], ["Before you finish", ["proof", "next"]]];
+// The whole-write-up compliance messages (aicore.js draftWarnings), each shown on the part it is about.
+const WARN_PART = { "no-outcome": ["how", "Say what came out of it. If nothing did, say so (it counts as talk only)."], "no-next-step": ["next", "Agree a next step, with who does it and by when."], "next-step-gap": ["next", "Say who does each next step and by when."] };
+export const warnPart = (rule) => WARN_PART[rule]?.[0] ?? "";
+// One status per part, in words: Needed (with what), Check (filled from what you said, not checked yet), Done, or Optional (nothing in it, nothing required).
+export function partStatus(part, { gaps = [], warns = [], toCheck = false, filled = false } = {}) {
+  let need = gaps.filter((g) => g.part === part && !g.soft).map((g) => g.ask);
+  if (!need.length) need = [...new Set(warns.filter((w) => warnPart(w.rule) === part).map((w) => WARN_PART[w.rule][1]))]; // a gap already asks the same thing
+  return need.length ? { kind: "needed", label: "Needed", need } : { kind: toCheck ? "check" : filled ? "done" : "optional", label: toCheck ? "Check" : filled ? "Done" : "Optional", need };
+}
+// A short, tidy one-line preview: list dashes and bullets taken off, lines joined.
+export const tidyPreview = (text) => String(text ?? "").split(/\n+/).map((l) => l.replace(/^\s*[-•*]\s+/, "").trim()).filter(Boolean).join("; ").replace(/\s+/g, " ");
+
 // Everything still stopping Sign, listed by the button (the server holds the same rules).
 export function signLeft({ rag, problem = "", needSig = false, inked = false, why = "", ok = false, first = "They" }) {
   return [rag === "RED" && "Fix the RED items in the list at the top.", problem, needSig && !inked && !String(why).trim() && `${first} signs in the box above, or tap "${first} did not sign" and say why.`, !ok && "Tick to say you have read the note and it is accurate."].filter(Boolean);

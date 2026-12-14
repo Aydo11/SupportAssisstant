@@ -1836,10 +1836,22 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
 .wu-sec>summary::-webkit-details-marker{display:none}
 .wu-sec>summary::before{content:"";flex:none;width:8px;height:8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg);transition:transform .2s;margin:0 4px}
 .wu-sec[open]>summary::before{transform:rotate(45deg)}
-.wu-head{display:flex;flex-direction:column;min-width:0}.wu-prev{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px}
+.wu-head{flex:1;display:flex;flex-direction:column;gap:2px;min-width:0}.wu-prev{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px}
 .wu-sec[open] .wu-prev{display:none}
-.wu-tick{flex:none;font-size:13px;font-weight:700;color:var(--good)}.wu-sec.needs .wu-tick{color:var(--warn)}
-.wu-sec.needs{border-color:var(--amber-line,var(--line))}
+.wu-need{font-size:14px;color:var(--amber-ink)}.wu-need:empty{display:none}
+/* One status on the right of every part, in words and colour: Done, Needed, Check, Optional */
+.wu-state{flex:none;min-width:76px;text-align:center;font-size:13px;font-weight:700;line-height:24px;padding:0 10px;border-radius:999px;border:1px solid var(--line);color:var(--muted);transition:background-color .2s,color .2s,border-color .2s}
+.wu-state:empty{display:none}
+.wu-sec[data-state=done] .wu-state{background:var(--green-soft);color:var(--green-ink);border-color:var(--green-line)}.wu-sec[data-state=done] .wu-state::before{content:"✓ "}
+.wu-sec[data-state=needed] .wu-state{background:var(--amber-soft);color:var(--amber-ink);border-color:var(--amber-line)}.wu-sec[data-state=needed] .wu-state::before{content:"! "}
+.wu-sec[data-state=check] .wu-state{background:var(--brand-soft);color:var(--brand-text);border-color:var(--brand-soft)}
+.wu-sec[data-state=needed]{border-color:var(--amber-line,var(--line))}
+.wu-group{font-size:15px;font-weight:700;color:var(--muted);margin:12px 0 -4px;text-transform:none}
+/* Open and close smoothly where the browser can (::details-content); elsewhere they just open */
+.wu-sec{interpolate-size:allow-keywords}
+.wu-sec::details-content{height:0;overflow:clip;transition:height .22s ease,content-visibility .22s allow-discrete}
+.wu-sec[open]::details-content{height:auto}
+@media (max-width:480px){.wu-sec>summary{padding:12px}.wu-state{min-width:0}}
 .wu-body{padding:0 16px 16px}.wu-q{font-weight:600}.wu-body .card{box-shadow:none}
 .scr-info>summary{color:var(--muted);font-size:14px;cursor:pointer}
 .gap-list{list-style:none;padding-left:0!important}.gap-go{background:none;border:0;padding:6px 0;text-align:left;font:inherit;color:var(--brand-text);text-decoration:underline;cursor:pointer;min-height:40px}
@@ -1847,7 +1859,7 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
 .sign-part{margin-top:8px}
 .gr-focus .linkish{background:none;border:0;padding:4px 6px;min-height:36px;color:var(--brand-text);font:600 15px var(--font);text-decoration:underline;cursor:pointer}
 .gr-more{margin:4px 0}
-@media (prefers-reduced-motion:reduce){.wu-sec>summary::before{transition:none}}
+@media (prefers-reduced-motion:reduce){.wu-sec>summary::before,.wu-sec::details-content,.wu-state{transition:none}}
 .gr-focus .pill{white-space:normal;max-width:100%}
 .gap-q{display:flex;flex-direction:column;gap:6px;padding:8px 0;border-top:1px solid var(--line)}.gap-q:first-child{border-top:0}
 .gap-q .chips{margin:0}.gap-q textarea{margin:0}.gap-q .gap-go{align-self:flex-start;font-size:14px;min-height:36px;padding:0}

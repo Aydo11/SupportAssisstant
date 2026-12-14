@@ -1,6 +1,7 @@
 // Flags in notes (live while typing, on the draft, on signed notes), manual flags, the dashboard roll-up,
 // and "Ask AI..." editing with a before/after review. Nothing is saved without the worker's OK.
 import { patternFlags, draftWarnings, SAFE_STEPS, FLAG_TYPES } from "/aicore.js";
+import { warnPart } from "/writeup.js";
 import { esc, post, who, checkThis, marked } from "/aiui.js";
 import { aiWorking } from "/working.js";
 
@@ -56,10 +57,14 @@ const WU_BOXES = 'textarea[id^="q"], #tell, #sum, #rdid, #outcome, #barriers, #w
 export function writeUpWarnings(app, r, residents = [], get = () => ({})) {
   const ctx = () => ({ today: today(), hasProof: true, others: residents.filter((x) => x.id !== r.id).map((x) => x.name), staff: [who().name, r.worker].filter(Boolean) });
   const BOX_RULES = new Set(["safeguarding-word", "other-resident"]), TALK = new Set(["talk-only"]);
-  const whole = document.createElement("div");
-  Object.assign(whole, { className: "fl-live wu-warn", id: "wu-warn" });
-  whole.setAttribute("aria-live", "polite");
-  app.querySelector("#left")?.after(whole);
+  // Each whole-write-up message sits at the top of the part it is about (How it went, Next steps), else under What's still needed.
+  const wholes = {}, wholeFor = (part) => wholes[part] ??= (() => {
+    const d = Object.assign(document.createElement("div"), { className: "fl-live wu-warn" });
+    d.setAttribute("aria-live", "polite");
+    const host = part && app.querySelector(`[data-scr="${part}"] .wu-body`);
+    host ? host.prepend(d) : app.querySelector("#left")?.after(d);
+    return d;
+  })();
   const run = () => {
     const c = ctx(), fields = [...app.querySelectorAll(WU_BOXES)];
     for (const el of fields) {
@@ -71,7 +76,8 @@ export function writeUpWarnings(app, r, residents = [], get = () => ({})) {
       box.innerHTML = [...fl.map((f) => (f.rule === "safeguarding-word" ? { ...f, reason: `${f.reason} ${SAFE_STEPS}` } : f)), ...blanks].slice(0, 4).map((f) => chip(f)).join("");
     }
     const g = get();
-    whole.innerHTML = fields.some((el) => el.value.trim()) ? draftWarnings({ outcome: g.outcome, steps: g.steps ?? [] }).filter((f) => f.rule !== "placeholder").map((f) => chip({ ...f, text: f.match })).join("") : "";
+    const ws = fields.some((el) => el.value.trim()) ? draftWarnings({ outcome: g.outcome, steps: g.steps ?? [] }).filter((f) => f.rule !== "placeholder") : [];
+    for (const part of new Set([...Object.keys(wholes), ...ws.map((f) => warnPart(f.rule))])) wholeFor(part).innerHTML = ws.filter((f) => warnPart(f.rule) === part).map((f) => chip({ ...f, text: f.match })).join("");
   };
   let t;
   app.addEventListener("input", () => { clearTimeout(t); t = setTimeout(run, 400); });

@@ -2,7 +2,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { PARTS, partFor, partOf, partOfBox, redirectFor, writeUpGaps, signLeft } from "./public/writeup.js";
+import { PARTS, GROUPS, partFor, partOf, partOfBox, redirectFor, writeUpGaps, partStatus, tidyPreview, signLeft } from "./public/writeup.js";
+import { draftWarnings } from "./public/aicore.js";
 import { writeUpFill } from "./public/live.js";
 import { signProblem } from "./public/timeline.js";
 import { chosenLine } from "./public/focus.js";
@@ -73,4 +74,37 @@ test("Get ready picks the focus itself; the write-up is one page with no screen-
   assert.ok(!/page === "check"\) await check/.test(app), "Check and sign has no page of its own");
   assert.ok(app.includes('id="sign-host"') && app.includes("Write up and sign"));
   assert.ok(app.includes("canWriteNote(r.session.startedAt)) return lateSession(r)"), "the 48-hour LATE ENTRY rule still guards the page");
+});
+
+test("each part has one status that matches what is in it and what the checks say", () => {
+  const status = (input, steps, part, more = {}) => partStatus(part, { gaps: writeUpGaps(input, steps), warns: draftWarnings({ outcome: input.outcome, steps }), ...more });
+  // How it went, empty: the outcome check says so, so it is Needed, never ticked.
+  const how = status(full, step, "how");
+  assert.equal(how.kind, "needed");
+  assert.match(how.need[0], /came out of it/);
+  assert.equal(status({ ...full, outcome: "Registered for the course" }, step, "how", { filled: true }).kind, "done");
+  // Proof is optional: empty is Optional (not Needed); No proof today or a file is Done.
+  const noProof = { ...full, proof: "" };
+  assert.equal(status(noProof, step, "proof").kind, "optional");
+  assert.equal(partStatus("proof", { gaps: writeUpGaps(noProof, step, { noProof: true }), filled: true }).kind, "done");
+  // A missing required answer is Needed, with what.
+  const seem = status({ ...full, presented: [] }, step, "seem", { filled: true });
+  assert.deepEqual([seem.kind, seem.label], ["needed", "Needed"]);
+  assert.match(seem.need[0], /presented/);
+  // Filled from what you said and not checked yet: Check.
+  assert.equal(status(full, step, "did", { filled: true, toCheck: true }).label, "Check");
+  // Next steps: the gap already asks, so the warning is not said twice.
+  assert.equal(status(full, [], "next").need.length, 1);
+});
+
+test("the parts show in the note's order in 3 groups, and every part is in one", () => {
+  assert.deepEqual(GROUPS.map(([name]) => name), ["The visit", "What happened", "Before you finish"]);
+  assert.deepEqual(GROUPS.flatMap(([, ks]) => ks).sort(), [...PARTS].sort());
+  assert.equal(GROUPS[0][1][0], "check", "About the visit comes first, as in the note");
+});
+
+test("previews are tidy: no list dashes or bullets, lines joined", () => {
+  assert.equal(tidyPreview("- Asked what they want\n- Chased the referral\n•  Rang the council"), "Asked what they want; Chased the referral; Rang the council");
+  assert.equal(tidyPreview("Paid £20 - the rest next week"), "Paid £20 - the rest next week");
+  assert.equal(tidyPreview(""), "");
 });

@@ -51,7 +51,8 @@ import { stayLine, stayLength, plans, planWeek } from "/stay.js";
 import { REASONS as SWAP_REASONS, swapWeeks, swapProblems, timesSwapped, REVIEW_AFTER, HIGH, MAX_CHECK_INS } from "/swap.js";
 import { intakePage } from "/intake.js";
 import { focusOptions, overdueRisks, chosenLine } from "/focus.js";
-import { PARTS, partOf, partFor, redirectFor, writeUpGaps, signLeft as signReasons } from "/writeup.js";
+import { PARTS, GROUPS, partOf, partFor, redirectFor, writeUpGaps, partStatus, tidyPreview, signLeft as signReasons } from "/writeup.js";
+import { draftWarnings } from "/aicore.js";
 import { clockChip } from "/signclock.js";
 import { guidedPage } from "/guided.js";
 import { formLabel, codeFor, typeName, typeOf, useFormSets, formSets, READ_TYPES } from "/formtypes.js";
@@ -1425,7 +1426,7 @@ async function session(id, step = "") {
   const INFO = Object.fromEntries(Object.keys(STEP_INFO).filter((k) => k !== "next" && k !== "sign").map((k) => { const x = stepInfo(k, esc(first)); return [k, [x.why, x.todo]]; })); // shared with the assistant (pagectx.js)
   // One page: each part is a box showing one line, opening to check or change it. Filled in from the session screen.
   const TITLE = { did: "What we did", rdid: `What ${esc(first)} did themselves`, how: "How it went", say: `${esc(first)}'s words`, seem: `How ${esc(first)} seemed, and their home`, safe: "Safeguarding", proof: "Proof", next: "Next steps", check: "About the visit" };
-  const scr = (k, q, body) => `<details class="card wu-sec" data-scr="${k}"><summary><span class="grow wu-head"><b>${TITLE[k]}</b><span class="wu-prev muted" data-prev></span></span><span class="wu-tick" aria-hidden="true"></span></summary>
+  const scr = (k, q, body) => `<details class="card wu-sec" data-scr="${k}"><summary><span class="wu-head"><b>${TITLE[k]}</b><span class="wu-prev muted" data-prev></span><span class="wu-need" data-need></span></span><span class="wu-state" data-state></span></summary>
     <div class="stack wu-body"><div class="wu-q">${q}</div>${INFO[k] ? `<details class="scr-info"><summary>Why and what to do</summary><div><b>Why:</b> ${INFO[k][0]}</div><div><b>What to do:</b> ${INFO[k][1]}</div></details>` : ""}<div class="coach" role="note" hidden></div>${body}</div></details>`;
   const stage = stageForTab("session", step, lv.stage), sctx = { first, focus: p.mainFocus, me };
   app.innerHTML = `${flowBar(stage, lv.live ? `#/live/${id}/felt` : `#/prep/${id}`, id)}
@@ -1509,6 +1510,11 @@ async function session(id, step = "") {
   <div class="cta st-nav" id="st-nav"></div>`;
   const saved = keep(id, sess.startedAt), v = (s) => app.querySelector(s).value.trim(), $ = (s) => app.querySelector(s);
   $("#loc-also").open = !!v("#loc2");
+  // The parts in the note's order, under 3 plain group headings (the boxes and their ids are unchanged).
+  const mark = document.createComment("parts");
+  $("#wu-form [data-scr]").before(mark);
+  for (const [name, ks] of GROUPS) mark.before(Object.assign(document.createElement("h2"), { className: "wu-group", textContent: name }), ...ks.map((k) => $(`[data-scr="${k}"]`)));
+  mark.remove();
   const ticked = (name) => [...app.querySelectorAll(`[name="${name}"]:checked`)].map((x) => x.value);
   const drawProof = () => {
     const files = saved.proofFiles ?? [], queued = saved.proofQueued ?? [];
@@ -1673,11 +1679,13 @@ async function session(id, step = "") {
         const ask = gaps.find((g) => g.key === x.key).ask, ui = GAP_UI[x.key]?.() ?? "";
         return `<li class="gap-q"><div><b>${esc(ask)}</b></div>${ui}<button type="button" class="gap-go" data-gap-go="${x.part}">${ui ? "Or open" : "Open"} ${TITLE[x.part]}</button></li>`; }).join("")}</ul>
       ${open.size ? `<div class="muted">Answer them here. Then write the full note, check it, and sign.</div>` : `<div class="good">✓ Everything needed is here. Write the full note below. Tap Change to edit an answer.</div>`}` : `<div class="good">✓ Everything needed is here. Write the full note below.</div>`;
+    const warns = draftWarnings({ outcome: b.outcome, steps: b.nextSteps });
     for (const k of SCREENS) {
-      const n = gaps.filter((x) => x.part === k).length;
-      sec(k).querySelector("[data-prev]").textContent = PREVIEW[k]() || "Not filled in yet";
-      sec(k).querySelector(".wu-tick").textContent = n ? `${n} needed` : "✓";
-      sec(k).classList.toggle("needs", !!n);
+      const prev = tidyPreview(PREVIEW[k]()), st = partStatus(k, { gaps, warns, toCheck: !!sec(k).querySelector(".tell-mark"), filled: !!prev });
+      sec(k).querySelector("[data-prev]").textContent = prev || (st.kind === "optional" ? "Nothing added. You can leave this." : st.kind === "needed" ? "" : "Nothing here yet");
+      sec(k).querySelector("[data-need]").textContent = st.need.length ? `Needed: ${st.need[0]}${st.need.length > 1 ? ` (and ${st.need.length - 1} more)` : ""}` : st.kind === "check" ? "Filled in from what you said: check it" : "";
+      sec(k).querySelector("[data-state]").textContent = st.label;
+      sec(k).dataset.state = st.kind;
     }
     app.querySelectorAll("[data-scr] .alert[role=alert]").forEach((a) => !left.some((x) => x.part === a.closest("[data-scr]").dataset.scr) && a.remove()); // that question is answered now
     $("#go").textContent = $("#sign-host").firstElementChild ? "Write the full note again" : "Write the full note";
@@ -1816,6 +1824,7 @@ async function session(id, step = "") {
   drawLeft(); // the timer chip sits on the stage bar
   if (r.draft && !offline) { await signPart(id); drawLeft(); }
   app.stepTo(step || stage);
+  if (!partFor(step)) { const k = GROUPS.flatMap(([, ks]) => ks).find((x) => sec(x).dataset.state === "needed"); if (k) sec(k).open = true; } // where to go next
   app.addEventListener("change", () => drawStageBar(app.dataset.stage, id, wuState())); // ticks follow what is filled in
 }
 // The compliance checklist on Check note: a tick or a gap for each thing a reviewer looks for, each gap linking back to where to add it.
