@@ -13,7 +13,41 @@ import { noteHeadings, tapSentences, stepSentence, crmFrom } from "./public/comp
 const TYPE_KEYS = Object.keys(TYPES);
 
 const SYSTEM = readFileSync(new URL("./prompts/system.md", import.meta.url), "utf8");
-const MODEL = "claude-opus-5-5";
+// Which model does each AI job, and how hard it thinks. Opus for the record and the checks on it, Sonnet for quick help, Haiku for tiny, frequent jobs.
+// An admin can swap a job's model without a code change: AI_MODEL_WRITE=claude-sonnet-5-5 in the environment (README: "Which AI model does each job").
+const OPUS = "claude-opus-5-5", SONNET = "claude-sonnet-5-5", HAIKU = "claude-haiku-5-5";
+export const DEFAULT_MODEL = OPUS; // any mode missing from the table
+export const MODELS = {
+  // Opus: the signed record, the audit checks and anything that drafts risk or plans.
+  WRITE: [OPUS, "medium"], AUDIT: [OPUS, "high"], FILEAUDIT: [OPUS, "high"], EDIT: [OPUS, "low"], RISKDRAFT: [OPUS, "medium"], PLAN: [OPUS, "medium"],
+  // Sonnet: help while working; code checks each reply and the worker confirms it before it reaches the record.
+  PREPARE: [SONNET, "medium"], GUIDE: [SONNET, "medium"], HANDOUT: [SONNET, "medium"], TELL: [SONNET, "medium"], ELABORATE: [SONNET, "medium"],
+  STEPS: [SONNET, "medium"], ANALYSE: [SONNET, "medium"], RISKQ: [SONNET, "medium"], ASK: [SONNET, "medium"],
+  FLAGS: [SONNET, "medium"], // safeguarding is also caught by code flags and by WRITE (Opus) setting safeguardingFlag
+  READDOCS: [SONNET, "medium"], // not just sorting: it copies names, dates, risk scores and plans off scanned forms, too much for Haiku
+  WEEKLY: [SONNET, "low"], DIGEST: [SONNET, "low"], ASSIST: [SONNET, "low"], SEARCH: [SONNET, "low"], PAGEHELP: [SONNET, "low"], COUNCILLINES: [SONNET, "low"],
+  // Haiku: short, frequent jobs whose reply code checks or a person confirms.
+  WELFARE: [HAIKU, "medium"], SORT: [HAIKU, "low"], COLUMNS: [HAIKU, "low"],
+};
+export const modelFor = (mode, env = process.env) => env[`AI_MODEL_${mode}`]?.trim() || MODELS[mode]?.[0] || DEFAULT_MODEL;
+// Server-side refusal fallback: only these models take it (Haiku 5.5 has none; an unknown override gets none rather than a 400).
+const FALLBACK_OK = new Set([OPUS, SONNET, "claude-opus-5", "claude-fable-5-1", "claude-fable-5-2"]);
+export function requestFor(mode, env = process.env) {
+  const model = modelFor(mode, env);
+  return { model, effort: MODELS[mode]?.[1] ?? "medium", ...(FALLBACK_OK.has(model) && { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" }) };
+}
+
+// Cost of one call in pence, from the API's usage counts. US$ per million tokens: [input, output, cache read]; cache writes are 1.25x input.
+export const PRICES = { [OPUS]: [4, 20, 0.2], [SONNET]: [2, 10, 0.1], [HAIKU]: [0.1, 0.5, 0.01] };
+export const GBP_PER_USD = 0.8;
+export function costPence(model, u = {}) {
+  const [i, o, r] = PRICES[model] ?? PRICES[OPUS]; // shortcut: an unknown override is priced as Opus (the dearest), so the card never under-reports
+  const usd = ((u.input_tokens ?? 0) * i + (u.cache_creation_input_tokens ?? 0) * i * 1.25 + (u.cache_read_input_tokens ?? 0) * r + (u.output_tokens ?? 0) * o) / 1e6;
+  return usd * GBP_PER_USD * 100;
+}
+// Where each real call's usage goes (server.js keeps it in the store). Mode, model and token counts only: never any tenant text.
+let usageSink = () => {};
+export const onUsage = (f) => { usageSink = f; };
 // --demo gives demo logins and fictional data; add --real-ai to use real Claude with them (key from .env or `ant auth login`).
 export const DEMO = process.argv.includes("--demo");
 export const MOCK = process.env.MOCK_AI === "1" || (DEMO && !process.argv.includes("--real-ai"));
@@ -156,7 +190,7 @@ export const schemas = {
 
 // After signing: never throws, so a failed analysis can never block or undo the signed note.
 export async function analyse(context, askFn = ask) {
-  const meta = { at: new Date().toISOString(), by: "AI", model: MOCK ? "demo mock" : MODEL };
+  const meta = { at: new Date().toISOString(), by: "AI", model: MOCK ? "demo mock" : modelFor("ANALYSE") };
   try { return { ...meta, result: await askFn("ANALYSE", context) }; } catch (e) { return { ...meta, failed: true, error: String(e?.message ?? e) }; }
 }
 
@@ -186,12 +220,12 @@ export async function ask(mode, context, files = []) {
   if (MOCK) return mocks[mode](context, files);
   const docs = files.map((f) => ({ type: f.type === "application/pdf" ? "document" : "image", source: { type: "base64", media_type: f.type, data: f.data } }));
   const loose = LOOSE.has(mode);
+  const { model, effort, ...fallback } = requestFor(mode);
   const params = {
-    model: MODEL,
+    model,
     max_tokens: loose ? 32000 : 16000,
-    betas: ["server-side-fallback-2026-07-01"],
-    fallbacks: "default",
-    output_config: { effort: mode.endsWith("AUDIT") ? "high" : mode === "EDIT" ? "low" : "medium", ...(!loose && { format: betaZodOutputFormat(schemas[mode]) }) },
+    ...fallback,
+    output_config: { effort, ...(!loose && { format: betaZodOutputFormat(schemas[mode]) }) },
     system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } }],
     messages: [{ role: "user", content: [...docs, { type: "text", text: `MODE: ${mode}\nToday: ${new Date().toDateString()}\n\n${context}${loose ? `\n\nReply with only one JSON object, no other text, matching this JSON Schema:\n${JSON.stringify(z.toJSONSchema(schemas[mode]))}` : ""}` }] }],
   };
@@ -199,10 +233,26 @@ export async function ask(mode, context, files = []) {
   let res;
   try { res = loose ? await client.beta.messages.stream(params).finalMessage() : await client.beta.messages.parse(params); }
   catch (e) { console.error(e); throw new Error(plainAiError(e)); }
+  logUsage(mode, res.model ?? model, res.usage);
   if (res.stop_reason === "refusal") throw new Error("The assistant declined this request. Please check the input with your manager.");
   if (loose) return readJson(res.content.filter((c) => c.type === "text").map((c) => c.text).join(""), schemas[mode]);
   if (!res.parsed_output) throw new Error("The assistant's reply could not be read. Please try again.");
   return res.parsed_output;
+}
+
+export function logUsage(mode, model, u = {}) {
+  try {
+    usageSink({ at: new Date().toISOString(), mode, model, input: u.input_tokens ?? 0, output: u.output_tokens ?? 0, cacheRead: u.cache_read_input_tokens ?? 0, cacheWrite: u.cache_creation_input_tokens ?? 0, pence: Math.round(costPence(model, u) * 1000) / 1000 });
+  } catch (e) { console.error("AI cost log:", e); } // the log must never break an AI answer
+}
+
+// The AI costs card: today, the last 7 days, per session note (all AI spend ÷ notes written) and by model.
+export function costSummary(log = [], now = new Date()) {
+  const day = now.toISOString().slice(0, 10), weekAgo = new Date(now - 7 * 864e5).toISOString();
+  const sum = (rows) => Math.round(rows.reduce((a, x) => a + (x.pence ?? 0), 0) * 10) / 10;
+  const week = log.filter((x) => x.at >= weekAgo), notes = week.filter((x) => x.mode === "WRITE").length;
+  const models = [...new Set(week.map((x) => x.model))].map((m) => ({ model: m, calls: week.filter((x) => x.model === m).length, pence: sum(week.filter((x) => x.model === m)) })).sort((a, b) => b.pence - a.pence);
+  return { today: sum(log.filter((x) => x.at.startsWith(day))), week: sum(week), calls: week.length, notes, perNote: notes ? Math.round((sum(week) / notes) * 10) / 10 : null, models, logged: log.length };
 }
 
 // The full note (rmsDetails) has a word cap. Over it: one more try that cuts, keeping every fact; never padded.
