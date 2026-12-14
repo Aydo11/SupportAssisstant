@@ -13,7 +13,23 @@ export const WELLBEING_PER_WEEK = 3;
 // minWordsDid: the worker's own words in "What you did" before signing (Elaborate's words never count); min/aim/maxWordsDetails: the full note (RMS Full Details): 200 to sign, aim for 300 to 350.
 // signWithinMins: the session and its write-up should be signed within this many minutes of the start. An admin
 // changes it in Settings; each session keeps the value it started with. Shown and counted, never enforced.
-export const SESSION_RULES = { onTimeDays: 0, lateEntryHours: 48, reminderAt: "17:30", minWordsDid: 50, minWordsDetails: 200, aimWordsDetails: 300, maxWordsDetails: 350, signWithinMins: 90 };
+// boxes: the least of the worker's OWN words (typed, or answers to Elaborate's questions; never words Elaborate added) in each free-text box.
+// required: under it, the box shows in What's still needed and signing waits; the rest only show a hint by the box. el: the box on the page
+// (n and fu-c are numbered: n0..n2, fu-c0..). Their exact words (quotes, What they said, How they felt) have no minimum and are never elaborated.
+// elaborateFrom: under this many own words Elaborate asks 1 or 2 questions instead of writing (too little to expand honestly).
+export const SESSION_RULES = { onTimeDays: 0, lateEntryHours: 48, reminderAt: "17:30", minWordsDetails: 200, aimWordsDetails: 300, maxWordsDetails: 350, signWithinMins: 90, elaborateFrom: 5,
+  boxes: [
+    { key: "summary", el: "sum", label: "What you did", min: 50, required: true }, // the heart of the note: calls, forms, references, step by step
+    { key: "residentDid", el: "rdid", label: "What they did themselves", min: 8, required: true }, // one real sentence: what they did and how, not "Rang them"
+    { key: "safeguardingNote", el: "sgnote", label: "The safeguarding worry", min: 15, required: true }, // what was seen or heard, and who was told
+    { key: "outcome", el: "outcome", label: "What came out of it", min: 15 }, // a checkable result: what, a date or reference
+    { key: "barriers", el: "barriers", label: "What got in the way", min: 8 }, // "None" is a full answer
+    { key: "presentedNote", el: "pnote", label: "Anything new or different", min: 6 }, // one line
+    { key: "tell", el: "tell", label: "Tell me about the visit", min: 40 }, // the whole visit told in a few sentences
+    { key: "step", el: "n", label: "Next step", min: 6 }, // what, who and by when
+    { key: "followup", el: "fu-c", label: "What came of it", min: 5 }, // last time's step: did it happen
+  ],
+  get minWordsDid() { return this.boxes[0].min; } };
 export const TIMING = SESSION_RULES; // same object; the name the daily audit already uses
 
 // ---------- Session and write-up within signWithinMins ----------
@@ -315,8 +331,26 @@ export const nextPlanned = (date) => new Date(Date.parse(date) + 7 * DAY).toISOS
 // Words: anything between spaces that has a letter or digit in it ("£12", "GP", "don't").
 export const wordCount = (text) => String(text ?? "").split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
 export const wordsLeft = (text, min) => Math.max(0, min - wordCount(text));
-// The worker's own words in "What you did": what is in the box less what Elaborate added (aiAddedWords).
-export const ownWords = (i = {}) => Math.max(0, wordCount(i.summary) - Math.max(0, Number(i.aiAddedWords) || 0));
+// The worker's own words in one box: what is in it less what Elaborate added (aiAdded by key; older drafts: aiAddedWords for What you did).
+export const ownIn = (i = {}, key = "summary") => Math.max(0, wordCount(i[key]) - Math.max(0, Number(i.aiAdded?.[key] ?? (key === "summary" ? i.aiAddedWords : 0)) || 0));
+export const ownWords = (i = {}) => ownIn(i, "summary");
+// The rule for a box on the page: "n1" and "fu-c0" are numbered boxes.
+export const boxRule = (el = "") => SESSION_RULES.boxes.find((b) => b.el === el || (el.startsWith(b.el) && /^\d+$/.test(el.slice(b.el.length))));
+const noneSaid = (t) => /^\s*(none|nothing|no|n\/a)\W*$/i.test(String(t ?? ""));
+// Required boxes still under their minimum. An empty box is asked for elsewhere; a worry box only counts when a worry was raised.
+export const shortBoxes = (i = {}) => SESSION_RULES.boxes.filter((b) => b.required && String(i[b.key] ?? "").trim() && (b.key !== "safeguardingNote" || i.safeguarding === "concern"))
+  .map((b) => ({ ...b, left: Math.max(0, b.min - ownIn(i, b.key)) })).filter((b) => b.left);
+// The line under a box: how many of their own words, and what to do if it is short. Required boxes say "Add"; the rest only suggest.
+// added: the words Elaborate put in this box.
+export function wordsNote(text, added, el) {
+  const b = boxRule(el);
+  if (!b) return { text: "", met: true };
+  const own = Math.max(0, wordCount(text) - Math.max(0, Number(added) || 0)), left = Math.max(0, b.min - own);
+  if (!wordCount(text)) return { text: b.required ? `At least ${b.min} words of your own.` : `Aim for ${b.min} words or more.`, met: false }; // nothing typed yet: no "0 of"
+  if (b.key === "barriers" && noneSaid(text)) return { text: "✓", met: true };
+  if (!left) return { text: `✓ ${own} words (${b.min} needed)`, met: true };
+  return { text: `${own} of ${b.min} words. ${b.required ? `Add ${left} more` : `${left} more would help`}, or tap Elaborate.`, met: false };
+}
 const ownLeft = (i = {}) => Math.max(0, SESSION_RULES.minWordsDid - ownWords(i));
 // When the full note is short, ask the worker for the facts that would fill it, never pad. At most 3, none already answered.
 export function gapQuestions(i = {}, name = "they") {
@@ -362,8 +396,8 @@ export function sessionLeft(i = {}, steps = [], { goalsNeeded = false, now } = {
   const spent = (i.timeOn ?? []).reduce((a, t) => a + (+t.mins || 0), 0), length = parseInt(i.duration, 10);
   if (length > 0 && spent > length + 5) left.push({ key: "timeTotal", step: "did", ask: `The minutes under Time on each part add up to ${spent}, but the session was ${length} minutes: check them.` });
   if (goalsNeeded && !(i.goals ?? []).length) left.push({ key: "goal", step: "did", ask: "Tick the support plan goal this session worked on." });
-  const more = String(i.summary ?? "").trim() ? ownLeft(i) : 0; // an empty box is already asked for above
-  if (more) left.push({ key: "didWords", step: "did", ask: `Add ${more} more word${more > 1 ? "s" : ""} of your own to What you did.` });
+  const WORDS = { summary: ["didWords", "did"], residentDid: ["residentWords", "did"], safeguardingNote: ["sgWords", "presented"] }; // an empty box is already asked for above
+  for (const b of shortBoxes(i)) left.push({ key: WORDS[b.key][0], step: WORDS[b.key][1], ask: `Add ${b.left} more word${b.left > 1 ? "s" : ""} of your own to ${b.label}.` });
   const next = nextStepProblem(steps);
   if (next) left.push({ key: "next", step: "next", ask: next === "Add a next step, the date and who will do it." ? "Pick or write a next step, with a date and who does it." : next });
   const order = ["visit", "presented", "did", "result", "next"];
@@ -380,6 +414,8 @@ export function signProblem(draft) {
   if (gap) return gap.ask;
   const did = ownLeft(draft.input);
   if (did) return `Add a bit more about what you did (${did} more word${did > 1 ? "s" : ""}).`;
+  const short = shortBoxes(draft.input).find((b) => b.key !== "summary");
+  if (short) return `Add ${short.left} more word${short.left > 1 ? "s" : ""} of your own to ${short.label}.`;
   const details = wordsLeft(draft.note?.rmsDetails, SESSION_RULES.minWordsDetails), blanks = draftBlanks(draft);
   return details ? `The full note needs ${details} more word${details > 1 ? "s" : ""}. Answer the questions about what is missing, then elaborate it again.`
     : blanks.length ? `Fill in or remove: ${blanks.join(", ")}` : "";

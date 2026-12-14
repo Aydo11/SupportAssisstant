@@ -7,7 +7,7 @@ export const PARTS = ["did", "rdid", "how", "say", "seem", "safe", "proof", "nex
 // Older names for the parts (the 9 screens, the checklist's "Add" links, the assistant).
 const ALIAS = { q: "say", visit: "check", presented: "seem", result: "how", write: "", note: "sign" };
 // Each thing sessionLeft asks for, and the part where it is answered.
-const PART_OF = { date: "check", visit: "check", present: "check", risk: "check", goal: "check", time: "check", presented: "seem", home: "seem", safeguarding: "safe", did: "did", didWords: "did", resident: "rdid", words: "say", next: "next", proof: "proof" };
+const PART_OF = { date: "check", visit: "check", present: "check", risk: "check", goal: "check", time: "check", presented: "seem", home: "seem", safeguarding: "safe", did: "did", didWords: "did", resident: "rdid", residentWords: "rdid", sgWords: "safe", words: "say", next: "next", proof: "proof" };
 export const partOf = (key) => PART_OF[key] ?? "check";
 // "#/session/id/how" → "how"; "#/session/id/sign" (and old "#/check/id") → "sign"; anything else → "" (the top of the page).
 export const partFor = (tab = "") => { const k = ALIAS[tab] ?? tab; return PARTS.includes(k) || k === "sign" ? k : ""; };

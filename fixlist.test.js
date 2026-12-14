@@ -8,7 +8,7 @@ const { ask } = await import("./ai.js");
 
 // A draft with every kind of gap the worker test left: no proof, vague outcome, a suggested step with no who, flags, audit fixes.
 const input = { safeguarding: "none", start: "10:00", duration: "45 minutes", location: "His flat", present: "Robin and Jo", presented: ["Settled"], risks: ["Money and rent"],
-  summary: `We discussed his budget. ${"We went through each bill on his phone together. ".repeat(6)}`, timeOn: [{ what: "Budget", mins: 10 }], residentDid: "Logged in himself.", words: "I'll try", outcome: "Discussed money, could help.", barriers: "None", nextSteps: [] };
+  summary: `We discussed his budget. ${"We went through each bill on his phone together. ".repeat(6)}`, timeOn: [{ what: "Budget", mins: 10 }], residentDid: "Logged in to his bank app himself and read the balance.", words: "I'll try", outcome: "Discussed money, could help.", barriers: "None", nextSteps: [] };
 const note = { sections: [], rmsDetails: "Full details of the session. ".repeat(40) };
 const draft = (over = {}) => ({ input, note,
   suggested: [{ text: "Check the rent account", due: "2026-12-16", who: "", status: "suggested", basis: "Discussed money" }],
