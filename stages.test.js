@@ -155,7 +155,8 @@ test("the session counts tasks within each stage, and asks at most 3 questions",
   const live = src("liveview.js"), app = src("app.js");
   assert.match(live, /const inStage = \(t\) => `\$\{STAGES\[stageAt\(stageOf\(t\)\)\]\.title\} · \$\{ofStage\(t\)\.indexOf\(t\) \+ 1\} of \$\{ofStage\(t\)\.length\}`/);
   assert.doesNotMatch(live, /Task \$\{tasks\.indexOf/);
-  assert.match(app, /const ASK_MAX = 3;/);
+  assert.match(src("timeline.js"), /export const ASK_MAX = 3;/);
+  assert.doesNotMatch(app, /readyQuestions\([^)]*, 5,/); // the write-up asks the same 3, not 5
   assert.doesNotMatch(app, /readyQuestions\(openItems\(r\), (r\.prep|p)\.questions, 5,/);
   // A 6-step guide with 3 questions: no stage has more than 4 tasks.
   const tasks = [{ kind: "step", i: 0 }, ...[1, 2, 3].map((n) => ({ kind: "ask", id: `q${n}` })), ...[1, 2, 3, 4, 5].map((i) => ({ kind: "step", i })), { kind: "safe", id: "sg" }, { kind: "agree", id: "agree" }, { kind: "felt", id: "felt" }];

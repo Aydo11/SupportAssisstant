@@ -39,6 +39,9 @@ export function feltLine(first, felt) {
 // ---- Whose idea each next step was. "Agreed together" unless the worker says otherwise. Never a fail. ----
 export const IDEAS = { theirs: "Their idea", together: "Agreed together", mine: "My idea" };
 export const ideaOf = (x) => (IDEAS[x] ? x : "together");
+// How big a next step is: one tap on Agree what's next, kept with the step and shown in the note as these words. Optional.
+export const SIZES = { small: "Small step", stretch: "Stretch step" };
+export const sizeOf = (x) => (SIZES[x] ? x : "");
 // On the note and next time's Get ready: "My idea" is the worker's, so it reads as "Jo's idea" to anyone else.
 export const ideaLabel = (idea, first, worker = "") => ({ theirs: `${first}'s idea`, together: "Agreed together", mine: `${worker ? `${worker.split(" ")[0]}'s` : "The worker's"} idea` })[ideaOf(idea)];
 

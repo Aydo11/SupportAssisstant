@@ -179,7 +179,7 @@ export function sessionFacts({ r, prep = null, session = null, draft = {}, week 
     const st = STEP_STATE[draft[`fu-s${i}`]], came = cut(draft[`fu-c${i}`]);
     out.push(`Last time's agreed step (${shortDate(x.from)}): ${cut(x.text, 160).replace(/[.!?]+$/, "")}${st ? `. Now: ${st}` : ""}${came && came !== own ? `. What came of it: ${came}` : ""}`);
   });
-  const qs = readyQuestions(open, prep?.questions ?? [], 5, String(r.name ?? "").split(" ")[0]), boxes = [];
+  const qs = readyQuestions(open, prep?.questions ?? [], undefined, String(r.name ?? "").split(" ")[0]), boxes = [];
   for (const [f, name] of [...Object.entries(DRAFT_BOXES), ...qs.map((q, i) => [`q${i}`, q.text])]) {
     const v = cut(draft[f]);
     if (!v || f === BOX_OF[kind] || (kind === "answer" && name === label) || v === own) continue;
