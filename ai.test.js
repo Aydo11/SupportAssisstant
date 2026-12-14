@@ -28,8 +28,8 @@ test("file audit JSON read from text is checked against the schema", async () =>
   const s = z.object({ headline: z.string(), rag: z.enum(["GREEN", "RED"]) });
   assert.deepEqual(readJson('```json\n{"headline":"ok","rag":"RED"}\n```', s), { headline: "ok", rag: "RED" });
   assert.deepEqual(readJson('Here it is: {"headline":"ok","rag":"GREEN"}', s), { headline: "ok", rag: "GREEN" });
-  assert.throws(() => readJson('{"headline":"ok","rag":"PINK"}', s), /could not be read/);
-  assert.throws(() => readJson("no json here", s), /could not be read/);
+  assert.throws(() => readJson('{"headline":"ok","rag":"PINK"}', s), /came back muddled/);
+  assert.throws(() => readJson("no json here", s), /came back muddled/);
 });
 
 test("demo analysis cites sources, quotes the resident exactly and only suggests scores", async () => {

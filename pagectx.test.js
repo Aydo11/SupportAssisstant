@@ -90,7 +90,8 @@ test("coach: suggests a question for the risk worked on, or last time's agreed s
 });
 
 test("canTarget: the AI may write in a textarea or a plain text box; never read-only, off, a score, or the assistant's own box", () => {
-  assert.equal(canTarget({ tag: "TEXTAREA", type: "textarea", id: "words" }), true);
+  assert.equal(canTarget({ tag: "TEXTAREA", type: "textarea", id: "sum" }), true);
+  assert.equal(canTarget({ tag: "TEXTAREA", type: "textarea", id: "words" }), false); // their words: the worker types them, never the AI
   assert.equal(canTarget({ tag: "INPUT", type: "text", id: "proof" }), true);
   assert.equal(canTarget({ tag: "TEXTAREA", readOnly: true }), false); // a signed note shown in a box
   assert.equal(canTarget({ tag: "TEXTAREA", disabled: true }), false);
@@ -145,7 +146,7 @@ test("AI button: on writable boxes of session pages only; the prompt's facts wit
   assert.equal(aiButtonFor({ page: "session", box: { tag: "INPUT", type: "date" } }), false);
   assert.equal(aiButtonFor({ page: "dashboard", box: box() }), false);
   // In the session: their words, a note, the "said no" reason and Ask answers all get it; a read-only box still doesn't.
-  assert.equal(aiButtonFor({ page: "live", box: box({ id: "lv-q" }) }), true);
+  for (const id of ["lv-q", "q0", "q12", "words", "lv-well", "well", "lv-feltw", "rb-change"]) assert.equal(aiButtonFor({ page: id === "q0" ? "prep" : "live", box: box({ id }) }), false, id); // the resident's answers: only what the worker types from what they said
   assert.equal(aiButtonFor({ page: "live", box: { tag: "INPUT", type: "text", id: "lv-why" } }), true);
   assert.equal(aiButtonFor({ page: "live", box: box({ readOnly: true }) }), false);
   assert.equal(cleanPage({ page: "live", guide: { next: "Ring the benefit office", say: "Ask: shall we ring?", n: 2, done: 1, total: 5 } }).guide.next, "Ring the benefit office");

@@ -2,7 +2,7 @@
 // Each has one button: Fix with AI (before/after, Accept / Edit / Skip), Add it (the worker gives the fact), or Accept / Remove
 // for a suggested next step. Nothing is saved without the worker's OK; AI changes go through the same checks as Ask AI.
 import { complianceChecklist, agreedSteps, signProblem, draftBlanks } from "./timeline.js";
-import { aiWorking } from "./working.js";
+import { aiWorking, aiTrouble } from "./working.js";
 
 // Outcome that cannot be checked: empty, or only says talk happened or might help.
 export const vagueOutcome = (t = "") => !String(t).trim() || /\b(discuss(ed)?|explain(ed)?|encourag(ed|e)|could (help|improve)|might|talked|advised|signposted)\b/i.test(t) && !/\d/.test(t);
@@ -83,7 +83,7 @@ export function fixList(host, { r, d, flags, post, esc, diff, reload }) {
   const ticked = (done.get(r.id) ?? []).filter((x) => !items.some((y) => y.key === x.key)).slice(-5);
   const { audit } = d;
   if (!items.length) {
-    host.innerHTML = `<div class="card ok-card fixes" id="fixes"><div class="row"><div class="fix-tick" aria-hidden="true">✓</div><div><h2>Ready to sign</h2><div class="muted">Nothing left to fix. Note check: ${audit.total}/20 ${audit.rag}. Read it through, then sign below.</div></div></div>
+    host.innerHTML = `<div class="card ok-card fixes" id="fixes"><div class="row"><div class="fix-tick" aria-hidden="true">✓</div><div><h2>Ready to sign</h2><div class="muted">Nothing left to fix. Note check: ${audit.total} out of 20, ${({ GREEN: "good", AMBER: "could be better", RED: "must be fixed" })[audit.rag] ?? audit.rag}. Read it through, then sign below.</div></div></div>
       ${ticked.length ? `<ul class="fix-list">${ticked.map((x) => `<li class="fix-row done">✓ ${esc(x.what)}</li>`).join("")}</ul>` : ""}</div>`;
     return;
   }
@@ -105,7 +105,7 @@ export function fixList(host, { r, d, flags, post, esc, diff, reload }) {
       <div><label for="sg-w${x.i}">Who does it</label><input id="sg-w${x.i}" value="${esc(s.who)}" placeholder="e.g. ${esc(r.name.split(" ")[0])}, or your name"></div></div>
       <div class="muted">Because: "${esc(s.basis)}"</div><div class="row"><button type="button" class="btn" data-sg="accept">Accept</button><button type="button" class="btn ghost" data-sg="remove">Remove</button></div>`;
   };
-  host.innerHTML = `<div class="card fixes" id="fixes"><div class="row between"><h2>What needs fixing <span class="count">${items.length}</span></h2><span class="pill ${audit.rag}" id="fix-score" title="Note check score">${audit.total}/20</span></div>
+  host.innerHTML = `<div class="card fixes" id="fixes"><div class="row between"><h2>What needs fixing <span class="count">${items.length}</span></h2><span class="pill ${audit.rag}" id="fix-score" title="Note check score">Score ${audit.total} out of 20</span></div>
     <div class="muted">${must ? `<b>${must} to do before you can sign.</b> ` : "You can sign now. "}${items.length - must ? `${items.length - must} would make the note stronger.` : ""} Most important first.</div>
     ${ai.length > 1 ? `<button type="button" class="btn" id="fix-all">Fix all I can with AI (${ai.length})</button><div class="muted">AI only rewrites what you typed: it never adds facts and keeps ${esc(r.name.split(" ")[0])}'s words exactly. You check each change.</div>` : ""}
     <div id="fix-review" aria-live="polite"></div>
@@ -114,8 +114,8 @@ export function fixList(host, { r, d, flags, post, esc, diff, reload }) {
   const card = host.querySelector("#fixes"), find = (el) => items.find((x) => x.key === el.closest("[data-k]").dataset.k);
   const tick = (x) => { done.set(r.id, [...(done.get(r.id) ?? []), { key: x.key, what: x.what }]); const li = card.querySelector(`[data-k="${CSS.escape(x.key)}"]`); if (li) { li.className = "fix-row done"; li.innerHTML = `✓ ${esc(x.what)}`;
     if (!globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches) li.animate([{ opacity: 0.4, transform: "translateX(-6px)" }, { opacity: 1, transform: "none" }], { duration: 240, easing: "ease-out" }); } };
-  const score = (dd) => { const s = card.querySelector("#fix-score"); if (s && dd?.audit) { s.textContent = `${dd.audit.total}/20`; s.className = `pill ${dd.audit.rag}`; } };
-  const oops = (where, e) => { where.querySelector(".alert")?.remove(); where.insertAdjacentHTML("afterbegin", `<div class="alert" role="alert">${esc(e.message)}</div>`); };
+  const score = (dd) => { const s = card.querySelector("#fix-score"); if (s && dd?.audit) { s.textContent = `Score ${dd.audit.total} out of 20`; s.className = `pill ${dd.audit.rag}`; } };
+  const oops = (where, e) => { where.querySelector(".alert")?.remove(); where.insertAdjacentHTML("afterbegin", `<div class="alert" role="alert">${esc(aiTrouble(e))}</div>`); };
 
   // Ask AI for the changes for some items, then show them one at a time. Blocked changes are never offered.
   async function review(list, box) {
@@ -132,7 +132,7 @@ export function fixList(host, { r, d, flags, post, esc, diff, reload }) {
           blocked += res.changes.length - ok.length;
           if (ok.length) return ok.map((c) => ({ x, c }));
           cannot.push({ x, why: res.cannotDo });
-        } catch (e) { cannot.push({ x, why: e.message }); }
+        } catch (e) { cannot.push({ x, why: aiTrouble(e) }); }
       }
       return [];
     };

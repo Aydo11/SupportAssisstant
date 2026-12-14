@@ -1,7 +1,7 @@
 // AI-first routes: flags, edit by prompting, search, ask about a resident, weekly digest, and the append-only AI activity log.
 // Every AI reply is checked in code (public/aicore.js) before it is shown, and nothing is saved without the worker's OK.
 import { shapeFor, agentLine } from "./access.js";
-import { patternFlags, checkChange, cleanWho, forRole, keywordSearch, runFilter, digest, LOG_ROLES, FLAG_TYPES } from "./public/aicore.js";
+import { patternFlags, checkChange, cleanWho, forRole, keywordSearch, runFilter, digest, LOG_ROLES, FLAG_TYPES, datedQuotes, oldNoteDay } from "./public/aicore.js";
 import { itemsFor } from "./public/oversight.js";
 import { openItems, sinceContact, sessions, shortDate } from "./public/timeline.js";
 import { FOLDERS, folderName, withEvents } from "./public/filemeta.js";
@@ -476,6 +476,12 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
       }
       if (out.actions.length === 0 && t && !["open", "todo", ...PAGE_HELP].includes(pick.intent) && !r) out.actions.push({ kind: "link", label: `Open ${first}'s file`, href: `#/residents/${t.id}` });
       out.check ||= "AI can be wrong. Open the sources and check them before you act on it.";
+      // An old note's words are never offered as today's: every quote and note link says its date.
+      if (full) {
+        const today = todayIso(), ns = full.notes ?? [];
+        out.reply = datedQuotes(out.reply, ns, today);
+        out.links = out.links.map((l) => { const n = ns.find((x) => l.href?.endsWith(`/${x.id}`)), tag = n && oldNoteDay(n.date, today); return tag ? { ...l, title: `${l.title} (${tag})` } : l; });
+      }
       // A "stuck" question is logged by the page it was asked on, never its words.
       if (PAGE_HELP.has(pick.intent) || side) log(who, "assistant", `Page help on ${pageLabel(page)}`, `${pick.intent}${pick.topic ? `: ${pick.topic}` : ""}`);
       else log(who, "assistant", `${t ? `${t.name}: ` : ""}${message}`, `${pick.intent}: ${out.links.length} sources, ${out.actions.length} offers`, t?.id ?? "");

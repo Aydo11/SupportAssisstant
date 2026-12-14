@@ -16,7 +16,7 @@ export const GUIDES = [
   ] },
     steps: [
     "Open Today. Find the resident under Due today.",
-    "Tap Get ready. If there is no plan yet, tap Build plan first.",
+    "Tap Get ready. If there is no plan yet, tap Make a plan first.",
     "Check today's focus (tap Change to pick another), then tap Start session.",
     "Go through each task with them on the session screen, then tap Write it up now.",
     "On Write up and sign, answer what's still needed at the top, then tap Write the full note.",

@@ -4,7 +4,7 @@
 // box and the file (the same request and checks as choosing a box). The result is a preview: nothing changes in the box
 // until Keep, which writes it in the way Apply does (input and change events, so the page's draft saves as usual).
 // Undo and Esc leave the box exactly as it was: its text is never touched before Keep.
-import { esc, quickAsks, wireAsks } from "/aiui.js";
+import { esc, quickAsks, wireAsks, aiTrouble } from "/aiui.js";
 import { aiButtonFor } from "/pagectx.js";
 import { aiWorking } from "/working.js";
 
@@ -24,12 +24,14 @@ export function boxAi({ ok, label, page, say, write, kindOf, ask, canUse }) {
     for (const x of boxes) {
       let b = x.previousElementSibling;
       if (!b?.classList.contains("ai-box-btn")) {
-        b = Object.assign(document.createElement("button"), { type: "button", className: "ai-box-btn", innerHTML: `${SPARK}<span>AI</span>` });
-        b.setAttribute("aria-label", `Ask AI to write in ${label(x)}`);
+        b = Object.assign(document.createElement("button"), { type: "button", className: "ai-box-btn", innerHTML: `${SPARK}<span></span>` });
         b.setAttribute("aria-keyshortcuts", "Control+Space Alt+A");
         b.onclick = () => start(x);
         x.before(b);
       }
+      // Named by what it does: an empty box gets help to write; a box with words gets them fixed.
+      const what = x.value.trim() ? "Fix this" : "Help me write";
+      if (b.lastElementChild.textContent !== what) { b.lastElementChild.textContent = what; b.setAttribute("aria-label", `${what} with AI: ${label(x)}`); }
       const off = !x.offsetParent || x.classList.contains("ai-hide");
       if (b.hidden !== off) b.hidden = off;
       if (!off) Object.assign(b.style, { top: `${x.offsetTop - b.offsetHeight + 3}px`, left: `${x.offsetLeft + x.offsetWidth - b.offsetWidth - 8}px` });
@@ -72,7 +74,7 @@ export function boxAi({ ok, label, page, say, write, kindOf, ask, canUse }) {
       q.closest(".ai-p-row").hidden = s === "preview";
       acts.innerHTML = { ask: `<button type="button" class="btn sm" data-send>Send</button><button type="button" class="btn ghost sm" data-cancel>Cancel</button>`,
         preview: `<button type="button" class="btn sm" data-keep>Keep</button><button type="button" class="btn ghost sm" data-undo>Undo</button><button type="button" class="btn ghost sm" data-again>Try again</button>`,
-        error: `<button type="button" class="btn sm" data-again>Try again</button><button type="button" class="btn ghost sm" data-cancel>Cancel</button>`, working: "" }[s];
+        error: `<button type="button" class="btn sm" data-again>Try again</button><button type="button" class="btn ghost sm" data-cancel>Type it yourself</button>`, working: "" }[s];
     };
     const finish = () => { rec?.stop(); bar.remove(); x.classList.remove("ai-hide"); later(); x.focus({ preventScroll: true }); };
     const send = async (more = []) => {
@@ -108,7 +110,7 @@ export function boxAi({ ok, label, page, say, write, kindOf, ask, canUse }) {
         finish();
         write(x, res.after); // input and change: the page's draft saves as usual
       } catch (err) {
-        out.insertAdjacentHTML("beforeend", `<div class="alert" role="alert">${esc(err.message)}</div>`);
+        out.insertAdjacentHTML("beforeend", `<div class="alert" role="alert">${esc(aiTrouble(err))}</div>`);
         acts.querySelectorAll("button").forEach((b) => (b.disabled = false));
       }
     };

@@ -2148,6 +2148,6 @@ createServer(async (req, res) => {
     res.writeHead(200, { "content-type": TYPES[extname(file)] || "application/octet-stream", "cache-control": "no-cache" }); res.end(readFileSync(file));
   } catch (e) {
     console.error(e);
-    send(e.status || 500, { error: e.status ? e.message : "Something went wrong. " + (e.message || ""), ...e.extra });
+    send(e.status || 500, { error: e.status ? e.message : "Something went wrong on our side. Your work is saved. Please try again.", ...e.extra }); // never raw error text on screen
   }
-}).listen(process.env.PORT || 3000, () => console.log(`Pathway on http://localhost:${process.env.PORT || 3000}${MOCK ? " (mock AI)" : ""}`));
+}).listen(process.env.PORT || 3000, process.env.HOST, () => console.log(`Pathway on http://localhost:${process.env.PORT || 3000}${MOCK ? " (mock AI)" : ""}`));

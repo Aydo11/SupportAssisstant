@@ -202,7 +202,7 @@ export function readJson(text, schema) {
   let data;
   try { data = JSON.parse(body.slice(body.indexOf("{"), body.lastIndexOf("}") + 1)); } catch { data = undefined; }
   const ok = schema.safeParse(data);
-  if (!ok.success) throw new Error("The assistant's reply could not be read. Please try again.");
+  if (!ok.success) throw aiErr("The AI's answer came back muddled. Your words are saved. Try again, or type it yourself.");
   return ok.data;
 }
 
@@ -216,6 +216,8 @@ export function plainAiError(e) {
   return "The AI could not answer. Your work is saved. Please try again.";
 }
 
+// An AI failure: status 503 and ai, so the screen shows the kind "busy" message with Try again and Type it yourself.
+export const aiErr = (message) => Object.assign(new Error(message), { status: 503, extra: { ai: true } });
 export async function ask(mode, context, files = []) {
   if (MOCK) return mocks[mode](context, files);
   const docs = files.map((f) => ({ type: f.type === "application/pdf" ? "document" : "image", source: { type: "base64", media_type: f.type, data: f.data } }));
@@ -232,11 +234,11 @@ export async function ask(mode, context, files = []) {
   // The long file audit streams: the SDK refuses a request that may take over 10 minutes without it.
   let res;
   try { res = loose ? await client.beta.messages.stream(params).finalMessage() : await client.beta.messages.parse(params); }
-  catch (e) { console.error(e); throw new Error(plainAiError(e)); }
+  catch (e) { console.error(e); throw aiErr(plainAiError(e)); }
   logUsage(mode, res.model ?? model, res.usage);
-  if (res.stop_reason === "refusal") throw new Error("The assistant declined this request. Please check the input with your manager.");
+  if (res.stop_reason === "refusal") throw aiErr("The AI would not do this one. Your words are saved: type it yourself, or check with your manager.");
   if (loose) return readJson(res.content.filter((c) => c.type === "text").map((c) => c.text).join(""), schemas[mode]);
-  if (!res.parsed_output) throw new Error("The assistant's reply could not be read. Please try again.");
+  if (!res.parsed_output) throw aiErr("The AI's answer came back muddled. Your words are saved. Try again, or type it yourself.");
   return res.parsed_output;
 }
 
@@ -460,7 +462,7 @@ const mocks = {
   }),
   WRITE: (ctx) => ({
     sections: [
-      ...(visitLines(ctx) ? [{ heading: "About the visit", text: `[Mock] ${visitLines(ctx).about} Presented as: ${visitLines(ctx).presented}. Room or home: ${visitLines(ctx).home}. Safeguarding check: ${visitLines(ctx).sg}. Time: ${visitLines(ctx).time}.`, source: "worker" }] : []),
+      ...(visitLines(ctx) ? [{ heading: "About the visit", text: `[Mock] ${visitLines(ctx).about} How they seemed: ${visitLines(ctx).presented}. Room or home: ${visitLines(ctx).home}. Safeguarding check: ${visitLines(ctx).sg}. Time: ${visitLines(ctx).time}.`, source: "worker" }] : []),
       { heading: "Goal / risk", text: ctx.match(/RISKS WORKED ON \(risk assessment\): ([^\n]*)/)?.[1] + "; " + ctx.match(/GOALS WORKED ON: ([^\n]*)/)?.[1], source: "plan" },
       { heading: "What we did", text: "[Mock] " + (ctx.match(/^FOCUS CHOSEN: (.*)$/m)?.[1].replace(/^(.*?)\. (.*)\.$/, "Focus: $1. $2. ") ?? "") + (ctx.match(/WORKER SUMMARY:\n([^\n]*)/)?.[1] ?? ""), source: "worker" },
       { heading: "What came out of it", text: "[Mock] " + (ctx.match(/WHAT CAME OUT OF IT \(worker\): ([^\n]*)/)?.[1] ?? "[NOT GIVEN]").replace(/\.$/, "") + ".", source: "worker" },

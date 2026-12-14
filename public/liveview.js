@@ -53,7 +53,7 @@ export function livePage(app, ctx) {
     <header class="lv-top"><a class="icon-btn" href="#/prep/${esc(r.id)}" aria-label="Back to Get ready">${icon("back")}</a>
       <div class="grow lv-who"><div class="lv-name"><b>${esc(first)}</b> <span class="muted">· ${esc(r.prep.mainFocus)}</span></div><div class="muted lv-clock" id="lv-clock"></div><div class="draft-status muted" id="draft-status" role="status"></div></div>
       <details class="lv-more"><summary class="lv-more-btn" aria-label="More: Ask AI, materials, skip to the write-up">${icon("list", 18)}<span>More</span></summary><div class="lv-more-menu">
-        <button type="button" class="lv-ai asst-btn" aria-label="Ask AI about this step">${SPARK}<span>Ask AI</span></button>
+        <button type="button" class="lv-ai asst-btn" aria-label="Ask for help with this step">${SPARK}<span>Ask for help</span></button>
         ${mats.length ? `<button type="button" class="lv-mats" id="lv-mats" aria-haspopup="dialog" aria-label="Materials (${mats.length})">${icon("list", 18)}<span>Materials (${mats.length})</span></button>` : ""}
         <a class="lv-skip" href="#/session/${esc(r.id)}/tell">Skip to write-up</a></div></details></header>
     <div id="lv-stages"></div><div id="lv-sign-clock" hidden></div>

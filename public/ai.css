@@ -247,3 +247,8 @@ body:is(.asst-open,.asst-picking) .asst-target{outline:3px solid var(--brand);ou
 @media (pointer:coarse),(max-width:599px){
   .ai-box-btn{position:relative;display:flex;width:max-content;margin:4px auto 6px 0}
 }
+/* The one-time "Before you use the AI" card (aiui.js aiIntroOnce) */
+.ai-intro{border:0;border-radius:var(--radius);padding:18px;width:min(440px,calc(100vw - 24px));background:var(--card);color:var(--ink);box-shadow:var(--shadow-lg)}.ai-intro::backdrop{background:var(--scrim)}
+.ai-intro h2{margin:0}.ai-intro ul{margin:0;padding-left:1.2em;font-size:17px;line-height:1.5}
+/* The AI is busy or failed (aiui.js troubleHtml): a kind message and a way on */
+.ai-trouble{background:var(--sel-soft);border:1px solid var(--line);border-radius:8px;padding:10px 12px}.ai-trouble p{margin:0 0 8px}

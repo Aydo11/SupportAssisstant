@@ -9,7 +9,7 @@ const norm = (s) => String(s ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").tr
 const initials = (n) => String(n).split(" ").map((p) => p[0]).join("").slice(0, 2).toUpperCase();
 
 // ---------- Pattern flags ----------
-export const FLAG_TYPES = { safeguarding: "Safeguarding", compliance: "Compliance", tip: "Tip" };
+export const FLAG_TYPES = { safeguarding: "Safeguarding", compliance: "Record rule", tip: "Tip" };
 const SAFE = /\b(self[- ]harm\w*|suicid\w*|overdos\w*|abus(?:e|ed|ive|ing)|assault\w*|hit (?:me|her|him)|threat(?:en\w*|s)?|exploit\w*|county lines|cuckoo\w*|knife|knives|weapons?|domestic violence|unsafe|scared|kill (?:my|him|her)self|hurt (?:my|him|her)self|missing from home)\b/gi;
 // Talk-only words: the note wording check's vague verbs (wording.js) plus catch-up phrases.
 const VAGUE = new RegExp(`\\b(${[...VAGUE_VERBS.map((v) => v.replace(/ /g, "\\s+")), "general catch[- ]?up", "catch[- ]?up"].join("|")})\\b`, "gi");
@@ -81,6 +81,17 @@ export function draftWarnings({ texts = [], outcome = "", steps = [] }) {
 
 // ---------- Quote and fact guards for AI edits ----------
 export const quotesIn = (text) => [...String(text ?? "").matchAll(/"([^"]+)"|“([^”]+)”/g)].map((m) => m[1] ?? m[2]);
+// The assistant quoting a note: each quote from an earlier day gets that day's date, so an old quote is never read (or
+// pasted into today's note) as what the resident said today. notes: [{ date: YYYY-MM-DD, text }]; today: YYYY-MM-DD.
+const longDay = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+export const oldNoteDay = (date, today) => (date && date < today ? `from a note on ${longDay(date)}, not today` : "");
+export function datedQuotes(reply, notes = [], today = "") {
+  return String(reply ?? "").replace(/"([^"]{3,})"|“([^”]{3,})”/g, (m, a, b, at, all) => {
+    const q = a ?? b, from = notes.filter((n) => String(n.text ?? "").includes(q)).map((n) => n.date).sort().at(-1);
+    const tag = oldNoteDay(from, today);
+    return tag && !all.slice(at + m.length, at + m.length + 60).includes(", not today)") ? `${m} (${tag})` : m;
+  });
+}
 const numbers = (text) => String(text ?? "").match(/\d[\d:/.-]*\d|\d/g) ?? [];
 
 // One proposed change to one section. sources: everything the worker typed or uploaded (and the note as it stands).
