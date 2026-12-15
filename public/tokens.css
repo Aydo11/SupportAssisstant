@@ -1,7 +1,7 @@
 /* Pathway design tokens: the one place for scales every page builds on. Loaded right after styles.css and before the
    user's colour scheme (index.html), so Settings > Appearance still wins for --brand* and --c-*.
    Colours live in styles.css: Allotment in :root and [data-theme=dark] (tablets and laptops), "Your day" in the
-   max-width:767px block under them (phones). See mockups/redesign/designs/ for both DESIGN.md files. */
+   max-width:599px block under them (phones). See mockups/redesign/designs/ for both DESIGN.md files. */
 
 :root{
   /* Spacing: 4px base */

@@ -9,8 +9,8 @@ import { SCHEMES, LOOKS, SEE_THROUGH, schemeVars, contrast, over } from "./publi
 const css = readFileSync(new URL("./public/styles.css", import.meta.url), "utf8");
 const varsOf = (block) => Object.fromEntries([...block.matchAll(/(--[\w-]+):(#[0-9a-f]{6})\b/gi)].map((m) => [m[1], m[2]]));
 const block = (from, sel) => { const i = css.indexOf(sel, from); return varsOf(css.slice(i, css.indexOf("}", i))); };
-// Tablets and laptops (Allotment): :root and [data-theme=dark]. Phones (Your day): the max-width:767px block, over the laptop values.
-const PHONE_AT = css.indexOf("@media (max-width:767px){");
+// Tablets and laptops (Allotment): :root and [data-theme=dark]. Phones (Your day): the max-width:599px block, over the laptop values.
+const PHONE_AT = css.search(/@media \(max-width:599px\)\{\s*:root\{/);
 const LAPTOP = { light: block(0, ":root{"), dark: { ...block(0, ":root{"), ...block(0, "[data-theme=dark]{") } };
 const BASES = { laptop: LAPTOP, phone: { light: { ...LAPTOP.light, ...block(PHONE_AT, ":root{") }, dark: { ...LAPTOP.dark, ...block(PHONE_AT, ":root{"), ...block(PHONE_AT, "[data-theme=dark]{") } } };
 const SLOTS = ["teal", "sky", "indigo", "violet", "pink"];

@@ -1,9 +1,7 @@
 // App shell: icon rail, resident sidebar and phone tab bar. Which items show depends on the signed-in person's role.
 import { groupFor } from "/timeline.js";
 import { TEXT_SIZES, textSize, setTextSize, applyTextSize } from "/textsize.js";
-import { sideGroups } from "/directory.js";
 import { canSeePhotos } from "/photo.js";
-import { reqMark } from "/requestsview.js";
 import { schemeCss, SEE_THROUGH } from "/themes.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -188,9 +186,6 @@ const meFace = (u) => (staffPhotoUrl(u.name) ? `<img src="${staffPhotoUrl(u.name
 export const canAdd = () => ["worker", "manager", "auditor", "admin"].includes(user().role);
 export const canEditProps = () => ["manager", "auditor", "admin"].includes(user().role); // the server refuses POST /api/properties for anyone else
 
-const RAG_WORD = { GREEN: "Green", AMBER: "Amber", RED: "Red" };
-const sideOpen = JSON.parse(localStorage.getItem("sideGroups") || '{"today":true,"week":true,"attention":true}');
-let sideQuery = "", searchOpen = {}; // while searching every group starts open; toggles then last until the search changes
 
 export function counts(residents, today) {
   const g = { today: 0, week: 0, attention: 0 };
@@ -225,16 +220,14 @@ export function renderShell(residents, here, current, today) {
   const active = (k) => (k.startsWith("gv") ? k === gvOn : k === "governance" ? here === k && !gvOn : here === k), grow = here !== lastHere ? " grow" : "";
   lastHere = here;
   const railLink = (k) => `<a href="${href(k)}" class="rail-i${active(k) ? ` on${grow}` : ""}" data-k="${k}" aria-label="${tip(k)}" data-tip="${tip(k)}"${active(k) ? ' aria-current="page"' : ""}>${icon(k === "home" ? "board" : ITEMS[k].icon ?? k)}<span class="rail-l" aria-hidden="true">${k === "home" ? "Today" : ITEMS[k].label}</span>${pip(k)}</a>`;
-  document.querySelector(".rail").innerHTML = `<button class="rail-i drawer-btn" aria-label="Show residents list" data-tip="Residents list" aria-expanded="false">${icon("menu")}</button>
-    <a href="#/" class="rail-logo" aria-label="Pathway, home" data-tip="Pathway"><img src="/icon.svg" width="34" height="34" alt=""></a>
-    <div class="rail-sep"></div><button class="rail-i search-btn" aria-label="Search (Ctrl+K)" data-tip="Search · Ctrl+K">${icon("search")}<span class="rail-l" aria-hidden="true">Search</span></button>${["worker", "manager", "auditor", "admin"].includes(u.role) ? `<button class="rail-i asst-btn" aria-label="Open the assistant" data-tip="Assistant">${icon("spark")}<span class="rail-l" aria-hidden="true">Assistant</span></button>` : ""}${role.rail.map(railLink).join("")}
+  // Tablets and laptops: one top bar. Chats and the first three places are links; the rest sit under More.
+  const main = role.rail.filter((k) => k !== "chats").slice(0, 3).concat(role.rail.includes("chats") ? ["chats"] : []), more = role.rail.filter((k) => !main.includes(k));
+  const moreN = more.reduce((n, k) => n + (badge[k] || 0), 0);
+  document.querySelector(".rail").innerHTML = `<a href="#/" class="rail-logo" aria-label="Pathway, home"><img src="/icon.svg" width="30" height="30" alt=""><span class="tb-word" aria-hidden="true">Pathway</span></a>
+    <div class="tb-links">${main.map(railLink).join("")}${more.length ? `<details class="tb-more"><summary class="rail-i${more.some(active) ? " on" : ""}" aria-label="More places${moreN ? `, ${moreN} to look at` : ""}"><span class="rail-l" aria-hidden="true">More</span>${moreN ? `<b class="badge" aria-hidden="true">${moreN > 9 ? "9+" : moreN}</b>` : ""}</summary><div class="tb-menu">${more.map(railLink).join("")}</div></details>` : ""}</div>
+    <button class="rail-i search-btn tb-search" aria-label="Search (Ctrl+K)">${icon("search")}<span class="rail-l" aria-hidden="true">Search or jump to…</span><kbd aria-hidden="true">Ctrl K</kbd></button><button class="rail-i asst-btn tb-ask" aria-label="Open the assistant">${icon("spark")}<span class="rail-l" aria-hidden="true">Ask</span></button>
     <div class="rail-end"><a href="#/help" class="rail-i${active("help") ? " on" : ""}" aria-label="Help" data-tip="Help"${active("help") ? ' aria-current="page"' : ""}>${icon("help")}<span class="rail-l" aria-hidden="true">Help</span></a><a href="#/settings" class="rail-i${active("settings") ? " on" : ""}" aria-label="Settings" data-tip="Settings">${icon("settings")}<span class="rail-l" aria-hidden="true">Settings</span></a>
       <a href="#/staff/${encodeURIComponent(u.name)}" class="me" aria-label="Your profile: ${esc(u.name)}, ${role.label}" data-tip="${esc(u.name)} · ${role.label}">${meFace(u)}<i>${esc(role.label.split(" ").map((w) => w[0]).join(""))}</i></a></div>`;
-
-  const showSide = role.rail.includes("residents");
-  document.body.classList.toggle("no-side", !showSide);
-  if (showSide) drawSide(residents, current, today);
-  else document.querySelector(".side").innerHTML = ""; // nothing left behind from another role (e.g. photos for the RSL)
 
   document.querySelector(".tabbar").innerHTML = role.tabs.map((k) => k === "add"
     ? (canAdd() ? `<a href="#/add" class="tab-add" aria-label="Add resident"><span class="tab-add-ico">${icon("add", 20)}</span><span>Add</span></a>` : "")
@@ -242,43 +235,13 @@ export function renderShell(residents, here, current, today) {
   Object.assign(document.querySelector(".mtop .me"), { innerHTML: meFace(u), href: `#/staff/${encodeURIComponent(u.name)}` });
 }
 
-function drawSide(residents, current, today) {
-  const side = document.querySelector(".side");
-  const row = (r) => `<a href="#/residents/${r.id}" class="side-row${r.id === current ? " on" : ""}"${r.id === current ? ' aria-current="page"' : ""}>
-    ${avatar(r)}<span class="side-name"><b>${esc(r.name)}</b><span>${esc(r.room.split(",")[0])}</span></span>
-    ${reqMark(r, true)}${r.audit ? `<span class="dot ${r.audit.rag}" title="Audit ${RAG_WORD[r.audit.rag]}"><span class="sr">Audit ${RAG_WORD[r.audit.rag]}</span></span>` : ""}</a>`;
-  const isOpen = (k) => (sideQuery.trim() ? searchOpen[k] ?? true : sideOpen[k] ?? !k.startsWith("p:")); // properties start closed
-  const rag = (g) => (g.red || g.amber ? `<span class="side-rag">${g.red ? `<span class="dot RED" aria-hidden="true"></span>${g.red} Red` : ""}${g.amber ? `<span class="dot AMBER" aria-hidden="true"></span>${g.amber} Amber` : ""}</span>` : "");
-  const group = (g) => `<section class="side-g${g.key === "safeguarding" ? " sg" : ""}"><h2><button type="button" class="side-gb${g.prop === undefined ? "" : " prop"}" data-g="${esc(g.key)}" aria-expanded="${isOpen(g.key)}"><span class="side-gl">${g.key === "safeguarding" ? icon("shield", 16) : ""}${esc(g.label)}</span>${rag(g)}<span class="count">${g.total}<span class="sr"> residents</span></span></button></h2>
-    ${isOpen(g.key) ? (g.rows.map(row).join("") || `<div class="side-empty">None</div>`) + (g.total > g.rows.length ? `<a class="side-more" href="${esc(g.more)}">Show all ${g.total}${g.prop ? ` in ${esc(g.label)}` : ""}</a>` : "") : ""}</section>`;
-  side.innerHTML = `<div class="side-top"><label class="sr" for="side-q">Search residents</label><input id="side-q" type="search" placeholder="Name, room or property" value="${esc(sideQuery)}" autocomplete="off"><p class="side-n" role="status"></p></div>
-    <div class="side-list"></div>
-    ${canAdd() ? `<a class="btn ghost side-add" href="#/add">${icon("add", 20)} Add resident</a>` : ""}`;
-  const input = side.querySelector("#side-q"), list = side.querySelector(".side-list"), status = side.querySelector(".side-n");
-  const draw = () => {
-    const s = sideGroups(residents, today, sideQuery, user().role);
-    list.innerHTML = s.groups.map(group).join("");
-    status.textContent = sideQuery.trim() ? `${s.matches} ${s.matches === 1 ? "match" : "matches"}` : "";
-  };
-  draw();
-  input.oninput = () => { sideQuery = input.value; searchOpen = {}; draw(); };
-  input.onkeydown = (e) => { if (e.key === "Escape" && input.value) { e.stopPropagation(); input.value = sideQuery = ""; searchOpen = {}; draw(); } }; // the next Escape closes the drawer
-  list.onclick = (e) => {
-    const b = e.target.closest(".side-gb");
-    if (!b) return;
-    const k = b.dataset.g;
-    if (sideQuery.trim()) searchOpen[k] = !isOpen(k);
-    else { sideOpen[k] = !isOpen(k); localStorage.setItem("sideGroups", JSON.stringify(sideOpen)); }
-    draw();
-    list.querySelector(`.side-gb[data-g="${CSS.escape(k)}"]`).focus();
-  };
-}
-
-// Tablet: the residents list slides in as a drawer.
+// The More menu in the top bar closes on a click elsewhere, on a choice, or on Escape.
+document.addEventListener("click", (e) => document.querySelectorAll(".tb-more[open]").forEach((d) => (!d.contains(e.target) || e.target.closest(".tb-menu a")) && d.removeAttribute("open")));
+// Phone: the menu button and scrim.
 document.addEventListener("click", (e) => {
   const btn = e.target.closest(".drawer-btn, .mtop .menu");
   if (btn) { const open = document.body.classList.toggle("drawer"); document.querySelectorAll(".drawer-btn, .mtop .menu").forEach((b) => b.setAttribute("aria-expanded", open)); if (open) document.querySelector("#side-q")?.focus(); return; }
   if (document.body.classList.contains("drawer") && (e.target.closest(".side-row, .side-more") || e.target.classList.contains("scrim"))) document.body.classList.remove("drawer");
   if (e.target.classList.contains("scrim")) document.body.classList.remove("sheet-open");
 });
-document.addEventListener("keydown", (e) => { if (e.key === "Escape") document.body.classList.remove("drawer", "sheet-open"); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") { document.body.classList.remove("drawer", "sheet-open"); document.querySelectorAll(".tb-more[open]").forEach((d) => d.removeAttribute("open")); } });

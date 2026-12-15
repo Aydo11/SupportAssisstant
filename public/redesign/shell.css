@@ -1,1 +1,67 @@
 /* Redesign (mockups/redesign): shell. Loaded after styles.css and ai.css, so these rules win. Colours only through the variables in styles.css. */
+
+/* Tablets and laptops: one top bar (the old icon rail, laid flat); no residents side list. Phones keep the top bar + tab bar. */
+@media (min-width:600px){
+  .shell,body.panel-open .shell,body.no-side .shell,body.no-side.panel-open .shell{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr}
+  body.panel-open .shell,body.no-side.panel-open .shell{grid-template-columns:minmax(0,1fr) 320px}
+  .side,.drawer-btn,.rail-sep{display:none!important}
+  html .shell .rail{overflow:visible;grid-column:1/-1;grid-row:1;position:sticky;top:0;height:64px;flex-direction:row;align-items:center;gap:6px;padding:0 24px;background:var(--card);border-right:0;border-bottom:1px solid var(--line);z-index:30}
+  .main-col{grid-column:1;grid-row:2}
+  .panel{grid-column:2;grid-row:2;top:64px;height:calc(100vh - 64px)}
+  main#app{max-width:1180px;padding:32px 32px 40px}
+  .foot{max-width:1180px;padding:0 32px 32px}
+
+  .rail-logo{width:auto;height:44px;display:flex;align-items:center;gap:8px;margin-right:12px;text-decoration:none;color:var(--logo-word);font:700 19px var(--font-head);letter-spacing:-.02em}
+  .rail-logo img{width:30px;height:30px}
+  .tb-links{display:flex;align-items:center;gap:2px;min-width:0}
+
+  /* Links and buttons: words, not icon circles */
+  html .rail .rail-i{width:auto;height:44px;min-height:44px;flex:none;flex-direction:row;padding:0 12px;gap:8px;display:flex;align-items:center;border-radius:10px;background:none;color:var(--muted);font:600 15px var(--font);white-space:nowrap}
+  html .rail .rail-i::before{display:none}
+  html .rail .rail-i:hover{background:var(--hover);color:var(--ink-strong);border-radius:10px}
+  html .rail .rail-i.on,.rail .rail-i[data-k].on,.rail .rail-i[data-k]:hover,.rail .rail-i[data-k]:focus-visible{background:var(--brand-soft);color:var(--brand-text);border-radius:10px}
+  html .rail .rail-i[data-k]:not(.on):not(:hover){color:var(--muted)}
+  html .rail .rail-i:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+  html .rail .rail-l{display:inline;font:inherit;max-width:none}
+  html .tb-links .rail-i svg{display:none}
+  .rail [data-tip]::after{display:none!important} /* the words are on screen now */
+
+  /* Badges sit after the word instead of on a circle's corner */
+  .rail .badge{position:static;border:0;margin-left:2px;height:20px;line-height:20px;font-size:13px}
+
+  /* More menu */
+  .tb-more{position:relative}
+  .tb-more>summary{list-style:none;cursor:pointer}.tb-more>summary::-webkit-details-marker{display:none}
+  .tb-more>summary::after{content:"";width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg);margin-left:2px}
+  .tb-menu{position:absolute;top:calc(100% + 6px);left:0;min-width:220px;display:flex;flex-direction:column;gap:2px;padding:6px;background:var(--raised);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow-lg);z-index:40}
+  html .tb-menu .rail-i{justify-content:flex-start;height:48px}
+  html .tb-menu .rail-i svg{display:block}
+
+  /* Search: a wide box that opens the Ctrl K search */
+  html .rail .tb-search{margin-left:auto;flex:0 1 320px;min-width:180px;overflow:hidden;justify-content:flex-start;background:var(--soft)!important;color:var(--muted)!important;border-radius:12px!important;font-weight:500!important}
+  .tb-search:hover{background:var(--hover)!important}
+  .tb-search kbd{margin-left:auto;font:600 13px var(--font);border:1px solid var(--line-strong);border-radius:6px;padding:1px 6px;background:var(--card);color:var(--muted)}
+  html .rail .tb-ask{color:var(--brand-text)}
+
+  .rail-end{margin:0;flex-direction:row;gap:2px}
+  html .rail-end .rail-i{width:44px;padding:0;justify-content:center}
+  html .rail-end .rail-l{display:none}
+  .rail .me{margin-left:6px}
+  .rail .me i{border-color:var(--card)}
+}
+/* Narrow laptops and tablets: search and Ask become icons, the logo loses its word */
+@media (min-width:600px) and (max-width:1099px){
+  html .rail .tb-search{min-width:0;flex:0 0 44px;width:44px;padding:0!important;justify-content:center}
+  .tb-search .rail-l,.tb-search kbd,.tb-ask .rail-l{display:none!important}
+  html .rail .tb-ask{width:44px;padding:0;justify-content:center}
+}
+@media (min-width:600px) and (max-width:899px){
+  .tb-word{display:none}
+  html .tb-links .rail-i svg{display:block}
+  html .tb-links .rail-i[data-k] .rail-l{display:none} /* icons only; each link keeps its spoken name */
+  .rail{padding:0 12px}
+  html .rail .rail-i{padding:0 10px}
+}
+
+/* Ask is in the top bar now, so the floating Ask button only shows on phones and in a session. */
+@media (min-width:600px){body:not(.asst-sess) .asst-fab{display:none}}
