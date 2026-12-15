@@ -10,9 +10,109 @@
 <body>
 <nav class="mk-top"><b>Pathway redesign</b><a href="profile.html">Resident profile</a><a href="session.html" class="on">Live session</a><span class="pick"></span><label><input type="checkbox" id="ideas-toggle" checked> Show where ideas came from</label></nav>
 <div class="mk-page">
-<h1>During a visit: one job per screen</h1>
-<p class="mk-lede">Built from your two sketches. While a session is running the app hides its normal menus, so the only way out is Back or Continue. The left side asks one question. The right side holds the session's recordings and materials. Switch the design at the top to see the same screen in each idea.</p>
+<h1>Live session: where are we in the visit?</h1>
+<p class="mk-lede">Two calm, grown-up replacements for the Climb staircase. Both show the same four stages (Check in, Today's focus, Agree what's next, How it felt), the task you're on, the Done, Not today and They said no buttons centred under it, and the tools bar. Each is shown on a tablet and a laptop, in white and in dark. "Worried?" stays in the top bar on every screen.</p>
 
+<h2 class="mk-cap" style="font:600 26px var(--serif);color:#151412;margin:8px 0 12px">Option A · Progress rail</h2>
+<p class="mk-cap">Tablet · white and dark</p>
+<div class="mk-row">
+<div class="frame tablet" id="liveA-tablet"><div class="lv">
+    <header class="lv-bar"><a class="icon-b" aria-label="Back to Get ready"><svg class="ico" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></a>
+    <div class="who"><b>Dee Sample</b><span>Money · Flat 3, 5 Demo Court</span></div>
+    <span class="clock"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>18 min in</span>
+    <a class="b danger sm"><svg class="ico s" viewBox="0 0 24 24"><path d="M12 3 2 20h20zM12 10v4M12 17h.01"/></svg>Worried?</a>
+    <a class="icon-b" aria-label="More"><svg class="ico" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg></a></header>
+    <div class="prail" role="group" aria-label="Where we are in the visit" data-idea="Linear progress bar + Oura stat badges">
+      <div class="done"><span class="nm"><svg class="ico s" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg>Check in</span><span class="tr"><i style="width:100%"></i></span><span class="sub">4 of 4 · took 11 min</span></div>
+      <div class="now"><span class="nm">Today's focus · now</span><span class="tr"><i style="width:33%"></i></span><span class="sub">1 of 3 done · about 30 min</span></div>
+      <div><span class="nm">Agree what's next</span><span class="tr"></span><span class="sub">about 10 min</span></div>
+      <div><span class="nm">How it felt</span><span class="tr"></span><span class="sub">about 5 min</span></div>
+    </div>
+    <div class="lv-mid"><main class="lv-main">
+      <article class="task">
+        <div class="eyebrow"><span class="st plain">Today's focus · 2 of 3</span><span style="color:var(--money-ink)">Money</span></div>
+        <h1>Go through where the money went</h1>
+        <div class="say"><span class="t-label">What to say</span><p>“Shall we look at last week together and see where the money went?”</p></div>
+        <ul class="tog" aria-label="Do together">
+          <li class="d"><span class="box on"><svg class="ico s" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg></span>Lay out last week's receipts</li>
+          <li><span class="box"></span>Mark the must-pays: rent, gas, electric</li>
+          <li><span class="box"></span>Circle one thing Dee wants to spend less on</li>
+        </ul>
+        <div class="more"><a class="b ghost sm"><svg class="ico s" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>Show Dee</a><a class="b quiet sm">If Dee says no</a><a class="b quiet sm">Tips</a></div>
+      </article>
+      <div class="play-row"><a class="navb" aria-label="Back"><svg class="ico" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></a><div class="outs" data-idea="kept from today's screen"><a class="out done"><svg class="ico" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg>Done</a><a class="out"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Not today</a><a class="out"><svg class="ico" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>They said no</a></div><a class="navb" aria-label="Next"><svg class="ico" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></a></div>
+      <div class="next-up" data-idea="Apple-style up next"><span class="t-label">Next</span><b>Set a weekly food budget</b><span style="margin-left:auto">Today's focus · 3 of 3</span></div>
+    </main></div>
+    <nav class="tools" aria-label="Tools"><a class="tool"><svg class="ico" viewBox="0 0 24 24"><path d="M4 5h11a4 4 0 0 1 4 4v10H8a4 4 0 0 1-4-4z"/><path d="M8 9h7M8 13h5"/></svg>Guide</a><a class="tool"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>About Dee</a><a class="tool"><svg class="ico" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Their words</a><a class="tool"><svg class="ico" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Photo</a><a class="tool"><svg class="ico" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>Note</a><a class="tool"><svg class="ico" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1"/></svg>All tasks</a><a class="tool"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/></svg>Assistant</a></nav>
+  </div></div>
+<div class="frame tablet" id="liveA-tablet-dark" data-copy="liveA-tablet" data-theme="dark"></div>
+<div class="mk-notes"><h2>A · Progress rail</h2><ul>
+    <li><b>One calm bar</b> across the top. Each stage is as wide as its usual time, so Today's focus is the long one.</li>
+    <li>Each part fills as tasks get Done, Not today or They said no. Under it, in words: "1 of 3 done · about 30 min".</li>
+    <li><b>Now and Next:</b> the task you're on, big and centred, with the next one waiting underneath.</li>
+    <li>Done, Not today and They said no sit centred under the task, with Back and Next either side.</li>
+    <li>Best for: workers who want to focus on one thing and only glance at progress.</li></ul></div>
+</div>
+<p class="mk-cap">Laptop · white and dark</p>
+<div class="mk-row">
+<div class="frame laptop fit" id="liveA-laptop" data-copy="liveA-tablet"></div>
+<div class="frame laptop fit" id="liveA-laptop-dark" data-copy="liveA-tablet" data-theme="dark"></div>
+</div>
+
+<h2 class="mk-cap" style="font:600 26px var(--serif);color:#151412;margin:8px 0 12px">Option B · Visit list with times</h2>
+<p class="mk-cap">Tablet · white and dark</p>
+<div class="mk-row">
+<div class="frame tablet" id="liveB-tablet"><div class="lv">
+    <header class="lv-bar"><a class="icon-b" aria-label="Back to Get ready"><svg class="ico" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></a>
+    <div class="who"><b>Dee Sample</b><span>Money · Flat 3, 5 Demo Court</span></div>
+    <span class="clock"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>18 min in</span>
+    <a class="b danger sm"><svg class="ico s" viewBox="0 0 24 24"><path d="M12 3 2 20h20zM12 10v4M12 17h.01"/></svg>Worried?</a>
+    <a class="icon-b" aria-label="More"><svg class="ico" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg></a></header>
+    <div class="lv-mid">
+      <aside class="plan" aria-label="This visit" data-idea="Notion table of contents + Linear changelog rows">
+        <h2 class="t-h2" style="font-size:20px">This visit</h2>
+        <p class="small muted" style="margin:2px 0 0">Started 2:00pm · usually about an hour</p>
+        <div class="stg"><h3>Check in <span>took 11 min</span></h3><div class="lts">
+          <div class="lt d"><span class="k"><svg class="ico" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg></span><span>How has your week been?</span><span class="w">2:03</span></div><div class="lt d"><span class="k"><svg class="ico" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg></span><span>Did the council form get posted?</span><span class="w">2:06</span></div><div class="lt n"><span class="k"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><span>Any new money worries?</span><span class="w">Not today</span></div><div class="lt d"><span class="k"><svg class="ico" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg></span><span>How are you feeling today?</span><span class="w">2:11</span></div></div></div>
+        <div class="stg"><h3>Today's focus <span>about 30 min</span></h3><div class="lts">
+          <div class="lt d"><span class="k"><svg class="ico" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg></span><span>Look at last week's budget</span><span class="w">2:14</span></div><div class="lt now"><span class="k"></span><span>Go through where the money went</span><span class="w">Now</span></div><div class="lt todo"><span class="k"></span><span>Set a weekly food budget</span><span class="w"></span></div></div></div>
+        <div class="stg"><h3>Agree what's next <span>about 10 min</span></h3><div class="lts"><div class="lt todo"><span class="k"></span><span>Agree up to 3 next steps</span><span class="w"></span></div></div></div>
+        <div class="stg"><h3>How it felt <span>about 5 min</span></h3><div class="lts"><div class="lt todo"><span class="k"></span><span>Safeguarding check</span><span class="w"></span></div><div class="lt todo"><span class="k"></span><span>How today felt for Dee</span><span class="w"></span></div></div></div>
+        <div class="end">On track to finish about 3:00pm.</div>
+      </aside>
+      <main class="lv-main">
+        <article class="task">
+        <div class="eyebrow"><span class="st plain">Today's focus · 2 of 3</span><span style="color:var(--money-ink)">Money</span></div>
+        <h1>Go through where the money went</h1>
+        <div class="say"><span class="t-label">What to say</span><p>“Shall we look at last week together and see where the money went?”</p></div>
+        <ul class="tog" aria-label="Do together">
+          <li class="d"><span class="box on"><svg class="ico s" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg></span>Lay out last week's receipts</li>
+          <li><span class="box"></span>Mark the must-pays: rent, gas, electric</li>
+          <li><span class="box"></span>Circle one thing Dee wants to spend less on</li>
+        </ul>
+        <div class="more"><a class="b ghost sm"><svg class="ico s" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>Show Dee</a><a class="b quiet sm">If Dee says no</a><a class="b quiet sm">Tips</a></div>
+      </article>
+      <div class="play-row"><a class="navb" aria-label="Back"><svg class="ico" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></a><div class="outs" data-idea="kept from today's screen"><a class="out done"><svg class="ico" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg>Done</a><a class="out"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Not today</a><a class="out"><svg class="ico" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>They said no</a></div><a class="navb" aria-label="Next"><svg class="ico" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></a></div>
+        <div class="next-up"><span class="t-label">Next</span><b>Set a weekly food budget</b></div>
+      </main>
+    </div>
+    <nav class="tools" aria-label="Tools"><a class="tool"><svg class="ico" viewBox="0 0 24 24"><path d="M4 5h11a4 4 0 0 1 4 4v10H8a4 4 0 0 1-4-4z"/><path d="M8 9h7M8 13h5"/></svg>Guide</a><a class="tool"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>About Dee</a><a class="tool"><svg class="ico" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Their words</a><a class="tool"><svg class="ico" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Photo</a><a class="tool"><svg class="ico" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>Note</a><a class="tool on"><svg class="ico" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1"/></svg>All tasks</a><a class="tool"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/></svg>Assistant</a></nav>
+  </div></div>
+<div class="frame tablet" id="liveB-tablet-dark" data-copy="liveB-tablet" data-theme="dark"></div>
+<div class="mk-notes"><h2>B · Visit list with times</h2><ul>
+    <li><b>The whole visit as a list</b> on the left, like a running order: every task, with the time it was done.</li>
+    <li>"Not today" shows in amber with its word, so it's easy to come back to before you finish.</li>
+    <li>The task you're on is highlighted and says <b>Now</b>. Tap any row to jump to it.</li>
+    <li>The same centred task card and Done, Not today, They said no buttons as A.</li>
+    <li>Best for: workers who like to see everything, and managers checking how a visit ran.</li></ul></div>
+</div>
+<p class="mk-cap">Laptop · white and dark</p>
+<div class="mk-row">
+<div class="frame laptop fit" id="liveB-laptop" data-copy="liveB-tablet"></div>
+<div class="frame laptop fit" id="liveB-laptop-dark" data-copy="liveB-tablet" data-theme="dark"></div>
+</div>
+
+<h2 class="mk-cap" style="font:600 26px var(--serif);color:#151412;margin:8px 0 12px">The Review step, from your two sketches</h2>
 <p class="mk-cap">Support worker · tablet 1024 × 768 · Review step, staff only</p>
 <div class="mk-row">
 <div class="frame tablet" id="session-tablet">

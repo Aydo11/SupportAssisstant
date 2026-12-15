@@ -1,7 +1,7 @@
 ---
 version: idea
 name: Pathway Midnight
-description: A calm, dark, focused Pathway. Deep navy surfaces, one violet action colour and a teal "it's recorded" accent, with a soft glow on whatever you are working on right now. Built from the user's dark live-session sketch and the "Your day" concept.
+description: A calm, focused Pathway with a white day mode and a navy night mode. Deep navy surfaces, one violet action colour and a teal "it's recorded" accent, with a soft glow on whatever you are working on right now. Built from the user's dark live-session sketch and the "Your day" concept.
 colors:
   canvas: "#0d1022"
   side: "#10142b"
@@ -63,8 +63,8 @@ Ink `#e4e6f4` for reading, white for headings, muted `#a6abc9` for secondary lin
 ### Semantic
 Status colours are pale inks on deep tinted backgrounds: danger `#ffa3b3` on `#3a1d2b`, warning `#f6c86a` on `#3a301a`, ok `#5eead4` on `#11343a`. Every status pill shows a dot **and** a word ("High · no plan yet").
 
-### Light mode
-Midnight is dark first. Its light mode reuses the Bluebell surfaces with the violet action colour (`#5b3ee6` for white text, 6.1:1). The mockup does not show this yet.
+### White mode (day) and dark mode (night)
+Midnight has both. **White** is for daytime and shared tablets: paper `#f7f7fb`, white cards with a faint violet-grey shadow, ink `#1b1d2e`, muted `#555a73`, action `#5b3ee6` (white on it 6.4:1), links `#4f33d6`, teal `#14b8a6` for waveforms. **Dark** is the navy described above. Both keep the same violet glow on the current item, the same navy "Your day" band and the same layout. The worker picks it in Settings, or it follows the device.
 
 ## Typography
 Manrope everywhere, so the whole app has one voice. Headings are 800 weight and tight (−0.02em). Body text is 16px at 1.55 line height. Nothing in the interface is smaller than 13px, and nothing is in capitals except names.
