@@ -98,7 +98,7 @@ test("each part has one status that matches what is in it and what the checks sa
 });
 
 test("the parts show in the note's order in 3 groups, and every part is in one", () => {
-  assert.deepEqual(GROUPS.map(([name]) => name), ["The visit", "What happened", "Before you finish"]);
+  assert.deepEqual(GROUPS.map(([name]) => name), ["About the visit", "What happened", "What's next"]);
   assert.deepEqual(GROUPS.flatMap(([, ks]) => ks).sort(), [...PARTS].sort());
   assert.equal(GROUPS[0][1][0], "check", "About the visit comes first, as in the note");
 });

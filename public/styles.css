@@ -2081,6 +2081,19 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
 #wu-todo .wu-sec[data-state=check]{border-color:var(--brand)}
 .gap-ask{all:unset;cursor:pointer;display:block;padding:4px 0;min-height:44px}.gap-ask:focus-visible{outline:2px solid var(--brand);outline-offset:2px}.gap-ask .muted{display:block;font-size:14px;text-decoration:underline}
 .flash{outline:3px solid var(--brand);outline-offset:3px;border-radius:8px}
+/* Three sections, one confirm each; answers are chips, not tick boxes */
+.wu-group{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}.wg-head{display:flex;gap:10px;align-items:center;justify-content:space-between}.wg-head h2{margin:0;flex:1;min-width:0}.wg-head .wu-state{flex:none;min-width:0}
+.wu-group[data-state=done] .wg-head .wu-state{background:var(--green-soft);color:var(--green-ink);border-color:var(--green-line)}
+.wu-group[data-state=needed] .wg-head .wu-state{background:var(--amber-soft);color:var(--amber-ink);border-color:var(--amber-line)}
+.wu-group[data-state=check] .wg-head .wu-state{background:var(--brand-soft);color:var(--brand-text)}
+.wg-asks{margin:0}.wg-asks:empty,.wg-now:empty{display:none}.wu-group .wu-sec{box-shadow:none}
+.wg-ok{display:grid;gap:6px}.wg-ok .btn{width:100%}
+.wg-done>summary,.wg-opt>summary,.add-more>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--brand-text);font-weight:600}
+.wu-group .tell-mark [data-tell-ok]{display:none}
+.wu-group .choices .check{flex:0 1 auto;align-items:center;min-height:44px;padding:8px 14px;border-radius:999px;position:relative}
+.wu-group .choices .check input{position:absolute;opacity:0;width:1px;height:1px;margin:0}
+.wu-group .choices .check:has(input:checked){background:var(--brand-soft);border-color:var(--brand);font-weight:600}.wu-group .choices .check:has(input:checked)>span::before{content:"✓ "}
+.wu-group .choices .check:has(input:focus-visible){outline:2px solid var(--brand);outline-offset:2px}
 
 /* ---------- Progress and the growth tree (progressview.js, growth.js) ---------- */
 .pg-win{display:grid;gap:4px;padding:8px 0;border-top:1px solid var(--line)}.pg-win:first-of-type{border-top:0}

@@ -3,9 +3,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { PARTS, writeUpGaps, partStatus, partInPlace, partHints, gapBoxes, goLabel, pathSteps, nextMove } from "./public/writeup.js";
+import { PARTS, GROUPS, writeUpGaps, partStatus, partInPlace, partHints, gapBoxes, goLabel, pathSteps, nextMove } from "./public/writeup.js";
 
-const app = readFileSync(new URL("./public/app.js", import.meta.url), "utf8");
+const app = readFileSync(new URL("./public/app.js", import.meta.url), "utf8"), css = readFileSync(new URL("./public/styles.css", import.meta.url), "utf8");
 const gap = (key, part = "did") => ({ key, part, ask: key });
 
 test("the numbered path: tell, then answer what's still needed (n left), then write; one step is 'now'", () => {
@@ -29,9 +29,9 @@ test("one main button, and it says what happens next", () => {
   assert.equal(goLabel(nextMove({ recap: "Met Dee", told: "Met Dee", left: [] })), "Write my note");
   assert.equal(goLabel(nextMove({ left: [] }), true), "Write my note again");
   assert.equal(goLabel(nextMove({ left: [], offline: true })), "Keep it on this phone until there's signal");
-  // The Tell me box has no button of its own (Write my note reads it), and the review hides the main button while it shows.
+  // The Tell me box has no button of its own (Write my note reads it); while filled-in sections wait, their confirm is the only main button.
   assert.doesNotMatch(app, /elBtn\("tell"/);
-  assert.match(app, /\$\("#go"\)\.hidden = true; \/\/ one main button at a time/);
+  assert.match(app, /\$\("#go"\)\.hidden = toCheck > 0; \/\/ one main button at a time/);
 });
 
 test("every part shows its status in words, and only Needed and Check this open in place", () => {
@@ -46,11 +46,10 @@ test("every part shows its status in words, and only Needed and Check this open 
   for (const k of PARTS) assert.ok(hints[k]?.length > 10, k);
   assert.match(hints.did, /What you did together today, e\.g\. 'Rang the drop-in together and booked Thursday 11am'/);
   assert.match(hints.rdid, /Dee/);
-  // The page: path first, the in-place parts above the one button, See everything after it.
+  // The page: path first, then the 3 sections, then the one button.
   const at = (s) => app.indexOf(s);
   assert.ok(at('id="wr-path"') > 0 && at('id="wr-path"') < at("tellCard({ first })"));
-  const go = at('id="go">Write my note');
-  assert.ok(at('id="wu-todo"') < go && go < at('id="see-all"'));
+  assert.ok(at('id="wu-secs"') > 0 && at('id="wu-secs"') < at('id="go">Write my note'));
 });
 
 test("each still-needed question goes to its exact box", () => {
@@ -66,4 +65,21 @@ test("each still-needed question goes to its exact box", () => {
   }
   assert.match(app, /data-gap-key="\$\{x\.key\}"/); // the question itself is the button
   assert.match(app, /classList\.add\("flash"\)/);
+});
+
+test("3 sections, one confirm each, answers as chips, optional questions folded", () => {
+  assert.deepEqual(GROUPS.map(([name]) => name), ["About the visit", "What happened", "What's next"]);
+  // One "This section is right" per section, which confirms every box in it filled from the recap; the per-box Looks right is hidden.
+  assert.equal((app.match(/data-sec-ok=/g) ?? []).length, 1); // in the section template, so one per section
+  assert.match(app, /querySelectorAll\("\.tell-mark \[data-tell-ok\]"\)\.forEach\(\(t\) => t\.click\(\)\)/);
+  assert.match(css, /\.wu-group \.tell-mark \[data-tell-ok\]\{display:none\}/);
+  // Done parts under "See what's done", empty optional ones under "Add more (optional)"; optional questions inside parts fold too.
+  assert.match(app, /See what's done/);
+  assert.match(app, /Add more \(optional\) \(<span data-n>/);
+  for (const q of ["how ${esc(first)} felt it went", "whose idea, how big a step"]) assert.ok(app.includes(`Add more (optional): ${q}`), q);
+  // Tap answers look like chips: the native tick box is hidden but still there for keyboards and screen readers.
+  assert.match(css, /\.wu-group \.choices \.check input\{position:absolute;opacity:0/);
+  assert.match(css, /\.wu-group \.choices \.check:has\(input:focus-visible\)\{outline/);
+  // The still-needed questions sit in their own section.
+  assert.match(app, /secEl\(g\)\.querySelector\("\.wg-asks"\)\.innerHTML = rows\.filter\(\(x\) => ks\.includes\(x\.part\)\)/);
 });

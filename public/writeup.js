@@ -27,7 +27,7 @@ export function writeUpGaps(input = {}, steps = [], { goalsNeeded = false, noPro
 }
 
 // The parts as the page shows them: in the note's order, in 3 plain groups.
-export const GROUPS = [["The visit", ["check"]], ["What happened", ["did", "rdid", "how", "say", "seem", "safe"]], ["Before you finish", ["proof", "next"]]];
+export const GROUPS = [["About the visit", ["check"]], ["What happened", ["did", "rdid", "how", "say", "seem", "safe"]], ["What's next", ["proof", "next"]]];
 // The whole-write-up compliance messages (aicore.js draftWarnings), each shown on the part it is about.
 const WARN_PART = { "no-outcome": ["how", "Say what came out of it. If nothing did, say so (it counts as talk only)."], "no-next-step": ["next", "Agree a next step, with who does it and by when."], "next-step-gap": ["next", "Say who does each next step and by when."] };
 export const warnPart = (rule) => WARN_PART[rule]?.[0] ?? "";

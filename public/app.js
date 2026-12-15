@@ -1451,7 +1451,7 @@ async function session(id, step = "") {
   // Under each heading: why this step matters and what to do, in plain words.
   const INFO = Object.fromEntries(Object.keys(STEP_INFO).filter((k) => k !== "next" && k !== "sign").map((k) => { const x = stepInfo(k, esc(first)); return [k, [x.why, x.todo]]; })); // shared with the assistant (pagectx.js)
   // One page: each part is a box showing one line, opening to check or change it. Filled in from the session screen.
-  const TITLE = { did: "What we did", rdid: `What ${esc(first)} did themselves`, how: "How it went", say: `${esc(first)}'s words`, seem: `How ${esc(first)} seemed, and their home`, safe: "Safeguarding", proof: "Proof", next: "Next steps", check: "About the visit" };
+  const TITLE = { did: "What we did", rdid: `What ${esc(first)} did themselves`, how: "How it went", say: `${esc(first)}'s words`, seem: `How ${esc(first)} seemed, and their home`, safe: "Safeguarding", proof: "Proof", next: "Next steps", check: "Times, place and what you worked on" };
   const HINT = partHints(first);
   const scr = (k, q, body) => `<details class="card wu-sec" data-scr="${k}"><summary><span class="wu-head"><b>${TITLE[k]}</b><span class="wu-hint muted">${esc(HINT[k])}</span><span class="wu-prev muted" data-prev></span><span class="wu-need" data-need></span></span><span class="wu-state" data-state></span></summary>
     <div class="stack wu-body"><div class="wu-q">${q}</div>${INFO[k] ? `<details class="scr-info"><summary>Why and what to do</summary><div><b>Why:</b> ${INFO[k][0]}</div><div><b>What to do:</b> ${INFO[k][1]}</div></details>` : ""}<div class="coach" role="note" hidden></div>${body}</div></details>`;
@@ -1464,10 +1464,14 @@ async function session(id, step = "") {
   <div class="card left-card" id="left" aria-live="polite" data-nokeep></div></div>
   <div id="wu-form" class="stack" data-stage-part="tell">
   ${sess.worker && sess.worker !== user().name ? `<div class="card warn"><div class="label">Picking up</div><div>${esc(sess.worker)} started this session ${esc(at(sess.startedAt))}. Anything they typed was saved as a draft and is filled in below: check it with them if you can, and write only what you know. The note goes under the name you give at the end.</div></div>` : ""}
-  <div id="wu-todo" class="stack" hidden></div>
+  <div id="wu-secs" class="stack">${GROUPS.map(([name], g) => `<section class="card wu-group" data-group="${g}" aria-labelledby="wg${g}"><div class="wg-head"><h2 id="wg${g}">${name}</h2><span class="wu-state" data-gstate></span></div>
+    <ul class="left-list gap-list wg-asks" data-nokeep></ul><div class="stack wg-now"></div>
+    <div class="wg-ok" hidden><button type="button" class="btn" data-sec-ok="${g}">This section is right</button><div class="muted">Filled in from what you said. Open any box to change it first.</div></div>
+    <details class="wg-done"><summary>See what's done (<span data-n></span>)</summary><div class="stack"></div></details>
+    <details class="wg-opt"><summary>Add more (optional) (<span data-n></span>)</summary><div class="stack"></div></details></section>`).join("")}</div>
   <div class="cta wr-cta"><button class="btn big-btn" id="go">Write my note</button></div>
   <div id="wr-prog" class="card wr-prog" hidden><progress max="3" value="0" aria-label="Writing your note"></progress><div class="muted" role="status" id="wr-say"></div><div id="wr-review"></div></div>
-  <details class="card see-all" id="see-all"><summary><b>See everything</b> <span class="muted">every part, to check or change</span></summary><div class="stack">
+  <div id="wu-parts" hidden>
   ${scr("did", "What did you do together?", `<div class="muted">Step by step: calls, forms, referrals, reference numbers. Tap to add, then add the details.</div>${tapChips("sum", DID_CHIPS)}
     <label class="sr" for="sum">What you did together</label><textarea id="sum" rows="6" class="big"></textarea>${mic}${elBtn("sum", "did", "What you did")}
     ${liveNotes.length ? `<div class="card soft"><div class="label">Your notes from the session</div>${liveNotes.map((c) => `<div>• ${esc(c.text)}</div>`).join("")}<div class="muted">Only for you: add anything from them to the boxes in your own words.</div></div>` : ""}
@@ -1487,9 +1491,9 @@ async function session(id, step = "") {
   ${scr("seem", `How did ${esc(first)} seem today?`, `<div class="choices">${PRESENTED.map((x) => tick("presented", x)).join("")}</div>
     <label class="label" for="home">Their room</label>${tapChips("home", ["Clean and tidy", "Needs attention", "Not seen today"])}<textarea id="home" rows="2"></textarea>${elBtn("home", "home", "Their room")}
     <details><summary>Anything new or different? (optional)</summary><label for="pnote">One line</label><textarea id="pnote" rows="2" placeholder="e.g. new job interview on Monday"></textarea>${elBtn("pnote", "seemed", "How they seemed")}</details>
-    <div class="card part" role="group" aria-labelledby="t-felt"><div class="label" id="t-felt">How ${esc(first)} felt it went <span class="muted">(their view, optional)</span></div><div class="muted">“How did today feel for you?” Your view is above; theirs goes beside it in the note.</div>
+    <details class="add-more" data-more="felt"><summary>Add more (optional): how ${esc(first)} felt it went</summary><div class="card part" role="group" aria-labelledby="t-felt"><div class="label" id="t-felt">How ${esc(first)} felt it went <span class="muted">(their view, optional)</span></div><div class="muted">“How did today feel for you?” Your view is above; theirs goes beside it in the note.</div>
       <div class="choices">${Object.entries(FELT).map(([k, w]) => choice("felt", k, `${FACE[k]} ${w}`)).join("")}</div>
-      <label for="feltw">In their own words</label><textarea id="feltw" rows="2" placeholder="Exactly as ${esc(first)} said it"></textarea></div>`)}
+      <label for="feltw">In their own words</label><textarea id="feltw" rows="2" placeholder="Exactly as ${esc(first)} said it"></textarea></div></details>`)}
   ${scr("safe", "Any safeguarding worries today?", `<div class="muted">For ${esc(first)} or anyone else. ${term("Safeguarding", "What counts?")}</div>
     <div class="choices big-choices">${choice("sg", "none", "No worries")}${choice("sg", "concern", "Yes, I'm worried")}</div>
     <div id="sg-more" hidden><label for="sgnote">What is the worry?</label><textarea id="sgnote" rows="2"></textarea>${elBtn("sgnote", "safeguarding", "The safeguarding worry")}<div class="alert">Follow the safeguarding procedure now and tell your manager or on-call. In an emergency call 999.</div></div>`)}
@@ -1508,8 +1512,8 @@ async function session(id, step = "") {
       <div class="ns-grid"><div><div class="label" id="wl${i}">Who does it</div><div class="chips tap" role="group" aria-labelledby="wl${i}">${[[first, first], ["Me", me], ["Both", `${first} and ${me}`]].map(([l, val]) => `<button type="button" class="chip dp-chip" data-who="${i}" data-v="${esc(val)}" aria-pressed="false">${esc(l)}</button>`).join("")}<button type="button" class="chip dp-chip" data-who-other="${i}" aria-pressed="false">Someone else…</button></div>
       <input id="w${i}" aria-labelledby="wl${i}" placeholder="Name or agency, e.g. Job Centre"></div>
       <div>${dateField({ id: `d${i}`, label: "By when", chips: stepChips(r, sess.date), other: "Pick a date…", rule: notPast, marks: calMarks(r) })}</div></div>
-      <div class="ns-idea-pick" role="group" aria-labelledby="il${i}"><div class="label" id="il${i}">Whose idea?</div><div class="choices">${Object.entries(IDEAS).map(([k, w]) => choice(`i${i}`, k, k === "theirs" ? `${first}'s idea` : w, k === "together")).join("")}</div></div>
-      <div class="ns-idea-pick" role="group" aria-labelledby="zl${i}"><div class="label" id="zl${i}">How big a step? <span class="muted">(optional)</span></div><div class="choices">${Object.entries(SIZES).map(([k, w]) => choice(`z${i}`, k, w, false)).join("")}</div></div></div>`).join("")}`)}
+      <details class="add-more" data-more="idea${i}"><summary>Add more (optional): whose idea, how big a step</summary><div class="ns-idea-pick" role="group" aria-labelledby="il${i}"><div class="label" id="il${i}">Whose idea?</div><div class="choices">${Object.entries(IDEAS).map(([k, w]) => choice(`i${i}`, k, k === "theirs" ? `${first}'s idea` : w, k === "together")).join("")}</div></div>
+      <div class="ns-idea-pick" role="group" aria-labelledby="zl${i}"><div class="label" id="zl${i}">How big a step? <span class="muted">(optional)</span></div><div class="choices">${Object.entries(SIZES).map(([k, w]) => choice(`z${i}`, k, w, false)).join("")}</div></div></details></div>`).join("")}`)}
   ${scr("check", "Times, length, mode, place and what you worked on. Already filled in: change anything that's wrong.", `
     <div class="card"><div class="label">The visit</div><div id="visit-sum"></div><div class="muted" id="when-words" aria-live="polite"></div>
       <details id="visit-more"><summary>Change</summary><div class="stack">
@@ -1537,18 +1541,16 @@ async function session(id, step = "") {
       <label for="c-who">Your name</label><input id="c-who" value="${esc(me)}">
       <button class="btn ghost">Cancel this session</button></form></details>
 `)}
-  </div></details></div>
+  </div></div>
   <div data-stage-part="check"><div class="card full-card" id="full" aria-live="polite" hidden></div><div class="card muted" id="no-note">Write the full note first: it's at the bottom of Tell me and fill the gaps. <a href="#/session/${esc(id)}/tell">Go back</a></div></div>
   <div id="sign-host"></div>
   <div class="cta st-nav" id="st-nav"></div>`;
   const saved = keep(id, sess.startedAt), v = (s) => app.querySelector(s).value.trim(), $ = (s) => app.querySelector(s);
   $("#loc-also").open = !!v("#loc2");
-  // The parts in the note's order, under 3 plain group headings (the boxes and their ids are unchanged).
-  const mark = document.createComment("parts");
-  $("#wu-form [data-scr]").before(mark);
-  for (const [name, ks] of GROUPS) mark.before(Object.assign(document.createElement("h2"), { className: "wu-group", textContent: name }), ...ks.map((k) => $(`[data-scr="${k}"]`)));
-  mark.remove();
-  const home = Object.fromEntries(PARTS.map((k) => { const c = document.createComment(k); $(`[data-scr="${k}"]`).after(c); return [k, c]; })); // where each part goes back to in See everything
+  // The parts in the note's order, in 3 sections (the boxes and their ids are unchanged). placeParts puts each where it belongs.
+  const groupOf = Object.fromEntries(GROUPS.flatMap(([, ks], g) => ks.map((k) => [k, g]))), secEl = (g) => $(`.wu-group[data-group="${g}"]`);
+  for (const k of PARTS) secEl(groupOf[k]).querySelector(".wg-now").append($(`[data-scr="${k}"]`));
+  $("#wu-parts").remove();
   const ticked = (name) => [...app.querySelectorAll(`[name="${name}"]:checked`)].map((x) => x.value);
   const drawProof = () => {
     const files = saved.proofFiles ?? [], queued = saved.proofQueued ?? [];
@@ -1638,7 +1640,7 @@ async function session(id, step = "") {
   const go = (k, focusBox = false) => {
     if (k === "sign") return ($("#sign-host").firstElementChild ?? $("#go")).scrollIntoView({ block: "start" });
     if (!SCREENS.includes(k)) { window.scrollTo(0, 0); return $("h1").focus({ preventScroll: true }); }
-    cur = k; if (sec(k).closest("#see-all")) $("#see-all").open = true; sec(k).open = true;
+    cur = k; sec(k).closest(".wg-done, .wg-opt")?.setAttribute("open", ""); sec(k).open = true; if (k === "next") loadIdeas();
     sec(k).scrollIntoView({ block: "start" });
     (focusBox && sec(k).querySelector(".wu-body textarea:not([hidden]), .wu-body input:not([type=hidden]):not([hidden]), .wu-body select") || sec(k).querySelector("summary")).focus({ preventScroll: true });
   };
@@ -1713,13 +1715,16 @@ async function session(id, step = "") {
     gaps.forEach((x) => seen.set(x.key, x));
     const asked = new Set(nextQuestions(left).map((x) => x.key)); // at most two at a time, most important first
     const open = new Set(gaps.map((x) => x.key)), rows = [...seen.values()].filter((x) => asked.has(x.key) || editing.has(x.key));
-    $("#left").innerHTML = rows.length ? `<div class="label">What's still needed <span class="count">${left.length}</span></div>
-      <ul class="left-list gap-list">${rows.map((x) => { if (!open.has(x.key)) return editing.has(x.key)
-          ? `<li class="gap-q gap-edit" data-key="${x.key}"><div><b>✓ ${esc(x.ask)}</b></div>${GAP_UI[x.key]?.() ?? ""}<div class="row"><button type="button" class="gap-go" data-gap-go="${x.part}" data-gap-key="${x.key}">Go to the box</button><button type="button" class="btn sm" data-gap-done="${x.key}">Done</button></div></li>`
-          : `<li class="ok">✓ <s>${esc(x.ask)}</s> <button type="button" class="gap-go gap-change" data-gap-edit="${x.key}" aria-label="Change: ${esc(x.ask)}">Change</button></li>`;
-        const ask = gaps.find((g) => g.key === x.key).ask, ui = GAP_UI[x.key]?.() ?? "";
-        return `<li class="gap-q"><button type="button" class="gap-ask" data-gap-go="${x.part}" data-gap-key="${x.key}"><b>${esc(ask)}</b><span class="muted"> Go to ${TITLE[x.part]}</span></button>${ui}</li>`; }).join("")}</ul>
-      ${left.length > asked.size ? `<div class="muted">${left.length - asked.size} more after ${asked.size > 1 ? "these" : "this"}.</div>` : ""}${left.length ? `<div class="muted">Answer here, or tap the question to go to its box.</div>` : `<div class="good">✓ Everything needed is here. Tap Write my note.</div>`}` : (left.length ? "" : `<div class="good">✓ Everything needed is here. Tap Write my note.</div>`);
+    const rowHtml = (x) => { if (!open.has(x.key)) return editing.has(x.key)
+        ? `<li class="gap-q gap-edit" data-key="${x.key}"><div><b>✓ ${esc(x.ask)}</b></div>${GAP_UI[x.key]?.() ?? ""}<div class="row"><button type="button" class="gap-go" data-gap-go="${x.part}" data-gap-key="${x.key}">Go to the box</button><button type="button" class="btn sm" data-gap-done="${x.key}">Done</button></div></li>`
+        : `<li class="ok">✓ <s>${esc(x.ask)}</s> <button type="button" class="gap-go gap-change" data-gap-edit="${x.key}" aria-label="Change: ${esc(x.ask)}">Change</button></li>`;
+      const ask = gaps.find((g) => g.key === x.key).ask, ui = GAP_UI[x.key]?.() ?? "";
+      return `<li class="gap-q"><button type="button" class="gap-ask" data-gap-go="${x.part}" data-gap-key="${x.key}"><b>${esc(ask)}</b><span class="muted"> Go to the box</span></button>${ui}</li>`; };
+    // The questions sit in their own section, most important first; the card at the top only says where they are.
+    GROUPS.forEach(([, ks], g) => { secEl(g).querySelector(".wg-asks").innerHTML = rows.filter((x) => ks.includes(x.part)).map(rowHtml).join(""); });
+    const where = [...new Set([...asked].map((k) => GROUPS[groupOf[seen.get(k).part]][0]))].join(" and ");
+    $("#left").innerHTML = left.length ? `<div class="label">What's still needed <span class="count">${left.length}</span></div><div class="muted">${asked.size > 1 ? "The next 2 questions are" : "The next question is"} in <b>${esc(where)}</b> below${left.length > asked.size ? `, then ${left.length - asked.size} more` : ""}. Answer there, or tap a question to go to its box.</div>`
+      : `<div class="good">✓ Everything needed is here. Tap Write my note.</div>`;
     const warns = draftWarnings({ outcome: b.outcome, steps: b.nextSteps });
     for (const k of SCREENS) {
       const prev = tidyPreview(PREVIEW[k]()), st = partStatus(k, { gaps, warns, toCheck: !!sec(k).querySelector(".tell-mark"), filled: !!prev });
@@ -1728,29 +1733,40 @@ async function session(id, step = "") {
       sec(k).querySelector("[data-state]").textContent = st.label;
       sec(k).dataset.state = st.kind;
     }
+    // An optional fold opens by itself when it has something in it (from the draft or the recap), so nothing is checked unseen.
+    app.querySelectorAll("details.add-more").forEach((d) => { if (d.querySelector(".tell-mark") || ticked("felt").length && d.dataset.more === "felt" || v("#feltw") && d.dataset.more === "felt"
+      || /^idea\d$/.test(d.dataset.more) && [...d.querySelectorAll("input:checked")].some((x) => x.value !== "together")) d.open = true; });
     app.querySelectorAll("[data-scr] .alert[role=alert]").forEach((a) => !left.some((x) => x.part === a.closest("[data-scr]").dataset.scr) && a.remove()); // that question is answered now
     const written = !!$("#sign-host").firstElementChild, toCheck = app.querySelectorAll(".tell-mark").length;
+    GROUPS.forEach(([, ks], g) => { const el = secEl(g), marks = el.querySelectorAll(".tell-mark").length, n = ks.filter((k) => sec(k).dataset.state === "needed").length;
+      el.dataset.state = marks ? "check" : n ? "needed" : "done";
+      el.querySelector("[data-gstate]").textContent = marks ? "Check this" : n ? "Needed" : "Done";
+      el.querySelector(".wg-ok").hidden = !marks; });
+    $("#go").hidden = toCheck > 0; // one main button at a time: while filled-in sections wait, their own "This section is right" is it
     $("#go").textContent = goLabel(nextMove({ recap: v("#tell"), told: saved.told ?? "", toCheck, left, offline }), written);
     $("#wr-path").innerHTML = pathSteps({ recap: v("#tell"), told: saved.told ?? "", toCheck, left: left.length, written }).map((s) => `<li class="wr-step" data-state="${s.state}"${s.state === "now" ? ' aria-current="step"' : ""}><span class="wr-n" aria-hidden="true">${s.state === "done" ? "✓" : s.n}</span><span>${esc(s.text)}${s.state === "done" ? '<span class="sr"> (done)</span>' : ""}</span></li>`).join("");
     placeParts(!!(saved.told || saved.asked || written));
     if (!left.length && /still needed/.test($("#wr-say").textContent)) $("#wr-say").textContent = "Everything needed is here. Tap Write my note.";
     return left;
   };
-  // Needed and Check this parts open in place, above the button (once the recap is read or asked about); the rest fold into See everything.
-  // A part being typed in never moves.
-  const placeParts = (on) => {
-    const todo = $("#wu-todo"), want = on ? GROUPS.flatMap(([, ks]) => ks).filter((k) => partInPlace(sec(k).dataset.state)) : [];
-    for (const k of PARTS) if (!want.includes(k) && sec(k).parentElement === todo && !sec(k).contains(document.activeElement)) { home[k].before(sec(k)); sec(k).open = false; }
-    const now = [...todo.children].map((d) => d.dataset.scr);
-    want.filter((k) => !sec(k).contains(document.activeElement) || sec(k).parentElement === todo).forEach((k, i) => { if (now[i] !== k) todo.append(sec(k)); if (!sec(k).open) { sec(k).dataset.auto = "1"; sec(k).open = true; } });
-    todo.hidden = !todo.children.length;
-  };
+  // In each section: Needed and Check this parts first (open once the recap is read or asked about), done ones under
+  // "See what's done", empty optional ones under "Add more (optional)". A part being typed in never moves.
+  const placeParts = (on) => GROUPS.forEach(([, ks], g) => {
+    const el = secEl(g), now = el.querySelector(".wg-now"), done = el.querySelector(".wg-done > div"), opt = el.querySelector(".wg-opt > div");
+    for (const k of ks) {
+      const d = sec(k), kind = d.dataset.state, to = partInPlace(kind) ? now : kind === "done" ? done : opt;
+      if (d.parentElement !== to && !d.contains(document.activeElement)) { to.append(d); if (to !== now) d.open = false; }
+      if (d.parentElement === now && on && !d.open) { d.dataset.auto = "1"; d.open = true; }
+    }
+    for (const a of [now, done, opt]) { const want = ks.filter((k) => sec(k).parentElement === a); if (!a.contains(document.activeElement) && [...a.children].map((c) => c.dataset.scr).join() !== want.join()) want.forEach((k) => a.append(sec(k))); }
+    for (const a of [done, opt]) { a.parentElement.hidden = !a.children.length; a.parentElement.querySelector("[data-n]").textContent = a.children.length; }
+  });
   // A question in What's still needed: go to its exact box, open, focused, lit up for a moment.
   const goBox = (key, part) => {
     const d = sec(part), boxes = gapBoxes(key).map((s) => d.querySelector(s)).filter(Boolean);
     const el = boxes.find((b) => !b.value?.trim() && b.type !== "radio" && b.type !== "checkbox") ?? boxes[0];
     if (!el) return go(part, true);
-    if (d.closest("#see-all")) $("#see-all").open = true;
+    if (part === "next") loadIdeas(); // the worker asked to go there, as if they opened it
     for (let p = el.parentElement; p && p !== app; p = p.parentElement) if (p.tagName === "DETAILS") p.open = true;
     if (el.closest("[hidden]")) return go(part, true);
     cur = part;
@@ -1758,10 +1774,16 @@ async function session(id, step = "") {
     lit.scrollIntoView({ block: "center" }); el.focus({ preventScroll: true });
     lit.classList.add("flash"); setTimeout(() => lit.classList.remove("flash"), 1600);
   };
-  $("#left").addEventListener("click", (e) => {
+  $("#wu-secs").addEventListener("click", (e) => {
+    const ok = e.target.closest("[data-sec-ok]");
+    if (ok) { // one confirm for every box in the section that was filled in from the recap
+      ok.closest(".wu-group").querySelectorAll(".tell-mark [data-tell-ok]").forEach((t) => t.click()); drawLeft();
+      const more = app.querySelector(".wg-ok:not([hidden]) button");
+      return more ? more.focus() : run(); // the last section checked: carry on, as Write my note would
+    }
     const b = e.target.closest("[data-gap-go]"); if (b) return b.dataset.gapKey ? goBox(b.dataset.gapKey, b.dataset.gapGo) : go(b.dataset.gapGo, true);
     const ed = e.target.closest("[data-gap-edit]"), dn = e.target.closest("[data-gap-done]");
-    if (ed || dn) { const k = (ed ?? dn).dataset[ed ? "gapEdit" : "gapDone"]; ed ? editing.add(k) : editing.delete(k); drawLeft(); return $(ed ? `#left [data-key="${k}"] button, #left [data-key="${k}"] textarea` : "#left .gap-change")?.focus({ preventScroll: true }); }
+    if (ed || dn) { const k = (ed ?? dn).dataset[ed ? "gapEdit" : "gapDone"]; ed ? editing.add(k) : editing.delete(k); drawLeft(); return $(ed ? `#wu-secs [data-key="${k}"] button, #wu-secs [data-key="${k}"] textarea` : "#wu-secs .gap-change")?.focus({ preventScroll: true }); }
     const x = e.target.closest("[data-gx]"); if (!x) return;
     const change = !!x.closest(".gap-edit"); // changing an answer: ticks toggle and a chip replaces, instead of only adding
     const { gx, f, v: val } = x.dataset, fire = (el) => { el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true })); };
@@ -1772,11 +1794,11 @@ async function session(id, step = "") {
     else if (gx === "quote") { const el = $(`#${f}`); el.value = val; fire(el); }
     else if (gx === "noproof") { saved.noProof = true; saved.store(); drawProof(); }
     else if (gx === "len") { const el = $("#len"); el.value = val; fire(el); saved.lenOk = true; saved.store(); drawWhen(); }
-    drawLeft(); if (change) return $(`#left .gap-edit [data-gx="${gx}"][data-v="${CSS.escape(val ?? "")}"]`)?.focus({ preventScroll: true });
-    $("#left .gap-q:not(.gap-edit) button, #left .gap-q:not(.gap-edit) textarea")?.focus({ preventScroll: true }); // the next question, for keyboards
+    drawLeft(); if (change) return $(`#wu-secs .gap-edit [data-gx="${gx}"][data-v="${CSS.escape(val ?? "")}"]`)?.focus({ preventScroll: true });
+    $("#wu-secs .gap-q:not(.gap-edit) button, #wu-secs .gap-q:not(.gap-edit) textarea")?.focus({ preventScroll: true }); // the next question, for keyboards
   });
   // A box in the list writes into its part when you leave it (so the list isn't redrawn while you type).
-  $("#left").addEventListener("change", (e) => { const m = e.target.dataset?.mirror; if (!m) return; e.stopPropagation(); const el = $(`#${m}`); el.value = e.target.value; el.dispatchEvent(new Event("input", { bubbles: true })); drawLeft(); });
+  $("#wu-secs").addEventListener("change", (e) => { const m = e.target.dataset?.mirror; if (!m) return; e.stopPropagation(); const el = $(`#${m}`); el.value = e.target.value; el.dispatchEvent(new Event("input", { bubbles: true })); drawLeft(); });
   // For the assistant (pagectx.js): the part open now, its required parts done and not done, and what is left, with the box to jump to.
   const BOX_OF = { did: "sum", didWords: "sum", resident: "rdid", residentWords: "rdid", sgWords: "sgnote", words: "words", home: "home", present: "present" };
   app.pageState = () => {
@@ -1840,27 +1862,19 @@ async function session(id, step = "") {
   // Write my note: reads the recap into the boxes, shows what it filled in once, asks what is really missing (two at a time),
   // then writes and checks the note. It stops only for the worker; each press carries on from where it stopped.
   const prog = (n, say) => { $("#wr-prog").hidden = false; $("#wr-prog progress").value = n; $("#wr-say").textContent = say; };
-  const labelOf = (el) => String((el.type === "radio" || el.type === "checkbox" ? document.getElementById(el.closest("[aria-labelledby]")?.getAttribute("aria-labelledby") ?? "")?.textContent : el.labels?.[0]?.textContent) || TITLE[el.closest("[data-scr]")?.dataset.scr] || el.id).replace(/\s*\?\s*$/, "").trim();
-  const review = () => { // the parts filled from the recap, checked once: all at once, or change one
-    const rows = [...app.querySelectorAll(".tell-mark")].map((m) => { const els = [...app.querySelectorAll(`#${CSS.escape(m.dataset.tellFor)}, [name="${CSS.escape(m.dataset.tellFor)}"]`)];
-      return `<li><b>${esc(labelOf(els[0]))}:</b> ${esc(els[0].type === "radio" || els[0].type === "checkbox" ? els.filter((e) => e.checked).map((e) => e.value).join(", ") : els[0].value)}</li>`; });
-    $("#wr-review").innerHTML = `<div class="label">From what you said: is it right?</div><ul class="wr-list">${rows.join("")}</ul>
-      <div class="row"><button type="button" class="btn" id="wr-ok">Looks right, carry on</button><button type="button" class="btn ghost" id="wr-change">Change something</button></div>`;
-    $("#go").hidden = true; // one main button at a time
-    $("#wr-ok").onclick = () => { app.querySelectorAll(".tell-mark [data-tell-ok]").forEach((b) => b.click()); $("#wr-review").innerHTML = ""; $("#go").hidden = false; run(); };
-    $("#wr-change").onclick = () => { $("#go").hidden = false; drawLeft(); const m = app.querySelector(".tell-mark"); if (m?.closest("#see-all")) $("#see-all").open = true; m?.closest("[data-scr]") && (m.closest("[data-scr]").open = true); m?.scrollIntoView({ block: "center" }); m?.querySelector("button")?.focus({ preventScroll: true }); };
-    $("#wr-ok").focus();
-  };
   const run = async () => {
     $("#wr-review").innerHTML = "";
     const move = nextMove({ recap: v("#tell"), told: saved.told ?? "", toCheck: app.querySelectorAll(".tell-mark").length, left: drawLeft(), offline });
     if (move.do === "tell") { prog(1, "Filling in from what you said…"); if (!(await runTell())) { saved.told = v("#tell"); saved.store(); } return run(); } // a failed fill-in: the recap still goes with the note, and the gaps are asked
-    if (move.do === "review") { prog(1, "Check what I filled in from what you said."); return review(); }
+    if (move.do === "review") { // each section filled in from the recap has one "This section is right"
+      prog(1, "Check each section marked Check this, then tap This section is right.");
+      const ok = app.querySelector(".wg-ok:not([hidden]) button"); ok?.scrollIntoView({ block: "center" }); return ok?.focus({ preventScroll: true });
+    }
     if (move.do === "ask") {
       if (!saved.asked) { saved.asked = true; saved.store(); drawLeft(); }
       dispatchEvent(new CustomEvent("refused", { detail: "go" })); // twice: the "Need a hand?" bubble (walk.js)
-      prog(1, `${move.ask.length > 1 ? "2 things" : "1 thing"} still needed${move.more ? ` (then ${move.more} more)` : ""}: answer them above.`);
-      $("#left").scrollIntoView({ block: "start" }); $("#left .gap-q button, #left .gap-q textarea")?.focus({ preventScroll: true });
+      prog(1, `${move.ask.length > 1 ? "2 things" : "1 thing"} still needed${move.more ? ` (then ${move.more} more)` : ""}: answer them in their section.`);
+      const q = $("#wu-secs .gap-q"); q?.scrollIntoView({ block: "center" }); q?.querySelector("button, textarea")?.focus({ preventScroll: true });
       return;
     }
     if (gather().followUps.some((f) => f.status === "dropped" && !f.reason.trim())) return alertInline("On Get ready, give the reason for each action you drop.");
