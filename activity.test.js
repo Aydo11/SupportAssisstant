@@ -6,7 +6,9 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pence, money, budgetTotals, moveMoney, billsByDay, addCard, realStatus, readBack, activityFill, carryNext, intoNext, followUpAsk, notConfirmed, goalsFor } from "./public/activity.js";
+import { pence, money, budgetTotals, moveMoney, billsByDay, addCard, realStatus, readBack, activityFill, carryNext, intoNext, followUpAsk, notConfirmed, goalsFor, chooseFlow, suggested, noteLines, nextUp, FLOWS } from "./public/activity.js";
+import { MORE_FLOWS } from "./public/flows/index.js";
+import { ART } from "./public/art.js";
 import { openItems, readyQuestions } from "./public/timeline.js";
 import { askAbout } from "./public/voice.js";
 
@@ -174,4 +176,95 @@ test("server: a signed note keeps the activity's follow-up question, and next we
   const open = openItems(r).filter((x) => x.noteId === note.id);
   assert.equal(open.length, 2); // carried forward, not done
   assert.equal(readyQuestions(openItems(r), [], 3, "Kit")[0].text, ask);
+});
+
+// ---------- The redesigned screens (Choose → Do it → Read back) ----------
+// Dee's recovery appointment: the card, the conversation plan and the action made from it.
+const deeAct = () => {
+  const act = { flows: [], data: {}, cards: [] };
+  chooseFlow(act, "drugs");
+  Object.assign(act.data.drugs, { ok: true, goal: "Cut down", help: ["Getting to an appointment", "Talking to a service"],
+    appt: { date: "2026-12-18", time: "10:30", where: "the drop-in", who: "Jo", byWorker: true, q: ["Can someone come with me?"] },
+    talk: { to: "Change Grow Live", say: "I'd like some support with my drug use." } });
+  return act;
+};
+
+test("changing topic preserves entered work", () => {
+  const act = deeAct();
+  addCard(act, { text: "Go to the drop-in on Thursday" });
+  chooseFlow(act, "budget");
+  act.data.budget.income = [{ id: "i1", label: "Universal Credit", p: pence("400"), by: "tenant" }];
+  chooseFlow(act, "job");
+  chooseFlow(act, "drugs");
+  assert.deepEqual(act.flows, ["drugs", "budget", "job"]); // each topic once, in the order chosen
+  assert.equal(act.data.drugs.appt.date, "2026-12-18");
+  assert.deepEqual(act.data.drugs.appt.q, ["Can someone come with me?"]);
+  assert.equal(act.data.budget.income[0].p, 40000);
+  assert.equal(act.cards.length, 1);
+  act.shareOk = { drugs: true }; act.cards[0].shareOk = true;
+  const said = readBack(act, "Dee", "Jo").map((s) => s.text).join(" ");
+  assert.match(said, /Your appointment: Friday 18 December at 10:30, at the drop-in, help from Jo\./);
+  assert.match(said, /In: £400\.00/);
+  assert.equal(nextUp(act, "drugs"), "Plan the next part of the conversation"); // the talk plan is half done
+});
+
+test("actions appear only once", () => {
+  const act = deeAct();
+  const tip = suggested(act).find((s) => s.key === "appt");
+  assert.equal(tip.text, "Go to the appointment at the drop-in at 10:30");
+  assert.equal(tip.owner, "both"); // the worker is helping
+  assert.equal(tip.due, "2026-12-18");
+  const c = addCard(act, { text: tip.text, owner: tip.owner, due: tip.due, from: tip.key });
+  assert.equal(addCard(act, { text: "  go to the appointment at the drop-in at 10:30 " }), c); // same words: the same card
+  act.data.drugs.appt.time = "11:00"; // the suggestion's words change, but it was already added from it
+  const again = suggested(act).find((s) => s.key === "appt");
+  assert.equal(again.added, c);
+  assert.equal(addCard(act, { text: again.text, from: again.key }), c);
+  assert.equal(act.cards.length, 1);
+  c.confirmed = true; act.checked = { drugs: true }; act.shareOk = { drugs: true }; c.shareOk = true;
+  assert.equal(readBack(act, "Dee", "Jo").filter((s) => s.grp === "next").length, 1);
+  const f = activityFill(act, {}, { first: "Dee", me: "Jo" });
+  assert.equal(f.sum.split("Go to the appointment").length - 1, 1);
+  assert.equal(carryNext(act, { first: "Dee", me: "Jo" }).length, 1);
+  const talk = suggested(act).find((s) => s.key === "talk");
+  assert.equal(talk.kind, "contact"); // talking to a service is a formal contact: the worker confirms it was made
+});
+
+test("worker review shows exactly the lines that go into the note", () => {
+  const act = deeAct(), who = { first: "Dee", me: "Jo" };
+  const done = addCard(act, { text: "Write my questions down", status: "done" });
+  addCard(act, { text: "Not confirmed yet" });
+  assert.deepEqual(noteLines(act, {}, who), []); // nothing checked: nothing goes in
+  act.checked = { drugs: true }; done.confirmed = true;
+  const review = noteLines(act, {}, who), fill = activityFill(act, {}, who);
+  assert.deepEqual(review.map((b) => b.box), ["sum", "rdid", "outcome"]);
+  for (const b of review) assert.deepEqual(b.lines, fill[b.box].split("\n"), b.box); // the same lines, nothing more, nothing less
+  const all = review.flatMap((b) => b.lines).join("\n");
+  assert.match(all, /Appointment card: Friday 18 December at 10:30, at the drop-in, help from Jo\./);
+  assert.match(all, /Questions Dee wants to ask: "Can someone come with me\?"\./);
+  assert.match(all, /Got ready to talk to Change Grow Live: will say "I'd like some support with my drug use\."/);
+  assert.doesNotMatch(all, /Not confirmed yet/);
+  // Once the write-up has them, the review has nothing new to add (the note never gets a line twice).
+  const draft = { sum: "Met at home.", ...fill };
+  assert.deepEqual(noteLines(act, draft, who), []);
+});
+
+test("a topic in the shared flow shape gets a card, read-back, note lines and a next step", () => {
+  assert.ok(Array.isArray(MORE_FLOWS));
+  for (const [k, f] of Object.entries(FLOWS)) { assert.match(f.card.art, /^<svg class="art"[^>]*aria-hidden="true"/, k); assert.ok(f.card.line, k); }
+  for (const [k, a] of Object.entries(ART)) assert.doesNotMatch(a, /<text|fill="#|stroke="#/, k); // theme colours only, no words in the art
+  FLOWS.docs = { id: "docs", title: "Get my documents together", short: "Documents", card: { art: ART.docs, line: "Tick off what you have" }, words: /document|passport|id\b/i,
+    init: () => ({ have: [] }), view: () => "", wire: () => {}, nextUp: (s) => (s.have.length ? "Add the next one" : "Tick what you already have"),
+    lines: (s, ctx) => (s.have.length ? [{ text: `${ctx.first} has: ${s.have.join(", ")}.`, who: "tenant", ref: "docs-have" }] : []) };
+  try {
+    const act = { flows: [], data: {}, cards: [] };
+    assert.equal(goalsFor("passport")[0].key, "docs");
+    chooseFlow(act, "docs");
+    assert.equal(nextUp(act), "Tick what you already have");
+    act.data.docs.have.push("Birth certificate");
+    const line = readBack(act, "Dee").find((s) => s.id === "docs0");
+    assert.deepEqual([line.grp, line.text, line.ref], ["chose", "Dee has: Birth certificate.", "docs-have"]);
+    act.checked = { docs: true };
+    assert.match(activityFill(act, {}, { first: "Dee" }).rdid, /Dee has: Birth certificate\./);
+  } finally { delete FLOWS.docs; }
 });

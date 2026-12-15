@@ -3,18 +3,29 @@
 // made up, no phone number or service that is not in the Services directory, no clinical advice or risk scoring.
 // Saved in the session draft (saved.live.act), so it survives a refresh, a layout switch or no signal, per resident.
 //
-// To add another catalogue row: add it to FLOWS (title, plain words, a words regex, private if sensitive), draw its
-// workspace in activityview.js WORK, and add its lines to flowNote / flowBack below. Cards, read-back, write-up and
-// next week's carry-over all come for free.
+// To add another topic: a file in public/flows (the Flow shape is documented in flows/index.js) listed in MORE_FLOWS.
+// The four built-in topics below have the same shape; their workspaces are drawn in activityview.js WORK.
+// Cards, read-back, worker review, write-up and next week's carry-over all come for free.
+import { MORE_FLOWS } from "./flows/index.js";
+import { artFor } from "./art.js";
 
 // ---------- The flows ----------
 export const FLOWS = {
-  budget: { title: "Sort out my money", short: "Budget", words: /money|debt|budget|bill|rent|arrear|benefit|universal credit/i },
-  job: { title: "Look for a job", short: "Job search", words: /\bjobs?\b|work|employ|cv|interview|training|volunteer/i },
-  drugs: { title: "Drug use and recovery", short: "Recovery check-in", words: /drug|substance|recovery|cannabis|heroin|crack|cocaine|spice|cgl/i, private: true },
-  alcohol: { title: "Alcohol", short: "Alcohol plan", words: /alcohol|drink/i, private: true },
+  budget: { title: "Sort out my money", short: "Budget", card: { art: artFor("budget"), line: "Make a plan for this week" }, words: /money|debt|budget|bill|rent|arrear|benefit|universal credit/i },
+  job: { title: "Look for a job", short: "Job search", card: { art: artFor("job"), line: "Find a role and decide what to do next" }, words: /\bjobs?\b|work|employ|cv|interview|training|volunteer/i },
+  drugs: { title: "Drug use and recovery", short: "Recovery check-in", card: { art: artFor("drugs"), line: "Get ready for an appointment or a call" }, words: /drug|substance|recovery|cannabis|heroin|crack|cocaine|spice|cgl/i, private: true },
+  alcohol: { title: "Alcohol", short: "Alcohol plan", card: { art: artFor("alcohol"), line: "Plan the days that are harder" }, words: /alcohol|drink/i, private: true },
 };
-// Goals for "What would make today useful?": the ones that fit today's focus or their risks first. Always all four.
+for (const f of MORE_FLOWS) if (f?.id && !FLOWS[f.id]) FLOWS[f.id] = f;
+// A topic's saved work: act.data[k], started from its init() the first time.
+export const stateOf = (act, k) => ((act.data ??= {})[k] ??= FLOWS[k]?.init?.() ?? {});
+// Choose a topic (or "talk" / "own"): what was entered on any other topic stays exactly as it was.
+export function chooseFlow(act, k) {
+  act.flow = k; act.passed = false;
+  if (FLOWS[k]) { (act.flows ??= []).includes(k) || act.flows.push(k); stateOf(act, k); }
+  return act;
+}
+// Goals for "What would make today useful?": the ones that fit today's focus or their risks first. Always all of them.
 export function goalsFor(focus = "", risks = []) {
   const text = [focus, ...risks.map((k) => k?.name ?? k)].join(" ");
   const fits = (k) => FLOWS[k].words.test(focus) * 2 + FLOWS[k].words.test(text);
@@ -32,9 +43,13 @@ export const OWNERS = (first, me) => [["tenant", first], ["worker", me || "Worke
 let seq = 0;
 export const newId = (p = "c") => `${p}${Date.now().toString(36)}${(seq++).toString(36)}`;
 // A card: { id, flow, text, owner, due, status, help, kind, sent, confirmed, private, shareOk }.
+// The same words on the same topic are one action: adding it again gives back the card already there (never a double).
+export const sameCard = (act, flow, text) => (act.cards ?? []).find((c) => c.flow === (flow || "") && c.text.trim().toLowerCase() === String(text ?? "").trim().toLowerCase().slice(0, 200)) ?? null;
 export function addCard(act, c) {
   const text = String(c.text ?? "").trim().slice(0, 200);
   if (!text) return null;
+  const flow = c.flow ?? act.flow ?? "", had = sameCard(act, flow, text) ?? (c.from ? (act.cards ?? []).find((x) => x.flow === flow && x.from === c.from) : null);
+  if (had) return had;
   const card = { id: newId(), flow: act.flow || "", owner: "tenant", due: "", status: "discussed", help: "", kind: "", sent: false, confirmed: false,
     private: !!FLOWS[act.flow]?.private, shareOk: false, ...c, text };
   (act.cards ??= []).push(card);
@@ -83,58 +98,68 @@ const helpWords = (h, first, me) => ({ alone: `${first} did it on their own`, pr
 // Each flow's facts, for the note (third person, staff record) and for the read-back (said to the tenant).
 // A line: { text, back (the tenant-facing words, or "" = staff only), card, sens (sensitive: shared only if the worker OKs it) }.
 function flowLines(act, k, first, me) {
-  const d = act.data?.[k] ?? {}, out = [];
+  const d = act.data?.[k] ?? {}, out = [], f = FLOWS[k];
+  if (f?.lines) return (f.lines(act.data?.[k] ?? f.init?.() ?? {}, { first, me }) ?? []).filter((l) => String(l?.text ?? "").trim())
+    .map((l) => ({ text: l.text, back: l.text, them: l.who === "tenant", sec: k, sens: !!f.private, ref: l.ref, status: l.status }));
   if (k === "budget") {
     const t = budgetTotals(d), per = d.per === "week" ? "a week" : "a month";
     if (!(d.income ?? []).length && !(d.spend ?? []).length) return out;
     out.push({ text: `Budget reviewed together (${per}): money in ${money(t.inP)}, money out ${money(t.outP)}, ${t.left < 0 ? `short by ${money(-t.left)}` : `${money(t.left)} left`}.`,
-      back: `We looked at your money (${per}). In: ${money(t.inP)}. Out: ${money(t.outP)}. ${t.left < 0 ? `Short by ${money(-t.left)}.` : `Left: ${money(t.left)}.`}`, sec: "budget" });
+      back: `We looked at your money (${per}). In: ${money(t.inP)}. Out: ${money(t.outP)}. ${t.left < 0 ? `Short by ${money(-t.left)}.` : `Left: ${money(t.left)}.`}`, sec: "budget", ref: "act-bal" });
     for (const who of ["tenant", "worker"]) {
       const rows = [...(d.income ?? []), ...(d.spend ?? [])].filter((x) => x.by === who).map((x) => x.label);
-      if (rows.length) out.push({ text: `Entered by ${name(who, first, me)}: ${list(rows)}.`, back: `${who === "tenant" ? "You" : name(who, first, me)} put in: ${list(rows)}.`, sec: "budget" });
+      if (rows.length) out.push({ text: `Entered by ${name(who, first, me)}: ${list(rows)}.`, back: `${who === "tenant" ? "You" : name(who, first, me)} put in: ${list(rows)}.`, sec: "budget", ref: "act-spend" });
     }
-    if (t.toCheck.length) out.push({ text: `Amounts to confirm: ${list(t.toCheck)}.`, back: `Still to check: ${list(t.toCheck)}.`, sec: "budget" });
-    for (const m of d.moves ?? []) out.push({ text: `${m.by ? `${name(m.by, first, me)} moved` : "Moved"} ${money(m.p)} from ${m.from} to ${m.to}.`, back: `${m.by === "worker" ? name("worker", first, me) : "You"} moved ${money(m.p)} from ${m.from} to ${m.to}.`, sec: "budget" });
+    if (t.toCheck.length) out.push({ text: `Amounts to confirm: ${list(t.toCheck)}.`, back: `Still to check: ${list(t.toCheck)}.`, sec: "budget", ref: "act-spend" });
+    for (const m of d.moves ?? []) out.push({ text: `${m.by ? `${name(m.by, first, me)} moved` : "Moved"} ${money(m.p)} from ${m.from} to ${m.to}.`, back: `${m.by === "worker" ? name("worker", first, me) : "You"} moved ${money(m.p)} from ${m.from} to ${m.to}.`, sec: "budget", ref: "mv-from" });
     const bills = billsByDay(d);
-    if (bills.length) out.push({ text: `Bills by date: ${list(bills.map((x) => `${x.label} on the ${nth(x.day)}`))}.`, back: `Bill days: ${list(bills.map((x) => `${x.label} on the ${nth(x.day)}`))}.`, sec: "budget" });
+    if (bills.length) out.push({ text: `Bills by date: ${list(bills.map((x) => `${x.label} on the ${nth(x.day)}`))}.`, back: `Bill days: ${list(bills.map((x) => `${x.label} on the ${nth(x.day)}`))}.`, sec: "budget", ref: "act-spend" });
   }
   if (k === "job") {
     const vs = (d.vacancies ?? []).filter((v) => v.title);
     if (!vs.length) return out;
     const vn = (v) => `${v.title}${v.employer ? ` (${v.employer})` : ""}`;
-    out.push({ text: `Roles considered: ${list(vs.map(vn))}.`, back: `You looked at: ${list(vs.map(vn))}.`, sec: "job" });
-    for (const v of vs.filter((x) => x.state === "out")) out.push({ them: true, text: `${first} ruled out ${v.title}${v.why ? `: ${q(v.why)}` : ""}.`, back: `You ruled out ${v.title}${v.why ? ` because: ${q(v.why)}` : ""}.`, sec: "job" });
-    for (const v of vs.filter((x) => x.state === "short")) out.push({ them: true, text: `${first} chose ${v.title}${v.why ? `: ${q(v.why)}` : ""}.`, back: `You chose ${v.title}${v.why ? ` because: ${q(v.why)}` : ""}.`, sec: "job" });
+    out.push({ text: `Roles considered: ${list(vs.map(vn))}.`, back: `You looked at: ${list(vs.map(vn))}.`, sec: "job", ref: "jv-list" });
+    for (const v of vs.filter((x) => x.state === "out")) out.push({ them: true, text: `${first} ruled out ${v.title}${v.why ? `: ${q(v.why)}` : ""}.`, back: `You ruled out ${v.title}${v.why ? ` because: ${q(v.why)}` : ""}.`, sec: "job", ref: `vac-${v.id}` });
+    for (const v of vs.filter((x) => x.state === "short")) out.push({ them: true, text: `${first} chose ${v.title}${v.why ? `: ${q(v.why)}` : ""}.`, back: `You chose ${v.title}${v.why ? ` because: ${q(v.why)}` : ""}.`, sec: "job", ref: `vac-${v.id}` });
+    for (const v of vs.filter((x) => x.next && x.state !== "out")) out.push({ them: true, text: `${first} chose a next step for ${v.title}: ${lc(v.next)}.`, back: `Next step for ${v.title}: ${lc(v.next)}.`, sec: "job", ref: `vac-${v.id}` });
     const ex = (d.examples ?? []).filter((x) => x.text);
     if (ex.length) {
       const prompted = ex.filter((x) => x.help === "prompt").length;
       out.push({ them: true, text: `${first} gave ${ex.length} of their own example${ex.length > 1 ? "s" : ""}${prompted ? `, after a prompt from ${me || "the worker"}` : ", on their own"}: ${ex.map((x) => `${q(x.text)}${x.need ? ` (for "${x.need}")` : ""}`).join("; ")}.`,
-        back: `Your examples: ${ex.map((x) => q(x.text)).join("; ")}.`, sec: "job" });
+        back: `Your examples: ${ex.map((x) => q(x.text)).join("; ")}.`, sec: "job", ref: "ex-need" });
     }
     const a = d.app, v = vs.find((x) => x.id === a?.vac);
     if (a?.status && v) {
       const s = a.status === "submitted" && a.sent ? "submitted (worker confirmed)" : a.status === "submitted" ? "drafted, not confirmed as sent" : a.status === "drafted" ? "drafted, not sent" : "not started";
-      out.push({ text: `Application for ${v.title}: ${s}.`, back: `Your application for ${v.title}: ${s.replace(" (worker confirmed)", "").replace(", not confirmed as sent", "")}.`, sec: "job" });
+      out.push({ text: `Application for ${v.title}: ${s}.`, back: `Your application for ${v.title}: ${s.replace(" (worker confirmed)", "").replace(", not confirmed as sent", "")}.`, sec: "job", ref: "app-vac" });
     }
     const ticked = Object.entries(d.check ?? {}).filter(([, on]) => on).map(([x]) => x);
-    if (ticked.length) out.push({ text: `Application checklist done: ${list(ticked.map(lc))}.`, back: `Done on the checklist: ${list(ticked.map(lc))}.`, sec: "job" });
-    if (d.deadline) out.push({ text: `Next deadline: ${ukDay(d.deadline)}.`, back: `Next deadline: ${ukDay(d.deadline)}.`, sec: "job" });
+    if (ticked.length) out.push({ text: `Application checklist done: ${list(ticked.map(lc))}.`, back: `Done on the checklist: ${list(ticked.map(lc))}.`, sec: "job", ref: "app-vac" });
+    if (d.deadline) out.push({ text: `Next deadline: ${ukDay(d.deadline)}.`, back: `Next deadline: ${ukDay(d.deadline)}.`, sec: "job", ref: "app-deadline" });
   }
   if (k === "drugs" || k === "alcohol") {
     const what = k === "drugs" ? "drug use and recovery" : "alcohol";
     if (d.optOut) return [{ text: `${first} chose not to do the ${what} check-in today.`, back: "You chose not to do this today. That's fine.", sec: k }];
-    if (d.goal) out.push({ them: true, text: `${first} chose this goal: ${lc(d.goal)}.`, back: `Your goal: ${lc(d.goal)}.`, sec: k, sens: true });
-    if (d.help?.length) out.push({ text: `${first} wanted help with: ${list(d.help.map(lc))}.`, back: `You want help with: ${list(d.help.map(lc))}.`, sec: k, sens: true });
-    if (String(d.priority ?? "").trim()) out.push({ them: true, text: `${first} said their priority is: ${q(d.priority)}.`, back: `In your words: ${q(d.priority)}.`, sec: k, sens: true });
-    if (d.situations?.length) out.push({ text: `Situations where ${first} wants support: ${list(d.situations.map(lc))}.`, back: `When you want support: ${list(d.situations.map(lc))}.`, sec: k, sens: true });
+    if (d.goal) out.push({ them: true, text: `${first} chose this goal: ${lc(d.goal)}.`, back: `Your goal: ${lc(d.goal)}.`, sec: k, sens: true, ref: "rc-goal" });
+    if (d.help?.length) out.push({ text: `${first} wanted help with: ${list(d.help.map(lc))}.`, back: `You want help with: ${list(d.help.map(lc))}.`, sec: k, sens: true, them: true, ref: "rc-help" });
+    const ap = d.appt ?? {};
+    if (ap.date || ap.time || ap.where || ap.who) out.push({ text: `Appointment card: ${[ap.date && `${ukDay(ap.date)}${ap.time ? ` at ${ap.time}` : ""}`, !ap.date && ap.time && `at ${ap.time}`, ap.where && `at ${ap.where}`, ap.who && (ap.who === "on my own" ? "going on their own" : `help from ${ap.who}`)].filter(Boolean).join(", ")}.`,
+      back: `Your appointment: ${[ap.date && `${ukDay(ap.date)}${ap.time ? ` at ${ap.time}` : ""}`, !ap.date && ap.time && `at ${ap.time}`, ap.where && `at ${ap.where}`, ap.who && (ap.who === "on my own" ? "going on your own" : `help from ${ap.who}`)].filter(Boolean).join(", ")}.`, sec: k, sens: true, ref: "ap-date" });
+    if (ap.q?.length) out.push({ them: true, text: `Questions ${first} wants to ask: ${ap.q.map(q).join("; ")}.`, back: `Your questions to ask: ${ap.q.map(q).join("; ")}.`, sec: k, sens: true, ref: "ap-q" });
+    const tp = d.talk ?? {};
+    if (tp.to || tp.say || tp.ask || tp.ifnot) out.push({ them: true, text: `Got ready to talk to ${tp.to || "a service"}${tp.say ? `: will say ${q(tp.say)}` : ""}${tp.ask ? `; will ask ${q(tp.ask)}` : ""}${tp.ifnot ? `; if they can't help today: ${lc(tp.ifnot)}` : ""}.`,
+      back: `Talking to ${tp.to || "a service"}${tp.say ? `: you'll say ${q(tp.say)}` : ""}${tp.ask ? `; you'll ask ${q(tp.ask)}` : ""}${tp.ifnot ? `; if they can't help today: ${lc(tp.ifnot)}` : ""}.`, sec: k, sens: true, ref: "tp-to" });
+    if (String(d.priority ?? "").trim()) out.push({ them: true, text: `${first} said their priority is: ${q(d.priority)}.`, back: `In your words: ${q(d.priority)}.`, sec: k, sens: true, ref: "rc-priority" });
+    if (d.situations?.length) out.push({ text: `Situations where ${first} wants support: ${list(d.situations.map(lc))}.`, back: `When you want support: ${list(d.situations.map(lc))}.`, sec: k, sens: true, ref: "rc-sit" });
     const p = d.plan ?? {};
     if (p.what || p.date || p.person) out.push({ text: `Plan: ${[p.what && lc(p.what), p.date && `on ${ukDay(p.date)}`, p.person && `support person ${p.person}${p.how ? ` by ${p.how}` : ""}`].filter(Boolean).join(", ")}.`,
-      back: `Your plan: ${[p.what && lc(p.what), p.date && `on ${ukDay(p.date)}`, p.person && `with ${p.person}${p.how ? ` (${p.how})` : ""}`].filter(Boolean).join(", ")}.`, sec: k, sens: true });
-    for (const c of d.contacts ?? []) out.push({ text: `${c.name}: ${contactWords(c)}.`, back: `${c.name}: ${contactWords(c).replace(" (worker confirmed)", "")}.`, sec: k, sens: true });
-    if (d.offer) out.push({ text: `Support offered: ${d.offer === "yes" ? `${first} accepted it` : `${first} said no for now`}.`, back: d.offer === "yes" ? "You said yes to support." : "You said no to support for now.", sec: k, sens: true });
-    if (String(d.message ?? "").trim()) out.push({ text: `${first} wrote a message to send later (not sent).`, back: "You wrote a message. It has not been sent.", sec: k, sens: true });
+      back: `Your plan: ${[p.what && lc(p.what), p.date && `on ${ukDay(p.date)}`, p.person && `with ${p.person}${p.how ? ` (${p.how})` : ""}`].filter(Boolean).join(", ")}.`, sec: k, sens: true, ref: "pl-what" });
+    for (const c of d.contacts ?? []) out.push({ text: `${c.name}: ${contactWords(c)}.`, back: `${c.name}: ${contactWords(c).replace(" (worker confirmed)", "")}.`, sec: k, sens: true, ref: `svc-${c.id}` });
+    if (d.offer) out.push({ text: `Support offered: ${d.offer === "yes" ? `${first} accepted it` : `${first} said no for now`}.`, back: d.offer === "yes" ? "You said yes to support." : "You said no to support for now.", sec: k, sens: true, ref: "rc-offer" });
+    if (String(d.message ?? "").trim()) out.push({ text: `${first} wrote a message to send later (not sent).`, back: "You wrote a message. It has not been sent.", sec: k, sens: true, ref: "rc-msg" });
     const ticked = Object.entries(d.check ?? {}).filter(([, on]) => on).map(([x]) => x);
-    if (ticked.length) out.push({ text: `Appointment checklist: ${list(ticked.map(lc))}.`, back: `Ready for the appointment: ${list(ticked.map(lc))}.`, sec: k, sens: true });
+    if (ticked.length) out.push({ text: `Appointment checklist: ${list(ticked.map(lc))}.`, back: `Ready for the appointment: ${list(ticked.map(lc))}.`, sec: k, sens: true, ref: "rc-check" });
   }
   return out;
 }
@@ -144,22 +169,68 @@ export const contactWords = (c) => (c.status === "confirmed" && c.sent ? "contac
 
 // ---------- Read it back ----------
 const yours = (t) => lc(String(t)).replace(/\bmy\b/gi, "your").replace(/\bI\b/g, "you"); // "Check my availability" → "check your availability"
-// Statements for the tenant, each pointing to its card or workspace part. Sensitive ones only when the worker said OK.
+// Statements for the tenant, each pointing to its card or workspace part (ref: the entry's id, for Change). Sensitive ones
+// only when the worker said OK. grp: "did" (What we did), "chose" (What you chose) or "next" (What happens next).
+export const GROUPS = [["did", "What we did"], ["chose", "What you chose"], ["next", "What happens next"]];
 export function readBack(act = {}, first = "you", me = "") {
   const flows = (act.flows ?? []).filter((k) => FLOWS[k]);
   const out = [];
-  if (act.passed) out.push({ id: "pass", text: "You chose not to do an activity today. That's fine." });
-  if (act.own) out.push({ id: "own", text: `You wanted to work on: ${q(act.own)}.` });
+  if (act.passed) out.push({ id: "pass", grp: "chose", text: "You chose not to do an activity today. That's fine." });
+  if (act.own) out.push({ id: "own", grp: "chose", text: `You wanted to work on: ${q(act.own)}.`, ref: "act-own" });
   for (const k of flows) {
-    out.push({ id: `f-${k}`, text: `You chose: ${FLOWS[k].title.toLowerCase()}.`, sec: k });
-    flowLines(act, k, first, me).forEach((l, i) => { if (l.back && (!l.sens || act.shareOk?.[k])) out.push({ id: `${k}${i}`, text: l.back, sec: l.sec }); });
+    out.push({ id: `f-${k}`, grp: "chose", text: `You chose: ${FLOWS[k].title.toLowerCase()}.`, sec: k, ref: `goal-${k}`, view: "choose" });
+    flowLines(act, k, first, me).forEach((l, i) => { if (l.back && (!l.sens || act.shareOk?.[k])) out.push({ id: `${k}${i}`, grp: l.them ? "chose" : "did", text: l.back, sec: l.sec, ref: l.ref, status: l.status }); });
   }
   for (const c of act.cards ?? []) {
     if (c.private && !c.shareOk) continue;
     const who = c.owner === "tenant" ? "You" : c.owner === "both" ? `You and ${me || "your worker"}` : me || "Your worker";
-    out.push({ id: c.id, card: c.id, text: `${who}: ${c.owner === "worker" ? lc(c.text) : yours(c.text)}${c.due ? ` by ${ukDay(c.due)}` : ""}. ${isOpen(c) ? `Still to do${c.kind ? ` (${statusWords(c).toLowerCase()})` : ""}.` : c.kind ? `${statusWords(c).replace(" (worker confirmed)", "")}.` : "Done."}` });
+    out.push({ id: c.id, card: c.id, grp: "next", sec: c.flow, short: `${c.owner === "worker" ? c.text : yours(c.text)[0].toUpperCase() + yours(c.text).slice(1)}.`, ref: `card-${c.id}`, who, due: c.due ? ukDay(c.due) : "", pending: isOpen(c), state: isOpen(c) ? (c.kind ? statusWords(c) : STATUS[realStatus(c)]) : c.kind ? statusWords(c).replace(" (worker confirmed)", "") : "Done",
+      text: `${who}: ${c.owner === "worker" ? lc(c.text) : yours(c.text)}${c.due ? ` by ${ukDay(c.due)}` : ""}. ${isOpen(c) ? `Still to do${c.kind ? ` (${statusWords(c).toLowerCase()})` : ""}.` : c.kind ? `${statusWords(c).replace(" (worker confirmed)", "")}.` : "Done."}` });
   }
   return out;
+}
+
+// Something was entered on this topic (its Choose card says the work is kept).
+export const hasWork = (act = {}, k) => flowLines(act, k, "", "").length > 0 || (act.cards ?? []).some((c) => c.flow === k);
+
+// ---------- Actions the tenant already wrote in the activity, to review and add to What we agreed ----------
+// { key, text, owner, due, kind, at (the entry's id), added (the card already made from it, by key or words: never added twice) }
+export const NEXT_STEPS = { apply: "Apply", hours: "Ask about the hours", journey: "Check the journey", cv: "Get my CV ready" };
+const NEXT_TEXT = { apply: (v) => `Apply for ${v.title}`, hours: (v) => `Ask ${v.employer || "them"} about the hours for ${v.title}`, journey: (v) => `Check the journey to ${v.employer || v.title}`, cv: (v) => `Get my CV ready for ${v.title}` };
+export function suggested(act = {}, k = act.flow) {
+  const d = act.data?.[k] ?? {}, out = [];
+  if (k === "budget") for (const x of [...(d.income ?? []), ...(d.spend ?? [])].filter((y) => y.check || !Number.isInteger(y.p))) out.push({ key: `check-${x.id}`, text: `Check the amount for ${x.label}`, owner: "tenant", at: `amt-${x.id}` });
+  if (k === "job") for (const v of (d.vacancies ?? []).filter((y) => y.title && y.state === "short" && NEXT_TEXT[y.next]))
+    out.push({ key: `vac-${v.id}`, text: NEXT_TEXT[v.next](v), owner: "tenant", due: v.next === "apply" ? d.deadline ?? "" : "", kind: v.next === "apply" ? "application" : "", at: `vac-${v.id}` });
+  if ((k === "drugs" || k === "alcohol") && d.ok && !d.optOut) {
+    const ap = d.appt ?? {}, tp = d.talk ?? {}, p = d.plan ?? {};
+    if (ap.date || ap.where) out.push({ key: "appt", text: `Go to the appointment${ap.where ? ` at ${ap.where}` : ""}${ap.time ? ` at ${ap.time}` : ""}`, owner: ap.byWorker ? "both" : "tenant", due: ap.date ?? "", at: "ap-date" });
+    if (tp.to) out.push({ key: "talk", text: `Talk to ${tp.to}`, owner: "tenant", kind: "contact", at: "tp-to" });
+    if (String(p.what ?? "").trim()) out.push({ key: "plan", text: String(p.what).trim(), owner: "tenant", due: p.date ?? "", at: "pl-what" });
+  }
+  return out.map((x) => ({ ...x, added: (act.cards ?? []).find((c) => c.flow === k && c.from === x.key) ?? sameCard(act, k, x.text) }));
+}
+
+// ---------- The next useful action, shown beside the goal ----------
+export function nextUp(act = {}, k = act.flow) {
+  const f = FLOWS[k], d = act.data?.[k] ?? {}, mine = (act.cards ?? []).filter((c) => c.flow === k);
+  if (f?.nextUp) return f.nextUp(act.data?.[k] ?? f.init?.() ?? {}) || "";
+  if (k === "budget") { const t = budgetTotals(d);
+    return !(d.income ?? []).length ? "Add the money that comes in" : !(d.spend ?? []).length ? "Add the bills and spending"
+      : t.toCheck.length ? `Check the amount for ${t.toCheck[0]}` : t.left < 0 ? `Find ${money(-t.left)} to move or cut` : !billsByDay(d).length ? "Add the days the bills go out" : mine.length ? "Read it back together" : "Agree one thing to do this week"; }
+  if (k === "job") { const vs = (d.vacancies ?? []).filter((v) => v.title), sh = vs.filter((v) => v.state === "short"), noNext = sh.find((v) => !v.next);
+    return !vs.length ? "Add a job advert you like" : !vs.some((v) => v.state) ? "Shortlist or rule out each job" : !sh.length ? "Add another job advert"
+      : noNext ? `Choose a next step for ${noNext.title}` : !mine.length ? "Add the next step to What we agreed" : "Read it back together"; }
+  if (k === "drugs" || k === "alcohol") { const ap = d.appt ?? {}, tp = d.talk ?? {}, help = d.help ?? [];
+    if (!d.ok) return "Choose if you want to do this today";
+    if (d.optOut) return "Nothing more today. That's fine.";
+    if (!help.length && !d.goal) return "Choose what would help";
+    if (help.includes("Getting to an appointment") && !ap.date) return "Add when the appointment is";
+    if (help.includes("Getting to an appointment") && !ap.who) return "Choose who can help you get there";
+    if (help.includes("Getting to an appointment") && !(ap.q ?? []).length) return "Pick a question to ask";
+    if (help.some((h) => /^Talking to/.test(h)) && !(tp.to && tp.say && tp.ask && tp.ifnot)) return "Plan the next part of the conversation";
+    return mine.length ? "Read it back together" : "Add your plan to What we agreed"; }
+  return mine.length ? "Read it back together" : "Write down what you agree";
 }
 
 // ---------- Into the write-up (the existing boxes; never a second note) ----------
@@ -187,6 +258,11 @@ export function activityFill(act = {}, draft = {}, { first = "They", me = "" } =
   if (words.length && !String(draft.words ?? "").trim()) patch.words = words.length > 1 ? words.map((w) => `“${w}”`).join(" ") : words[0];
   return patch;
 }
+
+// The worker's review: exactly the lines activityFill adds to the write-up boxes that make the note, box by box.
+export const NOTE_BOXES = { sum: "What you did together", rdid: "What they did themselves", outcome: "What came out of it", words: "Their words (exact)" };
+export const noteLines = (act = {}, draft = {}, who = {}) => Object.entries(activityFill(act, draft, who)).filter(([box]) => NOTE_BOXES[box])
+  .map(([box, text]) => ({ box, label: NOTE_BOXES[box], lines: String(text).split("\n").filter((l) => l.trim() && !String(draft[box] ?? "").includes(l)) })).filter((b) => b.lines.length);
 
 // ---------- Next week: agreed and pending cards carry over, never marked done ----------
 // One brief follow-up question for next time, about what they agreed: "Did you check availability, and do you still want to apply…?"
