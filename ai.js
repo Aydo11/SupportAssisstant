@@ -392,6 +392,17 @@ const chosenPrep = (ctx) => {
   const m = ctx.match(/^([A-Z]+) CHOSE TODAY'S FOCUS: "(.*?)"(?: \(risk: (.*?)\))?\. (.*?)\. Use it/m);
   if (!m) return null;
   const [, who, t, risk = "", how] = m, name = who[0] + who.slice(1).toLowerCase(), checks = ctx.match(/Keep a quick check-in on (.*?) \(/)?.[1].split(" and ") ?? [];
+  const type = ctx.match(/^SESSION TYPE: (review|appt)\b/m)?.[1], q = (text) => ({ text, forRisk: risk });
+  if (type) return { // the session types: questions in the type's own order, nothing else made up
+    proofToCollect: type === "review" ? ["Photo of the signed support plan and risk assessment", "The new targets with their dates"] : ["Photo of the appointment letter", "Outcome letter, prescription or next appointment card"],
+    whereNow: `${how}: ${t}.`, mainFocus: t, checkIns: checks, whyThisFocus: `${how}.`,
+    plannedOutcome: type === "review" ? `[Mock] ${name}'s support plan and risks reviewed area by area, with new targets and dates, signed by both.` : `[Mock] ${name} goes to the appointment with support; what was agreed and the next date are written down.`,
+    questions: (type === "review" ? ["[Mock] How do you feel things have gone since the last review?", "[Mock] Which area has got better, and which has got harder?", "[Mock] What do you want to get done before the next review?"]
+      : ["[Mock] What do you want to ask at the appointment?", "[Mock] What help would you like from me while we are there?", "[Mock] How did it feel for you, and what happens next?"]).map(q),
+    before: type === "review" ? [{ title: "Read the last review and the risk scores", why: "So you can say what changed." }, { title: "Tell a colleague your visit times", why: "Lone working." }] : [{ title: "Check the appointment letter", why: "Date, time and place." }, { title: "Tell a colleague where you are going", why: "Lone working." }],
+    bring: type === "review" ? [{ title: "The support plan and risk assessment", why: `So ${name} can sign the review.` }] : [{ title: "The appointment letter", why: "It is the proof, and it says where to go." }],
+    after: [{ title: "Save proof the same day", why: "A note without proof counts as talk only." }],
+  };
   return {
     proofToCollect: [`Something that shows the step on ${t}: a letter, screenshot or photo`],
     whereNow: `${how}: ${t}.`,
@@ -402,6 +413,7 @@ const chosenPrep = (ctx) => {
       { text: `What is happening with ${t} right now?`, forRisk: risk },
       { text: `What is one small step on ${t} you could do this week?`, forRisk: risk },
       ...checks.map((c) => ({ text: `Quick check-in: how are things with ${c.replace(/\s*\(\d+\)/, "").toLowerCase()}?`, forRisk: c })),
+      ...[ctx.match(/^RELATED TOPIC: (.*?)\. /m)?.[1]].filter(Boolean).map((rel) => ({ text: `Does ${rel.toLowerCase()} affect how things are with ${t.toLowerCase()}? Tell me in your words.`, forRisk: risk })),
     ],
     before: [{ title: "Read last week's note", why: "Start from what was agreed." }, { title: "Tell a colleague your visit times", why: "Lone working." }],
     bring: [{ title: `Anything about ${t} (letters, numbers, forms)`, why: `So ${name} can act on it today.` }],
@@ -729,7 +741,7 @@ const mocks = {
   GUIDE: (ctx) => {
     const input = JSON.parse(ctx.match(/^INPUT: (.*)$/m)[1]), svc = JSON.parse(ctx.match(/^SERVICES[^:]*: (.*)$/m)[1]), who = JSON.parse(ctx.match(/^PERSON: (.*)$/m)[1]);
     const person = { first: who.firstName, language: who.language, flags: who.flags, facts: JSON.parse(ctx.match(/^FACTS[^:]*: (.*)$/m)[1]) };
-    const g = fallbackGuide({ ...input, topic: topicOf(input.topic) }, svc.map((x) => ({ ...x, refer: [] })), person);
+    const g = fallbackGuide({ ...input, topic: topicOf(input.topic), also: topicOf(input.related) }, svc.map((x) => ({ ...x, refer: [] })), person);
     return { ...g, steps: g.steps.map((x) => ({ ...x, title: `[Mock] ${x.title}`, showOther: who.language ? `[Mock ${who.language}] ${x.show}` : "", why: x.facts.length ? "[Mock] Because of what the file says." : "" })), services: svc.slice(0, 3).map((x) => ({ id: x.id, why: `[Mock] Works on ${String(input.topic).toLowerCase()}.` })) };
   },
   // Demo: the type from the words in the file when it has any (see textOf), else from the file name.

@@ -6,7 +6,9 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { cleanPage, helpLines } from "./public/pagectx.js";
-import { SEED, cleanService, checkWarning, pickServices, topicOf, checkGuide, fallbackGuide, makeGuide, starterText, cleanText, personFacts } from "./public/guide.js";
+import { SEED, cleanService, checkWarning, pickServices, topicOf, checkGuide, fallbackGuide, makeGuide, starterText, cleanText, personFacts, TOPICS } from "./public/guide.js";
+import { liveTasks } from "./public/live.js";
+import { taskStage } from "./public/stages.js";
 
 const local = cleanService({ name: "Example Recovery Service (fictional)", topics: ["drugs"], area: "Birmingham", phone: "0121 496 0000", website: "example.org/recovery", refer: ["self", "worker"], lastChecked: "2026-12-01" }, { id: "erk", by: "Alex" });
 const wm = cleanService({ name: "West Mids Example (fictional)", topics: "Drugs and alcohol", area: "West Midlands" }, { id: "wm" });
@@ -35,7 +37,8 @@ test("a service is checked before it is saved: name, topic, area, phone and webs
 test("services are picked by topic, nearest area first, at most 3; risks map to topics", () => {
   assert.equal(topicOf("Drugs and alcohol"), "drugs");
   assert.equal(topicOf("Money and rent"), "money");
-  assert.equal(topicOf("Isolation"), "");
+  assert.equal(topicOf("Isolation"), "community");
+  assert.equal(topicOf("Offending"), "");
   assert.deepEqual(pickServices(list, "drugs").map((s) => s.id), ["erk", "wm", "frank"]);
   assert.deepEqual(pickServices(list, "money").map((s) => s.id), ["mon", "citizens-advice", "stepchange"]);
   assert.deepEqual(pickServices(list, ""), []);
@@ -265,4 +268,64 @@ test("How to work with them and What they want come word for word from the file"
   assert.ok(how.includes("Likes things written down."));
   assert.deepEqual(wantsOf(r).map((x) => x.text), ["Drinks more than they want to and wants to cut down.", 'They said "I want to stop when I want to"']);
   assert.deepEqual(workWith({}), []);
+});
+
+test("the new topics: each words regex finds its own topic, and the old topics keep theirs", () => {
+  const want = {
+    "Family and relationships": "family", "Rebuilding contact with my son": "family", "Phone calls home to mum": "family",
+    "Community and hobbies": "community", "Going to the gym": "community", "Volunteering": "community", "Isolation": "community", "Trying one new thing": "community",
+    "Phone and online skills": "digital", "Setting up an email": "digital", "Scam texts": "digital",
+    "Home and daily living": "home", "Cleaning my room": "home", "Laundry and cooking": "home", "House rules": "home",
+    "Getting around": "travel", "Bus pass": "travel", "Planning a journey": "travel",
+    "Bills and council tax": "bills", "Gas and electric": "bills", "Reading a bill": "bills",
+    "Education and courses": "education", "College course": "education", "Maths class": "education",
+    // Old topics are not stolen: money keeps rent, work keeps jobs, language keeps English classes, safety stays first.
+    "Money and rent": "money", "Money and bills": "money", "Rent arrears": "money", "Work and training": "work", "Job search": "work", "English classes": "language",
+    "Mental health": "mental", "Mental health and family": "mental", "Drugs and alcohol": "drugs", "Universal Credit": "benefits", "Physical health": "physical", "Safety online": "safety",
+  };
+  for (const [text, id] of Object.entries(want)) assert.equal(topicOf(text), id, text);
+  // Words that are everywhere in notes don't pull a topic: a welfare call is not phone skills; a learning disability is not a course.
+  for (const text of ["Welfare call by phone", "No phone credit", "Learning disability", "Offending"]) assert.equal(topicOf(text), "", text);
+  for (const t of TOPICS.slice(-7)) {
+    assert.ok(t.ask.length >= 2 && t.act && t.expect.length && t.problems.length && t.proof.length && t.know.length && t.look.length, t.id);
+    assert.doesNotMatch(JSON.stringify([t.know, t.look, t.expect, t.problems]), /\d{4,}|https?:|www\.|@/, `${t.id}: no number or link`);
+    const g = fallbackGuide({ topic: t.id }, [], null);
+    assert.ok(g.steps.length >= 3 && g.good.length && g.questions.length, t.id);
+    assert.match(g.steps.map((s) => s.do).join(" "), new RegExp(t.look[0].slice(0, 12), "i"), `${t.id}: no service on file, so it says what kind to look for`);
+  }
+});
+
+test("session types: a review and an accompanied appointment keep fixed steps in the usual stages, and the AI can't drop them", async () => {
+  const review = await makeGuide({ topic: "", focus: "Support plan and risk review", type: "review" }, [], async () => { throw new Error("the AI must not be asked"); });
+  assert.equal(review.type, "review");
+  assert.deepEqual(review.steps.map((s) => s.title), ["Look back since the last review", "Go through each area together", "Set new targets with dates", "Read back and both sign"]);
+  assert.ok(review.steps.every((s) => s.link === "plan"), "every review step opens the plan screen instead of copying it");
+  assert.match(review.steps[1].do, /their own words/);
+  assert.match(review.steps[3].do, /They sign and you sign/);
+  const appt = await makeGuide({ topic: "physical", focus: "GP appointment", type: "appt" }, [], async () => ({ steps: [] }));
+  assert.deepEqual(appt.steps.map((s) => s.title.split(":")[0]), ["Before", "Before", "During", "After"]);
+  assert.match(appt.proof.join(" "), /appointment letter/i);
+  assert.match(appt.proof.join(" "), /Outcome letter/);
+  // The existing stage flow: the first step is the check-in, "During" is today's required focus, "After" agrees what's next.
+  const tasks = liveTasks(appt.steps, []), during = tasks.find((t) => t.title.startsWith("During"));
+  assert.equal(during.required, true);
+  assert.equal(taskStage(tasks[0], tasks), "checkin");
+  assert.equal(taskStage(during, tasks), "focus");
+  assert.equal(taskStage(tasks.at(-1), tasks), "next");
+  assert.ok(tasks.some((t) => t.kind === "safe"), "the safeguarding check is still there");
+  // An unknown type is a usual session.
+  assert.equal((await makeGuide({ topic: "money", type: "party" }, [], async () => { throw new Error("off"); })).type, "");
+});
+
+test("every support area has a guide; health guides give no clinical advice; legal and benefit guides prepare for an adviser", () => {
+  const areas = { "Budgeting": "money", "Debt": "money", "Rent arrears": "money", "Council tax bill": "bills", "Benefits": "benefits", "Drug use and recovery": "drugs", "Alcohol": "drugs",
+    "Mental health": "mental", "Physical health": "physical", "GP": "physical", "Dentist": "physical", "Job search": "work", "College course": "education", "Volunteering": "community",
+    "Housing and tenancy": "housing", "Moving on": "housing", "Sorting my letters": "id", "ID and documents": "id", "Immigration": "immigration", "Domestic abuse": "safety",
+    "Food bank": "food", "ESOL": "language", "Isolation": "community", "Relationships": "family", "Daily routine": "home", "Digital access online": "digital" };
+  for (const [text, id] of Object.entries(areas)) assert.equal(topicOf(text), id, text);
+  for (const t of TOPICS) assert.ok(t.know?.length && t.look?.length && t.ask.length && t.proof.length, `${t.id} has a full guide`);
+  for (const id of ["drugs", "mental", "physical"]) assert.match(TOPICS.find((t) => t.id === id).know[0], /no medical advice, doses, detox.*no diagnosis/, id);
+  for (const id of ["benefits", "immigration", "housing"]) assert.match(TOPICS.find((t) => t.id === id).know.join(" "), /Only .*adviser.* gives advice/, id);
+  // Nothing in any guide tells them how much to take, how to withdraw, or scores their risk.
+  for (const t of TOPICS) assert.doesNotMatch(JSON.stringify([t.ask, t.act, t.expect, t.problems, t.look]), /\b\d+\s?mg\b|taper|withdraw(al)? plan|risk score/i, t.id);
 });

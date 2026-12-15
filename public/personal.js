@@ -88,6 +88,14 @@ const HOWTO = {
   goalsCard: ["Write one small step for this week", "They say it, you write it", "They say their step in their own words"],
   safetyPlan: ["Write one safe place", "Talk it through and write nothing today", "They can name one person to call"],
   tryThings: ["Tick one thing to try", "Point to one idea", "They pick one thing without being asked twice"],
+  contactPlan: ["Write one person and how to keep in touch", "Just name one person who matters to them", "They choose one contact step themselves"],
+  onlineSafe: ["Do one task on their phone, with them pressing the buttons", "Look at one text together: scam or not?", "They spot a sign of a scam on their own"],
+  homeRota: ["Fill in one job for one day", "Pick one job they already do", "They fill in a day on their own"],
+  journeyPlan: ["Fill in where from and where to", "Just find the bus number together", "They say the time to leave without looking"],
+  readBill: ["Find who the bill is from and how much", "Just find the pay-by date", "They find the amount and date themselves"],
+  enrol: ["Tick what they already have for enrolment", "Look at one thing to bring", "They say what to bring on the day"],
+  review: ["Write their view of one area, in their words", "Start with the area going best", "They say what changed in their own words"],
+  appt: ["Fill in the appointment details from the letter", "Just write one question to ask", "They ask their own question at the appointment"],
   general: ["Write one next step", "They say it, you write it", "They say what happens next in their own words"],
 };
 export function howTo(kind) {

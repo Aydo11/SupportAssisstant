@@ -233,6 +233,7 @@ export function livePage(app, ctx) {
         ${key ? `<div class="lv-key"><div class="lv-lbl">What to say</div><p class="lv-say">${esc(key)}</p>${extra ? `<p class="lv-do">${esc(extra)}</p>` : ""}</div>` : ""}
         ${t.focus ? `<div class="lv-whodoes"><p><b>Who does what today?</b> What will ${esc(first)} do, and what will you do?</p>
           <label class="label" for="rdid">What ${esc(first)} did themselves <span class="muted">(optional)</span></label><div class="lv-in"><textarea id="rdid" rows="2" placeholder="e.g. Made the call and gave their reference number">${esc(saved.rdid ?? "")}</textarea>${micBtn("rdid", "Say what they did")}</div></div>` : ""}
+        ${x.link === "plan" ? `<a class="btn ghost lv-plan-link" href="#/residents/${esc(r.id)}/plan">${icon("map", 20)} Open the plan and risks</a>` : ""}
         ${x.show || x.showOther ? `<button type="button" class="btn ghost lv-show-btn" id="lv-show-btn">${EYE} Show ${esc(first)}</button>` : ""}
         ${mats.filter((m) => m.step === t.i).map((m) => `<button type="button" class="btn lv-mat-btn" data-mat="${esc(m.id)}">${icon("list", 20)} <span>Material: ${esc(m.name)}</span></button>`).join("")}
         ${L.proof?.[t.i] ? `<div class="lv-res done">${small("done")} Proof saved: ${esc(L.proof[t.i])}</div>` : ""}

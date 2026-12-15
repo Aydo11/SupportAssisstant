@@ -83,3 +83,21 @@ export function welfareWriteUp(w, name, pick = (list) => list[0]) {
   if (w.agreed) out.push(pick([`We agreed: ${dot(w.agreed)}`, `What we agreed: ${dot(w.agreed)}`]));
   return out.join(" ");
 }
+
+// A 15-minute phone welfare check: the 3 questions worth asking, shown at the top of the one welfare screen.
+export const CALL_QUESTIONS = (name = "them", next = "") => [
+  `"How have you been since we last spoke?" Write what ${name} says in their own words.`,
+  `"Is anything worrying you, or anything you need before our next session?" If it's urgent, deal with it now.`,
+  `"Can we confirm your next session${next ? ` on ${next}` : ""}?"`,
+];
+
+// Phone checks are often logged as the same line every time. If today's answers match the most recent welfare check(s)
+// exactly, a gentle word (never a block): how many in a row, or 0. notes: the file's notes; w: today's answers.
+const SAME_KEYS = ["how", ...WELFARE_TAPS.map(([k]) => k), ...WELFARE_LINES.map(([k]) => k), "newsLine"];
+const sig = (w) => SAME_KEYS.map((k) => [].concat(w?.[k] ?? "").join(",").toLowerCase().replace(/\s+/g, " ").trim()).join("|");
+export function sameAsLast(w, notes = [], n = 3) {
+  const last = notes.filter((x) => x.welfare).sort((a, b) => String(a.createdAt ?? a.date).localeCompare(String(b.createdAt ?? b.date))).slice(-n).reverse();
+  const k = last.findIndex((x) => sig(x.welfare) !== sig(w));
+  return k === -1 ? last.length : k;
+}
+export const sameLine = (k) => (k ? `These answers are the same as the last ${k === 1 ? "welfare check" : `${k} welfare checks`}. That's fine if nothing has changed, but ask how they've been in their own words and add what is different today.` : "");

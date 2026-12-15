@@ -7,7 +7,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { prepSig, staleWhy, nextState, madeLine, afterLine, carried, refusedTopics, nextOptions, checksFor } from "./public/nextprep.js";
-import { focusOptions, forcedCheckIns } from "./public/focus.js";
+import { focusOptions, forcedCheckIns, withPairs } from "./public/focus.js";
+import { sameAsLast, sameLine, CALL_QUESTIONS } from "./public/welfare.js";
 import { openItems, readyQuestions } from "./public/timeline.js";
 import { runOnce, nextRunning } from "./nextjob.js";
 import { sheetFacts, personalise, pickActivity } from "./public/personal.js";
@@ -330,4 +331,36 @@ test("scenario: letters without feeling overwhelmed; next week starts with the l
   assert.equal(other.status, 200, other.text);
   assert.equal(other.json.choice.title, "Finding a cheap gym");
   assert.equal((await residentOf("alex")).nextPrep, null);
+});
+
+// ---- Paired topics in the 3 focus choices, and the welfare call.
+test("a focus card names a related topic only when the file supports it, never one they said no to, and never another card's topic", () => {
+  const today = "2026-12-15", r = casey([note("c-p0", "2026-12-01", { text: "Talked about council tax letters." })], { risks: [{ name: "Mental health", score: 6, plan: "x" }, { name: "Money and rent", score: 5, plan: "x" }], documents: { plan: "", needs: "Misses their family. Used to go to the gym." } });
+  const o = focusOptions(r, today);
+  assert.ok(o.length <= 3);
+  assert.equal(o.find((x) => x.risk === "Money and rent").also, "Bills and council tax"); // money + rent + bills: the last note names council tax
+  assert.equal(o.find((x) => x.risk === "Mental health").also, "Family and relationships"); // mental health + family: the needs assessment names family
+  // Nothing on file: no pair is made up.
+  assert.equal(withPairs({ risks: [], notes: [] }, [{ title: "Mental health", risk: "" }])[0].also, undefined);
+  // No repeats: a pair is never the main topic of another card.
+  assert.deepEqual(withPairs(r, [{ title: "Mental health", risk: "" }, { title: "Family and relationships", risk: "" }]).map((x) => x.also), ["Community and hobbies", "Community and hobbies"]);
+  // A related topic they said no to is dropped from the card; the card itself stays.
+  const no = casey([note("c-p1", "2026-12-10", { barriers: "Casey did not want to talk about family (too upsetting)." })], { risks: [{ name: "Mental health", score: 6, plan: "x" }], documents: { plan: "", needs: "Misses their family." } });
+  const card = nextOptions(no, today).find((x) => x.risk === "Mental health");
+  assert.ok(card && !card.also);
+});
+
+test("welfare call: 3 short questions, and a gentle word when the answers are the same as the last checks", () => {
+  const qs = CALL_QUESTIONS("Sam", "Fri 18 Dec");
+  assert.equal(qs.length, 3);
+  assert.match(qs[0], /own words/);
+  assert.match(qs[2], /Fri 18 Dec/);
+  const w = { how: "OK", mood: ["Calm"], look: "", home: "", eating: "", sleep: "", meds: "", today: ["Staying in"], words: "", worry: "", agreed: "", newsLine: "" };
+  const log = (d, x = {}) => ({ id: d, date: d, createdAt: `${d}T10:00:00Z`, supportType: "Welfare Check", welfare: { ...w, ...x } });
+  assert.equal(sameAsLast(w, []), 0);
+  assert.equal(sameAsLast(w, [log("2026-12-10"), log("2026-12-12"), log("2026-12-14")]), 3);
+  assert.equal(sameAsLast(w, [log("2026-12-10"), log("2026-12-12", { how: "Struggling" }), log("2026-12-14")]), 1);
+  assert.equal(sameAsLast({ ...w, words: "Slept better" }, [log("2026-12-14")]), 0, "their own words make it different");
+  assert.match(sameLine(2), /same as the last 2 welfare checks.*own words/);
+  assert.equal(sameLine(0), "");
 });

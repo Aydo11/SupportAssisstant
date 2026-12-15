@@ -13,52 +13,130 @@ export const TOPICS = [
   { id: "drugs", label: "Drugs and alcohol", words: /drug|alcohol|drink|substance|addict|recovery|cgl/i,
     ask: ["How are things with drink or drugs this week?", "What would you like to be different?"], act: "ring the drug and alcohol service together, or fill in their self-referral form",
     bring: ["Any letters from the drug and alcohol service or GP"], expect: ["Most drug and alcohol services take self-referrals. The first contact is often a phone call or a drop-in, then an assessment.", "There can be a wait for an assessment. Ask how long."],
-    problems: ["They may not want to talk about it today. That's OK: ask again next time.", "No phone credit: use your work phone or the office phone with them."], proof: ["Referral confirmation email or text", "Appointment letter"] },
-  { id: "money", label: "Money and debt", words: /money|debt|rent|arrear|budget|bill|loan|finance/i,
+    problems: ["They may not want to talk about it today. That's OK: ask again next time.", "No phone credit: use your work phone or the office phone with them."], proof: ["Referral confirmation email or text", "Appointment letter"],
+    know: ["Support, not treatment: no medical advice, doses, detox or cutting-down plans, and no diagnosis. That is for the GP or the service.", "Drugs and alcohol share this guide: the same services usually help with both.", "Recovery is their own. Small changes count, and slips happen: no blame."],
+    look: ["The local drug and alcohol service", "Mutual aid groups (for example AA, NA or SMART Recovery)", "Harm reduction services, like needle exchange or naloxone"] },
+  { id: "money", label: "Money and debt", words: /money|debt|rent|arrear|budget|loan|finance/i, // bills are their own topic (below)
     ask: ["What money worries do you have right now?", "Which bill or debt worries you most?"], act: "look at the letters together and ring the debt advice service",
     bring: ["Bank statements and any letters about debts or bills"], expect: ["Free debt advice services will ask about income, bills and who is owed.", "Getting help can take a few weeks. Keep paying rent while you wait."],
-    problems: ["Letters may be lost: ask the person who sent them for a copy.", "No bank account: note it as a next step."], proof: ["Payment screenshot or receipt", "Letter from the debt advice service"] },
+    problems: ["Letters may be lost: ask the person who sent them for a copy.", "No bank account: note it as a next step."], proof: ["Payment screenshot or receipt", "Letter from the debt advice service"],
+    know: ["Budgeting, rent and debt are all here. Gas, electric and council tax are under Bills and council tax.", "Rent and priority bills come first: they keep their home and heat on.", "Never borrow from a loan shark. If someone is pressuring them for money, that may be a safeguarding concern."],
+    look: ["Free debt advice", "The council's rent or Housing Benefit team", "The bank, about a basic account"] },
   { id: "benefits", label: "Benefits", words: /benefit|universal credit|\buc\b|pip|esa|housing benefit|jobcentre|sanction/i,
     ask: ["Are your benefits paid on time?", "Has anything changed, like a letter or a missed appointment?"], act: "check the online account or ring the benefit office together",
     bring: ["Benefit letters, the online account login (they type it, not you)"], expect: ["Benefit calls can have long waits. Ring early in the day.", "A decision can take weeks. Write down any reference number."],
-    problems: ["They may not know their login: use the reset on the website with them.", "No ID: see ID and documents."], proof: ["Screenshot of the claim or journal entry", "Award letter"] },
+    problems: ["They may not know their login: use the reset on the website with them.", "No ID: see ID and documents."], proof: ["Screenshot of the claim or journal entry", "Award letter"],
+    know: ["You help them get the facts, letters and questions ready. Only a benefits adviser gives advice on what to do.", "Write down dates, letters and reference numbers: an adviser needs them.", "Never guess what someone is entitled to."],
+    look: ["A benefits adviser (for example Citizens Advice)", "The Jobcentre work coach", "The council's Housing Benefit team"] },
   { id: "mental", label: "Mental health", words: /mental|mood|anxi|depress|wellbeing|stress/i,
     ask: ["How has your mood been this week?", "What has helped, even a little?"], act: "look at the options together and, if they want, ring the GP or a talking therapy service",
     bring: ["GP details and any letters from mental health services"], expect: ["Talking therapies often take self-referrals. There can be a wait.", "The GP can also refer and review medicine."],
-    problems: ["They may feel too low to talk. Keep it short and kind.", "Missed appointments: help them set a reminder."], proof: ["Appointment letter or text", "Referral confirmation"] },
+    problems: ["They may feel too low to talk. Keep it short and kind.", "Missed appointments: help them set a reminder."], proof: ["Appointment letter or text", "Referral confirmation"],
+    know: ["Support, not treatment: no medical advice, doses, detox or cutting-down plans, and no diagnosis. That is for the GP or the service.", "If they talk about ending their life or hurting themselves, follow the safeguarding steps now.", "Listening and their own words matter more than fixing it today."],
+    look: ["The GP", "Talking therapy (self-referral)", "Crisis lines", "Peer support and wellbeing groups"] },
   { id: "physical", label: "Physical health and GP", words: /physical|health|gp|doctor|medic|dental|dentist/i,
     ask: ["Are you registered with a GP?", "Is there a health problem you want help with?"], act: "register with a GP or book an appointment together",
     bring: ["Proof of address and any NHS letters"], expect: ["Anyone can register with a GP. You do not need ID or proof of address, though it can help.", "Booking can need a call at 8am."],
-    problems: ["The surgery may say they are full: ask for the reason in writing.", "No phone credit: use the office phone."], proof: ["GP registration text or letter", "Appointment text"] },
+    problems: ["The surgery may say they are full: ask for the reason in writing.", "No phone credit: use the office phone."], proof: ["GP registration text or letter", "Appointment text"],
+    know: ["Support, not treatment: no medical advice, doses, detox or cutting-down plans, and no diagnosis. That is for the GP or the service.", "Dental care is here too: an NHS dentist may have a waiting list.", "Help them get to the appointment and say what they want to say."],
+    look: ["GP surgeries near your homes", "NHS dentists taking new patients", "The pharmacy, about medicine questions"] },
   { id: "immigration", label: "Immigration", words: /immigra|visa|asylum|home office|settled|status|right to/i,
     ask: ["Do you have the papers that show your status?", "Is there a date coming up, like a visa ending?"], act: "find a regulated immigration adviser and make contact together",
     bring: ["Home Office letters, BRP or eVisa details"], expect: ["Only a regulated adviser or solicitor can give immigration advice. Support workers must not.", "Free advice can have a waiting list."],
-    problems: ["Papers may be lost: note it and tell the adviser.", "Language: ask for an interpreter."], proof: ["Letter or email from the adviser", "Appointment confirmation"] },
-  { id: "housing", label: "Housing and move-on", words: /housing|tenan|move-on|move on|homeless|evict|licence/i,
+    problems: ["Papers may be lost: note it and tell the adviser.", "Language: ask for an interpreter."], proof: ["Letter or email from the adviser", "Appointment confirmation"],
+    know: ["You help them get the facts, letters and questions ready. Only a regulated immigration adviser or solicitor gives advice on what to do.", "Help them write their questions down for the adviser, in their words.", "Never fill in Home Office forms or say what will happen."],
+    look: ["Regulated immigration advisers", "Refugee and migrant support charities", "Law centres"] },
+  { id: "housing", label: "Housing and move-on", words: /housing|tenan|move-on|move on|moving on|homeless|evict|licence/i,
     ask: ["Where would you like to live next?", "What needs to happen before you can move on?"], act: "look at the housing options together and start the application",
     bring: ["ID, proof of income and any housing letters"], expect: ["Council housing registers can take a long time.", "Keep the tenancy here going well: it helps any move-on."],
-    problems: ["No ID: see ID and documents.", "Rent arrears can block an application: look at money first."], proof: ["Housing application reference", "Letter from the council"] },
-  { id: "work", label: "Work and training", words: /work|job|employ|training|education|college|course|volunteer|cv/i,
+    problems: ["No ID: see ID and documents.", "Rent arrears can block an application: look at money first."], proof: ["Housing application reference", "Letter from the council"],
+    know: ["You help them get the facts, letters and questions ready. Only a housing adviser gives advice on what to do.", "A good record here (rent paid, no warnings) helps any move-on.", "Any letter about ending the licence needs action that day: tell your manager."],
+    look: ["The council housing options team", "A housing advice service", "Move-on and resettlement services"] },
+  { id: "work", label: "Work and training", words: /work|job|employ|training|\bcv\b/i, // courses are Education; volunteering is Community
     ask: ["What kind of work or course would you like?", "What has worked for you before?"], act: "look for one course or job together and start the application",
     bring: ["CV if they have one, any certificates"], expect: ["Courses often start at set times of year. Ask about the next start date.", "Some courses are free for people on benefits."],
-    problems: ["Reading or writing may be hard: offer help, not to do it for them.", "No email address: set one up together."], proof: ["Application confirmation", "Certificate or enrolment letter"] },
-  { id: "id", label: "ID and documents", words: /\bid\b|identity|passport|birth certificate|document|driving licen/i,
+    problems: ["Reading or writing may be hard: offer help, not to do it for them.", "No email address: set one up together."], proof: ["Application confirmation", "Certificate or enrolment letter"],
+    know: ["Volunteering can be a step into work: see Community and hobbies to find a place.", "A job they want lasts longer than one they are pushed into.", "Starting work can change benefits: help them check with an adviser first."],
+    look: ["The Jobcentre work coach", "Employment support services", "A volunteering centre"] },
+  { id: "id", label: "ID and documents", words: /\bid\b|identity|passport|birth certificate|document|driving licen|\bletters?\b|\bpost\b|paperwork|correspondence/i, // letters and post too
     ask: ["What ID do you have now?", "Which ID do you need first, and what for?"], act: "fill in the form for the missing ID together",
     bring: ["Any ID they have, even out of date"], expect: ["New ID usually costs money and takes weeks.", "Some services accept other papers while you wait."],
-    problems: ["No money for the fee: ask your manager about help.", "No fixed address before: use this address."], proof: ["Copy of the application", "Payment receipt"] },
+    problems: ["No money for the fee: ask your manager about help.", "No fixed address before: use this address."], proof: ["Copy of the application", "Payment receipt"],
+    know: ["Letters and post are here too: one letter at a time.", "For legal or court letters, you help them get the facts, letters and questions ready. Only the right adviser gives advice on what to do.", "Keep copies, never originals, when sending papers."],
+    look: ["The council (birth certificates, local letters)", "The passport or visa office", "An advice service, for letters they don't understand"] },
   { id: "safety", label: "Safety and domestic abuse", words: /safe|abuse|domestic|violence|exploit|harm|threat/i,
     ask: ["Do you feel safe here and when you go out?", "Is anyone making you feel scared?"], act: "talk through a safety plan and, if they want, ring the helpline together",
     bring: ["Nothing they would not want others to see"], expect: ["Helplines are free and can talk about options without pressure.", "They decide what happens next, unless someone is in danger."],
-    problems: ["They may not be able to talk safely: agree a safe time and place.", "Never leave leaflets where someone could find them."], proof: ["A note of the call (no details that could put them at risk)"] },
+    problems: ["They may not be able to talk safely: agree a safe time and place.", "Never leave leaflets where someone could find them."], proof: ["A note of the call (no details that could put them at risk)"],
+    know: ["They decide what happens next, unless someone is in danger now.", "If a child or another adult may be at risk, raise it: that is not their choice alone.", "Never leave anything written where someone who harms them could see it."],
+    look: ["Domestic abuse services and helplines", "The police (999 in danger)", "Your safeguarding lead"] },
   { id: "food", label: "Food and essentials", words: /food|hungry|essential|clothes|furniture|voucher|bank\b/i,
     ask: ["Do you have enough food until your next payment?", "What do you need most right now?"], act: "arrange a referral for food or essentials together",
     bring: ["Proof of address or benefit letter if asked"], expect: ["Food banks usually need a referral voucher.", "Help is short-term: look at money too."],
-    problems: ["Opening times change: check before you go.", "Travel costs: plan the route together."], proof: ["Voucher or referral reference"] },
+    problems: ["Opening times change: check before you go.", "Travel costs: plan the route together."], proof: ["Voucher or referral reference"],
+    know: ["Food help is short-term: look at money and benefits too.", "Ask about what they can cook with what they have.", "Many places need a referral or voucher first."],
+    look: ["Food banks (referral)", "Community pantries and free meals", "Furniture and clothes schemes"] },
   { id: "language", label: "Language", words: /language|english|esol|interpret|translat/i,
     ask: ["Which language is easiest for you?", "Would you like English classes?"], act: "find an English class (ESOL) and sign up together",
     bring: ["ID and proof of address for enrolment"], expect: ["ESOL classes can have waiting lists and set start dates.", "Many are free for people on benefits."],
-    problems: ["Use an interpreter for important things, not family or friends.", "Classes can be full: ask to go on the list."], proof: ["Enrolment letter or email"] },
+    problems: ["Use an interpreter for important things, not family or friends.", "Classes can be full: ask to go on the list."], proof: ["Enrolment letter or email"],
+    know: ["Use a trained interpreter for anything important, never family or friends.", "ESOL classes are often free on benefits.", "Learning English takes time: celebrate small steps."],
+    look: ["ESOL classes (colleges and community groups)", "Interpreting services", "Conversation clubs"] },
+  // Added from a count of 445 real session notes: most sessions are about the person's life, not only risks.
+  // know: general facts for "Good to know". look: the kinds of service to look for in Settings → Services (never a name, number or link).
+  { id: "family", label: "Family and relationships", words: /famil|relationship|partner|\bchild|\bkids?\b|\bsons?\b|daughter|\bmum\b|\bdad\b|\bparent|brother|sister|boundar|contact with|keep(ing)? in touch|calls? home/i,
+    ask: ["Who are the people who matter most to you right now?", "Is there anyone you would like more, or less, contact with?"], act: "make a small plan for one contact: who, how (call, text, letter, visit) and when",
+    bring: ["Any letters about contact with children (court or social care), if they want to share them"], expect: ["Rebuilding contact usually takes small steps: a text or a letter first, then a call.", "Contact with children can have rules from a court or social care. Ask before planning a visit."],
+    problems: ["Contact can bring back hard feelings. Check how they feel afterwards.", "Someone may not reply. Plan what they will do if that happens."], proof: ["A note of the plan agreed (who, how, when)", "A letter or message they chose to send, with their OK"],
+    know: ["They decide who they want in their life. Your job is to support, not to push.", "Boundaries are OK: they can say no to contact that makes them unsafe or unwell.", "If a child may be at risk, that is a safeguarding concern: raise it."],
+    look: ["A family mediation service", "A child contact centre", "Relationship or family counselling"] },
+  { id: "community", label: "Community and hobbies", words: /communit|hobb|activit|\bgym\b|sport|football|\bgroups?\b|faith|church|mosque|temple|gurdwara|volunteer|isolat|lonel|social(i[sz]|ly| life| group)|\bfriend|try(ing)? (one|something|a) new/i,
+    ask: ["What do you enjoy doing, or used to enjoy?", "Is there one new thing you would like to try this month?"], act: "find one group or activity they like and plan the first visit, with the day, time and how to get there",
+    bring: ["Bus pass or fare, if the place is not close"], expect: ["Going the first time is the hardest part. Offer to go with them once.", "Many groups are free or cheap. Ask about the first session free."],
+    problems: ["They may not go on the day. No blame: ask what got in the way and try again.", "Cost: look for free groups, or ask about cheap passes."], proof: ["Photo of the timetable or leaflet", "A note from them after they went, in their words"],
+    know: ["Small things count: a walk, a library visit or a faith group they choose.", "Doing something they enjoy often helps mood too.", "Faith is their choice. Never push a group they did not ask for."],
+    look: ["Local community centres and groups", "A volunteering centre", "Leisure centres (ask about free or cheap passes)", "Faith groups the person chooses"] },
+  { id: "digital", label: "Phone and online skills", words: /online|internet|e-?mail|\bapps?\b|password|scam|digital|smartphone|computer|laptop|wi-?fi|phone (and online )?skills|using (a|their|my) phone/i,
+    ask: ["What would you like to be able to do on your phone or online?", "Have you had any texts or calls that worried you?"], act: "do one online task together, like setting up an email, an app or a form, with them pressing the buttons",
+    bring: ["Their phone, charged", "Any letter with a login or reference number (they type it, not you)"], expect: ["Practise one thing at a time. Do it again next week so it sticks.", "Online forms can time out. Have the details ready before you start."],
+    problems: ["Never write down or keep their password. They type it themselves.", "No data or Wi-Fi: use the office Wi-Fi or a library."], proof: ["Screenshot of the email set up or form sent (no passwords in it)"],
+    know: ["Banks, the council and the jobcentre never ask for a password or PIN by text.", "A scam text often says it is urgent, or asks them to click a link or pay.", "Let them press the buttons. Doing it themselves helps them remember."],
+    look: ["Free digital skills sessions (libraries often run them)", "Free or cheap data and phone schemes"] },
+  { id: "home", label: "Home and daily living", words: /daily living|routine|\bclean|laundry|washing|cook|tidy|house rules|\broom\b|kitchen|hygiene|independent living|life skills/i,
+    ask: ["How is it going with your room and the shared spaces?", "Which job at home is hardest to keep on top of?"], act: "do one home task together, like a wash, cleaning one area or cooking a simple meal, and agree when they will do it next",
+    bring: ["The house rules, if they want to look at them"], expect: ["A simple weekly plan (cleaning, washing, shopping) helps more than a big clean once.", "Learning to cook often starts with one easy meal."],
+    problems: ["A messy room can be a sign they are struggling. Ask how they are, gently.", "Shared kitchen problems: talk to the housing team, not other residents."], proof: ["Photo of the room or task done (with their OK, nothing private)", "Their weekly plan"],
+    know: ["House rules are part of their licence. Keeping them helps keep their home.", "A room check is not a test. It is a chance to help with what is hard.", "Repairs go to the housing team. Note any repair you see."],
+    look: ["Your own housing team (repairs and house rules)", "Cooking or life-skills groups"] },
+  { id: "travel", label: "Getting around", words: /travel|bus pass|\bbus(es)?\b|journey|transport|getting around|\btrains?\b|\btram\b|metro|route to/i,
+    ask: ["Where do you need to get to, and how do you get there now?", "Would a bus pass or a journey plan help?"], act: "plan one journey together: where from, where to, which bus, the time to leave and what it costs",
+    bring: ["The address of where they need to go", "Proof of benefits or disability, if applying for a cheaper or free pass"], expect: ["Some people can get a free or cheaper bus pass. Ask what they qualify for.", "Do the journey once together if they are worried."],
+    problems: ["Buses change. Check the time on the day.", "No money for the fare: plan it into the budget, or ask about help for travel to appointments."], proof: ["Copy of the bus pass application", "The journey plan"],
+    know: ["Leave extra time for the first journey.", "Write the plan down, or save a screenshot, in case the phone dies.", "Some appointments (like hospital) may help with travel costs. Ask them."],
+    look: ["The local bus company or transport service (for passes)", "Community transport"] },
+  { id: "bills", label: "Bills and council tax", words: /council tax|\bgas\b|electric|energy (bill|supplier|company)|utilit|water bill|\bmeters?\b|\bbills?\b/i,
+    ask: ["Which bills come to you, and are any worrying you?", "Do you know how much each bill is and when to pay?"], act: "read one bill together: who it is from, how much, by when, and if a cheaper rate or reduction can be asked for",
+    bring: ["The bill or letter", "Benefit letters (they can show you get a reduction)"], expect: ["Many people on benefits can get a council tax reduction. Ask the council.", "Energy suppliers must talk about a payment plan if you can't pay."],
+    problems: ["Bills can be estimates: give a meter reading.", "If bills are behind, look at Money and debt too."], proof: ["Reduction or discount letter", "Payment plan letter", "Photo of the meter reading"],
+    know: ["Council tax, gas and electric are priority bills: pay these before others.", "Living alone can mean a smaller council tax bill. Ask about it.", "This links to Money and debt: a budget shows what they can pay."],
+    look: ["Your local Citizens Advice", "The council's council tax team", "The energy supplier's support team", "An energy advice charity"] },
+  // Education is its own topic: it is as common as work in real sessions (25% vs 21%), the services are different (colleges and
+  // adult learning, not job support), and the sheets are different (finding and starting a course, not a CV).
+  { id: "education", label: "Education and courses", words: /educat|college|course|\bclass(es)?\b|\blearn(?!ing (disab|diffic))|qualif|\bstud(y|ies|ying)\b|maths|universit|enrol/i,
+    ask: ["What would you like to learn?", "What helped you learn before, and what made it hard?"], act: "find one course together and check the start date, cost and how to apply",
+    bring: ["ID and proof of address for enrolment", "Benefit letter (many courses are free on benefits)", "Any certificates"], expect: ["Courses often start in September or January. Ask about the next start date.", "Many colleges do a short maths and English check before you start."],
+    problems: ["Reading or writing may be hard: offer help, not to do it for them.", "Course full: ask to go on the list, or look at a shorter course now."], proof: ["Enrolment letter or email", "Certificate"],
+    know: ["English and maths courses are often free for adults.", "A short course can be a good first step before a longer one.", "Learning English (ESOL) is under Language."],
+    look: ["Local colleges and adult learning", "The careers service", "Free English and maths courses"] },
 ];
+// Session types the worker can choose at Get ready. Same stages as any session; only the guide's steps change (typeSteps below).
+// "support" is the usual session. link: "plan" on a step opens the resident's plan and risks screen (never copied into the guide).
+export const SESSION_TYPES = {
+  support: { label: "Support session", hint: "Work on today's focus together" },
+  review: { label: "Review: support plan and risks", hint: "Go through the plan and risks area by area, set new targets, both sign", title: "Support plan and risk review" },
+  appt: { label: "Accompanied appointment", hint: "Go with them: before, during and after", title: "Accompanied appointment" },
+};
+export const sessionType = (t) => (SESSION_TYPES[t] && t !== "support" ? t : "");
 export const topicName = (id) => TOPICS.find((t) => t.id === id)?.label ?? "";
 // The topic a focus or risk is about, or "" when none fits.
 export const topicOf = (text) => TOPICS.find((t) => t.words.test(String(text ?? "")))?.id ?? "";
@@ -68,7 +146,7 @@ const seed = (id, name, topics, website, phone = "") => ({ id, name, topics, are
 export const SEED = [
   seed("samaritans", "Samaritans", ["mental", "safety"], "https://www.samaritans.org", "116 123"),
   seed("frank", "FRANK", ["drugs"], "https://www.talktofrank.com"),
-  seed("citizens-advice", "Citizens Advice", ["money", "benefits", "housing", "work"], "https://www.citizensadvice.org.uk"),
+  seed("citizens-advice", "Citizens Advice", ["money", "benefits", "housing", "work", "bills"], "https://www.citizensadvice.org.uk"),
   seed("stepchange", "StepChange Debt Charity", ["money"], "https://www.stepchange.org"),
   seed("shelter", "Shelter", ["housing"], "https://www.shelter.org.uk"),
   seed("nhs-111", "NHS 111", ["physical", "mental"], "https://111.nhs.uk", "111"),
@@ -211,6 +289,47 @@ export function checkGuide(ai, { services = [], fallback, person = null }) {
   return { ...out, dropped };
 }
 
+// The steps for a session type, in stage order: the first is the check-in, the one before last is today's focus (required),
+// the last agrees what's next (stages.js taskStage, live.js focusStep). step: fallbackGuide's step(). link "plan": the plan screen.
+const TYPE_GUIDE = {
+  review: (step, name, interp) => ({
+    steps: [
+      step("Look back since the last review", `Say: "Today we look at your support plan and risks together. How do you feel things have gone since the last review?"`, "Open the plan and risks with them. Read the goals and the last scores together.", "That's OK. Start with the area they want to talk about.", "Looked back at the support plan and risks since the last review.", [], "",
+        { together: ["Open the plan and risks screen.", "Read the goals out together.", "Ask how they feel it has gone overall."], expect: "About 10 minutes.", tips: ["Use their words, not the form's words.", interp], show: "How do you feel things have gone since the last review?", link: "plan" }),
+      step("Go through each area together", `Ask, for each area: "How is this going for you now? What has changed?"`, "Go area by area. For each: their view in their own words (in quotes), what has changed since the last review, and the score now. Change the score on the plan and risks screen, not here.", "Skip an area they don't want to talk about today, and say why in the note.", "Went through the support plan and risks area by area, with their view in their own words.", [], "",
+        { together: ["Read the area out.", "Ask their view and write it word for word, in quotes.", "Say what has changed, with dates.", "Agree the score together, then change it on the plan screen."], expect: "About 30 minutes: it is longer than a usual session.", tips: ["Go at their pace: a review can bring up a lot.", "If a score goes up to 5 or more, agree a plan for it today."], show: "How is this going for you now? What has changed?", link: "plan" }),
+      step("Set new targets with dates", `Ask: "What do you want to get done before the next review?"`, "Agree 1 to 3 new targets. Each one says what, who does it and by when (a date). Add them to the plan.", "Agree one small target for now, and come back to the rest next session.", "Agreed new targets with dates.", [], "",
+        { together: ["Agree what they want to get done.", "Agree who does each part.", "Agree a date for each one."], expect: "About 10 minutes.", tips: ["A target with a date can be checked: \"Register with a GP by 20 January\"."], show: "What do you want to get done before the next review?", link: "plan" }),
+      step("Read back and both sign", `Say: "I'll read back what we changed. If you agree, we both sign."`, "Read the changes back. They sign and you sign the reviewed plan and risk assessment. Take a photo of the signed pages and save it as proof.", "If they don't want to sign today, write down why and agree when.", "Read the review back; we both signed it.", [], "",
+        { together: ["Read each change back.", "Change anything they ask for.", "They sign, then you sign.", "Save a photo of the signed pages."], expect: "About 5 minutes.", tips: ["Turn the screen round so they can read it too."], show: "Is this right? If you agree, we both sign.", link: "plan" }),
+    ],
+    before: ["Open the support plan and risk assessment and read the last review.", "Check which areas scored 5 or more, and any review that is overdue.", "Allow longer than a usual session: a review takes about an hour."],
+    bring: ["The support plan and risk assessment (on this phone or printed)", "A pen, if they will sign on paper"],
+    questions: ["How do you feel things have gone since the last review?", "What has got better, and what has got harder?", "What do you want to get done before the next review?"],
+    capture: `${name === "they" ? "Their" : `${name}'s`} view of each area, in their own words.`,
+    proof: ["Photo of the signed support plan and risk assessment", "The new targets with their dates"],
+    expect: ["A review covers every area, so it takes longer than a usual session.", "Scores can go down as well as up: both are fine if they are true."],
+  }),
+  appt: (step, name, interp) => ({
+    steps: [
+      step("Before: get ready to go", `Ask: "Have you got the letter? Let's check the time and what to bring."`, "Check the appointment letter together: date, time, place and who it is with. Pack what to bring.", "If they don't want to go today, ring together to change the date. Don't just miss it.", "Checked the appointment letter and what to bring.", [], "",
+        { together: ["Read the appointment letter: date, time, place, who with.", "Pack the letter, ID and any medicine list.", "Check their phone is charged."], expect: "About 10 minutes.", tips: ["Take a photo of the appointment letter now: it is proof.", interp], show: "Have you got the letter? Let's check the time and what to bring." }),
+      step("Before: the journey and questions", `Ask: "What do you want to ask when we get there?"`, "Plan the journey and the time to leave. Write 2 or 3 questions they want to ask, in their words.", "That's OK: you can think of questions on the way.", "Planned the journey and the questions to ask.", [], "",
+        { together: ["Plan the route and the time to leave.", "Write 2 or 3 questions in their words.", "Agree what they want you to do: speak, or only listen."], expect: "About 10 minutes.", tips: ["Leave extra time for the first journey.", "Ask what help they want from you in the room."], show: "What do you want to ask when we get there?" }),
+      step("During: at the appointment", `Say: "You lead. I'm here if you want me to help."`, "Support them to speak for themselves. Write down who they saw (name and job) and what was said and decided.", "If they want to leave, go with them. Ask the reception to rebook, and write down why.", "Went with them to the appointment; wrote down who they saw and what was said.", [], "",
+        { together: ["Let them speak first.", "Help with their questions if they ask.", "Write down who they saw: name and job.", "Write down what was decided."], expect: "Appointments often run late. Wait with them.", tips: ["Ask for anything important in writing.", "Never answer for them unless they ask you to."], show: "You lead. I'm here if you want me to help." }),
+      step("After: what was agreed", `Ask: "How did that feel for you? What happens next?"`, "Write down what was agreed, the next date, and how they felt, in their own words (in quotes). Take a photo of any outcome letter, prescription or next appointment card.", "If they don't want to talk now, agree to talk about it next session.", "Talked through what was agreed, the next date and how they felt.", [], "",
+        { together: ["Say back what was agreed.", "Put the next date in their phone.", "Ask how it felt, and write it in their words.", "Save a photo of any outcome letter."], expect: "About 10 minutes.", tips: ["The outcome letter or next appointment card is the proof."], show: "How did that feel for you? What happens next?" }),
+    ],
+    before: ["Read the appointment letter: date, time, place, who it is with.", "Plan the journey and leave extra time.", "Tell a colleague where you are going and when you will be back (lone working)."],
+    bring: ["The appointment letter", "ID and a list of any medicine, if needed", "Bus pass or fare for you both"],
+    questions: ["What do you want to ask at the appointment?", "What help would you like from me while we are there?", "How did it feel for you?"],
+    capture: "What was agreed, the next date, and how they felt, in their own words.",
+    proof: ["Photo of the appointment letter", "Outcome letter, prescription or next appointment card"],
+    expect: ["Appointments often run late. Plan for a wait.", "Some places only let one person in with them. Ask first."],
+  }),
+};
+
 // The standard guide, from code only, shaped by this person's facts where the file has them.
 // input: { topic, focus, score, goal, week, last: { text, status } }, services: the picked ones, person: personFacts().
 export function fallbackGuide(input = {}, services = [], person = null) {
@@ -238,34 +357,38 @@ export function fallbackGuide(input = {}, services = [], person = null) {
   if (fl.referred) steps.push(step("Chase the referral", `Ask: "Have you heard back about the referral or appointment?"`, `Do together: ring ${svc ? svc.name : "the service"} to ask for the appointment date. Write down any reference number. Don't start a new referral.`, "Offer to ring for them, with their OK.", "Chased the referral together.", [fl.referred], svc?.id ?? "",
     { together: ["Find the referral letter or reference number.", `Ring ${svc ? svc.name : "the service"} together.`, "Ask for the appointment date.", "Write down the date and who you spoke to."], expect: svcExpect, tips: [speaker, `Have ready: ${have || "the reference number and their date of birth"}.`, "Don't start a new referral."], show: "Let's ring and ask about your appointment together." }));
   else {
-    steps.push(step("Look at who can help", svc ? `Say: "${svc.name} can help with this. Shall we look at it together?"` : "Say: \"Let's look at who could help with this.\"", svc ? `Show them the details under Who to use. Explain how to refer${how}.` : "Ask your manager which service to use. No service is in Settings → Services for this yet.", "Leave the details with them, in case they change their mind.", svc ? `Looked at ${svc.name} together.` : "Talked about who could help.", [], svc?.id ?? "",
+    steps.push(step("Look at who can help", svc ? `Say: "${svc.name} can help with this. Shall we look at it together?"` : "Say: \"Let's look at who could help with this.\"", svc ? `Show them the details under Who to use. Explain how to refer${how}.` : `Ask your manager which service to use. No service is in Settings → Services for this yet.${t?.look ? ` Look for: ${t.look.join("; ").toLowerCase()}.` : ""}`, "Leave the details with them, in case they change their mind.", svc ? `Looked at ${svc.name} together.` : "Talked about who could help.", [], svc?.id ?? "",
       { together: svc ? ["Show them the service card below.", `Explain how to refer${how}, in plain words.`, "Ask if they want to try it today."] : ["Tell them you will find the right service.", "Ask your manager which service to use.", "Agree when you will tell them."], expect: svcExpect, tips: [have && `Have ready: ${have}.`, "Leave the details with them, written down."], show: svc ? `${svc.name} can help with ${about}. Do you want to try?` : `Let's find someone who can help with ${about}.` }));
     steps.push(step("Do one thing together", `Ask: "Shall we do it now, while I'm here?"`, `Do together: ${t?.act ?? "one small step they choose"}. Let them do as much as they can.${fl.literacy ? " Read things out with them; don't leave them to fill in forms alone." : ""}`, "Agree a day to do it, and write it as a next step.", `Did one step together on ${about}.`, [fl.literacy], svc?.id ?? "",
       { together: [`${(t?.act ?? "do one small step they choose").replace(/^./, (c) => c.toUpperCase())}.`, "Let them do as much as they can.", fl.literacy ? "Read each part out with them." : "Help with the hard parts only.", "Write down any reference number."], expect: t?.expect?.[1] ?? svcExpect, tips: [speaker, t?.problems?.[1] ?? "", interp], show: "Shall we do it now, together, while I'm here?" }));
   }
   steps.push(step("Agree the next step", "Ask: \"What will you do next, and by when?\"", "Agree it together here, then tap Next to write it down: what, who and by when. Save any proof.", "Agree to talk about it again next session.", "Agreed the next step: what, who and by when.", [], "",
     { together: ["Agree what will happen.", "Agree who does it.", "Agree by when."], expect: "About 5 minutes.", tips: ["Write it so anyone could check it happened.", "Take a photo of any proof before you go."], show: "What will you do next, and by when?" }));
-  const done = steps.slice(0, 6).map((s) => ({ ...s, why: s.facts.length ? "From the file:" : "A usual step for this topic.", from: labels(s.facts, p) }));
+  const type = sessionType(input.type), T = type && TYPE_GUIDE[type](step, name, interp), also = input.also !== input.topic && TOPICS.find((x) => x.id === input.also);
+  const done = (T ? T.steps : steps).slice(0, 6).map((s) => ({ ...s, why: s.facts.length ? "From the file:" : T ? `A usual step for ${SESSION_TYPES[type].label.toLowerCase()}.` : "A usual step for this topic.", from: labels(s.facts, p) }));
   return {
     source: "template", first: p.first, language: p.language,
     know: p.facts.slice(0, 8).map((f) => ({ source: f.source, text: f.text })),
     before: [`Read last week's note and the ${about} part of the risk assessment${input.score ? ` (scored ${input.score}/10)` : ""}.`, ...(input.goal ? [`Check the plan goal: ${txt(input.goal, 160)}`] : []),
       ...(fl.interpreter || p.language ? [`Book an interpreter${p.language ? ` (${p.language})` : ""}, or check one is coming.`] : []), "Check the service details below are still right."],
     bring: [...(t?.bring ?? ["Any letters about this"]), fl.noPhone ? `Your work phone, charged, with credit: ${name} may have no phone or credit` : "Your work phone, charged, with credit"],
-    steps: done, questions: t?.ask ?? ["How are things this week?", "What would you like to work on?"],
+    steps: done, questions: [...(t?.ask ?? ["How are things this week?", "What would you like to work on?"]), ...(also ? [also.ask[0]] : [])],
     capture: `What ${person ? p.first : "they"} wants to change about ${about}, in their own words.`.replace(/^What they wants/, "What they want"),
     expect: t?.expect ?? ["Things can take time. Small steps count."], problems: t?.problems ?? ["No ID or no phone credit can slow things down. Note it as a next step."],
     proof: t?.proof ?? ["A letter, screenshot or text that shows the step happened"],
+    good: [...(t?.know ?? []), ...(also ? [`This links to ${also.label.toLowerCase()}: ${also.know?.[0] ?? also.expect[0]}`] : [])], look: t?.look ?? [], type, ...(also && { also: also.id }),
     services: services.map((s) => ({ id: s.id, why: "" })), dropped: 0,
+    ...(T && { before: T.before, bring: [...T.bring, fl.noPhone ? `Your work phone, charged, with credit: ${name} may have no phone or credit` : "Your work phone, charged, with credit"], questions: T.questions, capture: T.capture, proof: T.proof, expect: T.expect }),
   };
 }
 
 // Ask the AI for the guide; if it is off, fails or gives too little, the standard guide is used. Never throws.
 export async function makeGuide(input, services, askFn, person = null) {
   const fallback = fallbackGuide(input, services, person);
+  if (fallback.type) return fallback; // a review or an accompanied appointment keeps its fixed steps: signatures and evidence must not be dropped
   const forAi = services.map((s) => ({ id: s.id, name: s.name, area: s.area, topics: s.topics.map(topicName), refer: s.refer.map((k) => REFER.find((r) => r[0] === k)?.[1]), bring: s.bring, expect: s.expect, languages: s.languages }));
   try {
-    const ai = await askFn("GUIDE", `INPUT: ${JSON.stringify({ topic: topicName(input.topic) || "General", focus: input.focus, score: input.score ?? null, goal: input.goal ?? "", week: input.week ?? null, last: input.last ?? null })}
+    const ai = await askFn("GUIDE", `INPUT: ${JSON.stringify({ topic: topicName(input.topic) || "General", related: topicName(input.also) || "", focus: input.focus, score: input.score ?? null, goal: input.goal ?? "", week: input.week ?? null, last: input.last ?? null })}
 PERSON: ${JSON.stringify({ firstName: person?.first ?? "", language: person?.language ?? "", flags: Object.fromEntries(Object.entries(person?.flags ?? {}).filter(([, v]) => v)) })}
 FACTS (the only facts about this person; cite them by id): ${JSON.stringify(person?.facts ?? [])}
 SERVICES (the only ones you may name, by id): ${JSON.stringify(forAi)}`);

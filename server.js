@@ -2,7 +2,7 @@
 import { createServer } from "node:http";
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
 import { clash } from "./public/drafts.js";
-import { cleanTaps, welfareAnswers } from "./public/welfare.js";
+import { cleanTaps, welfareAnswers, sameAsLast, sameLine } from "./public/welfare.js";
 import { extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash, createHmac, randomUUID, randomBytes } from "node:crypto";
@@ -34,7 +34,7 @@ import { aiRoutes, NO_RESIDENT } from "./airoutes.js";
 import { growthOp, teamRow, teamPage, WINDOWS } from "./public/outcomes.js";
 import { checkSort } from "./sort.js";
 import { readFile as readSheet, autoMatch, takeSuggestions, columnsForAi, examples, checkRows, FIELDS, KINDS, norm, toDate } from "./sheetimport.js";
-import { SEED as SERVICE_SEED, cleanService, pickServices, topicOf, makeGuide, personFacts, clip, AREAS as SERVICE_AREAS } from "./public/guide.js";
+import { SEED as SERVICE_SEED, cleanService, pickServices, topicOf, makeGuide, personFacts, clip, AREAS as SERVICE_AREAS, SESSION_TYPES, sessionType as visitType, TOPICS } from "./public/guide.js";
 import { seedStaff, staffOp, assignOp, teamUnder, keyWorkerOf, namedWorker, findStaff, canHold, whyNone, disableOp } from "./public/staff.js";
 import { TYPE_NAMES, typeInfo, SESSION_MODES, ENTRY_MODES, MISSED_MODES, DURATIONS, RMS_PROMPTS, modeOf, rmsDuration } from "./public/rmstypes.js";
 import { routeProblem, seer, shapeFor, NOT_YOURS, actionProblem, logOpen, orgOf, canPickUp, ROUTE_ROLES } from "./access.js";
@@ -372,9 +372,12 @@ const newPlanVersion = (plan, weeks, rec) => {
 // The resident's choice of focus on Get ready (from the option cards, or "Something else"). Checked here: the page is not trusted.
 const focusChoice = (r, c, me) => {
   const by = ["worker", "picked"].includes(c?.by) ? c.by : "resident", why = String(c?.why ?? "").trim().slice(0, 100);
-  const f = c?.other ? otherFocus(r, c.other) : { title: String(c?.title ?? "").trim().slice(0, 120), risk: r.risks.some((k) => k.name === c?.risk) ? c.risk : "" };
+  // A review needs no focus of its own: it covers the whole plan. An appointment keeps the focus it is about (e.g. Physical health).
+  const type = visitType(c?.type), none = type === "review" && !c?.other && !c?.title;
+  const f = none ? { title: SESSION_TYPES.review.title, risk: "" } : c?.other ? otherFocus(r, c.other) : { title: String(c?.title ?? "").trim().slice(0, 120), risk: r.risks.some((k) => k.name === c?.risk) ? c.risk : "" };
   if (!f.title) bad("Pick one focus, or type what they would like to work on.");
-  return { ...f, why: c?.other ? "Their own idea" : why, by, worker: me?.name ?? "", at: new Date().toISOString() };
+  const also = !c?.other && TOPICS.find((t) => t.label === c?.also)?.label; // a related topic only from the list, never free text
+  return { ...f, ...(type && { type }), ...(also && { also }), why: none ? SESSION_TYPES.review.hint : c?.other ? "Their own idea" : why, by, worker: me?.name ?? "", at: new Date().toISOString() };
 };
 
 // A tenant's whole file as the browser gets it (before shapeFor cuts it for the role). Also what the assistant reads.
@@ -1037,7 +1040,7 @@ const routes = {
     let repeated = mostlyRepeated(line, notes);
     if (repeated) ({ line } = await ask("WELFARE", `${input}\nDO NOT REPEAT THIS SENTENCE FROM AN EARLIER NOTE, use different words: "${repeated}"`));
     repeated = mostlyRepeated(line, notes);
-    return { line, repeated };
+    return { line, repeated, same: sameLine(sameAsLast(w, notes)) };
   },
   "POST /api/welfare": (r, b) => {
     const w = welfareInput(b), line = String(b.line || "").trim().slice(0, 1500), by = String(b.signedBy || "").trim();
@@ -1151,8 +1154,8 @@ const routes = {
     const s = state(r.id), p = opt?.into ?? s.prep, today = opt?.today ?? todayIso();
     if (!p) bad("Get ready first: choose today's focus.");
     // Built for the focus chosen today: a different choice (or "Choose a different focus") makes it again.
-    const builtFor = { title: String(p.choice?.title || p.mainFocus || ""), risk: p.choice?.risk ?? "", by: p.choice?.by ?? "" };
-    if (p.guide && !b.again && p.guide.builtFor?.title === builtFor.title && p.guide.builtFor?.risk === builtFor.risk) return p.guide;
+    const type = visitType(p.choice?.type), builtFor = { title: String(p.choice?.title || p.mainFocus || ""), risk: p.choice?.risk ?? "", by: p.choice?.by ?? "", type };
+    if (p.guide && !b.again && p.guide.builtFor?.title === builtFor.title && p.guide.builtFor?.risk === builtFor.risk && (p.guide.builtFor?.type ?? "") === type) return p.guide;
     const focus = String(p.choice?.title || p.mainFocus || "").replace(/\s*\(\d{1,2}\)$/, ""), named = r.risks.find((k) => k.name === p.choice?.risk) ?? r.risks.find((k) => focus.toLowerCase().includes(k.name.split(" ")[0].toLowerCase()));
     const topic = topicOf(`${p.choice?.risk ?? ""} ${focus} ${named?.name ?? ""}`), risk = named ?? r.risks.find((k) => topic && topicOf(k.name) === topic); // "the local drug service" is the Drugs and alcohol risk
     const wk = s.roadmap?.weeks.find((w) => w.week === planWeek(s.roadmap.start ?? r.moveIn, today));
@@ -1160,7 +1163,8 @@ const routes = {
     const step = (x) => (x?.text ? { text: String(x.text).slice(0, 200), who: String(x.who ?? "").slice(0, 100), status: ["done", "partly", "not done"].includes(x.status) ? x.status : "" } : null);
     const open = (Array.isArray(b.open) ? b.open : [b.last]).map(step).filter(Boolean).slice(0, 3), last = open[0] ? { ...open[0], status: open[0].status || "not checked yet" } : null;
     const services = pickServices(store._services, topic, area);
-    const input = { topic, focus, score: risk?.score ?? null, goal: wk?.outcome ?? p.plannedOutcome ?? "", week: wk ? { n: wk.week, title: wk.title } : null, last };
+    const also = TOPICS.find((t) => t.label === p.choice?.also && t.id !== topic)?.id ?? "";
+    const input = { topic, focus, type, also, score: risk?.score ?? null, goal: wk?.outcome ?? p.plannedOutcome ?? "", week: wk ? { n: wk.week, title: wk.title } : null, last };
     // This person's own facts, copied from the file with where each came from (needs, risk, plan, sessions on this topic, open steps).
     const person = personFacts({ ...r, notes: allNotes(r) }, { topic, risk, goal: input.goal, week: input.week, open, goalFrom: wk ? "" : "Today's planned outcome (Get ready)" });
     const g = await makeGuide(input, services, ask, person);
@@ -1172,7 +1176,8 @@ const routes = {
     const facts = sheetFacts(v, due && { text: due.text, due: due.due, from: due.from });
     const language = !facts.interpreter ? "" : /kurdish sorani/i.test(file) && /^kurdish$/i.test(facts.language) ? "Kurdish Sorani" : facts.language;
     const svcLine = p.guide.services.map((x) => `- id ${x.id}: ${x.name}`).join("\n") || "none";
-    p.guide.material = await makeMaterial({ area: `${p.choice?.risk ?? ""} ${focus} ${named?.name ?? ""}`, steps: g.steps, services: p.guide.services, first: person.first, goal: input.goal, last: last?.text ?? "", file, language, person: facts },
+    const typeArea = { review: "Review session ", appt: "Accompanied appointment " }[type] ?? ""; // material.js picks the type's sheets first
+    p.guide.material = await makeMaterial({ area: `${typeArea}${p.choice?.risk ?? ""} ${focus} ${named?.name ?? ""}`.trim(), also: also && TOPICS.find((t) => t.id === also).label, steps: g.steps, services: p.guide.services, first: person.first, goal: input.goal, last: last?.text ?? "", file, language, person: facts },
       (kind, tpl) => ask("HANDOUT", `${context(r)}\n\nKIND: ${kind} (${tpl.name})\nTODAY'S FOCUS: ${focus}\nGUIDE STEP: ${g.steps[tpl.step]?.title ?? ""}${language ? `\nALSO IN: ${language}` : ""}\nSERVICE BLOCK (from the directory; copy as it is): ${svcLine}\nTEMPLATE: ${JSON.stringify({ kind, title: tpl.title, intro: tpl.intro, blocks: tpl.blocks.map(({ values, rows, ...b }) => b) })}`));
     p.guide.activity = pickActivity(p.guide.material, allProofs(r)); // today's one activity: a sheet not used before, with an easier way
     save();
@@ -1191,7 +1196,7 @@ const routes = {
     // The resident's choice from the option cards. A 5+ risk not worked on for 14+ days stays in as a check-in, whatever they pick.
     const choice = b.choice && focusChoice(r, b.choice, me), score = choice && r.risks.find((k) => k.name === choice.risk)?.score;
     const must = choice ? forcedCheckIns({ ...r, notes: allNotes(r), proofs: allProofs(r), roadmap: s.roadmap }, today, choice) : [];
-    const chose = choice && `\n${first.toUpperCase()} CHOSE TODAY'S FOCUS: "${choice.title}"${choice.risk ? ` (risk: ${choice.risk} ${score})` : ""}. ${chosenLine(choice, first)}. Use it as the main focus: write the questions, what to bring and the proof to collect for it.${must.length ? ` Keep a quick check-in on ${must.join(" and ")} (scored 5+ and not worked on for 2 weeks or more).` : ""}`;
+    const chose = choice && `\n${first.toUpperCase()} CHOSE TODAY'S FOCUS: "${choice.title}"${choice.risk ? ` (risk: ${choice.risk} ${score})` : ""}. ${chosenLine(choice, first)}. Use it as the main focus: write the questions, what to bring and the proof to collect for it.${must.length ? ` Keep a quick check-in on ${must.join(" and ")} (scored 5+ and not worked on for 2 weeks or more).` : ""}${choice.also ? `\nRELATED TOPIC: ${choice.also}. The file links it to the main focus: add one question on how it connects, in the resident's words.` : ""}${choice.type ? `\nSESSION TYPE: ${choice.type} (${SESSION_TYPES[choice.type].label}). ${choice.type === "review" ? "Questions go through the support plan and risks area by area: their view in their words, what changed, new targets with dates." : "Questions cover before (what to bring, the journey, what to ask), during (who they saw, what was said) and after (what was agreed, the next date, how they felt)."}` : ""}`;
     const hadGuide = !!s.prep?.guide; // after "Choose a different focus", the guide is made again for the new focus
     const p = await ask("PREPARE", `${context(r)}\n\nOPEN NEXT STEPS (start the session from these): ${JSON.stringify(b.open ?? [])}\nWorker for this session: ${b.worker || r.worker}${b.worker && b.worker !== r.worker ? " (cover)" : ""}.${chose || (swap ? `\nTHIS WEEK'S FOCUS WAS CHANGED BY THE WORKER to "${swap.to}" (${swap.reason}). Use it as the main focus.${swap.checkIns.length ? ` Keep a check-in on ${swap.checkIns.join(" and ")}.` : ""}` : "")}${wk?.checkIns?.length ? `\nKeep a quick check-in on ${wk.checkIns.join(" and ")} (added to the plan after the last session).` : ""}${b.after ? `\n${String(b.after).slice(0, 2000)}` : ""}`);
     // The resident's choice (or the worker's swap) wins over the AI's own choice of focus. Check-ins are kept once each, never the main focus.
