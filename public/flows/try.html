@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Try the activity workspaces (test page)</title>
+<link rel="stylesheet" href="/styles.css">
+<link rel="stylesheet" href="/flows/flows.css">
+<style>
+  /* Test page only: stands in for the activity frame. */
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font)}
+  .tr{max-width:1100px;margin:0 auto;padding:16px;display:grid;gap:16px}
+  .tr-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  .tr-bar .btn{min-height:48px}
+  .tr-cards{list-style:none;margin:0;padding:0;display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}
+  .tr-card{width:100%;min-height:48px;display:grid;grid-template-columns:72px 1fr;gap:10px;align-items:center;text-align:left;padding:12px;border-radius:var(--radius);border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;cursor:pointer}
+  .tr-card svg{width:72px;height:72px}
+  .tr-card[aria-current=true]{border:2px solid var(--brand);background:var(--brand-soft)}
+  .tr-card b{display:block;font:700 16px var(--font-head);color:var(--ink-strong)}
+  .tr-card span{font-size:14px;color:var(--muted)}
+  .tr-pane{background:var(--raised);border:1px solid var(--line);border-radius:16px;padding:16px}
+  .tr-out{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}
+  .tr-out pre{white-space:pre-wrap;font-size:14px;background:var(--soft);padding:10px;border-radius:8px;margin:0}
+  .tr :focus-visible{outline:3px solid var(--sel);outline-offset:2px}
+  h1{font:700 22px var(--font-head);margin:0}
+</style>
+</head>
+<body>
+<div class="tr">
+  <h1>Try the activity workspaces</h1>
+  <p class="muted">Test page with fictional data. Nothing here is saved to a file or sent anywhere.</p>
+  <div class="tr-bar" role="group" aria-label="Test settings">
+    <button type="button" class="btn ghost" id="theme" aria-pressed="false">Dark mode</button>
+    <button type="button" class="btn ghost" id="who" aria-pressed="false">Worker is typing</button>
+    <button type="button" class="btn ghost" id="reset">Start this one again</button>
+  </div>
+  <ul class="tr-cards" id="cards" aria-label="Workspaces"></ul>
+  <section class="tr-pane" aria-labelledby="flow-h"><h2 id="flow-h" class="sr">Workspace</h2><div id="root"></div></section>
+  <section class="tr-out" aria-label="What the frame would get">
+    <div><h2>lines()</h2><pre id="lines"></pre></div>
+    <div><h2>nextUp() and actions</h2><pre id="next"></pre></div>
+  </section>
+</div>
+<script type="module">
+import { MORE_FLOWS } from "/flows/index.js";
+import { SEED } from "/guide.js";
+import { esc } from "/flows/kit.js";
+
+// The Services directory: the real seed, plus one clearly fictional local service so the essentials picker has something.
+const services = [...SEED, { id: "demo-pantry", name: "Oakfield Community Pantry (demo)", topics: ["food"], refer: ["worker"] }];
+const KEY = "pathway-try-flows";
+const saved = JSON.parse(localStorage.getItem(KEY) || "{}");
+saved.states ??= {}; saved.actions ??= [];
+let current = saved.current || MORE_FLOWS[0].id, by = "tenant";
+const store = () => localStorage.setItem(KEY, JSON.stringify(saved));
+const flow = () => MORE_FLOWS.find((f) => f.id === current);
+const ctx = { save: () => { store(); report(); }, addAction: (a) => { saved.actions.push({ flow: current, ...a }); }, esc, first: "Jordan", me: "Sam", services, by: () => by };
+
+const cards = document.getElementById("cards"), root = document.getElementById("root");
+cards.innerHTML = MORE_FLOWS.map((f) => `<li><button type="button" class="tr-card" data-id="${f.id}">${f.card.art}<span><b>${esc(f.title)}${f.private ? " (private)" : ""}</b><span>${esc(f.card.line)}</span></span></button></li>`).join("");
+function report() {
+  const f = flow(), s = saved.states[f.id];
+  document.getElementById("lines").textContent = f.lines(s).map((l) => `[${l.who}${l.status ? `, ${l.status}` : ""}] ${l.text}`).join("\n") || "(nothing yet)";
+  document.getElementById("next").textContent = `Next: ${f.nextUp(s)}\n\nActions:\n${saved.actions.filter((a) => a.flow === f.id).map((a) => `- ${a.what} (${a.who}${a.when ? `, by ${a.when}` : ""}) ${a.status}${a.kind ? `, ${a.kind}` : ""}`).join("\n") || "(none)"}`;
+}
+function open(id, focus) {
+  current = saved.current = id;
+  const f = flow(), s = (saved.states[id] ??= f.init());
+  cards.querySelectorAll(".tr-card").forEach((b) => b.setAttribute("aria-current", b.dataset.id === id));
+  root.replaceChildren(); delete root._fl;
+  root.innerHTML = f.view(s, ctx);
+  f.wire(root, s, ctx);
+  document.getElementById("flow-h").textContent = f.title;
+  report(); store();
+  if (focus) root.querySelector("button, input")?.focus();
+}
+cards.onclick = (e) => { const b = e.target.closest(".tr-card"); if (b) open(b.dataset.id, true); };
+document.getElementById("reset").onclick = () => { delete saved.states[current]; saved.actions = saved.actions.filter((a) => a.flow !== current); open(current); };
+const theme = document.getElementById("theme");
+const setTheme = (dark) => { document.documentElement.dataset.theme = dark ? "dark" : "light"; theme.setAttribute("aria-pressed", dark); localStorage.setItem(KEY + "-dark", dark ? "1" : ""); };
+theme.onclick = () => setTheme(theme.getAttribute("aria-pressed") !== "true");
+setTheme(!!localStorage.getItem(KEY + "-dark") || new URLSearchParams(location.search).get("theme") === "dark");
+const who = document.getElementById("who");
+who.onclick = () => { by = by === "tenant" ? "worker" : "tenant"; who.setAttribute("aria-pressed", by === "worker"); };
+open(new URLSearchParams(location.search).get("flow") || current);
+</script>
+</body>
+</html>
