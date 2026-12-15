@@ -27,7 +27,7 @@ export function writeUpGaps(input = {}, steps = [], { goalsNeeded = false, noPro
 }
 
 // The parts as the page shows them: in the note's order, in 3 plain groups.
-export const GROUPS = [["The visit", ["check"]], ["What happened", ["did", "rdid", "how", "say", "seem", "safe"]], ["Before you finish", ["proof", "next"]]];
+export const GROUPS = [["About the visit", ["check"]], ["What happened", ["did", "rdid", "how", "say", "seem", "safe"]], ["What's next", ["proof", "next"]]];
 // The whole-write-up compliance messages (aicore.js draftWarnings), each shown on the part it is about.
 const WARN_PART = { "no-outcome": ["how", "Say what came out of it. If nothing did, say so (it counts as talk only)."], "no-next-step": ["next", "Agree a next step, with who does it and by when."], "next-step-gap": ["next", "Say who does each next step and by when."] };
 export const warnPart = (rule) => WARN_PART[rule]?.[0] ?? "";
@@ -35,8 +35,18 @@ export const warnPart = (rule) => WARN_PART[rule]?.[0] ?? "";
 export function partStatus(part, { gaps = [], warns = [], toCheck = false, filled = false } = {}) {
   let need = gaps.filter((g) => g.part === part && !g.soft).map((g) => g.ask);
   if (!need.length) need = [...new Set(warns.filter((w) => warnPart(w.rule) === part).map((w) => WARN_PART[w.rule][1]))]; // a gap already asks the same thing
-  return need.length ? { kind: "needed", label: "Needed", need } : { kind: toCheck ? "check" : filled ? "done" : "optional", label: toCheck ? "Check" : filled ? "Done" : "Optional", need };
+  return need.length ? { kind: "needed", label: "Needed", need } : { kind: toCheck ? "check" : filled ? "done" : "optional", label: toCheck ? "Check this" : filled ? "Done" : "Optional", need };
 }
+// Needed and Check this parts sit open on the page; Done and Optional ones fold into See everything.
+export const partInPlace = (kind) => kind === "needed" || kind === "check";
+// One line under each part's title: what to write there.
+export const partHints = (first = "They") => ({ did: "What you did together today, e.g. 'Rang the drop-in together and booked Thursday 11am'", rdid: `What ${first} did on their own, e.g. '${first} rang the drop-in themselves'`,
+  how: "What came of it, e.g. 'Booked in for Thursday 11am', and anything that got in the way", say: `${first}'s answers and words, exactly as said, in quotes`, seem: `How ${first} seemed and their room, e.g. 'Settled; room clean and tidy'`,
+  safe: "Any worry for them or anyone else. 'No worries' is an answer too", proof: "A photo of a letter or screenshot, or tap No proof today", next: "1 to 3 steps: what happens, who does it, by when", check: "When, how long, where, who was there, and what you worked on" });
+// The exact box for each thing still needed (first empty one wins), so tapping the question lands on it.
+const GAP_BOX = { did: ["#sum"], didWords: ["#sum"], resident: ["#rdid"], residentWords: ["#rdid"], sgWords: ["#sgnote"], words: ["#words"], home: ["#home"], present: ["#present"], date: ["#sdate"], visit: ["#start", "#len", "#loc"],
+  time: ["#tm0"], timeTotal: ["#tm0"], longVisit: ["#len"], next: ["#n0"], proof: ["#proof"], presented: ['[name="presented"]'], risk: ['[name="risk"]'], goal: ['[name="goal"]'], safeguarding: ['[name="sg"]'] };
+export const gapBoxes = (key) => GAP_BOX[key] ?? [];
 // A short, tidy one-line preview: list dashes and bullets taken off, lines joined.
 export const tidyPreview = (text) => String(text ?? "").split(/\n+/).map((l) => l.replace(/^\s*[-•*]\s+/, "").trim()).filter(Boolean).join("; ").replace(/\s+/g, " ");
 
@@ -58,6 +68,25 @@ export function nextMove({ recap = "", told = "", toCheck = 0, left = [], offlin
   const ask = nextQuestions(left);
   if (ask.length) return { do: "ask", ask, more: left.filter((g) => !g.soft).length - ask.length };
   return { do: offline ? "wait" : "write" };
+}
+// The one main button says what tapping it does next.
+export function goLabel(move = {}, written = false) {
+  if (move.do === "tell") return "Next: fill the boxes from what you said";
+  if (move.do === "review") return "Next: check what I filled in";
+  if (move.do === "ask") return `Next: answer what's still needed (${move.ask.length + move.more} left)`;
+  if (move.do === "wait") return "Keep it on this phone until there's signal";
+  return written ? "Write my note again" : "Write my note";
+}
+// The numbered path at the top. state: done, now (the one to do) or later.
+export function pathSteps({ recap = "", told = "", toCheck = 0, left = 0, written = false } = {}) {
+  const r = String(recap).trim(), steps = [
+    { n: 1, text: "Tell me about the visit", done: (!!r && r === String(told).trim() && !toCheck) },
+    { n: 2, text: left ? `Answer what's still needed (${left} left)` : "Answer what's still needed", done: !left && !toCheck },
+    { n: 3, text: "Write my note", done: written },
+  ];
+  if (!r && !written) steps[0].done = steps[1].done; // no recap: filling the boxes by hand does the same job
+  const now = steps.find((s) => !s.done);
+  return steps.map((s) => ({ ...s, state: s.done ? "done" : s === now ? "now" : "later" }));
 }
 // Time on each part, from the length when the worker split nothing: the whole visit on the risk worked on.
 export const timeOnFrom = (rows = [], len = 0, risk = "") => (rows.some((t) => +t.mins > 0) || !(+len > 0) ? rows : [{ what: risk || "Support", mins: +len }]);

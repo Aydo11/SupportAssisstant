@@ -92,13 +92,13 @@ test("each part has one status that matches what is in it and what the checks sa
   assert.deepEqual([seem.kind, seem.label], ["needed", "Needed"]);
   assert.match(seem.need[0], /presented/);
   // Filled from what you said and not checked yet: Check.
-  assert.equal(status(full, step, "did", { filled: true, toCheck: true }).label, "Check");
+  assert.equal(status(full, step, "did", { filled: true, toCheck: true }).label, "Check this");
   // Next steps: the gap already asks, so the warning is not said twice.
   assert.equal(status(full, [], "next").need.length, 1);
 });
 
 test("the parts show in the note's order in 3 groups, and every part is in one", () => {
-  assert.deepEqual(GROUPS.map(([name]) => name), ["The visit", "What happened", "Before you finish"]);
+  assert.deepEqual(GROUPS.map(([name]) => name), ["About the visit", "What happened", "What's next"]);
   assert.deepEqual(GROUPS.flatMap(([, ks]) => ks).sort(), [...PARTS].sort());
   assert.equal(GROUPS[0][1][0], "check", "About the visit comes first, as in the note");
 });
