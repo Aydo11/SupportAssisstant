@@ -1,0 +1,94 @@
+/* Flow workspaces (public/flows/*.js). Theme colours only, so light and dark both work. Merge: link after styles.css. */
+.fl{display:grid;gap:12px;font-size:16px;line-height:1.45;color:var(--ink)}
+.fl h2{font:700 19px var(--font-head);margin:10px 0 0;color:var(--ink-strong)}
+.fl h3{font:650 17px var(--font-head);margin:0;color:var(--ink-strong);display:flex;align-items:center;gap:8px}
+.fl-lead{font-size:17px;margin:0}
+.fl-small{font-size:14px;margin:0}
+.fl-msg{min-height:1.4em;margin:8px 0 0;font-weight:600}
+.fl-msg:not(:empty){position:sticky;bottom:8px;z-index:1;background:var(--blue-soft);color:var(--blue-ink);border:1px solid var(--blue-line);padding:10px 14px;border-radius:10px}
+.fl-f input,.fl-f textarea{min-height:48px;font-size:16px;width:100%;box-sizing:border-box}
+.fl .btn{min-height:48px}
+.fl .btn.sm{min-height:48px}
+.fl-chips{gap:8px}
+.fl .fl-chips .chip{min-height:48px;padding:6px 16px;font-size:16px;opacity:1;text-decoration:none;background:var(--card);color:var(--ink);transition:background-color .2s,border-color .2s,box-shadow .2s}
+.fl .fl-chips .chip[aria-pressed=true]{background:var(--brand-soft);border-color:var(--brand);color:var(--brand-text);font-weight:650;box-shadow:inset 0 0 0 1px var(--brand)}
+.fl .fl-chips .chip[aria-pressed=true]::before{content:"✓";font-weight:700}
+.fl :focus-visible{outline:3px solid var(--sel);outline-offset:2px}
+.fl-row{gap:8px;margin-top:8px}
+.fl-link{background:none;border:0;padding:0;min-height:48px;font:inherit;font-weight:650;color:var(--brand-text);text-decoration:underline;cursor:pointer;text-align:left}
+.fl-add>summary{min-height:48px;box-sizing:border-box;padding:12px 0;font-weight:650;cursor:pointer;color:var(--brand-text)}
+.fl>.btn,.fl-bill>.btn,.fl-tile>.btn,.fl-list .btn{justify-self:start}
+.fl-list{margin:0;padding-left:20px;display:grid;gap:4px}
+.fl-progress{height:10px;border-radius:999px;background:var(--soft);overflow:hidden;border:1px solid var(--line)}
+.fl-progress i{display:block;height:100%;background:var(--brand);transition:width .25s}
+
+/* Illustrated tiles (documents, essentials) */
+.fl-art{display:block;flex:none}
+.fl-tiles{list-style:none;margin:0;padding:0;display:grid;gap:12px;align-items:start;grid-template-columns:repeat(auto-fill,minmax(280px,1fr))}
+.fl-tile{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px;display:grid;gap:8px;align-content:start;transition:border-color .2s}
+.fl-tile-h{display:flex;align-items:center;gap:12px}.fl-tile-h .fl-art{width:56px;height:56px}
+.fl-tile.is-have{border-color:var(--green-line);background:color-mix(in srgb,var(--green-soft) 50%,var(--card))}
+.fl-tile.is-need{border-color:var(--amber-line)}
+.fl-tile.is-unsure{border-style:dashed;border-color:var(--line-strong)}
+.fl-num{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--brand);color:var(--on-brand);font-size:15px}
+.fl-action{display:grid;gap:8px;border-top:1px dashed var(--line-strong);padding-top:10px;margin-top:4px}
+
+/* Comparison (housing) */
+.fl-compare{overflow-x:auto;border:1px solid var(--line);border-radius:var(--radius);background:var(--card)}
+.fl-compare table{border-collapse:collapse;width:100%;min-width:520px}
+.fl-compare th,.fl-compare td{padding:10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.fl-compare thead th{font:700 16px var(--font-head);color:var(--ink-strong)}
+.fl-compare th.is-short{background:var(--green-soft)}.fl-compare th.is-out{opacity:.7}
+.fl-compare tr.fl-hot>*{background:var(--amber-soft)}
+.fl-compare tr.fl-hot th{color:var(--amber-ink)}
+.fl-next{border:1px solid var(--line);border-radius:var(--radius);padding:12px;background:var(--card);display:grid;gap:8px}
+
+/* Appointment card */
+.fl-appt-grid{display:grid;gap:16px;grid-template-columns:1fr}
+@media (min-width:860px){.fl-appt-grid{grid-template-columns:1fr 1fr}}
+.fl-appt-ask{display:grid;gap:8px;align-content:start}
+.fl-apptcard{background:var(--card);border:2px solid var(--brand);border-radius:16px;padding:14px 16px;box-shadow:var(--shadow)}
+.fl-apptcard h2{margin:0 0 6px}
+.fl-apptcard dl{margin:0;display:grid;gap:2px}
+.fl-apptcard dl>div{display:grid;grid-template-columns:150px 1fr;gap:8px;align-items:center;border-radius:8px;padding:2px 6px;transition:background-color .2s}
+@media (max-width:480px){.fl-apptcard dl>div{grid-template-columns:1fr}}
+.fl-apptcard dd{margin:0}
+.fl-apptcard .is-now{background:var(--sel-soft)}
+.fl-apptcard [data-landed]{animation:fl-land .25s ease-out;background:var(--green-soft)}
+@keyframes fl-land{from{transform:translateY(-6px);opacity:.3}to{transform:none;opacity:1}}
+
+/* Community trail */
+.fl-trail{list-style:none;display:flex;gap:6px;margin:0;padding:0}
+.fl-trail li{flex:1;height:8px;border-radius:999px;background:var(--soft);border:1px solid var(--line)}
+.fl-trail li.is-now{background:var(--sel-soft);border-color:var(--sel)}
+.fl-trail li.is-done{background:var(--brand);border-color:var(--brand)}
+.fl-summary{display:grid;gap:2px;padding:12px 14px;border-radius:var(--radius);background:var(--c-violet-soft);color:var(--c-violet-ink)}
+.fl-summary b{font-size:18px}
+
+/* Bills timeline */
+.fl-timeline{list-style:none;margin:0;padding:0 0 0 18px;border-left:3px solid var(--line-strong);display:grid;gap:12px}
+.fl-bill{position:relative;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:12px;display:grid;gap:8px}
+.fl-bill::before{content:"";position:absolute;left:-28px;top:16px;width:14px;height:14px;border-radius:50%;background:var(--card);border:3px solid var(--line-strong)}
+.fl-bill.is-paid::before{background:var(--green);border-color:var(--green)}
+.fl-bill.is-topay::before{border-color:var(--amber)}
+.fl-bill.is-help::before,.fl-bill.is-disputed::before{border-color:var(--sel)}
+.fl-bill.is-late{border-color:var(--red-line)}.fl-bill.is-late .fl-due{color:var(--red-ink);font-weight:700}
+.fl-bill-h{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}
+
+/* Few-days plan */
+.fl-days{list-style:none;margin:0;padding:0;display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+.fl-day{border:1px solid var(--line);border-top:6px solid var(--c-pink);border-radius:var(--radius);padding:12px;background:var(--card);display:grid;gap:8px;align-content:start}
+.fl-gate{display:grid;gap:8px;padding:16px;border-radius:var(--radius);background:var(--soft)}
+
+/* Online steps */
+.fl-steps{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.fl-step{border:1px solid var(--line);border-radius:var(--radius);padding:12px;background:var(--card);display:grid;gap:8px}
+.fl-step p{margin:0}
+.fl-step.is-done{border-color:var(--green-line);background:color-mix(in srgb,var(--green-soft) 50%,var(--card))}
+.fl-step.is-later{opacity:.75}
+
+@media (prefers-reduced-motion:reduce){
+  .fl *,.fl *::before{transition:none!important;animation:none!important}
+  .fl-apptcard [data-landed]{outline:3px solid var(--green)}
+}
+.fl:focus{outline:none}
