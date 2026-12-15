@@ -22,6 +22,11 @@ document.documentElement.dataset.theme = localStorage.getItem("theme") || (match
   var tz = localStorage.getItem("textNow"); if (tz) document.documentElement.setAttribute("data-text", tz);
   var tag = document.createElement("style"); tag.id = "look-css"; tag.textContent = localStorage.getItem("lookCss") || ""; document.head.appendChild(tag); } catch (e) {} })();</script>
 <link rel="stylesheet" href="/ai.css">
+<link rel="stylesheet" href="/redesign/shell.css">
+<link rel="stylesheet" href="/redesign/today.css">
+<link rel="stylesheet" href="/redesign/people.css">
+<link rel="stylesheet" href="/redesign/visit.css">
+<link rel="stylesheet" href="/redesign/oversight.css">
 </head>
 <body>
 <a class="skip" href="#app">Skip to content</a>
