@@ -159,12 +159,9 @@ export const ASST_MIN = 340;
 export const ASST_MAX = 640;
 export const ASST_W = 420;
 export const MAIN_MIN = 480;
-// Open by itself? Only where it can sit beside the page (dock), never on a phone. pref: this device's last choice for
-// this kind of page ("open", "closed" or nothing). Session pages start open; other pages start closed.
-// vw: on a laptop under SESSION_WIDE px a session page starts with it folded to its side tab, so the stage is not squeezed.
-export const SESSION_WIDE = 1280;
-export const asstAutoOpen = ({ page, dock, pref, vw = Infinity }) => !!dock && page !== "live" && ( // In the session: kept out of the way (its button brings it back)
-  SESSION_PAGES.includes(page) ? (vw < SESSION_WIDE ? pref === "open" : pref !== "closed") : pref === "open");
+// Open by itself? Only where it can sit beside the page (dock), never on a phone, and only if Ask was used to open it here
+// last time on this device (pref: "open", "closed" or nothing). Every page starts closed, so Get ready is not squeezed.
+export const asstAutoOpen = ({ page, dock, pref }) => !!dock && page !== "live" && pref === "open"; // In the session: kept out of the way (its button brings it back)
 // Side by side with the page: the icon rail (72), the residents list (240, if shown) and at least MAIN_MIN for the page.
 // The profile panel (300) stays only if there is room for it too; the residents list becomes a drawer before the
 // assistant falls back to sliding over the page (null: under 900px, or no room even then).

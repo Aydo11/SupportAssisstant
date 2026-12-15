@@ -530,7 +530,7 @@ export function floatingAssistant({ canUse, findResident, pageOnly = () => false
   const settle = () => {
     B.toggle("asst-sess", SESSION_PAGES.includes(where().page));
     if (fab.hidden || picking) return;
-    const want = !inlineChat() && asstAutoOpen({ page: where().page, vw: document.documentElement.clientWidth, dock: !!asstDock({ vw: document.documentElement.clientWidth, side: !B.contains("no-side") }), pref: localStorage.getItem(prefKey()) });
+    const want = !inlineChat() && asstAutoOpen({ page: where().page, dock: !!asstDock({ vw: document.documentElement.clientWidth, side: !B.contains("no-side") }), pref: localStorage.getItem(prefKey()) });
     if (want && panel.hidden) open({ focus: false });
     else if (!want && !panel.hidden && (dock || inlineChat())) close(false);
   };
