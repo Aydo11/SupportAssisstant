@@ -303,3 +303,6 @@ body.asst-docked #app .vs-strip{flex-wrap:wrap;gap:12px 24px}
 #app:has(#wu-h) .st-nav .btn{min-height:52px;border-radius:999px}
 .vs-wmore{margin-top:24px}
 .vs-wmore>summary{cursor:pointer;min-height:48px;display:flex;align-items:center;font-weight:600}
+
+/* Phone: the 8-stage bar (under More in the write-up) scrolls inside itself instead of being cut off at the edge */
+@media (max-width:599px){.stage-bar{max-width:100%;overflow-x:auto;overscroll-behavior-x:contain}}
