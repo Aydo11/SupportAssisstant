@@ -14,17 +14,17 @@ const x = (o = {}) => ({ first: "Alex", at: 2, total: tasks.length, marked: 2, c
   outs: [["done", "Done"], ["not", "Not today"], ["no", "They said no"]],
   stages: stages.map(([key, title], n) => ({ key, title, first: tasks.findIndex((t) => t.stage === key), end: tasks.findLastIndex((t) => t.stage === key) + 1, n: tasks.filter((t) => t.stage === key).length, marked: tasks.filter((t) => t.stage === key && t.s).length })), ...o });
 
-test("the layout is each worker's own, Route by default, Classic keeps the plain screen", () => {
+test("the layout is each worker's own, Classic by default, which keeps the plain screen", () => {
   const s = store();
   assert.equal(layoutIn(s, "jo"), "");
-  assert.equal(designFor(layoutIn(s, "jo")), "route");
+  assert.equal(designFor(layoutIn(s, "jo")), "", "Classic is the default");
   setLayout(s, "jo", "climb"); setLayout(s, "sam", "classic");
   assert.equal(layoutIn(s, "jo"), "climb");
-  assert.equal(layoutIn(s, "sam"), "classic");
+  assert.equal(layoutIn(s, "sam"), "", "the old classic value is the default now");
   assert.equal(designFor("classic"), "", "Classic draws no game scene");
   setLayout(s, "jo", "nonsense");
-  assert.equal(layoutIn(s, "jo"), "", "an unknown value falls back to Route");
-  assert.deepEqual(LAYOUTS.map(([, w]) => w), ["Route", "Cards", "Climb", "Classic"]);
+  assert.equal(layoutIn(s, "jo"), "", "an unknown value falls back to Classic");
+  assert.deepEqual(LAYOUTS.map(([, w]) => w), ["Classic", "Route", "Cards", "Climb"]);
 });
 
 for (const d of DESIGNS) {

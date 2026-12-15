@@ -18,14 +18,14 @@ const st = (s, cur) => (s.key === cur ? "now" : s.done || (s.n && s.marked === s
 const curIx = (x) => x.stages.findIndex((s) => s.key === x.cur);
 const NAME = { route: "Stop", cards: "Round", climb: "Level" };
 
-// [setting, words]. "" is Route, the default. Saved per worker on this device: { username: setting }.
-export const LAYOUTS = [["", "Route"], ["cards", "Cards"], ["climb", "Climb"], ["classic", "Classic"]];
+// [setting, words]. "" is Classic, the default. Saved per worker on this device: { username: setting }.
+export const LAYOUTS = [["", "Classic"], ["route", "Route"], ["cards", "Cards"], ["climb", "Climb"]];
 const KEY = "sessionLayout";
 const mine = (store) => { try { return JSON.parse(store.getItem(KEY) || "{}") ?? {}; } catch { return {}; } };
 export const layoutIn = (store, who) => { const v = mine(store)[who]; return LAYOUTS.some(([k]) => k && k === v) ? v : ""; };
 export const setLayout = (store, who, v) => store.setItem(KEY, JSON.stringify({ ...mine(store), [who]: LAYOUTS.some(([k]) => k === v) ? v : "" }));
 // The look the screen uses for a setting: "" for Classic (the screen as it was), else the scene's name.
-export const designFor = (v) => (v === "classic" ? "" : v || "route");
+export const designFor = (v) => (v === "classic" ? "" : v || "");
 
 // ---------- Route: a night route ----------
 const ROUTE = "M24 268 C 110 272, 70 196, 160 196 S 330 220, 340 160 S 190 120, 210 84 S 360 70, 380 28";
