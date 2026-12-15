@@ -1,24 +1,33 @@
 // The wider "Watch and try" library: 50 short two-part videos (setup, one decision, reveal) on top of the 6 seed videos in videolib.js.
 // Fictional people, letters and numbers only. Health, drugs and alcohol content is general NHS-style public-health information, not treatment.
 // Legal, benefits and immigration videos only help someone prepare questions for a qualified adviser. Services come from the admin directory.
-// Captions are timed from reading speed; prompts are Higgsfield text-to-video prompts that all start with VIDEO_STYLE so the clips match.
+// Each clip is about 10 seconds. cap holds the two short on-screen captions per clip; setup and reveal are the fuller transcript.
+// Prompts are Higgsfield text-to-video prompts that all start with VIDEO_STYLE so the clips match.
 
-export const VIDEO_STYLE = "Silent 5-second clip, 16:9, static camera on a tripod, subject centred, warm natural daylight, a believable lived-in UK flat or shared house, calm and realistic, adults only, no faces in close-up (hands, objects, rooms or over-the-shoulder views only), no text, letters, numbers, logos or screens with readable writing anywhere, any paperwork blank or softly blurred, the bottom third of the frame plain and uncluttered for captions, no music, no speech.";
+const RULES = "no faces in close-up (hands, objects, rooms or over-the-shoulder views only), no text, letters, numbers, logos or screens with readable writing anywhere, any paperwork blank or softly blurred, the bottom third of the frame plain and uncluttered for captions, no music, no speech.";
+export const VIDEO_STYLES = {
+  realistic: `Silent 10-second clip, 16:9, static camera on a tripod, subject centred, slow gentle movement only, warm natural daylight, a believable lived-in UK flat or shared house, calm and realistic, adults only, ${RULES}`,
+  flat2d: `Silent 10-second animated clip, 16:9, static camera, subject centred, slow gentle movement only, flat 2D illustration with simple shapes and soft warm muted colours, a cosy UK flat or shared house, calm, adults only, ${RULES}`,
+};
+// Swap the look of every video here (the style choice is still open; realistic for now).
+export const VIDEO_STYLE = VIDEO_STYLES.realistic;
 
-// Each caption stays up for about 2.4 words a second, at least 3 seconds, with a short gap.
+// Each caption stays up for about 2.4 words a second, at least 3 seconds, with a short gap, stretched so short ones fill a 10-second clip.
 const cues = (lines) => {
+  const ds = lines.map((text) => Math.max(3, text.split(/\s+/).length / 2.4)), total = ds.reduce((a, b) => a + b, 0);
+  const k = Math.max(1, (10 - 0.5 - 0.4 * (lines.length - 1)) / total);
   let t = 0.5;
-  return lines.map((text) => {
-    const d = Math.max(3, Math.round((text.split(/\s+/).length / 2.4) * 2) / 2), cue = [t, t + d, text];
+  return lines.map((text, i) => {
+    const d = Math.round(ds[i] * k * 2) / 2, cue = [t, t + d, text];
     t += d + 0.4;
     return cue;
   });
 };
 
-const v = ({ id, title, topic, then, minutes = 3, private: priv = false, setup, reveal, decision, worker, safety, scene }) => ({
+const v = ({ id, title, topic, then, minutes = 3, private: priv = false, cap, setup, reveal, decision, worker, safety, scene }) => ({
   id, title, topic, then, minutes, private: priv,
   clips: { setup: `/videos/${id}-setup.mp4`, reveal: `/videos/${id}-reveal.mp4`, poster: `/videos/${id}.jpg` },
-  captions: { setup: cues(setup), reveal: cues(reveal) },
+  captions: { setup: cues(cap[0]), reveal: cues(cap[1]) },
   transcript: [...setup, `Your turn: ${decision.prompt}`, ...reveal].join(" "),
   decision, worker, safety,
   prompts: { setup: `${VIDEO_STYLE} Scene: ${scene[0]}`, reveal: `${VIDEO_STYLE} Scene: ${scene[1]}` },
@@ -30,6 +39,7 @@ const PERSONAL = "This is your choice. There is no right or wrong answer.";
 export const MORE_VIDEOS = [
   // ---------- Bills ----------
   v({ id: "energy-bill", title: "Reading a gas and electric bill", topic: "bills", then: { material: "bills", label: "Make a bill priority list" },
+    cap: [["Kasia's gas and electric bill looks confusing.","She needs three things: how much, when, and who to ask."],["£68.40 is the amount. Pay by 14 March.","Can't pay it all? Ask for a plan before the date."]],
     setup: ["Kasia has a gas and electric bill in her hand.", "It has lots of numbers on it, and she feels worried.", "Most bills only have three things you really need.", "How much to pay, when to pay it, and who to call with questions."],
     reveal: ["The amount to pay is in a box near the top: £68.40.", "The date to pay by is next to it: 14 March.", "The account number tells the company it is you.", "If the bill looks too high, you can ask them to check it.", "If you can't pay it all, ask for a payment plan before the date."],
     decision: { kind: "tap", prompt: "Tap the amount Kasia needs to pay.", hint: "Look for the pound sign in a box.",
@@ -40,6 +50,7 @@ export const MORE_VIDEOS = [
     scene: ["Over-the-shoulder view of an adult's hands holding a single printed bill at a small kitchen table, a mug of tea beside it, morning light from a window.", "The same bill laid flat on the table, a pencil resting beside it, hands relaxed, the light a little brighter."] }),
 
   v({ id: "meter-reading", title: "Taking a meter reading", topic: "bills", then: { material: "bills", label: "Note your readings on the bill list" },
+    cap: [["Tom needs to send a meter reading.","Without one, the company guesses, and guesses can be high."],["Read the black numbers, left to right. Skip the red.","Tom's reading is 45120. He takes a photo too."]],
     setup: ["Tom's energy company asks for a meter reading.", "If they don't get one, they guess, and guesses can be too high.", "The meter is in a cupboard by the front door.", "It shows a row of numbers. Some meters show red numbers too."],
     reveal: ["Read the black numbers from left to right.", "Leave out the red numbers or anything after a gap.", "Tom's reading is 45120.", "Take a photo of the meter as well, with the date.", "Then give the reading to the energy company the way they ask."],
     decision: { kind: "choose", prompt: "The meter shows 45120 in black and 7 in red. What is Tom's reading?", hint: "Leave out the red number.",
@@ -50,6 +61,7 @@ export const MORE_VIDEOS = [
     scene: ["A narrow hallway cupboard door opening to reveal a plain grey utility meter on the wall, a hand holding a small torch, soft daylight from the hall.", "Close view of a hand holding a phone up to the plain meter as if taking a photo, the meter face softly blurred with no readable digits."] }),
 
   v({ id: "council-tax-reduction", title: "Asking about Council Tax Reduction", topic: "bills", then: { flow: "budget", label: "Sort out my money" },
+    cap: [["Amira's council tax bill feels too much on a low income.","Many councils offer Council Tax Reduction, but you must ask."],["She gets her letter, proof of income and tenancy ready.","Then she applies through the council's own website."]],
     setup: ["Amira gets a letter about council tax.", "She is on a low income and the bill feels too much.", "Many councils have Council Tax Reduction for people on low incomes.", "You have to ask for it. It does not always happen by itself."],
     reveal: ["Amira gathers what the council may ask for.", "Her council tax letter, proof of income and her tenancy details.", "Her support worker helps her find the right form on the council's own website.", "If she has missed payments, she asks for a plan straight away.", "Council tax is a priority bill, so it is worth acting early."],
     decision: { kind: "choose", prompt: "Which of these should Amira get ready? Pick all that fit.", hint: "Think about proof.",
@@ -61,6 +73,7 @@ export const MORE_VIDEOS = [
 
   // ---------- Money ----------
   v({ id: "scam-text", title: "Spotting a scam text", topic: "money", then: { flow: "budget", label: "Sort out my money" },
+    cap: [["Dev gets a text: pay £1.99 today or lose your parcel.","There's a link. Dev isn't expecting a parcel."],["Rushing, strange links and card requests are warning signs.","Dev doesn't tap. He deletes the text."]],
     setup: ["Dev gets a text on his phone.", "It says his parcel is stuck and he must pay £1.99 today.", "It has a link and says to act fast.", "Dev is not waiting for a parcel."],
     reveal: ["Rushing you is a warning sign.", "A link asking for card details is a warning sign.", "Not expecting anything is a warning sign.", "Dev does not tap the link. He deletes the text.", "If he had paid, he would call his bank straight away using the number on his card."],
     decision: { kind: "tap", prompt: "Tap every warning sign in this text.", hint: "There are three.",
@@ -71,6 +84,7 @@ export const MORE_VIDEOS = [
     scene: ["Over-the-shoulder view of an adult on a sofa holding a phone, the screen glowing but showing only soft blurred shapes, cushions and a window behind.", "The same phone now placed face down on the sofa cushion, the adult's hand resting calmly beside it."] }),
 
   v({ id: "saving-jar", title: "Saving a little each week", topic: "money", then: { flow: "budget", label: "Sort out my money" },
+    cap: [["Joy wants to save for winter boots.","After rent and bills, she puts a little in a jar."],["£3 a week becomes £60 after 20 weeks.","Missed a week? That's okay. Start again."]],
     setup: ["Joy wants to save for new winter boots.", "Her money is tight, but she has a plan.", "Each week, after rent and bills, she puts a little cash in a jar.", "Some people use a savings pot in their bank instead."],
     reveal: ["Joy puts in £3 a week.", "After 10 weeks she has £30.", "After 20 weeks she has £60: enough for the boots.", "Small amounts add up when you keep going.", "If a week is too tight, that is okay. Start again next week."],
     decision: { kind: "predict", prompt: "Joy saves £3 a week. How much will she have after 20 weeks?", hint: "3 times 20.",
@@ -81,6 +95,7 @@ export const MORE_VIDEOS = [
     scene: ["Close view of adult hands dropping a few coins into a clear glass jar on a kitchen windowsill, a plant beside it, morning sun.", "The same jar now with more coins inside, hands placing the lid on it, warm afternoon light."] }),
 
   v({ id: "loan-sharks", title: "Avoiding loan sharks", topic: "money", then: { material: "bills", label: "Make a bill priority list" },
+    cap: [["Sam is short before payday. Someone offers quick cash.","No paperwork, and he wants to keep Sam's bank card."],["That's a loan shark: illegal, and it can lead to threats.","Sam says no and asks his support worker about safer help."]],
     setup: ["Sam is short of money before payday.", "A man he knows offers a quick loan in cash.", "He says pay it back next week, with a bit extra.", "There is no paperwork. He wants Sam's bank card to hold on to."],
     reveal: ["Lending money without a licence is against the law.", "Taking your bank card or ID is a big warning sign.", "Loan sharks can add huge extra costs and use threats.", "Sam says no and talks to his support worker.", "They look at safer help, like free debt advice or a credit union."],
     decision: { kind: "choose", prompt: "Which things are warning signs of a loan shark? Pick all that fit.", hint: "Think about paperwork and your card.",
@@ -92,6 +107,7 @@ export const MORE_VIDEOS = [
 
   // ---------- Benefits ----------
   v({ id: "uc-journal", title: "Checking the Universal Credit journal", topic: "benefits", then: { flow: "budget", label: "Sort out my money" },
+    cap: [["Liam gets Universal Credit through an online journal.","Missing a to-do could affect his payment."],["He checks it on the same two days each week.","To-dos first, ask about anything unclear, dates on the calendar."]],
     setup: ["Liam gets Universal Credit.", "Messages and to-do items come in his online journal.", "If he misses a to-do, his payment could be affected.", "He wants a simple habit to stay on top of it."],
     reveal: ["Liam checks his journal on the same two days each week.", "He looks for new messages and to-dos first.", "If he does not understand a message, he asks his work coach in the journal.", "He writes down any appointment dates on his calendar.", "Two minutes, twice a week, keeps him on track."],
     decision: { kind: "order", prompt: "Put Liam's journal check in order.", hint: "Start by logging in.",
@@ -102,6 +118,7 @@ export const MORE_VIDEOS = [
     scene: ["Over-the-shoulder view of an adult at a small desk using a laptop, the screen softly blurred with no readable text, a paper wall calendar beside it.", "A hand writing with a pen on the blank wall calendar, the laptop closed on the desk, gentle daylight."] }),
 
   v({ id: "work-coach-prep", title: "Getting ready for a work coach appointment", topic: "benefits", then: { material: "appt", label: "Make an appointment checklist" },
+    cap: [["Grace has a work coach appointment tomorrow.","She gets ready the night before."],["She packs ID, the appointment message and job notes.","Can't make it? Tell them before the time."]],
     setup: ["Grace has a work coach appointment tomorrow.", "She feels nervous about what they will ask.", "Getting ready the night before can help.", "She makes a small pile of things to take."],
     reveal: ["Grace takes photo ID and her appointment letter or journal message.", "She takes notes on the jobs or courses she has looked at.", "She writes down anything that makes work hard for her right now.", "She leaves in good time and knows the bus she needs.", "If she can't go, she tells them before the time."],
     decision: { kind: "choose", prompt: "Which things should Grace take? Pick all that fit.", hint: "Think about ID and proof of what she has done.",
@@ -112,6 +129,7 @@ export const MORE_VIDEOS = [
     scene: ["Hands placing a few blank cards and folded papers into a small canvas bag on a bed, a jacket laid next to it, evening lamp light.", "The packed bag hanging on a hook by a front door, keys in a dish below, soft morning light."] }),
 
   v({ id: "report-a-change", title: "Reporting a change of circumstances", topic: "benefits", then: { material: "letter", label: "Help with a letter" },
+    cap: [["Omar has started a few hours of paid work.","Does he need to tell Universal Credit?"],["Yes. He reports it in his journal straight away.","He notes the date and keeps his payslips together."]],
     setup: ["Omar has started a few hours of paid work.", "He wonders if he needs to tell Universal Credit.", "Changes like work, moving home or living with someone can change payments.", "Not telling them can lead to paying money back later."],
     reveal: ["Omar reports the change in his journal straight away.", "He keeps a note of the date he told them.", "He saves his payslips in one folder.", "His payment may go down a little, but working can still leave him better off.", "If he is unsure, he can ask a benefits adviser before he reports it."],
     decision: { kind: "choose", prompt: "Which of these are changes Omar should report? Pick all that fit.", hint: "Think about money and where he lives.",
@@ -123,6 +141,7 @@ export const MORE_VIDEOS = [
 
   // ---------- Physical health ----------
   v({ id: "smoking-harms", title: "Smoking: the harms and where to get help to stop", topic: "physical", then: { material: "appt", label: "Plan a stop-smoking chat" },
+    cap: [["Dev coughs in the mornings and spends £70 a week on tobacco.","Smoking harms the heart and lungs. He wants to stop."],["Free NHS stop-smoking support gives the best chance.","Within days, breathing starts to get easier."]],
     setup: ["Dev has smoked since he was young.", "He coughs in the mornings and gets out of breath on the stairs.", "Smoking harms the heart and lungs and causes many cancers.", "Dev spends about £70 a week on tobacco. He wants to stop, but it feels hard."],
     reveal: ["The NHS says free stop-smoking support makes you much more likely to quit.", "Support can include patches, gum, sprays or a vape, plus weekly check-ins.", "Within days of stopping, breathing starts to get easier.", "Stopping at any age helps, and Dev could save over £3,600 a year.", "His support worker finds the local stop-smoking service in the directory."],
     decision: { kind: "choose", prompt: "Which way gives Dev the best chance of stopping?", hint: "The NHS says you don't have to do it alone.",
@@ -133,6 +152,7 @@ export const MORE_VIDEOS = [
     scene: ["An open window in a small flat with a half-empty ashtray on the sill, an adult's hand resting near it, early morning light.", "The same windowsill now clean with a small plant in place of the ashtray, the window open, bright fresh daylight."] }),
 
   v({ id: "vaping-vs-smoking", title: "Vaping and smoking: what's the difference?", topic: "physical", then: { material: "general", label: "Make a short handout" },
+    cap: [["Ray smokes and wants to stop. Jo has never smoked.","Is vaping a good idea for either of them?"],["Vaping is much less harmful than smoking, but not risk-free.","It can help Ray stop. Jo is better off not starting."]],
     setup: ["Jo and Ray share a flat.", "Ray smokes and wants to stop. Jo has never smoked.", "Jo has heard that vaping is safe.", "Ray has heard that vaping is just as bad as smoking."],
     reveal: ["The NHS says vaping is much less harmful than smoking, but not risk-free.", "For adults who smoke, switching fully to a vape can help them stop.", "For people who don't smoke, vaping is not a good idea.", "So vaping could help Ray, but Jo is better off not starting.", "A stop-smoking service can help Ray choose and use a vape."],
     decision: { kind: "predict", prompt: "Who could vaping help?", hint: "Think about who smokes now.",
@@ -143,6 +163,7 @@ export const MORE_VIDEOS = [
     scene: ["Two adults seen from behind sitting at either end of a sofa, a coffee table between them with a mug and a closed book, soft lamp light.", "The coffee table close up with a plain unbranded vape and a crumpled empty cigarette packet with no visible branding side by side, warm light."] }),
 
   v({ id: "gp-appointment", title: "Getting ready for a GP appointment", topic: "physical", then: { material: "appt", label: "Make an appointment checklist" },
+    cap: [["Nadia has a GP appointment on Thursday.","Last time she forgot what to say, so she makes a list."],["Main worry first, then when it started.","Then her medicines, and one question to ask."]],
     setup: ["Nadia has a GP appointment on Thursday.", "Last time she forgot what she wanted to say.", "Appointments can be short, so a list helps.", "She sits down with a notepad the day before."],
     reveal: ["Nadia writes her main worry at the top.", "She notes when it started and what makes it better or worse.", "She lists any medicines she takes, or brings the boxes.", "She writes one question to ask before she leaves.", "If she needs an interpreter, she asks for one when booking."],
     decision: { kind: "order", prompt: "Put Nadia's list in the order she should say it.", hint: "Start with what worries her most.",
@@ -153,6 +174,7 @@ export const MORE_VIDEOS = [
     scene: ["Over-the-shoulder view of an adult writing on a blank notepad at a kitchen table, a few medicine boxes with no readable labels beside it, daylight.", "The notepad folded into a coat pocket as the adult stands by a front door, keys in hand, soft light."] }),
 
   v({ id: "medicines-safe", title: "Keeping medicines safe at home", topic: "physical", then: { material: "meds", label: "Make a medicines list" },
+    cap: [["Pete's medicines sit by the kettle in a shared kitchen.","He wants them safe and easy to remember."],["A lockable box in his room keeps them cool and private.","Never share prescribed medicines. Old ones go back to a pharmacy."]],
     setup: ["Pete lives in a shared house.", "He gets a prescription each month from the pharmacy.", "His medicines are on the kitchen side, next to the kettle.", "He wants to keep them safe and easy to remember."],
     reveal: ["Medicines are best kept in a cool, dry place, in their own boxes.", "A lockable box in your room stops others taking them.", "Never share prescribed medicines with anyone else.", "Old or unwanted medicines can go back to a pharmacy.", "A weekly reminder helps Pete order his next prescription in time."],
     decision: { kind: "choose", prompt: "Where is the best place for Pete's medicines?", hint: "Think cool, dry and private.",
@@ -164,6 +186,7 @@ export const MORE_VIDEOS = [
 
   // ---------- Drugs and alcohol (private) ----------
   v({ id: "alcohol-units", title: "Alcohol units and the low-risk guide", topic: "drugs", private: true, then: { flow: "alcohol", label: "Alcohol plan" },
+    cap: [["The NHS low-risk guide: up to 14 units a week, spread out.","A pint of ordinary beer is about 2 units."],["Chris has 8 pints over two days: about 16 units.","Spreading drinks and having drink-free days lowers the risk."]],
     setup: ["Chris wants to know if his drinking is risky.", "The NHS low-risk guide is no more than 14 units a week.", "It is best spread over three or more days, with some drink-free days.", "A pint of ordinary beer is about 2 units. A large glass of wine is about 3."],
     reveal: ["Chris has 4 pints on Friday and 4 on Saturday.", "That is about 16 units in two days: over the guide, and in a short time.", "Spreading drinks out and having drink-free days lowers the risk.", "Chris thinks about what he wants to change, if anything.", "He can talk to his support worker or a GP about it."],
     decision: { kind: "predict", prompt: "Chris has 4 pints on Friday and 4 on Saturday. About how many units is that?", hint: "A pint is about 2 units.",
@@ -174,6 +197,7 @@ export const MORE_VIDEOS = [
     scene: ["A kitchen table with a few empty beer cans with no readable branding and a glass, seen from the side, an adult's hand resting near them, evening light.", "The same table cleared, a glass of water and a closed calendar on it, soft morning light."] }),
 
   v({ id: "safer-drinking", title: "Planning a safer night out", topic: "drugs", private: true, then: { flow: "alcohol", label: "Alcohol plan" },
+    cap: [["Leah is going to a birthday on Saturday.","Last time she drank more than she meant to."],["Eat first, set a money limit, water between drinks.","Plan the way home. Her plan, her choice."]],
     setup: ["Leah is going to a friend's birthday on Saturday.", "Last time she drank more than she meant to and felt awful.", "She wants a plan for a safer night.", "She thinks about what has helped before."],
     reveal: ["Leah eats a proper meal before she goes.", "She sets a money limit and only takes that much.", "She has a soft drink or water between alcoholic drinks.", "She plans how to get home and who she'll go with.", "Her plan is her choice. Any step that helps is a good step."],
     decision: { kind: "choose", prompt: "Which ideas would Leah like to try? Pick any.", hint: PERSONAL,
@@ -184,6 +208,7 @@ export const MORE_VIDEOS = [
     scene: ["A plate with a simple home-cooked meal on a small table, a jacket on the chair back, an adult's hands holding a fork, warm evening light.", "A hallway by a front door at night with a bag, keys and a bottle of water on a shelf, a hand picking up the water, soft lamp light."] }),
 
   v({ id: "naloxone", title: "Naloxone: what it is", topic: "drugs", private: true, then: { flow: "drugs", label: "Recovery check-in" },
+    cap: [["Naloxone can reverse an opioid overdose for a short time.","Free kits and training are often available."],["Call 999 first. Give naloxone if you have it and know how.","Recovery position, and stay until help comes."]],
     setup: ["Kit's housemate uses opioids, like heroin.", "Kit has heard of naloxone but isn't sure what it is.", "Naloxone is a medicine that can reverse an opioid overdose for a short time.", "In England, people can often get a free kit and training from drug services and some pharmacies."],
     reveal: ["If someone may have overdosed, call 999 first.", "If you have naloxone and have been shown how, use it.", "Put the person in the recovery position.", "Stay with them until help comes. Naloxone wears off, so they still need care.", "Kit's support worker finds where to get a kit and training from the directory."],
     decision: { kind: "order", prompt: "Put these steps in order.", hint: "Getting help comes first.",
@@ -195,6 +220,7 @@ export const MORE_VIDEOS = [
 
   // ---------- Mental health ----------
   v({ id: "low-mood-day", title: "A plan for a low-mood day", topic: "mental", then: { material: "coping", label: "Make a coping plan" },
+    cap: [["Some mornings Ben feels heavy and low.","A plan made on a better day can help."],["Open the curtains. Do one small thing. Message someone.","If low days go on for weeks, talk to a GP."]],
     setup: ["Some mornings, Ben wakes up feeling heavy and low.", "On those days, even small things feel hard.", "It can help to have a simple plan made on a better day.", "Ben's plan has three small steps."],
     reveal: ["One: get up, open the curtains and have a drink of water.", "Two: do one small thing, like a shower or a short walk.", "Three: message or call one person he trusts.", "If the low days go on for weeks, Ben will talk to his GP.", "Small steps still count."],
     decision: { kind: "choose", prompt: "Which small steps might help on a low day? Pick any.", hint: PERSONAL,
@@ -205,6 +231,7 @@ export const MORE_VIDEOS = [
     scene: ["A dim bedroom in the morning with curtains closed and a thin line of daylight, an adult's hand reaching for the curtain.", "The same bedroom with curtains open, sunlight across a neatly pulled-up duvet, a glass of water on the bedside table."] }),
 
   v({ id: "grounding", title: "Grounding for anxious moments", topic: "mental", then: { material: "coping", label: "Make a coping plan" },
+    cap: [["Aisha's heart races in a busy shop.","Grounding can bring your mind back to now."],["5 things you see, 4 you feel, 3 you hear.","2 you smell, 1 you taste. Then breathe out slowly."]],
     setup: ["Aisha feels her heart racing in a busy shop.", "Her thoughts are going fast and she wants to leave.", "Grounding can help bring your mind back to now.", "One way uses your senses: 5, 4, 3, 2, 1."],
     reveal: ["Name 5 things you can see.", "4 things you can feel, like your feet on the floor.", "3 things you can hear. 2 things you can smell. 1 thing you can taste.", "Breathe out slowly, a bit longer than you breathe in.", "Aisha practises at home first, so it's easier when she needs it."],
     decision: { kind: "order", prompt: "Put the senses in the 5-4-3-2-1 order.", hint: "Start with what you can see.",
@@ -215,6 +242,7 @@ export const MORE_VIDEOS = [
     scene: ["Close view of an adult's feet in trainers standing still on a plain wooden floor, soft daylight, nothing else moving.", "An adult's hands resting open on their knees while seated on a sofa, a calm room with a plant, gentle light."] }),
 
   v({ id: "asking-for-help", title: "Asking for help when things are hard", topic: "mental", private: true, then: { material: "coping", label: "Make a coping plan" },
+    cap: [["Marcus has been struggling for weeks.","He thinks asking for help means failing. It doesn't."],["He tells his support worker how he really feels.","They look at his GP and talking therapies together."]],
     setup: ["Marcus has been struggling for a few weeks.", "He is not sleeping and doesn't want to see anyone.", "He thinks asking for help means he has failed.", "It doesn't. Asking for help is a strong thing to do."],
     reveal: ["Marcus tells his support worker how he really feels.", "They look at options together: his GP, or talking therapies he can refer himself to.", "He writes down two people he can talk to when things feel bad.", "If he ever feels unsafe, he knows to call 999.", "Talking is a first step, and he doesn't have to do it alone."],
     decision: { kind: "choose", prompt: "Who could Marcus talk to? Pick any.", hint: PERSONAL,
@@ -226,6 +254,7 @@ export const MORE_VIDEOS = [
 
   // ---------- Food ----------
   v({ id: "eat-well-budget", title: "Eating well on a budget", topic: "food", then: { flow: "budget", label: "Sort out my money" },
+    cap: [["Femi has £25 for food and runs out by Thursday.","He makes a list before he shops."],["Rice, pasta, tins, frozen veg and eggs go further.","He cooks a big pot and freezes some."]],
     setup: ["Femi has £25 for food this week.", "He often buys ready meals and snacks, and runs out by Thursday.", "He wants food that lasts the week and keeps him going.", "He makes a list before he shops."],
     reveal: ["Femi plans four simple meals he can cook more than once.", "He buys rice, pasta, tins of beans and tomatoes, frozen veg and eggs.", "Frozen veg is cheap and just as good for you.", "He cooks a big pot and freezes some for later.", "His £25 now lasts all week."],
     decision: { kind: "choose", prompt: "Which basket lasts longer for £25?", hint: "Think about meals, not snacks.",
@@ -236,6 +265,7 @@ export const MORE_VIDEOS = [
     scene: ["A small kitchen counter with a few plain unbranded tins, a bag of pasta and a bag of frozen vegetables, an adult's hands unpacking them, daylight.", "A large pot simmering on a hob with steam rising, a few plain food boxes stacked beside it, warm light."] }),
 
   v({ id: "fridge-safety", title: "Fridge safety and food hygiene", topic: "food", then: { material: "general", label: "Make a short handout" },
+    cap: [["Rosa shares a fridge with three housemates.","Raw chicken is on top. Leftovers have no date."],["Raw meat goes on the bottom shelf, covered.","Date leftovers and eat them within two days."]],
     setup: ["Rosa shares a fridge with three housemates.", "She opens it and something smells off.", "Raw chicken is on the top shelf, above some salad.", "There are leftovers with no date on them."],
     reveal: ["Raw meat goes on the bottom shelf, covered, so it can't drip.", "Ready-to-eat food goes above it.", "Leftovers are best eaten within two days. Label them with the date.", "Check use-by dates. After the use-by date, throw it away.", "A clean, cold fridge keeps everyone well."],
     decision: { kind: "tap", prompt: "Tap the things in this fridge that need fixing.", hint: "There are two.",
@@ -247,6 +277,7 @@ export const MORE_VIDEOS = [
 
   // ---------- Home ----------
   v({ id: "laundry", title: "Doing a wash", topic: "home", then: { material: "general", label: "Make a short handout" },
+    cap: [["Will is doing his first wash on his own.","Jeans, white T-shirts and a red top. What goes together?"],["Keep whites apart from strong colours.","30 or 40 degrees, a little detergent, hang it up soon."]],
     setup: ["Will hasn't used a washing machine on his own before.", "He has a pile of clothes: jeans, white T-shirts and a red top.", "He isn't sure what can go in together.", "The labels inside clothes tell you how to wash them."],
     reveal: ["Will keeps whites apart from strong colours like the red top.", "Most everyday clothes are fine on a 30 or 40 degree wash.", "He uses a small amount of detergent: more isn't better.", "He hangs the clothes up soon after, so they don't smell.", "Now he has clean clothes for the week."],
     decision: { kind: "choose", prompt: "Which load is safest for the white T-shirts?", hint: "Strong colours can run.",
@@ -257,6 +288,7 @@ export const MORE_VIDEOS = [
     scene: ["A pile of clothes on a bed being sorted into two piles by an adult's hands, a white T-shirt and a red top visible, daylight.", "A washing machine door being closed by a hand, a folding drying rack with clean clothes beside it, soft light."] }),
 
   v({ id: "kitchen-clean", title: "Cleaning a kitchen", topic: "home", then: { material: "general", label: "Make a short handout" },
+    cap: [["Hassan's kitchen feels like too big a job.","Small steps make it easier."],["Rubbish, dishes, worktops, then the floor.","Twenty minutes, and it feels much better."]],
     setup: ["Hassan's kitchen has a sink of dishes and a sticky worktop.", "It feels too big a job, so he keeps putting it off.", "Breaking it into small steps makes it easier.", "Working from top to bottom saves doing things twice."],
     reveal: ["First, clear rubbish into the bin.", "Then wash the dishes in hot soapy water.", "Then wipe the worktops and the hob.", "Last, sweep or wipe the floor.", "Twenty minutes, and the kitchen feels much better."],
     decision: { kind: "order", prompt: "Put Hassan's cleaning steps in order.", hint: "Top to bottom, floor last.",
@@ -267,6 +299,7 @@ export const MORE_VIDEOS = [
     scene: ["A small kitchen with a sink full of dishes and a cluttered worktop, seen from the doorway, an adult's back to camera, daylight.", "The same kitchen clean and tidy, dishes drying on a rack, a cloth folded on the sink, bright light."] }),
 
   v({ id: "fire-safety", title: "Fire safety in a shared house", topic: "home", then: { material: "general", label: "Make a short handout" },
+    cap: [["Lena moves into a shared house.","She spots a blocked fire door, a heater and a crowded plug."],["Keep fire doors shut and clear. Give heaters space.","Fire? Get out, stay out, call 999."]],
     setup: ["Lena moves into a shared house.", "On the landing, she sees bags piled in front of the fire door.", "In her room, a heater is close to the curtains.", "A phone charger is plugged into an extension lead with lots of plugs."],
     reveal: ["Fire doors must stay shut and clear. They slow a fire down.", "Heaters need space, away from curtains, bedding and clothes.", "Don't overload extension leads or charge things on the bed.", "Test your smoke alarm and tell staff if one is beeping or missing.", "If there is a fire: get out, stay out, call 999."],
     decision: { kind: "tap", prompt: "Tap the fire risks.", hint: "There are three.",
@@ -278,6 +311,7 @@ export const MORE_VIDEOS = [
 
   // ---------- Digital ----------
   v({ id: "email-safely", title: "Setting up an email account safely", topic: "digital", then: { material: "general", label: "Make a short handout" },
+    cap: [["Priya is making an email account for job applications.","She's thinking of using her name and birthday as a password."],["Three random words make a strong password.","Use a different one for each account. Keep it private."]],
     setup: ["Priya needs an email address for job applications.", "She is setting one up on her phone.", "It asks her to pick a password.", "She is thinking of using her name and birthday."],
     reveal: ["Names and birthdays are easy to guess.", "Three random words make a strong password, like teapot river lantern.", "Use a different password for each account.", "Turn on the extra code check if it offers one.", "Keep passwords private. Your support worker should never ask for them."],
     decision: { kind: "choose", prompt: "Which password is strongest?", hint: "Think about what's hard to guess.",
@@ -288,6 +322,7 @@ export const MORE_VIDEOS = [
     scene: ["Over-the-shoulder view of an adult holding a phone at a desk, the screen softly blurred with no readable text, a notebook closed beside it, daylight.", "The same phone placed on the desk, the adult giving a small thumbs-up with one hand out of focus, warm light."] }),
 
   v({ id: "spot-phishing", title: "Spotting a phishing email", topic: "digital", then: { material: "general", label: "Make a short handout" },
+    cap: [["Callum gets an email that looks like it's from his bank.","It says his account is locked and asks for his password."],["Banks won't ask for your password by email.","Callum deletes it and checks his banking app instead."]],
     setup: ["Callum gets an email that looks like it's from his bank.", "It says his account is locked.", "It asks him to click a link and enter his password.", "The email starts \"Dear customer\"."],
     reveal: ["Banks won't ask for your password by email.", "A general greeting like \"Dear customer\" is a warning sign.", "A link to log in is a warning sign: go to the bank's app instead.", "Callum doesn't click. He deletes it and checks his banking app.", "If in doubt, call the number on the back of your card."],
     decision: { kind: "tap", prompt: "Tap the warning signs in this email.", hint: "There are three.",
@@ -298,6 +333,7 @@ export const MORE_VIDEOS = [
     scene: ["Over-the-shoulder view of an adult at a laptop on a kitchen table, the screen showing only soft blurred shapes, a mug beside it, daylight.", "The laptop lid being gently closed by a hand, a phone beside it on the table, calm light."] }),
 
   v({ id: "online-forms", title: "Filling in an online form", topic: "digital", then: { material: "general", label: "Make a short handout" },
+    cap: [["Zara has a long online form to fill in.","She's worried about getting it wrong."],["Get documents ready, then fill one box at a time.","Check your answers. Write down the reference number."]],
     setup: ["Zara is applying for something online.", "The form has lots of boxes and she's worried about getting it wrong.", "Getting things ready first makes it easier.", "She also needs to know how to save her progress."],
     reveal: ["Zara gets her ID, address and National Insurance number ready first.", "She reads each question slowly and fills in one box at a time.", "Boxes with a star usually must be filled in.", "She checks the answers on the last page before sending.", "She writes down any reference number she's given."],
     decision: { kind: "order", prompt: "Put Zara's steps in order.", hint: "Get things ready first.",
@@ -309,6 +345,7 @@ export const MORE_VIDEOS = [
 
   // ---------- Family ----------
   v({ id: "rebuilding-contact", title: "Rebuilding contact with family", topic: "family", then: { material: "general", label: "Make a short handout" },
+    cap: [["Andy hasn't spoken to his sister for three years.","He'd like to get back in touch."],["He writes a short, kind message with no blame.","She may take time to reply. Reaching out was brave."]],
     setup: ["Andy hasn't spoken to his sister for three years.", "He misses her and wants to get back in touch.", "He's worried she will be angry or won't reply.", "He thinks about a small first step."],
     reveal: ["Andy writes a short, kind message without blaming anyone.", "He says he'd like to be in touch, with no pressure.", "He reads it to his support worker first.", "He knows she may not reply, or may take time.", "Whatever happens, reaching out was brave."],
     decision: { kind: "choose", prompt: "Which first message feels right to Andy?", hint: PERSONAL,
@@ -319,6 +356,7 @@ export const MORE_VIDEOS = [
     scene: ["An adult's hands holding a blank greeting card and a pen at a table by a window, an envelope beside it, soft daylight.", "The sealed blank envelope propped against a mug on the table, the hands resting nearby, warm light."] }),
 
   v({ id: "healthy-boundaries", title: "Healthy boundaries", topic: "family", then: { material: "coping", label: "Make a coping plan" },
+    cap: [["Tasha's cousin keeps borrowing money and not paying it back.","Tasha ends up short for her bills."],["\"I can't lend money, but I can help you find support.\"","A clear, kind no. Looking after yourself isn't selfish."]],
     setup: ["Tasha's cousin keeps asking to borrow money.", "She never pays it back, and Tasha ends up short.", "Tasha wants to help, but she also needs to pay her bills.", "Saying no feels hard."],
     reveal: ["A boundary is a clear, kind limit.", "Tasha says, \"I can't lend money, but I can help you look for support.\"", "She says it calmly, without long excuses.", "Her cousin is annoyed, but Tasha keeps her bill money safe.", "Looking after yourself is not selfish."],
     decision: { kind: "choose", prompt: "Which reply sets a clear, kind boundary?", hint: "Clear and calm.",
@@ -330,6 +368,7 @@ export const MORE_VIDEOS = [
 
   // ---------- Community ----------
   v({ id: "joining-group", title: "Joining a local group", topic: "community", then: { material: "general", label: "Make a short handout" },
+    cap: [["Ibrahim has just moved and doesn't know anyone.","There's a walking group, a cooking club and football."],["He tries the walking group once, with his support worker.","Awkward at first, then easier."]],
     setup: ["Ibrahim has just moved to a new area.", "He doesn't know anyone and spends most days alone.", "His support worker shows him some groups nearby.", "There is a walking group, a cooking club and a football session."],
     reveal: ["Ibrahim picks the walking group. It's free and on Wednesdays.", "He asks if his support worker can go with him the first time.", "He goes once, just to see.", "It feels awkward at first, then easier.", "Trying something once is a good start."],
     decision: { kind: "choose", prompt: "Which group might suit Ibrahim? Pick any.", hint: PERSONAL,
@@ -340,6 +379,7 @@ export const MORE_VIDEOS = [
     scene: ["A park path with a small group of adults walking away from the camera, autumn trees, soft daylight, no faces visible.", "Close view of several pairs of trainers walking side by side on a path, leaves on the ground, warm light."] }),
 
   v({ id: "good-housemate", title: "Being a good housemate", topic: "community", then: { material: "general", label: "Make a short handout" },
+    cap: [["Ola's housemate plays music late. Ola can't sleep.","And the bins are overflowing."],["When he's calm, Ola asks for quiet after eleven.","At the house meeting, they agree a bin rota."]],
     setup: ["Ola's housemate plays music late at night.", "Ola can't sleep and is getting angry.", "The kitchen bins are overflowing and no one takes them out.", "Ola wants to sort things out without a row."],
     reveal: ["Ola waits until he is calm, then talks to his housemate.", "He says, \"I can't sleep with music after eleven. Could you turn it down?\"", "At the house meeting, they agree a bin rota.", "If talking doesn't work, he can tell staff.", "Small agreements make a shared house easier."],
     decision: { kind: "choose", prompt: "What's the best first step for Ola?", hint: "Calm first.",
@@ -351,6 +391,7 @@ export const MORE_VIDEOS = [
 
   // ---------- Work ----------
   v({ id: "cv-basics", title: "CV basics", topic: "work", then: { material: "cv", label: "Start a CV" },
+    cap: [["Mo wants warehouse work but has no CV.","A CV is one or two pages about you."],["Contact details, about me, work, then skills.","Gaps are okay. You choose what to say."]],
     setup: ["Mo wants to apply for warehouse jobs.", "He doesn't have a CV and doesn't know where to start.", "A CV is a short list of who you are and what you can do.", "One or two pages is enough."],
     reveal: ["At the top: his name and how to contact him.", "Then a few lines about him and the work he wants.", "Then any jobs, volunteering or training, newest first.", "Then his skills, like teamwork, lifting safely, or being on time.", "Gaps are okay. He can say he was focusing on his health or family."],
     decision: { kind: "order", prompt: "Put Mo's CV sections in order.", hint: "Contact details first.",
@@ -361,6 +402,7 @@ export const MORE_VIDEOS = [
     scene: ["Over-the-shoulder view of an adult at a desk with a blank sheet of paper and a pen, a laptop softly blurred beside it, daylight.", "A few printed blank pages stacked neatly on the desk and slid into a clear folder by a hand, warm light."] }),
 
   v({ id: "interview-practice", title: "Practising for an interview", topic: "work", then: { material: "interview", label: "Interview practice sheet" },
+    cap: [["Ella has a café interview on Monday.","She's nervous she will freeze."],["Short answer: who she is, her strengths, why this job.","She practises out loud twice. Pausing to think is fine."]],
     setup: ["Ella has a job interview at a café on Monday.", "She's nervous she will freeze.", "Practising answers out loud helps.", "A common first question is \"Tell me about yourself\"."],
     reveal: ["Ella keeps her answer short: three sentences.", "Who she is, what she's good at, and why she wants this job.", "She practises with her support worker twice.", "She plans her outfit and her journey the night before.", "On the day, it's fine to pause and think before answering."],
     decision: { kind: "choose", prompt: "Which answer to \"Tell me about yourself\" works best?", hint: "Short and about the job.",
@@ -371,6 +413,7 @@ export const MORE_VIDEOS = [
     scene: ["Two chairs facing each other at a small table in a bright room, two adults' hands resting on the table, faces out of frame, daylight.", "A smart shirt on a hanger on a wardrobe door with polished shoes below, morning light."] }),
 
   v({ id: "travel-to-work", title: "Planning the journey to work", topic: "work", then: { flow: "job", label: "Look for a job" },
+    cap: [["Kofi starts a new job at 8 on Monday.","He's never been to the building before."],["He picks a bus that gets there at 7:45.","He does a practice trip on Sunday."]],
     setup: ["Kofi starts a new job at 8 in the morning on Monday.", "He has never been to the building before.", "Being late on day one would feel awful.", "He wants to plan the journey."],
     reveal: ["Kofi checks the bus times the day before.", "He picks a bus that gets him there 15 minutes early.", "He does a practice trip on Sunday.", "He saves the work phone number in case of delays.", "If he's going to be late, he calls before his start time."],
     decision: { kind: "choose", prompt: "Kofi starts at 8. Which bus should he catch?", hint: "Give some spare time.",
@@ -382,6 +425,7 @@ export const MORE_VIDEOS = [
 
   // ---------- Education ----------
   v({ id: "starting-college", title: "Starting a college course", topic: "education", then: { material: "enrol", label: "Enrolment checklist" },
+    cap: [["Lucy wants to study maths and English.","Many colleges run free courses for adults."],["At the open day she asks: when, how much, what to bring.","On the first day, everyone else is new too."]],
     setup: ["Lucy wants to do a course in maths and English.", "She left school without exams and feels nervous.", "Many colleges run free courses for adults.", "She needs to enrol before the course starts."],
     reveal: ["Lucy goes to an open day with her support worker.", "She asks what day the course runs and if it's free for her.", "She takes ID and proof of address to enrol.", "She plans how to get there each week.", "On the first day, everyone else is new too."],
     decision: { kind: "choose", prompt: "Which questions should Lucy ask at the open day? Pick all that fit.", hint: "Think about time and money.",
@@ -392,6 +436,7 @@ export const MORE_VIDEOS = [
     scene: ["A bright, empty college classroom with tables and chairs, a backpack on one chair, daylight through large windows.", "An adult seen from behind sitting at a table in the classroom opening a notebook, warm light."] }),
 
   v({ id: "volunteering", title: "Trying volunteering", topic: "education", then: { flow: "job", label: "Look for a job" },
+    cap: [["Rich wants to build his confidence.","Volunteering can teach skills and help you meet people."],["He helps at a food bank two hours a week.","He adds it to his CV and tells his work coach."]],
     setup: ["Rich hasn't worked for a long time.", "He wants something to do and to build his confidence.", "Volunteering can help you learn skills and meet people.", "It can also look good on a CV."],
     reveal: ["Rich chooses a food bank that needs help on Tuesdays.", "He starts with two hours a week.", "He learns to sort donations and work in a team.", "He adds it to his CV.", "If he gets benefits, he tells his work coach about it."],
     decision: { kind: "choose", prompt: "What could Rich get from volunteering? Pick all that fit.", hint: "There's more than one.",
@@ -403,6 +448,7 @@ export const MORE_VIDEOS = [
 
   // ---------- Travel ----------
   v({ id: "bus-journey", title: "Planning a bus journey", topic: "travel", then: { material: "general", label: "Make a short handout" },
+    cap: [["Ana has a hospital appointment across the city.","She's never taken that bus before."],["The planner shows bus 7 at 9:15. She writes it down.","She leaves 20 minutes extra, just in case."]],
     setup: ["Ana has a hospital appointment across the city.", "She has never taken that bus before.", "She wants to plan so she isn't late or lost.", "Her support worker shows her a journey planner."],
     reveal: ["Ana puts in where she's starting and where she's going.", "The planner shows bus 7 at 9:15, then a five-minute walk.", "She writes down the bus number, the stop and the time.", "She leaves 20 minutes extra in case of delays.", "If she gets lost, she can ask the driver or call her support worker."],
     decision: { kind: "order", prompt: "Put Ana's planning steps in order.", hint: "Start with where she's going.",
@@ -413,6 +459,7 @@ export const MORE_VIDEOS = [
     scene: ["Over-the-shoulder view of an adult on a sofa holding a phone showing only a soft blurred map shape, a coat beside them, daylight.", "A bus stop on a UK street with a bus arriving, an adult seen from behind stepping forward, soft daylight, no readable signs."] }),
 
   v({ id: "bus-pass", title: "Getting a bus pass or cheaper travel", topic: "travel", then: { material: "general", label: "Make a short handout" },
+    cap: [["Jay pays £2 a ride, 10 rides a week.","Is there a cheaper way?"],["Singles cost £20. A weekly pass costs £15.","He saves £5 a week. Some people get free travel."]],
     setup: ["Jay takes the bus most days and the cost adds up.", "He pays for a single ticket each time.", "He wonders if there's a cheaper way.", "Many areas have weekly passes, and some people can get free or cheaper travel."],
     reveal: ["Jay works out he spends about £20 a week on singles.", "A weekly pass in his area costs less than that.", "Some people with a disability, or of pension age, can get a free pass.", "His support worker helps him check what he can get.", "Saving on travel leaves more for other things."],
     decision: { kind: "predict", prompt: "Jay pays £2 a ride, 10 rides a week. A weekly pass is £15. Which is cheaper?", hint: "2 times 10.",
@@ -424,6 +471,7 @@ export const MORE_VIDEOS = [
 
   // ---------- Housing ----------
   v({ id: "moving-on", title: "Getting ready to move on", topic: "housing", then: { material: "general", label: "Make a short handout" },
+    cap: [["Sami hopes to move into his own flat soon.","He and his support worker make a checklist."],["Bills, cooking, contacting services, papers in one place.","Each tick shows how far he's come."]],
     setup: ["Sami has lived in supported housing for a year.", "He hopes to move into his own flat soon.", "Moving on means doing more things for himself.", "He and his support worker make a checklist."],
     reveal: ["Can he budget and pay bills on time?", "Can he cook simple meals and keep a home clean?", "Does he know how to contact services on his own?", "Has he got his ID and papers in one place?", "Ticking things off shows how far he's come."],
     decision: { kind: "choose", prompt: "Which of these is Sami ready for? Pick any.", hint: PERSONAL,
@@ -434,6 +482,7 @@ export const MORE_VIDEOS = [
     scene: ["A tidy single room in supported housing with a few cardboard boxes stacked by the wall, an adult's hands taping one shut, daylight.", "An empty, bright new flat living room with boxes in the middle and keys on a windowsill, warm light."] }),
 
   v({ id: "viewing-flat", title: "Viewing a flat", topic: "housing", then: { material: "general", label: "Make a short handout" },
+    cap: [["Bea is going to view a flat.","Some problems are easy to miss."],["She checks for damp, the door lock and a smoke alarm.","She asks about rent, bills and the gas safety record."]],
     setup: ["Bea is going to view a flat.", "She's excited, but she wants to check it properly.", "Some problems are easy to miss on a quick look.", "She takes a list of things to check."],
     reveal: ["Bea checks for damp or mould on walls and ceilings.", "She checks the windows and front door lock.", "She looks for a smoke alarm.", "She asks how much the rent and bills are, and what is included.", "She asks to see the gas safety record."],
     decision: { kind: "tap", prompt: "Tap the things Bea should look at closely.", hint: "There are three.",
@@ -444,6 +493,7 @@ export const MORE_VIDEOS = [
     scene: ["An empty living room in a UK flat seen from the doorway, a small dark patch in a ceiling corner, an adult's back to camera, daylight.", "Close view of a hand testing a front door lock with a key, the hallway behind, soft light."] }),
 
   v({ id: "report-repair", title: "Reporting a repair", topic: "housing", then: { material: "letter", label: "Help with a letter" },
+    cap: [["Nell's bedroom window won't close.","Cold air is coming in."],["She reports it, takes a photo and notes the date.","If nothing happens, she follows it up."]],
     setup: ["Nell's bedroom window won't close properly.", "Cold air is coming in and her room is freezing.", "She doesn't know who to tell.", "Small repairs can turn into big ones if no one knows."],
     reveal: ["Nell reports it to her housing staff the way they ask.", "She says what's wrong, where, and since when.", "She takes a photo of the window.", "She writes down the date she reported it.", "If nothing happens, she follows it up."],
     decision: { kind: "order", prompt: "Put Nell's steps in order.", hint: "Tell someone first.",
@@ -455,6 +505,7 @@ export const MORE_VIDEOS = [
 
   // ---------- Safety (private) ----------
   v({ id: "cuckooing", title: "Cuckooing: when someone takes over your home", topic: "safety", private: true, then: { material: "general", label: "Make a short handout" },
+    cap: [["Lee's new friends come every day and won't leave.","Strangers visit. Bags are stored in his room."],["This is cuckooing. It is not Lee's fault.","He tells his support worker when it's safe. In danger, 999."]],
     setup: ["Lee met some new friends who are very generous.", "Now they come to his flat every day and won't leave.", "They bring people he doesn't know and store bags in his room.", "Lee feels scared in his own home."],
     reveal: ["This is called cuckooing. It's when someone takes over your home for crime.", "It is not Lee's fault.", "He tells his support worker when the others aren't there.", "His support worker follows the safeguarding steps and can contact the police with him.", "If he's in danger, he calls 999."],
     decision: { kind: "choose", prompt: "Which of these are warning signs of cuckooing? Pick all that fit.", hint: "Think about control.",
@@ -465,6 +516,7 @@ export const MORE_VIDEOS = [
     scene: ["A flat's front door seen from inside, slightly ajar with a few pairs of shoes piled by it, dim evening light.", "The same door closed with the chain on, an adult's hand resting on the handle, calm lamp light."] }),
 
   v({ id: "getting-help", title: "Where to get help in a crisis", topic: "safety", private: true, then: { material: "general", label: "Make a short handout" },
+    cap: [["If something went wrong at night, who would Mia contact?","Knowing before you need it helps."],["Someone in danger or badly hurt: call 999.","Daytime worries: your support worker."]],
     setup: ["Mia's support worker asks her a question.", "If something went wrong late at night, who would you contact?", "Mia isn't sure.", "Knowing before you need it can make a big difference."],
     reveal: ["If someone is in danger or badly hurt, call 999.", "For worries in the daytime, contact your support worker.", "Your support worker can also give you contacts for other services.", "Mia saves the contacts she needs in her phone.", "She knows what to do now, before she needs it."],
     decision: { kind: "choose", prompt: "Someone is badly hurt. What should Mia do?", hint: "This is an emergency.",
@@ -475,6 +527,7 @@ export const MORE_VIDEOS = [
     scene: ["An adult seen from behind sitting on the edge of a bed at night, a lamp on, a phone held loosely in one hand, the screen softly blurred.", "A phone on a bedside table beside the lamp, the room calm and softly lit."] }),
 
   v({ id: "safe-contact-plan", title: "Staying safe: a contact plan", topic: "safety", private: true, then: { material: "general", label: "Make a short handout" },
+    cap: [["A safe-contact plan helps if things at home get worse.","You make it in private with your support worker."],["Who you could go to, and a safe way to reach you.","Emergency: 999. You are not to blame."]],
     setup: ["Sometimes people feel unsafe with someone close to them.", "A safe-contact plan helps you know what to do if things get worse.", "It is made with your support worker, in private.", "You choose what goes in it."],
     reveal: ["Who you could go to if you needed to leave quickly.", "A safe way for your support worker to contact you.", "Where you would keep important things, like ID.", "In an emergency, call 999. If you can't speak, stay on the line.", "You are not to blame, and you don't have to do this alone."],
     decision: { kind: "choose", prompt: "Which parts would you like in your plan? Pick any.", hint: PERSONAL,
@@ -486,6 +539,7 @@ export const MORE_VIDEOS = [
 
   // ---------- ID ----------
   v({ id: "getting-id", title: "Getting photo ID", topic: "id", then: { material: "letter", label: "Help with a letter" },
+    cap: [["Rhys needs photo ID to open a bank account.","He lost his passport years ago."],["He may need a birth certificate, a photo and the fee.","He uses the official government website only."]],
     setup: ["Rhys needs photo ID to open a bank account.", "He lost his passport years ago.", "Without ID, lots of things get harder.", "He talks to his support worker about options."],
     reveal: ["Options can include a passport, a driving licence or a provisional licence.", "Some places accept other ID, so ask what they take.", "You may need a birth certificate first.", "There is usually a cost, so plan it in the budget.", "His support worker helps him use the official government website."],
     decision: { kind: "choose", prompt: "What might Rhys need first? Pick all that fit.", hint: "Think about proof of who he is.",
@@ -496,6 +550,7 @@ export const MORE_VIDEOS = [
     scene: ["A table with a blank passport-style booklet with no markings, a blank envelope and a pen, an adult's hands resting beside them, daylight.", "The same items placed neatly into a plain folder, a hand closing it, warm light."] }),
 
   v({ id: "documents-safe", title: "Keeping documents safe", topic: "id", then: { material: "general", label: "Make a short handout" },
+    cap: [["Holly's important papers are all over her room.","She can never find what she needs."],["ID, tenancy and letters go in one zip folder.","She keeps it private and dry."]],
     setup: ["Holly's important papers are scattered around her room.", "Her birth certificate is in a drawer. Her tenancy is in a bag.", "When she needs something, she can't find it.", "She wants one safe place for everything."],
     reveal: ["Holly gets a plastic wallet folder with a zip.", "She puts in her ID, tenancy, benefit letters and bank letters.", "She keeps it somewhere private and dry.", "She takes photos of key documents and stores them safely.", "Now she can find things in seconds."],
     decision: { kind: "choose", prompt: "Which papers should go in Holly's folder? Pick all that fit.", hint: "Important papers.",
@@ -507,6 +562,7 @@ export const MORE_VIDEOS = [
 
   // ---------- Language ----------
   v({ id: "using-interpreter", title: "Using an interpreter", topic: "language", then: { material: "appt", label: "Make an appointment checklist" },
+    cap: [["Yusuf has a housing appointment.","Official words in English are hard for him."],["He asks for an interpreter when he books.","Staff talk to Yusuf, not the interpreter."]],
     setup: ["Yusuf has a housing appointment.", "His English is good for everyday things, but not for official words.", "He worries he'll miss something important.", "He can ask for an interpreter."],
     reveal: ["Yusuf asks for an interpreter when he books.", "He tells them which language and dialect he speaks.", "In the meeting, the staff speak to Yusuf, not to the interpreter.", "He can ask them to repeat or explain anything.", "Family and friends shouldn't be used to interpret important things."],
     decision: { kind: "predict", prompt: "When should Yusuf ask for an interpreter?", hint: "They need time to arrange it.",
@@ -517,6 +573,7 @@ export const MORE_VIDEOS = [
     scene: ["Three chairs around a small round table in a quiet meeting room, seen from the side, a jug of water in the middle, daylight.", "Hands of three adults on the table, one gesturing gently, faces out of frame, warm light."] }),
 
   v({ id: "learning-english", title: "Finding an English class", topic: "language", then: { material: "course", label: "Course plan" },
+    cap: [["Hana wants to improve her English.","Classes for adults are often called ESOL."],["A short test finds the right level.","She picks a morning class near home."]],
     setup: ["Hana wants to improve her English.", "She'd like to talk to her neighbours and read letters.", "There are classes for adults, often called ESOL.", "Some are free, and some are in community centres."],
     reveal: ["Hana's support worker finds classes from the directory.", "She goes for a short test to find the right level.", "She picks a class in the morning, near her home.", "She practises a little each day, with apps or TV.", "Every week it gets a bit easier."],
     decision: { kind: "choose", prompt: "What matters most to Hana when choosing a class? Pick any.", hint: PERSONAL,
@@ -528,6 +585,7 @@ export const MORE_VIDEOS = [
 
   // ---------- Immigration ----------
   v({ id: "adviser-questions", title: "Preparing questions for an immigration adviser", topic: "immigration", then: { material: "appt", label: "Make an appointment checklist" },
+    cap: [["Samuel has an immigration adviser appointment.","Only the adviser can give advice on his case."],["Main question first. Letters in date order.","Deadlines noted. Next steps written down."]],
     setup: ["Samuel has an appointment with an immigration adviser.", "He is worried and doesn't know what to ask.", "Only a qualified adviser can give advice on his case.", "His support worker helps him get ready, not give advice."],
     reveal: ["Samuel writes down his main question first.", "He brings his letters in date order, in a folder.", "He notes any deadlines on the letters.", "He asks for an interpreter if he needs one.", "He writes down what the adviser tells him to do next."],
     decision: { kind: "order", prompt: "Put Samuel's preparation in order.", hint: "Main question first.",
@@ -538,6 +596,7 @@ export const MORE_VIDEOS = [
     scene: ["Hands placing blank letters in a neat pile inside a plain folder at a kitchen table, daylight.", "The closed folder on a table next to a blank notepad and pen, a hand resting on it, warm light."] }),
 
   v({ id: "immigration-letters", title: "Checking official letters for deadlines", topic: "immigration", then: { material: "letter", label: "Help with a letter" },
+    cap: [["Leyla gets a long official letter and feels scared.","Some letters have deadlines that really matter."],["Look for who sent it, the date, and any deadline.","Reply by 3 April. She sees an adviser before then."]],
     setup: ["Leyla gets an official letter.", "It's long and uses difficult words.", "She feels scared and puts it in a drawer.", "Some letters have deadlines that really matter."],
     reveal: ["Leyla looks for three things: who sent it, the date, and any deadline.", "This letter asks her to reply by 3 April.", "She writes the date on her calendar.", "She takes the letter to a qualified adviser before then.", "Dealing with it early gives more options."],
     decision: { kind: "tap", prompt: "Tap the deadline on this letter.", hint: "Look for \"by\".",

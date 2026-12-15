@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { MORE_VIDEOS, VIDEO_STYLE } from "./public/videolib-more.js";
+import { MORE_VIDEOS, VIDEO_STYLE, VIDEO_STYLES } from "./public/videolib-more.js";
 import { TOPICS } from "./public/guide.js";
 import { FLOWS } from "./public/activity.js";
 import { KINDS } from "./public/material.js";
@@ -56,16 +56,16 @@ test("sensitive topics are private", () => {
   assert.equal(MORE_VIDEOS.find((v) => v.id === "asking-for-help").private, true);
 });
 
-test("captions are in order and end within 35 seconds", () => {
+test("captions are in order and fit a 10-12 second clip", () => {
   for (const v of MORE_VIDEOS) for (const seg of ["setup", "reveal"]) {
     const c = v.captions[seg];
-    assert.ok(c.length >= 3, `${v.id} ${seg}`);
+    assert.ok(c.length >= 2, `${v.id} ${seg}`);
     let last = 0;
     for (const [s, e, text] of c) {
       assert.ok(s >= last && e > s && text, `${v.id} ${seg} at ${s}`);
       last = e;
     }
-    assert.ok(last <= 35, `${v.id} ${seg} ends at ${last}`);
+    assert.ok(last >= 7 && last <= 12, `${v.id} ${seg} ends at ${last}`);
   }
 });
 
@@ -79,10 +79,9 @@ test("no phone numbers, links or dosage words; only 999", () => {
   }
 });
 
-test("prompts keep the cheap silent style", () => {
-  assert.match(VIDEO_STYLE, /silent/i);
-  assert.match(VIDEO_STYLE, /no text/i);
-  assert.match(VIDEO_STYLE, /static camera/i);
-  assert.match(VIDEO_STYLE, /no faces in close-up/i);
-  assert.match(VIDEO_STYLE, /16:9/);
+test("every style keeps the cheap silent rules, and realistic is the default", () => {
+  assert.equal(VIDEO_STYLE, VIDEO_STYLES.realistic);
+  for (const s of Object.values(VIDEO_STYLES)) {
+    for (const re of [/silent/i, /10-second/, /no text/i, /static camera/i, /no faces in close-up/i, /16:9/]) assert.match(s, re);
+  }
 });
