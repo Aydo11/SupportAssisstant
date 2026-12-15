@@ -2072,6 +2072,15 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
 .see-all>summary,.st-fold>summary{cursor:pointer;min-height:44px;padding:10px 0}
 .sent{all:unset;cursor:pointer;border-radius:4px;display:inline}.sent:hover,.sent[aria-expanded=true]{background:color-mix(in srgb,var(--brand) 14%,transparent)}
 .sent:focus-visible{outline:2px solid var(--brand);outline-offset:2px}.sent-src{display:block;font-size:14px;margin:2px 0 6px;color:var(--muted)}
+.wr-path{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:6px}
+.wr-step{display:flex;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:12px;color:var(--muted)}
+.wr-n{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-weight:700;border:2px solid currentColor}
+.wr-step[data-state=now]{color:inherit;font-weight:700;border-color:var(--brand);background:var(--brand-soft)}.wr-step[data-state=now] .wr-n{background:var(--brand);border-color:var(--brand);color:#fff}
+.wr-step[data-state=done] .wr-n{background:var(--green-soft);color:var(--green-ink);border-color:var(--green-line)}
+.wu-hint{font-size:14px}.wu-sec[data-state=done]:not([open]) .wu-hint,.wu-sec[data-state=optional]:not([open]) .wu-hint{display:none}
+#wu-todo .wu-sec[data-state=check]{border-color:var(--brand)}
+.gap-ask{all:unset;cursor:pointer;display:block;padding:4px 0;min-height:44px}.gap-ask:focus-visible{outline:2px solid var(--brand);outline-offset:2px}.gap-ask .muted{display:block;font-size:14px;text-decoration:underline}
+.flash{outline:3px solid var(--brand);outline-offset:3px;border-radius:8px}
 
 /* ---------- Progress and the growth tree (progressview.js, growth.js) ---------- */
 .pg-win{display:grid;gap:4px;padding:8px 0;border-top:1px solid var(--line)}.pg-win:first-of-type{border-top:0}

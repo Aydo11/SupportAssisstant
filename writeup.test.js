@@ -92,7 +92,7 @@ test("each part has one status that matches what is in it and what the checks sa
   assert.deepEqual([seem.kind, seem.label], ["needed", "Needed"]);
   assert.match(seem.need[0], /presented/);
   // Filled from what you said and not checked yet: Check.
-  assert.equal(status(full, step, "did", { filled: true, toCheck: true }).label, "Check");
+  assert.equal(status(full, step, "did", { filled: true, toCheck: true }).label, "Check this");
   // Next steps: the gap already asks, so the warning is not said twice.
   assert.equal(status(full, [], "next").need.length, 1);
 });

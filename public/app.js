@@ -53,7 +53,7 @@ import { stayLine, stayLength, plans, planWeek } from "/stay.js";
 import { REASONS as SWAP_REASONS, swapWeeks, swapProblems, timesSwapped, REVIEW_AFTER, HIGH, MAX_CHECK_INS } from "/swap.js";
 import { intakePage } from "/intake.js";
 import { focusOptions, overdueRisks, chosenLine } from "/focus.js";
-import { PARTS, GROUPS, partOf, partFor, redirectFor, writeUpGaps, partStatus, tidyPreview, signLeft as signReasons, nextMove, nextQuestions, timeOnFrom, sentenceSource, noteSources } from "/writeup.js";
+import { PARTS, GROUPS, partOf, partFor, redirectFor, writeUpGaps, partStatus, tidyPreview, signLeft as signReasons, nextMove, nextQuestions, timeOnFrom, sentenceSource, noteSources, partInPlace, partHints, gapBoxes, goLabel, pathSteps } from "/writeup.js";
 import { draftWarnings } from "/aicore.js";
 import { clockChip } from "/signclock.js";
 import { guidedPage } from "/guided.js";
@@ -1452,16 +1452,19 @@ async function session(id, step = "") {
   const INFO = Object.fromEntries(Object.keys(STEP_INFO).filter((k) => k !== "next" && k !== "sign").map((k) => { const x = stepInfo(k, esc(first)); return [k, [x.why, x.todo]]; })); // shared with the assistant (pagectx.js)
   // One page: each part is a box showing one line, opening to check or change it. Filled in from the session screen.
   const TITLE = { did: "What we did", rdid: `What ${esc(first)} did themselves`, how: "How it went", say: `${esc(first)}'s words`, seem: `How ${esc(first)} seemed, and their home`, safe: "Safeguarding", proof: "Proof", next: "Next steps", check: "About the visit" };
-  const scr = (k, q, body) => `<details class="card wu-sec" data-scr="${k}"><summary><span class="wu-head"><b>${TITLE[k]}</b><span class="wu-prev muted" data-prev></span><span class="wu-need" data-need></span></span><span class="wu-state" data-state></span></summary>
+  const HINT = partHints(first);
+  const scr = (k, q, body) => `<details class="card wu-sec" data-scr="${k}"><summary><span class="wu-head"><b>${TITLE[k]}</b><span class="wu-hint muted">${esc(HINT[k])}</span><span class="wu-prev muted" data-prev></span><span class="wu-need" data-need></span></span><span class="wu-state" data-state></span></summary>
     <div class="stack wu-body"><div class="wu-q">${q}</div>${INFO[k] ? `<details class="scr-info"><summary>Why and what to do</summary><div><b>Why:</b> ${INFO[k][0]}</div><div><b>What to do:</b> ${INFO[k][1]}</div></details>` : ""}<div class="coach" role="note" hidden></div>${body}</div></details>`;
   const stage = stageForTab("session", step, lv.stage), sctx = { first, focus: p.mainFocus, me };
   app.innerHTML = `${flowBar(stage, lv.live ? `#/live/${id}/felt` : `#/prep/${id}`, id)}
   <h1 tabindex="-1" id="wu-h">${STAGES[stageAt(stage)].title}</h1>
   <details class="st-fold"><summary>How this works</summary><div id="wu-heads">${["tell", "check", "sign"].map((k) => `<div data-stage-part="${k}">${stageHeadHtml(k, sctx)}</div>`).join("")}</div></details>
-  <div data-stage-part="tell">${tellCard({ first, extra: elBtn("tell", "tell", "Tell me about the visit") })}
+  <ol class="wr-path" id="wr-path" data-stage-part="tell" aria-label="What to do, in order"></ol>
+  <div data-stage-part="tell">${tellCard({ first })}
   <div class="card left-card" id="left" aria-live="polite" data-nokeep></div></div>
   <div id="wu-form" class="stack" data-stage-part="tell">
   ${sess.worker && sess.worker !== user().name ? `<div class="card warn"><div class="label">Picking up</div><div>${esc(sess.worker)} started this session ${esc(at(sess.startedAt))}. Anything they typed was saved as a draft and is filled in below: check it with them if you can, and write only what you know. The note goes under the name you give at the end.</div></div>` : ""}
+  <div id="wu-todo" class="stack" hidden></div>
   <div class="cta wr-cta"><button class="btn big-btn" id="go">Write my note</button></div>
   <div id="wr-prog" class="card wr-prog" hidden><progress max="3" value="0" aria-label="Writing your note"></progress><div class="muted" role="status" id="wr-say"></div><div id="wr-review"></div></div>
   <details class="card see-all" id="see-all"><summary><b>See everything</b> <span class="muted">every part, to check or change</span></summary><div class="stack">
@@ -1545,6 +1548,7 @@ async function session(id, step = "") {
   $("#wu-form [data-scr]").before(mark);
   for (const [name, ks] of GROUPS) mark.before(Object.assign(document.createElement("h2"), { className: "wu-group", textContent: name }), ...ks.map((k) => $(`[data-scr="${k}"]`)));
   mark.remove();
+  const home = Object.fromEntries(PARTS.map((k) => { const c = document.createComment(k); $(`[data-scr="${k}"]`).after(c); return [k, c]; })); // where each part goes back to in See everything
   const ticked = (name) => [...app.querySelectorAll(`[name="${name}"]:checked`)].map((x) => x.value);
   const drawProof = () => {
     const files = saved.proofFiles ?? [], queued = saved.proofQueued ?? [];
@@ -1634,7 +1638,7 @@ async function session(id, step = "") {
   const go = (k, focusBox = false) => {
     if (k === "sign") return ($("#sign-host").firstElementChild ?? $("#go")).scrollIntoView({ block: "start" });
     if (!SCREENS.includes(k)) { window.scrollTo(0, 0); return $("h1").focus({ preventScroll: true }); }
-    cur = k; $("#see-all").open = true; sec(k).open = true;
+    cur = k; if (sec(k).closest("#see-all")) $("#see-all").open = true; sec(k).open = true;
     sec(k).scrollIntoView({ block: "start" });
     (focusBox && sec(k).querySelector(".wu-body textarea:not([hidden]), .wu-body input:not([type=hidden]):not([hidden]), .wu-body select") || sec(k).querySelector("summary")).focus({ preventScroll: true });
   };
@@ -1664,6 +1668,7 @@ async function session(id, step = "") {
   // Opening a part: it becomes "this step" for the assistant and the coach; Next steps finds ideas; About the visit opens its details if they are missing.
   app.querySelectorAll("[data-scr]").forEach((d) => d.addEventListener("toggle", () => {
     if (!d.open) return;
+    if (d.dataset.auto) { delete d.dataset.auto; if (d.dataset.scr === "check") $("#visit-more").open ||= drawLeft().some((x) => SCREEN_OF[x.key] === "check" && x.key !== "risk" && x.key !== "goal"); return; }
     cur = d.dataset.scr; coach(cur);
     if (cur === "next") loadIdeas();
     if (cur === "check") $("#visit-more").open ||= drawLeft().some((x) => SCREEN_OF[x.key] === "check" && x.key !== "risk" && x.key !== "goal");
@@ -1710,11 +1715,11 @@ async function session(id, step = "") {
     const open = new Set(gaps.map((x) => x.key)), rows = [...seen.values()].filter((x) => asked.has(x.key) || editing.has(x.key));
     $("#left").innerHTML = rows.length ? `<div class="label">What's still needed <span class="count">${left.length}</span></div>
       <ul class="left-list gap-list">${rows.map((x) => { if (!open.has(x.key)) return editing.has(x.key)
-          ? `<li class="gap-q gap-edit" data-key="${x.key}"><div><b>✓ ${esc(x.ask)}</b></div>${GAP_UI[x.key]?.() ?? ""}<div class="row"><button type="button" class="gap-go" data-gap-go="${x.part}">Open ${TITLE[x.part]}</button><button type="button" class="btn sm" data-gap-done="${x.key}">Done</button></div></li>`
+          ? `<li class="gap-q gap-edit" data-key="${x.key}"><div><b>✓ ${esc(x.ask)}</b></div>${GAP_UI[x.key]?.() ?? ""}<div class="row"><button type="button" class="gap-go" data-gap-go="${x.part}" data-gap-key="${x.key}">Go to the box</button><button type="button" class="btn sm" data-gap-done="${x.key}">Done</button></div></li>`
           : `<li class="ok">✓ <s>${esc(x.ask)}</s> <button type="button" class="gap-go gap-change" data-gap-edit="${x.key}" aria-label="Change: ${esc(x.ask)}">Change</button></li>`;
         const ask = gaps.find((g) => g.key === x.key).ask, ui = GAP_UI[x.key]?.() ?? "";
-        return `<li class="gap-q"><div><b>${esc(ask)}</b></div>${ui}<button type="button" class="gap-go" data-gap-go="${x.part}">${ui ? "Or open" : "Open"} ${TITLE[x.part]}</button></li>`; }).join("")}</ul>
-      ${left.length > asked.size ? `<div class="muted">${left.length - asked.size} more after ${asked.size > 1 ? "these" : "this"}.</div>` : ""}${left.length ? `<div class="muted">Answer ${asked.size > 1 ? "these" : "this"}, then tap Write my note.</div>` : `<div class="good">✓ Everything needed is here. Tap Write my note.</div>`}` : (left.length ? "" : `<div class="good">✓ Everything needed is here. Tap Write my note.</div>`);
+        return `<li class="gap-q"><button type="button" class="gap-ask" data-gap-go="${x.part}" data-gap-key="${x.key}"><b>${esc(ask)}</b><span class="muted"> Go to ${TITLE[x.part]}</span></button>${ui}</li>`; }).join("")}</ul>
+      ${left.length > asked.size ? `<div class="muted">${left.length - asked.size} more after ${asked.size > 1 ? "these" : "this"}.</div>` : ""}${left.length ? `<div class="muted">Answer here, or tap the question to go to its box.</div>` : `<div class="good">✓ Everything needed is here. Tap Write my note.</div>`}` : (left.length ? "" : `<div class="good">✓ Everything needed is here. Tap Write my note.</div>`);
     const warns = draftWarnings({ outcome: b.outcome, steps: b.nextSteps });
     for (const k of SCREENS) {
       const prev = tidyPreview(PREVIEW[k]()), st = partStatus(k, { gaps, warns, toCheck: !!sec(k).querySelector(".tell-mark"), filled: !!prev });
@@ -1724,12 +1729,37 @@ async function session(id, step = "") {
       sec(k).dataset.state = st.kind;
     }
     app.querySelectorAll("[data-scr] .alert[role=alert]").forEach((a) => !left.some((x) => x.part === a.closest("[data-scr]").dataset.scr) && a.remove()); // that question is answered now
-    $("#go").textContent = $("#sign-host").firstElementChild ? "Write my note again" : "Write my note";
+    const written = !!$("#sign-host").firstElementChild, toCheck = app.querySelectorAll(".tell-mark").length;
+    $("#go").textContent = goLabel(nextMove({ recap: v("#tell"), told: saved.told ?? "", toCheck, left, offline }), written);
+    $("#wr-path").innerHTML = pathSteps({ recap: v("#tell"), told: saved.told ?? "", toCheck, left: left.length, written }).map((s) => `<li class="wr-step" data-state="${s.state}"${s.state === "now" ? ' aria-current="step"' : ""}><span class="wr-n" aria-hidden="true">${s.state === "done" ? "✓" : s.n}</span><span>${esc(s.text)}${s.state === "done" ? '<span class="sr"> (done)</span>' : ""}</span></li>`).join("");
+    placeParts(!!(saved.told || saved.asked || written));
     if (!left.length && /still needed/.test($("#wr-say").textContent)) $("#wr-say").textContent = "Everything needed is here. Tap Write my note.";
     return left;
   };
+  // Needed and Check this parts open in place, above the button (once the recap is read or asked about); the rest fold into See everything.
+  // A part being typed in never moves.
+  const placeParts = (on) => {
+    const todo = $("#wu-todo"), want = on ? GROUPS.flatMap(([, ks]) => ks).filter((k) => partInPlace(sec(k).dataset.state)) : [];
+    for (const k of PARTS) if (!want.includes(k) && sec(k).parentElement === todo && !sec(k).contains(document.activeElement)) { home[k].before(sec(k)); sec(k).open = false; }
+    const now = [...todo.children].map((d) => d.dataset.scr);
+    want.filter((k) => !sec(k).contains(document.activeElement) || sec(k).parentElement === todo).forEach((k, i) => { if (now[i] !== k) todo.append(sec(k)); if (!sec(k).open) { sec(k).dataset.auto = "1"; sec(k).open = true; } });
+    todo.hidden = !todo.children.length;
+  };
+  // A question in What's still needed: go to its exact box, open, focused, lit up for a moment.
+  const goBox = (key, part) => {
+    const d = sec(part), boxes = gapBoxes(key).map((s) => d.querySelector(s)).filter(Boolean);
+    const el = boxes.find((b) => !b.value?.trim() && b.type !== "radio" && b.type !== "checkbox") ?? boxes[0];
+    if (!el) return go(part, true);
+    if (d.closest("#see-all")) $("#see-all").open = true;
+    for (let p = el.parentElement; p && p !== app; p = p.parentElement) if (p.tagName === "DETAILS") p.open = true;
+    if (el.closest("[hidden]")) return go(part, true);
+    cur = part;
+    const lit = el.type === "radio" || el.type === "checkbox" ? el.closest(".choices") ?? el : el;
+    lit.scrollIntoView({ block: "center" }); el.focus({ preventScroll: true });
+    lit.classList.add("flash"); setTimeout(() => lit.classList.remove("flash"), 1600);
+  };
   $("#left").addEventListener("click", (e) => {
-    const b = e.target.closest("[data-gap-go]"); if (b) return go(b.dataset.gapGo, true);
+    const b = e.target.closest("[data-gap-go]"); if (b) return b.dataset.gapKey ? goBox(b.dataset.gapKey, b.dataset.gapGo) : go(b.dataset.gapGo, true);
     const ed = e.target.closest("[data-gap-edit]"), dn = e.target.closest("[data-gap-done]");
     if (ed || dn) { const k = (ed ?? dn).dataset[ed ? "gapEdit" : "gapDone"]; ed ? editing.add(k) : editing.delete(k); drawLeft(); return $(ed ? `#left [data-key="${k}"] button, #left [data-key="${k}"] textarea` : "#left .gap-change")?.focus({ preventScroll: true }); }
     const x = e.target.closest("[data-gx]"); if (!x) return;
@@ -1816,8 +1846,9 @@ async function session(id, step = "") {
       return `<li><b>${esc(labelOf(els[0]))}:</b> ${esc(els[0].type === "radio" || els[0].type === "checkbox" ? els.filter((e) => e.checked).map((e) => e.value).join(", ") : els[0].value)}</li>`; });
     $("#wr-review").innerHTML = `<div class="label">From what you said: is it right?</div><ul class="wr-list">${rows.join("")}</ul>
       <div class="row"><button type="button" class="btn" id="wr-ok">Looks right, carry on</button><button type="button" class="btn ghost" id="wr-change">Change something</button></div>`;
-    $("#wr-ok").onclick = () => { app.querySelectorAll(".tell-mark [data-tell-ok]").forEach((b) => b.click()); $("#wr-review").innerHTML = ""; run(); };
-    $("#wr-change").onclick = () => { const m = app.querySelector(".tell-mark"); $("#see-all").open = true; m?.closest("[data-scr]") && (m.closest("[data-scr]").open = true); m?.scrollIntoView({ block: "center" }); m?.querySelector("button")?.focus({ preventScroll: true }); };
+    $("#go").hidden = true; // one main button at a time
+    $("#wr-ok").onclick = () => { app.querySelectorAll(".tell-mark [data-tell-ok]").forEach((b) => b.click()); $("#wr-review").innerHTML = ""; $("#go").hidden = false; run(); };
+    $("#wr-change").onclick = () => { $("#go").hidden = false; drawLeft(); const m = app.querySelector(".tell-mark"); if (m?.closest("#see-all")) $("#see-all").open = true; m?.closest("[data-scr]") && (m.closest("[data-scr]").open = true); m?.scrollIntoView({ block: "center" }); m?.querySelector("button")?.focus({ preventScroll: true }); };
     $("#wr-ok").focus();
   };
   const run = async () => {
@@ -1826,8 +1857,9 @@ async function session(id, step = "") {
     if (move.do === "tell") { prog(1, "Filling in from what you said…"); if (!(await runTell())) { saved.told = v("#tell"); saved.store(); } return run(); } // a failed fill-in: the recap still goes with the note, and the gaps are asked
     if (move.do === "review") { prog(1, "Check what I filled in from what you said."); return review(); }
     if (move.do === "ask") {
+      if (!saved.asked) { saved.asked = true; saved.store(); drawLeft(); }
       dispatchEvent(new CustomEvent("refused", { detail: "go" })); // twice: the "Need a hand?" bubble (walk.js)
-      prog(1, `${move.ask.length > 1 ? "2 things" : "1 thing"} still needed${move.more ? ` (then ${move.more} more)` : ""}: answer above, then tap Write my note.`);
+      prog(1, `${move.ask.length > 1 ? "2 things" : "1 thing"} still needed${move.more ? ` (then ${move.more} more)` : ""}: answer them above.`);
       $("#left").scrollIntoView({ block: "start" }); $("#left .gap-q button, #left .gap-q textarea")?.focus({ preventScroll: true });
       return;
     }
@@ -1835,6 +1867,7 @@ async function session(id, step = "") {
     fullNote();
   };
   $("#go").onclick = run;
+  $("#tell").addEventListener("input", drawLeft); // the path and the button follow the recap
   // Elaborate into full note: every answer here plus the facts on file, aiming for 300-350 words, checked like any note. Short of facts? Questions, never padding.
   const fullNote = async () => {
     if (offline) { // the note is written by AI on the server: the answers wait here, and nothing is lost
@@ -1869,7 +1902,7 @@ async function session(id, step = "") {
   // The note was written from the parts above: change one after, and it must be written again before it is signed.
   const stale = () => { const h = $("#sign-host"); if (!h.firstElementChild || h.dataset.stale) return;
     h.dataset.stale = "1"; app.signState = null;
-    h.innerHTML = `<div class="card warn" role="status"><b>You changed an answer after the note was written.</b><div>Press <b>Write the full note again</b> so the note says the same, then sign.</div></div>`; };
+    h.innerHTML = `<div class="card warn" role="status"><b>You changed an answer after the note was written.</b><div>Press <b>Write my note again</b> so the note says the same, then sign.</div></div>`; };
   $("#wu-form").addEventListener("input", stale);
   $("#wu-form").addEventListener("change", stale);
   // A note already written (this phone or another): check and sign it here too. Then open the part asked for, else the top.
