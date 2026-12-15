@@ -45,29 +45,33 @@ async function list({ app, api, residents, toast }) {
   const over = staff.filter((s) => KEY_ROLES.includes(s.role) && !s.disabled && s.tenants > d.target).length;
   const n = (st) => staff.filter((s) => s.status === st).length;
   const sel = (id, label, opts) => `<label class="cl-f"><span>${label}</span><select id="${id}">${opts.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join("")}</select></label>`;
-  app.innerHTML = `<div class="dir-head"><div><h1>Staff</h1><div class="muted">${u.role === "manager" ? "You and your team." : "Everyone who uses Pathway."} Open someone to see their details, sign-in, tenants and work.</div></div>
-      ${isAdmin ? `<div class="actions"><a class="btn ghost" href="#/import/staff">Import from a spreadsheet</a><button type="button" class="btn" id="sf-add">${icon("add", 18)} Add staff</button></div>` : ""}</div>
+  app.innerHTML = `<div class="tm-head"><div><p class="tm-k">Team</p><h1>Staff</h1><p class="muted">${u.role === "manager" ? "You and your team." : "Everyone who uses Pathway."} Open someone to see their details, sign-in, tenants and work.</p></div>
+      ${isAdmin ? `<div class="tm-acts"><a class="btn ghost" href="#/import/staff">Import from a spreadsheet</a><button type="button" class="btn" id="sf-add">${icon("add", 18)} Add staff</button></div>` : ""}</div>
     <div class="chips sf-sum"><span class="pill soft">${staff.length} staff</span>${over ? `<button type="button" class="pill RED" data-quick="over">${over} over ${d.target} tenants</button>` : ""}${n("locked") ? `<button type="button" class="pill AMBER" data-quick="locked">${n("locked")} locked</button>` : ""}${n("none") ? `<button type="button" class="pill soft" data-quick="none">${n("none")} with no sign-in</button>` : ""}</div>
     ${unassigned.length ? `<details class="card warn"><summary><b>${unassigned.length} tenant${unassigned.length === 1 ? " has" : "s have"} no key worker on the staff list</b></summary>
       <div class="muted">Open a support worker or manager below, then use <b>Assign tenants</b> on their Tenants tab.</div><ul>${unassigned.slice(0, 30).map((r) => `<li><a href="#/residents/${esc(r.id)}">${esc(r.name)}</a> <span class="muted">${esc(r.worker ? `${r.worker}, not on the staff list` : "none")}</span></li>`).join("")}</ul></details>` : ""}
-    <form class="card cl-tools sf-tools" role="search" onsubmit="return false"><div class="cl-search">${icon("search", 18)}<label class="sr" for="sf-q">Search staff</label><input id="sf-q" type="search" placeholder="Search name, job title or username" autocomplete="off"></div>
+    <form class="cl-tools sf-tools pp-tools tm-find" role="search" onsubmit="return false"><div class="cl-search">${icon("search", 18)}<label class="sr" for="sf-q">Search staff</label><input id="sf-q" type="search" placeholder="Search name, job title or username" autocomplete="off"></div>
       <div class="sf-filters">${sel("sf-role", "Role", [["", "All"], ...Object.entries(ROLE).filter(([k]) => staff.some((s) => s.role === k))])}
       ${teams.length ? sel("sf-team", "Team", [["", "All"], ...teams.map((t) => [t, `${t}'s team`])]) : ""}
       ${sel("sf-status", "Status", [["", "All"], ["active", "Active"], ["locked", "Locked"], ["none", "No sign-in"], ["disabled", "Turned off (left)"], ["over", `Over ${d.target} tenants`]])}</div></form>
-    <div class="muted" id="sf-count" aria-live="polite"></div><div class="sf-grid" id="sf-grid"></div>`;
+    <div class="muted" id="sf-count" aria-live="polite"></div><div id="sf-grid"></div>`;
   const $ = (s) => app.querySelector(s);
-  const card = (s) => `<a class="card sf-card${s.disabled ? " off" : ""}" href="#/staff/${enc(s.name)}">${face(s.name, "md")}
-    <div class="sf-main"><b>${esc(s.name)}</b><div class="muted">${esc(ROLE[s.role])}${s.jobTitle && s.jobTitle !== ROLE[s.role] ? ` · ${esc(s.jobTitle)}` : ""}</div>
-      <div class="muted sf-small">${s.org ? esc(s.org) : s.manager ? `Reports to ${esc(s.manager)}` : "Top layer"}</div>
-      ${KEY_ROLES.includes(s.role) && !s.disabled ? load(s.tenants, d.target) : ""}</div>
-    <div class="sf-side">${statusPill(s.status)}<span class="muted sf-small">Signed in: ${esc(when(s.lastLogin))}</span></div></a>`;
+  // One row per person, grouped by team as in the People list; on a phone each row is a card you can tap.
+  const row = (s) => `<tr><td><div class="tm-who">${face(s.name, "md")}<span class="tm-tx"><a class="tm-name" href="#/staff/${enc(s.name)}">${esc(s.name)}</a>
+      <span class="tm-s">${esc(ROLE[s.role])}${s.jobTitle && s.jobTitle !== ROLE[s.role] ? ` · ${esc(s.jobTitle)}` : ""}</span></span></div></td>
+    <td data-l="Reports to">${s.manager ? esc(s.manager) : "Top layer"}${s.org ? `<span class="tm-s">${esc(s.org)}</span>` : ""}</td>
+    <td data-l="Tenants">${KEY_ROLES.includes(s.role) && !s.disabled ? load(s.tenants, d.target) : `<span class="muted">None</span>`}</td>
+    <td data-l="Last signed in">${esc(when(s.lastLogin))}</td><td>${statusPill(s.status)}</td></tr>`;
   const draw = () => {
     const q = $("#sf-q").value.trim().toLowerCase(), role = $("#sf-role").value, team = $("#sf-team")?.value ?? "", st = $("#sf-status").value;
     const shown = staff.filter((s) => (!q || [s.name, s.jobTitle, d.accounts[s.name]?.username].some((x) => x?.toLowerCase().includes(q)))
       && (!role || s.role === role) && (!team || teamOf(s) === team)
       && (st === "over" ? KEY_ROLES.includes(s.role) && !s.disabled && s.tenants > d.target : !st ? !s.disabled : s.status === st));
     $("#sf-count").textContent = `${shown.length} shown${!st && staff.some((s) => s.disabled) ? " · people who have left are hidden: pick Status, Turned off" : ""}`;
-    $("#sf-grid").innerHTML = shown.map(card).join("") || `<div class="card empty"><div class="muted">Nobody matches. Try clearing a filter.</div></div>`;
+    const groups = teams.length ? [...teams.map((t) => [`${t}'s team`, shown.filter((s) => teamOf(s) === t)]), ["Not in a team", shown.filter((s) => !teams.includes(teamOf(s)))]] : [["Everyone", shown]];
+    $("#sf-grid").innerHTML = shown.length ? `<div class="card tm-card"><table class="tm-tbl tm-link"><caption class="sr">Staff</caption><thead><tr><th scope="col">Name</th><th scope="col">Reports to</th><th scope="col">Tenants</th><th scope="col">Last signed in</th><th scope="col">Status</th></tr></thead>
+      ${groups.filter(([, l]) => l.length).map(([h, l]) => `<tbody><tr class="tm-g"><th colspan="5" scope="colgroup">${esc(h)}<span class="tm-n">${l.length}</span></th></tr>${l.map(row).join("")}</tbody>`).join("")}</table></div>`
+      : `<div class="card empty"><div class="muted">Nobody matches. Try clearing a filter.</div></div>`;
   };
   app.querySelectorAll(".sf-tools input, .sf-tools select").forEach((x) => (x.oninput = draw));
   app.querySelectorAll("[data-quick]").forEach((b) => (b.onclick = () => { $("#sf-status").value = b.dataset.quick; draw(); }));
@@ -121,12 +125,15 @@ async function profile(ctx, name, tab) {
   const TABS = [["details", "Details"], ["signin", "Sign-in"], ...(key ? [["tenants", `Tenants <span class="count">${p.tenants.length}</span>`], ["work", "Work"]] : []), ["history", "History"]];
   if (!TABS.some(([k]) => k === tab)) tab = "details";
   const n = p.tenants.length, over = key && n > p.target;
-  app.innerHTML = `${LEAD.includes(u.role) ? `<a class="back" href="#/staff">${icon("back", 20)} All staff</a>` : ""}
-    <div class="card sf-head"><div id="sf-face">${face(name, "xl")}</div><div class="sf-main"><h1>${esc(name)}${p.can.self ? ` <span class="muted sf-you">(you)</span>` : ""}</h1>
-      <div class="muted">${esc(ROLE[s.role])}${s.jobTitle && s.jobTitle !== ROLE[s.role] ? ` · ${esc(s.jobTitle)}` : ""}${s.manager ? ` · reports to ${esc(s.manager)}` : ""}</div>
-      ${p.can.self ? `<a class="btn ghost sm sf-set" href="#/settings">${icon("settings", 16)} Settings</a>` : ""}<div class="chips">${statusPill(p.account.status)}${key && !s.disabled ? `<span class="pill ${over ? "RED" : "soft"}">${n} of ${p.target} tenants${over ? ": over target" : ""}</span>` : ""}</div></div></div>
-    <nav class="tabs" aria-label="Profile sections">${TABS.map(([k, l]) => `<a href="#/staff/${enc(name)}/${k}"${k === tab ? ' aria-current="page"' : ""}>${l}</a>`).join("")}</nav>
-    <div id="sf-body" class="sf-body"></div>`;
+  // Laid out like a resident's profile (people.css): cover band, portrait, facts line, then the contents list beside the page.
+  const lead = LEAD.includes(u.role);
+  app.innerHTML = `<div class="pp-hero tm-hero"><div class="pp-cover" aria-hidden="true"></div>${lead ? `<a class="pp-back" href="#/staff" aria-label="All staff">${icon("back", 22)}</a>` : ""}
+    <div class="rp-who"><span class="pp-portrait" id="sf-face">${face(name, "xxl")}</span><div class="pp-hname"><p class="pp-kicker">${lead ? `<a href="#/staff">All staff</a> · ` : ""}${esc(ROLE[s.role])}</p><h1>${esc(name)}${p.can.self ? ` <span class="muted sf-you">(you)</span>` : ""}</h1></div></div>
+    ${p.can.self ? `<div class="row rp-actions"><a class="btn ghost" href="#/settings">${icon("settings", 18)} Settings</a></div>` : ""}
+    <div class="pp-props"><span>Role <b>${esc(ROLE[s.role])}</b></span>${s.jobTitle && s.jobTitle !== ROLE[s.role] ? `<span>Job title <b>${esc(s.jobTitle)}</b></span>` : ""}${s.manager ? `<span>Reports to <b>${esc(s.manager)}</b></span>` : ""}${s.org ? `<span>Organisation <b>${esc(s.org)}</b></span>` : ""}</div>
+    <div class="row wrap pp-meta">${statusPill(p.account.status)}${key && !s.disabled ? `<span class="pill ${over ? "RED" : "soft"}">${n} of ${p.target} tenants${over ? ": over target" : ""}</span>` : ""}</div></div>
+    <div class="pp-body tm-body"><nav class="tabs pp-toc" aria-label="Profile sections">${TABS.map(([k, l]) => `<a href="#/staff/${enc(name)}/${k}"${k === tab ? ' aria-current="page"' : ""}>${l}</a>`).join("")}</nav>
+    <div class="pp-col"><div id="sf-body" class="sf-body"></div></div></div>`;
   await TAB[tab]({ ...ctx, p, name, body: app.querySelector("#sf-body") });
 }
 
@@ -198,11 +205,11 @@ const TAB = {
   async work({ p, name, body, residents, api }) {
     const plan = p.person.role === "worker" ? (await api(`/api/staffplan?w=${enc(name)}`).catch(() => null))?.active : null;
     const u = user(), w = workerWording(name, residents), open = residents.filter((r) => r.session && (r.session.worker || r.worker) === name);
-    const acts = p.tenants.reduce((t, x) => t + (x.actions || 0), 0), stat = (label, big, sub) => `<div class="card stat"><div class="muted">${label}</div><div class="big">${big}</div><div class="muted">${sub}</div></div>`;
-    body.innerHTML = `<div class="grid stats">
+    const acts = p.tenants.reduce((t, x) => t + (x.actions || 0), 0), stat = (label, big, sub) => `<div class="tm-fig"><div class="big">${big}</div><div>${label}</div><div class="muted">${sub}</div></div>`;
+    body.innerHTML = `<div class="tm-figs">
       ${stat("Notes waiting to be signed", open.length, open.length ? open.map((r) => `<a href="#/residents/${esc(r.id)}">${esc(r.name)}</a>`).join(", ") : "None. All signed.")}
       ${stat("Open tasks", acts, acts ? `<a href="#/residents?worker=${enc(name)}&sort=actions&dir=desc">See which tenants</a>` : "On their tenants' files")}
-      ${stat("Note wording score", w.avg == null ? "–" : `<span class="pill ${w.rag}">${w.avg}/7</span>`, w.count ? `Average over ${w.count} notes` : "No notes to check yet")}
+      ${stat("Note wording score", w.avg == null ? "–" : `<span class="pill ${w.rag}">${w.avg}/7 ${w.rag}</span>`, w.count ? `Average over ${w.count} notes` : "No notes to check yet")}
       ${p.person.role === "worker" ? stat("Action plan", plan ? `${plan.done} of ${plan.total}` : "–", plan ? `${planPill(plan.status)} <a href="${u.name === name ? "#/plan" : `#/worker/${enc(name)}`}">Open the plan</a>` : u.name !== name && canOpenPage(u.role, "worker") ? `No plan going. <a href="#/worker/${enc(name)}">Make action plan</a>` : "No plan going") : ""}</div>
       <div class="card"><h2>Reports</h2><ul class="sf-links">
         ${canOpenPage(u.role, "worker") ? `<li><a href="#/worker/${enc(name)}">Worker audit</a> <span class="muted">their notes and files checked: scores, findings, note wording and sign-off</span></li>` : ""}
