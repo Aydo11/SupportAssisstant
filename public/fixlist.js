@@ -109,8 +109,8 @@ export function fixList(host, { r, d, flags, post, esc, diff, reload }) {
     <div class="muted">${must ? `<b>${must} to do before you can sign.</b> ` : "You can sign now. "}${items.length - must ? `${items.length - must} would make the note stronger.` : ""} Most important first.</div>
     ${ai.length > 1 ? `<button type="button" class="btn" id="fix-all">Fix all I can with AI (${ai.length})</button><div class="muted">AI only rewrites what you typed: it never adds facts and keeps ${esc(r.name.split(" ")[0])}'s words exactly. You check each change.</div>` : ""}
     <div id="fix-review" aria-live="polite"></div>
-    <ul class="fix-list">${[...fold.must, ...fold.top].map(row).join("")}${ticked.map((x) => `<li class="fix-row done">✓ ${esc(x.what)}</li>`).join("")}</ul>
-    ${fold.rest.length ? `<details class="fix-fold"><summary>${fold.rest.length} smaller suggestion${fold.rest.length > 1 ? "s" : ""}</summary><ul class="fix-list">${fold.rest.map(row).join("")}</ul></details>` : ""}</div>`;
+    <ul class="fix-list">${fold.must.map(row).join("")}${ticked.map((x) => `<li class="fix-row done">✓ ${esc(x.what)}</li>`).join("")}</ul>
+    ${items.length - must ? `<details class="fix-fold"><summary>Would make it stronger (${items.length - must})</summary><ul class="fix-list">${[...fold.top, ...fold.rest].map(row).join("")}</ul></details>` : ""}</div>`; // only what blocks signing shows; the rest folds away
   const card = host.querySelector("#fixes"), find = (el) => items.find((x) => x.key === el.closest("[data-k]").dataset.k);
   const tick = (x) => { done.set(r.id, [...(done.get(r.id) ?? []), { key: x.key, what: x.what }]); const li = card.querySelector(`[data-k="${CSS.escape(x.key)}"]`); if (li) { li.className = "fix-row done"; li.innerHTML = `✓ ${esc(x.what)}`;
     if (!globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches) li.animate([{ opacity: 0.4, transform: "translateX(-6px)" }, { opacity: 1, transform: "none" }], { duration: 240, easing: "ease-out" }); } };

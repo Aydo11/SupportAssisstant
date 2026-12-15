@@ -2,7 +2,7 @@
 // Session guide per screen with big buttons, quick captures (their words, photo proof, a note, a worry), then Finish and a
 // summary. Every tap goes into the session draft (saved.store(): this phone at once, the server soon after, kept on the
 // phone with no signal), so a refresh, a closed app or lost signal loses nothing. Rules: live.js.
-import { liveSteps, liveTasks, taskOut, undone, outcomeOk, asksLeft, FOCUS_ASK, workerLed, OUTCOME, minutes, writeUpFill, splitQuote, keepTypedStep } from "/live.js";
+import { liveSteps, liveTasks, taskOut, undone, outcomeOk, asksLeft, FOCUS_ASK, workerLed, OUTCOME, STEP_RESULTS, resultLabel, minutes, writeUpFill, splitQuote, keepTypedStep } from "/live.js";
 import { SAFETY } from "/guide.js";
 import { icon } from "/shell.js";
 import { serviceBody, personCard } from "/guideview.js";
@@ -141,7 +141,7 @@ export function livePage(app, ctx) {
   const out = (t) => taskOut(t, L, saved), doneN = () => tasks.filter((t) => out(t)?.s === "done").length;
   const label = (t, k) => (t.kind === "safe" && k === "done" ? "No worries" : OUTCOME[k]);
   const small = (k, n = 18) => OUT_ICON[k].replace(/width="22" height="22"/, `width="${n}" height="${n}"`);
-  const resPill = (t, o) => (o ? `<div class="lv-res ${o.s}">${small(o.s)} ${o.answered ? "Answered" : o.worry ? "Concern raised" : label(t, o.s)}${o.at ? ` at ${hm(o.at)}` : ""}${o.why || o.what ? `: ${esc(o.why || o.what)}` : ""}</div>` : "");
+  const resPill = (t, o) => (o ? `<div class="lv-res ${o.s}">${small(o.s)} ${o.answered ? "Answered" : o.worry ? "Concern raised" : o.how ? resultLabel(o) : label(t, o.s)}${o.at ? ` at ${hm(o.at)}` : ""}${o.why || o.what ? `: ${esc(o.why || o.what)}` : ""}</div>` : "");
   const head = (t, ico, h) => `<div class="lv-head"><span class="lv-ico">${ico}</span><div class="grow"><div class="lv-n" aria-live="polite">${inStage(t)}${t.focus ? " · Today's focus" : t.kind === "ask" ? " · Question" : ""}</div><h1 id="lv-h" tabindex="-1">${h}</h1></div></div>`;
   // Each stage: what to do now (with Show me how), why it matters, something to say, numbered prompts, a tip, its checklist.
   const stageHead = (t) => {
@@ -226,20 +226,21 @@ export function livePage(app, ctx) {
         <div class="row"><button type="button" class="btn" id="lv-no-save">Save</button><button type="button" class="btn ghost" id="lv-no-skip">No reason</button></div></div>
     </section>
     <div class="lv-bar" role="group" aria-label="This task">
-      <div class="lv-row">${["done", "not", "no"].filter((k) => !(t.kind === "safe" && (k === "no" || o?.worry))).map((k) => `<button type="button" class="btn lv-out ${k}" data-out="${k}" aria-pressed="${!!o && !o.answered && !o.worry && o.s === k}">${OUT_ICON[k]}<span>${label(t, k)}</span></button>`).join("")}</div>
+      ${t.kind === "step" ? `<div class="lv-row lv-six" role="group" aria-label="How did this step go?">${Object.entries(STEP_RESULTS).map(([h, [k, l]]) => `<button type="button" class="btn lv-out ${k}" data-out="${k}" data-how="${h}" aria-pressed="${o?.how === h}">${OUT_ICON[k]}<span>${l}</span></button>`).join("")}</div>`
+        : `<div class="lv-row">${["done", "not", "no"].filter((k) => !(t.kind === "safe" && (k === "no" || o?.worry))).map((k) => `<button type="button" class="btn lv-out ${k}" data-out="${k}" aria-pressed="${!!o && !o.answered && !o.worry && o.s === k}">${OUT_ICON[k]}<span>${label(t, k)}</span></button>`).join("")}</div>`}
       <div class="lv-row"><button type="button" class="btn ghost" id="lv-back"${i ? "" : " disabled"}>${icon("back", 18)} Back</button>
         <button type="button" class="btn ${last ? "" : "ghost"}" id="lv-next">${last ? "Finish session" : `Next ${icon("chevron", 18)}`}</button></div></div>`;
     root.classList.remove("lv-done-view");
     drawTl();
     if (focus) $("#lv-h").focus({ preventScroll: true });
-    body.querySelectorAll("[data-out]").forEach((b) => (b.onclick = () => mark(b.dataset.out)));
+    body.querySelectorAll("[data-out]").forEach((b) => (b.onclick = () => mark(b.dataset.out, b.dataset.how)));
     $("#lv-back").onclick = () => go(-1);
     $("#lv-next").onclick = () => (last ? tryFinish() : go(1));
     $("#lv-list-btn").onclick = showTasks;
     $("#lv-no-save").onclick = () => { const why = $("#lv-why").value.trim(), k = $("#lv-no").dataset.k;
       if (!outcomeOk(t, k, why)) { $("#lv-why-msg").textContent = k === "done" ? "Say what happened in a few words first." : "Say why in a few words: this one can't be left without a reason."; return $("#lv-why").focus(); }
-      setOut(k, why); };
-    $("#lv-no-skip").onclick = () => setOut($("#lv-no").dataset.k, "");
+      setOut(k, why, $("#lv-no").dataset.how); };
+    $("#lv-no-skip").onclick = () => setOut($("#lv-no").dataset.k, "", $("#lv-no").dataset.how);
     $("#lv-sg-raise")?.addEventListener("click", () => SHEETS.worry());
     wireMics(body);
     $("#lv-share-well")?.addEventListener("click", () => {
@@ -350,15 +351,15 @@ export function livePage(app, ctx) {
     jump(n);
   };
   // Done on a guide step also ticks it (gdtick), so "What we did" and the guide agree.
-  const setOut = (k, why = "") => {
-    const t = tasks[L.at], o = { s: k, at: now(), ...(why && (k === "done" ? { what: why } : { why })) }; // done: what happened (today's focus)
+  const setOut = (k, why = "", how = "") => {
+    const t = tasks[L.at], o = { s: k, ...(how && { how }), at: now(), ...(why && (k === "done" ? { what: why } : { why })) }; // done: what happened (today's focus)
     if (t.kind === "step") {
       L.out[t.i] = o;
       if (g) saved.gdtick = [...new Set([...(saved.gdtick ?? []).map(String).filter((x) => x !== String(t.i)), ...(k === "done" ? [String(t.i)] : [])])];
     } else L.more[t.id] = o;
     if (t.kind === "safe" && k === "done" && !saved.sg) saved.sg = "none"; // the write-up's safeguarding question, pre-filled: the worker still checks it
     store();
-    toast(k === "done" ? `Nice, that's done: ${t.title}` : k === "no" ? `That's their choice. Noted: ${t.title}` : `OK, not today: ${t.title}`);
+    toast(how ? `${STEP_RESULTS[how][1]}: ${t.title}` : k === "done" ? `Nice, that's done: ${t.title}` : k === "no" ? `That's their choice. Noted: ${t.title}` : `OK, not today: ${t.title}`);
     const next = () => (L.at < tasks.length - 1 ? go(1) : drawTask());
     if (reduced()) return next();
     // Done: the card pops with a tick and its dot fills; Not today and They said no fade gently. Then the next card slides in.
@@ -370,17 +371,17 @@ export function livePage(app, ctx) {
     else card?.animate([{ opacity: 1 }, { opacity: 0.45 }], { duration: 200, fill: "forwards" });
     setTimeout(next, 260);
   };
-  const mark = (k) => {
+  const mark = (k, how = "") => {
     const t = tasks[L.at], o = t.kind === "step" ? L.out[t.i] : L.more[t.id];
     if (t.kind === "agree" && k === "done") keepTypedStep(L); // the big Done saves what was typed, as Add this step does
-    if (o?.s === k) { // tapped again: undo
+    if (o?.s === k && (o.how ?? "") === how) { // tapped again: undo
       if (t.kind === "step") { delete L.out[t.i]; if (g) saved.gdtick = (saved.gdtick ?? []).map(String).filter((x) => x !== String(t.i)); }
       else delete L.more[t.id];
       store(); return drawTask();
     }
     if (t.kind === "ask" && k === "done" && !$(`#${t.id}`).value.trim()) { toast(`Write or say ${first}'s answer first, or tap Not today.`); return $(`#${t.id}`).focus(); }
-    if ((k === "done" && !t.focus) || (k === "not" && !t.required)) return setOut(k);
-    const p = $("#lv-no"); p.dataset.k = k; p.hidden = false;
+    if ((k === "done" && !t.focus) || (k === "not" && !t.required) || how === "declined") return setOut(k, "", how);
+    const p = $("#lv-no"); p.dataset.k = k; p.dataset.how = how; p.hidden = false;
     $("#lv-why-l").textContent = k === "done" ? FOCUS_ASK : k === "no" ? `Why did ${first} say no? (optional)` : `Why not today? (needed: ${t.focus ? "today's focus" : "the safeguarding check"} can't be left blank)`;
     $("#lv-why").placeholder = k === "done" ? "A few words, or tap the microphone" : "One line, or tap the microphone";
     $("#lv-no-skip").hidden = !outcomeOk(t, k, ""); $("#lv-why-msg").textContent = "";
