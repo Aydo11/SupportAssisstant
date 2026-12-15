@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup · Live session</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Fraunces:ital,opsz,wght@0,9..144,500..700;1,9..144,500&family=Inter:opsz,wght@14..32,400..700&family=Manrope:wght@400..800&family=Nunito:ital,wght@0,400..900;1,400..900&family=Plus+Jakarta+Sans:ital,wght@0,400..800;1,400..800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="mock.css"><link rel="stylesheet" href="designs.css">
+</head>
+<body>
+<nav class="mk-top"><b>Pathway redesign</b><a href="profile.html">Resident profile</a><a href="session.html" class="on">Live session</a><span class="pick"></span><label><input type="checkbox" id="ideas-toggle" checked> Show where ideas came from</label></nav>
+<div class="mk-page">
+<h1>During a visit: one job per screen</h1>
+<p class="mk-lede">Built from your two sketches. While a session is running the app hides its normal menus, so the only way out is Back or Continue. The left side asks one question. The right side holds the session's recordings and materials. Switch the design at the top to see the same screen in each idea.</p>
+
+<p class="mk-cap">Support worker · tablet 1024 × 768 · Review step, staff only</p>
+<div class="mk-row">
+<div class="frame tablet" id="session-tablet">
+  <header class="s-top">
+    <span class="logo"><i></i>Pathway</span>
+    <span class="live">Live session with Dee</span>
+    <span style="flex:1"></span>
+    <a class="b ghost sm"><svg class="ico s" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>Session tools<svg class="ico s" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></a>
+    <a class="icon-b" aria-label="Help"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01"/></svg></a>
+  </header>
+  <div class="s-grid">
+    <section class="s-main">
+      <ol class="stepper" aria-label="Session steps" data-idea="your sketches (step bar)">
+        <li class="done"><i><svg class="ico s" viewBox="0 0 24 24" style="width:14px;height:14px;stroke-width:3"><path d="m5 12 5 5 9-10"/></svg></i>Check in</li><hr>
+        <li class="done"><i><svg class="ico s" viewBox="0 0 24 24" style="width:14px;height:14px;stroke-width:3"><path d="m5 12 5 5 9-10"/></svg></i>Support activity</li><hr>
+        <li class="on" aria-current="step"><i></i>Review</li><hr>
+        <li><i></i>Write-up</li>
+      </ol>
+      <div class="s-body">
+        <span class="tag"><svg class="ico s" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Staff only. Turn the screen away from Dee.</span>
+        <h1 class="t-title">Safeguarding check</h1>
+        <p class="lead">Did anything today worry you about Dee's safety, or anyone else's?</p>
+        <div class="answer" data-idea="Wise confirmation row"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>No concerns recorded<a>Change</a></div>
+        <div class="acc"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/></svg>When to raise a concern<svg class="ico" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></div>
+        <a class="b danger"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3 2 20h20zM12 10v4M12 17h.01"/></svg>Raise a concern</a>
+      </div>
+      <footer class="s-foot"><a class="b ghost"><svg class="ico" viewBox="0 0 24 24"><path d="M19 12H5m6-6-6 6 6 6"/></svg>Back</a><a class="b primary">Continue to read-back<svg class="ico" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a></footer>
+    </section>
+
+    <aside class="s-side" data-panes>
+      <div class="hero-wave"></div>
+      <div class="player" data-idea="your dark sketch (waveform)"><span class="play" aria-label="Play the whole session"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M7 4v16l13-8z" fill="currentColor"/></svg></span><span class="small num">0:00 / 7:32</span><span class="scrub"></span></div>
+      <div style="padding:0 16px 12px"><div class="seg" style="display:grid;grid-template-columns:repeat(3,1fr)"><a class="on" data-pane="timeline" style="justify-content:center">Timeline</a><a data-pane="materials" style="justify-content:center">Materials</a><a data-pane="notes" style="justify-content:center">Notes</a></div></div>
+
+      <div class="s-pane" data-pane-id="timeline" data-idea="Linear changelog + Spotify player">
+        <div class="row between" style="margin:4px 0 12px"><h2 class="t-h2">Session so far</h2><span class="muted num">7:32</span></div>
+        <div class="tl-clip"><span class="time">0:00</span><span class="node"></span><div class="clip on"><div class="row between"><b>Check-in recap</b><span class="dur">3:48</span></div><div class="mini"><span class="play sm" aria-label="Play check-in recap"><svg viewBox="0 0 24 24" width="16" height="16"><path d="M7 4v16l13-8z" fill="currentColor"/></svg></span><span class="wave" data-n="44"></span></div><p>“We caught up on how the week went: sleep, routines and how Dee feels at home.”</p></div></div>
+        <div class="tl-clip"><span class="time">3:48</span><span class="node t"></span><div class="clip"><div class="row between"><b>Agreed step</b><span class="dur">0:44</span></div><div class="mini"><span class="play sm" aria-label="Play agreed step"><svg viewBox="0 0 24 24" width="16" height="16"><path d="M7 4v16l13-8z" fill="currentColor"/></svg></span><span class="wave" data-n="44"></span></div><p>“Dee will go to the housing appointment on Friday. Jo will send a reminder on Thursday.”</p></div></div>
+      </div>
+
+      <div class="s-pane" data-pane-id="materials" hidden data-idea="your bright sketch (picture cards)">
+        <div style="margin:4px 0 12px"><h2 class="t-h2">Things to use with Dee</h2><p class="small muted" style="margin:2px 0 0">Picked for today's focus: money.</p></div>
+        <div class="mat"><div class="mat-art"><svg class="ill" viewBox="0 0 100 100" width="92" height="92" aria-hidden="true"><rect class="a" x="22" y="14" width="56" height="74" rx="8"/><rect class="b" x="28" y="24" width="44" height="58" rx="4"/><rect class="a" x="38" y="9" width="24" height="12" rx="4"/><path class="e" d="m34 38 4 4 7-8M34 56l4 4 7-8"/><path class="f" d="M52 39h14M52 57h14M36 74h30"/></svg></div><div><b>Appointment checklist</b><p>Step by step, so nothing gets missed on the day.</p><a class="b ghost sm"><svg class="ico s" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>Preview</a></div></div>
+        <div class="mat"><div class="mat-art"><svg class="ill" viewBox="0 0 100 100" width="92" height="92" aria-hidden="true"><path class="a" d="M14 22h48a8 8 0 0 1 8 8v24a8 8 0 0 1-8 8H34l-12 10v-10h-8a8 8 0 0 1-8-8V30a8 8 0 0 1 8-8z"/><path class="d" d="M50 50h34a8 8 0 0 1 8 8v16a8 8 0 0 1-8 8h-4v8l-10-8H50a8 8 0 0 1-8-8V58a8 8 0 0 1 8-8z"/><text x="38" y="50" text-anchor="middle" font-size="26" font-weight="800" fill="#fff" font-family="Inter,sans-serif">?</text></svg></div><div><b>Questions to ask</b><p>Gentle, person-centred questions about money worries.</p><a class="b ghost sm"><svg class="ico s" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>Preview</a></div></div>
+      </div>
+
+      <div class="s-pane" data-pane-id="notes" hidden>
+        <div class="empty"><span class="art"><svg class="ico" viewBox="0 0 24 24" style="width:32px;height:32px"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></span><b style="color:var(--strong)">No notes yet</b><span class="small muted">Jot something down, or record a voice note. Both go into the write-up.</span></div>
+      </div>
+      <div class="s-side-foot"><a class="b ghost full"><svg class="ico" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Record a voice note</a></div>
+    </aside>
+  </div>
+</div>
+<div class="mk-notes">
+  <h2>What's new here</h2>
+  <ul>
+    <li><b>Focus mode:</b> no menus while a session runs. The bar shows only who you're with and Session tools.</li>
+    <li><b>A step bar</b> says where you are: Check in, Support activity, Review, Write-up. Each step has a word as well as a tick.</li>
+    <li><b>Staff-only steps say so</b> and remind you to turn the screen away.</li>
+    <li><b>The safeguarding question is unchanged.</b> "Raise a concern" is always on screen, not hidden in a menu.</li>
+    <li><b>The right side is the session's memory:</b> clips you can play back, then materials (with pictures) and notes.</li>
+    <li>Help sits in the top bar. Nothing floats over the buttons.</li>
+  </ul>
+</div>
+</div>
+
+<p class="mk-cap">The same screen in dark mode</p>
+<div class="mk-row">
+<div class="frame tablet" id="session-tablet-dark" data-copy="session-tablet" data-theme="dark"></div>
+</div>
+</div>
+<script src="mock.js"></script>
+</body>
+</html>

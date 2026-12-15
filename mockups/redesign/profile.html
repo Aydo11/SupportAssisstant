@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup · Resident profile</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Fraunces:ital,opsz,wght@0,9..144,500..700;1,9..144,500&family=Inter:opsz,wght@14..32,400..700&family=Manrope:wght@400..800&family=Nunito:ital,wght@0,400..900;1,400..900&family=Plus+Jakarta+Sans:ital,wght@0,400..800;1,400..800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="mock.css"><link rel="stylesheet" href="designs.css">
+</head>
+<body>
+<nav class="mk-top"><b>Pathway redesign</b><a href="profile.html" class="on">Resident profile</a><a href="session.html">Live session</a><span class="pick"></span><label><input type="checkbox" id="ideas-toggle" checked> Show where ideas came from</label></nav>
+<div class="mk-page">
+<h1>A person, not a file</h1>
+<p class="mk-lede">The new resident profile. It opens on who Alex is, what Alex wants, how the goals are going, what's risky and when the next visit is. Tabs inside tabs are gone: one page that scrolls, with an "On this page" list on laptops and a 4-way switch on phones. Try clicking a timeline item, or press Ctrl K.</p>
+
+<!-- ======================= LAPTOP ======================= -->
+<p class="mk-cap">Support worker · laptop 1280 · Alex Sample's page</p>
+<div class="mk-row">
+<div class="frame laptop" id="profile-laptop">
+  <div class="l-nav">
+    <span class="logo"><i></i>Pathway</span>
+    <nav class="l-links"><a>Today</a><a class="on">People</a><a>Calendar</a><a>Chats</a></nav>
+    <button class="cmd" data-open="cmd" data-idea="Raycast command palette"><svg class="ico s" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>Search or jump to…<kbd>Ctrl K</kbd></button>
+    <span class="l-ask"><svg class="ico s" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg>Ask</span>
+    <span class="l-me">JB</span>
+  </div>
+
+  <div class="cover" data-idea="Notion page header (cover)"></div>
+  <div style="padding:0 48px">
+    <div class="row" style="align-items:flex-end;gap:28px;margin-top:-60px">
+      <span class="portrait">AS</span>
+      <div class="grow" style="padding-bottom:6px;position:relative;z-index:1">
+        <p class="t-label" style="margin:0 0 2px">Resident · Week 7 of support</p>
+        <h1 class="t-display">Alex Sample</h1>
+      </div>
+      <div class="row" style="padding-bottom:8px"><a class="b ghost">Message</a><a class="b ghost">More</a><a class="b primary">Start a visit</a></div>
+    </div>
+    <div class="props" style="margin:16px 0 0 148px" data-idea="Notion page properties">
+      <span>Room <b>2, 10 Example Street</b></span><span>Key worker <b>Jo Bloggs</b></span><span>Moved in <b>2 Nov 2026</b></span><span>Age <b>34</b></span><span>Support <b>Money, mental health</b></span>
+    </div>
+  </div>
+
+  <div style="display:grid;grid-template-columns:190px minmax(0,1fr) 340px;gap:32px;padding:28px 48px 56px">
+    <nav class="toc" data-idea="Notion table of contents">
+      <a class="on">Summary</a><a>Goals <span class="count">4</span></a><a>Risks <span class="count">4</span></a><a>Timeline <span class="count">9</span></a><a>Documents <span class="count">6</span></a><a>Contacts</a><a>Details</a>
+    </nav>
+
+    <div class="stack" style="gap:24px">
+      <!-- In their own words -->
+      <div class="card pad" data-idea="Todoist testimonial quote + Basecamp highlight mark">
+        <p class="t-label" style="margin:0 0 8px">In Alex's own words</p>
+        <p class="voice" style="margin:0">“I want to <span class="mark">get on top of my money</span> so I can keep this flat. And I'd like to <span class="mark">see my sister more</span>.”</p>
+        <p class="small muted" style="margin:10px 0 0">Said in the first session, 3 Nov · <span class="who-tag tenant">Alex said</span></p>
+      </div>
+
+      <!-- Goals and progress -->
+      <section class="stack-s" id="goals">
+        <div class="row between"><h2 class="t-h2">Goals and progress</h2><a class="b ghost" style="min-height:40px">Add a goal</a></div>
+        <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px" data-idea="Oura stat badges (rings)">
+          <div class="card goal"><div class="row"><span class="ring" style="--p:.6"><b>3/5</b></span><div class="grow"><span class="area" style="color:var(--money-ink)">Money and rent</span><div class="t-h3">Pay rent on time every week</div></div></div><div class="steps"><i class="d"></i><i class="d"></i><i class="d"></i><i></i><i></i></div><div class="row between"><span class="small muted">Next: check the budget lasted the week</span><span class="st green">On track</span></div></div>
+          <div class="card goal"><div class="row"><span class="ring" style="--p:.2;--c:var(--amber)"><b>1/5</b></span><div class="grow"><span class="area" style="color:var(--violet-ink)">Mental health</span><div class="t-h3">Register with a GP</div></div></div><div class="steps"><i class="d"></i><i></i><i></i><i></i><i></i></div><div class="row between"><span class="small muted">Stuck for 2 weeks</span><span class="st amber">Stuck</span></div></div>
+          <div class="card goal"><div class="row"><span class="ring" style="--p:.33"><b>1/3</b></span><div class="grow"><span class="area" style="color:var(--sky-ink)">Family and friends</span><div class="t-h3">See my sister once a month</div></div></div><div class="steps"><i class="d"></i><i></i><i></i></div><div class="row between"><span class="small muted">Next: plan the bus route</span><span class="st green">On track</span></div></div>
+          <div class="card goal"><div class="row"><span class="ring" style="--p:0"><b>0/4</b></span><div class="grow"><span class="area" style="color:var(--indigo-ink)">Work and training</span><div class="t-h3">Find a short course</div></div></div><div class="steps"><i></i><i></i><i></i><i></i></div><div class="row between"><span class="small muted">Starts after Christmas</span><span class="st plain">Not started</span></div></div>
+        </div>
+      </section>
+
+      <!-- Risks -->
+      <section class="card pad" id="risks" data-idea="Linear status badges">
+        <div class="row between"><div><h2 class="t-h2">Risks</h2><p class="small muted" style="margin:2px 0 0">From the SD-9 on 3 Nov. Highest first. Every level has a word.</p></div><a class="b ghost" style="min-height:40px">Review risks</a></div>
+        <div style="margin-top:8px">
+          <div class="risk-row"><div><b>Money and rent</b><div class="small muted">Rent arrears of £180</div></div><span class="st red">High · no plan yet</span><a class="b primary" style="min-height:40px">Write a plan</a></div>
+          <div class="risk-row"><div><b>Mental health</b><div class="small muted">Low mood, not registered with a GP</div></div><span class="st red">High · no plan yet</span><a class="b primary" style="min-height:40px">Write a plan</a></div>
+          <div class="risk-row"><div><b>Isolation</b><div class="small muted">Sees family rarely</div></div><span class="st amber">Medium · plan in place</span><a class="b ghost" style="min-height:40px">Open plan</a></div>
+          <div class="risk-row"><div><b>Work and training</b><div class="small muted">No concerns</div></div><span class="st green">Low</span><span></span></div>
+        </div>
+      </section>
+
+      <!-- Timeline -->
+      <section class="card pad" id="timeline" data-idea="Linear changelog rows">
+        <div class="row between"><h2 class="t-h2">Timeline</h2><div class="tl-filter"><a class="chip on">Everything</a><a class="chip">Visits</a><a class="chip">Agreed steps</a><a class="chip">Calls</a><a class="chip">Files</a></div></div>
+        <p class="tl-month">December 2026</p>
+        <a class="tl" data-open="sheet" style="color:inherit;text-decoration:none;cursor:pointer"><span class="ti t0"><svg class="ico s" viewBox="0 0 24 24"><path d="M3 11 12 4l9 7v9H3z"/></svg></span><div><b>Home visit · Money</b><span class="small muted">Thu 10 Dec · Jo Bloggs · 45 min · Agreed: check the budget lasted the week</span></div><span class="st green">Signed</span></a>
+        <div class="tl"><span class="ti t1"><svg class="ico s" viewBox="0 0 24 24"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg></span><div><b>Phone call</b><span class="small muted">Mon 7 Dec · Jo Bloggs · 10 min · Alex asked about the food bank</span></div><span class="st green">Signed</span></div>
+        <div class="tl"><span class="ti t3"><svg class="ico s" viewBox="0 0 24 24"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/></svg></span><div><b>Budget sheet added</b><span class="small muted">Thu 3 Dec · from the visit</span></div><span class="st plain">File</span></div>
+        <p class="tl-month">November 2026</p>
+        <div class="tl"><span class="ti t0"><svg class="ico s" viewBox="0 0 24 24"><path d="M3 11 12 4l9 7v9H3z"/></svg></span><div><b>Home visit · Money</b><span class="small muted">Thu 26 Nov · Jo Bloggs · 50 min · Made a weekly budget together</span></div><span class="st green">Signed</span></div>
+        <div class="tl"><span class="ti t2"><svg class="ico s" viewBox="0 0 24 24"><path d="M12 2v20M2 12h20"/></svg></span><div><b>Moved in</b><span class="small muted">Mon 2 Nov · referred by council housing options</span></div><span></span></div>
+        <a class="small" style="display:inline-block;margin-top:10px;font-weight:600">Show all 9</a>
+      </section>
+
+      <!-- Documents -->
+      <section class="card pad" id="docs" data-idea="Airbnb amenity rows">
+        <div class="row between"><h2 class="t-h2">Documents</h2><a class="b ghost" style="min-height:40px">Upload</a></div>
+        <div style="margin-top:8px">
+          <div class="doc"><span class="fi">PDF</span><div><b>Licence agreement</b><div class="small muted">Signed 2 Nov 2026</div></div><span class="st green">Signed</span></div>
+          <div class="doc"><span class="fi">PDF</span><div><b>Support plan</b><div class="small muted">Draft from 3 Nov · needs Alex's signature</div></div><span class="st amber">Needs signing</span></div>
+          <div class="doc"><span class="fi">PDF</span><div><b>Risk management plan</b><div class="small muted">Required for High risks</div></div><span class="st red">Missing</span></div>
+          <div class="doc"><span class="fi">IMG</span><div><b>Proof of ID</b><div class="small muted">Added 2 Nov 2026</div></div><span class="st green">Checked</span></div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Right rail -->
+    <aside class="stack" style="gap:20px;align-self:start;position:sticky;top:88px">
+      <div class="card visit-card" data-idea="Airbnb reservation card + Cal slot picker">
+        <p class="t-label" style="margin:0 0 6px">Next visit</p>
+        <div class="visit-when">Thursday 17 Dec<br>2:00pm, at home</div>
+        <p class="small muted" style="margin:6px 0 14px">Overdue · last seen 12 days ago</p>
+        <div style="background:var(--soft);border-radius:14px;padding:12px 14px;margin-bottom:14px"><span class="t-label">Focus</span><div>Check the budget lasted the week</div></div>
+        <a class="b primary full big">Get ready</a>
+        <p class="t-label" style="margin:16px 0 8px">Move it</p>
+        <div class="slots"><span>Wed 10am</span><span class="on">Thu 2pm</span><span>Thu 4pm</span><span>Fri 11am</span></div>
+      </div>
+      <div class="card pad" data-idea="Airbnb host card">
+        <p class="t-label" style="margin:0 0 10px">Key worker</p>
+        <div class="row"><span class="av t2 lg">JB</span><div class="grow"><b style="color:var(--strong)">Jo Bloggs</b><div class="small muted">Since Nov 2026 · 9 contacts</div></div></div>
+        <a class="b ghost full" style="margin-top:14px">Message Jo</a>
+      </div>
+      <div class="card pad">
+        <p class="t-label" style="margin:0 0 10px">Agreed and not done yet</p>
+        <div class="row" style="align-items:flex-start"><span class="box"></span><div><b style="font-weight:600">Check the budget lasted the week</b><div class="small muted">Alex · by Thu 17 Dec</div></div></div>
+        <div class="row" style="align-items:flex-start;margin-top:12px"><span class="box"></span><div><b style="font-weight:600">Ring the GP surgery</b><div class="small muted">Jo · by Fri 18 Dec · <span style="color:var(--amber-ink);font-weight:600">Late</span></div></div></div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Side sheet: a visit opened from the timeline -->
+  <div class="sheet-scrim"></div>
+  <aside class="sheet" aria-label="Visit on Thursday 10 December" data-idea="Intercom inbox side panel">
+    <div class="row between" style="padding:16px 16px 16px 24px;border-bottom:1px solid var(--line)"><div><p class="t-label" style="margin:0">Home visit · Money</p><h2 class="t-h2">Thu 10 Dec, 45 min</h2></div><button class="icon-b" data-close aria-label="Close"><svg class="ico" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <div class="stack" style="padding:20px 24px;overflow:auto">
+      <div><span class="who-tag tenant">Alex said</span><p class="voice" style="font-size:18px;margin:8px 0 0">“The budget worked until Friday, then I ran out.”</p></div>
+      <div><span class="who-tag worker">Jo saw</span><p style="margin:8px 0 0">Kitchen cupboards nearly empty. Alex seemed tired but engaged and kept the budget sheet on the fridge.</p></div>
+      <div><p class="t-label" style="margin:0 0 6px">What we did</p><p style="margin:0">Went through last week's spending together and found £14 on takeaways.</p></div>
+      <div><p class="t-label" style="margin:0 0 6px">What happens next</p><div class="row"><span class="box"></span>Check the budget lasted the week · Alex · Thu 17 Dec</div></div>
+      <div class="row small muted"><span class="st green">Signed</span> by Jo Bloggs, 10 Dec 4:12pm</div>
+    </div>
+  </aside>
+  <div class="palette" role="dialog" aria-label="Search or jump to">
+    <div class="q"><svg class="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>alex<span class="muted" style="margin-left:auto;font-size:14px">Esc to close</span></div>
+    <div class="grp"><p>People</p><div class="it on"><span class="av sm t0">AS</span>Alex Sample <span class="muted small">Room 2</span><kbd>Enter</kbd></div></div>
+    <div class="grp"><p>Do something for Alex</p><div class="it">Start a visit</div><div class="it">Record a call</div><div class="it">Report a safeguarding concern</div><div class="it">Write a risk plan</div></div>
+  </div>
+</div>
+<div class="mk-notes">
+  <h2>What's new here</h2>
+  <ul>
+    <li><b>A hero for the person:</b> a cover, a big portrait and their name, with the key facts in one line. No row of badges.</li>
+    <li><b>Their own words come first,</b> with the important phrases highlighted. Person-centred, and the tenant's voice is always marked "Alex said".</li>
+    <li><b>Goals with progress rings:</b> "3 of 5 steps", plus a status word (On track, Stuck, Not started) and the next step.</li>
+    <li><b>Risks that say what to do:</b> "High · no plan yet" with the Write a plan button on the same row.</li>
+    <li><b>One timeline</b> for visits, calls, agreed steps and files, filtered by chips. Opening an item slides a side sheet over the page, so you never lose your place.</li>
+    <li><b>Documents with a clear status:</b> Signed, Needs signing, or Missing.</li>
+    <li><b>The next visit sticks to the right:</b> when, where and the focus, with Get ready and time slots to move it.</li>
+    <li><b>Ctrl K</b> jumps to anyone or any action, safeguarding included.</li>
+  </ul>
+</div>
+</div>
+
+<!-- ======================= PHONE ======================= -->
+<p class="mk-cap">Support worker · phone · the same page, light and dark</p>
+<div class="mk-row">
+<div class="frame phone" id="profile-phone">
+  <div class="scr">
+    <div class="p-head" style="position:absolute;left:0;right:0;background:transparent;backdrop-filter:none"><a class="icon-b" aria-label="Back to People"><svg class="ico" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></a><span class="t"></span><a class="icon-b" aria-label="More"><svg class="ico" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg></a></div>
+    <div class="cover" style="height:120px" data-idea="Notion page header (cover)"></div>
+    <div style="padding:0 16px">
+      <span class="portrait" style="width:92px;height:92px;font-size:32px;margin-top:-46px">AS</span>
+      <h1 class="t-title" style="margin-top:10px">Alex Sample</h1>
+      <div class="props" style="font-size:14.5px;margin-top:6px"><span>Room <b>2</b></span><span>10 Example Street</span><span>Week <b>7</b></span><span>Key worker <b>Jo</b></span></div>
+      <div class="seg" style="margin:18px 0 6px;width:100%;display:grid;grid-template-columns:repeat(4,1fr)" data-idea="Oura pill tabs"><a class="on" style="justify-content:center;padding:0">Summary</a><a style="justify-content:center;padding:0">Timeline</a><a style="justify-content:center;padding:0">Plan</a><a style="justify-content:center;padding:0">Files</a></div>
+      <div class="stack" style="margin-top:14px">
+        <div class="card pad-s" data-idea="Todoist testimonial quote">
+          <p class="t-label" style="margin:0 0 6px">In Alex's own words</p>
+          <p class="voice" style="margin:0;font-size:18px">“I want to <span class="mark">get on top of my money</span> so I can keep this flat.”</p>
+        </div>
+        <div>
+          <div class="row between" style="margin-bottom:8px"><h2 class="t-h2" style="font-size:20px">Goals</h2><span class="small muted">4 goals · 1 stuck</span></div>
+          <div class="hscroll" data-idea="Oura stat badges (rings)">
+            <div class="card goal" style="width:250px"><div class="row"><span class="ring" style="--p:.6"><b>3/5</b></span><div><span class="area" style="color:var(--money-ink)">Money</span><div class="t-h3" style="font-size:16px">Pay rent on time</div></div></div><span class="st green" style="align-self:flex-start">On track</span></div>
+            <div class="card goal" style="width:250px"><div class="row"><span class="ring" style="--p:.2;--c:var(--amber)"><b>1/5</b></span><div><span class="area" style="color:var(--violet-ink)">Mental health</span><div class="t-h3" style="font-size:16px">Register with a GP</div></div></div><span class="st amber" style="align-self:flex-start">Stuck</span></div>
+          </div>
+        </div>
+        <div class="card pad-s">
+          <div class="row between"><h2 class="t-h2" style="font-size:20px">Risks</h2><a class="small" style="font-weight:600">All 4</a></div>
+          <div class="list" style="margin-top:6px">
+            <div class="row between" style="padding:12px 0;flex-wrap:wrap;gap:6px"><b style="font-weight:600">Money and rent</b><span class="st red">High · no plan</span></div>
+            <div class="row between" style="padding:12px 0;flex-wrap:wrap;gap:6px"><b style="font-weight:600">Mental health</b><span class="st red">High · no plan</span></div>
+            <div class="row between" style="padding:12px 0;flex-wrap:wrap;gap:6px"><b style="font-weight:600">Isolation</b><span class="st amber">Medium</span></div>
+          </div>
+          <a class="b ghost full" style="margin-top:8px">Write a risk plan</a>
+        </div>
+        <div class="card pad-s" data-idea="Linear changelog rows">
+          <h2 class="t-h2" style="font-size:20px;margin-bottom:4px">Latest</h2>
+          <div class="list">
+            <div class="row" style="padding:12px 0;align-items:flex-start"><span class="ti t0" style="width:36px;height:36px;border-radius:10px;display:grid;place-items:center;flex:none"><svg class="ico s" viewBox="0 0 24 24"><path d="M3 11 12 4l9 7v9H3z"/></svg></span><div class="grow"><b style="font-weight:600">Home visit · Money</b><div class="small muted">Thu 10 Dec · 45 min · Signed</div></div></div>
+            <div class="row" style="padding:12px 0;align-items:flex-start"><span class="ti t1" style="width:36px;height:36px;border-radius:10px;display:grid;place-items:center;flex:none"><svg class="ico s" viewBox="0 0 24 24"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg></span><div class="grow"><b style="font-weight:600">Phone call</b><div class="small muted">Mon 7 Dec · 10 min · Signed</div></div></div>
+          </div>
+        </div>
+        <div style="height:80px"></div>
+      </div>
+    </div>
+  </div>
+  <div class="nowbar" data-idea="Spotify now-playing bar"><div class="grow"><b>Next visit · Thu 2pm</b><div class="sub">Overdue 12 days · check the budget</div></div><a class="b on-deep" style="min-height:44px;padding:0 16px">Get ready</a></div>
+  <nav class="tabbar"><a><svg class="ico" viewBox="0 0 24 24"><path d="M3 11 12 4l9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Today</a><a class="on"><svg class="ico" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6"/></svg>People</a><a class="start"><i><svg class="ico" viewBox="0 0 24 24" style="width:26px;height:26px"><path d="M12 5v14M5 12h14"/></svg></i>Start</a><a><svg class="ico" viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-5A8 8 0 1 1 21 12z"/></svg>Chats</a><a><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>Me</a></nav>
+</div>
+<div class="frame phone" id="profile-phone-dark" data-copy="profile-phone" data-theme="dark"></div>
+<div class="mk-notes">
+  <h2>On a phone</h2>
+  <ul>
+    <li>The same hero, smaller. The name wraps, it never gets cut off.</li>
+    <li>A 4-way switch (Summary, Timeline, Plan, Files) replaces 6 tabs plus sub-tabs.</li>
+    <li>Goals scroll sideways as cards.</li>
+    <li><b>The next visit sits in a bar above the tab bar</b> on every screen of this person's page, with Get ready one tap away. Nothing floats over the page's own buttons.</li>
+    <li>Dark mode uses warm charcoal, not black. Every status still has its word.</li>
+  </ul>
+</div>
+</div>
+</div>
+<script src="mock.js"></script>
+</body>
+</html>
