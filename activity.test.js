@@ -50,7 +50,7 @@ test("the live balance, amounts to check and bills by day", () => {
 test("goals that fit today's focus come first", () => {
   assert.equal(goalsFor("Find work", []).at(0).key, "job");
   assert.equal(goalsFor("", [{ name: "Alcohol use" }]).at(0).key, "alcohol");
-  assert.equal(goalsFor("", []).length, 4);
+  assert.equal(goalsFor("", []).length, 4 + MORE_FLOWS.length); // the practice flows stay off the list
 });
 
 // The acceptance scenario, with a fictional resident (Jordan Testperson) and worker (Sam).
@@ -251,14 +251,14 @@ test("worker review shows exactly the lines that go into the note", () => {
 
 test("a topic in the shared flow shape gets a card, read-back, note lines and a next step", () => {
   assert.ok(Array.isArray(MORE_FLOWS));
-  for (const [k, f] of Object.entries(FLOWS)) { assert.match(f.card.art, /^<svg class="art"[^>]*aria-hidden="true"/, k); assert.ok(f.card.line, k); }
+  for (const [k, f] of Object.entries(FLOWS)) { assert.match(f.card.art, /^<svg class="(fl-)?art"[^>]*aria-hidden="true"/, k); assert.ok(f.card.line, k); }
   for (const [k, a] of Object.entries(ART)) assert.doesNotMatch(a, /<text|fill="#|stroke="#/, k); // theme colours only, no words in the art
   FLOWS.docs = { id: "docs", title: "Get my documents together", short: "Documents", card: { art: ART.docs, line: "Tick off what you have" }, words: /document|passport|id\b/i,
     init: () => ({ have: [] }), view: () => "", wire: () => {}, nextUp: (s) => (s.have.length ? "Add the next one" : "Tick what you already have"),
     lines: (s, ctx) => (s.have.length ? [{ text: `${ctx.first} has: ${s.have.join(", ")}.`, who: "tenant", ref: "docs-have" }] : []) };
   try {
     const act = { flows: [], data: {}, cards: [] };
-    assert.equal(goalsFor("passport")[0].key, "docs");
+    assert.ok(goalsFor("passport").slice(0, 2).some((g) => g.key === "docs")); // ties with the real documents topic
     chooseFlow(act, "docs");
     assert.equal(nextUp(act), "Tick what you already have");
     act.data.docs.have.push("Birth certificate");

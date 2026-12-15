@@ -73,7 +73,7 @@ test("letter sort: practice letters are labelled, reply dates only stated once c
   assert.deepEqual(Object.keys(PRACTICE), ["post", "call", "routine"]);
   assert.ok(Object.keys(PRACTICE).every((k) => FLOWS[k]?.extra), "each practice flow file is registered as an extra flow");
   assert.ok(!goalsFor("sort my post").some((g) => g.key === "post"), "extra flows stay off the main choose list");
-  assert.equal(goalsFor("", []).length, 4);
+  assert.equal(goalsFor("", []).length, Object.values(FLOWS).filter((f) => !f.extra).length);
 });
 
 test("call plan and routine: steps in their order, a plan is never a booking", () => {

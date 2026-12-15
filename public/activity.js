@@ -18,7 +18,7 @@ export const FLOWS = {
   drugs: { title: "Drug use and recovery", short: "Recovery check-in", card: { art: artFor("drugs"), line: "Get ready for an appointment or a call" }, words: /drug|substance|recovery|cannabis|heroin|crack|cocaine|spice|cgl/i, private: true },
   alcohol: { title: "Alcohol", short: "Alcohol plan", card: { art: artFor("alcohol"), line: "Plan the days that are harder" }, words: /alcohol|drink/i, private: true },
   // Practice flows opened after a Watch and try clip (public/flows/), not on the Choose list.
-  ...Object.fromEntries(Object.entries(PRACTICE).map(([k, f]) => [k, { title: f.title, short: f.short, words: f.words, extra: true }])),
+  ...Object.fromEntries(Object.entries(PRACTICE).map(([k, f]) => [k, { title: f.title, short: f.short, words: f.words, card: { art: artFor(k), line: f.short }, extra: true }])),
 };
 for (const f of MORE_FLOWS) if (f?.id && !FLOWS[f.id]) FLOWS[f.id] = f;
 // A topic's saved work: act.data[k], started from its init() the first time.
