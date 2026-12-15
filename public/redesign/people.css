@@ -189,7 +189,8 @@
 .pp-sheet-links{display:none}
 @media (max-width:1023px){.pp-sheet-links{display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line);padding-top:14px}}
 @media (max-width:767px){.pp-acts{display:none}}
-.pp-tbl .cl-tick:empty{display:none}
+@media (max-width:767px){.pp-tbl .cl-tick:empty{display:none}}
+@media (min-width:768px) and (max-width:1023px){.pp-tbl td:nth-last-child(-n+5){white-space:normal}.pp-tbl :is(th,td){padding-left:8px;padding-right:8px}.pp-tbl .pill{white-space:normal}.pp-card{overflow-x:auto}} /* tablet: the columns wrap so Status stays in view; the table scrolls inside itself if it still cannot fit */ /* phone cards only: on a laptop the empty cell keeps the Needs-you-now rows in their columns */
 
 /* ---------- Resident profile (person() in app.js): cover, portrait, key facts; contents list | the page | next visit ---------- */
 main#app:has(.pp-hero){padding-top:0}
