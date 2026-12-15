@@ -33,6 +33,8 @@ export const FACE = { awful: "😞", bad: "🙁", ok: "😐", good: "🙂", grea
 export function feltLine(first, felt) {
   const pick = FELT[felt?.pick] ?? "", words = String(felt?.words ?? "").trim();
   if (!pick && !words) return "";
+  const not = { declined: `${first} declined to say how today felt`, "not asked": `${first} was not asked how today felt`, "unable to answer": `${first} was unable to say how today felt` }[words.toLowerCase().replace(/[.!]$/, "")];
+  if (not) return not; // a tap, never a quote or a rating
   return `${first} said today felt: ${[pick, words && `"${words}"`].filter(Boolean).join(", ")}`;
 }
 
@@ -66,8 +68,10 @@ export function readBack(note, steps = [], { first = "you", worker = "", input =
     own && { label: "What you did", text: own },
     came && { label: "What came of it", text: came },
     ...steps.filter((x) => x?.text).map((x) => ({ label: "What's next", text: `${toYou(firstSentence(x.text, 200), first)}${who(x.who) ? `. Who: ${who(x.who)}` : ""}${x.due ? `. By: ${dayName(x.due)}` : ""}` })),
-  ].filter(Boolean);
+  ].filter((l) => l && !STAFF_ONLY.test(l.text));
 }
+// Never read out to them: risk scores, the risk assessment, safeguarding and form codes are for staff (the note keeps them).
+export const STAFF_ONLY = /\brisk (?:score|assessment)|\bscored? \d|\b\d+\s*\/\s*10\b|safeguarding|\b[A-Z]{2,4}-\d+\b/i;
 // Their answer to the read-back. { ok: true } or { change: "…", fixed: bool }. "" when nothing was read back.
 export const readBackLine = (first, rb) => (rb?.ok ? `Read back to ${first}: agreed` : rb?.change ? `Read back to ${first}: asked to change: ${rb.change}${rb.fixed ? " (changed before signing)" : ""}` : "");
 // A change asked for and not yet made blocks signing: the worker fixes the note first.

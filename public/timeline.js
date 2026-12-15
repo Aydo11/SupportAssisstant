@@ -403,7 +403,7 @@ export function complianceChecklist(i = {}, steps = []) {
 export const complianceGap = (i, steps) => complianceChecklist(i, steps).find((x) => x.required && !x.ok);
 // Everything still needed before the note can be written and signed, in the order of the session page, so the worker
 // sees it while writing instead of as an error at the end. goalsNeeded: the resident has support plan goals to tick.
-export function sessionLeft(i = {}, steps = [], { goalsNeeded = false, now } = {}) {
+export function sessionLeft(i = {}, steps = [], { goalsNeeded = false, now, mode = "words" } = {}) {
   const left = complianceChecklist(i, steps).filter((x) => x.required && !x.ok).map(({ key, step, ask }) => ({ key, step, ask }));
   const when = i.date ? sessionDateProblem(i.date, i.start, now) : "";
   if (when) left.unshift({ key: "date", step: "visit", ask: when === "future" ? "The session can't be in the future: check the date and start time." : "That date is over 48 hours ago: save it as a late entry instead." });
@@ -412,7 +412,7 @@ export function sessionLeft(i = {}, steps = [], { goalsNeeded = false, now } = {
   if (length > 0 && spent > length + 5) left.push({ key: "timeTotal", step: "did", ask: `The minutes under Time on each part add up to ${spent}, but the session was ${length} minutes: check them.` });
   if (goalsNeeded && !(i.goals ?? []).length) left.push({ key: "goal", step: "did", ask: "Tick the support plan goal this session worked on." });
   const WORDS = { summary: ["didWords", "did"], residentDid: ["residentWords", "did"], safeguardingNote: ["sgWords", "presented"] }; // an empty box is already asked for above
-  for (const b of shortBoxes(i)) left.push({ key: WORDS[b.key][0], step: WORDS[b.key][1], ask: `Add ${b.left} more word${b.left > 1 ? "s" : ""} of your own to ${b.label}.` });
+  for (const b of mode === "facts" ? [] : shortBoxes(i)) left.push({ key: WORDS[b.key][0], step: WORDS[b.key][1], ask: `Add ${b.left} more word${b.left > 1 ? "s" : ""} of your own to ${b.label}.` });
   const next = nextStepProblem(steps);
   if (next) left.push({ key: "next", step: "next", ask: next === "Add a next step, the date and who will do it." ? "Pick or write a next step, with a date and who does it." : next });
   const order = ["visit", "presented", "did", "result", "next"];
@@ -420,13 +420,17 @@ export function sessionLeft(i = {}, steps = [], { goalsNeeded = false, now } = {
 }
 
 // What still stops a draft being signed: an unconfirmed suggestion, the next-step rule, the compliance checklist, then the minimum words.
+// mode: the organisation's setting (CHECK_MODES), sent with the draft. "facts" swaps the word minimums for factProblems;
+// the safeguarding check, the required checklist, the next step and the score out of 20 hold in both.
 export function signProblem(draft) {
+  const facts = draft.checkMode === "facts";
   const waiting = (draft.suggested ?? []).filter((x) => x.status === "suggested");
   if (waiting.length) return `Accept or remove each suggested next step first (${waiting.length} waiting).`;
   const steps = nextStepProblem(agreedSteps(draft));
   if (steps) return steps;
   const gap = draft.input && "safeguarding" in draft.input && complianceGap(draft.input); // drafts from before the checklist are not held to it
   if (gap) return gap.ask;
+  if (facts) { const blanks = draftBlanks(draft); return factProblems(draft.input, agreedSteps(draft), draft.note)[0] ?? (blanks.length ? `Fill in or remove: ${blanks.join(", ")}` : ""); }
   const did = ownLeft(draft.input);
   if (did) return `Add a bit more about what you did (${did} more word${did > 1 ? "s" : ""}).`;
   const short = shortBoxes(draft.input).find((b) => b.key !== "summary");
@@ -434,6 +438,36 @@ export function signProblem(draft) {
   const details = wordsLeft(draft.note?.rmsDetails, SESSION_RULES.minWordsDetails), blanks = draftBlanks(draft);
   return details ? `The full note needs ${details} more word${details > 1 ? "s" : ""}. Answer the questions about what is missing, then elaborate it again.`
     : blanks.length ? `Fill in or remove: ${blanks.join(", ")}` : "";
+}
+// ---------- How notes are checked before signing (Settings, admin, per organisation) ----------
+// words: today's rule, the SESSION_RULES.boxes minimums block signing. facts: no word minimums; signing waits for the facts instead.
+export const CHECK_MODES = { words: "Word counts", facts: "Fact checks" };
+export const checkModeOf = (x) => (x === "facts" ? "facts" : "words");
+// Said instead of their words: the note says so plainly and never makes up a quote, rating or feeling.
+export const NOT_SAID = { declined: "declined to answer", "not asked": "was not asked", "unable to answer": "was unable to answer" };
+export const notSaidLine = (first, k) => `${first} ${NOT_SAID[k]}${k === "not asked" ? " for their own words" : " when asked for their own words"}`;
+export const notSaid = (t) => { const k = String(t ?? "").trim().toLowerCase().replace(/[.!]$/, ""); return k in NOT_SAID ? k : ""; };
+// A change in how someone feels or what they can do (not an activity done). Only allowed when the input says it.
+const CHANGE = /\b(less|more|felt|feels?|feeling|seem(?:s|ed)?|now|became|becoming|was)\s+(anxious|worried|stressed|confident|calm(?:er)?|relaxed|independent|motivated|happ(?:y|ier)|settled|overwhelmed|capable|able to cope)\b|\b(improved|improvement in|reduced anxiety|grown in confidence|more confident|less anxious|wellbeing (?:has )?improved)\b/gi;
+const RATING = /\b\d{1,2}\s*(?:\/|out of)\s*(?:5|10)\b/gi; // a risk score ("scored 7/10 on the risk assessment") is not a rating they gave
+const has = (x) => String(x ?? "").trim().length > 0;
+// What stops signing in fact-check mode, most important first: a missing fact (who, what, when, outcome), a contradiction,
+// or a claim the input does not support. A completed activity is a fact; a change in ability or wellbeing is a claim.
+export function factProblems(i = {}, steps = [], note = {}) {
+  const results = i.stepResults ?? [], text = [...(note?.sections ?? []).map((s) => s.text), note?.rmsDetails].filter(Boolean).join("\n");
+  const said = [i.words, i.wentWell, i.felt?.words, i.tell, i.summary, i.outcome, i.residentDid, i.presentedNote, ...(i.answers ?? []).map((a) => a?.a), ...results].filter(Boolean).join("\n").toLowerCase();
+  const out = [];
+  if (!has(i.present)) out.push("Missing fact: say who was there.");
+  if (!has(i.summary) && !results.length) out.push("Missing fact: say what you did.");
+  if (!has(i.date) || !has(i.start)) out.push("Missing fact: say when the visit was (date and start time).");
+  if (!has(i.outcome) && !results.length) out.push('Missing fact: say what came out of it, or "Nothing yet".');
+  const doneAny = results.some((r) => /done together|did it alone/i.test(r));
+  if (i.outcomeStatus === "Outcome achieved" && results.length && !doneAny && !has(i.outcome)) out.push("Contradiction: the outcome is marked achieved, but no step was done. Change one of them.");
+  if (notSaid(i.felt?.words) && i.felt?.pick) out.push("Contradiction: a rating of how today felt is picked, but you said they declined it. Remove one.");
+  const seen = (i.presented ?? []).map((x) => String(x).toLowerCase()); // the worker's own tap: "seemed settled" is their observation
+  for (const m of new Set([...text.matchAll(CHANGE)].map((x) => x[0].toLowerCase()))) if (!said.includes(m) && !(/^(seem|seems|seemed|was)\s/.test(m) && seen.includes(m.split(/\s+/).at(-1)))) out.push(`Not supported: the note says "${m}", but nothing you gave says that. Take it out, or add who said it.`);
+  if (!i.felt?.pick || notSaid(i.felt?.words)) for (const m of new Set([...text.matchAll(RATING)].filter((x) => !/score|risk/i.test(text.slice(Math.max(0, x.index - 30), x.index))).map((x) => x[0].toLowerCase()))) if (!said.includes(m)) out.push(`Not supported: the note gives a rating ("${m}") that nobody gave. Take it out.`);
+  return out;
 }
 // Template blanks ("[yes or no]") left in what the worker typed or in the full note. The history of typing (typed) is not checked.
 export function draftBlanks(draft) {

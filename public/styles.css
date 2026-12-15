@@ -2064,3 +2064,9 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
 @media(max-width:540px){#lv-pace:not([hidden]){justify-content:flex-start;font-size:13px}.lv-share .btn{width:100%}.lv-share.lv-show-in{gap:16px;padding:18px}}
 /* Personalised material (public/personal.js): big print for someone who likes things written down; the About this sheet line. */
 .mt-sheet.mt-large{font-size:21px}.mt-sheet.mt-large h3{font-size:21px}.mt-about{font-size:14px;margin:0}
+/* ---- Simple write-up: one button, See everything, tap a sentence, six step results ---- */
+.lv-row.lv-six{flex-wrap:wrap}.lv-row.lv-six>.btn{flex:1 1 30%;min-height:52px;font-size:15px}
+.wr-cta .btn{width:100%}.wr-prog progress{width:100%;height:10px;accent-color:var(--brand)}.wr-list{margin:6px 0 10px;padding-left:20px}
+.see-all>summary,.st-fold>summary{cursor:pointer;min-height:44px;padding:10px 0}
+.sent{all:unset;cursor:pointer;border-radius:4px;display:inline}.sent:hover,.sent[aria-expanded=true]{background:color-mix(in srgb,var(--brand) 14%,transparent)}
+.sent:focus-visible{outline:2px solid var(--brand);outline-offset:2px}.sent-src{display:block;font-size:14px;margin:2px 0 6px;color:var(--muted)}

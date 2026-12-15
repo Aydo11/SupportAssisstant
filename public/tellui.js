@@ -4,6 +4,7 @@
 import { esc } from "/aiui.js";
 import { micBtn, wireMics } from "/mic.js";
 import { kindHint, KIND, tellBoxes } from "/tell.js";
+import { tellConflicts } from "/writeup.js";
 
 // extra: what goes under the box (the write-up adds its word count and Elaborate).
 export const tellCard = ({ first, live = false, extra = "" }) => `<section class="card tell" id="tell-card" aria-labelledby="tell-h">
@@ -48,8 +49,10 @@ export function fillFromTell(app, x, { onDone = () => {} } = {}) {
     el.classList.add("from-tell");
     anchor.insertAdjacentHTML("afterend", `<div class="tell-mark" data-tell-for="${esc(el.id || el.name)}"><span>From what you said, check it</span><button type="button" class="btn sm" data-tell-ok>Looks right</button><button type="button" class="btn ghost sm" data-tell-clear>Clear</button></div>`);
   };
+  const kept = {}; // a box that already has an answer keeps it; a different one in the recap is said, never put in
   for (const [k, v] of Object.entries(box)) {
     const el = $(`#${k}`);
+    if (el?.value.trim() && ["len", "start", "sdate", "loc", "home", "present"].includes(k)) kept[k] = el.value; // short facts only: long boxes often say more than the recap
     if (!el || el.value.trim()) continue;
     const step = el.closest("[data-ns]");
     if (step) step.hidden = false;
@@ -76,6 +79,7 @@ export function fillFromTell(app, x, { onDone = () => {} } = {}) {
   });
   // Typing in a suggested box makes it the worker's own.
   app.addEventListener("input", (e) => { if (e.target.dataset?.tell && e.isTrusted) { delete e.target.dataset.tell; e.target.classList.remove("from-tell"); app.querySelector(`.tell-mark[data-tell-for="${CSS.escape(e.target.id)}"]`)?.remove(); } }, true);
+  filled.conflicts = tellConflicts(Object.fromEntries(Object.keys(kept).map((k) => [k, box[k]])), kept, { len: "the length (minutes)", start: "the start time", sdate: "the date", loc: "where", home: "their room", present: "who was there" });
   return filled;
 }
 export const unchecked = (app) => app.querySelector(".tell-mark");

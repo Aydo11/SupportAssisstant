@@ -79,6 +79,17 @@ export const focusLine = (steps, out) => String(out?.[focusStep(steps)]?.s === "
 export const asksLeft = (tasks, live) => tasks.filter((t) => t.kind === "ask" && ["not", "no"].includes(live.more?.[t.id]?.s)).map((t) => ({ title: t.title, ...live.more[t.id] }));
 
 export const OUTCOME = { done: "Done", not: "Not today", no: "They said no" };
+// A guide step's result: one of six, each a tap that means only what it says. s keeps the three older states the rest of the
+// app reads (done, not today, said no); how is the result itself. Older taps with no how read as plain "done".
+export const STEP_RESULTS = { together: ["done", "Done together"], alone: ["done", "Did it alone"], tried: ["not", "Tried"], blocked: ["not", "Blocked"], declined: ["no", "Declined"], skipped: ["not", "Not discussed"] };
+export const resultLabel = (o) => STEP_RESULTS[o?.how]?.[1] ?? OUTCOME[o?.s] ?? "";
+// Each marked step as one literal line for the note writer: "Sort the letters: did it alone (found one deadline)".
+// Nothing is added: "alone" is never said for "together", and a tap never becomes a feeling or a change in ability.
+export function stepResults(steps = [], out = {}, first = "They") {
+  const say = { together: `done together with ${first}`, alone: `${first} did it alone`, tried: "tried, not finished", blocked: "blocked", declined: `${first} declined`, skipped: "not discussed" };
+  return Object.entries(out ?? {}).filter(([, o]) => o?.s).sort((a, b) => +a[0] - +b[0])
+    .map(([i, o]) => `${steps[i]?.title ?? `Step ${+i + 1}`}: ${say[o.how] ?? { done: "done", not: "not done today", no: `${first} said no` }[o.s]}${o.what || o.why ? ` (${String(o.what || o.why).trim()})` : ""}`);
+}
 // out: { [step index]: { s: "done" | "not" | "no", why, at } }
 const idx = (out, s) => Object.entries(out ?? {}).filter(([, o]) => o?.s === s).map(([i]) => +i).sort((a, b) => a - b);
 
@@ -132,6 +143,7 @@ export function writeUpFill(draft, { steps, live, first, me, mode = "In Person",
   const starter = liveStarter(steps, live.out);
   if (starter) patch.sum = [has("sum"), ...starter.split("\n").filter((l) => !has("sum").includes(l))].filter(Boolean).join("\n");
   patch.notDone = notDoneLine(steps, live.out, first);
+  patch.stepResults = stepResults(steps, live.out, first);
   const what = focusLine(steps, live.out); // what happened on today's focus, the worker's own words, into What came out of it
   if (what && !has("outcome").includes(what)) patch.outcome = [has("outcome"), what].filter(Boolean).join("\n");
   const q = quotesText(live.caps);
