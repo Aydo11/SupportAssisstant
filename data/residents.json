@@ -427,6 +427,7 @@
       },
       {
         "date": "2026-09-09",
+        "stepResults": ["Check the rent account: done together with Robin", "Set up a standing order: Robin did it alone"],
         "created": "2026-09-09",
         "worker": "Jo Bloggs",
         "contact": "Video call",
@@ -451,6 +452,7 @@
       },
       {
         "date": "2026-10-07",
+        "stepResults": ["Look at job sites: done together with Robin", "Ask for a reference: tried, not finished"],
         "created": "2026-10-07",
         "worker": "Jo Bloggs",
         "contact": "In person",
@@ -461,6 +463,7 @@
       },
       {
         "date": "2026-10-14",
+        "stepResults": ["Find the walking group times: done together with Robin"],
         "created": "2026-10-14",
         "worker": "Jo Bloggs",
         "contact": "Phone call",
@@ -481,6 +484,7 @@
       },
       {
         "date": "2026-10-28",
+        "stepResults": ["Book a GP review: done together with Robin", "Keep a mood diary: Robin did it alone"],
         "created": "2026-10-28",
         "worker": "Jo Bloggs",
         "contact": "Video call",
@@ -491,6 +495,7 @@
       },
       {
         "date": "2026-11-04",
+        "stepResults": ["Write the CV: done together with Robin", "Ask for a reference: blocked (manager on leave)"],
         "created": "2026-11-04",
         "worker": "Jo Bloggs",
         "contact": "In person",
@@ -503,6 +508,7 @@
       },
       {
         "date": "2026-11-11",
+        "stepResults": ["Go to the walking group: Robin did it alone", "Ask a neighbour along: Robin declined"],
         "created": "2026-11-11",
         "worker": "Jo Bloggs",
         "contact": "In person",
@@ -515,6 +521,7 @@
       },
       {
         "date": "2026-11-18",
+        "stepResults": ["Pay rent on the set day: Robin did it alone", "Check the bank app: Robin did it alone (showed me the balance)"],
         "created": "2026-11-18",
         "worker": "Jo Bloggs",
         "contact": "Phone call",
@@ -525,6 +532,7 @@
       },
       {
         "date": "2026-11-25",
+        "stepResults": ["Go to the GP review: Robin did it alone", "Collect the prescription: done together with Robin"],
         "created": "2026-11-25",
         "worker": "Jo Bloggs",
         "contact": "In person",
@@ -537,6 +545,7 @@
       },
       {
         "date": "2026-12-02",
+        "stepResults": ["Apply for a job online: Robin did it alone", "Ask for a reference: tried, not finished", "Practise interview questions: done together with Robin"],
         "created": "2026-12-02",
         "worker": "Jo Bloggs",
         "contact": "Video call",
@@ -910,6 +919,7 @@
         }
       }
     ],
+    "growth": {"on": true, "awards": [{"id": "a1", "text": "Paid my rent on the day for a month", "by": "Jo Bloggs", "at": "2026-10-20T10:00:00.000Z", "given": {"noteId": "robin-s32", "date": "2026-11-18", "by": "Jo Bloggs", "at": "2026-11-18T15:00:00.000Z"}}, {"id": "a2", "text": "Went to the walking group on my own", "by": "Jo Bloggs", "at": "2026-10-14T10:00:00.000Z", "given": {"noteId": "robin-s31", "date": "2026-11-11", "by": "Jo Bloggs", "at": "2026-11-11T15:00:00.000Z"}}, {"id": "a3", "text": "Applied for a job by myself", "by": "Jo Bloggs", "at": "2026-11-04T10:00:00.000Z"}], "seen": {"leaves": 4, "branches": 21, "flowers": 1, "at": "2026-11-25T11:00:00.000Z"}, "log": [{"what": "Tree turned on", "by": "Jo Bloggs", "at": "2026-10-14T10:05:00.000Z"}]},
     "roadmap": {
       "start": "2026-10-01",
       "weeks": [

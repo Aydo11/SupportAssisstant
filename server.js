@@ -31,6 +31,7 @@ import { personalOp } from "./public/planner.js";
 import { checkPhoto, currentPhoto, photoRequest } from "./public/photo.js";
 import { deflateSync, crc32 } from "node:zlib";
 import { aiRoutes, NO_RESIDENT } from "./airoutes.js";
+import { growthOp, teamRow, teamPage, WINDOWS } from "./public/outcomes.js";
 import { checkSort } from "./sort.js";
 import { readFile as readSheet, autoMatch, takeSuggestions, columnsForAi, examples, checkRows, FIELDS, KINDS, norm, toDate } from "./sheetimport.js";
 import { SEED as SERVICE_SEED, cleanService, pickServices, topicOf, makeGuide, personFacts, clip, AREAS as SERVICE_AREAS } from "./public/guide.js";
@@ -72,9 +73,10 @@ const residents = [...JSON.parse(readFileSync(join(ROOT, "data/residents.json"),
 // shortcut: JSON file store, single process; swap for a real database before any real data.
 const store = existsSync(STORE) ? JSON.parse(readFileSync(STORE, "utf8")) : {};
 let gov = null; // the RSL roll-up, cached until something is saved (see govNow)
+let progCache = null; // the Progress team view rows, rebuilt after any save
 let caseCache = null; // the Residents list rows (caseRows), rebuilt after any save
 let reqIx = null; // record requests by tenant, their events by request, and the RSL's batch lists: rebuilt after any save
-const save = () => { gov = caseCache = reqIx = null; writeFileSync(STORE, JSON.stringify(store, null, 2)); };
+const save = () => { gov = caseCache = reqIx = progCache = null; writeFileSync(STORE, JSON.stringify(store, null, 2)); };
 // Staff layers and key-worker changes: the latest assignment wins, so every screen sees the current key worker.
 store._staff ??= seedStaff(residents);
 store._staffLog ??= [];
@@ -1349,6 +1351,7 @@ BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[
       present: str(i.present), home: str(i.home), presentedNote: str(i.presentedNote), residentDid: str(i.residentDid), barriers: str(i.barriers),
       timeOn: (Array.isArray(i.timeOn) ? i.timeOn : []).slice(0, 6).map((t) => ({ what: str(t?.what), mins: Math.max(0, Math.min(600, parseInt(t?.mins, 10) || 0)) })).filter((t) => t.what || t.mins),
       actions: (Array.isArray(i.actions) ? i.actions : []).filter((a) => str(a.text)).map((a) => ({ text: str(a.text), status: ["done", "pending", "failed"].includes(a.status) ? a.status : "done", who: str(a.who) || b.signedBy, when: today })),
+      stepResults: (Array.isArray(i.stepResults) ? i.stepResults : []).slice(0, 20).map(str).filter(Boolean), // the session's step taps, counted by outcomes.js
       nextSteps, tenantSig, words: str(i.words), ...(str(i.wentWell) && { wentWell: str(i.wentWell) }),
       ...((i.felt?.pick in { good: 1, ok: 1, bad: 1 } || str(i.felt?.words)) && { felt: { pick: i.felt.pick in { good: 1, ok: 1, bad: 1 } ? i.felt.pick : "", words: str(i.felt.words) } }), ...(rb && { readBack: rb }), risks: (Array.isArray(i.risks) ? i.risks : []).map(str).filter(Boolean), goals: (Array.isArray(i.goals) ? i.goals : []).map(str).filter(Boolean),
       followUps: (Array.isArray(i.followUps) ? i.followUps : []).map((f) => ({ text: str(f.text), from: str(f.from), status: ["done", "partly", "no", "open", "dropped"].includes(f.status) ? f.status : "open", cameOf: str(f.cameOf), reason: f.status === "dropped" ? str(f.reason) : "" })),
@@ -1584,6 +1587,15 @@ BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[
     const noWorker = ["admin", "manager"].includes(me.role) ? current().filter((r) => !r.worker && me.see(r)).map((r) => ({ id: r.id, name: r.name, room: r.room, was: r.workerWas, why: r.workerWhy })) : [];
     return { ...caseList(mine, p, caseCtx(p)), choices: choicesOf(now), teams, archived: mine.length - now.length, counts: { ...counts, noWorker: noWorker.length }, noWorker };
   },
+  // ---------- Progress (public/outcomes.js): counted in code from signed notes, no AI ----------
+  // The team view: one row per current tenant this person may see, sorted and one page at a time. ?weeks=4|8|12&sort=&worker=&page=
+  "GET /api/progress": (_, __, url, me) => {
+    const p = Object.fromEntries(url.searchParams), weeks = WINDOWS.includes(Number(p.weeks)) ? Number(p.weeks) : 8, today = todayIso(), key = `${today}|${weeks}`;
+    if (progCache?.key !== key) progCache = { key, rows: current().map((r) => { const s = state(r.id); return [r, teamRow({ ...r, ...s, risks: withPlans(r.risks, s.riskPlans), notes: allNotes(r), proofs: [...r.proofs, ...(s.proofs ?? [])] }, today, weeks)]; }) };
+    return { ...teamPage(progCache.rows.filter(([r]) => me.see(r)).map(([, x]) => x), p), weeks, today };
+  },
+  // The growth tree's settings: on or off (the resident's choice), milestones they chose, an award given from a signed note.
+  "POST /api/growth": (r, b, _, me) => { const s = state(r.id); s.growth = growthOp(s.growth ?? r.growth, b, allNotes(r), me.name, new Date().toISOString()); save(); return s.growth; },
   // Saved views (filters with a name), each person's own, plus the ready-made ones.
   "GET /api/views": (_, __, ___, me) => ({ ready: readyViews(me), mine: store._views?.[me.name] ?? [] }),
   "POST /api/views": (_, b, __, me) => { const list = viewOp(store._views?.[me.name] ?? [], b); (store._views ??= {})[me.name] = list; save(); return list; },

@@ -10,6 +10,8 @@ import { explain } from "/words.js";
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const nice = (d) => (d ? new Date(`${d}T12:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "");
 const pct = (v) => (v == null ? "–" : `${v}%`);
+// Steps done alone in signed notes, last 12 weeks (outcomes.js via governance.js): a share of counts, never who.
+const alone = (x) => (x.alonePct == null ? `<span class="muted">Not enough yet</span>` : `${x.alonePct}%`);
 const score = (v, rag) => (v == null ? `<span class="pill soft">Not audited</span>` : `<span class="pill ${rag}">${v}/20</span>`);
 const trend = (t) => (t == null ? "–" : t > 0 ? `<span class="good">+${t}</span>` : t < 0 ? `<b class="bad">−${-t}</b>` : "0");
 const n = (v) => (v ? `<b class="bad">${v.toLocaleString()}</b>` : "0");
@@ -21,7 +23,7 @@ const LEVEL = ["RED", "AMBER", "soft"], LEVEL_WORD = ["Urgent", "Soon", "Watch"]
 
 // The same columns for an agent, a property and the RSL total.
 const COLS = [["Tenants", (x) => x.tenants.toLocaleString()], ["Audited in time", (x) => pct(x.coverage)], ["Average score", (x) => score(x.avg, x.avgRag)], ["GREEN · AMBER · RED · not audited", (x) => mix(x.rag)],
-  ["Notes on the day", (x) => pct(x.onDayPct)], ["Sessions with proof", (x) => pct(x.proofPct)], ["Open RED tasks", (x) => n(x.redTasks)], ["Overdue tasks", (x) => n(x.overdueTasks)], ["Trend vs last month", (x) => trend(x.trend)]];
+  ["Notes on the day", (x) => pct(x.onDayPct)], ["Sessions with proof", (x) => pct(x.proofPct)], ["Steps done alone (12 weeks)", alone], ["Open RED tasks", (x) => n(x.redTasks)], ["Overdue tasks", (x) => n(x.overdueTasks)], ["Trend vs last month", (x) => trend(x.trend)]];
 const table = (first, rows, cell, extra = "") => `<div class="scroll"><table class="tbl num rsl-tbl"><tr><th>${first}</th>${extra ? "<th>Provider</th>" : ""}${COLS.map(([h]) => `<th>${h}</th>`).join("")}</tr>
   ${rows.map((x) => `<tr><td>${cell(x)}</td>${extra ? `<td class="text">${esc(x.provider || "–")}</td>` : ""}${COLS.map(([, f]) => `<td>${f(x)}</td>`).join("")}</tr>`).join("")}</table></div>`;
 
@@ -90,13 +92,13 @@ const LISTS = {
     ["Managing agent", "name", (a) => `<a href="${go(a.name)}">${esc(a.name)}</a><div class="muted">${a.properties.toLocaleString()} properties${a.providers?.length ? ` · ${esc(a.providers.slice(0, 2).join(", "))}${a.providers.length > 2 ? "…" : ""}` : ""}</div>`, (a) => a.name],
     ["Tenants", "tenants", (a) => a.tenants.toLocaleString(), (a) => a.tenants], ["Audited in time", "coverage", (a) => pct(a.coverage), (a) => a.coverage],
     ["Average score", "avg", (a) => score(a.avg, a.avgRag), (a) => a.avg], ["GREEN · AMBER · RED · not audited", "", ragMix, (a) => `${a.rag.GREEN}/${a.rag.AMBER}/${a.rag.RED}/${a.rag.none}`],
-    ["Notes on the day", "onDayPct", (a) => pct(a.onDayPct), (a) => a.onDayPct], ["With proof", "proofPct", (a) => pct(a.proofPct), (a) => a.proofPct],
+    ["Notes on the day", "onDayPct", (a) => pct(a.onDayPct), (a) => a.onDayPct], ["With proof", "proofPct", (a) => pct(a.proofPct), (a) => a.proofPct], ["Steps done alone (12 weeks)", "alonePct", alone, (a) => a.alonePct],
     ["Open RED tasks", "redTasks", (a) => n(a.redTasks), (a) => a.redTasks], ["Overdue tasks", "overdueTasks", (a) => n(a.overdueTasks), (a) => a.overdueTasks], ["Trend", "trend", (a) => trend(a.trend), (a) => a.trend]] },
   properties: { label: "properties", cols: [
     ["Property", "name", (p) => `<a href="${go(p.agent, p.id)}">${esc(p.name)}</a><div class="muted">${esc(p.agent)}</div>`, (p) => p.name], ["Managing agent", "agent", null, (p) => p.agent],
     ["Provider", "provider", (p) => esc(p.provider || "–"), (p) => p.provider], ["Tenants", "tenants", (p) => p.tenants, (p) => p.tenants], ["Audited in time", "coverage", (p) => pct(p.coverage), (p) => p.coverage],
     ["Average score", "avg", (p) => score(p.avg, p.avgRag), (p) => p.avg], ["GREEN · AMBER · RED · not audited", "", ragMix, (p) => `${p.rag.GREEN}/${p.rag.AMBER}/${p.rag.RED}/${p.rag.none}`],
-    ["With proof", "proofPct", (p) => pct(p.proofPct), (p) => p.proofPct], ["Overdue tasks", "overdueTasks", (p) => n(p.overdueTasks), (p) => p.overdueTasks], ["Trend", "trend", (p) => trend(p.trend), (p) => p.trend]] },
+    ["With proof", "proofPct", (p) => pct(p.proofPct), (p) => p.proofPct], ["Steps done alone (12 weeks)", "alonePct", alone, (p) => p.alonePct], ["Overdue tasks", "overdueTasks", (p) => n(p.overdueTasks), (p) => p.overdueTasks], ["Trend", "trend", (p) => trend(p.trend), (p) => p.trend]] },
   tenants: { label: "tenants", cols: [
     ["Tenant", "initials", (t) => `<a href="${toTenant(t.ref)}"><b>${esc(t.initials)}</b> <span class="nowrap">${esc(t.ref)}</span></a>`, (t) => `${t.initials} ${t.ref}`],
     ["Property", "property", (t) => `<a href="${go(t.agent, t.propertyId)}">${esc(t.property)}</a><div class="muted">${esc(t.agent)}</div>`, (t) => t.property], ["Managing agent", "agent", null, (t) => t.agent],
@@ -196,7 +198,7 @@ export async function governancePage(ctx) {
   if (tab === "overview") {
     body.innerHTML = `<div class="grid stats">${stat("Governance score", `${o.avg ?? "–"}<span class="muted">/20</span>`, `${o.avgRag ? `<span class="pill ${o.avgRag}">${o.avgRag}</span> ` : ""}average of ${o.audited.toLocaleString()} audited tenants`)}
       ${stat(`Audited in the last ${d.settings.auditDays} days`, pct(o.coverage), `${o.rag.none.toLocaleString()} never audited`)}${stat("Sessions with proof", pct(o.proofPct), `${pct(o.onDayPct)} written on the day`)}
-      ${stat("Trend vs last month", trend(o.trend), `${open.length} request${open.length === 1 ? "" : "s"} open`)}</div>
+      ${stat("Steps done alone", alone(o), `Of ${o.stepsDone.toLocaleString()} steps done in signed notes, last 12 weeks`)}${stat("Trend vs last month", trend(o.trend), `${open.length} request${open.length === 1 ? "" : "s"} open`)}</div>
     <div class="grid two"><section class="card"><h2>Every tenant by result ${explain("RAG")}</h2>${mix(o.rag)}<div class="muted">GREEN, AMBER, RED and not audited. <a href="#/governance/tenants?rag=RED">See every RED tenant</a> · <a href="#/governance/tenants?audited=no">never audited</a></div>
         <h3>Average score, last 6 months</h3>${bars(d.months.map((m) => [monthName(m.month), m.avg]), 20, "Average score by month")}</section>
       <section class="card"><h2>This month</h2><ul class="plain"><li><b>${d.changed.auditedThisMonth.toLocaleString()}</b> tenants audited</li><li><b class="bad">${d.changed.dropped.toLocaleString()}</b> scores dropped ${d.settings.dropPoints}+ points</li><li><b class="good">${d.changed.rose.toLocaleString()}</b> scores rose ${d.settings.dropPoints}+ points</li></ul>

@@ -8,9 +8,10 @@ import { stopsFor } from "./journey.js";
 import { actionState } from "./todo.js";
 import { folderName } from "./filemeta.js";
 import { WANTS } from "./requests.js";
+import { progressRows, PROGRESS_COLUMNS } from "./outcomes.js";
 
 export const SECTIONS = [["profile", "Profile"], ["risks", "Risks and risk plans"], ["plan", "Support plan and journey"], ["sessions", "Sessions"], ["welfare", "Welfare checks"],
-  ["reviews", "Quarterly reviews"], ["actions", "Actions and next steps"], ["audits", "Audits"], ["files", "Files and proofs"], ["requests", "Record requests"]];
+  ["reviews", "Quarterly reviews"], ["actions", "Actions and next steps"], ["progress", "Progress and growth tree"], ["audits", "Audits"], ["files", "Files and proofs"], ["requests", "Record requests"]];
 // Record requests only when there are some; every other section always.
 export const sectionsFor = (r) => SECTIONS.filter(([k]) => k !== "requests" || r.requests?.length);
 
@@ -53,6 +54,7 @@ const BUILD = {
   actions: (r, a) => ({ columns: ["Action", "Kind", "Status", "Who", "Due", "Added", "Closed", "Reason"], rows: [
     ...actionState(r).map((x) => [clean(x.text, a), x.source === "audit" ? "Audit task" : "Action", ACT[x.status] ?? x.status, x.owner ?? "", uk(x.due), `${x.by ?? ""}, ${at(x.at)}`, x.closedBy ? `${x.closedBy}, ${at(x.closedAt)}` : "", clean(x.reason, a)]),
     ...openItems(r).map((x) => [clean(x.text, a), `Next step from the session on ${uk(x.from)}`, "Open", x.who ?? "", uk(x.due), "", "", ""])] }),
+  progress: (r, a, today) => ({ columns: PROGRESS_COLUMNS, rows: progressRows(r, today).map((row) => row.map((c) => clean(c, a))) }),
   audits: (r, a) => ({ columns: ["Audit", "Date", "Score", "Result", "Summary"], rows: [
     ...(r.audit ? [["Latest", uk(r.audit.today), `${r.audit.total}/20`, r.audit.rag, clean([...(r.audit.autoRed ?? []).map((x) => `Automatic RED: ${x}`), r.audit.summary].filter(Boolean).join(" "), a)]] : []),
     ...[...(r.auditHistory ?? [])].reverse().map((h) => ["Earlier", uk(h.date), `${h.score}/20`, h.rag, ""])] }),

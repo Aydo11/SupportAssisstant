@@ -1,6 +1,7 @@
 // Who can see and do what. One place, checked by the server on every request (server.js), so hiding a menu is never the only lock.
 // The same rules in plain words: docs/access-levels.md. Pure: no files, no network.
 import { teamUnder } from "./public/staff.js";
+import { stepEvents, independence } from "./public/outcomes.js";
 
 const ALL = ["worker", "manager", "auditor", "agent", "rsl", "admin"];
 const FILE_WRITERS = ["worker", "manager", "auditor", "admin"]; // change a tenant's file (notes, proofs, plans, sessions)
@@ -36,6 +37,7 @@ export const ROUTE_ROLES = {
   "POST /api/search": ALL, "POST /api/digest": ALL, "POST /api/ai/outcome": ALL, // the RSL gets counts and initials, the agent no note text
   "GET /api/dashboard": PEOPLE,
   // Residents list at scale (caseload.js): names, rooms and figures, never note text. Bulk changes: leads only, each tenant checked by canSee.
+  "GET /api/progress": LEADS, "POST /api/growth": FILE_WRITERS, // Progress team view (figures and flags, names for staff); the growth tree settings
   "GET /api/caseload": PEOPLE, "GET /api/views": PEOPLE, "POST /api/views": PEOPLE, "POST /api/bulk": LEADS,
   "GET /api/folders": READERS, "POST /api/folders": ["manager", "admin"], // "Our folders" (folders.js): staff see them, managers and admins change them
   "GET /api/weekly": ALL, "POST /api/weekly/summary": ALL, // weekly report: the RSL and the agent get figures only (weekly.js)
@@ -100,12 +102,13 @@ export const NOT_YOURS = "You don't have access to this tenant's file. It is not
 const NOTE_KEEP = ["id", "date", "created", "createdAt", "worker", "contact", "rag", "score", "lateEntry", "startedAt", "signedAt", "signedBy"];
 const RES_KEEP = ["id", "name", "age", "room", "roomName", "property", "propertyId", "moveIn", "deadline", "worker", "workerOffList", "workerWas", "workerWhy", "contactDays", "weeksIn", "archived", "auditHistory"];
 const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o?.[k] !== undefined).map((k) => [k, o[k]]));
-export function shapeFor(me, r) {
+export function shapeFor(me, r, today = new Date().toISOString().slice(0, 10)) {
   if (me?.role !== "agent") return r;
+  const ind = independence(stepEvents(r), today, 12); // counts only, for the "done alone" figure per property
   return { ...pick(r, RES_KEEP), agentView: true, risks: (r.risks ?? []).map(({ name, score, plan }) => ({ name, score, plan })), documents: {}, goals: [],
     notes: (r.notes ?? []).map((n) => ({ ...pick(n, NOTE_KEEP), title: n.contact === "Missed" ? "Missed visit" : "Session", text: "", lateEntries: [] })),
     proofs: [], files: [], flags: [], assessments: [], actions: [], actionEvents: [], photo: null, roadmap: null, prep: null, draft: null, session: null,
-    audit: r.audit ? pick(r.audit, ["rag", "total", "today", "scores"]) : null };
+    audit: r.audit ? pick(r.audit, ["rag", "total", "today", "scores"]) : null, indep: { alone: ind.alone, done: ind.done } };
 }
 
 // A digest line for the managing agent: the figure, never the written words (a flag's reason, an action's text, a note's title).

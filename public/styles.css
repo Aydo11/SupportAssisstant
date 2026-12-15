@@ -2070,3 +2070,22 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
 .see-all>summary,.st-fold>summary{cursor:pointer;min-height:44px;padding:10px 0}
 .sent{all:unset;cursor:pointer;border-radius:4px;display:inline}.sent:hover,.sent[aria-expanded=true]{background:color-mix(in srgb,var(--brand) 14%,transparent)}
 .sent:focus-visible{outline:2px solid var(--brand);outline-offset:2px}.sent-src{display:block;font-size:14px;margin:2px 0 6px;color:var(--muted)}
+
+/* ---------- Progress and the growth tree (progressview.js, growth.js) ---------- */
+.pg-win{display:grid;gap:4px;padding:8px 0;border-top:1px solid var(--line)}.pg-win:first-of-type{border-top:0}
+.pg-bar{height:10px;border-radius:6px;background:var(--soft);overflow:hidden;max-width:420px}.pg-bar>span{display:block;height:100%;background:var(--brand);border-radius:6px}
+.pg-item{padding:12px 0;border-top:1px solid var(--line);display:grid;gap:4px}.pg-item h3{margin:0;font-size:16px}.pg-item.pg-none{display:block}
+.pg-item details>summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
+.pg-awards{list-style:none;padding:0;margin:8px 0;display:grid;gap:10px}.pg-awards li{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center}
+.pg-awards select{max-width:260px}.pg-tools{display:flex;flex-direction:row;flex-wrap:wrap;justify-content:flex-start;align-items:flex-end;gap:16px}.pg-team td{vertical-align:top}
+.gt{margin:0;display:grid;grid-template-columns:minmax(0,1fr);gap:12px;justify-items:center}
+.gt-svg{width:100%;max-width:440px;height:auto;display:block}
+.gt figcaption{width:100%;max-width:440px}.gt figcaption p{margin:0}
+.gt-key,.gt-awards{list-style:none;padding:0;margin:0;display:grid;gap:6px}.gt-awards{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.gt-dot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:8px;vertical-align:-1px}
+.gt-dot.leaf{background:#5c8a68;border-radius:2px 10px}.gt-dot.branch{background:#6e5a47;border-radius:3px;height:5px;vertical-align:3px}.gt-dot.flower{background:#dd9a78}
+@media(min-width:760px){.pg-tree .gt{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);align-items:center;justify-items:start}}
+.gt-share{width:100%;padding:4px 0}.gt-share .gt{gap:6px}.gt-share .gt-svg{max-height:30vh;width:auto;max-width:100%;margin:0 auto}
+.gt-share figcaption{font-size:17px;margin:0 auto}.gt-share .gt-awards{margin-top:6px;padding-top:6px}
+@media(min-width:600px){.gt-share .gt{grid-template-columns:auto minmax(0,1fr);align-items:center;justify-items:start}.gt-share .gt-svg{max-height:42vh}}
+.rb-tree{margin:12px 0;padding-top:12px;border-top:1px solid var(--line)}.rb-tree h4{margin:0 0 6px}.rb-tree .gt-svg{max-width:260px}
