@@ -6,6 +6,7 @@
 // Saved in the session draft (L.act). Rules: activity.js. Nothing is sent, booked or referred from here.
 // Motion shows cause and effect (a topic opens, a date lands on the card, an action joins What we agreed), 150–250 ms;
 // with reduced motion the same changes show at once, highlighted, and are said in words (the status line).
+import { speak, stopSpeaking } from "/voicebar.js";
 import { FLOWS, PRACTICE, WATCHED, STATUS, FORMAL, CONTACT, OWNERS, GROUPS, NEXT_STEPS, goalsFor, addCard, newId, pence, money, budgetTotals, moveMoney, billsByDay, readBack, statusWords, notConfirmed, intoNext, isOpen, chooseFlow, stateOf, nextUp, suggested, hasWork, noteLines } from "/activity.js";
 import { ART, artFor } from "/art.js";
 
@@ -232,6 +233,7 @@ export function openActivity(host, ctx) {
         ${st === "change" && !s.ref ? `<label class="label" for="ch-${esc(s.id)}">What should it say?</label><input id="ch-${esc(s.id)}" data-change="${esc(s.id)}" value="${esc(A.changes?.[s.id] ?? "")}" maxlength="200">` : ""}
         ${A.changes?.[s.id] ? `<p class="act-ch">Change: "${esc(A.changes[s.id])}"</p>` : ""}</li>`; };
     return `<main class="act-main act-back"><h1 id="act-h" tabindex="-1">Read it back</h1><p class="act-lead">Is this right? You can change any part, or pass.</p>
+    ${list.length && globalThis.speechSynthesis ? `<button type="button" class="btn ghost act-speak" data-act="speak" aria-pressed="${!!A.speaking}">${A.speaking ? "Stop reading" : "Read it aloud"}</button>` : ""}
     ${list.length ? `<div class="act-rbgs">${GROUPS.map(([g, w]) => { const mine = list.filter((s) => s.grp === g); return mine.length ? `<section class="act-rbg" aria-labelledby="rbg-${g}"><h2 id="rbg-${g}">${w}</h2><ol class="act-rb">${mine.map(item).join("")}</ol></section>` : ""; }).join("")}</div>` : '<p class="muted">Nothing to read back yet.</p>'}
     <footer class="act-bar"><button type="button" class="btn ghost" data-act="view" data-v="${A.flow ? "work" : "choose"}">Back</button><button type="button" class="btn" data-act="finish">We're done</button></footer></main>`; };
 
@@ -239,7 +241,9 @@ export function openActivity(host, ctx) {
   const keyOf = (el) => (!el || el === document.body ? "" : el.id ? `#${CSS.escape(el.id)}` : el.dataset?.act ? ["act", "v", "s", "p"].filter((x) => el.dataset[x] != null).map((x) => `[data-${x}="${CSS.escape(el.dataset[x])}"]`).join("") : "");
   const draw = (focus = keyOf(document.activeElement)) => {
     const scroll = dlg.querySelector(".act-in")?.scrollTop ?? 0;
+    const bar = dlg.querySelector(":scope > .vb"); // the voice bar (voicebar.js) stays, listening, through every redraw
     dlg.innerHTML = `<div class="act-in">${top()}${A.view === "work" && A.flow ? work() : A.view === "back" ? back() : choose()}</div>`;
+    if (bar) dlg.append(bar);
     dlg.querySelector(".act-in").scrollTop = scroll;
     (focus ? dlg.querySelector(focus) : null)?.focus({ preventScroll: true });
     const root = dlg.querySelector("#act-work"), f = FLOWS[A.flow];
@@ -345,6 +349,8 @@ export function openActivity(host, ctx) {
       if (/^ap-/.test(s.ref)) D(A.flow).appt.step = 2; if (/^tp-/.test(s.ref)) D(A.flow).talk.step = 3;
       if (s.card) A.sideOpen = true;
       go(s.view === "choose" ? "choose" : "work"); reach(`#${CSS.escape(s.ref)}`); say("Change it here, then go back to Read back."); },
+    // Read it aloud (optional): the same lines as on screen; private parts not agreed and staff-only words are never said.
+    speak: () => { if (A.speaking) { A.speaking = false; stopSpeaking(); return draw(); } A.speaking = true; draw(); speak(readBack(A, first, me), { onEnd: () => { A.speaking = false; if (dlg.open) draw(); } }); },
     finish: () => { A.view = A.flow ? "work" : "choose"; A.ret = ""; store(); toast("Thank you. The worker checks it before it goes in the note."); hide(); },
   };
   // A detail lands on its card: stored, redrawn, the card's slot highlighted and the change said in words.
@@ -394,6 +400,15 @@ export function openActivity(host, ctx) {
   const api = { A, D: () => D(A.flow), save: (m) => save(m), say: (m) => say(m), val: (id) => val(id), draw: () => draw(), dlg, by: () => by(), newId };
 
   if (A.view === "work" && !A.flow) A.view = "choose";
+  // For the voice bar (voicebar.js): its commands press this screen's own controls. A spoken action opens the action
+  // editor filled in, for the worker to correct and add; nothing is added, sent or booked by voice.
+  dlg.voice = {
+    view: () => A.view,
+    next: () => dlg.querySelector('[data-k="step"]')?.click(),
+    readBack: () => H.view("back"),
+    choose: (k) => dlg.querySelector(`#goal-${CSS.escape(k)}`)?.click(),
+    propose: (x) => { if (A.view !== "work" || !A.flow) return say("Pick a topic first, then add the action."); adding = { text: x.text, owner: x.owner || "tenant", due: x.due ?? "" }; A.sideOpen = true; draw(); reach("#act-ctext"); say("Check it, then tap Add to What we agreed."); },
+  };
   draw(""); dlg.showModal(); dlg.querySelector("#act-h")?.focus();
   return dlg;
 }
