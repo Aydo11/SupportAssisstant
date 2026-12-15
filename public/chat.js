@@ -99,7 +99,7 @@ export async function chatsPage({ app, residents, toast }, id) {
       <span class="avatar sm${c.kind === "group" ? " grp" : tint(c.name)}">${c.kind === "group" ? icon("staff", 18) : esc(initials(c.name))}</span>
       <span class="chat-row-t"><b>${esc(c.name)}</b><span>${c.last ? `${esc(c.last.by === me.name ? "You" : c.last.by.split(" ")[0])}: ${esc(c.last.text)}` : `${c.members.length} members`}</span></span>
       <span class="chat-row-r">${c.last ? `<small>${esc(time(c.last.at))}</small>` : ""}${c.mentions ? `<b class="chat-at" aria-label="You were mentioned">@</b>` : ""}${c.unread ? `<b class="chat-n" aria-label="${c.unread} unread">${c.unread}</b>` : ""}</span></a>`;
-    listEl.innerHTML = `<div class="row between chat-list-head"><h1>Chats</h1><div class="row">
+    listEl.innerHTML = `<div class="row between chat-list-head"><div><p class="au-k">${lead ? "Team groups and one-to-ones" : "Your team and one-to-ones"}</p><h1>Chats</h1></div><div class="row tk-acts">
         <button class="btn ghost sm" data-new="direct">${icon("person", 18)} Message</button>${lead ? `<button class="btn sm" data-new="group">${icon("add", 18)} New group</button>` : ""}</div></div>
       <div class="chat-rows">${l.chats.map(row).join("") || `<div class="muted chat-empty">No chats yet.${lead ? " Start a group for your team." : " Your manager adds you to your team's chat. You can message someone one-to-one."}</div>`}</div>
       ${l.others.length ? `<details class="fold"><summary>Other groups (members and audit log only)</summary>${l.others.map((c) => `<div class="chat-other"><b>${esc(c.name)}</b><span class="muted">${esc(c.members.join(", "))}</span>
@@ -167,6 +167,7 @@ export async function chatsPage({ app, residents, toast }, id) {
   catch (e) { main.innerHTML = `<div class="card"><h2>You don't have access to this</h2><div>${esc(e.message)}</div><a class="btn" href="#/chats">Back to chats</a></div>`; return; }
   const c = data.chat;
   main.innerHTML = `<header class="chat-head"><a class="icon-btn chat-back" href="#/chats" aria-label="Back to chats">${icon("back")}</a>
+      <span class="avatar sm${c.kind === "group" ? " grp" : tint(c.name)}" aria-hidden="true">${c.kind === "group" ? icon("staff", 18) : esc(initials(c.name))}</span>
       <button class="chat-title" aria-expanded="false" aria-controls="chat-info"><b>${esc(c.name)}</b><span class="muted">${c.kind === "group" ? `${c.members.length} members` : "One-to-one"} · tap for details</span></button></header>
     <div id="chat-info" class="chat-info" hidden></div>
     <div class="chat-msgs" role="log" aria-live="polite" aria-label="Messages"></div>

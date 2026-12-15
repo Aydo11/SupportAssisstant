@@ -275,7 +275,7 @@ export async function guidedPage(app, ctx, id) {
   const begin = (x) => { st.draftId = x?.draftId ?? null; st.at = x?.at ?? null; st.d = x?.data ?? { about: {}, screen: {}, deep: {}, step: 0 }; st.d.step = Math.min(st.d.step ?? 0, STEPS.length - 1); draw(); };
   const mine = await api("/api/guided/list", r ? { id } : {});
   if (!mine.length) return begin();
-  app.innerHTML = `<div class="intake stack"><div class="ik-head"><a class="back" href="${r ? `#/residents/${esc(r.id)}/files` : "#/add"}">${icon("back", 20)} Back</a><h1 tabindex="-1">Guided risk assessment</h1></div>
+  app.innerHTML = `<div class="intake guided stack"><div class="ik-head"><a class="back" href="${r ? `#/residents/${esc(r.id)}/files` : "#/add"}">${icon("back", 20)} Back</a><h1 tabindex="-1">Guided risk assessment</h1></div>
     <div class="card stack"><h2>Carry on where you stopped</h2>${mine.map((x, i) => `<div class="row between"><span><b>${esc(r ? r.name : x.label)}</b> <span class="muted">· saved ${esc(ago(x.at))}</span></span><span class="row"><button type="button" class="btn" data-open="${i}">Carry on</button><button type="button" class="link-btn" data-drop="${i}">Delete draft</button></span></div>`).join("")}</div>
     <div class="actions"><button type="button" class="btn ghost" id="gq-new">Start a new one</button></div></div>`;
   app.querySelector("#gq-new").onclick = () => begin();
