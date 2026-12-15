@@ -37,7 +37,7 @@ test("each AI button says what it does: Help me write / Fix this, Write it out f
   assert.doesNotMatch(box, /<span>AI<\/span>/);
   assert.match(app, />Write it out fully<\/button>/);
   assert.doesNotMatch(app, />Elaborate( my answers)?<\/button>/);
-  assert.match(src("./public/assistant.js"), /asst-fab-l" aria-hidden="true">Ask for help</);
+  assert.match(src("./public/assistant.js"), /asst-fab-l" aria-hidden="true">Ask</);
   assert.match(src("./public/liveview.js"), /<span>Ask for help<\/span>/);
 });
 

@@ -104,18 +104,6 @@ a.line .fl-chip{color:var(--ink)}
 /* No saved chats yet: no empty sidebar, the chat takes the full width */
 .asst.no-chats .asst-side,.asst.no-chats .asst-hist{display:none!important}
 @container (min-width:520px){.asst.no-chats .asst-body{grid-template-columns:minmax(0,1fr)}}
-/* The assistant on every page: a floating button, a side panel on a laptop, a full-screen sheet on a phone */
-.asst-fab{position:fixed;right:20px;bottom:20px;z-index:40;width:56px;height:56px;border-radius:50%;border:0;background:var(--brand);color:var(--on-brand);display:grid;place-items:center;cursor:pointer;box-shadow:0 4px 14px color-mix(in srgb,#000 25%,transparent)}
-.asst-fab:hover{background:var(--brand-hover)}.asst-fab[aria-expanded="true"],.asst-fab[hidden]{display:none}
-.asst-panel{position:fixed;top:0;right:0;bottom:0;width:min(440px,100vw);z-index:60;background:var(--card);border-left:1px solid var(--line);box-shadow:-8px 0 24px color-mix(in srgb,#000 18%,transparent);overflow:hidden}
-.asst-panel .asst{border:0;box-shadow:none;border-radius:0;min-height:100%;animation:none}
-.asst-panel .asst-log{max-height:none;min-height:30vh}
-.asst-close{margin-left:2px}
-@media (max-width:599px){
-  .asst-fab{right:14px;bottom:calc(76px + env(safe-area-inset-bottom))}
-  .asst-panel{width:100vw;border-left:0;padding-bottom:env(safe-area-inset-bottom)}
-  body.asst-open{overflow:hidden}
-}
 @media print{.asst-fab,.asst-panel{display:none!important}}
 /* A proposed change: before and after */
 .asst-edit{border:1px solid var(--line-strong);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px;background:var(--card)}
@@ -136,59 +124,81 @@ a.line .fl-chip{color:var(--ink)}
 .help-try dl{margin:8px 0;display:grid;gap:2px}.help-try dt{font-weight:650;margin-top:6px}.help-try dd{margin:0;background:var(--brand-soft);border-radius:6px;padding:6px 8px;user-select:all}
 #help-n:empty{display:none}
 
-/* Assistant, nicer: a soft glow at the top of the pop-out panel, the page dimmed behind it, a friendly empty state,
+/* Assistant, nicer: a friendly empty state,
    and on a resident's Assistant tab a tall chat with the message box kept in reach. */
-.asst-panel{background:radial-gradient(120% 60% at 100% 0,color-mix(in srgb,var(--c-violet,#7c6cf2) 22%,transparent),transparent 70%),radial-gradient(90% 50% at 0 0,color-mix(in srgb,var(--brand) 20%,transparent),transparent 70%),var(--card);border-radius:18px 0 0 18px;box-shadow:0 0 0 100vmax color-mix(in srgb,#000 38%,transparent),-12px 0 32px color-mix(in srgb,#000 28%,transparent)}
-.asst-panel:not([hidden]){animation:asst-in .25s var(--ease-drawer,cubic-bezier(.32,.72,0,1))} /* slides in from the side */
-@keyframes asst-in{from{transform:translateX(100%)}}
-@media (prefers-reduced-motion:reduce){.asst-panel:not([hidden]){animation:asst-fade .2s ease}@keyframes asst-fade{from{opacity:0}}}
 .asst-panel .asst{background:transparent;padding:20px}
 .asst-panel .asst-head h2::before,#tab-body .asst-head h2::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px;background:linear-gradient(135deg,var(--brand),var(--c-violet,#7c6cf2));vertical-align:1px}
 .asst-empty{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:28px 12px;margin:auto 0}
 .asst-empty .ai-orb{width:48px;height:48px;margin-bottom:4px}.asst-empty .ai-orb.still,.asst-empty .ai-orb.still svg{animation:orb-glow 2.4s ease-in-out infinite}
 .asst-panel .asst-log{flex:1}
-.asst-panel .asst-main{min-height:calc(100vh - 150px)}
 .asst-panel .asst-form,#tab-body .asst-form{position:sticky;bottom:0;padding:10px 0;background:var(--card);z-index:1}
 #tab-body .asst{padding:22px;gap:14px}
 #tab-body .asst-log{max-height:none;min-height:45vh;padding:8px 4px;gap:14px}
 #tab-body .asst-bubble{padding:12px 14px}
 #tab-body .asst-head{flex-wrap:wrap;gap:10px}
-@media (max-width:599px){.asst-panel{border-radius:0}}
 
-/* Resize edge on the assistant (laptop and tablet): a wide strip to grab, with a visible handle in the middle */
-.asst-grip{position:absolute;left:0;top:0;bottom:0;width:16px;cursor:col-resize;z-index:2;touch-action:none;outline:none}
-.asst-grip::after{content:"";position:absolute;left:5px;top:50%;width:6px;height:56px;margin-top:-28px;border-radius:3px;background:var(--line-strong,var(--line));transition:background .15s,height .15s}
-.asst-grip:hover::after,.asst-grip:focus-visible::after,.asst-panel.resizing .asst-grip::after{background:var(--brand);height:88px;margin-top:-44px}
-.asst-grip:focus-visible{box-shadow:inset 3px 0 0 var(--brand)}
-.asst-panel.resizing{user-select:none;animation:none}
-.asst-panel>div:last-child{height:100%;overflow-y:auto;overscroll-behavior:contain} /* the chat scrolls, the resize edge stays put */
-
-/* Beside the page (laptop, 900px and wider: assistant.js layout()): the page gets narrower, nothing is covered, no dimming */
+/* The assistant window (assistant.js floatingAssistant). Like the chat window on most apps: a round Ask button in the
+   bottom-right corner opens a chat card just above it. No overlay and no dimming: the page stays usable while it is open.
+   Expand: about half the screen, beside the page (the page gets narrower) or over it when there is no room.
+   Phone: a sheet from the bottom, 70% tall, dragged up to full height. --asst-clear: the page's own bottom bars
+   (tab bar, session buttons, Next), measured by assistant.js, so the button and the window never cover them. */
+.asst-fab{position:fixed;right:20px;bottom:calc(var(--asst-clear,0px) + 20px);z-index:45;width:64px;height:64px;padding:0;border-radius:50%;border:0;background:var(--brand);color:var(--on-brand);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;cursor:pointer;box-shadow:0 4px 14px color-mix(in srgb,#000 22%,transparent)}
+.asst-fab:hover{background:var(--brand-hover)}.asst-fab[hidden]{display:none}
+.asst-fab:focus-visible{outline:3px solid var(--focus,var(--brand));outline-offset:3px}
+.asst-fab svg{width:24px;height:24px}
+.asst-fab-l{font:700 13px/1 var(--font)}
+.asst-panel{position:fixed;z-index:60;isolation:isolate;right:20px;bottom:calc(var(--asst-clear,0px) + 96px);width:min(380px,calc(100vw - 40px));height:min(560px,calc(100dvh - var(--asst-clear,0px) - 120px));display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line-strong,var(--line));border-radius:16px;box-shadow:0 12px 32px color-mix(in srgb,#000 22%,transparent);overflow:hidden}
+.asst-panel[hidden]{display:none}
+.asst-panel:not([hidden]){animation:asst-pop .18s ease-out}
+@keyframes asst-pop{from{opacity:0;transform:translateY(8px) scale(.98)}}
+@media (prefers-reduced-motion:reduce){.asst-panel:not([hidden]){animation:none}}
+.asst-panel .asst{border:0;box-shadow:none;border-radius:0;min-height:100%;animation:none;background:transparent;padding:14px 16px 0;gap:8px}
+.asst-panel .asst-head{align-items:flex-start;gap:8px}
+.asst-panel .asst-head h2{font-size:17px;margin:0}
+.asst-panel .asst-head .muted{font-size:13px}
+.asst-panel .asst-tools{flex-wrap:wrap;justify-content:flex-end;align-items:center}
+.asst-panel .asst-log{max-height:none;min-height:0;flex:1}
+.asst-panel .asst-main{min-height:calc(100% - 4px)}
+.asst-panel .asst-body{flex:1}
+.asst-scroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+.asst-win{display:inline-flex;gap:2px}
+.asst-panel .asst-win{position:absolute;top:6px;right:6px;z-index:2}
+.asst-panel .asst-head{flex-wrap:wrap;padding-right:132px;position:relative}
+.asst-panel .asst-head>div:first-child{flex:1 1 100%}
+.asst-panel .asst-tools{justify-content:flex-start}
+.asst-win .icon-btn{width:44px;height:44px;border-color:transparent;background:none}
+.asst-win .icon-btn:hover{background:var(--hover)}
+/* Expanded: the full height of the screen at about half its width */
+.asst-panel[data-size=big]{top:0;right:0;bottom:0;height:auto;width:var(--asst-w,min(50vw,100vw));border-radius:0;border-width:0 0 0 1px;box-shadow:-8px 0 24px color-mix(in srgb,#000 14%,transparent)}
+.asst-panel[data-size=big] .asst{padding:18px 22px 0}
 body.asst-docked{padding-right:var(--asst-w)}
-body.asst-docked .asst-panel{border-radius:0;box-shadow:none;border-left:1px solid var(--line-strong,var(--line))}
-body.asst-docked .stuck{right:calc(var(--asst-w) + 24px)}
-body.asst-docked .toasts{right:calc(var(--asst-w) + 20px)}
-body.asst-docked .sheet,body.asst-docked.sheet-open .panel:not([hidden]){right:var(--asst-w)}
+body.asst-docked .asst-panel{box-shadow:none}
+body.asst-docked .asst-fab{display:none}
+/* Fixed bars that span the screen end at the assistant, so they stay centred on what is left of the page */
+body.asst-docked :is(.toasts){right:calc(var(--asst-w) + 20px)}
+body.asst-docked :is(.live,.sheet,.tabbar,.si-tabs,.act-bar,#gm-dock,.lv-caps),body.asst-docked.sheet-open .panel:not([hidden]){right:var(--asst-w)}
 body.asst-docked .wk-bar{left:calc(50% - var(--asst-w) / 2)}
-/* No room for the profile panel: it is hidden (Profile details still opens it over the page) */
-body.asst-nopanel.panel-open .shell{grid-template-columns:72px 240px minmax(0,1fr)}
-body.no-side.asst-nopanel.panel-open .shell,body.asst-noside .shell,body.asst-noside.panel-open .shell{grid-template-columns:72px minmax(0,1fr)}
+/* No room for the profile panel beside the expanded assistant: it is hidden (Profile details still opens it over the page) */
+body.asst-nopanel.panel-open .shell{grid-template-columns:72px minmax(0,1fr)}
 body.asst-nopanel.panel-open:not(.sheet-open) .panel{display:none}
-/* No room for the residents list either: it becomes the drawer it is on a tablet (the menu button on the rail) */
-body.asst-noside .drawer-btn{display:grid!important}
-body.asst-noside .side{position:fixed;left:72px;top:0;bottom:0;height:auto;width:290px;transform:translateX(calc(-100% - 80px));transition:transform .2s ease-out;box-shadow:var(--shadow-lg);z-index:36}
-body.asst-noside.drawer .side{transform:none}
-
-/* The one open button: the same "Ask for help" pill in the bottom-right corner of every page, for every role, on a phone
-   and a laptop, the session screen included (there it sits above the session's own buttons). */
-.asst-fab{width:auto;padding:0 22px 0 18px;border-radius:999px;gap:8px;grid-auto-flow:column;z-index:45}
-.asst-fab svg{width:22px;height:22px}
-.asst-fab-l{display:inline;font:700 16px var(--font)}
-body:has(.live) .asst-fab{bottom:calc(150px + env(safe-area-inset-bottom))}
-.stuck{right:20px;bottom:92px} /* Stuck? sits above the Ask button */
-@media (max-width:599px){.stuck{bottom:calc(148px + env(safe-area-inset-bottom))}}
-@media (max-width:420px){.asst-fab-l{font-size:15px}}
-@media (max-width:599px){.asst-grip{display:none}.asst-panel{width:100vw!important}}
+.stuck{right:20px;bottom:calc(var(--asst-clear,0px) + 96px)} /* Stuck? sits above the Ask button */
+body.asst-open:not(.asst-docked) .stuck{display:none} /* the chat window is there instead */
+body.asst-docked .stuck{right:calc(var(--asst-w) + 24px);bottom:calc(var(--asst-clear,0px) + 20px)}
+/* The drag handle: phone only */
+.asst-handle{display:none}
+@media (max-width:599px){
+  .asst-fab{right:14px;bottom:calc(var(--asst-clear,0px) + 14px)}
+  .stuck{bottom:calc(var(--asst-clear,0px) + 90px)}
+  .asst-panel,.asst-panel[data-size=big]{left:0;right:0;top:auto;bottom:var(--asst-clear,0px);width:auto;height:min(70dvh,calc(100dvh - var(--asst-clear,0px) - 8px));border-radius:18px 18px 0 0;border-width:1px 0 0;box-shadow:0 -8px 24px color-mix(in srgb,#000 18%,transparent)}
+  .asst-panel[data-size=big]{height:calc(100dvh - var(--asst-clear,0px))}
+  .asst-panel .asst,.asst-panel[data-size=big] .asst{padding:4px 14px 0}
+  .asst-panel.dragging{transition:none;animation:none}
+  .asst-handle{display:flex;justify-content:center;align-items:center;flex:none;height:28px;width:100%;border:0;background:none;cursor:grab;touch-action:none;padding:0}
+  .asst-handle span{width:44px;height:5px;border-radius:3px;background:var(--line-strong,var(--line))}
+  .asst-handle:focus-visible span{background:var(--brand)}
+  .asst-panel .asst-size{display:none} /* drag the handle (or tap it) instead */
+  body.asst-open .asst-fab{display:none}
+}
 .asst-reply{white-space:pre-line}
 /* Pick the boxes the AI writes in (assistant.js): dashed on hover, solid when chosen, a short flash when written */
 body:is(.asst-open,.asst-picking) .asst-hover{outline:2px dashed var(--brand);outline-offset:2px}
@@ -253,3 +263,8 @@ body:is(.asst-open,.asst-picking) .asst-target{outline:3px solid var(--brand);ou
 .ai-intro h2{margin:0}.ai-intro ul{margin:0;padding-left:1.2em;font-size:17px;line-height:1.5}
 /* The AI is busy or failed (aiui.js troubleHtml): a kind message and a way on */
 .ai-trouble{background:var(--sel-soft);border:1px solid var(--line);border-radius:8px;padding:10px 12px}.ai-trouble p{margin:0 0 8px}
+.asst-panel .asst-empty{padding:12px 8px}
+@media (max-width:599px){.asst-panel .asst-head{padding-right:96px}}
+/* Tablets and laptops open it from Ask in the top bar (redesign/shell.css hides the round button there): the window and
+   Stuck? sit in the bottom-right corner, above the page's own bottom bar if it has one */
+@media (min-width:600px){.asst-panel{bottom:calc(var(--asst-clear,0px) + 20px);height:min(560px,calc(100dvh - var(--asst-clear,0px) - 100px))}.stuck{bottom:calc(var(--asst-clear,0px) + 20px)}}

@@ -13,7 +13,7 @@ import { GUIDES } from "/help.js";
 import { playWalk } from "/walk.js";
 import { boxAi } from "/boxai.js";
 import { aiWorking } from "/working.js";
-import { pageContext, canTarget, planApply, MAX_BOXES, SESSION_PAGES, ASST_MIN, ASST_W, asstAutoOpen, asstDock } from "/pagectx.js";
+import { pageContext, canTarget, planApply, MAX_BOXES, asstStart, asstBig } from "/pagectx.js";
 
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const canSpeak = "speechSynthesis" in window;
@@ -353,43 +353,56 @@ function promptsFor(page, r, pageOnly, step, language = "") {
   return r ? ["How did the last session go?", "What's overdue?", "Prepare today's session", here] : ["Who hasn't been seen this week?", "Which risks of 5+ have no plan?", "Find notes about rent arrears", here];
 }
 export function floatingAssistant({ canUse, findResident, pageOnly = () => false, pageState = () => null }) {
-  // The open button: a round button on a phone ("Ask AI" pill on session pages), a tab on the right edge on a laptop.
-  const fab = Object.assign(document.createElement("button"), { type: "button", className: "asst-fab", innerHTML: `${SPARK}<span class="asst-fab-l" aria-hidden="true">Ask for help</span>` });
+  // The Ask button: round, in the bottom-right corner of every page. It opens a chat window just above it (small), which
+  // can grow to about half the screen (expanded: beside the page if there is room) or go back to the button (minimise).
+  // No overlay: the page stays usable while it is open. On a phone it is a sheet from the bottom, dragged up to full height.
+  const fab = Object.assign(document.createElement("button"), { type: "button", className: "asst-fab", innerHTML: `${SPARK}<span class="asst-fab-l" aria-hidden="true">Ask</span>` });
   fab.setAttribute("aria-label", "Open the assistant");
-  const panel = Object.assign(document.createElement("div"), { className: "asst-panel", hidden: true });
-  panel.setAttribute("role", "dialog");
-  panel.setAttribute("aria-label", "Assistant");
   fab.setAttribute("aria-expanded", "false");
-  // Drag the left edge to make the panel wider or narrower (laptop and tablet). Arrow keys work on the edge too,
-  // double-click puts it back. Remembered on this device; never so wide that the page beside it gets too narrow.
-  const grip = Object.assign(document.createElement("div"), { className: "asst-grip", tabIndex: 0, title: "Drag to make the assistant wider or narrower. Double-click to reset." });
-  grip.setAttribute("role", "separator"); grip.setAttribute("aria-orientation", "vertical"); grip.setAttribute("aria-label", "Resize the assistant. Left and right arrows change its width.");
-  grip.setAttribute("aria-valuemin", ASST_MIN);
-  const chatEl = document.createElement("div");
-  panel.append(grip, chatEl);
-  // Side by side with the page on a laptop (asstDock in pagectx.js), over it on a tablet, full screen on a phone.
-  let dock = null;
-  const B = document.body.classList;
+  const panel = Object.assign(document.createElement("div"), { className: "asst-panel", hidden: true });
+  panel.setAttribute("role", "dialog"); // not modal: the page behind it stays usable
+  panel.setAttribute("aria-label", "Assistant");
+  const handle = Object.assign(document.createElement("button"), { type: "button", className: "asst-handle", innerHTML: "<span></span>" });
+  handle.setAttribute("aria-label", "Make the assistant taller or shorter");
+  const chatEl = Object.assign(document.createElement("div"), { className: "asst-scroll" });
+  panel.append(handle, chatEl);
+  const B = document.body.classList, PHONE = matchMedia("(max-width:599px)");
+  let size = localStorage.getItem("asstSize") === "big" ? "big" : "small", dock = null;
+  // The page's own bars at the bottom of the screen (tab bar, session buttons, Next): the button and the window stay above them.
+  const BARS = ".tabbar, .si-tabs, .pp-now, .lv-bar, .lv-caps, #gm-dock, .act-bar, .cta";
+  const clear = () => {
+    let top = innerHeight;
+    for (const x of document.querySelectorAll(BARS)) { const r = x.getBoundingClientRect(); if (r.height && r.bottom >= innerHeight - 2 && r.top > innerHeight / 2 && r.right > innerWidth - 200) top = Math.min(top, r.top); }
+    return Math.round(innerHeight - top);
+  };
   const layout = () => {
-    const want = +localStorage.getItem("asstWidth") || ASST_W, hasSide = !B.contains("no-side");
-    dock = panel.hidden || where().page === "live" ? null : asstDock({ vw: document.documentElement.clientWidth, want, side: hasSide }); // In the session: a sheet over the screen, never beside it
-    const w = dock ? dock.width : Math.min(Math.max(want, ASST_MIN), innerWidth - 80);
-    panel.style.width = `${w}px`;
-    document.body.style.setProperty("--asst-w", `${w}px`);
-    B.toggle("asst-docked", !!dock); B.toggle("asst-noside", !!dock && hasSide && !dock.side); B.toggle("asst-nopanel", !!dock && !dock.panel);
-    panel.setAttribute("role", dock ? "complementary" : "dialog");
-    grip.setAttribute("aria-valuemax", dock ? dock.max : innerWidth - 80); grip.setAttribute("aria-valuenow", w);
+    const open = !panel.hidden;
+    dock = open && size === "big" && !PHONE.matches ? asstBig(document.documentElement.clientWidth) : null;
+    panel.dataset.size = open ? size : "";
+    document.body.style.setProperty("--asst-w", `${dock?.width ?? 0}px`);
+    document.body.style.setProperty("--asst-clear", `${clear()}px`);
+    B.toggle("asst-docked", !!dock?.beside); B.toggle("asst-nopanel", !!dock?.beside && !dock.panel);
+    const sb = panel.querySelector(".asst-size");
+    if (sb) { const big = size === "big"; sb.innerHTML = big ? SHRINK : GROW; sb.setAttribute("aria-label", big ? "Make the assistant smaller" : "Expand the assistant"); sb.dataset.tip = big ? "Smaller" : "Expand"; }
   };
   const keepScroll = (f) => { const y = scrollY; f(); scrollTo(0, y); }; // the page stays where it was when it gets narrower or wider
-  const setW = (w) => { localStorage.setItem("asstWidth", Math.round(Math.min(Math.max(w, ASST_MIN), dock ? dock.max : innerWidth - 80))); keepScroll(layout); };
-  grip.onpointerdown = (e) => {
-    e.preventDefault(); grip.setPointerCapture(e.pointerId); panel.classList.add("resizing");
-    grip.onpointermove = (m) => setW(document.documentElement.clientWidth - m.clientX);
-    grip.onpointerup = () => { grip.onpointermove = null; panel.classList.remove("resizing"); };
+  const setSize = (s) => { size = s; localStorage.setItem("asstSize", s); keepScroll(layout); };
+  let tick = 0, dragged = false;
+  addEventListener("resize", layout);
+  addEventListener("scroll", () => tick || (tick = requestAnimationFrame(() => { tick = 0; document.body.style.setProperty("--asst-clear", `${clear()}px`); })), { passive: true });
+  // Phone: drag the handle up for full height, down to go back to 70% (or further down to minimise). A tap swaps the two.
+  handle.onpointerdown = (e) => {
+    const y0 = e.clientY, h0 = panel.offsetHeight; let moved = false; dragged = false;
+    handle.setPointerCapture(e.pointerId); panel.classList.add("dragging");
+    handle.onpointermove = (m) => { const dy = m.clientY - y0; if (Math.abs(dy) > 6) moved = true; panel.style.height = `${Math.max(120, h0 - dy)}px`; };
+    handle.onpointerup = (u) => {
+      handle.onpointermove = handle.onpointerup = null; panel.classList.remove("dragging"); panel.style.height = "";
+      const dy = u.clientY - y0;
+      if (!(dragged = moved)) return;
+      if (dy < -60) setSize("big"); else if (dy > 60) size === "big" ? setSize("small") : close();
+    };
   };
-  grip.onkeydown = (e) => { const d = { ArrowLeft: 40, ArrowRight: -40 }[e.key]; if (d) { e.preventDefault(); setW(panel.offsetWidth + d); } };
-  grip.ondblclick = () => { localStorage.removeItem("asstWidth"); keepScroll(layout); };
-  addEventListener("resize", () => !panel.hidden && layout());
+  handle.onclick = () => { if (dragged) return (dragged = false); setSize(size === "big" ? "small" : "big"); };
   document.body.append(fab, panel);
   let box = null, shownFor = null, chat = null, picking = null;
   // A box the assistant may write in (pagectx.js canTarget): never read-only, a score, or a box in the assistant itself.
@@ -451,7 +464,7 @@ export function floatingAssistant({ canUse, findResident, pageOnly = () => false
   // Pick a box (needed on a phone, where the panel covers the page): the panel hides until Done or Cancel.
   const startPick = () => {
     picking = [...targets];
-    if (dock) B.add("asst-picking"); // beside the page: it stays open while you click boxes
+    if (!PHONE.matches) B.add("asst-picking"); // laptop: the window stays open while you click boxes
     else { panel.hidden = true; B.replace("asst-open", "asst-picking") || B.add("asst-picking"); }
     bar.hidden = false; changed();
     bar.querySelector("[data-done]").focus();
@@ -479,21 +492,21 @@ export function floatingAssistant({ canUse, findResident, pageOnly = () => false
     },
     say,
   };
-  // Open or closed is remembered on this device: once for session pages, once for every other page.
-  const prefKey = () => (SESSION_PAGES.includes(where().page) ? "asst-sess" : "asst-pages");
   const inlineChat = () => document.querySelector("#app #asst .asst"); // the page already has the full chat (dashboard, Today, Assistant tab)
-  // user: the person closed it (remembered, focus back on the open button); otherwise the page moved on.
-  const close = (user = true) => {
+  // Minimise (and the Ask button): hidden, the chat kept. Close (end): hidden and the next open starts a new chat (the old
+  // one stays in History). user: the person did it (remembered on this device, focus back on the Ask button).
+  const close = ({ user = true, end = false } = {}) => {
     tip.hidden = true; document.querySelectorAll(".asst-hover").forEach((y) => y.classList.remove("asst-hover"));
+    if (end) panel.querySelector(".asst-new")?.click();
     keepScroll(() => { panel.hidden = true; B.remove("asst-open"); layout(); });
     fab.setAttribute("aria-expanded", "false");
-    if (user) { localStorage.setItem(prefKey(), "closed"); fab.focus(); }
+    if (user) { localStorage.setItem("asstOpen", ""); fab.focus(); }
   };
   // focus: false when it opens by itself, so the keyboard stays on the page.
   const open = ({ focus = true } = {}) => {
     const inline = inlineChat();
     if (inline) { inline.scrollIntoView({ behavior: "smooth", block: "start" }); return inline.querySelector(".asst-form input").focus(); }
-    if (focus) localStorage.setItem(prefKey(), "open");
+    if (focus) localStorage.setItem("asstOpen", "1");
     ensureChat();
     changed();
     keepScroll(() => { panel.hidden = false; B.add("asst-open"); layout(); });
@@ -507,7 +520,7 @@ export function floatingAssistant({ canUse, findResident, pageOnly = () => false
       shownFor = key;
       panel.setAttribute("aria-label", helper?.title ?? "Assistant");
       chat = assistantChat(chatEl, {
-        resident: r, onClose: close, pageBox, pageOnly: pageOnly(), helper,
+        resident: r, onClose: () => close({ user: false }), pageBox, pageOnly: pageOnly(), helper,
         // Every question carries the page it was asked on (pagectx.js): page and step names, box labels and counts.
         targets: pageOnly() ? null : targetApi,
         context: () => {
@@ -515,24 +528,31 @@ export function floatingAssistant({ canUse, findResident, pageOnly = () => false
           return { page: pageContext({ hash: location.hash, state: pageOnly() ? null : pageState() }), ...(w.noteId && { noteId: w.noteId }), ...(targets.length ? { boxes: targets.map(info) } : box?.isConnected && { box: info(box) }) };
         },
       });
+      // The window's own buttons in place of Hide assistant: expand or smaller, minimise, close.
+      const btn = (cls, label, tipText, svg) => `<button type="button" class="icon-btn ${cls}" aria-label="${label}" data-tip="${tipText}">${svg}</button>`;
+      chatEl.querySelector(".asst-close").outerHTML = `<span class="asst-win">${btn("asst-size", "Expand the assistant", "Expand", GROW)}${btn("asst-min", "Minimise the assistant (keeps the chat)", "Minimise", MIN)}${btn("asst-x", "Close the assistant", "Close", X)}</span>`;
+      chatEl.querySelector(".asst-size").onclick = () => setSize(size === "big" ? "small" : "big");
+      chatEl.querySelector(".asst-min").onclick = () => close();
+      chatEl.querySelector(".asst-x").onclick = () => close({ end: true });
+      layout();
     }
     return chat;
   };
   fab.onclick = () => (panel.hidden ? open() : close());
   document.addEventListener("click", (e) => { if (e.target.closest(".asst-btn") && !fab.hidden) fab.click(); }); // side-menu icon does the same
-  panel.addEventListener("keydown", (e) => e.key === "Escape" && !dock && !picking && close()); // over the page only: beside it, Hide assistant closes it
+  panel.addEventListener("keydown", (e) => e.key === "Escape" && !picking && (e.preventDefault(), close()));
   const sync = () => {
     fab.hidden = !canUse() || document.body.classList.contains("signed-out");
     if (!panel.hidden && shownFor !== helperKey()) { panel.hidden = true; open({ focus: false }); } // moved to another resident or page: its own helper
-    if (fab.hidden && !panel.hidden) close(false);
+    if (fab.hidden && !panel.hidden) close({ user: false });
   };
-  // After each page is drawn: beside the page on a laptop, open or closed as this device last chose (session pages start open).
+  // After each page is drawn: open again if it was left open on this device (never the first time), and above the page's bottom bars.
   const settle = () => {
-    B.toggle("asst-sess", SESSION_PAGES.includes(where().page));
-    if (fab.hidden || picking) return;
-    const want = !inlineChat() && asstAutoOpen({ page: where().page, dock: !!asstDock({ vw: document.documentElement.clientWidth, side: !B.contains("no-side") }), pref: localStorage.getItem(prefKey()) });
+    if (fab.hidden || picking) return layout();
+    const want = !inlineChat() && asstStart(localStorage.getItem("asstOpen"), size);
     if (want && panel.hidden) open({ focus: false });
-    else if (!want && !panel.hidden && (dock || inlineChat())) close(false);
+    else if (!panel.hidden && inlineChat()) close({ user: false });
+    else layout();
   };
   addEventListener("hashchange", () => { box = null; sync(); });
   addEventListener("routed", () => { if (chat) changed(); settle(); }); // chips follow the step; boxes gone with the page are dropped
@@ -545,5 +565,8 @@ export function floatingAssistant({ canUse, findResident, pageOnly = () => false
     ask: async (text, el, info, answers) => { const c = ensureChat(), m = await c.askBox(text, el, info, answers); m.decide = (yes) => c.decideBox(m, yes); return m; } });
   return { sync, ask: askNow };
 }
+const ic = (d) => `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${d}</svg>`;
+const GROW = ic('<path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/>'), SHRINK = ic('<path d="M4 14h6v6M20 10h-6V4M10 14l-7 7M14 10l7-7"/>');
+const MIN = ic('<path d="M5 12h14"/>'), X = ic('<path d="M6 6l12 12M18 6L6 18"/>');
 const SPARK = `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>`;
 
