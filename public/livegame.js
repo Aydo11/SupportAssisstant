@@ -79,7 +79,7 @@ export function tilt(card) {
 }
 
 // ---------- Climb: blocks build a stair to each level ----------
-const S = 18, H = 12, RISE = 8; // block half-width, block height, extra rise per step
+const S = 22, H = 14, RISE = 8; // block half-width, block height, extra rise per step
 const cube = (cx, cy, s, h, cls, attrs = "") => `<g class="${cls}" ${attrs}><path class="f-l" d="M${cx - s} ${cy}L${cx} ${cy + s / 2}V${cy + s / 2 + h}L${cx - s} ${cy + h}Z"/><path class="f-r" d="M${cx + s} ${cy}L${cx} ${cy + s / 2}V${cy + s / 2 + h}L${cx + s} ${cy + h}Z"/><path class="f-t" d="M${cx} ${cy - s / 2}L${cx + s} ${cy}L${cx} ${cy + s / 2}L${cx - s} ${cy}Z"/></g>`;
 // One straight stair rising to the right: a block per task, a wider landing with a flag at the end of each level.
 export function layoutC(x) {
@@ -90,7 +90,7 @@ export function layoutC(x) {
   return items;
 }
 function sceneC(x) {
-  const items = layoutC(x), here = items.find((it) => it.t?.i === x.at) ?? items[0], off = 205 - here.y;
+  const items = layoutC(x), here = items.find((it) => it.t?.i === x.at) ?? items[0], ox = Math.round(165 - here.x), off = Math.round(182 - here.y); // the camera keeps your block in view
   const draw = [...items].reverse().map((it) => {
     if (it.k === "start") return cube(it.x, it.y, S * 1.3, 8, "gm-slab done");
     if (it.k === "plat") { const s = it.s, state = st(s, x.cur);
@@ -100,12 +100,13 @@ function sceneC(x) {
     const t = it.t, cls = t.s ? `gm-cube built ${t.s}` : t.i === x.at ? "gm-cube here" : "gm-cube ghost";
     return cube(it.x, it.y, S, H, cls, `data-gm-i="${t.i}" data-gm-go="${t.i}" tabindex="0" role="button" aria-label="${esc(t.title)}${t.s ? `: ${WORD[t.s]}` : ""}"`);
   }).join("");
-  return `<div class="gm-dawn"></div><svg class="gm-map" viewBox="40 20 320 230" preserveAspectRatio="xMidYMid meet" role="group" aria-label="Your climb: ${x.marked} of ${x.total} tasks built">
-    <g class="gm-world" data-off="${off}" transform="translate(0 ${off})">${draw}<g class="gm-orb" transform="translate(${here.x} ${here.y - S / 2 - 12})" aria-hidden="true"><circle class="gm-halo" r="10"/><circle r="4.5"/></g></g></svg>`;
+  return `<div class="gm-dawn"></div><svg class="gm-map" viewBox="90 40 220 190" preserveAspectRatio="xMidYMid meet" role="group" aria-label="Your climb: ${x.marked} of ${x.total} tasks built">
+    <g class="gm-world" data-off="${ox} ${off}" transform="translate(${ox} ${off})">${draw}<g class="gm-orb" transform="translate(${here.x} ${here.y - S / 2 - 12})" aria-hidden="true"><circle class="gm-halo" r="10"/><circle r="4.5"/></g></g></svg>`;
 }
 function mountC(el, x, prev, reduced) {
   const w = el.querySelector(".gm-world"); if (!w || reduced || !prev) return;
-  if (prev.off != null && prev.off !== +w.dataset.off) w.animate([{ transform: `translate(0px, ${prev.off}px)` }, { transform: `translate(0px, ${w.dataset.off}px)` }], { duration: 650, easing: "cubic-bezier(.45,0,.2,1)" });
+  const px = (o) => o.split(" ").map((n) => `${n}px`).join(", ");
+  if (prev.off != null && prev.off !== w.dataset.off) w.animate([{ transform: `translate(${px(prev.off)})` }, { transform: `translate(${px(w.dataset.off)})` }], { duration: 650, easing: "cubic-bezier(.45,0,.2,1)" });
   x.tasks.filter((t) => t.s && !prev.tasks[t.i]?.s).forEach((t) => el.querySelector(`[data-gm-i="${t.i}"]`)?.animate([{ transform: "translateY(-40px)", opacity: 0 }, { transform: "translateY(3px)", opacity: 1, offset: 0.75 }, { transform: "none" }], { duration: 520, easing: "cubic-bezier(.3,0,.3,1)" }));
 }
 
@@ -121,7 +122,7 @@ export const dockHtml = (d, x) => {
       <div class="gm-outs">${x.outs.map(([k, w]) => `<button type="button" class="gm-out ${k}" data-gm-out="${k}" aria-pressed="${x.task.s === k}">${I[k]}<span>${esc(w)}</span></button>`).join("")}</div>
       <button type="button" class="gm-nav gm-next" data-gm-next aria-label="${x.last ? "Finish session" : "Next"}">${x.last ? "<span>Finish</span>" : I.next}</button></div></div>`;
 };
-export function mount(d, el, x, prev, reduced) { if (d === "route") mountA(el, x, prev, reduced); if (d === "climb") { mountC(el, x, prev, reduced); x.off = +el.querySelector(".gm-world")?.dataset.off; } }
+export function mount(d, el, x, prev, reduced) { if (d === "route") mountA(el, x, prev, reduced); if (d === "climb") { mountC(el, x, prev, reduced); x.off = el.querySelector(".gm-world")?.dataset.off; } }
 
 // The Done moment, before the next card comes in. Returns how long to wait.
 export function doneMoment(d, card, k, root, reduced) {

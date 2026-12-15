@@ -1297,10 +1297,12 @@ input[type=color]#look-custom{width:56px;height:44px;padding:2px;border:1px soli
 /* Menu icons: one colour (the main colour) or plain grey; hover and the open page still fill */
 html[data-look-icons=one] :is([data-k],.qt>*){--k:var(--btn);--k-soft:var(--brand-soft);--k-ink:var(--brand-text)}
 html[data-look-icons=plain] :is([data-k],.qt>*){--k:var(--btn);--k-soft:var(--soft);--k-ink:var(--rail-ico)}
-/* Text size: everything in the page, the residents list and the side panel grows together */
-html[data-look-text=l] :is(main#app,.side-top,.side-list,.panel){zoom:1.12}
-html[data-look-text=xl] :is(main#app,.side-top,.side-list,.panel){zoom:1.25}
-html[data-look-text] .choices.three{grid-template-columns:repeat(3,minmax(0,1fr))}html[data-look-text] .choices.three .check{white-space:normal}
+/* Text size (each worker's own): one zoom, so the page, the residents list and the side panel change together.
+   Smaller keeps buttons, menus and pickers at full size, so every tap target stays at least 44px. Browser zoom still works on top. */
+html[data-text=s] :is(main#app,.side-top,.side-list,.panel){zoom:.9}
+html[data-text=s] :is(main#app,.side-top,.side-list,.panel) :is(button,.btn,summary,select){zoom:1.112}
+html[data-text=l] :is(main#app,.side-top,.side-list,.panel){zoom:1.12}
+html[data-text=l] .choices.three{grid-template-columns:repeat(3,minmax(0,1fr))}html[data-text=l] .choices.three .check{white-space:normal}
 /* Compact spacing */
 html[data-look-density=compact] main#app{gap:10px}
 html[data-look-density=compact] .card{padding:14px 16px;gap:10px}
@@ -2168,7 +2170,7 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
 .live[data-design="climb"]{background:#1d1733}
 .gm-dawn{position:absolute;inset:0;background:linear-gradient(180deg,#1d1733 0%,#3b2a55 35%,#a8607a 75%,#e8a77f 100%)}
 .gm-dawn::after{content:"";position:absolute;left:50%;top:250px;width:220px;height:220px;margin-left:-110px;border-radius:50%;background:radial-gradient(#ffd9a8,#ffd9a800 70%);opacity:.5}
-.gm-cube .f-t{fill:none;stroke:#ffffff59;stroke-width:1;stroke-dasharray:3 3}.gm-cube .f-l,.gm-cube .f-r{fill:none;stroke:#ffffff26;stroke-width:1;stroke-dasharray:3 3}
+.gm-cube .f-t{fill:#ffffff14;stroke:#ffffff8c;stroke-width:1;stroke-dasharray:3 3}.gm-cube .f-l,.gm-cube .f-r{fill:#ffffff0a;stroke:#ffffff4d;stroke-width:1;stroke-dasharray:3 3}
 .gm-cube.built .f-t{fill:#f6e6c8;stroke:none}.gm-cube.built .f-l{fill:#d39c78;stroke:none}.gm-cube.built .f-r{fill:#a86c55;stroke:none}
 .gm-cube.built.not .f-t{fill:#f7dfa0}.gm-cube.built.no .f-t{fill:#d9c6c6}
 .gm-cube.here .f-t{fill:#ffffff26;stroke:#fff;stroke-width:1.5;stroke-dasharray:none}.gm-cube.here .f-l,.gm-cube.here .f-r{fill:#ffffff12;stroke:#ffffff99;stroke-dasharray:none}
@@ -2176,7 +2178,7 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
 .gm-slab.todo .f-t{fill:#ffffff24}.gm-slab.todo .f-l,.gm-slab.todo .f-r{fill:#ffffff12}
 .gm-slab.now .f-t{fill:#c6efe8}
 .gm-pole{stroke:#f3f1ea;stroke-width:1.5}.gm-flag{fill:#ffffff55}.gm-flag.done,.gm-flag.now{fill:#5eead4}
-.gm-lvl{font:600 11px var(--font);fill:#f3f1ea;paint-order:stroke;stroke:#2a2045;stroke-width:3}
+.gm-lvl{font:700 10px var(--font);fill:#f3f1ea;paint-order:stroke;stroke:#2a2045;stroke-width:3}
 .gm-orb circle:last-child{fill:#fff;filter:drop-shadow(0 0 6px #fff)}.gm-orb .gm-halo{fill:#ffffff33;transform-box:fill-box;transform-origin:center;animation:gm-breathe 2.4s ease-in-out infinite}
 .live[data-design="climb"] #lv-body{background:#231b3af5}
 .gm-dock-climb{background:linear-gradient(#231b3a00,#231b3a 26px)}
@@ -2226,3 +2228,5 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
   .gm-round b{font-size:20px}
   .gm-title b{font-size:34px}
 .live[data-design]{scrollbar-color:#ffffff30 transparent}
+.live[data-design="climb"] #lv-game .gm-map{height:250px}.live[data-design="climb"] .lv-tl{margin-top:304px}
+@media(min-width:900px){.live[data-design="climb"] #lv-game .gm-map{height:auto}.live[data-design="climb"] .lv-tl{margin-top:12px}}
