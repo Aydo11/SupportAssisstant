@@ -85,13 +85,13 @@
 .vs-fc{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 26px;align-items:start;align-content:start;gap:12px;min-height:76px;padding:16px;border-radius:var(--radius);background:var(--card);border:1px solid var(--line-strong);color:var(--ink);cursor:pointer}
 .vs-fc input{position:absolute;opacity:0;width:1px;height:1px}
 .vs-fc:has(input:focus-visible){outline:3px solid var(--brand);outline-offset:2px}
-.vs-fc.on,.vs-fc:has(input:checked){background:var(--brand-soft);border-color:var(--brand);box-shadow:inset 0 0 0 1px var(--brand)}
+.vs-fc:has(input:checked){background:var(--brand-soft);border-color:var(--brand);box-shadow:inset 0 0 0 1px var(--brand)}
 .vs-fc-ic{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;background:var(--amber-soft);color:var(--amber-ink)}
 .vs-fc-ic.c1{background:var(--c-violet-soft);color:var(--c-violet-ink)}.vs-fc-ic.c2{background:var(--c-sky-soft);color:var(--c-sky-ink)}
 .vs-fc-t{grid-column:1/-1;display:flex;flex-direction:column;gap:2px;line-height:1.3;min-width:0}
 .vs-fc-t b{font:650 17px var(--font);color:var(--ink-strong)}
 .vs-fc-t span{font-size:14.5px;color:var(--muted)}
-.vs-fc.on .vs-fc-t span{color:var(--ink)}
+.vs-fc:has(input:checked) .vs-fc-t span{color:var(--ink)}
 .vs-radio{grid-column:2;grid-row:1;width:26px;height:26px;border-radius:50%;border:2px solid var(--line-strong);background:var(--card)}
 .vs-fc:has(input:checked) .vs-radio{border:8px solid var(--btn)}
 .vs-step{display:grid;grid-template-columns:36px minmax(0,1fr);gap:12px;align-items:start;padding:12px 0}
@@ -129,7 +129,7 @@
 .vs-ql .ask-q:first-child{border-top:0}
 .vs-ql .ask-q.done{background:none}.vs-ql .ask-q.done .vs-n{background:var(--green-soft);color:var(--green-ink)}
 .vs-ql .ask-q:has(textarea:not([hidden])){align-items:start;padding:12px 0}
-.vs-else-ph{justify-content:center}
+.vs-else-ph{justify-content:center;align-items:center;text-align:center}
 @media (max-width:999px){
   .vs-grid{grid-template-columns:minmax(0,1fr);grid-template-areas:"know" "focus" "steps" "qs" "mat";row-gap:16px}
   .vs-fcs{grid-template-columns:minmax(0,1fr);gap:8px}
