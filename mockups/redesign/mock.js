@@ -1,9 +1,9 @@
 // Mockup helpers only. URL options: ?design=<idea> picks a design idea, ?mode=both|white|dark shows every frame white or dark, ?frame=<id> shows one device frame alone (for screenshots),
 // ?pane=<timeline|materials|notes> opens a side pane, ?open=sheet|cmd opens the side sheet or command bar, ?ideas=0 hides the "idea from" notes.
 const q = new URLSearchParams(location.search);
-const DESIGNS = ["allotment", "midnight", "bluebell", "marigold", "paper"]; // Allotment is the main one
+const DESIGNS = ["allotment", "paper", "midnight", "bluebell", "marigold"]; // paper is the "Your day" concept look
 const PAGES = [["index.html", "Overview and roles"], ["today.html", "Sign-in and Today"], ["profile.html", "Resident profile"], ["people.html", "Residents"],
-  ["session.html", "Live session"], ["writeup.html", "Write-up and sign"], ["oversight.html", "Manager, auditor, RSL"]];
+  ["visit.html", "Get ready and shared screen"], ["session.html", "Live session"], ["writeup.html", "Write-up and sign"], ["oversight.html", "Manager, auditor, RSL"]];
 const MODES = [["both", "White + dark"], ["white", "White"], ["dark", "Dark"]];
 // The shared top bar of every mockup page: pages, design picker, white/dark switch, idea notes.
 const mkTop = document.querySelector("nav.mk-top");
@@ -33,20 +33,30 @@ document.querySelectorAll(".wave").forEach((w, k) => {
 document.querySelectorAll("[data-copy]").forEach((f) => { f.innerHTML = document.getElementById(f.dataset.copy).innerHTML; });
 document.querySelectorAll(".hero-wave, .cover").forEach((el) => el.insertAdjacentHTML("beforeend", heroWave()));
 
-// Design picker: ?design=… wins, then the last one picked.
+// Design picker: ?design=… wins, then the last one picked. "main" is the default mix: phones open in the
+// "Your day" concept look (paper), tablets and laptops in Allotment. Each frame gets its own design through a
+// display:contents wrapper, so one page can show a phone and a laptop in different designs.
+const NAMES = { main: "Main mix", allotment: "Allotment", paper: "Your day", midnight: "Midnight", bluebell: "Bluebell", marigold: "Marigold" };
+const frameDesign = (f, d) => (d !== "main" ? d : f.classList.contains("phone") ? "paper" : "allotment");
+document.querySelectorAll(".frame").forEach((f) => {
+  const z = document.createElement("div");
+  z.className = "fz"; z.style.display = "contents";
+  f.replaceWith(z); z.append(f);
+});
 const pick = document.querySelector(".pick:not(.mode)");
 const setDesign = (d) => {
-  if (!DESIGNS.includes(d)) d = "allotment";
-  document.documentElement.dataset.design = d;
-  try { localStorage.setItem("mk-design-2", d); } catch {}
+  if (d !== "main" && !DESIGNS.includes(d)) d = "main";
+  document.documentElement.dataset.pick = d;
+  document.querySelectorAll(".fz").forEach((z) => { z.dataset.design = frameDesign(z.firstElementChild, d); });
+  try { localStorage.setItem("mk-design-3", d); } catch {}
   pick?.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.d === d));
 };
 if (pick) {
-  pick.innerHTML = "Design:" + DESIGNS.map((d) => `<button type="button" data-d="${d}">${d[0].toUpperCase() + d.slice(1)}</button>`).join("");
+  pick.innerHTML = "Design:" + ["main", ...DESIGNS].map((d) => `<button type="button" data-d="${d}"${d === "main" ? ' title="Phones in Your day, bigger screens in Allotment"' : ""}>${NAMES[d]}</button>`).join("");
   pick.addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) setDesign(b.dataset.d); });
 }
-let saved = null; try { saved = localStorage.getItem("mk-design-2"); } catch {}
-setDesign(q.get("design") || saved || "allotment");
+let saved = null; try { saved = localStorage.getItem("mk-design-3"); } catch {}
+setDesign(q.get("design") || saved || "main");
 
 // White + dark (as drawn: white frames with dark copies), or every frame white, or every frame dark.
 const modePick = document.querySelector(".pick.mode");
