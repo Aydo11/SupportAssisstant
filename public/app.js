@@ -1447,7 +1447,7 @@ async function session(id, step = "") {
   const lastLoc = (r.notes.filter((n) => n.location).at(-1)?.location ?? "").split(/;\s*|, then /)[0]; // one place: older notes may list several
   const timeRow = (k) => `<div class="time-row"><label class="sr" for="ta${k}">Activity ${k + 1}</label><input id="ta${k}" placeholder="Activity ${k + 1}"><label class="sr" for="tm${k}">Minutes</label><select id="tm${k}"><option value="">Minutes</option>${[5, 10, 15, 20, 30, 45, 60, 75, 90].map((m) => `<option value="${m}">${m} min</option>`).join("")}</select></div>`;
   const lastSup = sessions(r).filter((s) => s.kind === "support").at(-1); // smart defaults: last session's support type, mode and goals
-  const defType = sessionStorage.getItem(`rmsType:${id}`) || (SUPPORT_TYPES.some((t) => t.form === "session" && t.name === lastSup?.supportType) ? lastSup.supportType : "Support");
+  const defType = sessionStorage.getItem(`rmsType:${id}`) || (r.prep?.choice?.type === "appt" ? "Appointment" : SUPPORT_TYPES.some((t) => t.form === "session" && t.name === lastSup?.supportType) ? lastSup.supportType : "Support");
   const defMode = SESSION_MODES.includes(lastSup?.mode) ? lastSup.mode : SESSION_MODES[0], me = user().name || r.worker;
   const mic = `<div class="mic muted">${icon("info", 16)} Talk instead of typing: tap the microphone on your keyboard.</div>`;
   // From In the session (live.js): not-today and refused steps, offered as barriers and next steps to accept; the worker's own notes to look at.
