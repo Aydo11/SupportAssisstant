@@ -25,8 +25,9 @@ import { dayAuditPage, daySummary, todayCard } from "/dayview.js";
 import { workersPage, workerPage } from "/workerview.js";
 import { myPlanPage, planTodayCard, staffAuditPage } from "/staffplanview.js";
 import { liveWording, writeUpWarnings, noteFlags, visitFlags, flagRollup, diff } from "/flags.js";
-import { tellCard, wireTellKind, fillFromTell, unchecked, takeCarry } from "/tellui.js";
-import { KIND } from "/tell.js";
+import { tellCard, wireTellKind, fillFromTell, unchecked, takeCarry, reviewHtml, wireReview } from "/tellui.js";
+import { KIND, suggestionRows, gapQuestions } from "/tell.js";
+import { runRecap } from "/recap.js";
 import { wireMics } from "/mic.js";
 import { fixList, gatherProblems } from "/fixlist.js";
 import { post, quickAsks, wireAsks, aiIntroOnce, aiTrouble, troubleHtml, wireTrouble } from "/aiui.js";
@@ -1597,27 +1598,33 @@ async function session(id, step = "") {
   app.addEventListener("input", (e) => { if (/^q\d/.test(e.target.id)) drawQuotes(); }, { signal: app.pageOff?.signal });
   wireElaborate(app, id, saved);
   // Tell me about the visit: a told account (typed here or on the session screen's Finish) fills the boxes as suggestions to check.
-  if (!v("#tell") && lv.live?.tell) $("#tell").value = lv.live.tell;
+  if (saved.tell == null && !v("#tell") && lv.live?.tell) $("#tell").value = lv.live.tell;
   const kindDraw = wireTellKind(app, id);
   wireMics(app.querySelector("#tell-card"), toast);
   $("#tell-go").hidden = true; // Write my note reads the recap first
   const runTell = $("#tell-go").onclick = async () => {
     if (!v("#tell")) return toast("Say or type what happened first.");
-    const out = $("#tell-out");
-    aiWorking(out, ["Reading what you said…", "Finding where, when and how long…", "Keeping their words exactly as said…", "Filling the boxes for you to check…"]);
-    try {
-      const x = await api("/api/tell", { id, text: v("#tell") });
-      const n = fillFromTell(app, x, { onDone: drawLeft });
-      saved.told = v("#tell"); saved.store();
-      out.innerHTML = `<div class="${n.length ? "good" : "muted"}">${n.length ? `✓ ${n.length} part${n.length > 1 ? "s" : ""} filled in from what you said.` : "Nothing new to fill in: the boxes already have it, or it was not said."}</div>${(n.conflicts ?? []).map((c) => `<div class="warn-text">${esc(c.text)} <button type="button" class="btn ghost sm" data-use="${esc(c.key)}" data-v="${esc(c.said)}">Use "${esc(c.said)}"</button></div>`).join("")}`;
-      out.querySelectorAll("[data-use]").forEach((b) => (b.onclick = () => { const el = $(`#${b.dataset.use}`); el.value = b.dataset.v; el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true }));
-        if (b.dataset.use === "len") { saved.lenOk = true; saved.store(); drawWhen(); } b.parentElement.remove(); drawLeft(); }));
-      if (KIND[x.contactKind]) kindDraw(x.contactKind);
-      app.querySelectorAll("[data-scr]").forEach((d) => { if (d.querySelector(".tell-mark")) d.open = true; });
-      landed(out); app.querySelectorAll(".tell-mark").forEach((m, k) => !calm.matches && m.parentElement.animate([{ opacity: 0.4, transform: "translateY(4px)" }, { opacity: 1, transform: "none" }], { duration: 240, delay: k * 60, fill: "backwards" }));
-      drawLeft();
-      return true;
-    } catch (e) { out.innerHTML = troubleHtml(e); wireTrouble(out, { retry: () => $("#go").click(), box: app.querySelector("#sum") }); return false; }
+    const out = $("#tell-out"), card = $("#tell-card"), recap = v("#tell");
+    if (card.dataset.busy || card.dataset.listening) return false;
+    card.dataset.busy = "true";
+    aiWorking(out, ["Finding suggestions…", "Finding where, when and how long…", "Keeping their words exactly as said…", "Putting each one beside your words…"]);
+    // A reply counts only for the recap it read, on this page (recap.js runRecap). A failure keeps the recap for Try again.
+    const got = await runRecap(recap, (text) => api("/api/tell", { id, text }), (text) => card.isConnected && v("#tell") === text);
+    delete card.dataset.busy;
+    if (!card.isConnected) return false;
+    if (got.stale) { out.textContent = "Your recap changed while it was being read. Tap Write my note again to use the latest version."; return false; }
+    if (got.failed) { out.innerHTML = `<p class="recap-state">Try again. Your recap is saved.</p>${troubleHtml(got.error)}`; wireTrouble(out, { retry: () => $("#go").click(), box: app.querySelector("#tell") }); return false; }
+    const x = got.x, n = fillFromTell(app, x, { onDone: drawLeft });
+    saved.told = got.read; saved.store(); // only the version that was read is marked as read
+    const rows = suggestionRows(x, recap).filter((r0) => n.includes(r0.key));
+    out.innerHTML = `${n.length ? "" : '<div class="muted">Nothing new to fill in: the boxes already have it, or it was not said.</div>'}${reviewHtml({ rows, clashes: n.conflicts ?? [], asks: gapQuestions(recap, x), first })}`;
+    wireReview(out, app, { onDone: drawLeft, toast, onUse: (key, val) => { const el = $(`#${key}`); el.value = val; el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true }));
+      if (key === "len") { saved.lenOk = true; saved.store(); drawWhen(); } drawLeft(); } });
+    if (KIND[x.contactKind]) kindDraw(x.contactKind);
+    app.querySelectorAll("[data-scr]").forEach((d) => { if (d.querySelector(".tell-mark")) d.open = true; });
+    landed(out); if (!calm.matches) out.querySelector(".rv")?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: "ease-out" });
+    drawLeft();
+    return true;
   };
   writeUpWarnings(app, r, residents, () => ({ outcome: v("#outcome"), steps: gather().nextSteps }));
   function gather() {
@@ -1868,9 +1875,20 @@ async function session(id, step = "") {
   // then writes and checks the note. It stops only for the worker; each press carries on from where it stopped.
   const prog = (n, say) => { $("#wr-prog").hidden = false; $("#wr-prog progress").value = n; $("#wr-say").textContent = say; };
   const run = async () => {
+    if ($("#tell-card").dataset.listening) return toast("Stop dictation and check your recap first.");
+    if ($("#tell-card").dataset.busy) return;
     $("#wr-review").innerHTML = "";
     const move = nextMove({ recap: v("#tell"), told: saved.told ?? "", toCheck: app.querySelectorAll(".tell-mark").length, left: drawLeft(), offline });
-    if (move.do === "tell") { prog(1, "Filling in from what you said…"); if (!(await runTell())) { saved.told = v("#tell"); saved.store(); } return run(); } // a failed fill-in: the recap still goes with the note, and the gaps are asked
+    if (move.do === "tell") {
+      const card = $("#tell-card");
+      prog(1, "Filling in from what you said…");
+      if (await runTell()) return run();
+      if (card.isConnected) {
+        $("#wr-prog").hidden = true;
+        $("#tell-out").scrollIntoView({ block: "center" });
+      }
+      return;
+    }
     if (move.do === "review") { // each section filled in from the recap has one "This section is right"
       prog(1, "Check each section marked Check this, then tap This section is right.");
       const ok = app.querySelector(".wg-ok:not([hidden]) button"); ok?.scrollIntoView({ block: "center" }); return ok?.focus({ preventScroll: true });
@@ -1886,7 +1904,15 @@ async function session(id, step = "") {
     fullNote();
   };
   $("#go").onclick = run;
-  $("#tell").addEventListener("input", drawLeft); // the path and the button follow the recap
+  $("#tell").addEventListener("input", () => {
+    // Withdraw unchecked suggestions from the earlier version. Keep confirmed entries.
+    if (saved.told && v("#tell") !== saved.told) {
+      app.querySelectorAll(".tell-mark [data-tell-clear]").forEach(b => b.click());
+      saved.told = "";
+      if (!$("#tell-card").dataset.busy) $("#tell-out").textContent = "Your recap changed: suggestions you had not kept were withdrawn. What you kept stays.";
+    }
+    drawLeft();
+  });
   // Elaborate into full note: every answer here plus the facts on file, aiming for 300-350 words, checked like any note. Short of facts? Questions, never padding.
   const fullNote = async () => {
     if (offline) { // the note is written by AI on the server: the answers wait here, and nothing is lost

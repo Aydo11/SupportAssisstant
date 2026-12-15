@@ -586,15 +586,18 @@ export function livePage(app, ctx) {
     $("#lv-h").focus({ preventScroll: true }); root.scrollTop = 0;
     wireMics(body);
     // Tell me about the visit: kept with the session draft (works offline); the write-up fills its boxes from it.
-    $("#tell").value = L.tell ?? "";
-    $("#tell").addEventListener("input", () => { L.tell = $("#tell").value; store(); });
+    $("#tell").value = saved.tell ?? L.tell ?? "";
+    $("#tell").addEventListener("input", () => { saved.tell = L.tell = $("#tell").value; store(); });
     wireTellKind(body, r.id);
     drawStages();
     if (!reduced()) { body.querySelector(".lv-fin")?.animate([{ transform: "scale(.5)", opacity: 0 }, { transform: "scale(1.15)", opacity: 1 }, { transform: "scale(1)", opacity: 1 }], { duration: 300, easing: "cubic-bezier(.2,.8,.2,1)" });
       [...body.querySelectorAll(".lv-sum > *")].slice(1, 8).forEach((el, k) => el.animate([{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: 220, delay: 120 + k * 50, fill: "backwards" })); }
     $("#lv-resume").onclick = () => { delete L.end; delete L.endOnPhone; store(); drawTask(); };
     $("#lv-later").onclick = () => toast("Saved as a draft. Write it up from Today or the resident's page.");
-    $("#lv-write").onclick = toWriteUp;
+    $("#lv-write").onclick = e => {
+      if ($("#tell-card")?.dataset.listening) return toast("Stop dictation and check your recap first.");
+      toWriteUp(e);
+    };
   };
 
   if (L.end) drawSummary(); else drawTask(false);

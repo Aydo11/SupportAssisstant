@@ -2,15 +2,23 @@
 // "Fill in the boxes" asks the AI (POST /api/tell) and fills the write-up boxes as suggestions marked "From what you said, check it".
 // A suggestion is not saved (keep() skips data-tell boxes) until the worker taps "Looks right" or changes it.
 import { esc } from "/aiui.js";
-import { micBtn, wireMics } from "/mic.js";
-import { kindHint, KIND, tellBoxes } from "/tell.js";
+import { SR, MIC } from "/mic.js";
+import { kindHint, KIND, tellBoxes, SECTIONS } from "/tell.js";
 import { tellConflicts } from "/writeup.js";
 
 // extra: what goes under the box (the write-up adds its word count and Elaborate).
 export const tellCard = ({ first, live = false, extra = "" }) => `<section class="card tell" id="tell-card" aria-labelledby="tell-h">
   <h2 id="tell-h">Tell me about the visit</h2>
-  <div class="muted">Say or type what happened, in your own words: where, how long, what you did, what ${esc(first)} did, what came of it, what they said (in quotes), how they seemed, any worries, and what's next.${live ? " It fills in the write-up for you to check." : " The boxes below fill in as suggestions. Nothing is kept until you check it."}</div>
-  <div class="lv-in"><label class="sr" for="tell">What happened</label><textarea id="tell" rows="5" class="big" placeholder="e.g. Met ${esc(first)} in their room at 2pm for 45 minutes. We rang the council together. ${esc(first)} filled in the form themselves. They said &quot;I feel calmer now&quot;. Next step: ${esc(first)} to post the form by Friday."></textarea>${micBtn("tell", "Speak instead of typing")}</div>${extra}
+  <p class="recap-lead">Give a short recap in your own words. AI will suggest entries for you to check in the write-up.</p>
+  <div class="recap-cues"><span>What did you do?</span><span>What did ${esc(first)} do?</span><span>What changed?</span><span>What was agreed?</span></div>
+  ${SR ? `<div class="recap-controls"><button type="button" class="btn recap-go" data-voice-start aria-pressed="false" aria-controls="tell">${MIC}<span>Start voice recap</span></button>
+    <span class="recap-dot" aria-hidden="true"></span><span data-voice-time aria-label="Time recording">0:00</span><span class="muted">Up to 90 seconds</span></div>
+    <div class="recap-state" data-voice-state role="status">For your own summary after the visit. Your browser's speech service turns speech into text (it may send audio online).</div>
+    <div class="row recap-fix" data-voice-fix hidden><button type="button" class="btn sm" data-voice-retry>Try again</button><button type="button" class="btn ghost sm" data-voice-type>Type instead</button></div>
+    <div class="recap-preview" data-voice-preview aria-live="off"></div>` : '<div class="muted">Voice input is unavailable here. Type below or use your keyboard microphone.</div>'}
+  <h3 class="recap-h"><label for="tell">Your recap</label></h3>
+  <textarea id="tell" rows="5" class="big" placeholder="Include where and when, any concerns and who will do what next. Put exact quotes in quotation marks."></textarea>${extra}
+  <div class="muted">Check the text before continuing. Only use quotation marks for words you can confirm.</div>
   <div id="tell-kind" aria-live="polite"></div>
   ${live ? "" : `<div class="cta-inline"><button type="button" class="btn" id="tell-go">Fill in the boxes</button></div><div id="tell-out" aria-live="polite"></div>`}
 </section>`;
@@ -50,20 +58,23 @@ export function fillFromTell(app, x, { onDone = () => {} } = {}) {
     anchor.insertAdjacentHTML("afterend", `<div class="tell-mark" data-tell-for="${esc(el.id || el.name)}"><span>From what you said, check it</span><button type="button" class="btn sm" data-tell-ok>Looks right</button><button type="button" class="btn ghost sm" data-tell-clear>Clear</button></div>`);
   };
   const kept = {}; // a box that already has an answer keeps it; a different one in the recap is said, never put in
+  // Never attach a new owner or deadline to a different, existing action.
+  const occupied = [0, 1, 2].map(i => ["n", "w", "d"].some(p => $(`#${p}${i}`)?.value.trim()));
   for (const [k, v] of Object.entries(box)) {
+    if (/^[nwd]\d$/.test(k) && occupied[+k[1]]) continue;
     const el = $(`#${k}`);
     if (el?.value.trim() && ["len", "start", "sdate", "loc", "home", "present"].includes(k)) kept[k] = el.value; // short facts only: long boxes often say more than the recap
     if (!el || el.value.trim()) continue;
     const step = el.closest("[data-ns]");
     if (step) step.hidden = false;
     el.value = v;
-    if (el.type === "hidden") el.dispatchEvent(new Event("change")); // the picker shows it; keep() skips data-tell
     mark(el, el.closest(".dp") ?? el);
+    if (el.type === "hidden") el.dispatchEvent(new Event("change"));
     filled.push(k);
   }
   for (const [name, vals] of Object.entries(picks)) {
     const all = [...app.querySelectorAll(`[name="${name}"]`)];
-    if (!all.length || all.some((i) => i.checked && !(name === "how"))) continue; // "how" starts on a default: what they said wins
+    if (!all.length || all.some(i => i.checked) || !all.some(i => vals.includes(i.value))) continue;
     all.forEach((i) => { i.checked = vals.includes(i.value); i.dataset.tell = "1"; });
     const group = all[0].closest(".choices");
     group.classList.add("from-tell");
@@ -78,8 +89,68 @@ export function fillFromTell(app, x, { onDone = () => {} } = {}) {
     m.querySelector("[data-tell-clear]").onclick = () => { els.forEach((el) => (el.type === "radio" || el.type === "checkbox" ? (el.checked = false) : (el.value = ""))); els.forEach((el) => el.type === "hidden" && el.dispatchEvent(new Event("change"))); done(); };
   });
   // Typing in a suggested box makes it the worker's own.
-  app.addEventListener("input", (e) => { if (e.target.dataset?.tell && e.isTrusted) { delete e.target.dataset.tell; e.target.classList.remove("from-tell"); app.querySelector(`.tell-mark[data-tell-for="${CSS.escape(e.target.id)}"]`)?.remove(); } }, { capture: true, signal: app.pageOff?.signal });
+  if (app.recapEditOn !== app.pageOff) { // once per page: pageOff drops it when the page changes
+    app.recapEditOn = app.pageOff;
+    app.recapEditHandler = e => {
+      const el = e.target;
+      if (!el.dataset?.tell || !e.isTrusted) return;
+      const key = el.name || el.id;
+      const group = el.closest(".choices");
+      for (const field of group ? group.querySelectorAll("[data-tell]") : [el]) {
+        delete field.dataset.tell;
+        field.classList.remove("from-tell");
+      }
+      group?.classList.remove("from-tell");
+      app.querySelector(`.tell-mark[data-tell-for="${CSS.escape(key)}"]`)?.remove();
+    };
+    app.addEventListener("input", app.recapEditHandler, { capture: true, signal: app.pageOff?.signal });
+  }
   filled.conflicts = tellConflicts(Object.fromEntries(Object.keys(kept).map((k) => [k, box[k]])), kept, { len: "the length (minutes)", start: "the start time", sdate: "the date", loc: "where", home: "their room", present: "who was there" });
   return filled;
 }
 export const unchecked = (app) => app.querySelector(".tell-mark");
+
+// ---- Review suggestions: compact sections, each suggestion beside the words it came from, Keep / Edit / Discard ----
+// rows: suggestionRows() for the parts fillFromTell really put in; clashes: a fact on file and a different one in the recap;
+// asks: at most 2 questions (gapQuestions). Keep and Discard press the box's own Looks right / Clear, so there is one record.
+export function reviewHtml({ rows = [], clashes = [], asks = [], first = "they" }) {
+  const sec = ([k, w]) => { const mine = rows.filter((r) => r.sec === k); return mine.length ? `<div class="rv-sec"><h4>${esc(w.replace("{first}", first))}</h4><ul class="rv-list">${mine.map((r) => `<li class="rv-row" data-rv="${esc(r.key)}">
+      <p class="rv-say">${r.key === "words" ? `<b>Exact words?</b> Keep only if ${esc(first)} said exactly this: ` : ""}${esc(r.text)}</p>
+      ${r.from ? `<p class="rv-from"><span>From your recap:</span> ${esc(r.from)}</p>` : ""}
+      <div class="row rv-btns"><button type="button" class="btn sm" data-rv-keep>Keep</button><button type="button" class="btn ghost sm" data-rv-edit>Edit</button><button type="button" class="btn ghost sm" data-rv-drop>Discard</button></div>
+      <p class="rv-done" role="status"></p></li>`).join("")}</ul></div>` : ""; };
+  return `<section class="rv" aria-labelledby="rv-h"><h3 id="rv-h">Review suggestions</h3>
+    <p class="muted">Nothing is kept until you keep it. Safeguarding always goes through the safeguarding steps below.</p>
+    ${asks.length ? `<div class="rv-sec rv-asks"><h4>Questions</h4>${asks.map((q, i) => `<div class="rv-ask"><p>${esc(q)}</p>${/still a draft/.test(q)
+      ? `<div class="row"><button type="button" class="btn ghost sm" data-rv-status="draft">Still a draft</button><button type="button" class="btn ghost sm" data-rv-status="sent">Sent today</button></div>`
+      : `<button type="button" class="btn ghost sm" data-rv-who="${i}">Add who and when</button>`}</div>`).join("")}</div>` : ""}
+    ${clashes.length ? `<div class="rv-sec rv-clash"><h4>Check which is right</h4>${clashes.map((c) => `<div class="rv-row" data-clash="${esc(c.key)}"><p>On file: <b>${esc(c.kept)}</b></p><p>In your recap: <b>${esc(c.said)}</b></p>
+      <div class="row"><button type="button" class="btn ghost sm" data-clash-keep>Keep "${esc(c.kept)}"</button><button type="button" class="btn ghost sm" data-clash-use="${esc(c.said)}">Use "${esc(c.said)}"</button></div></div>`).join("")}</div>` : ""}
+    ${SECTIONS.map(sec).join("")}</section>`;
+}
+// The status answer the worker taps: a fact in their words for What came out of it, added once.
+export const STATUS_SAID = { draft: "Still a draft: not sent yet.", sent: "Sent today (worker confirmed)." };
+export function wireReview(out, app, { onDone = () => {}, onUse = () => {}, toast = () => {} } = {}) {
+  const box = (key) => app.querySelector(`#${CSS.escape(key)}`) ?? app.querySelector(`[name="${CSS.escape(key)}"]`);
+  const mark = (key) => app.querySelector(`.tell-mark[data-tell-for="${CSS.escape(key)}"]`);
+  const settle = (row, said) => { row.querySelectorAll("button").forEach((b) => (b.disabled = true)); row.dataset.state = said; row.querySelector(".rv-done").textContent = said === "kept" ? "✓ Kept" : said === "dropped" ? "Discarded" : "Editing: change it in its box";
+    if (said === "kept" && !matchMedia("(prefers-reduced-motion: reduce)").matches) row.animate([{ background: "var(--green-soft)" }, { background: "transparent" }], { duration: 700 }); };
+  out.querySelectorAll(".rv-row[data-rv]").forEach((row) => {
+    const key = row.dataset.rv;
+    if (!mark(key)) return settle(row, "edited"); // typed over already: it is the worker's own
+    row.querySelector("[data-rv-keep]").onclick = () => { mark(key)?.querySelector("[data-tell-ok]")?.click(); settle(row, "kept"); toast("Kept"); onDone(); };
+    row.querySelector("[data-rv-drop]").onclick = () => { mark(key)?.querySelector("[data-tell-clear]")?.click(); settle(row, "dropped"); onDone(); };
+    row.querySelector("[data-rv-edit]").onclick = () => { const el = box(key); el?.closest("details:not([open])")?.setAttribute("open", ""); el?.scrollIntoView({ block: "center" }); el?.focus(); settle(row, "edit"); };
+  });
+  out.querySelectorAll("[data-clash]").forEach((row) => {
+    row.querySelector("[data-clash-keep]").onclick = () => { settle2(row, "Kept what was on file."); };
+    row.querySelector("[data-clash-use]").onclick = (e) => { onUse(row.dataset.clash, e.currentTarget.dataset.clashUse); settle2(row, "Changed to what you said."); };
+  });
+  function settle2(row, said) { row.querySelectorAll("button").forEach((b) => (b.disabled = true)); row.insertAdjacentHTML("beforeend", `<p class="rv-done" role="status">✓ ${esc(said)}</p>`); }
+  out.querySelectorAll("[data-rv-status]").forEach((b) => (b.onclick = () => {
+    const el = app.querySelector("#outcome"), line = STATUS_SAID[b.dataset.rvStatus];
+    if (el && !el.value.includes(line)) { el.value = [el.value.trim(), line].filter(Boolean).join("\n"); el.dispatchEvent(new Event("input", { bubbles: true })); }
+    b.closest(".rv-ask").innerHTML = `<p class="rv-done" role="status">✓ Added to What came out of it: ${esc(line)}</p>`; onDone();
+  }));
+  out.querySelectorAll("[data-rv-who]").forEach((b) => (b.onclick = () => { const el = app.querySelector("#w0"); el?.closest("details:not([open]), [data-ns][hidden]")?.removeAttribute("hidden"); el?.scrollIntoView({ block: "center" }); el?.focus(); }));
+}

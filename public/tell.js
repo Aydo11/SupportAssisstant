@@ -22,6 +22,8 @@ export function kindHint(text) {
   return "";
 }
 
+// A plan for later: "next step", "will", "we'll", "going to", "by Friday". "We'll send it Tuesday" is a proposed action, never done.
+const NEXT_RE = /\b(next step|next time|next week|will |going to|\w+['’]ll |by (monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow))/i;
 const sentences = (t) => String(t ?? "").replace(/\s+/g, " ").match(/[^.!?]+[.!?]?("|”)?/g)?.map((s) => s.trim()).filter(Boolean) ?? [];
 const DAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
 const iso = (d) => d.toISOString().slice(0, 10);
@@ -39,8 +41,8 @@ const toTime = (h, m = "00", ap = "") => { let n = +h; if (/pm/i.test(ap) && n <
 export function readTell(text, { first = "", worker = "", today } = {}) {
   const t = String(text ?? ""), all = sentences(t), low = t.toLowerCase(), name = first.toLowerCase();
   const self = /\b(him|her|them)sel(f|ves)\b|\bon (his|her|their) own\b|\bby (him|her|them)sel(f|ves)\b/i;
-  const nextRe = /\b(next step|next time|next week|will |going to|by (monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow))/i;
-  const outRe = /\b(now (has|have|is)|is now|was booked|got (a|an|the|his|her|their)|paid|registered|set up|signed up|submitted|sent off|booked|received|agreed to)\b/i;
+  const nextRe = NEXT_RE;
+  const outRe = /\b(now (has|have|is)|is now|was booked|got (a|an|the|his|her|their)|paid|registered|set up|signed up|submitted|sent off|booked|received|agreed to|drafted|still a draft|not (?:yet )?(?:been )?(?:sent|submitted|posted|booked))\b/i; // a draft and "not sent" are what came of it
   const mins = t.match(/\b(\d{1,3})\s*(?:min|mins|minutes)\b/i)?.[1] ?? (/\bhalf an hour\b/i.test(t) ? "30" : /\b(an|one|1) hour\b/i.test(t) ? "60" : /\b(an|one|1) hour and a half\b|\b1\.5 hours\b/i.test(t) ? "90" : "");
   const tm = t.match(/\bat (\d{1,2})(?::|\.)(\d{2})\s*(am|pm)?\b/i) ?? t.match(/\bat (\d{1,2})\s*(am|pm)\b/i);
   const start = tm ? (tm.length === 4 ? toTime(tm[1], tm[2], tm[3] ?? "") : toTime(tm[1], "00", tm[2])) : "";
@@ -90,4 +92,55 @@ export function tellBoxes(x) {
   x.nextSteps.forEach((s, i) => Object.assign(box, { [`n${i}`]: s.text, [`w${i}`]: s.who, [`d${i}`]: s.due }));
   const picks = { presented: x.presented, sg: x.safeguarding ? [x.safeguarding] : [], how: x.mode ? [x.mode] : [] };
   return { box: Object.fromEntries(Object.entries(box).filter(([, v]) => v)), picks: Object.fromEntries(Object.entries(picks).filter(([, v]) => v.length)) };
+}
+
+// ---- Is it sent or still a draft? Asked only when the words leave it open ----
+const THING = /\b(application|form|referral|letter|email|claim|booking)\b/i;
+const MADE = /\b(drafted|filled (?:it )?in|filled out|started|wrote|written|did|done|completed|finished)\b/i;
+const SETTLED = /\bstill a draft\b|\bnot (?:yet )?(?:been )?(?:sent|submitted|posted)\b|\b(?:sent (?:it )?off|submitted|posted it|was sent|has been sent|have sent|sent it today)\b|\b(?:will|['’]ll|going to) (?:send|submit|post)\b/i;
+export function statusAsk(text) {
+  const t = String(text ?? "");
+  for (const s of sentences(t)) {
+    const thing = s.match(THING)?.[1];
+    if (thing && MADE.test(s) && !SETTLED.test(t)) return `Was the ${thing.toLowerCase()} sent today, or is it still a draft?`;
+  }
+  return "";
+}
+// The gaps that matter most, at most 2 at a time: a status left open, then a next step with no one or no date.
+export function gapQuestions(text, x = {}) {
+  const asks = [statusAsk(text)];
+  const loose = (x.nextSteps ?? []).find((s) => !s.who || !s.due);
+  if (loose) asks.push(`Who agreed to ${String(loose.text).replace(/^\w+ (?:to|will) /i, "").replace(/[.!]$/, "").replace(/^./, (c) => c.toLowerCase())}, and when?`);
+  return asks.filter(Boolean).slice(0, 2);
+}
+
+// ---- Review suggestions: each suggested wording beside the words of the recap it came from ----
+// Kept apart: what the worker did, what the tenant did (their words only once the worker confirms them), what changed,
+// what the worker noticed, and what happens next.
+export const SECTIONS = [["visit", "About the visit"], ["did", "What we did"], ["them", "What {first} did"], ["changed", "What changed"], ["seen", "What you noticed"], ["next", "What happens next"]];
+const words = (s) => new Set(String(s).toLowerCase().match(/[a-z0-9£']+/g) ?? []);
+// The sentence (or two) of the recap a suggestion came from: the closest by shared words. "" when nothing is close.
+export function sourceOf(recap, text) {
+  const want = words(text);
+  if (!want.size) return "";
+  let best = "", score = 0;
+  for (const s of sentences(recap)) { const have = words(s), n = [...want].filter((w) => have.has(w)).length / want.size; if (n > score) { best = s; score = n; } }
+  return score >= 0.5 ? best : "";
+}
+// x: the checked reply (checkTell). Rows: { key (the box or choice it fills), sec, text, from }.
+export function suggestionRows(x, recap) {
+  const rows = [], add = (key, sec, text, from = sourceOf(recap, text)) => { if (String(text ?? "").trim()) rows.push({ key, sec, text: String(text).trim(), from }); };
+  const fact = (re) => sentences(recap).find((t) => re.test(t)) ?? "";
+  if (x.where) add("loc", "visit", `Where: ${x.where}`, fact(/\b(in (his|her|their) (room|flat)|at the|office|met)\b/i));
+  if (x.start) add("start", "visit", `Started: ${x.start}`, fact(/\bat \d/i));
+  if (x.minutes) add("len", "visit", `How long: ${x.minutes} minutes`, fact(/\bmin|hour/i));
+  if (x.mode) add("how", "visit", `How: ${x.mode}`, fact(/\b(met|visited|rang|phoned|video|face to face)\b/i));
+  add("sum", "did", x.did);
+  add("rdid", "them", x.residentDid);
+  if (x.quotes?.[0]) add("words", "them", `"${x.quotes[0]}"`, sourceOf(recap, x.quotes[0]));
+  add("outcome", "changed", x.outcome);
+  if (x.presented?.length) add("presented", "seen", `Seemed: ${x.presented.join(", ").toLowerCase()}`, sourceOf(recap, x.presented.join(" ")));
+  if (x.safeguarding) add("sg", "seen", x.safeguarding === "concern" ? `Safeguarding concern: ${x.safeguardingNote}` : "No safeguarding concerns", x.safeguardingNote || sourceOf(recap, "no safeguarding worries concerns"));
+  (x.nextSteps ?? []).forEach((s, i) => add(`n${i}`, "next", [s.text, s.who && `Who: ${s.who}`, s.due && `By: ${s.due}`].filter(Boolean).join(" · "), sourceOf(recap, s.text)));
+  return rows;
 }

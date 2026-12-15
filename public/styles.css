@@ -2508,3 +2508,38 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
 .wt-fb.right,.wt-fb.any{border-color:var(--green)}
 .wt-panel .row{flex-wrap:wrap;gap:8px;margin-top:10px}
 .lv-watch-btn{width:100%;margin-top:8px}
+/* Worker recap, shared by Finish and Write up. */
+.tell .recap-lead{margin:.3rem 0 .75rem}
+.recap-cues,.recap-controls{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin:.75rem 0}
+.recap-cues span{color:var(--brand-text);background:var(--brand-soft);padding:.4rem .7rem;border-radius:12px;font-weight:600;font-size:.94rem;overflow-wrap:anywhere}
+.recap-controls .btn{gap:.6rem;min-height:48px}
+.recap-controls [aria-pressed=true]{background:var(--red-ink);color:var(--red-soft)}
+.recap-controls [data-voice-time]{font-variant-numeric:tabular-nums;font-weight:700}
+.tell [data-voice-preview]:not(:empty){border-left:3px solid var(--brand);padding:.6rem .8rem;font-style:italic;overflow-wrap:anywhere}
+.tell label[for=tell]{display:block;margin-top:.85rem}
+.tell #tell{width:100%;line-height:1.5}
+.tell[data-listening] #tell{border-color:var(--brand)}
+@media(max-width:520px){.recap-controls .btn{width:100%}.recap-cues{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* Voice recap: Listening shows as a red dot and the word (a gentle pulse; still under reduced motion), the timer and a big Stop. */
+.recap-dot{width:12px;height:12px;border-radius:50%;background:var(--line-strong);flex:none}
+.tell[data-listening] .recap-dot{background:var(--red-ink)}
+@media (prefers-reduced-motion:no-preference){.tell[data-listening] .recap-dot{animation:recap-pulse 1.4s ease-in-out infinite}}
+@keyframes recap-pulse{50%{opacity:.35;transform:scale(.8)}}
+.recap-state{font-weight:600;color:var(--ink);margin:.25rem 0}
+.recap-fix{gap:.5rem;margin:.25rem 0 .5rem}
+.recap-h{font:700 1.1rem/1.3 var(--font-head);margin:.9rem 0 .3rem}.recap-h label{margin:0}
+.tell #tell{font-size:1.05rem;line-height:1.6}
+/* Review suggestions: compact sections, the wording beside the words it came from. */
+.rv{margin-top:.75rem;border-top:1px solid var(--line);padding-top:.5rem}
+.rv h3{font:700 1.1rem/1.3 var(--font-head);margin:.3rem 0}
+.rv h4{font:700 .95rem/1.3 var(--font-head);margin:.8rem 0 .3rem;color:var(--ink-strong)}
+.rv-list{list-style:none;margin:0;padding:0;display:grid;gap:.5rem}
+.rv-row{border:1px solid var(--line);border-radius:12px;padding:.55rem .7rem;background:var(--card)}
+.rv-say{margin:0 0 .3rem;font-weight:600;overflow-wrap:anywhere}
+.rv-from{margin:0 0 .4rem;font-size:.92rem;color:var(--muted);border-left:3px solid var(--brand);padding-left:.5rem;overflow-wrap:anywhere}
+.rv-from span{font-weight:600}
+.rv-btns,.rv-row .row{gap:.4rem;flex-wrap:wrap}.rv .btn.sm{min-height:44px}
+.rv-done:empty{display:none}.rv-done{margin:.3rem 0 0;font-weight:700;color:var(--green-ink)}
+.rv-row[data-state=dropped]{opacity:.6}
+.rv-ask{border:1px solid var(--amber-line,var(--line));background:var(--amber-soft);color:var(--amber-ink);border-radius:12px;padding:.5rem .7rem;margin-bottom:.4rem}.rv-ask p{margin:0 0 .3rem;font-weight:600}
+@media (max-width:520px){.tell:is([data-listening],:has(#tell:focus)) .recap-controls{position:sticky;top:0;z-index:2;background:var(--card);padding:.35rem 0}} /* with the phone keyboard open, Start and Stop stay in reach */
