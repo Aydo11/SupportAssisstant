@@ -76,4 +76,7 @@ test("the session screen and Settings both offer the layout, and switching keeps
   assert.match(app, /data-layout-pick/);
   // The game layouts hide the classic bars but keep the stage counter and Skip for now.
   assert.match(src("styles.css"), /\.st-head>:not\(\.st-check\)\{display:none\}/);
+  // A finished session shows the plain summary (centred, with its buttons on to the write-up) in every layout.
+  assert.match(lv, /const showDesign = \(\) => \{ if \(design && !L\.end\) root\.dataset\.design = design; else delete root\.dataset\.design; \};/);
+  assert.match(lv, /const drawGame = \(cur\) => \{[^\n]*\n    showDesign\(\);/);
 });

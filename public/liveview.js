@@ -76,7 +76,9 @@ export function livePage(app, ctx) {
   // The session layout (livegame.js): the worker's own choice, switchable here at any time without losing anything.
   const who = user()?.username ?? "";
   let layout = layoutIn(localStorage, who), design = designFor(layout);
-  const applyLayout = () => { if (design) root.dataset.design = design; else delete root.dataset.design;
+  // The finished-session summary is always the plain screen, centred, with its own buttons on to the write-up.
+  const showDesign = () => { if (design && !L.end) root.dataset.design = design; else delete root.dataset.design; };
+  const applyLayout = () => { showDesign();
     root.classList.remove("gm-guide", "gm-about"); if (!design) { $("#lv-game").innerHTML = $("#gm-dock").innerHTML = ""; } };
   applyLayout();
   const layoutTabs = () => `<div class="lv-layouts seg" role="group" aria-label="Session layout">${LAYOUTS.map(([k, w]) => `<button type="button" data-layout="${k}" aria-pressed="${layout === k}">${w}</button>`).join("")}</div>`;
@@ -128,6 +130,7 @@ export function livePage(app, ctx) {
   // The game scene and controls (livegame.js). The controls press the screen's own buttons.
   let gmPrev = null;
   const drawGame = (cur) => { const el = $("#lv-game"), dock = $("#gm-dock");
+    showDesign();
     if (L.end) { el.innerHTML = dock.innerHTML = ""; gmPrev = null; return; }
     const t = tasks[L.at], o = out(t), mins = minutes(L.start, now());
     const x = { first, at: L.at, total: tasks.length, marked: tasks.filter((y) => out(y)).length, cur, mins, visit: VISIT_MINS,
