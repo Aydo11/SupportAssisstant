@@ -539,7 +539,7 @@ const STOP = new Set("last time you we were was going to agreed how did that go 
 const keyWords = (t) => new Set(String(t).toLowerCase().match(/[a-z']{3,}/g)?.filter((w) => !STOP.has(w)) ?? []);
 const sameQ = (a, b) => { if (a === b) return true; const x = keyWords(a), y = keyWords(b), n = [...x].filter((w) => y.has(w)).length; return n >= Math.max(1, Math.min(x.size, y.size) * 0.6); };
 function allQuestions(open, questions, first) {
-  const fu = [...new Set(open.slice(0, 3).map((x) => askAbout(x, first)).filter(Boolean))], own = fu.filter((t) => t !== GENERIC);
+  const fu = [...new Set([...open.filter((x) => x.ask), ...open.filter((x) => !x.ask)].slice(0, 3).map((x) => askAbout(x, first)).filter(Boolean))], own = fu.filter((t) => t !== GENERIC); // a shared activity's own follow-up first
   const prep = questions.filter((q) => q?.text && !open.some((x) => q.text.includes(x.text)));
   const order = [...own.slice(0, 2).map((text) => ({ text, forRisk: "Last time's next step" })), ...prep.slice(0, 1), ...own.slice(2).map((text) => ({ text, forRisk: "Last time's next step" })), ...prep.slice(1),
     ...(fu.includes(GENERIC) ? [{ text: GENERIC, forRisk: "Last time's next step" }] : [])];

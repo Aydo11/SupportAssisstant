@@ -1,7 +1,11 @@
 // The shared activity screen's rules (public/activity.js): exact money, the job-finding acceptance scenario end to end
 // (screen → write-up boxes → signed note → next week's first question), formal actions, private flows and opting out.
-import test from "node:test";
+import test, { before, after } from "node:test";
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { pence, money, budgetTotals, moveMoney, billsByDay, addCard, realStatus, readBack, activityFill, carryNext, intoNext, followUpAsk, notConfirmed, goalsFor } from "./public/activity.js";
 import { openItems, readyQuestions } from "./public/timeline.js";
 import { askAbout } from "./public/voice.js";
@@ -73,7 +77,7 @@ test("job finding: two adverts, one ruled out for travel, examples after a promp
   assert.doesNotMatch(`${fill.sum}${fill.outcome ?? ""}${fill.acts ?? ""}`, /submitted|sent \(/i);
   assert.match(fill.rdid, /Jordan ruled out Warehouse operative: "Too far to travel"/);
   assert.match(fill.rdid, /Jordan gave 2 of their own examples, after a prompt from Sam/);
-  assert.match(fill.sum, /Check my availability for the shifts: discussed, Jordan did it after one prompt from Sam/);
+  assert.match(fill.sum, /Check my availability for the shifts: discussed, agreed with a prompt\./);
   assert.match(fill.sum, /Review the application draft: discussed/);
   assert.match(fill.words, /“Too far to travel”/);
   assert.equal(fill.acts, undefined); // nothing done yet, so nothing in "Actions done today"
@@ -120,7 +124,7 @@ test("private flows stay out of the shared read-back unless the worker says it's
   act.shareOk = { alcohol: true }; act.cards[0].shareOk = true;
   const now = readBack(act, "Jo").map((s) => s.text).join(" ");
   assert.match(now, /"Not drink before 6"/);
-  assert.match(now, /Ring my sister on Saturday/i);
+  assert.match(now, /You: ring your sister on Saturday/);
   assert.deepEqual(activityFill(act, {}, { first: "Jo" }), {}); // nothing confirmed yet
   assert.deepEqual(notConfirmed(act), ["Alcohol plan", "Ring my sister on Saturday"]);
   act.checked = { alcohol: true };
@@ -138,4 +142,36 @@ test("opting out is recorded as a choice, and nothing else", () => {
   assert.match(g.sum, /Jo chose not to do the drug use and recovery check-in today/);
   assert.equal(followUpAsk({ passed: true }), "");
   assert.equal(askAbout({ text: "Check my availability", ask: "Did you check?" }), "Did you check?");
+});
+
+// ---- The real server in demo mode: the follow-up question is kept on the signed note and opens next week's questions.
+const PORT = 39500 + Math.floor(Math.random() * 400), dir = mkdtempSync(join(tmpdir(), "activity-")), url = `http://localhost:${PORT}`;
+let server, cookie = "";
+before(async () => {
+  server = spawn(process.execPath, ["server.js", "--demo"], { cwd: new URL(".", import.meta.url), env: { ...process.env, PORT, DATA_DIR: dir, ANTHROPIC_API_KEY: "" } });
+  let out = "";
+  await new Promise((ok, no) => { server.stdout.on("data", (d) => { out += d; if (out.includes("Pathway on")) ok(); }); server.stderr.on("data", (d) => (out += d)); server.on("exit", () => no(new Error(out))); });
+  const [, user, pass] = out.match(/^\s+worker\s+([\w.]+)\s+(\S+)$/m);
+  cookie = (await fetch(`${url}/api/login`, { method: "POST", body: JSON.stringify({ username: user, password: pass }) })).headers.get("set-cookie").split(";")[0];
+});
+after(() => { server?.kill(); rmSync(dir, { recursive: true, force: true }); });
+const call = async (path, body) => { const res = await fetch(url + path, { method: body ? "POST" : "GET", headers: { cookie }, body: body && JSON.stringify(body) }); const text = await res.text(); return { status: res.status, text, json: (() => { try { return JSON.parse(text); } catch { return null; } })() }; };
+
+test("server: a signed note keeps the activity's follow-up question, and next week's prep opens with it, steps not done", async () => {
+  const id = "kit", r0 = (await call("/api/residents")).json.find((x) => x.id === id), risk = r0.risks[0].name;
+  assert.equal((await call("/api/prepare", { id, worker: "Jo Bloggs", open: [], choice: { title: "Look for a job", risk, why: "Their choice", by: "resident" } })).status, 200);
+  await call("/api/start", { id });
+  const ask = "Did you check your availability for the shifts, and do you still want to apply for the Kitchen porter job?", due = new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10);
+  const w = await call("/api/write", { id, safeguarding: "none", presented: ["Calm"], home: "Tidy", residentDid: "Kit ruled out the warehouse job because it was too far", barriers: "None", start: "10:00", duration: "45 minutes", how: "In Person", location: "Room", present: "Kit and Jo Bloggs",
+    risks: [risk], timeOn: [{ what: risk, mins: 45 }], words: "Too far to travel", summary: "Compared two job adverts side by side on the shared screen, looking at the hours, where each job is, the travel and the pay. Kit ruled out the warehouse job because of the travel and shortlisted the kitchen porter job. We started the application together and it was drafted, not sent. Kit wrote two of their own examples for what the advert asks for.",
+    outcome: "Application drafted, not sent", answers: [], gapAnswers: [{ q: "What did Kit do themselves?", a: "Kit gave two of their own examples after a prompt." }],
+    nextSteps: [{ text: "Check my availability for the shifts", due, who: "Kit", ask }, { text: "Review the application draft", due, who: "Jo Bloggs", ask }] });
+  assert.equal(w.status, 200, w.text);
+  const a = await call("/api/approve", { id, signedBy: "Jo Bloggs", tenantSig: { reason: "Did not want to sign today" } });
+  assert.equal(a.status, 200, a.text);
+  const r = (await call("/api/residents")).json.find((x) => x.id === id), note = r.notes.at(-1);
+  assert.deepEqual(note.nextSteps.map((x) => x.ask), [ask, ask]);
+  const open = openItems(r).filter((x) => x.noteId === note.id);
+  assert.equal(open.length, 2); // carried forward, not done
+  assert.equal(readyQuestions(openItems(r), [], 3, "Kit")[0].text, ask);
 });

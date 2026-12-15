@@ -8,8 +8,8 @@ import { FLOWS, STATUS, FORMAL, CONTACT, OWNERS, goalsFor, addCard, newId, pence
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const chips = (group, list, on, label) => `<div class="chips tap" role="group" aria-label="${esc(label)}">${list.map(([v, w]) => `<button type="button" class="chip" data-act="${group}" data-v="${esc(v)}" aria-pressed="${Array.isArray(on) ? on.includes(v) : on === v}">${esc(w)}</button>`).join("")}</div>`;
-const field = (id, label, value = "", extra = "") => `<label class="label" for="${id}">${esc(label)}</label><input id="${id}" value="${esc(value)}" autocomplete="off" ${extra}>`;
-const area = (id, label, value = "", ph = "") => `<label class="label" for="${id}">${esc(label)}</label><textarea id="${id}" rows="2" data-live placeholder="${esc(ph)}">${esc(value)}</textarea>`;
+const field = (id, label, value = "", extra = "") => `<div class="act-f"><label class="label" for="${id}">${esc(label)}</label><input id="${id}" value="${esc(value)}" autocomplete="off" ${extra}></div>`;
+const area = (id, label, value = "", ph = "") => `<div class="act-f"><label class="label" for="${id}">${esc(label)}</label><textarea id="${id}" rows="2" data-live placeholder="${esc(ph)}">${esc(value)}</textarea></div>`;
 const day = (iso) => (iso ? new Date(`${iso}T12:00:00`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }) : "");
 
 const GOALS = { drugs: ["Stop", "Cut down", "Stay stopped", "Use more safely", "Not sure yet"], alcohol: ["Cut down", "Stop", "Stay stopped", "Not sure yet"] };
@@ -144,7 +144,7 @@ export function openActivity(host, ctx) {
     const scroll = dlg.querySelector(".act-in")?.scrollTop ?? 0;
     dlg.innerHTML = `<div class="act-in">${top()}${A.view === "work" && A.flow ? work() : A.view === "back" ? back() : choose()}</div>`;
     dlg.querySelector(".act-in").scrollTop = scroll;
-    (focusId && dlg.querySelector(`#${CSS.escape(focusId)}`))?.focus({ preventScroll: true });
+    (focusId ? dlg.querySelector(`#${CSS.escape(focusId)}`) : null)?.focus({ preventScroll: true });
     wireDrag();
   };
   const go = (view) => { A.view = view; store(); draw(""); dlg.querySelector("#act-h")?.focus(); dlg.querySelector(".act-in").scrollTop = 0; };
@@ -198,7 +198,7 @@ export function openActivity(host, ctx) {
     offer: (v) => { const d = D(A.flow); d.offer = d.offer === v ? "" : v; save(); },
     rcheck: (v) => { const d = D(A.flow); d.check[v] = !d.check[v]; save(); },
     // Read back
-    rb: (v, b) => { (A.rb ??= {})[v] = b.dataset.s; if (b.dataset.s !== "change") delete A.changes?.[v]; store(); draw(); if (b.dataset.s === "change") dlg.querySelector(`#ch-${CSS.escape(v)}`)?.focus(); },
+    rb: (v, b) => { (A.rb ??= {})[v] = b.dataset.s; if (b.dataset.s !== "change") delete A.changes?.[v]; else (A.said ??= {})[v] = b.closest("li").querySelector("p").textContent; store(); draw(); if (b.dataset.s === "change") dlg.querySelector(`#ch-${CSS.escape(v)}`)?.focus(); },
     see: (v, b) => { const k = b.dataset.s || A.cards.find((c) => c.id === v)?.flow; if (k && k !== A.flow) A.flow = k; go("work"); (v ? dlg.querySelector(`#card-${CSS.escape(v)}`) : dlg.querySelector("#act-h"))?.focus(); },
     finish: () => { A.view = A.flow ? "work" : "choose"; store(); toast("Thank you. The worker checks it before it goes in the note."); hide(); },
   };
@@ -258,9 +258,9 @@ export function staffHtml(A, { first, me }) {
       ${c.kind && c.status === "done" ? tick(`sent:${c.id}`, c.sent, `The ${esc(FORMAL[c.kind].toLowerCase())} was really made`) : ""}
       ${c.private ? tick(`cshare:${c.id}`, c.shareOk, "OK to show on the shared screen") : ""}
       <label class="sr" for="help-${esc(c.id)}">Level of help for ${esc(c.text)}</label><select id="help-${esc(c.id)}" data-help="${esc(c.id)}"><option value="">Level of help (optional)</option>${[["alone", `${first} on their own`], ["prompt", "With a prompt"], ["together", "Together"], ["worker", `${me || "I"} did it`]].map(([k, w]) => `<option value="${k}"${c.help === k ? " selected" : ""}>${esc(w)}</option>`).join("")}</select></li>`).join("")}</ul>` : ""}
-    ${Object.entries(A.changes ?? {}).filter(([, v]) => String(v).trim()).map(([, v]) => `<p class="act-ch">${esc(first)} asked to change: "${esc(v)}"</p>`).join("")}
+    ${Object.entries(A.changes ?? {}).filter(([, v]) => String(v).trim()).map(([k, v]) => `<p class="act-ch">${esc(first)} asked to change${A.said?.[k] ? ` "${esc(A.said[k])}"` : ""} to: "${esc(v)}". Fix the card or part it points to if they're right.</p>`).join("")}
     ${notConfirmed(A).length ? `<p class="muted">Not confirmed yet, so not in the note: ${esc(notConfirmed(A).join("; "))}.</p>` : '<p class="good">All confirmed. It goes into the write-up when you tap Write it up.</p>'}
-    <button type="button" class="btn ghost" data-act-next>Add agreed actions to next steps</button></div>`;
+    <button type="button" class="btn ghost" id="act-to-next" data-act-next>Add agreed actions to next steps</button></div>`;
 }
 // Wire the worker's part. ctx: { L, saved, first, me, toast, open, redraw }
 export function wireStaff(box, ctx) {

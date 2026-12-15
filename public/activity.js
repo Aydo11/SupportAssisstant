@@ -143,6 +143,7 @@ export const CONTACT = { pending: "Talked about", requested: "Asked for", confir
 export const contactWords = (c) => (c.status === "confirmed" && c.sent ? "contact made (worker confirmed)" : c.status === "pending" || !c.status ? "talked about, not asked for yet" : "asked for, not made yet");
 
 // ---------- Read it back ----------
+const yours = (t) => lc(String(t)).replace(/\bmy\b/gi, "your").replace(/\bI\b/g, "you"); // "Check my availability" → "check your availability"
 // Statements for the tenant, each pointing to its card or workspace part. Sensitive ones only when the worker said OK.
 export function readBack(act = {}, first = "you", me = "") {
   const flows = (act.flows ?? []).filter((k) => FLOWS[k]);
@@ -156,7 +157,7 @@ export function readBack(act = {}, first = "you", me = "") {
   for (const c of act.cards ?? []) {
     if (c.private && !c.shareOk) continue;
     const who = c.owner === "tenant" ? "You" : c.owner === "both" ? `You and ${me || "your worker"}` : me || "Your worker";
-    out.push({ id: c.id, card: c.id, text: `${who}: ${lc(c.text)}${c.due ? ` by ${ukDay(c.due)}` : ""}. ${isOpen(c) ? `Still to do${c.kind ? ` (${statusWords(c).toLowerCase()})` : ""}.` : c.kind ? `${statusWords(c).replace(" (worker confirmed)", "")}.` : "Done."}` });
+    out.push({ id: c.id, card: c.id, text: `${who}: ${c.owner === "worker" ? lc(c.text) : yours(c.text)}${c.due ? ` by ${ukDay(c.due)}` : ""}. ${isOpen(c) ? `Still to do${c.kind ? ` (${statusWords(c).toLowerCase()})` : ""}.` : c.kind ? `${statusWords(c).replace(" (worker confirmed)", "")}.` : "Done."}` });
   }
   return out;
 }
@@ -174,9 +175,9 @@ export function activityFill(act = {}, draft = {}, { first = "They", me = "" } =
   for (const c of (act.cards ?? []).filter((x) => x.confirmed)) {
     const h = helpWords(c.help, first, me);
     if (!isOpen(c)) { acts.push(`${c.text}${h ? ` (${h})` : ""}`); came.push(`${c.text}: ${statusWords(c).toLowerCase()}.`); }
-    else did.push(`- ${c.text}: ${statusWords(c).toLowerCase()}${h ? `, ${h}` : ""}.`);
+    else did.push(`- ${c.text}: ${statusWords(c).toLowerCase()}${c.help ? `, agreed ${HELP[c.help].toLowerCase()}` : ""}.`); // not done yet: never "did it"
   }
-  for (const [id, ch] of Object.entries(act.changes ?? {})) if (String(ch).trim()) them.push(`- ${first} asked to change what was read back: ${q(ch)}`);
+  for (const [id, ch] of Object.entries(act.changes ?? {})) if (String(ch).trim()) them.push(`- ${first} asked to change${act.said?.[id] ? ` ${q(act.said[id])}` : " what was read back"} to: ${q(ch)}`);
   if (did.length) patch.sum = addLines(draft.sum, did);
   if (them.length) patch.rdid = addLines(draft.rdid, them.map((l) => l.slice(2)));
   if (came.length) patch.outcome = addLines(draft.outcome, came);
@@ -193,7 +194,7 @@ export function followUpAsk(act = {}, first = "") {
   const open = (act.cards ?? []).filter((c) => c.confirmed && isOpen(c)), mine = open.find((c) => c.owner !== "worker");
   const job = act.data?.job, v = job?.vacancies?.find((x) => x.id === job?.app?.vac && x.title);
   const apply = (act.flows ?? []).includes("job") && v && !(job.app.status === "submitted" && job.app.sent) ? `do you still want to apply for the ${v.title} job` : "";
-  const did = mine && `Did you ${lc(String(mine.text).trim().replace(/[.!?]+$/, "")).replace(/\bmy\b/gi, "your").replace(/\bI\b/g, "you")}`;
+  const did = mine && `Did you ${yours(String(mine.text).trim().replace(/[.!?]+$/, ""))}`;
   if (did || apply) return `${[did, apply && (did ? `and ${apply}` : apply[0].toUpperCase() + apply.slice(1))].filter(Boolean).join(", ")}?`;
   return open.length ? `Last time we agreed next steps on ${(FLOWS[open[0].flow]?.title ?? "this").toLowerCase()}. How have they gone?` : "";
 }

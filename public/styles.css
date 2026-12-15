@@ -2358,3 +2358,6 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
 .act-staff h3{margin:0;font-size:16px}.act-tick{display:flex;gap:10px;align-items:flex-start;min-height:44px}.act-tick input{width:22px;height:22px;margin-top:2px;flex:none}
 .act-st-cards li{display:grid;gap:4px;padding-bottom:8px;border-bottom:1px solid var(--line)}
 @media (prefers-reduced-motion:reduce){.act *{transition:none!important;animation:none!important}}
+.act .label{font-size:15px;font-weight:600;text-transform:none;letter-spacing:0;color:inherit;display:block;margin-top:8px}
+.act-f{display:grid;gap:2px}
+.act .btn,.act .btn.sm{min-height:48px;font-size:16px}
