@@ -1,0 +1,184 @@
+/* TEMPORARY (redesign phase 1): three design directions to compare, switched by ?look=a|b|c in the address.
+   Removed when one is chosen. Brand green and the user's colour scheme are not touched here; RAG colours never are. */
+
+/* ===================== A · Calm paper =====================
+   Warm paper page, white cards that sit on it without shadows, roomy spacing, sentence-case labels, 16px body. */
+html[data-dir=a]{
+  --bg:#f6f3ee;--side:#fbf9f5;--rail:#f6f3ee;--card:#fffefc;--raised:#ffffff;
+  --ink:#24221f;--ink-strong:#151412;--muted:#5d5850;--faint:#68625a;
+  --line:#e8e2d9;--line-strong:#d2c9bc;--hover:#f1ede6;--soft:#f3efe8;
+  --rail-btn:transparent;--rail-sep:#e2dbd0;
+  --shadow:none;--shadow-lg:0 1px 2px rgba(40,30,20,.06),0 16px 40px -8px rgba(40,30,20,.18);
+  --radius:14px;--radius-sm:10px;
+}
+html[data-dir=a][data-theme=dark]{
+  --bg:#1c1b19;--side:#21201d;--rail:#1c1b19;--card:#262421;--raised:#2f2d29;
+  --ink:#e8e4dd;--ink-strong:#f6f3ee;--muted:#b4ada2;--faint:#a39c91;
+  --line:#3a3732;--line-strong:#57524a;--hover:#2f2d29;--soft:#2f2d29;
+  --rail-btn:transparent;--rail-sep:#37342f;
+  --shadow:none;--shadow-lg:0 16px 40px -8px rgba(0,0,0,.6);
+}
+html[data-dir=a] body{font-size:16px;line-height:1.55}
+html[data-dir=a] h1{font-size:30px;font-weight:700;letter-spacing:-.025em;line-height:1.15}
+html[data-dir=a] h2{font-size:18px;font-weight:650;letter-spacing:-.015em}
+html[data-dir=a] .label{text-transform:none;letter-spacing:0;font-size:14px;font-weight:600;color:var(--muted)}
+html[data-dir=a] .side-gb{text-transform:none;letter-spacing:0;font-size:13.5px;font-weight:650}
+html[data-dir=a] main#app{gap:24px;padding-top:36px}
+html[data-dir=a] .card{padding:24px 28px;gap:16px;box-shadow:none;border-color:var(--line)}
+html[data-dir=a] .today-sec{display:flex;flex-direction:column;gap:12px}
+html[data-dir=a] .today-card .label::after{content:":"}
+html[data-dir=a] .btn{border-radius:10px;min-height:48px;font-weight:600}
+html[data-dir=a] .btn.ghost{background:transparent}
+html[data-dir=a] .pill{border-radius:999px;padding:0 10px}
+html[data-dir=a] .rail{border-right-color:var(--line)}
+html[data-dir=a] .rail-i{border-radius:12px}
+html[data-dir=a] .side{border-right-color:var(--line)}
+html[data-dir=a] .side-row.on{background:var(--card);box-shadow:inset 0 0 0 1px var(--line)}
+html[data-dir=a] .stats>.stat{border-top:0;padding:20px 22px}
+html[data-dir=a] .stats>.stat .big{font-size:34px;font-weight:650}
+html[data-dir=a] .stats>.stat .muted:first-child{display:flex;align-items:center;gap:8px;font-size:14px}
+html[data-dir=a] .stats>.stat .muted:first-child::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--k);flex:none}
+html[data-dir=a] #tab-body[data-g] .card:not(.warn):not(.alert){background-image:none}
+html[data-dir=a] .subtabs a{border-color:transparent;background:transparent}
+html[data-dir=a] .subtabs a[aria-current]{background:var(--card);border-color:var(--line-strong);color:var(--ink-strong)}
+html[data-dir=a] .ov-row{padding:14px 16px}
+html[data-dir=a] .mtop,html[data-dir=a] .tabbar{background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(16px) saturate(160%);-webkit-backdrop-filter:blur(16px) saturate(160%)}
+@media (max-width:599px){
+  html[data-dir=a] h1{font-size:28px}
+  html[data-dir=a] .card{padding:20px}
+  html[data-dir=a] main#app{padding-top:20px;gap:20px}
+}
+
+/* ===================== B · Clear ledger =====================
+   Cool neutral surfaces in steps, hairlines instead of shadows, one font (Geist, as on the shared screen), tighter rows
+   for laptops, segmented tabs, a dark menu rail. Built for managers reading many files. */
+html[data-dir=b]{
+  --font:Geist,Inter,system-ui,-apple-system,"Segoe UI",sans-serif;--font-head:var(--font);
+  --bg:#f4f5f7;--side:#fafbfc;--card:#ffffff;--raised:#ffffff;
+  --ink:#1a1c1f;--ink-strong:#0e0f11;--muted:#5a6068;--faint:#626870;
+  --line:#e3e6ea;--line-strong:#cdd2d8;--hover:#eef0f3;--soft:#f0f2f5;
+  --rail:#15181c;--rail-ico:#c9ced6;--rail-btn:transparent;--rail-sep:#2a2f36;
+  --shadow:0 0 0 1px rgba(16,24,40,.02),0 1px 2px rgba(16,24,40,.05);--shadow-lg:0 0 0 1px rgba(16,24,40,.06),0 12px 32px -6px rgba(16,24,40,.22);
+  --radius:10px;--radius-sm:8px;
+}
+html[data-dir=b][data-theme=dark]{
+  --bg:#111316;--side:#16191d;--card:#1a1d21;--raised:#22262b;
+  --ink:#e3e5e8;--ink-strong:#f5f6f7;--muted:#a9afb7;--faint:#9aa1a9;
+  --line:#2a2e34;--line-strong:#3d434b;--hover:#22262b;--soft:#22262b;
+  --rail:#0b0c0e;--rail-sep:#23272d;
+}
+html[data-dir=b] body{font-size:15.5px;letter-spacing:-.005em;font-feature-settings:normal}
+html[data-dir=b] h1{font-size:26px;font-weight:600;letter-spacing:-.03em}
+html[data-dir=b] h2{font-size:16px;font-weight:600;letter-spacing:-.015em}
+html[data-dir=b] .label{text-transform:none;letter-spacing:0;font-size:13px;font-weight:500;color:var(--muted)}
+html[data-dir=b] .side-gb{text-transform:none;letter-spacing:0;font-size:13px;font-weight:600}
+html[data-dir=b] main#app{gap:14px;max-width:1120px}
+html[data-dir=b] .card{padding:18px 20px;gap:12px}
+html[data-dir=b] .btn{border-radius:8px;font-weight:550;min-height:44px}
+html[data-dir=b] .pill{border-radius:6px}
+html[data-dir=b] .rail{border-right-color:var(--rail)}
+html[data-dir=b] .rail-i{border-radius:10px}
+html[data-dir=b] .rail-i[data-k]{color:var(--rail-ico)}
+html[data-dir=b] .rail-i[data-k]:hover,html[data-dir=b] .rail-i[data-k]:focus-visible{background:#262b32;color:#fff}
+html[data-dir=b] .rail-i[data-k].on{background:#fff;color:#15181c}
+html[data-dir=b] .rail-i::before{display:none}
+html[data-dir=b] .rail .rail-l,html[data-dir=b] .rail-i span{color:inherit}
+html[data-dir=b] .side-row{min-height:40px}
+html[data-dir=b] .side-row.on{background:var(--hover)}
+html[data-dir=b] .stats{gap:12px}
+html[data-dir=b] .stats>.stat{border-top:0;padding:14px 16px;gap:2px}
+html[data-dir=b] .stats>.stat .big{font-size:28px;font-weight:600;color:var(--ink-strong)}
+html[data-dir=b] .stats>.stat .muted:first-child{display:flex;align-items:center;gap:8px;font-size:13px}
+html[data-dir=b] .stats>.stat .muted:first-child::before{content:"";width:3px;height:14px;border-radius:2px;background:var(--k);flex:none}
+html[data-dir=b] .rp-tabs.tabs{display:inline-flex;align-self:flex-start;max-width:100%;gap:2px;padding:3px;border:0;border-radius:10px;background:var(--soft);box-shadow:inset 0 0 0 1px var(--line)}
+html[data-dir=b] .rp-tabs.tabs a{min-height:40px;padding:0 14px;border:0;border-radius:8px;margin:0}
+html[data-dir=b] .rp-tabs.tabs a[aria-current]{background:var(--card);color:var(--ink-strong);box-shadow:0 1px 2px rgba(16,24,40,.1),0 0 0 1px var(--line)}
+html[data-dir=b] .subtabs a{border-radius:8px;min-height:38px}
+html[data-dir=b] #tab-body[data-g] .card:not(.warn):not(.alert){background-image:none}
+html[data-dir=b] .ov-row{padding:10px 14px}
+@media (max-width:599px){
+  html[data-dir=b] body{font-size:16px}
+  html[data-dir=b] h1{font-size:24px}
+  html[data-dir=b] .card{padding:16px}
+  html[data-dir=b] .btn{min-height:48px}
+  html[data-dir=b] .mtop{background:var(--rail);border-bottom-color:var(--rail)}
+  html[data-dir=b] .mtop .brand{color:#fff}
+  html[data-dir=b] .mtop .icon-btn{background:transparent;border-color:#323840;color:#e3e5e8}
+}
+
+/* ===================== C · Warm and friendly =====================
+   Soft sage page, big rounded cards with a gentle lift, pill buttons, larger text, pastel tinted tiles and tabs. */
+html[data-dir=c]{
+  --bg:#edf3f0;--side:#f6faf8;--rail:#e2ece7;--card:#ffffff;--raised:#ffffff;
+  --ink:#1f2a26;--ink-strong:#0f1916;--muted:#52605a;--faint:#5b6863;
+  --line:#dbe6e1;--line-strong:#c2d2cb;--hover:#e5efea;--soft:#eaf2ee;
+  --rail-btn:#ffffff;--rail-sep:#cbdcd4;
+  --shadow:0 1px 2px rgba(20,60,45,.05),0 6px 20px -6px rgba(20,60,45,.12);--shadow-lg:0 24px 48px -12px rgba(20,60,45,.28);
+  --radius:22px;--radius-sm:14px;
+}
+html[data-dir=c][data-theme=dark]{
+  --bg:#17201d;--side:#1b2522;--rail:#131b18;--card:#212c28;--raised:#2a3632;
+  --ink:#e1ebe6;--ink-strong:#f4f8f6;--muted:#a9bab3;--faint:#9cada6;
+  --line:#2f3d38;--line-strong:#46564f;--hover:#2a3632;--soft:#2a3632;--rail-btn:#212c28;--rail-sep:#2a3632;
+}
+html[data-dir=c] body{font-size:17px;line-height:1.6}
+html[data-dir=c] h1{font-size:32px;font-weight:800;letter-spacing:-.03em;line-height:1.1}
+html[data-dir=c] h2{font-size:19px;font-weight:750;letter-spacing:-.02em}
+html[data-dir=c] .label{text-transform:none;letter-spacing:0;font-size:14px;font-weight:700;color:var(--brand-text)}
+html[data-dir=c] .side-gb{text-transform:none;letter-spacing:0;font-size:14px;font-weight:700}
+html[data-dir=c] main#app{gap:20px}
+html[data-dir=c] .card{border:0;padding:24px;gap:16px}
+html[data-dir=c] .btn{border-radius:999px;min-height:52px;padding:0 24px;font-weight:700;font-size:16px}
+html[data-dir=c] .btn.ghost{background:var(--soft);border-color:transparent}
+html[data-dir=c] .btn.sm{min-height:40px}
+html[data-dir=c] .pill{border-radius:999px;padding:0 10px;font-size:13px;line-height:24px}
+html[data-dir=c] .avatar.md{width:52px;height:52px}
+html[data-dir=c] .today-card>div:not(.row):not(.cta-inline){background:var(--brand-soft);border-radius:16px;padding:12px 16px}
+html[data-dir=c] .side-row{border-radius:14px}
+html[data-dir=c] .side-row.on{background:var(--brand-soft)}
+html[data-dir=c] .stats>.stat{border-top:0;background:var(--k-soft);box-shadow:none}
+html[data-dir=c] .stats>.stat .muted{color:var(--k-ink);font-weight:600}
+html[data-dir=c] .stats>.stat .big{font-size:40px;font-weight:800}
+html[data-dir=c] .rp-tabs.tabs{border-bottom:0;gap:6px}
+html[data-dir=c] .rp-tabs.tabs a{border:0;border-radius:999px;padding:0 18px;margin:0}
+html[data-dir=c] .rp-tabs.tabs a[aria-current]{background:var(--k-soft,var(--brand-soft));color:var(--k-ink,var(--brand-text))}
+html[data-dir=c] .subtabs a{border:0;background:var(--card)}
+html[data-dir=c] .subtabs a[aria-current]{background:var(--ink-strong);color:var(--card)}
+html[data-dir=c] #tab-body[data-g] .card:not(.warn):not(.alert){background-image:linear-gradient(var(--k-soft),transparent 96px)}
+html[data-dir=c] .ov{overflow:hidden}
+html[data-dir=c] .ov-row{padding:14px 16px}
+html[data-dir=c] .mtop,html[data-dir=c] .tabbar{border:0}
+@media (max-width:599px){
+  html[data-dir=c] h1{font-size:30px}
+  html[data-dir=c] .card{padding:20px;border-radius:20px}
+  html[data-dir=c] .tabbar{left:10px;right:10px;bottom:calc(8px + env(safe-area-inset-bottom));height:68px;padding-bottom:0;border-radius:24px;box-shadow:var(--shadow-lg)}
+}
+
+/* ===================== Shared by all three: layout fixes each direction needs ===================== */
+html[data-dir] .today-sec{display:flex;flex-direction:column;gap:8px}
+html[data-dir] .today-sec>p{margin:0}
+html[data-dir] .panel .dl{grid-template-columns:1fr;gap:2px}
+html[data-dir] .panel .dl dd{margin-bottom:12px}
+@media (max-width:599px){
+  html[data-dir] .today-card .cta-inline{flex-direction:column-reverse;gap:8px}
+}
+
+/* A: Today is one grouped list; quiet header buttons; the open menu item is a soft tint, not a solid block */
+html[data-dir=a] #to-see{gap:0}
+html[data-dir=a] #to-see>.muted{margin:4px 0 16px}
+html[data-dir=a] #to-see .today-card{border-radius:0;margin-top:-1px;animation:none}
+html[data-dir=a] #to-see>.muted+.today-card{border-radius:var(--radius) var(--radius) 0 0}
+html[data-dir=a] #to-see .today-card:last-child{border-radius:0 0 var(--radius) var(--radius)}
+html[data-dir=a] .mtop .icon-btn{border-color:transparent;background:transparent}
+html[data-dir=a] .rail-i[data-k]:hover,html[data-dir=a] .rail-i[data-k]:focus-visible,html[data-dir=a] .rail-i[data-k].on{background:var(--k-soft);color:var(--k-ink)}
+html[data-dir=a] .rail-i[data-k].on::before{background:var(--k)}
+
+/* B: KPIs in one row, no card inside a card, quiet phone buttons */
+html[data-dir=b] .stats{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}
+html[data-dir=b] .ov-list{border:0;border-radius:0;margin:0 -20px -18px}
+html[data-dir=b] .ov-row:hover{background:var(--hover)}
+
+/* C: soft white buttons that still look pressable, round header buttons */
+html[data-dir=c] .btn.ghost{background:var(--card);border-color:var(--line);box-shadow:0 1px 2px rgba(20,60,45,.06)}
+html[data-dir=c] .mtop .icon-btn{border-radius:50%;border-color:transparent;background:var(--soft)}
+html[data-dir=c] .stats{gap:12px}

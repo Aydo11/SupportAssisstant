@@ -14,6 +14,10 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&family=Plus+Jakarta+Sans:wght@600..800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/styles.css">
   <link rel="stylesheet" href="/flows/flows.css">
+<link rel="stylesheet" href="/looks.css">
+<script>/* TEMPORARY (redesign phase 1): ?look=a|b|c picks a design direction to compare. */
+(function () { var d = new URLSearchParams(location.search).get("look"); if (!/^[abc]$/.test(d || "")) return; document.documentElement.setAttribute("data-dir", d);
+  if (d === "b") { var l = document.createElement("link"); l.rel = "stylesheet"; l.href = "https://fonts.googleapis.com/css2?family=Geist:wght@400..700&display=swap"; document.head.appendChild(l); } })();</script>
 <script>/* Set the theme before the page paints, so it never flashes the wrong colours. */
 document.documentElement.dataset.theme = localStorage.getItem("theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
 /* The colour scheme and look from Settings > Appearance, also before the page paints. */
