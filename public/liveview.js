@@ -3,7 +3,7 @@
 // summary. Every tap goes into the session draft (saved.store(): this phone at once, the server soon after, kept on the
 // phone with no signal), so a refresh, a closed app or lost signal loses nothing. Rules: live.js.
 import { liveSteps, liveTasks, taskOut, undone, outcomeOk, asksLeft, FOCUS_ASK, workerLed, OUTCOME, STEP_RESULTS, resultLabel, minutes, writeUpFill, splitQuote, keepTypedStep } from "/live.js";
-import { SAFETY } from "/guide.js";
+import { SAFETY, topicOf } from "/guide.js";
 import { icon, user } from "/shell.js";
 import { serviceBody, personCard } from "/guideview.js";
 import { visitPace } from "/visitpace.js";
@@ -21,7 +21,9 @@ import { shareTreeHtml, shareTreeShown } from "/growth.js"; // growth tree on th
 import { LAYOUTS, layoutIn, setLayout, designFor, sceneHtml, dockHtml, mount, doneMoment, stageMoment, swipe, tilt, wireHand } from "/livegame.js";
 import { VISIT_MINS } from "/stages.js";
 import { openActivity, staffHtml, wireStaff } from "/activityview.js"; // the shared activity screen (today's focus)
-import { activityFill, intoNext } from "/activity.js";
+import { activityFill, intoNext, FLOWS } from "/activity.js";
+import { openWatch } from "/watchview.js"; // Watch and try: optional practice clips, then the real task
+import { videosFor } from "/videolib.js";
 import { pickServices } from "/guide.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -43,6 +45,9 @@ export function livePage(app, ctx) {
   // In stage order (stages.js): check in, today's focus, agree what's next, how it felt. Agree and How it felt are tap-first screens.
   const steps = liveSteps(r.prep), g = r.prep.guide, tasks = byStage([...liveTasks(steps, questions), { id: "agree", kind: "agree", title: "Agree what's next" }, { id: "felt", kind: "felt", title: "How it felt" }]);
   const mats = g?.material ?? []; // session material made on Get ready (material.js), kept with the guide for no signal
+  const focusText = [r.prep.mainFocus, r.prep.choice?.risk, g?.builtFor?.risk].filter(Boolean).join(" ");
+  const vids = videosFor([topicOf(focusText), ...Object.keys(FLOWS).filter((k) => FLOWS[k].words.test(focusText))]); // Watch and try clips for today's topic
+  const matN = mats.length + vids.length;
   const L = (saved.live ??= { at: 0, out: {}, caps: [] });
   L.start = r.session.startedAt; // the server's stamp from /api/start
   L.out ??= {}; L.caps ??= []; L.more ??= {}; // out: the guide steps' outcomes by step number; more: the questions' and the safeguarding check's
@@ -61,7 +66,7 @@ export function livePage(app, ctx) {
       <div class="grow lv-who"><div class="lv-name"><b>${esc(first)}</b> <span class="muted">· ${esc(r.prep.mainFocus)}</span></div><div class="muted lv-clock" id="lv-clock"></div><div class="draft-status muted" id="draft-status" role="status"></div></div>
       <details class="lv-more"><summary class="lv-more-btn" aria-label="More: Ask AI, materials, skip to the write-up">${icon("list", 18)}<span>More</span></summary><div class="lv-more-menu">
         <button type="button" class="lv-ai asst-btn" aria-label="Ask for help with this step">${SPARK}<span>Ask for help</span></button>
-        ${mats.length ? `<button type="button" class="lv-mats" id="lv-mats" aria-haspopup="dialog" aria-label="Materials (${mats.length})">${icon("list", 18)}<span>Materials (${mats.length})</span></button>` : ""}
+        ${matN ? `<button type="button" class="lv-mats" id="lv-mats" aria-haspopup="dialog" aria-label="Materials (${matN})">${icon("list", 18)}<span>Materials (${matN})</span></button>` : ""}
         <a class="lv-skip" href="#/session/${esc(r.id)}/tell">Skip to write-up</a></div></details></header>
     <div id="lv-stages"></div><div id="lv-game"></div><div id="lv-sign-clock" hidden></div>
     <aside id="lv-pace" aria-label="Suggested timing" hidden><strong></strong><span></span></aside>
@@ -240,6 +245,7 @@ export function livePage(app, ctx) {
           <label class="label" for="rdid">What ${esc(first)} did themselves <span class="muted">(optional)</span></label><div class="lv-in"><textarea id="rdid" rows="2" placeholder="e.g. Made the call and gave their reference number">${esc(saved.rdid ?? "")}</textarea>${micBtn("rdid", "Say what they did")}</div></div>` : ""}
         ${x.link === "plan" ? `<a class="btn ghost lv-plan-link" href="#/residents/${esc(r.id)}/plan">${icon("map", 20)} Open the plan and risks</a>` : ""}
         ${actHere(t) ? `<div id="lv-act" data-nokeep>${staffHtml(L.act, { first, me })}</div>` : ""}
+        ${actHere(t) && vids.length ? `<button type="button" class="btn ghost lv-watch-btn" id="lv-watch" aria-haspopup="dialog">▶ Watch and try <span class="muted">(optional, then do it for real)</span></button>` : ""}
         ${x.show || x.showOther ? `<button type="button" class="btn ghost lv-show-btn" id="lv-show-btn">${EYE} Show ${esc(first)}</button>` : ""}
         ${mats.filter((m) => m.step === t.i).map((m) => `<button type="button" class="btn lv-mat-btn" data-mat="${esc(m.id)}">${icon("list", 20)} <span>Material: ${esc(m.name)}</span></button>`).join("")}
         ${L.proof?.[t.i] ? `<div class="lv-res done">${small("done")} Proof saved: ${esc(L.proof[t.i])}</div>` : ""}
@@ -328,12 +334,18 @@ export function livePage(app, ctx) {
   // The shared activity (activityview.js): its screen, and the worker's own part on this screen. Services only from the directory.
   let dirSvcs = null;
   const actHere = (t) => t.kind === "step" && (t.focus || stageOf(t) === "focus"); // on today's focus, whichever step the guide made it
+  const openAct = async (flow) => {
+    if (!dirSvcs) { try { dirSvcs = pickServices((await api("/api/services")).services ?? [], "drugs", "Birmingham", 5); } catch { dirSvcs = []; } } // no signal: the guide's own picks
+    const services = [...(g?.services ?? []).filter((s) => !s.topics || s.topics.includes("drugs")), ...dirSvcs].filter((s, i, all) => all.findIndex((x) => x.id === s.id) === i);
+    openActivity(root, { L, saved, first, me, r, toast, services, flow, onClose: () => { if (!L.end) { drawTask(false); $("[data-act-open]")?.focus(); } } }); };
+  // Watch and try (watchview.js): after the clip, the matching real task on the shared activity screen (or its sheet).
+  const watch = (id) => openWatch(root, { L, saved, first, list: vids, id, toast,
+    onReal: (v) => { const m = mats.find((x) => x.kind === v.then.material); if (FLOWS[v.then.flow]) openAct(v.then.flow); else if (m) openMat(m.id); },
+    onClose: () => { if (!L.end && !root.querySelector("dialog[open]")) { drawTask(false); $("#lv-watch")?.focus(); } } });
   const wireAct = () => { const box = $("#lv-act"); if (!box) return;
     const redraw = () => { const id = document.activeElement?.id; drawTask(false); if (id) document.getElementById(id)?.focus(); };
-    wireStaff(box, { L, saved, first, me, toast, redraw, open: async () => {
-      if (!dirSvcs) { try { dirSvcs = pickServices((await api("/api/services")).services ?? [], "drugs", "Birmingham", 5); } catch { dirSvcs = []; } } // no signal: the guide's own picks
-      const services = [...(g?.services ?? []).filter((s) => !s.topics || s.topics.includes("drugs")), ...dirSvcs].filter((s, i, all) => all.findIndex((x) => x.id === s.id) === i);
-      openActivity(root, { L, saved, first, me, r, toast, services, onClose: () => { if (!L.end) { drawTask(false); $("[data-act-open]")?.focus(); } } }); } }); };
+    wireStaff(box, { L, saved, first, me, toast, redraw, open: () => openAct() });
+    $("#lv-watch")?.addEventListener("click", () => watch()); };
   // Tap before type: chips write the same words typing would, saved with the session.
   const buzz = () => !reduced() && navigator.vibrate?.(12);
   const wireTaps = (t) => {
@@ -380,14 +392,16 @@ export function livePage(app, ctx) {
       onFilled: () => { if (!root.classList.contains("lv-done-view")) drawTask(false); } }).addEventListener("close", () => body.querySelector(`[data-mat="${CSS.escape(id)}"]`)?.focus()); };
   $("#lv-mats")?.addEventListener("click", () => {
     listDlg.innerHTML = `<div class="stack lv-sheet-in"><div class="row between"><h2 id="lv-th">Materials (${mats.length})</h2><button type="button" class="icon-btn" data-x aria-label="Close">${icon("close")}</button></div>
-      <div class="muted">Sheets to use with ${esc(first)} today. Tap one to open it.</div>
+      <div class="muted">Clips and sheets to use with ${esc(first)} today. Tap one to open it.</div>
+      ${vids.length ? `<h3>Watch and try</h3><ul class="lv-list lv-tasklist">${vids.map((v) => `<li class="none"><button type="button" data-open-vid="${esc(v.id)}"><span class="lv-tick">▶</span><span><b>${esc(v.title)}</b><span class="muted lv-st">About ${v.minutes} min, then: ${esc(v.then.label)}${v.private ? " · private" : ""}</span></span></button></li>`).join("")}</ul>${mats.length ? "<h3>Sheets</h3>" : ""}` : ""}
       <ul class="lv-list lv-tasklist">${mats.map((m) => `<li class="${L.proof?.[m.step] ? "done" : "none"}"><button type="button" data-open-mat="${esc(m.id)}"><span class="lv-tick">${L.proof?.[m.step] ? small("done") : icon("list", 18)}</span><span><b>${esc(m.name)}</b><span class="muted lv-st">For: ${esc(steps[m.step]?.title ?? "today")}${L.proof?.[m.step] ? " · filled-in copy saved" : ""}</span></span></button></li>`).join("")}</ul></div>`;
-    listDlg.showModal(); listDlg.querySelector("[data-open-mat]")?.focus();
+    listDlg.showModal(); listDlg.querySelector("[data-open-vid], [data-open-mat]")?.focus();
   });
   // The checklist: every task and how it stands; tap one to go to it.
   const listDlg = $("#lv-tasks");
   listDlg.addEventListener("click", (e) => { if (e.target.closest("[data-x]") || e.target === listDlg) listDlg.close(); const b = e.target.closest("[data-go]"); if (b) { listDlg.close(); jump(+b.dataset.go); }
-    const mb = e.target.closest("[data-open-mat]"); if (mb) { listDlg.close(); openMat(mb.dataset.openMat); } });
+    const mb = e.target.closest("[data-open-mat]"); if (mb) { listDlg.close(); openMat(mb.dataset.openMat); }
+    const vb = e.target.closest("[data-open-vid]"); if (vb) { listDlg.close(); watch(vb.dataset.openVid); } });
   const taskRows = (list, tap = true) => `<ul class="lv-list lv-tasklist">${list.map((t) => { const o = out(t), k = tasks.indexOf(t);
     return `<li class="${o?.s ?? "none"}${tap && k === L.at ? " here" : ""}"><${tap ? `button type="button" data-go="${k}"` : "div"}><span class="lv-tick">${o ? small(o.s) : ""}</span><span><b>${esc(t.title)}</b>${t.required ? ' <span class="pill soft">needed</span>' : ""}<span class="muted lv-st">${o ? (o.answered ? "Answered" : o.worry ? "Concern raised" : `${label(t, o.s)}${o.why || o.what ? `: ${esc(o.why || o.what)}` : ""}`) : "Not done yet"}</span></span></${tap ? "button" : "div"}></li>`; }).join("")}</ul>`;
   const showTasks = () => {

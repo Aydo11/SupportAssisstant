@@ -13,12 +13,32 @@ export const FLOWS = {
   job: { title: "Look for a job", short: "Job search", words: /\bjobs?\b|work|employ|cv|interview|training|volunteer/i },
   drugs: { title: "Drug use and recovery", short: "Recovery check-in", words: /drug|substance|recovery|cannabis|heroin|crack|cocaine|spice|cgl/i, private: true },
   alcohol: { title: "Alcohol", short: "Alcohol plan", words: /alcohol|drink/i, private: true },
+  // Opened after a Watch and try clip (watchview.js); not on the "What would make today useful?" list.
+  post: { title: "Sort my post", short: "Letter sort", words: /\bpost\b|letters?|paperwork/i, extra: true },
+  call: { title: "Plan a phone call", short: "Call plan", words: /\bcall|phone|appointment/i, extra: true },
+  routine: { title: "Build a routine", short: "Routine", words: /routine|daily living|morning|evening/i, extra: true },
 };
-// Goals for "What would make today useful?": the ones that fit today's focus or their risks first. Always all four.
+// Letter sort piles, practice letters (clearly practice, fictional) and the step lists for a call plan and a routine.
+export const BINS = { action: "Needs action", keep: "Keep", help: "Ask for help" };
+export const PRACTICE_LETTERS = [
+  { id: "p1", from: "Repairs team", what: "Repair visit: please reply", reply: "Tuesday 9 June", practice: true },
+  { id: "p2", from: "Your bank", what: "Monthly statement", practice: true },
+  { id: "p3", from: "Council Tax", what: "A bill you don't understand", practice: true },
+];
+export const STEP_IDEAS = {
+  call: ["Have the letter and a pen ready", "Say your name and date of birth", "Say why you are calling", "Ask for a time that suits you", "Write down the date and time", "Say it back to check"],
+  routine: ["Get up at the same time", "Open the curtains", "Wash and get dressed", "Eat something", "Tidy one small thing", "Check post and phone", "Get ready for bed"],
+};
+// Move a step from one place to another in the list (tap-tap, buttons or drag all use this).
+export function moveStep(steps, from, to) {
+  if (from < 0 || from >= steps.length || to < 0 || to >= steps.length || from === to) return steps;
+  const [x] = steps.splice(from, 1); steps.splice(to, 0, x); return steps;
+}
+// Goals for "What would make today useful?": the ones that fit today's focus or their risks first. Always the main four.
 export function goalsFor(focus = "", risks = []) {
   const text = [focus, ...risks.map((k) => k?.name ?? k)].join(" ");
   const fits = (k) => FLOWS[k].words.test(focus) * 2 + FLOWS[k].words.test(text);
-  return Object.keys(FLOWS).sort((a, b) => fits(b) - fits(a)).map((k) => ({ key: k, title: FLOWS[k].title, fits: fits(k) > 0 }));
+  return Object.keys(FLOWS).filter((k) => !FLOWS[k].extra).sort((a, b) => fits(b) - fits(a)).map((k) => ({ key: k, title: FLOWS[k].title, fits: fits(k) > 0 }));
 }
 
 // ---------- Action cards: record as you go ----------
@@ -136,8 +156,35 @@ function flowLines(act, k, first, me) {
     const ticked = Object.entries(d.check ?? {}).filter(([, on]) => on).map(([x]) => x);
     if (ticked.length) out.push({ text: `Appointment checklist: ${list(ticked.map(lc))}.`, back: `Ready for the appointment: ${list(ticked.map(lc))}.`, sec: k, sens: true });
   }
+  if (k === "post") {
+    const ls = (d.letters ?? []).filter((x) => x.bin), real = ls.filter((x) => !x.practice), prac = ls.filter((x) => x.practice);
+    // A reply date is only stated when it was checked on the letter itself (practice letters: the date on the practice letter).
+    const when = (x) => (x.reply && (x.checked || x.practice) ? ` (reply by ${x.practice ? x.reply : ukDay(x.reply)}${x.practice ? "" : ", date checked on the letter"})` : x.reply ? " (reply date not checked yet)" : "");
+    if (prac.length) out.push({ text: `Practised sorting ${prac.length} practice letter${prac.length > 1 ? "s" : ""} (not real post).`, back: `You practised with ${prac.length} practice letter${prac.length > 1 ? "s" : ""}.`, sec: k });
+    for (const [b, w] of Object.entries(BINS)) { const r = real.filter((x) => x.bin === b);
+      if (r.length) out.push({ text: `${w}: ${list(r.map((x) => `${x.what}${x.from ? ` from ${x.from}` : ""}${when(x)}`))}.`, back: `${w}: ${list(r.map((x) => `${x.what}${when(x).replace(", date checked on the letter", "")}`))}.`, sec: k }); }
+  }
+  if (k === "call" || k === "routine") {
+    const st = (d.steps ?? []).map((x) => x.text).filter(Boolean);
+    const head = k === "call" ? `Call plan${d.who ? ` for ${d.who}` : ""}` : `Routine${d.when ? ` (${d.when.toLowerCase()})` : ""}`;
+    if (st.length) out.push({ text: `${head}, in ${first}'s order: ${st.map((x, i) => `${i + 1}. ${x}`).join("; ")}.${k === "call" ? " No call made from the screen." : ""}`,
+      back: `${k === "call" ? "Your call plan" : "Your routine"}: ${st.map((x, i) => `${i + 1}. ${x}`).join("; ")}.`, sec: k });
+    if (String(d.say ?? "").trim()) out.push({ them: true, text: `${first} wrote what to say first: ${q(d.say)}.`, back: `What you'll say first: ${q(d.say)}.`, sec: k });
+  }
   return out;
 }
+// ---------- Watch and try: what was practised (watchview.js) ----------
+// A record only. It never changes an outcome, risk rating, referral, booking, application, growth tree or progress count,
+// and it goes in the note only once the worker confirms it (A.checked["watch:<id>"]).
+export const WATCHED = { watched: "Watched it", help: "Tried it with help", alone: "Tried it on their own", skipped: "Skipped to the real task" };
+const MODE_DID = { show: "watched", together: "help", mine: "alone", skip: "skipped" };
+export function recordWatch(A, v, mode) {
+  const w = (A.watched ??= []), had = w.find((x) => x.id === v.id), did = MODE_DID[mode] ?? "watched";
+  if (had && had.did !== did && A.checked) delete A.checked[`watch:${v.id}`]; // changed after the worker confirmed it: confirm again
+  if (had) had.did = did; else w.push({ id: v.id, title: v.title, flow: v.then?.flow ?? "", private: !!v.private, did });
+  return had ?? w.at(-1);
+}
+const watchWords = (x, first) => ({ watched: `${first} watched the "${x.title}" clip`, help: `${first} tried the "${x.title}" practice with help`, alone: `${first} tried the "${x.title}" practice on their own`, skipped: `${first} skipped the "${x.title}" clip and went to the real task` })[x.did];
 // A contact with a service: pending (talked about) → requested (they asked for it) → confirmed (the worker confirms it was made).
 export const CONTACT = { pending: "Talked about", requested: "Asked for", confirmed: "Made" };
 export const contactWords = (c) => (c.status === "confirmed" && c.sent ? "contact made (worker confirmed)" : c.status === "pending" || !c.status ? "talked about, not asked for yet" : "asked for, not made yet");
@@ -150,6 +197,8 @@ export function readBack(act = {}, first = "you", me = "") {
   const out = [];
   if (act.passed) out.push({ id: "pass", text: "You chose not to do an activity today. That's fine." });
   if (act.own) out.push({ id: "own", text: `You wanted to work on: ${q(act.own)}.` });
+  const said = { watched: "You watched the clip", help: "You tried the practice with help", alone: "You tried the practice on your own", skipped: "You went straight to the real task" };
+  for (const w of act.watched ?? []) if (!w.private || act.shareOk?.[`watch:${w.id}`]) out.push({ id: `w-${w.id}`, text: `${said[w.did]}: ${w.title}.`, sec: w.flow });
   for (const k of flows) {
     out.push({ id: `f-${k}`, text: `You chose: ${FLOWS[k].title.toLowerCase()}.`, sec: k });
     flowLines(act, k, first, me).forEach((l, i) => { if (l.back && (!l.sens || act.shareOk?.[k])) out.push({ id: `${k}${i}`, text: l.back, sec: l.sec }); });
@@ -171,6 +220,7 @@ export function activityFill(act = {}, draft = {}, { first = "They", me = "" } =
   const did = [], them = [], came = [], acts = [];
   if (act.passed) did.push(`- ${first} chose not to do a shared activity today.`);
   if (act.own && act.checked?.own) did.push(`- ${first} chose to work on: ${q(act.own)}.`);
+  for (const w of act.watched ?? []) if (act.checked?.[`watch:${w.id}`]) did.push(`- Watch and try: ${watchWords(w, first)}.`);
   for (const k of ok) for (const l of flowLines(act, k, first, me)) (l.them ? them : did).push(`- ${l.text}`);
   for (const c of (act.cards ?? []).filter((x) => x.confirmed)) {
     const h = helpWords(c.help, first, me);
@@ -222,4 +272,4 @@ export function intoNext(L, saved, act, who) {
 
 // What the worker sees before leaving: what is still not confirmed (and so will not go in the note).
 export const notConfirmed = (act = {}) => [...(act.flows ?? []).filter((k) => FLOWS[k] && !act.checked?.[k]).map((k) => FLOWS[k].short),
-  ...(act.own && !act.checked?.own ? ["Their own goal"] : []), ...(act.cards ?? []).filter((c) => !c.confirmed).map((c) => c.text)];
+  ...(act.own && !act.checked?.own ? ["Their own goal"] : []), ...(act.watched ?? []).filter((w) => !act.checked?.[`watch:${w.id}`]).map((w) => `Watch and try: ${w.title}`), ...(act.cards ?? []).filter((c) => !c.confirmed).map((c) => c.text)];
