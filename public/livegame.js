@@ -1,6 +1,7 @@
-// MOCKUP (session-game): three full-screen game looks for the session screen, picked with ?design=a|b|c.
-// A Night route · B Card table · C Climb. Only the scene, the controls and the motion differ: every task, check, capture
-// and saved answer is the session screen's own (the controls here press its buttons), so nothing is lost or changed.
+// Session layouts: three full-screen game looks for the session screen (#/live), plus Classic (the plain screen).
+// Route (a night route, stop to stop) · Cards (a card table) · Climb (blocks build a stair). Each worker picks one in
+// Settings or on the session screen. Only the scene, the controls and the motion differ: every task, check, capture and
+// saved answer is the session screen's own (the controls here press its buttons), so switching mid-visit loses nothing.
 // x: { first, at, total, marked, cur, mins, visit, signLeft, pace, task: { s }, outs: [[k, word]], last, guide, about,
 //      tasks: [{ i, stage, s, title }], stages: [{ key, title, n, marked, done, first, end }] }
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -15,11 +16,18 @@ const I = {
 const WORD = { done: "done", not: "not today", no: "they said no" };
 const st = (s, cur) => (s.key === cur ? "now" : s.done || (s.n && s.marked === s.n) ? "done" : "todo");
 const curIx = (x) => x.stages.findIndex((s) => s.key === x.cur);
-const NAME = { a: "Stop", b: "Round", c: "Level" };
+const NAME = { route: "Stop", cards: "Round", climb: "Level" };
 
-export const designOf = (search) => { const d = new URLSearchParams(search).get("design"); return ["a", "b", "c"].includes(d) ? d : ""; };
+// [setting, words]. "" is Route, the default. Saved per worker on this device: { username: setting }.
+export const LAYOUTS = [["", "Route"], ["cards", "Cards"], ["climb", "Climb"], ["classic", "Classic"]];
+const KEY = "sessionLayout";
+const mine = (store) => { try { return JSON.parse(store.getItem(KEY) || "{}") ?? {}; } catch { return {}; } };
+export const layoutIn = (store, who) => { const v = mine(store)[who]; return LAYOUTS.some(([k]) => k && k === v) ? v : ""; };
+export const setLayout = (store, who, v) => store.setItem(KEY, JSON.stringify({ ...mine(store), [who]: LAYOUTS.some(([k]) => k === v) ? v : "" }));
+// The look the screen uses for a setting: "" for Classic (the screen as it was), else the scene's name.
+export const designFor = (v) => (v === "classic" ? "" : v || "route");
 
-// ---------- A. Night route ----------
+// ---------- Route: a night route ----------
 const ROUTE = "M24 268 C 110 272, 70 196, 160 196 S 330 220, 340 160 S 190 120, 210 84 S 360 70, 380 28";
 function sceneA(x) {
   const go = (n, label) => `data-gm-go="${n}" tabindex="0" role="button" aria-label="${esc(label)}"`;
@@ -44,7 +52,7 @@ function mountA(el, x, prev, reduced) {
   lit.animate([{ strokeDashoffset: L * (1 - from) }, { strokeDashoffset: L * (1 - to) }], { duration: 700, easing: "cubic-bezier(.45,0,.2,1)" });
 }
 
-// ---------- B. Card table ----------
+// ---------- Cards: a card table ----------
 function sceneB(x) {
   const left = x.total - x.marked, s = x.stages[curIx(x)], played = x.tasks.filter((t) => t.s).slice(-4);
   return `<div class="gm-felt"></div><div class="gm-table">
@@ -55,7 +63,7 @@ function sceneB(x) {
 }
 // Drag a hand card up onto the table to play it (a tap does the same).
 export function wireHand(dock, play) {
-  dock.querySelectorAll(".gm-dock-b [data-gm-out]").forEach((b) => {
+  dock.querySelectorAll(".gm-dock-cards [data-gm-out]").forEach((b) => {
     let y0 = null, x0 = 0, moved = false;
     b.addEventListener("pointerdown", (e) => { y0 = e.clientY; x0 = e.clientX; moved = false; b.setPointerCapture(e.pointerId); });
     b.addEventListener("pointermove", (e) => { if (y0 == null) return; const dy = Math.min(0, e.clientY - y0); if (dy < -6) { moved = true; b.style.transform = `translate(${e.clientX - x0}px, ${dy}px) rotate(0deg) scale(1.05)`; } });
@@ -70,28 +78,30 @@ export function tilt(card) {
   card.addEventListener("pointerleave", () => (card.style.transform = ""));
 }
 
-// ---------- C. Climb ----------
-const S = 22, H = 15;
+// ---------- Climb: blocks build a stair to each level ----------
+const S = 18, H = 12, RISE = 8; // block half-width, block height, extra rise per step
 const cube = (cx, cy, s, h, cls, attrs = "") => `<g class="${cls}" ${attrs}><path class="f-l" d="M${cx - s} ${cy}L${cx} ${cy + s / 2}V${cy + s / 2 + h}L${cx - s} ${cy + h}Z"/><path class="f-r" d="M${cx + s} ${cy}L${cx} ${cy + s / 2}V${cy + s / 2 + h}L${cx + s} ${cy + h}Z"/><path class="f-t" d="M${cx} ${cy - s / 2}L${cx + s} ${cy}L${cx} ${cy + s / 2}L${cx - s} ${cy}Z"/></g>`;
-function layoutC(x) {
-  let px = 200, py = 0, dir = 1; const items = [{ k: "start", x: px, y: py }];
-  x.stages.forEach((s, n) => { x.tasks.filter((t) => t.stage === s.key).forEach((t) => { px += dir * S; py -= H; items.push({ k: "cube", x: px, y: py, t }); });
-    px += dir * S * 1.5; py -= H; items.push({ k: "plat", x: px, y: py, s, n, dir }); dir = -dir; });
+// One straight stair rising to the right: a block per task, a wider landing with a flag at the end of each level.
+export function layoutC(x) {
+  let px = 84, py = 0; const items = [{ k: "start", x: px, y: py }];
+  const step = (w) => { px += w; py -= w / 2 + RISE; };
+  x.stages.forEach((s, n) => { x.tasks.filter((t) => t.stage === s.key).forEach((t) => { step(S); items.push({ k: "cube", x: px, y: py, t }); });
+    step(S * 1.3); items.push({ k: "plat", x: px, y: py, s, n }); step(S * 0.3); });
   return items;
 }
 function sceneC(x) {
-  const items = layoutC(x), here = items.find((it) => it.t?.i === x.at) ?? items[0], off = 205 - here.y;
-  const draw = [...items].sort((a, b) => a.y - b.y).map((it) => {
-    if (it.k === "start") return cube(it.x, it.y, S * 1.6, 8, "gm-slab done");
-    if (it.k === "plat") { const s = it.s, state = st(s, x.cur), fx = it.x + it.dir * 8;
-      return `${cube(it.x, it.y, S * 1.6, 8, `gm-slab ${state}`, `data-gm-go="${s.first}" tabindex="0" role="button" aria-label="Level ${it.n + 1}: ${esc(s.title)}, ${s.marked} of ${s.n}"`)}
-        <path class="gm-pole" d="M${fx} ${it.y - 2}V${it.y - 34}"/><path class="gm-flag ${state}" d="M${fx} ${it.y - 34}l${it.dir * 16} 5l${-it.dir * 16} 5z"/>
-        <text class="gm-lvl" x="${it.x - it.dir * 40}" y="${it.y - 14}" text-anchor="${it.dir > 0 ? "end" : "start"}">${it.n + 1} · ${esc(s.title)}</text>`; }
+  const items = layoutC(x), here = items.find((it) => it.t?.i === x.at) ?? items[0], off = 170 - here.y;
+  const draw = [...items].reverse().map((it) => {
+    if (it.k === "start") return cube(it.x, it.y, S * 1.3, 8, "gm-slab done");
+    if (it.k === "plat") { const s = it.s, state = st(s, x.cur);
+      return `${cube(it.x, it.y, S * 1.3, 8, `gm-slab ${state}`, `data-gm-go="${s.first}" tabindex="0" role="button" aria-label="Level ${it.n + 1}: ${esc(s.title)}, ${s.marked} of ${s.n}"`)}
+        <path class="gm-pole" d="M${it.x} ${it.y - 1}V${it.y - 28}"/><path class="gm-flag ${state}" d="M${it.x} ${it.y - 28}l14 4.5l-14 4.5z"/>
+        <text class="gm-lvl" x="${it.x - S * 1.6}" y="${it.y - 10}" text-anchor="end">${it.n + 1} · ${esc(s.title)}</text>`; }
     const t = it.t, cls = t.s ? `gm-cube built ${t.s}` : t.i === x.at ? "gm-cube here" : "gm-cube ghost";
     return cube(it.x, it.y, S, H, cls, `data-gm-i="${t.i}" data-gm-go="${t.i}" tabindex="0" role="button" aria-label="${esc(t.title)}${t.s ? `: ${WORD[t.s]}` : ""}"`);
   }).join("");
-  return `<div class="gm-dawn"></div><svg class="gm-map" viewBox="70 30 260 200" preserveAspectRatio="xMidYMid meet" role="group" aria-label="Your climb: ${x.marked} of ${x.total} tasks built">
-    <g class="gm-world" data-off="${off}" transform="translate(0 ${off})">${draw}<g class="gm-orb" transform="translate(${here.x} ${here.y - S / 2 - 12})" aria-hidden="true"><circle class="gm-halo" r="11"/><circle r="5"/></g></g></svg>`;
+  return `<div class="gm-dawn"></div><svg class="gm-map" viewBox="40 20 320 230" preserveAspectRatio="xMidYMid meet" role="group" aria-label="Your climb: ${x.marked} of ${x.total} tasks built">
+    <g class="gm-world" data-off="${off}" transform="translate(0 ${off})">${draw}<g class="gm-orb" transform="translate(${here.x} ${here.y - S / 2 - 12})" aria-hidden="true"><circle class="gm-halo" r="10"/><circle r="4.5"/></g></g></svg>`;
 }
 function mountC(el, x, prev, reduced) {
   const w = el.querySelector(".gm-world"); if (!w || reduced || !prev) return;
@@ -100,9 +110,9 @@ function mountC(el, x, prev, reduced) {
 }
 
 // ---------- Shared ----------
-const hud = (x) => `<div class="gm-hud" style="--t:${Math.min(1, x.mins / x.visit).toFixed(2)}"><i aria-hidden="true"></i><span class="gm-time"><span><b>${x.mins} min</b> in${x.pace ? ` · ${esc(x.pace.title)}` : ""}</span>${x.signLeft != null ? `<span>Write-up and sign: ${Math.floor(x.signLeft / 60) ? `${Math.floor(x.signLeft / 60)} h ` : ""}${x.signLeft % 60} min left</span>` : ""}</span>
+const hud = (x) => `<div class="gm-hud" style="--t:${Math.min(1, x.mins / x.visit).toFixed(2)}"><i aria-hidden="true"></i><span class="gm-time"><span><b>${x.mins} min</b> in${x.pace ? ` · ${esc(x.pace.title)}` : ""}</span>${x.pace?.closingNow ? `<span>${esc(x.pace.hint)}</span>` : ""}${x.signLeft != null ? `<span>Write-up and sign: ${Math.floor(x.signLeft / 60) ? `${Math.floor(x.signLeft / 60)} h ` : ""}${x.signLeft % 60} min left</span>` : ""}</span>
   <button type="button" class="gm-worry" data-gm-click=".lv-worry">${I.warn}<span>Worried?</span></button></div>`;
-export const sceneHtml = (d, x) => `${d === "a" ? sceneA(x) : d === "b" ? sceneB(x) : sceneC(x)}${hud(x)}`;
+export const sceneHtml = (d, x) => `${d === "route" ? sceneA(x) : d === "cards" ? sceneB(x) : sceneC(x)}${hud(x)}`;
 export const dockHtml = (d, x) => {
   const tool = (attr, ico, word, pressed) => `<button type="button" class="gm-tool" ${attr}${pressed != null ? ` aria-pressed="${pressed}"` : ""}>${ico}<span>${esc(word)}</span></button>`;
   return `<div class="gm-dock gm-dock-${d}" role="group" aria-label="This task">
@@ -111,13 +121,13 @@ export const dockHtml = (d, x) => {
       <div class="gm-outs">${x.outs.map(([k, w]) => `<button type="button" class="gm-out ${k}" data-gm-out="${k}" aria-pressed="${x.task.s === k}">${I[k]}<span>${esc(w)}</span></button>`).join("")}</div>
       <button type="button" class="gm-nav gm-next" data-gm-next aria-label="${x.last ? "Finish session" : "Next"}">${x.last ? "<span>Finish</span>" : I.next}</button></div></div>`;
 };
-export function mount(d, el, x, prev, reduced) { if (d === "a") mountA(el, x, prev, reduced); if (d === "c") { mountC(el, x, prev, reduced); x.off = +el.querySelector(".gm-world")?.dataset.off; } }
+export function mount(d, el, x, prev, reduced) { if (d === "route") mountA(el, x, prev, reduced); if (d === "climb") { mountC(el, x, prev, reduced); x.off = +el.querySelector(".gm-world")?.dataset.off; } }
 
 // The Done moment, before the next card comes in. Returns how long to wait.
-export function doneMoment(d, card, k, root) {
-  if (!card) return 0;
-  if (d === "a") { card.animate([{ transform: "none" }, { transform: "translateY(28px)", opacity: 0, filter: "blur(2px)" }], { duration: 320, easing: "ease-in", fill: "forwards" }); return 300; }
-  if (d === "b") {
+export function doneMoment(d, card, k, root, reduced) {
+  if (!card || reduced) return 0;
+  if (d === "route") { card.animate([{ transform: "none" }, { transform: "translateY(28px)", opacity: 0, filter: "blur(2px)" }], { duration: 320, easing: "ease-in", fill: "forwards" }); return 300; }
+  if (d === "cards") {
     const hand = root.querySelector(`.gm-dock [data-gm-out="${k}"]`), pile = root.querySelector(".gm-discard")?.getBoundingClientRect(), c = card.getBoundingClientRect();
     if (hand && !hand.dataset.played) { const h = hand.getBoundingClientRect(); hand.animate([{ transform: "none" }, { transform: `translate(${c.left + c.width / 2 - h.left - h.width / 2}px, ${c.top + 120 - h.top}px) rotate(-4deg)`, opacity: 0.9 }], { duration: 260, easing: "cubic-bezier(.3,0,.2,1)", fill: "forwards" }); }
     const dx = pile ? pile.left + pile.width / 2 - c.left - c.width / 2 : 160, dy = pile ? pile.top + pile.height / 2 - c.top - c.height / 2 : -300;
@@ -140,7 +150,7 @@ export function stageMoment(d, root, from, to, n, reduced) {
     el.firstElementChild.animate([{ transform: "translateY(14px)", letterSpacing: ".2em", opacity: 0 }, { transform: "none", letterSpacing: "normal", opacity: 1 }], { duration: 700, easing: "cubic-bezier(.2,.8,.2,1)" }); }
   setTimeout(close, reduced ? 2200 : 1700);
 }
-// B: swipe the card left or right for Next or Back (the buttons still do the same).
+// Cards: swipe the card left or right for Next or Back (the buttons still do the same).
 export function swipe(card, go) {
   let x0 = null, y0 = 0;
   card.addEventListener("pointerdown", (e) => { if (e.pointerType === "mouse" || e.target.closest("textarea,input,button,a,summary,label")) return; x0 = e.clientX; y0 = e.clientY; });

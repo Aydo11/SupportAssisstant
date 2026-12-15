@@ -59,6 +59,7 @@ import { formLabel, codeFor, typeName, typeOf, useFormSets, formSets, READ_TYPES
 import { formCodesCard } from "/formsettings.js";
 import { servicesCard, guideCard, materialLine, personCard } from "/guideview.js";
 import { livePage } from "/liveview.js";
+import { LAYOUTS, layoutIn, setLayout } from "/livegame.js";
 import { canGoLive, pickIdeas, placeText, liveSteps, liveTasks, taskOut } from "/live.js";
 import { STAGES, stageAt, stageHref, stageBarHtml, stageGuide, stageForTab, signBlockers, byStage, taskStage, checkInName, knowLines, timeGuide } from "/stages.js";
 import { openDemo } from "/demo.js";
@@ -2125,6 +2126,8 @@ async function settingsPage() {
     <div class="stack"><h3 id="card-see-h">Card see-through</h3><div class="muted">Lets your background show through the cards, softly blurred. Writing stays easy to read on every background. Soft is used when you pick a background, unless you choose.</div>
       <div class="seg" role="group" aria-labelledby="card-see-h">${CARD_LOOKS.map(([k, l]) => `<button type="button" data-card-look="${k}" aria-pressed="${cardLook() === k}">${l}</button>`).join("")}</div></div>
     ${LOOK_GROUPS.map(([k, label, hint, opts]) => `<div class="stack look-g" id="lookg-${k}"><h3 id="look-${k}">${label}</h3>${hint ? `<div class="muted">${hint}</div>` : ""}<div class="seg" role="group" aria-labelledby="look-${k}">${opts.map(([v, l]) => `<button type="button" data-look="${k}" data-v="${v}" aria-pressed="false">${l}</button>`).join("")}</div></div>`).join("")}
+    <div class="stack look-g"><h3 id="look-session">Session layout</h3><div class="muted">How the screen looks while you're with a resident: a route, a card table, a climb, or Classic. Saved for you on this device. You can also switch it on the session screen.</div>
+      <div class="seg" role="group" aria-labelledby="look-session">${LAYOUTS.map(([v, l]) => `<button type="button" data-layout-pick="${v}" aria-pressed="${layoutIn(localStorage, u.username) === v}">${l}</button>`).join("")}</div></div>
     <div class="row"><button type="button" class="btn ghost" id="look-reset">Reset colours, icons and sizes</button></div></div>
   <div class="card"><h2>Help tips</h2><label class="check"><input type="checkbox" id="walk-nudge"${nudgesOn() ? " checked" : ""}><span>Help tips: a "Need a hand?" bubble if I stop on a session step for 2 minutes, and an idea line on session steps</span></label></div>`;
   app.querySelector("#walk-nudge").onchange = (e) => setNudges(e.target.checked);
@@ -2161,6 +2164,7 @@ async function settingsPage() {
   };
   drawSchemes(); refreshLook();
   app.querySelectorAll("[data-look]").forEach((b) => (b.onclick = () => { setLook({ [b.dataset.look]: b.dataset.v }); refreshLook(); }));
+  app.querySelectorAll("[data-layout-pick]").forEach((b) => (b.onclick = () => { setLayout(localStorage, u.username, b.dataset.layoutPick); app.querySelectorAll("[data-layout-pick]").forEach((x) => x.setAttribute("aria-pressed", x === b)); }));
   app.querySelector("#look-reset").onclick = () => { setLook(null); drawSchemes(); refreshLook(); toast("Colours, icons and sizes are back to normal"); };
   // Backgrounds: the built-in designs, then the person's own pictures (up to 6), each one a choice that can be removed.
   const MAX_PICS = 6, setPics = (list) => localStorage.setItem("bgPhotos", JSON.stringify(list));
