@@ -141,3 +141,28 @@ test("server: signing the note clears the draft", async () => {
   assert.equal(await loadDraft("jo.bloggs", "robin"), null);
   assert.ok(!(await call("jo.bloggs", "/api/residents")).text.includes(SECRET)); // the signed note is what they wrote up, not the draft
 });
+
+test("server: a concern sent in the app is in the note as recorded, and a safeguarding must-fix is cleared by the worker's answer", async () => {
+  await call("jo.bloggs", "/api/start", { id: "robin" });
+  assert.equal((await call("jo.bloggs", "/api/concern", { id: "robin", text: "Bruise on his arm, seemed scared of his mate" })).status, 200);
+  const w = await call("jo.bloggs", "/api/write", { id: "robin", safeguarding: "concern", safeguardingNote: "Bruise on his arm, seemed scared of his mate", presented: ["Anxious"], home: "Clean and tidy", residentDid: "Showed me the letter", barriers: "None",
+    start: "10:00", duration: "45 minutes", how: "In Person", location: "Resident's room", present: "Robin and Jo Bloggs", risks: ["Money and rent"], words: "I'm ok", summary: "Read the council letter together and rang the council about the arrears.", outcome: "Payment plan agreed", answers: [],
+    nextSteps: [{ text: "Ring the council back", due: new Date(Date.now() + 2 * 864e5).toISOString().slice(0, 10), who: "Jo Bloggs" }] });
+  assert.equal(w.status, 200, w.text);
+  const all = JSON.stringify(w.json.note);
+  assert.match(all, /Bruise on his arm, seemed scared of his mate/);
+  assert.match(all, /Sent to the manager in the app by Jo Bloggs/);
+  assert.doesNotMatch(all, /followed the safeguarding procedure|No safeguarding concerns/);
+  const r = (await call("jo.bloggs", "/api/residents")).json.find((x) => x.id === "robin");
+  const { gatherProblems } = await import("./public/fixlist.js");
+  const item = gatherProblems({ input: { date: new Date().toLocaleDateString("en-CA", { timeZone: "Europe/London" }) }, note: {}, suggested: [] }, r.flags, "Robin").find((x) => x.answer === "safeguarding");
+  assert.ok(item?.sent, "the concern sent in the app is offered as the answer");
+  assert.ok((item.members ?? [item]).length >= 1);
+  for (const m of item.members ?? [item]) assert.equal((await call("jo.bloggs", "/api/flags/resolve", { id: "robin", flagId: m.flagId, note: "Told Sam Patel at 15:10" })).status, 200);
+  const ans = await call("jo.bloggs", "/api/draft/answer", { id: "robin", key: "safeguarding", text: "Told Sam Patel at 15:10. Robin is at his sister's tonight." });
+  assert.equal(ans.status, 200, ans.text);
+  assert.equal(ans.json.input.safeguarding, "concern"); // the check result is never overwritten by the answer
+  assert.match(ans.json.input.safeguardingNote, /seemed scared of his mate Told Sam Patel at 15:10/);
+  const after = (await call("jo.bloggs", "/api/residents")).json.find((x) => x.id === "robin").flags;
+  assert.ok(!after.some((f) => f.noteId === "draft" && f.type === "safeguarding" && f.status === "open"), "answered: no safeguarding must-fix comes back");
+});

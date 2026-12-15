@@ -21,8 +21,8 @@ const today = "2026-12-14";
 test("this week's plan focus is always an option, and there are never more than 3", () => {
   const r = { ...base, notes: [note("2026-12-08", ["Work and training"]), note("2026-12-11", ["Work and training"]), note("2026-12-12", ["Money and rent"]), note("2026-12-12", ["Mental health"])] };
   const o = focusOptions(r, today);
-  assert.equal(o[0].title, "Job search"); // forced even though the last 2 sessions were not about it
-  assert.match(o[0].why, /This week on the plan/);
+  const plan = o.find((x) => x.title === "Job search"); // forced even though the last 2 sessions were not about it
+  assert.match(plan.why, /This week on the plan/);
   assert.ok(o.length <= MAX_OPTIONS);
 });
 
@@ -34,7 +34,7 @@ test("a 5+ risk not worked on for 14+ days must be offered, with how long it has
   assert.equal(mh.why, "Not worked on for 24 days");
   assert.equal(mh.score, 6);
   // Work and training is overdue too (never worked on) but it is this week's focus, so both reasons show on one card.
-  assert.equal(o[0].why, "This week on the plan · Not worked on for 42 days");
+  assert.equal(o.find((x) => x.title === "Job search").why, "This week on the plan · Not worked on for 42 days");
 });
 
 test("more overdue risks than fit: the highest are shown", () => {
@@ -42,6 +42,22 @@ test("more overdue risks than fit: the highest are shown", () => {
     risks: [...base.risks, { name: "Drugs and alcohol", score: 9 }], notes: [] };
   const o = focusOptions(r, today);
   assert.deepEqual(o.map((x) => x.title), ["Getting out", "Drugs and alcohol", "Money and rent"]);
+});
+
+test("their wishes come first: their idea and what was agreed last time, then their goals, before risk-only cards", () => {
+  const steps = [{ text: "Look at the football group times", due: "", who: "Robin", idea: "theirs" }];
+  const r = { ...base, roadmap: null, notes: [note("2026-12-07", ["Money and rent", "Mental health", "Work and training"], { nextSteps: steps })] };
+  const o = focusOptions(r, today);
+  assert.deepEqual(o.map((x) => x.why), ["They asked for this last time", "Their goal", "On their risk plan"]);
+  assert.equal(o[0].title, "Look at the football group times");
+  assert.ok(!o.some((x) => /Highest risk/.test(x.why)), "risk is a small note (score), never the lead label");
+  assert.equal(o[2].score, 6); // shown as "Risk 6/10" on the card
+  // With an overdue 5+ risk, it is still offered (after their wish) and still becomes a check-in if they pick something else.
+  const late = { ...r, notes: [note("2026-11-20", ["Mental health"], { nextSteps: steps }), note("2026-12-07", ["Money and rent"])] };
+  const o2 = focusOptions(late, today);
+  assert.ok(o2.findIndex((x) => /Agreed last time|Their goal|asked for/.test(x.why)) < o2.findIndex((x) => /Not worked on/.test(x.why)));
+  assert.ok(o2.some((x) => x.risk === "Mental health"));
+  assert.ok(forcedCheckIns(late, today, { title: o2[0].title, risk: o2[0].risk }).includes("Mental health (6)")); // the 2-week rule still holds
 });
 
 test("avoids the focus of the last 2 sessions unless a rule forces it", () => {
@@ -115,12 +131,12 @@ test("server: the resident's choice drives Get ready and the note; signing moves
   assert.equal((await call("/api/prepare", { id: "robin", choice: { title: " ", by: "resident" } })).status, 400);
   await call("/api/prepare", { id: "robin", worker: "Jo Bloggs", open: [], choice: { title: pick.name, risk: pick.name, why: "Highest risk", by: "resident" } });
   await call("/api/start", { id: "robin" });
-  const w = await call("/api/write", { id: "robin", safeguarding: "none", presented: ["Calm"], home: "Tidy", residentDid: "Read the letter out", barriers: "None", start: "10:00", duration: "45 minutes", how: "In Person", location: "Room", present: "Robin and Jo Bloggs", gapAnswers: [{ q: "What did Robin do themselves?", a: "Robin read the letter out and found the reference number, then rang the office on speaker with Jo there" }],
+  const w = await call("/api/write", { id: "robin", safeguarding: "none", presented: ["Calm"], home: "Tidy", residentDid: "Read the letter out and found the reference number", barriers: "None", start: "10:00", duration: "45 minutes", how: "In Person", location: "Room", present: "Robin and Jo Bloggs", gapAnswers: [{ q: "What did Robin do themselves?", a: "Robin read the letter out and found the reference number, then rang the office on speaker with Jo there" }],
     risks: [pick.name], timeOn: [{ what: pick.name, mins: 45 }], words: "I picked this one", summary: "Read the letter together line by line and rang the office to ask for a plan. They agreed a small weekly amount and will post a letter to confirm it. Wrote the amounts in the budget sheet together, then Robin read the plan back in their own words and put the letter in the folder by the door.",
     outcome: "Plan agreed", answers: [], nextSteps: [{ text: "Ring them back", due: new Date(Date.now() + 2 * 864e5).toISOString().slice(0, 10), who: "Jo Bloggs" }] });
   assert.equal(w.status, 200, w.text);
   assert.match(w.json.note.sections.find((x) => x.heading === "What we did").text, /Robin chose it \(the resident.s choice\)/);
-  assert.match(w.json.note.rmsDetails, /Today.s focus was [^:]+: Robin chose it \(the resident.s choice\)/);
+  assert.match(w.json.note.rmsDetails, /Today.s focus was [^;]+; Robin chose it\./);
   const a = await call("/api/approve", { id: "robin", signedBy: "Jo Bloggs", tenantSig: { reason: "Did not want to sign today" } });
   assert.equal(a.status, 200, a.text);
   assert.match(a.json.planUpdate, new RegExp(`^Plan updated: week ${wk.week} done \\(talk only\\), on ${pick.name}\\. ${wk.title.replace(/[()]/g, "\\$&")} moved to week \\d+\\.`));

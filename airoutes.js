@@ -1,7 +1,7 @@
 // AI-first routes: flags, edit by prompting, search, ask about a resident, weekly digest, and the append-only AI activity log.
 // Every AI reply is checked in code (public/aicore.js) before it is shown, and nothing is saved without the worker's OK.
 import { shapeFor, agentLine } from "./access.js";
-import { patternFlags, checkChange, cleanWho, forRole, keywordSearch, runFilter, digest, LOG_ROLES, FLAG_TYPES } from "./public/aicore.js";
+import { patternFlags, checkChange, cleanWho, forRole, keywordSearch, runFilter, digest, LOG_ROLES, FLAG_TYPES, datedQuotes, oldNoteDay } from "./public/aicore.js";
 import { itemsFor } from "./public/oversight.js";
 import { openItems, sinceContact, sessions, shortDate } from "./public/timeline.js";
 import { FOLDERS, folderName, withEvents } from "./public/filemeta.js";
@@ -13,7 +13,7 @@ import { cleanPage, pageLabel, helpLines, missingBox, stepInfo, OVERSIGHT, MAX_B
 import { GUIDES, matchGuide, fill } from "./public/help.js";
 import { gatherProblems } from "./public/fixlist.js";
 import { signProblem, TIMING } from "./public/timeline.js";
-import { WELFARE_TAPS, cleanTaps, welfareAnswers } from "./public/welfare.js";
+import { WELFARE_TAPS, cleanTaps, welfareAnswers, sameAsLast, sameLine } from "./public/welfare.js";
 
 const PAGE_HELP = new Set(["here", "howto", "rule"]);
 // The guide a rule question points to, for its "Show me" walkthrough.
@@ -70,26 +70,31 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
   };
   const draftText = (d) => sectionsOf(d).slice(0, -1).map((s) => `${s.heading}: ${s.text}`).join("\n");
   const sourcesOf = (r, d) => `${JSON.stringify(d.input)}\n${draftText(d)}\nUPLOADED FILES: ${allProofs(r).map((p) => p.name).join(", ")}`;
-  const flagCtx = (r, hasProof) => ({ today: todayIso(), others: residents.filter((x) => x !== r).map((x) => x.name), risks: r.risks, hasProof,
+  // staff: names that are never another resident: every staff account, the key worker, this session's worker and who was there.
+  const staffNames = (r, d) => [...(store._staff ?? []), ...(store._accounts ?? [])].map((x) => x.name)
+    .concat(r.worker, d?.input?.worker, ...String(d?.input?.present ?? "").split(/,|\band\b|&|\+/)).map((x) => String(x ?? "").trim()).filter(Boolean);
+  const flagCtx = (r, hasProof, d) => ({ today: todayIso(), others: residents.filter((x) => x !== r).map((x) => x.name), staff: staffNames(r, d), risks: r.risks, hasProof,
     previous: residents.flatMap((x) => allNotes(x).map((n) => ({ date: n.date, text: n.text }))) });
 
   // Pattern flags on the draft are re-worked out whenever the draft changes; AI and manual flags are kept.
   const refreshPattern = (r, d) => {
     const list = flagsOf(r), at = new Date().toISOString(), seen = new Set();
+    // The same open flag keeps its id, so a page still showing it can resolve it after another change to the draft.
+    const was = new Map(list.filter((f) => f.noteId === "draft" && f.source === "pattern" && f.status === "open").map((f) => [`${f.rule}|${f.text}|${f.reason}`, f.id])), idFor = (rule, text, reason) => was.get(`${rule}|${text}|${reason}`) ?? newId();
     state(r.id).flags = list.filter((f) => !(f.noteId === "draft" && f.source === "pattern" && f.status === "open"));
     // A pattern flag the worker resolved stays resolved: it is not made again on the next change.
     const done = new Set(list.filter((f) => f.noteId === "draft" && f.source === "pattern" && f.status === "resolved").map((f) => `${f.rule}|${f.text}|${f.reason}`)), fresh = (f) => !done.has(`${f.rule}|${f.match ?? ""}|${f.reason}`);
     const hasProof = !!d.input.proof || allProofs(r).some((p) => p.date === todayIso());
     for (const s of sectionsOf(d).slice(0, -1)) {
       // The heading tells the date check that a next step is meant to be in the future.
-      for (const f of patternFlags(s.heading === "Next step" ? `Next step: ${s.text}` : s.text, flagCtx(r, hasProof))) {
+      for (const f of patternFlags(s.heading === "Next step" ? `Next step: ${s.text}` : s.text, flagCtx(r, hasProof, d))) {
         if (seen.has(f.rule + f.match) || !fresh(f)) continue;
         seen.add(f.rule + f.match);
-        state(r.id).flags.push({ id: newId(), noteId: "draft", source: "pattern", type: f.type, rule: f.rule, text: f.match, ...(f.use ? { use: f.use } : {}), reason: f.reason, by: "Pattern check", at, status: "open", alert: f.type === "safeguarding" ? "Team manager" : "" });
+        state(r.id).flags.push({ id: idFor(f.rule, f.match, f.reason), noteId: "draft", source: "pattern", type: f.type, rule: f.rule, text: f.match, ...(f.use ? { use: f.use } : {}), reason: f.reason, by: "Pattern check", at, status: "open", alert: f.type === "safeguarding" ? "Team manager" : "" });
       }
     }
-    for (const f of patternFlags(draftText(d), { ...flagCtx(r, hasProof), whole: true }).filter((f) => f.start === -1 && fresh({ ...f, match: "" })))
-      state(r.id).flags.push({ id: newId(), noteId: "draft", source: "pattern", type: f.type, rule: f.rule, text: "", reason: f.reason, by: "Pattern check", at, status: "open", alert: "" });
+    for (const f of patternFlags(draftText(d), { ...flagCtx(r, hasProof, d), whole: true }).filter((f) => f.start === -1 && fresh({ ...f, match: "" })))
+      state(r.id).flags.push({ id: idFor(f.rule, "", f.reason), noteId: "draft", source: "pattern", type: f.type, rule: f.rule, text: "", reason: f.reason, by: "Pattern check", at, status: "open", alert: "" });
     // An AI flag whose words were edited away is resolved, with who and when.
     for (const f of flagsOf(r)) if (f.noteId === "draft" && f.source === "ai" && f.status === "open" && f.text && !norm(draftText(d)).includes(norm(f.text))) Object.assign(f, { status: "resolved", resolvedBy: "Edit accepted", resolvedAt: at });
   };
@@ -440,9 +445,9 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
             const taps = cleanTaps(Object.fromEntries(WELFARE_TAPS.map(([k, , opts, many]) => { const hit = opts.filter((o) => (pick.taps ?? []).some((x) => x.toLowerCase() === o.toLowerCase())); return [k, many ? hit : hit[0]]; })));
             const quoted = /["“'‘].+["”'’]/.test(message), w = { how, mode, mins: 0, news: false, newsLine: "", ...taps, ...(quoted ? { words: line } : { workerLine: line }) };
             const { line: writeUp } = await ask("WELFARE", `${context(t)}\n\nWELFARE CHECK ANSWERS (use only these):\n${welfareAnswers({ ...w, date: today }, first)}\nNext session confirmed: ${next}.`);
-            out.reply = `I've drafted a welfare check for ${first} from what you told me. Check it, then press Apply: it saves to ${first}'s file with today's date and time, signed by you.${sg === "concern" ? " Your manager is told about the safeguarding concern straight away." : ""}`;
+            out.reply = `I've drafted a welfare check for ${first} from what you told me. Check it, then press Apply: it saves to ${first}'s file with today's date and time, signed by you.${sg === "concern" ? " Your manager is told about the safeguarding concern straight away." : ""}${sameAsLast(w, allNotes(t)) ? ` ${sameLine(sameAsLast(w, allNotes(t)))}` : ""}`;
             edit(`Log a welfare check for ${first}`, "", `${writeUp} Presented: ${how}. Safeguarding: ${sg === "concern" ? `concern: ${concern}` : "no concerns today"}. Next contact: ${shortDate(next)}.`,
-              { route: "POST /api/welfare", body: { id: t.id, how, safeguarding: sg, safeguardingNote: sg === "concern" ? concern : "", next, line: writeUp, mode, ...taps, signedBy: who.name }, fields: ["line"] });
+              { route: "POST /api/welfare", body: { id: t.id, how, safeguarding: sg, safeguardingNote: sg === "concern" ? concern : "", next, line: writeUp, mode, ...taps, ...(w.words && { words: w.words }), signedBy: who.name }, fields: ["line"] });
           }
         } else if (w === "task-add") {
           const due = /^\d{4}-\d{2}-\d{2}$/.test(pick.date) && pick.date >= today ? pick.date : "";
@@ -471,6 +476,12 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
       }
       if (out.actions.length === 0 && t && !["open", "todo", ...PAGE_HELP].includes(pick.intent) && !r) out.actions.push({ kind: "link", label: `Open ${first}'s file`, href: `#/residents/${t.id}` });
       out.check ||= "AI can be wrong. Open the sources and check them before you act on it.";
+      // An old note's words are never offered as today's: every quote and note link says its date.
+      if (full) {
+        const today = todayIso(), ns = full.notes ?? [];
+        out.reply = datedQuotes(out.reply, ns, today);
+        out.links = out.links.map((l) => { const n = ns.find((x) => l.href?.endsWith(`/${x.id}`)), tag = n && oldNoteDay(n.date, today); return tag ? { ...l, title: `${l.title} (${tag})` } : l; });
+      }
       // A "stuck" question is logged by the page it was asked on, never its words.
       if (PAGE_HELP.has(pick.intent) || side) log(who, "assistant", `Page help on ${pageLabel(page)}`, `${pick.intent}${pick.topic ? `: ${pick.topic}` : ""}`);
       else log(who, "assistant", `${t ? `${t.name}: ` : ""}${message}`, `${pick.intent}: ${out.links.length} sources, ${out.actions.length} offers`, t?.id ?? "");

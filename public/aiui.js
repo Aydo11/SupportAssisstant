@@ -1,5 +1,7 @@
 // Small helpers shared by the AI-first screens (flags.js, search.js, digest.js).
 import { user } from "/shell.js";
+import { workingHtml, aiTrouble, AI_BUSY, AI_NO_SIGNAL } from "/working.js";
+export { aiTrouble, AI_BUSY, AI_NO_SIGNAL };
 
 export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 export const who = () => { const u = user(); return { role: u.role, name: u.name }; };
@@ -8,11 +10,20 @@ export async function post(path, body = {}) {
   const res = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   if (res.status === 401) location.reload(); // signed out or expired: back to the sign-in page
   const data = await res.json();
-  if (!res.ok) throw new Error(data.error || "Request failed");
+  if (!res.ok) throw Object.assign(new Error(data.error || "Request failed"), { status: res.status, ai: !!data.ai });
   return data;
 }
+// When the AI is busy, broken or there is no signal: one kind message, never raw error text, and a way on (Try again or
+// Type it yourself). A plain "do this first" message from the server (status 400) is shown as it is.
+export const troubleHtml = (e, { retry = true, typeIt = true } = {}) => `<div class="ai-trouble" role="status"><p>${esc(aiTrouble(e))}</p>${retry || typeIt ? `<div class="row">${retry ? `<button type="button" class="btn sm" data-retry>Try again</button>` : ""}${typeIt ? `<button type="button" class="btn ghost sm" data-typeit>Type it yourself</button>` : ""}</div>` : ""}</div>`;
+// host: where troubleHtml went. retry(): run it again. box: the box to type in instead (Type it yourself focuses it).
+export function wireTrouble(host, { retry, box }) {
+  host.querySelector("[data-retry]")?.addEventListener("click", retry);
+  host.querySelector("[data-typeit]")?.addEventListener("click", () => { host.innerHTML = ""; box?.focus(); box?.scrollIntoView({ block: "center" }); });
+}
 export const checkThis = (extra = "") => `<div class="ai-check" role="note"><b>Check this.</b> AI can be wrong. ${esc(extra || "Open the sources and check them before you act on it.")}</div>`;
-export const spinner = (text) => `<div class="row muted"><div class="spin sm"></div>${esc(text)}</div>`;
+// Every AI wait looks the same: the processing card (working.js). Rendered as a string here, it starts ticking once on the page.
+export const spinner = (text) => workingHtml([text], true);
 
 // Remember what to highlight on the next page (a sentence, a proof name, flagged words), then go there.
 export const jump = (href, text) => { if (text) sessionStorage.setItem("hl", text); if (location.hash === href) highlight(); else location.hash = href; };
@@ -64,4 +75,26 @@ export function wireAsks(root, rewrite) {
   box.querySelector("[data-qa-skip]").onclick = () => box.remove();
   box.querySelector("[data-qa-go]").onclick = () => { const a = quickAnswers(box); if (!a.length) return box.querySelector("[data-qa]").focus(); rewrite(a); };
   box.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.matches("[data-qa]")) { e.preventDefault(); box.querySelector("[data-qa-go]").click(); } });
+}
+
+// The first time a worker taps any AI button: a short, plain explainer, once per person on this device. Then the tap goes on.
+export const AI_INTRO = ["The AI can be wrong.", "It only uses what you tell it.", "Check every line.", "You sign it, not the AI."];
+export const AI_TRIGGERS = ".ai-box-btn, [data-el], [data-el-all], .asst-fab, .lv-ai, #fix-all, [data-ai], #gq-ai, #tell-go";
+export function aiIntroOnce() {
+  const key = () => `aiIntro:${who().name}`;
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest?.(AI_TRIGGERS);
+    if (!b || !who().name || localStorage.getItem(key())) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    const d = document.createElement("dialog");
+    d.className = "ai-intro";
+    d.setAttribute("aria-labelledby", "ai-intro-h");
+    d.innerHTML = `<form method="dialog" class="stack"><h2 id="ai-intro-h">Before you use the AI</h2>
+      <ul class="brief">${AI_INTRO.map((x) => `<li><b>${esc(x)}</b></li>`).join("")}</ul>
+      <p class="muted">The AI helps you put your own words into sentences. It never signs, saves or sends anything by itself. If it gets something wrong, change it or tap Keep mine.</p>
+      <button class="btn big-btn" value="ok">Got it</button></form>`;
+    document.body.append(d);
+    d.addEventListener("close", () => { localStorage.setItem(key(), "1"); d.remove(); if (b.isConnected) { b.focus(); b.click(); } });
+    d.showModal();
+  }, true);
 }

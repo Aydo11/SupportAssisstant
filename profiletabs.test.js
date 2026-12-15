@@ -52,7 +52,7 @@ const base = { id: "alex", name: "Alex Sample", roadmap: { stops: [] } };
 test("one main button: carry on, build plan or get ready", () => {
   const opts = { canAdd: true, draftHref: "#/check/alex" };
   assert.equal(mainAction({ ...base, session: {} }, opts).label, "Carry on with session");
-  assert.equal(mainAction({ ...base, roadmap: null }, opts).label, "Build plan");
+  assert.equal(mainAction({ ...base, roadmap: null }, opts).label, "Make a plan first");
   assert.equal(mainAction({ ...base, prep: {} }, opts).label, "Get ready"); // Get ready always comes first, even when it was made earlier
   assert.equal(mainAction(base, opts).href, "#/prep/alex");
   assert.equal(mainAction(base, { canAdd: false }), null);

@@ -34,7 +34,7 @@ export const PAGES = {
   help: ["Help", "Short guides for each task, and walkthroughs you can watch."],
   settings: ["Settings", "Your own settings: look, help tips and password."],
   weekly: ["Weekly report", "Last week's figures and what needs doing this week."],
-  digest: ["Weekly digest", "A summary of the week across residents."],
+  digest: ["Due this week", "What needs doing this week across residents."],
   governance: ["Governance", "Audits, flags, requests and reports for the homes you oversee."],
   audits: ["Audits", "Audit a resident's records and see the results."],
   dayaudit: ["Today's audit", "Check the notes written today against the rules."],
@@ -139,7 +139,10 @@ export function coachHint({ step, risk = "", questions = [], carried = [], left 
 export const MAX_BOXES = 6;
 // Which boxes the assistant may write in: a textarea or a plain text box on the page (not in the assistant itself),
 // not read-only or switched off (signed notes are never boxes), and not a score. x: { tag, type, readOnly, disabled, name, id, inAssistant }.
-export const canTarget = (x) => !!x && !x.inAssistant && !x.readOnly && !x.disabled
+// The resident's own words (their answers to the questions, Their words, what's going well, how today felt, a read-back
+// change) are theirs: no AI writes in them, before or during the visit. Only what the worker types from what they said.
+export const RESIDENT_BOX = /^(lv-)?(well|feltw|q|why)$|^q\d+$|^words$|^rb-change$/; // lv-why: what happened, or why not, in the worker's few words
+export const canTarget = (x) => !!x && !x.inAssistant && !x.readOnly && !x.disabled && !RESIDENT_BOX.test(x.id ?? "")
   && (x.tag === "TEXTAREA" || (x.tag === "INPUT" && (x.type || "text") === "text" && !/score|rating/i.test(`${x.name ?? ""} ${x.id ?? ""}`)));
 // Before Apply writes into a box: it must still be on the page, holding what it held when asked. "" when fine.
 export const boxProblem = (box, before) => !box?.connected ? "That box is no longer on screen. Open it, tap in it and ask again."
@@ -158,8 +161,10 @@ export const ASST_W = 420;
 export const MAIN_MIN = 480;
 // Open by itself? Only where it can sit beside the page (dock), never on a phone. pref: this device's last choice for
 // this kind of page ("open", "closed" or nothing). Session pages start open; other pages start closed.
-export const asstAutoOpen = ({ page, dock, pref }) => !!dock && page !== "live" && ( // In the session: kept out of the way (its button brings it back)
-  SESSION_PAGES.includes(page) ? pref !== "closed" : pref === "open");
+// vw: on a laptop under SESSION_WIDE px a session page starts with it folded to its side tab, so the stage is not squeezed.
+export const SESSION_WIDE = 1280;
+export const asstAutoOpen = ({ page, dock, pref, vw = Infinity }) => !!dock && page !== "live" && ( // In the session: kept out of the way (its button brings it back)
+  SESSION_PAGES.includes(page) ? (vw < SESSION_WIDE ? pref === "open" : pref !== "closed") : pref === "open");
 // Side by side with the page: the icon rail (72), the residents list (240, if shown) and at least MAIN_MIN for the page.
 // The profile panel (300) stays only if there is room for it too; the residents list becomes a drawer before the
 // assistant falls back to sliding over the page (null: under 900px, or no room even then).

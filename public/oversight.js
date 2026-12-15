@@ -24,6 +24,8 @@ const ALERT = {
 export function itemsFor(r, today) {
   const out = [], add = (level, kind, text, href) => out.push({ level, kind, text, href, r });
   const file = (tab = "") => `#/residents/${r.id}${tab ? `/${tab}` : ""}`;
+  // Nobody to visit them: urgent, and one click opens the staff picker on the Residents page.
+  if (!r.worker && !r.archived) add(0, "No key worker", r.workerWhy ? `${r.workerWhy}: pick someone` : "Pick a key worker", `#/residents?assign=${encodeURIComponent(r.id)}`);
   // The same flag on several notes is one item, with how many times and on which dates; it opens the latest note.
   const open = (r.flags ?? []).filter((f) => f.status === "open" && f.noteId !== "draft" && f.type !== "tip");
   const dateOf = (f) => (r.notes ?? []).find((n) => n.id === f.noteId)?.date ?? f.at?.slice(0, 10) ?? "";
@@ -131,7 +133,7 @@ export function oversight(residents, today, role, plans = {}) {
   };
   const count = (lvl) => items.filter((x) => x.level === lvl).length;
   return `<section class="ov" aria-labelledby="ov-h"><div class="card"><div class="row between"><h2 id="ov-h">Needs your attention <span class="count">${items.length}</span></h2>
-      <div class="row"><a href="#/dayaudit">Today's audit</a><a href="#/workers">All workers</a><a href="#/digest">Weekly digest</a>${["manager", "auditor", "admin"].includes(role) ? '<a href="#/ailog">AI activity log</a>' : ""}${["auditor", "admin"].includes(role) ? '<a href="#/accesslog">File access log</a>' : ""}</div></div>
+      <div class="row"><a href="#/dayaudit">Today's audit</a><a href="#/workers">All workers</a><a href="#/digest">Due this week</a>${["manager", "auditor", "admin"].includes(role) ? '<a href="#/ailog">AI activity log</a>' : ""}${["auditor", "admin"].includes(role) ? '<a href="#/accesslog">File access log</a>' : ""}</div></div>
     <div class="muted">Every open issue across the team. Safeguarding first, then anything late, then what is due today. Open one to go straight to that part of the tenant's file.</div>
     <div class="ov-filters"><div class="chips" role="group" aria-label="Urgency">${LEVELS.map((l, i) => `<button class="chip" data-lvl="${i}" aria-pressed="true">${l.label} <b>${count(i)}</b></button>`).join("")}</div>
       <label>Worker <select data-f="worker"><option value="">Everyone</option>${workers.map((w) => opt(w.worker)).join("")}</select></label>

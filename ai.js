@@ -6,10 +6,48 @@ import { readFileSync, existsSync } from "node:fs";
 import { TYPES, classify, findCode, typeOf, typeName } from "./public/formtypes.js";
 import { readAnswers, welfareWriteUp, WELFARE_TAPS } from "./public/welfare.js";
 import { fallbackGuide, topicOf } from "./public/guide.js";
+import { BLOCK_TYPES } from "./public/material.js";
+import { askAbout } from "./public/voice.js";
+import { readTell } from "./public/tell.js";
+import { noteHeadings, tapSentences, stepSentence, crmFrom } from "./public/compile.js";
 const TYPE_KEYS = Object.keys(TYPES);
 
 const SYSTEM = readFileSync(new URL("./prompts/system.md", import.meta.url), "utf8");
-const MODEL = "claude-opus-5-5";
+// Which model does each AI job, and how hard it thinks. Opus for the record and the checks on it, Sonnet for quick help, Haiku for tiny, frequent jobs.
+// An admin can swap a job's model without a code change: AI_MODEL_WRITE=claude-sonnet-5-5 in the environment (README: "Which AI model does each job").
+const OPUS = "claude-opus-5-5", SONNET = "claude-sonnet-5-5", HAIKU = "claude-haiku-5-5";
+export const DEFAULT_MODEL = OPUS; // any mode missing from the table
+export const MODELS = {
+  // Opus: the signed record, the audit checks and anything that drafts risk or plans.
+  WRITE: [OPUS, "medium"], AUDIT: [OPUS, "high"], FILEAUDIT: [OPUS, "high"], EDIT: [OPUS, "low"], RISKDRAFT: [OPUS, "medium"], PLAN: [OPUS, "medium"],
+  // Sonnet: help while working; code checks each reply and the worker confirms it before it reaches the record.
+  PREPARE: [SONNET, "medium"], GUIDE: [SONNET, "medium"], HANDOUT: [SONNET, "medium"], TELL: [SONNET, "medium"], ELABORATE: [SONNET, "medium"],
+  STEPS: [SONNET, "medium"], ANALYSE: [SONNET, "medium"], RISKQ: [SONNET, "medium"], ASK: [SONNET, "medium"],
+  FLAGS: [SONNET, "medium"], // safeguarding is also caught by code flags and by WRITE (Opus) setting safeguardingFlag
+  READDOCS: [SONNET, "medium"], // not just sorting: it copies names, dates, risk scores and plans off scanned forms, too much for Haiku
+  WEEKLY: [SONNET, "low"], DIGEST: [SONNET, "low"], ASSIST: [SONNET, "low"], SEARCH: [SONNET, "low"], PAGEHELP: [SONNET, "low"], COUNCILLINES: [SONNET, "low"],
+  // Haiku: short, frequent jobs whose reply code checks or a person confirms.
+  WELFARE: [HAIKU, "medium"], SORT: [HAIKU, "low"], COLUMNS: [HAIKU, "low"],
+};
+export const modelFor = (mode, env = process.env) => env[`AI_MODEL_${mode}`]?.trim() || MODELS[mode]?.[0] || DEFAULT_MODEL;
+// Server-side refusal fallback: only these models take it (Haiku 5.5 has none; an unknown override gets none rather than a 400).
+const FALLBACK_OK = new Set([OPUS, SONNET, "claude-opus-5", "claude-fable-5-1", "claude-fable-5-2"]);
+export function requestFor(mode, env = process.env) {
+  const model = modelFor(mode, env);
+  return { model, effort: MODELS[mode]?.[1] ?? "medium", ...(FALLBACK_OK.has(model) && { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" }) };
+}
+
+// Cost of one call in pence, from the API's usage counts. US$ per million tokens: [input, output, cache read]; cache writes are 1.25x input.
+export const PRICES = { [OPUS]: [4, 20, 0.2], [SONNET]: [2, 10, 0.1], [HAIKU]: [0.1, 0.5, 0.01] };
+export const GBP_PER_USD = 0.8;
+export function costPence(model, u = {}) {
+  const [i, o, r] = PRICES[model] ?? PRICES[OPUS]; // shortcut: an unknown override is priced as Opus (the dearest), so the card never under-reports
+  const usd = ((u.input_tokens ?? 0) * i + (u.cache_creation_input_tokens ?? 0) * i * 1.25 + (u.cache_read_input_tokens ?? 0) * r + (u.output_tokens ?? 0) * o) / 1e6;
+  return usd * GBP_PER_USD * 100;
+}
+// Where each real call's usage goes (server.js keeps it in the store). Mode, model and token counts only: never any tenant text.
+let usageSink = () => {};
+export const onUsage = (f) => { usageSink = f; };
 // --demo gives demo logins and fictional data; add --real-ai to use real Claude with them (key from .env or `ant auth login`).
 export const DEMO = process.argv.includes("--demo");
 export const MOCK = process.env.MOCK_AI === "1" || (DEMO && !process.argv.includes("--real-ai"));
@@ -22,6 +60,8 @@ const Item = z.object({ title: z.string(), why: z.string() });
 // The only "AI suggests" flags the file audit may raise.
 export const FLAG_CODES = ["VAGUE_NOTES", "NO_OUTCOMES", "COPY_PASTE", "RISK_NOT_IN_ASSESSMENT", "MISSED_DISCLOSURE", "RISK_SCORE_MISMATCH", "RECORDS_CONFLICT"];
 
+// One block of a session material sheet. Rows of tables are never asked for: code fills them from the file.
+const MAT_BLOCK = z.object({ type: z.enum(BLOCK_TYPES), heading: z.string(), items: z.array(z.string()), cols: z.array(z.string()), text: z.string() });
 export const schemas = {
   PLAN: z.object({
     weeks: z.array(z.object({ week: z.number(), title: z.string(), outcome: z.string(), risk: z.string(), proof: z.string() })),
@@ -76,6 +116,10 @@ export const schemas = {
     flags: z.array(z.object({ code: z.enum(FLAG_CODES), detail: z.string(), source: z.string() })),
   }),
   WELFARE: z.object({ line: z.string() }),
+  // "Tell me about the visit": the worker's own account read into the write-up boxes. "" / [] / null for anything not said. Code checks it (public/tell.js).
+  TELL: z.object({ contactKind: z.enum(["session", "welfare", "phone", "missed", "noaccess"]), mode: z.string(), where: z.string(), minutes: z.number().nullable(), start: z.string(),
+    did: z.string(), residentDid: z.string(), outcome: z.string(), quotes: z.array(z.string()), presented: z.array(z.string()), safeguarding: z.enum(["", "none", "concern"]), safeguardingNote: z.string(),
+    nextSteps: z.array(z.object({ text: z.string(), who: z.string(), due: z.string() })) }),
   ELABORATE: z.object({ text: z.string(), questions: z.array(z.string()) }),
   STEPS: z.object({ suggestedSteps: z.array(z.object({ text: z.string(), due: z.string(), who: z.string(), whoKind: z.enum(["worker", "resident", "agency"]), basis: z.string() })) }),
   ANALYSE: z.object({
@@ -87,7 +131,9 @@ export const schemas = {
     nextFocus: z.string(),
     questions: z.array(z.object({ text: z.string(), forRisk: z.string() })),
   }),
-  HANDOUT: z.object({ title: z.string(), sections: z.array(z.object({ heading: z.string(), lines: z.array(z.string()) })), translation: z.object({ language: z.string(), title: z.string(), sections: z.array(z.object({ heading: z.string(), lines: z.array(z.string()) })) }) }),
+  // With a KIND it is session material (public/material.js): the template's blocks reworded, same types in the same order; sections stay [].
+  HANDOUT: z.object({ kind: z.string(), title: z.string(), intro: z.string(), sections: z.array(z.object({ heading: z.string(), lines: z.array(z.string()) })), blocks: z.array(MAT_BLOCK),
+    translation: z.object({ language: z.string(), title: z.string(), intro: z.string(), sections: z.array(z.object({ heading: z.string(), lines: z.array(z.string()) })), blocks: z.array(MAT_BLOCK) }) }),
   // Session guide (public/guide.js checks it): steps and wording only. Services by directory id, never a name, number or link of its own.
   GUIDE: z.object({ before: z.array(z.string()), bring: z.array(z.string()),
     steps: z.array(z.object({ title: z.string(), say: z.string(), do: z.string(), together: z.array(z.string()), expect: z.string(), ifNo: z.string(), tips: z.array(z.string()), show: z.string(), showOther: z.string(), done: z.string(), serviceId: z.string(), why: z.string(), facts: z.array(z.string()) })),
@@ -144,7 +190,7 @@ export const schemas = {
 
 // After signing: never throws, so a failed analysis can never block or undo the signed note.
 export async function analyse(context, askFn = ask) {
-  const meta = { at: new Date().toISOString(), by: "AI", model: MOCK ? "demo mock" : MODEL };
+  const meta = { at: new Date().toISOString(), by: "AI", model: MOCK ? "demo mock" : modelFor("ANALYSE") };
   try { return { ...meta, result: await askFn("ANALYSE", context) }; } catch (e) { return { ...meta, failed: true, error: String(e?.message ?? e) }; }
 }
 
@@ -156,30 +202,59 @@ export function readJson(text, schema) {
   let data;
   try { data = JSON.parse(body.slice(body.indexOf("{"), body.lastIndexOf("}") + 1)); } catch { data = undefined; }
   const ok = schema.safeParse(data);
-  if (!ok.success) throw new Error("The assistant's reply could not be read. Please try again.");
+  if (!ok.success) throw aiErr("The AI's answer came back muddled. Your words are saved. Try again, or type it yourself.");
   return ok.data;
 }
 
 // files: [{ type: "application/pdf" | "image/png" | "image/jpeg", data: base64 }], sent before the text.
+// Workers see a plain sentence, never the raw API error.
+export function plainAiError(e) {
+  const m = String(e?.message ?? ""), st = e?.status;
+  if (/credit balance/i.test(m)) return "The AI is not available right now: the AI account needs more credit. Your work is saved. Tell your admin, or carry on without the AI.";
+  if (st === 401 || st === 403) return "The AI is not set up correctly. Your work is saved. Tell your admin.";
+  if (st === 429 || st === 529 || st >= 500) return "The AI is busy right now. Your work is saved. Please try again in a minute.";
+  return "The AI could not answer. Your work is saved. Please try again.";
+}
+
+// An AI failure: status 503 and ai, so the screen shows the kind "busy" message with Try again and Type it yourself.
+export const aiErr = (message) => Object.assign(new Error(message), { status: 503, extra: { ai: true } });
 export async function ask(mode, context, files = []) {
   if (MOCK) return mocks[mode](context, files);
   const docs = files.map((f) => ({ type: f.type === "application/pdf" ? "document" : "image", source: { type: "base64", media_type: f.type, data: f.data } }));
   const loose = LOOSE.has(mode);
+  const { model, effort, ...fallback } = requestFor(mode);
   const params = {
-    model: MODEL,
+    model,
     max_tokens: loose ? 32000 : 16000,
-    betas: ["server-side-fallback-2026-07-01"],
-    fallbacks: "default",
-    output_config: { effort: mode.endsWith("AUDIT") ? "high" : mode === "EDIT" ? "low" : "medium", ...(!loose && { format: betaZodOutputFormat(schemas[mode]) }) },
+    ...fallback,
+    output_config: { effort, ...(!loose && { format: betaZodOutputFormat(schemas[mode]) }) },
     system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } }],
     messages: [{ role: "user", content: [...docs, { type: "text", text: `MODE: ${mode}\nToday: ${new Date().toDateString()}\n\n${context}${loose ? `\n\nReply with only one JSON object, no other text, matching this JSON Schema:\n${JSON.stringify(z.toJSONSchema(schemas[mode]))}` : ""}` }] }],
   };
   // The long file audit streams: the SDK refuses a request that may take over 10 minutes without it.
-  const res = loose ? await client.beta.messages.stream(params).finalMessage() : await client.beta.messages.parse(params);
-  if (res.stop_reason === "refusal") throw new Error("The assistant declined this request. Please check the input with your manager.");
+  let res;
+  try { res = loose ? await client.beta.messages.stream(params).finalMessage() : await client.beta.messages.parse(params); }
+  catch (e) { console.error(e); throw aiErr(plainAiError(e)); }
+  logUsage(mode, res.model ?? model, res.usage);
+  if (res.stop_reason === "refusal") throw aiErr("The AI would not do this one. Your words are saved: type it yourself, or check with your manager.");
   if (loose) return readJson(res.content.filter((c) => c.type === "text").map((c) => c.text).join(""), schemas[mode]);
-  if (!res.parsed_output) throw new Error("The assistant's reply could not be read. Please try again.");
+  if (!res.parsed_output) throw aiErr("The AI's answer came back muddled. Your words are saved. Try again, or type it yourself.");
   return res.parsed_output;
+}
+
+export function logUsage(mode, model, u = {}) {
+  try {
+    usageSink({ at: new Date().toISOString(), mode, model, input: u.input_tokens ?? 0, output: u.output_tokens ?? 0, cacheRead: u.cache_read_input_tokens ?? 0, cacheWrite: u.cache_creation_input_tokens ?? 0, pence: Math.round(costPence(model, u) * 1000) / 1000 });
+  } catch (e) { console.error("AI cost log:", e); } // the log must never break an AI answer
+}
+
+// The AI costs card: today, the last 7 days, per session note (all AI spend ÷ notes written) and by model.
+export function costSummary(log = [], now = new Date()) {
+  const day = now.toISOString().slice(0, 10), weekAgo = new Date(now - 7 * 864e5).toISOString();
+  const sum = (rows) => Math.round(rows.reduce((a, x) => a + (x.pence ?? 0), 0) * 10) / 10;
+  const week = log.filter((x) => x.at >= weekAgo), notes = week.filter((x) => x.mode === "WRITE").length;
+  const models = [...new Set(week.map((x) => x.model))].map((m) => ({ model: m, calls: week.filter((x) => x.model === m).length, pence: sum(week.filter((x) => x.model === m)) })).sort((a, b) => b.pence - a.pence);
+  return { today: sum(log.filter((x) => x.at.startsWith(day))), week: sum(week), calls: week.length, notes, perNote: notes ? Math.round((sum(week) / notes) * 10) / 10 : null, models, logged: log.length };
 }
 
 // The full note (rmsDetails) has a word cap. Over it: one more try that cuts, keeping every fact; never padded.
@@ -212,45 +287,54 @@ function mockSteps(ctx) {
     ...(did ? [{ text: `Carry on together at the next session: ${did}`, due: "", who: `${name} and ${worker}`, whoKind: "resident", basis: did }] : []),
   ];
 }
-// Demo full note (rmsDetails): every answer and fact in the input, outcome first, nothing added. Short input makes a short note.
+// A concern raised in the app (POST /api/concern) on the session day: the one thing the note may say was done about it.
+// Nothing else is assumed (never "followed the safeguarding procedure"). flags: the resident's flags; date: YYYY-MM-DD.
+export const concernSent = (flags = [], date = "", ukDay = (t) => String(t).slice(0, 10), ukTime = (t) => String(t).slice(11, 16)) => {
+  const f = (flags ?? []).filter((x) => x.source === "concern" && ukDay(x.at) === date);
+  return f.length ? ` Sent to the manager in the app by ${f[0].by} at ${ukTime(f[0].at)}.` : "";
+};
+// Plain sentences for the demo note: no list dashes, no internal labels.
+const noDot = (s) => String(s).trim().replace(/[.\s]+$/, "");
+export const didWords = (sum) => { const items = String(sum ?? "").split(/(?:^|\s)-\s+/).map(noDot).filter(Boolean);
+  if (!items.length) return "We [NOT GIVEN].";
+  const parts = items.map((x, i) => (i === 0 ? x.replace(/^we\s+/i, "") : x).replace(/^./, (c) => c.toLowerCase()));
+  return `We ${parts.length < 2 ? parts[0] : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`}.`; };
+const followWords = (f) => { const m = String(f).match(/^(.*?):\s*(open|done|dropped)\b(.*)$/i); if (!m) return noDot(f);
+  return `${noDot(m[1]).replace(/^./, (c) => c.toLowerCase())} (${{ open: "still to do", done: "done", dropped: "dropped" }[m[2].toLowerCase()]}${noDot(m[3].replace(/^,\s*/, "")) ? `: ${noDot(m[3].replace(/^,\s*/, ""))}` : ""})`; };
+export const focusWords = (line, name) => { const [title, ...rest] = String(line).split(/\.\s+/), why = rest.join(". ");
+  const how = /chose it \(the resident's choice\)/.test(why) ? `${name} chose it` : /^Picked from/.test(why) ? "it came from the support plan" : /didn't mind/.test(why) ? `the worker chose it as ${name} didn't mind` : "";
+  return `Today's focus was ${noDot(title).replace(/^./, (c) => c.toLowerCase())}${how ? `; ${how}` : ""}.`; };
+// Demo full note (rmsDetails): the compiled note in its 11 parts (public/compile.js), every fact in the input, taps as sentences,
+// nothing added. Short input makes a short note; a part with nothing to say is left out.
 function mockRms(ctx) {
   const get = (k) => ctx.match(new RegExp(`^${k}: (.*)$`, "m"))?.[1] ?? "";
   const name = ctx.match(/RESIDENT: (\w+)/)?.[1] ?? "The resident", worker = ctx.match(/Worker: ([^.\n]+)\./)?.[1] ?? "the worker";
-  const mode = { "Phone call": "by phone", "Video call": "by video call" }[ctx.match(/^SESSION: [^,]*, ([^.]+)\./m)?.[1]] ?? "face to face";
+  const mode = { "Phone call": "by phone", "Video call": "by video call", "By Phone": "by phone", Video: "by video call" }[ctx.match(/^SESSION: [^,]*, ([^.]+)\./m)?.[1]] ?? "face to face";
   const goals = get("SUPPORT PLAN GOALS WORKED ON"), proof = get("PROOF SAVED"), follow = get("FOLLOW-UP FROM LAST TIME"), day = longDate(get("SESSION DATE"));
-  const steps = get("AGREED NEXT STEPS").split("; ").map((x) => x.match(/^(.+?) by (\d{4}-\d{2}-\d{2}), (.+)$/)).filter(Boolean).map((m) => `${m[1]}, by ${longDate(m[2])}, to be done by ${m[3]}`);
+  const steps = get("AGREED NEXT STEPS").split("; ").map((x) => x.match(/^(.+?) by (\d{4}-\d{2}-\d{2}), (.+?)(?: \[idea: (.+)\])?$/)).filter(Boolean)
+    .map((m) => stepSentence({ text: m[1], when: longDate(m[2]), who: m[3], idea: m[4] }));
   const lc = (s) => (s.startsWith(name) ? s : s.charAt(0).toLowerCase() + s.slice(1)), dot = (s) => s.replace(/\s*$/, "").replace(/([^.!?"])$/, "$1.");
   const given = (x) => x && !/NOT GIVEN/.test(x) ? x : "";
   const v = visitLines(ctx), sum = ctx.match(/WORKER SUMMARY:\n([^\n]*)/)?.[1] ?? "", outcome = get("WHAT CAME OUT OF IT \\(worker\\)");
-  const answers = [...ctx.matchAll(/^Q\d+: (.*)\nRESIDENT ANSWER \(as typed\): (.+)$/gm)].filter((m) => m[2].trim()).map((m) => `Asked ${lc(m[1].replace(/["“”]/g, "").replace(/\?.*$/, ""))}, ${name} answered: ${dot(m[2].trim())}`); // the question unquoted: quotes are for the resident's words only
+  const answers = [...ctx.matchAll(/^Q\d+: (.*)\nRESIDENT ANSWER \(as typed\): (.+)$/gm)].filter((m) => m[2].trim()).map((m) => `We asked: ${m[1].replace(/["“”]/g, "").trim().replace(/([^?])$/, "$1?")} ${name}'s answer: ${dot(m[2].trim())}`); // the question unquoted: quotes are for the resident's words only
   const extra = (get("WORKER'S ANSWERS TO EARLIER QUESTIONS \\(facts, in the worker's words\\)").split(" | ").filter(Boolean)).filter((x) => x.includes(" Answer: ")).map((x) => dot((x.split(" Answer: ")[1] ?? "").replace(/^./, (c) => c.toUpperCase())));
+  const well = get("WHAT'S GOING WELL \\(resident's words, quote exactly\\)"), felt = get("HOW THE RESIDENT FELT IT WENT"), material = get("MATERIAL USED"), words = ctx.match(/RESIDENT'S OWN WORDS \(quote exactly\): "(.*)"$/m)?.[1] ?? "";
+  const notGiven = ctx.match(/^RESIDENT'S OWN WORDS: none: (.*?) \(say so/m)?.[1] ?? "", stepsDone = get("STEP RESULTS \\(the worker's taps; each means only what it says\\)"); // said plainly: never a quote
+  const [H1, H2, H3, H4, H5, H6, H7, H8, H9, H10, H11] = noteHeadings(name);
+  const sg = v ? (/^CONCERN RAISED: /.test(v.sg) ? `A safeguarding concern was raised: ${dot(v.sg.replace(/^CONCERN RAISED: /, ""))}` : `No safeguarding concerns today.`) : "";
   return [
-    `On ${day} we worked on ${get("RISKS WORKED ON \\(risk assessment\\)") || "[NOT GIVEN]"}${given(goals) ? `, which links to ${name}'s support plan goal: ${lc(goals)}` : ""}.${follow && follow !== "none" ? ` We started from the step agreed last time: ${dot(follow)}` : ""}${get("FOCUS CHOSEN") ? ` Today's focus was ${get("FOCUS CHOSEN").replace(/^(.*?)\. /, (_, t) => `${lc(t)}: `)}` : ""}`,
-    `${name} and ${worker} met ${mode}${get("START") ? ` at ${get("START")}` : ""}.${v ? ` The session ${v.about.replace(/^started/, "started at").replace(/\.$/, "")}. ${name} presented as: ${lc(v.presented)}. Their room or home: ${lc(v.home)}. Safeguarding check: ${lc(v.sg)}. Time was spent as follows: ${v.time}.` : ""}`,
-    `During the session we ${lc(sum || "[NOT GIVEN]").replace(/^we /i, "").replace(/\.$/, "")}.${v && given(v.did) ? ` ${name} did this themselves: ${dot(lc(v.did))}` : ""}${extra.length ? ` ${extra.join(" ")}` : ""}`,
-    `What came out of it: ${dot(outcome || "[NOT GIVEN]")}${v && given(v.barriers) ? ` What got in the way: ${dot(lc(v.barriers))}` : ""}${answers.length ? ` ${answers.join(" ")}` : ""}`,
-    `What changed: ${name} said: "${ctx.match(/RESIDENT'S OWN WORDS \(quote exactly\): "(.*)"$/m)?.[1] ?? ""}"`,
-    proof === "none" ? `No proof was saved for the ${day} session, so it is recorded as talk only until the next step produces some.` : `Proof on file for ${name}: ${proof}.`,
-    `Next step for ${name}: ${steps.join("; ") || "[NOT GIVEN]"}.`,
-  ].join("\n\n");
-}
-// Demo CRM summary: the same facts as the note, as short labelled paragraphs.
-function mockCrm(ctx) {
-  const get = (k) => ctx.match(new RegExp(`^${k}: (.*)$`, "m"))?.[1] ?? "";
-  const name = ctx.match(/RESIDENT: (\w+)/)?.[1] ?? "The resident", worker = ctx.match(/Worker: ([^.\n]+)\./)?.[1] ?? "the worker";
-  const mode = ctx.match(/^SESSION: [^,]*, ([^.]+)\./m)?.[1] ?? "In person", proof = get("PROOF SAVED"), follow = get("FOLLOW-UP FROM LAST TIME");
-  const steps = get("AGREED NEXT STEPS").split("; ").map((x) => x.match(/^(.+?) by (\d{4}-\d{2}-\d{2}), (.+)$/)).filter(Boolean).map((m) => `${m[1]}, by ${longDate(m[2])}, ${m[3]}`);
-  return [
-    `[Mock] Contact: ${longDate(get("SESSION DATE"))}, ${mode.toLowerCase()} session with ${name} and ${worker}.`,
-    ...(visitLines(ctx) ? [`Presentation and safeguarding: ${visitLines(ctx).presented}; safeguarding check: ${visitLines(ctx).sg}.`] : []),
-    `Goal / risk: ${get("RISKS WORKED ON \\(risk assessment\\)") || "[NOT GIVEN]"}${get("SUPPORT PLAN GOALS WORKED ON") ? `; support plan goal: ${get("SUPPORT PLAN GOALS WORKED ON")}` : ""}.`,
-    `Follow-up from last time: ${follow && follow !== "none" ? follow : "None"}.`,
-    `What we did: ${(ctx.match(/WORKER SUMMARY:\n([^\n]*)/)?.[1] ?? "[NOT GIVEN]").replace(/\.$/, "")}.`,
-    `What came out of it: ${get("WHAT CAME OUT OF IT \\(worker\\)") || "[NOT GIVEN]"}.`,
-    `What changed: ${name} said: "${ctx.match(/RESIDENT'S OWN WORDS \(quote exactly\): "(.*)"$/m)?.[1] ?? ""}"`,
-    `Proof: ${proof && proof !== "none" ? proof : "Talk only: no proof yet."}`,
-    `Next step: ${steps.join("; ") || "[NOT GIVEN]"}.`,
-  ].join("\n\n");
+    `${H1}: We worked on ${get("RISKS WORKED ON \\(risk assessment\\)") || "[NOT GIVEN]"}${(([, c]) => (c ? ` on the risk assessment (${c})` : ""))(get("FORM CODES").match(/\b([A-Z]+-?\d+) = Risk assessment/) ?? [])}${given(goals) ? `, which links to ${name}'s support plan goal: ${lc(goals)}` : ""}.${follow && follow !== "none" ? ` We started from what was agreed last time: ${follow.split("; ").map(followWords).join("; ")}.` : ""}${get("FOCUS CHOSEN") ? ` ${focusWords(get("FOCUS CHOSEN"), name)}` : ""}`,
+    `${H2}: On ${day}, ${name} and ${worker} met ${mode}${get("START") && !v ? ` at ${get("START")}` : ""}.${v ? ` The session ${v.about.replace(/^started/, "started at").replace(/\.$/, "")}. ${tapSentences({ first: name, presented: v.presented.split("; "), home: given(v.home) })} Time was spent as follows: ${v.time}.` : ""}`,
+    `${H3}: ${didWords(sum)}${stepsDone ? ` Steps: ${dot(stepsDone)}` : ""}${material ? ` We filled in the ${material} together.` : ""}${extra.length ? ` ${extra.join(" ")}` : ""}`,
+    v && given(v.did) ? `${H4}: ${dot(v.did.replace(/^./, (c) => c.toUpperCase()))}` : "",
+    `${H5}: ${dot(outcome || "[NOT GIVEN]")} ${proof === "none" ? "No proof was saved, so this is recorded as talk only until the next step produces some." : `Proof on file: ${dot(proof)}`}`,
+    `${H6}: ${notGiven ? `${dot(notGiven)}` : `${name} said: "${words}"`}${answers.length ? ` ${answers.join(" ")}` : ""}`,
+    well ? `${H7}: ${name} said: "${well}"` : "",
+    felt ? `${H8}: ${((pick, rest) => `${name} said today felt ${pick.toLowerCase()}${rest ? `: ${rest}` : "."}`)(felt.split(", ")[0], felt.split(", ").slice(1).join(", "))}` : "",
+    sg ? `${H9}: ${sg}` : "",
+    v && given(v.barriers) ? `${H10}: ${dot(v.barriers.replace(/^./, (c) => c.toUpperCase()))}` : "",
+    `${H11}: ${steps.join(" ") || "[NOT GIVEN]"}`,
+  ].filter(Boolean).join("\n\n");
 }
 // Demo reader: reads the words inside an uncompressed PDF (the made-up forms in fixtures/forms), so the type comes from the content.
 // Photos and other PDFs have no readable words here, so the demo falls back to the file name.
@@ -308,6 +392,17 @@ const chosenPrep = (ctx) => {
   const m = ctx.match(/^([A-Z]+) CHOSE TODAY'S FOCUS: "(.*?)"(?: \(risk: (.*?)\))?\. (.*?)\. Use it/m);
   if (!m) return null;
   const [, who, t, risk = "", how] = m, name = who[0] + who.slice(1).toLowerCase(), checks = ctx.match(/Keep a quick check-in on (.*?) \(/)?.[1].split(" and ") ?? [];
+  const type = ctx.match(/^SESSION TYPE: (review|appt)\b/m)?.[1], q = (text) => ({ text, forRisk: risk });
+  if (type) return { // the session types: questions in the type's own order, nothing else made up
+    proofToCollect: type === "review" ? ["Photo of the signed support plan and risk assessment", "The new targets with their dates"] : ["Photo of the appointment letter", "Outcome letter, prescription or next appointment card"],
+    whereNow: `${how}: ${t}.`, mainFocus: t, checkIns: checks, whyThisFocus: `${how}.`,
+    plannedOutcome: type === "review" ? `[Mock] ${name}'s support plan and risks reviewed area by area, with new targets and dates, signed by both.` : `[Mock] ${name} goes to the appointment with support; what was agreed and the next date are written down.`,
+    questions: (type === "review" ? ["[Mock] How do you feel things have gone since the last review?", "[Mock] Which area has got better, and which has got harder?", "[Mock] What do you want to get done before the next review?"]
+      : ["[Mock] What do you want to ask at the appointment?", "[Mock] What help would you like from me while we are there?", "[Mock] How did it feel for you, and what happens next?"]).map(q),
+    before: type === "review" ? [{ title: "Read the last review and the risk scores", why: "So you can say what changed." }, { title: "Tell a colleague your visit times", why: "Lone working." }] : [{ title: "Check the appointment letter", why: "Date, time and place." }, { title: "Tell a colleague where you are going", why: "Lone working." }],
+    bring: type === "review" ? [{ title: "The support plan and risk assessment", why: `So ${name} can sign the review.` }] : [{ title: "The appointment letter", why: "It is the proof, and it says where to go." }],
+    after: [{ title: "Save proof the same day", why: "A note without proof counts as talk only." }],
+  };
   return {
     proofToCollect: [`Something that shows the step on ${t}: a letter, screenshot or photo`],
     whereNow: `${how}: ${t}.`,
@@ -318,6 +413,7 @@ const chosenPrep = (ctx) => {
       { text: `What is happening with ${t} right now?`, forRisk: risk },
       { text: `What is one small step on ${t} you could do this week?`, forRisk: risk },
       ...checks.map((c) => ({ text: `Quick check-in: how are things with ${c.replace(/\s*\(\d+\)/, "").toLowerCase()}?`, forRisk: c })),
+      ...[ctx.match(/^RELATED TOPIC: (.*?)\. /m)?.[1]].filter(Boolean).map((rel) => ({ text: `Does ${rel.toLowerCase()} affect how things are with ${t.toLowerCase()}? Tell me in your words.`, forRisk: risk })),
     ],
     before: [{ title: "Read last week's note", why: "Start from what was agreed." }, { title: "Tell a colleague your visit times", why: "Lone working." }],
     bring: [{ title: `Anything about ${t} (letters, numbers, forms)`, why: `So ${name} can act on it today.` }],
@@ -325,7 +421,15 @@ const chosenPrep = (ctx) => {
   };
 };
 
+// Demo session material: the template as given, marked [Mock], and in the other language when ALSO IN names one.
+const mockMaterial = (ctx) => {
+  const t = JSON.parse(ctx.match(/^TEMPLATE: (.*)$/m)[1]), lang = ctx.match(/^ALSO IN: (.*)$/m)?.[1] ?? "";
+  const blocks = (tag) => t.blocks.map((b) => ({ type: b.type, heading: `${tag}${b.heading ?? ""}`, items: (b.items ?? []).map((x) => (x ? `${tag}${x}` : x)), cols: (b.cols ?? []).map((x) => `${tag}${x}`), text: b.text ? `${tag}${b.text}` : "" }));
+  return { kind: t.kind, title: `[Mock] ${t.title}`, intro: t.intro, sections: [], blocks: blocks(""),
+    translation: { language: lang, title: lang ? `[Mock ${lang}] ${t.title}` : "", intro: lang ? `[Mock ${lang}] ${t.intro}` : "", sections: [], blocks: lang ? blocks(`[Mock ${lang}] `) : [] } };
+};
 const mocks = {
+  TELL: (ctx) => readTell(ctx.split("WHAT THE WORKER SAID:\n")[1] ?? "", { first: ctx.match(/^RESIDENT: (\w+)/m)?.[1] ?? "", worker: ctx.match(/^WORKER: (.*)$/m)?.[1] ?? "", today: ctx.match(/^TODAY: (\S+)/m)?.[1] }),
   RISKQ: (ctx) => {
     const lines = answerLines(ctx);
     return { questions: flaggedOf(ctx).flatMap(([id]) => lines.filter((x) => x.area === id && !x.words && x.key !== "rating" && !/^(No|Yes)$/.test(x.answer)).slice(0, 1)
@@ -371,17 +475,17 @@ const mocks = {
   }),
   WRITE: (ctx) => ({
     sections: [
-      ...(visitLines(ctx) ? [{ heading: "About the visit", text: `[Mock] ${visitLines(ctx).about} Presented as: ${visitLines(ctx).presented}. Room or home: ${visitLines(ctx).home}. Safeguarding check: ${visitLines(ctx).sg}. Time: ${visitLines(ctx).time}.`, source: "worker" }] : []),
+      ...(visitLines(ctx) ? [{ heading: "About the visit", text: `[Mock] ${visitLines(ctx).about} How they seemed: ${visitLines(ctx).presented}. Room or home: ${visitLines(ctx).home}. Safeguarding check: ${visitLines(ctx).sg}. Time: ${visitLines(ctx).time}.`, source: "worker" }] : []),
       { heading: "Goal / risk", text: ctx.match(/RISKS WORKED ON \(risk assessment\): ([^\n]*)/)?.[1] + "; " + ctx.match(/GOALS WORKED ON: ([^\n]*)/)?.[1], source: "plan" },
       { heading: "What we did", text: "[Mock] " + (ctx.match(/^FOCUS CHOSEN: (.*)$/m)?.[1].replace(/^(.*?)\. (.*)\.$/, "Focus: $1. $2. ") ?? "") + (ctx.match(/WORKER SUMMARY:\n([^\n]*)/)?.[1] ?? ""), source: "worker" },
       { heading: "What came out of it", text: "[Mock] " + (ctx.match(/WHAT CAME OUT OF IT \(worker\): ([^\n]*)/)?.[1] ?? "[NOT GIVEN]").replace(/\.$/, "") + ".", source: "worker" },
-      { heading: "What changed", text: `${ctx.match(/RESIDENT: (\w+)/)?.[1] ?? "The resident"} said: "${ctx.match(/RESIDENT'S OWN WORDS \(quote exactly\): "(.*)"$/m)?.[1] ?? ""}"`, source: "resident" },
+      { heading: "What changed", text: ctx.match(/^RESIDENT'S OWN WORDS: none: (.*?) \(say so/m)?.[1] ? `${ctx.match(/^RESIDENT'S OWN WORDS: none: (.*?) \(say so/m)[1]}.` : `${ctx.match(/RESIDENT: (\w+)/)?.[1] ?? "The resident"} said: "${ctx.match(/RESIDENT'S OWN WORDS \(quote exactly\): "(.*)"$/m)?.[1] ?? ""}"`, source: "resident" },
       { heading: "Proof", text: /PROOF SAVED: none/.test(ctx) ? "Talk only: no proof yet." : ctx.match(/PROOF SAVED: ([^\n]*)/)[1] + " (saved to Proofs).", source: "worker" },
     ],
     nextStep: "Thu 17 Dec: check the budget again.",
     rmsDetails: mockRms(ctx),
     suggestedSteps: mockSteps(ctx),
-    crmSummary: mockCrm(ctx),
+    crmSummary: crmFrom(mockRms(ctx), ctx.match(/RESIDENT: (\w+)/)?.[1]),
     questionsBeforeApproval: /PROOF SAVED: none/.test(ctx) ? ["Was proof saved? If so, what and where?"] : [],
     safeguardingFlag: false,
     safeguardingMessage: "",
@@ -458,7 +562,8 @@ const mocks = {
     if (/^LOCKED: yes/m.test(ctx)) return { changes: [{ section: "Late entry", before: "", after: `[Mock] Clarification added at the worker's request (${instruction}). The original note above is unchanged.`, why: `Worker asked: ${instruction}` }], cannotDo: "" };
     const inSec = (t) => sections.find((s) => s.text.includes(t));
     if (fix && inSec(fix)) {
-      const after = fix.replace(/\b(discussed|talked about|chatted|spoke about)\b/gi, "worked through").replace(/\b(Sam|Alex)( \w+)?\b/g, "another resident");
+      if (/^\[[^\]]+\]$/.test(fix)) return { changes: [{ section: inSec(fix).heading, before: fix, after: "", why: "[Mock] Takes out the unfilled blank." }], cannotDo: "" };
+      const after = fix.replace(/\b(discussed|talked about|chatted|spoke about)\b/gi, "worked through").replace(/\b(Sam|Alex)( \w+)?\b/g, (m) => (/another resident/i.test(instruction) ? "another resident" : m));
       return { changes: [{ section: inSec(fix).heading, before: fix, after: after === fix ? `[Mock] ${fix}` : after, why: "[Mock] Fixes the flagged text using only what is already there." }], cannotDo: "" };
     }
     const did = sections.find((s) => /did/i.test(s.heading)) ?? sections[0], quoted = sections.find((s) => /"[^"]+"/.test(s.text)), crm = sections.find((s) => s.heading === "CRM summary");
@@ -562,7 +667,7 @@ const mocks = {
     const get = (k) => ctx.match(new RegExp(`^${k}: (.*)$`, "m"))?.[1] ?? "";
     const risks = get("RISKS").split("; ").filter(Boolean), goals = get("GOALS").split("; ").filter(Boolean), words = get("WORDS"), proof = get("PROOF"), steps = JSON.parse(get("NEXT STEPS") || "[]");
     const scores = Object.fromEntries(get("RISK SCORES").split("; ").map((x) => [x.replace(/ \d+$/, ""), +x.match(/\d+$/)?.[0]]));
-    const main = risks[0] ?? "the main risk", step = steps[0]?.text ?? "the next step";
+    const main = risks[0] ?? "the main risk", step = steps[0]?.text ?? "the next step", name = ctx.match(/^(?:RESIDENT|NAME): (\w+)/m)?.[1] ?? "";
     return {
       worked: [...risks.map((area) => ({ area, kind: "risk", moved: words ? "better" : "unclear", evidence: words ? `"${words}"` : "No change recorded.", source: "Note: What changed" })),
         ...goals.map((area) => ({ area, kind: "goal", moved: "unclear", evidence: "[Mock] Worked on; no measure yet.", source: "Note: Goal / risk" }))],
@@ -571,7 +676,7 @@ const mocks = {
       journey: risks.filter((x) => scores[x]).map((risk) => ({ risk, now: scores[risk], suggested: proof !== "none" ? Math.max(1, scores[risk] - 1) : scores[risk], why: proof !== "none" ? "[Mock] Outcome with proof on file; check at review." : "[Mock] Talk only, so no change suggested.", source: "Note: Proof" })),
       concerns: [],
       nextFocus: `${main}: follow up "${step}"`,
-      questions: [{ text: `Did "${step}" happen? What came of it?`, forRisk: main }, { text: `In your own words, how is ${main.toLowerCase()} going this week?`, forRisk: main },
+      questions: [{ text: askAbout(steps[0] ?? {}, name) || "How have things been for you since last time?", forRisk: main }, { text: `In your own words, how is ${main.toLowerCase()} going this week?`, forRisk: main },
         ...goals.slice(0, 1).map((g) => ({ text: `What is the next small step towards "${g}"?`, forRisk: g }))],
     };
   },
@@ -624,7 +729,10 @@ const mocks = {
   },
   // Mock pretends the new forms show each 5+ risk one point lower, with a plan.
   HANDOUT: (ctx) => {
+    if (/^KIND: /m.test(ctx)) return mockMaterial(ctx);
     const name = ctx.match(/^RESIDENT: ([^ ,]+)/m)?.[1] ?? "you", focus = ctx.match(/^TODAY'S FOCUS: (.*)$/m)?.[1] ?? "today's goal", lang = ctx.match(/^ALSO IN: (.*)$/m)?.[1] ?? "";
+    const rb = (ctx.split(/^READ BACK.*$/m)[1] ?? "").split("\n").filter((l) => l.startsWith("- ")).map((l) => l.slice(2));
+    if (rb.length) return { title: "Read back", sections: [{ heading: "Read back", lines: rb }], translation: { language: lang, title: `[Mock ${lang}] Read back`, sections: [{ heading: `[Mock ${lang}]`, lines: rb.map((l) => `[Mock ${lang}] ${l}`) }] } };
     const help = (ctx.split(/^WHO CAN HELP.*$/m)[1] ?? "").split("\n").filter((l) => l.startsWith("- ")).map((l) => l.slice(2));
     const sections = [{ heading: "What we are working on", lines: [`[Mock] ${focus}.`] }, { heading: "Steps", lines: ["1. We look at it together today.", "2. You try the next step this week.", "3. We check how it went next time."] }, ...(help.length ? [{ heading: "Who can help", lines: help }] : []), { heading: "Bring next time", lines: ["Any letters about this."] }];
     return { title: `${name}'s plan for today`, sections, translation: { language: lang, title: lang ? `[Mock ${lang}] ${name}'s plan for today` : "", sections: lang ? sections : [] } };
@@ -633,7 +741,7 @@ const mocks = {
   GUIDE: (ctx) => {
     const input = JSON.parse(ctx.match(/^INPUT: (.*)$/m)[1]), svc = JSON.parse(ctx.match(/^SERVICES[^:]*: (.*)$/m)[1]), who = JSON.parse(ctx.match(/^PERSON: (.*)$/m)[1]);
     const person = { first: who.firstName, language: who.language, flags: who.flags, facts: JSON.parse(ctx.match(/^FACTS[^:]*: (.*)$/m)[1]) };
-    const g = fallbackGuide({ ...input, topic: topicOf(input.topic) }, svc.map((x) => ({ ...x, refer: [] })), person);
+    const g = fallbackGuide({ ...input, topic: topicOf(input.topic), also: topicOf(input.related) }, svc.map((x) => ({ ...x, refer: [] })), person);
     return { ...g, steps: g.steps.map((x) => ({ ...x, title: `[Mock] ${x.title}`, showOther: who.language ? `[Mock ${who.language}] ${x.show}` : "", why: x.facts.length ? "[Mock] Because of what the file says." : "" })), services: svc.slice(0, 3).map((x) => ({ id: x.id, why: `[Mock] Works on ${String(input.topic).toLowerCase()}.` })) };
   },
   // Demo: the type from the words in the file when it has any (see textOf), else from the file name.

@@ -1,7 +1,8 @@
 // In the session: the rules for the screen used WITH the resident (liveview.js), shared by the page and the tests. Pure.
 // Everything here is built only from what the worker tapped or typed during the session: nothing is made up.
-import { starterText, TOPICS, topicOf } from "./guide.js";
+import { TOPICS, topicOf } from "./guide.js";
 import { canWriteNote, roundTo5 } from "./timeline.js";
+import { strengthsQ } from "./voice.js";
 
 // The steps to follow: the Session guide's, or (no guide yet) from Get ready's focus, so the screen still works.
 // The same sections as the guide's (together, expect, ifNo, tips, show), from Get ready and the topic's own text in guide.js.
@@ -10,9 +11,9 @@ export function liveSteps(prep = {}) {
   const focus = prep.mainFocus || "today's focus", t = TOPICS.find((x) => x.id === topicOf(focus));
   const act = t ? `${t.act[0].toUpperCase()}${t.act.slice(1)}.` : "Do one small step on it together.";
   return [
-    { title: "Check in", say: `Ask: "How have things been since last time?"${prep.checkIns?.length ? ` Check in on: ${prep.checkIns.join(", ")}.` : ""}`, why: "Start with how they are before the main work.",
+    { title: "Check in", say: `Ask: "How have things been since last time?" Then: "${strengthsQ(true)}"${prep.checkIns?.length ? ` Check in on: ${prep.checkIns.join(", ")}.` : ""}`, why: "Start with how they are before the main work.",
       together: ["Ask how things have been.", "Listen, and let them lead.", ...(prep.checkIns ?? []).slice(0, 2).map((c) => `Check in on ${c}.`)], expect: "About 5 minutes.",
-      ifNo: "That's OK. Ask what would make today useful for them.", tips: ["Use Their words at the top to save what they say exactly."], show: "How have things been since last time?" },
+      ifNo: "That's OK. Ask what would make today useful for them.", tips: ["Use Their words at the top to save what they say exactly."], show: `How have things been since last time? ${strengthsQ(true)}` },
     { title: focus, say: prep.plannedOutcome ? `Aim for today: ${prep.plannedOutcome}` : "", do: prep.whereNow ? `Where things are now: ${prep.whereNow}` : "", why: prep.whyThisFocus || "Today's focus from Get ready.",
       together: [act, "Let them do as much as they can.", "Write down any reference number."], expect: t?.expect[0] ?? "Things can take time. Small steps count.",
       ifNo: "That's OK. Agree when to try again, and write it as a next step.", tips: [t?.bring[0] && `Have ready: ${t.bring[0]}.`, t?.problems[0]].filter(Boolean),
@@ -33,57 +34,102 @@ export function splitQuote(said = "", now = "") {
 // The tasks on the session screen, one per screen, in this order: the guide's first step (checking in), last time's
 // agreed steps and check-in questions from Get ready, the other Get ready questions, the guide's middle steps, the
 // safeguarding check, and agreeing the next step last. Every guide step and every Get ready question is a task.
-const opening = (q) => q?.forRisk === "Last time's next step" || /^Did ".*" happen\?|check-in|how (are|have) things/i.test(q?.text ?? "");
+const opening = (q) => q?.forRisk === "Last time's next step" || /^Last time (you|we)\b|check-in|how (are|have) things/i.test(q?.text ?? "");
 // Today's focus: the step just before agreeing the next step (the main piece of work), or the only one.
 export const focusStep = (steps) => (steps.length >= 3 ? steps.length - 2 : 0);
 export function liveTasks(steps = [], questions = []) {
   const qs = questions.map((q, k) => ({ id: `q${k}`, kind: "ask", k, title: q?.text ?? String(q) }));
   const st = steps.map((x, i) => ({ id: `s${i}`, kind: "step", i, title: x.title, ...(i === focusStep(steps) && { required: true, focus: true }) }));
-  const last = st.length > 1 ? st.pop() : null, head = st.length > 1 ? [st.shift()] : [];
+  let last = st.length > 1 ? st.pop() : null, head = st.length > 1 ? [st.shift()] : [];
+  // No doubles: the "Agree what's next" card (added by every caller) is the next step, and a "Last time…" question is the check on last time's step.
+  if (last && !last.focus && /next step/i.test(last.title)) last = null;
+  if (head[0] && !head[0].focus && /last time/i.test(head[0].title) && questions.some((q) => q?.forRisk === "Last time's next step" || /^Last time (you|we)\b/i.test(q?.text ?? ""))) head = [];
   return [...head, ...qs.filter((t) => opening(questions[t.k])), ...qs.filter((t) => !opening(questions[t.k])), ...st,
     { id: "sg", kind: "safe", title: "Safeguarding check", required: true }, ...(last ? [last] : [])];
 }
 // A task's outcome: { s: "done" | "not" | "no", why, at }, or null. A question with an answer (typed here or on Get ready)
 // is done; so is the safeguarding check once a worry was raised. live: the draft's live part; draft: the session draft.
 export function taskOut(t, live = {}, draft = {}) {
+  // A concern raised wins over an earlier "No worries" tap: the record must never say both.
+  if (t.kind === "safe" && live.caps?.some((c) => c.k === "worry")) return { s: "done", worry: true };
   const o = t.kind === "step" ? live.out?.[t.i] : live.more?.[t.id];
   if (o) return o;
   if (t.kind === "ask" && String(draft[t.id] ?? "").trim()) return { s: "done", answered: true };
-  if (t.kind === "safe" && live.caps?.some((c) => c.k === "worry")) return { s: "done", worry: true };
+  // The tap-first cards are done once their taps are in: a next step agreed; a face or how they seemed.
+  if (t.kind === "agree" && (live.next ?? []).some((x) => String(x.text ?? "").trim())) return { s: "done" };
+  if (t.kind === "felt" && (live.felt?.pick || (live.seemed ?? []).length)) return { s: "done" };
   return null;
+}
+// A next step typed on Agree what's next but not yet added (Add this step): kept when the worker taps Done, Next or Finish
+// instead, so typed words are never lost. live: { agree, next }. Returns true when one was added.
+export function keepTypedStep(live) {
+  const a = live.agree ?? {}, text = String(a.text ?? "").trim();
+  if (!text || (live.next ??= []).length >= 3) return false;
+  live.next.push({ text, who: a.who ?? "", due: a.due ?? "", idea: a.idea || "together", ...(a.size && { size: a.size }) });
+  live.agree = {};
+  return true;
 }
 export const undone = (tasks, live, draft) => tasks.filter((t) => !taskOut(t, live, draft));
 // Safeguarding and today's focus can't be left blank: Done, They said no, or Not today WITH a reason.
-export const outcomeOk = (t, s, why = "") => !t.required || s !== "not" || !!String(why).trim();
+// Today's focus Done needs one short line of what happened, in the worker's words (focusLine): a few words is enough.
+export const outcomeOk = (t, s, why = "") => !((t.required && s === "not") || (t.focus && s === "done")) || !!String(why).trim();
+export const FOCUS_ASK = "What happened? e.g. Rang the drop-in, booked Thursday 11am";
+export const focusLine = (steps, out) => String(out?.[focusStep(steps)]?.s === "done" ? out[focusStep(steps)].what ?? "" : "").trim();
 // Questions marked Not today or refused, for liveSuggest and writeUpFill.
 export const asksLeft = (tasks, live) => tasks.filter((t) => t.kind === "ask" && ["not", "no"].includes(live.more?.[t.id]?.s)).map((t) => ({ title: t.title, ...live.more[t.id] }));
 
 export const OUTCOME = { done: "Done", not: "Not today", no: "They said no" };
+// A guide step's result: one of six, each a tap that means only what it says. s keeps the three older states the rest of the
+// app reads (done, not today, said no); how is the result itself. Older taps with no how read as plain "done".
+export const STEP_RESULTS = { together: ["done", "Done together"], alone: ["done", "Did it alone"], tried: ["not", "Tried"], blocked: ["not", "Blocked"], declined: ["no", "Declined"], skipped: ["not", "Not discussed"] };
+export const resultLabel = (o) => STEP_RESULTS[o?.how]?.[1] ?? OUTCOME[o?.s] ?? "";
+// Each marked step as one literal line for the note writer: "Sort the letters: did it alone (found one deadline)".
+// Nothing is added: "alone" is never said for "together", and a tap never becomes a feeling or a change in ability.
+export function stepResults(steps = [], out = {}, first = "They") {
+  const say = { together: `done together with ${first}`, alone: `${first} did it alone`, tried: "tried, not finished", blocked: "blocked", declined: `${first} declined`, skipped: "not discussed" };
+  return Object.entries(out ?? {}).filter(([, o]) => o?.s).sort((a, b) => +a[0] - +b[0])
+    .map(([i, o]) => `${steps[i]?.title ?? `Step ${+i + 1}`}: ${say[o.how] ?? { done: "done", not: "not done today", no: `${first} said no` }[o.s]}${o.what || o.why ? ` (${String(o.what || o.why).trim()})` : ""}`);
+}
 // out: { [step index]: { s: "done" | "not" | "no", why, at } }
 const idx = (out, s) => Object.entries(out ?? {}).filter(([, o]) => o?.s === s).map(([i]) => +i).sort((a, b) => a - b);
 
-// "What you did together": the guide's own starter for the steps done (starterText), then the ones not done today or refused.
-export function liveStarter(steps, out, first = "They") {
-  const name = (i) => steps[i]?.title ?? `Step ${i + 1}`;
-  return [starterText(steps, idx(out, "done")),
-    ...idx(out, "not").map((i) => `- Not done today: ${name(i)}`),
-    ...idx(out, "no").map((i) => `- ${first} said no to: ${name(i)}${out[i].why ? ` (reason given: ${out[i].why})` : ""}`)].filter(Boolean).join("\n");
+// "What you did together": only lines the worker typed for a step marked Done. A bare tap on Done writes nothing: the
+// step's scripted "done" sentence is never put in, as it may not be what happened. Today's focus line goes to How it went
+// instead (writeUpFill), so it is not said twice. Steps not done go in notDoneLine.
+export const liveStarter = (steps, out) => idx(out, "done").filter((i) => i !== focusStep(steps))
+  .map((i) => String(out[i]?.what ?? "").trim()).filter(Boolean).map((t) => `- ${t}`).join("\n");
+
+// Steps marked Not today or They said no, as one short line the note writer can use under what got in the way or what's next:
+// "Not done today: X (reason), Y; Sam said no to: Z (reason)". Never in What we did.
+export function notDoneLine(steps, out, first = "They") {
+  const name = (i) => `${steps[i]?.title ?? `Step ${i + 1}`}${out[i].why ? ` (${out[i].why})` : ""}`, not = idx(out, "not").map(name), no = idx(out, "no").map(name);
+  return [not.length && `Not done today: ${not.join(", ")}`, no.length && `${first} said no to: ${no.join(", ")}`].filter(Boolean).join("; ");
 }
 
-// Not today and refused steps become suggestions the worker can accept: barriers ("What got in the way") and next steps.
-// asks: questions not asked today or refused (asksLeft), after the steps.
+// Not today and refused steps become next steps the worker can accept (today's focus first). Get ready's questions never
+// become "Ask again" steps; ones not asked or refused are offered as barriers only. asks: asksLeft().
 export function liveSuggest(steps, out, { first = "They", me = "", asks = [] } = {}) {
   const name = (i) => steps[i]?.title ?? `Step ${i + 1}`, who = me ? `${first} and ${me}` : first;
   return {
-    barriers: [...idx(out, "not").map((i) => `Not done today: ${name(i)}${out[i].why ? `: ${out[i].why}` : ""}`), ...idx(out, "no").map((i) => `${first} said no to ${name(i)}${out[i].why ? `: ${out[i].why}` : ""}`),
-      ...asks.map((a) => (a.s === "no" ? `${first} didn't want to answer: ${a.title}` : `Not asked today: ${a.title}`))],
-    next: [...[...idx(out, "not"), ...idx(out, "no")].sort((a, b) => (b === focusStep(steps)) - (a === focusStep(steps)) || a - b).map((i) => ({ text: `${out[i].s === "no" ? "Ask again about" : "Try again"}: ${name(i)}`, who, due: "" })),
-      ...asks.map((a) => ({ text: `Ask again: ${a.title}`, who, due: "" }))],
+    barriers: asks.map((a) => (a.s === "no" ? `${first} didn't want to answer: ${a.title}` : `Not asked today: ${a.title}`)),
+    next: [...idx(out, "not"), ...idx(out, "no")].sort((a, b) => (b === focusStep(steps)) - (a === focusStep(steps)) || a - b).map((i) => ({ text: `${out[i].s === "no" ? "Ask again about" : "Try again"}: ${name(i)}`, who, due: "" })),
   };
+}
+
+// Next-step ideas on the write-up: ones made from what was typed today first, then at most one "Try again" for an undone
+// guide step; 3 at most, none already written. With 2 or more steps written they fold behind "More ideas (N)".
+export function pickIdeas(typed = [], live = [], used = [], have = 0) {
+  const u = used.map((t) => String(t).trim().toLowerCase()).filter(Boolean), fresh = (x) => !u.includes(String(x.text).toLowerCase());
+  const again = live.filter((x) => fresh(x) && !/^Ask again: /.test(x.text)).slice(0, 1); // "Ask again:" came from Get ready's questions in older drafts
+  return { list: [...typed.filter(fresh), ...again].slice(0, 3), fold: have >= 2 };
 }
 
 // Their words, exactly as typed or said. One quote as it is; several each in quote marks.
 export const quotesText = (caps = []) => { const q = caps.filter((c) => c.k === "quote" && c.text).map((c) => c.text); return q.length > 1 ? q.map((t) => `“${t}”`).join(" ") : q[0] ?? ""; };
+
+// Where the visit was: one place, or a second when it moved ("Casey's room, then the GP surgery"), never a list.
+export const placeText = (where = "", also = "", first = "the resident") => [where, also].map((x) => String(x).trim()).filter(Boolean)
+  .map((x) => (x === "Resident's room" ? `${first}'s room` : x)).join(", then ");
 
 export const minutes = (from, to) => Math.max(1, Math.round((Date.parse(to) - Date.parse(from)) / 6e4));
 
@@ -94,17 +140,43 @@ export const minutes = (from, to) => Math.max(1, Math.round((Date.parse(to) - Da
 // show on next time's Get ready as agreed last time (openItems in timeline.js), like any next step.
 export function writeUpFill(draft, { steps, live, first, me, mode = "In Person", risk = "", asks = [] }) {
   const patch = {}, has = (k) => String(draft[k] ?? "").trim();
-  const starter = liveStarter(steps, live.out, first);
+  const starter = liveStarter(steps, live.out);
   if (starter) patch.sum = [has("sum"), ...starter.split("\n").filter((l) => !has("sum").includes(l))].filter(Boolean).join("\n");
+  patch.notDone = notDoneLine(steps, live.out, first);
+  patch.stepResults = stepResults(steps, live.out, first);
+  const what = focusLine(steps, live.out); // what happened on today's focus, the worker's own words, into What came out of it
+  if (what && !has("outcome").includes(what)) patch.outcome = [has("outcome"), what].filter(Boolean).join("\n");
   const q = quotesText(live.caps);
   if (q && !has("words")) patch.words = q;
-  if (live.start && live.end) { patch.start = roundTo5(new Date(live.start)); patch.len = String(minutes(live.start, live.end)); }
+  if (String(live.well ?? "").trim() && !has("well")) patch.well = live.well.trim(); // what's going well, word for word
+  if (live.felt?.pick && !has("felt")) patch.felt = live.felt.pick; // how they felt it went: their view, beside How they seemed
+  if (String(live.felt?.words ?? "").trim() && !has("feltw")) patch.feltw = live.felt.words.trim();
+  // Start to Finish is only the visit length when it is 2 hours or less; longer (the screen left open), the length is the
+  // time-on minutes and the write-up asks the worker to confirm it (longVisit). The 1.5-hour timer is separate.
+  if (live.start && live.end) {
+    const span = minutes(live.start, live.end), timeOn = [0, 1, 2].reduce((t, k) => t + (+draft[`tm${k}`] || 0), 0);
+    patch.start = roundTo5(new Date(live.start));
+    if (span <= 120) patch.len = String(span);
+    else { patch.longVisit = span; if (!draft.lenOk) patch.len = timeOn ? String(timeOn) : ""; }
+  }
   patch.how = mode;
   if (risk && !draft.risk?.length) patch.risk = [risk];
   patch.liveSuggest = liveSuggest(steps, live.out, { first, me, asks });
-  if (![0, 1, 2].some((i) => has(`n${i}`))) patch.liveSuggest.next.slice(0, 3).forEach((x, i) => { patch[`n${i}`] = x.text; patch[`w${i}`] = x.who; });
+  // Agreed on the session screen (taps or typing): the same boxes typing fills, with who, when and whose idea.
+  const agreed = (live.next ?? []).filter((x) => String(x.text ?? "").trim()).slice(0, 3);
+  if (agreed.length && ![0, 1, 2].some((i) => has(`n${i}`))) agreed.forEach((x, i) => Object.assign(patch, { [`n${i}`]: x.text.trim(), [`w${i}`]: x.who ?? "", [`d${i}`]: x.due ?? "", [`i${i}`]: x.idea || "together", [`z${i}`]: x.size ?? "" }));
+  if ((live.seemed ?? []).length && !(draft.presented ?? []).length) patch.presented = [...live.seemed]; // how they seemed: the same ticks as the write-up
+  if (!agreed.length && ![0, 1, 2].some((i) => has(`n${i}`))) patch.liveSuggest.next.slice(0, 3).forEach((x, i) => { patch[`n${i}`] = x.text; patch[`w${i}`] = x.who; });
   if (live.caps?.some((c) => c.k === "worry")) { patch.sg = "concern"; if (!has("sgnote")) patch.sgnote = live.caps.filter((c) => c.k === "worry").map((c) => c.text).join(" "); }
   return patch;
+}
+
+// The last 3 sessions' next steps (signed notes) were all the worker's to do ("Me") or the worker's idea: Agree what's next
+// gives a gentle nudge to let them take one. Never a block. me: the worker's name, as the "Me" chip writes it.
+export function workerLed(notes = []) {
+  const low = (x) => String(x ?? "").trim().toLowerCase();
+  const last = [...notes].filter((n) => n.nextSteps?.length).sort((a, b) => String(a.date).localeCompare(String(b.date))).slice(-3);
+  return last.length === 3 && last.every((n) => n.nextSteps.every((x) => x.idea === "mine" || (low(x.who) && [low(n.worker), "me"].includes(low(x.who)))));
 }
 
 // The 48-hour rule holds here too: an open session past it goes to a LATE ENTRY, never back to this screen.

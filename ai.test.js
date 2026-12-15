@@ -28,8 +28,8 @@ test("file audit JSON read from text is checked against the schema", async () =>
   const s = z.object({ headline: z.string(), rag: z.enum(["GREEN", "RED"]) });
   assert.deepEqual(readJson('```json\n{"headline":"ok","rag":"RED"}\n```', s), { headline: "ok", rag: "RED" });
   assert.deepEqual(readJson('Here it is: {"headline":"ok","rag":"GREEN"}', s), { headline: "ok", rag: "GREEN" });
-  assert.throws(() => readJson('{"headline":"ok","rag":"PINK"}', s), /could not be read/);
-  assert.throws(() => readJson("no json here", s), /could not be read/);
+  assert.throws(() => readJson('{"headline":"ok","rag":"PINK"}', s), /came back muddled/);
+  assert.throws(() => readJson("no json here", s), /came back muddled/);
 });
 
 test("demo analysis cites sources, quotes the resident exactly and only suggests scores", async () => {
@@ -111,7 +111,22 @@ test("Elaborate length targets per box", async () => {
   assert.match(elabInput({ kind: "risk", text: "x" }).input, /^TARGET WORDS: 40 to 80/m);
 });
 
-test("Elaborate: the demo links session facts into a longer paragraph, and an answered question is a fact next time", async () => {
+test("Elaborate writes out only the box's own words: a sentence from the plan or last time is taken out by code (worker test)", async () => {
+  const { stripAdded, checkElaborate } = await import("./public/aicore.js");
+  const typed = "saw robin in his room about 40 min, we did his bank stuff and rang the job centre", known = `Robin Placeholder\n${typed}`;
+  const ai = "We saw Robin in his room for about 40 minutes. We did his bank tasks together and rang the Job Centre. Today's focus was Rent paid on a set day. This followed on from the step agreed last time: keep going with work and training. This links to the Money and rent risk (4/10) on the plan. Picked from the plan: This week on the plan (this week on the plan).";
+  const s = stripAdded(ai, known);
+  assert.equal(s.text, "We saw Robin in his room for about 40 minutes. We did his bank tasks together and rang the Job Centre.");
+  assert.equal(s.removed.length, 4);
+  for (const bad of ["focus", "followed on", "4/10", "Picked from the plan"]) assert.ok(!s.text.includes(bad), bad);
+  assert.deepEqual(s.added, ["tasks"]); // shown to the worker to check before they tap Use this
+  assert.equal(checkElaborate(typed, s.text, [], known).ok, true);
+  // Quotes and the worker's own words pass untouched; a new service name is never kept.
+  assert.deepEqual(stripAdded('Paid rent with Alex. Said "I did it myself".', 'Alex\npaid rent w/ Alex; said "I did it myself"').removed, []);
+  assert.deepEqual(stripAdded("We rang the council. We looked at Citizens Advice.", "rang the council").removed, ["We looked at Citizens Advice."]);
+});
+
+test("Elaborate: the demo links session facts into a longer paragraph (guided risk only now), and an answered question is a fact next time", async () => {
   const { checkElaborate, elabInput, sessionFacts } = await import("./public/aicore.js");
   const r = { name: "Robin Example", risks: [{ name: "Money and debt", score: 8 }], goals: [{ text: "Pay rent on time", risk: "Money and debt" }],
     notes: [{ id: "n1", date: "2026-12-08", worker: "Jo", text: "Budget", nextSteps: [{ text: "Robin to ring the council about council tax", due: "2026-12-11" }], followUps: [], actions: [], risks: [] }], proofs: [] };
@@ -159,4 +174,32 @@ test("Elaborate never invents a feeling, a reaction or what someone said", async
   assert.match(checkElaborate(typed, "We rang the GP together. John seemed relieved.").reason, /"seemed"|"relieved"/);
   assert.equal(checkElaborate(typed, "We rang the GP together, and the GP told us that John has been accepted. John was happy with this.", [], "Worker's answers to your questions:\n- How did John react? he was happy").ok, true); // the worker's answer
   assert.equal(checkElaborate('rang GP; John said "brilliant"', 'We rang the GP. John said "brilliant".').ok, true); // their quoted words
+});
+
+test("AI errors reach workers as plain sentences", async () => {
+  const { plainAiError } = await import("./ai.js");
+  assert.match(plainAiError({ status: 400, message: "400 Your credit balance is too low to access the Anthropic API." }), /needs more credit/);
+  assert.match(plainAiError({ status: 529, message: "Overloaded" }), /busy/);
+  assert.match(plainAiError({ status: 401, message: "invalid x-api-key" }), /not set up/);
+  assert.doesNotMatch(plainAiError({ status: 400, message: "req_011 invalid_request_error" }), /req_|invalid_request/);
+});
+
+test("demo note turns task lists and focus labels into plain sentences", async () => {
+  const { didWords, focusWords } = await import("./ai.js");
+  assert.equal(didWords("- Checked last time's step: ring the GP. - Started on getting ID. - Agreed the next step."), "We checked last time's step: ring the GP, started on getting ID and agreed the next step.");
+  assert.equal(didWords("We read the letter together."), "We read the letter together.");
+  assert.equal(focusWords("Ring the GP together next week.. Picked from the plan and risks (Agreed last time); Jo kept it", "Dee"), "Today's focus was ring the GP together next week; it came from the support plan.");
+  assert.equal(focusWords("Money. Dee chose it (the resident's choice)", "Dee"), "Today's focus was money; Dee chose it.");
+});
+
+test("a safeguarding concern is written as the worker recorded it: never 'followed the safeguarding procedure'", async () => {
+  const { concernSent } = await import("./ai.js");
+  const flags = [{ source: "concern", by: "Jo Bloggs", at: "2026-12-13T23:48:00.000Z", text: "bruise on his arm" }, { source: "ai", at: "2026-12-13T10:00:00.000Z" }];
+  assert.equal(concernSent(flags, "2026-12-13"), " Sent to the manager in the app by Jo Bloggs at 23:48.");
+  assert.equal(concernSent(flags, "2026-12-12"), ""); // another day's concern says nothing about this session
+  const ctx = `RESIDENT: Robin Placeholder\nSESSION: 30 minutes, In person. Worker: Jo Bloggs.\nABOUT THE VISIT: started 10:00, 30 minutes, in person, at his room. Who was there: Robin.\nSAFEGUARDING CHECK: CONCERN RAISED: bruise on his arm, seemed scared of his mate.${concernSent(flags, "2026-12-13")}\nRESIDENT'S OWN WORDS (quote exactly): "ok"\nPROOF SAVED: none`;
+  const note = await ask("WRITE", ctx);
+  assert.match(note.rmsDetails, /bruise on his arm, seemed scared of his mate/);
+  assert.match(note.rmsDetails, /Sent to the manager in the app by Jo Bloggs/);
+  assert.doesNotMatch(JSON.stringify(note), /followed the safeguarding procedure|No safeguarding concerns/);
 });

@@ -16,7 +16,7 @@ export const GUIDES = [
   ] },
     steps: [
     "Open Today. Find the resident under Due today.",
-    "Tap Get ready. If there is no plan yet, tap Build plan first.",
+    "Tap Get ready. If there is no plan yet, tap Make a plan first.",
     "Check today's focus (tap Change to pick another), then tap Start session.",
     "Go through each task with them on the session screen, then tap Write it up now.",
     "On Write up and sign, answer what's still needed at the top, then tap Write the full note.",
@@ -39,7 +39,7 @@ export const GUIDES = [
   ] },
     steps: [
     "In a session, type a few short words in the box.",
-    "Tap Elaborate under the box.",
+    "Tap Write it out fully under the box.",
     "Read what it wrote. It only uses what you typed.",
     "Tap Use this, or Keep mine if yours is better.",
     "At the bottom of Write up and sign tap Write the full note.",
@@ -130,6 +130,34 @@ export const GUIDES = [
     "Open Today and look under Drafts in progress.",
     "Tap Continue. You go back to where you stopped.",
     "Or open the resident and tap Carry on with session.",
+  ] },
+  // The shared activity screen (activityview.js): one page per flow. Opened from today's focus in the session.
+  { group: "worker", roles: WRITERS, title: "Shared screen: sort out money together", go: "#/today", steps: [
+    "In the session, on today's focus, tap Do it together on screen. Turn the screen so you both see it. Pick Sort out my money.",
+    "They put in only what they want to share. Tap who is typing first. Leave an amount blank if they don't know it: it shows To check.",
+    "Move money between lines with Move, or drag one line onto another. The balance changes straight away.",
+    "Add what you agree as a card, with who and when. Tap Read it back, and let them change or pass any line.",
+    "Tap Hide (or Esc) at any time to go back to your screen. There, tick that the facts are right, and confirm each card. Only confirmed parts go in the note.",
+  ] },
+  { group: "worker", roles: WRITERS, title: "Shared screen: look for a job together", go: "#/today", steps: [
+    "On today's focus, tap Do it together on screen, then Look for a job. Ask what matters to them and tap it.",
+    "Add 2 or 3 adverts. They show side by side. They shortlist or rule out each one, with a reason in their words.",
+    "Add their own examples for what the advert asks. Tap After a prompt if you prompted them. That is fine and it is recorded honestly.",
+    "Drafted and Submitted are different. Submitted only counts once you tick that it was really submitted, on your screen.",
+    "Add agreed actions as cards (who, when). Read it back, then Hide. Confirm on your screen: open actions go to next week, not done.",
+  ] },
+  { group: "worker", roles: WRITERS, title: "Shared screen: drug use and recovery", go: "#/today", steps: [
+    "Only if they want to. On today's focus, tap Do it together on screen, then Drug use and recovery. It asks first: it is private and optional.",
+    "They choose a goal, what would help, and when they want support. Their priority goes in their own words.",
+    "Services come only from the Services directory. Talked about, Asked for and Made are different. Made only counts once you confirm it.",
+    "Private details stay off the shared read-back unless you tick OK to show. No medical advice: for health worries, the GP or the service.",
+    "If they tell you something worrying, Hide the screen and use Worried? as usual. Nothing on the shared screen is a safeguarding record.",
+  ] },
+  { group: "worker", roles: WRITERS, title: "Shared screen: a plan for alcohol", go: "#/today", steps: [
+    "Only if they want to. On today's focus, tap Do it together on screen, then Alcohol. They can say Not today.",
+    "They choose what they want help with, like getting to an appointment or a plan for a hard situation.",
+    "Make the plan real: a date, a support person and how to contact them. Record whether they said yes or not now to support.",
+    "An appointment or referral only counts once you confirm it was made. Read it back, then Hide and confirm on your screen.",
   ] },
   // Managers and auditors
   { group: "manager", roles: CHECKERS, title: "Run Today's audit", go: "#/dayaudit", steps: [

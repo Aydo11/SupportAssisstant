@@ -207,7 +207,7 @@ body:is(.asst-open,.asst-picking) .asst-target{outline:3px solid var(--brand);ou
 @media (prefers-reduced-motion:reduce){.asst-flash{animation:none;outline:3px solid var(--brand)}}
 
 /* The AI button on a box (boxai.js): over the box's top-right edge. Laptop: on hover or focus. Phone: always. */
-.ai-box-btn{position:absolute;z-index:5;display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 14px 0 11px;border-radius:999px;border:1px solid color-mix(in srgb,var(--brand) 55%,transparent);background:var(--raised,var(--card));color:var(--brand-text,var(--brand));font:700 14px var(--font);cursor:pointer;box-shadow:var(--shadow);opacity:0;pointer-events:none;transition:opacity .12s}
+.ai-box-btn{position:absolute;z-index:5;display:inline-flex;align-items:center;gap:6px;height:44px;padding:0 14px 0 11px;border-radius:999px;border:1px solid color-mix(in srgb,var(--brand) 55%,transparent);background:var(--raised,var(--card));color:var(--brand-text,var(--brand));font:700 14px var(--font);cursor:pointer;box-shadow:var(--shadow);opacity:0;pointer-events:none;transition:opacity .12s}
 .ai-box-btn[hidden]{display:none}
 .ai-box-btn:is(:hover,:focus-visible),.ai-box-btn:has(+ :is(textarea,input):is(:hover,:focus)){opacity:1;pointer-events:auto}
 .ai-box-btn:hover{background:var(--brand-soft)}
@@ -234,3 +234,24 @@ body:is(.asst-open,.asst-picking) .asst-target{outline:3px solid var(--brand);ou
 @keyframes ai-shim{from{background-position:120% 0}to{background-position:-120% 0}}
 @media (prefers-reduced-motion:reduce){.ai-p-work i,.ai-prompt.working{animation:none}}
 @media print{.ai-box-btn,.ai-prompt{display:none!important}}
+
+/* Phones and tablets: room under the page for the floating Ask AI and Stuck? buttons, so they never sit on the last
+   card or the Next bar once you scroll to the end. Session pages already have Ask AI: no Stuck? button there. */
+@media (max-width:899px){
+  body:not(.in-flow) main#app{padding-bottom:calc(150px + env(safe-area-inset-bottom))}
+  body.in-flow main#app{padding-bottom:calc(140px + env(safe-area-inset-bottom))}
+  body.in-flow .stuck-btn{display:none}
+}
+/* Phones: the AI button on a box takes its own line just above the box, on the left (clear of the Ask AI button on the
+   right), instead of floating over the question text or over the Next bar when the page scrolls. */
+@media (pointer:coarse),(max-width:599px){
+  .ai-box-btn{position:relative;display:flex;width:max-content;margin:4px auto 6px 0}
+  /* In a row with a microphone: the button gets a line of its own, so the box keeps its full width */
+  :is(.lv-in,.row):has(>.ai-box-btn){flex-wrap:wrap}
+  :is(.lv-in,.row)>.ai-box-btn+:is(textarea,input){flex:1 1 calc(100% - 64px)}
+}
+/* The one-time "Before you use the AI" card (aiui.js aiIntroOnce) */
+.ai-intro{border:0;border-radius:var(--radius);padding:18px;width:min(440px,calc(100vw - 24px));background:var(--card);color:var(--ink);box-shadow:var(--shadow-lg)}.ai-intro::backdrop{background:var(--scrim)}
+.ai-intro h2{margin:0}.ai-intro ul{margin:0;padding-left:1.2em;font-size:17px;line-height:1.5}
+/* The AI is busy or failed (aiui.js troubleHtml): a kind message and a way on */
+.ai-trouble{background:var(--sel-soft);border:1px solid var(--line);border-radius:8px;padding:10px 12px}.ai-trouble p{margin:0 0 8px}

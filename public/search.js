@@ -13,7 +13,7 @@ dlg.innerHTML = `<form method="dialog" class="search-top"><label class="sr" for=
 document.body.append(dlg);
 const input = dlg.querySelector("#gq"), body = dlg.querySelector(".search-body");
 
-const links = () => `<div class="row search-links"><a href="#/digest">Weekly digest</a>${["manager", "auditor", "admin"].includes(who().role) ? '<a href="#/ailog">AI activity log</a>' : ""}</div>`;
+const links = () => `<div class="row search-links"><a href="#/digest">Due this week</a>${["manager", "auditor", "admin"].includes(who().role) ? '<a href="#/ailog">AI activity log</a>' : ""}</div>`;
 const welcome = () => `<div class="muted">Type to search as you go. Press <b>Ask AI</b> (or Enter) to ask in plain English, for example:</div>
   <div class="chips">${EXAMPLES.map((x) => `<button type="button" class="pill soft ex">${esc(x)}</button>`).join("")}</div>${links()}`;
 // What to highlight on the page a result opens: the exact sentence of a note, a proof's name, flagged words.

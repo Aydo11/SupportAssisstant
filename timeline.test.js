@@ -242,7 +242,7 @@ test("sessionLeft: everything still needed to sign, in page order, while writing
 
   const steps = [{ text: "Call GP", due: "2026-12-17", who: "Jo" }];
   const full = { date: "2026-12-12", start: "10:00", duration: "45 minutes", location: "Room", present: "Alex and Jo", presented: ["Settled"], home: "Clean and tidy", safeguarding: "none", risks: ["Money"], goals: ["Maintain tenancy"],
-    summary: "word ".repeat(SESSION_RULES.minWordsDid), timeOn: [{ what: "Money", mins: 45 }], residentDid: "Rang them", words: "Good" };
+    summary: "word ".repeat(SESSION_RULES.minWordsDid), timeOn: [{ what: "Money", mins: 45 }], residentDid: "Rang the council themselves and gave their reference number", words: "Good" };
   const now = new Date(2026, 11, 12, 12);
   assert.deepEqual(sessionLeft(full, steps, { goalsNeeded: true, now }), []);
   assert.deepEqual(sessionLeft({ ...full, duration: "" }, steps, { now }).map((x) => x.ask), ["Add the length."]);
@@ -302,9 +302,9 @@ test("Get ready: a short handover from the last note, old or new", async () => {
 
 test("Get ready: last time's next steps are asked first, five questions at most", async () => {
   const { readyQuestions } = await import("./public/timeline.js");
-  const qs = [{ text: 'Did "Ring the GP" happen? What came of it?' }, { text: "How is money?" }, { text: "How is your mood?" }, { text: "Q4" }, { text: "Q5" }];
-  const out = readyQuestions([{ text: "Ring the GP" }, { text: "Bring the letter" }], qs).map((q) => q.text);
-  assert.deepEqual(out, ['Did "Ring the GP" happen? What came of it?', 'Did "Bring the letter" happen? What came of it?', "How is money?", "How is your mood?", "Q4"]);
+  const qs = [{ text: "Last time you were going to ring the GP. How did that go?" }, { text: "How is money?" }, { text: "How is your mood?" }, { text: "Q4" }, { text: "Q5" }];
+  const out = readyQuestions([{ text: "Ring the GP", who: "Sam" }, { text: "Bring the letter" }], qs, 5, "Sam").map((q) => q.text);
+  assert.deepEqual(out, ["Last time you were going to ring the GP. How did that go?", "Last time we agreed to bring the letter. How did that go?", "How is money?", "How is your mood?", "Q4"]);
   assert.deepEqual(readyQuestions([], qs.slice(1, 3)).map((q) => q.text), ["How is money?", "How is your mood?"]); // first visit: the prepared questions
 });
 
@@ -325,4 +325,10 @@ test("wellbeing checks: flagged when fewer than 3 in the last 7 days", async () 
   const r = (dates) => ({ name: "T", moveIn: "2026-10-01", risks: [], proofs: [], notes: dates.map(wb) });
   assert.match(alerts(r(["2026-12-10"]), "2026-12-12").find((a) => a.kind === "Welfare checks due").text, /1 of 3/);
   assert.ok(!alerts(r(["2026-12-07", "2026-12-09", "2026-12-11"]), "2026-12-12").some((a) => a.kind === "Welfare checks due"));
+});
+
+test("minutes on activities can't add up to more than the session", () => {
+  const i = { duration: "20 minutes", timeOn: [{ mins: 45 }] };
+  assert.ok(sessionLeft(i).some((x) => x.key === "timeTotal" && /45.*20 minutes/.test(x.ask)));
+  assert.ok(!sessionLeft({ duration: "50", timeOn: [{ mins: 30 }, { mins: 20 }] }).some((x) => x.key === "timeTotal"));
 });

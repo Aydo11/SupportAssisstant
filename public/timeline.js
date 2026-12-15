@@ -3,6 +3,8 @@
 
 import { quarters, addMonths as plusMonths } from "./plan.js";
 import { classify, MISSED_MODES } from "./rmstypes.js";
+import { placeholders } from "./guide.js";
+import { askAbout } from "./voice.js";
 
 const DAY = 864e5;
 export const WELLBEING_PER_WEEK = 3;
@@ -11,7 +13,23 @@ export const WELLBEING_PER_WEEK = 3;
 // minWordsDid: the worker's own words in "What you did" before signing (Elaborate's words never count); min/aim/maxWordsDetails: the full note (RMS Full Details): 200 to sign, aim for 300 to 350.
 // signWithinMins: the session and its write-up should be signed within this many minutes of the start. An admin
 // changes it in Settings; each session keeps the value it started with. Shown and counted, never enforced.
-export const SESSION_RULES = { onTimeDays: 0, lateEntryHours: 48, reminderAt: "17:30", minWordsDid: 50, minWordsDetails: 200, aimWordsDetails: 300, maxWordsDetails: 350, signWithinMins: 90 };
+// boxes: the least of the worker's OWN words (typed, or answers to Elaborate's questions; never words Elaborate added) in each free-text box.
+// required: under it, the box shows in What's still needed and signing waits; the rest only show a hint by the box. el: the box on the page
+// (n and fu-c are numbered: n0..n2, fu-c0..). Their exact words (quotes, What they said, How they felt) have no minimum and are never elaborated.
+// elaborateFrom: under this many own words Elaborate asks 1 or 2 questions instead of writing (too little to expand honestly).
+export const SESSION_RULES = { onTimeDays: 0, lateEntryHours: 48, reminderAt: "17:30", minWordsDetails: 200, aimWordsDetails: 300, maxWordsDetails: 350, signWithinMins: 90, elaborateFrom: 5,
+  boxes: [
+    { key: "summary", el: "sum", label: "What you did", min: 50, required: true }, // the heart of the note: calls, forms, references, step by step
+    { key: "residentDid", el: "rdid", label: "What they did themselves", min: 8, required: true }, // one real sentence: what they did and how, not "Rang them"
+    { key: "safeguardingNote", el: "sgnote", label: "The safeguarding worry", min: 15, required: true }, // what was seen or heard, and who was told
+    { key: "outcome", el: "outcome", label: "What came out of it", min: 15 }, // a checkable result: what, a date or reference
+    { key: "barriers", el: "barriers", label: "What got in the way", min: 8 }, // "None" is a full answer
+    { key: "presentedNote", el: "pnote", label: "Anything new or different", min: 6 }, // one line
+    { key: "tell", el: "tell", label: "Tell me about the visit", min: 40 }, // the whole visit told in a few sentences
+    { key: "step", el: "n", label: "Next step", min: 6 }, // what, who and by when
+    { key: "followup", el: "fu-c", label: "What came of it", min: 5 }, // last time's step: did it happen
+  ],
+  get minWordsDid() { return this.boxes[0].min; } };
 export const TIMING = SESSION_RULES; // same object; the name the daily audit already uses
 
 // ---------- Session and write-up within signWithinMins ----------
@@ -126,6 +144,21 @@ export function openItems(r) {
   return open;
 }
 
+// "Things they now do alone", from signed notes only (r.notes: drafts are never here), word for word, newest first:
+// next steps that were theirs alone (who: the resident) and later marked done, and each note's "What they did themselves".
+export function doneAlone(r) {
+  const low = (x) => String(x ?? "").trim().toLowerCase(), notes = [...(r.notes ?? [])].sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  const them = [low(r.name), low(String(r.name ?? "").split(" ")[0])].filter(Boolean), out = [];
+  for (const n of notes) {
+    for (const f of n.followUps ?? []) {
+      const step = f.status === "done" && notes.find((m) => m.date === f.from && m.nextSteps?.some((x) => x.text === f.text))?.nextSteps.find((x) => x.text === f.text);
+      if (step && them.includes(low(step.who))) out.push({ text: String(f.text).trim(), date: n.date, noteId: n.id, kind: "step" });
+    }
+    if (String(n.residentDid ?? "").trim()) out.push({ text: String(n.residentDid).trim(), date: n.date, noteId: n.id, kind: "did" });
+  }
+  return out.reverse();
+}
+
 // Running summary of the whole stay for Get ready: quarters, work per risk, risks with no recent work, every open action however old.
 export function stayFacts(r, today) {
   const list = sessions(r).filter((s) => s.type !== "Missed").sort((a, b) => a.date.localeCompare(b.date));
@@ -200,7 +233,17 @@ export function rmsProblems(text, { answers = [], sources = "", earlier = [] }) 
   const cut = (t) => (t.length > 90 ? `${t.slice(0, 90)}…` : t);
   return [...quotes.filter((q) => !answers.some((a) => String(a ?? "").includes(q))).map((q) => `The note quotes "${cut(q)}", but that is not in what the resident said: check their words in Questions, then write the note again.`),
     ...[...datesIn(text)].filter(([k]) => !known.has(k)).map(([, raw]) => `The note mentions ${raw}, but that date is not in the session or the file: check the dates, then write the note again.`),
-    ...(copied ? [`This sentence is the same as an earlier note: "${cut(copied)}". Add what was different about today, then write the note again.`] : [])];
+    ...(copied ? [`This sentence is the same as an earlier note: "${cut(copied)}". Add what was different about today, then write the note again.`] : []),
+    ...newFacts(text, sources).map((x) => `The note says "${x}", but that is not in the session or the file: check it, then write the note again.`)];
+}
+// Numbers and names in the note that the session and file never gave (dates and quotes are checked above). At most 3.
+const COMMON_CAPS = new Set(["The", "This", "That", "They", "Their", "Then", "There", "These", "She", "Her", "His", "And", "But", "When", "After", "Before", "During", "Today", "Next", "Asked", "Proof", "No", "On", "We", "Need", "About", "What", "How", "Safeguarding", "Time", "Steps", "Agreed", "Also", "Both", "Some", "Any", "All", "One", "Two", "Three", "Ring", "Post", "Check", "Bring", "Book", "Set", "Call", "Send", "Read", "Write", "Fill", "Find", "Take", "Get", "Keep", "Make", "Go", "Use", "Help", "Look", "Ask", "Tell", "Talk", "Pay", "Open", "Visit", "Meet", "See", "Start", "Stop", "Try", "Work", "Plan", "Rent", "Money", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday", "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December", "In", "Person", "Phone", "Video", "Text", "Message", "Room", "Office", "Support", "Mock", "NOT", "GIVEN", "OK", "Good", "Not", "Yes", "Talk", "Only", "Settled", "Positive", "Low", "Anxious", "Tired", "Unwell", "Angry", "Seemed", "Calm", "None", "Resident", "Worker"]);
+export function newFacts(text, sources) {
+  const src = String(sources ?? ""), low = src.toLowerCase(), t = String(text ?? "").replace(/"[^"]*"|“[^”]*”/g, " "); // quotes: checked word for word above
+  const noDates = [...datesIn(t).values()].reduce((x, raw) => x.split(raw).join(" "), t).replace(/\b(19|20)\d{2}\b/g, " ");
+  const nums = [...new Set(noDates.match(/£?\d+(?:[.:]\d+)?/g) ?? [])].filter((n) => !src.includes(n.replace(/^£/, "")));
+  const names = [...new Set(noDates.match(/\b[A-Z][a-z]{2,}(?:\s[A-Z][a-z]{2,})*\b/g) ?? [])].flatMap((n) => n.split(/\s/)).filter((w) => !COMMON_CAPS.has(w) && !low.includes(w.toLowerCase()));
+  return [...nums, ...new Set(names)].slice(0, 3);
 }
 
 // Support plan goals: from the uploaded support plan, else from the plan text on file ("1) ... 2) ...").
@@ -273,7 +316,7 @@ export function groupFor(r, today) {
 // Expected: one contact every expected period from move-in. Done: contacts recorded (missed visits do not count).
 export function workerStats(residents, today) {
   const by = {};
-  for (const r of residents) {
+  for (const r of residents.filter((x) => x.worker)) { // no key worker: on the "No key worker" list, not a worker card
     const w = (by[r.worker] ??= { worker: r.worker, residents: 0, expected: 0, done: 0, withProof: 0, overdue: 0, noContact: [], each: [] });
     const list = sessions(r).filter((s) => s.type !== "Missed");
     const last = lastContact(r);
@@ -303,8 +346,26 @@ export const nextPlanned = (date) => new Date(Date.parse(date) + 7 * DAY).toISOS
 // Words: anything between spaces that has a letter or digit in it ("£12", "GP", "don't").
 export const wordCount = (text) => String(text ?? "").split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
 export const wordsLeft = (text, min) => Math.max(0, min - wordCount(text));
-// The worker's own words in "What you did": what is in the box less what Elaborate added (aiAddedWords).
-export const ownWords = (i = {}) => Math.max(0, wordCount(i.summary) - Math.max(0, Number(i.aiAddedWords) || 0));
+// The worker's own words in one box: what is in it less what Elaborate added (aiAdded by key; older drafts: aiAddedWords for What you did).
+export const ownIn = (i = {}, key = "summary") => Math.max(0, wordCount(i[key]) - Math.max(0, Number(i.aiAdded?.[key] ?? (key === "summary" ? i.aiAddedWords : 0)) || 0));
+export const ownWords = (i = {}) => ownIn(i, "summary");
+// The rule for a box on the page: "n1" and "fu-c0" are numbered boxes.
+export const boxRule = (el = "") => SESSION_RULES.boxes.find((b) => b.el === el || (el.startsWith(b.el) && /^\d+$/.test(el.slice(b.el.length))));
+const noneSaid = (t) => /^\s*(none|nothing|no|n\/a)\W*$/i.test(String(t ?? ""));
+// Required boxes still under their minimum. An empty box is asked for elsewhere; a worry box only counts when a worry was raised.
+export const shortBoxes = (i = {}) => SESSION_RULES.boxes.filter((b) => b.required && String(i[b.key] ?? "").trim() && (b.key !== "safeguardingNote" || i.safeguarding === "concern"))
+  .map((b) => ({ ...b, left: Math.max(0, b.min - ownIn(i, b.key)) })).filter((b) => b.left);
+// The line under a box: how many of their own words, and what to do if it is short. Required boxes say "Add"; the rest only suggest.
+// added: the words Elaborate put in this box.
+export function wordsNote(text, added, el) {
+  const b = boxRule(el);
+  if (!b) return { text: "", met: true };
+  const own = Math.max(0, wordCount(text) - Math.max(0, Number(added) || 0)), left = Math.max(0, b.min - own);
+  if (!wordCount(text)) return { text: b.required ? `At least ${b.min} words of your own.` : `Aim for ${b.min} words or more.`, met: false }; // nothing typed yet: no "0 of"
+  if (b.key === "barriers" && noneSaid(text)) return { text: "✓", met: true };
+  if (!left) return { text: `✓ ${own} words (${b.min} needed)`, met: true };
+  return { text: `${own} of ${b.min} words. ${b.required ? `Add ${left} more` : `${left} more would help`}, or tap Write it out fully.`, met: false };
+}
 const ownLeft = (i = {}) => Math.max(0, SESSION_RULES.minWordsDid - ownWords(i));
 // When the full note is short, ask the worker for the facts that would fill it, never pad. At most 3, none already answered.
 export function gapQuestions(i = {}, name = "they") {
@@ -342,14 +403,16 @@ export function complianceChecklist(i = {}, steps = []) {
 export const complianceGap = (i, steps) => complianceChecklist(i, steps).find((x) => x.required && !x.ok);
 // Everything still needed before the note can be written and signed, in the order of the session page, so the worker
 // sees it while writing instead of as an error at the end. goalsNeeded: the resident has support plan goals to tick.
-export function sessionLeft(i = {}, steps = [], { goalsNeeded = false, now } = {}) {
+export function sessionLeft(i = {}, steps = [], { goalsNeeded = false, now, mode = "words" } = {}) {
   const left = complianceChecklist(i, steps).filter((x) => x.required && !x.ok).map(({ key, step, ask }) => ({ key, step, ask }));
   const when = i.date ? sessionDateProblem(i.date, i.start, now) : "";
   if (when) left.unshift({ key: "date", step: "visit", ask: when === "future" ? "The session can't be in the future: check the date and start time." : "That date is over 48 hours ago: save it as a late entry instead." });
   if (!String(i.home ?? "").trim()) left.push({ key: "home", step: "presented", ask: 'Say how their room or home was, or tap "Not seen today".' }); // blank shows as [NOT GIVEN] in the note
+  const spent = (i.timeOn ?? []).reduce((a, t) => a + (+t.mins || 0), 0), length = parseInt(i.duration, 10);
+  if (length > 0 && spent > length + 5) left.push({ key: "timeTotal", step: "did", ask: `The minutes under Time on each part add up to ${spent}, but the session was ${length} minutes: check them.` });
   if (goalsNeeded && !(i.goals ?? []).length) left.push({ key: "goal", step: "did", ask: "Tick the support plan goal this session worked on." });
-  const more = String(i.summary ?? "").trim() ? ownLeft(i) : 0; // an empty box is already asked for above
-  if (more) left.push({ key: "didWords", step: "did", ask: `Add ${more} more word${more > 1 ? "s" : ""} of your own to What you did.` });
+  const WORDS = { summary: ["didWords", "did"], residentDid: ["residentWords", "did"], safeguardingNote: ["sgWords", "presented"] }; // an empty box is already asked for above
+  for (const b of mode === "facts" ? [] : shortBoxes(i)) left.push({ key: WORDS[b.key][0], step: WORDS[b.key][1], ask: `Add ${b.left} more word${b.left > 1 ? "s" : ""} of your own to ${b.label}.` });
   const next = nextStepProblem(steps);
   if (next) left.push({ key: "next", step: "next", ask: next === "Add a next step, the date and who will do it." ? "Pick or write a next step, with a date and who does it." : next });
   const order = ["visit", "presented", "did", "result", "next"];
@@ -357,17 +420,59 @@ export function sessionLeft(i = {}, steps = [], { goalsNeeded = false, now } = {
 }
 
 // What still stops a draft being signed: an unconfirmed suggestion, the next-step rule, the compliance checklist, then the minimum words.
+// mode: the organisation's setting (CHECK_MODES), sent with the draft. "facts" swaps the word minimums for factProblems;
+// the safeguarding check, the required checklist, the next step and the score out of 20 hold in both.
 export function signProblem(draft) {
+  const facts = draft.checkMode === "facts";
   const waiting = (draft.suggested ?? []).filter((x) => x.status === "suggested");
   if (waiting.length) return `Accept or remove each suggested next step first (${waiting.length} waiting).`;
   const steps = nextStepProblem(agreedSteps(draft));
   if (steps) return steps;
   const gap = draft.input && "safeguarding" in draft.input && complianceGap(draft.input); // drafts from before the checklist are not held to it
   if (gap) return gap.ask;
+  if (facts) { const blanks = draftBlanks(draft); return factProblems(draft.input, agreedSteps(draft), draft.note)[0] ?? (blanks.length ? `Fill in or remove: ${blanks.join(", ")}` : ""); }
   const did = ownLeft(draft.input);
   if (did) return `Add a bit more about what you did (${did} more word${did > 1 ? "s" : ""}).`;
-  const details = wordsLeft(draft.note?.rmsDetails, SESSION_RULES.minWordsDetails);
-  return details ? `The full note needs ${details} more word${details > 1 ? "s" : ""}. Answer the questions about what is missing, then elaborate it again.` : "";
+  const short = shortBoxes(draft.input).find((b) => b.key !== "summary");
+  if (short) return `Add ${short.left} more word${short.left > 1 ? "s" : ""} of your own to ${short.label}.`;
+  const details = wordsLeft(draft.note?.rmsDetails, SESSION_RULES.minWordsDetails), blanks = draftBlanks(draft);
+  return details ? `The full note needs ${details} more word${details > 1 ? "s" : ""}. Answer the questions about what is missing, then elaborate it again.`
+    : blanks.length ? `Fill in or remove: ${blanks.join(", ")}` : "";
+}
+// ---------- How notes are checked before signing (Settings, admin, per organisation) ----------
+// words: today's rule, the SESSION_RULES.boxes minimums block signing. facts: no word minimums; signing waits for the facts instead.
+export const CHECK_MODES = { words: "Word counts", facts: "Fact checks" };
+export const checkModeOf = (x) => (x === "facts" ? "facts" : "words");
+// Said instead of their words: the note says so plainly and never makes up a quote, rating or feeling.
+export const NOT_SAID = { declined: "declined to answer", "not asked": "was not asked", "unable to answer": "was unable to answer" };
+export const notSaidLine = (first, k) => `${first} ${NOT_SAID[k]}${k === "not asked" ? " for their own words" : " when asked for their own words"}`;
+export const notSaid = (t) => { const k = String(t ?? "").trim().toLowerCase().replace(/[.!]$/, ""); return k in NOT_SAID ? k : ""; };
+// A change in how someone feels or what they can do (not an activity done). Only allowed when the input says it.
+const CHANGE = /\b(less|more|felt|feels?|feeling|seem(?:s|ed)?|now|became|becoming|was)\s+(anxious|worried|stressed|confident|calm(?:er)?|relaxed|independent|motivated|happ(?:y|ier)|settled|overwhelmed|capable|able to cope)\b|\b(improved|improvement in|reduced anxiety|grown in confidence|more confident|less anxious|wellbeing (?:has )?improved)\b/gi;
+const RATING = /\b\d{1,2}\s*(?:\/|out of)\s*(?:5|10)\b/gi; // a risk score ("scored 7/10 on the risk assessment") is not a rating they gave
+const has = (x) => String(x ?? "").trim().length > 0;
+// What stops signing in fact-check mode, most important first: a missing fact (who, what, when, outcome), a contradiction,
+// or a claim the input does not support. A completed activity is a fact; a change in ability or wellbeing is a claim.
+export function factProblems(i = {}, steps = [], note = {}) {
+  const results = i.stepResults ?? [], text = [...(note?.sections ?? []).map((s) => s.text), note?.rmsDetails].filter(Boolean).join("\n");
+  const said = [i.words, i.wentWell, i.felt?.words, i.tell, i.summary, i.outcome, i.residentDid, i.presentedNote, ...(i.answers ?? []).map((a) => a?.a), ...results].filter(Boolean).join("\n").toLowerCase();
+  const out = [];
+  if (!has(i.present)) out.push("Missing fact: say who was there.");
+  if (!has(i.summary) && !results.length) out.push("Missing fact: say what you did.");
+  if (!has(i.date) || !has(i.start)) out.push("Missing fact: say when the visit was (date and start time).");
+  if (!has(i.outcome) && !results.length) out.push('Missing fact: say what came out of it, or "Nothing yet".');
+  const doneAny = results.some((r) => /done together|did it alone/i.test(r));
+  if (i.outcomeStatus === "Outcome achieved" && results.length && !doneAny && !has(i.outcome)) out.push("Contradiction: the outcome is marked achieved, but no step was done. Change one of them.");
+  if (notSaid(i.felt?.words) && i.felt?.pick) out.push("Contradiction: a rating of how today felt is picked, but you said they declined it. Remove one.");
+  const seen = (i.presented ?? []).map((x) => String(x).toLowerCase()); // the worker's own tap: "seemed settled" is their observation
+  for (const m of new Set([...text.matchAll(CHANGE)].map((x) => x[0].toLowerCase()))) if (!said.includes(m) && !(/^(seem|seems|seemed|was)\s/.test(m) && seen.includes(m.split(/\s+/).at(-1)))) out.push(`Not supported: the note says "${m}", but nothing you gave says that. Take it out, or add who said it.`);
+  if (!i.felt?.pick || notSaid(i.felt?.words)) for (const m of new Set([...text.matchAll(RATING)].filter((x) => !/score|risk/i.test(text.slice(Math.max(0, x.index - 30), x.index))).map((x) => x[0].toLowerCase()))) if (!said.includes(m)) out.push(`Not supported: the note gives a rating ("${m}") that nobody gave. Take it out.`);
+  return out;
+}
+// Template blanks ("[yes or no]") left in what the worker typed or in the full note. The history of typing (typed) is not checked.
+export function draftBlanks(draft) {
+  const { typed, ...input } = draft?.input ?? {}, n = draft?.note ?? {};
+  return placeholders([JSON.stringify(input), ...(n.sections ?? []).map((s) => s.text), n.rmsDetails, n.crmSummary, n.nextStep].join("\n"));
 }
 export const agreedSteps = (draft) => [...(draft.input?.nextSteps ?? []), ...(draft.suggested ?? []).filter((x) => x.status === "accepted").map(({ text, due, who }) => ({ text, due, who }))];
 
@@ -423,11 +528,26 @@ export function handoverLines(n, analysis) {
     worries: [n.safeguarding === "concern" && `Safeguarding: ${n.safeguardingNote || "a concern was raised"}`, ...(analysis?.concerns ?? []).map((c) => c.text)].filter(Boolean),
   };
 }
-// Questions for today: last time's open next steps first ("Did ... happen?"), then the prepared ones, five at most.
-export function readyQuestions(open = [], questions = [], max = 5) {
-  const steps = open.slice(0, 3).map((x) => ({ text: `Did "${x.text}" happen? What came of it?`, forRisk: "Last time's next step" }));
-  return [...steps, ...questions.filter((q) => !open.some((x) => q.text.includes(x.text)))].slice(0, max);
+// Questions for today: last time's open next steps first, said to them like talk ("Last time you were going to ring the GP.
+// How did that go?", askAbout in voice.js: never the note's own words), then the prepared ones. first: their first name.
+// ASK_MAX before the focus, the same list on Get ready, the session screen and the write-up: last time's agreed step first,
+// then one more of last time's steps, then the best prepared question. Near-identical ones are asked once; the general
+// "How have things been" goes last (the check-in asks it anyway). Anything past ASK_MAX is moreQuestions(): optional.
+export const ASK_MAX = 3;
+const GENERIC = "How have things been for you since last time?";
+const STOP = new Set("last time you we were was going to agreed how did that go the a an and your said have has been for since is of on in it i at with do what things are about this week".split(" "));
+const keyWords = (t) => new Set(String(t).toLowerCase().match(/[a-z']{3,}/g)?.filter((w) => !STOP.has(w)) ?? []);
+const sameQ = (a, b) => { if (a === b) return true; const x = keyWords(a), y = keyWords(b), n = [...x].filter((w) => y.has(w)).length; return n >= Math.max(1, Math.min(x.size, y.size) * 0.6); };
+function allQuestions(open, questions, first) {
+  const fu = [...new Set([...open.filter((x) => x.ask), ...open.filter((x) => !x.ask)].slice(0, 3).map((x) => askAbout(x, first)).filter(Boolean))], own = fu.filter((t) => t !== GENERIC); // a shared activity's own follow-up first
+  const prep = questions.filter((q) => q?.text && !open.some((x) => q.text.includes(x.text)));
+  const order = [...own.slice(0, 2).map((text) => ({ text, forRisk: "Last time's next step" })), ...prep.slice(0, 1), ...own.slice(2).map((text) => ({ text, forRisk: "Last time's next step" })), ...prep.slice(1),
+    ...(fu.includes(GENERIC) ? [{ text: GENERIC, forRisk: "Last time's next step" }] : [])];
+  if (!own.length && order.at(-1)?.text === GENERIC) order.unshift(order.pop()); // no clear step to ask about: the general one is the follow-up
+  return order.reduce((out, q) => (out.some((x) => sameQ(x.text, q.text)) ? out : [...out, q]), []);
 }
+export const readyQuestions = (open = [], questions = [], max = ASK_MAX, first = "") => allQuestions(open, questions, first).slice(0, max);
+export const moreQuestions = (open = [], questions = [], first = "") => allQuestions(open, questions, first).slice(ASK_MAX);
 
 // This quarter's signed sessions (quarters run from move-in): average score /20, how many, how many RED. Missed visits and unscored notes don't count.
 export function quarterScores(r, today) {

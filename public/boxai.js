@@ -4,8 +4,9 @@
 // box and the file (the same request and checks as choosing a box). The result is a preview: nothing changes in the box
 // until Keep, which writes it in the way Apply does (input and change events, so the page's draft saves as usual).
 // Undo and Esc leave the box exactly as it was: its text is never touched before Keep.
-import { esc, quickAsks, wireAsks } from "/aiui.js";
+import { esc, quickAsks, wireAsks, aiTrouble } from "/aiui.js";
 import { aiButtonFor } from "/pagectx.js";
+import { aiWorking } from "/working.js";
 
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const SPARK = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>`;
@@ -23,12 +24,14 @@ export function boxAi({ ok, label, page, say, write, kindOf, ask, canUse }) {
     for (const x of boxes) {
       let b = x.previousElementSibling;
       if (!b?.classList.contains("ai-box-btn")) {
-        b = Object.assign(document.createElement("button"), { type: "button", className: "ai-box-btn", innerHTML: `${SPARK}<span>AI</span>` });
-        b.setAttribute("aria-label", `Ask AI to write in ${label(x)}`);
+        b = Object.assign(document.createElement("button"), { type: "button", className: "ai-box-btn", innerHTML: `${SPARK}<span></span>` });
         b.setAttribute("aria-keyshortcuts", "Control+Space Alt+A");
         b.onclick = () => start(x);
         x.before(b);
       }
+      // Named by what it does: an empty box gets help to write; a box with words gets them fixed.
+      const what = x.value.trim() ? "Fix this" : "Help me write";
+      if (b.lastElementChild.textContent !== what) { b.lastElementChild.textContent = what; b.setAttribute("aria-label", `${what} with AI: ${label(x)}`); }
       const off = !x.offsetParent || x.classList.contains("ai-hide");
       if (b.hidden !== off) b.hidden = off;
       if (!off) Object.assign(b.style, { top: `${x.offsetTop - b.offsetHeight + 3}px`, left: `${x.offsetLeft + x.offsetWidth - b.offsetWidth - 8}px` });
@@ -67,10 +70,11 @@ export function boxAi({ ok, label, page, say, write, kindOf, ask, canUse }) {
       state = s;
       bar.classList.toggle("working", s === "working");
       work.hidden = s !== "working";
+      if (s === "working") aiWorking(work, ["AI is writing…", "Using only what you gave…", "Keeping their words exactly…"], { compact: true });
       q.closest(".ai-p-row").hidden = s === "preview";
       acts.innerHTML = { ask: `<button type="button" class="btn sm" data-send>Send</button><button type="button" class="btn ghost sm" data-cancel>Cancel</button>`,
         preview: `<button type="button" class="btn sm" data-keep>Keep</button><button type="button" class="btn ghost sm" data-undo>Undo</button><button type="button" class="btn ghost sm" data-again>Try again</button>`,
-        error: `<button type="button" class="btn sm" data-again>Try again</button><button type="button" class="btn ghost sm" data-cancel>Cancel</button>`, working: "" }[s];
+        error: `<button type="button" class="btn sm" data-again>Try again</button><button type="button" class="btn ghost sm" data-cancel>Type it yourself</button>`, working: "" }[s];
     };
     const finish = () => { rec?.stop(); bar.remove(); x.classList.remove("ai-hide"); later(); x.focus({ preventScroll: true }); };
     const send = async (more = []) => {
@@ -106,7 +110,7 @@ export function boxAi({ ok, label, page, say, write, kindOf, ask, canUse }) {
         finish();
         write(x, res.after); // input and change: the page's draft saves as usual
       } catch (err) {
-        out.insertAdjacentHTML("beforeend", `<div class="alert" role="alert">${esc(err.message)}</div>`);
+        out.insertAdjacentHTML("beforeend", `<div class="alert" role="alert">${esc(aiTrouble(err))}</div>`);
         acts.querySelectorAll("button").forEach((b) => (b.disabled = false));
       }
     };

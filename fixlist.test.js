@@ -8,7 +8,7 @@ const { ask } = await import("./ai.js");
 
 // A draft with every kind of gap the worker test left: no proof, vague outcome, a suggested step with no who, flags, audit fixes.
 const input = { safeguarding: "none", start: "10:00", duration: "45 minutes", location: "His flat", present: "Robin and Jo", presented: ["Settled"], risks: ["Money and rent"],
-  summary: `We discussed his budget. ${"We went through each bill on his phone together. ".repeat(6)}`, timeOn: [{ what: "Budget", mins: 10 }], residentDid: "Logged in himself.", words: "I'll try", outcome: "Discussed money, could help.", barriers: "None", nextSteps: [] };
+  summary: `We discussed his budget. ${"We went through each bill on his phone together. ".repeat(6)}`, timeOn: [{ what: "Budget", mins: 10 }], residentDid: "Logged in to his bank app himself and read the balance.", words: "I'll try", outcome: "Discussed money, could help.", barriers: "None", nextSteps: [] };
 const note = { sections: [], rmsDetails: "Full details of the session. ".repeat(40) };
 const draft = (over = {}) => ({ input, note,
   suggested: [{ text: "Check the rent account", due: "2026-12-16", who: "", status: "suggested", basis: "Discussed money" }],
@@ -18,11 +18,23 @@ const FLAGS = [flag("t1", "tip", "discussed"), flag("c1", "compliance", "", "Men
 
 test("fix list: one list, most important first, each with one kind of fix", () => {
   const list = gatherProblems(draft(), FLAGS, "Robin");
-  assert.deepEqual(list.map((x) => [x.key, x.act]), [["s1", "ai"], ["sug0", "suggest"], ["outcome", "ask"], ["proof", "ask"], ["c1", "ask"], ["audit:Link it to the support plan goal.", "ai"], ["t1", "ai"]]);
+  assert.deepEqual(list.map((x) => [x.key, x.act]), [["s1", "ask"], ["sug0", "suggest"], ["outcome", "ask"], ["proof", "ask"], ["c1", "ask"], ["audit:Link it to the support plan goal.", "ai"], ["t1", "ai"]]);
   assert.deepEqual(list.filter((x) => x.must).map((x) => x.key), ["s1", "sug0"]);
   assert.match(list.find((x) => x.key === "outcome").ask, /What changed for Robin/);
   assert.match(list.find((x) => x.key === "sug0").fix, /who does it/);
   assert.equal(list.find((x) => x.key === "t1").fixText, "discussed"); // the flagged words go to the AI so it fixes only those
+});
+
+test("fix list: a safeguarding must-fix is cleared by answering what it asks, never by AI rewording", () => {
+  const sg = gatherProblems(draft(), FLAGS, "Robin")[0];
+  assert.deepEqual([sg.key, sg.act, sg.answer, sg.flagId, sg.must], ["s1", "ask", "safeguarding", "s1", true]);
+  assert.match(sg.ask, /Who have you told, and when\? Is Robin safe now\?/);
+  assert.equal(sg.sent, undefined);
+  // A concern sent in the app on the session day can be counted with one tap.
+  const concern = { id: "c9", noteId: "concern", source: "concern", type: "safeguarding", status: "open", by: "Jo Bloggs", at: "2026-12-13T15:10:00.000Z", text: "bruise" };
+  const withSent = gatherProblems(draft({ input: { ...input, date: "2026-12-13" } }), [...FLAGS, concern], "Robin");
+  assert.equal(withSent[0].sent, concern);
+  assert.ok(!withSent.some((x) => x.key === "c9")); // the concern itself is not a must-fix on the draft
 });
 
 test("fix list: audit fixes already said in plain words are not listed twice", () => {

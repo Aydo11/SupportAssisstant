@@ -9,7 +9,7 @@ const norm = (s) => String(s ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").tr
 const initials = (n) => String(n).split(" ").map((p) => p[0]).join("").slice(0, 2).toUpperCase();
 
 // ---------- Pattern flags ----------
-export const FLAG_TYPES = { safeguarding: "Safeguarding", compliance: "Compliance", tip: "Tip" };
+export const FLAG_TYPES = { safeguarding: "Safeguarding", compliance: "Record rule", tip: "Tip" };
 const SAFE = /\b(self[- ]harm\w*|suicid\w*|overdos\w*|abus(?:e|ed|ive|ing)|assault\w*|hit (?:me|her|him)|threat(?:en\w*|s)?|exploit\w*|county lines|cuckoo\w*|knife|knives|weapons?|domestic violence|unsafe|scared|kill (?:my|him|her)self|hurt (?:my|him|her)self|missing from home)\b/gi;
 // Talk-only words: the note wording check's vague verbs (wording.js) plus catch-up phrases.
 const VAGUE = new RegExp(`\\b(${[...VAGUE_VERBS.map((v) => v.replace(/ /g, "\\s+")), "general catch[- ]?up", "catch[- ]?up"].join("|")})\\b`, "gi");
@@ -26,7 +26,7 @@ const DATES = /\b(\d{4}-\d{2}-\d{2})\b|\b(\d{1,2}) (jan|feb|mar|apr|may|jun|jul|
 const PLANNED = /next|due|\bby\b|booked|appointment|\bwill\b|plan|review|\bon\b.*\bat\b/i;
 const sentenceAt = (text, i) => { const s = text.lastIndexOf(".", i - 1) + 1, e = text.indexOf(".", i); return text.slice(s, e < 0 ? undefined : e); };
 
-// ctx: { today, others: [names], risks: [{ name, score }], hasProof, previous: [{ date, text }], whole }
+// ctx: { today, others: [names], staff: [names never read as another resident], risks: [{ name, score }], hasProof, previous: [{ date, text }], whole }
 // Returns [{ type, rule, start, end, match, reason }]; start -1 means the flag is about the whole note.
 export function patternFlags(text, ctx = {}) {
   text = String(text ?? "");
@@ -36,9 +36,14 @@ export function patternFlags(text, ctx = {}) {
   for (const m of text.matchAll(VAGUE)) add("tip", "talk-only", m, `Reads as talk only: say what was done or decided.`);
   for (const m of writingMistakes(text)) out.push({ type: "tip", rule: `wording-${m.rule}`, start: m.start, end: m.end, match: m.match, use: m.use, reason: WORDING_REASON[m.rule](m) });
   if (!ctx.hasProof) for (const m of text.matchAll(DONE)) add("compliance", "missing-proof", m, `Says this was done but no proof is saved: add the letter, receipt or screenshot.`);
+  // Another resident: their full name first; their first name alone only when no staff member (ctx.staff: the worker, staff
+  // accounts, who was there) has that first name, so "Alex" written by or about Alex Reid is not read as Alex Sample.
+  const staffFirst = new Set((ctx.staff ?? []).map((n) => String(n).trim().split(/\s+/)[0].toLowerCase()).filter(Boolean));
+  const reOf = (part) => new RegExp(`\\b${part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "g");
   for (const name of ctx.others ?? []) {
-    for (const part of new Set([name, name.split(" ")[0]])) {
-      for (const m of text.matchAll(new RegExp(`\\b${part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "g"))) {
+    const first = name.split(" ")[0];
+    for (const part of new Set([name, ...(staffFirst.has(first.toLowerCase()) ? [] : [first])])) {
+      for (const m of text.matchAll(reOf(part))) {
         if (!out.some((f) => f.rule === "other-resident" && f.start <= m.index && m.index < f.end)) add("compliance", "other-resident", m, `Names another resident (${name}): remove their details from this file.`);
       }
     }
@@ -60,8 +65,33 @@ export function patternFlags(text, ctx = {}) {
   return out.sort((a, b) => a.start - b.start);
 }
 
+// While writing up (and in "Tell me"): what the whole write-up is still missing, worked out in code (no AI, works offline).
+// texts: every box's words; steps: [{ text, who, due }]. Same flag shape as patternFlags, with start -1 (about the whole write-up).
+export const SAFE_STEPS = "Safeguarding steps: make sure they are safe now; tell your manager or on-call today; write who you told and when. In an emergency call 999.";
+export function draftWarnings({ texts = [], outcome = "", steps = [] }) {
+  const out = [], add = (type, rule, reason, match = "") => out.push({ type, rule, start: -1, end: -1, match, reason });
+  if (!String(outcome).trim()) add("compliance", "no-outcome", "No outcome yet: say what came out of it, something you can check. If nothing did, say so: it counts as talk only.");
+  const real = steps.filter((x) => String(x.text ?? "").trim());
+  if (!real.length) add("compliance", "no-next-step", "No next step yet: agree one, with who does it and by when.");
+  for (const x of real) { const miss = [!String(x.who ?? "").trim() && "who does it", !String(x.due ?? "").trim() && "by when"].filter(Boolean);
+    if (miss.length) add("compliance", "next-step-gap", `This next step has no ${miss.join(" and no ")}: add it.`, x.text); }
+  for (const m of new Set(texts.join("\n").match(/\[[^\]\n]{1,40}\]/g) ?? [])) add("compliance", "placeholder", `A blank is still in: fill in ${m} or take it out.`, m);
+  return out;
+}
+
 // ---------- Quote and fact guards for AI edits ----------
 export const quotesIn = (text) => [...String(text ?? "").matchAll(/"([^"]+)"|“([^”]+)”/g)].map((m) => m[1] ?? m[2]);
+// The assistant quoting a note: each quote from an earlier day gets that day's date, so an old quote is never read (or
+// pasted into today's note) as what the resident said today. notes: [{ date: YYYY-MM-DD, text }]; today: YYYY-MM-DD.
+const longDay = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+export const oldNoteDay = (date, today) => (date && date < today ? `from a note on ${longDay(date)}, not today` : "");
+export function datedQuotes(reply, notes = [], today = "") {
+  return String(reply ?? "").replace(/"([^"]{3,})"|“([^”]{3,})”/g, (m, a, b, at, all) => {
+    const q = a ?? b, from = notes.filter((n) => String(n.text ?? "").includes(q)).map((n) => n.date).sort().at(-1);
+    const tag = oldNoteDay(from, today);
+    return tag && !all.slice(at + m.length, at + m.length + 60).includes(", not today)") ? `${m} (${tag})` : m;
+  });
+}
 const numbers = (text) => String(text ?? "").match(/\d[\d:/.-]*\d|\d/g) ?? [];
 
 // One proposed change to one section. sources: everything the worker typed or uploaded (and the note as it stands).
@@ -115,8 +145,44 @@ export function checkElaborate(original, after, earlier = [], facts = "") {
   return added ? { ok: false, reason: `Adds a time or date ("${added}") that is not in what you typed.` } : { ok: true };
 }
 
+// Elaborate may only write out the box's own words. A sentence built mostly from words the worker never typed (today's focus,
+// last time's step, a risk score from the plan) is taken out before the worker sees it. known: what they typed, their
+// answers to its questions and what they asked for. Returns { text, removed: [sentences] }.
+const GLUE = new Set(("about after again also and any are back been before being but came can come could did does done during each for from gave get give "
+  + "going got had has have help helped her here him his how into its just let made make more much need next not now off once only other our out over "
+  + "same she should some still such than that the their them then there these they this those through time today together too took two very "
+  + "was way went were what when where which while who why will with would you your yes ok okay").split(" "));
+const words = (t) => (String(t ?? "").match(/[A-Za-z][A-Za-z'’-]*|\d+/g) ?? []).filter((w) => /\d/.test(w) || (w.length >= 3 && !GLUE.has(w.toLowerCase().replace(/['’]s$/, ""))));
+export function stripAdded(after, known) {
+  const have = words(known).map((w) => w.toLowerCase().replace(/['’]s$/, ""));
+  // A word counts as theirs when it shares its start with one they typed: "min" and "minutes", "rang" and "ringing" do not, so allow 3 letters.
+  const theirs = (w) => { const x = w.toLowerCase().replace(/['’]s$/, ""), k = x.slice(0, Math.min(4, x.length)); return have.some((h) => h.startsWith(k) || (h.length >= 3 && x.startsWith(h))); };
+  const kept = [], removed = [], added = new Set();
+  for (const sent of String(after ?? "").split(/(?<=[.!?]["”]?)\s+/).filter((x) => x.trim())) {
+    const w = words(sent.replace(/"[^"]*"|“[^”]*”/g, " ")), fresh = w.filter((x) => !theirs(x));
+    const name = w.find((x, i) => i > 0 && /^[A-Z]/.test(x) && !theirs(x)); // a new name or place (a service, a risk) is never made up
+    if ((fresh.length >= 2 && fresh.length / w.length > 0.4) || name || (w.length && fresh.length === w.length)) removed.push(sent.trim());
+    else { kept.push(sent.trim()); fresh.forEach((x) => added.add(x.toLowerCase())); }
+  }
+  return { text: kept.join(" "), removed, added: [...added] }; // added: words in what is kept that they did not type, shown to check
+}
+
 // How long each Elaborate box should be. Only a target: short facts give short text plus questions, never padding.
-export const elabWords = (kind) => (kind === "did" ? [80, 150] : [40, 80]);
+export const elabWords = (kind) => ({ did: [80, 150], tell: [120, 250], step: [8, 25] })[kind] ?? [40, 80];
+// Too few words to expand honestly (under SESSION_RULES.elaborateFrom): Elaborate asks these instead of writing. Facts only, never advice.
+const SHORT_ASKS = {
+  did: ["What did you do first, and who did you contact?", "What did you fill in, send or book?"],
+  resident: ["What did {n} do themselves?", "Did {n} make a call, fill in a form or bring something?"],
+  outcome: ["What happened as a result?", "Is there a date, a reference or something sent that shows it?"],
+  barriers: ["What got in the way, and what did you do about it?"],
+  safeguarding: ["What did you see or hear, and when?", "Who have you told so far?"],
+  seemed: ["What was new or different today?"],
+  home: ["What did you notice about their room?"],
+  tell: ["Where did you meet, and for how long?", "What did you do, and what did {n} do themselves?"],
+  step: ["Who will do it, and by when?", "What will show it is done?"],
+  followup: ["Did it happen? What came of it?"],
+};
+export const shortAsks = (kind, name = "they") => (SHORT_ASKS[kind] ?? ["What happened, step by step?"]).map((q) => q.replaceAll("{n}", name));
 // The ELABORATE input. answers: the worker's quick answers to the last run's questions, added as facts.
 export function elabInput({ name = "the resident", kind, label = "", ask = "", text, facts = "", answers = [] }) {
   const said = (Array.isArray(answers) ? answers : []).map((x) => ({ q: String(x?.q ?? "").trim().slice(0, 200), a: String(x?.a ?? "").trim().slice(0, 600) })).filter((x) => x.a);
@@ -146,7 +212,7 @@ export function sessionFacts({ r, prep = null, session = null, draft = {}, week 
     const st = STEP_STATE[draft[`fu-s${i}`]], came = cut(draft[`fu-c${i}`]);
     out.push(`Last time's agreed step (${shortDate(x.from)}): ${cut(x.text, 160).replace(/[.!?]+$/, "")}${st ? `. Now: ${st}` : ""}${came && came !== own ? `. What came of it: ${came}` : ""}`);
   });
-  const qs = readyQuestions(open, prep?.questions ?? []), boxes = [];
+  const qs = readyQuestions(open, prep?.questions ?? [], undefined, String(r.name ?? "").split(" ")[0]), boxes = [];
   for (const [f, name] of [...Object.entries(DRAFT_BOXES), ...qs.map((q, i) => [`q${i}`, q.text])]) {
     const v = cut(draft[f]);
     if (!v || f === BOX_OF[kind] || (kind === "answer" && name === label) || v === own) continue;

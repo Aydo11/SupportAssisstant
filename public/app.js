@@ -3,20 +3,20 @@ import { downloadPdf, downloadCsv, htmlToBlocks } from "/pdfwrite.js";
 import { actionState } from "/todo.js";
 import { battery, quarters } from "/plan.js";
 import { renderJourney, journeyScale, stopsFor } from "/journey.js";
-import { quarterScores, PRESENTED, complianceChecklist, handoverLines, readyQuestions, ownWords, sessions, timeline, filterRows, alerts, openItems, workerStats, groupFor, OUTCOMES, canWriteNote, goalsOf, daysBetween, signProblem, agreedSteps, TIMING, signedLine, onTime, hoursMins, signClock, signedOnTime, writtenLabel, writtenDay, pastReminder, SESSION_RULES, wordCount, sessionDateProblem, nextSessionDate, addDays, dayWords, roundTo5, prefTimes, calendarFlags, whenWords, endTime, sinceContact, notSeenForAWeek, contactCounts, contactLate, contactEvery, shortDate } from "/timeline.js";
+import { quarterScores, PRESENTED, complianceChecklist, handoverLines, readyQuestions, ownWords, sessions, timeline, filterRows, alerts, openItems, workerStats, groupFor, OUTCOMES, canWriteNote, goalsOf, daysBetween, signProblem, agreedSteps, TIMING, signedLine, onTime, hoursMins, signClock, signedOnTime, writtenLabel, writtenDay, pastReminder, SESSION_RULES, wordCount, wordsNote, boxRule, sessionDateProblem, nextSessionDate, addDays, dayWords, roundTo5, prefTimes, calendarFlags, whenWords, endTime, sinceContact, notSeenForAWeek, contactCounts, contactLate, contactEvery, shortDate, moreQuestions, ASK_MAX, doneAlone } from "/timeline.js";
 import { dateField, timeField, lengthField, wirePickers } from "/datepick.js";
 import { CSV_COLUMNS } from "/exportlog.js";
-import { WELFARE_TAPS, WELFARE_LINES } from "/welfare.js";
+import { WELFARE_TAPS, WELFARE_LINES, CALL_QUESTIONS } from "/welfare.js";
 import { noteFacts, neighbours } from "/notepage.js";
 import { SCHEMES, schemeVars, customNote } from "/themes.js";
-import { renderShell, icon, user, setUser, ROLES, canAdd, canEditProps, theme, setTheme, BACKGROUNDS, FADE, applyBackground, CARD_LOOKS, cardLook, look, setLook, bgPhotos, avatar, tint, photoUrl, setStaffPhotos, staffPhotoUrl, canOpenPage } from "/shell.js";
+import { renderShell, icon, user, setUser, TEXT_SIZES, textSize, setTextSize, applyTextSize, ROLES, canAdd, canEditProps, theme, setTheme, BACKGROUNDS, FADE, applyBackground, CARD_LOOKS, cardLook, look, setLook, bgPhotos, avatar, tint, photoUrl, setStaffPhotos, staffPhotoUrl, canOpenPage } from "/shell.js";
 import { photoPicker } from "/photoui.js";
 import { proofLine, proofForm, proofWire, readFile, fileBrowser } from "/files.js";
 import { sortDrop } from "/sortdrop.js";
 import { staffPage } from "/staffview.js";
 import { importPage } from "/importview.js";
 import { roommatchSettings, canRoomMatch } from "/roommatchview.js";
-import { workerLabel } from "/staff.js";
+import { workerLabel, holders, workerSelect } from "/staff.js";
 import { headHtml, wireHead, mapHtml, wireMap, planLine, sessionList, todoView, todoCount, exportMenuHtml, wireExports, exportCard, exportOne, printDoc, exportRisks, wholeFileDialog } from "/actions.js";
 import { audit as auditPage, auditReason } from "/auditview.js";
 import { residentWording, wordingCard, wireWording } from "/wordingview.js";
@@ -24,9 +24,12 @@ import { supportLog } from "/logview.js";
 import { dayAuditPage, daySummary, todayCard } from "/dayview.js";
 import { workersPage, workerPage } from "/workerview.js";
 import { myPlanPage, planTodayCard, staffAuditPage } from "/staffplanview.js";
-import { liveWording, noteFlags, visitFlags, flagRollup, diff } from "/flags.js";
-import { fixList } from "/fixlist.js";
-import { post, quickAsks, wireAsks } from "/aiui.js";
+import { liveWording, writeUpWarnings, noteFlags, visitFlags, flagRollup, diff } from "/flags.js";
+import { tellCard, wireTellKind, fillFromTell, unchecked, takeCarry } from "/tellui.js";
+import { KIND } from "/tell.js";
+import { wireMics } from "/mic.js";
+import { fixList, gatherProblems } from "/fixlist.js";
+import { post, quickAsks, wireAsks, aiIntroOnce, aiTrouble, troubleHtml, wireTrouble } from "/aiui.js";
 import { oversight, wireOversight, itemsFor, itemRow, itemList, sgStrip, byUrgency, planItems, isSafeguarding, urgency, NEEDS_NOW, needsNow } from "/oversight.js";
 import { plannerSlots, wirePlanner } from "/plannerview.js";
 import { governancePage, rslRequestsCard } from "/rslview.js";
@@ -35,6 +38,8 @@ import { groupsFor, placeFor, groupHref, SECTION_LABEL, nextLine, mainAction } f
 import { assistantChat, floatingAssistant } from "/assistant.js";
 import { digestPage, aiLogPage, accessLogPage } from "/digest.js";
 import { weeklyPage } from "/weekly.js";
+import { progressPanel, wireProgress, teamProgressPage } from "/progressview.js";
+import { readBackTreeHtml } from "/growth.js"; // Progress and the growth tree (outcomes.js, growth.js)
 import { reviewPage } from "/reviewview.js";
 import { reviewQuarters } from "/review.js";
 import { highlight } from "/aiui.js";
@@ -48,14 +53,23 @@ import { stayLine, stayLength, plans, planWeek } from "/stay.js";
 import { REASONS as SWAP_REASONS, swapWeeks, swapProblems, timesSwapped, REVIEW_AFTER, HIGH, MAX_CHECK_INS } from "/swap.js";
 import { intakePage } from "/intake.js";
 import { focusOptions, overdueRisks, chosenLine } from "/focus.js";
-import { PARTS, partOf, partFor, redirectFor, writeUpGaps, signLeft as signReasons } from "/writeup.js";
+import { PARTS, GROUPS, partOf, partFor, redirectFor, writeUpGaps, partStatus, tidyPreview, signLeft as signReasons, nextMove, nextQuestions, timeOnFrom, sentenceSource, noteSources, partInPlace, partHints, gapBoxes, goLabel, pathSteps } from "/writeup.js";
+import { draftWarnings } from "/aicore.js";
 import { clockChip } from "/signclock.js";
 import { guidedPage } from "/guided.js";
 import { formLabel, codeFor, typeName, typeOf, useFormSets, formSets, READ_TYPES } from "/formtypes.js";
 import { formCodesCard } from "/formsettings.js";
-import { servicesCard, guideCard } from "/guideview.js";
+import { servicesCard, guideCard, materialLine, personCard } from "/guideview.js";
+import { SESSION_TYPES } from "/guide.js";
+import { nextState, NEXT_PILL, madeLine, nextOptions, checkCard } from "/nextprep.js"; // next visit's Get ready, made after signing
+const nextPill = (r) => { const k = nextState(r); return k ? `<a class="pill ${k === "ready" ? "GREEN" : "soft"}" href="#/prep/${r.id}">${NEXT_PILL[k]}</a>` : ""; };
 import { livePage } from "/liveview.js";
-import { canGoLive } from "/live.js";
+import { LAYOUTS, layoutIn, setLayout } from "/livegame.js";
+import { canGoLive, pickIdeas, placeText, liveSteps, liveTasks, taskOut } from "/live.js";
+import { STAGES, stageAt, stageHref, stageBarHtml, stageGuide, stageForTab, signBlockers, byStage, taskStage, checkInName, knowLines, timeGuide } from "/stages.js";
+import { openDemo } from "/demo.js";
+import { aiWorking, landed, autoTick } from "/working.js";
+import { strengthsQ, feltLine, FELT, FACE, IDEAS, SIZES, sizeOf, ideaOf, ideaLabel, readBack, readBackLine, readBackProblem } from "/voice.js";
 import { mergeDraft, ago, lateText, hasTyping } from "/drafts.js";
 import { getCopy, putCopy, offlineCopy, queuePhoto, queuedPhotos, dropPhoto, wipe, KEEP_MS } from "/offline.js";
 import { paperBlocks } from "/paper.js";
@@ -88,7 +102,7 @@ async function api(path, body) {
   if (offline) setOffline(false);
   if (res.status === 401) location.reload(); // signed out or expired: back to the sign-in page
   const data = await res.json();
-  if (!res.ok) throw Object.assign(new Error(data.error || "Request failed"), { status: res.status });
+  if (!res.ok) throw Object.assign(new Error(data.error || "Request failed"), { status: res.status, ai: !!data.ai });
   if (!body && keepsCopy() && COPY.includes(base)) putCopy(base, base === "/api/residents" ? offlineCopy(data, user()) : data);
   return data;
 }
@@ -119,7 +133,10 @@ function busy(title, lines, steps) {
   aiWorking(app.querySelector("#busy-ai"), steps ?? [`${title}…`]);
 }
 // Motion: transform and opacity only, and none at all when the person asks for less motion.
+// Questions to ask in a session: at most 3, so Check in stays about 4 tasks (with last time's step).
+
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
+autoTick(); // every AI wait card ticks: steps, time so far, the bar
 // List items fade in 30ms apart. Only the first 12 wait, so 300 rows still settle in well under half a second.
 function stagger(els) {
   if (calm.matches) return;
@@ -178,22 +195,22 @@ const addBtn = () => (canAdd() ? `<a class="btn" href="#/add">${icon("add", 20)}
 const groupHead = (name, n) => `<div class="group-head"><h2>${esc(name)}</h2><span class="count">${n}</span></div>`;
 
 // ---------- Add resident ----------
+// Key worker pickers: people who can hold a caseload. A support worker can't list the staff, so they get themselves.
+const keyWorkers = () => api("/api/staff").then((d) => holders(d.staff), () => [user().name]);
 async function addResident(query = "") {
-  await Promise.all([load(), loadProps()]);
+  const [people] = await Promise.all([keyWorkers(), load(), loadProps()]);
   const pre = new URLSearchParams(query).get("prop") ?? "";
   const today = new Date().toISOString().slice(0, 10);
-  const opts = (list) => [...new Set(list.filter(Boolean))].map((v) => `<option value="${esc(v)}">`).join("");
   const field = (id, label, attrs = "", hint = "") => `<div><label for="${id}">${label}</label>${hint ? `<div class="muted">${hint}</div>` : ""}<input id="${id}" name="${id}" ${attrs}></div>`;
   const area = (id, label, hint = "", rows = 3) => `<div><label for="${id}">${label}</label>${hint ? `<div class="muted">${hint}</div>` : ""}<textarea id="${id}" name="${id}" rows="${rows}"></textarea></div>`;
   app.innerHTML = `<a class="back" href="#/">${icon("back", 20)} Dashboard</a><h1>Add resident</h1>
   <div class="alert">Fictional residents only. Do not enter real tenant details until the data protection check (DPIA) is signed off. ${explain("DPIA")}</div><a href="#/add${pre ? `?prop=${encodeURIComponent(pre)}` : ""}">Have the signed forms? Start from them instead</a>
-  <datalist id="workers">${opts(residents.map((r) => r.worker))}</datalist>
   <form id="add" class="stack" novalidate>
     <div class="card"><h2>Details</h2>
       <div class="grid">${field("name", "Full name", 'required maxlength="80" autocomplete="off"')}${field("age", "Age", 'type="number" min="16" max="120" required')}</div>
       <div class="grid"><div><label for="propertyId">Property</label><div class="muted">Full properties can't be picked. <a href="#/property/new">Add a property</a></div><select id="propertyId" name="propertyId" required><option value="">Pick a property</option>${[...properties].sort((a, b) => a.name.localeCompare(b.name)).map((p) => `<option value="${esc(p.id)}"${p.free.length ? "" : " disabled"}${p.id === pre && p.free.length ? " selected" : ""}>${esc(p.name)} (${occ(p)}${p.free.length ? "" : ", full"})</option>`).join("")}</select></div>
         <div><label for="room">Room</label><div class="muted">Free rooms only</div><select id="room" name="room" required></select></div></div>
-      <div class="grid">${field("moveIn", "Move-in date", `type="date" required max="${today}"`)}${field("worker", "Key worker", 'list="workers" required maxlength="80"')}</div>
+      <div class="grid">${field("moveIn", "Move-in date", `type="date" required max="${today}"`)}<div><label for="worker">Key worker</label><div class="muted">Someone on the staff list</div>${workerSelect("worker", people, people.length === 1 ? people[0] : "", 'name="worker"')}</div></div>
       <div class="grid">${field("licenceSigned", "Licence signed", `type="date" max="${today}"`, "Leave blank if not signed yet")}${field("referral", "Referral", 'maxlength="200" placeholder="e.g. Council housing options, 28 Oct 2026"')}</div></div>
     <div class="card"><h2>Assessments</h2>
       ${area("summary", "Summary", "Two or three lines: background and what they want.")}
@@ -370,7 +387,7 @@ function sessionsPanel(r) {
   const sel = (id, label, opts) => `<div><label for="${id}">${label}</label><select id="${id}"><option value="">All</option>${opts.map((o) => `<option>${esc(o)}</option>`).join("")}</select></div>`;
   return `<div class="row between"><h2>Sessions</h2><div class="row">${exportMenuHtml()}${canAdd() ? `<button class="btn ghost sm" id="miss-open">Record missed visit</button>` : ""}<a class="btn ghost sm" href="#/evidence/${r.id}">Evidence pack</a></div></div>
   <form class="card" id="miss" hidden><div class="grid"><div>${dateField({ id: "m-date", label: "Date", value: isoToday(), chips: dayChips(), rule: notFuture, marks: calMarks(r) })}</div><div><label for="m-who">Your name</label><input id="m-who" value="${esc(r.worker)}"></div></div>
-    <div role="group" aria-labelledby="m-mode-l"><div class="label" id="m-mode-l">Mode (as in RMS)</div><div class="choices">${choice("m-mode", "No Access", "No Access: could not get in", true)}${choice("m-mode", "Absent", "Absent: not there")}</div></div>
+    <div role="group" aria-labelledby="m-mode-l"><div class="label" id="m-mode-l">How you tried to reach them ${explain("RMS")}</div><div class="choices">${choice("m-mode", "No Access", "No Access: could not get in", true)}${choice("m-mode", "Absent", "Absent: not there")}</div></div>
     <label for="m-why">What happened</label><input id="m-why" placeholder="e.g. Not in; left a card and texted"><button class="btn">Save missed visit</button></form>
   ${alertCard(r)}
   ${r.cancelled?.length ? `<details class="card"><summary>Cancelled sessions (${r.cancelled.length})</summary>${r.cancelled.map((c) => `<div>${esc(nice(c.date))}: started by ${esc(c.worker)}, cancelled by ${esc(c.by)}. Reason: ${esc(c.reason)}</div>`).join("")}</details>` : ""}
@@ -397,6 +414,8 @@ function sessionsWire(r) {
   wireExports(app.querySelector("#tab-body"), r, () => ({ ...sessFilter }));
   if ($("#miss-open")) $("#miss-open").onclick = () => { $("#miss").hidden = !$("#miss").hidden; $("#m-why").focus(); };
   if (location.hash.endsWith("?miss")) $("#miss-open")?.click(); // from the quick tools
+  const carry = takeCarry(r.id); // from "Tell me about the visit": the worker chose the short form
+  if (carry && $("#miss")) { $("#miss").hidden = false; $("#m-why").value = carry.text.slice(0, 300); app.querySelector(`[name=m-mode][value="${carry.kind === "missed" ? "Absent" : "No Access"}"]`).checked = true; }
   $("#miss").onsubmit = async (e) => {
     e.preventDefault();
     try { await api("/api/missed", { id: r.id, date: $("#m-date").value, worker: $("#m-who").value, reason: $("#m-why").value, mode: app.querySelector("[name=m-mode]:checked")?.value }); toast("Saved"); person(r.id, "sessions"); } catch (err) { fail(err); }
@@ -465,7 +484,7 @@ async function visit(id, noteId) {
   sec("about", "About the visit", dl([["Date", esc(nice(s.date))], ["Time", time], ["Length", esc(f.duration)], ["How", esc(s.mode)], ["Where", esc(f.where)], ["Who was there", esc(f.who)], ["Interpreter", esc(s.interpreter)], ["Support type", `${esc(s.supportType)}${kind === "support" ? "" : ` <span class="pill ${s.kind === "housing" ? "AMBER" : "soft"}">${esc(KINDS[s.kind])}</span>`}`], ["Worker", esc(s.worker)]]));
   // What happened: the note's own words. Sessions are split into their headings; other entries are short and shown whole.
   const parsed = kind === "support" && f.did;
-  if (kind === "welfare") sec("did", "What happened", `<div class="note-text">${esc(s.text)}</div>${s.aiAssisted ? `<div class="muted">AI-assisted from the worker's taps, signed by ${esc(s.worker)}.</div>` : ""}`);
+  if (kind === "welfare") sec("did", "What happened", `<div class="note-text">${esc(s.text)}</div>${s.aiAssisted ? `<div class="muted">${say("AI-assisted")} from the worker's taps, checked and signed by ${esc(s.worker)}. ${explain("AI-assisted")}</div>` : ""}`);
   else if (!parsed) sec("did", kind === "missed" ? "What happened (missed visit)" : kind === "paper" ? "What the paper sheet says" : "What happened", `<div class="note-text">${esc(s.text)}</div>${s.lateReason ? `<div class="muted">Late entry. Reason: ${esc(s.lateReason)}</div>` : ""}`);
   else sec("did", "What we did together", para(f.did));
   sec("self", `What ${esc(name)} did themselves`, para(f.self));
@@ -498,7 +517,7 @@ async function visit(id, noteId) {
   sec("proof", `Proof${s.kind === "support" && !s.hasProof ? ` <span class="pill AMBER">Talk only</span>` : ""}`, s.proofs.length ? `<div class="thumbs">${s.proofs.map(thumb).join("")}</div>${s.proofs.map((p) => proofLine(r, p)).join("")}`
     : s.proof ? `<div>Noted: ${esc(s.proof)} <span class="muted">(no file attached)</span></div>` : `<div class="${s.kind === "support" ? "warn-text" : "muted"}">No proof yet.${canAdd() ? " Tap Add proof to upload a letter, photo or screenshot." : ""}</div>`);
   // Next steps: always shown
-  sec("next", "Next steps", s.nextSteps.length ? `<ul class="note-steps">${s.nextSteps.map((x) => `<li><b>${esc(x.text)}</b><span class="muted">${x.who ? `${esc(x.who)}` : "Who: not given"} · ${x.due ? `by ${esc(nice(x.due))}` : "no date"}</span></li>`).join("")}</ul><div class="muted">These carry forward into each Get ready until done or dropped with a reason.</div>`
+  sec("next", "Next steps", s.nextSteps.length ? `<ul class="note-steps">${s.nextSteps.map((x) => `<li><b>${esc(x.text)}</b><span class="muted">${x.who ? `${esc(x.who)}` : "Who: not given"} · ${x.due ? `by ${esc(nice(x.due))}` : "no date"}${x.idea ? ` · ${esc(ideaLabel(x.idea, first(r), s.worker))}` : ""}${SIZES[x.size] ? ` · ${SIZES[x.size]}` : ""}</span></li>`).join("")}</ul>${s.readBack ? `<div>${icon("check", 16)} ${esc(readBackLine(first(r), s.readBack))}</div>` : ""}<div class="muted">These carry forward into each Get ready until done or dropped with a reason.</div>`
     : `<div class="${kind === "support" ? "warn-text" : "muted"}">No next step recorded${kind === "missed" ? " for a missed visit" : ""}.</div>`);
   sec("plan", "Plan updated", s.planUpdate ? `<div class="plan-upd">${icon("map", 16)} ${esc(s.planUpdate)} <a href="#/residents/${id}/plan">See the plan</a></div>` : "");
   sec("last", "Followed up from last time", (s.followUps ?? []).map((x) => `<div class="row between"><span>${esc(x.text)} <span class="muted">· agreed ${esc(nice(x.from))}</span>${x.cameOf ? `<br>${esc(x.cameOf)}` : ""}${x.reason ? `<br><span class="muted">Dropped because: ${esc(x.reason)}</span>` : ""}</span><span class="pill ${{ done: "GREEN", dropped: "AMBER" }[x.status] ?? "soft"}">${{ done: "Done", partly: "Partly: carried forward", no: "Not done: carried forward", dropped: "Dropped" }[x.status] ?? "Carried forward"}</span></div>`).join(""));
@@ -536,7 +555,7 @@ async function visit(id, noteId) {
   <details class="card ai-fold"${location.hash.endsWith("#ai") ? " open" : ""}><summary><span>${icon("spark", 20)} <b>Ask AI about this note</b></span><span class="pill AMBER">Advice only</span></summary>
     <div class="muted">The AI reads this note and ${esc(name)}'s file. It is advice for you to check, never part of the signed record.</div><div id="ask-bar"></div>${hasAnalysis ? analysisCard(a) : ""}</details>
   <footer class="visit-trail"><div class="label">Record trail</div><dl class="dl"><dt>Session date</dt><dd>${esc(nice(s.date))}</dd>${s.recordedOffline ? `<dt>Recorded offline</dt><dd>Typed on the phone with no signal, last at ${esc(at(s.offlineAt))}. It counts as written on ${esc(nice(s.recordedOn))}; it reached the server when the signal came back.</dd>` : ""}<dt>${s.recordedOffline ? "Sent and signed" : "Written"}</dt><dd>${s.createdAt ? esc(at(s.createdAt)) : esc(nice(s.created ?? s.date))} · ${onDay ? writtenLabel(s.writtenAfter) : `<b class="warn-text">${writtenLabel(s.writtenAfter)}</b>`}</dd>${s.signedAt ? `<dt>Signed</dt><dd>${esc(at(s.signedAt))} by ${esc(s.signedBy)}${signedLine(s) ? `<br>${esc(signedLine(s))}` : ""}</dd>` : ""}${s.tenantSig ? `<dt>Resident</dt><dd>${s.tenantSig.image ? `<img class="sig-img" src="${s.tenantSig.image}" alt="Resident's signature"><br>Signed ${esc(at(s.tenantSig.at))}${s.tenantSig.name ? ` by ${esc(s.tenantSig.name)}` : ""}` : `Did not sign: ${esc(s.tenantSig.reason)}`}</dd>` : ""}${s.wordCounts ? `<dt>Words</dt><dd>${s.wordCounts.workerTyped} typed by the worker, ${s.wordCounts.afterElaborate} after Elaborate (minimum ${s.wordCounts.minDid}); Full Details ${s.wordCounts.fullDetails}</dd>` : ""}${s.lateReason ? `<dt>Why late</dt><dd>${esc(s.lateReason)}</dd>` : ""}<dt>By</dt><dd>${esc(s.worker)}</dd></dl>
-    ${Object.keys(s.typed ?? {}).length ? `<details><summary>What the worker typed before Elaborate</summary>${Object.entries(s.typed).map(([k, t]) => `<div class="label">${esc(k)}</div><div>${esc(t)}</div>`).join("")}</details>` : ""}
+    ${Object.keys(s.typed ?? {}).length ? `<details><summary>What the worker typed before Write it out fully</summary>${Object.entries(s.typed).map(([k, t]) => `<div class="label">${esc(k)}</div><div>${esc(t)}</div>`).join("")}</details>` : ""}
     <div class="muted">The original is never changed. Corrections are added as a LATE ENTRY with today's date.</div></footer></div></div></div>`;
   visitFlags(app, r, noteId, () => visit(id, noteId));
   rmsWire(!s.source && s.rms);
@@ -594,6 +613,7 @@ const level = (s) => (s >= 7 ? "hi" : s >= 5 ? "mid" : "lo");
 const planGaps = (r) => (r.roadmap.gaps.length ? `<div class="card warn"><div class="label">To check with your manager</div>${r.roadmap.gaps.map((g) => `<div>${esc(g)}</div>`).join("")}<div class="muted">The weekly stops are suggestions to agree with ${esc(first(r))}. Check them against the original risk assessment.</div></div>` : "");
 const PANELS = {
   overview: overviewPanel,
+  progress: (r) => progressPanel(r, { today: isoToday(), canEdit: canAdd() && !r.archived && !r.agentView }),
   plan: planPanel,
   sessions: sessionsPanel,
   actions: () => `<div id="todo" class="stack"></div>`,
@@ -602,7 +622,7 @@ const PANELS = {
       ${[...r.assistantEdits].reverse().map((e) => `<div class="line"><div><b>${esc(e.what)}</b> <span class="muted">· applied by ${esc(e.by)} · ${esc(nice(e.at.slice(0, 10)))}</span></div><div class="muted">Before: ${esc(e.before || "(empty)")}</div><div>After: ${esc(e.after)}</div>${e.reason ? `<div class="muted">Reason: ${esc(e.reason)}</div>` : ""}</div>`).join("")}</details>` : ""}`,
   requests: (r) => requestsTab(r, user()),
   notes: (r) => (r.notes.length ? [...r.notes].reverse().map((n) => `<div class="card"><div class="row between"><div><b>${esc(nice(n.date))}</b> · ${esc(n.worker)}</div>
-    <div class="row">${n.aiAssisted ? `<span class="pill soft">AI-assisted, signed</span>` : ""}${n.recordedOffline ? `<span class="pill soft">Recorded offline</span>` : ""}${n.created && writtenDay(n) !== n.date ? `<span class="pill AMBER">Written ${esc(nice(writtenDay(n)))}</span>` : ""}${rag(n.rag, n.score != null ? ` ${n.score}/20` : "")}</div></div>
+    <div class="row">${n.aiAssisted ? `<span class="pill soft">${say("AI-assisted")}, signed by the worker</span>` : ""}${n.recordedOffline ? `<span class="pill soft">Recorded offline</span>` : ""}${n.created && writtenDay(n) !== n.date ? `<span class="pill AMBER">Written ${esc(nice(writtenDay(n)))}</span>` : ""}${rag(n.rag, n.score != null ? ` ${n.score}/20` : "")}</div></div>
     <div>${esc(n.text)}</div>${(n.lateEntries ?? []).map((l) => `<div class="late"><b>LATE ENTRY ${esc(nice(l.date))}, ${esc(l.author)}:</b> ${esc(l.text)} <span class="muted">(${esc(l.reason)})</span></div>`).join("")}</div>`).join("") : empty("No notes yet. Notes show here once a session is signed.")),
   wording: (r) => (r.agentView ? empty("Note wording is checked by staff who can read the notes.") : wordingCard(residentWording(r, everyone()), { title: `Note wording: ${first(r)}`, rid: r.id })),
   files: (r) => `<div id="fb"></div><details class="fold"${r.pendingForms ? " open" : ""}><summary>Signed forms (${esc(READ_TYPES.map((t) => codeOr(t, r)).join(", "))}): upload and history</summary>${formsPanel(r)}</details>`,
@@ -641,16 +661,20 @@ function attention(r) {
 }
 const riskRows = (list, r) => list.map((k) => `<div class="rpo-risk"><div class="row between"><span>${esc(k.name)}${k.original ? ` <span class="muted">(form: ${esc(k.original)})</span>` : ""}</span><b>${k.score}/10</b></div><div class="meter ${level(k.score)}"><div style="width:${k.score * 10}%"></div></div>
   <div class="muted">${k.plan ? `Plan agreed ${esc(nice(k.plan))}` : k.score >= 5 ? `<b class="bad">No risk management plan</b>` : "No plan"}</div></div>`).join("");
+// Things they now do alone: word for word from signed notes, each with its date and a link to its note. Never made up.
+const aloneCard = (r) => { const list = doneAlone(r), f = first(r);
+  return `<div class="card rpo-alone"><h2>Things ${esc(f)} now does alone</h2>${list.length ? `<ul class="rpo-list">${list.slice(0, 5).map((x) => `<li>${esc(x.text)} <a class="muted" href="#/visit/${esc(r.id)}/${esc(x.noteId)}">${esc(nice(x.date))}</a></li>`).join("")}</ul>${list.length > 5 ? `<a href="#/residents/${esc(r.id)}/sessions">See all notes</a>` : ""}` : `<div class="muted">Nothing yet. It fills in from signed notes: next steps ${esc(f)} did on their own, and What ${esc(f)} did themselves.</div>`}</div>`; };
 function overviewPanel(r) {
   const id = r.id, line = nextLine(r, { canAdd: canAdd(), today: isoToday() }), steps = openItems(r), lastStep = r.notes.at(-1) && nextStep(r.notes.at(-1));
   const flagList = attention(r), top = [...r.risks].sort((a, b) => b.score - a.score);
   const review = reviewQuarters(r, isoToday()).find((q) => q.due >= isoToday())?.due, next = !r.archived && nextFor(r);
   return `${reqBanner(r)}${r.archived ? "" : draftCard(r)}
-  <div class="card rpo-next"><h2>What to do next</h2>${line ? `<p class="rpo-line">${esc(line)}</p>` : ""}
+  <div class="card rpo-next"><h2>What to do next</h2>${nextPill(r) && `<div>${nextPill(r)}</div>`}${line ? `<p class="rpo-line">${esc(line)}</p>` : ""}
     <div class="label">Next steps agreed</div>${steps.length ? `<ul class="rpo-list">${steps.slice(0, 3).map((x) => `<li>${esc(x.text)}${x.due ? ` <span class="${x.due < isoToday() ? "warn-text" : "muted"}">(${esc(nice(x.due))})</span>` : ""}</li>`).join("")}</ul>${steps.length > 3 ? `<a href="#/residents/${id}/actions">See all ${steps.length} in To do</a>` : ""}` : `<div>${esc(lastStep || "None agreed yet.")}</div>`}</div>
   <div class="card"><div class="row between"><h2>Top risks</h2><a href="#/residents/${id}/plan">All ${r.risks.length} risks</a></div><div class="muted">From the ${esc(codeOr("risk", r))}, highest first.</div>${riskRows(top.slice(0, 3), r) || `<div class="muted">No risks on file yet. Add the signed risk assessment in Files.</div>`}</div>
   ${flagList.length ? `<div class="card warn rpo-flags"><h2>Things to look at <span class="count">${flagList.length}</span></h2><ul class="rpo-list">${flagList.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
   ${r.roadmap ? `<a class="rp-strip" href="#/residents/${id}/plan">${icon("map", 20)}<span>${esc(planLine(r))}</span><span class="rp-strip-act">Show map ${icon("chevron", 18)}</span></a>` : ""}
+  ${aloneCard(r)}
   ${fold("profile-dates", "Key dates", `<dl class="dl">${next ? `<dt>Next session</dt><dd>${esc(dayWords(next))}</dd>` : ""}
       ${r.archived ? `<dt>Moved out</dt><dd>${esc(nice(r.archived.date))}</dd>` : `<dt>Next review</dt><dd>${review ? esc(nice(review)) : "–"}</dd>`}<dt>Council deadline (BCC) ${explain("BCC deadline")}</dt><dd>${r.deadline ? esc(nice(r.deadline)) : "Not set"}</dd>
       <dt>Moved in</dt><dd>${esc(nice(r.moveIn))}${r.archived ? "" : ` (week ${r.weeksIn})`}</dd></dl>`, { hint: next ? `Next session ${dayWords(next)}` : "" })}`;
@@ -754,6 +778,7 @@ async function person(id, tab) {
     if (location.hash.endsWith("#upload")) { const f = app.querySelector("#proof-form"); f.closest("details")?.setAttribute("open", ""); f.scrollIntoView(); } // Upload proof: open its fold too
   }
   if (tab === "sessions") sessionsWire(r);
+  if (tab === "progress") wireProgress(app, r, { api, toast, fail, redraw: () => person(id, "progress") });
   if (tab === "assistant" && app.querySelector("#asst")) assistantChat(app.querySelector("#asst"), { resident: r, prompts: ["How did the last session go?", "What's overdue?", gone ? "What changed since move-in?" : "Prepare today's session", "What changed since move-in?", "Check the risk assessment: anything missing, out of date or not followed up?"].filter((x, i, a) => a.indexOf(x) === i) });
   if (tab === "wording" && !r.agentView) wireWording(app, residentWording(r, everyone()), { worker: workerLabel(r) });
   if (tab === "requests") wireRequestsTab(app, r, { api, toast, fail, redraw: () => person(id, "requests") });
@@ -860,7 +885,7 @@ const followCard = (r) => {
   const items = openItems(r);
   if (!items.length) return "";
   const one = (x, i) => `<div class="follow" role="group" aria-labelledby="fu${i}">
-    <div id="fu${i}"><b>${esc(x.text)}</b> <span class="muted">${x.due ? `due ${esc(nice(x.due))}` : "no date"}${x.who ? ` · ${esc(x.who)}` : ""}</span></div>
+    <div id="fu${i}"><b>${esc(x.text)}</b> <span class="muted">${x.due ? `due ${esc(nice(x.due))}` : "no date"}${x.who ? ` · ${esc(x.who)}` : ""}</span>${x.idea ? ` <span class="pill soft">${esc(ideaLabel(x.idea, first(r), r.notes.find((n) => n.id === x.noteId)?.worker))}</span>` : ""}</div>
     <div class="choices three">${choice(`fu-s${i}`, "done", "Done")}${choice(`fu-s${i}`, "partly", "Partly")}${choice(`fu-s${i}`, "no", "Not done")}</div>
     <details class="fu-more"><summary>Add what came of it, or drop it</summary><label for="fu-c${i}">What came of it?</label><textarea id="fu-c${i}" name="fu-c${i}" rows="2" placeholder="e.g. Appointment booked for Mon 14 Dec"></textarea>${elBtn(`fu-c${i}`, "followup", "What came of last time's step")}
     <div class="choices">${choice(`fu-s${i}`, "dropped", "Drop it: not needed any more")}</div>
@@ -914,28 +939,34 @@ const sgTop = (sg) => sg.map((f) => `<div class="alert error" role="alert"><b>Sa
 // Step one of Get ready: up to 3 focus options from the risks, goals and plan (no AI). The resident picks; then the session is prepared for it.
 function chooseFocus(r, opts, sg) {
   const id = r.id, fn = first(r), must = overdueRisks(r, isoToday()).slice(0, MAX_CHECK_INS);
-  app.innerHTML = `${flowBar(1, `#/residents/${id}`, id)}${sgTop(sg)}
+  app.innerHTML = `${flowBar("ready", `#/residents/${id}`, id)}${sgTop(sg)}
   <div class="row gr-who">${avatar(r, "md")}<div class="grow"><h1>${esc(r.name)}</h1><div class="muted">Get ready: choose today's focus together</div></div></div>
   <form id="fo-form" class="card stack" data-nokeep novalidate>
     <fieldset class="stack fo-set"><legend><span class="label">Ask ${esc(fn)}</span><br><b class="fo-ask">“Which of these would you like to focus on today?”</b></legend>
-    ${opts.map((o, i) => `<label class="check fo-opt"><input type="radio" name="fo" value="${i}"><span class="fo-ico">${icon(o.icon)}</span><span class="grow"><b>${esc(o.title)}</b>${o.score != null ? ` <span class="pill soft">${o.score}/10</span>` : ""}<br><span class="muted">${esc(o.why)}</span></span></label>`).join("")}
+    ${opts.map((o, i) => `<label class="check fo-opt"><input type="radio" name="fo" value="${i}"><span class="fo-ico">${icon(o.icon)}</span><span class="grow"><b>${esc(o.title)}</b>${o.also ? ` <span class="pill soft fo-also">and ${esc(o.also.toLowerCase())}</span>` : ""}<br><span class="muted">${esc(o.why)}</span>${o.score != null ? ` <span class="fo-risk muted">· Risk ${o.score}/10</span>` : ""}</span></label>`).join("")}
     <label class="check fo-opt"><input type="radio" name="fo" value="other"><span class="fo-ico">${icon("more")}</span><span class="grow"><b>Something else</b><br><span class="muted">In ${esc(fn)}'s words</span></span></label>
     <div id="fo-other-wrap" hidden><label for="fo-other">What would ${esc(fn)} like to work on?</label><input id="fo-other" maxlength="120" placeholder="e.g. Finding a cheap gym"></div></fieldset>
+    <fieldset class="stack fo-type"><legend class="label">Kind of session</legend><div class="choices">${Object.entries(SESSION_TYPES).map(([k, t]) => `<label class="check"><input type="radio" name="fo-type" value="${k}"${k === (r.prep?.choice?.type || "support") ? " checked" : ""}><span><b>${esc(t.label)}</b><br><span class="muted">${esc(t.hint)}</span></span></label>`).join("")}</div>
+      <div class="muted" id="fo-type-tip" aria-live="polite"></div></fieldset>
     <fieldset class="stack"><legend class="label">Who chose?</legend><div class="choices">${choice("fo-by", "resident", `${fn} chose`, true)}${choice("fo-by", "worker", `${fn} didn't mind, so I chose`)}</div></fieldset>
     ${must.length ? `<div class="muted">If ${esc(fn)} picks something else, a quick check-in on ${must.map((k) => `<b>${esc(k.name)} (${k.score}/10)</b>`).join(" and ")} stays in: not worked on for 2 weeks or more.</div>` : ""}
     <div id="fo-err" class="warn-text" role="alert"></div>
     <button class="btn">Get ready with this focus</button></form>`;
   const f = app.querySelector("#fo-form"), wrap = app.querySelector("#fo-other-wrap"), err = (t) => (app.querySelector("#fo-err").textContent = t);
-  f.addEventListener("change", () => { wrap.hidden = f.elements.fo.value !== "other"; if (!wrap.hidden) app.querySelector("#fo-other").focus(); });
+  const tip = () => (app.querySelector("#fo-type-tip").textContent = { review: `A review covers the whole plan: picking a focus is optional.`, appt: `Pick what the appointment is about, or type it under Something else (e.g. "GP appointment").` }[f.elements["fo-type"].value] ?? "");
+  tip();
+  f.addEventListener("change", (e) => { if (e.target.name === "fo-type") return tip(); wrap.hidden = f.elements.fo.value !== "other"; if (!wrap.hidden) app.querySelector("#fo-other").focus(); });
   f.onsubmit = (e) => {
     e.preventDefault();
-    const v = f.elements.fo.value, by = f.elements["fo-by"].value, t = app.querySelector("#fo-other").value.trim(), o = opts[v];
-    if (!v) return err(`Pick one focus with ${fn} first.`);
+    const v = f.elements.fo.value, by = f.elements["fo-by"].value, t = app.querySelector("#fo-other").value.trim(), o = opts[v], type = f.elements["fo-type"].value;
+    if (!v && type !== "review") return err(`Pick one focus with ${fn} first.`);
     if (v === "other" && !t) return err(`Type what ${fn} would like to work on.`);
-    prep(id, v === "other" ? { other: t, by } : { title: o.title, risk: o.risk, why: o.why, by });
+    prep(id, { ...(!v ? { by } : v === "other" ? { other: t, by } : { title: o.title, risk: o.risk, why: o.why, also: o.also, by }), type });
   };
 }
 
+// Questions past the first 3: optional, only if there's time. Never tasks on the session screen.
+const moreAsk = (r, p = r.prep) => { const m = moreQuestions(openItems(r), p?.questions ?? [], first(r)); return m.length ? `<details class="ask-more-q"><summary>More questions (optional)</summary><ul>${m.map((q) => `<li>${esc(q.text)}</li>`).join("")}</ul><div class="muted">Only if there's time. They are not on the task list.</div></details>` : ""; };
 async function prep(id, choice) {
   await load();
   let r = find(id);
@@ -943,9 +974,9 @@ async function prep(id, choice) {
   if (r.session && !canWriteNote(r.session.startedAt)) return lateSession(r);
   const sg = (r.flags ?? []).filter((f) => f.status === "open" && f.type === "safeguarding");
   if (!r.prep || choice) { // a new choice (also "Choose a different focus") makes Get ready again for it
-    // Today's focus is picked for the worker (the first option: the plan, an overdue risk, the highest risk or last time's step); "Change" opens the 3 choices.
-    const top = !choice && !r.archived && focusOptions(r, isoToday())[0];
-    if (top) choice = { title: top.title, risk: top.risk, why: top.why, by: "picked" };
+    // Today's focus is picked for the worker (the first option: their wish from last time or their goal, else the plan or an overdue risk); "Change" opens the 3 choices.
+    const top = !choice && !r.archived && nextOptions(r, isoToday())[0]; // never a topic they said no to; another way for a step that did not work
+    if (top) choice = { title: top.title, risk: top.risk, why: top.why, also: top.also, by: "picked" };
     busy("Preparing the session", "Reading the roadmap and last note, choosing the focus and questions", ["Reading the last session…", "Checking what was agreed last time…", "Looking at the risks and the plan…", "Choosing today's focus…", `Writing questions for ${first(r)}…`]);
     try { await api("/api/prepare", { id, worker: user().name, open: openItems(r), choice }); await load(); r = find(id); } catch (e) {
       app.innerHTML = e.offline ? `${back(r)}<h1>Get ready</h1><div class="card"><div>Get ready for ${esc(first(r))} was not made before the signal went, so it can't be made now.</div><div class="muted">Use a paper session sheet with ${esc(first(r))}'s risks, and type it up when you have signal.</div><div class="row"><button type="button" class="btn" id="paper-print">Print a paper session sheet</button></div></div>` : "";
@@ -954,18 +985,22 @@ async function prep(id, choice) {
     }
   }
   const p = r.prep;
-  queueMicrotask(() => app.querySelector("#refocus-btn")?.addEventListener("click", () => chooseFocus(r, focusOptions(r, isoToday()), sg)));
+  queueMicrotask(() => app.querySelector("#refocus-btn")?.addEventListener("click", () => chooseFocus(r, nextOptions(r, isoToday()), sg)));
   const list = (items, key) => items.map((x, i) => `<label class="check"><input type="checkbox" name="ck-${key}${i}" value="1"><span><b>${esc(x.title)}</b><br><span class="muted">${esc(x.why)}</span></span></label>`).join("");
   // Who, the one focus, a short handover from last time, did last time's step happen, the questions, Start. Everything else is behind More.
   const wk = r.roadmap?.weeks.find((w) => w.week === thisWeek(r)), last = sessions(r).filter((s) => s.kind === "support").at(-1), focus = (!wk?.swap && !p.choice && last && r.analyses?.[last.id]?.result?.nextFocus) || p.mainFocus;
   const fl = r.archived ? [] : flags(r);
-  app.innerHTML = `${flowBar(1, `#/residents/${id}`, id)}${sgTop(sg)}
-  <div class="row gr-who">${avatar(r, "md")}<div class="grow"><h1>${esc(r.name)}</h1><div class="gr-focus"><span class="muted">Today's focus:</span> <b>${esc(focus)}</b>${p.choice ? ` <span class="pill soft">${esc(chosenLine(p.choice, first(r)))}</span>` : ""}${!r.archived && focusOptions(r, isoToday()).length ? ` <button type="button" class="linkish" id="refocus-btn">Change</button>` : ""}</div>${p.checkIns?.length ? `<div class="muted">Quick check-in: ${p.checkIns.map(esc).join(", ")}</div>` : ""}</div></div>
+  app.innerHTML = `${flowBar("ready", `#/residents/${id}`, id)}${sgTop(sg)}
+  <div class="row gr-who">${avatar(r, "md")}<div class="grow"><h1>${esc(r.name)}</h1><div class="gr-focus"><span class="muted">Today's focus:</span> <b>${esc(focus)}</b>${p.choice?.also ? ` <span class="pill soft">and ${esc(p.choice.also.toLowerCase())}</span>` : ""}${p.choice?.type ? ` <span class="pill">${esc(SESSION_TYPES[p.choice.type]?.label ?? "")}</span>` : ""}${p.choice ? ` <span class="pill soft">${esc(chosenLine(p.choice, first(r)))}</span>` : ""}${!r.archived && nextOptions(r, isoToday()).length ? ` <button type="button" class="linkish" id="refocus-btn">Change</button>` : ""}</div>${p.checkIns?.length ? `<div class="muted">Also check in on: ${p.checkIns.map((c) => esc(checkInName(c))).join(", ")}</div>` : ""}${p.auto ? `<div class="muted gr-made">${esc(madeLine(p.auto))}</div>` : ""}</div></div>
+  <div class="st-todo gr-todo"><span><b>What to do now:</b> ${esc(stageGuide("ready", { first: first(r) }).todo)}</span><button type="button" class="btn ghost sm st-demo" data-demo="ready">${icon("chevron", 16)} Show me how</button></div>
+  <div class="cta gr-start-top">${btn(`#/live/${id}`, "Start session")}</div>
+  ${r.archived ? "" : checkCard(r, p, isoToday(), { esc, nice })}
   <div class="card gr-know" id="gr-know" hidden></div>
   <div class="card ask-card"><div class="row between"><div class="label">Ask ${esc(first(r))}</div><span class="pill soft" id="ask-count" aria-live="polite"></span></div>
-    <div class="muted">You ask these on the session screen. You can type an answer now if you have one: put their exact words in quotes.</div>
-    <ol class="qlist">${readyQuestions(openItems(r), p.questions).map((q, i) => `<li class="ask-q" style="--i:${i}"><span class="ask-n" aria-hidden="true">${i + 1}</span><div class="grow"><label for="q${i}">${esc(q.text)}</label><textarea id="q${i}" rows="1" class="gr-ans" placeholder="Optional: their answer"></textarea></div></li>`).join("")}</ol></div>
-  <div class="row gr-more"><button type="button" class="btn ghost" id="more-btn" aria-expanded="false" aria-controls="more-prep">More: last time, handout, checklists${fl.length ? ` <span class="count">${fl.length}</span>` : ""}</button></div>
+    <div class="muted">You ask these on the session screen, one at a time.</div>
+    <ol class="qlist">${readyQuestions(openItems(r), p.questions, ASK_MAX, first(r)).map((q, i) => `<li class="ask-q" style="--i:${i}"><span class="ask-n" aria-hidden="true">${i + 1}</span><div class="grow"><label for="q${i}">${esc(q.text)}</label><textarea id="q${i}" rows="1" class="gr-ans" placeholder="Optional: their answer, their exact words in quotes" hidden></textarea></div></li>`).join("")}</ol>
+    ${moreAsk(r, p)}<div class="row"><button type="button" class="linkish" id="ask-now" aria-expanded="false">Answer now (optional)</button></div></div>
+  <div class="row gr-more"><button type="button" class="btn ghost" id="more-btn" aria-expanded="false" aria-controls="more-prep">More: last time, handout, checklists, paper sheet${fl.length ? ` <span class="count">${fl.length}</span>` : ""}</button></div>
   <div class="stack" id="more-prep" hidden><h2>More before you go</h2>${fl.length ? `<div class="muted">${fl.length} flag${fl.length > 1 ? "s" : ""} below.</div>` : ""}
   ${wk && !r.archived ? `<a class="sm" href="#/swap/${id}/${wk.week}">Work on something else this week</a>` : ""}
   ${handoverLite(r, last, [])}
@@ -981,16 +1016,16 @@ async function prep(id, choice) {
   <div class="card"><div class="chips"><span class="pill">Main: ${esc(p.mainFocus)}</span>${p.checkIns.map((c) => `<span class="pill soft">Check-in: ${esc(c)}</span>`).join("")}</div>
     <div><b>Planned outcome:</b> ${esc(p.plannedOutcome)}</div><div class="muted"><b>Why this focus:</b> ${esc(p.whyThisFocus)}</div><div class="muted"><b>Where now:</b> ${esc(p.whereNow)}</div></div>
   <div class="seg" role="group" aria-label="Checklists">${[["Before", p.before], ["What to bring", p.bring], ["After", p.after]].map(([t, items], i) => `<button data-t="${i}" aria-pressed="${i === 0}">${t} <span class="count">${items.length}</span></button>`).join("")}</div>
-  <div class="card" data-p="0">${list(p.before, "b")}</div><div class="card" data-p="1" hidden>${list(p.bring, "w")}</div><div class="card" data-p="2" hidden>${list(p.after, "a")}</div></div>
+  <div class="card" data-p="0">${list(p.before, "b")}</div><div class="card" data-p="1" hidden>${list(p.bring, "w")}</div><div class="card" data-p="2" hidden>${list(p.after, "a")}</div>
   <div class="card no-print"><h2>No signal where you are going?</h2><div class="muted">The session works on this phone with no signal. As a back-up, print a paper sheet with ${esc(first(r))}'s questions, risks and proof to collect.</div>
     <div class="row"><button type="button" class="btn ghost" id="paper-print">Print a paper session sheet</button></div>
     <details><summary>Type up a paper sheet</summary><form id="paper-form" class="stack" data-nokeep><div class="muted">It is saved as a LATE ENTRY: the date of the visit, today's date as the day it was written, your name, and the reason "Paper sheet: no signal".</div>
       ${dateField({ id: "pp-date", label: "Date of the visit (on the sheet)", value: "", chips: dayChips(), rule: notFuture, marks: calMarks(r) })}
       <label for="pp-text">Everything the sheet says</label><textarea id="pp-text" rows="8" class="big" placeholder="Times, their answers, their words in quotes, what you did, risks worked on, proof, next steps (what, who, when)"></textarea>
-      <button class="btn">Save late entry</button></form></details></div>
-  ${r.session ? `<div id="gr-clock"></div>` : `<div class="muted gr-time">From Start session you have ${hoursMins(r.signWithinMins ?? SESSION_RULES.signWithinMins)} for the session and the write-up, signed.</div>`}
+      <button class="btn">Save late entry</button></form></details></div></div>
+  ${r.session ? `<div id="gr-clock"></div>` : `<div class="muted gr-time">About an hour with them: ${esc(timeGuide())}.</div><div class="muted gr-time">From Start session you have ${hoursMins(r.signWithinMins ?? SESSION_RULES.signWithinMins)} for the session and the write-up, signed.</div>`}
   <div class="cta">${btn(`#/live/${id}`, "Start session")}</div>`;
-  app.querySelector("#paper-print").onclick = () => paperSheet(r, readyQuestions(openItems(r), p.questions), p.proofToCollect ?? []);
+  app.querySelector("#paper-print").onclick = () => paperSheet(r, readyQuestions(openItems(r), p.questions, ASK_MAX, first(r)), p.proofToCollect ?? []);
   wirePickers(app);
   app.querySelector("#paper-form").onsubmit = async (e) => {
     e.preventDefault();
@@ -1001,12 +1036,13 @@ async function prep(id, choice) {
   };
   app.querySelector("#more-btn").onclick = (e) => { const m = app.querySelector("#more-prep"); m.hidden = !m.hidden; e.currentTarget.setAttribute("aria-expanded", String(!m.hidden)); if (!m.hidden) m.scrollIntoView({ block: "start" }); };
   const kept = keep(id, r.session?.startedAt);
+  drawStageBar("ready", id, stageState(r, kept)); // the timer chip joins it once the session has started
   if (r.session) clockChip(app.querySelector("#gr-clock"), r.session.startedAt, r.session.signWithinMins);
   wireElaborate(app, id, kept);
   // Session guide: step by step for today's focus. The assistant can say the next step from it.
   // What to know and today's steps, short, on the screen; the whole guide is under More.
   const know = (g) => { const k = app.querySelector("#gr-know"); if (!k || !g) return; k.hidden = false;
-    k.innerHTML = `${g.know?.length ? `<div class="label">What to know about ${esc(first(r))}</div><ul class="brief gd-know">${g.know.slice(0, 4).map((x) => `<li>${esc(x.text)}</li>`).join("")}</ul>` : ""}<div class="label">Today's steps</div><ol class="brief">${g.steps.map((x) => `<li>${esc(x.title)}</li>`).join("")}</ol><div class="muted">You go through them one at a time on the session screen.</div>`; };
+    k.innerHTML = `<h2 class="gr-bg">Before you go</h2>${personCard(r, first(r))}${g.know?.length ? `<div class="label">What to know about ${esc(first(r))}</div><ul class="brief gd-know">${knowLines(g.know.map((x) => x.text)).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}<div class="label">Today's steps</div><ol class="brief">${g.steps.map((x) => `<li>${esc(x.title)}</li>`).join("")}</ol><div class="muted">You go through them one at a time on the session screen.</div>${g.type === "review" ? `<a class="btn ghost sm" href="#/residents/${esc(id)}/plan">${icon("map", 16)} Open the plan and risks</a>` : ""}`; materialLine(k, g, { first: first(r), toast }); };
   know(r.prep.guide);
   guideCard(app.querySelector("#gd"), { api, r, first: first(r), draft: kept, toast, open: openItems(r), onReady: know, auto: true }).then((gd) => (app.pageState = () => ({ guide: gd.state() })));
   // Ask card: a tick and "2 of 4 answered" as answers go in; boxes grow with the answer.
@@ -1014,9 +1050,12 @@ async function prep(id, choice) {
   const askDraw = () => { const n = askQs.filter((li) => li.querySelector("textarea").value.trim()).length; askQs.forEach((li) => li.classList.toggle("done", !!li.querySelector("textarea").value.trim())); const c = app.querySelector("#ask-count"); if (c) c.textContent = `${n} of ${askQs.length} answered`; };
   askQs.forEach((li) => { const t = li.querySelector("textarea"); t.addEventListener("input", () => { t.style.height = "auto"; t.style.height = `${t.scrollHeight + 2}px`; askDraw(); }); });
   askDraw();
+  app.querySelector("#ask-now").onclick = (e) => { app.querySelectorAll(".ask-q").forEach((li) => { li.hidden = false; li.querySelector("textarea").hidden = false; }); e.currentTarget.hidden = true; askQs[0]?.querySelector("textarea").focus(); };
+  if (askQs.some((li) => li.querySelector("textarea").value.trim())) app.querySelector("#ask-now").click(); // answers already typed stay in view
+  wireDemos(app);
   app.querySelector("#ho-make").onclick = async (e) => {
     const out = app.querySelector("#ho-out"), b = e.currentTarget;
-    b.disabled = true; out.innerHTML = `<div class="muted">Writing the handout…</div>`;
+    b.disabled = true; aiWorking(out, ["Reading today's focus…", "Writing the handout in plain words…", "Checking every number and address is in the file…"]);
     try {
       const h = await api("/api/handout", { id, language: app.querySelector("#ho-lang").value });
       const page = (x) => `<div class="handout"><h3>${esc(x.title)}</h3>${x.sections.map((sec) => `<div class="label">${esc(sec.heading)}</div><ul>${sec.lines.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>`).join("")}</div>`;
@@ -1197,25 +1236,11 @@ function chooseCopy(r, mine, theirs) {
 }
 // sessionStart: the open session's start stamp (none on Get ready before the session starts).
 // Elaborate on any box the worker writes in their own words (never "What did they say?": their words stay as said).
-const elBtn = (field, kind, label) => `<div class="row el-row"><button type="button" class="btn ghost sm" data-el="${field}" data-kind="${kind}" data-label="${esc(label)}">Elaborate</button></div><div class="el-out" id="el-${field}"></div>`;
+// A box with a minimum (SESSION_RULES.boxes) also gets its live count of the worker's own words.
+const elBtn = (field, kind, label) => `${boxRule(field) ? `<div class="wc" id="wc-${field}" aria-live="polite"></div>` : ""}<div class="row el-row"><button type="button" class="btn ghost sm" data-el="${field}" data-kind="${kind}" data-label="${esc(label)}">Write it out fully</button></div><div class="el-out" id="el-${field}"></div>`;
 // Before and after; the worker accepts (or edits) it. Their short note is kept for the record, and the words it adds are counted apart (aiAdded).
 // "AI is working": a glowing spark, steps that change as it goes, a bar that keeps moving and a sheen over the
 // lines that are coming. It stops by itself once the box is filled with something else.
-function aiWorking(el, steps) {
-  el.innerHTML = `<div class="ai-work" role="status" aria-live="polite"><div class="ai-orb" aria-hidden="true">${icon("spark", 18)}</div>
-    <div class="grow"><div class="ai-step">${esc(steps[0])}</div><div class="ai-prog" aria-hidden="true"><div></div></div>
-    <div class="skel"><div class="bar" style="width:88%"></div><div class="bar" style="width:72%"></div><div class="bar" style="width:54%"></div></div></div></div>`;
-  const box = el.firstElementChild, step = box.querySelector(".ai-step"), bar = box.querySelector(".ai-prog div"), t0 = Date.now();
-  let i = 0;
-  const tick = setInterval(() => {
-    if (!box.isConnected) return clearInterval(tick);
-    const secs = (Date.now() - t0) / 1000;
-    bar.style.width = `${Math.round(95 * (1 - Math.exp(-secs / 8)))}%`; // fast at first, never quite full until the answer lands
-    if (secs > (i + 1) * 2.2 && i < steps.length - 1) { step.textContent = steps[++i]; if (!calm.matches) step.animate([{ opacity: 0, transform: "translateY(4px)" }, { opacity: 1, transform: "none" }], { duration: 220, easing: "ease-out" }); }
-  }, 200);
-}
-// The answer slides in once it lands, so the change is easy to spot.
-const landed = (el) => { if (!calm.matches) el.firstElementChild?.animate([{ opacity: 0, transform: "translateY(6px) scale(.99)" }, { opacity: 1, transform: "none" }], { duration: 260, easing: "cubic-bezier(.2,.8,.2,1)" }); };
 // facts(): the guided risk assessment's own answers. Sessions leave it out: the server builds SESSION FACTS from the open session.
 function wireElaborate(root, id, saved, facts) {
   const $ = (s) => root.querySelector(s);
@@ -1229,17 +1254,24 @@ function wireElaborate(root, id, saved, facts) {
     d.querySelector("textarea").addEventListener("change", () => { sumUp(d); if (d.classList.contains("done") && !d.querySelector(".el-out").innerHTML.trim()) d.open = false; }); // folds when they move on from a filled box
   });
   const said = {}; // each box's quick answers so far: every rewrite gets them all
+  const count = (field) => { const out = $(`#wc-${field}`); if (!out) return;
+    const ends = saved.aiFrom?.[field], now = $(`#${field}`).value;
+    if (saved.aiAdded?.[field] && (!now.trim() || (ends && !ends.some((x) => now.includes(x))))) { delete saved.aiAdded[field]; saved.store?.(); } // the elaborated text was replaced: all the words in it are theirs now
+    const x = wordsNote($(`#${field}`).value, saved.aiAdded?.[field], field); out.textContent = x.text; out.classList.toggle("met", x.met); };
+  root.querySelectorAll(".wc[id^='wc-']").forEach((o) => count(o.id.slice(3)));
+  root.addEventListener("input", (e) => { if (e.target.id && root.querySelector(`#wc-${CSS.escape(e.target.id)}`)) count(e.target.id); });
   const elaborate = async (b) => {
     const field = b.dataset.el, el = $(`#${field}`), out = $(`#el-${field}`), text = el.value.trim();
     if (!text) return;
-    aiWorking(out, ["Reading what you typed…", "Keeping their words exactly as said…", "Linking it to the rest of the session…", "Checking nothing new was added…"]);
+    aiWorking(out, ["Reading what you typed…", "Keeping their words exactly as said…", "Writing out only your words…", "Checking nothing new was added…"]);
     try {
-      if (!facts) await sendDrafts(); // the other boxes reach the server first, so SESSION FACTS are up to date
       const res = await api("/api/elaborate", { id, kind: b.dataset.kind, label: b.dataset.label, text, answers: said[field] ?? [], ...(facts && { facts: facts() }) });
       const asks = quickAsks(res.questions), again = () => wireAsks(out, (a) => { said[field] = [...(said[field] ?? []), ...a]; elaborate(b); });
       if (res.ok && res.after.trim() === text) return (out.innerHTML = `<div class="chg blocked"><div class="muted">Nothing to add from what you typed.${asks ? " Answer a question to add more." : ""}</div>${asks}</div>`), again(); // same words back: no "Use this"
       if (!res.ok) return (out.innerHTML = `<div class="chg blocked"><div class="muted">${/^Not enough/.test(res.reason) ? "" : "Kept your words: the rewrite was not used. "}${esc(res.reason)}</div>${asks}</div>`), again();
-      out.innerHTML = `<div class="chg"><div><span class="label">You typed</span><div class="muted">${esc(res.before)}</div></div><label class="label" for="ea-${field}">Elaborated (edit if needed)</label><textarea id="ea-${field}" rows="${Math.min(10, 3 + Math.round(res.after.length / 90))}" class="big">${esc(res.after)}</textarea>
+      const left = res.removed?.length ? `<details class="el-removed"><summary>${res.removed.length} sentence${res.removed.length > 1 ? "s" : ""} taken out: not in your words</summary><ul>${res.removed.map((x) => `<li><s>${esc(x)}</s></li>`).join("")}</ul></details>` : "";
+      out.innerHTML = `<div class="chg"><div><span class="label">You typed</span><div class="muted">${esc(res.before)}</div></div><label class="label" for="ea-${field}">Written out in full (edit if needed)</label>
+        <div class="ai-check" role="note"><b>Check every line.</b> ${res.added?.length ? `Words the AI added: <b>${esc(res.added.slice(0, 8).join(", "))}</b>. Are they true?` : "It only used your words."}</div>${left}<textarea id="ea-${field}" rows="${Math.min(10, 3 + Math.round(res.after.length / 90))}" class="big">${esc(res.after)}</textarea>
         <div class="row"><button type="button" class="btn sm" data-acc>Use this</button><button type="button" class="btn ghost sm" data-keep>Keep mine</button></div>${asks}</div>`;
       landed(out);
       again();
@@ -1247,7 +1279,11 @@ function wireElaborate(root, id, saved, facts) {
         const typed = (saved.typed ??= {});
         typed[field] ??= text;
         const added = (saved.aiAdded ??= {});
-        added[field] = (added[field] ?? 0) + wordCount($(`#ea-${field}`).value) - wordCount(text); // words Elaborate added: never the worker's own
+        const answered = (said[field] ?? []).reduce((n, x) => n + wordCount(x.a), 0); // their answers to its questions are their own words
+        added[field] = Math.max(0, (added[field] ?? 0) + wordCount($(`#ea-${field}`).value) - wordCount(text) - answered); // words Elaborate added: never the worker's own
+        said[field] = []; // now in the box
+        const got = $(`#ea-${field}`).value.trim();
+        (saved.aiFrom ??= {})[field] = [got.slice(0, 30), got.slice(-30)]; // its first and last words: both gone means the worker replaced it
         el.value = el.dataset.used = $(`#ea-${field}`).value.trim();
         el.dispatchEvent(new Event("input", { bubbles: true }));
         saved.store();
@@ -1255,7 +1291,7 @@ function wireElaborate(root, id, saved, facts) {
         fold(out);
       };
       out.querySelector("[data-keep]").onclick = () => { out.innerHTML = ""; fold(out); };
-    } catch (err) { out.innerHTML = `<div class="warn-text">${esc(err.message)}</div>`; }
+    } catch (err) { out.innerHTML = troubleHtml(err); wireTrouble(out, { retry: () => elaborate(b), box: el }); }
   };
   root.querySelectorAll("[data-el]").forEach((b) => (b.onclick = () => elaborate(b)));
   root.querySelectorAll("[data-el-all]").forEach((b) => (b.onclick = async () => {
@@ -1294,7 +1330,7 @@ function keep(id, sessionStart) {
   };
   app.oninput = app.onchange = (e) => {
     const el = e.target, key = el.name || el.id;
-    if (!key || el.type === "file" || key === "ok" || el.closest("[data-nokeep]")) return;
+    if (!key || el.type === "file" || key === "ok" || el.closest("[data-nokeep]") || el.dataset.tell) return; // data-tell: a "Tell me" suggestion not checked yet
     saved[key] = el.type === "checkbox" ? [...app.querySelectorAll(`[name="${key}"]:checked`)].map((x) => x.value) : el.value;
     saved.store();
   };
@@ -1318,7 +1354,7 @@ const ADVICE = `<details class="card advice"><summary>Advice: what a good note l
 // Tap a term to see what it means: for new starters and cover workers. The words and the click handler are in words.js.
 const term = explain;
 // Tap to add common words; the worker finishes the sentence with the details (names, dates, reference numbers).
-const DID_CHIPS = ["Read a letter together", "Made a phone call together", "Filled in a form together", "Went through the budget", "Checked in on how they are", "Looked at the support plan goals"];
+const DID_CHIPS = ["Read a letter together", "Made a phone call together", "Filled in a form together", "Did the budget together", "Asked how they are doing", "Looked at the support plan goals"];
 const RDID_CHIPS = ["Made the call", "Filled in the form", "Brought the letter", "Checked their bank app", "Came to the office", "Listened, nothing more this time"];
 const OUT_CHIPS = ["Form sent", "Appointment booked", "Registered", "Referral made", "Bill paid", "Nothing changed yet"];
 const tapChips = (field, list) => `<div class="chips tap" role="group" aria-label="Tap to add">${list.map((x) => `<button type="button" class="chip" data-for="${field}" data-chip="${esc(x)}">+ ${esc(x)}</button>`).join("")}</div>`;
@@ -1379,7 +1415,7 @@ async function addProofs(id, files, saved, by, risk) {
 
 // In the session: the full-screen screen used WITH the resident (liveview.js). The server stamps the start; every tap goes in
 // the session draft, so "Write it up now" opens the write-up below already started.
-async function liveSession(id) {
+async function liveSession(id, tab = "") {
   await load();
   let r = find(id);
   await pullDraft(r);
@@ -1389,8 +1425,8 @@ async function liveSession(id) {
   let onCall = "";
   try { onCall = (await api("/api/settings")).onCall ?? ""; } catch {}
   const saved = keep(id, r.session.startedAt), me = user().name || r.worker;
-  livePage(app, { r, saved, first: first(r), me, questions: readyQuestions(openItems(r), r.prep.questions), onCall, api, toast, draftStatus, offline: () => offline,
-    photo: (files) => addProofs(id, files, saved, me, ""), writeUp: () => { sendDrafts(); location.hash = `#/session/${id}`; } });
+  livePage(app, { r, saved, first: first(r), me, stage: stageForTab("live", tab, saved.stage), questions: readyQuestions(openItems(r), r.prep.questions, ASK_MAX, first(r)), more: moreQuestions(openItems(r), r.prep.questions, first(r)), onCall, api, toast, draftStatus, offline: () => offline,
+    photo: (files) => addProofs(id, files, saved, me, ""), writeUp: () => { sendDrafts(); location.hash = `#/session/${id}/tell`; } });
 }
 
 async function session(id, step = "") {
@@ -1402,15 +1438,16 @@ async function session(id, step = "") {
   if (!p) return (location.hash = `#/prep/${id}`);
   r = await startSession(r);
   const first = r.name.split(" ")[0], carried = openItems(r), sess = r.session, after = daysBetween(sess.date, isoToday());
-  const focus = `${p.mainFocus}`.toLowerCase(), mainRisk = r.risks.find((k) => focus.includes(k.name.split(" ")[0].toLowerCase()));
-  const goals = goalsOf(r), goalRisk = (g) => r.goals?.find((x) => x.text === g)?.risk, qs = readyQuestions(carried, p.questions); // the questions shown on Get ready
+  const focus = `${p.mainFocus}`.toLowerCase(), mainRisk = r.risks.find((k) => k.name === p.choice?.risk) ?? r.risks.find((k) => focus.includes(k.name.split(" ")[0].toLowerCase().replace(/s$/, "")));
+  const fw = new Set(focus.match(/[a-z]{4,}/g) ?? []), nearFocus = (g) => (g.toLowerCase().match(/[a-z]{4,}/g) ?? []).filter((w) => fw.has(w)).length >= 3; // today's focus is this goal
+  const goals = goalsOf(r), goalRisk = (g) => r.goals?.find((x) => x.text === g)?.risk, qs = readyQuestions(carried, p.questions, ASK_MAX, first); // the same questions as Get ready and the session screen
   // Defaults the worker can change: start = when they pressed Start, length = time since (one visit's worth), place = last session's.
   const sinceMin = (Date.now() - Date.parse(sess.startedAt)) / 6e4, defStart = sess.date === isoToday() ? roundTo5(new Date(sess.startedAt)) : "";
   const defLen = sinceMin >= 10 && sinceMin <= 105 ? String([15, 30, 45, 60, 90].reduce((a, b) => (Math.abs(b - sinceMin) < Math.abs(a - sinceMin) ? b : a))) : "";
-  const lastLoc = r.notes.filter((n) => n.location).at(-1)?.location ?? "";
+  const lastLoc = (r.notes.filter((n) => n.location).at(-1)?.location ?? "").split(/;\s*|, then /)[0]; // one place: older notes may list several
   const timeRow = (k) => `<div class="time-row"><label class="sr" for="ta${k}">Activity ${k + 1}</label><input id="ta${k}" placeholder="Activity ${k + 1}"><label class="sr" for="tm${k}">Minutes</label><select id="tm${k}"><option value="">Minutes</option>${[5, 10, 15, 20, 30, 45, 60, 75, 90].map((m) => `<option value="${m}">${m} min</option>`).join("")}</select></div>`;
   const lastSup = sessions(r).filter((s) => s.kind === "support").at(-1); // smart defaults: last session's support type, mode and goals
-  const defType = sessionStorage.getItem(`rmsType:${id}`) || (SUPPORT_TYPES.some((t) => t.form === "session" && t.name === lastSup?.supportType) ? lastSup.supportType : "Support");
+  const defType = sessionStorage.getItem(`rmsType:${id}`) || (r.prep?.choice?.type === "appt" ? "Appointment" : SUPPORT_TYPES.some((t) => t.form === "session" && t.name === lastSup?.supportType) ? lastSup.supportType : "Support");
   const defMode = SESSION_MODES.includes(lastSup?.mode) ? lastSup.mode : SESSION_MODES[0], me = user().name || r.worker;
   const mic = `<div class="mic muted">${icon("info", 16)} Talk instead of typing: tap the microphone on your keyboard.</div>`;
   // From In the session (live.js): not-today and refused steps, offered as barriers and next steps to accept; the worker's own notes to look at.
@@ -1419,32 +1456,49 @@ async function session(id, step = "") {
   // Under each heading: why this step matters and what to do, in plain words.
   const INFO = Object.fromEntries(Object.keys(STEP_INFO).filter((k) => k !== "next" && k !== "sign").map((k) => { const x = stepInfo(k, esc(first)); return [k, [x.why, x.todo]]; })); // shared with the assistant (pagectx.js)
   // One page: each part is a box showing one line, opening to check or change it. Filled in from the session screen.
-  const TITLE = { did: "What we did", rdid: `What ${esc(first)} did themselves`, how: "How it went", say: `${esc(first)}'s words`, seem: `How ${esc(first)} seemed, and their home`, safe: "Safeguarding", proof: "Proof", next: "Next steps", check: "About the visit" };
-  const scr = (k, q, body) => `<details class="card wu-sec" data-scr="${k}"><summary><span class="grow wu-head"><b>${TITLE[k]}</b><span class="wu-prev muted" data-prev></span></span><span class="wu-tick" aria-hidden="true"></span></summary>
+  const TITLE = { did: "What we did", rdid: `What ${esc(first)} did themselves`, how: "How it went", say: `${esc(first)}'s words`, seem: `How ${esc(first)} seemed, and their home`, safe: "Safeguarding", proof: "Proof", next: "Next steps", check: "Times, place and what you worked on" };
+  const HINT = partHints(first);
+  const scr = (k, q, body) => `<details class="card wu-sec" data-scr="${k}"><summary><span class="wu-head"><b>${TITLE[k]}</b><span class="wu-hint muted">${esc(HINT[k])}</span><span class="wu-prev muted" data-prev></span><span class="wu-need" data-need></span></span><span class="wu-state" data-state></span></summary>
     <div class="stack wu-body"><div class="wu-q">${q}</div>${INFO[k] ? `<details class="scr-info"><summary>Why and what to do</summary><div><b>Why:</b> ${INFO[k][0]}</div><div><b>What to do:</b> ${INFO[k][1]}</div></details>` : ""}<div class="coach" role="note" hidden></div>${body}</div></details>`;
-  app.innerHTML = `${flowBar(3, lv.live ? `#/live/${id}` : `#/prep/${id}`, id)}
-  <h1 tabindex="-1">Write up and sign</h1><div id="wu-clock"></div><div class="muted">Filled in from the session. Check each part and add what's still needed. Then write the full note, check it and sign, all on this page.</div>
-  <div class="card left-card" id="left" aria-live="polite" data-nokeep></div>
-  <div id="wu-form" class="stack">
+  const stage = stageForTab("session", step, lv.stage), sctx = { first, focus: p.mainFocus, me };
+  app.innerHTML = `${flowBar(stage, lv.live ? `#/live/${id}/felt` : `#/prep/${id}`, id)}
+  <h1 tabindex="-1" id="wu-h">${STAGES[stageAt(stage)].title}</h1>
+  <details class="st-fold"><summary>How this works</summary><div id="wu-heads">${["tell", "check", "sign"].map((k) => `<div data-stage-part="${k}">${stageHeadHtml(k, sctx)}</div>`).join("")}</div></details>
+  <ol class="wr-path" id="wr-path" data-stage-part="tell" aria-label="What to do, in order"></ol>
+  <div data-stage-part="tell">${tellCard({ first })}
+  <div class="card left-card" id="left" aria-live="polite" data-nokeep></div></div>
+  <div id="wu-form" class="stack" data-stage-part="tell">
   ${sess.worker && sess.worker !== user().name ? `<div class="card warn"><div class="label">Picking up</div><div>${esc(sess.worker)} started this session ${esc(at(sess.startedAt))}. Anything they typed was saved as a draft and is filled in below: check it with them if you can, and write only what you know. The note goes under the name you give at the end.</div></div>` : ""}
+  <div id="wu-secs" class="stack">${GROUPS.map(([name], g) => `<section class="card wu-group" data-group="${g}" aria-labelledby="wg${g}"><div class="wg-head"><h2 id="wg${g}">${name}</h2><span class="wu-state" data-gstate></span></div>
+    <ul class="left-list gap-list wg-asks" data-nokeep></ul><div class="stack wg-now"></div>
+    <div class="wg-ok" hidden><button type="button" class="btn" data-sec-ok="${g}">This section is right</button><div class="muted">Filled in from what you said. Open any box to change it first.</div></div>
+    <details class="wg-done"><summary>See what's done (<span data-n></span>)</summary><div class="stack"></div></details>
+    <details class="wg-opt"><summary>Add more (optional) (<span data-n></span>)</summary><div class="stack"></div></details></section>`).join("")}</div>
+  <div class="cta wr-cta"><button class="btn big-btn" id="go">Write my note</button></div>
+  <div id="wr-prog" class="card wr-prog" hidden><progress max="3" value="0" aria-label="Writing your note"></progress><div class="muted" role="status" id="wr-say"></div><div id="wr-review"></div></div>
+  <div id="wu-parts" hidden>
   ${scr("did", "What did you do together?", `<div class="muted">Step by step: calls, forms, referrals, reference numbers. Tap to add, then add the details.</div>${tapChips("sum", DID_CHIPS)}
-    <label class="sr" for="sum">What you did together</label><textarea id="sum" rows="6" class="big"></textarea><div class="wc" id="wc-sum" aria-live="polite"></div>${mic}${elBtn("sum", "did", "What you did")}
+    <label class="sr" for="sum">What you did together</label><textarea id="sum" rows="6" class="big"></textarea>${mic}${elBtn("sum", "did", "What you did")}
     ${liveNotes.length ? `<div class="card soft"><div class="label">Your notes from the session</div>${liveNotes.map((c) => `<div>• ${esc(c.text)}</div>`).join("")}<div class="muted">Only for you: add anything from them to the boxes in your own words.</div></div>` : ""}
 `)}
   ${scr("rdid", `What did ${esc(first)} do themselves?`, `${tapChips("rdid", RDID_CHIPS)}<label class="sr" for="rdid">What they did themselves</label><textarea id="rdid" rows="3" class="big"></textarea>${mic}${elBtn("rdid", "resident", "What they did themselves")}`)}
   ${scr("how", "How did it go?", `<div class="muted">Something you can check: "Registered for the course", not "could help".</div>${tapChips("outcome", OUT_CHIPS)}
     <label class="sr" for="outcome">What came out of it</label><textarea id="outcome" rows="3" class="big"></textarea>${elBtn("outcome", "outcome", "What came out of it")}
     <div role="group" aria-labelledby="t-ostat"><div class="label" id="t-ostat">Is it finished?</div><div class="choices">${choice("ostat", "Outcome achieved", "Yes, done", true)}${choice("ostat", "In progress", "Still going")}</div></div>
-    <label class="label" for="barriers">Did anything get in the way?</label>${fromLive.barriers.length ? `<div class="muted">From the session: tap to add</div>${tapChips("barriers", fromLive.barriers)}` : ""}${tapChips("barriers", ["None", "Missed appointment", "No phone credit", "Agency did not answer", "Not ready yet"])}<textarea id="barriers" rows="2"></textarea>${elBtn("barriers", "barriers", "What got in the way")}`)}
+    <label class="label" for="barriers">Did anything get in the way?</label>${lv.notDone ? `<div class="muted">From the session: ${esc(lv.notDone)}. The note says this under what got in the way, or what's next.</div>` : ""}${fromLive.barriers.length ? `<div class="muted">From the session: tap to add</div>${tapChips("barriers", fromLive.barriers)}` : ""}${tapChips("barriers", ["None", "Missed appointment", "No phone credit", "Agency did not answer", "Not ready yet"])}<textarea id="barriers" rows="2"></textarea>${elBtn("barriers", "barriers", "What got in the way")}`)}
   ${scr("say", `What did ${esc(first)} say?`, `${qs.map((q, i) => `<details class="sayq" open><summary><span class="grow">${i + 1}. ${esc(q.text)}</span><span class="sayq-s" aria-hidden="true"></span></summary>
       <label class="sr" for="q${i}">${esc(q.text)}</label><textarea id="q${i}" rows="2" class="big" placeholder="Put ${esc(first)}'s exact words in quotes."></textarea>
       <button type="button" hidden data-el="q${i}" data-kind="answer" data-label="${esc(q.text)}"></button><div class="el-out" id="el-q${i}"></div></details>`).join("")}
-    <button type="button" class="btn ghost sm" data-el-all="say">Elaborate my answers</button><div class="muted">Each answer is written out under its own question. Check each one, then press Use this or Keep mine.</div>
+    <button type="button" class="btn ghost sm" data-el-all="say">Write my answers out fully</button><div class="muted">Each answer is written out under its own question. Check each one, then press Use this or Keep mine.</div>
     <div class="card part"><label for="words"><h2>Their words for the note</h2></label><div class="muted">Tap one, or type it exactly as they said it. It goes in the note in quotes, word for word.</div>
-    <div class="chips tap" id="quotes"></div><textarea id="words" rows="2" class="big"></textarea></div>${mic}`)}
+    <div class="chips tap" id="quotes"></div><textarea id="words" rows="2" class="big"></textarea></div>
+    <div class="card part"><label for="well"><h2>What's going well</h2></label><div class="muted">${esc(first)}'s answer to “${esc(strengthsQ(r.notes.length > 0))}”, word for word. It goes in the note under What changed.</div><textarea id="well" rows="2" class="big"></textarea></div>${mic}`)}
   ${scr("seem", `How did ${esc(first)} seem today?`, `<div class="choices">${PRESENTED.map((x) => tick("presented", x)).join("")}</div>
     <label class="label" for="home">Their room</label>${tapChips("home", ["Clean and tidy", "Needs attention", "Not seen today"])}<textarea id="home" rows="2"></textarea>${elBtn("home", "home", "Their room")}
-    <details><summary>Anything new or different? (optional)</summary><label for="pnote">One line</label><textarea id="pnote" rows="2" placeholder="e.g. new job interview on Monday"></textarea>${elBtn("pnote", "seemed", "How they seemed")}</details>`)}
+    <details><summary>Anything new or different? (optional)</summary><label for="pnote">One line</label><textarea id="pnote" rows="2" placeholder="e.g. new job interview on Monday"></textarea>${elBtn("pnote", "seemed", "How they seemed")}</details>
+    <details class="add-more" data-more="felt"><summary>Add more (optional): how ${esc(first)} felt it went</summary><div class="card part" role="group" aria-labelledby="t-felt"><div class="label" id="t-felt">How ${esc(first)} felt it went <span class="muted">(their view, optional)</span></div><div class="muted">“How did today feel for you?” Your view is above; theirs goes beside it in the note.</div>
+      <div class="choices">${Object.entries(FELT).map(([k, w]) => choice("felt", k, `${FACE[k]} ${w}`)).join("")}</div>
+      <label for="feltw">In their own words</label><textarea id="feltw" rows="2" placeholder="Exactly as ${esc(first)} said it"></textarea></div></details>`)}
   ${scr("safe", "Any safeguarding worries today?", `<div class="muted">For ${esc(first)} or anyone else. ${term("Safeguarding", "What counts?")}</div>
     <div class="choices big-choices">${choice("sg", "none", "No worries")}${choice("sg", "concern", "Yes, I'm worried")}</div>
     <div id="sg-more" hidden><label for="sgnote">What is the worry?</label><textarea id="sgnote" rows="2"></textarea>${elBtn("sgnote", "safeguarding", "The safeguarding worry")}<div class="alert">Follow the safeguarding procedure now and tell your manager or on-call. In an emergency call 999.</div></div>`)}
@@ -1459,24 +1513,27 @@ async function session(id, step = "") {
       <div class="muted">Ideas from what you typed are below: tap one to add it, then change who or when if you need to.</div></div>
     <div class="chips tap ns-ideas" id="ns-ideas" aria-live="polite"></div>
     ${[0, 1, 2].map((i) => `<div class="ns-step" data-ns="${i}" hidden><div class="row between"><label class="ns-num" for="n${i}"><span aria-hidden="true">${i + 1}</span>Next step ${i + 1}</label><button type="button" class="btn ghost sm" data-ns-del="${i}">Remove</button></div>
-      <textarea id="n${i}" rows="2" placeholder="What will happen, and what will show it's done (e.g. a letter or screenshot)"></textarea>
+      <textarea id="n${i}" rows="2" placeholder="What will happen, and what will show it's done (e.g. a letter or screenshot)"></textarea>${elBtn(`n${i}`, "step", `Next step ${i + 1}`)}
       <div class="ns-grid"><div><div class="label" id="wl${i}">Who does it</div><div class="chips tap" role="group" aria-labelledby="wl${i}">${[[first, first], ["Me", me], ["Both", `${first} and ${me}`]].map(([l, val]) => `<button type="button" class="chip dp-chip" data-who="${i}" data-v="${esc(val)}" aria-pressed="false">${esc(l)}</button>`).join("")}<button type="button" class="chip dp-chip" data-who-other="${i}" aria-pressed="false">Someone else…</button></div>
       <input id="w${i}" aria-labelledby="wl${i}" placeholder="Name or agency, e.g. Job Centre"></div>
-      <div>${dateField({ id: `d${i}`, label: "By when", chips: stepChips(r, sess.date), other: "Pick a date…", rule: notPast, marks: calMarks(r) })}</div></div></div>`).join("")}`)}
+      <div>${dateField({ id: `d${i}`, label: "By when", chips: stepChips(r, sess.date), other: "Pick a date…", rule: notPast, marks: calMarks(r) })}</div></div>
+      <details class="add-more" data-more="idea${i}"><summary>Add more (optional): whose idea, how big a step</summary><div class="ns-idea-pick" role="group" aria-labelledby="il${i}"><div class="label" id="il${i}">Whose idea?</div><div class="choices">${Object.entries(IDEAS).map(([k, w]) => choice(`i${i}`, k, k === "theirs" ? `${first}'s idea` : w, k === "together")).join("")}</div></div>
+      <div class="ns-idea-pick" role="group" aria-labelledby="zl${i}"><div class="label" id="zl${i}">How big a step? <span class="muted">(optional)</span></div><div class="choices">${Object.entries(SIZES).map(([k, w]) => choice(`z${i}`, k, w, false)).join("")}</div></div></details></div>`).join("")}`)}
   ${scr("check", "Times, length, mode, place and what you worked on. Already filled in: change anything that's wrong.", `
     <div class="card"><div class="label">The visit</div><div id="visit-sum"></div><div class="muted" id="when-words" aria-live="polite"></div>
       <details id="visit-more"><summary>Change</summary><div class="stack">
       ${dateField({ id: "sdate", label: "Session date", value: sess.date, chips: dayChips(), rule: sessionRule, marks: calMarks(r) })}
       ${timeField({ id: "start", label: "Start time", value: defStart, chips: prefTimes(r.preferences), now: roundTo5() })}
       ${lengthField({ id: "len", label: "Length", value: defLen })}<input type="hidden" id="end">
-      <div role="group" aria-labelledby="t-stype"><div class="label" id="t-stype">Support type (as in RMS)</div><div class="choices">${SUPPORT_TYPES.filter((t) => t.form === "session").map((t) => choice("stype", t.name, t.name, t.name === defType)).join("")}</div></div>
-      <div role="group" aria-labelledby="t-how"><div class="label" id="t-how">Mode (as in RMS)</div><div class="choices">${SESSION_MODES.map((x) => choice("how", x, x, x === defMode)).join("")}</div></div>
+      <div role="group" aria-labelledby="t-stype"><div class="label" id="t-stype">What kind of support ${explain("RMS")}</div><div class="choices">${SUPPORT_TYPES.filter((t) => t.form === "session").map((t) => choice("stype", t.name, t.name, t.name === defType)).join("")}</div></div>
+      <div role="group" aria-labelledby="t-how"><div class="label" id="t-how">How you met</div><div class="choices">${SESSION_MODES.map((x) => choice("how", x, x, x === defMode)).join("")}</div></div>
       <label for="loc">Where</label>${tapChips("loc", ["Resident's room", "Office", "Out in the community", "By phone"])}<input id="loc" placeholder="e.g. resident's room" value="${esc(lastLoc)}">
+      <details id="loc-also"><summary>Also somewhere else</summary><label for="loc2">Where did the visit move to?</label><input id="loc2" placeholder="e.g. the GP surgery"></details>
       <label for="present">Who was there</label><input id="present" value="${esc(`${first} and ${me}`)}">
       <label for="interp">Interpreter's name (if used)</label><input id="interp">
       <div class="label">Time on each part</div><div class="muted">Filled in from the length. Change it if you split the time.</div>${timeRow(0)}${timeRow(1)}${timeRow(2)}</div></details></div>
     <div class="card" role="group" aria-labelledby="t-risk"><div class="label" id="t-risk">Worked on</div> ${term("risk", `What is ${codeOr("risk", r)}?`)}<div class="choices">${r.risks.map((k) => tick("risk", k.name, k === mainRisk)).join("")}</div>
-      ${goals.length ? `<div class="label">Support plan goals</div> ${term("plan", `What is ${codeOr("plan", r)}?`)}<div class="choices">${goals.map((g) => tick("goal", g, (mainRisk && goalRisk(g) === mainRisk.name) || lastSup?.goals?.includes(g))).join("")}</div>` : ""}</div>
+      ${goals.length ? `<div class="label">Support plan goals</div> ${term("plan", `What is ${codeOr("plan", r)}?`)}<div class="choices">${goals.map((g) => tick("goal", g, (mainRisk && goalRisk(g) === mainRisk.name) || lastSup?.goals?.includes(g) || nearFocus(g))).join("")}</div>` : ""}</div>
     <details class="card"><summary>More (optional)</summary>
       <div class="muted">The questions RMS asks. Answer any that came up.</div>${RMS_PROMPTS.map(([k, q]) => `<label for="rp-${k}">${esc(q)}</label><input id="rp-${k}">`).join("")}
       <div><label for="title">Session title</label><input id="title" placeholder="Left blank, the outcome is used"></div>
@@ -1489,10 +1546,16 @@ async function session(id, step = "") {
       <label for="c-who">Your name</label><input id="c-who" value="${esc(me)}">
       <button class="btn ghost">Cancel this session</button></form></details>
 `)}
-  <div class="cta"><button class="btn" id="go">Write the full note</button></div></div>
-  <div class="card full-card" id="full" aria-live="polite" hidden></div>
-  <div id="sign-host"></div>`;
+  </div></div>
+  <div data-stage-part="check"><div class="card full-card" id="full" aria-live="polite" hidden></div><div class="card muted" id="no-note">Write the full note first: it's at the bottom of Tell me and fill the gaps. <a href="#/session/${esc(id)}/tell">Go back</a></div></div>
+  <div id="sign-host"></div>
+  <div class="cta st-nav" id="st-nav"></div>`;
   const saved = keep(id, sess.startedAt), v = (s) => app.querySelector(s).value.trim(), $ = (s) => app.querySelector(s);
+  $("#loc-also").open = !!v("#loc2");
+  // The parts in the note's order, in 3 sections (the boxes and their ids are unchanged). placeParts puts each where it belongs.
+  const groupOf = Object.fromEntries(GROUPS.flatMap(([, ks], g) => ks.map((k) => [k, g]))), secEl = (g) => $(`.wu-group[data-group="${g}"]`);
+  for (const k of PARTS) secEl(groupOf[k]).querySelector(".wg-now").append($(`[data-scr="${k}"]`));
+  $("#wu-parts").remove();
   const ticked = (name) => [...app.querySelectorAll(`[name="${name}"]:checked`)].map((x) => x.value);
   const drawProof = () => {
     const files = saved.proofFiles ?? [], queued = saved.proofQueued ?? [];
@@ -1511,6 +1574,7 @@ async function session(id, step = "") {
   drawProof();
   app.querySelectorAll("[data-chip]").forEach((b) => (b.onclick = () => {
     const el = $(`#${b.dataset.for}`), add = b.dataset.chip;
+    if (b.dataset.for === "loc") { el.value = add; el.dispatchEvent(new Event("input", { bubbles: true })); return el.focus(); } // one place: a tap picks it
     if (el.value.split(/[.;]\s*/).map((x) => x.trim()).includes(add)) return el.focus(); // tapped twice: don't add it again
     el.value = el.value.trim() ? `${el.value.trim().replace(/[.;]?$/, el.tagName === "INPUT" ? ";" : ".")} ${add}` : add;
     el.dispatchEvent(new Event("input", { bubbles: true })); // keep() saves it
@@ -1524,31 +1588,54 @@ async function session(id, step = "") {
     app.querySelectorAll("[data-quote]").forEach((b) => (b.onclick = () => { $("#words").value = b.dataset.quote; $("#words").dispatchEvent(new Event("input", { bubbles: true })); }));
   };
   drawQuotes();
-  const drawCount = () => { const n = ownWords({ summary: v("#sum"), aiAddedWords: saved.aiAdded?.sum }), min = SESSION_RULES.minWordsDid; $("#wc-sum").textContent = `${n} / ${min} of your own words`; $("#wc-sum").classList.toggle("met", n >= min); };
-  drawCount();
   liveWording(app);
   const drawWhen = () => {
     if (v("#len") && !$("#tm0").value && !("tm0" in saved)) { $("#tm0").value = v("#len"); $("#tm0").dispatchEvent(new Event("change", { bubbles: true })); } // time on the main risk = the whole length, until changed
     $("#end").value = v("#start") && v("#len") ? endTime(v("#start"), v("#len")) : ""; $("#when-words").textContent = whenWords(v("#sdate") || sess.date, v("#start"), v("#len")); };
-  wirePickers(app, drawWhen);
+  wirePickers(app, (id) => { if (id === "len") { saved.lenOk = true; saved.store(); } drawWhen(); }); // picking a length confirms it
   drawWhen();
-  app.addEventListener("input", (e) => { if (/^q\d/.test(e.target.id)) drawQuotes(); if (e.target.id === "sum") drawCount(); });
+  app.addEventListener("input", (e) => { if (/^q\d/.test(e.target.id)) drawQuotes(); }, { signal: app.pageOff?.signal });
   wireElaborate(app, id, saved);
+  // Tell me about the visit: a told account (typed here or on the session screen's Finish) fills the boxes as suggestions to check.
+  if (!v("#tell") && lv.live?.tell) $("#tell").value = lv.live.tell;
+  const kindDraw = wireTellKind(app, id);
+  wireMics(app.querySelector("#tell-card"), toast);
+  $("#tell-go").hidden = true; // Write my note reads the recap first
+  const runTell = $("#tell-go").onclick = async () => {
+    if (!v("#tell")) return toast("Say or type what happened first.");
+    const out = $("#tell-out");
+    aiWorking(out, ["Reading what you said…", "Finding where, when and how long…", "Keeping their words exactly as said…", "Filling the boxes for you to check…"]);
+    try {
+      const x = await api("/api/tell", { id, text: v("#tell") });
+      const n = fillFromTell(app, x, { onDone: drawLeft });
+      saved.told = v("#tell"); saved.store();
+      out.innerHTML = `<div class="${n.length ? "good" : "muted"}">${n.length ? `✓ ${n.length} part${n.length > 1 ? "s" : ""} filled in from what you said.` : "Nothing new to fill in: the boxes already have it, or it was not said."}</div>${(n.conflicts ?? []).map((c) => `<div class="warn-text">${esc(c.text)} <button type="button" class="btn ghost sm" data-use="${esc(c.key)}" data-v="${esc(c.said)}">Use "${esc(c.said)}"</button></div>`).join("")}`;
+      out.querySelectorAll("[data-use]").forEach((b) => (b.onclick = () => { const el = $(`#${b.dataset.use}`); el.value = b.dataset.v; el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true }));
+        if (b.dataset.use === "len") { saved.lenOk = true; saved.store(); drawWhen(); } b.parentElement.remove(); drawLeft(); }));
+      if (KIND[x.contactKind]) kindDraw(x.contactKind);
+      app.querySelectorAll("[data-scr]").forEach((d) => { if (d.querySelector(".tell-mark")) d.open = true; });
+      landed(out); app.querySelectorAll(".tell-mark").forEach((m, k) => !calm.matches && m.parentElement.animate([{ opacity: 0.4, transform: "translateY(4px)" }, { opacity: 1, transform: "none" }], { duration: 240, delay: k * 60, fill: "backwards" }));
+      drawLeft();
+      return true;
+    } catch (e) { out.innerHTML = troubleHtml(e); wireTrouble(out, { retry: () => $("#go").click(), box: app.querySelector("#sum") }); return false; }
+  };
+  writeUpWarnings(app, r, residents, () => ({ outcome: v("#outcome"), steps: gather().nextSteps }));
   function gather() {
     const len = +v("#len") || 0;
     const followUps = carried.map((x, i) => ({ text: x.text, from: x.from, status: saved[`fu-s${i}`] || "open", cameOf: saved[`fu-c${i}`] || "", reason: saved[`fu-s${i}`] === "dropped" ? saved[`fu-r${i}`] || "" : "" }));
-    const nextSteps = [0, 1, 2].map((i) => ({ text: v(`#n${i}`), due: v(`#d${i}`), who: v(`#w${i}`) })).filter((x) => x.text || x.who);
+    const nextSteps = [0, 1, 2].map((i) => ({ text: v(`#n${i}`), due: v(`#d${i}`), who: v(`#w${i}`), idea: ideaOf(ticked(`i${i}`)[0]), ...(sizeOf(ticked(`z${i}`)[0]) && { size: sizeOf(ticked(`z${i}`)[0]) }), ...(saved.actAsk?.[v(`#n${i}`)] && { ask: saved.actAsk[v(`#n${i}`)] }) })).filter((x) => x.text || x.who);
     return { id, answers: qs.map((q, i) => ({ q: q.text, a: v(`#q${i}`) })), words: v("#words"), summary: v("#sum"), how: ticked("how")[0] || "In Person", supportType: ticked("stype")[0] || "Support", prompts: Object.fromEntries(RMS_PROMPTS.map(([k]) => [k, v(`#rp-${k}`)])), duration: len ? `${len} minutes${v("#start") ? ` (${v("#start")} to ${v("#end")})` : ""}` : "", date: v("#sdate"), worker: v("#who"),
       proof: v("#proof"), proofFiles: (saved.proofFiles ?? []).map((f) => f.file), proofNames: (saved.proofFiles ?? []).map((f) => f.name),
-      title: v("#title"), risks: ticked("risk"), goals: ticked("goal"), goal: ticked("risk")[0] || "", start: v("#start"), end: v("#end"), location: v("#loc"), interpreter: v("#interp"), present: v("#present"), presented: ticked("presented"), presentedNote: v("#pnote"), home: v("#home"),
-      safeguarding: ticked("sg")[0] || "", safeguardingNote: v("#sgnote"), residentDid: v("#rdid"), barriers: v("#barriers"),
-      timeOn: [0, 1, 2].map((k) => ({ what: v(`#ta${k}`) || (+v(`#tm${k}`) ? ticked("risk")[k] || ticked("risk")[0] || "Support" : ""), mins: +v(`#tm${k}`) || 0 })).filter((t) => t.what || t.mins), outcome: v("#outcome"), outcomeStatus: ticked("ostat")[0] || "Outcome achieved",
-      aiAddedWords: Math.max(0, saved.aiAdded?.sum ?? 0),
+      title: v("#title"), risks: ticked("risk"), goals: ticked("goal"), goal: ticked("risk")[0] || "", start: v("#start"), end: v("#end"), location: placeText(v("#loc"), v("#loc2"), first), interpreter: v("#interp"), present: v("#present"), presented: ticked("presented"), presentedNote: v("#pnote"), home: v("#home"),
+      wentWell: v("#well"), felt: { pick: ticked("felt")[0] || "", words: v("#feltw") }, tell: v("#tell"),
+      safeguarding: ticked("sg")[0] || "", safeguardingNote: v("#sgnote"), residentDid: v("#rdid"), barriers: v("#barriers"), notDone: lv.notDone ?? "",
+      timeOn: timeOnFrom([0, 1, 2].map((k) => ({ what: v(`#ta${k}`) || (+v(`#tm${k}`) ? ticked("risk")[k] || ticked("risk")[0] || "Support" : ""), mins: +v(`#tm${k}`) || 0 })).filter((t) => t.what || t.mins), len, ticked("risk")[0]), stepResults: saved.stepResults ?? lv.stepResults ?? [], outcome: v("#outcome"), outcomeStatus: ticked("ostat")[0] || "Outcome achieved",
+      aiAddedWords: Math.max(0, saved.aiAdded?.sum ?? 0), aiAdded: Object.fromEntries(SESSION_RULES.boxes.filter((x) => saved.aiAdded?.[x.el]).map((x) => [x.key, saved.aiAdded[x.el]])),
       typed: Object.fromEntries(Object.entries(saved.typed ?? {}).map(([f, t]) => [f === "sum" ? "What we did" : f === "outcome" ? "What came out of it" : /^q\d/.test(f) ? qs[+f.slice(1)]?.text ?? f : app.querySelector(`[data-el="${f}"]`)?.dataset.label ?? f, t])), gapAnswers: saved.gapAnswers ?? [],
       actions: v("#acts").split("\n").filter((x) => x.trim()).map((text) => ({ text: text.trim(), status: "done" })), followUps, nextSteps, linked: v("#linked") };
   }
   // One page. The URL can name a part (#/session/id/how, from older links, the checklist and the assistant): it opens there.
-  const SCREENS = PARTS, SCREEN_OF = Object.fromEntries(["date", "visit", "present", "risk", "goal", "time", "presented", "home", "safeguarding", "did", "didWords", "resident", "words", "next", "proof"].map((k) => [k, partOf(k)]));
+  const SCREENS = PARTS, SCREEN_OF = Object.fromEntries(["date", "visit", "present", "risk", "goal", "time", "presented", "home", "safeguarding", "did", "didWords", "resident", "residentWords", "sgWords", "words", "next", "proof"].map((k) => [k, partOf(k)]));
   let cur = "";
   const sec = (k) => $(`[data-scr="${k}"]`);
   const coach = (k) => { // Session coach (Help tips on): one idea for this part. It only suggests; it never fills a box.
@@ -1558,16 +1645,37 @@ async function session(id, step = "") {
   const go = (k, focusBox = false) => {
     if (k === "sign") return ($("#sign-host").firstElementChild ?? $("#go")).scrollIntoView({ block: "start" });
     if (!SCREENS.includes(k)) { window.scrollTo(0, 0); return $("h1").focus({ preventScroll: true }); }
-    cur = k; sec(k).open = true;
+    cur = k; sec(k).closest(".wg-done, .wg-opt")?.setAttribute("open", ""); sec(k).open = true; if (k === "next") loadIdeas();
     sec(k).scrollIntoView({ block: "start" });
     (focusBox && sec(k).querySelector(".wu-body textarea:not([hidden]), .wu-body input:not([type=hidden]):not([hidden]), .wu-body select") || sec(k).querySelector("summary")).focus({ preventScroll: true });
   };
   app.dataset.view = `session/${id}`;
-  app.stepTo = (k) => go(partFor(k));
+  // Stages 6 to 8: one shows at a time and the URL names it (#/session/id/tell, /check, /sign). Old part links open stage 6 there.
+  const wuState = () => { const b = gather(); return stageState(r, saved, { next: b.nextSteps, seemed: b.presented, felt: b.felt.pick, safe: !!b.safeguarding, tell: b.tell, words: b.words,
+    gaps: gaps.filter((x) => !x.soft).length, noteWritten: !!$("#sign-host").firstElementChild, mustFix: !!app.signState?.blocked, readBack: !!JSON.parse(sessionStorage.getItem(`rb:${id}:${sess.startedAt}`) || "{}").ok }); };
+  // Two screens: tell (capture and Write my note) and sign. Check the note and Sign are one screen; old /check links open it.
+  const NAV = { tell: [null, "sign"], sign: ["tell", null] };
+  const setStage = (k, url = true) => {
+    k = k === "check" ? "sign" : k;
+    app.dataset.stage = k;
+    app.querySelectorAll("[data-stage-part]").forEach((el) => (el.hidden = !(el.dataset.stagePart === k || (k === "sign" && el.dataset.stagePart === "check" && !el.closest("#wu-heads")))));
+    const st = STAGES[stageAt(k)];
+    $("#wu-h").textContent = st.title; $("#flow-n").textContent = `Stage ${stageAt(k) + 1} of 8 · ${st.group}`; $("#flow-name").textContent = st.title;
+    app.querySelector(".flow-prog div").style.transform = `scaleX(${(stageAt(k) + 1) / 8})`;
+    $("#no-note").hidden = !!$("#sign-host").firstElementChild || !$("#full").hidden;
+    if (saved.stage !== k) { saved.stage = k; saved.store(); }
+    drawStageBar(k, id, wuState());
+    const [prev, next] = NAV[k];
+    $("#st-nav").innerHTML = `${prev ? `<a class="btn ghost" href="#/session/${esc(id)}/${prev}">${icon("back", 18)} Back</a>` : `<a class="btn ghost" href="#/live/${esc(id)}/felt">${icon("back", 18)} Back to the session</a>`}${next && $("#sign-host").firstElementChild ? `<a class="btn" href="#/session/${esc(id)}/${next}">Next: check and sign ${icon("chevron", 18)}</a>` : ""}`;
+    if (url && location.hash !== `#/session/${id}/${k}`) history.replaceState(null, "", `#/session/${id}/${k}`);
+  };
+  app.stepTo = (tab) => { const k = stageForTab("session", tab, saved.stage); setStage(k, false); if (k === "tell") go(partFor(tab)); else window.scrollTo(0, 0); };
+  wireDemos(app);
   app.signState = null;
   // Opening a part: it becomes "this step" for the assistant and the coach; Next steps finds ideas; About the visit opens its details if they are missing.
   app.querySelectorAll("[data-scr]").forEach((d) => d.addEventListener("toggle", () => {
     if (!d.open) return;
+    if (d.dataset.auto) { delete d.dataset.auto; if (d.dataset.scr === "check") $("#visit-more").open ||= drawLeft().some((x) => SCREEN_OF[x.key] === "check" && x.key !== "risk" && x.key !== "goal"); return; }
     cur = d.dataset.scr; coach(cur);
     if (cur === "next") loadIdeas();
     if (cur === "check") $("#visit-more").open ||= drawLeft().some((x) => SCREEN_OF[x.key] === "check" && x.key !== "risk" && x.key !== "goal");
@@ -1576,7 +1684,7 @@ async function session(id, step = "") {
   const PREVIEW = {
     did: () => v("#sum"), rdid: () => v("#rdid"), how: () => [v("#outcome"), v("#barriers") && `Got in the way: ${v("#barriers")}`].filter(Boolean).join(" · "),
     say: () => (v("#words") ? `“${v("#words")}”` : `${qs.filter((_, i) => v(`#q${i}`)).length} of ${qs.length} answers, no quote yet`),
-    seem: () => [ticked("presented").join(", "), v("#home")].filter(Boolean).join(" · "),
+    seem: () => [ticked("presented").join(", "), v("#home"), feltLine(first, { pick: ticked("felt")[0], words: v("#feltw") })].filter(Boolean).join(" · "),
     safe: () => ({ none: "No worries", concern: `Worry: ${v("#sgnote") || "say what it is"}` })[ticked("sg")[0]] ?? "",
     proof: () => [...(saved.proofFiles ?? []).map((f) => f.name), ...(saved.proofQueued ?? []).map((f) => f.name), v("#proof")].filter(Boolean).join(", ") || (saved.noProof ? "No proof today: talk only" : ""),
     next: () => [0, 1, 2].map((i) => v(`#n${i}`)).filter(Boolean).join("; "),
@@ -1584,7 +1692,9 @@ async function session(id, step = "") {
   };
   // "What's still needed": only what is missing, each a question answered right there (taps or a box that writes into its part).
   // Answered ones tick off. A question with no quick answer (a next step with who and when, the visit date) opens its part.
-  const seen = new Map(), chipsOf = (kind, f, list) => `<div class="chips tap">${list.map(([label, val]) => `<button type="button" class="chip" data-gx="${kind}" data-f="${esc(f)}" data-v="${esc(val)}">${esc(label)}</button>`).join("")}</div>`;
+  // A ticked item can be opened again with Change: the same taps, showing what is picked now.
+  const picked = (kind, f, val) => (kind === "tick" ? !![...app.querySelectorAll(`[name="${f}"]`)].find((y) => y.value === String(val))?.checked : kind === "chip" || kind === "set" ? String($(`#${f}`)?.value ?? "").trim() === String(val) : false);
+  const seen = new Map(), editing = new Set(), chipsOf = (kind, f, list) => `<div class="chips tap">${list.map(([label, val]) => `<button type="button" class="chip" data-gx="${kind}" data-f="${esc(f)}" data-v="${esc(val)}" aria-pressed="${picked(kind, f, val)}">${esc(label)}</button>`).join("")}</div>`;
   const boxFor = (f, ph = "") => `<label class="sr" for="gx-${f}">Your answer</label><textarea id="gx-${f}" data-mirror="${f}" rows="2" placeholder="${esc(ph)}">${esc(v(`#${f}`))}</textarea>`;
   const quoted = () => [...new Set(qs.flatMap((_, i) => [...v(`#q${i}`).matchAll(/"([^"]+)"|“([^”]+)”/g)].map((m) => m[1] ?? m[2])))].slice(0, 4);
   const GAP_UI = {
@@ -1593,47 +1703,109 @@ async function session(id, step = "") {
     safeguarding: () => (ticked("sg")[0] === "concern" ? boxFor("sgnote", "What is the worry?") : chipsOf("tick", "sg", [["No worries", "none"], ["Yes, I'm worried", "concern"]])),
     visit: () => (v("#start") && v("#len") && !v("#loc") ? chipsOf("chip", "loc", ["Resident's room", "Office", "Out in the community", "By phone"].map((x) => [x, x])) : ""),
     time: () => chipsOf("set", "tm0", [15, 30, 45, 60].map((m) => [`${m} min`, m])),
+    longVisit: () => chipsOf("len", "len", [...[30, 45, 60, 90].map((m) => [`${m} min`, m]), [`Yes, ${hm(saved.longVisit)}`, saved.longVisit]]),
     risk: () => chipsOf("tick", "risk", r.risks.map((k) => [k.name, k.name])),
     goal: () => chipsOf("tick", "goal", goals.map((g) => [g, g])),
-    resident: () => boxFor("rdid", `What did ${first} do themselves?`), did: () => boxFor("sum", "What you did, step by step"), didWords: () => boxFor("sum"),
+    resident: () => boxFor("rdid", `What did ${first} do themselves?`), did: () => boxFor("sum", "What you did, step by step"), didWords: () => boxFor("sum"), residentWords: () => boxFor("rdid"), sgWords: () => boxFor("sgnote"),
     words: () => `${quoted().length ? chipsOf("quote", "words", quoted().map((x) => [`“${x.length > 60 ? `${x.slice(0, 60)}…` : x}”`, x])) : ""}${boxFor("words", "Exactly as they said it")}`,
     proof: () => `<div class="chips tap"><label class="chip" for="cam">${icon("camera", 16)} Take a photo</label><button type="button" class="chip" data-gx="noproof">No proof today</button></div>`,
   };
+  // Start to Finish over 2 hours (the session screen left open): the worker says how long the visit really was.
+  const hm = (m) => `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}`;
+  const longVisit = () => (saved.longVisit && !saved.lenOk ? [{ key: "longVisit", part: "check", ask: `Was the visit really ${hm(saved.longVisit)}? Set the real length` }] : []);
+  let gaps = [];
   const drawLeft = () => {
-    const b = gather(), gaps = writeUpGaps(b, b.nextSteps, { goalsNeeded: goals.length > 0, noProof: !!saved.noProof }), left = gaps.filter((x) => !x.soft);
+    const b = gather(), left = (gaps = [...longVisit(), ...writeUpGaps(b, b.nextSteps, { goalsNeeded: goals.length > 0, noProof: !!saved.noProof, mode: r.checkMode })]).filter((x) => !x.soft);
     $("#visit-sum").textContent = [b.supportType, b.how, b.location, b.present].filter(Boolean).join(" · ");
     gaps.forEach((x) => seen.set(x.key, x));
-    const open = new Set(gaps.map((x) => x.key)), rows = [...seen.values()];
-    $("#left").innerHTML = open.size ? `<div class="label">What's still needed <span class="count">${left.length}</span></div>
-      <ul class="left-list gap-list">${rows.map((x) => { if (!open.has(x.key)) return `<li class="ok">✓ <s>${esc(x.ask)}</s></li>`;
-        const ask = gaps.find((g) => g.key === x.key).ask, ui = GAP_UI[x.key]?.() ?? "";
-        return `<li class="gap-q"><div><b>${esc(ask)}</b></div>${ui}<button type="button" class="gap-go" data-gap-go="${x.part}">${ui ? "Or open" : "Open"} ${TITLE[x.part]}</button></li>`; }).join("")}</ul>
-      <div class="muted">Answer them here. Then write the full note, check it, and sign.</div>` : `<div class="good">✓ Everything needed is here. Write the full note below.</div>`;
+    const asked = new Set(nextQuestions(left).map((x) => x.key)); // at most two at a time, most important first
+    const open = new Set(gaps.map((x) => x.key)), rows = [...seen.values()].filter((x) => asked.has(x.key) || editing.has(x.key));
+    const rowHtml = (x) => { if (!open.has(x.key)) return editing.has(x.key)
+        ? `<li class="gap-q gap-edit" data-key="${x.key}"><div><b>✓ ${esc(x.ask)}</b></div>${GAP_UI[x.key]?.() ?? ""}<div class="row"><button type="button" class="gap-go" data-gap-go="${x.part}" data-gap-key="${x.key}">Go to the box</button><button type="button" class="btn sm" data-gap-done="${x.key}">Done</button></div></li>`
+        : `<li class="ok">✓ <s>${esc(x.ask)}</s> <button type="button" class="gap-go gap-change" data-gap-edit="${x.key}" aria-label="Change: ${esc(x.ask)}">Change</button></li>`;
+      const ask = gaps.find((g) => g.key === x.key).ask, ui = GAP_UI[x.key]?.() ?? "";
+      return `<li class="gap-q"><button type="button" class="gap-ask" data-gap-go="${x.part}" data-gap-key="${x.key}"><b>${esc(ask)}</b><span class="muted"> Go to the box</span></button>${ui}</li>`; };
+    // The questions sit in their own section, most important first; the card at the top only says where they are.
+    GROUPS.forEach(([, ks], g) => { secEl(g).querySelector(".wg-asks").innerHTML = rows.filter((x) => ks.includes(x.part)).map(rowHtml).join(""); });
+    const where = [...new Set([...asked].map((k) => GROUPS[groupOf[seen.get(k).part]][0]))].join(" and ");
+    $("#left").innerHTML = left.length ? `<div class="label">What's still needed <span class="count">${left.length}</span></div><div class="muted">${asked.size > 1 ? "The next 2 questions are" : "The next question is"} in <b>${esc(where)}</b> below${left.length > asked.size ? `, then ${left.length - asked.size} more` : ""}. Answer there, or tap a question to go to its box.</div>`
+      : `<div class="good">✓ Everything needed is here. Tap Write my note.</div>`;
+    const warns = draftWarnings({ outcome: b.outcome, steps: b.nextSteps });
     for (const k of SCREENS) {
-      const n = gaps.filter((x) => x.part === k).length;
-      sec(k).querySelector("[data-prev]").textContent = PREVIEW[k]() || "Not filled in yet";
-      sec(k).querySelector(".wu-tick").textContent = n ? `${n} needed` : "✓";
-      sec(k).classList.toggle("needs", !!n);
+      const prev = tidyPreview(PREVIEW[k]()), st = partStatus(k, { gaps, warns, toCheck: !!sec(k).querySelector(".tell-mark"), filled: !!prev });
+      sec(k).querySelector("[data-prev]").textContent = prev || (st.kind === "optional" ? "Nothing added. You can leave this." : st.kind === "needed" ? "" : "Nothing here yet");
+      sec(k).querySelector("[data-need]").textContent = st.need.length ? `Needed: ${st.need[0]}${st.need.length > 1 ? ` (and ${st.need.length - 1} more)` : ""}` : st.kind === "check" ? "Filled in from what you said: check it" : "";
+      sec(k).querySelector("[data-state]").textContent = st.label;
+      sec(k).dataset.state = st.kind;
     }
+    // An optional fold opens by itself when it has something in it (from the draft or the recap), so nothing is checked unseen.
+    app.querySelectorAll("details.add-more").forEach((d) => { if (d.querySelector(".tell-mark") || ticked("felt").length && d.dataset.more === "felt" || v("#feltw") && d.dataset.more === "felt"
+      || /^idea\d$/.test(d.dataset.more) && [...d.querySelectorAll("input:checked")].some((x) => x.value !== "together")) d.open = true; });
     app.querySelectorAll("[data-scr] .alert[role=alert]").forEach((a) => !left.some((x) => x.part === a.closest("[data-scr]").dataset.scr) && a.remove()); // that question is answered now
-    $("#go").textContent = $("#sign-host").firstElementChild ? "Write the full note again" : "Write the full note";
+    const written = !!$("#sign-host").firstElementChild, toCheck = app.querySelectorAll(".tell-mark").length;
+    GROUPS.forEach(([, ks], g) => { const el = secEl(g), marks = el.querySelectorAll(".tell-mark").length, n = ks.filter((k) => sec(k).dataset.state === "needed").length;
+      el.dataset.state = marks ? "check" : n ? "needed" : "done";
+      el.querySelector("[data-gstate]").textContent = marks ? "Check this" : n ? "Needed" : "Done";
+      el.querySelector(".wg-ok").hidden = !marks; });
+    $("#go").hidden = toCheck > 0; // one main button at a time: while filled-in sections wait, their own "This section is right" is it
+    $("#go").textContent = goLabel(nextMove({ recap: v("#tell"), told: saved.told ?? "", toCheck, left, offline }), written);
+    $("#wr-path").innerHTML = pathSteps({ recap: v("#tell"), told: saved.told ?? "", toCheck, left: left.length, written }).map((s) => `<li class="wr-step" data-state="${s.state}"${s.state === "now" ? ' aria-current="step"' : ""}><span class="wr-n" aria-hidden="true">${s.state === "done" ? "✓" : s.n}</span><span>${esc(s.text)}${s.state === "done" ? '<span class="sr"> (done)</span>' : ""}</span></li>`).join("");
+    placeParts(!!(saved.told || saved.asked || written));
+    if (!left.length && /still needed/.test($("#wr-say").textContent)) $("#wr-say").textContent = "Everything needed is here. Tap Write my note.";
     return left;
   };
-  $("#left").addEventListener("click", (e) => {
-    const b = e.target.closest("[data-gap-go]"); if (b) return go(b.dataset.gapGo, true);
+  // In each section: Needed and Check this parts first (open once the recap is read or asked about), done ones under
+  // "See what's done", empty optional ones under "Add more (optional)". A part being typed in never moves.
+  const placeParts = (on) => GROUPS.forEach(([, ks], g) => {
+    const el = secEl(g), now = el.querySelector(".wg-now"), done = el.querySelector(".wg-done > div"), opt = el.querySelector(".wg-opt > div");
+    for (const k of ks) {
+      const d = sec(k), kind = d.dataset.state, to = partInPlace(kind) ? now : kind === "done" ? done : opt;
+      if (d.parentElement !== to && !d.contains(document.activeElement)) { to.append(d); if (to !== now) d.open = false; }
+      if (d.parentElement === now && on && !d.open) { d.dataset.auto = "1"; d.open = true; }
+    }
+    for (const a of [now, done, opt]) { const want = ks.filter((k) => sec(k).parentElement === a); if (!a.contains(document.activeElement) && [...a.children].map((c) => c.dataset.scr).join() !== want.join()) want.forEach((k) => a.append(sec(k))); }
+    for (const a of [done, opt]) { a.parentElement.hidden = !a.children.length; a.parentElement.querySelector("[data-n]").textContent = a.children.length; }
+  });
+  // A question in What's still needed: go to its exact box, open, focused, lit up for a moment.
+  const goBox = (key, part) => {
+    const d = sec(part), boxes = gapBoxes(key).map((s) => d.querySelector(s)).filter(Boolean);
+    const el = boxes.find((b) => !b.value?.trim() && b.type !== "radio" && b.type !== "checkbox") ?? boxes[0];
+    if (!el) return go(part, true);
+    if (part === "next") loadIdeas(); // the worker asked to go there, as if they opened it
+    for (let p = el.parentElement; p && p !== app; p = p.parentElement) if (p.tagName === "DETAILS") p.open = true;
+    if (el.closest("[hidden]")) return go(part, true);
+    cur = part;
+    const lit = el.type === "radio" || el.type === "checkbox" ? el.closest(".choices") ?? el : el;
+    lit.scrollIntoView({ block: "center" }); el.focus({ preventScroll: true });
+    lit.classList.add("flash"); setTimeout(() => lit.classList.remove("flash"), 1600);
+  };
+  $("#wu-secs").addEventListener("click", (e) => {
+    const ok = e.target.closest("[data-sec-ok]");
+    if (ok) { // one confirm for every box in the section that was filled in from the recap
+      ok.closest(".wu-group").querySelectorAll(".tell-mark [data-tell-ok]").forEach((t) => t.click()); drawLeft();
+      const more = app.querySelector(".wg-ok:not([hidden]) button");
+      return more ? more.focus() : run(); // the last section checked: carry on, as Write my note would
+    }
+    const b = e.target.closest("[data-gap-go]"); if (b) return b.dataset.gapKey ? goBox(b.dataset.gapKey, b.dataset.gapGo) : go(b.dataset.gapGo, true);
+    const ed = e.target.closest("[data-gap-edit]"), dn = e.target.closest("[data-gap-done]");
+    if (ed || dn) { const k = (ed ?? dn).dataset[ed ? "gapEdit" : "gapDone"]; ed ? editing.add(k) : editing.delete(k); drawLeft(); return $(ed ? `#wu-secs [data-key="${k}"] button, #wu-secs [data-key="${k}"] textarea` : "#wu-secs .gap-change")?.focus({ preventScroll: true }); }
     const x = e.target.closest("[data-gx]"); if (!x) return;
+    const change = !!x.closest(".gap-edit"); // changing an answer: ticks toggle and a chip replaces, instead of only adding
     const { gx, f, v: val } = x.dataset, fire = (el) => { el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true })); };
-    if (gx === "tick") { const el = [...app.querySelectorAll(`[name="${f}"]`)].find((y) => y.value === val); if (el && !el.checked) el.click(); }
+    if (gx === "tick") { const el = [...app.querySelectorAll(`[name="${f}"]`)].find((y) => y.value === val); if (el && (change || !el.checked)) el.click(); }
+    else if (gx === "chip" && change) { const el = $(`#${f}`); el.value = val; fire(el); }
     else if (gx === "chip") [...app.querySelectorAll(`[data-for="${f}"]`)].find((y) => y.dataset.chip === val)?.click();
     else if (gx === "set") { const el = $(`#${f}`); el.value = val; fire(el); }
     else if (gx === "quote") { const el = $(`#${f}`); el.value = val; fire(el); }
     else if (gx === "noproof") { saved.noProof = true; saved.store(); drawProof(); }
-    drawLeft(); $("#left .gap-q button, #left .gap-q textarea")?.focus({ preventScroll: true }); // the next question, for keyboards
+    else if (gx === "len") { const el = $("#len"); el.value = val; fire(el); saved.lenOk = true; saved.store(); drawWhen(); }
+    drawLeft(); if (change) return $(`#wu-secs .gap-edit [data-gx="${gx}"][data-v="${CSS.escape(val ?? "")}"]`)?.focus({ preventScroll: true });
+    $("#wu-secs .gap-q:not(.gap-edit) button, #wu-secs .gap-q:not(.gap-edit) textarea")?.focus({ preventScroll: true }); // the next question, for keyboards
   });
   // A box in the list writes into its part when you leave it (so the list isn't redrawn while you type).
-  $("#left").addEventListener("change", (e) => { const m = e.target.dataset?.mirror; if (!m) return; e.stopPropagation(); const el = $(`#${m}`); el.value = e.target.value; el.dispatchEvent(new Event("input", { bubbles: true })); drawLeft(); });
+  $("#wu-secs").addEventListener("change", (e) => { const m = e.target.dataset?.mirror; if (!m) return; e.stopPropagation(); const el = $(`#${m}`); el.value = e.target.value; el.dispatchEvent(new Event("input", { bubbles: true })); drawLeft(); });
   // For the assistant (pagectx.js): the part open now, its required parts done and not done, and what is left, with the box to jump to.
-  const BOX_OF = { did: "sum", didWords: "sum", resident: "rdid", words: "words", home: "home", present: "present" };
+  const BOX_OF = { did: "sum", didWords: "sum", resident: "rdid", residentWords: "rdid", sgWords: "sgnote", words: "words", home: "home", present: "present" };
   app.pageState = () => {
     const b = gather(), here = complianceChecklist(b, b.nextSteps).filter((x) => x.required && partOf(x.key) === cur);
     return { step: cur || "did", filled: here.filter((x) => x.ok).map((x) => x.label), empty: here.filter((x) => !x.ok).map((x) => x.label),
@@ -1659,9 +1831,10 @@ async function session(id, step = "") {
     if (!x.text) $(`#n${i}`).focus();
   };
   const drawIdeas = (msg = "") => {
-    const used = [0, 1, 2].map((i) => v(`#n${i}`).toLowerCase());
-    const all = [...fromLive.next, ...(ideas ?? [])], list = all.filter((x) => !used.includes(x.text.toLowerCase())); // the session's not-today and refused steps first
-    $("#ns-ideas").innerHTML = `${list.map((x) => `<button type="button" class="chip ns-idea" data-idea="${esc(x.text)}"><span>+ ${esc(x.text)}<span class="muted ns-meta">${esc(x.who || "who?")} · ${x.due ? esc(dayWords(x.due).replace(/ \d{4}$/, "")) : "when?"}</span></span></button>`).join("")}
+    const used = [0, 1, 2].map((i) => v(`#n${i}`)), all = [...(ideas ?? []), ...fromLive.next];
+    const { list, fold } = pickIdeas(ideas ?? [], fromLive.next, used, used.filter(Boolean).length); // today's typing first, at most 3
+    const chips = list.map((x) => `<button type="button" class="chip ns-idea" data-idea="${esc(x.text)}"><span>+ ${esc(x.text)}<span class="muted ns-meta">${esc(x.who || "who?")} · ${x.due ? esc(dayWords(x.due).replace(/ \d{4}$/, "")) : "when?"}</span></span></button>`).join("");
+    $("#ns-ideas").innerHTML = `${fold && list.length ? `<details class="ns-more"><summary>More ideas (${list.length})</summary><div class="chips tap">${chips}</div></details>` : chips}
       <button type="button" class="chip" data-idea="">+ Write my own</button>${msg ? `<div class="muted">${esc(msg)}</div>` : ""}`;
     app.querySelectorAll("[data-idea]").forEach((b) => (b.onclick = () => { addStep(all.find((x) => x.text === b.dataset.idea)); drawIdeas(); drawLeft(); }));
   };
@@ -1677,7 +1850,7 @@ async function session(id, step = "") {
     $(`#w${i}`).addEventListener("input", () => drawWho(i));
     app.querySelectorAll(`[data-who="${i}"]`).forEach((b) => (b.onclick = () => { row(i).classList.remove("ns-other"); $(`#w${i}`).value = b.dataset.v; fire($(`#w${i}`)); drawWho(i); }));
     $(`[data-who-other="${i}"]`).onclick = () => { row(i).classList.add("ns-other"); $(`#w${i}`).value = ""; fire($(`#w${i}`)); drawWho(i); $(`#w${i}`).focus(); };
-    $(`[data-ns-del="${i}"]`).onclick = () => { for (const f of ["n", "w", "d"]) { $(`#${f}${i}`).value = ""; fire($(`#${f}${i}`)); } row(i).hidden = true; drawIdeas(); drawLeft(); };
+    $(`[data-ns-del="${i}"]`).onclick = () => { for (const f of ["n", "w", "d"]) { $(`#${f}${i}`).value = ""; fire($(`#${f}${i}`)); } const t = app.querySelector(`[name="i${i}"][value="together"]`); t.checked = true; fire(t); row(i).hidden = true; drawIdeas(); drawLeft(); };
   });
   drawIdeas();
   app.querySelectorAll("[data-scr]").forEach((w) => { w.addEventListener("input", drawLeft); w.addEventListener("change", drawLeft); w.addEventListener("click", (e) => e.target.closest("[data-chip],.dp-chip") && setTimeout(drawLeft)); }); // on the screens, so they go when the page changes
@@ -1691,24 +1864,34 @@ async function session(id, step = "") {
   app.querySelectorAll('[name="sg"]').forEach((x) => x.addEventListener("change", drawSg));
   drawSg();
   $("#no-proof").onclick = () => { saved.noProof = true; saved.store(); drawProof(); drawLeft(); go("next"); };
-  $("#go").onclick = async () => {
-    const body = gather(), left = drawLeft();
-    if (left.length) { // open the part, and say there what is missing
+  // Write my note: reads the recap into the boxes, shows what it filled in once, asks what is really missing (two at a time),
+  // then writes and checks the note. It stops only for the worker; each press carries on from where it stopped.
+  const prog = (n, say) => { $("#wr-prog").hidden = false; $("#wr-prog progress").value = n; $("#wr-say").textContent = say; };
+  const run = async () => {
+    $("#wr-review").innerHTML = "";
+    const move = nextMove({ recap: v("#tell"), told: saved.told ?? "", toCheck: app.querySelectorAll(".tell-mark").length, left: drawLeft(), offline });
+    if (move.do === "tell") { prog(1, "Filling in from what you said…"); if (!(await runTell())) { saved.told = v("#tell"); saved.store(); } return run(); } // a failed fill-in: the recap still goes with the note, and the gaps are asked
+    if (move.do === "review") { // each section filled in from the recap has one "This section is right"
+      prog(1, "Check each section marked Check this, then tap This section is right.");
+      const ok = app.querySelector(".wg-ok:not([hidden]) button"); ok?.scrollIntoView({ block: "center" }); return ok?.focus({ preventScroll: true });
+    }
+    if (move.do === "ask") {
+      if (!saved.asked) { saved.asked = true; saved.store(); drawLeft(); }
       dispatchEvent(new CustomEvent("refused", { detail: "go" })); // twice: the "Need a hand?" bubble (walk.js)
-      const k = left[0].part;
-      app.querySelectorAll("[data-scr] .alert[role=alert]").forEach((a) => a.remove());
-      $(`[data-scr="${k}"] .wu-q`).insertAdjacentHTML("afterend", `<div class="alert" role="alert">${esc(left[0].ask)}</div>`);
-      go(k, true);
+      prog(1, `${move.ask.length > 1 ? "2 things" : "1 thing"} still needed${move.more ? ` (then ${move.more} more)` : ""}: answer them in their section.`);
+      const q = $("#wu-secs .gap-q"); q?.scrollIntoView({ block: "center" }); q?.querySelector("button, textarea")?.focus({ preventScroll: true });
       return;
     }
-    if (body.followUps.some((f) => f.status === "dropped" && !f.reason.trim())) return alertInline("On Get ready, give the reason for each action you drop.");
+    if (gather().followUps.some((f) => f.status === "dropped" && !f.reason.trim())) return alertInline("On Get ready, give the reason for each action you drop.");
     fullNote();
   };
+  $("#go").onclick = run;
+  $("#tell").addEventListener("input", drawLeft); // the path and the button follow the recap
   // Elaborate into full note: every answer here plus the facts on file, aiming for 300-350 words, checked like any note. Short of facts? Questions, never padding.
   const fullNote = async () => {
     if (offline) { // the note is written by AI on the server: the answers wait here, and nothing is lost
       $("#full").hidden = false;
-      $("#full").innerHTML = `<div class="label">Saved on this phone</div><div>${esc(NEEDS_SIGNAL)}</div><div class="muted">When you have signal, open this session again and press Elaborate into full note. Then check and sign as normal. If you recorded it today, it still counts as written on the day.</div>`;
+      $("#full").innerHTML = `<div class="label">Saved on this phone</div><div>${esc(NEEDS_SIGNAL)}</div><div class="muted">When you have signal, open this session again and press Write my note. Then check and sign as normal. If you recorded it today, it still counts as written on the day.</div>`;
       return $("#full").scrollIntoView({ block: "start" });
     }
     const answered = [...app.querySelectorAll("[data-gap]")].map((x) => ({ q: x.dataset.gap, a: x.value.trim() })).filter((g) => g.a);
@@ -1716,32 +1899,37 @@ async function session(id, step = "") {
     saved.store();
     const body = gather(), out = $("#full"), { minWordsDetails: min, aimWordsDetails: aim, maxWordsDetails: max } = SESSION_RULES;
     sessionStorage.setItem("draftWorker", body.worker);
+    prog(2, "Writing your note, then checking it. About a minute…");
+    setStage("sign"); window.scrollTo(0, 0);
     out.hidden = false; aiWorking(out, ["Gathering your answers…", "Reading the file: risks, goals and last session…", "Writing the full note…", "Keeping quotes word for word…", "Aiming for 300 to 350 words…", "Checking it against the audit rules…"]); $("#go").disabled = true;
     out.scrollIntoView({ block: "start" });
     try {
       const d = await api("/api/write", body), n = wordCount(d.note.rmsDetails), mine = body.summary; // what is in the box now; the first short version is kept in typed
-      out.innerHTML = `<div class="label">Full note</div>
-        <div><span class="label">What you did</span> <span class="muted">${ownWords(body)} of your own words</span><div class="muted">${esc(mine)}</div></div>
-        <div><span class="label">Elaborated</span> <span class="pill ${n < aim || n > max ? "AMBER" : "GREEN"}">${n} words</span> <span class="muted">aim ${aim} to ${max} (${min} needed to sign)</span>${d.audit?.rag ? ` <span class="pill ${esc(d.audit.rag)}">Note check: ${esc(d.audit.rag)}</span>` : ""}<div class="full-text">${esc(d.note.rmsDetails)}</div></div>
-        ${d.gaps?.length ? `<div class="alert">Under ${aim} words: there were not enough facts, so nothing was made up to fill it. Answer what you can, then elaborate again.</div>
-          ${d.gaps.map((q, k) => `<label for="gap${k}">${esc(q)}</label><textarea id="gap${k}" data-gap="${esc(q)}" rows="2" class="big"></textarea>`).join("")}` : ""}
-        <div class="muted">Check and sign it below. If something's wrong, change it in the parts above and write it again.</div>`;
+      prog(3, "Written and checked.");
+      const words = r.checkMode === "facts" ? "" : `; you need ${min} to sign`; // Fact checks (Settings): no word minimum
+      out.innerHTML = `<details class="full-fold"><summary><b>Full note for the records system</b> <span class="pill ${n < aim || n > max ? "AMBER" : "GREEN"}">${n} words</span>${d.audit?.rag ? ` <span class="pill ${esc(d.audit.rag)}">${say("Note check")}: ${esc(say(d.audit.rag))}</span>` : ""}</summary>
+        <div class="muted">${ownWords(body)} of your own words in What you did. Aim for ${aim} to ${max}${words}. ${explain("Note check")}</div><div class="full-text">${esc(d.note.rmsDetails)}</div>
+        ${d.gaps?.length ? `<div class="muted">Under ${aim} words: there were not enough facts, so nothing was made up. Answer any you can, then tap Write my note again.</div>
+          ${d.gaps.map((q, k) => `<label for="gap${k}">${esc(q)}</label><textarea id="gap${k}" data-gap="${esc(q)}" rows="2" class="big"></textarea>`).join("")}` : ""}</details>`;
+      $("#wr-prog").hidden = true;
+      landed(out);
       await signPart(id);
-    } catch (e) { out.innerHTML = `<div class="warn-text">${esc(e.message)}</div>`; }
+    } catch (e) { $("#wr-prog").hidden = true; out.innerHTML = troubleHtml(e, { typeIt: false }); wireTrouble(out, { retry: fullNote }); } // everything typed stays in the draft
     $("#go").disabled = false;
     drawLeft();
   };
   // The note was written from the parts above: change one after, and it must be written again before it is signed.
   const stale = () => { const h = $("#sign-host"); if (!h.firstElementChild || h.dataset.stale) return;
     h.dataset.stale = "1"; app.signState = null;
-    h.innerHTML = `<div class="card warn" role="status"><b>You changed an answer after the note was written.</b><div>Press <b>Write the full note again</b> so the note says the same, then sign.</div></div>`; };
+    h.innerHTML = `<div class="card warn" role="status"><b>You changed an answer after the note was written.</b><div>Press <b>Write my note again</b> so the note says the same, then sign.</div></div>`; };
   $("#wu-form").addEventListener("input", stale);
   $("#wu-form").addEventListener("change", stale);
   // A note already written (this phone or another): check and sign it here too. Then open the part asked for, else the top.
-  clockChip($("#wu-clock"), sess.startedAt, sess.signWithinMins);
-  drawLeft();
+  drawLeft(); // the timer chip sits on the stage bar
   if (r.draft && !offline) { await signPart(id); drawLeft(); }
-  go(partFor(step));
+  app.stepTo(step || stage);
+  if (!partFor(step)) { const k = GROUPS.flatMap(([, ks]) => ks).find((x) => sec(x).dataset.state === "needed"); if (k) sec(k).open = true; } // where to go next
+  app.addEventListener("change", () => drawStageBar(app.dataset.stage, id, wuState()), { signal: app.pageOff?.signal }); // ticks follow what is filled in
 }
 // The compliance checklist on Check note: a tick or a gap for each thing a reviewer looks for, each gap linking back to where to add it.
 const checklistCard = (d, id) => {
@@ -1752,10 +1940,34 @@ const checklistCard = (d, id) => {
 const alertInline = (msg) => { app.querySelectorAll(".alert[role=alert]").forEach((x) => x.remove()); fail(new Error(msg)); window.scrollTo(0, 0); };
 
 // ---------- Session flow: Get ready → Session (the screen used with the resident) → Write up and sign (one page) ----------
-const flowBar = (n, backHref, id) => `<div class="flow-bar"><a class="icon-btn" id="flow-back" href="${backHref}" aria-label="Back" data-tip="Back">${icon("back")}</a>
-  <div class="flow-step"><span class="muted" id="flow-n">Step ${n} of 3</span><b id="flow-name">${["Get ready", "Session", "Write up and sign"][n - 1]}</b></div>
+// The top of the session pages: back, which stage of 8, leave; then the stage bar (stages.js) with the timer chip on it.
+const flowBar = (key, backHref, id) => { const n = stageAt(key) + 1, st = STAGES[n - 1];
+  return `<div class="flow-bar"><a class="icon-btn" id="flow-back" href="${backHref}" aria-label="Back" data-tip="Back">${icon("back")}</a>
+  <div class="flow-step"><span class="muted" id="flow-n">Stage ${n} of 8 · ${st.group}</span><b id="flow-name">${st.title}</b></div>
   <a class="icon-btn" href="#/residents/${id}" aria-label="Leave the session" data-tip="Leave">${icon("close")}</a></div>
-  <div class="flow-prog" role="progressbar" aria-label="Session progress" aria-valuemin="1" aria-valuemax="3" aria-valuenow="${n}"><div style="transform:scaleX(${n / 3})"></div></div>`;
+  <div class="flow-prog" role="progressbar" aria-label="Session progress" aria-valuemin="1" aria-valuemax="8" aria-valuenow="${n}"><div style="transform:scaleX(${n / 8})"></div></div><div id="stage-host"></div>`; };
+// What the stage bar knows on Get ready and the write-up: the session screen's taps (from the draft) and the write-up so far.
+function stageState(r, saved, extra = {}) {
+  const L = saved.live ?? {}, tasks = r.prep ? byStage([...liveTasks(liveSteps(r.prep), readyQuestions(openItems(r), r.prep.questions, ASK_MAX, first(r))), { id: "agree", kind: "agree" }, { id: "felt", kind: "felt" }]) : [];
+  return { focus: !!r.prep, questions: !!r.prep?.questions?.length, material: r.prep?.guide?.material?.length ? true : null, well: L.well || saved.well, tasks: tasks.map((t) => ({ stage: taskStage(t, tasks), s: taskOut(t, L, saved)?.s, focus: t.focus })), tell: saved.tell || L.tell, words: saved.words, ...extra,
+    // the write-up's answer wins; until it has one, the session screen's taps count
+    next: extra.next?.length ? extra.next : L.next ?? [], seemed: extra.seemed?.length ? extra.seemed : L.seemed ?? [], felt: extra.felt || L.felt?.pick, safe: !!(extra.safe || saved.sg || taskOut({ kind: "safe", id: "sg" }, L, saved)) };
+}
+function drawStageBar(key, id, state) {
+  const host = app.querySelector("#stage-host");
+  if (!host) return;
+  host.innerHTML = stageBarHtml({ id, current: key, state });
+  const r = find(id);
+  const slot = host.querySelector("[data-clock]"); // the chip goes inside the slot, so the slot keeps its place on the bar
+  if (r?.session && slot) clockChip(slot.appendChild(document.createElement("div")), r.session.startedAt, r.session.signWithinMins);
+  host.querySelector(".here")?.scrollIntoView({ block: "nearest", inline: "center" });
+}
+// A stage's own header: what to do now (with Show me how), why it matters, something to say, numbered prompts, a tip.
+const stageHeadHtml = (key, ctx) => { const gd = stageGuide(key, ctx);
+  return `<div class="card st-head" data-st="${key}"><div class="st-todo"><span><b>What to do now:</b> ${esc(gd.todo)}</span><button type="button" class="btn ghost sm st-demo" data-demo="${key}">${icon("chevron", 16)} Show me how</button></div>
+    <div class="st-why">Why it matters: ${esc(gd.why)}</div>${gd.say ? `<div class="st-say"><div class="lv-lbl">Say something like…</div><p class="lv-say">“${esc(gd.say)}”</p></div>` : ""}
+    <ol class="st-prompts">${gd.prompts.map((p) => `<li>${esc(p)}</li>`).join("")}</ol><div class="st-tip"><b>Tip:</b> ${esc(gd.tips[0])}${gd.tips.length > 1 ? `<details><summary>More tips</summary><ul>${gd.tips.slice(1).map((t) => `<li>${esc(t)}</li>`).join("")}</ul></details>` : ""}</div></div>`; };
+const wireDemos = (root) => root.querySelectorAll("[data-demo]").forEach((b) => (b.onclick = () => openDemo(b.dataset.demo, { opener: b })));
 
 // ---------- Check and sign: the bottom of the Write up and sign page, once the full note is written ----------
 async function signPart(id) {
@@ -1766,31 +1978,56 @@ async function signPart(id) {
   if (!d || !r.session) return void (host.innerHTML = "");
   delete host.dataset.stale;
   if (d.auditStale) { host.innerHTML = `<div class="card muted" role="status">Your accepted fixes are in. Checking the whole note once…</div>`; try { await api("/api/edit/recheck", { id }); } catch (e) { return void (host.innerHTML = `<div class="alert" role="alert">${esc(e.message)}</div>`); } return signPart(id); }
-  const { note, audit } = d, after = daysBetween(r.session.date, isoToday()), nsp = signProblem(d), waiting = d.suggested?.some((x) => x.status === "suggested");
-  host.innerHTML = `<section class="stack sign-part"><h2 tabindex="-1">Check and sign</h2>
+  const dm = { ...d, checkMode: r.checkMode }, mustN = gatherProblems(dm, r.flags ?? [], first(r)).filter((x) => x.must).length; // the same list and rule the server holds
+  const { note, audit } = d, after = daysBetween(r.session.date, isoToday()), nsp = signProblem(dm), waiting = d.suggested?.some((x) => x.status === "suggested");
+  // Read it back before they sign: the note's key points in plain words, from its sections (no AI). Their answer is kept with
+  // the note; a change they ask for must be made before signing. Kept on this phone until signed (sessionStorage).
+  const fn = first(r), rbKey = `rb:${id}:${r.session.startedAt}`, rbLines = readBack(note, agreedSteps(d), { first: fn, worker: d.input.worker || user().name, input: d.input });
+  let rb = JSON.parse(sessionStorage.getItem(rbKey) || "{}");
+  const lang = r.prep?.guide?.language || "";
+  const rbCard = rbLines.length ? `<div class="card rb-card" id="rb"><h3>Read it back to ${esc(fn)}</h3><div class="muted">Read it out, or turn the screen round. Then ask: “Is that right?”</div>
+    <ul class="rb-lines" lang="en">${rbLines.map((l) => `<li><b>${esc(l.label)}</b>${esc(l.text)}</li>`).join("")}</ul>${readBackTreeHtml(r)}
+    ${lang ? `<button type="button" class="btn ghost sm" id="rb-lang">Also in ${esc(lang)}</button><div id="rb-other" dir="auto"></div>` : ""}
+    <div class="choices big-choices" role="group" aria-label="${esc(fn)}'s answer">${choice("rb", "ok", "That's right", rb.ok)}${choice("rb", "change", "Change this…", !!rb.change)}</div>
+    <div id="rb-more"${rb.change || rb.asking ? "" : " hidden"}><label for="rb-change">What does ${esc(fn)} want changed? In their words</label><textarea id="rb-change" rows="2">${esc(rb.change ?? "")}</textarea>
+      <label class="check"><input type="checkbox" id="rb-fixed"${rb.fixed ? " checked" : ""}><span>I've changed the note (in the parts above, then written it again)</span></label></div></div>` : "";
+  host.innerHTML = `<section class="stack sign-part"><div class="stack" data-stage-part="check"${app.dataset.stage && app.dataset.stage !== "check" ? " hidden" : ""}><h2 tabindex="-1">Check the note</h2>
   ${note.safeguardingFlag ? `<div class="alert" role="alert">Safeguarding: ${esc(note.safeguardingMessage)}</div>` : ""}
   <div class="muted">Session on ${esc(nice(r.session.date))} · ${after ? `<b class="warn-text">${writtenLabel(after)}</b>` : "Written on the day"}</div>
   <div id="fix-host"></div>
   ${checklistCard(d, id)}
   <div class="card"><div class="muted shape-status" role="status">Shaping your note…</div><div class="key"><span class="w">From what you did</span><span class="r">From ${esc(r.name.split(" ")[0])}'s answers</span><span class="b">Both</span></div>
-    ${note.sections.map((s, i) => `<div class="src ${s.source}" style="animation:up .35s ${150 + i * 160}ms ease-out both"><div class="label">${esc(s.heading)}</div>${esc(s.text)}</div>`).join("")}
-    <div class="src plan"><div class="label">Next step</div>${agreedSteps(d).map((x) => `<div>${esc(x.text)} · ${x.due ? esc(nice(x.due)) : "<b>no date</b>"} · ${esc(x.who) || "<b>who?</b>"}</div>`).join("") || "<b>None agreed</b>"}</div>
-    <div class="muted">AI-assisted, written from the worker's answers.</div></div>
+    <div class="muted">Tap any sentence to see where it came from.</div>
+    ${note.sections.map((s, i) => `<div class="src ${s.source}" style="animation:up .35s ${150 + i * 160}ms ease-out both"><div class="label">${esc(s.heading)}</div>${(String(s.text).match(/[^.!?]+[.!?]+["”]?|[^.!?]+$/g) ?? [s.text]).map((t) => `<button type="button" class="sent" aria-expanded="false">${esc(t.trim())}</button>`).join(" ")}</div>`).join("")}
+    <div class="src plan"><div class="label">Next step</div>${agreedSteps(d).map((x) => `<div>${esc(x.text)} · ${x.due ? esc(nice(x.due)) : "<b>no date</b>"} · ${esc(x.who) || "<b>who?</b>"} · ${esc(ideaLabel(x.idea, first(r), d.input.worker))}</div>`).join("") || "<b>None agreed</b>"}</div>
+    <div class="muted">${say("AI-assisted")}: written only from your answers. You check it and sign it. ${explain("AI-assisted")}</div></div>
   ${note.questionsBeforeApproval.length ? `<div class="card"><div class="label">Questions before you approve</div>${note.questionsBeforeApproval.map((q) => `<div>• ${esc(q)}</div>`).join("")}<div class="muted">Add the answers in the parts above, then write the note again.</div></div>` : ""}
-  ${ADVICE}
+  ${ADVICE}</div>
+  <div class="stack" data-stage-part="sign"${app.dataset.stage !== "sign" ? " hidden" : ""}>
   <h2 class="sign-h">Sign</h2>
-  <div class="card"><div class="label">Summary for the CRM</div><div class="muted">This is what will be copied into the CRM. Check it too.</div><div class="crm-text">${esc(note.crmSummary || "No summary.")}</div></div>
-  <div class="card"><h3>${esc(first(r))}'s signature</h3><div class="muted">Read the summary to ${esc(first(r))}, then ask them to sign with a finger or the mouse.${d.input.how && modeOf(d.input.how) !== "In Person" ? " Not needed for a phone or video session." : ""}</div>
+  <details class="card"><summary><b>Short summary for the records system</b></summary><div class="muted">This short version is copied into the records system (CRM, the same place as RMS). Check it too. ${explain("CRM")}</div><div class="crm-text">${esc(note.crmSummary || "No summary.")}</div></details>
+  ${rbCard}
+  <div class="card"><h3>${esc(first(r))}'s signature</h3><div class="muted">Read it back to ${esc(first(r))} first, then ask them to sign with a finger or the mouse.${d.input.how && modeOf(d.input.how) !== "In Person" ? " Not needed for a phone or video session." : ""}</div>
     <canvas id="sig" class="sig-pad" width="600" height="180" aria-label="Signature box: draw a signature here"></canvas>
     <div class="row"><button type="button" class="btn ghost sm" id="sig-clear">Clear</button><input id="sig-name" aria-label="Name of the person signing" placeholder="Name (if not ${esc(r.name)})"></div>
     <details><summary>${esc(first(r))} did not sign</summary><label for="sig-why">Why not?</label><input id="sig-why" placeholder="e.g. Did not want to sign today"></details></div>
   <div class="card"><label class="check"><input type="checkbox" id="ok"><span>I have read this note and the summary. They are accurate and only say what happened.</span></label></div>
   <div class="card left-card" id="sign-left" aria-live="polite"></div>
-  <div class="cta">${audit.rag === "RED" || nsp ? `<button type="button" class="btn ghost" id="to-sug">Show what needs fixing</button>` : ""}<button class="btn" id="approve" disabled>${waiting ? "Accept or remove the suggested next steps first" : audit.rag === "RED" ? "RED notes cannot be approved" : nsp ? "Fix the list at the top first" : "Approve and sign"}</button></div></section>`;
+  <div class="cta">${audit.rag === "RED" || nsp || mustN ? `<button type="button" class="btn ghost" id="to-sug">Show what needs fixing</button>` : ""}<button class="btn" id="approve" disabled>${waiting ? "Accept or remove the suggested next steps first" : audit.rag === "RED" ? "RED notes cannot be approved" : nsp || mustN ? "Fix the list at the top first" : "Approve and sign"}</button></div></div></section>`;
+  app.signState = { ...(app.signState ?? {}), blocked: audit.rag === "RED" || !!nsp || mustN > 0 };
+  if (app.dataset.stage) { app.querySelector("#no-note") && (app.querySelector("#no-note").hidden = true); app.stepTo?.(app.dataset.stage); }
   // After a fix: draw this part again in place (no reload), so the list, score and Sign button are up to date.
   const redraw = async () => { const y = scrollY; await signPart(id); scrollTo(0, y); };
   noteFlags(host, r, residents, redraw);
-  fixList(host.querySelector("#fix-host"), { r, d, flags: r.flags ?? [], post, esc, diff, reload: redraw });
+  fixList(host.querySelector("#fix-host"), { r, d: dm, flags: r.flags ?? [], post, esc, diff, reload: redraw });
+  // Tap a sentence: which answer, tap or recap it came from (or that nothing you gave says it: check it).
+  const srcs = noteSources(d.input, first(r));
+  host.querySelectorAll(".sent").forEach((b) => (b.onclick = () => {
+    const open = b.getAttribute("aria-expanded") === "true"; b.nextElementSibling?.classList.contains("sent-src") && b.nextElementSibling.remove(); b.setAttribute("aria-expanded", String(!open));
+    if (open) return;
+    const x = sentenceSource(b.textContent, srcs);
+    b.insertAdjacentHTML("afterend", `<span class="sent-src ${x ? "" : "warn-text"}" role="status">${x ? `From: ${esc(x.label)}` : "Not found in what you gave: check it, and change it if it's wrong."}</span>`);
+  }));
   wirePickers(host);
   const status = host.querySelector(".shape-status");
   setTimeout(() => (status.textContent = "Note ready to check"), calm.matches ? 0 : 500 + note.sections.length * 160);
@@ -1813,21 +2050,42 @@ async function signPart(id) {
   app.signState = () => ({ rag: audit.rag, fixes: app.querySelectorAll("#fixes .fix-row.must").length, blocked: btn.disabled ? [{ button: "Approve and sign", why: signLeft }] : [] });
   // A press on the grey Approve button is a refusal too (disabled buttons get no click, but do get pointerdown).
   btn.parentElement.addEventListener("pointerdown", (e) => e.target.closest("#approve:disabled") && dispatchEvent(new CustomEvent("refused", { detail: "approve" })));
+  // The stages' required items (stages.js) stop only Sign: safeguarding, the focus step's outcome, their words, a next step with who and when.
+  const stageLeft = signBlockers(stageState(r, live[id] ?? {}, { next: agreedSteps(d), safe: !!d.input.safeguarding, words: d.input.words, outcome: d.input.outcome, noteWritten: true, mustFix: false })).map((x) => x.text);
+  // Tapping Sign while something is missing: a gentle shake and the list in plain words (and a short buzz, never with reduced motion).
+  btn.parentElement.addEventListener("click", () => { if (!btn.disabled) return; const box = host.querySelector("#sign-left");
+    box.scrollIntoView({ block: "center" }); if (!calm.matches) { box.animate([{ transform: "translateX(0)" }, { transform: "translateX(-6px)" }, { transform: "translateX(6px)" }, { transform: "translateX(-3px)" }, { transform: "translateX(0)" }], { duration: 300 }); navigator.vibrate?.(30); } });
   const drawSign = () => {
-    const left = signLeft = signReasons({ rag: audit.rag, problem: nsp, needSig, inked, why: host.querySelector("#sig-why").value, ok: ok.checked, first: first(r) });
+    const rbFix = rb.asking && !rb.change ? `Write what ${fn} wants changed, or tick That's right.` : readBackProblem(fn, rb);
+    const left = signLeft = [...(rbFix ? [`Must fix: ${rbFix}`] : []), ...stageLeft, ...signReasons({ rag: audit.rag, problem: nsp, needSig, inked, why: host.querySelector("#sig-why").value, ok: ok.checked, first: fn, mustFix: mustN })];
     host.querySelector("#sign-left").hidden = !left.length;
     host.querySelector("#sign-left").innerHTML = `<div class="label">Left before you can sign <span class="count">${left.length}</span></div><ul class="left-list">${left.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`;
     btn.disabled = left.length > 0;
   };
   ok.onchange = drawSign;
   host.querySelector("#sig-why").oninput = drawSign;
+  const rbSave = () => { sessionStorage.setItem(rbKey, JSON.stringify(rb)); drawSign(); };
+  host.querySelectorAll('[name="rb"]').forEach((x) => x.addEventListener("change", () => {
+    rb = x.value === "ok" ? { ok: true } : { asking: true, change: host.querySelector("#rb-change").value.trim(), fixed: host.querySelector("#rb-fixed").checked };
+    host.querySelector("#rb-more").hidden = x.value !== "change"; if (x.value === "change") host.querySelector("#rb-change").focus();
+    rbSave(); }));
+  host.querySelector("#rb-change")?.addEventListener("input", (e) => { rb = { ...rb, change: e.target.value.trim() }; rbSave(); });
+  host.querySelector("#rb-fixed")?.addEventListener("change", (e) => { rb = { ...rb, fixed: e.target.checked }; rbSave(); });
+  host.querySelector("#rb-lang")?.addEventListener("click", async (e) => {
+    const out = host.querySelector("#rb-other"); e.target.disabled = true; aiWorking(out, [`Putting it in ${lang}…`, "Keeping the meaning the same…"], { compact: true });
+    try { const h = await api("/api/handout", { id, language: lang, readBack: rbLines.map((l) => `${l.label}: ${l.text}`) });
+      out.innerHTML = h.translation ? `<ul class="rb-lines rb-other">${h.translation.sections.flatMap((x) => x.lines).map((l) => `<li>${esc(l)}</li>`).join("")}</ul><div class="muted">Made by AI from the lines above. If ${esc(fn)} is unsure, use an interpreter.</div>` : `<div class="muted">Not available in ${esc(lang)} just now.</div>`; }
+    catch (err) { out.innerHTML = `<div class="muted">${esc(err.offline ? `No signal: read it in English, or use an interpreter.` : err.message)}</div>`; }
+    e.target.disabled = false;
+  });
   drawSign();
   btn.onclick = async () => {
     try {
-      const { crmSummary, rms, planUpdate } = await api("/api/approve", { id, signedBy: sessionStorage.getItem("draftWorker") || user().name, tenantSig: tenantSig() });
+      const { crmSummary, rms, planUpdate } = await api("/api/approve", { id, signedBy: sessionStorage.getItem("draftWorker") || user().name, tenantSig: tenantSig(), readBack: rb.ok ? { ok: true } : rb.change ? { change: rb.change, fixed: !!rb.fixed } : null });
+      sessionStorage.removeItem(rbKey);
       dropDraft(id);
-      app.dataset.view = ""; app.oninput = app.onchange = null; app.signState = null;
-      app.innerHTML = `<div class="card done-card"><svg class="done-tick" width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" pathLength="1"/><path d="M7 12.5l3.2 3L17 9" pathLength="1"/></svg><h2 tabindex="-1">Note saved</h2><div class="muted">The next session's questions will be built from this note, for any worker.</div>${planUpdate ? `<div class="plan-upd">${icon("map", 16)} ${esc(planUpdate)} <a href="#/residents/${id}/plan">See the plan</a></div>` : ""}<div style="width:100%;text-align:left"><div class="label">Summary for the CRM</div><textarea id="crm" rows="6">${esc(crmSummary || "")}</textarea></div><div class="actions" style="width:100%"><button class="btn" id="copy">Copy summary</button><a class="btn ghost" href="#/residents/${id}/sessions">See all notes</a></div></div>${rmsCard(rms)}`;
+      app.dataset.view = ""; app.oninput = app.onchange = null; app.pageOff?.abort(); app.signState = null;
+      app.innerHTML = `<div class="card done-card"><svg class="done-tick" width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" pathLength="1"/><path d="M7 12.5l3.2 3L17 9" pathLength="1"/></svg><h2 tabindex="-1">Note saved</h2><div class="muted">The next session's questions will be built from this note, for any worker.</div>${planUpdate ? `<div class="plan-upd">${icon("map", 16)} ${esc(planUpdate)} <a href="#/residents/${id}/plan">See the plan</a></div>` : ""}<div style="width:100%;text-align:left"><label class="label" for="crm">Short summary for the records system (CRM, the same as RMS)</label><textarea id="crm" rows="6">${esc(crmSummary || "")}</textarea></div><div class="actions" style="width:100%"><button class="btn" id="copy">Copy summary</button><a class="btn ghost" href="#/residents/${id}/sessions">See all notes</a></div></div>${rmsCard(rms)}`;
       rmsWire(rms);
       toast("Saved");
       app.querySelector(".done-card h2").focus();
@@ -1854,16 +2112,18 @@ async function dashboard() {
   const stat = (label, value, sub = "") => `<div class="card stat"><div class="muted">${label}</div><div class="big">${value}</div>${sub ? `<div class="muted">${esc(sub)}</div>` : ""}</div>`;
   // One row of key numbers: what needs a manager first; the managing agent keeps its figures.
   const stats = lead ? stat("Safeguarding concerns", items.filter(isSafeguarding).length ? `<b class="bad">${items.filter(isSafeguarding).length}</b>` : 0) + stat("Urgent or late", items.filter((x) => urgency(x) === 1).length)
-      + stat("Notes waiting to be signed", items.filter((x) => x.kind === "Note not signed").length) + stat("Files audited RED", red) + stat("Residents", d.residents)
+      + stat("Notes waiting to be signed", items.filter((x) => x.kind === "Note not signed").length) + stat("No key worker", (n => (n ? `<b class="bad">${n}</b>` : 0))(residents.filter((r) => !r.worker).length)) + stat("Files audited RED", red) + stat("Residents", d.residents)
     : stat("Properties", properties.length) + stat("Residents", d.residents) + stat("Notes on file", d.notes) + stat("No roadmap yet", d.noRoadmap.length) + stat("Files audited RED", red);
   // Needs you now: the top 5, safeguarding first; Show all opens the full team list below.
   const needs = lead ? `<section class="card needs-now" aria-labelledby="nn-h"><div class="row between"><h2 id="nn-h">Needs you now <span class="count">${items.length}</span></h2>${items.length > NEEDS_NOW ? `<button type="button" class="link-btn" data-open-fold="dash-oversight">Show all ${items.length}</button>` : ""}</div>
     <div class="ov-list">${needsNow(items).map(itemRow).join("") || `<div class="banner GREEN">No one needs attention. Nice work ✓</div>`}</div></section>` : "";
-  const menu = [["#/weekly", "Weekly report"], ...(canOpenPage(role, "digest") ? [["#/digest", "Weekly digest"]] : []), ...(canEditProps() ? [["#/property/new", "Add property"]] : []), ...(role === "admin" ? [["#/import/properties", "Import properties from a spreadsheet"]] : []), ["#/residents", "See all residents"]];
-  const propsTable = `<div class="scroll"><table class="tbl num"><tr><th>Property</th><th>Rooms</th><th>Free rooms</th><th>No contact for over 7 days</th><th>No roadmap</th><th>Audited RED</th></tr>
+  const menu = [["#/weekly", "Weekly report"], ...(canOpenPage(role, "progress") ? [["#/progress", "Progress by worker"]] : []), ...(canOpenPage(role, "digest") ? [["#/digest", "Due this week"]] : []), ...(canEditProps() ? [["#/property/new", "Add property"]] : []), ...(role === "admin" ? [["#/import/properties", "Import properties from a spreadsheet"]] : []), ["#/residents", "See all residents"]];
+  // Managing agent: steps done alone per property, last 12 weeks (counts from the server, no names or text). outcomes.js
+  const aloneCell = (list) => { if (role !== "agent") return ""; const a = list.reduce((n, r) => n + (r.indep?.alone ?? 0), 0), d = list.reduce((n, r) => n + (r.indep?.done ?? 0), 0); return `<td>${d >= 5 ? `${Math.round((a / d) * 100)}% <span class="muted">(${a} of ${d})</span>` : `<span class="muted">Not enough yet</span>`}</td>`; };
+  const propsTable = `<div class="scroll"><table class="tbl num"><tr><th>Property</th><th>Rooms</th><th>Free rooms</th><th>No contact for over 7 days</th><th>No roadmap</th><th>Audited RED</th>${role === "agent" ? "<th>Steps done alone, last 12 weeks</th>" : ""}</tr>
     ${[...properties].sort((a, b) => a.name.localeCompare(b.name)).map((p) => {
       const list = residents.filter((r) => r.property === p.name), n = (f) => list.filter(f).length, show = (x) => (x ? `<b class="bad">${x}</b>` : "0");
-      return `<tr><td><a href="#/property/${esc(p.id)}">${esc(p.name)}</a></td><td>${occ(p)}</td><td class="text">${p.free.length ? esc(p.free.join(", ")) : "Full"}</td><td>${show(n((r) => notSeenForAWeek(r, today)))}</td><td>${show(n((r) => !r.roadmap))}</td><td>${show(n((r) => r.audit?.rag === "RED"))}</td></tr>`;
+      return `<tr><td><a href="#/property/${esc(p.id)}">${esc(p.name)}</a></td><td>${occ(p)}</td><td class="text">${p.free.length ? esc(p.free.join(", ")) : "Full"}</td><td>${show(n((r) => notSeenForAWeek(r, today)))}</td><td>${show(n((r) => !r.roadmap))}</td><td>${show(n((r) => r.audit?.rag === "RED"))}</td>${aloneCell(list)}</tr>`;
     }).join("")}</table></div>`;
   const quality = `<div class="muted">Notes written in the app are scored when they are signed. ${scored} of ${d.notes} notes are scored. ${explain("RAG")}</div>
     <div class="chips">${rag("GREEN", ` ${d.rag.GREEN}`)}${rag("AMBER", ` ${d.rag.AMBER}`)}${rag("RED", ` ${d.rag.RED}`)}</div>
@@ -1901,10 +2161,10 @@ async function todayPage() {
   const team = [...residents.filter((r) => !mine.includes(r)), ...(u.role === "worker" ? await api("/api/pickup").catch(noSignal([])) : [])];
   const card = (r, late) => {
     const d = sinceContact(r, today), last = sessions(r).filter((s) => s.kind === "support").at(-1);
-    const focus = r.prep?.mainFocus ?? openItems(r)[0]?.text ?? [...r.risks].sort((a, b) => b.score - a.score)[0]?.name ?? "First visit";
+    const focus = r.prep?.mainFocus ?? r.nextPrep?.mainFocus ?? openItems(r)[0]?.text ?? [...r.risks].sort((a, b) => b.score - a.score)[0]?.name ?? "First visit";
     const main = mainAction(r, { canAdd: canAdd(), draftHref: draftHref(r) }); // the profile's main button: Get ready, or Carry on with session
     return `<div class="card today-card"><div class="row">${avatar(r, "md")}<div><h2><a href="#/residents/${r.id}">${esc(r.name)}</a>${late ? ' <span class="pill RED">Overdue</span>' : ""}</h2><div class="muted">${esc(r.room.split(",")[0])} · ${d === null ? "Never seen" : d === 0 ? "Seen today" : `Last seen ${d} day${d > 1 ? "s" : ""} ago`}</div></div></div>
-      <div><span class="label">Focus</span> ${esc(focus)}</div>
+      <div><span class="label">Focus</span> ${esc(focus)} ${nextPill(r)}</div>
       ${last && last.worker !== r.worker ? `<div><a class="pill soft" href="#/visit/${r.id}/${last.id}">Session by ${esc(last.worker)} on ${esc(nice(last.date))}</a></div>` : ""}
       <div class="cta-inline">${btn(`#/record/${r.id}`, "Record contact", true)}${(main ? btn(main.href, main.label) : "")}</div></div>`;
   };
@@ -1942,7 +2202,6 @@ async function todayPage() {
 // Look choices in Settings > Appearance: [setting, heading, hint, [value, words]...]. "" is the normal look.
 const LOOK_GROUPS = [
   ["icons", "Menu icons", "", [["", "Colourful"], ["one", "One colour"], ["plain", "Plain grey"]]],
-  ["text", "Text size", "", [["", "Normal"], ["l", "Large"], ["xl", "Extra large"]]],
   ["density", "Spacing", "Compact fits more on the screen.", [["", "Comfortable"], ["compact", "Compact"]]],
   ["corners", "Corners", "", [["", "Rounded"], ["square", "Square"]]],
   ["roadmap", "Roadmap style", "How a resident's weekly plan is laid out. You can also switch it on the roadmap.", [["", "Path"], ["timeline", "Timeline"], ["board", "Board"]]],
@@ -1953,6 +2212,7 @@ async function settingsPage() {
   app.innerHTML = `<h1>Settings</h1><div class="card"><h2>You</h2>
     <div>Signed in as <b>${esc(u.name)}</b> (${esc(ROLES[u.role]?.label ?? u.role)})<div class="muted">Username ${esc(u.username)}. Your role is set by an admin on the Staff page.</div></div>
     <div class="row"><button type="button" class="btn ghost" id="pw-change">Change password</button><button type="button" class="btn ghost" id="sign-out">Sign out</button></div></div>
+  <div id="services-set"></div><div id="form-codes"></div><div id="rm-settings"></div>
   <div class="card"><h2>Your photo</h2><div class="muted">Shown next to your name in this app. Cropped to a square in your browser; location data is removed.</div><div id="me-photo"></div></div>
   <div class="card"><h2>Appearance</h2><div class="muted">Dark mode is easier on the eyes at night. Saved in this browser straight away.</div>
     <div class="seg" role="group" aria-label="Theme">${[["light", "Light", "sun"], ["dark", "Dark", "moon"], ["", "Match device", "device"]].map(([k, l, i]) => `<button type="button" data-theme-pick="${k}" aria-pressed="${theme() === k}">${icon(i, 20)} ${l}</button>`).join("")}</div>
@@ -1964,9 +2224,12 @@ async function settingsPage() {
     <div class="stack"><h3 id="card-see-h">Card see-through</h3><div class="muted">Lets your background show through the cards, softly blurred. Writing stays easy to read on every background. Soft is used when you pick a background, unless you choose.</div>
       <div class="seg" role="group" aria-labelledby="card-see-h">${CARD_LOOKS.map(([k, l]) => `<button type="button" data-card-look="${k}" aria-pressed="${cardLook() === k}">${l}</button>`).join("")}</div></div>
     ${LOOK_GROUPS.map(([k, label, hint, opts]) => `<div class="stack look-g" id="lookg-${k}"><h3 id="look-${k}">${label}</h3>${hint ? `<div class="muted">${hint}</div>` : ""}<div class="seg" role="group" aria-labelledby="look-${k}">${opts.map(([v, l]) => `<button type="button" data-look="${k}" data-v="${v}" aria-pressed="false">${l}</button>`).join("")}</div></div>`).join("")}
+    <div class="stack look-g"><h3 id="look-tz">Text size</h3><div class="muted">Makes words and boxes smaller or larger on every page. Saved for you on this device. Your browser's zoom still works too.</div>
+      <div class="seg" role="group" aria-labelledby="look-tz">${TEXT_SIZES.map(([v, l]) => `<button type="button" data-tz-pick="${v}" aria-pressed="${textSize(localStorage, u.username) === v}">${l}</button>`).join("")}</div></div>
+    <div class="stack look-g"><h3 id="look-session">Session layout</h3><div class="muted">How the screen looks while you're with a resident: a route, a card table, a climb, or Classic. Saved for you on this device. You can also switch it on the session screen.</div>
+      <div class="seg" role="group" aria-labelledby="look-session">${LAYOUTS.map(([v, l]) => `<button type="button" data-layout-pick="${v}" aria-pressed="${layoutIn(localStorage, u.username) === v}">${l}</button>`).join("")}</div></div>
     <div class="row"><button type="button" class="btn ghost" id="look-reset">Reset colours, icons and sizes</button></div></div>
-  <div class="card"><h2>Help tips</h2><label class="check"><input type="checkbox" id="walk-nudge"${nudgesOn() ? " checked" : ""}><span>Help tips: a "Need a hand?" bubble if I stop on a session step for 2 minutes, and an idea line on session steps</span></label></div>
-  <div id="services-set"></div><div id="form-codes"></div><div id="rm-settings"></div>`;
+  <div class="card"><h2>Help tips</h2><label class="check"><input type="checkbox" id="walk-nudge"${nudgesOn() ? " checked" : ""}><span>Help tips: a "Need a hand?" bubble if I stop on a session step for 2 minutes, and an idea line on session steps</span></label></div>`;
   app.querySelector("#walk-nudge").onchange = (e) => setNudges(e.target.checked);
   const face = staffPhotoUrl(u.name) ? `<img class="avatar xxl" src="${staffPhotoUrl(u.name)}" alt="${esc(u.name)}">` : `<span class="avatar xxl${tint(u.name)}">${esc(initials(u.name))}</span>`;
   photoPicker(app.querySelector("#me-photo"), face, { path: "/api/staff-photo", body: {}, consent: false, current: staffPhotoUrl(u.name), done: () => dispatchEvent(new HashChangeEvent("hashchange")) });
@@ -2001,7 +2264,9 @@ async function settingsPage() {
   };
   drawSchemes(); refreshLook();
   app.querySelectorAll("[data-look]").forEach((b) => (b.onclick = () => { setLook({ [b.dataset.look]: b.dataset.v }); refreshLook(); }));
-  app.querySelector("#look-reset").onclick = () => { setLook(null); drawSchemes(); refreshLook(); toast("Colours, icons and sizes are back to normal"); };
+  app.querySelectorAll("[data-tz-pick]").forEach((b) => (b.onclick = () => { setTextSize(localStorage, u.username, b.dataset.tzPick); applyTextSize(b.dataset.tzPick); app.querySelectorAll("[data-tz-pick]").forEach((x) => x.setAttribute("aria-pressed", x === b)); toast(`Text size: ${b.textContent}`); }));
+  app.querySelectorAll("[data-layout-pick]").forEach((b) => (b.onclick = () => { setLayout(localStorage, u.username, b.dataset.layoutPick); app.querySelectorAll("[data-layout-pick]").forEach((x) => x.setAttribute("aria-pressed", x === b)); }));
+  app.querySelector("#look-reset").onclick = () => { setLook(null); setTextSize(localStorage, u.username, ""); applyTextSize(""); app.querySelectorAll("[data-tz-pick]").forEach((x) => x.setAttribute("aria-pressed", x.dataset.tzPick === "")); drawSchemes(); refreshLook(); toast("Colours, icons and sizes are back to normal"); };
   // Backgrounds: the built-in designs, then the person's own pictures (up to 6), each one a choice that can be removed.
   const MAX_PICS = 6, setPics = (list) => localStorage.setItem("bgPhotos", JSON.stringify(list));
   const showCardLook = () => app.querySelectorAll("[data-card-look]").forEach((b) => b.setAttribute("aria-pressed", cardLook() === b.dataset.cardLook));
@@ -2044,17 +2309,32 @@ async function settingsPage() {
   if (u.role !== "admin") return;
   // Admin only: how often every tenant should be contacted. Gaps longer than this are flagged; twice as long is urgent.
   const set = await api("/api/settings");
-  app.insertAdjacentHTML("beforeend", `<form class="card" id="contact-set"><h2>Expected contact</h2><div class="muted">How often each tenant should be seen or spoken to. A longer gap is flagged; twice as long is urgent.</div>
+  app.querySelector("#rm-settings").insertAdjacentHTML("afterend", `<form class="card" id="contact-set"><h2>Expected contact</h2><div class="muted">How often each tenant should be seen or spoken to. A longer gap is flagged; twice as long is urgent.</div>
     <label for="c-days">Every (days)</label><div class="row"><input id="c-days" type="number" min="1" max="60" step="1" required value="${set.contactDays}" style="max-width:8em"><button class="btn">Save</button></div></form>
   <form class="card" id="target-set"><h2>Caseload target</h2><div class="muted">How many tenants one key worker should have. Anyone over it shows in red on the Staff pages.</div>
     <label for="c-target">Tenants per key worker</label><div class="row"><input id="c-target" type="number" min="1" max="200" step="1" required value="${set.caseloadTarget}" style="max-width:8em"><button class="btn">Save</button></div></form>
   <form class="card" id="sign-set"><h2>Session and write-up time</h2><div class="muted">From Start session to the signed note. Workers see the time left; after it they get one reminder, and managers see who is often over. It never stops anyone signing. A change applies to sessions started after it.</div>
     <label for="c-sign">Minutes</label><div class="row"><input id="c-sign" type="number" min="30" max="480" step="5" required value="${set.signWithinMins}" style="max-width:8em"><button class="btn">Save</button></div></form>
+  <form class="card" id="check-set"><h2>How notes are checked before signing</h2><div class="muted">For the whole organisation. Safeguarding, the required checks and the score out of 20 stay in both.</div>
+    <div class="choices" role="radiogroup" aria-label="How notes are checked">${choice("cmode", "words", "Word counts: each box needs its minimum words (today's rule)", set.checkMode !== "facts")}${choice("cmode", "facts", "Fact checks: no word minimums; signing waits for a missing fact (who, what, when, outcome), a contradiction, or a claim nothing supports", set.checkMode === "facts")}</div>
+    <div class="row"><button class="btn">Save</button></div></form>
   <form class="card" id="oncall-set"><h2>On-call number</h2><div class="muted">Shown on every Session guide, next to 999, so workers know who to ring when they are worried.</div>
-    <label for="c-oncall">On-call phone number</label><div class="row"><input id="c-oncall" inputmode="tel" maxlength="20" value="${esc(set.onCall ?? "")}" style="max-width:14em"><button class="btn">Save</button></div></form>`);
+    <label for="c-oncall">On-call phone number</label><div class="row"><input id="c-oncall" inputmode="tel" maxlength="20" value="${esc(set.onCall ?? "")}" style="max-width:14em"><button class="btn">Save</button></div></form>
+  <div class="card" id="ai-costs"><h2>AI costs</h2><div class="muted">Loading…</div></div>`);
+  // What the AI cost, worked out from each call's token counts (ai.js costPence). Approximate: the AI account's bill is the true figure.
+  api("/api/ai-costs").then((c) => {
+    const gbp = (p) => (p == null ? "–" : `£${(p / 100).toFixed(2)}`);
+    app.querySelector("#ai-costs").innerHTML = `<h2>AI costs</h2><div class="muted">About what the AI cost, from each call's size. The AI account's bill is the true figure.</div>
+      <p>Today: <b>${gbp(c.today)}</b> · Last 7 days: <b>${gbp(c.week)}</b> (${c.calls} AI calls) · Per session note: <b>${gbp(c.perNote)}</b>${c.notes ? ` (all AI spend ÷ ${c.notes} notes written)` : ""}</p>
+      ${c.models.length ? `<table><tr><th>Model (last 7 days)</th><th>Calls</th><th>Cost</th></tr>${c.models.map((m) => `<tr><td>${esc(m.model)}</td><td>${m.calls}</td><td>${gbp(m.pence)}</td></tr>`).join("")}</table>` : `<p class="muted">No AI calls in the last 7 days.${c.demoAi ? " The demo AI is free and is not counted." : ""}</p>`}`;
+  }).catch(() => { app.querySelector("#ai-costs").remove(); });
   app.querySelector("#sign-set").onsubmit = async (e) => {
     e.preventDefault();
     try { await api("/api/settings", { signWithinMins: Number(app.querySelector("#c-sign").value) }); await load(); toast("Saved"); } catch (err) { fail(err); }
+  };
+  app.querySelector("#check-set").onsubmit = async (e) => {
+    e.preventDefault();
+    try { await api("/api/settings", { checkMode: app.querySelector('[name="cmode"]:checked')?.value }); await load(); toast("Saved"); } catch (err) { fail(err); }
   };
   app.querySelector("#oncall-set").onsubmit = async (e) => {
     e.preventDefault();
@@ -2113,7 +2393,7 @@ async function logEntry(id, typeName = "") {
   app.innerHTML = `${back(r)}<h1>${esc(t.name)}</h1><div class="muted">${esc(t.what)} <span class="pill ${t.kind === "housing" ? "AMBER" : "soft"}">${esc(KINDS[t.kind])}</span></div>
   <form id="le" class="stack" novalidate>
     <div class="card"><h2>When and how</h2>${dateField({ id: "le-date", label: "Date", value: isoToday(), chips: dayChips(), rule: notFuture, marks: calMarks(r) })}
-      <div role="group" aria-labelledby="le-mode-l"><div class="label" id="le-mode-l">Mode (as in RMS)</div><div class="choices">${ENTRY_MODES.map((m) => choice("le-mode", m, m, m === (t.name === "Correspondence" ? "By Post" : "In Person"))).join("")}</div></div>
+      <div role="group" aria-labelledby="le-mode-l"><div class="label" id="le-mode-l">How you were in touch</div><div class="choices">${ENTRY_MODES.map((m) => choice("le-mode", m, m, m === (t.name === "Correspondence" ? "By Post" : "In Person"))).join("")}</div></div>
       <label for="le-len">Length</label><select id="le-len"><option value="">Not set</option>${DURATIONS.map((m) => `<option value="${m}">${m} minutes</option>`).join("")}</select></div>
     <div class="card">
       ${need("condition") ? `<label for="le-condition">Condition of the room</label>${tapChips("le-condition", ["Clean and tidy", "Needs a clean", "Damage seen", "Not safe"])}<input id="le-condition">
@@ -2132,6 +2412,8 @@ async function logEntry(id, typeName = "") {
     <div class="cta"><button class="btn">Save ${esc(t.name.toLowerCase())}</button></div></form>`;
   wirePickers(app);
   const $ = (q) => app.querySelector(q), v = (q) => $(q)?.value.trim() ?? "";
+  const carry = takeCarry(id); // from "Tell me about the visit"
+  if (carry) { if ($("#le-text")) $("#le-text").value = carry.text; if (carry.kind === "phone") app.querySelector('[name=le-mode][value="By Phone"]')?.click(); }
   app.querySelectorAll("[data-chip]").forEach((b) => (b.onclick = () => { const el = $(`#${b.dataset.for}`); el.value = el.value.trim() ? `${el.value.trim()}; ${b.dataset.chip}` : b.dataset.chip; el.focus(); }));
   $("#le").onsubmit = async (e) => {
     e.preventDefault();
@@ -2157,7 +2439,8 @@ async function welfare(id) {
   const tapRow = ([k, label, opts, many]) => `<div class="wf-row" role="group" aria-labelledby="wft-${k}"><div class="wf-lab" id="wft-${k}">${esc(label)}</div><div class="choices taps">${opts.map((x) => (many ? tick(`t-${k}`, x) : choice(`t-${k}`, x, x))).join("")}</div></div>`;
   app.innerHTML = `${back(r)}<h1>Welfare Check</h1><div class="muted">A quick check ${esc(first(r))} is safe and well. Logged, but not support. Tap what you saw or were told; skip what you didn't. The assistant writes it up from only your answers; you check it and sign.</div>
   <form id="wf" class="stack" novalidate>
-    <div class="card" role="group" aria-labelledby="wf-m"><div class="label" id="wf-m">Mode (as in RMS)</div><div class="choices">${["By Phone", "In Person", "Text Message", "Video"].map((x, i) => choice("mode", x, x, !i)).join("")}</div>
+    <details class="card wf-call" id="wf-call" open><summary><b>On a phone check (about 15 minutes), ask:</b></summary><ol>${CALL_QUESTIONS(first(r), agreed ? nice(agreed.due) : "").map((q) => `<li>${esc(q)}</li>`).join("")}</ol></details>
+    <div class="card" role="group" aria-labelledby="wf-m"><div class="label" id="wf-m">How you checked on them</div><div class="choices">${["By Phone", "In Person", "Text Message", "Video"].map((x, i) => choice("mode", x, x, !i)).join("")}</div>
       <label for="w-len">Length</label><select id="w-len"><option value="">Not set</option>${DURATIONS.slice(0, 6).map((m) => `<option value="${m}">${m} minutes</option>`).join("")}</select></div>
     <div class="card" role="group" aria-labelledby="wf1"><div class="label" id="wf1">1. How did ${esc(first(r))} present? <span class="muted">(needed)</span></div><div class="choices">${HOW.map((x) => choice("how", x, x)).join("")}</div></div>
     <div class="card" role="group" aria-labelledby="wf-sg"><div class="label" id="wf-sg">2. Safeguarding check: any concerns today? <span class="muted">(needed)</span></div><div class="choices">${choice("sg", "none", "No concerns today")}${choice("sg", "concern", "Yes, I have a concern")}</div>
@@ -2171,20 +2454,24 @@ async function welfare(id) {
     <div class="cta"><button class="btn">Write it up</button></div></form><div id="wf-out"></div>`;
   const $ = (q) => app.querySelector(q), val = (n) => app.querySelector(`[name=${n}]:checked`)?.value, all = (n) => [...app.querySelectorAll(`[name=${n}]:checked`)].map((x) => x.value);
   wirePickers(app);
+  const carry = takeCarry(id); // from "Tell me about the visit": what's new, and their words if quoted
+  if (carry) { app.querySelector("[name=news][value=yes]").checked = true; app.querySelector("#wf-line").hidden = false; app.querySelector("#w-line").value = carry.text.slice(0, 200);
+    const q = carry.text.match(/"([^"]+)"|“([^”]+)”/); if (q && app.querySelector("#w-words")) app.querySelector("#w-words").value = q[1] ?? q[2]; }
   // Optional single taps can be cleared by tapping the chosen one again.
   app.querySelectorAll(".wf-taps input[type=radio]").forEach((x) => { x.onpointerdown = () => (x.dataset.was = x.checked); x.onclick = () => { if (x.dataset.was === "true") x.checked = false; x.dataset.was = ""; }; });
   const ans = () => ({ id, how: val("how"), news: val("news"), newsLine: $("#w-line").value, next: $("#w-next").value, mode: val("mode"), mins: $("#w-len").value, safeguarding: val("sg"), safeguardingNote: $("#w-sg").value,
     ...Object.fromEntries(WELFARE_TAPS.map(([k, , , many]) => [k, many ? all(`t-${k}`) : val(`t-${k}`) ?? ""])), ...Object.fromEntries(WELFARE_LINES.map(([k]) => [k, $(`#w-${k}`).value])) });
   app.querySelectorAll("[name=news]").forEach((x) => (x.onchange = () => ($("#wf-line").hidden = val("news") !== "yes")));
   app.querySelectorAll("[name=sg]").forEach((x) => (x.onchange = () => ($("#wf-sgmore").hidden = val("sg") !== "concern")));
+  app.querySelectorAll("[name=mode]").forEach((x) => (x.onchange = () => ($("#wf-call").hidden = val("mode") !== "By Phone")));
   $("#wf").onsubmit = async (e) => {
     e.preventDefault();
     if (!val("how")) return alertInline(`Choose how ${first(r)} presented.`);
     if (!val("sg")) return alertInline("Answer the safeguarding check.");
     try {
-      const { line, repeated } = await api("/api/welfare/draft", ans());
-      $("#wf-out").innerHTML = `<div class="card"><h2>Check the write-up</h2>${repeated ? `<div class="warn-text"><b>Mostly the same as an earlier note:</b> "${esc(repeated)}". Change the wording before you sign.</div>` : ""}
-        <label for="w-text">Write-up for the note</label><textarea id="w-text" rows="6">${esc(line)}</textarea><div class="muted">AI-assisted, from only your answers. Check every fact and their words, and edit it if it is not right.</div>
+      const { line, repeated, same } = await api("/api/welfare/draft", ans());
+      $("#wf-out").innerHTML = `<div class="card"><h2>Check the write-up</h2>${same ? `<div class="muted wf-same" role="note"><b>Same as last time?</b> ${esc(same)}</div>` : ""}${repeated ? `<div class="warn-text"><b>Mostly the same as an earlier note:</b> "${esc(repeated)}". Change the wording before you sign.</div>` : ""}
+        <label for="w-text">Write-up for the note</label><textarea id="w-text" rows="6">${esc(line)}</textarea><div class="muted">${say("AI-assisted")}, from only your answers. Check every fact and their words, and edit it if it is not right.</div>
         <div class="muted">Next step: next session ${esc(nice(ans().next))}, ${esc(user().name)}.</div>
         <label for="w-by">Your name</label><input id="w-by" value="${esc(user().name)}"><div class="cta"><button class="btn" id="w-sign">Sign and save</button></div></div>`;
       $("#w-text").focus();
@@ -2213,7 +2500,7 @@ function reminders(page) {
 }
 
 // ---------- Router: the URL always matches the screen ----------
-const AREA = { import: "residents", plan: "home", staffaudit: "audits", help: "help", requests: "requests", chats: "chats", governance: "governance", staff: "staff", today: "home", residents: "residents", property: "residents", add: "add", files: "files", audits: "audits", audit: "audits", supportlog: "audits", dayaudit: "audits", workers: "audits", worker: "audits", dashboard: "dashboard", digest: "digest", weekly: "weekly", review: "residents", ailog: "dashboard", accesslog: "dashboard", settings: "settings", visit: "residents", evidence: "residents", welfare: "residents", record: "residents", log: "residents", advice: "residents", journey: "residents", roadmap: "residents", swap: "residents", guided: "add", prep: "flow", live: "flow", session: "flow", check: "flow" };
+const AREA = { import: "residents", plan: "home", staffaudit: "audits", help: "help", requests: "requests", chats: "chats", governance: "governance", staff: "staff", today: "home", residents: "residents", property: "residents", add: "add", files: "files", audits: "audits", audit: "audits", supportlog: "audits", dayaudit: "audits", workers: "audits", worker: "audits", dashboard: "dashboard", digest: "digest", weekly: "weekly", progress: "dashboard", review: "residents", ailog: "dashboard", accesslog: "dashboard", settings: "settings", visit: "residents", evidence: "residents", welfare: "residents", record: "residents", log: "residents", advice: "residents", journey: "residents", roadmap: "residents", swap: "residents", guided: "add", prep: "flow", live: "flow", session: "flow", check: "flow" };
 let lastPath = null;
 // Pages whose id is a tenant: opening one is recorded in the access log on the server.
 const FILE_OPENS = ["guided", "review", "residents", "visit", "evidence", "journey", "roadmap", "swap", "prep", "live", "session", "check", "audit", "welfare", "record", "log", "supportlog"];
@@ -2245,6 +2532,7 @@ async function route() {
   app.pageState = null; // the session and sign pages set it again (what the assistant knows about the screen)
   app.classList.remove("is-archived");
   app.oninput = app.onchange = window.onstorage = null;
+  app.pageOff?.abort(); app.pageOff = new AbortController(); // listeners a page adds to app (with this signal) go when the page changes
   leaveChats();
   const panel = document.getElementById("panel");
   panel.hidden = true;
@@ -2255,8 +2543,8 @@ async function route() {
     const resident = page === "residents" && id && find(id);
     renderShell(residents, (page === "import" ? { staff: "staff", properties: "dashboard" }[id] : null) ?? AREA[page] ?? "dashboard", resident ? id : page === "visit" || page === "evidence" ? id : "", isoToday());
     document.body.classList.toggle("in-flow", AREA[page] === "flow");
-    if (page === "add") await (new URLSearchParams(query).has("manual") ? addResident(query) : intakePage(app, { api, esc, icon, toast, user, loadProps, occ, residents, query, today: isoToday() }));
-    else if (page === "guided") await guidedPage(app, { api, esc, icon, toast, user, loadProps, occ, residents, query, today: isoToday(), elBtn, wireElaborate }, id);
+    if (page === "add") await (new URLSearchParams(query).has("manual") ? addResident(query) : intakePage(app, { api, esc, icon, toast, user, loadProps, occ, residents, query, today: isoToday(), people: await keyWorkers() }));
+    else if (page === "guided") await guidedPage(app, { api, esc, icon, toast, user, loadProps, occ, residents, query, today: isoToday(), elBtn, wireElaborate, people: await keyWorkers() }, id);
     else if (page === "property") await propertyPage(id, tab);
     else if (page === "today") await todayPage();
     else if (page === "settings") await settingsPage();
@@ -2283,7 +2571,7 @@ async function route() {
     else if (page === "roadmap") await roadmap(id, query);
     else if (page === "prep") await prep(id);
     else if (page === "swap") await swapPage(id, Number(tab));
-    else if (page === "live") await liveSession(id);
+    else if (page === "live") await liveSession(id, tab);
     else if (page === "session") await session(id, tab);
     else if (page === "audit") await audit(id);
     else if (page === "visit") await visit(id, tab);
@@ -2294,6 +2582,7 @@ async function route() {
     else if (page === "evidence") await evidence(id);
     else if (page === "digest") await digestPage(app);
     else if (page === "weekly") await weeklyPage(app, { api, query });
+    else if (page === "progress") await teamProgressPage({ app, api, query });
     else if (page === "review") { if (!find(id)) return noAccess(); reviewPage(app, { api, r: find(id), q: tab, today: isoToday(), toast, fail, reload: route }); }
     else if (page === "ailog") await aiLogPage(app);
     else if (page === "accesslog") await accessLogPage(app);
@@ -2330,6 +2619,7 @@ try { const meRes = await fetch("/api/me"); signedIn = meRes.ok && (await meRes.
 }
 // Signing in does not reload the page: the app starts underneath the welcome animation.
 let fab, walkReady = false;
+aiIntroOnce(); // the short "what the AI is" card, the first time each worker taps an AI button
 const start = async (me) => {
   const was = await getCopy("me");
   if (was && was.data.username !== me.username) await clearOffline(); // someone else's copy never stays on this phone

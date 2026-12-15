@@ -1,6 +1,7 @@
 // Who can see and do what. One place, checked by the server on every request (server.js), so hiding a menu is never the only lock.
 // The same rules in plain words: docs/access-levels.md. Pure: no files, no network.
 import { teamUnder } from "./public/staff.js";
+import { stepEvents, independence } from "./public/outcomes.js";
 
 const ALL = ["worker", "manager", "auditor", "agent", "rsl", "admin"];
 const FILE_WRITERS = ["worker", "manager", "auditor", "admin"]; // change a tenant's file (notes, proofs, plans, sessions)
@@ -14,7 +15,7 @@ const PEOPLE = ["worker", "manager", "auditor", "agent", "admin"]; // see tenant
 export const ROUTE_ROLES = {
   "POST /api/login": ALL, "POST /api/logout": ALL, "GET /api/me": ALL, "POST /api/password": ALL,
   "POST /api/staff-photo": ALL, "GET /api/staff-photos": ALL, "GET /api/staff-photo": ALL,
-  "POST /api/account": ["admin"], "POST /api/staff": ["admin"], "GET /api/settings": ALL, "POST /api/settings": ["admin"],
+  "POST /api/account": ["admin"], "POST /api/staff": ["admin"], "GET /api/settings": ALL, "POST /api/settings": ["admin"], "GET /api/ai-costs": ["admin"],
   "GET /api/services": READERS, "POST /api/services": LEADS, // Settings → Services: managers (and the auditor, who has their rights) and admins; imports admins only (server.js)
   "GET /api/staff": LEADS, "POST /api/assign": LEADS,
   "GET /api/staff/profile": ALL, // their own profile; managers their team; admins and auditors anyone (checked in server.js)
@@ -28,7 +29,7 @@ export const ROUTE_ROLES = {
   "POST /api/archive": LEADS, "POST /api/unarchive": LEADS,
   // The tenant's file: sessions, notes, proofs, plans, forms, photo, flags and AI help while writing.
   ...Object.fromEntries(["missed", "photo", "late-entry", "proofs", "files", "forms", "forms/confirm", "start", "session-end", "late-session", "paper-entry", "cancel-session", "typing", "typing/load", "welfare/draft", "welfare", "entry",
-    "plan", "swap", "handout", "guide", "prepare", "write", "draft/answer", "draft/extra", "elaborate", "suggest-steps", "suggested", "approve", "flags", "flags/resolve", "edit", "edit/apply", "edit/recheck"].map((p) => [`POST /api/${p}`, FILE_WRITERS])),
+    "plan", "swap", "handout", "guide", "prepare", "write", "draft/answer", "draft/extra", "elaborate", "tell", "suggest-steps", "suggested", "approve", "flags", "flags/resolve", "edit", "edit/apply", "edit/recheck"].map((p) => [`POST /api/${p}`, FILE_WRITERS])),
   "POST /api/actions": READERS, // who may set, sign off or send back audit tasks: actionProblem
   "GET /api/proof-file": READERS, "GET /api/form-file": READERS, "GET /api/photo": READERS,
   "POST /api/export-log": READERS, "POST /api/ask": READERS, "POST /api/assistant": ALL, // the RSL and the agent: page help only, no residents (airoutes.js)
@@ -36,6 +37,7 @@ export const ROUTE_ROLES = {
   "POST /api/search": ALL, "POST /api/digest": ALL, "POST /api/ai/outcome": ALL, // the RSL gets counts and initials, the agent no note text
   "GET /api/dashboard": PEOPLE,
   // Residents list at scale (caseload.js): names, rooms and figures, never note text. Bulk changes: leads only, each tenant checked by canSee.
+  "GET /api/progress": LEADS, "POST /api/growth": FILE_WRITERS, // Progress team view (figures and flags, names for staff); the growth tree settings
   "GET /api/caseload": PEOPLE, "GET /api/views": PEOPLE, "POST /api/views": PEOPLE, "POST /api/bulk": LEADS,
   "GET /api/folders": READERS, "POST /api/folders": ["manager", "admin"], // "Our folders" (folders.js): staff see them, managers and admins change them
   "GET /api/weekly": ALL, "POST /api/weekly/summary": ALL, // weekly report: the RSL and the agent get figures only (weekly.js)
@@ -75,7 +77,8 @@ export function seer(me, { staff = [], properties = [] } = {}) {
   if (role === "worker") return (r, session) => r.worker === me.name || session?.worker === me.name;
   if (role === "manager") {
     const team = teamUnder(staff, me.name).add(me.name);
-    return (r, session) => team.has(r.worker) || team.has(session?.worker);
+    // A tenant with no key worker (r.id: a real tenant, not a { worker } probe) is in every manager's "No key worker" list.
+    return (r, session) => team.has(r.worker) || team.has(session?.worker) || (!!r.id && !r.worker);
   }
   if (role === "agent") {
     const org = orgOf(staff, me.name), mine = new Set(properties.filter((p) => org && p.managingAgent === org).map((p) => p.id));
@@ -85,23 +88,27 @@ export function seer(me, { staff = [], properties = [] } = {}) {
 }
 // Cover: tenants of the other workers under the same manager. A worker sees only their names and rooms (GET /api/pickup)
 // until they start a session with one; then the file is open to them while that session is open.
-export function canPickUp(me, r, staff = []) {
+// No key worker: still covered by the team (their last key worker was in it) or by a worker with tenants at the same property (myProps).
+export function canPickUp(me, r, staff = [], myProps = []) {
   const manager = me?.role === "worker" && staff.find((s) => s.name === me.name)?.manager;
-  return !!manager && r.worker !== me.name && teamUnder(staff, manager).has(r.worker);
+  if (!manager || r.worker === me.name) return false;
+  const team = teamUnder(staff, manager);
+  return team.has(r.worker) || (!r.worker && (team.has(r.workerWas) || myProps.includes(r.propertyId)));
 }
 export const canSee = (me, r, ctx = {}) => seer(me, ctx)(r, ctx.session);
 export const NOT_YOURS = "You don't have access to this tenant's file. It is not in your caseload.";
 
 // The managing agent sees names, rooms, dates, scores and audit results, never what was written (see docs/access-levels.md).
 const NOTE_KEEP = ["id", "date", "created", "createdAt", "worker", "contact", "rag", "score", "lateEntry", "startedAt", "signedAt", "signedBy"];
-const RES_KEEP = ["id", "name", "age", "room", "roomName", "property", "propertyId", "moveIn", "deadline", "worker", "workerOffList", "contactDays", "weeksIn", "archived", "auditHistory"];
+const RES_KEEP = ["id", "name", "age", "room", "roomName", "property", "propertyId", "moveIn", "deadline", "worker", "workerOffList", "workerWas", "workerWhy", "contactDays", "weeksIn", "archived", "auditHistory"];
 const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o?.[k] !== undefined).map((k) => [k, o[k]]));
-export function shapeFor(me, r) {
+export function shapeFor(me, r, today = new Date().toISOString().slice(0, 10)) {
   if (me?.role !== "agent") return r;
+  const ind = independence(stepEvents(r), today, 12); // counts only, for the "done alone" figure per property
   return { ...pick(r, RES_KEEP), agentView: true, risks: (r.risks ?? []).map(({ name, score, plan }) => ({ name, score, plan })), documents: {}, goals: [],
     notes: (r.notes ?? []).map((n) => ({ ...pick(n, NOTE_KEEP), title: n.contact === "Missed" ? "Missed visit" : "Session", text: "", lateEntries: [] })),
     proofs: [], files: [], flags: [], assessments: [], actions: [], actionEvents: [], photo: null, roadmap: null, prep: null, draft: null, session: null,
-    audit: r.audit ? pick(r.audit, ["rag", "total", "today", "scores"]) : null };
+    audit: r.audit ? pick(r.audit, ["rag", "total", "today", "scores"]) : null, indep: { alone: ind.alone, done: ind.done } };
 }
 
 // A digest line for the managing agent: the figure, never the written words (a flag's reason, an action's text, a note's title).

@@ -1,5 +1,6 @@
 // App shell: icon rail, resident sidebar and phone tab bar. Which items show depends on the signed-in person's role.
 import { groupFor } from "/timeline.js";
+import { TEXT_SIZES, textSize, setTextSize, applyTextSize } from "/textsize.js";
 import { sideGroups } from "/directory.js";
 import { canSeePhotos } from "/photo.js";
 import { reqMark } from "/requestsview.js";
@@ -98,7 +99,7 @@ const ITEMS = {
   gvFlags: { label: "Flags", href: "#/governance/flags", icon: "flag" },
   gvRequests: { label: "Requests", href: "#/governance/requests", icon: "letter" },
   gvReports: { label: "Reports", href: "#/governance/reports", icon: "download" },
-  digest: { label: "Weekly digest", href: "#/digest" },
+  digest: { label: "Due this week", href: "#/digest" },
   weekly: { label: "Weekly report", href: "#/weekly" },
   staff: { label: "Staff", href: "#/staff" },
   add: { label: "Add", href: "#/add" },
@@ -109,7 +110,7 @@ const ITEMS = {
 // pages: the pages this role may open (docs/access-levels.md); any other shows "You don't have access to this".
 // files: false means the tenant list only, never a tenant's own file. The server enforces the same (access.js).
 const FILE_PAGES = ["residents", "property", "visit", "evidence", "journey", "advice", "review"], WRITE_PAGES = ["today", "add", "guided", "roadmap", "swap", "prep", "live", "session", "check", "welfare", "record", "log"];
-const AUDIT_PAGES = ["audits", "audit", "supportlog", "dayaudit", "workers", "worker"];
+const AUDIT_PAGES = ["audits", "audit", "supportlog", "dayaudit", "workers", "worker", "progress"]; // progress: the team view by worker (progressview.js)
 export const ROLES = {
   worker: { label: "Support worker", rail: ["home", "residents", "files", "weekly", "digest", "chats"], tabs: ["home", "residents", "add", "chats", "files"], start: "#/today",
     pages: [...FILE_PAGES, ...WRITE_PAGES, "files", "digest", "weekly", "dayaudit", "workers", "worker", "requests", "plan"] },
@@ -129,7 +130,8 @@ export const canOpenPage = (role, page, id) => page === "settings" || page === "
 // Who is signed in, from /api/me at start-up. The server checks the role on every request; this only shapes the screens.
 let me = { role: "", name: "" };
 export const user = () => me;
-export const setUser = (u) => (me = u);
+export { TEXT_SIZES, textSize, setTextSize, applyTextSize };
+export const setUser = (u) => { me = u; if (u?.username) applyTextSize(textSize(localStorage, u.username)); };
 // Theme: "light", "dark" or "" (match the device). Remembered in this browser.
 export const theme = () => localStorage.getItem("theme") || "";
 export function setTheme(t) {
@@ -158,11 +160,11 @@ export const cardLook = () => { const k = localStorage.getItem("cardLook"); retu
 applyBackground();
 // Personal look (Settings > Appearance): colour scheme, menu icon colours, text size, spacing, corners, menu words. Saved in this browser only.
 // index.html puts the saved scheme in place before the page paints; this keeps it up to date.
-export const LOOK = { scheme: "", custom: "#1f8a70", icons: "", text: "", density: "", corners: "", labels: "", roadmap: "" };
+export const LOOK = { scheme: "", custom: "#1f8a70", icons: "", density: "", corners: "", labels: "on", roadmap: "" }; // menu words on unless the person hides them
 export const look = () => { try { return { ...LOOK, ...JSON.parse(localStorage.getItem("look") || "{}") }; } catch { return { ...LOOK }; } };
 export function applyLook() {
   const l = look(), d = document.documentElement, css = schemeCss(l.scheme, l.custom);
-  for (const k of ["icons", "text", "density", "corners", "labels"]) l[k] ? d.setAttribute(`data-look-${k}`, l[k]) : d.removeAttribute(`data-look-${k}`);
+  for (const k of ["icons", "density", "corners", "labels"]) l[k] ? d.setAttribute(`data-look-${k}`, l[k]) : d.removeAttribute(`data-look-${k}`);
   let tag = document.getElementById("look-css");
   if (!tag) document.head.append((tag = Object.assign(document.createElement("style"), { id: "look-css" })));
   tag.textContent = css;

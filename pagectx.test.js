@@ -90,7 +90,8 @@ test("coach: suggests a question for the risk worked on, or last time's agreed s
 });
 
 test("canTarget: the AI may write in a textarea or a plain text box; never read-only, off, a score, or the assistant's own box", () => {
-  assert.equal(canTarget({ tag: "TEXTAREA", type: "textarea", id: "words" }), true);
+  assert.equal(canTarget({ tag: "TEXTAREA", type: "textarea", id: "sum" }), true);
+  assert.equal(canTarget({ tag: "TEXTAREA", type: "textarea", id: "words" }), false); // their words: the worker types them, never the AI
   assert.equal(canTarget({ tag: "INPUT", type: "text", id: "proof" }), true);
   assert.equal(canTarget({ tag: "TEXTAREA", readOnly: true }), false); // a signed note shown in a box
   assert.equal(canTarget({ tag: "TEXTAREA", disabled: true }), false);
@@ -118,6 +119,10 @@ test("assistant opens by itself on session pages only, beside the page, and reme
   assert.equal(asstAutoOpen({ page: "check", dock: false, pref: "open" }), false); // phone or tablet: never by itself
   assert.equal(asstAutoOpen({ page: "today", dock: true, pref: null }), false);
   assert.equal(asstAutoOpen({ page: "residents", dock: true, pref: "open" }), true);
+  // Session stages on a laptop under 1280px: folded to its side tab unless the worker opened it before.
+  assert.equal(asstAutoOpen({ page: "session", dock: true, pref: null, vw: 1200 }), false);
+  assert.equal(asstAutoOpen({ page: "session", dock: true, pref: "open", vw: 1200 }), true);
+  assert.equal(asstAutoOpen({ page: "session", dock: true, pref: null, vw: 1440 }), true);
 });
 
 test("docked assistant keeps the page at least 480px: profile panel goes first, then the residents list", () => {
@@ -141,8 +146,8 @@ test("AI button: on writable boxes of session pages only; the prompt's facts wit
   assert.equal(aiButtonFor({ page: "session", box: { tag: "INPUT", type: "date" } }), false);
   assert.equal(aiButtonFor({ page: "dashboard", box: box() }), false);
   // In the session: their words, a note, the "said no" reason and Ask answers all get it; a read-only box still doesn't.
-  assert.equal(aiButtonFor({ page: "live", box: box({ id: "lv-q" }) }), true);
-  assert.equal(aiButtonFor({ page: "live", box: { tag: "INPUT", type: "text", id: "lv-why" } }), true);
+  for (const id of ["lv-q", "q0", "q12", "words", "lv-well", "well", "lv-feltw", "rb-change"]) assert.equal(aiButtonFor({ page: id === "q0" ? "prep" : "live", box: box({ id }) }), false, id); // the resident's answers: only what the worker types from what they said
+  assert.equal(aiButtonFor({ page: "live", box: { tag: "INPUT", type: "text", id: "lv-why" } }), false); // what happened: the worker's own few words
   assert.equal(aiButtonFor({ page: "live", box: box({ readOnly: true }) }), false);
   assert.equal(cleanPage({ page: "live", guide: { next: "Ring the benefit office", say: "Ask: shall we ring?", n: 2, done: 1, total: 5 } }).guide.next, "Ring the benefit office");
   assert.equal(promptFacts("say we rang the GP and booked for Monday"), "we rang the GP and booked for Monday");

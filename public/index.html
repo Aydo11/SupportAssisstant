@@ -13,10 +13,12 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&family=Plus+Jakarta+Sans:wght@600..800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/flows/flows.css">
 <script>/* Set the theme before the page paints, so it never flashes the wrong colours. */
 document.documentElement.dataset.theme = localStorage.getItem("theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
 /* The colour scheme and look from Settings > Appearance, also before the page paints. */
-(function () { try { var look = JSON.parse(localStorage.getItem("look") || "{}"); for (var k in look) if (k !== "scheme" && k !== "custom" && look[k]) document.documentElement.setAttribute("data-look-" + k, look[k]);
+(function () { try { var look = JSON.parse(localStorage.getItem("look") || "{}"); for (var k in look) if (k !== "scheme" && k !== "custom" && look[k]) document.documentElement.setAttribute("data-look-" + k, look[k]); if (!("labels" in look)) document.documentElement.setAttribute("data-look-labels", "on");
+  var tz = localStorage.getItem("textNow"); if (tz) document.documentElement.setAttribute("data-text", tz);
   var tag = document.createElement("style"); tag.id = "look-css"; tag.textContent = localStorage.getItem("lookCss") || ""; document.head.appendChild(tag); } catch (e) {} })();</script>
 <link rel="stylesheet" href="/ai.css">
 </head>
