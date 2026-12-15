@@ -107,8 +107,8 @@ export function openActivity(host, ctx) {
 
   const WORK = {
     budget: () => { const d = D("budget"); d.income ??= []; d.spend ??= []; const t = budgetTotals(d), per = d.per ?? "month";
-      const tile = (x, kind) => `<li class="act-tile" id="row-${esc(x.id)}" data-id="${esc(x.id)}"${kind === "spend" ? ' draggable="true"' : ""}><span class="act-tile-art">${tileArt(x.label)}</span>
-        <div class="act-tile-b"><b>${esc(x.label)}</b>${x.check || !Number.isInteger(x.p) ? ' <span class="pill warn">To check</span>' : ""}
+      const tile = (x, kind) => `<li class="act-tile" id="row-${esc(x.id)}" data-id="${esc(x.id)}"${kind === "spend" ? ' draggable="true"' : ""}><div class="act-tile-h"><span class="act-tile-art">${tileArt(x.label)}</span><b>${esc(x.label)}</b>${x.check || !Number.isInteger(x.p) ? ' <span class="pill warn">To check</span>' : ""}</div>
+        <div class="act-tile-b">
           <div class="act-tile-amt"><label class="sr" for="amt-${esc(x.id)}">Amount for ${esc(x.label)}</label><span aria-hidden="true">£</span><input id="amt-${esc(x.id)}" class="act-amt" inputmode="decimal" data-amt="${esc(x.id)}" value="${Number.isInteger(x.p) ? (x.p / 100).toFixed(2) : ""}" placeholder="?">
             ${kind === "spend" ? `<button type="button" class="act-step" data-act="nudge" data-v="${esc(x.id)}" data-s="-500" aria-label="£5 less for ${esc(x.label)}">−£5</button><button type="button" class="act-step" data-act="nudge" data-v="${esc(x.id)}" data-s="500" aria-label="£5 more for ${esc(x.label)}">+£5</button>` : ""}</div>
           ${kind === "spend" ? `<label class="sr" for="day-${esc(x.id)}">Bill day for ${esc(x.label)}</label><select id="day-${esc(x.id)}" data-day="${esc(x.id)}"><option value="">No bill day</option>${Array.from({ length: 31 }, (_, i) => `<option value="${i + 1}"${x.day === i + 1 ? " selected" : ""}>Goes out on day ${i + 1}</option>`).join("")}</select>` : ""}
@@ -225,7 +225,7 @@ export function openActivity(host, ctx) {
   const back = () => { const list = readBack(A, first, me);
     const item = (s) => { const st = A.rb?.[s.id];
       return `<li id="rb-${esc(s.id)}" class="act-rbc ${st ?? ""}" tabindex="-1"><p>${esc(s.short ?? s.text)}</p>
-        ${s.grp === "next" ? `<div class="act-rbm"><span>Agreed: ${esc(s.who)}</span>${s.due ? `<span>By ${esc(s.due)}</span>` : "<span>No date yet</span>"}<span class="act-st st-${s.pending ? "waiting" : "done"}">${s.pending ? "Still to do" : esc(s.state)}</span></div>` : ""}
+        ${s.grp === "next" ? `<div class="act-rbm"><span>Agreed: ${esc(s.who)}</span>${s.due ? `<span>By ${esc(s.due)}</span>` : "<span>No date yet</span>"}<span class="act-st st-${s.status}">${s.status === "discussed" ? "Still to do" : esc(s.state)}</span></div>` : ""}
         <div class="row">${[["ok", "That's right"], ["change", "Change"], ["pass", "Pass"]].map(([k, w]) => `<button type="button" class="btn ghost sm" data-act="rb" data-v="${esc(s.id)}" data-s="${k}" aria-pressed="${st === k}"${k === "change" && s.ref ? ` aria-label="Change: go back to this part"` : ""}>${w}</button>`).join("")}</div>
         ${st === "change" && !s.ref ? `<label class="label" for="ch-${esc(s.id)}">What should it say?</label><input id="ch-${esc(s.id)}" data-change="${esc(s.id)}" value="${esc(A.changes?.[s.id] ?? "")}" maxlength="200">` : ""}
         ${A.changes?.[s.id] ? `<p class="act-ch">Change: "${esc(A.changes[s.id])}"</p>` : ""}</li>`; };

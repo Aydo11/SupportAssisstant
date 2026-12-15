@@ -184,7 +184,7 @@ export function readBack(act = {}, first = "you", me = "") {
   for (const c of act.cards ?? []) {
     if (c.private && !c.shareOk) continue;
     const who = c.owner === "tenant" ? "You" : c.owner === "both" ? `You and ${me || "your worker"}` : me || "Your worker";
-    out.push({ id: c.id, card: c.id, grp: "next", sec: c.flow, short: `${c.owner === "worker" ? c.text : yours(c.text)[0].toUpperCase() + yours(c.text).slice(1)}.`, ref: `card-${c.id}`, who, due: c.due ? ukDay(c.due) : "", pending: isOpen(c), state: isOpen(c) ? (c.kind ? statusWords(c) : STATUS[realStatus(c)]) : c.kind ? statusWords(c).replace(" (worker confirmed)", "") : "Done",
+    out.push({ id: c.id, card: c.id, grp: "next", sec: c.flow, short: `${c.owner === "worker" ? c.text : yours(c.text)[0].toUpperCase() + yours(c.text).slice(1)}.`, ref: `card-${c.id}`, who, due: c.due ? ukDay(c.due) : "", pending: isOpen(c), status: realStatus(c), state: isOpen(c) ? (c.kind ? statusWords(c) : STATUS[realStatus(c)]) : c.kind ? statusWords(c).replace(" (worker confirmed)", "") : "Done",
       text: `${who}: ${c.owner === "worker" ? lc(c.text) : yours(c.text)}${c.due ? ` by ${ukDay(c.due)}` : ""}. ${isOpen(c) ? `Still to do${c.kind ? ` (${statusWords(c).toLowerCase()})` : ""}.` : c.kind ? `${statusWords(c).replace(" (worker confirmed)", "")}.` : "Done."}` });
   }
   return out;
@@ -229,6 +229,7 @@ export function nextUp(act = {}, k = act.flow) {
     if (help.includes("Getting to an appointment") && !ap.who) return "Choose who can help you get there";
     if (help.includes("Getting to an appointment") && !(ap.q ?? []).length) return "Pick a question to ask";
     if (help.some((h) => /^Talking to/.test(h)) && !(tp.to && tp.say && tp.ask && tp.ifnot)) return "Plan the next part of the conversation";
+    if (help.some((h) => /hard situation|Cutting down|Telling someone/.test(h)) && !String(d.plan?.what ?? "").trim()) return "Write what you'll do, and when";
     return mine.length ? "Read it back together" : "Add your plan to What we agreed"; }
   return mine.length ? "Read it back together" : "Write down what you agree";
 }
