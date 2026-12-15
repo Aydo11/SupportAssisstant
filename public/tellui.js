@@ -78,7 +78,7 @@ export function fillFromTell(app, x, { onDone = () => {} } = {}) {
     m.querySelector("[data-tell-clear]").onclick = () => { els.forEach((el) => (el.type === "radio" || el.type === "checkbox" ? (el.checked = false) : (el.value = ""))); els.forEach((el) => el.type === "hidden" && el.dispatchEvent(new Event("change"))); done(); };
   });
   // Typing in a suggested box makes it the worker's own.
-  app.addEventListener("input", (e) => { if (e.target.dataset?.tell && e.isTrusted) { delete e.target.dataset.tell; e.target.classList.remove("from-tell"); app.querySelector(`.tell-mark[data-tell-for="${CSS.escape(e.target.id)}"]`)?.remove(); } }, true);
+  app.addEventListener("input", (e) => { if (e.target.dataset?.tell && e.isTrusted) { delete e.target.dataset.tell; e.target.classList.remove("from-tell"); app.querySelector(`.tell-mark[data-tell-for="${CSS.escape(e.target.id)}"]`)?.remove(); } }, { capture: true, signal: app.pageOff?.signal });
   filled.conflicts = tellConflicts(Object.fromEntries(Object.keys(kept).map((k) => [k, box[k]])), kept, { len: "the length (minutes)", start: "the start time", sdate: "the date", loc: "where", home: "their room", present: "who was there" });
   return filled;
 }

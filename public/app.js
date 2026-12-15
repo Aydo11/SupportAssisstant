@@ -1589,7 +1589,7 @@ async function session(id, step = "") {
     $("#end").value = v("#start") && v("#len") ? endTime(v("#start"), v("#len")) : ""; $("#when-words").textContent = whenWords(v("#sdate") || sess.date, v("#start"), v("#len")); };
   wirePickers(app, (id) => { if (id === "len") { saved.lenOk = true; saved.store(); } drawWhen(); }); // picking a length confirms it
   drawWhen();
-  app.addEventListener("input", (e) => { if (/^q\d/.test(e.target.id)) drawQuotes(); });
+  app.addEventListener("input", (e) => { if (/^q\d/.test(e.target.id)) drawQuotes(); }, { signal: app.pageOff?.signal });
   wireElaborate(app, id, saved);
   // Tell me about the visit: a told account (typed here or on the session screen's Finish) fills the boxes as suggestions to check.
   if (!v("#tell") && lv.live?.tell) $("#tell").value = lv.live.tell;
@@ -1924,7 +1924,7 @@ async function session(id, step = "") {
   if (r.draft && !offline) { await signPart(id); drawLeft(); }
   app.stepTo(step || stage);
   if (!partFor(step)) { const k = GROUPS.flatMap(([, ks]) => ks).find((x) => sec(x).dataset.state === "needed"); if (k) sec(k).open = true; } // where to go next
-  app.addEventListener("change", () => drawStageBar(app.dataset.stage, id, wuState())); // ticks follow what is filled in
+  app.addEventListener("change", () => drawStageBar(app.dataset.stage, id, wuState()), { signal: app.pageOff?.signal }); // ticks follow what is filled in
 }
 // The compliance checklist on Check note: a tick or a gap for each thing a reviewer looks for, each gap linking back to where to add it.
 const checklistCard = (d, id) => {
@@ -2079,7 +2079,7 @@ async function signPart(id) {
       const { crmSummary, rms, planUpdate } = await api("/api/approve", { id, signedBy: sessionStorage.getItem("draftWorker") || user().name, tenantSig: tenantSig(), readBack: rb.ok ? { ok: true } : rb.change ? { change: rb.change, fixed: !!rb.fixed } : null });
       sessionStorage.removeItem(rbKey);
       dropDraft(id);
-      app.dataset.view = ""; app.oninput = app.onchange = null; app.signState = null;
+      app.dataset.view = ""; app.oninput = app.onchange = null; app.pageOff?.abort(); app.signState = null;
       app.innerHTML = `<div class="card done-card"><svg class="done-tick" width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" pathLength="1"/><path d="M7 12.5l3.2 3L17 9" pathLength="1"/></svg><h2 tabindex="-1">Note saved</h2><div class="muted">The next session's questions will be built from this note, for any worker.</div>${planUpdate ? `<div class="plan-upd">${icon("map", 16)} ${esc(planUpdate)} <a href="#/residents/${id}/plan">See the plan</a></div>` : ""}<div style="width:100%;text-align:left"><label class="label" for="crm">Short summary for the records system (CRM, the same as RMS)</label><textarea id="crm" rows="6">${esc(crmSummary || "")}</textarea></div><div class="actions" style="width:100%"><button class="btn" id="copy">Copy summary</button><a class="btn ghost" href="#/residents/${id}/sessions">See all notes</a></div></div>${rmsCard(rms)}`;
       rmsWire(rms);
       toast("Saved");
@@ -2525,6 +2525,7 @@ async function route() {
   app.pageState = null; // the session and sign pages set it again (what the assistant knows about the screen)
   app.classList.remove("is-archived");
   app.oninput = app.onchange = window.onstorage = null;
+  app.pageOff?.abort(); app.pageOff = new AbortController(); // listeners a page adds to app (with this signal) go when the page changes
   leaveChats();
   const panel = document.getElementById("panel");
   panel.hidden = true;

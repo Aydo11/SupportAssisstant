@@ -33,7 +33,7 @@ export function liveFlags(app, r, residents) {
     whole.innerHTML = all.trim() ? patternFlags(all, { ...c, whole: true }).filter((f) => f.start === -1).map((f) => chip(f)).join("") : "";
   };
   let t;
-  app.addEventListener("input", () => { clearTimeout(t); t = setTimeout(run, 250); });
+  app.addEventListener("input", () => { clearTimeout(t); t = setTimeout(run, 250); }, { signal: app.pageOff?.signal });
   run();
 }
 
@@ -47,7 +47,7 @@ export function liveWording(app, ids = ["sum", "outcome"]) {
     box.innerHTML = patternFlags(el.value, { today: today(), hasProof: true }).filter((f) => (/^wording-/.test(f.rule) || f.rule === "talk-only") && !seen.has(f.rule + f.match.toLowerCase()) && seen.add(f.rule + f.match.toLowerCase())).slice(0, 6).map((f) => chip(f)).join("");
   };
   let t;
-  app.addEventListener("input", (e) => { if (ids.includes(e.target.id)) { clearTimeout(t); t = setTimeout(() => run(e.target), 400); } });
+  app.addEventListener("input", (e) => { if (ids.includes(e.target.id)) { clearTimeout(t); t = setTimeout(() => run(e.target), 400); } }, { signal: app.pageOff?.signal });
   ids.forEach((id) => { const el = app.querySelector(`#${id}`); if (el?.value.trim()) run(el); });
 }
 
@@ -80,8 +80,8 @@ export function writeUpWarnings(app, r, residents = [], get = () => ({})) {
     for (const part of new Set([...Object.keys(wholes), ...ws.map((f) => warnPart(f.rule))])) wholeFor(part).innerHTML = ws.filter((f) => warnPart(f.rule) === part).map((f) => chip({ ...f, text: f.match })).join("");
   };
   let t;
-  app.addEventListener("input", () => { clearTimeout(t); t = setTimeout(run, 400); });
-  app.addEventListener("change", () => { clearTimeout(t); t = setTimeout(run, 400); });
+  app.addEventListener("input", () => { clearTimeout(t); t = setTimeout(run, 400); }, { signal: app.pageOff?.signal });
+  app.addEventListener("change", () => { clearTimeout(t); t = setTimeout(run, 400); }, { signal: app.pageOff?.signal });
   run();
   return run;
 }
