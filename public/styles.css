@@ -1796,7 +1796,7 @@ input[type=file]:not(.drop input)::file-selector-button:hover{filter:brightness(
 .lv-sum .lv-bar{margin:12px -16px -16px}.lv-counts{display:flex;gap:8px;flex-wrap:wrap}.lv-list{padding-left:22px;line-height:1.6}
 .lv-sheet{border:0;border-radius:16px;padding:0;width:min(560px,calc(100vw - 24px));background:var(--raised);color:var(--ink);box-shadow:var(--shadow-lg)}
 .lv-sheet::backdrop{background:var(--scrim)}.lv-sheet form{padding:16px}.lv-sheet h2{margin:0}.lv-sheet textarea{font-size:17px}
-body:has(.live) .asst-fab,body:has(.live) .stuck-btn{display:none} /* the screen stays calm: its own Ask AI button opens the assistant */
+body:has(.live) .stuck-btn{display:none} /* the screen stays calm; the Ask for help button stays, above its buttons */
 @media (min-width:900px){.lv-step h1,.lv-sum h1{font-size:34px}.lv-top,.lv-caps,.lv-tl{padding-inline:max(12px,calc(50% - 360px))}}
 body:has(.live) .toasts{bottom:calc(150px + env(safe-area-inset-bottom))}
 /* In the session, the second look: a card per step in the topic's colour, a progress bar, clear coloured buttons */

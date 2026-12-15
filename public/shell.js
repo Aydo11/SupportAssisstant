@@ -85,7 +85,7 @@ export const icon = (name, size = 22) => `<svg class="ico" width="${size}" heigh
 
 const ITEMS = {
   home: { label: "Home", href: "#/today" },
-  residents: { label: "Residents", href: "#/residents" },
+  residents: { label: "People", href: "#/residents" },
   files: { label: "Files", href: "#/files" },
   audits: { label: "Audits", href: "#/audits" },
   dashboard: { label: "Dashboard", href: "#/dashboard" },
@@ -110,7 +110,7 @@ const ITEMS = {
 const FILE_PAGES = ["residents", "property", "visit", "evidence", "journey", "advice", "review"], WRITE_PAGES = ["today", "add", "guided", "roadmap", "swap", "prep", "live", "session", "check", "welfare", "record", "log"];
 const AUDIT_PAGES = ["audits", "audit", "supportlog", "dayaudit", "workers", "worker", "progress"]; // progress: the team view by worker (progressview.js)
 export const ROLES = {
-  worker: { label: "Support worker", rail: ["home", "residents", "files", "weekly", "digest", "chats"], tabs: ["home", "residents", "add", "chats", "files"], start: "#/today",
+  worker: { label: "Support worker", rail: ["home", "residents", "files", "weekly", "digest", "chats"], tabs: ["home", "residents", "start", "chats", "me"], start: "#/today",
     pages: [...FILE_PAGES, ...WRITE_PAGES, "files", "digest", "weekly", "dayaudit", "workers", "worker", "requests", "plan"] },
   manager: { label: "Team manager", rail: ["home", "residents", "requests", "files", "audits", "dashboard", "weekly", "staff", "digest", "chats"], tabs: ["dashboard", "residents", "audits", "chats", "files"], start: "#/dashboard",
     pages: [...FILE_PAGES, ...WRITE_PAGES, ...AUDIT_PAGES, "files", "dashboard", "staff", "import", "digest", "weekly", "ailog", "requests"] },
@@ -222,19 +222,58 @@ export function renderShell(residents, here, current, today) {
   const railLink = (k) => `<a href="${href(k)}" class="rail-i${active(k) ? ` on${grow}` : ""}" data-k="${k}" aria-label="${tip(k)}" data-tip="${tip(k)}"${active(k) ? ' aria-current="page"' : ""}>${icon(k === "home" ? "board" : ITEMS[k].icon ?? k)}<span class="rail-l" aria-hidden="true">${k === "home" ? "Today" : ITEMS[k].label}</span>${pip(k)}</a>`;
   // Tablets and laptops: one top bar. Chats and the first three places are links; the rest sit under More.
   const main = role.rail.filter((k) => k !== "chats").slice(0, 3).concat(role.rail.includes("chats") ? ["chats"] : []), more = role.rail.filter((k) => !main.includes(k));
+  document.body.classList.add("no-side"); // no residents side list any more (the assistant docks without leaving room for it)
   const moreN = more.reduce((n, k) => n + (badge[k] || 0), 0);
   document.querySelector(".rail").innerHTML = `<a href="#/" class="rail-logo" aria-label="Pathway, home"><img src="/icon.svg" width="30" height="30" alt=""><span class="tb-word" aria-hidden="true">Pathway</span></a>
     <div class="tb-links">${main.map(railLink).join("")}${more.length ? `<details class="tb-more"><summary class="rail-i${more.some(active) ? " on" : ""}" aria-label="More places${moreN ? `, ${moreN} to look at` : ""}"><span class="rail-l" aria-hidden="true">More</span>${moreN ? `<b class="badge" aria-hidden="true">${moreN > 9 ? "9+" : moreN}</b>` : ""}</summary><div class="tb-menu">${more.map(railLink).join("")}</div></details>` : ""}</div>
-    <button class="rail-i search-btn tb-search" aria-label="Search (Ctrl+K)">${icon("search")}<span class="rail-l" aria-hidden="true">Search or jump to…</span><kbd aria-hidden="true">Ctrl K</kbd></button><button class="rail-i asst-btn tb-ask" aria-label="Open the assistant">${icon("spark")}<span class="rail-l" aria-hidden="true">Ask</span></button>
+    <button class="rail-i search-btn tb-search" aria-label="Search (Ctrl+K)">${icon("search")}<span class="rail-l" aria-hidden="true">Search or jump to…</span><kbd aria-hidden="true">Ctrl K</kbd></button><button class="rail-i asst-btn tb-ask" aria-label="Ask for help: open the assistant">${icon("spark")}<span class="rail-l" aria-hidden="true">Ask</span></button>
     <div class="rail-end"><a href="#/help" class="rail-i${active("help") ? " on" : ""}" aria-label="Help" data-tip="Help"${active("help") ? ' aria-current="page"' : ""}>${icon("help")}<span class="rail-l" aria-hidden="true">Help</span></a><a href="#/settings" class="rail-i${active("settings") ? " on" : ""}" aria-label="Settings" data-tip="Settings">${icon("settings")}<span class="rail-l" aria-hidden="true">Settings</span></a>
       <a href="#/staff/${encodeURIComponent(u.name)}" class="me" aria-label="Your profile: ${esc(u.name)}, ${role.label}" data-tip="${esc(u.name)} · ${role.label}">${meFace(u)}<i>${esc(role.label.split(" ").map((w) => w[0]).join(""))}</i></a></div>`;
 
-  document.querySelector(".tabbar").innerHTML = role.tabs.map((k) => k === "add"
+  shellResidents = residents;
+  document.querySelector(".tabbar").innerHTML = role.tabs.map((k) => k === "start"
+    ? `<button type="button" class="tab-start" aria-haspopup="dialog"><i aria-hidden="true">${icon("add", 24)}</i><span>Start</span></button>`
+    : k === "me" ? `<button type="button" class="tab-me" aria-haspopup="dialog" aria-label="Me: your profile and more places">${meFace(u)}<span aria-hidden="true">Me</span>${pip("me")}</button>`
+    : k === "add"
     ? (canAdd() ? `<a href="#/add" class="tab-add" aria-label="Add resident"><span class="tab-add-ico">${icon("add", 20)}</span><span>Add</span></a>` : "")
     : `<a href="${href(k)}" data-k="${k}" aria-label="${tip(k).replace(/^Home/, "Today")}"${active(k) ? ' aria-current="page"' : ""}>${icon(k === "home" ? "board" : ITEMS[k].icon ?? k)}<span>${k === "home" ? "Today" : ITEMS[k].label}</span>${pip(k)}</a>`).join("");
   Object.assign(document.querySelector(".mtop .me"), { innerHTML: meFace(u), href: `#/staff/${encodeURIComponent(u.name)}` });
 }
 
+// Phone tab bar (support worker): Start and Me open a short sheet, as in the mockup.
+let shellResidents = [];
+function tabSheet(title, rows) {
+  const d = Object.assign(document.createElement("dialog"), { className: "tb-sheet" });
+  d.setAttribute("aria-label", title);
+  d.innerHTML = `<div class="tb-sheet-in"><div class="tb-sheet-head"><h2>${esc(title)}</h2><button type="button" class="btn ghost sm" data-close>Close</button></div><div class="tb-sheet-list">${rows}</div></div>`;
+  d.addEventListener("close", () => d.remove());
+  d.addEventListener("click", (e) => { if (e.target === d || e.target.closest("[data-close], a")) d.close(); });
+  document.body.append(d);
+  d.showModal();
+  return d;
+}
+const sheetRow = (href, ico, label, sub = "") => `<a class="tb-row" href="${href}">${ico}<span><b>${esc(label)}</b>${sub ? `<span>${esc(sub)}</span>` : ""}</span></a>`;
+document.addEventListener("click", (e) => {
+  if (e.target.closest(".tabbar .tab-start")) {
+    const d = tabSheet("Start", `<button type="button" class="tb-row" data-pick="prep">${icon("todo")}<span><b>Start a visit</b><span>Get ready, then run the session</span></span></button>
+      <button type="button" class="tb-row" data-pick="record">${icon("phone")}<span><b>Record a call</b><span>A phone call, text or quick contact</span></span></button>
+      ${canAdd() ? sheetRow("#/add", icon("add"), "Add a resident") : ""}`);
+    d.addEventListener("click", (ev) => {
+      const b = ev.target.closest("[data-pick]");
+      if (!b) return;
+      const mine = shellResidents.filter((r) => r.worker === user().name), list = mine.length ? mine : shellResidents;
+      d.querySelector("h2").textContent = b.dataset.pick === "prep" ? "Who are you visiting?" : "Who was it with?";
+      d.querySelector(".tb-sheet-list").innerHTML = list.map((r) => sheetRow(`#/${b.dataset.pick}/${r.id}`, avatar(r, "sm"), r.name, r.room.split(",")[0])).join("") || `<p class="muted">No residents yet.</p>`;
+      d.querySelector(".tb-sheet-list a")?.focus();
+    });
+  }
+  if (e.target.closest(".tabbar .tab-me")) {
+    const u = user(), role = ROLES[u.role] ?? ROLES.manager;
+    tabSheet("Me", sheetRow(`#/staff/${encodeURIComponent(u.name)}`, icon("person"), "Your profile", role.label)
+      + role.rail.filter((k) => !role.tabs.includes(k) && !(k === "home" && role.tabs.includes("home"))).map((k) => sheetRow(ITEMS[k].href, icon(ITEMS[k].icon ?? k), ITEMS[k].label)).join("")
+      + sheetRow("#/settings", icon("settings"), "Settings") + sheetRow("#/help", icon("help"), "Help"));
+  }
+});
 // The More menu in the top bar closes on a click elsewhere, on a choice, or on Escape.
 document.addEventListener("click", (e) => document.querySelectorAll(".tb-more[open]").forEach((d) => (!d.contains(e.target) || e.target.closest(".tb-menu a")) && d.removeAttribute("open")));
 // Phone: the menu button and scrim.

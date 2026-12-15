@@ -139,8 +139,9 @@ a.line .fl-chip{color:var(--ink)}
 /* Assistant, nicer: a soft glow at the top of the pop-out panel, the page dimmed behind it, a friendly empty state,
    and on a resident's Assistant tab a tall chat with the message box kept in reach. */
 .asst-panel{background:radial-gradient(120% 60% at 100% 0,color-mix(in srgb,var(--c-violet,#7c6cf2) 22%,transparent),transparent 70%),radial-gradient(90% 50% at 0 0,color-mix(in srgb,var(--brand) 20%,transparent),transparent 70%),var(--card);border-radius:18px 0 0 18px;box-shadow:0 0 0 100vmax color-mix(in srgb,#000 38%,transparent),-12px 0 32px color-mix(in srgb,#000 28%,transparent)}
-.asst-panel:not([hidden]){animation:asst-in .22s cubic-bezier(.2,.8,.2,1)}
-@keyframes asst-in{from{transform:translateX(24px);opacity:0}}
+.asst-panel:not([hidden]){animation:asst-in .25s var(--ease-drawer,cubic-bezier(.32,.72,0,1))} /* slides in from the side */
+@keyframes asst-in{from{transform:translateX(100%)}}
+@media (prefers-reduced-motion:reduce){.asst-panel:not([hidden]){animation:asst-fade .2s ease}@keyframes asst-fade{from{opacity:0}}}
 .asst-panel .asst{background:transparent;padding:20px}
 .asst-panel .asst-head h2::before,#tab-body .asst-head h2::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px;background:linear-gradient(135deg,var(--brand),var(--c-violet,#7c6cf2));vertical-align:1px}
 .asst-empty{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:28px 12px;margin:auto 0}
@@ -178,19 +179,15 @@ body.asst-noside .drawer-btn{display:grid!important}
 body.asst-noside .side{position:fixed;left:72px;top:0;bottom:0;height:auto;width:290px;transform:translateX(calc(-100% - 80px));transition:transform .2s ease-out;box-shadow:var(--shadow-lg);z-index:36}
 body.asst-noside.drawer .side{transform:none}
 
-/* The open button. On a laptop: a tab on the right edge saying Ask AI. On a session page on a phone or tablet: a pill with Ask AI. */
-.asst-fab-l{display:none}
-@media (min-width:900px){
-  .asst-fab{top:50%;bottom:auto;right:0;width:44px;height:auto;padding:14px 0;border-radius:12px 0 0 12px;transform:translateY(-50%);display:flex;flex-direction:column;align-items:center;gap:8px}
-  .asst-fab svg{width:22px;height:22px}
-  .asst-fab-l{display:block;writing-mode:vertical-rl;font:700 15px var(--font);letter-spacing:.02em}
-  .stuck{right:24px;bottom:96px} /* the open button is on the edge now: Stuck? sits above the page's own Next button */
-}
-@media (max-width:899px){
-  body.asst-sess .asst-fab{width:auto;padding:0 20px 0 16px;border-radius:999px;gap:8px;grid-auto-flow:column}
-  body.asst-sess .asst-fab-l{display:inline;font:700 16px var(--font)}
-  body.asst-sess .stuck{right:150px}
-}
+/* The one open button: the same "Ask for help" pill in the bottom-right corner of every page, for every role, on a phone
+   and a laptop, the session screen included (there it sits above the session's own buttons). */
+.asst-fab{width:auto;padding:0 22px 0 18px;border-radius:999px;gap:8px;grid-auto-flow:column;z-index:45}
+.asst-fab svg{width:22px;height:22px}
+.asst-fab-l{display:inline;font:700 16px var(--font)}
+body:has(.live) .asst-fab{bottom:calc(150px + env(safe-area-inset-bottom))}
+.stuck{right:20px;bottom:92px} /* Stuck? sits above the Ask button */
+@media (max-width:599px){.stuck{bottom:calc(148px + env(safe-area-inset-bottom))}}
+@media (max-width:420px){.asst-fab-l{font-size:15px}}
 @media (max-width:599px){.asst-grip{display:none}.asst-panel{width:100vw!important}}
 .asst-reply{white-space:pre-line}
 /* Pick the boxes the AI writes in (assistant.js): dashed on hover, solid when chosen, a short flash when written */
