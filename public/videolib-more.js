@@ -9,8 +9,8 @@ export const VIDEO_STYLES = {
   realistic: `Silent 10-second clip, 16:9, static camera on a tripod, subject centred, slow gentle movement only, warm natural daylight, a believable lived-in UK flat or shared house, calm and realistic, adults only, ${RULES}`,
   flat2d: `Silent 10-second animated clip, 16:9, static camera, subject centred, slow gentle movement only, flat 2D illustration with simple shapes and soft warm muted colours, a cosy UK flat or shared house, calm, adults only, ${RULES}`,
 };
-// Swap the look of every video here (the style choice is still open; realistic for now).
-export const VIDEO_STYLE = VIDEO_STYLES.realistic;
+// The chosen look for every video: flat 2D animation. Swap it here, in one place, if that ever changes.
+export const VIDEO_STYLE = VIDEO_STYLES.flat2d;
 
 // Each caption stays up for about 2.4 words a second, at least 3 seconds, with a short gap, stretched so short ones fill a 10-second clip.
 const cues = (lines) => {

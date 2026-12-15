@@ -11,13 +11,13 @@ All 56 videos (6 seed videos from `public/videolib.js` and 50 from `public/video
 - Before keeping a clip, check: no readable writing or logos, no close-up faces, nothing distressing, the bottom of the frame is plain.
 - The seed videos' ids and prompts belong to the player's `videolib.js`; if that file has its own prompts, use those.
 
-## Shared style line (realistic, the default)
-
-> Silent 10-second clip, 16:9, static camera on a tripod, subject centred, slow gentle movement only, warm natural daylight, a believable lived-in UK flat or shared house, calm and realistic, adults only, no faces in close-up (hands, objects, rooms or over-the-shoulder views only), no text, letters, numbers, logos or screens with readable writing anywhere, any paperwork blank or softly blurred, the bottom third of the frame plain and uncluttered for captions, no music, no speech.
-
-The look is still being decided. To switch every video to flat 2D animation, change `VIDEO_STYLE` in `public/videolib-more.js` to `VIDEO_STYLES.flat2d` (one line) and use this style line instead:
+## Shared style line (flat 2D animation, the chosen style)
 
 > Silent 10-second animated clip, 16:9, static camera, subject centred, slow gentle movement only, flat 2D illustration with simple shapes and soft warm muted colours, a cosy UK flat or shared house, calm, adults only, no faces in close-up (hands, objects, rooms or over-the-shoulder views only), no text, letters, numbers, logos or screens with readable writing anywhere, any paperwork blank or softly blurred, the bottom third of the frame plain and uncluttered for captions, no music, no speech.
+
+Animated flat 2D is the chosen style. The realistic line below is kept only as a fallback: switching back is one line (`VIDEO_STYLE` in `public/videolib-more.js`).
+
+> Silent 10-second clip, 16:9, static camera on a tripod, subject centred, slow gentle movement only, warm natural daylight, a believable lived-in UK flat or shared house, calm and realistic, adults only, no faces in close-up (hands, objects, rooms or over-the-shoulder views only), no text, letters, numbers, logos or screens with readable writing anywhere, any paperwork blank or softly blurred, the bottom third of the frame plain and uncluttered for captions, no music, no speech.
 
 ## Batches
 

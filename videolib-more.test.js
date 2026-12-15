@@ -79,8 +79,8 @@ test("no phone numbers, links or dosage words; only 999", () => {
   }
 });
 
-test("every style keeps the cheap silent rules, and realistic is the default", () => {
-  assert.equal(VIDEO_STYLE, VIDEO_STYLES.realistic);
+test("every style keeps the cheap silent rules, and flat 2D animation is the chosen one", () => {
+  assert.equal(VIDEO_STYLE, VIDEO_STYLES.flat2d);
   for (const s of Object.values(VIDEO_STYLES)) {
     for (const re of [/silent/i, /10-second/, /no text/i, /static camera/i, /no faces in close-up/i, /16:9/]) assert.match(s, re);
   }
