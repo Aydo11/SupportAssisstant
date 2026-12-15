@@ -3,7 +3,7 @@
 // (and Esc) hides it at once and goes back to the worker's screen. The worker's own part (confirming what really happened,
 // what may be shown, observations) is staffHtml(), on the worker's screen only. Saved in the session draft (L.act).
 // Rules: activity.js. Nothing is sent, booked or referred from here.
-import { FLOWS, STATUS, FORMAL, CONTACT, OWNERS, BINS, PRACTICE_LETTERS, STEP_IDEAS, WATCHED, moveStep, goalsFor, addCard, newId, pence, money, budgetTotals, moveMoney, billsByDay, readBack, statusWords, notConfirmed, intoNext, isOpen } from "/activity.js";
+import { FLOWS, PRACTICE, STATUS, FORMAL, CONTACT, OWNERS, WATCHED, goalsFor, addCard, newId, pence, money, budgetTotals, moveMoney, billsByDay, readBack, statusWords, notConfirmed, intoNext, isOpen } from "/activity.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -100,42 +100,11 @@ export function openActivity(host, ctx) {
           <div class="label" id="jc-l">Checklist</div>${chips("jcheck", JOB_CHECK.map((x) => [x, x]), Object.keys(d.check).filter((k) => d.check[k]), "Application checklist")}`
         : '<p class="muted">Shortlist a job first.</p>'}`; },
 
-    // Letter sort: practice letters first (clearly labelled), then their own. Tap a pile, or drag a letter onto one.
-    post: () => { const d = D("post"); d.letters ??= PRACTICE_LETTERS.map((x) => ({ ...x }));
-      const letter = (x) => `<li class="act-letter${x.practice ? " practice" : ""}" data-id="${esc(x.id)}" draggable="true" id="lt-${esc(x.id)}" tabindex="-1">
-        <div>${x.practice ? '<span class="pill soft">Practice letter</span> ' : ""}<b>${esc(x.what)}</b>${x.from ? `<span class="muted"> from ${esc(x.from)}</span>` : ""}</div>
-        ${x.reply ? `<div class="muted">Reply by ${esc(x.practice ? x.reply : day(x.reply))}${x.practice ? "" : x.checked ? " · checked on the letter" : ' · <span class="pill warn">Check the date on the letter</span>'}</div>` : ""}
-        <div class="seg" role="group" aria-label="Which pile for ${esc(x.what)}?">${Object.entries(BINS).map(([k, w]) => `<button type="button" data-act="bin" data-v="${k}" data-id="${esc(x.id)}" aria-pressed="${x.bin === k}">${w}</button>`).join("")}</div>
-        ${!x.practice && x.reply ? `<button type="button" class="btn ghost sm" data-act="ltcheck" data-v="${esc(x.id)}" aria-pressed="${!!x.checked}">I checked the date on the letter</button>` : ""}
-        ${x.practice ? "" : `<button type="button" class="btn ghost sm" data-act="ltdel" data-v="${esc(x.id)}" aria-label="Remove ${esc(x.what)}">✕</button>`}</li>`;
-      const left = d.letters.filter((x) => !x.bin);
-      return `<p class="act-lead">Put each letter on a pile. Tap a pile, or drag the letter onto it.</p>
-        ${left.length ? `<h2>To sort (${left.length})</h2><ul class="act-letters">${left.map(letter).join("")}</ul>` : '<p class="good">All sorted.</p>'}
-        <div class="act-bins">${Object.entries(BINS).map(([k, w]) => { const on = d.letters.filter((x) => x.bin === k);
-          return `<section class="act-bin" data-bin="${k}" aria-labelledby="bin-${k}"><h2 id="bin-${k}">${w} (${on.length})</h2><ul class="act-letters">${on.map(letter).join("")}</ul></section>`; }).join("")}</div>
-        <details class="act-add"><summary>Add one of your own letters</summary><p class="muted">Only what it is and who it's from. Don't type private details.</p><div class="act-grid2">
-          ${field("lt-what", "What is it about?", "", 'maxlength="60" placeholder="e.g. Universal Credit appointment"')}${field("lt-from", "Who is it from?", "", 'maxlength="40"')}${field("lt-reply", "Reply by (if it says)", "", 'type="date"')}</div>
-          <button type="button" class="btn" data-act="ltadd">Add letter</button></details>`; },
-    // Call plan and routine: pick steps, put them in your order (tap one then tap where it goes, the arrows, or drag).
-    call: () => steps("call"), routine: () => steps("routine"),
     drugs: () => recovery("drugs"), alcohol: () => recovery("alcohol"),
     talk: () => '<p class="act-lead">Talk it through. Use the cards to write down what you agree.</p>',
     own: () => `<p class="act-lead">In your words: <b>"${esc(A.own)}"</b></p><p class="muted">Use the cards to write down what you agree.</p>`,
   };
-  const steps = (k) => { const d = D(k); d.steps ??= []; const pick = A.stepPick;
-    const ideas = STEP_IDEAS[k].filter((x) => !d.steps.some((y) => y.text === x));
-    return `${k === "call" ? `<div class="act-grid2">${field("call-who", "Who are you calling?", d.who ?? "", 'maxlength="60" placeholder="e.g. The GP surgery"')}</div>
-        ${area("call-say", "What will you say first? (your words)", d.say ?? "", "e.g. Hello, my name is … I'm calling to book an appointment.")}`
-      : `<div class="label">When?</div>${chips("rwhen", [["Morning", "Morning"], ["Evening", "Evening"]], d.when ?? "", "When is the routine")}`}
-      <h2>Your steps, in order</h2>${d.steps.length ? `<p class="muted">${pick ? "Now tap where it should go." : "Tap a step, then tap where it should go. Or use the arrows, or drag."}</p>
-      <ol class="act-steplist" id="act-steplist">${d.steps.map((x, i) => `<li draggable="true" data-i="${i}" class="${pick === x.id ? "picked" : ""}">
-        <button type="button" class="act-stepb" id="stp-${esc(x.id)}" data-act="steptap" data-v="${esc(x.id)}" aria-pressed="${pick === x.id}">${i + 1}. ${esc(x.text)}</button>
-        <button type="button" class="btn ghost sm" data-act="stepmv" data-v="${i}" data-s="-1" aria-label="Move ${esc(x.text)} up"${i ? "" : " disabled"}>↑</button>
-        <button type="button" class="btn ghost sm" data-act="stepmv" data-v="${i}" data-s="1" aria-label="Move ${esc(x.text)} down"${i < d.steps.length - 1 ? "" : " disabled"}>↓</button>
-        <button type="button" class="btn ghost sm" data-act="stepdel" data-v="${esc(x.id)}" aria-label="Remove ${esc(x.text)}">✕</button></li>`).join("")}</ol>` : '<p class="muted">Nothing yet. Pick from the ideas below, or write your own.</p>'}
-      ${ideas.length ? `<div class="label">Ideas</div><div class="chips tap" role="group" aria-label="Step ideas">${ideas.map((x) => `<button type="button" class="chip" data-act="stepadd" data-v="${esc(x)}">+ ${esc(x)}</button>`).join("")}</div>` : ""}
-      <div class="act-addrow">${field("step-own", "Your own step", "", 'maxlength="80"')}<button type="button" class="btn ghost" data-act="stepown">Add</button></div>
-      ${k === "call" ? '<p class="muted act-small">This is a plan. Nothing is booked until the call is really made.</p>' : ""}`; };
+  for (const [k, f] of Object.entries(PRACTICE)) WORK[k] = () => f.view(D(k), { A, esc, field, area, chips, day }); // practice flows (public/flows/)
   const recovery = (k) => { const d = D(k), alc = k === "alcohol";
     if (!d.ok) return `<div class="act-gate"><p class="act-lead">This part is private and optional. You choose what to share. We can stop any time.</p>
       <div class="row"><button type="button" class="btn" data-act="gate" data-v="yes">Yes, let's do it</button><button type="button" class="btn ghost" data-act="gate" data-v="no">Not today</button></div></div>`;
@@ -178,7 +147,7 @@ export function openActivity(host, ctx) {
     dlg.innerHTML = `<div class="act-in">${top()}${A.view === "work" && A.flow ? work() : A.view === "back" ? back() : choose()}</div>`;
     dlg.querySelector(".act-in").scrollTop = scroll;
     (focusId ? dlg.querySelector(`#${CSS.escape(focusId)}`) : null)?.focus({ preventScroll: true });
-    wireDrag();
+    wireDrag(); PRACTICE[A.flow]?.wire?.(dlg, api);
   };
   const go = (view) => { A.view = view; store(); draw(""); dlg.querySelector("#act-h")?.focus(); dlg.querySelector(".act-in").scrollTop = 0; };
   const save = (msg) => { store(); draw(); if (msg) say(msg); };
@@ -230,20 +199,6 @@ export function openActivity(host, ctx) {
     plhow: (v) => { const p = D(A.flow).plan; p.how = p.how === v ? "" : v; save(); },
     offer: (v) => { const d = D(A.flow); d.offer = d.offer === v ? "" : v; save(); },
     rcheck: (v) => { const d = D(A.flow); d.check[v] = !d.check[v]; save(); },
-    // Letter sort
-    bin: (v, b) => { const x = D("post").letters.find((y) => y.id === b.dataset.id); x.bin = x.bin === v ? "" : v; x.by = by(); save(x.bin ? `${x.what}: ${BINS[v]}` : `${x.what}: back to sort`); dlg.querySelector(`#lt-${CSS.escape(x.id)} [data-v="${v}"]`)?.focus(); },
-    ltcheck: (v) => { const x = D("post").letters.find((y) => y.id === v); x.checked = !x.checked; save(); },
-    ltdel: (v) => { const d = D("post"); d.letters = d.letters.filter((x) => x.id !== v); save("Removed."); },
-    ltadd: () => { const what = val("lt-what"); if (!what) { say("Say what the letter is about first."); return dlg.querySelector("#lt-what").focus(); }
-      D("post").letters.push({ id: newId("l"), what, from: val("lt-from"), reply: val("lt-reply"), checked: false, by: by() }); save(`Added: ${what}. Now put it on a pile.`); },
-    // Call plan and routine steps
-    rwhen: (v) => { const d = D(A.flow); d.when = d.when === v ? "" : v; save(); },
-    stepadd: (v) => { D(A.flow).steps.push({ id: newId("s"), text: v, by: by() }); save(`Added: ${v}`); },
-    stepown: () => { const t = val("step-own"); if (!t) { say("Write the step first."); return dlg.querySelector("#step-own").focus(); } D(A.flow).steps.push({ id: newId("s"), text: t, by: by() }); save(`Added: ${t}`); dlg.querySelector("#step-own")?.focus(); },
-    stepdel: (v) => { const d = D(A.flow); d.steps = d.steps.filter((x) => x.id !== v); A.stepPick = ""; save("Removed."); },
-    stepmv: (v, b) => { const s = D(A.flow).steps, i = +v; moveStep(s, i, i + +b.dataset.s); save(`Moved to ${i + +b.dataset.s + 1}.`); dlg.querySelector(`#stp-${CSS.escape(s[i + +b.dataset.s].id)}`)?.focus(); },
-    steptap: (v) => { const s = D(A.flow).steps; if (!A.stepPick || A.stepPick === v) { A.stepPick = A.stepPick === v ? "" : v; return draw(); }
-      const from = s.findIndex((x) => x.id === A.stepPick), to = s.findIndex((x) => x.id === v); moveStep(s, from, to); A.stepPick = ""; save(`Moved to ${to + 1}.`); dlg.querySelector(`#stp-${CSS.escape(s[to].id)}`)?.focus(); },
     // Read back
     rb: (v, b) => { (A.rb ??= {})[v] = b.dataset.s; if (b.dataset.s !== "change") delete A.changes?.[v]; else (A.said ??= {})[v] = b.closest("li").querySelector("p").textContent; store(); draw(); if (b.dataset.s === "change") dlg.querySelector(`#ch-${CSS.escape(v)}`)?.focus(); },
     see: (v, b) => { const k = b.dataset.s || A.cards.find((c) => c.id === v)?.flow; if (k && k !== A.flow) A.flow = k; go("work"); (v ? dlg.querySelector(`#card-${CSS.escape(v)}`) : dlg.querySelector("#act-h"))?.focus(); },
@@ -255,12 +210,12 @@ export function openActivity(host, ctx) {
     if (name === "status") { const c = A.cards.find((x) => x.id === id); c.status = b.dataset.v; return save(`${c.text}: ${STATUS[c.status]}`); }
     if (name === "contact") { const d = D(A.flow); d.contacts = d.contacts.filter((x) => x.id !== id); const s = svcs().find((x) => x.id === id);
       if (b.dataset.v) d.contacts.push({ id, name: s?.name ?? id, status: b.dataset.v }); return save(); }
-    H[name]?.(b.dataset.v, b);
+    (H[name] ?? PRACTICE[A.flow]?.on[name])?.(b.dataset.v, b, api);
     if (!reduced() && b.classList.contains("chip")) navigator.vibrate?.(10); });
   // Typed answers: saved as typed (no redraw, so typing is never interrupted); amounts and dates on change.
   dlg.addEventListener("input", (e) => { const t = e.target, d = A.flow && D(A.flow);
-    if (t.id === "call-say") d.say = t.value; else if (t.id === "call-who") d.who = t.value;
-    else if (t.id === "rc-priority") d.priority = t.value; else if (t.id === "rc-msg") d.message = t.value;
+    if (PRACTICE[A.flow]?.input?.(t, d)) return store();
+    if (t.id === "rc-priority") d.priority = t.value; else if (t.id === "rc-msg") d.message = t.value;
     else if (t.dataset.why) D("job").vacancies.find((v) => v.id === t.dataset.why).why = t.value;
     else if (t.dataset.change) (A.changes ??= {})[t.dataset.change] = t.value;
     else if (/^pl-(what|person)$/.test(t.id)) d.plan[t.id.slice(3)] = t.value;
@@ -274,18 +229,13 @@ export function openActivity(host, ctx) {
     if (t.id === "app-deadline") { D("job").deadline = t.value; return save(); }
     if (t.id === "pl-date") { D(A.flow).plan.date = t.value; return save(); } });
   // Optional drag in the budget: drop one money-out line on another to move money between them (the Move form, filled in).
-  const wireDrag = () => { wireSortDrag(); dlg.querySelectorAll("#act-spend [draggable]").forEach((li) => {
+  const wireDrag = () => dlg.querySelectorAll("#act-spend [draggable]").forEach((li) => {
     li.ondragstart = (e) => e.dataTransfer.setData("text/plain", li.dataset.id);
     li.ondragover = (e) => e.preventDefault();
     li.ondrop = (e) => { e.preventDefault(); const from = e.dataTransfer.getData("text/plain"); if (!from || from === li.dataset.id) return;
-      A.mv = { from, to: li.dataset.id }; draw(); dlg.querySelector("#mv-p")?.focus(); say("Now type how much to move."); }; }); };
-  // Optional drag for letters (onto a pile) and steps (onto another step). Tapping and the buttons do the same.
-  const wireSortDrag = () => {
-    dlg.querySelectorAll(".act-letter[draggable]").forEach((li) => (li.ondragstart = (e) => e.dataTransfer.setData("text/plain", li.dataset.id)));
-    dlg.querySelectorAll(".act-bin").forEach((bin) => { bin.ondragover = (e) => e.preventDefault();
-      bin.ondrop = (e) => { e.preventDefault(); const x = D("post").letters.find((y) => y.id === e.dataTransfer.getData("text/plain")); if (!x) return; x.bin = bin.dataset.bin; x.by = by(); save(`${x.what}: ${BINS[x.bin]}`); }; });
-    dlg.querySelectorAll("#act-steplist [draggable]").forEach((li) => { li.ondragstart = (e) => e.dataTransfer.setData("text/plain", li.dataset.i); li.ondragover = (e) => e.preventDefault();
-      li.ondrop = (e) => { e.preventDefault(); moveStep(D(A.flow).steps, +e.dataTransfer.getData("text/plain"), +li.dataset.i); save(`Moved to ${+li.dataset.i + 1}.`); }; }); };
+      A.mv = { from, to: li.dataset.id }; draw(); dlg.querySelector("#mv-p")?.focus(); say("Now type how much to move."); }; });
+  // What a practice flow (public/flows/) gets to work with.
+  const api = { A, D: () => D(A.flow), save: (m) => save(m), say: (m) => say(m), val: (id) => val(id), draw: () => draw(), dlg, by: () => by(), newId };
 
   if (A.view === "work" && !A.flow) A.view = "choose";
   draw(""); dlg.showModal(); dlg.querySelector("#act-h")?.focus();

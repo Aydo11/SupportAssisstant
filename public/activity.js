@@ -8,32 +8,16 @@
 // next week's carry-over all come for free.
 
 // ---------- The flows ----------
+import { PRACTICE } from "./flows/practice.js";
+export { PRACTICE };
 export const FLOWS = {
   budget: { title: "Sort out my money", short: "Budget", words: /money|debt|budget|bill|rent|arrear|benefit|universal credit/i },
   job: { title: "Look for a job", short: "Job search", words: /\bjobs?\b|work|employ|cv|interview|training|volunteer/i },
   drugs: { title: "Drug use and recovery", short: "Recovery check-in", words: /drug|substance|recovery|cannabis|heroin|crack|cocaine|spice|cgl/i, private: true },
   alcohol: { title: "Alcohol", short: "Alcohol plan", words: /alcohol|drink/i, private: true },
-  // Opened after a Watch and try clip (watchview.js); not on the "What would make today useful?" list.
-  post: { title: "Sort my post", short: "Letter sort", words: /\bpost\b|letters?|paperwork/i, extra: true },
-  call: { title: "Plan a phone call", short: "Call plan", words: /\bcall|phone|appointment/i, extra: true },
-  routine: { title: "Build a routine", short: "Routine", words: /routine|daily living|morning|evening/i, extra: true },
+  // Practice flows opened after a Watch and try clip (public/flows/), not on the "What would make today useful?" list.
+  ...Object.fromEntries(Object.entries(PRACTICE).map(([k, f]) => [k, { title: f.title, short: f.short, words: f.words, extra: true }])),
 };
-// Letter sort piles, practice letters (clearly practice, fictional) and the step lists for a call plan and a routine.
-export const BINS = { action: "Needs action", keep: "Keep", help: "Ask for help" };
-export const PRACTICE_LETTERS = [
-  { id: "p1", from: "Repairs team", what: "Repair visit: please reply", reply: "Tuesday 9 June", practice: true },
-  { id: "p2", from: "Your bank", what: "Monthly statement", practice: true },
-  { id: "p3", from: "Council Tax", what: "A bill you don't understand", practice: true },
-];
-export const STEP_IDEAS = {
-  call: ["Have the letter and a pen ready", "Say your name and date of birth", "Say why you are calling", "Ask for a time that suits you", "Write down the date and time", "Say it back to check"],
-  routine: ["Get up at the same time", "Open the curtains", "Wash and get dressed", "Eat something", "Tidy one small thing", "Check post and phone", "Get ready for bed"],
-};
-// Move a step from one place to another in the list (tap-tap, buttons or drag all use this).
-export function moveStep(steps, from, to) {
-  if (from < 0 || from >= steps.length || to < 0 || to >= steps.length || from === to) return steps;
-  const [x] = steps.splice(from, 1); steps.splice(to, 0, x); return steps;
-}
 // Goals for "What would make today useful?": the ones that fit today's focus or their risks first. Always the main four.
 export function goalsFor(focus = "", risks = []) {
   const text = [focus, ...risks.map((k) => k?.name ?? k)].join(" ");
@@ -156,21 +140,7 @@ function flowLines(act, k, first, me) {
     const ticked = Object.entries(d.check ?? {}).filter(([, on]) => on).map(([x]) => x);
     if (ticked.length) out.push({ text: `Appointment checklist: ${list(ticked.map(lc))}.`, back: `Ready for the appointment: ${list(ticked.map(lc))}.`, sec: k, sens: true });
   }
-  if (k === "post") {
-    const ls = (d.letters ?? []).filter((x) => x.bin), real = ls.filter((x) => !x.practice), prac = ls.filter((x) => x.practice);
-    // A reply date is only stated when it was checked on the letter itself (practice letters: the date on the practice letter).
-    const when = (x) => (x.reply && (x.checked || x.practice) ? ` (reply by ${x.practice ? x.reply : ukDay(x.reply)}${x.practice ? "" : ", date checked on the letter"})` : x.reply ? " (reply date not checked yet)" : "");
-    if (prac.length) out.push({ text: `Practised sorting ${prac.length} practice letter${prac.length > 1 ? "s" : ""} (not real post).`, back: `You practised with ${prac.length} practice letter${prac.length > 1 ? "s" : ""}.`, sec: k });
-    for (const [b, w] of Object.entries(BINS)) { const r = real.filter((x) => x.bin === b);
-      if (r.length) out.push({ text: `${w}: ${list(r.map((x) => `${x.what}${x.from ? ` from ${x.from}` : ""}${when(x)}`))}.`, back: `${w}: ${list(r.map((x) => `${x.what}${when(x).replace(", date checked on the letter", "")}`))}.`, sec: k }); }
-  }
-  if (k === "call" || k === "routine") {
-    const st = (d.steps ?? []).map((x) => x.text).filter(Boolean);
-    const head = k === "call" ? `Call plan${d.who ? ` for ${d.who}` : ""}` : `Routine${d.when ? ` (${d.when.toLowerCase()})` : ""}`;
-    if (st.length) out.push({ text: `${head}, in ${first}'s order: ${st.map((x, i) => `${i + 1}. ${x}`).join("; ")}.${k === "call" ? " No call made from the screen." : ""}`,
-      back: `${k === "call" ? "Your call plan" : "Your routine"}: ${st.map((x, i) => `${i + 1}. ${x}`).join("; ")}.`, sec: k });
-    if (String(d.say ?? "").trim()) out.push({ them: true, text: `${first} wrote what to say first: ${q(d.say)}.`, back: `What you'll say first: ${q(d.say)}.`, sec: k });
-  }
+  if (PRACTICE[k]) out.push(...PRACTICE[k].lines(d, { first, list, q, ukDay }).map((l) => ({ sec: k, ...l })));
   return out;
 }
 // ---------- Watch and try: what was practised (watchview.js) ----------

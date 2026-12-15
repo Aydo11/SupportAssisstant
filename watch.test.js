@@ -6,7 +6,9 @@ import { readFileSync } from "node:fs";
 import { VIDEOS, ALL_VIDEOS, checkVideo, videosFor, videoById, judge, captionAt } from "./public/videolib.js";
 import { MORE_VIDEOS } from "./public/videolib-more.js";
 import { KINDS } from "./public/material.js";
-import { recordWatch, readBack, activityFill, notConfirmed, moveStep, goalsFor, FLOWS, PRACTICE_LETTERS } from "./public/activity.js";
+import { recordWatch, readBack, activityFill, notConfirmed, goalsFor, FLOWS, PRACTICE } from "./public/activity.js";
+import { PRACTICE_LETTERS } from "./public/flows/post.js";
+import { moveStep } from "./public/flows/steps.js";
 
 test("every clip entry (seeds and the full catalogue) passes the validator", () => {
   assert.equal(VIDEOS.length, 6);
@@ -23,9 +25,9 @@ test("every clip entry (seeds and the full catalogue) passes the validator", () 
 
 test("the validator catches what would break the player or date the video", () => {
   const v = structuredClone(videoById("post-sort"));
-  v.prompts.setup = "A letter dated 9 June"; v.decision.answer = ["nope"]; v.decision.items[0].x = 140; v.topic = "letters"; v.clips.setup = "/videos/x.mp4"; v.captions.reveal = [[4, 2, "Backwards"]];
+  v.prompts.setup = "A letter dated 9 June"; v.decision.answer = ["nope"]; v.decision.items[0].x = 140; v.topic = "letters"; v.clips.setup = "/videos/x.mp4"; v.captions.reveal = [[4, 2, "Backwards"]]; v.captions.setup = [[0, 13, "Too long for a 10 second clip"]];
   const p = checkVideo(v).join("\n");
-  for (const bit of ["prompts.setup", "decision.answer", "tap items need x and y", "topic", "clips.setup", "captions.reveal[0]"]) assert.match(p, new RegExp(bit.replace(/[.[\]]/g, "\\$&")));
+  for (const bit of ["captions.setup: clips are about 10 seconds", "prompts.setup", "decision.answer", "tap items need x and y", "topic", "clips.setup", "captions.reveal[0]"]) assert.match(p, new RegExp(bit.replace(/[.[\]]/g, "\\$&")));
   const w = structuredClone(videoById("home-routine")); w.decision.feedback.any = "";
   assert.match(checkVideo(w).join(), /any needed/);
   assert.deepEqual(checkVideo({}).length > 5, true);
@@ -45,7 +47,7 @@ test("judging an answer: right, not quite, or no right answer", () => {
   assert.equal(judge(call, ["name", "why", "write", "check"]), "right");
   assert.equal(judge(call, ["why", "name", "write", "check"]), "notQuite");
   assert.equal(judge(routine, ["tidy", "eat", "up", "wash"]), "any");
-  assert.equal(captionAt(post.captions.setup, 5), "Sam opens one letter at a time.");
+  assert.equal(captionAt(post.captions.setup, 5), "This one is about a repair in the flat.");
   assert.equal(captionAt(post.captions.setup, 99), "");
   assert.match(post.decision.feedback.right, /reply date is here.*Want to try another letter or look at yours\?/);
 });
@@ -68,6 +70,8 @@ test("letter sort: practice letters are labelled, reply dates only stated once c
   const sum = activityFill(A, {}, { first: "Sam" }).sum;
   assert.match(sum, /Practised sorting 2 practice letters \(not real post\)\./);
   assert.match(sum, /Needs action: Universal Credit appointment from DWP \(reply by Tuesday 9 June, date checked on the letter\)\./);
+  assert.deepEqual(Object.keys(PRACTICE), ["post", "call", "routine"]);
+  assert.ok(Object.keys(PRACTICE).every((k) => FLOWS[k]?.extra), "each practice flow file is registered as an extra flow");
   assert.ok(!goalsFor("sort my post").some((g) => g.key === "post"), "extra flows stay off the main choose list");
   assert.equal(goalsFor("", []).length, 4);
 });
