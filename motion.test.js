@@ -62,11 +62,12 @@ test("every AI wait uses the processing card", () => {
 
 test("Get ready: Start near the top, Before you go short, questions folded, the rest under More", () => {
   const app = src("app.js"), page = app.slice(app.indexOf("async function prep("), app.indexOf('app.querySelector("#paper-print").onclick'));
-  const start = page.indexOf("gr-start-top"), ask = page.indexOf("ask-card"), more = page.indexOf('id="more-prep"'), paper = page.indexOf("No signal where you are going?");
-  assert.ok(start > 0 && start < ask, "Start session is above the questions");
-  assert.ok(page.lastIndexOf('"Start session")') > more, "and again at the bottom");
+  const start = page.indexOf("vs-go"), ask = page.indexOf("ask-card"), more = page.indexOf('id="more-prep"'), paper = page.indexOf("No signal where you are going?");
+  assert.ok(start > 0 && start < ask, "Start the visit is above the questions");
+  assert.ok(page.lastIndexOf("Start the visit") > more, "and again at the bottom (the phone's bar)");
   assert.ok(paper > more, "the paper sheet is under More");
-  assert.match(page, /\$\{moreAsk\(r, p\)\}/, "3 questions show; any more go under More questions (optional)");
+  assert.match(page, /moreQuestions\(openItems\(r\), p\.questions, first\(r\)\)/, "3 questions show; any more are listed as only if there's time");
+  assert.match(page, /More from the guide, only if there's time/);
   assert.match(app, /<summary>More questions \(optional\)<\/summary>/);
   assert.match(page, /class="gr-ans"[^>]*hidden><\/textarea>/, "no answer boxes until asked");
   assert.match(page, /Answer now \(optional\)/);

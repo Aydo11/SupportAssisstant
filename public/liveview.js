@@ -61,21 +61,26 @@ export function livePage(app, ctx) {
   const store = () => saved.store();
   const now = () => new Date().toISOString();
 
+  const pcard = personCard(r, first, { open: false }); // shown by the About tool (option A tools bar)
   app.innerHTML = `<div class="live" id="live">
     <header class="lv-top"><a class="icon-btn" href="#/prep/${esc(r.id)}" aria-label="Back to Get ready">${icon("back")}</a>
-      <div class="grow lv-who"><div class="lv-name"><b>${esc(first)}</b> <span class="muted">· ${esc(r.prep.mainFocus)}</span></div><div class="muted lv-clock" id="lv-clock"></div><div class="draft-status muted" id="draft-status" role="status"></div></div>
-      <details class="lv-more"><summary class="lv-more-btn" aria-label="More: Ask AI, materials, skip to the write-up">${icon("list", 18)}<span>More</span></summary><div class="lv-more-menu">
+      <div class="grow lv-who"><div class="lv-name"><b>${esc(r.name)}</b></div><div class="muted lv-sub">${esc([r.prep.mainFocus, r.room].filter(Boolean).join(" · "))}</div><div class="draft-status muted" id="draft-status" role="status"></div></div>
+      <span class="lv-clock" id="lv-clock"></span>
+      <button type="button" class="lv-cap lv-worry" data-cap="worry">${icon("warn")}<span>Worried?</span></button>
+      <details class="lv-more"><summary class="lv-more-btn" aria-label="More: Ask AI, materials, skip to the write-up">${icon("more", 22)}<span>More</span></summary><div class="lv-more-menu">
         <button type="button" class="lv-ai asst-btn" aria-label="Ask for help with this step">${SPARK}<span>Ask for help</span></button>
         ${matN ? `<button type="button" class="lv-mats" id="lv-mats" aria-haspopup="dialog" aria-label="Materials (${matN})">${icon("list", 18)}<span>Materials (${matN})</span></button>` : ""}
         <a class="lv-skip" href="#/session/${esc(r.id)}/tell">Skip to write-up</a></div></details></header>
     <div id="lv-stages"></div><div id="lv-game"></div><div id="lv-sign-clock" hidden></div>
     <aside id="lv-pace" aria-label="Suggested timing" hidden><strong></strong><span></span></aside>
-    ${personCard(r, first, { open: false })}
-    <div class="lv-caps" role="group" aria-label="Quick captures">
+    ${pcard}
+    <div class="lv-caps" role="group" aria-label="Tools">
+      <button type="button" class="lv-cap lv-tool" data-tool="lv-guide-on" aria-pressed="false">${icon("note")}<span>Guide</span></button>
+      ${pcard ? `<button type="button" class="lv-cap lv-tool" data-tool="lv-about-on" aria-pressed="false">${icon("person")}<span>About ${esc(first)}</span></button>` : ""}
       <button type="button" class="lv-cap lv-quote" data-cap="quote">${MIC}<span>Their words</span></button>
-      <label class="lv-cap lv-photo">${icon("camera")}<span>Photo proof</span><input type="file" id="lv-cam" accept="image/*" capture="environment" class="sr" data-nokeep></label>
+      <label class="lv-cap lv-photo">${icon("camera")}<span>Photo</span><input type="file" id="lv-cam" accept="image/*" capture="environment" class="sr" data-nokeep></label>
       <button type="button" class="lv-cap lv-note" data-cap="note">${icon("note")}<span>Note</span></button>
-      <button type="button" class="lv-cap lv-worry" data-cap="worry">${icon("warn")}<span>Worried?</span></button>
+      <button type="button" class="lv-cap" data-tool-tasks>${icon("list")}<span>All tasks</span></button>
       <button type="button" class="lv-cap asst-btn" aria-label="Open the assistant">${icon("spark")}<span>Assistant</span></button></div>
     <ol class="lv-tl" id="lv-tl" aria-label="Captured so far"></ol>
     <div id="lv-body"></div><div id="gm-dock"></div>
@@ -108,7 +113,7 @@ export function livePage(app, ctx) {
     pace.firstElementChild.textContent = p.title;
     pace.lastElementChild.textContent = p.hint;
   };
-  const clock = () => { updatePace(); const el = document.getElementById("lv-clock"); if (el) el.textContent = `Started ${hm(L.start)}${L.end ? ` · finished ${hm(L.end)} (${minutes(L.start, L.end)} min)` : ` · ${minutes(L.start, now())} min so far`}`; };
+  const clock = () => { updatePace(); const el = document.getElementById("lv-clock"); if (el) { el.textContent = L.end ? `${minutes(L.start, L.end)} min, done` : `${minutes(L.start, now())} min in`; el.title = `Started ${hm(L.start)}${L.end ? `, finished ${hm(L.end)}` : ""}`; } };
   const tick = setInterval(clock, 30e3);
   const chip = document.getElementById("lv-sign-clock");
   clockChip(chip, r.session.startedAt, r.session.signWithinMins);
@@ -279,7 +284,8 @@ export function livePage(app, ctx) {
       ${t.kind === "step" ? `<div class="lv-row lv-six" role="group" aria-label="How did this step go?">${Object.entries(STEP_RESULTS).map(([h, [k, l]]) => `<button type="button" class="btn lv-out ${k}" data-out="${k}" data-how="${h}" aria-pressed="${o?.how === h}">${OUT_ICON[k]}<span>${l}</span></button>`).join("")}</div>`
         : `<div class="lv-row">${["done", "not", "no"].filter((k) => !(t.kind === "safe" && (k === "no" || o?.worry))).map((k) => `<button type="button" class="btn lv-out ${k}" data-out="${k}" aria-pressed="${!!o && !o.answered && !o.worry && o.s === k}">${OUT_ICON[k]}<span>${label(t, k)}</span></button>`).join("")}</div>`}
       <div class="lv-row"><button type="button" class="btn ghost" id="lv-back"${i ? "" : " disabled"}>${icon("back", 18)} Back</button>
-        <button type="button" class="btn ${last ? "" : "ghost"}" id="lv-next">${last ? "Finish session" : `Next ${icon("chevron", 18)}`}</button></div></div>`;
+        <button type="button" class="btn ${last ? "" : "ghost"}" id="lv-next">${last ? "Finish session" : `Next ${icon("chevron", 18)}`}</button></div></div>
+    ${last ? "" : `<div class="lv-nextup"><span class="lv-lbl">Next</span><b>${esc(tasks[i + 1].kind === "ask" ? `Ask: ${tasks[i + 1].title}` : tasks[i + 1].title)}</b><span class="muted">${inStage(tasks[i + 1])}</span></div>`}`;
     root.classList.remove("lv-done-view");
     drawTl();
     if (focus) $("#lv-h").focus({ preventScroll: true });
@@ -547,6 +553,9 @@ export function livePage(app, ctx) {
     })),
   };
   root.querySelectorAll("[data-cap]").forEach((b) => (b.onclick = () => SHEETS[b.dataset.cap]()));
+  // Option A tools bar: Guide shows the stage guide, timing and layouts; About shows how to work with them; All tasks opens the list.
+  root.querySelectorAll("[data-tool]").forEach((b) => (b.onclick = () => { const on = root.classList.toggle(b.dataset.tool); b.setAttribute("aria-pressed", String(on)); if (b.dataset.tool === "lv-about-on") { const pc = root.querySelector(".person-card"); if (pc) pc.open = on; } }));
+  root.querySelector("[data-tool-tasks]").onclick = () => showTasks();
   $("#lv-cam").onchange = async (e) => {
     const files = [...e.target.files];
     e.target.value = "";

@@ -109,17 +109,20 @@ const ITEMS = {
 // files: false means the tenant list only, never a tenant's own file. The server enforces the same (access.js).
 const FILE_PAGES = ["residents", "property", "visit", "evidence", "journey", "advice", "review"], WRITE_PAGES = ["today", "add", "guided", "roadmap", "swap", "prep", "live", "session", "check", "welfare", "record", "log"];
 const AUDIT_PAGES = ["audits", "audit", "supportlog", "dayaudit", "workers", "worker", "progress"]; // progress: the team view by worker (progressview.js)
+// Top-bar words and places from the mockup (each role's other places sit under More)
+const TOP_WORD = { dashboard: "Team", weekly: "Reports" };
+const TEAM_TOP = ["home", "dashboard", "residents", "weekly", "chats"];
 export const ROLES = {
   worker: { label: "Support worker", rail: ["home", "residents", "files", "weekly", "digest", "chats"], tabs: ["home", "residents", "start", "chats", "me"], start: "#/today",
     pages: [...FILE_PAGES, ...WRITE_PAGES, "files", "digest", "weekly", "dayaudit", "workers", "worker", "requests", "plan"] },
-  manager: { label: "Team manager", rail: ["home", "residents", "requests", "files", "audits", "dashboard", "weekly", "staff", "digest", "chats"], tabs: ["dashboard", "residents", "audits", "chats", "files"], start: "#/dashboard",
+  manager: { top: TEAM_TOP, label: "Team manager", rail: ["home", "residents", "requests", "files", "audits", "dashboard", "weekly", "staff", "digest", "chats"], tabs: ["dashboard", "residents", "audits", "chats", "files"], start: "#/dashboard",
     pages: [...FILE_PAGES, ...WRITE_PAGES, ...AUDIT_PAGES, "files", "dashboard", "staff", "import", "digest", "weekly", "ailog", "requests"] },
-  auditor: { label: "Internal auditor", rail: ["home", "residents", "requests", "files", "audits", "dashboard", "weekly", "staff", "digest", "chats"], tabs: ["audits", "residents", "dashboard", "chats", "files"], start: "#/audits",
+  auditor: { top: ["audits", "residents", "weekly"], label: "Internal auditor", rail: ["home", "residents", "requests", "files", "audits", "dashboard", "weekly", "staff", "digest", "chats"], tabs: ["audits", "residents", "dashboard", "chats", "files"], start: "#/audits",
     pages: [...FILE_PAGES, ...WRITE_PAGES, ...AUDIT_PAGES, "files", "dashboard", "staff", "import", "digest", "weekly", "ailog", "accesslog", "requests"] },
-  agent: { label: "Managing agent", rail: ["residents", "dashboard", "weekly", "digest", "chats"], tabs: ["dashboard", "residents", "chats", "digest"], start: "#/dashboard",
+  agent: { top: ["dashboard", "residents", "weekly", "chats"], label: "Managing agent", rail: ["residents", "dashboard", "weekly", "digest", "chats"], tabs: ["dashboard", "residents", "chats", "digest"], start: "#/dashboard",
     pages: ["residents", "property", "dashboard", "digest", "weekly", "workers"], files: false },
-  rsl: { label: "RSL", rail: ["governance", "gvAgents", "gvProps", "gvTenants", "gvFlags", "gvRequests", "gvReports", "weekly", "digest", "chats"], tabs: ["governance", "gvAgents", "gvTenants", "gvFlags", "chats"], start: "#/governance", pages: ["governance", "digest", "weekly"], files: false },
-  admin: { label: "Admin", rail: ["home", "residents", "requests", "files", "audits", "dashboard", "weekly", "staff", "digest", "chats"], tabs: ["home", "residents", "add", "chats", "dashboard"], start: "#/dashboard",
+  rsl: { top: ["governance", "gvProps", "gvReports"], label: "RSL", rail: ["governance", "gvAgents", "gvProps", "gvTenants", "gvFlags", "gvRequests", "gvReports", "weekly", "digest", "chats"], tabs: ["governance", "gvAgents", "gvTenants", "gvFlags", "chats"], start: "#/governance", pages: ["governance", "digest", "weekly"], files: false },
+  admin: { top: TEAM_TOP, label: "Admin", rail: ["home", "residents", "requests", "files", "audits", "dashboard", "weekly", "staff", "digest", "chats"], tabs: ["home", "residents", "add", "chats", "dashboard"], start: "#/dashboard",
     pages: [...FILE_PAGES, ...WRITE_PAGES, ...AUDIT_PAGES, "files", "dashboard", "staff", "import", "digest", "weekly", "ailog", "accesslog", "governance", "requests", "staffaudit"] },
 };
 // Settings (password, photo, theme), Help and Chats (members only, checked by the server) are open to everyone.
@@ -219,9 +222,9 @@ export function renderShell(residents, here, current, today) {
   const gvOn = sub ?? Object.keys(ITEMS).find((k) => k.startsWith("gv") && location.hash.startsWith(ITEMS[k].href));
   const active = (k) => (k.startsWith("gv") ? k === gvOn : k === "governance" ? here === k && !gvOn : here === k), grow = here !== lastHere ? " grow" : "";
   lastHere = here;
-  const railLink = (k) => `<a href="${href(k)}" class="rail-i${active(k) ? ` on${grow}` : ""}" data-k="${k}" aria-label="${tip(k)}" data-tip="${tip(k)}"${active(k) ? ' aria-current="page"' : ""}>${icon(k === "home" ? "board" : ITEMS[k].icon ?? k)}<span class="rail-l" aria-hidden="true">${k === "home" ? "Today" : ITEMS[k].label}</span>${pip(k)}</a>`;
+  const railLink = (k) => `<a href="${href(k)}" class="rail-i${active(k) ? ` on${grow}` : ""}" data-k="${k}" aria-label="${tip(k)}" data-tip="${tip(k)}"${active(k) ? ' aria-current="page"' : ""}>${icon(k === "home" ? "board" : ITEMS[k].icon ?? k)}<span class="rail-l" aria-hidden="true">${k === "home" ? "Today" : TOP_WORD[k] ?? ITEMS[k].label}</span>${pip(k)}</a>`;
   // Tablets and laptops: one top bar. Chats and the first three places are links; the rest sit under More.
-  const main = role.rail.filter((k) => k !== "chats").slice(0, 3).concat(role.rail.includes("chats") ? ["chats"] : []), more = role.rail.filter((k) => !main.includes(k));
+  const main = role.top ?? role.rail.filter((k) => k !== "chats").slice(0, 3).concat(role.rail.includes("chats") ? ["chats"] : []), more = role.rail.filter((k) => !main.includes(k));
   document.body.classList.add("no-side"); // no residents side list any more (the assistant docks without leaving room for it)
   const moreN = more.reduce((n, k) => n + (badge[k] || 0), 0);
   document.querySelector(".rail").innerHTML = `<a href="#/" class="rail-logo" aria-label="Pathway, home"><img src="/icon.svg" width="30" height="30" alt=""><span class="tb-word" aria-hidden="true">Pathway</span></a>
@@ -231,6 +234,7 @@ export function renderShell(residents, here, current, today) {
       <a href="#/staff/${encodeURIComponent(u.name)}" class="me" aria-label="Your profile: ${esc(u.name)}, ${role.label}" data-tip="${esc(u.name)} · ${role.label}">${meFace(u)}<i>${esc(role.label.split(" ").map((w) => w[0]).join(""))}</i></a></div>`;
 
   shellResidents = residents;
+  document.body.classList.toggle("has-me-tab", role.tabs.includes("me")); // phone: no shared top bar, as in the mockup (Me holds what it had)
   document.querySelector(".tabbar").innerHTML = role.tabs.map((k) => k === "start"
     ? `<button type="button" class="tab-start" aria-haspopup="dialog"><i aria-hidden="true">${icon("add", 24)}</i><span>Start</span></button>`
     : k === "me" ? `<button type="button" class="tab-me" aria-haspopup="dialog" aria-label="Me: your profile and more places">${meFace(u)}<span aria-hidden="true">Me</span>${pip("me")}</button>`
@@ -247,7 +251,7 @@ function tabSheet(title, rows) {
   d.setAttribute("aria-label", title);
   d.innerHTML = `<div class="tb-sheet-in"><div class="tb-sheet-head"><h2>${esc(title)}</h2><button type="button" class="btn ghost sm" data-close>Close</button></div><div class="tb-sheet-list">${rows}</div></div>`;
   d.addEventListener("close", () => d.remove());
-  d.addEventListener("click", (e) => { if (e.target === d || e.target.closest("[data-close], a")) d.close(); });
+  d.addEventListener("click", (e) => { if (e.target === d || e.target.closest("[data-close], a, .search-btn")) d.close(); });
   document.body.append(d);
   d.showModal();
   return d;
@@ -269,7 +273,7 @@ document.addEventListener("click", (e) => {
   }
   if (e.target.closest(".tabbar .tab-me")) {
     const u = user(), role = ROLES[u.role] ?? ROLES.manager;
-    tabSheet("Me", sheetRow(`#/staff/${encodeURIComponent(u.name)}`, icon("person"), "Your profile", role.label)
+    tabSheet("Me", `<button type="button" class="tb-row search-btn">${icon("search")}<span><b>Search</b><span>People, notes, proofs and flags</span></span></button>` + sheetRow(`#/staff/${encodeURIComponent(u.name)}`, icon("person"), "Your profile", role.label)
       + role.rail.filter((k) => !role.tabs.includes(k) && !(k === "home" && role.tabs.includes("home"))).map((k) => sheetRow(ITEMS[k].href, icon(ITEMS[k].icon ?? k), ITEMS[k].label)).join("")
       + sheetRow("#/settings", icon("settings"), "Settings") + sheetRow("#/help", icon("help"), "Help"));
   }

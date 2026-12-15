@@ -84,18 +84,30 @@ export const SHOW_FIRST = 5; // residents shown before "Show all"
 export const NEEDS_NOW = 5; // items in the Dashboard's "Needs you now"
 // The most urgent items themselves (not grouped by resident), so one resident cannot fill all 5.
 export const needsNow = (items) => [...items].sort((a, b) => urgency(a) - urgency(b) || a.level - b.level || a.r.name.localeCompare(b.r.name)).slice(0, NEEDS_NOW);
+// The Dashboard's "Needs you now": every item grouped by person, the person with the most urgent item first (safeguarding at the top).
+// The page shows the first NEEDS_PEOPLE people and up to NEEDS_EACH things each; Show more opens the full list in Team oversight.
+export const NEEDS_PEOPLE = 4;
+export const NEEDS_EACH = 2;
+export const needsGroups = (items) => [...Map.groupBy(byUrgency(items), key).values()];
+// The word on each thing: Safeguarding, Urgent, Late, Today or This week (never colour alone).
+export const needsWord = (x) => (isSafeguarding(x) ? "Safeguarding" : x.level === 0 ? "Urgent" : urgency(x) === 1 ? "Late" : LEVELS[x.level].label);
 export function itemList(items, empty = "") {
   const by = new Map(); // a Map keeps the sorted order whatever the ids look like
   for (const x of byUrgency(items)) by.set(key(x), [...(by.get(key(x)) ?? []), x]);
   const groups = [...by.values()];
   if (!groups.length) return empty;
-  return groups.map((g, i) => `<div class="ov-group" role="group" aria-label="${esc(g[0].r.name)}"${i >= SHOW_FIRST ? " data-more hidden" : ""}>${g.map(itemRow).join("")}</div>`).join("")
-    + (groups.length > SHOW_FIRST ? `<button type="button" class="link-btn ov-all">Show all ${groups.length}</button>` : "");
+  const html = (g, i) => `<div class="ov-group" role="group" aria-label="${esc(g[0].r.name)}"${i >= SHOW_FIRST ? " data-more hidden" : ""}>${g.map(itemRow).join("")}</div>`;
+  // The rest wait in a <template> (not drawn), so a 300-resident service does not lay out 1,800 rows; fillRest adds them when needed.
+  return groups.slice(0, SHOW_FIRST).map(html).join("")
+    + (groups.length > SHOW_FIRST ? `<template class="ov-rest">${groups.slice(SHOW_FIRST).map((g, i) => html(g, i + SHOW_FIRST)).join("")}</template><button type="button" class="btn quiet ov-all">Show all ${groups.length} people</button>` : "");
 }
+// Puts the waiting rows into the list (still hidden): before Show all or a filter looks at every row.
+export const fillRest = (list) => list?.querySelectorAll("template.ov-rest").forEach((t) => t.replaceWith(t.content));
 if (typeof document !== "undefined") document.addEventListener("click", (e) => {
   const b = e.target.closest(".ov-all");
   if (!b) return;
   const list = b.parentElement;
+  fillRest(list);
   list.classList.add("all");
   list.querySelectorAll(".ov-group[data-more]").forEach((g) => (g.hidden = !g.querySelector(".ov-row:not([hidden])")));
   list.querySelector(".ov-group[data-more] a")?.focus();
@@ -150,6 +162,7 @@ export function wireOversight(root) {
   if (!box) return;
   const f = { worker: "", prop: "", lvl: new Set([0, 1, 2]) };
   const apply = () => {
+    fillRest(box.querySelector(".ov-list"));
     let shown = 0;
     for (const el of box.querySelectorAll(".ov-row")) {
       const ok = f.lvl.has(+el.dataset.level) && (!f.worker || el.dataset.worker === f.worker) && (!f.prop || el.dataset.prop === f.prop);

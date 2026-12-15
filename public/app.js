@@ -30,7 +30,7 @@ import { KIND } from "/tell.js";
 import { wireMics } from "/mic.js";
 import { fixList, gatherProblems } from "/fixlist.js";
 import { post, quickAsks, wireAsks, aiIntroOnce, aiTrouble, troubleHtml, wireTrouble } from "/aiui.js";
-import { oversight, wireOversight, itemsFor, itemRow, itemList, sgStrip, byUrgency, planItems, isSafeguarding, urgency, NEEDS_NOW, needsNow } from "/oversight.js";
+import { oversight, wireOversight, itemsFor, itemList, sgStrip, byUrgency, planItems, isSafeguarding, urgency, needsGroups, needsWord, NEEDS_PEOPLE, NEEDS_EACH } from "/oversight.js";
 import { plannerSlots, wirePlanner } from "/plannerview.js";
 import { governancePage, rslRequestsCard } from "/rslview.js";
 import { askResident } from "/search.js";
@@ -66,7 +66,7 @@ const nextPill = (r) => { const k = nextState(r); return k ? `<a class="pill ${k
 import { livePage } from "/liveview.js";
 import { LAYOUTS, layoutIn, setLayout } from "/livegame.js";
 import { canGoLive, pickIdeas, placeText, liveSteps, liveTasks, taskOut } from "/live.js";
-import { STAGES, stageAt, stageHref, stageBarHtml, stageGuide, stageForTab, signBlockers, byStage, taskStage, checkInName, knowLines, timeGuide } from "/stages.js";
+import { STAGES, stageAt, stageHref, stageBarHtml, stageGuide, stageChecks, stageForTab, signBlockers, byStage, taskStage, checkInName, knowLines, timeGuide } from "/stages.js";
 import { openDemo } from "/demo.js";
 import { aiWorking, landed, autoTick } from "/working.js";
 import { strengthsQ, feltLine, FELT, FACE, IDEAS, SIZES, sizeOf, ideaOf, ideaLabel, readBack, readBackLine, readBackProblem } from "/voice.js";
@@ -247,7 +247,9 @@ const archRow = (r) => `<a class="res res-arch" href="#/residents/${r.id}"><span
 
 async function residentsPage(legacyProp, query = "") {
   if (legacyProp) return location.replace(`#/residents?prop=${legacyProp}`); // old #/residents/property/<name> style links
-  await residentsList({ app, api, user, toast, fail, icon, actionsHtml: canAdd() ? `<div class="actions">${canEditProps() ? btn("#/import/residents", "Import from a spreadsheet", true) + (canRoomMatch(user().role) ? btn("#/import/roommatch", "Import from RoomMatch", true) : "") + btn("#/property/new", "Add property", true) : ""}${addBtn()}</div>` : "" });
+  // Add a resident is the one main button (as in the design); imports and Add property sit under More, and in the phone sheet.
+  const more = [...(canEditProps() ? [["#/import/residents", "Import from a spreadsheet"], ...(canRoomMatch(user().role) ? [["#/import/roommatch", "Import from RoomMatch"]] : []), ["#/property/new", "Add property"]] : [])];
+  await residentsList({ app, api, user, toast, fail, icon, links: canAdd() ? [["#/add", "Add a resident"], ...more] : [] });
 }
 
 // ---------- Property: rooms, who is in them, archived tenants; add and edit ----------
@@ -634,7 +636,7 @@ const PANELS = {
 
 // Right panel: photo and profile details. Docked on wide screens, a sheet on smaller ones.
 // Flags, top risks, next step and key dates are on the Overview tab, so they are not repeated here.
-const panelOpen = () => localStorage.getItem("panel") !== "closed";
+const panelOpen = () => localStorage.getItem("panel") === "open"; // closed until asked for: the key facts sit under the name
 function renderPanel(r) {
   const panel = document.getElementById("panel");
   panel.innerHTML = `<div class="row between"><h2>Profile details</h2><button class="icon-btn" id="panel-close" aria-label="Close profile panel" data-tip="Close">${icon("close", 20)}</button></div>
@@ -659,8 +661,11 @@ function attention(r) {
   const stale = alerts(r, isoToday()).filter((x) => x.kind === "Risk not worked on").map((x) => x.text);
   return [...rest, ...stale, ...(reviews.length === 1 ? reviews : reviews.length ? [`${reviews.length} quarterly reviews to do (${qs.map((q) => `Q${q.q}`).join(", ")}). The oldest was due ${nice(qs[0].due)}. Open them under Plan & risks.`] : [])];
 }
-const riskRows = (list, r) => list.map((k) => `<div class="rpo-risk"><div class="row between"><span>${esc(k.name)}${k.original ? ` <span class="muted">(form: ${esc(k.original)})</span>` : ""}</span><b>${k.score}/10</b></div><div class="meter ${level(k.score)}"><div style="width:${k.score * 10}%"></div></div>
-  <div class="muted">${k.plan ? `Plan agreed ${esc(nice(k.plan))}` : k.score >= 5 ? `<b class="bad">No risk management plan</b>` : "No plan"}</div></div>`).join("");
+// One row per risk, as in the design: the name, its score and plan, a level word (never colour alone), and Write a plan when one is needed.
+const RISK_WORD = { hi: ["RED", "High"], mid: ["AMBER", "Medium"], lo: ["GREEN", "Low"] };
+const riskRows = (list, r) => list.map((k) => { const [tone, word] = RISK_WORD[level(k.score)], none = !k.plan && k.score >= 5;
+  return `<div class="rpo-risk pp-risk"><div><b>${esc(k.name)}</b><div class="muted">${k.score}/10${k.original ? ` (form: ${esc(k.original)})` : ""} · ${k.plan ? `Plan agreed ${esc(nice(k.plan))}` : none ? `<b class="bad">No risk management plan</b>` : "No plan"}</div></div>
+  <span class="pill ${tone}">${word}${none ? " · no plan yet" : k.plan ? " · plan in place" : ""}</span>${none && canAdd() && !r.archived ? `<a class="btn sm" href="#/residents/${esc(r.id)}/actions">Write a plan</a>` : "<span></span>"}</div>`; }).join("");
 // Things they now do alone: word for word from signed notes, each with its date and a link to its note. Never made up.
 const aloneCard = (r) => { const list = doneAlone(r), f = first(r);
   return `<div class="card rpo-alone"><h2>Things ${esc(f)} now does alone</h2>${list.length ? `<ul class="rpo-list">${list.slice(0, 5).map((x) => `<li>${esc(x.text)} <a class="muted" href="#/visit/${esc(r.id)}/${esc(x.noteId)}">${esc(nice(x.date))}</a></li>`).join("")}</ul>${list.length > 5 ? `<a href="#/residents/${esc(r.id)}/sessions">See all notes</a>` : ""}` : `<div class="muted">Nothing yet. It fills in from signed notes: next steps ${esc(f)} did on their own, and What ${esc(f)} did themselves.</div>`}</div>`; };
@@ -671,7 +676,7 @@ function overviewPanel(r) {
   return `${reqBanner(r)}${r.archived ? "" : draftCard(r)}
   <div class="card rpo-next"><h2>What to do next</h2>${nextPill(r) && `<div>${nextPill(r)}</div>`}${line ? `<p class="rpo-line">${esc(line)}</p>` : ""}
     <div class="label">Next steps agreed</div>${steps.length ? `<ul class="rpo-list">${steps.slice(0, 3).map((x) => `<li>${esc(x.text)}${x.due ? ` <span class="${x.due < isoToday() ? "warn-text" : "muted"}">(${esc(nice(x.due))})</span>` : ""}</li>`).join("")}</ul>${steps.length > 3 ? `<a href="#/residents/${id}/actions">See all ${steps.length} in To do</a>` : ""}` : `<div>${esc(lastStep || "None agreed yet.")}</div>`}</div>
-  <div class="card"><div class="row between"><h2>Top risks</h2><a href="#/residents/${id}/plan">All ${r.risks.length} risks</a></div><div class="muted">From the ${esc(codeOr("risk", r))}, highest first.</div>${riskRows(top.slice(0, 3), r) || `<div class="muted">No risks on file yet. Add the signed risk assessment in Files.</div>`}</div>
+  <div class="card pp-risks"><div class="row between"><div><h2>Risks</h2><div class="muted">From the ${esc(codeOr("risk", r))}, highest first. Every level has a word.</div></div><a class="btn ghost sm" href="#/residents/${id}/plan">All ${r.risks.length} risks</a></div>${riskRows(top.slice(0, 3), r) || `<div class="muted">No risks on file yet. Add the signed risk assessment in Files.</div>`}</div>
   ${flagList.length ? `<div class="card warn rpo-flags"><h2>Things to look at <span class="count">${flagList.length}</span></h2><ul class="rpo-list">${flagList.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
   ${r.roadmap ? `<a class="rp-strip" href="#/residents/${id}/plan">${icon("map", 20)}<span>${esc(planLine(r))}</span><span class="rp-strip-act">Show map ${icon("chevron", 18)}</span></a>` : ""}
   ${aloneCard(r)}
@@ -739,7 +744,7 @@ async function person(id, tab) {
   const gone = !!r.archived, live = !gone && canAdd();
   app.classList.toggle("is-archived", gone);
   const qs = quarterScores(r, isoToday());
-  const meta = `${r.audit ? rag(r.audit.rag, ` audit ${r.audit.total}/20`) : `<span class="pill soft">Not audited</span>`}${qs.n ? `<span class="pill soft" title="Average score of the signed sessions since this quarter began">Q${qs.q} sessions: ${qs.avg}/20 average · ${qs.n} session${qs.n === 1 ? "" : "s"}${qs.red ? ` · ${qs.red} RED` : ""}</span>` : `<span class="pill soft">Q${qs.q}: no scored sessions yet</span>`}<span class="muted">${esc(r.room)}</span>${gone ? `<span class="pill soft">Archived</span>` : ""}<div class="stay-line">${esc(gone ? `Stayed ${stayLength(r.moveIn, r.archived.date).replace(" in", "")} · moved out ${nice(r.archived.date)}` : stayLine(r, isoToday()))}</div>`;
+  const meta = `${r.audit ? rag(r.audit.rag, ` audit ${r.audit.total}/20`) : `<span class="pill soft">Not audited</span>`}${qs.n ? `<span class="pill soft" title="Average score of the signed sessions since this quarter began">Q${qs.q} sessions: ${qs.avg}/20 average · ${qs.n} session${qs.n === 1 ? "" : "s"}${qs.red ? ` · ${qs.red} RED` : ""}</span>` : `<span class="pill soft">Q${qs.q}: no scored sessions yet</span>`}${gone ? `<span class="pill soft">Archived</span>` : ""}<div class="stay-line">${esc(gone ? `Stayed ${stayLength(r.moveIn, r.archived.date).replace(" in", "")} · moved out ${nice(r.archived.date)}` : stayLine(r, isoToday()))}</div>`;
   const main = mainAction(r, { canAdd: canAdd(), draftHref: draftHref(r) });
   // Everything that used to sit next to Start session, in the ⋯ menu. Nothing removed.
   const items = [
@@ -750,16 +755,31 @@ async function person(id, tab) {
     { id: "rp-profile", label: "Profile details", icon: "panel" },
     { href: `#/journey/${id}`, label: `${first(r)}'s view: My journey`, icon: "person" },
     ...(!gone && isManager() ? [{ id: "arch-open", label: "Archive (moved out)", icon: "folder" }] : []),
+    ...groups.slice(4).map((g) => ({ href: groupHref(id, g), label: g.label, icon: "chevron", cls: "pp-ph" })), // phone: the switch shows 4 tabs; the rest are here too
   ];
   const counts = { overview: todoCount(r), actions: todoCount(r), sessions: r.notes.length, notes: r.notes.length, files: r.proofs.length, requests: (r.requests ?? []).filter((q) => q.open).length };
   const count = (k) => (counts[k] ? ` <span class="count">${counts[k]}</span>` : "");
   const group = groups.find((g) => g.key === place.group);
   const moreCount = (g) => (g.key === "more" && counts.requests ? count("requests") : "");
-  app.innerHTML = `${headHtml(r, meta, main, items)}
+  const since = sinceContact(r, isoToday()), late = !gone && contactLate(r, since), next = !gone && nextFor(r), steps = gone ? [] : openItems(r), kw = workerLabel(r);
+  const nextTxt = next ? dayWords(next) : "None booked", seenTxt = since == null ? "No contact recorded yet" : since === 0 ? "Last seen today" : `Last seen ${plural(since, "day")} ago`;
+  const focus = nextLine(r, { canAdd: canAdd(), today: isoToday() });
+  const support = r.risks.filter((k) => k.score >= 5).map((k) => k.name).join(", "), dmy = (d) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+  // Key facts under the name; a phone shows the short set (the rest is in Profile details).
+  const props = [["Room", String(r.room ?? "").replace(/^Room /, "")], ...(gone ? [] : [["Week", r.weeksIn, "pp-ph"]]), ["Key worker", kw], ["Moved in", dmy(r.moveIn), "pp-lp"], ["Age", r.age, "pp-lp"], ...(support ? [["Support", support, "pp-lp"]] : [])]
+    .map(([k, v, c]) => `<span${c ? ` class="${c}"` : ""}>${k} <b>${esc(v)}</b></span>`).join("");
+  // Right-hand column on laptops: the next visit with its main button, the key worker, and steps agreed but not done yet.
+  const rail = `<aside class="pp-rail" aria-label="Next visit and key worker">${gone ? "" : `<section class="card pp-visit" aria-labelledby="pp-visit-h"><h2 class="pp-label" id="pp-visit-h">Next visit</h2><p class="pp-when">${esc(nextTxt)}</p>${nextPill(r) && `<div>${nextPill(r)}</div>`}
+      <p class="pp-seen">${late ? `<b class="bad">Overdue</b> · ` : ""}${esc(seenTxt)}</p>${focus ? `<div class="pp-focus"><span class="pp-label">What to do next</span><div>${esc(focus)}</div></div>` : ""}${main ? `<a class="btn pp-go" href="${esc(main.href)}">${icon(main.icon, 20)} ${esc(main.label)}</a>` : ""}</section>`}
+    <section class="card pp-kwc" aria-labelledby="pp-kw-h"><h2 class="pp-label" id="pp-kw-h">Key worker</h2><div class="pp-kwrow"><span class="avatar${tint(kw)}" aria-hidden="true">${esc(initials(kw).slice(0, 2))}</span><div><b>${esc(kw)}</b><div class="muted">${plural(sessions(r).filter((s) => s.type !== "Missed").length, "contact")} recorded</div></div></div></section>
+    ${steps.length ? `<section class="card pp-agreed" aria-labelledby="pp-ag-h"><h2 class="pp-label" id="pp-ag-h">Agreed and not done yet</h2><ul>${steps.slice(0, 4).map((x) => `<li><b>${esc(x.text)}</b>${x.due ? `<span class="muted">by ${esc(nice(x.due))}${x.due < isoToday() ? ` · <b class="warn-text">Late</b>` : ""}</span>` : ""}</li>`).join("")}</ul>${steps.length > 4 ? `<a href="#/residents/${id}/actions">See all ${steps.length} in To do</a>` : ""}</section>` : ""}</aside>`;
+  // Phone: the next visit sits in a bar above the tab bar on every tab, with the main button one tap away.
+  const nowbar = !gone && main ? `<div class="pp-now"><div class="pp-now-t"><b>Next visit · ${esc(next ? new Date(next).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }) : nextTxt)}</b><span>${late ? "Overdue · " : ""}${esc(seenTxt)}</span></div><a class="btn pp-now-go" href="${esc(main.href)}">${esc(main.label)}</a></div>` : "";
+  app.innerHTML = `${headHtml(r, meta, main, items, { kicker: gone ? "Resident · moved out" : `Resident · week ${r.weeksIn} of support`, props })}
   ${archiveCard(r)}${gone ? "" : `<div id="arch-form"></div>`}
-  <nav class="tabs rp-tabs" aria-label="${esc(first(r))}'s file">${groups.map((g) => `<a href="${groupHref(id, g)}" data-g="${g.key}"${g.key === place.group ? ' aria-current="page"' : ""}>${esc(g.label)}${g.key === "overview" || g.key === "sessions" || g.key === "files" ? count(g.key) : moreCount(g)}</a>`).join("")}</nav>
-  ${group.sections.length > 1 ? `<nav class="subtabs" aria-label="${esc(group.label)} sections">${group.sections.map((k) => `<a href="#/residents/${id}/${k}"${k === tab ? ' aria-current="page"' : ""}>${esc(SECTION_LABEL[k])}${k === "overview" ? "" : count(k)}</a>`).join("")}</nav>` : ""}
-  <div id="tab-body" class="stack" data-g="${group.key}">${PANELS[tab](r)}</div>`;
+  <div class="pp-body"><nav class="tabs rp-tabs pp-toc" aria-label="${esc(first(r))}'s file">${groups.map((g) => `<a href="${groupHref(id, g)}" data-g="${g.key}"${g.key === place.group ? ' aria-current="page"' : ""}>${g.key === "plan" ? `<span class="pp-lp">${esc(g.label)}</span><span class="pp-ph">Plan</span>` : esc(g.label)}${g.key === "overview" || g.key === "sessions" || g.key === "files" ? count(g.key) : moreCount(g)}</a>`).join("")}</nav>
+  <div class="pp-col">${group.sections.length > 1 ? `<nav class="subtabs" aria-label="${esc(group.label)} sections">${group.sections.map((k) => `<a href="#/residents/${id}/${k}"${k === tab ? ' aria-current="page"' : ""}>${esc(SECTION_LABEL[k])}${k === "overview" ? "" : count(k)}</a>`).join("")}</nav>` : ""}
+  <div id="tab-body" class="stack" data-g="${group.key}">${PANELS[tab](r)}</div></div>${rail}</div>${nowbar}`;
   // Phone: the tabs are a strip you can swipe. It fades on the right while there is more to see.
   const strip = app.querySelector(".rp-tabs"), edge = () => strip.classList.toggle("at-end", strip.scrollLeft + strip.clientWidth >= strip.scrollWidth - 4);
   strip.addEventListener("scroll", edge, { passive: true });
@@ -985,23 +1005,50 @@ async function prep(id, choice) {
     }
   }
   const p = r.prep;
-  queueMicrotask(() => app.querySelector("#refocus-btn")?.addEventListener("click", () => chooseFocus(r, nextOptions(r, isoToday()), sg)));
+  queueMicrotask(() => {
+    app.querySelectorAll("#refocus-btn, [data-refocus]").forEach((b) => b.addEventListener("click", () => chooseFocus(r, nextOptions(r, isoToday()), sg)));
+    // Tapping another suggested focus makes Get ready again for it (who chose and the kind of session: Something else).
+    app.querySelectorAll('[name="vs-fo"]:not([data-now])').forEach((x) => x.addEventListener("change", () => { const o = nextOptions(r, isoToday())[+x.value]; if (o) prep(id, { title: o.title, risk: o.risk, why: o.why, also: o.also, by: "picked", type: p.choice?.type || "support" }); }));
+  });
   const list = (items, key) => items.map((x, i) => `<label class="check"><input type="checkbox" name="ck-${key}${i}" value="1"><span><b>${esc(x.title)}</b><br><span class="muted">${esc(x.why)}</span></span></label>`).join("");
   // Who, the one focus, a short handover from last time, did last time's step happen, the questions, Start. Everything else is behind More.
   const wk = r.roadmap?.weeks.find((w) => w.week === thisWeek(r)), last = sessions(r).filter((s) => s.kind === "support").at(-1), focus = (!wk?.swap && !p.choice && last && r.analyses?.[last.id]?.result?.nextFocus) || p.mainFocus;
   const fl = r.archived ? [] : flags(r);
-  app.innerHTML = `${flowBar("ready", `#/residents/${id}`, id)}${sgTop(sg)}
-  <div class="row gr-who">${avatar(r, "md")}<div class="grow"><h1>${esc(r.name)}</h1><div class="gr-focus"><span class="muted">Today's focus:</span> <b>${esc(focus)}</b>${p.choice?.also ? ` <span class="pill soft">and ${esc(p.choice.also.toLowerCase())}</span>` : ""}${p.choice?.type ? ` <span class="pill">${esc(SESSION_TYPES[p.choice.type]?.label ?? "")}</span>` : ""}${p.choice ? ` <span class="pill soft">${esc(chosenLine(p.choice, first(r)))}</span>` : ""}${!r.archived && nextOptions(r, isoToday()).length ? ` <button type="button" class="linkish" id="refocus-btn">Change</button>` : ""}</div>${p.checkIns?.length ? `<div class="muted">Also check in on: ${p.checkIns.map((c) => esc(checkInName(c))).join(", ")}</div>` : ""}${p.auto ? `<div class="muted gr-made">${esc(madeLine(p.auto))}</div>` : ""}</div></div>
+  // Laid out as the approved mockup (mockups/redesign/visit.html, ready-phone and ready-laptop); everything else is folded under More before you go.
+  const today = isoToday(), dl = (d, o) => new Date(d).toLocaleDateString("en-GB", o), fn = esc(first(r)), qs = readyQuestions(openItems(r), p.questions, ASK_MAX, first(r));
+  const opts = r.archived ? [] : nextOptions(r, today).slice(0, 3), picked = opts.findIndex((o) => o.title === p.choice?.title);
+  const fcards = [...(picked < 0 ? [{ title: focus, why: p.choice ? chosenLine(p.choice, first(r)) : p.whyThisFocus || "Today's focus", icon: "flag", now: true }] : []), ...opts.map((o, i) => ({ ...o, i, now: i === picked }))].slice(0, 3);
+  const risks = [...r.risks].sort((a, b) => b.score - a.score), lvl = (k) => (k.score >= 7 ? ["red", "High"] : k.score >= 4 ? ["amber", "Medium"] : ["green", "Low"]);
+  const steps = openItems(r), ini = (w) => esc(String(w || "?").split(/\s+/).map((x) => x[0]).join("").slice(0, 2).toUpperCase());
+  const dueSt = (x) => (!x.due ? ["plain", "Not heard yet"] : x.due === today ? ["amber", "Due today"] : x.due < today ? ["red", `Late · ${daysBetween(x.due, today)} day${daysBetween(x.due, today) === 1 ? "" : "s"}`] : ["plain", `Due ${dl(x.due, { weekday: "short", day: "numeric", month: "short" })}`]);
+  const more = moreQuestions(openItems(r), p.questions, first(r));
+  app.innerHTML = `<div class="vs-phead"><a class="vs-back" href="#/today">${icon("back")}<span>Today</span></a><span class="vs-phead-t">Get ready</span><button type="button" class="icon-btn vs-help" data-demo="ready" aria-label="Help with Get ready">${icon("info")}</button></div>
+  ${sgTop(sg)}
+  <header class="vs-hero">${avatar(r, "lg")}<div class="grow"><p class="vs-label"><span class="vs-lap">Get ready · </span><span class="vs-ph">Visit · </span>${esc(dl(today, { weekday: "long", day: "numeric", month: "short" }))}</p><h1>${esc(r.name)}<span class="vs-lap">'s visit</span></h1></div><a class="btn vs-go" href="#/live/${id}">Start the visit ${icon("chevron", 20)}</a></header>
+  <div class="vs-props"><span><span class="vs-lap">Where</span> <b>${esc(r.room)}</b></span><span><span class="vs-lap">How long</span> <b>about an hour</b></span><span class="vs-lap">Key worker <b>${esc(workerLabel(r))}</b></span><span class="vs-lap">Last visit <b>${last ? esc(dl(last.date, { weekday: "short", day: "numeric", month: "short" })) : "none yet"}</b></span></div>
+  <section class="card vs-strip" id="vs-strip" aria-label="Before you go"></section>
+  <div class="vs-grid">
+  <section class="card vs-know"><h2>Know before you go in</h2><div class="vs-list">${risks.slice(0, 2).map((k) => `<div class="vs-rk"><div class="vs-rk-h"><b>${esc(k.name)}</b><span class="vs-pill ${lvl(k)[0]}">${lvl(k)[1]} · ${k.plan ? "has a plan" : "no plan yet"}</span></div><span class="muted">Risk ${k.score} out of 10.${k.plan ? ` Plan from ${esc(nice(k.plan))}.` : ""}</span></div>`).join("") || `<div class="vs-rk muted">No risks on file.</div>`}
+    ${sg.map((f) => `<div class="vs-rk"><div class="vs-rk-h"><b>Safeguarding</b><span class="vs-pill red">Open</span></div><span class="muted">${esc(f.reason)}</span></div>`).join("")}</div>
+    <a class="vs-link" href="#/residents/${id}/plan">See all ${risks.length} risk${risks.length === 1 ? "" : "s"}</a></section>
+  <section class="vs-focus"><div class="vs-sec-h"><div><h2>Today's focus</h2><p class="muted">Suggested from ${fn}'s plan and the last visit. Check it with ${fn} when you arrive.</p></div>${r.archived ? "" : `<button type="button" class="btn ghost vs-else" id="refocus-btn">Something else</button>`}</div>
+    <div class="vs-fcs" role="radiogroup" aria-label="Today's focus">${fcards.map((o, k) => `<label class="vs-fc${o.now ? " on" : ""}"><input type="radio" name="vs-fo" value="${o.i ?? ""}"${o.now ? " checked" : ""}${o.i == null ? " data-now" : ""}><span class="vs-fc-ic c${k}" aria-hidden="true">${icon(o.icon || "flag")}</span><span class="vs-fc-t"><b>${esc(o.title)}</b><span>${esc(o.why)}${o.also ? ` · and ${esc(o.also.toLowerCase())}` : ""}</span></span><span class="vs-radio" aria-hidden="true"></span></label>`).join("")}</div>
+    ${r.archived ? "" : `<button type="button" class="btn vs-else-ph" data-refocus>Something else</button>`}</section>
+  <section class="card vs-steps"><div class="vs-sec-h"><h2>Last time's steps</h2>${steps[0]?.from ? `<span class="vs-label">From ${esc(dl(steps[0].from, { day: "numeric", month: "short" }))}</span>` : ""}</div><p class="muted">Ask how each one went, in Check in.</p>
+    <div class="vs-list">${steps.map((x) => `<div class="vs-step"><span class="vs-av" aria-hidden="true">${ini(x.who)}</span><div><b>${esc(x.text)}</b><div class="vs-meta"><span>${esc(x.who || "Who: not given")}${x.due ? ` · by ${esc(dl(x.due, { weekday: "short", day: "numeric", month: "short" }))}` : ""}</span><span class="vs-pill ${dueSt(x)[0]}">${dueSt(x)[1]}</span></div></div></div>`).join("") || `<div class="vs-step muted">Nothing carried over from last time.</div>`}</div></section>
+  <section class="card vs-qs ask-card"><div class="vs-sec-h"><div><h2>Questions to ask</h2><p class="muted">From today's guide. You ask them on the session screen, one at a time.</p></div><span class="vs-pill green">Ready</span></div>
+    <ol class="vs-ql">${qs.map((q, i) => `<li class="ask-q" style="--i:${i}"><span class="vs-n" aria-hidden="true">${i + 1}</span><div class="grow"><label for="q${i}">${esc(q.text)}</label><textarea id="q${i}" rows="1" class="gr-ans" placeholder="Optional: their answer, their exact words in quotes" hidden></textarea></div></li>`).join("")}</ol>
+    <div class="vs-q-foot"><button type="button" class="btn ghost" id="ask-now" aria-expanded="false">Answer now (optional)</button><span class="muted" id="ask-count" aria-live="polite"></span></div>
+    ${more.length ? `<p class="vs-label vs-more-l">More from the guide, only if there's time</p><div class="vs-sugs">${more.map((q) => `<span class="vs-sug">${esc(q.text)}</span>`).join("")}</div>` : ""}</section>
+  <section class="vs-mat" id="vs-mat"><div class="vs-sec-h"><h2>Material to show</h2><span class="vs-pill plain" id="vs-mat-st">None yet</span></div><p class="muted">Sheets for today's focus. They open full screen on the session.</p><div id="vs-mat-list"><div class="muted">No material for today.</div></div></section>
+  </div>
+  <div class="row gr-more"><button type="button" class="btn ghost" id="more-btn" aria-expanded="false" aria-controls="more-prep">More before you go${fl.length ? ` <span class="count">${fl.length}</span>` : ""} ${icon("chevron", 18)}</button></div>
+  <div class="stack" id="more-prep" hidden><h2>More before you go</h2>${flowBar("ready", `#/residents/${id}`, id)}
+  <div class="row gr-who">${avatar(r, "md")}<div class="grow"><b>${esc(r.name)}</b><div class="gr-focus"><span class="muted">Today's focus:</span> <b>${esc(focus)}</b>${p.choice?.also ? ` <span class="pill soft">and ${esc(p.choice.also.toLowerCase())}</span>` : ""}${p.choice?.type ? ` <span class="pill">${esc(SESSION_TYPES[p.choice.type]?.label ?? "")}</span>` : ""}${p.choice ? ` <span class="pill soft">${esc(chosenLine(p.choice, first(r)))}</span>` : ""}${!r.archived && nextOptions(r, isoToday()).length ? ` <button type="button" class="linkish" data-refocus>Change</button>` : ""}</div>${p.checkIns?.length ? `<div class="muted">Also check in on: ${p.checkIns.map((c) => esc(checkInName(c))).join(", ")}</div>` : ""}${p.auto ? `<div class="muted gr-made">${esc(madeLine(p.auto))}</div>` : ""}</div></div>
   <div class="st-todo gr-todo"><span><b>What to do now:</b> ${esc(stageGuide("ready", { first: first(r) }).todo)}</span><button type="button" class="btn ghost sm st-demo" data-demo="ready">${icon("chevron", 16)} Show me how</button></div>
-  <div class="cta gr-start-top">${btn(`#/live/${id}`, "Start session")}</div>
   ${r.archived ? "" : checkCard(r, p, isoToday(), { esc, nice })}
   <div class="card gr-know" id="gr-know" hidden></div>
-  <div class="card ask-card"><div class="row between"><div class="label">Ask ${esc(first(r))}</div><span class="pill soft" id="ask-count" aria-live="polite"></span></div>
-    <div class="muted">You ask these on the session screen, one at a time.</div>
-    <ol class="qlist">${readyQuestions(openItems(r), p.questions, ASK_MAX, first(r)).map((q, i) => `<li class="ask-q" style="--i:${i}"><span class="ask-n" aria-hidden="true">${i + 1}</span><div class="grow"><label for="q${i}">${esc(q.text)}</label><textarea id="q${i}" rows="1" class="gr-ans" placeholder="Optional: their answer, their exact words in quotes" hidden></textarea></div></li>`).join("")}</ol>
-    ${moreAsk(r, p)}<div class="row"><button type="button" class="linkish" id="ask-now" aria-expanded="false">Answer now (optional)</button></div></div>
-  <div class="row gr-more"><button type="button" class="btn ghost" id="more-btn" aria-expanded="false" aria-controls="more-prep">More: last time, handout, checklists, paper sheet${fl.length ? ` <span class="count">${fl.length}</span>` : ""}</button></div>
-  <div class="stack" id="more-prep" hidden><h2>More before you go</h2>${fl.length ? `<div class="muted">${fl.length} flag${fl.length > 1 ? "s" : ""} below.</div>` : ""}
+  ${fl.length ? `<div class="muted">${fl.length} flag${fl.length > 1 ? "s" : ""} below.</div>` : ""}
   ${wk && !r.archived ? `<a class="sm" href="#/swap/${id}/${wk.week}">Work on something else this week</a>` : ""}
   ${handoverLite(r, last, [])}
   ${followCard(r)}
@@ -1022,9 +1069,9 @@ async function prep(id, choice) {
     <details><summary>Type up a paper sheet</summary><form id="paper-form" class="stack" data-nokeep><div class="muted">It is saved as a LATE ENTRY: the date of the visit, today's date as the day it was written, your name, and the reason "Paper sheet: no signal".</div>
       ${dateField({ id: "pp-date", label: "Date of the visit (on the sheet)", value: "", chips: dayChips(), rule: notFuture, marks: calMarks(r) })}
       <label for="pp-text">Everything the sheet says</label><textarea id="pp-text" rows="8" class="big" placeholder="Times, their answers, their words in quotes, what you did, risks worked on, proof, next steps (what, who, when)"></textarea>
-      <button class="btn">Save late entry</button></form></details></div></div>
-  ${r.session ? `<div id="gr-clock"></div>` : `<div class="muted gr-time">About an hour with them: ${esc(timeGuide())}.</div><div class="muted gr-time">From Start session you have ${hoursMins(r.signWithinMins ?? SESSION_RULES.signWithinMins)} for the session and the write-up, signed.</div>`}
-  <div class="cta">${btn(`#/live/${id}`, "Start session")}</div>`;
+      <button class="btn">Save late entry</button></form></details></div>
+  ${r.session ? `<div id="gr-clock"></div>` : `<div class="muted gr-time">About an hour with them: ${esc(timeGuide())}.</div><div class="muted gr-time">From Start session you have ${hoursMins(r.signWithinMins ?? SESSION_RULES.signWithinMins)} for the session and the write-up, signed.</div>`}</div>
+  <div class="cta vs-start-end"><p id="vs-foot-n"></p><a class="btn" href="#/live/${id}">Start the visit ${icon("chevron", 20)}</a></div>`;
   app.querySelector("#paper-print").onclick = () => paperSheet(r, readyQuestions(openItems(r), p.questions, ASK_MAX, first(r)), p.proofToCollect ?? []);
   wirePickers(app);
   app.querySelector("#paper-form").onsubmit = async (e) => {
@@ -1037,12 +1084,20 @@ async function prep(id, choice) {
   app.querySelector("#more-btn").onclick = (e) => { const m = app.querySelector("#more-prep"); m.hidden = !m.hidden; e.currentTarget.setAttribute("aria-expanded", String(!m.hidden)); if (!m.hidden) m.scrollIntoView({ block: "start" }); };
   const kept = keep(id, r.session?.startedAt);
   drawStageBar("ready", id, stageState(r, kept)); // the timer chip joins it once the session has started
+  { const c = stageChecks("ready", stageState(r, kept)), n = c.filter((x) => x.ok).length; // the same checks as the stage bar, as one strip with ticks and words
+    app.querySelector("#vs-strip").innerHTML = `<div class="vs-strip-h"><h2>Before you go</h2><b class="vs-strip-n">${n} of ${c.length} ready</b></div>${c.map((x) => `<span class="vs-tk${x.ok ? " ok" : ""}"><span class="vs-box" aria-hidden="true">${x.ok ? icon("check", 16) : ""}</span>${esc(x.label)}<span class="vs-pill ${x.ok ? "green" : "amber"}">${x.ok ? "Done" : "To do"}</span></span>`).join("")}<span class="muted vs-strip-go">You can start now.</span>`;
+    app.querySelector("#vs-foot-n").textContent = `${n} of ${c.length} ready. You can start now.`; }
   if (r.session) clockChip(app.querySelector("#gr-clock"), r.session.startedAt, r.session.signWithinMins);
   wireElaborate(app, id, kept);
   // Session guide: step by step for today's focus. The assistant can say the next step from it.
   // What to know and today's steps, short, on the screen; the whole guide is under More.
   const know = (g) => { const k = app.querySelector("#gr-know"); if (!k || !g) return; k.hidden = false;
-    k.innerHTML = `<h2 class="gr-bg">Before you go</h2>${personCard(r, first(r))}${g.know?.length ? `<div class="label">What to know about ${esc(first(r))}</div><ul class="brief gd-know">${knowLines(g.know.map((x) => x.text)).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}<div class="label">Today's steps</div><ol class="brief">${g.steps.map((x) => `<li>${esc(x.title)}</li>`).join("")}</ol><div class="muted">You go through them one at a time on the session screen.</div>${g.type === "review" ? `<a class="btn ghost sm" href="#/residents/${esc(id)}/plan">${icon("map", 16)} Open the plan and risks</a>` : ""}`; materialLine(k, g, { first: first(r), toast }); };
+    k.innerHTML = `<h2 class="gr-bg">Before you go</h2>${personCard(r, first(r))}${g.know?.length ? `<div class="label">What to know about ${esc(first(r))}</div><ul class="brief gd-know">${knowLines(g.know.map((x) => x.text)).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}<div class="label">Today's steps</div><ol class="brief">${g.steps.map((x) => `<li>${esc(x.title)}</li>`).join("")}</ol><div class="muted">You go through them one at a time on the session screen.</div>${g.type === "review" ? `<a class="btn ghost sm" href="#/residents/${esc(id)}/plan">${icon("map", 16)} Open the plan and risks</a>` : ""}`; materialLine(k, g, { first: first(r), toast });
+    // Material to show: one card per sheet, Preview opens it (materialLine wires every [data-mat] in the section).
+    const ms = app.querySelector("#vs-mat"), mats = g.material ?? [];
+    if (ms && mats.length) { app.querySelector("#vs-mat-st").className = "vs-pill green"; app.querySelector("#vs-mat-st").textContent = "Ready";
+      app.querySelector("#vs-mat-list").innerHTML = mats.map((m) => `<div class="vs-matc"><div class="vs-mat-art" aria-hidden="true">${icon("list", 36)}</div><div><b>${esc(m.name)}</b><p>For: ${esc(g.steps?.[m.step]?.title ?? "today's focus")}</p><button type="button" class="btn ghost sm" data-mat="${esc(m.id)}">Preview</button></div></div>`).join("");
+      materialLine(ms, g, { first: first(r), toast }); } };
   know(r.prep.guide);
   guideCard(app.querySelector("#gd"), { api, r, first: first(r), draft: kept, toast, open: openItems(r), onReady: know, auto: true }).then((gd) => (app.pageState = () => ({ guide: gd.state() })));
   // Ask card: a tick and "2 of 4 answered" as answers go in; boxes grow with the answer.
@@ -1461,9 +1516,11 @@ async function session(id, step = "") {
   const scr = (k, q, body) => `<details class="card wu-sec" data-scr="${k}"><summary><span class="wu-head"><b>${TITLE[k]}</b><span class="wu-hint muted">${esc(HINT[k])}</span><span class="wu-prev muted" data-prev></span><span class="wu-need" data-need></span></span><span class="wu-state" data-state></span></summary>
     <div class="stack wu-body"><div class="wu-q">${q}</div>${INFO[k] ? `<details class="scr-info"><summary>Why and what to do</summary><div><b>Why:</b> ${INFO[k][0]}</div><div><b>What to do:</b> ${INFO[k][1]}</div></details>` : ""}<div class="coach" role="note" hidden></div>${body}</div></details>`;
   const stage = stageForTab("session", step, lv.stage), sctx = { first, focus: p.mainFocus, me };
-  app.innerHTML = `${flowBar(stage, lv.live ? `#/live/${id}/felt` : `#/prep/${id}`, id)}
+  // Laid out as the approved mockup (mockups/redesign/writeup.html): Back, who and Saved; Tell me, Check, Sign; the title. The 8-stage bar and How this works are under More at the bottom.
+  app.innerHTML = `<div class="vs-fm"><a class="vs-fm-back" href="${lv.live ? `#/live/${id}/felt` : `#/prep/${id}`}">${icon("back")}<span>Back</span></a><div class="vs-fm-who"><b>${esc(r.name)}</b><span>Write-up · ${esc(new Date(sess.date).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }))}</span></div><div class="vs-fm-saved" id="vs-fm-saved"></div></div>
+  <ol class="vs-wsteps" id="vs-wsteps" aria-label="Write-up steps"></ol>
   <h1 tabindex="-1" id="wu-h">${STAGES[stageAt(stage)].title}</h1>
-  <details class="st-fold"><summary>How this works</summary><div id="wu-heads">${["tell", "check", "sign"].map((k) => `<div data-stage-part="${k}">${stageHeadHtml(k, sctx)}</div>`).join("")}</div></details>
+  <p class="vs-lede" data-stage-part="tell">Say or type what happened, in your own words. I'll sort it into the parts of the note.</p><p class="vs-lede" data-stage-part="check">Written only from what you said. Change any part before you read it back.</p>
   <ol class="wr-path" id="wr-path" data-stage-part="tell" aria-label="What to do, in order"></ol>
   <div data-stage-part="tell">${tellCard({ first })}
   <div class="card left-card" id="left" aria-live="polite" data-nokeep></div></div>
@@ -1549,8 +1606,11 @@ async function session(id, step = "") {
   </div></div>
   <div data-stage-part="check"><div class="card full-card" id="full" aria-live="polite" hidden></div><div class="card muted" id="no-note">Write the full note first: it's at the bottom of Tell me and fill the gaps. <a href="#/session/${esc(id)}/tell">Go back</a></div></div>
   <div id="sign-host"></div>
-  <div class="cta st-nav" id="st-nav"></div>`;
+  <div class="cta st-nav" id="st-nav"></div>
+  <details class="card vs-wmore"><summary>More: how this works, and all 8 stages</summary>${flowBar(stage, lv.live ? `#/live/${id}/felt` : `#/prep/${id}`, id)}
+  <div id="wu-heads">${["tell", "check", "sign"].map((k) => `<div data-stage-part="${k}">${stageHeadHtml(k, sctx)}</div>`).join("")}</div></details>`;
   const saved = keep(id, sess.startedAt), v = (s) => app.querySelector(s).value.trim(), $ = (s) => app.querySelector(s);
+  { const ds = $("#draft-status"); if (ds) $("#vs-fm-saved").append(ds); } // Saved sits top right, as in the mockup
   $("#loc-also").open = !!v("#loc2");
   // The parts in the note's order, in 3 sections (the boxes and their ids are unchanged). placeParts puts each where it belongs.
   const groupOf = Object.fromEntries(GROUPS.flatMap(([, ks], g) => ks.map((k) => [k, g]))), secEl = (g) => $(`.wu-group[data-group="${g}"]`);
@@ -1665,6 +1725,9 @@ async function session(id, step = "") {
     $("#no-note").hidden = !!$("#sign-host").firstElementChild || !$("#full").hidden;
     if (saved.stage !== k) { saved.stage = k; saved.store(); }
     drawStageBar(k, id, wuState());
+    { const ws = wuState(), cur = k === "tell" ? 0 : stageChecks("check", ws).every((c) => c.ok) ? 2 : 1; // Tell me, Check, Sign: the mockup's step bar
+      if (cur === 1) $("#wu-h").textContent = STAGES[stageAt("check")].title; // Check the note until it has no must-fix items, then Read back and sign
+      $("#vs-wsteps").innerHTML =["Tell me", "Check", "Sign"].map((w, i) => `<li class="${i < cur ? "done" : i === cur ? "now" : ""}"${i === cur ? ' aria-current="step"' : ""}><i aria-hidden="true">${i < cur ? icon("check", 14) : i + 1}</i>${w}${i < cur ? '<span class="sr">, done</span>' : ""}</li>`).join(""); }
     const [prev, next] = NAV[k];
     $("#st-nav").innerHTML = `${prev ? `<a class="btn ghost" href="#/session/${esc(id)}/${prev}">${icon("back", 18)} Back</a>` : `<a class="btn ghost" href="#/live/${esc(id)}/felt">${icon("back", 18)} Back to the session</a>`}${next && $("#sign-host").firstElementChild ? `<a class="btn" href="#/session/${esc(id)}/${next}">Next: check and sign ${icon("chevron", 18)}</a>` : ""}`;
     if (url && location.hash !== `#/session/${id}/${k}`) history.replaceState(null, "", `#/session/${id}/${k}`);
@@ -2110,13 +2173,50 @@ async function dashboard() {
   const plans = lead ? await api("/api/staffplans").catch(() => ({})) : {};
   const items = lead ? byUrgency([...residents.flatMap((r) => itemsFor(r, today)), ...planItems(plans)]) : [];
   const stat = (label, value, sub = "") => `<div class="card stat"><div class="muted">${label}</div><div class="big">${value}</div>${sub ? `<div class="muted">${esc(sub)}</div>` : ""}</div>`;
-  // One row of key numbers: what needs a manager first; the managing agent keeps its figures.
-  const stats = lead ? stat("Safeguarding concerns", items.filter(isSafeguarding).length ? `<b class="bad">${items.filter(isSafeguarding).length}</b>` : 0) + stat("Urgent or late", items.filter((x) => urgency(x) === 1).length)
-      + stat("Notes waiting to be signed", items.filter((x) => x.kind === "Note not signed").length) + stat("No key worker", (n => (n ? `<b class="bad">${n}</b>` : 0))(residents.filter((r) => !r.worker).length)) + stat("Files audited RED", red) + stat("Residents", d.residents)
-    : stat("Properties", properties.length) + stat("Residents", d.residents) + stat("Notes on file", d.notes) + stat("No roadmap yet", d.noRoadmap.length) + stat("Files audited RED", red);
-  // Needs you now: the top 5, safeguarding first; Show all opens the full team list below.
-  const needs = lead ? `<section class="card needs-now" aria-labelledby="nn-h"><div class="row between"><h2 id="nn-h">Needs you now <span class="count">${items.length}</span></h2>${items.length > NEEDS_NOW ? `<button type="button" class="link-btn" data-open-fold="dash-oversight">Show all ${items.length}</button>` : ""}</div>
-    <div class="ov-list">${needsNow(items).map(itemRow).join("") || `<div class="banner GREEN">No one needs attention. Nice work ✓</div>`}</div></section>` : "";
+  const bad = (n) => (n ? `<b class="bad">${n}</b>` : 0), sg = items.filter(isSafeguarding).length, late = items.filter((x) => urgency(x) === 1), unsigned = items.filter((x) => x.kind === "Note not signed").length;
+  const staff = new Set(residents.map((r) => r.worker).filter(Boolean)).size, people = (n) => `${n} ${n === 1 ? "person" : "people"}`;
+  // One strip of key numbers, each a figure and its words: what needs a manager first; the managing agent keeps its figures.
+  const fig = (value, label) => `<div class="ov-kpi"><div class="big">${value}</div><div>${label}</div></div>`;
+  // No key worker and RED files are not tiles in the mockup: they are urgent items in Needs you now, a row in Your team and a column in Properties.
+  const stats = lead ? `<div class="card ov-kpis">${fig(bad(sg), "Safeguarding concerns open") + fig(bad(late.length), `Urgent or late${late.length ? `, for ${people(new Set(late.map((x) => x.r.name)).size)}` : ""}`)
+      + fig(unsigned, "Notes waiting to be signed") + fig(d.residents, `People supported by ${staff} staff`)}</div>`
+    : `<div class="grid stats">${stat("Properties", properties.length) + stat("Residents", d.residents) + stat("Notes on file", d.notes) + stat("No roadmap yet", d.noRoadmap.length) + stat("Files audited RED", red)}</div>`;
+  // "Team today" in sentences: how much is urgent, what most of it is, and safeguarding in words.
+  const top = Object.entries(Object.groupBy(late, (x) => x.kind)).sort((a, b) => b[1].length - a[1].length)[0];
+  const SAY = { "Note not signed": "notes waiting to be signed", "No risk plan": "high risks with no risk plan", "No contact": "people not seen for too long", "Action overdue": "actions past their date", "No key worker": "people with no key worker", "File audit RED": "files audited RED" };
+  const say = lead ? `<p class="ov-say"><b>${late.length ? `${late.length} ${late.length === 1 ? "thing is" : "things are"} urgent or late.` : "Nothing is urgent or late."}</b>
+    ${top && top[1].length > 1 ? ` ${top[1].length === late.length ? "All are" : top[1].length * 2 > late.length ? "Most are" : `${top[1].length} are`} ${esc(SAY[top[0]] ?? `“${top[0].toLowerCase()}”`)}.` : ""} <span class="${sg ? "ov-say-sg" : ""}">${sg ? `${sg} safeguarding ${sg === 1 ? "concern is" : "concerns are"} open.` : "No safeguarding concerns are open."}</span></p>` : "";
+  // Needs you now: grouped by person, safeguarding first, up to 2 things each; Show more opens the full list in Team oversight below.
+  const groups = needsGroups(items), hidden = groups.slice(NEEDS_PEOPLE), things = (n) => `${n} ${n === 1 ? "thing" : "things"}`;
+  const SELF = ["No risk plan", "No contact", "Note not signed", "No key worker", "Records requested"]; // their text says what they are; the rest get their kind first
+  const line = (x) => `<a class="ov-line" href="${x.href}"><span class="pill ${isSafeguarding(x) || !x.level ? "RED" : x.level === 1 ? "AMBER" : "soft"} td-st">${needsWord(x)}</span><span>${SELF.includes(x.kind) ? "" : `${esc(x.kind)}: `}${esc(x.text)}</span></a>`;
+  const person = (g) => { const r = g[0].r, noKw = g[0].kind === "No key worker", more = g.slice(NEEDS_EACH);
+    return `<li class="ov-p">${avatar(r)}<div class="txt"><div class="ov-pwho"><b>${esc(r.name)}</b> <span class="muted">· ${[r.id ? esc(r.worker || "No key worker") : "Staff action plan", [r.room?.split(",")[0], r.property].filter(Boolean).map(esc).join(", ")].filter(Boolean).join(" · ")}${r.workerOffList ? ' <span class="tag">not on staff list</span>' : ""}</span></div>
+      ${g.slice(0, NEEDS_EACH).map(line).join("")}${more.length ? `<a class="ov-extra" href="${more[0].href}">${more.length} more ${more.length === 1 ? `thing for ${esc(r.name.split(" ")[0])}: ${esc(more[0].kind.toLowerCase())}, ${esc(more[0].text)}` : `things for ${esc(r.name.split(" ")[0])}`}</a>` : ""}</div>
+      <a class="btn ${noKw ? "" : "ghost "}ov-open" href="${g[0].href}"${noKw ? "" : ` aria-label="Open ${esc(r.name)}"`}>${noKw ? "Choose a key worker" : "Open"}</a></li>`; };
+  const needs = lead ? `<section class="card needs-now" aria-labelledby="nn-h"><div class="row between"><h2 id="nn-h">Needs you now</h2>${items.length ? `<span class="pill soft td-st">${people(groups.length)} · ${things(items.length)}</span>` : ""}</div>
+    <div class="muted">Grouped by person, most urgent first. Up to ${NEEDS_EACH} things each.</div>
+    ${groups.length ? `<ul class="ov-people">${groups.slice(0, NEEDS_PEOPLE).map(person).join("")}</ul>` : `<div class="banner GREEN">No one needs attention. Nice work ✓</div>`}
+    ${hidden.length ? `<button type="button" class="btn quiet ov-more" data-open-fold="dash-oversight">Show ${people(hidden.length).replace(/ (person|people)$/, " more $1")} (${things(hidden.flat().length)})</button>` : ""}</section>` : "";
+  // Your team: each worker, how many people they support and how those people are doing (words, and a dot per person).
+  // This week: the weekly report's own figures for the week so far (the server works them out; none if offline).
+  const wk = lead ? await api(`/api/weekly?from=${today}`).catch(() => null) : null, wf = (k) => wk?.figures?.find((x) => x.key === k);
+  const span = (a, b) => { const f = (x, o) => new Date(`${x}T12:00`).toLocaleDateString("en-GB", o); return `${f(a, { weekday: "long", day: "numeric" })} to ${f(b, { weekday: "long", day: "numeric", month: "long" })}`; };
+  const worst = new Map(); for (const x of items) if (x.r.id) worst.set(x.r.id, Math.min(worst.get(x.r.id) ?? 9, x.level));
+  const STATE = [["red", "urgent"], ["amber", "late"], ["green", "on track"]], stateOf = (r) => Math.min(worst.get(r.id) ?? 2, 2);
+  const teamRows = Object.entries(Object.groupBy(residents.filter((r) => !r.archived), (r) => r.worker || "")).sort(([a], [b]) => (!a) - (!b) || a.localeCompare(b)).map(([w, list]) => {
+    const n = STATE.map((_, i) => list.filter((r) => stateOf(r) === i).length);
+    return `<li class="ov-tm">${w ? avatar({ name: w }, "sm") : '<span class="avatar sm" aria-hidden="true">?</span>'}<div class="txt">${w ? `<a href="#/worker/${encodeURIComponent(w)}"><b>${esc(w)}${w === user().name ? " (you)" : ""}</b></a>` : `<a href="#/residents"><b>No key worker yet</b></a>`}
+      <span class="muted">${people(list.length)} · ${STATE.map(([, word], i) => (n[i] ? `${n[i]} ${word}` : "")).filter(Boolean).join(", ")}</span>
+      <span class="ov-dots" aria-hidden="true">${list.slice(0, 40).map((r) => `<i class="${STATE[stateOf(r)][0]}"></i>`).join("")}${list.length > 40 ? `<small>+${list.length - 40}</small>` : ""}</span></div></li>`;
+  }).join("");
+  const side = lead ? `<div class="ov-side"><section class="card ov-team" aria-labelledby="tm-h"><h2 id="tm-h">Your team</h2><div class="muted">Each dot is one person they support.</div><ul>${teamRows}</ul>
+      <div class="ov-key" aria-hidden="true"><span><i class="green"></i>On track</span><span><i class="amber"></i>Late</span><span><i class="red"></i>Urgent</span></div></section>
+    <section class="card ov-week" aria-labelledby="wk-h"><h2 id="wk-h">This week</h2>${wk ? `<div class="muted">${esc(span(wk.from, wk.to))}</div>
+      <dl>${[["Visits done", wf("done") && `${wf("done").value} of ${wf("done").of} planned`], ["Notes written on the day", wf("onDay") && `${wf("onDay").value} of ${wf("onDay").value + wf("late").value}`],
+        [wf("signedOnTime")?.label, wf("signedOnTime")?.value != null && `${wf("signedOnTime").value}%`], ["Safeguarding concerns", wf("safeguarding") && (wf("safeguarding").value ? `${wf("safeguarding").value} raised` : "None raised")]]
+        .filter(([, v]) => v).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>` : ""}
+      <a class="btn ghost" href="#/weekly">Open the weekly report</a></section></div>` : "";
   const menu = [["#/weekly", "Weekly report"], ...(canOpenPage(role, "progress") ? [["#/progress", "Progress by worker"]] : []), ...(canOpenPage(role, "digest") ? [["#/digest", "Due this week"]] : []), ...(canEditProps() ? [["#/property/new", "Add property"]] : []), ...(role === "admin" ? [["#/import/properties", "Import properties from a spreadsheet"]] : []), ["#/residents", "See all residents"]];
   // Managing agent: steps done alone per property, last 12 weeks (counts from the server, no names or text). outcomes.js
   const aloneCell = (list) => { if (role !== "agent") return ""; const a = list.reduce((n, r) => n + (r.indep?.alone ?? 0), 0), d = list.reduce((n, r) => n + (r.indep?.done ?? 0), 0); return `<td>${d >= 5 ? `${Math.round((a / d) * 100)}% <span class="muted">(${a} of ${d})</span>` : `<span class="muted">Not enough yet</span>`}</td>`; };
@@ -2130,12 +2230,12 @@ async function dashboard() {
     <div class="ragbar"><div style="width:${w(d.rag.GREEN)};background:var(--green)"></div><div style="width:${w(d.rag.AMBER)};background:var(--amber)"></div><div style="width:${w(d.rag.RED)};background:var(--red)"></div></div>`;
   const recent = d.recent.length ? d.recent.map((n) => `<a class="line"${canOpenPage(role, "residents", n.id) ? ` href="#/residents/${n.id}/sessions"` : ""}><div class="row between"><div><b>${esc(n.resident)}</b> · ${esc(nice(n.date))} · ${esc(n.worker)}</div>${rag(n.rag, n.score != null ? ` ${n.score}/20` : "")}</div><div class="muted clamp">${esc(n.text)}</div></a>`).join("") : `<div class="muted">No notes yet. Signed notes show here.</div>`;
   const reqs = role === "agent" ? "" : requestsCard(residents), over = oversight(residents, today, role, plans);
-  app.innerHTML = `<div class="row between"><h1>Dashboard</h1><div class="row">${addBtn()}
+  app.innerHTML = `<div class="ov-head"><div><div class="ov-date">${esc(new Date(`${today}T12:00`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }))}${lead ? ` · ${esc(user().name)}'s team` : ""}</div><h1>${lead ? "Team today" : "Dashboard"}</h1></div><div class="row">${lead ? (canAdd() ? `<a class="btn ghost ov-add" href="#/add">Add a resident</a>` : "") : addBtn()}
     <details class="row-menu rp-more"><summary class="btn ghost" aria-label="More pages">${icon("more", 20)}<span class="rp-more-l">More</span></summary><div class="menu">${menu.map(([h, l]) => `<a href="${h}"><span>${esc(l)}</span></a>`).join("")}</div></details></div></div>
+  ${say}
   ${lead ? sgStrip(items) : ""}
-  <div class="grid stats">${stats}</div>
-  ${needs}
-  ${new Date().getDay() === 1 ? `<a class="card line" href="#/weekly"><b>Last week's report is ready</b> <span class="muted">Open the weekly report.</span></a>` : ""}
+  ${stats}
+  ${lead ? `<div class="ov-dash">${needs}${side}</div>` : new Date().getDay() === 1 ? `<a class="card line" href="#/weekly"><b>Last week's report is ready</b> <span class="muted">Open the weekly report.</span></a>` : ""}
   ${over ? fold("dash-oversight", "Team oversight", over, { hint: "Every issue with filters, and each support worker" }) : fold("dash-flags", "Flags", flagRollup(residents) || `<div class="muted">No flags. Nothing needs a look.</div>`)}
   ${fold("dash-day", "Today's audit", `<div id="day-slot"></div>`, { hint: "Notes still to sign today" })}
   ${reqs ? fold("dash-requests", "Records requested", reqs) : ""}
@@ -2159,15 +2259,32 @@ async function todayPage() {
   const day = dayCounts(residents, today, u.role, u.name), mine = day.mine; // the same counts as the welcome card
   // Cover: tenants whose session you picked up (their file is open to you), then teammates' tenants you could pick up (names only).
   const team = [...residents.filter((r) => !mine.includes(r)), ...(u.role === "worker" ? await api("/api/pickup").catch(noSignal([])) : [])];
-  const card = (r, late) => {
-    const d = sinceContact(r, today), last = sessions(r).filter((s) => s.kind === "support").at(-1);
+  const since = (r) => sinceContact(r, today), lastSeen = (r) => (since(r) === null ? "never seen" : since(r) === 0 ? "seen today" : `last seen ${new Date(Date.parse(today) - since(r) * 864e5).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" })}`);
+  const seen = (r) => { const d = since(r); return d === null ? "Never seen" : d === 0 ? "Seen today" : `Last seen ${d} day${d > 1 ? "s" : ""} ago`; };
+  const where = (r) => [r.room.split(",")[0], r.property].filter(Boolean).map(esc).join(" · ");
+  const lp = (laptop, phone) => (laptop === phone ? laptop : `<span class="td-l">${laptop}</span><span class="td-p">${phone}</span>`); // words that differ by screen, as in the mockup
+  // Up next (big card) for the first person, Later today rows for the rest. Every status has a word, not just a colour.
+  // Anything else about a person (next visit pill, sessions by others, Record contact for the rest) is one tap away on their page.
+  const card = (r, late, big) => {
     const focus = r.prep?.mainFocus ?? r.nextPrep?.mainFocus ?? openItems(r)[0]?.text ?? [...r.risks].sort((a, b) => b.score - a.score)[0]?.name ?? "First visit";
-    const main = mainAction(r, { canAdd: canAdd(), draftHref: draftHref(r) }); // the profile's main button: Get ready, or Carry on with session
-    return `<div class="card today-card"><div class="row">${avatar(r, "md")}<div><h2><a href="#/residents/${r.id}">${esc(r.name)}</a>${late ? ' <span class="pill RED">Overdue</span>' : ""}</h2><div class="muted">${esc(r.room.split(",")[0])} · ${d === null ? "Never seen" : d === 0 ? "Seen today" : `Last seen ${d} day${d > 1 ? "s" : ""} ago`}</div></div></div>
-      <div><span class="label">Focus</span> ${esc(focus)} ${nextPill(r)}</div>
-      ${last && last.worker !== r.worker ? `<div><a class="pill soft" href="#/visit/${r.id}/${last.id}">Session by ${esc(last.worker)} on ${esc(nice(last.date))}</a></div>` : ""}
-      <div class="cta-inline">${btn(`#/record/${r.id}`, "Record contact", true)}${(main ? btn(main.href, main.label) : "")}</div></div>`;
+    const main = mainAction(r, { canAdd: canAdd(), draftHref: draftHref(r) }); // the profile's main button: Get ready (Start visit here), or Carry on with session
+    const over = since(r) === null ? 0 : since(r) - contactEvery(r), long = late && over > 0 ? `Overdue ${over} day${over > 1 ? "s" : ""}` : late ? "Overdue" : "Due today";
+    const st = (words) => `<span class="pill ${late ? "RED" : "AMBER"} td-st">${words}</span>`;
+    if (!big) return `<li><a class="td-li today-card" href="#/residents/${r.id}">${avatar(r)}<span class="txt"><b>${esc(r.name)}</b><span>${esc(focus)}</span><span class="td-l">${st(long)}</span></span><span class="td-p">${st(late ? "Overdue" : "Due today")}</span>${icon("chevron", 20)}</a></li>`;
+    const high = r.risks.filter((k) => k.score >= 5).sort((a, b) => b.score - a.score);
+    return `<article class="card td-next today-card" aria-labelledby="td-next-h"><div class="td-k"><span id="td-next-h">Up next</span>${st(long)}</div>
+      <div class="td-who">${avatar(r, "lg")}<div class="grow"><h2><a href="#/residents/${r.id}">${esc(r.name)}</a></h2><div class="muted">${where(r)}<span class="td-l"> · ${lastSeen(r)}</span></div></div><a class="td-open" href="#/residents/${r.id}">Open ${esc(first(r))}'s page</a></div>
+      <div class="td-boxes"><div class="td-box"><b>Today's focus</b>${esc(focus)}</div>
+        ${high.length ? `<div class="td-box td-risks"><b>Before you go</b><div class="td-tags">${high.map((k) => `<span class="pill RED td-st">${esc(k.name)} · High${k.plan ? "" : ", no plan yet"}</span>`).join("")}</div></div>` : ""}</div>
+      <div class="td-acts">${main ? `<a class="btn td-main" href="${main.href}">${esc(main.label === "Get ready" ? "Start visit" : main.label)}</a>` : ""}<div class="td-two"><a class="btn quiet" href="#/record/${r.id}">${icon("phone", 18)}Record a call</a>${canAdd() ? `<a class="btn quiet" href="#/residents/${r.id}/sessions?miss" aria-label="Not today: record a missed visit for ${esc(r.name)}"><svg class="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Not today</a>` : ""}</div></div></article>`;
   };
+  // Finish off: one row per session still to write up or sign, how long is left to sign it, and the late-entry rule after 48 hours.
+  const todo = (r) => { const c = signClock(r.session.startedAt, new Date(), r.session.signWithinMins), lateEntry = !canWriteNote(r.session.startedAt), f = esc(first(r));
+    const title = lateEntry ? `${lp(`Write a late entry for ${f}'s visit`, `Late entry for ${f}'s visit`)}` : r.draft ? lp(`Sign your note for ${f}'s visit`, `Sign ${f}'s visit note`) : `Write up ${f}'s visit`;
+    const sub = lateEntry ? `Over ${TIMING.lateEntryHours} hours, so it needs a late entry with the reason` : `${lp(`Started ${esc(new Date(`${r.session.date}T12:00`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }))}`,r.draft ? "Not signed yet" : "Not written up yet")}${c ? ` · ${esc(c.text)}` : ""}`;
+    const go = lateEntry ? btn(`#/session/${r.id}`, "Write late entry") : `<a class="btn td-l" href="${draftHref(r)}">${r.draft ? "Read and sign" : "Write up"}</a><a class="btn ghost td-p" href="${draftHref(r)}">${r.draft ? "Sign" : "Write up"}</a>`;
+    return `<div class="td-todo"><span class="td-tick" aria-hidden="true"></span><div class="txt"><b>${title}</b><span class="muted${c?.state === "over" || lateEntry ? " bad" : ""}">${sub}</span></div>
+      <span class="pill ${lateEntry ? "RED" : "AMBER"} td-st td-l">${lateEntry ? "Late entry" : r.draft ? "Not signed" : "Not written up"}</span>${go}</div>`; };
   const due = day.due, late = day.late;
   const open = day.notes; // unfinished sessions: their draft is waiting
   const byOthers = mine.flatMap((r) => sessions(r).filter((s) => s.worker && s.worker !== r.worker && s.worker !== u.name && daysBetween(s.date, today) <= 7).map((s) => ({ r, s })));
@@ -2184,8 +2301,12 @@ async function todayPage() {
     <div class="muted">Tenants of others in your team. Picking one up starts a session in your name and opens their file to you until the note is signed or the session is cancelled. Their key worker sees the note.</div>
     <label for="pk-q">Search by name or room</label><input id="pk-q" type="search" autocomplete="off">
     <div id="pk-list" class="stack">${team.map((r) => `<div class="row between" data-q="${esc(`${r.name} ${r.room}`.toLowerCase())}"><span><b>${esc(r.name)}</b> <span class="muted">· ${esc(r.room.split(",")[0])} · key worker ${esc(r.worker)}</span></span>${!residents.includes(r) ? `<button type="button" class="btn ghost sm" data-pick="${esc(r.id)}">Pick up</button>` : btn(`#/prep/${r.id}`, "Get ready", true)}</div>`).join("")}</div></details>` : ""}`;
-  app.innerHTML = `<div><h1>Today</h1><div class="muted">${esc(nice(today))}${u.role === "worker" ? ` · ${esc(u.name)}'s residents` : ""}</div></div>
-  ${todaySections({ sg: sgStrip(all), writeUp: open.map((r) => draftCard(r).replace("<b>", `<b>${esc(r.name)}: `)), toSee: [...late.map((r) => card(r, true)), ...due.map((r) => card(r))], more, openMore: !mine.length })}`;
+  const order = [...late.map((r) => [r, true]), ...due.map((r) => [r, false])], rest = mine.filter((r) => !late.includes(r) && !due.includes(r));
+  // The rest of the person's residents, so nobody is out of sight now there is no side list.
+  const week = rest.length ? fold("today-week", "Rest of the week", `<ul class="td-list">${rest.map((r) => `<li class="td-li">${avatar(r)}<div class="txt"><a class="td-name" href="#/residents/${r.id}">${esc(r.name)}</a><span class="muted">${where(r)} · ${seen(r)}</span></div></li>`).join("")}</ul>`, { count: rest.length, hint: "Not due today" }) : "";
+  app.innerHTML = todaySections({ sg: sgStrip(all), writeUp: open.filter((r) => r.session && !r.archived).map(todo), toSee: order.map(([r, l], i) => card(r, l, i === 0)), week, more, openMore: !mine.length,
+    day: { date: new Date(`${today}T12:00`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }), name: esc(u.name), done: mine.filter((r) => sinceContact(r, today) === 0).length, next: order[0] ? esc(first(order[0][0])) : "",
+      seen: mine.filter((r) => sinceContact(r, today) === 0).map((r) => esc(first(r))).join(", ") } });
   // The day's summary and planner need signal; the residents above do not.
   app.querySelector("#more-top").innerHTML = (await todayCard(api).catch(noSignal(""))) + (u.role === "worker" ? await planTodayCard(api).catch(noSignal("")) : "") + requestsCard(mine);
   if (canAssist()) assistantChat(app.querySelector("#asst"), { prompts: [due[0] || late[0] ? `Prepare today's session for ${first(due[0] || late[0])}` : "", ...DASH_PROMPTS("")].filter(Boolean) });
@@ -2362,9 +2483,10 @@ async function filesPage() {
 async function auditsPage() {
   const list = [...residents].sort((a, b) => ({ RED: 0, AMBER: 1, GREEN: 2 }[a.audit?.rag] ?? -1) - ({ RED: 0, AMBER: 1, GREEN: 2 }[b.audit?.rag] ?? -1));
   const n = (k) => residents.filter((r) => (r.audit?.rag ?? "none") === k).length;
-  app.innerHTML = `<div class="row between"><h1>Audits</h1><div class="row"><a class="btn" href="#/dayaudit">Today's audit</a><a class="btn ghost" href="#/workers">Workers</a><a class="btn ghost" href="#/supportlog">Analyse support log</a></div></div><div class="chips"><span class="pill soft">Not audited ${n("none")}</span>${rag("RED", ` ${n("RED")}`)}${rag("AMBER", ` ${n("AMBER")}`)}${rag("GREEN", ` ${n("GREEN")}`)}</div><div class="muted">Not yet audited first, then RED, AMBER, GREEN.</div>
-  <div class="card"><div class="scroll"><table class="tbl"><tr><th>Resident</th><th>Worker</th><th>Result</th><th>Date</th><th></th></tr>
-  ${list.map((r) => `<tr><td><a href="#/residents/${r.id}/audit">${esc(r.name)}</a></td><td>${esc(workerLabel(r))}</td><td>${r.audit ? `${rag(r.audit.rag, ` ${r.audit.total}/20`)}${auditReason(r.audit) ? `<div class="muted">${esc(auditReason(r.audit))}</div>` : ""}` : `<span class="pill soft">Not audited</span>`}</td><td>${r.audit ? esc(nice(r.audit.today)) : "–"}</td><td><a href="#/audit/${r.id}">${r.audit ? "Open" : "Run audit"}</a>${r.audit?.version === 2 ? ` · <button type="button" class="linkish" data-tochat="${esc(r.id)}">Send to chat</button>` : ""}</td></tr>`).join("")}</table></div></div>`;
+  app.innerHTML = `<div class="au-list"><div class="au-head"><div><p class="au-k">Audits · every resident's file · ${residents.length} residents</p><h1>Audits</h1></div><div class="row"><a class="btn" href="#/dayaudit">Today's audit</a><a class="btn ghost" href="#/workers">Workers</a><a class="btn ghost" href="#/supportlog">Analyse support log</a></div></div>
+  <div class="au-counts"><div><b>${n("none")}</b><span class="pill soft">Not audited</span></div>${["RED", "AMBER", "GREEN"].map((k) => `<div><b>${n(k)}</b>${rag(k)}</div>`).join("")}</div><div class="muted">Not yet audited first, then RED, AMBER, GREEN.</div>
+  <div class="card"><div class="scroll"><table class="tbl au-tbl"><tr><th>Resident</th><th>Worker</th><th>Result</th><th>Date</th><th><span class="sr">Open</span></th></tr>
+  ${list.map((r) => `<tr><td><a href="#/residents/${r.id}/audit">${esc(r.name)}</a></td><td data-l="Key worker">${esc(workerLabel(r))}</td><td>${r.audit ? `${rag(r.audit.rag, ` ${r.audit.total}/20`)}${auditReason(r.audit) ? `<div class="muted">${esc(auditReason(r.audit))}</div>` : ""}` : `<span class="pill soft">Not audited</span>`}</td><td data-l="Audited">${r.audit ? esc(nice(r.audit.today)) : "–"}</td><td><a href="#/audit/${r.id}">${r.audit ? "Open" : "Run audit"}</a>${r.audit?.version === 2 ? ` · <button type="button" class="linkish" data-tochat="${esc(r.id)}">Send to chat</button>` : ""}</td></tr>`).join("")}</table></div></div></div>`;
   app.querySelectorAll("[data-tochat]").forEach((b) => (b.onclick = () => { const r = find(b.dataset.tochat); sendToChat({ kind: "audit", id: r.id }, { toast, keyWorker: r.worker }).catch(fail); }));
 }
 
@@ -2495,8 +2617,9 @@ function reminders(page) {
     return `<div class="row between wrap">${!canWriteNote(s.startedAt) ? `<span><b>${esc(r.name)}</b>: over ${TIMING.lateEntryHours} hours, so it needs a late entry with the reason</span>${btn(`#/session/${r.id}`, "Write late entry")}`
       : `<span><a href="#/session/${r.id}/did">${esc(r.name)}</a>${s.date === today ? "" : `: from ${esc(nice(s.date))}, still fine until ${esc(at(deadline(s)))} (it will show as written a day after)`}</span>`}</div>`;
   };
-  const slot = app.querySelector("#write-up h2"), html = `<details class="card reminder"${late.length === list.length ? " open" : ""}><summary><b>Before you finish:</b> ${bannerTitle(list.length, late.length)}</summary><div class="muted">A couple of minutes each:</div>${list.map(line).join("")}</details>`;
-  if (slot) slot.insertAdjacentHTML("afterend", html); else app.insertAdjacentHTML("afterbegin", html); // on Today it sits in Still to write up
+  if (app.querySelector("#write-up .td-todo")) return; // Today's Finish off already lists these, with the late-entry rule, so no second banner
+  const slot = app.querySelector("[data-fold='dash-oversight']"), html = `<details class="card fold reminder"${late.length === list.length ? " open" : ""}><summary><b>Before you finish:</b> ${bannerTitle(list.length, late.length)}</summary><div class="fold-body stack"><div class="muted">A couple of minutes each:</div>${list.map(line).join("")}</div></details>`;
+  if (slot) slot.insertAdjacentHTML("beforebegin", html); else app.insertAdjacentHTML("afterbegin", html); // on the Dashboard it is the first folded section under the mockup's screen
 }
 
 // ---------- Router: the URL always matches the screen ----------
@@ -2606,7 +2729,7 @@ addEventListener("hashchange", () => document.body.classList.contains("signed-ou
 app.innerHTML = `<div class="card skel boot" aria-hidden="true"><div class="bar" style="width:38%"></div><div class="bar" style="width:92%"></div><div class="bar" style="width:76%"></div></div>`;
 // Docked panel only fits on wide screens: re-check when the window is resized.
 matchMedia("(min-width: 1280px)").addEventListener("change", (e) => {
-  if (!document.getElementById("panel").hidden) document.body.classList.toggle("panel-open", e.matches && localStorage.getItem("panel") !== "closed");
+  if (!document.getElementById("panel").hidden) document.body.classList.toggle("panel-open", e.matches && panelOpen());
   if (e.matches) document.body.classList.remove("sheet-open");
 });
 // Start: no session shows the sign-in page; a temporary password must be changed first.

@@ -5,11 +5,11 @@
   .shell,body.panel-open .shell,body.no-side .shell,body.no-side.panel-open .shell{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr}
   body.panel-open .shell,body.no-side.panel-open .shell{grid-template-columns:minmax(0,1fr) 320px}
   .side,.drawer-btn,.rail-sep{display:none!important}
-  html .shell .rail{overflow:visible;grid-column:1/-1;grid-row:1;position:sticky;top:0;height:64px;flex-direction:row;align-items:center;gap:6px;padding:0 24px;background:var(--card);border-right:0;border-bottom:1px solid var(--line);z-index:30}
+  html .shell .rail{overflow:visible;grid-column:1/-1;grid-row:1;position:sticky;top:0;height:64px;flex-direction:row;align-items:center;gap:6px;padding:0 32px;background:var(--card);border-right:0;border-bottom:1px solid var(--line);z-index:30}
   .main-col{grid-column:1;grid-row:2}
   .panel{grid-column:2;grid-row:2;top:64px;height:calc(100vh - 64px)}
-  main#app{max-width:1180px;padding:32px 32px 40px}
-  .foot{max-width:1180px;padding:0 32px 32px}
+  main#app{max-width:1280px;padding:32px 48px 56px} /* the mockup's page: 48px sides, 1184px of content */
+  .foot{max-width:1280px;padding:0 48px 32px}
 
   .rail-logo{width:auto;height:44px;display:flex;align-items:center;gap:8px;margin-right:12px;text-decoration:none;color:var(--logo-word);font:700 19px var(--font-head);letter-spacing:-.02em}
   .rail-logo img{width:30px;height:30px}
@@ -98,3 +98,26 @@
 @container topbar (max-width:1060px){html .rail .tb-ask{width:44px;padding:0;justify-content:center}.tb-ask .rail-l{display:none!important}}
 /* Phones: the Ask button is a small round button above the tab bar, so it covers as little as it can (it keeps its name for screen readers) */
 @media (max-width:599px){.asst-fab{width:56px;padding:0;place-items:center}.asst-fab-l{display:none}}
+@media (max-width:599px){body.has-me-tab .mtop{display:none}}
+/* Folded sections are one tidy row when closed (the card's own padding made them 110px tall) */
+html .card.fold{padding:0;gap:0;margin:0}
+.card.fold>summary{min-height:56px;padding:12px 20px;gap:10px;list-style:none;border-radius:inherit}
+.card.fold>summary::-webkit-details-marker{display:none}
+.card.fold>summary::after{content:"";margin-left:auto;flex:none;width:8px;height:8px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg)}
+.card.fold[open]>summary::after{transform:rotate(-135deg)}
+.card.fold>summary .muted{font-weight:400;font-size:14px}
+.card.fold>.fold-body{margin:0;padding:16px 20px 20px}
+.card.fold.reminder>summary{display:flex;padding-top:12px;line-height:1.4}.card.fold.reminder>summary::before{content:none}.card.fold.reminder>summary b{margin-right:4px}
+/* Phones: pages with their own bottom bar (the profile's Next visit bar) lift the floating buttons above it */
+@media (max-width:599px){
+  body:has(.pp-now) .asst-fab{bottom:calc(196px + env(safe-area-inset-bottom))}
+  body:has(.pp-now) .stuck{bottom:calc(200px + env(safe-area-inset-bottom))}
+}
+@media (max-width:599px){
+  /* Stuck? sits bottom-left on a phone, so it never hides under the round Ask button on the right */
+  .stuck{right:auto;left:14px;align-items:flex-start}
+  /* The session has its own Assistant button in its tools bar */
+  body:has(.live) .asst-fab{display:none}
+  .live .lv-top .lv-who{min-width:0}
+  .live .lv-top .lv-sub{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
+}

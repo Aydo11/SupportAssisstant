@@ -6,6 +6,12 @@ import { fold } from "./fold.js";
 export const firstName = (name) => String(name ?? "").trim().split(/\s+/)[0];
 // The tour after a first sign-in: three cards, worded for the person's role.
 export function tourSteps(role) {
+  // Support workers: the three steps of the approved design (mockups/redesign/today.html welcome-phone), each pointing at a tab.
+  if (role === "worker") return [
+    { ico: "home", art: "today", tab: 0, title: "Today is your plan for the day", text: "It shows who to see next, who's later, and notes to finish. It's the first tab at the bottom." },
+    { ico: "residents", art: "people", tab: 1, title: "People is everyone you support", text: "Tap a name to see their goals, risks and visits. It's the second tab at the bottom." },
+    { ico: "add", art: "start", tab: 2, title: "Start a visit with the big + button", text: "Tap Start in the middle to begin a visit or record a call. Pathway saves as you go." },
+  ];
   const home = {
     worker: "Today shows the residents you need to see and what is due.",
     auditor: "Audits shows notes to check. The RED ones come first.",
@@ -69,12 +75,22 @@ export const bannerShows = (page, role) => page === "today" || (page === "dashbo
 // Its heading. late: how many of the notes are past 48 hours, so only a late entry is possible.
 export const bannerTitle = (n, late) => (late === n ? (n === 1 ? "1 note needs a late entry" : `${n} notes need a late entry`) : n === 1 ? "1 note waiting to be signed" : `${n} notes waiting to be signed`);
 
-// The Today page: two sections first (Still to write up, Who to see today), and everything else folded under More.
-// sg: the red safeguarding strip, shown above them whenever there is an open concern (never folded away).
-export function todaySections({ sg = "", writeUp = [], toSee = [], more = "", openMore = false }) {
-  return `${sg}
-  <section id="write-up" class="today-sec"><h2>Still to write up <span class="count">${writeUp.length}</span></h2>${writeUp.join("") || `<p class="muted">Nothing to write up ✓</p>`}</section>
-  <section id="to-see" class="today-sec"><h2>Who to see today <span class="count">${toSee.length}</span></h2><div class="muted">Overdue first, then due today.</div>
-    ${toSee.join("") || `<div class="card empty"><div class="muted">No one to see today. Nice work. Open More for the week ahead.</div></div>`}</section>
-  ${fold("today-more", "More", more, { open: openMore, hint: "Weekly report, quick tools, planner, urgent list, cover visits" })}`;
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+// The Today page ("Your day"): the green day band, then Who to see today (Up next, then Later today), then Finish off
+// (notes still to write up or sign), then the rest of the week and everything else folded under More.
+// sg: the red safeguarding strip, shown under the band whenever there is an open concern (never folded away).
+// toSee: the Up next card first, then the Later today rows. day: { date, name, done, next, seen } for the band, already escaped.
+export function todaySections({ sg = "", writeUp = [], toSee = [], week = "", more = "", openMore = false, day = null }) {
+  const [next, ...later] = toSee, total = toSee.length + (day?.done ?? 0);
+  const say = toSee.length || writeUp.length ? `${toSee.length ? plural(toSee.length, "person", "people") : "No one"} to see and ${writeUp.length ? plural(writeUp.length, "note") : "nothing"} to finish.` : "No one to see and nothing to finish.";
+  const initials = String(day?.name ?? "").split(/\s+/).map((w) => w[0] ?? "").join("").slice(0, 2).toUpperCase();
+  const band = day ? `<header class="td-band"><div class="td-band-in"><div class="td-hello"><div class="td-top"><p class="td-date">${day.date}</p><span class="td-me" aria-hidden="true">${initials}</span></div><h1>${greeting().replace(/^Good (\w)/, (_, c) => c.toUpperCase())}, ${firstName(day.name)}</h1><p class="td-say">${say}</p></div>
+    ${total ? `<div class="td-prog"><div class="td-dayprog"><span>${day.done} of ${total} done</span><span class="td-bar" aria-hidden="true"><i style="width:${Math.round((day.done / total) * 100)}%"></i></span></div>${day.next || day.seen ? `<p>${day.seen ? `${day.seen} seen today. ` : ""}${day.next ? `${day.next} is next.` : ""}</p>` : ""}</div>` : ""}</div></header>` : "";
+  return `${band}${sg}
+  <section id="to-see" class="today-sec td-see${later.length ? "" : " td-one"}" aria-labelledby="to-see-h"><h2 id="to-see-h" class="td-sr">Who to see today <span class="count">${toSee.length}</span></h2>
+    ${next ?? `<div class="card empty td-next"><div class="muted">No one to see today. Nice work. Open More for the week ahead.</div></div>`}
+    ${later.length ? `<section class="card td-later" aria-labelledby="td-later-h"><div class="td-sec"><h2 id="td-later-h">Later today</h2><span>${plural(later.length, "person", "people")}</span></div><ul class="td-list">${later.join("")}</ul></section>` : ""}</section>
+  <section id="write-up" class="today-sec card td-fin" aria-labelledby="write-up-h"><div class="td-sec"><h2 id="write-up-h">Finish off</h2><span>${writeUp.length ? `${plural(writeUp.length, "note")}<span class="td-l"> to finish before you go home</span>` : "All done"}</span></div>
+    <div class="td-rows">${writeUp.join("") || `<p class="muted">Nothing to write up ✓</p>`}</div></section>
+  ${week}${fold("today-more", "More", more, { open: openMore, hint: "Weekly report, quick tools, planner, urgent list, cover visits" })}`;
 }
