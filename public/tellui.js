@@ -114,12 +114,14 @@ export const unchecked = (app) => app.querySelector(".tell-mark");
 // rows: suggestionRows() for the parts fillFromTell really put in; clashes: a fact on file and a different one in the recap;
 // asks: at most 2 questions (gapQuestions). Keep and Discard press the box's own Looks right / Clear, so there is one record.
 export function reviewHtml({ rows = [], clashes = [], asks = [], first = "they" }) {
-  const sec = ([k, w]) => { const mine = rows.filter((r) => r.sec === k); return mine.length ? `<div class="rv-sec"><h4>${esc(w.replace("{first}", first))}</h4><ul class="rv-list">${mine.map((r) => `<li class="rv-row" data-rv="${esc(r.key)}">
+  const sec = ([k, w]) => { const mine = rows.filter((r) => r.sec === k); return mine.length ? `<div class="rv-sec" data-sec="${k}"><h4>${esc(w.replace("{first}", first))}</h4><ul class="rv-list">${mine.map((r) => `<li class="rv-row" data-rv="${esc(r.key)}">
       <p class="rv-say">${r.key === "words" ? `<b>Exact words?</b> Keep only if ${esc(first)} said exactly this: ` : ""}${esc(r.text)}</p>
       ${r.from ? `<p class="rv-from"><span>From your recap:</span> ${esc(r.from)}</p>` : ""}
       <div class="row rv-btns"><button type="button" class="btn sm" data-rv-keep>Keep</button><button type="button" class="btn ghost sm" data-rv-edit>Edit</button><button type="button" class="btn ghost sm" data-rv-drop>Discard</button></div>
       <p class="rv-done" role="status"></p></li>`).join("")}</ul></div>` : ""; };
-  return `<section class="rv" aria-labelledby="rv-h"><h3 id="rv-h">Review suggestions</h3>
+  // The panel lands in a live region: say how many to check, not the whole panel (each row's ✓ Kept is still announced).
+  const n = rows.length + clashes.length + asks.length;
+  return `<p class="sr">Review suggestions: ${n} to check.</p><section class="rv" aria-labelledby="rv-h" aria-live="off"><h3 id="rv-h">Review suggestions</h3>
     <p class="muted">Nothing is kept until you keep it. Safeguarding always goes through the safeguarding steps below.</p>
     ${asks.length ? `<div class="rv-sec rv-asks"><h4>Questions</h4>${asks.map((q, i) => `<div class="rv-ask"><p>${esc(q)}</p>${/still a draft/.test(q)
       ? `<div class="row"><button type="button" class="btn ghost sm" data-rv-status="draft">Still a draft</button><button type="button" class="btn ghost sm" data-rv-status="sent">Sent today</button></div>`
@@ -133,8 +135,7 @@ export const STATUS_SAID = { draft: "Still a draft: not sent yet.", sent: "Sent 
 export function wireReview(out, app, { onDone = () => {}, onUse = () => {}, toast = () => {} } = {}) {
   const box = (key) => app.querySelector(`#${CSS.escape(key)}`) ?? app.querySelector(`[name="${CSS.escape(key)}"]`);
   const mark = (key) => app.querySelector(`.tell-mark[data-tell-for="${CSS.escape(key)}"]`);
-  const settle = (row, said) => { row.querySelectorAll("button").forEach((b) => (b.disabled = true)); row.dataset.state = said; row.querySelector(".rv-done").textContent = said === "kept" ? "✓ Kept" : said === "dropped" ? "Discarded" : "Editing: change it in its box";
-    if (said === "kept" && !matchMedia("(prefers-reduced-motion: reduce)").matches) row.animate([{ background: "var(--green-soft)" }, { background: "transparent" }], { duration: 700 }); };
+  const settle = (row, said) => { row.querySelectorAll("button").forEach((b) => (b.disabled = true)); row.dataset.state = said; row.querySelector(".rv-done").textContent = said === "kept" ? "✓ Kept" : said === "dropped" ? "Discarded" : "Editing: change it in its box"; }; // the kept highlight is CSS (data-state), so reduced motion gets it too
   out.querySelectorAll(".rv-row[data-rv]").forEach((row) => {
     const key = row.dataset.rv;
     if (!mark(key)) return settle(row, "edited"); // typed over already: it is the worker's own

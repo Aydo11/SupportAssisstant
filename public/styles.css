@@ -2538,34 +2538,45 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
 .rv-say{margin:0 0 .3rem;font-weight:600;overflow-wrap:anywhere}
 .rv-from{margin:0 0 .4rem;font-size:.92rem;color:var(--muted);border-left:3px solid var(--brand);padding-left:.5rem;overflow-wrap:anywhere}
 .rv-from span{font-weight:600}
-.rv-btns,.rv-row .row{gap:.4rem;flex-wrap:wrap}.rv .btn.sm{min-height:44px}
+.rv-btns,.rv-row .row{gap:.4rem;flex-wrap:wrap}.rv .btn,.rv .btn.sm,.recap-fix .btn.sm{min-height:48px}
 .rv-done:empty{display:none}.rv-done{margin:.3rem 0 0;font-weight:700;color:var(--green-ink)}
 .rv-row[data-state=dropped]{opacity:.6}
+.rv-row[data-state=kept]{background:var(--green-soft);border-color:var(--green-line)}
+@media (prefers-reduced-motion:no-preference){.rv-row{transition:background-color .2s ease-out,border-color .2s ease-out,opacity .2s ease-out}}
+/* What the tenant did or said and what the worker noticed never look the same: a coloured edge as well as the heading */
+.rv-sec[data-sec=them] .rv-row{border-left:4px solid var(--resident)}.rv-sec[data-sec=seen] .rv-row{border-left:4px solid var(--worker)}
+.tell :focus-visible,.rv :focus-visible,.vb :focus-visible{outline-width:3px}
 .rv-ask{border:1px solid var(--amber-line,var(--line));background:var(--amber-soft);color:var(--amber-ink);border-radius:12px;padding:.5rem .7rem;margin-bottom:.4rem}.rv-ask p{margin:0 0 .3rem;font-weight:600}
 @media (max-width:520px){.tell:is([data-listening],:has(#tell:focus)) .recap-controls{position:sticky;top:0;z-index:2;background:var(--card);padding:.35rem 0}} /* with the phone keyboard open, Start and Stop stay in reach */
 /* Voice bar on the session screen (voicebar.js): Dictate (whose words), Command, an optional live transcript.
    While it listens: a red dot and "Listening", the timer, Pause and a big Stop, kept at the top of the screen. */
 .vb{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:.6rem .7rem;margin:.5rem 0;display:grid;gap:.45rem}
 .vb-row{display:flex;flex-wrap:wrap;gap:.45rem;align-items:center}
-.vb .btn{min-height:48px;gap:.4rem}.vb .btn.sm{min-height:44px}
-.vb-who button{min-height:44px;padding:0 .7rem}
+.vb-body{display:contents}
+.vb .btn,.vb .btn.sm{min-height:48px;gap:.4rem}.vb :is(.chip,summary){min-height:48px}
+.vb-who button{min-height:48px;padding:0 .7rem}
+/* Tenant's answer and the worker's own account: their own colour (--resident / --worker) as well as their own words */
+.vb .vb-who button[data-vb-who=tenant][aria-pressed=true],.vb-whotag[data-who=tenant]{background:var(--resident-soft);color:var(--ink);box-shadow:inset 0 -3px var(--resident)}
+.vb .vb-who button[data-vb-who=worker][aria-pressed=true],.vb-whotag[data-who=worker]{background:var(--worker-soft);color:var(--ink);box-shadow:inset 0 -3px var(--worker)}
+.vb-whotag{padding:.2rem .55rem;border-radius:8px;font-weight:600}
+.vb-lab{font:600 15px/1.3 var(--font);margin:.2rem 0 0;color:var(--ink)}
 .vb-on{position:sticky;top:0;z-index:4;display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .6rem;padding:.5rem .6rem;border-radius:12px;background:var(--red-soft);color:var(--red-ink);border:1px solid var(--red-line)}
 .vb-on[data-mode=paused]{background:var(--amber-soft);color:var(--amber-ink);border-color:var(--amber-line)}
 .vb-on .recap-dot{background:var(--red-ink)}.vb-on[data-mode=paused] .recap-dot{background:var(--amber-ink);animation:none}
 @media (prefers-reduced-motion:no-preference){.vb-on[data-mode=on] .recap-dot{animation:recap-pulse 1.4s ease-in-out infinite}}
 .vb-on b{font-size:1.05rem}.vb-on .muted{color:inherit;opacity:.85}
 .vb-time{font-variant-numeric:tabular-nums;font-weight:700}
-.vb-btns{display:flex;gap:.4rem;margin-left:auto}.vb-stop{background:var(--red-ink);color:var(--red-soft);border-color:var(--red-ink)}
+.vb-btns{display:flex;gap:.4rem;margin-left:auto}.vb .vb-stop{padding:0 24px;font-size:16px;font-weight:700;background:var(--red-ink);color:var(--red-soft);border-color:var(--red-ink)}
 .vb-preview{margin:0;border-left:3px solid var(--brand);padding:.4rem .6rem;font-style:italic;overflow-wrap:anywhere}
 .vb-out:empty{display:none}.vb-out p{margin:.2rem 0}
 .vb-consent,.vb-act{border:1px solid var(--line);border-radius:12px;padding:.6rem .7rem;display:grid;gap:.4rem}
 .vb-consent h3,.vb-act h3,.vb-lines h3{font:700 1rem/1.3 var(--font-head);margin:.2rem 0}
-.vb-consent .tick{display:flex;gap:.5rem;align-items:center;min-height:44px;font-weight:600}
+.vb-consent .tick{display:flex;gap:.5rem;align-items:center;min-height:48px;font-weight:600}
 .vb-consent input[type=checkbox]{width:22px;height:22px}
-.vb-act input{width:100%;box-sizing:border-box;min-height:44px}
+.vb-act input{width:100%;box-sizing:border-box;min-height:48px}
 .vb-lines ol{margin:.3rem 0;padding:0;list-style:none;display:grid;gap:.35rem}
-.vb-lines ol>li{display:flex;flex-wrap:wrap;gap:.35rem}.vb-lines ol>li input{flex:1 1 12rem;min-width:0}
-.vb-lines select,.vb-lines input{min-height:44px}
+.vb-lines ol>li{display:flex;flex-wrap:wrap;gap:.35rem;padding-left:.5rem;border-left:4px dashed var(--line-strong)}.vb-lines li[data-who=tenant]{border-left:4px solid var(--resident)}.vb-lines li[data-who=worker]{border-left:4px solid var(--worker)}.vb-lines ol>li input{flex:1 1 12rem;min-width:0}
+.vb-lines select,.vb-lines input{min-height:48px}
 /* Inside the shared activity: a compact strip above its bottom bar. */
 .act > .vb-in-act{position:fixed;left:8px;right:8px;bottom:76px;z-index:6;margin:0;box-shadow:var(--shadow-lg);max-height:45dvh;overflow:auto}
 .act.typing > .vb-in-act{bottom:8px}
@@ -2574,4 +2585,3 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
 .vb-in-act{padding:.45rem .5rem;gap:.35rem}.vb-in-act[data-on="1"] .vb-row{display:none}
 .vb-in-act .vb-on{position:static}.vb-in-act .vb-btns{margin-left:auto}
 .act:has(> .vb-in-act) :is(.act-main,.act-grid){padding-bottom:280px} /* room to scroll everything above the voice strip */
-.vb-in-act .vb-who button,.vb-in-act .btn{min-height:44px}

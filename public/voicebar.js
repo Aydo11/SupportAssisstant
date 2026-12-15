@@ -32,29 +32,38 @@ export function voiceBar(ctx) {
   V.lines ??= []; V.decided ??= {};
   const el = document.createElement("section");
   el.className = "vb"; el.dataset.nokeep = ""; el.setAttribute("aria-label", "Voice");
-  let rec = null, mode = "", paused = "", tick = 0, started = 0, lastField = null, act = null, out = "", preview = "", state = "";
+  // body is redrawn; sr is one live region that outlives redraws, so screen readers hear each change once
+  const body = el.appendChild(document.createElement("div")), sr = el.appendChild(document.createElement("p"));
+  body.className = "vb-body"; sr.className = "sr"; sr.setAttribute("aria-live", "polite");
+  const KEYS = ["id", "data-vb", "data-vb-who", "data-vb-speaker", "data-vb-line", "data-vb-ok"];
+  let rec = null, mode = "", paused = "", tick = 0, started = 0, lastField = null, act = null, out = "", preview = "", state = "", said = "";
   const who = () => (V.who === "worker" ? "Worker's account" : "Tenant's answer");
   const owners = [["tenant", first], ["worker", me || "Me"], ["both", "Both"]];
 
   const draw = () => {
     el.dataset.on = rec || paused ? "1" : ""; // inside the activity, only the strip shows while listening
     const on = !!rec, sugg = V.liveOn ? openSuggestions(V.lines, V.decided, { first, today: ctx.today }) : [];
-    el.innerHTML = `<div class="vb-row">
+    const f = document.activeElement, had = el.contains(f), k = had && KEYS.find((a) => f.hasAttribute(a));
+    body.innerHTML = `<div class="vb-row">
       ${SR ? `<button type="button" class="btn vb-go" data-vb="dictate" aria-pressed="${mode === "dictate"}">${MIC}<span>Dictate</span></button>
       <div class="seg vb-who" role="group" aria-label="Whose words">${[["tenant", "Tenant's answer"], ["worker", "Worker's account"]].map(([k, w]) => `<button type="button" data-vb-who="${k}" aria-pressed="${V.who === k}">${w}</button>`).join("")}</div>
       <button type="button" class="btn ghost" data-vb="command" aria-pressed="${mode === "command" || mode === "action"}">Command</button>
       ${ctx.live ? `<button type="button" class="btn ghost" data-vb="live" aria-pressed="${mode === "live"}">Live transcript</button>` : ""}`
       : `<p class="muted">Voice isn't available in this browser. Type, or use the microphone on your keyboard.</p>`}</div>
-    ${on || paused ? `<div class="vb-on" data-mode="${on ? "on" : "paused"}"><span class="recap-dot" aria-hidden="true"></span><b role="status">${esc(on ? state || "Listening" : "Paused")}</b>
-      <span class="muted">${esc(on ? mode === "command" ? "Say a command" : mode === "action" ? "Say the action" : mode === "live" ? "Live transcript" : who() : "Nothing is being heard")}</span><span class="vb-time" aria-label="Time">${fmt()}</span>
-      <span class="vb-btns">${on && mode !== "command" && mode !== "action" ? '<button type="button" class="btn ghost sm" data-vb="pause">Pause</button>' : paused ? '<button type="button" class="btn sm" data-vb="resume">Resume</button>' : ""}<button type="button" class="btn sm vb-stop" data-vb="stop">Stop</button></span></div>` : ""}
+    ${on || paused ? `<div class="vb-on" data-mode="${on ? "on" : "paused"}"><span class="recap-dot" aria-hidden="true"></span><b>${esc(on ? state || "Listening" : "Paused")}</b>
+      ${on && mode === "dictate" ? `<span class="vb-sub vb-whotag" data-who="${V.who === "worker" ? "worker" : "tenant"}">${who()}</span>` : `<span class="vb-sub muted">${esc(on ? mode === "command" ? "Say a command" : mode === "action" ? "Say the action" : mode === "live" ? "Live transcript" : who() : "Nothing is being heard")}</span>`}<span class="vb-time" aria-label="Time">${fmt()}</span>
+      <span class="vb-btns">${on && mode !== "command" && mode !== "action" ? '<button type="button" class="btn ghost sm" data-vb="pause">Pause</button>' : paused ? '<button type="button" class="btn sm" data-vb="resume">Resume</button>' : ""}<button type="button" class="btn vb-stop" data-vb="stop">Stop</button></span></div>` : ""}
     ${preview ? `<p class="vb-preview" aria-hidden="true">${esc(preview)}</p>` : ""}
-    <div class="vb-out" role="status">${out}</div>
+    <div class="vb-out">${out}</div>
     ${V.consentAsk ? consentHtml() : ""}
     ${V.liveOn && V.lines.length ? linesHtml(sugg) : ""}`;
+    // keyboard focus stays on the same control after a redraw (or the strip / Dictate when that control went away)
+    if (had) (k && body.querySelector(`[${k}="${CSS.escape(f.getAttribute(k))}"]`) || body.querySelector(".vb-on button") || body.querySelector(".vb-go"))?.focus({ preventScroll: true });
+    const o = body.querySelector(".vb-out"), news = [...body.querySelectorAll(".vb-on b, .vb-sub")].map((n) => n.textContent).concat((o.querySelector("h3, p") ?? o).textContent).map((s) => s.trim()).filter(Boolean).join(". ");
+    if (news !== said) sr.textContent = said = news;
   };
   const fmt = () => { const s = started ? Math.floor((Date.now() - started) / 1000) : 0; return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
-  const say = (html) => { out = html; draw(); };
+  const say = (html) => { out = html; said = ""; draw(); }; // said reset: the same message twice is announced twice
   const consentHtml = () => `<div class="vb-consent" role="group" aria-labelledby="vb-c-h"><h3 id="vb-c-h">Live transcript: ask first</h3>
     <p>The conversation is turned into text as you talk. The browser's speech service does this, so audio may go online. You both need to agree. You can stop at any time.</p>
     <p class="act-warn">Practice and demo records only until the data protection check (DPIA) is signed off.</p>
@@ -62,16 +71,16 @@ export function voiceBar(ctx) {
     <label class="tick"><input type="checkbox" data-vb-ok="worker"${V.consent?.worker ? " checked" : ""}> I agree (${esc(me || "worker")})</label>
     <div class="row"><button type="button" class="btn" data-vb="livego"${V.consent?.tenant && V.consent?.worker ? "" : " disabled"}>Start live transcript</button><button type="button" class="btn ghost" data-vb="liveno">Not now</button></div></div>`;
   const linesHtml = (sugg) => `<details class="vb-lines" open><summary>Transcript (${V.lines.length})</summary>
-    <ol>${V.lines.map((l) => `<li><select data-vb-speaker="${esc(l.id)}" aria-label="Who said this">${[["", "Not sure"], ["tenant", first], ["worker", me || "Worker"]].map(([k, w]) => `<option value="${k}"${l.who === k ? " selected" : ""}>${esc(w)}</option>`).join("")}</select>
+    <ol>${V.lines.map((l) => `<li data-who="${esc(l.who)}"><select data-vb-speaker="${esc(l.id)}" aria-label="Who said this">${[["", "Not sure"], ["tenant", first], ["worker", me || "Worker"]].map(([k, w]) => `<option value="${k}"${l.who === k ? " selected" : ""}>${esc(w)}</option>`).join("")}</select>
       <input data-vb-line="${esc(l.id)}" value="${esc(l.text)}" aria-label="What was said"></li>`).join("")}</ol>
     ${sugg.length ? `<h3>Suggestions from the transcript</h3><ul class="rv-list">${sugg.map((s) => `<li class="rv-row" data-vb-s="${esc(s.id)}"><p class="rv-say">${s.kind === "action" ? "Proposed action: " : ""}${esc(s.text)}</p>
       <p class="rv-from"><span>From the transcript:</span> ${esc(s.from)}</p><div class="row">${s.kind === "ask" ? '<button type="button" class="btn ghost sm" data-vb-ask="draft">Still a draft</button><button type="button" class="btn ghost sm" data-vb-ask="sent">Sent today</button>'
         : s.kind === "action" ? '<button type="button" class="btn sm" data-vb-keep>Keep</button><button type="button" class="btn ghost sm" data-vb-keep>Edit</button>' : ""}<button type="button" class="btn ghost sm" data-vb-drop>${s.kind === "flag" ? "Checked" : "Discard"}</button></div></li>`).join("")}</ul>` : ""}</details>`;
   // The spoken action, before anything is added: correct it, then add it (or cancel).
   const checkAction = (x) => say(`<div class="vb-act" role="group" aria-labelledby="vb-a-h"><h3 id="vb-a-h">Check the action</h3>
-    <label class="label" for="vb-a-t">What will happen?</label><input id="vb-a-t" value="${esc(x.text)}" maxlength="200">
-    <div class="label">Who does it?</div><div class="chips tap" role="group" aria-label="Who does it">${owners.map(([k, w]) => `<button type="button" class="chip" data-vb-own="${k}" aria-pressed="${x.owner === k}">${esc(w)}</button>`).join("")}</div>
-    <label class="label" for="vb-a-d">By when?</label><input id="vb-a-d" type="date" value="${esc(x.due)}">
+    <label class="vb-lab" for="vb-a-t">What will happen?</label><input id="vb-a-t" value="${esc(x.text)}" maxlength="200">
+    <p class="vb-lab" id="vb-a-w">Who does it?</p><div class="chips tap" role="group" aria-labelledby="vb-a-w">${owners.map(([k, w]) => `<button type="button" class="chip" data-vb-own="${k}" aria-pressed="${x.owner === k}">${esc(w)}</button>`).join("")}</div>
+    <label class="vb-lab" for="vb-a-d">By when?</label><input id="vb-a-d" type="date" value="${esc(x.due)}">
     ${(x.asks ?? []).length ? `<p class="act-warn">${esc(x.asks.join(" "))}</p>` : ""}
     <div class="row"><button type="button" class="btn" data-vb="addact">Add to What we agreed</button><button type="button" class="btn ghost" data-vb="cancel">Cancel</button></div></div>`);
 
