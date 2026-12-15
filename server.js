@@ -39,10 +39,9 @@ import { TYPE_NAMES, typeInfo, SESSION_MODES, ENTRY_MODES, MISSED_MODES, DURATIO
 import { routeProblem, seer, shapeFor, NOT_YOURS, actionProblem, logOpen, orgOf, canPickUp, ROUTE_ROLES } from "./access.js";
 import { checkHandout } from "./handout.js";
 import { makeMaterial } from "./public/material.js";
-import { prepSig, staleWhy, afterLine } from "./public/nextprep.js"; // next visit's Get ready, made after signing
-import { sheetFacts } from "./public/personal.js";
+import { prepSig, staleWhy, afterLine, carried, nextOptions } from "./public/nextprep.js"; // next visit's Get ready, made after signing
+import { sheetFacts, pickActivity } from "./public/personal.js";
 import { runOnce, nextRunning } from "./nextjob.js";
-import { focusOptions } from "./public/focus.js";
 import { openItems } from "./public/timeline.js";
 import { login, newSession, sessionFor, sessionCookie, endSessions, whoOf, gate, setAccount, changePassword, hashPassword, accountOp, statusOf, tempPassword } from "./auth.js";
 import { checkElaborate, elabInput, sessionFacts, shortAsks } from "./public/aicore.js";
@@ -378,14 +377,18 @@ const focusChoice = (r, c, me) => {
 const view = (r) => ({ ...r, ...state(r.id), risks: withPlans(r.risks, state(r.id).riskPlans), notes: allNotes(r), proofs: allProofs(r) });
 // After a session note is signed: the next visit prepared from it (focus, questions, guide and material), kept as nextPrep
 // until Get ready is opened. Same AI jobs as opening Get ready, so nothing extra is spent. Errors only go to the log.
+// A preparation draft only: no session, no note. One per resident per planned week: made again for the same week, it keeps its id.
 const makeNext = (r, by) => runOnce(r.id, async () => {
   const s = state(r.id), v = view(r), seen = v.notes.filter((n) => n.contact !== "Missed"), last = seen.reduce((a, n) => ((n.createdAt ?? "") >= (a?.createdAt ?? "") ? n : a), null), at = new Date().toISOString();
   if (!last || isArchived(r)) return;
-  const forDate = nextSessionDate(seen.map((n) => n.date), last.date) ?? todayIso(), open = openItems(v), top = focusOptions(v, forDate)[0];
+  const forDate = nextSessionDate(seen.map((n) => n.date), last.date) ?? todayIso(), week = mondayOf(forDate), id = `${r.id}-${week}`;
+  const open = carried(v), top = nextOptions(v, forDate)[0]; // with who, when, blockers, whose idea; another way where a step did not work
   const choice = top && { title: top.title, risk: top.risk, why: top.why, by: "picked" };
   const p = await routes["POST /api/prepare"](r, { worker: by, open, choice, after: afterLine(last, r.name.split(" ")[0]) }, { dry: true, today: forDate }, { name: by });
-  await routes["POST /api/guide"](r, { open: open.slice(0, 3).map((x) => ({ text: x.text, who: x.who })) }, { into: p, today: forDate });
-  s.nextPrep = { ...p, auto: { at, noteId: last.id, noteDate: last.date, forDate, sig: prepSig(v) } };
+  await routes["POST /api/guide"](r, { open: open.slice(0, 3).map((x) => ({ text: x.step, who: x.who, status: x.didnt ? "not done" : "" })) }, { into: p, today: forDate });
+  const same = [s.nextPrep?.auto, s.nextMade].find((x) => x?.id === id); // one draft per planned week, even after Get ready used it
+  s.nextMade = { id, created: same?.created ?? at };
+  s.nextPrep = { ...p, auto: { id, week, created: s.nextMade.created, at, noteId: last.id, noteDate: last.date, forDate, sig: prepSig(v), draft: true } };
   save();
 });
 const fullOf = (r, me) => ({ ...r, nextBusy: !!nextRunning(r.id), workerOffList: offList(r), weeksIn: weeksIn(r), ...state(r.id), risks: withPlans(r.risks, state(r.id).riskPlans), photo: photoOut(state(r.id).photoLog), photoLog: undefined, typing: undefined, typingSaved: draftLine(me, state(r.id)), notes: allNotes(r), proofs: allProofs(r), files: formFiles(r), requests: reqsOf(r.id) });
@@ -1157,12 +1160,13 @@ const routes = {
     // Session material for the steps that need it: templates from code, worded for this person by the AI (HANDOUT with a KIND).
     // Kept in the guide, so the session screen has it with no signal. Services only from the guide's directory picks.
     // Made for this person from facts on file only (personal.js): a line in their language only if the file says they want an interpreter.
-    const file = `${r.documents.needs}\n${r.documents.plan}\n${r.preferences}`, v = view(r), due = openItems(v).filter((x) => x.due).at(-1);
+    const file = `${r.documents.needs}\n${r.documents.plan}\n${r.preferences}`, v = view(r), mine = (x) => !x.who || x.who.split(/,\s*| and /).includes(r.name.split(" ")[0]), dated = openItems(v).filter((x) => x.due), due = dated.filter(mine).at(-1) ?? dated.at(-1); // the sheet is theirs: their own step first
     const facts = sheetFacts(v, due && { text: due.text, due: due.due, from: due.from });
     const language = !facts.interpreter ? "" : /kurdish sorani/i.test(file) && /^kurdish$/i.test(facts.language) ? "Kurdish Sorani" : facts.language;
     const svcLine = p.guide.services.map((x) => `- id ${x.id}: ${x.name}`).join("\n") || "none";
     p.guide.material = await makeMaterial({ area: `${p.choice?.risk ?? ""} ${focus} ${named?.name ?? ""}`, steps: g.steps, services: p.guide.services, first: person.first, goal: input.goal, last: last?.text ?? "", file, language, person: facts },
       (kind, tpl) => ask("HANDOUT", `${context(r)}\n\nKIND: ${kind} (${tpl.name})\nTODAY'S FOCUS: ${focus}\nGUIDE STEP: ${g.steps[tpl.step]?.title ?? ""}${language ? `\nALSO IN: ${language}` : ""}\nSERVICE BLOCK (from the directory; copy as it is): ${svcLine}\nTEMPLATE: ${JSON.stringify({ kind, title: tpl.title, intro: tpl.intro, blocks: tpl.blocks.map(({ values, rows, ...b }) => b) })}`));
+    p.guide.activity = pickActivity(p.guide.material, allProofs(r)); // today's one activity: a sheet not used before, with an easier way
     save();
     return p.guide;
   },
@@ -1172,6 +1176,7 @@ const routes = {
     // The next visit's prep, made after signing: use it (waiting if it is still being made), never make it twice.
     // Out of date (staleWhy): made again here, with "Updated since". A focus chosen by hand always makes a new one.
     if (!opt?.dry) await nextRunning(r.id);
+    if (!opt?.dry && s.prep && b.choice?.by === "picked") return s.prep; // a retry (or a sync after no signal): the page only sends "picked" when it has no prep
     const next = !opt?.dry && !s.prep && (!b.choice || b.choice.by === "picked") ? s.nextPrep : null, why = next ? staleWhy(next, view(r)) : [];
     if (next && !why.length) { s.prep = next; s.nextPrep = null; save(); return s.prep; }
     const wk = s.roadmap?.weeks.find((w) => w.week === planWeek(s.roadmap.start ?? r.moveIn, today)), swap = wk?.swap;
@@ -1189,7 +1194,7 @@ const routes = {
     } else if (swap) Object.assign(p, { mainFocus: swap.to, plannedOutcome: wk.outcome, whyThisFocus: `Changed this week by ${swap.by}: ${swap.reason}.`, checkIns: keepIns(swap.to, swap.checkIns) });
     if (hadGuide) p.guideWanted = true;
     if (opt?.dry) return p;
-    if (next) p.auto = { at: new Date().toISOString(), noteId: next.auto.noteId, noteDate: next.auto.noteDate, updatedSince: next.auto.at, why };
+    if (next) p.auto = { id: next.auto.id, week: next.auto.week, created: next.auto.created, draft: true, at: new Date().toISOString(), noteId: next.auto.noteId, noteDate: next.auto.noteDate, updatedSince: next.auto.at, why };
     s.prep = p;
     s.nextPrep = null; // this visit's Get ready is made now
     save();

@@ -67,3 +67,38 @@ export function personalise(m, f, main = false) {
     : "About this sheet: the standard sheet. Nothing on their file changed it. Contacts only from the Services directory.";
   return out;
 }
+
+// How to use each sheet: a short line for the worker to say, what the resident can try, an easier way if it is too much,
+// and a sign you can see that it helped. From code, the same for everyone; nothing here is recorded when a sheet is opened.
+const HOWTO = {
+  oneLetter: ["Open one letter and find who it is from and what it wants", "You open it and read the first line out; they say which pile it goes in", "They find the date or deadline on the letter themselves"],
+  budget: ["Write one money-in line and one money-out line", "Just list the money coming in today", "They say one figure without looking it up with you"],
+  bills: ["Tick which bill to pay first", "Point to the one bill that worries them most", "They name the first bill to pay"],
+  gpReg: ["Find one GP surgery near home together", "You find it; they choose which one", "They know the surgery name and how to register"],
+  gpAppt: ["Write one thing to tell the GP", "They say it, you write it", "They can say what they want to ask the GP"],
+  meds: ["Fill in one medicine and when it is taken", "Start with one day only", "They tick a day themselves"],
+  coping: ["Write one thing that helps", "Pick one from a few you read out", "They name one thing that helps without a prompt"],
+  goodBad: ["Fill in today's line", "Just good, OK or bad for today", "They fill in a day on their own"],
+  course: ["Look at one course together", "Write down only the subject they like", "They say one course they want to find out about"],
+  cv: ["Fill in About me", "They tell you one thing they are good at", "They say one thing they are good at"],
+  interview: ["Practise one answer out loud", "Read one answer from the card", "They answer one question in their own words"],
+  letter: ["Fill in who it is to and what it is about", "They say it, you write it", "They say what they are asking for"],
+  letterMeans: ["Find who sent it and the date on it", "Just find the deadline together", "They find the deadline themselves"],
+  firstAppt: ["Write the appointment date and place", "Read the What happens part together", "They know when and where it is"],
+  goalsCard: ["Write one small step for this week", "They say it, you write it", "They say their step in their own words"],
+  safetyPlan: ["Write one safe place", "Talk it through and write nothing today", "They can name one person to call"],
+  tryThings: ["Tick one thing to try", "Point to one idea", "They pick one thing without being asked twice"],
+  general: ["Write one next step", "They say it, you write it", "They say what happens next in their own words"],
+};
+export function howTo(kind) {
+  const [tryIt, easier, sign] = HOWTO[kind] ?? HOWTO.general;
+  return { say: "Shall we look at this together? You do what you can, I'll help if you want. We can stop any time.", try: tryIt, easier, sign };
+}
+
+// Today's one activity: the first sheet not used before (a filled-in copy saved to their Proofs), with its easier way.
+// Only a saved filled-in copy counts as used: opening or showing a sheet is never recorded.
+export function pickActivity(material = [], proofs = []) {
+  const used = (m) => proofs.some((p) => String(p.name ?? "").includes(`${m.name} filled in`));
+  const m = material.find((x) => !used(x)) ?? material[0];
+  return m ? { id: m.id, name: m.name, fresh: !used(m), easier: m.howTo?.easier ?? howTo(m.kind).easier } : null;
+}

@@ -58,7 +58,7 @@ import { guidedPage } from "/guided.js";
 import { formLabel, codeFor, typeName, typeOf, useFormSets, formSets, READ_TYPES } from "/formtypes.js";
 import { formCodesCard } from "/formsettings.js";
 import { servicesCard, guideCard, materialLine, personCard } from "/guideview.js";
-import { nextState, NEXT_PILL, madeLine } from "/nextprep.js"; // next visit's Get ready, made after signing
+import { nextState, NEXT_PILL, madeLine, nextOptions, checkCard } from "/nextprep.js"; // next visit's Get ready, made after signing
 const nextPill = (r) => { const k = nextState(r); return k ? `<a class="pill ${k === "ready" ? "GREEN" : "soft"}" href="#/prep/${r.id}">${NEXT_PILL[k]}</a>` : ""; };
 import { livePage } from "/liveview.js";
 import { canGoLive, pickIdeas, placeText, liveSteps, liveTasks, taskOut } from "/live.js";
@@ -965,7 +965,7 @@ async function prep(id, choice) {
   const sg = (r.flags ?? []).filter((f) => f.status === "open" && f.type === "safeguarding");
   if (!r.prep || choice) { // a new choice (also "Choose a different focus") makes Get ready again for it
     // Today's focus is picked for the worker (the first option: their wish from last time or their goal, else the plan or an overdue risk); "Change" opens the 3 choices.
-    const top = !choice && !r.archived && focusOptions(r, isoToday())[0];
+    const top = !choice && !r.archived && nextOptions(r, isoToday())[0]; // never a topic they said no to; another way for a step that did not work
     if (top) choice = { title: top.title, risk: top.risk, why: top.why, by: "picked" };
     busy("Preparing the session", "Reading the roadmap and last note, choosing the focus and questions", ["Reading the last session…", "Checking what was agreed last time…", "Looking at the risks and the plan…", "Choosing today's focus…", `Writing questions for ${first(r)}…`]);
     try { await api("/api/prepare", { id, worker: user().name, open: openItems(r), choice }); await load(); r = find(id); } catch (e) {
@@ -975,15 +975,16 @@ async function prep(id, choice) {
     }
   }
   const p = r.prep;
-  queueMicrotask(() => app.querySelector("#refocus-btn")?.addEventListener("click", () => chooseFocus(r, focusOptions(r, isoToday()), sg)));
+  queueMicrotask(() => app.querySelector("#refocus-btn")?.addEventListener("click", () => chooseFocus(r, nextOptions(r, isoToday()), sg)));
   const list = (items, key) => items.map((x, i) => `<label class="check"><input type="checkbox" name="ck-${key}${i}" value="1"><span><b>${esc(x.title)}</b><br><span class="muted">${esc(x.why)}</span></span></label>`).join("");
   // Who, the one focus, a short handover from last time, did last time's step happen, the questions, Start. Everything else is behind More.
   const wk = r.roadmap?.weeks.find((w) => w.week === thisWeek(r)), last = sessions(r).filter((s) => s.kind === "support").at(-1), focus = (!wk?.swap && !p.choice && last && r.analyses?.[last.id]?.result?.nextFocus) || p.mainFocus;
   const fl = r.archived ? [] : flags(r);
   app.innerHTML = `${flowBar("ready", `#/residents/${id}`, id)}${sgTop(sg)}
-  <div class="row gr-who">${avatar(r, "md")}<div class="grow"><h1>${esc(r.name)}</h1><div class="gr-focus"><span class="muted">Today's focus:</span> <b>${esc(focus)}</b>${p.choice ? ` <span class="pill soft">${esc(chosenLine(p.choice, first(r)))}</span>` : ""}${!r.archived && focusOptions(r, isoToday()).length ? ` <button type="button" class="linkish" id="refocus-btn">Change</button>` : ""}</div>${p.checkIns?.length ? `<div class="muted">Also check in on: ${p.checkIns.map((c) => esc(checkInName(c))).join(", ")}</div>` : ""}${p.auto ? `<div class="muted gr-made">${esc(madeLine(p.auto))}</div>` : ""}</div></div>
+  <div class="row gr-who">${avatar(r, "md")}<div class="grow"><h1>${esc(r.name)}</h1><div class="gr-focus"><span class="muted">Today's focus:</span> <b>${esc(focus)}</b>${p.choice ? ` <span class="pill soft">${esc(chosenLine(p.choice, first(r)))}</span>` : ""}${!r.archived && nextOptions(r, isoToday()).length ? ` <button type="button" class="linkish" id="refocus-btn">Change</button>` : ""}</div>${p.checkIns?.length ? `<div class="muted">Also check in on: ${p.checkIns.map((c) => esc(checkInName(c))).join(", ")}</div>` : ""}${p.auto ? `<div class="muted gr-made">${esc(madeLine(p.auto))}</div>` : ""}</div></div>
   <div class="st-todo gr-todo"><span><b>What to do now:</b> ${esc(stageGuide("ready", { first: first(r) }).todo)}</span><button type="button" class="btn ghost sm st-demo" data-demo="ready">${icon("chevron", 16)} Show me how</button></div>
   <div class="cta gr-start-top">${btn(`#/live/${id}`, "Start session")}</div>
+  ${r.archived ? "" : checkCard(r, p, isoToday(), { esc, nice })}
   <div class="card gr-know" id="gr-know" hidden></div>
   <div class="card ask-card"><div class="row between"><div class="label">Ask ${esc(first(r))}</div><span class="pill soft" id="ask-count" aria-live="polite"></span></div>
     <div class="muted">You ask these on the session screen, one at a time.</div>

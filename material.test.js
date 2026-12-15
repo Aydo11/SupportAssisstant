@@ -14,7 +14,7 @@ const svc = cleanService({ name: "Money Example (fictional)", topics: ["money"],
 const pdfText = (bytes) => Buffer.from(bytes).toString("latin1");
 
 test("every kind has a template that draws, and makes a PDF, with no AI", () => {
-  assert.equal(Object.keys(KINDS).length, 17);
+  assert.equal(Object.keys(KINDS).length, 18); // 18th: the one-letter practice sheet (nextprep.test.js)
   for (const kind of Object.keys(KINDS)) {
     const m = template(kind, { first: "Alex", serviceId: "mon" });
     assert.equal(m.kind, kind);
