@@ -22,13 +22,16 @@ const first = (r) => r.name.split(" ")[0];
 
 // ---------- Header: one main button (Get ready, Start session, Carry on or Build plan); everything else in the ⋯ menu ----------
 // main: { href, label, icon } or null. items: [{ href } or { id }, label, icon]; ids are wired by the page.
-export const headHtml = (r, meta, main, items) => `<div class="rp-head">
-  <div class="rp-who">${avatar(r, "xl")}<div><h1>${esc(r.name)}</h1><div class="row wrap">${meta}</div></div></div>
+// kicker: the small line over the name; props: the key facts under it (HTML). The redesign's hero (redesign/people.css).
+export const headHtml = (r, meta, main, items, { kicker = "", props = "" } = {}) => `<div class="rp-head pp-hero">
+  <div class="pp-cover" aria-hidden="true"></div><a class="pp-back" href="#/residents" aria-label="Back to People">${icon("back", 22)}</a>
+  <div class="rp-who"><span class="pp-portrait">${avatar(r, "xxl")}</span><div class="pp-hname">${kicker ? `<p class="pp-kicker">${esc(kicker)}</p>` : ""}<h1>${esc(r.name)}</h1></div></div>
+  ${props ? `<div class="pp-props">${props}</div>` : ""}<div class="row wrap pp-meta">${meta}</div>
   <div class="rp-actions">
     ${main ? `<a class="btn rp-start" href="${esc(main.href)}">${icon(main.icon, 20)} ${esc(main.label)}</a>` : ""}
-    <details class="row-menu rp-more"><summary class="btn ghost" aria-label="More actions for ${esc(r.name)}">${icon("more", 20)}<span class="rp-more-l">More actions</span></summary>
+    <details class="row-menu rp-more"><summary class="btn ghost" aria-label="More actions for ${esc(r.name)}">${icon("more", 20)}<span class="rp-more-l">More</span></summary>
       <div class="menu">${items.map((x) => x.href
-        ? `<a href="${esc(x.href)}">${icon(x.icon, 18)}<span>${esc(x.label)}</span></a>`
+        ? `<a href="${esc(x.href)}"${x.cls ? ` class="${esc(x.cls)}"` : ""}>${icon(x.icon, 18)}<span>${esc(x.label)}</span></a>`
         : `<button type="button" id="${esc(x.id)}">${icon(x.icon, 18)}<span>${esc(x.label)}</span></button>`).join("")}</div></details>
   </div></div>`;
 

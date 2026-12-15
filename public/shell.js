@@ -1,9 +1,7 @@
 // App shell: icon rail, resident sidebar and phone tab bar. Which items show depends on the signed-in person's role.
 import { groupFor } from "/timeline.js";
 import { TEXT_SIZES, textSize, setTextSize, applyTextSize } from "/textsize.js";
-import { sideGroups } from "/directory.js";
 import { canSeePhotos } from "/photo.js";
-import { reqMark } from "/requestsview.js";
 import { schemeCss, SEE_THROUGH } from "/themes.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -87,7 +85,7 @@ export const icon = (name, size = 22) => `<svg class="ico" width="${size}" heigh
 
 const ITEMS = {
   home: { label: "Home", href: "#/today" },
-  residents: { label: "Residents", href: "#/residents" },
+  residents: { label: "People", href: "#/residents" },
   files: { label: "Files", href: "#/files" },
   audits: { label: "Audits", href: "#/audits" },
   dashboard: { label: "Dashboard", href: "#/dashboard" },
@@ -111,17 +109,20 @@ const ITEMS = {
 // files: false means the tenant list only, never a tenant's own file. The server enforces the same (access.js).
 const FILE_PAGES = ["residents", "property", "visit", "evidence", "journey", "advice", "review"], WRITE_PAGES = ["today", "add", "guided", "roadmap", "swap", "prep", "live", "session", "check", "welfare", "record", "log"];
 const AUDIT_PAGES = ["audits", "audit", "supportlog", "dayaudit", "workers", "worker", "progress"]; // progress: the team view by worker (progressview.js)
+// Top-bar words and places from the mockup (each role's other places sit under More)
+const TOP_WORD = { dashboard: "Team", weekly: "Reports" };
+const TEAM_TOP = ["home", "dashboard", "residents", "weekly", "chats"];
 export const ROLES = {
-  worker: { label: "Support worker", rail: ["home", "residents", "files", "weekly", "digest", "chats"], tabs: ["home", "residents", "add", "chats", "files"], start: "#/today",
+  worker: { label: "Support worker", rail: ["home", "residents", "files", "weekly", "digest", "chats"], tabs: ["home", "residents", "start", "chats", "me"], start: "#/today",
     pages: [...FILE_PAGES, ...WRITE_PAGES, "files", "digest", "weekly", "dayaudit", "workers", "worker", "requests", "plan"] },
-  manager: { label: "Team manager", rail: ["home", "residents", "requests", "files", "audits", "dashboard", "weekly", "staff", "digest", "chats"], tabs: ["dashboard", "residents", "audits", "chats", "files"], start: "#/dashboard",
+  manager: { top: TEAM_TOP, label: "Team manager", rail: ["home", "residents", "requests", "files", "audits", "dashboard", "weekly", "staff", "digest", "chats"], tabs: ["dashboard", "residents", "audits", "chats", "files"], start: "#/dashboard",
     pages: [...FILE_PAGES, ...WRITE_PAGES, ...AUDIT_PAGES, "files", "dashboard", "staff", "import", "digest", "weekly", "ailog", "requests"] },
-  auditor: { label: "Internal auditor", rail: ["home", "residents", "requests", "files", "audits", "dashboard", "weekly", "staff", "digest", "chats"], tabs: ["audits", "residents", "dashboard", "chats", "files"], start: "#/audits",
+  auditor: { top: ["audits", "residents", "weekly"], label: "Internal auditor", rail: ["home", "residents", "requests", "files", "audits", "dashboard", "weekly", "staff", "digest", "chats"], tabs: ["audits", "residents", "dashboard", "chats", "files"], start: "#/audits",
     pages: [...FILE_PAGES, ...WRITE_PAGES, ...AUDIT_PAGES, "files", "dashboard", "staff", "import", "digest", "weekly", "ailog", "accesslog", "requests"] },
-  agent: { label: "Managing agent", rail: ["residents", "dashboard", "weekly", "digest", "chats"], tabs: ["dashboard", "residents", "chats", "digest"], start: "#/dashboard",
+  agent: { top: ["dashboard", "residents", "weekly", "chats"], label: "Managing agent", rail: ["residents", "dashboard", "weekly", "digest", "chats"], tabs: ["dashboard", "residents", "chats", "digest"], start: "#/dashboard",
     pages: ["residents", "property", "dashboard", "digest", "weekly", "workers"], files: false },
-  rsl: { label: "RSL", rail: ["governance", "gvAgents", "gvProps", "gvTenants", "gvFlags", "gvRequests", "gvReports", "weekly", "digest", "chats"], tabs: ["governance", "gvAgents", "gvTenants", "gvFlags", "chats"], start: "#/governance", pages: ["governance", "digest", "weekly"], files: false },
-  admin: { label: "Admin", rail: ["home", "residents", "requests", "files", "audits", "dashboard", "weekly", "staff", "digest", "chats"], tabs: ["home", "residents", "add", "chats", "dashboard"], start: "#/dashboard",
+  rsl: { top: ["governance", "gvProps", "gvReports"], label: "RSL", rail: ["governance", "gvAgents", "gvProps", "gvTenants", "gvFlags", "gvRequests", "gvReports", "weekly", "digest", "chats"], tabs: ["governance", "gvAgents", "gvTenants", "gvFlags", "chats"], start: "#/governance", pages: ["governance", "digest", "weekly"], files: false },
+  admin: { top: TEAM_TOP, label: "Admin", rail: ["home", "residents", "requests", "files", "audits", "dashboard", "weekly", "staff", "digest", "chats"], tabs: ["home", "residents", "add", "chats", "dashboard"], start: "#/dashboard",
     pages: [...FILE_PAGES, ...WRITE_PAGES, ...AUDIT_PAGES, "files", "dashboard", "staff", "import", "digest", "weekly", "ailog", "accesslog", "governance", "requests", "staffaudit"] },
 };
 // Settings (password, photo, theme), Help and Chats (members only, checked by the server) are open to everyone.
@@ -188,9 +189,6 @@ const meFace = (u) => (staffPhotoUrl(u.name) ? `<img src="${staffPhotoUrl(u.name
 export const canAdd = () => ["worker", "manager", "auditor", "admin"].includes(user().role);
 export const canEditProps = () => ["manager", "auditor", "admin"].includes(user().role); // the server refuses POST /api/properties for anyone else
 
-const RAG_WORD = { GREEN: "Green", AMBER: "Amber", RED: "Red" };
-const sideOpen = JSON.parse(localStorage.getItem("sideGroups") || '{"today":true,"week":true,"attention":true}');
-let sideQuery = "", searchOpen = {}; // while searching every group starts open; toggles then last until the search changes
 
 export function counts(residents, today) {
   const g = { today: 0, week: 0, attention: 0 };
@@ -224,61 +222,69 @@ export function renderShell(residents, here, current, today) {
   const gvOn = sub ?? Object.keys(ITEMS).find((k) => k.startsWith("gv") && location.hash.startsWith(ITEMS[k].href));
   const active = (k) => (k.startsWith("gv") ? k === gvOn : k === "governance" ? here === k && !gvOn : here === k), grow = here !== lastHere ? " grow" : "";
   lastHere = here;
-  const railLink = (k) => `<a href="${href(k)}" class="rail-i${active(k) ? ` on${grow}` : ""}" data-k="${k}" aria-label="${tip(k)}" data-tip="${tip(k)}"${active(k) ? ' aria-current="page"' : ""}>${icon(k === "home" ? "board" : ITEMS[k].icon ?? k)}<span class="rail-l" aria-hidden="true">${k === "home" ? "Today" : ITEMS[k].label}</span>${pip(k)}</a>`;
-  document.querySelector(".rail").innerHTML = `<button class="rail-i drawer-btn" aria-label="Show residents list" data-tip="Residents list" aria-expanded="false">${icon("menu")}</button>
-    <a href="#/" class="rail-logo" aria-label="Pathway, home" data-tip="Pathway"><img src="/icon.svg" width="34" height="34" alt=""></a>
-    <div class="rail-sep"></div><button class="rail-i search-btn" aria-label="Search (Ctrl+K)" data-tip="Search · Ctrl+K">${icon("search")}<span class="rail-l" aria-hidden="true">Search</span></button>${["worker", "manager", "auditor", "admin"].includes(u.role) ? `<button class="rail-i asst-btn" aria-label="Open the assistant" data-tip="Assistant">${icon("spark")}<span class="rail-l" aria-hidden="true">Assistant</span></button>` : ""}${role.rail.map(railLink).join("")}
+  const railLink = (k) => `<a href="${href(k)}" class="rail-i${active(k) ? ` on${grow}` : ""}" data-k="${k}" aria-label="${tip(k)}" data-tip="${tip(k)}"${active(k) ? ' aria-current="page"' : ""}>${icon(k === "home" ? "board" : ITEMS[k].icon ?? k)}<span class="rail-l" aria-hidden="true">${k === "home" ? "Today" : TOP_WORD[k] ?? ITEMS[k].label}</span>${pip(k)}</a>`;
+  // Tablets and laptops: one top bar. Chats and the first three places are links; the rest sit under More.
+  const main = role.top ?? role.rail.filter((k) => k !== "chats").slice(0, 3).concat(role.rail.includes("chats") ? ["chats"] : []), more = role.rail.filter((k) => !main.includes(k));
+  document.body.classList.add("no-side"); // no residents side list any more (the assistant docks without leaving room for it)
+  const moreN = more.reduce((n, k) => n + (badge[k] || 0), 0);
+  document.querySelector(".rail").innerHTML = `<a href="#/" class="rail-logo" aria-label="Pathway, home"><img src="/icon.svg" width="30" height="30" alt=""><span class="tb-word" aria-hidden="true">Pathway</span></a>
+    <div class="tb-links">${main.map(railLink).join("")}${more.length ? `<details class="tb-more"><summary class="rail-i${more.some(active) ? " on" : ""}" aria-label="More places${moreN ? `, ${moreN} to look at` : ""}"><span class="rail-l" aria-hidden="true">More</span>${moreN ? `<b class="badge" aria-hidden="true">${moreN > 9 ? "9+" : moreN}</b>` : ""}</summary><div class="tb-menu">${more.map(railLink).join("")}</div></details>` : ""}</div>
+    <button class="rail-i search-btn tb-search" aria-label="Search (Ctrl+K)">${icon("search")}<span class="rail-l" aria-hidden="true">Search or jump to…</span><kbd aria-hidden="true">Ctrl K</kbd></button><button class="rail-i asst-btn tb-ask" aria-label="Ask for help: open the assistant">${icon("spark")}<span class="rail-l" aria-hidden="true">Ask</span></button>
     <div class="rail-end"><a href="#/help" class="rail-i${active("help") ? " on" : ""}" aria-label="Help" data-tip="Help"${active("help") ? ' aria-current="page"' : ""}>${icon("help")}<span class="rail-l" aria-hidden="true">Help</span></a><a href="#/settings" class="rail-i${active("settings") ? " on" : ""}" aria-label="Settings" data-tip="Settings">${icon("settings")}<span class="rail-l" aria-hidden="true">Settings</span></a>
       <a href="#/staff/${encodeURIComponent(u.name)}" class="me" aria-label="Your profile: ${esc(u.name)}, ${role.label}" data-tip="${esc(u.name)} · ${role.label}">${meFace(u)}<i>${esc(role.label.split(" ").map((w) => w[0]).join(""))}</i></a></div>`;
 
-  const showSide = role.rail.includes("residents");
-  document.body.classList.toggle("no-side", !showSide);
-  if (showSide) drawSide(residents, current, today);
-  else document.querySelector(".side").innerHTML = ""; // nothing left behind from another role (e.g. photos for the RSL)
-
-  document.querySelector(".tabbar").innerHTML = role.tabs.map((k) => k === "add"
+  shellResidents = residents;
+  document.body.classList.toggle("has-me-tab", role.tabs.includes("me")); // phone: no shared top bar, as in the mockup (Me holds what it had)
+  document.querySelector(".tabbar").innerHTML = role.tabs.map((k) => k === "start"
+    ? `<button type="button" class="tab-start" aria-haspopup="dialog"><i aria-hidden="true">${icon("add", 24)}</i><span>Start</span></button>`
+    : k === "me" ? `<button type="button" class="tab-me" aria-haspopup="dialog" aria-label="Me: your profile and more places">${meFace(u)}<span aria-hidden="true">Me</span>${pip("me")}</button>`
+    : k === "add"
     ? (canAdd() ? `<a href="#/add" class="tab-add" aria-label="Add resident"><span class="tab-add-ico">${icon("add", 20)}</span><span>Add</span></a>` : "")
     : `<a href="${href(k)}" data-k="${k}" aria-label="${tip(k).replace(/^Home/, "Today")}"${active(k) ? ' aria-current="page"' : ""}>${icon(k === "home" ? "board" : ITEMS[k].icon ?? k)}<span>${k === "home" ? "Today" : ITEMS[k].label}</span>${pip(k)}</a>`).join("");
   Object.assign(document.querySelector(".mtop .me"), { innerHTML: meFace(u), href: `#/staff/${encodeURIComponent(u.name)}` });
 }
 
-function drawSide(residents, current, today) {
-  const side = document.querySelector(".side");
-  const row = (r) => `<a href="#/residents/${r.id}" class="side-row${r.id === current ? " on" : ""}"${r.id === current ? ' aria-current="page"' : ""}>
-    ${avatar(r)}<span class="side-name"><b>${esc(r.name)}</b><span>${esc(r.room.split(",")[0])}</span></span>
-    ${reqMark(r, true)}${r.audit ? `<span class="dot ${r.audit.rag}" title="Audit ${RAG_WORD[r.audit.rag]}"><span class="sr">Audit ${RAG_WORD[r.audit.rag]}</span></span>` : ""}</a>`;
-  const isOpen = (k) => (sideQuery.trim() ? searchOpen[k] ?? true : sideOpen[k] ?? !k.startsWith("p:")); // properties start closed
-  const rag = (g) => (g.red || g.amber ? `<span class="side-rag">${g.red ? `<span class="dot RED" aria-hidden="true"></span>${g.red} Red` : ""}${g.amber ? `<span class="dot AMBER" aria-hidden="true"></span>${g.amber} Amber` : ""}</span>` : "");
-  const group = (g) => `<section class="side-g${g.key === "safeguarding" ? " sg" : ""}"><h2><button type="button" class="side-gb${g.prop === undefined ? "" : " prop"}" data-g="${esc(g.key)}" aria-expanded="${isOpen(g.key)}"><span class="side-gl">${g.key === "safeguarding" ? icon("shield", 16) : ""}${esc(g.label)}</span>${rag(g)}<span class="count">${g.total}<span class="sr"> residents</span></span></button></h2>
-    ${isOpen(g.key) ? (g.rows.map(row).join("") || `<div class="side-empty">None</div>`) + (g.total > g.rows.length ? `<a class="side-more" href="${esc(g.more)}">Show all ${g.total}${g.prop ? ` in ${esc(g.label)}` : ""}</a>` : "") : ""}</section>`;
-  side.innerHTML = `<div class="side-top"><label class="sr" for="side-q">Search residents</label><input id="side-q" type="search" placeholder="Name, room or property" value="${esc(sideQuery)}" autocomplete="off"><p class="side-n" role="status"></p></div>
-    <div class="side-list"></div>
-    ${canAdd() ? `<a class="btn ghost side-add" href="#/add">${icon("add", 20)} Add resident</a>` : ""}`;
-  const input = side.querySelector("#side-q"), list = side.querySelector(".side-list"), status = side.querySelector(".side-n");
-  const draw = () => {
-    const s = sideGroups(residents, today, sideQuery, user().role);
-    list.innerHTML = s.groups.map(group).join("");
-    status.textContent = sideQuery.trim() ? `${s.matches} ${s.matches === 1 ? "match" : "matches"}` : "";
-  };
-  draw();
-  input.oninput = () => { sideQuery = input.value; searchOpen = {}; draw(); };
-  input.onkeydown = (e) => { if (e.key === "Escape" && input.value) { e.stopPropagation(); input.value = sideQuery = ""; searchOpen = {}; draw(); } }; // the next Escape closes the drawer
-  list.onclick = (e) => {
-    const b = e.target.closest(".side-gb");
-    if (!b) return;
-    const k = b.dataset.g;
-    if (sideQuery.trim()) searchOpen[k] = !isOpen(k);
-    else { sideOpen[k] = !isOpen(k); localStorage.setItem("sideGroups", JSON.stringify(sideOpen)); }
-    draw();
-    list.querySelector(`.side-gb[data-g="${CSS.escape(k)}"]`).focus();
-  };
+// Phone tab bar (support worker): Start and Me open a short sheet, as in the mockup.
+let shellResidents = [];
+function tabSheet(title, rows) {
+  const d = Object.assign(document.createElement("dialog"), { className: "tb-sheet" });
+  d.setAttribute("aria-label", title);
+  d.innerHTML = `<div class="tb-sheet-in"><div class="tb-sheet-head"><h2>${esc(title)}</h2><button type="button" class="btn ghost sm" data-close>Close</button></div><div class="tb-sheet-list">${rows}</div></div>`;
+  d.addEventListener("close", () => d.remove());
+  d.addEventListener("click", (e) => { if (e.target === d || e.target.closest("[data-close], a, .search-btn")) d.close(); });
+  document.body.append(d);
+  d.showModal();
+  return d;
 }
-
-// Tablet: the residents list slides in as a drawer.
+const sheetRow = (href, ico, label, sub = "") => `<a class="tb-row" href="${href}">${ico}<span><b>${esc(label)}</b>${sub ? `<span>${esc(sub)}</span>` : ""}</span></a>`;
+document.addEventListener("click", (e) => {
+  if (e.target.closest(".tabbar .tab-start")) {
+    const d = tabSheet("Start", `<button type="button" class="tb-row" data-pick="prep">${icon("todo")}<span><b>Start a visit</b><span>Get ready, then run the session</span></span></button>
+      <button type="button" class="tb-row" data-pick="record">${icon("phone")}<span><b>Record a call</b><span>A phone call, text or quick contact</span></span></button>
+      ${canAdd() ? sheetRow("#/add", icon("add"), "Add a resident") : ""}`);
+    d.addEventListener("click", (ev) => {
+      const b = ev.target.closest("[data-pick]");
+      if (!b) return;
+      const mine = shellResidents.filter((r) => r.worker === user().name), list = mine.length ? mine : shellResidents;
+      d.querySelector("h2").textContent = b.dataset.pick === "prep" ? "Who are you visiting?" : "Who was it with?";
+      d.querySelector(".tb-sheet-list").innerHTML = list.map((r) => sheetRow(`#/${b.dataset.pick}/${r.id}`, avatar(r, "sm"), r.name, r.room.split(",")[0])).join("") || `<p class="muted">No residents yet.</p>`;
+      d.querySelector(".tb-sheet-list a")?.focus();
+    });
+  }
+  if (e.target.closest(".tabbar .tab-me")) {
+    const u = user(), role = ROLES[u.role] ?? ROLES.manager;
+    tabSheet("Me", `<button type="button" class="tb-row search-btn">${icon("search")}<span><b>Search</b><span>People, notes, proofs and flags</span></span></button>` + sheetRow(`#/staff/${encodeURIComponent(u.name)}`, icon("person"), "Your profile", role.label)
+      + role.rail.filter((k) => !role.tabs.includes(k) && !(k === "home" && role.tabs.includes("home"))).map((k) => sheetRow(ITEMS[k].href, icon(ITEMS[k].icon ?? k), ITEMS[k].label)).join("")
+      + sheetRow("#/settings", icon("settings"), "Settings") + sheetRow("#/help", icon("help"), "Help"));
+  }
+});
+// The More menu in the top bar closes on a click elsewhere, on a choice, or on Escape.
+document.addEventListener("click", (e) => document.querySelectorAll(".tb-more[open]").forEach((d) => (!d.contains(e.target) || e.target.closest(".tb-menu a")) && d.removeAttribute("open")));
+// Phone: the menu button and scrim.
 document.addEventListener("click", (e) => {
   const btn = e.target.closest(".drawer-btn, .mtop .menu");
   if (btn) { const open = document.body.classList.toggle("drawer"); document.querySelectorAll(".drawer-btn, .mtop .menu").forEach((b) => b.setAttribute("aria-expanded", open)); if (open) document.querySelector("#side-q")?.focus(); return; }
   if (document.body.classList.contains("drawer") && (e.target.closest(".side-row, .side-more") || e.target.classList.contains("scrim"))) document.body.classList.remove("drawer");
   if (e.target.classList.contains("scrim")) document.body.classList.remove("sheet-open");
 });
-document.addEventListener("keydown", (e) => { if (e.key === "Escape") document.body.classList.remove("drawer", "sheet-open"); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") { document.body.classList.remove("drawer", "sheet-open"); document.querySelectorAll(".tb-more[open]").forEach((d) => d.removeAttribute("open")); } });

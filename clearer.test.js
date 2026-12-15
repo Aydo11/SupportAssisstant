@@ -39,6 +39,7 @@ test("alert lists: safeguarding, then overdue or late, then due today, then the 
   const list = itemList(many);
   assert.equal((list.match(/data-more hidden/g) ?? []).length, 7 - SHOW_FIRST);
   assert.match(list, /Show all 7/);
+  assert.equal(list.split("<template")[0].match(/class="ov-group"/g).length, SHOW_FIRST, "only the first people are drawn; the rest wait in a template");
   assert.equal(itemList([], "Nothing to do"), "Nothing to do");
 });
 
@@ -77,13 +78,18 @@ test("RMS export words are exactly as RMS has them", () => {
 
 // ---------- Fewer boxes: Today, the Dashboard and folded sections ----------
 import { todaySections } from "./public/firstrun.js";
-import { needsNow, NEEDS_NOW } from "./public/oversight.js";
+import { needsNow, NEEDS_NOW, needsGroups, needsWord, NEEDS_PEOPLE, NEEDS_EACH } from "./public/oversight.js";
 import { fold, foldUser, isOpen, remember } from "./public/fold.js";
 
-test("Today shows only Still to write up and Who to see today; the rest is folded under More", () => {
+test("Today shows only Who to see today (Up next, Later today) and Finish off; the rest is folded under More", () => {
   globalThis.localStorage = undefined;
   const html = todaySections({ writeUp: ["<div>Note A</div>"], toSee: ["<div>Card 1</div>", "<div>Card 2</div>"], more: "<div>Weekly report and quick tools</div>" });
-  assert.deepEqual([...html.matchAll(/<section id="([\w-]+)"/g)].map((m) => m[1]), ["write-up", "to-see"]);
+  assert.deepEqual([...html.matchAll(/<section id="([\w-]+)"/g)].map((m) => m[1]), ["to-see", "write-up"]);
+  assert.ok(html.indexOf("Card 1") < html.indexOf("Later today") && html.indexOf("Later today") < html.indexOf("Card 2"), "the first person is Up next, the rest are Later today");
+  const band = todaySections({ toSee: ["<div>Card 1</div>"], writeUp: ["<div>Note A</div>"], day: { date: "Tuesday 15 December", name: "Jo Bloggs", done: 1, next: "Alex" } });
+  assert.match(band, /1 person to see and 1 note to finish\./);
+  assert.match(band, /1 of 2 done/); // progress in words, not only the bar
+  assert.ok(band.indexOf("td-band") < band.indexOf('id="to-see"'));
   assert.match(html, /<details class="card fold" data-fold="today-more">/); // closed by default
   assert.ok(html.indexOf("Weekly report") > html.indexOf("data-fold"), "everything else is inside More");
   assert.match(todaySections({}), /Nothing to write up/);
@@ -99,6 +105,14 @@ test("the Dashboard's Needs you now shows at most 5 items, safeguarding first", 
   assert.equal(top[0].kind, "Safeguarding flag");
   const one = [{ level: 0, kind: "Safeguarding flag", r: { id: "d", name: "Dee" } }, ...["Proof missing", "Review due", "Proof missing"].map((kind) => ({ level: 2, kind, r: { id: "d", name: "Dee" } })), { level: 0, kind: "No risk plan", r: { id: "a", name: "Amy" } }];
   assert.deepEqual(needsNow(one).slice(0, 2).map((x) => x.kind), ["Safeguarding flag", "No risk plan"]); // one resident cannot fill the list with small things
+  // The Dashboard groups by person (mockup): the person with the safeguarding concern first, and every word says what it is.
+  const groups = needsGroups(one);
+  assert.deepEqual(groups.map((g) => g[0].r.name), ["Dee", "Amy"]);
+  assert.equal(groups[0].length, 4);
+  assert.deepEqual(groups[0].map(needsWord), ["Safeguarding", "This week", "This week", "This week"]);
+  assert.equal(needsWord({ level: 0, kind: "No risk plan" }), "Urgent");
+  assert.equal(needsWord({ level: 1, kind: "Action overdue" }), "Late");
+  assert.deepEqual([NEEDS_PEOPLE, NEEDS_EACH], [4, 2]);
 });
 
 test("a folded section remembers, per person, whether it was left open", () => {

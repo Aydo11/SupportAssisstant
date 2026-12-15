@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup · Overview and roles</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Fraunces:ital,opsz,wght@0,9..144,500..700;1,9..144,500&family=Inter:opsz,wght@14..32,400..700&family=Manrope:wght@400..800&family=Nunito:ital,wght@0,400..900;1,400..900&family=Plus+Jakarta+Sans:ital,wght@0,400..800;1,400..800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="mock.css"><link rel="stylesheet" href="designs.css">
+<style>
+/* Page-only styles: CSS variables only, so every design works. */
+.ix{max-width:1400px}
+.ix-h{font:var(--dw) 30px/1.2 var(--display);color:var(--strong);margin:48px 0 6px;letter-spacing:-.01em}
+.ix-sub{margin:0 0 18px;max-width:860px;font-size:16px;color:var(--ink)}
+.ix-made{display:flex;gap:16px;align-items:flex-start;max-width:980px}
+.ix-made .art{width:48px;height:48px;border-radius:16px;background:var(--amber-soft);color:var(--amber-ink);display:grid;place-items:center;flex:none}
+.ix-grid{display:grid;gap:20px;grid-template-columns:repeat(auto-fill,minmax(250px,1fr))}
+.ix-grid.five{grid-template-columns:repeat(auto-fill,minmax(220px,1fr))}
+.ix-d{display:flex;flex-direction:column;gap:10px}
+.ix-d .t-h3{font-size:19px}
+.ix-d p{margin:0;font-size:15px;flex:1}
+.ix-d .on-now{display:none}
+html[data-pick=allotment] .ix-d[data-d=allotment] .on-now,html[data-pick=midnight] .ix-d[data-d=midnight] .on-now,html[data-pick=bluebell] .ix-d[data-d=bluebell] .on-now,
+html[data-pick=marigold] .ix-d[data-d=marigold] .on-now,html[data-pick=paper] .ix-d[data-d=paper] .on-now,html[data-pick=main] .ix-d[data-d=allotment] .on-now,html[data-pick=main] .ix-d[data-d=paper] .on-now{display:inline-flex}
+.ix-d .links{display:flex;gap:8px;flex-wrap:wrap}
+.ix-d.main{box-shadow:inset 0 0 0 2px var(--brand)}
+/* Role cards */
+.ix-roles{display:grid;gap:20px;grid-template-columns:repeat(auto-fill,minmax(600px,1fr))}
+.ix-role{display:flex;flex-direction:column;gap:16px}
+.ix-role .who{display:flex;align-items:center;gap:12px}
+.ix-role .who b{display:block;font:650 18px var(--sans);color:var(--strong)}
+.ix-role ul{margin:0;padding-left:20px;font-size:15px;display:flex;flex-direction:column;gap:4px}
+.ix-role .not{background:var(--soft);border-radius:var(--r);padding:12px 16px}
+.ix-role .not p{margin:0 0 4px;font:600 14px var(--sans);color:var(--strong)}
+.ix-role .side{display:grid;grid-template-columns:auto minmax(0,1fr);gap:20px;align-items:start}
+/* Mini phone */
+.mini-phone{width:260px;height:430px;border-radius:30px;border:8px solid var(--strong);background:var(--paper);position:relative;overflow:hidden;flex:none}
+.mini-phone .ph{padding:16px 14px;display:flex;flex-direction:column;gap:8px}
+.mini-phone .ph b{font:var(--dw) 20px var(--display);color:var(--strong)}
+.blk{border-radius:12px;background:var(--card);border:1px solid var(--line);height:52px}
+.blk.s{height:34px}
+.mini-phone .nb{position:absolute;left:8px;right:8px;bottom:70px;border-radius:14px;background:var(--deep);color:#fff;display:flex;align-items:center;gap:8px;padding:8px 8px 8px 12px;font:600 13px/1.25 var(--sans)}
+.mini-phone .nb span{margin-left:auto;border:1px solid var(--on-deep-2);border-radius:999px;padding:4px 10px;white-space:nowrap}
+.mini-phone .tb{position:absolute;left:0;right:0;bottom:0;height:62px;border-top:1px solid var(--line);background:var(--card);display:grid;grid-template-columns:repeat(5,1fr);align-items:center;text-align:center;font:600 13px var(--sans);color:var(--muted)}
+.mini-phone .tb .on{color:var(--brand-text)}
+.mini-phone .tb .st-b{display:flex;flex-direction:column;align-items:center;gap:2px;color:var(--strong)}
+.mini-phone .tb .st-b i{width:30px;height:30px;border-radius:50%;background:var(--btn);color:#fff;display:grid;place-items:center;font:700 18px/1 var(--sans);font-style:normal}
+/* Mini laptop */
+.mini-lap{border-radius:12px;border:1px solid var(--line2);background:var(--paper);overflow:hidden}
+.mini-lap .bar{display:flex;align-items:center;gap:8px;height:52px;padding:0 12px;background:var(--card);border-bottom:1px solid var(--line);font:600 13px var(--sans);color:var(--muted);white-space:nowrap}
+.mini-lap .bar .logo{font-size:14px;gap:6px}.mini-lap .bar .logo i{width:18px;height:18px;border-radius:5px}
+.mini-lap .bar .lk{display:flex;gap:2px}
+.mini-lap .bar .lk span{padding:6px 8px;border-radius:8px}
+.mini-lap .bar .lk .on{background:var(--brand-soft);color:var(--brand-text)}
+.mini-lap .bar .k{margin-left:auto;display:flex;align-items:center;gap:6px;padding:6px 10px;border-radius:8px;background:var(--soft)}
+.mini-lap .bar .ask{color:var(--brand-text)}
+.mini-lap .bar .me{width:28px;height:28px;border-radius:50%;background:var(--indigo-soft);color:var(--indigo-ink);display:grid;place-items:center;font:700 13px var(--sans);flex:none}
+.mini-lap .body{display:grid;grid-template-columns:minmax(0,1fr) 30%;gap:10px;padding:14px}
+.mini-lap .body .col{display:flex;flex-direction:column;gap:8px}
+.mini-lap .lbl{font:600 13px var(--sans);color:var(--muted)}
+/* Mini tablet */
+.mini-tab{width:300px;height:226px;border-radius:20px;border:8px solid var(--strong);background:var(--paper);display:flex;flex-direction:column;flex:none;overflow:hidden}
+.mini-tab .q{flex:1;padding:16px 16px 0;display:flex;flex-direction:column;gap:10px}
+.mini-tab .q b{font:var(--dw) 18px/1.2 var(--display);color:var(--strong)}
+.mini-tab .ch{display:flex;gap:6px}.mini-tab .ch span{flex:1;height:34px;border-radius:10px;background:var(--card);border:1px solid var(--line)}
+.mini-tab .ft{display:flex;justify-content:space-between;gap:8px;padding:10px 12px;border-top:1px solid var(--line);background:var(--card);font:600 14px var(--sans)}
+.mini-tab .ft span{border-radius:999px;padding:6px 14px;border:1px solid var(--line2);color:var(--ink)}
+.mini-tab .ft .go{background:var(--btn);border-color:var(--btn);color:#fff}
+/* Page cards */
+.ix-p{display:flex;flex-direction:column;gap:6px;text-decoration:none;color:var(--ink);min-height:132px}
+.ix-p .t-h3{display:flex;justify-content:space-between;gap:8px}
+.ix-p p{margin:0;font-size:15px;color:var(--muted)}
+.ix-p .f{font:600 13.5px var(--sans);color:var(--brand-text);margin-top:auto}
+.ix-dh{flex-wrap:wrap;gap:6px}.ix-dh .st{white-space:normal}
+</style>
+</head>
+<body>
+<nav class="mk-top"></nav>
+<div class="mk-page ix">
+<h1>Pathway redesign: a clickable mockup</h1>
+<p class="mk-lede">This shows how the new Pathway could look and work, screen by screen, on the phone, laptop and shared tablet each person really uses. Click around, switch the design, and tell us what to keep.</p>
+
+<div class="card pad ix-made">
+  <span class="art"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg></span>
+  <div><b style="font-weight:650;color:var(--strong)">This is a picture of the app, not the app yet.</b>
+  <p style="margin:4px 0 0">Every person, place and number here is made up: Alex Sample, Jo Bloggs, 10 Example Street and so on. Nothing saves, nothing is sent, and some buttons don't go anywhere. The real app is built only once a screen is agreed.</p></div>
+</div>
+
+<h2 class="ix-h">Five designs to try</h2>
+<p class="ix-sub">Same screens, five looks. <b>Main mix</b> (the default) shows phones in Your day and tablets and laptops in Allotment. Switch at any time with the <b>Design</b> picker in the black bar at the top; your choice stays as you move between pages. "White + dark" shows each screen both ways.</p>
+<div class="ix-grid five">
+  <div class="card pad ix-d main" data-d="allotment" data-idea="Wise ex-pricing-tier-featured">
+    <div class="row between ix-dh"><span class="t-h3">Allotment</span><span class="st green">Main on tablet and laptop</span></div>
+    <p>Sage and moss green, round pill buttons and a friendly typeface. Feels like a community garden, a place where things grow.</p>
+    <span class="st plain on-now" style="align-self:flex-start">On now</span>
+    <div class="links"><a class="b ghost sm" href="?design=allotment">Try it</a><a class="b quiet sm" href="designs/allotment/DESIGN.md">Read DESIGN.md</a></div>
+  </div>
+  <div class="card pad ix-d" data-d="paper">
+    <div class="row between ix-dh"><span class="t-h3">Your day</span><span class="st green">Main on phones</span></div>
+    <p>The concept you picked: warm paper, a deep green band at the top of the day and a serif for names. Every phone screen opens in it.</p>
+    <span class="st plain on-now" style="align-self:flex-start">On now</span>
+    <div class="links"><a class="b ghost sm" href="?design=paper">Try it</a><a class="b quiet sm" href="designs/paper/DESIGN.md">Read DESIGN.md</a></div>
+  </div>
+  <div class="card pad ix-d" data-d="midnight">
+    <span class="t-h3">Midnight</span>
+    <p>White by day and deep navy by night, with one violet action colour and a teal "it's recorded" mark. From your dark sketch.</p>
+    <span class="st plain on-now" style="align-self:flex-start">On now</span>
+    <div class="links"><a class="b ghost sm" href="?design=midnight">Try it</a><a class="b quiet sm" href="designs/midnight/DESIGN.md">Read DESIGN.md</a></div>
+  </div>
+  <div class="card pad ix-d" data-d="bluebell">
+    <span class="t-h3">Bluebell</span>
+    <p>Bright and clear: a royal blue top bar, arrow-shaped steps and small drawn pictures. From your bright sketch.</p>
+    <span class="st plain on-now" style="align-self:flex-start">On now</span>
+    <div class="links"><a class="b ghost sm" href="?design=bluebell">Try it</a><a class="b quiet sm" href="designs/bluebell/DESIGN.md">Read DESIGN.md</a></div>
+  </div>
+  <div class="card pad ix-d" data-d="marigold">
+    <span class="t-h3">Marigold</span>
+    <p>Warm and sunny: cream paper, plum buttons, marigold progress and soft shadows. Feels like a good morning.</p>
+    <span class="st plain on-now" style="align-self:flex-start">On now</span>
+    <div class="links"><a class="b ghost sm" href="?design=marigold">Try it</a><a class="b quiet sm" href="designs/marigold/DESIGN.md">Read DESIGN.md</a></div>
+  </div>
+</div>
+
+<h2 class="ix-h">How each role gets around</h2>
+<p class="ix-sub">Each person gets one way around, made for the device they use, and sees only what their job needs. The server checks every request too, so hiding a link is never the only lock.</p>
+<p class="ix-sub">On a laptop every role gets the same shape: <b>one top bar</b> with their own links, <b>search on Ctrl K</b>, and <b>Ask</b>, which also gives help with the page you're on. There is <b>no left rail</b>, and at most one side column.</p>
+<div class="ix-roles">
+
+  <section class="card pad ix-role" data-idea="Stripe composited dashboard mockup">
+    <div class="who"><span class="av t2">JB</span><div><b>Support worker</b><span class="small muted">Jo Bloggs · on a phone</span></div></div>
+    <div class="side">
+      <div class="mini-phone" role="img" aria-label="Phone with a next visit bar above five tabs: Today, People, Start, Chats, Me">
+        <div class="ph"><b>Today</b><span class="blk"></span><span class="blk"></span><span class="blk s"></span></div>
+        <div class="nb">Next visit · 2pm<span>Get ready</span></div>
+        <div class="tb"><span class="on">Today</span><span>People</span><span class="st-b"><i>+</i>Start</span><span>Chats</span><span>Me</span></div>
+      </div>
+      <div class="stack-s">
+        <ul><li><b>5 tabs:</b> Today, People, Start, Chats and Me.</li><li><b>Start</b> is in the middle: a visit, a call or a note.</li><li><b>The next-visit bar</b> sits above the tabs, with Get ready one tap away. Nothing floats over the page.</li><li>During a visit, focus mode hides the tabs.</li></ul>
+        <div class="not"><p>Doesn't see</p><ul><li>Other teams' tenants</li><li>Audit tools and other workers' audits</li><li>Staff pages and sign-in accounts</li><li>The landlord's figures</li></ul></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card pad ix-role">
+    <div class="who"><span class="av t0">DS</span><div><b>Tenant</b><span class="small muted">Dee Sample · on the shared tablet, with Jo</span></div></div>
+    <div class="side">
+      <div class="mini-tab" role="img" aria-label="Tablet in focus mode: one question, big answers, and only Back and Continue">
+        <div class="q"><b>How has money felt this week?</b><div class="ch"><span></span><span></span><span></span></div></div>
+        <div class="ft"><span>Back</span><span class="go">Continue</span></div>
+      </div>
+      <div class="stack-s">
+        <ul><li><b>Focus mode:</b> no menus, no search, no tabs.</li><li>One question at a time, then only <b>Back</b> and <b>Continue</b>.</li><li>Jo takes the tablet back to carry on.</li></ul>
+        <div class="not"><p>Never sees</p><ul><li>Staff-only steps, like the Review step and risk scores</li><li>What Jo wrote down ("Jo saw")</li><li>Anyone else's name or file</li></ul></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card pad ix-role">
+    <div class="who"><span class="av t4">SP</span><div><b>Team manager</b><span class="small muted">Sam Patel · on a laptop</span></div></div>
+    <div class="mini-lap" role="img" aria-label="Laptop top bar: Today, Team, People, Reports, Chats, search on Ctrl K, Ask. No left rail.">
+      <div class="bar"><span class="logo"><i></i>Pathway</span><span class="lk"><span>Today</span><span class="on">Team</span><span>People</span><span>Reports</span><span>Chats</span></span><span class="k">Search · Ctrl K</span><span class="ask">Ask</span><span class="me">SP</span></div>
+      <div class="body"><div class="col"><span class="lbl">Page, full width. No left rail.</span><span class="blk"></span><span class="blk s"></span></div><div class="col"><span class="lbl">One side column</span><span class="blk"></span></div></div>
+    </div>
+    <div class="not"><p>Doesn't see</p><ul><li>Tenants in other teams</li><li>Sign-in accounts and passwords (admin only)</li><li>The file access log</li></ul></div>
+  </section>
+
+  <section class="card pad ix-role">
+    <div class="who"><span class="av t3">PS</span><div><b>Internal auditor</b><span class="small muted">Priya Shah · on a laptop</span></div></div>
+    <div class="mini-lap" role="img" aria-label="Laptop top bar: Audits, People, Reports, search on Ctrl K, Ask. No left rail.">
+      <div class="bar"><span class="logo"><i></i>Pathway</span><span class="lk"><span class="on">Audits</span><span>People</span><span>Reports</span></span><span class="k">Search · Ctrl K</span><span class="ask">Ask</span><span class="me">PS</span></div>
+      <div class="body"><div class="col"><span class="lbl">The note, with evidence marked</span><span class="blk"></span><span class="blk s"></span></div><div class="col"><span class="lbl">Audit rules</span><span class="blk"></span></div></div>
+    </div>
+    <div class="not"><p>Doesn't see</p><ul><li>Sign-in accounts and passwords</li><li>A way to check their own notes: someone else must</li></ul></div>
+  </section>
+
+  <section class="card pad ix-role">
+    <div class="who"><span class="av t1">AR</span><div><b>Admin</b><span class="small muted">Alex Reid · on a laptop</span></div></div>
+    <div class="mini-lap" role="img" aria-label="Laptop top bar: People, Staff, Properties, Reports, search on Ctrl K, Ask. No left rail.">
+      <div class="bar"><span class="logo"><i></i>Pathway</span><span class="lk"><span class="on">People</span><span>Staff</span><span>Properties</span><span>Reports</span></span><span class="k">Search · Ctrl K</span><span class="ask">Ask</span><span class="me">AR</span></div>
+      <div class="body"><div class="col"><span class="lbl">Sign-ins live under Staff. Settings sit under the picture.</span><span class="blk"></span><span class="blk s"></span></div><div class="col"><span class="lbl">One side column</span><span class="blk"></span></div></div>
+    </div>
+    <div class="not"><p>Doesn't see</p><ul><li>Anyone's password: a reset gives a one-time password, shown once</li><li>A file without it being logged: every file an admin opens is recorded</li></ul></div>
+  </section>
+
+  <section class="card pad ix-role">
+    <div class="who"><span class="av t0">RP</span><div><b>Landlord (RSL)</b><span class="small muted">Rhona Price · on a laptop</span></div></div>
+    <div class="mini-lap" role="img" aria-label="Laptop top bar: Overview, Properties, Reports, search on Ctrl K, Ask. No left rail.">
+      <div class="bar"><span class="logo"><i></i>Pathway</span><span class="lk"><span class="on">Overview</span><span>Properties</span><span>Reports</span></span><span class="k">Search · Ctrl K</span><span class="ask">Ask</span><span class="me">RP</span></div>
+      <div class="body"><div class="col"><span class="lbl">Counts for each property</span><span class="blk"></span><span class="blk s"></span></div><div class="col"><span class="lbl">Worth a look</span><span class="blk"></span></div></div>
+    </div>
+    <div class="not"><p>Never sees</p><ul><li>Names, note text or quotes</li><li>Worker names, or a link into anyone's file</li><li>What a safeguarding concern was about: only how many</li></ul></div>
+  </section>
+</div>
+
+<h2 class="ix-h">Every page</h2>
+<p class="ix-sub">In the order a day goes. The same links are in the black bar at the top.</p>
+<div class="ix-grid">
+  <a class="card pad ix-p" href="today.html" data-idea="Basecamp link-intro"><span class="t-h3">Sign-in and Today</span><p>Signing in, then the worker's day on a phone: who's next and what's late.</p><span class="f">today.html</span></a>
+  <a class="card pad ix-p" href="profile.html"><span class="t-h3">Resident profile</span><p>A person, not a file: their own words, goals, risks and one timeline.</p><span class="f">profile.html</span></a>
+  <a class="card pad ix-p" href="people.html"><span class="t-h3">Residents</span><p>Everyone you support, grouped, searchable and split into pages.</p><span class="f">people.html</span></a>
+  <a class="card pad ix-p" href="visit.html"><span class="t-h3">Get ready and shared screen</span><p>Getting ready for a visit, then what the tenant sees on the tablet.</p><span class="f">visit.html</span></a>
+  <a class="card pad ix-p" href="session.html"><span class="t-h3">Live session</span><p>Where are we in the visit? Two options, plus the staff-only Review step.</p><span class="f">session.html</span></a>
+  <a class="card pad ix-p" href="writeup.html"><span class="t-h3">Write-up and sign</span><p>Turning the visit into a note, checking it, and signing it.</p><span class="f">writeup.html</span></a>
+  <a class="card pad ix-p" href="oversight.html"><span class="t-h3">Manager, auditor, RSL</span><p>Team today, checking a sample of notes, and the landlord's quarter.</p><span class="f">oversight.html</span></a>
+</div>
+</div>
+<script src="mock.js"></script>
+</body>
+</html>

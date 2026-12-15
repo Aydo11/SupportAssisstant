@@ -1,0 +1,255 @@
+/* Redesign: records pages (laptop Allotment, phone Your day). Built from the approved mockup's parts. Colours only through the variables in styles.css. */
+/* rc- : a past note (#/visit), evidence pack, record contact, short log forms, welfare check, My journey, build plan, swap a week,
+   Files, Settings, Add resident (by hand), Advice, Help; and the lower half of the write-up (#/session: the parts, Check and Sign). */
+
+/* ---------- Page head: kicker, title, a line under it, the main button on the right (under the title on a phone) ---------- */
+.rc-page{display:flex;flex-direction:column;gap:20px;min-width:0;container-type:inline-size}
+.rc-page>.back{align-self:flex-start;min-height:40px;margin-bottom:-8px}
+.rc-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px 24px;flex-wrap:wrap;margin:0}
+.rc-hl{flex:1 1 420px;min-width:0}
+.rc-k{margin:0 0 4px;font:600 13.5px/1.3 var(--font);color:var(--muted)}
+.rc-head h1{margin:0;font:var(--font-head-weight) clamp(28px,4vw,34px)/1.1 var(--font-head);letter-spacing:-.02em;color:var(--ink-strong);overflow-wrap:anywhere}
+.rc-lede{margin:8px 0 0;max-width:72ch;font-size:16px;line-height:1.5;color:var(--muted)}
+.rc-lede .pill{vertical-align:1px}
+.rc-acts{display:flex;flex-wrap:wrap;gap:10px}
+.rc-acts .row{gap:10px}
+.rc-acts .btn{min-height:48px;padding:0 20px;font-size:16px;gap:8px}
+
+/* ---------- Cards and headings as in the mockup ---------- */
+.rc-page .card{border-radius:var(--radius-lg);padding:24px}
+.rc-page .card.fold{padding:0}
+.rc-page .card h2{margin:0;font:var(--font-head-weight) 20px/1.25 var(--font-head);color:var(--ink-strong)}
+.rc-page .card h3{margin:0;font:650 16px/1.3 var(--font);color:var(--ink-strong)}
+/* Field and group labels: the mockup's 15px label, never small capitals under 13px */
+:is(.rc-page,#wu-form,#sign-host) .label{font:600 15px/1.35 var(--font);letter-spacing:0;text-transform:none;color:var(--ink-strong)}
+:is(.rc-page,#wu-form,#sign-host) .card .muted{font-size:14.5px;line-height:1.45}
+.rc-page .card p{margin:0}
+:is(.rc-page,#wu-form,#sign-host) :is(.pill,.count){font-size:13.5px;line-height:24px}
+.rc-page .tbl th{font-size:13.5px;letter-spacing:0;text-transform:none}
+.rc-page .fi-meta{font-size:13px}
+.rc-sec{display:flex;flex-direction:column;gap:4px}
+.rc-sec .muted{font-size:15px}
+
+/* ---------- Main and side: one column on a phone, the side facts on the right on a laptop ---------- */
+.rc-two{display:grid;grid-template-columns:minmax(0,1fr);gap:24px;align-items:start}
+.rc-side{display:flex;flex-direction:column;gap:20px;min-width:0}
+.rc-main{min-width:0}
+@container (min-width:900px){
+  .rc-two{grid-template-columns:minmax(0,1fr) 360px}
+  .rc-two>.rc-main{grid-column:1;grid-row:1}
+  .rc-two>.rc-side{grid-column:2;grid-row:1;position:sticky;top:88px}
+}
+
+/* ---------- Fields: the mockup's 52px boxes with 14px corners ---------- */
+:is(.rc-page,#wu-form,#sign-host,.vs-wmore) :is(input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=file],[type=hidden]),select){min-height:52px;padding:0 16px;border:1px solid var(--line-strong);border-radius:14px;background:var(--card);font-size:16px;box-sizing:border-box}
+:is(.rc-page,#wu-form,#sign-host,.vs-wmore) textarea{padding:12px 16px;border:1px solid var(--line-strong);border-radius:14px;background:var(--card);font-size:16px;line-height:1.5;box-sizing:border-box}
+:is(.rc-page,#wu-form,#sign-host) label:not(.check,.btn,.sel-all){font:600 15px/1.35 var(--font);color:var(--ink-strong)}
+:is(.rc-page,#wu-form,#sign-host) input[type=file]{min-height:52px;padding:12px;border-radius:14px}
+:is(.rc-page,#wu-form,#sign-host) .check{min-height:48px;align-items:center;border-radius:14px;border-color:var(--line-strong);font-size:16px}
+:is(.rc-page,#wu-form,#sign-host) .check input{margin:0}
+:is(.rc-page,#wu-form,#sign-host) .chips.tap .chip{min-height:48px;padding:0 16px;font:600 15px var(--font);border-color:var(--line)}
+:is(.rc-page,#wu-form,#sign-host) .alert{border-radius:var(--radius);font-size:15.5px;line-height:1.45}
+
+/* The mockup's segmented control (Settings, Build plan) */
+.rc-page .seg{padding:4px;gap:2px;border-radius:14px;background:var(--soft)}
+.rc-page .seg button{min-height:44px;border-radius:10px;font:600 15px var(--font);color:var(--muted)}
+.rc-page .seg button[aria-pressed=true]{background:var(--card);color:var(--ink-strong);box-shadow:0 0 0 1px var(--line)}
+
+/* ---------- Forms: one readable column (log entry, welfare, build plan, swap) ---------- */
+.rc-form{max-width:820px}
+.rc-form .cta{position:static}
+.rc-form .cta .btn,.rc-form form>.row .btn{min-height:52px;padding:0 24px;font-size:16px}
+.rc-form .wf-row{display:flex;flex-direction:column;gap:6px;padding:12px 0;border-top:1px solid var(--line)}
+.rc-form .wf-row:first-of-type{border-top:0}
+.rc-form .wf-lab{font:600 15px var(--font);color:var(--ink-strong)}
+.rc-form .card.fold>summary{font-size:16px}
+.rc-form .card.fold>summary b{font-weight:650;color:var(--ink-strong)}
+.rc-form .wf-call ol{margin:0;padding:0 20px 20px 40px;display:flex;flex-direction:column;gap:6px;font-size:16px;line-height:1.5}
+.rc-form .card.warn{border-color:var(--amber-line);background:var(--amber-soft);color:var(--ink)}
+
+/* ---------- Record contact: each type is a row (name, what it is, a chevron), two across on a laptop ---------- */
+.rc-types{gap:14px}
+.rc-rows.type-grid{margin:0;grid-template-columns:minmax(0,1fr);gap:0;border-top:1px solid var(--line)}
+.rc-row.type-btn{flex-direction:row;align-items:center;gap:14px;min-height:64px;padding:12px 6px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;color:var(--ink)}
+.rc-row.type-btn:last-child{border-bottom:0}
+.rc-row.type-btn:hover,.rc-row.type-btn:focus-visible{background:var(--hover);border-color:var(--line)}
+.rc-row-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.rc-row-t b{font:650 17px/1.3 var(--font);color:var(--ink-strong)}
+.rc-row-t span{font-size:15px;line-height:1.45;color:var(--muted)}
+.rc-row .ico{flex:none;color:var(--muted)}
+@container (min-width:700px){
+  .rc-rows.type-grid{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:28px}
+  .rc-row.type-btn:nth-last-child(2):nth-child(odd){border-bottom:0}
+}
+
+/* ---------- A past note (#/visit) ---------- */
+.rc-vhead{display:flex;flex-direction:column;gap:8px;padding:0;border:0;background:none;box-shadow:none}
+.rc-vhead .nh-top{align-items:center}
+.rc-vhead .rc-k{margin:0}
+.rc-vhead h1{margin:0;font:var(--font-head-weight) clamp(28px,4vw,34px)/1.1 var(--font-head);letter-spacing:-.02em;color:var(--ink-strong);overflow-wrap:anywhere}
+.rc-vhead .rc-lede{margin:0}
+.rc-vhead .nh-chips .pill{font-size:13.5px;line-height:26px;padding:0 10px;border-radius:999px}
+.rc-vhead .icon-btn{width:48px;height:48px}
+.rc-visit .visit-acts{margin:0;border-radius:var(--radius-lg)}
+.rc-visit .visit-acts .btn{min-height:48px;font-size:15px}
+.rc-visit .note-sec{gap:12px}
+.rc-visit .note-sec h2{display:flex;align-items:center;gap:10px;font:var(--font-head-weight) 20px/1.25 var(--font-head)}
+.rc-visit .note-sec .dl dt,.rc-visit .visit-trail dt{font-size:14px;color:var(--muted)}
+.rc-visit .thumb-doc{font-size:13px}
+.rc-visit .note-sec .dl dd{font-size:16px}
+.rc-visit .note-text{font-size:16px;line-height:1.6}
+.rc-visit .quote{box-shadow:inset 4px 0 0 var(--green);border-left:0;border-radius:var(--radius)}
+.rc-visit .fold-sec>summary,.rc-visit .ai-fold>summary{min-height:56px}
+.rc-visit .note-body{display:flex;flex-direction:column;gap:16px}
+.rc-visit .visit-trail{padding:20px 24px;border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--soft);font-size:15px}
+.rc-visit .thumb-name{font-size:13px;white-space:normal;overflow-wrap:anywhere}
+@container (min-width:900px){.rc-visit .note-grid.has-toc{grid-template-columns:minmax(0,1fr) 220px}.rc-visit .note-grid.has-toc>.note-toc{grid-column:2;grid-row:1}.rc-visit .note-grid.has-toc>.note-body{grid-column:1;grid-row:1}}
+.rc-visit .note-toc .label{font-size:13.5px;color:var(--muted)}
+.rc-visit .note-toc a{min-height:40px;display:flex;align-items:center;font-size:14px}
+
+/* ---------- Evidence pack ---------- */
+.rc-ev .ev{padding:14px 0;gap:6px;font-size:15.5px;line-height:1.5}
+.rc-ev .ev b{font-size:16px;color:var(--ink-strong)}
+.rc-ev .rc-main{gap:4px}
+.rc-ev .tbl th{font-size:13.5px;text-transform:none;letter-spacing:0;background:none;border-bottom:1px solid var(--line)}
+.rc-ev .tbl td{font-size:15px}
+.rc-ev .rc-side .card>div:not(.scroll){font-size:15px;line-height:1.5}
+
+/* ---------- My journey: large, calm, the resident's own words ---------- */
+.rc-mehead{align-items:center;flex-wrap:nowrap}
+.rc-me-pic{flex:none}
+.rc-me-pic .avatar{width:72px;height:72px;font-size:24px}
+.rc-journey .my-journey h1{font-size:clamp(30px,5vw,40px)}
+.rc-journey .rc-lede{font-size:18px;color:var(--ink)}
+/* The map's small words (journey.js, styles.css) up to 13px at least */
+.rc-journey :is(.jcol-h small,.jcol-plan,.jcnt,.jt-top small,.jt-ci,.jt-here,.jchip,.jproof,.jswap,.jfold-h small,.jfold-bar small,.jfold-done,.jyears button small,.jq-h small,.jm-sign){font-size:13.5px}
+.rc-goals ul{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:8px;font-size:18px}
+
+/* ---------- Files ---------- */
+.rc-files .fb .folder{min-height:64px;border-radius:var(--radius);background:var(--card)}
+.rc-files .fb .label{font:600 13.5px var(--font);letter-spacing:0;text-transform:none;color:var(--muted)}
+.rc-files .fi-name,.rc-page .fi-name{white-space:normal;overflow:visible;text-overflow:clip;display:block;-webkit-line-clamp:unset;overflow-wrap:anywhere}
+.rc-files .fi{border-radius:var(--radius)}
+.rc-files .folder .muted{font-size:13.5px}
+
+/* ---------- Settings: Appearance in the main column, your account on the right ---------- */
+.rc-settings .rc-side .card{padding:20px}
+.rc-settings .rc-side>div:empty{display:none}
+/* Services, form codes and RoomMatch arrive as folded cards: show them as the mockup's fold rows */
+.rc-settings details.card>summary{display:flex;align-items:center;gap:10px;min-height:48px;margin:-8px 0;list-style:none;cursor:pointer}
+.rc-settings details.card>summary::-webkit-details-marker{display:none}
+.rc-settings details.card>summary::after{content:"";margin-left:auto;flex:none;width:8px;height:8px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg)}
+.rc-settings details.card[open]>summary::after{transform:rotate(-135deg)}
+.rc-settings details.card>summary h2{margin:0}
+.rc-settings .look-g{gap:8px}
+.rc-settings .card>h3,.rc-settings .look-g h3{margin-top:8px}
+.rc-settings .muted{font-size:14.5px}
+
+/* ---------- Add resident: Details beside Assessments on a laptop ---------- */
+.rc-cols{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;align-items:start}
+@container (min-width:900px){.rc-cols{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.rc-add .grid{gap:16px}
+.rc-add .actions{display:flex;flex-wrap:wrap;gap:10px}
+.rc-add .actions .btn{flex:0 0 auto;min-height:52px;padding:0 28px;font-size:16px}
+@media (max-width:599px){.rc-add .actions .btn{flex:1 1 100%}}
+
+/* ---------- Advice and Help ---------- */
+.rc-advice .advice{border-radius:var(--radius-lg)}
+.rc-paper{border-radius:var(--radius-lg)}
+.rc-paper h2{font:var(--font-head-weight) 20px/1.25 var(--font-head)}
+
+/* ---------- The write-up below its top (mockups/redesign/writeup.html): parts as cards with fold rows ---------- */
+#wu-form .wu-group{padding:20px 24px;gap:14px;border-radius:var(--radius-lg)}
+#wu-form .wg-head h2{font:var(--font-head-weight) 20px/1.25 var(--font-head);color:var(--ink-strong)}
+#wu-form .wu-state{font-size:13.5px;line-height:26px;border-radius:999px}
+/* Each part is a fold row: its name and one line, a word for its state, the chevron on the right */
+#wu-form .wu-sec{padding:0;border:1px solid var(--line);border-radius:var(--radius);background:var(--card)}
+#wu-form .wu-sec>summary{min-height:64px;padding:12px 16px 12px 20px;gap:12px}
+#wu-form .wu-sec>summary::before{content:none}
+#wu-form .wu-sec>summary::after{content:"";flex:none;width:8px;height:8px;margin:0 6px 0 2px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);transition:transform .2s}
+#wu-form .wu-sec[open]>summary::after{transform:rotate(-135deg)}
+#wu-form .wu-head b{font:650 16px/1.3 var(--font);color:var(--ink-strong)}
+#wu-form .wu-hint,#wu-form .wu-prev,#wu-form .wu-need{font-size:14.5px;line-height:1.4}
+#wu-form .wu-prev{white-space:normal;overflow:visible;text-overflow:clip;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+#wu-form .wu-sec[data-state=needed]{border-color:var(--amber-line);box-shadow:inset 4px 0 0 var(--amber)}
+#wu-form .wu-body{padding:4px 20px 20px;gap:14px}
+#wu-form .wu-q{font:650 17px/1.35 var(--font);color:var(--ink-strong)}
+#wu-form .wu-body .card{padding:16px;border-radius:var(--radius);background:var(--raised,var(--card))}
+/* "Why and what to do" and the idea line: the mockup's soft note with a coloured edge */
+#wu-form .scr-info{border:0;border-radius:var(--radius);background:var(--soft);box-shadow:inset 4px 0 0 var(--brand)}
+#wu-form .scr-info>summary{min-height:48px;display:flex;align-items:center;padding:0 16px;font:600 15px var(--font);color:var(--ink-strong)}
+#wu-form .scr-info>div{padding:0 16px 12px;font-size:15px;line-height:1.5}
+#wu-form .coach{border-radius:var(--radius);background:var(--amber-soft);box-shadow:inset 4px 0 0 var(--amber);border:0;padding:12px 14px 12px 18px;font-size:15px;line-height:1.5;color:var(--ink)}
+/* Taps: chips 48px high; a chosen one has a tick and a coloured edge (never colour alone) */
+#wu-form .wu-group .choices .check{min-height:48px;padding:0 16px;font-size:15px;border-color:var(--line-strong)}
+#wu-form .choices.big-choices{flex-direction:column;gap:10px}
+#wu-form .choices.big-choices .check,#sign-host .choices.big-choices .check{min-height:60px;padding:0 18px;border-radius:var(--radius);border:1.5px solid var(--line-strong);font:650 17px var(--font);color:var(--ink-strong);justify-content:flex-start}
+#wu-form .wg-done>summary,#wu-form .wg-opt>summary,#wu-form .add-more>summary,#wu-form .wu-body details:not(.scr-info,.sayq,.card)>summary{min-height:48px;display:flex;align-items:center;gap:8px;padding:0 4px;border-top:1px solid var(--line);font:600 15px var(--font);color:var(--brand-text)}
+#wu-form .sayq{border:1px solid var(--line);border-radius:var(--radius);padding:0 14px 12px}
+#wu-form .sayq>summary{min-height:52px;display:flex;align-items:center;gap:8px;font:600 15.5px/1.4 var(--font);color:var(--ink-strong)}
+#wu-form .ns-step{padding:16px;border:1px solid var(--line);border-radius:var(--radius);background:var(--card);gap:10px}
+#wu-form .ns-num{font:650 16px var(--font)}
+#wu-form .ns-intro{display:flex;flex-direction:column;gap:8px;font-size:15.5px;line-height:1.5}
+#wu-form .ns-intro p{margin:0}
+#wu-form .ns-eg{padding:12px 14px;border-radius:var(--radius);background:var(--soft);line-height:1.8}
+#wu-form .gap-q{gap:8px;padding:12px 0}
+#wu-form .gap-go{min-height:48px;font-size:15px}
+#wu-form .wg-ok .btn,#wu-form .wr-cta .btn{min-height:56px;font-size:17px;border-radius:calc(var(--radius-btn) + 2px)}
+#wu-form .time-row{display:grid;grid-template-columns:minmax(0,1fr) 130px;gap:8px;align-items:center}
+#wu-form .time-row :is(input,select){margin:0}
+#wu-form .cancel-sess>summary{min-height:56px;font:600 15px var(--font)}
+
+/* Check and Sign (#sign-host): note in its parts, read back line by line, two big answers, signature box, the declaration */
+#sign-host .sign-part>.stack>h2,#sign-host .sign-h{margin:0;font:var(--font-head-weight) 24px/1.2 var(--font-head);color:var(--ink-strong)}
+#sign-host .card{border-radius:var(--radius-lg);padding:20px 24px}
+#sign-host details.card>summary{min-height:52px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#sign-host .src{padding:12px 16px;border-radius:var(--radius);font-size:16px;line-height:1.55}
+#sign-host .src .label{font:650 16px/1.3 var(--font);margin-bottom:4px}
+#sign-host .sent{min-height:32px}
+#sign-host .rb-card h3{margin:0;font:var(--font-head-weight) 20px/1.25 var(--font-head);color:var(--ink-strong)}
+#sign-host .rb-lines{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-direction:column;gap:10px}
+#sign-host .rb-lines li{padding-left:14px;box-shadow:inset 3px 0 0 var(--brand);font:500 17px/1.45 var(--font);color:var(--ink-strong)}
+#sign-host .rb-lines li b{display:block;font:600 13.5px var(--font);letter-spacing:0;text-transform:none;color:var(--muted)}
+#sign-host .choices.big-choices{flex-direction:column;gap:10px}
+#sign-host .choices.big-choices .check:has(input:checked){background:var(--brand-soft);border-color:var(--brand)}
+#sign-host .sig-pad{width:100%;height:150px;border:2px dashed var(--line-strong);border-radius:var(--radius);background:var(--raised,var(--card));touch-action:none;box-sizing:border-box}
+#sign-host .sig-pad+.row{flex-wrap:wrap;gap:10px}
+#sign-host .sig-pad+.row input{flex:1 1 200px;margin:0}
+#sign-host .card>.check:has(#ok){min-height:64px;padding:14px 16px;border:1.5px solid var(--line-strong);border-radius:var(--radius);font:600 16px/1.45 var(--font);color:var(--ink-strong)}
+#sign-host .card>.check:has(#ok) input{width:24px;height:24px}
+#sign-host .card:has(>.check #ok){padding:12px}
+#sign-host .cta{display:flex;flex-wrap:wrap;gap:10px}
+#sign-host .cta .btn{min-height:56px;padding:0 24px;font-size:17px;flex:1 1 240px}
+#sign-host .crm-text,#sign-host .full-text{font-size:16px;line-height:1.55}
+#full .full-fold>summary{min-height:52px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#full{border-radius:var(--radius-lg)}
+
+/* ---------- Phones (Your day): the head stacks, the main button goes full width under the title ---------- */
+@media (max-width:599px){
+  .rc-page{gap:16px}
+  .rc-head{flex-direction:column;align-items:stretch;gap:14px}
+  .rc-hl{flex:none}
+  .rc-acts,.rc-acts .row{flex-direction:column;align-items:stretch}
+  .rc-acts .btn{width:100%;justify-content:center}
+  .rc-page .card{padding:18px 16px;border-radius:var(--radius)}
+  .rc-page .card.fold{padding:0}
+  .rc-row.type-btn{padding:12px 2px}
+  .rc-mehead{flex-direction:row;align-items:center}
+  .rc-mehead .rc-hl{flex:1 1 0}
+  .rc-me-pic .avatar{width:56px;height:56px;font-size:19px}
+  .rc-visit .visit-acts .btn{font-size:13px;min-height:56px}
+  .rc-vhead .nh-top{gap:8px}
+  .rc-ev .tbl{font-size:14px}
+  .rc-ev .tbl td,.rc-ev .tbl th{padding:8px 6px}
+  .rc-settings .seg{flex-wrap:wrap}
+  .rc-settings .seg button{flex:1 1 40%}
+  #wu-form .wu-group{padding:16px 14px}
+  #wu-form .wu-sec>summary{padding:12px 10px 12px 14px}
+  #wu-form .wu-body{padding:4px 14px 16px}
+  #wu-form .time-row{grid-template-columns:minmax(0,1fr) 112px}
+  #sign-host .card{padding:16px}
+}
+#sign-host .key{font-size:13.5px}
+/* Phones: the AI button on a box sits on its own line (ai.css); boxai.js still sets left/top for laptops, which pushed it off the screen */
+@media (pointer:coarse),(max-width:599px){:is(#wu-form,#sign-host,.rc-page) .ai-box-btn{inset:auto!important}}
+@media (prefers-reduced-motion:reduce){#wu-form .wu-sec>summary::after{transition:none}}

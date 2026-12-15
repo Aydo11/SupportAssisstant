@@ -60,12 +60,13 @@ const when = (iso) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric"
 // context(): what the page knows (the box being typed in, the note on screen). pageBox: that box, for an Apply.
 // pageOnly: the RSL and the managing agent: help with the page only, no residents and no saved chats.
 // targets: the boxes chosen on the page for the AI to write in ({ list, remove, clear, pick }), on the floating panel only.
-export function assistantChat(el, { resident = null, prompts = [], context = () => ({}), pageBox = null, onClose = null, pageOnly = false, targets = null } = {}) {
-  const place = resident?.id ?? "", key = `asst-chat:${place || "all"}`, first = resident?.name.split(" ")[0];
+export function assistantChat(el, { resident = null, prompts = [], context = () => ({}), pageBox = null, onClose = null, pageOnly = false, targets = null, helper = null } = {}) {
+  // helper: the page's own helper ({ key, title, sub }, helperFor below). Each helper keeps its own open chat.
+  const place = resident?.id ?? "", key = `asst-chat:${place || "all"}${helper?.key ? `:${helper.key}` : ""}`, first = resident?.name.split(" ")[0];
   let chatId = sessionStorage.getItem(key) || "", title = "", msgs = [], list = [], rec = null;
   el.innerHTML = `<section class="card asst" aria-label="Assistant">
-    <div class="row between asst-head"><div><h2>${resident ? `${esc(first)}'s assistant` : "Assistant"}</h2>
-      <div class="muted">${pageOnly ? "Help with the page you are on: what it is for and how to use it." : resident ? `Reads ${esc(first)}'s whole file as it is now: risks, plan, sessions, actions and proofs.` : "Ask about anyone you can see, like searching a drive. Answers link to the record."}</div></div>
+    <div class="row between asst-head"><div><h2>${esc(helper?.title ?? (resident ? `${first}'s assistant` : "Assistant"))}</h2>
+      <div class="muted">${helper?.sub ? esc(helper.sub) : pageOnly ? "Help with the page you are on: what it is for and how to use it." : resident ? `Reads ${esc(first)}'s whole file as it is now: risks, plan, sessions, actions and proofs.` : "Ask about anyone you can see, like searching a drive. Answers link to the record."}</div></div>
       <div class="row asst-tools"><button type="button" class="btn ghost sm asst-hist" aria-expanded="false"${pageOnly ? " hidden" : ""}>History</button><button type="button" class="btn ghost sm asst-new">New chat</button>
       ${canSpeak ? `<button type="button" class="icon-btn asst-spk" aria-pressed="${speakPref() === "on"}" title="Read answers out loud" aria-label="Read answers out loud">${SPK}</button>` : ""}${onClose ? '<button type="button" class="btn ghost sm asst-close">Hide assistant</button>' : ""}</div></div>
     <div class="asst-body">
@@ -324,6 +325,23 @@ const SPK = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke=
 // the overview one. Same saved chats as the Assistant tab and the dashboard.
 const BOX_LABEL = (x) => (x.id && document.querySelector(`label[for="${CSS.escape(x.id)}"]`)?.textContent.trim()) || x.getAttribute("aria-label") || x.placeholder || "this box";
 // Questions to tap, for the page and step on screen. The RSL and the agent get page help only.
+// Each page has its own helper: a name, a line on what it knows, and its own open chat.
+export function helperFor(page, r, pageOnly) {
+  const first = r?.name.split(" ")[0], of = first ? ` for ${first}` : "";
+  if (pageOnly) return { key: "page", title: "Page helper", sub: "Help with the page you are on: what it is for and how to use it." };
+  const named = {
+    live: ["Session helper", `Helps you through the session${of}, step by step.`],
+    session: ["Write-up helper", `Helps you write up and check the note${of}.`],
+    check: ["Write-up helper", `Helps you write up and check the note${of}.`],
+    prep: ["Get-ready helper", `Helps you get ready for the visit${of}.`],
+    dashboard: ["Team helper", "Knows your team's residents, what is late and what needs you now."],
+    today: ["Today helper", "Knows who you are seeing today and what is still to write up."],
+    audits: ["Audit helper", "Helps you check notes against the audit rules."],
+    audit: ["Audit helper", `Helps you check ${first ? `${first}'s` : "this"} file against the audit rules.`],
+  }[page];
+  if (named) return { key: page === "check" ? "session" : page, title: named[0], sub: named[1] };
+  return r ? { key: "file", title: `${first}'s assistant`, sub: `Reads ${first}'s whole file as it is now: risks, plan, sessions, actions and proofs.` } : null;
+}
 function promptsFor(page, r, pageOnly, step, language = "") {
   const here = "What do I do here?";
   if (pageOnly) return [here, "How do I see the flags?"];
@@ -445,6 +463,7 @@ export function floatingAssistant({ canUse, findResident, pageOnly = () => false
   };
   bar.querySelector("[data-done]").onclick = () => stopPick(true);
   bar.querySelector("[data-cancel]").onclick = () => stopPick(false);
+  const helperKey = () => { const { r, page } = where(); return `${r?.id ?? ""}|${helperFor(page, r, pageOnly())?.key ?? ""}`; };
   const where = () => {
     const m = location.hash.match(/^#\/([\w-]+)\/([\w-]+)(?:\/([\w-]+))?/), r = m && !pageOnly() && findResident(m[2]);
     return { r, page: m?.[1] ?? location.hash.slice(2), noteId: r && m[1] === "visit" ? m[3] : "" };
@@ -483,11 +502,12 @@ export function floatingAssistant({ canUse, findResident, pageOnly = () => false
   };
   // The chat for the resident on screen (made once per resident): the panel shows it, and the AI button on a box writes to it.
   const ensureChat = () => {
-    const { r } = where(), key = `${r?.id ?? ""}`;
+    const { r, page } = where(), helper = helperFor(page, r, pageOnly()), key = helperKey();
     if (shownFor !== key) {
       shownFor = key;
+      panel.setAttribute("aria-label", helper?.title ?? "Assistant");
       chat = assistantChat(chatEl, {
-        resident: r, onClose: close, pageBox, pageOnly: pageOnly(),
+        resident: r, onClose: close, pageBox, pageOnly: pageOnly(), helper,
         // Every question carries the page it was asked on (pagectx.js): page and step names, box labels and counts.
         targets: pageOnly() ? null : targetApi,
         context: () => {
@@ -503,14 +523,14 @@ export function floatingAssistant({ canUse, findResident, pageOnly = () => false
   panel.addEventListener("keydown", (e) => e.key === "Escape" && !dock && !picking && close()); // over the page only: beside it, Hide assistant closes it
   const sync = () => {
     fab.hidden = !canUse() || document.body.classList.contains("signed-out");
-    if (!panel.hidden && shownFor !== `${where().r?.id ?? ""}`) { panel.hidden = true; open({ focus: false }); } // moved to another resident: their assistant
+    if (!panel.hidden && shownFor !== helperKey()) { panel.hidden = true; open({ focus: false }); } // moved to another resident or page: its own helper
     if (fab.hidden && !panel.hidden) close(false);
   };
   // After each page is drawn: beside the page on a laptop, open or closed as this device last chose (session pages start open).
   const settle = () => {
     B.toggle("asst-sess", SESSION_PAGES.includes(where().page));
     if (fab.hidden || picking) return;
-    const want = !inlineChat() && asstAutoOpen({ page: where().page, vw: document.documentElement.clientWidth, dock: !!asstDock({ vw: document.documentElement.clientWidth, side: !B.contains("no-side") }), pref: localStorage.getItem(prefKey()) });
+    const want = !inlineChat() && asstAutoOpen({ page: where().page, dock: !!asstDock({ vw: document.documentElement.clientWidth, side: !B.contains("no-side") }), pref: localStorage.getItem(prefKey()) });
     if (want && panel.hidden) open({ focus: false });
     else if (!want && !panel.hidden && (dock || inlineChat())) close(false);
   };

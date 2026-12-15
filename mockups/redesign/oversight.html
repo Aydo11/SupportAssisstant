@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup · Manager, auditor, RSL</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Fraunces:ital,opsz,wght@0,9..144,500..700;1,9..144,500&family=Inter:opsz,wght@14..32,400..700&family=Manrope:wght@400..800&family=Nunito:ital,wght@0,400..900;1,400..900&family=Plus+Jakarta+Sans:ital,wght@0,400..800;1,400..800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="mock.css"><link rel="stylesheet" href="designs.css">
+<style>
+/* Page-only styles: CSS variables only, so every design works in white and dark. */
+.o-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:18px}
+.o-grid{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:24px;align-items:start;margin-top:24px}
+.statrow .alert .n{color:var(--red-ink)}
+/* Manager: needs you now, grouped by person */
+.grp{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:14px;padding:16px 0;border-top:1px solid var(--line);align-items:start}
+.grp .nm{font-weight:650;color:var(--strong)}
+.grp ul{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
+.grp li{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:15px}
+.more-in{display:inline-flex;align-items:center;min-height:32px;font:600 14px var(--sans);color:var(--brand-text);text-decoration:none}
+.w{display:grid;grid-template-columns:44px minmax(0,1fr);gap:12px;padding:14px 0;border-top:1px solid var(--line);align-items:start}
+.w b{font-weight:650;color:var(--strong)}
+.w .dots{margin-top:8px}
+.key{display:flex;gap:16px;flex-wrap:wrap;font-size:14px;color:var(--muted);padding-top:12px;border-top:1px solid var(--line)}
+.key span{display:inline-flex;align-items:center;gap:6px}
+.wk{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:12px 0;border-top:1px solid var(--line);font-size:15px}
+.wk:first-of-type{border-top:0}
+.wk b{font-weight:600;color:var(--strong);text-align:right}
+/* Auditor: the sample strip, the note with evidence, the checklist */
+.sample{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:6px}
+.sample a{min-height:56px;border-radius:var(--r-sm);background:var(--card);border:1px solid var(--line);display:flex;flex-direction:column;justify-content:center;padding:6px 8px;font:600 13.5px/1.25 var(--sans);color:var(--strong);text-decoration:none}
+.sample a span{font:600 13px/1.25 var(--sans)}
+.sample a.ok span{color:var(--green-ink)}.sample a.back span{color:var(--amber-ink)}.sample a.todo span{color:var(--muted)}
+.sample a.now{background:var(--brand-soft);border-color:var(--brand);box-shadow:inset 0 0 0 1px var(--brand)}.sample a.now span{color:var(--brand-text)}
+.a-grid{display:grid;grid-template-columns:minmax(0,1fr) 540px;gap:24px;align-items:start;margin-top:20px}
+.sec{padding:16px 0;border-top:1px solid var(--line)}
+.sec p{margin:6px 0 0}
+.ev{display:inline-grid;place-items:center;min-width:24px;height:24px;padding:0 6px;border-radius:12px;background:var(--strong);color:var(--card);font:700 13px/1 var(--sans);font-style:normal;margin-left:4px;vertical-align:2px;flex:none}
+.gap{border-bottom:2px dashed var(--amber);padding-bottom:1px}
+.check .pf span{min-height:48px}
+.rule{display:grid;grid-template-columns:24px minmax(0,1fr);gap:10px;align-items:start}
+.rule b{font-weight:650;color:var(--strong);display:block;line-height:1.3}
+.rule .ev{margin:0}
+.rule span{display:block;line-height:1.4;margin-top:2px}
+.comment{min-height:96px;align-items:flex-start;padding:12px 16px;line-height:1.45}
+/* RSL: trend bars */
+.trend{height:210px;gap:24px;padding:0 8px}
+.trend div{justify-content:flex-end}
+.trend b{font:600 16px var(--sans);color:var(--strong);font-variant-numeric:tabular-nums}
+.trend i.under{background:var(--amber)}
+.trend i.part{background:var(--brand-soft);box-shadow:inset 0 0 0 2px var(--brand)}
+.trend span{font-size:14px;color:var(--ink);text-align:center;line-height:1.3}
+.flag{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;padding:14px 0;border-top:1px solid var(--line);font-size:15px}
+.flag:first-of-type{border-top:0}
+.grid-t td.num,.grid-t th.num{text-align:right}
+</style>
+</head>
+<body>
+<nav class="mk-top"></nav>
+<div class="mk-page">
+<h1>Manager, auditor and landlord</h1>
+<p class="mk-lede">The three laptop screens for people who look after the work rather than do the visits. Each has one top bar with its own links, search on Ctrl K and Ask. No left rail and no second list. Every screen opens on a plain sentence, then the numbers, then what to do.</p>
+
+<!-- ======================= MANAGER ======================= -->
+<p class="mk-cap">Team manager · laptop 1280 · Team today (Sam Patel)</p>
+<div class="mk-row">
+<div class="frame laptop" id="manager-laptop">
+  <div class="l-nav">
+    <span class="logo"><i></i>Pathway</span>
+    <nav class="l-links"><a>Today</a><a class="on">Team</a><a>People</a><a>Reports</a><a>Chats</a></nav>
+    <button class="cmd"><svg class="ico s" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>Search people, staff, notes<kbd>Ctrl K</kbd></button>
+    <span class="l-ask"><svg class="ico s" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg>Ask</span>
+    <span class="l-me">SP</span>
+  </div>
+  <div class="l-body">
+    <div class="o-head">
+      <div><p class="t-label" style="margin:0 0 4px">Tuesday 15 December · Sam Patel's team</p><h1 class="t-title">Team today</h1></div>
+      <a class="b ghost">Add a resident</a>
+    </div>
+    <p class="two-tone">9 things are urgent or late. <span>Most are notes waiting to be signed. No safeguarding concerns are open.</span></p>
+    <div class="statrow" style="margin-top:24px" data-idea="Mercury stat-block">
+      <div><div class="n">0</div><div class="l">Safeguarding concerns open</div></div>
+      <div class="alert"><div class="n">9</div><div class="l">Urgent or late, for 6 people</div></div>
+      <div><div class="n">5</div><div class="l">Notes waiting to be signed</div></div>
+      <div><div class="n">9</div><div class="l">People supported by 2 staff</div></div>
+    </div>
+
+    <div class="o-grid">
+      <section class="card pad" data-idea="Linear status badges">
+        <div class="row between" style="align-items:flex-start"><div><h2 class="t-h2">Needs you now</h2><p class="small muted" style="margin:2px 0 0">Grouped by person, most urgent first. Up to 2 things each.</p></div><span class="st plain">6 people · 9 things</span></div>
+        <div style="margin-top:12px">
+          <div class="grp"><span class="av t0">AS</span><div style="min-width:0"><span class="nm">Alex Sample</span> <span class="small muted">· Jo Bloggs · Room 2, 10 Example Street</span>
+            <ul><li><span class="st red">Urgent</span>Money and rent is High, with no risk plan</li><li><span class="st red">Urgent</span>Mental health is High, with no risk plan</li></ul></div><a class="b ghost sm">Open</a></div>
+          <div class="grp"><span class="av t1">CP</span><div style="min-width:0"><span class="nm">Casey Placeholder</span> <span class="small muted">· moved in Mon 14 Dec · 22 Sample Road</span>
+            <ul><li><span class="st red">Urgent</span>No key worker yet, so nobody has booked a first visit</li></ul></div><a class="b primary sm">Choose a key worker</a></div>
+          <div class="grp"><span class="av t3">DS</span><div style="min-width:0"><span class="nm">Dee Sample</span> <span class="small muted">· Jo Bloggs · Flat 3, 5 Demo Court</span>
+            <ul><li><span class="st amber">Late</span>Note from Fri 11 Dec is waiting to be signed</li><li><span class="st amber">Late</span>Note from Mon 14 Dec is waiting to be signed</li></ul>
+            <a class="more-in">1 more thing for Dee: support plan review was due Fri 11 Dec</a></div><a class="b ghost sm">Open</a></div>
+          <div class="grp"><span class="av t2">KD</span><div style="min-width:0"><span class="nm">Kit Demo</span> <span class="small muted">· Jo Bloggs · 22 Sample Road</span>
+            <ul><li><span class="st amber">Late</span>Note from Mon 14 Dec is waiting to be signed</li></ul></div><a class="b ghost sm">Open</a></div>
+        </div>
+        <a class="b quiet full" style="margin-top:8px">Show 2 more people (2 things)</a>
+      </section>
+
+      <aside class="stack" style="gap:20px">
+        <section class="card pad" data-idea="Basecamp status-dot">
+          <h2 class="t-h2">Your team</h2><p class="small muted" style="margin:2px 0 4px">Each dot is one person they support.</p>
+          <div class="w"><span class="av t2">JB</span><div style="min-width:0"><b>Jo Bloggs</b><div class="small muted">6 people · 1 urgent, 3 late, 2 on track</div>
+            <div class="dots" role="img" aria-label="1 urgent, 3 late, 2 on track"><i class="r"></i><i class="a"></i><i class="a"></i><i class="a"></i><i class="g"></i><i class="g"></i></div></div></div>
+          <div class="w"><span class="av t4">SP</span><div style="min-width:0"><b>Sam Patel (you)</b><div class="small muted">2 people · 1 late, 1 on track</div>
+            <div class="dots" role="img" aria-label="1 late, 1 on track"><i class="a"></i><i class="g"></i></div></div></div>
+          <div class="w"><span class="av" style="background:var(--soft);color:var(--muted)">?</span><div style="min-width:0"><b>No key worker yet</b><div class="small muted">1 person · urgent</div>
+            <div class="dots" role="img" aria-label="1 urgent"><i class="r"></i></div></div></div>
+          <div class="key"><span><span class="dots"><i class="g"></i></span>On track</span><span><span class="dots"><i class="a"></i></span>Late</span><span><span class="dots"><i class="r"></i></span>Urgent</span></div>
+        </section>
+        <section class="card pad" data-idea="Basecamp link-intro">
+          <h2 class="t-h2">This week</h2><p class="small muted" style="margin:2px 0 6px">Monday 14 to Sunday 20 December</p>
+          <div class="wk"><span>Visits done</span><b>12 of 18 planned</b></div>
+          <div class="wk"><span>Notes signed on the day</span><b>7 of 12</b></div>
+          <div class="wk"><span>Notes checked by Priya</span><b>5 of 12 · 1 sent back</b></div>
+          <div class="wk"><span>Safeguarding concerns</span><b>None raised</b></div>
+          <a class="b ghost full" style="margin-top:10px">Open the weekly report</a>
+        </section>
+      </aside>
+    </div>
+  </div>
+</div>
+<div class="frame laptop" id="manager-laptop-dark" data-copy="manager-laptop" data-theme="dark"></div>
+<div class="mk-notes">
+  <h2>What's new here</h2>
+  <ul>
+    <li><b>It opens on a sentence:</b> "9 things are urgent or late. Most are notes waiting to be signed." The numbers come second.</li>
+    <li><b>Needs you now is grouped by person,</b> most urgent first, with at most 2 things each and "1 more thing for Dee" under that. Today's app lists every item, so 300 tenants made 1816 rows.</li>
+    <li><b>Four people show, then "Show 2 more people".</b> The list never runs on for pages.</li>
+    <li><b>Every status has a word:</b> Urgent or Late, not just a red or amber dot.</li>
+    <li><b>Your team</b> shows each person's caseload as dots, with a key in words and a line like "1 urgent, 3 late, 2 on track". People with no key worker get their own row.</li>
+    <li><b>One top bar, no rail:</b> Today, Team, People, Reports, Chats. Search is Ctrl K.</li>
+  </ul>
+</div>
+</div>
+
+<!-- ======================= AUDITOR ======================= -->
+<p class="mk-cap">Internal auditor · laptop 1280 · checking a sample of notes (Priya Shah)</p>
+<div class="mk-row">
+<div class="frame laptop" id="auditor-laptop">
+  <div class="l-nav">
+    <span class="logo"><i></i>Pathway</span>
+    <nav class="l-links"><a class="on">Audits</a><a>People</a><a>Reports</a></nav>
+    <button class="cmd"><svg class="ico s" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>Search people, staff, notes<kbd>Ctrl K</kbd></button>
+    <span class="l-ask"><svg class="ico s" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg>Ask</span>
+    <span class="l-me">PS</span>
+  </div>
+  <div class="l-body">
+    <div class="o-head">
+      <div><p class="t-label" style="margin:0 0 4px">Audits · Jo Bloggs · November 2026</p><h1 class="t-title">Note 6 of 12</h1></div>
+      <div class="row"><a class="b ghost">Previous note</a><a class="b ghost">Next note</a></div>
+    </div>
+    <div class="row between" style="margin-bottom:10px"><p class="t-h3" style="margin:0">12 notes from November, chosen at random</p><span class="small muted">4 passed · 1 sent back · 6 to check</span></div>
+    <nav class="sample" aria-label="The sample" data-idea="Cal slot picker">
+      <a class="ok">1 · 2 Nov<span>Passed</span></a><a class="ok">2 · 4 Nov<span>Passed</span></a><a class="back">3 · 6 Nov<span>Sent back</span></a><a class="ok">4 · 10 Nov<span>Passed</span></a><a class="ok">5 · 12 Nov<span>Passed</span></a>
+      <a class="now" aria-current="true">6 · 19 Nov<span>Open now</span></a><a class="todo">7 · 20 Nov<span>To check</span></a><a class="todo">8 · 23 Nov<span>To check</span></a><a class="todo">9 · 25 Nov<span>To check</span></a><a class="todo">10 · 26 Nov<span>To check</span></a><a class="todo">11 · 27 Nov<span>To check</span></a><a class="todo">12 · 30 Nov<span>To check</span></a>
+    </nav>
+
+    <div class="a-grid">
+      <article class="card pad" data-idea="Basecamp highlight-mark">
+        <div class="row between" style="align-items:flex-start"><div><p class="t-label" style="margin:0 0 4px">Home visit · Money · 40 min</p><h2 class="t-h2">Dee Sample, Thu 19 Nov</h2><p class="small muted" style="margin:4px 0 0">Flat 3, 5 Demo Court · written by Jo Bloggs</p></div><span class="st green">Signed</span></div>
+        <p class="small muted" style="margin:14px 0 0">Highlights show the evidence for each rule. The number matches the rule on the right.</p>
+        <div class="sec" style="margin-top:10px"><span class="who-tag tenant">Dee said</span><p class="voice" style="font-size:18px"><span class="mark">“I keep all the letters in a drawer, because opening them makes me panic.”</span><i class="ev">1</i></p></div>
+        <div class="sec"><span class="who-tag worker">Jo saw</span><p>A pile of unopened post by the door. Dee was calm once we sat down together.</p></div>
+        <div class="sec"><p class="t-label" style="margin:0">What we did</p><p>Opened six letters together and sorted them into "pay now" and "can wait". One is a council tax reminder for £96.</p></div>
+        <div class="sec"><p class="t-label" style="margin:0">What happens next</p><p><span class="mark">Jo will ring the council tax team by Tue 24 Nov.</span><i class="ev">2</i></p><p><span class="gap">Dee will bring the bank letters next time.</span> <span class="st amber">No date</span></p></div>
+        <div class="sec"><p class="t-label" style="margin:0">Safeguarding</p><p>Any worries about Dee's safety, or anyone else's? <span class="mark">No. Dee said she feels safe at home.</span><i class="ev">3</i></p></div>
+        <div class="sec"><p class="t-label" style="margin:0">Signed</p><p><span class="mark">Signed by Dee on the tablet, Thu 19 Nov at 3:42pm.</span><i class="ev">4</i></p></div>
+        <div class="sec"><p class="t-label" style="margin:0">Risks</p><p>Last reviewed <span class="mark">Thu 8 Oct, 6 weeks before this visit.</span><i class="ev">5</i></p></div>
+      </article>
+
+      <aside class="stack" style="gap:20px">
+        <section class="card pad" data-idea="Suno segmented-toggle">
+          <div class="row between"><h2 class="t-h2">Audit rules</h2><span class="small muted">4 pass · 1 needs a fix</span></div>
+          <div style="margin-top:6px">
+            <div class="check"><div class="rule"><i class="ev">1</i><div><b>Their words, in quotes</b><span class="small muted">Dee's own words are there.</span></div></div><div class="pf"><span class="ok">Pass</span><span>Needs a fix</span><span>Fail</span></div></div>
+            <div class="check"><div class="rule"><i class="ev">2</i><div><b>A next step, with who and when</b><span class="small muted">Jo's step has a date. Dee's step has none.</span></div></div><div class="pf"><span>Pass</span><span class="fix">Needs a fix</span><span>Fail</span></div></div>
+            <div class="check"><div class="rule"><i class="ev">3</i><div><b>The safeguarding question answered</b><span class="small muted">Answered: no worries.</span></div></div><div class="pf"><span class="ok">Pass</span><span>Needs a fix</span><span>Fail</span></div></div>
+            <div class="check"><div class="rule"><i class="ev">4</i><div><b>Signed by the tenant, or a reason given</b><span class="small muted">Dee signed on the day.</span></div></div><div class="pf"><span class="ok">Pass</span><span>Needs a fix</span><span>Fail</span></div></div>
+            <div class="check"><div class="rule"><i class="ev">5</i><div><b>Risk reviewed in the last 3 months</b><span class="small muted">6 weeks before the visit.</span></div></div><div class="pf"><span class="ok">Pass</span><span>Needs a fix</span><span>Fail</span></div></div>
+          </div>
+        </section>
+        <section class="card pad" data-idea="Intercom inbox side panel">
+          <div class="field"><label>Comment for Jo</label>
+            <div class="input comment">Good note, and Dee's words are clear. Please add when Dee will bring the bank letters.</div>
+            <span class="hint">Jo sees this as a task. The note stays as it is until Jo fixes it.</span></div>
+          <div class="row" style="margin-top:16px"><a class="b ghost grow">Send back to Jo</a><a class="b primary grow">Mark checked</a></div>
+          <p class="hint" style="margin:10px 0 0">Mark checked saves the answers and opens note 7. You can't check notes you wrote yourself.</p>
+        </section>
+      </aside>
+    </div>
+  </div>
+</div>
+<div class="mk-notes">
+  <h2>What's new here</h2>
+  <ul>
+    <li><b>A fair sample:</b> "12 notes from November, chosen at random", shown as a strip of 12 with a word on each (Passed, Sent back, Open now, To check).</li>
+    <li><b>The note and the rules side by side.</b> The evidence for each rule is highlighted in the note, with the rule's number beside it.</li>
+    <li><b>Every rule gets Pass, Needs a fix or Fail.</b> None of the five rules can be skipped, the safeguarding question included.</li>
+    <li><b>A gap is shown as well as found:</b> Dee's step is underlined and marked "No date".</li>
+    <li><b>One comment box,</b> then "Send back to Jo" or "Mark checked". Nobody checks their own notes.</li>
+  </ul>
+</div>
+</div>
+
+<!-- ======================= RSL ======================= -->
+<p class="mk-cap">Landlord (RSL) governance lead · laptop 1280 · the quarter at a glance (Rhona Price)</p>
+<div class="mk-row">
+<div class="frame laptop" id="rsl-laptop">
+  <div class="l-nav">
+    <span class="logo"><i></i>Pathway</span>
+    <nav class="l-links"><a class="on">Overview</a><a>Properties</a><a>Reports</a></nav>
+    <button class="cmd"><svg class="ico s" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>Search properties<kbd>Ctrl K</kbd></button>
+    <span class="l-ask"><svg class="ico s" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg>Ask</span>
+    <span class="l-me">RP</span>
+  </div>
+  <div class="l-body">
+    <div class="o-head">
+      <div><p class="t-label" style="margin:0 0 4px">This quarter so far · 1 October to 15 December 2026 · 3 properties</p><h1 class="t-title">Overview</h1></div>
+      <a class="b primary"><svg class="ico s" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Download the quarter's report</a>
+    </div>
+    <p class="two-tone">Support is on track at 2 of 3 properties. <span>22 Sample Road gave fewer hours than agreed and has a complaint open.</span></p>
+    <div class="statrow" style="margin-top:24px" data-idea="Stripe tabular-figure money type">
+      <div><div class="n">9</div><div class="l">People supported</div></div>
+      <div><div class="n">412 h</div><div class="l">Support hours given, of 450 agreed (92%)</div></div>
+      <div><div class="n">2 of 2</div><div class="l">Safeguarding concerns raised, and closed</div></div>
+      <div><div class="n">1</div><div class="l">Complaint, still open</div></div>
+    </div>
+
+    <div class="o-grid">
+      <section class="card pad" data-idea="Binance price-chart-card">
+        <div class="row between" style="align-items:flex-start"><div><h2 class="t-h2">Hours of support given, each quarter</h2><p class="small muted" style="margin:2px 0 0">As a share of the hours agreed. The agreed minimum is 90%.</p></div></div>
+        <div class="bars trend" style="margin-top:20px" role="img" aria-label="January to March 86%, under the minimum. April to June 91%. July to September 94%. October to December so far 92%.">
+          <div><b>86%</b><i class="under" style="height:125px"></i><span>Jan to Mar<br>Under 90%</span></div>
+          <div><b>91%</b><i style="height:132px"></i><span>Apr to Jun<br>Met</span></div>
+          <div><b>94%</b><i style="height:136px"></i><span>Jul to Sep<br>Met</span></div>
+          <div><b>92%</b><i class="part" style="height:133px"></i><span>Oct to Dec<br>So far</span></div>
+        </div>
+      </section>
+      <section class="card pad">
+        <h2 class="t-h2">Worth a look</h2><p class="small muted" style="margin:2px 0 4px">Worst first</p>
+        <div class="flag"><span class="st amber" style="justify-self:start">Below agreed hours</span><span>22 Sample Road gave 86 of 106 agreed hours (81%) since October.</span></div>
+        <div class="flag"><span class="st amber" style="justify-self:start">Complaint open</span><span>1 complaint at 22 Sample Road. A reply is due by Wed 6 Jan.</span></div>
+        <div class="flag"><span class="st plain" style="justify-self:start">Audit due</span><span>22 Sample Road needs its file audit by Thu 31 Dec.</span></div>
+      </section>
+    </div>
+
+    <section class="card pad" style="margin-top:24px" data-idea="Notion comparison-table">
+      <div class="row between"><div><h2 class="t-h2">Properties</h2><p class="small muted" style="margin:2px 0 0">Counts only. You never see names, notes or what a concern was about.</p></div><a class="b ghost sm">Open Properties</a></div>
+      <table class="grid-t" style="margin-top:12px">
+        <thead><tr><th>Property</th><th class="num">People</th><th>Hours given</th><th>Last file audit</th><th>Safeguarding</th><th>Complaints</th><th>Status</th></tr></thead>
+        <tbody>
+          <tr><td class="name">10 Example Street</td><td class="num">4</td><td class="num" style="text-align:left">186 of 196 (95%)</td><td>Wed 2 Dec · passed</td><td>1 raised, 1 closed</td><td>None</td><td><span class="st green">On track</span></td></tr>
+          <tr><td class="name">5 Demo Court</td><td class="num">3</td><td class="num" style="text-align:left">140 of 148 (95%)</td><td>Wed 18 Nov · passed</td><td>1 raised, 1 closed</td><td>None</td><td><span class="st green">On track</span></td></tr>
+          <tr><td class="name">22 Sample Road</td><td class="num">2</td><td class="num" style="text-align:left">86 of 106 (81%)</td><td>Due by Thu 31 Dec</td><td>None</td><td>1 open</td><td><span class="st amber">Below agreed hours</span></td></tr>
+        </tbody>
+      </table>
+    </section>
+  </div>
+</div>
+<div class="mk-notes">
+  <h2>What's new here</h2>
+  <ul>
+    <li><b>A summary in plain words</b> first: "Support is on track at 2 of 3 properties", then the one that isn't, and why.</li>
+    <li><b>Four numbers the landlord is asked about:</b> people supported, hours given against hours agreed, safeguarding concerns raised and closed, complaints.</li>
+    <li><b>A quarterly trend with words on every bar:</b> the % and "Met", "Under 90%" or "So far". This quarter is drawn hollow because it isn't over.</li>
+    <li><b>Worth a look, worst first,</b> each with what, where and by when.</li>
+    <li><b>A property table with status words.</b> Counts only: Rhona never sees a name, a note or what a concern was about.</li>
+    <li><b>Download the quarter's report</b> sits at the top right, where she'll look for it.</li>
+  </ul>
+</div>
+</div>
+</div>
+<script src="mock.js"></script>
+</body>
+</html>

@@ -1,0 +1,353 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup · Sign-in and Today</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Fraunces:ital,opsz,wght@0,9..144,500..700;1,9..144,500&family=Inter:opsz,wght@14..32,400..700&family=Manrope:wght@400..800&family=Nunito:ital,wght@0,400..900;1,400..900&family=Plus+Jakarta+Sans:ital,wght@0,400..800;1,400..800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="mock.css"><link rel="stylesheet" href="designs.css">
+<style>
+/* Page-only CSS. Variables only, so every design works in white and dark. */
+a.li{color:inherit;text-decoration:none}
+.chev{color:var(--muted)}
+.li .txt .st{align-self:flex-start;margin-top:6px}
+.link-b{background:transparent;color:var(--brand-text);padding:0 12px}
+
+/* Phone screens: type, spacing and shapes ported from the "Your day" concept phone (docs/redesign-concept.html) */
+.ph .st{font-size:13px;line-height:24px;gap:5px}
+.ph .st::before{width:7px;height:7px}
+.ph .b.big{border-radius:calc(var(--r-btn) + 2px)}
+.ph .box{width:24px;height:24px}
+.ph-k{font:700 13px var(--sans);letter-spacing:.01em;color:var(--brand-text)}
+.ph-h1{font:var(--dw) 34px/1.1 var(--display);letter-spacing:-.01em;color:var(--strong);margin:0}
+.ph-date{font:600 14px var(--sans);color:var(--muted)}
+.ph-box{padding:12px 14px;border-radius:calc(var(--r-sm) + 4px);background:var(--soft);font-size:15.5px}
+.ph-box b{display:block;font-size:13px;font-weight:600;color:var(--muted)}
+
+/* Sign-in */
+.frame .scr.si{display:flex;flex-direction:column;gap:20px;min-height:812px;padding:72px 20px 28px}
+.si-logo{font-size:24px;gap:12px}
+html .frame .si-logo i{width:40px;height:40px;border-radius:12px;background:var(--btn)}
+.si-logo i::before{right:9px;bottom:9px;width:10px;height:10px;border-radius:3px}
+.field>.lab{font:600 15px var(--sans);color:var(--strong)}
+.input input{flex:1;min-width:0;height:50px;border:0;padding:0;background:transparent;font:inherit;color:inherit;outline:0}
+.input:focus-within{outline:3px solid var(--brand);outline-offset:1px}
+.input.pw{padding-right:2px}
+.show{min-height:48px;min-width:72px;border:0;border-radius:12px;background:transparent;color:var(--brand-text);font:600 15px var(--sans);cursor:pointer}
+.offline{display:flex;gap:12px;align-items:center;margin-top:auto;line-height:1.45;color:var(--ink)}
+.offline .ico{color:var(--brand-text)}
+
+/* First-time welcome */
+.frame .scr.wl{display:flex;flex-direction:column;gap:16px;min-height:812px;padding:18px 20px 128px}
+.wl-art{height:264px;border-radius:var(--r-lg);background:var(--brand-soft);display:grid;place-items:center;padding:16px;overflow:hidden}
+.wl .ph-h1{margin:6px 0 6px}
+.wl-text{font-size:16px;margin:0;color:var(--ink)}
+.wl-foot{margin-top:auto;display:flex;align-items:center;gap:16px}
+.wl-foot .b{flex:1}
+.wl-dots{display:flex;gap:6px}
+.wl-dots i{width:10px;height:10px;border-radius:5px;background:var(--line2);transition:width 200ms ease}
+[data-at="0"] .wl-dots i:nth-child(1),[data-at="1"] .wl-dots i:nth-child(2),[data-at="2"] .wl-dots i:nth-child(3){width:28px;background:var(--btn)}
+.wl-tabs a{opacity:.45}
+[data-at="0"] .wl-tabs a:nth-child(1),[data-at="1"] .wl-tabs a:nth-child(2),[data-at="2"] .wl-tabs a:nth-child(3){opacity:1;color:var(--brand-text)}
+[data-at="0"] .wl-tabs a:nth-child(1),[data-at="1"] .wl-tabs a:nth-child(2){background:var(--brand-soft);border-radius:16px}
+.wl-mini{width:250px;display:flex;flex-direction:column}
+.wl-mini .band{border-radius:var(--r);padding:16px 16px 44px}
+.wl-mini .band b{display:block;font:var(--dw) 22px/1.1 var(--display);margin-bottom:10px}
+.wl-mini .card{margin:-32px 10px 0;padding:14px;box-shadow:var(--card-shadow);display:flex;flex-direction:column;gap:12px;position:relative}
+.wl-name{display:block;font:var(--dw) 17px/1.2 var(--display);color:var(--strong)}
+.wl-list{width:100%;padding:12px}
+.wl-list .input{margin-bottom:4px}
+.wl-list .row{min-height:48px}
+.wl-menu{width:260px;padding:6px}
+.wl-menu .row{min-height:52px;padding:0 12px;border-radius:var(--r-sm);font:600 16px var(--sans);color:var(--strong)}
+.wl-menu .row:first-child{background:var(--brand-soft);color:var(--brand-text)}
+.wl-menu .row.worry{color:var(--red-ink)}
+
+/* Today, phone: the concept's .p-band, .next, .sec-h, .li and .todo, with variables for its colours */
+.td-band{padding:18px 20px 76px}
+.td-band::before{right:-40px;top:-30px;width:180px;height:180px;background:radial-gradient(circle,color-mix(in srgb,var(--brand) 40%,var(--deep)) 0,transparent 70%)}
+.td-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:22px}
+.td-band .ph-date{color:var(--on-deep-2)}
+.td-me{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font:700 13px var(--sans);background:color-mix(in srgb,var(--on-deep-2) 22%,var(--deep));color:#fff}
+.td-band .ph-h1{color:inherit;margin-bottom:6px}
+.td-band p{margin:0;font-size:16px;color:var(--on-deep-2)}
+.td-band .dayprog{margin-top:16px;line-height:1.55}
+.td-body{position:relative;display:flex;flex-direction:column;gap:22px;padding:0 16px 24px;margin-top:-56px}
+.frame .td-next{padding:18px}
+.td-next .ph-k{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.td-who{display:flex;gap:14px;align-items:center}
+.td-who h2{font:var(--dw) 24px/1.15 var(--display);color:var(--strong);margin:0}
+.td-who .muted{font-size:14px}
+.td-focus{margin:14px 0}
+.td-next .b{width:100%}
+.td-two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:8px}
+.td-sec{display:flex;align-items:baseline;justify-content:space-between;margin:0 4px 8px}
+.td-sec h2{font:var(--dw) 20px var(--display);color:var(--strong);margin:0}
+.td-sec span{font-size:14px;color:var(--muted)}
+.td-list{overflow:hidden}
+.td-list .li{padding:12px 14px}
+.todo{display:flex;align-items:center;gap:12px;padding:14px}
+.todo .txt{flex:1;min-width:0}
+.todo .muted{font-size:14px}
+.todo .b{padding:0 14px;font-size:15px}
+.todo.done b{color:var(--muted);text-decoration:line-through}
+.todo .box.on .ico{width:16px;height:16px}
+
+/* Today, laptop */
+.tl-band{padding:36px 48px 104px}
+.tl-band-in{display:flex;align-items:flex-end;gap:48px}
+.tl-band h1{font:var(--dw) 46px/1.05 var(--display);letter-spacing:-.025em;color:inherit;margin:6px 0 8px}
+.tl-band .sub{margin:0;font-size:17px}
+.tl-prog{margin-left:auto;width:400px;display:flex;flex-direction:column;gap:10px}
+.tl-grid{position:relative;display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:24px;align-items:start;padding:0 48px 56px;margin-top:-72px}
+.frame .tl-next{padding:26px 28px}
+.tl-next .t-title{font-size:32px}
+.tl-boxes{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:18px 0}
+.tl-later .head{padding:20px 24px 6px}
+.tl-later .li{padding:12px 24px}
+.tl-fin{grid-column:1/-1}
+.fin{display:grid;grid-template-columns:26px minmax(0,1fr) 160px 160px;gap:16px;align-items:center;padding:14px 0;border-top:1px solid var(--line)}
+.fin:first-of-type{border-top:0}
+.fin b{display:block;font-weight:600;color:var(--strong)}
+.fin .st{justify-self:start}
+.fin.done b{color:var(--muted);text-decoration:line-through}
+</style>
+</head>
+<body>
+<nav class="mk-top"></nav>
+<div class="mk-page">
+<h1>Sign in, then your day</h1>
+<p class="mk-lede">How a support worker's day starts. Sign in once, see a three-step welcome the first time, then land on Today. Today answers two questions: "how is my day going?" (the green band) and "what do I do now?" (the Up next card). Try Show on the password and Next on the welcome screen.</p>
+
+<!-- ======================= SIGN-IN ======================= -->
+<p class="mk-cap">Everyone · phone · sign in, white and dark</p>
+<div class="mk-row">
+<div class="frame phone" id="signin-phone">
+  <div class="scr si ph">
+    <span class="logo si-logo"><i></i>Pathway</span>
+    <div>
+      <h1 class="ph-h1">Sign in</h1>
+      <p class="muted" style="margin:6px 0 0;font-size:16px">Use the username and password your manager gave you.</p>
+    </div>
+    <div class="stack" data-idea="Wise auth form card">
+      <label class="field"><span class="lab">Username</span><span class="input"><input value="jo.bloggs" autocomplete="username" spellcheck="false"></span></label>
+      <label class="field"><span class="lab">Password</span><span class="input pw"><input type="password" value="garden-path" autocomplete="current-password"><button type="button" class="show" onclick="const i=this.previousElementSibling;i.type=i.type==='password'?'text':'password';this.textContent=i.type==='password'?'Show':'Hide'">Show</button></span></label>
+    </div>
+    <a class="b primary big full" href="#welcome-phone">Sign in</a>
+    <p style="margin:0;text-align:center;font-size:16px">Forgot your password? <b style="color:var(--strong)">Ask your manager.</b></p>
+    <div class="ph-box offline" data-idea="Todoist security note"><svg class="ico" viewBox="0 0 24 24"><path d="M2 8.5a16 16 0 0 1 20 0M5 12a11 11 0 0 1 14 0M8.5 15.5a6 6 0 0 1 7 0M12 19h.01"/></svg><span>Once you're signed in, Pathway works with no signal. It saves on your phone and sends when you're back online.</span></div>
+  </div>
+</div>
+<div class="frame phone" id="signin-phone-dark" data-copy="signin-phone" data-theme="dark"></div>
+<div class="mk-notes">
+  <h2>What's new here</h2>
+  <ul>
+    <li><b>One calm screen:</b> the logo, "Sign in", two boxes and one big button. Nothing else to read.</li>
+    <li><b>Show</b> on the password, so you can check what you typed. It's a 48px button inside the box.</li>
+    <li><b>"Forgot your password? Ask your manager."</b> Plain words, no reset email that a shared phone can't get.</li>
+    <li><b>No signal? Still fine.</b> One line says Pathway keeps working offline once you're in.</li>
+    <li>Boxes use 16px text, so phones don't zoom in when you tap them.</li>
+  </ul>
+</div>
+</div>
+
+<!-- ======================= WELCOME ======================= -->
+<p class="mk-cap">Support worker · phone · first time only: welcome in three steps</p>
+<div class="mk-row">
+<div class="frame phone" id="welcome-phone" data-at="0">
+  <div class="scr wl ph">
+    <div class="row between"><span class="ph-date">Welcome to Pathway, Jo</span><a class="b link-b" href="#today-phone">Skip</a></div>
+
+    <section data-step="0">
+      <div class="wl-art" data-idea="Todoist explore card">
+        <div class="wl-mini" aria-hidden="true">
+          <div class="band"><b>Afternoon, Jo</b><div class="dayprog"><span>1 of 5 done</span><span class="bar"><i style="width:20%"></i></span></div></div>
+          <div class="card"><div class="row"><span class="av sm t0">AS</span><div class="grow"><span class="ph-k">Up next</span><span class="wl-name">Alex Sample</span></div></div><span class="b primary full">Start visit</span></div>
+        </div>
+      </div>
+      <p class="ph-k" style="margin:18px 0 0">Step 1 of 3</p>
+      <h1 class="ph-h1">Today is your plan for the day</h1>
+      <p class="wl-text">It shows who to see next, who's later, and notes to finish. It's the first tab at the bottom.</p>
+    </section>
+
+    <section data-step="1" hidden>
+      <div class="wl-art">
+        <div class="card wl-list" aria-hidden="true">
+          <div class="input" style="min-height:48px"><svg class="ico s" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg><span class="muted">Search people</span></div>
+          <div class="row"><span class="av sm t0">AS</span><div class="grow"><span class="wl-name">Alex Sample</span></div><span class="st red">Overdue</span></div>
+          <div class="row"><span class="av sm t2">KD</span><div class="grow"><span class="wl-name">Kit Demo</span></div><span class="st amber">Due today</span></div>
+          <div class="row"><span class="av sm t3">DS</span><div class="grow"><span class="wl-name">Dee Sample</span></div><span class="st green">On track</span></div>
+        </div>
+      </div>
+      <p class="ph-k" style="margin:18px 0 0">Step 2 of 3</p>
+      <h1 class="ph-h1">People is everyone you support</h1>
+      <p class="wl-text">Tap a name to see their goals, risks and visits. It's the second tab at the bottom.</p>
+    </section>
+
+    <section data-step="2" hidden>
+      <div class="wl-art">
+        <div aria-hidden="true">
+          <div class="card wl-menu">
+            <div class="row"><svg class="ico" viewBox="0 0 24 24"><path d="M3 11 12 4l9 7v9H3z"/></svg>Start a visit</div>
+            <div class="row"><svg class="ico" viewBox="0 0 24 24"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg>Record a call</div>
+            <div class="row worry"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3 2 20h20zM12 10v4M12 17h.01"/></svg>Raise a concern</div>
+          </div>
+        </div>
+      </div>
+      <p class="ph-k" style="margin:18px 0 0">Step 3 of 3</p>
+      <h1 class="ph-h1">Start a visit with the big + button</h1>
+      <p class="wl-text">Tap Start in the middle to begin a visit, record a call or raise a concern. Pathway saves as you go.</p>
+    </section>
+
+    <div class="wl-foot">
+      <span class="wl-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+      <a class="b primary big" data-next href="#welcome-phone">Next</a>
+    </div>
+  </div>
+  <nav class="tabbar wl-tabs" data-idea="Airbnb carousel dots"><a><svg class="ico" viewBox="0 0 24 24"><path d="M3 11 12 4l9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Today</a><a><svg class="ico" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6"/></svg>People</a><a class="start"><i><svg class="ico" viewBox="0 0 24 24" style="width:26px;height:26px"><path d="M12 5v14M5 12h14"/></svg></i>Start</a><a><svg class="ico" viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-5A8 8 0 1 1 21 12z"/></svg>Chats</a><a><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>Me</a></nav>
+</div>
+<div class="mk-notes">
+  <h2>What's new here</h2>
+  <ul>
+    <li><b>Three short steps, once:</b> Today, People and Start a visit. One idea per screen, in plain words.</li>
+    <li><b>It points at the real tab bar.</b> The tab it talks about lights up; the rest fade. You learn where things are, not just what they're called.</li>
+    <li>Step 3 shows that <b>Raise a concern</b> sits under Start, next to Start a visit.</li>
+    <li><b>Skip</b> is always there at the top. Next is the one big button; the last one says "Start using Pathway".</li>
+    <li>"Step 1 of 3" in words, as well as the dots.</li>
+  </ul>
+</div>
+</div>
+
+<!-- ======================= TODAY, PHONE ======================= -->
+<p class="mk-cap">Support worker · phone · Today, white and dark</p>
+<div class="mk-row">
+<div class="frame phone" id="today-phone">
+  <div class="scr ph">
+    <header class="band td-band">
+      <div class="td-top"><span class="ph-date">Tuesday 15 December</span><span class="td-me">JB</span></div>
+      <h1 class="ph-h1">Afternoon, Jo</h1>
+      <p>4 people to see and 1 note to finish.</p>
+      <div class="dayprog"><span>1 of 5 done</span><span class="bar"><i style="width:20%"></i></span></div>
+    </header>
+    <div class="td-body">
+      <article class="card visit-card td-next" data-idea="Airbnb reservation card">
+        <div class="ph-k"><span>Up next</span><span class="st red">Overdue 12 days</span></div>
+        <div class="td-who"><span class="av lg t0">AS</span><div class="grow"><h2>Alex Sample</h2><div class="muted">Room 2 · 10 Example Street</div></div></div>
+        <div class="ph-box td-focus"><b>Today's focus</b>Check the budget lasted the week.</div>
+        <a class="b primary big">Start visit</a>
+        <div class="td-two"><a class="b quiet">Record a call</a><a class="b quiet">Not today</a></div>
+      </article>
+
+      <section>
+        <div class="td-sec"><h2>Later today</h2><span>3 people</span></div>
+        <div class="card list td-list" data-idea="Linear changelog rows">
+          <a class="li"><span class="av t1">RP</span><div class="txt"><b>Robin Placeholder</b><span>Work and training</span></div><span class="st red">Overdue</span><svg class="ico chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></a>
+          <a class="li"><span class="av t2">KD</span><div class="txt"><b>Kit Demo</b><span>Text a reminder</span></div><span class="st amber">Due today</span><svg class="ico chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></a>
+          <a class="li"><span class="av t3">DS</span><div class="txt"><b>Dee Sample</b><span>Drug and alcohol service</span></div><span class="st amber">Due today</span><svg class="ico chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></a>
+        </div>
+      </section>
+
+      <section>
+        <div class="td-sec"><h2>Finish off</h2><span>1 note</span></div>
+        <div class="card list" data-idea="Todoist task checklist">
+          <div class="todo"><span class="box"></span><div class="txt"><b>Sign Morgan's visit note</b><div class="muted">Not signed yet · sign by Friday</div></div><a class="b ghost">Sign</a></div>
+          <div class="todo done"><span class="box on"><svg class="ico" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg></span><div class="txt"><b>Write up Casey's visit</b><div class="muted">Signed today, 11:20am</div></div></div>
+        </div>
+      </section>
+    </div>
+  </div>
+  <nav class="tabbar"><a class="on"><svg class="ico" viewBox="0 0 24 24"><path d="M3 11 12 4l9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Today</a><a><svg class="ico" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6"/></svg>People</a><a class="start"><i><svg class="ico" viewBox="0 0 24 24" style="width:26px;height:26px"><path d="M12 5v14M5 12h14"/></svg></i>Start</a><a><svg class="ico" viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-5A8 8 0 1 1 21 12z"/></svg>Chats</a><a><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>Me</a></nav>
+</div>
+<div class="frame phone" id="today-phone-dark" data-copy="today-phone" data-theme="dark"></div>
+<div class="mk-notes">
+  <h2>What's new here</h2>
+  <ul>
+    <li><b>The day band</b> answers "how is my day going?": a greeting, what's left in one sentence, and "1 of 5 done" as words and a bar.</li>
+    <li><b>One Up next card</b> answers "what do I do now?": who, where, why it matters today, and one big Start visit. Record a call and Not today sit under it.</li>
+    <li><b>Later today</b> is short and grouped by person. Every status has a word ("Overdue", "Due today"), and long names wrap.</li>
+    <li><b>Finish off</b> is a checklist, so an unsigned note can't hide. It replaces the "Before you finish" banner above every page.</li>
+    <li>No floating buttons. Help and Start live in the tab bar, and the page scrolls clear of it.</li>
+  </ul>
+</div>
+</div>
+
+<!-- ======================= TODAY, LAPTOP ======================= -->
+<p class="mk-cap">Support worker · laptop 1280 · Today</p>
+<div class="mk-row">
+<div class="frame laptop" id="today-laptop">
+  <div class="l-nav">
+    <span class="logo"><i></i>Pathway</span>
+    <nav class="l-links"><a class="on">Today</a><a>People</a><a>Calendar</a><a>Chats</a></nav>
+    <button class="cmd"><svg class="ico s" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>Search or jump to…<kbd>Ctrl K</kbd></button>
+    <span class="l-ask"><svg class="ico s" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg>Ask</span>
+    <span class="l-me">JB</span>
+  </div>
+
+  <header class="band tl-band">
+    <div class="tl-band-in">
+      <div>
+        <p class="sub" style="font:600 15px var(--sans)">Tuesday 15 December</p>
+        <h1>Afternoon, Jo</h1>
+        <p class="sub">4 people to see and 1 note to finish.</p>
+      </div>
+      <div class="tl-prog">
+        <div class="dayprog" style="font-size:15px"><span>1 of 5 done</span><span class="bar"><i style="width:20%"></i></span></div>
+        <p class="sub" style="margin:0;font-size:15px">Casey seen this morning. Alex is next.</p>
+      </div>
+    </div>
+  </header>
+
+  <div class="tl-grid">
+    <article class="card visit-card tl-next" data-idea="Airbnb reservation card">
+      <div class="row between"><span class="t-label" style="color:var(--brand-text)">Up next</span><span class="st red">Overdue 12 days</span></div>
+      <div class="row" style="margin-top:14px;gap:16px"><span class="av lg t0">AS</span><div class="grow"><h2 class="t-title">Alex Sample</h2><div class="muted">Room 2 · 10 Example Street · last seen Thu 3 Dec</div></div><a class="b link-b" href="profile.html">Open Alex's page</a></div>
+      <div class="tl-boxes">
+        <div class="ph-box"><b>Today's focus</b>Check the budget lasted the week.</div>
+        <div class="ph-box"><b>Before you go</b><div class="row wrap" style="gap:6px;margin-top:6px"><span class="st red">Money · High, no plan yet</span><span class="st red">Mental health · High</span></div></div>
+      </div>
+      <div class="row wrap" style="gap:10px"><a class="b primary big">Start visit</a><a class="b quiet big"><svg class="ico s" viewBox="0 0 24 24"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg>Record a call</a><a class="b quiet big"><svg class="ico s" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Not today</a></div>
+    </article>
+
+    <section class="card tl-later" data-idea="Linear changelog rows">
+      <div class="row between head"><h2 class="t-h2">Later today</h2><span class="small muted">3 people</span></div>
+      <div class="list">
+        <a class="li"><span class="av t1">RP</span><div class="txt"><b>Robin Placeholder</b><span>3:30pm · Work and training</span><small class="st red">Overdue 3 days</small></div><svg class="ico chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></a>
+        <a class="li"><span class="av t2">KD</span><div class="txt"><b>Kit Demo</b><span>Text a reminder about Friday</span><small class="st amber">Due today</small></div><svg class="ico chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></a>
+        <a class="li"><span class="av t3">DS</span><div class="txt"><b>Dee Sample</b><span>4:30pm · Drug and alcohol service</span><small class="st amber">Due today</small></div><svg class="ico chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></a>
+      </div>
+    </section>
+
+    <section class="card pad tl-fin" data-idea="Todoist task checklist">
+      <div class="row between" style="margin-bottom:6px"><h2 class="t-h2">Finish off</h2><span class="small muted">1 note to sign before you go home</span></div>
+      <div class="fin"><span class="box"></span><div><b>Sign your note for Morgan's visit</b><span class="small muted">Written Mon 14 Dec · sign by Fri 18 Dec</span></div><span class="st amber">Not signed</span><a class="b primary">Read and sign</a></div>
+      <div class="fin done"><span class="box on"><svg class="ico s" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg></span><div><b>Write up Casey's visit</b><span class="small muted">This morning, 10:00am</span></div><span class="st green">Signed 11:20am</span><span></span></div>
+    </section>
+  </div>
+</div>
+<div class="mk-notes">
+  <h2>What's new here</h2>
+  <ul>
+    <li><b>One top bar,</b> no rail and no residents list, so Today gets the whole width.</li>
+    <li><b>The day band runs across the top,</b> with the greeting on the left and progress on the right in words.</li>
+    <li><b>Up next sits beside Later today.</b> The wider Up next card adds "Before you go": Alex's high risks, each with a word.</li>
+    <li><b>Finish off runs along the bottom</b>, one row per job, with its status and the button on the same line.</li>
+    <li>Same people, same order and same words as the phone, so switching devices feels the same.</li>
+  </ul>
+</div>
+</div>
+</div>
+<script src="mock.js"></script>
+<script>
+// Welcome steps: Next moves on one step; on the last step it goes to Today.
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-next]"); if (!b) return;
+  e.preventDefault();
+  const f = b.closest(".frame"), at = +f.dataset.at + 1;
+  if (at > 2) { location.hash = "today-phone"; return; }
+  f.dataset.at = at;
+  f.querySelectorAll("[data-step]").forEach((s) => { s.hidden = +s.dataset.step !== at; });
+  if (at === 2) b.textContent = "Start using Pathway";
+});
+</script>
+</body>
+</html>

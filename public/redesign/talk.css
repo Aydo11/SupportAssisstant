@@ -1,0 +1,269 @@
+/* Redesign: talk pages (laptop Allotment, phone Your day). Built from the approved mockup's parts. */
+/* Chats (chat.js), the guided risk assessment (guided.js), Help (helpview.js), the session guide card (guideview.js), RSL sub-pages (rslview.js). */
+
+/* ---------- Chats: the list as a card beside the conversation (laptop), list then conversation (phone) ---------- */
+.chat-wrap{grid-template-columns:340px minmax(0,1fr);gap:24px;height:calc(100dvh - 128px);min-height:520px}
+.chat-list{gap:0;padding:20px 12px 12px;background:var(--card);border:1px solid var(--line);border-radius:var(--radius-lg)}
+.chat-list-head{flex-wrap:wrap;align-items:flex-end;gap:12px;padding:0 8px 14px;border-bottom:1px solid var(--line)}
+.chat-list-head .au-k{margin:0 0 4px}
+.chat-list-head h1{font:var(--font-head-weight) 34px/1.1 var(--font-head);letter-spacing:-.035em;color:var(--ink-strong)}
+.chat-list-head .tk-acts{gap:8px}
+.chat-list-head .btn{min-height:44px;padding:0 14px;font-size:15px}
+.chat-rows{gap:0;padding-top:6px}
+.chat-row{gap:12px;min-height:64px;padding:10px;border-radius:var(--radius-sm)}
+.chat-row .avatar{width:40px;height:40px;flex:none}
+.chat-row-t b{font:600 16px/1.3 var(--font);color:var(--ink-strong)}
+/* The server already cuts the last message to 80 letters: let it wrap instead of cutting it again */
+.chat-row-t b,.chat-row-t span{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
+.chat-row-t span{font-size:14px;color:var(--muted)}
+.chat-row-r small{font-size:13px}
+.chat-row.on{background:var(--brand-soft);box-shadow:inset 0 0 0 1px var(--brand)}.chat-row.on .chat-row-t b{color:var(--brand-text)}
+.chat-n,.chat-at{min-width:22px;height:22px;font-size:13px;line-height:22px;border-radius:11px}
+.chat-list .fold{margin-top:12px;border-top:1px solid var(--line);padding:6px 8px 0}
+.chat-list .fold>summary{min-height:48px;display:flex;align-items:center;font:600 15px var(--font);color:var(--muted);cursor:pointer}
+.chat-empty{font-size:15px;line-height:1.5}
+.chat-pop .card{margin-top:4px;box-shadow:none;background:var(--bg)}
+.chat-main{border-radius:var(--radius-lg);background:var(--card)}
+.chat-none{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:16px}
+.chat-none .ico{color:var(--brand-text)}
+.chat-head{gap:12px;min-height:72px;padding:10px 20px;box-sizing:border-box}
+.chat-head .avatar{width:40px;height:40px;flex:none}
+.chat-title b{font:var(--font-head-weight) 20px/1.2 var(--font-head);color:var(--ink-strong)}
+.chat-title .muted{font-size:14px}
+.chat-title{min-height:48px;justify-content:center;border-radius:var(--radius-sm)}
+.chat-title:hover{background:var(--hover)}
+.chat-info{padding:12px 20px}
+.chat-msgs{padding:20px;gap:12px}
+.chat-m{border-radius:18px 18px 18px 6px;padding:10px 14px;font-size:16px;line-height:1.45}
+.chat-m.mine{border-radius:18px 18px 6px 18px;border-color:var(--brand-soft)}
+.chat-by{font-size:13.5px;color:var(--brand-text)}
+.chat-meta small{font-size:13px}
+.chat-meta .linkish{font-size:14px;min-height:36px}
+.chat-card,.chat-share{border-radius:var(--radius-sm)}
+.chat-card small,.chat-share small,.chat-stamp{font-size:13px}
+.chat-compose{gap:8px;padding:12px 20px calc(14px + env(safe-area-inset-bottom))}
+.chat-banner{font-size:13.5px;line-height:1.4;border-radius:var(--radius-sm);padding:8px 12px}
+.chat-tools textarea{border-radius:14px;border-color:var(--line-strong);font-size:16px;min-height:52px;padding:12px 16px}
+.chat-tools .icon-btn{width:48px;height:48px;border-radius:14px}
+.chat-send{border-radius:var(--radius-btn)}
+@media (max-width:899px){.chat-wrap{grid-template-columns:280px minmax(0,1fr);height:calc(100dvh - 128px)}}
+@media (max-width:599px){
+  /* Phone: the list is the page (kicker, title, buttons under it); a chat fills the screen */
+  .chat-wrap{height:auto;min-height:0}
+  .chat-list{padding:0;background:none;border:0;border-radius:0}
+  .chat-list-head{padding:0 0 14px;flex-direction:column;align-items:stretch}
+  .chat-list-head h1{font-size:30px}
+  .chat-list-head .tk-acts>.btn{flex:1;min-height:48px;justify-content:center}
+  .chat-rows{gap:10px;padding-top:14px}
+  .chat-row{min-height:72px;padding:12px 14px;background:var(--card);border:1px solid var(--line);border-radius:var(--radius)}
+  .chat-list .fold{padding:6px 0 0}
+  .chat-other .btn{min-height:48px}
+  .chat-main{border:0;border-radius:0}
+  .chat-head{min-height:64px;padding:8px 76px 8px 12px}/* room for the round Ask button, moved up here */
+  .chat-head .avatar{display:none}
+  .chat-back{width:48px;height:48px}
+  .chat-msgs{padding:14px 12px}
+  .chat-compose{padding:10px 12px calc(12px + env(safe-area-inset-bottom))}
+  .chat-meta .linkish{min-height:44px;padding:0 4px}
+  /* In an open chat the round Ask button sits in the header, not over the message box */
+  body.in-chat .asst-fab{top:calc(8px + env(safe-area-inset-top));bottom:auto;right:12px;width:56px;height:56px}
+}
+
+/* ---------- RSL sub-pages (rslview.js): the overview's head, segmented tabs, lists in a card ---------- */
+/* Segmented tabs (mock.css .seg): a soft track, the current tab a raised chip. Scrolls sideways inside itself on a phone. */
+.rs-page .tabs{align-self:flex-start;max-width:100%;box-sizing:border-box;gap:2px;padding:4px;border:0;border-radius:14px;background:var(--soft)}
+.rs-page .tabs a{min-height:40px;padding:0 16px;margin:0;border:0;border-radius:10px;font:600 15px var(--font);color:var(--muted)}
+.rs-page .tabs a:hover{color:var(--ink-strong);background:var(--hover)}
+.rs-page .tabs a[aria-current]{background:var(--card);color:var(--ink-strong);box-shadow:0 1px 2px color-mix(in srgb,var(--ink) 12%,transparent),0 0 0 1px var(--line)}
+.rs-page .tabs a:focus-visible{outline:2px solid var(--brand);outline-offset:1px}
+/* Head of an agent, property, tenant or batch page */
+.tk-head .crumbs{display:block;margin:0 0 4px;font:600 13.5px/1.5 var(--font);color:var(--muted)}
+.tk-head .crumbs a{color:inherit;text-decoration:none}.tk-head .crumbs a:hover{text-decoration:underline;color:var(--ink-strong)}
+.tk-head .crumbs span{color:var(--ink)}
+.tk-head h1{margin:0;font:var(--font-head-weight) 34px/1.1 var(--font-head);letter-spacing:-.035em;color:var(--ink-strong)}
+.tk-head h1 .muted{font-size:.7em;letter-spacing:0}
+.tk-sub{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin-top:10px;font-size:15px;color:var(--muted)}
+.tk-acts{display:flex;flex-wrap:wrap;gap:8px}
+.tk-acts .btn{min-height:48px;padding:0 20px;font-size:16px}
+/* Status pills on these pages: a dot and the word, as on the overview */
+.rs-page :is(.tk-sub,.rsl-flag,.tk-tbl,.rsl-batch,.rs-two,.grid.two) .pill:is(.RED,.AMBER,.GREEN){display:inline-flex;align-items:center;gap:6px;border:0}
+.rs-page :is(.tk-sub,.rsl-flag,.tk-tbl,.rsl-batch,.rs-two,.grid.two) .pill:is(.RED,.AMBER,.GREEN)::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor;flex:none}
+.rs-page .rsl-mix .pill::before{display:none}
+/* Cards and headings, the overview's sizes */
+.rs-page:not(.rs-over) .card{padding:24px;border-radius:var(--radius-lg)}
+.rs-page:not(.rs-over) .card h2{font:var(--font-head-weight) 22px/1.2 var(--font-head);color:var(--ink-strong)}
+.rs-page:not(.rs-over) .card h2+.muted{font-size:14px}
+.rs-page .grid.two{gap:20px}
+/* Filter bar and count line above a list */
+.rs-page .rsl-filter{margin:0;gap:10px}
+.rs-page .rsl-filter input[type=search]{min-height:48px;border-radius:14px;border-color:var(--line-strong);background:var(--card);padding:0 16px;font-size:16px}
+.rs-page .rsl-filter select{min-height:48px;border-radius:12px}
+.rs-page .rsl-filter .btn{min-height:48px}
+.tk-count{align-items:center;margin:0}.tk-count .muted{font-size:15px}
+.tk-count .btn,.rs-page .rsl-pager .btn{min-height:44px}
+/* Lists: the People table look (no shouting headings, roomy rows), in a card */
+.rs-page .card.tk-list{padding:4px 8px}
+.rs-page :is(.tk-tbl,.card .tbl){font-size:15px}
+.rs-page :is(.tk-tbl,.card .tbl) th{background:none;text-transform:none;letter-spacing:0;font:600 13.5px var(--font);color:var(--muted);border-bottom:1px solid var(--line);padding:12px}
+.rs-page :is(.tk-tbl,.card .tbl) td{padding:14px 12px;vertical-align:middle}
+.rs-page .tk-tbl td:first-child a{font-weight:650;color:var(--ink-strong)}
+.rs-page .tk-tbl td .muted{font-size:14px;margin-top:2px}
+.rs-page .tk-tbl .sort{min-height:32px;display:inline-flex;align-items:center}
+/* Flags and requests: one row each, the urgency word first */
+.rs-page .rsl-flag{grid-template-columns:96px minmax(0,1fr);gap:14px;padding:14px 0;font-size:15px}
+.rs-page .rsl-flag>.pill{justify-self:start;font-size:13.5px;line-height:26px;padding:0 10px;border-radius:999px}
+.rs-page .rsl-flag .muted{font-size:14px;margin-top:2px}
+/* Folded forms (ask an agent, thresholds, mark sent): like the app's folds */
+.rs-page:not(.rs-over) details.card>summary{min-height:48px;display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;list-style:none;cursor:pointer;font-size:16px}
+.rs-page:not(.rs-over) details.card>summary::-webkit-details-marker{display:none}
+.rs-page:not(.rs-over) details.card>summary::after{content:"";margin-left:auto;flex:none;width:8px;height:8px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg)}
+.rs-page:not(.rs-over) details.card[open]>summary::after{transform:rotate(-135deg)}
+.rs-page:not(.rs-over) details.card>summary .muted{font-size:14px}
+.rs-page:not(.rs-over) details.card[open]>summary{margin-bottom:12px}
+/* Bars: the overview's trend bars */
+.rs-page .rsl-bars{height:180px;gap:10px;margin-top:16px}
+.rs-page .rsl-bar span{max-width:none;background:var(--btn);border-radius:8px 8px 3px 3px}
+.rs-page .rsl-bar b{font:700 14px var(--font);color:var(--ink-strong)}
+.rs-page .rsl-bar i{font-size:13px}
+/* Record request batches */
+.rs-page .rsl-batch{display:flex;flex-direction:column;gap:6px;color:inherit;text-decoration:none}
+.rs-page .rsl-batch:hover{background:var(--hover)}
+.rs-page .rsl-batch>.muted{font-size:14px}
+.rs-page ul.plain li{padding:4px 0;font-size:15px}
+@media (max-width:767px){
+  .tk-head h1{font-size:30px}
+  .tk-acts{width:100%}.tk-acts .btn{flex:1 1 auto}
+  .rs-page .tabs a{min-height:48px}
+  .rs-page:not(.rs-over) .card{padding:18px}
+  .rs-page .card.tk-list{padding:0 16px}
+  .rs-page .rsl-flag{grid-template-columns:minmax(0,1fr);gap:6px}
+  /* Phone: each list row is a card of its own, every figure with its heading */
+  .rs-page .tk-tbl,.rs-page .tk-tbl tbody{display:block}
+  .rs-page .tk-tbl tr:first-child{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  .rs-page .tk-tbl tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 12px;padding:14px 0;border-top:1px solid var(--line)}
+  .rs-page .tk-tbl tr:nth-child(2){border-top:0}
+  .rs-page .tk-tbl tr:hover td{background:none}
+  .rs-page .tk-list .tk-tbl td{display:block;border:0;padding:0;text-align:left!important;white-space:normal!important;min-width:0!important;font-size:14px}
+  .rs-page .tk-tbl td:first-child{grid-column:1/-1;font-size:16px}
+  .rs-page .tk-tbl td:not(:first-child)::before{content:attr(data-l);display:block;font:600 13px var(--font);color:var(--muted)}
+  .rs-page .tk-list .scroll{overflow:visible}
+  .rs-page .tk-tbl .pill{white-space:normal;line-height:1.3;padding:3px 10px}
+}
+
+/* ---------- Guided risk assessment (guided.js): the shared-tablet look (visit.html shared-tablet). Big calm words, big answers. ---------- */
+.intake.guided{max-width:960px;margin:0 auto;gap:24px}
+.guided .ik-head{display:flex;flex-direction:column;gap:6px}
+.guided .ik-head .back{min-height:44px;font-size:15px}
+.guided .ik-head .label{margin:0;font:600 15px/1.3 var(--font);letter-spacing:0;text-transform:none;color:var(--muted)}
+.guided .ik-head h1{margin:0 0 10px;font:var(--font-head-weight) 42px/1.15 var(--font-head);letter-spacing:-.02em;color:var(--ink-strong)}
+.guided .ik-prog{height:8px;border-radius:4px;background:var(--line-strong)}
+.guided .ik-prog i{border-radius:4px;background:var(--brand)}
+.guided .ik-head .row.between{align-items:center;min-height:48px}
+.guided #gq-saved{font-size:15px}
+.guided #gq-stop{min-height:48px;padding:0 16px;font:600 16px var(--font)}
+.guided .ik-body{gap:20px}
+.guided .ik-body>.muted:first-child{font-size:19px;line-height:1.5;color:var(--ink)}
+.guided .card{border-radius:var(--radius-lg)}
+/* Area icons at the top: 48px targets */
+.guided .rq-dot{width:48px;height:48px}
+.guided .rq-dots{gap:8px}
+.guided .rq-count{font-size:17px}
+/* Each area: a plain card like the mockup's choice cards; the icon keeps its colour, done areas keep the green edge */
+.guided .rq-area{background:var(--card);border:2px solid var(--line)}
+.guided .rq-area:has(.rq-chip.ok){border-left:6px solid var(--green)}
+.guided .rq-area>summary{min-height:64px;gap:14px;font:var(--font-head-weight) 21px/1.25 var(--font-head);color:var(--ink-strong)}
+.guided .rq-area>summary .rq-ico{width:44px;height:44px}
+.guided .rq-chip{font-size:15px}
+.guided .rq-area[open]{border-color:var(--a,var(--brand))}
+.guided .rq-q legend{font:650 19px/1.35 var(--font);color:var(--ink-strong);margin-bottom:12px}
+.guided .rq-opts{gap:12px}
+.guided .rq-opts .rq-opt>span{min-height:64px;padding:8px 22px;border-width:2px;border-radius:var(--radius-btn);font:650 18px var(--font);color:var(--ink-strong)}
+.guided .rq-scale{gap:10px}
+.guided .rq-scale .rq-opt>span{width:min(100%,60px);min-height:0;padding:0;font-size:19px}
+.guided .rq-key{font-size:14px}
+.guided .rq-none{min-height:56px;padding:0 22px;font-size:17px}
+.guided .rq-box label{font:650 17px var(--font);color:var(--ink-strong)}
+.guided .rq-box textarea,.guided .ik-body input,.guided .ik-body select{font-size:17px;border-radius:14px;border-color:var(--line-strong)}
+.guided .rq-box textarea{padding:12px 16px}
+.guided .ik-body input:not([type=radio]):not([type=checkbox]),.guided .ik-body select{min-height:56px}
+.guided .rq-flag{min-height:52px;font-size:16px}
+.guided .rq-check{min-height:56px;font-size:17px}
+/* The buttons at the foot: big Continue and Back */
+.guided .ik-body .actions{gap:12px;margin-top:4px}
+.guided .ik-body .actions .btn{min-height:64px;padding:0 32px;font-size:20px;border-radius:calc(var(--radius-btn) + 2px)}
+.guided .ik-body .actions .btn.ghost{flex:0 1 200px;border-width:2px}
+@media (max-width:767px){
+  .guided .ik-head h1{font-size:32px}
+  .guided .ik-body>.muted:first-child{font-size:17px}
+  .guided .rq-area>summary{font-size:18px}
+  .guided .rq-opts .rq-opt>span{min-height:56px;padding:8px 16px;font-size:16px}
+  .guided .rq-scale .rq-opt>span{width:min(100%,52px);font-size:17px}
+  .guided .ik-body .actions .btn{min-height:56px;font-size:18px;padding:0 20px}
+  .guided .ik-body .actions .btn.ghost{flex:1 1 auto}
+}
+
+/* ---------- Help (helpview.js): head, a big search box, guides as folded rows ---------- */
+.tk-hhead .au-k{margin:0 0 4px}
+.tk-hhead h1{margin:0;font:var(--font-head-weight) 34px/1.1 var(--font-head);letter-spacing:-.035em;color:var(--ink-strong)}
+.tk-hhead>.muted{margin:8px 0 0;font-size:16px;line-height:1.5;max-width:760px}
+.tk-search{display:flex;align-items:center;gap:10px;max-width:760px;min-height:52px;margin-top:20px;padding:0 6px 0 16px;border:1px solid var(--line-strong);border-radius:14px;background:var(--card);color:var(--muted);box-sizing:border-box}
+.tk-search:focus-within{outline:3px solid var(--brand);outline-offset:1px}
+.tk-search #help-q{flex:1;min-width:0;min-height:48px;margin:0;border:0;background:none;padding:0;font-size:16px;box-shadow:none;outline:none}
+#help-n:empty{display:none}
+.help-sec{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;align-items:start;margin-top:28px}
+@media (min-width:1000px){.help-sec{grid-template-columns:repeat(2,minmax(0,1fr))}.help-sec>h2{grid-column:1/-1}}
+.help-g{padding:0;gap:0;border-radius:var(--radius)}
+.help-g>summary{min-height:60px;display:flex;align-items:center;gap:10px;padding:12px 20px;list-style:none;cursor:pointer;font-size:16px;color:var(--ink-strong);border-radius:inherit}
+.help-g>summary::-webkit-details-marker{display:none}
+.help-g>summary::after{content:"";margin-left:auto;flex:none;width:8px;height:8px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg)}
+.help-g[open]>summary::after{transform:rotate(-135deg)}
+.help-g>summary:hover{background:var(--hover)}
+.help-g[open]>summary{border-bottom:1px solid var(--line);border-radius:var(--radius) var(--radius) 0 0}
+.help-g>:not(summary){margin-left:20px;margin-right:20px}
+.help-g>.row{margin-bottom:20px;gap:8px;flex-wrap:wrap}
+.help-g>.row .btn{min-height:48px}
+.help-steps{margin-top:16px;margin-bottom:16px;padding-left:22px;font-size:16px;line-height:1.55}
+.help-steps li{padding:3px 0}
+.help-try{margin-bottom:20px;padding:16px 18px;border-radius:var(--radius-sm);background:var(--soft)}
+.help-try h3{margin:0 0 6px;font-size:16px}
+.help-sec~.card.no-print{margin-top:28px}
+@media (max-width:599px){
+  .tk-hhead h1{font-size:30px}
+  .help-g>summary{padding:12px 16px}
+  .help-g>:not(summary){margin-left:16px;margin-right:16px}
+  .help-g>.row .btn{flex:1 1 auto}
+}
+
+/* ---------- Session guide card and Services (guideview.js): mockup headings, fold rows, labels as small lines ---------- */
+.gd-card{border-radius:var(--radius-lg)}
+.gd-card h2,#services>summary h2{font:var(--font-head-weight) 22px/1.2 var(--font-head);color:var(--ink-strong);display:flex;align-items:center;gap:8px}
+.gd-card>details>summary,#services>summary{min-height:48px;display:flex;align-items:center;font:600 16px var(--font);color:var(--brand-text)}
+.guide .label{font:600 13.5px/1.3 var(--font);letter-spacing:0;text-transform:none;color:var(--muted);margin-top:8px}
+.guide .brief{font-size:15.5px}
+.gd-step{border-radius:var(--radius);padding:14px 16px 14px 56px}
+.gd-step::before{background:var(--btn);color:var(--on-brand)}
+.gd-safe{border-radius:var(--radius-sm)}
+.guide .row.no-print .btn{min-height:48px}
+.svc,.sv-row{border-radius:var(--radius)}
+.person-card .pc-src{font-size:13px}
+/* Words columns in the RSL lists read from the left, numbers stay on the right */
+.rs-page .tk-tbl :is(td,th):is([data-l="Property"],[data-l="Managing agent"],[data-l="Provider"],[data-l="Flags"]){text-align:left;white-space:normal}
+@media (max-width:1100px){.rs-page .tabs a{padding:0 10px}}
+
+/* ---------- One property (app.js propertyPage, #/property/<id>): only that page has .rooms, so these rules stay on it ---------- */
+#app:has(> .card .rooms)>.back{min-height:44px;font-size:15px}
+#app:has(> .card .rooms)>.row.between{align-items:flex-end;gap:16px}
+#app:has(> .card .rooms)>.row.between h1{margin:0;font:var(--font-head-weight) 34px/1.1 var(--font-head);letter-spacing:-.035em;color:var(--ink-strong)}
+#app:has(> .card .rooms)>.row.between .muted{margin-top:6px;font-size:15px}
+#app:has(> .card .rooms)>.row.between .btn{min-height:48px;padding:0 20px;font-size:16px}
+#app:has(> .card .rooms) .card{padding:24px;border-radius:var(--radius-lg)}
+#app:has(> .card .rooms) .card h2{font:var(--font-head-weight) 22px/1.2 var(--font-head);color:var(--ink-strong)}
+.rooms{grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px;margin-top:16px}
+.room-row{flex-direction:column;justify-content:center;gap:2px;min-height:64px;padding:10px 14px;border-radius:var(--radius-sm);background:var(--bg)}
+.room-row>b{font:600 13.5px var(--font);color:var(--muted)}
+.room-row>a{font:600 16px var(--font);color:var(--ink-strong);text-decoration:none}.room-row>a:hover{text-decoration:underline}
+.room-row>span.muted{font-size:16px}
+@media (max-width:599px){#app:has(> .card .rooms)>.row.between h1{font-size:30px}#app:has(> .card .rooms) .card{padding:18px}.rooms{grid-template-columns:1fr 1fr}}
+.rs-page .tk-tbl td[data-l="Property"]{min-width:150px}
+.rs-page .tk-tbl td[data-l="Flags"]{min-width:140px}
+.rs-page .tk-tbl td[data-l="Flags"] .pill{white-space:normal;line-height:1.3;padding:3px 10px;display:inline-block}

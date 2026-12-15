@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup · Residents</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Fraunces:ital,opsz,wght@0,9..144,500..700;1,9..144,500&family=Inter:opsz,wght@14..32,400..700&family=Manrope:wght@400..800&family=Nunito:ital,wght@0,400..900;1,400..900&family=Plus+Jakarta+Sans:ital,wght@0,400..800;1,400..800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="mock.css"><link rel="stylesheet" href="designs.css">
+<style>
+/* No text under 13px: shared bits that are 12.5px in mock.css */
+.count,.cmd kbd,.tabbar a{font-size:13px}
+/* Residents list, phone: header, filter chips, groups, rows, pager */
+.ph-top{padding:14px 16px 4px;display:flex;flex-direction:column;gap:12px}
+.ph-top .t-title{font-size:30px}
+.fchips .chip{min-height:48px;padding:0 16px;cursor:pointer;text-decoration:none}
+.input .clear{margin:0 -10px 0 auto}
+.grp{padding:0 16px}
+.grp-h{position:sticky;top:0;z-index:5;background:var(--paper);display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:18px 2px 8px}
+.grp-h h2{font:650 17px/1.3 var(--sans);color:var(--strong);margin:0;display:flex;align-items:center;gap:8px}
+.grp-h>span{font-size:14px;color:var(--muted);white-space:nowrap}
+.grp-sub{margin:-4px 2px 10px;font-size:14px;color:var(--muted)}
+.urgent{width:10px;height:10px;border-radius:50%;background:var(--red);flex:none}
+.rr{display:grid;grid-template-columns:44px minmax(0,1fr) 18px;gap:12px;align-items:start;padding:12px 14px;min-height:72px;color:inherit;text-decoration:none}
+.rr .tx{display:flex;flex-direction:column;gap:2px;min-width:0}
+.rr .tx b{font:600 16px/1.3 var(--sans);color:var(--strong);overflow-wrap:anywhere}
+.rr .tx>span{font-size:14px;color:var(--muted);line-height:1.35}
+.rr .tx>.sl{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin-top:4px}
+.sl .more{font:600 14px var(--sans);color:var(--muted)}
+.rr>.ico{color:var(--muted);margin-top:12px}
+.showall{display:flex;align-items:center;justify-content:center;gap:6px;min-height:52px;font:600 15px var(--sans);color:var(--brand-text);text-decoration:none}
+.rest{margin:10px 2px 0;font-size:14px;color:var(--muted)}
+.pager-p{margin:24px 16px 8px;padding:16px;border-radius:var(--r-lg);background:var(--card);border:1px solid var(--card-line,var(--line));display:flex;flex-direction:column;gap:12px}
+.pager-p p{margin:0;font-size:15px;color:var(--ink)}
+/* Empty search */
+.dym{display:flex;align-items:center;gap:12px;min-height:64px;padding:10px 14px;color:inherit;text-decoration:none;text-align:left;width:100%}
+/* Residents list, laptop: one side column for saved views and filters */
+.pl{display:grid;grid-template-columns:248px minmax(0,1fr);gap:32px;padding:28px 40px 48px}
+.pl-side{display:flex;flex-direction:column;gap:24px;align-self:start;position:sticky;top:88px}
+.pl-side h2{font:600 13.5px var(--sans);color:var(--muted);margin:0 0 6px 10px}
+.views{display:flex;flex-direction:column;gap:2px}
+.views a{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 10px;border-radius:12px;font:600 15px var(--sans);color:var(--ink);text-decoration:none;cursor:pointer}
+.views a.on{background:var(--card);color:var(--strong);box-shadow:inset 0 0 0 1px var(--line)}
+.views a .count{margin-left:auto}
+.fl{display:flex;align-items:center;gap:10px;min-height:40px;padding:0 10px;font-size:15px;color:var(--ink);cursor:pointer}
+.fl .count{margin-left:auto}
+.fl .box{width:22px;height:22px;border-radius:7px}
+.fl .dotw{display:inline-flex;align-items:center;gap:8px}
+.fl .dotw::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+.pl-side .b.sm{align-self:flex-start;margin-left:4px}
+.match{margin:18px 0 12px;font-size:15px;color:var(--muted)}
+.match b{color:var(--strong)}
+.tblc{overflow:hidden}
+.tblc .grid-t th:first-child,.tblc .grid-t td:first-child{padding-left:20px}
+.tblc .grid-t th:last-child,.tblc .grid-t td:last-child{padding-right:20px}
+.tblc .grid-t tr.g td{padding-left:20px}
+.grid-t .g .n{font-weight:500;color:var(--muted)}
+.grid-t tr:last-child td{border-bottom:0}
+.tblc .grid-t td:nth-child(n+2){white-space:nowrap}
+.grid-t .who{display:flex;align-items:center;gap:12px;min-width:0}
+.grid-t .who b{font-weight:600;color:var(--strong);overflow-wrap:anywhere}
+.grid-t td .sub{display:block;font-size:14px;color:var(--muted);line-height:1.35}
+.grid-t td .warnw{color:var(--amber-ink);font-weight:600}
+.grid-t tr.more td{padding:6px 20px;text-align:center}
+.grid-t tr.more a{font:600 15px var(--sans);color:var(--brand-text);text-decoration:none;display:inline-flex;align-items:center;gap:6px;min-height:40px}
+.grid-t tr.rest td{font-size:14px;color:var(--muted);padding:12px 20px}
+.pager{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:18px}
+.pages{display:flex;align-items:center;gap:4px}
+.pg{min-width:40px;height:40px;display:grid;place-items:center;border-radius:10px;font:600 15px var(--sans);color:var(--ink);text-decoration:none}
+.pg.on{background:var(--strong);color:var(--card)}
+.b[aria-disabled=true]{opacity:.5;cursor:default}
+</style>
+</head>
+<body>
+<nav class="mk-top"></nav>
+<div class="mk-page">
+<h1>Residents: 300 people, still easy to scan</h1>
+<p class="mk-lede">The Residents list for a provider with 300 residents. Today's app breaks at this size: "Needs you now" lists 1,816 items and its pages never end. Here every list is grouped, each group is capped with "Show all", and the list is split into pages of 20. One row per person, one status word per row.</p>
+
+<!-- ======================= PHONE ======================= -->
+<p class="mk-cap">Support worker · phone · Residents, white and dark</p>
+<div class="mk-row">
+<div class="frame phone" id="people-phone">
+  <div class="scr">
+    <div class="ph-top">
+      <div class="row between"><h1 class="t-title">People</h1><span class="small muted">300 residents</span></div>
+      <div class="input" role="search"><svg class="ico s" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg><span class="muted">Search by name or room</span></div>
+      <div class="fchips tl-filter" role="group" aria-label="Show" data-idea="linear.app filter chips"><a class="chip">Mine</a><a class="chip">Needs you</a><a class="chip on">All</a><a class="chip">By house</a></div>
+    </div>
+
+    <section class="grp" data-idea="superhuman split inbox (capped groups)">
+      <div class="grp-h"><h2><span class="urgent"></span>Needs you now</h2><span>14 people · 31 things</span></div>
+      <p class="grp-sub">One row per person, most urgent first.</p>
+      <div class="card list">
+        <a class="rr"><span class="av t1">AS</span><span class="tx"><b>Alex Sample</b><span>Room 2, 10 Example Street · Seen&nbsp;12&nbsp;days&nbsp;ago</span><span class="sl"><span class="st red">Overdue 12 days</span><span class="more">+2 more</span></span></span><svg class="ico s" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></a>
+        <a class="rr"><span class="av t2">RP</span><span class="tx"><b>Robin Placeholder</b><span>Flat 1, 5 Demo Court · Seen&nbsp;3&nbsp;days&nbsp;ago</span><span class="sl"><span class="st red">Risk plan missing</span><span class="more">+1 more</span></span></span><svg class="ico s" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></a>
+        <a class="rr"><span class="av t3">KD</span><span class="tx"><b>Kit Demo</b><span>Flat 12, 22 Sample Road · Seen&nbsp;yesterday</span><span class="sl"><span class="st amber">Note to sign</span></span></span><svg class="ico s" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></a>
+        <a class="showall">Show all 14<svg class="ico s" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></a>
+      </div>
+    </section>
+
+    <section class="grp" data-idea="linear.app grouped list">
+      <div class="grp-h"><h2>10 Example Street · 6</h2><span>Jo Bloggs</span></div>
+      <div class="card list">
+        <a class="rr"><span class="av t0">MT</span><span class="tx"><b>Morgan Test</b><span>Room 1 · Seen yesterday</span><span class="sl"><span class="st green">On track</span></span></span><svg class="ico s" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></a>
+        <a class="rr"><span class="av t1">AS</span><span class="tx"><b>Alex Sample</b><span>Room 2 · Seen 12 days ago</span><span class="sl"><span class="st red">Overdue 12 days</span></span></span><svg class="ico s" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></a>
+        <a class="rr"><span class="av t2">AE</span><span class="tx"><b>Ash Example</b><span>Room 3 · Seen 4 days ago</span><span class="sl"><span class="st amber">Review due Fri</span></span></span><svg class="ico s" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></a>
+        <a class="rr"><span class="av t3">CP</span><span class="tx"><b>Casey Placeholder-Example</b><span>Room 4 · Seen 2 days ago</span><span class="sl"><span class="st green">On track</span></span></span><svg class="ico s" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></a>
+        <a class="rr"><span class="av t4">RD</span><span class="tx"><b>Riley Demo</b><span>Room 5 · Seen 6 days ago</span><span class="sl"><span class="st amber">Note to sign</span></span></span><svg class="ico s" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></a>
+        <a class="rr"><span class="av t0">SE</span><span class="tx"><b>Sam Example</b><span>Room 6 · Seen today</span><span class="sl"><span class="st green">On track</span></span></span><svg class="ico s" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></a>
+      </div>
+    </section>
+
+    <section class="grp">
+      <div class="grp-h"><h2>5 Demo Court · 8</h2><span>Jo Bloggs</span></div>
+      <div class="card list">
+        <a class="rr"><span class="av t2">RP</span><span class="tx"><b>Robin Placeholder</b><span>Flat 1 · Seen 3 days ago</span><span class="sl"><span class="st red">Risk plan missing</span></span></span><svg class="ico s" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></a>
+        <a class="rr"><span class="av t3">KS</span><span class="tx"><b>Kit Sample</b><span>Flat 2 · Seen 5 days ago</span><span class="sl"><span class="st green">On track</span></span></span><svg class="ico s" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></a>
+        <a class="rr"><span class="av t4">DS</span><span class="tx"><b>Dee Sample</b><span>Flat 3 · Seen today</span><span class="sl"><span class="st green">On track</span></span></span><svg class="ico s" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></a>
+        <a class="rr"><span class="av t0">CD</span><span class="tx"><b>Casey Demo</b><span>Flat 4 · Seen 9 days ago</span><span class="sl"><span class="st amber">Visit due today</span></span></span><svg class="ico s" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></a>
+        <a class="rr"><span class="av t1">ME</span><span class="tx"><b>Morgan Example</b><span>Flat 5 · Seen yesterday</span><span class="sl"><span class="st green">On track</span></span></span><svg class="ico s" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></a>
+        <a class="rr"><span class="av t2">RT</span><span class="tx"><b>Riley Test</b><span>Flat 6 · Seen 2 days ago</span><span class="sl"><span class="st green">On track</span></span></span><svg class="ico s" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></a>
+        <a class="rr"><span class="av t3">AP</span><span class="tx"><b>Ash Placeholder</b><span>Flat 7 · In hospital since 8 Dec</span><span class="sl"><span class="st plain">Away</span></span></span><svg class="ico s" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></a>
+        <a class="rr"><span class="av t4">DD</span><span class="tx"><b>Dee Demo</b><span>Flat 8 · Seen 3 days ago</span><span class="sl"><span class="st green">On track</span></span></span><svg class="ico s" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></a>
+      </div>
+    </section>
+
+    <section class="grp">
+      <div class="grp-h"><h2>22 Sample Road · 40</h2><span>6 on this page</span></div>
+      <div class="card list">
+        <a class="rr"><span class="av t0">AT</span><span class="tx"><b>Alex Test</b><span>Flat 1 · Seen today</span><span class="sl"><span class="st green">On track</span></span></span><svg class="ico s" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></a>
+        <a class="rr"><span class="av t1">RS</span><span class="tx"><b>Robin Sample</b><span>Flat 2 · Seen 2 days ago</span><span class="sl"><span class="st green">On track</span></span></span><svg class="ico s" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></a>
+        <a class="rr"><span class="av t2">SP</span><span class="tx"><b>Sam Placeholder</b><span>Flat 3 · Seen 15 days ago</span><span class="sl"><span class="st red">Overdue 15 days</span></span></span><svg class="ico s" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></a>
+        <a class="rr"><span class="av t3">CS</span><span class="tx"><b>Casey Sample</b><span>Flat 4 · Seen 3 days ago</span><span class="sl"><span class="st green">On track</span></span></span><svg class="ico s" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></a>
+        <a class="rr"><span class="av t4">MD</span><span class="tx"><b>Morgan Demo</b><span>Flat 5 · Seen 6 days ago</span><span class="sl"><span class="st amber">Review due Mon</span></span></span><svg class="ico s" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></a>
+        <a class="rr"><span class="av t0">RE</span><span class="tx"><b>Riley Example</b><span>Flat 6 · Seen yesterday</span><span class="sl"><span class="st green">On track</span></span></span><svg class="ico s" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></a>
+      </div>
+      <p class="rest">34 more at 22 Sample Road on the next page.</p>
+    </section>
+
+    <div class="pager-p" data-idea="airtable record count">
+      <p>Showing <b>1 to 20</b> of 300 · page 1 of 15</p>
+      <a class="b primary full">Next page<svg class="ico" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></a>
+    </div>
+  </div>
+  <nav class="tabbar"><a><svg class="ico" viewBox="0 0 24 24"><path d="M3 11 12 4l9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Today</a><a class="on"><svg class="ico" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6"/></svg>People</a><a class="start"><i><svg class="ico" viewBox="0 0 24 24" style="width:26px;height:26px"><path d="M12 5v14M5 12h14"/></svg></i>Start</a><a><svg class="ico" viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-5A8 8 0 1 1 21 12z"/></svg>Chats</a><a><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>Me</a></nav>
+</div>
+<div class="frame phone" id="people-phone-dark" data-copy="people-phone" data-theme="dark"></div>
+<div class="mk-notes">
+  <h2>What's new here</h2>
+  <ul>
+    <li><b>Four chips, not a form:</b> Mine, Needs you, All, By house. One tap changes the list.</li>
+    <li><b>"Needs you now" counts people, not items.</b> Alex has 3 things waiting but is one row: the most urgent word shows, then "+2 more". It shows 3 people and "Show all 14", so it can never become 1,816 rows.</li>
+    <li><b>Then everyone, by house:</b> "10 Example Street · 6". The house name sticks to the top while you scroll.</li>
+    <li><b>Each row is short:</b> face, name, room, when they were last seen and one status word. Long names like "Casey Placeholder-Example" wrap and are never cut off.</li>
+    <li><b>Pages of 20:</b> "Showing 1 to 20 of 300" and a big Next page button. A house that runs over says so: "34 more on the next page".</li>
+  </ul>
+</div>
+</div>
+
+<!-- ======================= LAPTOP ======================= -->
+<p class="mk-cap">Manager · laptop 1280 · Residents, all 300</p>
+<div class="mk-row">
+<div class="frame laptop" id="people-laptop">
+  <div class="l-nav">
+    <span class="logo"><i></i>Pathway</span>
+    <nav class="l-links"><a>Today</a><a class="on">People</a><a>Calendar</a><a>Chats</a></nav>
+    <button class="cmd"><svg class="ico s" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>Search or jump to…<kbd>Ctrl K</kbd></button>
+    <span class="l-ask"><svg class="ico s" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg>Ask</span>
+    <span class="l-me">JB</span>
+  </div>
+
+  <div class="pl">
+    <aside class="pl-side" aria-label="Saved views and filters" data-idea="airtable views sidebar">
+      <div>
+        <h2>Saved views</h2>
+        <nav class="views">
+          <a><span class="urgent"></span>Needs you now<span class="count">14</span></a>
+          <a class="on"><svg class="ico s" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6"/></svg>All residents<span class="count">300</span></a>
+          <a><svg class="ico s" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>No visit for 14 days<span class="count">9</span></a>
+          <a><svg class="ico s" viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/></svg>Risk plan missing<span class="count">7</span></a>
+          <a><svg class="ico s" viewBox="0 0 24 24"><path d="M3 11 12 4l9 7v9H3z"/></svg>Moved in this month<span class="count">5</span></a>
+        </nav>
+        <a class="b ghost sm" style="margin-top:8px">Save this view</a>
+      </div>
+      <div>
+        <h2>House</h2>
+        <label class="fl"><span class="box"></span>10 Example Street<span class="count">6</span></label>
+        <label class="fl"><span class="box"></span>5 Demo Court<span class="count">8</span></label>
+        <label class="fl"><span class="box"></span>22 Sample Road<span class="count">40</span></label>
+        <a class="b quiet sm" style="margin-top:4px">Show all 31 houses</a>
+      </div>
+      <div>
+        <h2>Key worker</h2>
+        <div class="input" style="min-height:44px;justify-content:space-between">Anyone<svg class="ico s" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></div>
+      </div>
+      <div>
+        <h2>Status</h2>
+        <label class="fl"><span class="box"></span><span class="dotw" style="color:var(--red-ink)">Overdue</span><span class="count">18</span></label>
+        <label class="fl"><span class="box"></span><span class="dotw" style="color:var(--red-ink)">Risk plan missing</span><span class="count">7</span></label>
+        <label class="fl"><span class="box"></span><span class="dotw" style="color:var(--amber-ink)">Due soon</span><span class="count">26</span></label>
+        <label class="fl"><span class="box"></span><span class="dotw" style="color:var(--green-ink)">On track</span><span class="count">241</span></label>
+        <label class="fl"><span class="box"></span><span class="dotw" style="color:var(--muted)">Away</span><span class="count">8</span></label>
+      </div>
+    </aside>
+
+    <main>
+      <div class="row between"><div><h1 class="t-title">Residents</h1><p class="muted" style="margin:4px 0 0">All residents · 31 houses · 4 key workers</p></div><a class="b primary">Add a resident</a></div>
+      <div class="row" style="margin-top:20px">
+        <div class="input grow" role="search"><svg class="ico s" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg><span class="muted">Search by name, room or house</span></div>
+        <div class="seg" role="group" aria-label="Group by"><a class="on">By house</a><a>By key worker</a><a>By status</a></div>
+      </div>
+      <p class="match"><b>300 residents match</b> · grouped by house, then room · 20 a page</p>
+
+      <div class="card tblc" data-idea="airtable grouped records">
+        <table class="grid-t">
+          <thead><tr><th>Name</th><th>House and room</th><th>Key worker</th><th>Last seen</th><th>Next visit</th><th>Status</th></tr></thead>
+          <tbody>
+            <tr class="g"><td colspan="6"><span class="row" style="gap:8px"><span class="urgent"></span>Needs you now · 14 people <span class="n">· 31 things, one row per person, most urgent first</span></span></td></tr>
+            <tr><td><span class="who"><span class="av sm t1">AS</span><b>Alex Sample</b></span></td><td>Room 2<span class="sub">10 Example Street</span></td><td>Jo Bloggs</td><td>12 days ago</td><td>Thu 17 Dec</td><td><span class="st red">Overdue 12 days</span><span class="sub">and 2 more things</span></td></tr>
+            <tr><td><span class="who"><span class="av sm t2">RP</span><b>Robin Placeholder</b></span></td><td>Flat 1<span class="sub">5 Demo Court</span></td><td>Jo Bloggs</td><td>3 days ago</td><td><span class="warnw">None booked</span></td><td><span class="st red">Risk plan missing</span><span class="sub">and 1 more thing</span></td></tr>
+            <tr><td><span class="who"><span class="av sm t3">KD</span><b>Kit Demo</b></span></td><td>Flat 12<span class="sub">22 Sample Road</span></td><td>Sam Patel</td><td>Yesterday</td><td>Mon 21 Dec</td><td><span class="st amber">Note to sign</span></td></tr>
+            <tr class="more"><td colspan="6"><a>Show all 14<svg class="ico s" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></a></td></tr>
+
+            <tr class="g"><td colspan="6">10 Example Street · 6</td></tr>
+            <tr><td><span class="who"><span class="av sm t0">MT</span><b>Morgan Test</b></span></td><td>Room 1<span class="sub">10 Example Street</span></td><td>Jo Bloggs</td><td>Yesterday</td><td>Tue 22 Dec</td><td><span class="st green">On track</span></td></tr>
+            <tr><td><span class="who"><span class="av sm t1">AS</span><b>Alex Sample</b></span></td><td>Room 2<span class="sub">10 Example Street</span></td><td>Jo Bloggs</td><td>12 days ago</td><td>Thu 17 Dec</td><td><span class="st red">Overdue 12 days</span></td></tr>
+            <tr><td><span class="who"><span class="av sm t2">AE</span><b>Ash Example</b></span></td><td>Room 3<span class="sub">10 Example Street</span></td><td>Jo Bloggs</td><td>4 days ago</td><td>Fri 18 Dec</td><td><span class="st amber">Review due Fri</span></td></tr>
+            <tr><td><span class="who"><span class="av sm t3">CP</span><b>Casey Placeholder-Example</b></span></td><td>Room 4<span class="sub">10 Example Street</span></td><td>Jo Bloggs</td><td>2 days ago</td><td>Mon 21 Dec</td><td><span class="st green">On track</span></td></tr>
+            <tr><td><span class="who"><span class="av sm t4">RD</span><b>Riley Demo</b></span></td><td>Room 5<span class="sub">10 Example Street</span></td><td>Jo Bloggs</td><td>6 days ago</td><td>Wed 23 Dec</td><td><span class="st amber">Note to sign</span></td></tr>
+            <tr><td><span class="who"><span class="av sm t0">SE</span><b>Sam Example</b></span></td><td>Room 6<span class="sub">10 Example Street</span></td><td>Jo Bloggs</td><td>Today</td><td>Tue 29 Dec</td><td><span class="st green">On track</span></td></tr>
+
+            <tr class="g"><td colspan="6">5 Demo Court · 8</td></tr>
+            <tr><td><span class="who"><span class="av sm t2">RP</span><b>Robin Placeholder</b></span></td><td>Flat 1<span class="sub">5 Demo Court</span></td><td>Jo Bloggs</td><td>3 days ago</td><td><span class="warnw">None booked</span></td><td><span class="st red">Risk plan missing</span></td></tr>
+            <tr><td><span class="who"><span class="av sm t3">KS</span><b>Kit Sample</b></span></td><td>Flat 2<span class="sub">5 Demo Court</span></td><td>Jo Bloggs</td><td>5 days ago</td><td>Fri 18 Dec</td><td><span class="st green">On track</span></td></tr>
+            <tr><td><span class="who"><span class="av sm t4">DS</span><b>Dee Sample</b></span></td><td>Flat 3<span class="sub">5 Demo Court</span></td><td>Jo Bloggs</td><td>Today</td><td>Tue 22 Dec</td><td><span class="st green">On track</span></td></tr>
+            <tr><td><span class="who"><span class="av sm t0">CD</span><b>Casey Demo</b></span></td><td>Flat 4<span class="sub">5 Demo Court</span></td><td>Jo Bloggs</td><td>9 days ago</td><td>Today, 3:30pm</td><td><span class="st amber">Visit due today</span></td></tr>
+            <tr><td><span class="who"><span class="av sm t1">ME</span><b>Morgan Example</b></span></td><td>Flat 5<span class="sub">5 Demo Court</span></td><td>Jo Bloggs</td><td>Yesterday</td><td>Mon 21 Dec</td><td><span class="st green">On track</span></td></tr>
+            <tr><td><span class="who"><span class="av sm t2">RT</span><b>Riley Test</b></span></td><td>Flat 6<span class="sub">5 Demo Court</span></td><td>Jo Bloggs</td><td>2 days ago</td><td>Tue 22 Dec</td><td><span class="st green">On track</span></td></tr>
+            <tr><td><span class="who"><span class="av sm t3">AP</span><b>Ash Placeholder</b></span></td><td>Flat 7<span class="sub">5 Demo Court</span></td><td>Jo Bloggs</td><td>8 Dec<span class="sub">In hospital</span></td><td>When home</td><td><span class="st plain">Away</span></td></tr>
+            <tr><td><span class="who"><span class="av sm t4">DD</span><b>Dee Demo</b></span></td><td>Flat 8<span class="sub">5 Demo Court</span></td><td>Jo Bloggs</td><td>3 days ago</td><td>Wed 23 Dec</td><td><span class="st green">On track</span></td></tr>
+
+            <tr class="g"><td colspan="6">22 Sample Road · 40 <span class="n">· 6 on this page</span></td></tr>
+            <tr><td><span class="who"><span class="av sm t0">AT</span><b>Alex Test</b></span></td><td>Flat 1<span class="sub">22 Sample Road</span></td><td>Sam Patel</td><td>Today</td><td>Mon 28 Dec</td><td><span class="st green">On track</span></td></tr>
+            <tr><td><span class="who"><span class="av sm t1">RS</span><b>Robin Sample</b></span></td><td>Flat 2<span class="sub">22 Sample Road</span></td><td>Sam Patel</td><td>2 days ago</td><td>Tue 22 Dec</td><td><span class="st green">On track</span></td></tr>
+            <tr><td><span class="who"><span class="av sm t2">SP</span><b>Sam Placeholder</b></span></td><td>Flat 3<span class="sub">22 Sample Road</span></td><td><span class="warnw">No key worker</span></td><td>15 days ago</td><td><span class="warnw">None booked</span></td><td><span class="st red">Overdue 15 days</span></td></tr>
+            <tr><td><span class="who"><span class="av sm t3">CS</span><b>Casey Sample</b></span></td><td>Flat 4<span class="sub">22 Sample Road</span></td><td>Sam Patel</td><td>3 days ago</td><td>Fri 18 Dec</td><td><span class="st green">On track</span></td></tr>
+            <tr><td><span class="who"><span class="av sm t4">MD</span><b>Morgan Demo</b></span></td><td>Flat 5<span class="sub">22 Sample Road</span></td><td>Sam Patel</td><td>6 days ago</td><td>Mon 21 Dec</td><td><span class="st amber">Review due Mon</span></td></tr>
+            <tr><td><span class="who"><span class="av sm t0">RE</span><b>Riley Example</b></span></td><td>Flat 6<span class="sub">22 Sample Road</span></td><td>Sam Patel</td><td>Yesterday</td><td>Thu 24 Dec</td><td><span class="st green">On track</span></td></tr>
+            <tr class="rest"><td colspan="6">34 more at 22 Sample Road on page 2.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="pager">
+        <span>Showing <b>1 to 20</b> of 300</span>
+        <nav class="pages" aria-label="Pages"><a class="b ghost sm" aria-disabled="true">Previous</a><a class="pg on" aria-current="page">1</a><a class="pg">2</a><a class="pg">3</a><span class="muted" style="padding:0 6px">…</span><a class="pg">15</a><a class="b primary sm">Next page</a></nav>
+      </div>
+    </main>
+  </div>
+</div>
+<div class="mk-notes">
+  <h2>What's new here</h2>
+  <ul>
+    <li><b>One top bar and one side column.</b> No rail, no second residents list, no folders column, so all six columns fit with no sideways scroll.</li>
+    <li><b>Saved views</b> sit at the top of the side column: Needs you now, No visit for 14 days, Risk plan missing. Filters by house, key worker and status sit under them, each with a count.</li>
+    <li><b>A grouped table:</b> name, house and room, key worker, last seen, next visit and status. Each status is a word and a colour.</li>
+    <li><b>"Needs you now" is one row per person,</b> capped at 3 with "Show all 14". At 300 residents it shows 14 people, not 1,816 items.</li>
+    <li><b>Pages of 20,</b> with "300 residents match" above the table and "Showing 1 to 20 of 300" below it.</li>
+    <li>Gaps are words too: "None booked" and "No key worker" are shown in amber, not left blank.</li>
+  </ul>
+</div>
+</div>
+
+<!-- ======================= EMPTY SEARCH ======================= -->
+<p class="mk-cap">Support worker · phone · a search that finds no one</p>
+<div class="mk-row">
+<div class="frame phone" id="people-empty">
+  <div class="scr">
+    <div class="ph-top">
+      <div class="row between"><h1 class="t-title">People</h1><span class="small muted">24 are yours</span></div>
+      <div class="input focus" role="search"><svg class="ico s" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg><span style="color:var(--strong)">Dee Smaple</span><a class="icon-b clear" aria-label="Clear the search"><svg class="ico s" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></a></div>
+      <div class="fchips tl-filter" role="group" aria-label="Show"><a class="chip on">Mine</a><a class="chip">Needs you</a><a class="chip">All</a><a class="chip">By house</a></div>
+    </div>
+    <div class="empty" data-idea="intercom empty state">
+      <span class="art"><svg class="ico" viewBox="0 0 24 24" style="width:32px;height:32px"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></span>
+      <b class="t-h3">No one called "Dee Smaple" in Mine</b>
+      <span class="muted" style="max-width:300px">Mine is the 24 people you work with. Check the spelling, or look in all 300 residents.</span>
+    </div>
+    <div style="padding:0 16px" class="stack">
+      <div>
+        <p class="t-label" style="margin:0 0 8px 2px">Did you mean</p>
+        <div class="card"><a class="dym"><span class="av t4">DS</span><span class="grow"><b style="color:var(--strong);display:block">Dee Sample</b><span class="small muted">Flat 3, 5 Demo Court · Seen today</span></span><svg class="ico s" viewBox="0 0 24 24" style="color:var(--muted)"><path d="m9 6 6 6-6 6"/></svg></a></div>
+      </div>
+      <a class="b primary full"><svg class="ico s" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>Search all 300 residents</a>
+      <a class="b ghost full">Look in people who moved out</a>
+      <p class="hint" style="margin:0 2px;text-align:center">You can search by first name, surname, room or house.</p>
+    </div>
+  </div>
+  <nav class="tabbar"><a><svg class="ico" viewBox="0 0 24 24"><path d="M3 11 12 4l9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Today</a><a class="on"><svg class="ico" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6"/></svg>People</a><a class="start"><i><svg class="ico" viewBox="0 0 24 24" style="width:26px;height:26px"><path d="M12 5v14M5 12h14"/></svg></i>Start</a><a><svg class="ico" viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-5A8 8 0 1 1 21 12z"/></svg>Chats</a><a><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>Me</a></nav>
+</div>
+<div class="mk-notes">
+  <h2>When nothing matches</h2>
+  <ul>
+    <li><b>It says what was searched and where:</b> "No one called Dee Smaple in Mine". No blank screen.</li>
+    <li><b>The likely fix comes first:</b> "Did you mean Dee Sample?", one tap away.</li>
+    <li><b>Then a way out:</b> search all 300 residents, or look in people who moved out.</li>
+    <li>A short tip under the buttons says what you can search by. The box itself keeps a short placeholder, so it is never cut off.</li>
+  </ul>
+</div>
+</div>
+</div>
+<script src="mock.js"></script>
+</body>
+</html>

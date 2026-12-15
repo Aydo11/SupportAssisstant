@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup · Write-up and sign</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Fraunces:ital,opsz,wght@0,9..144,500..700;1,9..144,500&family=Inter:opsz,wght@14..32,400..700&family=Manrope:wght@400..800&family=Nunito:ital,wght@0,400..900;1,400..900&family=Plus+Jakarta+Sans:ital,wght@0,400..800;1,400..800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="mock.css"><link rel="stylesheet" href="designs.css">
+<style>
+/* Focus mode header: Back, who, saved. No tab bar. */
+.fm-head{display:flex;align-items:center;gap:4px;min-height:60px;padding:0 12px 0 4px;position:sticky;top:0;z-index:10;background:var(--paper);border-bottom:1px solid var(--line)}
+.backb{display:inline-flex;align-items:center;gap:2px;min-height:48px;min-width:48px;padding:0 12px 0 6px;border-radius:999px;font:600 16px var(--sans);color:var(--ink);text-decoration:none}
+.fm-head .who{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;line-height:1.25;text-align:center}
+.fm-head .who b{font:650 16px var(--sans);color:var(--strong)}
+.fm-head .who span{font-size:13px;color:var(--muted)}
+.saved{display:flex;align-items:center;gap:4px;min-width:72px;justify-content:flex-end;font:600 13px var(--sans);color:var(--muted)}
+.saved .ico{width:16px;height:16px;color:var(--green-ink)}
+.wsteps{padding:14px 16px 2px}
+.flowsteps i{font-size:13px}
+.flowsteps .done i .ico{width:14px;height:14px;stroke-width:3}
+.wbody{padding:12px 16px 24px;display:flex;flex-direction:column;gap:16px}
+.wbody h1.t-title{font-size:28px}
+.wbody .lede{margin:-6px 0 0;color:var(--muted)}
+/* Tell me */
+.said{margin:6px 0 0;font-size:16.5px;line-height:1.5;color:var(--strong)}
+.said .caret{display:inline-block;width:2px;height:1.1em;margin-left:2px;vertical-align:-3px;background:var(--brand)}
+.rec{display:flex;align-items:center;gap:12px;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+.mic{width:56px;height:56px;border-radius:50%;background:var(--btn);color:#fff;display:grid;place-items:center;flex:none;box-shadow:0 0 0 6px var(--brand-soft)}
+.rec .grow{display:flex;flex-direction:column;gap:4px}
+.rec .grow b{font:600 15px var(--sans);color:var(--strong)}
+.got{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
+.got li{display:flex;align-items:center;gap:10px;font-size:15.5px}
+.got .ico{color:var(--green-ink);width:20px;height:20px}
+.gq{display:flex;align-items:center;gap:10px}
+.gq b{flex:1;min-width:0;font:650 17px/1.3 var(--sans);color:var(--strong)}
+.gq .n{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;flex:none;background:var(--soft);font:650 14px var(--sans);color:var(--ink)}
+.gap p{margin:6px 0 10px;font-size:15px;color:var(--muted)}
+.chips48{display:flex;flex-wrap:wrap;gap:8px}
+.chips48 .chip{min-height:48px;padding:0 16px;cursor:pointer;text-decoration:none;white-space:normal}
+.sub-l{font:600 14px var(--sans);color:var(--muted);margin:12px 0 6px}
+.fromsess{background:var(--soft);border-radius:var(--r);padding:12px 14px;display:flex;flex-direction:column;gap:8px;margin-bottom:10px}
+.fromsess .voice{font-size:18px;margin:0}
+.fromsess .b{align-self:flex-start}
+.input .icon-b{margin-right:-10px;margin-left:auto;color:var(--brand-text)}
+.b.sm48{min-height:48px;padding:0 16px;font-size:15px}
+/* Check the note */
+.props{font-size:14.5px}
+.nudge{border-radius:var(--r);background:var(--amber-soft);box-shadow:inset 4px 0 0 var(--amber);padding:14px 14px 14px 18px;display:flex;flex-direction:column;gap:10px}
+.nudge .top{display:flex;gap:10px;align-items:flex-start}
+.nudge .top .ico{color:var(--amber-ink);margin-top:2px}
+.nudge b{display:block;color:var(--strong);font-weight:650}
+.nudge p{margin:2px 0 0;font-size:15px;color:var(--ink)}
+.nudge .try{background:var(--card);border-radius:var(--r-sm);padding:10px 12px}
+.nudge .try p{margin:2px 0 0;font-size:15.5px;color:var(--strong)}
+.nsec{padding:14px 16px 16px}
+.nsec-h{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:-4px 0 4px}
+.nsec-h h2{font:650 16px/1.3 var(--sans);color:var(--strong);margin:0}
+.nsec-h .b{min-height:48px;padding:0 14px;font-size:15px}
+.nsec>p{margin:0;font-size:15.5px;line-height:1.5}
+.nsec .vague{background:var(--amber-soft);color:var(--ink);text-decoration:underline wavy var(--amber);text-underline-offset:4px;border-radius:4px;padding:0 2px}
+.nsec.theirs{box-shadow:inset 4px 0 0 var(--green)}
+.nsec.theirs .voice{margin:8px 0 6px;font-size:19px}
+.who-tag,.count,.cmd kbd{font-size:13px}
+.nsteps{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-direction:column}
+.nsteps li{display:flex;flex-direction:column;gap:6px;padding:10px 0;border-top:1px solid var(--line)}
+.nsteps li:first-child{border-top:0;padding-top:4px}
+.nsteps b{font-weight:600;color:var(--strong)}
+.nsteps .row{gap:6px;flex-wrap:wrap}
+.nsteps .tag .ico{width:16px;height:16px;color:var(--muted)}
+/* Read back and sign */
+.rbl{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-direction:column;gap:10px}
+.rbl li{font:500 18px/1.45 var(--sans);color:var(--muted);padding-left:14px;box-shadow:inset 3px 0 0 var(--line)}
+.rbl li.now{color:var(--strong);box-shadow:inset 3px 0 0 var(--brand)}
+.opts.tl-filter{flex-direction:column;gap:10px;flex-wrap:nowrap}
+.opts .opt{min-height:60px;padding:0 18px;border-radius:var(--r);border:1.5px solid var(--line2);background:var(--card);font:650 17px var(--sans);color:var(--strong);gap:14px;white-space:normal;justify-content:flex-start}
+.opts .opt.on{background:var(--brand-soft);border-color:var(--brand);color:var(--strong)}
+.rad{width:24px;height:24px;border-radius:50%;border:2px solid var(--line2);flex:none;display:grid;place-items:center}
+.opt.on .rad{border-color:var(--btn)}
+.opt.on .rad::after{content:"";width:12px;height:12px;border-radius:50%;background:var(--btn)}
+.sigpad{position:relative;height:150px;margin-top:10px;border-radius:var(--r);border:2px dashed var(--line2);background:var(--raised)}
+.sigpad svg{position:absolute;left:16px;right:16px;top:14px;width:calc(100% - 32px);height:96px}
+.sigpad .ink{fill:none;stroke:var(--strong);stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.sigpad .line{position:absolute;left:16px;right:16px;bottom:34px;border-top:1.5px solid var(--line2)}
+.sigpad .cap{position:absolute;left:16px;bottom:8px;font-size:13.5px;color:var(--muted)}
+.decl{display:flex;gap:12px;align-items:flex-start;font-size:15.5px;color:var(--ink);cursor:pointer;min-height:48px}
+.decl .box .ico{width:16px;height:16px;stroke-width:3}
+.lockmsg{display:flex;gap:12px;align-items:flex-start;padding:14px 16px;border-radius:var(--r);background:var(--soft)}
+.lockmsg .ico{color:var(--strong);margin-top:2px}
+.lockmsg b{color:var(--strong)}
+.lockmsg p{margin:4px 0 0;font-size:15px}
+</style>
+</head>
+<body>
+<nav class="mk-top"></nav>
+<div class="mk-page">
+<h1>Write-up and sign, on a phone</h1>
+<p class="mk-lede">The three After stages, after a money visit with Dee. Focus mode: Back at the top, no tab bar, and a three-step bar so you always know where you are. Say what happened, fill only the gaps, check each part of the note, then read it back to Dee and both sign. The safeguarding answer and the sign rules are unchanged.</p>
+
+<!-- ======================= 1. TELL ME ======================= -->
+<p class="mk-cap">Support worker · phone · stage 1 of 3: Tell me and fill the gaps</p>
+<div class="mk-row">
+<div class="frame phone" id="write-tell">
+  <div class="scr">
+    <header class="fm-head"><a class="backb" aria-label="Back to the session"><svg class="ico" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg>Back</a><div class="who"><b>Dee Sample</b><span>Write-up · Tue 15 Dec</span></div><span class="saved" role="status"><svg class="ico" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg>Saved</span></header>
+    <div class="wsteps"><div class="flowsteps" aria-label="Write-up steps"><span class="on" aria-current="step"><i>1</i>Tell me</span><hr><span><i>2</i>Check</span><hr><span><i>3</i>Sign</span></div></div>
+    <div class="wbody">
+      <h1 class="t-title">Tell me and fill the gaps</h1>
+      <p class="lede">Say or type what happened, in your own words. I'll sort it into the parts of the note.</p>
+
+      <div class="card pad-s" data-idea="elevenlabs voice input">
+        <p class="t-label" style="margin:0">What happened</p>
+        <p class="said">Met Dee in her flat at 2 for about an hour. We laid out last week's receipts together and marked the must-pays: rent, gas and electric. Dee rang the gas company herself and set up a payment plan, £8 a week from Monday. Next step is a weekly food budget.<span class="caret"></span></p>
+        <div class="rec"><a class="mic" aria-label="Stop listening"><svg class="ico" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></a><div class="grow"><b>Listening… tap to stop</b><span class="wave" data-n="30"></span></div><span class="clock">0:48</span></div>
+        <a class="b ghost full" style="margin-top:12px"><svg class="ico s" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg>Type instead</a>
+      </div>
+
+      <div class="card pad-s">
+        <p class="t-label" style="margin:0">Already filled in from what you said</p>
+        <ul class="got">
+          <li><svg class="ico" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg>What you did together</li>
+          <li><svg class="ico" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg>What they did themselves</li>
+          <li><svg class="ico" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg>How it went</li>
+          <li><svg class="ico" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg>Safeguarding <span class="muted">(asked in the session)</span></li>
+        </ul>
+      </div>
+
+      <div class="row between"><h2 class="t-h2">Still to fill</h2><span class="st amber">2 of 3 left</span></div>
+
+      <div class="card pad-s gap" data-idea="todoist task list">
+        <div class="gq"><span class="n">1</span><b>What got in the way?</b><span class="st green">Done</span></div>
+        <p>Tap one, or say it.</p>
+        <div class="chips48 tl-filter" role="group" aria-label="What got in the way"><a class="chip">None</a><a class="chip">Missed appointment</a><a class="chip on">No phone credit</a><a class="chip">Agency did not answer</a><a class="chip">Not ready yet</a></div>
+      </div>
+
+      <div class="card pad-s gap">
+        <div class="gq"><span class="n">2</span><b>Their words</b></div>
+        <p>What did Dee say? Word for word.</p>
+        <div class="fromsess"><span class="t-label">Caught in the session, at 2:31pm</span><p class="voice">“I feel calmer now I know where it goes.”</p><a class="b ghost sm48">Use these words</a></div>
+        <div class="input"><span class="muted">Or type it exactly</span><a class="icon-b" aria-label="Say Dee's words instead"><svg class="ico" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></a></div>
+      </div>
+
+      <div class="card pad-s gap">
+        <div class="gq"><span class="n">3</span><b>Next step: who and when</b></div>
+        <p>“Make a weekly food budget”, from what you said.</p>
+        <p class="sub-l">Who does it</p>
+        <div class="chips48 tl-filter" role="group" aria-label="Who does it"><a class="chip">Dee</a><a class="chip">Me</a><a class="chip">Both</a><a class="chip">Someone else</a></div>
+        <p class="sub-l">By when</p>
+        <div class="chips48 tl-filter" role="group" aria-label="By when"><a class="chip">Tomorrow</a><a class="chip">In a week</a><a class="chip">Next visit</a><a class="chip">Pick a date</a></div>
+      </div>
+
+      <p class="small muted" style="margin:0">You can write the note now. Dee's words and a next step with who and when must be in before you sign.</p>
+    </div>
+  </div>
+  <div class="sticky-foot"><a class="b primary big full">Write my note<svg class="ico" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a></div>
+</div>
+<div class="mk-notes">
+  <h2>What's new here</h2>
+  <ul>
+    <li><b>Focus mode:</b> Back, who it's for, and "Saved". No tab bar, no floating help buttons over the boxes.</li>
+    <li><b>A three-step bar:</b> Tell me, Check, Sign. The page title says the full step once, not three times.</li>
+    <li><b>Talk first:</b> one big microphone, with "Type instead" under it. The words show as you speak.</li>
+    <li><b>Only the gaps are asked:</b> what's already filled in is a short ticked list. What's missing is a short numbered list with taps: what got in the way, their words, and who and when for the next step.</li>
+    <li><b>Their words come from the session</b> when they were caught there. One tap uses them, word for word.</li>
+    <li>It says plainly what stops signing (their words, a next step with who and when), so there are no surprises later.</li>
+  </ul>
+</div>
+</div>
+
+<!-- ======================= 2. CHECK ======================= -->
+<p class="mk-cap">Support worker · phone · stage 2 of 3: Check the note, white and dark</p>
+<div class="mk-row">
+<div class="frame phone" id="write-check">
+  <div class="scr">
+    <header class="fm-head"><a class="backb" aria-label="Back to Tell me"><svg class="ico" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg>Back</a><div class="who"><b>Dee Sample</b><span>Write-up · Tue 15 Dec</span></div><span class="saved" role="status"><svg class="ico" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg>Saved</span></header>
+    <div class="wsteps"><div class="flowsteps" aria-label="Write-up steps"><span class="done"><i><svg class="ico" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg></i>Tell me</span><hr><span class="on" aria-current="step"><i>2</i>Check</span><hr><span><i>3</i>Sign</span></div></div>
+    <div class="wbody">
+      <h1 class="t-title">Check the note</h1>
+      <div class="props"><span><b>2:00 to 2:55pm</b></span><span>Flat 3, 5 Demo Court</span><span>Money</span></div>
+      <p class="lede" style="margin:0">Written only from what you said. Change any part before you read it back.</p>
+
+      <div class="nudge" role="note" data-idea="cursor inline suggestion">
+        <div class="top"><svg class="ico" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/></svg><div><b>One line to make clearer</b><p>Turn “could help Dee feel more in control” into something you can check.</p></div></div>
+        <div class="try"><span class="t-label">For example</span><p>“Dee will keep food to £40 a week. We'll check the receipts on Tue 22 Dec.”</p></div>
+        <div class="row wrap" style="gap:8px"><a class="b primary sm48">Use this</a><a class="b ghost sm48">Change it myself</a></div>
+      </div>
+
+      <section class="card nsec" data-idea="notion blocks">
+        <div class="nsec-h"><h2>What you did together</h2><a class="b quiet">Change</a></div>
+        <p>Laid out last week's receipts together. Marked the must-pays: rent, gas and electric. Found where £46 went, mostly takeaways and bus fares.</p>
+      </section>
+
+      <section class="card nsec">
+        <div class="nsec-h"><h2>What they did themselves</h2><a class="b quiet">Change</a></div>
+        <p>Dee rang the gas company and set up a payment plan.</p>
+      </section>
+
+      <section class="card nsec">
+        <div class="nsec-h"><h2>How it went</h2><a class="b quiet">Change</a></div>
+        <p>Gas payment plan set up: £8 a week from Mon 21 Dec. <span class="vague">The budget could help Dee feel more in control.</span></p>
+        <p class="small muted" style="margin-top:8px">Is it finished? <b style="color:var(--strong)">Still going</b></p>
+      </section>
+
+      <section class="card nsec theirs" data-idea="todoist testimonial quote">
+        <div class="nsec-h"><h2>Their words</h2><a class="b quiet">Change</a></div>
+        <span class="who-tag tenant">Dee said</span>
+        <p class="voice">“I feel calmer now I know where it goes.”</p>
+        <p class="small muted" style="margin:0">Word for word, in quotes. Nothing in it is reworded.</p>
+      </section>
+
+      <section class="card nsec">
+        <div class="nsec-h"><h2>What got in the way</h2><a class="b quiet">Change</a></div>
+        <p>Dee's phone had no credit, so we used the office phone to ring the gas company.</p>
+      </section>
+
+      <section class="card nsec">
+        <div class="nsec-h"><h2>Next steps</h2><a class="b quiet">Change</a></div>
+        <ul class="nsteps">
+          <li><b>Make a weekly food budget</b><span class="row"><span class="tag"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>Dee and Jo</span><span class="tag"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>By Tue 22 Dec</span></span></li>
+          <li><b>Bring the gas plan letter to the next visit</b><span class="row"><span class="tag"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>Dee</span><span class="tag"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Next visit, Tue 22 Dec</span></span></li>
+        </ul>
+      </section>
+
+      <section class="card nsec">
+        <div class="nsec-h"><h2>Safeguarding</h2><a class="b quiet">Change</a></div>
+        <p class="small muted" style="margin:0 0 8px">Any safeguarding worries today, for Dee or anyone else?</p>
+        <div class="row wrap" style="gap:8px"><span class="st green">No worries</span><span class="small muted">Answered in the session, 2:49pm</span></div>
+        <a class="b danger full" style="margin-top:12px"><svg class="ico s" viewBox="0 0 24 24"><path d="M12 3 2 20h20zM12 10v4M12 17h.01"/></svg>Worried now? Raise a concern</a>
+      </section>
+    </div>
+  </div>
+  <div class="sticky-foot"><a class="b primary big full">Looks right: read it back<svg class="ico" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a></div>
+</div>
+<div class="frame phone" id="write-check-dark" data-copy="write-check" data-theme="dark"></div>
+<div class="mk-notes">
+  <h2>What's new here</h2>
+  <ul>
+    <li><b>The note in its real parts,</b> using today's field names: What you did together, What they did themselves, How it went, Their words, What got in the way, Next steps and Safeguarding. Each has its own Change button.</li>
+    <li><b>Their words look different:</b> marked "Dee said", in quotes, with a green edge, so no one mistakes them for yours.</li>
+    <li><b>One gentle check at the top,</b> not a wall of red. It points at the vague line, which is highlighted in the note, and offers a version you can check.</li>
+    <li><b>Next steps show who and when</b> as tags, so a missing one is easy to spot.</li>
+    <li><b>The safeguarding answer is part of the note,</b> with when it was asked, and "Raise a concern" is still one tap away.</li>
+  </ul>
+</div>
+</div>
+
+<!-- ======================= 3. SIGN ======================= -->
+<p class="mk-cap">Support worker and tenant · phone · stage 3 of 3: Read back and sign</p>
+<div class="mk-row">
+<div class="frame phone" id="write-sign">
+  <div class="scr">
+    <header class="fm-head"><a class="backb" aria-label="Back to Check the note"><svg class="ico" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg>Back</a><div class="who"><b>Dee Sample</b><span>Write-up · Tue 15 Dec</span></div><span class="saved" role="status"><svg class="ico" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg>Saved</span></header>
+    <div class="wsteps"><div class="flowsteps" aria-label="Write-up steps"><span class="done"><i><svg class="ico" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg></i>Tell me</span><hr><span class="done"><i><svg class="ico" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg></i>Check</span><hr><span class="on" aria-current="step"><i>3</i>Sign</span></div></div>
+    <div class="wbody">
+      <h1 class="t-title">Read back and sign</h1>
+
+      <div class="card pad-s" data-idea="spotify lyrics view">
+        <h2 class="t-h2" style="font-size:20px">Read it back to Dee</h2>
+        <p class="small muted" style="margin:4px 0 12px">Read it out, or turn the screen round. Then ask: “Is that right?”</p>
+        <a class="b ghost full"><svg class="ico s" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9a4 4 0 0 1 0 6M19.5 6.5a8 8 0 0 1 0 11"/></svg>Read it out loud</a>
+        <ol class="rbl">
+          <li>We looked at last week's receipts together and found where £46 went.</li>
+          <li class="now">You rang the gas company yourself. You'll pay £8 a week from Mon 21 Dec.</li>
+          <li>You said: “I feel calmer now I know where it goes.”</li>
+          <li>Your phone had no credit, so we used the office phone.</li>
+          <li>Next: you and Jo make a weekly food budget by Tue 22 Dec.</li>
+          <li>No worries about anyone's safety today.</li>
+        </ol>
+      </div>
+
+      <div role="radiogroup" aria-label="What Dee says" data-idea="wise confirmation row">
+        <p class="t-label" style="margin:0 0 8px 2px">What does Dee say?</p>
+        <div class="opts tl-filter"><a class="chip opt on" role="radio" aria-checked="true"><span class="rad"></span>Dee agrees this is right</a><a class="chip opt" role="radio" aria-checked="false"><span class="rad"></span>Dee wants a change</a></div>
+      </div>
+
+      <div class="card pad-s" data-idea="apple signature pad">
+        <div class="row between"><h2 class="t-h3">Dee's signature</h2><a class="b quiet sm48">Clear</a></div>
+        <p class="small muted" style="margin:2px 0 0">Ask Dee to sign with a finger.</p>
+        <div class="sigpad" aria-label="Signature box: Dee has signed">
+          <svg viewBox="0 0 300 96" preserveAspectRatio="xMinYMid meet" aria-hidden="true"><path class="ink" d="M14 70C22 34 34 22 40 48S44 88 58 58C66 40 76 36 74 62C72 80 88 74 96 56C104 42 110 64 120 62C134 60 138 34 150 48C158 60 164 66 178 46C186 34 196 56 210 54C226 52 238 40 256 46M64 30c10 4 22 4 34 0"/></svg>
+          <span class="line"></span><span class="cap">Dee Sample · 3:04pm</span>
+        </div>
+        <a class="b ghost full" style="margin-top:12px">Dee did not sign</a>
+      </div>
+
+      <label class="decl"><span class="box on"><svg class="ico" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg></span><span>I have read this note. It is accurate and only says what happened.</span></label>
+
+      <div class="lockmsg" role="note" data-idea="wise status message"><svg class="ico" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><div><b>Once you sign, the note is locked.</b><p>It goes to Sam Patel, your manager, to check. No one can change it after that. If something turns out wrong, you add a correction and the signed note stays as it was.</p></div></div>
+    </div>
+  </div>
+  <div class="sticky-foot"><a class="b primary big full"><svg class="ico" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Sign as Jo Bloggs</a></div>
+</div>
+<div class="mk-notes">
+  <h2>What's new here</h2>
+  <ul>
+    <li><b>Read-back in plain words,</b> spoken to Dee as "you", one short line each. The line being read is lit up, like song lyrics, and "Read it out loud" reads it for you.</li>
+    <li><b>Two big choices:</b> "Dee agrees this is right" or "Dee wants a change". A change opens a box for what Dee wants changed, in Dee's words, and signing waits until the note is changed.</li>
+    <li><b>Dee's signature box</b> is big enough for a finger, with Clear, and "Dee did not sign" asks why.</li>
+    <li><b>Your sign button sits in the footer,</b> with your name on it. Nothing floats over the page.</li>
+    <li><b>No surprises:</b> before you sign it says the note will be locked and goes to Sam Patel to check, and how to correct it later.</li>
+  </ul>
+</div>
+</div>
+</div>
+<script src="mock.js"></script>
+</body>
+</html>

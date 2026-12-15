@@ -20,17 +20,18 @@ export async function importPage({ app, api, icon, user }, kind) {
   if (kind === "roommatch") return roommatchPage({ app, api, icon, user });
   const k = KINDS[kind];
   if (!k) return (location.hash = "#/residents");
-  const head = `<a class="back" href="${k.back[0]}">${icon("back", 20)} ${k.back[1]}</a><h1>Import ${k.what} from a spreadsheet</h1>`;
-  if (!canImport(user().role, kind)) return (app.innerHTML = `${head}<div class="card empty"><div class="muted">Only an admin can import ${k.what}.</div></div>`);
-  app.innerHTML = `${head}
+  // The approved mockup's page head: the way back in the small line over the title.
+  const head = `<div class="rpt-head"><div><p class="rpt-k"><a href="${k.back[0]}">${k.back[1]}</a> · Import · nothing is saved until you press Import</p><h1>Import ${k.what} from a spreadsheet</h1></div></div>`;
+  if (!canImport(user().role, kind)) return (app.innerHTML = `<div class="rpt">${head}<div class="card empty"><div class="muted">Only an admin can import ${k.what}.</div></div></div>`);
+  app.innerHTML = `<div class="rpt rpt-im">${head}
     ${kind === "residents" ? `<div class="alert">Fictional residents only. Do not import real tenant details until the data protection check (DPIA) is signed off.</div>` : ""}
-    ${kind === "residents" ? `<div class="card"><b>Moving from RoomMatch?</b> <a href="#/import/roommatch">Import from RoomMatch</a> brings in residents, their past support notes and their documents together.</div>` : ""}
+    ${kind === "residents" ? `<div class="card"><p><b>Moving from RoomMatch?</b> <a href="#/import/roommatch">Import from RoomMatch</a> brings in residents, their past support notes and their documents together.</p></div>` : ""}
     <div class="card"><h2>1. Pick the file</h2>
       <p class="muted">An Excel workbook (.xlsx) or a .csv file, up to 5 MB and 2,000 rows, with headings in the first row. Pathway looks for: ${k.cols}.
       It never runs formulas or macros${kind === "staff" ? ", and never imports passwords: each new person with a username gets a one-time password and chooses their own when they first sign in" : ""}. Nothing is saved until you press Import.</p>
       <div class="rm-drops one">${drop("im-file", "Spreadsheet file", ".xlsx or .csv", `Headings in the first row: ${k.cols}.`, ".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv", false)}</div>
       <div class="alert" role="alert" id="im-err" hidden></div></div>
-    <div id="im-map"></div><div id="im-check"></div><div id="im-done"></div><div class="sr" aria-live="polite" id="im-say"></div>`;
+    <div id="im-map"></div><div id="im-check"></div><div id="im-done"></div><div class="sr" aria-live="polite" id="im-say"></div></div>`;
   const $ = (s) => app.querySelector(s), say = (t) => ($("#im-say").textContent = t);
   let file = null, read = null, mapping = [], checked = null;
   const post = (op, extra = {}) => api("/api/import", { op, kind, name: file.name, data: file.data, sheet: read?.sheet, mapping, ...extra });

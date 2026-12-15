@@ -120,11 +120,11 @@ function editor(box, { api, toast, fail, a, acts, active, cancel }) {
 export async function myPlanPage({ app, api, toast, fail }) {
   style();
   const me = user(), d = await api("/api/staffplan");
-  app.innerHTML = `<h1>Your action plan</h1>${d.active ? `<div class="card">${planHtml(d.active, { mode: "worker" })}</div>
-    <div class="card"><h2>How it works</h2><ul><li>Work through each action before its due date.</li><li>When you have done one, press <b>Mark done</b> and say in a few words what you did.</li><li>When all are done, your manager reads your notes and signs the plan off.</li><li>Signed notes are never changed. If an action is about an old note, add a LATE ENTRY to it.</li></ul></div>`
-    : `<div class="card"><div class="muted">You have no action plan going. ${d.history.length ? "Your earlier plans are below." : ""}</div></div>`}
-    <div class="card"><h2>Earlier plans</h2>${history(d.history) || `<div class="muted">None.</div>`}</div>
-    <div class="row"><a class="btn ghost" href="#/worker/${enc(me.name)}">Your worker audit</a></div>`;
+  app.innerHTML = `<div class="tm-head"><div><p class="tm-k">Your work</p><h1>Your action plan</h1></div><div class="tm-acts"><a class="btn ghost" href="#/worker/${enc(me.name)}">Your worker audit</a></div></div>
+    <div class="tm-two"><div class="tm-main">${d.active ? `<div class="card">${planHtml(d.active, { mode: "worker" })}</div>`
+    : `<div class="card"><div class="muted">You have no action plan going. ${d.history.length ? "Your earlier plans are in Earlier plans." : ""}</div></div>`}</div>
+    <div class="tm-side">${d.active ? `<div class="card"><h2>How it works</h2><ul><li>Work through each action before its due date.</li><li>When you have done one, press <b>Mark done</b> and say in a few words what you did.</li><li>When all are done, your manager reads your notes and signs the plan off.</li><li>Signed notes are never changed. If an action is about an old note, add a LATE ENTRY to it.</li></ul></div>` : ""}
+    <div class="card"><h2>Earlier plans</h2>${history(d.history) || `<div class="muted">None.</div>`}</div></div></div>`;
   if (d.active) wirePlan(app, d.active, { api, toast, fail, after: () => myPlanPage({ app, api, toast, fail }) });
 }
 // The Today page card for a worker with a plan going.
@@ -151,11 +151,11 @@ export async function staffAuditPage({ app, api, residents }) {
   const draw = () => {
     const get = COLS.find((c) => c[0] === st.by)[2];
     rows.sort((x, y) => { const a = get(x), b = get(y); return (typeof a === "string" ? a.localeCompare(b) : a - b) * st.dir || x.n.localeCompare(y.n); });
-    app.innerHTML = `<div class="row between"><div><h1>All staff audit summary</h1><div class="muted">Every support worker: worker audit rating and score (last 8 weeks), note wording score out of 7, action plan and overdue actions (on residents' files and on their plan). Checked in code, no AI.</div></div>
-      <div class="row no-print"><a class="btn ghost" href="#/workers">Workers</a><button type="button" class="btn ghost" id="sp-pdf">Download PDF</button><button type="button" class="btn ghost" id="sp-csv">Download CSV</button></div></div>
-      <div class="card"><div class="scroll"><table class="tbl sp-tbl"><caption class="sr">Sort by pressing a column heading</caption><tr>${COLS.map(([k, l]) => `<th aria-sort="${st.by === k ? (st.dir > 0 ? "ascending" : "descending") : "none"}"><button type="button" data-sort="${k}">${l}${st.by === k ? (st.dir > 0 ? " ▲" : " ▼") : ""}</button></th>`).join("")}</tr>
-      ${rows.map((x) => `<tr><td><a href="#/worker/${enc(x.n)}">${esc(x.n)}</a></td><td>${x.rag ? `<span class="pill ${x.rag}">${x.rag}</span>` : `<span class="pill soft">No residents</span>`}</td><td>${x.avg == null ? "–" : `${x.avg}/20`}</td>
-        <td>${x.wording == null ? "–" : `<span class="pill ${x.wordingRag}">${x.wording}/7</span>`}</td><td>${statusPill(x.plan.status)}${x.plan.total && x.plan.status !== "signed off" ? ` <span class="muted">${x.plan.done} of ${x.plan.total}</span>` : ""}</td><td>${x.overdue ? `<b class="bad">${x.overdue}</b>` : 0}</td></tr>`).join("") || `<tr><td colspan="6" class="muted">No workers yet.</td></tr>`}</table></div></div>`;
+    app.innerHTML = `<div class="tm-head"><div><p class="tm-k">Audits</p><h1>All staff audit summary</h1><p class="muted">Every support worker: worker audit rating and score (last 8 weeks), note wording score out of 7, action plan and overdue actions (on residents' files and on their plan). Checked in code, no AI.</p></div>
+      <div class="tm-acts no-print"><a class="btn ghost" href="#/workers">Workers</a><button type="button" class="btn ghost" id="sp-pdf">Download PDF</button><button type="button" class="btn ghost" id="sp-csv">Download CSV</button></div></div>
+      <div class="card tm-card"><table class="tm-tbl tm-link tm-sort sp-tbl"><caption class="sr">Sort by pressing a column heading</caption><thead><tr>${COLS.map(([k, l]) => `<th scope="col" aria-sort="${st.by === k ? (st.dir > 0 ? "ascending" : "descending") : "none"}"><button type="button" data-sort="${k}">${l}${st.by === k ? (st.dir > 0 ? " ▲" : " ▼") : ""}</button></th>`).join("")}</tr></thead><tbody>
+      ${rows.map((x) => `<tr><td><a class="tm-name" href="#/worker/${enc(x.n)}">${esc(x.n)}</a></td><td data-l="Audit rating">${x.rag ? `<span class="pill ${x.rag}">${x.rag}</span>` : `<span class="pill soft">No residents</span>`}</td><td data-l="Average score">${x.avg == null ? "–" : `${x.avg}/20`}</td>
+        <td data-l="Wording score">${x.wording == null ? "–" : `<span class="pill ${x.wordingRag}">${x.wording}/7 ${x.wordingRag}</span>`}</td><td data-l="Action plan">${statusPill(x.plan.status)}${x.plan.total && x.plan.status !== "signed off" ? ` <span class="muted">${x.plan.done} of ${x.plan.total}</span>` : ""}</td><td data-l="Overdue actions">${x.overdue ? `<b class="bad">${x.overdue}</b>` : 0}</td></tr>`).join("") || `<tr><td colspan="6" class="muted">No workers yet.</td></tr>`}</tbody></table></div>`;
     app.querySelectorAll("[data-sort]").forEach((b) => (b.onclick = () => { st.dir = st.by === b.dataset.sort ? -st.dir : 1; st.by = b.dataset.sort; draw(); app.querySelector(`[data-sort="${st.by}"]`).focus(); }));
     app.querySelector("#sp-pdf").onclick = () => downloadPdf(`All staff audit summary - ${new Date().toISOString().slice(0, 10)}`, htmlToBlocks(app), FOOT);
     app.querySelector("#sp-csv").onclick = () => downloadCsv(`All staff audit summary - ${new Date().toISOString().slice(0, 10)}`, htmlToBlocks(app));

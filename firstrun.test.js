@@ -4,9 +4,10 @@ import { tourSteps, firstName, greeting, welcomeSummary } from "./public/firstru
 
 test("the first sign-in tour has three cards worded for the role", () => {
   for (const role of ["worker", "manager", "auditor", "agent", "rsl", "admin", "unknown"]) assert.equal(tourSteps(role).length, 3);
-  assert.match(tourSteps("worker")[0].text, /^Today/);
+  assert.match(tourSteps("worker")[0].title, /^Today/); // support workers: the approved design's three steps (Today, People, Start)
+  assert.deepEqual(tourSteps("worker").map((s) => s.tab), [0, 1, 2]);
   assert.match(tourSteps("rsl")[0].text, /^Governance/);
-  assert.equal(tourSteps("worker")[1].title, "Writing a note"); // only people who write notes hear about writing them
+  assert.equal(tourSteps("manager")[1].title, "Writing a note"); // only people who write notes hear about writing them
   assert.equal(tourSteps("rsl")[1].title, "Finding things");
 });
 

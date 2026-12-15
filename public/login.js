@@ -21,15 +21,15 @@ const pw = (id, label, auto, hint = "") => `<div><label for="${id}">${label}</la
 // "Step 2 of 4" with dots, on every first sign-in card.
 const dots = (at, of) => (of ? `<div class="steps"><span class="dots" aria-hidden="true">${Array.from({ length: of }, (_, i) => `<i${i + 1 === at ? ' class="on"' : i + 1 < at ? ' class="done"' : ""}></i>`).join("")}</span><span class="muted hint">Step ${at} of ${of}</span></div>` : "");
 
-function frame(app, inner) {
+function frame(app, inner, extra = "") {
   document.body.classList.add("signed-out");
-  app.innerHTML = `<div class="login"><div class="login-head"><div class="login-brand">${logo("", 34, 58)}<span>Pathway</span></div><p class="login-tag">Support records made simple</p></div>
-    ${inner}<p class="muted login-note">Prototype. Fictional residents only.</p></div>`;
+  app.innerHTML = `<div class="login"><div class="login-head"><div class="login-brand si-logo"><img src="/icon.svg" width="40" height="40" alt=""><span>Pathway</span></div></div>
+    ${inner}${extra}<p class="muted login-note">Prototype. Fictional residents only.</p></div>`;
 }
 
-function page(app, title, sub, fields, button, submit, step = []) {
+function page(app, title, sub, fields, button, submit, step = [], extra = "") {
   frame(app, `<form class="card login-card" novalidate>${dots(...step)}<div><h1>${title}</h1>${sub ? `<p class="muted">${sub}</p>` : ""}</div>
-    <div class="alert" role="alert" hidden></div>${fields}<button class="btn login-go">${button}</button></form>`);
+    <div class="alert" role="alert" hidden></div>${fields}<button class="btn login-go">${button}</button></form>`, extra);
   const form = app.querySelector("form"), alert = form.querySelector(".alert"), go = form.querySelector(".login-go");
   form.querySelectorAll(".pw-show").forEach((b) => (b.onclick = () => {
     const input = form.querySelector(`#${b.getAttribute("aria-controls")}`), show = input.type === "password";
@@ -117,33 +117,48 @@ export function welcome(text, summary) {
   return gone;
 }
 
-function tour(app, role, step, of, finish, i = 0) {
-  const s = tourSteps(role)[i], last = i === 2;
-  const html = `<div class="card login-card tour">${dots(step + i, of)}<span class="tour-ico">${icon(s.ico, 28)}</span>
-    <div><h1 tabindex="-1">${s.title}</h1><p class="muted">${s.text}</p></div>
-    <div class="tour-go">${i ? `<button type="button" class="btn ghost" id="t-back">Back</button>` : ""}<button type="button" class="btn login-go" id="t-next">${last ? "Get started" : "Next"}</button></div>
-    ${last ? `<button type="button" class="linkish" id="t-help">Open the Help guides</button>` : `<button type="button" class="linkish" id="t-skip">Skip the tour</button>`}</div>`;
+// The tour's pictures for support workers: small copies of Today, People and the Start sheet (as in the approved design). Fictional names.
+const svg = (d) => `<svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const ART = {
+  today: (me) => `<div class="si-mini"><div class="si-band"><b>${greeting().replace(/^Good /, "").replace(/^./, (c) => c.toUpperCase())}, ${esc(firstName(me.name))}</b><div class="si-prog"><span>1 of 5 done</span><span class="si-bar"><i></i></span></div></div>
+    <div class="si-up"><div class="si-row"><span class="si-av">AS</span><div><span class="si-k">Up next</span><span class="si-name">Alex Sample</span></div></div><span class="si-btn">Start visit</span></div></div>`,
+  people: () => `<div class="si-list"><div class="si-search">${svg('<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>')}<span>Search people</span></div>
+    ${[["AS", "Alex Sample", "RED", "Overdue"], ["KD", "Kit Demo", "AMBER", "Due today"], ["DS", "Dee Sample", "GREEN", "On track"]].map(([a, n, k, w], j) => `<div class="si-row"><span class="si-av t${j}">${a}</span><span class="si-name">${n}</span><span class="si-st ${k}">${w}</span></div>`).join("")}</div>`,
+  start: () => `<div class="si-menu"><div class="si-mrow on">${svg('<path d="M3 11 12 4l9 7v9H3z"/>')}Start a visit</div><div class="si-mrow">${svg('<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>')}Record a call</div></div>`,
+};
+// A still copy of the phone tab bar, with the tab this step is about lit up. Decoration only: the real bar appears once the tour ends.
+const TABS = [["Today", '<path d="M3 11 12 4l9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>'], ["People", '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6"/>'],
+  ["Start", '<path d="M12 5v14M5 12h14"/>'], ["Chats", '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-5A8 8 0 1 1 21 12z"/>'], ["Me", '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>']];
+const tabCopy = (on) => `<div class="si-tabs" aria-hidden="true">${TABS.map(([w, d], k) => `<span class="${k === 2 ? "start " : ""}${k === on ? "on" : ""}">${k === 2 ? `<i>${svg(d)}</i>` : svg(d)}${w}</span>`).join("")}</div>`;
+
+function tour(app, me, step, of, finish, i = 0) {
+  const s = tourSteps(me.role)[i], last = i === 2, at = step + i;
+  const html = `<div class="card login-card tour${s.art ? " si-has-tabs" : ""}"><div class="si-tour-top"><span class="si-hello">Welcome to Pathway, ${esc(firstName(me.name))}</span><button type="button" class="linkish" id="t-skip" aria-label="Skip the tour">Skip</button></div>
+    <div class="si-art" aria-hidden="true">${s.art ? ART[s.art](me) : `<span class="tour-ico">${icon(s.ico, 44)}</span>`}</div>
+    <div><p class="si-step">Step ${at} of ${of}</p><h1 tabindex="-1">${s.title}</h1><p class="si-text">${s.text}</p></div>
+    <div class="tour-go"><span class="dots" aria-hidden="true">${Array.from({ length: of }, (_, k) => `<i${k + 1 === at ? ' class="on"' : k + 1 < at ? ' class="done"' : ""}></i>`).join("")}</span>${i ? `<button type="button" class="btn ghost" id="t-back">Back</button>` : ""}<button type="button" class="btn login-go" id="t-next">${last ? "Get started" : "Next"}</button></div>
+    ${last ? `<button type="button" class="linkish" id="t-help">Open the Help guides</button>` : ""}${s.art ? tabCopy(s.tab) : ""}</div>`;
   const old = app.querySelector(".tour"); // only the card changes between steps; the page around it stays still
   old ? (old.outerHTML = html) : frame(app, html);
   const card = app.querySelector(".tour");
   if (!calm.matches) card.animate([{ opacity: 0, transform: "translateX(16px)" }, { opacity: 1, transform: "none" }], { duration: 200, easing: "ease-out" });
   card.querySelector(i ? "h1" : "#t-next").focus();
-  card.querySelector("#t-next").onclick = () => (last ? finish() : tour(app, role, step, of, finish, i + 1));
-  if (i) card.querySelector("#t-back").onclick = () => tour(app, role, step, of, finish, i - 1);
-  if (!last) card.querySelector("#t-skip").onclick = finish;
-  else card.querySelector("#t-help").onclick = () => { history.replaceState(null, "", "#/help"); finish(); }; // no hashchange: the app starts on Help
+  card.querySelector("#t-next").onclick = () => (last ? finish() : tour(app, me, step, of, finish, i + 1));
+  if (i) card.querySelector("#t-back").onclick = () => tour(app, me, step, of, finish, i - 1);
+  card.querySelector("#t-skip").onclick = finish;
+  if (last) card.querySelector("#t-help").onclick = () => { history.replaceState(null, "", "#/help"); finish(); }; // no hashchange: the app starts on Help
 }
 
 // First sign-in: choose your own password (if it was a temporary one), then the tour, then into the app.
 export function firstRun(app, me, start, needPassword) {
   const of = needPassword ? 4 : 3, done = () => start({ ...me, mustChange: false });
-  if (!needPassword) return tour(app, me.role, 1, of, done);
-  passwordPage(app, { first: true, step: [1, of], done: () => tour(app, me.role, 2, of, done) });
+  if (!needPassword) return tour(app, me, 1, of, done);
+  passwordPage(app, { first: true, step: [1, of], done: () => tour(app, me, 2, of, done) });
 }
 
 // summary(me): a promise of the welcome card's counts, asked for before the app starts loading underneath.
 export function loginPage(app, start, summary) {
-  page(app, "Sign in", "", `<div><label for="li-user">Username</label><input id="li-user" autocomplete="username" autocapitalize="none" spellcheck="false" required></div>${pw("li-pw", "Password", "current-password")}`,
+  page(app, "Sign in", "Use the username and password your manager gave you.", `<div><label for="li-user">Username</label><input id="li-user" autocomplete="username" autocapitalize="none" spellcheck="false" required></div>${pw("li-pw", "Password", "current-password")}`,
     "Sign in", async (v) => {
       const res = await send("/api/login", { username: v("li-user"), password: v("li-pw") });
       const meRes = await fetch("/api/me");
@@ -152,8 +167,8 @@ export function loginPage(app, start, summary) {
       if (fresh) return welcome(`Welcome to Pathway, ${firstName(me.name)}`).then(() => firstRun(app, me, start, res.mustChange)); // the tour starts after the welcome, not under it
       welcome(`Welcome back, ${firstName(me.name)}`, summary?.(me));
       start(me);
-    });
-  app.querySelector(".login-go").insertAdjacentHTML("afterend", `<p class="muted login-help">Forgot your password? Ask your manager or admin to reset it.</p>`);
+    }, [], `<p class="si-offline"><svg class="ico" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M2 8.5a16 16 0 0 1 20 0M5 12a11 11 0 0 1 14 0M8.5 15.5a6 6 0 0 1 7 0M12 19h.01"/></svg><span>Support workers: once you're signed in, Pathway keeps working with no signal. Your notes save on your phone and send when you're back online.</span></p>`);
+  app.querySelector(".login-go").insertAdjacentHTML("afterend", `<p class="login-help">Forgot your password? <b>Ask your manager.</b></p>`);
 }
 
 // first: straight after signing in with a temporary password (nothing else works until it is changed).

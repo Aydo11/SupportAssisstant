@@ -1,0 +1,144 @@
+/* Design ideas to try on top of mock.css. Each one is written up in designs/<name>/DESIGN.md.
+   [data-design=...] (set by mock.js on a wrapper round each frame) sets the light look; "... [data-theme=dark]" sets the dark look of the same idea.
+   "paper" (no attribute) is the original look A in mock.css. */
+
+/* ===================== Allotment: sage and moss, friendly and rounded ===================== */
+[data-design=allotment]{
+  --paper:#eef2ea;--side:#f4f7f1;--card:#fbfcf9;--raised:#ffffff;--soft:#e3eadd;--hover:#dbe4d4;
+  --ink:#1f2a1f;--strong:#121a12;--muted:#4c5a4b;--line:#d8e0d1;--line2:#b5c4ac;
+  --deep:#28452b;--deep-2:#1d3520;--on-deep-2:#c9dfc4;--deep-bar:#3d5e40;--deep-fill:#c4e38a;
+  --btn:#2f6b34;--btn-hover:#255a2a;--brand:#3f8a46;--brand-soft:#dcecd8;--brand-text:#2a6130;
+  --display:"Bricolage Grotesque",var(--sans);--quote:"Bricolage Grotesque",var(--sans);--dw:700;--quote-style:normal;
+  --r-sm:14px;--r:22px;--r-lg:28px;--r-btn:999px;--portrait-r:50%;
+  --card-line:transparent;--card-shadow:none;--mark:#d9ef9f;
+}
+[data-design=allotment] [data-theme=dark]{
+  /* the day band and next-visit bar in dark */ --deep-2:#16291a;--on-deep-2:#c2d9bd;
+  --paper:#171c17;--side:#1b211b;--card:#212821;--raised:#283028;--soft:#2a322a;--hover:#323b32;
+  --ink:#e3eadf;--strong:#f4f8f1;--muted:#aab8a6;--line:#344034;--line2:#4d5c4c;
+  --deep:#1f3622;--deep-bar:#34533a;--brand-soft:#26402a;--brand-text:#a6dba0;--mark:#4f6420;
+}
+[data-design=allotment] .t-display,[data-design=allotment] .t-title{letter-spacing:-.035em}
+[data-design=allotment] .seg,[data-design=allotment] .seg a{border-radius:999px}
+[data-design=allotment] .portrait{box-shadow:0 0 0 6px var(--paper),0 0 0 10px var(--deep-fill)}
+[data-design=allotment] .cover{background:
+  radial-gradient(ellipse 90px 46px at 14% 70%,#b9da8c 98%,transparent),
+  radial-gradient(ellipse 60px 30px at 22% 30%,#cfe5b3 98%,transparent),
+  radial-gradient(circle at 84% 34%,#a8cf9c 0 44px,transparent 45px),
+  radial-gradient(circle at 70% 96%,#c4e38a 0 30px,transparent 31px),
+  linear-gradient(140deg,#dcebd2,#e8f1dd 55%,#d4e7cf)}
+[data-design=allotment] [data-theme=dark] .cover{background:
+  radial-gradient(ellipse 90px 46px at 14% 70%,#3e5a2c 98%,transparent),
+  radial-gradient(circle at 84% 34%,#2f4c30 0 44px,transparent 45px),
+  linear-gradient(140deg,#1f3022,#22301f 55%,#1d2e22)}
+
+/* ===================== Marigold: warm sunrise, plum and marigold, soft shadows ===================== */
+[data-design=marigold]{
+  --paper:#fdf6ec;--side:#fffaf3;--card:#ffffff;--raised:#ffffff;--soft:#f8ecdc;--hover:#f3e4d0;
+  --ink:#2a1f24;--strong:#1a1216;--muted:#64555b;--line:#eedfcb;--line2:#d9c2a4;
+  --deep:#3d1d3b;--deep-2:#2e142c;--on-deep-2:#e8cfe4;--deep-bar:#5e3459;--deep-fill:#f5b83d;
+  --btn:#7a3474;--btn-hover:#652a60;--brand:#9b4a93;--brand-soft:#f6e6f3;--brand-text:#7a3474;
+  --display:Nunito,var(--sans);--quote:Nunito,var(--sans);--dw:800;--quote-style:italic;
+  --r-sm:12px;--r:18px;--r-lg:24px;--r-btn:16px;--portrait-r:36px;
+  --card-line:transparent;--card-shadow:0 1px 2px rgba(90,50,20,.06),0 10px 28px -14px rgba(90,50,20,.22);--mark:#ffdf91;
+}
+[data-design=marigold] [data-theme=dark]{
+  /* the day band and next-visit bar in dark */ --deep-2:#221022;--on-deep-2:#e3c9df;
+  --paper:#1d1719;--side:#211a1d;--card:#271f22;--raised:#30262a;--soft:#30262a;--hover:#3a2f33;
+  --ink:#efe4e7;--strong:#fbf4f6;--muted:#bcaab0;--line:#3f3337;--line2:#5a4a50;
+  --deep:#2e1530;--deep-bar:#4c2a48;--brand-soft:#43263f;--brand-text:#f2b6e8;--mark:#6a4a10;
+  --card-shadow:0 1px 0 rgba(255,255,255,.04) inset;
+}
+[data-design=marigold] .ring{--c:var(--deep-fill)}
+[data-design=marigold] .cover{background:
+  radial-gradient(circle at 82% 118%,#f5b83d 0 74px,rgba(245,184,61,.35) 75px 98px,transparent 99px),
+  linear-gradient(180deg,#fbe1bb,#f9d3c3 58%,#f1d6e8)}
+[data-design=marigold] [data-theme=dark] .cover{background:
+  radial-gradient(circle at 82% 118%,#8a5a14 0 74px,rgba(138,90,20,.35) 75px 98px,transparent 99px),
+  linear-gradient(180deg,#3a2520,#3a2230 58%,#2e1a2c)}
+
+/* ===================== Midnight: from the user's dark sketch. White by day, navy by night; violet actions, teal "recorded" ===================== */
+[data-design=midnight]{
+  --sans:Manrope,Inter,system-ui,sans-serif;
+  --paper:#f7f7fb;--side:#fbfbfe;--card:#ffffff;--raised:#ffffff;--soft:#efeff7;--hover:#e6e7f2;
+  --ink:#1b1d2e;--strong:#0d0f1c;--muted:#555a73;--line:#e3e4ef;--line2:#c4c7dc;
+  --deep:#1d1650;--deep-2:#150f3d;--on-deep-2:#cfc7ff;--deep-bar:#372c85;--deep-fill:#2dd4bf;
+  --btn:#5b3ee6;--btn-hover:#4a2fd0;--brand:#6a4cf5;--brand-soft:#efeafe;--brand-text:#4f33d6;--wave:#14b8a6;--mark:#e4dcff;
+  --display:Manrope,var(--sans);--quote:Manrope,var(--sans);--dw:800;--quote-style:normal;
+  --r-sm:10px;--r:14px;--r-lg:16px;--r-btn:12px;--portrait-r:50%;
+  --card-shadow:0 1px 2px rgba(20,20,60,.05),0 8px 24px -14px rgba(40,30,120,.18);
+}
+[data-design=midnight] [data-theme=dark]{
+  /* the day band and next-visit bar in dark */ --deep:#191446;--deep-2:#110d33;--deep-bar:#302777;--on-deep-2:#cbc3ff;
+  --paper:#0d1022;--side:#10142b;--card:#151a34;--raised:#1b2141;--soft:#1c2142;--hover:#242a4d;
+  --ink:#e4e6f4;--strong:#ffffff;--muted:#a6abc9;--line:#272d50;--line2:#3d4576;
+  --btn:#6a4cf5;--btn-hover:#5a3de0;--brand:#8b6cff;--brand-soft:#28235a;--brand-text:#bcacff;
+  --red-soft:#3a1d2b;--red-ink:#ffa3b3;--red-line:#7a3550;--amber-soft:#3a301a;--amber-ink:#f6c86a;--amber-line:#66501f;
+  --green-soft:#11343a;--green-ink:#5eead4;--green-line:#1f6159;
+  --teal-soft:#13343b;--teal-ink:#67e8d4;--sky-soft:#16304b;--sky-ink:#8fd0ff;--indigo-soft:#262a5e;--indigo-ink:#b6bbff;
+  --violet-soft:#2e2459;--violet-ink:#d0bdff;--pink-soft:#3d2041;--pink-ink:#f7a8d8;--money-soft:#3a301a;--money-ink:#f6c86a;
+  --tenant-soft:#11343a;--worker-soft:#262a5e;--mark:#4a3a8c;--wave:#2dd4bf;
+  --card-shadow:inset 0 1px 0 rgba(255,255,255,.04);--shadow-lg:0 20px 50px -12px rgba(0,0,0,.75);--scrim:rgba(3,5,15,.6);
+}
+[data-design=midnight] .stepper li.on,[data-design=midnight] .clip.on,[data-design=midnight] .seg a.on,[data-design=midnight] .lt.now{box-shadow:0 0 0 1.5px var(--brand),0 0 22px -6px rgba(139,108,255,.7)}
+[data-design=midnight] .seg a.on{background:var(--brand-soft);color:var(--strong)}
+[data-design=midnight] .b.primary,[data-design=midnight] .out.done{box-shadow:0 8px 24px -10px rgba(106,76,245,.9)}
+[data-design=midnight] [data-theme=dark] .l-nav,[data-design=midnight] [data-theme=dark] .s-top,[data-design=midnight] [data-theme=dark] .lv-bar{background:#0b0e1e}
+[data-design=midnight] .band{background:radial-gradient(ellipse 260px 120px at 85% 0%,rgba(45,212,191,.28),transparent 70%),radial-gradient(ellipse 300px 140px at 10% 100%,rgba(139,108,255,.4),transparent 70%),var(--deep)}
+[data-design=midnight] .cover{background:
+  radial-gradient(ellipse 300px 70px at 28% 78%,rgba(45,212,191,.2),transparent 70%),
+  radial-gradient(ellipse 360px 90px at 72% 38%,rgba(139,108,255,.25),transparent 70%),
+  linear-gradient(180deg,#ece9ff,#f7f7fb)}
+[data-design=midnight] [data-theme=dark] .cover{background:
+  radial-gradient(ellipse 300px 70px at 28% 78%,rgba(45,212,191,.32),transparent 70%),
+  radial-gradient(ellipse 360px 90px at 72% 38%,rgba(139,108,255,.5),transparent 70%),
+  linear-gradient(180deg,#151b3d,#0d1022)}
+[data-design=midnight] .cover svg{display:block}
+
+/* ===================== Bluebell: from the user's bright sketch. Royal blue bar, arrow steps, drawn pictures ===================== */
+[data-design=bluebell]{
+  --sans:"Plus Jakarta Sans",Inter,system-ui,sans-serif;
+  --paper:#f4f7fe;--side:#f8faff;--card:#ffffff;--raised:#ffffff;--soft:#e8eefc;--hover:#dde6fb;
+  --ink:#14203d;--strong:#0a1430;--muted:#47547a;--line:#d8e1f5;--line2:#b5c4e8;
+  --deep:#1446d1;--deep-2:#0f379f;--on-deep-2:#d5e0ff;--deep-bar:#3a66e0;--deep-fill:#a8f0c8;
+  --btn:#1446d1;--btn-hover:#0f379f;--brand:#1f5be0;--brand-soft:#e3ebfd;--brand-text:#1446d1;
+  --display:"Plus Jakarta Sans",var(--sans);--quote:"Plus Jakarta Sans",var(--sans);--dw:800;--quote-style:normal;
+  --r-sm:10px;--r:14px;--r-lg:16px;--r-btn:12px;--portrait-r:28px;
+  --card-shadow:0 1px 2px rgba(20,40,100,.05),0 6px 18px -10px rgba(20,60,160,.18);--mark:#cfe0ff;
+}
+[data-design=bluebell] [data-theme=dark]{
+  /* the day band and next-visit bar in dark */ --deep-2:#0d2c80;--on-deep-2:#cfdcff;
+  --paper:#0c1330;--side:#0f1838;--card:#131d42;--raised:#18234d;--soft:#1a2550;--hover:#22305f;
+  --ink:#e3e9fb;--strong:#ffffff;--muted:#a9b5da;--line:#26336a;--line2:#3a4a88;
+  --deep:#1238a8;--deep-bar:#2c55c8;--brand-soft:#1d2d66;--brand-text:#a9c1ff;--mark:#2b4699;
+}
+[data-design=bluebell] .t-display,[data-design=bluebell] .t-title{letter-spacing:-.03em}
+[data-design=bluebell] .l-nav,[data-design=bluebell] .s-top,[data-design=bluebell] .lv-bar{background:var(--deep);border-color:transparent;color:#fff}
+[data-design=bluebell] .l-nav .logo,[data-design=bluebell] .s-top .logo,[data-design=bluebell] .lv-bar .who b,[data-design=bluebell] .lv-bar .icon-b,[data-design=bluebell] .s-top .live,[data-design=bluebell] .l-ask{color:#fff}
+[data-design=bluebell] .s-top .live{border-color:rgba(255,255,255,.35)}
+[data-design=bluebell] .logo i{background:#fff}
+[data-design=bluebell] .l-links a{color:#e3eaff}
+[data-design=bluebell] .l-links a.on{background:rgba(255,255,255,.18);color:#fff}
+[data-design=bluebell] .cmd{background:rgba(255,255,255,.14);color:#eef2ff}
+[data-design=bluebell] .cmd kbd{background:transparent;border-color:rgba(255,255,255,.45);color:#fff}
+[data-design=bluebell] .s-top .b.ghost{background:#fff;color:var(--strong);border-color:#fff}
+[data-design=bluebell] .s-top .icon-b{color:#fff}
+[data-design=bluebell] .seg{background:var(--card);box-shadow:inset 0 0 0 1px var(--line2)}
+[data-design=bluebell] .seg a.on{background:var(--btn);color:#fff;box-shadow:none}
+[data-design=bluebell] .stepper{gap:0;padding:14px 16px;background:var(--soft)}
+[data-design=bluebell] .stepper hr{display:none}
+[data-design=bluebell] .stepper li{flex:1;justify-content:center;border-radius:0;padding:0 14px 0 22px;margin-left:-8px;background:#dfe7fb;color:var(--strong);
+  clip-path:polygon(0 0,calc(100% - 14px) 0,100% 50%,calc(100% - 14px) 100%,0 100%,14px 50%)}
+[data-design=bluebell] .stepper li:first-child{margin-left:0;padding-left:14px;clip-path:polygon(0 0,calc(100% - 14px) 0,100% 50%,calc(100% - 14px) 100%,0 100%);border-radius:10px 0 0 10px}
+[data-design=bluebell] .stepper li.done i{background:var(--btn);border-color:var(--btn)}
+[data-design=bluebell] .stepper li.on{background:var(--btn);color:#fff;box-shadow:none}
+[data-design=bluebell] .stepper li.on i{border-color:#fff;background:transparent;box-shadow:none}
+[data-design=bluebell] [data-theme=dark] .stepper li{background:#1d2a5c}
+[data-design=bluebell] .cover{background:
+  radial-gradient(ellipse 70px 34px at 86% 74%,#bcd0fb 98%,transparent),
+  radial-gradient(ellipse 46px 24px at 92% 40%,#d3e0fd 98%,transparent),
+  linear-gradient(120deg,#e3ebfd,#eef3fe 50%,#dbe6fd)}
+[data-design=bluebell] [data-theme=dark] .cover{background:linear-gradient(120deg,#16245a,#111c45 50%,#1a2a66)}
+[data-design=bluebell] .lv-bar .who span{color:#d5e0ff}
+[data-design=bluebell] .lv-bar .clock{background:rgba(255,255,255,.16);color:#fff}
+[data-design=bluebell] .lv-bar .b.danger{background:#fff;border-color:#fff;color:#a3262a}
