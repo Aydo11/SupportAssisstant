@@ -1,8 +1,7 @@
 /* Pathway design tokens: the one place for scales every page builds on. Loaded right after styles.css and before the
    user's colour scheme (index.html), so Settings > Appearance still wins for --brand* and --c-*.
-   Colours stay in styles.css (:root light, [data-theme=dark] dark) until a redesign direction is chosen; then that
-   direction's surface, ink, line, radius and shadow values move into the "Chosen direction" block below.
-   Phase 1 directions to choose from: public/looks.css (temporary, ?look=a|b|c). */
+   Colours live in styles.css: Allotment in :root and [data-theme=dark] (tablets and laptops), "Your day" in the
+   max-width:767px block under them (phones). See mockups/redesign/designs/ for both DESIGN.md files. */
 
 :root{
   /* Spacing: 4px base */
@@ -30,24 +29,4 @@
   --tap:48px;
 }
 
-/* ---------- Chosen direction: A · Calm paper ----------
-   A warm paper page; white cards that sit on it with a hairline and no shadow (the change of surface is the lift);
-   roomy spacing; sentence-case labels; a warm serif only for big page titles. Brand green, area accents and RAG
-   colours stay in styles.css and the user's colour scheme. Every pair here passes WCAG AA (4.5:1) in both modes. */
-:root{
-  --font-display:Fraunces,Georgia,"Times New Roman",serif;
-  --bg:#f6f3ee;--side:#fbf9f5;--rail:#f1ede6;--card:#fffefc;--raised:#ffffff;
-  --ink:#24221f;--ink-strong:#151412;--muted:#5d5850;--faint:#68625a;
-  --line:#e8e2d9;--line-strong:#d2c9bc;--hover:#f1ede6;--soft:#f3efe8;
-  --rail-btn:transparent;--rail-sep:#e2dbd0;--rail-ico:#4d4943;
-  --shadow:none;--shadow-lg:0 1px 2px rgba(40,30,20,.06),0 16px 40px -8px rgba(40,30,20,.2);--scrim:rgba(30,24,16,.38);
-  --radius-sm:10px;--radius:16px;--radius-lg:20px;
-}
-:root[data-theme=dark]{
-  --bg:#1c1b19;--side:#21201d;--rail:#181715;--card:#262421;--raised:#2f2d29;
-  --ink:#e8e4dd;--ink-strong:#f6f3ee;--muted:#b4ada2;--faint:#a39c91;
-  --line:#3a3732;--line-strong:#57524a;--hover:#2f2d29;--soft:#2f2d29;
-  --rail-btn:transparent;--rail-sep:#33302b;--rail-ico:#c9c3b9;
-  --shadow:none;--shadow-lg:0 16px 40px -8px rgba(0,0,0,.6);--scrim:rgba(0,0,0,.55);
-}
 @media (prefers-reduced-motion:reduce){:root{--rise:0px;--press-scale:1}}

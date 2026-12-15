@@ -21,30 +21,40 @@ function fit(base, ok) {
   return ok("#000000") ? "#000000" : "#ffffff";
 }
 
-// The page surfaces from styles.css that writing and icons sit on.
-export const SURFACES = {
-  light: { card: "#ffffff", bg: "#f3f7f8", soft: "#edf3f4", raised: "#ffffff", rail: "#e8f2f0", side: "#ffffff", muted: "#5c6370" },
-  dark: { card: "#232830", bg: "#2a3038", soft: "#313843", raised: "#313843", rail: "#191d23", side: "#232830", muted: "#b5bac1" },
+// The page surfaces from styles.css that writing and icons sit on: Allotment on tablets and laptops, "Your day" on phones.
+// A scheme's shades must read on both, so every check below runs against the surfaces of both looks.
+export const LOOKS = {
+  laptop: {
+    light: { card: "#fbfcf9", bg: "#eef2ea", soft: "#e3eadd", raised: "#ffffff", rail: "#f4f7f1", side: "#f4f7f1", muted: "#4c5a4b" },
+    dark: { card: "#212821", bg: "#171c17", soft: "#2a322a", raised: "#283028", rail: "#1b211b", side: "#1b211b", muted: "#aab8a6" },
+  },
+  phone: {
+    light: { card: "#fffefc", bg: "#f6f3ee", soft: "#f1ede6", raised: "#ffffff", rail: "#fbf9f5", side: "#fbf9f5", muted: "#5d5850" },
+    dark: { card: "#262421", bg: "#1c1b19", soft: "#2f2d29", raised: "#2f2d29", rail: "#21201d", side: "#21201d", muted: "#b4ada2" },
+  },
 };
+export const SURFACES = LOOKS.laptop; // the tablet and laptop look; LOOKS.phone is the phone one
 const WHITE = "#ffffff";
-const surfaces = (m) => [m.card, m.bg, m.soft, m.raised, m.rail, m.side];
+const surfaces = (mode) => Object.values(LOOKS).flatMap((l) => { const m = l[mode]; return [m.card, m.bg, m.soft, m.raised, m.rail, m.side]; });
+const mutes = (mode) => Object.values(LOOKS).map((l) => l[mode].muted);
+const cards = () => Object.values(LOOKS).flatMap((l) => [l.light.card, l.dark.card, l.dark.bg]);
 
 // solid: fill under white icons and words; soft: tinted background; ink: words and icons on cards, the menu and its own soft tint.
 function accent(base, mode, aa) {
-  const m = SURFACES[mode], solid = fit(base, (c) => contrast(c, WHITE) >= aa + 0.1);
+  const solid = fit(base, (c) => contrast(c, WHITE) >= aa + 0.1), card = SURFACES[mode].card;
   // a gentle tint that grey writing still reads on (very light colours make a dull tint in dark mode, so it is darkened)
-  const soft = fit(mode === "light" ? mix(base, WHITE, 0.88) : mix(base, m.card, 0.78), (c) => contrast(m.muted, c) >= 4.8);
-  const ink = fit(base, (c) => [...surfaces(m), soft].every((s) => contrast(c, s) >= aa + 0.1));
+  const soft = fit(mode === "light" ? mix(base, WHITE, 0.88) : mix(base, card, 0.78), (c) => mutes(mode).every((m) => contrast(m, c) >= 4.8));
+  const ink = fit(base, (c) => [...surfaces(mode), soft].every((s) => contrast(c, s) >= aa + 0.1));
   return { solid, soft, ink };
 }
 
 // Shades of the main colour for one mode. Light and dark share the button colours, as styles.css does.
 export function brand(base, mode, aa = 4.5) {
-  const m = SURFACES[mode], a = accent(base, mode, aa);
-  // --brand: focus rings, bars and fills behind white icons, so 3:1 against white and against the card in both modes.
-  const ring = fit(base, (c) => [WHITE, SURFACES.light.card, SURFACES.dark.card, SURFACES.dark.bg].every((s) => contrast(c, s) >= 3.1));
+  const a = accent(base, mode, aa);
+  // --brand: focus rings, bars and fills behind white icons, so 3:1 against white and against the card in both modes and both looks.
+  const ring = fit(base, (c) => [WHITE, ...cards()].every((s) => contrast(c, s) >= 3.1));
   const btn = fit(base, (c) => contrast(c, WHITE) >= aa + 0.3), btnHover = mix(btn, "#000000", 0.18);
-  const text = fit(base, (c) => [...surfaces(m), a.soft].every((s) => contrast(c, s) >= aa + 0.1));
+  const text = fit(base, (c) => [...surfaces(mode), a.soft].every((s) => contrast(c, s) >= aa + 0.1));
   return { "--brand": ring, "--brand-hover": btn, "--btn": btn, "--btn-hover": btnHover, "--brand-text": text, "--brand-soft": a.soft, "--on-brand": WHITE };
 }
 
