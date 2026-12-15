@@ -4,7 +4,7 @@
 // phone with no signal), so a refresh, a closed app or lost signal loses nothing. Rules: live.js.
 import { liveSteps, liveTasks, taskOut, undone, outcomeOk, asksLeft, FOCUS_ASK, workerLed, OUTCOME, STEP_RESULTS, resultLabel, minutes, writeUpFill, splitQuote, keepTypedStep } from "/live.js";
 import { SAFETY } from "/guide.js";
-import { icon } from "/shell.js";
+import { icon, user } from "/shell.js";
 import { serviceBody, personCard } from "/guideview.js";
 import { visitPace } from "/visitpace.js";
 import { clockChip } from "/signclock.js";
@@ -18,6 +18,8 @@ import { PRESENTED, nextSessionDate, dayWords } from "/timeline.js";
 import { IDEAS, SIZES } from "/voice.js";
 import { openDemo } from "/demo.js";
 import { shareTreeHtml, shareTreeShown } from "/growth.js"; // growth tree on the Share check-in screen (own block)
+import { LAYOUTS, layoutIn, setLayout, designFor, sceneHtml, dockHtml, mount, doneMoment, stageMoment, swipe, tilt, wireHand } from "/livegame.js";
+import { VISIT_MINS } from "/stages.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const hm = (iso) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
@@ -58,7 +60,7 @@ export function livePage(app, ctx) {
         <button type="button" class="lv-ai asst-btn" aria-label="Ask for help with this step">${SPARK}<span>Ask for help</span></button>
         ${mats.length ? `<button type="button" class="lv-mats" id="lv-mats" aria-haspopup="dialog" aria-label="Materials (${mats.length})">${icon("list", 18)}<span>Materials (${mats.length})</span></button>` : ""}
         <a class="lv-skip" href="#/session/${esc(r.id)}/tell">Skip to write-up</a></div></details></header>
-    <div id="lv-stages"></div><div id="lv-sign-clock" hidden></div>
+    <div id="lv-stages"></div><div id="lv-game"></div><div id="lv-sign-clock" hidden></div>
     <aside id="lv-pace" aria-label="Suggested timing" hidden><strong></strong><span></span></aside>
     ${personCard(r, first, { open: false })}
     <div class="lv-caps" role="group" aria-label="Quick captures">
@@ -67,11 +69,18 @@ export function livePage(app, ctx) {
       <button type="button" class="lv-cap lv-note" data-cap="note">${icon("note")}<span>Note</span></button>
       <button type="button" class="lv-cap lv-worry" data-cap="worry">${icon("warn")}<span>Worried?</span></button></div>
     <ol class="lv-tl" id="lv-tl" aria-label="Captured so far"></ol>
-    <div id="lv-body"></div>
+    <div id="lv-body"></div><div id="gm-dock"></div>
     <dialog class="lv-sheet" id="lv-sheet" data-nokeep aria-labelledby="lv-sh"></dialog>
     <dialog class="lv-show" id="lv-show" data-nokeep aria-label="Show ${esc(first)}"></dialog>
     <dialog class="lv-sheet" id="lv-tasks" data-nokeep aria-labelledby="lv-th"></dialog></div>`;
   const root = app.querySelector("#live"), $ = (s) => root.querySelector(s), body = $("#lv-body"), sheet = $("#lv-sheet");
+  // The session layout (livegame.js): the worker's own choice, switchable here at any time without losing anything.
+  const who = user()?.username ?? "";
+  let layout = layoutIn(localStorage, who), design = designFor(layout);
+  const applyLayout = () => { if (design) root.dataset.design = design; else delete root.dataset.design;
+    root.classList.remove("gm-guide", "gm-about"); if (!design) { $("#lv-game").innerHTML = $("#gm-dock").innerHTML = ""; } };
+  applyLayout();
+  const layoutTabs = () => `<div class="lv-layouts seg" role="group" aria-label="Session layout">${LAYOUTS.map(([k, w]) => `<button type="button" data-layout="${k}" aria-pressed="${layout === k}">${w}</button>`).join("")}</div>`;
   ctx.draftStatus();
 
   // Keep the screen on while the session runs, if the browser allows it. If not, nothing else changes.
@@ -108,6 +117,7 @@ export function livePage(app, ctx) {
     $("#lv-stages").querySelectorAll("[data-stage]").forEach((a) => { const k = a.dataset.stage, n = firstOf(k);
       if (n >= 0) a.onclick = (e) => { e.preventDefault(); if (L.end) { delete L.end; delete L.endOnPhone; } jump(n); };
       else if (STAGES[stageAt(k)].page === "session") a.onclick = toWriteUp; });
+    if (design) drawGame(cur);
     if (!L.end && saved.stage !== cur) { saved.stage = cur; history.replaceState(null, "", stageHref(cur, r.id)); } // after Finish the address stays here until Write it up carries the answers over
     const box = body.querySelector(".st-check span"); // the stage's live counter
     if (box && !L.end) { const c = stageChecks(cur, stState()), ok = c.filter((y) => y.ok).length, done = stageDone(cur, stState());
@@ -116,6 +126,27 @@ export function livePage(app, ctx) {
       box.textContent = done ? stageGuide(cur, { first, focus: r.prep.mainFocus }).done : `${ok} of ${c.length} done for this stage`;
       if (done && !was && !reduced()) box.parentElement.animate([{ transform: "scale(.96)" }, { transform: "scale(1.03)" }, { transform: "scale(1)" }], { duration: 260, easing: "ease-out" }); }
   };
+  // The game scene and controls (livegame.js). The controls press the screen's own buttons.
+  let gmPrev = null;
+  const drawGame = (cur) => { const el = $("#lv-game"), dock = $("#gm-dock");
+    if (L.end) { el.innerHTML = dock.innerHTML = ""; gmPrev = null; return; }
+    const t = tasks[L.at], o = out(t), mins = minutes(L.start, now());
+    const x = { first, at: L.at, total: tasks.length, marked: tasks.filter((y) => out(y)).length, cur, mins, visit: VISIT_MINS,
+      signLeft: r.session.signWithinMins ? Math.max(0, r.session.signWithinMins - mins) : null, pace: visitPace(L.start, now(), r.session.signWithinMins, cur),
+      task: { s: o && !o.answered && !o.worry ? o.s : "" }, last: L.at === tasks.length - 1, guide: root.classList.contains("gm-guide"), about: root.classList.contains("gm-about"),
+      outs: ["done", "not", "no"].filter((k) => !(t.kind === "safe" && (k === "no" || o?.worry))).map((k) => [k, label(t, k)]),
+      tasks: tasks.map((y, i) => ({ i, stage: stageOf(y), s: out(y)?.s ?? "", title: y.kind === "ask" ? `Ask: ${y.title}` : y.title })),
+      stages: ["checkin", "focus", "next", "felt"].map((k) => { const mine = tasks.filter((y) => stageOf(y) === k);
+        return { key: k, title: STAGES[stageAt(k)].title, n: mine.length, marked: mine.filter((y) => out(y)).length, done: stageDone(k, stState()), first: firstOf(k), end: tasks.indexOf(mine.at(-1)) + 1 }; }) };
+    el.innerHTML = sceneHtml(design, x); dock.innerHTML = dockHtml(design, x); mount(design, el, x, gmPrev, reduced()); gmPrev = x;
+    const each = (q, f) => [el, dock].forEach((c) => c.querySelectorAll(q).forEach(f));
+    each("[data-gm-click]", (b) => (b.onclick = () => root.querySelector(b.dataset.gmClick)?.click()));
+    each("[data-gm-toggle]", (b) => (b.onclick = () => { b.setAttribute("aria-pressed", String(root.classList.toggle(b.dataset.gmToggle))); }));
+    each("[data-gm-go]", (b) => { const go1 = () => jump(+b.dataset.gmGo); b.onclick = go1; b.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go1(); } }; });
+    each("[data-gm-out]", (b) => (b.onclick = () => mark(b.dataset.gmOut)));
+    dock.querySelector("[data-gm-back]").onclick = () => go(-1);
+    dock.querySelector("[data-gm-next]").onclick = () => (L.at === tasks.length - 1 ? tryFinish() : go(1));
+    if (design === "cards") wireHand(dock, (k) => mark(k)); };
   addEventListener("hashchange", () => { lock?.release?.().catch(() => {}); document.removeEventListener("visibilitychange", back); clearInterval(tick); }, { once: true });
 
   // The small timeline at the top: every tap and capture with its time, latest last.
@@ -215,6 +246,7 @@ export function livePage(app, ctx) {
       <div class="lv-prog"><button type="button" class="lv-count" id="lv-list-btn" aria-haspopup="dialog" aria-label="All tasks: ${n} of ${tasks.length} done">${icon("list", 16)} All tasks</button>
         <div class="lv-track" role="progressbar" aria-label="Tasks done" aria-valuemin="0" aria-valuemax="${tasks.length}" aria-valuenow="${n}"><i style="width:${Math.round((100 * n) / tasks.length)}%"></i></div></div>
       <div class="lv-dots" aria-hidden="true">${ofStage(t).map((x) => `<span class="${[x === t ? "on" : "", out(x)?.s ?? ""].join(" ")}"></span>`).join("")}</div>
+      ${layoutTabs()}
       ${i === 0 && t.kind !== "safe" ? `<button type="button" class="btn ghost lv-show-btn" id="lv-share-well">${EYE} Share check-in screen</button>` : ""}
       ${stageHead(t)}
       <article class="lv-card lv-${t.kind}${dir ? ` lv-in-${dir > 0 ? "next" : "back"}` : ""}" style="--acc:var(--c-${t.kind === "ask" ? "violet" : t.kind === "safe" ? "indigo" : area.accent});--acc-soft:var(--c-${t.kind === "ask" ? "violet" : t.kind === "safe" ? "indigo" : area.accent}-soft);--acc-ink:var(--c-${t.kind === "ask" ? "violet" : t.kind === "safe" ? "indigo" : area.accent}-ink)">
@@ -277,6 +309,9 @@ export function livePage(app, ctx) {
     body.querySelector("[data-demo]")?.addEventListener("click", (e) => openDemo(e.currentTarget.dataset.demo, { opener: e.currentTarget }));
     body.querySelector("[data-skip-stage]")?.addEventListener("click", () => { const n = tasks.findIndex((x, k) => k > L.at && stageOf(x) !== stageOf(t)); if (n >= 0) jump(n); });
     wireTaps(t);
+    body.querySelectorAll("[data-layout]").forEach((b) => (b.onclick = () => { layout = b.dataset.layout; setLayout(localStorage, who, layout); design = designFor(layout); gmPrev = null;
+      applyLayout(); drawTask(false); body.querySelector(`[data-layout="${layout}"]`)?.focus(); toast(`Layout: ${b.textContent}. Nothing is lost.`); }));
+    if (design === "cards") { swipe(body.querySelector(".lv-card"), go); if (!reduced()) tilt(body.querySelector(".lv-card")); }
     body.querySelectorAll("[data-mat]").forEach((b) => (b.onclick = () => openMat(b.dataset.mat)));
   };
   // Tap before type: chips write the same words typing would, saved with the session.
@@ -342,8 +377,9 @@ export function livePage(app, ctx) {
   };
   // Next/Back land on the new task card (or the stage's "What to do now" when the stage changes), not the top of the page.
   const jump = (n) => { if (tasks[L.at]?.kind === "agree" && keepTypedStep(L)) toast("Your next step is saved");
-    const d = n - L.at, newStage = taskStage(tasks[n], tasks) !== taskStage(tasks[L.at], tasks); L.at = n; store(); drawTask(true, reduced() ? 0 : Math.sign(d));
-    const to = (newStage && $(".st-head")) || $("#lv-step"); root.scrollTop = to ? Math.max(0, root.scrollTop + to.getBoundingClientRect().top - root.getBoundingClientRect().top - 8) : 0; };
+    const d = n - L.at, was = taskStage(tasks[L.at], tasks), newStage = taskStage(tasks[n], tasks) !== was; L.at = n; store(); drawTask(true, reduced() ? 0 : Math.sign(d));
+    if (design && newStage && d > 0) { const k2 = taskStage(tasks[n], tasks); stageMoment(design, root, STAGES[stageAt(was)].title, STAGES[stageAt(k2)].title, ["checkin", "focus", "next", "felt"].indexOf(k2) + 1, reduced()); }
+    const to = (newStage && $(".st-head")) || $("#lv-step"); root.scrollTop = to ? Math.max(0, root.scrollTop + to.getBoundingClientRect().top - root.getBoundingClientRect().top - 8) : 0; if (design) root.scrollTop = 0; };
   // What the assistant knows about the screen (pagectx.js): this task, how many are done, and their language.
   app.pageState = () => { const t = tasks[L.at], x = t.kind === "step" ? steps[t.i] : null;
     return { guide: { next: { title: t.kind === "ask" ? `Ask ${first}: ${t.title}` : t.title, say: x ? x.say || x.do || x.show : t.kind === "safe" ? "Any safeguarding worries today?" : t.title }, n: L.at, done: doneN(), total: tasks.length }, language: g?.language ?? "" }; };
@@ -364,6 +400,7 @@ export function livePage(app, ctx) {
     toast(how ? `${STEP_RESULTS[how][1]}: ${t.title}` : k === "done" ? `Nice, that's done: ${t.title}` : k === "no" ? `That's their choice. Noted: ${t.title}` : `OK, not today: ${t.title}`);
     const next = () => (L.at < tasks.length - 1 ? go(1) : drawTask());
     if (reduced()) return next();
+    if (design) { drawStages(); return setTimeout(next, doneMoment(design, body.querySelector(".lv-card"), k, root, reduced())); }
     // Done: the card pops with a tick and its dot fills; Not today and They said no fade gently. Then the next card slides in.
     const card = body.querySelector(".lv-card"), dot = body.querySelectorAll(".lv-dots span")[ofStage(t).indexOf(t)];
     dot?.classList.add(k);
