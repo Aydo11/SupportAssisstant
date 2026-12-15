@@ -2215,7 +2215,7 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
   .live[data-design] .lv-mic{width:44px;height:44px;min-height:44px}
   .live[data-design] .label,.live[data-design] .lv-lbl{font-size:12px}
   .live[data-design] .lv-card .muted{font-size:13px}
-  .live[data-design] .lv-show-btn,.live[data-design] .lv-mat-btn,.live[data-design] .st-head .btn{min-height:40px;font-size:14px;padding:6px 12px}
+  .live[data-design] .lv-show-btn,.live[data-design] .lv-mat-btn,.live[data-design] .st-head .btn{min-height:44px;font-size:14px;padding:6px 12px}
   .live[data-design] .st-head{font-size:15px}
   .live[data-design] .lv-fold summary{font-size:15px}
   .live[data-design] .lv-layouts button{min-height:32px;font-size:13px}
