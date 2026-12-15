@@ -11,6 +11,7 @@ const I = {
   guide: ic('<path d="M4 5h11a4 4 0 0 1 4 4v10H8a4 4 0 0 1-4-4z"/><path d="M8 9h7M8 13h5"/>'), person: ic('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>'),
   mic: ic('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'), cam: ic('<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>'),
   note: ic('<path d="M4 20h4L19 9l-4-4L4 16z"/>'), list: ic('<path d="M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1"/>'), warn: ic('<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h0"/>', 18),
+  spark: ic('<path d="M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/>'),
   back: ic('<path d="M15 5l-7 7 7 7"/>', 24), next: ic('<path d="M9 5l7 7-7 7"/>', 24),
 };
 const WORD = { done: "done", not: "not today", no: "they said no" };
@@ -118,7 +119,7 @@ export const sceneHtml = (d, x) => `${d === "route" ? sceneA(x) : d === "cards" 
 export const dockHtml = (d, x) => {
   const tool = (attr, ico, word, pressed) => `<button type="button" class="gm-tool" ${attr}${pressed != null ? ` aria-pressed="${pressed}"` : ""}>${ico}<span>${esc(word)}</span></button>`;
   return `<div class="gm-dock gm-dock-${d}" role="group" aria-label="This task">
-    <div class="gm-tools">${tool('data-gm-toggle="gm-guide"', I.guide, "Guide", x.guide)}${tool('data-gm-toggle="gm-about"', I.person, `About ${x.first}`, x.about)}${tool('data-gm-click=".lv-quote"', I.mic, "Their words")}${tool('data-gm-click="#lv-cam"', I.cam, "Photo")}${tool('data-gm-click=".lv-note"', I.note, "Note")}${tool('data-gm-click="#lv-list-btn"', I.list, "All tasks")}</div>
+    <div class="gm-tools">${tool('data-gm-toggle="gm-guide"', I.guide, "Guide", x.guide)}${tool('data-gm-toggle="gm-about"', I.person, `About ${x.first}`, x.about)}${tool('data-gm-click=".lv-quote"', I.mic, "Their words")}${tool('data-gm-click="#lv-cam"', I.cam, "Photo")}${tool('data-gm-click=".lv-note"', I.note, "Note")}${tool('data-gm-click="#lv-list-btn"', I.list, "All tasks")}${tool('data-gm-click=".lv-caps .asst-btn"', I.spark, "Assistant")}</div>
     <div class="gm-play"><button type="button" class="gm-nav" data-gm-back aria-label="Back"${x.at ? "" : " disabled"}>${I.back}</button>
       <div class="gm-outs">${x.outs.map(([k, w]) => `<button type="button" class="gm-out ${k}" data-gm-out="${k}" aria-pressed="${x.task.s === k}">${I[k]}<span>${esc(w)}</span></button>`).join("")}</div>
       <button type="button" class="gm-nav gm-next" data-gm-next aria-label="${x.last ? "Finish session" : "Next"}">${x.last ? "<span>Finish</span>" : I.next}</button></div></div>`;

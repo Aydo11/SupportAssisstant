@@ -75,7 +75,8 @@ export function livePage(app, ctx) {
       <button type="button" class="lv-cap lv-quote" data-cap="quote">${MIC}<span>Their words</span></button>
       <label class="lv-cap lv-photo">${icon("camera")}<span>Photo proof</span><input type="file" id="lv-cam" accept="image/*" capture="environment" class="sr" data-nokeep></label>
       <button type="button" class="lv-cap lv-note" data-cap="note">${icon("note")}<span>Note</span></button>
-      <button type="button" class="lv-cap lv-worry" data-cap="worry">${icon("warn")}<span>Worried?</span></button></div>
+      <button type="button" class="lv-cap lv-worry" data-cap="worry">${icon("warn")}<span>Worried?</span></button>
+      <button type="button" class="lv-cap asst-btn" aria-label="Open the assistant">${icon("spark")}<span>Assistant</span></button></div>
     <ol class="lv-tl" id="lv-tl" aria-label="Captured so far"></ol>
     <div id="lv-body"></div><div id="gm-dock"></div>
     <dialog class="lv-sheet" id="lv-sheet" data-nokeep aria-labelledby="lv-sh"></dialog>
