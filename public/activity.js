@@ -94,7 +94,7 @@ function flowLines(act, k, first, me) {
       if (rows.length) out.push({ text: `Entered by ${name(who, first, me)}: ${list(rows)}.`, back: `${who === "tenant" ? "You" : name(who, first, me)} put in: ${list(rows)}.`, sec: "budget" });
     }
     if (t.toCheck.length) out.push({ text: `Amounts to confirm: ${list(t.toCheck)}.`, back: `Still to check: ${list(t.toCheck)}.`, sec: "budget" });
-    for (const m of d.moves ?? []) out.push({ text: `Moved ${money(m.p)} from ${m.from} to ${m.to}.`, back: `You moved ${money(m.p)} from ${m.from} to ${m.to}.`, sec: "budget" });
+    for (const m of d.moves ?? []) out.push({ text: `${m.by ? `${name(m.by, first, me)} moved` : "Moved"} ${money(m.p)} from ${m.from} to ${m.to}.`, back: `${m.by === "worker" ? name("worker", first, me) : "You"} moved ${money(m.p)} from ${m.from} to ${m.to}.`, sec: "budget" });
     const bills = billsByDay(d);
     if (bills.length) out.push({ text: `Bills by date: ${list(bills.map((x) => `${x.label} on the ${nth(x.day)}`))}.`, back: `Bill days: ${list(bills.map((x) => `${x.label} on the ${nth(x.day)}`))}.`, sec: "budget" });
   }

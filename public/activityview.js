@@ -32,7 +32,7 @@ export function openActivity(host, ctx) {
   const by = () => A.by || "tenant";
 
   // ---------- Views ----------
-  const top = () => `<header class="act-top"><nav class="act-steps" aria-label="Shared activity steps">${[["choose", "1 Choose"], ["work", "2 Do it"], ["back", "3 Read back"]].map(([k, w]) =>
+  const top = () => `<header class="act-top"><nav class="act-steps" aria-label="Shared activity steps">${[["choose", "Choose"], ["work", "Do it"], ["back", "Read back"]].map(([k, w]) =>
     `<button type="button" data-act="view" data-v="${k}" aria-current="${A.view === k ? "step" : "false"}"${k !== "choose" && !A.flow ? " disabled" : ""}>${w}</button>`).join("")}</nav>
     <button type="button" class="act-exit" data-act="hide" aria-label="Hide this screen and go back to the worker's screen">Hide</button></header>`;
   const choose = () => `<main class="act-main act-choose"><h1 id="act-h" tabindex="-1">What would make today useful?</h1>
@@ -61,7 +61,7 @@ export function openActivity(host, ctx) {
     budget: () => { const d = D("budget"); d.income ??= []; d.spend ??= []; const t = budgetTotals(d);
       const row = (x, kind) => `<li class="act-row" data-id="${esc(x.id)}"${kind === "spend" ? ' draggable="true"' : ""}><span class="grow"><b>${esc(x.label)}</b>${x.check || !Number.isInteger(x.p) ? ' <span class="pill warn">To check</span>' : ""}</span>
         <label class="sr" for="amt-${esc(x.id)}">Amount for ${esc(x.label)}</label><input id="amt-${esc(x.id)}" class="act-amt" inputmode="decimal" data-amt="${esc(x.id)}" value="${Number.isInteger(x.p) ? (x.p / 100).toFixed(2) : ""}" placeholder="?">
-        ${kind === "spend" ? `<label class="sr" for="day-${esc(x.id)}">Bill day for ${esc(x.label)}</label><select id="day-${esc(x.id)}" data-day="${esc(x.id)}"><option value="">No date</option>${Array.from({ length: 31 }, (_, i) => `<option value="${i + 1}"${x.day === i + 1 ? " selected" : ""}>${i + 1}</option>`).join("")}</select>` : ""}
+        ${kind === "spend" ? `<label class="sr" for="day-${esc(x.id)}">Bill day for ${esc(x.label)}</label><select id="day-${esc(x.id)}" data-day="${esc(x.id)}"><option value="">No bill day</option>${Array.from({ length: 31 }, (_, i) => `<option value="${i + 1}"${x.day === i + 1 ? " selected" : ""}>Day ${i + 1}</option>`).join("")}</select>` : ""}
         <button type="button" class="btn ghost sm" data-act="check" data-v="${esc(x.id)}" aria-pressed="${!!x.check}">To check</button><button type="button" class="btn ghost sm" data-act="delrow" data-v="${esc(x.id)}" aria-label="Remove ${esc(x.label)}">✕</button></li>`;
       const add = (kind, ph) => `<div class="act-addrow"><label class="sr" for="new-${kind}">New ${kind === "income" ? "money in" : "money out"} line</label><input id="new-${kind}" placeholder="${ph}" maxlength="40"><label class="sr" for="newp-${kind}">Amount</label><input id="newp-${kind}" class="act-amt" inputmode="decimal" placeholder="£ (blank = to check)"><button type="button" class="btn ghost" data-act="addrow" data-v="${kind}">Add</button></div>`;
       const bills = billsByDay(d);
@@ -160,7 +160,7 @@ export function openActivity(host, ctx) {
     hide, view: (v) => go(v),
     flow: (v) => { A.flow = v; A.passed = false; if (FLOWS[v] && !A.flows.includes(v)) A.flows.push(v); go("work"); },
     own: () => { const t = val("act-own"); if (!t) return say("Write it in a few words first."); A.own = t; A.flow = "own"; A.passed = false; go("work"); },
-    pass: () => { A.passed = true; A.flow = ""; store(); toast(`${first} chose not to do an activity today. That's fine.`); hide(); },
+    pass: () => { A.passed = !A.flows.length && !A.own; A.view = "choose"; store(); toast(A.passed ? `${first} chose not to do an activity today. That's fine.` : "Stopped here. That's fine."); hide(); }, // after some work: stop, keep what was done
     by: (v) => { A.by = v; save(); },
     cowner: (v) => { A.cOwner = v; draw(); },
     addcard: () => { const c = addCard(A, { text: val("act-ctext"), owner: A.cOwner ?? "tenant", due: val("act-cdue"), kind: val("act-ckind"), by: by() });
@@ -175,7 +175,7 @@ export function openActivity(host, ctx) {
       (D("budget")[kind] ??= []).push({ id: newId("b"), label, p, check: p === null, by: by() }); save(p === null ? `${label} added, to check.` : `${label} added: ${money(p)}.`); dlg.querySelector(`#new-${kind}`)?.focus(); },
     check: (v) => { const x = rowOf(v); x.check = !x.check; save(); },
     delrow: (v) => { const b = D("budget"); b.income = b.income.filter((x) => x.id !== v); b.spend = b.spend.filter((x) => x.id !== v); save("Removed."); },
-    move: () => { A.mv = { from: val("mv-from"), to: val("mv-to") }; const res = moveMoney(D("budget"), A.mv.from, A.mv.to, pence(val("mv-p"))); store(); draw(); say(res.msg); },
+    move: () => { A.mv = { from: val("mv-from"), to: val("mv-to") }; const res = moveMoney(D("budget"), A.mv.from, A.mv.to, pence(val("mv-p"))); if (res.ok) D("budget").moves.at(-1).by = by(); store(); draw(); say(res.msg); },
     // Job
     pref: (v) => { const d = D("job"); d.prefs = toggle(d.prefs, v); save(); },
     fit: (v, b) => { const x = D("job").vacancies.find((y) => y.id === v); (x.fits ??= {})[b.dataset.p] = !x.fits[b.dataset.p]; save(); },

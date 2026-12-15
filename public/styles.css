@@ -2361,3 +2361,6 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
 .act .label{font-size:15px;font-weight:600;text-transform:none;letter-spacing:0;color:inherit;display:block;margin-top:8px}
 .act-f{display:grid;gap:2px}
 .act .btn,.act .btn.sm{min-height:48px;font-size:16px}
+.act-steps button{padding:0 10px}
+.act .btn.ghost[aria-pressed="true"]{background:var(--amber-soft);color:var(--amber-ink);border-color:var(--amber-line)}
+.act .seg button[aria-pressed=true]{background:var(--btn);color:var(--on-brand)}
