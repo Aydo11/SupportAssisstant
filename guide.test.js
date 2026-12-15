@@ -316,3 +316,16 @@ test("session types: a review and an accompanied appointment keep fixed steps in
   // An unknown type is a usual session.
   assert.equal((await makeGuide({ topic: "money", type: "party" }, [], async () => { throw new Error("off"); })).type, "");
 });
+
+test("every support area has a guide; health guides give no clinical advice; legal and benefit guides prepare for an adviser", () => {
+  const areas = { "Budgeting": "money", "Debt": "money", "Rent arrears": "money", "Council tax bill": "bills", "Benefits": "benefits", "Drug use and recovery": "drugs", "Alcohol": "drugs",
+    "Mental health": "mental", "Physical health": "physical", "GP": "physical", "Dentist": "physical", "Job search": "work", "College course": "education", "Volunteering": "community",
+    "Housing and tenancy": "housing", "Moving on": "housing", "Sorting my letters": "id", "ID and documents": "id", "Immigration": "immigration", "Domestic abuse": "safety",
+    "Food bank": "food", "ESOL": "language", "Isolation": "community", "Relationships": "family", "Daily routine": "home", "Digital access online": "digital" };
+  for (const [text, id] of Object.entries(areas)) assert.equal(topicOf(text), id, text);
+  for (const t of TOPICS) assert.ok(t.know?.length && t.look?.length && t.ask.length && t.proof.length, `${t.id} has a full guide`);
+  for (const id of ["drugs", "mental", "physical"]) assert.match(TOPICS.find((t) => t.id === id).know[0], /no medical advice, doses, detox.*no diagnosis/, id);
+  for (const id of ["benefits", "immigration", "housing"]) assert.match(TOPICS.find((t) => t.id === id).know.join(" "), /Only .*adviser.* gives advice/, id);
+  // Nothing in any guide tells them how much to take, how to withdraw, or scores their risk.
+  for (const t of TOPICS) assert.doesNotMatch(JSON.stringify([t.ask, t.act, t.expect, t.problems, t.look]), /\b\d+\s?mg\b|taper|withdraw(al)? plan|risk score/i, t.id);
+});
