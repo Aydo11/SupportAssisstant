@@ -41,8 +41,9 @@ const IF_NOT = ["Ask when to call back", "Ask for a name to ask for", "Ask if th
 // How much guidance: anyone can change it at any time. Show me adds a short example and read-aloud; I'll try keeps it plain.
 const LEVELS = [["show", "Show me"], ["together", "Do it together"], ["try", "I'll try"]];
 // Each support area's muted accent (styles.css [data-area]): money, jobs, appointment preparation, wellbeing.
-const AREA = { budget: "money", bills: "money", essentials: "money", job: "jobs", digital: "jobs", housing: "jobs", drugs: "appt", "health-appt": "appt", documents: "appt", post: "appt", call: "appt",
-  alcohol: "well", wellbeing: "well", community: "well", routine: "well" };
+// Private and wellbeing topics share "well", the quietest accent (DESIGN.md: sensitive areas stay discreet).
+const AREA = { budget: "money", bills: "money", essentials: "money", job: "jobs", digital: "jobs", housing: "jobs", "health-appt": "appt", documents: "appt", post: "appt", call: "appt",
+  drugs: "well", alcohol: "well", wellbeing: "well", community: "well", routine: "well" };
 const artOf = (k) => (k === "wellbeing" ? ART.week : FLOWS[k]?.card?.art ?? artFor(k));
 const PH = { budget: "e.g. Pay the gas bill on Friday", job: "e.g. Ask about the hours for the café job", drugs: "e.g. Go to the drop-in on Thursday", alcohol: "e.g. Ring the alcohol service on Monday", talk: "e.g. Ring the council about my bus pass", own: "e.g. Bring the letter next week" };
 // The small picture on a money card, from its name.
