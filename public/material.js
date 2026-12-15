@@ -4,6 +4,7 @@
 // checkMaterial keeps the template's shape and takes out any phone number or web address that is not in the Services directory.
 // Pure: no files, no network. Used by the server, the page and the tests.
 import { cleanText } from "./guide.js";
+import { personalise } from "./personal.js";
 
 export const BLOCK_TYPES = ["checklist", "table", "lines", "bring", "questions", "service", "means"];
 const C = (heading, items) => ({ type: "checklist", heading, items });
@@ -138,14 +139,17 @@ export function checkMaterial(ai, tpl, services = [], language = "") {
 }
 
 // All the sheets for today's guide. Never throws: a failed or missing AI answer leaves the template.
-// f: { area (focus and risk words), steps (the guide's), services (picked from the directory), first, goal, last, file, language }.
+// f: { area (focus and risk words), steps (the guide's), services (picked from the directory), first, goal, last, file, language,
+// person (personal.js sheetFacts: what on their file makes the sheet fit them) }.
 // askFn(kind, template) gives the AI's HANDOUT answer for that kind.
 export async function makeMaterial(f, askFn = null) {
   const kinds = kindsFor(f.area), at = stepsFor(kinds, f.steps), serviceId = f.services?.[0]?.id ?? "";
   return Promise.all(kinds.map(async (kind, i) => {
     const tpl = { ...template(kind, { ...f, serviceId }), id: `${kind}-${i}`, step: at[i] };
-    if (!askFn) return tpl;
-    try { return checkMaterial(await askFn(kind, tpl), tpl, f.services ?? [], f.language ?? ""); } catch { return tpl; }
+    if (!askFn) return personalise(tpl, f.person, i === 0);
+    let m = tpl;
+    try { m = checkMaterial(await askFn(kind, tpl), tpl, f.services ?? [], f.language ?? ""); } catch { /* the template stays */ }
+    return personalise(m, f.person, i === 0);
   }));
 }
 
@@ -187,11 +191,11 @@ export function sheetHtml(m, { fill = {}, mode = "view", services = [], serviceH
       if (tick && mode === "fill") return `<li><label><input type="checkbox" data-fill="${k}"${fill[k] ? " checked" : ""}> ${two(it, o?.items?.[i])}</label></li>`;
       return `<li>${tick ? `<span class="mt-box${fill[k] ? " on" : ""}" aria-label="${fill[k] ? "ticked" : "not ticked"}"></span>` : ""}${two(it, o?.items?.[i])}</li>`; }).join("")}</ul></section>`;
   }).join("");
-  return `<article class="mt-sheet" aria-labelledby="${idp}-title">
+  return `<article class="mt-sheet${m.bigPrint ? " mt-large" : ""}" aria-labelledby="${idp}-title">
     <div class="mt-badge ${m.source === "ai" ? "ai" : ""}">${esc(sourceLabel(m))}${m.edited ? " · changed by the worker" : ""}</div>
     <h2 id="${idp}-title" tabindex="-1">${txt("title", m.title, tr?.title, "Title", "span")}</h2>
-    ${tr ? `<div class="muted">In ${esc(tr.language)}, with English underneath.</div>` : ""}
-    <div class="mt-intro">${txt("intro", m.intro, tr?.intro, "Intro", "p", 2)}</div>${body}</article>`;
+    ${tr ? `<div class="muted">${tr.machine ? `The key point in ${esc(tr.language)}, machine-translated: check it with the interpreter.` : `In ${esc(tr.language)}, with English underneath.`}</div>` : ""}
+    <div class="mt-intro">${txt("intro", m.intro, tr?.intro, "Intro", "p", 2)}</div>${body}${m.about ? `<p class="muted mt-about">${esc(m.about)}</p>` : ""}</article>`;
 }
 
 // An edit from the page: "title", "intro", "2.heading", "2.items.1", "2.cols.0", "2.text". Returns a new sheet.
@@ -216,6 +220,7 @@ export function sheetBlocks(m, { fill = {}, services = [], first = "" } = {}) {
     if (b.type === "checklist") return out.push({ table: [["", "Item"], ...b.items.map((it, i) => [fill[`${bi}.${i}`] ? "Yes" : { box: true }, it])], widths: [30, 469] });
     b.items.forEach((it) => out.push({ p: `- ${it}` }));
   });
+  if (m.about) out.push({ p: m.about, muted: true });
   return out;
 }
 

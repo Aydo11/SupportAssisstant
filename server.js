@@ -39,6 +39,11 @@ import { TYPE_NAMES, typeInfo, SESSION_MODES, ENTRY_MODES, MISSED_MODES, DURATIO
 import { routeProblem, seer, shapeFor, NOT_YOURS, actionProblem, logOpen, orgOf, canPickUp, ROUTE_ROLES } from "./access.js";
 import { checkHandout } from "./handout.js";
 import { makeMaterial } from "./public/material.js";
+import { prepSig, staleWhy, afterLine } from "./public/nextprep.js"; // next visit's Get ready, made after signing
+import { sheetFacts } from "./public/personal.js";
+import { runOnce, nextRunning } from "./nextjob.js";
+import { focusOptions } from "./public/focus.js";
+import { openItems } from "./public/timeline.js";
 import { login, newSession, sessionFor, sessionCookie, endSessions, whoOf, gate, setAccount, changePassword, hashPassword, accountOp, statusOf, tempPassword } from "./auth.js";
 import { checkElaborate, elabInput, sessionFacts, shortAsks } from "./public/aicore.js";
 import { sessions as noteList, offlineStamp, canWriteNote, nextStepProblem, repeatedSentence, mostlyRepeated, stayFacts, rmsProblems, CONTACT_DAYS, checkSuggestions, nextPlanned, signProblem, agreedSteps, SESSION_RULES, wordCount, sessionDateProblem, nextSessionDate, gapQuestions, minsSince, signReminders } from "./public/timeline.js";
@@ -368,7 +373,22 @@ const focusChoice = (r, c, me) => {
 };
 
 // A tenant's whole file as the browser gets it (before shapeFor cuts it for the role). Also what the assistant reads.
-const fullOf = (r, me) => ({ ...r, workerOffList: offList(r), weeksIn: weeksIn(r), ...state(r.id), risks: withPlans(r.risks, state(r.id).riskPlans), photo: photoOut(state(r.id).photoLog), photoLog: undefined, typing: undefined, typingSaved: draftLine(me, state(r.id)), notes: allNotes(r), proofs: allProofs(r), files: formFiles(r), requests: reqsOf(r.id) });
+// ---------- Next visit's Get ready (public/nextprep.js) ----------
+// The file as the page sees it, for the focus options, open steps and what has changed since a prep was made.
+const view = (r) => ({ ...r, ...state(r.id), risks: withPlans(r.risks, state(r.id).riskPlans), notes: allNotes(r), proofs: allProofs(r) });
+// After a session note is signed: the next visit prepared from it (focus, questions, guide and material), kept as nextPrep
+// until Get ready is opened. Same AI jobs as opening Get ready, so nothing extra is spent. Errors only go to the log.
+const makeNext = (r, by) => runOnce(r.id, async () => {
+  const s = state(r.id), v = view(r), seen = v.notes.filter((n) => n.contact !== "Missed"), last = seen.reduce((a, n) => ((n.createdAt ?? "") >= (a?.createdAt ?? "") ? n : a), null), at = new Date().toISOString();
+  if (!last || isArchived(r)) return;
+  const forDate = nextSessionDate(seen.map((n) => n.date), last.date) ?? todayIso(), open = openItems(v), top = focusOptions(v, forDate)[0];
+  const choice = top && { title: top.title, risk: top.risk, why: top.why, by: "picked" };
+  const p = await routes["POST /api/prepare"](r, { worker: by, open, choice, after: afterLine(last, r.name.split(" ")[0]) }, { dry: true, today: forDate }, { name: by });
+  await routes["POST /api/guide"](r, { open: open.slice(0, 3).map((x) => ({ text: x.text, who: x.who })) }, { into: p, today: forDate });
+  s.nextPrep = { ...p, auto: { at, noteId: last.id, noteDate: last.date, forDate, sig: prepSig(v) } };
+  save();
+});
+const fullOf = (r, me) => ({ ...r, nextBusy: !!nextRunning(r.id), workerOffList: offList(r), weeksIn: weeksIn(r), ...state(r.id), risks: withPlans(r.risks, state(r.id).riskPlans), photo: photoOut(state(r.id).photoLog), photoLog: undefined, typing: undefined, typingSaved: draftLine(me, state(r.id)), notes: allNotes(r), proofs: allProofs(r), files: formFiles(r), requests: reqsOf(r.id) });
 
 // Field-by-field values for the RMS support log, plus the long Full Details. Only built for a signed, non-RED note.
 const ukDate = (iso) => (isDate(iso) ? iso.split("-").reverse().join("/") : "");
@@ -1114,15 +1134,17 @@ const routes = {
   },
   // Session guide for today's focus: steps from the AI (GUIDE) or the standard template, services only from the directory.
   // Saved on Get ready (prep), so it is made again only when asked or when the focus changes.
-  "POST /api/guide": async (r, b) => {
-    const s = state(r.id), p = s.prep;
+  // opt (server only): { into: a prep being made for the next visit, today: that visit's date }.
+  "POST /api/guide": async (r, b, opt) => {
+    if (!opt?.into) await nextRunning(r.id); // the next visit's prep is being made: use it, don't make it twice
+    const s = state(r.id), p = opt?.into ?? s.prep, today = opt?.today ?? todayIso();
     if (!p) bad("Get ready first: choose today's focus.");
     // Built for the focus chosen today: a different choice (or "Choose a different focus") makes it again.
     const builtFor = { title: String(p.choice?.title || p.mainFocus || ""), risk: p.choice?.risk ?? "", by: p.choice?.by ?? "" };
     if (p.guide && !b.again && p.guide.builtFor?.title === builtFor.title && p.guide.builtFor?.risk === builtFor.risk) return p.guide;
     const focus = String(p.choice?.title || p.mainFocus || "").replace(/\s*\(\d{1,2}\)$/, ""), named = r.risks.find((k) => k.name === p.choice?.risk) ?? r.risks.find((k) => focus.toLowerCase().includes(k.name.split(" ")[0].toLowerCase()));
     const topic = topicOf(`${p.choice?.risk ?? ""} ${focus} ${named?.name ?? ""}`), risk = named ?? r.risks.find((k) => topic && topicOf(k.name) === topic); // "the local drug service" is the Drugs and alcohol risk
-    const wk = s.roadmap?.weeks.find((w) => w.week === planWeek(s.roadmap.start ?? r.moveIn, todayIso()));
+    const wk = s.roadmap?.weeks.find((w) => w.week === planWeek(s.roadmap.start ?? r.moveIn, today));
     const area = SERVICE_AREAS.find((a) => a !== "National" && new RegExp(a, "i").test(propOf(r)?.town ?? "")) ?? "Birmingham"; // shortcut: every home counts as Birmingham unless its town says otherwise
     const step = (x) => (x?.text ? { text: String(x.text).slice(0, 200), who: String(x.who ?? "").slice(0, 100), status: ["done", "partly", "not done"].includes(x.status) ? x.status : "" } : null);
     const open = (Array.isArray(b.open) ? b.open : [b.last]).map(step).filter(Boolean).slice(0, 3), last = open[0] ? { ...open[0], status: open[0].status || "not checked yet" } : null;
@@ -1134,29 +1156,42 @@ const routes = {
     p.guide = { ...g, topic, area, focus, builtFor, at: new Date().toISOString(), services: g.services.map((x) => ({ ...store._services.find((y) => y.id === x.id), why: x.why })) };
     // Session material for the steps that need it: templates from code, worded for this person by the AI (HANDOUT with a KIND).
     // Kept in the guide, so the session screen has it with no signal. Services only from the guide's directory picks.
-    const file = `${r.documents.needs}\n${r.documents.plan}\n${r.preferences}`, language = /kurdish sorani/i.test(file) && /^kurdish$/i.test(person.language) ? "Kurdish Sorani" : person.language;
+    // Made for this person from facts on file only (personal.js): a line in their language only if the file says they want an interpreter.
+    const file = `${r.documents.needs}\n${r.documents.plan}\n${r.preferences}`, v = view(r), due = openItems(v).filter((x) => x.due).at(-1);
+    const facts = sheetFacts(v, due && { text: due.text, due: due.due, from: due.from });
+    const language = !facts.interpreter ? "" : /kurdish sorani/i.test(file) && /^kurdish$/i.test(facts.language) ? "Kurdish Sorani" : facts.language;
     const svcLine = p.guide.services.map((x) => `- id ${x.id}: ${x.name}`).join("\n") || "none";
-    p.guide.material = await makeMaterial({ area: `${p.choice?.risk ?? ""} ${focus} ${named?.name ?? ""}`, steps: g.steps, services: p.guide.services, first: person.first, goal: input.goal, last: last?.text ?? "", file, language },
+    p.guide.material = await makeMaterial({ area: `${p.choice?.risk ?? ""} ${focus} ${named?.name ?? ""}`, steps: g.steps, services: p.guide.services, first: person.first, goal: input.goal, last: last?.text ?? "", file, language, person: facts },
       (kind, tpl) => ask("HANDOUT", `${context(r)}\n\nKIND: ${kind} (${tpl.name})\nTODAY'S FOCUS: ${focus}\nGUIDE STEP: ${g.steps[tpl.step]?.title ?? ""}${language ? `\nALSO IN: ${language}` : ""}\nSERVICE BLOCK (from the directory; copy as it is): ${svcLine}\nTEMPLATE: ${JSON.stringify({ kind, title: tpl.title, intro: tpl.intro, blocks: tpl.blocks.map(({ values, rows, ...b }) => b) })}`));
     save();
     return p.guide;
   },
-  "POST /api/prepare": async (r, b, _, me) => {
-    const s = state(r.id), today = todayIso(), first = r.name.split(" ")[0];
+  // opt (server only): { dry: make it and return it without storing, today: the next visit's date } (makeNext).
+  "POST /api/prepare": async (r, b, opt, me) => {
+    const s = state(r.id), today = opt?.today ?? todayIso(), first = r.name.split(" ")[0];
+    // The next visit's prep, made after signing: use it (waiting if it is still being made), never make it twice.
+    // Out of date (staleWhy): made again here, with "Updated since". A focus chosen by hand always makes a new one.
+    if (!opt?.dry) await nextRunning(r.id);
+    const next = !opt?.dry && !s.prep && (!b.choice || b.choice.by === "picked") ? s.nextPrep : null, why = next ? staleWhy(next, view(r)) : [];
+    if (next && !why.length) { s.prep = next; s.nextPrep = null; save(); return s.prep; }
     const wk = s.roadmap?.weeks.find((w) => w.week === planWeek(s.roadmap.start ?? r.moveIn, today)), swap = wk?.swap;
     // The resident's choice from the option cards. A 5+ risk not worked on for 14+ days stays in as a check-in, whatever they pick.
     const choice = b.choice && focusChoice(r, b.choice, me), score = choice && r.risks.find((k) => k.name === choice.risk)?.score;
     const must = choice ? forcedCheckIns({ ...r, notes: allNotes(r), proofs: allProofs(r), roadmap: s.roadmap }, today, choice) : [];
     const chose = choice && `\n${first.toUpperCase()} CHOSE TODAY'S FOCUS: "${choice.title}"${choice.risk ? ` (risk: ${choice.risk} ${score})` : ""}. ${chosenLine(choice, first)}. Use it as the main focus: write the questions, what to bring and the proof to collect for it.${must.length ? ` Keep a quick check-in on ${must.join(" and ")} (scored 5+ and not worked on for 2 weeks or more).` : ""}`;
     const hadGuide = !!s.prep?.guide; // after "Choose a different focus", the guide is made again for the new focus
-    s.prep = await ask("PREPARE", `${context(r)}\n\nOPEN NEXT STEPS (start the session from these): ${JSON.stringify(b.open ?? [])}\nWorker for this session: ${b.worker || r.worker}${b.worker && b.worker !== r.worker ? " (cover)" : ""}.${chose || (swap ? `\nTHIS WEEK'S FOCUS WAS CHANGED BY THE WORKER to "${swap.to}" (${swap.reason}). Use it as the main focus.${swap.checkIns.length ? ` Keep a check-in on ${swap.checkIns.join(" and ")}.` : ""}` : "")}${wk?.checkIns?.length ? `\nKeep a quick check-in on ${wk.checkIns.join(" and ")} (added to the plan after the last session).` : ""}`);
+    const p = await ask("PREPARE", `${context(r)}\n\nOPEN NEXT STEPS (start the session from these): ${JSON.stringify(b.open ?? [])}\nWorker for this session: ${b.worker || r.worker}${b.worker && b.worker !== r.worker ? " (cover)" : ""}.${chose || (swap ? `\nTHIS WEEK'S FOCUS WAS CHANGED BY THE WORKER to "${swap.to}" (${swap.reason}). Use it as the main focus.${swap.checkIns.length ? ` Keep a check-in on ${swap.checkIns.join(" and ")}.` : ""}` : "")}${wk?.checkIns?.length ? `\nKeep a quick check-in on ${wk.checkIns.join(" and ")} (added to the plan after the last session).` : ""}${b.after ? `\n${String(b.after).slice(0, 2000)}` : ""}`);
     // The resident's choice (or the worker's swap) wins over the AI's own choice of focus. Check-ins are kept once each, never the main focus.
-    const w1 = (x) => String(x).toLowerCase().split(" ")[0], keepIns = (main, lead) => [...lead, ...(wk?.checkIns ?? []), ...s.prep.checkIns].filter((c, k, all) => w1(c) !== w1(main) && all.findIndex((d) => w1(d) === w1(c)) === k).slice(0, MAX_CHECK_INS);
+    const w1 = (x) => String(x).toLowerCase().split(" ")[0], keepIns = (main, lead) => [...lead, ...(wk?.checkIns ?? []), ...p.checkIns].filter((c, k, all) => w1(c) !== w1(main) && all.findIndex((d) => w1(d) === w1(c)) === k).slice(0, MAX_CHECK_INS);
     if (choice) {
       const planned = wk && w1(choice.risk || choice.title) === w1(wk.risk || wk.title);
-      Object.assign(s.prep, { choice, mainFocus: score ? `${choice.title} (${score})` : choice.title, ...(planned && { plannedOutcome: wk.outcome }), whyThisFocus: `${chosenLine(choice, first)}${choice.why ? ` (${choice.why.toLowerCase()})` : ""}.`, checkIns: keepIns(choice.risk || choice.title, must) });
-    } else if (swap) Object.assign(s.prep, { mainFocus: swap.to, plannedOutcome: wk.outcome, whyThisFocus: `Changed this week by ${swap.by}: ${swap.reason}.`, checkIns: keepIns(swap.to, swap.checkIns) });
-    if (hadGuide) s.prep.guideWanted = true;
+      Object.assign(p, { choice, mainFocus: score ? `${choice.title} (${score})` : choice.title, ...(planned && { plannedOutcome: wk.outcome }), whyThisFocus: `${chosenLine(choice, first)}${choice.why ? ` (${choice.why.toLowerCase()})` : ""}.`, checkIns: keepIns(choice.risk || choice.title, must) });
+    } else if (swap) Object.assign(p, { mainFocus: swap.to, plannedOutcome: wk.outcome, whyThisFocus: `Changed this week by ${swap.by}: ${swap.reason}.`, checkIns: keepIns(swap.to, swap.checkIns) });
+    if (hadGuide) p.guideWanted = true;
+    if (opt?.dry) return p;
+    if (next) p.auto = { at: new Date().toISOString(), noteId: next.auto.noteId, noteDate: next.auto.noteDate, updatedSince: next.auto.at, why };
+    s.prep = p;
+    s.nextPrep = null; // this visit's Get ready is made now
     save();
     return s.prep;
   },
@@ -1328,6 +1363,7 @@ BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[
     s.draft = s.prep = s.session = s.typing = null;
     save();
     analyseNote(r, noteId, i.proofNames);
+    makeNext(r, b.signedBy); // the next visit's Get ready, in the background: signing never waits for it
     return { ok: true, crmSummary, noteId, rms: s.notes.at(-1).rms, planUpdate: s.notes.at(-1).planUpdate };
   },
   // Whole-file audit: rule checks (facts), then a redacted AI review. If the AI fails, the rules still give a report.

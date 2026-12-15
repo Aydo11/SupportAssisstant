@@ -2062,3 +2062,5 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
 .lv-share .row{flex-wrap:wrap;gap:12px}
 .lv-share .btn{min-height:48px;white-space:normal}
 @media(max-width:540px){#lv-pace:not([hidden]){justify-content:flex-start;font-size:13px}.lv-share .btn{width:100%}.lv-share.lv-show-in{gap:16px;padding:18px}}
+/* Personalised material (public/personal.js): big print for someone who likes things written down; the About this sheet line. */
+.mt-sheet.mt-large{font-size:21px}.mt-sheet.mt-large h3{font-size:21px}.mt-about{font-size:14px;margin:0}
