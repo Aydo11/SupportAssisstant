@@ -23,17 +23,18 @@ test("the resident's own choice goes in, the skipped focus moves to the next wee
 test("a 5+ risk can't be left more than 2 weeks, unless kept as a check-in", () => {
   const { weeks } = swapWeeks(plan, 4, { title: "Their own choice" }); // Money: week 1, then week 5 -> 3 weeks without
   const p = swapProblems(risks, plan, weeks, 4);
-  assert.equal(p.length, 1);
+  // Health moves from week 5 to 6 too. Mental health in week 3 is a different risk.
+  assert.deepEqual(p.map(x => x.risk), ["Money and rent", "Health"]);
   assert.equal(p[0].risk, "Money and rent");
   assert.match(p[0].text, /^Money and rent is scored 7\. With this change it would go 3 weeks without/);
-  assert.deepEqual(swapProblems(risks, plan, weeks, 4, ["Money (7)"]), []); // the skipped focus kept as a check-in
+  assert.deepEqual(swapProblems(risks, plan, weeks, 4, ["Money (7)", "Health"]), []); // the skipped focus kept as a check-in
   assert.equal(swapProblems(risks, plan, weeks, 4, ["Health"]).length, 1); // a check-in on something else doesn't count
 });
 
 test("a swap that pushes a different 5+ risk back is flagged, and a check-in on that risk fixes it", () => {
   const { weeks } = swapWeeks(plan, 3, { title: "Football" }); // Money moves from week 4 to 5
-  assert.deepEqual(swapProblems(risks, plan, weeks, 3).map((x) => x.risk), ["Money and rent"]);
-  assert.deepEqual(swapProblems(risks, plan, weeks, 3, ["Money and rent"]), []);
+  assert.deepEqual(swapProblems(risks, plan, weeks, 3).map((x) => x.risk), ["Money and rent", "Health"]);
+  assert.deepEqual(swapProblems(risks, plan, weeks, 3, ["Money and rent", "Health"]), []);
 });
 
 test("a swap that doesn't make a gap worse, or touches a low risk, is fine", () => {
@@ -54,7 +55,7 @@ test("assistant proposal: a risk named in the words, else their own choice, with
   const p = proposeSwap(risks, plan, 3, "cooking");
   assert.equal(p.title, "Cooking");
   assert.equal(p.movedTo, 4);
-  assert.deepEqual(p.checkIns, ["Money and rent"]); // Money would be pushed from week 4 to 5
+  assert.deepEqual(p.checkIns, ["Money and rent", "Health"]); // Money would be pushed from week 4 to 5
   assert.deepEqual(p.problems, []);
   assert.equal(proposeSwap(risks, plan, 3, "health this week").risk, "Health");
   assert.match(proposeSwap(risks, plan, 1, "more money stuff").problems[0].text, /already week 1's focus/);

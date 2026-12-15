@@ -6,9 +6,26 @@ export const HIGH = 5; // a risk scored 5 or more ...
 export const MAX_GAP = 2; // ... can't go more than 2 weeks without being the main focus or a check-in
 export const REVIEW_AFTER = 3; // swapped away this many times: suggest reviewing the plan
 
-// shortcut: a week is linked to a risk by the risk's first word, like the journey trails; upgrade if two risks share a first word.
-const key = (s) => String(s ?? "").replace(/\s*\(\d+\)/, "").trim().split(" ")[0].toLowerCase();
-const about = (w, name) => !!key(name) && `${w.risk} ${w.title}`.toLowerCase().includes(key(name));
+// Full labels are authoritative. Older plans sometimes use a single-word abbreviation.
+export const riskKey = s => String(s ?? "").trim().replace(/\s*\(\d+\)$/, "").trim().replace(/\s+/g, " ").toLowerCase();
+const key = riskKey;
+export function resolveRisk(risks, text, freeText = false) {
+  const value = key(text);
+  if (!value) return;
+  const exact = risks.filter(k => key(k.name) === value);
+  if (exact.length) return exact.length === 1 ? exact[0] : undefined;
+  const words = s => key(s).match(/[\p{L}\p{N}]+/gu) ?? [];
+  const tokens = words(value);
+  if (!freeText && tokens.length !== 1) return;
+  const phrase = " " + tokens.join(" ") + " ";
+  const named = risks.filter(k => words(k.name).length && phrase.includes(" " + words(k.name).join(" ") + " "));
+  if (named.length) {
+    const best = named.filter(k => !named.some(other => other !== k && (" " + words(other.name).join(" ") + " ").includes(" " + words(k.name).join(" ") + " ")));
+    return best.length === 1 ? best[0] : undefined;
+  }
+  const matches = risks.filter(k => tokens.includes(words(k.name)[0]));
+  return matches.length === 1 ? matches[0] : undefined;
+}
 
 // The new plan's weeks. focus: { title, risk, outcome, proof }.
 export function swapWeeks(weeks, n, focus) {
@@ -21,8 +38,8 @@ export function swapWeeks(weeks, n, focus) {
 }
 
 // Weeks in a row with nothing on a risk, around week n. Weeks before n count if they were the main focus; week n also if kept as a check-in.
-function gap(weeks, n, name, checkIns = []) {
-  const on = (w) => about(w, name) || (w.week === n && checkIns.some((c) => key(c) === key(name)));
+function gap(weeks, n, risk, risks, checkIns = []) {
+  const on = (w) => resolveRisk(risks, w.risk || w.title) === risk || (w.week === n && checkIns.some(c => resolveRisk(risks, c) === risk));
   const last = Math.max(0, ...weeks.filter((w) => w.week < n && on(w)).map((w) => w.week));
   const next = weeks.find((w) => w.week >= n && on(w))?.week ?? Infinity;
   return next - last - 1;
@@ -33,7 +50,7 @@ function gap(weeks, n, name, checkIns = []) {
 export function swapProblems(risks, before, after, n, checkIns = []) {
   const out = [];
   for (const k of risks.filter((x) => x.score >= HIGH)) {
-    const was = gap(before, n, k.name), now = gap(after, n, k.name, checkIns);
+    const was = gap(before, n, k, risks), now = gap(after, n, k, risks, checkIns);
     if (now > MAX_GAP && now > was) out.push({ risk: k.name, text: `${k.name} is scored ${k.score}. With this change it would go ${now === Infinity ? "the rest of the plan" : `${now} weeks`} without being worked on. Keep a check-in on it this week, or pick something else.` });
   }
   return out;
@@ -47,11 +64,11 @@ export const needsReview = (swaps, from) => timesSwapped(swaps, from) >= REVIEW_
 // The assistant's proposal for "can we do cooking this week?": a risk on file if the words name one, else the resident's own choice.
 // 5+ risks the swap would leave too long are added as check-ins (up to 2); anything still wrong is in problems and nothing is offered.
 export function proposeSwap(risks, weeks, n, text) {
-  const old = weeks.find((w) => w.week === n), words = String(text ?? "").trim(), k = risks.find((x) => key(x.name) && words.toLowerCase().includes(key(x.name)));
+  const old = weeks.find((w) => w.week === n), words = String(text ?? "").trim(), k = resolveRisk(risks, words, true);
   if (!old) return { problems: [{ text: `There is no week ${n} in this plan.` }] };
   if (!words) return { problems: [{ text: "What would they like to work on instead?" }] };
   const focus = k ? { title: k.name, risk: k.name } : { title: words.replace(/^./, (c) => c.toUpperCase()).slice(0, 120), risk: "" };
-  if (key(focus.risk || focus.title) === key(old.risk || old.title)) return { ...focus, problems: [{ text: `${old.title} is already week ${n}'s focus.` }] };
+  if ((k && resolveRisk(risks, old.risk || old.title) === k) || key(focus.risk || focus.title) === key(old.risk || old.title)) return { ...focus, problems: [{ text: `${old.title} is already week ${n}'s focus.` }] };
   const { weeks: after, movedTo } = swapWeeks(weeks, n, focus), need = swapProblems(risks, weeks, after, n).map((p) => p.risk);
   const checkIns = need.length > MAX_CHECK_INS ? [] : need;
   return { ...focus, old, movedTo, checkIns, problems: swapProblems(risks, weeks, after, n, checkIns) };

@@ -1,16 +1,14 @@
 // Get ready: up to 3 things the resident can choose to focus on today, then the roadmap after the session.
 // Built in code from the risks, goals, roadmap and notes (no AI). Pure, shared by the server, the page and the tests.
 import { sessions, openItems, goalsOf } from "./timeline.js";
-import { HIGH, MAX_CHECK_INS, swapWeeks, swapProblems } from "./swap.js";
+import { riskKey as key, resolveRisk, HIGH, MAX_CHECK_INS, swapWeeks, swapProblems } from "./swap.js";
 import { planWeek } from "./stay.js";
 
 export const OVERDUE_DAYS = 14; // a risk of 5+ not worked on this long must be offered
 export const MAX_OPTIONS = 3;
 const days = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
-// shortcut: things are matched by their first word, like swap.js; upgrade if two risks share a first word.
-const key = (s) => String(s ?? "").replace(/\s*\(\d+\)/, "").trim().split(" ")[0].toLowerCase();
 const same = (a, b) => !!key(a) && key(a) === key(b);
-const riskIn = (r, text) => r.risks.find((k) => same(k.name, text) || (key(k.name) && String(text ?? "").toLowerCase().includes(key(k.name))));
+const riskIn = (r, text) => resolveRisk(r.risks, text, true);
 export const thisWeekOf = (r, today) => r.roadmap?.weeks.find((w) => w.week === planWeek(r.roadmap.start ?? r.moveIn, today));
 const focusOf = (s) => s.focus?.risk || s.focus?.title || s.risks[0] || s.title;
 
@@ -18,7 +16,7 @@ const focusOf = (s) => s.focus?.risk || s.focus?.title || s.risks[0] || s.title;
 export function overdueRisks(r, today) {
   const done = sessions(r).filter((s) => s.kind === "support");
   return r.risks.filter((k) => k.score >= HIGH)
-    .map((k) => ({ ...k, days: days(done.filter((s) => s.risks.some((x) => same(x, k.name))).map((s) => s.date).sort().at(-1) ?? r.moveIn, today) }))
+    .map((k) => ({ ...k, days: days(done.filter((s) => s.risks.some((x) => resolveRisk(r.risks, x) === k)).map((s) => s.date).sort().at(-1) ?? r.moveIn, today) }))
     .filter((k) => k.days >= OVERDUE_DAYS).sort((a, b) => b.score - a.score || b.days - a.days);
 }
 
@@ -40,7 +38,7 @@ export function focusOptions(r, today) {
   const wishes = [theirs && { title: theirs.text, risk: riskIn(r, theirs.text)?.name ?? "", why: WISH[0], icon: "person" },
     agreed && { title: agreed.text, risk: riskIn(r, agreed.text)?.name ?? "", why: WISH[1], icon: "check" },
     ...goalsOf(r).map((g) => ({ title: g, risk: r.goals?.find((x) => x.text === g)?.risk || riskIn(r, g)?.name || "", why: WISH[2], icon: "person" }))].filter(Boolean);
-  if (wk) add({ title: wk.title.replace(/\s*\(\d+\)$/, ""), risk: riskIn(r, wk.risk || wk.title)?.name ?? "", why: "This week on the plan", icon: "map", outcome: wk.outcome }, true);
+  if (wk) add({ title: wk.title.replace(/\s*\(\d+\)$/, ""), risk: resolveRisk(r.risks, wk.risk || wk.title, !wk.risk)?.name ?? "", why: "This week on the plan", icon: "map", outcome: wk.outcome }, true);
   const over = overdueRisks(r, today), room = wishes.length ? Math.max(1, MAX_OPTIONS - out.length - 1) : MAX_OPTIONS;
   const overCard = (k) => ({ title: k.name, risk: k.name, why: `Not worked on for ${k.days} days`, icon: "warn" });
   over.slice(0, room).forEach((k) => add(overCard(k), true));

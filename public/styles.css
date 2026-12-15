@@ -2052,3 +2052,13 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
 .person-card{border-left:4px solid var(--brand);padding:10px 14px;margin:8px 0}.person-card summary{cursor:pointer;min-height:36px;display:flex;align-items:center;gap:4px;flex-wrap:wrap}
 .person-card .brief{margin:6px 0;padding-left:18px;display:grid;gap:4px;line-height:1.4}.person-card .pc-src{font-size:12px}
 .person-card[open] summary .muted{display:none}
+
+/* Live visit pacing and shared check-in */
+#lv-pace:not([hidden]){display:flex;flex-wrap:wrap;align-items:baseline;justify-content:center;gap:3px 12px;background:var(--brand-soft);color:var(--brand-text);padding:7px 14px;font-size:14px;line-height:1.4}
+#lv-pace.closing{background:var(--amber-soft);color:var(--amber-ink)}
+.lv-share>span{font-weight:700;color:var(--brand-text);align-self:flex-start;padding:6px 12px;border-radius:20px;background:var(--brand-soft)}
+.lv-share>label{font-size:clamp(28px,6vw,44px);line-height:1.18;font-weight:700;letter-spacing:-.025em}
+.lv-share textarea{width:100%;font-size:20px;line-height:1.5;padding:16px;border:2px solid var(--brand);border-radius:16px;background:var(--bg);color:var(--ink)}
+.lv-share .row{flex-wrap:wrap;gap:12px}
+.lv-share .btn{min-height:48px;white-space:normal}
+@media(max-width:540px){#lv-pace:not([hidden]){justify-content:flex-start;font-size:13px}.lv-share .btn{width:100%}.lv-share.lv-show-in{gap:16px;padding:18px}}
