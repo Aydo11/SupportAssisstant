@@ -1331,7 +1331,7 @@ BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[
     if (s.draft.audit.rag === "RED") throw Object.assign(new Error("A RED note cannot be approved. Fix the listed items first."), { status: 400 });
     if (!b.signedBy) throw Object.assign(new Error("Sign the note before approving."), { status: 400 });
     const sess = openSession(s), i = s.draft.input, str = (x) => String(x ?? "").trim().slice(0, 300);
-    const nextSteps = agreedSteps({ ...s.draft, input: { nextSteps: Array.isArray(i.nextSteps) ? i.nextSteps : [] } }).map((x) => ({ text: str(x.text), due: isDate(x.due) ? x.due : "", who: str(x.who), idea: ideaOf(x.idea), ...(sizeOf(x.size) && { size: sizeOf(x.size) }) }));
+    const nextSteps = agreedSteps({ ...s.draft, input: { nextSteps: Array.isArray(i.nextSteps) ? i.nextSteps : [] } }).map((x) => ({ text: str(x.text), due: isDate(x.due) ? x.due : "", who: str(x.who), idea: ideaOf(x.idea), ...(sizeOf(x.size) && { size: sizeOf(x.size) }), ...(str(x.ask) && { ask: str(x.ask) }) })); // ask: a shared activity's follow-up question
     const tenantSig = tenantSigOf(b.tenantSig, i.how), first = r.name.split(" ")[0];
     // Read back to them before they sign: "agreed", or a change they asked for, which the worker makes before signing.
     const rb = b.readBack?.ok ? { ok: true, at: new Date().toISOString() } : str(b.readBack?.change) ? { change: str(b.readBack.change), fixed: !!b.readBack.fixed, at: new Date().toISOString() } : null;

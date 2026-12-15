@@ -6,6 +6,7 @@ const lowerFirst = (s) => (/^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(
 const reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 // "Last time you were going to ring the GP. How did that go?" "" for a step that is not a real thing to ask about.
 export function askAbout(step, first = "") {
+  if (String(step?.ask ?? "").trim()) return String(step.ask).trim(); // a shared activity's own follow-up question (activity.js followUpAsk)
   // A date at the front ("Thu 10 Dec, check the budget") is dropped: the question is about the thing itself.
   let t = String(step?.text ?? step ?? "").trim().replace(/[.!?\s]+$/, "").replace(/^(?:(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?\s+)?\d{1,2}(?:st|nd|rd|th)?\s+[a-z]{3,9}\.?(?:\s+\d{4})?\s*[,:-]\s*/i, "");
   const who = String(step?.who ?? "").trim(), name = String(first ?? "").trim();

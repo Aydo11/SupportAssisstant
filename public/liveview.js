@@ -20,6 +20,9 @@ import { openDemo } from "/demo.js";
 import { shareTreeHtml, shareTreeShown } from "/growth.js"; // growth tree on the Share check-in screen (own block)
 import { LAYOUTS, layoutIn, setLayout, designFor, sceneHtml, dockHtml, mount, doneMoment, stageMoment, swipe, tilt, wireHand } from "/livegame.js";
 import { VISIT_MINS } from "/stages.js";
+import { openActivity, staffHtml, wireStaff } from "/activityview.js"; // the shared activity screen (today's focus)
+import { activityFill, intoNext } from "/activity.js";
+import { pickServices } from "/guide.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const hm = (iso) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
@@ -109,7 +112,9 @@ export function livePage(app, ctx) {
     tasks: tasks.map((t) => ({ stage: stageOf(t), s: out(t)?.s, focus: t.focus })), safe: !!out(tasks.find((t) => t.kind === "safe")), tell: L.tell, words: saved.words || L.caps.some((c) => c.k === "quote") });
   // Leaving for the write-up (Write it up, or stages 6 to 8 on the bar): carry the session's answers and taps into its boxes.
   const toWriteUp = (e) => { e?.preventDefault?.(); const risk = [r.prep.choice?.risk, g?.builtFor?.risk].find((k) => r.risks.some((x) => x.name === k)) ?? "";
-    Object.assign(saved, writeUpFill(saved, { steps, live: L, first, me, risk, asks: asksLeft(tasks, L) })); store();
+    if (L.act) intoNext(L, saved, L.act, { first, me }); // the shared activity's confirmed, open actions: next steps, never marked done
+    Object.assign(saved, writeUpFill(saved, { steps, live: L, first, me, risk, asks: asksLeft(tasks, L) }));
+    if (L.act) Object.assign(saved, activityFill(L.act, saved, { first, me })); store(); // its confirmed facts: the same write-up boxes
     const k = e?.currentTarget?.dataset?.stage; if (k && k !== "tell") { ctx.sendDrafts?.(); location.hash = `#/session/${r.id}/${k}`; } else ctx.writeUp(); };
   const drawStages = () => {
     const cur = L.end ? "tell" : stageOf(tasks[L.at]);
@@ -234,6 +239,7 @@ export function livePage(app, ctx) {
         ${t.focus ? `<div class="lv-whodoes"><p><b>Who does what today?</b> What will ${esc(first)} do, and what will you do?</p>
           <label class="label" for="rdid">What ${esc(first)} did themselves <span class="muted">(optional)</span></label><div class="lv-in"><textarea id="rdid" rows="2" placeholder="e.g. Made the call and gave their reference number">${esc(saved.rdid ?? "")}</textarea>${micBtn("rdid", "Say what they did")}</div></div>` : ""}
         ${x.link === "plan" ? `<a class="btn ghost lv-plan-link" href="#/residents/${esc(r.id)}/plan">${icon("map", 20)} Open the plan and risks</a>` : ""}
+        ${actHere(t) ? `<div id="lv-act" data-nokeep>${staffHtml(L.act, { first, me })}</div>` : ""}
         ${x.show || x.showOther ? `<button type="button" class="btn ghost lv-show-btn" id="lv-show-btn">${EYE} Show ${esc(first)}</button>` : ""}
         ${mats.filter((m) => m.step === t.i).map((m) => `<button type="button" class="btn lv-mat-btn" data-mat="${esc(m.id)}">${icon("list", 20)} <span>Material: ${esc(m.name)}</span></button>`).join("")}
         ${L.proof?.[t.i] ? `<div class="lv-res done">${small("done")} Proof saved: ${esc(L.proof[t.i])}</div>` : ""}
@@ -313,11 +319,21 @@ export function livePage(app, ctx) {
     body.querySelector("[data-demo]")?.addEventListener("click", (e) => openDemo(e.currentTarget.dataset.demo, { opener: e.currentTarget }));
     body.querySelector("[data-skip-stage]")?.addEventListener("click", () => { const n = tasks.findIndex((x, k) => k > L.at && stageOf(x) !== stageOf(t)); if (n >= 0) jump(n); });
     wireTaps(t);
+    if (actHere(t)) wireAct();
     body.querySelectorAll("[data-layout]").forEach((b) => (b.onclick = () => { layout = b.dataset.layout; setLayout(localStorage, who, layout); design = designFor(layout); gmPrev = null;
       applyLayout(); drawTask(false); body.querySelector(`[data-layout="${layout}"]`)?.focus(); toast(`Layout: ${b.textContent}. Nothing is lost.`); }));
     if (design === "cards") { swipe(body.querySelector(".lv-card"), go); if (!reduced()) tilt(body.querySelector(".lv-card")); }
     body.querySelectorAll("[data-mat]").forEach((b) => (b.onclick = () => openMat(b.dataset.mat)));
   };
+  // The shared activity (activityview.js): its screen, and the worker's own part on this screen. Services only from the directory.
+  let dirSvcs = null;
+  const actHere = (t) => t.kind === "step" && (t.focus || stageOf(t) === "focus"); // on today's focus, whichever step the guide made it
+  const wireAct = () => { const box = $("#lv-act"); if (!box) return;
+    const redraw = () => { const id = document.activeElement?.id; drawTask(false); if (id) document.getElementById(id)?.focus(); };
+    wireStaff(box, { L, saved, first, me, toast, redraw, open: async () => {
+      if (!dirSvcs) { try { dirSvcs = pickServices((await api("/api/services")).services ?? [], "drugs", "Birmingham", 5); } catch { dirSvcs = []; } } // no signal: the guide's own picks
+      const services = [...(g?.services ?? []).filter((s) => !s.topics || s.topics.includes("drugs")), ...dirSvcs].filter((s, i, all) => all.findIndex((x) => x.id === s.id) === i);
+      openActivity(root, { L, saved, first, me, r, toast, services, onClose: () => { if (!L.end) { drawTask(false); $("[data-act-open]")?.focus(); } } }); } }); };
   // Tap before type: chips write the same words typing would, saved with the session.
   const buzz = () => !reduced() && navigator.vibrate?.(12);
   const wireTaps = (t) => {
