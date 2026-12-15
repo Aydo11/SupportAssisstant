@@ -142,7 +142,7 @@ export function livePage(app, ctx) {
   // The game scene and controls (livegame.js). The controls press the screen's own buttons.
   let gmPrev = null;
   const drawGame = (cur) => { const el = $("#lv-game"), dock = $("#gm-dock");
-    showDesign();
+    showDesign(); root.style.setProperty("--lv-sb", `${root.offsetWidth - root.clientWidth}px`); // the bar is fixed, the panel sits inside the scroll bar
     if (L.end) { el.innerHTML = dock.innerHTML = ""; gmPrev = null; return; }
     const t = tasks[L.at], o = out(t), mins = minutes(L.start, now());
     const x = { first, at: L.at, total: tasks.length, marked: tasks.filter((y) => out(y)).length, cur, mins, visit: VISIT_MINS,
