@@ -364,7 +364,7 @@ export function wordsNote(text, added, el) {
   if (!wordCount(text)) return { text: b.required ? `At least ${b.min} words of your own.` : `Aim for ${b.min} words or more.`, met: false }; // nothing typed yet: no "0 of"
   if (b.key === "barriers" && noneSaid(text)) return { text: "✓", met: true };
   if (!left) return { text: `✓ ${own} words (${b.min} needed)`, met: true };
-  return { text: `${own} of ${b.min} words. ${b.required ? `Add ${left} more` : `${left} more would help`}, or tap Elaborate.`, met: false };
+  return { text: `${own} of ${b.min} words. ${b.required ? `Add ${left} more` : `${left} more would help`}, or tap Write it out fully.`, met: false };
 }
 const ownLeft = (i = {}) => Math.max(0, SESSION_RULES.minWordsDid - ownWords(i));
 // When the full note is short, ask the worker for the facts that would fill it, never pad. At most 3, none already answered.

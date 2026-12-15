@@ -147,7 +147,7 @@ test("AI button: on writable boxes of session pages only; the prompt's facts wit
   assert.equal(aiButtonFor({ page: "dashboard", box: box() }), false);
   // In the session: their words, a note, the "said no" reason and Ask answers all get it; a read-only box still doesn't.
   for (const id of ["lv-q", "q0", "q12", "words", "lv-well", "well", "lv-feltw", "rb-change"]) assert.equal(aiButtonFor({ page: id === "q0" ? "prep" : "live", box: box({ id }) }), false, id); // the resident's answers: only what the worker types from what they said
-  assert.equal(aiButtonFor({ page: "live", box: { tag: "INPUT", type: "text", id: "lv-why" } }), true);
+  assert.equal(aiButtonFor({ page: "live", box: { tag: "INPUT", type: "text", id: "lv-why" } }), false); // what happened: the worker's own few words
   assert.equal(aiButtonFor({ page: "live", box: box({ readOnly: true }) }), false);
   assert.equal(cleanPage({ page: "live", guide: { next: "Ring the benefit office", say: "Ask: shall we ring?", n: 2, done: 1, total: 5 } }).guide.next, "Ring the benefit office");
   assert.equal(promptFacts("say we rang the GP and booked for Monday"), "we rang the GP and booked for Monday");

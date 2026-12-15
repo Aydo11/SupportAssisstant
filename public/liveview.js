@@ -174,7 +174,7 @@ export function livePage(app, ctx) {
         <div class="lv-key"><div class="lv-lbl">Ask</div><p class="lv-say">${esc(t.title)}</p></div>
         <label class="label" for="${t.id}">${esc(first)}'s answer</label>
         <div class="lv-in"><textarea id="${t.id}" rows="3" placeholder="Their answer. Put their exact words in quotes.">${esc(saved[t.id] ?? "")}</textarea>${micBtn(t.id, "Say their answer")}</div>
-        <div class="muted">${has ? "Already answered, here or on Get ready. Add to it if you need to." : `Their exact words are kept: if the AI tidies the answer, what ${esc(first)} said is saved in Their words too.`}</div>
+        <div class="muted">${has ? "Already answered, here or on Get ready. Add to it if you need to." : `Type what ${esc(first)} said. The AI never writes their answers.`}</div>
         ${ctx.more?.length && t === tasks.filter((x) => x.kind === "ask").at(-1) ? fold("More questions (optional)", `${bullets(ctx.more.map((q) => q.text))}<p class="muted">Only if there's time. They are not tasks.</p>`) : ""}`;
     }
     if (t.kind === "safe") return `${head(t, icon("shield", 26), "Any safeguarding worries today?")}${resPill(t, o)}

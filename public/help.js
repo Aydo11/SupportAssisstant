@@ -39,7 +39,7 @@ export const GUIDES = [
   ] },
     steps: [
     "In a session, type a few short words in the box.",
-    "Tap Elaborate under the box.",
+    "Tap Write it out fully under the box.",
     "Read what it wrote. It only uses what you typed.",
     "Tap Use this, or Keep mine if yours is better.",
     "At the bottom of Write up and sign tap Write the full note.",

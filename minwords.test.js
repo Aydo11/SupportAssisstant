@@ -33,11 +33,11 @@ test("own words: what is in the box less what Elaborate added, per box (older dr
 });
 
 test("the line under a box: a tick when met, Add for required, a gentle hint for the rest", () => {
-  assert.deepEqual(wordsNote(w(12), 0, "outcome"), { text: "12 of 15 words. 3 more would help, or tap Elaborate.", met: false });
+  assert.deepEqual(wordsNote(w(12), 0, "outcome"), { text: "12 of 15 words. 3 more would help, or tap Write it out fully.", met: false });
   assert.deepEqual(wordsNote(w(15), 0, "outcome"), { text: "✓ 15 words (15 needed)", met: true });
-  assert.deepEqual(wordsNote(w(40), 0, "sum"), { text: "40 of 50 words. Add 10 more, or tap Elaborate.", met: false });
-  assert.deepEqual(wordsNote(w(70), 30, "sum"), { text: "40 of 50 words. Add 10 more, or tap Elaborate.", met: false }); // Elaborate's 30 don't count
-  assert.equal(wordsNote("Rang the GP", 0, "n1").text, "3 of 6 words. 3 more would help, or tap Elaborate.");
+  assert.deepEqual(wordsNote(w(40), 0, "sum"), { text: "40 of 50 words. Add 10 more, or tap Write it out fully.", met: false });
+  assert.deepEqual(wordsNote(w(70), 30, "sum"), { text: "40 of 50 words. Add 10 more, or tap Write it out fully.", met: false }); // Elaborate's 30 don't count
+  assert.equal(wordsNote("Rang the GP", 0, "n1").text, "3 of 6 words. 3 more would help, or tap Write it out fully.");
   assert.deepEqual(wordsNote("None", 0, "barriers"), { text: "✓", met: true }); // "None" is a full answer
   assert.deepEqual(wordsNote("anything", 0, "words"), { text: "", met: true });
   assert.deepEqual(wordsNote("", 0, "rdid"), { text: "At least 8 words of your own.", met: false });

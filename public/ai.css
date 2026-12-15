@@ -246,6 +246,9 @@ body:is(.asst-open,.asst-picking) .asst-target{outline:3px solid var(--brand);ou
    right), instead of floating over the question text or over the Next bar when the page scrolls. */
 @media (pointer:coarse),(max-width:599px){
   .ai-box-btn{position:relative;display:flex;width:max-content;margin:4px auto 6px 0}
+  /* In a row with a microphone: the button gets a line of its own, so the box keeps its full width */
+  :is(.lv-in,.row):has(>.ai-box-btn){flex-wrap:wrap}
+  :is(.lv-in,.row)>.ai-box-btn+:is(textarea,input){flex:1 1 calc(100% - 64px)}
 }
 /* The one-time "Before you use the AI" card (aiui.js aiIntroOnce) */
 .ai-intro{border:0;border-radius:var(--radius);padding:18px;width:min(440px,calc(100vw - 24px));background:var(--card);color:var(--ink);box-shadow:var(--shadow-lg)}.ai-intro::backdrop{background:var(--scrim)}
