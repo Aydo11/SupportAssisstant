@@ -6,7 +6,7 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pence, money, budgetTotals, moveMoney, billsByDay, addCard, realStatus, readBack, activityFill, carryNext, intoNext, followUpAsk, notConfirmed, goalsFor, chooseFlow, suggested, noteLines, nextUp, FLOWS } from "./public/activity.js";
+import { pence, money, budgetTotals, moveMoney, billsByDay, addCard, realStatus, readBack, activityFill, carryNext, intoNext, followUpAsk, notConfirmed, goalsFor, chooseFlow, suggested, noteLines, nextUp, FLOWS, apptPlan, addQuestion, LATER, setAmount, boardShares, takeaway, hiddenPrivate, shownTitle, GROUPS } from "./public/activity.js";
 import { MORE_FLOWS } from "./public/flows/index.js";
 import { ART } from "./public/art.js";
 import { openItems, readyQuestions } from "./public/timeline.js";
@@ -267,4 +267,85 @@ test("a topic in the shared flow shape gets a card, read-back, note lines and a 
     act.checked = { docs: true };
     assert.match(activityFill(act, {}, { first: "Dee" }).rdid, /Dee has: Birth certificate\./);
   } finally { delete FLOWS.docs; }
+});
+
+// ---------- The shared-activity redesign: the appointment plan, the budget board and the ending ----------
+test("Dee's appointment plan: three cards, To confirm for what isn't known, questions at once, Decide later", () => {
+  const act = { flows: [], data: {}, cards: [] };
+  chooseFlow(act, "drugs");
+  const d = Object.assign(act.data.drugs, { ok: true, help: ["Getting to an appointment"], appt: {} });
+  let p = apptPlan(d.appt, "Jo");
+  assert.deepEqual([p.when, p.where, p.who, p.q, p.done], ["To confirm", "To confirm", "", [], 0]);
+  assert.equal(nextUp(act, "drugs"), "Add what you know about when and where");
+  d.appt.where = "the drop-in";
+  assert.equal(nextUp(act, "drugs"), "Choose who can help you get there"); // a known place is enough: the day can be to confirm
+  assert.equal(addQuestion(d.appt, "  Can someone come with me? "), "Can someone come with me?");
+  assert.equal(addQuestion(d.appt, "can someone come with me?"), ""); // never twice
+  assert.equal(addQuestion(d.appt, "   "), "");
+  addQuestion(d.appt, "How long will it take?", "voice");
+  p = apptPlan(d.appt, "Jo");
+  assert.deepEqual(p.q, ["Can someone come with me?", "How long will it take?"]); // both show on the card at once
+  assert.equal(d.appt.qBy["How long will it take?"], "voice");
+  assert.equal(p.when, "To confirm");
+  d.appt.date = "2026-12-18"; d.appt.time = "10:30";
+  assert.equal(apptPlan(d.appt).when, "Friday 18 December at 10:30"); // a changed date changes the plan
+  d.appt.who = LATER;
+  assert.equal(apptPlan(d.appt).who, "Decide later");
+  assert.equal(apptPlan(d.appt).done, 3);
+  d.appt.date = "";
+  act.checked = { drugs: true };
+  const f = activityFill(act, {}, { first: "Dee", me: "Jo" });
+  assert.match(f.sum, /Appointment card: date to confirm, at 10:30, at the drop-in, who comes to be decided later\./);
+  assert.match(f.rdid, /Questions Dee wants to ask: "Can someone come with me\?"; "How long will it take\?"\./);
+});
+
+test("the budget board: an edited amount and the balance change together; bad amounts are never kept", () => {
+  const b = { income: [{ id: "i1", label: "Universal Credit", p: pence("400") }], spend: [{ id: "s1", label: "Food", p: pence("100") }, { id: "s2", label: "Gas and electric", p: pence("60") }] };
+  assert.deepEqual(boardShares(b).map((x) => x.share), [25, 15]);
+  const r = setAmount(b, "s1", "£120");
+  assert.equal(r.ok, true);
+  assert.equal(r.left, 22000);
+  assert.equal(r.msg, "Food: £120.00. Left £220.00 now.");
+  assert.deepEqual(boardShares(b).map((x) => x.share), [30, 15]);
+  assert.equal(setAmount(b, "s1", "lots").ok, false);
+  assert.equal(b.spend[0].p, 12000); // unchanged
+  assert.equal(setAmount(b, "s2", "").msg, "Gas and electric: to check. Left £280.00 now.");
+  assert.equal(b.spend[1].check, true);
+  assert.equal(setAmount(b, "s1", "450").msg, "Food: £450.00. Short by £50.00 now.");
+  assert.equal(setAmount(b, "nope", "1").ok, false);
+  assert.deepEqual(boardShares({ spend: [{ id: "x", label: "Food", p: 500 }] }).map((x) => x.share), [0]); // nothing in yet
+});
+
+test("the ending: three groups, the takeaway (private only when the worker allows), discreet names on the shared screen", () => {
+  assert.deepEqual(GROUPS.map(([, w]) => w), ["What we did", "What changed", "What happens next"]);
+  const act = { flows: [], data: {}, cards: [] };
+  chooseFlow(act, "drugs");
+  Object.assign(act.data.drugs, { ok: true, help: ["Getting to an appointment"], appt: { where: "the drop-in", who: "on my own", q: ["Can I get help to cut down?"] } });
+  chooseFlow(act, "budget");
+  act.data.budget.income = [{ id: "i1", label: "Universal Credit", p: pence("400") }];
+  act.data.budget.spend = [{ id: "s1", label: "Food", p: pence("120"), day: 3 }];
+  assert.equal(shownTitle(act, "drugs"), "A private check-in");
+  assert.match(readBack(act, "Dee").map((s) => s.text).join(" "), /You chose: a private check-in\./);
+  assert.doesNotMatch(readBack(act, "Dee").map((s) => s.text).join(" "), /drug/i);
+  act.named = true;
+  assert.equal(shownTitle(act, "drugs"), "Drug use and recovery");
+  assert.equal(shownTitle(act, "budget"), "Sort out my money");
+  let t = takeaway(act, "Dee", "Jo");
+  assert.deepEqual(t.map((x) => x.title), ["My budget (per month)"]); // the private plan waits for the worker's OK
+  assert.equal(hiddenPrivate(act), true);
+  assert.deepEqual(t[0].rows.at(-1), ["Left", "£280.00"]);
+  assert.deepEqual(t[0].rows[1], ["Out: Food (day 3)", "£120.00"]);
+  act.shareOk = { drugs: true };
+  addCard(act, { flow: "drugs", text: "Ring the drop-in to book", owner: "tenant", due: "2026-12-17", shareOk: true });
+  t = takeaway(act, "Dee", "Jo");
+  assert.deepEqual(t.map((x) => x.title), ["Get ready for my appointment", "My budget (per month)", "What I'll do next"]);
+  assert.deepEqual(t[0].rows, [["When", "To confirm"], ["Where", "the drop-in"], ["Who could come with me", "Going on my own"], ["Questions I want to ask", "Can I get help to cut down?"]]);
+  assert.deepEqual(t[2].rows, [["Me", "Ring the drop-in to book, by Thursday 17 December"]]);
+  assert.equal(hiddenPrivate(act), false);
+});
+
+test("Dee's plan puts the recovery activity first, as the featured card", () => {
+  const goals = goalsFor("", [{ name: "Drugs and alcohol", score: 7 }, { name: "Benefits", score: 5 }, { name: "Mental health", score: 4 }]);
+  assert.equal(goals.find((g) => g.fits).key, "drugs");
+  assert.equal(FLOWS.drugs.discreet, "A private check-in");
 });

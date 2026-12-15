@@ -13,10 +13,10 @@ import { artFor } from "./art.js";
 import { PRACTICE } from "./flows/practice.js";
 export { PRACTICE };
 export const FLOWS = {
-  budget: { title: "Sort out my money", short: "Budget", card: { art: artFor("budget"), line: "Make a plan for this week" }, words: /money|debt|budget|bill|rent|arrear|benefit|universal credit/i },
-  job: { title: "Look for a job", short: "Job search", card: { art: artFor("job"), line: "Find a role and decide what to do next" }, words: /\bjobs?\b|work|employ|cv|interview|training|volunteer/i },
-  drugs: { title: "Drug use and recovery", short: "Recovery check-in", card: { art: artFor("drugs"), line: "Get ready for an appointment or a call" }, words: /drug|substance|recovery|cannabis|heroin|crack|cocaine|spice|cgl/i, private: true },
-  alcohol: { title: "Alcohol", short: "Alcohol plan", card: { art: artFor("alcohol"), line: "Plan the days that are harder" }, words: /alcohol|drink/i, private: true },
+  budget: { title: "Sort out my money", short: "Budget", card: { art: artFor("budget"), line: "Put your money on a board and see what's left" }, words: /money|debt|budget|bill|rent|arrear|benefit|universal credit/i },
+  job: { title: "Look for a job", short: "Job search", card: { art: artFor("job"), line: "Compare real jobs side by side and pick the ones to try" }, words: /\bjobs?\b|work|employ|cv|interview|training|volunteer/i },
+  drugs: { title: "Drug use and recovery", short: "Recovery check-in", card: { art: artFor("drugs"), line: "Get ready for an appointment or a call, and take your plan away" }, words: /drug|substance|recovery|cannabis|heroin|crack|cocaine|spice|cgl/i, private: true, discreet: "A private check-in" },
+  alcohol: { title: "Alcohol", short: "Alcohol plan", card: { art: artFor("alcohol"), line: "Plan the days that are harder" }, words: /alcohol|drink/i, private: true, discreet: "A private plan" },
   // Practice flows opened after a Watch and try clip (public/flows/), not on the Choose list.
   ...Object.fromEntries(Object.entries(PRACTICE).map(([k, f]) => [k, { title: f.title, short: f.short, words: f.words, card: { art: artFor(k), line: f.short }, extra: true }])),
 };
@@ -29,12 +29,16 @@ export function chooseFlow(act, k) {
   if (FLOWS[k]) { (act.flows ??= []).includes(k) || act.flows.push(k); stateOf(act, k); }
   return act;
 }
-// Goals for "What would make today useful?": the ones that fit today's focus or their risks first. Always all of them.
+// Goals for "What would make today useful?": the ones that fit today's focus or their risks first (the first is the featured card). Always all of them.
 export function goalsFor(focus = "", risks = []) {
   const text = [focus, ...risks.map((k) => k?.name ?? k)].join(" ");
   const fits = (k) => FLOWS[k].words.test(focus) * 2 + FLOWS[k].words.test(text);
-  return Object.keys(FLOWS).filter((k) => !FLOWS[k].extra).sort((a, b) => fits(b) - fits(a)).map((k) => ({ key: k, title: FLOWS[k].title, fits: fits(k) > 0 }));
+  const worst = (k) => Math.max(0, ...risks.filter((x) => FLOWS[k].words.test(x?.name ?? x)).map((x) => Number(x?.score) || 0)); // a tie: the higher-scored risk first
+  return Object.keys(FLOWS).filter((k) => !FLOWS[k].extra).sort((a, b) => fits(b) - fits(a) || worst(b) - worst(a)).map((k) => ({ key: k, title: FLOWS[k].title, fits: fits(k) > 0 }));
 }
+
+// A private topic's name on the shared screen: a plain, discreet one unless the worker chose to show it by name (act.named).
+export const shownTitle = (act = {}, k) => (FLOWS[k]?.private && !act.named ? FLOWS[k].discreet ?? FLOWS[k].title : FLOWS[k]?.title ?? "");
 
 // ---------- Action cards: record as you go ----------
 export const STATUS = { discussed: "Discussed", drafted: "Drafted", done: "Done", waiting: "Waiting", later: "Left for later" };
@@ -90,6 +94,37 @@ export function moveMoney(b, fromId, toId, p) {
 }
 const nth = (d) => `${d}${d % 10 === 1 && d !== 11 ? "st" : d % 10 === 2 && d !== 12 ? "nd" : d % 10 === 3 && d !== 13 ? "rd" : "th"}`;
 export const billsByDay = (b = {}) => (b.spend ?? []).filter((x) => x.day >= 1 && x.day <= 31).sort((a, c) => a.day - c.day);
+// Change one line's amount from what was typed (blank = not known yet, to check). Returns { ok, msg, left } and never
+// keeps a bad amount: the board shows the edited line and the new balance together.
+export function setAmount(b, id, text) {
+  const x = [...(b.income ?? []), ...(b.spend ?? [])].find((y) => y.id === id), raw = String(text ?? "").trim(), p = raw ? pence(raw) : null;
+  if (!x) return { ok: false, msg: "That line is not on the board." };
+  if (raw && p === null) return { ok: false, msg: "Type an amount like 12.50, or leave it blank to check later." };
+  x.p = p; if (p === null) x.check = true;
+  const t = budgetTotals(b);
+  return { ok: true, left: t.left, msg: `${x.label}: ${p === null ? "to check" : money(p)}. ${t.left < 0 ? "Short by" : "Left"} ${money(Math.abs(t.left))} now.` };
+}
+// The spending board: each money-out line as a share (whole %) of the money coming in, for its bar. Nothing in: 0.
+export const boardShares = (b = {}) => { const inP = budgetTotals(b).inP;
+  return (b.spend ?? []).map((x) => ({ id: x.id, label: x.label, p: x.p, share: inP > 0 && Number.isInteger(x.p) ? Math.min(100, Math.round((x.p / inP) * 100)) : 0 })); };
+
+// ---------- Get ready for my appointment (recovery and alcohol: "Getting to an appointment") ----------
+// Three cards the tenant builds: When and where, Who could come with me?, Questions I want to ask. Anything not known
+// reads "To confirm"; "Decide later" is a real answer. ap: { date, time, where, who, byWorker, q: [questions], qBy: {question: "tenant"|"worker"|"voice"} }.
+export const LATER = "later";
+export function apptPlan(ap = {}, me = "") {
+  const when = ap.date ? `${ukDay(ap.date)}${ap.time ? ` at ${ap.time}` : ""}` : "To confirm";
+  const who = !ap.who ? "" : ap.who === LATER ? "Decide later" : ap.who === "on my own" ? "Going on my own" : ap.byWorker ? `${me || ap.who} (my worker)` : ap.who[0].toUpperCase() + ap.who.slice(1);
+  const q = (ap.q ?? []).filter((x) => String(x).trim());
+  return { when, where: ap.where || "To confirm", who, q, known: !!ap.date, done: [!!(ap.date && ap.where), !!ap.who, q.length > 0].filter(Boolean).length };
+}
+// Add a question to the plan: trimmed, never twice. Returns the question, or "" if there was nothing to add.
+export function addQuestion(ap, text, by = "tenant") {
+  const t = String(text ?? "").replace(/\s+/g, " ").trim().slice(0, 160);
+  if (!t || (ap.q ??= []).some((x) => x.toLowerCase() === t.toLowerCase())) return "";
+  ap.q.push(t); (ap.qBy ??= {})[t] = by;
+  return t;
+}
 
 // ---------- Words ----------
 const list = (a) => (a.length < 2 ? a.join("") : `${a.slice(0, -1).join(", ")} and ${a.at(-1)}`);
@@ -148,8 +183,9 @@ function flowLines(act, k, first, me) {
     if (d.goal) out.push({ them: true, text: `${first} chose this goal: ${lc(d.goal)}.`, back: `Your goal: ${lc(d.goal)}.`, sec: k, sens: true, ref: "rc-goal" });
     if (d.help?.length) out.push({ text: `${first} wanted help with: ${list(d.help.map(lc))}.`, back: `You want help with: ${list(d.help.map(lc))}.`, sec: k, sens: true, them: true, ref: "rc-help" });
     const ap = d.appt ?? {};
-    if (ap.date || ap.time || ap.where || ap.who) out.push({ text: `Appointment card: ${[ap.date && `${ukDay(ap.date)}${ap.time ? ` at ${ap.time}` : ""}`, !ap.date && ap.time && `at ${ap.time}`, ap.where && `at ${ap.where}`, ap.who && (ap.who === "on my own" ? "going on their own" : `help from ${ap.who}`)].filter(Boolean).join(", ")}.`,
-      back: `Your appointment: ${[ap.date && `${ukDay(ap.date)}${ap.time ? ` at ${ap.time}` : ""}`, !ap.date && ap.time && `at ${ap.time}`, ap.where && `at ${ap.where}`, ap.who && (ap.who === "on my own" ? "going on your own" : `help from ${ap.who}`)].filter(Boolean).join(", ")}.`, sec: k, sens: true, ref: "ap-date" });
+    const whoW = (them) => ap.who === LATER ? "who comes to be decided later" : ap.who === "on my own" ? `going on ${them} own` : `help from ${ap.who}`;
+    if (ap.date || ap.time || ap.where || ap.who) out.push({ text: `Appointment card: ${[ap.date ? `${ukDay(ap.date)}${ap.time ? ` at ${ap.time}` : ""}` : "date to confirm", !ap.date && ap.time && `at ${ap.time}`, ap.where && `at ${ap.where}`, ap.who && whoW("their")].filter(Boolean).join(", ")}.`,
+      back: `Your appointment: ${[ap.date ? `${ukDay(ap.date)}${ap.time ? ` at ${ap.time}` : ""}` : "date to confirm", !ap.date && ap.time && `at ${ap.time}`, ap.where && `at ${ap.where}`, ap.who && whoW("your")].filter(Boolean).join(", ")}.`, sec: k, sens: true, ref: "ap-date" });
     if (ap.q?.length) out.push({ them: true, text: `Questions ${first} wants to ask: ${ap.q.map(q).join("; ")}.`, back: `Your questions to ask: ${ap.q.map(q).join("; ")}.`, sec: k, sens: true, ref: "ap-q" });
     const tp = d.talk ?? {};
     if (tp.to || tp.say || tp.ask || tp.ifnot) out.push({ them: true, text: `Got ready to talk to ${tp.to || "a service"}${tp.say ? `: will say ${q(tp.say)}` : ""}${tp.ask ? `; will ask ${q(tp.ask)}` : ""}${tp.ifnot ? `; if they can't help today: ${lc(tp.ifnot)}` : ""}.`,
@@ -187,8 +223,8 @@ export const contactWords = (c) => (c.status === "confirmed" && c.sent ? "contac
 // ---------- Read it back ----------
 const yours = (t) => lc(String(t)).replace(/\bmy\b/gi, "your").replace(/\bI\b/g, "you"); // "Check my availability" → "check your availability"
 // Statements for the tenant, each pointing to its card or workspace part (ref: the entry's id, for Change). Sensitive ones
-// only when the worker said OK. grp: "did" (What we did), "chose" (What you chose) or "next" (What happens next).
-export const GROUPS = [["did", "What we did"], ["chose", "What you chose"], ["next", "What happens next"]];
+// only when the worker said OK. grp: "did" (What we did), "chose" (What changed: their choices) or "next" (What happens next).
+export const GROUPS = [["did", "What we did"], ["chose", "What changed"], ["next", "What happens next"]];
 export function readBack(act = {}, first = "you", me = "") {
   const flows = (act.flows ?? []).filter((k) => FLOWS[k]);
   const out = [];
@@ -197,7 +233,7 @@ export function readBack(act = {}, first = "you", me = "") {
   const said = { watched: "You watched the clip", help: "You tried the practice with help", alone: "You tried the practice on your own", skipped: "You went straight to the real task" };
   for (const w of act.watched ?? []) if (!w.private || act.shareOk?.[`watch:${w.id}`]) out.push({ id: `w-${w.id}`, grp: "did", text: `${said[w.did]}: ${w.title}.`, sec: w.flow });
   for (const k of flows) {
-    out.push({ id: `f-${k}`, grp: "chose", text: `You chose: ${FLOWS[k].title.toLowerCase()}.`, sec: k, ref: `goal-${k}`, view: "choose" });
+    out.push({ id: `f-${k}`, grp: "chose", text: `You chose: ${shownTitle(act, k).toLowerCase()}.`, sec: k, ref: `goal-${k}`, view: "choose" });
     flowLines(act, k, first, me).forEach((l, i) => { if (l.back && (!l.sens || act.shareOk?.[k])) out.push({ id: `${k}${i}`, grp: l.them ? "chose" : "did", text: l.back, sec: l.sec, ref: l.ref, status: l.status }); });
   }
   for (const c of act.cards ?? []) {
@@ -244,7 +280,7 @@ export function nextUp(act = {}, k = act.flow) {
     if (!d.ok) return "Choose if you want to do this today";
     if (d.optOut) return "Nothing more today. That's fine.";
     if (!help.length && !d.goal) return "Choose what would help";
-    if (help.includes("Getting to an appointment") && !ap.date) return "Add when the appointment is";
+    if (help.includes("Getting to an appointment") && !ap.date && !ap.where) return "Add what you know about when and where";
     if (help.includes("Getting to an appointment") && !ap.who) return "Choose who can help you get there";
     if (help.includes("Getting to an appointment") && !(ap.q ?? []).length) return "Pick a question to ask";
     if (help.some((h) => /^Talking to/.test(h)) && !(tp.to && tp.say && tp.ask && tp.ifnot)) return "Plan the next part of the conversation";
@@ -252,6 +288,32 @@ export function nextUp(act = {}, k = act.flow) {
     return mine.length ? "Read it back together" : "Add your plan to What we agreed"; }
   return mine.length ? "Read it back together" : "Write down what you agree";
 }
+
+// ---------- The tenant's takeaway: what they made, to print or keep on screen ----------
+// [{ k, title, rows: [[label, value]] }]: the appointment plan and its questions, the agreed budget, the job shortlist, and
+// what happens next. A private topic only once the worker said it may show (act.shareOk), like the read-back.
+export function takeaway(act = {}, first = "", me = "") {
+  const out = [], show = (k) => !FLOWS[k]?.private || act.shareOk?.[k];
+  for (const k of (act.flows ?? []).filter((x) => FLOWS[x] && show(x))) {
+    const d = act.data?.[k] ?? {};
+    if ((k === "drugs" || k === "alcohol") && (d.help ?? []).includes("Getting to an appointment")) {
+      const p = apptPlan(d.appt, me);
+      out.push({ k, title: "Get ready for my appointment", rows: [["When", p.when], ["Where", p.where], ["Who could come with me", p.who || "Decide later"], ...p.q.map((x, i) => [i ? "" : "Questions I want to ask", x])] });
+    }
+    if (k === "budget" && ((d.income ?? []).length || (d.spend ?? []).length)) {
+      const t = budgetTotals(d), per = d.per === "week" ? "week" : "month";
+      out.push({ k, title: `My budget (per ${per})`, rows: [...(d.income ?? []).map((x) => [`In: ${x.label}`, Number.isInteger(x.p) ? money(x.p) : "To check"]),
+        ...(d.spend ?? []).map((x) => [`Out: ${x.label}${x.day ? ` (day ${x.day})` : ""}`, Number.isInteger(x.p) ? money(x.p) : "To check"]), [t.left < 0 ? "Short by" : "Left", money(Math.abs(t.left))]] });
+    }
+    if (k === "job") { const sh = (d.vacancies ?? []).filter((v) => v.title && v.state === "short");
+      if (sh.length) out.push({ k, title: "My job shortlist", rows: sh.map((v) => [v.title, [v.employer, v.hours, v.travel, v.next && `Next: ${NEXT_STEPS[v.next].toLowerCase()}`].filter(Boolean).join(" · ")]) }); }
+  }
+  const next = (act.cards ?? []).filter((c) => isOpen(c) && (!c.private || c.shareOk) && show(c.flow));
+  if (next.length) out.push({ k: "next", title: "What I'll do next", rows: next.map((c) => [name(c.owner, "Me", me), `${c.text}${c.due ? `, by ${ukDay(c.due)}` : ""}`]) });
+  return out;
+}
+// Some of today's work is private and not cleared for the shared screen (the takeaway says so, without saying what).
+export const hiddenPrivate = (act = {}) => (act.flows ?? []).some((k) => FLOWS[k]?.private && !act.shareOk?.[k]);
 
 // ---------- Into the write-up (the existing boxes; never a second note) ----------
 // Only facts the worker confirmed: a flow's facts once the worker ticked "I've checked this", a card once confirmed.

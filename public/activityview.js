@@ -6,8 +6,10 @@
 // Saved in the session draft (L.act). Rules: activity.js. Nothing is sent, booked or referred from here.
 // Motion shows cause and effect (a topic opens, a date lands on the card, an action joins What we agreed), 150–250 ms;
 // with reduced motion the same changes show at once, highlighted, and are said in words (the status line).
-import { FLOWS, PRACTICE, WATCHED, STATUS, FORMAL, CONTACT, OWNERS, GROUPS, NEXT_STEPS, goalsFor, addCard, newId, pence, money, budgetTotals, moveMoney, billsByDay, readBack, statusWords, notConfirmed, intoNext, isOpen, chooseFlow, stateOf, nextUp, suggested, hasWork, noteLines } from "/activity.js";
+import { FLOWS, PRACTICE, WATCHED, STATUS, FORMAL, CONTACT, OWNERS, GROUPS, NEXT_STEPS, LATER, goalsFor, addCard, newId, pence, money, budgetTotals, moveMoney, billsByDay, readBack, statusWords, notConfirmed, intoNext, isOpen, chooseFlow, stateOf, nextUp, suggested, hasWork, noteLines,
+  apptPlan, addQuestion, setAmount, boardShares, takeaway, hiddenPrivate, shownTitle } from "/activity.js";
 import { ART, artFor } from "/art.js";
+import { SR, MIC } from "/mic.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -36,6 +38,12 @@ const SAY = {
   alcohol: ["I'd like some support with my drinking.", "I want to cut down and I'd like some help with how.", "Can I come to a group?"],
 };
 const IF_NOT = ["Ask when to call back", "Ask for a name to ask for", "Ask if there's a drop-in"];
+// How much guidance: anyone can change it at any time. Show me adds a short example and read-aloud; I'll try keeps it plain.
+const LEVELS = [["show", "Show me"], ["together", "Do it together"], ["try", "I'll try"]];
+// Each support area's muted accent (styles.css [data-area]): money, jobs, appointment preparation, wellbeing.
+const AREA = { budget: "money", bills: "money", essentials: "money", job: "jobs", digital: "jobs", housing: "jobs", drugs: "appt", "health-appt": "appt", documents: "appt", post: "appt", call: "appt",
+  alcohol: "well", wellbeing: "well", community: "well", routine: "well" };
+const artOf = (k) => (k === "wellbeing" ? ART.week : FLOWS[k]?.card?.art ?? artFor(k));
 const PH = { budget: "e.g. Pay the gas bill on Friday", job: "e.g. Ask about the hours for the café job", drugs: "e.g. Go to the drop-in on Thursday", alcohol: "e.g. Ring the alcohol service on Monday", talk: "e.g. Ring the council about my bus pass", own: "e.g. Bring the letter next week" };
 // The small picture on a money card, from its name.
 const tileArt = (label) => ART[/rent|house|service charge|council tax/i.test(label) ? "houses" : /food|shop|grocer/i.test(label) ? "basket" : /phone|mobile|internet|wifi/i.test(label) ? "phone"
@@ -50,9 +58,9 @@ const watchClips = () => (watchKit ??= fetch("/sw-files.json").then((r) => r.jso
 
 // host: the session screen's root. ctx: { L, saved, first, me, r, toast, services, onClose }
 export function openActivity(host, ctx) {
-  const { L, saved, first, me, r, toast } = ctx, store = () => saved.store();
+  const { L, saved, first, me, r, toast } = ctx, store = () => saved.store(), meFirst = String(me || "Worker").split(" ")[0];
   const A = (L.act ??= { view: "choose", flows: [], data: {}, cards: [], by: "tenant" });
-  A.cards ??= []; A.data ??= {}; A.flows ??= [];
+  A.cards ??= []; A.data ??= {}; A.flows ??= []; A.pause = ""; A.undo = null; A.sideOpen = false; // opens on the work, not on a sheet or pause from last time
   if (FLOWS[ctx.flow]) { A.flow = ctx.flow; A.passed = false; if (!A.flows.includes(ctx.flow)) A.flows.push(ctx.flow); A.view = "work"; } // from Watch and try
   const dlg = document.createElement("dialog");
   dlg.className = "act"; dlg.dataset.nokeep = ""; dlg.setAttribute("aria-labelledby", "act-h");
@@ -63,22 +71,47 @@ export function openActivity(host, ctx) {
   let flash = [], enter = false, adding = null; // what just changed (highlighted once), the topic just opened, the action editor's draft
 
   // ---------- Views ----------
-  const top = () => `<header class="act-top"><nav class="act-steps" aria-label="Shared activity steps">${[["choose", "Choose"], ["work", "Do it"], ["back", "Read back"]].map(([k, w]) =>
+  // Help, Pause and Talk it through sit in the same row on every view; Hide (and Esc) at the top right.
+  const lvl = () => A.level || "together";
+  const levelSeg = (id = "") => `<div class="seg act-level" role="group" aria-label="How much help"${id ? ` id="${id}"` : ""}>${LEVELS.map(([k, w]) => `<button type="button" data-act="level" data-v="${k}" aria-pressed="${lvl() === k}">${w}</button>`).join("")}</div>`;
+  const hearBtn = (text, what = "") => (lvl() === "try" || !("speechSynthesis" in window) ? "" : `<button type="button" class="act-hear" data-act="hear" data-v="${esc(text)}"><span aria-hidden="true">🔊</span> Hear it<span class="sr"> ${esc(what)}</span></button>`);
+  const top = () => `<div class="act-head"><header class="act-top"><nav class="act-steps" aria-label="Shared activity steps">${[["choose", "Choose"], ["work", "Do it"], ["back", "Read back"]].map(([k, w]) =>
     `<button type="button" data-act="view" data-v="${k}" aria-current="${A.view === k ? "step" : "false"}"${k !== "choose" && !A.flow ? " disabled" : ""}>${w}</button>`).join("")}</nav>
     <button type="button" class="act-exit" data-act="hide" aria-label="Hide this screen and go back to the worker's screen">Hide</button></header>
+    <div class="act-tools" role="toolbar" aria-label="Help and pace"><button type="button" data-act="help" aria-expanded="${!!A.helpOpen}"><span aria-hidden="true">?</span> Help</button>
+      <button type="button" data-act="pause" data-v="pause"><span aria-hidden="true">❚❚</span> Pause</button><button type="button" data-act="pause" data-v="talk"><span aria-hidden="true">💬</span> Talk it through</button></div></div>
+    ${A.helpOpen ? helpBox() : ""}<p class="act-caption" id="act-cap" aria-live="polite"></p>
     <div class="sr" role="status" id="act-say"></div>`;
+  const helpBox = () => { const what = A.view === "back" ? "Check each card. Tap That's right, Change or Pass." : A.view === "work" && A.flow ? `Next: ${nextUp(A, A.flow)}.` : "Tap the card that fits best. You can change it, or stop, at any time.";
+    return `<section class="act-help" aria-labelledby="act-help-h"><h2 id="act-help-h">Help</h2><p>${esc(what)} ${hearBtn(what, "the help")}</p>
+      <div class="label">How much help?</div>${levelSeg("act-level-help")}
+      <div class="label">Text size</div><div class="seg" role="group" aria-label="Text size">${[["0", "Normal"], ["1", "Bigger"], ["2", "Biggest"]].map(([k, w]) => `<button type="button" data-act="size" data-v="${k}" aria-pressed="${String(A.size ?? 0) === k}">${w}</button>`).join("")}</div>
+      <p class="muted act-small">Hide (or Esc) puts the worker's screen back at once. Nothing is lost.</p></section>`; };
+  // Pause and Talk it through: a calm screen over the work. Nothing is lost; Carry on comes back to the same place.
+  const pauseBox = () => `<section class="act-pause" role="region" aria-labelledby="act-pause-h"><span class="act-goal-art">${artFor(A.pause === "talk" ? "talk" : "calendar")}</span>
+    <h1 id="act-pause-h" tabindex="-1">${A.pause === "talk" ? "Let's talk it through" : "Paused"}</h1>
+    <p class="act-lead">${A.pause === "talk" ? "No screen work for now. Nothing goes down until you agree it." : "Take your time. Everything is kept just as it was."}</p>
+    <button type="button" class="btn" data-act="resume">Carry on</button></section>`;
 
   const goalCard = (k, art, title, line, extra = "") => `<button type="button" class="act-goal" id="goal-${k}" data-act="${k === "own" ? "ownopen" : "flow"}" data-v="${k}"
       ${k === "own" ? `aria-expanded="${!!A.ownOpen}"` : `aria-pressed="${A.flow === k}"`}><span class="act-goal-art">${art}</span>
       <span class="act-goal-t"><b>${esc(title)}</b><span class="act-goal-line">${esc(line)}</span>${extra}</span></button>`;
-  const choose = () => `<main class="act-main act-choose"><h1 id="act-h" tabindex="-1">What would make today useful?</h1>
-    <p class="act-lead">Pick one. You can change it, or stop, at any time.</p>
-    <div class="act-goals">${goalsFor(r.prep?.mainFocus ?? "", r.risks ?? []).map((g) => { const f = FLOWS[g.key];
-      return goalCard(g.key, f.card?.art ?? artFor(g.key), g.title, f.card?.line ?? "", `<span class="act-goal-tags">${g.fits ? '<span class="pill soft">On your plan</span>' : ""}${f.private ? '<span class="act-tag">Private. Only if you want to.</span>' : ""}${hasWork(A, g.key) ? '<span class="act-tag">Started. Your work is kept.</span>' : ""}</span>`); }).join("")}
-      ${goalCard("talk", artFor("talk"), "Talk it through", "No screen work. Just what we agree.")}
-      ${goalCard("own", artFor("own"), "Something else", A.own ? `"${A.own}"` : "Say it in your own words")}</div>
+  // Choose: the activity that fits their plan best is the big card, with what they'll do; the others sit beneath it.
+  // Something else, Talk it through and Not today are always in the same row. A private topic shows a plain name and picture.
+  const tags = (g, f) => `<span class="act-goal-tags">${g.fits ? '<span class="pill soft">On your plan</span>' : ""}${f.private ? '<span class="act-tag"><span aria-hidden="true">🔒</span> Private. Only if you want to.</span>' : ""}${hasWork(A, g.key) ? '<span class="act-tag">Started. Your work is kept.</span>' : ""}</span>`;
+  const choose = () => { const goals = goalsFor(r.prep?.mainFocus ?? "", r.risks ?? []), big = goals.find((g) => g.fits), rest = goals.filter((g) => g !== big);
+    const one = (g) => { const f = FLOWS[g.key]; return goalCard(g.key, artOf(g.key), shownTitle(A, g.key), f.card?.line ?? "", tags(g, f)); };
+    return `<main class="act-main act-choose"><h1 id="act-h" tabindex="-1">What would make today useful?</h1>
+    <p class="act-lead">Pick one. You can change it, or stop, at any time. ${hearBtn("What would make today useful? Pick one. You can change it, or stop, at any time.", "the question")}</p>
+    ${big ? `<div class="act-feature" data-area="${AREA[big.key] ?? "appt"}"><span class="act-k">Fits your plan best</span>${one(big)}</div>` : ""}
+    <div class="act-three" role="group" aria-label="Other ways to use today">
+      <button type="button" class="btn ghost" id="goal-own" data-act="ownopen" aria-expanded="${!!A.ownOpen}"><span aria-hidden="true">✎</span> Something else</button>
+      <button type="button" class="btn ghost" id="goal-talk" data-act="flow" data-v="talk" aria-pressed="${A.flow === "talk"}"><span aria-hidden="true">💬</span> Talk it through</button>
+      <button type="button" class="btn ghost act-pass" data-act="pass">Not today</button></div>
     ${A.ownOpen ? `<div class="act-own" id="act-own-box">${field("act-own", "Something else, in your own words", A.own ?? "", 'maxlength="160" placeholder="e.g. Sort out my bus pass"')}<button type="button" class="btn" data-act="own">Use this</button></div>` : ""}
-    <button type="button" class="btn ghost act-pass" data-act="pass">Not today</button></main>`;
+    <h2 class="act-more-h">${big ? "Or choose something else" : "Choose one"}</h2>
+    <div class="act-goals">${rest.map((g) => `<div class="act-gw" data-area="${AREA[g.key] ?? "appt"}">${one(g)}</div>`).join("")}</div>
+</main>`; };
 
   // ---------- What we agreed: a compact list beside the work on a tablet or computer, a panel to open on a phone ----------
   const pill = (c) => { const s = c.kind && c.status === "done" && !c.sent ? "drafted" : c.status; return `<span class="act-st st-${s}">${esc(c.kind ? statusWords(c) : STATUS[s])}</span>`; };
@@ -96,31 +129,36 @@ export function openActivity(host, ctx) {
       <label class="label" for="act-ckind">Is it one of these? (optional)</label><select id="act-ckind"><option value="">No</option>${Object.entries(FORMAL).map(([k, w]) => `<option value="${k}"${e.kind === k ? " selected" : ""}>${esc(w)}</option>`).join("")}</select>
       <div class="row"><button type="button" class="btn" data-act="addcard">Add to What we agreed</button><button type="button" class="btn ghost" data-act="addcancel">Cancel</button></div>
       <div class="muted" role="status" id="act-cmsg"></div></div>`; };
-  const side = () => { const mine = A.cards.filter((c) => c.flow === A.flow), todo = suggested(A).filter((s) => !s.added), big = wide();
-    return `<details class="act-side" id="act-side"${big || A.sideOpen ? " open" : ""}><summary${big ? ' tabindex="-1"' : ""}><h2 id="act-side-h">What we agreed</h2><span class="act-count" aria-label="${mine.length} agreed">${mine.length}</span></summary>
+  // What we agreed: beside the work on a tablet or computer; on a phone a sheet that opens from "Agreed actions (n)".
+  const agreed = () => A.cards.filter((c) => c.flow === A.flow);
+  const side = () => { const mine = agreed(), todo = suggested(A).filter((s) => !s.added);
+    return `<section class="act-side${A.sideOpen ? " open" : ""}" id="act-side" aria-labelledby="act-side-h"><div class="act-side-top"><h2 id="act-side-h" tabindex="-1">What we agreed</h2><span class="act-count" aria-label="${mine.length} agreed">${mine.length}</span>
+      <button type="button" class="btn ghost sm act-side-x" data-act="side" data-v="close">Close</button></div>
     ${mine.length ? `<ol class="act-cards">${mine.map(card).join("")}</ol>` : '<p class="muted">Nothing yet. Add what you agree, as you go.</p>'}
     ${todo.length && !adding ? `<div class="act-sugg"><div class="label">From this activity</div><ul>${todo.map((s) => `<li><span>${esc(s.text)}${s.due ? ` · ${esc(day(s.due))}` : ""}</span><button type="button" class="btn ghost sm" data-act="suggest" data-v="${esc(s.key)}">Review and add</button></li>`).join("")}</ul></div>` : ""}
-    ${adding ? editor() : '<button type="button" class="btn ghost act-addbtn" data-act="addopen">+ Add an action</button>'}</details>`; };
+    ${adding ? editor() : '<button type="button" class="btn ghost act-addbtn" data-act="addopen">+ Add an action</button>'}
+    <p class="muted act-small">Your worker checks each one on their own screen before it goes in the note.</p></section>`; };
   // "Add to What we agreed" beside the entry it comes from: once it is there, it says so (and never adds it twice).
   const suggestBtn = (key) => { const s = suggested(A).find((x) => x.key === key); if (!s) return "";
     return s.added ? `<button type="button" class="act-added" data-act="seecard" data-v="${esc(s.added.id)}">✓ In What we agreed</button>`
       : `<button type="button" class="btn ghost sm act-tosugg" data-act="suggest" data-v="${esc(key)}">Add to What we agreed</button>`; };
 
   const WORK = {
-    budget: () => { const d = D("budget"); d.income ??= []; d.spend ??= []; const t = budgetTotals(d), per = d.per ?? "month";
+    budget: () => { const d = D("budget"); d.income ??= []; d.spend ??= []; const t = budgetTotals(d), per = d.per ?? "month", shares = boardShares(d), sh = Object.fromEntries(shares.map((x) => [x.id, x.share]));
       const tile = (x, kind) => `<li class="act-tile" id="row-${esc(x.id)}" data-id="${esc(x.id)}"${kind === "spend" ? ' draggable="true"' : ""}><div class="act-tile-h"><span class="act-tile-art">${tileArt(x.label)}</span><b>${esc(x.label)}</b>${x.check || !Number.isInteger(x.p) ? ' <span class="pill warn">To check</span>' : ""}</div>
         <div class="act-tile-b">
           <div class="act-tile-amt"><label class="sr" for="amt-${esc(x.id)}">Amount for ${esc(x.label)}</label><span aria-hidden="true">£</span><input id="amt-${esc(x.id)}" class="act-amt" inputmode="decimal" data-amt="${esc(x.id)}" value="${Number.isInteger(x.p) ? (x.p / 100).toFixed(2) : ""}" placeholder="?">
             ${kind === "spend" ? `<button type="button" class="act-step" data-act="nudge" data-v="${esc(x.id)}" data-s="-500" aria-label="£5 less for ${esc(x.label)}">−£5</button><button type="button" class="act-step" data-act="nudge" data-v="${esc(x.id)}" data-s="500" aria-label="£5 more for ${esc(x.label)}">+£5</button>` : ""}</div>
+          ${kind === "spend" ? `<div class="act-share"><span class="act-share-bar" aria-hidden="true"><i style="width:${sh[x.id] ?? 0}%"></i></span><span>${sh[x.id] ?? 0}% of money in</span></div>` : ""}
           ${kind === "spend" ? `<label class="sr" for="day-${esc(x.id)}">Bill day for ${esc(x.label)}</label><select id="day-${esc(x.id)}" data-day="${esc(x.id)}"><option value="">No bill day</option>${Array.from({ length: 31 }, (_, i) => `<option value="${i + 1}"${x.day === i + 1 ? " selected" : ""}>Goes out on day ${i + 1}</option>`).join("")}</select>` : ""}
           <div class="row"><button type="button" class="btn ghost sm" data-act="check" data-v="${esc(x.id)}" aria-pressed="${!!x.check}">To check</button><button type="button" class="btn ghost sm" data-act="delrow" data-v="${esc(x.id)}" aria-label="Remove ${esc(x.label)}">Remove</button></div></div></li>`;
       const add = (kind, ph) => `<div class="act-addrow"><label class="sr" for="new-${kind}">New ${kind === "income" ? "money in" : "money out"} line</label><input id="new-${kind}" placeholder="${ph}" maxlength="40"><label class="sr" for="newp-${kind}">Amount</label><input id="newp-${kind}" class="act-amt" inputmode="decimal" placeholder="£ (blank = check)"><button type="button" class="btn ghost" data-act="addrow" data-v="${kind}">Add</button></div>`;
       const bills = billsByDay(d), used = t.inP > 0 ? Math.min(100, Math.round((t.outP / t.inP) * 100)) : 0;
       return `<div class="seg" role="group" aria-label="Money per">${["week", "month"].map((k) => `<button type="button" data-act="per" data-v="${k}" aria-pressed="${per === k}">Per ${k}</button>`).join("")}</div>
         <div class="act-money"><div class="act-balance${t.left < 0 ? " short" : ""}" id="act-bal" tabindex="-1"><span class="label">${t.left < 0 ? "Short by" : "Left"} this ${per}</span><b>${money(Math.abs(t.left))}</b>
-          <div class="act-meter" aria-hidden="true"><i style="width:${t.left < 0 ? 100 : used}%"></i></div><span>In ${money(t.inP)} · Out ${money(t.outP)}</span>${A.delta ? `<span class="act-delta">${esc(A.delta)}</span>` : ""}</div>
+          <div class="act-meter" aria-hidden="true">${shares.map((x) => `<i style="width:${t.left < 0 ? Math.round(100 * (x.p ?? 0) / Math.max(1, t.outP)) : x.share}%"></i>`).join("")}</div><span>In ${money(t.inP)} · Out ${money(t.outP)} · ${used}% used</span>${A.delta ? `<span class="act-delta">${esc(A.delta)}</span>` : ""}</div>
         <div class="act-money-b"><h2>Money in</h2><ul class="act-tiles">${d.income.map((x) => tile(x, "income")).join("")}</ul>${add("income", "e.g. Universal Credit")}
-        <h2>Bills and spending</h2>${d.spend.length > 1 ? '<p class="muted act-small">Use −£5 and +£5, type an amount, or drag one card onto another to move money.</p>' : ""}<ul class="act-tiles" id="act-spend" tabindex="-1">${d.spend.map((x) => tile(x, "spend")).join("")}</ul>${add("spend", "e.g. Food, phone, gas")}</div></div>
+        <h2>Bills and spending</h2>${lvl() === "show" ? '<p class="act-eg">For example: Food £45 a week. Type it in the box, or tap +£5 until it\'s right.</p>' : ""}${d.spend.length > 1 ? '<p class="muted act-small">Use −£5 and +£5, type an amount, or drag one card onto another to move money (or use Move money below).</p>' : ""}<ul class="act-tiles" id="act-spend" tabindex="-1">${d.spend.map((x) => tile(x, "spend")).join("")}</ul>${add("spend", "e.g. Food, phone, gas")}</div></div>
         ${d.spend.length > 1 ? `<h2>Move money</h2><div class="act-move">
           <label class="sr" for="mv-from">From</label><select id="mv-from">${d.spend.map((x) => `<option value="${esc(x.id)}"${A.mv?.from === x.id ? " selected" : ""}>From ${esc(x.label)}</option>`).join("")}</select>
           <label class="sr" for="mv-to">To</label><select id="mv-to">${d.spend.map((x) => `<option value="${esc(x.id)}"${(A.mv?.to ?? d.spend[1]?.id) === x.id ? " selected" : ""}>To ${esc(x.label)}</option>`).join("")}</select>
@@ -141,8 +179,13 @@ export function openActivity(host, ctx) {
         ${v.state === "short" ? `<div class="label">What next for this job?</div>${chips(`vnext:${v.id}`, Object.entries(NEXT_STEPS), v.next ?? "", `Next step for ${v.title}`)}
           ${v.next ? `<div class="act-vac-next" id="vnext-${esc(v.id)}"><span>Next: <b>${esc(NEXT_STEPS[v.next])}</b></span>${app(v)}${suggestBtn(`vac-${v.id}`)}</div>` : app(v)}` : ""}</li>`;
       const comp = vs.filter((v) => v.state !== "out");
+      const looking = vs.filter((v) => v.state !== "short"), u = A.undo && vs.find((v) => v.id === A.undo.id);
       return `<h2>What matters to you?</h2>${chips("pref", [...PREFS, ...d.prefs.filter((p) => !PREFS.includes(p))].map((p) => [p, p]), d.prefs, "What matters to you in a job")}
-        ${vs.length ? `<ul class="act-vacs" id="jv-list" tabindex="-1">${vs.map(vac).join("")}</ul>` : ""}
+        ${lvl() === "show" ? '<p class="act-eg">For example: a kitchen job 15 minutes away on the bus, days only. Add the real advert, then tap Shortlist or Rule out.</p>' : ""}
+        ${vs.length ? `<div class="act-jobs"><section aria-labelledby="jv-h"><h2 id="jv-h">Jobs to compare</h2>${looking.length ? `<ul class="act-vacs" id="jv-list" tabindex="-1">${looking.map(vac).join("")}</ul>` : '<p class="muted" id="jv-list" tabindex="-1">All on your shortlist.</p>'}</section>
+          <section class="act-shortlist" aria-labelledby="sl-h"><h2 id="sl-h">My shortlist <span class="act-count">${short.length}</span></h2>
+          ${u ? `<div class="act-undo" role="status"><span>${u.state === "short" ? `Moved ${esc(u.title)} to your shortlist.` : `${esc(u.title)}: ${u.state === "out" ? "ruled out" : "taken off the shortlist"}.`}</span><button type="button" class="btn ghost sm" data-act="undo">Undo</button></div>` : ""}
+          ${short.length ? `<ul class="act-vacs">${short.map(vac).join("")}</ul>` : '<p class="muted">Tap Shortlist on a job and it moves here.</p>'}</section></div>` : ""}
         ${comp.length > 1 ? `<details class="act-add act-cmp"><summary>Compare side by side (${comp.length})</summary><div class="act-compare" role="region" aria-label="Jobs side by side" tabindex="0"><table><caption class="sr">Jobs side by side</caption><thead><tr><th scope="col">Job</th>${comp.map((v) => `<th scope="col">${esc(v.title)}</th>`).join("")}</tr></thead><tbody>
           ${FACTS.map(([k, w]) => `<tr class="${lit.has(k) ? "lit" : ""}"><th scope="row">${w}</th>${comp.map((v) => `<td>${esc(v[k] || "–")}</td>`).join("")}</tr>`).join("")}
           ${d.prefs.map((p) => `<tr><th scope="row">${esc(p)}?</th>${comp.map((v) => `<td>${v.fits?.[p] ? "✓ Yes" : "Not yet"}</td>`).join("")}</tr>`).join("")}</tbody></table></div></details>` : ""}
@@ -176,17 +219,36 @@ export function openActivity(host, ctx) {
     const ap = d.appt, tp = d.talk, has = (h) => d.help.includes(h), list = svcs();
     const slot = (id, label, value) => `<div class="act-slot${value ? " on" : ""}" id="${id}"><dt>${label}</dt><dd>${value ? esc(value) : '<span class="muted">Not yet</span>'}</dd></div>`;
     const apAt = ap.step ?? 0, tpAt = tp.step ?? 0;
-    const apptCard = has("Getting to an appointment") ? `<section class="act-space" id="sp-appt" aria-labelledby="sp-appt-h"><h2 id="sp-appt-h">Getting to the appointment</h2>
-      <div class="act-split"><dl class="act-apcard" aria-label="Your appointment card"><div class="act-apcard-top" aria-hidden="true">${ART.appointment}</div>
-          ${slot("ap-when-slot", "When", [ap.date && day(ap.date), ap.time].filter(Boolean).join(", ") + (ap.where ? ` · ${ap.where}` : ""))}${slot("ap-who-slot", "Who can help", ap.who === "on my own" ? "Going on my own" : ap.byWorker ? `${ap.who} (my worker)` : ap.who && ap.who[0].toUpperCase() + ap.who.slice(1))}
-          ${slot("ap-q-slot", "Questions to ask", (ap.q ?? []).join(" · "))}<div class="act-apcard-f">${suggestBtn("appt")}</div></dl>
-        <ol class="act-stps">${step(0, apAt, { id: "ap-1", t: "1. When is it?" }, `<div class="act-grid2">${field("ap-date", "Day", ap.date ?? "", 'type="date"')}${field("ap-time", "Time", ap.time ?? "", 'type="time"')}</div>
-            ${field("ap-where", "Where?", ap.where ?? "", 'maxlength="80" placeholder="e.g. The drop-in on the high street"')}`)}
-          ${step(1, apAt, { id: "ap-2", t: "2. Who can help you get there?" }, chips("apwho", [[me || "my worker", `${me || "My worker"} (my worker)`], ["a person I trust", "Someone I trust"], ["someone from the service", "Someone from the service"], ["on my own", "I'll go on my own"], ...list.map((s) => [s.name, s.name])], ap.who ?? "", "Who can help", "ap-who"))}
-          ${step(2, apAt, { id: "ap-3", t: "3. Questions to ask" }, `${chips("apq", QUESTIONS[k].map((x) => [x, x]), ap.q ?? [], "Questions to ask", "ap-q")}
-            <div class="act-addrow">${field("ap-ownq", "Your own question", "", 'maxlength="120" placeholder="e.g. Can I bring my sister?"')}<button type="button" class="btn ghost" data-act="apownq">Add</button></div>
-            <div class="label">Ready?</div>${chips("rcheck", APPT.map((x) => [x, x]), Object.keys(d.check).filter((x) => d.check[x]), "Ready for the appointment", "rc-check")}`)}</ol></div>
-        ${apAt < 2 ? `<button type="button" class="btn act-reveal" data-act="apnext">Next detail: ${apAt === 0 ? "who can help" : "questions to ask"}</button>` : ""}</section>` : "";
+    // Get ready for my appointment: three cards the tenant builds. A new question shows on its card at once; a changed date
+    // changes the plan at once; anything not known reads "To confirm". A short clip can sit beside the questions.
+    const plan = apptPlan(ap, me), qBy = ap.qBy ?? {}, eg = lvl() === "show";
+    const pc = (id, n, title, hear, body, sum) => `<article class="act-pc${sum.on ? " on" : ""}" id="pc-${id}" aria-labelledby="pc-${id}-h"><div class="act-pc-h"><span class="act-pc-n" aria-hidden="true">${n}</span><h3 id="pc-${id}-h">${title}</h3>${hearBtn(hear, title)}</div>
+      ${body}</article>`;
+    // My plan: the plan as it stands, updated at once by every card below (what they take away).
+    const tbc = '<span class="act-tbc">To confirm</span>';
+    const row = (id, label, html, on) => `<div class="act-mp-row${on ? " on" : ""}" id="${id}"><dt>${label}</dt><dd>${html}</dd></div>`;
+    const apptCard = has("Getting to an appointment") ? `<section class="act-plan" id="sp-appt" aria-labelledby="sp-appt-h"><div class="act-plan-top"><span class="act-plan-art">${ART.plan}</span><div><h2 id="sp-appt-h">Get ready for my appointment</h2>
+        <p class="muted">${plan.done} of 3 cards filled in. You can change any of it.</p></div></div>
+      <dl class="act-mp" aria-label="My plan so far">${row("ap-when-slot", "When", plan.known ? esc(plan.when) : tbc, plan.known)}${row("ap-where-slot", "Where", ap.where ? esc(plan.where) : tbc, !!ap.where)}${row("ap-who-slot", "Who could come", plan.who ? esc(plan.who) : "Not chosen yet", !!plan.who)}
+        ${row("ap-q-slot", "My questions", plan.q.length ? `<ol>${plan.q.map((x) => `<li>${esc(x)}</li>`).join("")}</ol>` : "None yet", plan.q.length > 0)}</dl>
+      <div class="act-pcs">
+      ${pc("when", 1, "When and where", "When and where is it? Add the details you know.", `${eg ? '<p class="act-eg">For example: Thursday at 2pm, at the drop-in on the high street.</p>' : ""}
+        <div class="act-grid2">${field("ap-date", "Day", ap.date ?? "", 'type="date"')}${field("ap-time", "Time (optional)", ap.time ?? "", 'type="time"')}</div>
+        ${field("ap-where", "Where?", ap.where ?? "", 'maxlength="80" placeholder="e.g. The drop-in on the high street"')}
+        ${ap.date ? '<button type="button" class="btn ghost sm" data-act="apnodate">I don\'t know the day yet</button>' : ""}`,
+        { id: "ap-when-slot", on: plan.known || !!ap.where, html: `<b>${esc(plan.when)}</b><span>${esc(plan.where)}</span>` })}
+      ${pc("who", 2, "Who could come with me?", "Who could come with you? Choose someone, or decide later.", chips("apwho", [[me || "my worker", `${me || "My worker"} (my worker)`], ["a person I trust", "Someone I trust"], ["someone from the service", "Someone from the service"], ["on my own", "I'll go on my own"], ...list.map((s) => [s.name, s.name]), [LATER, "Decide later"]], ap.who ?? "", "Who could come with me", "ap-who"),
+        { id: "ap-who-slot", on: !!plan.who, html: plan.who ? `<b>${esc(plan.who)}</b>` : '<span class="muted">Not chosen yet</span>' })}
+      ${pc("q", 3, "Questions I want to ask", "What questions do you want to ask? Say one, or type one.", `
+        ${plan.q.length ? `<ol class="act-qs" id="ap-q" tabindex="-1">${plan.q.map((x, i) => `<li id="apq-${i}"><span>${esc(x)}</span><span class="act-qtag ${qBy[x] === "worker" ? "w" : ""}">${qBy[x] === "worker" ? `${esc(meFirst)}'s observation` : `${esc(first)}'s question`}${qBy[x] === "voice" ? " · said aloud" : ""}</span>
+          <button type="button" class="btn ghost sm" data-act="apdelq" data-v="${i}" aria-label="Remove question: ${esc(x)}">Remove</button></li>`).join("")}</ol>` : '<p class="muted" id="ap-q" tabindex="-1">No questions yet.</p>'}
+        ${lis ? listenStrip() : `<div class="act-qbtns">${SR ? `<button type="button" class="btn" data-act="sayq"><span aria-hidden="true">${MIC}</span> Say a question</button>` : ""}<button type="button" class="btn ${SR ? "ghost" : ""}" data-act="typeq" aria-expanded="${!!A.qType || lvl() === "try"}"><span aria-hidden="true">⌨</span> Type a question</button></div>`}
+        ${A.qType || lvl() === "try" ? `<div class="act-addrow">${field("ap-ownq", "Your question", "", 'maxlength="160" data-enter="apownq" placeholder="e.g. Can I bring my sister?"')}<button type="button" class="btn" data-act="apownq">Add</button></div>` : ""}
+        ${lvl() !== "try" ? `<div class="label">Ideas to start with</div>${chips("apq", QUESTIONS[k].map((x) => [x, x]), plan.q, "Ideas for questions", "ap-q-ideas")}` : ""}
+        <div class="act-watch" data-clip-slot="1"></div>`,
+        { id: "ap-q-slot", on: plan.q.length > 0, html: plan.q.length ? `<b>${plan.q.length} question${plan.q.length > 1 ? "s" : ""} ready</b>` : '<span class="muted">Say or type one</span>' })}
+      </div>
+      <div class="act-plan-f"><div class="label">Ready on the day?</div>${chips("rcheck", APPT.map((x) => [x, x]), Object.keys(d.check).filter((x) => d.check[x]), "Ready for the appointment", "rc-check")}<div>${suggestBtn("appt")}</div></div></section>` : "";
     const talkSpace = has("Talking to a service") || has("Talking to someone") ? `<section class="act-space" id="sp-talk" aria-labelledby="sp-talk-h"><h2 id="sp-talk-h">Getting ready to talk to a service</h2>
       <div class="act-split"><ol class="act-script" aria-label="What you'll say">${[["Who", tp.to], ["You say", tp.say], ["You ask", tp.ask], ["If they can't help today", tp.ifnot]].map(([w, v], i) => `<li class="${v ? "on" : ""}" id="tp-b${i}"><span>${w}</span><b>${v ? esc(v) : "…"}</b></li>`).join("")}<li class="act-script-f">${suggestBtn("talk")}</li></ol>
         <ol class="act-stps">${step(0, tpAt, { id: "tp-1", t: "1. Who will you talk to?" }, `${list.length ? chips("tpto", list.map((s) => [s.name, s.name]), tp.to ?? "", "Who you'll talk to", "tp-to") : ""}
@@ -217,13 +279,21 @@ export function openActivity(host, ctx) {
     addAction: ({ what, who, when, status } = {}) => { const n = A.cards.length, c = addCard(A, { text: what, owner: OWNERS(first, me).some(([k]) => k === who) ? who : "tenant", due: when || "", status: STATUS[status] ? status : "discussed", by: by() });
       if (c && A.cards.length > n) flash.push(`card-${c.id}`); return c; } });
 
-  const work = () => { const k = A.flow, f = FLOWS[k], t = f?.title ?? (k === "own" ? "Something else" : "Talk it through");
-    return `<div class="act-who seg" role="group" aria-label="Who is using the screen">${[["tenant", first], ["worker", me || "Worker"]].map(([v, w]) => `<button type="button" data-act="by" data-v="${v}" aria-pressed="${by() === v}">${esc(w)} is typing</button>`).join("")}</div>
-    <div class="act-grid${enter ? " act-enter" : ""}"><div class="act-goalbar"><span class="act-gb-art">${f?.card?.art ?? artFor(k)}</span><div class="act-gb-goal"><span class="act-k">Today's goal</span><h1 id="act-h" tabindex="-1">${esc(t)}</h1></div>
-        <div class="act-gb-next" id="act-next"><span class="act-k">Next useful step</span><b>${esc(nextUp(A, k))}</b></div><div class="act-watch" id="act-watch"></div></div>
+  // Whose words: the tenant's answer, or the worker's own observation typed in for them (shown on what they enter).
+  const work = () => { const k = A.flow, f = FLOWS[k], t = FLOWS[k] ? shownTitle(A, k) : k === "own" ? "Something else" : "Talk it through", n = agreed().length;
+    return `<div class="act-grid${enter ? " act-enter" : ""}"><div class="act-goalbar"><span class="act-gb-art" id="act-gb-art">${artOf(k)}</span><div class="act-gb-goal"><span class="act-k">Today's goal</span><h1 id="act-h" tabindex="-1">${esc(t)}</h1></div>
+        <div class="act-gb-next" id="act-next"><span class="act-k">Next useful step</span><b>${esc(nextUp(A, k))}</b> ${hearBtn(nextUp(A, k), "the next step")}</div>
+        <div class="act-gb-tools">${levelSeg()}<div class="act-who seg" role="group" aria-label="Whose words?">${[["tenant", `${first}'s answer`], ["worker", `${meFirst}'s observation`]].map(([v, w]) => `<button type="button" data-act="by" data-v="${v}" aria-pressed="${by() === v}">${esc(w)}</button>`).join("")}</div></div>
+        <div class="act-watch" data-clip-slot="0"></div></div>
       <main class="act-work" aria-labelledby="act-h" id="act-work">${WORK[k] ? WORK[k]() : f?.view ? f.view(D(k), fctx()) : WORK.talk()}</main>${side()}</div>
-    <footer class="act-bar"><button type="button" class="btn ghost" data-act="view" data-v="choose">Change topic</button><button type="button" class="btn" data-act="view" data-v="back">${A.ret ? "Back to Read back" : "Read it back"}</button></footer>`; };
+    <footer class="act-bar"><button type="button" class="btn ghost act-seeagreed" data-act="side" data-v="open" aria-controls="act-side"><span class="act-wide">See what we agreed</span><span class="act-narrow">Agreed actions (${n})</span></button>
+      <button type="button" class="btn" data-act="view" data-v="back">${A.ret ? "Back to Read back" : "Read back"}</button></footer>`; };
+  // Dictation for a question: a gentle mic pulse, Listening, a timer and a big Stop. The voice branch owns the deeper recap.
+  let lis = null;
+  const listenStrip = () => `<div class="act-listen" role="group" aria-label="Listening"><span class="act-mic" aria-hidden="true">${MIC}</span><b>Listening</b><span class="act-timer" id="act-timer">0:00</span>
+    <p class="act-heard" id="act-heard" aria-live="polite">${esc(lis?.text || "Say your question now.")}</p><button type="button" class="btn act-stop" data-act="stopq">Stop</button></div>`;
 
+  const takeHtml = (take) => take.map((b) => `<section class="act-tk" data-area="${AREA[b.k] ?? "appt"}"><h3>${esc(b.title)}</h3><dl>${b.rows.map(([l, v]) => `<div><dt>${esc(l)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl></section>`).join("");
   const back = () => { const list = readBack(A, first, me);
     const item = (s) => { const st = A.rb?.[s.id];
       return `<li id="rb-${esc(s.id)}" class="act-rbc ${st ?? ""}" tabindex="-1"><p>${esc(s.short ?? s.text)}</p>
@@ -231,15 +301,22 @@ export function openActivity(host, ctx) {
         <div class="row">${[["ok", "That's right"], ["change", "Change"], ["pass", "Pass"]].map(([k, w]) => `<button type="button" class="btn ghost sm" data-act="rb" data-v="${esc(s.id)}" data-s="${k}" aria-pressed="${st === k}"${k === "change" && s.ref ? ` aria-label="Change: go back to this part"` : ""}>${w}</button>`).join("")}</div>
         ${st === "change" && !s.ref ? `<label class="label" for="ch-${esc(s.id)}">What should it say?</label><input id="ch-${esc(s.id)}" data-change="${esc(s.id)}" value="${esc(A.changes?.[s.id] ?? "")}" maxlength="200">` : ""}
         ${A.changes?.[s.id] ? `<p class="act-ch">Change: "${esc(A.changes[s.id])}"</p>` : ""}</li>`; };
-    return `<main class="act-main act-back"><h1 id="act-h" tabindex="-1">Read it back</h1><p class="act-lead">Is this right? You can change any part, or pass.</p>
-    ${list.length ? `<div class="act-rbgs">${GROUPS.map(([g, w]) => { const mine = list.filter((s) => s.grp === g); return mine.length ? `<section class="act-rbg" aria-labelledby="rbg-${g}"><h2 id="rbg-${g}">${w}</h2><ol class="act-rb">${mine.map(item).join("")}</ol></section>` : ""; }).join("")}</div>` : '<p class="muted">Nothing to read back yet.</p>'}
+    const take = takeaway(A, first, me);
+    return `<main class="act-main act-back"><h1 id="act-h" tabindex="-1">Read it back</h1><p class="act-lead">Is this right? You can change any part, or pass. ${hearBtn("Is this right? You can change any part, or pass.", "the question")}</p>
+    <div class="act-end"><div class="act-rbgs">${GROUPS.map(([g, w]) => { const mine = list.filter((s) => s.grp === g);
+      return `<section class="act-rbg" aria-labelledby="rbg-${g}"><h2 id="rbg-${g}">${w}</h2>${mine.length ? `<ol class="act-rb">${mine.map(item).join("")}</ol>` : '<p class="muted">Nothing here yet.</p>'}</section>`; }).join("")}</div>
+      <aside class="act-take" id="act-take" aria-labelledby="act-take-h"><h2 id="act-take-h">To take away</h2><p class="muted act-small">What you made today. Keep it on screen, or print it.</p>
+        ${take.length ? takeHtml(take) : '<p class="muted">Nothing to take away yet.</p>'}
+        ${hiddenPrivate(A) ? '<p class="muted act-small">Some private parts are not shown. Your worker can show them.</p>' : ""}
+        ${take.length ? '<button type="button" class="btn ghost act-print" data-act="print"><span aria-hidden="true">🖨</span> Print to keep</button>' : ""}</aside></div>
     <footer class="act-bar"><button type="button" class="btn ghost" data-act="view" data-v="${A.flow ? "work" : "choose"}">Back</button><button type="button" class="btn" data-act="finish">We're done</button></footer></main>`; };
 
   // ---------- Draw, keeping focus where it was ----------
   const keyOf = (el) => (!el || el === document.body ? "" : el.id ? `#${CSS.escape(el.id)}` : el.dataset?.act ? ["act", "v", "s", "p"].filter((x) => el.dataset[x] != null).map((x) => `[data-${x}="${CSS.escape(el.dataset[x])}"]`).join("") : "");
   const draw = (focus = keyOf(document.activeElement)) => {
     const scroll = dlg.querySelector(".act-in")?.scrollTop ?? 0;
-    dlg.innerHTML = `<div class="act-in">${top()}${A.view === "work" && A.flow ? work() : A.view === "back" ? back() : choose()}</div>`;
+    Object.assign(dlg.dataset, { area: AREA[A.flow] ?? "appt", level: lvl(), size: A.size ?? 0 });
+    dlg.innerHTML = `<div class="act-in">${top()}${A.pause ? pauseBox() : A.view === "work" && A.flow ? work() : A.view === "back" ? back() : choose()}</div>`;
     dlg.querySelector(".act-in").scrollTop = scroll;
     (focus ? dlg.querySelector(focus) : null)?.focus({ preventScroll: true });
     const root = dlg.querySelector("#act-work"), f = FLOWS[A.flow];
@@ -248,12 +325,15 @@ export function openActivity(host, ctx) {
     flash = []; enter = false; A.delta = "";
     wireDrag(); offerClip(); PRACTICE[A.flow]?.wire?.(dlg, api);
   };
+  // Motion that follows the thing that moved: an element animates from where it was to where it is now (FLIP).
+  const flip = (sel, from, ms = 220) => { const el = dlg.querySelector(sel), to = el?.getBoundingClientRect(); if (!from || !to?.width || reduced()) return;
+    el.animate([{ transformOrigin: "top left", transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width})` }, { transformOrigin: "top left", transform: "none" }], { duration: ms, easing: "cubic-bezier(.2,.8,.2,1)" }); };
   const go = (view) => { A.view = view; store(); draw(""); dlg.querySelector(".act-in").scrollTop = 0; dlg.querySelector("#act-h")?.focus(); };
   const save = (msg) => { store(); draw(); if (msg) say(msg); };
   const say = (msg) => { const s = dlg.querySelector("#act-cmsg") ?? dlg.querySelector("#mv-msg"); toast(msg); if (s) s.textContent = msg; const l = dlg.querySelector("#act-say"); if (l) l.textContent = msg; };
   const hide = () => { if (dlg.open) dlg.close(); };
   dlg.addEventListener("cancel", (e) => { if (dlg.querySelector("dialog[open]")) return; e.preventDefault(); hide(); }); // Esc: the discreet exit
-  dlg.addEventListener("close", () => { dlg.remove(); ctx.onClose?.(); });
+  dlg.addEventListener("close", () => { lis?.rec.abort(); clearInterval(lis?.tick); lis = null; if ("speechSynthesis" in window) speechSynthesis.cancel(); dlg.remove(); ctx.onClose?.(); });
   // Go to an entry (Read back's Change, a suggestion's card): open whatever hides it, bring it into view, focus it.
   const reach = (sel) => { const el = dlg.querySelector(sel); if (!el) return dlg.querySelector("#act-h")?.focus();
     el.closest("details:not([open])")?.setAttribute("open", ""); el.scrollIntoView({ block: "center", behavior: reduced() ? "auto" : "smooth" });
@@ -261,8 +341,8 @@ export function openActivity(host, ctx) {
 
   // Watch and try: a short clip beside the step, if there is one for this topic (no-op without /videolib.js).
   const offerClip = () => { if (A.view !== "work" || !FLOWS[A.flow]) return;
-    watchClips().then((w) => { const slot = dlg.querySelector("#act-watch"), v = w?.videosFor?.([A.flow])?.[0]; if (!slot || !v) return;
-      slot.innerHTML = `<button type="button" class="btn ghost sm" id="act-watch-b">▶ Watch and try: ${esc(v.title)}${v.minutes ? ` (${v.minutes} min)` : ""}</button>`;
+    watchClips().then((w) => { const slot = dlg.querySelector('[data-clip-slot="1"]') ?? dlg.querySelector('[data-clip-slot="0"]'), v = w?.videosFor?.([A.flow])?.[0]; if (!slot || !v) return;
+      slot.innerHTML = `<button type="button" class="btn ghost sm" id="act-watch-b">▶ Watch and try: ${esc(v.private && !A.named ? "a short clip" : v.title)}${v.minutes ? ` (${v.minutes} min)` : ""}</button>${slot.dataset.clipSlot === "1" ? '<span class="muted act-small">Then come back to this card.</span>' : ""}`;
       slot.querySelector("button").onclick = () => { const at = dlg.querySelector(".act-in").scrollTop;
         w.openWatch(dlg, { L, saved, first, list: [v], id: v.id, toast, onReal: () => {}, onClose: () => { dlg.querySelector(".act-in").scrollTop = at; dlg.querySelector("#act-watch-b")?.focus({ preventScroll: true }); } }); }; }); };
 
@@ -270,16 +350,27 @@ export function openActivity(host, ctx) {
   const toggle = (arr, v) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
   // Keep what is typed in the action editor across redraws (a chip tap, a topic change), so nothing typed is lost.
   const keepEditor = () => { if (adding && dlg.querySelector("#act-ctext")) Object.assign(adding, { text: val("act-ctext"), due: val("act-cdue"), kind: val("act-ckind") }); };
-  const pick = (v, b) => { chooseFlow(A, v); enter = true; store();
+  // Choose a topic: its picture carries into the activity's header (reduced motion: straight there).
+  const pick = (v, b) => { const from = b?.querySelector(".act-goal-art .art, .act-goal-art svg")?.getBoundingClientRect(); chooseFlow(A, v); enter = true; store();
     if (reduced() || !b) return go("work");
-    b.classList.add("act-picked"); dlg.querySelector(".act-main")?.classList.add("act-leaving"); setTimeout(() => go("work"), 160); };
+    b.classList.add("act-picked"); dlg.querySelector(".act-main")?.classList.add("act-leaving"); setTimeout(() => { go("work"); flip("#act-gb-art svg", from, 380); }, 140); };
   const H = {
     hide, view: (v) => { keepEditor(); if (v !== "work") A.ret = ""; go(v); },
     flow: (v, b) => { keepEditor(); adding = null; pick(v, b); },
     ownopen: () => { A.ownOpen = !A.ownOpen; draw(); if (A.ownOpen) dlg.querySelector("#act-own")?.focus(); },
     own: () => { const t = val("act-own"); if (!t) return say("Write it in a few words first."); A.own = t; adding = null; pick("own", dlg.querySelector("#goal-own")); },
     pass: () => { A.passed = !A.flows.length && !A.own; A.view = "choose"; store(); toast(A.passed ? `${first} chose not to do an activity today. That's fine.` : "Stopped here. That's fine."); hide(); }, // after some work: stop, keep what was done
-    by: (v) => { A.by = v; save(); },
+    by: (v) => { A.by = v; save(v === "worker" ? `${meFirst}'s observation: what you type now is marked as yours.` : `${first}'s answer: what you type now is marked as theirs.`); },
+    level: (v) => { A.level = v; save(`${LEVELS.find(([k]) => k === v)[1]}.`); },
+    size: (v) => { A.size = +v; save(); },
+    help: () => { A.helpOpen = !A.helpOpen; draw(); },
+    pause: (v) => { A.pause = v; store(); draw(""); dlg.querySelector("#act-pause-h")?.focus(); },
+    resume: () => { A.pause = ""; store(); draw(""); dlg.querySelector("#act-h")?.focus(); },
+    hear: (v) => { const cap = dlg.querySelector("#act-cap"); speechSynthesis.cancel(); const u = Object.assign(new SpeechSynthesisUtterance(v), { lang: "en-GB", rate: 0.95 });
+      u.onend = () => { if (cap?.isConnected) cap.textContent = ""; }; speechSynthesis.speak(u); if (cap) cap.textContent = `Reading aloud: “${v}”`; },
+    side: (v) => { if (wide()) return reach("#act-side-h"); A.sideOpen = v === "open"; store(); draw(""); dlg.querySelector(A.sideOpen ? "#act-side-h" : ".act-seeagreed")?.focus(); },
+    print: () => { const take = takeaway(A, first, me);
+      import("/actions.js").then((m) => m.printDoc(`${first}: to take away`, `<h1>To take away</h1>${takeHtml(take)}`)).catch(() => say("Printing is not available here. Keep it on screen instead.")); },
     // What we agreed
     addopen: () => { adding = { owner: "tenant" }; A.sideOpen = true; draw(); dlg.querySelector("#act-ctext")?.focus(); },
     addcancel: () => { adding = null; draw(); dlg.querySelector(".act-addbtn")?.focus(); },
@@ -308,8 +399,14 @@ export function openActivity(host, ctx) {
     // Job
     pref: (v) => { const d = D("job"); d.prefs = toggle(d.prefs, v); save(); },
     fit: (v, b) => { const x = D("job").vacancies.find((y) => y.id === v); (x.fits ??= {})[b.dataset.p] = !x.fits[b.dataset.p]; save(); },
-    vstate: (v, b) => { const x = D("job").vacancies.find((y) => y.id === v); x.state = x.state === b.dataset.s ? "" : b.dataset.s; x.by = by();
-      const d = D("job"); if (x.state !== "short" && d.app.vac === v) d.app = {}; if (x.state === "short" && !d.app.vac) d.app.vac = v; flash.push(`vac-${v}`); save(x.state === "out" ? `Ruled out ${x.title}.` : x.state ? `Shortlisted ${x.title}.` : ""); },
+    // Shortlist a job: its card moves into My shortlist, with Undo beside it.
+    vstate: (v, b) => { const x = D("job").vacancies.find((y) => y.id === v), from = dlg.querySelector(`#vac-${CSS.escape(v)}`)?.getBoundingClientRect();
+      A.undo = { id: v, prev: x.state ?? "", title: x.title }; x.state = x.state === b.dataset.s ? "" : b.dataset.s; x.by = by(); A.undo.state = x.state;
+      const d = D("job"); if (x.state !== "short" && d.app.vac === v) d.app = {}; if (x.state === "short" && !d.app.vac) d.app.vac = v; flash.push(`vac-${v}`);
+      save(x.state === "out" ? `Ruled out ${x.title}.` : x.state ? `Moved ${x.title} to your shortlist.` : ""); flip(`#vac-${CSS.escape(v)}`, from, 240); },
+    undo: () => { const u = A.undo, x = u && D("job").vacancies.find((y) => y.id === u.id); if (!x) return; const from = dlg.querySelector(`#vac-${CSS.escape(u.id)}`)?.getBoundingClientRect();
+      x.state = u.prev; A.undo = null; const d = D("job"); if (x.state !== "short" && d.app.vac === u.id) d.app = {}; flash.push(`vac-${u.id}`); save(`Undone: ${x.title} is back where it was.`);
+      flip(`#vac-${CSS.escape(u.id)}`, from, 240); dlg.querySelector(`#vac-${CSS.escape(u.id)} [data-act=vstate]`)?.focus(); },
     addjob: () => { const t = val("jv-title"); if (!t) { say("Give the job a name first."); return dlg.querySelector("#jv-title").focus(); }
       const v = { id: newId("v"), title: t, employer: val("jv-employer"), hours: val("jv-hours"), where: val("jv-where"), travel: val("jv-travel"), pay: val("jv-pay"), by: by() }; D("job").vacancies.push(v); flash.push(`vac-${v.id}`); save(`Added ${t}.`); },
     exhelp: (v) => { A.exHelp = v; draw(); },
@@ -322,15 +419,30 @@ export function openActivity(host, ctx) {
     gate: (v) => { const d = D(A.flow); d.ok = true; d.optOut = v === "no"; save(v === "no" ? "That's fine. Nothing more is asked." : ""); dlg.querySelector("#act-h")?.focus(); },
     goal: (v) => { const d = D(A.flow); d.goal = d.goal === v ? "" : v; save(); },
     helpw: (v) => { const d = D(A.flow), on = !d.help.includes(v); d.help = toggle(d.help, v); const sp = { "Getting to an appointment": "sp-appt", "Talking to a service": "sp-talk", "Talking to someone": "sp-talk" }[v] ?? "sp-plan";
-      if (on) flash.push(sp); save(on ? `${v}: its space is open below.` : ""); },
+      if (on) flash.push(sp); save(on ? `${v}: its space is open below.` : ""); if (on) dlg.querySelector(`#${sp}`)?.scrollIntoView({ block: "start", behavior: reduced() ? "auto" : "smooth" }); },
     sit: (v) => { const d = D(A.flow); d.situations = toggle(d.situations, v); save(); },
     plhow: (v) => { const p = D(A.flow).plan; p.how = p.how === v ? "" : v; save(); },
     offer: (v) => { const d = D(A.flow); d.offer = d.offer === v ? "" : v; save(); },
     rcheck: (v) => { const d = D(A.flow); d.check[v] = !d.check[v]; save(); },
     apnext: () => { const ap = D(A.flow).appt; ap.step = Math.min(2, (ap.step ?? 0) + 1); flash.push(`stp-ap-${ap.step + 1}`); save(); reach(ap.step === 1 ? "#ap-who" : "#ap-q"); },
     apwho: (v, b) => { const ap = D(A.flow).appt; ap.who = ap.who === v ? "" : v; ap.byWorker = !!ap.who && v === (me || "my worker"); landed("ap-who-slot", ap.who && `${b.textContent.replace("✓", "").trim()}: on your appointment card.`); },
-    apq: (v) => { const ap = D(A.flow).appt; ap.q = toggle(ap.q ?? [], v); landed("ap-q-slot", ap.q.includes(v) && `Added to your questions: ${v}`); },
-    apownq: () => { const t = val("ap-ownq"); if (!t) return say("Write the question first."); const ap = D(A.flow).appt; ap.q = [...new Set([...(ap.q ?? []), t])]; landed("ap-q-slot", `Added to your questions: ${t}`); dlg.querySelector("#ap-ownq")?.focus(); },
+    // Questions: a new one shows on the card at once, marked as theirs (or the worker's), and said aloud if it came by voice.
+    apq: (v) => { const ap = D(A.flow).appt; if ((ap.q ?? []).includes(v)) { ap.q = ap.q.filter((x) => x !== v); return landed("ap-q-slot", `Removed: ${v}`); }
+      addQuestion(ap, v, by()); flash.push(`apq-${ap.q.length - 1}`); landed("ap-q-slot", `Added to your questions: ${v}`); },
+    apownq: () => { const t = val("ap-ownq"); if (!t) { say("Write the question first."); return dlg.querySelector("#ap-ownq")?.focus(); } const ap = D(A.flow).appt, q = addQuestion(ap, t, by());
+      if (!q) return say("That question is already on your card."); flash.push(`apq-${ap.q.length - 1}`); landed("ap-q-slot", `Added to your questions: ${q}`); dlg.querySelector("#ap-ownq")?.focus(); },
+    apdelq: (v) => { const ap = D(A.flow).appt, q = ap.q.splice(+v, 1)[0]; delete ap.qBy?.[q]; landed("ap-q-slot", `Removed: ${q}`); dlg.querySelector("#pc-q-h")?.focus(); },
+    apnodate: () => { const ap = D(A.flow).appt; ap.date = ""; landed("ap-when-slot", "The day is now: to confirm."); dlg.querySelector("#ap-date")?.focus(); },
+    typeq: () => { A.qType = !A.qType; draw(); dlg.querySelector("#ap-ownq")?.focus(); },
+    sayq: () => { if (!SR || lis) return; const rec = Object.assign(new SR(), { lang: "en-GB", interimResults: true, maxAlternatives: 1 });
+      lis = { rec, text: "", t0: Date.now() }; draw(); dlg.querySelector("[data-act=stopq]")?.focus();
+      lis.tick = setInterval(() => { const el = dlg.querySelector("#act-timer"), n = Math.floor((Date.now() - (lis?.t0 ?? Date.now())) / 1000); if (el) el.textContent = `${Math.floor(n / 60)}:${String(n % 60).padStart(2, "0")}`; }, 500);
+      rec.onresult = (e) => { lis.text = [...e.results].map((x) => x[0].transcript).join(""); const h = dlg.querySelector("#act-heard"); if (h) h.textContent = lis.text; };
+      rec.onerror = (e) => say(e.error === "not-allowed" ? "The microphone is blocked here. Type the question instead." : "Didn't catch that. Try again, or type it.");
+      rec.onend = () => { const t = lis?.text ?? ""; clearInterval(lis?.tick); lis = null; if (!dlg.open) return; const ap = D(A.flow).appt, q = addQuestion(ap, t, by() === "worker" ? "worker" : "voice");
+        if (q) { flash.push(`apq-${ap.q.length - 1}`); landed("ap-q-slot", `Added to your questions: ${q}`); } else draw(); dlg.querySelector("[data-act=sayq]")?.focus(); };
+      try { rec.start(); } catch { clearInterval(lis.tick); lis = null; draw(); say("The microphone isn't available. Type the question instead."); } },
+    stopq: () => lis?.rec.stop(),
     tpnext: () => { const tp = D(A.flow).talk; tp.step = Math.min(3, (tp.step ?? 0) + 1); flash.push(`stp-tp-${tp.step + 1}`); save(); reach(`#stp-tp-${tp.step + 1}`); },
     tpto: (v) => { const tp = D(A.flow).talk; tp.to = tp.to === v ? "" : v; landed("tp-b0", tp.to && `You'll talk to ${tp.to}.`); },
     tpsay: (v) => { const tp = D(A.flow).talk; tp.say = v; landed("tp-b1", "Added: what you'll say."); },
@@ -371,16 +483,15 @@ export function openActivity(host, ctx) {
     else if (t.id === "tp-other" || t.id === "tp-to") d.talk.to = t.value;
     else return; store(); });
   dlg.addEventListener("change", (e) => { const t = e.target;
-    if (t.dataset.amt) { const x = rowOf(t.dataset.amt), p = t.value.trim() ? pence(t.value) : null;
-      if (t.value.trim() && p === null) { say("Type an amount like 12.50, or leave it blank to check later."); return t.focus(); }
-      x.p = p; if (p === null) x.check = true; x.by ??= by(); return changed(x, `${x.label}: ${p === null ? "to check" : money(p)}`); }
+    if (t.dataset.amt) { const res = setAmount(D("budget"), t.dataset.amt, t.value); if (!res.ok) { say(res.msg); return t.focus(); }
+      const x = rowOf(t.dataset.amt); x.by ??= by(); return changed(x, `${x.label}: ${Number.isInteger(x.p) ? money(x.p) : "to check"}`); }
     if (t.dataset.day) { rowOf(t.dataset.day).day = +t.value || 0; return save(); }
     if (t.id === "app-vac") { D("job").app.vac = t.value; return save(); }
     if (t.id === "app-deadline") { D("job").deadline = t.value; return save(); }
     if (t.id === "pl-date") { D(A.flow).plan.date = t.value; return save(t.value ? `Plan date: ${day(t.value)}` : ""); }
-    if (t.id === "ap-date" || t.id === "ap-time") { D(A.flow).appt[t.id.slice(3)] = t.value; return landed("ap-when-slot", t.value && `${t.id === "ap-date" ? day(t.value) : t.value} is on your appointment card.`); }
-    if (t.id === "ap-where" || t.id === "tp-say" || t.id === "tp-ask" || t.id === "tp-other" || t.id === "tp-to") return landed({ "ap-where": "ap-when-slot", "tp-say": "tp-b1", "tp-ask": "tp-b2" }[t.id] ?? "tp-b0", ""); });
-  dlg.addEventListener("toggle", (e) => { if (e.target.id === "act-side" && !wide()) { A.sideOpen = e.target.open; store(); } }, true);
+    if (t.id === "ap-date" || t.id === "ap-time") { D(A.flow).appt[t.id.slice(3)] = t.value; return landed("ap-when-slot", t.id === "ap-date" && !t.value ? "The day is now: to confirm." : t.value && `${t.id === "ap-date" ? day(t.value) : t.value} is on your plan.`); }
+    if (t.id === "ap-where" || t.id === "tp-say" || t.id === "tp-ask" || t.id === "tp-other" || t.id === "tp-to") return landed({ "ap-where": "ap-where-slot", "tp-say": "tp-b1", "tp-ask": "tp-b2" }[t.id] ?? "tp-b0", ""); });
+  dlg.addEventListener("keydown", (e) => { const t = e.target; if (e.key === "Enter" && t.tagName === "INPUT" && t.dataset.enter && !t.closest(".fl")) { e.preventDefault(); H[t.dataset.enter]?.(); } });
   // A phone keyboard: the bottom bar steps aside so it never covers the field being typed in.
   dlg.addEventListener("focusin", (e) => { if (e.target.matches("input:not([type=checkbox]), textarea, select")) dlg.classList.add("typing"); });
   dlg.addEventListener("focusout", () => setTimeout(() => { if (!dlg.querySelector(":focus")?.matches("input, textarea, select")) dlg.classList.remove("typing"); }, 50));
@@ -405,10 +516,12 @@ export function openActivity(host, ctx) {
 export function staffHtml(A, { first, me }) {
   const has = A && (A.flows?.length || A.cards?.length || A.own || A.passed || A.watched?.length);
   const open = `<button type="button" class="btn lv-act-open" data-act-open>${has ? "Open the shared screen" : `Do it together on screen with ${esc(first)}`}</button>`;
-  if (!has) return `<div class="act-staff">${open}<p class="muted">Choose together, work on it on the screen, and read it back. You can hide it at any time.</p></div>`;
   const tick = (key, on, label) => `<label class="act-tick"><input type="checkbox" id="st-${esc(key.replace(/[^\w-]/g, "-"))}" data-st="${esc(key)}"${on ? " checked" : ""}> <span>${label}</span></label>`;
+  // The worker decides what the shared screen shows: private topics have plain names there unless this is ticked.
+  const named = tick("named", A?.named, `Show private topics by name on the shared screen <span class="muted">(otherwise "A private check-in")</span>`);
+  if (!has) return `<div class="act-staff">${open}<p class="muted">Choose together, work on it on the screen, and read it back. You can hide it at any time.</p>${named}</div>`;
   const flows = (A.flows ?? []).filter((k) => FLOWS[k]), job = A.data?.job, note = noteLines(A, {}, { first, me });
-  return `<div class="act-staff" role="group" aria-labelledby="act-st-h"><h3 id="act-st-h">Shared activity <span class="muted">(only you see this part)</span></h3>${open}
+  return `<div class="act-staff" role="group" aria-labelledby="act-st-h"><h3 id="act-st-h">Shared activity <span class="muted">(only you see this part)</span></h3>${open}${named}
     ${A.passed ? `<p>${esc(first)} chose not to do an activity today.</p>` : ""}
     ${(A.watched ?? []).map((w) => `<div class="act-st-watch"><label class="label" for="wd-${esc(w.id)}">Watch and try: ${esc(w.title)}. What was practised?</label>
       <select id="wd-${esc(w.id)}" data-wdid="${esc(w.id)}">${Object.entries(WATCHED).map(([k, t]) => `<option value="${k}"${w.did === k ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>
@@ -434,8 +547,10 @@ export function staffHtml(A, { first, me }) {
 export function wireStaff(box, ctx) {
   const A = ctx.L.act, store = () => ctx.saved.store();
   box.querySelector("[data-act-open]")?.addEventListener("click", ctx.open);
+  box.querySelector('[data-st="named"]')?.addEventListener("change", (e) => { (ctx.L.act ??= { view: "choose", flows: [], data: {}, cards: [], by: "tenant" }).named = e.target.checked; store(); });
   if (!A) return;
   box.querySelectorAll("[data-st]").forEach((i) => (i.onchange = () => { const [k, a, b] = i.dataset.st.split(":"), on = i.checked, card = A.cards?.find((c) => c.id === a);
+    if (k === "named") return;
     if (k === "own") (A.checked ??= {}).own = on;
     if (k === "watch") (A.checked ??= {})[`watch:${a}`] = on;
     if (k === "share" && a === "watch") { (A.shareOk ??= {})[`watch:${b}`] = on; store(); return ctx.redraw(); }
