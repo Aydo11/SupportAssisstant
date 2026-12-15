@@ -14,6 +14,7 @@ const I = {
   back: ic('<path d="M15 5l-7 7 7 7"/>', 24), next: ic('<path d="M9 5l7 7-7 7"/>', 24),
 };
 const WORD = { done: "done", not: "not today", no: "they said no" };
+const OUT_WORD = { done: "Done", not: "Not today", no: "They said no" };
 const st = (s, cur) => (s.key === cur ? "now" : s.done || (s.n && s.marked === s.n) ? "done" : "todo");
 const curIx = (x) => x.stages.findIndex((s) => s.key === x.cur);
 const NAME = { route: "Stop", cards: "Round", climb: "Level" };
@@ -54,12 +55,12 @@ function mountA(el, x, prev, reduced) {
 
 // ---------- Cards: a card table ----------
 function sceneB(x) {
-  const left = x.total - x.marked, s = x.stages[curIx(x)], played = x.tasks.filter((t) => t.s).slice(-4);
+  const left = x.total - x.marked, s = x.stages[curIx(x)], played = x.tasks.filter((t) => t.s).slice(-3);
   return `<div class="gm-felt"></div><div class="gm-table">
     <div class="gm-deck" role="img" aria-label="${left} cards left in the deck">${Array.from({ length: Math.min(left, 4) }, (_, k) => `<i style="--k:${k}"></i>`).join("")}<b>${left}</b><span>left</span></div>
     <div class="gm-round"><span class="gm-kicker">Round ${curIx(x) + 1} of 4</span><b>${esc(s?.title)}</b>
       <span class="gm-pips" aria-label="${s?.marked} of ${s?.n} in this round">${x.tasks.filter((t) => t.stage === x.cur).map((t) => `<i class="${t.s}${t.i === x.at ? " here" : ""}"></i>`).join("")}</span></div>
-    <div class="gm-discard" role="img" aria-label="${x.marked} played">${played.map((t, k) => `<i class="${t.s}" style="--k:${k}"></i>`).join("")}<b>${x.marked}</b><span>played</span></div></div>`;
+    <div class="gm-discard" role="img" aria-label="${x.marked} played">${played.map((t, k) => `<i class="${t.s}" style="--k:${k}"><em>${esc(OUT_WORD[t.s])}</em><small>${esc(t.title.replace(/^Ask: /, ""))}</small></i>`).join("")}<b>${x.marked}</b><span>played</span></div></div>`;
 }
 // Drag a hand card up onto the table to play it (a tap does the same).
 export function wireHand(dock, play) {
@@ -132,8 +133,12 @@ export function doneMoment(d, card, k, root, reduced) {
     const hand = root.querySelector(`.gm-dock [data-gm-out="${k}"]`), pile = root.querySelector(".gm-discard")?.getBoundingClientRect(), c = card.getBoundingClientRect();
     if (hand && !hand.dataset.played) { const h = hand.getBoundingClientRect(); hand.animate([{ transform: "none" }, { transform: `translate(${c.left + c.width / 2 - h.left - h.width / 2}px, ${c.top + 120 - h.top}px) rotate(-4deg)`, opacity: 0.9 }], { duration: 260, easing: "cubic-bezier(.3,0,.2,1)", fill: "forwards" }); }
     const dx = pile ? pile.left + pile.width / 2 - c.left - c.width / 2 : 160, dy = pile ? pile.top + pile.height / 2 - c.top - c.height / 2 : -300;
-    card.animate([{ transform: "none" }, { transform: "perspective(1200px) rotateY(0deg) scale(.98)", offset: 0.35 }, { transform: `translate(${dx}px, ${dy}px) perspective(1200px) rotateY(180deg) scale(.15) rotate(12deg)`, opacity: 0.3 }], { duration: 640, delay: 180, easing: "cubic-bezier(.5,0,.3,1)", fill: "forwards" });
-    return 760;
+    const stamp = Object.assign(document.createElement("div"), { className: `gm-stamp ${k}`, textContent: OUT_WORD[k] });
+    stamp.setAttribute("aria-hidden", "true"); card.append(stamp);
+    stamp.animate([{ transform: "rotate(-8deg) scale(2.2)", opacity: 0 }, { transform: "rotate(-8deg) scale(1)", opacity: 1 }], { duration: 260, delay: 120, easing: "cubic-bezier(.2,1.4,.4,1)", fill: "both" });
+    const sc = pile ? Math.max(0.12, pile.width / c.width) : 0.2;
+    card.animate([{ transform: "none" }, { transform: "translateY(-14px) rotate(-1.5deg)", offset: 0.45 }, { transform: `translate(${dx}px, ${dy}px) rotate(10deg) scale(${sc})`, opacity: 0.85 }], { duration: 700, delay: 380, easing: "cubic-bezier(.55,0,.25,1)", fill: "forwards" });
+    return 1100;
   }
   card.animate([{ transform: "none" }, { transform: "translateY(-10px) scale(1.01)", offset: 0.3 }, { transform: "translateY(60px) scale(.94)", opacity: 0 }], { duration: 420, easing: "cubic-bezier(.5,0,.75,0)", fill: "forwards" });
   return 400;
