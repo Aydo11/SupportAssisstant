@@ -6,6 +6,7 @@ import { liveSteps, liveTasks, taskOut, undone, outcomeOk, asksLeft, FOCUS_ASK, 
 import { SAFETY } from "/guide.js";
 import { icon } from "/shell.js";
 import { serviceBody, personCard } from "/guideview.js";
+import { visitPace } from "/visitpace.js";
 import { clockChip } from "/signclock.js";
 import { areaOf, svg as areaIcon } from "/journey.js";
 import { openMaterial } from "/materialview.js";
@@ -57,6 +58,7 @@ export function livePage(app, ctx) {
         ${mats.length ? `<button type="button" class="lv-mats" id="lv-mats" aria-haspopup="dialog" aria-label="Materials (${mats.length})">${icon("list", 18)}<span>Materials (${mats.length})</span></button>` : ""}
         <a class="lv-skip" href="#/session/${esc(r.id)}/tell">Skip to write-up</a></div></details></header>
     <div id="lv-stages"></div><div id="lv-sign-clock" hidden></div>
+    <aside id="lv-pace" aria-label="Suggested timing" hidden><strong></strong><span></span></aside>
     ${personCard(r, first, { open: false })}
     <div class="lv-caps" role="group" aria-label="Quick captures">
       <button type="button" class="lv-cap lv-quote" data-cap="quote">${MIC}<span>Their words</span></button>
@@ -76,7 +78,16 @@ export function livePage(app, ctx) {
   const wake = async () => { try { lock = await navigator.wakeLock?.request("screen"); } catch { lock = null; } };
   const back = () => document.visibilityState === "visible" && document.contains(root) && wake(); // the lock goes when the tab is hidden
   wake(); document.addEventListener("visibilitychange", back);
-  const clock = () => { const el = document.getElementById("lv-clock"); if (el) el.textContent = `Started ${hm(L.start)}${L.end ? ` · finished ${hm(L.end)} (${minutes(L.start, L.end)} min)` : ` · ${minutes(L.start, now())} min so far`}`; };
+  const pace = $("#lv-pace");
+  const updatePace = () => {
+    const p = !L.end && tasks[L.at]?.kind !== "safe" && visitPace(L.start, now(), r.session.signWithinMins, stageOf(tasks[L.at]));
+    pace.hidden = !p;
+    if (!p) return;
+    pace.classList.toggle("closing", p.closingNow);
+    pace.firstElementChild.textContent = p.title;
+    pace.lastElementChild.textContent = p.hint;
+  };
+  const clock = () => { updatePace(); const el = document.getElementById("lv-clock"); if (el) el.textContent = `Started ${hm(L.start)}${L.end ? ` · finished ${hm(L.end)} (${minutes(L.start, L.end)} min)` : ` · ${minutes(L.start, now())} min so far`}`; };
   const tick = setInterval(clock, 30e3);
   const chip = document.getElementById("lv-sign-clock");
   clockChip(chip, r.session.startedAt, r.session.signWithinMins);
@@ -137,7 +148,7 @@ export function livePage(app, ctx) {
     const k = stageOf(t), st = STAGES[stageAt(k)], firstTask = firstOf(k) === tasks.indexOf(t), x = steps[t.i];
     const gd = stageGuide(k, { first, focus: r.prep.mainFocus, say: x?.say || "", lastAsk: tasks.find((y) => y.kind === "ask")?.title ?? "", hadVisit: (r.notes ?? []).length > 0, me });
     const c = stageChecks(k, stState()), ok = c.filter((y) => y.ok).length, done = stageDone(k, stState());
-    return `<div class="st-head" data-st="${k}"><div class="st-top"><span class="st-n">Stage ${stageAt(k) + 1} of 8 · ${st.group}${st.mins ? ` · about ${st.mins} min` : ""}</span><h2 class="st-title">${esc(st.title)}</h2></div>
+    return `<div class="st-head" data-st="${k}"><div class="st-top"><span class="st-n">Stage ${stageAt(k) + 1} of 8 · ${st.group}</span><h2 class="st-title">${esc(st.title)}</h2></div>
       <div class="st-todo"><span><b>What to do now:</b> ${esc(gd.todo)}</span><button type="button" class="btn ghost sm st-demo" data-demo="${k}">${icon("chevron", 16)} Show me how</button></div>
       <div class="st-why">Why it matters: ${esc(gd.why)}</div>
       ${firstTask ? `${gd.say ? `<div class="st-say"><div class="lv-lbl">Say something like…</div><p class="lv-say">“${esc(gd.say)}”</p></div>` : ""}
@@ -185,7 +196,6 @@ export function livePage(app, ctx) {
     const x = steps[t.i], svc = svcOf(x), key = x.say || x.do || x.show || "", extra = x.say && x.do ? x.do : "";
     return `${head(t, areaIcon(area.icon, 26), esc(x.title))}${resPill(t, o)}
         ${key ? `<div class="lv-key"><div class="lv-lbl">What to say</div><p class="lv-say">${esc(key)}</p>${extra ? `<p class="lv-do">${esc(extra)}</p>` : ""}</div>` : ""}
-        ${tasks.indexOf(t) === 0 ? wellBox() : ""}
         ${t.focus ? `<div class="lv-whodoes"><p><b>Who does what today?</b> What will ${esc(first)} do, and what will you do?</p>
           <label class="label" for="rdid">What ${esc(first)} did themselves <span class="muted">(optional)</span></label><div class="lv-in"><textarea id="rdid" rows="2" placeholder="e.g. Made the call and gave their reference number">${esc(saved.rdid ?? "")}</textarea>${micBtn("rdid", "Say what they did")}</div></div>` : ""}
         ${x.show || x.showOther ? `<button type="button" class="btn ghost lv-show-btn" id="lv-show-btn">${EYE} Show ${esc(first)}</button>` : ""}
@@ -204,9 +214,11 @@ export function livePage(app, ctx) {
       <div class="lv-prog"><button type="button" class="lv-count" id="lv-list-btn" aria-haspopup="dialog" aria-label="All tasks: ${n} of ${tasks.length} done">${icon("list", 16)} All tasks</button>
         <div class="lv-track" role="progressbar" aria-label="Tasks done" aria-valuemin="0" aria-valuemax="${tasks.length}" aria-valuenow="${n}"><i style="width:${Math.round((100 * n) / tasks.length)}%"></i></div></div>
       <div class="lv-dots" aria-hidden="true">${ofStage(t).map((x) => `<span class="${[x === t ? "on" : "", out(x)?.s ?? ""].join(" ")}"></span>`).join("")}</div>
+      ${i === 0 && t.kind !== "safe" ? `<button type="button" class="btn ghost lv-show-btn" id="lv-share-well">${EYE} Share check-in screen</button>` : ""}
       ${stageHead(t)}
       <article class="lv-card lv-${t.kind}${dir ? ` lv-in-${dir > 0 ? "next" : "back"}` : ""}" style="--acc:var(--c-${t.kind === "ask" ? "violet" : t.kind === "safe" ? "indigo" : area.accent});--acc-soft:var(--c-${t.kind === "ask" ? "violet" : t.kind === "safe" ? "indigo" : area.accent}-soft);--acc-ink:var(--c-${t.kind === "ask" ? "violet" : t.kind === "safe" ? "indigo" : area.accent}-ink)">
         ${cardHtml(t)}
+        ${i === 0 && t.kind !== "safe" ? wellBox() : ""}
       </article>
       <div class="lv-no card" id="lv-no" data-nokeep hidden><label for="lv-why" id="lv-why-l"></label>
         <div class="row lv-in"><input id="lv-why" maxlength="200" placeholder="One line, or tap the microphone">${micBtn("lv-why", "Say the reason")}</div>
@@ -230,6 +242,33 @@ export function livePage(app, ctx) {
     $("#lv-no-skip").onclick = () => setOut($("#lv-no").dataset.k, "");
     $("#lv-sg-raise")?.addEventListener("click", () => SHEETS.worry());
     wireMics(body);
+    $("#lv-share-well")?.addEventListener("click", () => {
+      if (root.querySelector(".lv-mic.listening")) return toast("Stop dictation before sharing the screen.");
+      const current = $("#lv-well");
+      const initial = current.value;
+      if (saved.well?.trim() && saved.well.trim() !== initial.trim()) return toast("There is a different answer in the write-up. Check it together before editing.");
+      showDlg.innerHTML = `<div class="lv-show-in lv-share">
+        <span>My check-in</span>
+        <label for="well">${esc(wellQ)}</label>
+        <div>Your words will go in your support note. You can skip this.</div>
+        <textarea id="well" rows="4" autocomplete="off" data-nokeep placeholder="Type your answer here"></textarea>
+        <div class="row"><button type="button" class="btn" data-keep disabled>Use my answer</button>
+        <button type="button" class="btn ghost" data-pass>Go back without changes</button></div></div>`;
+      const answer = showDlg.querySelector("#well"), keep = showDlg.querySelector("[data-keep]");
+      answer.value = initial;
+      answer.oninput = e => { keep.disabled = !e.isTrusted || !answer.value.trim(); };
+      showDlg.querySelector("[data-pass]").onclick = () => showDlg.close();
+      keep.onclick = () => {
+        if (current.value !== initial) { showDlg.close(); toast("The answer changed. Please check it together."); return; }
+        if (saved.well?.trim()) saved.well = answer.value;
+        L.well = current.value = answer.value;
+        store();
+        showDlg.close();
+        drawStages();
+      };
+      showDlg.onclose = () => { if (!showDlg.open) { showDlg.replaceChildren(); showDlg.onclose = null; } };
+      showDlg.showModal();
+    });
     const sb = $("#lv-show-btn"); if (sb) sb.onclick = () => showThem(steps[t.i]);
     drawStages();
     body.querySelector("[data-demo]")?.addEventListener("click", (e) => openDemo(e.currentTarget.dataset.demo, { opener: e.currentTarget }));
