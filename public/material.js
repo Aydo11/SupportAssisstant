@@ -4,6 +4,7 @@
 // checkMaterial keeps the template's shape and takes out any phone number or web address that is not in the Services directory.
 // Pure: no files, no network. Used by the server, the page and the tests.
 import { cleanText } from "./guide.js";
+import { personalise, howTo } from "./personal.js";
 
 export const BLOCK_TYPES = ["checklist", "table", "lines", "bring", "questions", "service", "means"];
 const C = (heading, items) => ({ type: "checklist", heading, items });
@@ -66,6 +67,11 @@ export const KINDS = {
   letter: { name: "Letter template", make: () => ({ title: "Letter to the council or Housing Benefit", intro: "Fill in the gaps together. Keep a copy and write down the day you sent it.",
     blocks: [Ln("The letter", ["To:", "My name:", "My address:", "My reference number:", "Date:", "I am writing about:", "What happened:", "What I am asking for:", "Signed:"]),
       B("Send it with", ["Copies (not the originals) of any letters about this"]), M("What this means", "Writing it down means there is a record. Ask them to reply in writing.")] }) },
+  // One letter at a time, for someone who finds a pile of post too much.
+  oneLetter: { name: "One-letter practice sheet", make: (f) => ({ title: "One letter at a time", intro: "Just one letter today. Take your time. You can stop any time.",
+    blocks: [C("Steps", ["Pick one letter", "Open it", "Find who it is from", "Find what they want", "Find any date or deadline", "Put it in a pile: do now, do later or keep"]),
+      Ln("This letter", ["Who it is from:", "What they want:", "Date or deadline:", "Which pile:"]),
+      M("What this means", "A letter with a deadline goes in Do now. If it feels too much, stop and ask your worker."), S(f.serviceId)] }) },
   letterMeans: { name: "What this letter means", make: (f) => ({ title: "What this letter means", intro: "Read the letter together, then fill this in.",
     blocks: [Ln("The letter", ["Who sent it:", "Date on it:", "Reference number:"]), Ln("In plain words", ["What it says:", "What they want me to do:", "By when:"]),
       C("What we will do", ["Read it together", "Put the deadline in my phone", "Reply or ring before the deadline", "Keep the letter safe"]), S(f.serviceId)] }) },
@@ -89,6 +95,7 @@ export const KINDS = {
 const BY_AREA = [
   [/money|debt|rent|arrear|budget|bill|loan|financ/i, ["budget", "bills"]],
   [/mental|mood|anxi|depress|wellbeing|stress|self.?harm|suicid/i, ["coping", "goodBad"]],
+  [/\bletters?\b|\bpost\b|paperwork|\bmail\b/i, ["oneLetter", "letterMeans"]],
   [/benefit|universal credit|\buc\b|housing|tenan|evict|homeless|move.?on|licence|council/i, ["letter", "letterMeans"]],
   [/physical|health|\bgp\b|doctor|medic|dental|dentist/i, ["gpReg", "gpAppt", "meds"]],
   [/work|job|employ|training|education|college|course|volunteer|\bcv\b/i, ["course", "cv", "interview"]],
@@ -110,7 +117,7 @@ export function stepsFor(kinds, steps = []) {
 export function template(kind, f = {}) {
   const k = KINDS[kind] ?? KINDS.general;
   const f2 = { first: "My", goal: "", last: "", file: "", serviceId: "", ...f };
-  return { kind: KINDS[kind] ? kind : "general", name: k.name, ...k.make(f2), source: "template", translation: null, dropped: 0 };
+  return { kind: KINDS[kind] ? kind : "general", name: k.name, ...k.make(f2), howTo: howTo(KINDS[kind] ? kind : "general"), source: "template", translation: null, dropped: 0 };
 }
 
 // The AI's version, checked: the template's blocks in the template's order; only the words change. Tables keep the template's
@@ -138,14 +145,17 @@ export function checkMaterial(ai, tpl, services = [], language = "") {
 }
 
 // All the sheets for today's guide. Never throws: a failed or missing AI answer leaves the template.
-// f: { area (focus and risk words), steps (the guide's), services (picked from the directory), first, goal, last, file, language }.
+// f: { area (focus and risk words), steps (the guide's), services (picked from the directory), first, goal, last, file, language,
+// person (personal.js sheetFacts: what on their file makes the sheet fit them) }.
 // askFn(kind, template) gives the AI's HANDOUT answer for that kind.
 export async function makeMaterial(f, askFn = null) {
   const kinds = kindsFor(f.area), at = stepsFor(kinds, f.steps), serviceId = f.services?.[0]?.id ?? "";
   return Promise.all(kinds.map(async (kind, i) => {
     const tpl = { ...template(kind, { ...f, serviceId }), id: `${kind}-${i}`, step: at[i] };
-    if (!askFn) return tpl;
-    try { return checkMaterial(await askFn(kind, tpl), tpl, f.services ?? [], f.language ?? ""); } catch { return tpl; }
+    if (!askFn) return personalise(tpl, f.person, i === 0);
+    let m = tpl;
+    try { m = checkMaterial(await askFn(kind, tpl), tpl, f.services ?? [], f.language ?? ""); } catch { /* the template stays */ }
+    return personalise(m, f.person, i === 0);
   }));
 }
 
@@ -187,11 +197,11 @@ export function sheetHtml(m, { fill = {}, mode = "view", services = [], serviceH
       if (tick && mode === "fill") return `<li><label><input type="checkbox" data-fill="${k}"${fill[k] ? " checked" : ""}> ${two(it, o?.items?.[i])}</label></li>`;
       return `<li>${tick ? `<span class="mt-box${fill[k] ? " on" : ""}" aria-label="${fill[k] ? "ticked" : "not ticked"}"></span>` : ""}${two(it, o?.items?.[i])}</li>`; }).join("")}</ul></section>`;
   }).join("");
-  return `<article class="mt-sheet" aria-labelledby="${idp}-title">
+  return `<article class="mt-sheet${m.bigPrint ? " mt-large" : ""}" aria-labelledby="${idp}-title">
     <div class="mt-badge ${m.source === "ai" ? "ai" : ""}">${esc(sourceLabel(m))}${m.edited ? " · changed by the worker" : ""}</div>
     <h2 id="${idp}-title" tabindex="-1">${txt("title", m.title, tr?.title, "Title", "span")}</h2>
-    ${tr ? `<div class="muted">In ${esc(tr.language)}, with English underneath.</div>` : ""}
-    <div class="mt-intro">${txt("intro", m.intro, tr?.intro, "Intro", "p", 2)}</div>${body}</article>`;
+    ${tr ? `<div class="muted">${tr.machine ? `The key point in ${esc(tr.language)}, machine-translated: check it with the interpreter.` : `In ${esc(tr.language)}, with English underneath.`}</div>` : ""}
+    <div class="mt-intro">${txt("intro", m.intro, tr?.intro, "Intro", "p", 2)}</div>${body}${m.howTo ? `<section class="mt-block mt-howto"><h3>For the worker</h3><ul class="mt-list"><li><b>Say:</b> “${esc(m.howTo.say)}”</li><li><b>Try:</b> ${esc(m.howTo.try)}</li><li><b>If it's too much:</b> ${esc(m.howTo.easier)}</li><li><b>It helped if:</b> ${esc(m.howTo.sign)}</li></ul></section>` : ""}${m.about ? `<p class="muted mt-about">${esc(m.about)}</p>` : ""}</article>`;
 }
 
 // An edit from the page: "title", "intro", "2.heading", "2.items.1", "2.cols.0", "2.text". Returns a new sheet.
@@ -216,6 +226,8 @@ export function sheetBlocks(m, { fill = {}, services = [], first = "" } = {}) {
     if (b.type === "checklist") return out.push({ table: [["", "Item"], ...b.items.map((it, i) => [fill[`${bi}.${i}`] ? "Yes" : { box: true }, it])], widths: [30, 469] });
     b.items.forEach((it) => out.push({ p: `- ${it}` }));
   });
+  if (m.howTo) out.push({ h2: "For the worker" }, { p: `Say: "${m.howTo.say}"` }, { p: `Try: ${m.howTo.try}` }, { p: `If it's too much: ${m.howTo.easier}` }, { p: `It helped if: ${m.howTo.sign}` });
+  if (m.about) out.push({ p: m.about, muted: true });
   return out;
 }
 
