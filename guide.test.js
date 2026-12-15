@@ -329,3 +329,22 @@ test("every support area has a guide; health guides give no clinical advice; leg
   // Nothing in any guide tells them how much to take, how to withdraw, or scores their risk.
   for (const t of TOPICS) assert.doesNotMatch(JSON.stringify([t.ask, t.act, t.expect, t.problems, t.look]), /\b\d+\s?mg\b|taper|withdraw(al)? plan|risk score/i, t.id);
 });
+
+test("session types fit the person: the file's facts change the steps and are the reason for them, the fixed steps stay", () => {
+  const r = { name: "Dee Sample", documents: { needs: "NA-1 First language Polish; reads English a little and wants an interpreter for appointments. No photo ID.", risk: "", plan: "" }, preferences: "Phone often has no credit.",
+    notes: [{ date: "2026-12-01", title: "Review", text: "Dee did not want to talk about the plan today." }], risks: [] };
+  const person = personFacts(r, { topic: "" }), appt = fallbackGuide({ type: "appt", topic: "physical" }, [], person);
+  assert.deepEqual(appt.steps.map((s) => s.title.split(":")[0]), ["Before", "Before", "During", "After"], "same steps");
+  assert.match(appt.steps[0].together.join(" "), /no photo ID: ring the place first/);
+  assert.match(appt.steps[0].tips.join(" "), /no phone or credit/);
+  assert.match(appt.steps[1].tips.join(" "), /You write the questions down/);
+  assert.match(appt.before.join(" "), /Book an interpreter \(Polish\)/);
+  assert.ok(appt.steps[0].from.length && appt.steps[0].why === "From the file:", "the reason is the file, not a guess");
+  // Someone with nothing on file gets the plain steps, with no made-up reasons.
+  const plain = fallbackGuide({ type: "appt" }, [], personFacts({ name: "Sam X", documents: {}, notes: [], risks: [] }, {}));
+  assert.ok(plain.steps.every((s) => !s.from.length) && !/interpreter/i.test(plain.before.join(" ")));
+  const review = fallbackGuide({ type: "review" }, [], { ...person, flags: { ...person.flags, refused: person.facts[0].id } });
+  assert.match(review.steps[0].say, /wasn't the right time.*Which part of your plan/);
+  assert.match(review.steps[3].tips.join(" "), /through the interpreter/);
+  assert.match(review.steps[3].do, /They sign and you sign/, "signatures stay");
+});

@@ -330,6 +330,28 @@ const TYPE_GUIDE = {
   }),
 };
 
+// A session type's fixed steps, fitted to this person: the same steps (signatures and evidence stay), with the file's facts
+// as each step's reason and the changes those facts need. f: personFacts flags; ids: the fact ids for the risk, goal and open step.
+function fitType(type, T, { fl, name, lang, riskId, goalId, openId }) {
+  const add = (i, { facts = [], together = [], tips = [], say }) => { const x = T.steps[i];
+    T.steps[i] = { ...x, ...(say && { say, show: say.replace(/^(Say|Ask): "?|"$/g, "") }), facts: [...x.facts, ...facts].filter(Boolean), together: [...x.together, ...together.filter(Boolean)], tips: [...x.tips, ...tips.filter(Boolean)] }; };
+  const read = fl.literacy && "Read each part out with them; don't leave them to read it alone.", interp = (fl.interpreter || lang) && `Book an interpreter${lang ? ` (${lang})` : ""} before the day, or check one is coming.`;
+  if (type === "review") {
+    add(0, fl.refused ? { facts: [fl.refused], say: `Say: "Last time it wasn't the right time, and that's OK. Which part of your plan would you like to start with today?"`, tips: ["Start with the area they choose. Leave hard areas till last, or for another day."] }
+      : { facts: [goalId, openId], together: [openId && "Check how last time's step went."] });
+    add(1, { facts: [riskId, fl.literacy], tips: [read] });
+    add(3, { facts: [fl.literacy, fl.interpreter], tips: [read && "Read the whole review out before they sign.", (fl.interpreter || lang) && "Read it back through the interpreter, a bit at a time."] });
+  } else {
+    add(0, { facts: [fl.referred, fl.noId, fl.noPhone], together: [fl.referred && "Check this is the appointment from the referral: the letter should match.", fl.noId && `${name} has no photo ID: ring the place first to ask what they accept.`],
+      tips: [fl.noPhone && `${name} may have no phone or credit: take the letter on paper and your work phone.`] });
+    add(1, { facts: [fl.literacy], tips: [fl.literacy && "You write the questions down; they say them in their words."] });
+    add(2, { facts: [fl.interpreter], tips: [(fl.interpreter || lang) && "Talk to them, not the interpreter. Check they understood what was decided."] });
+  }
+  if (interp) T.before = [...T.before, interp];
+  if (type === "appt" && fl.noId) T.before = [...T.before, "Ask the place what they accept instead of photo ID."];
+  return T;
+}
+
 // The standard guide, from code only, shaped by this person's facts where the file has them.
 // input: { topic, focus, score, goal, week, last: { text, status } }, services: the picked ones, person: personFacts().
 export function fallbackGuide(input = {}, services = [], person = null) {
@@ -364,7 +386,7 @@ export function fallbackGuide(input = {}, services = [], person = null) {
   }
   steps.push(step("Agree the next step", "Ask: \"What will you do next, and by when?\"", "Agree it together here, then tap Next to write it down: what, who and by when. Save any proof.", "Agree to talk about it again next session.", "Agreed the next step: what, who and by when.", [], "",
     { together: ["Agree what will happen.", "Agree who does it.", "Agree by when."], expect: "About 5 minutes.", tips: ["Write it so anyone could check it happened.", "Take a photo of any proof before you go."], show: "What will you do next, and by when?" }));
-  const type = sessionType(input.type), T = type && TYPE_GUIDE[type](step, name, interp), also = input.also !== input.topic && TOPICS.find((x) => x.id === input.also);
+  const type = sessionType(input.type), T = type && fitType(type, TYPE_GUIDE[type](step, name, interp), { fl, name, lang: p.language, riskId, goalId, openId }), also = input.also !== input.topic && TOPICS.find((x) => x.id === input.also);
   const done = (T ? T.steps : steps).slice(0, 6).map((s) => ({ ...s, why: s.facts.length ? "From the file:" : T ? `A usual step for ${SESSION_TYPES[type].label.toLowerCase()}.` : "A usual step for this topic.", from: labels(s.facts, p) }));
   return {
     source: "template", first: p.first, language: p.language,
