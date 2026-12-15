@@ -38,6 +38,8 @@ a{color:var(--brand-text)}
 .mk-top b{font:600 18px var(--serif);margin-right:14px}
 .mk-top a{color:#d9d4cb;text-decoration:none;padding:7px 12px;border-radius:999px;font-weight:600}
 .mk-top a.on{background:#fff;color:#1b1a18}
+.mk-top .pick.mode{margin-left:8px}
+body.mode-single .frame[data-orig=dark]{display:none}
 .mk-top .pick{margin-left:auto;display:flex;gap:4px;align-items:center;color:#d9d4cb;font-weight:600}
 .mk-top .pick button{font:600 14px var(--sans);color:#d9d4cb;background:transparent;border:1px solid #4a4740;border-radius:999px;padding:6px 12px;cursor:pointer}
 .mk-top .pick button.on{background:#fbe7a6;color:#1b1a18;border-color:#fbe7a6}

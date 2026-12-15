@@ -1,7 +1,17 @@
-// Mockup helpers only. URL options: ?design=<idea> picks a design idea, ?frame=<id> shows one device frame alone (for screenshots),
+// Mockup helpers only. URL options: ?design=<idea> picks a design idea, ?mode=both|white|dark shows every frame white or dark, ?frame=<id> shows one device frame alone (for screenshots),
 // ?pane=<timeline|materials|notes> opens a side pane, ?open=sheet|cmd opens the side sheet or command bar, ?ideas=0 hides the "idea from" notes.
 const q = new URLSearchParams(location.search);
-const DESIGNS = ["paper", "midnight", "bluebell", "allotment", "marigold"];
+const DESIGNS = ["allotment", "midnight", "bluebell", "marigold", "paper"]; // Allotment is the main one
+const PAGES = [["index.html", "Overview and roles"], ["today.html", "Sign-in and Today"], ["profile.html", "Resident profile"], ["people.html", "Residents"],
+  ["session.html", "Live session"], ["writeup.html", "Write-up and sign"], ["oversight.html", "Manager, auditor, RSL"]];
+const MODES = [["both", "White + dark"], ["white", "White"], ["dark", "Dark"]];
+// The shared top bar of every mockup page: pages, design picker, white/dark switch, idea notes.
+const mkTop = document.querySelector("nav.mk-top");
+if (mkTop) {
+  const here = location.pathname.split("/").pop() || "index.html";
+  mkTop.innerHTML = `<b>Pathway redesign</b>${PAGES.map(([f, w]) => `<a href="${f}"${f === here ? ' class="on"' : ""}>${w}</a>`).join("")}
+    <span class="pick"></span><span class="pick mode"></span><label><input type="checkbox" id="ideas-toggle" checked> Ideas</label>`;
+}
 
 // Fake audio: bar waveforms and the wavy line at the top of the session panel (and the Midnight cover).
 let waveId = 0;
@@ -24,19 +34,37 @@ document.querySelectorAll("[data-copy]").forEach((f) => { f.innerHTML = document
 document.querySelectorAll(".hero-wave, .cover").forEach((el) => el.insertAdjacentHTML("beforeend", heroWave()));
 
 // Design picker: ?design=… wins, then the last one picked.
-const pick = document.querySelector(".pick");
+const pick = document.querySelector(".pick:not(.mode)");
 const setDesign = (d) => {
-  if (!DESIGNS.includes(d)) d = "paper";
+  if (!DESIGNS.includes(d)) d = "allotment";
   document.documentElement.dataset.design = d;
-  try { localStorage.setItem("mk-design", d); } catch {}
+  try { localStorage.setItem("mk-design-2", d); } catch {}
   pick?.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.d === d));
 };
 if (pick) {
   pick.innerHTML = "Design:" + DESIGNS.map((d) => `<button type="button" data-d="${d}">${d[0].toUpperCase() + d.slice(1)}</button>`).join("");
   pick.addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) setDesign(b.dataset.d); });
 }
-let saved = null; try { saved = localStorage.getItem("mk-design"); } catch {}
-setDesign(q.get("design") || saved || "paper");
+let saved = null; try { saved = localStorage.getItem("mk-design-2"); } catch {}
+setDesign(q.get("design") || saved || "allotment");
+
+// White + dark (as drawn: white frames with dark copies), or every frame white, or every frame dark.
+const modePick = document.querySelector(".pick.mode");
+document.querySelectorAll(".frame").forEach((f) => { f.dataset.orig = f.dataset.theme || ""; });
+const setMode = (m) => {
+  if (!MODES.some(([k]) => k === m)) m = "both";
+  document.querySelectorAll(".frame").forEach((f) => {
+    const t = m === "both" ? f.dataset.orig : m === "dark" ? "dark" : "";
+    if (t) f.dataset.theme = t; else f.removeAttribute("data-theme");
+  });
+  document.body.classList.toggle("mode-single", m !== "both");
+  modePick?.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.m === m));
+};
+if (modePick) {
+  modePick.innerHTML = MODES.map(([k, w]) => `<button type="button" data-m="${k}">${w}</button>`).join("");
+  modePick.addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) setMode(b.dataset.m); });
+}
+setMode(q.get("mode") || "both");
 
 if (q.get("frame")) { document.body.classList.add("solo"); document.getElementById(q.get("frame"))?.classList.add("shot"); }
 if (q.get("ideas") === "0") document.body.classList.add("no-ideas");
