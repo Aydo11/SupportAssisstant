@@ -2186,3 +2186,5 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
 }
 @media(prefers-reduced-motion:reduce){.gm-me .gm-halo,.gm-orb .gm-halo{animation:none}.gm-out,.live[data-design="b"] .lv-card{transition:none}}
 .live[data-design] .lv-top{padding-inline:max(12px,calc(50% - 348px))}.live[data-design] .lv-who{flex:1}.live[data-design] .lv-top .draft-status{text-align:left;color:var(--gm-dim)}
+.live[data-design="b"] .lv-card{--ink-strong:#141824}.live[data-design="b"] .lv-card :is(h1,h2,b,label){color:#141824}
+.gm-deck,.gm-discard{height:112px}

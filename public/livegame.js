@@ -90,7 +90,7 @@ function sceneC(x) {
     const t = it.t, cls = t.s ? `gm-cube built ${t.s}` : t.i === x.at ? "gm-cube here" : "gm-cube ghost";
     return cube(it.x, it.y, S, H, cls, `data-gm-i="${t.i}" data-gm-go="${t.i}" tabindex="0" role="button" aria-label="${esc(t.title)}${t.s ? `: ${WORD[t.s]}` : ""}"`);
   }).join("");
-  return `<div class="gm-dawn"></div><svg class="gm-map" viewBox="0 0 400 300" preserveAspectRatio="xMidYMid meet" role="group" aria-label="Your climb: ${x.marked} of ${x.total} tasks built">
+  return `<div class="gm-dawn"></div><svg class="gm-map" viewBox="70 30 260 200" preserveAspectRatio="xMidYMid meet" role="group" aria-label="Your climb: ${x.marked} of ${x.total} tasks built">
     <g class="gm-world" data-off="${off}" transform="translate(0 ${off})">${draw}<g class="gm-orb" transform="translate(${here.x} ${here.y - S / 2 - 12})" aria-hidden="true"><circle class="gm-halo" r="11"/><circle r="5"/></g></g></svg>`;
 }
 function mountC(el, x, prev, reduced) {
