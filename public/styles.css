@@ -2151,7 +2151,7 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
 /* the dock */
 #gm-dock{position:fixed;left:0;right:0;bottom:0;z-index:5}
 .gm-dock{display:flex;flex-direction:column;gap:8px;padding:10px 12px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(#0d142400,#0d1424 26px);}
-.gm-tools{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding-top:10px}
+.gm-tools{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;padding-top:10px} /* wraps, so no button hides off the edge */
 .gm-tool{flex:0 0 auto;display:inline-flex;align-items:center;gap:6px;min-height:38px;padding:0 12px;border-radius:999px;border:1px solid #ffffff26;background:#ffffff10;color:var(--gm-ink);font:600 13px var(--font);cursor:pointer}
 .gm-tool[aria-pressed="true"]{background:var(--gm-acc);color:#06201c;border-color:var(--gm-acc)}
 .gm-play{display:grid;grid-template-columns:52px 1fr 52px;gap:8px;align-items:stretch}
@@ -2241,7 +2241,7 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
   #lv-game .gm-map{top:140px}
   .live[data-design] #lv-body{margin:0 24px 0 auto;width:min(600px,42vw);max-width:none;border-radius:0 0 28px 28px;padding-bottom:210px}
   .live[data-design] .lv-tl{margin:12px 24px 0 auto;width:min(600px,42vw);box-sizing:border-box}
-  #gm-dock{left:auto;right:24px;width:min(600px,42vw)}
+  #gm-dock{left:auto;right:calc(24px + var(--lv-sb,0px));width:min(600px,42vw)}
   .gm-moon{right:auto;left:calc(55vw - 70px)}
 }
 @media(prefers-reduced-motion:reduce){.gm-me .gm-halo,.gm-orb .gm-halo{animation:none}.gm-out,.live[data-design="cards"] .lv-card{transition:none}}
