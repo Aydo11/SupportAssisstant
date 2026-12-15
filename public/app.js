@@ -6,7 +6,7 @@ import { renderJourney, journeyScale, stopsFor } from "/journey.js";
 import { quarterScores, PRESENTED, complianceChecklist, handoverLines, readyQuestions, ownWords, sessions, timeline, filterRows, alerts, openItems, workerStats, groupFor, OUTCOMES, canWriteNote, goalsOf, daysBetween, signProblem, agreedSteps, TIMING, signedLine, onTime, hoursMins, signClock, signedOnTime, writtenLabel, writtenDay, pastReminder, SESSION_RULES, wordCount, wordsNote, boxRule, sessionDateProblem, nextSessionDate, addDays, dayWords, roundTo5, prefTimes, calendarFlags, whenWords, endTime, sinceContact, notSeenForAWeek, contactCounts, contactLate, contactEvery, shortDate, moreQuestions, ASK_MAX, doneAlone } from "/timeline.js";
 import { dateField, timeField, lengthField, wirePickers } from "/datepick.js";
 import { CSV_COLUMNS } from "/exportlog.js";
-import { WELFARE_TAPS, WELFARE_LINES } from "/welfare.js";
+import { WELFARE_TAPS, WELFARE_LINES, CALL_QUESTIONS } from "/welfare.js";
 import { noteFacts, neighbours } from "/notepage.js";
 import { SCHEMES, schemeVars, customNote } from "/themes.js";
 import { renderShell, icon, user, setUser, TEXT_SIZES, textSize, setTextSize, applyTextSize, ROLES, canAdd, canEditProps, theme, setTheme, BACKGROUNDS, FADE, applyBackground, CARD_LOOKS, cardLook, look, setLook, bgPhotos, avatar, tint, photoUrl, setStaffPhotos, staffPhotoUrl, canOpenPage } from "/shell.js";
@@ -60,6 +60,7 @@ import { guidedPage } from "/guided.js";
 import { formLabel, codeFor, typeName, typeOf, useFormSets, formSets, READ_TYPES } from "/formtypes.js";
 import { formCodesCard } from "/formsettings.js";
 import { servicesCard, guideCard, materialLine, personCard } from "/guideview.js";
+import { SESSION_TYPES } from "/guide.js";
 import { nextState, NEXT_PILL, madeLine, nextOptions, checkCard } from "/nextprep.js"; // next visit's Get ready, made after signing
 const nextPill = (r) => { const k = nextState(r); return k ? `<a class="pill ${k === "ready" ? "GREEN" : "soft"}" href="#/prep/${r.id}">${NEXT_PILL[k]}</a>` : ""; };
 import { livePage } from "/liveview.js";
@@ -942,21 +943,25 @@ function chooseFocus(r, opts, sg) {
   <div class="row gr-who">${avatar(r, "md")}<div class="grow"><h1>${esc(r.name)}</h1><div class="muted">Get ready: choose today's focus together</div></div></div>
   <form id="fo-form" class="card stack" data-nokeep novalidate>
     <fieldset class="stack fo-set"><legend><span class="label">Ask ${esc(fn)}</span><br><b class="fo-ask">“Which of these would you like to focus on today?”</b></legend>
-    ${opts.map((o, i) => `<label class="check fo-opt"><input type="radio" name="fo" value="${i}"><span class="fo-ico">${icon(o.icon)}</span><span class="grow"><b>${esc(o.title)}</b><br><span class="muted">${esc(o.why)}</span>${o.score != null ? ` <span class="fo-risk muted">· Risk ${o.score}/10</span>` : ""}</span></label>`).join("")}
+    ${opts.map((o, i) => `<label class="check fo-opt"><input type="radio" name="fo" value="${i}"><span class="fo-ico">${icon(o.icon)}</span><span class="grow"><b>${esc(o.title)}</b>${o.also ? ` <span class="pill soft fo-also">and ${esc(o.also.toLowerCase())}</span>` : ""}<br><span class="muted">${esc(o.why)}</span>${o.score != null ? ` <span class="fo-risk muted">· Risk ${o.score}/10</span>` : ""}</span></label>`).join("")}
     <label class="check fo-opt"><input type="radio" name="fo" value="other"><span class="fo-ico">${icon("more")}</span><span class="grow"><b>Something else</b><br><span class="muted">In ${esc(fn)}'s words</span></span></label>
     <div id="fo-other-wrap" hidden><label for="fo-other">What would ${esc(fn)} like to work on?</label><input id="fo-other" maxlength="120" placeholder="e.g. Finding a cheap gym"></div></fieldset>
+    <fieldset class="stack fo-type"><legend class="label">Kind of session</legend><div class="choices">${Object.entries(SESSION_TYPES).map(([k, t]) => `<label class="check"><input type="radio" name="fo-type" value="${k}"${k === (r.prep?.choice?.type || "support") ? " checked" : ""}><span><b>${esc(t.label)}</b><br><span class="muted">${esc(t.hint)}</span></span></label>`).join("")}</div>
+      <div class="muted" id="fo-type-tip" aria-live="polite"></div></fieldset>
     <fieldset class="stack"><legend class="label">Who chose?</legend><div class="choices">${choice("fo-by", "resident", `${fn} chose`, true)}${choice("fo-by", "worker", `${fn} didn't mind, so I chose`)}</div></fieldset>
     ${must.length ? `<div class="muted">If ${esc(fn)} picks something else, a quick check-in on ${must.map((k) => `<b>${esc(k.name)} (${k.score}/10)</b>`).join(" and ")} stays in: not worked on for 2 weeks or more.</div>` : ""}
     <div id="fo-err" class="warn-text" role="alert"></div>
     <button class="btn">Get ready with this focus</button></form>`;
   const f = app.querySelector("#fo-form"), wrap = app.querySelector("#fo-other-wrap"), err = (t) => (app.querySelector("#fo-err").textContent = t);
-  f.addEventListener("change", () => { wrap.hidden = f.elements.fo.value !== "other"; if (!wrap.hidden) app.querySelector("#fo-other").focus(); });
+  const tip = () => (app.querySelector("#fo-type-tip").textContent = { review: `A review covers the whole plan: picking a focus is optional.`, appt: `Pick what the appointment is about, or type it under Something else (e.g. "GP appointment").` }[f.elements["fo-type"].value] ?? "");
+  tip();
+  f.addEventListener("change", (e) => { if (e.target.name === "fo-type") return tip(); wrap.hidden = f.elements.fo.value !== "other"; if (!wrap.hidden) app.querySelector("#fo-other").focus(); });
   f.onsubmit = (e) => {
     e.preventDefault();
-    const v = f.elements.fo.value, by = f.elements["fo-by"].value, t = app.querySelector("#fo-other").value.trim(), o = opts[v];
-    if (!v) return err(`Pick one focus with ${fn} first.`);
+    const v = f.elements.fo.value, by = f.elements["fo-by"].value, t = app.querySelector("#fo-other").value.trim(), o = opts[v], type = f.elements["fo-type"].value;
+    if (!v && type !== "review") return err(`Pick one focus with ${fn} first.`);
     if (v === "other" && !t) return err(`Type what ${fn} would like to work on.`);
-    prep(id, v === "other" ? { other: t, by } : { title: o.title, risk: o.risk, why: o.why, by });
+    prep(id, { ...(!v ? { by } : v === "other" ? { other: t, by } : { title: o.title, risk: o.risk, why: o.why, also: o.also, by }), type });
   };
 }
 
@@ -971,7 +976,7 @@ async function prep(id, choice) {
   if (!r.prep || choice) { // a new choice (also "Choose a different focus") makes Get ready again for it
     // Today's focus is picked for the worker (the first option: their wish from last time or their goal, else the plan or an overdue risk); "Change" opens the 3 choices.
     const top = !choice && !r.archived && nextOptions(r, isoToday())[0]; // never a topic they said no to; another way for a step that did not work
-    if (top) choice = { title: top.title, risk: top.risk, why: top.why, by: "picked" };
+    if (top) choice = { title: top.title, risk: top.risk, why: top.why, also: top.also, by: "picked" };
     busy("Preparing the session", "Reading the roadmap and last note, choosing the focus and questions", ["Reading the last session…", "Checking what was agreed last time…", "Looking at the risks and the plan…", "Choosing today's focus…", `Writing questions for ${first(r)}…`]);
     try { await api("/api/prepare", { id, worker: user().name, open: openItems(r), choice }); await load(); r = find(id); } catch (e) {
       app.innerHTML = e.offline ? `${back(r)}<h1>Get ready</h1><div class="card"><div>Get ready for ${esc(first(r))} was not made before the signal went, so it can't be made now.</div><div class="muted">Use a paper session sheet with ${esc(first(r))}'s risks, and type it up when you have signal.</div><div class="row"><button type="button" class="btn" id="paper-print">Print a paper session sheet</button></div></div>` : "";
@@ -986,7 +991,7 @@ async function prep(id, choice) {
   const wk = r.roadmap?.weeks.find((w) => w.week === thisWeek(r)), last = sessions(r).filter((s) => s.kind === "support").at(-1), focus = (!wk?.swap && !p.choice && last && r.analyses?.[last.id]?.result?.nextFocus) || p.mainFocus;
   const fl = r.archived ? [] : flags(r);
   app.innerHTML = `${flowBar("ready", `#/residents/${id}`, id)}${sgTop(sg)}
-  <div class="row gr-who">${avatar(r, "md")}<div class="grow"><h1>${esc(r.name)}</h1><div class="gr-focus"><span class="muted">Today's focus:</span> <b>${esc(focus)}</b>${p.choice ? ` <span class="pill soft">${esc(chosenLine(p.choice, first(r)))}</span>` : ""}${!r.archived && nextOptions(r, isoToday()).length ? ` <button type="button" class="linkish" id="refocus-btn">Change</button>` : ""}</div>${p.checkIns?.length ? `<div class="muted">Also check in on: ${p.checkIns.map((c) => esc(checkInName(c))).join(", ")}</div>` : ""}${p.auto ? `<div class="muted gr-made">${esc(madeLine(p.auto))}</div>` : ""}</div></div>
+  <div class="row gr-who">${avatar(r, "md")}<div class="grow"><h1>${esc(r.name)}</h1><div class="gr-focus"><span class="muted">Today's focus:</span> <b>${esc(focus)}</b>${p.choice?.also ? ` <span class="pill soft">and ${esc(p.choice.also.toLowerCase())}</span>` : ""}${p.choice?.type ? ` <span class="pill">${esc(SESSION_TYPES[p.choice.type]?.label ?? "")}</span>` : ""}${p.choice ? ` <span class="pill soft">${esc(chosenLine(p.choice, first(r)))}</span>` : ""}${!r.archived && nextOptions(r, isoToday()).length ? ` <button type="button" class="linkish" id="refocus-btn">Change</button>` : ""}</div>${p.checkIns?.length ? `<div class="muted">Also check in on: ${p.checkIns.map((c) => esc(checkInName(c))).join(", ")}</div>` : ""}${p.auto ? `<div class="muted gr-made">${esc(madeLine(p.auto))}</div>` : ""}</div></div>
   <div class="st-todo gr-todo"><span><b>What to do now:</b> ${esc(stageGuide("ready", { first: first(r) }).todo)}</span><button type="button" class="btn ghost sm st-demo" data-demo="ready">${icon("chevron", 16)} Show me how</button></div>
   <div class="cta gr-start-top">${btn(`#/live/${id}`, "Start session")}</div>
   ${r.archived ? "" : checkCard(r, p, isoToday(), { esc, nice })}
@@ -1037,7 +1042,7 @@ async function prep(id, choice) {
   // Session guide: step by step for today's focus. The assistant can say the next step from it.
   // What to know and today's steps, short, on the screen; the whole guide is under More.
   const know = (g) => { const k = app.querySelector("#gr-know"); if (!k || !g) return; k.hidden = false;
-    k.innerHTML = `<h2 class="gr-bg">Before you go</h2>${personCard(r, first(r))}${g.know?.length ? `<div class="label">What to know about ${esc(first(r))}</div><ul class="brief gd-know">${knowLines(g.know.map((x) => x.text)).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}<div class="label">Today's steps</div><ol class="brief">${g.steps.map((x) => `<li>${esc(x.title)}</li>`).join("")}</ol><div class="muted">You go through them one at a time on the session screen.</div>`; materialLine(k, g, { first: first(r), toast }); };
+    k.innerHTML = `<h2 class="gr-bg">Before you go</h2>${personCard(r, first(r))}${g.know?.length ? `<div class="label">What to know about ${esc(first(r))}</div><ul class="brief gd-know">${knowLines(g.know.map((x) => x.text)).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}<div class="label">Today's steps</div><ol class="brief">${g.steps.map((x) => `<li>${esc(x.title)}</li>`).join("")}</ol><div class="muted">You go through them one at a time on the session screen.</div>${g.type === "review" ? `<a class="btn ghost sm" href="#/residents/${esc(id)}/plan">${icon("map", 16)} Open the plan and risks</a>` : ""}`; materialLine(k, g, { first: first(r), toast }); };
   know(r.prep.guide);
   guideCard(app.querySelector("#gd"), { api, r, first: first(r), draft: kept, toast, open: openItems(r), onReady: know, auto: true }).then((gd) => (app.pageState = () => ({ guide: gd.state() })));
   // Ask card: a tick and "2 of 4 answered" as answers go in; boxes grow with the answer.
@@ -2434,6 +2439,7 @@ async function welfare(id) {
   const tapRow = ([k, label, opts, many]) => `<div class="wf-row" role="group" aria-labelledby="wft-${k}"><div class="wf-lab" id="wft-${k}">${esc(label)}</div><div class="choices taps">${opts.map((x) => (many ? tick(`t-${k}`, x) : choice(`t-${k}`, x, x))).join("")}</div></div>`;
   app.innerHTML = `${back(r)}<h1>Welfare Check</h1><div class="muted">A quick check ${esc(first(r))} is safe and well. Logged, but not support. Tap what you saw or were told; skip what you didn't. The assistant writes it up from only your answers; you check it and sign.</div>
   <form id="wf" class="stack" novalidate>
+    <details class="card wf-call" id="wf-call" open><summary><b>On a phone check (about 15 minutes), ask:</b></summary><ol>${CALL_QUESTIONS(first(r), agreed ? nice(agreed.due) : "").map((q) => `<li>${esc(q)}</li>`).join("")}</ol></details>
     <div class="card" role="group" aria-labelledby="wf-m"><div class="label" id="wf-m">How you checked on them</div><div class="choices">${["By Phone", "In Person", "Text Message", "Video"].map((x, i) => choice("mode", x, x, !i)).join("")}</div>
       <label for="w-len">Length</label><select id="w-len"><option value="">Not set</option>${DURATIONS.slice(0, 6).map((m) => `<option value="${m}">${m} minutes</option>`).join("")}</select></div>
     <div class="card" role="group" aria-labelledby="wf1"><div class="label" id="wf1">1. How did ${esc(first(r))} present? <span class="muted">(needed)</span></div><div class="choices">${HOW.map((x) => choice("how", x, x)).join("")}</div></div>
@@ -2457,13 +2463,14 @@ async function welfare(id) {
     ...Object.fromEntries(WELFARE_TAPS.map(([k, , , many]) => [k, many ? all(`t-${k}`) : val(`t-${k}`) ?? ""])), ...Object.fromEntries(WELFARE_LINES.map(([k]) => [k, $(`#w-${k}`).value])) });
   app.querySelectorAll("[name=news]").forEach((x) => (x.onchange = () => ($("#wf-line").hidden = val("news") !== "yes")));
   app.querySelectorAll("[name=sg]").forEach((x) => (x.onchange = () => ($("#wf-sgmore").hidden = val("sg") !== "concern")));
+  app.querySelectorAll("[name=mode]").forEach((x) => (x.onchange = () => ($("#wf-call").hidden = val("mode") !== "By Phone")));
   $("#wf").onsubmit = async (e) => {
     e.preventDefault();
     if (!val("how")) return alertInline(`Choose how ${first(r)} presented.`);
     if (!val("sg")) return alertInline("Answer the safeguarding check.");
     try {
-      const { line, repeated } = await api("/api/welfare/draft", ans());
-      $("#wf-out").innerHTML = `<div class="card"><h2>Check the write-up</h2>${repeated ? `<div class="warn-text"><b>Mostly the same as an earlier note:</b> "${esc(repeated)}". Change the wording before you sign.</div>` : ""}
+      const { line, repeated, same } = await api("/api/welfare/draft", ans());
+      $("#wf-out").innerHTML = `<div class="card"><h2>Check the write-up</h2>${same ? `<div class="muted wf-same" role="note"><b>Same as last time?</b> ${esc(same)}</div>` : ""}${repeated ? `<div class="warn-text"><b>Mostly the same as an earlier note:</b> "${esc(repeated)}". Change the wording before you sign.</div>` : ""}
         <label for="w-text">Write-up for the note</label><textarea id="w-text" rows="6">${esc(line)}</textarea><div class="muted">${say("AI-assisted")}, from only your answers. Check every fact and their words, and edit it if it is not right.</div>
         <div class="muted">Next step: next session ${esc(nice(ans().next))}, ${esc(user().name)}.</div>
         <label for="w-by">Your name</label><input id="w-by" value="${esc(user().name)}"><div class="cta"><button class="btn" id="w-sign">Sign and save</button></div></div>`;

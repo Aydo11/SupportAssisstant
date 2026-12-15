@@ -3,6 +3,7 @@
 import { sessions, openItems, goalsOf } from "./timeline.js";
 import { riskKey as key, resolveRisk, HIGH, MAX_CHECK_INS, swapWeeks, swapProblems } from "./swap.js";
 import { planWeek } from "./stay.js";
+import { TOPICS, topicOf } from "./guide.js";
 
 export const OVERDUE_DAYS = 14; // a risk of 5+ not worked on this long must be offered
 export const MAX_OPTIONS = 3;
@@ -45,7 +46,21 @@ export function focusOptions(r, today) {
   for (const w of wishes) add(w);
   over.slice(room).forEach((k) => add(overCard(k)));
   for (const k of [...r.risks].sort((a, b) => b.score - a.score)) add({ title: k.name, risk: k.name, why: "On their risk plan", icon: "flag" }, false, true);
-  return out.sort((a, b) => rank(a) - rank(b)).map((o) => ({ ...o, why: o.why.join(" · ") }));
+  return withPairs(r, out.sort((a, b) => rank(a) - rank(b)).map((o) => ({ ...o, why: o.why.join(" · ") })));
+}
+
+// Real sessions come in pairs (mental health with family or hobbies, money with rent and bills). A card may name one related
+// topic too ("also"), only when the file names it: a risk, a goal, the needs assessment or one of the last 3 notes. Never the
+// main topic of another card, so the 3 cards don't repeat each other.
+export const PAIRS = { mental: ["family", "community"], family: ["mental", "community"], community: ["mental", "family"], money: ["bills", "benefits"], bills: ["money"], benefits: ["money"],
+  drugs: ["mental"], physical: ["mental", "travel"], housing: ["money"], work: ["education"], education: ["work"], home: ["food"], digital: ["benefits"] };
+export function withPairs(r, opts) {
+  const mains = opts.map((o) => topicOf(`${o.risk} ${o.title}`));
+  const file = [...(r.risks ?? []).map((k) => k.name), ...goalsOf(r), r.documents?.needs ?? "", ...(r.notes ?? []).slice(-3).map((n) => `${n.title ?? ""} ${n.text ?? ""}`)];
+  return opts.map((o, i) => {
+    const id = (PAIRS[mains[i]] ?? []).find((t) => !mains.includes(t) && file.some((x) => TOPICS.find((y) => y.id === t).words.test(x)));
+    return id ? { ...o, also: TOPICS.find((y) => y.id === id).label } : o;
+  });
 }
 
 // "Something else": a risk on file if the words name one, else their own words.

@@ -14,7 +14,7 @@ const svc = cleanService({ name: "Money Example (fictional)", topics: ["money"],
 const pdfText = (bytes) => Buffer.from(bytes).toString("latin1");
 
 test("every kind has a template that draws, and makes a PDF, with no AI", () => {
-  assert.equal(Object.keys(KINDS).length, 18); // 18th: the one-letter practice sheet (nextprep.test.js)
+  assert.equal(Object.keys(KINDS).length, 26); // 18th: the one-letter practice sheet (nextprep.test.js); 19-26: the new topics and session types
   for (const kind of Object.keys(KINDS)) {
     const m = template(kind, { first: "Alex", serviceId: "mon" });
     assert.equal(m.kind, kind);
@@ -38,7 +38,7 @@ test("the right kinds for the right risk areas; anything else gets the general s
   const want = {
     "Money and rent": ["budget", "bills"], "Money and debt": ["budget", "bills"], "Mental health": ["coping", "goodBad"], "Self-harm and suicide": ["coping", "goodBad"],
     "Physical health": ["gpReg", "gpAppt", "meds"], "Benefits": ["letter", "letterMeans"], "Housing and tenancy": ["letter", "letterMeans"],
-    "Education and training": ["course", "cv", "interview"], "Work and training": ["course", "cv", "interview"], "Drugs and alcohol": ["firstAppt", "goalsCard"],
+    "Education and training": ["course", "enrol"], "Work and training": ["course", "cv", "interview"], "Drugs and alcohol": ["firstAppt", "goalsCard"],
     "Safeguarding, abuse and exploitation": ["safetyPlan"], "Isolation": ["tryThings"], "Social isolation": ["tryThings"],
     "Immigration": ["general"], "Offending": ["general"], "": ["general"],
   };
@@ -196,4 +196,18 @@ test("server: the RSL never sees the material", async () => {
   assert.equal((await call("rhona.price", "/api/handout", { id: "alex" })).status, 403);
   const list = await call("rhona.price", "/api/residents");
   assert.doesNotMatch(list.text, /Budget sheet|Bill priority|material/);
+});
+
+test("the new topics and session types get their own sheets; bills stay apart from money but a pair adds the other", async () => {
+  const want = { "Family and relationships": ["contactPlan"], "Community and hobbies": ["tryThings"], "Phone and online skills": ["onlineSafe"], "Home and daily living": ["homeRota"],
+    "Getting around": ["journeyPlan"], "Bills and council tax": ["readBill", "bills"], "Gas and electric": ["readBill", "bills"], "Money and rent": ["budget", "bills"],
+    "Education and courses": ["course", "enrol"], "Review session Mental health": ["review"], "Accompanied appointment Physical health": ["appt", "journeyPlan"] };
+  for (const [area, kinds] of Object.entries(want)) assert.deepEqual(kindsFor(area), kinds, area);
+  const steps = ["a", "b", "c", "d"].map((title) => ({ title }));
+  assert.deepEqual((await makeMaterial({ area: "Mental health", also: "Family and relationships", steps })).map((m) => m.kind), ["coping", "goodBad", "contactPlan"]);
+  // The review sheet has both signatures; the appointment sheet asks for the letter and the outcome as proof.
+  assert.match(JSON.stringify(template("review")), /Resident:.*Worker:/);
+  assert.match(JSON.stringify(template("appt")), /appointment letter.*Outcome letter/i);
+  // No sheet carries a made-up phone number or web address: only the directory's service block can.
+  for (const k of ["contactPlan", "onlineSafe", "homeRota", "journeyPlan", "readBill", "enrol", "review", "appt"]) assert.doesNotMatch(JSON.stringify(template(k)), /\d{4,}|https?:|www\.|@/, k);
 });

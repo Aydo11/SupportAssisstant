@@ -87,21 +87,59 @@ export const KINDS = {
   tryThings: { name: "Things I'd like to try", make: () => ({ title: "Things I'd like to try", intro: "Tick anything you'd like to try. Then we plan one together.",
     blocks: [C("Ideas", ["A sport or exercise group", "A walk with someone", "A class or course", "Volunteering", "A faith or community group", "A hobby group"]),
       T("My plan", ["What", "Where", "When", "Who could come with me"], empty(2, 4)), Ln("What would make it easier?", [""])] }) },
+  contactPlan: { name: "Keeping in touch plan", make: (f) => ({ title: `${f.first}'s people`, intro: "The people who matter to you, and how you want to keep in touch. You decide.",
+    blocks: [T("My people", ["Who", "How we keep in touch", "How often", "How it feels"], empty(3, 4)), Ln("One small step to get back in touch", ["Who:", "How (text, call, letter):", "When:"]),
+      Ln("Before a call home", ["What I want to say:", "What I will do if it goes badly:"]), Ln("My boundaries", ["I am OK with:", "I am not OK with:"]),
+      M("What this means", "It is your choice who you see and talk to. You can say no to contact that makes you feel unsafe or unwell."), S(f.serviceId)] }) },
+  onlineSafe: { name: "Phone and online skills sheet", make: () => ({ title: "Staying safe online", intro: "One thing at a time. You press the buttons.",
+    blocks: [C("Things I can do", ["Open and send an email", "Download an app", "Fill in an online form", "Make a strong password", "Spot a scam text"]),
+      Q("Is this text a scam? Ask:", ["Does it say it is urgent?", "Does it ask me to click a link?", "Does it ask for money, a password or a PIN?", "Do I know who sent it?"]),
+      Ln("My details", ["My email address:", "Where I keep my passwords safe (never the password itself):"]),
+      M("What this means", "Your bank, the council and the jobcentre never ask for a password or PIN by text. If you are not sure, don't click: ask your worker.")] }) },
+  homeRota: { name: "Home jobs for the week", make: () => ({ title: "My home jobs this week", intro: "Small jobs often are easier than one big clean. Tick each one when it's done.",
+    blocks: [T("This week", ["Job", ...DAYS], [["Tidy my room", ...Array(7).fill("")], ["Washing (laundry)", ...Array(7).fill("")], ["Clean my things in the kitchen", ...Array(7).fill("")], ["Cook a meal", ...Array(7).fill("")], ["", ...Array(7).fill("")]]),
+      C("House rules to remember", ["Keep shared spaces clean after I use them", "Tell staff about repairs", "Quiet at night"]), Ln("One meal I want to learn to cook", [""])] }) },
+  journeyPlan: { name: "Journey plan", make: () => ({ title: "My journey plan", intro: "Plan it before the day. Keep a photo of this on your phone.",
+    blocks: [Ln("Where and when", ["From:", "To:", "Date:", "I need to be there by:", "Time to leave:"]), T("The journey", ["Bus or train", "Get on at", "Get off at", "Time"], empty(2, 4)),
+      B("Take with me", ["Bus pass or money for the fare", "Phone, charged", "The address of where I am going", "Any letter about the appointment"]),
+      M("If I get lost", "Stay calm. Ask the driver or someone at the stop. Ring your worker or the place you are going to say you will be late.")] }) },
+  readBill: { name: "Reading a bill", make: (f) => ({ title: "What this bill says", intro: "Read the bill together, then fill this in.",
+    blocks: [Ln("The bill", ["Who it is from:", "Account number:", "How much:", "Pay by:", "Is it an estimate? (yes or no)"]),
+      C("Ask about a cheaper bill", ["Council tax reduction (on a low income or benefits)", "Single person discount (if I live alone)", "A payment plan I can afford", "A cheaper tariff or help scheme from the supplier"]),
+      M("What this means", "Council tax, gas and electric are priority bills. If you can't pay, tell them early and ask for a payment plan. Look at your budget too."), S(f.serviceId)] }) },
+  enrol: { name: "Ready to enrol", make: (f) => ({ title: "Ready to start my course", intro: "What to sort out before you enrol.",
+    blocks: [Ln("My course", ["Course:", "Where:", "Start date:", "Enrolment day:"]), B("What to bring to enrol", ["ID", "Proof of address", "Benefit letter (the course may be free)", "Any certificates"]),
+      C("Before the start date", ["Plan the journey", "Ask about a maths and English check", "Ask about help with costs (books, travel)"]), Q("Questions to ask the college", ["Is it free for me?", "What days and times is it?", "Is there help if I find reading or writing hard?"]), S(f.serviceId)] }) },
+  review: { name: "Review sheet", make: (f) => ({ title: `${f.first}'s review`, intro: "We look at each area together. Your view goes in your own words.",
+    blocks: [T("Area by area", ["Area", "My view (my words)", "What changed", "Score now"], empty(4, 4)), T("New targets", ["What", "Who", "By when"], empty(3, 3)),
+      Ln("Signed", ["Resident:", "Worker:", "Date:"]), M("What this means", "The full plan and risk assessment are on the plan screen. This sheet is what we agreed today.")] }) },
+  appt: { name: "Appointment: before, during, after", make: (f) => ({ title: "My appointment", intro: "Fill in before, during and after. Keep the letter safe.",
+    blocks: [Ln("Before", ["Date and time:", "Where:", "Who with:", "Time to leave:"]), B("What to bring", ["The appointment letter", "ID", "A list of any medicine", "Bus pass or fare"]),
+      Ln("Questions I want to ask", ["1.", "2.", "3."]), Ln("During", ["Who I saw (name and job):", "What they said:"]), Ln("After", ["What was agreed:", "Next date:", "How I felt:"]),
+      C("Proof to keep", ["Photo of the appointment letter", "Outcome letter, prescription or next appointment card"]), S(f.serviceId)] }) },
   general: { name: "My goal and next steps", make: (f) => ({ title: "My goal and next steps", intro: "What we are working on, and what happens next.",
     blocks: [Ln("My goal", [""], [f.goal]), Ln("Last time we agreed", [""], [f.last]), Ln("Next steps", ["1.", "2.", "3."]), Ln("Who does what, by when", [""]), S(f.serviceId)] }) },
 };
 
 // The risk areas (SD-9 and the focus words) to kinds. Order matters: "Mental health" before "health", "Money and rent" before "housing".
 const BY_AREA = [
+  [/^review session\b/i, ["review"]], // a session type (server: typeArea) comes first, before any topic words
+  [/^accompanied appointment\b/i, ["appt", "journeyPlan"]],
+  [/council tax|\bgas\b|electric|energy (bill|supplier|company)|utilit|water bill|\bmeters?\b|^bills?\b/i, ["readBill", "bills"]],
   [/money|debt|rent|arrear|budget|bill|loan|financ/i, ["budget", "bills"]],
   [/mental|mood|anxi|depress|wellbeing|stress|self.?harm|suicid/i, ["coping", "goodBad"]],
   [/\bletters?\b|\bpost\b|paperwork|\bmail\b/i, ["oneLetter", "letterMeans"]],
   [/benefit|universal credit|\buc\b|housing|tenan|evict|homeless|move.?on|licence|council/i, ["letter", "letterMeans"]],
   [/physical|health|\bgp\b|doctor|medic|dental|dentist/i, ["gpReg", "gpAppt", "meds"]],
-  [/work|job|employ|training|education|college|course|volunteer|\bcv\b/i, ["course", "cv", "interview"]],
+  [/educat|college|course|\bclass(es)?\b|\blearn(?!ing (disab|diffic))|qualif|\bstud(y|ies|ying)\b|maths|universit|enrol/i, ["course", "enrol"]],
+  [/work|job|employ|training|\bcv\b/i, ["course", "cv", "interview"]],
   [/drug|alcohol|drink|substance|addict|recovery/i, ["firstAppt", "goalsCard"]],
   [/safe|abuse|domestic|violence|exploit|harm|threat/i, ["safetyPlan"]],
-  [/isolat|social|lonel|friend|group|football|communit|activit|hobb/i, ["tryThings"]],
+  [/famil|relationship|partner|\bchild|\bkids?\b|\bsons?\b|daughter|\bmum\b|\bdad\b|\bparent|brother|sister|boundar|contact with|keep(ing)? in touch|calls? home/i, ["contactPlan"]],
+  [/isolat|social|lonel|friend|group|football|communit|activit|hobb|\bgym\b|sport|faith|church|mosque|temple|volunteer/i, ["tryThings"]],
+  [/online|internet|e-?mail|\bapps?\b|password|scam|digital|smartphone|computer|laptop|wi-?fi|phone (and online )?skills/i, ["onlineSafe"]],
+  [/daily living|\bclean|laundry|washing|cook|tidy|house rules|\broom\b|kitchen|hygiene|life skills/i, ["homeRota"]],
+  [/travel|bus pass|\bbus(es)?\b|journey|transport|getting around|\btrains?\b|\btram\b/i, ["journeyPlan"]],
 ];
 export const kindsFor = (area) => BY_AREA.find(([re]) => re.test(String(area ?? "")))?.[1] ?? ["general"];
 
@@ -149,7 +187,7 @@ export function checkMaterial(ai, tpl, services = [], language = "") {
 // person (personal.js sheetFacts: what on their file makes the sheet fit them) }.
 // askFn(kind, template) gives the AI's HANDOUT answer for that kind.
 export async function makeMaterial(f, askFn = null) {
-  const kinds = kindsFor(f.area), at = stepsFor(kinds, f.steps), serviceId = f.services?.[0]?.id ?? "";
+  const kinds = [...new Set([...kindsFor(f.area), ...(f.also ? kindsFor(f.also).filter((k) => k !== "general").slice(0, 1) : [])])], at = stepsFor(kinds, f.steps), serviceId = f.services?.[0]?.id ?? "";
   return Promise.all(kinds.map(async (kind, i) => {
     const tpl = { ...template(kind, { ...f, serviceId }), id: `${kind}-${i}`, step: at[i] };
     if (!askFn) return personalise(tpl, f.person, i === 0);

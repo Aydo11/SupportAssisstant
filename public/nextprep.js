@@ -90,6 +90,7 @@ export function refusedTopics(r) {
 export function nextOptions(r, today) {
   const no = refusedTopics(r), tried = carried(r).filter((c) => c.didnt);
   return focusOptions(r, today).filter((o) => !no.some((t) => overlaps(t.text, `${o.title} ${o.risk}`)))
+    .map((o) => (o.also && no.some((t) => overlaps(t.text, o.also)) ? (({ also, ...x }) => x)(o) : o)) // a related topic they said no to is dropped too
     .map((o) => { const c = tried.find((x) => x.text === o.title || x.step === o.title); return c ? { ...o, title: `Another way: ${c.step}`, why: `${o.why} · ${c.didnt}` } : o; });
 }
 

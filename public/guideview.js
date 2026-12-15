@@ -111,12 +111,14 @@ export function guideHtml(g, { first, onCall, today, ticked = [] }) {
     <div class="label">During the session</div>
     <ol class="gd-steps">${g.steps.map((s, i) => `<li class="gd-step${ticked.includes(i) ? " done" : ""}"><div class="gd-head"><b>${esc(s.title)}</b></div>
       ${s.say ? `<div>${icon("chats", 16)} ${esc(s.say)}</div>` : ""}${s.do ? `<div>${esc(s.do)}${s.serviceId && svc(s.serviceId) ? ` <a href="#gd-svc-${esc(s.serviceId)}">${esc(svc(s.serviceId).name)}</a>` : ""}</div>` : ""}
-      ${s.ifNo ? `<div class="muted"><b>If ${esc(first)} says no or isn't ready:</b> ${esc(s.ifNo)}</div>` : ""}
+      ${s.link === "plan" && g.rid ? `<div><a href="#/residents/${esc(g.rid)}/plan">Open the plan and risks</a></div>` : ""}${s.ifNo ? `<div class="muted"><b>If ${esc(first)} says no or isn't ready:</b> ${esc(s.ifNo)}</div>` : ""}
       ${s.why || s.from?.length ? `<div class="gd-why"><b>Why this step:</b> ${esc(s.why)}${s.from?.length ? ` <span class="gd-src">${s.from.map(esc).join(" · ")}</span>` : ""}</div>` : ""}</li>`).join("")}</ol>
     <div class="muted">You work through these steps with ${esc(first)} on the session screen (Start session), with Get ready's questions.</div>
     <div class="label">Questions to ask</div>${list(g.questions)}
     <div class="label">Write down in ${esc(first)}'s own words</div><div>${esc(g.capture)}</div>
     <div class="label">Who to use</div>${g.services.length ? g.services.map((s) => `<div class="card soft svc" id="gd-svc-${esc(s.id)}">${serviceBody(s, today)}</div>`).join("") : `<div class="card soft">No service for this yet. Ask your manager to add one in Settings → Services.</div>`}
+    ${!g.services.length && g.look?.length ? `<div class="muted">Kinds of service to look for: ${g.look.map(esc).join("; ")}.</div>` : ""}
+    ${g.good?.length ? `<div class="label">Good to know</div>${list(g.good)}` : ""}
     <div class="label">What to expect</div>${list(g.expect)}<div class="label">Common problems</div>${list(g.problems)}
     <div class="label">Proof to save</div>${list(g.proof)}<a class="sm" href="#/session/${esc(g.rid)}/proof">${icon("camera", 16)} Add proof</a>
     <div class="alert gd-safe" role="note"><b>${icon("warn", 16)} Safety: stop and raise a safeguarding concern if</b>${list(SAFETY)}
