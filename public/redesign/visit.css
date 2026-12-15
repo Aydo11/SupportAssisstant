@@ -1,5 +1,5 @@
 /* Redesign (mockups/redesign): visit. Loaded after styles.css and ai.css, so these rules win. Colours only through the variables in styles.css. */
-/* Get ready (#/prep), the live session (#/live, .lv-a: the Progress rail and Visit list layouts) and the write-up (#/session). */
+/* Get ready (#/prep), the live session (#/live, the Classic layout only) and the write-up (#/session). */
 
 /* ---------- The stage bar as one rail across the top (Get ready, write-up and the session) ---------- */
 /* Each stage is as wide as its usual time; its line fills as tasks are marked (--p from stages.js). Words stay: "2 of 4 done", a tick when done. */
@@ -169,149 +169,114 @@ body.asst-docked #app .vs-strip{flex-wrap:wrap;gap:12px 24px}
 .stage-bar :is(.sb-now,.sb-m){display:none}
 .live .lv-top .lv-cap.lv-worry{display:inline-flex;flex-direction:row;align-items:center;gap:8px;flex:none;min-height:44px;padding:0 16px;border:1px solid var(--red-line);border-radius:var(--radius-btn);background:transparent;color:var(--red-ink);font:600 15px var(--font)}
 .live .lv-top .lv-cap.lv-worry .ico{width:18px;height:18px}
-.live.lv-a{font-size:17px}
-.live.lv-a .lv-top{min-height:64px;padding:6px 14px 6px 6px;gap:10px}
-.live.lv-a .lv-top>.icon-btn{border:0;background:none}
-.live.lv-a .lv-who{flex:1;min-width:0;line-height:1.25}
-.live.lv-a .lv-name b{font:650 17px var(--font);color:var(--ink-strong)}
-.live.lv-a .lv-sub{font-size:14px}
-.live.lv-a .lv-top .draft-status{font-size:13px;text-align:left}
+.live:not([data-design]){font-size:17px}
+.live:not([data-design]) .lv-top{min-height:64px;padding:6px 14px 6px 6px;gap:10px}
+.live:not([data-design]) .lv-top>.icon-btn{border:0;background:none}
+.live:not([data-design]) .lv-who{flex:1;min-width:0;line-height:1.25}
+.live:not([data-design]) .lv-name b{font:650 17px var(--font);color:var(--ink-strong)}
+.live:not([data-design]) .lv-sub{font-size:14px}
+.live:not([data-design]) .lv-top .draft-status{font-size:13px;text-align:left}
 .live .lv-clock{display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border-radius:999px;background:var(--soft);font:600 15px var(--font);color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
 .live .lv-clock:empty{display:none}
 .live:not([data-design]) .lv-more-btn{border:0;background:none;min-width:48px;min-height:48px;justify-content:center}
 .live:not([data-design]) .lv-more-btn>span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 /* The rail: the four During stages, as wide as their usual time; name (and "now"), a line that fills, then "1 of 3 done · about 30 min". */
-.live.lv-a #lv-stages .stage-bar{display:grid;grid-auto-flow:row;grid-auto-columns:auto;grid-template-columns:auto 10fr 30fr 10fr 6fr;gap:8px;align-items:start;position:static;width:auto;padding:12px 24px 10px;margin:0;border:0;border-bottom:1px solid var(--line);border-radius:0;background:var(--card);overflow:visible}
-.live.lv-a #lv-stages .stage-bar .sb-group:not(:has([data-stage=checkin])){display:none}
-.live.lv-a #lv-stages .stage-bar .sb-group:has([data-stage=checkin]){display:contents}
-.live.lv-a #lv-stages .stage-bar .sb-g{display:none}
-.live.lv-a #lv-stages .stage-bar ol{display:contents}
-.live.lv-a #lv-stages .stage-bar .sb-clock{grid-column:1;grid-row:1;width:auto;align-self:center;order:0}
-.live.lv-a #lv-stages .stage-bar .sb-clock:empty{display:none}
-.live.lv-a:has(#lv-stages .sb-clock:empty) #lv-stages .stage-bar{grid-template-columns:10fr 30fr 10fr 6fr}
-.live.lv-a #lv-stages .stage-bar li{min-width:0;flex:none}
-.live.lv-a #lv-stages .stage-bar a{display:block;min-height:48px;padding:0;border:0;border-radius:0;background:none;opacity:1}
-.live.lv-a #lv-stages .stage-bar a::before{display:none}
-.live.lv-a #lv-stages .stage-bar :is(.here,.done,.later) a{background:none;border:0;padding:0}
-.live.lv-a .lv-name b{white-space:normal;overflow:visible;text-overflow:clip}
-.live.lv-a #lv-stages .stage-bar .sb-n{display:none}
-.live.lv-a #lv-stages .stage-bar .done .sb-t::before{content:"✓ ";color:var(--green-ink)}
-.live.lv-a #lv-stages .stage-bar .sb-t{display:block;position:static;width:auto;height:auto;clip:auto;overflow:visible;font:600 14px/1.3 var(--font);color:var(--muted)}
-.live.lv-a #lv-stages .stage-bar :is(.done,.here) .sb-t{color:var(--ink-strong)}
-.live.lv-a #lv-stages .stage-bar :is(.sb-now,.sb-m){display:inline}
-.live.lv-a #lv-stages .stage-bar .sb-c{display:block;font:400 13px/1.3 var(--font);color:var(--muted)}
-.live.lv-a #lv-stages .stage-bar .here .sb-c{color:var(--ink);font-weight:600}
-.live.lv-a #lv-stages .stage-bar .sb-c::before{content:"";display:block;height:10px;margin:6px 0;border-radius:5px;box-shadow:inset 0 0 0 1px var(--line);background:linear-gradient(to right,var(--brand) calc(var(--p,0) * 100%),var(--soft) 0)}
-.live.lv-a:has(#lv-stages .stage-bar){padding-left:0}
+.live:not([data-design]) #lv-stages .stage-bar{display:grid;grid-auto-flow:row;grid-auto-columns:auto;grid-template-columns:auto 10fr 30fr 10fr 6fr;gap:8px;align-items:start;position:static;width:auto;padding:12px 24px 10px;margin:0;border:0;border-bottom:1px solid var(--line);border-radius:0;background:var(--card);overflow:visible}
+.live:not([data-design]) #lv-stages .stage-bar .sb-group:not(:has([data-stage=checkin])){display:none}
+.live:not([data-design]) #lv-stages .stage-bar .sb-group:has([data-stage=checkin]){display:contents}
+.live:not([data-design]) #lv-stages .stage-bar .sb-g{display:none}
+.live:not([data-design]) #lv-stages .stage-bar ol{display:contents}
+.live:not([data-design]) #lv-stages .stage-bar .sb-clock{grid-column:1;grid-row:1;width:auto;align-self:center;order:0}
+.live:not([data-design]) #lv-stages .stage-bar .sb-clock:empty{display:none}
+.live:not([data-design]):has(#lv-stages .sb-clock:empty) #lv-stages .stage-bar{grid-template-columns:10fr 30fr 10fr 6fr}
+.live:not([data-design]) #lv-stages .stage-bar li{min-width:0;flex:none}
+.live:not([data-design]) #lv-stages .stage-bar a{display:block;min-height:48px;padding:0;border:0;border-radius:0;background:none;opacity:1}
+.live:not([data-design]) #lv-stages .stage-bar a::before{display:none}
+.live:not([data-design]) #lv-stages .stage-bar :is(.here,.done,.later) a{background:none;border:0;padding:0}
+.live:not([data-design]) .lv-name b{white-space:normal;overflow:visible;text-overflow:clip}
+.live:not([data-design]) #lv-stages .stage-bar .sb-n{display:none}
+.live:not([data-design]) #lv-stages .stage-bar .done .sb-t::before{content:"✓ ";color:var(--green-ink)}
+.live:not([data-design]) #lv-stages .stage-bar .sb-t{display:block;position:static;width:auto;height:auto;clip:auto;overflow:visible;font:600 14px/1.3 var(--font);color:var(--muted)}
+.live:not([data-design]) #lv-stages .stage-bar :is(.done,.here) .sb-t{color:var(--ink-strong)}
+.live:not([data-design]) #lv-stages .stage-bar :is(.sb-now,.sb-m){display:inline}
+.live:not([data-design]) #lv-stages .stage-bar .sb-c{display:block;font:400 13px/1.3 var(--font);color:var(--muted)}
+.live:not([data-design]) #lv-stages .stage-bar .here .sb-c{color:var(--ink);font-weight:600}
+.live:not([data-design]) #lv-stages .stage-bar .sb-c::before{content:"";display:block;height:10px;margin:6px 0;border-radius:5px;box-shadow:inset 0 0 0 1px var(--line);background:linear-gradient(to right,var(--brand) calc(var(--p,0) * 100%),var(--soft) 0)}
+.live:not([data-design]):has(#lv-stages .stage-bar){padding-left:0}
 /* Shown by the Guide tool: the stage guide, timing, captures so far and the layout picker. About shows how to work with them. */
-.live.lv-a:not(.lv-guide-on) :is(.st-head,.lv-layouts,#lv-pace,.lv-tl,.lv-prog){display:none!important}
-.live.lv-a .lv-dots{display:none}
-.live.lv-a:not(.lv-about-on) .person-card{display:none}
-.live.lv-a .lv-cap[aria-pressed=true]{background:var(--brand-soft);color:var(--brand-text)}
+.live:not([data-design]):not(.lv-guide-on) :is(.st-head,.lv-layouts,#lv-pace,.lv-tl,.lv-prog){display:none!important}
+.live:not([data-design]) .lv-dots{display:none}
+.live:not([data-design]):not(.lv-about-on) .person-card{display:none}
+.live:not([data-design]) .lv-cap[aria-pressed=true]{background:var(--brand-soft);color:var(--brand-text)}
 /* The task card. */
-.live.lv-a .lv-step{display:flex;flex-direction:column;align-items:center;gap:12px;padding:14px 24px 0}
-.live.lv-a .lv-step>*{width:100%;max-width:640px;margin:0}
-.live.lv-a .lv-card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius-lg);box-shadow:var(--shadow);padding:16px 22px}
-.live.lv-a .lv-card .lv-head{display:block}
-.live.lv-a .lv-card .lv-ico{display:none}
-.live.lv-a .lv-card .lv-n{display:inline-flex;align-items:center;gap:6px;font:600 13.5px/26px var(--font);padding:0 10px;border-radius:999px;background:var(--soft);color:var(--ink)}
-.live.lv-a .lv-card .lv-n::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--muted)}
-.live.lv-a .lv-card h1{font:var(--font-head-weight,700) 28px/1.15 var(--font-head,var(--font));letter-spacing:-.015em;color:var(--ink-strong);margin:8px 0 0}
-.live.lv-a .lv-card .lv-key{background:var(--soft);border-radius:var(--radius);padding:10px 14px;margin-top:12px}
-.live.lv-a .lv-card .lv-key .lv-lbl{font:600 13.5px var(--font);color:var(--muted)}
-.live.lv-a .lv-card .lv-key .lv-say{background:none;padding:0;margin:2px 0 0;border-radius:0;font:500 17px/1.4 var(--font);color:var(--ink-strong)}
-.live.lv-a .lv-card .lv-key .lv-say::before,.live.lv-a .lv-card .lv-key .lv-say::after{display:none}
+.live:not([data-design]) .lv-step{display:flex;flex-direction:column;align-items:center;gap:12px;padding:14px 24px 0}
+.live:not([data-design]) .lv-step>*{width:100%;max-width:640px;margin:0}
+.live:not([data-design]) .lv-card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius-lg);box-shadow:var(--shadow);padding:16px 22px}
+.live:not([data-design]) .lv-card .lv-head{display:block}
+.live:not([data-design]) .lv-card .lv-ico{display:none}
+.live:not([data-design]) .lv-card .lv-n{display:inline-flex;align-items:center;gap:6px;font:600 13.5px/26px var(--font);padding:0 10px;border-radius:999px;background:var(--soft);color:var(--ink)}
+.live:not([data-design]) .lv-card .lv-n::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--muted)}
+.live:not([data-design]) .lv-card h1{font:var(--font-head-weight,700) 28px/1.15 var(--font-head,var(--font));letter-spacing:-.015em;color:var(--ink-strong);margin:8px 0 0}
+.live:not([data-design]) .lv-card .lv-key{background:var(--soft);border-radius:var(--radius);padding:10px 14px;margin-top:12px}
+.live:not([data-design]) .lv-card .lv-key .lv-lbl{font:600 13.5px var(--font);color:var(--muted)}
+.live:not([data-design]) .lv-card .lv-key .lv-say{background:none;padding:0;margin:2px 0 0;border-radius:0;font:500 17px/1.4 var(--font);color:var(--ink-strong)}
+.live:not([data-design]) .lv-card .lv-key .lv-say::before,.live:not([data-design]) .lv-card .lv-key .lv-say::after{display:none}
 /* Folds sit as small buttons in a row (Show, If they say no, Tips); Do together opens as a ticked list. */
-.live.lv-a .lv-card details.lv-fold:not([open]),.live.lv-a .lv-card details.lv-why:not([open]){display:inline-block;margin:8px 8px 0 0;border:0;padding:0;background:none}
-.live.lv-a .lv-card details:is(.lv-fold,.lv-why):not([open])>summary{display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border-radius:var(--radius-btn);background:var(--soft);font:600 15px var(--font);color:var(--ink);list-style:none}
-.live.lv-a .lv-card details:is(.lv-fold,.lv-why):not([open])>summary::before,.live.lv-a .lv-card details:is(.lv-fold,.lv-why):not([open])>summary::-webkit-details-marker{display:none}
-.live.lv-a .lv-card details.lv-fold[open]{margin-top:8px;border:0;padding:0;background:none}
-.live.lv-a .lv-card .lv-tog{list-style:none;margin:0;padding:0}
-.live.lv-a .lv-card .lv-tog li{border-top:1px solid var(--line)}.live.lv-a .lv-card .lv-tog li:first-child{border-top:0}
-.live.lv-a .lv-card .lv-tog-b{display:flex;align-items:center;gap:12px;width:100%;min-height:42px;padding:0;border:0;background:none;text-align:left;font:400 16px var(--font);color:var(--ink)}
-.live.lv-a .lv-card .lv-tog-b[aria-pressed=true]>span:last-child{color:var(--muted);text-decoration:line-through}
-.live.lv-a .lv-card .lv-box{width:26px;height:26px;flex:none;border-radius:8px;border:2px solid var(--line-strong);display:grid;place-items:center;font-size:15px}
-.live.lv-a .lv-card .lv-tog-b[aria-pressed=true] .lv-box{background:var(--btn);border-color:var(--btn);color:#fff}
-.live.lv-a .lv-card .lv-show-btn{min-height:40px;padding:0 14px;font-size:15px;margin:8px 8px 0 0}
+.live:not([data-design]) .lv-card details.lv-fold:not([open]),.live:not([data-design]) .lv-card details.lv-why:not([open]){display:inline-block;margin:8px 8px 0 0;border:0;padding:0;background:none}
+.live:not([data-design]) .lv-card details:is(.lv-fold,.lv-why):not([open])>summary{display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border-radius:var(--radius-btn);background:var(--soft);font:600 15px var(--font);color:var(--ink);list-style:none}
+.live:not([data-design]) .lv-card details:is(.lv-fold,.lv-why):not([open])>summary::before,.live:not([data-design]) .lv-card details:is(.lv-fold,.lv-why):not([open])>summary::-webkit-details-marker{display:none}
+.live:not([data-design]) .lv-card details.lv-fold[open]{margin-top:8px;border:0;padding:0;background:none}
+.live:not([data-design]) .lv-card .lv-tog{list-style:none;margin:0;padding:0}
+.live:not([data-design]) .lv-card .lv-tog li{border-top:1px solid var(--line)}.live:not([data-design]) .lv-card .lv-tog li:first-child{border-top:0}
+.live:not([data-design]) .lv-card .lv-tog-b{display:flex;align-items:center;gap:12px;width:100%;min-height:42px;padding:0;border:0;background:none;text-align:left;font:400 16px var(--font);color:var(--ink)}
+.live:not([data-design]) .lv-card .lv-tog-b[aria-pressed=true]>span:last-child{color:var(--muted);text-decoration:line-through}
+.live:not([data-design]) .lv-card .lv-box{width:26px;height:26px;flex:none;border-radius:8px;border:2px solid var(--line-strong);display:grid;place-items:center;font-size:15px}
+.live:not([data-design]) .lv-card .lv-tog-b[aria-pressed=true] .lv-box{background:var(--btn);border-color:var(--btn);color:#fff}
+.live:not([data-design]) .lv-card .lv-show-btn{min-height:40px;padding:0 14px;font-size:15px;margin:8px 8px 0 0}
 /* Done, Not today and They said no centred under the task, round Back and Next either side; Next up underneath. */
-.live.lv-a .lv-step+.lv-bar{position:static;display:grid;grid-template-columns:56px minmax(0,1fr) 56px;grid-template-areas:"back outs next";align-items:center;gap:8px;width:calc(100% - 48px);max-width:640px;margin:12px auto 0;padding:0;background:none;border:0}
-.live.lv-a .lv-step+.lv-bar>.lv-row:first-child{grid-area:outs;display:flex;justify-content:center;flex-wrap:wrap;gap:10px}
-.live.lv-a .lv-step+.lv-bar>.lv-row:first-child>.btn{flex:0 1 auto;min-height:56px;padding:0 18px;flex-direction:row;gap:8px!important;border-radius:var(--radius-btn);border:1.5px solid var(--line-strong);background:var(--card);color:var(--ink);font:650 16px var(--font);white-space:nowrap}
-.live.lv-a .lv-step+.lv-bar>.lv-row:first-child>.btn.done{background:var(--btn);border-color:var(--btn);color:#fff}
-.live.lv-a .lv-step+.lv-bar>.lv-row:first-child>.btn[aria-pressed=true]{outline:3px solid var(--ink);outline-offset:2px}
-.live.lv-a .lv-step+.lv-bar>.lv-row:first-child>.btn.not[aria-pressed=true]{background:var(--amber-soft);color:var(--amber-ink);border-color:var(--amber)}
-.live.lv-a .lv-step+.lv-bar>.lv-row:first-child>.btn.no[aria-pressed=true]{background:var(--red-soft);color:var(--red-ink);border-color:var(--red)}
-.live.lv-a .lv-step+.lv-bar>.lv-row.lv-six>.btn{flex:1 1 30%;font-size:15px;white-space:normal}
-.live.lv-a .lv-step+.lv-bar>.lv-row:last-child{display:contents}
-.live.lv-a .lv-step+.lv-bar #lv-back{grid-area:back}
-.live.lv-a .lv-step+.lv-bar #lv-next{grid-area:next}
-.live.lv-a .lv-step+.lv-bar :is(#lv-back,#lv-next.ghost){width:56px;height:56px;min-height:56px;padding:0;border-radius:50%;border:1px solid var(--line-strong);background:var(--card);color:var(--ink-strong);font-size:0;justify-content:center}
-.live.lv-a .lv-step+.lv-bar :is(#lv-back,#lv-next) .ico{width:22px;height:22px}
-.live.lv-a .lv-step+.lv-bar #lv-next:not(.ghost){grid-column:2/4;justify-self:end;min-height:56px;border-radius:var(--radius-btn)}
-.live.lv-a .lv-step+.lv-bar:has(#lv-next:not(.ghost))>.lv-row:first-child{grid-column:2;grid-row:1}
-.live.lv-a .lv-step+.lv-bar:has(#lv-next:not(.ghost)) #lv-next{grid-row:2}
+.live:not([data-design]) .lv-step+.lv-bar{position:static;display:grid;grid-template-columns:56px minmax(0,1fr) 56px;grid-template-areas:"back outs next";align-items:center;gap:8px;width:calc(100% - 48px);max-width:640px;margin:12px auto 0;padding:0;background:none;border:0}
+.live:not([data-design]) .lv-step+.lv-bar>.lv-row:first-child{grid-area:outs;display:flex;justify-content:center;flex-wrap:wrap;gap:10px}
+.live:not([data-design]) .lv-step+.lv-bar>.lv-row:first-child>.btn{flex:0 1 auto;min-height:56px;padding:0 18px;flex-direction:row;gap:8px!important;border-radius:var(--radius-btn);border:1.5px solid var(--line-strong);background:var(--card);color:var(--ink);font:650 16px var(--font);white-space:nowrap}
+.live:not([data-design]) .lv-step+.lv-bar>.lv-row:first-child>.btn.done{background:var(--btn);border-color:var(--btn);color:#fff}
+.live:not([data-design]) .lv-step+.lv-bar>.lv-row:first-child>.btn[aria-pressed=true]{outline:3px solid var(--ink);outline-offset:2px}
+.live:not([data-design]) .lv-step+.lv-bar>.lv-row:first-child>.btn.not[aria-pressed=true]{background:var(--amber-soft);color:var(--amber-ink);border-color:var(--amber)}
+.live:not([data-design]) .lv-step+.lv-bar>.lv-row:first-child>.btn.no[aria-pressed=true]{background:var(--red-soft);color:var(--red-ink);border-color:var(--red)}
+.live:not([data-design]) .lv-step+.lv-bar>.lv-row.lv-six>.btn{flex:1 1 30%;font-size:15px;white-space:normal}
+.live:not([data-design]) .lv-step+.lv-bar>.lv-row:last-child{display:contents}
+.live:not([data-design]) .lv-step+.lv-bar #lv-back{grid-area:back}
+.live:not([data-design]) .lv-step+.lv-bar #lv-next{grid-area:next}
+.live:not([data-design]) .lv-step+.lv-bar :is(#lv-back,#lv-next.ghost){width:56px;height:56px;min-height:56px;padding:0;border-radius:50%;border:1px solid var(--line-strong);background:var(--card);color:var(--ink-strong);font-size:0;justify-content:center}
+.live:not([data-design]) .lv-step+.lv-bar :is(#lv-back,#lv-next) .ico{width:22px;height:22px}
+.live:not([data-design]) .lv-step+.lv-bar #lv-next:not(.ghost){grid-column:2/4;justify-self:end;min-height:56px;border-radius:var(--radius-btn)}
+.live:not([data-design]) .lv-step+.lv-bar:has(#lv-next:not(.ghost))>.lv-row:first-child{grid-column:2;grid-row:1}
+.live:not([data-design]) .lv-step+.lv-bar:has(#lv-next:not(.ghost)) #lv-next{grid-row:2}
 .lv-nextup{display:flex;align-items:center;gap:12px;width:calc(100% - 48px);max-width:640px;min-height:48px;margin:12px auto 0;padding:0 16px;border-radius:var(--radius);border:1px dashed var(--line-strong);color:var(--muted);font-size:15px}
 .lv-nextup b{color:var(--ink);font-weight:600}
 .lv-nextup .muted{margin-left:auto;text-align:right}
 .live[data-design] .lv-nextup{display:none}
 /* The tools bar along the bottom. */
-.live.lv-a{padding-bottom:84px}
-.live.lv-a .lv-caps{position:fixed;left:0;right:0;bottom:0;z-index:3;display:flex;justify-content:center;gap:2px;padding:6px 12px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--line);border-bottom:0;background:var(--card)}
-.live.lv-a .lv-caps .lv-cap{flex:0 1 auto;min-width:80px;min-height:56px;padding:2px 6px;border:0;border-radius:12px;background:none;color:var(--ink);font:600 13px var(--font)}
-.live.lv-a .lv-caps .lv-cap:hover{background:var(--hover)}
-.live.lv-a .lv-caps .lv-cap .ico,.live.lv-a .lv-caps .lv-cap svg{width:22px;height:22px}
+.live:not([data-design]){padding-bottom:84px}
+.live:not([data-design]) .lv-caps{position:fixed;left:0;right:0;bottom:0;z-index:3;display:flex;justify-content:center;gap:2px;padding:6px 12px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--line);border-bottom:0;background:var(--card)}
+.live:not([data-design]) .lv-caps .lv-cap{flex:0 1 auto;min-width:80px;min-height:56px;padding:2px 6px;border:0;border-radius:12px;background:none;color:var(--ink);font:600 13px var(--font)}
+.live:not([data-design]) .lv-caps .lv-cap:hover{background:var(--hover)}
+.live:not([data-design]) .lv-caps .lv-cap .ico,.live:not([data-design]) .lv-caps .lv-cap svg{width:22px;height:22px}
 @media (max-width:767px){
-  .live.lv-a .lv-top .lv-sub,.live.lv-a .lv-top .draft-status{font-size:13px}
-  .live.lv-a .lv-top .lv-clock{display:none} /* the minutes are in the rail's timer on a phone */
-  .live.lv-a #lv-stages .stage-bar{grid-template-columns:repeat(4,minmax(0,1fr));padding:8px 12px}
-  .live.lv-a #lv-stages .stage-bar .sb-t{font-size:13px}
-  .live.lv-a #lv-stages .stage-bar .sb-now{display:none}
-  .live.lv-a #lv-stages .stage-bar .sb-clock{grid-column:1/-1}
-  .live.lv-a #lv-stages .stage-bar .sb-m{display:none}
-  .live.lv-a .lv-step{padding:12px 12px 0}
-  .live.lv-a .lv-step+.lv-bar{width:calc(100% - 24px);grid-template-columns:48px minmax(0,1fr) 48px}
-  .live.lv-a .lv-step+.lv-bar>.lv-row:first-child{gap:6px}
-  .live.lv-a .lv-step+.lv-bar>.lv-row:first-child>.btn{padding:0 10px;font-size:15px;flex:1 1 0;min-width:0;white-space:normal}
-  .live.lv-a .lv-step+.lv-bar :is(#lv-back,#lv-next.ghost){width:48px;height:48px;min-height:48px}
+  .live:not([data-design]) .lv-top .lv-sub,.live:not([data-design]) .lv-top .draft-status{font-size:13px}
+  .live:not([data-design]) .lv-top .lv-clock{display:none} /* the minutes are in the rail's timer on a phone */
+  .live:not([data-design]) #lv-stages .stage-bar{grid-template-columns:repeat(4,minmax(0,1fr));padding:8px 12px}
+  .live:not([data-design]) #lv-stages .stage-bar .sb-t{font-size:13px}
+  .live:not([data-design]) #lv-stages .stage-bar .sb-now{display:none}
+  .live:not([data-design]) #lv-stages .stage-bar .sb-clock{grid-column:1/-1}
+  .live:not([data-design]) #lv-stages .stage-bar .sb-m{display:none}
+  .live:not([data-design]) .lv-step{padding:12px 12px 0}
+  .live:not([data-design]) .lv-step+.lv-bar{width:calc(100% - 24px);grid-template-columns:48px minmax(0,1fr) 48px}
+  .live:not([data-design]) .lv-step+.lv-bar>.lv-row:first-child{gap:6px}
+  .live:not([data-design]) .lv-step+.lv-bar>.lv-row:first-child>.btn{padding:0 10px;font-size:15px;flex:1 1 0;min-width:0;white-space:normal}
+  .live:not([data-design]) .lv-step+.lv-bar :is(#lv-back,#lv-next.ghost){width:48px;height:48px;min-height:48px}
   .lv-nextup{width:calc(100% - 24px);flex-wrap:wrap;gap:4px 12px;padding:8px 14px}
-  .live.lv-a .lv-caps{justify-content:flex-start;overflow-x:auto;padding-inline:4px}
-  .live.lv-a .lv-caps .lv-cap{min-width:68px;flex:none}
+  .live:not([data-design]) .lv-caps{justify-content:flex-start;overflow-x:auto;padding-inline:4px}
+  .live:not([data-design]) .lv-caps .lv-cap{min-width:68px;flex:none}
 }
-
-/* ---------- Visit list (option B, .lv-b): every task in a list. Beside the task on wide screens, under it on narrower ones ---------- */
-.live.lv-b #lv-plan{order:1;display:flex;flex-direction:column;gap:14px;width:calc(100% - 24px);max-width:640px;margin:20px auto 0;padding:18px 16px;background:var(--card);border:1px solid var(--line);border-radius:var(--radius-lg)}
-#lv-plan[hidden]{display:none!important}
-#lv-plan h2{font:var(--font-head-weight,700) 20px/1.2 var(--font-head,var(--font));color:var(--ink-strong);margin:0}
-#lv-plan>p{margin:-10px 0 0;font-size:14px}
-.lv-pstg h3{display:flex;justify-content:space-between;gap:8px;align-items:baseline;margin:0 0 4px;font:600 15px/1.3 var(--font);color:var(--ink-strong)}
-.lv-pstg h3 span{font:400 13px var(--font);color:var(--muted);white-space:nowrap}
-.lv-pstg ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
-.lv-pt{display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;min-height:48px;padding:6px 10px;border:0;border-radius:10px;background:none;text-align:left;font:400 15px/1.3 var(--font);color:var(--ink);cursor:pointer}
-.lv-pt:hover{background:var(--hover)}
-.lv-pt .k{width:24px;height:24px;box-sizing:border-box;border-radius:50%;display:grid;place-items:center;border:2px solid var(--line-strong)}
-.lv-pt .k svg{width:14px;height:14px}
-.lv-pt .w{font:600 13px var(--font);color:var(--muted);white-space:nowrap}
-.lv-pt.done .k{background:var(--green-soft);border-color:var(--green);color:var(--green-ink)}
-.lv-pt.not .k{background:var(--amber-soft);border-color:var(--amber);color:var(--amber-ink)}.lv-pt.not .w{color:var(--amber-ink)}
-.lv-pt.no .k{background:var(--red-soft);border-color:var(--red);color:var(--red-ink)}.lv-pt.no .w{color:var(--red-ink)}
-.lv-pt.now{background:var(--brand-soft);font-weight:600;color:var(--ink-strong)}.lv-pt.now .k{border-color:var(--brand);box-shadow:inset 0 0 0 4px var(--card)}.lv-pt.now .k{background:var(--brand)}.lv-pt.now .w{color:var(--brand-text)}
-@media (min-width:1024px){
-  .live.lv-b{padding-left:320px!important} /* beats the rail's own padding-left:0 */
-  .live.lv-b #lv-plan{position:fixed;top:0;bottom:0;left:0;width:320px;max-width:none;margin:0;border:0;border-right:1px solid var(--line);border-radius:0;overflow-y:auto;padding:22px 16px 24px;z-index:3}
-  .live.lv-b .lv-caps{left:320px}
-}
-/* Wide screens: the top bar, the rail, the voice bar and the captures line keep to one centred width instead of running edge to edge */
-@media (min-width:1280px){
-  .live.lv-a:not(.lv-b) :is(.lv-top,#lv-stages .stage-bar){padding-inline:max(24px,calc(50% - 560px))}
-  .live.lv-a #lv-voice{width:calc(100% - 48px);max-width:1120px;margin-inline:auto;box-sizing:border-box}
-}
-/* The last task: Finish session sits centred on its own row under Done, Not today and They said no */
-.live.lv-a .lv-step+.lv-bar #lv-next:not(.ghost){grid-column:1/-1;justify-self:center;min-width:240px}
-/* The layout picker: six choices wrap onto two rows instead of running off the side */
-.lv-layouts{flex-wrap:wrap}.lv-layouts button{flex:1 1 30%}
-/* Classic: the plain screen, with the stage guide and timing always showing, so the Guide and About switches have nothing to do */
-.live:not(.lv-a):not([data-design]) .lv-caps .lv-tool{display:none}
-@media (min-width:900px){.live:not(.lv-a):not([data-design]) :is(.person-card,#lv-voice,#lv-pace,.lv-step,.lv-bar){width:calc(100% - 48px);max-width:720px;margin-inline:auto;box-sizing:border-box}}
 
 /* ---------- The write-up: 1:1 with mockups/redesign/writeup.html (write-tell, write-check, write-sign) ---------- */
 #app:has(#wu-h){max-width:820px}
@@ -336,8 +301,6 @@ body.asst-docked #app .vs-strip{flex-wrap:wrap;gap:12px 24px}
 #app:has(#wu-h) .card{border-radius:var(--radius-lg)}
 #app:has(#wu-h) .st-nav{padding-top:16px}
 #app:has(#wu-h) .st-nav .btn{min-height:52px;border-radius:999px}
-/* Laptops and tablets: the write-up's Back and Next sit under the boxes, never over them (phones keep them stuck above the keyboard) */
-@media (min-width:768px){#app:has(#wu-h) .st-nav.cta{position:static;background:none;padding-bottom:8px}}
 .vs-wmore{margin-top:24px}
 .vs-wmore>summary{cursor:pointer;min-height:48px;display:flex;align-items:center;font-weight:600}
 

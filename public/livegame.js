@@ -1,4 +1,4 @@
-// Session layouts: three full-screen game looks for the session screen (#/live), plus three plain ones (Progress rail, Visit list, Classic).
+// Session layouts: three full-screen game looks for the session screen (#/live), plus Classic (the plain screen).
 // Route (a night route, stop to stop) · Cards (a card table) · Climb (blocks build a stair). Each worker picks one in
 // Settings or on the session screen. Only the scene, the controls and the motion differ: every task, check, capture and
 // saved answer is the session screen's own (the controls here press its buttons), so switching mid-visit loses nothing.
@@ -20,23 +20,14 @@ const st = (s, cur) => (s.key === cur ? "now" : s.done || (s.n && s.marked === s
 const curIx = (x) => x.stages.findIndex((s) => s.key === x.cur);
 const NAME = { route: "Stop", cards: "Round", climb: "Level" };
 
-// [setting, words, what it looks like]. Progress rail is the default. Saved per worker on this device: { username: setting }.
-// Progress rail and Visit list are the two calm options from mockups/redesign/session.html (A and B). Visit list has no
-// clock times: the app does not record when each task was done, so each row says Done, Not today, They said no or Now.
-export const LAYOUTS = [
-  ["rail", "Progress rail", "One bar across the top fills as you go. The task you're on, then what's next."],
-  ["list", "Visit list", "Every task in a list beside the task you're on. Tap a row to go to it."],
-  ["classic", "Classic", "The plain screen, with the stage guide and timing always showing."],
-  ["route", "Route", "A night route, stop to stop."],
-  ["cards", "Cards", "A card table: play each task as a card."],
-  ["climb", "Climb", "Blocks build a stair to each level."],
-];
+// [setting, words]. "" is Classic, the default. Saved per worker on this device: { username: setting }.
+export const LAYOUTS = [["", "Classic"], ["route", "Route"], ["cards", "Cards"], ["climb", "Climb"]];
 const KEY = "sessionLayout";
 const mine = (store) => { try { return JSON.parse(store.getItem(KEY) || "{}") ?? {}; } catch { return {}; } };
-export const layoutIn = (store, who) => { const v = mine(store)[who]; return LAYOUTS.some(([k]) => k === v) ? v : "rail"; };
-export const setLayout = (store, who, v) => store.setItem(KEY, JSON.stringify({ ...mine(store), [who]: LAYOUTS.some(([k]) => k === v) ? v : "rail" }));
-// The game scene a setting draws: Route, Cards or Climb; "" for the plain screens (Progress rail, Visit list, Classic).
-export const designFor = (v) => (["route", "cards", "climb"].includes(v) ? v : "");
+export const layoutIn = (store, who) => { const v = mine(store)[who]; return LAYOUTS.some(([k]) => k && k === v) ? v : ""; };
+export const setLayout = (store, who, v) => store.setItem(KEY, JSON.stringify({ ...mine(store), [who]: LAYOUTS.some(([k]) => k === v) ? v : "" }));
+// The look the screen uses for a setting: "" for Classic (the screen as it was), else the scene's name.
+export const designFor = (v) => (v === "classic" ? "" : v || "");
 
 // ---------- Route: a night route ----------
 const ROUTE = "M24 268 C 110 272, 70 196, 160 196 S 330 220, 340 160 S 190 120, 210 84 S 360 70, 380 28";

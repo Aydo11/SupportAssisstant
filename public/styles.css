@@ -1823,7 +1823,7 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
 .lv-n{margin:0;font-weight:600;color:var(--acc-ink,var(--muted))}
 .lv-res{margin-top:10px}
 .lv-key{margin:12px 0 8px;padding:12px 14px;border-radius:14px;background:var(--acc-soft);color:var(--ink)}
-.lv-lbl{font-size:15px;font-weight:650;color:var(--acc-ink)} /* DESIGN.md: sentence case, never capitals, on shared screens */
+.lv-lbl{font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--acc-ink)}
 .lv-key .lv-say{font-size:22px;margin:4px 0 0}.lv-key .lv-do{margin:8px 0 0;font-size:17px}
 .lv-show-btn{display:inline-flex;align-items:center;gap:6px;margin:2px 0 6px}
 .lv-fold{border-top:1px solid var(--line)}.lv-fold>summary{cursor:pointer;padding:12px 2px;font-weight:700;list-style:none;display:flex;align-items:center;gap:8px}
@@ -2180,7 +2180,7 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
 .live[data-design] .lv-step h1{font:700 30px/1.15 "Iowan Old Style","Palatino Linotype",Georgia,serif;letter-spacing:-.01em}
 .gm-hud{position:absolute;left:12px;right:12px;top:70px;z-index:2;max-width:696px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 6px 8px 14px;border-radius:16px;background:#ffffff10;border:1px solid #ffffff1f;backdrop-filter:blur(8px);font-size:13px;color:var(--gm-dim);pointer-events:auto;overflow:hidden}
 .gm-hud>i{position:absolute;left:0;bottom:0;height:3px;width:calc(var(--t)*100%);background:var(--gm-acc);opacity:.8}
-.gm-hud b{color:var(--gm-ink)}.gm-time{display:flex;flex-direction:column;line-height:1.35}.gm-time span{white-space:nowrap;font-size:13px}
+.gm-hud b{color:var(--gm-ink)}.gm-time{display:flex;flex-direction:column;line-height:1.35}.gm-time span{white-space:nowrap;font-size:12px}
 .gm-worry{display:inline-flex;align-items:center;gap:6px;flex:0 0 auto;min-height:36px;padding:0 12px;border-radius:999px;border:1px solid #fca5a580;background:#7f1d1d55;color:#fecaca;font:600 13px var(--font);cursor:pointer}
 /* the dock */
 #gm-dock{position:fixed;left:0;right:0;bottom:0;z-index:5}
@@ -2202,7 +2202,7 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
 .gm-title{position:fixed;inset:0;z-index:20;display:grid;place-items:center;background:radial-gradient(ellipse at center,#0d1424d9,#0d1424f7);text-align:center;cursor:pointer}
 .gm-title>div{display:flex;flex-direction:column;align-items:center;gap:10px}
 .gm-title b{font:700 44px/1.05 "Iowan Old Style","Palatino Linotype",Georgia,serif;color:var(--gm-ink)}
-.gm-kicker{font:700 13px/1 var(--font);letter-spacing:.18em;text-transform:uppercase;color:var(--gm-acc)}
+.gm-kicker{font:700 12px/1 var(--font);letter-spacing:.18em;text-transform:uppercase;color:var(--gm-acc)}
 .gm-rule{width:120px;height:2px;background:linear-gradient(90deg,transparent,var(--gm-acc),transparent)}
 
 /* A. Night route: the sky darkens as the hour goes (--t from 0 to 1) */
@@ -2296,7 +2296,7 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
   .live[data-design] :is(textarea,input:not([type=file])){font-size:16px;padding:8px 10px;min-height:0}
   .live[data-design] textarea{min-height:64px}
   .live[data-design] .lv-mic{width:44px;height:44px;min-height:44px}
-  .live[data-design] .label,.live[data-design] .lv-lbl{font-size:13px}
+  .live[data-design] .label,.live[data-design] .lv-lbl{font-size:12px}
   .live[data-design] .lv-card .muted{font-size:13px}
   .live[data-design] .lv-show-btn,.live[data-design] .lv-mat-btn,.live[data-design] .st-head .btn{min-height:44px;font-size:14px;padding:6px 12px}
   .live[data-design] .st-head{font-size:15px}
@@ -2306,7 +2306,7 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
   .gm-out{min-height:54px;font-size:13px;border-radius:14px}.gm-out svg{width:22px;height:22px}
   .gm-dock-cards .gm-out{min-height:84px}
   .gm-play{grid-template-columns:44px 1fr 44px}
-  .gm-tool{min-height:34px;font-size:13px;padding:0 10px}.gm-tool svg{width:16px;height:16px}
+  .gm-tool{min-height:34px;font-size:12px;padding:0 10px}.gm-tool svg{width:16px;height:16px}
   .gm-deck,.gm-discard{height:92px}.gm-deck i,.gm-discard i{width:42px;height:58px}
   .gm-round b{font-size:20px}
   .gm-title b{font-size:34px}

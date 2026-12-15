@@ -65,7 +65,6 @@ import { SESSION_TYPES } from "/guide.js";
 import { nextState, NEXT_PILL, madeLine, nextOptions, checkCard } from "/nextprep.js"; // next visit's Get ready, made after signing
 const nextPill = (r) => { const k = nextState(r); return k ? `<a class="pill ${k === "ready" ? "GREEN" : "soft"}" href="#/prep/${r.id}">${NEXT_PILL[k]}</a>` : ""; };
 import { livePage } from "/liveview.js";
-import { LAYOUTS, layoutIn, setLayout } from "/livegame.js";
 import { DESIGNS, PROFILES, preview as dzPreview, pick } from "/designs.js";
 import { canGoLive, pickIdeas, placeText, liveSteps, liveTasks, taskOut } from "/live.js";
 import { STAGES, stageAt, stageHref, stageBarHtml, stageGuide, stageChecks, stageForTab, signBlockers, byStage, taskStage, checkInName, knowLines, timeGuide } from "/stages.js";
@@ -2379,9 +2378,8 @@ async function settingsPage() {
     <div class="stack look-g"><h3 id="look-tz">Text size</h3><div class="muted">Makes words and boxes smaller or larger on every page. Saved for you on this device. Your browser's zoom still works too.</div>
       <div class="seg" role="group" aria-labelledby="look-tz">${TEXT_SIZES.map(([v, l]) => `<button type="button" data-tz-pick="${v}" aria-pressed="${textSize(localStorage, u.username) === v}">${l}</button>`).join("")}</div></div>
     <div class="row"><button type="button" class="btn ghost" id="look-reset">Reset colours, icons and sizes</button></div></div>
-  <div class="card dz" id="design"><h2>Design</h2><div class="muted">How Pathway looks and how the session screen and profiles are laid out. Saved on this device straight away. Every choice keeps every box, button and check; only the layout changes.</div>
+  <div class="card dz" id="design"><h2>Design</h2><div class="muted">How Pathway looks and how resident profiles are laid out. Saved on this device straight away. Every choice keeps every box, button and check; only the layout changes.</div>
     ${[["design", "Look", "The colours, paper and heading font. Works with your colours and dark mode.", DESIGNS, look().design],
-       ["session", "Session screen", "How the screen looks while you're with a resident. You can also switch it on the session screen, under Guide.", LAYOUTS, layoutIn(localStorage, u.username)],
        ["profile", "Profile layout", "How a resident's page is laid out.", PROFILES, look().profile]]
       .map(([g, h, hint, opts, on]) => `<div class="stack dz-g"><h3 id="dz-${g}">${h}</h3><div class="muted">${hint}</div>
         <div class="dz-pick" role="group" aria-labelledby="dz-${g}">${opts.map(([v, l, d]) => `<button type="button" class="dz-opt" data-dz="${g}" data-v="${v}" aria-pressed="${on === v}">${dzPreview(g, v)}<b>${esc(l)}</b><span>${esc(d)}</span></button>`).join("")}</div></div>`).join("")}</div>
@@ -2421,9 +2419,9 @@ async function settingsPage() {
   drawSchemes(); refreshLook();
   app.querySelectorAll("[data-look]").forEach((b) => (b.onclick = () => { setLook({ [b.dataset.look]: b.dataset.v }); refreshLook(); }));
   app.querySelectorAll("[data-tz-pick]").forEach((b) => (b.onclick = () => { setTextSize(localStorage, u.username, b.dataset.tzPick); applyTextSize(b.dataset.tzPick); app.querySelectorAll("[data-tz-pick]").forEach((x) => x.setAttribute("aria-pressed", x === b)); toast(`Text size: ${b.textContent}`); }));
-  // Design: look and profile go with the other Appearance choices; the session screen is each worker's own (livegame.js).
+  // Design: the look and the profile layout, saved with the other Appearance choices on this device.
   app.querySelectorAll("[data-dz]").forEach((b) => (b.onclick = () => { const g = b.dataset.dz, v = b.dataset.v;
-    if (g === "session") setLayout(localStorage, u.username, v); else setLook({ [g]: pick(g === "design" ? DESIGNS : PROFILES, v) });
+    setLook({ [g]: pick(g === "design" ? DESIGNS : PROFILES, v) });
     app.querySelectorAll(`[data-dz="${g}"]`).forEach((x) => x.setAttribute("aria-pressed", x === b)); toast(`${b.closest(".dz-g").querySelector("h3").textContent}: ${b.querySelector("b").textContent}`); }));
   app.querySelector("#look-reset").onclick = () => { const { design, profile } = look(); setLook(null); setLook({ design, profile }); /* the Design choices stay */ setTextSize(localStorage, u.username, ""); applyTextSize(""); app.querySelectorAll("[data-tz-pick]").forEach((x) => x.setAttribute("aria-pressed", x.dataset.tzPick === "")); drawSchemes(); refreshLook(); toast("Colours, icons and sizes are back to normal"); };
   // Backgrounds: the built-in designs, then the person's own pictures (up to 6), each one a choice that can be removed.

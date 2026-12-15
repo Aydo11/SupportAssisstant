@@ -271,3 +271,6 @@
 [data-theme=dark] .dz-look-allot{--bg:#171c17;--card:#212821;--ink-strong:#f4f8f1;--line-strong:#4d5c4c;--deep:#1f3622}
 [data-theme=dark] .dz-look-paper{--bg:#1c1b19;--card:#262421;--ink-strong:#f6f3ee;--line-strong:#57524a;--deep:#10372c}
 @media (max-width:599px){.dz-pick{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.dz-opt{padding:8px}.dz-opt>span{font-size:13px}}
+
+/* The write-up: on tablets and laptops its Back and Next sit under the boxes, never over them (phones keep them stuck above the keyboard) */
+@media (min-width:768px){#app:has(#wu-h) .st-nav.cta{position:static;background:none;padding-bottom:8px}}
