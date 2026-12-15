@@ -14,7 +14,7 @@
 //     hint, feedback: { right, notQuite, any } }, worker, safety, prompts: { setup, reveal } }
 import { TOPICS } from "./guide.js";
 import { FLOWS } from "./activity.js";
-import { MORE_VIDEOS } from "./videolib-more.js";
+import { MORE_VIDEOS, VIDEO_STYLE } from "./videolib-more.js";
 
 const clips = (id) => ({ setup: `/videos/${id}-setup.mp4`, reveal: `/videos/${id}-reveal.mp4`, poster: `/videos/${id}.jpg` });
 
@@ -30,8 +30,8 @@ export const VIDEOS = [
       feedback: { right: "The reply date is here: Tuesday 9 June. Want to try another letter or look at yours?", notQuite: "That part tells you something else. The reply date is here, after Please reply by. Want to see it again?", any: "" } },
     worker: "Use the practice letter first, then their own post. Do not record what is in their letters, only what was sorted and any reply dates you both checked.",
     safety: "If a letter is about court, eviction or money owed, put it on Ask for help and deal with it today. Practice letters are not real.",
-    prompts: { setup: "A calm adult at a kitchen table opens a small pile of envelopes one at a time and reads a letter, soft daylight, no readable text.",
-      reveal: "The same adult points to the top of a letter, nods, and places it on a separate small pile marked with a coloured sticky note, no readable text." } },
+    prompts: { setup: `${VIDEO_STYLE} Scene: A calm adult at a kitchen table opens a small pile of envelopes one at a time and reads a letter, soft daylight, no readable text.`,
+      reveal: `${VIDEO_STYLE} Scene: The same adult points to the top of a letter, nods, and places it on a separate small pile marked with a coloured sticky note, no readable text.` } },
 
   { id: "budget-week", title: "Budgeting for the week", topic: "money", then: { flow: "budget", material: "budget", label: "Open the budget sheet" }, minutes: 1, private: false, clips: clips("budget-week"),
     captions: {
@@ -44,8 +44,8 @@ export const VIDEOS = [
       feedback: { right: "Yes. £44 is left for food, gas and the bus, and it runs out. Want to try your own week?", notQuite: "Let's see. After Monday, £44 is left for food, gas and the bus. Here is what happens.", any: "" } },
     worker: "Do the real numbers on the budget sheet together. Record the budget, not how they spent money before.",
     safety: "Not financial advice. If they are short on rent, gas or food, use the Services directory for money help.",
-    prompts: { setup: "An adult in a small flat counts coins and looks at a shopping bag and a takeaway box on the counter, calm, no readable numbers.",
-      reveal: "The same adult writes in a notebook with two columns at a table, then puts the notebook on the fridge, calm, no readable numbers." } },
+    prompts: { setup: `${VIDEO_STYLE} Scene: An adult in a small flat counts coins and looks at a shopping bag and a takeaway box on the counter, calm, no readable numbers.`,
+      reveal: `${VIDEO_STYLE} Scene: The same adult writes in a notebook with two columns at a table, then puts the notebook on the fridge, calm, no readable numbers.` } },
 
   { id: "job-fit", title: "Finding a suitable job", topic: "work", then: { flow: "job", material: "cv", label: "Open the vacancy shortlist" }, minutes: 1, private: false, clips: clips("job-fit"),
     captions: {
@@ -58,8 +58,8 @@ export const VIDEOS = [
       feedback: { right: "Yes. Days, and close by bus. Want to try another or look at real jobs?", notQuite: "That one has nights or needs a car. The kitchen porter job is days and 15 minutes away.", any: "" } },
     worker: "Use real adverts they found. Their reasons go in their own words. A shortlist is not an application.",
     safety: "Never ask for bank or ID details for an advert. If a job sounds too good or wants money up front, check it together.",
-    prompts: { setup: "An adult on a sofa scrolls job adverts on a phone and frowns thoughtfully, then looks out of a window at a bus stop, no readable text.",
-      reveal: "The same adult smiles slightly and taps the phone screen, then writes a short note on paper, no readable text." } },
+    prompts: { setup: `${VIDEO_STYLE} Scene: An adult on a sofa scrolls job adverts on a phone and frowns thoughtfully, then looks out of a window at a bus stop, no readable text.`,
+      reveal: `${VIDEO_STYLE} Scene: The same adult smiles slightly and taps the phone screen, then writes a short note on paper, no readable text.` } },
 
   { id: "appointment-call", title: "Making an appointment call", topic: "physical", then: { flow: "call", material: "appt", label: "Plan your call" }, minutes: 1, private: false, clips: clips("appointment-call"),
     captions: {
@@ -72,8 +72,8 @@ export const VIDEOS = [
       feedback: { right: "That's the order. Want to try another or plan your own call?", notQuite: "Close. Who you are comes first, and checking comes last. Here it is in order.", any: "" } },
     worker: "Plan the real call together. The tenant makes the call if they want to. A plan is not a booking: only record a booking once it is really made.",
     safety: "Support, not treatment: no medical advice. For urgent health worries call 111, or 999 in an emergency.",
-    prompts: { setup: "An adult sits by a window with a phone, a letter and a pen, takes a breath and dials, calm, no readable text.",
-      reveal: "The same adult speaks on the phone, writes on a notepad, then nods and repeats something back, calm, no readable text." } },
+    prompts: { setup: `${VIDEO_STYLE} Scene: An adult sits by a window with a phone, a letter and a pen, takes a breath and dials, calm, no readable text.`,
+      reveal: `${VIDEO_STYLE} Scene: The same adult speaks on the phone, writes on a notepad, then nods and repeats something back, calm, no readable text.` } },
 
   { id: "recovery-appointment", title: "Preparing for a drug or alcohol support appointment", topic: "drugs", then: { flow: "drugs", material: "appt", label: "Get ready for your appointment" }, minutes: 1, private: true, clips: clips("recovery-appointment"),
     captions: {
@@ -86,8 +86,8 @@ export const VIDEOS = [
       feedback: { right: "", notQuite: "", any: "That's a good way to start. It's your choice what you share. Want to try another or get ready for yours?" } },
     worker: "Private and optional. Record only what they choose to share, in their words. No clinical advice, doses, detox or diagnosis.",
     safety: "Support, not treatment. If they seem very unwell, very drunk or high, or may have overdosed, call 999. Follow safeguarding if you are worried.",
-    prompts: { setup: "An adult sits in a calm waiting room holding a folded note, looking a little nervous, soft light, no readable text.",
-      reveal: "The same adult talks with a friendly support worker across a small table, both relaxed, the adult leaves with a small card, no readable text." } },
+    prompts: { setup: `${VIDEO_STYLE} Scene: An adult sits in a calm waiting room holding a folded note, looking a little nervous, soft light, no readable text.`,
+      reveal: `${VIDEO_STYLE} Scene: The same adult talks with a friendly support worker across a small table, both relaxed, the adult leaves with a small card, no readable text.` } },
 
   { id: "home-routine", title: "Building a manageable home routine", topic: "home", then: { flow: "routine", label: "Build your routine" }, minutes: 1, private: false, clips: clips("home-routine"),
     captions: {
@@ -100,8 +100,8 @@ export const VIDEOS = [
       feedback: { right: "", notQuite: "", any: "That order works. Want to try another or build your own routine?" } },
     worker: "Their routine, their order. Record the steps they chose, not how they live now.",
     safety: "If they mention not eating, not sleeping or not coping, ask how they are and follow the mental health guide.",
-    prompts: { setup: "An adult in a tidy small bedroom opens curtains in the morning, stretches, and looks at a short handwritten list, calm.",
-      reveal: "The same adult makes a simple breakfast, wipes a counter, and ticks a short list on the fridge, calm, warm light." } },
+    prompts: { setup: `${VIDEO_STYLE} Scene: An adult in a tidy small bedroom opens curtains in the morning, stretches, and looks at a short handwritten list, calm.`,
+      reveal: `${VIDEO_STYLE} Scene: The same adult makes a simple breakfast, wipes a counter, and ticks a short list on the fridge, calm, warm light.` } },
 ];
 
 export const ALL_VIDEOS = [...VIDEOS, ...MORE_VIDEOS];
@@ -133,7 +133,7 @@ export function checkVideo(v = {}) {
   if (!Array.isArray(d.answer) || d.answer.some((a) => !ids.includes(a))) p.push("decision.answer: ids from items");
   else if (d.kind === "order" && d.answer.length && d.answer.length !== ids.length) p.push("decision.answer: an order needs every item, or none");
   else if (d.answer.length ? !str(d.feedback?.right) || !str(d.feedback?.notQuite) : !str(d.feedback?.any)) p.push(d.answer?.length ? "decision.feedback: right and notQuite needed" : "decision.feedback: any needed (no right answer)");
-  for (const k of ["setup", "reveal"]) if (!str(v.prompts?.[k])) p.push(`prompts.${k}: missing`); else if (/[0-9£]/.test(v.prompts[k])) p.push(`prompts.${k}: no numbers or prices in the video (put them in the overlay text)`);
+  for (const k of ["setup", "reveal"]) if (!str(v.prompts?.[k])) p.push(`prompts.${k}: missing`); else if (/[0-9£]/.test(v.prompts[k].replace(VIDEO_STYLE, ""))) p.push(`prompts.${k}: no numbers or prices in the video (put them in the overlay text)`);
   return p;
 }
 

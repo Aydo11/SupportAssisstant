@@ -34,9 +34,9 @@ test("the validator catches what would break the player or date the video", () =
 });
 
 test("clips are picked by today's topic or flow", () => {
-  assert.deepEqual(videosFor("id").map((v) => v.id), ["post-sort"]);
-  assert.deepEqual(videosFor(["money", "budget"]).map((v) => v.id), ["budget-week"]);
-  assert.deepEqual(videosFor(["drugs"]).map((v) => v.id), ["recovery-appointment"]);
+  assert.deepEqual(videosFor("id")[0].id, "post-sort"); // the seed clip comes first, then the wider library
+  assert.deepEqual(videosFor(["money", "budget"])[0].id, "budget-week"); // the seed clip comes first, then the wider library
+  assert.deepEqual(videosFor(["drugs"])[0].id, "recovery-appointment"); // the seed clip comes first, then the wider library
   assert.deepEqual(videosFor(["", null]), []);
 });
 
