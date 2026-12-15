@@ -4,8 +4,8 @@ import { wordingCard, wireWording } from "./wordingview.js";
 // copied text, risk and goal coverage and the support type mix. h: helpers from app.js.
 const SEV = { Critical: "RED", High: "AMBER", Medium: "soft" };
 const CSS = `
-.log svg{width:100%;height:auto;display:block}.log svg text{font:11px Inter,system-ui,sans-serif;fill:var(--muted)}
-.log .find{border-left:4px solid var(--line-strong);padding:4px 0 4px 12px;break-inside:avoid}.log .find.Critical{border-left-color:#d64535}.log .find.High{border-left-color:#e8a33d}
+.log svg{width:100%;height:auto;display:block}.log svg text{font:11px var(--font);fill:var(--muted)}
+.log .find{border-left:4px solid var(--line-strong);padding:4px 0 4px 12px;break-inside:avoid}.log .find.Critical{border-left-color:var(--red)}.log .find.High{border-left-color:var(--amber)}
 .log .two{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media (max-width:760px){.log .two{grid-template-columns:1fr}}
 @media print{.shell,body.panel-open .shell,body.no-side .shell{display:block!important}.log .card{break-inside:auto}}`;
 let last = null; // shortcut: the analysis lives only in this page's memory; nothing is saved, by design until the DPIA is approved.
@@ -22,18 +22,18 @@ const dm = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { day: 
 // Vertical bars: items [{ label, value, color, title }].
 function columns(items, { height = 120, note = "" } = {}) {
   const max = Math.max(1, ...items.map((x) => x.value)), w = 100 / Math.max(1, items.length), H = height;
-  return `<svg viewBox="0 -16 600 ${H + 46}" role="img" aria-label="${note}">${items.map((x, i) => {
+  return `<svg class="rpt-cols" viewBox="0 -16 600 ${H + 46}" role="img" aria-label="${note}">${items.map((x, i) => {
     const bh = x.value ? (x.value / max) * H : 3, x0 = i * w * 6 + 3;
-    return `<g><title>${x.title ?? `${x.label}: ${x.value}`}</title><rect x="${x0}" y="${H - bh}" width="${w * 6 - 6}" height="${bh}" rx="3" fill="${x.value ? x.color ?? "#0b5f73" : "#d64535"}"/>
+    return `<g><title>${x.title ?? `${x.label}: ${x.value}`}</title><rect x="${x0}" y="${H - bh}" width="${w * 6 - 6}" height="${bh}" rx="3" style="fill:${x.value ? x.color ?? "var(--brand)" : "var(--red)"}"/>
       ${x.value ? `<text x="${x0 + (w * 6 - 6) / 2}" y="${H - bh - 4}" text-anchor="middle">${x.value}</text>` : ""}<text x="${x0 + (w * 6 - 6) / 2}" y="${H + 16}" text-anchor="middle">${x.label}</text></g>`;
   }).join("")}</svg>`;
 }
 // Horizontal bars with a label column; narrow viewBox so text stays readable in half-width cards.
 function rows(items, { unit = "", mark } = {}) {
   const max = Math.max(1, mark ?? 0, ...items.map((x) => x.value)), H = items.length * 26 + 6;
-  return `<svg viewBox="0 0 360 ${H}" role="img">${items.map((x, i) => `<g><title>${x.title ?? ""}</title><text x="0" y="${i * 26 + 18}">${x.label}</text>
-    <rect x="140" y="${i * 26 + 5}" width="${Math.max(2, (x.value / max) * 170)}" height="18" rx="3" fill="${x.color ?? "#0b5f73"}"/><text x="${146 + (x.value / max) * 170}" y="${i * 26 + 18}">${x.value}${unit}</text></g>`).join("")}
-    ${mark ? `<line x1="${140 + (mark / max) * 170}" x2="${140 + (mark / max) * 170}" y1="0" y2="${H}" stroke="#d64535" stroke-dasharray="3 3"/>` : ""}</svg>`;
+  return `<svg class="rpt-rows" viewBox="0 0 360 ${H}" role="img">${items.map((x, i) => `<g><title>${x.title ?? ""}</title><text x="0" y="${i * 26 + 18}">${x.label}</text>
+    <rect x="140" y="${i * 26 + 5}" width="${Math.max(2, (x.value / max) * 170)}" height="18" rx="3" style="fill:${x.color ?? "var(--brand)"}"/><text x="${146 + (x.value / max) * 170}" y="${i * 26 + 18}">${x.value}${unit}</text></g>`).join("")}
+    ${mark ? `<line x1="${140 + (mark / max) * 170}" x2="${140 + (mark / max) * 170}" y1="0" y2="${H}" style="stroke:var(--red)" stroke-dasharray="3 3"/>` : ""}</svg>`;
 }
 
 export async function supportLog(h) {
@@ -48,8 +48,8 @@ export async function supportLog(h) {
     <div class="row"><button class="btn">Analyse</button></div></form>`;
   const render = () => {
     const a = last?.a;
-    app.innerHTML = `<div class="log"><div class="row between no-print"><a class="back" href="#/audits">← Audits</a>${a ? `<div class="row"><button class="btn ghost" id="csv">Download CSV</button><button class="btn" id="pdf">Download PDF</button></div>` : ""}</div>
-    <h1>Analyse support log</h1>${dpia}${form}${a ? report(a, last.file) : ""}${a?.wording ? wordingCard(a.wording, { title: "Note wording: the Full Details text" }) : ""}</div>`;
+    app.innerHTML = `<div class="log rpt"><div class="rpt-head"><div><p class="rpt-k no-print"><a href="#/audits">Audits</a> · checked in memory, not saved</p><h1>Analyse support log</h1></div>
+    ${a ? `<div class="rpt-acts no-print"><button class="btn" id="pdf">Download PDF</button><button class="btn ghost" id="csv">Download CSV</button></div>` : ""}</div>${dpia}${form}${a ? report(a, last.file) : ""}${a?.wording ? wordingCard(a.wording, { title: "Note wording: the Full Details text" }) : ""}</div>`;
     if (a?.wording) wireWording(app, a.wording);
     const f = app.querySelector("#log-form");
     f.onsubmit = async (e) => {
@@ -80,12 +80,12 @@ export async function supportLog(h) {
     <div class="card"><h2>Coverage</h2><div class="muted">Rows each week. A red stub is a week with nothing recorded.</div>${columns(cov, { note: "Rows each week" })}
       <div class="label">Weeks with no support delivered</div>${a.gaps.map((g) => `<div>${esc(nice(g.from))} to ${esc(nice(g.to))} (${g.weeks} week${g.weeks > 1 ? "s" : ""})</div>`).join("") || `<div class="muted">None.</div>`}</div>
 
-    <div class="two"><div class="card"><h2>Late writing</h2><div class="muted">Created On against Support Date.</div>${rows(lateBuckets.map(([l], i) => ({ label: l, value: counts[i], color: i === 0 || i >= 5 ? "#d64535" : i >= 3 ? "#e8a33d" : "#2f9e64" })))}
+    <div class="two"><div class="card"><h2>Late writing</h2><div class="muted">Created On against Support Date.</div>${rows(lateBuckets.map(([l], i) => ({ label: l, value: counts[i], color: i === 0 || i >= 5 ? "var(--red)" : i >= 3 ? "var(--amber)" : "var(--green)" })))}
         ${a.late.length ? `<table class="tbl"><tr><th>Support date</th><th>Written</th><th>Days late</th><th>By</th></tr>${a.late.map((n) => `<tr><td>${esc(nice(n.date))}</td><td>${esc(nice(n.created))}</td><td><b>${n.daysLate}</b></td><td>${esc(n.worker || "–")}</td></tr>`).join("")}</table>` : ""}</div>
       <div class="card"><h2>Batch writing</h2><div class="muted">Days when 3 or more rows were written.</div>
-        ${a.batches.length ? rows(a.batches.map((b) => ({ label: nice(b.day), value: b.count, color: "#e8a33d", title: `Sessions: ${b.sessions.join(", ")}` })), { unit: " rows" }) + a.batches.map((b) => `<div class="muted">${esc(nice(b.day))}: sessions on ${b.sessions.map((d) => esc(dm(d))).join(", ")}</div>`).join("") : `<div class="muted">None.</div>`}</div></div>
+        ${a.batches.length ? rows(a.batches.map((b) => ({ label: nice(b.day), value: b.count, color: "var(--amber)", title: `Sessions: ${b.sessions.join(", ")}` })), { unit: " rows" }) + a.batches.map((b) => `<div class="muted">${esc(nice(b.day))}: sessions on ${b.sessions.map((d) => esc(dm(d))).join(", ")}</div>`).join("") : `<div class="muted">None.</div>`}</div></div>
 
-    <div class="two"><div class="card"><h2>Follow-up and proof</h2>${rows([{ label: "Follow-up or attachment", value: a.rows - a.bare, color: "#2f9e64" }, { label: "Neither", value: a.bare, color: "#d64535" }])}
+    <div class="two"><div class="card"><h2>Follow-up and proof</h2>${rows([{ label: "Follow-up or attachment", value: a.rows - a.bare, color: "var(--green)" }, { label: "Neither", value: a.bare, color: "var(--red)" }])}
         <div class="muted">${a.bare} of ${a.rows} rows have no follow-up date and no attachment.</div></div>
       <div class="card"><h2>Support type mix</h2>${rows(a.mix.map((m) => ({ label: m.kind, value: m.count, title: m.types.join(", ") })))}
         <div class="muted">${a.mix.map((m) => `${m.kind}: ${m.types.map(esc).join(", ") || "none"}`).join(" · ")}</div></div></div>
