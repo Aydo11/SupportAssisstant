@@ -109,7 +109,7 @@ const ITEMS = {
 // pages: the pages this role may open (docs/access-levels.md); any other shows "You don't have access to this".
 // files: false means the tenant list only, never a tenant's own file. The server enforces the same (access.js).
 const FILE_PAGES = ["residents", "property", "visit", "evidence", "journey", "advice", "review"], WRITE_PAGES = ["today", "add", "guided", "roadmap", "swap", "prep", "live", "session", "check", "welfare", "record", "log"];
-const AUDIT_PAGES = ["audits", "audit", "supportlog", "dayaudit", "workers", "worker"];
+const AUDIT_PAGES = ["audits", "audit", "supportlog", "dayaudit", "workers", "worker", "progress"]; // progress: the team view by worker (progressview.js)
 export const ROLES = {
   worker: { label: "Support worker", rail: ["home", "residents", "files", "weekly", "digest", "chats"], tabs: ["home", "residents", "add", "chats", "files"], start: "#/today",
     pages: [...FILE_PAGES, ...WRITE_PAGES, "files", "digest", "weekly", "dayaudit", "workers", "worker", "requests", "plan"] },

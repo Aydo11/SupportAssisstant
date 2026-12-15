@@ -4,12 +4,12 @@
 // Managers, auditors and admins: the same, with Audit as its own tab.
 const AUDIT_FIRST = ["manager", "auditor", "admin"];
 
-export const SECTION_LABEL = { overview: "Summary", actions: "To do", sessions: "Sessions", notes: "Full notes", plan: "Plan & risks", files: "Files", assistant: "Assistant", wording: "Wording", requests: "Requests", audit: "Audit" };
+export const SECTION_LABEL = { overview: "Summary", actions: "To do", progress: "Progress", sessions: "Sessions", notes: "Full notes", plan: "Plan & risks", files: "Files", assistant: "Assistant", wording: "Wording", requests: "Requests", audit: "Audit" };
 
 export function groupsFor(role) {
   const more = AUDIT_FIRST.includes(role) ? ["wording", "requests"] : ["wording", "requests", "audit"];
   return [
-    { key: "overview", label: "Overview", sections: ["overview", "actions"] },
+    { key: "overview", label: "Overview", sections: role === "agent" ? ["overview", "actions"] : ["overview", "actions", "progress"] }, // agent: no note facts, so no Progress
     { key: "sessions", label: "Sessions", sections: ["sessions", "notes"] },
     { key: "plan", label: "Plan & risks", sections: ["plan"] },
     { key: "files", label: "Files", sections: ["files"] },

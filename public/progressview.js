@@ -1,0 +1,81 @@
+// Progress: the profile section (staff), the team view by worker (managers, auditors, admins), and the growth tree's settings.
+// Every figure is counted in code from signed notes (outcomes.js). The tree's facts are here as plain numbers too.
+import { stepEvents, independence, independenceLine, progress, progressFlags, treeParts, treeOn, WINDOWS, TEAM_SORTS, MIN_STEPS } from "./outcomes.js";
+import { treeHtml } from "./growth.js";
+import { exportBlocks } from "./pdfwrite.js";
+
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const nice = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+const firstOf = (r) => r.name.split(" ")[0];
+const noteHref = (r) => (id) => `#/visit/${r.id}/${id}`;
+const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+// A bar for the share done alone. The words beside it say the same, so the bar is hidden from screen readers.
+const bar = (x) => `<div class="pg-bar" aria-hidden="true"><span style="width:${x.enough ? Math.round(x.share * 100) : 0}%"></span></div>`;
+const TREND_WORD = { up: "Up", down: "Down", same: "Same" };
+
+export function progressPanel(r, { today, canEdit }) {
+  const f = firstOf(r), ev = stepEvents(r), items = progress(r, today, ev), flags = progressFlags(r, today, items, ev), parts = treeParts(r, ev);
+  const all = items.reduce((t, it) => ({ alone: t.alone + it.by.alone, together: t.together + it.by.together, worker: t.worker + it.by.worker, unknown: t.unknown + it.by.unknown }), { alone: 0, together: 0, worker: 0, unknown: 0 });
+  const ind = `<section class="card pg-ind" aria-labelledby="pg-ind-h"><h2 id="pg-ind-h">Doing it alone</h2>
+    <div class="muted">Steps done, from signed notes only: session steps and last time's next steps. ${MIN_STEPS} or more are needed to give a share.</div>
+    ${WINDOWS.map((w) => { const x = independence(ev, today, w); return `<div class="pg-win"><div class="label">Last ${w} weeks</div><div>${esc(independenceLine(f, x))}</div>${x.enough ? bar(x) : ""}</div>`; }).join("")}
+    <div class="muted">All steps done since moving in: ${all.alone} alone, ${all.together} together, ${all.worker} by staff${all.unknown ? `, ${all.unknown} with no "who" on the note` : ""}.
+    The things ${esc(f)} now does alone, word for word, are on the <a href="#/residents/${esc(r.id)}/overview">Summary</a>.</div></section>`;
+  const flagCard = flags.length ? `<section class="card warn" aria-labelledby="pg-fl-h"><h2 id="pg-fl-h">Things to look at <span class="count">${flags.length}</span></h2><ul class="rpo-list">${flags.map((x) => `<li>${esc(x.text)}</li>`).join("")}</ul></section>` : "";
+  const itemCard = (it) => it.sessions || it.done || it.scores.length > 1 ? `<div class="pg-item"><div class="row between"><h3>${esc(it.name)}</h3>${it.kind === "risk" ? `<span class="pill soft">Risk ${it.score}/10</span>` : `<span class="pill soft">Goal</span>`}</div>
+    <div>${plural(it.sessions, "session")}${it.last ? `, last ${esc(nice(it.last))}` : ""}. Steps: ${it.agreed} agreed, ${it.done} done (${it.by.alone} alone, ${it.by.together} together, ${it.by.worker} by staff${it.by.unknown ? `, ${it.by.unknown} not said` : ""})${it.failed ? `, ${it.failed} not done yet` : ""}${it.declined ? `, ${it.declined} declined` : ""}.</div>
+    ${it.scores.length ? `<div class="muted">Risk score over time: ${it.scores.map((s) => `${s.score}/10 (${esc(nice(s.date))})`).join(" → ")}</div>` : ""}
+    ${it.outcomes.length ? `<details><summary>${plural(it.outcomes.length, "outcome")} reached</summary><ul class="rpo-list">${[...it.outcomes].reverse().map((o) => `<li>${esc(o.text)} <a class="muted" href="${noteHref(r)(o.noteId)}">${esc(nice(o.date))}</a></li>`).join("")}</ul></details>` : `<div class="muted">No outcome reached yet.</div>`}</div>`
+    : `<div class="pg-item pg-none"><b>${esc(it.name)}</b> <span class="muted">No sessions or steps on this yet.</span></div>`;
+  const tree = treeCard(r, parts, canEdit);
+  return `${ind}${flagCard}<section class="card" aria-labelledby="pg-items-h"><h2 id="pg-items-h">Each goal and risk</h2>${items.map(itemCard).join("") || `<div class="muted">No risks or goals on file yet.</div>`}</section>${tree}`;
+}
+
+// The tree card: the picture (when on), the same facts as numbers, the on/off switch and the milestones.
+function treeCard(r, parts, canEdit) {
+  const f = firstOf(r), on = treeOn(r), g = r.growth ?? {}, waiting = (g.awards ?? []).filter((a) => !a.given);
+  const notes = [...(r.notes ?? [])].filter((n) => n.contact !== "Missed").sort((a, b) => String(b.date).localeCompare(a.date)).slice(0, 12);
+  const numbers = `<div class="muted">As numbers: ${plural(parts.leaves.length, "step")} done alone, ${plural(parts.branches.length, "outcome")} reached, ${plural(parts.flowers.length, "milestone")} given. It only grows from signed notes and never loses anything.</div>`;
+  return `<section class="card pg-tree" aria-labelledby="pg-tree-h"><div class="row between wrap"><h2 id="pg-tree-h">${esc(f)}'s growth tree</h2>
+    ${canEdit ? `<label class="check"><input type="checkbox" id="gt-on"${on ? " checked" : ""}> Show ${esc(f)} their tree</label>` : `<span class="pill soft">${on ? "On" : "Off"}</span>`}</div>
+    ${on ? treeHtml(parts, { who: `${f}'s`, first: f, noteHref: noteHref(r) }) : `<p>Off. Ask ${esc(f)} first: some people like seeing it grow, some adults find it childish. It is their choice, and they can change their mind.</p>`}
+    ${numbers}
+    <h3>Milestones ${esc(f)} chose</h3><div class="muted">A flower grows when a signed note shows it happened. Set them together, in ${esc(f)}'s words.</div>
+    ${waiting.length ? `<ul class="pg-awards">${waiting.map((a) => `<li><span>${esc(a.text)} <span class="muted">set by ${esc(a.by)}</span></span>${canEdit ? `<span class="row wrap"><label class="sr" for="gt-n-${a.id}">Signed note that shows it</label><select id="gt-n-${a.id}"><option value="">Pick the signed note…</option>${notes.map((n) => `<option value="${esc(n.id)}">${esc(nice(n.date))}: ${esc(String(n.title || n.text || "").slice(0, 50))}</option>`).join("")}</select>
+      <button type="button" class="btn sm" data-give="${a.id}">Give award</button><button type="button" class="btn ghost sm" data-drop="${a.id}">Remove</button></span>` : ""}</li>`).join("")}</ul>` : `<div class="muted">None waiting.</div>`}
+    ${canEdit ? `<form class="row wrap" id="gt-add"><label class="sr" for="gt-text">New milestone</label><input id="gt-text" maxlength="80" placeholder="e.g. Opened my own post for a month"><button class="btn ghost sm">Add milestone</button></form>` : ""}</section>`;
+}
+
+export function wireProgress(root, r, { api, toast, fail, redraw }) {
+  const send = (b, msg) => api("/api/growth", { id: r.id, ...b }).then(() => { toast(msg); redraw(); }, fail);
+  root.querySelector("#gt-on")?.addEventListener("change", (e) => send({ op: "on", on: e.target.checked }, e.target.checked ? "Tree on" : "Tree off. Nothing is lost."));
+  root.querySelector("#gt-add")?.addEventListener("submit", (e) => { e.preventDefault(); send({ op: "add", text: root.querySelector("#gt-text").value }, "Milestone added"); });
+  root.querySelectorAll("[data-give]").forEach((b) => (b.onclick = () => { const note = root.querySelector(`#gt-n-${b.dataset.give}`).value; if (!note) return toast("Pick the signed note that shows it happened."); send({ op: "give", award: b.dataset.give, note }, "Award given"); }));
+  root.querySelectorAll("[data-drop]").forEach((b) => (b.onclick = () => send({ op: "remove", award: b.dataset.drop }, "Milestone removed")));
+}
+
+// ---------- Team view (#/progress): by worker, sortable, one page at a time from the server ----------
+export async function teamProgressPage({ app, api, query = "" }) {
+  const q = new URLSearchParams(query), weeks = q.get("weeks") || "8", sort = q.get("sort") || "worker", worker = q.get("worker") || "", page = q.get("page") || "1";
+  const d = await api(`/api/progress?${new URLSearchParams({ weeks, sort, worker, page })}`);
+  const link = (k) => `#/progress?${new URLSearchParams({ weeks, sort, worker, page, ...k })}`;
+  const share = (x) => (x.enough ? `${Math.round(x.share * 100)}% <span class="muted">(${x.alone} of ${x.done})</span>` : `<span class="muted">Not enough yet (${x.done} done)</span>`);
+  const was = (x) => (x.before.done >= MIN_STEPS ? `${x.before.alone} of ${x.before.done}` : "Not enough");
+  app.innerHTML = `<h1>Progress by worker</h1><div class="muted">Steps done alone in signed notes, last ${d.weeks} weeks, against the ${d.weeks} weeks before. Counted in code, no AI. ${d.total.toLocaleString()} current tenants you can see.</div>
+  <div class="card row wrap pg-tools"><div role="group" aria-label="Weeks">${WINDOWS.map((w) => `<a class="btn ${String(w) === String(d.weeks) ? "" : "ghost "}sm" href="${link({ weeks: w, page: 1 })}"${String(w) === String(d.weeks) ? ' aria-current="true"' : ""}>${w} weeks</a>`).join("")}</div>
+    <div><label for="pg-worker">Key worker</label><select id="pg-worker"><option value="">Everyone</option>${d.workers.map((w) => `<option${w === worker ? " selected" : ""}>${esc(w)}</option>`).join("")}</select></div>
+    <div><label for="pg-sort">Sort by</label><select id="pg-sort">${Object.entries(TEAM_SORTS).map(([k, l]) => `<option value="${k}"${k === d.sort ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></div>
+    <div class="row"><button type="button" class="btn ghost sm" data-exp="pdf">Download PDF</button><button type="button" class="btn ghost sm" data-exp="csv">Download CSV</button></div></div>
+  <div class="scroll card"><table class="tbl pg-team"><caption class="sr">Tenants by key worker</caption><tr><th scope="col">Tenant</th><th scope="col">Key worker</th><th scope="col">Done alone</th><th scope="col">${d.weeks} weeks before</th><th scope="col">Trend</th><th scope="col">Flags</th></tr>
+    ${d.rows.map((x) => `<tr><td><a href="#/residents/${esc(x.id)}/progress">${esc(x.name)}</a></td><td>${esc(x.worker)}</td><td>${share(x)}</td><td>${was(x)}</td><td>${x.trend ? TREND_WORD[x.trend] : "–"}</td><td>${x.flags.length ? `<details><summary>${x.flags.length}</summary><ul class="rpo-list">${x.flags.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></details>` : "0"}</td></tr>`).join("") || `<tr><td colspan="6" class="muted">No tenants to show.</td></tr>`}</table></div>
+  ${d.pages > 1 ? `<nav class="row" aria-label="Pages">${d.page > 1 ? `<a class="btn ghost sm" href="${link({ page: d.page - 1 })}">Previous</a>` : ""}<span>Page ${d.page} of ${d.pages}</span>${d.page < d.pages ? `<a class="btn ghost sm" href="${link({ page: d.page + 1 })}">Next</a>` : ""}</nav>` : ""}`;
+  const go = (k) => (location.hash = link({ ...k, page: 1 }));
+  app.querySelector("#pg-worker").onchange = (e) => go({ worker: e.target.value });
+  app.querySelector("#pg-sort").onchange = (e) => go({ sort: e.target.value });
+  app.querySelectorAll("[data-exp]").forEach((b) => (b.onclick = async () => {
+    const all = [], first = await api(`/api/progress?${new URLSearchParams({ weeks, sort, worker, page: 1 })}`);
+    for (let p = 1; p <= first.pages; p++) all.push(...(p === 1 ? first : await api(`/api/progress?${new URLSearchParams({ weeks, sort, worker, page: p })}`)).rows);
+    exportBlocks(b.dataset.exp, `progress-by-worker-${d.today}`, [{ h1: "Progress by worker" }, { p: `Steps done alone in signed notes, last ${d.weeks} weeks. ${d.today}.`, muted: true },
+      { table: [["Tenant", "Key worker", "Done alone", "Steps done", `${d.weeks} weeks before`, "Trend", "Flags"], ...all.map((x) => [x.name, x.worker, String(x.alone), String(x.done), was(x), x.trend ? TREND_WORD[x.trend] : "", x.flags.join(" ")])] }]);
+  }));
+}

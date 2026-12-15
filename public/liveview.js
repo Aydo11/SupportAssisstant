@@ -17,6 +17,7 @@ import { byStage, taskStage, STAGES, stageAt, stageHref, stageBarHtml, stageGuid
 import { PRESENTED, nextSessionDate, dayWords } from "/timeline.js";
 import { IDEAS, SIZES } from "/voice.js";
 import { openDemo } from "/demo.js";
+import { shareTreeHtml, shareTreeShown } from "/growth.js"; // growth tree on the Share check-in screen (own block)
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const hm = (iso) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
@@ -249,7 +250,7 @@ export function livePage(app, ctx) {
       const initial = current.value;
       if (saved.well?.trim() && saved.well.trim() !== initial.trim()) return toast("There is a different answer in the write-up. Check it together before editing.");
       showDlg.innerHTML = `<div class="lv-show-in lv-share">
-        <span>My check-in</span>
+        <span>My check-in</span>${shareTreeHtml(r)}
         <label for="well">${esc(wellQ)}</label>
         <div>Your words will go in your support note. You can skip this.</div>
         <textarea id="well" rows="4" autocomplete="off" data-nokeep placeholder="Type your answer here"></textarea>
@@ -269,6 +270,7 @@ export function livePage(app, ctx) {
       };
       showDlg.onclose = () => { if (!showDlg.open) { showDlg.replaceChildren(); showDlg.onclose = null; } };
       showDlg.showModal();
+      shareTreeShown(showDlg, r, api);
     });
     const sb = $("#lv-show-btn"); if (sb) sb.onclick = () => showThem(steps[t.i]);
     drawStages();

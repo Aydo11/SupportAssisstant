@@ -4,10 +4,13 @@
 import { sessions } from "./public/timeline.js";
 import { actionState } from "./public/todo.js";
 import { ragFor, AREAS } from "./audit.js";
+import { stepEvents, independence } from "./public/outcomes.js";
 
 export const DEFAULTS = { minScore: 15, auditDays: 90, noContactDays: 14, dropPoints: 2 };
 export const NO_AGENT = "No managing agent set";
-export const WINDOW = 90; // sessions counted for "% on the day" and "% with proof": the last 3 months
+export const WINDOW = 90;
+export const ALONE_MIN = 5; // steps done in a place before its "done alone" share is shown: fewer is "not enough yet"
+ // sessions counted for "% on the day" and "% with proof": the last 3 months
 const DAY = 864e5;
 export const addDays = (d, k) => new Date(Date.parse(`${d}T00:00:00Z`) + k * DAY).toISOString().slice(0, 10);
 const daysFrom = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / DAY);
@@ -31,12 +34,14 @@ export function factsOf(r, s, p, today, ref, names = [r.name]) {
   const recent = rows.filter((x) => x.date >= from);
   const a = s.audit, hist = s.auditHistory?.length ? s.auditHistory : a ? [{ date: a.today, score: a.total }] : [];
   const acts = actionState(s), open = acts.filter((x) => x.status === "open");
+  const ind = independence(stepEvents(r), today, 12); // steps done in signed notes, last 12 weeks: counts only
   const sg = (s.flags ?? []).filter((f) => f.status === "open" && f.type === "safeguarding" && f.noteId !== "draft");
   return {
     ref, initials: initialsOf(r.name), agent: p?.managingAgent || NO_AGENT, provider: p?.provider || "", propertyId: p?.id ?? "", property: p?.name ?? "No property",
     moveIn: r.moveIn, archived: !!s.archived,
     auditDate: a ? a.today : null, score: a ? a.total ?? null : null, rag: a ? a.rag : null, autoRed: !!a && [a.autoRed].flat().filter(Boolean).length > 0,
     prevScore: hist.filter((h) => h.date <= addDays(today, -30)).at(-1)?.score ?? null,
+    alone: ind.alone, stepsDone: ind.done,
     sessions: recent.length, onDay: recent.filter((x) => x.onTheDay).length, withProof: recent.filter((x) => x.hasProof).length,
     lastContact: rows.map((x) => x.date).sort().at(-1) ?? null,
     safeguarding: sg.length, safeguardingSince: sg.map((f) => f.at?.slice(0, 10)).filter(Boolean).sort()[0] ?? null,
@@ -67,10 +72,10 @@ export const FLAGS = {
 const TENANT_FLAGS = ["autoRed", "safeguarding", "noContact", "redNoTasks", "auditOverdue"];
 
 const blank = () => ({ tenants: 0, current: 0, audited: 0, scoreSum: 0, prevSum: 0, prevN: 0, rag: { GREEN: 0, AMBER: 0, RED: 0, none: 0 },
-  sessions: 0, onDay: 0, withProof: 0, redTasks: 0, overdueTasks: 0, belowMin: 0, n: { autoRed: 0, safeguarding: 0, noContact: 0, redNoTasks: 0, auditOverdue: 0 }, since: {} });
+  sessions: 0, onDay: 0, withProof: 0, alone: 0, stepsDone: 0, redTasks: 0, overdueTasks: 0, belowMin: 0, n: { autoRed: 0, safeguarding: 0, noContact: 0, redNoTasks: 0, auditOverdue: 0 }, since: {} });
 const early = (t, k, d) => { if (d && !(t.since[k] <= d)) t.since[k] = d; };
 function merge(t, x) {
-  for (const k of ["tenants", "current", "audited", "scoreSum", "prevSum", "prevN", "sessions", "onDay", "withProof", "redTasks", "overdueTasks", "belowMin"]) t[k] += x[k];
+  for (const k of ["tenants", "current", "audited", "scoreSum", "prevSum", "prevN", "sessions", "onDay", "withProof", "alone", "stepsDone", "redTasks", "overdueTasks", "belowMin"]) t[k] += x[k];
   for (const k in t.rag) t.rag[k] += x.rag[k];
   for (const k in t.n) t.n[k] += x.n[k];
   for (const k in x.since) early(t, k, x.since[k]);
@@ -82,7 +87,7 @@ const one = (x) => Math.round(x * 10) / 10;
 function finish(t) {
   const avg = t.audited ? one(t.scoreSum / t.audited) : null, prev = t.prevN ? one(t.prevSum / t.prevN) : null;
   return Object.assign(t, { avg, prevAvg: prev, trend: avg != null && prev != null ? one(avg - prev) : null, rag: { ...t.rag }, avgRag: avg == null ? null : ragFor(avg, []),
-    coverage: pct(t.current, t.tenants), onDayPct: pct(t.onDay, t.sessions), proofPct: pct(t.withProof, t.sessions) });
+    coverage: pct(t.current, t.tenants), alonePct: t.stepsDone >= ALONE_MIN ? pct(t.alone, t.stepsDone) : null, onDayPct: pct(t.onDay, t.sessions), proofPct: pct(t.withProof, t.sessions) });
 }
 
 // The cut-off dates one settings set gives on one day; worked out once, not per tenant.
@@ -116,7 +121,7 @@ export function rollup(facts, today, settings = DEFAULTS) {
     if (f.score != null) { t.audited++; t.scoreSum += f.score; t.rag[f.rag ?? ragFor(f.score, [])]++; if (f.score < set.minScore) t.belowMin++; } else t.rag.none++;
     if (f.auditDate && f.auditDate >= cut.audit) t.current++;
     if (f.prevScore != null) { t.prevN++; t.prevSum += f.prevScore; }
-    t.sessions += f.sessions; t.onDay += f.onDay; t.withProof += f.withProof; t.redTasks += f.redTasks; t.overdueTasks += f.overdueTasks;
+    t.alone += f.alone ?? 0; t.stepsDone += f.stepsDone ?? 0; t.sessions += f.sessions; t.onDay += f.onDay; t.withProof += f.withProof; t.redTasks += f.redTasks; t.overdueTasks += f.overdueTasks;
     // Same rules as tenantFlags, inlined: this loop runs once per tenant (150,000 at full scale).
     if (f.autoRed) { t.n.autoRed++; early(t, "autoRed", f.auditDate); }
     if (f.safeguarding) { t.n.safeguarding += f.safeguarding; early(t, "safeguarding", f.safeguardingSince ?? f.auditDate ?? f.moveIn); }
