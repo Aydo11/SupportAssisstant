@@ -179,6 +179,8 @@ const first = (r) => r.name.split(" ")[0];
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const btn = (href, text, ghost) => `<a class="btn${ghost ? " ghost" : ""}" href="${href}">${esc(text)}</a>`;
 const back = (r) => `<a class="back no-print" href="#/residents/${r.id}">${icon("back", 20)} ${esc(r.name)}</a>`;
+// The redesign's page head (redesign/records.css): a small kicker line over the title, a line under it, the main button on the right (under the title on a phone). kicker and title are HTML.
+const rcHead = (kicker, title, { lede = "", acts = "" } = {}) => `<header class="rc-head"><div class="rc-hl">${kicker ? `<p class="rc-k">${kicker}</p>` : ""}<h1>${title}</h1>${lede ? `<p class="rc-lede">${lede}</p>` : ""}</div>${acts ? `<div class="rc-acts">${acts}</div>` : ""}</header>`;
 const rag = (x, extra = "") => (x ? `<span class="pill ${x}">${x}${extra}</span>` : "");
 const empty = (text, action = "") => `<div class="card empty"><div class="muted">${esc(text)}</div>${action}</div>`;
 const nextStep = (n) => n.text.match(/Next step:?\s*(.*)$/i)?.[1] ?? "";
@@ -203,9 +205,9 @@ async function addResident(query = "") {
   const today = new Date().toISOString().slice(0, 10);
   const field = (id, label, attrs = "", hint = "") => `<div><label for="${id}">${label}</label>${hint ? `<div class="muted">${hint}</div>` : ""}<input id="${id}" name="${id}" ${attrs}></div>`;
   const area = (id, label, hint = "", rows = 3) => `<div><label for="${id}">${label}</label>${hint ? `<div class="muted">${hint}</div>` : ""}<textarea id="${id}" name="${id}" rows="${rows}"></textarea></div>`;
-  app.innerHTML = `<a class="back" href="#/">${icon("back", 20)} Dashboard</a><h1>Add resident</h1>
-  <div class="alert">Fictional residents only. Do not enter real tenant details until the data protection check (DPIA) is signed off. ${explain("DPIA")}</div><a href="#/add${pre ? `?prop=${encodeURIComponent(pre)}` : ""}">Have the signed forms? Start from them instead</a>
-  <form id="add" class="stack" novalidate>
+  app.innerHTML = `<div class="rc-page rc-add"><a class="back" href="#/">${icon("back", 20)} Dashboard</a>${rcHead("People · add a resident by hand", "Add resident", { acts: `<a class="btn ghost" href="#/add${pre ? `?prop=${encodeURIComponent(pre)}` : ""}">Have the signed forms? Start from them instead</a>` })}
+  <div class="alert">Fictional residents only. Do not enter real tenant details until the data protection check (DPIA) is signed off. ${explain("DPIA")}</div>
+  <form id="add" class="stack" novalidate><div class="rc-cols">
     <div class="card"><h2>Details</h2>
       <div class="grid">${field("name", "Full name", 'required maxlength="80" autocomplete="off"')}${field("age", "Age", 'type="number" min="16" max="120" required')}</div>
       <div class="grid"><div><label for="propertyId">Property</label><div class="muted">Full properties can't be picked. <a href="#/property/new">Add a property</a></div><select id="propertyId" name="propertyId" required><option value="">Pick a property</option>${[...properties].sort((a, b) => a.name.localeCompare(b.name)).map((p) => `<option value="${esc(p.id)}"${p.free.length ? "" : " disabled"}${p.id === pre && p.free.length ? " selected" : ""}>${esc(p.name)} (${occ(p)}${p.free.length ? "" : ", full"})</option>`).join("")}</select></div>
@@ -215,9 +217,9 @@ async function addResident(query = "") {
     <div class="card"><h2>Assessments</h2>
       ${area("summary", "Summary", "Two or three lines: background and what they want.")}
       ${area("risks", "Risks from the risk assessment", 'One per line, scored 1 to 10, e.g. "Money and rent: 7"', 4)}
-      ${area("needs", "Needs assessment", "", 3)}${area("plan", "Support plan goals", "", 2)}${area("preferences", "Preferences", "How and when they like to meet.", 2)}</div>
+      ${area("needs", "Needs assessment", "", 3)}${area("plan", "Support plan goals", "", 2)}${area("preferences", "Preferences", "How and when they like to meet.", 2)}</div></div>
     <div class="actions"><button class="btn" type="submit">Add resident</button><a class="btn ghost" href="#/">Cancel</a></div>
-  </form>`;
+  </form></div>`;
   const form = app.querySelector("#add"), propSel = form.querySelector("#propertyId"), roomSel = form.querySelector("#room");
   const rooms = () => {
     const p = properties.find((x) => x.id === propSel.value);
@@ -263,7 +265,7 @@ async function propertyPage(id, tab) {
   <div class="row between wrap"><div><h1>${esc(p.name)}</h1><div class="muted">${esc(address(p))}</div></div>
     ${canAdd() ? `<div class="actions">${canEditProps() ? btn(`#/property/${p.id}/edit`, "Edit property", true) : ""}${p.free.length ? btn(`#/add?prop=${p.id}`, "Add resident here") : ""}</div>` : ""}</div>
   <div class="card"><div class="row between"><h2>Rooms</h2><span class="pill ${p.free.length ? "soft" : "AMBER"}">${occ(p)}</span></div><div class="muted">${esc(freeText(p))}</div>
-    <div class="rooms">${p.rooms.map((room) => { const o = p.occupied.find((x) => x.room === room); return `<div class="room-row"><b>${esc(room)}</b>${o ? `<a href="#/residents/${esc(o.id)}">${esc(o.name)}</a>` : `<span class="muted">Free</span>`}</div>`; }).join("")}</div></div>
+    <div class="rooms">${p.rooms.map((room) => { const o = p.occupied.find((x) => x.room === room); return `<div class="room-row"><b>${esc(room)}</b>${o ? (o.name ? `<a href="#/residents/${esc(o.id)}">${esc(o.name)}</a>` : `<span class="muted">Taken</span>`) : `<span class="muted">Free</span>`}</div>`; }).join("")}</div></div>
   <details class="card"${gone.length ? "" : " hidden"}><summary><h2>Archived (${gone.length})</h2></summary><div class="muted">Tenants who moved out. Their files are read-only.</div>${gone.map(archRow).join("")}</details>`;
 }
 
@@ -544,10 +546,10 @@ async function visit(id, noteId) {
   const arrow = (x, dir) => (x ? `<a class="icon-btn" href="#/visit/${id}/${x.id}" aria-label="${dir === "back" ? "Older" : "Newer"} note: ${esc(nice(x.date))}, ${esc(x.title)}" data-tip="${dir === "back" ? "Older" : "Newer"}: ${esc(shortDate(x.date))}">${icon(dir === "back" ? "back" : "chevron", 20)}</a>` : `<span class="icon-btn off" aria-hidden="true">${icon(dir === "back" ? "back" : "chevron", 20)}</span>`);
   const btn = (k, ico, label) => `<button type="button" class="btn ghost" data-panel="${k}" aria-expanded="false" aria-controls="pn-${k}">${icon(ico, 20)} ${label}</button>`;
   const toc = secs.length >= 6 ? `<nav class="note-toc" aria-label="On this page"><div class="label">On this page</div><ul>${secs.map((x) => `<li><a href="#sec-${x.k}" data-jump="sec-${x.k}">${x.title.replace(/<span[^]*<\/span>/, "").replace(/<[^>]+>/g, "").trim()}</a></li>`).join("")}</ul></nav>` : "";
-  app.innerHTML = `<a class="back" href="#/residents/${id}/sessions">${icon("back", 20)} ${esc(r.name)}: sessions</a>
-  <header class="card note-head"><div class="nh-top"><div class="nh-chips">${chips}</div><nav class="nh-nav" aria-label="Other notes">${arrow(older, "back")}${arrow(newer, "next")}</nav></div>
-    <div><div class="label">${esc(nice(s.date))}${time ? ` · ${time}` : ""}</div><h1>${esc(s.title)}</h1></div>
-    <div class="muted">${esc(s.worker)} · ${esc(s.mode)}${f.where ? `, ${esc(f.where)}` : ""}${s.kind === "support" ? ` · ${s.hasProof ? "Proof attached" : `<b class="warn-text">Talk only: no proof yet</b>${term("Talk only", "What does this mean?")}`}` : ""}</div></header>
+  app.innerHTML = `<div class="rc-page rc-visit"><a class="back" href="#/residents/${id}/sessions">${icon("back", 20)} ${esc(r.name)}: sessions</a>
+  <header class="note-head rc-vhead"><div class="nh-top"><p class="rc-k">${esc(r.name)} · ${esc(nice(s.date))}${time ? ` · ${time}` : ""}</p><nav class="nh-nav" aria-label="Other notes">${arrow(older, "back")}${arrow(newer, "next")}</nav></div>
+    <h1>${esc(s.title)}</h1>
+    <p class="rc-lede">${esc(s.worker)} · ${esc(s.mode)}${f.where ? `, ${esc(f.where)}` : ""}${s.kind === "support" ? ` · ${s.hasProof ? "Proof attached" : `<b class="warn-text">Talk only: no proof yet</b>${term("Talk only", "What does this mean?")}`}` : ""}</p><div class="nh-chips">${chips}</div></header>
   <div class="visit-acts" role="toolbar" aria-label="Note actions">${btn("proof", "upload", "Add proof")}${btn("late", "note", "Correct this note")}${btn("share", "download", "Share or export")}</div>
   <div id="pn-proof" class="visit-panel" hidden>${proofForm(r, s.id)}</div>
   <div id="pn-late" class="visit-panel" hidden><form id="late" class="card"><h2>Correct this note</h2><div class="muted">The signed note is never changed. What you write here is added under it as a LATE ENTRY, with today's date, your name and the reason.</div>
@@ -558,7 +560,7 @@ async function visit(id, noteId) {
     <div class="muted">The AI reads this note and ${esc(name)}'s file. It is advice for you to check, never part of the signed record.</div><div id="ask-bar"></div>${hasAnalysis ? analysisCard(a) : ""}</details>
   <footer class="visit-trail"><div class="label">Record trail</div><dl class="dl"><dt>Session date</dt><dd>${esc(nice(s.date))}</dd>${s.recordedOffline ? `<dt>Recorded offline</dt><dd>Typed on the phone with no signal, last at ${esc(at(s.offlineAt))}. It counts as written on ${esc(nice(s.recordedOn))}; it reached the server when the signal came back.</dd>` : ""}<dt>${s.recordedOffline ? "Sent and signed" : "Written"}</dt><dd>${s.createdAt ? esc(at(s.createdAt)) : esc(nice(s.created ?? s.date))} · ${onDay ? writtenLabel(s.writtenAfter) : `<b class="warn-text">${writtenLabel(s.writtenAfter)}</b>`}</dd>${s.signedAt ? `<dt>Signed</dt><dd>${esc(at(s.signedAt))} by ${esc(s.signedBy)}${signedLine(s) ? `<br>${esc(signedLine(s))}` : ""}</dd>` : ""}${s.tenantSig ? `<dt>Resident</dt><dd>${s.tenantSig.image ? `<img class="sig-img" src="${s.tenantSig.image}" alt="Resident's signature"><br>Signed ${esc(at(s.tenantSig.at))}${s.tenantSig.name ? ` by ${esc(s.tenantSig.name)}` : ""}` : `Did not sign: ${esc(s.tenantSig.reason)}`}</dd>` : ""}${s.wordCounts ? `<dt>Words</dt><dd>${s.wordCounts.workerTyped} typed by the worker, ${s.wordCounts.afterElaborate} after Elaborate (minimum ${s.wordCounts.minDid}); Full Details ${s.wordCounts.fullDetails}</dd>` : ""}${s.lateReason ? `<dt>Why late</dt><dd>${esc(s.lateReason)}</dd>` : ""}<dt>By</dt><dd>${esc(s.worker)}</dd></dl>
     ${Object.keys(s.typed ?? {}).length ? `<details><summary>What the worker typed before Write it out fully</summary>${Object.entries(s.typed).map(([k, t]) => `<div class="label">${esc(k)}</div><div>${esc(t)}</div>`).join("")}</details>` : ""}
-    <div class="muted">The original is never changed. Corrections are added as a LATE ENTRY with today's date.</div></footer></div></div></div>`;
+    <div class="muted">The original is never changed. Corrections are added as a LATE ENTRY with today's date.</div></footer></div></div></div></div>`;
   visitFlags(app, r, noteId, () => visit(id, noteId));
   rmsWire(!s.source && s.rms);
   const fold = app.querySelector(".ai-fold");
@@ -596,13 +598,13 @@ async function evidence(id) {
   const r = find(id), today = dayFor(r), list = sessions(r).sort((a, b) => a.date.localeCompare(b.date));
   const qs = quarters(r.moveIn, today).map((q) => ({ ...q, ...contactCounts(r, q.start, q.end) }));
   const won = list.filter((s) => s.outcome === "Outcome achieved");
-  app.innerHTML = `<div class="row between no-print"><a class="back" href="#/residents/${id}/sessions">${icon("back", 20)} ${esc(r.name)}: sessions</a><div class="row"><button class="btn ghost" id="csv">Download CSV</button><button class="btn" id="pdf">Download PDF</button></div></div>
-  <div class="card"><div class="label">Evidence pack · ${esc(nice(today))}</div><h1>${esc(r.name)}</h1><div class="muted">${esc(r.room)} · key worker ${esc(workerLabel(r))} · moved in ${esc(nice(r.moveIn))}${r.archived ? ` · moved out ${esc(nice(r.archived.date))}` : ""} · fictional prototype data</div>
-    <table class="tbl"><tr><th>Quarter</th><th>Dates</th><th>Meetings</th><th>Calls</th><th>Missed</th></tr>${qs.map((q) => `<tr><td>Q${q.q}</td><td>${esc(nice(q.start))} to ${esc(nice(q.end))}</td><td>${q.meet}</td><td>${q.calls}</td><td>${q.missed}</td></tr>`).join("")}</table></div>
-  <div class="card"><h2>Outcomes achieved (${won.length})</h2>${won.map((s) => `<div>• ${esc(nice(s.date))}: ${esc(s.outcomeText || s.title)} <span class="muted">(${s.proofs.length ? s.proofs.map((p) => esc(p.name)).join(", ") : esc(s.proof || "proof noted")})</span></div>`).join("") || `<div class="muted">None with proof yet.</div>`}</div>
-  <div class="card"><h2>All sessions</h2>${list.map((s) => `<div class="ev"><div class="row between"><b>${esc(nice(s.date))} · ${esc(s.title)}</b>${outPill(s.outcome)}</div><div class="muted">${esc(s.type)} · ${esc(s.worker)}${s.risk ? ` · ${esc(s.risk)}` : ""}${s.late ? " · written late" : ""}</div><div>${esc(s.text)}</div>
+  app.innerHTML = `<div class="rc-page rc-ev"><a class="back no-print" href="#/residents/${id}/sessions">${icon("back", 20)} ${esc(r.name)}: sessions</a>
+  ${rcHead(`Evidence pack · ${esc(nice(today))}`, esc(r.name), { lede: `${esc(r.room)} · key worker ${esc(workerLabel(r))} · moved in ${esc(nice(r.moveIn))}${r.archived ? ` · moved out ${esc(nice(r.archived.date))}` : ""} · fictional prototype data`, acts: `<div class="row no-print"><button class="btn ghost" id="csv">${icon("download", 20)} Download CSV</button><button class="btn" id="pdf">${icon("pdf", 20)} Download PDF</button></div>` })}
+  <div class="card"><h2>Contact each quarter</h2><div class="scroll"><table class="tbl rc-qtbl"><tr><th>Quarter</th><th>Dates</th><th>Meetings</th><th>Calls</th><th>Missed</th></tr>${qs.map((q) => `<tr><td>Q${q.q}</td><td>${esc(nice(q.start))} to ${esc(nice(q.end))}</td><td>${q.meet}</td><td>${q.calls}</td><td>${q.missed}</td></tr>`).join("")}</table></div></div>
+  <div class="rc-two"><div class="rc-side"><div class="card"><h2>Outcomes achieved (${won.length})</h2>${won.map((s) => `<div>• ${esc(nice(s.date))}: ${esc(s.outcomeText || s.title)} <span class="muted">(${s.proofs.length ? s.proofs.map((p) => esc(p.name)).join(", ") : esc(s.proof || "proof noted")})</span></div>`).join("") || `<div class="muted">None with proof yet.</div>`}</div></div>
+  <div class="card rc-main"><h2>All sessions <span class="count">${list.length}</span></h2>${list.map((s) => `<div class="ev"><div class="row between"><b>${esc(nice(s.date))} · ${esc(s.title)}</b>${outPill(s.outcome)}</div><div class="muted">${esc(s.type)} · ${esc(s.worker)}${s.risk ? ` · ${esc(s.risk)}` : ""}${s.late ? " · written late" : ""}</div><div>${esc(s.text)}</div>
     ${s.lateEntries.map((l) => `<div class="late"><b>LATE ENTRY ${esc(nice(l.date))}, ${esc(l.author)}:</b> ${esc(l.text)} <span class="muted">(${esc(l.reason)})</span></div>`).join("")}
-    <div class="muted">Proof: ${s.proofs.length ? s.proofs.map((p) => `${esc(p.name)}${p.sha256 ? ` (SHA-256 ${p.sha256.slice(0, 12)}…, ${esc(at(p.uploadedAt))}, ${esc(p.by)})` : ""}`).join("; ") : esc(s.proof || "none")}</div></div>`).join("") || `<div class="muted">No sessions yet. They show here once signed.</div>`}</div>`;
+    <div class="muted">Proof: ${s.proofs.length ? s.proofs.map((p) => `${esc(p.name)}${p.sha256 ? ` (SHA-256 ${p.sha256.slice(0, 12)}…, ${esc(at(p.uploadedAt))}, ${esc(p.by)})` : ""}`).join("; ") : esc(s.proof || "none")}</div></div>`).join("") || `<div class="muted">No sessions yet. They show here once signed.</div>`}</div></div></div>`;
   app.querySelector("#pdf").onclick = () => downloadPdf(`${r.name} - Evidence pack - ${today}`, htmlToBlocks(app), "Prototype: fictional data");
   app.querySelector("#csv").onclick = () => downloadCsv(`${r.name} - Evidence pack - ${today}`, htmlToBlocks(app));
 }
@@ -813,10 +815,11 @@ async function roadmap(id, query = "") {
   const r = find(id), n = plans(r).filter((p) => !p.current).length + 1;
   if (!r.roadmap || new URLSearchParams(query).has("new")) {
     let weeks = 12;
-    app.innerHTML = `${back(r)}<h1>Build plan ${r.roadmap ? n + 1 : n}</h1><div class="card"><div class="muted">Uses the needs assessment, risk assessment and support plan on file. Highest risks come first.</div>
+    app.innerHTML = `<div class="rc-page rc-form">${back(r)}${rcHead(`${esc(r.name)} · weekly plan`, `Build plan ${r.roadmap ? n + 1 : n}`, { lede: "Uses the needs assessment, risk assessment and support plan on file. Highest risks come first." })}
       ${r.roadmap ? `<div class="card warn"><div>Plan ${n} ends today and is kept on the journey map as a completed chapter, with its weeks, outcomes and proof.</div></div>` : ""}
-      <div class="seg" role="group" aria-label="Plan length">${[4, 8, 12].map((n) => `<button data-n="${n}" aria-pressed="${n === 12}">${n} weeks</button>`).join("")}</div>
-      <button class="btn" id="go">Build roadmap</button></div>`;
+      <div class="card"><h2 id="rc-len">How long should the plan run?</h2>
+      <div class="seg" role="group" aria-labelledby="rc-len">${[4, 8, 12].map((n) => `<button data-n="${n}" aria-pressed="${n === 12}">${n} weeks</button>`).join("")}</div>
+      <div class="row"><button class="btn" id="go">Build roadmap</button></div></div></div>`;
     app.querySelectorAll(".seg button").forEach((b) => (b.onclick = () => { weeks = +b.dataset.n; app.querySelectorAll(".seg button").forEach((x) => x.setAttribute("aria-pressed", x === b)); }));
     app.querySelector("#go").onclick = async () => {
       busy("Building roadmap", "Reading risk scores, putting the highest first, writing an outcome for each week", ["Reading the risk scores…", "Putting the highest risks first…", "Writing an outcome for each week…", "Checking each week has proof to collect…"]);
@@ -837,7 +840,7 @@ async function swapPage(id, n) {
   const options = [...[...r.risks].sort((a, b) => b.score - a.score).filter((k) => word(k.name) !== mine).map((k) => ({ title: k.name, risk: k.name, label: `${k.name} (risk ${k.score})` })),
     ...(r.goals ?? []).filter((g) => word(g.risk || g.text) !== mine).map((g) => ({ title: g.text, risk: g.risk, label: `Goal: ${g.text}` }))];
   const times = timesSwapped(r.roadmap.swaps, week.risk || week.title) + 1;
-  app.innerHTML = `${back(r)}<h1>Work on something else ${now ? "this week" : `in week ${n}`}</h1>
+  app.innerHTML = `<div class="rc-page rc-form">${back(r)}${rcHead(`${esc(r.name)} · weekly plan · week ${n}`, `Work on something else ${now ? "this week" : `in week ${n}`}`)}
   <form id="sw-form" class="stack" novalidate>
     <div class="card"><div class="label">Planned for week ${n}</div><div><b>${esc(week.title)}</b></div><div class="muted">${esc(week.outcome)}</div>
       <div class="muted">Nothing is lost: ${esc(week.title)} moves to a later week. The rest of the plan stays the same.</div></div>
@@ -853,7 +856,7 @@ async function swapPage(id, n) {
       ${[{ v: week.risk || week.title, l: week.title }, ...r.risks.filter((k) => k.score >= HIGH && word(k.name) !== mine).map((k) => ({ v: k.name, l: `${k.name} (risk ${k.score})` }))].map((c) => `<label class="check"><input type="checkbox" name="sw-ci" value="${esc(c.v)}"><span>${esc(c.l)}</span></label>`).join("")}</fieldset>
     <div id="sw-warn" role="status" aria-live="polite"></div>
     <div class="row"><button class="btn">Save change</button><a class="btn ghost" href="#/residents/${id}/plan">Cancel</a></div>
-  </form>`;
+  </form></div>`;
   const $ = (q) => app.querySelector(q), pick = () => {
     const v = app.querySelector("input[name=sw-pick]:checked")?.value;
     return v === "own" || v == null ? { title: $("#sw-own").value.trim(), risk: "" } : options[+v];
@@ -890,10 +893,10 @@ async function myJourney(id) {
   await load();
   const r = find(id);
   if (!r) return (location.hash = "#/");
-  app.innerHTML = `${back(r)}<div class="my-journey"><h1>${esc(first(r))}'s journey</h1>
-    <p>Every step you take is on this map. Tap a step to see what it is about.</p>
-    ${r.roadmap ? `<div id="journey"></div>` : `<p>Your plan is being put together with your support worker.</p>`}
-    ${(r.goals ?? []).length ? `<h2>Your goals</h2><ul>${r.goals.map((g) => `<li>${esc(g.text)}</li>`).join("")}</ul>` : ""}</div>`;
+  app.innerHTML = `<div class="rc-page rc-journey">${back(r)}<div class="my-journey"><header class="rc-head rc-mehead"><span class="rc-me-pic">${avatar(r, "xl")}</span><div class="rc-hl"><p class="rc-k">My journey</p><h1>${esc(first(r))}'s journey</h1>
+    <p class="rc-lede">Every step you take is on this map. Tap a step to see what it is about.</p></div></header>
+    ${r.roadmap ? `<div id="journey"></div>` : `<div class="card"><p>Your plan is being put together with your support worker.</p></div>`}
+    ${(r.goals ?? []).length ? `<section class="card rc-goals"><h2>Your goals</h2><ul>${r.goals.map((g) => `<li>${esc(g.text)}</li>`).join("")}</ul></section>` : ""}</div></div>`;
   if (r.roadmap) renderJourney(app.querySelector("#journey"), r, { resident: true, photo: photoUrl(r) });
 }
 
@@ -2330,12 +2333,13 @@ const LOOK_GROUPS = [
 ];
 async function settingsPage() {
   const u = user();
-  app.innerHTML = `<h1>Settings</h1><div class="card"><h2>You</h2>
+  app.innerHTML = `<div class="rc-page rc-settings">${rcHead(`Settings · ${esc(ROLES[u.role]?.label ?? u.role)}`, "Settings", { lede: "Your account, how the app looks, and help tips. Changes are saved straight away." })}
+  <div class="rc-two"><aside class="rc-side stack"><div class="card"><h2>You</h2>
     <div>Signed in as <b>${esc(u.name)}</b> (${esc(ROLES[u.role]?.label ?? u.role)})<div class="muted">Username ${esc(u.username)}. Your role is set by an admin on the Staff page.</div></div>
     <div class="row"><button type="button" class="btn ghost" id="pw-change">Change password</button><button type="button" class="btn ghost" id="sign-out">Sign out</button></div></div>
   <div id="services-set"></div><div id="form-codes"></div><div id="rm-settings"></div>
-  <div class="card"><h2>Your photo</h2><div class="muted">Shown next to your name in this app. Cropped to a square in your browser; location data is removed.</div><div id="me-photo"></div></div>
-  <div class="card"><h2>Appearance</h2><div class="muted">Dark mode is easier on the eyes at night. Saved in this browser straight away.</div>
+  <div class="card"><h2>Your photo</h2><div class="muted">Shown next to your name in this app. Cropped to a square in your browser; location data is removed.</div><div id="me-photo"></div></div></aside>
+  <div class="rc-main stack"><div class="card"><h2>Appearance</h2><div class="muted">Dark mode is easier on the eyes at night. Saved in this browser straight away.</div>
     <div class="seg" role="group" aria-label="Theme">${[["light", "Light", "sun"], ["dark", "Dark", "moon"], ["", "Match device", "device"]].map(([k, l, i]) => `<button type="button" data-theme-pick="${k}" aria-pressed="${theme() === k}">${icon(i, 20)} ${l}</button>`).join("")}</div>
     <h3>Colours</h3><div class="muted">Changes buttons, links and menu colours as you tap. Red, amber and green always keep their meaning.</div>
     <div id="look-schemes"></div>
@@ -2350,7 +2354,7 @@ async function settingsPage() {
     <div class="stack look-g"><h3 id="look-session">Session layout</h3><div class="muted">How the screen looks while you're with a resident: a route, a card table, a climb, or Classic. Saved for you on this device. You can also switch it on the session screen.</div>
       <div class="seg" role="group" aria-labelledby="look-session">${LAYOUTS.map(([v, l]) => `<button type="button" data-layout-pick="${v}" aria-pressed="${layoutIn(localStorage, u.username) === v}">${l}</button>`).join("")}</div></div>
     <div class="row"><button type="button" class="btn ghost" id="look-reset">Reset colours, icons and sizes</button></div></div>
-  <div class="card"><h2>Help tips</h2><label class="check"><input type="checkbox" id="walk-nudge"${nudgesOn() ? " checked" : ""}><span>Help tips: a "Need a hand?" bubble if I stop on a session step for 2 minutes, and an idea line on session steps</span></label></div>`;
+  <div class="card"><h2>Help tips</h2><label class="check"><input type="checkbox" id="walk-nudge"${nudgesOn() ? " checked" : ""}><span>Help tips: a "Need a hand?" bubble if I stop on a session step for 2 minutes, and an idea line on session steps</span></label></div></div></div></div>`;
   app.querySelector("#walk-nudge").onchange = (e) => setNudges(e.target.checked);
   const face = staffPhotoUrl(u.name) ? `<img class="avatar xxl" src="${staffPhotoUrl(u.name)}" alt="${esc(u.name)}">` : `<span class="avatar xxl${tint(u.name)}">${esc(initials(u.name))}</span>`;
   photoPicker(app.querySelector("#me-photo"), face, { path: "/api/staff-photo", body: {}, consent: false, current: staffPhotoUrl(u.name), done: () => dispatchEvent(new HashChangeEvent("hashchange")) });
@@ -2473,7 +2477,7 @@ async function settingsPage() {
 
 // ---------- Files: Drive-style browser across all residents (see files.js) ----------
 async function filesPage() {
-  app.innerHTML = `<h1>Files</h1><div id="sd"></div><div id="fb"></div>`;
+  app.innerHTML = `<div class="rc-page rc-files">${rcHead(`Files · ${plural(residents.filter((r) => !r.archived).length, "resident")}`, "Files", { lede: "Every resident's proofs, letters and signed forms, in one place." })}<div id="sd"></div><div id="fb"></div></div>`;
   const fb = () => fileBrowser(app.querySelector("#fb"), { residents, load });
   sortDrop(app.querySelector("#sd"), residents.filter((r) => !r.archived), async () => { await load(); fb(); });
   fb();
@@ -2495,13 +2499,14 @@ async function record(id) {
   const r = find(id);
   if (!r) return (location.hash = "#/");
   const href = (t) => (t.form === "session" ? (r.prep ? `#/session/${id}/write` : `#/prep/${id}`) : t.form === "welfare" ? `#/welfare/${id}` : `#/log/${id}/${encodeURIComponent(t.name)}`);
-  const group = (kind, hint) => `<section class="card"><h2>${KINDS[kind]}</h2><div class="muted">${hint}</div><div class="type-grid">${SUPPORT_TYPES.filter((t) => t.kind === kind)
-    .map((t) => `<a class="type-btn" href="${href(t)}" data-type="${esc(t.name)}"><b>${esc(t.name)}</b><span>${esc(t.what)}</span></a>`).join("")}</div></section>`;
-  app.innerHTML = `${back(r)}<h1>Record contact with ${esc(first(r))}</h1><div class="muted">Pick what it was. The names match RMS, so Copy for RMS pastes straight in.</div>
+  const group = (kind, hint) => `<section class="card rc-types"><div class="rc-sec"><h2>${KINDS[kind]}</h2><p class="muted">${hint}</p></div><div class="type-grid rc-rows">${SUPPORT_TYPES.filter((t) => t.kind === kind)
+    .map((t) => `<a class="type-btn rc-row" href="${href(t)}" data-type="${esc(t.name)}"><span class="rc-row-t"><b>${esc(t.name)}</b><span>${esc(t.what)}</span></span>${icon("chevron", 20)}</a>`).join("")}</div></section>`;
+  app.innerHTML = `<div class="rc-page rc-record">${back(r)}${rcHead(`${esc(r.name)} · record contact`, `Record contact with ${esc(first(r))}`, { lede: "Pick what it was. The names match RMS, so Copy for RMS pastes straight in." })}
+    <div class="rc-two"><div class="rc-main stack">
     ${group("support", "Counts as support for the audit and BCC. Needs the risk, what came out of it, and proof.")}
     ${group("logged", "A short form. This is not support, so it does not fill a gap in support.")}
-    ${group("housing", "Kept apart from support and shown to managers.")}
-    <div class="card"><b>The visit did not happen?</b> <a href="#/residents/${id}/sessions">Record a missed visit</a> (No Access or Absent) on the Sessions tab.</div>`;
+    ${group("housing", "Kept apart from support and shown to managers.")}</div>
+    <aside class="rc-side"><div class="card"><h2>The visit did not happen?</h2><p><a href="#/residents/${id}/sessions">Record a missed visit</a> (No Access or Absent) on the Sessions tab.</p></div></aside></div></div>`;
   app.querySelectorAll("[data-type]").forEach((a) => (a.onclick = () => sessionStorage.setItem(`rmsType:${id}`, a.dataset.type))); // the session write-up starts on this type
 }
 
@@ -2512,7 +2517,7 @@ async function logEntry(id, typeName = "") {
   if (!t || t.form) return (location.hash = `#/record/${id}`);
   const need = (k) => (t.needs ?? []).includes(k), lic = r.tenancy?.licenceSigned;
   const text = (k, label, hint = "", rows = 3) => `<label for="le-${k}">${label}</label>${hint ? `<div class="muted">${hint}</div>` : ""}<textarea id="le-${k}" rows="${rows}"></textarea>`;
-  app.innerHTML = `${back(r)}<h1>${esc(t.name)}</h1><div class="muted">${esc(t.what)} <span class="pill ${t.kind === "housing" ? "AMBER" : "soft"}">${esc(KINDS[t.kind])}</span></div>
+  app.innerHTML = `<div class="rc-page rc-form">${back(r)}${rcHead(`${esc(r.name)} · ${esc(KINDS[t.kind])}`, esc(t.name), { lede: `${esc(t.what)} <span class="pill ${t.kind === "housing" ? "AMBER" : "soft"}">${esc(KINDS[t.kind])}</span>` })}
   <form id="le" class="stack" novalidate>
     <div class="card"><h2>When and how</h2>${dateField({ id: "le-date", label: "Date", value: isoToday(), chips: dayChips(), rule: notFuture, marks: calMarks(r) })}
       <div role="group" aria-labelledby="le-mode-l"><div class="label" id="le-mode-l">How you were in touch</div><div class="choices">${ENTRY_MODES.map((m) => choice("le-mode", m, m, m === (t.name === "Correspondence" ? "By Post" : "In Person"))).join("")}</div></div>
@@ -2531,7 +2536,7 @@ async function logEntry(id, typeName = "") {
       ${t.kind === "support" ? `<label for="le-proof">Proof (what and where)</label><input id="le-proof" placeholder="e.g. referral email in Proofs">` : ""}
       ${dateField({ id: "le-fu", label: `Follow-up date${t.alert ? " (within 7 days)" : " (optional)"}`, chips: stepChips(r, isoToday()), other: "Pick a date…", rule: notPast, marks: calMarks(r) })}</div>
     ${t.alert ? `<div class="alert">Saving this tells your manager straight away. In an emergency call 999.</div>` : ""}
-    <div class="cta"><button class="btn">Save ${esc(t.name.toLowerCase())}</button></div></form>`;
+    <div class="cta"><button class="btn">Save ${esc(t.name.toLowerCase())}</button></div></form></div>`;
   wirePickers(app);
   const $ = (q) => app.querySelector(q), v = (q) => $(q)?.value.trim() ?? "";
   const carry = takeCarry(id); // from "Tell me about the visit"
@@ -2559,9 +2564,9 @@ async function welfare(id) {
   if (!r) return (location.hash = "#/");
   const agreed = openItems(r).filter((x) => x.due >= isoToday()).sort((a, b) => a.due.localeCompare(b.due))[0];
   const tapRow = ([k, label, opts, many]) => `<div class="wf-row" role="group" aria-labelledby="wft-${k}"><div class="wf-lab" id="wft-${k}">${esc(label)}</div><div class="choices taps">${opts.map((x) => (many ? tick(`t-${k}`, x) : choice(`t-${k}`, x, x))).join("")}</div></div>`;
-  app.innerHTML = `${back(r)}<h1>Welfare Check</h1><div class="muted">A quick check ${esc(first(r))} is safe and well. Logged, but not support. Tap what you saw or were told; skip what you didn't. The assistant writes it up from only your answers; you check it and sign.</div>
+  app.innerHTML = `<div class="rc-page rc-form">${back(r)}${rcHead(`${esc(r.name)} · logged, not support`, "Welfare Check", { lede: `A quick check ${esc(first(r))} is safe and well. Logged, but not support. Tap what you saw or were told; skip what you didn't. The assistant writes it up from only your answers; you check it and sign.` })}
   <form id="wf" class="stack" novalidate>
-    <details class="card wf-call" id="wf-call" open><summary><b>On a phone check (about 15 minutes), ask:</b></summary><ol>${CALL_QUESTIONS(first(r), agreed ? nice(agreed.due) : "").map((q) => `<li>${esc(q)}</li>`).join("")}</ol></details>
+    <details class="card fold wf-call" id="wf-call" open><summary><b>On a phone check (about 15 minutes), ask:</b></summary><ol>${CALL_QUESTIONS(first(r), agreed ? nice(agreed.due) : "").map((q) => `<li>${esc(q)}</li>`).join("")}</ol></details>
     <div class="card" role="group" aria-labelledby="wf-m"><div class="label" id="wf-m">How you checked on them</div><div class="choices">${["By Phone", "In Person", "Text Message", "Video"].map((x, i) => choice("mode", x, x, !i)).join("")}</div>
       <label for="w-len">Length</label><select id="w-len"><option value="">Not set</option>${DURATIONS.slice(0, 6).map((m) => `<option value="${m}">${m} minutes</option>`).join("")}</select></div>
     <div class="card" role="group" aria-labelledby="wf1"><div class="label" id="wf1">1. How did ${esc(first(r))} present? <span class="muted">(needed)</span></div><div class="choices">${HOW.map((x) => choice("how", x, x)).join("")}</div></div>
@@ -2573,7 +2578,7 @@ async function welfare(id) {
       <div id="wf-line" hidden><label for="w-line">One line: what is new</label><input id="w-line" maxlength="200"></div></div>
       ${WELFARE_LINES.map(([k, label, max]) => `<div><label for="w-${k}">${esc(label)}</label><input id="w-${k}" maxlength="${max}"${k === "words" ? ' placeholder="Their exact words"' : ""}></div>`).join("")}</div>
     <div class="card"><label for="w-next" class="label">5. Next session confirmed for</label><div class="muted"><b class="warn-text">Suggested date — confirm</b> ${agreed ? `from the next step "${esc(agreed.text)}"` : "their usual day"}. Change it if you agreed another day.</div>${dateField({ id: "w-next", label: "Date", value: agreed?.due ?? nextFor(r), chips: stepChips(r, isoToday()), other: "Pick a date…", rule: notPast, marks: calMarks(r) })}</div>
-    <div class="cta"><button class="btn">Write it up</button></div></form><div id="wf-out"></div>`;
+    <div class="cta"><button class="btn">Write it up</button></div></form><div id="wf-out"></div></div>`;
   const $ = (q) => app.querySelector(q), val = (n) => app.querySelector(`[name=${n}]:checked`)?.value, all = (n) => [...app.querySelectorAll(`[name=${n}]:checked`)].map((x) => x.value);
   wirePickers(app);
   const carry = takeCarry(id); // from "Tell me about the visit": what's new, and their words if quoted
@@ -2674,7 +2679,7 @@ async function route() {
     else if (page === "help") {
       helpPage(app, { user, canOpen: canOpenPage, residents });
       if (canAdd()) {
-        app.insertAdjacentHTML("beforeend", `<div class="card no-print"><h2>Paper session sheet</h2><div class="muted">For a visit with no signal and no phone: a blank sheet to fill in by hand. Type it up later from the resident's Get ready (Type up a paper sheet).</div><div class="row"><button type="button" class="btn ghost" id="paper-blank">Print a blank paper session sheet</button></div></div>`);
+        app.insertAdjacentHTML("beforeend", `<div class="card no-print rc-paper"><h2>Paper session sheet</h2><div class="muted">For a visit with no signal and no phone: a blank sheet to fill in by hand. Type it up later from the resident's Get ready (Type up a paper sheet).</div><div class="row"><button type="button" class="btn ghost" id="paper-blank">Print a blank paper session sheet</button></div></div>`);
         app.querySelector("#paper-blank").onclick = () => paperSheet(null);
       }
     }
@@ -2701,7 +2706,7 @@ async function route() {
     else if (page === "welfare") await welfare(id);
     else if (page === "record") await record(id);
     else if (page === "log") await logEntry(id, tab);
-    else if (page === "advice") app.innerHTML = `<h1>Advice</h1>${ADVICE.replace("<details", "<details open")}`;
+    else if (page === "advice") app.innerHTML = `<div class="rc-page rc-advice">${rcHead("Help · advice", "Advice")}${ADVICE.replace("<details", "<details open")}</div>`;
     else if (page === "evidence") await evidence(id);
     else if (page === "digest") await digestPage(app);
     else if (page === "weekly") await weeklyPage(app, { api, query });

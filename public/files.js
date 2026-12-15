@@ -101,7 +101,7 @@ export function fileBrowser(el, { residents, load, resident = null, folder = nul
     const tiles = !r ? residents.map((x) => ({ go: `data-go-res="${esc(x.id)}"`, name: x.name, n: itemsFor(x).length, sub: x.room.split(",")[0] }))
       : !st.folder ? FOLDERS.map((f) => ({ go: `data-go-folder="${f}"`, name: folderName(f, r.formSet), n: itemsFor(r).filter((it) => it.folder === f).length, sub: "" })) : [];
     el.innerHTML = `<div class="fb">
-      <nav class="crumbs" aria-label="Folder path">${crumbs.join(`<span class="crumb-sep" aria-hidden="true">${icon("chevron", 16)}</span>`)}</nav>
+      ${crumbs.length > 1 ? `<nav class="crumbs" aria-label="Folder path">${crumbs.join(`<span class="crumb-sep" aria-hidden="true">${icon("chevron", 16)}</span>`)}</nav>` : ""}
       ${r && !st.folder ? `<details class="fold"><summary>What's missing</summary>${missingPanel(r)}</details>` : ""}
       ${tiles.length ? `<div class="label">${r ? "Folders" : "Residents"}</div><div class="folders">${tiles.map((t) => `<button type="button" class="folder" ${t.go}>${icon("folder", 24)}<span><b>${esc(t.name)}</b><span class="muted">${t.sub ? `${esc(t.sub)} · ` : ""}${t.n} file${t.n === 1 ? "" : "s"}</span></span></button>`).join("")}</div>` : ""}
       <div class="fb-tools" role="toolbar" aria-label="Selected files"><span class="fb-count" aria-live="polite"></span>
