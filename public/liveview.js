@@ -25,6 +25,7 @@ import { activityFill, intoNext, FLOWS } from "/activity.js";
 import { openWatch } from "/watchview.js"; // Watch and try: optional practice clips, then the real task
 import { videosFor } from "/videolib.js";
 import { pickServices } from "/guide.js";
+import { voiceBar, speak } from "/voicebar.js"; // Dictate, Command and (if the organisation allows) a live transcript
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const hm = (iso) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
@@ -76,12 +77,25 @@ export function livePage(app, ctx) {
       <label class="lv-cap lv-photo">${icon("camera")}<span>Photo proof</span><input type="file" id="lv-cam" accept="image/*" capture="environment" class="sr" data-nokeep></label>
       <button type="button" class="lv-cap lv-note" data-cap="note">${icon("note")}<span>Note</span></button>
       <button type="button" class="lv-cap lv-worry" data-cap="worry">${icon("warn")}<span>Worried?</span></button></div>
+    <div id="lv-voice"></div>
     <ol class="lv-tl" id="lv-tl" aria-label="Captured so far"></ol>
     <div id="lv-body"></div><div id="gm-dock"></div>
     <dialog class="lv-sheet" id="lv-sheet" data-nokeep aria-labelledby="lv-sh"></dialog>
     <dialog class="lv-show" id="lv-show" data-nokeep aria-label="Show ${esc(first)}"></dialog>
     <dialog class="lv-sheet" id="lv-tasks" data-nokeep aria-labelledby="lv-th"></dialog></div>`;
   const root = app.querySelector("#live"), $ = (s) => root.querySelector(s), body = $("#lv-body"), sheet = $("#lv-sheet");
+  // Voice (voicebar.js): commands press this screen's own controls; an action is checked by the worker before it is added.
+  const ownerName = (k) => ({ tenant: first, worker: me, both: `${first} and ${me}` })[k] ?? "";
+  const voice = voiceBar({ host: $("#lv-voice"), L, store: () => saved.store(), first, me, toast, live: !!ctx.liveTranscript, today: today(),
+    onNext: () => { if (!L.end && L.at < tasks.length - 1) go(1); },
+    onReadBack: () => { if (L.act && (L.act.flows?.length || L.act.cards?.length)) { L.act.view = "back"; return openAct(); }
+      const k = tasks.findIndex((t) => t.kind === "agree"); if (k >= 0 && !L.end) jump(k);
+      if (!speak(L.next.map((x) => ({ text: `${x.text}. Who: ${x.who || "not agreed yet"}.${x.due ? ` By ${dayWords(x.due)}.` : ""}` })))) toast("This browser can't read aloud. Read it out yourself."); },
+    onAction: (x) => { const t = x.text.trim();
+      if (L.next.some((y) => String(y.text).trim().toLowerCase() === t.toLowerCase())) return toast("That action is already on What we agreed.");
+      if (L.next.length >= 3) return toast("3 next steps is the most. Remove one first.");
+      L.next.push({ text: t, who: ownerName(x.owner), due: x.due ?? "", idea: "together" }); saved.store(); toast("Added to What we agreed");
+      if (tasks[L.at]?.kind === "agree" && !L.end) drawTask(false); } });
   // The session layout (livegame.js): the worker's own choice, switchable here at any time without losing anything.
   const who = user()?.username ?? "";
   let layout = layoutIn(localStorage, who), design = designFor(layout);
@@ -337,7 +351,7 @@ export function livePage(app, ctx) {
   const openAct = async (flow) => {
     if (!dirSvcs) { try { dirSvcs = pickServices((await api("/api/services")).services ?? [], "drugs", "Birmingham", 5); } catch { dirSvcs = []; } } // no signal: the guide's own picks
     const services = [...(g?.services ?? []).filter((s) => !s.topics || s.topics.includes("drugs")), ...dirSvcs].filter((s, i, all) => all.findIndex((x) => x.id === s.id) === i);
-    openActivity(root, { L, saved, first, me, r, toast, services, flow, onClose: () => { if (!L.end) { drawTask(false); $("[data-act-open]")?.focus(); } } }); };
+    voice.dock(openActivity(root, { L, saved, first, me, r, toast, services, flow, onClose: () => { voice.dock(null); if (!L.end) { drawTask(false); $("[data-act-open]")?.focus(); } } })); };
   // Watch and try (watchview.js): after the clip, the matching real task on the shared activity screen (or its sheet).
   const watch = (id) => openWatch(root, { L, saved, first, list: vids, id, toast,
     onReal: (v) => { const m = mats.find((x) => x.kind === v.then.material); if (FLOWS[v.then.flow]) openAct(v.then.flow); else if (m) openMat(m.id); },

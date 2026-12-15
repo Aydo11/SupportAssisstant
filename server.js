@@ -660,7 +660,7 @@ const routes = {
     const row = staffOp(store._staff, store._staffLog, b, who.name); setWorkers(); save(); return row;
   },
   "GET /api/ai-costs": () => ({ ...costSummary(store._aiCosts), demoAi: MOCK }),
-  "GET /api/settings": () => ({ ...store._settings, caseloadTarget: caseloadTarget(), dpiaSignedOff: !!store._settings.dpiaSignedOff, signWithinMins: SESSION_RULES.signWithinMins, checkMode: checkMode() }),
+  "GET /api/settings": () => ({ ...store._settings, caseloadTarget: caseloadTarget(), dpiaSignedOff: !!store._settings.dpiaSignedOff, liveTranscript: store._settings.liveTranscript === true, signWithinMins: SESSION_RULES.signWithinMins, checkMode: checkMode() }),
   "POST /api/settings": (_, b, __, me) => {
     const contactDays = Number(b.contactDays ?? store._settings.contactDays), caseloadTarget = Number(b.caseloadTarget ?? store._settings.caseloadTarget ?? CASELOAD_TARGET);
     if (!Number.isInteger(contactDays) || contactDays < 1 || contactDays > 60) bad("Expected contact: give a whole number of days from 1 to 60.");
@@ -674,8 +674,10 @@ const routes = {
     if (!Number.isInteger(signWithinMins) || signWithinMins < 30 || signWithinMins > 480) bad("Session and write-up time: give a whole number of minutes from 30 to 480.");
     if (b.checkMode !== undefined && !["words", "facts"].includes(b.checkMode)) bad('How notes are checked: pick "Word counts" or "Fact checks".');
     const checkMode = checkModeOf(b.checkMode ?? store._settings.checkMode);
-    store._settings = { ...store._settings, contactDays, caseloadTarget, dpiaSignedOff, onCall, signWithinMins, checkMode };
-    store._settingsLog.push({ contactDays, caseloadTarget, dpiaSignedOff, onCall, signWithinMins, checkMode, by: me.name, at: new Date().toISOString() });
+    // liveTranscript: a session's optional live transcript (voicebar.js). OFF unless an admin turns it on. [DPIA] not for real tenants until signed off.
+    const liveTranscript = b.liveTranscript === undefined ? store._settings.liveTranscript === true : b.liveTranscript === true;
+    store._settings = { ...store._settings, contactDays, caseloadTarget, dpiaSignedOff, onCall, signWithinMins, checkMode, liveTranscript };
+    store._settingsLog.push({ contactDays, caseloadTarget, dpiaSignedOff, onCall, signWithinMins, checkMode, liveTranscript, by: me.name, at: new Date().toISOString() });
     setContact(); save(); return store._settings;
   },
   // Settings → Services. Everyone reads it (the Session guide uses it); managers and admins change it; only admins import.

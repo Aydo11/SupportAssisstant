@@ -1423,10 +1423,10 @@ async function liveSession(id, tab = "") {
   if (!canGoLive(r.session)) return lateSession(r); // the 48-hour rule: a LATE ENTRY, never this screen
   if (!r.prep) return (location.hash = `#/prep/${id}`);
   r = await startSession(r);
-  let onCall = "";
-  try { onCall = (await api("/api/settings")).onCall ?? ""; } catch {}
+  let onCall = "", liveTranscript = false;
+  try { const set = await api("/api/settings"); onCall = set.onCall ?? ""; liveTranscript = !!set.liveTranscript; } catch {}
   const saved = keep(id, r.session.startedAt), me = user().name || r.worker;
-  livePage(app, { r, saved, first: first(r), me, stage: stageForTab("live", tab, saved.stage), questions: readyQuestions(openItems(r), r.prep.questions, ASK_MAX, first(r)), more: moreQuestions(openItems(r), r.prep.questions, first(r)), onCall, api, toast, draftStatus, offline: () => offline,
+  livePage(app, { r, saved, first: first(r), me, liveTranscript, stage: stageForTab("live", tab, saved.stage), questions: readyQuestions(openItems(r), r.prep.questions, ASK_MAX, first(r)), more: moreQuestions(openItems(r), r.prep.questions, first(r)), onCall, api, toast, draftStatus, offline: () => offline,
     photo: (files) => addProofs(id, files, saved, me, ""), writeUp: () => { sendDrafts(); location.hash = `#/session/${id}/tell`; } });
 }
 
@@ -2344,6 +2344,9 @@ async function settingsPage() {
   <form class="card" id="check-set"><h2>How notes are checked before signing</h2><div class="muted">For the whole organisation. Safeguarding, the required checks and the score out of 20 stay in both.</div>
     <div class="choices" role="radiogroup" aria-label="How notes are checked">${choice("cmode", "words", "Word counts: each box needs its minimum words (today's rule)", set.checkMode !== "facts")}${choice("cmode", "facts", "Fact checks: no word minimums; signing waits for a missing fact (who, what, when, outcome), a contradiction, or a claim nothing supports", set.checkMode === "facts")}</div>
     <div class="row"><button class="btn">Save</button></div></form>
+  <form class="card" id="live-set"><h2>Live transcript in sessions</h2><div class="muted">Off unless you turn it on. When on, a worker can turn the conversation into text during a session, only after the tenant and the worker each tick that they agree. The browser's speech service does the listening, so audio may go online. Only what the worker keeps goes in the note.</div>
+    <div class="alert">Data protection: do not use this for real tenants until the DPIA for live transcription is signed off. Practice and demo records only.</div>
+    <label class="tick"><input type="checkbox" id="c-live"${set.liveTranscript ? " checked" : ""}> Allow live transcripts</label><div class="row"><button class="btn">Save</button></div></form>
   <form class="card" id="oncall-set"><h2>On-call number</h2><div class="muted">Shown on every Session guide, next to 999, so workers know who to ring when they are worried.</div>
     <label for="c-oncall">On-call phone number</label><div class="row"><input id="c-oncall" inputmode="tel" maxlength="20" value="${esc(set.onCall ?? "")}" style="max-width:14em"><button class="btn">Save</button></div></form>
   <div class="card" id="ai-costs"><h2>AI costs</h2><div class="muted">Loading…</div></div>`);
@@ -2361,6 +2364,10 @@ async function settingsPage() {
   app.querySelector("#check-set").onsubmit = async (e) => {
     e.preventDefault();
     try { await api("/api/settings", { checkMode: app.querySelector('[name="cmode"]:checked')?.value }); await load(); toast("Saved"); } catch (err) { fail(err); }
+  };
+  app.querySelector("#live-set").onsubmit = async (e) => {
+    e.preventDefault();
+    try { await api("/api/settings", { liveTranscript: app.querySelector("#c-live").checked }); toast("Saved"); } catch (err) { fail(err); }
   };
   app.querySelector("#oncall-set").onsubmit = async (e) => {
     e.preventDefault();
