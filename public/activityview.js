@@ -6,7 +6,7 @@
 // Saved in the session draft (L.act). Rules: activity.js. Nothing is sent, booked or referred from here.
 // Motion shows cause and effect (a topic opens, a date lands on the card, an action joins What we agreed), 150–250 ms;
 // with reduced motion the same changes show at once, highlighted, and are said in words (the status line).
-import { FLOWS, STATUS, FORMAL, CONTACT, OWNERS, GROUPS, NEXT_STEPS, goalsFor, addCard, newId, pence, money, budgetTotals, moveMoney, billsByDay, readBack, statusWords, notConfirmed, intoNext, isOpen, chooseFlow, stateOf, nextUp, suggested, hasWork, noteLines } from "/activity.js";
+import { FLOWS, PRACTICE, WATCHED, STATUS, FORMAL, CONTACT, OWNERS, GROUPS, NEXT_STEPS, goalsFor, addCard, newId, pence, money, budgetTotals, moveMoney, billsByDay, readBack, statusWords, notConfirmed, intoNext, isOpen, chooseFlow, stateOf, nextUp, suggested, hasWork, noteLines } from "/activity.js";
 import { ART, artFor } from "/art.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -53,6 +53,7 @@ export function openActivity(host, ctx) {
   const { L, saved, first, me, r, toast } = ctx, store = () => saved.store();
   const A = (L.act ??= { view: "choose", flows: [], data: {}, cards: [], by: "tenant" });
   A.cards ??= []; A.data ??= {}; A.flows ??= [];
+  if (FLOWS[ctx.flow]) { A.flow = ctx.flow; A.passed = false; if (!A.flows.includes(ctx.flow)) A.flows.push(ctx.flow); A.view = "work"; } // from Watch and try
   const dlg = document.createElement("dialog");
   dlg.className = "act"; dlg.dataset.nokeep = ""; dlg.setAttribute("aria-labelledby", "act-h");
   host.append(dlg);
@@ -163,6 +164,7 @@ export function openActivity(host, ctx) {
     talk: () => `<div class="act-hero"><span class="act-goal-art">${artFor("talk")}</span><p class="act-lead">Talk it through. Write down what you agree in What we agreed.</p></div>`,
     own: () => `<div class="act-hero"><span class="act-goal-art">${artFor("own")}</span><p class="act-lead">In your words: <b>"${esc(A.own)}"</b></p></div><p class="muted">Write down what you agree in What we agreed.</p>`,
   };
+  for (const [k, f] of Object.entries(PRACTICE)) WORK[k] = () => f.view(D(k), { A, esc, field, area, chips, day }); // practice flows (public/flows/)
 
   // Recovery and alcohol: private, optional, support not treatment. Each thing that would help opens its own space.
   const step = (n, at, label, body) => (at >= n ? `<li class="act-stp" id="stp-${label.id}"><h3>${esc(label.t)}</h3>${body}</li>` : "");
@@ -244,7 +246,7 @@ export function openActivity(host, ctx) {
     if (A.view === "work" && root && !WORK[A.flow] && f?.wire) f.wire(root, D(A.flow), fctx());
     for (const id of flash) { const el = dlg.querySelector(`#${CSS.escape(id)}`); if (el) { el.classList.add("act-flash"); if (!reduced()) setTimeout(() => el.classList.remove("act-flash"), 900); } }
     flash = []; enter = false; A.delta = "";
-    wireDrag(); offerClip();
+    wireDrag(); offerClip(); PRACTICE[A.flow]?.wire?.(dlg, api);
   };
   const go = (view) => { A.view = view; store(); draw(""); dlg.querySelector(".act-in").scrollTop = 0; dlg.querySelector("#act-h")?.focus(); };
   const save = (msg) => { store(); draw(); if (msg) say(msg); };
@@ -355,10 +357,11 @@ export function openActivity(host, ctx) {
     if (name === "contact") { const d = D(A.flow); d.contacts = d.contacts.filter((x) => x.id !== id); const s = svcs().find((x) => x.id === id);
       if (b.dataset.v) d.contacts.push({ id, name: s?.name ?? id, status: b.dataset.v }); return save(); }
     if (name === "vnext") { const v = D("job").vacancies.find((y) => y.id === id); v.next = v.next === b.dataset.v ? "" : b.dataset.v; flash.push(`vnext-${id}`); return save(v.next ? `Next for ${v.title}: ${NEXT_STEPS[v.next]}` : ""); }
-    H[name]?.(b.dataset.v, b);
+    (H[name] ?? PRACTICE[A.flow]?.on?.[name])?.(b.dataset.v, b, api);
     if (!reduced() && b.classList.contains("chip")) navigator.vibrate?.(10); });
   // Typed answers: saved as typed (no redraw, so typing is never interrupted); amounts and dates on change.
   dlg.addEventListener("input", (e) => { const t = e.target, d = A.flow && FLOWS[A.flow] && D(A.flow);
+    if (PRACTICE[A.flow]?.input?.(t, d)) return store();
     if (t.id === "rc-priority") d.priority = t.value; else if (t.id === "rc-msg") d.message = t.value;
     else if (t.dataset.why) D("job").vacancies.find((v) => v.id === t.dataset.why).why = t.value;
     else if (t.dataset.change) (A.changes ??= {})[t.dataset.change] = t.value;
@@ -387,6 +390,8 @@ export function openActivity(host, ctx) {
     li.ondragover = (e) => e.preventDefault();
     li.ondrop = (e) => { e.preventDefault(); const from = e.dataTransfer.getData("text/plain"); if (!from || from === li.dataset.id) return;
       A.mv = { from, to: li.dataset.id }; draw(); dlg.querySelector("#mv-p")?.focus(); say("Now type how much to move."); }; });
+  // What a practice flow (public/flows/) gets to work with.
+  const api = { A, D: () => D(A.flow), save: (m) => save(m), say: (m) => say(m), val: (id) => val(id), draw: () => draw(), dlg, by: () => by(), newId };
 
   if (A.view === "work" && !A.flow) A.view = "choose";
   draw(""); dlg.showModal(); dlg.querySelector("#act-h")?.focus();
@@ -398,13 +403,17 @@ export function openActivity(host, ctx) {
 // and that a referral, booking, application or contact was really made. Observations and worries: the screen's own Note and Worried? buttons.
 // "What goes in the note" lists exactly the lines activityFill adds to the write-up boxes (noteLines), nothing else.
 export function staffHtml(A, { first, me }) {
-  const has = A && (A.flows?.length || A.cards?.length || A.own || A.passed);
+  const has = A && (A.flows?.length || A.cards?.length || A.own || A.passed || A.watched?.length);
   const open = `<button type="button" class="btn lv-act-open" data-act-open>${has ? "Open the shared screen" : `Do it together on screen with ${esc(first)}`}</button>`;
   if (!has) return `<div class="act-staff">${open}<p class="muted">Choose together, work on it on the screen, and read it back. You can hide it at any time.</p></div>`;
   const tick = (key, on, label) => `<label class="act-tick"><input type="checkbox" id="st-${esc(key.replace(/[^\w-]/g, "-"))}" data-st="${esc(key)}"${on ? " checked" : ""}> <span>${label}</span></label>`;
   const flows = (A.flows ?? []).filter((k) => FLOWS[k]), job = A.data?.job, note = noteLines(A, {}, { first, me });
   return `<div class="act-staff" role="group" aria-labelledby="act-st-h"><h3 id="act-st-h">Shared activity <span class="muted">(only you see this part)</span></h3>${open}
     ${A.passed ? `<p>${esc(first)} chose not to do an activity today.</p>` : ""}
+    ${(A.watched ?? []).map((w) => `<div class="act-st-watch"><label class="label" for="wd-${esc(w.id)}">Watch and try: ${esc(w.title)}. What was practised?</label>
+      <select id="wd-${esc(w.id)}" data-wdid="${esc(w.id)}">${Object.entries(WATCHED).map(([k, t]) => `<option value="${k}"${w.did === k ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>
+      ${tick(`watch:${w.id}`, A.checked?.[`watch:${w.id}`], "I've checked this is what happened")}${w.private ? tick(`share:watch:${w.id}`, A.shareOk?.[`watch:${w.id}`], "OK to show it on the shared read-back") : ""}
+      <p class="muted act-small">A practice record only. It never changes outcomes, risks or progress.</p></div>`).join("")}
     ${A.own ? tick("own", A.checked?.own, `I've checked: ${esc(first)} wanted to work on "${esc(A.own)}"`) : ""}
     ${flows.map((k) => `${tick(`flow:${k}`, A.checked?.[k], `I've checked the ${esc(FLOWS[k].short.toLowerCase())} facts are what happened`)}
       ${FLOWS[k].private ? tick(`share:${k}`, A.shareOk?.[k], "OK to show the private details on the shared read-back") : ""}`).join("")}
@@ -428,6 +437,8 @@ export function wireStaff(box, ctx) {
   if (!A) return;
   box.querySelectorAll("[data-st]").forEach((i) => (i.onchange = () => { const [k, a, b] = i.dataset.st.split(":"), on = i.checked, card = A.cards?.find((c) => c.id === a);
     if (k === "own") (A.checked ??= {}).own = on;
+    if (k === "watch") (A.checked ??= {})[`watch:${a}`] = on;
+    if (k === "share" && a === "watch") { (A.shareOk ??= {})[`watch:${b}`] = on; store(); return ctx.redraw(); }
     if (k === "flow") (A.checked ??= {})[a] = on;
     if (k === "share") (A.shareOk ??= {})[a] = on;
     if (k === "appsent") A.data.job.app.sent = on;
@@ -436,6 +447,7 @@ export function wireStaff(box, ctx) {
     if (k === "sent") card.sent = on;
     if (k === "cshare") card.shareOk = on;
     store(); ctx.redraw(); }));
+  box.querySelectorAll("[data-wdid]").forEach((s) => (s.onchange = () => { A.watched.find((w) => w.id === s.dataset.wdid).did = s.value; store(); }));
   box.querySelectorAll("[data-help]").forEach((s) => (s.onchange = () => { A.cards.find((c) => c.id === s.dataset.help).help = s.value; store(); }));
   box.querySelector("[data-act-next]")?.addEventListener("click", () => { const n = intoNext(ctx.L, ctx.saved, A, { first: ctx.first, me: ctx.me }); store();
     ctx.toast(n.added ? `${n.added} agreed action${n.added > 1 ? "s" : ""} on next steps${n.left ? `; ${n.left} more didn't fit (3 is the most)` : ""}.` : "Nothing confirmed and still open to add."); ctx.redraw(); });

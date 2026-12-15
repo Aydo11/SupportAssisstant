@@ -1937,7 +1937,7 @@ routes["GET /api/chats/audit"] = (_, __, url, me) => {
   return [...store._chatLog.filter((e) => e.chat === chat.id)].reverse();
 };
 
-const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json" };
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json", ".mp4": "video/mp4", ".jpg": "image/jpeg" };
 
 // ---------- Council lists and batches (public/requests.js, councillist.js) ----------
 // Paste a council list → one batch request → each key worker told → workers mark ready → admin sends to the RSL →
@@ -2210,6 +2210,11 @@ createServer(async (req, res) => {
     if (url.pathname === "/sw-files.json") return send(200, ["/", ...[...readdirSync(join(ROOT, "public")), ...readdirSync(join(ROOT, "public/flows")).map((f) => `flows/${f}`)].filter((f) => TYPES[extname(f)]).map((f) => `/${f}`)]); // what the service worker keeps for no signal (sw.js); flows/ holds the extra activity topics
     const file = normalize(join(ROOT, "public", url.pathname === "/" ? "index.html" : url.pathname));
     if (!file.startsWith(join(ROOT, "public")) || !existsSync(file)) return send(404, "Not found", "text/plain");
+    // Watch and try clips (public/videos/): phones only play video sent in parts (Range). shortcut: reads the whole file, fine for short clips.
+    const range = extname(file) === ".mp4" && /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? "");
+    if (range) { const all = readFileSync(file), a = range[1] ? +range[1] : Math.max(0, all.length - +range[2]), b = range[1] && range[2] ? Math.min(+range[2], all.length - 1) : all.length - 1;
+      if (a > b || a >= all.length) { res.writeHead(416, { "content-range": `bytes */${all.length}` }); return res.end(); }
+      res.writeHead(206, { "content-type": "video/mp4", "accept-ranges": "bytes", "content-range": `bytes ${a}-${b}/${all.length}`, "content-length": b - a + 1, "cache-control": "no-cache" }); return res.end(all.subarray(a, b + 1)); }
     // no-cache: the browser checks for a newer copy every time, so an update never leaves people on an old screen
     res.writeHead(200, { "content-type": TYPES[extname(file)] || "application/octet-stream", "cache-control": "no-cache" }); res.end(readFileSync(file));
   } catch (e) {
