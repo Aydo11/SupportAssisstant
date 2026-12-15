@@ -90,7 +90,7 @@ export function layoutC(x) {
   return items;
 }
 function sceneC(x) {
-  const items = layoutC(x), here = items.find((it) => it.t?.i === x.at) ?? items[0], off = 170 - here.y;
+  const items = layoutC(x), here = items.find((it) => it.t?.i === x.at) ?? items[0], off = 205 - here.y;
   const draw = [...items].reverse().map((it) => {
     if (it.k === "start") return cube(it.x, it.y, S * 1.3, 8, "gm-slab done");
     if (it.k === "plat") { const s = it.s, state = st(s, x.cur);

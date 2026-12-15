@@ -2071,7 +2071,7 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
 .live[data-design]:not(.gm-guide) .st-head>:not(.st-check){display:none}
 .live[data-design]:not(.gm-guide) .st-head{padding:8px 12px;margin:6px 0}
 .live[data-design]{--card:#1b2438;--bg:#141c2f;--ink:#f3f1ea;--muted:#b9bfd0;--line:#ffffff1f;--line-strong:#ffffff33;--soft:#ffffff12}
-.live[data-design] .lv-tl{position:relative;z-index:1;margin-top:272px;padding:18px 16px 6px;border-radius:28px 28px 0 0;background:#141c2ff2;backdrop-filter:blur(14px)}
+.live[data-design] .lv-tl{position:relative;z-index:1;margin-top:252px;padding:18px 16px 6px;border-radius:28px 28px 0 0;background:#141c2ff2;backdrop-filter:blur(14px)}
 .live[data-design="cards"] .lv-tl{margin-top:186px;background:none;backdrop-filter:none}
 .live[data-design="climb"] .lv-tl{background:#231b3af5}
 .lv-layouts{display:flex;gap:4px;margin:6px 0 10px}
@@ -2199,16 +2199,15 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
 .gm-deck,.gm-discard{height:112px}
 .live[data-design] .lv-top{background:#0d1424f5;backdrop-filter:blur(10px)}
 .live[data-design="cards"] .lv-top{background:#0b211df5}.live[data-design="climb"] .lv-top{background:#1d1733f5}
-/* Session layouts on phones: one size smaller, so more of the task fits on the screen */
-@media(max-width:540px){
-  .live[data-design]{font-size:16px}
+/* Session layouts: calmer, smaller text and boxes than the classic screen, so more of the task fits */
+  .live[data-design]{font-size:15px}
   .live[data-design] .lv-step{padding:4px 12px 12px}
-  .live[data-design] .lv-step h1{font-size:24px;margin:2px 0 8px}
+  .live[data-design] .lv-step h1{font-size:22px;margin:2px 0 8px}
   .live[data-design] .lv-head .lv-ico{width:40px;height:40px}
   .live[data-design] .lv-n{font-size:13px}
   .live[data-design] .lv-key{padding:10px 12px;margin:8px 0}
-  .live[data-design] .lv-key .lv-say,.live[data-design] .lv-say{font-size:17px;line-height:1.35;padding:10px 12px;margin:4px 0}
-  .live[data-design] .lv-do{font-size:16px}
+  .live[data-design] .lv-key .lv-say,.live[data-design] .lv-say{font-size:16px;line-height:1.35;padding:10px 12px;margin:4px 0}
+  .live[data-design] .lv-do{font-size:15px}
   .live[data-design] :is(textarea,input:not([type=file])){font-size:16px;padding:8px 10px;min-height:0}
   .live[data-design] textarea{min-height:64px}
   .live[data-design] .lv-mic{width:44px;height:44px;min-height:44px}
@@ -2216,7 +2215,7 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
   .live[data-design] .lv-card .muted{font-size:13px}
   .live[data-design] .lv-show-btn,.live[data-design] .lv-mat-btn,.live[data-design] .st-head .btn{min-height:40px;font-size:14px;padding:6px 12px}
   .live[data-design] .st-head{font-size:15px}
-  .live[data-design] .lv-fold summary{font-size:16px}
+  .live[data-design] .lv-fold summary{font-size:15px}
   .live[data-design] .lv-layouts button{min-height:32px;font-size:13px}
   .live[data-design="cards"] .lv-card{padding:14px 14px 10px;margin:8px 20px 24px 4px}
   .gm-out{min-height:54px;font-size:13px;border-radius:14px}.gm-out svg{width:22px;height:22px}
@@ -2226,4 +2225,4 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
   .gm-deck,.gm-discard{height:92px}.gm-deck i,.gm-discard i{width:42px;height:58px}
   .gm-round b{font-size:20px}
   .gm-title b{font-size:34px}
-}
+.live[data-design]{scrollbar-color:#ffffff30 transparent}
