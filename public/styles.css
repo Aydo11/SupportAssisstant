@@ -690,7 +690,7 @@ img.avatar{object-fit:cover;padding:0;border:1px solid var(--line)}
 /* Tap-to-explain terms, and the cancel-session box */
 .term{display:inline-flex;align-items:center;gap:4px;background:none;border:0;padding:2px 4px;margin-left:4px;color:var(--brand-text);font:600 13px var(--font,Inter),system-ui,sans-serif;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
 .term.q{margin-left:2px;padding:0;min-width:24px;min-height:24px;justify-content:center}
-.term span{display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;border:1px solid currentColor;font-size:11px;text-decoration:none}
+.term span{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;border:1px solid currentColor;font-size:13px;text-decoration:none}
 .term-tip{display:block;margin:6px 0;padding:8px 10px;border-radius:8px;background:var(--soft);color:var(--ink);font-size:13.5px;font-weight:400}
 .term-tip[hidden]{display:none}
 .cancel-sess summary{color:var(--muted);cursor:pointer}
@@ -1823,7 +1823,7 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
 .lv-n{margin:0;font-weight:600;color:var(--acc-ink,var(--muted))}
 .lv-res{margin-top:10px}
 .lv-key{margin:12px 0 8px;padding:12px 14px;border-radius:14px;background:var(--acc-soft);color:var(--ink)}
-.lv-lbl{font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--acc-ink)}
+.lv-lbl{font-size:15px;font-weight:650;color:var(--acc-ink)} /* DESIGN.md: sentence case, never capitals, on shared screens */
 .lv-key .lv-say{font-size:22px;margin:4px 0 0}.lv-key .lv-do{margin:8px 0 0;font-size:17px}
 .lv-show-btn{display:inline-flex;align-items:center;gap:6px;margin:2px 0 6px}
 .lv-fold{border-top:1px solid var(--line)}.lv-fold>summary{cursor:pointer;padding:12px 2px;font-weight:700;list-style:none;display:flex;align-items:center;gap:8px}

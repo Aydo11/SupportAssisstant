@@ -71,6 +71,14 @@ helped make and can take away, and a worker who can always see exactly what will
 ### Responsive Strategy
 - Main controls stay reachable when the phone keyboard is open (sticky footer above the keyboard).
 
+### Design choices (Settings > Design, public/designs.js)
+- Look: Allotment or "Your day" on any device; by default Your day on phones (under 600px), Allotment above.
+  Set as `html[data-skin=paper|allot]` before the page paints; the Your day colours sit under `:root:where([data-skin=paper])`.
+- Session screen: Progress rail (default), Visit list, Classic, Route, Cards, Climb (livegame.js LAYOUTS, per worker).
+  Progress rail and Visit list share `.live.lv-a` rules in redesign/visit.css; Visit list adds `.lv-b`.
+- Profile layout: fit the screen, side panel (1024px and up) or one column (`html[data-look-profile]`).
+- A choice only moves or recolours things. Never hide a field, button or check behind one.
+
 ## Elevation & Depth
 - Flat by default. Cards use `--shadow`; dialogs and sheets use `--shadow-lg` over `--scrim`.
 - Lift is for things you can pick up or that just changed, not decoration.

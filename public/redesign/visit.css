@@ -300,6 +300,13 @@ body.asst-docked #app .vs-strip{flex-wrap:wrap;gap:12px 24px}
   .live.lv-b #lv-plan{position:fixed;top:0;bottom:0;left:0;width:320px;max-width:none;margin:0;border:0;border-right:1px solid var(--line);border-radius:0;overflow-y:auto;padding:22px 16px 24px;z-index:3}
   .live.lv-b .lv-caps{left:320px}
 }
+/* Wide screens: the top bar, the rail, the voice bar and the captures line keep to one centred width instead of running edge to edge */
+@media (min-width:1280px){
+  .live.lv-a:not(.lv-b) :is(.lv-top,#lv-stages .stage-bar){padding-inline:max(24px,calc(50% - 560px))}
+  .live.lv-a #lv-voice{width:calc(100% - 48px);max-width:1120px;margin-inline:auto;box-sizing:border-box}
+}
+/* The last task: Finish session sits centred on its own row under Done, Not today and They said no */
+.live.lv-a .lv-step+.lv-bar #lv-next:not(.ghost){grid-column:1/-1;justify-self:center;min-width:240px}
 /* The layout picker: six choices wrap onto two rows instead of running off the side */
 .lv-layouts{flex-wrap:wrap}.lv-layouts button{flex:1 1 30%}
 /* Classic: the plain screen, with the stage guide and timing always showing, so the Guide and About switches have nothing to do */
