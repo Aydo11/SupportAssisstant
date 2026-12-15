@@ -2230,3 +2230,22 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
 .live[data-design]{scrollbar-color:#ffffff30 transparent}
 .live[data-design="climb"] #lv-game .gm-map{height:250px}.live[data-design="climb"] .lv-tl{margin-top:304px}
 @media(min-width:900px){.live[data-design="climb"] #lv-game .gm-map{height:auto}.live[data-design="climb"] .lv-tl{margin-top:12px}}
+/* Cards: the cream card has its own dark, readable ink (the game's light ink is for the table) */
+.live[data-design="cards"] .lv-card{--ink:#1f2433;--muted:#525a6b;--line:#1f243324;--line-strong:#1f243340;--soft:#1f24330a;--card:#fffdf7;--bg:#f8f3e6;color:#1f2433;font-size:16px;line-height:1.45}
+.live[data-design="cards"] .lv-card{position:relative}
+.live[data-design="cards"] .lv-card :is(.muted,.label){color:#525a6b}
+.live[data-design="cards"] .lv-card .lv-n{color:color-mix(in srgb,var(--acc) 65%,#1f2433);font-weight:700}
+.live[data-design="cards"] .lv-card summary{color:#1f2433;font-weight:650}
+.live[data-design="cards"] .lv-card h1{font:700 24px/1.15 "Iowan Old Style",Georgia,serif;color:#141824}
+.live[data-design="cards"] .lv-card :is(.lv-key .lv-say,.lv-say){color:#141824}
+.gm-stamp{position:absolute;top:18px;right:18px;z-index:3;padding:6px 14px;border:3px solid currentColor;border-radius:10px;font:800 20px var(--font);letter-spacing:.04em;text-transform:uppercase;color:#0f7a64;background:#fffdf7e6;pointer-events:none}
+.gm-stamp.not{color:#a15c00}.gm-stamp.no{color:#b42318}
+.gm-discard i{display:flex;flex-direction:column;gap:2px;padding:5px;overflow:hidden;text-align:left;box-sizing:border-box}
+.gm-discard i em{font:800 8px var(--font);text-transform:uppercase;letter-spacing:.04em;font-style:normal;color:#0f7a64}.gm-discard i.not em{color:#a15c00}.gm-discard i.no em{color:#b42318}
+.gm-discard i small{font:600 7px/1.2 var(--font);color:#1f2433;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+@media(min-width:900px){
+  .gm-table{width:min(560px,46vw);left:calc(27.5vw - min(280px,23vw));right:auto;top:38vh;grid-template-columns:120px 1fr 120px}
+  .gm-deck,.gm-discard{height:190px}.gm-deck i,.gm-discard i{width:104px;height:146px;border-radius:12px}
+  .gm-discard i{padding:10px}.gm-discard i em{font-size:11px}.gm-discard i small{font-size:11px;-webkit-line-clamp:6}
+  .gm-deck b,.gm-discard b{font-size:22px}.gm-round b{font-size:30px}
+}
