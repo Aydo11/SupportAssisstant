@@ -1,87 +1,150 @@
-// MOCKUP (session-game): three game-like looks for the session screen, picked with ?design=a|b|c. Temporary: once one is
-// chosen the switch and the other two go. Only looks and motion: every task, check and saved answer stays as it is.
-// info: { cur, stages: [{ key, title, n, marked, done }], marked, total, pos, mins, visit, pace, hand: [{ title, s }] }
+// MOCKUP (session-game): three full-screen game looks for the session screen, picked with ?design=a|b|c.
+// A Night route · B Card table · C Climb. Only the scene, the controls and the motion differ: every task, check, capture
+// and saved answer is the session screen's own (the controls here press its buttons), so nothing is lost or changed.
+// x: { first, at, total, marked, cur, mins, visit, signLeft, pace, task: { s }, outs: [[k, word]], last, guide, about,
+//      tasks: [{ i, stage, s, title }], stages: [{ key, title, n, marked, done, first, end }] }
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-const TICK = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>';
-const C = 2 * Math.PI * 26; // ring circumference (r = 26)
-const ring = (cls, frac, big, small, label) => `<div class="gm-ring ${cls}" role="img" aria-label="${esc(label)}">
-  <svg viewBox="0 0 64 64" aria-hidden="true"><circle class="gm-ring-bg" cx="32" cy="32" r="26"/><circle class="gm-ring-fill" cx="32" cy="32" r="26" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - frac)).toFixed(1)}" data-frac="${frac}"/></svg>
-  <div class="gm-ring-txt"><b>${esc(big)}</b><span>${esc(small)}</span></div></div>`;
-const state = (s, cur) => (s.key === cur ? "now" : s.done || (s.n && s.marked === s.n) ? "done" : "todo");
-const STATE_WORD = { now: "Now", done: "Done", todo: "Next" };
+const ic = (d, n = 20) => `<svg viewBox="0 0 24 24" width="${n}" height="${n}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const I = {
+  done: ic('<path d="M5 12l5 5 9-10"/>', 26), not: ic('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', 26), no: ic('<path d="M6 6l12 12M18 6L6 18"/>', 26),
+  guide: ic('<path d="M4 5h11a4 4 0 0 1 4 4v10H8a4 4 0 0 1-4-4z"/><path d="M8 9h7M8 13h5"/>'), person: ic('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>'),
+  mic: ic('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'), cam: ic('<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>'),
+  note: ic('<path d="M4 20h4L19 9l-4-4L4 16z"/>'), list: ic('<path d="M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1"/>'), warn: ic('<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h0"/>', 18),
+  back: ic('<path d="M15 5l-7 7 7 7"/>', 24), next: ic('<path d="M9 5l7 7-7 7"/>', 24),
+};
+const WORD = { done: "done", not: "not today", no: "they said no" };
+const st = (s, cur) => (s.key === cur ? "now" : s.done || (s.n && s.marked === s.n) ? "done" : "todo");
+const curIx = (x) => x.stages.findIndex((s) => s.key === x.cur);
+const NAME = { a: "Stop", b: "Round", c: "Level" };
 
 export const designOf = (search) => { const d = new URLSearchParams(search).get("design"); return ["a", "b", "c"].includes(d) ? d : ""; };
 
-// A. Mission board: a ring for the visit, a ring for the time, and the four stages as missions.
-function hudA(x) {
-  const time = Math.min(1, x.mins / x.visit);
-  return `<div class="gm-a"><div class="gm-rings">
-    ${ring("gm-visit", x.marked / x.total, `${x.marked}/${x.total}`, "tasks", `${x.marked} of ${x.total} tasks gone through`)}
-    <div class="gm-now"><span class="gm-kicker">Mission ${x.stages.findIndex((s) => s.key === x.cur) + 1} of 4</span><b>${esc(x.stages.find((s) => s.key === x.cur)?.title)}</b><span class="muted">${esc(x.pace?.title ?? "")}</span></div>
-    ${ring(`gm-time${x.pace?.closingNow ? " closing" : ""}`, time, `${x.mins}`, `of ~${x.visit} min`, `${x.mins} of about ${x.visit} minutes`)}</div>
-    <ol class="gm-missions">${x.stages.map((s, n) => { const st = state(s, x.cur);
-      return `<li class="${st}"><button type="button" data-gm-stage="${s.key}" aria-current="${st === "now" ? "step" : "false"}"><span class="gm-mn">${st === "done" ? TICK : n + 1}</span><span class="gm-mt">${esc(s.title)}</span><span class="gm-ms">${s.marked} of ${s.n} · ${STATE_WORD[st]}</span><i style="--f:${s.n ? s.marked / s.n : 0}"></i></button></li>`; }).join("")}</ol></div>`;
+// ---------- A. Night route ----------
+const ROUTE = "M24 268 C 110 272, 70 196, 160 196 S 330 220, 340 160 S 190 120, 210 84 S 360 70, 380 28";
+function sceneA(x) {
+  const go = (n, label) => `data-gm-go="${n}" tabindex="0" role="button" aria-label="${esc(label)}"`;
+  return `<div class="gm-sky" style="--t:${Math.min(1, x.mins / x.visit).toFixed(2)}"><i class="gm-stars"></i><i class="gm-moon"></i></div>
+  <svg class="gm-map" viewBox="0 0 400 300" preserveAspectRatio="xMidYMid meet" role="group" aria-label="Your route: ${x.marked} of ${x.total} tasks gone through">
+    <path class="gm-route" d="${ROUTE}"/><path class="gm-route-lit" d="${ROUTE}"/>
+    ${x.tasks.map((t) => `<circle class="gm-dot ${t.s}${t.i === x.at ? " here" : ""}" r="4" data-gm-pos="${(t.i + 0.5) / x.total}" ${go(t.i, `${t.title}${t.s ? `: ${WORD[t.s]}` : ""}`)}/>`).join("")}
+    ${x.stages.map((s, n) => `<g class="gm-station ${st(s, x.cur)}" data-gm-pos="${s.end / x.total}" ${go(s.first, `Stop ${n + 1}: ${s.title}, ${s.marked} of ${s.n}`)}><circle r="11"/><text class="gm-st-n" y="4">${st(s, x.cur) === "done" ? "✓" : n + 1}</text><text class="gm-st-l" y="-18">${esc(s.title)}</text></g>`).join("")}
+    <g class="gm-me" data-gm-pos="${(x.at + 0.5) / x.total}" aria-hidden="true"><circle class="gm-halo" r="14"/><circle class="gm-core" r="6"/></g>
+  </svg>`;
 }
-// B. Card deck: done cards collect in a hand; the deck shows what's left.
-function hudB(x) {
-  const left = x.total - x.marked;
-  return `<div class="gm-b"><div class="gm-hand" aria-label="Done so far: ${x.marked}">${x.hand.length ? `<span class="gm-hand-n">${x.marked} in your hand</span>` : ""}${x.hand.length ? x.hand.map((h) => `<span class="gm-mini ${h.s}" title="${esc(h.title)}">${h.s === "done" ? TICK : ""}</span>`).join("") : '<span class="muted">Done cards stack here</span>'}</div>
-    <div class="gm-pile"><b>${left}</b> left in the deck<span class="muted"> · ${esc(x.stages.find((s) => s.key === x.cur)?.title)} ${x.pos}</span></div></div>`;
+function mountA(el, x, prev, reduced) {
+  const path = el.querySelector(".gm-route"), lit = el.querySelector(".gm-route-lit"); if (!path) return;
+  const L = path.getTotalLength(), pt = (f) => path.getPointAtLength(L * f);
+  el.querySelectorAll("[data-gm-pos]").forEach((n) => { const p = pt(+n.dataset.gmPos);
+    if (n.tagName === "circle") { n.setAttribute("cx", p.x); n.setAttribute("cy", p.y); } else n.setAttribute("transform", `translate(${p.x} ${p.y})`); });
+  const me = el.querySelector(".gm-me"), to = +me.dataset.gmPos;
+  lit.style.strokeDasharray = L; lit.style.strokeDashoffset = L * (1 - to);
+  if (reduced || !prev || prev.at === x.at) return;
+  const from = (prev.at + 0.5) / prev.total, steps = Array.from({ length: 13 }, (_, k) => { const p = pt(from + ((to - from) * k) / 12); return { transform: `translate(${p.x}px, ${p.y}px)` }; });
+  me.animate(steps, { duration: 700, easing: "cubic-bezier(.45,0,.2,1)" });
+  lit.animate([{ strokeDashoffset: L * (1 - from) }, { strokeDashoffset: L * (1 - to) }], { duration: 700, easing: "cubic-bezier(.45,0,.2,1)" });
 }
-// C. Path: the visit as a road with a checkpoint per stage. It fills as tasks are gone through.
-function hudC(x) {
-  const W = 320, pad = 20, seg = (W - 2 * pad) / 4, ix = x.stages.findIndex((s) => s.key === x.cur);
-  const fill = x.stages.reduce((a, s, n) => a + (n < ix ? 1 : n === ix ? (s.n ? s.marked / s.n : 0) : 0), 0) / 4;
-  const pips = x.stages.flatMap((s, n) => Array.from({ length: s.n }, (_, k) => pad + seg * n + (seg * (k + 1)) / (s.n + 1)));
-  const len = W - 2 * pad;
-  return `<div class="gm-c"><svg class="gm-road" viewBox="0 0 ${W} 56" role="img" aria-label="Path: ${x.marked} of ${x.total} tasks gone through">
-      <path class="gm-road-bg" d="M${pad} 30 H${W - pad}"/><path class="gm-road-fill" d="M${pad} 30 H${W - pad}" stroke-dasharray="${len}" stroke-dashoffset="${(len * (1 - fill)).toFixed(1)}" data-frac="${fill}"/>
-      ${pips.map((p) => `<circle class="gm-pip${p < pad + len * fill ? " on" : ""}" cx="${p.toFixed(1)}" cy="30" r="2.5"/>`).join("")}
-      ${x.stages.map((s, n) => { const st = state(s, x.cur);
-        return `<g class="gm-cp ${st}" transform="translate(${(pad + seg * (n + 1)).toFixed(1)} 30)"><circle r="${st === "now" ? 11 : 8}"/>${st === "done" ? '<path d="M-4 0l3 3 5-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>' : `<text y="4" text-anchor="middle">${n + 1}</text>`}</g>`; }).join("")}
-      <g class="gm-cp start" transform="translate(${pad} 30)"><circle r="5"/></g></svg>
-    <div class="gm-here"><b>${esc(x.stages[ix]?.title)}</b> · ${esc(x.pos)}<span class="muted"> · ${x.mins} min in</span></div></div>`;
-}
-export const hudHtml = (d, x) => (d === "a" ? hudA(x) : d === "b" ? hudB(x) : d === "c" ? hudC(x) : "");
 
-// Rings and the road grow from where they were, so a tap is seen to move them.
-export function growFrom(el, prev, reduced) {
-  if (reduced || prev == null) return;
-  el.querySelectorAll("[data-frac]").forEach((p) => { const to = +p.getAttribute("stroke-dashoffset"), full = +p.getAttribute("stroke-dasharray"), from = full * (1 - (prev[p.className.baseVal] ?? 0));
-    if (Math.abs(from - to) > 0.5) p.animate([{ strokeDashoffset: from }, { strokeDashoffset: to }], { duration: 600, easing: "cubic-bezier(.2,.8,.2,1)" }); });
+// ---------- B. Card table ----------
+function sceneB(x) {
+  const left = x.total - x.marked, s = x.stages[curIx(x)], played = x.tasks.filter((t) => t.s).slice(-4);
+  return `<div class="gm-felt"></div><div class="gm-table">
+    <div class="gm-deck" role="img" aria-label="${left} cards left in the deck">${Array.from({ length: Math.min(left, 4) }, (_, k) => `<i style="--k:${k}"></i>`).join("")}<b>${left}</b><span>left</span></div>
+    <div class="gm-round"><span class="gm-kicker">Round ${curIx(x) + 1} of 4</span><b>${esc(s?.title)}</b>
+      <span class="gm-pips" aria-label="${s?.marked} of ${s?.n} in this round">${x.tasks.filter((t) => t.stage === x.cur).map((t) => `<i class="${t.s}${t.i === x.at ? " here" : ""}"></i>`).join("")}</span></div>
+    <div class="gm-discard" role="img" aria-label="${x.marked} played">${played.map((t, k) => `<i class="${t.s}" style="--k:${k}"></i>`).join("")}<b>${x.marked}</b><span>played</span></div></div>`;
 }
-export const fracs = (el) => Object.fromEntries([...el.querySelectorAll("[data-frac]")].map((p) => [p.className.baseVal, +p.dataset.frac]));
+// Drag a hand card up onto the table to play it (a tap does the same).
+export function wireHand(dock, play) {
+  dock.querySelectorAll(".gm-dock-b [data-gm-out]").forEach((b) => {
+    let y0 = null, x0 = 0, moved = false;
+    b.addEventListener("pointerdown", (e) => { y0 = e.clientY; x0 = e.clientX; moved = false; b.setPointerCapture(e.pointerId); });
+    b.addEventListener("pointermove", (e) => { if (y0 == null) return; const dy = Math.min(0, e.clientY - y0); if (dy < -6) { moved = true; b.style.transform = `translate(${e.clientX - x0}px, ${dy}px) rotate(0deg) scale(1.05)`; } });
+    b.addEventListener("pointerup", (e) => { if (y0 == null) return; const dy = e.clientY - y0; y0 = null; b.style.transform = ""; if (moved && dy < -70) { b.dataset.played = "1"; play(b.dataset.gmOut); } });
+    b.addEventListener("click", (e) => { if (moved) { e.stopImmediatePropagation(); moved = false; } }, true);
+  });
+}
+// The card leans towards the pointer (mouse only, never on touch or with reduced motion).
+export function tilt(card) {
+  card.addEventListener("pointermove", (e) => { if (e.pointerType !== "mouse") return; const r = card.getBoundingClientRect();
+    card.style.transform = `perspective(1200px) rotateX(${((e.clientY - r.top) / r.height - 0.5) * -3}deg) rotateY(${((e.clientX - r.left) / r.width - 0.5) * 4}deg)`; });
+  card.addEventListener("pointerleave", () => (card.style.transform = ""));
+}
 
-// The Done moment. Returns how long to wait before the next card comes in.
-export function doneMoment(d, card, k, hud) {
+// ---------- C. Climb ----------
+const S = 22, H = 15;
+const cube = (cx, cy, s, h, cls, attrs = "") => `<g class="${cls}" ${attrs}><path class="f-l" d="M${cx - s} ${cy}L${cx} ${cy + s / 2}V${cy + s / 2 + h}L${cx - s} ${cy + h}Z"/><path class="f-r" d="M${cx + s} ${cy}L${cx} ${cy + s / 2}V${cy + s / 2 + h}L${cx + s} ${cy + h}Z"/><path class="f-t" d="M${cx} ${cy - s / 2}L${cx + s} ${cy}L${cx} ${cy + s / 2}L${cx - s} ${cy}Z"/></g>`;
+function layoutC(x) {
+  let px = 200, py = 0, dir = 1; const items = [{ k: "start", x: px, y: py }];
+  x.stages.forEach((s, n) => { x.tasks.filter((t) => t.stage === s.key).forEach((t) => { px += dir * S; py -= H; items.push({ k: "cube", x: px, y: py, t }); });
+    px += dir * S * 1.5; py -= H; items.push({ k: "plat", x: px, y: py, s, n, dir }); dir = -dir; });
+  return items;
+}
+function sceneC(x) {
+  const items = layoutC(x), here = items.find((it) => it.t?.i === x.at) ?? items[0], off = 205 - here.y;
+  const draw = [...items].sort((a, b) => a.y - b.y).map((it) => {
+    if (it.k === "start") return cube(it.x, it.y, S * 1.6, 8, "gm-slab done");
+    if (it.k === "plat") { const s = it.s, state = st(s, x.cur), fx = it.x + it.dir * 8;
+      return `${cube(it.x, it.y, S * 1.6, 8, `gm-slab ${state}`, `data-gm-go="${s.first}" tabindex="0" role="button" aria-label="Level ${it.n + 1}: ${esc(s.title)}, ${s.marked} of ${s.n}"`)}
+        <path class="gm-pole" d="M${fx} ${it.y - 2}V${it.y - 34}"/><path class="gm-flag ${state}" d="M${fx} ${it.y - 34}l${it.dir * 16} 5l${-it.dir * 16} 5z"/>
+        <text class="gm-lvl" x="${it.x - it.dir * 40}" y="${it.y - 14}" text-anchor="${it.dir > 0 ? "end" : "start"}">${it.n + 1} · ${esc(s.title)}</text>`; }
+    const t = it.t, cls = t.s ? `gm-cube built ${t.s}` : t.i === x.at ? "gm-cube here" : "gm-cube ghost";
+    return cube(it.x, it.y, S, H, cls, `data-gm-i="${t.i}" data-gm-go="${t.i}" tabindex="0" role="button" aria-label="${esc(t.title)}${t.s ? `: ${WORD[t.s]}` : ""}"`);
+  }).join("");
+  return `<div class="gm-dawn"></div><svg class="gm-map" viewBox="0 0 400 300" preserveAspectRatio="xMidYMid meet" role="group" aria-label="Your climb: ${x.marked} of ${x.total} tasks built">
+    <g class="gm-world" data-off="${off}" transform="translate(0 ${off})">${draw}<g class="gm-orb" transform="translate(${here.x} ${here.y - S / 2 - 12})" aria-hidden="true"><circle class="gm-halo" r="11"/><circle r="5"/></g></g></svg>`;
+}
+function mountC(el, x, prev, reduced) {
+  const w = el.querySelector(".gm-world"); if (!w || reduced || !prev) return;
+  if (prev.off != null && prev.off !== +w.dataset.off) w.animate([{ transform: `translate(0px, ${prev.off}px)` }, { transform: `translate(0px, ${w.dataset.off}px)` }], { duration: 650, easing: "cubic-bezier(.45,0,.2,1)" });
+  x.tasks.filter((t) => t.s && !prev.tasks[t.i]?.s).forEach((t) => el.querySelector(`[data-gm-i="${t.i}"]`)?.animate([{ transform: "translateY(-40px)", opacity: 0 }, { transform: "translateY(3px)", opacity: 1, offset: 0.75 }, { transform: "none" }], { duration: 520, easing: "cubic-bezier(.3,0,.3,1)" }));
+}
+
+// ---------- Shared ----------
+const hud = (x) => `<div class="gm-hud"><span class="gm-time"><span><b>${x.mins} min</b> in${x.pace ? ` · ${esc(x.pace.title)}` : ""}</span>${x.signLeft != null ? `<span>Write-up and sign: ${Math.floor(x.signLeft / 60) ? `${Math.floor(x.signLeft / 60)} h ` : ""}${x.signLeft % 60} min left</span>` : ""}</span>
+  <button type="button" class="gm-worry" data-gm-click=".lv-worry">${I.warn}<span>Worried?</span></button></div>`;
+export const sceneHtml = (d, x) => `${d === "a" ? sceneA(x) : d === "b" ? sceneB(x) : sceneC(x)}${hud(x)}`;
+export const dockHtml = (d, x) => {
+  const tool = (attr, ico, word, pressed) => `<button type="button" class="gm-tool" ${attr}${pressed != null ? ` aria-pressed="${pressed}"` : ""}>${ico}<span>${esc(word)}</span></button>`;
+  return `<div class="gm-dock gm-dock-${d}" role="group" aria-label="This task">
+    <div class="gm-tools">${tool('data-gm-toggle="gm-guide"', I.guide, "Guide", x.guide)}${tool('data-gm-toggle="gm-about"', I.person, `About ${x.first}`, x.about)}${tool('data-gm-click=".lv-quote"', I.mic, "Their words")}${tool('data-gm-click="#lv-cam"', I.cam, "Photo")}${tool('data-gm-click=".lv-note"', I.note, "Note")}${tool('data-gm-click="#lv-list-btn"', I.list, "All tasks")}</div>
+    <div class="gm-play"><button type="button" class="gm-nav" data-gm-back aria-label="Back"${x.at ? "" : " disabled"}>${I.back}</button>
+      <div class="gm-outs">${x.outs.map(([k, w]) => `<button type="button" class="gm-out ${k}" data-gm-out="${k}" aria-pressed="${x.task.s === k}">${I[k]}<span>${esc(w)}</span></button>`).join("")}</div>
+      <button type="button" class="gm-nav gm-next" data-gm-next aria-label="${x.last ? "Finish session" : "Next"}">${x.last ? "<span>Finish</span>" : I.next}</button></div></div>`;
+};
+export function mount(d, el, x, prev, reduced) { if (d === "a") mountA(el, x, prev, reduced); if (d === "c") { mountC(el, x, prev, reduced); x.off = +el.querySelector(".gm-world")?.dataset.off; } }
+
+// The Done moment, before the next card comes in. Returns how long to wait.
+export function doneMoment(d, card, k, root) {
   if (!card) return 0;
-  if (d === "a") { const st = Object.assign(document.createElement("span"), { className: `gm-stamp ${k}`, textContent: k === "done" ? "✓ Done" : k === "not" ? "Not today" : "Their choice" });
-    card.append(st); st.animate([{ transform: "translate(-50%,-50%) scale(1.6) rotate(-8deg)", opacity: 0 }, { transform: "translate(-50%,-50%) scale(1) rotate(-8deg)", opacity: 1 }], { duration: 180, easing: "cubic-bezier(.2,.8,.2,1)", fill: "forwards" });
-    card.animate([{ transform: "perspective(900px) rotateY(0)" }, { transform: "perspective(900px) rotateY(-6deg) scale(.98)", offset: 0.55 }, { transform: "perspective(900px) translateX(-30%) rotateY(-25deg)", opacity: 0 }], { duration: 620, easing: "cubic-bezier(.5,0,.75,0)", fill: "forwards" }); return 600; }
-  if (d === "b") { const to = hud?.querySelector(".gm-hand")?.getBoundingClientRect(), from = card.getBoundingClientRect();
-    const dx = to ? to.left + to.width - from.left - from.width / 2 : 0, dy = to ? to.top - from.top - from.height / 2 : -300;
-    card.animate([{ transform: "none" }, { transform: `translate(${dx}px, ${dy}px) scale(.12) rotate(${k === "done" ? -8 : 8}deg)`, opacity: 0.2 }], { duration: 460, easing: "cubic-bezier(.6,0,.4,1)", fill: "forwards" }); return 440; }
-  if (d === "c") { card.animate([{ transform: "none" }, { transform: "translateY(-14px) scale(.97)", opacity: 0 }], { duration: 320, easing: "ease-in", fill: "forwards" }); return 300; }
-  return 0;
+  if (d === "a") { card.animate([{ transform: "none" }, { transform: "translateY(28px)", opacity: 0, filter: "blur(2px)" }], { duration: 320, easing: "ease-in", fill: "forwards" }); return 300; }
+  if (d === "b") {
+    const hand = root.querySelector(`.gm-dock [data-gm-out="${k}"]`), pile = root.querySelector(".gm-discard")?.getBoundingClientRect(), c = card.getBoundingClientRect();
+    if (hand && !hand.dataset.played) { const h = hand.getBoundingClientRect(); hand.animate([{ transform: "none" }, { transform: `translate(${c.left + c.width / 2 - h.left - h.width / 2}px, ${c.top + 120 - h.top}px) rotate(-4deg)`, opacity: 0.9 }], { duration: 260, easing: "cubic-bezier(.3,0,.2,1)", fill: "forwards" }); }
+    const dx = pile ? pile.left + pile.width / 2 - c.left - c.width / 2 : 160, dy = pile ? pile.top + pile.height / 2 - c.top - c.height / 2 : -300;
+    card.animate([{ transform: "none" }, { transform: "perspective(1200px) rotateY(0deg) scale(.98)", offset: 0.35 }, { transform: `translate(${dx}px, ${dy}px) perspective(1200px) rotateY(180deg) scale(.15) rotate(12deg)`, opacity: 0.3 }], { duration: 640, delay: 180, easing: "cubic-bezier(.5,0,.3,1)", fill: "forwards" });
+    return 760;
+  }
+  card.animate([{ transform: "none" }, { transform: "translateY(-10px) scale(1.01)", offset: 0.3 }, { transform: "translateY(60px) scale(.94)", opacity: 0 }], { duration: 420, easing: "cubic-bezier(.5,0,.75,0)", fill: "forwards" });
+  return 400;
 }
-// The stage change: a short banner in words, with a calm sweep. role=status so a screen reader hears it once.
-export function stageMoment(d, root, from, to, reduced) {
-  root.querySelector(".gm-moment")?.remove();
-  const el = Object.assign(document.createElement("div"), { className: `gm-moment gm-moment-${d}` });
+// The stage change: a title card in words, like a new chapter. role=status so a screen reader hears it once. Tap to close.
+export function stageMoment(d, root, from, to, n, reduced) {
+  root.querySelector(".gm-title")?.remove();
+  const el = Object.assign(document.createElement("div"), { className: `gm-title gm-title-${d}` });
   el.setAttribute("role", "status");
-  el.innerHTML = `<span class="gm-mk">${d === "c" ? "Checkpoint reached" : d === "b" ? "New pile" : "Mission complete"}</span><b>${esc(from)} ${d === "b" ? "done" : "✓"}</b><span>Next: ${esc(to)}</span>`;
+  el.innerHTML = `<div><span class="gm-kicker">${esc(from)}: done</span><b>${esc(to)}</b><span class="gm-rule"></span><span class="gm-kicker">${NAME[d]} ${n} of 4</span></div>`;
   root.append(el);
-  if (reduced) return setTimeout(() => el.remove(), 2500);
-  el.animate([{ opacity: 0, transform: "translate(-50%, 12px) scale(.96)" }, { opacity: 1, transform: "translate(-50%, 0) scale(1)" }], { duration: 280, easing: "cubic-bezier(.2,.8,.2,1)", fill: "forwards" });
-  el.animate([{ backgroundPosition: "-200% 0" }, { backgroundPosition: "200% 0" }], { duration: 1100, easing: "ease-out" });
-  setTimeout(() => el.animate([{ opacity: 1 }, { opacity: 0, transform: "translate(-50%, -8px)" }], { duration: 260, fill: "forwards" }).finished.then(() => el.remove()), 1900);
+  const close = () => el.isConnected && (reduced ? el.remove() : el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, fill: "forwards" }).finished.then(() => el.remove()));
+  el.onclick = close;
+  if (!reduced) { el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, fill: "forwards" });
+    el.firstElementChild.animate([{ transform: "translateY(14px)", letterSpacing: ".2em", opacity: 0 }, { transform: "none", letterSpacing: "normal", opacity: 1 }], { duration: 700, easing: "cubic-bezier(.2,.8,.2,1)" }); }
+  setTimeout(close, reduced ? 2200 : 1700);
 }
 // B: swipe the card left or right for Next or Back (the buttons still do the same).
 export function swipe(card, go) {
   let x0 = null, y0 = 0;
-  card.addEventListener("pointerdown", (e) => { if (e.target.closest("textarea,input,button,a,summary,label")) return; x0 = e.clientX; y0 = e.clientY; });
+  card.addEventListener("pointerdown", (e) => { if (e.pointerType === "mouse" || e.target.closest("textarea,input,button,a,summary,label")) return; x0 = e.clientX; y0 = e.clientY; });
   card.addEventListener("pointermove", (e) => { if (x0 == null) return; const dx = e.clientX - x0; if (Math.abs(dx) > 8 && Math.abs(e.clientY - y0) < 40) card.style.transform = `translateX(${dx}px) rotate(${dx / 40}deg)`; });
-  const end = (e) => { if (x0 == null) return; const dx = e.clientX - x0; x0 = null; card.style.transform = "";
-    if (Math.abs(dx) > 90 && Math.abs(e.clientY - y0) < 60) go(dx < 0 ? 1 : -1); };
-  card.addEventListener("pointerup", end); card.addEventListener("pointercancel", () => { x0 = null; card.style.transform = ""; });
+  card.addEventListener("pointerup", (e) => { if (x0 == null) return; const dx = e.clientX - x0; x0 = null; card.style.transform = ""; if (Math.abs(dx) > 90 && Math.abs(e.clientY - y0) < 60) go(dx < 0 ? 1 : -1); });
+  card.addEventListener("pointercancel", () => { x0 = null; card.style.transform = ""; });
 }

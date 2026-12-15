@@ -17,7 +17,7 @@ import { byStage, taskStage, STAGES, stageAt, stageHref, stageBarHtml, stageGuid
 import { PRESENTED, nextSessionDate, dayWords } from "/timeline.js";
 import { IDEAS, SIZES } from "/voice.js";
 import { openDemo } from "/demo.js";
-import { designOf, hudHtml, growFrom, fracs, doneMoment, stageMoment, swipe } from "/livegame.js"; // MOCKUP switch
+import { designOf, sceneHtml, dockHtml, mount, doneMoment, stageMoment, swipe, tilt, wireHand } from "/livegame.js"; // MOCKUP switch
 import { VISIT_MINS } from "/stages.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -68,7 +68,7 @@ export function livePage(app, ctx) {
       <button type="button" class="lv-cap lv-note" data-cap="note">${icon("note")}<span>Note</span></button>
       <button type="button" class="lv-cap lv-worry" data-cap="worry">${icon("warn")}<span>Worried?</span></button></div>
     <ol class="lv-tl" id="lv-tl" aria-label="Captured so far"></ol>
-    <div id="lv-body"></div>
+    <div id="lv-body"></div><div id="gm-dock"></div>
     <dialog class="lv-sheet" id="lv-sheet" data-nokeep aria-labelledby="lv-sh"></dialog>
     <dialog class="lv-show" id="lv-show" data-nokeep aria-label="Show ${esc(first)}"></dialog>
     <dialog class="lv-sheet" id="lv-tasks" data-nokeep aria-labelledby="lv-th"></dialog></div>`;
@@ -119,14 +119,27 @@ export function livePage(app, ctx) {
       box.textContent = done ? stageGuide(cur, { first, focus: r.prep.mainFocus }).done : `${ok} of ${c.length} done for this stage`;
       if (done && !was && !reduced()) box.parentElement.animate([{ transform: "scale(.96)" }, { transform: "scale(1.03)" }, { transform: "scale(1)" }], { duration: 260, easing: "ease-out" }); }
   };
-  // MOCKUP: the game look's header (livegame.js).
-  const drawGame = (cur) => { const el = $("#lv-game"), t = tasks[L.at], prev = el.firstElementChild ? fracs(el) : null;
-    const info = { cur, total: tasks.length, marked: tasks.filter((x) => out(x)).length, pos: `${ofStage(t).indexOf(t) + 1} of ${ofStage(t).length}`,
-      mins: minutes(L.start, now()), visit: VISIT_MINS, pace: visitPace(L.start, now(), r.session.signWithinMins, cur),
-      hand: tasks.filter((x) => out(x)).map((x) => ({ title: x.title, s: out(x).s })),
-      stages: ["checkin", "focus", "next", "felt"].map((k) => ({ key: k, title: STAGES[stageAt(k)].title, n: tasks.filter((x) => stageOf(x) === k).length, marked: tasks.filter((x) => stageOf(x) === k && out(x)).length, done: stageDone(k, stState()) })) };
-    el.innerHTML = hudHtml(design, info); growFrom(el, prev, reduced());
-    el.querySelectorAll("[data-gm-stage]").forEach((b) => (b.onclick = () => { const n = firstOf(b.dataset.gmStage); if (n >= 0) jump(n); })); };
+  // MOCKUP: the game scene and controls (livegame.js). The controls press the screen's own buttons.
+  let gmPrev = null;
+  const drawGame = (cur) => { const el = $("#lv-game"), dock = $("#gm-dock");
+    if (L.end) { el.innerHTML = dock.innerHTML = ""; gmPrev = null; return; }
+    const t = tasks[L.at], o = out(t), mins = minutes(L.start, now());
+    const x = { first, at: L.at, total: tasks.length, marked: tasks.filter((y) => out(y)).length, cur, mins, visit: VISIT_MINS,
+      signLeft: r.session.signWithinMins ? Math.max(0, r.session.signWithinMins - mins) : null, pace: visitPace(L.start, now(), r.session.signWithinMins, cur),
+      task: { s: o && !o.answered && !o.worry ? o.s : "" }, last: L.at === tasks.length - 1, guide: root.classList.contains("gm-guide"), about: root.classList.contains("gm-about"),
+      outs: ["done", "not", "no"].filter((k) => !(t.kind === "safe" && (k === "no" || o?.worry))).map((k) => [k, label(t, k)]),
+      tasks: tasks.map((y, i) => ({ i, stage: stageOf(y), s: out(y)?.s ?? "", title: y.kind === "ask" ? `Ask: ${y.title}` : y.title })),
+      stages: ["checkin", "focus", "next", "felt"].map((k) => { const mine = tasks.filter((y) => stageOf(y) === k);
+        return { key: k, title: STAGES[stageAt(k)].title, n: mine.length, marked: mine.filter((y) => out(y)).length, done: stageDone(k, stState()), first: firstOf(k), end: tasks.indexOf(mine.at(-1)) + 1 }; }) };
+    el.innerHTML = sceneHtml(design, x); dock.innerHTML = dockHtml(design, x); mount(design, el, x, gmPrev, reduced()); gmPrev = x;
+    const each = (q, f) => [el, dock].forEach((c) => c.querySelectorAll(q).forEach(f));
+    each("[data-gm-click]", (b) => (b.onclick = () => root.querySelector(b.dataset.gmClick)?.click()));
+    each("[data-gm-toggle]", (b) => (b.onclick = () => { b.setAttribute("aria-pressed", String(root.classList.toggle(b.dataset.gmToggle))); }));
+    each("[data-gm-go]", (b) => { const go1 = () => jump(+b.dataset.gmGo); b.onclick = go1; b.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go1(); } }; });
+    each("[data-gm-out]", (b) => (b.onclick = () => mark(b.dataset.gmOut)));
+    dock.querySelector("[data-gm-back]").onclick = () => go(-1);
+    dock.querySelector("[data-gm-next]").onclick = () => (L.at === tasks.length - 1 ? tryFinish() : go(1));
+    if (design === "b") wireHand(dock, (k) => mark(k)); };
   addEventListener("hashchange", () => { lock?.release?.().catch(() => {}); document.removeEventListener("visibilitychange", back); clearInterval(tick); }, { once: true });
 
   // The small timeline at the top: every tap and capture with its time, latest last.
@@ -286,7 +299,7 @@ export function livePage(app, ctx) {
     body.querySelector("[data-demo]")?.addEventListener("click", (e) => openDemo(e.currentTarget.dataset.demo, { opener: e.currentTarget }));
     body.querySelector("[data-skip-stage]")?.addEventListener("click", () => { const n = tasks.findIndex((x, k) => k > L.at && stageOf(x) !== stageOf(t)); if (n >= 0) jump(n); });
     wireTaps(t);
-    if (design === "b") swipe(body.querySelector(".lv-card"), go);
+    if (design === "b") { swipe(body.querySelector(".lv-card"), go); if (!reduced()) tilt(body.querySelector(".lv-card")); }
     body.querySelectorAll("[data-mat]").forEach((b) => (b.onclick = () => openMat(b.dataset.mat)));
   };
   // Tap before type: chips write the same words typing would, saved with the session.
@@ -353,8 +366,8 @@ export function livePage(app, ctx) {
   // Next/Back land on the new task card (or the stage's "What to do now" when the stage changes), not the top of the page.
   const jump = (n) => { if (tasks[L.at]?.kind === "agree" && keepTypedStep(L)) toast("Your next step is saved");
     const d = n - L.at, was = taskStage(tasks[L.at], tasks), newStage = taskStage(tasks[n], tasks) !== was; L.at = n; store(); drawTask(true, reduced() ? 0 : Math.sign(d));
-    if (design && newStage && d > 0) stageMoment(design, root, STAGES[stageAt(was)].title, STAGES[stageAt(taskStage(tasks[n], tasks))].title, reduced());
-    const to = (newStage && $(".st-head")) || $("#lv-step"); root.scrollTop = to ? Math.max(0, root.scrollTop + to.getBoundingClientRect().top - root.getBoundingClientRect().top - 8) : 0; };
+    if (design && newStage && d > 0) { const k2 = taskStage(tasks[n], tasks); stageMoment(design, root, STAGES[stageAt(was)].title, STAGES[stageAt(k2)].title, ["checkin", "focus", "next", "felt"].indexOf(k2) + 1, reduced()); }
+    const to = (newStage && $(".st-head")) || $("#lv-step"); root.scrollTop = to ? Math.max(0, root.scrollTop + to.getBoundingClientRect().top - root.getBoundingClientRect().top - 8) : 0; if (design) root.scrollTop = 0; };
   // What the assistant knows about the screen (pagectx.js): this task, how many are done, and their language.
   app.pageState = () => { const t = tasks[L.at], x = t.kind === "step" ? steps[t.i] : null;
     return { guide: { next: { title: t.kind === "ask" ? `Ask ${first}: ${t.title}` : t.title, say: x ? x.say || x.do || x.show : t.kind === "safe" ? "Any safeguarding worries today?" : t.title }, n: L.at, done: doneN(), total: tasks.length }, language: g?.language ?? "" }; };
@@ -375,7 +388,7 @@ export function livePage(app, ctx) {
     toast(k === "done" ? `Nice, that's done: ${t.title}` : k === "no" ? `That's their choice. Noted: ${t.title}` : `OK, not today: ${t.title}`);
     const next = () => (L.at < tasks.length - 1 ? go(1) : drawTask());
     if (reduced()) return next();
-    if (design) { drawStages(); return setTimeout(next, doneMoment(design, body.querySelector(".lv-card"), k, $("#lv-game"))); }
+    if (design) { drawStages(); return setTimeout(next, doneMoment(design, body.querySelector(".lv-card"), k, root)); }
     // Done: the card pops with a tick and its dot fills; Not today and They said no fade gently. Then the next card slides in.
     const card = body.querySelector(".lv-card"), dot = body.querySelectorAll(".lv-dots span")[ofStage(t).indexOf(t)];
     dot?.classList.add(k);
