@@ -17,6 +17,8 @@ import { byStage, taskStage, STAGES, stageAt, stageHref, stageBarHtml, stageGuid
 import { PRESENTED, nextSessionDate, dayWords } from "/timeline.js";
 import { IDEAS, SIZES } from "/voice.js";
 import { openDemo } from "/demo.js";
+import { designOf, hudHtml, growFrom, fracs, doneMoment, stageMoment, swipe } from "/livegame.js"; // MOCKUP switch
+import { VISIT_MINS } from "/stages.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const hm = (iso) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
@@ -57,7 +59,7 @@ export function livePage(app, ctx) {
         <button type="button" class="lv-ai asst-btn" aria-label="Ask for help with this step">${SPARK}<span>Ask for help</span></button>
         ${mats.length ? `<button type="button" class="lv-mats" id="lv-mats" aria-haspopup="dialog" aria-label="Materials (${mats.length})">${icon("list", 18)}<span>Materials (${mats.length})</span></button>` : ""}
         <a class="lv-skip" href="#/session/${esc(r.id)}/tell">Skip to write-up</a></div></details></header>
-    <div id="lv-stages"></div><div id="lv-sign-clock" hidden></div>
+    <div id="lv-stages"></div><div id="lv-game"></div><div id="lv-sign-clock" hidden></div>
     <aside id="lv-pace" aria-label="Suggested timing" hidden><strong></strong><span></span></aside>
     ${personCard(r, first, { open: false })}
     <div class="lv-caps" role="group" aria-label="Quick captures">
@@ -71,6 +73,7 @@ export function livePage(app, ctx) {
     <dialog class="lv-show" id="lv-show" data-nokeep aria-label="Show ${esc(first)}"></dialog>
     <dialog class="lv-sheet" id="lv-tasks" data-nokeep aria-labelledby="lv-th"></dialog></div>`;
   const root = app.querySelector("#live"), $ = (s) => root.querySelector(s), body = $("#lv-body"), sheet = $("#lv-sheet");
+  const design = designOf(location.search); if (design) root.dataset.design = design;
   ctx.draftStatus();
 
   // Keep the screen on while the session runs, if the browser allows it. If not, nothing else changes.
@@ -107,6 +110,7 @@ export function livePage(app, ctx) {
     $("#lv-stages").querySelectorAll("[data-stage]").forEach((a) => { const k = a.dataset.stage, n = firstOf(k);
       if (n >= 0) a.onclick = (e) => { e.preventDefault(); if (L.end) { delete L.end; delete L.endOnPhone; } jump(n); };
       else if (STAGES[stageAt(k)].page === "session") a.onclick = toWriteUp; });
+    if (design) drawGame(cur);
     if (!L.end && saved.stage !== cur) { saved.stage = cur; history.replaceState(null, "", stageHref(cur, r.id)); } // after Finish the address stays here until Write it up carries the answers over
     const box = body.querySelector(".st-check span"); // the stage's live counter
     if (box && !L.end) { const c = stageChecks(cur, stState()), ok = c.filter((y) => y.ok).length, done = stageDone(cur, stState());
@@ -115,6 +119,14 @@ export function livePage(app, ctx) {
       box.textContent = done ? stageGuide(cur, { first, focus: r.prep.mainFocus }).done : `${ok} of ${c.length} done for this stage`;
       if (done && !was && !reduced()) box.parentElement.animate([{ transform: "scale(.96)" }, { transform: "scale(1.03)" }, { transform: "scale(1)" }], { duration: 260, easing: "ease-out" }); }
   };
+  // MOCKUP: the game look's header (livegame.js).
+  const drawGame = (cur) => { const el = $("#lv-game"), t = tasks[L.at], prev = el.firstElementChild ? fracs(el) : null;
+    const info = { cur, total: tasks.length, marked: tasks.filter((x) => out(x)).length, pos: `${ofStage(t).indexOf(t) + 1} of ${ofStage(t).length}`,
+      mins: minutes(L.start, now()), visit: VISIT_MINS, pace: visitPace(L.start, now(), r.session.signWithinMins, cur),
+      hand: tasks.filter((x) => out(x)).map((x) => ({ title: x.title, s: out(x).s })),
+      stages: ["checkin", "focus", "next", "felt"].map((k) => ({ key: k, title: STAGES[stageAt(k)].title, n: tasks.filter((x) => stageOf(x) === k).length, marked: tasks.filter((x) => stageOf(x) === k && out(x)).length, done: stageDone(k, stState()) })) };
+    el.innerHTML = hudHtml(design, info); growFrom(el, prev, reduced());
+    el.querySelectorAll("[data-gm-stage]").forEach((b) => (b.onclick = () => { const n = firstOf(b.dataset.gmStage); if (n >= 0) jump(n); })); };
   addEventListener("hashchange", () => { lock?.release?.().catch(() => {}); document.removeEventListener("visibilitychange", back); clearInterval(tick); }, { once: true });
 
   // The small timeline at the top: every tap and capture with its time, latest last.
@@ -274,6 +286,7 @@ export function livePage(app, ctx) {
     body.querySelector("[data-demo]")?.addEventListener("click", (e) => openDemo(e.currentTarget.dataset.demo, { opener: e.currentTarget }));
     body.querySelector("[data-skip-stage]")?.addEventListener("click", () => { const n = tasks.findIndex((x, k) => k > L.at && stageOf(x) !== stageOf(t)); if (n >= 0) jump(n); });
     wireTaps(t);
+    if (design === "b") swipe(body.querySelector(".lv-card"), go);
     body.querySelectorAll("[data-mat]").forEach((b) => (b.onclick = () => openMat(b.dataset.mat)));
   };
   // Tap before type: chips write the same words typing would, saved with the session.
@@ -339,7 +352,8 @@ export function livePage(app, ctx) {
   };
   // Next/Back land on the new task card (or the stage's "What to do now" when the stage changes), not the top of the page.
   const jump = (n) => { if (tasks[L.at]?.kind === "agree" && keepTypedStep(L)) toast("Your next step is saved");
-    const d = n - L.at, newStage = taskStage(tasks[n], tasks) !== taskStage(tasks[L.at], tasks); L.at = n; store(); drawTask(true, reduced() ? 0 : Math.sign(d));
+    const d = n - L.at, was = taskStage(tasks[L.at], tasks), newStage = taskStage(tasks[n], tasks) !== was; L.at = n; store(); drawTask(true, reduced() ? 0 : Math.sign(d));
+    if (design && newStage && d > 0) stageMoment(design, root, STAGES[stageAt(was)].title, STAGES[stageAt(taskStage(tasks[n], tasks))].title, reduced());
     const to = (newStage && $(".st-head")) || $("#lv-step"); root.scrollTop = to ? Math.max(0, root.scrollTop + to.getBoundingClientRect().top - root.getBoundingClientRect().top - 8) : 0; };
   // What the assistant knows about the screen (pagectx.js): this task, how many are done, and their language.
   app.pageState = () => { const t = tasks[L.at], x = t.kind === "step" ? steps[t.i] : null;
@@ -361,6 +375,7 @@ export function livePage(app, ctx) {
     toast(k === "done" ? `Nice, that's done: ${t.title}` : k === "no" ? `That's their choice. Noted: ${t.title}` : `OK, not today: ${t.title}`);
     const next = () => (L.at < tasks.length - 1 ? go(1) : drawTask());
     if (reduced()) return next();
+    if (design) { drawStages(); return setTimeout(next, doneMoment(design, body.querySelector(".lv-card"), k, $("#lv-game"))); }
     // Done: the card pops with a tick and its dot fills; Not today and They said no fade gently. Then the next card slides in.
     const card = body.querySelector(".lv-card"), dot = body.querySelectorAll(".lv-dots span")[ofStage(t).indexOf(t)];
     dot?.classList.add(k);

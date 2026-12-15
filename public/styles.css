@@ -2062,3 +2062,71 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
 .lv-share .row{flex-wrap:wrap;gap:12px}
 .lv-share .btn{min-height:48px;white-space:normal}
 @media(max-width:540px){#lv-pace:not([hidden]){justify-content:flex-start;font-size:13px}.lv-share .btn{width:100%}.lv-share.lv-show-in{gap:16px;padding:18px}}
+
+/* MOCKUP (session-game): ?design=a|b|c, livegame.js. Shared: calmer, grown-up controls. */
+.live[data-design] .lv-track,.live[data-design] .lv-dots{display:none}
+.live[data-design] .lv-prog{justify-content:flex-end}
+.live[data-design] .lv-caps{display:flex;gap:6px;overflow-x:auto;padding:8px 12px;scrollbar-width:none}
+.live[data-design] .lv-cap{flex:1 0 auto;flex-direction:row;min-height:40px;padding:0 12px;border-radius:999px;background:var(--card);color:var(--ink);border-color:var(--line-strong);font-size:13px}
+.live[data-design] .lv-cap .ico{width:16px;height:16px}
+.live[data-design] .lv-worry{color:var(--red-ink);border-color:var(--red-line)}
+.live[data-design] .lv-out{background:var(--card);color:var(--ink);border:1px solid var(--line-strong);font-weight:600}
+.live[data-design] .lv-out.done{background:var(--brand);color:#fff;border-color:var(--brand)}
+.live[data-design] .lv-out.not .ico{color:var(--amber)}.live[data-design] .lv-out.no .ico{color:var(--red)}
+.live[data-design] .lv-out[aria-pressed="true"]{outline:3px solid var(--sel);outline-offset:2px}
+.live[data-design] .lv-card{border-top-width:1px;border-radius:22px}
+#lv-game:empty{display:none}
+#lv-game{padding:10px 12px 4px;flex-shrink:0;max-width:720px;width:100%;margin:0 auto;box-sizing:border-box}
+.gm-ring{position:relative;width:76px;height:76px;flex:0 0 auto}
+.gm-ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+.gm-ring circle{fill:none;stroke-width:6;stroke-linecap:round}
+.gm-ring-bg{stroke:var(--line)}.gm-visit .gm-ring-fill{stroke:var(--brand)}.gm-time .gm-ring-fill{stroke:var(--c-violet,var(--brand))}.gm-time.closing .gm-ring-fill{stroke:var(--amber)}
+.gm-ring-txt{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1}
+.gm-ring-txt b{font-size:18px}.gm-ring-txt span{font-size:11px;color:var(--muted)}
+.gm-moment{position:fixed;left:50%;top:96px;z-index:40;display:flex;flex-direction:column;align-items:center;gap:2px;padding:14px 22px;border-radius:18px;min-width:240px;text-align:center;
+  background:linear-gradient(100deg,var(--card) 30%,color-mix(in srgb,var(--brand) 22%,var(--card)) 50%,var(--card) 70%) 0 0/200% 100%;border:1px solid var(--brand);box-shadow:var(--shadow-lg,0 10px 30px #0004);transform:translateX(-50%);font-size:16px}
+.gm-mk{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--brand-text);font-weight:700}.gm-moment b{font-size:20px}
+
+/* A. Mission board */
+.gm-rings{display:flex;align-items:center;gap:12px}
+.gm-now{flex:1;display:flex;flex-direction:column;line-height:1.25;min-width:0}.gm-now b{font-size:20px}.gm-now .muted{font-size:13px}
+.gm-kicker{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--brand-text);font-weight:700}
+.gm-missions{list-style:none;margin:10px 0 0;padding:0;display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.gm-missions button{position:relative;overflow:hidden;width:100%;height:100%;display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:8px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.gm-missions i{position:absolute;left:0;bottom:0;height:3px;width:calc(var(--f)*100%);background:var(--brand);transition:width .5s}
+.gm-mn{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--soft);font-size:12px;font-weight:700}
+.gm-mt{font-size:12px;font-weight:700;line-height:1.2}.gm-ms{font-size:11px;color:var(--muted)}
+.gm-missions .now button{border-color:var(--brand);background:color-mix(in srgb,var(--brand) 12%,var(--card))}.gm-missions .now .gm-mn{background:var(--brand);color:#fff}
+.gm-missions .done .gm-mn{background:var(--green);color:#fff}
+
+/* B. Card deck */
+.gm-b{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.gm-hand{display:flex;align-items:center;min-height:34px;font-size:13px}
+.gm-mini{display:grid;place-items:center;width:26px;height:36px;margin-right:-10px;border-radius:5px;background:var(--card);border:1px solid var(--line-strong);box-shadow:0 1px 3px #0003;color:var(--green)}
+.gm-mini:nth-child(odd){transform:rotate(-4deg)}.gm-mini:nth-child(even){transform:rotate(3deg)}
+.gm-mini.not{color:var(--amber);border-color:var(--amber)}.gm-mini.no{border-color:var(--red)}
+.gm-pile{font-size:14px;text-align:right}.gm-pile b{font-size:20px}
+.live[data-design="b"] .lv-step{display:flex;flex-direction:column}
+.live[data-design="b"] .lv-step>.st-head{order:5;margin-top:16px}
+.live[data-design="b"] .lv-step>.lv-no{order:4}
+.live[data-design="b"] .lv-card{margin:6px 6px 22px;touch-action:pan-y;transition:transform .2s;box-shadow:0 8px 0 -3px var(--card),0 8px 0 -2px var(--line-strong),0 16px 0 -6px var(--card),0 16px 0 -5px var(--line),0 18px 30px -12px #0006}
+.live[data-design="b"] .lv-card h1{font-size:30px}
+
+/* C. Path */
+.gm-road{width:100%;height:auto;display:block;overflow:visible}
+.gm-road path{fill:none;stroke-width:6;stroke-linecap:round}.gm-road-bg{stroke:var(--line)}.gm-road-fill{stroke:var(--brand)}
+.gm-pip{fill:var(--line-strong)}.gm-pip.on{fill:#fff}
+.gm-cp circle{fill:var(--card);stroke:var(--line-strong);stroke-width:2}.gm-cp text{font:700 9px var(--font);fill:var(--muted)}
+.gm-cp.done circle{fill:var(--brand);stroke:var(--brand)}.gm-cp.done{color:#fff}
+.gm-cp.now circle{fill:var(--card);stroke:var(--brand);stroke-width:3}.gm-cp.now text{fill:var(--brand-text);font-size:11px}
+.gm-cp.start circle{fill:var(--brand);stroke:none}
+.gm-here{font-size:15px;text-align:center;margin-top:-4px}
+
+@media(max-width:899px){.live[data-design="a"] #lv-stages,.live[data-design="c"] #lv-stages{display:none}}
+.live[data-design="a"] #lv-pace{display:none!important}
+@media(prefers-reduced-motion:reduce){.gm-missions i,.live[data-design="b"] .lv-card{transition:none}}
+.gm-stamp{position:absolute;left:50%;top:50%;z-index:3;padding:10px 22px;border:3px solid var(--green);border-radius:14px;background:color-mix(in srgb,var(--card) 85%,transparent);color:var(--green-ink,var(--green));font:800 26px/1 var(--font);letter-spacing:.02em;pointer-events:none;transform:translate(-50%,-50%) rotate(-8deg)}
+.gm-stamp.not{border-color:var(--amber);color:var(--amber-ink)}.gm-stamp.no{border-color:var(--line-strong);color:var(--ink)}
+.live[data-design="b"] #lv-game{position:sticky;top:var(--lv-top-h,78px);z-index:2;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(6px);border-bottom:1px solid var(--line);max-width:none;padding:6px 16px}
+.gm-hand-n{order:2;margin-left:18px;font-size:13px;color:var(--muted)}
+.gm-moment-c{top:190px}
