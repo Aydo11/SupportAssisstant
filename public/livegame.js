@@ -100,7 +100,7 @@ function mountC(el, x, prev, reduced) {
 }
 
 // ---------- Shared ----------
-const hud = (x) => `<div class="gm-hud"><span class="gm-time"><span><b>${x.mins} min</b> in${x.pace ? ` · ${esc(x.pace.title)}` : ""}</span>${x.signLeft != null ? `<span>Write-up and sign: ${Math.floor(x.signLeft / 60) ? `${Math.floor(x.signLeft / 60)} h ` : ""}${x.signLeft % 60} min left</span>` : ""}</span>
+const hud = (x) => `<div class="gm-hud" style="--t:${Math.min(1, x.mins / x.visit).toFixed(2)}"><i aria-hidden="true"></i><span class="gm-time"><span><b>${x.mins} min</b> in${x.pace ? ` · ${esc(x.pace.title)}` : ""}</span>${x.signLeft != null ? `<span>Write-up and sign: ${Math.floor(x.signLeft / 60) ? `${Math.floor(x.signLeft / 60)} h ` : ""}${x.signLeft % 60} min left</span>` : ""}</span>
   <button type="button" class="gm-worry" data-gm-click=".lv-worry">${I.warn}<span>Worried?</span></button></div>`;
 export const sceneHtml = (d, x) => `${d === "a" ? sceneA(x) : d === "b" ? sceneB(x) : sceneC(x)}${hud(x)}`;
 export const dockHtml = (d, x) => {
