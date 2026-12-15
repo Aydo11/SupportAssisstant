@@ -202,7 +202,7 @@ export function readJson(text, schema) {
   let data;
   try { data = JSON.parse(body.slice(body.indexOf("{"), body.lastIndexOf("}") + 1)); } catch { data = undefined; }
   const ok = schema.safeParse(data);
-  if (!ok.success) throw new Error("The assistant's reply could not be read. Please try again.");
+  if (!ok.success) throw aiErr("The AI's answer came back muddled. Your words are saved. Try again, or type it yourself.");
   return ok.data;
 }
 
@@ -216,6 +216,8 @@ export function plainAiError(e) {
   return "The AI could not answer. Your work is saved. Please try again.";
 }
 
+// An AI failure: status 503 and ai, so the screen shows the kind "busy" message with Try again and Type it yourself.
+export const aiErr = (message) => Object.assign(new Error(message), { status: 503, extra: { ai: true } });
 export async function ask(mode, context, files = []) {
   if (MOCK) return mocks[mode](context, files);
   const docs = files.map((f) => ({ type: f.type === "application/pdf" ? "document" : "image", source: { type: "base64", media_type: f.type, data: f.data } }));
@@ -232,11 +234,11 @@ export async function ask(mode, context, files = []) {
   // The long file audit streams: the SDK refuses a request that may take over 10 minutes without it.
   let res;
   try { res = loose ? await client.beta.messages.stream(params).finalMessage() : await client.beta.messages.parse(params); }
-  catch (e) { console.error(e); throw new Error(plainAiError(e)); }
+  catch (e) { console.error(e); throw aiErr(plainAiError(e)); }
   logUsage(mode, res.model ?? model, res.usage);
-  if (res.stop_reason === "refusal") throw new Error("The assistant declined this request. Please check the input with your manager.");
+  if (res.stop_reason === "refusal") throw aiErr("The AI would not do this one. Your words are saved: type it yourself, or check with your manager.");
   if (loose) return readJson(res.content.filter((c) => c.type === "text").map((c) => c.text).join(""), schemas[mode]);
-  if (!res.parsed_output) throw new Error("The assistant's reply could not be read. Please try again.");
+  if (!res.parsed_output) throw aiErr("The AI's answer came back muddled. Your words are saved. Try again, or type it yourself.");
   return res.parsed_output;
 }
 
@@ -285,6 +287,12 @@ function mockSteps(ctx) {
     ...(did ? [{ text: `Carry on together at the next session: ${did}`, due: "", who: `${name} and ${worker}`, whoKind: "resident", basis: did }] : []),
   ];
 }
+// A concern raised in the app (POST /api/concern) on the session day: the one thing the note may say was done about it.
+// Nothing else is assumed (never "followed the safeguarding procedure"). flags: the resident's flags; date: YYYY-MM-DD.
+export const concernSent = (flags = [], date = "", ukDay = (t) => String(t).slice(0, 10), ukTime = (t) => String(t).slice(11, 16)) => {
+  const f = (flags ?? []).filter((x) => x.source === "concern" && ukDay(x.at) === date);
+  return f.length ? ` Sent to the manager in the app by ${f[0].by} at ${ukTime(f[0].at)}.` : "";
+};
 // Plain sentences for the demo note: no list dashes, no internal labels.
 const noDot = (s) => String(s).trim().replace(/[.\s]+$/, "");
 export const didWords = (sum) => { const items = String(sum ?? "").split(/(?:^|\s)-\s+/).map(noDot).filter(Boolean);
@@ -312,7 +320,7 @@ function mockRms(ctx) {
   const extra = (get("WORKER'S ANSWERS TO EARLIER QUESTIONS \\(facts, in the worker's words\\)").split(" | ").filter(Boolean)).filter((x) => x.includes(" Answer: ")).map((x) => dot((x.split(" Answer: ")[1] ?? "").replace(/^./, (c) => c.toUpperCase())));
   const well = get("WHAT'S GOING WELL \\(resident's words, quote exactly\\)"), felt = get("HOW THE RESIDENT FELT IT WENT"), material = get("MATERIAL USED"), words = ctx.match(/RESIDENT'S OWN WORDS \(quote exactly\): "(.*)"$/m)?.[1] ?? "";
   const [H1, H2, H3, H4, H5, H6, H7, H8, H9, H10, H11] = noteHeadings(name);
-  const sg = v ? (/^CONCERN RAISED: /.test(v.sg) ? `A safeguarding concern was raised: ${dot(v.sg.replace(/^CONCERN RAISED: /, ""))} The worker followed the safeguarding procedure.` : `No safeguarding concerns today.`) : "";
+  const sg = v ? (/^CONCERN RAISED: /.test(v.sg) ? `A safeguarding concern was raised: ${dot(v.sg.replace(/^CONCERN RAISED: /, ""))}` : `No safeguarding concerns today.`) : "";
   return [
     `${H1}: We worked on ${get("RISKS WORKED ON \\(risk assessment\\)") || "[NOT GIVEN]"}${(([, c]) => (c ? ` on the risk assessment (${c})` : ""))(get("FORM CODES").match(/\b([A-Z]+-?\d+) = Risk assessment/) ?? [])}${given(goals) ? `, which links to ${name}'s support plan goal: ${lc(goals)}` : ""}.${follow && follow !== "none" ? ` We started from what was agreed last time: ${follow.split("; ").map(followWords).join("; ")}.` : ""}${get("FOCUS CHOSEN") ? ` ${focusWords(get("FOCUS CHOSEN"), name)}` : ""}`,
     `${H2}: On ${day}, ${name} and ${worker} met ${mode}${get("START") && !v ? ` at ${get("START")}` : ""}.${v ? ` The session ${v.about.replace(/^started/, "started at").replace(/\.$/, "")}. ${tapSentences({ first: name, presented: v.presented.split("; "), home: given(v.home) })} Time was spent as follows: ${v.time}.` : ""}`,
@@ -454,7 +462,7 @@ const mocks = {
   }),
   WRITE: (ctx) => ({
     sections: [
-      ...(visitLines(ctx) ? [{ heading: "About the visit", text: `[Mock] ${visitLines(ctx).about} Presented as: ${visitLines(ctx).presented}. Room or home: ${visitLines(ctx).home}. Safeguarding check: ${visitLines(ctx).sg}. Time: ${visitLines(ctx).time}.`, source: "worker" }] : []),
+      ...(visitLines(ctx) ? [{ heading: "About the visit", text: `[Mock] ${visitLines(ctx).about} How they seemed: ${visitLines(ctx).presented}. Room or home: ${visitLines(ctx).home}. Safeguarding check: ${visitLines(ctx).sg}. Time: ${visitLines(ctx).time}.`, source: "worker" }] : []),
       { heading: "Goal / risk", text: ctx.match(/RISKS WORKED ON \(risk assessment\): ([^\n]*)/)?.[1] + "; " + ctx.match(/GOALS WORKED ON: ([^\n]*)/)?.[1], source: "plan" },
       { heading: "What we did", text: "[Mock] " + (ctx.match(/^FOCUS CHOSEN: (.*)$/m)?.[1].replace(/^(.*?)\. (.*)\.$/, "Focus: $1. $2. ") ?? "") + (ctx.match(/WORKER SUMMARY:\n([^\n]*)/)?.[1] ?? ""), source: "worker" },
       { heading: "What came out of it", text: "[Mock] " + (ctx.match(/WHAT CAME OUT OF IT \(worker\): ([^\n]*)/)?.[1] ?? "[NOT GIVEN]").replace(/\.$/, "") + ".", source: "worker" },

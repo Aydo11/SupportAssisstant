@@ -38,7 +38,7 @@ export function noteFacts(s) {
   f.changed = sec["What changed"] || "";
   f.barriers = s.barriers || labelled(details, ["Barriers", "What got in the way"]);
   // How they seemed and their home
-  f.presented = [].concat(s.presented ?? []).join(", ") || w.how || labelled(both, [`How ${NAME} presented`, "Presented as", "presented as", "Presented"]);
+  f.presented = [].concat(s.presented ?? []).join(", ") || w.how || labelled(both, [`How ${NAME} presented`, "How they seemed", "Presented as", "presented as", "Presented"]);
   f.presentedNote = s.presentedNote || "";
   f.home = s.home || w.home || s.entry?.condition || labelled(both, ["Their room or home", "Room or home", "Room condition"]);
   f.repairs = s.entry?.repairs && s.entry.repairs !== "None" ? s.entry.repairs : "";

@@ -8,7 +8,7 @@
 // recognition sends the audio to the browser maker's servers (Google for Chrome) to turn it into text. That is a
 // data flow to a third party, so it must be covered in the DPIA before real resident details are spoken.
 import { ask } from "/ask.js";
-import { esc, post, jump, quickAsks, quickAnswers } from "/aiui.js";
+import { esc, post, jump, quickAsks, quickAnswers, aiTrouble } from "/aiui.js";
 import { GUIDES } from "/help.js";
 import { playWalk } from "/walk.js";
 import { boxAi } from "/boxai.js";
@@ -131,7 +131,7 @@ export function assistantChat(el, { resident = null, prompts = [], context = () 
       if (a.chatId !== chatId) { setChat(a.chatId); title = a.title; }
       msgs.push({ from: "ai", ...a, els, req });
       loadList();
-    } catch (e) { msgs.push({ from: "ai", error: e.message }); }
+    } catch (e) { msgs.push({ from: "ai", error: aiTrouble(e) }); }
     draw();
     if (el.closest(".asst-panel")) [...log.querySelectorAll(".asst-msg.you")].at(-1)?.scrollIntoView({ block: "start" }); // on a phone the whole sheet scrolls: show the question and its answer
     const m = msgs.at(-1);
@@ -271,7 +271,7 @@ export function assistantChat(el, { resident = null, prompts = [], context = () 
       if (a.chatId !== chatId) { setChat(a.chatId); title = a.title; }
       m = { from: "ai", ...a, els: [el], req };
       loadList();
-    } catch (e) { m = { from: "ai", error: e.message }; }
+    } catch (e) { m = { from: "ai", error: aiTrouble(e) }; }
     msgs.push(m);
     draw();
     return m;
@@ -296,7 +296,7 @@ export function assistantChat(el, { resident = null, prompts = [], context = () 
     try {
       const a = await post("/api/assistant", { ...m.req, answers: all, ...(chatId && { chatId }) });
       msgs.push({ from: "ai", ...a, els: m.els, req: { ...m.req, answers: all } });
-    } catch (e) { msgs.push({ from: "ai", error: e.message }); }
+    } catch (e) { msgs.push({ from: "ai", error: aiTrouble(e) }); }
     draw();
   };
   return { send, setPrompts, drawTargets, askBox, decideBox };
@@ -336,7 +336,7 @@ function promptsFor(page, r, pageOnly, step, language = "") {
 }
 export function floatingAssistant({ canUse, findResident, pageOnly = () => false, pageState = () => null }) {
   // The open button: a round button on a phone ("Ask AI" pill on session pages), a tab on the right edge on a laptop.
-  const fab = Object.assign(document.createElement("button"), { type: "button", className: "asst-fab", innerHTML: `${SPARK}<span class="asst-fab-l" aria-hidden="true">Ask AI</span>` });
+  const fab = Object.assign(document.createElement("button"), { type: "button", className: "asst-fab", innerHTML: `${SPARK}<span class="asst-fab-l" aria-hidden="true">Ask for help</span>` });
   fab.setAttribute("aria-label", "Open the assistant");
   const panel = Object.assign(document.createElement("div"), { className: "asst-panel", hidden: true });
   panel.setAttribute("role", "dialog");
@@ -389,7 +389,7 @@ export function floatingAssistant({ canUse, findResident, pageOnly = () => false
   bar.setAttribute("role", "region"); bar.setAttribute("aria-label", "Pick the boxes the AI writes in");
   bar.innerHTML = `<div><b>Tap the box you want me to write in.</b> <span class="asst-pickn"></span></div><div class="row"><button type="button" class="btn sm" data-done>Done</button><button type="button" class="btn ghost sm" data-cancel>Cancel</button></div>`;
   document.body.append(live, tip, bar);
-  const prompts = () => targets.length ? [targets.length > 1 ? "Tidy these boxes" : "Tidy this box", "Elaborate", "Make it outcome-based"] : promptsFor(where().page, where().r, pageOnly(), pageState()?.step, pageState()?.language);
+  const prompts = () => targets.length ? [targets.length > 1 ? "Tidy these boxes" : "Tidy this box", "Write it out fully", "Make it outcome-based"] : promptsFor(where().page, where().r, pageOnly(), pageState()?.step, pageState()?.language);
   const changed = (note = "") => {
     targets = targets.filter((x) => x.isConnected || (x.classList.remove("asst-target"), false)); // gone with the page
     chat?.drawTargets(note);

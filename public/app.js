@@ -29,7 +29,7 @@ import { tellCard, wireTellKind, fillFromTell, unchecked, takeCarry } from "/tel
 import { KIND } from "/tell.js";
 import { wireMics } from "/mic.js";
 import { fixList } from "/fixlist.js";
-import { post, quickAsks, wireAsks } from "/aiui.js";
+import { post, quickAsks, wireAsks, aiIntroOnce, aiTrouble, troubleHtml, wireTrouble } from "/aiui.js";
 import { oversight, wireOversight, itemsFor, itemRow, itemList, sgStrip, byUrgency, planItems, isSafeguarding, urgency, NEEDS_NOW, needsNow } from "/oversight.js";
 import { plannerSlots, wirePlanner } from "/plannerview.js";
 import { governancePage, rslRequestsCard } from "/rslview.js";
@@ -96,7 +96,7 @@ async function api(path, body) {
   if (offline) setOffline(false);
   if (res.status === 401) location.reload(); // signed out or expired: back to the sign-in page
   const data = await res.json();
-  if (!res.ok) throw Object.assign(new Error(data.error || "Request failed"), { status: res.status });
+  if (!res.ok) throw Object.assign(new Error(data.error || "Request failed"), { status: res.status, ai: !!data.ai });
   if (!body && keepsCopy() && COPY.includes(base)) putCopy(base, base === "/api/residents" ? offlineCopy(data, user()) : data);
   return data;
 }
@@ -381,7 +381,7 @@ function sessionsPanel(r) {
   const sel = (id, label, opts) => `<div><label for="${id}">${label}</label><select id="${id}"><option value="">All</option>${opts.map((o) => `<option>${esc(o)}</option>`).join("")}</select></div>`;
   return `<div class="row between"><h2>Sessions</h2><div class="row">${exportMenuHtml()}${canAdd() ? `<button class="btn ghost sm" id="miss-open">Record missed visit</button>` : ""}<a class="btn ghost sm" href="#/evidence/${r.id}">Evidence pack</a></div></div>
   <form class="card" id="miss" hidden><div class="grid"><div>${dateField({ id: "m-date", label: "Date", value: isoToday(), chips: dayChips(), rule: notFuture, marks: calMarks(r) })}</div><div><label for="m-who">Your name</label><input id="m-who" value="${esc(r.worker)}"></div></div>
-    <div role="group" aria-labelledby="m-mode-l"><div class="label" id="m-mode-l">Mode (as in RMS)</div><div class="choices">${choice("m-mode", "No Access", "No Access: could not get in", true)}${choice("m-mode", "Absent", "Absent: not there")}</div></div>
+    <div role="group" aria-labelledby="m-mode-l"><div class="label" id="m-mode-l">How you tried to reach them ${explain("RMS")}</div><div class="choices">${choice("m-mode", "No Access", "No Access: could not get in", true)}${choice("m-mode", "Absent", "Absent: not there")}</div></div>
     <label for="m-why">What happened</label><input id="m-why" placeholder="e.g. Not in; left a card and texted"><button class="btn">Save missed visit</button></form>
   ${alertCard(r)}
   ${r.cancelled?.length ? `<details class="card"><summary>Cancelled sessions (${r.cancelled.length})</summary>${r.cancelled.map((c) => `<div>${esc(nice(c.date))}: started by ${esc(c.worker)}, cancelled by ${esc(c.by)}. Reason: ${esc(c.reason)}</div>`).join("")}</details>` : ""}
@@ -478,7 +478,7 @@ async function visit(id, noteId) {
   sec("about", "About the visit", dl([["Date", esc(nice(s.date))], ["Time", time], ["Length", esc(f.duration)], ["How", esc(s.mode)], ["Where", esc(f.where)], ["Who was there", esc(f.who)], ["Interpreter", esc(s.interpreter)], ["Support type", `${esc(s.supportType)}${kind === "support" ? "" : ` <span class="pill ${s.kind === "housing" ? "AMBER" : "soft"}">${esc(KINDS[s.kind])}</span>`}`], ["Worker", esc(s.worker)]]));
   // What happened: the note's own words. Sessions are split into their headings; other entries are short and shown whole.
   const parsed = kind === "support" && f.did;
-  if (kind === "welfare") sec("did", "What happened", `<div class="note-text">${esc(s.text)}</div>${s.aiAssisted ? `<div class="muted">AI-assisted from the worker's taps, signed by ${esc(s.worker)}.</div>` : ""}`);
+  if (kind === "welfare") sec("did", "What happened", `<div class="note-text">${esc(s.text)}</div>${s.aiAssisted ? `<div class="muted">${say("AI-assisted")} from the worker's taps, checked and signed by ${esc(s.worker)}. ${explain("AI-assisted")}</div>` : ""}`);
   else if (!parsed) sec("did", kind === "missed" ? "What happened (missed visit)" : kind === "paper" ? "What the paper sheet says" : "What happened", `<div class="note-text">${esc(s.text)}</div>${s.lateReason ? `<div class="muted">Late entry. Reason: ${esc(s.lateReason)}</div>` : ""}`);
   else sec("did", "What we did together", para(f.did));
   sec("self", `What ${esc(name)} did themselves`, para(f.self));
@@ -549,7 +549,7 @@ async function visit(id, noteId) {
   <details class="card ai-fold"${location.hash.endsWith("#ai") ? " open" : ""}><summary><span>${icon("spark", 20)} <b>Ask AI about this note</b></span><span class="pill AMBER">Advice only</span></summary>
     <div class="muted">The AI reads this note and ${esc(name)}'s file. It is advice for you to check, never part of the signed record.</div><div id="ask-bar"></div>${hasAnalysis ? analysisCard(a) : ""}</details>
   <footer class="visit-trail"><div class="label">Record trail</div><dl class="dl"><dt>Session date</dt><dd>${esc(nice(s.date))}</dd>${s.recordedOffline ? `<dt>Recorded offline</dt><dd>Typed on the phone with no signal, last at ${esc(at(s.offlineAt))}. It counts as written on ${esc(nice(s.recordedOn))}; it reached the server when the signal came back.</dd>` : ""}<dt>${s.recordedOffline ? "Sent and signed" : "Written"}</dt><dd>${s.createdAt ? esc(at(s.createdAt)) : esc(nice(s.created ?? s.date))} · ${onDay ? writtenLabel(s.writtenAfter) : `<b class="warn-text">${writtenLabel(s.writtenAfter)}</b>`}</dd>${s.signedAt ? `<dt>Signed</dt><dd>${esc(at(s.signedAt))} by ${esc(s.signedBy)}${signedLine(s) ? `<br>${esc(signedLine(s))}` : ""}</dd>` : ""}${s.tenantSig ? `<dt>Resident</dt><dd>${s.tenantSig.image ? `<img class="sig-img" src="${s.tenantSig.image}" alt="Resident's signature"><br>Signed ${esc(at(s.tenantSig.at))}${s.tenantSig.name ? ` by ${esc(s.tenantSig.name)}` : ""}` : `Did not sign: ${esc(s.tenantSig.reason)}`}</dd>` : ""}${s.wordCounts ? `<dt>Words</dt><dd>${s.wordCounts.workerTyped} typed by the worker, ${s.wordCounts.afterElaborate} after Elaborate (minimum ${s.wordCounts.minDid}); Full Details ${s.wordCounts.fullDetails}</dd>` : ""}${s.lateReason ? `<dt>Why late</dt><dd>${esc(s.lateReason)}</dd>` : ""}<dt>By</dt><dd>${esc(s.worker)}</dd></dl>
-    ${Object.keys(s.typed ?? {}).length ? `<details><summary>What the worker typed before Elaborate</summary>${Object.entries(s.typed).map(([k, t]) => `<div class="label">${esc(k)}</div><div>${esc(t)}</div>`).join("")}</details>` : ""}
+    ${Object.keys(s.typed ?? {}).length ? `<details><summary>What the worker typed before Write it out fully</summary>${Object.entries(s.typed).map(([k, t]) => `<div class="label">${esc(k)}</div><div>${esc(t)}</div>`).join("")}</details>` : ""}
     <div class="muted">The original is never changed. Corrections are added as a LATE ENTRY with today's date.</div></footer></div></div></div>`;
   visitFlags(app, r, noteId, () => visit(id, noteId));
   rmsWire(!s.source && s.rms);
@@ -615,7 +615,7 @@ const PANELS = {
       ${[...r.assistantEdits].reverse().map((e) => `<div class="line"><div><b>${esc(e.what)}</b> <span class="muted">· applied by ${esc(e.by)} · ${esc(nice(e.at.slice(0, 10)))}</span></div><div class="muted">Before: ${esc(e.before || "(empty)")}</div><div>After: ${esc(e.after)}</div>${e.reason ? `<div class="muted">Reason: ${esc(e.reason)}</div>` : ""}</div>`).join("")}</details>` : ""}`,
   requests: (r) => requestsTab(r, user()),
   notes: (r) => (r.notes.length ? [...r.notes].reverse().map((n) => `<div class="card"><div class="row between"><div><b>${esc(nice(n.date))}</b> · ${esc(n.worker)}</div>
-    <div class="row">${n.aiAssisted ? `<span class="pill soft">AI-assisted, signed</span>` : ""}${n.recordedOffline ? `<span class="pill soft">Recorded offline</span>` : ""}${n.created && writtenDay(n) !== n.date ? `<span class="pill AMBER">Written ${esc(nice(writtenDay(n)))}</span>` : ""}${rag(n.rag, n.score != null ? ` ${n.score}/20` : "")}</div></div>
+    <div class="row">${n.aiAssisted ? `<span class="pill soft">${say("AI-assisted")}, signed by the worker</span>` : ""}${n.recordedOffline ? `<span class="pill soft">Recorded offline</span>` : ""}${n.created && writtenDay(n) !== n.date ? `<span class="pill AMBER">Written ${esc(nice(writtenDay(n)))}</span>` : ""}${rag(n.rag, n.score != null ? ` ${n.score}/20` : "")}</div></div>
     <div>${esc(n.text)}</div>${(n.lateEntries ?? []).map((l) => `<div class="late"><b>LATE ENTRY ${esc(nice(l.date))}, ${esc(l.author)}:</b> ${esc(l.text)} <span class="muted">(${esc(l.reason)})</span></div>`).join("")}</div>`).join("") : empty("No notes yet. Notes show here once a session is signed.")),
   wording: (r) => (r.agentView ? empty("Note wording is checked by staff who can read the notes.") : wordingCard(residentWording(r, everyone()), { title: `Note wording: ${first(r)}`, rid: r.id })),
   files: (r) => `<div id="fb"></div><details class="fold"${r.pendingForms ? " open" : ""}><summary>Signed forms (${esc(READ_TYPES.map((t) => codeOr(t, r)).join(", "))}): upload and history</summary>${formsPanel(r)}</details>`,
@@ -1224,7 +1224,7 @@ function chooseCopy(r, mine, theirs) {
 // sessionStart: the open session's start stamp (none on Get ready before the session starts).
 // Elaborate on any box the worker writes in their own words (never "What did they say?": their words stay as said).
 // A box with a minimum (SESSION_RULES.boxes) also gets its live count of the worker's own words.
-const elBtn = (field, kind, label) => `${boxRule(field) ? `<div class="wc" id="wc-${field}" aria-live="polite"></div>` : ""}<div class="row el-row"><button type="button" class="btn ghost sm" data-el="${field}" data-kind="${kind}" data-label="${esc(label)}">Elaborate</button></div><div class="el-out" id="el-${field}"></div>`;
+const elBtn = (field, kind, label) => `${boxRule(field) ? `<div class="wc" id="wc-${field}" aria-live="polite"></div>` : ""}<div class="row el-row"><button type="button" class="btn ghost sm" data-el="${field}" data-kind="${kind}" data-label="${esc(label)}">Write it out fully</button></div><div class="el-out" id="el-${field}"></div>`;
 // Before and after; the worker accepts (or edits) it. Their short note is kept for the record, and the words it adds are counted apart (aiAdded).
 // "AI is working": a glowing spark, steps that change as it goes, a bar that keeps moving and a sheen over the
 // lines that are coming. It stops by itself once the box is filled with something else.
@@ -1250,14 +1250,15 @@ function wireElaborate(root, id, saved, facts) {
   const elaborate = async (b) => {
     const field = b.dataset.el, el = $(`#${field}`), out = $(`#el-${field}`), text = el.value.trim();
     if (!text) return;
-    aiWorking(out, ["Reading what you typed…", "Keeping their words exactly as said…", "Linking it to the rest of the session…", "Checking nothing new was added…"]);
+    aiWorking(out, ["Reading what you typed…", "Keeping their words exactly as said…", "Writing out only your words…", "Checking nothing new was added…"]);
     try {
-      if (!facts) await sendDrafts(); // the other boxes reach the server first, so SESSION FACTS are up to date
       const res = await api("/api/elaborate", { id, kind: b.dataset.kind, label: b.dataset.label, text, answers: said[field] ?? [], ...(facts && { facts: facts() }) });
       const asks = quickAsks(res.questions), again = () => wireAsks(out, (a) => { said[field] = [...(said[field] ?? []), ...a]; elaborate(b); });
       if (res.ok && res.after.trim() === text) return (out.innerHTML = `<div class="chg blocked"><div class="muted">Nothing to add from what you typed.${asks ? " Answer a question to add more." : ""}</div>${asks}</div>`), again(); // same words back: no "Use this"
       if (!res.ok) return (out.innerHTML = `<div class="chg blocked"><div class="muted">${/^Not enough/.test(res.reason) ? "" : "Kept your words: the rewrite was not used. "}${esc(res.reason)}</div>${asks}</div>`), again();
-      out.innerHTML = `<div class="chg"><div><span class="label">You typed</span><div class="muted">${esc(res.before)}</div></div><label class="label" for="ea-${field}">Elaborated (edit if needed)</label><textarea id="ea-${field}" rows="${Math.min(10, 3 + Math.round(res.after.length / 90))}" class="big">${esc(res.after)}</textarea>
+      const left = res.removed?.length ? `<details class="el-removed"><summary>${res.removed.length} sentence${res.removed.length > 1 ? "s" : ""} taken out: not in your words</summary><ul>${res.removed.map((x) => `<li><s>${esc(x)}</s></li>`).join("")}</ul></details>` : "";
+      out.innerHTML = `<div class="chg"><div><span class="label">You typed</span><div class="muted">${esc(res.before)}</div></div><label class="label" for="ea-${field}">Written out in full (edit if needed)</label>
+        <div class="ai-check" role="note"><b>Check every line.</b> ${res.added?.length ? `Words the AI added: <b>${esc(res.added.slice(0, 8).join(", "))}</b>. Are they true?` : "It only used your words."}</div>${left}<textarea id="ea-${field}" rows="${Math.min(10, 3 + Math.round(res.after.length / 90))}" class="big">${esc(res.after)}</textarea>
         <div class="row"><button type="button" class="btn sm" data-acc>Use this</button><button type="button" class="btn ghost sm" data-keep>Keep mine</button></div>${asks}</div>`;
       landed(out);
       again();
@@ -1277,7 +1278,7 @@ function wireElaborate(root, id, saved, facts) {
         fold(out);
       };
       out.querySelector("[data-keep]").onclick = () => { out.innerHTML = ""; fold(out); };
-    } catch (err) { out.innerHTML = `<div class="warn-text">${esc(err.message)}</div>`; }
+    } catch (err) { out.innerHTML = troubleHtml(err); wireTrouble(out, { retry: () => elaborate(b), box: el }); }
   };
   root.querySelectorAll("[data-el]").forEach((b) => (b.onclick = () => elaborate(b)));
   root.querySelectorAll("[data-el-all]").forEach((b) => (b.onclick = async () => {
@@ -1464,7 +1465,7 @@ async function session(id, step = "") {
   ${scr("say", `What did ${esc(first)} say?`, `${qs.map((q, i) => `<details class="sayq" open><summary><span class="grow">${i + 1}. ${esc(q.text)}</span><span class="sayq-s" aria-hidden="true"></span></summary>
       <label class="sr" for="q${i}">${esc(q.text)}</label><textarea id="q${i}" rows="2" class="big" placeholder="Put ${esc(first)}'s exact words in quotes."></textarea>
       <button type="button" hidden data-el="q${i}" data-kind="answer" data-label="${esc(q.text)}"></button><div class="el-out" id="el-q${i}"></div></details>`).join("")}
-    <button type="button" class="btn ghost sm" data-el-all="say">Elaborate my answers</button><div class="muted">Each answer is written out under its own question. Check each one, then press Use this or Keep mine.</div>
+    <button type="button" class="btn ghost sm" data-el-all="say">Write my answers out fully</button><div class="muted">Each answer is written out under its own question. Check each one, then press Use this or Keep mine.</div>
     <div class="card part"><label for="words"><h2>Their words for the note</h2></label><div class="muted">Tap one, or type it exactly as they said it. It goes in the note in quotes, word for word.</div>
     <div class="chips tap" id="quotes"></div><textarea id="words" rows="2" class="big"></textarea></div>
     <div class="card part"><label for="well"><h2>What's going well</h2></label><div class="muted">${esc(first)}'s answer to “${esc(strengthsQ(r.notes.length > 0))}”, word for word. It goes in the note under What changed.</div><textarea id="well" rows="2" class="big"></textarea></div>${mic}`)}
@@ -1500,8 +1501,8 @@ async function session(id, step = "") {
       ${dateField({ id: "sdate", label: "Session date", value: sess.date, chips: dayChips(), rule: sessionRule, marks: calMarks(r) })}
       ${timeField({ id: "start", label: "Start time", value: defStart, chips: prefTimes(r.preferences), now: roundTo5() })}
       ${lengthField({ id: "len", label: "Length", value: defLen })}<input type="hidden" id="end">
-      <div role="group" aria-labelledby="t-stype"><div class="label" id="t-stype">Support type (as in RMS)</div><div class="choices">${SUPPORT_TYPES.filter((t) => t.form === "session").map((t) => choice("stype", t.name, t.name, t.name === defType)).join("")}</div></div>
-      <div role="group" aria-labelledby="t-how"><div class="label" id="t-how">Mode (as in RMS)</div><div class="choices">${SESSION_MODES.map((x) => choice("how", x, x, x === defMode)).join("")}</div></div>
+      <div role="group" aria-labelledby="t-stype"><div class="label" id="t-stype">What kind of support ${explain("RMS")}</div><div class="choices">${SUPPORT_TYPES.filter((t) => t.form === "session").map((t) => choice("stype", t.name, t.name, t.name === defType)).join("")}</div></div>
+      <div role="group" aria-labelledby="t-how"><div class="label" id="t-how">How you met</div><div class="choices">${SESSION_MODES.map((x) => choice("how", x, x, x === defMode)).join("")}</div></div>
       <label for="loc">Where</label>${tapChips("loc", ["Resident's room", "Office", "Out in the community", "By phone"])}<input id="loc" placeholder="e.g. resident's room" value="${esc(lastLoc)}">
       <details id="loc-also"><summary>Also somewhere else</summary><label for="loc2">Where did the visit move to?</label><input id="loc2" placeholder="e.g. the GP surgery"></details>
       <label for="present">Who was there</label><input id="present" value="${esc(`${first} and ${me}`)}">
@@ -1588,7 +1589,7 @@ async function session(id, step = "") {
       app.querySelectorAll("[data-scr]").forEach((d) => { if (d.querySelector(".tell-mark")) d.open = true; });
       landed(out); app.querySelectorAll(".tell-mark").forEach((m, k) => !calm.matches && m.parentElement.animate([{ opacity: 0.4, transform: "translateY(4px)" }, { opacity: 1, transform: "none" }], { duration: 240, delay: k * 60, fill: "backwards" }));
       drawLeft();
-    } catch (e) { out.innerHTML = `<div class="alert">${esc(e.message || "Could not read it. Try again, or fill in the boxes below.")}</div>`; }
+    } catch (e) { out.innerHTML = troubleHtml(e); wireTrouble(out, { retry: () => $("#tell-go").click(), box: app.querySelector("#sum") }); }
   };
   writeUpWarnings(app, r, residents, () => ({ outcome: v("#outcome"), steps: gather().nextSteps }));
   function gather() {
@@ -1819,13 +1820,13 @@ async function session(id, step = "") {
       const d = await api("/api/write", body), n = wordCount(d.note.rmsDetails), mine = body.summary; // what is in the box now; the first short version is kept in typed
       out.innerHTML = `<div class="label">Full note</div>
         <div><span class="label">What you did</span> <span class="muted">${ownWords(body)} of your own words</span><div class="muted">${esc(mine)}</div></div>
-        <div><span class="label">Elaborated</span> <span class="pill ${n < aim || n > max ? "AMBER" : "GREEN"}">${n} words</span> <span class="muted">aim ${aim} to ${max} (${min} needed to sign)</span>${d.audit?.rag ? ` <span class="pill ${esc(d.audit.rag)}">Note check: ${esc(d.audit.rag)}</span>` : ""}<div class="full-text">${esc(d.note.rmsDetails)}</div></div>
+        <div><span class="label">Full note</span> <span class="pill ${n < aim || n > max ? "AMBER" : "GREEN"}">${n} words</span> <span class="muted">aim for ${aim} to ${max}; you need ${min} to sign</span>${d.audit?.rag ? ` <span class="pill ${esc(d.audit.rag)}">${say("Note check")}: ${esc(say(d.audit.rag))}</span> ${explain("Note check")}` : ""}<div class="full-text">${esc(d.note.rmsDetails)}</div></div>
         ${d.gaps?.length ? `<div class="alert">Under ${aim} words: there were not enough facts, so nothing was made up to fill it. Answer what you can, then elaborate again.</div>
           ${d.gaps.map((q, k) => `<label for="gap${k}">${esc(q)}</label><textarea id="gap${k}" data-gap="${esc(q)}" rows="2" class="big"></textarea>`).join("")}` : ""}
         <div class="muted">Check and sign it below. If something's wrong, change it in the parts above and write it again.</div>`;
       landed(out);
       await signPart(id);
-    } catch (e) { out.innerHTML = `<div class="warn-text">${esc(e.message)}</div>`; }
+    } catch (e) { out.innerHTML = troubleHtml(e, { typeIt: false }); wireTrouble(out, { retry: fullNote }); }
     $("#go").disabled = false;
     drawLeft();
   };
@@ -1909,12 +1910,12 @@ async function signPart(id) {
   <div class="card"><div class="muted shape-status" role="status">Shaping your note…</div><div class="key"><span class="w">From what you did</span><span class="r">From ${esc(r.name.split(" ")[0])}'s answers</span><span class="b">Both</span></div>
     ${note.sections.map((s, i) => `<div class="src ${s.source}" style="animation:up .35s ${150 + i * 160}ms ease-out both"><div class="label">${esc(s.heading)}</div>${esc(s.text)}</div>`).join("")}
     <div class="src plan"><div class="label">Next step</div>${agreedSteps(d).map((x) => `<div>${esc(x.text)} · ${x.due ? esc(nice(x.due)) : "<b>no date</b>"} · ${esc(x.who) || "<b>who?</b>"} · ${esc(ideaLabel(x.idea, first(r), d.input.worker))}</div>`).join("") || "<b>None agreed</b>"}</div>
-    <div class="muted">AI-assisted, written from the worker's answers.</div></div>
+    <div class="muted">${say("AI-assisted")}: written only from your answers. You check it and sign it. ${explain("AI-assisted")}</div></div>
   ${note.questionsBeforeApproval.length ? `<div class="card"><div class="label">Questions before you approve</div>${note.questionsBeforeApproval.map((q) => `<div>• ${esc(q)}</div>`).join("")}<div class="muted">Add the answers in the parts above, then write the note again.</div></div>` : ""}
   ${ADVICE}</div>
   <div class="stack" data-stage-part="sign"${app.dataset.stage !== "sign" ? " hidden" : ""}>
   <h2 class="sign-h">Sign</h2>
-  <div class="card"><div class="label">Summary for the CRM</div><div class="muted">This is what will be copied into the CRM. Check it too.</div><div class="crm-text">${esc(note.crmSummary || "No summary.")}</div></div>
+  <div class="card"><div class="label">Short summary for the records system</div><div class="muted">This short version is copied into the records system (CRM, the same place as RMS). Check it too. ${explain("CRM")}</div><div class="crm-text">${esc(note.crmSummary || "No summary.")}</div></div>
   ${rbCard}
   <div class="card"><h3>${esc(first(r))}'s signature</h3><div class="muted">Read it back to ${esc(first(r))} first, then ask them to sign with a finger or the mouse.${d.input.how && modeOf(d.input.how) !== "In Person" ? " Not needed for a phone or video session." : ""}</div>
     <canvas id="sig" class="sig-pad" width="600" height="180" aria-label="Signature box: draw a signature here"></canvas>
@@ -1986,7 +1987,7 @@ async function signPart(id) {
       sessionStorage.removeItem(rbKey);
       dropDraft(id);
       app.dataset.view = ""; app.oninput = app.onchange = null; app.signState = null;
-      app.innerHTML = `<div class="card done-card"><svg class="done-tick" width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" pathLength="1"/><path d="M7 12.5l3.2 3L17 9" pathLength="1"/></svg><h2 tabindex="-1">Note saved</h2><div class="muted">The next session's questions will be built from this note, for any worker.</div>${planUpdate ? `<div class="plan-upd">${icon("map", 16)} ${esc(planUpdate)} <a href="#/residents/${id}/plan">See the plan</a></div>` : ""}<div style="width:100%;text-align:left"><div class="label">Summary for the CRM</div><textarea id="crm" rows="6">${esc(crmSummary || "")}</textarea></div><div class="actions" style="width:100%"><button class="btn" id="copy">Copy summary</button><a class="btn ghost" href="#/residents/${id}/sessions">See all notes</a></div></div>${rmsCard(rms)}`;
+      app.innerHTML = `<div class="card done-card"><svg class="done-tick" width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" pathLength="1"/><path d="M7 12.5l3.2 3L17 9" pathLength="1"/></svg><h2 tabindex="-1">Note saved</h2><div class="muted">The next session's questions will be built from this note, for any worker.</div>${planUpdate ? `<div class="plan-upd">${icon("map", 16)} ${esc(planUpdate)} <a href="#/residents/${id}/plan">See the plan</a></div>` : ""}<div style="width:100%;text-align:left"><label class="label" for="crm">Short summary for the records system (CRM, the same as RMS)</label><textarea id="crm" rows="6">${esc(crmSummary || "")}</textarea></div><div class="actions" style="width:100%"><button class="btn" id="copy">Copy summary</button><a class="btn ghost" href="#/residents/${id}/sessions">See all notes</a></div></div>${rmsCard(rms)}`;
       rmsWire(rms);
       toast("Saved");
       app.querySelector(".done-card h2").focus();
@@ -2280,7 +2281,7 @@ async function logEntry(id, typeName = "") {
   app.innerHTML = `${back(r)}<h1>${esc(t.name)}</h1><div class="muted">${esc(t.what)} <span class="pill ${t.kind === "housing" ? "AMBER" : "soft"}">${esc(KINDS[t.kind])}</span></div>
   <form id="le" class="stack" novalidate>
     <div class="card"><h2>When and how</h2>${dateField({ id: "le-date", label: "Date", value: isoToday(), chips: dayChips(), rule: notFuture, marks: calMarks(r) })}
-      <div role="group" aria-labelledby="le-mode-l"><div class="label" id="le-mode-l">Mode (as in RMS)</div><div class="choices">${ENTRY_MODES.map((m) => choice("le-mode", m, m, m === (t.name === "Correspondence" ? "By Post" : "In Person"))).join("")}</div></div>
+      <div role="group" aria-labelledby="le-mode-l"><div class="label" id="le-mode-l">How you were in touch</div><div class="choices">${ENTRY_MODES.map((m) => choice("le-mode", m, m, m === (t.name === "Correspondence" ? "By Post" : "In Person"))).join("")}</div></div>
       <label for="le-len">Length</label><select id="le-len"><option value="">Not set</option>${DURATIONS.map((m) => `<option value="${m}">${m} minutes</option>`).join("")}</select></div>
     <div class="card">
       ${need("condition") ? `<label for="le-condition">Condition of the room</label>${tapChips("le-condition", ["Clean and tidy", "Needs a clean", "Damage seen", "Not safe"])}<input id="le-condition">
@@ -2326,7 +2327,7 @@ async function welfare(id) {
   const tapRow = ([k, label, opts, many]) => `<div class="wf-row" role="group" aria-labelledby="wft-${k}"><div class="wf-lab" id="wft-${k}">${esc(label)}</div><div class="choices taps">${opts.map((x) => (many ? tick(`t-${k}`, x) : choice(`t-${k}`, x, x))).join("")}</div></div>`;
   app.innerHTML = `${back(r)}<h1>Welfare Check</h1><div class="muted">A quick check ${esc(first(r))} is safe and well. Logged, but not support. Tap what you saw or were told; skip what you didn't. The assistant writes it up from only your answers; you check it and sign.</div>
   <form id="wf" class="stack" novalidate>
-    <div class="card" role="group" aria-labelledby="wf-m"><div class="label" id="wf-m">Mode (as in RMS)</div><div class="choices">${["By Phone", "In Person", "Text Message", "Video"].map((x, i) => choice("mode", x, x, !i)).join("")}</div>
+    <div class="card" role="group" aria-labelledby="wf-m"><div class="label" id="wf-m">How you checked on them</div><div class="choices">${["By Phone", "In Person", "Text Message", "Video"].map((x, i) => choice("mode", x, x, !i)).join("")}</div>
       <label for="w-len">Length</label><select id="w-len"><option value="">Not set</option>${DURATIONS.slice(0, 6).map((m) => `<option value="${m}">${m} minutes</option>`).join("")}</select></div>
     <div class="card" role="group" aria-labelledby="wf1"><div class="label" id="wf1">1. How did ${esc(first(r))} present? <span class="muted">(needed)</span></div><div class="choices">${HOW.map((x) => choice("how", x, x)).join("")}</div></div>
     <div class="card" role="group" aria-labelledby="wf-sg"><div class="label" id="wf-sg">2. Safeguarding check: any concerns today? <span class="muted">(needed)</span></div><div class="choices">${choice("sg", "none", "No concerns today")}${choice("sg", "concern", "Yes, I have a concern")}</div>
@@ -2356,7 +2357,7 @@ async function welfare(id) {
     try {
       const { line, repeated } = await api("/api/welfare/draft", ans());
       $("#wf-out").innerHTML = `<div class="card"><h2>Check the write-up</h2>${repeated ? `<div class="warn-text"><b>Mostly the same as an earlier note:</b> "${esc(repeated)}". Change the wording before you sign.</div>` : ""}
-        <label for="w-text">Write-up for the note</label><textarea id="w-text" rows="6">${esc(line)}</textarea><div class="muted">AI-assisted, from only your answers. Check every fact and their words, and edit it if it is not right.</div>
+        <label for="w-text">Write-up for the note</label><textarea id="w-text" rows="6">${esc(line)}</textarea><div class="muted">${say("AI-assisted")}, from only your answers. Check every fact and their words, and edit it if it is not right.</div>
         <div class="muted">Next step: next session ${esc(nice(ans().next))}, ${esc(user().name)}.</div>
         <label for="w-by">Your name</label><input id="w-by" value="${esc(user().name)}"><div class="cta"><button class="btn" id="w-sign">Sign and save</button></div></div>`;
       $("#w-text").focus();
@@ -2502,6 +2503,7 @@ try { const meRes = await fetch("/api/me"); signedIn = meRes.ok && (await meRes.
 }
 // Signing in does not reload the page: the app starts underneath the welcome animation.
 let fab, walkReady = false;
+aiIntroOnce(); // the short "what the AI is" card, the first time each worker taps an AI button
 const start = async (me) => {
   const was = await getCopy("me");
   if (was && was.data.username !== me.username) await clearOffline(); // someone else's copy never stays on this phone

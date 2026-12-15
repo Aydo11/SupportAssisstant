@@ -16,7 +16,7 @@ export const GUIDES = [
   ] },
     steps: [
     "Open Today. Find the resident under Due today.",
-    "Tap Get ready. If there is no plan yet, tap Build plan first.",
+    "Tap Get ready. If there is no plan yet, tap Make a plan first.",
     "Check today's focus (tap Change to pick another), then tap Start session.",
     "Go through each task with them on the session screen, then tap Write it up now.",
     "On Write up and sign, answer what's still needed at the top, then tap Write the full note.",
@@ -39,7 +39,7 @@ export const GUIDES = [
   ] },
     steps: [
     "In a session, type a few short words in the box.",
-    "Tap Elaborate under the box.",
+    "Tap Write it out fully under the box.",
     "Read what it wrote. It only uses what you typed.",
     "Tap Use this, or Keep mine if yours is better.",
     "At the bottom of Write up and sign tap Write the full note.",

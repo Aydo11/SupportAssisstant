@@ -9,7 +9,7 @@ const norm = (s) => String(s ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").tr
 const initials = (n) => String(n).split(" ").map((p) => p[0]).join("").slice(0, 2).toUpperCase();
 
 // ---------- Pattern flags ----------
-export const FLAG_TYPES = { safeguarding: "Safeguarding", compliance: "Compliance", tip: "Tip" };
+export const FLAG_TYPES = { safeguarding: "Safeguarding", compliance: "Record rule", tip: "Tip" };
 const SAFE = /\b(self[- ]harm\w*|suicid\w*|overdos\w*|abus(?:e|ed|ive|ing)|assault\w*|hit (?:me|her|him)|threat(?:en\w*|s)?|exploit\w*|county lines|cuckoo\w*|knife|knives|weapons?|domestic violence|unsafe|scared|kill (?:my|him|her)self|hurt (?:my|him|her)self|missing from home)\b/gi;
 // Talk-only words: the note wording check's vague verbs (wording.js) plus catch-up phrases.
 const VAGUE = new RegExp(`\\b(${[...VAGUE_VERBS.map((v) => v.replace(/ /g, "\\s+")), "general catch[- ]?up", "catch[- ]?up"].join("|")})\\b`, "gi");
@@ -81,6 +81,17 @@ export function draftWarnings({ texts = [], outcome = "", steps = [] }) {
 
 // ---------- Quote and fact guards for AI edits ----------
 export const quotesIn = (text) => [...String(text ?? "").matchAll(/"([^"]+)"|“([^”]+)”/g)].map((m) => m[1] ?? m[2]);
+// The assistant quoting a note: each quote from an earlier day gets that day's date, so an old quote is never read (or
+// pasted into today's note) as what the resident said today. notes: [{ date: YYYY-MM-DD, text }]; today: YYYY-MM-DD.
+const longDay = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+export const oldNoteDay = (date, today) => (date && date < today ? `from a note on ${longDay(date)}, not today` : "");
+export function datedQuotes(reply, notes = [], today = "") {
+  return String(reply ?? "").replace(/"([^"]{3,})"|“([^”]{3,})”/g, (m, a, b, at, all) => {
+    const q = a ?? b, from = notes.filter((n) => String(n.text ?? "").includes(q)).map((n) => n.date).sort().at(-1);
+    const tag = oldNoteDay(from, today);
+    return tag && !all.slice(at + m.length, at + m.length + 60).includes(", not today)") ? `${m} (${tag})` : m;
+  });
+}
 const numbers = (text) => String(text ?? "").match(/\d[\d:/.-]*\d|\d/g) ?? [];
 
 // One proposed change to one section. sources: everything the worker typed or uploaded (and the note as it stands).
@@ -132,6 +143,28 @@ export function checkElaborate(original, after, earlier = [], facts = "") {
   const had = new Set((known.match(DATE_WORDS) ?? []).map((w) => w.toLowerCase().slice(0, 3)));
   const added = (String(after).match(DATE_WORDS) ?? []).find((w) => !had.has(w.toLowerCase().slice(0, 3)));
   return added ? { ok: false, reason: `Adds a time or date ("${added}") that is not in what you typed.` } : { ok: true };
+}
+
+// Elaborate may only write out the box's own words. A sentence built mostly from words the worker never typed (today's focus,
+// last time's step, a risk score from the plan) is taken out before the worker sees it. known: what they typed, their
+// answers to its questions and what they asked for. Returns { text, removed: [sentences] }.
+const GLUE = new Set(("about after again also and any are back been before being but came can come could did does done during each for from gave get give "
+  + "going got had has have help helped her here him his how into its just let made make more much need next not now off once only other our out over "
+  + "same she should some still such than that the their them then there these they this those through time today together too took two very "
+  + "was way went were what when where which while who why will with would you your yes ok okay").split(" "));
+const words = (t) => (String(t ?? "").match(/[A-Za-z][A-Za-z'’-]*|\d+/g) ?? []).filter((w) => /\d/.test(w) || (w.length >= 3 && !GLUE.has(w.toLowerCase().replace(/['’]s$/, ""))));
+export function stripAdded(after, known) {
+  const have = words(known).map((w) => w.toLowerCase().replace(/['’]s$/, ""));
+  // A word counts as theirs when it shares its start with one they typed: "min" and "minutes", "rang" and "ringing" do not, so allow 3 letters.
+  const theirs = (w) => { const x = w.toLowerCase().replace(/['’]s$/, ""), k = x.slice(0, Math.min(4, x.length)); return have.some((h) => h.startsWith(k) || (h.length >= 3 && x.startsWith(h))); };
+  const kept = [], removed = [], added = new Set();
+  for (const sent of String(after ?? "").split(/(?<=[.!?]["”]?)\s+/).filter((x) => x.trim())) {
+    const w = words(sent.replace(/"[^"]*"|“[^”]*”/g, " ")), fresh = w.filter((x) => !theirs(x));
+    const name = w.find((x, i) => i > 0 && /^[A-Z]/.test(x) && !theirs(x)); // a new name or place (a service, a risk) is never made up
+    if ((fresh.length >= 2 && fresh.length / w.length > 0.4) || name || (w.length && fresh.length === w.length)) removed.push(sent.trim());
+    else { kept.push(sent.trim()); fresh.forEach((x) => added.add(x.toLowerCase())); }
+  }
+  return { text: kept.join(" "), removed, added: [...added] }; // added: words in what is kept that they did not type, shown to check
 }
 
 // How long each Elaborate box should be. Only a target: short facts give short text plus questions, never padding.

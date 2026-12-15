@@ -2,7 +2,7 @@
 // and "Ask AI..." editing with a before/after review. Nothing is saved without the worker's OK.
 import { patternFlags, draftWarnings, SAFE_STEPS, FLAG_TYPES } from "/aicore.js";
 import { warnPart } from "/writeup.js";
-import { esc, post, who, checkThis, marked } from "/aiui.js";
+import { esc, post, who, checkThis, marked, aiTrouble } from "/aiui.js";
 import { aiWorking } from "/working.js";
 
 const ICON = {
@@ -188,7 +188,7 @@ export function askBar(host, r, noteId, reload) {
     aiWorking(out, ["Asking AI for changes…", "Using only what is in the note and file…", "Checking nothing new was added…"], { compact: true });
     host.scrollIntoView({ block: "nearest" });
     let res;
-    try { res = await post("/api/edit", { id: r.id, noteId, instruction, fix }); } catch (e) { out.innerHTML = `<div class="alert" role="alert">${esc(e.message)}</div>`; return; }
+    try { res = await post("/api/edit", { id: r.id, noteId, instruction, fix }); } catch (e) { out.innerHTML = `<div class="alert" role="alert">${esc(aiTrouble(e))}</div>`; return; }
     const ok = res.changes.filter((c) => c.ok);
     out.innerHTML = `${res.cannotDo ? `<div class="card warn"><b>AI could not do all of it:</b> ${esc(res.cannotDo)}</div>` : ""}
       ${res.changes.map((c, i) => { const d = diff(c.before, c.after); return `<div class="chg${c.ok ? "" : " blocked"}" data-i="${i}"><div class="row between"><div class="label">${esc(c.section)}</div>${c.ok ? `<div class="row" role="group" aria-label="Change ${i + 1}"><label class="pick"><input type="radio" name="c${i}" value="yes"> Accept</label><label class="pick"><input type="radio" name="c${i}" value="no" checked> Reject</label></div>` : `<span class="pill RED">Blocked</span>`}</div>

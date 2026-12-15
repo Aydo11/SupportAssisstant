@@ -48,6 +48,6 @@ export function nextLine(r, { canAdd, today }) {
 export function mainAction(r, { canAdd, draftHref }) {
   if (r.archived || !canAdd) return null;
   if (r.session) return { href: draftHref, label: "Carry on with session", icon: "play" };
-  if (!r.roadmap) return { href: `#/roadmap/${r.id}`, label: "Build plan", icon: "map" };
+  if (!r.roadmap) return { href: `#/roadmap/${r.id}`, label: "Make a plan first", icon: "map" }; // no weekly plan yet, so there is nothing to get ready for
   return { href: `#/prep/${r.id}`, label: "Get ready", icon: "todo" }; // Get ready always comes first; its Start session button opens the session
 }

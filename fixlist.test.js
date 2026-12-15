@@ -18,11 +18,23 @@ const FLAGS = [flag("t1", "tip", "discussed"), flag("c1", "compliance", "", "Men
 
 test("fix list: one list, most important first, each with one kind of fix", () => {
   const list = gatherProblems(draft(), FLAGS, "Robin");
-  assert.deepEqual(list.map((x) => [x.key, x.act]), [["s1", "ai"], ["sug0", "suggest"], ["outcome", "ask"], ["proof", "ask"], ["c1", "ask"], ["audit:Link it to the support plan goal.", "ai"], ["t1", "ai"]]);
+  assert.deepEqual(list.map((x) => [x.key, x.act]), [["s1", "ask"], ["sug0", "suggest"], ["outcome", "ask"], ["proof", "ask"], ["c1", "ask"], ["audit:Link it to the support plan goal.", "ai"], ["t1", "ai"]]);
   assert.deepEqual(list.filter((x) => x.must).map((x) => x.key), ["s1", "sug0"]);
   assert.match(list.find((x) => x.key === "outcome").ask, /What changed for Robin/);
   assert.match(list.find((x) => x.key === "sug0").fix, /who does it/);
   assert.equal(list.find((x) => x.key === "t1").fixText, "discussed"); // the flagged words go to the AI so it fixes only those
+});
+
+test("fix list: a safeguarding must-fix is cleared by answering what it asks, never by AI rewording", () => {
+  const sg = gatherProblems(draft(), FLAGS, "Robin")[0];
+  assert.deepEqual([sg.key, sg.act, sg.answer, sg.flagId, sg.must], ["s1", "ask", "safeguarding", "s1", true]);
+  assert.match(sg.ask, /Who have you told, and when\? Is Robin safe now\?/);
+  assert.equal(sg.sent, undefined);
+  // A concern sent in the app on the session day can be counted with one tap.
+  const concern = { id: "c9", noteId: "concern", source: "concern", type: "safeguarding", status: "open", by: "Jo Bloggs", at: "2026-12-13T15:10:00.000Z", text: "bruise" };
+  const withSent = gatherProblems(draft({ input: { ...input, date: "2026-12-13" } }), [...FLAGS, concern], "Robin");
+  assert.equal(withSent[0].sent, concern);
+  assert.ok(!withSent.some((x) => x.key === "c9")); // the concern itself is not a must-fix on the draft
 });
 
 test("fix list: audit fixes already said in plain words are not listed twice", () => {

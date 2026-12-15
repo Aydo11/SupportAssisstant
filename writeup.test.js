@@ -40,7 +40,7 @@ test("what the session screen fills in lands in a part of the page", () => {
   const boxes = Object.keys(fill).filter((k) => k !== "liveSuggest" && k !== "notDone"); // notDone: a line for the note writer, not a box
   for (const k of boxes) assert.ok(partOfBox(k), `${k} has a part`);
   assert.equal(partOfBox("sum"), "did"); assert.equal(partOfBox("words"), "say"); assert.equal(partOfBox("sg"), "safe"); assert.equal(partOfBox("n0"), "next"); assert.equal(partOfBox("len"), "check"); assert.equal(partOfBox("q3"), "say");
-  assert.doesNotMatch(fill.sum, /Not done today/); // What we did is only what was done
+  assert.equal(fill.sum, undefined); // a bare tap on Done writes nothing in What we did
   assert.equal(fill.notDone, "Not done today: Look at the rent statement (Ran out of time)");
   assert.equal(fill.sg, "concern");
   assert.ok(fill.n0 && fill.w0, "the step not done today is a next step");

@@ -245,5 +245,13 @@ body:is(.asst-open,.asst-picking) .asst-target{outline:3px solid var(--brand);ou
 /* Phones: the AI button on a box takes its own line just above the box, on the left (clear of the Ask AI button on the
    right), instead of floating over the question text or over the Next bar when the page scrolls. */
 @media (pointer:coarse),(max-width:599px){
-  .ai-box-btn{position:static;display:flex;width:max-content;margin:4px auto 6px 0}
+  .ai-box-btn{position:relative;display:flex;width:max-content;margin:4px auto 6px 0}
+  /* In a row with a microphone: the button gets a line of its own, so the box keeps its full width */
+  :is(.lv-in,.row):has(>.ai-box-btn){flex-wrap:wrap}
+  :is(.lv-in,.row)>.ai-box-btn+:is(textarea,input){flex:1 1 calc(100% - 64px)}
 }
+/* The one-time "Before you use the AI" card (aiui.js aiIntroOnce) */
+.ai-intro{border:0;border-radius:var(--radius);padding:18px;width:min(440px,calc(100vw - 24px));background:var(--card);color:var(--ink);box-shadow:var(--shadow-lg)}.ai-intro::backdrop{background:var(--scrim)}
+.ai-intro h2{margin:0}.ai-intro ul{margin:0;padding-left:1.2em;font-size:17px;line-height:1.5}
+/* The AI is busy or failed (aiui.js troubleHtml): a kind message and a way on */
+.ai-trouble{background:var(--sel-soft);border:1px solid var(--line);border-radius:8px;padding:10px 12px}.ai-trouble p{margin:0 0 8px}

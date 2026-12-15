@@ -33,11 +33,11 @@ test("own words: what is in the box less what Elaborate added, per box (older dr
 });
 
 test("the line under a box: a tick when met, Add for required, a gentle hint for the rest", () => {
-  assert.deepEqual(wordsNote(w(12), 0, "outcome"), { text: "12 of 15 words. 3 more would help, or tap Elaborate.", met: false });
+  assert.deepEqual(wordsNote(w(12), 0, "outcome"), { text: "12 of 15 words. 3 more would help, or tap Write it out fully.", met: false });
   assert.deepEqual(wordsNote(w(15), 0, "outcome"), { text: "✓ 15 words (15 needed)", met: true });
-  assert.deepEqual(wordsNote(w(40), 0, "sum"), { text: "40 of 50 words. Add 10 more, or tap Elaborate.", met: false });
-  assert.deepEqual(wordsNote(w(70), 30, "sum"), { text: "40 of 50 words. Add 10 more, or tap Elaborate.", met: false }); // Elaborate's 30 don't count
-  assert.equal(wordsNote("Rang the GP", 0, "n1").text, "3 of 6 words. 3 more would help, or tap Elaborate.");
+  assert.deepEqual(wordsNote(w(40), 0, "sum"), { text: "40 of 50 words. Add 10 more, or tap Write it out fully.", met: false });
+  assert.deepEqual(wordsNote(w(70), 30, "sum"), { text: "40 of 50 words. Add 10 more, or tap Write it out fully.", met: false }); // Elaborate's 30 don't count
+  assert.equal(wordsNote("Rang the GP", 0, "n1").text, "3 of 6 words. 3 more would help, or tap Write it out fully.");
   assert.deepEqual(wordsNote("None", 0, "barriers"), { text: "✓", met: true }); // "None" is a full answer
   assert.deepEqual(wordsNote("anything", 0, "words"), { text: "", met: true });
   assert.deepEqual(wordsNote("", 0, "rdid"), { text: "At least 8 words of your own.", met: false });
@@ -109,6 +109,11 @@ test("server: under 5 words Elaborate asks instead of writing; the answers then 
   const answered = await call("/api/elaborate", { id: "alex", kind: "resident", label: "What they did themselves", text: "rang council", answers: [{ q: "What did Alex do themselves?", a: "gave his reference number" }] });
   assert.ok(answered.json.ok, answered.json.reason);
   assert.match(answered.json.after, /reference number/);
+  for (const t of [answered.json.after, ...(answered.json.removed ?? [])]) assert.doesNotMatch(t, /focus|followed on|\/10|plan/i); // nothing from the plan or last time is sent, so none comes back
+  const did = await call("/api/elaborate", { id: "alex", kind: "did", label: "What you did together", text: "went through the bank app with alex and rang the job centre about his claim" });
+  assert.ok(did.json.ok, did.json.reason);
+  assert.doesNotMatch(did.json.after, /focus|followed on|\/10|risk|plan goal/i);
+  assert.ok(Array.isArray(did.json.removed) && Array.isArray(did.json.added));
   const asked = await call("/api/elaborate", { id: "alex", kind: "outcome", label: "What came out of it", text: "appt booked tues", ask: "Tidy this box" }); // the assistant's tidy rewrites, never asks
   assert.notEqual(asked.json.reason, short.json.reason);
 });

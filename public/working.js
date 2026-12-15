@@ -51,3 +51,9 @@ export function landed(el) {
   const parts = [...el.children].slice(0, 12);
   (parts.length ? parts : [el]).forEach((p, k) => p.animate([{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: 240, delay: k * 50, easing: "cubic-bezier(.2,.8,.2,1)", fill: "backwards" }));
 }
+
+// When the AI is busy, broken or there is no signal: one kind sentence, never raw error text. A plain "do this first" message
+// from the server (status 400) is shown as it is. Pure, so the server and tests can load it.
+export const AI_BUSY = "The AI is busy right now. Your words are saved. Try again in a minute, or type it yourself.";
+export const AI_NO_SIGNAL = "Needs signal: your words are saved here. Try again when you're back online, or type it yourself.";
+export const aiTrouble = (e) => (e?.offline || e instanceof TypeError ? AI_NO_SIGNAL : e?.status && e.status < 500 && !e.ai ? String(e.message) : AI_BUSY);
