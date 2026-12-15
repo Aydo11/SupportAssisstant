@@ -66,6 +66,7 @@ import { nextState, NEXT_PILL, madeLine, nextOptions, checkCard } from "/nextpre
 const nextPill = (r) => { const k = nextState(r); return k ? `<a class="pill ${k === "ready" ? "GREEN" : "soft"}" href="#/prep/${r.id}">${NEXT_PILL[k]}</a>` : ""; };
 import { livePage } from "/liveview.js";
 import { LAYOUTS, layoutIn, setLayout } from "/livegame.js";
+import { DESIGNS, PROFILES, preview as dzPreview, pick } from "/designs.js";
 import { canGoLive, pickIdeas, placeText, liveSteps, liveTasks, taskOut } from "/live.js";
 import { STAGES, stageAt, stageHref, stageBarHtml, stageGuide, stageChecks, stageForTab, signBlockers, byStage, taskStage, checkInName, knowLines, timeGuide } from "/stages.js";
 import { openDemo } from "/demo.js";
@@ -2377,9 +2378,13 @@ async function settingsPage() {
     ${LOOK_GROUPS.map(([k, label, hint, opts]) => `<div class="stack look-g" id="lookg-${k}"><h3 id="look-${k}">${label}</h3>${hint ? `<div class="muted">${hint}</div>` : ""}<div class="seg" role="group" aria-labelledby="look-${k}">${opts.map(([v, l]) => `<button type="button" data-look="${k}" data-v="${v}" aria-pressed="false">${l}</button>`).join("")}</div></div>`).join("")}
     <div class="stack look-g"><h3 id="look-tz">Text size</h3><div class="muted">Makes words and boxes smaller or larger on every page. Saved for you on this device. Your browser's zoom still works too.</div>
       <div class="seg" role="group" aria-labelledby="look-tz">${TEXT_SIZES.map(([v, l]) => `<button type="button" data-tz-pick="${v}" aria-pressed="${textSize(localStorage, u.username) === v}">${l}</button>`).join("")}</div></div>
-    <div class="stack look-g"><h3 id="look-session">Session layout</h3><div class="muted">How the screen looks while you're with a resident: a route, a card table, a climb, or Classic. Saved for you on this device. You can also switch it on the session screen.</div>
-      <div class="seg" role="group" aria-labelledby="look-session">${LAYOUTS.map(([v, l]) => `<button type="button" data-layout-pick="${v}" aria-pressed="${layoutIn(localStorage, u.username) === v}">${l}</button>`).join("")}</div></div>
     <div class="row"><button type="button" class="btn ghost" id="look-reset">Reset colours, icons and sizes</button></div></div>
+  <div class="card dz" id="design"><h2>Design</h2><div class="muted">How Pathway looks and how the session screen and profiles are laid out. Saved on this device straight away. Every choice keeps every box, button and check; only the layout changes.</div>
+    ${[["design", "Look", "The colours, paper and heading font. Works with your colours and dark mode.", DESIGNS, look().design],
+       ["session", "Session screen", "How the screen looks while you're with a resident. You can also switch it on the session screen, under Guide.", LAYOUTS, layoutIn(localStorage, u.username)],
+       ["profile", "Profile layout", "How a resident's page is laid out.", PROFILES, look().profile]]
+      .map(([g, h, hint, opts, on]) => `<div class="stack dz-g"><h3 id="dz-${g}">${h}</h3><div class="muted">${hint}</div>
+        <div class="dz-pick" role="group" aria-labelledby="dz-${g}">${opts.map(([v, l, d]) => `<button type="button" class="dz-opt" data-dz="${g}" data-v="${v}" aria-pressed="${on === v}">${dzPreview(g, v)}<b>${esc(l)}</b><span>${esc(d)}</span></button>`).join("")}</div></div>`).join("")}</div>
   <div class="card"><h2>Help tips</h2><label class="check"><input type="checkbox" id="walk-nudge"${nudgesOn() ? " checked" : ""}><span>Help tips: a "Need a hand?" bubble if I stop on a session step for 2 minutes, and an idea line on session steps</span></label></div></div></div></div>`;
   app.querySelector("#walk-nudge").onchange = (e) => setNudges(e.target.checked);
   const face = staffPhotoUrl(u.name) ? `<img class="avatar xxl" src="${staffPhotoUrl(u.name)}" alt="${esc(u.name)}">` : `<span class="avatar xxl${tint(u.name)}">${esc(initials(u.name))}</span>`;
@@ -2416,8 +2421,11 @@ async function settingsPage() {
   drawSchemes(); refreshLook();
   app.querySelectorAll("[data-look]").forEach((b) => (b.onclick = () => { setLook({ [b.dataset.look]: b.dataset.v }); refreshLook(); }));
   app.querySelectorAll("[data-tz-pick]").forEach((b) => (b.onclick = () => { setTextSize(localStorage, u.username, b.dataset.tzPick); applyTextSize(b.dataset.tzPick); app.querySelectorAll("[data-tz-pick]").forEach((x) => x.setAttribute("aria-pressed", x === b)); toast(`Text size: ${b.textContent}`); }));
-  app.querySelectorAll("[data-layout-pick]").forEach((b) => (b.onclick = () => { setLayout(localStorage, u.username, b.dataset.layoutPick); app.querySelectorAll("[data-layout-pick]").forEach((x) => x.setAttribute("aria-pressed", x === b)); }));
-  app.querySelector("#look-reset").onclick = () => { setLook(null); setTextSize(localStorage, u.username, ""); applyTextSize(""); app.querySelectorAll("[data-tz-pick]").forEach((x) => x.setAttribute("aria-pressed", x.dataset.tzPick === "")); drawSchemes(); refreshLook(); toast("Colours, icons and sizes are back to normal"); };
+  // Design: look and profile go with the other Appearance choices; the session screen is each worker's own (livegame.js).
+  app.querySelectorAll("[data-dz]").forEach((b) => (b.onclick = () => { const g = b.dataset.dz, v = b.dataset.v;
+    if (g === "session") setLayout(localStorage, u.username, v); else setLook({ [g]: pick(g === "design" ? DESIGNS : PROFILES, v) });
+    app.querySelectorAll(`[data-dz="${g}"]`).forEach((x) => x.setAttribute("aria-pressed", x === b)); toast(`${b.closest(".dz-g").querySelector("h3").textContent}: ${b.querySelector("b").textContent}`); }));
+  app.querySelector("#look-reset").onclick = () => { const { design, profile } = look(); setLook(null); setLook({ design, profile }); /* the Design choices stay */ setTextSize(localStorage, u.username, ""); applyTextSize(""); app.querySelectorAll("[data-tz-pick]").forEach((x) => x.setAttribute("aria-pressed", x.dataset.tzPick === "")); drawSchemes(); refreshLook(); toast("Colours, icons and sizes are back to normal"); };
   // Backgrounds: the built-in designs, then the person's own pictures (up to 6), each one a choice that can be removed.
   const MAX_PICS = 6, setPics = (list) => localStorage.setItem("bgPhotos", JSON.stringify(list));
   const showCardLook = () => app.querySelectorAll("[data-card-look]").forEach((b) => b.setAttribute("aria-pressed", cardLook() === b.dataset.cardLook));

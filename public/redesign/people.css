@@ -89,7 +89,7 @@
 .pp-name{font-weight:600;color:var(--ink-strong);overflow-wrap:anywhere;text-decoration:none}a.pp-name:hover{text-decoration:underline}
 .pp-sub{display:none}
 .pp-s{display:block;font-size:14px;color:var(--muted);line-height:1.35}
-.pp-s .link-btn{font-size:14px;color:var(--muted);text-decoration:none}.pp-s .link-btn:hover{text-decoration:underline}
+.pp-s .link-btn{font-size:14px;color:var(--muted);text-decoration:none;text-align:left;padding:0}.pp-s .link-btn:hover{text-decoration:underline}
 .pp-tbl td:nth-last-child(-n+5){white-space:nowrap}
 .pp-tbl .pp-kw a{color:var(--ink);text-decoration:none}.pp-tbl .pp-kw a:hover{text-decoration:underline}
 .pp-more{display:block;font-size:14px;color:var(--muted);line-height:1.35}
@@ -190,7 +190,7 @@
 @media (max-width:1023px){.pp-sheet-links{display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line);padding-top:14px}}
 @media (max-width:767px){.pp-acts{display:none}}
 @media (max-width:767px){.pp-tbl .cl-tick:empty{display:none}}
-@media (min-width:768px) and (max-width:1023px){.pp-tbl td:nth-last-child(-n+5){white-space:normal}.pp-tbl :is(th,td){padding-left:8px;padding-right:8px}.pp-tbl .pill{white-space:normal}.pp-card{overflow-x:auto}} /* tablet: the columns wrap so Status stays in view; the table scrolls inside itself if it still cannot fit */ /* phone cards only: on a laptop the empty cell keeps the Needs-you-now rows in their columns */
+@media (min-width:768px) and (max-width:1279px){.pp-tbl td:nth-last-child(-n+5){white-space:normal}.pp-tbl :is(th,td){padding-left:8px;padding-right:8px}.pp-tbl .pill{white-space:normal}.pp-tbl .pp-whoin .avatar{display:none}.pp-tbl .cl-tick{padding-right:0}.pp-tbl :is(th,td):first-child{padding-left:12px}.pp-tbl :is(th,td):last-child{padding-right:12px}.pp-tbl thead th{white-space:normal}} /* tablet: the columns wrap and the (decorative) initials go, so every column, Status too, fits without scrolling sideways */ /* phone cards only: on a laptop the empty cell keeps the Needs-you-now rows in their columns */
 
 /* ---------- Resident profile (person() in app.js): cover, portrait, key facts; contents list | the page | next visit ---------- */
 main#app:has(.pp-hero){padding-top:0}
@@ -319,4 +319,17 @@ body.panel-open .pp-rail{position:static;display:grid;grid-template-columns:repe
 @media (max-width:767px){
   .pp-body{padding-top:4px}
   .pp-body .pp-toc a,.pp-body .pp-toc a[data-g][aria-current]{flex:1 1 auto;padding:0 10px}
+}
+/* Settings > Design > Profile layout (html[data-look-profile], designs.js). "" fits the screen, as above. Phones always have one column. */
+@media (min-width:768px){
+  html[data-look-profile=one] .pp-body{grid-template-columns:minmax(0,1fr);grid-template-areas:"toc" "rail" "col";gap:20px}
+  html[data-look-profile=one] .pp-body .pp-toc{position:static;flex-direction:row;overflow-x:auto;scrollbar-width:none;background:var(--soft);border-radius:999px;padding:4px}
+  html[data-look-profile=one] .pp-body .pp-toc a,html[data-look-profile=one] .pp-body .pp-toc a[data-g][aria-current]{flex:1 0 auto;justify-content:center;gap:6px;border-radius:999px;min-height:44px;padding:0 14px}
+  html[data-look-profile=one] .pp-body .pp-toc a[aria-current]{box-shadow:0 1px 2px rgba(40,30,20,.1),0 0 0 1px var(--line)}
+  html[data-look-profile=one] .pp-rail{position:static;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+  html[data-look-profile=one] :is(.pp-props,.pp-meta){margin-left:0}
+}
+@media (min-width:1024px){
+  html[data-look-profile=three] .pp-body{grid-template-columns:170px minmax(0,1fr) 300px;grid-template-areas:"toc col rail";gap:24px}
+  html[data-look-profile=three] .pp-rail{position:sticky;display:flex}
 }

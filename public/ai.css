@@ -11,7 +11,7 @@ mark.hit{background:var(--amber-soft);color:inherit;border-radius:3px;box-shadow
 .fl-chip{display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap;padding:8px 10px;border-radius:8px;border-left:3px solid;font-size:13.5px;line-height:1.45}
 .fl-chip.t-safeguarding{background:var(--fl-safe-bg);border-color:var(--fl-safe)}.fl-chip.t-compliance{background:var(--fl-comp-bg);border-color:var(--fl-comp)}.fl-chip.t-tip{background:var(--fl-tip-bg);border-color:var(--fl-tip)}
 .fl-wrong{color:var(--red-ink,#b3261e);text-decoration:line-through;text-decoration-thickness:2px}.fl-use{color:var(--green-ink,#1d6b2f)}
-.fl-type{display:inline-flex;align-items:center;gap:4px;font-weight:650;font-size:12px;white-space:nowrap}
+.fl-type{display:inline-flex;align-items:center;gap:4px;font-weight:650;font-size:13px;white-space:nowrap}
 .t-safeguarding .fl-type,.fl-count.t-safeguarding{color:var(--fl-safe)}.t-compliance .fl-type,.fl-count.t-compliance{color:var(--fl-comp)}.t-tip .fl-type,.fl-count.t-tip{color:var(--fl-tip)}
 .fl-body{flex:1;min-width:200px}.fl-act{display:flex;gap:6px;margin-left:auto}
 .fl-count{display:inline-flex;align-items:center;gap:5px;font-size:13px;padding:4px 10px;border-radius:999px;background:var(--soft);border:1px solid var(--line)}
@@ -23,7 +23,7 @@ a.line .fl-chip{color:var(--ink)}
 
 /* Ask AI bar and the before/after review */
 .ask-row{flex-wrap:nowrap}.ask-row input{flex:1;min-width:0}
-.q-chip{cursor:pointer;font:inherit;font-size:12.5px}
+.q-chip{cursor:pointer;font:inherit;font-size:13px}
 .chg{display:flex;flex-direction:column;gap:6px;border:1px solid var(--line);border-radius:10px;padding:12px}
 .chg.blocked{background:var(--soft);opacity:.85}.chg.blocked .after{text-decoration:line-through;text-decoration-color:#b4231888}
 .before,.after{padding:8px 10px;border-radius:6px;font-size:14px;overflow-wrap:anywhere}.before{background:var(--red-soft)}.after{background:var(--green-soft)}
@@ -82,7 +82,7 @@ a.line .fl-chip{color:var(--ink)}
 .asst-mic.listening{background:var(--red);color:#fff;border-radius:50%;animation:asst-pulse 1.2s infinite}
 @keyframes asst-pulse{0%,100%{box-shadow:0 0 0 0 color-mix(in srgb,var(--red) 45%,transparent)}50%{box-shadow:0 0 0 8px transparent}}
 .asst-spk[aria-pressed="true"]{background:var(--brand-soft);color:var(--brand-text);border-radius:50%}
-.asst-note,.asst-novoice{font-size:12px}
+.asst-note,.asst-novoice{font-size:13px}
 /* Saved chats: a sidebar when the card is wide (laptop), a History list on a phone */
 .asst{container-type:inline-size}
 .asst-tools{gap:6px;flex-wrap:wrap}
@@ -93,7 +93,7 @@ a.line .fl-chip{color:var(--ink)}
 .asst-list{display:flex;flex-direction:column;gap:2px}
 .asst-item{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:8px;border-radius:8px;border:1px solid transparent;background:none;color:var(--ink);cursor:pointer;font:inherit;min-height:44px;width:100%}
 .asst-item span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%;font-weight:550}
-.asst-item .muted{font-size:12px}
+.asst-item .muted{font-size:13px}
 .asst-item:hover{background:var(--hover)}.asst-item[aria-current]{background:var(--brand-soft);border-color:var(--brand-soft)}
 .asst-title{gap:6px;flex-wrap:wrap}.asst-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1}
 @container (min-width:520px){
@@ -208,7 +208,8 @@ body:is(.asst-open,.asst-picking) .asst-target{outline:3px solid var(--brand);ou
 .ai-box-btn[hidden]{display:none}
 .ai-box-btn:is(:hover,:focus-visible),.ai-box-btn:has(+ :is(textarea,input):is(:hover,:focus)){opacity:1;pointer-events:auto}
 .ai-box-btn:hover{background:var(--brand-soft)}
-@media (pointer:coarse),(max-width:599px){.ai-box-btn{opacity:1;pointer-events:auto;height:40px;padding:0 16px 0 12px;font-size:15px}}
+/* Phones and touch screens: always shown, on its own line just above the box at the right (boxai.js leaves its place to the page) */
+@media (pointer:coarse),(max-width:599px){.ai-box-btn{position:relative;opacity:1;pointer-events:auto;display:flex;width:max-content;max-width:100%;margin:0 0 6px auto;height:48px;padding:0 16px 0 12px;font-size:15px}}
 /* A wider invisible tap area round the AI button, so it is easy to hit */
 .ai-box-btn::before{content:"";position:absolute;inset:-8px -6px}.ai-box-btn .ico,.ai-box-btn svg{width:18px;height:18px}
 .ai-box-btn:active{transform:scale(.96)}
@@ -221,7 +222,7 @@ body:is(.asst-open,.asst-picking) .asst-target{outline:3px solid var(--brand);ou
 .ai-p-spark{color:var(--brand-text,var(--brand));padding-top:12px;flex:none}
 .ai-p-mic[aria-pressed="true"]{background:var(--brand);color:#fff}
 .ai-p-out{display:flex;flex-direction:column;gap:6px}.ai-p-out[hidden]{display:none}
-.ai-p-outl{font-size:12.5px;font-weight:700;color:var(--brand-text,var(--brand));text-transform:uppercase;letter-spacing:.03em}
+.ai-p-outl{font-size:13px;font-weight:700;color:var(--brand-text,var(--brand));text-transform:uppercase;letter-spacing:.03em}
 .ai-p-outt{white-space:pre-wrap;background:var(--card);border:1px dashed var(--brand);border-radius:8px;padding:8px 10px}
 .ai-p-acts{display:flex;gap:8px;flex-wrap:wrap}.ai-p-acts:empty{display:none}
 .ai-p-work{display:flex;align-items:center;gap:6px;font-weight:600;color:var(--brand-text,var(--brand))}.ai-p-work[hidden]{display:none}

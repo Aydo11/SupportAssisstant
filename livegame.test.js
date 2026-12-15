@@ -14,17 +14,18 @@ const x = (o = {}) => ({ first: "Alex", at: 2, total: tasks.length, marked: 2, c
   outs: [["done", "Done"], ["not", "Not today"], ["no", "They said no"]],
   stages: stages.map(([key, title], n) => ({ key, title, first: tasks.findIndex((t) => t.stage === key), end: tasks.findLastIndex((t) => t.stage === key) + 1, n: tasks.filter((t) => t.stage === key).length, marked: tasks.filter((t) => t.stage === key && t.s).length })), ...o });
 
-test("the layout is each worker's own, Classic by default, which keeps the plain screen", () => {
+test("the layout is each worker's own, Progress rail by default; Classic stays a choice", () => {
   const s = store();
-  assert.equal(layoutIn(s, "jo"), "");
-  assert.equal(designFor(layoutIn(s, "jo")), "", "Classic is the default");
+  assert.equal(layoutIn(s, "jo"), "rail");
+  assert.equal(designFor(layoutIn(s, "jo")), "", "Progress rail is the plain screen, no game scene");
   setLayout(s, "jo", "climb"); setLayout(s, "sam", "classic");
   assert.equal(layoutIn(s, "jo"), "climb");
-  assert.equal(layoutIn(s, "sam"), "", "the old classic value is the default now");
+  assert.equal(layoutIn(s, "sam"), "classic");
   assert.equal(designFor("classic"), "", "Classic draws no game scene");
+  assert.equal(designFor("list"), "", "Visit list draws no game scene");
   setLayout(s, "jo", "nonsense");
-  assert.equal(layoutIn(s, "jo"), "", "an unknown value falls back to Classic");
-  assert.deepEqual(LAYOUTS.map(([, w]) => w), ["Classic", "Route", "Cards", "Climb"]);
+  assert.equal(layoutIn(s, "jo"), "rail", "an unknown value falls back to Progress rail");
+  assert.deepEqual(LAYOUTS.map(([, w]) => w), ["Progress rail", "Visit list", "Classic", "Route", "Cards", "Climb"]);
 });
 
 for (const d of DESIGNS) {
@@ -72,8 +73,8 @@ test("the session screen and Settings both offer the layout, and switching keeps
   assert.match(lv, /setLayout\(localStorage, who, layout\)/);
   assert.match(lv, /Nothing is lost/);
   assert.doesNotMatch(lv, /designOf|\?design=/, "the try-out ?design= switch is gone");
-  assert.match(app, /Session layout/);
-  assert.match(app, /data-layout-pick/);
+  assert.match(app, /Session screen/);
+  assert.match(app, /data-dz="\$\{g\}"/);
   // The game layouts hide the classic bars but keep the stage counter and Skip for now.
   assert.match(src("styles.css"), /\.st-head>:not\(\.st-check\)\{display:none\}/);
   // A finished session shows the plain summary (centred, with its buttons on to the write-up) in every layout.

@@ -72,7 +72,7 @@ export function livePage(app, ctx) {
         <button type="button" class="lv-ai asst-btn" aria-label="Ask for help with this step">${SPARK}<span>Ask for help</span></button>
         ${matN ? `<button type="button" class="lv-mats" id="lv-mats" aria-haspopup="dialog" aria-label="Materials (${matN})">${icon("list", 18)}<span>Materials (${matN})</span></button>` : ""}
         <a class="lv-skip" href="#/session/${esc(r.id)}/tell">Skip to write-up</a></div></details></header>
-    <div id="lv-stages"></div><div id="lv-game"></div><div id="lv-sign-clock" hidden></div>
+    <div id="lv-stages"></div><nav id="lv-plan" aria-label="This visit" hidden></nav><div id="lv-game"></div><div id="lv-sign-clock" hidden></div>
     <aside id="lv-pace" aria-label="Suggested timing" hidden><strong></strong><span></span></aside>
     ${pcard}
     <div class="lv-caps" role="group" aria-label="Tools">
@@ -107,7 +107,8 @@ export function livePage(app, ctx) {
   let layout = layoutIn(localStorage, who), design = designFor(layout);
   // The finished-session summary is always the plain screen, centred, with its own buttons on to the write-up.
   const showDesign = () => { if (design && !L.end) root.dataset.design = design; else delete root.dataset.design; };
-  const applyLayout = () => { showDesign();
+  // Progress rail (A) and Visit list (B) share the calm screen (.lv-a in redesign/visit.css); Visit list adds the list (.lv-b). Classic is the plain screen.
+  const applyLayout = () => { showDesign(); root.classList.toggle("lv-a", !design && layout !== "classic"); root.classList.toggle("lv-b", !design && layout === "list");
     root.classList.remove("gm-guide", "gm-about"); if (!design) { $("#lv-game").innerHTML = $("#gm-dock").innerHTML = ""; } };
   applyLayout();
   const layoutTabs = () => `<div class="lv-layouts seg" role="group" aria-label="Session layout">${LAYOUTS.map(([k, w]) => `<button type="button" data-layout="${k}" aria-pressed="${layout === k}">${w}</button>`).join("")}</div>`;
@@ -150,6 +151,7 @@ export function livePage(app, ctx) {
       if (n >= 0) a.onclick = (e) => { e.preventDefault(); if (L.end) { delete L.end; delete L.endOnPhone; } jump(n); };
       else if (STAGES[stageAt(k)].page === "session") a.onclick = toWriteUp; });
     if (design) drawGame(cur);
+    drawPlan();
     if (!L.end && saved.stage !== cur) { saved.stage = cur; history.replaceState(null, "", stageHref(cur, r.id)); } // after Finish the address stays here until Write it up carries the answers over
     const box = body.querySelector(".st-check span"); // the stage's live counter
     if (box && !L.end) { const c = stageChecks(cur, stState()), ok = c.filter((y) => y.ok).length, done = stageDone(cur, stState());
@@ -158,6 +160,15 @@ export function livePage(app, ctx) {
       box.textContent = done ? stageGuide(cur, { first, focus: r.prep.mainFocus }).done : `${ok} of ${c.length} done for this stage`;
       if (done && !was && !reduced()) box.parentElement.animate([{ transform: "scale(.96)" }, { transform: "scale(1.03)" }, { transform: "scale(1)" }], { duration: 260, easing: "ease-out" }); }
   };
+  // Visit list (B): every task by stage with a word for how it went (Done, Not today, They said no) and Now on the one you're on.
+  // No clock times: the app keeps when a task was marked only for the captures line, not as a running order.
+  const drawPlan = () => { const el = $("#lv-plan"); el.hidden = layout !== "list" || !!design || !!L.end; if (el.hidden) { el.innerHTML = ""; return; }
+    el.innerHTML = `<h2>This visit</h2><p class="muted">${doneN()} of ${tasks.length} done · usually about an hour</p>${["checkin", "focus", "next", "felt"].map((k) => { const st = STAGES[stageAt(k)], mine = tasks.filter((t) => stageOf(t) === k);
+      return mine.length ? `<section class="lv-pstg"><h3>${esc(st.title)} <span>about ${st.mins} min</span></h3><ul>${mine.map((t) => { const o = out(t), n = tasks.indexOf(t), here = n === L.at;
+        const w = here ? "Now" : o ? (o.answered ? "Answered" : o.worry ? "Concern raised" : label(t, o.s)) : "";
+        return `<li><button type="button" class="lv-pt ${here ? "now" : o?.s ?? "todo"}" data-go="${n}"${here ? ' aria-current="step"' : ""}><span class="k" aria-hidden="true">${o && !here ? small(o.s, 14) : ""}</span><span class="t">${esc(t.kind === "ask" ? `Ask: ${t.title}` : t.title)}</span><span class="w">${esc(w)}</span>${w ? "" : '<span class="sr">, not done yet</span>'}</button></li>`; }).join("")}</ul></section>` : ""; }).join("")}`;
+    el.querySelectorAll("[data-go]").forEach((b) => (b.onclick = () => jump(+b.dataset.go)));
+    const here = el.querySelector('[aria-current="step"]'); if (here && el.scrollHeight > el.clientHeight) here.scrollIntoView({ block: "nearest" }); };
   // The game scene and controls (livegame.js). The controls press the screen's own buttons.
   let gmPrev = null;
   const drawGame = (cur) => { const el = $("#lv-game"), dock = $("#gm-dock");

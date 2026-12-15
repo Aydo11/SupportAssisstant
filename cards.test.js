@@ -9,10 +9,10 @@ import { SCHEMES, LOOKS, SEE_THROUGH, schemeVars, contrast, over } from "./publi
 const css = readFileSync(new URL("./public/styles.css", import.meta.url), "utf8");
 const varsOf = (block) => Object.fromEntries([...block.matchAll(/(--[\w-]+):(#[0-9a-f]{6})\b/gi)].map((m) => [m[1], m[2]]));
 const block = (from, sel) => { const i = css.indexOf(sel, from); return varsOf(css.slice(i, css.indexOf("}", i))); };
-// Tablets and laptops (Allotment): :root and [data-theme=dark]. Phones (Your day): the max-width:599px block, over the laptop values.
-const PHONE_AT = css.search(/@media \(max-width:599px\)\{\s*:root\{/);
+// Allotment: :root and [data-theme=dark]. Your day (phones, or anyone who picks it in Settings > Design): html[data-skin=paper], over Allotment.
+const PHONE_AT = css.indexOf(":root:where([data-skin=paper]){");
 const LAPTOP = { light: block(0, ":root{"), dark: { ...block(0, ":root{"), ...block(0, "[data-theme=dark]{") } };
-const BASES = { laptop: LAPTOP, phone: { light: { ...LAPTOP.light, ...block(PHONE_AT, ":root{") }, dark: { ...LAPTOP.dark, ...block(PHONE_AT, ":root{"), ...block(PHONE_AT, "[data-theme=dark]{") } } };
+const BASES = { laptop: LAPTOP, phone: { light: { ...LAPTOP.light, ...block(PHONE_AT, ":root:where([data-skin=paper]){") }, dark: { ...LAPTOP.dark, ...block(PHONE_AT, ":root:where([data-skin=paper]){"), ...block(PHONE_AT, ":where([data-skin=paper])[data-theme=dark]{") } } };
 const SLOTS = ["teal", "sky", "indigo", "violet", "pink"];
 const cases = [["", undefined, "Pathway (default)", 4.5], ...SCHEMES.filter((s) => s.key).map((s) => [s.key, undefined, s.name, s.aa ?? 4.5]), ...["#ffff00", "#000000", "#777777"].map((c) => ["custom", c, `Custom ${c}`, 4.5])];
 
@@ -33,7 +33,7 @@ function failures(key, hex, aa) {
 
 test("styles.css gives the test its page colours", () => {
   for (const [lookName, BASE] of Object.entries(BASES)) for (const mode of ["light", "dark"]) for (const k of ["--card", "--bg", "--ink", "--muted", "--c-teal-soft", "--red-ink"]) assert.ok(BASE[mode][k], `${lookName} ${mode} ${k}`);
-  assert.ok(PHONE_AT > 0, "styles.css has the phone block");
+  assert.ok(PHONE_AT > 0, "styles.css has the Your day block");
   assert.equal(BASES.phone.light["--bg"], LOOKS.phone.light.bg); assert.equal(BASES.laptop.dark["--card"], LOOKS.laptop.dark.card); // themes.js matches styles.css
 });
 for (const [key, hex, name, aa] of cases)

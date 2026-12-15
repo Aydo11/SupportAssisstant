@@ -34,7 +34,9 @@ export function boxAi({ ok, label, page, say, write, kindOf, ask, canUse }) {
       if (b.lastElementChild.textContent !== what) { b.lastElementChild.textContent = what; b.setAttribute("aria-label", `${what} with AI: ${label(x)}`); }
       const off = !x.offsetParent || x.classList.contains("ai-hide");
       if (b.hidden !== off) b.hidden = off;
-      if (!off) Object.assign(b.style, { top: `${x.offsetTop - b.offsetHeight + 3}px`, left: `${x.offsetLeft + x.offsetWidth - b.offsetWidth - 8}px` });
+      // Laptop: over the box's top-right edge. Phone (ai.css): it sits on its own line above the box, so no place is set.
+      const over = !off && getComputedStyle(b).position === "absolute";
+      Object.assign(b.style, over ? { top: `${x.offsetTop - b.offsetHeight + 3}px`, left: `${x.offsetLeft + x.offsetWidth - b.offsetWidth - 8}px` } : { top: "", left: "" });
     }
   };
   let queued = 0;
