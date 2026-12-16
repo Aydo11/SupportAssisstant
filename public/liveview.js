@@ -24,6 +24,7 @@ import { openWatch } from "/watchview.js"; // Watch and try: optional practice c
 import { videosFor } from "/videolib.js";
 import { pickServices } from "/guide.js";
 import { voiceBar, speak } from "/voicebar.js"; // Dictate, Command and (if the organisation allows) a live transcript
+import { adviceFor, adviceHtml, aiAdviceHtml, aiWorthAsking } from "/advice.js"; // advice as you go: a short card when an answer, quote or note is saved
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const hm = (iso) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
@@ -63,8 +64,11 @@ export function livePage(app, ctx) {
   const pcard = personCard(r, first, { open: false }); // shown by the About tool (option A tools bar)
   // One standard screen (mockups/session, direction A): header with Worried? and the tools menu, one time line for the 90 minutes,
   // the task card with one main button, and a side rail (today's plan, quick tools, what's captured) beside it on wide screens, under it on phones.
-  const tools = `<button type="button" class="lv-cap lv-quote" data-cap="quote">${MIC}<span>Their words</span></button>
+  // The assistant is the first and biggest tool: easy to find, in the accent colour, with the spark.
+  const tools = `<button type="button" class="lv-cap lv-asst asst-btn" aria-label="Ask the assistant about this step">${SPARK}<span>Ask the assistant</span></button>
+      <button type="button" class="lv-cap lv-quote" data-cap="quote">${MIC}<span>Their words</span></button>
       <button type="button" class="lv-cap" data-photo>${icon("camera")}<span>Photo</span></button>
+      <button type="button" class="lv-cap" data-upload>${icon("upload")}<span>Upload</span></button>
       <button type="button" class="lv-cap lv-note" data-cap="note">${icon("note")}<span>Note</span></button>
       ${pcard ? `<button type="button" class="lv-cap lv-tool" data-tool="lv-about-on" aria-pressed="false">${icon("person")}<span>About ${esc(first)}</span></button>` : ""}
       <button type="button" class="lv-cap" data-tool-tasks>${icon("list")}<span>All tasks</span></button>
@@ -73,15 +77,15 @@ export function livePage(app, ctx) {
     <header class="lv-top"><a class="icon-btn" href="#/prep/${esc(r.id)}" aria-label="Back to Get ready">${icon("back")}</a>
       <div class="grow lv-who"><div class="lv-name"><b>${esc(r.name)}</b></div><div class="muted lv-sub">${esc([r.prep.mainFocus, r.room].filter(Boolean).join(" · "))}</div><div class="draft-status muted" id="draft-status" role="status"></div></div>
       <button type="button" class="lv-cap lv-worry" data-cap="worry">${icon("warn")}<span>Worried?</span></button>
-      <details class="lv-more"><summary class="lv-more-btn" aria-label="Tools: their words, photo, note, materials, guide, voice, skip to the write-up">${icon("more", 22)}<span>Tools</span></summary><div class="lv-more-menu">
-        <button type="button" class="lv-ai asst-btn" aria-label="Ask for help with this step">${SPARK}<span>Ask for help</span></button>
+      <details class="lv-more"><summary class="lv-more-btn" aria-label="Tools: ask the assistant, their words, photo, note, materials, guide, voice, skip to the write-up">${icon("more", 22)}<span>Tools</span></summary><div class="lv-more-menu">
         ${tools}
         ${matN ? `<button type="button" class="lv-mats" id="lv-mats" aria-haspopup="dialog" aria-label="Materials (${matN})">${icon("list", 18)}<span>Materials (${matN})</span></button>` : ""}
         <button type="button" data-open-guide>${icon("note")}<span>Guide for this stage</span></button>
         <a class="lv-skip" href="#/session/${esc(r.id)}/tell">Skip to write-up</a></div></details></header>
     <div id="lv-time"></div>
-    <div id="lv-voice"></div>
+    <div id="lv-voice"></div><div class="sr" role="status" id="lv-adv-say"></div>
     <input type="file" id="lv-cam" accept="image/*" capture="environment" class="sr" data-nokeep aria-label="Take a photo for their Proofs">
+    <input type="file" id="lv-file" accept="application/pdf,image/png,image/jpeg,image/webp" multiple class="sr" data-nokeep aria-label="Upload a file for their Proofs, like a budget they made">
     <div class="lv-wrap"><div class="lv-main">${pcard}<div id="lv-body"></div></div>
       <aside class="lv-rail" aria-label="Today's plan and tools"><h2 class="lv-rh">Today's plan</h2><ol class="lv-plan" id="lv-plan"></ol>
         <h2 class="lv-rh lv-rtools-h">Tools</h2><div class="lv-rtools" role="group" aria-label="Tools">${tools}</div>
@@ -113,7 +117,7 @@ export function livePage(app, ctx) {
   const total = r.session.signWithinMins || 90, PLAN = VISIT_PLAN.map(([k, , len]) => [k, len]), WRITE = Math.max(10, total - 55);
   const drawTime = () => { const el = $("#lv-time"); if (!el) return;
     const cur = L.end ? "write" : stageOf(tasks[L.at]), p = !L.end && tasks[L.at]?.kind !== "safe" && visitPace(L.start, now(), r.session.signWithinMins, cur);
-    el.innerHTML = visitLine({ m: minutes(L.start, L.end ?? now()), cur, total, ended: !!L.end, pace: p && (p.closingNow || !p.activity) ? p : null });
+    el.innerHTML = visitLine({ m: minutes(L.start, L.end ?? now()), start: L.start, cur, total, ended: !!L.end, pace: p && (p.closingNow || !p.activity) ? p : null });
     el.title = `Started ${hm(L.start)}${L.end ? `, finished ${hm(L.end)}` : ""}`; };
   const clock = () => drawTime();
   const tick = setInterval(clock, 30e3);
@@ -259,6 +263,7 @@ export function livePage(app, ctx) {
         <div class="row lv-in"><input id="lv-why" maxlength="200" placeholder="One line, or tap the microphone">${micBtn("lv-why", "Say the reason")}</div>
         <div id="lv-why-msg" class="muted" role="alert"></div>
         <div class="row"><button type="button" class="btn" id="lv-no-save">Save</button><button type="button" class="btn ghost" id="lv-no-skip">No reason</button></div></div>
+      <div id="lv-advice">${advBox()}</div>
       ${last ? "" : `<div class="lv-nextup"><span class="lv-lbl">Next</span><b>${esc(tasks[i + 1].kind === "ask" ? `Ask: ${tasks[i + 1].title}` : tasks[i + 1].title)}</b><span class="muted">${inStage(tasks[i + 1])}</span></div>`}
     </section>
     <div class="lv-bar" role="group" aria-label="This task">
@@ -416,9 +421,11 @@ export function livePage(app, ctx) {
     if (t.kind === "safe" && k === "done" && !saved.sg) saved.sg = "none"; // the write-up's safeguarding question, pre-filled: the worker still checks it
     store();
     toast(how ? `${STEP_RESULTS[how][1]}: ${t.title}` : k === "done" ? `Nice, that's done: ${t.title}` : k === "no" ? `That's their choice. Noted: ${t.title}` : `OK, not today: ${t.title}`);
+    // Advice as you go, from what was just saved: the reason or what happened, their answer, the check-in answer.
+    const got = advise([why, t.kind === "ask" ? saved[t.id] : "", L.at === 0 ? L.well : ""].filter(Boolean).join("\n"));
     // A guide step's result is a choice on the card: it stays, and the main button moves on. Anything else moves on now.
-    if (t.kind === "step") return drawTask(false);
-    const next = advance;
+    if (t.kind === "step") { drawTask(false); if (got) showAdv(); return; }
+    const next = () => { advance(); if (got) showAdv(); };
     if (reduced()) return next();
     // Done: the card pops with a tick; Not today and They said no fade gently. Then the next card slides in.
     const card = body.querySelector(".lv-card");
@@ -438,7 +445,8 @@ export function livePage(app, ctx) {
     sheet.innerHTML = `<div class="stack lv-sheet-in"><div class="row between"><h2 id="lv-sh">Didn't happen?</h2>${close}</div>
       <div class="muted">${t.required ? "Say why on the next screen: this one can't be left without a reason." : "You can add a reason. It helps the write-up."}</div>
       <button type="button" class="btn ghost big-btn" data-didnt="not">${OUT_ICON.not}<span>Not today</span></button>
-      ${t.kind === "safe" ? "" : `<button type="button" class="btn ghost big-btn" data-didnt="no">${OUT_ICON.no}<span>${esc(first)} said no</span></button>`}</div>`;
+      ${t.kind === "safe" ? "" : `<button type="button" class="btn ghost big-btn" data-didnt="no">${OUT_ICON.no}<span>${esc(first)} said no</span></button>`}
+      <p class="muted">No answer at the door, so no visit at all? <a href="#/attempt/${esc(r.id)}">Record a missed visit</a>, step by step. Then cancel this session.</p></div>`;
     sheet.showModal(); sheet.querySelector("[data-didnt]").focus(); };
   const mark = (k, how = "") => {
     const t = tasks[L.at], o = t.kind === "step" ? L.out[t.i] : L.more[t.id];
@@ -491,6 +499,50 @@ export function livePage(app, ctx) {
 
   const wireMics = (el) => wireMicsIn(el, toast);
 
+  // ---------- Advice as you go (advice.js) ----------
+  // One card under the task, from what was just saved. Plain code, so instant and offline. Services only from the directory
+  // (with no signal, the guide's own picks, which came from it). It never alerts, sends or writes into the note by itself.
+  // Online, an AI suggestion follows under it (POST /api/advise): one call per saved item, none under 4 words; if the AI is
+  // off, busy or fails, only the instant card stays.
+  let adv = null, aiAdv = null, aiSeq = 0, dirAll = g?.services ?? [];
+  const aiAsked = new Set();
+  if (!ctx.offline()) api("/api/services").then((x) => { if (x?.services?.length) dirAll = x.services; }).catch(() => {});
+  // The AI activity log: which advice showed and what the worker tapped. Never the tenant's words.
+  const advLog = (outcome) => { const id = adv?.id ?? (aiAdv && "ai-only"); if (id && !ctx.offline()) api("/api/ai/outcome", { action: "advice", outcome, what: `Advice as you go: ${id}${adv?.serious ? " (safeguarding)" : ""}`, residentId: r.id }).catch(() => {}); }; // shortcut: taps with no signal are not logged; queue them if the log must be complete
+  const advBox = () => adviceHtml(adv) + aiAdviceHtml(aiAdv, { serious: !!adv?.serious, alone: !adv });
+  const drawAdv = () => { const h = $("#lv-advice"); if (h) h.innerHTML = advBox(); };
+  const announce = (t) => { const say = $("#lv-adv-say"); say.textContent = ""; setTimeout(() => (say.textContent = t), 60); };
+  const askAi = (text, a) => {
+    const key = text.toLowerCase().replace(/\s+/g, " ");
+    if (ctx.offline() || !aiWorthAsking(text) || aiAsked.has(key)) return false;
+    aiAsked.add(key); const n = ++aiSeq; // a newer save wins: an older answer that comes back late is dropped
+    aiAdv = { text: text.slice(0, 300), loading: true };
+    api("/api/advise", { id: r.id, text: text.slice(0, 600), step: tasks[L.at]?.title ?? "", topic: a?.id ?? "" })
+      .then((x) => { if (n !== aiSeq) return; aiAdv = x?.advice ? { text: aiAdv.text, data: x.advice } : null; drawAdv();
+        if (aiAdv) announce(aiAdv.data.safeguarding && !adv?.serious ? "AI suggestion under the task: it may be a safeguarding concern. You decide." : "AI suggestion under the task. Check it before you use it."); })
+      .catch(() => { if (n === aiSeq) { aiAdv = null; drawAdv(); } });
+    return true;
+  };
+  const advise = (text) => {
+    text = String(text ?? "").trim();
+    const a = adviceFor(text, dirAll);
+    if (!a && !(!ctx.offline() && aiWorthAsking(text) && !aiAsked.has(text.toLowerCase().replace(/\s+/g, " ")))) return false;
+    adv = a ? { ...a, text: text.slice(0, 300) } : null; aiAdv = null; // the box is about this save now
+    if (a) { advLog("shown"); announce(a.serious ? "Safeguarding advice under the task. It may need action. You decide." : `Advice under the task: ${a.why}`); }
+    askAi(text, a); drawAdv();
+    return true;
+  };
+  const showAdv = () => $("#lv-advice > section")?.scrollIntoView({ block: "center", behavior: reduced() ? "auto" : "smooth" });
+  body.addEventListener("click", (e) => { const b = e.target.closest("[data-adv]"), cur = adv ?? aiAdv; if (!b || !cur) return;
+    const k = b.dataset.adv;
+    if (k === "worry") { advLog("worried"); return SHEETS.worry(); } // the same as Worried?: the worker writes and sends it
+    if (k === "more") { advLog("ask for more");
+      // The Session helper opens with the words and the question typed in; the worker sends it (assistant.js).
+      const shown = !dispatchEvent(new CustomEvent("asst-ask", { cancelable: true, detail: `"${cur.text}" How do I help with this?` }));
+      if (!shown) toast("The Session helper is not available here."); return; }
+    if (k === "ok") { advLog("got it"); adv = aiAdv = null; aiSeq++; drawAdv(); $("#lv-h")?.focus({ preventScroll: true }); }
+  });
+
   // ---------- Quick captures ----------
   const capture = (k, text, extra = {}) => { L.caps.push({ k, text, at: now(), step: L.at, ...extra }); store(); drawTl(); };
   const openSheet = (html, wire) => { sheet.innerHTML = `<form method="dialog" class="stack">${html}</form>`; wireMics(sheet); wire(sheet.querySelector("form")); sheet.showModal(); sheet.querySelector("textarea,input")?.focus(); };
@@ -519,10 +571,11 @@ export function livePage(app, ctx) {
         if (quote) capture("quote", quote);
         if (note) capture("note", `${quote ? "AI version of their words" : "AI wrote"}: ${note}`);
         toast(quote ? (note ? "Their exact words saved, and the AI version as a note" : "Their words saved") : "No words typed by you or them, so it is saved as a note, not a quote");
+        if (advise(quote || note)) setTimeout(showAdv); // after the sheet closes
       })),
     note: () => openSheet(`<div class="row between"><h2 id="lv-sh">A note for you</h2>${close}</div>
       <label for="lv-nt">One short line, to help you write it up</label><input id="lv-nt" maxlength="200">
-      <button class="btn big-btn" value="ok">Save note</button>`, (f) => (f.onsubmit = (e) => { const t = f.querySelector("#lv-nt").value.trim(); if (!t) { e.preventDefault(); return; } capture("note", t); toast("Note saved"); })),
+      <button class="btn big-btn" value="ok">Save note</button>`, (f) => (f.onsubmit = (e) => { const t = f.querySelector("#lv-nt").value.trim(); if (!t) { e.preventDefault(); return; } capture("note", t); toast("Note saved"); if (advise(t)) setTimeout(showAdv); })),
     // The safeguarding concern flow (the same as the quick tools): straight to the manager, kept as an open safeguarding flag.
     worry: () => openSheet(`<div class="row between"><h2 id="lv-sh">Safeguarding concern: ${esc(first)}</h2>${close}</div>
       <div class="alert">If someone is in danger now, call <a href="tel:999"><b>999</b></a>. Then follow the safeguarding procedure and tell your manager or on-call${ctx.onCall ? `: <a href="${esc(tel(ctx.onCall))}"><b>${esc(ctx.onCall)}</b></a>` : ""}.</div>
@@ -549,19 +602,20 @@ export function livePage(app, ctx) {
     if (b.dataset.tool === "lv-voice-on" && on) $("#lv-voice").scrollIntoView({ block: "nearest" }); }));
   root.querySelectorAll("[data-tool-tasks]").forEach((b) => (b.onclick = () => showTasks()));
   root.querySelectorAll("[data-photo]").forEach((b) => (b.onclick = () => $("#lv-cam").click()));
+  root.querySelectorAll("[data-upload]").forEach((b) => (b.onclick = () => $("#lv-file").click()));
   root.querySelector("[data-open-guide]").onclick = () => { const d = $("#st-more"); if (d) { d.open = true; d.scrollIntoView({ block: "nearest" }); d.querySelector("summary").focus(); } };
   // A choice in the Tools menu closes it.
   root.querySelector(".lv-more-menu").addEventListener("click", (e) => { if (e.target.closest("button,a")) root.querySelector(".lv-more").open = false; }, true); // capture: the assistant's own click handler stops the event
-  $("#lv-cam").onchange = async (e) => {
+  $("#lv-cam").onchange = $("#lv-file").onchange = async (e) => {
     const files = [...e.target.files];
     e.target.value = "";
     if (!files.length) return;
     const before = (saved.proofFiles?.length ?? 0) + (saved.proofQueued?.length ?? 0);
-    toast("Saving the photo…");
+    toast(files.length > 1 ? `Saving ${files.length} files…` : "Saving…");
     await ctx.photo(files);
     const added = [...(saved.proofFiles ?? []), ...(saved.proofQueued ?? [])].slice(before);
     added.forEach((p) => capture("photo", p.name, { file: p.file ?? "", queued: !p.file }));
-    if (added.length) toast(added.some((p) => !p.file) ? "Photo kept on this phone. It sends when you have signal." : "Photo saved to Proofs");
+    if (added.length) toast(added.some((p) => !p.file) ? "Kept on this phone. It sends when you have signal." : "Saved to Proofs");
   };
 
   // ---------- Finish ----------

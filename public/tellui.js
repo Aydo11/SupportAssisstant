@@ -3,6 +3,7 @@
 // A suggestion is not saved (keep() skips data-tell boxes) until the worker taps "Looks right" or changes it.
 import { esc } from "/aiui.js";
 import { SR, MIC } from "/mic.js";
+import { staysOnDevice } from "/stt.js";
 import { kindHint, KIND, tellBoxes, SECTIONS } from "/tell.js";
 import { tellConflicts } from "/writeup.js";
 
@@ -13,7 +14,7 @@ export const tellCard = ({ first, live = false, extra = "" }) => `<section class
   <div class="recap-cues"><span>What did you do?</span><span>What did ${esc(first)} do?</span><span>What changed?</span><span>What was agreed?</span></div>
   ${SR ? `<div class="recap-controls"><button type="button" class="btn recap-go" data-voice-start aria-pressed="false" aria-controls="tell">${MIC}<span>Start voice recap</span></button>
     <span class="recap-dot" aria-hidden="true"></span><span data-voice-time aria-label="Time recording">0:00</span><span class="muted">Up to 90 seconds</span></div>
-    <div class="recap-state" data-voice-state role="status">For your own summary after the visit. Your browser's speech service turns speech into text (it may send audio online).</div>
+    <div class="recap-state" data-voice-state role="status">For your own summary after the visit. ${staysOnDevice() ? "Speech is turned into text on this device: no sound is sent anywhere." : "Your browser's speech service turns speech into text (it may send audio online)."}</div>
     <div class="row recap-fix" data-voice-fix hidden><button type="button" class="btn sm" data-voice-retry>Try again</button><button type="button" class="btn ghost sm" data-voice-type>Type instead</button></div>
     <div class="recap-preview" data-voice-preview aria-live="off"></div>` : '<div class="muted">Voice input is unavailable here. Type below or use your keyboard microphone.</div>'}
   <h3 class="recap-h"><label for="tell">Your recap</label></h3>

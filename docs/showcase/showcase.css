@@ -1,0 +1,28 @@
+@page{size:A4;margin:0}*{box-sizing:border-box}
+body{margin:0;font:10pt/1.45 Inter,"Segoe UI",Arial,sans-serif;color:#1f2a27;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.page{width:210mm;height:297mm;position:relative;overflow:hidden;padding:12mm 15mm 18mm;background:#f6f8f3;break-after:page}
+.top{display:flex;align-items:center;gap:8px;font-size:8.5pt;color:#2f6b34;font-weight:600;margin-bottom:5mm}.logo{width:20px;height:20px}
+.kick{margin-left:auto;background:#dcecd8;color:#1f4d24;border-radius:99px;padding:2px 10px}
+h1{font:800 20pt/1.15 "Bricolage Grotesque",Inter,sans-serif;color:#173a1c;margin:0 0 3mm}h2{font:700 12.5pt "Bricolage Grotesque",Inter,sans-serif;color:#2f6b34;margin:5mm 0 2mm}h3{margin:0 0 2mm;font-size:10.5pt;color:#2f6b34}
+.lead{font-size:10.5pt;margin:0 0 4mm;max-width:172mm}
+figure{margin:0 0 3mm;text-align:center}.shot{max-width:100%;border-radius:8px;box-shadow:0 1px 6px rgba(0,0,0,.18);border:1px solid #cfd8cc}
+.two{display:grid;grid-template-columns:1.1fr 1fr;gap:5mm;align-items:start}.two.even{grid-template-columns:1fr 1fr}
+.legend{list-style:none;padding:0;margin:2mm 0}.legend li{display:flex;gap:8px;margin-bottom:2.2mm;align-items:flex-start}
+.num{flex:none;width:21px;height:21px;border-radius:50%;background:#e8590c;color:#fff;font-weight:700;font-size:10pt;display:flex;align-items:center;justify-content:center}
+.aside{background:#fff;border-left:4px solid #3f8a46;border-radius:6px;padding:3mm 4mm;margin-top:3mm;font-size:9.5pt}.aside ul{margin:1mm 0 0;padding-left:5mm}
+.foot{position:absolute;left:15mm;right:15mm;bottom:7mm;border-top:1px solid #c9d5c6;padding-top:2mm;font-size:8pt;color:#4a5a4e;display:flex;gap:6px}.foot span{margin-left:auto;font-weight:700}
+table{width:100%;border-collapse:collapse;font-size:9pt;margin:2mm 0;background:#fff}th{background:#2f6b34;color:#fff;text-align:left;padding:4px 6px}td{padding:4px 6px;border-bottom:1px solid #dde5da;vertical-align:top}td.y{background:#e8f6ee}
+.cover{display:grid;grid-template-columns:1.25fr .75fr;gap:8mm;margin-top:14mm}.big{font-size:34pt;line-height:1.05;margin:3mm 0 5mm}.eyebrow{color:#2f6b34;font-weight:700;font-size:9pt;text-transform:uppercase;letter-spacing:.05em}
+.sub{font-size:13pt;color:#2b3b2f;margin:0 0 7mm}.ticks{padding-left:5mm;font-size:10.5pt}.ticks li{margin-bottom:3mm}
+.note{background:#fff;border-left:4px solid #e8590c;border-radius:6px;padding:3mm 4mm;font-size:10pt;margin-top:8mm}
+.cover-phone .shot{width:100%}.cap{font-size:8.5pt;color:#4a5a4e;margin-top:2mm}
+.flow{display:flex;align-items:stretch;gap:2mm;margin:4mm 0}.fbox{flex:1;background:#fff;border-radius:8px;padding:3mm;border-top:5px solid #9bb59a;font-size:8.8pt}.fbox p{margin:1.5mm 0 0}
+.fbox.c1{border-color:#3f8a46}.fbox.c2{border-color:#1f8a70}.fbox.c3{border-color:#e8590c}.ftag{font-size:7.5pt;text-transform:uppercase;color:#4a5a4e;font-weight:700;margin-bottom:1mm}.arrow{align-self:center;font-size:16pt;color:#2f6b34}
+.band{background:#2f6b34;color:#fff;border-radius:8px;padding:3mm 5mm;font-weight:600}
+.meet{display:grid;grid-template-columns:.9fr 1.1fr;gap:5mm}.person{display:flex;gap:3mm;background:#fff;border-radius:8px;padding:4mm;font-size:9.5pt}.av{flex:none;width:36px;height:36px;border-radius:50%;background:#dcecd8;color:#1f4d24;font-weight:700;display:flex;align-items:center;justify-content:center}
+.pill{background:#fde7d9;color:#a4400a;border-radius:99px;padding:0 6px;font-size:8pt;font-weight:700}
+.chips span{display:inline-block;background:#e6effb;color:#1d4f91;border-radius:99px;padding:1mm 3mm;margin:0 1.5mm 1.5mm 0;font-size:8.8pt;font-weight:600}
+.cols2{display:grid;grid-template-columns:1fr 1fr;gap:5mm}.card{background:#fff;border-radius:8px;padding:4mm}
+.never{display:grid;grid-template-columns:1fr 1fr;gap:4mm}.never div{background:#fff;border-radius:8px;padding:4mm;border-left:5px solid #da373c}.never p{margin:1mm 0 0;font-size:9.5pt}
+.plain{padding-left:5mm}.plain li{margin-bottom:2mm}.small{font-size:9pt}.muted{color:#4a5a4e;font-size:8.8pt}
+.bar{display:inline-block;height:3mm;background:#3f8a46;border-radius:2px;margin-right:2mm;vertical-align:middle}

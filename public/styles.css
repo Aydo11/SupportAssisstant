@@ -415,6 +415,8 @@ textarea.big { font-size: 18px; line-height: 1.5; }
 .dp { display: flex; flex-direction: column; gap: 6px; }
 .dp-chip { min-height: 44px; font-size: 15px; }
 .dp-chip[aria-pressed=false] { opacity: 1; text-decoration: none; }
+/* Answer choices are not filters: an un-picked choice stays clear and readable, never faded or crossed out. */
+:is(.chips.tap,.lv-six) .chip[aria-pressed=false]{opacity:1;text-decoration:none}
 .dp-chip[aria-pressed="true"] { background: var(--btn); border-color: var(--btn); color: var(--on-brand, #fff); }
 .dp-chip[aria-disabled="true"] { opacity: .45; }
 .dp-words { font-size: 14px; }
@@ -545,6 +547,9 @@ html{scrollbar-gutter:stable}
 /* Toasts */
 .toasts{position:fixed;right:20px;bottom:20px;z-index:60;display:flex;flex-direction:column;align-items:flex-end;gap:8px;pointer-events:none}
 .toast{display:flex;align-items:center;gap:8px;background:var(--tip-bg);color:var(--tip-ink);padding:10px 16px;border-radius:10px;font-weight:600;font-size:14px;box-shadow:0 8px 24px rgba(16,24,40,.2)}
+/* The on-device voice tool's status (stt.js): getting ready the first time, working out the words, or a problem. Above the phone menu, never in the way of a tap. */
+.stt-pill{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));z-index:61;max-width:min(92vw,520px);margin:0;background:var(--tip-bg);color:var(--tip-ink);padding:10px 16px;border-radius:10px;font-weight:600;font-size:15px;line-height:1.35;text-align:center;box-shadow:0 8px 24px rgba(16,24,40,.2);pointer-events:none}
+.stt-pill[hidden]{display:none}
 .toast-tick{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--green);font-size:13px}
 @media (max-width:599px){.toasts{left:14px;right:14px;bottom:calc(76px + env(safe-area-inset-bottom));align-items:center}}
 @media (prefers-reduced-motion:reduce){.bar::after{display:none}.rail-i.on.grow::before{animation:none}}
@@ -1430,7 +1435,7 @@ html[data-look-labels=on] .rail [data-tip]::after{display:none}
 .rq-key{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;font-weight:600;color:var(--muted);margin-top:2px}.rq-key .GREEN{color:var(--green-ink)}.rq-key .AMBER{color:var(--amber-ink)}.rq-key .RED{color:var(--red-ink)}
 /* Their own words open smoothly when needed */
 .rq-words:not([hidden]){animation:rq-open .3s ease-out}
-/* Room top-right of each writing box for the AI button (assistant-dock branch) */
+/* Room top-right of each writing box for the AI button */
 .rq-box{position:relative}.rq-box>label,.rq-box>.rq-name{padding-right:72px}
 /* Progress: one icon per area that lights up when it has a rating */
 .rq-prog{display:flex;flex-direction:column;gap:10px}
@@ -1859,7 +1864,7 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
 .lv-svc{background:var(--soft)}.lv-svc .btn{min-height:44px}
 .lv-in-next{animation:lv-next .25s cubic-bezier(.2,.8,.2,1)}.lv-in-back{animation:lv-back .25s cubic-bezier(.2,.8,.2,1)}
 @keyframes lv-next{from{opacity:0;transform:translateX(40px)}}@keyframes lv-back{from{opacity:0;transform:translateX(-40px)}}
-.lv-out{flex-direction:column;gap:2px!important;font-weight:700;border:2px solid transparent}
+.lv-out{flex-direction:column;justify-content:center;gap:2px!important;font-weight:700;border:2px solid transparent}
 .lv-out.done{background:color-mix(in srgb,var(--green) 72%,#000);color:#fff}.lv-out.not{background:var(--amber-soft);color:var(--amber-ink);border-color:var(--amber)}.lv-out.no{background:var(--red-soft);color:var(--red-ink);border-color:var(--red)}
 .lv-out[aria-pressed=true]{outline:3px solid var(--ink);outline-offset:2px}
 .lv-out.not[aria-pressed=true]{background:var(--amber);color:#1a1200}.lv-out.no[aria-pressed=true]{background:var(--red);color:#fff}
@@ -1953,35 +1958,62 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
 .lv-mats:focus-visible{outline:3px solid var(--sel);outline-offset:2px}
 @media (max-width:560px){.lv-mats-w{display:none}.lv-mats{padding:6px 10px}}
 .lv-mat-btn{display:flex;align-items:center;justify-content:flex-start;gap:8px;width:100%;min-height:52px;margin:4px 0;text-align:left}
-.mt-dlg{border:0;padding:0;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;background:var(--bg);color:var(--ink);display:flex;flex-direction:column}
+/* Session material sheet (materialview.js, material.js sheetHtml): a header card, then each section as a soft card with an icon.
+   Write-in lines are neat lines to read or print, and proper fields when filling in together. The action bar is always on screen. */
+.mt-dlg{border:0;padding:0;position:fixed;inset:0;width:auto;height:auto;max-width:none;max-height:none;margin:0;background:var(--bg);color:var(--ink);display:flex;flex-direction:column;overflow:hidden}
 .mt-dlg:not([open]){display:none}.mt-dlg::backdrop{background:var(--scrim)}
-.mt-top{display:flex;align-items:center;gap:8px;padding:8px 12px 8px 16px;font-size:16px;background:var(--card);border-bottom:1px solid var(--line)}
-.mt-top .grow{flex:1;min-width:0}
-.mt-body{flex:1;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:10px}
-.mt-bar{display:flex;flex-wrap:wrap;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--line)}
-.mt-bar .btn{flex:1 1 140px;min-height:48px}
-.mt-sheet{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px;max-width:820px;width:100%;margin:0 auto;box-sizing:border-box;display:flex;flex-direction:column;gap:14px;font-size:17px;line-height:1.5}
-.mt-sheet h2{margin:0;font-size:24px;line-height:1.25}.mt-sheet h2:focus{outline:none}.mt-sheet h3{margin:0 0 6px;font-size:17px;color:var(--brand-text)}
-.mt-badge{align-self:flex-start;font:600 13px var(--font);padding:2px 8px;border-radius:6px;background:var(--soft);color:var(--muted);border:1px solid var(--line)}
+.mt-top{flex:none;display:flex;align-items:center;gap:8px;padding:calc(8px + env(safe-area-inset-top)) 12px 8px 16px;font-size:16px;background:var(--card);border-bottom:1px solid var(--line)}
+.mt-top .grow{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mt-top .btn.sm{min-height:44px;padding:0 12px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.mt-top .icon-btn{width:44px;height:44px}
+.mt-body{flex:1;min-height:0;overflow:auto;padding:20px 16px 24px;display:flex;flex-direction:column;gap:12px}
+.mt-bar{flex:none;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--line);box-shadow:0 -4px 16px rgba(0,0,0,.06)}
+.mt-bar-in{max-width:820px;margin:0 auto;display:flex;flex-wrap:wrap;gap:8px}
+.mt-bar .btn{flex:1 1 160px;min-width:0;min-height:48px;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.mt-sheet{max-width:820px;width:100%;margin:0 auto;box-sizing:border-box;display:flex;flex-direction:column;gap:12px;font-size:17px;line-height:1.5}
+.mt-head,.mt-block{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px 24px;box-shadow:var(--shadow)}
+.mt-head{display:flex;flex-direction:column;gap:10px;border-top:6px solid var(--brand);background:linear-gradient(180deg,var(--brand-soft),var(--card) 120px)}
+.mt-tags{display:flex;flex-wrap:wrap;gap:8px}
+.mt-badge,.mt-for{display:inline-flex;align-items:center;gap:6px;font:600 14px/1.3 var(--font);padding:4px 10px;border-radius:999px;background:var(--card);color:var(--muted);border:1px solid var(--line-strong)}
 .mt-badge.ai{background:var(--amber-soft);color:var(--amber-ink);border-color:var(--amber-line)}
-.mt-intro p{margin:0}.mt-means{background:var(--brand-soft);border-radius:10px;padding:12px 14px}.mt-means p{margin:0}
+.mt-for{color:var(--brand-text)}.mt-badge .ico,.mt-for .ico{flex:none}
+.mt-sheet h2{margin:0;font-size:clamp(26px,5vw,32px);line-height:1.15;font-weight:700}.mt-sheet h2:focus{outline:none}
+.mt-intro{font-size:18px}.mt-intro p{margin:0}
+.mt-sheet h3{display:flex;align-items:center;gap:12px;margin:0 0 12px;font-size:20px;line-height:1.25;color:var(--ink-strong)}
+.mt-h{flex:1;min-width:0}
+.mt-ico{flex:none;width:36px;height:36px;border-radius:10px;display:inline-grid;place-items:center;background:var(--brand-soft);color:var(--brand-text)}
+.mt-ico:empty{display:none}
+.mt-means{background:var(--brand-soft);border-color:transparent}.mt-means .mt-ico{background:var(--card)}.mt-means p{margin:0}
+.mt-safe{background:var(--amber-soft);border:2px solid var(--amber-line)}.mt-safe .mt-ico{color:var(--amber-ink)}.mt-safe p{font-weight:600;color:var(--ink-strong)}
 .mt-other{display:block;font-weight:600}.mt-en{display:block;color:var(--muted);font-size:.88em}
-.mt-list{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px}.mt-ticks{list-style:none;padding-left:0}
-.mt-ticks li{display:flex;gap:10px;align-items:flex-start}.mt-ticks label{display:flex;gap:10px;align-items:flex-start;font-weight:400;cursor:pointer}
-.mt-ticks input[type=checkbox]{width:24px;height:24px;margin:2px 0 0;flex:none}
-.mt-box{flex:none;width:20px;height:20px;margin-top:3px;border:2px solid var(--line-strong);border-radius:4px}.mt-box.on{background:var(--brand);border-color:var(--brand)}
-.mt-scroll{overflow-x:auto}.mt-table{border-collapse:collapse;width:100%;min-width:100%}
-.mt-table th,.mt-table td{border:1px solid var(--line-strong);padding:6px 8px;text-align:left;vertical-align:top;min-width:64px}.mt-table th{background:var(--soft);font-size:15px}
-.mt-gap{display:block;min-height:24px}
-.mt-lines{display:flex;flex-direction:column;gap:10px}.mt-line{display:flex;flex-wrap:wrap;align-items:flex-end;gap:4px 8px}
-.mt-lbl{font-weight:600}.mt-val{flex:1;min-width:140px;min-height:26px;border-bottom:1.5px solid var(--line-strong)}
-.mt-in{margin:0;min-height:40px;font-size:16px}.mt-line .mt-in{flex:1;min-width:160px}.mt-table .mt-in{min-width:56px}.mt-table td:first-child .mt-in{min-width:130px}
+.mt-list{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:8px}.mt-ticks{list-style:none;padding-left:0}
+.mt-ticks li{display:flex;gap:12px;align-items:flex-start}.mt-ticks label{display:flex;gap:12px;align-items:flex-start;min-height:44px;width:100%;font-weight:400;cursor:pointer}
+.mt-ticks input[type=checkbox]{width:26px;height:26px;margin:0;flex:none;accent-color:var(--btn)}
+.mt-box{flex:none;width:22px;height:22px;margin-top:2px;border:2px solid var(--line-strong);border-radius:6px;background:var(--raised)}.mt-box.on{background:var(--brand);border-color:var(--brand)}
+.mt-scroll{overflow-x:auto;border:1px solid var(--line-strong);border-radius:10px}.mt-table{border-collapse:collapse;width:100%;min-width:100%}
+.mt-table th,.mt-table td{border-bottom:1px solid var(--line);border-right:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top;min-width:64px}
+.mt-table tr>:last-child{border-right:0}.mt-table tbody tr:last-child td{border-bottom:0}
+.mt-table th{background:var(--soft);font-size:15px;font-weight:600;color:var(--ink-strong)}
+.mt-gap{display:block;min-height:28px}
+.mt-lines{display:flex;flex-direction:column;gap:14px}.mt-line{display:flex;flex-wrap:wrap;align-items:flex-end;gap:6px 10px}
+.mt-lbl{font-weight:600}.mt-val{flex:1;min-width:140px;min-height:30px;border-bottom:2px dotted var(--line-strong)}
+.mt-in{margin:0;min-height:48px;font-size:17px;padding:8px 12px;border:1.5px solid var(--line-strong);border-radius:10px;background:var(--raised);color:var(--ink);box-sizing:border-box}
+.mt-in:focus{outline:3px solid var(--brand);outline-offset:1px;border-color:var(--brand)}
+.mt-lineset .mt-line:has(.mt-in){flex-direction:column;align-items:stretch;gap:4px}
+.mt-line .mt-in{flex:1;min-width:160px;width:100%}.mt-table .mt-in{min-width:56px;width:100%;min-height:44px;font-size:16px}.mt-table td:first-child .mt-in{min-width:130px}
+.mt-table td:has(.mt-in){padding:4px}
+.mt-svc{border:1px solid var(--line);border-radius:12px;padding:14px 16px;background:var(--raised);display:flex;flex-direction:column;gap:6px}
+.mt-svc .svc-name{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;font-size:18px}
+.mt-svc .muted{font-size:15px}.mt-svc .svc-links .btn{min-height:44px}.mt-svc .brief{margin:4px 0 0;padding-left:20px;display:grid;gap:4px;font-size:16px;line-height:1.4}
+.mt-howto{background:var(--soft);border-style:dashed}
 .mt-edit{margin:0;font-size:15px}
 .mt-help{max-width:820px;width:100%;margin:0 auto}
-.mt-big .mt-sheet{font-size:24px;max-width:960px}.mt-big .mt-sheet h2{font-size:clamp(30px,6vw,42px)}.mt-big .mt-sheet h3{font-size:24px}
-.mt-big .mt-table th{font-size:20px}.mt-big .mt-badge{font-size:15px}
-@media (max-width:600px){.mt-body{padding:8px}.mt-sheet{padding:14px;font-size:16px}.mt-bar .btn{flex:1 1 45%}}
-@media print{.mt-top,.mt-bar{display:none}}
+.mt-big .mt-sheet{font-size:24px;max-width:960px}.mt-big .mt-sheet h2{font-size:clamp(30px,6vw,42px)}.mt-big .mt-sheet h3{font-size:26px}.mt-big .mt-intro{font-size:24px}
+.mt-big .mt-table th{font-size:20px}.mt-big .mt-badge{font-size:16px}
+@media (max-width:600px){.mt-body{padding:12px 10px 16px;gap:10px}.mt-head,.mt-block{padding:16px}.mt-sheet{font-size:17px}.mt-sheet h3{font-size:19px}
+  .mt-bar .btn{flex:1 1 40%;padding:0 10px}.mt-bar .btn:first-child{flex-basis:100%}.mt-top{padding-left:12px;gap:6px}.mt-top .btn.sm{padding:0 10px}}
+@media (max-width:420px){.mt-top:has(.btn.sm) .grow{display:none}.mt-top .btn.sm{flex:1}}
+@media print{.mt-top,.mt-bar{display:none}.mt-dlg{position:static;overflow:visible}.mt-body{overflow:visible}.mt-head,.mt-block{box-shadow:none;break-inside:avoid}}
 /* The resident's voice: how today felt (faces), what's going well, read-back, whose idea (voice.js) */
 .lv-faces{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 8px}
 .lv-face{flex:1 1 90px;min-height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border:2px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);font:inherit;font-weight:600;cursor:pointer}
@@ -2034,15 +2066,15 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
   .stage-bar .here a{padding-right:10px}
 }
 @media (min-width:1000px){
-  /* Get ready and the write-up: the bar is a sticky left column beside the page (not when the assistant is docked and the page is narrow) */
-  body:not(.asst-docked) #app:has(#stage-host .stage-bar){display:grid;grid-template-columns:220px minmax(0,1fr);column-gap:20px;align-items:start}
-  body:not(.asst-docked) #app:has(#stage-host .stage-bar)>*{grid-column:2}
-  body:not(.asst-docked) #app:has(#stage-host .stage-bar)>#stage-host{grid-column:1;grid-row:1/span 60;position:sticky;top:12px}
-  body:not(.asst-docked) #stage-host .stage-bar,.live #lv-stages .stage-bar{flex-direction:column;flex-wrap:nowrap;border:1px solid var(--line);border-radius:16px}
+  /* Get ready and the write-up: the bar is a sticky left column beside the page */
+  #app:has(#stage-host .stage-bar){display:grid;grid-template-columns:220px minmax(0,1fr);column-gap:20px;align-items:start}
+  #app:has(#stage-host .stage-bar)>*{grid-column:2}
+  #app:has(#stage-host .stage-bar)>#stage-host{grid-column:1;grid-row:1/span 60;position:sticky;top:12px}
+  #stage-host .stage-bar,.live #lv-stages .stage-bar{flex-direction:column;flex-wrap:nowrap;border:1px solid var(--line);border-radius:16px}
   .live #lv-stages .stage-bar{position:fixed;left:0;top:0;bottom:0;width:236px;overflow:auto;border-radius:0;border-width:0 1px 0 0;z-index:5}
   .live:has(#lv-stages .stage-bar){padding-left:236px}
-  body:not(.asst-docked) #stage-host .stage-bar ol,.live .stage-bar ol{flex-direction:column}
-  body:not(.asst-docked) #stage-host .stage-bar .sb-t,.live .stage-bar .sb-t{display:block}
+  #stage-host .stage-bar ol,.live .stage-bar ol{flex-direction:column}
+  #stage-host .stage-bar .sb-t,.live .stage-bar .sb-t{display:block}
   .stage-bar a{border-radius:12px}
 }
 .st-head{display:flex;flex-direction:column;gap:6px;margin:8px 0;font-size:17px;line-height:1.45}
@@ -2463,7 +2495,14 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
 @media (max-width:520px){.vb-who{order:3;width:100%}.vb-who button{flex:1}.vb-go{flex:1}}
 .vb-in-act{padding:.45rem .5rem;gap:.35rem}.vb-in-act[data-on="1"] .vb-row{display:none}
 .vb-in-act .vb-on{position:static}.vb-in-act .vb-btns{margin-left:auto}
-.act:has(> .vb-in-act) :is(.act-main,.act-grid){padding-bottom:280px} /* room to scroll everything above the voice strip */
+.act:has(> .vb-in-act) :is(.act-main,.act-grid){padding-bottom:150px} /* room to scroll everything above the voice strip */
+/* Keep the strip small so it doesn't cover the activity: one short row, 44px buttons, no wrapping labels. */
+.act > .vb-in-act{padding:.3rem .35rem;border-radius:14px}
+.vb-in-act .vb-row{flex-wrap:nowrap;gap:.3rem}
+.vb-in-act .btn,.vb-in-act .btn.sm,.vb-in-act .vb-who button{min-height:44px;padding:0 .65rem;white-space:nowrap;font-size:.92rem}
+.vb-in-act .vb-who{order:0;width:auto}
+@media (max-width:599px){.vb-in-act .vb-row{overflow-x:auto}.vb-in-act .vb-who button,.vb-in-act .vb-go{flex:0 0 auto;padding:0 .5rem;font-size:.85rem}
+  .vb-in-act [data-vb=command]{display:none}} /* on a phone, Command stays on the session screen so the strip fits one row */
 
 /* ---------- Shared activity, its own look (activityview.js): Geist, warm off-white with a deep green action in light,
    neutral charcoal with lighter cards in dark, and one muted accent per support area (data-area). Words always beside colour. ---------- */
@@ -2485,7 +2524,12 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
 .act-tools button{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line-strong);background:var(--card);color:inherit;border-radius:999px;padding:0 16px;min-height:48px;font-weight:600;font-size:15px!important;cursor:pointer}
 @media (max-width:420px){.act-tools button{padding:0 12px}} /* Help, Pause and Talk it through stay on one row on a 375px phone */
 .act-tools button[aria-expanded=true]{background:var(--brand-soft);border-color:var(--brand);color:var(--brand-text)}
-.act-help{margin:8px 16px 0;padding:12px 16px;border-radius:var(--radius);background:var(--card);border:1px solid var(--line);display:grid;gap:4px;max-width:640px}.act-help h2{margin:0}.act-help p{margin:0}
+.act-help{margin:8px 16px 0;padding:12px 16px;border-radius:var(--radius);background:var(--card);border:1px solid var(--line);display:grid;gap:4px;max-width:640px}
+/* One centred column (the work's 1180px less its 16px sides): the top bars, Help and the bottom bars line up with the work */
+.act-top,.act-tools{padding-inline:max(12px,calc((100% - 1148px) / 2))}
+.act-help{margin-inline:max(16px,calc((100% - 1148px) / 2))}
+.act-bar{padding-inline:max(16px,calc((100% - 1148px) / 2))}
+.act > .vb-in-act{left:max(8px,calc((100% - 1148px) / 2));right:max(8px,calc((100% - 1148px) / 2))}.act-help h2{margin:0}.act-help p{margin:0}
 .act-caption{margin:0 16px;font-size:16px;font-weight:600;color:var(--brand-text)}.act-caption:empty{display:none}.act-caption:not(:empty){padding:8px 12px;background:var(--brand-soft);border-radius:var(--radius-sm);margin-top:8px}
 .act-hear{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line-strong);background:var(--card);color:var(--ink);border-radius:999px;padding:0 12px;min-height:48px;font-size:15px!important;font-weight:600;cursor:pointer;vertical-align:middle}
 .act-eg{background:var(--acc-soft);border-left:4px solid var(--acc);border-radius:0 var(--radius-sm) var(--radius-sm) 0;padding:8px 12px;margin:8px 0;font-size:17px}
@@ -2604,3 +2648,46 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
 .rms-list{padding-left:20px;display:flex;flex-direction:column;gap:14px}
 .rms-step{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:end}.rms-step .rms-what{grid-column:1/-1}
 @media (max-width:640px){.rms-step{grid-template-columns:1fr}.rms-step .btn{justify-self:start}}
+/* Risk changes (riskview.js) */
+.rk-versions > li { margin: .6rem 0; }
+.rk-sg + .rk-sg { border-top: 1px solid var(--line, #8884); padding-top: .6rem; margin-top: .6rem; }
+.rk-row { margin: 0 0 .8rem; min-width: 0; max-width: 100%; box-sizing: border-box; border: 1px solid var(--line, #8884); border-radius: 10px; }
+.rk-row input, .rk-row select, .rk-row textarea { max-width: 100%; box-sizing: border-box; }
+.rk-row .grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); }
+.rk-hist { margin-top: 1rem; }
+/* The voice strip in the activity: only as wide as its buttons, centred in the activity column (after the column rule above). */
+.act > .vb-in-act{width:max-content;max-width:calc(100vw - 16px);margin-inline:auto}
+/* Advice as you go (advice.js): one compact card under the task. Red, with "Safeguarding" in words, for serious words. */
+.lv-adv{margin:10px 0;padding:10px 12px;border:1px solid var(--line-strong);border-left:5px solid var(--c-indigo);border-radius:var(--radius);background:var(--card);font-size:15px;line-height:1.4}
+.lv-adv p{margin:4px 0}.lv-adv .lv-lbl{color:var(--c-indigo-ink);margin-top:6px}
+.lv-adv-h{font-size:16px;margin:0 0 4px;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}.lv-adv-you{font-size:13px;font-weight:500;color:var(--muted)}
+.lv-adv ul{margin:2px 0;padding-left:20px}.lv-adv li{margin:2px 0}
+.lv-adv.red{border-color:var(--red-line);border-left-color:var(--red);background:var(--red-soft)}.lv-adv.red .lv-adv-h,.lv-adv.red .lv-lbl{color:var(--red-ink)}
+.lv-adv-steps{font-weight:600;color:var(--red-ink)}
+.lv-adv-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.lv-adv-row .btn{min-height:44px}
+.lv-adv-worry{background:var(--card);color:var(--red-ink);border:2px solid var(--red);font-weight:700}
+.lv-adv a{display:inline-block;min-height:44px;line-height:44px}
+.lv-adv-ai{border-left-style:dashed}.lv-adv-ai .lv-adv-h{font-size:15px}
+.lv-adv-wait{display:flex;align-items:center;gap:8px;color:var(--muted)}
+.lv-adv-dots{display:inline-flex;gap:4px}.lv-adv-dots i{width:7px;height:7px;border-radius:50%;background:var(--c-indigo);animation:lv-adv-dot 1s infinite ease-in-out}
+.lv-adv-dots i:nth-child(2){animation-delay:.15s}.lv-adv-dots i:nth-child(3){animation-delay:.3s}
+@keyframes lv-adv-dot{0%,80%,100%{opacity:.3;transform:scale(.8)}40%{opacity:1;transform:scale(1)}}
+@media (prefers-reduced-motion:reduce){.lv-adv-dots i{animation:none;opacity:.7}}
+
+/* No answer: attempted visit (app.js attemptPage). Chips as in the write-up groups; the red card uses the RAG red with words. */
+.av .choices .check{flex:0 1 auto;align-items:center;min-height:48px;padding:8px 14px;border-radius:999px;position:relative;font-size:16px}
+.av .choices .check input{position:absolute;opacity:0;width:1px;height:1px;margin:0}
+.av .choices .check:has(input:checked){background:var(--brand-soft);border-color:var(--brand);font-weight:600}.av .choices .check:has(input:checked)>span::before{content:"✓ "}
+.av .choices .check:has(input:focus-visible){outline:3px solid var(--brand);outline-offset:2px}
+.av-of{margin:0;font-size:14px;font-weight:600;color:var(--muted)}
+.av-step h2{margin:2px 0 8px}.av-step h2:focus{outline:none}
+.av-tries{display:grid;gap:10px}.av-try .choices .check{width:100%}
+.av-when{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 0 4px 8px}.av-when label{margin:0}.av-when input,.av-when select{width:auto;min-height:44px}
+.av-when .muted{flex-basis:100%}
+.av-red{background:var(--red-soft);color:var(--red-ink);border:2px solid var(--red-line);border-left-width:6px;border-radius:var(--radius);padding:14px 16px;margin-top:12px}
+.av-red h3{display:flex;gap:8px;align-items:center;margin:0 0 6px;font-size:19px}.av-red ul{margin:4px 0 8px;padding-left:20px}.av-red p{margin:6px 0}.av-red .muted{color:var(--red-ink)}
+.av-acts{display:grid;gap:8px;margin-top:8px}.av-acts .btn{min-height:48px;white-space:normal;text-align:left;justify-content:flex-start}
+.av-act[aria-pressed=true]{background:var(--green-soft);color:var(--green-ink);border-color:var(--green-line)}.av-act[aria-pressed=true]::before{content:"✓ "}
+.av-done{list-style:none;padding:0;margin:8px 0 0;font-weight:600}.av-urgent{margin-top:8px}
+.av-nav{display:flex;gap:8px;justify-content:space-between;position:sticky;bottom:8px;z-index:2}.av-nav .btn{min-height:48px;flex:1 1 0}
+.av-steps{margin:0 0 8px;padding-left:20px}.av-steps li{margin:4px 0}

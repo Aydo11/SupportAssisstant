@@ -5,12 +5,14 @@ import { groupFor, lastContact, sessions, nextSessionDate } from "./public/timel
 import { reviewQuarters } from "./public/review.js";
 import { actionState } from "./public/todo.js";
 import { inFolder } from "./folders.js";
+import { AUDIT_DAYS } from "./public/auditlist.js";
 
 const DAY = 864e5;
 const daysFrom = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / DAY);
 const addDays = (d, k) => new Date(Date.parse(`${d}T00:00:00Z`) + k * DAY).toISOString().slice(0, 10);
 const fail = (message, status = 400) => { throw Object.assign(new Error(message), { status }); };
-export const NO_CONTACT = 7, AUDIT_DAYS = 90;
+export const NO_CONTACT = 7;
+export { AUDIT_DAYS };
 
 // r: the tenant with their saved state merged in (notes, proofs, risks with plans, reviews, requests), as GET /api/residents gives it.
 // p: their property. No note text goes in a row.

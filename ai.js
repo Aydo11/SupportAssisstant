@@ -10,6 +10,7 @@ import { BLOCK_TYPES } from "./public/material.js";
 import { askAbout } from "./public/voice.js";
 import { readTell } from "./public/tell.js";
 import { noteHeadings, tapSentences, stepSentence, crmFrom } from "./public/compile.js";
+import { noteWordCount } from "./public/timeline.js";
 const TYPE_KEYS = Object.keys(TYPES);
 
 const SYSTEM = readFileSync(new URL("./prompts/system.md", import.meta.url), "utf8");
@@ -28,6 +29,7 @@ export const MODELS = {
   WEEKLY: [SONNET, "low"], DIGEST: [SONNET, "low"], ASSIST: [SONNET, "low"], SEARCH: [SONNET, "low"], PAGEHELP: [SONNET, "low"], COUNCILLINES: [SONNET, "low"],
   // Haiku: short, frequent jobs whose reply code checks or a person confirms.
   WELFARE: [HAIKU, "medium"], SORT: [HAIKU, "low"], COLUMNS: [HAIKU, "low"],
+  ADVISE: [HAIKU, "low"], // advice as you go in the session: a short suggestion under the instant card; code strips services, numbers and links
 };
 export const modelFor = (mode, env = process.env) => env[`AI_MODEL_${mode}`]?.trim() || MODELS[mode]?.[0] || DEFAULT_MODEL;
 // Server-side refusal fallback: only these models take it (Haiku 5.5 has none; an unknown override gets none rather than a 400).
@@ -116,6 +118,8 @@ export const schemas = {
     flags: z.array(z.object({ code: z.enum(FLAG_CODES), detail: z.string(), source: z.string() })),
   }),
   WELFARE: z.object({ line: z.string() }),
+  // Advice as you go (public/advice.js cleanAiAdvice keeps 1 or 2 of each and drops any service, number or link).
+  ADVISE: z.object({ why: z.string(), askNow: z.array(z.string()), doNow: z.array(z.string()), safeguarding: z.boolean() }),
   // "Tell me about the visit": the worker's own account read into the write-up boxes. "" / [] / null for anything not said. Code checks it (public/tell.js).
   TELL: z.object({ contactKind: z.enum(["session", "welfare", "phone", "missed", "noaccess"]), mode: z.string(), where: z.string(), minutes: z.number().nullable(), start: z.string(),
     did: z.string(), residentDid: z.string(), outcome: z.string(), quotes: z.array(z.string()), presented: z.array(z.string()), safeguarding: z.enum(["", "none", "concern"]), safeguardingNote: z.string(),
@@ -259,11 +263,11 @@ export function costSummary(log = [], now = new Date()) {
 
 // The full note (rmsDetails) has a word cap. Over it: one more try that cuts, keeping every fact; never padded.
 export async function writeNote(input, max, askFn = ask) {
-  const words = (t) => String(t ?? "").split(/\s+/).filter(Boolean).length;
+  const words = noteWordCount; // headings, dates and times don't count
   const note = await askFn("WRITE", input);
   const n = words(note.rmsDetails);
   if (n <= max) return note;
-  const again = await askFn("WRITE", `${input}\n\nTOO LONG: your rmsDetails had ${n} words. Write everything again with rmsDetails at most ${max} words: keep every fact and the resident's words exactly, and cut repeats, filler and restated labels first.`);
+  const again = await askFn("WRITE", `${input}\n\nTOO LONG: your rmsDetails had ${n} words. Write everything again with rmsDetails at most ${max} words (not counting the paragraph headings, dates and times): keep every fact and the resident's words exactly, and cut repeats, filler and restated labels first.`);
   return words(again.rmsDetails) < n ? again : note;
 }
 
@@ -722,6 +726,8 @@ const mocks = {
     return { text, questions: [...new Set(questions)].slice(0, 2) };
   },
   // Mock: the same plain write-up the seed uses, from only the answers given. It says things another way when told a sentence was already used.
+  // A fixed answer, so --demo and the tests can show the AI part of advice as you go.
+  ADVISE: () => ({ why: "What they said could affect their home, money or safety.", askNow: ["What happened, in your own words?"], doNow: ["Write down what they said, word for word."], safeguarding: false }),
   WELFARE: (ctx) => {
     const name = ctx.match(/RESIDENT: (\w+)/)[1], w = readAnswers(ctx.split("WELFARE CHECK ANSWERS")[1] ?? "");
     let n = /DO NOT REPEAT/.test(ctx) ? 1 : 0;

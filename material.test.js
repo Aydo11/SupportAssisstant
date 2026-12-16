@@ -34,6 +34,20 @@ test("every kind has a template that draws, and makes a PDF, with no AI", () => 
   assert.deepEqual(new Set(Object.keys(KINDS).flatMap((k) => template(k).blocks.map((b) => b.type))), new Set(BLOCK_TYPES));
 });
 
+test("the sheet view: a header with who it is for, an icon on each section, the safety box marked, soft headings in the PDF", () => {
+  const m = template("coping", { first: "Alex", serviceId: "mon" });
+  const html = sheetHtml(m, { services: [svc], first: "Alex", icon: (n) => `<i data-i="${n}"></i>` });
+  assert.match(html, /<header class="mt-head">.*Pathway template.*For Alex.*Alex&#39;s coping plan/s);
+  assert.match(html, /<section class="mt-block mt-means mt-safe"><h3><span class="mt-ico" aria-hidden="true"><i data-i="lifebuoy">/); // "call 999" stands out
+  assert.match(html, /<div class="mt-svc">.*Money Example/s);
+  assert.equal((html.match(/class="mt-ico"/g) ?? []).length, m.blocks.length + 1); // every section, and For the worker
+  assert.doesNotMatch(sheetHtml(m), /For Alex|<svg/); // the server has no icons and no name unless given
+  const blocks = sheetBlocks(m, { services: [svc] });
+  assert.ok(blocks.filter((b) => b.h2).every((b) => b.band === "soft"));
+  assert.equal(blocks.find((b) => b.p?.includes("999")).bold, true);
+  assert.match(pdfText(makePdf(blocks, "x")), /0\.89 0\.95 0\.93 rg/); // the pale brand band
+});
+
 test("the right kinds for the right risk areas; anything else gets the general sheet", () => {
   const want = {
     "Money and rent": ["budget", "bills"], "Money and debt": ["budget", "bills"], "Mental health": ["coping", "goodBad"], "Self-harm and suicide": ["coping", "goodBad"],

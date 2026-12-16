@@ -3,6 +3,7 @@ import { createServer } from "node:http";
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
 import { clash } from "./public/drafts.js";
 import { cleanTaps, welfareAnswers, sameAsLast, sameLine } from "./public/welfare.js";
+import { cleanAttempt, attemptNote, missedInRow, tellsManager, WORRIES } from "./public/attempt.js";
 import { extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash, createHmac, randomUUID, randomBytes } from "node:crypto";
@@ -12,10 +13,12 @@ import { checkFile, ragFor, finalScores, auditPrompt, scoreNote } from "./audit.
 import { redactor } from "./redact.js";
 import { analyseLog } from "./supportlog.js";
 import { tick, dayAudit, trend, ukDay, ukTime } from "./daily.js";
+import { pronounLine } from "./public/wording.js";
 import { workerAudit, summary, listFor, canOpen } from "./workeraudit.js";
 import { newResident } from "./residents.js";
 import { checkForms } from "./assessment.js";
 import { closePlan, planWeek } from "./public/stay.js";
+import { checkEdit, resuggestWeeks, riskSuggestions, isCurrent } from "./public/riskedit.js";
 import { swapWeeks, swapProblems, needsReview, MAX_CHECK_INS } from "./public/swap.js";
 import { stopsFor } from "./public/journey.js";
 import { forcedCheckIns, otherFocus, chosenLine, planAfterSession, thisWeekOf } from "./public/focus.js";
@@ -43,7 +46,7 @@ import { makeMaterial } from "./public/material.js";
 import { prepSig, staleWhy, afterLine, carried, nextOptions } from "./public/nextprep.js"; // next visit's Get ready, made after signing
 import { sheetFacts, pickActivity } from "./public/personal.js";
 import { runOnce, nextRunning } from "./nextjob.js";
-import { openItems } from "./public/timeline.js";
+import { openItems, typedWords, keepTold, noteWordCount } from "./public/timeline.js";
 import { dueOf } from "./public/rmssteps.js";
 import { login, newSession, sessionFor, sessionCookie, endSessions, whoOf, gate, setAccount, changePassword, hashPassword, accountOp, statusOf, tempPassword } from "./auth.js";
 import { checkElaborate, elabInput, shortAsks, stripAdded } from "./public/aicore.js";
@@ -129,7 +132,7 @@ onUsage((row) => { store._aiCosts.push(row); store._aiCosts.splice(0, store._aiC
 // shortcut: one directory for the whole organisation, like _settings; a per-provider list would be keyed here.
 store._services ??= SERVICE_SEED.map((x) => ({ ...x }));
 // How many tenants one key worker should have. Over it shows as overloaded on the Staff pages.
-const CASELOAD_TARGET = 20, caseloadTarget = () => store._settings.caseloadTarget ?? CASELOAD_TARGET;
+const CASELOAD_TARGET = 20, caseloadTarget = () => store._settings.caseloadTarget ?? CASELOAD_TARGET, targetFor = (s) => s?.caseload ?? caseloadTarget();
 // signWithinMins (Settings): new sessions get it, and each file carries it so Get ready can say it with no signal.
 const SIGN_DEFAULT = SESSION_RULES.signWithinMins;
 const setContact = () => { SESSION_RULES.signWithinMins = store._settings.signWithinMins ?? SIGN_DEFAULT; residents.forEach((r) => { r.contactDays = store._settings.contactDays; r.signWithinMins = SESSION_RULES.signWithinMins; r.checkMode = checkMode(); }); };
@@ -169,7 +172,7 @@ const tenantSigOf = (t, how) => {
 };
 const signed = (by, sess) => ({ startedAt: sess?.startedAt ?? new Date().toISOString(), signedAt: new Date().toISOString(), signedBy: String(by ?? "") });
 // workerTyped: words in "What you did" minus the words Elaborate added (the worker may type more after accepting a rewrite).
-const wordCounts = (i, note) => ({ workerTyped: Math.max(0, wordCount(i.summary) - Math.max(0, Number(i.aiAddedWords) || 0)), afterElaborate: wordCount(i.summary), fullDetails: wordCount(note.rmsDetails),
+const wordCounts = (i, note) => ({ workerTyped: Math.max(0, wordCount(i.summary) - Math.max(0, Number(i.aiAddedWords) || 0)), afterElaborate: wordCount(i.summary), fullDetails: noteWordCount(note.rmsDetails),
   minDid: SESSION_RULES.minWordsDid, minDetails: SESSION_RULES.minWordsDetails });
 const state = (id) => (store[id] ??= { roadmap: null, prep: null, draft: null, notes: [] });
 // Properties live apart from residents (kept out of git). Residents link to one by id; the first start migrates their property names.
@@ -260,10 +263,10 @@ const welfareInput = (b) => {
 const applyForms = (r) => {
   const a = state(r.id).assessments?.at(-1);
   if (!a) return;
-  r.risks = a.risks;
+  r.risks = a.risks.filter(isCurrent); // "No longer current" risks stay in the version, off the live list
   r.goals = a.goals;
   r.documents = { ...r.documents,
-    risk: `${formLabel("risk", r.formSet)} (uploaded ${a.date}), scored 1-10. ${a.risks.map((k) => `${k.name}: ${k.score}${k.original ? ` (on the form: ${k.original})` : ""}${k.planText ? ` (plan: ${k.planText})` : " (no plan)"}`).join(". ")}.`,
+    risk: `${formLabel("risk", r.formSet)} (${a.edit ? "updated" : "uploaded"} ${a.date}), scored 1-10. ${r.risks.map((k) => `${k.name}: ${k.score}${k.original ? ` (on the form: ${k.original})` : ""}${k.planText ? ` (plan: ${k.planText})` : " (no plan)"}`).join(". ")}.`,
     plan: `${formLabel("plan", r.formSet)} goals: ${a.goals.map((g, i) => `${i + 1}) ${g.text}`).join(" ")}`, ...(a.needs && { needs: a.needs }) };
 };
 residents.forEach(applyForms);
@@ -352,6 +355,7 @@ const context = (r) => {
   const notes = allNotes(r).slice(-3).map((n) => `${n.date} (${n.worker}${n.contact ? `, ${n.contact}` : ""}): ${n.text}${n.nextSteps?.length ? ` AGREED NEXT STEPS: ${n.nextSteps.map((x) => `${x.text}${x.due ? ` by ${x.due}` : ""}`).join("; ")}` : ""}`).join("\n");
   const lastAnalysis = Object.entries(s.analyses ?? {}).filter(([, a]) => a.result).sort(([, a], [, b]) => a.at.localeCompare(b.at)).at(-1)?.[1];
   return `RESIDENT: ${r.name}, ${r.age}. ${r.room}. Moved in ${r.moveIn} (week ${weeksIn(r)}). Usual worker: ${r.worker}.
+PRONOUNS: ${pronounLine(r.pronouns)}
 FORM CODES: ${codesLine(r.formSet)}
 PREFERENCES: ${r.preferences}
 NEEDS ASSESSMENT: ${r.documents.needs}
@@ -404,7 +408,27 @@ const makeNext = (r, by) => runOnce(r.id, async () => {
   s.nextPrep = { ...p, auto: { id, week, created: s.nextMade.created, at, noteId: last.id, noteDate: last.date, forDate, sig: prepSig(v), draft: true } };
   save();
 });
-const fullOf = (r, me) => ({ ...r, nextBusy: !!nextRunning(r.id), workerOffList: offList(r), weeksIn: weeksIn(r), ...state(r.id), risks: withPlans(r.risks, state(r.id).riskPlans), photo: photoOut(state(r.id).photoLog), photoLog: undefined, typing: undefined, typingSaved: draftLine(me, state(r.id)), notes: allNotes(r), proofs: allProofs(r), files: formFiles(r), requests: reqsOf(r.id) });
+// Possible risks from the last 8 weeks of signed sessions (public/riskedit.js). Each is logged once, the first time it shows.
+const riskSuggest = (r) => {
+  const s = state(r.id), since = new Date(Date.now() - 56 * 864e5).toISOString().slice(0, 10);
+  const list = riskSuggestions({ notes: allNotes(r), flags: s.flags ?? [], risks: r.risks, handled: s.riskHandled ?? [], since });
+  const fresh = list.filter((x) => !(s.riskSeen ??= []).includes(x.key));
+  if (fresh.length) {
+    for (const x of fresh) { s.riskSeen.push(x.key); riskLog({ name: "Pattern check", role: "system" }, r, "risk-suggested", `${x.kind === "new" ? "Possible new risk" : "Possible change"}: ${x.name} ("${x.words}"), from the session on ${x.date}`, "shown on the profile"); }
+    save();
+  }
+  return list;
+};
+const riskLog = (who, r, action, what, outcome) => (store._aiLog ??= []).push({ at: new Date().toISOString(), who: who.name, role: who.role, action, what: `${r.name}: ${String(what).slice(0, 280)}`, outcome, residentId: r.id });
+// The latest version's risks, closed ones too: what an edit starts from.
+const riskBase = (r) => { const s = state(r.id), a = s.assessments?.at(-1); return withPlans(a ? a.risks : r.risks, s.riskPlans); };
+// The weekly plan after a risk change: only weeks after this one change (resuggestWeeks).
+const riskRoadmap = (r, before, after) => {
+  const plan = state(r.id).roadmap;
+  if (!plan) return { weeks: null, changed: [] };
+  return resuggestWeeks(plan.weeks, before.filter(isCurrent), after, planWeek(plan.start ?? r.moveIn, todayIso()), r.name.split(" ")[0]);
+};
+const fullOf = (r, me) => ({ ...r, riskSuggestions: riskSuggest(r), nextBusy: !!nextRunning(r.id), workerOffList: offList(r), weeksIn: weeksIn(r), ...state(r.id), risks: withPlans(r.risks, state(r.id).riskPlans), photo: photoOut(state(r.id).photoLog), photoLog: undefined, typing: undefined, typingSaved: draftLine(me, state(r.id)), notes: allNotes(r), proofs: allProofs(r), files: formFiles(r), requests: reqsOf(r.id) });
 
 // Field-by-field values for the RMS support log, plus the long Full Details. Only built for a signed, non-RED note.
 const ukDate = (iso) => (isDate(iso) ? iso.split("-").reverse().join("/") : "");
@@ -428,6 +452,12 @@ const tellManager = (r, noteId, type, what, by) => {
   const manager = store._staff.find((x) => x.name === r.worker)?.manager || store._staff.find((x) => x.name === by)?.manager || "the team manager", at = new Date().toISOString();
   (state(r.id).flags ??= []).push({ id: `f${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, noteId, source: "entry", type: "safeguarding", rule: type, text: "", reason: `${type} recorded by ${by}: ${what}`.slice(0, 300), by, at, status: "open", alert: manager });
   return { name: manager, at };
+};
+// The same alert as the session's Worried? button (POST /api/concern): an open safeguarding flag the manager sees.
+const raiseConcern = (r, text, me) => {
+  const f = { id: `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, noteId: "concern", source: "concern", type: "safeguarding", text, reason: `Concern raised by ${me.name}: ${text}`, by: me.name, role: me.role, at: new Date().toISOString(), status: "open", alert: "Team manager" };
+  (state(r.id).flags ??= []).push(f);
+  return f;
 };
 const nextNoteId = (r) => `${r.id}-a${state(r.id).notes.length}`;
 
@@ -531,15 +561,22 @@ const routes = {
   // Who opened which tenant's file, other than their key worker. Append-only. Admins and auditors only (access.js).
   "GET /api/access-log": () => [...(store._accessLog ?? [])].reverse().slice(0, 500),
   // A visit that did not happen. Recorded by the worker, no AI.
+  // With b.attempt (the guided "No answer" flow, public/attempt.js): what was tried and when, any worries, and the next attempt as a next step.
+  // Any worry, or 3 missed in a row, goes on the manager's list as an Urgent item.
   "POST /api/missed": (r, b, _, me) => {
-    const date = String(b.date || ""), worker = me.name, reason = String(b.reason || "").trim(), mode = MISSED_MODES.includes(b.mode) ? b.mode : "No Access", type = sessionType(b.type);
+    const date = String(b.date || ""), worker = me.name, reason = String(b.reason || "").trim().slice(0, 500), mode = MISSED_MODES.includes(b.mode) ? b.mode : "No Access", type = sessionType(b.type);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > todayIso()) bad("Give the date of the missed visit (not in the future).");
-    if (!worker || !reason) bad("Add your name and what happened.");
-    const text = `Missed visit (${mode}): ${reason}`;
+    const a = b.attempt ? cleanAttempt(b.attempt, todayIso()) : null;
+    if (!worker || (!reason && !a)) bad("Add your name and what happened.");
+    const notes = allNotes(r), inRow = missedInRow([...notes, { date, title: "Missed visit", createdAt: new Date().toISOString() }]), noteId = nextNoteId(r);
+    const text = a ? `Missed visit (${mode}): ${attemptNote(a, r.name.split(" ")[0], { inRow, line: reason })}` : `Missed visit (${mode}): ${reason}`;
+    const why = tellsManager(a ?? {}, inRow) && [a?.worries.length && `worries: ${a.worries.map((k) => WORRIES.find((x) => x[0] === k)[1].toLowerCase()).join(", ")}`, inRow >= 3 && `missed ${inRow} visits in a row`].filter(Boolean).join("; ");
+    const managerTold = why ? tellManager(r, noteId, "Missed visit", `${a ? `no answer at ${a.arrived}` : reason} (${why}).${a ? ` Next attempt ${ukDate(a.next.date)}.` : ""}`, worker) : null;
     state(r.id).notes.push({ date, created: todayIso(), createdAt: new Date().toISOString(), worker, contact: mode, supportType: type, title: "Missed visit", text, ...signed(worker),
-      rms: rmsRow({ date, type, mode, details: text, by: worker }) });
+      inRow, managerTold, ...(a && { attempt: a, nextSteps: [{ text: `Next attempt: ${a.next.how.toLowerCase()}`, due: a.next.date, who: worker }] }),
+      rms: rmsRow({ date, type, mode, followUp: a?.next.date, details: text, by: worker }) });
     save();
-    return { ok: true };
+    return { ok: true, noteId, inRow, managerTold };
   },
   // Profile photo: upload (needs the resident's consent), replace (the old file stays), remove or withdraw consent (hides it).
   "POST /api/photo": (r, b, _, me) => photoOp((state(r.id).photoLog ??= []), b, me, PHOTO_DIR(r.id), true),
@@ -657,7 +694,7 @@ const routes = {
     const team = ["admin", "auditor"].includes(me.role) ? null : teamUnder(store._staff, me.name).add(me.name), mine = (n) => !team || team.has(n);
     const count = new Map(); for (const r of current()) count.set(r.worker, (count.get(r.worker) ?? 0) + 1);
     const acct = (n) => store._accounts.find((a) => a.name === n);
-    return { staff: store._staff.filter((s) => mine(s.name)).map((s) => ({ ...s, notes: undefined, tenants: count.get(s.name) ?? 0, status: statusOf(acct(s.name), s), lastLogin: acct(s.name)?.lastLogin ?? null })),
+    return { staff: store._staff.filter((s) => mine(s.name)).map((s) => ({ ...s, notes: undefined, tenants: count.get(s.name) ?? 0, target: targetFor(s), status: statusOf(acct(s.name), s), lastLogin: acct(s.name)?.lastLogin ?? null })),
       log: store._staffLog.filter((e) => mine(e.name)).slice(-50), target: caseloadTarget(),
       accounts: me.role === "admin" ? Object.fromEntries(store._accounts.map((a) => [a.name, { username: a.username, mustChange: a.mustChange, locked: a.locked || a.lockedUntil > Date.now() }])) : {} };
   },
@@ -672,7 +709,7 @@ const routes = {
     const moves = residents.flatMap((r) => (state(r.id).keyWorkers ?? []).filter((e) => e.worker === name || e.from === name).map((e) => ({ kind: "assign", resident: r.name, ...e })));
     const history = [...store._staffLog.filter((e) => e.name === name), ...moves].sort((x, y) => String(y.at).localeCompare(String(x.at))).slice(0, 300);
     const assignable = ["admin", "auditor"].includes(me.role) ? store._staff : store._staff.filter((s) => s.name === me.name || teamUnder(store._staff, me.name).has(s.name));
-    return { person: row, target: caseloadTarget(), history: history.map((e) => ({ ...e, resident: e.resident ?? byId.get(e.id) })),
+    return { person: row, target: targetFor(row), teamTarget: caseloadTarget(), history: history.map((e) => ({ ...e, resident: e.resident ?? byId.get(e.id) })),
       account: { status: statusOf(a, row), lastLogin: a?.lastLogin ?? null, mustChange: !!a?.mustChange, ...((admin || self) && { username: a?.username ?? "" }) },
       tenants: caseRows().filter((x) => x.worker === name && !x.archived && me.see(x)),
       can: { edit: admin, assign: lead && me.role !== "worker", self },
@@ -923,6 +960,45 @@ const routes = {
     save();
     intakes.delete(String(b.token));
     return { id: r.id };
+  },
+  // Change the risk assessment between reviews (public/riskedit.js). Check shows what would change, Save keeps a new version.
+  // Nothing is overwritten: each save is a new dated version with who and why; the old ones stay readable.
+  "POST /api/risks/check": (r, b) => {
+    const before = riskBase(r), e = checkEdit(before, b.risks, b.reason);
+    if (e.problems.length) bad(e.problems[0]);
+    return { changes: e.changes, alerts: e.alerts, roadmap: riskRoadmap(r, before, e.risks).changed };
+  },
+  "POST /api/risks/save": (r, b, _, me) => {
+    const s = state(r.id), before = riskBase(r), e = checkEdit(before, b.risks, b.reason), reason = String(b.reason).trim().slice(0, 300);
+    if (e.problems.length) bad(e.problems[0]);
+    if (e.alerts.length && b.managerTold !== true) bad("Tick that you will follow Valor's safeguarding procedure and tell your manager today.");
+    const from = b.from && riskSuggest(r).find((x) => x.key === b.from), at = new Date().toISOString(), date = todayIso(), last = s.assessments?.at(-1);
+    s.baseline ??= r.risks;
+    (s.assessments ??= []).push({ date, at, by: me.name, role: me.role, edit: true, reason, changes: e.changes, files: [], problems: 0, riskForm: true,
+      goals: last?.goals ?? r.goals ?? [], ...(last?.needs && { needs: last.needs }), risks: e.risks, ...(e.alerts.length && { alerts: e.alerts, managerTold: true }), ...(from && { from: { noteId: from.noteId, date: from.date, area: from.area } }) });
+    if (e.alerts.length) tellManager(r, "risk", "Risk assessment", `${e.alerts.join(" ")} Why: ${reason}`, me.name); // goes on the manager's list as an Urgent item
+    applyForms(r);
+    riskLog(me, r, "risk-edit", `Risk assessment version ${s.assessments.length}: ${e.changes.join(" ")} Why: ${reason}`, e.alerts.length ? `saved; ${me.name} ticked to follow the safeguarding procedure and tell their manager` : "saved");
+    if (from) { (s.riskHandled ??= []).push({ area: from.area, date: from.date, noteId: from.noteId, action: "accepted", by: me.name, at }); riskLog(me, r, "risk-accepted", `Possible risk ${from.area} from the session on ${from.date}`, "added to the assessment"); }
+    const map = riskRoadmap(r, before, e.risks), plan = s.roadmap;
+    if (map.changed.length && b.roadmap === "accept") {
+      const version = (plan.versions ??= []).push({ version: plan.versions.length + 1, weeks: plan.weeks, until: at, by: me.name, reason: `Risk assessment changed: ${reason}`, via: "risk change" }) + 1;
+      plan.weeks = map.weeks;
+      (plan.riskUpdates ??= []).push({ date, at, by: me.name, reason, changed: map.changed, version });
+      riskLog(me, r, "roadmap-updated", `Weeks ${map.changed.map((c) => c.week).join(", ")} re-suggested after the risk change`, "accepted");
+    } else if (map.changed.length) riskLog(me, r, "roadmap-updated", `Weeks ${map.changed.map((c) => c.week).join(", ")} could change after the risk change`, "kept as it was");
+    save();
+    return { ok: true, version: s.assessments.length, roadmap: b.roadmap === "accept" ? map.changed : [] };
+  },
+  // "Not now" on a suggested risk: needs a reason, hides that area's suggestions up to that session. The assessment does not change.
+  "POST /api/risks/dismiss": (r, b, _, me) => {
+    const s = state(r.id), x = riskSuggest(r).find((y) => y.key === b.key), reason = String(b.reason ?? "").trim().slice(0, 300);
+    if (!x) bad("That suggestion is no longer showing.");
+    if (!reason) bad("Say why not now, in one line.");
+    (s.riskHandled ??= []).push({ area: x.area, date: x.date, noteId: x.noteId, action: "not now", reason, by: me.name, at: new Date().toISOString() });
+    riskLog(me, r, "risk-not-now", `Possible risk ${x.name} from the session on ${x.date}. Why: ${reason}`, "not added");
+    save();
+    return { ok: true };
   },
   // Guided risk assessment (public/riskq.js). Drafts are kept per worker so they can stop and come back; nothing counts until signed.
   "POST /api/guided/list": (r, _, __, me) => Object.entries(store._guided ?? {}).filter(([, d]) => d.owner === me.name && d.residentId === (r?.id ?? "")).map(([draftId, d]) => ({ draftId, ...d })),
@@ -1238,7 +1314,7 @@ const routes = {
     save();
     return s.prep;
   },
-  "POST /api/write": async (r, b) => {
+  "POST /api/write": async (r, b, _, me) => {
     const s = state(r.id), sess = openSession(s), words = String(b.words || "").trim();
     // The worker can say the session was today or yesterday; never in the future, never past the 48-hour rule.
     const when = sessionDateProblem(b.date || sess.date, /^\d{2}:\d{2}$/.test(b.start ?? "") ? b.start : "");
@@ -1249,6 +1325,10 @@ const routes = {
     if ((b.followUps || []).some((f) => f.status === "dropped" && !String(f.reason || "").trim())) bad("Give the reason for each action you drop.");
     if ("safeguarding" in b && !["none", "concern"].includes(b.safeguarding)) bad("Answer the safeguarding check: any concerns today?");
     const line = (x) => String(x ?? "").replace(/\s*\n\s*/g, " ").trim();
+    // "Yes, I'm worried" in the write-up tells the manager like the Worried? button: once, so not again when Worried? was
+    // already pressed for this session or the write-up is redrafted.
+    if (b.safeguarding === "concern" && line(b.safeguardingNote) && !(s.flags ?? []).some((f) => f.source === "concern" && ukDay(f.at) >= sess.date))
+      raiseConcern(r, line(b.safeguardingNote).slice(0, 1000), me ?? { name: b.worker || r.worker, role: "worker" });
     const visit = "safeguarding" in b ? `\nABOUT THE VISIT: ${b.start ? `started ${b.start}` : "[start NOT GIVEN]"}, ${b.duration || "[length NOT GIVEN]"}, ${b.how || "in person"}, at ${line(b.location) || "[place NOT GIVEN]"}. Who was there: ${line(b.present) || "[NOT GIVEN]"}.${b.interpreter ? ` Interpreter: ${line(b.interpreter)}.` : ""}
 HOW THE RESIDENT PRESENTED (worker's observation): ${[...(b.presented || []), line(b.presentedNote)].filter(Boolean).join("; ") || "[NOT GIVEN]"}
 ROOM OR HOME: ${line(b.home) || "[NOT GIVEN]"}
@@ -1262,6 +1342,7 @@ BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[
       ...(prompts.length ? [`RMS PROMPTS (worker's answers, use them where they fit): ${prompts.map(([q, a]) => `${q}: ${a}`).join("; ")}`] : [])].join("\n");
     const input = `${context(r)}\n\nSESSION: ${b.duration || "[NOT GIVEN]"}, ${b.how || "in person"}. Worker: ${b.worker || r.worker}.${visit}\n${answers}\nWORKER SUMMARY:\n${String(b.summary || "").replace(/\s*\n\s*/g, " ")}\nSESSION DATE: ${sess.date}\nSTART: ${b.start || ""}\nNEXT PLANNED SESSION: ${nextSessionDate(allNotes(r).filter((n) => n.contact !== "Missed").map((n) => n.date), sess.date)}${s.prep?.choice ? `\nFOCUS CHOSEN: ${s.prep.choice.title}. ${s.prep.choice.by === "resident" ? `${r.name.split(" ")[0]} chose it (the resident's choice)` : s.prep.choice.by === "picked" ? `Picked from the plan and risks (${s.prep.choice.why}); ${s.prep.choice.worker} kept it` : `${s.prep.choice.worker} chose it because ${r.name.split(" ")[0]} didn't mind`}.` : ""}\nRISKS WORKED ON (risk assessment): ${(b.risks || []).map((n) => `${n} (risk score ${r.risks.find((k) => k.name === n)?.score ?? "[NOT GIVEN]"})`).join("; ") || "[NOT GIVEN]"}\nSUPPORT PLAN GOALS WORKED ON: ${(b.goals || []).join("; ") || "[NOT GIVEN]"}\n${notSaid(words) ? `RESIDENT'S OWN WORDS: none: ${notSaidLine(r.name.split(" ")[0], notSaid(words))} (say so plainly: no quote, rating or feeling for them)` : `RESIDENT'S OWN WORDS (quote exactly): "${words}"`}${(b.stepResults || []).length ? `\nSTEP RESULTS (the worker's taps; each means only what it says): ${b.stepResults.map(line).join("; ")}` : ""}\nFOLLOW-UP FROM LAST TIME: ${(b.followUps || []).map((f) => `${f.text}: ${f.status}${f.cameOf ? `, ${f.cameOf}` : ""}${f.reason ? ` (dropped: ${f.reason})` : ""}`).join("; ") || "none"}\nPROOF SAVED: ${[b.proof, ...(b.proofNames || [])].filter(Boolean).join("; ") || "none"}${b.outcome ? `\nWHAT CAME OUT OF IT (worker): ${String(b.outcome).replace(/\s*\n\s*/g, " ")}` : ""}${(b.actions || []).length ? `\nACTIONS: ${b.actions.map((a) => `${a.text} (${a.status})`).join("; ")}` : ""}${(b.nextSteps || []).length ? `\nAGREED NEXT STEPS: ${b.nextSteps.map((x) => `${x.text}${x.due ? ` by ${x.due}` : ""}${x.who ? `, ${x.who}` : ""} [idea: ${ideaLabel(ideaOf(x.idea), r.name.split(" ")[0], b.worker || r.worker)}${sizeOf(x.size) ? `; ${SIZES[x.size].toLowerCase()}` : ""}]`).join("; ")}` : ""}${String(b.wentWell ?? "").trim() ? `\nWHAT'S GOING WELL (resident's words, quote exactly): ${String(b.wentWell).trim().slice(0, 300)}` : ""}${b.felt?.pick ? `\nHOW THE RESIDENT FELT IT WENT: ${feltLine("", { pick: b.felt.pick, words: String(b.felt.words ?? "").trim().slice(0, 300) }).replace(/^ said today felt: /, "")}` : ""}${s.prep?.guide?.material?.title ? `\nMATERIAL USED: ${s.prep.guide.material.title}` : ""}${String(b.tell ?? "").trim() ? `\nTOLD BY THE WORKER (Tell me about the visit, their own account): ${line(b.tell).slice(0, 3000)}` : ""}${gaps.length ? `\nWORKER'S ANSWERS TO EARLIER QUESTIONS (facts, in the worker's words): ${gaps.map((g) => `${g.q} Answer: ${g.a}`).join(" | ")}` : ""}`;
     const note = await writeNote(input, SESSION_RULES.maxWordsDetails, ask);
+    if (b.safeguarding === "concern") keepTold(note, line(b.safeguardingNote));
     if (b.safeguarding === "concern") { note.safeguardingFlag = true; note.safeguardingMessage ||= "A safeguarding concern was raised in this session. Follow the safeguarding procedure now and tell your manager or on-call."; }
     // The outcome always has its own place: "What came out of it" and "What changed" (their words, exactly) in the note, CRM summary and RMS text.
     const quoteLine = notSaid(words) ? `${notSaidLine(r.name.split(" ")[0], notSaid(words))}.` : `${r.name.split(" ")[0]} said: "${words}"`, cameOut = String(b.outcome || "").trim() || "[NOT GIVEN]";
@@ -1284,12 +1365,12 @@ BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[
     note.crmSummary = withOutcome(crmFrom(note.rmsDetails, first)); // the CRM summary is cut from the same compiled note: the same facts
     // Suggested next steps (only when the worker picked none): only from this session's own words; dates the session did not give become "suggested date — confirm".
     const said = [b.summary, b.outcome, words, b.linked, ...(b.answers || []).map((a) => a.a), ...(b.actions || []).map((a) => a.text)].filter(Boolean).join("\n");
-    // Full note short of the 300-word aim: the facts did not stretch, so ask the worker 1 to 3 questions instead of padding.
-    const short = wordCount(note.rmsDetails) < SESSION_RULES.aimWordsDetails;
+    // Full note short of the 350-word aim: the facts did not stretch, so ask the worker 1 to 3 questions instead of padding.
+    const short = noteWordCount(note.rmsDetails) < SESSION_RULES.aimWordsDetails;
     const draftGaps = short ? [...new Set([...gapQuestions({ ...b, gapAnswers: gaps }, r.name.split(" ")[0]), ...(note.questionsBeforeApproval || [])])].slice(0, 3) : [];
     const draft = { checkMode: checkMode(), note, input: b, gaps: draftGaps, suggested: (b.nextSteps || []).length ? [] : checkSuggestions(note.suggestedSteps, { sources: said, nextSession: nextSessionDate(allNotes(r).filter((n) => n.contact !== "Missed").map((n) => n.date), sess.date) }) };
     // Code check on the long RMS version: nothing the session and file do not contain. Any problem makes the draft RED (see auditDraft).
-    draft.rmsProblems = rmsProblems(note.rmsDetails, { answers: [words, ...(b.answers || []).map((a) => a.a), b.wentWell, b.felt?.words, b.tell], sources: `${input}\n${todayIso()}`,
+    draft.rmsProblems = rmsProblems(note.rmsDetails, { answers: typedWords(b), sources: `${input}\n${todayIso()}`,
       earlier: allNotes(r).map((n) => ({ text: n.rms?.details ?? n.text })) });
     await Promise.all([auditDraft(r, draft), judge(r, draft)]);
     s.draft = draft;
@@ -1550,8 +1631,7 @@ BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[
   "POST /api/concern": (r, b, _, me) => {
     const text = String(b.text ?? "").trim().slice(0, 1000);
     if (!text) bad("Say what the concern is.");
-    const f = { id: `c${Date.now().toString(36)}`, noteId: "concern", source: "concern", type: "safeguarding", text, reason: `Concern raised by ${me.name}: ${text}`, by: me.name, role: me.role, at: new Date().toISOString(), status: "open", alert: "Team manager" };
-    (state(r.id).flags ??= []).push(f);
+    const f = raiseConcern(r, text, me);
     save();
     return f;
   },
@@ -1962,7 +2042,16 @@ routes["GET /api/chats/audit"] = (_, __, url, me) => {
   return [...store._chatLog.filter((e) => e.chat === chat.id)].reverse();
 };
 
-const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json", ".mp4": "video/mp4", ".jpg": "image/jpeg", ".webp": "image/webp" };
+const VENDOR = {
+  "/vendor/transformers.min.js": "@huggingface/transformers/dist/transformers.min.js",
+  "/vendor/ort-wasm-simd-threaded.asyncify.mjs": "onnxruntime-web/dist/ort-wasm-simd-threaded.asyncify.mjs",
+  "/vendor/ort-wasm-simd-threaded.asyncify.wasm": "onnxruntime-web/dist/ort-wasm-simd-threaded.asyncify.wasm",
+  "/vendor/ort-wasm-simd-threaded.mjs": "onnxruntime-web/dist/ort-wasm-simd-threaded.mjs",
+  "/vendor/ort-wasm-simd-threaded.wasm": "onnxruntime-web/dist/ort-wasm-simd-threaded.wasm",
+};
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".wasm": "application/wasm", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json", ".mp4": "video/mp4", ".jpg": "image/jpeg", ".webp": "image/webp" };
+// pdf.js (Mozilla, Apache-2.0) for the file viewer (public/viewer.js): only these two files, from node_modules, so it never comes from a CDN.
+const PDFJS = { "/pdfjs/pdf.min.mjs": "build/pdf.min.mjs", "/pdfjs/pdf.worker.min.mjs": "build/pdf.worker.min.mjs" };
 
 // ---------- Council lists and batches (public/requests.js, councillist.js) ----------
 // Paste a council list → one batch request → each key worker told → workers mark ready → admin sends to the RSL →
@@ -2232,7 +2321,12 @@ createServer(async (req, res) => {
       if (req.method === "POST" && resident && isArchived(resident) && !OPEN_WHEN_ARCHIVED.has(url.pathname)) return send(409, { error: `${resident.name} moved out on ${new Date(store[resident.id].archived.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}. Their file is read-only.` });
       return send(200, await handler(resident, body, url, me, res));
     }
-    if (url.pathname === "/sw-files.json") return send(200, ["/", ...[...readdirSync(join(ROOT, "public")), ...readdirSync(join(ROOT, "public/flows")).map((f) => `flows/${f}`), ...readdirSync(join(ROOT, "public/redesign")).map((f) => `redesign/${f}`)].filter((f) => TYPES[extname(f)]).map((f) => `/${f}`)]); // what the service worker keeps for no signal (sw.js); flows/ holds the extra activity topics, redesign/ the page styles
+    if (url.pathname === "/sw-files.json") return send(200, ["/", ...[...readdirSync(join(ROOT, "public")), ...readdirSync(join(ROOT, "public/flows")).map((f) => `flows/${f}`), ...readdirSync(join(ROOT, "public/redesign")).map((f) => `redesign/${f}`)].filter((f) => TYPES[extname(f)]).map((f) => `/${f}`), ...Object.keys(PDFJS)]); // what the service worker keeps for no signal (sw.js); flows/ holds the extra activity topics, redesign/ the page styles
+    if (PDFJS[url.pathname]) { res.writeHead(200, { "content-type": TYPES[".mjs"], "cache-control": "no-cache" }); return res.end(readFileSync(join(ROOT, "node_modules/pdfjs-dist", PDFJS[url.pathname]))); }
+    // The on-device voice tool (public/stt.js): its code from node_modules, served here so no page needs a CDN. Only these files.
+    if (VENDOR[url.pathname]) { res.writeHead(200, { "content-type": TYPES[extname(url.pathname)], "cache-control": "no-cache" }); return res.end(readFileSync(join(ROOT, "node_modules", VENDOR[url.pathname]))); }
+    // Where the voice tool's model comes from. VOICE_MODEL_HOST: a self-hosted copy (a web address ending in /), instead of Hugging Face.
+    if (url.pathname === "/stt-config.json") return send(200, { host: process.env.VOICE_MODEL_HOST || "https://huggingface.co/", model: process.env.VOICE_MODEL || "onnx-community/whisper-tiny.en" });
     const file = normalize(join(ROOT, "public", url.pathname === "/" ? "index.html" : url.pathname));
     if (!file.startsWith(join(ROOT, "public")) || !existsSync(file)) return send(404, "Not found", "text/plain");
     // Watch and try clips (public/videos/): phones only play video sent in parts (Range). shortcut: reads the whole file, fine for short clips.

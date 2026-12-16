@@ -11,21 +11,25 @@ const initials = (n) => String(n).split(" ").map((p) => p[0]).join("").slice(0, 
 // ---------- Pattern flags ----------
 export const FLAG_TYPES = { safeguarding: "Safeguarding", compliance: "Record rule", tip: "Tip" };
 const SAFE = /\b(self[- ]harm\w*|suicid\w*|overdos\w*|abus(?:e|ed|ive|ing)|assault\w*|hit (?:me|her|him)|threat(?:en\w*|s)?|exploit\w*|county lines|cuckoo\w*|knife|knives|weapons?|domestic violence|unsafe|scared|kill (?:my|him|her)self|hurt (?:my|him|her)self|missing from home)\b/gi;
+// Which risk area a safeguarding word points to (riskedit.js suggests it as a possible risk; never a score).
+const SELF = /self[- ]harm|suicid|overdos|(?:my|him|her)self/i;
 // Everyday words for signs that Safeguarding Adults Reviews found were seen but not named (docs/safeguarding-learning.md).
 // Each asks the worker one question; never a score, never a manager alert (the worker decides).
 const SIGNS = [
   [/\b(crash(?:es|ed|ing)? (?:here|at (?:his|her|their|my) (?:place|room|flat))|(?:stay|sleep)(?:s|ed|ing)? over|new (?:friends?|mates?)|people (?:coming and going|staying)|came and went|coming and going)\b/gi,
-    "who is staying or visiting, and do they want them there? Could this be cuckooing or exploitation?"],
+    "who is staying or visiting, and do they want them there? Could this be cuckooing or exploitation?", "Safeguarding, abuse and exploitation"],
   [/\b(lent|lend(?:s|ing)?|borrow(?:ed|s|ing)?|gave (?:him|her|them) (?:money|cash)|back ?payment|money (?:went|goes|has gone|was) missing|owes? (?:him|her|them|someone))\b/gi,
-    "where did the money go, and was it their choice? Money being taken is financial abuse."],
+    "where did the money go, and was it their choice? Money being taken is financial abuse.", "Money and debt"],
   [/\b(evict\w*|notice to quit|section (?:21|8)|notice (?:was |has been )?(?:served|given)|discharged|released from (?:prison|custody|hospital)|leaving (?:prison|hospital)|due out of (?:prison|hospital))\b/gi,
-    "a move is coming. Who else needs to know, and what is the plan for the first three days?"],
+    "a move is coming. Who else needs to know, and what is the plan for the first three days?", "Housing and tenancy"],
   [/\b(refus(?:ed|es|ing)|declined|said no|didn'?t want|did not want)\b/gi,
     "why, in their words? Could they explain the risk, and could they really do what they said instead?"],
   [/\b(lifestyle choice|(?:chose|chooses|choice) to (?:drink|use))\b/gi,
     "what does the drinking or drug use mean for their health, safety and daily life? It is a need, not a 'lifestyle choice'."],
   [/\b(not eating|(?:hasn'?t|has not) eaten|out[- ]of[- ]date food|no food in|mouldy food|stopped (?:taking )?(?:his |her |their )?(?:meds|medication|medicines?)|not washing|hoard\w*|room (?:is )?(?:very )?(?:untidy|a mess|dirty|filthy))\b/gi,
-    "could this be self-neglect? Compare with last time. It can be a safeguarding concern, not only a cleaning job."],
+    "could this be self-neglect? Compare with last time. It can be a safeguarding concern, not only a cleaning job.", "Independent living skills"],
+  [/\b(missed (?:(?:his|her|their|my|a|some) )?(?:meds|medication|medicines?|tablets|pills|doses?|injection)|forg(?:o|e)t(?:s|ting)? (?:to take )?(?:(?:his|her|their|my) )?(?:meds|medication|medicines?|tablets|pills))\b/gi,
+    "how often is medicine missed, and what gets in the way? Does the GP or pharmacy know?", "Physical health"],
   [/\b(missed (?:the |his |her |their )?(?:last )?(?:\w+ )?(?:visits?|appointments?|sessions?)|no answer at the door|(?:did not|didn'?t) answer|not seen (?:for|since))\b/gi,
     "when were they last seen in person, and what is the plan to reach them? Unwilling or unable?"],
   [/\b(a ?& ?e|a and e|police (?:were |was )?called|arrested|ambulance)\b/gi,
@@ -52,8 +56,8 @@ export function patternFlags(text, ctx = {}) {
   text = String(text ?? "");
   const out = [], today = ctx.today ?? new Date().toISOString().slice(0, 10);
   const add = (type, rule, m, reason) => out.push({ type, rule, start: m.index, end: m.index + m[0].length, match: m[0], reason });
-  for (const m of text.matchAll(SAFE)) add("safeguarding", "safeguarding-word", m, `May be a safeguarding concern: tell your manager today and record who you told.`);
-  for (const [re, q] of SIGNS) for (const m of text.matchAll(re)) add("tip", "warning-sign", m, `Worth asking: ${q}`);
+  for (const m of text.matchAll(SAFE)) { add("safeguarding", "safeguarding-word", m, `May be a safeguarding concern: tell your manager today and record who you told.`); out.at(-1).area = SELF.test(m[0]) ? "Self-harm and suicide" : "Safeguarding, abuse and exploitation"; }
+  for (const [re, q, area] of SIGNS) for (const m of text.matchAll(re)) { add("tip", "warning-sign", m, `Worth asking: ${q}`); if (area) out.at(-1).area = area; }
   for (const m of text.matchAll(VAGUE)) add("tip", "talk-only", m, `Reads as talk only: say what was done or decided.`);
   for (const m of writingMistakes(text)) out.push({ type: "tip", rule: `wording-${m.rule}`, start: m.start, end: m.end, match: m.match, use: m.use, reason: WORDING_REASON[m.rule](m) });
   if (!ctx.hasProof) for (const m of text.matchAll(DONE)) add("compliance", "missing-proof", m, `Says this was done but no proof is saved: add the letter, receipt or screenshot.`);
@@ -84,6 +88,12 @@ export function patternFlags(text, ctx = {}) {
       out.push({ type: "compliance", rule: "risk-not-addressed", start: -1, end: -1, match: "", reason: `${k.name} is scored ${k.score}/10 but this note does not mention it: add a check-in or say why not.` });
   }
   return out.sort((a, b) => a.start - b.start);
+}
+
+// A box shows at most `max` warnings, but never drops a safeguarding word: those go first and always show.
+export function boxFlags(list, max = 4) {
+  const sg = list.filter((f) => f.rule === "safeguarding-word");
+  return [...sg, ...list.filter((f) => f.rule !== "safeguarding-word")].slice(0, Math.max(max, sg.length));
 }
 
 // While writing up (and in "Tell me"): what the whole write-up is still missing, worked out in code (no AI, works offline).
@@ -314,10 +324,10 @@ export function digest(data, today) {
       if (a.kind === "Review due") out.reviews.push(row(r, `Coming up: ${a.text}`));
     }
     if (contactLate(r, last ? days(last, today) : null)) out.gaps.push(row(r, last ? `No contact for ${days(last, today)} days.` : "No contact recorded yet."));
-    // A review is overdue when its date has passed and no forms were uploaded within a month before it or since.
+    // A review is overdue when its date has passed and no forms were uploaded within a month before it or since. A risk change between reviews is not a review.
     for (let m = 3; addMonths(r.moveIn, m) <= today; m += 3) {
       const due = addMonths(r.moveIn, m);
-      if (!(r.assessments ?? []).some((a) => a.date >= addMonths(due, -1))) out.reviews.push(row(r, `${m}-month review was due ${due}; no updated forms since.`));
+      if (!(r.assessments ?? []).some((a) => !a.edit && a.date >= addMonths(due, -1))) out.reviews.push(row(r, `${m}-month review was due ${due}; no updated forms since.`));
     }
     for (const s of list.filter((s) => s.type !== "Missed" && days(s.date, today) <= 30)) {
       const why = [s.outcome === "Talk only" && "no proof (talk only)", s.late && "written late", ["AMBER", "RED"].includes(s.rag) && `scored ${s.rag}`,

@@ -72,3 +72,16 @@ test("turning off a leaver's sign-in: their tenants go to No key worker, team gi
   assert.equal(staff.find((s) => s.name === "Jo Bloggs").disabled, undefined);
   assert.deepEqual(log.slice(-2).map((e) => e.op), [undefined, "enable"]);
 });
+
+test("a person can have their own tenant target; blank goes back to the team target", () => {
+  const staff = [], log = [];
+  staffOp(staff, log, { name: "Kay Worker", role: "worker", caseload: "35" }, "Ann Admin");
+  assert.equal(staff[0].caseload, 35);
+  assert.deepEqual(log.at(-1).changed, ["added"]);
+  staffOp(staff, log, { name: "Kay Worker", role: "worker", jobTitle: "Senior" }, "Ann Admin");
+  assert.equal(staff[0].caseload, 35, "kept when not sent");
+  staffOp(staff, log, { name: "Kay Worker", role: "worker", caseload: "" }, "Ann Admin");
+  assert.equal(staff[0].caseload, undefined, "blank uses the team target");
+  assert.ok(log.at(-1).changed.includes("caseload"));
+  assert.throws(() => staffOp(staff, log, { name: "Kay Worker", role: "worker", caseload: "0" }, "Ann Admin"), /1 to 200/);
+});

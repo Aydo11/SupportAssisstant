@@ -3,6 +3,7 @@
 
 import { quarters, addMonths as plusMonths } from "./plan.js";
 import { classify, MISSED_MODES } from "./rmstypes.js";
+import { missedInRow } from "./attempt.js";
 import { placeholders } from "./guide.js";
 import { askAbout } from "./voice.js";
 
@@ -10,14 +11,14 @@ const DAY = 864e5;
 export const WELLBEING_PER_WEEK = 3;
 // When a note counts as on time. Same calendar day = on the day; within lateEntryHours = allowed but labelled "Written 1 day after";
 // after that only a LATE ENTRY. reminderAt: local time of the end-of-day reminder for unsigned sessions started today.
-// minWordsDid: the worker's own words in "What you did" before signing (Elaborate's words never count); min/aim/maxWordsDetails: the full note (RMS Full Details): 200 to sign, aim for 300 to 350.
+// minWordsDid: the worker's own words in "What you did" before signing (Elaborate's words never count); min/aim/maxWordsDetails: the full note (RMS Full Details): 200 words to sign (a floor, so a genuinely short visit is never blocked); the aim is 350 to 400 real words, counted by noteWordCount (no headings, dates or times).
 // signWithinMins: the session and its write-up should be signed within this many minutes of the start. An admin
 // changes it in Settings; each session keeps the value it started with. Shown and counted, never enforced.
 // boxes: the least of the worker's OWN words (typed, or answers to Elaborate's questions; never words Elaborate added) in each free-text box.
 // required: under it, the box shows in What's still needed and signing waits; the rest only show a hint by the box. el: the box on the page
 // (n and fu-c are numbered: n0..n2, fu-c0..). Their exact words (quotes, What they said, How they felt) have no minimum and are never elaborated.
 // elaborateFrom: under this many own words Elaborate asks 1 or 2 questions instead of writing (too little to expand honestly).
-export const SESSION_RULES = { onTimeDays: 0, lateEntryHours: 48, reminderAt: "17:30", minWordsDetails: 200, aimWordsDetails: 300, maxWordsDetails: 350, signWithinMins: 90, elaborateFrom: 5,
+export const SESSION_RULES = { onTimeDays: 0, lateEntryHours: 48, reminderAt: "17:30", minWordsDetails: 200, aimWordsDetails: 350, maxWordsDetails: 400, signWithinMins: 90, elaborateFrom: 5,
   boxes: [
     { key: "summary", el: "sum", label: "What you did", min: 50, required: true }, // the heart of the note: calls, forms, references, step by step
     { key: "residentDid", el: "rdid", label: "What they did themselves", min: 8, required: true }, // one real sentence: what they did and how, not "Rang them"
@@ -136,7 +137,9 @@ export function filterRows(rows, f) {
 // Older notes without follow-ups simply replace what came before.
 export function openItems(r) {
   let open = [];
-  for (const s of sessions(r).filter((s) => s.type !== "Missed").sort((a, b) => a.date.localeCompare(b.date))) {
+  for (const s of sessions(r).sort((a, b) => a.date.localeCompare(b.date))) {
+    open = open.filter((x) => !x.attempt); // a booked next attempt is done once any later visit or attempt is on file
+    if (s.type === "Missed") { if (s.attempt) open.push(...s.nextSteps.map((x) => ({ ...x, from: s.date, noteId: s.id, attempt: true }))); continue; }
     if (!s.followUps) open = [];
     else for (const f of s.followUps) if (f.status === "done" || f.status === "dropped") open = open.filter((x) => !(x.text === f.text && x.from === f.from));
     open.push(...s.nextSteps.map((x) => ({ ...x, from: s.date, noteId: s.id })), ...s.actions.filter((a) => a.status === "pending").map((a) => ({ text: a.text, due: "", from: s.date }))); // an action's "when" is when it was recorded, not a due date
@@ -225,6 +228,22 @@ export function datesIn(text) {
   return out;
 }
 
+// Everything typed in the write-up a quote in the note may come from, word for word: the resident's words and answers,
+// and the worker's own boxes (a quote typed in What we did or What came out of it is still typed, not made up).
+export const typedWords = (b = {}) => [b.words, ...(b.answers || []).map((a) => a?.a), b.wentWell, b.felt?.words, b.tell, b.summary, b.outcome].map((x) => String(x ?? "").trim()).filter(Boolean);
+// Who the worker told about a safeguarding concern, and when ("Told Sam Patel at 15:10."), in their own words: put back by
+// code when the note writer leaves it out, so the note never loses it and the checks stop asking who was told.
+export function keepTold(note, safeguardingNote) {
+  const told = String(safeguardingNote ?? "").match(/[^.!?]*\b(?:told|informed|reported (?:it )?to)\b[^.!?]*[.!?]?/i)?.[0].trim();
+  if (!told) return note;
+  const has = (t) => String(t ?? "").replace(/\s+/g, " ").toLowerCase().includes(told.replace(/[.!?]$/, "").replace(/\s+/g, " ").toLowerCase());
+  if (!note.sections.some((x) => has(x.text))) {
+    const sec = note.sections.find((x) => /safeguard/i.test(x.heading)) ?? note.sections.find((x) => /^about the visit/i.test(x.heading));
+    if (sec) sec.text = `${sec.text.trim()} ${told}`; else note.sections.push({ heading: "Safeguarding", text: told, source: "worker" });
+  }
+  if (!has(note.rmsDetails)) note.rmsDetails = `${String(note.rmsDetails ?? "").trim()}\n\nSafeguarding: ${told}`;
+  return note;
+}
 // The long RMS note may add nothing: every quote is word for word from the resident's answers, every date is in the session or file,
 // and no sentence is copied from an earlier note. Returns the problems found.
 export function rmsProblems(text, { answers = [], sources = "", earlier = [] }) {
@@ -238,11 +257,15 @@ export function rmsProblems(text, { answers = [], sources = "", earlier = [] }) 
 }
 // Numbers and names in the note that the session and file never gave (dates and quotes are checked above). At most 3.
 const COMMON_CAPS = new Set(["The", "This", "That", "They", "Their", "Then", "There", "These", "She", "Her", "His", "And", "But", "When", "After", "Before", "During", "Today", "Next", "Asked", "Proof", "No", "On", "We", "Need", "About", "What", "How", "Safeguarding", "Time", "Steps", "Agreed", "Also", "Both", "Some", "Any", "All", "One", "Two", "Three", "Ring", "Post", "Check", "Bring", "Book", "Set", "Call", "Send", "Read", "Write", "Fill", "Find", "Take", "Get", "Keep", "Make", "Go", "Use", "Help", "Look", "Ask", "Tell", "Talk", "Pay", "Open", "Visit", "Meet", "See", "Start", "Stop", "Try", "Work", "Plan", "Rent", "Money", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday", "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December", "In", "Person", "Phone", "Video", "Text", "Message", "Room", "Office", "Support", "Mock", "NOT", "GIVEN", "OK", "Good", "Not", "Yes", "Talk", "Only", "Settled", "Positive", "Low", "Anxious", "Tired", "Unwell", "Angry", "Seemed", "Calm", "None", "Resident", "Worker"]);
+// A short weekday ("Thu 17 Dec") is a fact only the dates can give: fine when a date in the session or file falls on it.
+const DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+const dayOk = (w, src) => { const i = DAYS.indexOf(w.slice(0, 3).toLowerCase());
+  return /^(sun|mon|tues?|wed|thu(?:rs?)?|fri|sat)$/i.test(w) && [...src.matchAll(/\b\d{4}-\d{2}-\d{2}\b/g)].some((m) => new Date(`${m[0]}T00:00:00Z`).getUTCDay() === i); };
 export function newFacts(text, sources) {
   const src = String(sources ?? ""), low = src.toLowerCase(), t = String(text ?? "").replace(/"[^"]*"|“[^”]*”/g, " "); // quotes: checked word for word above
   const noDates = [...datesIn(t).values()].reduce((x, raw) => x.split(raw).join(" "), t).replace(/\b(19|20)\d{2}\b/g, " ");
   const nums = [...new Set(noDates.match(/£?\d+(?:[.:]\d+)?/g) ?? [])].filter((n) => !src.includes(n.replace(/^£/, "")));
-  const names = [...new Set(noDates.match(/\b[A-Z][a-z]{2,}(?:\s[A-Z][a-z]{2,})*\b/g) ?? [])].flatMap((n) => n.split(/\s/)).filter((w) => !COMMON_CAPS.has(w) && !low.includes(w.toLowerCase()));
+  const names = [...new Set(noDates.match(/\b[A-Z][a-z]{2,}(?:\s[A-Z][a-z]{2,})*\b/g) ?? [])].flatMap((n) => n.split(/\s/)).filter((w) => !COMMON_CAPS.has(w) && !low.includes(w.toLowerCase()) && !dayOk(w, src));
   return [...nums, ...new Set(names)].slice(0, 3);
 }
 
@@ -280,6 +303,8 @@ export function alerts(r, today) {
     if (days(today, due) <= 14) out.push({ kind: "Review due", text: `${m}-month review on ${shortDate(due)}` });
     break;
   }
+  const row = r.archived ? 0 : missedInRow(r.notes);
+  if (row >= 2) out.push({ kind: "Missed visits in a row", text: `Missed ${row} visits in a row` });
   for (const k of r.risks.filter((k) => planOverdue(k, today))) out.push({ kind: "Risk plan out of date", risk: k.name, text: `${k.name}: plan dated ${withYear(k.plan)}, over 12 months old. Review it with ${r.name.split(" ")[0]}.` });
   for (const g of recycledOutcomes(r.notes ?? [])) out.push({ kind: "Likely copied or recycled outcome", text: `"${g.text}" marked achieved ${g.dates.length} times: ${g.dates.map(withYear).join(", ")}`, noteId: g.noteId });
   // Wellbeing (welfare) checks: about 3 a week once someone has been in for a week.
@@ -346,6 +371,14 @@ export const nextPlanned = (date) => new Date(Date.parse(date) + 7 * DAY).toISOS
 // Words: anything between spaces that has a letter or digit in it ("£12", "GP", "don't").
 export const wordCount = (text) => String(text ?? "").split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
 export const wordsLeft = (text, min) => Math.max(0, min - wordCount(text));
+// The full note's words that count: no paragraph headings ("About the visit:"), dates, days or times.
+const NW_MONTH = /^\(?(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*[),.]?$/i, NW_DAY = /^\(?(mon|tues?|wed|thu|thurs?|fri|sat|sun)(day|nesday|rsday|urday)?[),.]?$/i;
+const NUMDATE = /^\(?(\d{1,4}[/.-]\d{1,2}([/.-]\d{2,4})?|\d{1,2}[:.]\d{2}(am|pm)?|\d{1,2}(am|pm))[),.]?$/i, DAYNUM = /^\d{1,2}(st|nd|rd|th)?[,.]?$|^\d{4}[,.]?$/i;
+export const noteWordCount = (text) => {
+  const w = String(text ?? "").replace(/(^|\n)[ \t]*[^\n:.!?"“]{1,60}:[ \t]/g, "$1").split(/\s+/).filter((x) => /[\p{L}\p{N}]/u.test(x));
+  const dated = (i) => NW_MONTH.test(w[i - 1] ?? "") || NW_MONTH.test(w[i + 1] ?? "");
+  return w.filter((x, i) => !(NUMDATE.test(x) || NW_DAY.test(x) || (NW_MONTH.test(x) && (DAYNUM.test(w[i - 1] ?? "") || DAYNUM.test(w[i + 1] ?? ""))) || (DAYNUM.test(x) && dated(i)))).length;
+};
 // The worker's own words in one box: what is in it less what Elaborate added (aiAdded by key; older drafts: aiAddedWords for What you did).
 export const ownIn = (i = {}, key = "summary") => Math.max(0, wordCount(i[key]) - Math.max(0, Number(i.aiAdded?.[key] ?? (key === "summary" ? i.aiAddedWords : 0)) || 0));
 export const ownWords = (i = {}) => ownIn(i, "summary");

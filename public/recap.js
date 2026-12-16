@@ -60,7 +60,7 @@ export function wireRecap(button, box, Recognition) {
       stopping = true;
       status.textContent = "Finishing…";
       clearTimeout(timeout);
-      timeout = setTimeout(cancel, 5000);
+      timeout = setTimeout(cancel, rec.slow ? 60000 : 5000); // on-device voice works out the last words after Stop
       try { rec.stop(); } catch { cancel(); }
     }};
     card.dataset.listening = "true";

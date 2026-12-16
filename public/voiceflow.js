@@ -1,9 +1,10 @@
 // Voice in a visit: the pure rules behind the session screen's voice bar (voicebar.js), shared with the tests.
 // Dictate, a few deliberate commands, a spoken action to check, and an optional live transcript turned into suggestions.
 //
-// WHERE SPEECH IS PROCESSED: the browser's own speech service (SpeechRecognition). In Chrome and Edge the audio is sent to
-// the browser maker's servers (Google, Microsoft) to be turned into text; Safari uses Apple's service or the device. Pathway
-// never receives or keeps audio: only the words that come back. Reading back aloud (speechSynthesis) uses the device's voices.
+// WHERE SPEECH IS PROCESSED: on this device, by Pathway's own voice tool (stt.js: Whisper in the browser). No sound leaves
+// the phone or laptop, and nothing is sent to Pathway's server but the words, typed into boxes as usual. Only if a worker
+// picks "Browser voice (may send audio online)" in Settings is the browser's own speech service used: in Chrome and Edge the
+// audio then goes to Google or Microsoft. Reading back aloud (speechSynthesis) uses a UK English voice made on the device.
 // HOW TEXT IS STORED: dictated words go into the box they were said into, exactly like typing: the session draft on this
 // phone at once (IndexedDB with no signal) and the server's draft store soon after (drafts.js). A live transcript is kept in
 // the same session draft (saved.live.voice.lines) and is never part of the note: only what the worker keeps goes in.

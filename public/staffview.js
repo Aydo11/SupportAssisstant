@@ -42,31 +42,31 @@ async function list({ app, api, residents, toast }) {
   const teamOf = (s) => (s.role === "manager" ? s.name : s.manager);
   const names = new Set(staff.map((s) => s.name));
   const unassigned = u.role === "manager" ? [] : residents.filter((r) => !r.archived && !names.has(r.worker));
-  const over = staff.filter((s) => KEY_ROLES.includes(s.role) && !s.disabled && s.tenants > d.target).length;
+  const over = staff.filter((s) => KEY_ROLES.includes(s.role) && !s.disabled && s.tenants > (s.target ?? d.target)).length;
   const n = (st) => staff.filter((s) => s.status === st).length;
   const sel = (id, label, opts) => `<label class="cl-f"><span>${label}</span><select id="${id}">${opts.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join("")}</select></label>`;
   app.innerHTML = `<div class="tm-head"><div><p class="tm-k">Team</p><h1>Staff</h1><p class="muted">${u.role === "manager" ? "You and your team." : "Everyone who uses Pathway."} Open someone to see their details, sign-in, tenants and work.</p></div>
       ${isAdmin ? `<div class="tm-acts"><a class="btn ghost" href="#/import/staff">Import from a spreadsheet</a><button type="button" class="btn" id="sf-add">${icon("add", 18)} Add staff</button></div>` : ""}</div>
-    <div class="chips sf-sum"><span class="pill soft">${staff.length} staff</span>${over ? `<button type="button" class="pill RED" data-quick="over">${over} over ${d.target} tenants</button>` : ""}${n("locked") ? `<button type="button" class="pill AMBER" data-quick="locked">${n("locked")} locked</button>` : ""}${n("none") ? `<button type="button" class="pill soft" data-quick="none">${n("none")} with no sign-in</button>` : ""}</div>
+    <div class="chips sf-sum"><span class="pill soft">${staff.length} staff</span>${over ? `<button type="button" class="pill RED" data-quick="over">${over} over their target</button>` : ""}${n("locked") ? `<button type="button" class="pill AMBER" data-quick="locked">${n("locked")} locked</button>` : ""}${n("none") ? `<button type="button" class="pill soft" data-quick="none">${n("none")} with no sign-in</button>` : ""}</div>
     ${unassigned.length ? `<details class="card warn"><summary><b>${unassigned.length} tenant${unassigned.length === 1 ? " has" : "s have"} no key worker on the staff list</b></summary>
       <div class="muted">Open a support worker or manager below, then use <b>Assign tenants</b> on their Tenants tab.</div><ul>${unassigned.slice(0, 30).map((r) => `<li><a href="#/residents/${esc(r.id)}">${esc(r.name)}</a> <span class="muted">${esc(r.worker ? `${r.worker}, not on the staff list` : "none")}</span></li>`).join("")}</ul></details>` : ""}
     <form class="cl-tools sf-tools pp-tools tm-find" role="search" onsubmit="return false"><div class="cl-search">${icon("search", 18)}<label class="sr" for="sf-q">Search staff</label><input id="sf-q" type="search" placeholder="Search name, job title or username" autocomplete="off"></div>
       <div class="sf-filters">${sel("sf-role", "Role", [["", "All"], ...Object.entries(ROLE).filter(([k]) => staff.some((s) => s.role === k))])}
       ${teams.length ? sel("sf-team", "Team", [["", "All"], ...teams.map((t) => [t, `${t}'s team`])]) : ""}
-      ${sel("sf-status", "Status", [["", "All"], ["active", "Active"], ["locked", "Locked"], ["none", "No sign-in"], ["disabled", "Turned off (left)"], ["over", `Over ${d.target} tenants`]])}</div></form>
+      ${sel("sf-status", "Status", [["", "All"], ["active", "Active"], ["locked", "Locked"], ["none", "No sign-in"], ["disabled", "Turned off (left)"], ["over", "Over their target"]])}</div></form>
     <div class="muted" id="sf-count" aria-live="polite"></div><div id="sf-grid"></div>`;
   const $ = (s) => app.querySelector(s);
   // One row per person, grouped by team as in the People list; on a phone each row is a card you can tap.
   const row = (s) => `<tr><td><div class="tm-who">${face(s.name, "md")}<span class="tm-tx"><a class="tm-name" href="#/staff/${enc(s.name)}">${esc(s.name)}</a>
       <span class="tm-s">${esc(ROLE[s.role])}${s.jobTitle && s.jobTitle !== ROLE[s.role] ? ` · ${esc(s.jobTitle)}` : ""}</span></span></div></td>
     <td data-l="Reports to">${s.manager ? esc(s.manager) : "Top layer"}${s.org ? `<span class="tm-s">${esc(s.org)}</span>` : ""}</td>
-    <td data-l="Tenants">${KEY_ROLES.includes(s.role) && !s.disabled ? load(s.tenants, d.target) : `<span class="muted">None</span>`}</td>
+    <td data-l="Tenants">${KEY_ROLES.includes(s.role) && !s.disabled ? load(s.tenants, s.target ?? d.target) : `<span class="muted">None</span>`}</td>
     <td data-l="Last signed in">${esc(when(s.lastLogin))}</td><td>${statusPill(s.status)}</td></tr>`;
   const draw = () => {
     const q = $("#sf-q").value.trim().toLowerCase(), role = $("#sf-role").value, team = $("#sf-team")?.value ?? "", st = $("#sf-status").value;
     const shown = staff.filter((s) => (!q || [s.name, s.jobTitle, d.accounts[s.name]?.username].some((x) => x?.toLowerCase().includes(q)))
       && (!role || s.role === role) && (!team || teamOf(s) === team)
-      && (st === "over" ? KEY_ROLES.includes(s.role) && !s.disabled && s.tenants > d.target : !st ? !s.disabled : s.status === st));
+      && (st === "over" ? KEY_ROLES.includes(s.role) && !s.disabled && s.tenants > (s.target ?? d.target) : !st ? !s.disabled : s.status === st));
     $("#sf-count").textContent = `${shown.length} shown${!st && staff.some((s) => s.disabled) ? " · people who have left are hidden: pick Status, Turned off" : ""}`;
     const groups = teams.length ? [...teams.map((t) => [`${t}'s team`, shown.filter((s) => teamOf(s) === t)]), ["Not in a team", shown.filter((s) => !teams.includes(teamOf(s)))]] : [["Everyone", shown]];
     $("#sf-grid").innerHTML = shown.length ? `<div class="card tm-card"><table class="tm-tbl tm-link"><caption class="sr">Staff</caption><thead><tr><th scope="col">Name</th><th scope="col">Reports to</th><th scope="col">Tenants</th><th scope="col">Last signed in</th><th scope="col">Status</th></tr></thead>
@@ -105,6 +105,7 @@ const detailFields = (s, bosses) => `<div class="grid sf-form">
   <label>Role<select name="role">${Object.entries(ROLE).map(([k, l]) => `<option value="${k}"${k === s.role ? " selected" : ""}>${l}</option>`).join("")}</select></label>
   <label>Reports to<select name="manager"><option value="">Nobody (top layer)</option>${bosses.filter((x) => x.name !== s.name).map((x) => `<option${x.name === s.manager ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>
   ${FIELDS.map(([k, l, t, a]) => `<label>${l}<input name="${k}" type="${t}" ${a} value="${esc(s[k] ?? "")}"></label>`).join("")}
+  <label>Tenants for this person <span class="muted">(blank = team target)</span><input name="caseload" type="number" min="1" max="200" step="1" inputmode="numeric" value="${esc(s.caseload ?? "")}"></label>
   <label>Organisation <span class="muted">(managing agents only)</span><input name="org" maxlength="80" value="${esc(s.org ?? "")}" placeholder="As named on the properties"></label></div>`;
 
 function showTemp(name, temp) {
@@ -187,7 +188,7 @@ const TAB = {
 
   async tenants({ p, name, body, api, toast, residents }) {
     const n = p.tenants.length, over = n - p.target, sum = (k) => p.tenants.reduce((t, x) => t + (x[k] || 0), 0);
-    body.innerHTML = `<div class="card"><div class="row between"><div><h2>Caseload</h2><div class="muted">${n} tenant${n === 1 ? "" : "s"}. The target is ${p.target}${over > 0 ? `: <b class="bad">${over} over</b>` : n >= p.target * 0.9 ? ": nearly full" : ""}.${user().role === "admin" ? " Change the target in Settings." : ""}</div></div>
+    body.innerHTML = `<div class="card"><div class="row between"><div><h2>Caseload</h2><div class="muted">${n} tenant${n === 1 ? "" : "s"}. The target is ${p.target}${p.person.caseload ? ` (their own; the team target is ${p.teamTarget})` : ""}${over > 0 ? `: <b class="bad">${over} over</b>` : n >= p.target * 0.9 ? ": nearly full" : ""}.${user().role === "admin" ? " Change the target in Settings." : ""}</div></div>
         ${p.can.assign && !p.person.disabled ? `<div class="sf-acts"><button type="button" class="btn sm" id="sf-assign">Assign tenants</button>${n ? `<button type="button" class="btn ghost sm" id="sf-moveall">Move all to…</button>` : ""}</div>` : ""}</div>
       ${load(n, p.target)}</div>
       ${n ? `<div class="scroll cl-wrap"><table class="tbl cl-tbl rsl-tbl"><thead><tr><th scope="col">Name</th><th scope="col">Property</th><th scope="col">Audit</th><th scope="col">Last contact</th><th scope="col">Next review</th><th scope="col">Open actions</th></tr></thead><tbody>
@@ -221,7 +222,7 @@ const TAB = {
     const line = (e) => {
       const by = `<span class="muted">${esc(e.by)} · ${esc(dateOf(e.at))} ${esc(timeOf(e.at))}</span>`;
       if (e.kind === "assign") return `${e.worker === p.person.name ? `Became key worker for <b>${esc(e.resident)}</b>${e.from ? ` (from ${esc(e.from)})` : ""}` : `<b>${esc(e.resident)}</b> moved to ${esc(e.worker)}`}${e.reason ? `: ${esc(e.reason)}` : ""} ${by}`;
-      if (e.kind === "staff") return `${e.changed?.[0] === "added" ? `Added as ${esc(ROLE[e.role])}${e.manager ? `, reporting to ${esc(e.manager)}` : ""}` : !e.changed ? `Set as ${esc(ROLE[e.role])}${e.manager ? `, reporting to ${esc(e.manager)}` : ""}` : !e.changed.length ? "Details saved, nothing changed" : `Changed ${e.changed.map((k) => (k === "role" ? `role to ${esc(ROLE[e.role])}` : k === "manager" ? `manager to ${esc(e.manager || "nobody")}` : { jobTitle: "job title", startDate: "start date", email: "work email", org: "organisation" }[k] ?? k)).join(", ")}`} ${by}`;
+      if (e.kind === "staff") return `${e.changed?.[0] === "added" ? `Added as ${esc(ROLE[e.role])}${e.manager ? `, reporting to ${esc(e.manager)}` : ""}` : !e.changed ? `Set as ${esc(ROLE[e.role])}${e.manager ? `, reporting to ${esc(e.manager)}` : ""}` : !e.changed.length ? "Details saved, nothing changed" : `Changed ${e.changed.map((k) => (k === "role" ? `role to ${esc(ROLE[e.role])}` : k === "manager" ? `manager to ${esc(e.manager || "nobody")}` : { jobTitle: "job title", startDate: "start date", email: "work email", org: "organisation", caseload: "tenant target" }[k] ?? k)).join(", ")}`} ${by}`;
       const OPS = { create: `Sign-in made (username ${esc(e.username)}), with a temporary password`, reset: "Password reset: a temporary password was given", lock: "Sign-in locked", unlock: "Sign-in unlocked",
         username: `Username changed from ${esc(e.from)} to ${esc(e.username)}`, disable: `Sign-in turned off${e.reason ? `: ${esc(e.reason)}` : ""}`, enable: "Sign-in turned back on" };
       if (e.kind === "plan") return `Action plan ${e.op === "sent" ? `sent (${e.actions} action${e.actions === 1 ? "" : "s"})` : "signed off"} ${by}`;

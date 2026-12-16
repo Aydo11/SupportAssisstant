@@ -92,3 +92,7 @@
   .fl-apptcard [data-landed]{outline:3px solid var(--green)}
 }
 .fl:focus{outline:none}
+/* My week's weather: seven small pictures in a row that wraps on a phone. */
+.fl-wxstrip{list-style:none;margin:0;padding:0;display:grid;gap:6px;grid-template-columns:repeat(auto-fit,minmax(44px,1fr))}
+.fl-wxstrip li{display:grid;justify-items:center;gap:2px;font-size:14px;color:var(--muted)}
+.fl-wxstrip .fl-art{width:44px;height:44px}

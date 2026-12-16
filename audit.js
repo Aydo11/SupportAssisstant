@@ -74,6 +74,9 @@ const AI_LINK = /chatgpt\.com|chat\.openai\.com|claude\.ai|gemini\.google\.com|g
 const PASSWORD = /\b(password|passcode|pwd|pin)\b\s*(?:is|was|:|=|-)\s*\S+/i;
 const DISCLOSURE = /low mood|depress|self[- ]?harm|suicid|kill (?:my|him|her)self|overdose|no food|not eaten|hungry|abuse|assault|hit (?:me|her|him)|threat|exploit|cuckoo|relapse|domestic/i;
 const RESPONSE = /refer|signpost|safeguard|alert|\bGP\b|crisis|risk assessment|\b[A-Z]{1,5}-\d{1,3}\b|reported|food ?bank|voucher|manager|on-call|111|999/i;
+// "Safeguarding check: no concerns today" is in every signed note: it is not a response to a disclosure, so it is taken out before RESPONSE is tested.
+const NO_CONCERN = /safeguarding check:?\s*(?:no(?:ne)?(?: safeguarding)? (?:concerns?|worries)(?: (?:today|raised|noted))?|none)|no safeguarding (?:concerns?|worries|issues?)(?: (?:today|raised|noted|were raised))?/gi;
+const responds = (t) => RESPONSE.test(String(t).replace(NO_CONCERN, ""));
 const SHARED = /^(office|admin|staff|team|support|user|reception|shared|test|login)\b/i;
 const ID_OR_LOGIN = /password|login|passport|driving licen[cs]e|bank statement|\bpin\b|birth certificate|national insurance|\bid card\b/i;
 
@@ -162,12 +165,12 @@ export function checkFile(r, notes, others, opts = {}) {
   const list = sessions({ ...r, notes, proofs: r.proofs ?? [] });
   const f2f = list.filter((x) => x.type === "Face to face").map((x) => x.date);
   for (const g of gapsOver(f2f, [claimFrom, r.moveIn].sort()[1], claimTo, C.inPersonDays)) {
-    const inGap = list.filter((x) => x.date >= g.from && x.date <= g.to), missed = inGap.filter((x) => x.type === "Missed").length;
-    if (inGap.length) add("noInPerson", `No in-person session for ${g.days} days`, `From ${fmt(g.from)} to ${fmt(g.to)} there ${inGap.length - missed === 1 ? "was" : "were"} ${s(inGap.length - missed, "phone or video contact")} and ${s(missed, "missed visit")}, none face to face.`, null, null, undefined, g.from); // a gap with no records at all is already Critical
+    const inGap = list.filter((x) => x.date >= g.from && x.date <= g.to), missed = inGap.filter((x) => x.type === "Missed").length, tried = inGap.filter((x) => x.type === "Missed" && x.attempt).length;
+    if (inGap.length) add("noInPerson", `No in-person session for ${g.days} days`, `From ${fmt(g.from)} to ${fmt(g.to)} there ${inGap.length - missed === 1 ? "was" : "were"} ${s(inGap.length - missed, "phone or video contact")} and ${s(missed, "missed visit")}${tried ? ` (${tried} with what was tried written down)` : ""}, none face to face.`, null, null, undefined, g.from); // a gap with no records at all is already Critical
   }
   for (const n of real.filter((n) => DISCLOSURE.test(n.text))) {
     const end = plus(n.date, C.disclosureDays);
-    const answered = RESPONSE.test(n.text) || notes.some((x) => x !== n && x.date >= n.date && x.date <= end && RESPONSE.test(x.text)) || (r.assessments ?? []).some((a) => a.date >= n.date && a.date <= end);
+    const answered = responds(n.text) || notes.some((x) => x !== n && x.date >= n.date && x.date <= end && responds(x.text)) || (r.assessments ?? []).some((a) => a.date >= n.date && a.date <= end);
     if (!answered) add("disclosure", "Disclosure with no referral or risk update", `The note for ${fmt(n.date)} records a disclosure, but no referral or risk update follows within ${C.disclosureDays} days.`, n, DISCLOSURE);
   }
   for (const n of notes) if (n.date > today || wrote(n) > today) add("future", "Note dated in the future", `A note is dated ${fmt(n.date)} (written ${fmt(wrote(n))}); today is ${fmt(today)}.`, n);
@@ -285,7 +288,7 @@ function contactRecord(r, list, today) {
     sameDay: list.filter((x) => wrote(x) === x.date).length, notes: list.length,
     quarters: quarters(r.moveIn, today).map((q) => {
       const inQ = list.filter((x) => x.date >= q.start && x.date <= q.end);
-      return { ...q, notes: inQ.length, faceToFace: inQ.filter((x) => x.type === "Face to face").length, other: inQ.filter((x) => x.type === "Phone" || x.type === "Video").length, missed: inQ.filter((x) => x.type === "Missed").length, withProof: inQ.filter((x) => x.hasProof).length };
+      return { ...q, notes: inQ.length, faceToFace: inQ.filter((x) => x.type === "Face to face").length, other: inQ.filter((x) => x.type === "Phone" || x.type === "Video").length, missed: inQ.filter((x) => x.type === "Missed").length, tried: inQ.filter((x) => x.type === "Missed" && x.attempt).length, withProof: inQ.filter((x) => x.hasProof).length };
     }),
   };
 }

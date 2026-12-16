@@ -4,18 +4,20 @@
 // Chats are saved on the server for the signed-in person only, like Claude: a list (sidebar on a laptop, History on a
 // phone), New chat, and every old chat reopens as it was. Within one chat the assistant remembers the last few questions.
 //
-// Voice uses the browser's own speech recognition and speech synthesis. In Chrome (and some other browsers) speech
-// recognition sends the audio to the browser maker's servers (Google for Chrome) to turn it into text. That is a
-// data flow to a third party, so it must be covered in the DPIA before real resident details are spoken.
+// Voice: speech to text is Pathway's own voice tool on this device (stt.js), unless the worker picked "Browser voice" in
+// Settings. Browser voice in Chrome (and some other browsers) sends the audio to the browser maker's servers (Google for
+// Chrome): a data flow to a third party, so it must be covered in the DPIA before real resident details are spoken.
+// Answers are read aloud with a UK English voice made on the device where there is one.
 import { ask } from "/ask.js";
 import { esc, post, jump, quickAsks, quickAnswers, aiTrouble } from "/aiui.js";
 import { GUIDES } from "/help.js";
 import { playWalk } from "/walk.js";
 import { boxAi } from "/boxai.js";
 import { aiWorking } from "/working.js";
-import { pageContext, canTarget, planApply, MAX_BOXES, asstAuto, asstBig, asstSmall } from "/pagectx.js";
+import { pageContext, canTarget, planApply, MAX_BOXES, asstAuto, asstBig } from "/pagectx.js";
 
-const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+import { SR } from "/mic.js";
+import { ukUtterance, staysOnDevice } from "/stt.js";
 const canSpeak = "speechSynthesis" in window;
 const speakPref = () => localStorage.getItem("asst-speak"); // "on", "off", or unset: read out answers to spoken questions
 
@@ -23,8 +25,7 @@ const speakPref = () => localStorage.getItem("asst-speak"); // "on", "off", or u
 function say(text) {
   if (!canSpeak) return;
   speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(String(text).replace(/\[Mock\]\s*/g, ""));
-  u.lang = "en-GB";
+  const u = ukUtterance(String(text).replace(/\[Mock\]\s*/g, ""), 1);
   speechSynthesis.speak(u);
 }
 
@@ -80,8 +81,8 @@ export function assistantChat(el, { resident = null, prompts = [], context = () 
           <input id="${key}-q" autocomplete="off" placeholder="${SR ? "Type, or press the microphone and speak" : "Type a question"}">
           ${SR ? `<button type="button" class="icon-btn asst-mic" aria-pressed="false" aria-label="Speak your question">${MIC}</button>` : ""}
           <button class="btn">Send</button></form>
-        ${SR ? "" : `<div class="muted asst-novoice">Voice is not available in this browser, so the microphone is hidden. Chrome, Edge or Safari can listen.</div>`}
-        <div class="muted asst-note">${pageOnly ? "Page help is not saved as a chat." : "Your chats are saved for you only."} AI never signs, saves or changes a record: it offers buttons and you decide.${SR ? " Speech may be sent to your browser's maker (Google in Chrome) to be turned into text." : ""}</div></div></div></section>`;
+        ${SR ? "" : `<div class="muted asst-novoice">Voice is not available in this browser, so the microphone is hidden. A recent Chrome, Edge, Safari or Firefox can listen.</div>`}
+        <div class="muted asst-note">${pageOnly ? "Page help is not saved as a chat." : "Your chats are saved for you only."} AI never signs, saves or changes a record: it offers buttons and you decide.${!SR ? "" : staysOnDevice() ? " Speech is turned into text on this device: no sound is sent anywhere." : " Speech may be sent to your browser's maker (Google in Chrome) to be turned into text."}</div></div></div></section>`;
   const $ = (s) => el.querySelector(s), box = $(".asst"), log = $(".asst-log"), input = $(".asst-form input"), mic = $(".asst-mic"), search = $(".asst-side input");
   const drawList = () => {
     const q = search.value.trim().toLowerCase(), shown = list.filter((c) => !q || c.title.toLowerCase().includes(q));
@@ -183,7 +184,7 @@ export function assistantChat(el, { resident = null, prompts = [], context = () 
     let heard = "";
     rec.onresult = (e) => { heard = [...e.results].map((r) => r[0].transcript).join(""); input.value = heard; };
     rec.onerror = (e) => {
-      const msg = { "not-allowed": "The microphone is blocked here. Allow it in your browser (the lock by the address), or open Pathway in Chrome or Edge, or tap the microphone on your phone's keyboard.", "service-not-allowed": "This browser can't turn speech into text. Use Chrome or Edge, or your phone keyboard's microphone.", network: "Speech needs internet in this browser. Check your signal, or type instead.", "audio-capture": "No microphone found. Plug one in, or type instead." }[e.error];
+      const msg = { "not-allowed": "The microphone is blocked here. Allow it in your browser (the lock by the address), or open Pathway in Chrome or Edge, or tap the microphone on your phone's keyboard.", "service-not-allowed": "This browser can't turn speech into text. Use Chrome or Edge, or your phone keyboard's microphone.", network: staysOnDevice() ? "The voice tool couldn't get ready. It needs the internet the first time only. Type instead for now." : "Speech needs internet in this browser. Check your signal, or type instead.", "audio-capture": "No microphone found. Plug one in, or type instead." }[e.error];
       input.placeholder = msg ? "Microphone not available: type instead" : "Didn't catch that. Try again or type";
       const form = el.querySelector(".asst-form"), say = form.nextElementSibling?.classList.contains("asst-mic-msg") ? form.nextElementSibling : form.insertAdjacentElement("afterend", Object.assign(document.createElement("div"), { className: "warn-text asst-mic-msg", role: "status" }));
       say.textContent = msg || "";
@@ -354,8 +355,8 @@ function promptsFor(page, r, pageOnly, step, language = "") {
 }
 export function floatingAssistant({ canUse, findResident, pageOnly = () => false, pageState = () => null }) {
   // The Ask button: round, in the bottom-right corner of every page. It opens a chat window just above it (small), which
-  // can grow to about half the screen (expanded: beside the page if there is room) or go back to the button (minimise).
-  // No overlay: the page stays usable while it is open. On a phone it is a sheet from the bottom, dragged up to full height.
+  // can grow to about half the screen (expanded) or go back to the button (minimise). It floats over the page: the page
+  // keeps its width and layout, with no dimming or blur, and stays usable while it is open. On a phone it is a sheet from the bottom, dragged up to full height.
   const fab = Object.assign(document.createElement("button"), { type: "button", className: "asst-fab", innerHTML: `${SPARK}<span class="asst-fab-l">Ask the assistant</span>` });
   // A gentle pulse the first time someone sees it on this device (none with reduced motion: ai.css).
   if (!localStorage.getItem("asstSeen")) { fab.classList.add("asst-pulse"); localStorage.setItem("asstSeen", "1"); setTimeout(() => fab.classList.remove("asst-pulse"), 4800); }
@@ -368,7 +369,7 @@ export function floatingAssistant({ canUse, findResident, pageOnly = () => false
   const chatEl = Object.assign(document.createElement("div"), { className: "asst-scroll" });
   panel.append(handle, chatEl);
   const B = document.body.classList, PHONE = matchMedia("(max-width:599px)");
-  let size = localStorage.getItem("asstSize") === "big" ? "big" : "small", dock = null;
+  let size = localStorage.getItem("asstSize") === "big" ? "big" : "small";
   // The page's own bars at the bottom of the screen (tab bar, session buttons, Next): the button and the window stay above them.
   const BARS = ".tabbar, .si-tabs, .pp-now, .lv-bar, .lv-caps, #gm-dock, .act-bar, .cta";
   const clear = () => {
@@ -378,18 +379,13 @@ export function floatingAssistant({ canUse, findResident, pageOnly = () => false
   };
   const layout = () => {
     const open = !panel.hidden;
-    const vw = document.documentElement.clientWidth;
-    // Big: about half the screen. Small on a laptop: its own strip beside the page, so it never covers the page's buttons.
-    dock = !open || PHONE.matches ? null : size === "big" ? asstBig(vw) : asstSmall(vw);
     panel.dataset.size = open ? size : "";
-    document.body.style.setProperty("--asst-w", `${dock?.width ?? 0}px`);
+    document.body.style.setProperty("--asst-w", `${asstBig(document.documentElement.clientWidth)}px`); // the expanded width
     document.body.style.setProperty("--asst-clear", `${clear()}px`);
-    B.toggle("asst-docked", !!dock?.beside); B.toggle("asst-nopanel", !!dock?.beside && !dock.panel);
     const sb = panel.querySelector(".asst-size");
     if (sb) { const big = size === "big"; sb.innerHTML = big ? SHRINK : GROW; sb.setAttribute("aria-label", big ? "Make the assistant smaller" : "Expand the assistant"); sb.dataset.tip = big ? "Smaller" : "Expand"; }
   };
-  const keepScroll = (f) => { const y = scrollY; f(); scrollTo(0, y); }; // the page stays where it was when it gets narrower or wider
-  const setSize = (s) => { size = s; localStorage.setItem("asstSize", s); keepScroll(layout); };
+  const setSize = (s) => { size = s; localStorage.setItem("asstSize", s); layout(); };
   let tick = 0, dragged = false;
   addEventListener("resize", layout);
   addEventListener("scroll", () => tick || (tick = requestAnimationFrame(() => { tick = 0; document.body.style.setProperty("--asst-clear", `${clear()}px`); })), { passive: true });
@@ -501,7 +497,7 @@ export function floatingAssistant({ canUse, findResident, pageOnly = () => false
   const minKey = () => `asstMin:${where().page}`;
   const close = ({ user = true } = {}) => {
     tip.hidden = true; document.querySelectorAll(".asst-hover").forEach((y) => y.classList.remove("asst-hover"));
-    keepScroll(() => { panel.hidden = true; B.remove("asst-open"); layout(); });
+    panel.hidden = true; B.remove("asst-open"); layout();
     fab.setAttribute("aria-expanded", "false");
     if (user) { localStorage.setItem(minKey(), day()); fab.focus(); }
   };
@@ -510,7 +506,7 @@ export function floatingAssistant({ canUse, findResident, pageOnly = () => false
     if (focus) localStorage.removeItem(minKey());
     ensureChat();
     changed();
-    keepScroll(() => { panel.hidden = false; B.add("asst-open"); layout(); });
+    panel.hidden = false; B.add("asst-open"); layout();
     fab.setAttribute("aria-expanded", "true");
     if (focus) panel.querySelector(".asst-form input").focus({ preventScroll: true });
   };
@@ -555,6 +551,8 @@ export function floatingAssistant({ canUse, findResident, pageOnly = () => false
   addEventListener("hashchange", () => { box = null; sync(); });
   addEventListener("routed", () => { if (chat) changed(); settle(); }); // chips follow the step; boxes gone with the page are dropped
   sync();
+  // "Ask for more" on an advice card (liveview.js): opens with the question typed in, not sent. The worker sends it.
+  addEventListener("asst-ask", (e) => { if (fab.hidden) return; e.preventDefault(); open(); const i = panel.querySelector(".asst-form input"); if (i) { i.value = String(e.detail ?? ""); i.focus(); } });
   // Open the assistant with a question already asked (the "Need a hand?" bubble).
   const askNow = (q) => { if (fab.hidden) return; open(); if (!panel.hidden) chat?.send(q); };
   // The AI button on each writable box of a session page (boxai.js).

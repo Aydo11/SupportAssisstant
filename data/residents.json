@@ -1125,6 +1125,7 @@
     "id": "dee",
     "name": "Dee Sample",
     "age": 34,
+    "pronouns": "they",
     "property": "4 Harbour Row",
     "room": "Room 4, 4 Harbour Row",
     "moveIn": "2026-11-23",

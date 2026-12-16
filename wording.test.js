@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { wordingReport, checkNote, writingMistakes, wordingPdf, ragOf, minutesOf } from "./public/wording.js";
+import { pronounLine, wordingReport, checkNote, writingMistakes, wordingPdf, ragOf, minutesOf } from "./public/wording.js";
 import { patternFlags } from "./public/aicore.js";
 import { makePdf } from "./public/pdfwrite.js";
 
@@ -96,4 +96,15 @@ test("wording: the support log upload runs the same check on the Full Details te
   assert.ok(a.wording.count > 0);
   assert.equal(a.wording.notes.length, a.wording.count);
   assert.ok(a.wording.notes.some((n) => n.length === "1hr"), "minutes come from the Duration column");
+});
+
+test("the AI is told the resident's pronouns, and never guesses them", async () => {
+  const { readFileSync } = await import("node:fs");
+  assert.equal(pronounLine("they"), "they/them/their");
+  assert.equal(pronounLine("She/her"), "she/her/hers");
+  assert.match(pronounLine(""), /not on file: use their first name or they\/them, never guess/);
+  assert.match(readFileSync(new URL("./server.js", import.meta.url), "utf8"), /PRONOUNS: \$\{pronounLine\(r\.pronouns\)\}/); // in every AI context
+  assert.match(readFileSync(new URL("./prompts/system.md", import.meta.url), "utf8"), /pronouns on the PRONOUNS line/); // the rulebook says to use it
+  const dee = JSON.parse(readFileSync(new URL("./data/residents.json", import.meta.url), "utf8")).find((r) => r.id === "dee");
+  assert.equal(dee.pronouns, "they"); // Dee's record says "they"
 });

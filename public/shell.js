@@ -19,6 +19,8 @@ const P = {
   dashboard: '<path d="M3 3v18h18M8 17v-5M13 17V8M18 17v-9"/>',
   settings: '<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>',
   add: '<path d="M12 5v14M5 12h14"/>',
+  minus: '<path d="M5 12h14"/>',
+  fit: '<path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/>',
   menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
   panel: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M15 3v18"/>',
   close: '<path d="M18 6 6 18M6 6l12 12"/>',
@@ -108,7 +110,7 @@ const ITEMS = {
 // rail: laptop icons; tabs: phone bottom bar (up to 5 items, "add" is the raised button); start: where "#/" lands.
 // pages: the pages this role may open (docs/access-levels.md); any other shows "You don't have access to this".
 // files: false means the tenant list only, never a tenant's own file. The server enforces the same (access.js).
-const FILE_PAGES = ["residents", "property", "visit", "evidence", "journey", "advice", "review"], WRITE_PAGES = ["today", "add", "guided", "roadmap", "swap", "prep", "live", "session", "check", "welfare", "record", "log"];
+const FILE_PAGES = ["residents", "property", "visit", "evidence", "journey", "advice", "review"], WRITE_PAGES = ["today", "add", "guided", "roadmap", "swap", "prep", "live", "session", "check", "welfare", "attempt", "record", "log"];
 const AUDIT_PAGES = ["audits", "audit", "supportlog", "dayaudit", "workers", "worker", "progress"]; // progress: the team view by worker (progressview.js)
 // Top-bar words and places from the mockup (each role's other places sit under More)
 const TOP_WORD = { dashboard: "Team", weekly: "Reports" };
@@ -233,7 +235,7 @@ export function renderShell(residents, here, current, today) {
   const railLink = (k) => `<a href="${href(k)}" class="rail-i${active(k) ? ` on${grow}` : ""}" data-k="${k}" aria-label="${tip(k)}" data-tip="${tip(k)}"${active(k) ? ' aria-current="page"' : ""}>${icon(k === "home" ? "board" : ITEMS[k].icon ?? k)}<span class="rail-l" aria-hidden="true">${k === "home" ? "Today" : TOP_WORD[k] ?? ITEMS[k].label}</span>${pip(k)}</a>`;
   // Tablets and laptops: one top bar. Chats and the first three places are links; the rest sit under More.
   const main = role.top ?? role.rail.filter((k) => k !== "chats").slice(0, 3).concat(role.rail.includes("chats") ? ["chats"] : []), more = role.rail.filter((k) => !main.includes(k));
-  document.body.classList.add("no-side"); // no residents side list any more (the assistant docks without leaving room for it)
+  document.body.classList.add("no-side"); // no residents side list any more 
   const moreN = more.reduce((n, k) => n + (badge[k] || 0), 0);
   document.querySelector(".rail").innerHTML = `<a href="#/" class="rail-logo" aria-label="Pathway, home"><img src="/icon.svg" width="30" height="30" alt=""><span class="tb-word" aria-hidden="true">Pathway</span></a>
     <div class="tb-links">${main.map(railLink).join("")}${more.length ? `<details class="tb-more"><summary class="rail-i${more.some(active) ? " on" : ""}" aria-label="More places${moreN ? `, ${moreN} to look at` : ""}"><span class="rail-l" aria-hidden="true">More</span>${moreN ? `<b class="badge" aria-hidden="true">${moreN > 9 ? "9+" : moreN}</b>` : ""}</summary><div class="tb-menu">${more.map(railLink).join("")}</div></details>` : ""}</div>

@@ -60,6 +60,12 @@ test("high: late RA, review overdue, blank scores, late notes, batch, no in-pers
   // A disclosure answered with a referral within 7 days is not flagged.
   const answered = [note("2026-11-01", "Said he has no food. " + long("food")), note("2026-11-03", "Food bank referral made. " + long("food bank"))];
   assert.ok(!codes(checkFile(r, answered, [], { today: "2026-12-10" })).includes("disclosure"));
+  // "Safeguarding check: no concerns today" is in every signed note: it is not a response.
+  for (const line of ["Safeguarding check: No concerns today.", "No safeguarding concerns today."])
+    assert.ok(codes(checkFile(r, [note("2026-11-01", `Said he has no food. ${line} ` + long("food"))], [], { today: "2026-12-10" })).includes("disclosure"), line);
+  // A concern raised in that check, or a referral after it, still counts.
+  assert.ok(!codes(checkFile(r, [note("2026-11-01", "Said he has no food. Safeguarding check: concern raised: no food for 3 days. " + long("food"))], [], { today: "2026-12-10" })).includes("disclosure"));
+  assert.ok(!codes(checkFile(r, [note("2026-11-01", "Said he has no food. No safeguarding concerns today. Food bank referral made. " + long("food"))], [], { today: "2026-12-10" })).includes("disclosure"));
 });
 
 test("medium: shared login, writers, no worker, order, no author, one-liner, short, tenancy, jump, ID", () => {

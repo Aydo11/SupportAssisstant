@@ -3,6 +3,7 @@
 import { ask } from "/ask.js";
 import { icon, user, setChatBadge, tint } from "/shell.js";
 import { readFile } from "/files.js";
+import { viewAttrs } from "/viewer.js";
 import { FOLDERS, folderName } from "/filemeta.js";
 import { hideSensitive } from "/chatcheck.js";
 import { todoList, dueFor } from "/todo.js";
@@ -223,15 +224,15 @@ export async function chatsPage({ app, residents, toast }, id) {
     <small class="muted">Each action has what to do, why, a due date and how it will be checked.</small><a class="btn ghost sm" href="${s.worker === me.name ? "#/plan" : `#/worker/${encodeURIComponent(s.worker)}`}">Open the plan</a></div>`;
   const shareCard = (s, m) => s.blocked ? `<div class="chat-share blocked">${icon("warn", 18)}<span>${esc(s.label)}</span></div>`
     : s.kind === "audit" || s.kind === "worker" ? auditCard(s, m) : s.kind === "plan" ? planCard(s) : s.kind === "staffplan" ? staffPlanCard(s) :
-    `<a class="chat-share" href="${shareHref(s)}"${s.kind === "proof" || s.kind === "form" ? ' target="_blank" rel="noopener"' : ""}>${icon(s.kind === "folder" ? "folder" : s.kind === "resident" ? "person" : "pdf", 20)}<span><b>${esc(s.name)}</b><small>${esc(s.resident)} · opens only for people allowed to see this file</small></span></a>`;
-  const fileCard = (a) => { const url = `/api/chat-file?chat=${encodeURIComponent(c.id)}&file=${encodeURIComponent(a.file)}`;
-    return `<a class="chat-file" href="${url}" target="_blank" rel="noopener">${a.type.startsWith("image/") ? `<img src="${url}" alt="${esc(a.name)}" loading="lazy">` : `${icon("pdf", 22)} <b>${esc(a.name)}</b>`}</a>
+    `<a class="chat-share" href="${shareHref(s)}"${s.kind === "proof" || s.kind === "form" ? viewAttrs(s.name, [["Resident", s.resident], ["Shared by", `${m.by}, ${time(m.at)}`], ["In chat", c.name]]) : ""}>${icon(s.kind === "folder" ? "folder" : s.kind === "resident" ? "person" : "pdf", 20)}<span><b>${esc(s.name)}</b><small>${esc(s.resident)} · opens only for people allowed to see this file</small></span></a>`;
+  const fileCard = (a, m) => { const url = `/api/chat-file?chat=${encodeURIComponent(c.id)}&file=${encodeURIComponent(a.file)}`;
+    return `<a class="chat-file" href="${url}"${viewAttrs(a.name, [["In chat", c.name], ["Sent by", `${m.by}, ${time(a.at)}`], ["Fingerprint", `SHA-256 ${a.sha256}`]])}>${a.type.startsWith("image/") ? `<img src="${url}" alt="${esc(a.name)}" loading="lazy">` : `${icon("pdf", 22)} <b>${esc(a.name)}</b>`}</a>
       <small class="chat-stamp" title="SHA-256 fingerprint ${esc(a.sha256)}">${icon("verified", 14)} Stamped ${esc(time(a.at))} · fingerprint ${esc(a.sha256.slice(0, 8))}</small>`; };
   const words = (t) => esc(t).replace(new RegExp(`@(${c.members.map((m) => esc(m.name).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`, "gi"), '<b class="chat-mn">@$1</b>');
   const bubble = (m) => `<div class="chat-m${m.mine ? " mine" : ""}${m.mentionsMe ? " at-me" : ""}" data-id="${m.id}">
     ${m.mine ? "" : `<b class="chat-by">${esc(m.by)}</b>`}
     ${m.replyTo ? `<div class="chat-quote"><b>${esc(m.replyTo.by)}</b> ${esc(m.replyTo.text)}</div>` : ""}
-    ${m.removed ? `<i class="muted">Message removed</i>` : `${m.text ? `<div class="chat-t">${words(m.text)}</div>` : ""}${m.attach ? fileCard(m.attach) : ""}${m.share ? shareCard(m.share, m) : ""}`}
+    ${m.removed ? `<i class="muted">Message removed</i>` : `${m.text ? `<div class="chat-t">${words(m.text)}</div>` : ""}${m.attach ? fileCard(m.attach, m) : ""}${m.share ? shareCard(m.share, m) : ""}`}
     <div class="chat-meta"><small>${esc(time(m.at))}${m.edited && !m.removed ? " · edited" : ""}</small>
       ${m.removed ? "" : `<button type="button" class="linkish" data-reply>Reply</button>${lead && tenantsIn(m).length ? `<button type="button" class="linkish" data-addtask>+ Task</button>` : ""}${m.canEdit ? `<button type="button" class="linkish" data-edit>Edit</button>` : ""}${m.mine ? `<button type="button" class="linkish" data-del>Delete</button>` : ""}`}</div></div>`;
 

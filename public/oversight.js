@@ -13,6 +13,7 @@ const LEVELS = [
 ];
 const ALERT = {
   "Action overdue": { level: 1, tab: "actions" },
+  "Missed visits in a row": { level: 1, tab: "sessions" }, // 3 in a row, or any worry, is also an Urgent flag (POST /api/missed)
   "Risk not worked on": { level: 1, tab: "actions" },
   "Risk plan out of date": { level: 1, tab: "actions" }, // High
   "Likely copied or recycled outcome": { level: 1 },
@@ -27,12 +28,13 @@ export function itemsFor(r, today) {
   // Nobody to visit them: urgent, and one click opens the staff picker on the Residents page.
   if (!r.worker && !r.archived) add(0, "No key worker", r.workerWhy ? `${r.workerWhy}: pick someone` : "Pick a key worker", `#/residents?assign=${encodeURIComponent(r.id)}`);
   // The same flag on several notes is one item, with how many times and on which dates; it opens the latest note.
-  const open = (r.flags ?? []).filter((f) => f.status === "open" && f.noteId !== "draft" && f.type !== "tip");
+  // An AI safeguarding flag on a note not signed yet counts too: a worry must not wait for the signature.
+  const open = (r.flags ?? []).filter((f) => f.status === "open" && f.type !== "tip" && (f.noteId !== "draft" || (f.type === "safeguarding" && f.source === "ai")));
   const dateOf = (f) => (r.notes ?? []).find((n) => n.id === f.noteId)?.date ?? f.at?.slice(0, 10) ?? "";
   for (const same of Object.values(Object.groupBy(open, (f) => `${f.type}|${f.reason ?? f.text ?? ""}`))) {
     const f = same.at(-1), dates = [...new Set(same.map(dateOf))].sort();
     add(f.type === "safeguarding" ? 0 : 2, f.type !== "safeguarding" ? "Compliance flag" : f.rule === "Incident" ? "Incident flag" : "Safeguarding flag",
-      `${f.reason ?? f.text ?? ""}${same.length > 1 ? ` (${same.length} times: ${dates.join(", ")})` : ""}`, `#/visit/${r.id}/${f.noteId}`);
+      `${f.reason ?? f.text ?? ""}${same.length > 1 ? ` (${same.length} times: ${dates.join(", ")})` : ""}`, f.noteId === "draft" ? `#/check/${r.id}` : `#/visit/${r.id}/${f.noteId}`);
   }
   const tasks = actionState(r).filter((a) => a.source === "audit");
   if (r.audit?.rag === "RED" && !tasks.length) add(0, "RED audit: no tasks set", "Open the Actions tab and set the findings as tasks for the worker", file("actions"));

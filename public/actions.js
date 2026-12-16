@@ -8,7 +8,9 @@ import { folderName } from "/filemeta.js";
 import { makeZip } from "/zipwrite.js";
 import { renderJourney, stopsFor, achievements } from "/journey.js";
 import { sessions, writtenLabel, signedLine, onTime } from "/timeline.js";
+import { triedWords } from "/attempt.js";
 import { proofForm, proofWire } from "/files.js";
+import { openViewer } from "/viewer.js";
 import { post } from "/aiui.js";
 import { todoList, actionState, dueFor } from "/todo.js";
 import { summary, sessionsText, sessionsCsv, pick, nameFor, sessionsSheet, risksSheet, riskRows, RISK_COLUMNS } from "/exportlog.js";
@@ -35,8 +37,7 @@ export const headHtml = (r, meta, main, items, { kicker = "", props = "" } = {})
         : `<button type="button" id="${esc(x.id)}">${icon(x.icon, 18)}<span>${esc(x.label)}</span></button>`).join("")}</div></details>
   </div></div>`;
 
-// The assistant beside the page may leave no room for the profile panel (asst-nopanel): it then slides over instead.
-const panelShown = () => (document.body.classList.contains("panel-open") && !document.body.classList.contains("asst-nopanel")) || document.body.classList.contains("sheet-open");
+const panelShown = () => document.body.classList.contains("panel-open") || document.body.classList.contains("sheet-open");
 export function wireHead(root) {
   const menu = root.querySelector(".rp-more"), close = () => menu.removeAttribute("open");
   // Closes after a choice, on Escape (focus back on ⋯), and on a click anywhere else.
@@ -51,7 +52,7 @@ export function wireHead(root) {
   b.onclick = () => {
     if (panelShown()) { localStorage.setItem("panel", "closed"); document.body.classList.remove("panel-open", "sheet-open"); return; }
     localStorage.setItem("panel", "open");
-    document.body.classList.add(matchMedia("(min-width: 1280px)").matches && !document.body.classList.contains("asst-nopanel") ? "panel-open" : "sheet-open");
+    document.body.classList.add(matchMedia("(min-width: 1280px)").matches ? "panel-open" : "sheet-open");
     document.querySelector("#panel-close")?.focus();
   };
   new MutationObserver(() => (b.querySelector("span").textContent = panelShown() ? "Hide profile details" : "Profile details")).observe(document.body, { attributes: true, attributeFilter: ["class"] });
@@ -93,7 +94,7 @@ const row = (r, s) => s.swap
   : `<div class="sess-item" data-sid="${esc(s.id)}"><a class="sess-row" href="#/visit/${r.id}/${s.id}">
     <span class="sr-date"><b>${new Date(s.date).getDate()}</b><span>${new Date(s.date).toLocaleDateString("en-GB", { weekday: "short" })}</span></span>
     <span class="sr-type" title="${esc(s.type)}">${icon(TYPE_ICON[s.type] ?? "person", 20)}<span class="sr">${esc(s.type)}</span></span>
-    <span class="sr-main"><b>${esc(s.title)}</b><span class="muted">${esc(s.supportType)} · ${esc(s.mode)} · ${esc(s.worker)}${s.risk ? ` · ${esc(s.risk)}` : ""}</span></span>
+    <span class="sr-main"><b>${esc(s.title)}</b><span class="muted">${esc(s.supportType)} · ${esc(s.mode)} · ${esc(s.worker)}${s.risk ? ` · ${esc(s.risk)}` : ""}</span>${s.attempt ? `<span class="muted">Arrived ${esc(s.attempt.arrived)}. Tried: ${esc(triedWords(s.attempt))}${s.attempt.worried ? ". <b>Worried</b>" : ""}</span>` : ""}</span>
     <span class="sr-tags">${s.source ? `<span class="pill soft" title="Imported from RoomMatch">Imported</span>` : ""}${s.lateEntry ? `<span class="pill AMBER">Late entry</span>` : s.late ? `<span class="pill AMBER">${writtenLabel(s.writtenAfter)}</span>` : ""}${s.lateEntries.length ? `<span class="pill soft">Late entry</span>` : ""}${s.worker && s.worker !== r.worker ? `<span class="pill soft">Session by ${esc(s.worker)}</span>` : ""}${signedLine(s) ? `<span class="pill ${onTime(s) ? "soft" : "AMBER"}">${esc(signedLine(s))}</span>` : ""}
       ${s.kind === "housing" ? `<span class="pill AMBER">Housing management</span>` : ""}${s.kind !== "support" ? "" : s.hasProof ? `<span class="sr-proof ok" title="Proof on file">${icon("clip", 18)}<span class="sr">Proof on file</span></span>` : `<span class="sr-proof" title="No proof yet">${icon("clip", 18)}<span class="sr">No proof yet</span></span>`}
       <span class="pill ${OUT_PILL[s.outcome]}">${esc(s.outcome)}</span></span></a>
@@ -333,6 +334,14 @@ export function exportWhole(r, keys, format) {
   if (format === "pdf") downloadPdf(name, wholePdfBlocks(secs, { name: who, from: r.moveIn, to: coveredTo(r, today), by: user().name, when: nice(new Date()) }, makePdf), "Prototype: fictional residents only");
   logExport(r, `whole file: ${secs.map((s) => s.title).join(", ")}`, format === "sheet" ? "csv" : "pdf");
 }
+// The same PDF in the file viewer, so it can be checked before it is downloaded. Logged like a download: the viewer can save it.
+function previewWhole(r, keys) {
+  const a = anon(), today = new Date().toISOString().slice(0, 10), who = nameFor(r, a), secs = wholeFile(r, { anon: a, today, keys }), titles = secs.map((s) => s.title).join(", ");
+  const bytes = makePdf(wholePdfBlocks(secs, { name: who, from: r.moveIn, to: coveredTo(r, today), by: user().name, when: nice(new Date()) }, makePdf), "Prototype: fictional residents only");
+  // shortcut: the preview's blob URL is kept until the page reloads (a few hundred KB at most); revoke on close if previews get big.
+  openViewer([{ url: URL.createObjectURL(new Blob([bytes], { type: "application/pdf" })), name: `${who} - Whole file - ${today}.pdf`, meta: [["Resident", who], ["Includes", titles], ["Made", `${nice(new Date())} by ${user().name}`]] }]);
+  logExport(r, `whole file (preview): ${titles}`, "pdf");
+}
 // The whole file as one .zip: the PDF and spreadsheet, plus every form, document and proof in its own folder.
 async function exportZip(r, keys, say) {
   const a = anon(), today = new Date().toISOString().slice(0, 10), who = nameFor(r, a), base = `${who} - Whole file - ${today}`.replace(/[\\/:*?"<>|]/g, "-"), secs = wholeFile(r, { anon: a, today, keys });
@@ -358,7 +367,7 @@ export function wholeFileDialog(r) {
   d.setAttribute("aria-labelledby", "wf-h");
   d.innerHTML = `<form method="dialog" class="stack"><h2 id="wf-h">Download whole file</h2><div class="muted">Everything in ${esc(nameFor(r, anon()))}'s file, in one download. Untick anything you don't need.</div>
     <fieldset class="choices" style="border:0;padding:0;margin:0"><legend class="sr">What to include</legend>${sectionsFor(r).map(([k, t]) => `<label class="check"><input type="checkbox" name="wf" value="${k}" checked> ${esc(t)}</label>`).join("")}</fieldset>
-    <div class="row wrap"><button type="button" class="btn" data-f="pdf">${icon("download", 18)} Download PDF</button><button type="button" class="btn ghost" data-f="sheet">Download spreadsheet</button><button type="button" class="btn ghost" data-f="zip">${icon("download", 18)} Download .zip (with documents and proofs)</button><button class="btn ghost">Close</button></div>
+    <div class="row wrap"><button type="button" class="btn" data-f="pdf">${icon("download", 18)} Download PDF</button><button type="button" class="btn ghost" data-f="view">${icon("open", 18)} Preview PDF</button><button type="button" class="btn ghost" data-f="sheet">Download spreadsheet</button><button type="button" class="btn ghost" data-f="zip">${icon("download", 18)} Download .zip (with documents and proofs)</button><button class="btn ghost">Close</button></div>
     <div class="muted" role="status"></div></form>`;
   document.body.append(d);
   d.addEventListener("close", () => d.remove());
@@ -367,6 +376,7 @@ export function wholeFileDialog(r) {
     if (!b) return;
     const keys = [...d.querySelectorAll("[name=wf]:checked")].map((x) => x.value);
     if (!keys.length) return say("Tick at least one part to include.");
+    if (b.dataset.f === "view") return previewWhole(r, keys);
     if (b.dataset.f === "zip") { b.disabled = true; return exportZip(r, keys, say).then((x) => say(`Zip downloaded: the file PDF, the spreadsheet and ${x.files} document${x.files === 1 ? "" : "s"} and proof${x.files === 1 ? "" : "s"}${x.failed ? `. ${x.failed} could not be added.` : "."}`), (err) => say(`Could not make the zip: ${err.message}`)).finally(() => (b.disabled = false)); }
     exportWhole(r, keys, b.dataset.f);
     say(b.dataset.f === "pdf" ? "PDF downloaded." : "Spreadsheet downloaded. It opens in Excel.");

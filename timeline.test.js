@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { sessions, timeline, filterRows, alerts, workerStats, groupFor, openItems, canWriteNote, nextStepProblem, repeatedSentence, goalsOf, stayFacts, rmsProblems, datesIn, checkSuggestions, signProblem, agreedSteps, writtenLabel, TIMING, pastReminder, wordCount, wordsLeft, SESSION_RULES, nextSessionDate, endTime, sessionDateProblem, whenWords, roundTo5, prefTimes, calendarFlags, lastContact, sinceContact, notSeenForAWeek, contactCounts, shortDate } from "./public/timeline.js";
+import { sessions, timeline, filterRows, alerts, workerStats, groupFor, openItems, canWriteNote, nextStepProblem, repeatedSentence, goalsOf, stayFacts, rmsProblems, typedWords, keepTold, datesIn, checkSuggestions, signProblem, agreedSteps, writtenLabel, TIMING, pastReminder, wordCount, wordsLeft, SESSION_RULES, nextSessionDate, endTime, sessionDateProblem, whenWords, roundTo5, prefTimes, calendarFlags, lastContact, sinceContact, notSeenForAWeek, contactCounts, shortDate } from "./public/timeline.js";
 
 test("groupFor: attention, due today, this week", () => {
   assert.equal(groupFor(r, "2026-12-10"), "attention"); // 20 days since contact
@@ -115,6 +115,14 @@ test("long RMS note: quotes word for word, dates only from the session or file, 
   assert.match(rmsProblems('Resident A said: "I really want certificates"', facts)[0], /not in what the resident said/);
   assert.match(rmsProblems("We will review on 4 December.", facts)[0], /mentions 4 December, but that date is not in the session/);
   assert.match(rmsProblems("We looked at the free one-day course together.", { ...facts, earlier: [{ text: "We looked at the free one-day course together." }] })[0], /same as an earlier note/);
+  // A quote the worker typed in What we did is typed, not made up; one nobody typed is still caught.
+  const typed = typedWords({ words: "I'm ok", summary: 'Rang the council. He said "they never ring back" so we waited on hold.' });
+  assert.deepEqual(rmsProblems('Resident A said: "they never ring back"', { ...facts, answers: typed }), []);
+  assert.match(rmsProblems('Resident A said: "I hate the council"', { ...facts, answers: typed })[0], /not in what the resident said/);
+  // A short weekday from the agreed next-step date (2026-12-17 is a Thursday) is not a new fact; a wrong one is.
+  const steps = { answers: [], sources: "SESSION DATE: 2026-12-15\nAGREED NEXT STEPS: Ring the bank by 2026-12-17, Jo" };
+  assert.deepEqual(rmsProblems("Next step: ring the bank on Thu 17 Dec.", steps), []);
+  assert.match(rmsProblems("Next step: ring the bank on Fri 17 Dec.", steps)[0], /The note says "Fri"/);
 });
 
 test("suggested next steps: an unconfirmed suggestion blocks signing; accepted ones count as agreed", () => {
@@ -127,7 +135,7 @@ test("suggested next steps: an unconfirmed suggestion blocks signing; accepted o
   assert.equal(sug.length, 2);
   assert.deepEqual([sug[0].due, sug[0].dateSuggested], ["2026-12-14", false]);
   assert.deepEqual([sug[1].due, sug[1].dateSuggested], ["2026-12-17", true]);
-  const draft = { input: { nextSteps: [], summary: "word ".repeat(50) }, note: { rmsDetails: "word ".repeat(200) }, suggested: sug };
+  const draft = { input: { nextSteps: [], summary: "word ".repeat(50) }, note: { rmsDetails: "word ".repeat(350) }, suggested: sug };
   assert.match(signProblem(draft), /Accept or remove each suggested next step first \(2 waiting\)/);
   sug[0].status = "accepted"; sug[1].status = "removed";
   assert.equal(signProblem(draft), "");
@@ -154,9 +162,9 @@ test("minimum words: counter maths and signing blocked until met", () => {
   assert.equal(wordCount(""), 0);
   assert.equal(wordsLeft("one two three", 5), 2);
   assert.equal(wordsLeft("word ".repeat(60), 50), 0);
-  assert.deepEqual([SESSION_RULES.minWordsDid, SESSION_RULES.minWordsDetails, SESSION_RULES.aimWordsDetails, SESSION_RULES.maxWordsDetails], [50, 200, 300, 350]);
+  assert.deepEqual([SESSION_RULES.minWordsDid, SESSION_RULES.minWordsDetails, SESSION_RULES.aimWordsDetails, SESSION_RULES.maxWordsDetails], [50, 200, 350, 400]);
   const step = [{ text: "Check rent", due: "2026-12-17", who: "Jo" }];
-  const draft = { input: { nextSteps: step, summary: "word ".repeat(32) }, note: { rmsDetails: "word ".repeat(200) } };
+  const draft = { input: { nextSteps: step, summary: "word ".repeat(32) }, note: { rmsDetails: "word ".repeat(350) } };
   assert.equal(signProblem(draft), "Add a bit more about what you did (18 more words).");
   draft.input.summary += "word ".repeat(18);
   assert.equal(signProblem(draft), "");
@@ -168,7 +176,7 @@ test("minimum words: Elaborate's words never count towards the worker's own 50",
   const i = { summary: "word ".repeat(60), aiAddedWords: 25 }; // 35 typed, 25 added by Elaborate
   assert.equal(ownWords(i), 35);
   assert.equal(sessionLeft(i).find((x) => x.key === "didWords").ask, "Add 15 more words of your own to What you did.");
-  const draft = { input: { ...i, nextSteps: [{ text: "Check rent", due: "2026-12-17", who: "Jo" }] }, note: { rmsDetails: "word ".repeat(250) } };
+  const draft = { input: { ...i, nextSteps: [{ text: "Check rent", due: "2026-12-17", who: "Jo" }] }, note: { rmsDetails: "word ".repeat(400) } };
   assert.equal(signProblem(draft), "Add a bit more about what you did (15 more words).");
   draft.input.aiAddedWords = 0;
   assert.equal(signProblem(draft), "");
@@ -331,4 +339,22 @@ test("minutes on activities can't add up to more than the session", () => {
   const i = { duration: "20 minutes", timeOn: [{ mins: 45 }] };
   assert.ok(sessionLeft(i).some((x) => x.key === "timeTotal" && /45.*20 minutes/.test(x.ask)));
   assert.ok(!sessionLeft({ duration: "50", timeOn: [{ mins: 30 }, { mins: 20 }] }).some((x) => x.key === "timeTotal"));
+});
+
+test("the worker's \"told [manager] at [time]\" line is kept in the note when the writer drops it", () => {
+  const sgNote = "Bruise on his arm. Told Sam Patel (team manager) by phone at 15:10. He is at his sister's tonight.";
+  const dropped = keepTold({ sections: [{ heading: "About the visit", text: "A concern was raised about a bruise." }], rmsDetails: "A concern was raised." }, sgNote);
+  assert.match(dropped.sections[0].text, /Told Sam Patel \(team manager\) by phone at 15:10\./);
+  assert.match(dropped.rmsDetails, /Safeguarding: Told Sam Patel/);
+  const kept = { sections: [{ heading: "Safeguarding", text: "Told Sam Patel (team manager) by phone at 15:10." }], rmsDetails: "x told sam patel (team manager) by phone at 15:10 y" };
+  assert.deepEqual(keepTold(structuredClone(kept), sgNote), kept); // already there: nothing added twice
+  const none = { sections: [{ heading: "About the visit", text: "a" }], rmsDetails: "a" };
+  assert.deepEqual(keepTold(structuredClone(none), "Bruise on his arm."), none); // nobody told yet: nothing made up
+});
+
+test("the full note counts real words only: no headings, dates or times", async () => {
+  const { noteWordCount } = await import("./public/timeline.js");
+  assert.equal(noteWordCount("About the visit: We met at 15:20 on Wed 16 Dec 2026 at the office."), 7, "counts: We met at on at the office");
+  assert.equal(noteWordCount("Need and goal: Money, score 7.\nWhat came out of it: She may call on 16/12/2026."), 7, "Money, score 7. She may call on");
+  assert.equal(noteWordCount("We did 2 forms and she will march to the bank."), 11, "plain numbers and words that look like months still count");
 });

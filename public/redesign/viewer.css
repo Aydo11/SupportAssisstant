@@ -1,0 +1,62 @@
+/* The file viewer (public/viewer.js): PDFs and photos over the page. Colours from styles.css, so light and dark both work. */
+.vw{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:var(--bg);color:var(--ink);display:flex;flex-direction:column;overflow:hidden}
+.vw:not([open]){display:none}
+.vw::backdrop{background:var(--scrim)}
+html:has(.vw[open]){overflow:hidden} /* the page behind does not scroll */
+.vw-bar{display:flex;align-items:center;gap:var(--space-2);padding:var(--space-2) var(--space-3);background:var(--card);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.vw-name{flex:1 1 160px;min-width:0;display:flex;flex-direction:column}
+.vw-name h2{margin:0;font-size:var(--text-lg);line-height:var(--leading-snug);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink-strong)}
+.vw-pos{font-size:var(--text-sm)}
+.vw-zoom{display:flex;align-items:center;gap:var(--space-1)}.vw-zoom[hidden]{display:none}
+.vw-pct{min-width:4.5ch;text-align:center;font:600 var(--text-sm) var(--font);font-variant-numeric:tabular-nums}
+.vw-btn{width:44px;height:44px;flex:none;display:inline-grid;place-items:center;border-radius:var(--radius-sm);border:1px solid var(--line-strong);background:var(--card);color:var(--ink);cursor:pointer;text-decoration:none;transition:background var(--dur-fast) var(--ease-colour)}
+.vw-btn:hover{background:var(--hover)}
+.vw-btn:disabled{opacity:.45;cursor:default}
+.vw-btn:focus-visible,.vw-stage:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
+.vw-btn[aria-expanded=true]{background:var(--brand-soft);border-color:var(--brand)}
+.vw-body{position:relative;flex:1;min-height:0;display:flex}
+.vw-stage{position:relative;flex:1;min-width:0;overflow:auto;background:color-mix(in srgb,var(--ink) 7%,var(--bg))}
+.vw-stage.img{overflow:hidden;touch-action:none;cursor:grab}
+.vw-stage.img img{position:absolute;left:0;top:0;transform-origin:0 0;max-width:none;user-select:none;-webkit-user-drag:none}
+.vw-stage.pdf{display:flex;flex-direction:column;align-items:center;gap:var(--space-4);padding:var(--space-4);touch-action:pan-y}
+.vw-page{position:relative;flex:none;background:#fff;box-shadow:var(--shadow-lg);--scale-round-x:1px;--scale-round-y:1px} /* paper stays white in dark mode, like a printed page */
+.vw-page canvas{display:block;width:100%;height:100%}
+.vw-msg{margin:auto;padding:var(--space-6) var(--space-4);max-width:42ch;text-align:center;line-height:var(--leading-body)}
+.vw-stage.pdf .vw-msg,.vw-stage .vw-msg{position:absolute;inset:0;display:grid;place-content:center}
+.vw-body>[data-side]{position:absolute;top:50%;transform:translateY(-50%);width:48px;height:48px;border-radius:var(--radius-pill);box-shadow:var(--shadow-lg);z-index:2}
+.vw-body>[data-side=l]{left:var(--space-3)}
+.vw-body>[data-side=r]{right:var(--space-3)}
+.vw-body:has(.vw-info:not([hidden]))>[data-side=r]{right:calc(320px + var(--space-3))}
+.vw-info{flex:none;width:320px;overflow:auto;background:var(--card);border-left:1px solid var(--line);padding:var(--space-4)}
+.vw-info-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:var(--space-2)}
+.vw-info h3{margin:0;font-size:var(--text-lg)}
+.vw-info dd{overflow-wrap:anywhere}
+.vw-pages{display:flex;align-items:center;justify-content:center;gap:var(--space-3);padding:var(--space-2);background:var(--card);border-top:1px solid var(--line)}
+.vw-pages[hidden]{display:none}
+.vw-pg{font-weight:600;font-variant-numeric:tabular-nums;min-width:11ch;text-align:center}
+.vw .muted{color:var(--muted)}
+
+/* Text layer: invisible words over the drawn page, so text can be selected and copied (after pdf.js web/pdf_viewer.css). */
+.vw .textLayer{position:absolute;inset:0;overflow:clip;line-height:1;text-align:initial;transform-origin:0 0;forced-color-adjust:none;z-index:0;
+  --min-font-size:1;--text-scale-factor:calc(var(--total-scale-factor) * var(--min-font-size));--min-font-size-inv:calc(1 / var(--min-font-size))}
+.vw .textLayer :is(span,br){color:transparent;position:absolute;white-space:pre;cursor:text;transform-origin:0 0;user-select:text}
+.vw .textLayer>:not(.markedContent),.vw .textLayer .markedContent span:not(.markedContent){z-index:1;--font-height:0;font-size:calc(var(--text-scale-factor) * var(--font-height));
+  --scale-x:1;--rotate:0deg;transform:rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv))}
+.vw .textLayer .markedContent{display:contents}
+.vw .textLayer ::selection{background:rgb(0 100 255 / .3)}
+.vw .textLayer .endOfContent{display:block;position:absolute;inset:100% 0 0;z-index:0;cursor:default;user-select:none}
+
+/* Phones: bigger taps, the name on its own line, and the details as a bottom sheet over the file. */
+@media (max-width:699px){
+  .vw-btn{width:48px;height:48px}
+  .vw-bar{padding:var(--space-2);gap:var(--space-1)}
+  .vw-name{order:-1;flex-basis:100%}
+  .vw-bar>[data-act=close]{order:-2}
+  .vw-bar:has(>[data-act=close]) .vw-name{flex-basis:calc(100% - 56px)}
+  .vw-zoom{margin-right:auto}
+  .vw-info{position:absolute;left:0;right:0;bottom:0;width:auto;max-height:60%;border-left:0;border-top:1px solid var(--line);border-radius:var(--radius-lg) var(--radius-lg) 0 0;box-shadow:var(--shadow-lg);z-index:3;padding-bottom:calc(var(--space-4) + env(safe-area-inset-bottom))}
+  .vw-body:has(.vw-info:not([hidden]))>[data-side=r]{right:var(--space-3)}
+  .vw-stage.pdf{padding:var(--space-2)}
+  .vw-body>[data-side]{opacity:.92}
+}
+@media (prefers-reduced-motion:reduce){.vw-btn{transition:none}}

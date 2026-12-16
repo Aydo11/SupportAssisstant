@@ -20,7 +20,7 @@ const lastVisit = (r) => sessions(r).filter((s) => s.type !== "Missed").at(-1);
 const TOOLS = [
   { k: "start", label: "Start a session", ico: "play", roles: WRITERS, go: (r) => (r.session || r.prep ? `#/session/${r.id}` : r.roadmap ? `#/prep/${r.id}` : `#/roadmap/${r.id}`) },
   { k: "welfare", label: "Welfare check", ico: "phone", roles: WRITERS, go: (r) => `#/welfare/${r.id}` },
-  { k: "missed", label: "Record a missed visit", ico: "bang", roles: WRITERS, go: (r) => `#/residents/${r.id}/sessions?miss` },
+  { k: "missed", label: "Record a missed visit", ico: "bang", roles: WRITERS, go: (r) => `#/attempt/${r.id}` },
   { k: "proof", label: "Add proof", ico: "clip", roles: WRITERS, go: (r) => (lastVisit(r) ? `#/visit/${r.id}/${lastVisit(r).id}` : `#/residents/${r.id}/files`), hint: "Add the proof under this visit." },
   { k: "late", label: "Write a late entry", ico: "note", roles: WRITERS, go: (r) => (r.session && !canWriteNote(r.session.startedAt) ? `#/session/${r.id}` : lastVisit(r) ? `#/visit/${r.id}/${lastVisit(r).id}#amend` : `#/residents/${r.id}/sessions`) },
   { k: "handout", label: "Make a handout", ico: "letter", roles: WRITERS, go: (r) => (r.roadmap ? `#/prep/${r.id}` : `#/roadmap/${r.id}`), hint: "Press Make handout on this page." },

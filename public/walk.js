@@ -5,6 +5,7 @@
 import { GUIDES } from "/help.js";
 import { HAND } from "/demo.js";
 import { STEP_INFO, nudgeDue, NUDGE_MS } from "/pagectx.js";
+import { ukUtterance } from "/stt.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
@@ -101,7 +102,7 @@ export function playWalk(g, residentId) {
   const say = (text) => {
     if (!talk) return (spoken = true);
     speechSynthesis.cancel();
-    const u = Object.assign(new SpeechSynthesisUtterance(text), { lang: "en-GB", rate: speed === "slow" ? 0.85 : speed === "fast" ? 1.15 : 1 });
+    const u = ukUtterance(text, speed === "slow" ? 0.85 : speed === "fast" ? 1.15 : 1);
     spoken = false;
     u.onend = u.onerror = () => { spoken = true; if (playing && timer === -1) next(); };
     speechSynthesis.speak(u);

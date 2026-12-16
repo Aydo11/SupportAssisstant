@@ -61,9 +61,12 @@ export function staffOp(staff, log, b, by, now = new Date().toISOString()) {
   for (const [k, [, max]] of Object.entries(PROFILE)) { const v = k in b ? str(b[k], max) : old[k]; if (v) extra[k] = v; }
   if (extra.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(extra.email)) bad("That work email does not look right.");
   if (extra.startDate && !/^\d{4}-\d{2}-\d{2}$/.test(extra.startDate)) bad("Give the start date as a date.");
-  const row = { name, role, manager, ...(org && { org }), ...extra, ...(old.disabled && { disabled: old.disabled }) };
+  // Their own number of tenants, if different from the team target (blank = use the team target).
+  const caseload = "caseload" in b ? (String(b.caseload ?? "").trim() === "" ? null : Number(b.caseload)) : old.caseload ?? null;
+  if (caseload !== null && (!Number.isInteger(caseload) || caseload < 1 || caseload > 200)) bad("Tenants for this person: give a whole number from 1 to 200, or leave it blank to use the team target.");
+  const row = { name, role, manager, ...(org && { org }), ...extra, ...(caseload !== null && { caseload }), ...(old.disabled && { disabled: old.disabled }) };
   if (i < 0) staff.push(row); else staff[i] = row;
-  const changed = i < 0 ? ["added"] : ["role", "manager", "org", ...Object.keys(PROFILE)].filter((k) => (old[k] ?? "") !== (row[k] ?? ""));
+  const changed = i < 0 ? ["added"] : ["role", "manager", "org", "caseload", ...Object.keys(PROFILE)].filter((k) => (old[k] ?? "") !== (row[k] ?? ""));
   log.push({ kind: "staff", name, role, manager, ...(org && { org }), changed, by, at: now });
   return row;
 }

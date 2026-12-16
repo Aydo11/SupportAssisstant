@@ -7,8 +7,8 @@ import { PRESENTED } from "./timeline.js";
 export const KIND = {
   welfare: { label: "a welfare check", go: (id) => `#/welfare/${id}` },
   phone: { label: "a phone call", go: (id) => `#/log/${id}/General` },
-  missed: { label: "a missed visit", go: (id) => `#/residents/${id}/sessions?miss` },
-  noaccess: { label: "no access", go: (id) => `#/residents/${id}/sessions?miss` },
+  missed: { label: "a missed visit", go: (id) => `#/attempt/${id}` },
+  noaccess: { label: "no access", go: (id) => `#/attempt/${id}` },
 };
 const MET = /\b(met|visited|went (to|with)|sat (down )?with|in (his|her|their) (room|flat)|face to face|at the office)\b/i;
 // Code rules first (they work offline): what kind of contact this sounds like ("" = a support session).
