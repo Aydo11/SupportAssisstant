@@ -3,11 +3,12 @@
 // a "contact" action, drafted until the worker confirms it really happened.
 import { esc, chips, art, field, area, actionBox, clean, REFUSED, wireFlow } from "./kit.js";
 import { safeguardView, safeguardLine } from "./health-kit.js";
-import { noteBox, draftLines, lc } from "./safety-kit.js";
+import { noteBox, draftLines } from "./safety-kit.js";
 
 const YNU = [["yes", "Yes"], ["unsure", "Not sure"], ["no", "No"]];
 const CHECK = [["clear", "Checked: nothing stops contact"], ["stop", "Something stops contact"]];
 export const HOW = [["text", "A text"], ["letter", "A card or letter"], ["call", "A phone call"], ["meet", "Meet up"], ["someone", "Someone passes on a message"]];
+const low = (w) => w[0].toLowerCase() + w.slice(1);
 const say = (v) => YNU.find(([k]) => k === v)?.[1].toLowerCase() ?? "";
 
 export const backInTouch = {
@@ -60,7 +61,7 @@ export const backInTouch = {
     if (s.wanted) out.push({ text: `Thinks they would like to hear from them: ${say(s.wanted)}.`, who: "tenant", ref });
     if (s.check) out.push({ text: s.check === "clear" ? "Worker checked the file: nothing stops contact." : "Worker found something that stops contact. No message planned.", who: "worker", ref });
     const ok = s.safe && s.safe !== "no" && s.wanted && s.check === "clear";
-    if (ok && s.how) out.push({ text: `How: ${lc(HOW.find(([k]) => k === s.how)[1])}.`, who: "tenant", ref });
+    if (ok && s.how) out.push({ text: `How: ${low(HOW.find(([k]) => k === s.how)[1])}.`, who: "tenant", ref });
     if (ok && s.how && s.msg) out.push({ text: `Drafted a first message in their words (not sent): "${s.msg}"`, who: "tenant", ref });
     if (ok && s.how && s.ifnot) out.push({ text: `If they don't reply, in their words: "${s.ifnot}"`, who: "tenant", ref });
     out.push(...draftLines(s, ref));

@@ -57,6 +57,7 @@ test("back in touch: never sends, stops when not safe or contact is barred", () 
   const v = f.view(s, ctx);
   assert.match(v, /Nothing is sent from here/);
   assert.match(v, /data-kind="contact"/, "sending is a drafted contact");
+  assert.ok(texts(f, s).includes("How: a text."));
   assert.ok(texts(f, s).includes('Drafted a first message in their words (not sent): "Hi, it has been a while"'));
   tap(f, s, "check", "stop");
   assert.doesNotMatch(f.view(s, ctx), /Your first message/);
