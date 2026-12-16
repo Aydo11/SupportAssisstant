@@ -31,3 +31,49 @@ test("Build my CV uses only what was typed and keeps gap reasons off the note", 
   const note = f.lines(s).map((l) => l.text).join("\n");
   assert.doesNotMatch(note, /health/); assert.match(note, /kept on their copy only/);
 });
+
+import { example, EX } from "./public/flows/work-pay.js";
+import { shopping } from "./public/flows/meal-week.js";
+const svcs = [{ id: "ad", name: "Oakfield Advice", topics: ["benefits"], refer: ["worker"] }, { id: "fp", name: "Elm Pantry", topics: ["food"] }];
+const sctx = { ...ctx, services: svcs };
+
+test("Will work pay? uses labelled made-up figures, keeps them out of the note, and only drafts the calculation", () => {
+  const f = F["work-pay"], s = f.init();
+  const e = example(16);
+  assert.equal(e.work, Math.round((16 * EX.pay * 52) / 12)); assert.ok(e.benefit < EX.benefit && e.left > EX.benefit);
+  assert.equal(example(0).left, EX.benefit); assert.equal(example(99).h, 40);
+  tap(f, s, "wp-hours", "20"); tap(f, s, "worry", "benefits");
+  const html = f.view(s, sctx);
+  assert.match(html, /made-up example, not your money/); assert.match(html, /better-off calculation/); assert.match(html, /Oakfield Advice/); assert.doesNotMatch(html, /Elm Pantry/);
+  assert.match(html, /How much benefit would I keep/);
+  const note = f.lines(s).map((l) => l.text).join("\n");
+  assert.doesNotMatch(note, /£/); assert.match(note, /example figures only/); assert.match(note, /losing my benefits/);
+});
+
+test("Cheap meal week builds one shopping list, less what they have, with example prices", () => {
+  const f = F["meal-week"], s = f.init();
+  tap(f, s, "ml-0", "beans-toast"); tap(f, s, "ml-1", "jacket"); tap(f, s, "ml-2", "nope");
+  assert.deepEqual(shopping(s).items.map(([id]) => id), ["bread", "beans", "spuds", "cheese"]);
+  tap(f, s, "have", "cheese"); assert.equal(shopping(s).buy.length, 3);
+  assert.match(String(tap(f, s, "ml-budget", "lots")), /Type the amount/); tap(f, s, "ml-budget", "1");
+  const html = f.view(s, sctx);
+  assert.match(html, /Example prices: made up/); assert.match(html, /more than £1/); assert.match(html, /Elm Pantry/);
+  assert.deepEqual(f.lines(s).map((l) => l.text), ["Meal plan: Monday beans on toast; Tuesday jacket potato with beans.",
+    "Shopping list (example prices only, not checked in a shop): loaf of bread, tins of beans and bag of potatoes.", "Food money for the week, their figure: £1."]);
+  assert.equal(f.nextUp(s), "Pick a meal for Wednesday.");
+});
+
+test("Get there on my own: steps in their words, a plan if it goes wrong, practice runs ticked off", () => {
+  const f = F["get-there"], s = f.init();
+  tap(f, s, "gt-to", "The college"); tap(f, s, "how", "Bus");
+  tap(f, s, "idea", "Walk to the stop"); tap(f, s, "addstep", "", { "gt-step": "Get the 8 from the chip shop" }); tap(f, s, "up", "1");
+  assert.deepEqual(s.steps, ["Get the 8 from the chip shop", "Walk to the stop"]);
+  tap(f, s, "wrong", "late"); tap(f, s, "gt-w-late", "Text my worker");
+  assert.match(String(tap(f, s, "gt-w-late", "ring 0121 496 0000")), /leave out long numbers/);
+  tap(f, s, "run", "with"); tap(f, s, "went", "good");
+  const t = f.lines(s).map((l) => l.text);
+  assert.equal(t[0], 'Trip planned to "The college", by bus.');
+  assert.match(t[2], /the bus or train is late or doesn't come: "Text my worker"/, "a refused number keeps the earlier answer");
+  assert.match(t.at(-1), /^Practice run on .+: with my worker, went well\.$/);
+  assert.match(f.view(s, sctx), /We don't show real fares/);
+});
