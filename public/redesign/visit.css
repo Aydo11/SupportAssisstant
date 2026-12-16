@@ -302,7 +302,8 @@ body.asst-docked .vs-else{display:none}body.asst-docked .vs-else-ph{display:flex
 .live .lv-step+.lv-bar .btn.quiet,.live .lv-undo{background:none;border:0;color:var(--muted);text-decoration:underline;text-underline-offset:3px;font-weight:600;min-height:48px;padding:0 10px}
 @media (min-width:768px){.live .lv-step+.lv-bar{padding-inline:max(16px,calc(50% - 344px))}}
 @media (min-width:1024px){.live .lv-step+.lv-bar{padding-inline:max(16px,calc(50% - 360px))}}
-@media (max-width:599px){.live .lv-step+.lv-bar #lv-next{min-width:0;flex:1}}
+/* Phones: the main button the full width, Back and Didn't happen? under it (under 140px, so the floating Ask button sits above). */
+@media (max-width:599px){.live .lv-step+.lv-bar{flex-wrap:wrap;row-gap:4px}.live .lv-step+.lv-bar #lv-next{order:-1;flex:1 0 100%;min-width:0;justify-content:center}}
 /* Finish: the summary keeps its own buttons. */
 .live .lv-sum{max-width:720px;margin:0 auto;padding:16px}
 .live .lv-sum .lv-bar{position:static;margin:12px 0 0;border:0;background:none;padding:0}
@@ -336,7 +337,6 @@ body.asst-docked .vs-else{display:none}body.asst-docked .vs-else-ph{display:flex
 
 /* Phone: the 8-stage bar (under More in the write-up) scrolls inside itself instead of being cut off at the edge */
 @media (max-width:599px){.stage-bar{max-width:100%;overflow-x:auto;overscroll-behavior-x:contain}}
-@media (max-width:420px){.live .lv-step+.lv-bar #lv-next{white-space:nowrap;font-size:16px;padding-inline:14px}}
 /* The Ask button sits above the journey's bottom bar, never over the main button (as ai.css does for the visit screen). */
 body:has(.vs-bar) .asst-fab{bottom:calc(96px + env(safe-area-inset-bottom))}
 @media (max-width:599px){body:has(.vs-bar) .asst-fab{bottom:calc(140px + env(safe-area-inset-bottom))}}
@@ -353,3 +353,8 @@ body:has(.vs-bar) .asst-fab{bottom:calc(96px + env(safe-area-inset-bottom))}
 .vs-fold-b .vs-qs{padding:0;border:0;background:none}
 .vs-fold-b .vs-qs .vs-sec-h{display:flex;justify-content:space-between;align-items:center;gap:12px}
 .vs-fold-b .vs-qs .vs-sec-h p{margin:0}
+/* Ask the assistant: the first and biggest tool, a wide pill in the accent colour (in the Tools menu and the rail). */
+.live .lv-cap.lv-asst{grid-column:1/-1;flex-direction:row!important;justify-content:center;gap:10px;min-height:56px;border:0;border-radius:999px;background:var(--brand);color:var(--on-brand);font:650 17px var(--font)}
+.live .lv-cap.lv-asst:hover{background:var(--brand-hover)}
+.live .lv-cap.lv-asst svg{width:22px;height:22px}
+.live .lv-more-menu>.lv-cap.lv-asst{justify-content:flex-start;margin-bottom:4px;padding:0 16px}

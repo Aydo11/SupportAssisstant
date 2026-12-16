@@ -1030,7 +1030,7 @@ async function prep(id, choice) {
   const dueSt = (x) => (!x.due ? ["plain", "Not heard yet"] : x.due === today ? ["amber", "Due today"] : x.due < today ? ["red", `Late · ${daysBetween(x.due, today)} day${daysBetween(x.due, today) === 1 ? "" : "s"}`] : ["plain", `Due ${dl(x.due, { weekday: "short", day: "numeric", month: "short" })}`]);
   const more = moreQuestions(openItems(r), p.questions, first(r));
   app.innerHTML = `<div class="vs-phead"><a class="vs-back" href="#/today">${icon("back")}<span>Today</span></a><span class="vs-phead-t">Get ready</span><button type="button" class="icon-btn vs-help" data-demo="ready" aria-label="Help with Get ready">${icon("info")}</button></div>
-  <div class="vs-tline">${visitLine(r.session ? { m: Math.max(0, Math.round((Date.now() - Date.parse(r.session.startedAt)) / 6e4)), cur: "checkin", total: r.session.signWithinMins || 90 } : { total: r.signWithinMins ?? SESSION_RULES.signWithinMins })}</div>
+  <div class="vs-tline">${visitLine(r.session ? { m: Math.max(0, Math.round((Date.now() - Date.parse(r.session.startedAt)) / 6e4)), start: r.session.startedAt, cur: "checkin", total: r.session.signWithinMins || 90 } : { total: r.signWithinMins ?? SESSION_RULES.signWithinMins })}</div>
   ${sgTop(sg)}
   <header class="vs-hero">${avatar(r, "lg")}<div class="grow"><p class="vs-label"><span class="vs-lap">Get ready · </span><span class="vs-ph">Visit · </span>${esc(dl(today, { weekday: "long", day: "numeric", month: "short" }))}</p><h1>${esc(r.name)}<span class="vs-lap">'s visit</span></h1></div></header>
   <div class="vs-props"><span><span class="vs-lap">Where</span> <b>${esc(r.room)}</b></span><span><span class="vs-lap">How long</span> <b>about an hour</b></span><span class="vs-lap">Key worker <b>${esc(workerLabel(r))}</b></span><span class="vs-lap">Last visit <b>${last ? esc(dl(last.date, { weekday: "short", day: "numeric", month: "short" })) : "none yet"}</b></span></div>
@@ -1533,7 +1533,7 @@ async function session(id, step = "") {
   const stage = stageForTab("session", step, lv.stage), sctx = { first, focus: p.mainFocus, me };
   // Laid out as the approved mockup (mockups/redesign/writeup.html): Back, who and Saved; Tell me, Check, Sign; the title. The 8-stage bar and How this works are under More at the bottom.
   app.innerHTML = `<div class="vs-fm"><a class="vs-fm-back" href="${lv.live ? `#/live/${id}/felt` : `#/prep/${id}`}">${icon("back")}<span>Back</span></a><div class="vs-fm-who"><b>${esc(r.name)}</b><span>Write-up · ${esc(new Date(sess.date).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }))}</span></div><div class="vs-fm-saved" id="vs-fm-saved"></div></div>
-  <div class="vs-tline">${visitLine({ m: Math.max(0, Math.round((Date.now() - Date.parse(sess.startedAt)) / 6e4)), cur: "write", total: sess.signWithinMins || 90 })}</div>
+  <div class="vs-tline">${visitLine({ m: Math.max(0, Math.round((Date.now() - Date.parse(sess.startedAt)) / 6e4)), start: sess.startedAt, cur: "write", total: sess.signWithinMins || 90 })}</div>
   <ol class="vs-wsteps" id="vs-wsteps" aria-label="Write-up steps"></ol>
   <h1 tabindex="-1" id="wu-h">${STAGES[stageAt(stage)].title}</h1>
   <p class="vs-lede" data-stage-part="tell">${told ? "Your recap from the visit is in. Fill what's still needed, then write the note." : "Say or type what happened, in your own words. I'll sort it into the parts of the note."}</p><p class="vs-lede" data-stage-part="check">Written only from what you said. Change any part before you read it back.</p>

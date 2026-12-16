@@ -63,7 +63,9 @@ export function livePage(app, ctx) {
   const pcard = personCard(r, first, { open: false }); // shown by the About tool (option A tools bar)
   // One standard screen (mockups/session, direction A): header with Worried? and the tools menu, one time line for the 90 minutes,
   // the task card with one main button, and a side rail (today's plan, quick tools, what's captured) beside it on wide screens, under it on phones.
-  const tools = `<button type="button" class="lv-cap lv-quote" data-cap="quote">${MIC}<span>Their words</span></button>
+  // The assistant is the first and biggest tool: easy to find, in the accent colour, with the spark.
+  const tools = `<button type="button" class="lv-cap lv-asst asst-btn" aria-label="Ask the assistant about this step">${SPARK}<span>Ask the assistant</span></button>
+      <button type="button" class="lv-cap lv-quote" data-cap="quote">${MIC}<span>Their words</span></button>
       <button type="button" class="lv-cap" data-photo>${icon("camera")}<span>Photo</span></button>
       <button type="button" class="lv-cap lv-note" data-cap="note">${icon("note")}<span>Note</span></button>
       ${pcard ? `<button type="button" class="lv-cap lv-tool" data-tool="lv-about-on" aria-pressed="false">${icon("person")}<span>About ${esc(first)}</span></button>` : ""}
@@ -73,8 +75,7 @@ export function livePage(app, ctx) {
     <header class="lv-top"><a class="icon-btn" href="#/prep/${esc(r.id)}" aria-label="Back to Get ready">${icon("back")}</a>
       <div class="grow lv-who"><div class="lv-name"><b>${esc(r.name)}</b></div><div class="muted lv-sub">${esc([r.prep.mainFocus, r.room].filter(Boolean).join(" · "))}</div><div class="draft-status muted" id="draft-status" role="status"></div></div>
       <button type="button" class="lv-cap lv-worry" data-cap="worry">${icon("warn")}<span>Worried?</span></button>
-      <details class="lv-more"><summary class="lv-more-btn" aria-label="Tools: their words, photo, note, materials, guide, voice, skip to the write-up">${icon("more", 22)}<span>Tools</span></summary><div class="lv-more-menu">
-        <button type="button" class="lv-ai asst-btn" aria-label="Ask for help with this step">${SPARK}<span>Ask for help</span></button>
+      <details class="lv-more"><summary class="lv-more-btn" aria-label="Tools: ask the assistant, their words, photo, note, materials, guide, voice, skip to the write-up">${icon("more", 22)}<span>Tools</span></summary><div class="lv-more-menu">
         ${tools}
         ${matN ? `<button type="button" class="lv-mats" id="lv-mats" aria-haspopup="dialog" aria-label="Materials (${matN})">${icon("list", 18)}<span>Materials (${matN})</span></button>` : ""}
         <button type="button" data-open-guide>${icon("note")}<span>Guide for this stage</span></button>
@@ -113,7 +114,7 @@ export function livePage(app, ctx) {
   const total = r.session.signWithinMins || 90, PLAN = VISIT_PLAN.map(([k, , len]) => [k, len]), WRITE = Math.max(10, total - 55);
   const drawTime = () => { const el = $("#lv-time"); if (!el) return;
     const cur = L.end ? "write" : stageOf(tasks[L.at]), p = !L.end && tasks[L.at]?.kind !== "safe" && visitPace(L.start, now(), r.session.signWithinMins, cur);
-    el.innerHTML = visitLine({ m: minutes(L.start, L.end ?? now()), cur, total, ended: !!L.end, pace: p && (p.closingNow || !p.activity) ? p : null });
+    el.innerHTML = visitLine({ m: minutes(L.start, L.end ?? now()), start: L.start, cur, total, ended: !!L.end, pace: p && (p.closingNow || !p.activity) ? p : null });
     el.title = `Started ${hm(L.start)}${L.end ? `, finished ${hm(L.end)}` : ""}`; };
   const clock = () => drawTime();
   const tick = setInterval(clock, 30e3);
