@@ -30,7 +30,7 @@ before(async () => {
   });
   for (const [, user, pass] of out.matchAll(/^\s+\w+\s+([\w.]+)\s+(\S+)$/gm)) jar[user] = (await fetch(`${url}/api/login`, { method: "POST", body: JSON.stringify({ username: user, password: pass }) })).headers.get("set-cookie").split(";")[0];
 });
-after(() => { server?.kill(); rmSync(dir, { recursive: true, force: true }); });
+after(() => { server?.kill(); rmSync(dir, { recursive: true, force: true, maxRetries: 20 }); });
 const call = async (path, body) => {
   const res = await fetch(url + path, { method: "POST", headers: { cookie: jar["jo.bloggs"] }, body: JSON.stringify(body) });
   const text = await res.text();

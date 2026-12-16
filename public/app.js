@@ -114,12 +114,25 @@ async function api(path, body) {
   const data = await res.json();
   if (!res.ok) throw Object.assign(new Error(data.error || "Request failed"), { status: res.status, ai: !!data.ai });
   if (!body && keepsCopy() && COPY.includes(base)) putCopy(base, base === "/api/residents" ? offlineCopy(data, user()) : data);
+  if (base === "/api/residents") resTotal = Number(res.headers.get("x-total-count")) || 0;
   return data;
 }
+// Thousands of residents come a page at a time (GET /api/residents; "Load more" asks for the next page too). Pages that count or list
+// every resident say when they only have some of them.
+const RES_PAGE = 100;
+let resTotal = 0, resWant = RES_PAGE;
+function moreBar(page) {
+  if (resTotal <= resWant || !["dashboard", "audits", "files", "today"].includes(page)) return;
+  app.insertAdjacentHTML("afterbegin", `<div class="card row between wrap no-print" id="res-more"><span class="muted">Showing the first ${resWant.toLocaleString("en-GB")} of ${resTotal.toLocaleString("en-GB")} residents. Counts on this page are for these only.</span><button class="btn ghost" type="button">Load ${RES_PAGE} more</button></div>`);
+  app.querySelector("#res-more button").onclick = () => { resWant += RES_PAGE; route(); };
+}
 // residents: current tenants only, so every count, badge and list leaves out those who moved out. archived: kept apart, read-only.
-// open: the tenant whose file this page opens, so the server can log who opened it (access log).
+// open: the tenant whose file this page opens, so the server can log who opened it (access log). The router always says (or "");
+// a page loading again leaves it out, and that file still comes (?with=), as it may not be in the first page of residents.
+let opened = "";
 const load = async (open, page) => {
-  const [all] = await Promise.all([api(`/api/residents${open ? `?open=${encodeURIComponent(open)}&page=${encodeURIComponent(page)}` : ""}`), api("/api/staff-photos").then(setStaffPhotos), api("/api/form-sets").then(useFormSets)]);
+  if (open !== undefined) opened = open;
+  const [all] = await Promise.all([api(`/api/residents?limit=${resWant}${open ? `&open=${encodeURIComponent(open)}&page=${encodeURIComponent(page)}` : opened ? `&with=${encodeURIComponent(opened)}` : ""}`), api("/api/staff-photos").then(setStaffPhotos), api("/api/form-sets").then(useFormSets)]);
   ({ current: residents, archived } = split(all));
   searchData({ residents: all });
   // A session started with no signal is not on the server yet: it lives in this phone's draft until it is sent.
@@ -2979,6 +2992,7 @@ async function route() {
     else if (page === "governance") await governancePage({ app, api, user, toast }, id, tab);
     else await dashboard();
     if (AREA[page] !== "flow") reminders(page); // only Today, and the Dashboard for managers
+    moreBar(page);
   } catch (e) { if (e.status === 403) noAccess(e.message); else if (e.offline) noSignalPage(); else fail(e); }
   markAi();
   if (sameFile) window.scrollTo(0, keepY);

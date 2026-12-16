@@ -100,7 +100,7 @@ before(async () => {
   for (const [, user, pass] of out.matchAll(/^\s+\w+\s+([\w.]+)\s+(\S+)$/gm)) pw[user] = pass;
   for (const u of Object.keys(pw)) jar[u] = await login(u, pw[u]);
 });
-after(() => { server?.kill(); rmSync(dir, { recursive: true, force: true }); });
+after(() => { server?.kill(); rmSync(dir, { recursive: true, force: true, maxRetries: 20 }); });
 async function login(username, password) {
   const res = await fetch(`${base}/api/login`, { method: "POST", body: JSON.stringify({ username, password }) });
   assert.equal(res.status, 200, await res.clone().text());

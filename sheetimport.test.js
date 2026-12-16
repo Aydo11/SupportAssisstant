@@ -178,7 +178,7 @@ before(async () => {
     jar[user] = res.headers.get("set-cookie").split(";")[0];
   }
 });
-after(() => { server?.kill(); rmSync(dir, { recursive: true, force: true }); });
+after(() => { server?.kill(); rmSync(dir, { recursive: true, force: true, maxRetries: 20 }); });
 const call = async (who, path, body) => { const res = await fetch(base + path, { method: body ? "POST" : "GET", headers: { cookie: jar[who] }, body: body && JSON.stringify(body) }); return { status: res.status, json: await res.json() }; };
 const sample = (f) => ({ name: f, data: readFileSync(new URL(`./samples/${f}`, import.meta.url)).toString("base64") });
 const run = async (who, kind, f, extra = {}) => {

@@ -150,7 +150,7 @@ test("server: the voice tool's code is served by Pathway, not a CDN; the model h
     assert.equal((await fetch(`${url}/vendor/../package.json`)).status, 404);
     assert.equal((await fetch(`${url}/vendor/ort.all.js`)).status, 404, "only the files the voice tool needs");
     assert.deepEqual(await (await fetch(`${url}/stt-config.json`)).json(), { host: "https://models.example.test/", model: "onnx-community/whisper-tiny.en" });
-  } finally { server.kill(); rmSync(dir, { recursive: true, force: true }); }
+  } finally { server.kill(); rmSync(dir, { recursive: true, force: true, maxRetries: 20 }); }
   const worker = readFileSync(new URL("./public/stt-worker.js", import.meta.url), "utf8");
   assert.match(worker, /const ort = `\$\{location\.origin\}\/vendor\//, "ONNX Runtime from Pathway, not jsdelivr");
   assert.match(worker, /wasmPaths = \{ mjs: `\$\{ort\}\.mjs`, wasm: `\$\{ort\}\.wasm` \}/);

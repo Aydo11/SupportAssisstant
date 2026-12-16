@@ -20,9 +20,32 @@ export const initialsOf = (name) => String(name ?? "").split(/\s+/).filter(Boole
 // r: the resident with all notes and proofs; s: their saved state; p: their property; ref: their anonymous reference.
 // Text from an audit, made safe for the RSL: quotes removed, every resident's name turned into initials.
 const RX = (w) => new RegExp(`\\b${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "gi");
+// Each name's parts are indexed once per names list, so only names with a part among the text's words are tried (not every resident's).
+const PARTS = new WeakMap();
+const partsOf = (names) => {
+  if (PARTS.has(names)) return PARTS.get(names);
+  const byWord = new Map(), odd = [], parts = names.map((name) => [String(name ?? "").trim(), ...String(name ?? "").split(/\s+/)].filter((w) => w.length > 1));
+  parts.forEach((list, i) => {
+    // A part of plain letters/digits matches only a whole word of the same letters (any case); the full name only where its
+    // first word is a whole word. Anything else is always tried.
+    const keys = list.map((w) => (/^\w+$/.test(w) ? w : /\s/.test(w) && /^\w+$/.test(w.split(/\s/)[0]) ? w.split(/\s/)[0] : null));
+    if (keys.includes(null)) odd.push(i);
+    else for (const w of keys) { const k = w.toLowerCase(), l = byWord.get(k); l ? l.push(i) : byWord.set(k, [i]); }
+  });
+  const ix = { parts, byWord, odd };
+  PARTS.set(names, ix);
+  return ix;
+};
 export function scrub(text, names = []) {
   let out = String(text ?? "").replace(/["“][^"”]{0,400}["”]/g, "[quote]");
-  for (const name of names) for (const part of [String(name ?? "").trim(), ...String(name ?? "").split(/\s+/)].filter((w) => w.length > 1)) out = out.replace(RX(part), initialsOf(name));
+  const { parts, byWord, odd } = partsOf(names);
+  const due = (from) => { const s = new Set(odd); for (const w of out.match(/\w+/g) ?? []) for (const i of byWord.get(w.toLowerCase()) ?? []) s.add(i); return [...s].filter((i) => i > from).sort((a, b) => a - b); };
+  // In list order, as before; a replacement can bring new words (initials), so the list is looked at again after each change.
+  for (let todo = due(-1); todo.length;) {
+    const i = todo.shift(), was = out;
+    for (const part of parts[i]) out = out.replace(RX(part), initialsOf(names[i]));
+    if (out !== was) todo = due(i);
+  }
   return out.slice(0, 200);
 }
 // Longest stretch with no contact, in days, from move-in (or the first contact) to today.

@@ -94,7 +94,7 @@ before(async () => {
     jar[user] = res.headers.get("set-cookie").split(";")[0];
   }
 });
-after(() => { server?.kill(); rmSync(dir, { recursive: true, force: true }); });
+after(() => { server?.kill(); rmSync(dir, { recursive: true, force: true, maxRetries: 20 }); });
 const call = async (path, body) => {
   const res = await fetch(base + path, { method: "POST", headers: { cookie: jar["jo.bloggs"] }, body: JSON.stringify(body) });
   return { status: res.status, json: await res.json() };

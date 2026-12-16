@@ -42,8 +42,18 @@ Everyone signs in. In demo mode the server prints one username and a fresh rando
 The support audit's factual checks (weekly coverage, late or batch notes, copies, risks without plans, HB claim, data protection) are plain code in `audit.js`, tested with `node --test`. Claude only scores the five areas and suggests actions; the RAG is worked out in code.
 
 - The master prompt ("the rulebook") is in `prompts/system.md`. `docs/rulebook.md` explains it in plain English, `docs/rulebook-audit.md` shows where every rule lives, and `node scripts/rulebook-check.mjs` re-runs the made-up test cases against any version of it.
-- Sample residents are in `data/residents.json`. Approved notes are saved to `data/store.json` (ignored by git).
+- Sample residents are in `data/residents.json`. Everything else is saved in the database, `data/pathway.db` (ignored by git; see below).
 - Every reply is schema-checked JSON. Each AI job uses the model in the table below; Opus and Sonnet jobs have server-side refusal fallbacks turned on (Haiku has none).
+
+## Where the data lives
+
+- Everything the app saves is in one file: `data/pathway.db` (or `pathway.db` in `DATA_DIR` if you set it). It is a SQLite database, built into Node, so there is nothing extra to install. Uploaded files (proofs, request files, chat files) stay as files under `data/uploads` and `data/chat-uploads`.
+- Each resident is one row. Notes, audit history, late entries, the logs and the daily audit runs are rows that are only ever added: the database itself refuses to change or delete them. A fix is always a LATE ENTRY.
+- A save writes only what changed, all at once or not at all, so a crash can't leave half a save.
+- Moving from the old files: the first time the new version starts, it reads `store.json`, `properties.json`, `added-residents.json` and `day-audits.jsonl` into the database in one go, then renames each to `*.migrated`. Nothing is deleted. Keep the `.migrated` files until you are happy, then archive them.
+- The Residents list comes from the database 100 at a time (`GET /api/residents?limit=&offset=&property=&worker=&q=`). Pages that count every resident show "Load 100 more" when there are more.
+- **Back up**: stop the server and copy `pathway.db`, or, while it runs, `node -e "new (require('node:sqlite').DatabaseSync)('data/pathway.db').exec(\"VACUUM INTO 'backup.db'\")"`. Copy the `-wal` file too if you copy by hand while it runs (better not to).
+- **One server only.** One server process owns the database and keeps the working set in memory (see the `shortcut:` in `storedb.js`). To run several servers behind a load balancer, the next step is managed Postgres.
 
 ## Which AI model does each job
 

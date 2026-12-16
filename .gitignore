@@ -7,3 +7,7 @@ data/properties.json
 data/rsl-*.json
 data/demo-logins.txt
 data/chat-uploads/
+data/day-audits.jsonl
+data/*.tmp
+data/pathway.db*
+data/*.migrated

@@ -3,7 +3,7 @@
 // people: [{ r: resident with notes and proofs, audit: latest saved file audit or null }]
 import { checkFile, finalScores, ragFor } from "./audit.js";
 import { sessions, openItems } from "./public/timeline.js";
-import { addDays, ukDay, kindOf } from "./daily.js";
+import { addDays, ukDay, kindOf, memo, fileChecks } from "./daily.js";
 
 const RANK = { RED: 0, AMBER: 1, GREEN: 2 };
 const gap = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
@@ -24,10 +24,16 @@ export function listFor(user, rows) {
 }
 
 // ---- The worker's residents: latest file audit if there is one, otherwise the rule-only estimate (same rules, no AI).
-const others = (people, r, today) => people.filter((p) => p.r !== r).map((p) => ({ name: p.r.name, notes: p.r.notes.filter((n) => n.date <= today) }));
+// The rule checks on one file against everyone else, worked out once per people list and day (the summary needs each file twice).
+// people must not be changed once made (see memo in daily.js).
+const check = (people, r, today) => {
+  const i = memo(people, "at", () => new Map(people.map((p, k) => [p.r, k]))).get(r);
+  if (i !== undefined) return fileChecks(people, today, "dated", (n, d) => n.date <= d)(i);
+  return checkFile({ ...r, proofs: r.proofs ?? [] }, r.notes.filter((n) => n.date <= today), people.map((p) => ({ name: p.r.name, notes: p.r.notes.filter((n) => n.date <= today) })), { today }); // not in the list: checked against all of it
+};
 export function fileScore({ r, audit }, people, today) {
   if (audit?.version === 2) return { total: audit.total, rag: audit.rag, date: audit.today, from: "File audit" };
-  const c = checkFile({ ...r, proofs: r.proofs ?? [] }, r.notes.filter((n) => n.date <= today), others(people, r, today), { today });
+  const c = check(people, r, today);
   const { total } = finalScores(null, c.findings);
   return { total, rag: ragFor(total, c.autoRed), date: today, from: "Rule checks (no file audit yet)" };
 }
@@ -38,15 +44,17 @@ export function rollup(scores) {
 }
 
 // ---- Record-keeping for notes the worker wrote between from and today.
+// Each file's sessions, worked out once per people list (every worker's records walk every file).
+const rowsOf = (people, r) => { const m = memo(people, "sessions", () => new Map()); if (!m.has(r)) m.set(r, sessions(r)); return m.get(r); };
 export function records(worker, people, from, today) {
-  const notes = people.flatMap(({ r }) => sessions(r).filter((n) => n.worker === worker && n.date >= from && n.date <= today).map((n) => ({ ...n, rid: r.id, rname: r.name, kind: kindOf(n) })));
+  const notes = people.flatMap(({ r }) => rowsOf(people, r).filter((n) => n.worker === worker && n.date >= from && n.date <= today).map((n) => ({ ...n, rid: r.id, rname: r.name, kind: kindOf(n) })));
   const late = notes.map((n) => ({ ...n, days: gap(n.date, written(n)) })).filter((n) => n.days > 0);
   const byDay = Object.groupBy(notes, written);
   const batches = Object.entries(byDay).filter(([, l]) => l.length >= 4).map(([day, l]) => ({ day, notes: l })).sort((a, b) => a.day.localeCompare(b.day));
-  const copied = [];
+  const copied = [], rids = new Set(notes.map((n) => n.rid));
   for (const { r } of people) {
-    if (!notes.some((n) => n.rid === r.id)) continue;
-    const c = checkFile({ ...r, proofs: r.proofs ?? [] }, r.notes.filter((n) => n.date <= today), others(people, r, today), { today });
+    if (!rids.has(r.id)) continue;
+    const c = check(people, r, today);
     for (const f of c.findings.filter((f) => f.code === "copied" && f.date >= from)) {
       const n = notes.find((x) => x.rid === r.id && x.date === f.date);
       if (n) copied.push({ ...n, detail: f.detail, quote: f.quote });
@@ -65,7 +73,7 @@ export function records(worker, people, from, today) {
 // ---- 5+ risks with no session on them for 14+ days, across the worker's residents.
 export function riskGaps(worker, people, today) {
   return people.filter(({ r }) => r.worker === worker).flatMap(({ r }) => {
-    const list = sessions(r).filter((s) => s.type !== "Missed" && s.date <= today);
+    const list = rowsOf(people, r).filter((s) => s.type !== "Missed" && s.date <= today);
     return r.risks.filter((k) => k.score >= 5).map((k) => {
       const last = list.filter((s) => s.risk === k.name).at(-1)?.date ?? null;
       return { rid: r.id, rname: r.name, risk: k.name, score: k.score, last, days: last ? gap(last, today) : null };
@@ -151,6 +159,9 @@ export function workers(people, from, today) {
 }
 // All-workers summary, riskiest first: worst RAG, then lowest average score, then lowest on-the-day %.
 export function summary(people, today, weeks = 8) {
+  return memo(people, `summary|${today}|${weeks}`, () => summaryOf(people, today, weeks));
+}
+function summaryOf(people, today, weeks) {
   const from = addDays(today, -7 * weeks + 1);
   return workers(people, from, today).map((w) => {
     const scores = people.filter(({ r }) => r.worker === w).map((p) => fileScore(p, people, today)), rec = records(w, people, from, today), { avg, rag } = rollup(scores);

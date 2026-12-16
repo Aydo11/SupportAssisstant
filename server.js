@@ -6,6 +6,8 @@ import { cleanTaps, welfareAnswers, sameAsLast, sameLine } from "./public/welfar
 import { cleanAttempt, attemptNote, missedInRow, tellsManager, WORRIES } from "./public/attempt.js";
 import { extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { AsyncLocalStorage } from "node:async_hooks";
+import { openDb } from "./storedb.js";
 import { createHash, createHmac, randomUUID, randomBytes } from "node:crypto";
 import { ask as askAi, MOCK, DEMO, analyse, writeNote, onUsage, costSummary, concernSent } from "./ai.js";
 import { readLogs, readDocs, planImport, importedNote, aiBit, flat, SOURCE as RM_SOURCE } from "./roommatch.js";
@@ -40,7 +42,7 @@ import { readFile as readSheet, autoMatch, takeSuggestions, columnsForAi, exampl
 import { SEED as SERVICE_SEED, cleanService, pickServices, topicOf, makeGuide, personFacts, clip, AREAS as SERVICE_AREAS, SESSION_TYPES, sessionType as visitType, TOPICS } from "./public/guide.js";
 import { seedStaff, staffOp, assignOp, teamUnder, keyWorkerOf, namedWorker, findStaff, canHold, whyNone, disableOp } from "./public/staff.js";
 import { TYPE_NAMES, typeInfo, SESSION_MODES, ENTRY_MODES, MISSED_MODES, DURATIONS, RMS_PROMPTS, modeOf, rmsDuration } from "./public/rmstypes.js";
-import { routeProblem, seer, shapeFor, NOT_YOURS, actionProblem, logOpen, orgOf, canPickUp, ROUTE_ROLES } from "./access.js";
+import { routeProblem, seer, scopeOf, shapeFor, NOT_YOURS, actionProblem, logOpen, orgOf, canPickUp, ROUTE_ROLES } from "./access.js";
 import { checkHandout } from "./handout.js";
 import { makeMaterial, template, checkMaterial, KINDS as MAT_KINDS, pickKind } from "./public/material.js";
 import { addMaterial, addVersion, checkSheet, checkFill, keepSessionSheets, current as matNow, statusOf as matStatus, proofSafe } from "./public/materialstore.js";
@@ -73,17 +75,32 @@ import { rollup, factsOf, tenantRow, flatOf, listOf, monthsOf, tenantSummary, ch
 const ROOT = fileURLToPath(new URL(".", import.meta.url));
 // DATA_DIR keeps a test run's store and uploads apart from the real ones.
 const DATA = process.env.DATA_DIR ? resolve(process.env.DATA_DIR) : join(ROOT, "data");
-const STORE = join(DATA, "store.json");
-const ADDED = join(DATA, "added-residents.json"); // residents added in the app; kept out of git
-const added = existsSync(ADDED) ? JSON.parse(readFileSync(ADDED, "utf8")) : [];
-const residents = [...JSON.parse(readFileSync(join(ROOT, "data/residents.json"), "utf8")), ...added];
-// shortcut: JSON file store, single process; swap for a real database before any real data.
-const store = existsSync(STORE) ? JSON.parse(readFileSync(STORE, "utf8")) : {};
+// Everything is kept in one SQLite file, DATA_DIR/pathway.db (storedb.js). On the first start it imports store.json, properties.json,
+// added-residents.json and day-audits.jsonl in one go and keeps them beside it as *.migrated.
+// shortcut: one server process owns the database and holds the working set in memory; for several servers, move to managed Postgres.
+mkdirSync(DATA, { recursive: true });
+const base = JSON.parse(readFileSync(join(ROOT, "data/residents.json"), "utf8"));
+const disk = openDb(DATA, base), added = disk.added;
+const residents = [...base, ...added];
+// The store keeps its old JSON shape. A save writes only the top-level keys this request used (or, outside a request, the server
+// itself): each resident is one key, so a save touches a few rows, not the whole file. peek: the same data, read without counting as used.
+const peek = disk.store, used = new AsyncLocalStorage(), loose = new Set();
+const mark = (k) => { if (typeof k === "string") (used.getStore() ?? loose).add(k); };
+const store = new Proxy(peek, { get: (t, k) => (mark(k), t[k]), set: (t, k, v) => (mark(k), (t[k] = v), true), deleteProperty: (t, k) => (mark(k), delete t[k]) });
 let gov = null; // the RSL roll-up, cached until something is saved (see govNow)
 let progCache = null; // the Progress team view rows, rebuilt after any save
 let caseCache = null; // the Residents list rows (caseRows), rebuilt after any save
 let reqIx = null; // record requests by tenant, their events by request, and the RSL's batch lists: rebuilt after any save
-const save = () => { gov = caseCache = reqIx = progCache = null; writeFileSync(STORE, JSON.stringify(store, null, 2)); };
+let crowdCache = null; // every file as the audits read it (people()), rebuilt after any save
+// only: which used keys to write. Saved inside one transaction, so a crash never leaves half a save.
+const flush = (only = () => true) => { const set = used.getStore() ?? loose, keys = [...set].filter(only); disk.write(peek, keys, residents); if (set === loose) keys.forEach((k) => loose.delete(k)); };
+const writeStore = () => flush((k) => !disk.isResident(k)); // sign-ins and the access log: only those lists change, so the worked-out pages are kept
+const save = () => { gov = caseCache = reqIx = progCache = crowdCache = null; flush(); };
+// A safety net: every 10 minutes, anything changed without a save is written too (rows that did not change are skipped).
+setInterval(() => { try { disk.write(peek, Object.keys(peek), residents); } catch (e) { console.error(e); } }, 600e3).unref();
+// Daily audit runs (daily.js): one row each in the database, only ever added to.
+const addRuns = () => disk.write(peek, ["dayAudits"], residents);
+store.dayAudits = disk.runs;
 // Staff layers and key-worker changes: the latest assignment wins, so every screen sees the current key worker.
 store._staff ??= seedStaff(residents);
 store._staffLog ??= [];
@@ -117,7 +134,7 @@ if (DEMO) {
 // they point at when it isn't someone who can hold a caseload, so the "No key worker" list can say who it was.
 const setWorker = (r) => {
   r.named ??= r.worker ?? "";
-  const h = store[r.id]?.keyWorkers;
+  const h = peek[r.id]?.keyWorkers;
   r.worker = keyWorkerOf({ worker: r.named }, h, store._staff);
   r.workerWas = r.worker ? "" : namedWorker({ worker: r.named }, h);
   r.workerWhy = whyNone(r.workerWas, store._staff);
@@ -144,7 +161,7 @@ const checkMode = () => checkModeOf(store._settings.checkMode);
 setContact();
 // One reminder to the worker when a session isn't signed by its target: a to-do (shown on Today), ticked off when the note is signed.
 const remindSign = () => {
-  const open = residents.map((r) => ({ id: r.id, name: r.name, session: store[r.id]?.session })).filter((x) => x.session);
+  const open = residents.map((r) => ({ id: r.id, name: r.name, session: peek[r.id]?.session })).filter((x) => x.session);
   for (const x of signReminders(open)) {
     const t = personalOp(((store._todos ??= {})[x.worker] ??= []), { op: "add", text: x.text, due: todayIso() });
     store[x.id].session.signReminded = { at: new Date().toISOString(), todoId: t.id };
@@ -179,14 +196,13 @@ const wordCounts = (i, note) => ({ workerTyped: Math.max(0, wordCount(i.summary)
   minDid: SESSION_RULES.minWordsDid, minDetails: SESSION_RULES.minWordsDetails });
 const state = (id) => (store[id] ??= { roadmap: null, prep: null, draft: null, notes: [] });
 // Properties live apart from residents (kept out of git). Residents link to one by id; the first start migrates their property names.
-const PROPS = join(DATA, "properties.json");
-const db = existsSync(PROPS) ? JSON.parse(readFileSync(PROPS, "utf8")) : { properties: [], links: {} };
-const saveProps = () => { gov = caseCache = null; writeFileSync(PROPS, JSON.stringify(db, null, 2)); };
+const db = disk.props; // { properties, links }: each resident's property is kept on their row
+const saveProps = () => { gov = caseCache = null; disk.write(peek, [], residents, db); };
 const propOf = (r) => db.properties.find((p) => p.id === r.propertyId);
 const relink = (r) => { r.propertyId = db.links[r.id]; r.roomName = roomOf(r); const p = propOf(r); if (p) Object.assign(r, { property: p.name, room: `${r.roomName}, ${p.name}`, formSet: p.formSet ?? "", provider: p.provider ?? "" }); };
 if (migrate(db, residents) | (DEMO && seedAgents(db.properties))) saveProps();
 residents.forEach(relink);
-const isArchived = (r) => !!store[r.id]?.archived;
+const isArchived = (r) => !!peek[r.id]?.archived;
 const current = () => residents.filter((r) => !isArchived(r));
 // The stay of someone who moved out ends on their move-out date: audits and the evidence pack stop there.
 const endDay = (r) => store[r.id]?.archived?.date ?? todayIso();
@@ -212,7 +228,7 @@ const createResident = (b, noneOk = false) => {
   r.checkMode = checkMode();
   residents.push(r);
   added.push(r);
-  writeFileSync(ADDED, JSON.stringify(added, null, 2));
+  disk.addResident(r);
   setWorker(r);
   return r;
 };
@@ -499,7 +515,23 @@ const analyseNote = (r, noteId, proofNames = []) => {
 // Daily audit (daily.js): end of the working day, UK time. Set DAY_CLOSE=HH:MM to change it.
 const CLOSE = /^([01]\d|2[0-3]):[0-5]\d$/.test(process.env.DAY_CLOSE ?? "") ? process.env.DAY_CLOSE : "17:30";
 // me: only the tenants this person may see (me.see, set for each request). No me: everyone, for the daily audit itself.
-const people = (me) => current().filter((r) => !me || me.see(r)).map((r) => ({ r: { ...r, notes: allNotes(r), proofs: allProofs(r) }, session: state(r.id).session ?? null, draftRag: state(r.id).draft?.audit?.rag ?? null, audit: state(r.id).audit ?? null }));
+// Made once and kept until something is saved (per person: the same list each time, so daily.js and workeraudit.js reuse what
+// they worked out from it). This person's tenants' uploaded proofs are still re-checked on every call, as before: a file changed
+// since upload makes a fresh list.
+const people = (me, fresh = false) => {
+  if (!crowdCache) {
+    const cur = current(), all = cur.map((r) => ({ r: { ...r, notes: allNotes(r), proofs: allProofs(r) }, session: state(r.id).session ?? null, draftRag: state(r.id).draft?.audit?.rag ?? null, audit: state(r.id).audit ?? null }));
+    crowdCache = { cur, all, mine: new Map(), sigs: all.map(({ r }) => r.proofs.filter((p) => "verified" in p).map((p) => (p.verified ? 1 : 0)).join("")) };
+    fresh = true;
+  }
+  const { cur, all, mine, sigs } = crowdCache, key = me ? `${me.role}|${me.name}` : "";
+  if (!mine.has(key)) { const ix = cur.map((_, i) => i).filter((i) => !me || me.see(cur[i])); mine.set(key, { ix, list: ix.length === all.length ? all : ix.map((i) => all[i]) }); }
+  const { ix, list } = mine.get(key);
+  if (!fresh && ix.some((i) => proofsNow(cur[i]) !== sigs[i])) { crowdCache = null; return people(me, true); }
+  return list;
+};
+// Whether each of a tenant's uploaded proofs still matches its fingerprint now (as allProofs works it out).
+const proofsNow = (r) => (state(r.id).proofs ?? []).map((p) => { const f = join(PROOF_DIR(r.id), p.file); return existsSync(f) && sha256(readFileSync(f)) === p.sha256 ? 1 : 0; }).join("");
 // "Draft in progress" for the list pages: when and by whom, never what. Only for roles that write notes (not the auditor, agent or RSL).
 const draftLine = (me, s) => { const t = ROUTE_ROLES["POST /api/typing"].includes(me.role) && latestTyping(s); return t ? { at: t.at, by: t.by, where: t.where } : null; };
 // The week's tenants: those this person may see (the RSL: everyone, as figures only), or one worker's when a lead picks one.
@@ -524,17 +556,19 @@ const caseCtx = (p) => ({ today: todayIso(), team: p.team ? teamUnder(store._sta
   folder: p.folder ? store._folders?.find((f) => f.id === p.folder) ?? { props: [], people: [] } : null }); // a deleted folder matches no one
 const forReview = (r) => { const s = state(r.id); return { ...r, notes: allNotes(r), proofs: allProofs(r), reviews: s.reviews ?? [], assessments: s.assessments ?? r.assessments ?? [], baseline: s.baseline ?? r.baseline }; };
 const weeksOf = (url) => Number(url.searchParams.get("weeks")) || 8;
-const dailyTick = () => { if (tick((store.dayAudits ??= []), people(), new Date(), CLOSE).length) save(); remindTick(); };
+// Reminders first: their once-a-day save starts a fresh people() list, which the runs below then fill for the pages after.
+const dailyTick = () => { remindTick(); addRuns(tick((store.dayAudits ??= []), () => people(), new Date(), CLOSE)); };
 
+const RES_PAGE = 100; // residents per page of GET /api/residents: well under a megabyte, even for files with many notes
 const routes = {
   // Sign-in. The cookie holds only a random token; who someone is and their role are looked up on the server.
   "POST /api/login": (_, b, __, ___, res) => {
     let a;
-    try { a = login(store._accounts, b.username, b.password); } finally { save(); } // the wrong-password count is kept
+    try { a = login(store._accounts, b.username, b.password); } finally { writeStore(); } // the wrong-password count is kept. Only the account changes, so the worked-out pages are kept
     if (!whoOf(a, store._staff)) throw Object.assign(new Error(store._staff.find((s) => s.name === a.name)?.disabled ? "This sign-in has been turned off. Ask an admin if you think this is wrong." : "This account is not on the staff list. Ask an admin."), { status: 403 });
     const first = !a.lastLogin; // never signed in before: the app shows a short tour
     a.lastLogin = new Date().toISOString();
-    save();
+    writeStore();
     res.setHeader("set-cookie", sessionCookie(newSession(sessions, a.username)));
     return { ok: true, mustChange: a.mustChange, first };
   },
@@ -556,11 +590,21 @@ const routes = {
     return { ...out, status: statusOf(a, store._staff.find((s) => s.name === name)) };
   },
   // Only the tenants this person may see (access.js). ?open=<id>&page=<page> says a file is being opened, for the access log.
-  "GET /api/residents": (_, __, url, me) => {
-    const opened = residents.find((r) => r.id === url.searchParams.get("open"));
+  // One page at a time, picked in the database: ?limit= (default ${RES_PAGE}) and ?offset=, filtered by ?property=<id>, ?worker=<name>
+  // and ?q= (name, room, property or provider). The opened file always comes too, and so does ?with=<id> (the file a page has open,
+  // asked for again: not logged again). X-Total-Count says how many match in all.
+  "GET /api/residents": (_, __, url, me, res) => {
+    const p = url.searchParams, opened = residents.find((r) => r.id === p.get("open"));
     if (opened && !me.see(opened)) throw Object.assign(new Error(NOT_YOURS), { status: 403 });
-    if (opened && logOpen((store._accessLog ??= []), me, opened, `Opened the file (${String(url.searchParams.get("page") ?? "file").slice(0, 30)})`)) save();
-    return residents.filter((r) => me.see(r)).map((r) => shapeFor(me, fullOf(r, me)));
+    if (opened && logOpen((store._accessLog ??= []), me, opened, `Opened the file (${String(p.get("page") ?? "file").slice(0, 30)})`)) writeStore(); // the access log feeds no worked-out page
+    disk.syncIndex(residents, peek); // the list columns as they are now (a key worker or session can change without a save)
+    const limit = Math.min(Math.max(Math.trunc(Number(p.get("limit"))) || RES_PAGE, 1), 5000), offset = Math.max(Math.trunc(Number(p.get("offset"))) || 0, 0);
+    const { ids, total } = disk.page(scopeOf(me, { staff: store._staff, properties: db.properties }), { property: p.get("property") ?? "", worker: p.get("worker") ?? "", q: p.get("q") ?? "" }, limit, offset);
+    const byId = new Map(residents.map((r) => [r.id, r])), list = ids.map((id) => byId.get(id)).filter((r) => r && me.see(r)); // me.see again: the page can never be wider than the rule
+    const kept = residents.find((r) => r.id === p.get("with") && me.see(r));
+    for (const r of [kept, opened]) if (r && !list.includes(r)) list.unshift(r);
+    res.setHeader("x-total-count", total);
+    return list.map((r) => shapeFor(me, fullOf(r, me)));
   },
     // An open session's autosaved draft: what was typed, kept for whoever may write the note. Each save is a new version with who and when.
   // Refused once the session is closed (signed, cancelled or late entry), so a draft can never land on a signed note.
@@ -757,10 +801,14 @@ const routes = {
     return formSets();
   },
   // A managing agent gets only the properties they manage. Rooms show who is in them only where this person may see that tenant.
-  "GET /api/properties": (_, __, ___, me) => db.properties.filter((p) => me.role !== "agent" || p.managingAgent === orgOf(store._staff, me.name)).map((p) => {
-    const o = occupancy(p, current()), seen = new Set(current().filter((r) => me.see(r)).map((r) => r.id));
-    return { ...p, ...o, occupied: o.occupied.map((x) => (seen.has(x.id) ? x : { room: x.room, id: "", name: "" })), archived: residents.filter((r) => r.propertyId === p.id && isArchived(r)).length };
-  }),
+  // Tenants are grouped by property once (with thousands of tenants, filtering them all again for each property took seconds).
+  "GET /api/properties": (_, __, ___, me) => {
+    const cur = current(), at = Map.groupBy(cur, (r) => r.propertyId), seen = new Set(cur.filter((r) => me.see(r)).map((r) => r.id)), gone = Map.groupBy(residents.filter(isArchived), (r) => r.propertyId);
+    return db.properties.filter((p) => me.role !== "agent" || p.managingAgent === orgOf(store._staff, me.name)).map((p) => {
+      const o = occupancy(p, at.get(p.id) ?? []);
+      return { ...p, ...o, occupied: o.occupied.map((x) => (seen.has(x.id) ? x : { room: x.room, id: "", name: "" })), archived: gone.get(p.id)?.length ?? 0 };
+    });
+  },
   // Add (no propertyId) or edit a property. Rooms can't drop below the number occupied.
   "POST /api/properties": (_, b) => {
     const old = b.propertyId ? db.properties.find((p) => p.id === b.propertyId) : null;
@@ -1612,15 +1660,15 @@ BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[
   // Today's audit, live, with the saved runs for the day asked for (?date=), the days on record and the 4-week trend.
   "GET /api/day": (_, __, url, me) => {
     const today = ukDay(new Date()), asked = url.searchParams.get("date") ?? "", day = /^\d{4}-\d{2}-\d{2}$/.test(asked) ? asked : today;
-    const runs = (store.dayAudits ?? []).map((run) => scopeRun(run, me)), list = people(me);
-    return { today, day, closeAt: CLOSE, live: day === today ? dayAudit(list, day, { closeAt: CLOSE, kind: "live" }) : null, saved: runs.filter((x) => x.day === day),
+    const runs = store.dayAudits ?? [], list = people(me); // only the day's runs are cut down to this person: the rest give just their dates
+    return { today, day, closeAt: CLOSE, live: day === today ? dayAudit(list, day, { closeAt: CLOSE, kind: "live" }) : null, saved: runs.filter((x) => x.day === day).map((run) => scopeRun(run, me)),
       days: [...new Set(runs.map((x) => x.day))].sort().reverse().slice(0, 60), trend: trend(list, today) };
   },
   // On demand: adds a new dated run. Earlier runs are kept as they were.
   "POST /api/day/run": (_, __, ___, me) => {
     const run = dayAudit(people(), ukDay(new Date()), { closeAt: CLOSE, kind: "on demand" });
     (store.dayAudits ??= []).push(run);
-    save();
+    addRuns([run]);
     return scopeRun(run, me);
   },
   // Worker audits (workeraudit.js). Admins, managers and auditors see every worker, a worker only their own, the RSL counts only.
@@ -1850,7 +1898,7 @@ const govFor = () => {
 // A saved day-audit run cut down to the tenants this person may see. shortcut: the run's overall counts stay whole-organisation (figures, no names).
 const scopeRun = (run, me) => {
   if (["admin", "auditor"].includes(me.role)) return run;
-  const ok = (x) => { const r = residents.find((y) => y.id === x.id); return r && me.see(r); }, keep = (k) => (run[k] ?? []).filter(ok);
+  const byId = new Map(residents.map((r) => [r.id, r])), ok = (x) => { const r = byId.get(x.id); return r && me.see(r); }, keep = (k) => (run[k] ?? []).filter(ok);
   const items = keep("items"), carried = keep("carried"), names = new Set([...items, ...carried].map((x) => x.worker));
   return { ...run, items, carried, findings: keep("findings"), files: keep("files"), unsignedAfterClose: keep("unsignedAfterClose"), workers: (run.workers ?? []).filter((w) => names.has(w.worker)) };
 };
@@ -1938,7 +1986,7 @@ store._chatRead ??= {};
 const CHAT_DIR = (id) => join(DATA, "chat-uploads", id);
 const chatOf = (id) => store._chats.find((c) => c.id === id);
 // Would this person be let into this tenant's file? The same rule as every other route (access.js).
-const mayFor = (person) => { const see = seer(person, { staff: store._staff, properties: db.properties }); return (r) => see(r, store[r.id]?.session); };
+const mayFor = (person) => { const see = seer(person, { staff: store._staff, properties: db.properties }); return (r) => see(r, peek[r.id]?.session); };
 const roleOf = (name) => store._staff.find((s) => s.name === name)?.role ?? "";
 // Live updates: each open app keeps one stream. Events carry only which chat changed, never words; the app then asks again.
 const streams = new Set();
@@ -2313,7 +2361,10 @@ async function sendPack(res, me, id) {
   save();
 }
 
-createServer(async (req, res) => {
+// The day's audit runs are made now, not on the first request after a start (with thousands of tenants that made the first sign-in slow).
+dailyTick();
+flush(); // what the start set up (staff, demo sign-ins, properties) is saved now
+createServer((req, res) => used.run(new Set(), async () => {
   const url = new URL(req.url, "http://x");
   const send = (code, body, type = "application/json") => { res.writeHead(code, { "content-type": type }); res.end(type === "application/json" ? JSON.stringify(body) : body); };
   try {
@@ -2327,10 +2378,10 @@ createServer(async (req, res) => {
       // What this role may call (access.js). Refused plainly, never silently.
       const no = me && routeProblem(me, `${req.method} ${url.pathname}`);
       if (no) return send(403, { error: no });
-      if (me) { const see = seer(me, { staff: store._staff, properties: db.properties }); me.see = (r) => see(r, store[r.id]?.session); }
+      if (me) { const see = seer(me, { staff: store._staff, properties: db.properties }); me.see = (r) => see(r, peek[r.id]?.session); }
     }
     // A tenant's file opened through a request, by anyone but their key worker, goes in the access log.
-    const opened = (r, what) => { if (logOpen((store._accessLog ??= []), me, r, what)) save(); };
+    const opened = (r, what) => { if (logOpen((store._accessLog ??= []), me, r, what)) writeStore(); }; // the access log feeds no worked-out page, so they are kept
     const notYours = (r) => r && !me.see(r) && (send(403, NOT_YOURS, "text/plain"), true);
     if (url.pathname === "/api/proof-file") {
       const r = residents.find((x) => x.id === url.searchParams.get("id"));
@@ -2425,4 +2476,4 @@ createServer(async (req, res) => {
     console.error(e);
     send(e.status || 500, { error: e.status ? e.message : "Something went wrong on our side. Your work is saved. Please try again.", ...e.extra }); // never raw error text on screen
   }
-}).listen(process.env.PORT || 3000, process.env.HOST, () => console.log(`Pathway on http://localhost:${process.env.PORT || 3000}${MOCK ? " (mock AI)" : ""}`));
+})).listen(process.env.PORT || 3000, process.env.HOST, () => console.log(`Pathway on http://localhost:${process.env.PORT || 3000}${MOCK ? " (mock AI)" : ""}`));

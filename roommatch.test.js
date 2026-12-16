@@ -103,7 +103,7 @@ before(async () => {
     jar[user] = res.headers.get("set-cookie").split(";")[0];
   }
 });
-after(() => { server?.kill(); rmSync(dir, { recursive: true, force: true }); });
+after(() => { server?.kill(); rmSync(dir, { recursive: true, force: true, maxRetries: 20 }); });
 const call = async (who, path, body) => { const res = await fetch(base + path, { method: body ? "POST" : "GET", headers: { cookie: jar[who] }, body: body && JSON.stringify(body) }); return { status: res.status, json: await res.json() }; };
 const all = { residents: { name: "rm-residents-export.csv", data: b64(S["rm-residents-export.csv"]) }, logs: [{ name: "rm-support-log.csv", data: b64(S["rm-support-log.csv"]) }], docs: [{ name: "rm-documents.zip", data: b64(S["rm-documents.zip"]) }] };
 
