@@ -2441,7 +2441,14 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
 @media (max-width:520px){.vb-who{order:3;width:100%}.vb-who button{flex:1}.vb-go{flex:1}}
 .vb-in-act{padding:.45rem .5rem;gap:.35rem}.vb-in-act[data-on="1"] .vb-row{display:none}
 .vb-in-act .vb-on{position:static}.vb-in-act .vb-btns{margin-left:auto}
-.act:has(> .vb-in-act) :is(.act-main,.act-grid){padding-bottom:280px} /* room to scroll everything above the voice strip */
+.act:has(> .vb-in-act) :is(.act-main,.act-grid){padding-bottom:150px} /* room to scroll everything above the voice strip */
+/* Keep the strip small so it doesn't cover the activity: one short row, 44px buttons, no wrapping labels. */
+.act > .vb-in-act{padding:.3rem .35rem;border-radius:14px}
+.vb-in-act .vb-row{flex-wrap:nowrap;gap:.3rem}
+.vb-in-act .btn,.vb-in-act .btn.sm,.vb-in-act .vb-who button{min-height:44px;padding:0 .65rem;white-space:nowrap;font-size:.92rem}
+.vb-in-act .vb-who{order:0;width:auto}
+@media (max-width:599px){.vb-in-act .vb-row{overflow-x:auto}.vb-in-act .vb-who button,.vb-in-act .vb-go{flex:0 0 auto;padding:0 .5rem;font-size:.85rem}
+  .vb-in-act [data-vb=command]{display:none}} /* on a phone, Command stays on the session screen so the strip fits one row */
 
 /* ---------- Shared activity, its own look (activityview.js): Geist, warm off-white with a deep green action in light,
    neutral charcoal with lighter cards in dark, and one muted accent per support area (data-area). Words always beside colour. ---------- */
@@ -2594,3 +2601,5 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
 .rk-row input, .rk-row select, .rk-row textarea { max-width: 100%; box-sizing: border-box; }
 .rk-row .grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); }
 .rk-hist { margin-top: 1rem; }
+/* The voice strip in the activity: only as wide as its buttons, centred in the activity column (after the column rule above). */
+.act > .vb-in-act{width:max-content;max-width:calc(100vw - 16px);margin-inline:auto}
