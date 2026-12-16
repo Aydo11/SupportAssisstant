@@ -1,6 +1,6 @@
 // Minimal API + static server. Fictional data only: see README.
 import { createServer } from "node:http";
-import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, renameSync, appendFileSync } from "node:fs";
 import { clash } from "./public/drafts.js";
 import { cleanTaps, welfareAnswers, sameAsLast, sameLine } from "./public/welfare.js";
 import { cleanAttempt, attemptNote, missedInRow, tellsManager, WORRIES } from "./public/attempt.js";
@@ -83,7 +83,28 @@ let gov = null; // the RSL roll-up, cached until something is saved (see govNow)
 let progCache = null; // the Progress team view rows, rebuilt after any save
 let caseCache = null; // the Residents list rows (caseRows), rebuilt after any save
 let reqIx = null; // record requests by tenant, their events by request, and the RSL's batch lists: rebuilt after any save
-const save = () => { gov = caseCache = reqIx = progCache = null; writeFileSync(STORE, JSON.stringify(store, null, 2)); };
+let crowdCache = null; // every file as the audits read it (people()), rebuilt after any save
+// The whole store is written on each save: to a temporary file first, then swapped in, so a crash mid-write never leaves half a store.
+// The daily audit runs are not in it: they are kept in their own append-only file (see RUNS).
+const writeStore = () => {
+  const text = JSON.stringify({ ...store, dayAudits: undefined }, null, 2);
+  try { writeFileSync(`${STORE}.tmp`, text); renameSync(`${STORE}.tmp`, STORE); } catch { writeFileSync(STORE, text); } // Windows can refuse the swap while another program has the file open
+};
+const save = () => { gov = caseCache = reqIx = progCache = crowdCache = null; writeStore(); };
+// Daily audit runs (daily.js): one JSON line each, only ever added to. Each run lists every tenant, so kept in store.json they made
+// every save slower each day (at 15,000 tenants, about 20 MB a day). Older stores had them inline: they move here once, in order.
+const RUNS = join(DATA, "day-audits.jsonl");
+const addRuns = (runs) => { if (runs.length) appendFileSync(RUNS, runs.map((x) => `${JSON.stringify(x)}\n`).join("")); };
+{
+  const onDisk = existsSync(RUNS) ? readFileSync(RUNS, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)) : [], inline = store.dayAudits ?? [];
+  const seen = new Set(onDisk.map((x) => `${x.day}|${x.kind}|${x.at}`)), moving = inline.filter((x) => !seen.has(`${x.day}|${x.kind}|${x.at}`)); // a move cut short is not repeated
+  if (moving.length) {
+    writeFileSync(`${RUNS}.tmp`, [...moving, ...onDisk].map((x) => `${JSON.stringify(x)}\n`).join(""));
+    renameSync(`${RUNS}.tmp`, RUNS);
+  }
+  store.dayAudits = [...moving, ...onDisk];
+  if (inline.length) writeStore();
+}
 // Staff layers and key-worker changes: the latest assignment wins, so every screen sees the current key worker.
 store._staff ??= seedStaff(residents);
 store._staffLog ??= [];
@@ -499,7 +520,23 @@ const analyseNote = (r, noteId, proofNames = []) => {
 // Daily audit (daily.js): end of the working day, UK time. Set DAY_CLOSE=HH:MM to change it.
 const CLOSE = /^([01]\d|2[0-3]):[0-5]\d$/.test(process.env.DAY_CLOSE ?? "") ? process.env.DAY_CLOSE : "17:30";
 // me: only the tenants this person may see (me.see, set for each request). No me: everyone, for the daily audit itself.
-const people = (me) => current().filter((r) => !me || me.see(r)).map((r) => ({ r: { ...r, notes: allNotes(r), proofs: allProofs(r) }, session: state(r.id).session ?? null, draftRag: state(r.id).draft?.audit?.rag ?? null, audit: state(r.id).audit ?? null }));
+// Made once and kept until something is saved (per person: the same list each time, so daily.js and workeraudit.js reuse what
+// they worked out from it). This person's tenants' uploaded proofs are still re-checked on every call, as before: a file changed
+// since upload makes a fresh list.
+const people = (me, fresh = false) => {
+  if (!crowdCache) {
+    const cur = current(), all = cur.map((r) => ({ r: { ...r, notes: allNotes(r), proofs: allProofs(r) }, session: state(r.id).session ?? null, draftRag: state(r.id).draft?.audit?.rag ?? null, audit: state(r.id).audit ?? null }));
+    crowdCache = { cur, all, mine: new Map(), sigs: all.map(({ r }) => r.proofs.filter((p) => "verified" in p).map((p) => (p.verified ? 1 : 0)).join("")) };
+    fresh = true;
+  }
+  const { cur, all, mine, sigs } = crowdCache, key = me ? `${me.role}|${me.name}` : "";
+  if (!mine.has(key)) { const ix = cur.map((_, i) => i).filter((i) => !me || me.see(cur[i])); mine.set(key, { ix, list: ix.length === all.length ? all : ix.map((i) => all[i]) }); }
+  const { ix, list } = mine.get(key);
+  if (!fresh && ix.some((i) => proofsNow(cur[i]) !== sigs[i])) { crowdCache = null; return people(me, true); }
+  return list;
+};
+// Whether each of a tenant's uploaded proofs still matches its fingerprint now (as allProofs works it out).
+const proofsNow = (r) => (state(r.id).proofs ?? []).map((p) => { const f = join(PROOF_DIR(r.id), p.file); return existsSync(f) && sha256(readFileSync(f)) === p.sha256 ? 1 : 0; }).join("");
 // "Draft in progress" for the list pages: when and by whom, never what. Only for roles that write notes (not the auditor, agent or RSL).
 const draftLine = (me, s) => { const t = ROUTE_ROLES["POST /api/typing"].includes(me.role) && latestTyping(s); return t ? { at: t.at, by: t.by, where: t.where } : null; };
 // The week's tenants: those this person may see (the RSL: everyone, as figures only), or one worker's when a lead picks one.
@@ -524,17 +561,18 @@ const caseCtx = (p) => ({ today: todayIso(), team: p.team ? teamUnder(store._sta
   folder: p.folder ? store._folders?.find((f) => f.id === p.folder) ?? { props: [], people: [] } : null }); // a deleted folder matches no one
 const forReview = (r) => { const s = state(r.id); return { ...r, notes: allNotes(r), proofs: allProofs(r), reviews: s.reviews ?? [], assessments: s.assessments ?? r.assessments ?? [], baseline: s.baseline ?? r.baseline }; };
 const weeksOf = (url) => Number(url.searchParams.get("weeks")) || 8;
-const dailyTick = () => { if (tick((store.dayAudits ??= []), people(), new Date(), CLOSE).length) save(); remindTick(); };
+// Reminders first: their once-a-day save starts a fresh people() list, which the runs below then fill for the pages after.
+const dailyTick = () => { remindTick(); addRuns(tick((store.dayAudits ??= []), () => people(), new Date(), CLOSE)); };
 
 const routes = {
   // Sign-in. The cookie holds only a random token; who someone is and their role are looked up on the server.
   "POST /api/login": (_, b, __, ___, res) => {
     let a;
-    try { a = login(store._accounts, b.username, b.password); } finally { save(); } // the wrong-password count is kept
+    try { a = login(store._accounts, b.username, b.password); } finally { writeStore(); } // the wrong-password count is kept. Only the account changes, so the worked-out pages are kept
     if (!whoOf(a, store._staff)) throw Object.assign(new Error(store._staff.find((s) => s.name === a.name)?.disabled ? "This sign-in has been turned off. Ask an admin if you think this is wrong." : "This account is not on the staff list. Ask an admin."), { status: 403 });
     const first = !a.lastLogin; // never signed in before: the app shows a short tour
     a.lastLogin = new Date().toISOString();
-    save();
+    writeStore();
     res.setHeader("set-cookie", sessionCookie(newSession(sessions, a.username)));
     return { ok: true, mustChange: a.mustChange, first };
   },
@@ -559,7 +597,7 @@ const routes = {
   "GET /api/residents": (_, __, url, me) => {
     const opened = residents.find((r) => r.id === url.searchParams.get("open"));
     if (opened && !me.see(opened)) throw Object.assign(new Error(NOT_YOURS), { status: 403 });
-    if (opened && logOpen((store._accessLog ??= []), me, opened, `Opened the file (${String(url.searchParams.get("page") ?? "file").slice(0, 30)})`)) save();
+    if (opened && logOpen((store._accessLog ??= []), me, opened, `Opened the file (${String(url.searchParams.get("page") ?? "file").slice(0, 30)})`)) writeStore(); // the access log feeds no worked-out page
     return residents.filter((r) => me.see(r)).map((r) => shapeFor(me, fullOf(r, me)));
   },
     // An open session's autosaved draft: what was typed, kept for whoever may write the note. Each save is a new version with who and when.
@@ -1612,15 +1650,15 @@ BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[
   // Today's audit, live, with the saved runs for the day asked for (?date=), the days on record and the 4-week trend.
   "GET /api/day": (_, __, url, me) => {
     const today = ukDay(new Date()), asked = url.searchParams.get("date") ?? "", day = /^\d{4}-\d{2}-\d{2}$/.test(asked) ? asked : today;
-    const runs = (store.dayAudits ?? []).map((run) => scopeRun(run, me)), list = people(me);
-    return { today, day, closeAt: CLOSE, live: day === today ? dayAudit(list, day, { closeAt: CLOSE, kind: "live" }) : null, saved: runs.filter((x) => x.day === day),
+    const runs = store.dayAudits ?? [], list = people(me); // only the day's runs are cut down to this person: the rest give just their dates
+    return { today, day, closeAt: CLOSE, live: day === today ? dayAudit(list, day, { closeAt: CLOSE, kind: "live" }) : null, saved: runs.filter((x) => x.day === day).map((run) => scopeRun(run, me)),
       days: [...new Set(runs.map((x) => x.day))].sort().reverse().slice(0, 60), trend: trend(list, today) };
   },
   // On demand: adds a new dated run. Earlier runs are kept as they were.
   "POST /api/day/run": (_, __, ___, me) => {
     const run = dayAudit(people(), ukDay(new Date()), { closeAt: CLOSE, kind: "on demand" });
     (store.dayAudits ??= []).push(run);
-    save();
+    addRuns([run]);
     return scopeRun(run, me);
   },
   // Worker audits (workeraudit.js). Admins, managers and auditors see every worker, a worker only their own, the RSL counts only.
@@ -1850,7 +1888,7 @@ const govFor = () => {
 // A saved day-audit run cut down to the tenants this person may see. shortcut: the run's overall counts stay whole-organisation (figures, no names).
 const scopeRun = (run, me) => {
   if (["admin", "auditor"].includes(me.role)) return run;
-  const ok = (x) => { const r = residents.find((y) => y.id === x.id); return r && me.see(r); }, keep = (k) => (run[k] ?? []).filter(ok);
+  const byId = new Map(residents.map((r) => [r.id, r])), ok = (x) => { const r = byId.get(x.id); return r && me.see(r); }, keep = (k) => (run[k] ?? []).filter(ok);
   const items = keep("items"), carried = keep("carried"), names = new Set([...items, ...carried].map((x) => x.worker));
   return { ...run, items, carried, findings: keep("findings"), files: keep("files"), unsignedAfterClose: keep("unsignedAfterClose"), workers: (run.workers ?? []).filter((w) => names.has(w.worker)) };
 };
@@ -2313,6 +2351,8 @@ async function sendPack(res, me, id) {
   save();
 }
 
+// The day's audit runs are made now, not on the first request after a start (with thousands of tenants that made the first sign-in slow).
+dailyTick();
 createServer(async (req, res) => {
   const url = new URL(req.url, "http://x");
   const send = (code, body, type = "application/json") => { res.writeHead(code, { "content-type": type }); res.end(type === "application/json" ? JSON.stringify(body) : body); };
@@ -2330,7 +2370,7 @@ createServer(async (req, res) => {
       if (me) { const see = seer(me, { staff: store._staff, properties: db.properties }); me.see = (r) => see(r, store[r.id]?.session); }
     }
     // A tenant's file opened through a request, by anyone but their key worker, goes in the access log.
-    const opened = (r, what) => { if (logOpen((store._accessLog ??= []), me, r, what)) save(); };
+    const opened = (r, what) => { if (logOpen((store._accessLog ??= []), me, r, what)) writeStore(); }; // the access log feeds no worked-out page, so they are kept
     const notYours = (r) => r && !me.see(r) && (send(403, NOT_YOURS, "text/plain"), true);
     if (url.pathname === "/api/proof-file") {
       const r = residents.find((x) => x.id === url.searchParams.get("id"));

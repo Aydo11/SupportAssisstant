@@ -86,14 +86,14 @@ export function sessions(r) {
     const hasProof = proofs.length > 0 || !!n.proof || /saved in proofs/i.test(n.text);
     // A claimed outcome without proof is talk only, whatever was ticked. Entries that are not support need no outcome.
     const outcome = type === "Missed" ? "Missed" : rms.kind !== "support" ? "Logged" : !hasProof ? "Talk only" : n.outcomeStatus === "In progress" ? "In progress" : "Outcome achieved";
-    const actions = n.actions ?? [];
+    const actions = n.actions ?? [], risk = riskFor(r, n), next = n.text.match(/Next step:?\s*(.*)$/i)?.[1];
     return {
       ...n, ...rms, type, proofs, hasProof, outcome, actions,
-      risk: riskFor(r, n), risks: n.risks ?? [riskFor(r, n)].filter(Boolean), goals: n.goals ?? [], followUps: n.followUps,
+      risk, risks: n.risks ?? [risk].filter(Boolean), goals: n.goals ?? [], followUps: n.followUps,
       writtenAfter: wd ? days(n.date, wd) : 0,
       title: n.title || n.text.replace(/^Need:\s*/i, "").split(/[.!?]/)[0].slice(0, 70).replace(/^./, (c) => c.toUpperCase()),
       words: n.text.match(/"[^"]+"|“[^”]+”/g) ?? [],
-      nextSteps: n.nextSteps ?? (n.text.match(/Next step:?\s*(.*)$/i)?.[1] ? [{ text: n.text.match(/Next step:?\s*(.*)$/i)[1], due: "" }] : []),
+      nextSteps: n.nextSteps ?? (next ? [{ text: next, due: "" }] : []),
       proofMissing: actions.some((a) => a.status === "done") && !hasProof,
       late: !!wd && days(n.date, wd) > TIMING.onTimeDays,
       onTheDay: !wd || days(n.date, wd) <= TIMING.onTimeDays,

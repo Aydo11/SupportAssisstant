@@ -2,7 +2,7 @@
 // For one day: every session, missed visit and welfare call, whether it was signed and audited on the day, its RAG,
 // what is still unsigned, what was written after the day, and rule findings that are new that day.
 // people: [{ r: resident with notes and proofs, session: open (unsigned) session or null, draftRag: RAG of its draft or null }]
-import { checkFile } from "./audit.js";
+import { checkFile, crowd } from "./audit.js";
 import { sessions, onTime, signedLine } from "./public/timeline.js";
 import { isMissed } from "./public/attempt.js";
 
@@ -20,11 +20,11 @@ export const STATUS = { audited: "Audited ✓", waiting: "Waiting to sign", red:
 export const isClosed = (day, now, closeAt) => ukDay(now) > day || (ukDay(now) === day && ukTime(now) >= closeAt);
 
 // The day's list, no findings. Used for the screen and the 4-week trend.
-export function dayItems(people, day) {
+export function dayItems(people, day, rowsOf = sessions) {
   const items = [];
   for (const { r, session, draftRag } of people) {
     if (day < r.moveIn) continue;
-    const rows = sessions(r);
+    const rows = rowsOf(r);
     for (const n of rows.filter((x) => x.date === day)) {
       const kind = kindOf(n), onDay = signedDay(n) === day;
       items.push({ id: r.id, resident: r.name, worker: n.worker, kind, noteId: n.id, title: n.title, signed: true, signedAt: n.createdAt ?? n.created ?? "", onDay, rag: n.rag ?? null,
@@ -48,20 +48,48 @@ export function dayItems(people, day) {
 
 const count = (items) => Object.fromEntries(Object.keys(STATUS).map((k) => [k, items.filter((x) => x.status === k).length]));
 
+// Results worked out from one people list are kept with that list, so pages and runs asked for again reuse them.
+// The list must not be changed once made (server.js makes a new one after anything is saved).
+const MEMO = new WeakMap();
+export const memo = (people, key, make) => { const m = MEMO.get(people) ?? MEMO.set(people, new Map()).get(people); if (!m.has(key)) m.set(key, make()); return m.get(key); };
+// Each file's rule checks for one day: its notes cut by keep(note, day), checked against everyone else's cut the same way.
+// Returns (index in people) => checkFile result. Two cuts that leave exactly the same notes share one set of results
+// (the day audit and the worker audit usually do).
+export function fileChecks(people, day, cut, keep) {
+  return memo(people, `checks|${day}|${cut}`, () => {
+    const lists = people.map(({ r }) => r.notes.filter((n) => keep(n, day))), known = memo(people, `checked|${day}`, () => []);
+    let m = known.find((k) => k.lists.every((l, i) => l.length === lists[i].length && l.every((n, j) => n === lists[i][j])));
+    if (!m) known.push((m = { lists, all: crowd(people.map(({ r }, i) => ({ name: r.name, notes: lists[i] }))), out: new Map() }));
+    return (i) => {
+      if (!m.out.has(i)) { const { r } = people[i]; m.out.set(i, checkFile({ ...r, proofs: r.proofs ?? [] }, m.lists[i], { crowd: m.all, skip: i }, { today: day })); }
+      return m.out.get(i);
+    };
+  });
+}
+
 // The full day audit: list, findings new that day, whole-file checks, per-worker counts. Saved as one dated record.
 export function dayAudit(people, day, { now = new Date(), closeAt = "17:30", kind = "on demand" } = {}) {
+  const { items, findings, files, carried, workers } = memo(people, `day|${day}`, () => dayParts(people, day));
+  const closed = isClosed(day, now, closeAt);
+  return {
+    day, kind, at: new Date(now).toISOString(), closeAt, closed, items, findings, files, carried, workers, counts: count(items), overTime: items.filter((x) => x.overTime),
+    dayClosed: !items.some((x) => !x.signed && x.status !== "missing") && !carried.length,
+    unsignedAfterClose: closed ? items.filter((x) => !x.signed && x.status !== "missing") : [],
+  };
+}
+// The parts of the day audit that depend only on the files and the day (not on the time it is run).
+function dayParts(people, day) {
   const items = dayItems(people, day);
-  const findings = [], files = [];
-  for (const { r } of people) {
+  const findings = [], files = [], signedBy = new Map();
+  for (const x of items) if (x.signed && !signedBy.has(x.id)) signedBy.set(x.id, x.worker);
+  const check = fileChecks(people, day, "signed", (n, d) => signedDay(n) <= d); // each file as it stood at the end of the day
+  for (const [i, { r }] of people.entries()) {
     if (day < r.moveIn) continue;
-    const known = r.notes.filter((n) => signedDay(n) <= day); // the file as it stood at the end of the day
-    const others = people.filter((p) => p.r !== r).map((p) => ({ name: p.r.name, notes: p.r.notes.filter((n) => signedDay(n) <= day) }));
-    const c = checkFile({ ...r, proofs: r.proofs ?? [] }, known, others, { today: day });
+    const c = check(i);
     const sev = (s) => c.findings.filter((f) => f.severity === s).length;
     files.push({ id: r.id, name: r.name, worker: r.worker, rating: c.rating, critical: sev("Critical"), high: sev("High"), medium: sev("Medium"), autoRed: c.autoRed });
-    const mine = items.filter((x) => x.id === r.id && x.signed);
     for (const f of c.findings.filter((f) => ["copied", "batch"].includes(f.code) && f.date === day))
-      findings.push({ code: f.code, title: f.title, detail: f.detail, id: r.id, resident: r.name, worker: mine[0]?.worker ?? r.worker });
+      findings.push({ code: f.code, title: f.title, detail: f.detail, id: r.id, resident: r.name, worker: signedBy.get(r.id) ?? r.worker });
   }
   for (const x of items) for (const flag of x.flags.filter((f) => f !== "Late entry"))
     findings.push({ code: flag === "No proof" ? "noProof" : "noNextStep", title: flag, detail: `${x.kind} on ${day}${x.title ? `: ${x.title}` : ""}`, id: x.id, resident: x.resident, worker: x.worker, noteId: x.noteId });
@@ -73,12 +101,7 @@ export function dayAudit(people, day, { now = new Date(), closeAt = "17:30", kin
     const counts = count(mine), open = counts.waiting + counts.red + carried.filter((x) => x.worker === worker).length;
     return { worker, counts, total: mine.length, dayClosed: open === 0 };
   });
-  const closed = isClosed(day, now, closeAt);
-  return {
-    day, kind, at: new Date(now).toISOString(), closeAt, closed, items, findings, files, carried, workers, counts: count(items), overTime: items.filter((x) => x.overTime),
-    dayClosed: !items.some((x) => !x.signed && x.status !== "missing") && !carried.length,
-    unsignedAfterClose: closed ? items.filter((x) => !x.signed && x.status !== "missing") : [],
-  };
+  return { items, findings, files, carried, workers };
 }
 
 // Saved results are append-only: a run is added, never replaced. Called on each request, so it must be cheap when there is nothing to do.
@@ -86,7 +109,8 @@ export function dayAudit(people, day, { now = new Date(), closeAt = "17:30", kin
 // shortcut: runs on page loads and API requests; a real job queue (or scheduler) is needed in production so days close with nobody online.
 export function tick(runs, people, now = new Date(), closeAt = "17:30") {
   const today = ukDay(now), has = (day, kind) => runs.some((x) => x.day === day && x.kind === kind), added = [];
-  const add = (day, kind) => { const run = dayAudit(people, day, { now, closeAt, kind }); runs.push(run); added.push(run); };
+  // people may be a function, so the list is only built when a run is due.
+  const add = (day, kind) => { if (typeof people === "function") people = people(); const run = dayAudit(people, day, { now, closeAt, kind }); runs.push(run); added.push(run); };
   for (const d of [...new Set([...runs.map((x) => x.day), addDays(today, -1)])].filter((d) => d < today && !has(d, "close")).sort()) add(d, "close");
   if (!has(today, "start")) add(today, "start");
   if (isClosed(today, now, closeAt) && !has(today, "close")) add(today, "close");
@@ -95,10 +119,14 @@ export function tick(runs, people, now = new Date(), closeAt = "17:30") {
 
 // % of sessions and welfare calls signed and audited on the day, per week for 4 weeks, per worker and overall.
 export function trend(people, today, weeks = 4) {
+  return memo(people, `trend|${today}|${weeks}`, () => trendOf(people, today, weeks));
+}
+function trendOf(people, today, weeks) {
   const out = [];
+  const seen = new Map(), rowsOf = (r) => seen.get(r) ?? seen.set(r, sessions(r)).get(r); // 28 days: each file's sessions worked out once
   for (let w = weeks - 1; w >= 0; w--) {
     const from = addDays(today, -7 * w - 6), to = addDays(today, -7 * w), items = [];
-    for (let d = from; d <= to; d = addDays(d, 1)) items.push(...dayItems(people, d).filter((x) => x.kind !== "Missed visit" && x.status !== "missing"));
+    for (let d = from; d <= to; d = addDays(d, 1)) items.push(...dayItems(people, d, rowsOf).filter((x) => x.kind !== "Missed visit" && x.status !== "missing"));
     const pct = (list) => ({ done: list.filter((x) => x.status === "audited").length, total: list.length });
     out.push({ from, to, overall: pct(items), workers: Object.fromEntries([...new Set(items.map((x) => x.worker))].map((k) => [k, pct(items.filter((x) => x.worker === k))])) });
   }

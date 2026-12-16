@@ -42,7 +42,7 @@ Everyone signs in. In demo mode the server prints one username and a fresh rando
 The support audit's factual checks (weekly coverage, late or batch notes, copies, risks without plans, HB claim, data protection) are plain code in `audit.js`, tested with `node --test`. Claude only scores the five areas and suggests actions; the RAG is worked out in code.
 
 - The master prompt ("the rulebook") is in `prompts/system.md`. `docs/rulebook.md` explains it in plain English, `docs/rulebook-audit.md` shows where every rule lives, and `node scripts/rulebook-check.mjs` re-runs the made-up test cases against any version of it.
-- Sample residents are in `data/residents.json`. Approved notes are saved to `data/store.json` (ignored by git).
+- Sample residents are in `data/residents.json`. Approved notes are saved to `data/store.json` (ignored by git); the daily audit runs go in `data/day-audits.jsonl`, one line each, only ever added to.
 - Every reply is schema-checked JSON. Each AI job uses the model in the table below; Opus and Sonnet jobs have server-side refusal fallbacks turned on (Haiku has none).
 
 ## Which AI model does each job

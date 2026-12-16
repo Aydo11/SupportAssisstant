@@ -53,10 +53,13 @@ const DOC_SOURCE = {
   manyWriters: "Author of each note", noWorker: "Resident profile", noSupport: "Support type of each entry, week by week", mostlyWelfare: "Support type of each entry" };
 
 const DAY = 864e5;
-const iso = (t) => new Date(t).toISOString().slice(0, 10);
+const ISO = new Map(); // day number -> "YYYY-MM-DD": the audits ask for the same few hundred days millions of times
+const iso = (t) => { const k = Math.floor(t / DAY); let d = ISO.get(k); if (d === undefined) ISO.set(k, (d = new Date(t).toISOString().slice(0, 10))); return d; };
 const days = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / DAY);
 const plus = (d, n) => iso(Date.parse(d) + n * DAY);
-export const fmt = (d) => new Date(`${d.slice(0, 10)}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+const FMT = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }); // made once: toLocaleDateString builds one per call
+const FMTS = new Map(); // and each date is formatted once
+export const fmt = (d) => { const k = d.slice(0, 10); let s = FMTS.get(k); if (s === undefined) { const t = new Date(`${k}T00:00:00Z`); s = Number.isNaN(t.getTime()) ? "Invalid Date" : FMT.format(t); if (FMTS.size > 1e5) FMTS.clear(); FMTS.set(k, s); } return s; };
 const reEsc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const words = (t) => t.toLowerCase().replace(/[^a-z0-9']+/g, " ").trim().split(" ").filter(Boolean);
 const s = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -97,6 +100,61 @@ const raDates = (r) => {
   return [...(doc ? [iso(Date.parse(`${doc} UTC`))] : []), ...up].sort();
 };
 
+const phrases = (t) => { const w = words(t), out = new Set(); for (let i = 0; i + SETTINGS.phrase <= w.length; i++) out.add(w.slice(i, i + SETTINGS.phrase).join(" ")); return out; };
+const listPush = (m, k, v) => { const l = m.get(k); l ? l.push(v) : m.set(k, [v]); };
+// Everyone on the books ([{ name, notes }]), indexed once so each file's "names another resident" and "copied" checks
+// look up only the residents and notes that could match, not all of them (that was O(n²) with thousands of tenants).
+// Pass { crowd, skip: i } as checkFile's `others` to check list[i]'s file against everyone else. Results are the same as the plain list.
+export function crowd(list) {
+  const lower = new Map(), exact = new Map(), odd = [];
+  list.forEach((o, i) => {
+    const first = o.name.split(" ")[0];
+    // A first word of plain letters/digits followed by more name: findable through the words of the note. Anything else is always checked.
+    if (!/^\w+$/.test(first) || !o.name.includes(" ")) return odd.push(i);
+    listPush(lower, first.toLowerCase(), i);
+    listPush(exact, first, i);
+  });
+  return { list, lower, exact, odd, longest: Math.max(0, ...[...lower.keys()].map((k) => k.length)), pool: null };
+}
+// The other residents a note could name, in list order: the full name in any case ends its first word at a space, so that word
+// is the end of a word in the note; the first name on its own is a whole word.
+function named({ crowd: c, skip }, text) {
+  const hits = new Set(c.odd);
+  for (const w of text.toLowerCase().match(/\w+/g) ?? []) for (let k = Math.max(0, w.length - c.longest); k < w.length; k++) for (const i of c.lower.get(w.slice(k)) ?? []) hits.add(i);
+  for (const w of text.match(/\w+/g) ?? []) for (const i of c.exact.get(w) ?? []) hits.add(i);
+  hits.delete(skip);
+  return [...hits].sort((a, b) => a - b).map((i) => c.list[i]);
+}
+// Every other resident's note with its phrases, in list order, and which notes hold each phrase. Built once per crowd.
+const poolOf = (c) => {
+  if (c.pool?.size === SETTINGS.phrase) return c.pool;
+  const entries = [], by = new Map();
+  c.list.forEach((o, i) => { for (const n of o.notes) { const e = { n, who: o.name, p: phrases(n.text), i }; for (const x of e.p) listPush(by, x, entries.length); entries.push(e); } });
+  return (c.pool = { size: SETTINGS.phrase, entries, by });
+};
+// Other residents' notes written by `upTo` that could share copyShare of `mine`, in list order. Any such note shares at least
+// one of the (size - need + 1) rarest phrases, so only those phrases' notes are walked, merged in order.
+function* copyCandidates({ crowd: c, skip }, mine, upTo) {
+  const { entries, by } = poolOf(c), m = mine.size;
+  let need = Math.ceil(SETTINGS.copyShare * m);
+  while (need > 0 && (need - 1) / m >= SETTINGS.copyShare) need--;
+  while (need <= m && need / m < SETTINGS.copyShare) need++;
+  if (need > m) return;
+  const lists = need <= 0 ? [entries.map((_, k) => k)] : [...mine].map((x) => by.get(x) ?? []).sort((a, b) => a.length - b.length).slice(0, m - need + 1);
+  const at = lists.map(() => 0);
+  let last = -1;
+  for (;;) {
+    let k = -1;
+    for (let j = 0; j < lists.length; j++) if (at[j] < lists[j].length && (k < 0 || lists[j][at[j]] < lists[k][at[k]])) k = j;
+    if (k < 0) return;
+    const id = lists[k][at[k]++];
+    if (id === last) continue;
+    last = id;
+    const e = entries[id];
+    if (e.i !== skip && wrote(e.n) <= upTo) yield e;
+  }
+}
+
 // r: resident with proofs (uploaded ones carry sha256 and verified), assessments and baseline from the store.
 // notes: all their notes (oldest first as stored). others: [{ name, notes }].
 // opts: { today, requestDate, claimFrom, claimTo }
@@ -105,6 +163,7 @@ export function checkFile(r, notes, others, opts = {}) {
   const claimFrom = opts.claimFrom || r.moveIn, claimTo = [opts.claimTo || today, today].sort()[0], req = opts.requestDate || "";
   const add = (code, title, detail, n, re, severity, date) =>
     findings.push({ code, severity: severity ?? RULES[code][0], area: RULES[code][1], title, detail, quote: n ? quote(n.text, re) : "", source: n ? source(n) : RA.includes(code) ? raLabel : DOC_SOURCE[code] ?? "", noteId: n?.id ?? "", date: date ?? n?.date ?? "" });
+  const cw = others?.crowd ? others : { crowd: crowd(others), skip: -1 }; // the other residents, indexed (see crowd)
   const byWritten = [...notes].sort((a, b) => (a.createdAt ?? wrote(a)).localeCompare(b.createdAt ?? wrote(b)));
   const kinds = new Map(notes.map((n) => [n, classify(n)]));
   const real = notes.filter((n) => kinds.get(n).kind !== "missed"), support = notes.filter((n) => kinds.get(n).kind === "support");
@@ -115,11 +174,11 @@ export function checkFile(r, notes, others, opts = {}) {
     if (req && n.date <= req && (n.created ?? wrote(n)) > req) add("afterRequest", "Note written after the records were requested", `Records were requested on ${fmt(req)}. The note for ${fmt(n.date)} was written on ${fmt(n.created ?? wrote(n))}.`, n); // sent after the request, even if recorded offline before it
     if (AI_LINK.test(n.text)) add("aiLink", "AI chat link in a note", `The note for ${fmt(n.date)} contains a link to an AI chat tool.`, n, AI_LINK);
     if (PASSWORD.test(n.text)) add("password", "Password in a note", `The note for ${fmt(n.date)} records a password or PIN. Passwords must never be kept in notes.`, n, PASSWORD);
-    for (const o of others) {
+    for (const o of named(cw, n.text)) {
       // Full name in any case, or the first name as a capitalised word (3+ letters, not this resident's or the note's worker's own).
-      const firstName = o.name.split(" ")[0], re = new RegExp(`${reEsc(o.name)}|\\b${reEsc(firstName)}\\b`, "i"), firstRe = new RegExp(`\\b${reEsc(firstName)}\\b`);
+      const firstName = o.name.split(" ")[0], firstRe = new RegExp(`\\b${reEsc(firstName)}\\b`);
       if (n.text.toLowerCase().includes(o.name.toLowerCase()) || (firstName.length >= 3 && firstName !== r.name.split(" ")[0] && firstName !== String(n.worker ?? "").split(" ")[0] && firstRe.test(n.text)))
-        add("otherResident", "Another resident named in a note", `The note for ${fmt(n.date)} names ${o.name}, who lives elsewhere on the books.`, n, re);
+        add("otherResident", "Another resident named in a note", `The note for ${fmt(n.date)} names ${o.name}, who lives elsewhere on the books.`, n, new RegExp(`${reEsc(o.name)}|\\b${reEsc(firstName)}\\b`, "i"));
     }
   }
   for (const a of r.assessments ?? []) if (req && a.date > req) add("assessmentAfterRequest", "Assessment uploaded after the records were requested", `Records were requested on ${fmt(req)}. A risk assessment was uploaded on ${fmt(a.date)}.`, null);
@@ -127,17 +186,19 @@ export function checkFile(r, notes, others, opts = {}) {
     findings.push({ code: "proofChanged", severity: "Critical", area: "outcomeBased", title: "Proof changed since upload", detail: `"${p.name}" (uploaded ${fmt(p.date)} by ${p.by}) no longer matches the fingerprint taken at upload, or is missing.`, quote: "", source: `Proof: ${p.name}` });
 
   // Copied: 85%+ of a note's 5-word phrases already in an earlier note (this file, or another resident's).
-  const phrases = (t) => { const w = words(t), out = new Set(); for (let i = 0; i + C.phrase <= w.length; i++) out.add(w.slice(i, i + C.phrase).join(" ")); return out; };
-  const pool = others.flatMap((o) => o.notes.map((n) => ({ n, who: o.name, p: phrases(n.text) })));
+  const own = byWritten.map((x) => ({ n: x, who: "", p: phrases(x.text) }));
   byWritten.forEach((n, i) => {
-    const mine = phrases(n.text);
+    const mine = own[i].p;
     if (mine.size < C.minPhrases) return;
-    const earlier = [...byWritten.slice(0, i).map((x) => ({ n: x, who: "", p: phrases(x.text) })), ...pool.filter((o) => wrote(o.n) <= wrote(n))];
     let best = null;
-    for (const e of earlier) {
+    const consider = (e) => {
       const share = [...mine].filter((x) => e.p.has(x)).length / mine.size;
       if (share >= C.copyShare && (!best || share > best.share)) best = { ...e, share };
-    }
+      return share;
+    };
+    own.slice(0, i).forEach(consider);
+    // Then other residents' notes, oldest-listed first, as before; only notes sharing a phrase with this one can reach copyShare.
+    for (const e of copyCandidates(cw, mine, wrote(n))) if (consider(e) === 1) break; // nothing later can beat 100%
     if (best) add("copied", "Note copied from an earlier note", `${Math.round(best.share * 100)}% of the wording of the note for ${fmt(n.date)} is the same as ${best.who ? `a note on ${best.who}'s file` : "the earlier note"} for ${fmt(best.n.date)}.`, n);
   });
 
@@ -238,8 +299,14 @@ export function checkFile(r, notes, others, opts = {}) {
   };
 }
 
-// Finished weeks (7 days each) from a start date, up to today.
+// Finished weeks (7 days each) from a start date, up to today. Worked out once per pair of dates (callers only read them).
+const WEEKS = new Map();
 function weeksOf(from, today) {
+  const k = `${from}|${today}`;
+  if (!WEEKS.has(k)) { if (WEEKS.size > 1e5) WEEKS.clear(); WEEKS.set(k, weeksFrom(from, today)); }
+  return WEEKS.get(k);
+}
+function weeksFrom(from, today) {
   const out = [];
   for (let t = Date.parse(from); t + 6 * DAY < Date.parse(today); t += 7 * DAY) out.push({ from: iso(t), to: iso(t + 6 * DAY) });
   return out;
@@ -273,6 +340,9 @@ function riskTable(r, notes) {
   });
 }
 
+// The same move-in and today give the same quarters: worked out once (they are copied below, never changed).
+const QS = new Map();
+const quartersOf = (from, to) => { const k = `${from}|${to}`; let q = QS.get(k); if (!q) { if (QS.size > 1e5) QS.clear(); QS.set(k, (q = quarters(from, to))); } return q; };
 // Contact record: last 12 weeks, longest gap, notes written the same day, and quarters of the stay.
 function contactRecord(r, list, today) {
   const contacts = list.filter((x) => x.type !== "Missed");
@@ -286,7 +356,7 @@ function contactRecord(r, list, today) {
   return {
     weeks, longestGap: longest, total: contacts.length, faceToFace: contacts.filter((x) => x.type === "Face to face").length,
     sameDay: list.filter((x) => wrote(x) === x.date).length, notes: list.length,
-    quarters: quarters(r.moveIn, today).map((q) => {
+    quarters: quartersOf(r.moveIn, today).map((q) => {
       const inQ = list.filter((x) => x.date >= q.start && x.date <= q.end);
       return { ...q, notes: inQ.length, faceToFace: inQ.filter((x) => x.type === "Face to face").length, other: inQ.filter((x) => x.type === "Phone" || x.type === "Video").length, missed: inQ.filter((x) => x.type === "Missed").length, tried: inQ.filter((x) => x.type === "Missed" && x.attempt).length, withProof: inQ.filter((x) => x.hasProof).length };
     }),
