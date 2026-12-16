@@ -60,6 +60,11 @@ import { whosHome } from "./whos-home.js";
 import { whereNow } from "./where-now.js";
 import { hardDays } from "./hard-days.js";
 import { moveOn } from "./move-on.js";
+import { licence } from "./licence.js";
+import { appointments } from "./appointments.js";
+import { court } from "./court.js";
+import { moneyTaken } from "./money-taken.js";
+import { overdose } from "./overdose.js";
 
 /** @type {Flow[]} */
-export const MORE_FLOWS = [documents, housing, healthAppt, essentials, community, bills, wellbeing, digital, rights, feedback, decide, share, people, debts, benefitCheck, moneyStopped, arrears, warning, warningSigns, safetyPlan, stayingSafer, triggers, bodyMap, isThisOk, whosHome, whereNow, hardDays, moveOn];
+export const MORE_FLOWS = [documents, housing, healthAppt, essentials, community, bills, wellbeing, digital, rights, feedback, decide, share, people, debts, benefitCheck, moneyStopped, arrears, warning, warningSigns, safetyPlan, stayingSafer, triggers, bodyMap, isThisOk, whosHome, whereNow, hardDays, moveOn, licence, appointments, court, moneyTaken, overdose];
