@@ -968,6 +968,7 @@ const routes = {
     s.baseline ??= r.risks;
     (s.assessments ??= []).push({ date, at, by: me.name, role: me.role, edit: true, reason, changes: e.changes, files: [], problems: 0, riskForm: true,
       goals: last?.goals ?? r.goals ?? [], ...(last?.needs && { needs: last.needs }), risks: e.risks, ...(e.alerts.length && { alerts: e.alerts, managerTold: true }), ...(from && { from: { noteId: from.noteId, date: from.date, area: from.area } }) });
+    if (e.alerts.length) tellManager(r, "risk", "Risk assessment", `${e.alerts.join(" ")} Why: ${reason}`, me.name); // goes on the manager's list as an Urgent item
     applyForms(r);
     riskLog(me, r, "risk-edit", `Risk assessment version ${s.assessments.length}: ${e.changes.join(" ")} Why: ${reason}`, e.alerts.length ? `saved; ${me.name} ticked to follow the safeguarding procedure and tell their manager` : "saved");
     if (from) { (s.riskHandled ??= []).push({ area: from.area, date: from.date, noteId: from.noteId, action: "accepted", by: me.name, at }); riskLog(me, r, "risk-accepted", `Possible risk ${from.area} from the session on ${from.date}`, "added to the assessment"); }

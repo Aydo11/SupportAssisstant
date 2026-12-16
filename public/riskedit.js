@@ -4,7 +4,7 @@ import { patternFlags } from "./aicore.js";
 import { resolveRisk } from "./swap.js";
 
 export const STATUS = { current: "Current", reduced: "Reduced", closed: "No longer current" };
-export const HIGH_FROM = 7; // "High" on the profile (7 to 10)
+export const HIGH_FROM = 5; // 5 or more needs a plan, so the manager hears of it the same day
 // Risk names that are about someone being hurt or exploited: a new one, or one raised, goes to the manager the same day.
 const SAFEGUARDING = /safeguard|abuse|exploit|cuckoo|self[- ]?harm|suicid|domestic|violen|missing|overdos|weapon|county lines/i;
 const str = (x, n = 300) => String(x ?? "").trim().replace(/\s+/g, " ").slice(0, n);
@@ -46,7 +46,7 @@ export function checkEdit(before, list, reason) {
   const alerts = risks.filter((k) => isCurrent(k)).flatMap((k) => {
     const o = before.find((x) => same(x.name, k.name)), up = !o || k.score > o.score || !isCurrent(o);
     if (!up) return [];
-    return [...(k.score >= HIGH_FROM && (!o || o.score < HIGH_FROM || !isCurrent(o)) ? [`${k.name} is now high (${k.score}).`] : []),
+    return [...(k.score >= HIGH_FROM && (!o || o.score < HIGH_FROM || !isCurrent(o)) ? [`${k.name} has gone up to ${k.score} (5 or more).`] : []),
       ...(SAFEGUARDING.test(k.name) ? [`${k.name} is a safeguarding risk.`] : [])];
   });
   return { problems, risks, changes, alerts };

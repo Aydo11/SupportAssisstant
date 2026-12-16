@@ -2,7 +2,7 @@
 // nothing stops contact, how, and a first message drafted in their words. Nothing is ever sent from here: sending it is
 // a "contact" action, drafted until the worker confirms it really happened.
 import { esc, chips, art, field, area, actionBox, clean, REFUSED, wireFlow } from "./kit.js";
-import { safeguardView, safeguardLine } from "./health-kit.js";
+import { gate, safeguardView, safeguardLine } from "./health-kit.js";
 import { noteBox, draftLines } from "./safety-kit.js";
 
 const YNU = [["yes", "Yes"], ["unsure", "Not sure"], ["no", "No"]];
@@ -15,12 +15,15 @@ export const backInTouch = {
   id: "back-in-touch",
   title: "Get back in touch",
   short: "Back in touch",
+  private: true,
+  discreet: "A private plan",
   card: { art: art(`<rect x="10" y="24" width="76" height="52" rx="5" fill="var(--c-sky-soft)"/><path d="M10 28l38 26 38-26"/><path d="M48 72c-8-5-12-9-10-13 2-3 7-3 10 1 3-4 8-4 10-1 2 4-2 8-10 13z" fill="var(--c-pink-soft)"/>`),
     line: "Plan a small way to get back in touch with someone." },
   words: /lonel|isolat|estrang|family|friend|reconnect|in touch|contact with|lost touch/i,
-  init: () => ({ who: "", safe: "", wanted: "", check: "", how: "", msg: "", ifnot: "", actions: [] }),
+  init: () => ({ ok: "", who: "", safe: "", wanted: "", check: "", how: "", msg: "", ifnot: "", actions: [] }),
 
   view(s, ctx = {}) {
+    if (s.ok !== "yes") return gate(s, "fl-touch", "This is private and optional. We'll think about someone you might like to get back in touch with. Only if you want to.");
     const me = ctx.me || "the worker", stop = s.safe === "no" || s.check === "stop", ready = s.who && s.safe && s.safe !== "no" && s.wanted && s.check === "clear";
     return `<div tabindex="-1" class="fl">
       <p class="fl-lead">Is there someone you'd like to get back in touch with? A first name, or who they are, is enough. You choose, and you can stop at any time.</p>
@@ -43,8 +46,9 @@ export const backInTouch = {
     </div>`;
   },
   on(k, v, s, ctx, el) {
+    if (k === "ok") return (s.ok = v), true;
     const text = (max) => { const t = clean(v, max); if (t === null) el.value = ""; return t; };
-    if (k === "bt-who") { const t = text(40); if (t === null) return REFUSED; s.who = t; if (!t) Object.assign(s, backInTouch.init(), { actions: s.actions }); return true; }
+    if (k === "bt-who") { const t = text(40); if (t === null) return REFUSED; s.who = t; if (!t) Object.assign(s, backInTouch.init(), { ok: s.ok, actions: s.actions }); return true; }
     if ((k === "safe" || k === "wanted") && YNU.some(([x]) => x === v)) return (s[k] = s[k] === v ? "" : v), true;
     if (k === "check" && CHECK.some(([x]) => x === v)) return (s.check = s.check === v ? "" : v), true;
     if (k === "safeguard") return (s.safeguard = s.safeguard === v ? "" : v), true;
@@ -55,6 +59,8 @@ export const backInTouch = {
   wire(root, s, ctx) { wireFlow(root, backInTouch, s, ctx); },
   lines(s) {
     const ref = "back-in-touch", out = [];
+    if (s.ok === "no") return [{ text: "Chose not to plan getting back in touch today.", who: "tenant", ref }];
+    if (s.ok !== "yes") return out;
     if (!s.who) return out;
     out.push({ text: `Would like to get back in touch with: ${s.who}.`, who: "tenant", ref });
     if (s.safe) out.push({ text: `Feels safe getting in touch: ${say(s.safe)}.`, who: "tenant", ref });
@@ -69,6 +75,7 @@ export const backInTouch = {
     return out;
   },
   nextUp(s) {
+    if (s.ok !== "yes") return s.ok === "no" ? "Nothing today. Ask again another time." : "Ask if they'd like to think about getting back in touch with someone.";
     if (!s.who) return "Ask if there's someone they'd like to get back in touch with.";
     if (!s.safe || !s.wanted) return "Ask if it feels safe, and if they'd want to hear from them.";
     if (s.safe === "no") return s.safeguard ? "Don't plan a message. Ask what would help instead." : "Worker: tick the safeguarding step.";

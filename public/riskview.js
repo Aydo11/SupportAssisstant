@@ -52,7 +52,7 @@ function editorHtml(r, risks, extra) {
 
 const checkHtml = (c, r) => `<div class="card rk-preview"><h3>What will change</h3><ul class="rpo-list">${c.changes.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
   ${c.alerts.length ? `<div class="alert" role="alert"><b>Follow Valor's safeguarding procedure.</b> ${c.alerts.map(esc).join(" ")} Make sure ${esc(first(r))} is safe now and tell your manager today. In an emergency call 999.
-    <label class="check"><input type="checkbox" id="rk-told"> I will follow Valor's procedure and tell my manager today.</label></div>` : ""}
+    <label class="check"><input type="checkbox" id="rk-told"> I will follow Valor's procedure and tell my manager today. It also goes on their list.</label></div>` : ""}
   ${c.roadmap.length ? `<div class="rk-map"><h3>Roadmap updated because the risks changed</h3><div class="muted">Only weeks after this one. This week and past weeks stay as they are.</div>
     <ul class="rpo-list">${c.roadmap.map((w) => `<li>Week ${w.week}: ${w.from === w.to ? esc(w.from) : `${esc(w.from)} → <b>${esc(w.to)}</b>`}. ${esc(w.why)}</li>`).join("")}</ul>
     <fieldset><legend>Use these roadmap changes?</legend><label class="check"><input type="radio" name="rk-map" value="accept" checked> Yes, update the roadmap</label><label class="check"><input type="radio" name="rk-map" value="keep"> No, keep the roadmap as it was</label></fieldset></div>` : ""}</div>`;

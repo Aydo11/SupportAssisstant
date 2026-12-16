@@ -139,8 +139,8 @@ test("numbers, codes and passwords are refused and never kept", () => {
 });
 
 test("wellbeing is private and asks first", () => {
-  for (const id of ["wellbeing", "share", "warning-signs", "safety-plan", "staying-safer", "triggers", "body-map", "is-this-ok", "whos-home", "hard-days", "licence", "court", "money-taken", "my-medicines", "from-hospital", "week-weather", "sort-worries"]) assert.ok(F[id].private, `${id} is private`);
-  for (const id of ["documents", "housing", "bills", "rights", "feedback", "decide", "people", "where-now", "move-on", "appointments", "overdose", "gp-dentist", "repair", "home-safe", "strengths", "cv", "work-pay", "meal-week", "get-there", "goal-steps", "what-matters", "back-in-touch"]) assert.ok(!F[id].private, `${id} is not private`);
+  for (const id of ["wellbeing", "share", "warning-signs", "safety-plan", "staying-safer", "triggers", "body-map", "is-this-ok", "whos-home", "hard-days", "licence", "court", "money-taken", "my-medicines", "from-hospital", "week-weather", "sort-worries", "back-in-touch"]) assert.ok(F[id].private, `${id} is private`);
+  for (const id of ["documents", "housing", "bills", "rights", "feedback", "decide", "people", "where-now", "move-on", "appointments", "overdose", "gp-dentist", "repair", "home-safe", "strengths", "cv", "work-pay", "meal-week", "get-there", "goal-steps", "what-matters"]) assert.ok(!F[id].private, `${id} is not private`);
   const w = F.wellbeing.init();
   assert.match(F.wellbeing.view(w, ctx()), /private and optional/);
   tap(F.wellbeing, w, "ok", "no");

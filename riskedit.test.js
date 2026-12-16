@@ -23,10 +23,10 @@ test("an edit needs a reason, keeps old risks and other fields, and says what ch
   assert.deepEqual(e.alerts, []);
 });
 
-test("raising a risk to high, or adding a safeguarding risk, asks for Valor's procedure", () => {
-  const e = checkEdit(before0, [before0[0], { ...before0[1], score: 8 }, before0[2], { name: "Safeguarding, abuse and exploitation", score: 4 }], "Visitors");
+test("raising a risk to 5 or more, or adding a safeguarding risk, asks for Valor's procedure", () => {
+  const e = checkEdit(before0, [before0[0], before0[1], { ...before0[2], score: 5 }, { name: "Safeguarding, abuse and exploitation", score: 4 }], "Visitors");
   assert.equal(e.alerts.length, 2);
-  assert.match(e.alerts.join(" "), /Mental health is now high \(8\)/);
+  assert.match(e.alerts.join(" "), /Isolation has gone up to 5 \(5 or more\)/);
   assert.match(e.alerts.join(" "), /safeguarding risk/);
   assert.deepEqual(checkEdit(before0, [{ ...before0[0], score: 8 }, before0[1], before0[2]], "x").alerts, [], "already high: no new alert");
 });
@@ -103,6 +103,7 @@ test("server: versions are added, never overwritten; reason needed; past weeks k
   assert.deepEqual(r1.assessments.slice(0, n0), r0.assessments ?? [], "older versions are exactly as they were");
   assert.equal(v.by, "Jo Bloggs");
   assert.equal(v.reason, "Told us at the session");
+  assert.ok((r1.flags ?? []).some((f) => f.noteId === "risk" && f.status === "open" && /Drugs and alcohol/.test(f.reason)), "the manager gets it on their list");
   assert.ok(!r1.risks.some((k) => k.name === low.name), "a risk no longer current leaves the live list");
   assert.ok(v.risks.some((k) => k.name === low.name && k.status === "closed"), "but stays in the version");
   // This week (planWeek) and every week before it are exactly as they were.

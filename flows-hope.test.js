@@ -51,6 +51,7 @@ test("sort worries: boxes, one step, refuses numbers", () => {
 
 test("back in touch: never sends, stops when not safe or contact is barred", () => {
   const f = F["back-in-touch"], s = f.init();
+  assert.match(f.view(s, ctx), /private and optional/); tap(f, s, "ok", "yes");
   tap(f, s, "bt-who", "My brother"); tap(f, s, "safe", "no"); tap(f, s, "wanted", "yes");
   assert.doesNotMatch(f.view(s, ctx), /first message/);
   tap(f, s, "safe", "yes"); tap(f, s, "check", "clear"); tap(f, s, "how", "text"); tap(f, s, "bt-msg", "Hi, it has been a while");
