@@ -17,7 +17,7 @@ const action = (s, c, id, kind, what = "Do the thing", who = "both") => takeActi
 test("every flow has the shared interface", () => {
   const ids = MORE_FLOWS.map((f) => f.id);
   assert.equal(new Set(ids).size, ids.length, "ids are unique");
-  for (const id of ["documents", "housing", "health-appt", "essentials", "community", "bills", "wellbeing", "digital", "rights", "feedback", "decide", "share", "people", "debts", "benefit-check", "money-stopped", "arrears", "warning", "warning-signs", "safety-plan", "staying-safer", "triggers", "body-map", "is-this-ok", "whos-home", "where-now", "hard-days", "move-on"]) assert.ok(ids.includes(id), id);
+  for (const id of ["documents", "housing", "health-appt", "essentials", "community", "bills", "wellbeing", "digital", "rights", "feedback", "decide", "share", "people", "debts", "benefit-check", "money-stopped", "arrears", "warning", "warning-signs", "safety-plan", "staying-safer", "triggers", "body-map", "is-this-ok", "whos-home", "where-now", "hard-days", "move-on", "goal-steps", "what-matters", "week-weather", "sort-worries", "back-in-touch"]) assert.ok(ids.includes(id), id);
   for (const f of MORE_FLOWS) {
     for (const k of ["id", "title", "short"]) assert.ok(typeof f[k] === "string" && f[k], `${f.id}.${k}`);
     assert.ok(f.card.art.startsWith("<svg") && f.card.art.includes("var(--") && f.card.art.includes('aria-hidden="true"'), `${f.id} art`);
@@ -139,8 +139,8 @@ test("numbers, codes and passwords are refused and never kept", () => {
 });
 
 test("wellbeing is private and asks first", () => {
-  for (const id of ["wellbeing", "share", "warning-signs", "safety-plan", "staying-safer", "triggers", "body-map", "is-this-ok", "whos-home", "hard-days"]) assert.ok(F[id].private, `${id} is private`);
-  for (const id of ["documents", "housing", "bills", "rights", "feedback", "decide", "people", "where-now", "move-on"]) assert.ok(!F[id].private, `${id} is not private`);
+  for (const id of ["wellbeing", "share", "warning-signs", "safety-plan", "staying-safer", "triggers", "body-map", "is-this-ok", "whos-home", "hard-days", "week-weather", "sort-worries"]) assert.ok(F[id].private, `${id} is private`);
+  for (const id of ["documents", "housing", "bills", "rights", "feedback", "decide", "people", "where-now", "move-on", "goal-steps", "what-matters", "back-in-touch"]) assert.ok(!F[id].private, `${id} is not private`);
   const w = F.wellbeing.init();
   assert.match(F.wellbeing.view(w, ctx()), /private and optional/);
   tap(F.wellbeing, w, "ok", "no");

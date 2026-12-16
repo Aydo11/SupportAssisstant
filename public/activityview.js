@@ -11,6 +11,7 @@ import { FLOWS, PRACTICE, WATCHED, STATUS, FORMAL, CONTACT, OWNERS, GROUPS, NEXT
   apptPlan, addQuestion, setAmount, boardShares, takeaway, hiddenPrivate, shownTitle } from "/activity.js";
 import { ART, artFor } from "/art.js";
 import { SR, MIC } from "/mic.js";
+import { goalsOf } from "/timeline.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -277,7 +278,7 @@ export function openActivity(host, ctx) {
       <p class="muted act-small">This is not medical advice. For health worries, talk to a GP or the service.</p>`; };
 
   // A topic from /flows draws and wires itself (flows/index.js has the shape).
-  const fctx = () => ({ esc, first, me, services: ctx.services ?? [], by, save: (msg) => save(msg),
+  const fctx = () => ({ esc, first, me, services: ctx.services ?? [], goals: goalsOf(ctx.r ?? {}), by, save: (msg) => save(msg),
     addAction: ({ what, who, when, status } = {}) => { const n = A.cards.length, c = addCard(A, { text: what, owner: OWNERS(first, me).some(([k]) => k === who) ? who : "tenant", due: when || "", status: STATUS[status] ? status : "discussed", by: by() });
       if (c && A.cards.length > n) flash.push(`card-${c.id}`); return c; } });
 
