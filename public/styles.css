@@ -2527,16 +2527,18 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
 .wt-main{display:grid;gap:14px;padding:12px 16px 40px;max-width:1100px;width:100%;margin:0 auto;box-sizing:border-box}
 @media (min-width:760px){.wt-main{grid-template-columns:minmax(0,1.3fr) minmax(280px,1fr);align-items:start}}
 .wt-modes{flex-wrap:wrap;margin-bottom:10px}.wt-modes button{flex:1 1 40%}
-.wt-stage{position:relative;aspect-ratio:16/9;border-radius:14px;overflow:hidden;background:#e9f2ef}
-.wt-stage video{width:100%;height:100%;object-fit:cover;display:block}
+/* The clips leave the bottom of the frame plain (they were made for captions on top); captions show below instead, so trim
+   the bottom quarter and keep the top, which centres the picture. A few clips use the whole frame: they lose only a table edge. */
+.wt-stage{position:relative;aspect-ratio:64/27;border-radius:14px;overflow:hidden;background:#e9f2ef}
+.wt-stage video{width:100%;height:100%;object-fit:cover;object-position:50% 0;display:block}
 .wt-ph{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center;padding:12px;color:#2f4f46;font-weight:600}
-.wt-ph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.wt-ph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 0}
 .wt-stage.novideo video{display:none}.wt-stage.novideo .wt-ph{display:flex}
 .wt-board{position:relative;width:min(100%,420px);aspect-ratio:4/5;margin:8px auto;border-radius:14px;border:1px solid var(--act-line);background:#fffdf6 center/cover no-repeat}
 .wt-hot{position:absolute;transform:translate(-50%,-50%);max-width:62%;min-height:48px;padding:6px 12px;border-radius:10px;border:2px dashed #7aa89a;background:#fff;color:#1f2433;font-size:15px!important;cursor:pointer}
 .wt-hot.hl,.wt-ans .hl,.wt-order .hl .wt-ob{border:3px solid var(--green);background:var(--green-soft);color:var(--green-ink)}
 .wt-hot.no,.wt-ans .no,.wt-order .no .wt-ob{border-style:dashed;opacity:.8}
-.wt-cap{margin-top:8px;min-height:2.6em;padding:8px 12px;border-radius:10px;background:#1f2433;color:#fff;font-size:19px;line-height:1.35}
+.wt-cap{margin-top:8px;min-height:2.6em;padding:8px 12px;border-radius:10px;background:#1f2433;color:#fff;font-size:var(--wt-cap,19px);line-height:1.35}
 .wt-cap:empty{visibility:hidden}
 .wt-ctl{flex-wrap:wrap;gap:6px;margin-top:8px}
 .wt-tr summary{min-height:48px;display:flex;align-items:center;font-weight:600;cursor:pointer}
@@ -2742,3 +2744,16 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
 .act-tbc{display:inline-block;font-size:15px;font-weight:600;padding:2px 12px;border-radius:999px;border:1.5px dashed var(--amber-ink);background:var(--amber-soft);color:var(--amber-ink)}
 .act-more-h+.act-goals{margin-top:6px}
 @media (max-width:560px){.act-balance{grid-template-columns:auto 1fr;row-gap:4px}.act-balance>.label{grid-column:1/-1!important;grid-row:auto!important}.act-balance>b{grid-column:1!important;grid-row:auto!important;font-size:30px}.act-balance>.act-meter{grid-column:2!important;grid-row:auto!important;align-self:center}.act-balance>span:not(.label){grid-column:1/-1!important;grid-row:auto!important;font-size:15px}}
+/* Watch and try sizes. Bigger: the video takes the full width and captions grow (remembered per device).
+   Expand (.wt-full): the video, captions and controls fill the screen (real full screen, or the whole window where that isn't offered). */
+.wt.wt-big{--wt-cap:25px}
+@media (min-width:760px){.wt.wt-big .wt-main{grid-template-columns:minmax(0,1fr)}}
+.wt.wt-full{--wt-cap:clamp(20px,3.2vw,38px)}.wt.wt-full.wt-big{--wt-cap:clamp(24px,4.4vw,52px)}
+.wt-full .wt-left{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;gap:8px;padding:max(8px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));background:#111;box-sizing:border-box}
+.wt-full .wt-left:fullscreen{width:100%;height:100%}
+.wt-full #wt-modes,.wt-full .wt-tr{display:none}
+.wt-full .wt-stage{flex:1;min-height:0;aspect-ratio:auto;border-radius:0;background:#000;display:flex;align-items:center;justify-content:center}
+.wt-full .wt-stage video{width:auto;height:auto;max-width:100%;max-height:100%;aspect-ratio:64/27}
+.wt-full .wt-cap{margin:0;min-height:0;text-align:center}
+.wt-full .wt-ctl{margin:0;justify-content:center}
+.wt-full .wt-ctl .btn.ghost{background:#fff;color:#1f2433}

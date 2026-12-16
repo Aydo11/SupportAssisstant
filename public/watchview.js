@@ -14,7 +14,7 @@ const CARD = '<svg viewBox="0 0 120 80" width="120" height="80" aria-hidden="tru
 export function openWatch(host, ctx) {
   const { L, list, toast } = ctx, store = () => ctx.saved.store();
   const S = { v: list.find((x) => x.id === ctx.id) ?? (list.length === 1 ? list[0] : null), mode: L.watchMode || "together", phase: "pick", clip: "setup", t: 0, paused: false,
-    caps: true, sound: false, read: false, noVideo: !navigator.onLine, picked: [], order: [], pick: "", hint: false, result: "" };
+    caps: true, sound: false, read: false, big: localStorage.getItem("wtBig") === "1", full: false, noVideo: !navigator.onLine, picked: [], order: [], pick: "", hint: false, result: "" };
   const dlg = Object.assign(document.createElement("dialog"), { className: "act wt" });
   dlg.dataset.nokeep = ""; dlg.setAttribute("aria-labelledby", "wt-h");
   host.append(dlg);
@@ -31,8 +31,15 @@ export function openWatch(host, ctx) {
   const play = (clip, from = 0) => { stop(); S.clip = clip; S.t = from; S.paused = false; lastCap = ""; drawStage();
     if (!S.noVideo && vid) { vid.src = S.v.clips[clip]; vid.muted = !S.sound; vid.currentTime = from; vid.play().catch(() => {}); } else timer = setInterval(tick, 250);
     showCap(); drawControls(); };
-  const ended = () => { stop(); if (S.clip === "setup") toDecide(); else if (S.phase === "feedback") { S.phase = "end"; drawPanel(); } };
+  const ended = () => { stop(); setFull(false); /* the question and end card sit beside the video */ if (S.clip === "setup") toDecide(); else if (S.phase === "feedback") { S.phase = "end"; drawPanel(); } };
   const fallBack = () => { if (S.noVideo) return; S.noVideo = true; drawStage(); drawControls(); if (S.phase === "setup" || S.phase === "feedback") { const t = S.t; stop(); S.paused = false; timer = setInterval(tick, 250); S.t = t; } };
+  // ---------- Size: Bigger (remembered on this device) and Expand (full screen, or a full-window view where full screen isn't offered, e.g. iPhone) ----------
+  const setFull = (on) => { if (S.full === on) return; S.full = on; dlg.classList.toggle("wt-full", on);
+    const el = $(".wt-left"), fs = document.fullscreenElement;
+    if (on && el?.requestFullscreen) el.requestFullscreen().catch(() => {}); else if (!on && fs && dlg.contains(fs)) document.exitFullscreen().catch(() => {});
+    drawControls(); $('[data-w="full"]')?.focus(); };
+  const onFs = () => { if (!document.fullscreenElement && S.full) setFull(false); }; // Esc or the browser's own exit
+  document.addEventListener("fullscreenchange", onFs);
   const drawStage = () => { const st = $("#wt-stage"); if (st) st.className = `wt-stage${S.noVideo ? " novideo" : ""}`; };
   // Tap a detail: the still (poster) with the overlay labels on it, under the question; after, the right part highlighted.
   const board = () => `<div class="wt-board" style="background-image:url('${esc(S.v.clips.poster)}')" role="group" aria-label="${esc(D().prompt)}">${D().items.map((x) => { const hl = S.phase === "feedback" ? (D().answer.includes(x.id) ? " hl" : S.picked[0] === x.id ? " no" : "") : "";
@@ -78,6 +85,8 @@ export function openWatch(host, ctx) {
     c.innerHTML = `${S.phase === "setup" || S.phase === "feedback" ? `<button type="button" class="btn ghost sm" data-w="pause" aria-pressed="${S.paused}">${S.paused ? "Play" : "Pause"}</button>` : ""}
       <button type="button" class="btn ghost sm" data-w="restart">Start again</button>
       <button type="button" class="btn ghost sm" data-w="caps" aria-pressed="${S.caps}">Captions</button>
+      <button type="button" class="btn ghost sm" data-w="big" aria-pressed="${S.big}">Bigger</button>
+      <button type="button" class="btn ${S.full ? "" : "ghost "}sm" data-w="full" aria-label="${S.full ? "Exit full screen and go back to normal size" : "Expand the video to fill the screen"}">${S.full ? "Exit full screen" : "Expand"}</button>
       ${S.noVideo ? (window.speechSynthesis ? `<button type="button" class="btn ghost sm" data-w="read" aria-pressed="${S.read}">Read aloud</button>` : "") : `<button type="button" class="btn ghost sm" data-w="sound" aria-pressed="${S.sound}">${S.sound ? "Sound on" : "Play sound"}</button>`}`; };
   const modes = () => `<div class="seg wt-modes" role="group" aria-label="How do you want to do it?">${MODES.map(([k, w]) => `<button type="button" data-w="mode" data-v="${k}" aria-pressed="${S.mode === k}">${w}</button>`).join("")}</div>`;
 
@@ -88,6 +97,7 @@ export function openWatch(host, ctx) {
       <div class="wt-cap" id="wt-cap" ${S.caps ? "" : "hidden"}></div><div class="row wt-ctl" id="wt-ctl"></div>
       <details class="wt-tr"><summary>Transcript</summary><p>${esc(S.v.transcript)}</p></details></div>` : ""}
       <main class="wt-panel" id="wt-panel"></main></div></div>`;
+    dlg.classList.toggle("wt-big", S.big); dlg.classList.toggle("wt-full", S.full);
     vid = $("video"); $(".wt-ph img")?.addEventListener("error", (e) => e.target.remove()); // no poster yet: the calm card
     if (vid) { vid.addEventListener("error", fallBack); vid.addEventListener("timeupdate", () => { S.t = vid.currentTime; showCap(); }); vid.addEventListener("ended", ended); } };
   const start = (v) => { S.v = v; S.phase = "setup"; shell(); drawPanel(); play("setup"); };
@@ -110,6 +120,8 @@ export function openWatch(host, ctx) {
     pickother: () => { stop(); S.v = null; S.phase = "pick"; shell(); drawPanel(); },
     real, pause: () => { S.paused = !S.paused; if (vid && !S.noVideo) S.paused ? vid.pause() : vid.play().catch(() => {}); drawControls(); $('[data-w="pause"]')?.focus(); },
     restart: () => { S.phase = "setup"; drawPanel(); play("setup"); },
+    big: () => { S.big = !S.big; localStorage.setItem("wtBig", S.big ? "1" : "0"); dlg.classList.toggle("wt-big", S.big); drawControls(); $('[data-w="big"]')?.focus(); },
+    full: () => setFull(!S.full),
     caps: () => { S.caps = !S.caps; $("#wt-cap").hidden = !S.caps; drawControls(); $('[data-w="caps"]')?.focus(); },
     sound: () => { S.sound = !S.sound; if (vid) vid.muted = !S.sound; drawControls(); $('[data-w="sound"]')?.focus(); },
     read: () => { S.read = !S.read; if (!S.read) speechSynthesis.cancel(); else speak(captionAt(caps(), S.t) || $("#wt-h")?.textContent); drawControls(); $('[data-w="read"]')?.focus(); },
@@ -118,8 +130,8 @@ export function openWatch(host, ctx) {
     li.ondragstart = (e) => e.dataTransfer.setData("text/plain", li.dataset.i); li.ondragover = (e) => e.preventDefault();
     li.ondrop = (e) => { e.preventDefault(); const from = +e.dataTransfer.getData("text/plain"), to = +li.dataset.i; S.order.splice(to, 0, ...S.order.splice(from, 1)); drawPanel(); }; });
   dlg.addEventListener("click", (e) => { const b = e.target.closest("[data-w]"); if (!b || b.disabled) return; W[b.dataset.w]?.(b.dataset.v, b); });
-  dlg.addEventListener("cancel", (e) => { e.preventDefault(); dlg.close(); }); // Esc: the discreet exit
-  dlg.addEventListener("close", () => { stop(); if (vid) vid.removeAttribute("src"); window.speechSynthesis?.cancel(); dlg.remove(); ctx.onClose?.(); });
+  dlg.addEventListener("cancel", (e) => { e.preventDefault(); if (S.full) setFull(false); else dlg.close(); }); // Esc: back to normal size first, then the discreet exit
+  dlg.addEventListener("close", () => { setFull(false); document.removeEventListener("fullscreenchange", onFs); stop(); if (vid) vid.removeAttribute("src"); window.speechSynthesis?.cancel(); dlg.remove(); ctx.onClose?.(); });
 
   shell(); dlg.showModal();
   if (S.v) start(S.v); else drawPanel();

@@ -2,13 +2,20 @@
 // Every clip entry is checked, and watching or finishing a clip never changes an outcome, risk, growth tree or progress count.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { VIDEOS, ALL_VIDEOS, checkVideo, videosFor, videoById, judge, captionAt } from "./public/videolib.js";
 import { MORE_VIDEOS } from "./public/videolib-more.js";
 import { KINDS } from "./public/material.js";
 import { recordWatch, readBack, activityFill, notConfirmed, goalsFor, FLOWS, PRACTICE } from "./public/activity.js";
 import { PRACTICE_LETTERS } from "./public/flows/post.js";
 import { moveStep } from "./public/flows/steps.js";
+
+test("clip files: every video in public/videos belongs to an entry and comes as a setup and reveal pair", () => {
+  const files = readdirSync("public/videos").filter((f) => f.endsWith(".mp4")), ids = new Set(ALL_VIDEOS.map((v) => v.id));
+  const made = [...new Set(files.map((f) => f.replace(/-(setup|reveal)\.mp4$/, "")))];
+  for (const id of made) { assert.ok(ids.has(id), `${id}: no entry for these files`); for (const k of ["setup", "reveal"]) assert.ok(files.includes(`${id}-${k}.mp4`), `${id}-${k}.mp4 missing`); }
+  assert.equal(made.length, 31, "6 seeds and 25 from the wider library have clips");
+});
 
 test("every clip entry (seeds and the full catalogue) passes the validator", () => {
   assert.equal(VIDEOS.length, 6);
