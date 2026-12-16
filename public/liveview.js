@@ -68,6 +68,7 @@ export function livePage(app, ctx) {
   const tools = `<button type="button" class="lv-cap lv-asst asst-btn" aria-label="Ask the assistant about this step">${SPARK}<span>Ask the assistant</span></button>
       <button type="button" class="lv-cap lv-quote" data-cap="quote">${MIC}<span>Their words</span></button>
       <button type="button" class="lv-cap" data-photo>${icon("camera")}<span>Photo</span></button>
+      <button type="button" class="lv-cap" data-upload>${icon("upload")}<span>Upload</span></button>
       <button type="button" class="lv-cap lv-note" data-cap="note">${icon("note")}<span>Note</span></button>
       ${pcard ? `<button type="button" class="lv-cap lv-tool" data-tool="lv-about-on" aria-pressed="false">${icon("person")}<span>About ${esc(first)}</span></button>` : ""}
       <button type="button" class="lv-cap" data-tool-tasks>${icon("list")}<span>All tasks</span></button>
@@ -84,6 +85,7 @@ export function livePage(app, ctx) {
     <div id="lv-time"></div>
     <div id="lv-voice"></div><div class="sr" role="status" id="lv-adv-say"></div>
     <input type="file" id="lv-cam" accept="image/*" capture="environment" class="sr" data-nokeep aria-label="Take a photo for their Proofs">
+    <input type="file" id="lv-file" accept="application/pdf,image/png,image/jpeg,image/webp" multiple class="sr" data-nokeep aria-label="Upload a file for their Proofs, like a budget they made">
     <div class="lv-wrap"><div class="lv-main">${pcard}<div id="lv-body"></div></div>
       <aside class="lv-rail" aria-label="Today's plan and tools"><h2 class="lv-rh">Today's plan</h2><ol class="lv-plan" id="lv-plan"></ol>
         <h2 class="lv-rh lv-rtools-h">Tools</h2><div class="lv-rtools" role="group" aria-label="Tools">${tools}</div>
@@ -599,19 +601,20 @@ export function livePage(app, ctx) {
     if (b.dataset.tool === "lv-voice-on" && on) $("#lv-voice").scrollIntoView({ block: "nearest" }); }));
   root.querySelectorAll("[data-tool-tasks]").forEach((b) => (b.onclick = () => showTasks()));
   root.querySelectorAll("[data-photo]").forEach((b) => (b.onclick = () => $("#lv-cam").click()));
+  root.querySelectorAll("[data-upload]").forEach((b) => (b.onclick = () => $("#lv-file").click()));
   root.querySelector("[data-open-guide]").onclick = () => { const d = $("#st-more"); if (d) { d.open = true; d.scrollIntoView({ block: "nearest" }); d.querySelector("summary").focus(); } };
   // A choice in the Tools menu closes it.
   root.querySelector(".lv-more-menu").addEventListener("click", (e) => { if (e.target.closest("button,a")) root.querySelector(".lv-more").open = false; }, true); // capture: the assistant's own click handler stops the event
-  $("#lv-cam").onchange = async (e) => {
+  $("#lv-cam").onchange = $("#lv-file").onchange = async (e) => {
     const files = [...e.target.files];
     e.target.value = "";
     if (!files.length) return;
     const before = (saved.proofFiles?.length ?? 0) + (saved.proofQueued?.length ?? 0);
-    toast("Saving the photo…");
+    toast(files.length > 1 ? `Saving ${files.length} files…` : "Saving…");
     await ctx.photo(files);
     const added = [...(saved.proofFiles ?? []), ...(saved.proofQueued ?? [])].slice(before);
     added.forEach((p) => capture("photo", p.name, { file: p.file ?? "", queued: !p.file }));
-    if (added.length) toast(added.some((p) => !p.file) ? "Photo kept on this phone. It sends when you have signal." : "Photo saved to Proofs");
+    if (added.length) toast(added.some((p) => !p.file) ? "Kept on this phone. It sends when you have signal." : "Saved to Proofs");
   };
 
   // ---------- Finish ----------
