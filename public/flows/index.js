@@ -50,6 +50,11 @@ import { benefitCheck } from "./benefit-check.js";
 import { moneyStopped } from "./money-stopped.js";
 import { arrears } from "./arrears.js";
 import { warning } from "./warning.js";
+import { warningSigns } from "./warning-signs.js";
+import { safetyPlan } from "./safety-plan.js";
+import { stayingSafer } from "./staying-safer.js";
+import { triggers } from "./triggers.js";
+import { bodyMap } from "./body-map.js";
 
 /** @type {Flow[]} */
-export const MORE_FLOWS = [documents, housing, healthAppt, essentials, community, bills, wellbeing, digital, rights, feedback, decide, share, people, debts, benefitCheck, moneyStopped, arrears, warning];
+export const MORE_FLOWS = [documents, housing, healthAppt, essentials, community, bills, wellbeing, digital, rights, feedback, decide, share, people, debts, benefitCheck, moneyStopped, arrears, warning, warningSigns, safetyPlan, stayingSafer, triggers, bodyMap];
