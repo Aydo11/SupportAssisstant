@@ -4,7 +4,7 @@
 import { esc } from "/aiui.js";
 import { SR, MIC } from "/mic.js";
 import { staysOnDevice } from "/stt.js";
-import { kindHint, KIND, tellBoxes, SECTIONS } from "/tell.js";
+import { kindHint, KIND, tellBoxes, SECTIONS, recapChecks } from "/tell.js";
 import { tellConflicts } from "/writeup.js";
 
 // extra: what goes under the box (the write-up adds its word count and Elaborate).
@@ -18,9 +18,10 @@ export const tellCard = ({ first, live = false, extra = "" }) => `<section class
     <div class="row recap-fix" data-voice-fix hidden><button type="button" class="btn sm" data-voice-retry>Try again</button><button type="button" class="btn ghost sm" data-voice-type>Type instead</button></div>
     <div class="recap-preview" data-voice-preview aria-live="off"></div>` : '<div class="muted">Voice input is unavailable here. Type below or use your keyboard microphone.</div>'}
   <h3 class="recap-h"><label for="tell">Your recap</label></h3>
-  <textarea id="tell" rows="5" class="big" placeholder="Include where and when, any concerns and who will do what next. Put exact quotes in quotation marks."></textarea>${extra}
+  <textarea id="tell" rows="5" class="big" placeholder="Include where and when, any concerns and who will do what next. Put exact quotes in quotation marks."></textarea>
+  <div class="recap-checks" id="tell-checks" aria-label="What the note needs"></div>${extra}
   <div class="muted">Check the text before continuing. Only use quotation marks for words you can confirm.</div>
-  <div id="tell-kind" aria-live="polite"></div>
+  <div id="tell-kind" aria-live="polite"></div><div id="tell-more"></div>
   ${live ? "" : `<div class="cta-inline"><button type="button" class="btn" id="tell-go">Fill in the boxes</button></div><div id="tell-out" aria-live="polite"></div>`}
 </section>`;
 
@@ -37,9 +38,16 @@ export function wireTellKind(root, id, extra = () => "") {
     });
     out.querySelector("[data-kind-no]")?.addEventListener("click", () => { no = kind; draw(); });
   };
+  // What the note needs, ticked as the recap says it (code only). A tap on one not said yet adds its prompt line to the recap.
+  const checks = root.querySelector("#tell-checks");
+  const drawChecks = () => { if (!checks) return; const list = recapChecks(box.value), n = list.filter((c) => c.ok).length;
+    checks.innerHTML = `<span class="muted">Covered ${n} of ${list.length}:</span> ${list.map((c) => c.ok ? `<span class="chip done" aria-label="${esc(c.label)}: said">✓ ${esc(c.label)}</span>` : `<button type="button" class="chip" data-add-line="${esc(c.add)}" aria-label="Add a line for ${esc(c.label)}">+ ${esc(c.label)}</button>`).join("")}`; };
+  checks?.addEventListener("click", (e) => { const b = e.target.closest("[data-add-line]"); if (!b) return;
+    box.value = `${box.value.trim()}${box.value.trim() ? "\n" : ""}${b.dataset.addLine}`; box.focus(); box.setSelectionRange(box.value.length, box.value.length);
+    box.dispatchEvent(new Event("input", { bubbles: true })); });
   let t;
-  box.addEventListener("input", () => { clearTimeout(t); t = setTimeout(draw, 400); });
-  draw();
+  box.addEventListener("input", () => { clearTimeout(t); t = setTimeout(() => { draw(); drawChecks(); }, 400); });
+  draw(); drawChecks();
   return draw;
 }
 
@@ -53,21 +61,23 @@ export function takeCarry(id) {
 // Fill the write-up boxes from a checked reply. Never over what the worker already typed or picked.
 export function fillFromTell(app, x, { onDone = () => {} } = {}) {
   const { box, picks } = tellBoxes(x), $ = (q) => app.querySelector(q), filled = [];
-  const mark = (el, anchor) => {
-    el.dataset.tell = "1";
-    el.classList.add("from-tell");
-    anchor.insertAdjacentHTML("afterend", `<div class="tell-mark" data-tell-for="${esc(el.id || el.name)}"><span>From what you said, check it</span><button type="button" class="btn sm" data-tell-ok>Looks right</button><button type="button" class="btn ghost sm" data-tell-clear>Clear</button></div>`);
+  const mark = (els, anchor) => { // one mark can hold two boxes (a time row: activity and minutes), kept or cleared together
+    els = [].concat(els);
+    for (const el of els) { el.dataset.tell = "1"; el.classList.add("from-tell"); }
+    anchor.insertAdjacentHTML("afterend", `<div class="tell-mark" data-tell-for="${esc(els.map((el) => el.id || el.name).join(" "))}"><span>From what you said, check it</span><button type="button" class="btn sm" data-tell-ok>Looks right</button><button type="button" class="btn ghost sm" data-tell-clear>Clear</button></div>`);
   };
   const kept = {}; // a box that already has an answer keeps it; a different one in the recap is said, never put in
   // Never attach a new owner or deadline to a different, existing action.
   const occupied = [0, 1, 2].map(i => ["n", "w", "d"].some(p => $(`#${p}${i}`)?.value.trim()));
   for (const [k, v] of Object.entries(box)) {
-    if (/^[nwd]\d$/.test(k) && occupied[+k[1]]) continue;
+    if (/^[nwd]\d$/.test(k) && occupied[+k[1]] || /^tm\d$/.test(k)) continue; // minutes go with their activity, below
     const el = $(`#${k}`);
     if (el?.value.trim() && ["len", "start", "sdate", "loc", "home", "present"].includes(k)) kept[k] = el.value; // short facts only: long boxes often say more than the recap
     if (!el || el.value.trim()) continue;
     const step = el.closest("[data-ns]");
     if (step) step.hidden = false;
+    const mins = /^ta\d$/.test(k) && $(`#tm${k[2]}`);
+    if (mins) { if (mins.value) continue; el.value = v; mins.value = box[`tm${k[2]}`] ?? ""; mark([el, mins], el.closest(".time-row") ?? el); filled.push(k); continue; }
     el.value = v;
     mark(el, el.closest(".dp") ?? el);
     if (el.type === "hidden") el.dispatchEvent(new Event("change"));
@@ -84,9 +94,9 @@ export function fillFromTell(app, x, { onDone = () => {} } = {}) {
   }
   // Check: keep it (now saved like typing) or clear it.
   app.querySelectorAll(".tell-mark").forEach((m) => {
-    const key = m.dataset.tellFor, els = [...app.querySelectorAll(`#${CSS.escape(key)}, [name="${CSS.escape(key)}"]`)];
+    const ks = m.dataset.tellFor.split(" "), els = ks.flatMap((key) => [...app.querySelectorAll(`#${CSS.escape(key)}, [name="${CSS.escape(key)}"]`)]);
     const done = () => { els.forEach((el) => { delete el.dataset.tell; el.classList.remove("from-tell"); }); m.previousElementSibling?.classList.remove("from-tell"); m.remove(); onDone(); };
-    m.querySelector("[data-tell-ok]").onclick = () => { done(); els[0].dispatchEvent(new Event(els[0].type === "radio" || els[0].type === "checkbox" ? "change" : "input", { bubbles: true })); };
+    m.querySelector("[data-tell-ok]").onclick = () => { done(); ks.map((k) => els.find((el) => (el.id || el.name) === k)).filter(Boolean).forEach((el) => el.dispatchEvent(new Event(el.type === "radio" || el.type === "checkbox" ? "change" : "input", { bubbles: true }))); };
     m.querySelector("[data-tell-clear]").onclick = () => { els.forEach((el) => (el.type === "radio" || el.type === "checkbox" ? (el.checked = false) : (el.value = ""))); els.forEach((el) => el.type === "hidden" && el.dispatchEvent(new Event("change"))); done(); };
   });
   // Typing in a suggested box makes it the worker's own.
@@ -102,7 +112,9 @@ export function fillFromTell(app, x, { onDone = () => {} } = {}) {
         field.classList.remove("from-tell");
       }
       group?.classList.remove("from-tell");
-      app.querySelector(`.tell-mark[data-tell-for="${CSS.escape(key)}"]`)?.remove();
+      const m = app.querySelector(`.tell-mark[data-tell-for~="${CSS.escape(key)}"]`);
+      for (const k of m?.dataset.tellFor.split(" ").filter((k) => k !== key) ?? []) { const o = app.querySelector(`#${CSS.escape(k)}`); if (o) { delete o.dataset.tell; o.classList.remove("from-tell"); o.dispatchEvent(new Event("change", { bubbles: true })); } } // its partner box is the worker's now too
+      m?.remove();
     };
     app.addEventListener("input", app.recapEditHandler, { capture: true, signal: app.pageOff?.signal });
   }
@@ -135,13 +147,14 @@ export function reviewHtml({ rows = [], clashes = [], asks = [], first = "they" 
 export const STATUS_SAID = { draft: "Still a draft: not sent yet.", sent: "Sent today (worker confirmed)." };
 export function wireReview(out, app, { onDone = () => {}, onUse = () => {}, toast = () => {} } = {}) {
   const box = (key) => app.querySelector(`#${CSS.escape(key)}`) ?? app.querySelector(`[name="${CSS.escape(key)}"]`);
-  const mark = (key) => app.querySelector(`.tell-mark[data-tell-for="${CSS.escape(key)}"]`);
+  const mark = (key) => app.querySelector(`.tell-mark[data-tell-for~="${CSS.escape(key)}"]`);
   const settle = (row, said) => { row.querySelectorAll("button").forEach((b) => (b.disabled = true)); row.dataset.state = said; row.querySelector(".rv-done").textContent = said === "kept" ? "✓ Kept" : said === "dropped" ? "Discarded" : "Editing: change it in its box"; }; // the kept highlight is CSS (data-state), so reduced motion gets it too
   out.querySelectorAll(".rv-row[data-rv]").forEach((row) => {
     const key = row.dataset.rv;
     if (!mark(key)) return settle(row, "edited"); // typed over already: it is the worker's own
-    row.querySelector("[data-rv-keep]").onclick = () => { mark(key)?.querySelector("[data-tell-ok]")?.click(); settle(row, "kept"); toast("Kept"); onDone(); };
-    row.querySelector("[data-rv-drop]").onclick = () => { mark(key)?.querySelector("[data-tell-clear]")?.click(); settle(row, "dropped"); onDone(); };
+    const all = /^n\d$/.test(key) ? [key, `w${key[1]}`, `d${key[1]}`] : [key]; // a next step's row holds its who and when too
+    row.querySelector("[data-rv-keep]").onclick = () => { all.forEach((k) => mark(k)?.querySelector("[data-tell-ok]")?.click()); settle(row, "kept"); toast("Kept"); onDone(); };
+    row.querySelector("[data-rv-drop]").onclick = () => { all.forEach((k) => mark(k)?.querySelector("[data-tell-clear]")?.click()); settle(row, "dropped"); onDone(); };
     row.querySelector("[data-rv-edit]").onclick = () => { const el = box(key); el?.closest("details:not([open])")?.setAttribute("open", ""); el?.scrollIntoView({ block: "center" }); el?.focus(); settle(row, "edit"); };
   });
   out.querySelectorAll("[data-clash]").forEach((row) => {

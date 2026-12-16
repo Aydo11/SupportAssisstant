@@ -79,22 +79,28 @@ export function wireAsks(root, rewrite) {
 
 // The first time a worker taps any AI button: a short, plain explainer, once per person on this device. Then the tap goes on.
 export const AI_INTRO = ["The AI can be wrong.", "It only uses what you tell it.", "Check every line.", "You sign it, not the AI."];
-export const AI_TRIGGERS = ".ai-box-btn, [data-el], [data-el-all], .asst-fab, .lv-ai, #fix-all, [data-ai], #gq-ai, #tell-go";
+export const AI_TRIGGERS = ".ai-box-btn, [data-el], [data-el-all], .asst-fab, .lv-ai, #fix-all, [data-ai], #gq-ai, #tell-go, #go";
+const key = () => `aiIntro:${who().name}`;
+// Shows the explainer now if this worker has not seen it. then(): after Got it. false when it is not shown.
+export function aiIntroNow(then = () => {}) {
+  if (!who().name || localStorage.getItem(key()) || document.querySelector("dialog.ai-intro")) return false;
+  const d = document.createElement("dialog");
+  d.className = "ai-intro";
+  d.setAttribute("aria-labelledby", "ai-intro-h");
+  d.innerHTML = `<form method="dialog" class="stack"><h2 id="ai-intro-h">Before you use the AI</h2>
+    <ul class="brief">${AI_INTRO.map((x) => `<li><b>${esc(x)}</b></li>`).join("")}</ul>
+    <p class="muted">The AI helps you put your own words into sentences. It never signs, saves or sends anything by itself. If it gets something wrong, change it or tap Keep mine.</p>
+    <button class="btn big-btn" value="ok">Got it</button></form>`;
+  document.body.append(d);
+  localStorage.setItem(key(), "1"); // seen once it shows: it never comes back, even if the page is left with it open
+  d.addEventListener("close", () => { d.remove(); then(); });
+  d.showModal();
+  return true;
+}
 export function aiIntroOnce() {
-  const key = () => `aiIntro:${who().name}`;
   document.addEventListener("click", (e) => {
     const b = e.target.closest?.(AI_TRIGGERS);
-    if (!b || !who().name || localStorage.getItem(key())) return;
+    if (!b || !aiIntroNow(() => { if (b.isConnected) { b.focus(); b.click(); } })) return;
     e.preventDefault(); e.stopImmediatePropagation();
-    const d = document.createElement("dialog");
-    d.className = "ai-intro";
-    d.setAttribute("aria-labelledby", "ai-intro-h");
-    d.innerHTML = `<form method="dialog" class="stack"><h2 id="ai-intro-h">Before you use the AI</h2>
-      <ul class="brief">${AI_INTRO.map((x) => `<li><b>${esc(x)}</b></li>`).join("")}</ul>
-      <p class="muted">The AI helps you put your own words into sentences. It never signs, saves or sends anything by itself. If it gets something wrong, change it or tap Keep mine.</p>
-      <button class="btn big-btn" value="ok">Got it</button></form>`;
-    document.body.append(d);
-    d.addEventListener("close", () => { localStorage.setItem(key(), "1"); d.remove(); if (b.isConnected) { b.focus(); b.click(); } });
-    d.showModal();
   }, true);
 }

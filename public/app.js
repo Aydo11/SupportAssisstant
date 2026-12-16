@@ -29,12 +29,12 @@ import { workersPage, workerPage } from "/workerview.js";
 import { myPlanPage, planTodayCard, staffAuditPage } from "/staffplanview.js";
 import { liveWording, writeUpWarnings, noteFlags, visitFlags, flagRollup, diff } from "/flags.js";
 import { tellCard, wireTellKind, fillFromTell, unchecked, takeCarry, reviewHtml, wireReview } from "/tellui.js";
-import { KIND, suggestionRows, gapQuestions } from "/tell.js";
+import { KIND, suggestionRows, gapQuestions, proofMention, lowMood, MOOD_ASKS, moodLine } from "/tell.js";
 import { runRecap } from "/recap.js";
 import { wireMics, refreshSR } from "/mic.js";
 import { ENGINES, engineChoice, setEngineChoice, has as voiceHas, prepare, isKept, readyText } from "/stt.js";
 import { fixList, gatherProblems } from "/fixlist.js";
-import { post, quickAsks, wireAsks, aiIntroOnce, aiTrouble, troubleHtml, wireTrouble } from "/aiui.js";
+import { post, quickAsks, wireAsks, aiIntroOnce, aiIntroNow, aiTrouble, troubleHtml, wireTrouble } from "/aiui.js";
 import { oversight, wireOversight, itemsFor, itemList, sgStrip, byUrgency, planItems, isSafeguarding, urgency, needsGroups, needsWord, NEEDS_PEOPLE, NEEDS_EACH } from "/oversight.js";
 import { plannerSlots, wirePlanner } from "/plannerview.js";
 import { governancePage, rslRequestsCard } from "/rslview.js";
@@ -1524,7 +1524,7 @@ async function session(id, step = "") {
   const sinceMin = (Date.now() - Date.parse(sess.startedAt)) / 6e4, defStart = sess.date === isoToday() ? roundTo5(new Date(sess.startedAt)) : "";
   const defLen = sinceMin >= 10 && sinceMin <= 105 ? String([15, 30, 45, 60, 90].reduce((a, b) => (Math.abs(b - sinceMin) < Math.abs(a - sinceMin) ? b : a))) : "";
   const lastLoc = (r.notes.filter((n) => n.location).at(-1)?.location ?? "").split(/;\s*|, then /)[0]; // one place: older notes may list several
-  const timeRow = (k) => `<div class="time-row"><label class="sr" for="ta${k}">Activity ${k + 1}</label><input id="ta${k}" placeholder="Activity ${k + 1}"><label class="sr" for="tm${k}">Minutes</label><select id="tm${k}"><option value="">Minutes</option>${[5, 10, 15, 20, 30, 45, 60, 75, 90].map((m) => `<option value="${m}">${m} min</option>`).join("")}</select></div>`;
+  const timeRow = (k) => `<div class="time-row"><label class="sr" for="ta${k}">Activity ${k + 1}</label><input id="ta${k}" placeholder="Activity ${k + 1}"><label class="sr" for="tm${k}">Minutes</label><select id="tm${k}"><option value="">Minutes</option>${Array.from({ length: 24 }, (_, k) => 5 * (k + 1)).map((m) => `<option value="${m}">${m} min</option>`).join("")}</select></div>`; // 5-minute steps, so a suggested split (40 / 10 / 10) fits
   const lastSup = sessions(r).filter((s) => s.kind === "support").at(-1); // smart defaults: last session's support type, mode and goals
   const defType = sessionStorage.getItem(`rmsType:${id}`) || (r.prep?.choice?.type === "appt" ? "Appointment" : SUPPORT_TYPES.some((t) => t.form === "session" && t.name === lastSup?.supportType) ? lastSup.supportType : "Support");
   const defMode = SESSION_MODES.includes(lastSup?.mode) ? lastSup.mode : SESSION_MODES[0], me = user().name || r.worker;
@@ -1693,12 +1693,14 @@ async function session(id, step = "") {
     card.dataset.busy = "true";
     aiWorking(out, ["Finding suggestions…", "Finding where, when and how long…", "Keeping their words exactly as said…", "Putting each one beside your words…"]);
     // A reply counts only for the recap it read, on this page (recap.js runRecap). A failure keeps the recap for Try again.
-    const got = await runRecap(recap, (text) => api("/api/tell", { id, text }), (text) => card.isConnected && v("#tell") === text);
+    const topics = [...new Set([ticked("risk")[0], mainRisk?.name, ...r.risks.map((k) => k.name)].filter(Boolean))]; // the main one first: it gets most of a suggested time split
+    const got = await runRecap(recap, (text) => api("/api/tell", { id, text, questions: qs.map((q) => q.text), topics }), (text) => card.isConnected && v("#tell") === text);
     delete card.dataset.busy;
     if (!card.isConnected) return false;
     if (got.stale) { out.textContent = "Your recap changed while it was being read. Tap Write my note again to use the latest version."; return false; }
     if (got.failed) { out.innerHTML = `<p class="recap-state">Try again. Your recap is saved.</p>${troubleHtml(got.error)}`; wireTrouble(out, { retry: () => $("#go").click(), box: app.querySelector("#tell") }); return false; }
-    const x = got.x, n = fillFromTell(app, x, { onDone: drawLeft });
+    const x = got.x, n = fillFromTell(app, x, { onDone: () => { drawWhen(); drawLeft(); } });
+    drawWhen(); // the end time from the start and length, so it is never left [NOT GIVEN]
     saved.told = got.read; saved.store(); // only the version that was read is marked as read
     const rows = suggestionRows(x, recap).filter((r0) => n.includes(r0.key));
     out.innerHTML = `${n.length ? "" : '<div class="muted">Nothing new to fill in: the boxes already have it, or it was not said.</div>'}${reviewHtml({ rows, clashes: n.conflicts ?? [], asks: gapQuestions(recap, x), first })}`;
@@ -1710,6 +1712,33 @@ async function session(id, step = "") {
     drawLeft();
     return true;
   };
+  // Under the recap: a thing that could be proof ("Add it now", and its reference number), and after a low-mood phrase two quick
+  // questions for the worker, under the mental health check-in. Their taps go in the wellbeing prompt as the worker's own answers.
+  let refSaid = "";
+  const moodQ = qs.findIndex((q) => /mental health|mood|wellbeing/i.test(q.text));
+  if (moodQ >= 0) $(`#q${moodQ}`).insertAdjacentHTML("afterend", '<div id="mood-asks" class="tell-more"></div>');
+  const drawMore = () => {
+    const kind = proofMention(v("#tell")), files = (saved.proofFiles ?? []).length;
+    $("#tell-more").innerHTML = kind ? `<div class="card soft tell-more"><b>You mentioned a ${esc(kind)}. Add it as proof now?</b>
+      <div class="row"><label class="btn sm">${icon("camera", 16)} Add it now<input type="file" id="tell-cam" accept="image/*,application/pdf" class="sr"></label>
+      <label class="sr" for="tell-ref">Reference number</label><input id="tell-ref" data-nokeep placeholder="Reference number, if there is one" value="${esc(refSaid)}"></div>
+      <div class="muted" role="status">${files ? `✓ ${files} file${files > 1 ? "s" : ""} saved to Proofs` : "Not added yet."}</div></div>` : "";
+    const cam = $("#tell-cam");
+    if (cam) cam.onchange = async (e) => { await addProofs(id, [...e.target.files], saved, v("#who"), ticked("risk")[0] || ""); e.target.value = ""; drawProof(); drawMore(); drawLeft(); };
+    const ref = $("#tell-ref");
+    if (ref) ref.onchange = () => { refSaid = ref.value.trim(); const el = $("#proof"), line = `Reference: ${refSaid}`; if (refSaid && !el.value.includes(line)) { el.value = [el.value.trim(), line].filter(Boolean).join("; "); el.dispatchEvent(new Event("input", { bubbles: true })); drawLeft(); } };
+    const host = $("#mood-asks") ?? $("#tell-more"), pick = saved.mood ?? {};
+    host.querySelector(".mood-asks")?.remove();
+    if (lowMood(v("#tell"))) host.insertAdjacentHTML("beforeend", `<div class="mood-asks card soft"><b>${esc(first)} said something about low mood.</b>${MOOD_ASKS.map(([k, q]) => `<div role="group" aria-label="${esc(q)}"><span>${esc(q)}</span> <span class="chips tap">${["Yes", "No"].map((a) => `<button type="button" class="chip" data-mood="${k}" data-v="${a.toLowerCase()}" aria-pressed="${pick[k] === a.toLowerCase()}">${a}</button>`).join("")}</span></div>`).join("")}</div>`);
+    host.querySelectorAll("[data-mood]").forEach((b) => (b.onclick = () => {
+      const el = $("#rp-wellbeing"), before = moodLine(saved.mood ?? {});
+      saved.mood = { ...saved.mood, [b.dataset.mood]: b.dataset.v }; saved.store();
+      const now = moodLine(saved.mood), rest = (before ? el.value.replace(before, "") : el.value).trim();
+      el.value = [rest, now].filter(Boolean).join(" "); el.dispatchEvent(new Event("input", { bubbles: true })); drawMore();
+    }));
+  };
+  drawMore();
+  $("#tell").addEventListener("input", () => { clearTimeout(drawMore.t); drawMore.t = setTimeout(drawMore, 400); });
   writeUpWarnings(app, r, residents, () => ({ outcome: v("#outcome"), steps: gather().nextSteps }));
   function gather() {
     const len = +v("#len") || 0;
@@ -1741,6 +1770,7 @@ async function session(id, step = "") {
     (focusBox && sec(k).querySelector(".wu-body textarea:not([hidden]), .wu-body input:not([type=hidden]):not([hidden]), .wu-body select") || sec(k).querySelector("summary")).focus({ preventScroll: true });
   };
   app.dataset.view = `session/${id}`;
+  aiIntroNow(); // "Before you use the AI" shows here, before the first AI step, so it never covers the page mid write-up
   // Stages 6 to 8: one shows at a time and the URL names it (#/session/id/tell, /check, /sign). Old part links open stage 6 there.
   const wuState = () => { const b = gather(); return stageState(r, saved, { next: b.nextSteps, seemed: b.presented, felt: b.felt.pick, safe: !!b.safeguarding, tell: b.tell, words: b.words,
     gaps: gaps.filter((x) => !x.soft).length, noteWritten: !!$("#sign-host").firstElementChild, mustFix: !!app.signState?.blocked, readBack: !!JSON.parse(sessionStorage.getItem(`rb:${id}:${sess.startedAt}`) || "{}").ok }); };
@@ -2022,6 +2052,7 @@ async function session(id, step = "") {
       const words = r.checkMode === "facts" ? "" : `; you need ${min} to sign`; // Fact checks (Settings): no word minimum
       out.innerHTML = `<details class="full-fold"><summary><b>Full note for the records system</b> <span class="pill ${n < aim || n > max ? "AMBER" : "GREEN"}">${n} words, not counting headings and dates</span>${d.audit?.rag ? ` <span class="pill ${esc(d.audit.rag)}">${say("Note check")}: ${esc(say(d.audit.rag))}</span>` : ""}</summary>
         <div class="muted">${ownWords(body)} of your own words in What you did. Aim for ${aim} to ${max}${words}. ${explain("Note check")}</div><div class="full-text">${esc(d.note.rmsDetails)}</div>
+        ${d.rmsOnly?.length ? `<div class="card warn"><b>Check: in the full note but not in the main note.</b> Add it to the main note, or take it out, so both say the same.<ul>${d.rmsOnly.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
         ${d.gaps?.length ? `<div class="muted">Under ${aim} words: there were not enough facts, so nothing was made up. Answer any you can, then tap Write my note again.</div>
           ${d.gaps.map((q, k) => `<label for="gap${k}">${esc(q)}</label><textarea id="gap${k}" data-gap="${esc(q)}" rows="2" class="big"></textarea>`).join("")}` : ""}</details>`;
       $("#wr-prog").hidden = true;

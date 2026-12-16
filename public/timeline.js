@@ -255,6 +255,18 @@ export function rmsProblems(text, { answers = [], sources = "", earlier = [] }) 
     ...(copied ? [`This sentence is the same as an earlier note: "${cut(copied)}". Add what was different about today, then write the note again.`] : []),
     ...newFacts(text, sources).map((x) => `The note says "${x}", but that is not in the session or the file: check it, then write the note again.`)];
 }
+// The full note carries the same facts as the main note: a sentence of rmsDetails whose key words are mostly in no section is
+// shown to the worker to check (added to the main note, or taken out). Not RED by itself: the audit judges invented content.
+const RMS_STOP = new Set("about after also and because been before both could from have into just more said says some that their them then there they this today told were what when which while with would your".split(" "));
+// also: the rest of the main note (next steps, the questions asked). Day and month names and the lines code adds always count as said
+// (dates are checked by rmsProblems).
+const RMS_SAID = "monday tuesday wednesday thursday friday saturday sunday january february march april june july august september october november december met face to face in person no proof was saved so this is recorded as talk only until the next step produces some we asked answer agreed together";
+export function rmsOnly(rms, sections = [], also = "") {
+  const kw = (t) => (String(t).toLowerCase().match(/[a-z]{4,}/g) ?? []).filter((w) => !RMS_STOP.has(w)).map((w) => w.replace(/(ing|ed|s)$/, ""));
+  const have = new Set(kw(`${sections.map((x) => x.text).join(" ")} ${also} ${RMS_SAID}`));
+  return String(rms ?? "").split(/\n+/).map((l) => l.replace(/^[A-Z][^:.]{1,40}:\s*/, "")).flatMap((l) => l.match(/[^.!?]+[.!?]?/g) ?? []).map((x) => x.trim())
+    .filter((x) => { const k = kw(x); return k.length >= 3 && k.filter((w) => have.has(w)).length / k.length < 0.5; });
+}
 // Numbers and names in the note that the session and file never gave (dates and quotes are checked above). At most 3.
 const COMMON_CAPS = new Set(["The", "This", "That", "They", "Their", "Then", "There", "These", "She", "Her", "His", "And", "But", "When", "After", "Before", "During", "Today", "Next", "Asked", "Proof", "No", "On", "We", "Need", "About", "What", "How", "Safeguarding", "Time", "Steps", "Agreed", "Also", "Both", "Some", "Any", "All", "One", "Two", "Three", "Ring", "Post", "Check", "Bring", "Book", "Set", "Call", "Send", "Read", "Write", "Fill", "Find", "Take", "Get", "Keep", "Make", "Go", "Use", "Help", "Look", "Ask", "Tell", "Talk", "Pay", "Open", "Visit", "Meet", "See", "Start", "Stop", "Try", "Work", "Plan", "Rent", "Money", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday", "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December", "In", "Person", "Phone", "Video", "Text", "Message", "Room", "Office", "Support", "Mock", "NOT", "GIVEN", "OK", "Good", "Not", "Yes", "Talk", "Only", "Settled", "Positive", "Low", "Anxious", "Tired", "Unwell", "Angry", "Seemed", "Calm", "None", "Resident", "Worker"]);
 // A short weekday ("Thu 17 Dec") is a fact only the dates can give: fine when a date in the session or file falls on it.
@@ -571,9 +583,13 @@ const GENERIC = "How have things been for you since last time?";
 const STOP = new Set("last time you we were was going to agreed how did that go the a an and your said have has been for since is of on in it i at with do what things are about this week".split(" "));
 const keyWords = (t) => new Set(String(t).toLowerCase().match(/[a-z']{3,}/g)?.filter((w) => !STOP.has(w)) ?? []);
 const sameQ = (a, b) => { if (a === b) return true; const x = keyWords(a), y = keyWords(b), n = [...x].filter((w) => y.has(w)).length; return n >= Math.max(1, Math.min(x.size, y.size) * 0.6); };
+// A prepared question about last time that shares 2 or more key words with a carried step's question asks the same thing:
+// "look at the local drug and alcohol service" and "look at the drink and drug service" (look, drug, service). The carried one stays.
+const LAST = /\blast time\b|\bwere going to\b|\bwe agreed\b/i;
+export const sameStep = (carriedQ, prepQ) => LAST.test(prepQ) && [...keyWords(carriedQ)].filter((w) => keyWords(prepQ).has(w)).length >= 2;
 function allQuestions(open, questions, first) {
   const fu = [...new Set([...open.filter((x) => x.ask), ...open.filter((x) => !x.ask)].slice(0, 3).map((x) => askAbout(x, first)).filter(Boolean))], own = fu.filter((t) => t !== GENERIC); // a shared activity's own follow-up first
-  const prep = questions.filter((q) => q?.text && !open.some((x) => q.text.includes(x.text)));
+  const prep = questions.filter((q) => q?.text && !open.some((x) => q.text.includes(x.text)) && !own.some((t) => sameStep(t, q.text)));
   const order = [...own.slice(0, 2).map((text) => ({ text, forRisk: "Last time's next step" })), ...prep.slice(0, 1), ...own.slice(2).map((text) => ({ text, forRisk: "Last time's next step" })), ...prep.slice(1),
     ...(fu.includes(GENERIC) ? [{ text: GENERIC, forRisk: "Last time's next step" }] : [])];
   if (!own.length && order.at(-1)?.text === GENERIC) order.unshift(order.pop()); // no clear step to ask about: the general one is the follow-up

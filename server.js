@@ -51,7 +51,7 @@ import { openItems, typedWords, keepTold, noteWordCount, goalsOf } from "./publi
 import { dueOf } from "./public/rmssteps.js";
 import { login, newSession, sessionFor, sessionCookie, endSessions, whoOf, gate, setAccount, changePassword, hashPassword, accountOp, statusOf, tempPassword } from "./auth.js";
 import { checkElaborate, elabInput, shortAsks, stripAdded } from "./public/aicore.js";
-import { sessions as noteList, offlineStamp, canWriteNote, nextStepProblem, repeatedSentence, mostlyRepeated, stayFacts, rmsProblems, CONTACT_DAYS, checkSuggestions, nextPlanned, signProblem, agreedSteps, SESSION_RULES, wordCount, sessionDateProblem, nextSessionDate, gapQuestions, minsSince, signReminders, checkModeOf, notSaid, notSaidLine } from "./public/timeline.js";
+import { sessions as noteList, offlineStamp, canWriteNote, nextStepProblem, repeatedSentence, mostlyRepeated, stayFacts, rmsProblems, rmsOnly, CONTACT_DAYS, checkSuggestions, nextPlanned, signProblem, agreedSteps, SESSION_RULES, wordCount, sessionDateProblem, nextSessionDate, gapQuestions, minsSince, signReminders, checkModeOf, notSaid, notSaidLine } from "./public/timeline.js";
 import { gatherProblems } from "./public/fixlist.js";
 import { AREAS, flagged, unrated, answersText, checkDraft, cleanForms, signProblems, toAssessment, highRisks } from "./public/riskq.js";
 import { checkUpload, prefill, checkRead, checkSave, fileForms, settleRead, MAX_FORMS } from "./intake.js";
@@ -1452,6 +1452,7 @@ BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[
     const draftGaps = short ? [...new Set([...gapQuestions({ ...b, gapAnswers: gaps }, r.name.split(" ")[0]), ...(note.questionsBeforeApproval || [])])].slice(0, 3) : [];
     const draft = { checkMode: checkMode(), note, input: b, gaps: draftGaps, suggested: (b.nextSteps || []).length ? [] : checkSuggestions(note.suggestedSteps, { sources: said, nextSession: nextSessionDate(allNotes(r).filter((n) => n.contact !== "Missed").map((n) => n.date), sess.date) }) };
     // Code check on the long RMS version: nothing the session and file do not contain. Any problem makes the draft RED (see auditDraft).
+    draft.rmsOnly = rmsOnly(note.rmsDetails, note.sections, [note.nextStep, ...(b.nextSteps || []).map((x) => `${x.text} ${x.who}`), ...(b.answers || []).map((a) => a.q)].join(" ")); // lines only in the full note: shown to check, so both copies say the same
     draft.rmsProblems = rmsProblems(note.rmsDetails, { answers: typedWords(b), sources: `${input}\n${todayIso()}`,
       earlier: allNotes(r).map((n) => ({ text: n.rms?.details ?? n.text })) });
     await Promise.all([auditDraft(r, draft), judge(r, draft)]);
@@ -1465,9 +1466,11 @@ BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[
   "POST /api/tell": async (r, b, _, me) => {
     const text = String(b.text ?? "").trim().slice(0, 6000);
     if (!text) bad("Say or type what happened first.");
-    const today = todayIso();
-    const ai = await ask("TELL", `RESIDENT: ${r.name}\nWORKER: ${me?.name || r.worker}\nTODAY: ${today}\nWHAT THE WORKER SAID:\n${text}`);
-    return checkTell(text, ai, { today });
+    const today = state(r.id).session?.date || todayIso(), worker = me?.name || r.worker, first = r.name.split(" ")[0]; // dates count from the session's day
+    const list = (x, n) => (Array.isArray(x) ? x : []).map((q) => String(q ?? "").trim().slice(0, 300)).filter(Boolean).slice(0, n);
+    const questions = list(b.questions, 8), topics = list(b.topics, 6).filter((x) => r.risks.some((k) => k.name === x)); // today's questions; topics only from the risks on file
+    const ai = await ask("TELL", `RESIDENT: ${r.name}\nWORKER: ${worker}\nTODAY: ${today}\nQUESTIONS:\n${questions.map((q, k) => `${k}. ${q}`).join("\n") || "(none)"}\nTOPICS: ${topics.join("; ") || "(none)"}\nWHAT THE WORKER SAID:\n${text}`);
+    return checkTell(text, ai, { today, first, worker, questions, topics });
   },
   "POST /api/elaborate": async (r, b) => {
     const text = String(b.text ?? "").trim().slice(0, 3000), kind = ["answer", "did", "outcome", "resident", "seemed", "home", "safeguarding", "barriers", "followup", "risk", "tell", "step"].includes(b.kind) ? b.kind : "answer";

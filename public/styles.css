@@ -2695,3 +2695,7 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
 .agree-card .btn{min-height:44px}
 .agree-dlg .row.between,.rw-dlg .row.between{flex-wrap:nowrap;align-items:flex-start;gap:12px}.agree-dlg .icon-btn,.rw-dlg .icon-btn{flex:none}
 .mt-agreed{max-width:820px;margin:16px auto;padding:0 16px}
+/* Recap checklist: one compact row; ticked ones are plain, missing ones are tappable. */
+.recap-checks{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0}.recap-checks:empty{display:none}
+.recap-checks .chip.done{cursor:default;border-color:transparent;background:transparent;color:var(--good)}
+.tell-more{display:flex;flex-direction:column;gap:8px;margin-top:8px}
