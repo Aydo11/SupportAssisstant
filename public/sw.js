@@ -1,6 +1,6 @@
 // Service worker: keeps the app itself (pages, code, styles, icons, fonts) so Pathway opens with no signal.
 // Never keeps /api/ answers or Watch and try clips (/videos/: big, and the player works without them): residents' data for offline use is kept by the app in IndexedDB (offline.js), workers only.
-const SHELL = "pathway-shell-v4"; // a new name clears copies kept by older versions
+const SHELL = "pathway-shell-v5"; // a new name clears copies kept by older versions (v5: pdf.js for the file viewer)
 self.addEventListener("install", (e) => e.waitUntil((async () => {
   const c = await caches.open(SHELL);
   await c.addAll(await (await fetch("/sw-files.json", { cache: "no-store" })).json());

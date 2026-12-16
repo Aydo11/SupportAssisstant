@@ -2042,7 +2042,9 @@ routes["GET /api/chats/audit"] = (_, __, url, me) => {
   return [...store._chatLog.filter((e) => e.chat === chat.id)].reverse();
 };
 
-const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json", ".mp4": "video/mp4", ".jpg": "image/jpeg" };
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json", ".mp4": "video/mp4", ".jpg": "image/jpeg", ".mjs": "text/javascript" };
+// pdf.js (Mozilla, Apache-2.0) for the file viewer (public/viewer.js): only these two files, from node_modules, so it never comes from a CDN.
+const PDFJS = { "/pdfjs/pdf.min.mjs": "build/pdf.min.mjs", "/pdfjs/pdf.worker.min.mjs": "build/pdf.worker.min.mjs" };
 
 // ---------- Council lists and batches (public/requests.js, councillist.js) ----------
 // Paste a council list → one batch request → each key worker told → workers mark ready → admin sends to the RSL →
@@ -2312,7 +2314,8 @@ createServer(async (req, res) => {
       if (req.method === "POST" && resident && isArchived(resident) && !OPEN_WHEN_ARCHIVED.has(url.pathname)) return send(409, { error: `${resident.name} moved out on ${new Date(store[resident.id].archived.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}. Their file is read-only.` });
       return send(200, await handler(resident, body, url, me, res));
     }
-    if (url.pathname === "/sw-files.json") return send(200, ["/", ...[...readdirSync(join(ROOT, "public")), ...readdirSync(join(ROOT, "public/flows")).map((f) => `flows/${f}`), ...readdirSync(join(ROOT, "public/redesign")).map((f) => `redesign/${f}`)].filter((f) => TYPES[extname(f)]).map((f) => `/${f}`)]); // what the service worker keeps for no signal (sw.js); flows/ holds the extra activity topics, redesign/ the page styles
+    if (url.pathname === "/sw-files.json") return send(200, ["/", ...[...readdirSync(join(ROOT, "public")), ...readdirSync(join(ROOT, "public/flows")).map((f) => `flows/${f}`), ...readdirSync(join(ROOT, "public/redesign")).map((f) => `redesign/${f}`)].filter((f) => TYPES[extname(f)]).map((f) => `/${f}`), ...Object.keys(PDFJS)]); // what the service worker keeps for no signal (sw.js); flows/ holds the extra activity topics, redesign/ the page styles
+    if (PDFJS[url.pathname]) { res.writeHead(200, { "content-type": TYPES[".mjs"], "cache-control": "no-cache" }); return res.end(readFileSync(join(ROOT, "node_modules/pdfjs-dist", PDFJS[url.pathname]))); }
     const file = normalize(join(ROOT, "public", url.pathname === "/" ? "index.html" : url.pathname));
     if (!file.startsWith(join(ROOT, "public")) || !existsSync(file)) return send(404, "Not found", "text/plain");
     // Watch and try clips (public/videos/): phones only play video sent in parts (Range). shortcut: reads the whole file, fine for short clips.

@@ -4,6 +4,7 @@ import { icon, user } from "/shell.js";
 import { sessions } from "/timeline.js";
 import { FOLDERS, folderName, kindOf, missing } from "/filemeta.js";
 import { READ_TYPES } from "/formtypes.js";
+import { openViewer, viewAttrs } from "/viewer.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const nice = (d) => new Date(d).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
@@ -24,7 +25,11 @@ export const send = (path, body, onProgress) => new Promise((ok, no) => {
 // ---------- Proof upload form (session page and the file browser) ----------
 const fingerprint = (p) => (!p.uploadedAt ? `<span class="muted">No fingerprint (listed on file)</span>`
   : p.verified ? `<b class="good">${icon("verified", 16)} Verified</b>` : `<b class="bad">${icon("warn", 16)} Changed since upload</b>`);
-export const proofLine = (r, p) => `<div class="proof"><div><b>${p.file ? `<a href="/api/proof-file?id=${r.id}&file=${encodeURIComponent(p.file)}" target="_blank" rel="noopener">${esc(p.name)}</a>` : esc(p.name)}</b>${p.risk ? ` <span class="muted">· ${esc(p.risk)}</span>` : ""}
+// What the viewer's details panel shows for a proof or form. s: the session it proves, when known.
+export const proofMeta = (r, p, s) => [["Resident", r.name], ["Folder", folderName(p.folder ?? "proof", r.formSet)],
+  ["Proves", s ? `${nice(s.date)}: ${s.title}` : p.risk ? `Progress on ${p.risk}` : "Not linked to a session yet"],
+  ["Uploaded", p.uploadedAt ? `${at(p.uploadedAt)} by ${p.by}` : p.isForm ? `${nice(p.date)} (signed form)` : `Listed on file ${nice(p.date)}, no upload record`]];
+export const proofLine = (r, p, s) => `<div class="proof"><div><b>${p.file ? `<a href="/api/proof-file?id=${encodeURIComponent(r.id)}&file=${encodeURIComponent(p.file)}"${viewAttrs(p.name, proofMeta(r, p, s))}>${esc(p.name)}</a>` : esc(p.name)}</b>${p.risk ? ` <span class="muted">· ${esc(p.risk)}</span>` : ""}
   ${p.noteId && !location.hash.startsWith("#/visit") ? ` <a class="muted" href="#/visit/${r.id}/${p.noteId}">· session</a>` : ""}</div>
   <div class="muted">${p.uploadedAt ? `${fingerprint(p)}, uploaded ${esc(at(p.uploadedAt))} by ${esc(p.by)}` : `Listed in Proofs, ${esc(nice(p.date))} (no fingerprint)`}
   ${p.duringAudit ? ` · <span class="pill AMBER">Added during audit</span>` : ""}</div></div>`;
@@ -76,6 +81,7 @@ const KIND = { pdf: "PDF", image: "Image", letter: "Letter", form: "Form" };
 const itemsFor = (r) => [...r.proofs.map((p) => ({ ...p, r })), ...(r.files ?? []).map((f) => ({ ...f, r, isForm: true }))];
 const urlOf = (it) => (it.file ? `/api/${it.isForm ? "form-file" : "proof-file"}?id=${encodeURIComponent(it.r.id)}&file=${encodeURIComponent(it.file)}` : "");
 const idOf = (it) => `${it.r.id}|${it.key}`;
+const sessOf = (it) => { const sess = sessions(it.r); return (it.noteId && sess.find((x) => x.id === it.noteId)) || sess.find((x) => x.proofs.some((p) => p.key === it.key)); };
 const when = (it) => it.uploadedAt ?? it.date;
 const fileIcon = (k, size = 40) => `<span class="fi-ico ${k}">${icon(k === "pdf" ? "pdf" : k, size)}<b>${KIND[k]}</b></span>`;
 
@@ -152,7 +158,7 @@ export function fileBrowser(el, { residents, load, resident = null, folder = nul
     if (!st.details) return;
     const it = picked.find((x) => idOf(x) === st.anchor) ?? picked[0];
     if (!it) return (box.innerHTML = `<div class="row between"><h2>Details</h2>${closeBtn}</div><div class="muted">Select a file to see who uploaded it, its fingerprint check and what it proves.</div>`);
-    const sess = sessions(it.r), s = it.noteId && sess.find((x) => x.id === it.noteId) || sess.find((x) => x.proofs.some((p) => p.key === it.key));
+    const sess = sessions(it.r), s = sessOf(it);
     const ev = (e) => `<li>${e.folder !== undefined ? `Moved to ${esc(folderName(e.folder, it.r.formSet))}` : `Linked to session ${esc(sess.find((x) => x.id === e.noteId)?.title ?? e.noteId)}`}<span class="muted"> · ${esc(e.by)}, ${esc(at(e.at))}</span></li>`;
     box.innerHTML = `<div class="row between"><h2>Details</h2>${closeBtn}</div>
       ${picked.length > 1 ? `<div class="muted">${picked.length} files selected. Showing the last one you picked.</div>` : ""}
@@ -162,7 +168,7 @@ export function fileBrowser(el, { residents, load, resident = null, folder = nul
         <dt>Fingerprint</dt><dd>${it.isForm ? `<span class="muted">Not fingerprinted (signed form, ${esc(it.status.toLowerCase())})</span>` : fingerprint(it)}</dd>
         <dt>Proves</dt><dd>${s ? `<a href="#/visit/${esc(it.r.id)}/${esc(s.id)}">${esc(nice(s.date))}: ${esc(s.title)}</a><br><span class="muted">${esc(s.outcomeText || s.outcome)}</span>` : it.risk ? `Progress on ${esc(it.risk)}` : `<span class="muted">Not linked to a session yet</span>`}</dd></dl>
       ${it.history?.length ? `<div class="label">History</div><ul class="hist-list">${it.history.map(ev).join("")}</ul>` : ""}
-      ${urlOf(it) ? `<a class="btn ghost" href="${urlOf(it)}" target="_blank" rel="noopener">${icon("open", 18)} Open</a>` : ""}`;
+      ${urlOf(it) ? `<a class="btn ghost" href="${urlOf(it)}" data-act="open" data-k="${esc(idOf(it))}">${icon("open", 18)} Open</a>` : ""}`;
   }
   const closeBtn = `<button type="button" class="icon-btn" data-act="info" aria-label="Close details" data-tip="Close">${icon("close", 20)}</button>`;
 
@@ -176,7 +182,9 @@ export function fileBrowser(el, { residents, load, resident = null, folder = nul
     else { st.sel = new Set([k]); st.anchor = k; }
     sync();
   }
-  const openIt = (k) => { const u = urlOf(byId(k)); if (u) window.open(u, "_blank", "noopener"); else { st.details = true; st.anchor = k; st.sel.add(k); sync(); } };
+  // Opens in the viewer; next and previous go through the other stored files shown here.
+  const openIt = (k) => { const list = shown.filter(urlOf), i = list.findIndex((it) => idOf(it) === k);
+    if (i >= 0) openViewer(list.map((it) => ({ url: urlOf(it), name: it.name, meta: proofMeta(it.r, it, sessOf(it)) })), i); else { st.details = true; st.anchor = k; st.sel.add(k); sync(); } };
 
   function popup(kind) {
     const pop = el.querySelector(".fb-pop"), picked = [...st.sel].map(byId), r = picked[0].r;
@@ -223,7 +231,8 @@ export function fileBrowser(el, { residents, load, resident = null, folder = nul
     el.onclick = (e) => {
       const act = e.target.closest("[data-act]")?.dataset.act;
       if (!act) return;
-      if (act === "clear") { st.sel.clear(); sync(); }
+      if (act === "open") { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); openIt(e.target.closest("[data-k]").dataset.k); }
+      else if (act === "clear") { st.sel.clear(); sync(); }
       else if (act === "info") { st.details = !st.details; sync(); if (st.details) el.querySelector(".fb-details").scrollIntoView({ block: "nearest", behavior: "smooth" }); }
       else if (act === "download") {
         const list = [...st.sel].map(byId).filter(urlOf), skipped = st.sel.size - list.length;

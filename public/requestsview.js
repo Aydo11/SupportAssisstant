@@ -2,6 +2,7 @@
 // Rules and state: requests.js. Words as well as colour on every mark.
 import { WANTS, WANT_TAB, REQUESTERS, HOW_SENT, TONE_WORD, addedAfter, requestsCsv, fileGaps } from "./requests.js";
 import { readFile } from "./files.js";
+import { viewAttrs } from "./viewer.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const day = (d) => new Date(`${d.slice(0, 10)}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
@@ -51,7 +52,7 @@ export function requestsTab(r, u) {
       <div class="rq-items">${q.wants.map(item).join("")}</div>
       ${after.length ? `<div class="muted">Anything added to the file after ${esc(day(q.requestDate))} is marked "Added after request". It is shown, never hidden.</div>` : ""}
       ${sent ? `<div class="banner GREEN card"><b>Submitted ${esc(day(sent.sentOn))} by ${esc(sent.by)} (${esc(sent.how)})</b><div>Took ${q.took} day${q.took === 1 ? "" : "s"} from the request.</div>${sent.missing?.length ? `<div>Not sent: ${esc(sent.missing.map((k) => WANTS[k]).join(", "))}</div>` : ""}${sent.note ? `<div>${esc(sent.note)}</div>` : ""}
-        ${sent.file ? `<div><a href="/api/request-file?req=${encodeURIComponent(q.id)}&file=${encodeURIComponent(sent.file.file)}" target="_blank" rel="noopener">${esc(sent.file.name)}</a></div>` : ""}</div>` : ""}
+        ${sent.file ? `<div><a href="/api/request-file?req=${encodeURIComponent(q.id)}&file=${encodeURIComponent(sent.file.file)}"${viewAttrs(sent.file.name, [["Resident", r.name], ["Request", `${q.id}${q.ref ? `, their ref ${q.ref}` : ""}`], ["Sent", `${day(sent.sentOn)} by ${sent.by} (${sent.how})`]])}>${esc(sent.file.name)}</a></div>` : ""}</div>` : ""}
       ${q.withdrawn && !sent ? `<div class="card banner"><b>Withdrawn ${esc(day(q.withdrawn.at))} by ${esc(q.withdrawn.by)}</b>: ${esc(q.withdrawn.reason)}</div>` : ""}
       ${q.open && writer ? readyBlock(r, q, u) : ""}
       ${q.open && writer ? `<div class="row wrap"><label class="rq-assign">Assigned to <input data-assign list="rq-staff" value="${esc(q.assigned)}" placeholder="Type a name" maxlength="80"></label><button type="button" class="btn ghost sm" data-save-assign>Save</button></div>` : ""}
