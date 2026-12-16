@@ -13,7 +13,7 @@ import { GUIDES } from "/help.js";
 import { playWalk } from "/walk.js";
 import { boxAi } from "/boxai.js";
 import { aiWorking } from "/working.js";
-import { pageContext, canTarget, planApply, MAX_BOXES, asstStart, asstBig } from "/pagectx.js";
+import { pageContext, canTarget, planApply, MAX_BOXES, asstAuto, asstBig, asstSmall } from "/pagectx.js";
 
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const canSpeak = "speechSynthesis" in window;
@@ -356,8 +356,9 @@ export function floatingAssistant({ canUse, findResident, pageOnly = () => false
   // The Ask button: round, in the bottom-right corner of every page. It opens a chat window just above it (small), which
   // can grow to about half the screen (expanded: beside the page if there is room) or go back to the button (minimise).
   // No overlay: the page stays usable while it is open. On a phone it is a sheet from the bottom, dragged up to full height.
-  const fab = Object.assign(document.createElement("button"), { type: "button", className: "asst-fab", innerHTML: `${SPARK}<span class="asst-fab-l" aria-hidden="true">Ask</span>` });
-  fab.setAttribute("aria-label", "Open the assistant");
+  const fab = Object.assign(document.createElement("button"), { type: "button", className: "asst-fab", innerHTML: `${SPARK}<span class="asst-fab-l">Ask the assistant</span>` });
+  // A gentle pulse the first time someone sees it on this device (none with reduced motion: ai.css).
+  if (!localStorage.getItem("asstSeen")) { fab.classList.add("asst-pulse"); localStorage.setItem("asstSeen", "1"); setTimeout(() => fab.classList.remove("asst-pulse"), 4800); }
   fab.setAttribute("aria-expanded", "false");
   const panel = Object.assign(document.createElement("div"), { className: "asst-panel", hidden: true });
   panel.setAttribute("role", "dialog"); // not modal: the page behind it stays usable
@@ -377,7 +378,9 @@ export function floatingAssistant({ canUse, findResident, pageOnly = () => false
   };
   const layout = () => {
     const open = !panel.hidden;
-    dock = open && size === "big" && !PHONE.matches ? asstBig(document.documentElement.clientWidth) : null;
+    const vw = document.documentElement.clientWidth;
+    // Big: about half the screen. Small on a laptop: its own strip beside the page, so it never covers the page's buttons.
+    dock = !open || PHONE.matches ? null : size === "big" ? asstBig(vw) : asstSmall(vw);
     panel.dataset.size = open ? size : "";
     document.body.style.setProperty("--asst-w", `${dock?.width ?? 0}px`);
     document.body.style.setProperty("--asst-clear", `${clear()}px`);
@@ -492,21 +495,19 @@ export function floatingAssistant({ canUse, findResident, pageOnly = () => false
     },
     say,
   };
-  const inlineChat = () => document.querySelector("#app #asst .asst"); // the page already has the full chat (dashboard, Today, Assistant tab)
-  // Minimise (and the Ask button): hidden, the chat kept. Close (end): hidden and the next open starts a new chat (the old
-  // one stays in History). user: the person did it (remembered on this device, focus back on the Ask button).
-  const close = ({ user = true, end = false } = {}) => {
+  // Minimise (the button, Esc, or the Ask button again): hidden, the chat kept. user: the person did it, so it stays minimised on
+  // this page for the rest of the day on this device (focus back on the Ask button); it opens by itself again tomorrow.
+  const day = () => new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD, local time
+  const minKey = () => `asstMin:${where().page}`;
+  const close = ({ user = true } = {}) => {
     tip.hidden = true; document.querySelectorAll(".asst-hover").forEach((y) => y.classList.remove("asst-hover"));
-    if (end) panel.querySelector(".asst-new")?.click();
     keepScroll(() => { panel.hidden = true; B.remove("asst-open"); layout(); });
     fab.setAttribute("aria-expanded", "false");
-    if (user) { localStorage.setItem("asstOpen", ""); fab.focus(); }
+    if (user) { localStorage.setItem(minKey(), day()); fab.focus(); }
   };
   // focus: false when it opens by itself, so the keyboard stays on the page.
   const open = ({ focus = true } = {}) => {
-    const inline = inlineChat();
-    if (inline) { inline.scrollIntoView({ behavior: "smooth", block: "start" }); return inline.querySelector(".asst-form input").focus(); }
-    if (focus) localStorage.setItem("asstOpen", "1");
+    if (focus) localStorage.removeItem(minKey());
     ensureChat();
     changed();
     keepScroll(() => { panel.hidden = false; B.add("asst-open"); layout(); });
@@ -528,12 +529,11 @@ export function floatingAssistant({ canUse, findResident, pageOnly = () => false
           return { page: pageContext({ hash: location.hash, state: pageOnly() ? null : pageState() }), ...(w.noteId && { noteId: w.noteId }), ...(targets.length ? { boxes: targets.map(info) } : box?.isConnected && { box: info(box) }) };
         },
       });
-      // The window's own buttons in place of Hide assistant: expand or smaller, minimise, close.
+      // The window's own buttons in place of Hide assistant: expand or smaller, and minimise (the chat is never lost).
       const btn = (cls, label, tipText, svg) => `<button type="button" class="icon-btn ${cls}" aria-label="${label}" data-tip="${tipText}">${svg}</button>`;
-      chatEl.querySelector(".asst-close").outerHTML = `<span class="asst-win">${btn("asst-size", "Expand the assistant", "Expand", GROW)}${btn("asst-min", "Minimise the assistant (keeps the chat)", "Minimise", MIN)}${btn("asst-x", "Close the assistant", "Close", X)}</span>`;
+      chatEl.querySelector(".asst-close").outerHTML = `<span class="asst-win">${btn("asst-size", "Expand the assistant", "Expand", GROW)}${btn("asst-min", "Minimise the assistant (keeps the chat)", "Minimise", MIN)}</span>`;
       chatEl.querySelector(".asst-size").onclick = () => setSize(size === "big" ? "small" : "big");
       chatEl.querySelector(".asst-min").onclick = () => close();
-      chatEl.querySelector(".asst-x").onclick = () => close({ end: true });
       layout();
     }
     return chat;
@@ -546,12 +546,10 @@ export function floatingAssistant({ canUse, findResident, pageOnly = () => false
     if (!panel.hidden && shownFor !== helperKey()) { panel.hidden = true; open({ focus: false }); } // moved to another resident or page: its own helper
     if (fab.hidden && !panel.hidden) close({ user: false });
   };
-  // After each page is drawn: open again if it was left open on this device (never the first time), and above the page's bottom bars.
+  // After each page is drawn: on a working page it opens by itself (small, not taking the keyboard) unless minimised there today.
   const settle = () => {
     if (fab.hidden || picking) return layout();
-    const want = !inlineChat() && asstStart(localStorage.getItem("asstOpen"), size);
-    if (want && panel.hidden) open({ focus: false });
-    else if (!panel.hidden && inlineChat()) close({ user: false });
+    if (panel.hidden && asstAuto({ page: where().page, resident: where().r, minDay: localStorage.getItem(minKey()), today: day() })) { size = "small"; open({ focus: false }); }
     else layout();
   };
   addEventListener("hashchange", () => { box = null; sync(); });
@@ -567,6 +565,6 @@ export function floatingAssistant({ canUse, findResident, pageOnly = () => false
 }
 const ic = (d) => `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${d}</svg>`;
 const GROW = ic('<path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/>'), SHRINK = ic('<path d="M4 14h6v6M20 10h-6V4M10 14l-7 7M14 10l7-7"/>');
-const MIN = ic('<path d="M5 12h14"/>'), X = ic('<path d="M6 6l12 12M18 6L6 18"/>');
+const MIN = ic('<path d="M5 12h14"/>');
 const SPARK = `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>`;
 

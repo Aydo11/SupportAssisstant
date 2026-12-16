@@ -54,7 +54,9 @@
 .tm-s{display:block;font-size:14px;color:var(--muted);line-height:1.35}
 :is(.tm-tbl,.tm-figs) .pill{display:inline-flex;align-items:center;gap:6px;font:600 13.5px/26px var(--font);padding:0 10px;border-radius:999px;border:0;white-space:nowrap}
 :is(.tm-tbl,.tm-figs) .pill:is(.RED,.AMBER,.GREEN)::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor;flex:none}
-.tm-tbl .sf-load{margin:0;min-width:150px}
+.tm-tbl .sf-load{margin:0;min-width:110px}
+/* The name keeps room for a whole first and last name (it wrapped "Jo / Bloggs" at tablet width); dates stay on one line */
+.tm-tbl td:first-child{min-width:190px}.tm-tbl td[data-l="Last signed in"]{white-space:nowrap}
 .tm-tbl details summary{cursor:pointer;line-height:40px;font-weight:600;color:var(--brand-text)}
 @media (max-width:767px){.tm-tbl details summary{line-height:48px}}
 .tm-sort th button{display:inline-flex;align-items:center;min-height:40px}

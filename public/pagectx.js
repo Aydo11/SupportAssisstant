@@ -156,9 +156,12 @@ export const planApply = (edits, boxes) => edits.map((e) => ({ ...e, problem: bo
 export const SESSION_PAGES = ["session", "prep", "check", "visit", "guided", "risk"];
 // The narrowest the page may get beside the expanded assistant (after the 72px icon rail).
 export const MAIN_MIN = 480;
-// Open by itself only if it was left open on this device, at the size it had: never the first time.
-// open: "1" if it was open. size: "small" or "big". null: stays closed.
-export const asstStart = (open, size) => (open === "1" ? (size === "big" ? "big" : "small") : null);
+// The working pages, where the assistant opens by itself (small) with its page helper ready: Today, a resident's profile,
+// Get ready, the session screen and the write-up (with Check and sign).
+export const WORK_PAGES = ["today", "residents", "prep", "live", "session", "check"];
+// Open by itself? On a working page (a profile, not the People list), unless it was minimised on that page today on this device.
+// minDay: the day it was last minimised there ("YYYY-MM-DD" or nothing). today: today's day in the same form.
+export const asstAuto = ({ page, resident, minDay, today }) => WORK_PAGES.includes(page) && (page !== "residents" || !!resident) && minDay !== today;
 // Expanded: about half the screen, beside the page if the page keeps MAIN_MIN; the profile panel (300) only if it still fits.
 // No room (a tablet): over the page, at half the screen (at least 380px).
 export function asstBig(vw) {
@@ -177,3 +180,6 @@ export const promptFacts = (p) => {
   if (/^(please\s+)?(tidy|rewrite|elaborate|shorten|fix|improve|correct|check|make (it|this|that))\b/i.test(s)) return "";
   return s.replace(/^(please\s+)?(say|write|add|put|mention|note|include)\s+(that\s+)?/i, "").trim();
 };
+// Small, on a laptop (1024 and wider): a 404px strip beside the page (380 window + its margin), so nothing is covered.
+// Narrower screens: it floats, and the page gets room at its end to scroll anything clear of it (ai.css).
+export const asstSmall = (vw) => (vw >= 1024 ? { width: 404, beside: true, panel: vw - 72 - 404 - 300 >= MAIN_MIN } : null);
