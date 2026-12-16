@@ -2,7 +2,7 @@
 // Session guide per screen with big buttons, quick captures (their words, photo proof, a note, a worry), then Finish and a
 // summary. Every tap goes into the session draft (saved.store(): this phone at once, the server soon after, kept on the
 // phone with no signal), so a refresh, a closed app or lost signal loses nothing. Rules: live.js.
-import { liveSteps, liveTasks, taskOut, undone, outcomeOk, asksLeft, FOCUS_ASK, workerLed, OUTCOME, STEP_RESULTS, resultLabel, minutes, writeUpFill, splitQuote, keepTypedStep } from "/live.js";
+import { liveSteps, liveTasks, taskOut, undone, outcomeOk, asksLeft, FOCUS_ASK, workerLed, OUTCOME, STEP_RESULTS, resultLabel, minutes, writeUpFill, splitQuote, keepTypedStep, liveRecap } from "/live.js";
 import { SAFETY, topicOf } from "/guide.js";
 import { icon } from "/shell.js";
 import { visitLine, VISIT_PLAN } from "/visitline.js";
@@ -14,7 +14,7 @@ import { openAgree } from "/agreeview.js";
 import { agreeLine, latestAgree } from "/agree.js";
 import { strengthsQ, FELT, FACE } from "/voice.js";
 import { SR, MIC, micBtn, wireMics as wireMicsIn } from "/mic.js";
-import { tellCard, wireTellKind } from "/tellui.js";
+import { tellCard, wireTellKind, tellDrafted } from "/tellui.js";
 import { byStage, taskStage, STAGES, stageAt, stageHref, stageGuide, stageChecks, stageDone, CHIPS, whenChip, shortVisit } from "/stages.js";
 import { PRESENTED, nextSessionDate, dayWords } from "/timeline.js";
 import { IDEAS, SIZES } from "/voice.js";
@@ -129,7 +129,18 @@ export function livePage(app, ctx) {
   const stState = () => ({ focus: true, questions: true, material: mats.length ? true : null, well: L.well, next: L.next, seemed: L.seemed, felt: L.felt?.pick,
     tasks: tasks.map((t) => ({ stage: stageOf(t), s: out(t)?.s, focus: t.focus })), safe: !!out(tasks.find((t) => t.kind === "safe")), tell: L.tell, words: saved.words || L.caps.some((c) => c.k === "quote") });
   // Leaving for the write-up (Write it up, or stages 6 to 8 on the bar): carry the session's answers and taps into its boxes.
-  const toWriteUp = (e) => { e?.preventDefault?.(); const risk = [r.prep.choice?.risk, g?.builtFor?.risk].find((k) => r.risks.some((x) => x.name === k)) ?? "";
+  // At Finish: the recap drafted from this screen's taps, notes and answers (and the live transcript only when the organisation
+  // turned it on), put in Tell me about the visit for the worker to check. Words the worker typed or said there stay first;
+  // a draft they changed is theirs and is never redrawn.
+  const draftTell = () => {
+    const tell = String(saved.tell ?? L.tell ?? ""), old = saved.tellDraft ?? "";
+    if (old && !tell.endsWith(old)) return; // they changed the draft: leave it alone
+    const own = (old ? tell.slice(0, tell.length - old.length) : tell).trim();
+    const draft = liveRecap({ steps, tasks, live: L, draft: saved, first, me, transcript: !!ctx.liveTranscript });
+    if (!draft) return;
+    saved.tellDraft = draft; saved.tell = L.tell = [own, draft].filter(Boolean).join("\n"); store();
+  };
+  const toWriteUp = (e) => { e?.preventDefault?.(); if (L.end) draftTell(); const risk = [r.prep.choice?.risk, g?.builtFor?.risk].find((k) => r.risks.some((x) => x.name === k)) ?? "";
     if (L.act) intoNext(L, saved, L.act, { first, me }); // the shared activity's confirmed, open actions: next steps, never marked done
     Object.assign(saved, writeUpFill(saved, { steps, live: L, first, me, risk, asks: asksLeft(tasks, L) }));
     if (L.act) Object.assign(saved, activityFill(L.act, saved, { first, me })); store(); // its confirmed facts: the same write-up boxes
@@ -252,7 +263,7 @@ export function livePage(app, ctx) {
   const drawTask = (focus = true, dir = 0) => {
     const i = L.at, t = tasks[i], o = out(t), last = i === tasks.length - 1, n = doneN();
     const mine = t.kind === "step" ? L.out[t.i] : L.more[t.id]; // an outcome tapped here (not one implied by the taps)
-    const main = o || t.kind === "step" ? (last ? "Finish session" : "Next") : `${t.kind === "ask" ? "Save answer" : label(t, "done")} · ${last ? "finish" : "next"}`;
+    const main = o || t.kind === "step" ? (last ? "Finish visit" : "Next") : `${t.kind === "ask" ? "Save answer" : label(t, "done")} · ${last ? "finish" : "next"}`;
     body.innerHTML = `<section class="lv-step" id="lv-step" aria-labelledby="lv-h">
       ${stageHead(t)}
       ${i === 0 && t.kind !== "safe" ? `<button type="button" class="btn ghost lv-show-btn" id="lv-share-well">${EYE} Share check-in screen</button>` : ""}
@@ -660,8 +671,10 @@ export function livePage(app, ctx) {
     $("#lv-h").focus({ preventScroll: true }); root.scrollTop = 0;
     wireMics(body);
     // Tell me about the visit: kept with the session draft (works offline); the write-up fills its boxes from it.
+    draftTell();
     $("#tell").value = saved.tell ?? L.tell ?? "";
     $("#tell").addEventListener("input", () => { saved.tell = L.tell = $("#tell").value; store(); });
+    tellDrafted(body, saved);
     wireTellKind(body, r.id);
     drawStages();
     if (!reduced()) { body.querySelector(".lv-fin")?.animate([{ transform: "scale(.5)", opacity: 0 }, { transform: "scale(1.15)", opacity: 1 }, { transform: "scale(1)", opacity: 1 }], { duration: 300, easing: "cubic-bezier(.2,.8,.2,1)" });

@@ -2083,7 +2083,7 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
 .st-tip{font-size:16px}
 .st-check{display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:600;color:var(--muted)}
 .st-check.done{color:var(--c-green-ink, #166534)}
-.st-nav{display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap}
+.st-nav{position:static;background:none;display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap}
 .ag-list{padding-left:1.2em;display:flex;flex-direction:column;gap:6px}
 .ag-list li span{display:block}
 .lv-faces5 .lv-face{flex:1 1 56px;min-height:72px;font-size:13px}
@@ -2695,3 +2695,7 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
 .agree-card .btn{min-height:44px}
 .agree-dlg .row.between,.rw-dlg .row.between{flex-wrap:nowrap;align-items:flex-start;gap:12px}.agree-dlg .icon-btn,.rw-dlg .icon-btn{flex:none}
 .mt-agreed{max-width:820px;margin:16px auto;padding:0 16px}
+/* Recap checklist: one compact row; ticked ones are plain, missing ones are tappable. */
+.recap-checks{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0}.recap-checks:empty{display:none}
+.recap-checks .chip.done{cursor:default;border-color:transparent;background:transparent;color:var(--good)}
+.tell-more{display:flex;flex-direction:column;gap:8px;margin-top:8px}

@@ -1,7 +1,7 @@
 // In the session: the rules for the screen used WITH the resident (liveview.js), shared by the page and the tests. Pure.
 // Everything here is built only from what the worker tapped or typed during the session: nothing is made up.
 import { TOPICS, topicOf } from "./guide.js";
-import { canWriteNote, roundTo5 } from "./timeline.js";
+import { canWriteNote, roundTo5, dayWords } from "./timeline.js";
 import { strengthsQ } from "./voice.js";
 
 // The steps to follow: the Session guide's, or (no guide yet) from Get ready's focus, so the screen still works.
@@ -190,3 +190,49 @@ export function workerLed(notes = []) {
 
 // The 48-hour rule holds here too: an open session past it goes to a LATE ENTRY, never back to this screen.
 export const canGoLive = (session, now = Date.now()) => !session || canWriteNote(session.startedAt, now);
+
+// The worker's recap, drafted at Finish from what they tapped and typed on the session screen: times, step results, answers,
+// their words, notes, photos, safeguarding, how they seemed and what was agreed. Every line is a tap, a typed box or (only
+// when the organisation's live transcript is on and was started) a line heard, so nothing is made up. A quote is only ever
+// something typed as their words, or a transcript line. It goes into "Tell me about the visit" for the worker to check;
+// the AI reads it only when they tap Write my note. "Face to face": the session screen is used with the resident (In person,
+// as writeUpFill says), so the short-form hint for a phone call does not fire on "rang". MAX: what /api/tell reads (server.js).
+export const RECAP_MAX = 6000;
+// The heading the transcript lines sit under. server.js cuts the recap here before writing the note: the transcript reaches the
+// AI only through Write my note (/api/tell), and only when the organisation's switch is on.
+export const TRANSCRIPT_HEAD = "From the live transcript (check who said what):";
+export function liveRecap({ steps = [], tasks = [], live = {}, draft = {}, first = "They", me = "", transcript = false } = {}) {
+  const t = (x) => String(x ?? "").trim(), q = (x) => `“${t(x)}”`, caps = (k) => (live.caps ?? []).filter((c) => c.k === k && t(c.text));
+  const hm = (iso) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  const out = [];
+  const where = placeText(draft.loc, draft.loc2, first);
+  if (where) out.push(`Where: ${where}.`);
+  if (live.start && live.end) out.push(`How long: ${minutes(live.start, live.end)} minutes, ${hm(live.start)} to ${hm(live.end)}, face to face.`);
+  const did = stepResults(steps, live.out, first);
+  if (did.length) out.push(`What we did: ${did.join("; ")}.`);
+  for (const k of tasks.filter((x) => x.kind === "ask")) if (t(draft[k.id])) out.push(`Asked: ${k.title} Answer: ${t(draft[k.id])}`);
+  for (const a of asksLeft(tasks, live)) out.push(a.s === "no" ? `${first} didn't want to answer: ${a.title}` : `Not asked today: ${a.title}`);
+  if (caps("quote").length) out.push(`${first} said: ${caps("quote").map((c) => q(c.text)).join(" ")}`);
+  if (t(live.well)) out.push(`Going well, in ${first}'s words: ${q(live.well)}`);
+  if (live.felt?.pick) out.push(`How ${first} felt it went: ${live.felt.pick}${t(live.felt.words) ? `, ${q(live.felt.words)}` : ""}.`);
+  if ((live.seemed ?? []).length) out.push(`${first} seemed: ${live.seemed.join(", ").toLowerCase()}.`);
+  for (const c of caps("note")) out.push(`Note: ${t(c.text)}`);
+  for (const c of caps("photo")) out.push(`Photo proof: ${t(c.text)}.`);
+  const worry = caps("worry"), safe = tasks.find((x) => x.kind === "safe"), so = safe && live.more?.[safe.id];
+  if (worry.length) out.push(`Safeguarding concern: ${worry.map((c) => t(c.text)).join(" ")}`);
+  else if (so?.s === "done") out.push("Safeguarding: no worries today.");
+  for (const x of (live.next ?? []).filter((y) => t(y.text))) out.push(`Next step: ${t(x.text).replace(/[.!]?$/, ".")}${t(x.who) ? ` ${t(x.who)} will do it ${x.due ? `by ${dayWords(x.due)}` : "(no date agreed yet)"}.` : x.due ? ` By ${dayWords(x.due)}.` : ""}`);
+  const lines = transcript && live.voice?.liveOn ? (live.voice.lines ?? []).filter((l) => t(l.text)) : [];
+  if (lines.length) {
+    const who = (l) => (l.who === "tenant" ? first : l.who === "worker" ? me || "Worker" : "Speaker not set");
+    let text = out.join("\n"), head = `\n${TRANSCRIPT_HEAD}`, cut = "\n(More of the transcript is on the session screen.)";
+    text += head;
+    for (const [i, l] of lines.entries()) {
+      const add = `\n${who(l)}: ${q(l.text)}`;
+      if (text.length + add.length + (i < lines.length - 1 ? cut.length : 0) > RECAP_MAX) { text += cut; break; }
+      text += add;
+    }
+    return text;
+  }
+  return out.join("\n").slice(0, RECAP_MAX);
+}

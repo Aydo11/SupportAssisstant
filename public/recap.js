@@ -12,6 +12,7 @@ export function transcriptParts(results, from = 0) {
   return { final: final.join(" "), interim: interim.join(" "), cursor };
 }
 
+export const RECAP_MS = 5 * 60e3; // the worker's own recap after the visit: up to 5 minutes in all, with pauses
 export function wireRecap(button, box, Recognition) {
   const card = button.closest("#tell-card");
   const status = card.querySelector("[data-voice-state]");
@@ -23,18 +24,23 @@ export function wireRecap(button, box, Recognition) {
     fix.querySelector("[data-voice-retry]").onclick = () => button.onclick();
     fix.querySelector("[data-voice-type]").onclick = () => { box.readOnly = false; box.focus(); box.setSelectionRange?.(box.value.length, box.value.length); };
   }
-  const doc = button.ownerDocument;
-  let active;
+  const doc = button.ownerDocument, fmt = (ms) => { const s = Math.floor(ms / 1000); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
+  // Pause and resume: one recap can run for RECAP_MS in all; after that the next tap starts a fresh one.
+  let active, used = 0;
   button.onclick = () => {
     if (active) return active.stop();
     if (card.dataset.busy) return;
     const rec = new Recognition();
     Object.assign(rec, { lang: "en-GB", continuous: true, interimResults: true, maxAlternatives: 1 });
-    let cursor = 0, added = false, stopping = false, timeout, tick, started;
+    let cursor = 0, added = false, stopping = false, timeout, tick, started = null;
+    if (used >= RECAP_MS) used = 0;
     const observer = new MutationObserver(() => { if (!card.isConnected) cancel(); });
     const done = (message, trouble = false) => {
       if (active !== session) return;
       active = null;
+      if (started != null) { used += Date.now() - started; started = null; }
+      const full = used >= RECAP_MS;
+      if (full) { message = "5 minutes is the most for one recap. Check your text: names, dates, amounts and exact words."; trouble = false; }
       clearInterval(tick);
       clearTimeout(timeout);
       observer.disconnect();
@@ -44,7 +50,7 @@ export function wireRecap(button, box, Recognition) {
       rec.onresult = rec.onend = rec.onstart = rec.onerror = null;
       delete card.dataset.listening;
       button.setAttribute("aria-pressed", "false");
-      label.textContent = box.value.trim() ? "Add more by voice" : "Start voice recap";
+      label.textContent = !box.value.trim() ? "Start voice recap" : used && !full ? "Resume voice recap" : "Add more by voice";
       preview.textContent = "";
       status.textContent = message;
       if (fix) fix.hidden = !trouble;
@@ -66,10 +72,10 @@ export function wireRecap(button, box, Recognition) {
     card.dataset.listening = "true";
     button.setAttribute("aria-pressed", "true");
     box.readOnly = true;
-    label.textContent = "Stop";
+    label.textContent = "Pause";
     if (fix) fix.hidden = true;
     status.textContent = "Waiting for the microphone…";
-    timer.textContent = "0:00";
+    timer.textContent = fmt(used);
     observer.observe(doc.body, { childList: true, subtree: true });
     doc.addEventListener("visibilitychange", visibility);
     window.addEventListener("pagehide", cancel);
@@ -80,11 +86,8 @@ export function wireRecap(button, box, Recognition) {
       clearTimeout(timeout);
       started = Date.now();
       status.textContent = "Listening";
-      tick = setInterval(() => {
-        const s = Math.floor((Date.now() - started) / 1000);
-        timer.textContent = Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
-      }, 1000);
-      timeout = setTimeout(session.stop, 90000);
+      tick = setInterval(() => { timer.textContent = fmt(used + Date.now() - started); }, 1000);
+      timeout = setTimeout(session.stop, RECAP_MS - used);
     };
     rec.onresult = e => {
       if (!card.isConnected) return cancel();
@@ -104,7 +107,7 @@ export function wireRecap(button, box, Recognition) {
       : e.error === "network" ? "Try again. The connection dropped: what came through is kept."
       : e.error === "no-speech" ? "Try again. No words came through."
       : "Try again. Speech stopped: what came through is kept.", e.error !== "aborted");
-    rec.onend = () => done(added ? "Review your text: check names, dates, amounts and exact words." : "Try again. No words came through.", !added);
+    rec.onend = () => done(added ? "Paused. Your words are saved on this phone. Check names, dates, amounts and exact words, or tap Resume to carry on." : "Try again. No words came through.", !added);
     try { rec.start(); } catch { cancel(); }
   };
 }

@@ -123,7 +123,8 @@ export const schemas = {
   // "Tell me about the visit": the worker's own account read into the write-up boxes. "" / [] / null for anything not said. Code checks it (public/tell.js).
   TELL: z.object({ contactKind: z.enum(["session", "welfare", "phone", "missed", "noaccess"]), mode: z.string(), where: z.string(), minutes: z.number().nullable(), start: z.string(),
     did: z.string(), residentDid: z.string(), outcome: z.string(), quotes: z.array(z.string()), presented: z.array(z.string()), safeguarding: z.enum(["", "none", "concern"]), safeguardingNote: z.string(),
-    nextSteps: z.array(z.object({ text: z.string(), who: z.string(), due: z.string() })) }),
+    nextSteps: z.array(z.object({ text: z.string(), who: z.string(), due: z.string() })), home: z.string(),
+    answers: z.array(z.object({ q: z.number(), text: z.string() })), timeOn: z.array(z.object({ what: z.string(), mins: z.number() })) }),
   ELABORATE: z.object({ text: z.string(), questions: z.array(z.string()) }),
   STEPS: z.object({ suggestedSteps: z.array(z.object({ text: z.string(), due: z.string(), who: z.string(), whoKind: z.enum(["worker", "resident", "agency"]), basis: z.string() })) }),
   ANALYSE: z.object({
@@ -212,6 +213,11 @@ export function readJson(text, schema) {
 
 // files: [{ type: "application/pdf" | "image/png" | "image/jpeg", data: base64 }], sent before the text.
 // Workers see a plain sentence, never the raw API error.
+// No file in Proofs yet: the note must not say proof is saved, even when the worker's recap said so (audit 3.10).
+export const notSavedYet = (text) => String(text ?? "")
+  .replace(/\(([^()]*?) saved (?:to|in) proofs?\)/gi, "($1: still to be saved to Proofs, not saved yet)")
+  .replace(/\b(and )?saved (a |the )?([\w ]{1,40}?) (?:to|in) proofs?\b/gi, (_, and, a, what) => `${and ?? ""}${a ?? ""}${what} is still to be saved to Proofs (not saved yet)`)
+  .replace(/\b(?:is|was|are|were) saved (?:to|in) proofs?\b/gi, "is still to be saved to Proofs (not saved yet)");
 export function plainAiError(e) {
   const m = String(e?.message ?? ""), st = e?.status;
   if (/credit balance/i.test(m)) return "The AI is not available right now: the AI account needs more credit. Your work is saved. Tell your admin, or carry on without the AI.";
@@ -433,7 +439,8 @@ const mockMaterial = (ctx) => {
     translation: { language: lang, title: lang ? `[Mock ${lang}] ${t.title}` : "", intro: lang ? `[Mock ${lang}] ${t.intro}` : "", sections: [], blocks: lang ? blocks(`[Mock ${lang}] `) : [] } };
 };
 const mocks = {
-  TELL: (ctx) => readTell(ctx.split("WHAT THE WORKER SAID:\n")[1] ?? "", { first: ctx.match(/^RESIDENT: (\w+)/m)?.[1] ?? "", worker: ctx.match(/^WORKER: (.*)$/m)?.[1] ?? "", today: ctx.match(/^TODAY: (\S+)/m)?.[1] }),
+  TELL: (ctx) => readTell(ctx.split("WHAT THE WORKER SAID:\n")[1] ?? "", { first: ctx.match(/^RESIDENT: (\w+)/m)?.[1] ?? "", worker: ctx.match(/^WORKER: (.*)$/m)?.[1] ?? "", today: ctx.match(/^TODAY: (\S+)/m)?.[1],
+    questions: [...(ctx.match(/^QUESTIONS:\n([\s\S]*?)\nTOPICS:/m)?.[1] ?? "").matchAll(/^\d+\. (.*)$/gm)].map((m) => m[1]), topics: (ctx.match(/^TOPICS: (.*)$/m)?.[1] ?? "").split("; ").filter((x) => x && x !== "(none)") }),
   RISKQ: (ctx) => {
     const lines = answerLines(ctx);
     return { questions: flaggedOf(ctx).flatMap(([id]) => lines.filter((x) => x.area === id && !x.words && x.key !== "rating" && !/^(No|Yes)$/.test(x.answer)).slice(0, 1)

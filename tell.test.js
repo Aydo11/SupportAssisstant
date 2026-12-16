@@ -5,7 +5,9 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { readTell, checkTell, kindHint, tellBoxes, dueFrom } from "./public/tell.js";
+import { readTell, checkTell, kindHint, tellBoxes, dueFrom, suggestionRows, recapChecks, proofMention, lowMood, moodLine, splitTime } from "./public/tell.js";
+import { readyQuestions, rmsOnly } from "./public/timeline.js";
+import { readFileSync } from "node:fs";
 import { draftWarnings, patternFlags } from "./public/aicore.js";
 import { liveSteps, writeUpFill } from "./public/live.js";
 
@@ -41,12 +43,12 @@ test("quotes are kept exactly; reworded quotes and invented numbers or names are
     nextSteps: [{ text: "Alex to post the form", who: "Sam Fox", due: "2026-12-30" }] };
   const c = checkTell(SAID, ai, { today: "2026-12-14" });
   assert.deepEqual(c.quotes, ["I feel calmer about money now"]); // the reworded one is gone
-  assert.equal(c.where, ""); // never said
+  assert.equal(c.where, "Resident's room"); // the library was never said: the place said ("in his room") is used instead
   assert.equal(c.minutes, null);
   assert.equal(c.start, "");
   assert.equal(c.outcome, ""); // £40 was never said
   assert.deepEqual(c.presented, ["Tired"]);
-  assert.deepEqual(c.nextSteps, [{ text: "Alex to post the form", who: "", due: "" }]);
+  assert.deepEqual(c.nextSteps, [{ text: "Alex to post the form", who: "", due: "2026-12-18" }]); // Sam Fox and the 30th were made up; "by Friday" was said
   assert.equal(dueFrom("by Friday", "2026-12-14"), "2026-12-18");
 });
 
@@ -80,6 +82,92 @@ test("the session screen still records Done, Not today and They said no, and fee
   assert.match(JSON.stringify(fill), /No stamp|Wants to post it himself/);
 });
 
+// ---- The Dee test (fictional): a recap that answers today's questions, says the place, the room and who does what by when.
+const DEE = `Visited Dee in their room at 2pm, about an hour, with a phone interpreter (Polish) on speaker. The room was tidy but a few empty cans by the bin. Drink and drugs: we talked about the drug and alcohol service. Dee said "I am ready to talk to them now" and we did the self-referral online together. Benefits: Dee has no photo ID and no bank account so cannot finish the Universal Credit claim yet. Mental health: Dee said "some days I just stay in bed" but no thoughts of harming themselves. Next: I will chase the referral if no call by 23 Dec. Dee will get the birth certificate by Friday 18 Dec. I will book a visit to the bank with Dee next week.`;
+const QS = ["Last time we agreed to look at the local drug and alcohol service together next week. How did that go?", "Quick check-in: how are things with benefits?", "Quick check-in: how are things with mental health?", "What is one small step on housing you could do this week?"];
+const OPTS = { first: "Dee", worker: "Jo Bloggs", today: "2026-12-16", questions: QS, topics: ["Drugs and alcohol", "Benefits", "Mental health"] };
+
+test("the same question about last time's step is asked once, and the carried step's version is kept", () => {
+  const open = [{ text: "look at the local drug and alcohol service together next week", from: "2026-12-01" }];
+  const prep = [{ text: "Last time you were going to look at the drink and drug service with me. Have you thought more about it?" }, { text: "How are things with benefits?" }];
+  const asks = readyQuestions(open, prep, 3, "Dee").map((q) => q.text);
+  assert.equal(asks.filter((t) => /drug/i.test(t)).length, 1);
+  assert.doesNotMatch(asks.join(" "), /drink and drug service with me/); // the prepared repeat is dropped
+  assert.ok(asks.includes("How are things with benefits?")); // a different question stays
+});
+
+test("dates are worked out from the session date: 23 Dec, Friday 18 Dec, next week; unsure stays empty", () => {
+  assert.equal(dueFrom("I will chase the referral if no call by 23 Dec.", "2026-12-16"), "2026-12-23");
+  assert.equal(dueFrom("Dee will get the birth certificate by Friday 18 Dec.", "2026-12-16"), "2026-12-18");
+  assert.equal(dueFrom("I will book a visit to the bank with Dee next week.", "2026-12-16"), "2026-12-23");
+  assert.equal(dueFrom("by 3 January", "2026-12-16"), "2027-01-03"); // the next one, not last January
+  assert.equal(dueFrom("Saturday 18 Dec", "2026-12-16"), ""); // the 18th is a Friday: unsure, so the worker says
+  assert.equal(dueFrom("31 Feb", "2026-12-16"), "");
+  assert.equal(dueFrom("I will chase it", "2026-12-16"), "");
+});
+
+test("the Dee recap fills place, room, answers, who and when, and a time split, each to its own box", () => {
+  const x = checkTell(DEE, readTell(DEE, OPTS), OPTS);
+  const { box } = tellBoxes(x);
+  assert.equal(box.loc, "Resident's room");
+  assert.equal(box.home, "The room was tidy but a few empty cans by the bin.");
+  assert.deepEqual([box.n0, box.w0, box.d0], ["I will chase the referral if no call by 23 Dec.", "Jo Bloggs", "2026-12-23"]);
+  assert.deepEqual([box.w1, box.d1, box.w2, box.d2], ["Dee", "2026-12-18", "Jo Bloggs", "2026-12-23"]);
+  assert.match(box.q0, /"I am ready to talk to them now"/); // their words, word for word
+  assert.match(box.q2, /"some days I just stay in bed"/); // the mood quote goes with the mental health question
+  assert.equal(box.q3, undefined); // not answered: stays empty
+  assert.equal(x.safeguardingNote, ""); // and not under safeguarding
+  assert.deepEqual([box.ta0, box.tm0, box.ta1, box.tm1, box.ta2, box.tm2], ["Drugs and alcohol", "40", "Benefits", "10", "Mental health", "10"]);
+  const rows = suggestionRows(x, DEE).map((r) => r.key);
+  for (const k of ["loc", "home", "q0", "q1", "q2", "ta0", "n0"]) assert.ok(rows.includes(k), k);
+  assert.match(suggestionRows(x, DEE).find((r) => r.key === "len").text, /14:00 to 15:00/); // the end time, worked out
+});
+
+test("the real AI's reply is checked: made-up answers, reworded quotes, wrong dates and odd time splits are dropped", () => {
+  const ai = { ...readTell(DEE, OPTS), where: "Dee's room", home: "Room was filthy",
+    answers: [{ q: 0, text: 'Dee said "I am ready to talk now"' }, { q: 3, text: "Dee wants to move to a flat." }, { q: 9, text: "x" }],
+    nextSteps: [{ text: "Chase the referral if no call by 23 Dec", who: "Jo Bloggs", due: "2026-12-30" }, { text: "Dee will get the birth certificate", who: "Dee", due: "2026-12-20" }],
+    timeOn: [{ what: "Drugs and alcohol", mins: 50 }, { what: "Housing", mins: 10 }] };
+  const c = checkTell(DEE, ai, OPTS);
+  assert.equal(c.where, "Resident's room");
+  assert.equal(c.home, "The room was tidy but a few empty cans by the bin."); // "filthy" was never said
+  assert.deepEqual(c.answers, []); // a reworded quote, an answer not in the recap and a question that does not exist
+  assert.deepEqual(c.nextSteps.map((s) => s.due), ["2026-12-23", "2026-12-18"]); // from the words, not the AI's dates
+  assert.deepEqual(c.nextSteps.map((s) => s.who), ["Jo Bloggs", "Dee"]);
+  assert.deepEqual(c.timeOn, []); // Housing is not a topic covered, so no split
+  assert.deepEqual(splitTime(45, ["A", "B", "C"]), [{ what: "A", mins: 25 }, { what: "B", mins: 10 }, { what: "C", mins: 10 }]);
+  assert.deepEqual(splitTime(60, ["A"]), []);
+});
+
+test("a real risk phrase still flags; low mood asks two questions and never replaces the safeguarding check", () => {
+  assert.equal(readTell("We met in their room. Dee said they want to hurt herself.", { first: "Dee" }).safeguarding, "concern");
+  assert.ok(patternFlags(`${DEE} Dee said they feel unsafe at night.`, { today: "2026-12-16" }).some((f) => f.rule === "safeguarding-word")); // the instant word check is unchanged
+  assert.equal(checkTell(`${DEE} Dee said they feel unsafe at night.`, readTell(`${DEE} Dee said they feel unsafe at night.`, OPTS), OPTS).safeguarding, "concern");
+  assert.ok(lowMood(DEE) && lowMood("feeling low this week") && lowMood("I can't be bothered") && !lowMood("We booked the bank."));
+  assert.equal(moodLine({ asked: "yes", crisis: "no" }), "Asked about mood today: yes. Crisis numbers checked: no.");
+});
+
+test("the recap checklist ticks what is said and offers the rest; proof words show Add it now", () => {
+  const c = Object.fromEntries(recapChecks(DEE).map((x) => [x.key, x.ok]));
+  assert.deepEqual(c, { where: true, long: true, did: true, came: true, words: true, seemed: false, safe: true, next: true, proof: false });
+  assert.ok(recapChecks("").every((x) => !x.ok && x.add));
+  assert.equal(proofMention("I took a screenshot of the claim"), "screenshot");
+  assert.equal(proofMention("We talked about the bank."), "");
+});
+
+test("the full note keeps the same facts as the main note: extra lines are shown to check", () => {
+  const sections = [{ heading: "What we did", text: "We did the self-referral to the drug and alcohol service online together." }, { heading: "Safeguarding", text: "No concerns." }];
+  const rms = "What we did together: We did the self-referral to the drug and alcohol service online together.\n\nSafeguarding: No concerns. No thoughts of harming themselves were reported by Dee today.\n\nWhat's going well: Dee named drinking less as what has gone well.";
+  assert.deepEqual(rmsOnly(rms, sections), ["No thoughts of harming themselves were reported by Dee today.", "Dee named drinking less as what has gone well."]);
+  assert.deepEqual(rmsOnly("What we did together: We did the self-referral to the drug and alcohol service online together.", sections), []);
+});
+
+test("Before you use the AI shows when the write-up opens, never in the middle of it", () => {
+  const app = readFileSync("./public/app.js", "utf8");
+  assert.match(app, /app\.dataset\.view = `session\/\$\{id\}`;\r?\n\s+aiIntroNow\(\);/);
+  assert.match(readFileSync("./public/aiui.js", "utf8"), /export function aiIntroNow/);
+});
+
 // ---- The real server in demo mode.
 const PORT = 39000 + Math.floor(Math.random() * 2000), dir = mkdtempSync(join(tmpdir(), "tell-")), url = `http://localhost:${PORT}`;
 let server, jar = {};
@@ -110,3 +198,12 @@ test("server: POST /api/tell fills from the words in mock mode, keeps the quote 
   assert.equal(after.notes.length, before.notes.length);
   assert.equal((await call("/api/tell", { id: "robin", text: "" })).status, 400);
 });
+
+test("No proof saved: the note says the screenshot is still to be saved, not saved", async () => {
+  const { notSavedYet } = await import("./ai.js");
+  assert.equal(notSavedYet("We got an email and saved a screenshot to proofs."), "We got an email and a screenshot is still to be saved to Proofs (not saved yet).");
+  assert.equal(notSavedYet("A screenshot is saved to proofs."), "A screenshot is still to be saved to Proofs (not saved yet).");
+  assert.match(notSavedYet("Registered (email screenshot saved to Proofs)."), /still to be saved to Proofs, not saved yet/);
+  assert.equal(notSavedYet("Dee agreed to a screenshot being saved to proofs."), "Dee agreed to a screenshot being saved to proofs.");
+});
+
