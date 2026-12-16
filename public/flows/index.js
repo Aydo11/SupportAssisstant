@@ -40,6 +40,12 @@ import { community } from "./community.js";
 import { bills } from "./bills.js";
 import { wellbeing } from "./wellbeing.js";
 import { digital } from "./digital.js";
+import { debts } from "./debts.js";
+import { benefitCheck } from "./benefit-check.js";
+import { moneyStopped } from "./money-stopped.js";
+import { arrears } from "./arrears.js";
+import { warning } from "./warning.js";
 
 /** @type {Flow[]} */
-export const MORE_FLOWS = [documents, housing, healthAppt, essentials, community, bills, wellbeing, digital];
+export const MORE_FLOWS = [documents, housing, healthAppt, essentials, community, bills, wellbeing, digital,
+  debts, benefitCheck, moneyStopped, arrears, warning]; // money tools (catalogue MON-01, BEN-01, BEN-05, TEN-05, TEN-06)

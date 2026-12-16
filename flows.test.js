@@ -15,8 +15,8 @@ const action = (s, c, id, kind, what = "Do the thing", who = "both") => takeActi
   dataset: { kind }, querySelector: (q) => (q === `#${id}-what` ? { value: what } : q === `#${id}-when` ? { value: "2026-12-20" } : q.includes(`${id}-who`) ? { dataset: { v: who } } : null) } : null }, s, c, id);
 
 test("every flow has the shared interface", () => {
-  assert.equal(MORE_FLOWS.length, 8);
-  assert.deepEqual(MORE_FLOWS.map((f) => f.id), ["documents", "housing", "health-appt", "essentials", "community", "bills", "wellbeing", "digital"]);
+  assert.ok(MORE_FLOWS.length >= 8); // more tools are added after these
+  assert.deepEqual(MORE_FLOWS.map((f) => f.id).slice(0, 8), ["documents", "housing", "health-appt", "essentials", "community", "bills", "wellbeing", "digital"]);
   for (const f of MORE_FLOWS) {
     for (const k of ["id", "title", "short"]) assert.ok(typeof f[k] === "string" && f[k], `${f.id}.${k}`);
     assert.ok(f.card.art.startsWith("<svg") && f.card.art.includes("var(--") && f.card.art.includes('aria-hidden="true"'), `${f.id} art`);
