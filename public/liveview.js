@@ -445,7 +445,8 @@ export function livePage(app, ctx) {
     sheet.innerHTML = `<div class="stack lv-sheet-in"><div class="row between"><h2 id="lv-sh">Didn't happen?</h2>${close}</div>
       <div class="muted">${t.required ? "Say why on the next screen: this one can't be left without a reason." : "You can add a reason. It helps the write-up."}</div>
       <button type="button" class="btn ghost big-btn" data-didnt="not">${OUT_ICON.not}<span>Not today</span></button>
-      ${t.kind === "safe" ? "" : `<button type="button" class="btn ghost big-btn" data-didnt="no">${OUT_ICON.no}<span>${esc(first)} said no</span></button>`}</div>`;
+      ${t.kind === "safe" ? "" : `<button type="button" class="btn ghost big-btn" data-didnt="no">${OUT_ICON.no}<span>${esc(first)} said no</span></button>`}
+      <p class="muted">No answer at the door, so no visit at all? <a href="#/attempt/${esc(r.id)}">Record a missed visit</a>, step by step. Then cancel this session.</p></div>`;
     sheet.showModal(); sheet.querySelector("[data-didnt]").focus(); };
   const mark = (k, how = "") => {
     const t = tasks[L.at], o = t.kind === "step" ? L.out[t.i] : L.more[t.id];

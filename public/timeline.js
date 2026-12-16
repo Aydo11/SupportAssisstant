@@ -3,6 +3,7 @@
 
 import { quarters, addMonths as plusMonths } from "./plan.js";
 import { classify, MISSED_MODES } from "./rmstypes.js";
+import { missedInRow } from "./attempt.js";
 import { placeholders } from "./guide.js";
 import { askAbout } from "./voice.js";
 
@@ -136,7 +137,9 @@ export function filterRows(rows, f) {
 // Older notes without follow-ups simply replace what came before.
 export function openItems(r) {
   let open = [];
-  for (const s of sessions(r).filter((s) => s.type !== "Missed").sort((a, b) => a.date.localeCompare(b.date))) {
+  for (const s of sessions(r).sort((a, b) => a.date.localeCompare(b.date))) {
+    open = open.filter((x) => !x.attempt); // a booked next attempt is done once any later visit or attempt is on file
+    if (s.type === "Missed") { if (s.attempt) open.push(...s.nextSteps.map((x) => ({ ...x, from: s.date, noteId: s.id, attempt: true }))); continue; }
     if (!s.followUps) open = [];
     else for (const f of s.followUps) if (f.status === "done" || f.status === "dropped") open = open.filter((x) => !(x.text === f.text && x.from === f.from));
     open.push(...s.nextSteps.map((x) => ({ ...x, from: s.date, noteId: s.id })), ...s.actions.filter((a) => a.status === "pending").map((a) => ({ text: a.text, due: "", from: s.date }))); // an action's "when" is when it was recorded, not a due date
@@ -300,6 +303,8 @@ export function alerts(r, today) {
     if (days(today, due) <= 14) out.push({ kind: "Review due", text: `${m}-month review on ${shortDate(due)}` });
     break;
   }
+  const row = r.archived ? 0 : missedInRow(r.notes);
+  if (row >= 2) out.push({ kind: "Missed visits in a row", text: `Missed ${row} visits in a row` });
   for (const k of r.risks.filter((k) => planOverdue(k, today))) out.push({ kind: "Risk plan out of date", risk: k.name, text: `${k.name}: plan dated ${withYear(k.plan)}, over 12 months old. Review it with ${r.name.split(" ")[0]}.` });
   for (const g of recycledOutcomes(r.notes ?? [])) out.push({ kind: "Likely copied or recycled outcome", text: `"${g.text}" marked achieved ${g.dates.length} times: ${g.dates.map(withYear).join(", ")}`, noteId: g.noteId });
   // Wellbeing (welfare) checks: about 3 a week once someone has been in for a week.

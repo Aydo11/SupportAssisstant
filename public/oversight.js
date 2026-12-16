@@ -13,6 +13,7 @@ const LEVELS = [
 ];
 const ALERT = {
   "Action overdue": { level: 1, tab: "actions" },
+  "Missed visits in a row": { level: 1, tab: "sessions" }, // 3 in a row, or any worry, is also an Urgent flag (POST /api/missed)
   "Risk not worked on": { level: 1, tab: "actions" },
   "Risk plan out of date": { level: 1, tab: "actions" }, // High
   "Likely copied or recycled outcome": { level: 1 },
