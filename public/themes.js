@@ -106,6 +106,22 @@ export const over = (card, under, pct) => mix(under, card, pct / 100);
 const SANS = "Inter,system-ui,sans-serif", BOLD = '"Bricolage Grotesque",Inter,sans-serif', SERIF = 'Fraunces,Georgia,"Times New Roman",serif';
 export const THEMES = [
   { key: "", name: "Pathway", from: "", main: "#1f8a70" },
+  // The concept designs from mockups/redesign (mock.css, designs.css), colours as drawn there; dark mode adds to light.
+  { key: "allotment", name: "Allotment", from: "Pathway concept: mockups/redesign/designs/allotment", head: '"Bricolage Grotesque",Inter,sans-serif', weight: 700,
+    exact: { light: {"--paper": "#eef2ea", "--side": "#f4f7f1", "--card": "#fbfcf9", "--raised": "#ffffff", "--soft": "#e3eadd", "--hover": "#dbe4d4", "--ink": "#1f2a1f", "--strong": "#121a12", "--muted": "#4c5a4b", "--line": "#d8e0d1", "--line2": "#b5c4ac", "--deep": "#28452b", "--deep-2": "#1d3520", "--on-deep-2": "#c9dfc4", "--deep-bar": "#3d5e40", "--deep-fill": "#c4e38a", "--btn": "#2f6b34", "--btn-hover": "#255a2a", "--brand": "#3f8a46", "--brand-soft": "#dcecd8", "--brand-text": "#2a6130", "--r-sm": "14px", "--r": "22px", "--r-btn": "999px", "--mark": "#d9ef9f"},
+      dark: {"--deep-2": "#16291a", "--on-deep-2": "#c2d9bd", "--paper": "#171c17", "--side": "#1b211b", "--card": "#212821", "--raised": "#283028", "--soft": "#2a322a", "--hover": "#323b32", "--ink": "#e3eadf", "--strong": "#f4f8f1", "--muted": "#aab8a6", "--line": "#344034", "--line2": "#4d5c4c", "--deep": "#1f3622", "--deep-bar": "#34533a", "--brand-soft": "#26402a", "--brand-text": "#a6dba0", "--mark": "#4f6420"} } },
+  { key: "paper", name: "Your day", from: "Pathway concept: mockups/redesign/designs/paper", head: 'Fraunces,Georgia,"Times New Roman",serif', weight: 600,
+    exact: { light: {"--paper": "#f6f3ee", "--side": "#fbf9f5", "--card": "#fffefc", "--raised": "#ffffff", "--soft": "#f1ede6", "--hover": "#ece7df", "--ink": "#24221f", "--strong": "#151412", "--muted": "#5d5850", "--line": "#e8e2d9", "--line2": "#d2c9bc", "--deep": "#123f33", "--deep-2": "#0d3128", "--on-deep-2": "#bcd8cd", "--deep-bar": "#2a5c4d", "--deep-fill": "#7fd6b4", "--btn": "#17705a", "--btn-hover": "#125a48", "--brand": "#1f8a70", "--brand-soft": "#e4f3ee", "--brand-text": "#146650", "--mark": "#fbe7a6", "--r-btn": "14px", "--r-sm": "10px", "--r": "16px"},
+      dark: {"--paper": "#1c1b19", "--side": "#21201d", "--card": "#262421", "--raised": "#2f2d29", "--soft": "#2f2d29", "--hover": "#37342f", "--ink": "#e8e4dd", "--strong": "#f6f3ee", "--muted": "#b4ada2", "--line": "#3a3732", "--line2": "#57524a", "--deep": "#10372c", "--deep-2": "#0b2a21", "--on-deep-2": "#a9cfc1", "--deep-bar": "#24503f", "--brand-soft": "#21423a", "--brand-text": "#5fd0ad", "--mark": "#5a4a14"} } },
+  { key: "marigold", name: "Marigold", from: "Pathway concept: mockups/redesign/designs/marigold", head: 'ui-rounded,"Bricolage Grotesque",Inter,sans-serif', weight: 800,
+    exact: { light: {"--paper": "#fdf6ec", "--side": "#fffaf3", "--card": "#ffffff", "--raised": "#ffffff", "--soft": "#f8ecdc", "--hover": "#f3e4d0", "--ink": "#2a1f24", "--strong": "#1a1216", "--muted": "#64555b", "--line": "#eedfcb", "--line2": "#d9c2a4", "--deep": "#3d1d3b", "--deep-2": "#2e142c", "--on-deep-2": "#e8cfe4", "--deep-bar": "#5e3459", "--deep-fill": "#f5b83d", "--btn": "#7a3474", "--btn-hover": "#652a60", "--brand": "#9b4a93", "--brand-soft": "#f6e6f3", "--brand-text": "#7a3474", "--r-sm": "12px", "--r": "18px", "--r-btn": "16px", "--mark": "#ffdf91"},
+      dark: {"--on-deep-2": "#e3c9df", "--paper": "#1d1719", "--side": "#211a1d", "--card": "#271f22", "--raised": "#30262a", "--soft": "#30262a", "--hover": "#3a2f33", "--ink": "#efe4e7", "--strong": "#fbf4f6", "--muted": "#bcaab0", "--line": "#3f3337", "--line2": "#5a4a50", "--deep": "#2e1530", "--deep-bar": "#4c2a48", "--brand-soft": "#43263f", "--brand-text": "#f2b6e8", "--mark": "#6a4a10"} } },
+  { key: "nightsky", name: "Midnight", from: "Pathway concept: mockups/redesign/designs/midnight", head: '"Bricolage Grotesque",Inter,sans-serif', weight: 800,
+    exact: { light: {"--paper": "#f7f7fb", "--side": "#fbfbfe", "--card": "#ffffff", "--raised": "#ffffff", "--soft": "#efeff7", "--hover": "#e6e7f2", "--ink": "#1b1d2e", "--strong": "#0d0f1c", "--muted": "#555a73", "--line": "#e3e4ef", "--line2": "#c4c7dc", "--deep": "#1d1650", "--deep-2": "#150f3d", "--on-deep-2": "#cfc7ff", "--deep-bar": "#372c85", "--deep-fill": "#2dd4bf", "--btn": "#5b3ee6", "--btn-hover": "#4a2fd0", "--brand": "#6a4cf5", "--brand-soft": "#efeafe", "--brand-text": "#4f33d6", "--mark": "#e4dcff", "--r-sm": "10px", "--r": "14px", "--r-btn": "12px"},
+      dark: {"--deep-2": "#110d33", "--deep-bar": "#302777", "--on-deep-2": "#cbc3ff", "--paper": "#0d1022", "--side": "#10142b", "--card": "#151a34", "--raised": "#1b2141", "--soft": "#1c2142", "--hover": "#242a4d", "--ink": "#e4e6f4", "--strong": "#ffffff", "--muted": "#a6abc9", "--line": "#272d50", "--line2": "#3d4576", "--btn": "#6a4cf5", "--btn-hover": "#5a3de0", "--brand": "#8b6cff", "--brand-soft": "#28235a", "--brand-text": "#bcacff", "--mark": "#4a3a8c"} } },
+  { key: "bluebell", name: "Bluebell", from: "Pathway concept: mockups/redesign/designs/bluebell", head: '"Bricolage Grotesque",Inter,sans-serif', weight: 800,
+    exact: { light: {"--paper": "#f4f7fe", "--side": "#f8faff", "--card": "#ffffff", "--raised": "#ffffff", "--soft": "#e8eefc", "--hover": "#dde6fb", "--ink": "#14203d", "--strong": "#0a1430", "--muted": "#47547a", "--line": "#d8e1f5", "--line2": "#b5c4e8", "--deep": "#1446d1", "--deep-2": "#0f379f", "--on-deep-2": "#d5e0ff", "--deep-bar": "#3a66e0", "--deep-fill": "#a8f0c8", "--btn": "#1446d1", "--btn-hover": "#0f379f", "--brand": "#1f5be0", "--brand-soft": "#e3ebfd", "--brand-text": "#1446d1", "--r-sm": "10px", "--r": "14px", "--r-btn": "12px", "--mark": "#cfe0ff"},
+      dark: {"--on-deep-2": "#cfdcff", "--paper": "#0c1330", "--side": "#0f1838", "--card": "#131d42", "--raised": "#18234d", "--soft": "#1a2550", "--hover": "#22305f", "--ink": "#e3e9fb", "--strong": "#ffffff", "--muted": "#a9b5da", "--line": "#26336a", "--line2": "#3a4a88", "--deep": "#1238a8", "--deep-bar": "#2c55c8", "--brand-soft": "#1d2d66", "--brand-text": "#a9c1ff", "--mark": "#2b4699"} } },
   { key: "blue", name: "Clear blue", from: "basecamp", main: "#2377d2", radius: [12, 8, 8], head: SANS, weight: 700,
     light: ["#f5f9ff", "#ffffff", "#eff5fc", "#29353c", "#5b656b", "#e1e5e8"] },
   { key: "coral", name: "Warm coral", from: "airbnb", main: "#ff385c", radius: [20, 14, 8], head: SANS, weight: 700,
@@ -153,7 +169,27 @@ export function themeParts(key, mode) {
   const text = fit(main, (c) => all.every((s) => contrast(c, s) >= 4.6));
   return { t, bg, card, soft, raised, ink, muted, line, btn, ring, text, brandSoft };
 }
+// A concept design: its own colours, each checked by the same fit() so it passes; one that already passes is kept exactly.
+function exactVars(t, mode) {
+  const m = { ...t.exact.light, ...(mode === "dark" ? t.exact.dark : {}) }, card = m["--card"], bg = m["--paper"];
+  const places = [bg, card, m["--soft"], m["--raised"], m["--brand-soft"]];
+  const reads = (min) => (c) => places.every((x) => contrast(c, x) >= min);
+  const btn = fit(m["--btn"], (c) => contrast(c, WHITE) >= 4.6), hover = fit(m["--btn-hover"], (c) => contrast(c, WHITE) >= 4.6);
+  return {
+    "--bg": bg, "--card": card, "--soft": m["--soft"], "--raised": m["--raised"], "--hover": m["--hover"], "--rail": m["--side"], "--side": m["--side"],
+    "--ink": fit(m["--ink"], reads(7)), "--ink-strong": m["--strong"], "--muted": fit(m["--muted"], reads(4.6)), "--faint": fit(m["--muted"], reads(4.6)),
+    "--line": m["--line"], "--line-strong": m["--line2"], "--rail-ico": fit(m["--muted"], reads(4.6)), "--rail-btn": card, "--rail-sep": m["--line"],
+    "--logo": m["--brand"], "--logo-word": m["--strong"],
+    "--brand": fit(m["--brand"], (c) => [WHITE, card, bg].every((x) => contrast(c, x) >= 3.1)), "--brand-hover": hover, "--btn": btn, "--btn-hover": hover,
+    "--brand-text": fit(m["--brand-text"], reads(4.6)), "--brand-soft": m["--brand-soft"], "--on-brand": WHITE,
+    "--deep": m["--deep"], "--deep-2": m["--deep-2"], "--on-deep-2": m["--on-deep-2"], "--deep-bar": m["--deep-bar"], "--deep-fill": m["--deep-fill"], "--mark": m["--mark"],
+    "--session-bg": bg, "--session-card": card, "--session-soft": m["--soft"], "--session-line": m["--line"],
+    "--radius": m["--r"], "--radius-sm": m["--r-sm"], "--radius-btn": m["--r-btn"], "--font-head": t.head, "--font-head-weight": t.weight,
+  };
+}
 export function themeVars(key, mode) {
+  const ex = THEMES.find((x) => x.key === key && x.exact);
+  if (ex) return exactVars(ex, mode);
   const p = themeParts(key, mode);
   if (!p) return {};
   const { t, bg, card, soft, raised, ink, muted, line, btn, ring, text, brandSoft } = p, dark = mode === "dark";

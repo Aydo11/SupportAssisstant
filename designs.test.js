@@ -31,9 +31,11 @@ test("every choice has a name, a line saying what it is, and a drawing", () => {
 test("Settings offers the three choices, saved straight away, and the page reads them before it paints", () => {
   const app = src("app.js"), html = src("index.html"), css = src("styles.css"), shell = src("shell.js");
   assert.match(app, /<h2>Design<\/h2>/);
-  for (const h of ["Look", "Profile layout"]) assert.ok(app.includes(`"${h}"`), h);
+  assert.ok(app.includes('"Profile layout"'));
+  assert.ok(!app.includes('"design", "Look"'), "the Look picker is now the Allotment and Your day themes");
   assert.doesNotMatch(app, /"Session screen"/, "no session layout choice: the session screen has one layout");
-  assert.match(app, /setLook\(\{ \[g\]: pick\(/);
+  assert.match(app, /setLook\(\{ \[g\]: pick\(PROFILES, v\) \}\)/);
+  assert.match(shell, /theme: l\.design === "allot" \? "allotment" : "paper", design: ""/); // an old Look choice carries over
   assert.match(html, /setAttribute\("data-skin"/, "index.html sets the look before the page paints");
   assert.match(shell, /d\.dataset\.skin = skinFor\(l\.design, PHONE\.matches\)/);
   assert.match(shell, /"profile"\]\) l\[k\]/, "the profile layout is set on the page");

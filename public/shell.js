@@ -166,7 +166,9 @@ export const LOOK = { scheme: "", custom: "#1f8a70", icons: "", density: "", cor
 // Settings > Design. design: the look ("" fits the screen: "Your day" on phones, Allotment on tablets and laptops, as index.html works it out too).
 const PHONE = matchMedia("(max-width:599px)");
 
-export const look = () => { try { return { ...LOOK, ...JSON.parse(localStorage.getItem("look") || "{}") }; } catch { return { ...LOOK }; } };
+// A Look picked before the themes came (design: "allot" or "paper") becomes the matching theme, which sets the same colours.
+const fromDesign = (l) => (l.design && !l.theme ? { ...l, theme: l.design === "allot" ? "allotment" : "paper", design: "" } : l);
+export const look = () => { try { return fromDesign({ ...LOOK, ...JSON.parse(localStorage.getItem("look") || "{}") }); } catch { return { ...LOOK }; } };
 export function applyLook() {
   const l = look(), d = document.documentElement, css = schemeCss(l.scheme, l.custom) + themeCss(l.theme); // a theme (Settings > Design) after the scheme, so it wins
   for (const k of ["icons", "density", "corners", "labels", "profile"]) l[k] ? d.setAttribute(`data-look-${k}`, l[k]) : d.removeAttribute(`data-look-${k}`);

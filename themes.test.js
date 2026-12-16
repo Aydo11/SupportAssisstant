@@ -47,15 +47,16 @@ test("the default scheme changes nothing, and a light custom colour gets a plain
 import { THEMES, themeVars, themeCss } from "./public/themes.js";
 import { readFileSync } from "node:fs";
 
-test("13 style themes plus Pathway, plain names only (never a company's name)", () => {
+test("13 style themes, the 5 concept designs and Pathway, plain names only (never a company's name)", () => {
   const from = ["airbnb", "notion", "intercom", "wise", "todoist", "oura", "cal", "basecamp", "monday", "superhuman", "spotify", "airtable", "miro"];
   assert.equal(THEMES[0].key, ""); // the default stays Pathway's own look
   assert.equal(themeCss(""), "");
-  assert.deepEqual(THEMES.slice(1).map((t) => t.from).sort(), [...from].sort());
+  assert.deepEqual(THEMES.slice(1).filter((t) => !t.exact).map((t) => t.from).sort(), [...from].sort());
+  assert.deepEqual(THEMES.filter((t) => t.exact).map((t) => t.name), ["Allotment", "Your day", "Marigold", "Midnight", "Bluebell"]); // the concept designs
   assert.equal(new Set(THEMES.map((t) => t.key)).size, THEMES.length);
   for (const t of THEMES) for (const f of from) assert.doesNotMatch(t.name.toLowerCase(), new RegExp(`\\b${f}\\b`), `${t.name} uses a company name`);
   assert.ok(THEMES.some((t) => /blue/i.test(t.name) && t.from === "basecamp"), "a clear blue theme");
-  for (const t of THEMES.slice(1)) assert.match(t.head, /^(Inter|"Bricolage Grotesque"|Fraunces)/, `${t.name}: only fonts Pathway already has`);
+  for (const t of THEMES.slice(1)) assert.match(t.head, /^(ui-rounded,)?(Inter|"Bricolage Grotesque"|Fraunces)/, `${t.name}: only fonts Pathway already has`);
 });
 
 for (const t of THEMES.slice(1)) for (const mode of ["light", "dark"]) test(`${t.name} theme is readable in ${mode} mode`, () => {
@@ -71,7 +72,7 @@ for (const t of THEMES.slice(1)) for (const mode of ["light", "dark"]) test(`${t
 test("Settings > Design lists the themes; a theme replaces the colour scheme and is applied before the page paints", () => {
   const app = readFileSync("./public/app.js", "utf8"), shell = readFileSync("./public/shell.js", "utf8");
   assert.match(app, /<h3 id="dz-theme">Theme<\/h3>/);
-  assert.match(app, /setLook\(\{ theme: b\.dataset\.th, \.\.\.\(b\.dataset\.th && \{ scheme: "" \}\) \}\)/);
+  assert.match(app, /setLook\(\{ theme: b\.dataset\.th, design: "", \.\.\.\(b\.dataset\.th && \{ scheme: "" \}\) \}\)/);
   assert.match(app, /setLook\(\{ scheme: b\.dataset\.scheme, theme: "" \}\)/);
   assert.match(shell, /schemeCss\(l\.scheme, l\.custom\) \+ themeCss\(l\.theme\)/); // saved as lookCss, which index.html puts in place first
 });

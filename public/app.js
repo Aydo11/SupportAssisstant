@@ -65,7 +65,7 @@ import { SESSION_TYPES } from "/guide.js";
 import { nextState, NEXT_PILL, madeLine, nextOptions, checkCard } from "/nextprep.js"; // next visit's Get ready, made after signing
 const nextPill = (r) => { const k = nextState(r); return k ? `<a class="pill ${k === "ready" ? "GREEN" : "soft"}" href="#/prep/${r.id}">${NEXT_PILL[k]}</a>` : ""; };
 import { livePage } from "/liveview.js";
-import { DESIGNS, PROFILES, preview as dzPreview, pick } from "/designs.js";
+import { PROFILES, preview as dzPreview, pick } from "/designs.js";
 import { canGoLive, pickIdeas, placeText, liveSteps, liveTasks, taskOut } from "/live.js";
 import { STAGES, stageAt, stageHref, stageBarHtml, stageGuide, stageChecks, stageForTab, signBlockers, byStage, taskStage, checkInName, knowLines, timeGuide } from "/stages.js";
 import { openDemo } from "/demo.js";
@@ -2379,10 +2379,9 @@ async function settingsPage() {
       <div class="seg" role="group" aria-labelledby="look-tz">${TEXT_SIZES.map(([v, l]) => `<button type="button" data-tz-pick="${v}" aria-pressed="${textSize(localStorage, u.username) === v}">${l}</button>`).join("")}</div></div>
     <div class="row"><button type="button" class="btn ghost" id="look-reset">Reset colours, icons and sizes</button></div></div>
   <div class="card dz" id="design"><h2>Design</h2><div class="muted">How Pathway looks and how resident profiles are laid out. Saved on this device straight away. Every choice keeps every box, button and check; only the layout changes.</div>
-    <div class="stack dz-g"><h3 id="dz-theme">Theme</h3><div class="muted">A whole look: colours, page, corners and heading font, in light and dark. Picking a theme replaces the colour scheme below, and picking a colour scheme goes back to Pathway's own look.</div>
+    <div class="stack dz-g"><h3 id="dz-theme">Theme</h3><div class="muted">A whole look: colours, page, corners and heading font, in light and dark. Pathway fits the screen: Your day on a phone, Allotment on a bigger screen. Picking a theme replaces the colour scheme below, and picking a colour scheme goes back to Pathway's own look.</div>
       <div class="dz-pick th-pick" id="th-pick" role="group" aria-labelledby="dz-theme"></div></div>
-    ${[["design", "Look", "The colours, paper and heading font. Works with your colours and dark mode.", DESIGNS, look().design],
-       ["profile", "Profile layout", "How a resident's page is laid out.", PROFILES, look().profile]]
+    ${[["profile", "Profile layout", "How a resident's page is laid out.", PROFILES, look().profile]]
       .map(([g, h, hint, opts, on]) => `<div class="stack dz-g"><h3 id="dz-${g}">${h}</h3><div class="muted">${hint}</div>
         <div class="dz-pick" role="group" aria-labelledby="dz-${g}">${opts.map(([v, l, d]) => `<button type="button" class="dz-opt" data-dz="${g}" data-v="${v}" aria-pressed="${on === v}">${dzPreview(g, v)}<b>${esc(l)}</b><span>${esc(d)}</span></button>`).join("")}</div></div>`).join("")}</div>
   <div class="card"><h2>Help tips</h2><label class="check"><input type="checkbox" id="walk-nudge"${nudgesOn() ? " checked" : ""}><span>Help tips: a "Need a hand?" bubble if I stop on a session step for 2 minutes, and an idea line on session steps</span></label></div></div></div></div>`;
@@ -2409,7 +2408,7 @@ async function settingsPage() {
       return `<button type="button" class="dz-opt th-opt" data-th="${t.key}" aria-pressed="${on === t.key}"><span class="th-prev" aria-hidden="true" style="--t-bg:${bg};--t-card:${card};--t-ink:${ink};--t-btn:${btn};--t-line:${line};--t-r:${r};--t-rb:${rb};--t-head:${esc(t.key ? v["--font-head"] : "var(--font-head)")}"><span class="th-card"><b>Aa</b><i></i><i></i><span class="th-btn">Save</span></span></span><b>${esc(t.name)}</b></button>`;
     }).join("");
     app.querySelectorAll("[data-th]").forEach((b) => (b.onclick = () => {
-      setLook({ theme: b.dataset.th, ...(b.dataset.th && { scheme: "" }) });
+      setLook({ theme: b.dataset.th, design: "", ...(b.dataset.th && { scheme: "" }) });
       refreshLook(); toast(`Theme: ${b.querySelector("b:last-child").textContent}`);
     }));
   };
@@ -2437,7 +2436,7 @@ async function settingsPage() {
   app.querySelectorAll("[data-tz-pick]").forEach((b) => (b.onclick = () => { setTextSize(localStorage, u.username, b.dataset.tzPick); applyTextSize(b.dataset.tzPick); app.querySelectorAll("[data-tz-pick]").forEach((x) => x.setAttribute("aria-pressed", x === b)); toast(`Text size: ${b.textContent}`); }));
   // Design: the look and the profile layout, saved with the other Appearance choices on this device.
   app.querySelectorAll("[data-dz]").forEach((b) => (b.onclick = () => { const g = b.dataset.dz, v = b.dataset.v;
-    setLook({ [g]: pick(g === "design" ? DESIGNS : PROFILES, v) });
+    setLook({ [g]: pick(PROFILES, v) });
     app.querySelectorAll(`[data-dz="${g}"]`).forEach((x) => x.setAttribute("aria-pressed", x === b)); toast(`${b.closest(".dz-g").querySelector("h3").textContent}: ${b.querySelector("b").textContent}`); }));
   app.querySelector("#look-reset").onclick = () => { const { design, profile } = look(); setLook(null); setLook({ design, profile }); /* the Design choices stay */ setTextSize(localStorage, u.username, ""); applyTextSize(""); app.querySelectorAll("[data-tz-pick]").forEach((x) => x.setAttribute("aria-pressed", x.dataset.tzPick === "")); drawSchemes(); drawThemes(); refreshLook(); toast("Colours, icons and sizes are back to normal"); };
   // Backgrounds: the built-in designs, then the person's own pictures (up to 6), each one a choice that can be removed.
