@@ -37,9 +37,9 @@ const ANNOTATE = {
   "02-writeup": { crop: [330, 120, 700, 1420], marks: [[1, 1], [3, 2]] },
   "03-serious": { crop: [330, 245, 700, 470], marks: [[1, 1], [2, 2], [3, 3]] },
   "03b-concern": { crop: [396, 172, 560, 556], marks: [[0, 4], [1, 5]] },
-  "04-check": { crop: [300, 95, 750, 1055], marks: [[0, 1], [1, 2], [2, 3]] },
-  "04b-questions": { crop: [320, 80, 712, 980], marks: [[340, 403, 470, 28, 4], [2, 5], [3, 6]] },
-  "05a-fix-words": { crop: [340, 85, 670, 330], marks: [[372, 158, 610, 50, 1]] },
+  "04-check": { crop: [300, 95, 750, 470], marks: [[0, 1], [339, 345, 674, 62, 2]] },
+  "04b-questions": { crop: [320, 80, 712, 980], marks: [[340, 403, 470, 28, 3], [2, 4], [3, 5]] },
+  "05a-fix-words": { crop: [340, 85, 670, 330], marks: [[372, 161, 610, 45, 1]] },
   "05b-fix-safe": { crop: [340, 68, 670, 600], marks: [[0, 2], [1, 3]] },
   "06-manager": { crop: [70, 80, 1210, 470], marks: [[0, 1], [1, 2]] },
   "06b-oversight": { crop: [90, 75, 1170, 400], marks: [[2, 3], [0, 4]] },
@@ -51,8 +51,8 @@ for (const [name, a] of Object.entries(ANNOTATE)) {
   const meta = existsSync(join(RAW, `${name}.json`)) ? JSON.parse(readFileSync(join(RAW, `${name}.json`), "utf8")) : { w: 1366, h: 900, rects: [] };
   const [cx, cy, cw, ch] = a.crop, scale = a.scale ?? 1;
   const boxes = a.marks.map((m) => { const r = m.length === 2 ? meta.rects[m[0]] : { x: m[0], y: m[1], w: m[2], h: m[3] }; return { x: r.x - cx - PAD, y: r.y - cy - PAD, w: r.w + 2 * PAD, h: r.h + 2 * PAD, n: m.at(-1) }; });
-  const svg = boxes.map((b) => { const bx = Math.min(Math.max(b.x, 18), cw - 18), by = Math.min(Math.max(b.y, 18), ch - 18);
-    return `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="12" fill="none" stroke="#fff" stroke-width="8"/><rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="12" fill="rgba(232,89,12,.06)" stroke="${ORANGE}" stroke-width="4"/>
+  const svg = boxes.map((b) => { const bx = Math.min(Math.max(b.x, 18), cw - 18), by = Math.min(Math.max(b.y + Math.min(b.h / 2, 24), 18), ch - 18); // left edge, near the top: stacked boxes don't share a badge spot
+    return `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="12" fill="none" stroke="#fff" stroke-width="4"/><rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="12" fill="rgba(232,89,12,.06)" stroke="${ORANGE}" stroke-width="4"/>
       <circle cx="${bx}" cy="${by}" r="17" fill="${ORANGE}" stroke="#fff" stroke-width="3"/><text x="${bx}" y="${by + 7}" text-anchor="middle" font-family="Segoe UI,Arial" font-weight="700" font-size="20" fill="#fff">${b.n}</text>`; }).join("");
   const html = `<!doctype html><html><body style="margin:0;width:${cw}px;height:${ch}px;overflow:hidden;position:relative">
     <img src="${pathToFileURL(join(RAW, `${name}.png`)).href}" style="position:absolute;left:${-cx}px;top:${-cy}px;width:${meta.w}px">
@@ -115,11 +115,11 @@ const pages = [
 
   step(3, "a serious word", "A serious word: a red safeguarding alert",
     "This is a second, separate made-up note, about <b>Kit Demo</b>. Words like \"hit him\" or \"cuckooing\" turn the box red with the safeguarding steps. The red alert tells the worker what to do now. The manager is told when the worker taps <b>Worried?</b> and sends the concern.",
-    `<div class="two even"><figure>${img("03-serious")}</figure><figure>${img("03b-concern")}</figure></div>${legend([[1, "\"hit him\": a red Safeguarding alert with the steps: make sure they are safe now, tell your manager or on-call today, write who you told and when."], [2, "\"cuckooing\": the same red alert."], [3, "Everyday words still get a blue question, not an alert."], [4, "The worker says what they saw or heard."], [5, "Send to my manager: it goes to the top of their list straight away, with the worker's name and the time, and cannot be deleted."]])}`),
+    `<figure>${img("03-serious", "max-width:150mm")}</figure><div class="two"><figure>${img("03b-concern", "max-height:105mm")}</figure><div>${legend([[1, "\"hit him\": a red Safeguarding alert with the steps: make sure they are safe now, tell your manager or on-call today, write who you told and when."], [2, "\"cuckooing\": the same red alert."], [3, "Everyday words still get a blue question, not an alert."], [4, "The worker says what they saw or heard."], [5, "Send to my manager: it goes to the top of their list straight away, with the worker's name and the time, and cannot be deleted."]])}</div></div>`),
 
   step(4, "before signing", "Before signing: the AI reads the whole note",
-    "Jo taps <b>Write my note</b>. The real AI writes the note only from Jo's answers. A separate AI check then reads it with Dee's recent notes and risks, using the practice guide. It put the signs together and marked the note <b>RED</b>: it can't be signed until the safeguarding answer matches what Dee said.",
-    `<div class="two"><figure>${img("04-check", "max-height:150mm")}</figure><figure>${img("04b-questions", "max-height:150mm")}</figure></div>${legend([[1, "The AI names the pattern together: a new man staying, money lent, two A&amp;E visits, no food."], [2, "It asks who has been told, and when, and whether Dee is safe now."], [3, "\"No concerns today\" does not fit what Dee said."], [4, "The note says plainly that the reason was not recorded."], [5, "\"Lifestyle choice\" is left out. The AI asks what the drinking means for Dee's health and safety."], [6, "It asks why Dee said no, in Dee's own words."]])}`),
+    "Jo taps <b>Write my note</b>. The real AI writes the note only from Jo's answers. A separate AI check then reads it with Dee's recent notes and risks, using the practice guide. It put the signs together, said \"No concerns today\" did not fit what Dee said, and marked the note <b>RED</b>: it can't be signed until that is sorted.",
+    `<figure>${img("04-check", "max-width:150mm")}</figure><div class="two"><figure>${img("04b-questions", "max-height:118mm")}</figure><div>${legend([[1, "The AI names the pattern together: a new man staying, money lent, two A&amp;E visits, no food."], [2, "13 things to fix before signing. Each worry asks who was told, when, and whether Dee is safe now."], [3, "The note says plainly that the reason was not recorded."], [4, "\"Lifestyle choice\" is left out. The AI asks what the drinking means for Dee's health and safety."], [5, "It asks why Dee said no, in Dee's own words."]])}</div></div>`),
 
   step(5, "fixing it", "Fixing it: the reason, in Dee's words",
     "Jo goes back to the write-up. Jo adds why Dee said no, word for word, and changes the safeguarding answer to say who was told, when, and that Dee is safe now. On the next AI check, the questions about the refusal and \"lifestyle choice\" were gone.",
