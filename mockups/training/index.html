@@ -15,18 +15,20 @@
   --amber-soft:#fdf3df;--amber-ink:#7a4c00;--amber-line:#f1d7a1;
   --red-soft:#fdecec;--red-ink:#a3262a;--red-line:#f3c4c5;
   --blue-soft:#e8f0fc;--blue-ink:#1f4f9a;--violet-soft:#f1ecfb;--violet-ink:#5b3a9c;
-  --deep:#28452b;--deep-2:#1d3520;--on-deep-2:#c9dfc4;--deep-fill:#c4e38a;
+  --c-teal:#17705a;--c-teal-soft:#e0f3ec;--c-sky:#0a6fa3;--c-sky-soft:#e0f1fa;--c-indigo:#4450d0;--c-indigo-soft:#eaedfd;--c-pink:#b62d6c;--c-pink-soft:#fbe8f1;
+  --deep:#28452b;--deep-2:#1d3520;--on-deep-2:#c9dfc4;--mark:#d9ef9f;
   --shadow:0 1px 2px rgba(30,45,30,.05);--shadow-lg:0 1px 2px rgba(30,45,30,.06),0 16px 40px -8px rgba(30,45,30,.2);
   --radius:16px;--radius-sm:10px;
   --font:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;--font-head:"Bricolage Grotesque",var(--font);
 }
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 var(--font)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--font)}
 h1,h2,h3{font-family:var(--font-head);color:var(--ink-strong);letter-spacing:-.01em;margin:0}
-h1{font-size:28px;line-height:1.15}h2{font-size:20px}h3{font-size:17px}
+h1{font-size:28px;line-height:1.15}h2{font-size:20px;line-height:1.25}h3{font-size:17px;line-height:1.3}
 p{margin:0}
+a{color:var(--brand-text)}
 button{font:inherit;color:inherit;cursor:pointer}
-button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
 
 /* Top bar: like the app's laid-flat rail */
 .top{position:sticky;top:0;z-index:20;background:var(--card);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px;padding:0 16px;height:60px}
@@ -45,11 +47,14 @@ main{max-width:1120px;margin:0 auto;padding:20px 16px 64px}
 .screen{display:none}.screen.on{display:block}
 .lede{color:var(--muted);margin-top:4px;max-width:65ch}
 .head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:18px}
+.crumbs{font-size:14px;color:var(--muted);margin-bottom:6px}
 
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:16px}
 .grid{display:grid;gap:12px}
-.g2{grid-template-columns:1fr}.g3{grid-template-columns:1fr}
+.g2,.g3,.side2{grid-template-columns:1fr}
 @media(min-width:720px){.g2{grid-template-columns:1fr 1fr}.g3{grid-template-columns:repeat(3,1fr)}main{padding:28px 32px 64px}h1{font-size:32px}}
+@media(min-width:900px){.side2{grid-template-columns:1fr 320px}}
+.grid>*{min-width:0}
 .sec{margin:26px 0 10px;display:flex;align-items:baseline;justify-content:space-between;gap:8px}
 .sec h2 small{font:500 14px var(--font);color:var(--muted);margin-left:6px}
 
@@ -58,6 +63,7 @@ main{max-width:1120px;margin:0 auto;padding:20px 16px 64px}
 .btn.ghost{background:var(--raised);color:var(--ink-strong);border:1px solid var(--line-strong)}
 .btn.ghost:hover{background:var(--hover)}
 .btn.sm{min-height:36px;padding:6px 14px;font-size:14px}
+.btn[disabled]{opacity:.5;cursor:default}
 
 .pill{display:inline-flex;align-items:center;gap:4px;border-radius:999px;padding:2px 10px;font-size:13px;font-weight:600;white-space:nowrap;border:1px solid transparent}
 .ok{background:var(--green-soft);color:var(--green-ink);border-color:var(--green-line)}
@@ -65,8 +71,17 @@ main{max-width:1120px;margin:0 auto;padding:20px 16px 64px}
 .late{background:var(--red-soft);color:var(--red-ink);border-color:var(--red-line)}
 .new{background:var(--blue-soft);color:var(--blue-ink)}
 .tag{background:var(--soft);color:var(--muted)}
+.meta{font-size:14px;color:var(--muted)}
+.metas{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:14px;color:var(--muted)}
 
-/* Hero band, like the deep band at the top of a day */
+/* Category colours: decorative only, always shown with the category name */
+.cat-sh{--cat:var(--c-teal);--cat-soft:var(--c-teal-soft)}
+.cat-sg{--cat:var(--c-pink);--cat-soft:var(--c-pink-soft)}
+.cat-hs{--cat:var(--c-sky);--cat-soft:var(--c-sky-soft)}
+.cat-ld{--cat:var(--c-indigo);--cat-soft:var(--c-indigo-soft)}
+.kicker{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--cat,var(--brand-text))}
+
+/* Hero band */
 .hero{background:var(--deep);color:#fff;border-radius:var(--radius);padding:18px;display:grid;gap:14px}
 .hero h1{color:#fff}.hero .lede{color:var(--on-deep-2)}
 .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
@@ -79,7 +94,6 @@ main{max-width:1120px;margin:0 auto;padding:20px 16px 64px}
 .course .top-row{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
 .bar{height:8px;border-radius:99px;background:var(--soft);overflow:hidden}
 .bar i{display:block;height:100%;background:var(--brand);border-radius:99px}
-.meta{font-size:14px;color:var(--muted)}
 .why{font-size:14px;background:var(--violet-soft);color:var(--violet-ink);border-radius:var(--radius-sm);padding:8px 10px}
 .course.is-late{border-color:var(--red-line);box-shadow:inset 4px 0 0 var(--red-ink)}
 .certrow{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
@@ -87,24 +101,55 @@ main{max-width:1120px;margin:0 auto;padding:20px 16px 64px}
 .certrow .ico{width:40px;height:40px;border-radius:12px;background:var(--green-soft);color:var(--green-ink);display:grid;place-items:center;font-size:20px;flex:none}
 .certrow div{flex:1;min-width:0}
 
-/* Course page */
-.course-layout{display:grid;gap:16px}
-.course-layout>*{min-width:0}
-@media(min-width:900px){.course-layout{grid-template-columns:260px 1fr}}
-.steps{list-style:none;margin:0;padding:0;display:grid;gap:4px}
-.steps button{width:100%;text-align:left;border:0;background:none;border-radius:10px;padding:10px 12px;display:flex;gap:10px;align-items:center;min-height:44px}
-.steps button:hover{background:var(--hover)}
-.steps button.on{background:var(--brand-soft);color:var(--brand-text);font-weight:600}
-.steps .n{width:26px;height:26px;border-radius:99px;border:2px solid var(--line-strong);display:grid;place-items:center;font-size:13px;font-weight:700;flex:none;background:var(--raised)}
-.steps .done .n{background:var(--brand);border-color:var(--brand);color:#fff}
-@media(max-width:899px){.steps{grid-auto-flow:column;grid-auto-columns:max-content;overflow-x:auto}.steps button{white-space:nowrap}}
+/* Course overview (like the hub's course page) */
+.ov-hero{display:grid;gap:16px;padding:0;overflow:hidden}
+@media(min-width:720px){.ov-hero{grid-template-columns:300px 1fr}}
+.banner{background:linear-gradient(135deg,var(--cat),color-mix(in srgb,var(--cat) 70%,#000));min-height:150px;display:flex;flex-direction:column;justify-content:space-between;padding:14px;color:#fff}
+.banner .big{font-size:44px;line-height:1}
+.banner small{font-weight:600;opacity:.9}
+.ov-body{padding:16px;display:grid;gap:10px;align-content:start}
+.version{font-size:13px;color:var(--muted);border-top:1px solid var(--line);padding-top:10px}
+.learn{list-style:none;padding:0;margin:8px 0 0;display:grid;gap:8px}
+.learn li{display:flex;gap:10px}.learn li::before{content:"✓";color:var(--green-ink);font-weight:700}
+.mod{border-top:1px solid var(--line);padding:12px 0}
+.mod:first-of-type{border-top:0}
+.mod-h{display:flex;justify-content:space-between;gap:8px;font-weight:700;color:var(--ink-strong)}
+.mod ol{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:2px}
+.mod li{display:flex;gap:10px;align-items:center;padding:6px 0;font-size:15px}
+.tick{width:22px;height:22px;border-radius:99px;border:2px solid var(--line-strong);display:grid;place-items:center;font-size:12px;flex:none;background:var(--raised)}
+.tick.done{background:var(--brand);border-color:var(--brand);color:#fff}
+.assess{background:var(--soft);border-radius:12px;padding:10px 12px;font-size:15px;margin-top:6px}
+.fine{font-size:13px;color:var(--muted)}
+
+/* Lesson player */
+.player{display:grid;gap:16px}
+@media(min-width:900px){.player{grid-template-columns:270px 1fr}}
+.player>*{min-width:0}
+.toc{display:grid;gap:2px;align-content:start}
+.toc .mh{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:10px 12px 2px}
+.toc .mh:first-child{margin-top:0}
+.toc button{width:100%;text-align:left;border:0;background:none;border-radius:10px;padding:8px 10px;display:flex;gap:10px;align-items:center;min-height:44px;font-size:15px}
+.toc button:hover{background:var(--hover)}
+.toc button.on{background:var(--brand-soft);color:var(--brand-text);font-weight:600}
+@media(max-width:899px){.toc-wrap{display:none}.toc-wrap.open{display:block}}
+.toc-toggle{display:none}
+@media(max-width:899px){.toc-toggle{display:flex}}
 .lesson{display:grid;gap:14px}
-.lesson p,.lesson li{max-width:62ch}
-.video{aspect-ratio:16/9;max-height:300px;border-radius:var(--radius);background:linear-gradient(135deg,var(--deep),#3d5e40);display:grid;place-items:center;color:#fff;text-align:center;position:relative}
+.lesson p,.lesson li{max-width:64ch}
+.lesson-top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.video{aspect-ratio:16/9;max-height:300px;border-radius:var(--radius);background:linear-gradient(135deg,var(--deep),#3d5e40);display:grid;place-items:center;color:#fff;text-align:center}
 .video .play{width:64px;height:64px;border-radius:99px;background:rgba(255,255,255,.18);display:grid;place-items:center;font-size:26px;margin:0 auto 8px}
 .video small{color:var(--on-deep-2)}
+.keys{background:var(--green-soft);border:1px solid var(--green-line);border-radius:12px;padding:12px 14px}
+.keys h3{font-size:15px;color:var(--green-ink);margin-bottom:4px}
+.keys ul{margin:0;padding-left:20px}
+.policy{display:flex;gap:12px;align-items:flex-start;background:var(--blue-soft);border-radius:12px;padding:12px 14px;color:var(--blue-ink);font-size:15px}
+.policy b{display:block}
+.words{border:1px solid var(--line);border-radius:12px;padding:4px 14px;background:var(--raised)}
+.words summary{font-weight:600;padding:8px 0;cursor:pointer}
+.words dl{margin:0 0 10px;display:grid;gap:6px}.words dt{font-weight:700}.words dd{margin:0 0 4px;color:var(--muted)}
 .try{border:2px dashed var(--line-strong);border-radius:var(--radius);padding:16px;display:grid;gap:10px;background:var(--raised)}
-.try h3::before{content:"Try it · ";color:var(--brand-text)}
+.try .kicker{color:var(--brand-text)}
 .choice{display:block;width:100%;text-align:left;border:1px solid var(--line-strong);background:var(--card);border-radius:12px;padding:12px 14px;min-height:44px}
 .choice:hover{background:var(--hover)}
 .choice.right{background:var(--green-soft);border-color:var(--green-ink);color:var(--green-ink)}
@@ -113,19 +158,26 @@ main{max-width:1120px;margin:0 auto;padding:20px 16px 64px}
 .fb{border-radius:12px;padding:10px 12px;font-size:15px}
 .fb.good{background:var(--green-soft);color:var(--green-ink)}
 .fb.bad{background:var(--amber-soft);color:var(--amber-ink)}
-.note{font-family:ui-monospace,Consolas,monospace;font-size:14px;background:var(--soft);border-radius:10px;padding:10px 12px}
-.quizhead{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.note{font-family:ui-monospace,Consolas,monospace;font-size:15px;background:var(--soft);border-radius:10px;padding:12px;line-height:2}
+.note button{border:0;background:none;padding:2px 3px;border-radius:6px;font:inherit}
+.note button:hover{background:var(--hover)}
+.note button.hit{background:var(--mark);color:var(--ink-strong);text-decoration:underline wavy var(--amber-ink)}
+.note button.miss{background:var(--red-soft)}
+textarea{font:inherit;width:100%;min-height:90px;border:1px solid var(--line-strong);border-radius:12px;padding:10px 12px;background:var(--raised);color:var(--ink)}
+.quizhead{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
 .dots{display:flex;gap:6px}.dots i{width:10px;height:10px;border-radius:99px;background:var(--line-strong)}
 .dots i.r{background:var(--brand)}.dots i.w{background:var(--red-ink)}.dots i.c{outline:2px solid var(--brand);outline-offset:2px}
 
 /* Certificate */
 .cert{background:var(--raised);border:1px solid var(--line);border-radius:20px;padding:28px 20px;text-align:center;position:relative;overflow:hidden;box-shadow:var(--shadow-lg)}
 .cert::before{content:"";position:absolute;inset:10px;border:2px solid var(--brand-soft);border-radius:14px;pointer-events:none}
-.cert .seal{width:64px;height:64px;border-radius:99px;background:var(--brand);color:#fff;display:grid;place-items:center;font-size:30px;margin:0 auto 10px}
+.seal{width:64px;height:64px;border-radius:99px;background:var(--brand);color:#fff;display:grid;place-items:center;font-size:30px;margin:0 auto 10px}
 .cert .name{font:700 30px var(--font-head);color:var(--ink-strong);margin:6px 0}
 .cert dl{display:grid;grid-template-columns:1fr 1fr;gap:10px;max-width:420px;margin:18px auto 0;text-align:left}
 .cert dt{font-size:13px;color:var(--muted)}.cert dd{margin:0;font-weight:600}
-.fine{font-size:13px;color:var(--muted);margin-top:16px}
+.cert .fine{margin-top:16px}
+.steps3{display:grid;gap:8px;margin-top:10px}
+.steps3 div{display:flex;gap:10px;align-items:flex-start}
 table{border-collapse:collapse;width:100%}
 th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);font-size:15px;vertical-align:middle}
 th{font-size:13px;color:var(--muted);font-weight:600}
@@ -135,11 +187,14 @@ th{font-size:13px;color:var(--muted);font-weight:600}
 .mx th,.mx td{white-space:nowrap;text-align:center;padding:8px}
 .mx th:first-child,.mx td:first-child{position:sticky;left:0;background:var(--card);text-align:left;z-index:1;border-right:1px solid var(--line)}
 .mx td .pill{font-size:12px}
-.mx th{max-width:110px;white-space:normal;line-height:1.2}
+.mx th{max-width:120px;white-space:normal;line-height:1.2}
+.mx button{border:0;background:none;padding:0}
 .legend{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .form{display:grid;gap:12px;align-content:start}
 label{font-weight:600;font-size:15px;display:grid;gap:6px}
-select,input[type=date],input[type=number]{font:inherit;border:1px solid var(--line-strong);border-radius:10px;padding:8px 10px;min-height:44px;background:var(--raised);color:var(--ink)}
+.form>*,label{min-width:0}
+.form label{grid-template-columns:minmax(0,1fr)}
+select,input[type=date]{max-width:100%;font:inherit;border:1px solid var(--line-strong);border-radius:10px;padding:8px 10px;min-height:44px;background:var(--raised);color:var(--ink)}
 .people{display:flex;flex-wrap:wrap;gap:8px}
 .people label{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line-strong);border-radius:999px;padding:6px 12px;font-weight:500;min-height:40px;background:var(--raised)}
 .people input{accent-color:var(--brand);width:18px;height:18px}
@@ -147,16 +202,27 @@ select,input[type=date],input[type=number]{font:inherit;border:1px solid var(--l
 .rule:first-of-type{border-top:0}
 .rule b{flex:1 1 200px}
 .rule select{min-height:38px;padding:4px 8px}
+.roles td,.roles th{text-align:center;white-space:nowrap}
+.roles td:first-child,.roles th:first-child{text-align:left;white-space:normal}
+.roles button{border:0;background:none;padding:0}
 
 /* Library */
-.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
+.filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
 .chips button{border:1px solid var(--line-strong);background:var(--raised);border-radius:999px;padding:6px 14px;font-weight:600;font-size:14px;min-height:38px}
 .chips button.on{background:var(--brand);border-color:var(--brand);color:#fff}
-.lib{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(290px,1fr))}
-.lib .card{display:flex;flex-direction:column;gap:8px}
-.lib ol{margin:0;padding-left:20px;font-size:15px;color:var(--ink)}
-.lib .foot{margin-top:auto;display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding-top:8px;border-top:1px solid var(--line)}
-.ico-big{font-size:26px}
+.filters select{min-height:38px;padding:4px 10px;font-size:14px}
+.toggle{display:inline-flex;align-items:center;gap:6px;font-weight:600;font-size:14px}
+.toggle input{width:18px;height:18px;accent-color:var(--brand)}
+.lib{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(280px,1fr))}
+.lcard{padding:0;overflow:hidden;display:flex;flex-direction:column}
+.lcard .band{height:8px;background:var(--cat)}
+.lcard .in{padding:14px 16px;display:flex;flex-direction:column;gap:8px;flex:1}
+.lcard .row{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.lcard h3 .code{color:var(--cat)}
+.lcard .foot{margin-top:auto;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding-top:10px;border-top:1px solid var(--line)}
+.grouph{margin:22px 0 10px;display:flex;align-items:center;gap:10px}
+.grouph i{width:12px;height:12px;border-radius:4px;background:var(--cat)}
 
 /* Links to the app */
 .flow{display:grid;gap:12px}
@@ -186,7 +252,7 @@ select,input[type=date],input[type=number]{font:inherit;border:1px solid var(--l
   <a href="#library">Library</a>
   <a href="#links">Links to the app</a>
 </nav>
-<div class="mock">Mockup only. Made-up staff and courses. Nothing here is saved.</div>
+<div class="mock">Mockup only. Made-up staff. Course outlines are drafts for review. Nothing here is saved.</div>
 
 <main>
 <!-- 1. My training -->
@@ -196,105 +262,101 @@ select,input[type=date],input[type=number]{font:inherit;border:1px solid var(--l
     <div class="stats">
       <div class="stat red"><b>1</b><span>Late</span></div>
       <div class="stat"><b>2</b><span>To do</span></div>
-      <div class="stat"><b>6</b><span>Done</span></div>
+      <div class="stat"><b>7</b><span>Done</span></div>
     </div>
   </div>
 
   <div class="sec"><h2>To do</h2></div>
   <div class="grid g3">
     <article class="card course is-late">
-      <div class="top-row"><h3>Lone working</h3><span class="pill late">Late · was due 2 Dec</span></div>
-      <p class="meta">4 lessons · about 20 min · quiz</p>
+      <div class="top-row"><div><p class="kicker cat-hs">A5 · Health &amp; safety</p><h3>Lone working and personal safety</h3></div><span class="pill late">Late · 2 Dec</span></div>
+      <p class="meta">4 lessons · 20 min · assessment</p>
       <div class="bar"><i style="width:25%"></i></div>
       <p class="meta">1 of 4 lessons done</p>
-      <a class="btn" href="#course">Carry on</a>
+      <a class="btn" href="#course" data-open="A5">Carry on</a>
     </article>
     <article class="card course">
-      <div class="top-row"><h3>Writing good support notes</h3><span class="pill due">Due 23 Dec</span></div>
-      <p class="why">Suggested by your manager after a note check found some vague notes.</p>
+      <div class="top-row"><div><p class="kicker cat-sh">A4 · Supported housing</p><h3>Writing good support notes</h3></div><span class="pill due">Due 23 Dec</span></div>
+      <p class="why">Your manager suggested this after a note check found some vague notes.</p>
       <div class="bar"><i style="width:50%"></i></div>
-      <p class="meta">2 of 4 lessons done</p>
-      <a class="btn" href="#course">Carry on</a>
+      <p class="meta">3 of 6 lessons done</p>
+      <a class="btn" href="#course" data-open="A4">Carry on</a>
     </article>
     <article class="card course">
-      <div class="top-row"><h3>Cuckooing and exploitation</h3><span class="pill new">New · due 15 Jan</span></div>
-      <p class="meta">4 lessons · about 25 min · quiz</p>
+      <div class="top-row"><div><p class="kicker cat-sg">B4 · Safeguarding</p><h3>Exploitation, cuckooing and county lines</h3></div><span class="pill new">Due 15 Jan</span></div>
+      <p class="meta">5 lessons · 25 min · assessment</p>
       <div class="bar"><i style="width:0"></i></div>
       <p class="meta">Not started</p>
-      <a class="btn ghost" href="#course">Start</a>
+      <a class="btn ghost" href="#course" data-open="B4">Start</a>
     </article>
   </div>
 
   <div class="grid g2" style="margin-top:12px">
     <div>
-      <div class="sec"><h2>Certificates <small>6 passed</small></h2><a href="#cert" class="meta">See my record</a></div>
+      <div class="sec"><h2>Certificates <small>7 passed</small></h2><a href="#cert" class="meta">See my record</a></div>
       <div class="card">
-        <div class="certrow"><span class="ico">✓</span><div><b>Safeguarding adults</b><p class="meta">Passed 4 Mar 2026 · 5 of 5</p></div><span class="pill due">Refresh by 4 Mar</span></div>
-        <div class="certrow"><span class="ico">✓</span><div><b>Professional boundaries</b><p class="meta">Passed 19 Jun 2026 · 4 of 5</p></div><span class="pill ok">Good until Jun 2028</span></div>
-        <div class="certrow"><span class="ico">✓</span><div><b>GDPR and confidentiality</b><p class="meta">Passed 2 Feb 2026 · 5 of 5</p></div><span class="pill ok">Good until Feb 2027</span></div>
-        <div class="certrow"><span class="ico">✓</span><div><b>De-escalation</b><p class="meta">Passed 11 Sep 2026 · 4 of 5</p></div><span class="pill ok">Good until Sep 2027</span></div>
+        <div class="certrow"><span class="ico">✓</span><div><b>B1 Safeguarding adults</b><p class="meta">Passed 4 Mar 2026 · 100%</p></div><span class="pill due">Refresh by 4 Mar</span></div>
+        <div class="certrow"><span class="ico">✓</span><div><b>A1 Introduction to supported housing</b><p class="meta">Passed 4 Nov 2026 · 80%</p></div><span class="pill ok">Done once</span></div>
+        <div class="certrow"><span class="ico">✓</span><div><b>A2 Professional boundaries</b><p class="meta">Passed 19 Jun 2026 · 80%</p></div><span class="pill ok">Good to Jun 2028</span></div>
+        <div class="certrow"><span class="ico">✓</span><div><b>D4 De-escalation and conflict</b><p class="meta">Passed 11 Sep 2026 · 80%</p></div><span class="pill ok">Good to Sep 2027</span></div>
       </div>
     </div>
     <div>
       <div class="sec"><h2>Coming up</h2></div>
-      <div class="card">
-        <p><b>Safeguarding adults</b> needs a refresher by <b>4 March</b>. We will remind you 30 days before.</p>
-        <p class="meta" style="margin-top:8px">Refreshers are short. You can do them on your phone in about 10 minutes.</p>
-        <a class="btn ghost sm" href="#library" style="margin-top:12px">Browse all courses</a>
+      <div class="card" style="display:grid;gap:10px">
+        <p><b>B1 Safeguarding adults</b> needs a refresher by <b>4 March</b>. We will remind you 30 days before.</p>
+        <p><b>Competence check:</b> your manager will watch how you write a note on a visit on <b>8 January</b>.</p>
+        <p class="meta">Refreshers are short. You can do them on your phone, and every lesson has a Listen button.</p>
+        <a class="btn ghost sm" href="#library" style="justify-self:start">Browse all courses</a>
       </div>
     </div>
   </div>
 </section>
 
-<!-- 2. Course page -->
-<section class="screen" id="s-course">
-  <div class="head">
-    <div><p class="meta"><a href="#my">My training</a> › Course</p><h1>Writing good support notes</h1>
-    <p class="lede">Write notes that are clear, true and useful to the next person who reads them.</p></div>
-    <span class="pill due">Due 23 Dec</span>
-  </div>
-  <div class="course-layout">
-    <aside class="card"><ol class="steps" id="steps"></ol></aside>
-    <div class="card lesson" id="lesson"></div>
-  </div>
-</section>
+<!-- 2. Course: overview, lessons, assessment -->
+<section class="screen" id="s-course"><div id="course-root"></div></section>
 
 <!-- 3. Certificate and record -->
 <section class="screen" id="s-cert">
-  <div class="head"><div><h1>Certificate and record</h1><p class="lede">Your proof of what you passed, and when to do it again.</p></div>
+  <div class="head"><div><h1>Certificate and record</h1><p class="lede">Proof of what you passed, when to do it again, and whether a manager has seen you do it at work.</p></div>
   <button class="btn ghost" onclick="toast('In the real app this saves a PDF.')">Save as PDF</button></div>
   <div class="grid g2">
     <div class="cert">
       <div class="seal">✓</div>
-      <p class="meta">Pathway training record</p>
+      <p class="meta">Valor Housing · Pathway training record</p>
       <p class="name">Sam Rivers</p>
-      <p>passed</p>
-      <h2 style="font-size:24px;margin-top:4px">Writing good support notes</h2>
+      <p>completed</p>
+      <h2 style="font-size:24px;margin-top:4px">A4. Writing good support notes</h2>
       <dl>
-        <div><dt>Passed on</dt><dd>16 Dec 2026</dd></div>
-        <div><dt>Score</dt><dd>5 of 5</dd></div>
+        <div><dt>Completed on</dt><dd>16 Dec 2026</dd></div>
+        <div><dt>Assessment</dt><dd>100% (pass mark 80%)</dd></div>
         <div><dt>Refresher due</dt><dd>16 Dec 2028</dd></div>
-        <div><dt>Checked by</dt><dd>Manager: Jo Ade</dd></div>
+        <div><dt>Course version</dt><dd>1 · Nov 2026</dd></div>
       </dl>
-      <p class="fine">In-house training at Valor Housing. This is not an accredited qualification.</p>
+      <p class="fine">Internal learning written for Valor Housing staff. It is not accredited or approved by any regulator. Completing a course shows learning, not competence.</p>
     </div>
     <div class="card">
-      <h2>Sam's training record</h2>
-      <p class="meta" style="margin:4px 0 10px">Managers and auditors see the same list.</p>
-      <div style="overflow-x:auto"><table>
+      <h2>From learning to doing</h2>
+      <p class="meta" style="margin-top:4px">Each course has three steps. Auditors can see all three.</p>
+      <div class="steps3">
+        <div><span class="tick done">✓</span><p><b>Learned</b>: lessons and assessment passed on 16 Dec.</p></div>
+        <div><span class="tick done">✓</span><p><b>Reflected</b>: “I will write what happens next at the end of every note.”</p></div>
+        <div><span class="tick">3</span><p><b>Seen in practice</b>: Jo Ade (manager) will check 3 of Sam's notes and watch one visit. Booked for 8 Jan.</p></div>
+      </div>
+      <h3 style="margin-top:18px">Sam's training record</h3>
+      <div style="overflow-x:auto;margin-top:6px"><table>
         <thead><tr><th>Course</th><th>Passed</th><th>Next due</th></tr></thead>
         <tbody>
-          <tr><td>Writing good support notes</td><td>16 Dec 2026</td><td><span class="pill ok">Dec 2028</span></td></tr>
-          <tr><td>De-escalation</td><td>11 Sep 2026</td><td><span class="pill ok">Sep 2027</span></td></tr>
-          <tr><td>Professional boundaries</td><td>19 Jun 2026</td><td><span class="pill ok">Jun 2028</span></td></tr>
-          <tr><td>Safeguarding adults</td><td>4 Mar 2026</td><td><span class="pill due">4 Mar 2027</span></td></tr>
-          <tr><td>GDPR and confidentiality</td><td>2 Feb 2026</td><td><span class="pill ok">Feb 2027</span></td></tr>
-          <tr><td>Benefits basics</td><td>20 Jan 2026</td><td><span class="pill ok">Jan 2028</span></td></tr>
-          <tr><td>Lone working</td><td>–</td><td><span class="pill late">Late · 2 Dec</span></td></tr>
+          <tr><td>A4 Writing good support notes</td><td>16 Dec 2026</td><td><span class="pill ok">Dec 2028</span></td></tr>
+          <tr><td>A1 Introduction to supported housing</td><td>4 Nov 2026</td><td><span class="pill tag">Once only</span></td></tr>
+          <tr><td>D4 De-escalation and conflict</td><td>11 Sep 2026</td><td><span class="pill ok">Sep 2027</span></td></tr>
+          <tr><td>A2 Professional boundaries</td><td>19 Jun 2026</td><td><span class="pill ok">Jun 2028</span></td></tr>
+          <tr><td>B1 Safeguarding adults</td><td>4 Mar 2026</td><td><span class="pill due">4 Mar 2027</span></td></tr>
+          <tr><td>B9 Information sharing</td><td>2 Feb 2026</td><td><span class="pill ok">Feb 2027</span></td></tr>
+          <tr><td>A5 Lone working</td><td>–</td><td><span class="pill late">Late · 2 Dec</span></td></tr>
         </tbody>
       </table></div>
-      <h3 style="margin-top:18px">Attempts</h3>
-      <p class="meta">Writing good support notes: 1st try 3 of 5 on 10 Dec (not passed), 2nd try 5 of 5 on 16 Dec.</p>
+      <p class="meta" style="margin-top:10px">Attempts for A4: 1st try 60% on 10 Dec (not passed), 2nd try 100% on 16 Dec. 3 tries allowed, then talk to your manager.</p>
     </div>
   </div>
 </section>
@@ -305,7 +367,7 @@ select,input[type=date],input[type=number]{font:inherit;border:1px solid var(--l
   <div class="stats" style="min-width:280px">
     <div class="card" style="padding:10px"><b style="font:700 24px var(--font-head);color:var(--red-ink)">4</b><p class="meta">Late</p></div>
     <div class="card" style="padding:10px"><b style="font:700 24px var(--font-head);color:var(--amber-ink)">2</b><p class="meta">Due in 30 days</p></div>
-    <div class="card" style="padding:10px"><b style="font:700 24px var(--font-head);color:var(--green-ink)">82%</b><p class="meta">Up to date</p></div>
+    <div class="card" style="padding:10px"><b style="font:700 24px var(--font-head);color:var(--green-ink)">3</b><p class="meta">Checks to do</p></div>
   </div></div>
   <div class="mxwrap"><table class="mx" id="matrix"></table></div>
   <div class="legend"><span class="pill ok">✓ Done</span><span class="pill due">Due soon</span><span class="pill late">! Late</span><span class="pill new">To do</span><span class="pill tag">– Not needed</span></div>
@@ -317,25 +379,39 @@ select,input[type=date],input[type=number]{font:inherit;border:1px solid var(--l
       <div><p style="font-weight:600;font-size:15px;margin-bottom:6px">Who</p><div class="people" id="assign-people"></div></div>
       <label>Finish by<input type="date" value="2027-01-15"></label>
       <label style="display:flex;align-items:center;gap:8px;font-weight:500"><input type="checkbox" checked style="width:18px;height:18px;accent-color:var(--brand)"> Send them a message in Pathway</label>
+      <label style="display:flex;align-items:center;gap:8px;font-weight:500"><input type="checkbox" style="width:18px;height:18px;accent-color:var(--brand)"> Book a competence check after they pass</label>
       <button class="btn" id="assign-go">Give course</button>
     </div>
     <div class="card">
-      <h2>Refresher rules</h2>
-      <p class="meta" style="margin:4px 0 8px">How often each course must be done again. Pathway reminds staff and shows it red when late.</p>
-      <div id="rules"></div>
-      <div class="rule"><b>New starters must finish the core courses within</b><select><option>2 weeks</option><option selected>4 weeks</option><option>8 weeks</option></select></div>
-      <div class="rule"><b>Remind staff before it is due</b><select><option>14 days</option><option selected>30 days</option><option>60 days</option></select></div>
-      <div class="rule"><b>Pass mark for quizzes</b><select><option>3 of 5</option><option selected>4 of 5</option><option>5 of 5</option></select></div>
-      <button class="btn ghost sm" style="margin-top:10px" onclick="toast('Rules saved (mockup).')">Save rules</button>
+      <h2>Required by role</h2>
+      <p class="meta" style="margin:4px 0 8px">New staff get these courses automatically when they join. Tap a box to change it.</p>
+      <div style="overflow-x:auto"><table class="roles" id="roles"></table></div>
+      <div class="legend"><span class="pill ok">Required</span><span class="pill new">Recommended</span><span class="pill tag">Not needed</span></div>
     </div>
+  </div>
+  <div class="card" style="margin-top:12px">
+    <h2>Refresher rules</h2>
+    <p class="meta" style="margin:4px 0 8px">How often each course must be done again. Pathway reminds staff and shows it red when late.</p>
+    <div class="grid g2" style="gap:0 24px"><div id="rules"></div><div>
+      <div class="rule"><b>New starters must finish required courses within</b><select><option>2 weeks</option><option selected>4 weeks</option><option>8 weeks</option></select></div>
+      <div class="rule"><b>Remind staff before it is due</b><select><option>14 days</option><option selected>30 days</option><option>60 days</option></select></div>
+      <div class="rule"><b>Assessment pass mark</b><select><option>70%</option><option selected>80%</option><option>100%</option></select></div>
+      <div class="rule"><b>Tries before a manager talks to them</b><select><option>2</option><option selected>3</option><option>No limit</option></select></div>
+    </div></div>
+    <button class="btn ghost sm" style="margin-top:10px" onclick="toast('Rules saved (mockup).')">Save rules</button>
   </div>
 </section>
 
 <!-- 5. Library -->
 <section class="screen" id="s-library">
-  <div class="head"><div><h1>Course library</h1><p class="lede">12 starter courses for supported housing. Each one is short lessons, a "try it" and a 5-question quiz.</p></div></div>
-  <div class="chips" id="chips"></div>
-  <div class="lib" id="lib"></div>
+  <div class="head"><div><h1>Course library</h1><p class="lede">22 courses for supported housing staff, in 4 groups. Each has short lessons, a Listen button, “try it” activities and a final assessment.</p></div></div>
+  <div class="filters">
+    <div class="chips" id="chips"></div>
+    <select id="lvl" aria-label="Level"><option value="">Any level</option><option>Foundation</option><option>Intermediate</option></select>
+    <select id="prog" aria-label="Progress"><option value="">Any progress</option><option value="none">Not started</option><option value="doing">In progress</option><option value="done">Completed</option></select>
+    <label class="toggle"><input type="checkbox" id="req"> Required for me</label>
+  </div>
+  <div id="lib"></div>
 </section>
 
 <!-- 6. Links to the app -->
@@ -345,31 +421,33 @@ select,input[type=date],input[type=number]{font:inherit;border:1px solid var(--l
     <div class="card">
       <p class="step-label">1 · Note check</p>
       <h3 style="margin:6px 0">Session note, 12 Dec · Flat 3</h3>
-      <p class="note">Saw resident. All fine. Engaged well. Will follow up.</p>
+      <p class="note" style="line-height:1.5">Saw resident. All fine. Engaged well. Will follow up.</p>
       <p class="flag" style="margin-top:10px">⚑ Vague note: it does not say what was talked about, or what happens next.</p>
     </div>
     <div class="arrow" aria-hidden="true">→</div>
     <div class="card">
       <p class="step-label">2 · Manager sees a suggestion</p>
       <h3 style="margin:6px 0">Sam has 3 vague notes this month</h3>
-      <p class="meta">Suggested course: <b>Writing good support notes</b> (4 lessons, 20 min).</p>
+      <p class="meta">Suggested course: <b>A4 Writing good support notes</b> (6 lessons, 30 min).</p>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn sm" onclick="toast('Course given to Sam, due in 7 days.')">Give to Sam</button><button class="btn ghost sm" onclick="toast('Dismissed. No course given.')">Not now</button></div>
     </div>
     <div class="arrow" aria-hidden="true">→</div>
     <div class="card">
-      <p class="step-label">3 · Sam's training</p>
-      <h3 style="margin:6px 0">Shows up in My training</h3>
-      <p class="why">Suggested by your manager after a note check found some vague notes.</p>
-      <p class="meta" style="margin-top:8px">When Sam passes, the note check shows "Training done 16 Dec" next to the flag.</p>
+      <p class="step-label">3 · Learn, then check</p>
+      <h3 style="margin:6px 0">Sam passes, then the manager checks 3 notes</h3>
+      <p class="why">Your manager suggested this after a note check found some vague notes.</p>
+      <p class="meta" style="margin-top:8px">The note check then shows “Training done 16 Dec · notes checked 8 Jan” next to the flag.</p>
     </div>
   </div>
 
   <div class="sec"><h2>Other links</h2></div>
   <div class="grid g2">
-    <div class="card"><h3>Safeguarding concern logged</h3><p class="meta">If the worker's safeguarding training is out of date, the manager sees "Refresher due" on the concern.</p></div>
-    <div class="card"><h3>Before a first lone visit</h3><p class="meta">A gentle stop: "Lone working is not done yet. Ask your manager before you visit alone."</p></div>
+    <div class="card"><h3>Safeguarding concern logged</h3><p class="meta">If the worker's B1 Safeguarding is out of date, the manager sees “Refresher due” on the concern.</p></div>
+    <div class="card"><h3>Before a first lone visit</h3><p class="meta">A gentle stop: “A5 Lone working is not done yet. Ask your manager before you visit alone.”</p></div>
+    <div class="card"><h3>Policies</h3><p class="meta">Each course links to the Valor policy it teaches. When a policy changes, staff get a short “what changed” lesson.</p></div>
+    <div class="card"><h3>Supervision</h3><p class="meta">Reflections from courses show in the next supervision, so the manager can talk about them.</p></div>
     <div class="card"><h3>Session tools</h3><p class="meta">Tools like the Charter of Rights talk or a move-on plan link to the course that explains them.</p></div>
-    <div class="card"><h3>Audit pack</h3><p class="meta">Auditors can download the team training matrix and each person's record with dates.</p></div>
+    <div class="card"><h3>Audit pack</h3><p class="meta">Auditors can download the team matrix and each person's record: learned, reflected and seen in practice.</p></div>
   </div>
 </section>
 </main>
@@ -379,64 +457,230 @@ select,input[type=date],input[type=number]{font:inherit;border:1px solid var(--l
 const $ = s => document.querySelector(s);
 const toast = t => { const el = $('#toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 2600); };
 
-// ---- Course library (fictional, in-house outlines) ----
+// ---- Course library: in-house draft outlines. c = group, v = level, m = minutes, r = refresher months (0 = once), req = required for support workers ----
+const GROUPS = {sh:['Supported housing','🏠'], sg:['Safeguarding','🛡️'], hs:['Health & safety','🦺'], ld:['Leadership','🧭']};
 const COURSES = [
-  {t:'Safeguarding adults', i:'🛡️', a:'Safety', m:30, r:12, d:'Spot abuse and neglect, and know who to tell and when.', l:['The six safeguarding principles','Types of abuse and the signs','When someone tells you something','Raising a concern and making a referral','Writing it down'], s:'Care Act 2014, Making Safeguarding Personal'},
-  {t:'Professional boundaries', i:'🤝', a:'Practice', m:20, r:24, d:'Be warm and helpful without becoming a friend.', l:['What a boundary is','Gifts, money and favours','Phones and social media','When a boundary slips']},
-  {t:'Writing good support notes', i:'📝', a:'Practice', m:20, r:24, d:'Write notes that are clear, true and useful to the next reader.', l:['What a good note looks like','Facts, not opinions','Say what happens next','Words to avoid']},
-  {t:'Trauma-informed practice', i:'🌱', a:'Practice', m:30, r:24, d:'Understand how past harm can shape how people act today.', l:['Safety, trust and choice','Triggers and the stress response','Words that help, words that hurt','Looking after yourself']},
-  {t:'Mental Capacity Act basics', i:'⚖️', a:'Rights', m:25, r:24, d:'Start by assuming people can decide, and know when to check.', l:['The five principles','What "capacity" means','When you might have doubts','Best interests and who decides'], s:'Mental Capacity Act 2005'},
-  {t:'Lone working', i:'🚪', a:'Safety', m:20, r:12, d:'Stay safe when you visit someone on your own.', l:['Plan the visit','Check in and check out','Spotting risk at the door','If something goes wrong']},
-  {t:'Cuckooing and exploitation', i:'🏠', a:'Safety', m:25, r:12, d:'Spot when someone’s home or life is being taken over by others.', l:['What cuckooing is','Signs in the home','County lines and debt','Who to tell and how']},
-  {t:'Drugs and overdose awareness', i:'💊', a:'Safety', m:25, r:12, d:'Know the signs of overdose and what to do straight away.', l:['Common drugs and their risks','Signs of an overdose','Naloxone and calling 999','Talking about safer use']},
-  {t:'Benefits basics', i:'💷', a:'Housing', m:25, r:24, d:'Help residents keep their income and rent paid.', l:['Universal Credit in plain words','Housing Benefit in supported housing','PIP and other help','Sanctions: what to do']},
-  {t:'GDPR and confidentiality', i:'🔒', a:'Rights', m:20, r:12, d:'Keep residents’ information safe and share it only when right.', l:['What personal data is','Need to know','Sharing safely','If data gets lost or sent wrong'], s:'UK GDPR'},
-  {t:'De-escalation', i:'🕊️', a:'Safety', m:25, r:12, d:'Calm a tense moment and keep everyone safe.', l:['Spotting rising tension','Calm voice, calm body','Giving real choices','After the incident']},
-  {t:'Move-on planning', i:'🧭', a:'Housing', m:25, r:36, d:'Help residents get ready for a home of their own.', l:['Start planning from day one','Skills for living alone','Finding and keeping a home','The last weeks and after'], s:'Charter of Rights'},
+  {k:'A1', t:'Introduction to supported housing', c:'sh', v:'Foundation', m:30, r:0, req:1, d:'What supported housing is, who lives here, how it is paid for and where your job fits.',
+   l:['What supported housing is','Who lives here and why','How it is paid for','Who checks we do a good job','Where your job fits'],
+   o:['Explain supported exempt accommodation in plain words','Know who checks the quality of our homes and support','Describe your part in a resident’s support'], s:['Supported Housing (Regulatory Oversight) Act 2023','Birmingham Charter of Rights']},
+  {k:'A2', t:'Professional boundaries', c:'sh', v:'Foundation', m:25, r:24, req:1, d:'Be warm and helpful without becoming a friend: gifts, phones, social media and speaking up.',
+   l:['A helping relationship, not a friendship','Gifts, money and favours','Phones, social media and meeting outside work','Noticing drift and speaking up'],
+   o:['Explain why boundaries keep residents and you safe','Spot risks like gifts, money and social media','Report a worry about yourself or a colleague'], s:['Valor staff policy video 06: Professional boundaries','Valor staff policy video 08: Whistleblowing']},
+  {k:'A3', t:'Person-centred and trauma-informed support', c:'sh', v:'Foundation', m:30, r:24, req:1, d:'Put the person first: choice, strengths and safety, and how past harm shapes today.',
+   l:['Start with the person, not the problem','The five capacity principles','Safety, trust and choice','Triggers and the stress response','Looking after yourself'],
+   o:['Talk about strengths, not only problems','Start by assuming people can make their own choices','Stay calm and helpful when someone is triggered'], s:['Mental Capacity Act 2005','Care Act 2014']},
+  {k:'A4', t:'Writing good support notes', c:'sh', v:'Foundation', m:30, r:24, req:1, built:1, d:'Write notes that are clear, true and respectful, and keep them safe.',
+   l:['What a good note looks like','Facts, not opinions','Use the person’s own words','Say what happens next','Words to avoid','Who can read your notes'],
+   o:['Write a note that says what happened, what was said, what you did and what is next','Use facts and the resident’s own words, not opinions','Know who can read notes and how to keep them safe'], s:['Valor Data Protection and UK GDPR Policy','UK GDPR (residents can ask to see their records)']},
+  {k:'A5', t:'Lone working and personal safety', c:'hs', v:'Foundation', m:20, r:12, req:1, d:'Plan visits, check in and out, and know what to do if things go wrong.',
+   l:['Risk-check before you go','Check in, check out','Reading the situation at the door','Leaving safely and reporting it'],
+   o:['Do a pre-visit risk check','Use the check-in system on every visit','Leave and report it if you feel unsafe'], s:['Valor Lone Working Policy (version 1.0, review Jan 2027)','Valor staff policy video 02: Lone working']},
+  {k:'A6', t:'Equality, diversity and inclusion', c:'sh', v:'Foundation', m:20, r:12, req:1, d:'Treat everyone fairly, make reasonable adjustments and challenge bias safely.',
+   l:['The nine protected characteristics','Treating people fairly','Reasonable adjustments','Challenging bias safely'],
+   o:['Name the protected characteristics','Spot unfair treatment','Suggest a reasonable adjustment'], s:['Equality Act 2010','Valor staff policy video 07: Equality, diversity and inclusion']},
+  {k:'B1', t:'Safeguarding adults', c:'sg', v:'Foundation', m:30, r:12, req:1, d:'Spot abuse and neglect, and raise a concern the same day.',
+   l:['The six safeguarding principles','Types of abuse and the signs','When someone tells you something','Raising a concern the same day','Writing it down'],
+   o:['Spot the signs of abuse and neglect','Respond well when someone tells you something','Raise a concern the same day'], s:['Care Act 2014','Making Safeguarding Personal','Valor staff policy video 01: Safeguarding']},
+  {k:'B3', t:'Domestic abuse', c:'sg', v:'Foundation', m:20, r:24, req:1, d:'Understand domestic abuse and coercive control, and help someone make a safety plan.',
+   l:['What domestic abuse is','Coercive control','Asking safely','Safety planning'],
+   o:['Recognise coercive control','Ask about abuse in a safe way','Help make a simple safety plan'], s:['Domestic Abuse Act 2021']},
+  {k:'B4', t:'Exploitation, cuckooing and county lines', c:'sg', v:'Foundation', m:25, r:12, req:1, d:'Spot when someone’s home or life is being taken over by others.',
+   l:['What cuckooing is','Signs in the home','County lines and debt','Modern slavery','Who to tell and how'],
+   o:['Spot when a home is being taken over','Know the signs of county lines and debt bondage','Report quickly and safely'], s:['Modern Slavery Act 2015']},
+  {k:'B5', t:'Prevent awareness', c:'sg', v:'Foundation', m:15, r:12, req:1, d:'Notice if someone may be drawn into extremism, and share a worry the right way.',
+   l:['What Prevent is','Signs someone is being drawn in','Sharing a concern'],
+   o:['Explain what Prevent is for','Notice worrying changes','Know who to tell'], s:['Prevent duty guidance']},
+  {k:'B7', t:'Suicide and self-harm awareness', c:'sg', v:'Foundation', m:20, r:12, req:1, d:'Notice distress, ask directly about suicide, and get help fast.',
+   l:['Noticing distress','Asking directly is safe','Getting help fast','After a crisis'],
+   o:['Notice signs someone is struggling','Ask about suicide clearly and kindly','Get the right help quickly'], s:['Valor Emergency Response Policy']},
+  {k:'B8', t:'Missing residents and welfare checks', c:'sg', v:'Foundation', m:15, r:12, req:1, d:'What to do when a resident can’t be found or doesn’t answer.',
+   l:['When to worry','Doing a safe welfare check','Who to call and when','Writing it down'],
+   o:['Know when someone counts as missing','Do a safe welfare check','Call the right people in the right order'], s:['Valor Emergency Response Policy']},
+  {k:'B9', t:'Information sharing and confidentiality', c:'sg', v:'Foundation', m:20, r:12, req:1, d:'Keep residents’ information safe, and share it only when it is right.',
+   l:['What personal data is','Need to know','Sharing to keep someone safe','If data goes to the wrong place'],
+   o:['Know what counts as personal data','Share only what is needed','Report a data mistake straight away'], s:['UK GDPR','Valor Data Protection and UK GDPR Policy','Valor staff policy video 03']},
+  {k:'C1', t:'Fire safety in shared housing', c:'hs', v:'Foundation', m:20, r:12, req:1, d:'Stop fires starting, keep escape routes clear, and know what to do when the alarm sounds.',
+   l:['Stopping fires starting','Keep escape routes clear','When the alarm sounds','Personal evacuation plans'],
+   o:['Spot fire risks in a room','Check escape routes on every visit','Follow the evacuation plan'], s:['Valor Fire Safety and Explosion Risk Policy','Valor staff policy video 05']},
+  {k:'C5', t:'Drugs, alcohol and overdose', c:'hs', v:'Foundation', m:25, r:24, req:1, d:'Know the signs of overdose, how to respond, and how to talk about safer use.',
+   l:['Common drugs and their risks','Signs of an overdose','Naloxone and calling 999','Talking about safer use'],
+   o:['Spot the signs of an overdose','Know when to give naloxone and call 999','Talk about safer use without judging'], s:['Valor Emergency Response Policy']},
+  {k:'C8', t:'Medication awareness', c:'hs', v:'Foundation', m:15, r:12, req:1, d:'Prompting is not giving: safe storage and what to do when things go wrong.',
+   l:['Prompting is not giving','Safe storage','When something goes wrong'],
+   o:['Know the difference between prompting and giving','Check medicines are stored safely','Report a mistake the right way'], s:['Valor First Aid Policy']},
+  {k:'D4', t:'De-escalation and conflict', c:'sh', v:'Foundation', m:25, r:12, req:1, d:'Calm a tense moment, handle conflict between residents, and keep everyone safe.',
+   l:['Spotting rising tension','Calm voice, calm body','Giving real choices','Conflict between residents','After the incident'],
+   o:['Spot tension early','Use calm words and body language','Know when to leave and get help'], s:['Valor staff policy video 09: Incidents and ASB']},
+  {k:'D5', t:'Mental health awareness', c:'sh', v:'Foundation', m:25, r:12, req:1, d:'Common mental health problems in plain words, and how to help in a crisis.',
+   l:['Common conditions in plain words','Spotting a crisis','Getting the right help','Supporting someone day to day'],
+   o:['Describe common mental health problems simply','Spot when someone is in crisis','Know where to get help'], s:['Mental Health Act 1983 (awareness only)']},
+  {k:'D7', t:'Benefits, budgeting and keeping a home', c:'sh', v:'Foundation', m:25, r:12, req:0, d:'Help residents claim what they are owed, manage money and keep their home.',
+   l:['Universal Credit in plain words','Housing Benefit in supported housing','PIP and other help','Budgeting and debt','Sanctions: what to do'],
+   o:['Explain the main benefits simply','Help someone make a budget','Know what to do about a sanction'], s:['GOV.UK benefits guidance']},
+  {k:'D8', t:'Move-on planning', c:'sh', v:'Foundation', m:25, r:24, req:0, d:'Help residents get ready for a home of their own.',
+   l:['Start from day one','Skills for living alone','Finding a home and council duties','The last weeks and after'],
+   o:['Start move-on planning early','Build skills for living alone','Explain how the council can help'], s:['Housing Act 1996 Part 7 (awareness)','Birmingham Charter of Rights']},
+  {k:'E1', t:'Supervision: giving and receiving it', c:'ld', v:'Intermediate', m:30, r:24, req:0, d:'Run regular, reflective supervision that supports staff and protects residents.',
+   l:['Planning a supervision','Reflective questions','Wellbeing and workload','Writing it up with actions'],
+   o:['Plan and run a good supervision','Ask questions that help people reflect','Record actions and follow them up'], s:['Valor staff policy video 10: Training, supervision and wellbeing']},
+  {k:'E5', t:'Quality, audits and evidence', c:'ld', v:'Intermediate', m:30, r:12, req:0, d:'Check the quality of support and records, fix problems and keep evidence ready.',
+   l:['What good looks like','Auditing notes and plans','Fixing problems','Evidence for the council'],
+   o:['Audit notes against a clear standard','Turn findings into actions','Keep evidence ready for checks'], s:['Valor Quality Assurance Framework and Procedure']},
 ];
-const every = r => r === 12 ? 'Every year' : `Every ${r / 12} years`;
+const byKey = k => COURSES.find(c => c.k === k);
+const every = r => !r ? 'Once only' : r === 12 ? 'Every year' : `Every ${r / 12} years`;
+// Sam's progress: done = completed, doing = lessons done so far
+const MINE = {A1:'done', A2:'done', B1:'done', B9:'done', D4:'done', D7:'done', A6:'done', A4:3, A5:1};
 
-let filter = 'All';
+let grp = '';
 function drawLibrary() {
-  $('#chips').innerHTML = ['All','Safety','Practice','Rights','Housing'].map(c => `<button class="${c === filter ? 'on' : ''}">${c}</button>`).join('');
-  $('#chips').querySelectorAll('button').forEach(b => b.onclick = () => { filter = b.textContent; drawLibrary(); });
-  $('#lib').innerHTML = COURSES.filter(c => filter === 'All' || c.a === filter).map(c => `
-    <article class="card">
-      <div style="display:flex;gap:10px;align-items:center"><span class="ico-big" aria-hidden="true">${c.i}</span><h3>${c.t}</h3></div>
-      <p class="meta">${c.d}</p>
-      <ol>${c.l.map(x => `<li>${x}</li>`).join('')}</ol>
-      <div class="foot"><span class="pill tag">${c.a}</span><span class="pill tag">${c.m} min</span><span class="pill tag">${every(c.r)}</span>${c.s ? `<span class="pill new">Links to: ${c.s}</span>` : ''}</div>
-    </article>`).join('');
+  $('#chips').innerHTML = [['','All']].concat(Object.entries(GROUPS).map(([k, g]) => [k, g[0]])).map(([k, n]) => `<button data-g="${k}" class="${k === grp ? 'on' : ''}">${n}</button>`).join('');
+  $('#chips').querySelectorAll('button').forEach(b => b.onclick = () => { grp = b.dataset.g; drawLibrary(); });
+  const lvl = $('#lvl').value, prog = $('#prog').value, req = $('#req').checked;
+  const list = COURSES.filter(c => (!grp || c.c === grp) && (!lvl || c.v === lvl) && (!req || c.req) &&
+    (!prog || (prog === 'done' ? MINE[c.k] === 'done' : prog === 'doing' ? typeof MINE[c.k] === 'number' : !MINE[c.k])));
+  const html = Object.keys(GROUPS).map(g => {
+    const cs = list.filter(c => c.c === g); if (!cs.length) return '';
+    return `<div class="grouph cat-${g}"><i></i><h2>${GROUPS[g][0]}</h2><span class="meta">${cs.length} courses</span></div><div class="lib">${cs.map(card).join('')}</div>`;
+  }).join('');
+  $('#lib').innerHTML = html || '<p class="card">No courses match. Try fewer filters.</p>';
+  $('#lib').querySelectorAll('[data-open]').forEach(b => b.onclick = () => openCourse(b.dataset.open));
 }
+function card(c) {
+  const st = MINE[c.k];
+  const status = st === 'done' ? '<span class="pill ok">✓ Completed</span>' : typeof st === 'number' ? `<span class="pill due">${st} of ${c.l.length} done</span>` : '<span class="meta">Not started</span>';
+  return `<article class="card lcard cat-${c.c}"><div class="band"></div><div class="in">
+    <div class="row"><span class="kicker">${GROUPS[c.c][1]} ${GROUPS[c.c][0]}</span>${c.req ? '<span class="pill ok">Required</span>' : ''}</div>
+    <h3><span class="code">${c.k}.</span> ${c.t}</h3>
+    <p class="meta">${c.d}</p>
+    <div class="metas"><span>⏱ ${c.m} min</span><span>${c.l.length} lessons</span><span>${c.v}</span><span>${every(c.r)}</span></div>
+    <div class="foot">${status}<button class="btn sm ${st === 'done' ? 'ghost' : ''}" data-open="${c.k}">${st === 'done' ? 'Revisit' : st ? 'Carry on' : 'View course'}</button></div>
+  </div></article>`;
+}
+['#lvl', '#prog', '#req'].forEach(s => $(s).onchange = drawLibrary);
 
-// ---- Course page: 4 lessons then quiz ----
+// ---- A4 in full: modules, lessons, try-its, assessment ----
+const MODS = [{t:'Why notes matter', ls:[0]}, {t:'Writing it well', ls:[1, 2, 3]}, {t:'Keeping it fair and safe', ls:[4, 5]}];
 const LESSONS = [
-  {t:'What a good note looks like', body:`<p>A support note is for the <b>next person</b> who reads it. That might be you next week, a new worker, your manager or an auditor.</p><p>A good note answers four questions: <b>What happened? What did the person say? What did you do? What happens next?</b></p>`, video:'What a good note looks like · 2 min',
-   try:{q:'Which note is more useful?', a:['Saw Alex. All fine.','Saw Alex at 2pm in his flat. He said he is sleeping better. We booked his GP visit for Friday.'], right:1, why:'The second note says when, what Alex said, and what happens next.'}},
-  {t:'Facts, not opinions', body:`<p>Write what you <b>saw and heard</b>, not what you think it means.</p><p>Instead of “He was drunk”, write: “He smelled of alcohol. His speech was slurred. He said he had 4 cans.”</p>`, video:'Facts, not opinions · 3 min',
-   try:{q:'Which one is a fact?', a:['Bea was being difficult.','Bea said “leave me alone” and shut the door.'], right:1, why:'The second one says exactly what happened. Anyone reading it gets the same picture.'}},
-  {t:'Say what happens next', body:`<p>Every note should end with a <b>next step</b>: who will do what, and by when.</p><p>If nothing needs to happen, say so: “No action needed. Next visit Tuesday.”</p>`, video:'Next steps · 2 min',
-   try:{q:'Pick the best ending.', a:['Will follow up.','I will call the job centre about his UC journal by Thursday.'], right:1, why:'It says who, what and when. “Will follow up” could mean anything.'}},
-  {t:'Words to avoid', body:`<p>Some words feel useful but say very little. Watch out for: <b>fine, OK, engaged, as usual, aggressive, non-compliant</b>.</p><p>If you use one, add what you mean: “engaged” → “talked for 20 minutes about his bills”.</p>`, video:'Words to avoid · 2 min',
-   try:{q:'Which word needs more detail?', a:['“Engaged well”','“Asked for help with her rent letter”'], right:0, why:'“Engaged well” does not tell the reader what actually happened.'}},
+  {t:'What a good note looks like', video:'What a good note looks like · 2 min',
+   body:`<p>A support note is for the <b>next person</b> who reads it. That might be you next week, a new worker, your manager, an auditor, or the resident.</p><p>A good note answers four questions: <b>What happened? What did the person say? What did you do? What happens next?</b></p><p>Write it the same day, while you still remember.</p>`,
+   keys:['Write for the next reader','Answer the four questions','Write it the same day'],
+   words:[['Record','Something written down to keep, like a support note.'],['Factual','Only things that really happened, that you saw or heard.']],
+   try:{type:'pick', q:'Which note is more useful?', a:['Saw Alex. All fine.','Saw Alex at 2pm in his flat. He said, “I’m sleeping better.” We booked his GP visit for Friday 10am. I will remind him on Thursday.'], right:1, why:'The second note says when, what Alex said, and what happens next.'}},
+  {t:'Facts, not opinions', video:'Facts, not opinions · 3 min',
+   body:`<p>Write what you <b>saw and heard</b>, not what you think it means. Opinions can be wrong, and they can follow a person for years.</p><p>Instead of “He was drunk”, write: “He smelled of alcohol. His speech was slurred. He said he had 4 cans.”</p>`,
+   keys:['Write what you saw and heard','Leave out guesses about why','If you must give a view, say it is your view'],
+   words:[['Opinion','What you think or believe. It might not be true.'],['Observe','To watch and notice carefully.']],
+   try:{type:'pick', q:'Which one is a fact?', a:['Bea was being difficult.','Bea said “leave me alone” and shut the door.'], right:1, why:'The second one says exactly what happened. Anyone reading it sees the same picture.'}},
+  {t:'Use the person’s own words', video:'The resident’s voice · 2 min',
+   body:`<p>Short quotes show what matters to the person. “I want to see my son at Christmas” tells us much more than “wants family contact”.</p><p>Put their words in <b>quote marks</b>. Write what they want, not only what you think they need.</p>`,
+   keys:['Use quote marks for their words','Write what they want, in their words','Record when they disagree with you'],
+   words:[['Quote marks','The marks “ ” around words someone really said.'],['Resident voice','What the resident thinks and wants, in their own words.']],
+   try:{type:'pick', q:'Which note shows the resident’s voice best?', a:['Discussed goals. Resident wants to work.','Kit said, “I want a job in a kitchen, like before.” We looked at two cooking courses.'], right:1, why:'Kit’s own words show what they want and why. The next worker can build on it.'}},
+  {t:'Say what happens next', video:'Next steps · 2 min',
+   body:`<p>Every note should end with a <b>next step</b>: who will do what, and by when.</p><p>If nothing needs to happen, say so: “No action needed. Next visit Tuesday.”</p>`,
+   keys:['Who will do it','What they will do','By when'],
+   words:[['Action','A job that someone has agreed to do.']],
+   try:{type:'pick', q:'Pick the best ending.', a:['Will follow up.','I will call the job centre about his UC journal by Thursday.'], right:1, why:'It says who, what and when. “Will follow up” could mean anything.'}},
+  {t:'Words to avoid', video:'Words to avoid · 2 min',
+   body:`<p>Some words feel useful but say very little, or they judge the person. Watch out for: <b>fine, OK, engaged, as usual, aggressive, kicked off, non-compliant</b>.</p><p>Say what actually happened: “engaged” → “talked for 20 minutes about his bills”. “Kicked off” → “shouted and threw a cup at the wall. No one was hurt.”</p>`,
+   keys:['Swap vague words for what happened','Describe behaviour, don’t label the person','Write it so the resident would think it is fair'],
+   words:[['Vague','Not clear. The reader can’t tell what really happened.'],['Label','A word that sums up a person, like “difficult”. Avoid it.']],
+   try:{type:'tap', q:'Tap the 4 vague or judging parts of this note.', parts:[['Saw Jo. ',0],['Was fine.',1],[' ',0],['Engaged well.',1],[' Later ',0],['kicked off',1],[' about rent. ',0],['Will follow up.',1]], why:'“Fine”, “engaged well”, “kicked off” and “will follow up” don’t tell the reader what happened or what is next.'}},
+  {t:'Who can read your notes', video:'Keeping notes safe · 3 min',
+   body:`<p>Many people can read a note: your manager, other workers, auditors, the council and the resident. Under UK GDPR, residents can ask to see what we write about them.</p><p>Only write what is needed. Don’t name other residents; write “another resident”. Write notes in Pathway, never on WhatsApp, paper in your car or your own phone.</p>`,
+   keys:['Residents can ask to see their notes','Only write what is needed','Pathway only: no WhatsApp, no paper'],
+   policy:['Valor Data Protection and UK GDPR Policy','Read the policy · version from Dec 2026'],
+   words:[['Personal data','Any information about a person that tells you who they are.'],['UK GDPR','The law about keeping people’s information safe.']],
+   try:{type:'pick', q:'Where should you write a support note?', a:['A WhatsApp message to your manager','In Pathway, on the resident’s record','On paper, typed up at the end of the week'], right:1, why:'Pathway keeps notes safe, shows who wrote them, and keeps them with the resident’s record.'},
+   reflect:'Write one thing you will do differently in your next note. Your manager will see it in supervision.'},
 ];
 const QUIZ = [
-  {q:'Who is a support note for?', a:['Only you','The next person who reads it','Nobody, it is just a form'], right:1, why:'Notes are for the next reader: a colleague, your manager or an auditor.'},
+  {q:'Who is a support note for?', a:['Only you','The next person who reads it, including the resident','Nobody, it is just a form'], right:1, why:'Notes are for the next reader: a colleague, your manager, an auditor or the resident.'},
   {q:'You think a resident was drunk. What should you write?', a:['“He was drunk.”','“Smelled of alcohol, speech slurred, said he had 4 cans.”','Nothing, it is private.'], right:1, why:'Write what you saw and heard, not your opinion.'},
-  {q:'A good note always ends with…', a:['How you felt','What happens next','Your opinion of the resident'], right:1, why:'Say who will do what, and by when.'},
-  {q:'When should you write the note?', a:['The same day, soon after the visit','At the end of the week','Only if something goes wrong'], right:0, why:'The sooner you write it, the more you remember.'},
-  {q:'Which of these is too vague?', a:['“Engaged well.”','“Asked for help with his UC journal.”','“Said: I want to see my son.”'], right:0, why:'“Engaged well” does not say what happened.'},
+  {q:'A good note always ends with…', a:['How you felt','What happens next: who, what and when','Your opinion of the resident'], right:1, why:'Say who will do what, and by when.'},
+  {q:'You talked to Kit about work. Which is best?', a:['“Discussed work.”','Kit said, “I want a job in a kitchen.”','“Kit is not motivated.”'], right:1, why:'Kit’s own words show what matters to them.'},
+  {q:'Where should support notes be written?', a:['WhatsApp','Pathway','A notebook in your bag'], right:1, why:'Only in Pathway, where they are safe and kept with the record.'},
 ];
-let step = 2, done = new Set([0, 1]), qi = 0, answers = [];
+let cur = 'A4', view = 'overview', step = 3, done = new Set([0, 1, 2]), qi = 0, answers = [], attempt = 1;
 
-function drawSteps() {
-  const items = LESSONS.map((l, i) => ({t: l.t, i})).concat([{t: 'Quiz · 5 questions', i: 4}]);
-  $('#steps').innerHTML = items.map(x => `<li class="${done.has(x.i) ? 'done' : ''}"><button class="${x.i === step ? 'on' : ''}" data-i="${x.i}"><span class="n">${done.has(x.i) ? '✓' : x.i + 1}</span>${x.t}</button></li>`).join('');
-  $('#steps').querySelectorAll('button').forEach(b => b.onclick = () => { step = +b.dataset.i; drawLesson(); });
+function openCourse(k) { cur = k; view = 'overview'; location.hash === '#course' ? drawCourse() : (location.hash = 'course'); }
+document.querySelectorAll('[data-open]').forEach(a => a.addEventListener('click', () => { cur = a.dataset.open; view = 'overview'; }));
+
+function listen(text) {
+  if (!('speechSynthesis' in window)) return toast('Listen is not available on this device.');
+  speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = 'en-GB'; u.rate = .9; speechSynthesis.speak(u);
 }
+
+function drawCourse() {
+  const c = byKey(cur), root = $('#course-root');
+  root.className = 'cat-' + c.c;
+  if (view === 'overview') return drawOverview(c, root);
+  if (view === 'quiz') return drawQuiz(c, root);
+  drawLesson(c, root);
+}
+
+function drawOverview(c, root) {
+  const st = MINE[c.k], mods = c.built ? MODS : [{t:'Lessons', ls:c.l.map((_, i) => i)}];
+  const isDone = i => c.built ? done.has(i) : st === 'done' || (typeof st === 'number' && i < st);
+  const btn = st === 'done' ? 'Revisit the course' : (c.built ? done.size : st) ? 'Carry on' : 'Start the course';
+  root.innerHTML = `
+    <p class="crumbs"><a href="#library">Course library</a> › ${c.k}. ${c.t}</p>
+    <div class="card ov-hero">
+      <div class="banner"><span class="big" aria-hidden="true">${GROUPS[c.c][1]}</span><small>${GROUPS[c.c][0]} · ${c.k}</small></div>
+      <div class="ov-body">
+        <p class="kicker">${GROUPS[c.c][0]}</p>
+        <h1>${c.k}. ${c.t}</h1>
+        <p>${c.d}</p>
+        <div class="metas"><span>⏱ ${c.m} min</span><span>${c.l.length} lessons</span><span>${c.v}</span><span>Final assessment · pass mark 80%</span><span>Certificate</span><span>${every(c.r)}</span></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px"><button class="btn" id="go">${btn}</button><button class="btn ghost" onclick="listen(${JSON.stringify(c.t + '. ' + c.d)})">🔊 Listen</button></div>
+        <p class="version">Version 1 · published Nov 2026 · owner: Quality lead · next review Nov 2027</p>
+      </div>
+    </div>
+    <div class="grid side2" style="margin-top:12px">
+      <div class="grid">
+        <div class="card"><h2>What you will learn</h2><ul class="learn">${c.o.map(x => `<li>${x}</li>`).join('')}</ul></div>
+        <div class="card"><h2>Course content</h2>
+          ${mods.map((m, mi) => `<div class="mod"><div class="mod-h"><span>${mods.length > 1 ? `${mi + 1}. ` : ''}${m.t}</span><span class="meta">${m.ls.filter(isDone).length} of ${m.ls.length} done</span></div>
+            <ol>${m.ls.map(i => `<li><span class="tick ${isDone(i) ? 'done' : ''}">${isDone(i) ? '✓' : i + 1}</span>${c.l[i]}</li>`).join('')}</ol></div>`).join('')}
+          <p class="assess">📝 Final assessment after the lessons: 5 questions, pass mark 80%, 3 tries.</p>
+        </div>
+      </div>
+      <div class="grid" style="align-content:start">
+        <div class="card"><h3>Who it is for</h3><p class="meta" style="margin-top:4px">${c.c === 'ld' ? 'Managers and team leaders.' : 'All staff who work with residents, including housing officers and maintenance staff.'}</p>
+          <p style="margin-top:8px">${c.req ? '<span class="pill ok">Required for support workers</span>' : '<span class="pill new">Recommended</span>'}</p></div>
+        <div class="card"><h3>Our policies and sources</h3><ul style="margin:6px 0 0;padding-left:20px;font-size:15px">${c.s.map(x => `<li>${x}</li>`).join('')}</ul></div>
+        <div class="card"><h3>After you pass</h3><p class="meta" style="margin-top:4px">Your manager checks you can do it at work, for example by reading your notes or joining a visit.</p></div>
+        <p class="fine">Internal learning written for Valor Housing staff. It is not accredited or approved by any regulator, and it is not legal advice. Completing a course shows learning, not competence.</p>
+      </div>
+    </div>`;
+  root.querySelector('#go').onclick = () => {
+    if (!c.built) return toast(`Only A4 has full lessons in this mockup. ${c.k} would work the same way.`);
+    view = 'lesson'; if (step > 5) step = 0; drawCourse(); scrollTo(0, 0);
+  };
+}
+
+function toc() {
+  return MODS.map((m, mi) => `<p class="mh">${mi + 1}. ${m.t}</p>` + m.ls.map(i => `<button class="${view === 'lesson' && i === step ? 'on' : ''}" data-i="${i}"><span class="tick ${done.has(i) ? 'done' : ''}">${done.has(i) ? '✓' : i + 1}</span>${LESSONS[i].t}</button>`).join('')).join('')
+    + `<p class="mh">Finish</p><button class="${view === 'quiz' ? 'on' : ''}" data-i="q"><span class="tick">✎</span>Final assessment</button>`;
+}
+function shell(c, root, inner) {
+  const pct = Math.round(done.size / LESSONS.length * 100);
+  root.innerHTML = `<p class="crumbs"><a href="#course" id="back-ov">‹ ${c.k}. ${c.t}</a></p>
+    <div class="card" style="margin-bottom:12px;display:grid;gap:6px"><div style="display:flex;justify-content:space-between;gap:8px"><b>${pct}% done</b><span class="meta">${done.size} of ${LESSONS.length} lessons</span></div><div class="bar"><i style="width:${pct}%"></i></div></div>
+    <button class="btn ghost sm toc-toggle" id="toc-btn" style="margin-bottom:10px">☰ All lessons</button>
+    <div class="player"><aside class="card toc-wrap" id="toc-wrap"><nav class="toc">${toc()}</nav></aside><div class="card lesson" id="lesson">${inner}</div></div>`;
+  root.querySelector('#back-ov').onclick = e => { e.preventDefault(); view = 'overview'; drawCourse(); };
+  root.querySelector('#toc-btn').onclick = () => root.querySelector('#toc-wrap').classList.toggle('open');
+  root.querySelectorAll('.toc button').forEach(b => b.onclick = () => {
+    if (b.dataset.i === 'q') { view = 'quiz'; qi = 0; answers = []; } else { view = 'lesson'; step = +b.dataset.i; }
+    drawCourse(); scrollTo(0, 0);
+  });
+}
+
 function choices(el, item, after) {
   el.querySelectorAll('.choice').forEach((b, i) => b.onclick = () => {
-    el.querySelectorAll('.choice').forEach((c, j) => { c.disabled = true; if (j === item.right) c.classList.add('right'); });
+    el.querySelectorAll('.choice').forEach((x, j) => { x.disabled = true; if (j === item.right) x.classList.add('right'); });
     if (i !== item.right) b.classList.add('wrong');
     el.querySelector('.fb-slot').innerHTML = `<p class="fb ${i === item.right ? 'good' : 'bad'}">${i === item.right ? '✓ Yes. ' : 'Not quite. '}${item.why}</p>`;
     after && after(i === item.right);
@@ -444,74 +688,109 @@ function choices(el, item, after) {
 }
 const choiceHtml = item => item.a.map(x => `<button class="choice">${x}</button>`).join('') + '<div class="fb-slot" aria-live="polite"></div>';
 
-function drawLesson() {
-  drawSteps();
-  const el = $('#lesson');
-  if (step < 4) {
-    const L = LESSONS[step];
-    el.innerHTML = `<p class="meta">Lesson ${step + 1} of 4</p><h2>${L.t}</h2>
-      <div class="video" role="img" aria-label="Video placeholder"><div><div class="play">▶</div>${L.video}<br><small>Video or picture goes here · has captions</small></div></div>
-      ${L.body}
-      <div class="try"><h3>${L.try.q}</h3>${choiceHtml(L.try)}</div>
-      <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
-        <button class="btn ghost" ${step === 0 ? 'disabled style="visibility:hidden"' : ''} id="prev">Back</button>
-        <button class="btn" id="next">${step === 3 ? 'Go to the quiz' : 'Next lesson'}</button></div>`;
-    choices(el.querySelector('.try'), L.try);
-    el.querySelector('#prev').onclick = () => { step--; drawLesson(); };
-    el.querySelector('#next').onclick = () => { done.add(step); step++; if (step === 4) { qi = 0; answers = []; } drawLesson(); };
-    return;
-  }
-  if (qi < QUIZ.length) {
-    const Q = QUIZ[qi];
-    el.innerHTML = `<div class="quizhead"><p class="meta">Quiz · question ${qi + 1} of 5 · pass mark 4</p>
-      <div class="dots" aria-hidden="true">${QUIZ.map((_, i) => `<i class="${answers[i] === true ? 'r' : answers[i] === false ? 'w' : i === qi ? 'c' : ''}"></i>`).join('')}</div></div>
-      <h2>${Q.q}</h2><div class="grid" style="gap:8px">${choiceHtml(Q)}</div>
-      <div><button class="btn" id="qnext" hidden>${qi === 4 ? 'See my result' : 'Next question'}</button></div>`;
-    choices(el, Q, ok => { answers[qi] = ok; el.querySelector('#qnext').hidden = false; el.querySelector('#qnext').focus(); });
-    el.querySelector('#qnext').onclick = () => { qi++; drawLesson(); };
-    return;
-  }
-  const score = answers.filter(Boolean).length, pass = score >= 4;
-  if (pass) done.add(4);
-  drawSteps();
-  el.innerHTML = `<div style="text-align:center;display:grid;gap:12px;justify-items:center;padding:20px 0">
-    <div class="cert" style="box-shadow:none;border:0;padding:0;background:none"><div class="seal" style="${pass ? '' : 'background:var(--amber-ink)'}">${pass ? '✓' : '↻'}</div></div>
-    <h2 style="font-size:26px">${pass ? 'You passed!' : 'Nearly there'}</h2>
-    <p>You got <b>${score} of 5</b>. ${pass ? 'Your certificate is ready and your manager can see it.' : 'You need 4 to pass. Look back at the lessons, then try again. There is no limit.'}</p>
-    ${pass ? '<a class="btn" href="#cert">See my certificate</a>' : '<button class="btn" id="again">Try the quiz again</button>'}</div>`;
-  if (!pass) el.querySelector('#again').onclick = () => { qi = 0; answers = []; drawLesson(); };
+function tryHtml(T) {
+  if (T.type === 'pick') return choiceHtml(T);
+  return `<p class="note">${T.parts.map(([w, bad]) => `<button data-bad="${bad}">${w}</button>`).join('')}</p><p class="meta" id="found">Found 0 of 4</p><div class="fb-slot" aria-live="polite"></div>`;
+}
+function wireTry(el, T) {
+  if (T.type === 'pick') return choices(el, T);
+  let n = 0;
+  el.querySelectorAll('.note button').forEach(b => b.onclick = () => {
+    if (b.classList.contains('hit')) return;
+    if (b.dataset.bad === '1') { b.classList.add('hit'); n++; } else { b.classList.add('miss'); setTimeout(() => b.classList.remove('miss'), 600); }
+    el.querySelector('#found').textContent = `Found ${n} of 4`;
+    if (n === 4) el.querySelector('.fb-slot').innerHTML = `<p class="fb good">✓ All found. ${T.why}</p>`;
+  });
 }
 
-// ---- Manager matrix ----
+function drawLesson(c, root) {
+  const L = LESSONS[step], mod = MODS.findIndex(m => m.ls.includes(step));
+  const speak = (L.t + '. ' + L.body.replace(/<[^>]+>/g, ' ') + ' Key points: ' + L.keys.join('. ')).replace(/\s+/g, ' ');
+  shell(c, root, `
+    <div class="lesson-top"><p class="kicker">Module ${mod + 1} · ${MODS[mod].t} · lesson ${step + 1} of ${LESSONS.length}</p><button class="btn ghost sm" id="listen">🔊 Listen</button></div>
+    <h2 style="font-size:24px">${L.t}</h2>
+    <div class="video" role="img" aria-label="Video placeholder"><div><div class="play">▶</div>${L.video}<br><small>Short video or picture · captions on</small></div></div>
+    ${L.body}
+    <div class="keys"><h3>Key points</h3><ul>${L.keys.map(k => `<li>${k}</li>`).join('')}</ul></div>
+    ${L.policy ? `<div class="policy"><span aria-hidden="true">📄</span><div><b>${L.policy[0]}</b><a href="#" onclick="toast('Opens the policy in Valor Drive.');return false">${L.policy[1]}</a></div></div>` : ''}
+    <details class="words"><summary>Hard words in this lesson (${L.words.length})</summary><dl>${L.words.map(([w, m]) => `<div><dt>${w}</dt><dd>${m}</dd></div>`).join('')}</dl></details>
+    <div class="try"><p class="kicker">Try it</p><h3>${L.try.q}</h3>${tryHtml(L.try)}</div>
+    ${L.reflect ? `<div class="try" style="border-style:solid"><p class="kicker">Reflect</p><label for="ref">${L.reflect}</label><textarea id="ref" placeholder="For example: I will end every note with who does what, and by when."></textarea></div>` : ''}
+    <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
+      <button class="btn ghost" id="prev" ${step === 0 ? 'style="visibility:hidden"' : ''}>Back</button>
+      <button class="btn" id="next">${step === LESSONS.length - 1 ? 'Go to the final assessment' : 'Next lesson'}</button></div>`);
+  const el = $('#lesson');
+  wireTry(el.querySelector('.try'), L.try);
+  el.querySelector('#listen').onclick = () => listen(speak);
+  el.querySelector('#prev').onclick = () => { step--; drawCourse(); scrollTo(0, 0); };
+  el.querySelector('#next').onclick = () => { done.add(step); if (step === LESSONS.length - 1) { view = 'quiz'; qi = 0; answers = []; } else step++; drawCourse(); scrollTo(0, 0); };
+}
+
+function drawQuiz(c, root) {
+  if (qi < QUIZ.length) {
+    const Q = QUIZ[qi];
+    shell(c, root, `<div class="quizhead"><p class="kicker">Final assessment · attempt ${attempt} of 3 · pass mark 80%</p>
+      <div class="dots" aria-hidden="true">${QUIZ.map((_, i) => `<i class="${answers[i] === true ? 'r' : answers[i] === false ? 'w' : i === qi ? 'c' : ''}"></i>`).join('')}</div></div>
+      <p class="meta">Question ${qi + 1} of ${QUIZ.length}</p>
+      <h2>${Q.q}</h2><div class="grid" style="gap:8px">${choiceHtml(Q)}</div>
+      <div><button class="btn" id="qnext" hidden>${qi === QUIZ.length - 1 ? 'See my result' : 'Next question'}</button></div>`);
+    const el = $('#lesson');
+    choices(el, Q, ok => { answers[qi] = ok; el.querySelector('#qnext').hidden = false; el.querySelector('#qnext').focus(); });
+    el.querySelector('#qnext').onclick = () => { qi++; drawCourse(); };
+    return;
+  }
+  const score = Math.round(answers.filter(Boolean).length / QUIZ.length * 100), pass = score >= 80;
+  if (pass) MINE.A4 = 'done';
+  shell(c, root, `<div style="text-align:center;display:grid;gap:12px;justify-items:center;padding:20px 0">
+    <div class="seal" style="${pass ? '' : 'background:var(--amber-ink)'}">${pass ? '✓' : '↻'}</div>
+    <h2 style="font-size:26px">${pass ? 'You passed!' : 'Nearly there'}</h2>
+    <p>You scored <b>${score}%</b>. ${pass ? 'Your certificate is ready. Next, your manager will check some of your notes.' : `You need 80% to pass. Look back at the lessons, then try again. You have ${3 - attempt} ${3 - attempt === 1 ? 'try' : 'tries'} left.`}</p>
+    ${pass ? '<a class="btn" href="#cert">See my certificate</a>' : `<button class="btn" id="again" ${attempt >= 3 ? 'disabled' : ''}>Try again</button>`}</div>`);
+  const again = $('#again');
+  if (again) again.onclick = () => { attempt++; qi = 0; answers = []; drawCourse(); };
+}
+
+// ---- Manager: matrix, role rules, refresher rules ----
 const STAFF = ['Sam Rivers','Kit Morgan','Ali Noor','Bea Lund','Rory Hale','Tess Okoro'];
-const COLS = ['Safeguarding adults','Lone working','Professional boundaries','Writing good support notes','GDPR and confidentiality','De-escalation','Cuckooing and exploitation','Mental Capacity Act basics'];
-// o = done, d = due soon, l = late, a = assigned, - = not needed
+const COLS = ['B1','A5','A2','A4','B9','D4','B4','C1'];
+// o = done, d = due soon, l = late, a = to do, - = not needed
 const GRID = ['dlooooao','ooolodoo','loooooao','oooaoloo','aaaaaaaa','oooooo-o'];
 const CELL = {o:['ok','✓'], d:['due','Due'], l:['late','! Late'], a:['new','To do'], '-':['tag','–']};
+const ROLES = ['Support worker','Senior','Team leader','Manager'];
+const ROLE_RULES = {A1:'RRRR', B1:'RRRR', A5:'RRRA', A4:'RRRR', C1:'RRRR', D7:'AARR', E1:'NARR', E5:'NARR'};
+const RCELL = {R:['ok','Required'], A:['new','Recommended'], N:['tag','–']};
 function drawMatrix() {
-  $('#matrix').innerHTML = `<thead><tr><th>Staff</th>${COLS.map(c => `<th>${c}</th>`).join('')}</tr></thead><tbody>${
+  $('#matrix').innerHTML = `<thead><tr><th>Staff</th>${COLS.map(k => `<th>${k}<br><span style="font-weight:500">${byKey(k).t}</span></th>`).join('')}</tr></thead><tbody>${
     STAFF.map((s, r) => `<tr><td><b>${s}</b>${r === 4 ? '<br><span class="meta">New starter</span>' : ''}</td>${
-      [...GRID[r]].map((k, c) => `<td><button style="border:0;background:none;padding:0" title="${s}: ${COLS[c]}" onclick="${r === 0 ? `location.hash='cert'` : `toast('${s}: ${COLS[c]}')`}"><span class="pill ${CELL[k][0]}">${CELL[k][1]}</span></button></td>`).join('')}</tr>`).join('')}</tbody>`;
-  $('#assign-course').innerHTML = COURSES.map(c => `<option>${c.t}</option>`).join('');
-  $('#assign-course').value = 'Cuckooing and exploitation';
+      [...GRID[r]].map((k, c) => `<td><button title="${s}: ${byKey(COLS[c]).t}" onclick="${r === 0 ? `location.hash='cert'` : `toast('${s}: ${COLS[c]} ${byKey(COLS[c]).t}')`}"><span class="pill ${CELL[k][0]}">${CELL[k][1]}</span></button></td>`).join('')}</tr>`).join('')}</tbody>`;
+  $('#assign-course').innerHTML = COURSES.map(c => `<option value="${c.k}">${c.k}. ${c.t}</option>`).join('');
+  $('#assign-course').value = 'B4';
   $('#assign-people').innerHTML = STAFF.map((s, i) => `<label><input type="checkbox" ${i < 3 ? 'checked' : ''}> ${s}</label>`).join('');
-  $('#rules').innerHTML = COURSES.slice(0, 6).map(c => `<div class="rule"><b>${c.t}</b><select>${[12,24,36].map(r => `<option ${r === c.r ? 'selected' : ''}>${every(r)}</option>`).join('')}<option>Once only</option></select></div>`).join('');
+  $('#rules').innerHTML = ['B1','A5','A4','C1','D4'].map(byKey).map(c => `<div class="rule"><b>${c.k}. ${c.t}</b><select>${[0,12,24,36].map(r => `<option ${r === c.r ? 'selected' : ''}>${every(r)}</option>`).join('')}</select></div>`).join('');
   $('#assign-go').onclick = () => { const n = $('#assign-people').querySelectorAll('input:checked').length; toast(n ? `${$('#assign-course').value} given to ${n} ${n === 1 ? 'person' : 'people'}.` : 'Pick at least one person.'); };
+  drawRoles();
+}
+function drawRoles() {
+  $('#roles').innerHTML = `<thead><tr><th>Course</th>${ROLES.map(r => `<th>${r}</th>`).join('')}</tr></thead><tbody>${
+    Object.entries(ROLE_RULES).map(([k, v]) => `<tr><td>${k}. ${byKey(k).t}</td>${[...v].map((x, i) => `<td><button data-k="${k}" data-i="${i}" aria-label="${ROLES[i]}: ${RCELL[x][1]}"><span class="pill ${RCELL[x][0]}">${RCELL[x][1]}</span></button></td>`).join('')}</tr>`).join('')}</tbody>`;
+  $('#roles').querySelectorAll('button').forEach(b => b.onclick = () => {
+    const v = [...ROLE_RULES[b.dataset.k]]; v[b.dataset.i] = {R:'A', A:'N', N:'R'}[v[b.dataset.i]]; ROLE_RULES[b.dataset.k] = v.join(''); drawRoles();
+  });
 }
 
 // ---- Router ----
-const WORKER = ['my','course','cert','library','links'], MANAGER = ['team','library','links','cert'];
 function route() {
   const id = (location.hash || '#my').slice(1);
   document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === 's-' + id));
   document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', a.hash === '#' + id));
-  const who = id === 'team' ? 'manager' : (WORKER.includes(id) && !MANAGER.includes(id)) ? 'worker' : null;
+  const who = id === 'team' ? 'manager' : ['my','course'].includes(id) ? 'worker' : null;
   if (who) document.querySelectorAll('.who button').forEach(b => b.classList.toggle('on', b.dataset.who === who));
-  if (id === 'course') drawLesson();
+  if (id === 'course') drawCourse();
+  if (id === 'library') drawLibrary();
   scrollTo(0, 0);
 }
 document.querySelectorAll('.who button').forEach(b => b.onclick = () => location.hash = b.dataset.who === 'manager' ? 'team' : 'my');
-drawLibrary(); drawMatrix();
+drawMatrix();
 addEventListener('hashchange', route); route();
 </script>
 </body>
