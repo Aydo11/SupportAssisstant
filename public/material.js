@@ -209,26 +209,31 @@ const valueOf = (fill, key, given) => (fill && key in fill ? fill[key] : given ?
 
 // The sheet as HTML. mode: "view" (read), "fill" (empty cells and lines become inputs), "edit" (every text is a box).
 // services: the directory entries the guide picked (the only source of a service's details). serviceHtml: how the page draws one.
-export function sheetHtml(m, { fill = {}, mode = "view", services = [], serviceHtml = null, idp = "mt" } = {}) {
+// first: who it is for. icon(name, size): the page's icons (shell.js); none on the server.
+const ICON = { lines: "note", table: "grid", checklist: "todo", bring: "briefcase", questions: "help", means: "info", service: "staff" };
+const SAFE = /unsafe|danger|lost|hurt|999/i; // a "means" box about staying safe gets the lifebuoy and stands out
+export function sheetHtml(m, { fill = {}, mode = "view", services = [], serviceHtml = null, idp = "mt", first = "", icon = () => "" } = {}) {
   const tr = m.translation, two = (en, other, tag = "span") => (other && other !== en ? `<${tag} class="mt-other" dir="auto">${esc(other)}</${tag}><${tag} class="mt-en" lang="en">${esc(en)}</${tag}>` : `<${tag}>${esc(en)}</${tag}>`);
   const ed = (path, v, label, rows = 1) => (rows > 1 ? `<textarea class="mt-edit" data-edit="${path}" rows="${rows}" aria-label="${esc(label)}">${esc(v)}</textarea>` : `<input class="mt-edit" data-edit="${path}" value="${esc(v)}" aria-label="${esc(label)}">`);
   const txt = (path, en, other, label, tag, rows) => (mode === "edit" ? ed(path, en, label, rows) : two(en, other, tag));
   const input = (key, v, label) => `<input class="mt-in" id="${idp}-${key.replace(/\./g, "-")}" data-fill="${key}" value="${esc(v)}" aria-label="${esc(label)}">`;
   const body = m.blocks.map((b, bi) => {
-    const o = tr?.blocks?.[bi], h = b.type === "service" ? "" : `<h3>${txt(`${bi}.heading`, b.heading, o?.heading, "Heading")}</h3>`;
+    const o = tr?.blocks?.[bi], safe = b.type === "means" && SAFE.test(`${b.heading} ${b.text}`);
+    const ico = `<span class="mt-ico" aria-hidden="true">${icon(safe ? "lifebuoy" : ICON[b.type], 20)}</span>`;
+    const h = b.type === "service" ? "" : `<h3>${ico}<span class="mt-h">${txt(`${bi}.heading`, b.heading, o?.heading, "Heading")}</span></h3>`;
     if (b.type === "service") {
       const s = services.find((x) => x.id === b.serviceId);
-      return `<section class="mt-block mt-service"><h3>${esc(b.heading)}</h3>${s ? (serviceHtml ? serviceHtml(s) : `<div><b>${esc(s.name)}</b>${s.phone ? ` · ${esc(s.phone)}` : ""}${s.website ? ` · ${esc(s.website)}` : ""}</div>`) : `<p class="muted">Ask your worker. No service is in the directory for this yet.</p>`}</section>`;
+      return `<section class="mt-block mt-service"><h3>${ico}<span class="mt-h">${esc(b.heading)}</span></h3>${s ? `<div class="mt-svc">${serviceHtml ? serviceHtml(s) : `<div><b>${esc(s.name)}</b>${s.phone ? ` · ${esc(s.phone)}` : ""}${s.website ? ` · ${esc(s.website)}` : ""}</div>`}</div>` : `<p class="muted">Ask your worker. No service is in the directory for this yet.</p>`}</section>`;
     }
-    if (b.type === "means") return `<section class="mt-block mt-means">${h}${mode === "edit" ? ed(`${bi}.text`, b.text, b.heading, 3) : two(b.text, o?.text, "p")}</section>`;
+    if (b.type === "means") return `<section class="mt-block mt-means${safe ? " mt-safe" : ""}">${h}${mode === "edit" ? ed(`${bi}.text`, b.text, b.heading, 3) : two(b.text, o?.text, "p")}</section>`;
     if (b.type === "table") {
       const head = `<tr>${b.cols.map((c, ci) => `<th scope="col">${txt(`${bi}.cols.${ci}`, c, o?.cols?.[ci], "Column")}</th>`).join("")}</tr>`;
       const rows = b.rows.map((row, ri) => `<tr>${row.map((cell, ci) => { const k = cellKey(bi, ri, ci), v = valueOf(fill, k, cell);
         return `<td>${mode === "fill" && (!cell || k in fill || ci > 0) ? input(k, v, `${b.cols[ci]}${row[0] ? `, ${row[0]}` : `, row ${ri + 1}`}`) : v ? esc(v) : '<span class="mt-gap" aria-label="empty"></span>'}</td>`; }).join("")}</tr>`).join("");
       return `<section class="mt-block">${h}<div class="mt-scroll"><table class="mt-table"><thead>${head}</thead><tbody>${rows}</tbody></table></div></section>`;
     }
-    if (b.type === "lines") return `<section class="mt-block">${h}<div class="mt-lines">${b.items.map((l, i) => { const k = `${bi}.${i}`, v = valueOf(fill, k, b.values?.[i]);
-      return `<div class="mt-line">${l || mode === "edit" ? `<span class="mt-lbl">${txt(`${bi}.items.${i}`, l, o?.items?.[i], "Line label")}</span>` : ""}${mode === "fill" ? input(k, v, l || b.heading) : `<span class="mt-val">${v ? esc(v) : ""}</span>`}</div>`; }).join("")}</div></section>`;
+    if (b.type === "lines") return `<section class="mt-block mt-lineset">${h}<div class="mt-lines">${b.items.map((l, i) => { const k = `${bi}.${i}`, v = valueOf(fill, k, b.values?.[i]);
+      return `<div class="mt-line${l ? "" : " mt-nolbl"}">${l || mode === "edit" ? `<span class="mt-lbl">${txt(`${bi}.items.${i}`, l, o?.items?.[i], "Line label")}</span>` : ""}${mode === "fill" ? input(k, v, l || b.heading) : `<span class="mt-val">${v ? esc(v) : ""}</span>`}</div>`; }).join("")}</div></section>`;
     const tick = b.type === "checklist";
     return `<section class="mt-block mt-${b.type}">${h}<ul class="mt-list${tick ? " mt-ticks" : ""}">${b.items.map((it, i) => { const k = `${bi}.${i}`;
       if (mode === "edit") return `<li>${ed(`${bi}.items.${i}`, it, "Item")}</li>`;
@@ -236,10 +241,10 @@ export function sheetHtml(m, { fill = {}, mode = "view", services = [], serviceH
       return `<li>${tick ? `<span class="mt-box${fill[k] ? " on" : ""}" aria-label="${fill[k] ? "ticked" : "not ticked"}"></span>` : ""}${two(it, o?.items?.[i])}</li>`; }).join("")}</ul></section>`;
   }).join("");
   return `<article class="mt-sheet${m.bigPrint ? " mt-large" : ""}" aria-labelledby="${idp}-title">
-    <div class="mt-badge ${m.source === "ai" ? "ai" : ""}">${esc(sourceLabel(m))}${m.edited ? " · changed by the worker" : ""}</div>
+    <header class="mt-head"><div class="mt-tags"><span class="mt-badge ${m.source === "ai" ? "ai" : ""}">${m.source === "ai" ? icon("warn", 16) : ""}${esc(sourceLabel(m))}${m.edited ? " · changed by the worker" : ""}</span>${first ? `<span class="mt-for">${icon("person", 16)}For ${esc(first)}</span>` : ""}</div>
     <h2 id="${idp}-title" tabindex="-1">${txt("title", m.title, tr?.title, "Title", "span")}</h2>
     ${tr ? `<div class="muted">${tr.machine ? `The key point in ${esc(tr.language)}, machine-translated: check it with the interpreter.` : `In ${esc(tr.language)}, with English underneath.`}</div>` : ""}
-    <div class="mt-intro">${txt("intro", m.intro, tr?.intro, "Intro", "p", 2)}</div>${body}${m.howTo ? `<section class="mt-block mt-howto"><h3>For the worker</h3><ul class="mt-list"><li><b>Say:</b> “${esc(m.howTo.say)}”</li><li><b>Try:</b> ${esc(m.howTo.try)}</li><li><b>If it's too much:</b> ${esc(m.howTo.easier)}</li><li><b>It helped if:</b> ${esc(m.howTo.sign)}</li></ul></section>` : ""}${m.about ? `<p class="muted mt-about">${esc(m.about)}</p>` : ""}</article>`;
+    <div class="mt-intro">${txt("intro", m.intro, tr?.intro, "Intro", "p", 2)}</div></header>${body}${m.howTo ? `<section class="mt-block mt-howto"><h3><span class="mt-ico" aria-hidden="true">${icon("person", 20)}</span><span class="mt-h">For the worker</span></h3><ul class="mt-list"><li><b>Say:</b> “${esc(m.howTo.say)}”</li><li><b>Try:</b> ${esc(m.howTo.try)}</li><li><b>If it's too much:</b> ${esc(m.howTo.easier)}</li><li><b>It helped if:</b> ${esc(m.howTo.sign)}</li></ul></section>` : ""}${m.about ? `<p class="muted mt-about">${esc(m.about)}</p>` : ""}</article>`;
 }
 
 // An edit from the page: "title", "intro", "2.heading", "2.items.1", "2.cols.0", "2.text". Returns a new sheet.
@@ -256,15 +261,15 @@ export function applyEdit(m, path, value) {
 export function sheetBlocks(m, { fill = {}, services = [], first = "" } = {}) {
   const out = [{ h1: m.title }, { p: `${sourceLabel(m)}${first ? ` · For ${first}` : ""}`, muted: true }, { p: m.intro }];
   m.blocks.forEach((b, bi) => {
-    if (b.type === "service") { const s = services.find((x) => x.id === b.serviceId); out.push({ h2: b.heading }, { p: s ? [s.name, s.phone, s.website].filter(Boolean).join("  ·  ") : "Ask your worker." }); return; }
-    out.push({ h2: b.heading });
-    if (b.type === "means") return out.push({ p: b.text });
+    if (b.type === "service") { const s = services.find((x) => x.id === b.serviceId); out.push({ h2: b.heading, band: "soft" }, { p: s ? [s.name, s.phone, s.website].filter(Boolean).join("  ·  ") : "Ask your worker." }); return; }
+    out.push({ h2: b.heading, band: "soft" });
+    if (b.type === "means") return out.push({ p: b.text, bold: SAFE.test(`${b.heading} ${b.text}`) });
     if (b.type === "table") return out.push({ table: [b.cols, ...b.rows.map((row, ri) => row.map((cell, ci) => valueOf(fill, cellKey(bi, ri, ci), cell) || " "))] });
     if (b.type === "lines") return b.items.forEach((l, i) => out.push({ p: `${l ? `${l} ` : ""}${valueOf(fill, `${bi}.${i}`, b.values?.[i]) || "______________________________"}` }));
     if (b.type === "checklist") return out.push({ table: [["", "Item"], ...b.items.map((it, i) => [fill[`${bi}.${i}`] ? "Yes" : { box: true }, it])], widths: [30, 469] });
     b.items.forEach((it) => out.push({ p: `- ${it}` }));
   });
-  if (m.howTo) out.push({ h2: "For the worker" }, { p: `Say: "${m.howTo.say}"` }, { p: `Try: ${m.howTo.try}` }, { p: `If it's too much: ${m.howTo.easier}` }, { p: `It helped if: ${m.howTo.sign}` });
+  if (m.howTo) out.push({ h2: "For the worker", band: "soft" }, { p: `Say: "${m.howTo.say}"` }, { p: `Try: ${m.howTo.try}` }, { p: `If it's too much: ${m.howTo.easier}` }, { p: `It helped if: ${m.howTo.sign}` });
   if (m.about) out.push({ p: m.about, muted: true });
   return out;
 }

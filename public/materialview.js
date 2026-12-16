@@ -22,17 +22,19 @@ export function openMaterial(m0, opts) {
   const pdfName = (filled) => `${first ? `${first} - ` : ""}${m.name}${filled ? " filled in" : ""} - ${day()}`;
   const pdfFile = (filled) => new File([makePdf(sheetBlocks(m, { fill, services, first }), `Pathway session material. ${sourceLabel(m)}.`)], `${pdfName(filled)}.pdf`, { type: "application/pdf" });
   const btn = (id, label, cls = "ghost") => `<button type="button" class="btn ${cls}" id="${id}">${label}</button>`;
+  // The bottom bar holds the three sheet actions (the first is the one primary button); Show and Edit sit in the top bar.
   const bar = () => mode === "fill" ? btn("mt-fill-save", `${icon("check", 18)} Save filled copy`, "") + btn("mt-cancel", "Cancel")
     : mode === "edit" ? btn("mt-edit-save", `${icon("check", 18)} Save changes`, "") + btn("mt-cancel", "Cancel")
-    : [btn("mt-big", big ? "Normal size" : `Show ${esc(first || "them")}`, big ? "ghost" : ""), ...(opts.preview ? [] : [btn("mt-fill", "Fill in together")]), btn("mt-pdf", "Download PDF"),
-      ...(opts.preview ? [] : [btn("mt-save", "Save to their file"), btn("mt-edit", "Edit")])].join("");
+    : opts.preview ? btn("mt-pdf", `${icon("download", 18)} Download PDF`, "")
+    : btn("mt-fill", `${icon("note", 18)} Fill in together`, "") + btn("mt-pdf", `${icon("download", 18)} Download PDF`) + btn("mt-save", `${icon("folder", 18)} Save to their file`);
+  const tools = () => mode !== "view" ? "" : btn("mt-big", big ? "Normal size" : `${icon("device", 18)} Show ${esc(first || "them")}`, "ghost sm") + (opts.preview ? "" : btn("mt-edit", `${icon("note", 18)} Edit`, "ghost sm"));
   const draw = () => {
     dlg.className = `mt-dlg${big ? " mt-big" : ""}${mode !== "view" ? ` mt-${mode}` : ""}`;
     dlg.innerHTML = `<div class="mt-top"><div class="grow"><b>${esc(m.name)}</b>${mode === "fill" ? ` <span class="muted">· Fill in together</span>` : mode === "edit" ? ` <span class="muted">· Change the words</span>` : ""}</div>
-        <button type="button" class="icon-btn" id="mt-x" aria-label="Close">${icon("close")}</button></div>
+        ${tools()}<button type="button" class="icon-btn" id="mt-x" aria-label="Close">${icon("close")}</button></div>
       <div class="mt-body">${mode === "fill" ? `<div class="muted mt-help">Type in the boxes together. What ${esc(first || "they")} types is kept exactly.</div>` : ""}
-        ${sheetHtml(m, { fill, mode, services, serviceHtml: opts.serviceHtml })}</div>
-      <div class="mt-bar" role="group" aria-label="Sheet actions">${bar()}</div>`;
+        ${sheetHtml(m, { fill, mode, services, serviceHtml: opts.serviceHtml, first, icon })}</div>
+      <div class="mt-bar" role="group" aria-label="Sheet actions"><div class="mt-bar-in">${bar()}</div></div>`;
     const $ = (s) => dlg.querySelector(s), on = (s, f) => $(s)?.addEventListener("click", f);
     on("#mt-x", () => dlg.close());
     on("#mt-big", () => { big = !big; draw(); $("#mt-title").focus(); });
