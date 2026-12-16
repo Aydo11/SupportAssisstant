@@ -59,6 +59,7 @@ import { linesOf, matchLines } from "./councillist.js";
 import { zipStream } from "./packzip.js";
 import { wholeFile, wholeCsv, wholePdfBlocks, coveredTo } from "./public/wholefile.js";
 import { makePdf } from "./public/pdfwrite.js";
+import { vendorFile, VENDOR_SHELL } from "./vendor.js";
 import { weekReport, mondayOf, lastWeek } from "./weekly.js";
 import { planOp, planView, planLine, activePlan } from "./public/staffplan.js";
 import { checkReview, saveReview, signOffReview, lateEntry, afterReview } from "./public/review.js";
@@ -2304,7 +2305,9 @@ createServer(async (req, res) => {
       if (req.method === "POST" && resident && isArchived(resident) && !OPEN_WHEN_ARCHIVED.has(url.pathname)) return send(409, { error: `${resident.name} moved out on ${new Date(store[resident.id].archived.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}. Their file is read-only.` });
       return send(200, await handler(resident, body, url, me, res));
     }
-    if (url.pathname === "/sw-files.json") return send(200, ["/", ...[...readdirSync(join(ROOT, "public")), ...readdirSync(join(ROOT, "public/flows")).map((f) => `flows/${f}`), ...readdirSync(join(ROOT, "public/redesign")).map((f) => `redesign/${f}`)].filter((f) => TYPES[extname(f)]).map((f) => `/${f}`)]); // what the service worker keeps for no signal (sw.js); flows/ holds the extra activity topics, redesign/ the page styles
+    if (url.pathname === "/sw-files.json") return send(200, ["/", ...[...readdirSync(join(ROOT, "public")), ...readdirSync(join(ROOT, "public/flows")).map((f) => `flows/${f}`), ...readdirSync(join(ROOT, "public/redesign")).map((f) => `redesign/${f}`)].filter((f) => TYPES[extname(f)]).map((f) => `/${f}`), ...VENDOR_SHELL]); // what the service worker keeps for no signal (sw.js); flows/ holds the extra activity topics, redesign/ the page styles
+    const lib = vendorFile(url.pathname); // npm packages' browser files (vendor.js), only those listed
+    if (lib) { res.writeHead(200, { "content-type": TYPES[extname(lib)] || "application/octet-stream", "cache-control": "no-cache" }); return res.end(readFileSync(lib)); }
     const file = normalize(join(ROOT, "public", url.pathname === "/" ? "index.html" : url.pathname));
     if (!file.startsWith(join(ROOT, "public")) || !existsSync(file)) return send(404, "Not found", "text/plain");
     // Watch and try clips (public/videos/): phones only play video sent in parts (Range). shortcut: reads the whole file, fine for short clips.

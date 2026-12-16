@@ -4,6 +4,7 @@ import { icon, user } from "/shell.js";
 import { sessions } from "/timeline.js";
 import { FOLDERS, folderName, kindOf, missing } from "/filemeta.js";
 import { READ_TYPES } from "/formtypes.js";
+import { canRead, readWordsDialog } from "/readwords.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const nice = (d) => new Date(d).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
@@ -162,7 +163,8 @@ export function fileBrowser(el, { residents, load, resident = null, folder = nul
         <dt>Fingerprint</dt><dd>${it.isForm ? `<span class="muted">Not fingerprinted (signed form, ${esc(it.status.toLowerCase())})</span>` : fingerprint(it)}</dd>
         <dt>Proves</dt><dd>${s ? `<a href="#/visit/${esc(it.r.id)}/${esc(s.id)}">${esc(nice(s.date))}: ${esc(s.title)}</a><br><span class="muted">${esc(s.outcomeText || s.outcome)}</span>` : it.risk ? `Progress on ${esc(it.risk)}` : `<span class="muted">Not linked to a session yet</span>`}</dd></dl>
       ${it.history?.length ? `<div class="label">History</div><ul class="hist-list">${it.history.map(ev).join("")}</ul>` : ""}
-      ${urlOf(it) ? `<a class="btn ghost" href="${urlOf(it)}" target="_blank" rel="noopener">${icon("open", 18)} Open</a>` : ""}`;
+      ${urlOf(it) ? `<a class="btn ghost" href="${urlOf(it)}" target="_blank" rel="noopener">${icon("open", 18)} Open</a>` : ""}
+      ${canRead(it) ? `<button type="button" class="btn ghost" data-act="read">${icon("note", 18)} Read the words</button><div class="muted">For a photo of a letter. Reads it on this phone only.</div>` : ""}`;
   }
   const closeBtn = `<button type="button" class="icon-btn" data-act="info" aria-label="Close details" data-tip="Close">${icon("close", 20)}</button>`;
 
@@ -224,6 +226,7 @@ export function fileBrowser(el, { residents, load, resident = null, folder = nul
       const act = e.target.closest("[data-act]")?.dataset.act;
       if (!act) return;
       if (act === "clear") { st.sel.clear(); sync(); }
+      else if (act === "read") { const it = [...st.sel].map(byId).find((x) => idOf(x) === st.anchor) ?? byId([...st.sel][0]); if (it) readWordsDialog(urlOf(it), it.name); }
       else if (act === "info") { st.details = !st.details; sync(); if (st.details) el.querySelector(".fb-details").scrollIntoView({ block: "nearest", behavior: "smooth" }); }
       else if (act === "download") {
         const list = [...st.sel].map(byId).filter(urlOf), skipped = st.sel.size - list.length;

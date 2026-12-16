@@ -2648,3 +2648,6 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
 .lv-adv-dots i:nth-child(2){animation-delay:.15s}.lv-adv-dots i:nth-child(3){animation-delay:.3s}
 @keyframes lv-adv-dot{0%,80%,100%{opacity:.3;transform:scale(.8)}40%{opacity:1;transform:scale(1)}}
 @media (prefers-reduced-motion:reduce){.lv-adv-dots i{animation:none;opacity:.7}}
+/* Read the words (readwords.js): the box the worker checks before copying */
+.rw-dlg{border:0;border-radius:var(--radius);padding:16px;width:min(560px,calc(100vw - 24px));max-height:90vh;background:var(--card);color:var(--ink);box-shadow:var(--shadow-lg)}.rw-dlg::backdrop{background:var(--scrim)}
+.rw-dlg h2{margin:0}.rw-dlg textarea{width:100%;min-height:200px;font-size:16px;margin:8px 0}.rw-status{margin:12px 0;font-weight:600}.rw-dlg .icon-btn,.rw-dlg .btn{min-height:44px;min-width:44px}
