@@ -69,11 +69,20 @@ test("leaving the resident or hiding the tab stops capture and detaches result h
   assert.equal(h.rec.aborted,true);
   assert.equal(h.card.dataset.listening,undefined);
 });
-test("automatic stop after 90 seconds leaves an editable draft", t => {
+test("automatic stop after 5 minutes in all leaves an editable draft; pauses count toward it", t => {
   t.mock.timers.enable({apis:["setInterval","setTimeout","Date"]});
   const h=harness(t);
-  t.mock.timers.tick(89000);
+  h.rec.onresult({results:[result("One.")]});
+  t.mock.timers.tick(120000);
+  h.button.onclick(); // pause
+  assert.equal(h.box.readOnly,false);
+  assert.match(h.nodes["[data-voice-state]"].textContent,/Paused/);
+  h.button.onclick(); // resume: 3 minutes left
+  assert.equal(h.nodes["[data-voice-time]"].textContent,"2:00");
+  t.mock.timers.tick(179000);
   assert.equal(h.box.readOnly,true);
   t.mock.timers.tick(1000);
   assert.equal(h.box.readOnly,false);
+  assert.match(h.nodes["[data-voice-state]"].textContent,/5 minutes is the most/);
+  assert.equal(h.box.value,"Initial words. One.");
 });

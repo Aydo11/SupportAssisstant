@@ -28,7 +28,7 @@ import { dayAuditPage, daySummary, todayCard } from "/dayview.js";
 import { workersPage, workerPage } from "/workerview.js";
 import { myPlanPage, planTodayCard, staffAuditPage } from "/staffplanview.js";
 import { liveWording, writeUpWarnings, noteFlags, visitFlags, flagRollup, diff } from "/flags.js";
-import { tellCard, wireTellKind, fillFromTell, unchecked, takeCarry, reviewHtml, wireReview } from "/tellui.js";
+import { tellCard, wireTellKind, tellDrafted, fillFromTell, unchecked, takeCarry, reviewHtml, wireReview } from "/tellui.js";
 import { KIND, suggestionRows, gapQuestions, proofMention, lowMood, MOOD_ASKS, moodLine } from "/tell.js";
 import { runRecap } from "/recap.js";
 import { wireMics, refreshSR } from "/mic.js";
@@ -1547,7 +1547,7 @@ async function session(id, step = "") {
   <h1 tabindex="-1" id="wu-h">${STAGES[stageAt(stage)].title}</h1>
   <p class="vs-lede" data-stage-part="tell">${told ? "Your recap from the visit is in. Fill what's still needed, then write the note." : "Say or type what happened, in your own words. I'll sort it into the parts of the note."}</p><p class="vs-lede" data-stage-part="check">Written only from what you said. Change any part before you read it back.</p>
   <ol class="wr-path" id="wr-path" data-stage-part="tell" aria-label="What to do, in order"></ol>
-  <div data-stage-part="tell">${told ? `<details class="vs-told"><summary>${icon("check", 18)}<span>Your recap from the visit</span><span class="muted">Change it</span></summary>${tellCard({ first })}</details>` : tellCard({ first })}
+  <div data-stage-part="tell">${told ? `<details class="vs-told"${lv.tellDraft ? " open" : ""}><summary>${icon("check", 18)}<span>${lv.tellDraft ? "Drafted from the live session: check it" : "Your recap from the visit"}</span><span class="muted">Change it</span></summary>${tellCard({ first })}</details>` : tellCard({ first })}
   <div class="card left-card" id="left" aria-live="polite" data-nokeep></div></div>
   <div id="wu-form" class="stack" data-stage-part="tell">
   ${sess.worker && sess.worker !== user().name ? `<div class="card warn"><div class="label">Picking up</div><div>${esc(sess.worker)} started this session ${esc(at(sess.startedAt))}. Anything they typed was saved as a draft and is filled in below: check it with them if you can, and write only what you know. The note goes under the name you give at the end.</div></div>` : ""}
@@ -1684,6 +1684,7 @@ async function session(id, step = "") {
   // Tell me about the visit: a told account (typed here or on the session screen's Finish) fills the boxes as suggestions to check.
   if (saved.tell == null && !v("#tell") && lv.live?.tell) $("#tell").value = lv.live.tell;
   const kindDraw = wireTellKind(app, id);
+  tellDrafted(app, saved);
   wireMics(app.querySelector("#tell-card"), toast);
   $("#tell-go").hidden = true; // Write my note reads the recap first
   const runTell = $("#tell-go").onclick = async () => {

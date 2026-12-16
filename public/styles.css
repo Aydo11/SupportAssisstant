@@ -2083,7 +2083,7 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
 .st-tip{font-size:16px}
 .st-check{display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:600;color:var(--muted)}
 .st-check.done{color:var(--c-green-ink, #166534)}
-.st-nav{display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap}
+.st-nav{position:static;background:none;display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap}
 .ag-list{padding-left:1.2em;display:flex;flex-direction:column;gap:6px}
 .ag-list li span{display:block}
 .lv-faces5 .lv-face{flex:1 1 56px;min-height:72px;font-size:13px}

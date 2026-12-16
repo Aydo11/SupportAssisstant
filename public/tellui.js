@@ -13,17 +13,26 @@ export const tellCard = ({ first, live = false, extra = "" }) => `<section class
   <p class="recap-lead">Give a short recap in your own words. AI will suggest entries for you to check in the write-up.</p>
   <div class="recap-cues"><span>What did you do?</span><span>What did ${esc(first)} do?</span><span>What changed?</span><span>What was agreed?</span></div>
   ${SR ? `<div class="recap-controls"><button type="button" class="btn recap-go" data-voice-start aria-pressed="false" aria-controls="tell">${MIC}<span>Start voice recap</span></button>
-    <span class="recap-dot" aria-hidden="true"></span><span data-voice-time aria-label="Time recording">0:00</span><span class="muted">Up to 90 seconds</span></div>
+    <span class="recap-dot" aria-hidden="true"></span><span data-voice-time aria-label="Time recording">0:00</span><span class="muted">Up to 5 minutes. Pause any time.</span></div>
     <div class="recap-state" data-voice-state role="status">For your own summary after the visit. ${staysOnDevice() ? "Speech is turned into text on this device: no sound is sent anywhere." : "Your browser's speech service turns speech into text (it may send audio online)."}</div>
     <div class="row recap-fix" data-voice-fix hidden><button type="button" class="btn sm" data-voice-retry>Try again</button><button type="button" class="btn ghost sm" data-voice-type>Type instead</button></div>
     <div class="recap-preview" data-voice-preview aria-live="off"></div>` : '<div class="muted">Voice input is unavailable here. Type below or use your keyboard microphone.</div>'}
   <h3 class="recap-h"><label for="tell">Your recap</label></h3>
+  <p class="card soft" id="tell-drafted" role="note" hidden><b>Drafted from the live session: check it.</b> It joins what you tapped and typed. Change anything that is wrong, and add what is missing.</p>
   <textarea id="tell" rows="5" class="big" placeholder="Include where and when, any concerns and who will do what next. Put exact quotes in quotation marks."></textarea>
   <div class="recap-checks" id="tell-checks" aria-label="What the note needs"></div>${extra}
   <div class="muted">Check the text before continuing. Only use quotation marks for words you can confirm.</div>
   <div id="tell-kind" aria-live="polite"></div><div id="tell-more"></div>
   ${live ? "" : `<div class="cta-inline"><button type="button" class="btn" id="tell-go">Fill in the boxes</button></div><div id="tell-out" aria-live="polite"></div>`}
 </section>`;
+
+// "Drafted from the live session: check it", shown while the recap holds the draft made at Finish (liveRecap in live.js).
+export function tellDrafted(root, draft) {
+  const box = root.querySelector("#tell"), note = root.querySelector("#tell-drafted");
+  if (!box || !note) return;
+  const draw = () => { note.hidden = !(draft.tellDraft && box.value.trim()); };
+  box.addEventListener("input", draw); draw();
+}
 
 // The kind-of-contact suggestion, and the switch to the short form on the worker's tap (the words go with them).
 export function wireTellKind(root, id, extra = () => "") {
