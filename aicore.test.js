@@ -4,6 +4,18 @@ import { patternFlags, checkChange, quotesIn, forRole, cleanWho, keywordSearch, 
 
 const rules = (text, ctx) => patternFlags(text, { today: "2026-12-10", ...ctx }).map((f) => f.rule);
 
+test("everyday warning signs ask one question each, as a tip (no manager alert), and plain notes get none", () => {
+  const signs = (t) => patternFlags(t, { today: "2026-12-10", hasProof: true }).filter((f) => f.rule === "warning-sign");
+  const note = `Two men came and went; he said "they crash here sometimes". He "lent most of it out" after the back payment. He declined debt advice. ` +
+    `This is a lifestyle choice. Room untidy, out-of-date food in the fridge. He missed the last two visits. He went to A&E on Saturday. His eviction notice was served.`;
+  const found = signs(note);
+  for (const w of ["came and went", "crash here", "lent", "back payment", "declined", "lifestyle choice", "out-of-date food", "missed the last two visits", "A&E", "eviction"])
+    assert.ok(found.some((f) => f.match.toLowerCase() === w.toLowerCase()), w);
+  assert.ok(found.every((f) => f.type === "tip" && f.reason.startsWith("Worth asking:")));
+  assert.match(found.find((f) => f.match === "crash here").reason, /cuckooing/);
+  assert.deepEqual(signs("We filled in the housing form together and he posted it."), []);
+});
+
 test("pattern flags: safeguarding, talk only, missing proof", () => {
   const f = patternFlags("Alex said he felt unsafe. We discussed money. We booked a GP appointment.", { today: "2026-12-10" });
   assert.deepEqual(f.map((x) => [x.type, x.match]), [["safeguarding", "unsafe"], ["tip", "discussed"], ["compliance", "booked"]]);
