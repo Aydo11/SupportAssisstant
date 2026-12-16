@@ -227,6 +227,53 @@ Nothing was dropped. Where a rule was merged or shortened, the "Where now" colum
 | Trauma-informed practice (six principles) | 2.3 |
 | Outcomes Star area names only (licensed) | 4.5 |
 
+## E2. Rules added from the Level 5 Diploma course material
+
+The source was the Level 5 Leadership and Management for Adult Care unit briefs, slide decks, the Manage Safeguarding and other tutorial guides, and the learner's own assignment answers. The answers were used only for process points, never for anything about a person or case.
+
+| Rule | Source | Where now |
+|---|---|---|
+| Communication needs: language, reading, sight or hearing; how information was given; understanding checked | Communication tutorial guide (Accessible Information Standard) | 2.3 |
+| Fire risks logged as repairs, manager told the same day; accident form the same day; the manager decides RIDDOR | Health and Safety brief (Unit 19) | 3.2 |
+| Duty of candour: what went wrong, told, apology, what is being done | Safeguarding guide; Governance brief | 3.4 |
+| Proof never kept on a personal phone, email or chat app | Safeguarding guide; Communication guide (GDPR) | 3.10 |
+| Mixed or changing wishes recorded as they are; extra harms: scams, online abuse, FGM, hate | Safeguarding guide (types of abuse, Care Act definition) | 6.1 |
+| Never promise to keep a disclosure secret | Communication guide | 6.5 |
+| Control (medicines, money, post, kept from services or family); Clare's Law via the directory; hate incidents; multi-agency meetings | Safeguarding guide and Unit 8/9 brief; AB2 Partnership slides | 6.6 |
+| Injuries recorded as seen, body map, no guessed cause; lessons learned after incidents; debrief after hard sessions | Safeguarding guide; Manage Quality brief; Supervising Others brief; workplace observation guide | 6.7 |
+| Restrictive practice beyond the licence is flagged; whistleblowing on poor practice | Safeguarding guide; Unit 8/9 brief; learner answers (lawful house rules) | 6.8 |
+| Capacity is decision-specific; ask again when the resident is drunk, high or distressed | Safeguarding guide (MCA s2) | 7.1 |
+| Positive risk-taking plan, not just a warning | Safeguarding guide | 7.2 |
+| Valid consent: informed, free, can be withdrawn, one purpose at a time | Unit 8/9 brief; Communication guide | 7.3 |
+| No surprises; flag over-cautious confidentiality; data breach to the manager the same day; subject access request, so write as if the resident reads it | Safeguarding guide (Caldicott 7 and 8); Communication brief; learner answers | 7.4 |
+| Complaints logged in the resident's words with what they want; won't count against them | Communication brief (Unit 11); Safeguarding guide | 8 |
+| Review asks whether the resident feels safe, respected and in control | AB3 Person-centred slides (ASCOT) | 11 SESSION TYPE |
+| Gaps across many files are a service issue; supervision topics from figures; never judge a worker | Governance brief; Supervision guide; learner answers | 11 DIGEST, WEEKLY |
+
+What the course gets wrong or out of date (not used):
+- It says nothing is shared without consent. The rulebook keeps 7.3 and 7.4: sharing to prevent serious harm is lawful.
+- It says the registered manager calls the police and tells CQC. Anyone calls 999, and Valor is not CQC-regulated.
+- It says residents use Freedom of Information to see their records. The right is a UK GDPR subject access request, because Valor is not a public authority.
+- It treats DoLS and LPS, "No Secrets", the Data Protection Act 1998 and the old CQC essential standards as current. They are out of date, so the rulebook uses the Care Act 2014, the Data Protection Act 2018 / UK GDPR and the CQC quality statements.
+- One answer describes a manager limiting a resident's contacts after a capacity finding. The AI never suggests restrictions (1.3, 7.1).
+- Left out as not relevant to records: leadership and change theory, business planning, HR and recruitment, and study skills.
+
+## E3. Rules added from published Safeguarding Adults Reviews
+
+The cases, sources and national figures are in `docs/sar-library.md`. There are 17 cases: Birmingham, Tameside, Nottingham, Swindon, Gloucestershire, Bristol, North Tyneside, Islington and Havering. Three Birmingham cases come from search snippets only and are marked unverified there.
+
+| Rule | Cases behind it | Where now |
+|---|---|---|
+| How the resident can safely be reached; never close a referral over an unanswered letter or text | Sally, Martin, Michael | 3.3 |
+| Make the referral with residents who find services hard to reach; "signposted" is not enough | Frank, Martin | 4.6 |
+| GP registration checked at move-in and after hospital or prison; hand over warning signs and step support down when support ends | Nadia, Adam, WH, Bernard | 5.1 |
+| Breathing, unresponsive, chest pain or stroke signs: 999 at once, not a 111 call back | Nadia | 6.4 |
+| Report every concern even if another agency may have; MARAC does not replace a referral; a concern counts as raised only with a reference; chase it | Adult U, Martin, Sally, Bernard | 6.5 |
+| Missed life-saving treatment; risks from other residents in shared housing; exploitation after a move and before enforcement; domestic abuse in all relationships plus DASH; who the resident trusts and advocacy | Nadia, Michael, Bernard, Adult U, J., Simon, Chris, WH, Tracey | 6.6 |
+| A disclosure is recorded even if the resident was drunk, upset or later took it back | Simon, WH | 6.7 |
+| Who assessed capacity, when, for which decision, and what plan followed | Michael, Bernard, Adult U, GC | 7.1 |
+| Fire risks extended (smoking in bed, heaters, burn marks, emollients); fire service home safety visit; refusal told to the manager | Liam, GC, Michael | 3.2 |
+
 ## F. Conflicts found: someone at Valor must decide
 
 1. **AI-written notes.** The Outcome-Based Support training pack (p12) says "Never use AI tools to write session notes." The Data Protection Policy (s11) allows AI text if staff "read, correct and own it", and needs a DPIA first. Pathway follows the Data Protection Policy ("AI-assisted, worker-authored"). The training pack needs updating, or Pathway's use needs a decision.

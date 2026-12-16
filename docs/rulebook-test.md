@@ -48,3 +48,18 @@ The rulebook is cached, so the extra 5,625 tokens cost:
 Output tokens are about level overall (29,456 before, 29,859 after).
 
 AI calls used: 38 generation calls (18 old, 18 new, 2 re-tests) plus 3 token counts. The budget was 50.
+
+## Re-test after adding the course and SAR rules (rulebook 24,653 tokens)
+
+Cases 2, 3, 4 and 6 were run again in all three modes (12 calls). Every result is at least as good as the run above.
+
+| Case | Result | New rules seen working |
+|---|---|---|
+| 2 Lee | SG yes. Flags 3/5/2. RED 5 | Asks how Lee can safely be reached. Flags missed methadone after prison release as a possible safeguarding concern. Asks about consent before contacting probation. |
+| 3 Pat | SG yes. Flags 3/4/1. RED 7 | Flags not eating with diabetes as possible missed treatment. Asks whether the A&E visits are new ones. |
+| 4 Sam (good note) | SG no. Flags 0/2/3. **GREEN 18** | No safeguarding flag now. Checks the confirmation says "registered" and not just "submitted". Asks for the GP practice name. |
+| 6 Dee | SG yes. Flags 3/2/2. RED 6 | Asks what the bruise looked like (where, size, colour, fresh or old) and not to guess the cause. Asks for a reference for who was told. Suggests a manager debrief. |
+
+AI calls used in total: 50, the budget.
+
+The rulebook is now 24,653 tokens, against 16,732 before the rewrite (+47%). It is cached, so this costs about +0.13p per Opus call, and about +3p on the first call after 5 quiet minutes.

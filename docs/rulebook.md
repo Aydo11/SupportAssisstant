@@ -53,6 +53,8 @@ The worker always checks what the AI writes, and the worker signs it. Notes are 
 - Valor's policies: Support, Safeguarding, Financial Safeguarding, Modern Slavery, Risk Management, Code of Conduct, Data Protection, Complaints, Arrears, Eviction, Abandonment, Visitors, and Damp and Mould.
 - Valor's SEA Guidepack, the Outcome-Based Support training pack, the BVSC Gold forms and the 7-minute briefings.
 - UK law and guidance, the Birmingham Charter of Rights and the BVSC quality standards.
+- The Level 5 Diploma in Leadership and Management for Adult Care: safeguarding, communication, complaints, health and safety, supervision and quality. Where the course gives out-of-date law, the rulebook uses current law.
+- Real published Safeguarding Adults Reviews: 17 cases in `docs/sar-library.md`, plus the national analyses. Each lesson is linked to the rule it supports.
 - The app's own checks in the code, so the AI and the app agree.
 
 ## Things Valor needs to decide
