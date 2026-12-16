@@ -18,6 +18,7 @@
  * @property {string} me                  The worker's name.
  * @property {Array<Object>} [services]   The admin Services directory (used by essentials). Never anything else.
  * @property {() => "tenant"|"worker"} [by]  Who is typing now (used by bills, else "tenant").
+ * @property {string[]} [goals]  The resident's support plan goals, as written on file (used by goal-steps). Never invented.
  *
  * @typedef {Object} Flow
  * @property {string} id
@@ -70,6 +71,11 @@ import { cv } from "./cv.js";
 import { workPay } from "./work-pay.js";
 import { mealWeek } from "./meal-week.js";
 import { getThere } from "./get-there.js";
+import { goalSteps } from "./goal-steps.js";
+import { whatMatters } from "./what-matters.js";
+import { weekWeather } from "./week-weather.js";
+import { sortWorries } from "./sort-worries.js";
+import { backInTouch } from "./back-in-touch.js";
 
 import { gpDentist } from "./gp-dentist.js";
 import { myMedicines } from "./my-medicines.js";
@@ -77,4 +83,4 @@ import { fromHospital } from "./from-hospital.js";
 import { repair } from "./repair.js";
 import { homeSafe } from "./home-safe.js";
 /** @type {Flow[]} */
-export const MORE_FLOWS = [documents, housing, healthAppt, essentials, community, bills, wellbeing, digital, rights, feedback, decide, share, people, debts, benefitCheck, moneyStopped, arrears, warning, warningSigns, safetyPlan, stayingSafer, triggers, bodyMap, isThisOk, whosHome, whereNow, hardDays, moveOn, licence, appointments, court, moneyTaken, overdose, gpDentist, myMedicines, fromHospital, repair, homeSafe, strengths, cv, workPay, mealWeek, getThere];
+export const MORE_FLOWS = [documents, housing, healthAppt, essentials, community, bills, wellbeing, digital, rights, feedback, decide, share, people, debts, benefitCheck, moneyStopped, arrears, warning, warningSigns, safetyPlan, stayingSafer, triggers, bodyMap, isThisOk, whosHome, whereNow, hardDays, moveOn, licence, appointments, court, moneyTaken, overdose, gpDentist, myMedicines, fromHospital, repair, homeSafe, strengths, cv, workPay, mealWeek, getThere, goalSteps, whatMatters, weekWeather, sortWorries, backInTouch];
