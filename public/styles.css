@@ -617,11 +617,12 @@ html{scrollbar-gutter:stable}
 .rp-map-bar{margin-bottom:8px;gap:8px}
 .sess-month{display:flex;flex-direction:column;gap:8px}.sess-month h3{margin:8px 0 0;font-size:14px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
 .sess-rows{display:flex;flex-direction:column;gap:6px}
-.sess-row{display:grid;grid-template-columns:44px 28px 1fr auto;gap:12px;align-items:center;padding:12px 16px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--card);color:inherit;text-decoration:none}
+/* The labels sit under the title, so the title always has the row's full width (before, long labels squeezed it to a few letters). */
+.sess-row{display:grid;grid-template-columns:44px 28px minmax(0,1fr);gap:8px 14px;align-items:center;padding:14px 18px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--card);color:inherit;text-decoration:none}
 .sess-row:hover{border-color:var(--line-strong);background:var(--hover)}
 .sr-date{display:flex;flex-direction:column;align-items:center;line-height:1.1}.sr-date b{font-size:20px;color:var(--ink-strong)}.sr-date span{font-size:13px;color:var(--muted)}
 .sr-type{color:var(--muted);display:flex}.sr-main{display:flex;flex-direction:column;min-width:0}.sr-main b{overflow-wrap:anywhere}
-.sr-tags{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.sr-date,.sr-type{grid-row:span 2}.sr-tags{grid-column:3;display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-start}
 .sr-proof{display:inline-flex;color:var(--faint)}.sr-proof.ok{color:var(--good)}
 .todo-group{gap:12px}.todo-group h3{margin:0}
 .todo-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
@@ -633,7 +634,7 @@ html{scrollbar-gutter:stable}
 .todo-free .todo-f{background:var(--card)}
 @media (max-width:767px){
   .rp-actions{width:100%}.btn.rp-start{flex:1 1 100%;min-height:56px}.rp-ready{flex:1}
-  .sess-row{grid-template-columns:40px 1fr;padding:12px}.sr-type{display:none}.sr-tags{grid-column:2;justify-content:flex-start}
+  .sess-row{grid-template-columns:40px minmax(0,1fr);padding:12px}.sr-type{display:none}.sr-tags{grid-column:2}
   .todo-item{grid-template-columns:1fr}.todo-acts{justify-content:flex-start}.todo-acts .btn{flex:1 1 auto}
 }
 
