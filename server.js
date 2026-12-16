@@ -16,6 +16,7 @@ import { workerAudit, summary, listFor, canOpen } from "./workeraudit.js";
 import { newResident } from "./residents.js";
 import { checkForms } from "./assessment.js";
 import { closePlan, planWeek } from "./public/stay.js";
+import { checkEdit, resuggestWeeks, riskSuggestions, isCurrent } from "./public/riskedit.js";
 import { swapWeeks, swapProblems, needsReview, MAX_CHECK_INS } from "./public/swap.js";
 import { stopsFor } from "./public/journey.js";
 import { forcedCheckIns, otherFocus, chosenLine, planAfterSession, thisWeekOf } from "./public/focus.js";
@@ -260,10 +261,10 @@ const welfareInput = (b) => {
 const applyForms = (r) => {
   const a = state(r.id).assessments?.at(-1);
   if (!a) return;
-  r.risks = a.risks;
+  r.risks = a.risks.filter(isCurrent); // "No longer current" risks stay in the version, off the live list
   r.goals = a.goals;
   r.documents = { ...r.documents,
-    risk: `${formLabel("risk", r.formSet)} (uploaded ${a.date}), scored 1-10. ${a.risks.map((k) => `${k.name}: ${k.score}${k.original ? ` (on the form: ${k.original})` : ""}${k.planText ? ` (plan: ${k.planText})` : " (no plan)"}`).join(". ")}.`,
+    risk: `${formLabel("risk", r.formSet)} (${a.edit ? "updated" : "uploaded"} ${a.date}), scored 1-10. ${r.risks.map((k) => `${k.name}: ${k.score}${k.original ? ` (on the form: ${k.original})` : ""}${k.planText ? ` (plan: ${k.planText})` : " (no plan)"}`).join(". ")}.`,
     plan: `${formLabel("plan", r.formSet)} goals: ${a.goals.map((g, i) => `${i + 1}) ${g.text}`).join(" ")}`, ...(a.needs && { needs: a.needs }) };
 };
 residents.forEach(applyForms);
@@ -404,7 +405,27 @@ const makeNext = (r, by) => runOnce(r.id, async () => {
   s.nextPrep = { ...p, auto: { id, week, created: s.nextMade.created, at, noteId: last.id, noteDate: last.date, forDate, sig: prepSig(v), draft: true } };
   save();
 });
-const fullOf = (r, me) => ({ ...r, nextBusy: !!nextRunning(r.id), workerOffList: offList(r), weeksIn: weeksIn(r), ...state(r.id), risks: withPlans(r.risks, state(r.id).riskPlans), photo: photoOut(state(r.id).photoLog), photoLog: undefined, typing: undefined, typingSaved: draftLine(me, state(r.id)), notes: allNotes(r), proofs: allProofs(r), files: formFiles(r), requests: reqsOf(r.id) });
+// Possible risks from the last 8 weeks of signed sessions (public/riskedit.js). Each is logged once, the first time it shows.
+const riskSuggest = (r) => {
+  const s = state(r.id), since = new Date(Date.now() - 56 * 864e5).toISOString().slice(0, 10);
+  const list = riskSuggestions({ notes: allNotes(r), flags: s.flags ?? [], risks: r.risks, handled: s.riskHandled ?? [], since });
+  const fresh = list.filter((x) => !(s.riskSeen ??= []).includes(x.key));
+  if (fresh.length) {
+    for (const x of fresh) { s.riskSeen.push(x.key); riskLog({ name: "Pattern check", role: "system" }, r, "risk-suggested", `${x.kind === "new" ? "Possible new risk" : "Possible change"}: ${x.name} ("${x.words}"), from the session on ${x.date}`, "shown on the profile"); }
+    save();
+  }
+  return list;
+};
+const riskLog = (who, r, action, what, outcome) => (store._aiLog ??= []).push({ at: new Date().toISOString(), who: who.name, role: who.role, action, what: `${r.name}: ${String(what).slice(0, 280)}`, outcome, residentId: r.id });
+// The latest version's risks, closed ones too: what an edit starts from.
+const riskBase = (r) => { const s = state(r.id), a = s.assessments?.at(-1); return withPlans(a ? a.risks : r.risks, s.riskPlans); };
+// The weekly plan after a risk change: only weeks after this one change (resuggestWeeks).
+const riskRoadmap = (r, before, after) => {
+  const plan = state(r.id).roadmap;
+  if (!plan) return { weeks: null, changed: [] };
+  return resuggestWeeks(plan.weeks, before.filter(isCurrent), after, planWeek(plan.start ?? r.moveIn, todayIso()), r.name.split(" ")[0]);
+};
+const fullOf = (r, me) => ({ ...r, riskSuggestions: riskSuggest(r), nextBusy: !!nextRunning(r.id), workerOffList: offList(r), weeksIn: weeksIn(r), ...state(r.id), risks: withPlans(r.risks, state(r.id).riskPlans), photo: photoOut(state(r.id).photoLog), photoLog: undefined, typing: undefined, typingSaved: draftLine(me, state(r.id)), notes: allNotes(r), proofs: allProofs(r), files: formFiles(r), requests: reqsOf(r.id) });
 
 // Field-by-field values for the RMS support log, plus the long Full Details. Only built for a signed, non-RED note.
 const ukDate = (iso) => (isDate(iso) ? iso.split("-").reverse().join("/") : "");
@@ -923,6 +944,44 @@ const routes = {
     save();
     intakes.delete(String(b.token));
     return { id: r.id };
+  },
+  // Change the risk assessment between reviews (public/riskedit.js). Check shows what would change, Save keeps a new version.
+  // Nothing is overwritten: each save is a new dated version with who and why; the old ones stay readable.
+  "POST /api/risks/check": (r, b) => {
+    const before = riskBase(r), e = checkEdit(before, b.risks, b.reason);
+    if (e.problems.length) bad(e.problems[0]);
+    return { changes: e.changes, alerts: e.alerts, roadmap: riskRoadmap(r, before, e.risks).changed };
+  },
+  "POST /api/risks/save": (r, b, _, me) => {
+    const s = state(r.id), before = riskBase(r), e = checkEdit(before, b.risks, b.reason), reason = String(b.reason).trim().slice(0, 300);
+    if (e.problems.length) bad(e.problems[0]);
+    if (e.alerts.length && b.managerTold !== true) bad("Tick that you will follow Valor's safeguarding procedure and tell your manager today.");
+    const from = b.from && riskSuggest(r).find((x) => x.key === b.from), at = new Date().toISOString(), date = todayIso(), last = s.assessments?.at(-1);
+    s.baseline ??= r.risks;
+    (s.assessments ??= []).push({ date, at, by: me.name, role: me.role, edit: true, reason, changes: e.changes, files: [], problems: 0, riskForm: true,
+      goals: last?.goals ?? r.goals ?? [], ...(last?.needs && { needs: last.needs }), risks: e.risks, ...(e.alerts.length && { alerts: e.alerts, managerTold: true }), ...(from && { from: { noteId: from.noteId, date: from.date, area: from.area } }) });
+    applyForms(r);
+    riskLog(me, r, "risk-edit", `Risk assessment version ${s.assessments.length}: ${e.changes.join(" ")} Why: ${reason}`, e.alerts.length ? `saved; ${me.name} ticked to follow the safeguarding procedure and tell their manager` : "saved");
+    if (from) { (s.riskHandled ??= []).push({ area: from.area, date: from.date, noteId: from.noteId, action: "accepted", by: me.name, at }); riskLog(me, r, "risk-accepted", `Possible risk ${from.area} from the session on ${from.date}`, "added to the assessment"); }
+    const map = riskRoadmap(r, before, e.risks), plan = s.roadmap;
+    if (map.changed.length && b.roadmap === "accept") {
+      const version = (plan.versions ??= []).push({ version: plan.versions.length + 1, weeks: plan.weeks, until: at, by: me.name, reason: `Risk assessment changed: ${reason}`, via: "risk change" }) + 1;
+      plan.weeks = map.weeks;
+      (plan.riskUpdates ??= []).push({ date, at, by: me.name, reason, changed: map.changed, version });
+      riskLog(me, r, "roadmap-updated", `Weeks ${map.changed.map((c) => c.week).join(", ")} re-suggested after the risk change`, "accepted");
+    } else if (map.changed.length) riskLog(me, r, "roadmap-updated", `Weeks ${map.changed.map((c) => c.week).join(", ")} could change after the risk change`, "kept as it was");
+    save();
+    return { ok: true, version: s.assessments.length, roadmap: b.roadmap === "accept" ? map.changed : [] };
+  },
+  // "Not now" on a suggested risk: needs a reason, hides that area's suggestions up to that session. The assessment does not change.
+  "POST /api/risks/dismiss": (r, b, _, me) => {
+    const s = state(r.id), x = riskSuggest(r).find((y) => y.key === b.key), reason = String(b.reason ?? "").trim().slice(0, 300);
+    if (!x) bad("That suggestion is no longer showing.");
+    if (!reason) bad("Say why not now, in one line.");
+    (s.riskHandled ??= []).push({ area: x.area, date: x.date, noteId: x.noteId, action: "not now", reason, by: me.name, at: new Date().toISOString() });
+    riskLog(me, r, "risk-not-now", `Possible risk ${x.name} from the session on ${x.date}. Why: ${reason}`, "not added");
+    save();
+    return { ok: true };
   },
   // Guided risk assessment (public/riskq.js). Drafts are kept per worker so they can stop and come back; nothing counts until signed.
   "POST /api/guided/list": (r, _, __, me) => Object.entries(store._guided ?? {}).filter(([, d]) => d.owner === me.name && d.residentId === (r?.id ?? "")).map(([draftId, d]) => ({ draftId, ...d })),
