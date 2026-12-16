@@ -29,7 +29,7 @@ function wrap(text, size, width) {
 }
 
 // blocks: { page } starts a new page; { mark: key } on any block records its page number in marks[key].
-// blocks: { h1 }, { h2, band? }, { p, muted?, bold?, color?: [r,g,b], size? }, { table: [[...head], ...rows], widths? }, { gap }.
+// blocks: { h1 }, { h2, band? (true: brand fill; "soft": pale band with a brand edge) }, { p, muted?, bold?, color?: [r,g,b], size? }, { table: [[...head], ...rows], widths? }, { gap }.
 // A table cell is text, or { s, bold?, strike?, color?, size? } (strike draws a line through the words), or { box: true } (a tick box).
 const rgb = (c) => (c ? `${c.join(" ")} rg` : null);
 export function makePdf(blocks, footer = "", marks = {}) {
@@ -43,7 +43,7 @@ export function makePdf(blocks, footer = "", marks = {}) {
     if (b.mark) { need(60); marks[b.mark] = pages.length + 1; }
     if (b.gap) { y -= b.gap; continue; }
     if (b.h1 != null) { for (const l of wrap(b.h1, 19, W - 2 * M)) { need(30); text(l, M, 19, true); y -= 23; } ops.push(`${fill(C.brand)} ${M} ${y + 11} 44 2.5 re f`); y -= 5; continue; }
-    if (b.h2 != null && b.band) { need(46); y -= 6; ops.push(`${fill(C.brand)} ${M} ${y - 6} ${W - 2 * M} 21 re f`); text(b.h2, M + 8, 12, true, false, [1, 1, 1]); y -= 22; continue; }
+    if (b.h2 != null && b.band) { const soft = b.band === "soft"; need(46); y -= 6; ops.push(`${fill(soft ? C.brandSoft : C.brand)} ${M} ${y - 6} ${W - 2 * M} 21 re f`, ...(soft ? [`${fill(C.brand)} ${M} ${y - 6} 3 21 re f`] : [])); text(b.h2, M + 8, 12, true, false, soft ? C.brand : [1, 1, 1]); y -= soft ? 24 : 22; continue; }
     if (b.h2 != null) { need(40); y -= 6; text(b.h2, M, 12.5, true, false, C.brand); y -= 6; ops.push(`${stroke(C.line)} 0.8 w ${M} ${y} m ${W - M} ${y} l S 1 w`); y -= 14; continue; }
     if (b.p != null) { const size = b.size ?? 10, lh = size * 1.4; for (const l of wrap(b.p, size, W - 2 * M)) { need(lh); text(l, M, size, !!b.bold, b.muted, b.color); y -= lh; } y -= 4; continue; }
     if (b.table) {
