@@ -550,6 +550,8 @@ export function floatingAssistant({ canUse, findResident, pageOnly = () => false
   addEventListener("hashchange", () => { box = null; sync(); });
   addEventListener("routed", () => { if (chat) changed(); settle(); }); // chips follow the step; boxes gone with the page are dropped
   sync();
+  // "Ask for more" on an advice card (liveview.js): opens with the question typed in, not sent. The worker sends it.
+  addEventListener("asst-ask", (e) => { if (fab.hidden) return; e.preventDefault(); open(); const i = panel.querySelector(".asst-form input"); if (i) { i.value = String(e.detail ?? ""); i.focus(); } });
   // Open the assistant with a question already asked (the "Need a hand?" bubble).
   const askNow = (q) => { if (fab.hidden) return; open(); if (!panel.hidden) chat?.send(q); };
   // The AI button on each writable box of a session page (boxai.js).

@@ -14,6 +14,7 @@ import { GUIDES, matchGuide, fill } from "./public/help.js";
 import { gatherProblems } from "./public/fixlist.js";
 import { signProblem, TIMING } from "./public/timeline.js";
 import { WELFARE_TAPS, cleanTaps, welfareAnswers, sameAsLast, sameLine } from "./public/welfare.js";
+import { cleanAiAdvice, aiWorthAsking } from "./public/advice.js";
 
 const PAGE_HELP = new Set(["here", "howto", "rule"]);
 // The guide a rule question points to, for its "Show me" walkthrough.
@@ -41,7 +42,9 @@ const NO_CHANGE = {
   "task-date": "A task's date can't be changed in the app yet. I can mark it done and add a new task with the new date.",
   other: "I can't make that change. I can fill or tidy a box, fix the draft note, add a late entry, move or link a file, add a task or mark one done, or change a week's focus on the weekly plan.",
 };
-const ACTIONS = ["flag", "edit", "search", "ask", "digest", "assistant"];
+const ACTIONS = ["flag", "edit", "search", "ask", "digest", "assistant", "advice"];
+// Advice as you go (public/advice.js, plain code): that a card showed, and which button the worker tapped.
+const OUTCOMES = { advice: ["shown", "ask for more", "got it", "worried"] };
 const ALERT = ["Key worker", "Team manager", "Safeguarding lead"];
 const norm = (s) => String(s ?? "").toLowerCase().replace(/\s+/g, " ").trim();
 const newId = () => `f${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -183,7 +186,7 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
     },
     // Outcomes the browser reports (a late entry accepted or rejected, an answer dismissed).
     "POST /api/ai/outcome": (_, b, _url, who) => {
-      if (!ACTIONS.includes(b.action) || !["accepted", "rejected"].includes(b.outcome)) bad("Unknown AI action or outcome.");
+      if (!ACTIONS.includes(b.action) || !(OUTCOMES[b.action] ?? ["accepted", "rejected"]).includes(b.outcome)) bad("Unknown AI action or outcome.");
       log(who, b.action, b.what ?? "", b.outcome, String(b.residentId ?? ""));
       return { ok: true };
     },
@@ -213,6 +216,20 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
       const known = ai.known && sources.length > 0;
       log(who, "ask", `${r.name}: ${question}`, known ? `answered with ${sources.length} sources` : "said it does not know", r.id);
       return { known, answer: known ? ai.answer : ai.known ? "I could not back this up with a note on file, so I won't guess. Check the notes or ask the key worker." : ai.answer, sources };
+    },
+    // Advice as you go (liveview.js): one AI suggestion for something just saved in the session, under the instant card.
+    // Through ask, so the demo mock and the DPIA gate apply as everywhere. Code drops any service, number or link (cleanAiAdvice).
+    "POST /api/advise": async (r, b, _url, who) => {
+      mustOpen(r, who);
+      const text = String(b.text ?? "").trim().slice(0, 600);
+      if (!aiWorthAsking(text)) bad("Too short for an AI suggestion.");
+      const what = `Advice as you go (AI), topic ${String(b.topic || "none").slice(0, 40)}`; // never the tenant's words
+      let out;
+      try { out = await ask("ADVISE", `${context(r)}\nSESSION STEP: ${String(b.step ?? "").slice(0, 160)}\nINSTANT CARD TOPIC: ${String(b.topic || "none").slice(0, 40)}\nSAVED IN THE SESSION:\n${text}`); }
+      catch (e) { log(who, "advice", what, "failed", r.id); throw e; }
+      const advice = cleanAiAdvice(out, (store._services ?? []).map((s) => s.name));
+      log(who, "advice", `${what}${advice?.safeguarding ? ", AI says may be safeguarding" : ""}`, advice ? "AI suggestion shown" : "nothing usable", r.id);
+      return { advice };
     },
     // The assistant chat (public/assistant.js): one resident's file (b.id) or everything this person may see.
     // ASSIST only says what is being asked; the answer comes from code, ASK, SEARCH or PREPARE, always from the file as it is now.

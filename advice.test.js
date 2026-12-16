@@ -1,0 +1,142 @@
+// Advice as you go (public/advice.js): serious words get the red card with the safeguarding steps, "Worth asking" signs get
+// their matching advice, nothing matching shows nothing, and services come only from the directory given. Fictional words only.
+import test, { before, after } from "node:test";
+import assert from "node:assert/strict";
+import { adviceFor, adviceHtml, ADVICE, cleanAiAdvice, aiAdviceHtml, aiWorthAsking } from "./public/advice.js";
+import { aiRoutes } from "./airoutes.js";
+import { spawn } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { SAFE_STEPS } from "./public/aicore.js";
+import { readFileSync } from "node:fs";
+
+const DIR = [
+  { id: "s1", name: "Made-up Debt Advice", topics: ["money"], phone: "0121 000 0001" },
+  { id: "s2", name: "Made-up Safety Line", topics: ["safety"] },
+  { id: "s3", name: "Made-up GP Surgery", topics: ["physical"], website: "example.org" },
+  { id: "s4", name: "Made-up Food Bank", topics: ["food"] },
+];
+
+test("serious safeguarding words give the red card with the safeguarding steps", () => {
+  for (const t of ["I want to kill myself", "he hit me last night", "they've been cuckooing my flat", "I feel scared at home", "I self harm sometimes"]) {
+    const a = adviceFor(t, DIR);
+    assert.ok(a?.serious, t);
+    assert.equal(a.steps, SAFE_STEPS);
+    const html = adviceHtml(a);
+    assert.match(html, /lv-adv red/);
+    assert.match(html, /Safeguarding/); // words as well as colour
+    assert.match(html, /data-adv="worry"/); // a button the worker presses: it never alerts by itself
+  }
+});
+
+test("worth-asking phrases get the matching advice and question", () => {
+  const cases = [["money has gone missing again", "money-taken", /where did the money go/],
+    ["I missed my tablets this week", "missed-medicine", /how often is medicine missed/],
+    ["new mates stay over most nights", "new-friends", /who is staying or visiting/],
+    ["I refused to go to the GP", "warning-sign", /why, in their words/],
+    ["I got an arrears letter", "arrears-letter", /letter/],
+    ["got a notice to quit", "eviction", /Who else needs to know|notice/],
+    ["I'm really lonely", "lonely", /enjoy/],
+    ["I was discharged on Monday", "hospital", /./]];
+  for (const [t, id, ask] of cases) {
+    const a = adviceFor(t, DIR);
+    assert.equal(a?.id, id, t);
+    assert.equal(a.serious, false, t);
+    assert.ok(a.why && a.todo.length >= 1 && a.todo.length <= 2, t);
+    assert.match(a.todo.join(" "), ask, t);
+    assert.doesNotMatch(adviceHtml(a), /lv-adv red|data-adv="worry"/);
+  }
+});
+
+test("nothing matching shows nothing", () => {
+  for (const t of ["", "   ", "We looked at the bus times together", "Nice weather today", null]) assert.equal(adviceFor(t, DIR), null);
+  assert.equal(adviceHtml(null), "");
+});
+
+test("who can help comes only from the directory, never made up", () => {
+  const a = adviceFor("money has gone missing again", DIR);
+  assert.deepEqual(a.services.map((s) => s.id), ["s1"]);
+  assert.match(adviceHtml(a), /Made-up Debt Advice/);
+  assert.match(adviceHtml(a), /tel:01210000001/);
+  // No directory (or nothing for the topic): no services, and the card says so.
+  const none = adviceFor("money has gone missing again", []);
+  assert.deepEqual(none.services, []);
+  assert.match(adviceHtml(none), /Nothing for this in the Services directory yet/);
+  // Every service shown is one of the directory entries given, for every row.
+  for (const t of ["he hit me", "I missed my meds", "not eating much", "new friends staying", "I'm scared", "money went missing"]) {
+    const got = adviceFor(t, DIR).services;
+    assert.ok(got.length <= 2 && got.every((s) => DIR.includes(s)), t);
+  }
+  // No phone numbers or links in the advice words themselves.
+  for (const row of ADVICE) assert.doesNotMatch(`${row.why} ${row.ask} ${row.act}`, /\d{3,}|https?:|www\.|@/);
+});
+
+test("the live screen shows the card, logs taps without tenant words, and never alerts by itself", () => {
+  const src = readFileSync(new URL("./public/liveview.js", import.meta.url), "utf8");
+  assert.match(src, /adviceFor\(text, dirAll\)/);
+  assert.match(src, /k === "worry"\) \{ advLog\("worried"\); return SHEETS\.worry\(\); \}/); // opens the Worried? sheet; the worker sends it
+  assert.doesNotMatch(src, /advLog\([^)]*adv\.text/); // the log never carries what the tenant said
+  assert.match(src, /How do I help with this\?/);
+  const routes = readFileSync(new URL("./airoutes.js", import.meta.url), "utf8");
+  assert.match(routes, /advice: \["shown", "ask for more", "got it", "worried"\]/);
+});
+
+// ---------- The AI part: POST /api/advise (mode ADVISE) ----------
+test("AI advice never names a service, a number or a link: those lines are dropped", () => {
+  const out = cleanAiAdvice({ why: "Money going missing matters.", askNow: ["Ring Made-up Debt Advice today?", "What happened?", "Call 0121 000 0001", "Look at www.example.org"],
+    doNow: ["Email help@example.org", "Write down their words.", "Ask who has their card.", "Third one"], safeguarding: false }, ["Made-up Debt Advice"]);
+  assert.deepEqual(out.askNow, ["What happened?"]);
+  assert.deepEqual(out.doNow, ["Write down their words.", "Ask who has their card."]); // 1 or 2 only
+  assert.equal(cleanAiAdvice({ why: "See example.com", askNow: ["0121 000 0001"], doNow: [], safeguarding: false }), null);
+  assert.equal(cleanAiAdvice(null), null); // a muddled reply shows nothing
+  assert.ok(aiWorthAsking("money has gone missing") && !aiWorthAsking("money gone missing"));
+});
+
+test("AI says safeguarding when the instant card did not: a red notice with the Worried? button, never an alert", () => {
+  const data = { why: "", askNow: ["Are you safe?"], doNow: [], safeguarding: true };
+  const html = aiAdviceHtml({ data });
+  assert.match(html, /AI suggestion: check before use/);
+  assert.match(html, /red/); assert.match(html, /Safeguarding:/); assert.match(html, /data-adv="worry"/);
+  assert.doesNotMatch(aiAdviceHtml({ data }, { serious: true }), /data-adv="worry"/); // the instant red card already has it
+  assert.match(aiAdviceHtml({ loading: true }), /aria-busy="true"/);
+  assert.equal(aiAdviceHtml(null), ""); // AI off, offline or failed: nothing extra
+});
+
+test("when the AI fails the route throws (the screen keeps the instant card) and the failure is logged without tenant words", async () => {
+  const routes = {}, store = { _services: [] };
+  aiRoutes({ routes, residents: [], store, state: () => ({}), save: () => {}, allNotes: () => [], allProofs: () => [], context: () => "RESIDENT: Test", bad: (m) => { throw Object.assign(new Error(m), { status: 400 }); },
+    ask: async () => { throw Object.assign(new Error("The AI is busy right now."), { status: 503 }); }, todayIso: () => "2026-12-16", fullOf: () => ({}), callRoute: () => {} });
+  const who = { name: "Made-up Worker", role: "worker", see: () => true };
+  await assert.rejects(routes["POST /api/advise"]({ id: "t" }, { text: "money has gone missing again", topic: "money-taken" }, null, who), /busy/);
+  assert.equal(store._aiLog.at(-1).outcome, "failed");
+  assert.doesNotMatch(JSON.stringify(store._aiLog), /missing again/);
+  await assert.rejects(routes["POST /api/advise"]({ id: "t" }, { text: "too short" }, null, who), /Too short/); // under 4 words: no AI call
+  await assert.rejects(routes["POST /api/advise"]({ id: "t" }, { text: "money has gone missing again" }, null, { ...who, see: () => false }), /access/);
+});
+
+// The real server in --demo (mock AI): the fixed answer, checked, and logged.
+const PORT = 37000 + Math.floor(Math.random() * 2000), dir = mkdtempSync(join(tmpdir(), "advice-")), base = `http://localhost:${PORT}`;
+let server; const jar = {};
+before(async () => {
+  server = spawn(process.execPath, ["server.js", "--demo"], { cwd: new URL(".", import.meta.url), env: { ...process.env, PORT, DATA_DIR: dir, ANTHROPIC_API_KEY: "" } });
+  let log = "";
+  await new Promise((ok, no) => { server.stderr.on("data", (d) => (log += d)); server.stdout.on("data", (d) => { log += d; if (log.includes("Pathway on")) ok(); }); server.on("exit", () => no(new Error(log))); });
+  for (const [, user, pass] of log.matchAll(/^\s+\w+\s+([\w.]+)\s+(\S+)$/gm)) jar[user] = (await fetch(`${base}/api/login`, { method: "POST", body: JSON.stringify({ username: user, password: pass }) })).headers.get("set-cookie").split(";")[0];
+});
+after(() => { server?.kill(); rmSync(dir, { recursive: true, force: true }); });
+const call = async (who, path, body) => { const res = await fetch(base + path, { method: "POST", headers: { cookie: jar[who] }, body: JSON.stringify(body) }); return { status: res.status, json: await res.json().catch(() => null) }; };
+
+test("server (mock AI): POST /api/advise gives the fixed checked answer and logs the call", async () => {
+  const res = await call("jo.bloggs", "/api/advise", { id: "alex", text: "money has gone missing again", step: "Check in", topic: "money-taken" });
+  assert.equal(res.status, 200);
+  assert.deepEqual(Object.keys(res.json.advice).sort(), ["askNow", "doNow", "safeguarding", "why"]);
+  assert.ok(res.json.advice.askNow.length >= 1 && res.json.advice.askNow.length <= 2);
+  assert.equal(res.json.advice.safeguarding, false);
+  assert.equal((await call("jo.bloggs", "/api/advise", { id: "alex", text: "too short" })).status, 400);
+  assert.equal((await call("rhona.price", "/api/advise", { id: "alex", text: "money has gone missing again" })).status, 403); // the RSL: no
+  const log = (await call("sam.patel", "/api/ailog", {})).json;
+  const mine = log.filter((l) => l.action === "advice");
+  assert.ok(mine.some((l) => l.outcome === "AI suggestion shown"));
+  assert.doesNotMatch(JSON.stringify(mine), /missing again/); // never the tenant's words
+});
