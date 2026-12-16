@@ -90,11 +90,26 @@
 .au-tbl .muted{font-size:14px;margin-top:4px}
 .au-tbl td:last-child{white-space:nowrap}
 .au-tbl td:last-child a,.au-tbl .linkish{display:inline-flex;align-items:center;min-height:44px}
+/* Search, filters and property groups (auditlist.js). The search box and filter boxes are the Residents and Staff ones. */
+.au-tools{display:flex;flex-direction:column;gap:12px}
+.au-filters .cl-f{flex:1 1 150px}.au-filters select{min-height:44px}
+.au-match{display:block;margin:0}
+.au-fold>summary{display:inline-flex;align-items:center;width:max-content;list-style:none;min-height:44px}.au-fold>summary::-webkit-details-marker{display:none}
+.au-fold[open]>summary{margin-bottom:12px}
+@media (min-width:768px){.au-fold>summary{display:none}.au-fold[open]>summary{margin:0}}
+.au-tbl td:first-child a{display:inline-flex;align-items:center;min-height:44px}
+.au-list .au-g{margin:0;padding:0}
+.au-g>summary{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;min-height:56px;padding:10px 20px}
+.au-g>summary .muted{font-weight:500;font-size:14px}
+.au-gt{display:inline-flex;align-items:center;gap:8px;font-size:17px}
+.au-g>.scroll{margin:0 20px 8px}
 @media (max-width:767px){
   .au-counts{grid-template-columns:repeat(2,minmax(0,1fr))}
   .au-counts>div:nth-child(3){border-left:0}.au-counts>div:nth-child(n+3){border-top:1px solid var(--line)}
   .au-counts>div{padding:14px 16px}
   .au-list .card{padding:4px 16px}
+  .au-filters .cl-f{flex:1 1 calc(50% - 8px)}.au-filters select{min-height:48px;font-size:16px}
+  .au-g>summary{padding:10px 16px}.au-g>.scroll{margin:0 16px 4px}
   /* The list becomes one block per resident: name and result, then worker and date in words. */
   .au-tbl,.au-tbl tbody{display:block}
   .au-tbl tr:first-child{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
