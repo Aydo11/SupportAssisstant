@@ -966,8 +966,9 @@ const sgTop = (sg) => sg.map((f) => `<div class="alert error" role="alert"><b>Sa
 // Step one of Get ready: up to 3 focus options from the risks, goals and plan (no AI). The resident picks; then the session is prepared for it.
 function chooseFocus(r, opts, sg) {
   const id = r.id, fn = first(r), must = overdueRisks(r, isoToday()).slice(0, MAX_CHECK_INS);
-  app.innerHTML = `${flowBar("ready", `#/residents/${id}`, id)}${sgTop(sg)}
-  <div class="row gr-who">${avatar(r, "md")}<div class="grow"><h1>${esc(r.name)}</h1><div class="muted">Get ready: choose today's focus together</div></div></div>
+  app.innerHTML = `<div class="vs-phead"><a class="vs-back" href="#/today" data-fo-back>${icon("back")}<span>${r.prep ? "Back" : "Today"}</span></a><span class="vs-phead-t">Get ready</span></div>
+  <div class="vs-tline">${visitLine({ total: r.signWithinMins ?? SESSION_RULES.signWithinMins })}</div>${sgTop(sg)}
+  <div class="row gr-who">${avatar(r, "md")}<div class="grow"><p class="vs-label">Get ready · step 1 of 2</p><h1>Choose today's focus</h1><div class="muted">With ${esc(r.name)}</div></div></div>
   <form id="fo-form" class="card stack" data-nokeep novalidate>
     <fieldset class="stack fo-set"><legend><span class="label">Ask ${esc(fn)}</span><br><b class="fo-ask">“Which of these would you like to focus on today?”</b></legend>
     ${opts.map((o, i) => `<label class="check fo-opt"><input type="radio" name="fo" value="${i}"><span class="fo-ico">${icon(o.icon)}</span><span class="grow"><b>${esc(o.title)}</b>${o.also ? ` <span class="pill soft fo-also">and ${esc(o.also.toLowerCase())}</span>` : ""}<br><span class="muted">${esc(o.why)}</span>${o.score != null ? ` <span class="fo-risk muted">· Risk ${o.score}/10</span>` : ""}</span></label>`).join("")}
@@ -978,10 +979,13 @@ function chooseFocus(r, opts, sg) {
     <fieldset class="stack"><legend class="label">Who chose?</legend><div class="choices">${choice("fo-by", "resident", `${fn} chose`, true)}${choice("fo-by", "worker", `${fn} didn't mind, so I chose`)}</div></fieldset>
     ${must.length ? `<div class="muted">If ${esc(fn)} picks something else, a quick check-in on ${must.map((k) => `<b>${esc(k.name)} (${k.score}/10)</b>`).join(" and ")} stays in: not worked on for 2 weeks or more.</div>` : ""}
     <div id="fo-err" class="warn-text" role="alert"></div>
-    <button class="btn">Get ready with this focus</button></form>`;
+    <div class="vs-bar" role="group" aria-label="Choose today's focus"><a class="btn quiet" href="#/today" data-fo-back>Back</a><p></p><button class="btn vs-go">Use this focus ${icon("chevron", 20)}</button></div></form>`;
   const f = app.querySelector("#fo-form"), wrap = app.querySelector("#fo-other-wrap"), err = (t) => (app.querySelector("#fo-err").textContent = t);
   const tip = () => (app.querySelector("#fo-type-tip").textContent = { review: `A review covers the whole plan: picking a focus is optional.`, appt: `Pick what the appointment is about, or type it under Something else (e.g. "GP appointment").` }[f.elements["fo-type"].value] ?? "");
   tip();
+  // Back: to Get ready as it was (the address is already #/prep, so a link would do nothing), or Today if there is none yet.
+  if (r.prep) app.querySelectorAll("[data-fo-back]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); prep(id); }));
+  const now = opts.findIndex((o) => o.title === r.prep?.choice?.title); if (f.elements.fo[Math.max(0, now)]) f.elements.fo[Math.max(0, now)].checked = true;
   f.addEventListener("change", (e) => { if (e.target.name === "fo-type") return tip(); wrap.hidden = f.elements.fo.value !== "other"; if (!wrap.hidden) app.querySelector("#fo-other").focus(); });
   f.onsubmit = (e) => {
     e.preventDefault();
@@ -1014,8 +1018,6 @@ async function prep(id, choice) {
   const p = r.prep;
   queueMicrotask(() => {
     app.querySelectorAll("#refocus-btn, [data-refocus]").forEach((b) => b.addEventListener("click", () => chooseFocus(r, nextOptions(r, isoToday()), sg)));
-    // Tapping another suggested focus makes Get ready again for it (who chose and the kind of session: Something else).
-    app.querySelectorAll('[name="vs-fo"]:not([data-now])').forEach((x) => x.addEventListener("change", () => { const o = nextOptions(r, isoToday())[+x.value]; if (o) prep(id, { title: o.title, risk: o.risk, why: o.why, also: o.also, by: "worker", type: p.choice?.type || "support" }); }));
   });
   const list = (items, key) => items.map((x, i) => `<label class="check"><input type="checkbox" name="ck-${key}${i}" value="1"><span><b>${esc(x.title)}</b><br><span class="muted">${esc(x.why)}</span></span></label>`).join("");
   // Who, the one focus, a short handover from last time, did last time's step happen, the questions, Start. Everything else is behind More.
@@ -1023,48 +1025,48 @@ async function prep(id, choice) {
   const fl = r.archived ? [] : flags(r);
   // Laid out as the approved mockup (mockups/redesign/visit.html, ready-phone and ready-laptop); everything else is folded under More before you go.
   const today = isoToday(), dl = (d, o) => new Date(d).toLocaleDateString("en-GB", o), fn = esc(first(r)), qs = readyQuestions(openItems(r), p.questions, ASK_MAX, first(r));
-  const opts = r.archived ? [] : nextOptions(r, today).slice(0, 3), picked = opts.findIndex((o) => o.title === p.choice?.title);
-  const fcards = [...(picked < 0 ? [{ title: focus, why: p.choice ? chosenLine(p.choice, first(r)) : p.whyThisFocus || "Today's focus", icon: "flag", now: true }] : []), ...opts.map((o, i) => ({ ...o, i, now: i === picked }))].slice(0, 3);
   const risks = [...r.risks].sort((a, b) => b.score - a.score), lvl = (k) => (k.score >= 7 ? ["red", "High"] : k.score >= 4 ? ["amber", "Medium"] : ["green", "Low"]);
   const steps = openItems(r), ini = (w) => esc(String(w || "?").split(/\s+/).map((x) => x[0]).join("").slice(0, 2).toUpperCase());
   const dueSt = (x) => (!x.due ? ["plain", "Not heard yet"] : x.due === today ? ["amber", "Due today"] : x.due < today ? ["red", `Late · ${daysBetween(x.due, today)} day${daysBetween(x.due, today) === 1 ? "" : "s"}`] : ["plain", `Due ${dl(x.due, { weekday: "short", day: "numeric", month: "short" })}`]);
   const more = moreQuestions(openItems(r), p.questions, first(r));
   app.innerHTML = `<div class="vs-phead"><a class="vs-back" href="#/today">${icon("back")}<span>Today</span></a><span class="vs-phead-t">Get ready</span><button type="button" class="icon-btn vs-help" data-demo="ready" aria-label="Help with Get ready">${icon("info")}</button></div>
-  <div class="vs-tline">${visitLine(r.session ? { m: Math.max(0, Math.round((Date.now() - Date.parse(r.session.startedAt)) / 6e4)), cur: "checkin", total: r.session.signWithinMins || 90 } : { total: r.signWithinMins ?? SESSION_RULES.signWithinMins })}</div>
+  <div class="vs-tline">${visitLine(r.session ? { m: Math.max(0, Math.round((Date.now() - Date.parse(r.session.startedAt)) / 6e4)), start: r.session.startedAt, cur: "checkin", total: r.session.signWithinMins || 90 } : { total: r.signWithinMins ?? SESSION_RULES.signWithinMins })}</div>
   ${sgTop(sg)}
   <header class="vs-hero">${avatar(r, "lg")}<div class="grow"><p class="vs-label"><span class="vs-lap">Get ready · </span><span class="vs-ph">Visit · </span>${esc(dl(today, { weekday: "long", day: "numeric", month: "short" }))}</p><h1>${esc(r.name)}<span class="vs-lap">'s visit</span></h1></div></header>
   <div class="vs-props"><span><span class="vs-lap">Where</span> <b>${esc(r.room)}</b></span><span><span class="vs-lap">How long</span> <b>about an hour</b></span><span class="vs-lap">Key worker <b>${esc(workerLabel(r))}</b></span><span class="vs-lap">Last visit <b>${last ? esc(dl(last.date, { weekday: "short", day: "numeric", month: "short" })) : "none yet"}</b></span></div>
   <section class="vs-strip" id="vs-strip" aria-label="Before you go"></section>
-  <div class="vs-grid">
-  <section class="card vs-know"><h2>Know before you go in</h2><div class="vs-list">${risks.slice(0, 2).map((k) => `<div class="vs-rk"><div class="vs-rk-h"><b>${esc(k.name)}</b><span class="vs-pill ${lvl(k)[0]}">${lvl(k)[1]} · ${k.plan ? "has a plan" : "no plan yet"}</span></div><span class="muted">Risk ${k.score} out of 10.${k.plan ? ` Plan from ${esc(nice(k.plan))}.` : ""}</span></div>`).join("") || `<div class="vs-rk muted">No risks on file.</div>`}
+  <section class="vs-focusbox" aria-label="Today's focus"><div class="vs-fb-k">${esc(["Today's focus", p.choice ? chosenLine(p.choice, first(r)) : "", p.choice?.type ? SESSION_TYPES[p.choice.type]?.label ?? "" : ""].filter(Boolean).join(" · "))}</div><div class="vs-fb-t">${esc(focus)}${p.choice?.also ? ` <span class="pill soft">and ${esc(p.choice.also.toLowerCase())}</span>` : ""}</div>${p.checkIns?.length ? `<div class="muted">Also check in on: ${p.checkIns.map((c) => esc(checkInName(c))).join(", ")}</div>` : ""}${p.auto ? `<div class="muted gr-made">${esc(madeLine(p.auto))}</div>` : ""}
+    ${r.archived ? "" : `<button type="button" class="btn quiet vs-change" id="refocus-btn">Change the focus</button>`}</section>
+  <div class="vs-folds">
+  <details class="vs-fold" id="vs-f-know" open><summary><span class="vs-fn" aria-hidden="true">1</span><h2>Know before you go in</h2></summary><div class="vs-fold-b">
+<div class="vs-list">${risks.slice(0, 2).map((k) => `<div class="vs-rk"><div class="vs-rk-h"><b>${esc(k.name)}</b><span class="vs-pill ${lvl(k)[0]}">${lvl(k)[1]} · ${k.plan ? "has a plan" : "no plan yet"}</span></div><span class="muted">Risk ${k.score} out of 10.${k.plan ? ` Plan from ${esc(nice(k.plan))}.` : ""}</span></div>`).join("") || `<div class="vs-rk muted">No risks on file.</div>`}
     ${sg.map((f) => `<div class="vs-rk"><div class="vs-rk-h"><b>Safeguarding</b><span class="vs-pill red">Open</span></div><span class="muted">${esc(f.reason)}</span></div>`).join("")}</div>
-    <a class="vs-link" href="#/residents/${id}/plan">See all ${risks.length} risk${risks.length === 1 ? "" : "s"}</a></section>
-  <section class="vs-focus"><div class="vs-sec-h"><div><h2>Today's focus</h2><p class="muted">Suggested from ${fn}'s plan and the last visit. Check it with ${fn} when you arrive.</p></div>${r.archived ? "" : `<button type="button" class="btn ghost vs-else" id="refocus-btn">Something else</button>`}</div>
-    <div class="vs-fcs" data-nokeep role="radiogroup" aria-label="Today's focus">${fcards.map((o, k) => `<label class="vs-fc${o.now ? " on" : ""}"><input type="radio" name="vs-fo" value="${o.i ?? ""}"${o.now ? " checked" : ""}${o.i == null ? " data-now" : ""}><span class="vs-fc-ic c${k}" aria-hidden="true">${icon(o.icon || "flag")}</span><span class="vs-fc-t"><b>${esc(o.title)}</b><span>${esc(o.why)}${o.also ? ` · and ${esc(o.also.toLowerCase())}` : ""}</span></span><span class="vs-radio" aria-hidden="true"></span></label>`).join("")}</div>
-    ${r.archived ? "" : `<button type="button" class="btn vs-else-ph" data-refocus>Something else</button>`}</section>
-  <section class="card vs-steps"><div class="vs-sec-h"><h2>Last time's steps</h2>${steps[0]?.from ? `<span class="vs-label">From ${esc(dl(steps[0].from, { day: "numeric", month: "short" }))}</span>` : ""}</div><p class="muted">Ask how each one went, in Check in.</p>
-    <div class="vs-list">${steps.map((x) => `<div class="vs-step"><span class="vs-av" aria-hidden="true">${ini(x.who)}</span><div><b>${esc(x.text)}</b><div class="vs-meta"><span>${esc(x.who || "Who: not given")}${x.due ? ` · by ${esc(dl(x.due, { weekday: "short", day: "numeric", month: "short" }))}` : ""}</span><span class="vs-pill ${dueSt(x)[0]}">${dueSt(x)[1]}</span></div></div></div>`).join("") || `<div class="vs-step muted">Nothing carried over from last time.</div>`}</div></section>
-  <section class="card vs-qs ask-card"><div class="vs-sec-h"><div><h2>Questions to ask</h2><p class="muted">From today's guide. You ask them on the session screen, one at a time.</p></div><span class="vs-pill green">Ready</span></div>
+    <a class="vs-link" href="#/residents/${id}/plan">See all ${risks.length} risk${risks.length === 1 ? "" : "s"}</a>
+  ${r.archived ? "" : checkCard(r, p, isoToday(), { esc, nice })}
+  ${fl.length ? `<div class="muted">${fl.length} flag${fl.length > 1 ? "s" : ""} below.</div>` : ""}
+  ${flagCard(r)}
+  </div></details>
+  <details class="vs-fold" id="vs-f-qs" open><summary><span class="vs-fn" aria-hidden="true">2</span><h2>Questions to ask</h2></summary><div class="vs-fold-b">
+  <section class="vs-qs ask-card"><div class="vs-sec-h"><div><h3 class="sr">Questions to ask</h3><p class="muted">From today's guide. You ask them on the session screen, one at a time.</p></div><span class="vs-pill green">Ready</span></div>
     <ol class="vs-ql">${qs.map((q, i) => `<li class="ask-q" style="--i:${i}"><span class="vs-n" aria-hidden="true">${i + 1}</span><div class="grow"><label for="q${i}">${esc(q.text)}</label><textarea id="q${i}" rows="1" class="gr-ans" placeholder="Optional: their answer, their exact words in quotes" hidden></textarea></div></li>`).join("")}</ol>
     <div class="vs-q-foot"><button type="button" class="btn ghost" id="ask-now" aria-expanded="false">Answer now (optional)</button><span class="muted" id="ask-count" aria-live="polite"></span></div>
     ${more.length ? `<p class="vs-label vs-more-l">More from the guide, only if there's time</p><div class="vs-sugs">${more.map((q) => `<span class="vs-sug">${esc(q.text)}</span>`).join("")}</div>` : ""}</section>
-  <section class="vs-mat" id="vs-mat"><div class="vs-sec-h"><h2>Material to show</h2><span class="vs-pill plain" id="vs-mat-st">None yet</span></div><p class="muted">Sheets for today's focus. They open full screen on the session.</p><div id="vs-mat-list"><div class="muted">No material for today.</div></div></section>
-  </div>
-  <div class="row gr-more"><button type="button" class="btn ghost" id="more-btn" aria-expanded="false" aria-controls="more-prep">More before you go${fl.length ? ` <span class="count">${fl.length}</span>` : ""} ${icon("chevron", 18)}</button></div>
-  <div class="stack" id="more-prep" hidden><h2>More before you go</h2>${flowBar("ready", `#/residents/${id}`, id)}
-  <div class="row gr-who">${avatar(r, "md")}<div class="grow"><b>${esc(r.name)}</b><div class="gr-focus"><span class="muted">Today's focus:</span> <b>${esc(focus)}</b>${p.choice?.also ? ` <span class="pill soft">and ${esc(p.choice.also.toLowerCase())}</span>` : ""}${p.choice?.type ? ` <span class="pill">${esc(SESSION_TYPES[p.choice.type]?.label ?? "")}</span>` : ""}${p.choice ? ` <span class="pill soft">${esc(chosenLine(p.choice, first(r)))}</span>` : ""}${!r.archived && nextOptions(r, isoToday()).length ? ` <button type="button" class="linkish" data-refocus>Change</button>` : ""}</div>${p.checkIns?.length ? `<div class="muted">Also check in on: ${p.checkIns.map((c) => esc(checkInName(c))).join(", ")}</div>` : ""}${p.auto ? `<div class="muted gr-made">${esc(madeLine(p.auto))}</div>` : ""}</div></div>
-  <div class="st-todo gr-todo"><span><b>What to do now:</b> ${esc(stageGuide("ready", { first: first(r) }).todo)}</span><button type="button" class="btn ghost sm st-demo" data-demo="ready">${icon("chevron", 16)} Show me how</button></div>
-  ${r.archived ? "" : checkCard(r, p, isoToday(), { esc, nice })}
-  <div class="card gr-know" id="gr-know" hidden></div>
-  ${fl.length ? `<div class="muted">${fl.length} flag${fl.length > 1 ? "s" : ""} below.</div>` : ""}
-  ${wk && !r.archived ? `<a class="sm" href="#/swap/${id}/${wk.week}">Work on something else this week</a>` : ""}
+  </div></details>
+  <details class="vs-fold" id="more-prep"><summary><span class="vs-fn" aria-hidden="true">3</span><h2>Last time and what we agreed</h2></summary><div class="vs-fold-b">
+<div class="vs-sec-h"><h3>Last time's steps</h3>${steps[0]?.from ? `<span class="vs-label">From ${esc(dl(steps[0].from, { day: "numeric", month: "short" }))}</span>` : ""}</div><p class="muted">Ask how each one went, in Check in.</p>
+    <div class="vs-list">${steps.map((x) => `<div class="vs-step"><span class="vs-av" aria-hidden="true">${ini(x.who)}</span><div><b>${esc(x.text)}</b><div class="vs-meta"><span>${esc(x.who || "Who: not given")}${x.due ? ` · by ${esc(dl(x.due, { weekday: "short", day: "numeric", month: "short" }))}` : ""}</span><span class="vs-pill ${dueSt(x)[0]}">${dueSt(x)[1]}</span></div></div></div>`).join("") || `<div class="vs-step muted">Nothing carried over from last time.</div>`}</div>
   ${handoverLite(r, last, [])}
   ${followCard(r)}
-  <div id="gd"></div>
   ${lastTimeCard(r, p)}
-  ${flagCard(r)}
-  ${p.proofToCollect?.length ? `<div class="card"><div class="label">Proof to collect today</div>${p.proofToCollect.map((x) => `<div>• ${esc(x)}</div>`).join("")}</div>` : ""}
   ${handoverCard(r, p)}
+  ${wk && !r.archived ? `<a class="sm" href="#/swap/${id}/${wk.week}">Work on something else this week</a>` : ""}
+  </div></details>
+  <details class="vs-fold" id="vs-f-about"><summary><span class="vs-fn" aria-hidden="true">4</span><h2>About ${fn}</h2></summary><div class="vs-fold-b">
+  <div class="card gr-know" id="gr-know" hidden></div>
+  </div></details>
+  <details class="vs-fold" id="vs-f-made"><summary><span class="vs-fn" aria-hidden="true">5</span><h2>Made for today</h2></summary><div class="vs-fold-b">
+  <div class="vs-mat" id="vs-mat"><div class="vs-sec-h"><h3>Material to show</h3><span class="vs-pill plain" id="vs-mat-st">None yet</span></div><p class="muted">Sheets for today's focus. They open full screen on the session.</p><div id="vs-mat-list"><div class="muted">No material for today.</div></div></div>
+  ${p.proofToCollect?.length ? `<div class="card"><div class="label">Proof to collect today</div>${p.proofToCollect.map((x) => `<div>• ${esc(x)}</div>`).join("")}</div>` : ""}
   <div class="card ho-card no-print"><h2>Handout for ${esc(first(r))}</h2><div class="muted">A one-page sheet on today's focus, in plain words, to give ${esc(first(r))} or show on your phone. Check it before you use it.</div>
     <div class="row"><input id="ho-lang" aria-label="Also in another language (optional)" placeholder="Also in… e.g. Arabic (optional)"><button type="button" class="btn ghost" id="ho-make">Make handout</button></div>
     <div id="ho-out"></div></div>
@@ -1072,6 +1074,10 @@ async function prep(id, choice) {
     <div><b>Planned outcome:</b> ${esc(p.plannedOutcome)}</div><div class="muted"><b>Why this focus:</b> ${esc(p.whyThisFocus)}</div><div class="muted"><b>Where now:</b> ${esc(p.whereNow)}</div></div>
   <div class="seg" role="group" aria-label="Checklists">${[["Before", p.before], ["What to bring", p.bring], ["After", p.after]].map(([t, items], i) => `<button data-t="${i}" aria-pressed="${i === 0}">${t} <span class="count">${items.length}</span></button>`).join("")}</div>
   <div class="card" data-p="0">${list(p.before, "b")}</div><div class="card" data-p="1" hidden>${list(p.bring, "w")}</div><div class="card" data-p="2" hidden>${list(p.after, "a")}</div>
+  </div></details>
+  <details class="vs-fold" id="vs-f-guide"><summary><span class="vs-fn" aria-hidden="true">6</span><h2>Guide steps and no signal</h2></summary><div class="vs-fold-b">
+  <div class="st-todo gr-todo"><span><b>What to do now:</b> ${esc(stageGuide("ready", { first: first(r) }).todo)}</span><button type="button" class="btn ghost sm st-demo" data-demo="ready">${icon("chevron", 16)} Show me how</button></div>
+  <div id="gd"></div>
   <div class="card no-print"><h2>No signal where you are going?</h2><div class="muted">The session works on this phone with no signal. As a back-up, print a paper sheet with ${esc(first(r))}'s questions, risks and proof to collect.</div>
     <div class="row"><button type="button" class="btn ghost" id="paper-print">Print a paper session sheet</button></div>
     <details><summary>Type up a paper sheet</summary><form id="paper-form" class="stack" data-nokeep><div class="muted">It is saved as a LATE ENTRY: the date of the visit, today's date as the day it was written, your name, and the reason "Paper sheet: no signal".</div>
@@ -1079,6 +1085,8 @@ async function prep(id, choice) {
       <label for="pp-text">Everything the sheet says</label><textarea id="pp-text" rows="8" class="big" placeholder="Times, their answers, their words in quotes, what you did, risks worked on, proof, next steps (what, who, when)"></textarea>
       <button class="btn">Save late entry</button></form></details></div>
   ${r.session ? `<div id="gr-clock"></div>` : `<div class="muted gr-time">About an hour with them: ${esc(timeGuide())}.</div><div class="muted gr-time">From Start session you have ${hoursMins(r.signWithinMins ?? SESSION_RULES.signWithinMins)} for the session and the write-up, signed.</div>`}</div>
+  </div></details>
+  </div>
   <div class="vs-bar" role="group" aria-label="Get ready"><a class="btn quiet" href="#/today">Back</a><p id="vs-foot-n" class="muted"></p><a class="btn vs-go" href="#/live/${id}">${r.session ? "Back to the visit" : "Start the visit"} ${icon("chevron", 20)}</a></div>`;
   app.querySelector("#paper-print").onclick = () => paperSheet(r, readyQuestions(openItems(r), p.questions, ASK_MAX, first(r)), p.proofToCollect ?? []);
   wirePickers(app);
@@ -1089,7 +1097,6 @@ async function prep(id, choice) {
     if (!date || !text) return alertInline("Give the date of the visit and type up what the sheet says.");
     try { await api("/api/paper-entry", { id, date, text }); toast("Late entry saved"); location.hash = `#/residents/${id}/sessions`; } catch (err) { fail(err); }
   };
-  app.querySelector("#more-btn").onclick = (e) => { const m = app.querySelector("#more-prep"); m.hidden = !m.hidden; e.currentTarget.setAttribute("aria-expanded", String(!m.hidden)); if (!m.hidden) m.scrollIntoView({ block: "start" }); };
   const kept = keep(id, r.session?.startedAt);
   drawStageBar("ready", id, stageState(r, kept)); // the timer chip joins it once the session has started
   { const c = stageChecks("ready", stageState(r, kept)), n = c.filter((x) => x.ok).length; // the same checks as the stage bar, as one strip with ticks and words
@@ -1514,7 +1521,7 @@ async function session(id, step = "") {
   const defMode = SESSION_MODES.includes(lastSup?.mode) ? lastSup.mode : SESSION_MODES[0], me = user().name || r.worker;
   const mic = `<div class="mic muted">${icon("info", 16)} Talk instead of typing: tap the microphone on your keyboard.</div>`;
   // From In the session (live.js): not-today and refused steps, offered as barriers and next steps to accept; the worker's own notes to look at.
-  const lv = localDraft(id), fromLive = lv.liveSuggest ?? { barriers: [], next: [] }, liveNotes = (lv.live?.caps ?? []).filter((c) => c.k === "note");
+  const lv = localDraft(id), told = String(lv.tell ?? lv.live?.tell ?? "").trim(), fromLive = lv.liveSuggest ?? { barriers: [], next: [] }, liveNotes = (lv.live?.caps ?? []).filter((c) => c.k === "note");
   // One question per screen. Each screen's answer goes into the same fields as before, so the note, drafts and checks are unchanged.
   // Under each heading: why this step matters and what to do, in plain words.
   const INFO = Object.fromEntries(Object.keys(STEP_INFO).filter((k) => k !== "next" && k !== "sign").map((k) => { const x = stepInfo(k, esc(first)); return [k, [x.why, x.todo]]; })); // shared with the assistant (pagectx.js)
@@ -1526,12 +1533,12 @@ async function session(id, step = "") {
   const stage = stageForTab("session", step, lv.stage), sctx = { first, focus: p.mainFocus, me };
   // Laid out as the approved mockup (mockups/redesign/writeup.html): Back, who and Saved; Tell me, Check, Sign; the title. The 8-stage bar and How this works are under More at the bottom.
   app.innerHTML = `<div class="vs-fm"><a class="vs-fm-back" href="${lv.live ? `#/live/${id}/felt` : `#/prep/${id}`}">${icon("back")}<span>Back</span></a><div class="vs-fm-who"><b>${esc(r.name)}</b><span>Write-up · ${esc(new Date(sess.date).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }))}</span></div><div class="vs-fm-saved" id="vs-fm-saved"></div></div>
-  <div class="vs-tline">${visitLine({ m: Math.max(0, Math.round((Date.now() - Date.parse(sess.startedAt)) / 6e4)), cur: "write", total: sess.signWithinMins || 90 })}</div>
+  <div class="vs-tline">${visitLine({ m: Math.max(0, Math.round((Date.now() - Date.parse(sess.startedAt)) / 6e4)), start: sess.startedAt, cur: "write", total: sess.signWithinMins || 90 })}</div>
   <ol class="vs-wsteps" id="vs-wsteps" aria-label="Write-up steps"></ol>
   <h1 tabindex="-1" id="wu-h">${STAGES[stageAt(stage)].title}</h1>
-  <p class="vs-lede" data-stage-part="tell">Say or type what happened, in your own words. I'll sort it into the parts of the note.</p><p class="vs-lede" data-stage-part="check">Written only from what you said. Change any part before you read it back.</p>
+  <p class="vs-lede" data-stage-part="tell">${told ? "Your recap from the visit is in. Fill what's still needed, then write the note." : "Say or type what happened, in your own words. I'll sort it into the parts of the note."}</p><p class="vs-lede" data-stage-part="check">Written only from what you said. Change any part before you read it back.</p>
   <ol class="wr-path" id="wr-path" data-stage-part="tell" aria-label="What to do, in order"></ol>
-  <div data-stage-part="tell">${tellCard({ first })}
+  <div data-stage-part="tell">${told ? `<details class="vs-told"><summary>${icon("check", 18)}<span>Your recap from the visit</span><span class="muted">Change it</span></summary>${tellCard({ first })}</details>` : tellCard({ first })}
   <div class="card left-card" id="left" aria-live="polite" data-nokeep></div></div>
   <div id="wu-form" class="stack" data-stage-part="tell">
   ${sess.worker && sess.worker !== user().name ? `<div class="card warn"><div class="label">Picking up</div><div>${esc(sess.worker)} started this session ${esc(at(sess.startedAt))}. Anything they typed was saved as a draft and is filled in below: check it with them if you can, and write only what you know. The note goes under the name you give at the end.</div></div>` : ""}

@@ -38,7 +38,7 @@ test("each AI button says what it does: Help me write / Fix this, Write it out f
   assert.match(app, />Write it out fully<\/button>/);
   assert.doesNotMatch(app, />Elaborate( my answers)?<\/button>/);
   assert.match(src("./public/assistant.js"), /asst-fab-l">Ask the assistant</);
-  assert.match(src("./public/liveview.js"), /<span>Ask for help<\/span>/);
+  assert.match(src("./public/liveview.js"), /<span>Ask the assistant<\/span>/); // the user's words: the first and biggest tool
 });
 
 test("the assistant never offers an old note's quote as today's: it says the note's date", async () => {
