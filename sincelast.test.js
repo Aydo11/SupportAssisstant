@@ -1,0 +1,110 @@
+// Missed visits and short contacts flow into the next visit's Get ready (public/nextprep.js sinceLast, sinceCard;
+// timeline.js openItems missedOn; attempt.js missedConcern), and the server's PREPARE input and first question.
+import test, { before, after } from "node:test";
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { sinceLast, sinceBlock, sinceSummary, sinceQuestion, sinceCard, carried } from "./public/nextprep.js";
+import { openItems, readyQuestions, SINCE_Q } from "./public/timeline.js";
+import { missedConcern, cleanAttempt } from "./public/attempt.js";
+
+const taps = (date, how = "Call", extra = {}) => cleanAttempt({ arrived: "10:05", place: "Their room", worried: false, tries: [{ key: "knock", at: "10:05" }, { key: "card", at: "10:20" }], next: { date, how }, ...extra }, "2026-12-01");
+const session = { id: "s1", date: "2026-12-07", createdAt: "2026-12-07T10:00:00Z", contact: "In Person", supportType: "Support", title: "Session", text: "Session on money.", followUps: [],
+  nextSteps: [{ text: "Ring the GP", due: "2026-12-09", who: "Alex" }, { text: "Bring the bank letter", due: "2026-12-20", who: "Alex" }] };
+const missed = (id, date, a) => ({ id, date, createdAt: `${date}T10:30:00Z`, contact: "No Access", title: "Missed visit", text: "Missed visit (No Access): Attempted visit.", attempt: a, inRow: 1,
+  nextSteps: [{ text: `Next attempt: ${a.next.how.toLowerCase()}`, due: a.next.date, who: "Jo Bloggs" }] });
+const welfare = { id: "w1", date: "2026-12-11", createdAt: "2026-12-11T15:00:00Z", contact: "By Phone", supportType: "Welfare Check", title: "Welfare check",
+  welfare: { how: "Struggling", safeguarding: "none", next: "2026-12-14" }, followUps: [], nextSteps: [{ text: "Next session", due: "2026-12-14", who: "Jo Bloggs" }],
+  text: "Welfare check. I rang Alex. Alex said they felt low this week. Presented: Struggling. Safeguarding check: no concerns today. Next step: next session 2026-12-14, Jo Bloggs." };
+const email = { id: "e1", date: "2026-12-10", createdAt: "2026-12-10T09:00:00Z", contact: "Email", supportType: "Correspondence", title: "Correspondence", text: "Correspondence. Letter sent to the council.", followUps: [], nextSteps: [] };
+const alex = (notes) => ({ id: "alex", name: "Alex Doe", moveIn: "2026-10-01", risks: [{ name: "Money", score: 4 }], proofs: [], notes });
+const file = alex([session, missed("m1", "2026-12-08", taps("2026-12-10", "Visit")), missed("m2", "2026-12-10", taps("2026-12-17", "Call")), email, welfare]);
+
+test("everything since the last full session is collected, one line each, from the records only", () => {
+  const list = sinceLast(file);
+  assert.deepEqual(list.map((x) => [x.date, x.type]), [["2026-12-08", "Missed visit"], ["2026-12-10", "Missed visit"], ["2026-12-11", "Welfare check"]], "the email is paperwork, not a contact");
+  assert.equal(list[0].what, "No answer. Tried: knocked or rang and left a card or note");
+  assert.equal(list[1].next, "call on 2026-12-17");
+  assert.equal(list[2].what, "I rang Alex. Alex said they felt low this week. Presented: Struggling");
+  assert.equal(list[2].next, "next session on 2026-12-14");
+  assert.match(sinceBlock(list), /^- 2026-12-08, Missed visit: No answer\. .*Worries: none\. Agreed next contact: visit on 2026-12-10\.$/m);
+  assert.equal(sinceSummary(list), "2 missed visits (Tue, Thu), 1 welfare check (Fri)");
+  assert.equal(sinceQuestion(list), "We missed each other twice: how have things been?");
+  assert.equal(sinceQuestion(list.slice(2)), "How have things been since we spoke on Fri?");
+  assert.deepEqual(sinceLast(alex([...file.notes, { ...session, id: "s2", date: "2026-12-14", createdAt: "2026-12-14T10:00:00Z" }])), [], "a new full session starts again");
+  const worried = sinceLast(alex([session, missed("m3", "2026-12-08", taps("2026-12-09", "Visit", { worried: true, worries: ["post"] }))]))[0];
+  assert.equal(worried.worries, "post is piling up");
+});
+
+test("steps due during a missed visit are carried forward as not done, never marked done; the missed visit's promise is open", () => {
+  const open = openItems(file);
+  const gp = open.find((x) => x.text === "Ring the GP"), bank = open.find((x) => x.text === "Bring the bank letter");
+  assert.equal(gp.missedOn, "2026-12-10", "due 9 Dec, the visit on 10 Dec was missed");
+  assert.equal(gp.status, undefined);
+  assert.equal(bank.missedOn, undefined, "not due yet");
+  assert.equal(carried(file).find((x) => x.text === "Ring the GP").missed, "not done: missed visit");
+  // The welfare check after the missed visit ends the booked attempt (they were spoken to); a missed visit's promise stays when it is the last contact.
+  const onlyMissed = alex([session, missed("m1", "2026-12-08", taps("2026-12-10", "Visit")), missed("m2", "2026-12-10", taps("2026-12-17", "Call"))]);
+  assert.deepEqual(openItems(onlyMissed).filter((x) => x.attempt).map((x) => [x.text, x.due]), [["Next attempt: call", "2026-12-17"]]);
+  const html = sinceCard(onlyMissed, { esc: String, nice: String, safeSteps: "Safeguarding steps." });
+  assert.match(html, /Still open: close these at the visit/);
+  assert.match(html, /Next attempt: call/);
+  assert.match(html, /Ring the GP.*not done: missed visit/);
+});
+
+test("missed in a row at the concern level shows the red card's wording and steps before the next visit", () => {
+  assert.equal(missedConcern(alex([session, missed("m1", "2026-12-08", taps("2026-12-10"))])), null, "one missed visit: no card");
+  assert.equal(missedConcern(file), null, "the welfare check ended the run");
+  const two = alex([session, missed("m1", "2026-12-08", taps("2026-12-10", "Visit", { worried: true, worries: ["post"], actions: [{ key: "roomCheck", at: "10:30" }] })), { ...missed("m2", "2026-12-10", taps("2026-12-17")), managerTold: { name: "Sam Patel" } }]);
+  const c = missedConcern(two);
+  assert.deepEqual(c.reasons, ["Post piling up", "Missed 2 visits in a row"]);
+  assert.deepEqual(c.steps, [["Manager told", true], ["Welfare check of the room asked for", true]]);
+  const html = sinceCard(two, { esc: String, nice: String, safeSteps: "Safeguarding steps: tell your manager." });
+  assert.match(html, /This may be a welfare concern/);
+  assert.match(html, /Missed 2 visits in a row/);
+  assert.match(html, /Manager told: <b>yes<\/b>/);
+});
+
+test("the since-last-time question is always asked first; the general one is not asked twice", () => {
+  const qs = readyQuestions([{ text: "Next attempt: call", due: "2026-12-17", attempt: true }, { text: "Ring the GP", who: "Alex" }],
+    [{ text: "How is money this week?", forRisk: "Money 4" }, { text: "We missed each other twice: how have things been?", forRisk: SINCE_Q }], 3, "Alex");
+  assert.equal(qs[0].text, "We missed each other twice: how have things been?");
+  assert.ok(!qs.some((q) => /^How have things been for you since last time/.test(q.text)));
+});
+
+// ---------- The server: PREPARE gets the block; Get ready's first question picks it up ----------
+const PORT = 39000 + Math.floor(Math.random() * 2000), dir = mkdtempSync(join(tmpdir(), "since-")), base = `http://localhost:${PORT}`;
+let server, jar = {};
+before(async () => {
+  server = spawn(process.execPath, ["server.js", "--demo"], { cwd: new URL(".", import.meta.url), env: { ...process.env, PORT, DATA_DIR: dir, ANTHROPIC_API_KEY: "" } });
+  let out = "";
+  await new Promise((ok, no) => {
+    server.stderr.on("data", (d) => (out += d));
+    server.stdout.on("data", (d) => { out += d; if (out.includes("Pathway on")) ok(); });
+    server.on("exit", () => no(new Error(out)));
+  });
+  for (const [, user, pass] of out.matchAll(/^\s+\w+\s+([\w.]+)\s+(\S+)$/gm)) {
+    const res = await fetch(`${base}/api/login`, { method: "POST", body: JSON.stringify({ username: user, password: pass }) });
+    jar[user] = res.headers.get("set-cookie").split(";")[0];
+  }
+});
+after(() => { server?.kill(); rmSync(dir, { recursive: true, force: true }); });
+const call = async (path, body) => {
+  const res = await fetch(base + path, { method: body ? "POST" : "GET", headers: { cookie: jar["jo.bloggs"] }, body: body && JSON.stringify(body) });
+  const text = await res.text();
+  return { status: res.status, text, json: (() => { try { return JSON.parse(text); } catch { return null; } })() };
+};
+
+test("server: 2 missed visits and a welfare check reach Get ready's first question", async () => {
+  const today = new Date().toISOString().slice(0, 10), next = new Date(Date.now() + 2 * 864e5).toISOString().slice(0, 10);
+  const a = { arrived: "10:05", place: "Their room", worried: false, tries: [{ key: "knock", at: "10:05" }], next: { date: next, how: "Call" } };
+  for (let i = 0; i < 2; i++) assert.equal((await call("/api/missed", { id: "alex", date: today, attempt: a })).status, 200);
+  const w = await call("/api/welfare", { id: "alex", how: "Struggling", next, mode: "By Phone", safeguarding: "none", line: "Rang Alex after the missed visits: they said they felt low.", signedBy: "Jo Bloggs" });
+  assert.equal(w.status, 200, w.text);
+  const p = await call("/api/prepare", { id: "alex", worker: "Jo Bloggs", open: [] });
+  assert.equal(p.status, 200, p.text);
+  assert.deepEqual(p.json.questions[0], { text: "We missed each other twice: how have things been?", forRisk: SINCE_Q });
+  assert.equal(p.json.questions.filter((q) => q.forRisk === SINCE_Q).length, 1, "asked once (the mock asks it, the server does not add it again)");
+});

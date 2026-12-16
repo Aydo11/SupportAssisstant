@@ -39,8 +39,9 @@ export const addDays = (d, k) => new Date(Date.parse(`${d}T00:00:00Z`) + k * 864
 // A missed visit note, old or new.
 export const isMissed = (n) => n.title === "Missed visit" || ["No Access", "Absent", "Missed"].includes(n.contact);
 // Missed visits in a row: the latest notes that are all missed visits, since the last note of any other kind.
+export const byTime = (notes = []) => [...notes].sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.createdAt ?? "").localeCompare(String(b.createdAt ?? "")));
 export function missedInRow(notes = []) {
-  const list = [...notes].sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.createdAt ?? "").localeCompare(String(b.createdAt ?? "")));
+  const list = byTime(notes);
   let n = 0;
   for (let i = list.length - 1; i >= 0 && isMissed(list[i]); i--) n++;
   return n;
@@ -53,6 +54,16 @@ export function concernReasons({ worries = [], inRow = 0, risks = [] }) {
   const high = risks.filter((k) => k.score >= 5).sort((a, b) => b.score - a.score)[0];
   if (high) out.push(`A risk scored 5 or more: ${high.name}, ${high.score}/10`);
   return out;
+}
+// Before the next visit (Get ready, Today): the same red card once missed visits in a row reach the concern level (2),
+// with what was already done about it on those missed visits. null below the concern level.
+export function missedConcern(r) {
+  const inRow = missedInRow(r?.notes);
+  if (inRow < 2) return null;
+  const run = byTime(r.notes).slice(-inRow), did = new Set(run.flatMap((n) => (n.attempt?.actions ?? []).map((x) => x.key)));
+  const worries = [...new Set(run.flatMap((n) => n.attempt?.worries ?? []))];
+  return { inRow, reasons: concernReasons({ worries, inRow, risks: r.risks ?? [] }),
+    steps: [["Manager told", did.has("manager") || run.some((n) => n.managerTold)], ["Welfare check of the room asked for", did.has("roomCheck")]] };
 }
 // Goes on the manager's list as Urgent when saved: any worry, or 3 in a row.
 export const tellsManager = (a, inRow) => !!a.worries?.length || inRow >= 3;

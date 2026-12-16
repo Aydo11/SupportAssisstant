@@ -139,7 +139,8 @@ export function openItems(r) {
   let open = [];
   for (const s of sessions(r).sort((a, b) => a.date.localeCompare(b.date))) {
     open = open.filter((x) => !x.attempt); // a booked next attempt is done once any later visit or attempt is on file
-    if (s.type === "Missed") { if (s.attempt) open.push(...s.nextSteps.map((x) => ({ ...x, from: s.date, noteId: s.id, attempt: true }))); continue; }
+    // A step due by a missed visit stays open: carried forward as "not done: missed visit", never marked done.
+    if (s.type === "Missed") { open = open.map((x) => (x.due && x.due <= s.date ? { ...x, missedOn: x.missedOn ?? s.date } : x)); if (s.attempt) open.push(...s.nextSteps.map((x) => ({ ...x, from: s.date, noteId: s.id, attempt: true }))); continue; }
     if (!s.followUps) open = [];
     else for (const f of s.followUps) if (f.status === "done" || f.status === "dropped") open = open.filter((x) => !(x.text === f.text && x.from === f.from));
     open.push(...s.nextSteps.map((x) => ({ ...x, from: s.date, noteId: s.id })), ...s.actions.filter((a) => a.status === "pending").map((a) => ({ text: a.text, due: "", from: s.date }))); // an action's "when" is when it was recorded, not a due date
@@ -580,6 +581,7 @@ export function handoverLines(n, analysis) {
 // "How have things been" goes last (the check-in asks it anyway). Anything past ASK_MAX is moreQuestions(): optional.
 export const ASK_MAX = 3;
 const GENERIC = "How have things been for you since last time?";
+export const SINCE_Q = "Since last time"; // forRisk of the question about missed visits and short contacts (nextprep.js sinceQuestion): always asked first
 const STOP = new Set("last time you we were was going to agreed how did that go the a an and your said have has been for since is of on in it i at with do what things are about this week".split(" "));
 const keyWords = (t) => new Set(String(t).toLowerCase().match(/[a-z']{3,}/g)?.filter((w) => !STOP.has(w)) ?? []);
 const sameQ = (a, b) => { if (a === b) return true; const x = keyWords(a), y = keyWords(b), n = [...x].filter((w) => y.has(w)).length; return n >= Math.max(1, Math.min(x.size, y.size) * 0.6); };
@@ -589,9 +591,9 @@ const LAST = /\blast time\b|\bwere going to\b|\bwe agreed\b/i;
 export const sameStep = (carriedQ, prepQ) => LAST.test(prepQ) && [...keyWords(carriedQ)].filter((w) => keyWords(prepQ).has(w)).length >= 2;
 function allQuestions(open, questions, first) {
   const fu = [...new Set([...open.filter((x) => x.ask), ...open.filter((x) => !x.ask)].slice(0, 3).map((x) => askAbout(x, first)).filter(Boolean))], own = fu.filter((t) => t !== GENERIC); // a shared activity's own follow-up first
-  const prep = questions.filter((q) => q?.text && !open.some((x) => q.text.includes(x.text)) && !own.some((t) => sameStep(t, q.text)));
-  const order = [...own.slice(0, 2).map((text) => ({ text, forRisk: "Last time's next step" })), ...prep.slice(0, 1), ...own.slice(2).map((text) => ({ text, forRisk: "Last time's next step" })), ...prep.slice(1),
-    ...(fu.includes(GENERIC) ? [{ text: GENERIC, forRisk: "Last time's next step" }] : [])];
+  const all = questions.filter((q) => q?.text && !open.some((x) => q.text.includes(x.text)) && !own.some((t) => sameStep(t, q.text))), lead = all.filter((q) => q.forRisk === SINCE_Q), prep = all.filter((q) => q.forRisk !== SINCE_Q);
+  const order = [...lead, ...own.slice(0, 2).map((text) => ({ text, forRisk: "Last time's next step" })), ...prep.slice(0, 1), ...own.slice(2).map((text) => ({ text, forRisk: "Last time's next step" })), ...prep.slice(1),
+    ...(fu.includes(GENERIC) && !lead.length ? [{ text: GENERIC, forRisk: "Last time's next step" }] : [])];
   if (!own.length && order.at(-1)?.text === GENERIC) order.unshift(order.pop()); // no clear step to ask about: the general one is the follow-up
   return order.reduce((out, q) => (out.some((x) => sameQ(x.text, q.text)) ? out : [...out, q]), []);
 }
