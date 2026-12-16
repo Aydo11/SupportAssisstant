@@ -302,7 +302,8 @@ export function renderJourney(el, r, { resident = false, onMilestone, onExport }
   const nextStatus = (text) => { const o = open$.find((x) => x.text === text); return !o ? "Picked up at a later session" : o.due ? (o.due < today ? `Overdue: was due ${nice(o.due)}` : `Open, due ${nice(o.due)}`) : "Open"; };
   const thumb = (p) => {
     const url = p.file ? `/api/proof-file?id=${encodeURIComponent(r.id)}&file=${encodeURIComponent(p.file)}` : `#/residents/${r.id}/files`;
-    return `<a class="thumb" href="${esc(url)}"${p.file ? ' target="_blank" rel="noopener"' : ""} title="${esc(p.name)}">${p.file && p.type?.startsWith("image/") ? `<img src="${esc(url)}" alt="" loading="lazy">` : `<span class="thumb-doc">${p.type === "application/pdf" || /\.pdf$/i.test(p.name) ? "PDF" : "File"}</span>`}<span class="thumb-name">${esc(p.name)}</span></a>`;
+    const meta = [["Resident", r.name], ["Uploaded", p.uploadedAt ? `${nice(p.uploadedAt)} by ${p.by}` : ""]]; // opens in the file viewer (viewer.js)
+    return `<a class="thumb" href="${esc(url)}"${p.file ? ` data-viewer data-name="${esc(p.name)}" data-meta="${esc(JSON.stringify(meta))}"` : ""} title="${esc(p.name)}">${p.file && p.type?.startsWith("image/") ? `<img src="${esc(url)}" alt="" loading="lazy">` : `<span class="thumb-doc">${p.type === "application/pdf" || /\.pdf$/i.test(p.name) ? "PDF" : "File"}</span>`}<span class="thumb-name">${esc(p.name)}</span></a>`;
   };
   const open = (g) => {
     const s = all[g];

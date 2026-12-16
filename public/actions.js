@@ -9,6 +9,7 @@ import { makeZip } from "/zipwrite.js";
 import { renderJourney, stopsFor, achievements } from "/journey.js";
 import { sessions, writtenLabel, signedLine, onTime } from "/timeline.js";
 import { proofForm, proofWire } from "/files.js";
+import { openViewer } from "/viewer.js";
 import { post } from "/aiui.js";
 import { todoList, actionState, dueFor } from "/todo.js";
 import { summary, sessionsText, sessionsCsv, pick, nameFor, sessionsSheet, risksSheet, riskRows, RISK_COLUMNS } from "/exportlog.js";
@@ -332,6 +333,14 @@ export function exportWhole(r, keys, format) {
   if (format === "pdf") downloadPdf(name, wholePdfBlocks(secs, { name: who, from: r.moveIn, to: coveredTo(r, today), by: user().name, when: nice(new Date()) }, makePdf), "Prototype: fictional residents only");
   logExport(r, `whole file: ${secs.map((s) => s.title).join(", ")}`, format === "sheet" ? "csv" : "pdf");
 }
+// The same PDF in the file viewer, so it can be checked before it is downloaded. Logged like a download: the viewer can save it.
+function previewWhole(r, keys) {
+  const a = anon(), today = new Date().toISOString().slice(0, 10), who = nameFor(r, a), secs = wholeFile(r, { anon: a, today, keys }), titles = secs.map((s) => s.title).join(", ");
+  const bytes = makePdf(wholePdfBlocks(secs, { name: who, from: r.moveIn, to: coveredTo(r, today), by: user().name, when: nice(new Date()) }, makePdf), "Prototype: fictional residents only");
+  // shortcut: the preview's blob URL is kept until the page reloads (a few hundred KB at most); revoke on close if previews get big.
+  openViewer([{ url: URL.createObjectURL(new Blob([bytes], { type: "application/pdf" })), name: `${who} - Whole file - ${today}.pdf`, meta: [["Resident", who], ["Includes", titles], ["Made", `${nice(new Date())} by ${user().name}`]] }]);
+  logExport(r, `whole file (preview): ${titles}`, "pdf");
+}
 // The whole file as one .zip: the PDF and spreadsheet, plus every form, document and proof in its own folder.
 async function exportZip(r, keys, say) {
   const a = anon(), today = new Date().toISOString().slice(0, 10), who = nameFor(r, a), base = `${who} - Whole file - ${today}`.replace(/[\\/:*?"<>|]/g, "-"), secs = wholeFile(r, { anon: a, today, keys });
@@ -357,7 +366,7 @@ export function wholeFileDialog(r) {
   d.setAttribute("aria-labelledby", "wf-h");
   d.innerHTML = `<form method="dialog" class="stack"><h2 id="wf-h">Download whole file</h2><div class="muted">Everything in ${esc(nameFor(r, anon()))}'s file, in one download. Untick anything you don't need.</div>
     <fieldset class="choices" style="border:0;padding:0;margin:0"><legend class="sr">What to include</legend>${sectionsFor(r).map(([k, t]) => `<label class="check"><input type="checkbox" name="wf" value="${k}" checked> ${esc(t)}</label>`).join("")}</fieldset>
-    <div class="row wrap"><button type="button" class="btn" data-f="pdf">${icon("download", 18)} Download PDF</button><button type="button" class="btn ghost" data-f="sheet">Download spreadsheet</button><button type="button" class="btn ghost" data-f="zip">${icon("download", 18)} Download .zip (with documents and proofs)</button><button class="btn ghost">Close</button></div>
+    <div class="row wrap"><button type="button" class="btn" data-f="pdf">${icon("download", 18)} Download PDF</button><button type="button" class="btn ghost" data-f="view">${icon("open", 18)} Preview PDF</button><button type="button" class="btn ghost" data-f="sheet">Download spreadsheet</button><button type="button" class="btn ghost" data-f="zip">${icon("download", 18)} Download .zip (with documents and proofs)</button><button class="btn ghost">Close</button></div>
     <div class="muted" role="status"></div></form>`;
   document.body.append(d);
   d.addEventListener("close", () => d.remove());
@@ -366,6 +375,7 @@ export function wholeFileDialog(r) {
     if (!b) return;
     const keys = [...d.querySelectorAll("[name=wf]:checked")].map((x) => x.value);
     if (!keys.length) return say("Tick at least one part to include.");
+    if (b.dataset.f === "view") return previewWhole(r, keys);
     if (b.dataset.f === "zip") { b.disabled = true; return exportZip(r, keys, say).then((x) => say(`Zip downloaded: the file PDF, the spreadsheet and ${x.files} document${x.files === 1 ? "" : "s"} and proof${x.files === 1 ? "" : "s"}${x.failed ? `. ${x.failed} could not be added.` : "."}`), (err) => say(`Could not make the zip: ${err.message}`)).finally(() => (b.disabled = false)); }
     exportWhole(r, keys, b.dataset.f);
     say(b.dataset.f === "pdf" ? "PDF downloaded." : "Spreadsheet downloaded. It opens in Excel.");

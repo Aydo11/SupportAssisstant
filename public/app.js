@@ -11,7 +11,8 @@ import { noteFacts, neighbours } from "/notepage.js";
 import { SCHEMES, schemeVars, customNote, THEMES, themeVars } from "/themes.js";
 import { renderShell, icon, user, setUser, TEXT_SIZES, textSize, setTextSize, applyTextSize, ROLES, canAdd, canEditProps, theme, setTheme, BACKGROUNDS, FADE, applyBackground, CARD_LOOKS, cardLook, look, setLook, bgPhotos, avatar, tint, photoUrl, setStaffPhotos, staffPhotoUrl, canOpenPage } from "/shell.js";
 import { photoPicker } from "/photoui.js";
-import { proofLine, proofForm, proofWire, readFile, fileBrowser } from "/files.js";
+import { proofLine, proofMeta, proofForm, proofWire, readFile, fileBrowser } from "/files.js";
+import { viewAttrs } from "/viewer.js";
 import { sortDrop } from "/sortdrop.js";
 import { staffPage } from "/staffview.js";
 import { importPage } from "/importview.js";
@@ -522,8 +523,8 @@ async function visit(id, noteId) {
   sec("time", "Time on each area", f.time.length ? `<ul class="note-time">${f.time.map(([what, mins]) => `<li><span>${esc(what)}</span>${mins ? `<b>${esc(mins)}</b>` : ""}</li>`).join("")}</ul>` : "");
   // Proof: always shown, with thumbnails
   const thumb = (p) => { const url = p.file ? `/api/proof-file?id=${encodeURIComponent(r.id)}&file=${encodeURIComponent(p.file)}` : ""; const img = p.file && (p.type?.startsWith("image/") || /\.(png|jpe?g|gif|webp)$/i.test(p.file));
-    return `<a class="thumb" ${url ? `href="${esc(url)}" target="_blank" rel="noopener"` : 'role="img"'} aria-label="${esc(p.name)}">${img ? `<img src="${esc(url)}" alt="" loading="lazy">` : `<span class="thumb-doc">${/\.pdf$/i.test(p.name) ? "PDF" : "File"}</span>`}<span class="thumb-name">${esc(p.name)}</span></a>`; };
-  sec("proof", `Proof${s.kind === "support" && !s.hasProof ? ` <span class="pill AMBER">Talk only</span>` : ""}`, s.proofs.length ? `<div class="thumbs">${s.proofs.map(thumb).join("")}</div>${s.proofs.map((p) => proofLine(r, p)).join("")}`
+    return `<a class="thumb" ${url ? `href="${esc(url)}"${viewAttrs(p.name, proofMeta(r, p, s))}` : 'role="img"'} aria-label="${esc(p.name)}">${img ? `<img src="${esc(url)}" alt="" loading="lazy">` : `<span class="thumb-doc">${/\.pdf$/i.test(p.name) ? "PDF" : "File"}</span>`}<span class="thumb-name">${esc(p.name)}</span></a>`; };
+  sec("proof", `Proof${s.kind === "support" && !s.hasProof ? ` <span class="pill AMBER">Talk only</span>` : ""}`, s.proofs.length ? `<div class="thumbs">${s.proofs.map(thumb).join("")}</div>${s.proofs.map((p) => proofLine(r, p, s)).join("")}`
     : s.proof ? `<div>Noted: ${esc(s.proof)} <span class="muted">(no file attached)</span></div>` : `<div class="${s.kind === "support" ? "warn-text" : "muted"}">No proof yet.${canAdd() ? " Tap Add proof to upload a letter, photo or screenshot." : ""}</div>`);
   // Next steps: always shown
   sec("next", "Next steps", s.nextSteps.length ? `<ul class="note-steps">${s.nextSteps.map((x) => `<li><b>${esc(x.text)}</b><span class="muted">${x.who ? `${esc(x.who)}` : "Who: not given"} · ${x.due ? `by ${esc(nice(x.due))}` : "no date"}${x.idea ? ` · ${esc(ideaLabel(x.idea, first(r), s.worker))}` : ""}${SIZES[x.size] ? ` · ${SIZES[x.size]}` : ""}</span></li>`).join("")}</ul>${s.readBack ? `<div>${icon("check", 16)} ${esc(readBackLine(first(r), s.readBack))}</div>` : ""}<div class="muted">These carry forward into each Get ready until done or dropped with a reason.</div>`
