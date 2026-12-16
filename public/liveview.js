@@ -10,6 +10,8 @@ import { serviceBody, personCard } from "/guideview.js";
 import { visitPace } from "/visitpace.js";
 import { areaOf, svg as areaIcon } from "/journey.js";
 import { openMaterial } from "/materialview.js";
+import { openAgree } from "/agreeview.js";
+import { agreeLine, latestAgree } from "/agree.js";
 import { strengthsQ, FELT, FACE } from "/voice.js";
 import { SR, MIC, micBtn, wireMics as wireMicsIn } from "/mic.js";
 import { tellCard, wireTellKind } from "/tellui.js";
@@ -377,6 +379,8 @@ export function livePage(app, ctx) {
   };
   const openMat = (id) => { const m = mats.find((x) => x.id === id); if (!m) return;
     openMaterial(m, { first, services: g?.services ?? [], serviceHtml: (s) => serviceBody(s, today()), saved, toast, toProofs,
+      agree: (label) => openAgree({ r, what: "material", label, api, onDone: (rec) => { (r.agreements ??= []).push(rec); toast("Saved with the sheet"); } }),
+      agreed: (label) => { const a = latestAgree(r.agreements, "material", label); return a ? agreeLine(a) : ""; },
       onFilled: () => { if (!root.classList.contains("lv-done-view")) drawTask(false); } }).addEventListener("close", () => body.querySelector(`[data-mat="${CSS.escape(id)}"]`)?.focus()); };
   $("#lv-mats")?.addEventListener("click", () => {
     listDlg.innerHTML = `<div class="stack lv-sheet-in"><div class="row between"><h2 id="lv-th">Materials (${mats.length})</h2><button type="button" class="icon-btn" data-x aria-label="Close">${icon("close")}</button></div>

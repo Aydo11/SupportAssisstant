@@ -2651,3 +2651,12 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
 /* Read the words (readwords.js): the box the worker checks before copying */
 .rw-dlg{border:0;border-radius:var(--radius);padding:16px;width:min(560px,calc(100vw - 24px));max-height:90vh;background:var(--card);color:var(--ink);box-shadow:var(--shadow-lg)}.rw-dlg::backdrop{background:var(--scrim)}
 .rw-dlg h2{margin:0}.rw-dlg textarea{width:100%;min-height:200px;font-size:16px;margin:8px 0}.rw-status{margin:12px 0;font-weight:600}.rw-dlg .icon-btn,.rw-dlg .btn{min-height:44px;min-width:44px}
+/* The tenant agrees the plan or a sheet (agreeview.js). The pad and the saved signature are on white, like paper, in light and dark. */
+.agree-dlg{border:0;border-radius:var(--radius);padding:16px;width:min(600px,calc(100vw - 24px));max-height:92vh;background:var(--card);color:var(--ink);box-shadow:var(--shadow-lg)}.agree-dlg::backdrop{background:var(--scrim)}
+.agree-dlg h2{margin:0;font-size:20px}.agree-dlg fieldset{border:0;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:8px 16px}.agree-dlg .check{min-height:44px;display:flex;align-items:center;gap:8px}
+.agree-dlg .btn,.agree-dlg .icon-btn,.agree-dlg input:not([type=radio]){min-height:44px}.agree-dlg .icon-btn{min-width:44px}.agree-dlg textarea{width:100%}
+.agree-pad{display:block;width:100%;height:180px;background:#fff;border:2px dashed var(--line-strong);border-radius:var(--radius-sm);touch-action:none;cursor:crosshair}
+.agree-sig{display:block;max-width:min(320px,100%);height:auto;background:#fff;border:1px solid var(--line);border-radius:var(--radius-sm);margin:8px 0}
+.agree-card .btn{min-height:44px}
+.agree-dlg .row.between,.rw-dlg .row.between{flex-wrap:nowrap;align-items:flex-start;gap:12px}.agree-dlg .icon-btn,.rw-dlg .icon-btn{flex:none}
+.mt-agreed{max-width:820px;margin:16px auto;padding:0 16px}

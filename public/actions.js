@@ -6,6 +6,7 @@ import { wholeFile, wholeCsv, wholePdfBlocks, sectionsFor, coveredTo } from "/wh
 import { icon, user, avatar, photoUrl, canAdd } from "/shell.js";
 import { folderName } from "/filemeta.js";
 import { makeZip } from "/zipwrite.js";
+import { agreeBlocks } from "/agreeview.js";
 import { renderJourney, stopsFor, achievements } from "/journey.js";
 import { sessions, writtenLabel, signedLine, onTime } from "/timeline.js";
 import { proofForm, proofWire } from "/files.js";
@@ -307,7 +308,8 @@ export function exportRisks(r, format) {
   if (!r.risks.length) return alert("There are no risks on file yet, so there is nothing to export.");
   const a = anon(), name = `${nameFor(r, a)} - Risk assessment - ${new Date().toISOString().slice(0, 10)}`;
   if (format === "sheet") download(`${name}.csv`, risksSheet(r), "text/csv;charset=utf-8");
-  if (format === "pdf") downloadHtmlPdf(name, `${sheetHead(r, `${nameFor(r, a)}: risk assessment`, `${r.risks.length} risks, highest first`)}${riskRows(r).map((row) => `<div class="ev"><h2>${esc(row[0])}: ${esc(row[1])}/10 (${esc(row[2])})</h2>${RISK_COLUMNS.slice(3).map((c, i) => `<p><b>${esc(c)}:</b> ${esc(row[i + 3] || "None")}</p>`).join("")}</div>`).join("")}${r.goals?.length ? `<div class="ev"><h2>Support plan goals</h2>${r.goals.map((g) => `<p>${esc(g.text ?? g)}</p>`).join("")}</div>` : ""}`);
+  // The support plan's agreement goes at the end, with the signature (not in an anonymised copy: it carries the name).
+  if (format === "pdf") { const d = document.createElement("div"); d.innerHTML = `${sheetHead(r, `${nameFor(r, a)}: risk assessment`, `${r.risks.length} risks, highest first`)}${riskRows(r).map((row) => `<div class="ev"><h2>${esc(row[0])}: ${esc(row[1])}/10 (${esc(row[2])})</h2>${RISK_COLUMNS.slice(3).map((c, i) => `<p><b>${esc(c)}:</b> ${esc(row[i + 3] || "None")}</p>`).join("")}</div>`).join("")}${r.goals?.length ? `<div class="ev"><h2>Support plan goals</h2>${r.goals.map((g) => `<p>${esc(g.text ?? g)}</p>`).join("")}</div>` : ""}`; (a ? Promise.resolve([]) : agreeBlocks(r, "plan", "Support plan")).then((more) => downloadPdf(name, [...htmlToBlocks(d), ...more])); }
   logExport(r, `risk assessment, ${r.risks.length} risks`, format);
 }
 // A copy for the resident of what they have achieved, in plain words: no scores and nothing missed.

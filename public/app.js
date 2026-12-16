@@ -36,6 +36,7 @@ import { oversight, wireOversight, itemsFor, itemList, sgStrip, byUrgency, planI
 import { plannerSlots, wirePlanner } from "/plannerview.js";
 import { governancePage, rslRequestsCard } from "/rslview.js";
 import { askResident, searchData } from "/search.js";
+import { agreeHtml, openAgree } from "/agreeview.js";
 import { groupsFor, placeFor, groupHref, SECTION_LABEL, nextLine, mainAction } from "/profiletabs.js";
 import { assistantChat, floatingAssistant } from "/assistant.js";
 import { digestPage, aiLogPage, accessLogPage } from "/digest.js";
@@ -695,7 +696,7 @@ function overviewPanel(r) {
 // ---------- Plan & risks tab: risks not worked on, quarterly reviews, every risk with its plan, then the journey map and plan details ----------
 function planPanel(r) {
   const id = r.id, gone = !!r.archived, live = !gone && canAdd();
-  return `${gone ? "" : staleCard(r)}${riskSuggestHtml(r, live)}${reviewsCard(r)}
+  return `${gone ? "" : staleCard(r)}${riskSuggestHtml(r, live)}${reviewsCard(r)}${r.agentView ? "" : agreeHtml(r, "plan", "Support plan", live)}
   <div class="card"><div class="row between wrap"><h2>Risks (${esc(codeOr("risk", r))})</h2>${r.risks.length || live ? `<div class="row">${live ? `<button type="button" class="btn sm" id="rk-open">Update risks</button>` : ""}${r.risks.length ? `<button type="button" class="btn ghost sm" data-risk-exp="pdf">${icon("download", 18)} PDF</button><button type="button" class="btn ghost sm" data-risk-exp="sheet">Spreadsheet</button>` : ""}</div>` : ""}</div><div class="muted">Each risk scored 1 to 10. A risk of 5 or more needs its own plan.</div>${riskRows([...r.risks].sort((a, b) => b.score - a.score), r) || `<div class="muted">No risks on file yet. Add the signed risk assessment in Files.</div>`}${riskHistoryHtml(r)}</div><div id="rk-slot"></div>
   ${r.roadmap ? mapHtml(r, `<details class="card progress-more" open><summary>Plan and progress details</summary>${planGaps(r)}${journeyScale(r)}${progress(r)}
       ${live ? `<div class="row between"><div class="muted">At a review, or when this plan no longer fits, start the next one. This plan is kept as a completed chapter.</div>${btn(`#/roadmap/${id}?new=1`, "Start a new plan", true)}</div>` : ""}</details>`)
@@ -814,6 +815,7 @@ async function person(id, tab) {
   if (tab === "plan" && r.roadmap) wireMap(app, r);
   if (tab === "plan" || tab === "overview") riskEditWire(app, r, { api, toast, redraw: () => person(id, tab), goPlan: () => (location.hash === `#/residents/${id}/plan` ? person(id, "plan") : (location.hash = `#/residents/${id}/plan`)) });
   if (tab === "plan") app.querySelectorAll("[data-risk-exp]").forEach((b) => (b.onclick = () => exportRisks(r, b.dataset.riskExp)));
+  if (tab === "plan") app.querySelector("[data-agree-open]")?.addEventListener("click", () => openAgree({ r, what: "plan", label: "Support plan", api, onDone: () => { toast("Saved to the plan"); person(id, "plan"); } }));
   playRings();
 }
 

@@ -60,6 +60,7 @@ import { zipStream } from "./packzip.js";
 import { wholeFile, wholeCsv, wholePdfBlocks, coveredTo } from "./public/wholefile.js";
 import { makePdf } from "./public/pdfwrite.js";
 import { vendorFile, VENDOR_SHELL } from "./vendor.js";
+import { checkAgree } from "./public/agree.js";
 import { weekReport, mondayOf, lastWeek } from "./weekly.js";
 import { planOp, planView, planLine, activePlan } from "./public/staffplan.js";
 import { checkReview, saveReview, signOffReview, lateEntry, afterReview } from "./public/review.js";
@@ -639,6 +640,16 @@ const routes = {
     (s.proofs ??= []).push(proof);
     save();
     return proof;
+  },
+  // The tenant agrees their support plan or a material sheet (public/agree.js). The signature is kept as a proof (stamped,
+  // fingerprinted, never overwritten); choosing not to sign is kept with the reason. Append-only, with the worker's name.
+  "POST /api/agree": (r, b, _, me) => {
+    const a = checkAgree(b), at = new Date().toISOString();
+    const proof = a.png && routes["POST /api/proofs"](r, { by: me.name, name: `Signature - ${a.label.replace(/[^\w -]+/g, "")} - ${at.slice(0, 10)}.png`, type: "image/png", data: a.png.toString("base64"), folder: "proof" });
+    const rec = { what: a.what, label: a.label, name: a.name, at, by: me.name, ...(proof ? { file: proof.file } : { declined: true, reason: a.reason }) };
+    (state(r.id).agreements ??= []).push(rec);
+    save();
+    return rec;
   },
   // Move to a folder or link to a session. Never touches, copies or deletes the file: stored as an event with who and when.
   "POST /api/files": (r, b) => {
