@@ -13,7 +13,7 @@ import { GUIDES } from "/help.js";
 import { playWalk } from "/walk.js";
 import { boxAi } from "/boxai.js";
 import { aiWorking } from "/working.js";
-import { pageContext, canTarget, planApply, MAX_BOXES, asstAuto, asstBig, asstSmall } from "/pagectx.js";
+import { pageContext, canTarget, planApply, MAX_BOXES, asstAuto, asstBig } from "/pagectx.js";
 
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const canSpeak = "speechSynthesis" in window;
@@ -354,8 +354,8 @@ function promptsFor(page, r, pageOnly, step, language = "") {
 }
 export function floatingAssistant({ canUse, findResident, pageOnly = () => false, pageState = () => null }) {
   // The Ask button: round, in the bottom-right corner of every page. It opens a chat window just above it (small), which
-  // can grow to about half the screen (expanded: beside the page if there is room) or go back to the button (minimise).
-  // No overlay: the page stays usable while it is open. On a phone it is a sheet from the bottom, dragged up to full height.
+  // can grow to about half the screen (expanded) or go back to the button (minimise). It floats over the page: the page
+  // keeps its width and layout, with no dimming or blur, and stays usable while it is open. On a phone it is a sheet from the bottom, dragged up to full height.
   const fab = Object.assign(document.createElement("button"), { type: "button", className: "asst-fab", innerHTML: `${SPARK}<span class="asst-fab-l">Ask the assistant</span>` });
   // A gentle pulse the first time someone sees it on this device (none with reduced motion: ai.css).
   if (!localStorage.getItem("asstSeen")) { fab.classList.add("asst-pulse"); localStorage.setItem("asstSeen", "1"); setTimeout(() => fab.classList.remove("asst-pulse"), 4800); }
@@ -368,7 +368,7 @@ export function floatingAssistant({ canUse, findResident, pageOnly = () => false
   const chatEl = Object.assign(document.createElement("div"), { className: "asst-scroll" });
   panel.append(handle, chatEl);
   const B = document.body.classList, PHONE = matchMedia("(max-width:599px)");
-  let size = localStorage.getItem("asstSize") === "big" ? "big" : "small", dock = null;
+  let size = localStorage.getItem("asstSize") === "big" ? "big" : "small";
   // The page's own bars at the bottom of the screen (tab bar, session buttons, Next): the button and the window stay above them.
   const BARS = ".tabbar, .si-tabs, .pp-now, .lv-bar, .lv-caps, #gm-dock, .act-bar, .cta";
   const clear = () => {
@@ -378,18 +378,13 @@ export function floatingAssistant({ canUse, findResident, pageOnly = () => false
   };
   const layout = () => {
     const open = !panel.hidden;
-    const vw = document.documentElement.clientWidth;
-    // Big: about half the screen. Small on a laptop: its own strip beside the page, so it never covers the page's buttons.
-    dock = !open || PHONE.matches ? null : size === "big" ? asstBig(vw) : asstSmall(vw);
     panel.dataset.size = open ? size : "";
-    document.body.style.setProperty("--asst-w", `${dock?.width ?? 0}px`);
+    document.body.style.setProperty("--asst-w", `${asstBig(document.documentElement.clientWidth)}px`); // the expanded width
     document.body.style.setProperty("--asst-clear", `${clear()}px`);
-    B.toggle("asst-docked", !!dock?.beside); B.toggle("asst-nopanel", !!dock?.beside && !dock.panel);
     const sb = panel.querySelector(".asst-size");
     if (sb) { const big = size === "big"; sb.innerHTML = big ? SHRINK : GROW; sb.setAttribute("aria-label", big ? "Make the assistant smaller" : "Expand the assistant"); sb.dataset.tip = big ? "Smaller" : "Expand"; }
   };
-  const keepScroll = (f) => { const y = scrollY; f(); scrollTo(0, y); }; // the page stays where it was when it gets narrower or wider
-  const setSize = (s) => { size = s; localStorage.setItem("asstSize", s); keepScroll(layout); };
+  const setSize = (s) => { size = s; localStorage.setItem("asstSize", s); layout(); };
   let tick = 0, dragged = false;
   addEventListener("resize", layout);
   addEventListener("scroll", () => tick || (tick = requestAnimationFrame(() => { tick = 0; document.body.style.setProperty("--asst-clear", `${clear()}px`); })), { passive: true });
@@ -501,7 +496,7 @@ export function floatingAssistant({ canUse, findResident, pageOnly = () => false
   const minKey = () => `asstMin:${where().page}`;
   const close = ({ user = true } = {}) => {
     tip.hidden = true; document.querySelectorAll(".asst-hover").forEach((y) => y.classList.remove("asst-hover"));
-    keepScroll(() => { panel.hidden = true; B.remove("asst-open"); layout(); });
+    panel.hidden = true; B.remove("asst-open"); layout();
     fab.setAttribute("aria-expanded", "false");
     if (user) { localStorage.setItem(minKey(), day()); fab.focus(); }
   };
@@ -510,7 +505,7 @@ export function floatingAssistant({ canUse, findResident, pageOnly = () => false
     if (focus) localStorage.removeItem(minKey());
     ensureChat();
     changed();
-    keepScroll(() => { panel.hidden = false; B.add("asst-open"); layout(); });
+    panel.hidden = false; B.add("asst-open"); layout();
     fab.setAttribute("aria-expanded", "true");
     if (focus) panel.querySelector(".asst-form input").focus({ preventScroll: true });
   };

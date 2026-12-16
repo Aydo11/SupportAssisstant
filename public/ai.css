@@ -155,7 +155,7 @@ a.line .fl-chip{color:var(--ink)}
 body:has(.asst-fab:not([hidden])) #app{padding-bottom:96px}
 /* The big button shows on every screen size: Ask in the top bar stays too (redesign/shell.css hid this one above 600px and
    made it a small round icon on phones; it is the main way in now, so it keeps its words). */
-@media (min-width:600px){html body .asst-fab:not([hidden]){display:inline-flex!important}html body.asst-docked .asst-fab{display:none!important}}
+@media (min-width:600px){html body .asst-fab:not([hidden]){display:inline-flex!important}}
 html body:not(.in-chat) .asst-fab.asst-fab{width:auto;padding:0 24px 0 18px;bottom:calc(var(--asst-clear,0px) + 16px)}
 html body .asst-fab .asst-fab-l{display:inline}
 .asst-panel{position:fixed;z-index:60;isolation:isolate;right:20px;bottom:calc(var(--asst-clear,0px) + 96px);width:min(380px,calc(100vw - 40px));height:min(560px,calc(100dvh - var(--asst-clear,0px) - 120px));display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line-strong,var(--line));border-radius:16px;box-shadow:0 12px 32px color-mix(in srgb,#000 22%,transparent);overflow:hidden}
@@ -179,25 +179,12 @@ html body .asst-fab .asst-fab-l{display:inline}
 .asst-panel .asst-tools{justify-content:flex-start}
 .asst-win .icon-btn{width:44px;height:44px;border-color:transparent;background:none}
 .asst-win .icon-btn:hover{background:var(--hover)}
-/* Expanded: the full height of the screen at about half its width */
+/* Expanded: the full height of the screen at about half its width (assistant.js sets --asst-w), over the page like the small
+   window: the page never gets narrower, nothing behind it is dimmed or blurred, and it stays usable. */
 .asst-panel[data-size=big]{top:0;right:0;bottom:0;height:auto;width:var(--asst-w,min(50vw,100vw));border-radius:0;border-width:0 0 0 1px;box-shadow:-8px 0 24px color-mix(in srgb,#000 14%,transparent)}
 .asst-panel[data-size=big] .asst{padding:18px 22px 0}
-body.asst-docked{padding-right:var(--asst-w)}
-body.asst-docked .asst-panel:not([data-size=big]){bottom:20px;height:min(640px,calc(100dvh - 40px))}
-/* Floating (tablets and phones): room at the page's end, so any button can be scrolled clear of the window */
-body.asst-open:not(.asst-docked) #app{padding-bottom:calc(min(560px,50dvh) + 96px)}
-body.asst-docked .asst-panel{box-shadow:none}
-body.asst-docked .asst-fab{display:none}
-/* Fixed bars that span the screen end at the assistant, so they stay centred on what is left of the page */
-body.asst-docked :is(.toasts){right:calc(var(--asst-w) + 20px)}
-body.asst-docked :is(.live,.sheet,.tabbar,.si-tabs,.act-bar,#gm-dock,.lv-caps),body.asst-docked.sheet-open .panel:not([hidden]){right:var(--asst-w)}
-body.asst-docked .wk-bar{left:calc(50% - var(--asst-w) / 2)}
-/* No room for the profile panel beside the expanded assistant: it is hidden (Profile details still opens it over the page) */
-body.asst-nopanel.panel-open .shell{grid-template-columns:72px minmax(0,1fr)}
-body.asst-nopanel.panel-open:not(.sheet-open) .panel{display:none}
 .stuck{right:20px;bottom:calc(var(--asst-clear,0px) + 96px)} /* Stuck? sits above the Ask button */
-body.asst-open:not(.asst-docked) .stuck{display:none} /* the chat window is there instead */
-body.asst-docked .stuck{right:calc(var(--asst-w) + 24px);bottom:calc(var(--asst-clear,0px) + 20px)}
+body.asst-open .stuck{display:none} /* the chat window is there instead */
 /* The drag handle: phone only */
 .asst-handle{display:none}
 @media (max-width:599px){
@@ -212,6 +199,8 @@ body.asst-docked .stuck{right:calc(var(--asst-w) + 24px);bottom:calc(var(--asst-
   .asst-handle:focus-visible span{background:var(--brand)}
   .asst-panel .asst-size{display:none} /* drag the handle (or tap it) instead */
   html body.asst-open .asst-fab{display:none}
+  /* The sheet covers the bottom of a phone: room at the page's end, so any button can be scrolled clear of it */
+  body.asst-open #app{padding-bottom:calc(min(560px,50dvh) + 96px)}
 }
 .asst-reply{white-space:pre-line}
 /* Pick the boxes the AI writes in (assistant.js): dashed on hover, solid when chosen, a short flash when written */

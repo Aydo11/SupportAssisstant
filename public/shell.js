@@ -233,7 +233,7 @@ export function renderShell(residents, here, current, today) {
   const railLink = (k) => `<a href="${href(k)}" class="rail-i${active(k) ? ` on${grow}` : ""}" data-k="${k}" aria-label="${tip(k)}" data-tip="${tip(k)}"${active(k) ? ' aria-current="page"' : ""}>${icon(k === "home" ? "board" : ITEMS[k].icon ?? k)}<span class="rail-l" aria-hidden="true">${k === "home" ? "Today" : TOP_WORD[k] ?? ITEMS[k].label}</span>${pip(k)}</a>`;
   // Tablets and laptops: one top bar. Chats and the first three places are links; the rest sit under More.
   const main = role.top ?? role.rail.filter((k) => k !== "chats").slice(0, 3).concat(role.rail.includes("chats") ? ["chats"] : []), more = role.rail.filter((k) => !main.includes(k));
-  document.body.classList.add("no-side"); // no residents side list any more (the assistant docks without leaving room for it)
+  document.body.classList.add("no-side"); // no residents side list any more 
   const moreN = more.reduce((n, k) => n + (badge[k] || 0), 0);
   document.querySelector(".rail").innerHTML = `<a href="#/" class="rail-logo" aria-label="Pathway, home"><img src="/icon.svg" width="30" height="30" alt=""><span class="tb-word" aria-hidden="true">Pathway</span></a>
     <div class="tb-links">${main.map(railLink).join("")}${more.length ? `<details class="tb-more"><summary class="rail-i${more.some(active) ? " on" : ""}" aria-label="More places${moreN ? `, ${moreN} to look at` : ""}"><span class="rail-l" aria-hidden="true">More</span>${moreN ? `<b class="badge" aria-hidden="true">${moreN > 9 ? "9+" : moreN}</b>` : ""}</summary><div class="tb-menu">${more.map(railLink).join("")}</div></details>` : ""}</div>

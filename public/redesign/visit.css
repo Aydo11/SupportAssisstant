@@ -128,12 +128,6 @@
   .vs-fc-t{grid-column:2}.vs-radio{grid-column:3}
   .vs-else{display:none}.vs-else-ph{display:flex;width:100%;min-height:48px;background:var(--soft);color:var(--ink);border:0}
 }
-/* The assistant docked beside the page leaves a tablet-wide column: the same one-column order. */
-body.asst-docked .vs-grid{grid-template-columns:minmax(0,1fr);grid-template-areas:"know" "focus" "steps" "qs" "mat";row-gap:16px}
-body.asst-docked .vs-fcs{grid-template-columns:minmax(0,1fr);gap:8px}
-body.asst-docked .vs-fc{grid-template-columns:44px minmax(0,1fr) 26px;align-items:center;padding:12px 14px}
-body.asst-docked .vs-fc-t{grid-column:2}body.asst-docked .vs-radio{grid-column:3}
-body.asst-docked .vs-else{display:none}body.asst-docked .vs-else-ph{display:flex;width:100%;min-height:48px;background:var(--soft);color:var(--ink);border:0}
 @media (max-width:767px){
   /* Phone: Back, Get ready and Help on one line; one Start button in the bar at the bottom. */
   .vs-phead{min-height:56px;margin:-8px -8px 0}

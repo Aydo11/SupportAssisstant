@@ -49,8 +49,7 @@
   .rail .me{margin-left:6px}
   .rail .me i{border-color:var(--card)}
 }
-/* A narrow top bar (a tablet, or a laptop with the assistant docked beside the page): the search becomes an icon,
-   then the links become icons too. Measured on the bar itself, so the docked assistant counts. */
+/* A narrow top bar (a tablet): the search becomes an icon, then the links become icons too. Measured on the bar itself. */
 @media (min-width:600px){html .shell .rail{container:topbar/inline-size}}
 @container topbar (max-width:1060px){
   html .rail .tb-search{min-width:0;flex:0 0 44px;width:44px;padding:0!important;justify-content:center}
