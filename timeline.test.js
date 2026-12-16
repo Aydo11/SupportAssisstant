@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { sessions, timeline, filterRows, alerts, workerStats, groupFor, openItems, canWriteNote, nextStepProblem, repeatedSentence, goalsOf, stayFacts, rmsProblems, datesIn, checkSuggestions, signProblem, agreedSteps, writtenLabel, TIMING, pastReminder, wordCount, wordsLeft, SESSION_RULES, nextSessionDate, endTime, sessionDateProblem, whenWords, roundTo5, prefTimes, calendarFlags, lastContact, sinceContact, notSeenForAWeek, contactCounts, shortDate } from "./public/timeline.js";
+import { sessions, timeline, filterRows, alerts, workerStats, groupFor, openItems, canWriteNote, nextStepProblem, repeatedSentence, goalsOf, stayFacts, rmsProblems, typedWords, keepTold, datesIn, checkSuggestions, signProblem, agreedSteps, writtenLabel, TIMING, pastReminder, wordCount, wordsLeft, SESSION_RULES, nextSessionDate, endTime, sessionDateProblem, whenWords, roundTo5, prefTimes, calendarFlags, lastContact, sinceContact, notSeenForAWeek, contactCounts, shortDate } from "./public/timeline.js";
 
 test("groupFor: attention, due today, this week", () => {
   assert.equal(groupFor(r, "2026-12-10"), "attention"); // 20 days since contact
@@ -115,6 +115,14 @@ test("long RMS note: quotes word for word, dates only from the session or file, 
   assert.match(rmsProblems('Resident A said: "I really want certificates"', facts)[0], /not in what the resident said/);
   assert.match(rmsProblems("We will review on 4 December.", facts)[0], /mentions 4 December, but that date is not in the session/);
   assert.match(rmsProblems("We looked at the free one-day course together.", { ...facts, earlier: [{ text: "We looked at the free one-day course together." }] })[0], /same as an earlier note/);
+  // A quote the worker typed in What we did is typed, not made up; one nobody typed is still caught.
+  const typed = typedWords({ words: "I'm ok", summary: 'Rang the council. He said "they never ring back" so we waited on hold.' });
+  assert.deepEqual(rmsProblems('Resident A said: "they never ring back"', { ...facts, answers: typed }), []);
+  assert.match(rmsProblems('Resident A said: "I hate the council"', { ...facts, answers: typed })[0], /not in what the resident said/);
+  // A short weekday from the agreed next-step date (2026-12-17 is a Thursday) is not a new fact; a wrong one is.
+  const steps = { answers: [], sources: "SESSION DATE: 2026-12-15\nAGREED NEXT STEPS: Ring the bank by 2026-12-17, Jo" };
+  assert.deepEqual(rmsProblems("Next step: ring the bank on Thu 17 Dec.", steps), []);
+  assert.match(rmsProblems("Next step: ring the bank on Fri 17 Dec.", steps)[0], /The note says "Fri"/);
 });
 
 test("suggested next steps: an unconfirmed suggestion blocks signing; accepted ones count as agreed", () => {
@@ -331,4 +339,15 @@ test("minutes on activities can't add up to more than the session", () => {
   const i = { duration: "20 minutes", timeOn: [{ mins: 45 }] };
   assert.ok(sessionLeft(i).some((x) => x.key === "timeTotal" && /45.*20 minutes/.test(x.ask)));
   assert.ok(!sessionLeft({ duration: "50", timeOn: [{ mins: 30 }, { mins: 20 }] }).some((x) => x.key === "timeTotal"));
+});
+
+test("the worker's \"told [manager] at [time]\" line is kept in the note when the writer drops it", () => {
+  const sgNote = "Bruise on his arm. Told Sam Patel (team manager) by phone at 15:10. He is at his sister's tonight.";
+  const dropped = keepTold({ sections: [{ heading: "About the visit", text: "A concern was raised about a bruise." }], rmsDetails: "A concern was raised." }, sgNote);
+  assert.match(dropped.sections[0].text, /Told Sam Patel \(team manager\) by phone at 15:10\./);
+  assert.match(dropped.rmsDetails, /Safeguarding: Told Sam Patel/);
+  const kept = { sections: [{ heading: "Safeguarding", text: "Told Sam Patel (team manager) by phone at 15:10." }], rmsDetails: "x told sam patel (team manager) by phone at 15:10 y" };
+  assert.deepEqual(keepTold(structuredClone(kept), sgNote), kept); // already there: nothing added twice
+  const none = { sections: [{ heading: "About the visit", text: "a" }], rmsDetails: "a" };
+  assert.deepEqual(keepTold(structuredClone(none), "Bruise on his arm."), none); // nobody told yet: nothing made up
 });

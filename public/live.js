@@ -163,10 +163,19 @@ export function writeUpFill(draft, { steps, live, first, me, mode = "In Person",
   if (risk && !draft.risk?.length) patch.risk = [risk];
   patch.liveSuggest = liveSuggest(steps, live.out, { first, me, asks });
   // Agreed on the session screen (taps or typing): the same boxes typing fills, with who, when and whose idea.
+  // A box still holding the app's own suggestion (nSuggested) is not the worker's: a step agreed later replaces it.
   const agreed = (live.next ?? []).filter((x) => String(x.text ?? "").trim()).slice(0, 3);
-  if (agreed.length && ![0, 1, 2].some((i) => has(`n${i}`))) agreed.forEach((x, i) => Object.assign(patch, { [`n${i}`]: x.text.trim(), [`w${i}`]: x.who ?? "", [`d${i}`]: x.due ?? "", [`i${i}`]: x.idea || "together", [`z${i}`]: x.size ?? "" }));
+  const typed = [0, 1, 2].some((i) => has(`n${i}`) && !(draft.nSuggested ?? []).includes(has(`n${i}`)));
+  if (agreed.length && !typed) {
+    [0, 1, 2].forEach((i) => { const x = agreed[i]; Object.assign(patch, { [`n${i}`]: x?.text.trim() ?? "", [`w${i}`]: x?.who ?? "", [`d${i}`]: x?.due ?? "", [`i${i}`]: x ? x.idea || "together" : "", [`z${i}`]: x?.size ?? "" }); });
+    patch.nSuggested = [];
+  }
   if ((live.seemed ?? []).length && !(draft.presented ?? []).length) patch.presented = [...live.seemed]; // how they seemed: the same ticks as the write-up
-  if (!agreed.length && ![0, 1, 2].some((i) => has(`n${i}`))) patch.liveSuggest.next.slice(0, 3).forEach((x, i) => { patch[`n${i}`] = x.text; patch[`w${i}`] = x.who; });
+  if (!agreed.length && ![0, 1, 2].some((i) => has(`n${i}`))) {
+    const sug = patch.liveSuggest.next.slice(0, 3);
+    sug.forEach((x, i) => { patch[`n${i}`] = x.text; patch[`w${i}`] = x.who; });
+    if (sug.length) patch.nSuggested = sug.map((x) => String(x.text ?? "").trim());
+  }
   if (live.caps?.some((c) => c.k === "worry")) { patch.sg = "concern"; if (!has("sgnote")) patch.sgnote = live.caps.filter((c) => c.k === "worry").map((c) => c.text).join(" "); }
   return patch;
 }

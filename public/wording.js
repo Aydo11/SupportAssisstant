@@ -53,6 +53,9 @@ const SPECIFIC = /\b(forms?|letters?|calls?|called|rang|phoned|e-?mail(?:ed)?|we
 const MONTH = "jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec";
 const DATED = new RegExp(`\\b\\d{4}-\\d{2}-\\d{2}\\b|\\b\\d{1,2}(?:st|nd|rd|th)? (?:${MONTH})[a-z]*\\b|\\b\\d{1,2}/\\d{1,2}(?:/\\d{2,4})?\\b|\\b(?:${MONTH})[a-z]* \\d{1,2}\\b`, "i");
 const NEXT = /\b(next(?: step)?s?|follow[- ]up|by)\b/i;
+// The resident's pronouns on file, as the AI context's PRONOUNS line (prompts/system.md 3.12). None on file: never guessed from the name.
+const PRONOUN_SETS = { he: "he/him/his", she: "she/her/hers", they: "they/them/their" };
+export const pronounLine = (p) => PRONOUN_SETS[String(p ?? "").toLowerCase().split("/")[0]] ?? "not on file: use their first name or they/them, never guess";
 const PRONOUNS = { he: /\b(she|her|hers|herself)\b/gi, she: /\b(he|him|his|himself)\b/gi, they: null };
 
 // "…words around it…": where a mistake is in the note.

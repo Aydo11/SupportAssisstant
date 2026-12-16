@@ -12,6 +12,7 @@ import { checkFile, ragFor, finalScores, auditPrompt, scoreNote } from "./audit.
 import { redactor } from "./redact.js";
 import { analyseLog } from "./supportlog.js";
 import { tick, dayAudit, trend, ukDay, ukTime } from "./daily.js";
+import { pronounLine } from "./public/wording.js";
 import { workerAudit, summary, listFor, canOpen } from "./workeraudit.js";
 import { newResident } from "./residents.js";
 import { checkForms } from "./assessment.js";
@@ -43,7 +44,7 @@ import { makeMaterial } from "./public/material.js";
 import { prepSig, staleWhy, afterLine, carried, nextOptions } from "./public/nextprep.js"; // next visit's Get ready, made after signing
 import { sheetFacts, pickActivity } from "./public/personal.js";
 import { runOnce, nextRunning } from "./nextjob.js";
-import { openItems } from "./public/timeline.js";
+import { openItems, typedWords, keepTold } from "./public/timeline.js";
 import { dueOf } from "./public/rmssteps.js";
 import { login, newSession, sessionFor, sessionCookie, endSessions, whoOf, gate, setAccount, changePassword, hashPassword, accountOp, statusOf, tempPassword } from "./auth.js";
 import { checkElaborate, elabInput, shortAsks, stripAdded } from "./public/aicore.js";
@@ -352,6 +353,7 @@ const context = (r) => {
   const notes = allNotes(r).slice(-3).map((n) => `${n.date} (${n.worker}${n.contact ? `, ${n.contact}` : ""}): ${n.text}${n.nextSteps?.length ? ` AGREED NEXT STEPS: ${n.nextSteps.map((x) => `${x.text}${x.due ? ` by ${x.due}` : ""}`).join("; ")}` : ""}`).join("\n");
   const lastAnalysis = Object.entries(s.analyses ?? {}).filter(([, a]) => a.result).sort(([, a], [, b]) => a.at.localeCompare(b.at)).at(-1)?.[1];
   return `RESIDENT: ${r.name}, ${r.age}. ${r.room}. Moved in ${r.moveIn} (week ${weeksIn(r)}). Usual worker: ${r.worker}.
+PRONOUNS: ${pronounLine(r.pronouns)}
 FORM CODES: ${codesLine(r.formSet)}
 PREFERENCES: ${r.preferences}
 NEEDS ASSESSMENT: ${r.documents.needs}
@@ -428,6 +430,12 @@ const tellManager = (r, noteId, type, what, by) => {
   const manager = store._staff.find((x) => x.name === r.worker)?.manager || store._staff.find((x) => x.name === by)?.manager || "the team manager", at = new Date().toISOString();
   (state(r.id).flags ??= []).push({ id: `f${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, noteId, source: "entry", type: "safeguarding", rule: type, text: "", reason: `${type} recorded by ${by}: ${what}`.slice(0, 300), by, at, status: "open", alert: manager });
   return { name: manager, at };
+};
+// The same alert as the session's Worried? button (POST /api/concern): an open safeguarding flag the manager sees.
+const raiseConcern = (r, text, me) => {
+  const f = { id: `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, noteId: "concern", source: "concern", type: "safeguarding", text, reason: `Concern raised by ${me.name}: ${text}`, by: me.name, role: me.role, at: new Date().toISOString(), status: "open", alert: "Team manager" };
+  (state(r.id).flags ??= []).push(f);
+  return f;
 };
 const nextNoteId = (r) => `${r.id}-a${state(r.id).notes.length}`;
 
@@ -1238,7 +1246,7 @@ const routes = {
     save();
     return s.prep;
   },
-  "POST /api/write": async (r, b) => {
+  "POST /api/write": async (r, b, _, me) => {
     const s = state(r.id), sess = openSession(s), words = String(b.words || "").trim();
     // The worker can say the session was today or yesterday; never in the future, never past the 48-hour rule.
     const when = sessionDateProblem(b.date || sess.date, /^\d{2}:\d{2}$/.test(b.start ?? "") ? b.start : "");
@@ -1249,6 +1257,10 @@ const routes = {
     if ((b.followUps || []).some((f) => f.status === "dropped" && !String(f.reason || "").trim())) bad("Give the reason for each action you drop.");
     if ("safeguarding" in b && !["none", "concern"].includes(b.safeguarding)) bad("Answer the safeguarding check: any concerns today?");
     const line = (x) => String(x ?? "").replace(/\s*\n\s*/g, " ").trim();
+    // "Yes, I'm worried" in the write-up tells the manager like the Worried? button: once, so not again when Worried? was
+    // already pressed for this session or the write-up is redrafted.
+    if (b.safeguarding === "concern" && line(b.safeguardingNote) && !(s.flags ?? []).some((f) => f.source === "concern" && ukDay(f.at) >= sess.date))
+      raiseConcern(r, line(b.safeguardingNote).slice(0, 1000), me ?? { name: b.worker || r.worker, role: "worker" });
     const visit = "safeguarding" in b ? `\nABOUT THE VISIT: ${b.start ? `started ${b.start}` : "[start NOT GIVEN]"}, ${b.duration || "[length NOT GIVEN]"}, ${b.how || "in person"}, at ${line(b.location) || "[place NOT GIVEN]"}. Who was there: ${line(b.present) || "[NOT GIVEN]"}.${b.interpreter ? ` Interpreter: ${line(b.interpreter)}.` : ""}
 HOW THE RESIDENT PRESENTED (worker's observation): ${[...(b.presented || []), line(b.presentedNote)].filter(Boolean).join("; ") || "[NOT GIVEN]"}
 ROOM OR HOME: ${line(b.home) || "[NOT GIVEN]"}
@@ -1262,6 +1274,7 @@ BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[
       ...(prompts.length ? [`RMS PROMPTS (worker's answers, use them where they fit): ${prompts.map(([q, a]) => `${q}: ${a}`).join("; ")}`] : [])].join("\n");
     const input = `${context(r)}\n\nSESSION: ${b.duration || "[NOT GIVEN]"}, ${b.how || "in person"}. Worker: ${b.worker || r.worker}.${visit}\n${answers}\nWORKER SUMMARY:\n${String(b.summary || "").replace(/\s*\n\s*/g, " ")}\nSESSION DATE: ${sess.date}\nSTART: ${b.start || ""}\nNEXT PLANNED SESSION: ${nextSessionDate(allNotes(r).filter((n) => n.contact !== "Missed").map((n) => n.date), sess.date)}${s.prep?.choice ? `\nFOCUS CHOSEN: ${s.prep.choice.title}. ${s.prep.choice.by === "resident" ? `${r.name.split(" ")[0]} chose it (the resident's choice)` : s.prep.choice.by === "picked" ? `Picked from the plan and risks (${s.prep.choice.why}); ${s.prep.choice.worker} kept it` : `${s.prep.choice.worker} chose it because ${r.name.split(" ")[0]} didn't mind`}.` : ""}\nRISKS WORKED ON (risk assessment): ${(b.risks || []).map((n) => `${n} (risk score ${r.risks.find((k) => k.name === n)?.score ?? "[NOT GIVEN]"})`).join("; ") || "[NOT GIVEN]"}\nSUPPORT PLAN GOALS WORKED ON: ${(b.goals || []).join("; ") || "[NOT GIVEN]"}\n${notSaid(words) ? `RESIDENT'S OWN WORDS: none: ${notSaidLine(r.name.split(" ")[0], notSaid(words))} (say so plainly: no quote, rating or feeling for them)` : `RESIDENT'S OWN WORDS (quote exactly): "${words}"`}${(b.stepResults || []).length ? `\nSTEP RESULTS (the worker's taps; each means only what it says): ${b.stepResults.map(line).join("; ")}` : ""}\nFOLLOW-UP FROM LAST TIME: ${(b.followUps || []).map((f) => `${f.text}: ${f.status}${f.cameOf ? `, ${f.cameOf}` : ""}${f.reason ? ` (dropped: ${f.reason})` : ""}`).join("; ") || "none"}\nPROOF SAVED: ${[b.proof, ...(b.proofNames || [])].filter(Boolean).join("; ") || "none"}${b.outcome ? `\nWHAT CAME OUT OF IT (worker): ${String(b.outcome).replace(/\s*\n\s*/g, " ")}` : ""}${(b.actions || []).length ? `\nACTIONS: ${b.actions.map((a) => `${a.text} (${a.status})`).join("; ")}` : ""}${(b.nextSteps || []).length ? `\nAGREED NEXT STEPS: ${b.nextSteps.map((x) => `${x.text}${x.due ? ` by ${x.due}` : ""}${x.who ? `, ${x.who}` : ""} [idea: ${ideaLabel(ideaOf(x.idea), r.name.split(" ")[0], b.worker || r.worker)}${sizeOf(x.size) ? `; ${SIZES[x.size].toLowerCase()}` : ""}]`).join("; ")}` : ""}${String(b.wentWell ?? "").trim() ? `\nWHAT'S GOING WELL (resident's words, quote exactly): ${String(b.wentWell).trim().slice(0, 300)}` : ""}${b.felt?.pick ? `\nHOW THE RESIDENT FELT IT WENT: ${feltLine("", { pick: b.felt.pick, words: String(b.felt.words ?? "").trim().slice(0, 300) }).replace(/^ said today felt: /, "")}` : ""}${s.prep?.guide?.material?.title ? `\nMATERIAL USED: ${s.prep.guide.material.title}` : ""}${String(b.tell ?? "").trim() ? `\nTOLD BY THE WORKER (Tell me about the visit, their own account): ${line(b.tell).slice(0, 3000)}` : ""}${gaps.length ? `\nWORKER'S ANSWERS TO EARLIER QUESTIONS (facts, in the worker's words): ${gaps.map((g) => `${g.q} Answer: ${g.a}`).join(" | ")}` : ""}`;
     const note = await writeNote(input, SESSION_RULES.maxWordsDetails, ask);
+    if (b.safeguarding === "concern") keepTold(note, line(b.safeguardingNote));
     if (b.safeguarding === "concern") { note.safeguardingFlag = true; note.safeguardingMessage ||= "A safeguarding concern was raised in this session. Follow the safeguarding procedure now and tell your manager or on-call."; }
     // The outcome always has its own place: "What came out of it" and "What changed" (their words, exactly) in the note, CRM summary and RMS text.
     const quoteLine = notSaid(words) ? `${notSaidLine(r.name.split(" ")[0], notSaid(words))}.` : `${r.name.split(" ")[0]} said: "${words}"`, cameOut = String(b.outcome || "").trim() || "[NOT GIVEN]";
@@ -1289,7 +1302,7 @@ BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[
     const draftGaps = short ? [...new Set([...gapQuestions({ ...b, gapAnswers: gaps }, r.name.split(" ")[0]), ...(note.questionsBeforeApproval || [])])].slice(0, 3) : [];
     const draft = { checkMode: checkMode(), note, input: b, gaps: draftGaps, suggested: (b.nextSteps || []).length ? [] : checkSuggestions(note.suggestedSteps, { sources: said, nextSession: nextSessionDate(allNotes(r).filter((n) => n.contact !== "Missed").map((n) => n.date), sess.date) }) };
     // Code check on the long RMS version: nothing the session and file do not contain. Any problem makes the draft RED (see auditDraft).
-    draft.rmsProblems = rmsProblems(note.rmsDetails, { answers: [words, ...(b.answers || []).map((a) => a.a), b.wentWell, b.felt?.words, b.tell], sources: `${input}\n${todayIso()}`,
+    draft.rmsProblems = rmsProblems(note.rmsDetails, { answers: typedWords(b), sources: `${input}\n${todayIso()}`,
       earlier: allNotes(r).map((n) => ({ text: n.rms?.details ?? n.text })) });
     await Promise.all([auditDraft(r, draft), judge(r, draft)]);
     s.draft = draft;
@@ -1550,8 +1563,7 @@ BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[
   "POST /api/concern": (r, b, _, me) => {
     const text = String(b.text ?? "").trim().slice(0, 1000);
     if (!text) bad("Say what the concern is.");
-    const f = { id: `c${Date.now().toString(36)}`, noteId: "concern", source: "concern", type: "safeguarding", text, reason: `Concern raised by ${me.name}: ${text}`, by: me.name, role: me.role, at: new Date().toISOString(), status: "open", alert: "Team manager" };
-    (state(r.id).flags ??= []).push(f);
+    const f = raiseConcern(r, text, me);
     save();
     return f;
   },
