@@ -17,7 +17,7 @@ const action = (s, c, id, kind, what = "Do the thing", who = "both") => takeActi
 test("every flow has the shared interface", () => {
   const ids = MORE_FLOWS.map((f) => f.id);
   assert.equal(new Set(ids).size, ids.length, "ids are unique");
-  for (const id of ["documents", "housing", "health-appt", "essentials", "community", "bills", "wellbeing", "digital", "rights", "feedback", "decide", "share", "people"]) assert.ok(ids.includes(id), id);
+  for (const id of ["documents", "housing", "health-appt", "essentials", "community", "bills", "wellbeing", "digital", "rights", "feedback", "decide", "share", "people", "debts", "benefit-check", "money-stopped", "arrears", "warning"]) assert.ok(ids.includes(id), id);
   for (const f of MORE_FLOWS) {
     for (const k of ["id", "title", "short"]) assert.ok(typeof f[k] === "string" && f[k], `${f.id}.${k}`);
     assert.ok(f.card.art.startsWith("<svg") && f.card.art.includes("var(--") && f.card.art.includes('aria-hidden="true"'), `${f.id} art`);

@@ -45,6 +45,11 @@ import { feedback } from "./feedback.js";
 import { decide } from "./decide.js";
 import { share } from "./share.js";
 import { people } from "./people.js";
+import { debts } from "./debts.js";
+import { benefitCheck } from "./benefit-check.js";
+import { moneyStopped } from "./money-stopped.js";
+import { arrears } from "./arrears.js";
+import { warning } from "./warning.js";
 
 /** @type {Flow[]} */
-export const MORE_FLOWS = [documents, housing, healthAppt, essentials, community, bills, wellbeing, digital, rights, feedback, decide, share, people];
+export const MORE_FLOWS = [documents, housing, healthAppt, essentials, community, bills, wellbeing, digital, rights, feedback, decide, share, people, debts, benefitCheck, moneyStopped, arrears, warning];
