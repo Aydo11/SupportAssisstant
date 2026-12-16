@@ -10,7 +10,7 @@ export const WHY = ["Just moved in", "Back from hospital", "Back from prison", "
 // General facts only: anyone can register with a GP without ID or proof of address.
 const NEED = { gp: ["You don't need ID or proof of address to join a GP.", "Your name, date of birth and your address here.", "Your old GP's name, if you had one.", "A list of any medicines you take."],
   dentist: ["Ask if they are taking new NHS patients. Not all are.", "Your name, date of birth and your address here.", "Say if you are in pain now."] };
-const kindW = (k) => KINDS.find(([x]) => x === k)[1];
+const inLine = (k) => (k === "gp" ? "GP" : "dentist"); // mid-sentence: "a GP", "a dentist"
 
 export const gpDentist = {
   id: "gp-dentist",
@@ -23,13 +23,13 @@ export const gpDentist = {
 
   view(s, ctx = {}) {
     const svcs = fitting(ctx.services, "physical");
-    const part = (k) => { const w = kindW(k), h = s.have[k], svc = svcs.find((x) => x.id === s.svc[k]);
+    const part = (k) => { const w = inLine(k), h = s.have[k], svc = svcs.find((x) => x.id === s.svc[k]);
       return `<li class="fl-tile"><h3>Do you have a ${esc(w)}?</h3>${chips(`have:${k}`, HAVE, h ?? "", `Do you have a ${w}?`)}
-        ${h === "yes" ? field(`gd-where-${k}`, `Which ${w.toLowerCase()}? (optional)`, s.where[k] ?? "", 'maxlength="80"') : ""}
+        ${h === "yes" ? field(`gd-where-${k}`, `Which ${w}? (optional)`, s.where[k] ?? "", 'maxlength="80"') : ""}
         ${h === "no" || h === "unsure" ? `<div class="label">What you'll need</div><ul class="fl-list">${NEED[k].map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
-          ${svcs.length ? `<p class="muted fl-small">From the Services directory.</p>${chips(`svc:${k}`, svcs.map((x) => [x.id, x.name]), s.svc[k] ?? "", `Which ${w.toLowerCase()} to join?`)}`
+          ${svcs.length ? `<p class="muted fl-small">From the Services directory.</p>${chips(`svc:${k}`, svcs.map((x) => [x.id, x.name]), s.svc[k] ?? "", `Which ${w} to join?`)}`
             : '<p class="muted fl-small">Nothing for health in the Services directory yet. Your worker can ask a manager to add the local ones.</p>'}
-          ${actionBox(`act-${k}`, { what: `Register with ${svc ? svc.name : `a ${w.toLowerCase()}`}`, kind: "application", who: "both" })}` : ""}</li>`; };
+          ${actionBox(`act-${k}`, { what: `Register with ${svc ? svc.name : `a ${w}`}`, kind: "application", who: "both" })}` : ""}</li>`; };
     return `<div tabindex="-1" class="fl fl-gp">
       <section class="fl-next" aria-labelledby="gd-w"><h3 id="gd-w">For the worker</h3><p class="fl-small">Check this when someone moves in, and again after hospital or prison. Why are you checking today?</p>
         ${chips("why", WHY.map((x) => [x, x]), s.why, "Why we're checking today")}</section>
