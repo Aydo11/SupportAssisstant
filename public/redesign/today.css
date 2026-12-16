@@ -178,3 +178,31 @@ a.td-li .ico{color:var(--muted)}
   .ov-open{grid-column:2;justify-self:start;min-height:44px}
 }
 .td-fin .reminder{margin:6px 0 10px}
+
+/* My day (dayplan.js): the support worker's plan for today, phone first. */
+.dp{padding:0 0 16px;margin-bottom:24px}
+.dp>:not(.td-sec){margin-left:20px;margin-right:20px}
+.dp h3{font-size:17px;margin:0}
+.dp-lede{margin-top:0}
+.dp-ready{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-bottom:12px}
+.dp-ready p{margin:0;flex:1 1 220px}
+.dp-bring{border:1px solid var(--line);border-radius:var(--radius);padding:10px 14px;margin-bottom:12px}
+.dp-bring summary{cursor:pointer;min-height:32px;display:flex;align-items:center;gap:8px}
+.dp-list{list-style:none;padding:0;margin:8px 0 0;display:flex;flex-direction:column;gap:6px}
+.dp-lone{font-weight:600}
+.dp-places,.dp-visits{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:12px}
+.dp-ph{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:4px 0}
+.dp-ph h3{flex:1;min-width:0}
+.dp-v{border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px;display:flex;flex-direction:column;gap:6px}
+.dp-vh{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.dp-vh b{font-size:17px;margin-right:auto}
+.dp-time{font-weight:600;color:var(--brand-text)}
+.dp-line{overflow-wrap:anywhere}
+.dp-acts{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:4px}
+.dp-move{display:inline-flex;gap:4px;margin-left:auto}
+.dp-move .icon-btn{min-width:44px;min-height:44px;font-size:18px}
+.dp-move .icon-btn:disabled{opacity:.35}
+.dp-end{margin-top:16px;border-top:1px solid var(--line);padding-top:12px}
+.dp-end p{margin:4px 0 0}
+.dp-work{flex-basis:100%}.dp-work:empty{display:none}
+.dp .td-sec{padding:16px 20px 6px}

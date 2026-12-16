@@ -51,6 +51,7 @@ import { reviewQuarters } from "/review.js";
 import { highlight } from "/aiui.js";
 import { loginPage, passwordPage, firstRun, signOut } from "/login.js";
 import { welcomeSummary, dayCounts, bannerShows, bannerTitle, todaySections } from "/firstrun.js";
+import { dayPlanCard, wireDayPlan, readPlan } from "/dayplan.js"; // the worker's My day plan on Today
 import { helpPage } from "/helpview.js";
 import { ask } from "/ask.js";
 import { split } from "/directory.js";
@@ -1007,6 +1008,8 @@ function chooseFocus(r, opts, sg) {
 
 // Questions past the first 3: optional, only if there's time. Never tasks on the session screen.
 const moreAsk = (r, p = r.prep) => { const m = moreQuestions(openItems(r), p?.questions ?? [], first(r)); return m.length ? `<details class="ask-more-q"><summary>More questions (optional)</summary><ul>${m.map((q) => `<li>${esc(q.text)}</li>`).join("")}</ul><div class="muted">Only if there's time. They are not on the task list.</div></details>` : ""; };
+// Today's focus picked for the worker: never a topic they said no to; another way for a step that did not work.
+const readyChoice = (r) => { const top = !r.archived && nextOptions(r, isoToday())[0]; return top ? { title: top.title, risk: top.risk, why: top.why, also: top.also, by: "picked" } : undefined; };
 async function prep(id, choice) {
   await load();
   let r = find(id);
@@ -1015,8 +1018,7 @@ async function prep(id, choice) {
   const sg = (r.flags ?? []).filter((f) => f.status === "open" && f.type === "safeguarding");
   if (!r.prep || choice) { // a new choice (also "Choose a different focus") makes Get ready again for it
     // Today's focus is picked for the worker (the first option: their wish from last time or their goal, else the plan or an overdue risk); "Change" opens the 3 choices.
-    const top = !choice && !r.archived && nextOptions(r, isoToday())[0]; // never a topic they said no to; another way for a step that did not work
-    if (top) choice = { title: top.title, risk: top.risk, why: top.why, also: top.also, by: "picked" };
+    choice ??= readyChoice(r);
     busy("Preparing the session", "Reading the roadmap and last note, choosing the focus and questions", ["Reading the last session…", "Checking what was agreed last time…", "Looking at the risks and the plan…", "Choosing today's focus…", `Writing questions for ${first(r)}…`]);
     try { await api("/api/prepare", { id, worker: user().name, open: openItems(r), choice }); await load(); r = find(id); } catch (e) {
       app.innerHTML = e.offline ? `${back(r)}<h1>Get ready</h1><div class="card"><div>Get ready for ${esc(first(r))} was not made before the signal went, so it can't be made now.</div><div class="muted">Use a paper session sheet with ${esc(first(r))}'s risks, and type it up when you have signal.</div><div class="row"><button type="button" class="btn" id="paper-print">Print a paper session sheet</button></div></div>` : "";
@@ -2367,9 +2369,13 @@ async function todayPage() {
   const order = [...late.map((r) => [r, true]), ...due.map((r) => [r, false])], rest = mine.filter((r) => !late.includes(r) && !due.includes(r));
   // The rest of the person's residents, so nobody is out of sight now there is no side list.
   const week = rest.length ? fold("today-week", "Rest of the week", `<ul class="td-list">${rest.map((r) => `<li class="td-li">${avatar(r)}<div class="txt"><a class="td-name" href="#/residents/${r.id}">${esc(r.name)}</a><span class="muted">${where(r)} · ${seen(r)}</span></div></li>`).join("")}</ul>`, { count: rest.length, hint: "Not due today" }) : "";
-  app.innerHTML = todaySections({ sg: sgStrip(all), writeUp: open.filter((r) => r.session && !r.archived).map(todo), toSee: order.map(([r, l], i) => card(r, l, i === 0)), week, more, openMore: !mine.length,
+  // My day: support workers only. Managers, auditors and admins see Today as before.
+  const planCard = () => (u.role === "worker" ? dayPlanCard({ mine: dayCounts(residents, today, u.role, u.name).mine, notes: dayCounts(residents, today, u.role, u.name).notes, today, plan: readPlan(localStorage, u.username, today), draftHref, canAdd: canAdd() }) : "");
+  app.innerHTML = todaySections({ sg: sgStrip(all), plan: planCard(), writeUp: open.filter((r) => r.session && !r.archived).map(todo), toSee: order.map(([r, l], i) => card(r, l, i === 0)), week, more, openMore: !mine.length,
     day: { date: new Date(`${today}T12:00`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }), name: esc(u.name), done: mine.filter((r) => sinceContact(r, today) === 0).length, next: order[0] ? esc(first(order[0][0])) : "",
       seen: mine.filter((r) => sinceContact(r, today) === 0).map((r) => esc(first(r))).join(", ") } });
+  if (u.role === "worker") wireDayPlan(app, { mine: () => dayCounts(residents, today, u.role, u.name).mine, card: planCard, today, who: u.username, store: localStorage, fail,
+    prepare: (r, el) => { aiWorking(el, [`Getting ready for ${first(r)}…`, "Reading the roadmap and last note…", "Choosing today's focus…", `Writing questions for ${first(r)}…`], { compact: true }); return api("/api/prepare", { id: r.id, worker: u.name, open: openItems(r), choice: readyChoice(r) }); }, reload: () => load().catch(noSignal()) });
   // The day's summary and planner need signal; the residents above do not.
   app.querySelector("#more-top").innerHTML = (await todayCard(api).catch(noSignal(""))) + (u.role === "worker" ? await planTodayCard(api).catch(noSignal("")) : "") + requestsCard(mine);
   if (canAssist()) assistantChat(app.querySelector("#asst"), { prompts: [due[0] || late[0] ? `Prepare today's session for ${first(due[0] || late[0])}` : "", ...DASH_PROMPTS("")].filter(Boolean) });
