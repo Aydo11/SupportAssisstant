@@ -35,7 +35,7 @@ import { post, quickAsks, wireAsks, aiIntroOnce, aiTrouble, troubleHtml, wireTro
 import { oversight, wireOversight, itemsFor, itemList, sgStrip, byUrgency, planItems, isSafeguarding, urgency, needsGroups, needsWord, NEEDS_PEOPLE, NEEDS_EACH } from "/oversight.js";
 import { plannerSlots, wirePlanner } from "/plannerview.js";
 import { governancePage, rslRequestsCard } from "/rslview.js";
-import { askResident } from "/search.js";
+import { askResident, searchData } from "/search.js";
 import { groupsFor, placeFor, groupHref, SECTION_LABEL, nextLine, mainAction } from "/profiletabs.js";
 import { assistantChat, floatingAssistant } from "/assistant.js";
 import { digestPage, aiLogPage, accessLogPage } from "/digest.js";
@@ -116,13 +116,14 @@ async function api(path, body) {
 const load = async (open, page) => {
   const [all] = await Promise.all([api(`/api/residents${open ? `?open=${encodeURIComponent(open)}&page=${encodeURIComponent(page)}` : ""}`), api("/api/staff-photos").then(setStaffPhotos), api("/api/form-sets").then(useFormSets)]);
   ({ current: residents, archived } = split(all));
+  searchData({ residents: all });
   // A session started with no signal is not on the server yet: it lives in this phone's draft until it is sent.
   if (offline) for (const r of residents) { const d = localDraft(r.id); if (!r.session && d._offStart) r.session = { date: d._sess.slice(0, 10), startedAt: d._sess, worker: user().name, offline: true }; }
   return residents;
 };
 const everyone = () => [...residents, ...archived];
 const find = (id) => everyone().find((r) => r.id === id);
-const loadProps = async () => (properties = await api("/api/properties"));
+const loadProps = async () => { properties = await api("/api/properties"); searchData({ properties }); return properties; };
 // Someone who moved out: their stay, alerts and evidence stop on the move-out date.
 const dayFor = (r) => r.archived?.date ?? isoToday();
 const occ = (p) => `${p.occupied.length} of ${p.rooms.length} rooms`;

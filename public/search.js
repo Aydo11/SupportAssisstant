@@ -1,13 +1,28 @@
 // One global search (Ctrl/Cmd+K or the search icon): instant keyword search in code, then "Ask AI" turns the question
 // into a filter that code runs, so every result is a real record. Also "Ask about this resident" on the resident page.
 import { esc, post, who, checkThis, spinner, jump } from "/aiui.js";
+import MiniSearch from "/vendor/minisearch.js";
+import { buildIndex, findLocal, LOCAL_KIND } from "/findlocal.js";
+import { GUIDES } from "/help.js";
 
 const KIND = { resident: "Residents", note: "Notes", proof: "Proofs", flag: "Flags" };
+// Searched on this device as you type (findlocal.js), from the lists the app has already loaded for this person.
+// app.js hands over residents and properties as it loads them; staff and services come from their own pages' calls.
+const data = {};
+let ix = null;
+export const searchData = (part) => { Object.assign(data, part); ix = null; };
+const getList = (path, key) => fetch(path).then((r) => (r.ok ? r.json() : {})).then((x) => x[key] ?? (Array.isArray(x) ? x : [])).catch(() => []);
+async function localIndex() {
+  if (!data.properties) data.properties = await getList("/api/properties");
+  if (!data.staff) data.staff = await getList("/api/staff", "staff"); // refused for a worker: an empty list
+  if (!data.services) data.services = await getList("/api/services", "services");
+  return (ix ??= buildIndex(MiniSearch, { ...data, guides: GUIDES.filter((g) => g.roles.includes(who().role)) }));
+}
 const EXAMPLES = ["residents with no GP registration", "Alex's last money session", "notes written late this month", "all safeguarding flags at 10 Example Street"];
 const dlg = document.createElement("dialog");
 dlg.className = "search-dlg";
 dlg.setAttribute("aria-label", "Search");
-dlg.innerHTML = `<form method="dialog" class="search-top"><label class="sr" for="gq">Search residents, notes, proofs and flags</label>
+dlg.innerHTML = `<form method="dialog" class="search-top"><label class="sr" for="gq">Search residents, properties, staff, services, help guides, notes, proofs and flags</label>
   <input id="gq" type="search" placeholder="Search, or ask in plain English" autocomplete="off"><button class="btn sm" id="gq-ai" type="button">Ask AI</button><button class="icon-btn" value="close" aria-label="Close search">✕</button></form>
   <div class="search-body" aria-live="polite"></div>`;
 document.body.append(dlg);
@@ -21,14 +36,22 @@ const hlFor = (x) => (x.kind === "note" ? x.snippet : x.kind === "proof" ? x.tit
 function list(res) {
   if (res.anonymised) return `<div class="card"><b>${res.total} records</b><div class="chips">${Object.entries(res.counts).map(([k, n]) => `<span class="pill soft">${KIND[k]} ${n}</span>`).join("")}</div>
     <div class="muted">Residents (initials only): ${esc(res.initials.join(", ") || "none")}. The RSL sees counts and anonymised initials only.</div></div>`;
-  if (!res.length) return '<div class="muted">Nothing found.</div>';
+  if (!res.length) return "";
   return Object.entries(KIND).map(([k, label]) => { const xs = res.filter((x) => x.kind === k); return xs.length ? `<div class="label">${label}</div>${xs.map((x) => `<a class="hit-row" href="${esc(x.href)}" data-hl="${esc(hlFor(x))}"><b>${esc(x.title)}</b><span class="muted">${esc(x.snippet || x.text).slice(0, 180)}</span></a>`).join("")}` : ""; }).join("");
 }
 let t, seq = 0;
+const localList = (hits) => Object.entries(LOCAL_KIND).map(([k, label]) => { const xs = hits.filter((x) => x.kind === k); return xs.length ? `<div class="label">${label}</div>${xs.map((x) => `<a class="hit-row" href="${esc(x.href)}" data-hl="${esc(x.hl ?? "")}"><b>${esc(x.title)}</b><span class="muted">${esc(x.text).slice(0, 180)}</span></a>`).join("")}` : ""; }).join("");
 async function instant() {
   const q = input.value.trim(), n = ++seq;
   if (!q) return (body.innerHTML = welcome());
-  try { const { results } = await post("/api/search", { q }); if (n === seq) body.innerHTML = list(results); } catch (e) { body.innerHTML = `<div class="alert">${esc(e.message)}</div>`; }
+  const mine = localList(findLocal(await localIndex(), q));
+  if (n !== seq) return;
+  body.innerHTML = mine || '<div class="muted">Searching notes, proofs and flags…</div>';
+  // Notes, proofs and flags are searched on the server, as before. Residents are already listed above when the app has them.
+  try { const { results } = await post("/api/search", { q }); if (n !== seq) return;
+    const more = list(Array.isArray(results) && data.residents ? results.filter((x) => x.kind !== "resident") : results);
+    body.innerHTML = mine + more || '<div class="muted">Nothing found.</div>';
+  } catch (e) { body.innerHTML = mine + `<div class="alert">${esc(e.message)}</div>`; }
 }
 async function askAI() {
   const q = input.value.trim(), n = ++seq;

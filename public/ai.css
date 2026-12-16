@@ -38,7 +38,7 @@ a.line .fl-chip{color:var(--ink)}
 .search-dlg{width:min(680px,calc(100vw - 24px));max-height:min(80vh,720px);margin:8vh auto auto;padding:0;border:1px solid var(--line);border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.25);display:none;flex-direction:column}
 .search-dlg[open]{display:flex}.search-dlg::backdrop{background:rgba(16,24,40,.45)}
 .search-top{display:flex;gap:8px;align-items:center;padding:12px;border-bottom:1px solid var(--line)}
-.search-top input{flex:1;min-width:0;font-size:16px}
+.search-top input{flex:1;min-width:0;font-size:16px}.search-top .btn,.search-top .icon-btn{min-height:44px;min-width:44px}
 .search-body{padding:12px 14px 16px;overflow:auto;display:flex;flex-direction:column;gap:8px}
 .hit-row{display:flex;flex-direction:column;gap:2px;padding:8px 10px;border-radius:8px;text-decoration:none;color:var(--ink);border:1px solid transparent}
 .hit-row:hover,.hit-row:focus-visible{background:var(--hover);border-color:var(--line)}
