@@ -52,11 +52,11 @@ export function liveWording(app, ids = ["sum", "outcome"]) {
 }
 
 // ---------- Write up (and Tell me): warn while writing, in code, debounced, no pop-ups ----------
-// Each box: a safeguarding word (with the steps), talk only, another resident (not staff), a [blank]. Over the form: no outcome, no next step.
+// Each box: a safeguarding word (with the steps), an everyday warning sign (one question), talk only, another resident (not staff), a [blank]. Over the form: no outcome, no next step.
 const WU_BOXES = 'textarea[id^="q"], #tell, #sum, #rdid, #outcome, #barriers, #words, #well, #sgnote, #pnote, #home, #feltw, textarea[id^="n"]';
 export function writeUpWarnings(app, r, residents = [], get = () => ({})) {
   const ctx = () => ({ today: today(), hasProof: true, others: residents.filter((x) => x.id !== r.id).map((x) => x.name), staff: [who().name, r.worker].filter(Boolean) });
-  const BOX_RULES = new Set(["safeguarding-word", "other-resident"]), TALK = new Set(["talk-only"]);
+  const BOX_RULES = new Set(["safeguarding-word", "other-resident", "warning-sign"]), TALK = new Set(["talk-only"]);
   // Each whole-write-up message sits at the top of the part it is about (How it went, Next steps), else under What's still needed.
   const wholes = {}, wholeFor = (part) => wholes[part] ??= (() => {
     const d = Object.assign(document.createElement("div"), { className: "fl-live wu-warn" });

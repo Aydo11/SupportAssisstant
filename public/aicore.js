@@ -11,6 +11,26 @@ const initials = (n) => String(n).split(" ").map((p) => p[0]).join("").slice(0, 
 // ---------- Pattern flags ----------
 export const FLAG_TYPES = { safeguarding: "Safeguarding", compliance: "Record rule", tip: "Tip" };
 const SAFE = /\b(self[- ]harm\w*|suicid\w*|overdos\w*|abus(?:e|ed|ive|ing)|assault\w*|hit (?:me|her|him)|threat(?:en\w*|s)?|exploit\w*|county lines|cuckoo\w*|knife|knives|weapons?|domestic violence|unsafe|scared|kill (?:my|him|her)self|hurt (?:my|him|her)self|missing from home)\b/gi;
+// Everyday words for signs that Safeguarding Adults Reviews found were seen but not named (docs/safeguarding-learning.md).
+// Each asks the worker one question; never a score, never a manager alert (the worker decides).
+const SIGNS = [
+  [/\b(crash(?:es|ed|ing)? (?:here|at (?:his|her|their|my) (?:place|room|flat))|(?:stay|sleep)(?:s|ed|ing)? over|new (?:friends?|mates?)|people (?:coming and going|staying)|came and went|coming and going)\b/gi,
+    "who is staying or visiting, and do they want them there? Could this be cuckooing or exploitation?"],
+  [/\b(lent|lend(?:s|ing)?|borrow(?:ed|s|ing)?|gave (?:him|her|them) (?:money|cash)|back ?payment|money (?:went|goes|has gone|was) missing|owes? (?:him|her|them|someone))\b/gi,
+    "where did the money go, and was it their choice? Money being taken is financial abuse."],
+  [/\b(evict\w*|notice to quit|section (?:21|8)|notice (?:was |has been )?(?:served|given)|discharged|released from (?:prison|custody|hospital)|leaving (?:prison|hospital)|due out of (?:prison|hospital))\b/gi,
+    "a move is coming. Who else needs to know, and what is the plan for the first three days?"],
+  [/\b(refus(?:ed|es|ing)|declined|said no|didn'?t want|did not want)\b/gi,
+    "why, in their words? Could they explain the risk, and could they really do what they said instead?"],
+  [/\b(lifestyle choice|(?:chose|chooses|choice) to (?:drink|use))\b/gi,
+    "what does the drinking or drug use mean for their health, safety and daily life? It is a need, not a 'lifestyle choice'."],
+  [/\b(not eating|(?:hasn'?t|has not) eaten|out[- ]of[- ]date food|no food in|mouldy food|stopped (?:taking )?(?:his |her |their )?(?:meds|medication|medicines?)|not washing|hoard\w*|room (?:is )?(?:very )?(?:untidy|a mess|dirty|filthy))\b/gi,
+    "could this be self-neglect? Compare with last time. It can be a safeguarding concern, not only a cleaning job."],
+  [/\b(missed (?:the |his |her |their )?(?:last )?(?:\w+ )?(?:visits?|appointments?|sessions?)|no answer at the door|(?:did not|didn'?t) answer|not seen (?:for|since))\b/gi,
+    "when were they last seen in person, and what is the plan to reach them? Unwilling or unable?"],
+  [/\b(a ?& ?e|a and e|police (?:were |was )?called|arrested|ambulance)\b/gi,
+    "has this happened before? Look at the file for a pattern of incidents since the last visit."],
+];
 // Talk-only words: the note wording check's vague verbs (wording.js) plus catch-up phrases.
 const VAGUE = new RegExp(`\\b(${[...VAGUE_VERBS.map((v) => v.replace(/ /g, "\\s+")), "general catch[- ]?up", "catch[- ]?up"].join("|")})\\b`, "gi");
 // Note wording check mistakes as tips; jargon and spelling carry the word to use instead (shown struck through → plain word).
@@ -33,6 +53,7 @@ export function patternFlags(text, ctx = {}) {
   const out = [], today = ctx.today ?? new Date().toISOString().slice(0, 10);
   const add = (type, rule, m, reason) => out.push({ type, rule, start: m.index, end: m.index + m[0].length, match: m[0], reason });
   for (const m of text.matchAll(SAFE)) add("safeguarding", "safeguarding-word", m, `May be a safeguarding concern: tell your manager today and record who you told.`);
+  for (const [re, q] of SIGNS) for (const m of text.matchAll(re)) add("tip", "warning-sign", m, `Worth asking: ${q}`);
   for (const m of text.matchAll(VAGUE)) add("tip", "talk-only", m, `Reads as talk only: say what was done or decided.`);
   for (const m of writingMistakes(text)) out.push({ type: "tip", rule: `wording-${m.rule}`, start: m.start, end: m.end, match: m.match, use: m.use, reason: WORDING_REASON[m.rule](m) });
   if (!ctx.hasProof) for (const m of text.matchAll(DONE)) add("compliance", "missing-proof", m, `Says this was done but no proof is saved: add the letter, receipt or screenshot.`);
