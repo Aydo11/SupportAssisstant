@@ -7,6 +7,7 @@ import { noteWordCount, quarterScores, PRESENTED, complianceChecklist, handoverL
 import { dateField, timeField, lengthField, wirePickers } from "/datepick.js";
 import { CSV_COLUMNS } from "/exportlog.js";
 import { WELFARE_TAPS, WELFARE_LINES, CALL_QUESTIONS } from "/welfare.js";
+import { PLACES, TRIES, WAITS, WORRIES, ACTIONS, NEXT_HOW, attemptNote, attemptSteps, concernReasons, tellsManager, suggestNext, missedInRow } from "/attempt.js";
 import { noteFacts, neighbours } from "/notepage.js";
 import { SCHEMES, schemeVars, customNote, THEMES, themeVars } from "/themes.js";
 import { renderShell, icon, user, setUser, TEXT_SIZES, textSize, setTextSize, applyTextSize, ROLES, canAdd, canEditProps, theme, setTheme, BACKGROUNDS, FADE, applyBackground, CARD_LOOKS, cardLook, look, setLook, bgPhotos, avatar, tint, photoUrl, setStaffPhotos, staffPhotoUrl, canOpenPage } from "/shell.js";
@@ -56,7 +57,7 @@ import { REASONS as SWAP_REASONS, swapWeeks, swapProblems, timesSwapped, REVIEW_
 import { intakePage } from "/intake.js";
 import { focusOptions, overdueRisks, chosenLine } from "/focus.js";
 import { PARTS, GROUPS, partOf, partFor, redirectFor, writeUpGaps, partStatus, tidyPreview, signLeft as signReasons, nextMove, nextQuestions, timeOnFrom, sentenceSource, noteSources, partInPlace, partHints, gapBoxes, goLabel, pathSteps } from "/writeup.js";
-import { draftWarnings } from "/aicore.js";
+import { draftWarnings, SAFE_STEPS } from "/aicore.js";
 import { clockChip } from "/signclock.js";
 import { guidedPage } from "/guided.js";
 import { riskSuggestHtml, riskHistoryHtml, riskEditWire } from "/riskview.js";
@@ -394,10 +395,7 @@ function goalView(r, risk) {
 function sessionsPanel(r) {
   const workers = [...new Set(r.notes.map((n) => n.worker))];
   const sel = (id, label, opts) => `<div><label for="${id}">${label}</label><select id="${id}"><option value="">All</option>${opts.map((o) => `<option>${esc(o)}</option>`).join("")}</select></div>`;
-  return `<div class="row between"><h2>Sessions</h2><div class="row">${exportMenuHtml()}${canAdd() ? `<button class="btn ghost sm" id="miss-open">Record missed visit</button>` : ""}<a class="btn ghost sm" href="#/evidence/${r.id}">Evidence pack</a></div></div>
-  <form class="card" id="miss" hidden><div class="grid"><div>${dateField({ id: "m-date", label: "Date", value: isoToday(), chips: dayChips(), rule: notFuture, marks: calMarks(r) })}</div><div><label for="m-who">Your name</label><input id="m-who" value="${esc(r.worker)}"></div></div>
-    <div role="group" aria-labelledby="m-mode-l"><div class="label" id="m-mode-l">How you tried to reach them ${explain("RMS")}</div><div class="choices">${choice("m-mode", "No Access", "No Access: could not get in", true)}${choice("m-mode", "Absent", "Absent: not there")}</div></div>
-    <label for="m-why">What happened</label><input id="m-why" placeholder="e.g. Not in; left a card and texted"><button class="btn">Save missed visit</button></form>
+  return `<div class="row between"><h2>Sessions</h2><div class="row">${exportMenuHtml()}${canAdd() ? `<a class="btn ghost sm" id="miss-open" href="#/attempt/${r.id}">Record missed visit</a>` : ""}<a class="btn ghost sm" href="#/evidence/${r.id}">Evidence pack</a></div></div>
   ${alertCard(r)}
   ${r.cancelled?.length ? `<details class="card"><summary>Cancelled sessions (${r.cancelled.length})</summary>${r.cancelled.map((c) => `<div>${esc(nice(c.date))}: started by ${esc(c.worker)}, cancelled by ${esc(c.by)}. Reason: ${esc(c.reason)}</div>`).join("")}</details>` : ""}
   <details class="card filters-card"${matchMedia("(min-width: 700px)").matches ? " open" : ""}><summary>Filters</summary><div class="grid four">${sel("f-risk", "Goal or risk", r.risks.map((k) => k.name))}${sel("f-worker", "Worker", workers)}${sel("f-outcome", "Outcome", OUTCOMES)}
@@ -421,14 +419,7 @@ function sessionsWire(r) {
   app.querySelectorAll(".filters-card select, .filters-card input").forEach((el) => (el.onchange = draw));
   wirePickers(app);
   wireExports(app.querySelector("#tab-body"), r, () => ({ ...sessFilter }));
-  if ($("#miss-open")) $("#miss-open").onclick = () => { $("#miss").hidden = !$("#miss").hidden; $("#m-why").focus(); };
-  if (location.hash.endsWith("?miss")) $("#miss-open")?.click(); // from the quick tools
-  const carry = takeCarry(r.id); // from "Tell me about the visit": the worker chose the short form
-  if (carry && $("#miss")) { $("#miss").hidden = false; $("#m-why").value = carry.text.slice(0, 300); app.querySelector(`[name=m-mode][value="${carry.kind === "missed" ? "Absent" : "No Access"}"]`).checked = true; }
-  $("#miss").onsubmit = async (e) => {
-    e.preventDefault();
-    try { await api("/api/missed", { id: r.id, date: $("#m-date").value, worker: $("#m-who").value, reason: $("#m-why").value, mode: app.querySelector("[name=m-mode]:checked")?.value }); toast("Saved"); person(r.id, "sessions"); } catch (err) { fail(err); }
-  };
+  if (location.hash.endsWith("?miss") && canAdd()) return location.replace(`#/attempt/${r.id}`); // older links: the guided No answer flow
   draw();
 }
 const alertCard = (r) => { const a = r.archived ? [] : alerts(r, isoToday()); return a.length ? `<div class="card warn"><div class="label">Alerts</div>${a.map((x) => `<div><b>${esc(x.kind)}:</b> ${x.noteId ? `<a href="#/visit/${r.id}/${x.noteId}">${esc(x.text)}</a>` : esc(x.text)}</div>`).join("")}</div>` : ""; };
@@ -471,7 +462,7 @@ function analysisCard(a) {
 // ---------- One note in full ----------
 // A summary header, a sticky bar of actions, then every part of the record in labelled sections (notepage.js finds the facts).
 // Empty sections are left out, except Proof and Next steps, which say what is missing. AI advice is folded away after the record.
-const SEC_ICON = { about: "today", did: "todo", self: "person", how: "check", said: "note", seemed: "heart", safe: "shield", worked: "scales", time: "grid", proof: "clip", next: "chevron", plan: "map", last: "open", acts: "todo", linked: "link", note: "note", rms: "form", audit: "audits", imported: "upload" };
+const SEC_ICON = { about: "today", did: "todo", tried: "check", self: "person", how: "check", said: "note", seemed: "heart", safe: "shield", worked: "scales", time: "grid", proof: "clip", next: "chevron", plan: "map", last: "open", acts: "todo", linked: "link", note: "note", rms: "form", audit: "audits", imported: "upload" };
 async function visit(id, noteId) {
   await load();
   const r = find(id), list = r ? sessions(r) : [], s = list.find((x) => x.id === noteId);
@@ -496,6 +487,12 @@ async function visit(id, noteId) {
   if (kind === "welfare") sec("did", "What happened", `<div class="note-text">${esc(s.text)}</div>${s.aiAssisted ? `<div class="muted">${say("AI-assisted")} from the worker's taps, checked and signed by ${esc(s.worker)}. ${explain("AI-assisted")}</div>` : ""}`);
   else if (!parsed) sec("did", kind === "missed" ? "What happened (missed visit)" : kind === "paper" ? "What the paper sheet says" : "What happened", `<div class="note-text">${esc(s.text)}</div>${s.lateReason ? `<div class="muted">Late entry. Reason: ${esc(s.lateReason)}</div>` : ""}`);
   else sec("did", "What we did together", para(f.did));
+  // Attempted visit (the No answer flow): each step with its time, the worries, and the next attempt.
+  const av = s.attempt;
+  if (av) sec("tried", "What was tried", `<ol class="av-steps">${attemptSteps(av).map(([t, what]) => `<li><b>${esc(t)}</b> ${esc(what)}</li>`).join("")}</ol>
+    <p><b>Any worries?</b> ${av.worried ? esc(av.worries.map((k) => (k === "noContact" && av.noContactDays ? `No contact for ${av.noContactDays} days` : WORRIES.find((x) => x[0] === k)?.[1])).join(", ")) : "No, nothing seen or heard."}</p>
+    ${s.inRow >= 2 ? `<p class="warn-text"><b>Missed ${s.inRow} visits in a row</b> when this was saved.</p>` : ""}
+    <p><b>Next attempt:</b> ${esc(av.next.how)} on ${esc(nice(av.next.date))}</p>`);
   sec("self", `What ${esc(name)} did themselves`, para(f.self));
   if (kind === "support") sec("how", "How it went", `${s.outcomeStatus ? `<div><span class="pill ${s.outcome === "Outcome achieved" ? "GREEN" : s.outcome === "Talk only" ? "AMBER" : "soft"}">${esc(s.outcome)}</span></div>` : ""}${f.outcome ? `<p><b>Outcome:</b> ${esc(f.outcome)}</p>` : `<p class="muted">No outcome written.</p>`}${f.changed.replace(/\S+ said:\s*["“][^]*$/, "").trim() ? para(f.changed.replace(/\S+ said:\s*["“][^]*$/, "")) : ""}${f.barriers && !/^none/i.test(f.barriers) ? `<p><b>What got in the way:</b> ${esc(f.barriers)}</p>` : ""}`);
   else if (f.outcome) sec("how", "What came out of it", para(f.outcome));
@@ -756,7 +753,7 @@ async function person(id, tab) {
   // Everything that used to sit next to Start session, in the ⋯ menu. Nothing removed.
   const items = [
     ...(live && r.roadmap && main?.label !== "Get ready" && !r.session ? [{ href: `#/prep/${id}`, label: "Get ready", icon: "todo" }] : []),
-    ...(live ? [{ href: `#/record/${id}`, label: "Record contact", icon: "phone" }, { href: `#/residents/${id}/sessions?miss`, label: "Record missed visit", icon: "close" }, { href: `#/residents/${id}/files#upload`, label: "Upload proof", icon: "upload" }] : []),
+    ...(live ? [{ href: `#/record/${id}`, label: "Record contact", icon: "phone" }, { href: `#/attempt/${id}`, label: "Record missed visit", icon: "close" }, { href: `#/residents/${id}/files#upload`, label: "Upload proof", icon: "upload" }] : []),
     { href: `#/evidence/${id}`, label: "Evidence pack", icon: "pdf" },
     { id: "wf-open", label: "Download whole file", icon: "download" },
     { id: "rp-profile", label: "Profile details", icon: "panel" },
@@ -770,18 +767,19 @@ async function person(id, tab) {
   const moreCount = (g) => (g.key === "more" && counts.requests ? count("requests") : "");
   const since = sinceContact(r, isoToday()), late = !gone && contactLate(r, since), next = !gone && nextFor(r), steps = gone ? [] : openItems(r), kw = workerLabel(r);
   const nextTxt = next ? dayWords(next) : "None booked", seenTxt = since == null ? "No contact recorded yet" : since === 0 ? "Last seen today" : `Last seen ${plural(since, "day")} ago`;
-  const focus = nextLine(r, { canAdd: canAdd(), today: isoToday() });
+  const focus = nextLine(r, { canAdd: canAdd(), today: isoToday() }), inRow = gone ? 0 : missedInRow(r.notes);
+  const missTxt = inRow >= 2 ? `Missed ${inRow} visits in a row` : "";
   const support = r.risks.filter((k) => k.score >= 5).map((k) => k.name).join(", "), dmy = (d) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
   // Key facts under the name; a phone shows the short set (the rest is in Profile details).
   const props = [["Room", String(r.room ?? "").replace(/^Room /, "")], ...(gone ? [] : [["Week", r.weeksIn, "pp-ph"]]), ["Key worker", kw], ["Moved in", dmy(r.moveIn), "pp-lp"], ["Age", r.age, "pp-lp"], ...(support ? [["Support", support, "pp-lp"]] : [])]
     .map(([k, v, c]) => `<span${c ? ` class="${c}"` : ""}>${k} <b>${esc(v)}</b></span>`).join("");
   // Right-hand column on laptops: the next visit with its main button, the key worker, and steps agreed but not done yet.
   const rail = `<aside class="pp-rail" aria-label="Next visit and key worker">${gone ? "" : `<section class="card pp-visit" aria-labelledby="pp-visit-h"><h2 class="pp-label" id="pp-visit-h">Next visit</h2><p class="pp-when">${esc(nextTxt)}</p>${nextPill(r) && `<div>${nextPill(r)}</div>`}
-      <p class="pp-seen">${late ? `<b class="bad">Overdue</b> · ` : ""}${esc(seenTxt)}</p>${focus ? `<div class="pp-focus"><span class="pp-label">What to do next</span><div>${esc(focus)}</div></div>` : ""}${main ? `<a class="btn pp-go" href="${esc(main.href)}">${icon(main.icon, 20)} ${esc(main.label)}</a>` : ""}</section>`}
+      <p class="pp-seen">${late ? `<b class="bad">Overdue</b> · ` : ""}${esc(seenTxt)}${missTxt ? ` · <b class="bad">${missTxt}</b>` : ""}</p>${focus ? `<div class="pp-focus"><span class="pp-label">What to do next</span><div>${esc(focus)}</div></div>` : ""}${main ? `<a class="btn pp-go" href="${esc(main.href)}">${icon(main.icon, 20)} ${esc(main.label)}</a>` : ""}</section>`}
     <section class="card pp-kwc" aria-labelledby="pp-kw-h"><h2 class="pp-label" id="pp-kw-h">Key worker</h2><div class="pp-kwrow"><span class="avatar${tint(kw)}" aria-hidden="true">${esc(initials(kw).slice(0, 2))}</span><div><b>${esc(kw)}</b><div class="muted">${plural(sessions(r).filter((s) => s.type !== "Missed").length, "contact")} recorded</div></div></div></section>
     ${steps.length ? `<section class="card pp-agreed" aria-labelledby="pp-ag-h"><h2 class="pp-label" id="pp-ag-h">Agreed and not done yet</h2><ul>${steps.slice(0, 4).map((x) => `<li><b>${esc(x.text)}</b>${x.due ? `<span class="muted">by ${esc(nice(x.due))}${x.due < isoToday() ? ` · <b class="warn-text">Late</b>` : ""}</span>` : ""}</li>`).join("")}</ul>${steps.length > 4 ? `<a href="#/residents/${id}/actions">See all ${steps.length} in To do</a>` : ""}</section>` : ""}</aside>`;
   // Phone: the next visit sits in a bar above the tab bar on every tab, with the main button one tap away.
-  const nowbar = !gone && main ? `<div class="pp-now"><div class="pp-now-t"><b>Next visit · ${esc(next ? new Date(next).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }) : nextTxt)}</b><span>${late ? "Overdue · " : ""}${esc(seenTxt)}</span></div><a class="btn pp-now-go" href="${esc(main.href)}">${esc(main.label)}</a></div>` : "";
+  const nowbar = !gone && main ? `<div class="pp-now"><div class="pp-now-t"><b>Next visit · ${esc(next ? new Date(next).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }) : nextTxt)}</b><span>${late ? "Overdue · " : ""}${esc(seenTxt)}${missTxt ? ` · ${missTxt}` : ""}</span></div><a class="btn pp-now-go" href="${esc(main.href)}">${esc(main.label)}</a></div>` : "";
   app.innerHTML = `${headHtml(r, meta, main, items, { kicker: gone ? "Resident · moved out" : `Resident · week ${r.weeksIn} of support`, props })}
   ${archiveCard(r)}${gone ? "" : `<div id="arch-form"></div>`}
   <div class="pp-body"><nav class="tabs rp-tabs pp-toc" aria-label="${esc(first(r))}'s file">${groups.map((g) => `<a href="${groupHref(id, g)}" data-g="${g.key}"${g.key === place.group ? ' aria-current="page"' : ""}>${g.key === "plan" ? `<span class="pp-lp">${esc(g.label)}</span><span class="pp-ph">Plan</span>` : esc(g.label)}${g.key === "overview" || g.key === "sessions" || g.key === "files" ? count(g.key) : moreCount(g)}</a>`).join("")}</nav>
@@ -1617,7 +1615,7 @@ async function session(id, step = "") {
       <label for="linked">Referrals, appointments, applications (one per line: what, agency, date sent, reference, response)</label><textarea id="linked" rows="2"></textarea>
       <div><label for="who">Your name (the note goes under it)</label><input id="who" value="${esc(me)}"></div></details>
     <details class="card cancel-sess"><summary>Started this session by mistake?</summary>
-    <form id="cancel-form" class="stack"><div class="muted">Cancelling closes it without a note. It is logged with your name and the reason, and is never deleted. If the visit was planned but did not happen, record a missed visit instead.</div>
+    <form id="cancel-form" class="stack"><div class="muted">Cancelling closes it without a note. It is logged with your name and the reason, and is never deleted. If the visit was planned but did not happen, <a href="#/attempt/${r.id}">record a missed visit</a> instead.</div>
       <label for="c-why">Why cancel it?</label><input id="c-why" placeholder="e.g. Opened the wrong resident">
       <label for="c-who">Your name</label><input id="c-who" value="${esc(me)}">
       <button class="btn ghost">Cancel this session</button></form></details>
@@ -2325,14 +2323,15 @@ async function todayPage() {
     const main = mainAction(r, { canAdd: canAdd(), draftHref: draftHref(r) }); // the profile's main button: Get ready (Start visit here), or Carry on with session
     const over = since(r) === null ? 0 : since(r) - contactEvery(r), long = late && over > 0 ? `Overdue ${over} day${over > 1 ? "s" : ""}` : late ? "Overdue" : "Due today";
     const st = (words) => `<span class="pill ${late ? "RED" : "AMBER"} td-st">${words}</span>`;
-    if (!big) return `<li><a class="td-li today-card" href="#/residents/${r.id}">${avatar(r)}<span class="txt"><b>${esc(r.name)}</b><span>${esc(focus)}</span><span class="td-l">${st(long)}</span></span><span class="td-p">${st(late ? "Overdue" : "Due today")}</span>${icon("chevron", 20)}</a></li>`;
+    const row = missedInRow(r.notes), miss = row >= 2 ? ` <span class="pill RED td-st">Missed ${row} visits in a row</span>` : "";
+    if (!big) return `<li><a class="td-li today-card" href="#/residents/${r.id}">${avatar(r)}<span class="txt"><b>${esc(r.name)}</b><span>${esc(focus)}</span><span class="td-l">${st(long)}${miss}</span></span><span class="td-p">${st(late ? "Overdue" : "Due today")}${miss}</span>${icon("chevron", 20)}</a></li>`;
     const high = r.risks.filter((k) => k.score >= 5).sort((a, b) => b.score - a.score);
-    return `<article class="card td-next today-card" aria-labelledby="td-next-h"><div class="td-k"><span id="td-next-h">Up next</span>${st(long)}</div>
+    return `<article class="card td-next today-card" aria-labelledby="td-next-h"><div class="td-k"><span id="td-next-h">Up next</span>${st(long)}${miss}</div>
       <div class="td-who">${avatar(r, "lg")}<div class="grow"><h2><a href="#/residents/${r.id}">${esc(r.name)}</a></h2><div class="muted">${where(r)}<span class="td-l"> · ${lastSeen(r)}</span></div></div><a class="td-open" href="#/residents/${r.id}">Open ${esc(first(r))}'s page</a></div>
       <div class="td-boxes"><div class="td-box"><b>Today's focus</b>${esc(focus)}</div>
         ${agreed(r)}
         ${high.length ? `<div class="td-box td-risks"><b>Before you go</b><div class="td-tags">${high.map((k) => `<span class="pill RED td-st">${esc(k.name)} · High${k.plan ? "" : ", no plan yet"}</span>`).join("")}</div></div>` : ""}</div>
-      <div class="td-acts">${main ? `<a class="btn td-main" href="${main.href}">${esc(main.label === "Get ready" ? "Start visit" : main.label)}</a>` : ""}<div class="td-two"><a class="btn quiet" href="#/record/${r.id}">${icon("phone", 18)}Record a call</a>${canAdd() ? `<a class="btn quiet" href="#/residents/${r.id}/sessions?miss" aria-label="Not today: record a missed visit for ${esc(r.name)}"><svg class="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Not today</a>` : ""}</div></div></article>`;
+      <div class="td-acts">${main ? `<a class="btn td-main" href="${main.href}">${esc(main.label === "Get ready" ? "Start visit" : main.label)}</a>` : ""}<div class="td-two"><a class="btn quiet" href="#/record/${r.id}">${icon("phone", 18)}Record a call</a>${canAdd() ? `<a class="btn quiet" href="#/attempt/${r.id}" aria-label="Not today: record a missed visit for ${esc(r.name)}"><svg class="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Not today</a>` : ""}</div></div></article>`;
   };
   // Finish off: one row per session still to write up or sign, how long is left to sign it, and the late-entry rule after 48 hours.
   const todo = (r) => { const c = signClock(r.session.startedAt, new Date(), r.session.signWithinMins), lateEntry = !canWriteNote(r.session.startedAt), f = esc(first(r));
@@ -2620,7 +2619,7 @@ async function record(id) {
     ${group("support", "Counts as support for the audit and BCC. Needs the risk, what came out of it, and proof.")}
     ${group("logged", "A short form. This is not support, so it does not fill a gap in support.")}
     ${group("housing", "Kept apart from support and shown to managers.")}</div>
-    <aside class="rc-side"><div class="card"><h2>The visit did not happen?</h2><p><a href="#/residents/${id}/sessions">Record a missed visit</a> (No Access or Absent) on the Sessions tab.</p></div></aside></div></div>`;
+    <aside class="rc-side"><div class="card"><h2>The visit did not happen?</h2><p>No answer at the door? <a href="#/attempt/${id}">Record a missed visit</a>, step by step.</p></div></aside></div></div>`;
   app.querySelectorAll("[data-type]").forEach((a) => (a.onclick = () => sessionStorage.setItem(`rmsType:${id}`, a.dataset.type))); // the session write-up starts on this type
 }
 
@@ -2723,6 +2722,121 @@ async function welfare(id) {
   };
 }
 
+// ---------- No answer: an attempted visit, step by step. Big taps, each try saved with its time. Saved as a missed visit
+// (POST /api/missed with attempt, public/attempt.js). The red card only offers; the worker decides. Nothing here alerts by itself.
+async function attemptPage(id) {
+  const r = find(id);
+  if (!r) return (location.hash = "#/");
+  let onCall = "";
+  try { onCall = (await api("/api/settings")).onCall ?? ""; } catch {}
+  const name = first(r), today = isoToday(), now = () => new Date().toTimeString().slice(0, 5), inRow = missedInRow(r.notes) + 1, acts = new Map();
+  const chip = (type, n, value, label, checked) => `<label class="check"><input type="${type}" name="${n}" value="${esc(value)}"${checked ? " checked" : ""}><span>${esc(label)}</span></label>`;
+  const step = (n, title, body) => `<section class="card av-step" data-step="${n}" aria-labelledby="av-h${n}"${n > 1 ? " hidden" : ""}><p class="av-of">Step ${n} of 5</p><h2 id="av-h${n}" tabindex="-1">${title}</h2>${body}</section>`;
+  const tryRow = ([k, label]) => `<div class="av-try"><div class="choices">${chip("checkbox", "av-try", k, label)}</div><div class="av-when" id="av-w-${k}" hidden>
+    <label for="av-t-${k}">Time</label><input type="time" id="av-t-${k}">${k === "wait" ? `<label for="av-wait">How long</label><select id="av-wait">${WAITS.map((m) => `<option value="${m}">${m} minutes</option>`).join("")}</select>` : ""}
+    ${k === "asked" ? `<div class="muted">Don't write the names of other residents.</div>` : ""}</div></div>`;
+  app.innerHTML = `<div class="rc-page rc-form av">${back(r)}${rcHead(`${esc(r.name)} · missed visit`, "No answer", { lede: `You went to see ${esc(name)} and there was no answer. Five short steps. It is saved as a missed visit, with what you did and when.` })}
+  <form id="av" class="stack" novalidate>
+    ${step(1, "You arrived", `<div>${dateField({ id: "av-date", label: "Date", value: today, chips: dayChips(), rule: notFuture, marks: calMarks(r) })}</div>
+      <label for="av-arr">Time you arrived</label><input type="time" id="av-arr" value="${now()}">
+      <div role="group" aria-labelledby="av-pl"><div class="label" id="av-pl">Where</div><div class="choices">${PLACES.map((p, i) => chip("radio", "av-place", p, p, !i)).join("")}</div></div>
+      <div role="group" aria-labelledby="av-ml"><div class="label" id="av-ml">For RMS ${explain("RMS")}</div><div class="choices">${chip("radio", "av-mode", "No Access", "No Access: no answer", true)}${chip("radio", "av-mode", "Absent", "Absent: known to be away")}</div></div>`)}
+    ${step(2, "What did you try?", `<div class="muted">Tick all you did. Each one is saved with the time.</div><div class="av-tries">${TRIES.map(tryRow).join("")}</div>`)}
+    ${step(3, "Any worries?", `<div class="muted">Has anything been seen or heard?</div>
+      <div role="group" aria-label="Any worries?"><div class="choices">${chip("radio", "av-worried", "no", "No")}${chip("radio", "av-worried", "yes", "Yes")}</div></div>
+      <div id="av-worries" role="group" aria-label="What worries you" hidden><div class="choices">${WORRIES.map(([k, label]) => chip("checkbox", "av-worry", k, label)).join("")}</div>
+        <div id="av-dayswrap" hidden><label for="av-days">Days with no contact</label><input type="number" id="av-days" min="1" max="365" inputmode="numeric" style="max-width:8em"></div></div>
+      <div class="av-red" id="av-red" hidden aria-live="polite"><h3>${icon("warn", 20)} This may be a welfare concern</h3><ul id="av-why"></ul>
+        <p>${esc(SAFE_STEPS)}</p><p class="muted">You decide. Tap what you did: it is saved with the time.</p>
+        <div class="av-acts"><button type="button" class="btn av-act" id="av-tell" aria-expanded="false" aria-controls="av-tellbox">Tell my manager now</button>
+          <div id="av-tellbox" class="stack" hidden><label for="av-tell-t">What to tell them</label><textarea id="av-tell-t" rows="3"></textarea><div id="av-tell-msg" role="alert"></div><button type="button" class="btn" id="av-tell-send">Send to my manager</button></div>
+          <button type="button" class="btn ghost av-act" data-act="roomCheck" aria-pressed="false">Ask the landlord or staff for a welfare check of the room (with a second person)</button>
+          <a class="btn ghost av-act" href="tel:999" data-act="999">Call 999 if someone may be in danger</a>
+          ${onCall ? `<a class="btn ghost av-act" href="tel:${esc(onCall.replace(/[^\d+]/g, ""))}">Call on-call: ${esc(onCall)}</a>` : ""}</div>
+        <ul class="av-done" id="av-done"></ul><p id="av-urgent" class="av-urgent" hidden><b>When you save, this goes on your manager's list as Urgent.</b></p></div>`)}
+    ${step(4, "What next?", `<p id="av-sugg" class="muted"></p><div id="av-nextslot"></div>
+      <div role="group" aria-labelledby="av-hl"><div class="label" id="av-hl">How</div><div class="choices">${NEXT_HOW.map((h, i) => chip("radio", "av-how", h, h, !i)).join("")}</div></div>
+      <div class="muted">It goes on Today and on ${esc(name)}'s Get ready as a next step.</div>`)}
+    ${step(5, "Check and save", `<div class="note-text" id="av-note"></div>
+      <label for="av-line">Add a line (optional)</label><input id="av-line" maxlength="500" placeholder="e.g. Curtains closed, lights off">
+      <p class="muted">Signed by <b>${esc(user().name)}</b>. Once saved it can't be changed: a correction is added as a late entry.</p>`)}
+    <div id="av-msg" role="alert"></div>
+    <div class="cta av-nav"><button type="button" class="btn ghost" id="av-back" hidden>Back</button><button type="button" class="btn" id="av-go">Next</button><button class="btn" id="av-save" hidden>Save missed visit</button></div>
+  </form></div>`;
+  wirePickers(app);
+  const $ = (q) => app.querySelector(q), val = (n) => app.querySelector(`[name=${n}]:checked`)?.value, all = (n) => [...app.querySelectorAll(`[name=${n}]:checked`)].map((x) => x.value);
+  const carry = takeCarry(id); // from "Tell me about the visit"
+  if (carry) { $("#av-line").value = carry.text.slice(0, 500); if (carry.kind === "missed") app.querySelector("[name=av-mode][value=Absent]").checked = true; }
+  const ans = () => ({ arrived: $("#av-arr").value, place: val("av-place"), worried: { yes: true, no: false }[val("av-worried")],
+    tries: all("av-try").map((k) => ({ key: k, at: $(`#av-t-${k}`).value, ...(k === "wait" && { mins: Number($("#av-wait").value) }) })),
+    worries: val("av-worried") === "yes" ? all("av-worry") : [], noContactDays: Number($("#av-days").value) || 0,
+    actions: [...acts].map(([key, at]) => ({ key, at })), next: { date: $("#av-next")?.value ?? "", how: val("av-how") } });
+  const reasons = () => concernReasons({ worries: ans().worries, inRow, risks: r.risks });
+  // Ticking a try shows its time, filled in with now.
+  app.querySelectorAll("[name=av-try]").forEach((x) => (x.onchange = () => { const w = $(`#av-w-${x.value}`), t = $(`#av-t-${x.value}`); w.hidden = !x.checked; if (x.checked && !t.value) t.value = now(); }));
+  const drawRed = () => {
+    $("#av-worries").hidden = val("av-worried") !== "yes";
+    $("#av-dayswrap").hidden = !all("av-worry").includes("noContact");
+    const why = reasons();
+    $("#av-red").hidden = !why.length;
+    $("#av-why").innerHTML = why.map((x) => `<li>${esc(x)}</li>`).join("");
+    $("#av-urgent").hidden = !tellsManager(ans(), inRow);
+    $("#av-done").innerHTML = [...acts].map(([k, t]) => `<li>${icon("check", 16)} ${esc(t)} ${esc(ACTIONS.find((a) => a[0] === k)[1])}</li>`).join("");
+    app.querySelectorAll("[data-act]").forEach((b) => b.tagName === "BUTTON" && b.setAttribute("aria-pressed", String(acts.has(b.dataset.act))));
+  };
+  $("[data-step='3']").addEventListener("change", drawRed);
+  app.querySelectorAll("[data-act]").forEach((b) => (b.onclick = () => { const k = b.dataset.act; if (acts.has(k) && b.tagName === "BUTTON") acts.delete(k); else acts.set(k, now()); drawRed(); }));
+  $("#av-tell").onclick = () => { const box = $("#av-tellbox"); box.hidden = !box.hidden; $("#av-tell").setAttribute("aria-expanded", String(!box.hidden));
+    if (!box.hidden) { const t = $("#av-tell-t"); if (!t.value) t.value = `No answer at ${name}'s (${(val("av-place") ?? "").toLowerCase()}) at ${$("#av-arr").value}. ${reasons().join(". ")}.`; t.focus(); } };
+  // The same alert as the session's Worried? button (POST /api/concern).
+  $("#av-tell-send").onclick = async () => {
+    const t = $("#av-tell-t").value.trim();
+    if (!t) return $("#av-tell-t").focus();
+    try { await api("/api/concern", { id, text: t }); acts.set("manager", now()); $("#av-tell").setAttribute("aria-pressed", "true"); $("#av-tell").textContent = "Manager told"; $("#av-tellbox").hidden = true; $("#av-tell").setAttribute("aria-expanded", "false"); drawRed(); toast("Sent to your manager"); }
+    catch (err) { $("#av-tell-msg").innerHTML = `<div class="alert">${esc(err.offline ? "No signal. Phone your manager or on-call now." : err.message)}</div>`; }
+  };
+  // Step 4: suggest within a day when there is a worry, otherwise their usual day. The worker's own pick is kept.
+  let suggested = "";
+  const drawNext = () => {
+    const worried = reasons().length > 0, s = suggestNext(today, worried, nextFor(r)), cur = $("#av-next")?.value;
+    $("#av-sugg").innerHTML = `<b class="warn-text">Suggested: ${esc(dayWords(s))}</b> ${worried ? "(within 24 to 48 hours, because of the worry)" : "(their usual day)"}. Change it if you need to.`;
+    if (!cur || cur === suggested) { $("#av-nextslot").innerHTML = dateField({ id: "av-next", label: "Next attempt", value: s, chips: stepChips(r, today), other: "Pick a date…", rule: notPast, marks: calMarks(r) }); wirePickers($("#av-nextslot")); }
+    suggested = s;
+  };
+  // Each step checks only what it needs before moving on.
+  const problem = (n) => {
+    const a = ans();
+    if (n === 1) return !$("#av-date").value ? "Pick the date." : !a.arrived ? "Give the time you arrived." : !a.place ? "Say where you went." : "";
+    if (n === 2) return !a.tries.length ? "Tick at least one thing you tried." : a.tries.some((t) => !t.at) ? "Give a time for each thing you tried." : "";
+    if (n === 3) return a.worried === undefined ? "Choose Yes or No." : a.worried && !a.worries.length ? "Tick what worried you, or choose No." : a.worries.includes("noContact") && !a.noContactDays ? "Say how many days with no contact." : "";
+    if (n === 4) return !a.next.date || a.next.date < today ? "Pick the date of the next attempt: today or later." : "";
+    return "";
+  };
+  let at = 1;
+  const go = (n) => {
+    at = n;
+    app.querySelectorAll(".av-step").forEach((x) => (x.hidden = Number(x.dataset.step) !== n));
+    $("#av-back").hidden = n === 1; $("#av-go").hidden = n === 5; $("#av-save").hidden = n !== 5; $("#av-msg").innerHTML = "";
+    if (n === 3) drawRed();
+    if (n === 4) drawNext();
+    if (n === 5) $("#av-note").textContent = attemptNote(ans(), name, { inRow, line: $("#av-line").value });
+    $(`#av-h${n}`).focus();
+  };
+  $("#av-line").oninput = () => ($("#av-note").textContent = attemptNote(ans(), name, { inRow, line: $("#av-line").value }));
+  $("#av-back").onclick = () => go(at - 1);
+  $("#av-go").onclick = () => { const p = problem(at); if (p) return ($("#av-msg").innerHTML = `<div class="alert">${esc(p)}</div>`); go(at + 1); };
+  $("#av").onsubmit = async (e) => {
+    e.preventDefault();
+    if (at !== 5) return $("#av-go").click(); // Enter in a box moves on, it never saves early
+    try {
+      const out = await api("/api/missed", { id, date: $("#av-date").value, mode: val("av-mode"), reason: $("#av-line").value, attempt: ans() });
+      await load();
+      toast(out.managerTold ? `Saved. It is on ${out.managerTold.name}'s list as Urgent.` : "Saved");
+      location.hash = `#/visit/${id}/${out.noteId}`;
+    } catch (err) { $("#av-msg").innerHTML = `<div class="alert">${esc(err.offline ? "No signal, so it is not saved yet. Keep this page open and try again when you have signal." : err.message)}</div>`; }
+  };
+}
+
 // End-of-day reminder: sessions started without a signed note. After 48 hours only a late entry is possible.
 function reminders(page) {
   if (!canAdd() || !bannerShows(page, user().role)) return; // agents and the RSL cannot sign notes; other pages stay clear
@@ -2742,10 +2856,10 @@ function reminders(page) {
 }
 
 // ---------- Router: the URL always matches the screen ----------
-const AREA = { import: "residents", plan: "home", staffaudit: "audits", help: "help", requests: "requests", chats: "chats", governance: "governance", staff: "staff", today: "home", residents: "residents", property: "residents", add: "add", files: "files", audits: "audits", audit: "audits", supportlog: "audits", dayaudit: "audits", workers: "audits", worker: "audits", dashboard: "dashboard", digest: "digest", weekly: "weekly", progress: "dashboard", review: "residents", ailog: "dashboard", accesslog: "dashboard", settings: "settings", visit: "residents", evidence: "residents", welfare: "residents", record: "residents", log: "residents", advice: "residents", journey: "residents", roadmap: "residents", swap: "residents", guided: "add", prep: "flow", live: "flow", session: "flow", check: "flow" };
+const AREA = { import: "residents", plan: "home", staffaudit: "audits", help: "help", requests: "requests", chats: "chats", governance: "governance", staff: "staff", today: "home", residents: "residents", property: "residents", add: "add", files: "files", audits: "audits", audit: "audits", supportlog: "audits", dayaudit: "audits", workers: "audits", worker: "audits", dashboard: "dashboard", digest: "digest", weekly: "weekly", progress: "dashboard", review: "residents", ailog: "dashboard", accesslog: "dashboard", settings: "settings", visit: "residents", evidence: "residents", welfare: "residents", attempt: "residents", record: "residents", log: "residents", advice: "residents", journey: "residents", roadmap: "residents", swap: "residents", guided: "add", prep: "flow", live: "flow", session: "flow", check: "flow" };
 let lastPath = null;
 // Pages whose id is a tenant: opening one is recorded in the access log on the server.
-const FILE_OPENS = ["guided", "review", "residents", "visit", "evidence", "journey", "roadmap", "swap", "prep", "live", "session", "check", "audit", "welfare", "record", "log", "supportlog"];
+const FILE_OPENS = ["guided", "review", "residents", "visit", "evidence", "journey", "roadmap", "swap", "prep", "live", "session", "check", "audit", "welfare", "attempt", "record", "log", "supportlog"];
 // A page this role does not use, or a file the server refused: a plain message instead of a broken page.
 function noAccess(why = "") {
   const role = ROLES[user().role];
@@ -2818,6 +2932,7 @@ async function route() {
     else if (page === "audit") await audit(id);
     else if (page === "visit") await visit(id, tab);
     else if (page === "welfare") await welfare(id);
+    else if (page === "attempt") await attemptPage(id);
     else if (page === "record") await record(id);
     else if (page === "log") await logEntry(id, tab);
     else if (page === "advice") app.innerHTML = `<div class="rc-page rc-advice">${rcHead("Help · advice", "Advice")}${ADVICE.replace("<details", "<details open")}</div>`;

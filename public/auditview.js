@@ -173,7 +173,7 @@ export async function audit(id, h) {
 
   <div class="card"><h2>3-monthly review</h2>
     <div class="scroll"><table class="tbl"><tr><th>Quarter</th><th>Records</th><th>Summary</th><th>Results</th><th>Rating</th></tr>${c.quarters.map((q) => { const x = quarterAi(q); return `<tr><td><b>Q${q.q}</b><br><span class="muted">${esc(nice(q.start))} to ${esc(nice(q.end))}</span></td>
-      <td>${q.notes} (${q.faceToFace} face to face, ${q.other} other, ${q.missed} missed)<br><span class="muted">${q.withProof} with proof</span></td>
+      <td>${q.notes} (${q.faceToFace} face to face, ${q.other} other, ${q.missed} missed${q.tried ? `, ${q.tried} with what was tried` : ""})<br><span class="muted">${q.withProof} with proof</span></td>
       <td>${esc(x.summary ?? "–")}</td><td>${esc(x.results ?? "–")}${(x.outcomeNotes ?? []).map((n) => `<div class="muted">• ${esc(n)}</div>`).join("")}</td><td>${x.rag ? pill(x.rag, x.rag) : "–"}</td></tr>`; }).join("")}</table></div></div>
 
   <div class="card"><h2>Risk-by-risk review</h2>

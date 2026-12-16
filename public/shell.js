@@ -108,7 +108,7 @@ const ITEMS = {
 // rail: laptop icons; tabs: phone bottom bar (up to 5 items, "add" is the raised button); start: where "#/" lands.
 // pages: the pages this role may open (docs/access-levels.md); any other shows "You don't have access to this".
 // files: false means the tenant list only, never a tenant's own file. The server enforces the same (access.js).
-const FILE_PAGES = ["residents", "property", "visit", "evidence", "journey", "advice", "review"], WRITE_PAGES = ["today", "add", "guided", "roadmap", "swap", "prep", "live", "session", "check", "welfare", "record", "log"];
+const FILE_PAGES = ["residents", "property", "visit", "evidence", "journey", "advice", "review"], WRITE_PAGES = ["today", "add", "guided", "roadmap", "swap", "prep", "live", "session", "check", "welfare", "attempt", "record", "log"];
 const AUDIT_PAGES = ["audits", "audit", "supportlog", "dayaudit", "workers", "worker", "progress"]; // progress: the team view by worker (progressview.js)
 // Top-bar words and places from the mockup (each role's other places sit under More)
 const TOP_WORD = { dashboard: "Team", weekly: "Reports" };

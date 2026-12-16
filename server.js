@@ -3,6 +3,7 @@ import { createServer } from "node:http";
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
 import { clash } from "./public/drafts.js";
 import { cleanTaps, welfareAnswers, sameAsLast, sameLine } from "./public/welfare.js";
+import { cleanAttempt, attemptNote, missedInRow, tellsManager, WORRIES } from "./public/attempt.js";
 import { extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash, createHmac, randomUUID, randomBytes } from "node:crypto";
@@ -560,15 +561,22 @@ const routes = {
   // Who opened which tenant's file, other than their key worker. Append-only. Admins and auditors only (access.js).
   "GET /api/access-log": () => [...(store._accessLog ?? [])].reverse().slice(0, 500),
   // A visit that did not happen. Recorded by the worker, no AI.
+  // With b.attempt (the guided "No answer" flow, public/attempt.js): what was tried and when, any worries, and the next attempt as a next step.
+  // Any worry, or 3 missed in a row, goes on the manager's list as an Urgent item.
   "POST /api/missed": (r, b, _, me) => {
-    const date = String(b.date || ""), worker = me.name, reason = String(b.reason || "").trim(), mode = MISSED_MODES.includes(b.mode) ? b.mode : "No Access", type = sessionType(b.type);
+    const date = String(b.date || ""), worker = me.name, reason = String(b.reason || "").trim().slice(0, 500), mode = MISSED_MODES.includes(b.mode) ? b.mode : "No Access", type = sessionType(b.type);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > todayIso()) bad("Give the date of the missed visit (not in the future).");
-    if (!worker || !reason) bad("Add your name and what happened.");
-    const text = `Missed visit (${mode}): ${reason}`;
+    const a = b.attempt ? cleanAttempt(b.attempt, todayIso()) : null;
+    if (!worker || (!reason && !a)) bad("Add your name and what happened.");
+    const notes = allNotes(r), inRow = missedInRow([...notes, { date, title: "Missed visit", createdAt: new Date().toISOString() }]), noteId = nextNoteId(r);
+    const text = a ? `Missed visit (${mode}): ${attemptNote(a, r.name.split(" ")[0], { inRow, line: reason })}` : `Missed visit (${mode}): ${reason}`;
+    const why = tellsManager(a ?? {}, inRow) && [a?.worries.length && `worries: ${a.worries.map((k) => WORRIES.find((x) => x[0] === k)[1].toLowerCase()).join(", ")}`, inRow >= 3 && `missed ${inRow} visits in a row`].filter(Boolean).join("; ");
+    const managerTold = why ? tellManager(r, noteId, "Missed visit", `${a ? `no answer at ${a.arrived}` : reason} (${why}).${a ? ` Next attempt ${ukDate(a.next.date)}.` : ""}`, worker) : null;
     state(r.id).notes.push({ date, created: todayIso(), createdAt: new Date().toISOString(), worker, contact: mode, supportType: type, title: "Missed visit", text, ...signed(worker),
-      rms: rmsRow({ date, type, mode, details: text, by: worker }) });
+      inRow, managerTold, ...(a && { attempt: a, nextSteps: [{ text: `Next attempt: ${a.next.how.toLowerCase()}`, due: a.next.date, who: worker }] }),
+      rms: rmsRow({ date, type, mode, followUp: a?.next.date, details: text, by: worker }) });
     save();
-    return { ok: true };
+    return { ok: true, noteId, inRow, managerTold };
   },
   // Profile photo: upload (needs the resident's consent), replace (the old file stays), remove or withdraw consent (hides it).
   "POST /api/photo": (r, b, _, me) => photoOp((state(r.id).photoLog ??= []), b, me, PHOTO_DIR(r.id), true),

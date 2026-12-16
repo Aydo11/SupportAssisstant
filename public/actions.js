@@ -8,6 +8,7 @@ import { folderName } from "/filemeta.js";
 import { makeZip } from "/zipwrite.js";
 import { renderJourney, stopsFor, achievements } from "/journey.js";
 import { sessions, writtenLabel, signedLine, onTime } from "/timeline.js";
+import { triedWords } from "/attempt.js";
 import { proofForm, proofWire } from "/files.js";
 import { post } from "/aiui.js";
 import { todoList, actionState, dueFor } from "/todo.js";
@@ -92,7 +93,7 @@ const row = (r, s) => s.swap
   : `<div class="sess-item" data-sid="${esc(s.id)}"><a class="sess-row" href="#/visit/${r.id}/${s.id}">
     <span class="sr-date"><b>${new Date(s.date).getDate()}</b><span>${new Date(s.date).toLocaleDateString("en-GB", { weekday: "short" })}</span></span>
     <span class="sr-type" title="${esc(s.type)}">${icon(TYPE_ICON[s.type] ?? "person", 20)}<span class="sr">${esc(s.type)}</span></span>
-    <span class="sr-main"><b>${esc(s.title)}</b><span class="muted">${esc(s.supportType)} · ${esc(s.mode)} · ${esc(s.worker)}${s.risk ? ` · ${esc(s.risk)}` : ""}</span></span>
+    <span class="sr-main"><b>${esc(s.title)}</b><span class="muted">${esc(s.supportType)} · ${esc(s.mode)} · ${esc(s.worker)}${s.risk ? ` · ${esc(s.risk)}` : ""}</span>${s.attempt ? `<span class="muted">Arrived ${esc(s.attempt.arrived)}. Tried: ${esc(triedWords(s.attempt))}${s.attempt.worried ? ". <b>Worried</b>" : ""}</span>` : ""}</span>
     <span class="sr-tags">${s.source ? `<span class="pill soft" title="Imported from RoomMatch">Imported</span>` : ""}${s.lateEntry ? `<span class="pill AMBER">Late entry</span>` : s.late ? `<span class="pill AMBER">${writtenLabel(s.writtenAfter)}</span>` : ""}${s.lateEntries.length ? `<span class="pill soft">Late entry</span>` : ""}${s.worker && s.worker !== r.worker ? `<span class="pill soft">Session by ${esc(s.worker)}</span>` : ""}${signedLine(s) ? `<span class="pill ${onTime(s) ? "soft" : "AMBER"}">${esc(signedLine(s))}</span>` : ""}
       ${s.kind === "housing" ? `<span class="pill AMBER">Housing management</span>` : ""}${s.kind !== "support" ? "" : s.hasProof ? `<span class="sr-proof ok" title="Proof on file">${icon("clip", 18)}<span class="sr">Proof on file</span></span>` : `<span class="sr-proof" title="No proof yet">${icon("clip", 18)}<span class="sr">No proof yet</span></span>`}
       <span class="pill ${OUT_PILL[s.outcome]}">${esc(s.outcome)}</span></span></a>
