@@ -2034,7 +2034,14 @@ routes["GET /api/chats/audit"] = (_, __, url, me) => {
   return [...store._chatLog.filter((e) => e.chat === chat.id)].reverse();
 };
 
-const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json", ".mp4": "video/mp4", ".jpg": "image/jpeg" };
+const VENDOR = {
+  "/vendor/transformers.min.js": "@huggingface/transformers/dist/transformers.min.js",
+  "/vendor/ort-wasm-simd-threaded.asyncify.mjs": "onnxruntime-web/dist/ort-wasm-simd-threaded.asyncify.mjs",
+  "/vendor/ort-wasm-simd-threaded.asyncify.wasm": "onnxruntime-web/dist/ort-wasm-simd-threaded.asyncify.wasm",
+  "/vendor/ort-wasm-simd-threaded.mjs": "onnxruntime-web/dist/ort-wasm-simd-threaded.mjs",
+  "/vendor/ort-wasm-simd-threaded.wasm": "onnxruntime-web/dist/ort-wasm-simd-threaded.wasm",
+};
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".wasm": "application/wasm", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json", ".mp4": "video/mp4", ".jpg": "image/jpeg" };
 
 // ---------- Council lists and batches (public/requests.js, councillist.js) ----------
 // Paste a council list → one batch request → each key worker told → workers mark ready → admin sends to the RSL →
@@ -2305,6 +2312,10 @@ createServer(async (req, res) => {
       return send(200, await handler(resident, body, url, me, res));
     }
     if (url.pathname === "/sw-files.json") return send(200, ["/", ...[...readdirSync(join(ROOT, "public")), ...readdirSync(join(ROOT, "public/flows")).map((f) => `flows/${f}`), ...readdirSync(join(ROOT, "public/redesign")).map((f) => `redesign/${f}`)].filter((f) => TYPES[extname(f)]).map((f) => `/${f}`)]); // what the service worker keeps for no signal (sw.js); flows/ holds the extra activity topics, redesign/ the page styles
+    // The on-device voice tool (public/stt.js): its code from node_modules, served here so no page needs a CDN. Only these files.
+    if (VENDOR[url.pathname]) { res.writeHead(200, { "content-type": TYPES[extname(url.pathname)], "cache-control": "no-cache" }); return res.end(readFileSync(join(ROOT, "node_modules", VENDOR[url.pathname]))); }
+    // Where the voice tool's model comes from. VOICE_MODEL_HOST: a self-hosted copy (a web address ending in /), instead of Hugging Face.
+    if (url.pathname === "/stt-config.json") return send(200, { host: process.env.VOICE_MODEL_HOST || "https://huggingface.co/", model: process.env.VOICE_MODEL || "onnx-community/whisper-tiny.en" });
     const file = normalize(join(ROOT, "public", url.pathname === "/" ? "index.html" : url.pathname));
     if (!file.startsWith(join(ROOT, "public")) || !existsSync(file)) return send(404, "Not found", "text/plain");
     // Watch and try clips (public/videos/): phones only play video sent in parts (Range). shortcut: reads the whole file, fine for short clips.

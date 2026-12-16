@@ -4,9 +4,10 @@
 // Chats are saved on the server for the signed-in person only, like Claude: a list (sidebar on a laptop, History on a
 // phone), New chat, and every old chat reopens as it was. Within one chat the assistant remembers the last few questions.
 //
-// Voice uses the browser's own speech recognition and speech synthesis. In Chrome (and some other browsers) speech
-// recognition sends the audio to the browser maker's servers (Google for Chrome) to turn it into text. That is a
-// data flow to a third party, so it must be covered in the DPIA before real resident details are spoken.
+// Voice: speech to text is Pathway's own voice tool on this device (stt.js), unless the worker picked "Browser voice" in
+// Settings. Browser voice in Chrome (and some other browsers) sends the audio to the browser maker's servers (Google for
+// Chrome): a data flow to a third party, so it must be covered in the DPIA before real resident details are spoken.
+// Answers are read aloud with a UK English voice made on the device where there is one.
 import { ask } from "/ask.js";
 import { esc, post, jump, quickAsks, quickAnswers, aiTrouble } from "/aiui.js";
 import { GUIDES } from "/help.js";
@@ -15,7 +16,8 @@ import { boxAi } from "/boxai.js";
 import { aiWorking } from "/working.js";
 import { pageContext, canTarget, planApply, MAX_BOXES, asstAuto, asstBig } from "/pagectx.js";
 
-const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+import { SR } from "/mic.js";
+import { ukUtterance, staysOnDevice } from "/stt.js";
 const canSpeak = "speechSynthesis" in window;
 const speakPref = () => localStorage.getItem("asst-speak"); // "on", "off", or unset: read out answers to spoken questions
 
@@ -23,8 +25,7 @@ const speakPref = () => localStorage.getItem("asst-speak"); // "on", "off", or u
 function say(text) {
   if (!canSpeak) return;
   speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(String(text).replace(/\[Mock\]\s*/g, ""));
-  u.lang = "en-GB";
+  const u = ukUtterance(String(text).replace(/\[Mock\]\s*/g, ""), 1);
   speechSynthesis.speak(u);
 }
 
@@ -80,8 +81,8 @@ export function assistantChat(el, { resident = null, prompts = [], context = () 
           <input id="${key}-q" autocomplete="off" placeholder="${SR ? "Type, or press the microphone and speak" : "Type a question"}">
           ${SR ? `<button type="button" class="icon-btn asst-mic" aria-pressed="false" aria-label="Speak your question">${MIC}</button>` : ""}
           <button class="btn">Send</button></form>
-        ${SR ? "" : `<div class="muted asst-novoice">Voice is not available in this browser, so the microphone is hidden. Chrome, Edge or Safari can listen.</div>`}
-        <div class="muted asst-note">${pageOnly ? "Page help is not saved as a chat." : "Your chats are saved for you only."} AI never signs, saves or changes a record: it offers buttons and you decide.${SR ? " Speech may be sent to your browser's maker (Google in Chrome) to be turned into text." : ""}</div></div></div></section>`;
+        ${SR ? "" : `<div class="muted asst-novoice">Voice is not available in this browser, so the microphone is hidden. A recent Chrome, Edge, Safari or Firefox can listen.</div>`}
+        <div class="muted asst-note">${pageOnly ? "Page help is not saved as a chat." : "Your chats are saved for you only."} AI never signs, saves or changes a record: it offers buttons and you decide.${!SR ? "" : staysOnDevice() ? " Speech is turned into text on this device: no sound is sent anywhere." : " Speech may be sent to your browser's maker (Google in Chrome) to be turned into text."}</div></div></div></section>`;
   const $ = (s) => el.querySelector(s), box = $(".asst"), log = $(".asst-log"), input = $(".asst-form input"), mic = $(".asst-mic"), search = $(".asst-side input");
   const drawList = () => {
     const q = search.value.trim().toLowerCase(), shown = list.filter((c) => !q || c.title.toLowerCase().includes(q));
@@ -183,7 +184,7 @@ export function assistantChat(el, { resident = null, prompts = [], context = () 
     let heard = "";
     rec.onresult = (e) => { heard = [...e.results].map((r) => r[0].transcript).join(""); input.value = heard; };
     rec.onerror = (e) => {
-      const msg = { "not-allowed": "The microphone is blocked here. Allow it in your browser (the lock by the address), or open Pathway in Chrome or Edge, or tap the microphone on your phone's keyboard.", "service-not-allowed": "This browser can't turn speech into text. Use Chrome or Edge, or your phone keyboard's microphone.", network: "Speech needs internet in this browser. Check your signal, or type instead.", "audio-capture": "No microphone found. Plug one in, or type instead." }[e.error];
+      const msg = { "not-allowed": "The microphone is blocked here. Allow it in your browser (the lock by the address), or open Pathway in Chrome or Edge, or tap the microphone on your phone's keyboard.", "service-not-allowed": "This browser can't turn speech into text. Use Chrome or Edge, or your phone keyboard's microphone.", network: staysOnDevice() ? "The voice tool couldn't get ready. It needs the internet the first time only. Type instead for now." : "Speech needs internet in this browser. Check your signal, or type instead.", "audio-capture": "No microphone found. Plug one in, or type instead." }[e.error];
       input.placeholder = msg ? "Microphone not available: type instead" : "Didn't catch that. Try again or type";
       const form = el.querySelector(".asst-form"), say = form.nextElementSibling?.classList.contains("asst-mic-msg") ? form.nextElementSibling : form.insertAdjacentElement("afterend", Object.assign(document.createElement("div"), { className: "warn-text asst-mic-msg", role: "status" }));
       say.textContent = msg || "";

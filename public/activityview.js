@@ -11,6 +11,7 @@ import { FLOWS, PRACTICE, WATCHED, STATUS, FORMAL, CONTACT, OWNERS, GROUPS, NEXT
   apptPlan, addQuestion, setAmount, boardShares, takeaway, hiddenPrivate, shownTitle } from "/activity.js";
 import { ART, artFor } from "/art.js";
 import { SR, MIC } from "/mic.js";
+import { ukUtterance } from "/stt.js";
 import { goalsOf } from "/timeline.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -372,7 +373,7 @@ export function openActivity(host, ctx) {
     help: () => { A.helpOpen = !A.helpOpen; draw(); },
     pause: (v) => { A.pause = v; store(); draw(""); dlg.querySelector("#act-pause-h")?.focus(); },
     resume: () => { A.pause = ""; store(); draw(""); dlg.querySelector("#act-h")?.focus(); },
-    hear: (v) => { const cap = dlg.querySelector("#act-cap"); speechSynthesis.cancel(); const u = Object.assign(new SpeechSynthesisUtterance(v), { lang: "en-GB", rate: 0.95 });
+    hear: (v) => { const cap = dlg.querySelector("#act-cap"); speechSynthesis.cancel(); const u = ukUtterance(v);
       u.onend = () => { if (cap?.isConnected) cap.textContent = ""; }; speechSynthesis.speak(u); if (cap) cap.textContent = `Reading aloud: “${v}”`; },
     side: (v) => { if (wide()) return reach("#act-side-h"); A.sideOpen = v === "open"; store(); draw(""); dlg.querySelector(A.sideOpen ? "#act-side-h" : ".act-seeagreed")?.focus(); },
     print: () => { const take = takeaway(A, first, me);

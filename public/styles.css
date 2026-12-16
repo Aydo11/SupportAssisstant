@@ -547,6 +547,9 @@ html{scrollbar-gutter:stable}
 /* Toasts */
 .toasts{position:fixed;right:20px;bottom:20px;z-index:60;display:flex;flex-direction:column;align-items:flex-end;gap:8px;pointer-events:none}
 .toast{display:flex;align-items:center;gap:8px;background:var(--tip-bg);color:var(--tip-ink);padding:10px 16px;border-radius:10px;font-weight:600;font-size:14px;box-shadow:0 8px 24px rgba(16,24,40,.2)}
+/* The on-device voice tool's status (stt.js): getting ready the first time, working out the words, or a problem. Above the phone menu, never in the way of a tap. */
+.stt-pill{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));z-index:61;max-width:min(92vw,520px);margin:0;background:var(--tip-bg);color:var(--tip-ink);padding:10px 16px;border-radius:10px;font-weight:600;font-size:15px;line-height:1.35;text-align:center;box-shadow:0 8px 24px rgba(16,24,40,.2);pointer-events:none}
+.stt-pill[hidden]{display:none}
 .toast-tick{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--green);font-size:13px}
 @media (max-width:599px){.toasts{left:14px;right:14px;bottom:calc(76px + env(safe-area-inset-bottom));align-items:center}}
 @media (prefers-reduced-motion:reduce){.bar::after{display:none}.rail-i.on.grow::before{animation:none}}
