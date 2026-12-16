@@ -95,3 +95,77 @@ export function customNote(hex) {
 export const SEE_THROUGH = { solid: 100, soft: 78, glass: 58 };
 // The colour a card ends up when a % of it sits over another colour (what the contrast test reads writing against).
 export const over = (card, under, pct) => mix(under, card, pct / 100);
+
+// ---------- Style themes (Settings > Design > Theme) ----------
+// A whole look: main colour, page, cards, writing, lines, corners and heading font, in light and dark. Ideas taken from
+// the DESIGN.md files in _design-md (named here in `from` only, for the record); the names people see are plain words,
+// never a company's name. Fonts are the ones Pathway already has (Inter, Bricolage Grotesque, Fraunces) or the system's.
+// Every shade is worked out below so writing passes 4.5:1 and buttons keep white words readable (themes.test.js).
+// Light or dark given as [page, card, soft, writing, grey writing, line]; a missing mode is made from the main colour.
+// darkMain: a near-black main colour would vanish on a dark page, so dark mode uses the style's own accent instead.
+const SANS = "Inter,system-ui,sans-serif", BOLD = '"Bricolage Grotesque",Inter,sans-serif', SERIF = 'Fraunces,Georgia,"Times New Roman",serif';
+export const THEMES = [
+  { key: "", name: "Pathway", from: "", main: "#1f8a70" },
+  { key: "blue", name: "Clear blue", from: "basecamp", main: "#2377d2", radius: [12, 8, 8], head: SANS, weight: 700,
+    light: ["#f5f9ff", "#ffffff", "#eff5fc", "#29353c", "#5b656b", "#e1e5e8"] },
+  { key: "coral", name: "Warm coral", from: "airbnb", main: "#ff385c", radius: [20, 14, 8], head: SANS, weight: 700,
+    light: ["#ffffff", "#ffffff", "#f7f7f7", "#222222", "#5e5e5e", "#dddddd"] },
+  { key: "purple", name: "Quiet purple", from: "notion", main: "#5645d4", radius: [12, 8, 8], head: SANS, weight: 700,
+    light: ["#f8f7f5", "#ffffff", "#f1efea", "#1f1f1f", "#5f5e5b", "#e6e3dd"] },
+  { key: "cream", name: "Cream and ink", from: "intercom", main: "#111111", darkMain: "#65b5ff", radius: [16, 8, 8], head: SANS, weight: 600,
+    light: ["#f5f1ec", "#ffffff", "#ebe7e1", "#111111", "#595957", "#d3cec6"] },
+  { key: "green", name: "Fresh green", from: "wise", main: "#3d8b1e", radius: [24, 999, 12], head: BOLD, weight: 800,
+    light: ["#ffffff", "#ffffff", "#e8ebe6", "#0e0f0c", "#454745", "#d7dcd3"] },
+  { key: "tomato", name: "Warm tomato", from: "todoist", main: "#e34432", radius: [15, 8, 8], head: SANS, weight: 700,
+    light: ["#fefdfc", "#ffffff", "#fff6f0", "#25221e", "#615e5b", "#e4e4e4"] },
+  { key: "sand", name: "Calm sand", from: "oura", main: "#2a72de", radius: [24, 999, 12], head: SERIF, weight: 500,
+    light: ["#f7f1e8", "#ffffff", "#efe8dc", "#1c1b1a", "#5d5a55", "#e1dcd3"] },
+  { key: "mono", name: "Clean ink", from: "cal", main: "#111111", darkMain: "#3b82f6", radius: [12, 8, 8], head: BOLD, weight: 700,
+    light: ["#ffffff", "#ffffff", "#f5f5f5", "#111111", "#5b6170", "#e5e7eb"] },
+  { key: "violet", name: "Playful violet", from: "monday", main: "#6161ff", radius: [16, 8, 6], head: BOLD, weight: 700,
+    light: ["#f0f3ff", "#ffffff", "#e6eaf9", "#323338", "#535768", "#dddfeb"] },
+  { key: "midnight", name: "Midnight ink", from: "superhuman", main: "#1b1938", darkMain: "#8b6cf6", radius: [16, 8, 8], head: SANS, weight: 600,
+    light: ["#fafaf8", "#ffffff", "#f1efec", "#292827", "#63605d", "#e8e4dd"],
+    dark: ["#0e0c1f", "#1b1938", "#262347", "#f1f0f7", "#bcbac9", "#3f3a52"] },
+  { key: "dark", name: "Bold dark", from: "spotify", main: "#1ed760", radius: [8, 999, 8], head: BOLD, weight: 800,
+    dark: ["#121212", "#181818", "#1f1f1f", "#ffffff", "#b3b3b3", "#333333"] },
+  { key: "navy", name: "Crisp navy", from: "airtable", main: "#1b61c9", radius: [12, 12, 6], head: SANS, weight: 700,
+    light: ["#f8fafc", "#ffffff", "#eef1f5", "#181d26", "#41454d", "#dddddd"] },
+  { key: "sunny", name: "Sunny blue", from: "miro", main: "#4262ff", radius: [16, 8, 8], head: BOLD, weight: 700,
+    light: ["#fafbfc", "#ffffff", "#fff4c4", "#1c1c1e", "#555a6a", "#e0e2e8"] },
+];
+// The missing mode: a light one from a dark-only style (white paper, the main colour's faint tint), a dark one from the rest.
+const madeLight = (m) => ["#f7f8f7", "#ffffff", mix(m, WHITE, 0.92), "#1a1a1a", "#555555", "#dedede"];
+const madeDark = (m) => [mix("#121214", m, 0.06), mix("#1c1c1f", m, 0.08), mix("#27272b", m, 0.1), "#ececef", "#b3b3b8", mix("#3a3a40", m, 0.1)];
+// One mode's surfaces and shades. Grey writing and the main colour's shades are fitted to these surfaces, not the default ones.
+export function themeParts(key, mode) {
+  const t = THEMES.find((x) => x.key === key && x.key);
+  if (!t) return null;
+  const main = (mode === "dark" && t.darkMain) || t.main;
+  const [bg, card, soft, ink0, muted0, line] = t[mode] ?? (mode === "light" ? madeLight(main) : madeDark(main));
+  const raised = mode === "light" ? WHITE : mix(card, WHITE, 0.04), places = [bg, card, soft, raised];
+  const brandSoft = mode === "light" ? mix(main, WHITE, 0.88) : mix(main, card, 0.8);
+  const all = [...places, brandSoft];
+  const ink = fit(ink0, (c) => all.every((s) => contrast(c, s) >= 7));
+  const muted = fit(muted0, (c) => all.every((s) => contrast(c, s) >= 4.6));
+  const btn = fit(main, (c) => contrast(c, WHITE) >= 4.8);
+  const ring = fit(main, (c) => [WHITE, card, bg].every((s) => contrast(c, s) >= 3.1)); // focus rings, and fills behind white icons
+  const text = fit(main, (c) => all.every((s) => contrast(c, s) >= 4.6));
+  return { t, bg, card, soft, raised, ink, muted, line, btn, ring, text, brandSoft };
+}
+export function themeVars(key, mode) {
+  const p = themeParts(key, mode);
+  if (!p) return {};
+  const { t, bg, card, soft, raised, ink, muted, line, btn, ring, text, brandSoft } = p, dark = mode === "dark";
+  const [rCard, rBtn, rSm] = t.radius, hover = mix(soft, dark ? WHITE : "#000000", 0.04);
+  return {
+    "--bg": bg, "--card": card, "--soft": soft, "--raised": raised, "--hover": hover, "--rail": dark ? bg : mix(bg, card, 0.5), "--side": dark ? bg : mix(bg, card, 0.5),
+    "--ink": ink, "--ink-strong": ink, "--muted": muted, "--faint": muted, "--line": line, "--line-strong": mix(line, dark ? WHITE : "#000000", 0.18),
+    "--rail-ico": muted, "--rail-btn": card, "--rail-sep": line, "--logo": ring, "--logo-word": ink,
+    "--brand": ring, "--brand-hover": btn, "--btn": btn, "--btn-hover": mix(btn, "#000000", 0.18), "--brand-text": text, "--brand-soft": brandSoft, "--on-brand": WHITE,
+    "--deep": mix(btn, "#000000", 0.45), "--deep-2": mix(btn, "#000000", 0.6), "--on-deep-2": mix(btn, WHITE, 0.8), "--deep-bar": mix(btn, "#000000", 0.25),
+    "--session-bg": bg, "--session-card": card, "--session-soft": soft, "--session-line": line,
+    "--radius": `${rCard}px`, "--radius-sm": `${rSm}px`, "--radius-btn": `${rBtn}px`, "--font-head": t.head, "--font-head-weight": t.weight,
+  };
+}
+export const themeCss = (key) => (themeVars(key, "light")["--bg"] ? block("html:root", themeVars(key, "light")) + block("html:root[data-theme=dark]", themeVars(key, "dark")) : "");

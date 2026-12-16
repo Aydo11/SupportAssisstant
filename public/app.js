@@ -8,7 +8,7 @@ import { dateField, timeField, lengthField, wirePickers } from "/datepick.js";
 import { CSV_COLUMNS } from "/exportlog.js";
 import { WELFARE_TAPS, WELFARE_LINES, CALL_QUESTIONS } from "/welfare.js";
 import { noteFacts, neighbours } from "/notepage.js";
-import { SCHEMES, schemeVars, customNote } from "/themes.js";
+import { SCHEMES, schemeVars, customNote, THEMES, themeVars } from "/themes.js";
 import { renderShell, icon, user, setUser, TEXT_SIZES, textSize, setTextSize, applyTextSize, ROLES, canAdd, canEditProps, theme, setTheme, BACKGROUNDS, FADE, applyBackground, CARD_LOOKS, cardLook, look, setLook, bgPhotos, avatar, tint, photoUrl, setStaffPhotos, staffPhotoUrl, canOpenPage } from "/shell.js";
 import { photoPicker } from "/photoui.js";
 import { proofLine, proofForm, proofWire, readFile, fileBrowser } from "/files.js";
@@ -2379,6 +2379,8 @@ async function settingsPage() {
       <div class="seg" role="group" aria-labelledby="look-tz">${TEXT_SIZES.map(([v, l]) => `<button type="button" data-tz-pick="${v}" aria-pressed="${textSize(localStorage, u.username) === v}">${l}</button>`).join("")}</div></div>
     <div class="row"><button type="button" class="btn ghost" id="look-reset">Reset colours, icons and sizes</button></div></div>
   <div class="card dz" id="design"><h2>Design</h2><div class="muted">How Pathway looks and how resident profiles are laid out. Saved on this device straight away. Every choice keeps every box, button and check; only the layout changes.</div>
+    <div class="stack dz-g"><h3 id="dz-theme">Theme</h3><div class="muted">A whole look: colours, page, corners and heading font, in light and dark. Picking a theme replaces the colour scheme below, and picking a colour scheme goes back to Pathway's own look.</div>
+      <div class="dz-pick th-pick" id="th-pick" role="group" aria-labelledby="dz-theme"></div></div>
     ${[["design", "Look", "The colours, paper and heading font. Works with your colours and dark mode.", DESIGNS, look().design],
        ["profile", "Profile layout", "How a resident's page is laid out.", PROFILES, look().profile]]
       .map(([g, h, hint, opts, on]) => `<div class="stack dz-g"><h3 id="dz-${g}">${h}</h3><div class="muted">${hint}</div>
@@ -2390,7 +2392,7 @@ async function settingsPage() {
   app.querySelectorAll("[data-theme-pick]").forEach((b) => (b.onclick = () => {
     setTheme(b.dataset.themePick);
     app.querySelectorAll("[data-theme-pick]").forEach((x) => x.setAttribute("aria-pressed", x === b));
-    drawSchemes(); // the little previews follow light or dark
+    drawSchemes(); drawThemes(); refreshLook(); // the little previews follow light or dark
   }));
   // Colour schemes: a card for each with a mini button, chip and icon in its colours, then the person's own colour.
   const preview = (key, custom) => {
@@ -2398,6 +2400,19 @@ async function settingsPage() {
     return `--p-btn:${v["--btn"]};--p-soft:${v["--brand-soft"]};--p-text:${v["--brand-text"]};--p-ico:${v["--c-sky-ink"] ?? v["--brand-text"]}`;
   };
   const prev = `<span class="sc-prev" aria-hidden="true"><span class="sc-btn">Save</span><span class="sc-chip">Done</span>${icon("residents", 20)}</span>`;
+  // Themes (Settings > Design): a little card in each theme's own page, card, writing and button colours, light or dark as now.
+  const PATHWAY = { light: ["#eef2ea", "#fbfcf9", "#1d261d", "#17705a", "#d9e0d3", "16px", "999px"], dark: ["#171c17", "#212821", "#e3eadf", "#17705a", "#344034", "16px", "999px"] };
+  const drawThemes = () => {
+    const mode = document.documentElement.dataset.theme === "dark" ? "dark" : "light", on = look().theme;
+    app.querySelector("#th-pick").innerHTML = THEMES.map((t) => {
+      const v = themeVars(t.key, mode), [bg, card, ink, btn, line, r, rb] = t.key ? [v["--bg"], v["--card"], v["--ink"], v["--btn"], v["--line"], v["--radius"], v["--radius-btn"]] : PATHWAY[mode];
+      return `<button type="button" class="dz-opt th-opt" data-th="${t.key}" aria-pressed="${on === t.key}"><span class="th-prev" aria-hidden="true" style="--t-bg:${bg};--t-card:${card};--t-ink:${ink};--t-btn:${btn};--t-line:${line};--t-r:${r};--t-rb:${rb};--t-head:${esc(t.key ? v["--font-head"] : "var(--font-head)")}"><span class="th-card"><b>Aa</b><i></i><i></i><span class="th-btn">Save</span></span></span><b>${esc(t.name)}</b></button>`;
+    }).join("");
+    app.querySelectorAll("[data-th]").forEach((b) => (b.onclick = () => {
+      setLook({ theme: b.dataset.th, ...(b.dataset.th && { scheme: "" }) });
+      refreshLook(); toast(`Theme: ${b.querySelector("b:last-child").textContent}`);
+    }));
+  };
   const drawSchemes = () => {
     const l = look();
     app.querySelector("#look-schemes").innerHTML = `<div class="sc-pick" role="group" aria-label="Colour scheme">
@@ -2405,25 +2420,26 @@ async function settingsPage() {
       <button type="button" class="sc-opt" data-scheme="custom" aria-pressed="${l.scheme === "custom"}" style="${preview("custom", l.custom)}">${prev}Your own</button></div>
       <div class="row"><label for="look-custom">Your own main colour</label><input type="color" id="look-custom" value="${esc(l.custom)}"></div>
       <p class="muted" id="look-note" role="status">${l.scheme === "custom" ? customNote(l.custom) : ""}</p>`;
-    app.querySelectorAll("[data-scheme]").forEach((b) => (b.onclick = () => { setLook({ scheme: b.dataset.scheme }); refreshLook(); }));
-    app.querySelector("#look-custom").oninput = (e) => { setLook({ scheme: "custom", custom: e.target.value }); refreshLook(); };
+    app.querySelectorAll("[data-scheme]").forEach((b) => (b.onclick = () => { setLook({ scheme: b.dataset.scheme, theme: "" }); refreshLook(); }));
+    app.querySelector("#look-custom").oninput = (e) => { setLook({ scheme: "custom", custom: e.target.value, theme: "" }); refreshLook(); };
   };
   // Show what is chosen without redrawing, so focus and an open colour picker stay put.
   const refreshLook = () => {
     const l = look();
-    app.querySelectorAll("[data-scheme]").forEach((b) => b.setAttribute("aria-pressed", l.scheme === b.dataset.scheme));
+    app.querySelectorAll("[data-scheme]").forEach((b) => b.setAttribute("aria-pressed", !l.theme && l.scheme === b.dataset.scheme));
+    app.querySelectorAll("[data-th]").forEach((b) => b.setAttribute("aria-pressed", l.theme === b.dataset.th));
     app.querySelector('[data-scheme="custom"]').style.cssText = preview("custom", l.custom);
     app.querySelector("#look-note").textContent = l.scheme === "custom" ? customNote(l.custom) : "";
     app.querySelectorAll("[data-look]").forEach((b) => b.setAttribute("aria-pressed", l[b.dataset.look] === b.dataset.v));
   };
-  drawSchemes(); refreshLook();
+  drawThemes(); drawSchemes(); refreshLook();
   app.querySelectorAll("[data-look]").forEach((b) => (b.onclick = () => { setLook({ [b.dataset.look]: b.dataset.v }); refreshLook(); }));
   app.querySelectorAll("[data-tz-pick]").forEach((b) => (b.onclick = () => { setTextSize(localStorage, u.username, b.dataset.tzPick); applyTextSize(b.dataset.tzPick); app.querySelectorAll("[data-tz-pick]").forEach((x) => x.setAttribute("aria-pressed", x === b)); toast(`Text size: ${b.textContent}`); }));
   // Design: the look and the profile layout, saved with the other Appearance choices on this device.
   app.querySelectorAll("[data-dz]").forEach((b) => (b.onclick = () => { const g = b.dataset.dz, v = b.dataset.v;
     setLook({ [g]: pick(g === "design" ? DESIGNS : PROFILES, v) });
     app.querySelectorAll(`[data-dz="${g}"]`).forEach((x) => x.setAttribute("aria-pressed", x === b)); toast(`${b.closest(".dz-g").querySelector("h3").textContent}: ${b.querySelector("b").textContent}`); }));
-  app.querySelector("#look-reset").onclick = () => { const { design, profile } = look(); setLook(null); setLook({ design, profile }); /* the Design choices stay */ setTextSize(localStorage, u.username, ""); applyTextSize(""); app.querySelectorAll("[data-tz-pick]").forEach((x) => x.setAttribute("aria-pressed", x.dataset.tzPick === "")); drawSchemes(); refreshLook(); toast("Colours, icons and sizes are back to normal"); };
+  app.querySelector("#look-reset").onclick = () => { const { design, profile } = look(); setLook(null); setLook({ design, profile }); /* the Design choices stay */ setTextSize(localStorage, u.username, ""); applyTextSize(""); app.querySelectorAll("[data-tz-pick]").forEach((x) => x.setAttribute("aria-pressed", x.dataset.tzPick === "")); drawSchemes(); drawThemes(); refreshLook(); toast("Colours, icons and sizes are back to normal"); };
   // Backgrounds: the built-in designs, then the person's own pictures (up to 6), each one a choice that can be removed.
   const MAX_PICS = 6, setPics = (list) => localStorage.setItem("bgPhotos", JSON.stringify(list));
   const showCardLook = () => app.querySelectorAll("[data-card-look]").forEach((b) => b.setAttribute("aria-pressed", cardLook() === b.dataset.cardLook));

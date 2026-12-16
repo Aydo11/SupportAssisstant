@@ -3,7 +3,7 @@ import { groupFor } from "/timeline.js";
 import { skinFor } from "/designs.js";
 import { TEXT_SIZES, textSize, setTextSize, applyTextSize } from "/textsize.js";
 import { canSeePhotos } from "/photo.js";
-import { schemeCss, SEE_THROUGH } from "/themes.js";
+import { schemeCss, themeCss, SEE_THROUGH } from "/themes.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const initials = (n) => n.split(" ").map((p) => p[0]).join("").slice(0, 2);
@@ -162,13 +162,13 @@ export const cardLook = () => { const k = localStorage.getItem("cardLook"); retu
 applyBackground();
 // Personal look (Settings > Appearance): colour scheme, menu icon colours, text size, spacing, corners, menu words. Saved in this browser only.
 // index.html puts the saved scheme in place before the page paints; this keeps it up to date.
-export const LOOK = { scheme: "", custom: "#1f8a70", icons: "", density: "", corners: "", labels: "on", roadmap: "", design: "", profile: "" }; // menu words on unless the person hides them
+export const LOOK = { scheme: "", custom: "#1f8a70", icons: "", density: "", corners: "", labels: "on", roadmap: "", design: "", profile: "", theme: "" }; // menu words on unless the person hides them
 // Settings > Design. design: the look ("" fits the screen: "Your day" on phones, Allotment on tablets and laptops, as index.html works it out too).
 const PHONE = matchMedia("(max-width:599px)");
 
 export const look = () => { try { return { ...LOOK, ...JSON.parse(localStorage.getItem("look") || "{}") }; } catch { return { ...LOOK }; } };
 export function applyLook() {
-  const l = look(), d = document.documentElement, css = schemeCss(l.scheme, l.custom);
+  const l = look(), d = document.documentElement, css = schemeCss(l.scheme, l.custom) + themeCss(l.theme); // a theme (Settings > Design) after the scheme, so it wins
   for (const k of ["icons", "density", "corners", "labels", "profile"]) l[k] ? d.setAttribute(`data-look-${k}`, l[k]) : d.removeAttribute(`data-look-${k}`);
   d.dataset.skin = skinFor(l.design, PHONE.matches);
   let tag = document.getElementById("look-css");
