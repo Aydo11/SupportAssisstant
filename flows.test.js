@@ -15,8 +15,9 @@ const action = (s, c, id, kind, what = "Do the thing", who = "both") => takeActi
   dataset: { kind }, querySelector: (q) => (q === `#${id}-what` ? { value: what } : q === `#${id}-when` ? { value: "2026-12-20" } : q.includes(`${id}-who`) ? { dataset: { v: who } } : null) } : null }, s, c, id);
 
 test("every flow has the shared interface", () => {
-  assert.equal(MORE_FLOWS.length, 8);
-  assert.deepEqual(MORE_FLOWS.map((f) => f.id), ["documents", "housing", "health-appt", "essentials", "community", "bills", "wellbeing", "digital"]);
+  const ids = MORE_FLOWS.map((f) => f.id);
+  assert.equal(new Set(ids).size, ids.length, "ids are unique");
+  for (const id of ["documents", "housing", "health-appt", "essentials", "community", "bills", "wellbeing", "digital", "rights", "feedback", "decide", "share", "people"]) assert.ok(ids.includes(id), id);
   for (const f of MORE_FLOWS) {
     for (const k of ["id", "title", "short"]) assert.ok(typeof f[k] === "string" && f[k], `${f.id}.${k}`);
     assert.ok(f.card.art.startsWith("<svg") && f.card.art.includes("var(--") && f.card.art.includes('aria-hidden="true"'), `${f.id} art`);
@@ -138,7 +139,8 @@ test("numbers, codes and passwords are refused and never kept", () => {
 });
 
 test("wellbeing is private and asks first", () => {
-  assert.deepEqual(MORE_FLOWS.filter((f) => f.private).map((f) => f.id), ["wellbeing"]);
+  for (const id of ["wellbeing", "share"]) assert.ok(F[id].private, `${id} is private`);
+  for (const id of ["documents", "housing", "bills", "rights", "feedback", "decide", "people"]) assert.ok(!F[id].private, `${id} is not private`);
   const w = F.wellbeing.init();
   assert.match(F.wellbeing.view(w, ctx()), /private and optional/);
   tap(F.wellbeing, w, "ok", "no");
