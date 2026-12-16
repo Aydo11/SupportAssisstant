@@ -40,6 +40,11 @@ import { community } from "./community.js";
 import { bills } from "./bills.js";
 import { wellbeing } from "./wellbeing.js";
 import { digital } from "./digital.js";
+import { isThisOk } from "./is-this-ok.js";
+import { whosHome } from "./whos-home.js";
+import { whereNow } from "./where-now.js";
+import { hardDays } from "./hard-days.js";
+import { moveOn } from "./move-on.js";
 
 /** @type {Flow[]} */
-export const MORE_FLOWS = [documents, housing, healthAppt, essentials, community, bills, wellbeing, digital];
+export const MORE_FLOWS = [documents, housing, healthAppt, essentials, community, bills, wellbeing, digital, isThisOk, whosHome, whereNow, hardDays, moveOn];
