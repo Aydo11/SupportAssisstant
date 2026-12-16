@@ -140,13 +140,24 @@ a.line .fl-chip{color:var(--ink)}
 /* The assistant window (assistant.js floatingAssistant). Like the chat window on most apps: a round Ask button in the
    bottom-right corner opens a chat card just above it. No overlay and no dimming: the page stays usable while it is open.
    Expand: about half the screen, beside the page (the page gets narrower) or over it when there is no room.
-   Phone: a sheet from the bottom, 70% tall, dragged up to full height. --asst-clear: the page's own bottom bars
+   Phone: a sheet from the bottom, half the screen, dragged up to full height. --asst-clear: the page's own bottom bars
    (tab bar, session buttons, Next), measured by assistant.js, so the button and the window never cover them. */
-.asst-fab{position:fixed;right:20px;bottom:calc(var(--asst-clear,0px) + 20px);z-index:45;width:64px;height:64px;padding:0;border-radius:50%;border:0;background:var(--brand);color:var(--on-brand);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;cursor:pointer;box-shadow:0 4px 14px color-mix(in srgb,#000 22%,transparent)}
-.asst-fab:hover{background:var(--brand-hover)}.asst-fab[hidden]{display:none}
+.asst-fab{position:fixed;right:20px;bottom:calc(var(--asst-clear,0px) + 20px);z-index:45;min-height:56px;padding:0 24px 0 18px;border-radius:999px;border:0;background:var(--btn,var(--brand));color:var(--on-brand);display:inline-flex;align-items:center;justify-content:center;gap:10px;cursor:pointer;box-shadow:0 6px 18px color-mix(in srgb,#000 24%,transparent)}
+.asst-fab:hover{background:var(--btn-hover,var(--brand-hover))}.asst-fab[hidden]{display:none}
 .asst-fab:focus-visible{outline:3px solid var(--focus,var(--brand));outline-offset:3px}
-.asst-fab svg{width:24px;height:24px}
-.asst-fab-l{font:700 13px/1 var(--font)}
+.asst-fab svg{width:24px;height:24px;flex:none}
+.asst-fab-l{font:700 16px/1 var(--font);white-space:nowrap}
+/* A gentle pulse the first time it is seen on this device (assistant.js), so people know it is there */
+.asst-fab.asst-pulse{animation:asst-hello 1.6s ease-out 3}
+@keyframes asst-hello{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--brand) 55%,transparent)}100%{box-shadow:0 0 0 18px transparent}}
+@media (prefers-reduced-motion:reduce){.asst-fab.asst-pulse{animation:none}}
+/* The page keeps room at its end, so the button never sits over the last button on the page */
+body:has(.asst-fab:not([hidden])) #app{padding-bottom:96px}
+/* The big button shows on every screen size: Ask in the top bar stays too (redesign/shell.css hid this one above 600px and
+   made it a small round icon on phones; it is the main way in now, so it keeps its words). */
+@media (min-width:600px){html body .asst-fab:not([hidden]){display:inline-flex!important}html body.asst-docked .asst-fab{display:none!important}}
+html body:not(.in-chat) .asst-fab.asst-fab{width:auto;padding:0 24px 0 18px;bottom:calc(var(--asst-clear,0px) + 16px)}
+html body .asst-fab .asst-fab-l{display:inline}
 .asst-panel{position:fixed;z-index:60;isolation:isolate;right:20px;bottom:calc(var(--asst-clear,0px) + 96px);width:min(380px,calc(100vw - 40px));height:min(560px,calc(100dvh - var(--asst-clear,0px) - 120px));display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line-strong,var(--line));border-radius:16px;box-shadow:0 12px 32px color-mix(in srgb,#000 22%,transparent);overflow:hidden}
 .asst-panel[hidden]{display:none}
 .asst-panel:not([hidden]){animation:asst-pop .18s ease-out}
@@ -172,6 +183,9 @@ a.line .fl-chip{color:var(--ink)}
 .asst-panel[data-size=big]{top:0;right:0;bottom:0;height:auto;width:var(--asst-w,min(50vw,100vw));border-radius:0;border-width:0 0 0 1px;box-shadow:-8px 0 24px color-mix(in srgb,#000 14%,transparent)}
 .asst-panel[data-size=big] .asst{padding:18px 22px 0}
 body.asst-docked{padding-right:var(--asst-w)}
+body.asst-docked .asst-panel:not([data-size=big]){bottom:20px;height:min(640px,calc(100dvh - 40px))}
+/* Floating (tablets and phones): room at the page's end, so any button can be scrolled clear of the window */
+body.asst-open:not(.asst-docked) #app{padding-bottom:calc(min(560px,50dvh) + 96px)}
 body.asst-docked .asst-panel{box-shadow:none}
 body.asst-docked .asst-fab{display:none}
 /* Fixed bars that span the screen end at the assistant, so they stay centred on what is left of the page */
@@ -187,9 +201,9 @@ body.asst-docked .stuck{right:calc(var(--asst-w) + 24px);bottom:calc(var(--asst-
 /* The drag handle: phone only */
 .asst-handle{display:none}
 @media (max-width:599px){
-  .asst-fab{right:14px;bottom:calc(var(--asst-clear,0px) + 14px)}
+  .asst-fab{right:14px}
   .stuck{bottom:calc(var(--asst-clear,0px) + 90px)}
-  .asst-panel,.asst-panel[data-size=big]{left:0;right:0;top:auto;bottom:var(--asst-clear,0px);width:auto;height:min(70dvh,calc(100dvh - var(--asst-clear,0px) - 8px));border-radius:18px 18px 0 0;border-width:1px 0 0;box-shadow:0 -8px 24px color-mix(in srgb,#000 18%,transparent)}
+  .asst-panel,.asst-panel[data-size=big]{left:0;right:0;top:auto;bottom:var(--asst-clear,0px);width:auto;height:min(50dvh,calc(100dvh - var(--asst-clear,0px) - 8px));border-radius:18px 18px 0 0;border-width:1px 0 0;box-shadow:0 -8px 24px color-mix(in srgb,#000 18%,transparent)}
   .asst-panel[data-size=big]{height:calc(100dvh - var(--asst-clear,0px))}
   .asst-panel .asst,.asst-panel[data-size=big] .asst{padding:4px 14px 0}
   .asst-panel.dragging{transition:none;animation:none}
@@ -197,7 +211,7 @@ body.asst-docked .stuck{right:calc(var(--asst-w) + 24px);bottom:calc(var(--asst-
   .asst-handle span{width:44px;height:5px;border-radius:3px;background:var(--line-strong,var(--line))}
   .asst-handle:focus-visible span{background:var(--brand)}
   .asst-panel .asst-size{display:none} /* drag the handle (or tap it) instead */
-  body.asst-open .asst-fab{display:none}
+  html body.asst-open .asst-fab{display:none}
 }
 .asst-reply{white-space:pre-line}
 /* Pick the boxes the AI writes in (assistant.js): dashed on hover, solid when chosen, a short flash when written */
@@ -265,6 +279,8 @@ body:is(.asst-open,.asst-picking) .asst-target{outline:3px solid var(--brand);ou
 .ai-trouble{background:var(--sel-soft);border:1px solid var(--line);border-radius:8px;padding:10px 12px}.ai-trouble p{margin:0 0 8px}
 .asst-panel .asst-empty{padding:12px 8px}
 @media (max-width:599px){.asst-panel .asst-head{padding-right:96px}}
-/* Tablets and laptops open it from Ask in the top bar (redesign/shell.css hides the round button there): the window and
-   Stuck? sit in the bottom-right corner, above the page's own bottom bar if it has one */
-@media (min-width:600px){.asst-panel{bottom:calc(var(--asst-clear,0px) + 20px);height:min(560px,calc(100dvh - var(--asst-clear,0px) - 100px))}.stuck{bottom:calc(var(--asst-clear,0px) + 20px)}}
+/* Tablets and laptops: the window and Stuck? sit just above the Ask the assistant button */
+@media (min-width:600px){.asst-panel{bottom:calc(var(--asst-clear,0px) + 88px);height:min(560px,calc(100dvh - var(--asst-clear,0px) - 160px))}.stuck{bottom:calc(var(--asst-clear,0px) + 88px)}}
+/* Help points to the assistant first: the Stuck? menu and the Help page */
+.stuck-menu .stuck-ask{font-weight:700;color:var(--brand-text)}
+.help-ask{margin-top:8px}
