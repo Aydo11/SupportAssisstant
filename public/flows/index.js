@@ -40,6 +40,11 @@ import { community } from "./community.js";
 import { bills } from "./bills.js";
 import { wellbeing } from "./wellbeing.js";
 import { digital } from "./digital.js";
+import { rights } from "./rights.js";
+import { feedback } from "./feedback.js";
+import { decide } from "./decide.js";
+import { share } from "./share.js";
+import { people } from "./people.js";
 
 /** @type {Flow[]} */
-export const MORE_FLOWS = [documents, housing, healthAppt, essentials, community, bills, wellbeing, digital];
+export const MORE_FLOWS = [documents, housing, healthAppt, essentials, community, bills, wellbeing, digital, rights, feedback, decide, share, people];
