@@ -27,7 +27,7 @@ const r = {
 const today = "2026-12-12";
 
 test("sections: fixed order, record requests only when there are some, and only the ticked ones", () => {
-  assert.deepEqual(wholeFile(r, { today }).map((s) => s.key), SECTIONS.map(([k]) => k).filter((k) => k !== "requests"));
+  assert.deepEqual(wholeFile(r, { today }).map((s) => s.key), SECTIONS.map(([k]) => k).filter((k) => k !== "requests" && k !== "materials"));
   assert.equal(sectionsFor({ ...r, requests: [{ id: "RQ-001", from: "Council", wants: ["notes"], requestDate: "2026-11-01", due: "2026-11-30", status: "open" }] }).at(-1)[0], "requests");
   assert.deepEqual(wholeFile(r, { today, keys: ["audits", "profile"] }).map((s) => s.key), ["profile", "audits"]);
 });

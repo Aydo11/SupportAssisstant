@@ -15,6 +15,7 @@ import { gatherProblems } from "./public/fixlist.js";
 import { signProblem, TIMING } from "./public/timeline.js";
 import { WELFARE_TAPS, cleanTaps, welfareAnswers, sameAsLast, sameLine } from "./public/welfare.js";
 import { cleanAiAdvice, aiWorthAsking } from "./public/advice.js";
+import { pickKind } from "./public/material.js";
 
 const PAGE_HELP = new Set(["here", "howto", "rule"]);
 // The guide a rule question points to, for its "Show me" walkthrough.
@@ -32,7 +33,7 @@ export function recentTurns(turns, max = CHAT_TURNS, chars = CHAT_CHARS) {
 // Resident ids a saved answer is about (the open file, and every link and button), so it can be hidden from someone who loses access.
 export const idsIn = (t) => [...new Set([t.residentId, ...[...(t.out?.links ?? []), ...(t.out?.actions ?? [])].map((x) => x.residentId ?? String(x.href ?? "").match(/^#\/(?:residents|visit|prep|session)\/([\w-]+)/)?.[1])].filter(Boolean))];
 // The only routes an Apply may run: never signing, approving, a risk score or a signed record (a correction is a late entry).
-export const EDIT_ROUTES = { "POST /api/files": () => true, "POST /api/actions": (b) => ["add", "done"].includes(b.op), "POST /api/late-entry": () => true, "POST /api/edit/apply": () => true, "POST /api/welfare": () => true, "POST /api/swap": assistantSwapOk };
+export const EDIT_ROUTES = { "POST /api/files": () => true, "POST /api/actions": (b) => ["add", "done"].includes(b.op), "POST /api/late-entry": () => true, "POST /api/edit/apply": () => true, "POST /api/welfare": () => true, "POST /api/swap": assistantSwapOk, "POST /api/materials": (b) => b.op === "save" };
 // What the assistant will not do, in plain words.
 const NO_CHANGE = {
   sign: "I can't sign anything. Open Check and sign, read the note and sign it yourself.",
@@ -49,7 +50,7 @@ const ALERT = ["Key worker", "Team manager", "Safeguarding lead"];
 const norm = (s) => String(s ?? "").toLowerCase().replace(/\s+/g, " ").trim();
 const newId = () => `f${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
-export function aiRoutes({ routes, residents, store, state, save, allNotes, allProofs, context, bad, ask, todayIso, fullOf, callRoute }) {
+export function aiRoutes({ routes, residents, store, state, save, allNotes, allProofs, context, bad, ask, todayIso, fullOf, callRoute, makeSheet }) {
   // Who is asking comes from the signed-in session (server.js passes it to every route).
   // Append-only: entries are only ever pushed, never edited or removed.
   const log = (who, action, what, outcome, residentId = "") => { (store._aiLog ??= []).push({ at: new Date().toISOString(), who: who.name, role: who.role, action, what: String(what).slice(0, 300), outcome, residentId }); save(); };
@@ -291,6 +292,18 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
             ...open.filter((x) => x.noteId).map((x) => link(`Open next step from ${x.from}`, `#/visit/${t.id}/${x.noteId}`, x.text, x.text))];
           out.actions = [{ kind: "link", label: "Open Get ready", href: `#/prep/${t.id}` }, { kind: "link", label: "Start session", href: `#/session/${t.id}` }];
           out.check = "Prepared by AI from the file. Check it on Get ready before the session.";
+        }
+      } else if (pick.intent === "material") {
+        // A sheet for the resident in view (or the one named), made from their file only. A card: Preview, Change, Save to Materials.
+        // Nothing is saved until the worker presses Save (POST /api/assistant/apply runs POST /api/materials through the same checks).
+        if (!t) need();
+        else if (state(t.id).archived) out.reply = `${first} has moved out, so their file is read-only.`;
+        else {
+          const kind = pickKind(message), { sheet, services } = await makeSheet(t, kind, message, true);
+          out.reply = `Here is a ${sheet.name.toLowerCase()} for ${first}, made from ${first}'s file. ${sheet.source === "ai" ? "It is AI-made: check it before use. " : ""}Any amount or detail not on file is left blank for you to fill in. Press Preview to read it, Change to edit the words, then Save to Materials. Nothing is saved until you do.`;
+          out.actions.push({ kind: "edit", label: `Save "${sheet.title}" to ${first}'s Materials`, before: "", after: sheet.title, residentId: t.id, material: sheet, services: services.map(({ id, name, phone, website }) => ({ id, name, phone, website })),
+            route: "POST /api/materials", body: { id: t.id, op: "save", sheet, asked: message, origin: "assistant" }, fields: ["sheet"] });
+          out.check = "Made from the file. Check every line with the tenant before you use it.";
         }
       } else if (pick.intent === "last") {
         const last = t && sessions(full).filter((s) => s.type !== "Missed").sort((a, b2) => a.date.localeCompare(b2.date)).at(-1), note = last;
@@ -549,14 +562,14 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
         return { ok: true, done: a.done };
       }
       const body = { ...a.body };
-      for (const k of a.fields ?? []) if (b.fields?.[k] !== undefined) body[k] = String(b.fields[k]).trim().slice(0, 2000);
+      for (const k of a.fields ?? []) if (b.fields?.[k] !== undefined) body[k] = k === "sheet" ? { ...b.fields[k], source: a.body.sheet.source, edited: true } : String(b.fields[k]).trim().slice(0, 2000); // a changed sheet is checked by its route (checkSheet)
       if (a.route) {
         if (!EDIT_ROUTES[a.route]?.(body)) bad("I can't make that change.");
         a.done = "Applying"; // a double tap can't apply it twice
         try { await callRoute(who, a.route, body); } catch (e) { delete a.done; throw e; }
       }
       const after = a.fields?.includes("text") ? body.text : a.after, at = new Date().toISOString();
-      a.done = `Applied by ${who.name}`;
+      a.done = a.material ? `Saved to Materials by ${who.name}` : `Applied by ${who.name}`;
       // History: on the resident's record and in the AI activity log, with the before and after.
       if (a.residentId) (state(a.residentId).assistantEdits ??= []).push({ at, by: who.name, what: a.label, before: a.before, after, ...(a.fields?.includes("reason") && { reason: body.reason }) });
       log(who, "assistant", `Suggested by the assistant, applied by ${who.name}: ${a.label}`, `Before: ${String(a.before).slice(0, 200) || "(empty)"} | After: ${String(after).slice(0, 200)}`, a.residentId);

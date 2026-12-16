@@ -165,7 +165,7 @@ export const schemas = {
   }),
   ASK: z.object({ known: z.boolean(), answer: z.string(), sources: z.array(z.object({ noteId: z.string(), quote: z.string() })) }),
   // The assistant chat: only works out what is being asked. Code (or ASK, SEARCH, PREPARE) then answers from the file.
-  ASSIST: z.object({ intent: z.enum(["prepare", "last", "overdue", "changes", "unseen", "riskgaps", "riskcheck", "caseload", "find", "todo", "open", "rephrase", "change", "ask", "here", "howto", "rule"]), resident: z.string(), worker: z.string(), task: z.string(),
+  ASSIST: z.object({ intent: z.enum(["prepare", "last", "overdue", "changes", "unseen", "riskgaps", "riskcheck", "caseload", "find", "todo", "open", "rephrase", "change", "material", "ask", "here", "howto", "rule"]), resident: z.string(), worker: z.string(), task: z.string(),
     // Page help: which rule a "rule" question is about ("" otherwise).
     topic: z.enum(["", "sign", "red", "proof", "late"]),
     // For "change": what kind of edit, with the details in the worker's own words. Code turns it into a proposal the worker must Apply.
@@ -640,6 +640,9 @@ const mocks = {
     if (/^(add|new) (a |an )?(task|action|next step)\b/.test(q)) return change("task-add", { text: after(/^(?:add|new) (?:a |an )?(?:task|action|next step)[:\s]+(?:to\s+)?(.+?)(?:\s+by\s+\d{4}-\d{2}-\d{2})?$/i) });
     if (/this box|these boxes|tidy|rewrite|full sentences|^elaborate\b|outcome.based|fill (in )?(this|the box)|put .+ in (this|the) box/.test(q)) return change("box", { text: after(/^put\s+["“]?(.+?)["”]?\s+in (?:this|the) box/i) });
     if (/fix (the )?(note|draft|what needs fixing)|(change|make) the (draft|note)\b/.test(q)) return change("note");
+    // Make a sheet for a resident ("make me a budget for Robin", "make a coping plan for this person"): a card the worker saves.
+    if (/\b(make|create|draft|write|do|give|need)\b/.test(q) && /\b(budget|coping plan|safety plan|journey plan|keeping in touch plan|sheet|card|chart|checklist|cv|letter template|worksheet|rota)\b/.test(q) && !/new plan|weekly plan/.test(q))
+      return { intent: "material", resident, worker: "", task: "" };
     // The weekly plan: a bigger change is a new plan; "can we do cooking this week?" changes one week's focus.
     if (/new plan|start (the plan )?again|rebuild the plan|redo the plan|change the whole plan|getting a job now/.test(q)) return change("plan-new");
     if (/\b(this|next) week\b|\binstead\b|fed up|bored|break from/.test(q) && /\b(do|work on|focus on|try|swap)\b/.test(q))

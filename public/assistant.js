@@ -13,6 +13,7 @@ import { GUIDES } from "/help.js";
 import { playWalk } from "/walk.js";
 import { boxAi } from "/boxai.js";
 import { aiWorking } from "/working.js";
+import { openMaterial } from "/materialview.js";
 import { pageContext, canTarget, planApply, MAX_BOXES, asstAuto, asstBig } from "/pagectx.js";
 
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -33,7 +34,13 @@ function say(text) {
 // Elaborate's questions under a reply or a box change, as quick answers (aiui.js). A saved chat reopened shows them as plain questions.
 const asks = (qs, off, i) => (!qs?.length ? "" : off ? `<div class="el-ask">${qs.map((q) => `<div>• ${esc(q)}</div>`).join("")}</div>` : `<div data-qa-i="${i}">${quickAsks(qs)}</div>`);
 const FIELD = { text: "The words to add", reason: "Reason (needed)", line: "How they are, in your words (goes in the log)" };
-const editCard = (a, i, j) => `<div class="asst-edit"><div class="label">${esc(a.label)}</div>
+// A sheet the assistant made (a budget, a coping plan…): Preview, Change the words, then Save to Materials. Not saved until Save.
+const matCard = (a, i, j) => `<div class="asst-edit asst-mat"><div class="label">${esc(a.label)}</div>
+  <div><b>${esc((a.edited ?? a.material).title)}</b> <span class="muted">· ${esc(a.material.name)}</span></div>
+  <div><span class="pill ${a.material.source === "ai" ? "AMBER" : "soft"}">${a.material.source === "ai" ? "AI-made, check before use" : "Pathway template"}${a.edited ? " · changed by you" : ""}</span></div>
+  ${a.done ? `<span class="pill soft">${esc(a.done)}</span>` : `<div class="asst-acts"><button type="button" class="btn ghost sm" data-mprev="${i}:${j}">Preview</button><button type="button" class="btn ghost sm" data-mchange="${i}:${j}">Change</button>
+  <button type="button" class="btn sm" data-apply="${i}:${j}">Save to Materials</button><button type="button" class="btn ghost sm" data-notnow="${i}:${j}">Not now</button></div>`}</div>`;
+const editCard = (a, i, j) => a.material ? matCard(a, i, j) : `<div class="asst-edit"><div class="label">${esc(a.label)}</div>
   <div class="asst-ba"><div><span class="muted">${a.route === "POST /api/late-entry" ? "Signed note (stays as it is)" : "Before"}</span><div class="${a.route === "POST /api/late-entry" ? "asst-kept" : "asst-before"}">${a.before ? esc(a.before) : '<span class="muted">(empty)</span>'}</div></div>
   <div><span class="muted">After</span>${a.fields?.includes("text") && !a.done ? "" : `<div class="asst-after">${esc(a.after)}</div>`}
   ${a.done ? "" : (a.fields ?? []).map((k) => `<label class="asst-field">${FIELD[k] ?? k}<textarea rows="${k === "text" ? 3 : 2}" data-field="${k}">${esc(k === "text" ? a.after : a.body?.[k] ?? "")}</textarea></label>`).join("")}</div></div>
@@ -205,6 +212,15 @@ export function assistantChat(el, { resident = null, prompts = [], context = () 
     }
     const a = e.target.closest("a.hit-row"), act = e.target.closest("[data-act]"), no = e.target.closest("[data-no]"), ap = e.target.closest("[data-apply],[data-notnow]");
     const all = e.target.closest("[data-applyall]");
+    const mp = e.target.closest("[data-mprev],[data-mchange]");
+    if (mp) { // Preview reads the sheet; Change edits its words here. Neither saves anything.
+      const [i, j] = (mp.dataset.mprev ?? mp.dataset.mchange).split(":").map(Number), x = msgs[i].actions[j], change = "mchange" in mp.dataset;
+      const dlg = openMaterial(x.edited ?? x.material, { first: resident?.name.split(" ")[0] ?? "", services: x.services ?? [], toast: (t) => pageBox?.say?.(t),
+        ...(change ? { draft: { saveLabel: "Done changing", savedText: "Changed. Press Save to Materials to keep it.", onEdit: (m) => { x.edited = m; draw(); }, onSave: async () => {} } } : { preview: true }) });
+      if (change) dlg.querySelector("#mt-edit")?.click();
+      dlg.addEventListener("close", () => el.querySelector(`[data-${change ? "mchange" : "mprev"}="${i}:${j}"]`)?.focus());
+      return;
+    }
     if (all) { // each box checked on its own: one that fails is skipped with its reason, the others still apply
       const m = msgs[+all.dataset.applyall];
       all.disabled = true;
@@ -221,6 +237,7 @@ export function assistantChat(el, { resident = null, prompts = [], context = () 
     if (ap) {
       const [i, j] = (ap.dataset.apply ?? ap.dataset.notnow).split(":").map(Number), m = msgs[i], x = m.actions[j], card = ap.closest(".asst-edit");
       const fields = Object.fromEntries([...card.querySelectorAll("[data-field]")].map((f) => [f.dataset.field, f.value]));
+      if (x.material && x.edited) fields.sheet = x.edited; // the worker's changed words; the server checks the sheet again
       const yes = "apply" in ap.dataset, warn = (t) => { card.querySelector(".alert")?.remove(); card.insertAdjacentHTML("beforeend", `<div class="alert" role="alert">${esc(t)}</div>`); };
       // A box change is checked on the page first: the box must still be there, holding what it held when asked.
       const target = isBox(x) ? m.els?.[boxAt(x)] : null;

@@ -24,11 +24,11 @@ test("no tab, an unknown tab or a group name opens a real section", () => {
   assert.deepEqual(placeFor("more", "worker"), { group: "more", section: "wording" });
 });
 
-test("workers see 6 tabs with audit under More; managers, auditors and admins see Audit as its own tab", () => {
-  assert.deepEqual(groupsFor("worker").map((g) => g.key), ["overview", "sessions", "plan", "files", "assistant", "more"]);
+test("workers see 7 tabs with audit under More; managers, auditors and admins see Audit as its own tab", () => {
+  assert.deepEqual(groupsFor("worker").map((g) => g.key), ["overview", "sessions", "plan", "files", "materials", "assistant", "more"]);
   for (const role of ["manager", "auditor", "admin"]) {
     const g = groupsFor(role);
-    assert.equal(g.length, 7);
+    assert.equal(g.length, 8);
     assert.ok(g.some((x) => x.key === "audit"));
     assert.ok(!g.find((x) => x.key === "more").sections.includes("audit"));
   }

@@ -21,14 +21,15 @@ const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const INCOME = [["Universal Credit", /universal credit|\buc\b/i], ["Housing Benefit", /housing benefit/i], ["PIP", /\bpip\b/i], ["ESA", /\besa\b/i], ["Child Benefit", /child benefit/i], ["Pension", /pension/i], ["Wages", /\b(wages|salary|part-time job|full-time job)\b/i]];
 const BILLS = [["Rent and service charge", /./], ["Gas and electric", /./], ["Phone", /./], ["Food", /./], ["Travel", /./], ["Rent arrears", /arrear/i], ["Debts and loans", /\b(debts?|loans?|owes?)\b/i]];
 const amount = (text, name) => text.match(new RegExp(`${name.split(" ")[0]}[^.£]{0,40}(£\\s?\\d+(?:\\.\\d\\d)?(?:\\s?(?:a|per|each)\\s(?:week|month|fortnight))?)`, "i"))?.[1] ?? "";
-export function moneyFromFile(text = "") {
-  const t = String(text);
-  return { income: INCOME.filter(([, re]) => re.test(t)).map(([n]) => [n, amount(t, n)]), bills: BILLS.filter(([, re]) => re.test(t)).map(([n]) => [n, amount(t, n)]) };
+// asked: the worker's own request ("a budget using his UC and rent"). It may add a row's name, never an amount: amounts only from the file.
+export function moneyFromFile(text = "", asked = "") {
+  const t = String(text), a = String(asked), has = (re) => re.test(t) || re.test(a);
+  return { income: INCOME.filter(([, re]) => has(re)).map(([n]) => [n, amount(t, n)]), bills: BILLS.filter(([, re]) => has(re)).map(([n]) => [n, amount(t, n)]) };
 }
 
 // Each kind: its name and its template. f: { first, goal, last, file, serviceId }.
 export const KINDS = {
-  budget: { name: "Budget sheet", make: (f) => { const m = moneyFromFile(f.file);
+  budget: { name: "Budget sheet", make: (f) => { const m = moneyFromFile(f.file, f.asked);
     return { title: `${f.first}'s weekly budget`, intro: "Write down the money that comes in and the money that goes out. Check with letters or the bank app.",
       blocks: [T("Money in", ["What", "How much"], [...m.income, ...empty(m.income.length ? 1 : 3, 2)]), T("Money out", ["What", "How much"], [...m.bills, ...empty(2, 2)]),
         Ln("Totals", ["Money in each week: £", "Money out each week: £", "Left over each week: £"]),
@@ -141,6 +142,10 @@ const BY_AREA = [
   [/daily living|\bclean|laundry|washing|cook|tidy|house rules|\broom\b|kitchen|hygiene|life skills/i, ["homeRota"]],
   [/travel|bus pass|\bbus(es)?\b|journey|transport|getting around|\btrains?\b|\btram\b/i, ["journeyPlan"]],
 ];
+// The kind the worker asked for in their own words ("make a coping plan"): a kind's name first, then the topic words.
+const NAME_KEY = (n) => n.toLowerCase().replace(/\b(card|sheet|list|chart|checklist|template|worksheet|practice)\b/g, "").replace(/[^a-z' ]/g, " ").replace(/\s+/g, " ").trim();
+export const pickKind = (text) => { const t = String(text ?? "").toLowerCase();
+  return Object.entries(KINDS).find(([, k]) => NAME_KEY(k.name).length > 3 && t.includes(NAME_KEY(k.name)))?.[0] ?? kindsFor(t)[0]; };
 export const kindsFor = (area) => BY_AREA.find(([re]) => re.test(String(area ?? "")))?.[1] ?? ["general"];
 
 // Which guide step each sheet goes with: the main one on the "do it together" step, the others on the steps around it.
@@ -163,7 +168,9 @@ export function template(kind, f = {}) {
 const SCORE = /\b(?:risk|score)\w*\s*:?\s*\d+\s*\/\s*10\b|\b\d+\s*\/\s*10\b/gi;
 export function checkMaterial(ai, tpl, services = [], language = "") {
   let dropped = 0;
-  const c = (t, n = 200) => { const r = cleanText(String(t ?? "").replace(SCORE, ""), services, n); dropped += r.dropped; return r.text; };
+  // An amount of money the AI wrote that is not already on the template (from the file) is taken out: "£" stays as a gap to fill in.
+  const known = JSON.stringify(tpl), money = (t) => t.replace(/£\s?\d[\d,]*(?:\.\d\d)?/g, (x) => (known.includes(x) ? x : "£"));
+  const c = (t, n = 200) => { const r = cleanText(money(String(t ?? "").replace(SCORE, "")), services, n); dropped += r.dropped; return r.text; };
   const list = (a, n = 8) => (Array.isArray(a) ? a : []).slice(0, n).map((x) => c(x, 160)).filter(Boolean);
   const block = (b, x, keep) => {
     if (!x || x.type !== b.type || b.type === "service") return keep ? b : null;
