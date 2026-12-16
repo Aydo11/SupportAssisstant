@@ -86,6 +86,12 @@ export function patternFlags(text, ctx = {}) {
   return out.sort((a, b) => a.start - b.start);
 }
 
+// A box shows at most `max` warnings, but never drops a safeguarding word: those go first and always show.
+export function boxFlags(list, max = 4) {
+  const sg = list.filter((f) => f.rule === "safeguarding-word");
+  return [...sg, ...list.filter((f) => f.rule !== "safeguarding-word")].slice(0, Math.max(max, sg.length));
+}
+
 // While writing up (and in "Tell me"): what the whole write-up is still missing, worked out in code (no AI, works offline).
 // texts: every box's words; steps: [{ text, who, due }]. Same flag shape as patternFlags, with start -1 (about the whole write-up).
 export const SAFE_STEPS = "Safeguarding steps: make sure they are safe now; tell your manager or on-call today; write who you told and when. In an emergency call 999.";

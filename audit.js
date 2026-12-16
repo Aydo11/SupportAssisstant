@@ -74,6 +74,9 @@ const AI_LINK = /chatgpt\.com|chat\.openai\.com|claude\.ai|gemini\.google\.com|g
 const PASSWORD = /\b(password|passcode|pwd|pin)\b\s*(?:is|was|:|=|-)\s*\S+/i;
 const DISCLOSURE = /low mood|depress|self[- ]?harm|suicid|kill (?:my|him|her)self|overdose|no food|not eaten|hungry|abuse|assault|hit (?:me|her|him)|threat|exploit|cuckoo|relapse|domestic/i;
 const RESPONSE = /refer|signpost|safeguard|alert|\bGP\b|crisis|risk assessment|\b[A-Z]{1,5}-\d{1,3}\b|reported|food ?bank|voucher|manager|on-call|111|999/i;
+// "Safeguarding check: no concerns today" is in every signed note: it is not a response to a disclosure, so it is taken out before RESPONSE is tested.
+const NO_CONCERN = /safeguarding check:?\s*(?:no(?:ne)?(?: safeguarding)? (?:concerns?|worries)(?: (?:today|raised|noted))?|none)|no safeguarding (?:concerns?|worries|issues?)(?: (?:today|raised|noted|were raised))?/gi;
+const responds = (t) => RESPONSE.test(String(t).replace(NO_CONCERN, ""));
 const SHARED = /^(office|admin|staff|team|support|user|reception|shared|test|login)\b/i;
 const ID_OR_LOGIN = /password|login|passport|driving licen[cs]e|bank statement|\bpin\b|birth certificate|national insurance|\bid card\b/i;
 
@@ -167,7 +170,7 @@ export function checkFile(r, notes, others, opts = {}) {
   }
   for (const n of real.filter((n) => DISCLOSURE.test(n.text))) {
     const end = plus(n.date, C.disclosureDays);
-    const answered = RESPONSE.test(n.text) || notes.some((x) => x !== n && x.date >= n.date && x.date <= end && RESPONSE.test(x.text)) || (r.assessments ?? []).some((a) => a.date >= n.date && a.date <= end);
+    const answered = responds(n.text) || notes.some((x) => x !== n && x.date >= n.date && x.date <= end && responds(x.text)) || (r.assessments ?? []).some((a) => a.date >= n.date && a.date <= end);
     if (!answered) add("disclosure", "Disclosure with no referral or risk update", `The note for ${fmt(n.date)} records a disclosure, but no referral or risk update follows within ${C.disclosureDays} days.`, n, DISCLOSURE);
   }
   for (const n of notes) if (n.date > today || wrote(n) > today) add("future", "Note dated in the future", `A note is dated ${fmt(n.date)} (written ${fmt(wrote(n))}); today is ${fmt(today)}.`, n);

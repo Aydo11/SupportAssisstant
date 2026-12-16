@@ -170,7 +170,7 @@
 #wu-form .wu-sec[open]>summary::after{transform:rotate(-135deg)}
 #wu-form .wu-head b{font:650 16px/1.3 var(--font);color:var(--ink-strong)}
 #wu-form .wu-hint,#wu-form .wu-prev,#wu-form .wu-need{font-size:14.5px;line-height:1.4}
-#wu-form .wu-prev{white-space:normal;overflow:visible;text-overflow:clip;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+#wu-form .wu-prev{white-space:normal;overflow:hidden;text-overflow:clip;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 #wu-form .wu-sec[data-state=needed]{border-color:var(--amber-line);box-shadow:inset 4px 0 0 var(--amber)}
 #wu-form .wu-body{padding:4px 20px 20px;gap:14px}
 #wu-form .wu-q{font:650 17px/1.35 var(--font);color:var(--ink-strong)}

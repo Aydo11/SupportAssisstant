@@ -42,3 +42,10 @@ test("solid is the card colour itself, and glass lets more through than soft", (
   assert.equal(over("#232830", "#ff0000", SEE_THROUGH.solid), "#232830");
   assert.ok(SEE_THROUGH.glass < SEE_THROUGH.soft && SEE_THROUGH.soft < 100);
 });
+
+test("a folded write-up card's preview is cut at 2 lines, never painted over the line under it", () => {
+  const rec = readFileSync(new URL("./public/redesign/records.css", import.meta.url), "utf8");
+  const rule = rec.match(/#wu-form \.wu-prev\{[^}]*line-clamp:2[^}]*\}/)?.[0] ?? "";
+  assert.ok(rule, "the preview is clamped to 2 lines");
+  assert.match(rule, /overflow:hidden/); // with overflow visible, line 3 is drawn over "Needed: …"
+});

@@ -166,3 +166,17 @@ test("server: a concern sent in the app is in the note as recorded, and a safegu
   const after = (await call("jo.bloggs", "/api/residents")).json.find((x) => x.id === "robin").flags;
   assert.ok(!after.some((f) => f.noteId === "draft" && f.type === "safeguarding" && f.status === "open"), "answered: no safeguarding must-fix comes back");
 });
+
+test("server: \"Yes, I'm worried\" in the write-up tells the manager once, like the Worried? button", async () => {
+  await call("jo.bloggs", "/api/start", { id: "dee" });
+  const body = { id: "dee", safeguarding: "concern", safeguardingNote: "Said a visitor took their bank card", presented: ["Anxious"], home: "Clean and tidy", residentDid: "Rang the bank", barriers: "None",
+    start: "10:00", duration: "45 minutes", how: "In Person", location: "Resident's room", present: "Dee and Jo Bloggs", risks: [], words: "I want my card back", summary: "Rang the bank together to stop the card.", outcome: "Card stopped", answers: [],
+    nextSteps: [{ text: "Ring the bank back", due: new Date(Date.now() + 2 * 864e5).toISOString().slice(0, 10), who: "Jo Bloggs" }] };
+  const concerns = async () => (await call("jo.bloggs", "/api/residents")).json.find((x) => x.id === "dee").flags.filter((f) => f.source === "concern" && f.status === "open");
+  assert.equal((await call("jo.bloggs", "/api/write", body)).status, 200);
+  const sent = await concerns();
+  assert.equal(sent.length, 1);
+  assert.match(sent[0].text, /visitor took their bank card/);
+  assert.equal((await call("jo.bloggs", "/api/write", body)).status, 200); // written again: no second alert
+  assert.equal((await concerns()).length, 1);
+});

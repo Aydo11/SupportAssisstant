@@ -225,6 +225,22 @@ export function datesIn(text) {
   return out;
 }
 
+// Everything typed in the write-up a quote in the note may come from, word for word: the resident's words and answers,
+// and the worker's own boxes (a quote typed in What we did or What came out of it is still typed, not made up).
+export const typedWords = (b = {}) => [b.words, ...(b.answers || []).map((a) => a?.a), b.wentWell, b.felt?.words, b.tell, b.summary, b.outcome].map((x) => String(x ?? "").trim()).filter(Boolean);
+// Who the worker told about a safeguarding concern, and when ("Told Sam Patel at 15:10."), in their own words: put back by
+// code when the note writer leaves it out, so the note never loses it and the checks stop asking who was told.
+export function keepTold(note, safeguardingNote) {
+  const told = String(safeguardingNote ?? "").match(/[^.!?]*\b(?:told|informed|reported (?:it )?to)\b[^.!?]*[.!?]?/i)?.[0].trim();
+  if (!told) return note;
+  const has = (t) => String(t ?? "").replace(/\s+/g, " ").toLowerCase().includes(told.replace(/[.!?]$/, "").replace(/\s+/g, " ").toLowerCase());
+  if (!note.sections.some((x) => has(x.text))) {
+    const sec = note.sections.find((x) => /safeguard/i.test(x.heading)) ?? note.sections.find((x) => /^about the visit/i.test(x.heading));
+    if (sec) sec.text = `${sec.text.trim()} ${told}`; else note.sections.push({ heading: "Safeguarding", text: told, source: "worker" });
+  }
+  if (!has(note.rmsDetails)) note.rmsDetails = `${String(note.rmsDetails ?? "").trim()}\n\nSafeguarding: ${told}`;
+  return note;
+}
 // The long RMS note may add nothing: every quote is word for word from the resident's answers, every date is in the session or file,
 // and no sentence is copied from an earlier note. Returns the problems found.
 export function rmsProblems(text, { answers = [], sources = "", earlier = [] }) {
@@ -238,11 +254,15 @@ export function rmsProblems(text, { answers = [], sources = "", earlier = [] }) 
 }
 // Numbers and names in the note that the session and file never gave (dates and quotes are checked above). At most 3.
 const COMMON_CAPS = new Set(["The", "This", "That", "They", "Their", "Then", "There", "These", "She", "Her", "His", "And", "But", "When", "After", "Before", "During", "Today", "Next", "Asked", "Proof", "No", "On", "We", "Need", "About", "What", "How", "Safeguarding", "Time", "Steps", "Agreed", "Also", "Both", "Some", "Any", "All", "One", "Two", "Three", "Ring", "Post", "Check", "Bring", "Book", "Set", "Call", "Send", "Read", "Write", "Fill", "Find", "Take", "Get", "Keep", "Make", "Go", "Use", "Help", "Look", "Ask", "Tell", "Talk", "Pay", "Open", "Visit", "Meet", "See", "Start", "Stop", "Try", "Work", "Plan", "Rent", "Money", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday", "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December", "In", "Person", "Phone", "Video", "Text", "Message", "Room", "Office", "Support", "Mock", "NOT", "GIVEN", "OK", "Good", "Not", "Yes", "Talk", "Only", "Settled", "Positive", "Low", "Anxious", "Tired", "Unwell", "Angry", "Seemed", "Calm", "None", "Resident", "Worker"]);
+// A short weekday ("Thu 17 Dec") is a fact only the dates can give: fine when a date in the session or file falls on it.
+const DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+const dayOk = (w, src) => { const i = DAYS.indexOf(w.slice(0, 3).toLowerCase());
+  return /^(sun|mon|tues?|wed|thu(?:rs?)?|fri|sat)$/i.test(w) && [...src.matchAll(/\b\d{4}-\d{2}-\d{2}\b/g)].some((m) => new Date(`${m[0]}T00:00:00Z`).getUTCDay() === i); };
 export function newFacts(text, sources) {
   const src = String(sources ?? ""), low = src.toLowerCase(), t = String(text ?? "").replace(/"[^"]*"|“[^”]*”/g, " "); // quotes: checked word for word above
   const noDates = [...datesIn(t).values()].reduce((x, raw) => x.split(raw).join(" "), t).replace(/\b(19|20)\d{2}\b/g, " ");
   const nums = [...new Set(noDates.match(/£?\d+(?:[.:]\d+)?/g) ?? [])].filter((n) => !src.includes(n.replace(/^£/, "")));
-  const names = [...new Set(noDates.match(/\b[A-Z][a-z]{2,}(?:\s[A-Z][a-z]{2,})*\b/g) ?? [])].flatMap((n) => n.split(/\s/)).filter((w) => !COMMON_CAPS.has(w) && !low.includes(w.toLowerCase()));
+  const names = [...new Set(noDates.match(/\b[A-Z][a-z]{2,}(?:\s[A-Z][a-z]{2,})*\b/g) ?? [])].flatMap((n) => n.split(/\s/)).filter((w) => !COMMON_CAPS.has(w) && !low.includes(w.toLowerCase()) && !dayOk(w, src));
   return [...nums, ...new Set(names)].slice(0, 3);
 }
 

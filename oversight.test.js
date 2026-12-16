@@ -64,3 +64,13 @@ test("itemsFor: no key worker is urgent on Needs you now, says who it was, and o
   assert.deepEqual([x.level, x.text, x.href], [0, "'adam' isn't on the staff list: pick someone", "#/residents?assign=t1"]);
   assert.ok(!itemsFor(base, "2026-12-10").some((i) => i.kind === "No key worker"));
 });
+
+test("itemsFor: an open AI safeguarding flag on an unsigned draft is an urgent manager item", () => {
+  const r = { ...base, flags: [{ status: "open", type: "safeguarding", source: "ai", noteId: "draft", reason: "Says a visitor took her bank card" },
+    { status: "open", type: "safeguarding", source: "pattern", noteId: "draft", reason: "Word check" }, { status: "resolved", type: "safeguarding", source: "ai", noteId: "draft", reason: "Old" }] };
+  const sg = itemsFor(r, "2026-12-10").filter((x) => x.kind === "Safeguarding flag");
+  assert.equal(sg.length, 1);
+  assert.equal(sg[0].level, 0);
+  assert.equal(sg[0].href, "#/check/t1");
+  assert.match(sg[0].text, /bank card/);
+});

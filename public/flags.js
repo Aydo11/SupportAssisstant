@@ -1,6 +1,6 @@
 // Flags in notes (live while typing, on the draft, on signed notes), manual flags, the dashboard roll-up,
 // and "Ask AI..." editing with a before/after review. Nothing is saved without the worker's OK.
-import { patternFlags, draftWarnings, SAFE_STEPS, FLAG_TYPES } from "/aicore.js";
+import { patternFlags, draftWarnings, boxFlags, SAFE_STEPS, FLAG_TYPES } from "/aicore.js";
 import { warnPart } from "/writeup.js";
 import { esc, post, who, checkThis, marked, aiTrouble } from "/aiui.js";
 import { aiWorking } from "/working.js";
@@ -73,7 +73,7 @@ export function writeUpWarnings(app, r, residents = [], get = () => ({})) {
       const seen = new Set(), talk = !["sum", "outcome"].includes(el.id); // sum and outcome already get the wording tips (liveWording)
       const fl = patternFlags(el.value, c).filter((f) => (BOX_RULES.has(f.rule) || (talk && TALK.has(f.rule))) && !seen.has(f.rule + f.match.toLowerCase()) && seen.add(f.rule + f.match.toLowerCase()));
       const blanks = [...new Set(el.value.match(/\[[^\]\n]{1,40}\]/g) ?? [])].map((m) => ({ type: "compliance", rule: "placeholder", match: m, reason: "A blank is still in: fill it in or take it out." }));
-      box.innerHTML = [...fl.map((f) => (f.rule === "safeguarding-word" ? { ...f, reason: `${f.reason} ${SAFE_STEPS}` } : f)), ...blanks].slice(0, 4).map((f) => chip(f)).join("");
+      box.innerHTML = boxFlags([...fl.map((f) => (f.rule === "safeguarding-word" ? { ...f, reason: `${f.reason} ${SAFE_STEPS}` } : f)), ...blanks]).map((f) => chip(f)).join("");
     }
     const g = get();
     const ws = fields.some((el) => el.value.trim()) ? draftWarnings({ outcome: g.outcome, steps: g.steps ?? [] }).filter((f) => f.rule !== "placeholder") : [];
@@ -217,13 +217,13 @@ export function askBar(host, r, noteId, reload) {
 export function flagRollup(residents) {
   const role = who().role;
   if (!["manager", "auditor", "agent", "admin", "rsl"].includes(role)) return "";
-  const open = residents.flatMap((r) => (r.flags ?? []).filter((f) => f.status === "open" && f.noteId !== "draft").map((f) => ({ ...f, r })));
+  const open = residents.flatMap((r) => (r.flags ?? []).filter((f) => f.status === "open" && (f.noteId !== "draft" || (f.type === "safeguarding" && f.source === "ai"))).map((f) => ({ ...f, r })));
   const by = (t) => open.filter((f) => f.type === t).length;
   const counts = `<div class="chips">${Object.keys(FLAG_TYPES).map((t) => `<span class="fl-count t-${t}">${ICON[t]}${FLAG_TYPES[t]} <b>${by(t)}</b></span>`).join("")}</div>`;
   const links = `<div class="row"><a href="#/digest">Due this week</a>${["manager", "auditor", "admin"].includes(role) ? '<a href="#/ailog">AI activity log</a>' : ""}${["auditor", "admin"].includes(role) ? '<a href="#/accesslog">File access log</a>' : ""}</div>`;
   if (role === "rsl") return `<div class="card"><h2>Open flags on signed notes</h2>${counts}<div class="muted">Counts only. Names and notes are not shown to the RSL.</div>${links}</div>`;
   const order = { safeguarding: 0, compliance: 1, tip: 2 };
   return `<div class="card"><div class="row between"><h2>Open flags <span class="count">${open.length}</span></h2>${links}</div>${counts}
-    ${open.sort((a, b) => order[a.type] - order[b.type] || b.at.localeCompare(a.at)).slice(0, 12).map((f) => `<a class="line" href="#/visit/${f.r.id}/${f.noteId}">${chip(f)}<div class="muted">${esc(f.r.name)} · ${esc(f.r.property)} · ${esc(f.at.slice(0, 10))}</div></a>`).join("") || '<div class="muted">No open flags on signed notes. Nice work.</div>'}
-    <div class="muted">${role === "manager" ? "Your team's open flags." : "All open flags."} Draft notes are not counted until they are signed.</div></div>`;
+    ${open.sort((a, b) => order[a.type] - order[b.type] || b.at.localeCompare(a.at)).slice(0, 12).map((f) => `<a class="line" href="${f.noteId === "draft" ? `#/check/${f.r.id}` : `#/visit/${f.r.id}/${f.noteId}`}">${chip(f)}<div class="muted">${esc(f.r.name)} · ${esc(f.r.property)} · ${esc(f.at.slice(0, 10))}</div></a>`).join("") || '<div class="muted">No open flags on signed notes. Nice work.</div>'}
+    <div class="muted">${role === "manager" ? "Your team's open flags." : "All open flags."} Draft notes count only for AI safeguarding flags, until they are signed.</div></div>`;
 }

@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { checkInName, knowLines, STAGES, GROUPS, stageAt, stageHref, taskStage, byStage, stageForTab, resumeStage, stageChecks, stageDone, signBlockers, stageBarHtml, stageGuide, CHIPS, whenChip } from "./public/stages.js";
-import { writeUpFill, taskOut } from "./public/live.js";
+import { writeUpFill, taskOut, liveSteps } from "./public/live.js";
 
 const KEYS = ["ready", "checkin", "focus", "next", "felt", "tell", "check", "sign"];
 const css = readFileSync(new URL("./public/styles.css", import.meta.url), "utf8");
@@ -102,6 +102,16 @@ test("chip taps feed the write-up exactly as typing does", () => {
   assert.equal(whenChip(0, "2026-12-13", "2026-12-17"), "2026-12-17");
   // Something typed first is never replaced by a tap.
   assert.equal(writeUpFill({ n0: "Typed step" }, { steps: [], live: { out: [], caps: [], next: [{ text: "Tapped" }] }, first: "Alex", me: "Jo" }).n0, undefined);
+  // The write-up opened before a step was agreed: the app's suggestion filled the box. The step agreed after replaces it.
+  const steps = liveSteps({ mainFocus: "Money" }), L = { out: { 0: { s: "not" } }, caps: [], next: [] }, saved = {};
+  Object.assign(saved, writeUpFill(saved, { steps, live: L, first: "Alex", me: "Jo" }));
+  assert.ok(saved.n0 && saved.nSuggested.includes(saved.n0));
+  L.next.push({ text: "Alex to ring the bank", who: "Alex", due: "2026-12-17", idea: "theirs" });
+  Object.assign(saved, writeUpFill(saved, { steps, live: L, first: "Alex", me: "Jo" }));
+  assert.deepEqual([saved.n0, saved.w0, saved.d0, saved.n1], ["Alex to ring the bank", "Alex", "2026-12-17", ""]);
+  // A suggestion the worker changed is theirs: kept.
+  const own = { n0: "Alex to ring the bank today", nSuggested: ["Try again: Check in"] };
+  assert.equal(writeUpFill(own, { steps, live: { ...L, next: [{ text: "Other" }] }, first: "Alex", me: "Jo" }).n0, undefined);
 });
 
 test("tap targets are at least 44px; chips are buttons with aria-pressed", () => {

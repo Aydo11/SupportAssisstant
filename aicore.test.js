@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { patternFlags, checkChange, quotesIn, forRole, cleanWho, keywordSearch, runFilter, digest } from "./public/aicore.js";
+import { patternFlags, boxFlags, checkChange, quotesIn, forRole, cleanWho, keywordSearch, runFilter, digest } from "./public/aicore.js";
 
 const rules = (text, ctx) => patternFlags(text, { today: "2026-12-10", ...ctx }).map((f) => f.rule);
 
@@ -80,4 +80,15 @@ test("digest: risks without plans, gaps, overdue reviews, notes at risk", () => 
   assert.ok(d.gaps.some((x) => x.residentId === "sam" && /No contact/.test(x.text)));
   assert.ok(d.audit.some((x) => x.residentId === "alex" && /written late/.test(x.text)));
   assert.ok(!d.reviews.some((x) => x.residentId === "alex"));
+});
+
+test("a box never hides a safeguarding word behind everyday warning signs", () => {
+  const text = "New friends staying over. He lent them money. He refused help. No food in. He said there was abuse.";
+  const shown = boxFlags(patternFlags(text, { today: "2026-12-10" }).filter((f) => ["safeguarding-word", "warning-sign"].includes(f.rule)));
+  assert.equal(shown.length, 4);
+  assert.equal(shown[0].rule, "safeguarding-word");
+  assert.equal(shown[0].match, "abuse");
+  // Several safeguarding words all show, even past the cap.
+  const many = boxFlags(patternFlags("abuse, assault, threats, knife and scared", {}).filter((f) => f.rule === "safeguarding-word"));
+  assert.equal(many.length, 5);
 });
