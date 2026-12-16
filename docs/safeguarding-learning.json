@@ -1,0 +1,1214 @@
+{
+ "cases": [
+  {
+   "id": "SAR-01",
+   "pseudonym": "Adult N",
+   "year": "2026",
+   "board": "Nottinghamshire Safeguarding Adults Board",
+   "harm": "Substance use (alcohol, heroin, spice); overdose; homelessness",
+   "setting": "Hostel / Rough sleeping",
+   "what_went_wrong": "A man with severe alcohol dependency, epilepsy and past trauma was warned repeatedly and then evicted from an exempt-accommodation hostel for drinking, behaviour and rent arrears, with no multi-agency plan in place before or after the eviction. Overdoses and missed appointments were handled agency by agency, capacity was treated as settled without considering executive functioning, and he died of a further overdose while back on the streets awaiting a new placement.",
+   "themes": [
+    "homelessness and transitions",
+    "substance use",
+    "multi-agency working",
+    "risk assessment",
+    "mental capacity",
+    "professional curiosity"
+   ],
+   "learning": "Exempt accommodation providers should alert partners before evicting someone so a joint risk plan can be made, and risk assessments should feed into shared support plans. Capacity assessments for dependent drinkers should consider whether the person can actually carry out what they say they will do.",
+   "url": "https://nationalnetwork.org.uk/2026/n22executivesummary.pdf"
+  },
+  {
+   "id": "SAR-02",
+   "pseudonym": "J.",
+   "year": "2026",
+   "board": "Haringey Safeguarding Adults Board",
+   "harm": "Self-neglect; mental ill-health (delusional disorder); cognitive decline; fire risk; financial exploitation risk",
+   "setting": "Supported housing",
+   "what_went_wrong": "An older man with worsening delusions and possible dementia stayed in low-support supported housing for over two years while his keyworker's repeated referrals and concerns were given little weight and statutory assessments were done in silos. Serious fire risks from chemical use and threats were not recorded or jointly risk-assessed, and a multi-agency panel and case conference ended without clear ownership, attendance from key agencies, or a plan, so he never got a holistic assessment or suitable accommodation.",
+   "themes": [
+    "multi-agency working",
+    "escalation",
+    "risk assessment",
+    "homelessness and transitions",
+    "mental health",
+    "hoarding and self-neglect"
+   ],
+   "learning": "When a supported housing keyworker raises concerns that someone's needs exceed what the service can provide, statutory partners should carry out a joint holistic assessment and take ownership. Fire risk should be recorded and planned for openly, not left out of referrals.",
+   "url": "https://nationalnetwork.org.uk/2026/SAR%20report%20-%20Jan.pdf"
+  },
+  {
+   "id": "SAR-03",
+   "pseudonym": "K.",
+   "year": "2023",
+   "board": "Portsmouth Safeguarding Adults Board",
+   "harm": "Substance use (opiates, alcohol); domestic abuse; overdose during pregnancy",
+   "setting": "Hostel",
+   "what_went_wrong": "A pregnant woman with long-standing drug and alcohol use, experiencing domestic abuse, was housed in a large high-support hostel where drugs were readily available, after losing a place in abstinent housing following a missed methadone prescription at the weekend. Many agencies were involved but none led; once offender management stepped back no risk plan was handed over, the multi-agency risk framework was recommended but never used, and attention centred on the unborn baby rather than her own needs. She died of a suspected overdose at the hostel.",
+   "themes": [
+    "multi-agency working",
+    "risk assessment",
+    "substance use",
+    "domestic abuse",
+    "homelessness and transitions",
+    "Making Safeguarding Personal / voice of the person"
+   ],
+   "learning": "Where many professionals are involved, one agency must coordinate and hold a shared written risk plan, using the local multi-agency risk management framework. Practical gaps such as weekend access to prescriptions, and whether a placement suits someone trying to stay abstinent, can decide outcomes.",
+   "url": "https://nationalnetwork.org.uk/2023/PSAB%20Kim%20SAR%20report%20vFINAL.pdf"
+  },
+  {
+   "id": "SAR-04",
+   "pseudonym": "R.",
+   "year": "2023",
+   "board": "Portsmouth Safeguarding Adults Board",
+   "harm": "Substance use; repeated assaults and exploitation; head injuries; homicide",
+   "setting": "Hostel",
+   "what_went_wrong": "A man in a rough-sleeping pathway hostel who was repeatedly assaulted, exploited for money, overdosed several times and had repeated head injuries was not recognised as vulnerable, partly because staff had become used to violence and men were assumed less at risk. Risk plans were not updated after incidents, health contacts were not linked up, and no multi-agency risk meeting was held before he was fatally assaulted by other residents.",
+   "themes": [
+    "risk assessment",
+    "professional curiosity",
+    "information sharing",
+    "multi-agency working",
+    "mental capacity",
+    "exploitation and cuckooing"
+   ],
+   "learning": "Hostel staff should update risk assessments after every incident and watch for patterns such as repeated injuries, overdoses and self-discharge, escalating to multi-agency risk management. Assumptions that men or people in hostels are not vulnerable need active challenge.",
+   "url": "https://nationalnetwork.org.uk/2023/PSAB%20Ronnie%20SAR%20report%20vFINAL.pdf"
+  },
+  {
+   "id": "SAR-05",
+   "pseudonym": "P.",
+   "year": "2020",
+   "board": "Solihull Safeguarding Adults Board",
+   "harm": "Alcohol and drug dependency; exploitation and assault; rough sleeping",
+   "setting": "Supported housing / Rough sleeping",
+   "what_went_wrong": "A trusting man who lost his tenancy after others took over his flat, and was later assaulted, set alight and robbed, made around forty emergency attendances in a year, yet each contact was treated in isolation and no one built up a picture or coordinated a plan. Responses to safeguarding referrals were inconsistent, his refusals were taken as capacitous without assessment or thought about coercion, and housing depended on staying abstinent without support for his trauma.",
+   "themes": [
+    "multi-agency working",
+    "information sharing",
+    "mental capacity",
+    "exploitation and cuckooing",
+    "trauma-informed practice",
+    "homelessness and transitions"
+   ],
+   "learning": "Repeated crisis contacts and missed appointments should be read together as a pattern that triggers a coordinated multi-agency response. Accommodation that requires abstinence is likely to fail without trauma-informed support.",
+   "url": "https://nationalnetwork.org.uk/2020/Overview-Report-Paul.pdf"
+  },
+  {
+   "id": "SAR-06",
+   "pseudonym": "D.",
+   "year": "2022",
+   "board": "City and Hackney Safeguarding Adults Board",
+   "harm": "Suicide; alcohol; entrenched rough sleeping",
+   "setting": "Rough sleeping",
+   "what_went_wrong": "An entrenched rough sleeper with long-standing suicidal thoughts was discharged to a hotel instead of admitted after a dispute over which area should take him, then lost contact with the home treatment team. Police then banned him from the area he saw as home without involving partners, which undermined efforts to rehouse him, and his history, mental health and personal stresses were never fully explored before he died by suicide.",
+   "themes": [
+    "homelessness and transitions",
+    "mental health",
+    "professional curiosity",
+    "multi-agency working",
+    "missed visits / disengagement",
+    "trauma-informed practice"
+   ],
+   "learning": "Disputes over local connection should not delay mental health care for people with no fixed abode, and enforcement against rough sleepers should be agreed with partners. Understanding someone's story and ties to place helps make sense of risk and engagement.",
+   "url": "https://nationalnetwork.org.uk/2022/FINAL%20Safeguarding%20Adults%20Review%20%20-%20Daniel.pdf"
+  },
+  {
+   "id": "SAR-07",
+   "pseudonym": "C.",
+   "year": "2021",
+   "board": "Brighton & Hove Safeguarding Adults Board",
+   "harm": "Substance use (heroin); financial exploitation; learning disability",
+   "setting": "Supported housing / Temporary accommodation",
+   "what_went_wrong": "A man with learning disability, possible brain injury and drug use repeatedly reported being exploited for his benefits, pressured to inject heroin and bullied by residents, but responses stayed informal, police risk forms were often not sent and no formal safeguarding enquiry was made. He moved between supported housing, hostels and rough sleeping, losing placements for drug use and behaviour, and died of heroin toxicity in temporary accommodation.",
+   "themes": [
+    "exploitation and cuckooing",
+    "financial abuse",
+    "escalation",
+    "information sharing",
+    "substance use",
+    "homelessness and transitions"
+   ],
+   "learning": "Repeated reports of exploitation from someone with cognitive impairment should be taken into formal safeguarding processes rather than handled informally. Agencies need to share and act on concerns consistently, especially when the person moves between placements.",
+   "url": "https://nationalnetwork.org.uk/2021/SAR%20Christopher%20Final%20Report.pdf"
+  },
+  {
+   "id": "SAR-08",
+   "pseudonym": "H.",
+   "year": "2017",
+   "board": "Isle of Wight Safeguarding Adults Board",
+   "harm": "Alcohol; self-neglect; financial and physical abuse; cuckooing",
+   "setting": "Rough sleeping",
+   "what_went_wrong": "After a gang took over his home, a man with alcohol dependency and a heart condition became homeless and moved between the island and the mainland, where he had no local connection. Police concerns were rarely passed to safeguarding, a safeguarding meeting went ahead without him and closed his case, hospitals discharged him without assessing care needs, and agencies across areas did not share information. He died in a bus shelter.",
+   "themes": [
+    "multi-agency working",
+    "information sharing",
+    "homelessness and transitions",
+    "mental capacity",
+    "Making Safeguarding Personal / voice of the person",
+    "exploitation and cuckooing"
+   ],
+   "learning": "People who are homeless and dependent on alcohol need care and capacity assessments and an active role in their own safeguarding plans, not exclusion based on lifestyle. Hospital discharge and moves between areas need coordinated handovers.",
+   "url": "https://nationalnetwork.org.uk/2017/2880-IoW-SAB-Howard-SAR-FINAL-FOR-PUBLICATION.pdf"
+  },
+  {
+   "id": "SAR-09",
+   "pseudonym": "A.",
+   "year": "2026",
+   "board": "Ealing Safeguarding Adults Board",
+   "harm": "Self-neglect; severe mental illness; isolation",
+   "setting": "Own tenancy",
+   "what_went_wrong": "A man with schizophrenia who had been stable for over twenty years in supported accommodation moved to an independent tenancy in another borough without planning for how the informal daily prompting and monitoring he relied on would be replaced. After the move he missed depot medication, lost weight and stopped answering contact, but escalation was limited and he was not seen for a long period before being found dead at home.",
+   "themes": [
+    "homelessness and transitions",
+    "hoarding and self-neglect",
+    "mental health",
+    "missed visits / disengagement",
+    "escalation",
+    "multi-agency working"
+   ],
+   "learning": "Moves out of supported housing should account for the informal oversight people depend on, not just formally commissioned hours. When someone with severe mental illness stops engaging, treat it as a possible sign of relapse and escalate promptly.",
+   "url": "https://nationalnetwork.org.uk/2026/ESAB%20Anish%20SAR.pdf"
+  },
+  {
+   "id": "SAR-10",
+   "pseudonym": "J.",
+   "year": "2025",
+   "board": "Trafford Safeguarding Adults Board",
+   "harm": "Alcohol; medical self-neglect (insulin-dependent diabetes); suicide risk; domestic abuse; homelessness",
+   "setting": "Temporary accommodation",
+   "what_went_wrong": "A homeless man with alcohol dependency, insulin-dependent diabetes and a history of impulsive overdoses attended emergency care extremely often, yet agencies did not collectively grasp how complex his needs were or the risk of insulin misuse while intoxicated. Information was not shared across borough boundaries, the statutory safeguarding and capacity responses started late and were unfinished, and he died of an insulin overdose.",
+   "themes": [
+    "information sharing",
+    "multi-agency working",
+    "hoarding and self-neglect",
+    "mental capacity",
+    "domestic abuse",
+    "substance use"
+   ],
+   "learning": "Frequent emergency attendance and dual alcohol and insulin dependency should prompt early joint risk planning and a timely safeguarding response. Practitioners should actively seek history from services in a person's previous area.",
+   "url": "https://nationalnetwork.org.uk/2025/SAR-James.pdf"
+  },
+  {
+   "id": "SAR-11",
+   "pseudonym": "R.",
+   "year": "2026",
+   "board": "Somerset Safeguarding Adults Board",
+   "harm": "Alcohol and drug dependency; frailty and cognitive decline; financial abuse",
+   "setting": "Temporary accommodation (B&B)",
+   "what_went_wrong": "An older man with alcohol and drug dependency, memory problems, frailty and known risk of financial abuse sought help repeatedly but remained in unsuitable interim bed and breakfast accommodation. The review focused on gaps in suitable housing for people with care needs and dependency, on how fluctuating capacity and cognitive impairment were assessed, on frailty not being recognised, and on risk plans for financial exploitation.",
+   "themes": [
+    "mental capacity",
+    "financial abuse",
+    "trauma-informed practice",
+    "homelessness and transitions",
+    "risk assessment",
+    "substance use"
+   ],
+   "learning": "Memory lapses and missed appointments may reflect cognitive impairment or brain injury, not unwillingness, and should lead to adjusted support and proper capacity assessment. Older homeless men with dependency may be frail and need care-informed accommodation.",
+   "url": "https://nationalnetwork.org.uk/2026/Safeguarding-Adults-Review-Raymond.pdf"
+  },
+  {
+   "id": "SAR-12",
+   "pseudonym": "P.",
+   "year": "2023",
+   "board": "Portsmouth Safeguarding Adults Board",
+   "harm": "Suicide; mental ill-health (PTSD); alcohol; homelessness; veteran",
+   "setting": "Temporary accommodation / Rough sleeping",
+   "what_went_wrong": "A veteran with PTSD became homeless and his housing application stalled because he was not yet on the street, while charities supporting him had no clear links with statutory services. An urgent mental health referral was mistriaged as routine, his veteran status was not recorded, agencies held pieces of information without sharing them, and none triggered multi-agency risk management before he died.",
+   "themes": [
+    "information sharing",
+    "multi-agency working",
+    "mental health",
+    "homelessness and transitions",
+    "record keeping",
+    "risk assessment"
+   ],
+   "learning": "Recording veteran status and urgency accurately matters, and voluntary sector supporters should be linked into statutory safeguarding and risk processes rather than assumed to be covering mental health needs.",
+   "url": "https://nationalnetwork.org.uk/2023/PSAB%20Paul%20SAR%20report%20vFINAL.pdf"
+  },
+  {
+   "id": "SAR-13",
+   "pseudonym": "M.",
+   "year": "2021",
+   "board": "Lewisham Safeguarding Adults Board",
+   "harm": "Domestic abuse; drug use (injecting); self-neglect; rough sleeping",
+   "setting": "Rough sleeping",
+   "what_went_wrong": "A rough-sleeping woman who injected drugs and was controlled and assaulted by her partner was the subject of repeated police concern reports and MARAC discussion, but safeguarding referrals were not effectively followed up, domestic abuse protections were not pursued, and the reasons she did not engage were never assessed. Her serious health problems went untreated and she died of sepsis.",
+   "themes": [
+    "domestic abuse",
+    "professional curiosity",
+    "information sharing",
+    "record keeping",
+    "missed visits / disengagement",
+    "hoarding and self-neglect"
+   ],
+   "learning": "Non-engagement by someone under coercive control should be explored rather than accepted, and repeated concern reports should lead to coordinated safeguarding action and domestic abuse support.",
+   "url": "https://nationalnetwork.org.uk/2021/Lewisham_Safeguarding_Adults_Board_Safeguarding_Adults_Review_for_Mia.pdf"
+  },
+  {
+   "id": "SAR-14",
+   "pseudonym": "Y.",
+   "year": "2019",
+   "board": "Newham, Islington, City and Hackney, and Lambeth Safeguarding Adults Boards (joint review)",
+   "harm": "Chronic homelessness; self-neglect and hoarding; brain injury; schizophrenia",
+   "setting": "Rough sleeping / Hostel",
+   "what_went_wrong": "A man with schizophrenia and brain injuries was passed between four councils in disputes over responsibility, evicted from sheltered housing over arrears without regard to his capacity, and evicted from a hostel as not independent instead of being raised as a safeguarding concern. Information about his needs and capacity was not shared, no advocate was provided, and he ended up sleeping rough until admitted to hospital confused.",
+   "themes": [
+    "homelessness and transitions",
+    "mental capacity",
+    "information sharing",
+    "multi-agency working",
+    "hoarding and self-neglect",
+    "escalation"
+   ],
+   "learning": "Disputes between authorities must not leave an adult without assessment or support, and eviction of someone who cannot cope independently should trigger a safeguarding concern, a capacity assessment and advocacy.",
+   "url": "https://nationalnetwork.org.uk/2019/SAR%20Yi%20Publishing%20version%20with%20Cover%20page.pdf"
+  },
+  {
+   "id": "SAR-15",
+   "pseudonym": "T.G.",
+   "year": "2020",
+   "board": "Lewisham Safeguarding Adults Board",
+   "harm": "Suicide; autism; homelessness",
+   "setting": "Hotels / temporary accommodation",
+   "what_went_wrong": "A young autistic man with OCD and a past suicide attempt left an overcrowded family home and stayed in hotels while waiting weeks for a housing offer. Housing allocation took no account of his diagnoses, and the mental health service closed and then lightly assessed his case without an autism-informed view of suicide risk.",
+   "themes": [
+    "mental health",
+    "homelessness and transitions",
+    "risk assessment",
+    "information sharing",
+    "multi-agency working"
+   ],
+   "learning": "Autistic adults carry a distinct and higher suicide risk that standard assessments can miss, so housing and mental health staff need to adapt how they communicate and treat housing loss as a serious risk trigger.",
+   "url": "https://nationalnetwork.org.uk/2020/TG%20SAR%20Report%20FINAL.pdf"
+  },
+  {
+   "id": "SAR-16",
+   "pseudonym": "T.",
+   "year": "2022",
+   "board": "Walsall Safeguarding Partnership",
+   "harm": "Self-neglect; alcohol dependence; suicide risk",
+   "setting": "Own tenancy",
+   "what_went_wrong": "An alcohol-dependent man living alone repeatedly refused hospital care and was judged to have capacity each time, while the mental health team declined to support him because they saw only an alcohol problem. Many agencies were involved over a few months but responses stayed reactive and fragmented until he was found dead.",
+   "themes": [
+    "mental capacity",
+    "substance use",
+    "hoarding and self-neglect",
+    "multi-agency working",
+    "mental health",
+    "missed visits / disengagement"
+   ],
+   "learning": "Repeated capacity findings during intoxication need deeper scrutiny, including executive capacity, and alcohol use should not block access to mental health support.",
+   "url": "https://nationalnetwork.org.uk/2022/Thomas%20SAR%20-%20Final%20SAR6.pdf"
+  },
+  {
+   "id": "SAR-17",
+   "pseudonym": "J.",
+   "year": "2021",
+   "board": "Northamptonshire Safeguarding Adults Board",
+   "harm": "Self-neglect; rough sleeping; substance use; physical ill health",
+   "setting": "Rough sleeping / hotel after hospital discharge",
+   "what_went_wrong": "A man sleeping rough with serious physical and mental health conditions had over 40 emergency department visits in a year, yet concerns were closed as having no care and support needs. Hospital discharges were poor, risks were normalised and only one professionals meeting was held before he died in a hotel.",
+   "themes": [
+    "homelessness and transitions",
+    "multi-agency working",
+    "risk assessment",
+    "hoarding and self-neglect",
+    "professional curiosity",
+    "substance use"
+   ],
+   "learning": "Multiple exclusion homelessness is not just a housing problem; repeated crises should trigger care and support assessment, safeguarding and a coordinated multi-agency plan.",
+   "url": "https://nationalnetwork.org.uk/2020/SAR019%20-%20Overview%20Report%20-%2002.03.21%20-%20Final%20v3%20%281%29.pdf"
+  },
+  {
+   "id": "SAR-18",
+   "pseudonym": "J.",
+   "year": "2019",
+   "board": "Teeswide Safeguarding Adults Board",
+   "harm": "Self-neglect; insulin overdoses; drug use; homelessness",
+   "setting": "Rough sleeping / hospital",
+   "what_went_wrong": "A homeless man with diabetes repeatedly overdosed on insulin after being turned away by housing services over local connection and lack of ID. Social care assessments were not completed, drug treatment lapsed during an area transfer, and discharges sent him back to homelessness with no coordinated plan.",
+   "themes": [
+    "homelessness and transitions",
+    "substance use",
+    "multi-agency working",
+    "missed visits / disengagement",
+    "mental capacity",
+    "information sharing"
+   ],
+   "learning": "Area boundaries and service transfers must not leave someone without treatment or a home; when a person disengages, agencies should persist and plan together rather than close the case.",
+   "url": "https://nationalnetwork.org.uk/2019/TSAB%20Adult%20B%20Overview%20Report%20FINAL.pdf"
+  },
+  {
+   "id": "SAR-19",
+   "pseudonym": "P.",
+   "year": "2021",
+   "board": "Newham Safeguarding Adults Board",
+   "harm": "Multiple exclusion homelessness; mental health; drug use",
+   "setting": "Rough sleeping",
+   "what_went_wrong": "Few practitioners knew about or could access the senior high-risk panel, leaving frontline staff holding high risk alone. Repeated office-based assessments demanded engagement she could not give, and small local organisations who knew her well were not linked into planning.",
+   "themes": [
+    "homelessness and transitions",
+    "multi-agency working",
+    "escalation",
+    "trauma-informed practice",
+    "mental capacity",
+    "Making Safeguarding Personal / voice of the person"
+   ],
+   "learning": "Clear escalation routes, flexible low-demand assessments and involvement of trusted community groups help reach people who will not engage with statutory services; plan with the person while they have capacity for their next crisis.",
+   "url": "https://nationalnetwork.org.uk/2021/Newham_SAR_In_Rapid_Time_Peggy.pdf"
+  },
+  {
+   "id": "SAR-20",
+   "pseudonym": "C.",
+   "year": "2024",
+   "board": "Redbridge Safeguarding Adults Board",
+   "harm": "Suicide; mental health; drug and alcohol dependence; self-neglect",
+   "setting": "Temporary accommodation after mental health discharge",
+   "what_went_wrong": "A young care leaver with trauma, neurodivergence and addiction was discharged from a mental health ward and moved to lower-level support while concerns about his accommodation went unresolved. Suicide risk assessment and discharge planning across agencies were weak and did not account for multiple disadvantage.",
+   "themes": [
+    "mental health",
+    "homelessness and transitions",
+    "trauma-informed practice",
+    "risk assessment",
+    "multi-agency working"
+   ],
+   "learning": "Discharge from inpatient care for people with multiple disadvantage needs a joint plan covering housing, suicide risk and trauma, with the person's own view of their accommodation taken seriously.",
+   "url": "https://nationalnetwork.org.uk/2024/RSAB%20SAR%20%27Caleb%27%20Overview%20Report%20-%20May%202024.pdf"
+  },
+  {
+   "id": "SAR-21",
+   "pseudonym": "S.",
+   "year": "2024",
+   "board": "Wakefield and District Safeguarding Adults Board",
+   "harm": "Alcohol and drug dependence; self-neglect; financial exploitation",
+   "setting": "Supported housing",
+   "what_went_wrong": "A dependent drinker in supported housing was labelled hard to engage, lost an earlier placement and was targeted for money after a benefits back payment. He left hospital untreated and died in the street the next day, with no shared multi-agency plan or use of capacity and safeguarding tools.",
+   "themes": [
+    "substance use",
+    "missed visits / disengagement",
+    "multi-agency working",
+    "mental capacity",
+    "financial abuse",
+    "professional curiosity"
+   ],
+   "learning": "Services need a shared approach for people who are difficult to engage, treating dependent drinking as a safeguarding and capacity issue rather than a lifestyle choice.",
+   "url": "https://nationalnetwork.org.uk/2024/WDSAB%20SAR%20report%20for%20Steven.pdf"
+  },
+  {
+   "id": "SAR-22",
+   "pseudonym": "Ms C",
+   "year": "2019",
+   "board": "Tower Hamlets Safeguarding Adults Board",
+   "harm": "Suicide; mental health; autism; loss of housing",
+   "setting": "Hostel / mental health ward",
+   "what_went_wrong": "A young woman with autism and mental health needs lost her tenancy and was placed in hostels where she could not keep the dog that was her main support. Two explicit safeguarding concerns about suicide risk were not followed up, and moves between boroughs fragmented her care and discharge planning.",
+   "themes": [
+    "mental health",
+    "homelessness and transitions",
+    "escalation",
+    "information sharing",
+    "risk assessment",
+    "Making Safeguarding Personal / voice of the person"
+   ],
+   "learning": "Safeguarding concerns about suicide risk must be followed up tenaciously, and what matters most to the person should shape housing decisions during transitions.",
+   "url": "https://nationalnetwork.org.uk/2019/MsCSARFullReport%20%283%29.docx"
+  },
+  {
+   "id": "SAR-23",
+   "pseudonym": "Thematic: 2 adults (Ms H, Ms I)",
+   "year": "2020",
+   "board": "Tower Hamlets Safeguarding Adults Board",
+   "harm": "Self-neglect; drug overdose; homelessness",
+   "setting": "Friend's accommodation / Hospital",
+   "what_went_wrong": "Two women with substance use, homelessness and physical health needs received a lot of help, but it ran on parallel lines without case coordination, lead workers or clear escalation. Substance use was seen as lifestyle choice rather than self-neglect, and one woman died unnoticed on a hospital ward.",
+   "themes": [
+    "hoarding and self-neglect",
+    "substance use",
+    "multi-agency working",
+    "professional curiosity",
+    "mental capacity",
+    "homelessness and transitions"
+   ],
+   "learning": "Self-neglect work needs agreed procedures, a named key worker and curiosity about the history behind substance use, plus capacity assessments that consider executive functioning.",
+   "url": "https://nationalnetwork.org.uk/2020/MsHandIFullReport.docx"
+  },
+  {
+   "id": "SAR-24",
+   "pseudonym": "Adult D",
+   "year": "2019",
+   "board": "Wiltshire Safeguarding Adults Board",
+   "harm": "Acute alcohol intoxication; hypothermia; homelessness",
+   "setting": "Rough sleeping",
+   "what_went_wrong": "A heavily intoxicated man with little English was assessed briefly by ambulance staff and left by police in a public toilet on a cold night, where he died. Each service assumed the other was leading, his request to go to hospital was ignored, nothing was recorded and no safeguarding referral was made.",
+   "themes": [
+    "risk assessment",
+    "multi-agency working",
+    "record keeping",
+    "substance use",
+    "Making Safeguarding Personal / voice of the person"
+   ],
+   "learning": "Being known as a dependent drinker does not lower immediate risk; when several agencies attend a crisis they must agree and record who will keep the person safe.",
+   "url": "https://nationalnetwork.org.uk/2019/Adult%20D.docx"
+  },
+  {
+   "id": "SAR-25",
+   "pseudonym": "E.",
+   "year": "2025",
+   "board": "Bournemouth, Christchurch and Poole Safeguarding Adults Board",
+   "harm": "Cuckooing; financial exploitation; murder",
+   "setting": "Own home",
+   "what_went_wrong": "A man with schizophrenia who owned his home was cuckooed by young people and paid them large sums, but agencies assumed police would lead and did not build a joint risk plan. Drug services closed his case when he missed appointments, and his family felt drug use was focused on over his mental illness.",
+   "themes": [
+    "exploitation and cuckooing",
+    "financial abuse",
+    "multi-agency working",
+    "missed visits / disengagement",
+    "trauma-informed practice",
+    "mental health"
+   ],
+   "learning": "Cuckooing is not itself a crime, so every agency must keep assessing and responding rather than handing it to police, and services need a plan for people who do not engage.",
+   "url": "https://nationalnetwork.org.uk/2025/SAR%20Edward%20DBCPSAB%20Dec%202024.pdf"
+  },
+  {
+   "id": "SAR-26",
+   "pseudonym": "M.",
+   "year": "2023",
+   "board": "Camden Safeguarding Adults Partnership Board",
+   "harm": "Cuckooing; drug use; mental health",
+   "setting": "Own tenancy (council flat)",
+   "what_went_wrong": "A man with long-term drug use and depression told workers dealers had taken over his flat, but safeguarding referrals had no clear outcome and the main response was closure orders and enforcement. He returned to the flat where exploitation continued and was found dead some days after the last contact.",
+   "themes": [
+    "exploitation and cuckooing",
+    "multi-agency working",
+    "information sharing",
+    "mental capacity",
+    "Making Safeguarding Personal / voice of the person",
+    "substance use"
+   ],
+   "learning": "Cuckooing needs a coordinated, person-centred safeguarding response alongside enforcement, with clear ownership of referrals and attention to what the person wants.",
+   "url": "https://nationalnetwork.org.uk/2023/Camden%20SAR%20Matthew%20Final%20Report%20April%202023.pdf"
+  },
+  {
+   "id": "SAR-27",
+   "pseudonym": "P.",
+   "year": "2022",
+   "board": "Surrey Safeguarding Adults Board",
+   "harm": "Alcohol dependence; self-neglect; exploitation; acquired brain injury",
+   "setting": "Nightly paid temporary accommodation / prison release",
+   "what_went_wrong": "A man with brain injury and alcohol dependence was repeatedly cuckooed, evicted and moved between prison and temporary housing. A team around the person met but plans were vague, suitable supported housing could not be found, and fluctuating capacity findings went unchallenged; he died two days after release.",
+   "themes": [
+    "homelessness and transitions",
+    "mental capacity",
+    "exploitation and cuckooing",
+    "multi-agency working",
+    "escalation",
+    "hoarding and self-neglect"
+   ],
+   "learning": "Prison release and hospital discharge need a named lead and a firm accommodation plan, and colleagues should feel able to challenge capacity assessments where intoxication makes capacity fluctuate.",
+   "url": "https://nationalnetwork.org.uk/2022/SSAB%20SAR%20Peter%20Overview%20Report%20September%202022%20FINAL%20%281%29%20%281%29.pdf"
+  },
+  {
+   "id": "SAR-28",
+   "pseudonym": "D.",
+   "year": "2021",
+   "board": "Northamptonshire Safeguarding Adults Board",
+   "harm": "Homicide by housemate; alcohol",
+   "setting": "Supported housing",
+   "what_went_wrong": "A man with an alcohol problem was placed in a shared supported house with a violent resident with a long offending record and was killed the night before a planned move. No risk assessment was done on the two men sharing, warning signs and incidents were dealt with separately, and probation and police information did not reach the housing provider.",
+   "themes": [
+    "risk assessment",
+    "information sharing",
+    "professional curiosity",
+    "multi-agency working"
+   ],
+   "learning": "Supported housing providers must assess whether residents are safe to share and update this when complaints arise, with justice agencies sharing risk information.",
+   "url": "https://nationalnetwork.org.uk/2021/SAR016%20SAR%20Summary.pdf"
+  },
+  {
+   "id": "SAR-29",
+   "pseudonym": "Person D",
+   "year": "2022",
+   "board": "Leicestershire and Rutland Safeguarding Adults Board",
+   "harm": "Self-neglect; alcohol and drugs; suspected cuckooing, financial and sexual abuse by co-resident",
+   "setting": "Own tenancy (with tenancy support and home care)",
+   "what_went_wrong": "A man with liver failure and long-standing addiction lived with a friend who was later alleged to be abusing him financially and sexually, while groups used the flat during lockdown. Agencies treated the situation as self-neglect through a risk-management process that started late and left key agencies out, and a Section 42 enquiry only began two weeks before he died. Contact went largely virtual during Covid, consent to share was assumed with the friend present, and the shared mobile phone was never seen as a possible means of control.",
+   "themes": [
+    "professional curiosity",
+    "exploitation and cuckooing",
+    "hoarding and self-neglect",
+    "mental capacity",
+    "escalation",
+    "information sharing"
+   ],
+   "learning": "When concerns keep accumulating around someone who self-neglects, step back and ask whether abuse or exploitation is behind them, and move to a formal safeguarding enquiry rather than letting the self-neglect framing absorb it. See the person face to face, and record informed consent before discussing them in front of others.",
+   "url": "https://nationalnetwork.org.uk/2022/LRSAB%20Person%20D%20SAR%202022.pdf"
+  },
+  {
+   "id": "SAR-30",
+   "pseudonym": "M.",
+   "year": "2022",
+   "board": "Teeswide Safeguarding Adults Board",
+   "harm": "Sexual exploitation; heroin use; domestic abuse; cuckooing; childhood trauma",
+   "setting": "Supported housing / Hostel / Temporary accommodation (multiple moves)",
+   "what_went_wrong": "A young woman sexually exploited since childhood continued to be groomed, drugged and trafficked by organised perpetrators as an adult and was repeatedly evicted from supported and temporary housing because of their behaviour. Despite strong multi-agency effort, she lost the protections available to children at 18, was treated as making her own choices, no safe accommodation existed for her, and perpetrators were never brought to justice.",
+   "themes": [
+    "exploitation and cuckooing",
+    "trauma-informed practice",
+    "domestic abuse",
+    "substance use",
+    "homelessness and transitions",
+    "multi-agency working"
+   ],
+   "learning": "Adults exploited since childhood need a trauma-informed response that does not treat survival sex or returning to abusers as free choice, together with safe accommodation that perpetrators cannot reach. Disruption of perpetrators should be part of the safeguarding plan, not left to the victim to disclose.",
+   "url": "https://nationalnetwork.org.uk/2022/Molly-Overview-Report-V5-Accessible-Version%20%281%29.pdf"
+  },
+  {
+   "id": "SAR-31",
+   "pseudonym": "P.",
+   "year": "2025",
+   "board": "Camden Safeguarding Adults Partnership Board",
+   "harm": "Cuckooing and exploitation; schizophrenia; heroin and cocaine use",
+   "setting": "Own tenancy",
+   "what_went_wrong": "A man well supported by mental health services, with cerebral palsy, epilepsy and drug use, had his home taken over by people exploiting him. Months of safeguarding activity did not reduce the risk, his whereabouts became unknown, and he was later found dead at home. The review found few tools to target perpetrators and a gap between safeguarding, community safety and policing responses.",
+   "themes": [
+    "exploitation and cuckooing",
+    "multi-agency working",
+    "risk assessment",
+    "escalation",
+    "mental health",
+    "substance use"
+   ],
+   "learning": "Being known and supported does not protect someone from cuckooing; prevention should target people with this mix of vulnerabilities early. Safeguarding plans need to combine care, housing, community safety and police powers so that action falls on perpetrators, not only on the victim.",
+   "url": "https://nationalnetwork.org.uk/2025/SAR%20Report%20Paul%202025%20%281%29.pdf"
+  },
+  {
+   "id": "SAR-32",
+   "pseudonym": "S.",
+   "year": "2024",
+   "board": "Sheffield Adult Safeguarding Partnership",
+   "harm": "Self-neglect; alcohol dependency; cuckooing and financial exploitation",
+   "setting": "Own tenancy (council flat)",
+   "what_went_wrong": "A socially isolated man with alcohol dependency and depression had his flat used by people linked to drug activity and his money taken over several years, with repeated police and housing concerns. Each concern was handled on its own, his statements that visitors were welcome were accepted, and no service learned enough about his life and trauma to understand his needs. He died outdoors after declining hospital treatment.",
+   "themes": [
+    "exploitation and cuckooing",
+    "hoarding and self-neglect",
+    "trauma-informed practice",
+    "professional curiosity",
+    "financial abuse",
+    "substance use"
+   ],
+   "learning": "Self-neglect is often a sign of hidden distress and trauma rather than a lifestyle choice; services need to find out the person's history and build trust. Repeated low-level reports about visitors, money and neighbours should be joined up as possible cuckooing.",
+   "url": "https://nationalnetwork.org.uk/2024/sar_adult_sam_overview_report_for_website.pdf"
+  },
+  {
+   "id": "SAR-33",
+   "pseudonym": "H.",
+   "year": "2025",
+   "board": "Surrey Safeguarding Adults Board",
+   "harm": "Self-neglect; suspected cuckooing; alcohol and drug use; poor mobility",
+   "setting": "Own tenancy (housing association flat, upper floor, no lift)",
+   "what_went_wrong": "A man with complex physical and mental health needs who could no longer leave his flat was believed to be cuckooed by people he let in, and declined offers of help. A specialist cuckooing referral was closed after a single joint visit, and he was found in severely neglected conditions shortly before he died. The review found no single failure but noted his refusals were taken at face value and agencies lacked a shared mechanism to manage the combined risks.",
+   "themes": [
+    "exploitation and cuckooing",
+    "hoarding and self-neglect",
+    "information sharing",
+    "multi-agency working",
+    "trauma-informed practice",
+    "professional curiosity"
+   ],
+   "learning": "When a person says they do not need help but is isolated, unwell and possibly exploited, keep checking in and bring agencies together around a shared plan. Housing, health and police need a clear way to pool concerns about cuckooing and self-neglect.",
+   "url": "https://nationalnetwork.org.uk/2025/SSAB-SAR-Final-Report-Henry-May-25-.pdf"
+  },
+  {
+   "id": "SAR-34",
+   "pseudonym": "M.",
+   "year": "2021",
+   "board": "Richmond and Wandsworth Safeguarding Adults Board",
+   "harm": "Criminal exploitation (county lines cuckooing); homicide; schizoaffective disorder; drug use",
+   "setting": "Own tenancy",
+   "what_went_wrong": "A man with long-term mental illness was discharged under a community treatment order with a single-agency care plan that left out drug services and never considered exploitation. Police reports of drug supply from his flat and an intrusion were not passed to safeguarding, his order was lifted despite poor engagement, and he then disengaged. A welfare check was declined, and he was found murdered at home.",
+   "themes": [
+    "exploitation and cuckooing",
+    "multi-agency working",
+    "information sharing",
+    "missed visits / disengagement",
+    "Making Safeguarding Personal / voice of the person",
+    "mental health"
+   ],
+   "learning": "Expecting someone to disengage should prompt more creative engagement and a multi-agency plan, not less effort. Police intelligence about activity at a vulnerable person's home must reach the professionals supporting them.",
+   "url": "https://nationalnetwork.org.uk/2021/michael_sar_overview_report.pdf"
+  },
+  {
+   "id": "SAR-35",
+   "pseudonym": "V.",
+   "year": "2021",
+   "board": "Hampshire Safeguarding Adults Board",
+   "harm": "Cuckooing; financial exploitation; assault; epilepsy and acquired brain injury",
+   "setting": "Own tenancy, later Bed and Breakfast temporary accommodation",
+   "what_went_wrong": "A woman with memory problems from brain injury and epilepsy was assaulted and financially exploited by so-called friends who took over her flat and her phone, which she relied on for medication reminders. Safeguarding referrals were screened out because she was seen as having capacity and making unwise choices, and professionals disagreed about her capacity without resolving it. After she surrendered her tenancy she was discharged from hospital to a B&B without a care assessment and was found dead.",
+   "themes": [
+    "mental capacity",
+    "exploitation and cuckooing",
+    "financial abuse",
+    "homelessness and transitions",
+    "risk assessment",
+    "multi-agency working"
+   ],
+   "learning": "Where professionals disagree about capacity, reassess and discuss it openly; a person being judged to make unwise choices does not end the duty to safeguard them from exploitation. Hospital discharge to temporary accommodation should not happen without assessing care and support needs.",
+   "url": "https://nationalnetwork.org.uk/2021/Vicky%20SAR%20Report%20-%20HSAB%20September%202021.pdf"
+  },
+  {
+   "id": "SAR-36",
+   "pseudonym": "J.",
+   "year": "2021",
+   "board": "Brighton & Hove Safeguarding Adults Board",
+   "harm": "Cuckooing; synthetic cannabinoid use; acquired brain injury",
+   "setting": "Own home (flat), periods in temporary accommodation",
+   "what_went_wrong": "A man living alone with an acquired brain injury and daily spice use had his flat repeatedly taken over for drug dealing. Agencies used closure orders and temporary moves, which helped for a time, but the orders were breached, capacity questions were left unresolved, and adult social care stepped back once the immediate safeguarding issue seemed settled. Key partners missed safeguarding meetings, and he later died from effects linked to synthetic cannabinoids.",
+   "themes": [
+    "exploitation and cuckooing",
+    "mental capacity",
+    "multi-agency working",
+    "substance use",
+    "homelessness and transitions",
+    "risk assessment"
+   ],
+   "learning": "Enforcement tools such as closure orders only protect someone if they sit inside a sustained care and support plan; safeguarding involvement should not end when the immediate crisis eases. The effect of brain injury on decision-making needs to be properly assessed.",
+   "url": "https://nationalnetwork.org.uk/2021/SAR%20James%20Final%20Report.pdf"
+  },
+  {
+   "id": "SAR-37",
+   "pseudonym": "M.",
+   "year": "2022",
+   "board": "Bedford Borough and Central Bedfordshire Safeguarding Adults Board",
+   "harm": "Drug overdose; exploitation and suspected cuckooing; autism and ADHD; financial abuse",
+   "setting": "Private tenancy after leaving children's residential care",
+   "what_went_wrong": "An 18-year-old autistic care leaver with ADHD and borderline learning needs had no adult care assessment or care plan by his 18th birthday because no adult service accepted responsibility. He moved alone into a private flat without the skills to manage, his drug use escalated quickly, he was exploited, and he went in and out of mental health wards. Lockdown and poorly coordinated multi-agency efforts meant no one led the response before his fatal overdose.",
+   "themes": [
+    "homelessness and transitions",
+    "mental capacity",
+    "exploitation and cuckooing",
+    "multi-agency working",
+    "information sharing",
+    "risk assessment"
+   ],
+   "learning": "Transition planning for neurodivergent young people must deliver a completed adult needs assessment and suitable housing before they leave care, regardless of whether they fit learning disability or mental health criteria. Someone must hold lead responsibility when risk escalates.",
+   "url": "https://nationalnetwork.org.uk/2022/Max%20Safeguarding%20Adults%20Review%20FINAL.pdf"
+  },
+  {
+   "id": "SAR-38",
+   "pseudonym": "A.",
+   "year": "2022",
+   "board": "Safeguarding Adults Executive Board (Royal Borough of Kensington and Chelsea and Westminster City Council)",
+   "harm": "Neglect of health needs; delayed diagnosis; profound learning and physical disabilities",
+   "setting": "Supported accommodation (24-hour support)",
+   "what_went_wrong": "A woman with profound and multiple disabilities who could not speak had rectal bleeding reported to her GP, but repeated hospital investigations failed because reasonable adjustments, such as a hoist and planned bowel preparation, were not made. Her disability was not flagged on hospital records, roles across services were unclear, and a care reassessment did not pick up the outstanding investigations. She was diagnosed with advanced cancer and died three days later.",
+   "themes": [
+    "multi-agency working",
+    "record keeping",
+    "escalation",
+    "information sharing",
+    "Making Safeguarding Personal / voice of the person"
+   ],
+   "learning": "Services must plan reasonable adjustments in advance for disabled people rather than reacting when appointments fail. Support staff should flag disability on referrals and keep chasing outstanding health investigations until they happen.",
+   "url": "https://nationalnetwork.org.uk/2021/SAR%20Annie%20Final%20Report%20.pdf"
+  },
+  {
+   "id": "SAR-39",
+   "pseudonym": "D.",
+   "year": "2021",
+   "board": "Somerset Safeguarding Adults Board",
+   "harm": "Suicide; exploitation (theft, misuse of his home); substance use; learning disability and autism",
+   "setting": "Supported accommodation after mental health inpatient discharge",
+   "what_went_wrong": "A man with mild learning disability, Asperger's and ADHD was repeatedly exploited by people who stole from him and used his home, and placements broke down around drug use and his behaviour. After a long inpatient stay he was moved to a forensic-type supported placement and self-harmed several times in the following days, but this did not lead to a change in plan. He died by suicide two weeks after leaving hospital.",
+   "themes": [
+    "exploitation and cuckooing",
+    "homelessness and transitions",
+    "risk assessment",
+    "mental health",
+    "substance use",
+    "multi-agency working"
+   ],
+   "learning": "The days after discharge from a mental health ward to a new placement are high risk, and repeated self-harm then needs an urgent joint review. Placement decisions for people with learning disability and mental health needs should be based on the person's full needs, not on which service's criteria they fit.",
+   "url": "https://nationalnetwork.org.uk/2021/Damien-SAR-Extension-Final-Report-for-Publication.pdf"
+  },
+  {
+   "id": "SAR-40",
+   "pseudonym": "H.",
+   "year": "2020",
+   "board": "Richmond and Wandsworth Safeguarding Adults Board",
+   "harm": "Homicide by fellow resident; psychosis; substance use; care leaver",
+   "setting": "Supported housing",
+   "what_went_wrong": "A 21-year-old care leaver with psychosis and drug use was killed by another resident of his supported housing project days after an incident in which that resident had a knife. Police treated the earlier incident as domestic abuse and did not follow up the knife, the safeguarding referral was seen as a one-off and not progressed, and no joint plan was made to keep the two men apart. Mental health services relied on housing staff and assumed others were managing the risk.",
+   "themes": [
+    "risk assessment",
+    "information sharing",
+    "multi-agency working",
+    "homelessness and transitions",
+    "escalation",
+    "professional curiosity"
+   ],
+   "learning": "When there is a threat between residents, someone must check what each agency is actually doing and agree a joint risk plan, including separation if needed. A young person's childhood history should inform adult risk assessments.",
+   "url": "https://nationalnetwork.org.uk/2020/safeguarding_adult_review_harvey.pdf"
+  },
+  {
+   "id": "SAR-41",
+   "pseudonym": "Ms K",
+   "year": "2024",
+   "board": "Portsmouth Safeguarding Adults Board",
+   "harm": "Probable domestic and sexual abuse; alcohol; self-neglect; hidden homelessness",
+   "setting": "Partner's home / sofa-surfing; B&B temporary accommodation after hospital",
+   "what_went_wrong": "A woman in her thirties with alcohol use, epilepsy and liver disease had repeated hospital admissions with unexplained injuries, and seven safeguarding concerns were screened out or closed because she did not want involvement. Practitioners did not see her as vulnerable outside crises, did not explore her relationship or possible coercive control, and did not consider how alcohol and ill health affected her capacity to engage. She left a B&B after discharge and died at a friend's address.",
+   "themes": [
+    "domestic abuse",
+    "professional curiosity",
+    "mental capacity",
+    "multi-agency working",
+    "homelessness and transitions",
+    "substance use"
+   ],
+   "learning": "Repeated concerns closed because the person declines help should prompt a Section 42 or multi-agency risk process, not closure. Ask directly about relationships and coercive control, and remember women's homelessness is often hidden behind having an address.",
+   "url": "https://nationalnetwork.org.uk/2024/PSAB%20Ms%20K%20SAR%20learning%20summary%20vFINAL.pdf"
+  },
+  {
+   "id": "SAR-42",
+   "pseudonym": "H.",
+   "year": "2017",
+   "board": "Bournemouth & Poole Safeguarding Adults Board (with Poole Community Safety Partnership)",
+   "harm": "Homicide; exploitation; financial and sexual abuse risk; learning disability",
+   "setting": "Own tenancy with supported living (domiciliary care)",
+   "what_went_wrong": "A young man with a moderate learning disability, eager for friendship and judged vulnerable to financial abuse, was murdered by two acquaintances, one of whom had a history of moving in with and exploiting vulnerable adults. Agencies knew about incidents and threats, but planned financial protection was never put in place, information about the risk one perpetrator posed was not shared, and housing and adult services left both perpetrators without assessment or support.",
+   "themes": [
+    "information sharing",
+    "exploitation and cuckooing",
+    "financial abuse",
+    "risk assessment",
+    "homelessness and transitions",
+    "domestic abuse"
+   ],
+   "learning": "When someone known to target vulnerable adults is identified, that risk must be shared with the people supporting those adults. Agreed protective measures such as financial appointeeship need to actually be put in place and checked.",
+   "url": "https://nationalnetwork.org.uk/2017/executive_summary_of_joint_sar_and_dhr_into_the_death_of_harry.pdf"
+  },
+  {
+   "id": "SAR-43",
+   "pseudonym": "Adult P",
+   "year": "2022",
+   "board": "Not named in the published report (a local authority Safeguarding Adults Board)",
+   "harm": "Domestic abuse; coercive control; drugs and alcohol; depression",
+   "setting": "Own home (family home)",
+   "what_went_wrong": "A woman with a long history of abuse by her ex-husband, depression and drug and alcohol use was seen only through the lens of child protection. No agency considered whether she needed adult safeguarding in her own right, and no enhanced safety planning followed repeated police reports before she was nearly killed in a prolonged assault.",
+   "themes": [
+    "domestic abuse",
+    "professional curiosity",
+    "substance use",
+    "Making Safeguarding Personal / voice of the person",
+    "risk assessment",
+    "multi-agency working"
+   ],
+   "learning": "When children's services are involved, the parent's own safety and care and support needs still need a separate adult safeguarding view. Practitioners need the time and supervision to dig beneath denial and minimisation of abuse.",
+   "url": "https://nationalnetwork.org.uk/2022/Adult%20P%20SAR%20%20-%20final.pdf"
+  },
+  {
+   "id": "SAR-44",
+   "pseudonym": "E.",
+   "year": "2026",
+   "board": "Surrey Safeguarding Adults Board",
+   "harm": "Suicide; mental health; coercive control; homelessness; loss of care of children",
+   "setting": "Temporary accommodation (after psychiatric hospital)",
+   "what_went_wrong": "A mother with bipolar disorder and a personality disorder diagnosis was treated as the abuser even though she repeatedly disclosed coercive control by her partner. She was never referred to adult social care. Professionals did not recognise how losing care of her children, homelessness and trauma together raised her suicide risk, and her diagnosis shaped how staff treated her.",
+   "themes": [
+    "mental health",
+    "domestic abuse",
+    "trauma-informed practice",
+    "homelessness and transitions",
+    "professional curiosity",
+    "Making Safeguarding Personal / voice of the person"
+   ],
+   "learning": "Separation from children, homelessness and domestic abuse should all be treated as suicide risk factors. Staff should stay curious and neutral when both partners allege abuse, and should offer advocacy so the person's own voice is heard.",
+   "url": "https://nationalnetwork.org.uk/2026/SAR-Learning-Summary-Enya-Jan-26-FINAL.pdf"
+  },
+  {
+   "id": "SAR-45",
+   "pseudonym": "Adult L",
+   "year": "2021",
+   "board": "Nottinghamshire Safeguarding Adults Board",
+   "harm": "Neglect concerns; dementia; falls; hoarding by carer; restricted access",
+   "setting": "Own tenancy (living with adult son as carer)",
+   "what_went_wrong": "An older woman with dementia was cared for by her son, who hoarded and often stopped professionals getting into the home. Agencies relied on the son to speak for her and did not always ask her directly. Her capacity was not always assessed or recorded, and the son was never offered a carer's assessment despite his own health needs.",
+   "themes": [
+    "hoarding and self-neglect",
+    "mental capacity",
+    "missed visits / disengagement",
+    "Making Safeguarding Personal / voice of the person",
+    "multi-agency working"
+   ],
+   "learning": "When a carer controls access, speak to the person alone, consider disguised compliance and know the legal powers of entry. Offer carers an assessment, because their own needs affect the care they can give.",
+   "url": "https://nationalnetwork.org.uk/2021/adultl20executivesummary.pdf"
+  },
+  {
+   "id": "SAR-46",
+   "pseudonym": "Thematic: 2 adults (P. and L.)",
+   "year": "2024",
+   "board": "Darlington Safeguarding Partnership",
+   "harm": "Self-neglect; hoarding; fire death",
+   "setting": "Own home (privately owned house)",
+   "what_went_wrong": "A father and daughter with care packages and serious health needs both died in a house fire after years of severe hoarding. Hoarding had already blocked a lifeline alarm being fitted. Agencies focused on clearing clutter rather than understanding the bereavement behind it. Capacity was not properly used to weigh the fire risk, and recommendations from earlier local self-neglect reviews had still not been put into practice.",
+   "themes": [
+    "hoarding and self-neglect",
+    "mental capacity",
+    "information sharing",
+    "multi-agency working",
+    "risk assessment",
+    "professional curiosity"
+   ],
+   "learning": "Hoarding is a recognised mental health condition. Workers should explore the underlying cause and use what matters to the person to motivate change. Fire risk needs to be shared and escalated through strategy meetings, and lessons from past reviews must actually be implemented.",
+   "url": "https://nationalnetwork.org.uk/2024/Philip%20and%20Loraine%20LLR%20Report%20V3.2%20Final%20for%20Publication.pdf"
+  },
+  {
+   "id": "SAR-47",
+   "pseudonym": "Adult E",
+   "year": "2021",
+   "board": "Rochdale Borough Safeguarding Adults Board",
+   "harm": "Self-neglect; alcohol; pressure ulcers",
+   "setting": "Own home",
+   "what_went_wrong": "An older man drinking heavily after a head injury declined badly at home. Ambulance crews raised four safeguarding referrals in a few months. His account of how he managed did not match what staff could see, but his capacity was assumed and was not reassessed. The case was not escalated to the multi-agency risk management process before he was found in a grave state.",
+   "themes": [
+    "hoarding and self-neglect",
+    "mental capacity",
+    "escalation",
+    "substance use",
+    "information sharing"
+   ],
+   "learning": "Workers should challenge respectfully when a person's account contradicts the evidence, and reassess capacity, including executive function, as things change. Repeated self-neglect referrals for someone with capacity should trigger multi-agency risk management.",
+   "url": "https://nationalnetwork.org.uk/2021/Final%20SAR%20Report%20Adult%20E.docx"
+  },
+  {
+   "id": "SAR-48",
+   "pseudonym": "S.",
+   "year": "2026",
+   "board": "Portsmouth Safeguarding Adults Board",
+   "harm": "Self-neglect; hoarding; falls; cold home; possible neglect by care agency",
+   "setting": "Own home with domiciliary care",
+   "what_went_wrong": "A frail 95-year-old in a cold, cluttered home had many falls and admissions. Her one safeguarding concern was closed after a text message, with no visit. Capacity was assumed and never formally assessed. No social worker coordinated the many agencies involved, and her care plan was not updated as her health declined. Her paid helper, the person closest to her, was largely left out.",
+   "themes": [
+    "hoarding and self-neglect",
+    "mental capacity",
+    "multi-agency working",
+    "risk assessment",
+    "record keeping",
+    "Making Safeguarding Personal / voice of the person"
+   ],
+   "learning": "Safeguarding concerns about isolated older people need face-to-face contact. Capacity should be assessed rather than assumed. Care plans must be kept current, and the people closest to the adult should be involved.",
+   "url": "https://nationalnetwork.org.uk/2026/PSAB%20SAR%20report%20Sylvia%20vFINAL.pdf"
+  },
+  {
+   "id": "SAR-49",
+   "pseudonym": "D.",
+   "year": "2019",
+   "board": "West of Berkshire Safeguarding Adults Board",
+   "harm": "Financial abuse; fraud by acquaintance",
+   "setting": "Own home then care home",
+   "what_went_wrong": "An older disabled man was financially exploited by a woman who kept giving false accounts of who she was. Fourteen concerns were raised over several years. Safeguarding enquiries were closed without plans, he was spoken to with her present, and police were not properly involved. Seven different workers held the case and court protection took years. Only his advocate's persistence led to action.",
+   "themes": [
+    "financial abuse",
+    "professional curiosity",
+    "Making Safeguarding Personal / voice of the person",
+    "mental capacity",
+    "escalation",
+    "information sharing"
+   ],
+   "learning": "Check claims made by people who say they act for an adult, and never discuss abuse concerns in front of the alleged abuser. Keep workers consistent on complex cases and use independent advocacy.",
+   "url": "https://nationalnetwork.org.uk/2019/daniel-published-v10.pdf"
+  },
+  {
+   "id": "SAR-50",
+   "pseudonym": "S.",
+   "year": "2023",
+   "board": "West of Berkshire Safeguarding Adults Board",
+   "harm": "Self-neglect; hoarding; domestic and financial abuse by son; possible cuckooing",
+   "setting": "Own tenancy (housing association flat)",
+   "what_went_wrong": "Over nine years, nine safeguarding referrals about S. were handled one at a time as cleaning or hoarding problems. Nobody saw that her son's violence, financial abuse and occupation of her flat were the root cause. Several calls were not logged as safeguarding, police did not check their records, and her last enquiry stalled for months without a home visit before she died of sepsis.",
+   "themes": [
+    "hoarding and self-neglect",
+    "domestic abuse",
+    "financial abuse",
+    "exploitation and cuckooing",
+    "professional curiosity",
+    "information sharing"
+   ],
+   "learning": "Repeat referrals should prompt a look at the history and the underlying cause, not just the presenting problem. Complex cases need a team with capacity, multi-agency strategy discussions, and someone actually seeing the person.",
+   "url": "https://nationalnetwork.org.uk/2023/Sandra-SAR-Report-Publication-V.1.0.pdf"
+  },
+  {
+   "id": "SAR-51",
+   "pseudonym": "Adult N",
+   "year": "2022",
+   "board": "Newcastle Safeguarding Adults Board",
+   "harm": "Domestic abuse; financial abuse; exploitation; drug use; acquired brain injury",
+   "setting": "Supported / sheltered accommodation",
+   "what_went_wrong": "A woman with long-term heroin use and a brain injury was abused physically and financially by her partner, his family and others. She was the subject of dozens of safeguarding concerns and several MARAC discussions. She often minimised or could not remember the abuse, and her cognitive impairment was never fully assessed because she had to stop using street drugs first.",
+   "themes": [
+    "domestic abuse",
+    "financial abuse",
+    "substance use",
+    "exploitation and cuckooing",
+    "mental capacity",
+    "multi-agency working"
+   ],
+   "learning": "Repeated abuse, memory problems and substance use together call for assessment of cognition and executive capacity that does not depend on abstinence first. Safeguarding plans need to work with ambivalence about an abusive relationship. (Summary based on the opening sections of the report.)",
+   "url": "https://nationalnetwork.org.uk/2022/Adult-N-Safeguarding-Adults-Review-Report.pdf"
+  },
+  {
+   "id": "SAR-52",
+   "pseudonym": "L.",
+   "year": "2021",
+   "board": "Rochdale Borough Safeguarding Adults Board",
+   "harm": "Substance use; self-harm; sexual exploitation risk; possible overdose",
+   "setting": "Temporary supported accommodation",
+   "what_went_wrong": "A young woman with a personality disorder diagnosis, borderline learning disability and a history of exploitation moved home from a specialist placement. During the handover between services there was no robust risk plan. Her substance misuse referrals were not followed up, and agencies worked in silos with no multi-agency meeting. A disputed cognitive assessment reduced her eligibility for support.",
+   "themes": [
+    "homelessness and transitions",
+    "substance use",
+    "risk assessment",
+    "multi-agency working",
+    "missed visits / disengagement",
+    "mental health"
+   ],
+   "learning": "Moves between services are high-risk points and need a live risk plan. Missed substance misuse appointments should be reported back to the referrer. Agencies can call a multi-agency meeting even when formal criteria are not met, and family and friends can be protective factors.",
+   "url": "https://nationalnetwork.org.uk/2020/V0.5%20Rochdale%20Safeguarding%20Adult%20Review%20Report%20-%20Adult%20D.docx"
+  },
+  {
+   "id": "SAR-53",
+   "pseudonym": "SK",
+   "year": "2022",
+   "board": "Merton Safeguarding Adults Board",
+   "harm": "Alcohol dependence; self-neglect; physical ill health",
+   "setting": "Own home (living alone)",
+   "what_went_wrong": "A woman with severe alcohol dependence and serious health problems had ten self-neglect referrals that were never properly enquired into. Mental health referrals were closed because alcohol was seen as her only problem. She had little substance misuse support after detox and was discharged from an out-of-area hospital with no care in place.",
+   "themes": [
+    "substance use",
+    "hoarding and self-neglect",
+    "mental health",
+    "mental capacity",
+    "homelessness and transitions",
+    "information sharing"
+   ],
+   "learning": "Alcohol dependence should not be written off as a lifestyle choice. Self-neglect linked to drinking can meet safeguarding and Care Act thresholds, and needs joint health, mental health and outreach plans, along with careful capacity assessment of how addiction affects decisions.",
+   "url": "https://nationalnetwork.org.uk/2022/SK%20SAR%20Full%20Report.docx"
+  },
+  {
+   "id": "SAR-54",
+   "pseudonym": "MS (Walsall)",
+   "year": "2022",
+   "board": "Walsall Safeguarding Adults Partnership",
+   "harm": "Alcohol dependence; self-neglect; domestic abuse; falls",
+   "setting": "Hostel",
+   "what_went_wrong": "An alcohol-dependent woman in a hostel had repeated injuries consistent with assault. A hospital safeguarding concern was never sent to social care, she self-discharged without a capacity check, and the concern was closed after a police welfare visit without social care seeing her. Repeated violence from a man staying with her was not linked up before she died of alcohol-related liver disease.",
+   "themes": [
+    "substance use",
+    "domestic abuse",
+    "information sharing",
+    "mental capacity",
+    "hoarding and self-neglect",
+    "multi-agency working"
+   ],
+   "learning": "Safeguarding concerns must actually reach the local authority and be followed up with direct contact. Capacity assessments should take account of the effects of alcohol, and repeated police and ambulance contacts need joining up across agencies. (Summary based on the opening sections of the report.)",
+   "url": "https://nationalnetwork.org.uk/2022/SAR7%20MS.pdf"
+  },
+  {
+   "id": "SAR-55",
+   "pseudonym": "MS (Hackney)",
+   "year": "2020",
+   "board": "City of London and Hackney Safeguarding Adults Board",
+   "harm": "Self-neglect; rough sleeping; substance use; physical decline",
+   "setting": "Rough sleeping (bus stop) after nursing home",
+   "what_went_wrong": "A Turkish-speaking man with limited English, a history of homelessness and substance use went back to sleeping at a bus stop after a nursing home placement ended. He refused accommodation offers. Agencies did not agree on whether he had capacity, especially executive capacity, or on which legal options to use, and he died there in a very poor state.",
+   "themes": [
+    "homelessness and transitions",
+    "hoarding and self-neglect",
+    "mental capacity",
+    "multi-agency working",
+    "substance use",
+    "trauma-informed practice"
+   ],
+   "learning": "When someone keeps refusing help, workers should look behind the apparent choice, consider executive capacity, and make reasonable adjustments such as interpreters. A coordinated, legally literate multi-agency plan is needed rather than repeated offers. (Summary based on the opening sections of the report.)",
+   "url": "https://nationalnetwork.org.uk/2020/ms-a-safeguarding-adult-review.pdf"
+  }
+ ],
+ "themes": [
+  {
+   "theme": "Multi-agency working",
+   "count": 43,
+   "learning": "Agencies each held part of the picture but nobody coordinated; reviews repeatedly call for a named lead, a shared plan and multi-agency risk meetings for people with complex needs."
+  },
+  {
+   "theme": "Homelessness and transitions",
+   "count": 31,
+   "learning": "Moves between hospital, prison, hostel, temporary and supported housing were the riskiest moments; plans, information and support often did not travel with the person."
+  },
+  {
+   "theme": "Mental capacity",
+   "count": 28,
+   "learning": "Capacity was assumed or recorded as a single 'unwise choice' without looking at executive function, especially with long-term alcohol or drug use and repeated self-harm."
+  },
+  {
+   "theme": "Information sharing",
+   "count": 26,
+   "learning": "Key facts (risk history, previous exploitation, health warnings) sat in one agency's records and were not passed on, so others made decisions without them."
+  },
+  {
+   "theme": "Substance use",
+   "count": 25,
+   "learning": "Drug or alcohol use was treated as a lifestyle choice or a reason to close the case, rather than as part of the person's care and support needs."
+  },
+  {
+   "theme": "Risk assessment",
+   "count": 23,
+   "learning": "Risk was assessed incident by incident; cumulative risk and patterns over time were missed, and risk plans were not updated after new events."
+  },
+  {
+   "theme": "Hoarding and self-neglect",
+   "count": 20,
+   "learning": "Self-neglect was often not recognised as a safeguarding matter, and self-neglect procedures and multi-agency meetings were not used."
+  },
+  {
+   "theme": "Exploitation and cuckooing",
+   "count": 20,
+   "learning": "Signs of cuckooing and exploitation (visitors, missing money, people staying over, the person appearing frightened) were seen but not named or acted on as safeguarding."
+  },
+  {
+   "theme": "Professional curiosity",
+   "count": 18,
+   "learning": "Workers accepted explanations at face value and did not ask the next question or look behind presenting behaviour."
+  },
+  {
+   "theme": "Mental health",
+   "count": 15,
+   "learning": "People fell between mental health and substance services; mental health needs were discounted because of drug or alcohol use."
+  },
+  {
+   "theme": "Escalation",
+   "count": 13,
+   "learning": "Concerns were raised but not escalated when nothing happened; staff did not use escalation routes or did not know them."
+  },
+  {
+   "theme": "Making Safeguarding Personal / voice of the person",
+   "count": 13,
+   "learning": "The person's own wishes, history and words were missing from plans; families' concerns were not heard."
+  },
+  {
+   "theme": "Domestic abuse",
+   "count": 11,
+   "learning": "Domestic abuse and coercive control were not recognised for adults with care and support needs, or were handled only through MARAC and not as adult safeguarding."
+  },
+  {
+   "theme": "Trauma-informed practice",
+   "count": 11,
+   "learning": "Responses did not take account of childhood trauma and loss; disengagement was seen as choice rather than a trauma response."
+  },
+  {
+   "theme": "Missed visits / disengagement",
+   "count": 10,
+   "learning": "Missed appointments and non-engagement led to discharge or case closure rather than assertive follow-up."
+  },
+  {
+   "theme": "Financial abuse",
+   "count": 10,
+   "learning": "Money going missing or being controlled by others was not explored or treated as possible abuse."
+  },
+  {
+   "theme": "Record keeping",
+   "count": 5,
+   "learning": "Records were incomplete or did not capture risk, decisions and reasons, making it hard to see patterns or hand over."
+  }
+ ],
+ "sources": [
+  {
+   "title": "National Network for Chairs of SABs - SAR library",
+   "publisher": "National Network for Chairs of Safeguarding Adults Boards",
+   "year": "2017-2026",
+   "url": "https://nationalnetwork.org.uk/search.html",
+   "note": "Index of SARs submitted by boards. All 55 cases came from this library. Full text of DOCX files read; PDFs read for the first 8 pages only (often exec summary and key events, sometimes not the findings)."
+  },
+  {
+   "title": "Second national analysis of Safeguarding Adult Reviews: April 2019 - March 2023 (Stage 3: conclusions and improvement priorities)",
+   "publisher": "LGA / ADASS (Preston-Shoot, Braye and others)",
+   "year": "2024",
+   "url": "https://local.gov.uk/sites/default/files/documents/26-6-24%20National%20analysis%20of%20SARs%20-%20Stage%203%20GA-07.pdf",
+   "note": "Read in full (PDF text extraction)."
+  },
+  {
+   "title": "Second national analysis of SARs - publication page and executive summary",
+   "publisher": "LGA",
+   "year": "2024",
+   "url": "https://www.local.gov.uk/publications/second-national-analysis-safeguarding-adult-reviews-april-2019-march-2023",
+   "note": "Web pages returned 403 to automated fetch; headline figures taken from search summary and the Stage 3 PDF."
+  },
+  {
+   "title": "Analysis of Safeguarding Adult Reviews: April 2017 - March 2019 (final report)",
+   "publisher": "LGA / ADASS",
+   "year": "2020",
+   "url": "https://local.gov.uk/sites/default/files/documents/National%20SAR%20Analysis%20Final%20Report%20WEB.pdf",
+   "note": "PDF text extracted; searched for headline figures, not read in full. LGA landing page returned 403."
+  },
+  {
+   "title": "Adult safeguarding and homelessness: a briefing on positive practice",
+   "publisher": "LGA / ADASS (Preston-Shoot)",
+   "year": "2020",
+   "url": "https://www.local.gov.uk/sites/default/files/documents/25.158%20Briefing%20on%20Adult%20Safeguarding%20and%20Homelessness_03_1.pdf",
+   "note": "PDF text extracted and skimmed."
+  },
+  {
+   "title": "Adult safeguarding and homelessness: experience-informed practice",
+   "publisher": "LGA / ADASS",
+   "year": "2022",
+   "url": "https://www2.local.gov.uk/sites/default/files/documents/25.188_Adult_Safeguarding_and_Homelessness_05%20final.pdf",
+   "note": "Found by search; not read."
+  },
+  {
+   "title": "Care Act 2014, section 42 (enquiry by local authority)",
+   "publisher": "legislation.gov.uk",
+   "year": "2014",
+   "url": "https://www.legislation.gov.uk/ukpga/2014/23/section/42",
+   "note": "Statute; known text, not fetched."
+  },
+  {
+   "title": "Care Act 2014, section 44 (safeguarding adults reviews)",
+   "publisher": "legislation.gov.uk",
+   "year": "2014",
+   "url": "https://www.legislation.gov.uk/ukpga/2014/23/section/44",
+   "note": "Statute; known text, not fetched."
+  },
+  {
+   "title": "Care and support statutory guidance, chapter 14: safeguarding",
+   "publisher": "DHSC",
+   "year": "2014 (updated)",
+   "url": "https://www.gov.uk/government/publications/care-act-statutory-guidance/care-and-support-statutory-guidance",
+   "note": "Source of the six principles and Making Safeguarding Personal; not fetched in this session."
+  },
+  {
+   "title": "Making Safeguarding Personal",
+   "publisher": "LGA",
+   "year": "ongoing",
+   "url": "https://www.local.gov.uk/our-support/partners-care-and-health/safeguarding-resources/making-safeguarding-personal",
+   "note": "Not fetched (LGA site returns 403 to automated fetch)."
+  },
+  {
+   "title": "SCIE safeguarding adults reviews resources",
+   "publisher": "SCIE",
+   "year": "ongoing",
+   "url": "https://www.scie.org.uk/safeguarding/adults/reviews",
+   "note": "Found by search; says the library is coordinated by the National Network. Not read."
+  },
+  {
+   "title": "Birmingham Safeguarding Adults Board - safeguarding adults reviews",
+   "publisher": "BSAB",
+   "year": "ongoing",
+   "url": "https://www.bsab.org/safeguarding-adults-reviews",
+   "note": "Returned 403 to automated fetch; Birmingham reviews not included. Worth checking by hand."
+  }
+ ]
+}
