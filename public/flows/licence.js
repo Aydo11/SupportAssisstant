@@ -29,7 +29,7 @@ export const licence = {
       <ul class="fl-tiles">${s.conds.map((c, i) => `<li class="fl-tile${c.mark === "got" ? " is-have" : c.mark === "unsure" ? " is-need" : ""}">
         <h3>Rule ${i + 1}</h3><p>On your licence: "${esc(c.text)}"</p>
         ${area(`lc-plain-${c.id}`, "In plain words", c.plain, 'maxlength="300"')}
-        ${c.plain ? `<p>${c.checked ? '<span class="pill">Checked by the worker</span>' : '<span class="pill warn">Not checked yet</span>'}</p>
+        ${c.plain ? `<p>${c.checked ? '<span class="pill">Checked by the worker</span>' : '<span class="pill AMBER">Not checked yet</span>'}</p>
           ${chips(`check:${c.id}`, [["yes", "Worker: I've checked the plain words"]], c.checked ? "yes" : "", `Rule ${i + 1}: worker check`)}
           <div class="label">Does it make sense?</div>${chips(`mark:${c.id}`, MARK, c.mark, `Rule ${i + 1}: got it or not sure`)}
           ${c.mark === "unsure" ? field(`lc-q-${c.id}`, "Your question for your probation officer (your words)", c.q, 'maxlength="160"') : ""}` : ""}
@@ -72,7 +72,7 @@ export const licence = {
     s.conds.forEach((c, i) => {
       const plain = c.plain ? ` In plain words: "${c.plain}" (${c.checked ? "checked by the worker" : "not checked by the worker yet"}).` : "";
       const mark = c.mark ? ` They said: ${c.mark === "got" ? "got it" : "not sure"}.` : "";
-      out.push({ text: `Condition ${i + 1}, as written on the licence: "${c.text}".${plain}${mark}`, who: "both", ref: `licence:${c.id}` });
+      out.push({ text: `Condition ${i + 1}, as written on the licence: "${c.text}"${/[.!?]$/.test(c.text) ? "" : "."}${plain}${mark}`, who: "both", ref: `licence:${c.id}` });
       if (c.q) out.push({ text: `Question for the probation officer, in their words: "${c.q}"`, who: "tenant", ref: `licence:${c.id}` });
     });
     return out;

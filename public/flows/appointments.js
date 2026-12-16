@@ -35,7 +35,7 @@ export const appointments = {
       <p class="fl-lead">Add each appointment. We'll put them in date order and show any that clash.</p>
       <section class="fl-apptcard" aria-labelledby="aps-h"><h2 id="aps-h">My appointments</h2>
         ${s.appts.length ? `<ul class="fl-list">${sorted(s).map((a) => `<li${s.landed === a.id ? " data-landed" : ""}><b>${esc(nameOf(a))}</b>: ${esc(whenOf(a) || "no date yet")}${a.where ? ` at ${esc(a.where)}` : ""}
-          ${clashIds.has(a.id) ? ' <span class="pill warn">Clash</span>' : ""} <button type="button" class="btn ghost sm" data-k="del" data-v="${a.id}" aria-label="Remove ${esc(nameOf(a))} ${esc(whenOf(a))}">Remove</button></li>`).join("")}</ul>`
+          ${clashIds.has(a.id) ? ' <span class="pill AMBER">Clash</span>' : ""} <button type="button" class="btn ghost sm" data-k="del" data-v="${a.id}" aria-label="Remove ${esc(nameOf(a))} ${esc(whenOf(a))}">Remove</button></li>`).join("")}</ul>`
           : '<p class="muted">Nothing yet.</p>'}</section>
       ${cl.length ? `<section class="fl-next" aria-labelledby="aps-cl"><h2 id="aps-cl">Clashes</h2><ul class="fl-list">${cl.map(([a, b]) => `<li>${esc(nameOf(a))} (${esc(whenOf(a))}) and ${esc(nameOf(b))} (${esc(whenOf(b))}) are close together.</li>`).join("")}</ul>
         <p>Ask one of the services to move it. If you can't get to a probation appointment, tell your probation officer before, not after.</p>
