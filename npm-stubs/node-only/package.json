@@ -1,0 +1,7 @@
+{
+  "name": "node-only-stub",
+  "version": "0.0.0",
+  "description": "Empty stand-in for transformers.js's Node-only parts (sharp, onnxruntime-node). Pathway only runs transformers.js in the browser. See docs/third-party.md.",
+  "license": "MIT",
+  "private": true
+}

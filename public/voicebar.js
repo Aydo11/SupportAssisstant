@@ -5,6 +5,7 @@
 // (where speech is processed and how text is stored is written there). Signing, sending, booking and changing an
 // assessment are never done by voice: they keep their own buttons.
 import { SR, MIC } from "/mic.js";
+import { ukUtterance, staysOnDevice } from "/stt.js";
 import { transcriptParts } from "/recap.js";
 import { COMMANDS, matchCommand, pickFlow, spokenAction, openSuggestions, spokenLines } from "/voiceflow.js";
 import { FLOWS } from "/activity.js";
@@ -19,7 +20,7 @@ export function speak(lines, { onEnd = () => {} } = {}) {
   if (!s || !globalThis.SpeechSynthesisUtterance) return false;
   s.cancel();
   const said = spokenLines(lines);
-  said.forEach((t, i) => { const u = new SpeechSynthesisUtterance(t); u.lang = "en-GB"; u.rate = 0.95; if (i === said.length - 1) u.onend = onEnd; s.speak(u); });
+  said.forEach((t, i) => { const u = ukUtterance(t); if (i === said.length - 1) u.onend = onEnd; s.speak(u); });
   if (!said.length) onEnd();
   return true;
 }
@@ -65,7 +66,7 @@ export function voiceBar(ctx) {
   const fmt = () => { const s = started ? Math.floor((Date.now() - started) / 1000) : 0; return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
   const say = (html) => { out = html; said = ""; draw(); }; // said reset: the same message twice is announced twice
   const consentHtml = () => `<div class="vb-consent" role="group" aria-labelledby="vb-c-h"><h3 id="vb-c-h">Live transcript: ask first</h3>
-    <p>The conversation is turned into text as you talk. The browser's speech service does this, so audio may go online. You both need to agree. You can stop at any time.</p>
+    <p>${staysOnDevice() ? "The conversation is turned into text on this phone or laptop as you talk. Stays on this device: no sound is sent anywhere." : "The conversation is turned into text as you talk. The browser's speech service does this, so audio may go online."} You both need to agree. You can stop at any time.</p>
     <p class="act-warn">Practice and demo records only until the data protection check (DPIA) is signed off.</p>
     <label class="tick"><input type="checkbox" data-vb-ok="tenant"${V.consent?.tenant ? " checked" : ""}> ${esc(first)} agrees</label>
     <label class="tick"><input type="checkbox" data-vb-ok="worker"${V.consent?.worker ? " checked" : ""}> I agree (${esc(me || "worker")})</label>
@@ -85,16 +86,19 @@ export function voiceBar(ctx) {
     <div class="row"><button type="button" class="btn" data-vb="addact">Add to What we agreed</button><button type="button" class="btn ghost" data-vb="cancel">Cancel</button></div></div>`);
 
   // ---------- Listening ----------
-  const stopRec = () => { const r = rec; rec = null; clearInterval(tick); preview = ""; if (r) { r.onresult = r.onend = r.onerror = r.onstart = null; try { r.abort(); } catch {} } };
+  // Stop and Pause keep the words already said: they can arrive a moment later (on-device voice works them out after a pause).
+  // drop: leaving the page, so nothing lands in a box on another screen.
+  const stopRec = (drop) => { const r = rec; rec = null; clearInterval(tick); preview = ""; if (r) { r.onend = r.onerror = r.onstart = null; if (drop) r.onresult = null; try { drop ? r.abort() : r.stop(); } catch {} } };
   const listen = (kind) => {
     if (!SR) return toast("Voice isn't available in this browser. Type instead.");
     stopSpeaking(); stopRec(); paused = ""; mode = kind; state = "Waiting for the microphone…";
     const r = (rec = Object.assign(new SR(), { lang: "en-GB", continuous: kind === "dictate" || kind === "live", interimResults: true, maxAlternatives: 1 }));
     let cursor = 0;
     r.onstart = () => { state = "Listening"; started = Date.now(); tick = setInterval(() => { const t = el.querySelector(".vb-time"); if (t) t.textContent = fmt(); }, 1000); draw(); };
-    r.onresult = (e) => { const p = transcriptParts(e.results, cursor); cursor = p.cursor; preview = p.interim; if (p.final) heard(kind, p.final); else draw(); };
+    r.onresult = (e) => { const p = transcriptParts(e.results, cursor); cursor = p.cursor; if (rec !== r) { if (p.final && (kind === "dictate" || kind === "live")) heard(kind, p.final); return; } // late words after Stop: kept; a late command: ignored
+      preview = p.interim; if (p.final) heard(kind, p.final); else draw(); };
     r.onerror = (e) => { if (e.error === "aborted") return; const was = kind; stopRec(); mode = ""; if (was === "dictate" || was === "live") paused = was;
-      say(`<p class="recap-state">Try again. ${e.error === "not-allowed" || e.error === "service-not-allowed" ? "The microphone is blocked: allow it in the browser, or type instead." : e.error === "network" ? "The connection dropped." : e.error === "no-speech" ? "No words came through." : "Speech stopped."} What came through is kept.</p>
+      say(`<p class="recap-state">Try again. ${e.error === "not-allowed" || e.error === "service-not-allowed" ? "The microphone is blocked: allow it in the browser, or type instead." : e.error === "network" ? (staysOnDevice() ? "The voice tool couldn't get ready: check the internet (only needed the first time)." : "The connection dropped.") : e.error === "no-speech" ? "No words came through." : "Speech stopped."} What came through is kept.</p>
         <div class="row"><button type="button" class="btn sm" data-vb="${was === "command" || was === "action" ? was : "resume"}">Try again</button><button type="button" class="btn ghost sm" data-vb="type">Type instead</button></div>`); };
     r.onend = () => { if (rec !== r) return; const was = mode; stopRec(); mode = ""; if (was === "dictate" || was === "live") paused = was; draw(); }; // a long silence ends it: Resume carries on
     draw();
@@ -164,7 +168,7 @@ export function voiceBar(ctx) {
   // The box the tenant's answer goes into: the last one tapped on this screen (never the bar's own boxes).
   const onFocus = (e) => { if (e.target.matches?.(FIELD) && !el.contains(e.target) && e.target.id !== "tell") lastField = e.target; };
   document.addEventListener("focusin", onFocus);
-  const end = () => { stopRec(); stopSpeaking(); document.removeEventListener("focusin", onFocus); };
+  const end = () => { stopRec(true); stopSpeaking(); document.removeEventListener("focusin", onFocus); };
   addEventListener("hashchange", end, { once: true });
   addEventListener("pagehide", end, { once: true });
   draw();

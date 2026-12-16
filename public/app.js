@@ -31,7 +31,8 @@ import { liveWording, writeUpWarnings, noteFlags, visitFlags, flagRollup, diff }
 import { tellCard, wireTellKind, fillFromTell, unchecked, takeCarry, reviewHtml, wireReview } from "/tellui.js";
 import { KIND, suggestionRows, gapQuestions } from "/tell.js";
 import { runRecap } from "/recap.js";
-import { wireMics } from "/mic.js";
+import { wireMics, refreshSR } from "/mic.js";
+import { ENGINES, engineChoice, setEngineChoice, has as voiceHas, prepare, isKept, readyText } from "/stt.js";
 import { fixList, gatherProblems } from "/fixlist.js";
 import { post, quickAsks, wireAsks, aiIntroOnce, aiTrouble, troubleHtml, wireTrouble } from "/aiui.js";
 import { oversight, wireOversight, itemsFor, itemList, sgStrip, byUrgency, planItems, isSafeguarding, urgency, needsGroups, needsWord, NEEDS_PEOPLE, NEEDS_EACH } from "/oversight.js";
@@ -2411,8 +2412,31 @@ async function settingsPage() {
     ${[["profile", "Profile layout", "How a resident's page is laid out.", PROFILES, look().profile]]
       .map(([g, h, hint, opts, on]) => `<div class="stack dz-g"><h3 id="dz-${g}">${h}</h3><div class="muted">${hint}</div>
         <div class="dz-pick" role="group" aria-labelledby="dz-${g}">${opts.map(([v, l, d]) => `<button type="button" class="dz-opt" data-dz="${g}" data-v="${v}" aria-pressed="${on === v}">${dzPreview(g, v)}<b>${esc(l)}</b><span>${esc(d)}</span></button>`).join("")}</div></div>`).join("")}</div>
+  <div class="card" id="voice-set"><h2>Voice</h2><div class="muted">How speech is turned into text when you tap a microphone, Dictate or the voice recap. Saved on this device. Typing always works.</div>
+    <div class="seg" role="group" aria-label="Voice tool">${ENGINES.map(([k, l]) => `<button type="button" data-voice-eng="${k}" aria-pressed="${engineChoice() === k}">${l}</button>`).join("")}</div>
+    <p class="muted" id="voice-what"></p>
+    <div class="row"><button type="button" class="btn ghost" id="voice-get">Get the voice tool ready now</button></div><p class="muted" id="voice-state" role="status"></p></div>
   <div class="card"><h2>Help tips</h2><label class="check"><input type="checkbox" id="walk-nudge"${nudgesOn() ? " checked" : ""}><span>Help tips: a "Need a hand?" bubble if I stop on a session step for 2 minutes, and an idea line on session steps</span></label></div></div></div></div>`;
   app.querySelector("#walk-nudge").onchange = (e) => setNudges(e.target.checked);
+  // Voice: on this device (the default) or the browser's own speech service (stt.js). Getting ready is about 42 MB, once.
+  const drawVoice = async () => {
+    const k = engineChoice(), h = voiceHas(), kept = h.device && await isKept();
+    app.querySelectorAll("[data-voice-eng]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.voiceEng === k));
+    app.querySelector("#voice-what").textContent = k === "browser"
+      ? (h.browser ? "Browser voice: in Chrome and Edge the sound goes to Google or Microsoft to be turned into text. Only use it if the voice tool on this device won't work." : "This browser has no voice of its own, so the voice tool on this device is used.")
+      : !h.device ? "This browser can't run the voice tool. Type instead, or use the microphone on your keyboard."
+      : `Stays on this device: no sound is sent anywhere. ${kept ? "The voice tool is ready on this device, and works with no signal." : "The first time, it gets the voice tool: about 42 MB, once. After that it works with no signal."}`;
+    app.querySelector("#voice-get").hidden = k === "browser" || !h.device || kept;
+  };
+  app.querySelectorAll("[data-voice-eng]").forEach((b) => (b.onclick = () => { setEngineChoice(b.dataset.voiceEng); refreshSR(); drawVoice(); toast(`Voice: ${b.textContent}`); }));
+  app.querySelector("#voice-get").onclick = async (e) => {
+    const st = app.querySelector("#voice-state"); e.target.disabled = true; st.textContent = "Getting the voice tool ready…";
+    let tenth = -1; // a new line every 10%, so screen readers are not flooded
+    try { await prepare(({ loaded, total }) => { const t = Math.floor((loaded / total) * 10); if (t !== tenth) { tenth = t; st.textContent = readyText(loaded, total); } }); st.textContent = "The voice tool is ready. It stays on this device."; }
+    catch { st.textContent = "The voice tool couldn't get ready. Check the internet, then try again."; }
+    e.target.disabled = false; drawVoice();
+  };
+  drawVoice();
   const face = staffPhotoUrl(u.name) ? `<img class="avatar xxl" src="${staffPhotoUrl(u.name)}" alt="${esc(u.name)}">` : `<span class="avatar xxl${tint(u.name)}">${esc(initials(u.name))}</span>`;
   photoPicker(app.querySelector("#me-photo"), face, { path: "/api/staff-photo", body: {}, consent: false, current: staffPhotoUrl(u.name), done: () => dispatchEvent(new HashChangeEvent("hashchange")) });
   app.querySelectorAll("[data-theme-pick]").forEach((b) => (b.onclick = () => {
@@ -2517,7 +2541,7 @@ async function settingsPage() {
   <form class="card" id="check-set"><h2>How notes are checked before signing</h2><div class="muted">For the whole organisation. Safeguarding, the required checks and the score out of 20 stay in both.</div>
     <div class="choices" role="radiogroup" aria-label="How notes are checked">${choice("cmode", "words", "Word counts: each box needs its minimum words (today's rule)", set.checkMode !== "facts")}${choice("cmode", "facts", "Fact checks: no word minimums; signing waits for a missing fact (who, what, when, outcome), a contradiction, or a claim nothing supports", set.checkMode === "facts")}</div>
     <div class="row"><button class="btn">Save</button></div></form>
-  <form class="card" id="live-set"><h2>Live transcript in sessions</h2><div class="muted">Off unless you turn it on. When on, a worker can turn the conversation into text during a session, only after the tenant and the worker each tick that they agree. The browser's speech service does the listening, so audio may go online. Only what the worker keeps goes in the note.</div>
+  <form class="card" id="live-set"><h2>Live transcript in sessions</h2><div class="muted">Off unless you turn it on. When on, a worker can turn the conversation into text during a session, only after the tenant and the worker each tick that they agree. Pathway's own voice tool does the listening on the worker's phone or laptop, so the sound stays on that device. A worker who picks Browser voice in their Settings uses the browser's speech service instead, and audio may then go online. Only what the worker keeps goes in the note.</div>
     <div class="alert">Data protection: do not use this for real tenants until the DPIA for live transcription is signed off. Practice and demo records only.</div>
     <label class="tick"><input type="checkbox" id="c-live"${set.liveTranscript ? " checked" : ""}> Allow live transcripts</label><div class="row"><button class="btn">Save</button></div></form>
   <form class="card" id="oncall-set"><h2>On-call number</h2><div class="muted">Shown on every Session guide, next to 999, so workers know who to ring when they are worried.</div>

@@ -10,9 +10,14 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.19.0",
+    "@huggingface/transformers": "^4.3.2",
     "pdfjs-dist": "^6.5.438",
     "zod": "^4.6.7"
   },
   "private": true,
-  "type": "module"
+  "type": "module",
+  "overrides": {
+    "sharp": "file:../../../npm-stubs/node-only",
+    "onnxruntime-node": "file:../../../npm-stubs/node-only"
+  }
 }

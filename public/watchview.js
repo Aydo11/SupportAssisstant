@@ -5,6 +5,7 @@
 // Data and rules: videolib.js. It records what was practised (recordWatch) and nothing else: no outcome, risk or progress.
 import { judge, captionAt } from "/videolib.js";
 import { recordWatch } from "/activity.js";
+import { ukUtterance } from "/stt.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const MODES = [["show", "Show me"], ["together", "Try together"], ["mine", "My turn"], ["skip", "Skip to the real task"]];
@@ -21,7 +22,7 @@ export function openWatch(host, ctx) {
   let timer = 0, vid = null, lastCap = "";
   const $ = (s) => dlg.querySelector(s);
   const D = () => S.v.decision;
-  const speak = (text) => { if (!S.read || !text || !window.speechSynthesis) return; speechSynthesis.cancel(); speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(text), { lang: "en-GB", rate: 0.9 })); };
+  const speak = (text) => { if (!S.read || !text || !window.speechSynthesis) return; speechSynthesis.cancel(); speechSynthesis.speak(ukUtterance(text, 0.9)); };
 
   // ---------- The clip: a real video, or (missing file, no signal) the poster or a calm card with the captions on a timer ----------
   const caps = () => S.v.captions[S.clip];
