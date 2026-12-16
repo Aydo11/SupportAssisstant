@@ -60,6 +60,8 @@ import { linesOf, matchLines } from "./councillist.js";
 import { zipStream } from "./packzip.js";
 import { wholeFile, wholeCsv, wholePdfBlocks, coveredTo } from "./public/wholefile.js";
 import { makePdf } from "./public/pdfwrite.js";
+import { vendorFile, VENDOR_SHELL } from "./vendor.js";
+import { checkAgree } from "./public/agree.js";
 import { weekReport, mondayOf, lastWeek } from "./weekly.js";
 import { planOp, planView, planLine, activePlan } from "./public/staffplan.js";
 import { checkReview, saveReview, signOffReview, lateEntry, afterReview } from "./public/review.js";
@@ -646,6 +648,16 @@ const routes = {
     (s.proofs ??= []).push(proof);
     save();
     return proof;
+  },
+  // The tenant agrees their support plan or a material sheet (public/agree.js). The signature is kept as a proof (stamped,
+  // fingerprinted, never overwritten); choosing not to sign is kept with the reason. Append-only, with the worker's name.
+  "POST /api/agree": (r, b, _, me) => {
+    const a = checkAgree(b), at = new Date().toISOString();
+    const proof = a.png && routes["POST /api/proofs"](r, { by: me.name, name: `Signature - ${a.label.replace(/[^\w -]+/g, "")} - ${at.slice(0, 10)}.png`, type: "image/png", data: a.png.toString("base64"), folder: "proof" });
+    const rec = { what: a.what, label: a.label, name: a.name, at, by: me.name, ...(proof ? { file: proof.file } : { declined: true, reason: a.reason }) };
+    (state(r.id).agreements ??= []).push(rec);
+    save();
+    return rec;
   },
   // Move to a folder or link to a session. Never touches, copies or deletes the file: stored as an event with who and when.
   "POST /api/files": (r, b) => {
@@ -2327,6 +2339,8 @@ createServer(async (req, res) => {
     if (VENDOR[url.pathname]) { res.writeHead(200, { "content-type": TYPES[extname(url.pathname)], "cache-control": "no-cache" }); return res.end(readFileSync(join(ROOT, "node_modules", VENDOR[url.pathname]))); }
     // Where the voice tool's model comes from. VOICE_MODEL_HOST: a self-hosted copy (a web address ending in /), instead of Hugging Face.
     if (url.pathname === "/stt-config.json") return send(200, { host: process.env.VOICE_MODEL_HOST || "https://huggingface.co/", model: process.env.VOICE_MODEL || "onnx-community/whisper-tiny.en" });
+    const lib = vendorFile(url.pathname); // npm packages' browser files (vendor.js), only those listed
+    if (lib) { res.writeHead(200, { "content-type": TYPES[extname(lib)] || "application/octet-stream", "cache-control": "no-cache" }); return res.end(readFileSync(lib)); }
     const file = normalize(join(ROOT, "public", url.pathname === "/" ? "index.html" : url.pathname));
     if (!file.startsWith(join(ROOT, "public")) || !existsSync(file)) return send(404, "Not found", "text/plain");
     // Watch and try clips (public/videos/): phones only play video sent in parts (Range). shortcut: reads the whole file, fine for short clips.

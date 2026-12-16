@@ -30,6 +30,7 @@ function wrap(text, size, width) {
 
 // blocks: { page } starts a new page; { mark: key } on any block records its page number in marks[key].
 // blocks: { h1 }, { h2, band? (true: brand fill; "soft": pale band with a brand edge) }, { p, muted?, bold?, color?: [r,g,b], size? }, { table: [[...head], ...rows], widths? }, { gap }.
+// { img: JPEG bytes (Uint8Array), w, h (its pixels), width? (points, default 200) }: a picture, such as a signature.
 // A table cell is text, or { s, bold?, strike?, color?, size? } (strike draws a line through the words), or { box: true } (a tick box).
 const rgb = (c) => (c ? `${c.join(" ")} rg` : null);
 export function makePdf(blocks, footer = "", marks = {}) {
@@ -38,8 +39,10 @@ export function makePdf(blocks, footer = "", marks = {}) {
   const page = () => { if (ops.length) pages.push(ops); ops = []; y = TOP; };
   const text = (s, x, size, bold = false, grey = false, color = null) => ops.push(`BT ${rgb(color) ?? fill(grey ? C.muted : C.ink)} /F${bold ? 2 : 1} ${size} Tf ${x} ${y} Td (${esc(s)}) Tj ET`);
   const need = (h) => { if (y - h < BOTTOM) page(); };
+  const imgs = [];
   for (const b of blocks) {
     if (b.page) { page(); continue; }
+    if (b.img) { const dw = Math.min(b.width ?? 200, W - 2 * M), dh = dw * b.h / b.w; need(dh + 8); ops.push(`q ${dw} 0 0 ${dh} ${M} ${y - dh} cm /Im${imgs.length} Do Q`); imgs.push(b); y -= dh + 8; continue; }
     if (b.mark) { need(60); marks[b.mark] = pages.length + 1; }
     if (b.gap) { y -= b.gap; continue; }
     if (b.h1 != null) { for (const l of wrap(b.h1, 19, W - 2 * M)) { need(30); text(l, M, 19, true); y -= 23; } ops.push(`${fill(C.brand)} ${M} ${y + 11} 44 2.5 re f`); y -= 5; continue; }
@@ -79,6 +82,9 @@ export function makePdf(blocks, footer = "", marks = {}) {
   page();
   // Objects: 1 catalog, 2 pages, 3 and 4 fonts, then a page and its content for each page.
   const objs = ["<< /Type /Catalog /Pages 2 0 R >>", "", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"];
+  // Pictures next (objects 5 on), as JPEG (DCTDecode). The PDF is built as one byte per character.
+  for (const b of imgs) objs.push(`<< /Type /XObject /Subtype /Image /Width ${b.w} /Height ${b.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${b.img.length} >>\nstream\n${Array.from(b.img, (c) => String.fromCharCode(c)).join("")}\nendstream`);
+  const xobj = imgs.length ? ` /XObject << ${imgs.map((_, k) => `/Im${k} ${k + 5} 0 R`).join(" ")} >>` : "";
   const kids = [];
   pages.forEach((p, i) => {
     // Header: a brand strip, "Pathway" and the title on every page. Footer: a rule, the footer words, page x of y on the right.
@@ -88,7 +94,7 @@ export function makePdf(blocks, footer = "", marks = {}) {
       `${stroke(C.line)} 0.5 w ${M} ${H - 32} m ${W - M} ${H - 32} l S 1 w`];
     const foot = [`${stroke(C.line)} 0.5 w ${M} 46 m ${W - M} 46 l S 1 w`, `BT ${fill(C.muted)} /F1 8 Tf ${M} 32 Td (${esc(footer)}) Tj ET`, right(pg, 8, 32, C.muted)];
     const stream = [...head, ...p, ...foot].join("\n");
-    objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Contents ${objs.length + 2} 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> >>`);
+    objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Contents ${objs.length + 2} 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >>${xobj} >> >>`);
     kids.push(`${objs.length} 0 R`);
     objs.push(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
   });

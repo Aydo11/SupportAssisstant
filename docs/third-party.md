@@ -72,6 +72,16 @@ for speaker labelling on the web, so it would need building from source with Ems
 - Used for: drawing PDFs in the file viewer (`public/viewer.js`). `server.js` serves `build/pdf.min.mjs` and `build/pdf.worker.min.mjs` from `node_modules` at `/pdfjs/`, never from a CDN, and `public/sw.js` keeps them for offline use.
 - Brings in, optional and not served: `@napi-rs/canvas` (MIT, for Node only).
 
+## Reader, search and signature
+
+Open-source packages Pathway uses in the browser. Served by the app itself (`vendor.js`), never from a CDN. One per line.
+
+- tesseract.js (Apache-2.0) https://github.com/naptha/tesseract.js - reads the words on a photo of a letter, on the device
+- tesseract.js-core (Apache-2.0) https://github.com/naptha/tesseract.js-core - the reading engine tesseract.js runs
+- @tesseract.js-data/eng (MIT) https://github.com/naptha/tessdata - English word data for the reader (4.0.0_best_int)
+- minisearch (MIT) https://github.com/lucaong/minisearch - fast search on the device, with typos and word starts
+- signature_pad (MIT) https://github.com/szimek/signature_pad - the tenant signs their plan or a sheet on the screen
+
 ## Already in Pathway before
 
 | What | Licence | Where from |

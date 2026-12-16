@@ -27,13 +27,14 @@ export function openMaterial(m0, opts) {
     : mode === "edit" ? btn("mt-edit-save", `${icon("check", 18)} Save changes`, "") + btn("mt-cancel", "Cancel")
     : opts.preview ? btn("mt-pdf", `${icon("download", 18)} Download PDF`, "")
     : btn("mt-fill", `${icon("note", 18)} Fill in together`, "") + btn("mt-pdf", `${icon("download", 18)} Download PDF`) + btn("mt-save", `${icon("folder", 18)} Save to their file`);
-  const tools = () => mode !== "view" ? "" : btn("mt-big", big ? "Normal size" : `${icon("device", 18)} Show ${esc(first || "them")}`, "ghost sm") + (opts.preview ? "" : btn("mt-edit", `${icon("note", 18)} Edit`, "ghost sm"));
+  const tools = () => mode !== "view" ? "" : btn("mt-big", big ? "Normal size" : `${icon("device", 18)} Show ${esc(first || "them")}`, "ghost sm") + (opts.preview ? "" : btn("mt-edit", `${icon("note", 18)} Edit`, "ghost sm"))
+    + (opts.agree && !opts.preview ? btn("mt-agree", `${icon("check", 18)} Sign to agree`, "ghost sm") : "");
   const draw = () => {
     dlg.className = `mt-dlg${big ? " mt-big" : ""}${mode !== "view" ? ` mt-${mode}` : ""}`;
     dlg.innerHTML = `<div class="mt-top"><div class="grow"><b>${esc(m.name)}</b>${mode === "fill" ? ` <span class="muted">· Fill in together</span>` : mode === "edit" ? ` <span class="muted">· Change the words</span>` : ""}</div>
         ${tools()}<button type="button" class="icon-btn" id="mt-x" aria-label="Close">${icon("close")}</button></div>
       <div class="mt-body">${mode === "fill" ? `<div class="muted mt-help">Type in the boxes together. What ${esc(first || "they")} types is kept exactly.</div>` : ""}
-        ${sheetHtml(m, { fill, mode, services, serviceHtml: opts.serviceHtml, first, icon })}</div>
+        ${sheetHtml(m, { fill, mode, services, serviceHtml: opts.serviceHtml, first, icon })}${mode === "view" && opts.agreed?.(m.name) ? `<p class="mt-agreed"><b>${esc(opts.agreed(m.name))}</b></p>` : ""}</div>
       <div class="mt-bar" role="group" aria-label="Sheet actions"><div class="mt-bar-in">${bar()}</div></div>`;
     const $ = (s) => dlg.querySelector(s), on = (s, f) => $(s)?.addEventListener("click", f);
     on("#mt-x", () => dlg.close());
@@ -41,6 +42,7 @@ export function openMaterial(m0, opts) {
     on("#mt-fill", () => { mode = "fill"; big = false; draw(); $("[data-fill]")?.focus(); });
     on("#mt-edit", () => { mode = "edit"; big = false; draw(); $("[data-edit]")?.focus(); });
     on("#mt-cancel", () => { mode = "view"; draw(); });
+    on("#mt-agree", () => opts.agree(m.name).addEventListener("close", () => { draw(); $("#mt-agree")?.focus(); }));
     on("#mt-pdf", () => { downloadPdf(pdfName(false), sheetBlocks(m, { fill, services, first }), `Pathway session material. ${sourceLabel(m)}.`); toast("PDF downloaded"); });
     on("#mt-save", async (e) => { e.currentTarget.disabled = true; if (await opts.toProofs?.(pdfFile(false))) toast("Saved to their Proofs"); draw(); });
     on("#mt-edit-save", () => {
