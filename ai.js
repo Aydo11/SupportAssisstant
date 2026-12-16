@@ -213,6 +213,11 @@ export function readJson(text, schema) {
 
 // files: [{ type: "application/pdf" | "image/png" | "image/jpeg", data: base64 }], sent before the text.
 // Workers see a plain sentence, never the raw API error.
+// No file in Proofs yet: the note must not say proof is saved, even when the worker's recap said so (audit 3.10).
+export const notSavedYet = (text) => String(text ?? "")
+  .replace(/\(([^()]*?) saved (?:to|in) proofs?\)/gi, "($1: still to be saved to Proofs, not saved yet)")
+  .replace(/\b(and )?saved (a |the )?([\w ]{1,40}?) (?:to|in) proofs?\b/gi, (_, and, a, what) => `${and ?? ""}${a ?? ""}${what} is still to be saved to Proofs (not saved yet)`)
+  .replace(/\b(?:is|was|are|were) saved (?:to|in) proofs?\b/gi, "is still to be saved to Proofs (not saved yet)");
 export function plainAiError(e) {
   const m = String(e?.message ?? ""), st = e?.status;
   if (/credit balance/i.test(m)) return "The AI is not available right now: the AI account needs more credit. Your work is saved. Tell your admin, or carry on without the AI.";

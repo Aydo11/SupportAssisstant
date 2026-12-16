@@ -198,3 +198,12 @@ test("server: POST /api/tell fills from the words in mock mode, keeps the quote 
   assert.equal(after.notes.length, before.notes.length);
   assert.equal((await call("/api/tell", { id: "robin", text: "" })).status, 400);
 });
+
+test("No proof saved: the note says the screenshot is still to be saved, not saved", async () => {
+  const { notSavedYet } = await import("./ai.js");
+  assert.equal(notSavedYet("We got an email and saved a screenshot to proofs."), "We got an email and a screenshot is still to be saved to Proofs (not saved yet).");
+  assert.equal(notSavedYet("A screenshot is saved to proofs."), "A screenshot is still to be saved to Proofs (not saved yet).");
+  assert.match(notSavedYet("Registered (email screenshot saved to Proofs)."), /still to be saved to Proofs, not saved yet/);
+  assert.equal(notSavedYet("Dee agreed to a screenshot being saved to proofs."), "Dee agreed to a screenshot being saved to proofs.");
+});
+

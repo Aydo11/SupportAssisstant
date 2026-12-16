@@ -136,6 +136,7 @@ export function reviewHtml({ rows = [], clashes = [], asks = [], first = "they" 
   const n = rows.length + clashes.length + asks.length;
   return `<p class="sr">Review suggestions: ${n} to check.</p><section class="rv" aria-labelledby="rv-h" aria-live="off"><h3 id="rv-h">Review suggestions</h3>
     <p class="muted">Nothing is kept until you keep it. Safeguarding always goes through the safeguarding steps below.</p>
+    ${rows.length > 1 ? `<div class="row"><button type="button" class="btn sm" data-rv-keepall>Keep all ${rows.filter((r) => r.key !== "words").length} suggestions</button><span class="muted">Read them first. Exact words are left for you to check one by one.</span></div>` : ""}
     ${asks.length ? `<div class="rv-sec rv-asks"><h4>Questions</h4>${asks.map((q, i) => `<div class="rv-ask"><p>${esc(q)}</p>${/still a draft/.test(q)
       ? `<div class="row"><button type="button" class="btn ghost sm" data-rv-status="draft">Still a draft</button><button type="button" class="btn ghost sm" data-rv-status="sent">Sent today</button></div>`
       : `<button type="button" class="btn ghost sm" data-rv-who="${i}">Add who and when</button>`}</div>`).join("")}</div>` : ""}
@@ -157,6 +158,9 @@ export function wireReview(out, app, { onDone = () => {}, onUse = () => {}, toas
     row.querySelector("[data-rv-drop]").onclick = () => { all.forEach((k) => mark(k)?.querySelector("[data-tell-clear]")?.click()); settle(row, "dropped"); onDone(); };
     row.querySelector("[data-rv-edit]").onclick = () => { const el = box(key); el?.closest("details:not([open])")?.setAttribute("open", ""); el?.scrollIntoView({ block: "center" }); el?.focus(); settle(row, "edit"); };
   });
+  // Keep all: the same as pressing each Keep, except exact quotes, which the worker confirms one by one.
+  const all = out.querySelector("[data-rv-keepall]");
+  if (all) all.onclick = () => { out.querySelectorAll('.rv-row[data-rv]:not([data-rv="words"]) [data-rv-keep]:not(:disabled)').forEach((b) => b.click()); all.disabled = true; all.textContent = "✓ Kept"; };
   out.querySelectorAll("[data-clash]").forEach((row) => {
     row.querySelector("[data-clash-keep]").onclick = () => { settle2(row, "Kept what was on file."); };
     row.querySelector("[data-clash-use]").onclick = (e) => { onUse(row.dataset.clash, e.currentTarget.dataset.clashUse); settle2(row, "Changed to what you said."); };
