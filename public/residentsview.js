@@ -136,7 +136,7 @@ export async function residentsList({ app, api, user, toast, fail, icon, links =
   const sub = one && prop ? `<a href="#/property/${enc(prop.id)}">Rooms and address</a>` : one && worker && lead ? `<a href="#/worker/${enc(worker)}">Worker audit</a>`
     : `${esc(viewName === "these filters" ? "Filtered" : viewName)} · ${plural(d.choices.properties.length, "house")} · ${plural(d.choices.workers.length, "key worker")}`;
   const HEAD = [["Name", "name"], ["House and room", "property"], ["Key worker", "worker"], ["Last seen", "contact"], ["Next visit", ""], ["Status", ""]];
-  const head = HEAD.map(([h, k]) => `<th scope="col">${k ? `<button type="button" class="sort" data-sort="${k}" aria-label="Sort by ${h}">${h}${sort === k && q.get("sort") ? (dir === "desc" ? " ▼" : " ▲") : ""}</button>` : h}</th>`).join("");
+  const head = HEAD.map(([h, k]) => `<th scope="col"${k === "worker" ? ' class="pp-kw-h"' : ""}>${k ? `<button type="button" class="sort" data-sort="${k}" aria-label="Sort by ${h}">${h}${sort === k && q.get("sort") ? (dir === "desc" ? " ▼" : " ▲") : ""}</button>` : h}</th>`).join("");
   const cols = HEAD.length + (lead ? 1 : 0);
   // Group headings: the house (opens its rooms), the key worker or the status, with how many of them.
   const STATUS = { attention: "Needs you now", today: "Due today", week: "On track", "": "Moved out" };

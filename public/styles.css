@@ -805,6 +805,8 @@ form.login-card{animation:up .35s cubic-bezier(.2,.8,.2,1) both}
 .rsl-ask{border-top:1px solid var(--line);padding-bottom:10px}.rsl-ask:first-of-type{border-top:0}
 @media (max-width:640px){.rsl-flag{grid-template-columns:1fr;gap:4px}}
 .tbl.num.rsl-tbl th:nth-child(n+2){min-width:72px}.tbl.num.rsl-tbl td:first-child{min-width:170px}
+/* Tablet: tighter cells so the last column (the GREEN · AMBER · RED counts) fits instead of scrolling off the card */
+@media (min-width:768px) and (max-width:1023px){.tbl.rsl-tbl :is(th,td){padding-left:8px;padding-right:8px}.tbl.num.rsl-tbl td:first-child{min-width:140px}.rsl-mix{gap:2px}}
 .nowrap{white-space:nowrap}
 
 /* Settings > Form codes: one provider per block; rows stack on phones. */
