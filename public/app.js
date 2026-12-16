@@ -19,6 +19,7 @@ import { roommatchSettings, canRoomMatch } from "/roommatchview.js";
 import { workerLabel, holders, workerSelect } from "/staff.js";
 import { headHtml, wireHead, mapHtml, wireMap, planLine, sessionList, todoView, todoCount, exportMenuHtml, wireExports, exportCard, exportOne, printDoc, exportRisks, wholeFileDialog } from "/actions.js";
 import { audit as auditPage, auditReason } from "/auditview.js";
+import { auditList, byProperty, auditDue, AUDIT_SORTS, AUDIT_DAYS } from "/auditlist.js";
 import { residentWording, wordingCard, wireWording } from "/wordingview.js";
 import { supportLog } from "/logview.js";
 import { dayAuditPage, daySummary, todayCard } from "/dayview.js";
@@ -2565,13 +2566,46 @@ async function filesPage() {
 
 // ---------- Audits: every resident's file audit ----------
 async function auditsPage() {
-  const list = [...residents].sort((a, b) => ({ RED: 0, AMBER: 1, GREEN: 2 }[a.audit?.rag] ?? -1) - ({ RED: 0, AMBER: 1, GREEN: 2 }[b.audit?.rag] ?? -1));
+  // The filters live in the address (replaced as you type, so Back from an audit comes back to the same search).
+  const p = Object.fromEntries(new URLSearchParams(location.hash.split("?")[1] ?? ""));
   const n = (k) => residents.filter((r) => (r.audit?.rag ?? "none") === k).length;
+  const uniq = (k) => [...new Set(residents.map((r) => r[k]).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const sel = (k, label, opts) => `<label class="cl-f"><span>${label}</span><select data-au="${k}">${opts.map(([v, l]) => `<option value="${esc(v)}"${(p[k] ?? "") === v ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`;
   app.innerHTML = `<div class="au-list"><div class="au-head"><div><p class="au-k">Audits · every resident's file · ${residents.length} residents</p><h1>Audits</h1></div><div class="row"><a class="btn" href="#/dayaudit">Today's audit</a><a class="btn ghost" href="#/workers">Workers</a><a class="btn ghost" href="#/supportlog">Analyse support log</a></div></div>
-  <div class="au-counts"><div><b>${n("none")}</b><span class="pill soft">Not audited</span></div>${["RED", "AMBER", "GREEN"].map((k) => `<div><b>${n(k)}</b>${rag(k)}</div>`).join("")}</div><div class="muted">Not yet audited first, then RED, AMBER, GREEN.</div>
-  <div class="card"><div class="scroll"><table class="tbl au-tbl"><tr><th>Resident</th><th>Worker</th><th>Result</th><th>Date</th><th><span class="sr">Open</span></th></tr>
-  ${list.map((r) => `<tr><td><a href="#/residents/${r.id}/audit">${esc(r.name)}</a></td><td data-l="Key worker">${esc(workerLabel(r))}</td><td>${r.audit ? `${rag(r.audit.rag, ` ${r.audit.total}/20`)}${auditReason(r.audit) ? `<div class="muted">${esc(auditReason(r.audit))}</div>` : ""}` : `<span class="pill soft">Not audited</span>`}</td><td data-l="Audited">${r.audit ? esc(nice(r.audit.today)) : "–"}</td><td><a href="#/audit/${r.id}">${r.audit ? "Open" : "Run audit"}</a>${r.audit?.version === 2 ? ` · <button type="button" class="linkish" data-tochat="${esc(r.id)}">Send to chat</button>` : ""}</td></tr>`).join("")}</table></div></div></div>`;
-  app.querySelectorAll("[data-tochat]").forEach((b) => (b.onclick = () => { const r = find(b.dataset.tochat); sendToChat({ kind: "audit", id: r.id }, { toast, keyWorker: r.worker }).catch(fail); }));
+  <div class="au-counts"><div><b>${n("none")}</b><span class="pill soft">Not audited</span></div>${["RED", "AMBER", "GREEN"].map((k) => `<div><b>${n(k)}</b>${rag(k)}</div>`).join("")}</div>
+  <div class="au-tools"><form class="pp-tools" role="search" id="au-form"><div class="cl-search">${icon("search", 18)}<label class="sr" for="au-q">Search residents</label><input id="au-q" type="search" value="${esc(p.q ?? "")}" placeholder="${matchMedia("(max-width: 767px)").matches ? "Name, room, property or worker" : "Search by name, room, property or key worker"}" autocomplete="off" enterkeyhint="search"></div></form>
+    <details class="au-fold"${matchMedia("(min-width: 768px)").matches || ["property", "rag", "worker", "due", "sort", "group"].some((k) => p[k]) ? " open" : ""}><summary class="btn ghost sm">Filters and sort</summary><div class="sf-filters au-filters">${sel("property", "Property", [["", "All properties"], ...uniq("property").map((x) => [x, x])])}
+    ${sel("rag", "Result", [["", "Any result"], ["RED", "RED"], ["AMBER", "AMBER"], ["GREEN", "GREEN"], ["none", "Not audited"]])}
+    ${sel("worker", "Key worker", [["", "All key workers"], ...uniq("worker").map((x) => [x, x])])}
+    ${sel("due", "Audit due", [["", "Any"], ["1", `Not audited in ${AUDIT_DAYS} days`]])}
+    ${sel("sort", "Sort", Object.entries(AUDIT_SORTS).map(([v, l]) => [v === "worst" ? "" : v, l]))}
+    ${sel("group", "Show", [["", "By property"], ["none", "One list"]])}</div></details></div>
+  <p class="pp-match au-match" id="au-n" aria-live="polite"></p><div id="au-res"></div></div>`;
+  const row = (r, flat) => `<tr><td><a href="#/residents/${r.id}/audit">${esc(r.name)}</a><div class="muted">${esc([r.room?.split(",")[0], flat && r.property].filter(Boolean).join(" · "))}</div></td><td data-l="Key worker">${esc(workerLabel(r))}</td><td>${r.audit ? `${rag(r.audit.rag, ` ${r.audit.total}/20`)}${auditReason(r.audit) ? `<div class="muted">${esc(auditReason(r.audit))}</div>` : ""}` : `<span class="pill soft">Not audited</span>`}${r.audit && auditDue(r, isoToday()) ? `<div class="muted"><b class="warn-text">Audit due: none in ${AUDIT_DAYS} days</b></div>` : ""}</td><td data-l="Audited">${r.audit ? esc(nice(r.audit.today)) : "–"}</td><td><a href="#/audit/${r.id}">${r.audit ? "Open" : "Run audit"}</a>${r.audit?.version === 2 ? ` · <button type="button" class="linkish" data-tochat="${esc(r.id)}">Send to chat</button>` : ""}</td></tr>`;
+  const table = (list, flat) => `<div class="scroll"><table class="tbl au-tbl"><tr><th>Resident</th><th>Worker</th><th>Result</th><th>Date</th><th><span class="sr">Open</span></th></tr>${list.map((r) => row(r, flat)).join("")}</table></div>`;
+  const tally = (list) => ["RED", "AMBER", "GREEN", "none"].map((k) => [k, list.filter((r) => (r.audit?.rag ?? "none") === k).length]).filter(([, c]) => c).map(([k, c]) => `${c} ${k === "none" ? "not audited" : k}`).join(" · ");
+  const draw = () => {
+    const list = auditList(residents, p, isoToday()), narrowed = ["q", "property", "rag", "worker", "due"].some((k) => p[k]);
+    app.querySelector("#au-n").innerHTML = list.length ? `<b>${list.length === 1 ? "1 resident" : `${list.length} residents`}</b>${narrowed ? ` match, out of ${residents.length}` : ""} · ${AUDIT_SORTS[p.sort] ?? AUDIT_SORTS.worst}` : "";
+    app.querySelector("#au-res").innerHTML = !list.length ? `<div class="card pp-empty"><span class="pp-empty-art" aria-hidden="true">${icon("search", 32)}</span><h2>${p.q ? `No residents match “${esc(p.q)}”` : "No residents match"}</h2><p class="muted">${p.q ? "Check the spelling, or clear the search." : "Try clearing a filter."}</p><button type="button" class="btn" data-clear>Clear search and filters</button></div>`
+      : p.group === "none" ? `<div class="card">${table(list, true)}</div>`
+      : byProperty(list).map(([name, rs]) => `<details class="card fold au-g" open><summary><span class="au-gt"><b>${esc(name || "No property")}</b> <span class="count">${rs.length}</span></span><span class="muted">${tally(rs)}</span></summary>${table(rs, false)}</details>`).join("");
+  };
+  const set = (k, v) => {
+    if (v) p[k] = v; else delete p[k];
+    const qs = new URLSearchParams(p).toString();
+    history.replaceState(history.state, "", `#/audits${qs ? `?${qs}` : ""}`);
+    draw();
+  };
+  draw();
+  app.querySelector("#au-form").onsubmit = (e) => e.preventDefault();
+  app.querySelector("#au-q").oninput = (e) => set("q", e.target.value.trim());
+  app.querySelectorAll("[data-au]").forEach((el) => (el.onchange = () => set(el.dataset.au, el.value)));
+  app.querySelector("#au-res").onclick = (e) => {
+    if (e.target.closest("[data-clear]")) { for (const k of ["q", "property", "rag", "worker", "due"]) delete p[k]; app.querySelector("#au-q").value = ""; app.querySelectorAll("[data-au]").forEach((el) => (el.value = p[el.dataset.au] ?? "")); set("q", ""); app.querySelector("#au-q").focus(); }
+    const b = e.target.closest("[data-tochat]");
+    if (b) { const r = find(b.dataset.tochat); sendToChat({ kind: "audit", id: r.id }, { toast, keyWorker: r.worker }).catch(fail); }
+  };
 }
 
 // ---------- Record contact: pick the RMS support type first, then only that type's form ----------
