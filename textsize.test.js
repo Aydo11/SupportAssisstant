@@ -27,5 +27,6 @@ test("one zoom for the whole app; Smaller keeps tap targets full size; set befor
   assert.doesNotMatch(css, /data-look-text/);
   assert.match(src("index.html"), /getItem\("textNow"\)/);
   const app = src("app.js");
-  assert.match(app, /<h3 id="look-tz">Text size<\/h3>[^]*role="group" aria-labelledby="look-tz"[^]*<h3 id="look-session">Session layout/);
+  assert.match(app, /<h3 id="look-tz">Text size<\/h3>[^]*role="group" aria-labelledby="look-tz"[^]*<h2>Design<\/h2>/);
+  assert.doesNotMatch(app, /Session layout/); // one standard session screen, no layout picker
 });

@@ -1,7 +1,7 @@
 // Page-aware help (public/pagectx.js): the page context, guide matching, the answer lines and the "Need a hand?" rule.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { pageContext, cleanPage, helpLines, nudgeDue, NUDGE_MS, coachHint, missingBox, pageLabel, canTarget, planApply, asstAutoOpen, asstDock, aiButtonFor, promptFacts } from "./public/pagectx.js";
+import { pageContext, cleanPage, helpLines, nudgeDue, NUDGE_MS, coachHint, missingBox, pageLabel, canTarget, planApply, asstAuto, asstBig, asstSmall, aiButtonFor, promptFacts } from "./public/pagectx.js";
 import { matchGuide } from "./public/help.js";
 
 test("pageContext: a session step gives its name, Why / What to do, boxes and what is left, with no resident's name", () => {
@@ -113,27 +113,21 @@ test("Apply all on 2 boxes where 1 changed since asking: that one is skipped wit
   assert.match(planApply(edits, [now[0]])[1].problem, /choose it and ask again/);
 });
 
-test("assistant opens by itself on session pages only, beside the page, and remembers being closed", () => {
-  assert.equal(asstAutoOpen({ page: "session", dock: true, pref: null }), true);
-  assert.equal(asstAutoOpen({ page: "prep", dock: true, pref: "closed" }), false);
-  assert.equal(asstAutoOpen({ page: "check", dock: false, pref: "open" }), false); // phone or tablet: never by itself
-  assert.equal(asstAutoOpen({ page: "today", dock: true, pref: null }), false);
-  assert.equal(asstAutoOpen({ page: "residents", dock: true, pref: "open" }), true);
-  // Session stages on a laptop under 1280px: folded to its side tab unless the worker opened it before.
-  assert.equal(asstAutoOpen({ page: "session", dock: true, pref: null, vw: 1200 }), false);
-  assert.equal(asstAutoOpen({ page: "session", dock: true, pref: "open", vw: 1200 }), true);
-  assert.equal(asstAutoOpen({ page: "session", dock: true, pref: null, vw: 1440 }), true);
-});
-
-test("docked assistant keeps the page at least 480px: profile panel goes first, then the residents list", () => {
-  assert.equal(asstDock({ vw: 899 }), null); // tablet: slides over the page
-  assert.deepEqual(asstDock({ vw: 1280 }), { width: 420, max: 488, side: true, panel: false });
-  assert.deepEqual(asstDock({ vw: 1024 }), { width: 420, max: 472, side: false, panel: false });
-  assert.deepEqual(asstDock({ vw: 1600 }), { width: 420, max: 640, side: true, panel: true });
-  assert.equal(asstDock({ vw: 1280, want: 900 }).width, 488); // dragged too wide: capped
-  assert.equal(asstDock({ vw: 1280, want: 100 }).width, 340); // never narrower than 340
-  assert.equal(asstDock({ vw: 900 }).width, 348);
-  assert.equal(asstDock({ vw: 1280, side: false }).side, false);
+test("the assistant window: opens by itself on the working pages unless minimised there today, expanded is half the screen beside the page", () => {
+  const day = "2026-12-16";
+  for (const page of ["today", "prep", "live", "session", "check"]) assert.equal(asstAuto({ page, today: day }), true, page); // the working pages
+  assert.equal(asstAuto({ page: "residents", resident: { id: "robin" }, today: day }), true); // a profile
+  assert.equal(asstAuto({ page: "residents", today: day }), false); // the People list
+  assert.equal(asstAuto({ page: "settings", today: day }), false);
+  assert.equal(asstAuto({ page: "prep", minDay: day, today: day }), false); // minimised there today: stays minimised
+  assert.equal(asstAuto({ page: "prep", minDay: "2026-12-15", today: day }), true); // the next day it opens again
+  assert.deepEqual(asstSmall(1280), { width: 404, beside: true, panel: true }); // its own strip beside the page
+  assert.equal(asstSmall(1024).panel, false); // too narrow for the page's side panel too
+  assert.equal(asstSmall(768), null); // floats on tablets and phones
+  assert.deepEqual(asstBig(1280), { width: 640, beside: true, panel: false });
+  assert.deepEqual(asstBig(1920), { width: 960, beside: true, panel: true });
+  assert.deepEqual(asstBig(1024), { width: 472, beside: true, panel: false }); // the page keeps 480px
+  assert.deepEqual(asstBig(768), { width: 384, beside: false, panel: false }); // tablet: over the page
 });
 
 test("AI button: on writable boxes of session pages only; the prompt's facts without the instruction words", () => {

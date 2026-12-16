@@ -40,6 +40,26 @@ import { community } from "./community.js";
 import { bills } from "./bills.js";
 import { wellbeing } from "./wellbeing.js";
 import { digital } from "./digital.js";
+import { rights } from "./rights.js";
+import { feedback } from "./feedback.js";
+import { decide } from "./decide.js";
+import { share } from "./share.js";
+import { people } from "./people.js";
+import { debts } from "./debts.js";
+import { benefitCheck } from "./benefit-check.js";
+import { moneyStopped } from "./money-stopped.js";
+import { arrears } from "./arrears.js";
+import { warning } from "./warning.js";
+import { warningSigns } from "./warning-signs.js";
+import { safetyPlan } from "./safety-plan.js";
+import { stayingSafer } from "./staying-safer.js";
+import { triggers } from "./triggers.js";
+import { bodyMap } from "./body-map.js";
+import { isThisOk } from "./is-this-ok.js";
+import { whosHome } from "./whos-home.js";
+import { whereNow } from "./where-now.js";
+import { hardDays } from "./hard-days.js";
+import { moveOn } from "./move-on.js";
 
 /** @type {Flow[]} */
-export const MORE_FLOWS = [documents, housing, healthAppt, essentials, community, bills, wellbeing, digital];
+export const MORE_FLOWS = [documents, housing, healthAppt, essentials, community, bills, wellbeing, digital, rights, feedback, decide, share, people, debts, benefitCheck, moneyStopped, arrears, warning, warningSigns, safetyPlan, stayingSafer, triggers, bodyMap, isThisOk, whosHome, whereNow, hardDays, moveOn];

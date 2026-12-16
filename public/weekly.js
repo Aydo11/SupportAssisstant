@@ -14,6 +14,7 @@ function change(f) {
   return `<span class="${good}">${up ? "▲ Up" : "▼ Down"}</span> <span class="muted">from ${esc(show(f, f.before, f.beforeOf))} last week</span>`;
 }
 const scopeWords = (d, u) => (d.worker ? `${d.worker}'s tenants` : { worker: "Your tenants", manager: "Your team", admin: "Whole organisation", auditor: "Whole organisation", rsl: "All tenants, figures only (no names)", agent: "Tenants in your properties, figures only" }[u.role] ?? "");
+const initials = (n) => `<span class="avatar" aria-hidden="true">${esc(String(n ?? "").split(/\s+/).filter(Boolean).map((w) => w[0]).slice(0, 2).join("").toUpperCase())}</span>`;
 const csvCell = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
 
 export async function weeklyPage(app, { api, query = "" }) {
@@ -22,20 +23,24 @@ export async function weeklyPage(app, { api, query = "" }) {
   try { d = await api(`/api/weekly?${q}`); } catch (e) { app.innerHTML = `<h1>Weekly report</h1><div class="alert" role="alert">${esc(e.message)}</div>`; return; }
   const go = (from, worker = d.worker) => (location.hash = `#/weekly?${new URLSearchParams({ from, ...(worker && { worker }) })}`);
   const title = `Weekly report: ${day(d.from)} to ${day(d.to)}`, scope = scopeWords(d, u);
-  app.innerHTML = `<div class="row between wrap"><div><h1>Weekly report</h1><div class="muted">${esc(day(d.from))} to ${esc(day(d.to))} · ${esc(scope)} · ${d.tenants} tenant${d.tenants === 1 ? "" : "s"} · worked out from the records on file</div></div>
-    <div class="row wrap"><button type="button" class="btn ghost sm" id="wk-pdf">Download PDF</button><button type="button" class="btn ghost sm" id="wk-csv">Download CSV</button></div></div>
-  <div class="card no-print"><div class="row wrap">
-    <button type="button" class="btn ghost sm" id="wk-prev">◀ Week before</button>
-    <label class="row">Any day in the week <input type="date" id="wk-day" value="${esc(d.from)}" max="${esc(d.today)}"></label>
-    <button type="button" class="btn ghost sm" id="wk-next"${shift(d.from, 7) > d.today ? " disabled" : ""}>Week after ▶</button>
-    ${d.workers.length ? `<label class="row">Worker <select id="wk-worker"><option value="">Everyone</option>${d.workers.map((w) => `<option${w === d.worker ? " selected" : ""}>${esc(w)}</option>`).join("")}</select></label>` : ""}
-  </div></div>
-  <div class="card"><div class="row between wrap"><h2>What went well / What needs doing next week</h2><button type="button" class="btn ghost sm" id="wk-ai">Draft with AI</button></div>
-    <div id="wk-sum" class="muted">The AI drafts this from the figures below only. You check it.</div></div>
-  <div class="grid stats wk-grid">${d.figures.map((f, i) => `<button type="button" class="card stat wk-fig" data-i="${i}"${d.figuresOnly ? " disabled" : ""} aria-expanded="false">
-    <div class="muted">${esc(f.label)}</div><div class="big">${esc(show(f))}</div>${f.sub ? `<div class="muted">${esc(f.sub)}</div>` : ""}<div class="wk-chg">${change(f)}</div></button>`).join("")}</div>
-  <div id="wk-who"></div>
-  ${d.figuresOnly ? `<div class="muted">Figures only: names and notes are not shown to your role.</div>` : `<div class="muted">Click a figure to see the tenants behind it.</div>`}`;
+  // Laid out with the approved mockup's parts: kicker and title, the Team page's figure strip, the AI draft at the side.
+  app.innerHTML = `<div class="rpt rpt-wk"><div class="rpt-head"><div><p class="rpt-k">Reports · ${esc(scope)} · ${d.tenants} tenant${d.tenants === 1 ? "" : "s"}</p><h1>Weekly report</h1>
+    <p class="rpt-sub">${esc(day(d.from))} to ${esc(day(d.to))} · worked out from the records on file</p></div>
+    <div class="rpt-acts"><button type="button" class="btn" id="wk-pdf">Download PDF</button><button type="button" class="btn ghost" id="wk-csv">Download CSV</button></div></div>
+  <div class="card rpt-bar no-print">
+    <button type="button" class="btn ghost" id="wk-prev">◀ Week before</button>
+    <label>Any day in the week <input type="date" id="wk-day" value="${esc(d.from)}" max="${esc(d.today)}"></label>
+    <button type="button" class="btn ghost" id="wk-next"${shift(d.from, 7) > d.today ? " disabled" : ""}>Week after ▶</button>
+    ${d.workers.length ? `<label>Worker <select id="wk-worker"><option value="">Everyone</option>${d.workers.map((w) => `<option${w === d.worker ? " selected" : ""}>${esc(w)}</option>`).join("")}</select></label>` : ""}
+  </div>
+  <div class="rpt-two"><div class="rpt-main">
+    <div class="card rpt-figs">${d.figures.map((f, i) => `<button type="button" class="rpt-fig wk-fig" data-i="${i}"${d.figuresOnly ? " disabled" : ""} aria-expanded="false">
+      <span class="big">${esc(show(f))}</span><span class="rpt-fl">${esc(f.label)}</span>${f.sub ? `<span class="muted">${esc(f.sub)}</span>` : ""}<span class="wk-chg">${change(f)}</span></button>`).join("")}</div>
+    ${d.figuresOnly ? `<p class="muted rpt-hint">Figures only: names and notes are not shown to your role.</p>` : `<p class="muted rpt-hint">Click a figure to see the tenants behind it.</p>`}
+    <div id="wk-who"></div></div>
+  <aside class="rpt-side"><div class="card"><h2>What went well / What needs doing next week</h2>
+    <div id="wk-sum" class="muted">The AI drafts this from the figures on this page only. You check it.</div>
+    <button type="button" class="btn ghost" id="wk-ai">Draft with AI</button></div></aside></div></div>`;
   const $ = (s) => app.querySelector(s);
   $("#wk-prev").onclick = () => go(shift(d.from, -7));
   $("#wk-next").onclick = () => go(shift(d.from, 7));
@@ -46,7 +51,7 @@ export async function weeklyPage(app, { api, query = "" }) {
     app.querySelectorAll(".wk-fig").forEach((x) => x.setAttribute("aria-expanded", "false"));
     if (open) return ($("#wk-who").innerHTML = "");
     b.setAttribute("aria-expanded", "true");
-    $("#wk-who").innerHTML = `<div class="card"><h2>${esc(f.label)} <span class="count">${f.tenants.length}</span></h2>${f.tenants.map((t) => `<a class="line" href="${esc(t.href)}"><b>${esc(t.name)}</b> <span class="muted">${esc(t.text)}</span></a>`).join("") || '<div class="muted">Nobody this week.</div>'}</div>`;
+    $("#wk-who").innerHTML = `<div class="card rpt-list"><h2>${esc(f.label)} <span class="count">${f.tenants.length}</span></h2>${f.tenants.map((t) => `<a class="rpt-li" href="${esc(t.href)}">${initials(t.name)}<span class="rpt-tx"><b>${esc(t.name)}</b> <span class="muted">${esc(t.text)}</span></span></a>`).join("") || '<p class="muted">Nobody this week.</p>'}</div>`;
     $("#wk-who").scrollIntoView({ block: "nearest", behavior: "smooth" });
   }));
   let ai = null;

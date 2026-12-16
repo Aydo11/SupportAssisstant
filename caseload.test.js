@@ -20,7 +20,7 @@ const ctx = { today: TODAY };
 
 test("a row holds figures and names only, no note text", () => {
   const r = rows.find((x) => x.id === "t1");
-  assert.deepEqual(Object.keys(r).sort(), ["actions", "archived", "auditDate", "contact", "group", "id", "lastContact", "moveOut", "name", "property", "propertyId", "provider", "rag", "requestOpen", "review", "reviewStatus", "riskNoPlan", "room", "score", "worker"]);
+  assert.deepEqual(Object.keys(r).sort(), ["actions", "archived", "auditDate", "contact", "group", "id", "lastContact", "moveOut", "name", "nextVisit", "property", "propertyId", "provider", "rag", "requestOpen", "review", "reviewStatus", "riskNoPlan", "room", "score", "worker"]);
   assert.equal(JSON.stringify(rows).includes("Visit."), false);
   assert.deepEqual([r.contact, r.provider, r.score, r.reviewStatus], [2, "Dawson", 13, "overdue"]);
 });
@@ -68,6 +68,10 @@ test("sort by any column, both ways; not audited sorts as the worst; ties stay b
   const g = ids({ group: "property", sort: "score", dir: "desc" });
   assert.deepEqual([...new Set(g.map((x) => x.property))], ["10 Example Street", "4 Harbour Row"]);
   assert.equal(g[0].score, 17); // within a property, the chosen sort
+  const kw = ids({ group: "worker" }).map((x) => x.worker);
+  assert.deepEqual(kw, [...kw].sort()); // grouped by key worker: each worker's tenants together
+  const st = ids({ group: "status" }).map((x) => x.group);
+  assert.deepEqual(st, [...st].sort()); // grouped by status: needs you now (attention) first
 });
 
 test("summary: what a property's or a worker's page shows", () => {

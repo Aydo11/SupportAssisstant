@@ -204,15 +204,17 @@ export function initWalk(c) {
   btn.onclick = () => {
     if (!menu.hidden) return hide();
     nudge.hidden = true;
-    menu.innerHTML = `<div class="label">Watch how</div>${list.map((g, k) => `<button type="button" data-w="${k}">▶ ${esc(g.title)}</button>`).join("") || `<div class="muted">No walkthrough for this screen yet.</div>`}
-      <hr><button type="button" data-ask>Ask the assistant</button><a href="#/help">Open Help</a>`;
+    // Ask the assistant first: it knows this page and this resident, so it is the quickest help.
+    const ask = document.querySelector(".asst-fab:not([hidden])") ? `<button type="button" class="stuck-ask" data-ask>✨ Ask the assistant</button><hr>` : "";
+    menu.innerHTML = `${ask}<div class="label">Watch how</div>${list.map((g, k) => `<button type="button" data-w="${k}">▶ ${esc(g.title)}</button>`).join("") || `<div class="muted">No walkthrough for this screen yet.</div>`}
+      <hr><a href="#/help">Open Help</a>`;
     menu.hidden = false; btn.setAttribute("aria-expanded", "true");
     menu.querySelector("button, a").focus();
   };
   menu.onclick = (e) => {
     const w = e.target.closest("[data-w]");
     if (w) return play(list[+w.dataset.w]);
-    if (e.target.closest("[data-ask]")) { hide(); document.querySelector(".asst-fab:not([hidden])")?.click(); }
+    if (e.target.closest("[data-ask]")) { hide(); const f = document.querySelector(".asst-fab:not([hidden])"); if (f?.getAttribute("aria-expanded") !== "true") f?.click(); }
     if (e.target.closest("a")) hide();
   };
   wrap.addEventListener("keydown", (e) => { if (e.key === "Escape" && !menu.hidden) { hide(); btn.focus(); } });

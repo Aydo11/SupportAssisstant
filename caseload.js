@@ -1,7 +1,7 @@
 // The Residents page at scale (1,000+ tenants): one small row per tenant, then filter, sort and page on the server,
 // the same way as the RSL lists (governance.js sortRows/pageOf). Pure: server.js builds the rows, caseload.test.js checks them.
 import { sortRows, pageOf } from "./governance.js";
-import { groupFor, lastContact } from "./public/timeline.js";
+import { groupFor, lastContact, sessions, nextSessionDate } from "./public/timeline.js";
 import { reviewQuarters } from "./public/review.js";
 import { actionState } from "./public/todo.js";
 import { inFolder } from "./folders.js";
@@ -21,6 +21,7 @@ export function rowOf(r, p, today) {
     worker: r.worker ?? "", archived: !!r.archived, moveOut: r.archived?.date ?? null,
     score: r.audit?.total ?? null, rag: r.audit?.rag ?? null, auditDate: r.audit?.today ?? null,
     lastContact: last, contact: last ? daysFrom(last, today) : null, group: r.archived ? "" : groupFor(r, today),
+    nextVisit: r.archived ? null : nextSessionDate(sessions(r).filter((s) => s.type !== "Missed").map((s) => s.date), today) ?? null,
     review: next?.due ?? null, reviewStatus: next && next.status !== "not yet" ? next.status : "",
     actions: actionState(r).filter((a) => a.status === "open").length,
     riskNoPlan: (r.risks ?? []).filter((k) => k.score >= 5 && !k.plan).length,
@@ -58,8 +59,9 @@ export function summaryOf(rows) {
 // The list: matches, sorted (by name within any tie), one page. Rows come in sorted by name.
 export function listOf(rows, p = {}, ctx) {
   const found = matches(rows, p, ctx), key = SORTS.includes(p.sort) ? p.sort : "name";
-  // Grouped by property: property first, then the chosen sort within it.
-  const sorted = p.group === "property" ? sortRows(key === "property" ? found : sortRows(found, key, p.dir), "property") : sortRows(found, key, p.dir);
+  // Grouped by property or key worker: that first, then the chosen sort within it.
+  const g = { property: "property", worker: "worker", status: "group" }[p.group] ?? null; // status: needs you now, due today, then the rest
+  const sorted = g ? sortRows(key === g ? found : sortRows(found, key, p.dir), g) : sortRows(found, key, p.dir);
   return { ...pageOf(sorted, p), summary: summaryOf(found) };
 }
 
@@ -67,7 +69,8 @@ export function listOf(rows, p = {}, ctx) {
 export function choicesOf(rows) {
   const uniq = (k) => [...new Set(rows.map((x) => x[k]).filter(Boolean))].sort();
   const props = new Map(rows.filter((x) => x.propertyId).map((x) => [x.propertyId, x.property]));
-  return { properties: [...props].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name)), providers: uniq("provider"), workers: uniq("worker") };
+  const n = {}; for (const x of rows) n[x.propertyId] = (n[x.propertyId] ?? 0) + 1;
+  return { properties: [...props].map(([id, name]) => ({ id, name, n: n[id] })).sort((a, b) => a.name.localeCompare(b.name)), providers: uniq("provider"), workers: uniq("worker") };
 }
 
 // ---------- Saved views: a name and the filters, per person ----------

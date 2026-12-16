@@ -78,7 +78,9 @@ const setQ = (changes) => {
 const TABS = [["overview", "Overview"], ["agents", "Managing agents"], ["properties", "Properties"], ["tenants", "Tenants (audits)"], ["flags", "Flags"], ["requests", "Requests"], ["records", "Record requests"], ["reports", "Reports"]];
 const AGENT_TABS = [["summary", "Summary"], ["properties", "Properties"], ["tenants", "Tenants"], ["flags", "Flags"], ["history", "Audit history"], ["requests", "Requests"]];
 const tabBar = (list, on, href, label) => `<nav class="tabs" aria-label="${label}">${list.map(([k, l]) => `<a href="${href(k)}"${k === on ? ' aria-current="page"' : ""}>${l}</a>`).join("")}</nav>`;
-const crumbs = (list) => `<nav class="crumbs muted" aria-label="Where you are">${list.map(([l, h], i) => (h && i < list.length - 1 ? `<a href="${h}">${esc(l)}</a>` : `<span>${esc(l)}</span>`)).join(" › ")}</nav>`;
+const crumbs = (list) => `<nav class="crumbs au-k" aria-label="Where you are">${list.map(([l, h], i) => (h && i < list.length - 1 ? `<a href="${h}">${esc(l)}</a>` : `<span>${esc(l)}</span>`)).join(" › ")}</nav>`;
+// A sub-page head like the overview's: where you are as the small line, the title, its facts under it, the main button on the right.
+const pageHead = (trail, title, sub, acts = "") => `<div class="rs-head tk-head"><div>${crumbs(trail)}<h1>${title}</h1><div class="tk-sub">${sub}</div></div>${acts ? `<div class="tk-acts">${acts}</div>` : ""}</div>`;
 const stat = (label, big, sub = "") => `<div class="card stat"><div class="muted">${label}</div><div class="big">${big}</div>${sub ? `<div class="muted">${sub}</div>` : ""}</div>`;
 // Bars for a trend: one per month (or week), height from the value; the number is written under each bar.
 const bars = (items, max, label) => `<div class="rsl-bars" role="img" aria-label="${esc(label)}">${items.map(([k, v]) => `<div class="rsl-bar"><span style="height:${v == null ? 0 : Math.max(4, Math.round((v / max) * 100))}%"></span><b>${v ?? "–"}</b><i>${esc(k)}</i></div>`).join("")}</div>`;
@@ -115,13 +117,13 @@ async function listBlock(ctx, kind, fixed = {}, meta = {}) {
   const cols = L.cols.filter(([, , cell]) => cell);
   const opt = (k, list, all) => `<select data-f="${k}" aria-label="${all}"><option value="">${all}</option>${list.map(([v, l]) => `<option value="${esc(v)}"${q.get(k) === v ? " selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
   const flags = Object.entries(FLAG_KINDS).concat(kind === "tenants" ? [] : [["belowMin", "Below your minimum"]]);
-  const head = cols.map(([h, k]) => (k ? `<th><button type="button" class="sort" data-sort="${k}" aria-label="Sort by ${esc(h)}">${esc(h)}${sort === k ? (dir === "desc" ? " ▼" : " ▲") : ""}</button></th>` : `<th>${esc(h)}</th>`)).join("");
+  const head = cols.map(([h, k]) => (k ? `<th data-l="${esc(h)}"><button type="button" class="sort" data-sort="${k}" aria-label="Sort by ${esc(h)}">${esc(h)}${sort === k ? (dir === "desc" ? " ▼" : " ▲") : ""}</button></th>` : `<th data-l="${esc(h)}">${esc(h)}</th>`)).join("");
   return { d, html: `<form class="rsl-filter" role="search"><label class="sr" for="lq-${kind}">Search ${L.label}</label><input id="lq-${kind}" type="search" value="${esc(q.get("q") ?? "")}" placeholder="Search ${L.label}${kind === "tenants" ? " (initials, reference, property, provider)" : " (name or provider)"}"><button class="btn">Search</button>
       ${opt("rag", [["RED", "RED"], ["AMBER", "AMBER"], ["GREEN", "GREEN"], ["none", "Not audited"]], kind === "tenants" ? "Any score" : "Any average")}${opt("flag", flags, "Any flag")}
       ${meta.providers?.length && !fixed.property ? opt("provider", meta.providers.map((p) => [p, p]), "Any provider") : ""}${opt("audited", [["no", kind === "tenants" ? "Never audited only" : "With unaudited tenants"]], "Audited or not")}
       ${[...q.keys()].some((k) => !["page", "t"].includes(k)) ? `<button type="button" class="btn ghost" data-clear>Clear filters</button>` : ""}</form>
-    <div class="row between wrap"><div class="muted" aria-live="polite">${d.total.toLocaleString()} ${L.label}${d.pages > 1 ? ` · page ${d.page} of ${d.pages.toLocaleString()}` : ""}</div><button type="button" class="btn ghost" data-csv>Export these to CSV</button></div>
-    ${d.rows.length ? `<div class="scroll"><table class="tbl num rsl-tbl"><tr>${head}</tr>${d.rows.map((x) => `<tr>${cols.map(([, , cell]) => `<td>${cell(x)}</td>`).join("")}</tr>`).join("")}</table></div>` : `<div class="card empty"><div class="muted">Nothing matches. Try clearing a filter.</div></div>`}
+    <div class="row between wrap tk-count"><div class="muted" aria-live="polite">${d.total.toLocaleString()} ${L.label}${d.pages > 1 ? ` · page ${d.page} of ${d.pages.toLocaleString()}` : ""}</div><button type="button" class="btn ghost" data-csv>Export these to CSV</button></div>
+    ${d.rows.length ? `<section class="card tk-list"><div class="scroll"><table class="tbl num rsl-tbl tk-tbl"><tr>${head}</tr>${d.rows.map((x) => `<tr>${cols.map(([h, , cell]) => `<td data-l="${esc(h)}">${cell(x)}</td>`).join("")}</tr>`).join("")}</table></div></section>` :`<div class="card empty"><div class="muted">Nothing matches. Try clearing a filter.</div></div>`}
     ${d.pages > 1 ? `<div class="row between rsl-pager"><button type="button" class="btn ghost" data-page="${d.page - 1}"${d.page === 1 ? " disabled" : ""}>← Previous</button><span class="muted">Page ${d.page} of ${d.pages.toLocaleString()}</span><button type="button" class="btn ghost" data-page="${d.page + 1}"${d.page === d.pages ? " disabled" : ""}>Next →</button></div>` : ""}`,
     wire(root) {
       root.querySelector(".rsl-filter").onsubmit = (e) => { e.preventDefault(); setQ({ q: root.querySelector(`#lq-${kind}`).value.trim() }); };
@@ -192,20 +194,38 @@ export async function governancePage(ctx) {
   if (first === "batch") return batchPage(ctx, a);
   const { app, api, user, toast } = ctx, tab = TABS.some(([k]) => k === first) ? first : "overview", t0 = performance.now(), d = await api("/api/rsl"), ms = Math.round(performance.now() - t0), o = d.overall;
   const open = d.requests.filter((q) => q.status !== "done");
-  app.innerHTML = `<div class="row between wrap"><div><h1>Governance</h1><div class="muted">${d.agentCount.toLocaleString()} managing agents · ${d.propertyCount.toLocaleString()} properties · ${o.tenants.toLocaleString()} tenants. Counts, scores and initials only: no names or notes.${d.scale ? " <b>Fictional scale dataset.</b>" : ""}</div></div><a class="btn ghost sm" href="#/weekly">Weekly report</a></div>
-    ${tabBar(TABS, tab, (k) => `#/governance/${k}`, "Governance")}<div id="gv-body"></div>`;
+  // The overview follows the approved design (oversight.html rsl-laptop); the other tabs keep their tab bar.
+  const dl = `<svg class="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>`;
+  app.innerHTML = `<div class="rs-page${tab === "overview" ? " rs-over" : ""}"><div class="rs-head"><div><p class="au-k">${esc(nice(d.today))} · ${d.agentCount.toLocaleString()} managing agents · ${d.propertyCount.toLocaleString()} properties${d.scale ? " · <b>Fictional scale dataset</b>" : ""}</p><h1>${TABS.find(([k]) => k === tab)[1]}</h1></div>
+    <button type="button" class="btn" id="gv-report">${dl}Download the report</button></div>
+    ${tab === "overview" ? "" : tabBar(TABS, tab, (k) => `#/governance/${k}`, "Governance")}<div id="gv-body"></div></div>`;
   const body = app.querySelector("#gv-body");
+  // Exports: every agent and every flag in the CSV; the PDF lists the 200 worst agents.
+  const full = async (size) => ({ ...d, agents: (await api(`/api/rsl/list?kind=agents&${size}`)).rows, flags: (await api("/api/rsl/flags?all=1")).rows });
+  app.querySelector("#gv-report").onclick = async () => governancePdf(await full("size=200"));
   if (tab === "overview") {
-    body.innerHTML = `<div class="grid stats">${stat("Governance score", `${o.avg ?? "–"}<span class="muted">/20</span>`, `${o.avgRag ? `<span class="pill ${o.avgRag}">${o.avgRag}</span> ` : ""}average of ${o.audited.toLocaleString()} audited tenants`)}
-      ${stat(`Audited in the last ${d.settings.auditDays} days`, pct(o.coverage), `${o.rag.none.toLocaleString()} never audited`)}${stat("Sessions with proof", pct(o.proofPct), `${pct(o.onDayPct)} written on the day`)}
-      ${stat("Steps done alone", alone(o), `Of ${o.stepsDone.toLocaleString()} steps done in signed notes, last 12 weeks`)}${stat("Trend vs last month", trend(o.trend), `${open.length} request${open.length === 1 ? "" : "s"} open`)}</div>
-    <div class="grid two"><section class="card"><h2>Every tenant by result ${explain("RAG")}</h2>${mix(o.rag)}<div class="muted">GREEN, AMBER, RED and not audited. <a href="#/governance/tenants?rag=RED">See every RED tenant</a> · <a href="#/governance/tenants?audited=no">never audited</a></div>
-        <h3>Average score, last 6 months</h3>${bars(d.months.map((m) => [monthName(m.month), m.avg]), 20, "Average score by month")}</section>
-      <section class="card"><h2>This month</h2><ul class="plain"><li><b>${d.changed.auditedThisMonth.toLocaleString()}</b> tenants audited</li><li><b class="bad">${d.changed.dropped.toLocaleString()}</b> scores dropped ${d.settings.dropPoints}+ points</li><li><b class="good">${d.changed.rose.toLocaleString()}</b> scores rose ${d.settings.dropPoints}+ points</li></ul>
-        <h3>Top risks across all tenants</h3>${d.topRisks.length ? `<ul class="plain">${d.topRisks.map((r) => `<li>${esc(r.name)}: <b>${r.count.toLocaleString()}</b> tenants scored 5+</li>`).join("")}</ul>` : `<div class="muted">No risk scores on file.</div>`}</section></div>
-    <section class="card"><div class="row between"><h2>10 worst managing agents ${explain("managing agent")}</h2><a href="#/governance/agents">All ${d.agentCount.toLocaleString()} →</a></div>${table("Managing agent", d.worst, (x) => `<a href="${go(x.name)}">${esc(x.name)}</a><div class="muted">${x.properties.toLocaleString()} properties</div>`)}${table("All agents", [o], () => "<b>RSL total</b>")}</section>
-    <section class="card"><div class="row between"><h2>Most urgent flags <span class="count">${d.flagCount.toLocaleString()}</span></h2><a href="#/governance/flags">All flags →</a></div><div class="rsl-flags">${d.flags.slice(0, 8).map(flagRow).join("") || `<div class="muted">No flags. Nothing needs a look.</div>`}</div></section>
-    <div class="muted">Worked out in ${ms} ms. Archived tenants are left out; tenants never audited are shown as not audited, not as 0.</div>`;
+    const urgent = d.flags[0], props = (await api("/api/rsl/list?kind=properties&size=10")).rows;
+    const big = (n, l) => `<div><div class="n">${n}</div><div class="l">${l}</div></div>`;
+    const ragWord = (r) => (r ? { GREEN: "GREEN", AMBER: "AMBER", RED: "RED" }[r] : "No audits");
+    const months = d.months.map((m, i) => ({ ...m, rag: m.avg == null ? null : m.avg >= 15 ? "GREEN" : m.avg >= 10 ? "AMBER" : "RED", now: i === d.months.length - 1 }));
+    const flagCard = (f) => `<div class="rs-flag"><span class="rs-st ${LEVEL[f.level]}">${esc(f.label)}</span><span>${LEVEL_WORD[f.level]}. ${f.kind === "drop" ? esc(f.detail) : `${f.count.toLocaleString()}${f.detail ? ` (${esc(f.detail)})` : ""}`}${f.where.length ? ` at ${f.where.map((w) => `${esc(w.name)} (${w.count})`).join(", ")}${f.more ? ` and ${f.more} more` : ""}` : ""}, <a href="${go(f.agent)}">${esc(f.agent)}</a>.${f.since ? (f.since === "last month" ? " Since last month." : ` Since ${esc(nice(f.since))}.`) : ""}</span></div>`;
+    body.innerHTML = `<p class="rs-sum">${d.flagCount ? `${d.flagCount.toLocaleString()} ${d.flagCount === 1 ? "thing needs" : "things need"} a look.` : "Nothing needs a look right now."} <span>${o.audited.toLocaleString()} of ${o.tenants.toLocaleString()} tenants have an audit${urgent ? `. Most urgent: ${esc(urgent.label.toLowerCase())} at ${esc(urgent.agent)}` : ""}.</span></p>
+    <div class="rs-stats">${big(o.tenants.toLocaleString(), "People supported")}${big(pct(o.coverage), `Audited in the last ${d.settings.auditDays} days (${o.rag.none.toLocaleString()} never audited)`)}
+      ${big(pct(o.proofPct), `Sessions with proof (${pct(o.onDayPct)} written on the day)`)}${big(o.avg == null ? "None yet" : `${o.avg}/20`, o.avg == null ? "Average audit score: no audits yet" : `Average audit score, ${o.avgRag}`)}</div>
+    <div class="rs-grid"><section class="card"><h2>Average audit score, each month</h2><p class="muted">Out of 20. 15 or more is GREEN, 10 to 14 AMBER, under 10 RED.</p>
+        <div class="rs-trend" role="img" aria-label="${esc(months.map((m) => `${monthName(m.month)} ${m.avg ?? "no audits"}${m.rag ? `, ${m.rag}` : ""}`).join(". "))}">${months.map((m) => `<div><b>${m.avg ?? "–"}</b><i class="${m.rag ?? "none"}${m.now && m.avg != null ? " part" : ""}" style="height:${m.avg == null ? 4 : Math.max(8, Math.round((m.avg / 20) * 136))}px"></i><span>${monthName(m.month)}<br>${m.now ? "So far" : ragWord(m.rag)}</span></div>`).join("")}</div></section>
+      <section class="card rs-side"><h2>Worth a look</h2><p class="muted">Worst first</p>${d.flags.slice(0, 3).map(flagCard).join("") || `<p class="rs-none">No flags. Nothing needs a look.</p>`}${d.flagCount > 3 ? `<a class="rs-all" href="#/governance/flags">All ${d.flagCount.toLocaleString()} flags</a>` : ""}</section></div>
+    <section class="card rs-props"><div class="row between"><div><h2>Properties</h2><p class="muted">Counts only. You never see names, notes or what a concern was about.</p></div><a class="btn ghost sm" href="#/governance/properties">Open Properties</a></div>
+      <div class="scroll"><table class="rs-t"><tr><th>Property</th><th class="num">Tenants</th><th>Audited in time</th><th>Average score</th><th>With proof</th><th>Overdue tasks</th><th>Status</th></tr>
+      ${props.map((p) => `<tr><td class="name"><a href="${go(p.agent, p.id)}">${esc(p.name)}</a></td><td class="num">${p.tenants}</td><td>${pct(p.coverage)}</td><td>${p.avg == null ? "Not audited" : `${p.avg}/20`}</td><td>${pct(p.proofPct)}</td><td>${p.overdueTasks ? `<b class="bad">${p.overdueTasks}</b>` : "None"}</td><td><span class="rs-st ${p.avgRag ?? "soft"}">${p.avgRag ?? "Not audited"}</span></td></tr>`).join("")}</table></div></section>
+    <details class="card rs-more"><summary><b>More</b> <span class="muted">Every governance page, more figures, this month, top risks and the 10 worst managing agents</span></summary>
+      <nav class="rs-links" aria-label="Governance pages">${TABS.filter(([k]) => k !== "overview").map(([k, l]) => `<a class="btn ghost sm" href="#/governance/${k}">${l}</a>`).join("")}<a class="btn ghost sm" href="#/weekly">Weekly report</a></nav>
+      <div class="grid stats">${stat("Steps done alone", alone(o), `Of ${o.stepsDone.toLocaleString()} steps done in signed notes, last 12 weeks`)}${stat("Trend vs last month", trend(o.trend), `${open.length} request${open.length === 1 ? "" : "s"} open`)}${stat("Governance score", `${o.avg ?? "–"}<span class="muted">/20</span>`, `average of ${o.audited.toLocaleString()} audited tenants`)}</div>
+      <section class="card"><h2>Every tenant by result ${explain("RAG")}</h2>${mix(o.rag)}<div class="muted">GREEN, AMBER, RED and not audited. <a href="#/governance/tenants?rag=RED">See every RED tenant</a> · <a href="#/governance/tenants?audited=no">never audited</a></div></section>
+      <section class="card rs-two"><div><h2>This month</h2><ul class="plain"><li><b>${d.changed.auditedThisMonth.toLocaleString()}</b> tenants audited</li><li><b class="bad">${d.changed.dropped.toLocaleString()}</b> scores dropped ${d.settings.dropPoints}+ points</li><li><b class="good">${d.changed.rose.toLocaleString()}</b> scores rose ${d.settings.dropPoints}+ points</li></ul></div>
+        <div><h2>Top risks across all tenants</h2>${d.topRisks.length ? `<ul class="plain">${d.topRisks.map((r) => `<li>${esc(r.name)}: <b>${r.count.toLocaleString()}</b> tenants scored 5+</li>`).join("")}</ul>` : `<div class="muted">No risk scores on file.</div>`}</div></section>
+      <section class="card"><div class="row between"><h2>10 worst managing agents ${explain("managing agent")}</h2><a href="#/governance/agents">All ${d.agentCount.toLocaleString()} →</a></div>${table("Managing agent", d.worst, (x) => `<a href="${go(x.name)}">${esc(x.name)}</a><div class="muted">${x.properties.toLocaleString()} properties</div>`)}${table("All agents", [o], () => "<b>RSL total</b>")}</section>
+      <div class="muted">Worked out in ${ms} ms. Archived tenants are left out; tenants never audited are shown as not audited, not as 0.</div></details>`;
   } else if (["agents", "properties", "tenants"].includes(tab)) {
     body.innerHTML = `<div class="muted" role="status">Loading…</div>`;
     body.replaceChildren(mount(await listBlock(ctx, tab, {}, d)));
@@ -239,8 +259,6 @@ export async function governancePage(ctx) {
       const kind = x.dataset.all, L = LISTS[kind], all = await api(`/api/rsl/list?kind=${kind}&all=1`);
       download(`RSL ${kind} ${d.today}.csv`, [L.cols.map(([h]) => h), ...all.rows.map((r) => L.cols.map(([, , , v]) => v(r)))].map((l) => l.map(cell).join(",")).join("\r\n"));
     }));
-    // Exports: every agent and every flag in the CSV; the PDF lists the 200 worst agents.
-    const full = async (size) => ({ ...d, agents: (await api(`/api/rsl/list?kind=agents&${size}`)).rows, flags: (await api("/api/rsl/flags?all=1")).rows });
     body.querySelector("#rsl-csv").onclick = async () => download(`RSL governance ${d.today}.csv`, csv(await full("all=1")));
     body.querySelector("#rsl-pdf").onclick = async () => governancePdf(await full("size=200"));
     const th = body.querySelector("#th-form");
@@ -261,10 +279,10 @@ const compare = (x, o) => `<div class="scroll"><table class="tbl num"><tr><th></
 
 async function agentPage(ctx, name, tab) {
   const { app, api, user, toast } = ctx, a = await api(`/api/rsl/agent?agent=${enc(name)}`), base = go(name);
-  app.innerHTML = `${crumbs([["Governance", "#/governance/overview"], ["Managing agents", "#/governance/agents"], [a.name]])}
-    <div class="row between wrap"><div><h1>${esc(a.name)}</h1><div class="muted">${a.properties.toLocaleString()} properties · ${a.tenants.toLocaleString()} tenants${a.providers.length ? ` · providers: ${esc(a.providers.join(", "))}` : ""}</div></div>
-    <div class="row wrap"><button type="button" class="btn ghost" id="gv-pdf">Download audit pack (PDF)</button>${score(a.avg, a.avgRag)} <span class="muted">${a.rank.toLocaleString()}${["st", "nd", "rd"][((a.rank + 90) % 100 - 10) % 10 - 1] ?? "th"} worst of ${a.of.toLocaleString()}</span></div></div>
-    ${tabBar(AGENT_TABS, tab, (k) => `${base}/${k}`, a.name)}<div id="gv-body"></div>`;
+  app.innerHTML = `<div class="rs-page">${pageHead([["Governance", "#/governance/overview"], ["Managing agents", "#/governance/agents"], [a.name]], esc(a.name),
+      `${score(a.avg, a.avgRag)} <span>${a.rank.toLocaleString()}${["st", "nd", "rd"][((a.rank + 90) % 100 - 10) % 10 - 1] ?? "th"} worst of ${a.of.toLocaleString()}</span> <span>${a.properties.toLocaleString()} properties · ${a.tenants.toLocaleString()} tenants${a.providers.length ? ` · providers: ${esc(a.providers.join(", "))}` : ""}</span>`,
+      `<button type="button" class="btn" id="gv-pdf">Download audit pack (PDF)</button>`)}
+    ${tabBar(AGENT_TABS, tab, (k) => `${base}/${k}`, a.name)}<div id="gv-body"></div></div>`;
   pdfButton(app, (f) => agentPdf(api, a, f));
   const body = app.querySelector("#gv-body");
   if (tab === "summary") {
@@ -292,10 +310,10 @@ async function agentPage(ctx, name, tab) {
 
 async function propertyPage(ctx, agent, id) {
   const { app, api } = ctx, p = await api(`/api/rsl/property?agent=${enc(agent)}&id=${enc(id)}`);
-  app.innerHTML = `${crumbs([["Governance", "#/governance/overview"], [agent, go(agent)], [p.name]])}<div class="row between wrap"><h1>${esc(p.name)}</h1><button type="button" class="btn ghost" id="gv-pdf">Download (PDF)</button></div><div class="muted">${esc(p.provider || "No provider set")} · ${p.tenants} tenants</div>
+  app.innerHTML = `<div class="rs-page">${pageHead([["Governance", "#/governance/overview"], [agent, go(agent)], [p.name]], esc(p.name), `${score(p.avg, p.avgRag)} <span>${esc(p.provider || "No provider set")} · ${p.tenants} tenants</span>`, `<button type="button" class="btn" id="gv-pdf">Download (PDF)</button>`)}
     <div class="card">${table("Whole property", [p], () => "<b>Total</b>")}</div>
     <section class="card"><h2>Average score, last 6 months</h2>${bars(p.months.map((m) => [monthName(m.month), m.avg]), 20, "Average score by month")}</section>
-    <section class="card"><h2>Tenants</h2><div class="muted">Initials and reference only. Open one to see its audited summary.</div><div id="gv-list"></div></section>`;
+    <section class="card"><h2>Tenants</h2><div class="muted">Initials and reference only. Open one to see its audited summary.</div><div id="gv-list"></div></section></div>`;
   pdfButton(app, (f) => propertyPdf(api, agent, { ...p, id }, f));
   app.querySelector("#gv-list").append(mount(await listBlock(ctx, "tenants", { agent, property: id })));
 }
@@ -305,9 +323,9 @@ const LEVELS = { critical: ["RED", "Critical"], warning: ["AMBER", "Warning"], i
 async function tenantPage({ app, api }, ref) {
   const t = await api(`/api/rsl/tenant?ref=${enc(ref)}`);
   const weeks = t.weekly.map((v, i) => [i === t.weekly.length - 1 ? "now" : `${t.weekly.length - 1 - i}w`, v]);
-  app.innerHTML = `${crumbs([["Governance", "#/governance/overview"], [t.agent, go(t.agent)], [t.property, go(t.agent, t.propertyId)], [`${t.initials} ${t.ref}`]])}
-    <div class="row between wrap"><div><h1>${esc(t.initials)} <span class="muted">${esc(t.ref)}</span></h1><div class="muted">${esc(t.property)} · ${esc(t.agent)}${t.provider ? ` · ${esc(t.provider)}` : ""} · moved in ${esc(nice(t.moveIn))}</div></div>
-      <div><button type="button" class="btn" id="gv-pdf">Download audit (PDF)</button> ${score(t.score, t.rag)}${t.autoRed ? ` <span class="pill RED">Auto-RED</span>` : ""}<div class="muted">${t.auditDate ? `Audited ${esc(nice(t.auditDate))}` : "Never audited"}</div></div></div>
+  app.innerHTML = `<div class="rs-page">${pageHead([["Governance", "#/governance/overview"], [t.agent, go(t.agent)], [t.property, go(t.agent, t.propertyId)], [`${t.initials} ${t.ref}`]], `${esc(t.initials)} <span class="muted">${esc(t.ref)}</span>`,
+      `${score(t.score, t.rag)}${t.autoRed ? ` <span class="pill RED">Auto-RED</span>` : ""} <span>${t.auditDate ? `Audited ${esc(nice(t.auditDate))}` : "Never audited"}</span> <span>${esc(t.property)} · ${esc(t.agent)}${t.provider ? ` · ${esc(t.provider)}` : ""} · moved in ${esc(nice(t.moveIn))}</span>`,
+      `<button type="button" class="btn" id="gv-pdf">Download audit (PDF)</button>`)}
     ${t.flags.length ? `<div class="card warn"><div class="row wrap">${t.flags.map((f) => `<span class="pill soft">${esc(f)}</span>`).join("")}</div></div>` : ""}
     <div class="grid two"><section class="card"><h2>Audit score by area</h2>${t.areas.length ? `<div class="scroll"><table class="tbl"><tr><th>Area</th><th>Score</th><th>Why</th></tr>${t.areas.map((x) => `<tr><td>${esc(x.label)}</td><td class="nowrap"><b>${x.score ?? "–"}</b>/4</td><td>${esc(x.why || "–")}</td></tr>`).join("")}</table></div>` : `<div class="muted">No audit yet. Ask the managing agent for one on the Requests tab.</div>`}</section>
       <section class="card"><h2>Contact</h2>${bars(weeks, Math.max(3, ...t.weekly), "Sessions each week, last 12 weeks")}<ul class="plain"><li>Days since last contact: <b>${t.daysSinceContact ?? "Never"}</b></li><li>Longest gap: <b>${t.longestGap ?? "–"} days</b></li><li>Last 3 months: <b>${t.sessions}</b> sessions, ${t.onDay} written on the day, ${t.withProof} with proof (${pct(t.proofPct)})</li></ul></section></div>
@@ -316,7 +334,7 @@ async function tenantPage({ app, api }, ref) {
       <section class="card"><h2>Risks</h2>${t.risks.length ? `<div class="scroll"><table class="tbl num"><tr><th>Risk</th><th>Score</th><th>Support on it</th></tr>${t.risks.map((r) => `<tr><td class="text">${esc(r.name)}</td><td>${r.score >= 5 ? `<b class="bad">${r.score}</b>` : r.score}/10</td><td>${r.status ? `<span class="pill ${r.status === "GAP" ? "RED" : r.status === "Partly" ? "AMBER" : "GREEN"}">${esc(r.status)}</span>` : "–"}</td></tr>`).join("")}</table></div>` : `<div class="muted">No risk scores on file.</div>`}</section></div>
     <div class="grid two"><section class="card"><h2>Actions</h2><ul class="plain"><li>Open actions: <b>${t.openActions}</b>${t.nextDue ? `, next due ${esc(nice(t.nextDue))}` : ""}</li><li>Overdue: <b>${n(t.overdueTasks)}</b></li><li>Open tasks from a RED audit: <b>${n(t.redTasks)}</b></li><li>Safeguarding flags open: <b>${n(t.safeguarding)}</b> (count only)</li></ul></section>
       <section class="card"><h2>Audit history</h2>${t.hist.length ? `<div class="scroll"><table class="tbl num"><tr><th>Date</th><th>Score</th></tr>${[...t.hist].reverse().map(([dt, sc]) => `<tr><td>${esc(nice(dt))}</td><td>${sc ?? "–"}/20</td></tr>`).join("")}</table></div>` : `<div class="muted">No audits yet.</div>`}</section></div>
-    <div class="muted">Initials and a reference only. The managing agent holds the file; text from the audit has names and quotes taken out.</div>`;
+    <div class="muted">Initials and a reference only. The managing agent holds the file; text from the audit has names and quotes taken out.</div></div>`;
   pdfButton(app, (f) => tenantPdf(t, f));
 }
 // A PDF button that says it is working and cannot be pressed twice.
@@ -394,8 +412,8 @@ async function recordsTab(ctx, body) {
 const B_LOG = { send: "Sent to you", grant: "Names allowed in the pack", download: "Pack downloaded", council: "Marked sent to the council", withdraw: "Withdrawn" };
 async function batchPage(ctx, id) {
   const { app, api, user, toast } = ctx, b = await api(`/api/rsl/batch?id=${enc(id)}`), u = user(), open = !["council", "withdrawn"].includes(b.status);
-  app.innerHTML = `${crumbs([["Governance", "#/governance/overview"], ["Record requests", "#/governance/records"], [b.name]])}
-    <div class="row between wrap"><div><h1>${esc(b.name)}</h1><div class="muted">${esc(b.id)} · ${esc(b.fromName ? `${b.from} (${b.fromName})` : b.from)}${b.ref ? ` · ref ${esc(b.ref)}` : ""} · asked ${esc(nice(b.requestDate))} · due ${esc(nice(b.due))}</div></div>${bPill(b.status, b.words)}</div>
+  app.innerHTML = `<div class="rs-page">${pageHead([["Governance", "#/governance/overview"], ["Record requests", "#/governance/records"], [b.name]], esc(b.name),
+      `${bPill(b.status, b.words)} <span>${esc(b.id)} · ${esc(b.fromName ? `${b.from} (${b.fromName})` : b.from)}${b.ref ? ` · ref ${esc(b.ref)}` : ""} · asked ${esc(nice(b.requestDate))} · due ${esc(nice(b.due))}</span>`)}
     <section class="card stack"><div><b>${b.ready} of ${b.tenants}</b> of your tenants ready${b.overdue ? ` · <b class="bad">${b.overdue} overdue</b>` : ""}. They asked for: ${esc(b.wantsWords.join(", "))}.</div>${bMeter(b.ready, b.tenants)}
       ${b.status === "council" ? `<div class="banner GREEN card"><b>Sent to the council ${esc(nice(b.council.sentOn))} (${esc(b.council.how)}).</b> This batch is closed. It stays in each tenant's history.</div>`
         : !b.sentAt ? `<div class="muted">The managing agent is still getting these ready. You can download the pack once they send it to you.</div>`
@@ -409,7 +427,7 @@ async function batchPage(ctx, id) {
         <div class="alert" role="alert" hidden></div><div class="actions"><button class="btn">Mark sent and close the batch</button></div></form></details>` : ""}</section>
     <section class="card"><h2>Tenants <span class="count">${b.tenants}</span></h2><div class="scroll"><table class="tbl"><tr><th>Reference</th><th>Initials</th><th>Managing agent</th><th>Property</th><th>Status</th><th>Missing from the file</th></tr>
       ${tenantRowsOf(b)}</table></div></section>
-    <section class="card"><h2>History</h2><ul class="rq-log"><li>${esc(nice(b.requestDate))}: asked by ${esc(b.from)}; raised by ${esc(b.raisedBy)}</li>${b.log.map((e) => `<li>${esc(nice(e.at.slice(0, 10)))}: ${esc(B_LOG[e.op] ?? e.op)}${e.op === "grant" ? ` (${esc(e.reason)})` : ""}${e.op === "council" ? ` (${esc(e.how)}, ${esc(nice(e.sentOn))})` : ""}${e.op === "download" ? (e.named ? ", with names" : "") : ""} by ${esc(e.by)}</li>`).join("")}</ul></section>`;
+    <section class="card"><h2>History</h2><ul class="rq-log"><li>${esc(nice(b.requestDate))}: asked by ${esc(b.from)}; raised by ${esc(b.raisedBy)}</li>${b.log.map((e) => `<li>${esc(nice(e.at.slice(0, 10)))}: ${esc(B_LOG[e.op] ?? e.op)}${e.op === "grant" ? ` (${esc(e.reason)})` : ""}${e.op === "council" ? ` (${esc(e.how)}, ${esc(nice(e.sentOn))})` : ""}${e.op === "download" ? (e.named ? ", with names" : "") : ""} by ${esc(e.by)}</li>`).join("")}</ul></section></div>`;
   const f = app.querySelector("[data-council]");
   if (f) f.onsubmit = async (e) => {
     e.preventDefault();

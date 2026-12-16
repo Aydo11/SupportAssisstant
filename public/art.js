@@ -4,6 +4,23 @@
 const svg = (body) => `<svg class="art" viewBox="0 0 120 80" aria-hidden="true" focusable="false">${body}</svg>`;
 
 export const ART = {
+  // The shared activity's four areas (activityview.js Choose and the header). Each shows what the activity is for.
+  // Money: a wallet, two bills and a small balance preview
+  money: svg(`<rect class="p" x="14" y="8" width="38" height="24" rx="4" transform="rotate(-10 33 20)"/><path class="o" d="M22 18h18M22 24h12" transform="rotate(-10 33 20)"/>
+    <rect class="b" x="30" y="10" width="38" height="24" rx="4" transform="rotate(5 49 22)"/><path class="o" d="M38 19h20M38 25h12" transform="rotate(5 49 22)"/>
+    <rect class="a" x="10" y="32" width="64" height="40" rx="9"/><rect class="p" x="54" y="44" width="26" height="16" rx="6"/><circle class="i" cx="62" cy="52" r="3"/>
+    <rect class="p" x="80" y="20" width="32" height="44" rx="7"/><path class="o" d="M87 32h18"/><rect class="c" x="87" y="40" width="18" height="6" rx="3"/><rect class="a" x="87" y="50" width="11" height="6" rx="3"/>`),
+  // Two vacancy cards with hours (a clock) and travel (a bus) at a glance
+  jobs: svg(`<rect class="p" x="8" y="12" width="50" height="60" rx="8"/><path class="o" d="M16 24h30M16 32h22"/><circle class="c" cx="22" cy="50" r="7"/><path class="o" d="M22 46v4l3 2"/><rect class="a" x="34" y="44" width="16" height="12" rx="3"/><path class="o" d="M34 52h16"/>
+    <rect class="p" x="62" y="8" width="50" height="60" rx="8"/><path class="o" d="M70 20h30M70 28h22"/><circle class="c" cx="76" cy="46" r="7"/><path class="o" d="M76 42v4l3 2"/><rect class="a" x="88" y="40" width="16" height="12" rx="3"/><path class="o" d="M88 48h16"/><circle class="b" cx="104" cy="62" r="8"/><path class="o" d="M100 62l3 3 5-6"/>`),
+  // A calendar, a question card and a checklist: get ready for an appointment
+  plan: svg(`<rect class="p" x="8" y="14" width="42" height="40" rx="6"/><rect class="a" x="8" y="14" width="42" height="11" rx="6"/><path class="a" d="M8 20h42v5H8z"/><path class="o" d="M18 10v8M40 10v8"/><circle class="o" cx="29" cy="40" r="6"/>
+    <rect class="c" x="44" y="34" width="36" height="34" rx="6"/><path class="o" d="M57 45a5 5 0 1 1 5 5v3"/><circle class="i" cx="62" cy="60" r="2.2"/>
+    <rect class="p" x="78" y="10" width="34" height="48" rx="6"/><path class="o" d="M84 22l3 3 5-5M96 23h10M84 36l3 3 5-5M96 37h10"/><rect class="b" x="84" y="47" width="6" height="6" rx="1.5"/><path class="o" d="M96 50h8"/>`),
+  // A quiet week: seven days, a few with space taken by something they chose
+  week: svg(`<rect class="p" x="10" y="14" width="100" height="56" rx="8"/><path class="o" d="M10 28h100"/>
+    <g><rect class="a" x="16" y="34" width="10" height="28" rx="4"/><rect class="o" x="29" y="34" width="10" height="28" rx="4"/><rect class="c" x="42" y="34" width="10" height="16" rx="4"/><rect class="o" x="55" y="34" width="10" height="28" rx="4"/>
+    <rect class="o" x="68" y="34" width="10" height="28" rx="4"/><rect class="b" x="81" y="34" width="10" height="22" rx="4"/><rect class="o" x="94" y="34" width="10" height="28" rx="4"/></g><circle class="b" cx="98" cy="12" r="7"/>`),
   // Wallet with two bills: "Sort out my money"
   wallet: svg(`<rect class="p" x="30" y="10" width="42" height="28" rx="4" transform="rotate(-8 51 24)"/><rect class="b" x="44" y="12" width="42" height="28" rx="4" transform="rotate(6 65 26)"/>
     <path class="o" d="M52 22h22M52 29h14" transform="rotate(6 65 26)"/><rect class="a" x="22" y="30" width="76" height="42" rx="9"/><rect class="p" x="70" y="42" width="34" height="18" rx="6"/><circle class="i" cx="80" cy="51" r="3.5"/>`),
@@ -39,4 +56,4 @@ export const ART = {
   clipboard: svg(`<rect class="p" x="30" y="12" width="60" height="62" rx="7"/><rect class="b" x="46" y="7" width="28" height="12" rx="4"/><path class="a" d="M60 58s-14-8-14-18a7 7 0 0 1 14-3 7 7 0 0 1 14 3c0 10-14 18-14 18z"/>`),
 };
 // The picture for a built-in or Choose card key.
-export const artFor = (k) => ART[{ budget: "wallet", job: "vacancies", drugs: "appointment", alcohol: "calendar", talk: "talk", own: "note" }[k] ?? k] ?? ART.note;
+export const artFor = (k) => ART[{ budget: "money", job: "jobs", drugs: "plan", alcohol: "calendar", wellbeing: "week", talk: "talk", own: "note" }[k] ?? k] ?? ART.note;

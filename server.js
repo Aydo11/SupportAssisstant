@@ -44,6 +44,7 @@ import { prepSig, staleWhy, afterLine, carried, nextOptions } from "./public/nex
 import { sheetFacts, pickActivity } from "./public/personal.js";
 import { runOnce, nextRunning } from "./nextjob.js";
 import { openItems } from "./public/timeline.js";
+import { dueOf } from "./public/rmssteps.js";
 import { login, newSession, sessionFor, sessionCookie, endSessions, whoOf, gate, setAccount, changePassword, hashPassword, accountOp, statusOf, tempPassword } from "./auth.js";
 import { checkElaborate, elabInput, shortAsks, stripAdded } from "./public/aicore.js";
 import { sessions as noteList, offlineStamp, canWriteNote, nextStepProblem, repeatedSentence, mostlyRepeated, stayFacts, rmsProblems, CONTACT_DAYS, checkSuggestions, nextPlanned, signProblem, agreedSteps, SESSION_RULES, wordCount, sessionDateProblem, nextSessionDate, gapQuestions, minsSince, signReminders, checkModeOf, notSaid, notSaidLine } from "./public/timeline.js";
@@ -155,6 +156,7 @@ const ask = (mode, text, files = []) => {
   return askAi(mode, text, files);
 };
 const offList = (r) => !!r.workerWas;
+const rmsNote = (r, id) => allNotes(r).find((n) => n.id === id && n.source === RM_SOURCE) ?? bad("That RoomMatch note is not on file.");
 // The properties where this worker has tenants: they can cover a tenant there who has no key worker.
 const myProps = (me) => current().filter((r) => r.worker === me.name).map((r) => r.propertyId);
 // Stable fields for the daily audit: when the session started, when the note was signed and by whom (server time).
@@ -270,8 +272,10 @@ residents.forEach(applyForms);
 const allNotes = (r) => {
   const s = state(r.id);
   return [...r.notes.map((n, i) => ({ id: `${r.id}-s${i}`, ...n })), ...s.notes.map((n, i) => ({ id: `${r.id}-a${i}`, ...n }))]
-    .map((n) => ({ ...n, lateEntries: (s.lateEntries ?? []).filter((l) => l.noteId === n.id) }));
+    .map((n) => ({ ...n, lateEntries: (s.lateEntries ?? []).filter((l) => l.noteId === n.id), ...rmsConfirmed(s, n) }));
 };
+// An imported RMS note's next steps, confirmed by a worker or manager: kept beside the note (s.rmsSteps, newest wins), never written into it.
+const rmsConfirmed = (s, n) => { const c = n.source === RM_SOURCE && (s.rmsSteps ?? []).findLast((x) => x.noteId === n.id); return c ? { nextSteps: c.steps, stepsConfirmed: { by: c.by, at: c.at } } : {}; };
 const PROOF_DIR = (id) => join(DATA, "uploads", id, "proofs");
 const sha256 = (buf) => createHash("sha256").update(buf).digest("hex");
 // Uploaded proofs are re-hashed each time they are listed, so any change to the file after upload shows.
@@ -570,6 +574,25 @@ const routes = {
     save();
     return { ok: true };
   },
+  // Next steps from an imported RMS note (public/rmssteps.js): the worker or a manager confirms them. Each change is kept, with who and when.
+  "POST /api/rms-steps": (r, b, _, me) => {
+    const n = rmsNote(r, b.noteId), t = (x, max) => String(x ?? "").trim().slice(0, max);
+    const steps = (Array.isArray(b.steps) ? b.steps : []).slice(0, 10).map((x) => ({ text: t(x?.text, 300), who: t(x?.who, 80), due: /^\d{4}-\d{2}-\d{2}$/.test(x?.due) ? x.due : "" })).filter((x) => x.text);
+    if (!steps.length) bad("Add at least one next step.");
+    const at = new Date().toISOString();
+    (state(r.id).rmsSteps ??= []).push({ noteId: n.id, steps, by: me.name, at });
+    (store._accessLog ??= []).push({ at, who: me.name, role: me.role, residentId: r.id, resident: r.name, keyWorker: r.worker ?? "", what: `Confirmed ${steps.length} next step${steps.length === 1 ? "" : "s"} from the RoomMatch note of ${n.date}` });
+    save();
+    return { by: me.name, at, steps };
+  },
+  // "Suggest steps from this note": through ask, so it is refused until the DPIA is signed off. Only steps whose basis is the note's own words come back.
+  "POST /api/rms-steps/suggest": async (r, b) => {
+    const n = rmsNote(r, b.noteId);
+    const ai = await ask("STEPS", `RESIDENT: ${r.name}\nWorker: ${r.worker}.\nIMPORTED RMS NOTE: suggest only the next steps this note itself records. basis must be copied word for word from it. Add no step, date or person it does not give.\nWHAT WE DID (worker): ${n.text}`);
+    // The AI only picks; the step is the note's own words. Who only if the note names them; a date only if the note gives it.
+    return { steps: ai.suggestedSteps.filter((x) => x.basis?.trim() && flat(n.text).includes(flat(x.basis).trim()))
+      .map((x) => ({ text: x.basis.trim().replace(/^./, (c) => c.toUpperCase()), who: x.who && flat(n.text).includes(flat(x.who)) ? x.who : "", due: dueOf(x.basis, n.date) })) };
+  },
   // Proof upload: stamped by the server with date, time and uploader, fingerprinted (SHA-256), never overwritten.
   "POST /api/proofs": (r, b) => {
     const by = String(b.by || "").trim(), name = String(b.name || "file").replace(/[^\w. -]+/g, "_").slice(-80);
@@ -660,7 +683,7 @@ const routes = {
     const row = staffOp(store._staff, store._staffLog, b, who.name); setWorkers(); save(); return row;
   },
   "GET /api/ai-costs": () => ({ ...costSummary(store._aiCosts), demoAi: MOCK }),
-  "GET /api/settings": () => ({ ...store._settings, caseloadTarget: caseloadTarget(), dpiaSignedOff: !!store._settings.dpiaSignedOff, signWithinMins: SESSION_RULES.signWithinMins, checkMode: checkMode() }),
+  "GET /api/settings": () => ({ ...store._settings, caseloadTarget: caseloadTarget(), dpiaSignedOff: !!store._settings.dpiaSignedOff, liveTranscript: store._settings.liveTranscript === true, signWithinMins: SESSION_RULES.signWithinMins, checkMode: checkMode() }),
   "POST /api/settings": (_, b, __, me) => {
     const contactDays = Number(b.contactDays ?? store._settings.contactDays), caseloadTarget = Number(b.caseloadTarget ?? store._settings.caseloadTarget ?? CASELOAD_TARGET);
     if (!Number.isInteger(contactDays) || contactDays < 1 || contactDays > 60) bad("Expected contact: give a whole number of days from 1 to 60.");
@@ -674,8 +697,10 @@ const routes = {
     if (!Number.isInteger(signWithinMins) || signWithinMins < 30 || signWithinMins > 480) bad("Session and write-up time: give a whole number of minutes from 30 to 480.");
     if (b.checkMode !== undefined && !["words", "facts"].includes(b.checkMode)) bad('How notes are checked: pick "Word counts" or "Fact checks".');
     const checkMode = checkModeOf(b.checkMode ?? store._settings.checkMode);
-    store._settings = { ...store._settings, contactDays, caseloadTarget, dpiaSignedOff, onCall, signWithinMins, checkMode };
-    store._settingsLog.push({ contactDays, caseloadTarget, dpiaSignedOff, onCall, signWithinMins, checkMode, by: me.name, at: new Date().toISOString() });
+    // liveTranscript: a session's optional live transcript (voicebar.js). OFF unless an admin turns it on. [DPIA] not for real tenants until signed off.
+    const liveTranscript = b.liveTranscript === undefined ? store._settings.liveTranscript === true : b.liveTranscript === true;
+    store._settings = { ...store._settings, contactDays, caseloadTarget, dpiaSignedOff, onCall, signWithinMins, checkMode, liveTranscript };
+    store._settingsLog.push({ contactDays, caseloadTarget, dpiaSignedOff, onCall, signWithinMins, checkMode, liveTranscript, by: me.name, at: new Date().toISOString() });
     setContact(); save(); return store._settings;
   },
   // Settings → Services. Everyone reads it (the Session guide uses it); managers and admins change it; only admins import.
@@ -2207,7 +2232,7 @@ createServer(async (req, res) => {
       if (req.method === "POST" && resident && isArchived(resident) && !OPEN_WHEN_ARCHIVED.has(url.pathname)) return send(409, { error: `${resident.name} moved out on ${new Date(store[resident.id].archived.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}. Their file is read-only.` });
       return send(200, await handler(resident, body, url, me, res));
     }
-    if (url.pathname === "/sw-files.json") return send(200, ["/", ...[...readdirSync(join(ROOT, "public")), ...readdirSync(join(ROOT, "public/flows")).map((f) => `flows/${f}`)].filter((f) => TYPES[extname(f)]).map((f) => `/${f}`)]); // what the service worker keeps for no signal (sw.js); flows/ holds the extra activity topics
+    if (url.pathname === "/sw-files.json") return send(200, ["/", ...[...readdirSync(join(ROOT, "public")), ...readdirSync(join(ROOT, "public/flows")).map((f) => `flows/${f}`), ...readdirSync(join(ROOT, "public/redesign")).map((f) => `redesign/${f}`)].filter((f) => TYPES[extname(f)]).map((f) => `/${f}`)]); // what the service worker keeps for no signal (sw.js); flows/ holds the extra activity topics, redesign/ the page styles
     const file = normalize(join(ROOT, "public", url.pathname === "/" ? "index.html" : url.pathname));
     if (!file.startsWith(join(ROOT, "public")) || !existsSync(file)) return send(404, "Not found", "text/plain");
     // Watch and try clips (public/videos/): phones only play video sent in parts (Range). shortcut: reads the whole file, fine for short clips.

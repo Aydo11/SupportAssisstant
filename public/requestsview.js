@@ -137,12 +137,12 @@ const tenantWord = (t, q) => (t.submitted ? "Submitted" : q.wants.every((k) => t
 
 // "Paste a council list": text or a .csv / .xlsx. Shows Matched, Possible (pick one) and Not found before anything changes.
 function pasteCard() {
-  return `<details class="card stack rq-paste" id="rq-paste"><summary><b>Paste a council list</b> <span class="muted">Names, dates of birth, references or addresses, in any order</span></summary>
-    <form class="stack" data-match><label for="rq-text">Paste the list here, one person on each line</label>
+  return `<details class="card fold rq-paste" id="rq-paste"><summary><b>Paste a council list</b> <span class="muted">Names, dates of birth, references or addresses, in any order</span></summary>
+    <div class="fold-body stack"><form class="stack" data-match><label for="rq-text">Paste the list here, one person on each line</label>
       <textarea id="rq-text" name="text" rows="6" placeholder="Alex Sample, 14/05/1992&#10;Example, Sam, 3/2/1999&#10;Robin Placeholder, Room 7, 22 Sample Road"></textarea>
       <label>Or choose their spreadsheet (.csv or .xlsx) <input type="file" name="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
       <div class="actions"><button class="btn">Find these tenants</button></div><div class="muted" role="status" aria-live="polite"></div></form>
-    <div data-preview></div></details>`;
+    <div data-preview></div></div></details>`;
 }
 const optLabel = (o) => `${o.name}${o.room ? `, ${o.room}` : ""}${o.dob ? `, born ${day(o.dob)}` : ""}`;
 function previewHtml(m) {
@@ -235,12 +235,13 @@ export async function requestsPage({ app, api, user, toast = () => {} }) {
     });
   };
   const opt = (v, l, on) => `<option value="${esc(v)}"${on ? " selected" : ""}>${esc(l)}</option>`;
-  app.innerHTML = `<div class="dir-head"><div><h1>Record requests</h1><div class="muted">Councils and RSLs asking for tenants' records. Overdue first.</div></div>
-    <div class="actions">${lead(u) ? `<a class="btn ghost" href="#/residents?select=1">Raise a request</a>` : ""}<button class="btn ghost" id="rq-csv">Export CSV</button></div></div>
+  // The approved mockup's page head (kicker, title, main button right), a filter bar, then one card per batch.
+  app.innerHTML = `<div class="rpt rpt-rq"><div class="rpt-head"><div><p class="rpt-k">Records · ${d.list.length} request${d.list.length === 1 ? "" : "s"} on file</p><h1>Record requests</h1><p class="rpt-sub">Councils and RSLs asking for tenants' records. Overdue first.</p></div>
+    <div class="rpt-acts">${lead(u) ? `<a class="btn" href="#/residents?select=1">Raise a request</a>` : ""}<button class="btn ghost" id="rq-csv">Export CSV</button></div></div>
     ${lead(u) ? pasteCard() : ""}
-    <div class="card"><div class="row wrap"><label>Who asked <select id="rq-from">${opt("", "Everyone")}${REQUESTERS.map((x) => opt(x, x)).join("")}</select></label>
-      <label>Status <select id="rq-status">${opt("live", "Open (not yet closed)", true)}${opt("overdue", "Overdue")}${opt("soon", "Due soon")}${opt("ready", "Ready to send")}${opt("sent", "With the RSL")}${opt("submitted", "Submitted")}${opt("withdrawn", "Withdrawn")}${opt("all", "All")}</select></label></div></div>
-    <div id="rq-list" class="stack"></div>`;
+    <div class="card rpt-bar"><label>Who asked <select id="rq-from">${opt("", "Everyone")}${REQUESTERS.map((x) => opt(x, x)).join("")}</select></label>
+      <label>Status <select id="rq-status">${opt("live", "Open (not yet closed)", true)}${opt("overdue", "Overdue")}${opt("soon", "Due soon")}${opt("ready", "Ready to send")}${opt("sent", "With the RSL")}${opt("submitted", "Submitted")}${opt("withdrawn", "Withdrawn")}${opt("all", "All")}</select></label></div>
+    <div id="rq-list" class="stack"></div></div>`;
   app.querySelector("#rq-from").onchange = (e) => { view.from = e.target.value; draw(); };
   app.querySelector("#rq-status").onchange = (e) => { view.status = e.target.value; draw(); };
   app.querySelector("#rq-csv").onclick = () => {

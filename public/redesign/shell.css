@@ -1,0 +1,123 @@
+/* Redesign (mockups/redesign): shell. Loaded after styles.css and ai.css, so these rules win. Colours only through the variables in styles.css. */
+
+/* Tablets and laptops: one top bar (the old icon rail, laid flat); no residents side list. Phones keep the top bar + tab bar. */
+@media (min-width:600px){
+  .shell,body.panel-open .shell,body.no-side .shell,body.no-side.panel-open .shell{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr}
+  body.panel-open .shell,body.no-side.panel-open .shell{grid-template-columns:minmax(0,1fr) 320px}
+  .side,.drawer-btn,.rail-sep{display:none!important}
+  html .shell .rail{overflow:visible;grid-column:1/-1;grid-row:1;position:sticky;top:0;height:64px;flex-direction:row;align-items:center;gap:6px;padding:0 32px;background:var(--card);border-right:0;border-bottom:1px solid var(--line);z-index:30}
+  .main-col{grid-column:1;grid-row:2}
+  .panel{grid-column:2;grid-row:2;top:64px;height:calc(100vh - 64px)}
+  main#app{max-width:1280px;padding:32px 48px 56px} /* the mockup's page: 48px sides, 1184px of content */
+  .foot{max-width:1280px;padding:0 48px 32px}
+
+  .rail-logo{width:auto;height:44px;display:flex;align-items:center;gap:8px;margin-right:12px;text-decoration:none;color:var(--logo-word);font:700 19px var(--font-head);letter-spacing:-.02em}
+  .rail-logo img{width:30px;height:30px}
+  .tb-links{display:flex;align-items:center;gap:2px;min-width:0}
+
+  /* Links and buttons: words, not icon circles */
+  html .rail .rail-i{width:auto;height:44px;min-height:44px;flex:none;flex-direction:row;padding:0 12px;gap:8px;display:flex;align-items:center;border-radius:10px;background:none;color:var(--muted);font:600 15px var(--font);white-space:nowrap}
+  html .rail .rail-i::before{display:none}
+  html .rail .rail-i:hover{background:var(--hover);color:var(--ink-strong);border-radius:10px}
+  html .rail .rail-i.on,.rail .rail-i[data-k].on,.rail .rail-i[data-k]:hover,.rail .rail-i[data-k]:focus-visible{background:var(--brand-soft);color:var(--brand-text);border-radius:10px}
+  html .rail .rail-i[data-k]:not(.on):not(:hover){color:var(--muted)}
+  html .rail .rail-i:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+  html .rail .rail-l{display:inline;font:inherit;max-width:none}
+  html .tb-links .rail-i svg{display:none}
+  .rail [data-tip]::after{display:none!important} /* the words are on screen now */
+
+  /* Badges sit after the word instead of on a circle's corner */
+  .rail .badge{position:static;border:0;margin-left:2px;height:20px;line-height:20px;font-size:13px}
+
+  /* More menu */
+  .tb-more{position:relative}
+  .tb-more>summary{list-style:none;cursor:pointer}.tb-more>summary::-webkit-details-marker{display:none}
+  .tb-more>summary::after{content:"";width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg);margin-left:2px}
+  .tb-menu{position:absolute;top:calc(100% + 6px);left:0;min-width:220px;display:flex;flex-direction:column;gap:2px;padding:6px;background:var(--raised);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow-lg);z-index:40}
+  html .tb-menu .rail-i{justify-content:flex-start;height:48px}
+  html .tb-menu .rail-i svg{display:block}
+
+  /* Search: a wide box that opens the Ctrl K search */
+  html .rail .tb-search{margin-left:auto;flex:0 1 320px;min-width:180px;overflow:hidden;justify-content:flex-start;background:var(--soft)!important;color:var(--muted)!important;border-radius:12px!important;font-weight:500!important}
+  .tb-search:hover{background:var(--hover)!important}
+  .tb-search kbd{margin-left:auto;font:600 13px var(--font);border:1px solid var(--line-strong);border-radius:6px;padding:1px 6px;background:var(--card);color:var(--muted)}
+
+  html .rail .tb-ask{color:var(--brand-text)}
+  .rail-end{margin:0;flex-direction:row;gap:2px}
+  html .rail-end .rail-i{width:44px;padding:0;justify-content:center}
+  html .rail-end .rail-l{display:none}
+  .rail .me{margin-left:6px}
+  .rail .me i{border-color:var(--card)}
+}
+/* A narrow top bar (a tablet, or a laptop with the assistant docked beside the page): the search becomes an icon,
+   then the links become icons too. Measured on the bar itself, so the docked assistant counts. */
+@media (min-width:600px){html .shell .rail{container:topbar/inline-size}}
+@container topbar (max-width:1060px){
+  html .rail .tb-search{min-width:0;flex:0 0 44px;width:44px;padding:0!important;justify-content:center}
+  .tb-search .rail-l,.tb-search kbd{display:none!important}
+}
+@container topbar (max-width:980px){
+  .tb-word{display:none}
+  html .tb-links .rail-i svg{display:block}
+  html .tb-links .rail-i[data-k] .rail-l{display:none} /* icons only; each link keeps its spoken name */
+  html .rail .rail-i{padding:0 10px}
+}
+@media (min-width:600px) and (max-width:899px){.rail{padding:0 12px}}
+
+/* Phone tab bar, as in the mockup: Today, People, a raised Start button, Chats, Me */
+@media (max-width:599px){
+  .tabbar button{all:unset;box-sizing:border-box;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:56px;font-size:13px;font-weight:600;color:var(--muted);cursor:pointer;position:relative}
+  .tabbar button:focus-visible{outline:2px solid var(--brand);outline-offset:-2px;border-radius:12px}
+  .tabbar a{font-size:13px}
+  .tabbar a[aria-current],.tabbar a[data-k][aria-current]{color:var(--brand-text)}
+  .tabbar a[data-k] svg{color:currentColor}
+  .tabbar a[data-k][aria-current] svg{background:var(--brand-soft)}
+  .tab-start{color:var(--ink-strong)!important}
+  .tab-start i{width:56px;height:56px;margin-top:-30px;border-radius:50%;background:var(--btn);color:var(--on-brand);display:grid;place-items:center;box-shadow:0 8px 20px -6px color-mix(in srgb,var(--btn) 70%,transparent),0 0 0 5px var(--bg)}
+  .tab-me img,.tab-me>span:first-child{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--c-indigo-soft);color:var(--c-indigo-ink);font-size:11px;font-weight:700;overflow:hidden;object-fit:cover}
+}
+/* The Start and Me sheets: slide up from the bottom on a phone */
+.tb-sheet{border:0;padding:0;margin:auto auto 0;width:100%;max-width:560px;border-radius:var(--radius-lg) var(--radius-lg) 0 0;background:var(--raised);color:var(--ink);box-shadow:var(--shadow-lg)}
+.tb-sheet::backdrop{background:var(--scrim)}
+.tb-sheet[open]{animation:tb-up var(--dur-sheet,250ms) var(--ease-drawer)}
+@keyframes tb-up{from{transform:translateY(100%)}}
+@media (prefers-reduced-motion:reduce){.tb-sheet[open]{animation:none}}
+.tb-sheet-in{padding:16px 16px calc(16px + env(safe-area-inset-bottom));max-height:80dvh;overflow:auto}
+.tb-sheet-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}
+.tb-sheet-head h2{font-size:22px}
+.tb-sheet-list{display:flex;flex-direction:column;gap:4px}
+.tb-row{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:14px;min-height:56px;padding:8px 12px;border-radius:var(--radius);cursor:pointer;color:var(--ink)}
+.tb-row:hover,.tb-row:focus-visible{background:var(--hover)}
+.tb-row:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
+.tb-row>svg{width:22px;height:22px;color:var(--brand-text);flex:none}
+.tb-row>span{display:flex;flex-direction:column;min-width:0}.tb-row b{font-weight:600;font-size:16px}.tb-row>span>span{font-size:14px;color:var(--muted)}
+
+/* Tablets and laptops: Ask in the top bar is the button (as in the mockup); the floating one stays for phones.
+   The session screen has no top bar: its own Assistant tool opens the same panel. */
+@media (min-width:600px){.asst-fab{display:none!important}}
+@container topbar (max-width:1060px){html .rail .tb-ask{width:44px;padding:0;justify-content:center}.tb-ask .rail-l{display:none!important}}
+/* Phones: the Ask button is a small round button above the tab bar, so it covers as little as it can (it keeps its name for screen readers) */
+@media (max-width:599px){.asst-fab{width:56px;padding:0;place-items:center}.asst-fab-l{display:none}}
+@media (max-width:599px){body.has-me-tab .mtop{display:none}}
+/* Folded sections are one tidy row when closed (the card's own padding made them 110px tall) */
+html .card.fold{padding:0;gap:0;margin:0}
+.card.fold>summary{min-height:56px;padding:12px 20px;gap:10px;list-style:none;border-radius:inherit}
+.card.fold>summary::-webkit-details-marker{display:none}
+.card.fold>summary::after{content:"";margin-left:auto;flex:none;width:8px;height:8px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg)}
+.card.fold[open]>summary::after{transform:rotate(-135deg)}
+.card.fold>summary .muted{font-weight:400;font-size:14px}
+.card.fold>.fold-body{margin:0;padding:16px 20px 20px}
+.card.fold.reminder>summary{display:flex;padding-top:12px;line-height:1.4}.card.fold.reminder>summary::before{content:none}.card.fold.reminder>summary b{margin-right:4px}
+/* Phones: pages with their own bottom bar (the profile's Next visit bar) lift the floating buttons above it */
+@media (max-width:599px){
+  body:has(.pp-now) .asst-fab{bottom:calc(196px + env(safe-area-inset-bottom))}
+  body:has(.pp-now) .stuck{bottom:calc(200px + env(safe-area-inset-bottom))}
+}
+@media (max-width:599px){
+  /* Stuck? sits bottom-left on a phone, so it never hides under the round Ask button on the right */
+  .stuck{right:auto;left:14px;align-items:flex-start}
+  /* The session has its own Assistant button in its tools bar */
+  body:has(.live) .asst-fab{display:none}
+  .live .lv-top .lv-who{min-width:0}
+  .live .lv-top .lv-sub{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
+}

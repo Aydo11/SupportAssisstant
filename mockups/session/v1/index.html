@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup · Session screen redesign</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400..800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="session.css">
+</head>
+<body>
+<nav class="mk-top" aria-label="Mockup controls"></nav>
+<div class="mk-page">
+<h1 id="dir-name">Session screen</h1>
+<p class="mk-lede" id="dir-lede"></p>
+<p class="mk-lede">Every direction keeps one standard way to run a session (no layout picker), one big "what to do now" button per screen, voice inside each answer box, Worried? on every screen, and the 90-minute guide (about 55 min for the visit, about 35 to write up and sign). Fictional data: Alex Sample and worker Sam.</p>
+
+<section class="mk-frames"><div class="mk-row"></div></section>
+
+<h2>The same flow in all three</h2>
+<div class="mk-cols">
+  <div class="mk-box"><h3>One action per screen</h3><ul>
+    <li>The big button says what it does: <b>Save answer · next</b>, <b>Save and next</b>, <b>Finish session</b>, <b>Write it up now</b>.</li>
+    <li>Not today and They said no move into one quiet <b>Didn't happen?</b> link, with the reason box in the same sheet. Today's focus and the safeguarding check still need a reason.</li>
+    <li>Back is the browser back, or a tap on any task in the plan. No separate Back / Next / Finish groups.</li></ul></div>
+  <div class="mk-box"><h3>Voice where you answer</h3><ul>
+    <li>Every answer box has its own <b>Say it</b> button: icon and word on one line, 48px tall (fixes the bent Dictate button).</li>
+    <li>The box knows whose words it holds: green edge for the tenant's words, blue for your view. No Tenant's answer / Worker's account switch.</li>
+    <li>Voice commands (next, read back, add an action) move to Tools → Voice command. Signing and sending are never by voice.</li></ul></div>
+  <div class="mk-box"><h3>Time and finishing</h3><ul>
+    <li>One time guide replaces the stage bar, the "min in" chip and the "1h 22 left" pill: where you are, and whether you're on time.</li>
+    <li>Finish lists anything not done on the same screen, with the reason box right there, then <b>Write it up now</b>.</li>
+    <li>The assistant docks beside the page on laptop and opens as a tall sheet on phone. It has its own colour so it never looks like the tenant's words.</li></ul></div>
+</div>
+
+<h2>What's wrong today</h2>
+<div class="mk-cols">
+  <div class="mk-box mk-before"><img src="../today-before.webp" alt="Today's session screen: five bars at the top, a small card in the middle, floating buttons and a seven-item tool bar"></div>
+  <div class="mk-box"><h3>Layout</h3><ul>
+    <li>Five bars stacked before any work: header, time pill, stage bar, voice bar, then the stage block.</li>
+    <li>Two clocks that don't agree in shape ("8 min in" and "1h 22 left").</li>
+    <li>Three button groups for one task (outcomes, Back/Next, Finish) plus seven tools underneath.</li>
+    <li>The card floats in empty space on laptop; buttons drift far below it.</li>
+    <li>Voice bar always on, far from the box it fills; Dictate button bent over two lines.</li>
+    <li>Four layouts (Classic, Route, Cards, Climb) to learn, train and test.</li></ul>
+    <h3 style="margin-top:12px">Process</h3><ul>
+    <li>Unclear what to do now: the hint, the title and the "Next" preview are in three places.</li>
+    <li>Done marks and moves; Next moves without marking; Done again undoes.</li>
+    <li>Three outcomes on every card though two are rare; the reason box opens away from the button.</li>
+    <li>Stage guidance only on the first task of a stage.</li>
+    <li>Nothing says "you're running late for the write-up" until the end.</li></ul>
+    <p>Full list: <a href="../PROBLEMS.md">PROBLEMS.md</a></p></div>
+</div>
+
+<h2>Ideas taken from DESIGN.md files</h2>
+<div class="mk-cols">
+  <div class="mk-box"><h3>Pathway DESIGN.md (the rules)</h3><ul><li>Deep green, one primary per view; warm paper; Geist; 48px targets; words beside colour; who said it never looks the same.</li></ul></div>
+  <div class="mk-box"><h3>From the awesome-design-md collection (ideas only, no brands)</h3><ul>
+    <li><b>Airbnb</b>: a sticky side card with one full-width action on desktop that becomes a sticky bottom bar on mobile → the action bar and the laptop rail.</li>
+    <li><b>Apple</b>: chrome recedes, one accent for "click me", 17px body, press = small scale → quieter header, one green action.</li>
+    <li><b>Intercom</b>: the AI has its own reserved accent; sentence-case small labels → violet only for the assistant.</li>
+    <li><b>Oura</b>: calm warm paper, a round stat badge → the time ring in B and C.</li>
+    <li><b>Linear</b>: a surface ladder and hairlines instead of shadows in dark mode.</li>
+    <li><b>Todoist</b>: calm task lists, one tactile action, tinted tags → Do together ticks and the plan list.</li>
+    <li><b>Notion</b>: soft tinted cards for categories → the tenant / worker edge colours.</li>
+    <li><b>Wise</b>: pale status pills (done, not today) with words, sage-tinted neutrals.</li></ul></div>
+</div>
+</div>
+<script src="session.js"></script>
+</body>
+</html>

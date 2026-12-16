@@ -151,31 +151,23 @@ export const boxProblem = (box, before) => !box?.connected ? "That box is no lon
 // edits: [{ j, before, box }] (box = its place in boxes). boxes: [{ connected, value }] as they are now.
 export const planApply = (edits, boxes) => edits.map((e) => ({ ...e, problem: boxes[e.box] ? boxProblem(boxes[e.box], e.before) : "Open the page with that box, choose it and ask again." }));
 
-// ---------- The assistant beside the page (assistant.js) ----------
-// Session pages (steps, Get ready, Check and sign, a note, risk assessment): the assistant opens by itself there.
+// ---------- The assistant window (assistant.js) ----------
+// Session pages (steps, Get ready, Check and sign, a note, risk assessment): the AI button goes on their boxes.
 export const SESSION_PAGES = ["session", "prep", "check", "visit", "guided", "risk"];
-// Widths in px: the assistant's narrowest, widest and starting width, and the narrowest the page beside it may get.
-export const ASST_MIN = 340;
-export const ASST_MAX = 640;
-export const ASST_W = 420;
+// The narrowest the page may get beside the expanded assistant (after the 72px icon rail).
 export const MAIN_MIN = 480;
-// Open by itself? Only where it can sit beside the page (dock), never on a phone. pref: this device's last choice for
-// this kind of page ("open", "closed" or nothing). Session pages start open; other pages start closed.
-// vw: on a laptop under SESSION_WIDE px a session page starts with it folded to its side tab, so the stage is not squeezed.
-export const SESSION_WIDE = 1280;
-export const asstAutoOpen = ({ page, dock, pref, vw = Infinity }) => !!dock && page !== "live" && ( // In the session: kept out of the way (its button brings it back)
-  SESSION_PAGES.includes(page) ? (vw < SESSION_WIDE ? pref === "open" : pref !== "closed") : pref === "open");
-// Side by side with the page: the icon rail (72), the residents list (240, if shown) and at least MAIN_MIN for the page.
-// The profile panel (300) stays only if there is room for it too; the residents list becomes a drawer before the
-// assistant falls back to sliding over the page (null: under 900px, or no room even then).
-export function asstDock({ vw, want = ASST_W, side = true }) {
-  if (vw < 900) return null;
-  const w = Math.min(Math.max(+want || ASST_W, ASST_MIN), ASST_MAX);
-  for (const s of side ? [true, false] : [false]) {
-    const room = vw - 72 - (s ? 240 : 0) - MAIN_MIN;
-    if (room >= ASST_MIN) return { width: Math.min(w, room), max: Math.min(ASST_MAX, room), side: s, panel: room - 300 >= w };
-  }
-  return null;
+// The working pages, where the assistant opens by itself (small) with its page helper ready: Today, a resident's profile,
+// Get ready, the session screen and the write-up (with Check and sign).
+export const WORK_PAGES = ["today", "residents", "prep", "live", "session", "check"];
+// Open by itself? On a working page (a profile, not the People list), unless it was minimised on that page today on this device.
+// minDay: the day it was last minimised there ("YYYY-MM-DD" or nothing). today: today's day in the same form.
+export const asstAuto = ({ page, resident, minDay, today }) => WORK_PAGES.includes(page) && (page !== "residents" || !!resident) && minDay !== today;
+// Expanded: about half the screen, beside the page if the page keeps MAIN_MIN; the profile panel (300) only if it still fits.
+// No room (a tablet): over the page, at half the screen (at least 380px).
+export function asstBig(vw) {
+  const fit = Math.min(Math.round(vw / 2), vw - 72 - MAIN_MIN);
+  if (fit >= 380) return { width: fit, beside: true, panel: vw - 72 - fit - 300 >= MAIN_MIN };
+  return { width: Math.min(Math.max(380, Math.round(vw / 2)), vw), beside: false, panel: false };
 }
 
 // ---------- The AI button on a box (public/boxai.js) ----------
@@ -188,3 +180,6 @@ export const promptFacts = (p) => {
   if (/^(please\s+)?(tidy|rewrite|elaborate|shorten|fix|improve|correct|check|make (it|this|that))\b/i.test(s)) return "";
   return s.replace(/^(please\s+)?(say|write|add|put|mention|note|include)\s+(that\s+)?/i, "").trim();
 };
+// Small, on a laptop (1024 and wider): a 404px strip beside the page (380 window + its margin), so nothing is covered.
+// Narrower screens: it floats, and the page gets room at its end to scroll anything clear of it (ai.css).
+export const asstSmall = (vw) => (vw >= 1024 ? { width: 404, beside: true, panel: vw - 72 - 404 - 300 >= MAIN_MIN } : null);

@@ -1,0 +1,358 @@
+/* Redesign (mockups/redesign): people. Loaded after styles.css and ai.css, so these rules win. Colours only through the variables in styles.css. */
+/* Built 1:1 with mockups/redesign/people.html (people-laptop, people-phone, people-empty) and profile.html (profile-laptop, profile-phone). */
+
+/* Shared bits from the mockup: status words with a dot, counts, labels */
+:is(.pp-lay,.pp-hero,.pp-body) .pill{display:inline-flex;align-items:center;gap:6px;font:600 13.5px/26px var(--font);padding:0 10px;border-radius:999px;border:0;white-space:nowrap}
+:is(.pp-lay,.pp-hero,.pp-body) .pill:is(.RED,.AMBER,.GREEN)::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor;flex:none}
+:is(.pp-lay,.pp-body) .count{display:inline-block;min-width:22px;padding:0 7px;border-radius:999px;background:var(--soft);font:600 13px/22px var(--font);color:var(--muted);text-align:center;margin-left:auto}
+.pp-label{font:600 13.5px/1.3 var(--font);color:var(--muted);margin:0}
+.pp-dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--red);flex:none}
+.pp-warn{color:var(--amber-ink);font-weight:600}
+.pp-ph{display:none}
+@media (max-width:767px){.pp-ph{display:revert}.pp-lp{display:none!important}}
+
+/* ---------- Residents list: one side column (saved views, house, key worker, status), a grouped table, pages of 20 ---------- */
+.pp-lay{display:grid;grid-template-columns:248px minmax(0,1fr);gap:32px;align-items:start}
+.pp-main{min-width:0;display:flex;flex-direction:column}
+.pp-head{align-items:center;margin:0}
+.pp-head h1{font:var(--font-head-weight) 34px/1.1 var(--font-head);letter-spacing:-.035em;color:var(--ink-strong);margin:0}
+.pp-head .muted{margin-top:4px;font-size:15px}
+.pp-acts{display:flex;gap:8px;align-items:center}
+.pp-more .menu a{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 10px;border-radius:var(--radius-sm);color:var(--ink);text-decoration:none}
+.pp-more .menu a:hover{background:var(--hover)}
+.pp-more summary.btn{min-height:48px}
+.btn.pp-add{min-height:48px;padding:0 20px;font-size:16px}
+/* Side column */
+.pp-side{display:flex;flex-direction:column;gap:24px;min-width:0;padding-top:4px}
+.pp-sheet-h{display:none}
+.pp-h{font:600 13.5px var(--font);color:var(--muted);margin:0 0 6px 10px;text-transform:none;letter-spacing:0}
+.pp-views{display:flex;flex-direction:column;gap:2px}
+.pp-vi{display:flex;align-items:center;border-radius:12px}
+.pp-vi a{flex:1;min-width:0;display:flex;align-items:center;gap:10px;min-height:44px;padding:0 10px;font:600 15px var(--font);color:var(--ink);text-decoration:none}
+.pp-vi a .icon,.pp-vi a svg{width:18px;height:18px;flex:none;color:var(--muted)}
+.pp-vt{min-width:0;overflow-wrap:anywhere}
+.pp-vi:hover{background:var(--hover)}
+.pp-vi.on{background:var(--card);box-shadow:inset 0 0 0 1px var(--line)}.pp-vi.on a{color:var(--ink-strong)}
+.pp-vi .pp-dot{margin:0 4px}
+.pp-vi .cl-x{min-width:32px;min-height:44px;text-align:center;line-height:44px}
+.btn.pp-save{align-self:flex-start;margin:8px 0 0 4px;min-height:40px}
+.pp-save[aria-disabled]{opacity:.6}
+.pp-fl{display:flex;align-items:center;gap:10px;min-height:40px;padding:0 10px;font-size:15px;color:var(--ink);cursor:pointer;border-radius:10px}
+.pp-fl:hover{background:var(--hover)}
+.pp-fl input{width:22px;height:22px;margin:0;flex:none;accent-color:var(--btn);cursor:pointer}
+.pp-fw{min-width:0;overflow-wrap:anywhere}
+.pp-fw.pp-red,.pp-fw.pp-amber{display:inline-flex;align-items:center;gap:8px}
+.pp-fw.pp-red{color:var(--red-ink)}.pp-fw.pp-amber{color:var(--amber-ink)}
+.pp-fw.pp-red::before,.pp-fw.pp-amber::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor;flex:none}
+.pp-allh summary{list-style:none;display:inline-flex;align-items:center;min-height:40px;margin:4px 0 0 4px;padding:0 14px;border-radius:999px;background:var(--soft);font:600 15px var(--font);color:var(--ink);cursor:pointer}
+.pp-allh summary::-webkit-details-marker{display:none}.pp-allh[open] summary{display:none}
+.pp-side select{min-height:44px;width:100%}
+.pp-fold{border-top:1px solid var(--line);padding-top:12px}
+.pp-fold>summary{min-height:44px;display:flex;align-items:center;padding:0 10px;font:600 15px var(--font);color:var(--muted);cursor:pointer;border-radius:10px}
+.pp-fold>summary:hover{background:var(--hover)}
+.pp-fold[open]{display:flex;flex-direction:column;gap:14px}
+.pp-fold .fd-side{position:static;max-height:none;overflow:visible;padding:0;background:none;border:0;box-shadow:none}
+.pp-fold .fd-h{font:600 13.5px var(--font);text-transform:none;letter-spacing:0;margin:12px 10px 4px}
+.pp-fold .fd-i{min-height:44px;font-size:15px}.pp-fold .fd-n{font-size:13px}
+.pp-fold .cl-grid{grid-template-columns:1fr;gap:10px}
+.pp-fold .cl-f{font-size:13.5px}
+.pp-figs{margin:0 10px;font-size:14px}
+/* Search and group switch */
+.pp-bar{display:flex;gap:12px;align-items:center;margin-top:20px}
+.pp-tools{flex:1;min-width:0}
+.pp-tools .cl-search{display:flex;align-items:center;gap:10px;min-height:52px;padding:0 6px 0 16px;border:1px solid var(--line-strong);border-radius:14px;background:var(--card);color:var(--muted);box-sizing:border-box}
+.pp-tools .cl-search:focus-within{outline:3px solid var(--brand);outline-offset:1px}
+.pp-tools .cl-search input{flex:1;min-width:0;min-height:48px;border:0;background:none;padding:0;font-size:16px;box-shadow:none;outline:none}
+.pp-seg{flex:none;border-radius:999px;padding:4px;gap:2px}
+.pp-seg button{flex:none;min-height:40px;padding:0 16px;border-radius:999px;font:600 15px var(--font);color:var(--muted)}
+.pp-seg button[aria-pressed=true]{color:var(--ink-strong);box-shadow:0 1px 2px rgba(40,30,20,.1),0 0 0 1px var(--line)}
+.pp-chips{display:none}
+.pp-match{margin:18px 0 12px;font-size:15px;color:var(--muted)}.pp-match b{color:var(--ink-strong)}
+.pp-main>.cl-pickline{margin:0 0 10px}
+/* The grouped table */
+.pp-card{padding:0;overflow:hidden;gap:0;border-radius:var(--radius-lg)}
+.pp-tbl{width:100%;border-collapse:collapse;font-size:15px}
+.pp-tbl th,.pp-tbl td{padding:10px 12px;text-align:left;vertical-align:middle;border-bottom:1px solid var(--line)}
+.pp-tbl :is(th,td):first-child{padding-left:20px}.pp-tbl :is(th,td):last-child{padding-right:20px}
+.pp-tbl thead th{font:600 13.5px var(--font);color:var(--muted);text-transform:none;letter-spacing:0;white-space:nowrap;background:none}
+.pp-tbl .sort{all:unset;cursor:pointer;font:inherit;color:inherit}.pp-tbl .sort:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.pp-tbl tr.pp-g th{background:var(--soft);font:600 14px var(--font);color:var(--ink-strong);padding-top:8px;padding-bottom:8px}
+.pp-gt{display:inline-flex;align-items:center;gap:8px}
+.pp-tbl tr.pp-g .link-btn{font:inherit;color:inherit;text-decoration:none}.pp-tbl tr.pp-g .link-btn:hover{text-decoration:underline}
+.pp-tbl tr.pp-g a{color:inherit}
+.pp-n{font-weight:500;color:var(--muted);margin-left:6px}
+.pp-gsub{display:none}
+.pp-whoin{display:flex;align-items:center;gap:12px;min-width:0}
+.pp-whoin>svg{display:none}
+.pp-whoin .avatar{width:36px;height:36px;font-size:13px;flex:none}
+.pp-tx{display:flex;flex-direction:column;gap:2px;min-width:0}
+.pp-name{font-weight:600;color:var(--ink-strong);overflow-wrap:anywhere;text-decoration:none}a.pp-name:hover{text-decoration:underline}
+.pp-sub{display:none}
+.pp-s{display:block;font-size:14px;color:var(--muted);line-height:1.35}
+.pp-s .link-btn{font-size:14px;color:var(--muted);text-decoration:none;text-align:left;padding:0}.pp-s .link-btn:hover{text-decoration:underline}
+.pp-tbl td:nth-last-child(-n+5){white-space:nowrap}
+/* Status pills never break inside ("Overdue 15 / days"), and the name column keeps a sensible width */
+.pp-tbl .pill{white-space:nowrap}.pp-tbl td.pp-who{min-width:150px}
+/* Tablet: seven columns don't fit, so Key worker steps out (it is on each profile, and the list can still be grouped by it);
+   the short dates then stay on one line instead of "15 / days / ago" */
+@media (min-width:768px) and (max-width:1279px){.pp-tbl :is(.pp-kw,.pp-kw-h){display:none}.pp-tbl :is(td.pp-seen,td.pp-next){white-space:nowrap}}
+.pp-tbl .pp-kw a{color:var(--ink);text-decoration:none}.pp-tbl .pp-kw a:hover{text-decoration:underline}
+.pp-more{display:block;font-size:14px;color:var(--muted);line-height:1.35}
+.pp-tbl tr.on td{background:var(--brand-soft)}
+.pp-showall td{text-align:center;padding:6px 20px}
+.pp-showall a{display:inline-flex;align-items:center;gap:6px;min-height:40px;font:600 15px var(--font);color:var(--brand-text);text-decoration:none}
+.pp-showall a:hover{text-decoration:underline}
+.pp-rest td{font-size:14px;color:var(--muted);padding:12px 20px}
+.pp-tbl tbody:last-child tr:last-child :is(td,th){border-bottom:0}
+/* Pages */
+.pp-pager{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px 16px;margin-top:18px;font-size:15px}
+.pp-pager p{margin:0}.pp-pager b{color:var(--ink-strong)}
+.pp-pages{display:flex;align-items:center;flex-wrap:wrap;gap:4px}
+.pp-pg{min-width:40px;height:40px;border:0;border-radius:10px;background:none;font:600 15px var(--font);color:var(--ink);cursor:pointer}
+.pp-pg:hover{background:var(--hover)}.pp-pg[aria-current]{background:var(--ink-strong);color:var(--card)}
+.pp-gap{padding:0 6px}
+.pp-pages .btn{min-height:40px}.pp-pages .btn[disabled]{opacity:.5;cursor:default}
+.pp-next-b svg{display:none}
+/* Nothing found (people-empty) */
+.pp-empty{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;padding:28px 20px}
+.pp-empty h2{margin:0;font-size:20px;overflow-wrap:anywhere}.pp-empty p{margin:0;max-width:300px}
+.pp-empty-art{width:72px;height:72px;border-radius:24px;background:var(--brand-soft);display:grid;place-items:center;color:var(--brand-text)}
+.pp-empty-more{display:flex;flex-direction:column;gap:12px;max-width:520px;width:100%;margin:0 auto}
+.pp-empty-more .pp-label{margin:0 0 8px 2px}
+.pp-dym{padding:0;overflow:hidden}
+.pp-dym a{display:flex;align-items:center;gap:12px;min-height:64px;padding:10px 14px;color:inherit;text-decoration:none;border-top:1px solid var(--line)}.pp-dym a:first-child{border-top:0}
+.pp-dym a:hover{background:var(--hover)}.pp-dym .pp-tx{flex:1}.pp-dym b{color:var(--ink-strong)}.pp-dym .muted{font-size:14px}.pp-dym svg{color:var(--muted)}
+.btn.pp-full{width:100%;min-height:48px;justify-content:center;box-sizing:border-box}
+.pp-hint{text-align:center;margin:0 2px;font-size:14px}
+
+/* Tablet and phone: the side column becomes a sheet, opened by "By house" */
+@media (max-width:1023px){
+  .pp-lay{grid-template-columns:minmax(0,1fr)}
+  .pp-side{display:none}
+  body.cl-drawer-open .pp-side{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:60;max-height:85dvh;overflow:auto;gap:18px;background:var(--card);border-top:1px solid var(--line);border-radius:20px 20px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));box-shadow:var(--shadow-lg)}
+  body.cl-drawer-open::after{content:"";position:fixed;inset:0;background:var(--scrim);z-index:55}
+  .pp-sheet-h{display:flex;justify-content:space-between;align-items:center}.pp-sheet-h h2{margin:0;font-size:20px}
+  .pp-sheet-h .btn{min-height:48px}
+  .pp-chips{display:flex;gap:8px;margin-top:12px;overflow-x:auto;scrollbar-width:none}
+  .pp-seg{display:none}
+  .pp-fl,.pp-vi a{min-height:48px}
+}
+.pp-chip{min-height:48px;padding:0 16px;border-radius:999px;background:var(--card);border:1px solid var(--line);font:600 14px var(--font);color:var(--ink);text-decoration:none;display:inline-flex;align-items:center;white-space:nowrap;cursor:pointer;flex:none}
+.pp-chip.on{background:var(--ink-strong);color:var(--card);border-color:var(--ink-strong)}
+
+/* Phone: the "Your day" list. One short row per person; the house heading sticks while you scroll. */
+@media (max-width:767px){
+  .pp-head{flex-wrap:nowrap;justify-content:space-between;padding-top:2px}
+  .pp-head h1{font-size:30px}
+  .pp-count{margin-left:auto;font-size:14px;color:var(--muted);white-space:nowrap}
+  .pp-acts .pp-add{display:none}
+  .pp-more summary.btn{min-width:48px;padding:0 12px}
+  .pp-bar{margin-top:12px}
+  .pp-match{display:none}
+  .pp-main>.cl-pickline{margin:12px 2px 0}
+  .pp-card{background:none;border:0;box-shadow:none;overflow:visible;padding:0;margin-top:4px}
+  .pp-tbl,.pp-tbl tbody{display:block}.pp-tbl thead{display:none}
+  .pp-tbl tr.pp-g{display:block;position:sticky;top:56px;z-index:5;background:var(--bg)}
+  .pp-tbl tr.pp-g th{display:flex;align-items:baseline;justify-content:space-between;gap:10px;background:var(--bg);border:0;padding:18px 2px 8px;font:650 17px/1.3 var(--font)}
+  .pp-tbl tr.pp-g .pp-n{font-size:14px;font-weight:400;white-space:nowrap}
+  .pp-tbl tr.pp-gsub{display:block}.pp-tbl tr.pp-gsub td{display:block;border:0;padding:0 2px 10px;font-size:14px;color:var(--muted);margin-top:-4px}
+  .pp-tbl tr.pp-r{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;align-items:center;padding:12px 14px;min-height:72px;box-sizing:border-box;background:var(--card);border:1px solid var(--line);border-top:0;position:relative}
+  .pp-tbl tr.pp-r td{display:block;border:0;padding:0}
+  .pp-tbl tr.pp-r :is(.pp-place,.pp-kw,.pp-seen,.pp-next){display:none}
+  .pp-tbl tr.pp-r .pp-who{grid-column:1;grid-row:1}
+  .pp-tbl tr.pp-r .pp-st{grid-column:1;grid-row:2;padding:4px 0 0 56px;display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;white-space:normal}
+  .pp-tbl .pp-more{display:inline;font-weight:600}
+  .pp-tbl tr.pp-r .cl-tick{grid-column:2;grid-row:1/3;position:relative;z-index:1;padding:10px 0 10px 6px}
+  .pp-tbl .cl-tick input{width:28px;height:28px}
+  .pp-whoin{align-items:flex-start}.pp-whoin .avatar{width:44px;height:44px;font-size:15px}
+  .pp-whoin>svg{display:block;flex:none;margin:12px 0 0 auto;color:var(--muted)}
+  .pp-tx{flex:1}
+  .pp-name{font-size:16px;line-height:1.3}
+  .pp-sub{display:block;font-size:14px;color:var(--muted);line-height:1.35}
+  .pp-name::after{content:"";position:absolute;inset:0}
+  .pp-tbl tr.pp-r.on{border-color:var(--brand)}.pp-tbl tr.pp-r.on td{background:none}
+  .pp-tbl tbody>.pp-r:first-child,.pp-tbl :is(.pp-g,.pp-gsub)+.pp-r{border-top:1px solid var(--line);border-top-left-radius:var(--radius-lg);border-top-right-radius:var(--radius-lg)}
+  .pp-tbl .pp-r:last-child,.pp-tbl .pp-r:has(+.pp-g),.pp-tbl .pp-r:has(+.pp-rest){border-bottom-left-radius:var(--radius-lg);border-bottom-right-radius:var(--radius-lg)}
+  .pp-tbl tr.pp-showall,.pp-tbl tr.pp-rest{display:block}
+  .pp-tbl tr.pp-showall{background:var(--card);border:1px solid var(--line);border-top:0;border-radius:0 0 var(--radius-lg) var(--radius-lg)}
+  .pp-tbl tr.pp-showall td{display:block;border:0;padding:0}.pp-showall a{display:flex;justify-content:center;min-height:52px}
+  .pp-tbl tr.pp-rest td{display:block;border:0;padding:10px 2px 0}
+  .pp-pager{flex-direction:column;align-items:stretch;gap:12px;margin:24px 0 8px;background:var(--card);border:1px solid var(--line);border-radius:var(--radius-lg);padding:16px}
+  .pp-pages{gap:8px}
+  .pp-pages :is(.pp-pg,.pp-gap){display:none}
+  .pp-pages .btn{flex:1 1 100%;min-height:52px;font-size:16px;justify-content:center}
+  .pp-pages .btn[disabled]{display:none}
+  .pp-next-b svg{display:block}
+  .pp-empty{padding:28px 4px 20px}
+}
+/* Fixes after comparing with the mockup */
+@media (min-width:1024px){main#app:has(.pp-lay){max-width:1280px;padding:28px 40px 48px;box-sizing:border-box}}
+.pp-name{overflow-wrap:break-word}
+.pp-gt{display:inline}.pp-gt .pp-dot{margin-right:8px;vertical-align:0}
+.pp-save[aria-disabled]{opacity:1}
+.pp-side select{border-radius:14px;padding-left:16px;font-size:16px}
+.pp-sheet-links{display:none}
+@media (max-width:1023px){.pp-sheet-links{display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line);padding-top:14px}}
+@media (max-width:767px){.pp-acts{display:none}}
+@media (max-width:767px){.pp-tbl .cl-tick:empty{display:none}}
+@media (min-width:768px) and (max-width:1279px){.pp-tbl td:nth-last-child(-n+5){white-space:normal}.pp-tbl :is(th,td){padding-left:8px;padding-right:8px}.pp-tbl .pp-whoin .avatar{display:none}.pp-tbl .cl-tick{padding-right:0}.pp-tbl :is(th,td):first-child{padding-left:12px}.pp-tbl :is(th,td):last-child{padding-right:12px}.pp-tbl thead th{white-space:normal}} /* tablet: the columns wrap and the (decorative) initials go, so every column, Status too, fits without scrolling sideways */ /* phone cards only: on a laptop the empty cell keeps the Needs-you-now rows in their columns */
+
+/* ---------- Resident profile (person() in app.js): cover, portrait, key facts; contents list | the page | next visit ---------- */
+main#app:has(.pp-hero){padding-top:0}
+.pp-hero{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"cover cover" "who acts" "props props" "meta meta";column-gap:28px;position:relative}
+.pp-cover{grid-area:cover;height:132px;margin:0 -48px;background:
+  radial-gradient(ellipse 90px 46px at 14% 70%,color-mix(in srgb,var(--green) 34%,var(--card)) 98%,transparent),
+  radial-gradient(ellipse 60px 30px at 22% 30%,color-mix(in srgb,var(--green) 22%,var(--card)) 98%,transparent),
+  radial-gradient(circle at 84% 34%,color-mix(in srgb,var(--green) 30%,var(--card)) 0 44px,transparent 45px),
+  radial-gradient(circle at 70% 96%,color-mix(in srgb,var(--green) 40%,var(--card)) 0 30px,transparent 31px),
+  linear-gradient(140deg,var(--green-soft),var(--brand-soft) 55%,var(--green-soft))}
+.pp-back{display:none}
+.pp-hero .rp-who{grid-area:who;display:flex;align-items:flex-end;gap:28px;margin-top:-60px;min-width:0}
+.pp-portrait{flex:none;position:relative;z-index:1;display:block;border-radius:50%;box-shadow:0 0 0 6px var(--bg),0 0 0 10px var(--deep-fill)}
+.pp-portrait .avatar{width:120px;height:120px;font:var(--font-head-weight) 42px var(--font-head);display:grid;place-items:center;margin:0}
+.pp-hname{min-width:0;padding-bottom:6px;position:relative;z-index:1}
+.pp-kicker{font:600 13.5px/1.3 var(--font);color:var(--muted);margin:0 0 2px}
+.pp-hero h1{font:var(--font-head-weight) 46px/1.05 var(--font-head);letter-spacing:-.035em;color:var(--ink-strong);margin:0;overflow-wrap:break-word}
+.pp-hero .rp-actions{grid-area:acts;align-self:end;padding-bottom:8px;flex-wrap:nowrap}
+.pp-hero .rp-more{order:-1}
+.pp-hero .rp-more summary.btn{min-height:48px;padding:0 20px}
+.pp-hero .btn.rp-start{min-height:48px;padding:0 22px;font-size:16px}
+.pp-props{grid-area:props;display:flex;flex-wrap:wrap;gap:6px 18px;margin:16px 0 0 148px;font-size:15px;color:var(--muted)}
+.pp-props b{color:var(--ink);font-weight:600}
+/* Tablet, or a laptop with the assistant beside it: too narrow for the name and the buttons side by side (the name broke
+   mid-word, "Robi / n / Place / hold / er"), so the buttons go on their own row under the name. */
+main#app:has(.pp-hero){container:app/inline-size}
+@media (min-width:768px){@container app (max-width:1000px){
+  .pp-hero{grid-template-columns:minmax(0,1fr);grid-template-areas:"cover" "who" "acts" "props" "meta"}
+  .pp-hero .rp-actions{justify-self:start;margin:16px 0 0 148px;padding:0}
+  .pp-hero h1{font-size:40px}
+}}
+.pp-meta{grid-area:meta;margin:10px 0 0 148px;gap:6px 8px;align-items:center}
+.pp-meta .stay-line{flex-basis:auto;margin:0 0 0 4px}
+.pp-hero .pill.soft{background:var(--soft);color:var(--muted);font-weight:600}
+/* Three columns */
+.pp-body{display:grid;grid-template-columns:190px minmax(0,1fr) 340px;grid-template-areas:"toc col rail";gap:32px;align-items:start;padding-top:28px}
+.pp-toc{grid-area:toc}.pp-col{grid-area:col}.pp-rail{grid-area:rail}
+.pp-body .pp-toc{display:flex;flex-direction:column;gap:2px;position:sticky;top:88px;border:0;margin:0;padding:0;overflow:visible;-webkit-mask-image:none;mask-image:none;background:none}
+.pp-body .pp-toc a,.pp-body .pp-toc a[data-g][aria-current]{min-height:42px;padding:0 12px;border:0;border-radius:10px;color:var(--muted);text-decoration:none;font:600 15px var(--font);display:flex;align-items:center;justify-content:space-between;margin:0;background:none;box-shadow:none}
+.pp-body .pp-toc a:hover{background:var(--hover)}
+.pp-body .pp-toc a[aria-current]{background:var(--card);color:var(--ink-strong);box-shadow:inset 0 0 0 1px var(--line)}
+.pp-body .pp-toc a[aria-current] .count{background:var(--soft);color:var(--muted)}
+.pp-col{min-width:0;display:flex;flex-direction:column;gap:24px}
+.pp-col>#tab-body{gap:24px}
+.pp-col .subtabs{gap:6px}
+.pp-col .card{border-radius:var(--radius-lg);padding:22px 24px}
+.pp-col .card h2{font:var(--font-head-weight) 22px/1.2 var(--font-head);color:var(--ink-strong);margin:0}
+.pp-col .card.warn h2{font-size:20px}
+/* Risks: one row each, with a word and the button on the same row */
+.pp-risk{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:14px;align-items:center;padding:14px 0;border-top:1px solid var(--line);margin:0}
+.pp-risk:first-of-type{margin-top:8px}
+.pp-risk b{color:var(--ink-strong);font-weight:600}
+.pp-risk .muted{font-size:14px}
+.pp-risk .btn.sm{min-height:40px}
+.pp-risks>.row{align-items:flex-start;gap:12px}.pp-risks>.row .muted{font-size:14px;margin-top:2px}
+/* Right-hand column: the next visit, the key worker, what was agreed */
+.pp-rail{display:flex;flex-direction:column;gap:20px;position:sticky;top:88px;min-width:0}
+.pp-rail .card{border-radius:var(--radius-lg);padding:20px 22px;margin:0}
+.pp-rail h2.pp-label{margin:0 0 6px}
+.pp-visit.card{padding:22px;box-shadow:var(--shadow-lg);border:0}
+.pp-when{font:var(--font-head-weight) 26px/1.15 var(--font-head);color:var(--ink-strong);margin:0}
+.pp-seen{font-size:14px;color:var(--muted);margin:6px 0 14px}
+.pp-visit .pill{margin-top:8px}
+.pp-focus{background:var(--soft);border-radius:14px;padding:12px 14px;margin-bottom:14px;display:flex;flex-direction:column;gap:2px}
+.btn.pp-go{width:100%;min-height:56px;font-size:17px;justify-content:center;box-sizing:border-box}
+.pp-kwrow{display:flex;align-items:center;gap:12px;margin-top:10px}
+.pp-kwrow .avatar{width:56px;height:56px;font-size:19px;flex:none}
+.pp-kwrow b{color:var(--ink-strong)}.pp-kwrow .muted{font-size:14px}
+.pp-agreed ul{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:12px}
+.pp-agreed li{display:grid;grid-template-columns:26px minmax(0,1fr);column-gap:12px}
+.pp-agreed li::before{content:"";grid-row:1/3;width:26px;height:26px;border-radius:8px;border:2px solid var(--line-strong);box-sizing:border-box}
+.pp-agreed li b{font-weight:600;color:var(--ink)}.pp-agreed li .muted{font-size:14px;grid-column:2}
+.pp-agreed>a{display:inline-block;margin-top:12px;font-weight:600}
+/* The rail has the next steps and Get ready, so the Summary's own "What to do next" card is left to phones */
+@media (min-width:1280px){body:not(.panel-open) .pp-col .rpo-next{display:none}}
+.pp-now{display:none}
+/* Narrower laptops, or with Profile details open: the next visit sits above the page */
+@media (max-width:1279px){
+  .pp-body{grid-template-columns:190px minmax(0,1fr);grid-template-areas:"toc rail" "toc col"}
+  .pp-rail{position:static;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+}
+body.panel-open .pp-body{grid-template-columns:170px minmax(0,1fr);grid-template-areas:"toc rail" "toc col"}
+body.panel-open .pp-rail{position:static;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+@media (max-width:1023px){
+  .pp-body{grid-template-columns:minmax(0,1fr);grid-template-areas:"toc" "rail" "col";gap:20px}
+  .pp-body .pp-toc{position:static;flex-direction:row;overflow-x:auto;scrollbar-width:none;background:var(--soft);border-radius:999px;padding:4px}
+  .pp-body .pp-toc a,.pp-body .pp-toc a[data-g][aria-current]{flex:1 0 auto;justify-content:center;gap:6px;border-radius:999px;min-height:44px;padding:0 14px}
+  .pp-body .pp-toc a[aria-current]{box-shadow:0 1px 2px rgba(40,30,20,.1),0 0 0 1px var(--line)}
+  .pp-props,.pp-meta{margin-left:0}
+}
+/* The assistant beside the page takes 404px or more, so the layouts above follow the page's own width, not the screen's
+   (three columns squeezed the middle one to a few words a line at 1280). */
+@container app (max-width:1180px){body.asst-docked .pp-body{grid-template-columns:190px minmax(0,1fr);grid-template-areas:"toc rail" "toc col"}
+  body.asst-docked .pp-rail{position:static;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}}
+@container app (max-width:900px){
+  body.asst-docked .pp-body{grid-template-columns:minmax(0,1fr);grid-template-areas:"toc" "rail" "col";gap:20px}
+  body.asst-docked .pp-body .pp-toc{position:static;flex-direction:row;overflow-x:auto;scrollbar-width:none;background:var(--soft);border-radius:999px;padding:4px}
+  body.asst-docked .pp-body .pp-toc a,body.asst-docked .pp-body .pp-toc a[data-g][aria-current]{flex:1 0 auto;justify-content:center;gap:6px;border-radius:999px;min-height:44px;padding:0 14px}
+  body.asst-docked .pp-props,body.asst-docked .pp-meta{margin-left:0}
+}
+/* Phone (profile-phone): a smaller hero, a pill switch, and the next visit in a bar above the tab bar */
+@media (max-width:767px){
+  .pp-hero{grid-template-columns:minmax(0,1fr);grid-template-areas:"cover" "who" "props" "meta" "acts";column-gap:0}
+  .pp-cover{height:120px;margin:0 -14px}
+  .pp-back{display:grid;place-items:center;position:absolute;top:4px;left:-6px;width:48px;height:48px;border-radius:50%;color:var(--ink-strong);z-index:2}
+  .pp-hero .rp-who{flex-direction:column;align-items:flex-start;gap:10px;margin-top:-46px}
+  .pp-portrait .avatar{width:92px;height:92px;font-size:32px}
+  .pp-hero h1{font-size:30px;line-height:1.1}
+  .pp-props{font-size:14.5px;margin-top:6px;gap:4px 14px}
+  .pp-meta{margin-top:8px}
+  .pp-hero .rp-actions{grid-area:auto;position:absolute;top:4px;right:-6px;padding:0;width:auto}
+  .pp-hero .rp-more summary.btn{min-height:48px;min-width:48px;padding:0 12px;border:0;background:none;color:var(--ink-strong)}
+  .pp-hero .rp-more .menu{right:0}
+  #app:has(.pp-now) .pp-hero .rp-start{display:none}
+  .pp-hero .btn.rp-start{position:static}
+  .pp-body{padding-top:18px;gap:14px}
+  .pp-body .pp-toc{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(max-content,1fr);overflow-x:auto}
+  .pp-rail{display:none}
+  .pp-col .card{padding:18px}
+  .pp-col .card h2{font-size:20px}
+  .pp-risk{grid-template-columns:minmax(0,1fr) auto;gap:6px 10px}
+  .pp-risk>.btn,.pp-risk>span:empty{grid-column:1/-1}.pp-risk>span:empty{display:none}
+  .pp-risk>.btn{justify-content:center}
+  .pp-now{display:flex;align-items:center;gap:12px;position:sticky;bottom:calc(76px + env(safe-area-inset-bottom));z-index:19;margin:16px -4px 0;padding:10px 10px 10px 16px;border-radius:18px;background:var(--deep);color:#fff;box-shadow:var(--shadow-lg)}
+  .pp-now-t{flex:1;min-width:0;display:flex;flex-direction:column}
+  .pp-now-t b{font-size:15px}.pp-now-t span{font-size:13.5px;color:var(--on-deep-2)}
+  .btn.pp-now-go{flex:none;min-height:48px;padding:0 16px;background:#fff;color:var(--deep);border-color:#fff}
+}
+/* Profile fixes after comparing with the mockup */
+.pp-body .pp-toc a[data-g][aria-current]{background:var(--card);color:var(--ink-strong);box-shadow:inset 0 0 0 1px var(--line)}
+.pp-hero .menu a.pp-ph{display:none}
+@media (max-width:1023px){.pp-body .pp-toc a[data-g][aria-current]{box-shadow:0 1px 2px rgba(40,30,20,.1),0 0 0 1px var(--line)}}
+@media (max-width:767px){
+  .pp-hero .menu a.pp-ph{display:flex}
+  .pp-portrait{box-shadow:0 0 0 6px var(--bg)}
+  .pp-kicker{display:none}
+  .pp-body .pp-toc{grid-auto-columns:auto;display:flex;overflow:visible;flex-wrap:nowrap}
+  .pp-body .pp-toc a{flex:1 1 0;min-width:0;padding:0 6px;text-align:center;white-space:nowrap}
+  .pp-body .pp-toc a:nth-child(n+5):not([aria-current]){display:none}
+  .pp-body .pp-toc .count{display:none}
+  .btn.pp-now-go{white-space:normal;text-align:center;max-width:52%;line-height:1.2}
+}
+#app:has(.pp-hero)>#arch-form:empty{display:none}
+@media (max-width:767px){
+  .pp-body{padding-top:4px}
+  .pp-body .pp-toc a,.pp-body .pp-toc a[data-g][aria-current]{flex:1 1 auto;padding:0 10px}
+}
+/* Settings > Design > Profile layout (html[data-look-profile], designs.js). "" fits the screen, as above. Phones always have one column. */
+@media (min-width:768px){
+  html[data-look-profile=one] .pp-body{grid-template-columns:minmax(0,1fr);grid-template-areas:"toc" "rail" "col";gap:20px}
+  html[data-look-profile=one] .pp-body .pp-toc{position:static;flex-direction:row;overflow-x:auto;scrollbar-width:none;background:var(--soft);border-radius:999px;padding:4px}
+  html[data-look-profile=one] .pp-body .pp-toc a,html[data-look-profile=one] .pp-body .pp-toc a[data-g][aria-current]{flex:1 0 auto;justify-content:center;gap:6px;border-radius:999px;min-height:44px;padding:0 14px}
+  html[data-look-profile=one] .pp-body .pp-toc a[aria-current]{box-shadow:0 1px 2px rgba(40,30,20,.1),0 0 0 1px var(--line)}
+  html[data-look-profile=one] .pp-rail{position:static;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+  html[data-look-profile=one] :is(.pp-props,.pp-meta){margin-left:0}
+}
+@media (min-width:1024px){
+  html[data-look-profile=top] .pp-body{grid-template-columns:190px minmax(0,1fr);grid-template-areas:"toc rail" "toc col"}
+  html[data-look-profile=top] .pp-rail{position:static;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+}

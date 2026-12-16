@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pathway redesign concept: Your day</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500..700&family=Inter:opsz,wght@14..32,400..700&display=swap" rel="stylesheet">
+<style>
+/* Concept mock-up only. Fictional people. Not wired to the app. */
+:root{
+  --paper:#f6f3ee;--card:#fffefc;--ink:#1f1d1a;--strong:#141311;--muted:#5d5850;--line:#e8e2d9;--line2:#d2c9bc;--soft:#f1ede6;
+  --deep:#123f33;--deep2:#0d3128;--on-deep:#ffffff;--on-deep-2:#bcd8cd;
+  --btn:#17705a;--brand-soft:#e4f3ee;--brand-text:#146650;
+  --red-soft:#fdecec;--red-ink:#a3262a;--red:#da373c;--amber-soft:#fdf3df;--amber-ink:#7a4c00;--amber:#f0b232;--green-soft:#e8f6ee;--green-ink:#146b38;--green:#23a55a;
+  --teal-soft:#e0f3ec;--teal-ink:#12664f;--sky-soft:#e0f1fa;--sky-ink:#075a85;--indigo-soft:#eaedfd;--indigo-ink:#3640ad;--violet-soft:#f1eafc;--violet-ink:#5d33a6;--pink-soft:#fbe8f1;--pink-ink:#972258;
+  --serif:Fraunces,Georgia,serif;--sans:Inter,system-ui,"Segoe UI",sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;background:#e9e5de;color:var(--ink);font:400 16px/1.55 var(--sans);-webkit-font-smoothing:antialiased}
+.page{width:1400px;margin:0 auto;padding:48px 60px 80px}
+.intro{display:grid;grid-template-columns:1fr 1fr;gap:48px;margin-bottom:40px}
+.intro h1{font:600 52px/1.05 var(--serif);letter-spacing:-.02em;margin:0 0 12px;color:var(--strong)}
+.intro p{margin:0 0 10px;font-size:17px;color:#3d3a35}
+.intro ol{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:8px;font-size:16px}
+.intro b{color:var(--strong)}
+.cap{font:600 14px var(--sans);color:var(--muted);margin:0 0 10px}
+.row{display:flex;gap:48px;align-items:flex-start;margin-bottom:56px}
+.notes{max-width:420px;display:flex;flex-direction:column;gap:14px;padding-top:24px}
+.notes h2{font:600 30px/1.15 var(--serif);margin:0;color:var(--strong)}
+.notes p{margin:0;color:#3d3a35}
+.notes ul{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px}
+
+/* ---------- shared bits ---------- */
+.serif{font-family:var(--serif)}
+.av{flex:none;display:grid;place-items:center;border-radius:50%;font-weight:650}
+.t0{background:var(--teal-soft);color:var(--teal-ink)}.t1{background:var(--sky-soft);color:var(--sky-ink)}.t2{background:var(--indigo-soft);color:var(--indigo-ink)}.t3{background:var(--violet-soft);color:var(--violet-ink)}.t4{background:var(--pink-soft);color:var(--pink-ink)}
+.tag{display:inline-flex;align-items:center;gap:5px;font-size:13px;font-weight:600;line-height:24px;padding:0 10px;border-radius:999px;white-space:nowrap}
+.tag.red{background:var(--red-soft);color:var(--red-ink)}.tag.amber{background:var(--amber-soft);color:var(--amber-ink)}.tag.green{background:var(--green-soft);color:var(--green-ink)}.tag.plain{background:var(--soft);color:var(--ink)}
+.tag.red::before,.tag.amber::before,.tag.green::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.b{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 20px;border-radius:14px;border:1px solid transparent;font:600 16px var(--sans);text-decoration:none;cursor:pointer}
+.b.primary{background:var(--btn);color:#fff}.b.ghost{background:transparent;border-color:var(--line2);color:var(--ink)}.b.quiet{background:var(--soft);color:var(--ink)}
+.b.big{min-height:56px;font-size:17px;border-radius:16px}
+.b svg{width:20px;height:20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px}
+.muted{color:var(--muted)}
+.ico{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+/* ---------- phone ---------- */
+.phone{width:375px;height:812px;flex:none;border-radius:44px;background:var(--paper);overflow:hidden;position:relative;box-shadow:0 0 0 10px #1b1a18,0 30px 60px -10px rgba(0,0,0,.35)}
+.p-scroll{height:100%;overflow:hidden}
+.p-band{background:var(--deep);color:var(--on-deep);padding:18px 20px 76px;position:relative}
+.p-band::after{content:"";position:absolute;right:-40px;top:-30px;width:180px;height:180px;border-radius:50%;background:radial-gradient(circle,#1d5a48 0,transparent 70%)}
+.p-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:22px;position:relative;z-index:1}
+.p-date{font-size:14px;font-weight:600;color:var(--on-deep-2)}
+.p-me{width:36px;height:36px;border-radius:50%;background:#2a6a57;display:grid;place-items:center;font-size:13px;font-weight:700}
+.p-band h1{font:600 34px/1.1 var(--serif);margin:0 0 6px;letter-spacing:-.01em;position:relative;z-index:1}
+.p-band p{margin:0;color:var(--on-deep-2);font-size:16px;position:relative;z-index:1}
+.p-prog{display:flex;align-items:center;gap:10px;margin-top:16px;font-size:14px;font-weight:600;position:relative;z-index:1}
+.p-prog .bar{flex:1;height:8px;border-radius:4px;background:#2a5c4d;overflow:hidden}.p-prog .bar i{display:block;height:100%;width:20%;background:#7fd6b4;border-radius:4px}
+.p-body{padding:0 16px 120px;margin-top:-56px;position:relative;display:flex;flex-direction:column;gap:22px}
+.next{padding:18px;box-shadow:0 1px 2px rgba(40,30,20,.06),0 12px 32px -12px rgba(40,30,20,.25);border:0}
+.next .k{font-size:13px;font-weight:700;color:var(--brand-text);letter-spacing:.01em;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center}
+.who{display:flex;gap:14px;align-items:center}
+.who h2{font:600 24px/1.15 var(--serif);margin:0;color:var(--strong)}
+.who .muted{font-size:14px}
+.focus{margin:14px 0;padding:12px 14px;border-radius:14px;background:var(--soft);font-size:15.5px}
+.focus b{display:block;font-size:13px;color:var(--muted);font-weight:600}
+.next .b{width:100%}
+.next .two{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.sec-h{display:flex;align-items:baseline;justify-content:space-between;margin:0 4px 8px}
+.sec-h h3{font:600 20px var(--serif);margin:0;color:var(--strong)}
+.sec-h span{font-size:14px;color:var(--muted)}
+.list{overflow:hidden}
+.li{display:flex;align-items:center;gap:12px;padding:12px 14px;border-top:1px solid var(--line);min-height:64px}
+.li:first-child{border-top:0}
+.li .txt{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.3}
+.li .txt b{font-weight:600;font-size:16px}
+.li .txt span{font-size:14px;color:var(--muted)}
+.chev{color:var(--muted)}
+.todo{display:flex;align-items:center;gap:12px;padding:14px}
+.box{width:24px;height:24px;border-radius:8px;border:2px solid var(--line2);flex:none}
+.todo .txt{flex:1}
+.todo .b{min-height:44px;padding:0 14px;font-size:15px}
+.p-tabbar{position:absolute;left:0;right:0;bottom:0;height:84px;padding:8px 8px 22px;background:color-mix(in srgb,var(--card) 92%,transparent);backdrop-filter:blur(14px);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,1fr);align-items:center}
+.p-tabbar a{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px;font-weight:600;color:var(--muted);text-decoration:none}
+.p-tabbar a.on{color:var(--brand-text)}
+.p-tabbar a.start{color:var(--strong)}
+.p-tabbar a.start i{width:56px;height:56px;margin-top:-30px;border-radius:50%;background:var(--btn);color:#fff;display:grid;place-items:center;box-shadow:0 8px 20px -6px rgba(23,112,90,.6),0 0 0 5px var(--paper)}
+
+/* ---------- laptop ---------- */
+.laptop{width:1280px;flex:none;border-radius:14px;overflow:hidden;background:var(--paper);box-shadow:0 0 0 1px #cfc8bd,0 30px 60px -20px rgba(0,0,0,.3)}
+.l-nav{height:64px;display:flex;align-items:center;gap:28px;padding:0 32px;background:var(--card);border-bottom:1px solid var(--line)}
+.logo{display:flex;align-items:center;gap:8px;font:700 19px var(--sans);color:#0e4a3e;letter-spacing:-.02em}
+.logo i{width:24px;height:24px;border-radius:7px;background:var(--btn);position:relative}.logo i::after{content:"";position:absolute;right:5px;bottom:5px;width:6px;height:6px;border-radius:2px;background:#f29e4c}
+.l-links{display:flex;gap:4px}
+.l-links a{padding:9px 14px;border-radius:10px;font-weight:600;font-size:15px;color:var(--muted);text-decoration:none}
+.l-links a.on{background:var(--brand-soft);color:var(--brand-text)}
+.search{margin-left:auto;width:340px;height:42px;border-radius:12px;background:var(--soft);display:flex;align-items:center;gap:10px;padding:0 14px;color:var(--muted);font-size:15px}
+.search kbd{margin-left:auto;font:600 12px var(--sans);border:1px solid var(--line2);border-radius:6px;padding:1px 6px}
+.l-me{width:38px;height:38px;border-radius:50%;background:var(--indigo-soft);color:var(--indigo-ink);display:grid;place-items:center;font-weight:700;font-size:14px}
+.l-ask{display:flex;align-items:center;gap:6px;font-weight:600;font-size:15px;color:var(--brand-text)}
+
+/* person hero */
+.hero{background:linear-gradient(180deg,var(--teal-soft),var(--paper));padding:36px 48px 28px}
+.hero-in{display:flex;gap:28px;align-items:center}
+.hero .av{width:112px;height:112px;font:600 40px var(--serif);background:var(--card);color:var(--teal-ink);box-shadow:0 0 0 6px rgba(255,255,255,.7)}
+.hero h1{font:600 46px/1.05 var(--serif);margin:0 0 10px;color:var(--strong);letter-spacing:-.02em}
+.facts{display:flex;gap:8px;flex-wrap:wrap}
+.facts .tag{background:rgba(255,255,255,.8);color:var(--ink);font-weight:550;line-height:30px;font-size:14px}
+.hero-act{margin-left:auto;display:flex;gap:10px;align-self:flex-start}
+.voice{margin:24px 0 0 140px;max-width:640px;font:500 22px/1.4 var(--serif);color:var(--strong);font-style:italic}
+.voice span{display:block;font:500 14px var(--sans);font-style:normal;color:var(--muted);margin-top:6px}
+.p-grid{display:grid;grid-template-columns:200px minmax(0,1fr) 300px;gap:32px;padding:8px 48px 48px}
+.toc{position:sticky;top:0;display:flex;flex-direction:column;gap:2px;padding-top:8px}
+.toc a{padding:9px 12px;border-radius:10px;color:var(--muted);text-decoration:none;font-weight:600;font-size:15px;display:flex;justify-content:space-between}
+.toc a.on{background:var(--card);color:var(--strong);box-shadow:inset 0 0 0 1px var(--line)}
+.toc a small{font-weight:600;color:var(--muted)}
+.mid{display:flex;flex-direction:column;gap:20px}
+.c{padding:24px 28px}
+.c h2{font:600 22px var(--serif);margin:0 0 4px;color:var(--strong)}
+.c .sub{font-size:14px;color:var(--muted);margin-bottom:16px}
+.nextstep{display:flex;gap:20px;align-items:center;background:var(--deep);color:#fff;border:0}
+.nextstep h2{color:#fff}
+.nextstep p{margin:0;color:var(--on-deep-2)}
+.nextstep .b{margin-left:auto;background:#fff;color:var(--deep);flex:none}
+.risk{display:grid;grid-template-columns:150px 1fr 130px;gap:16px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.risk:first-of-type{border-top:0}
+.risk .track{height:10px;border-radius:5px;background:var(--soft);overflow:hidden}.risk .track i{display:block;height:100%;border-radius:5px}
+.risk b{font-weight:600}
+.story{position:relative;padding-left:28px}
+.story::before{content:"";position:absolute;left:8px;top:6px;bottom:6px;width:2px;background:var(--line)}
+.st{position:relative;padding:0 0 18px}
+.st::before{content:"";position:absolute;left:-26px;top:5px;width:14px;height:14px;border-radius:50%;background:var(--card);border:3px solid var(--btn)}
+.st.faint::before{border-color:var(--line2)}
+.st b{display:block}.st span{font-size:14px;color:var(--muted)}
+.side{display:flex;flex-direction:column;gap:20px}
+.dl{display:flex;flex-direction:column;gap:12px;margin:0}
+.dl div{display:flex;flex-direction:column}
+.dl dt{font-size:13px;color:var(--muted);font-weight:600}.dl dd{margin:0}
+.people-pill{display:flex;align-items:center;gap:10px}
+
+/* dashboard */
+.d-head{padding:40px 48px 8px;display:flex;align-items:flex-end;gap:24px}
+.d-head h1{font:600 46px/1.05 var(--serif);margin:0 0 8px;color:var(--strong);letter-spacing:-.02em}
+.d-head p{margin:0;font-size:19px;color:#3d3a35;max-width:720px}
+.d-head p b{color:var(--red-ink)}
+.nums{display:grid;grid-template-columns:repeat(4,1fr);margin:28px 48px 8px;background:var(--card);border:1px solid var(--line);border-radius:20px}
+.num{padding:22px 26px;border-left:1px solid var(--line)}
+.num:first-child{border-left:0}
+.num .n{font:600 44px/1 var(--serif);color:var(--strong);margin-bottom:6px}
+.num .l{font-size:15px;color:var(--muted);font-weight:500}
+.num.alert .n{color:var(--red-ink)}
+.d-grid{display:grid;grid-template-columns:minmax(0,1fr) 420px;gap:28px;padding:24px 48px 48px}
+.grp{padding:16px 0;border-top:1px solid var(--line);display:grid;grid-template-columns:44px 1fr auto;gap:14px}
+.grp:first-of-type{border-top:0;padding-top:4px}
+.grp .av{width:44px;height:44px;font-size:15px}
+.grp ul{margin:6px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px;font-size:15px}
+.grp li{display:flex;gap:8px;align-items:center}
+.grp .open{align-self:start;font-weight:600;color:var(--brand-text);text-decoration:none;font-size:15px;padding-top:10px}
+.w{display:grid;grid-template-columns:40px 1fr;gap:12px;align-items:center;padding:14px 0;border-top:1px solid var(--line)}
+.w:first-of-type{border-top:0}
+.w .av{width:40px;height:40px;font-size:14px}
+.dots{display:flex;gap:4px;margin-top:6px}
+.dots i{width:14px;height:14px;border-radius:50%}
+.dots .g{background:var(--green)}.dots .a{background:var(--amber)}.dots .r{background:var(--red)}
+.key{display:flex;gap:14px;font-size:13px;color:var(--muted);margin-top:12px}
+.key span{display:flex;align-items:center;gap:6px}.key i{width:10px;height:10px;border-radius:50%}
+.more{display:inline-flex;margin-top:12px;font-weight:600;color:var(--brand-text);text-decoration:none}
+</style>
+</head>
+<body>
+<p style="margin:0;padding:12px 24px;background:#1b1a18;color:#fff;font:600 15px Inter,system-ui,sans-serif">This concept now lives in the clickable mockup, where phones open in this look, tablets and laptops in Allotment, and you can switch between all five designs and between white and dark: <a style="color:#fbe7a6" href="../mockups/redesign/index.html">open the mockup</a>.</p>
+<div class="page">
+
+  <div class="intro">
+    <div>
+      <h1>“Your day”: a new Pathway</h1>
+      <p>Today, Pathway is built like an office system: a menu rail, a list of residents, then the page, then a side panel. On a laptop that's four columns. On a phone it's a long list of cards that all look the same.</p>
+      <p>This idea builds Pathway around <b>the worker's day and the person in front of them</b>. Fictional people only. A mock-up, not wired to the app yet.</p>
+    </div>
+    <ol>
+      <li><b>One "Up next" card.</b> Today opens on a greeting, how far through the day you are, and the next person to see with one big button. The rest of the day sits below as a short list.</li>
+      <li><b>A big Start button in the middle of the phone's tab bar,</b> always one tap away. Five tabs at most.</li>
+      <li><b>No more four columns on a laptop.</b> A top bar with a few words and a search box replaces the rail and the residents list, so pages get the whole width.</li>
+      <li><b>A person page instead of a records page.</b> A big name, the key facts, and what matters to them <i>in their own words</i>. The sections sit on one scrolling page with an "On this page" list, instead of tabs inside tabs.</li>
+      <li><b>Dashboards that speak in sentences.</b> "9 things are urgent or late." Problems are grouped by person (one row per tenant, not 28 lines), plus a team view with each worker's caseload as status dots.</li>
+      <li><b>A new look:</b> warm paper page, a deep green band at the top of each day, a warm serif for names and titles, plain Inter for everything you read. Colour always comes with a word.</li>
+    </ol>
+  </div>
+
+  <!-- ===================== Phone: Today ===================== -->
+  <div class="row">
+    <div>
+      <p class="cap">Support worker · phone · Today</p>
+      <div class="phone"><div class="p-scroll">
+        <div class="p-band">
+          <div class="p-top"><span class="p-date">Tuesday 15 December</span><span class="p-me">JB</span></div>
+          <h1>Afternoon, Jo</h1>
+          <p>4 people to see and 1 note to finish.</p>
+          <div class="p-prog"><span>1 of 5 done</span><span class="bar"><i></i></span></div>
+        </div>
+        <div class="p-body">
+          <div class="card next">
+            <div class="k"><span>Up next</span><span class="tag red">Overdue 12 days</span></div>
+            <div class="who"><span class="av t0" style="width:56px;height:56px;font-size:19px">AS</span><div><h2>Alex Sample</h2><div class="muted">Room 2 · 10 Example Street</div></div></div>
+            <div class="focus"><b>Today's focus</b>Check the budget lasted the week.</div>
+            <a class="b primary big">Start visit</a>
+            <div class="two"><a class="b quiet">Record a call</a><a class="b quiet">Not today</a></div>
+          </div>
+
+          <div>
+            <div class="sec-h"><h3>Later today</h3><span>3 people</span></div>
+            <div class="card list">
+              <div class="li"><span class="av t1" style="width:44px;height:44px;font-size:15px">RP</span><div class="txt"><b>Robin Placeholder</b><span>Work and training</span></div><span class="tag red">Overdue</span><svg class="ico chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></div>
+              <div class="li"><span class="av t2" style="width:44px;height:44px;font-size:15px">KD</span><div class="txt"><b>Kit Demo</b><span>Text a reminder</span></div><span class="tag amber">Due today</span><svg class="ico chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></div>
+              <div class="li"><span class="av t3" style="width:44px;height:44px;font-size:15px">DS</span><div class="txt"><b>Dee Sample</b><span>Drug and alcohol service</span></div><span class="tag amber">Due today</span><svg class="ico chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></div>
+            </div>
+          </div>
+
+          <div>
+            <div class="sec-h"><h3>Finish off</h3><span>1 note</span></div>
+            <div class="card todo"><span class="box"></span><div class="txt"><b>Write up Dee's visit</b><div class="muted" style="font-size:14px">From Monday · sign by Friday</div></div><a class="b ghost">Write up</a></div>
+          </div>
+        </div>
+      </div>
+      <nav class="p-tabbar">
+        <a class="on"><svg class="ico" viewBox="0 0 24 24"><path d="M3 11 12 4l9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Today</a>
+        <a><svg class="ico" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6"/></svg>People</a>
+        <a class="start"><i><svg class="ico" viewBox="0 0 24 24" style="width:26px;height:26px"><path d="M12 5v14M5 12h14"/></svg></i>Start</a>
+        <a><svg class="ico" viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-5A8 8 0 1 1 21 12z"/></svg>Chats</a>
+        <a><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>Me</a>
+      </nav>
+      </div>
+    </div>
+    <div class="notes">
+      <h2>Today: one clear next step</h2>
+      <p>New workers shouldn't have to decide what to do first. The green band answers "how is my day going?" and the white card answers "what do I do now?".</p>
+      <ul>
+        <li><b>Start</b> in the middle of the tab bar opens a visit, a call or a note for anyone.</li>
+        <li>Status is a coloured dot <i>and</i> a word ("Overdue", "Due today").</li>
+        <li>"Ask for help" moves into the Me tab and the top bar, so nothing floats over the page.</li>
+        <li>The same layout works on a tablet, wider.</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- ===================== Laptop: person page ===================== -->
+  <p class="cap">Support worker · laptop 1280 · a person's page</p>
+  <div class="laptop" style="margin-bottom:56px">
+    <div class="l-nav">
+      <span class="logo"><i></i>Pathway</span>
+      <nav class="l-links"><a>Today</a><a class="on">People</a><a>Files</a><a>Chats</a></nav>
+      <span class="search"><svg class="ico" viewBox="0 0 24 24" style="width:18px;height:18px"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>Search people, rooms, notes<kbd>Ctrl K</kbd></span>
+      <span class="l-ask"><svg class="ico" viewBox="0 0 24 24" style="width:18px;height:18px"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/></svg>Ask</span>
+      <span class="l-me">JB</span>
+    </div>
+    <div class="hero">
+      <div class="hero-in">
+        <span class="av">AS</span>
+        <div>
+          <h1>Alex Sample</h1>
+          <div class="facts"><span class="tag">Room 2, 10 Example Street</span><span class="tag">Key worker: Jo Bloggs</span><span class="tag">Week 7 of support</span><span class="tag">Age 34</span></div>
+        </div>
+        <div class="hero-act"><a class="b primary big">Start visit</a><a class="b ghost big" style="background:rgba(255,255,255,.7)">More</a></div>
+      </div>
+      <p class="voice">“I want to get on top of my money so I can keep this flat.”<span>What matters to Alex, in their own words · from the first session</span></p>
+    </div>
+    <div class="p-grid">
+      <nav class="toc">
+        <a class="on">Overview</a><a>Plan <small>6</small></a><a>Sessions <small>4</small></a><a>Risks <small>4</small></a><a>Files <small>2</small></a><a>Assistant</a><a>Details</a>
+      </nav>
+      <div class="mid">
+        <div class="card c nextstep"><div><h2>What to do next</h2><p>Build Alex's weekly plan, then get ready for the first session.</p></div><a class="b">Make the plan</a></div>
+        <div class="card c">
+          <h2>Risks</h2><div class="sub">From the SD-9, highest first</div>
+          <div class="risk"><b>Money and rent</b><span class="track"><i style="width:70%;background:var(--red)"></i></span><span class="tag red">7/10 · no plan</span></div>
+          <div class="risk"><b>Mental health</b><span class="track"><i style="width:60%;background:var(--amber)"></i></span><span class="tag amber">6/10 · no plan</span></div>
+          <div class="risk"><b>Isolation</b><span class="track"><i style="width:40%;background:var(--amber)"></i></span><span class="tag amber">4/10</span></div>
+          <div class="risk"><b>Work and training</b><span class="track"><i style="width:20%;background:var(--green)"></i></span><span class="tag green">2/10</span></div>
+        </div>
+        <div class="card c">
+          <h2>The story so far</h2><div class="sub">Every session and agreed step, newest first</div>
+          <div class="story">
+            <div class="st"><b>Thu 10 Dec · Agreed: check the budget lasted the week</b><span>Jo Bloggs · 45 minutes · note signed</span></div>
+            <div class="st"><b>Thu 3 Dec · Money: made a weekly budget together</b><span>Jo Bloggs · 50 minutes · note signed</span></div>
+            <div class="st faint"><b>Mon 2 Nov · Moved in</b><span>Referred by council housing options</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="side">
+        <div class="card c"><h2 style="font-size:19px">Next steps agreed</h2>
+          <div class="todo" style="padding:12px 0 0"><span class="box"></span><div class="txt">Check the budget lasted the week<div class="muted" style="font-size:14px">Alex · by Thu 17 Dec</div></div></div>
+        </div>
+        <div class="card c"><h2 style="font-size:19px;margin-bottom:12px">Details</h2>
+          <dl class="dl"><div><dt>Moved in</dt><dd>Mon 2 Nov 2026 (week 7)</dd></div><div><dt>Referral</dt><dd>Council housing options, 28 Oct 2026</dd></div><div><dt>Licence</dt><dd>Signed 2 Nov 2026</dd></div><div><dt>Consent</dt><dd>Recorded 15 Dec 2026</dd></div></dl>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== Laptop: manager dashboard ===================== -->
+  <p class="cap">Team manager · laptop 1280 · Team today</p>
+  <div class="laptop">
+    <div class="l-nav">
+      <span class="logo"><i></i>Pathway</span>
+      <nav class="l-links"><a class="on">Team</a><a>People</a><a>Audits</a><a>Reports</a><a>Chats</a></nav>
+      <span class="search"><svg class="ico" viewBox="0 0 24 24" style="width:18px;height:18px"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>Search people, staff, notes<kbd>Ctrl K</kbd></span>
+      <span class="l-ask">Ask</span>
+      <span class="l-me">SP</span>
+    </div>
+    <div class="d-head"><div><h1>Team today</h1><p><b>9 things are urgent or late.</b> No safeguarding concerns, and no notes waiting to be signed.</p></div><a class="b primary" style="margin-left:auto">Add resident</a></div>
+    <div class="nums">
+      <div class="num"><div class="n">0</div><div class="l">Safeguarding concerns</div></div>
+      <div class="num alert"><div class="n">9</div><div class="l">Urgent or late</div></div>
+      <div class="num"><div class="n">0</div><div class="l">Notes to sign</div></div>
+      <div class="num"><div class="n">4</div><div class="l">Residents · 1 worker</div></div>
+    </div>
+    <div class="d-grid">
+      <div class="card c">
+        <h2>Needs you now</h2><div class="sub">Grouped by person, most urgent first</div>
+        <div class="grp"><span class="av t0">AS</span><div><b>Alex Sample</b> <span class="muted">· Jo Bloggs · 10 Example Street</span><ul><li><span class="tag red">Urgent</span>Money and rent scored 7/10, no risk plan</li><li><span class="tag red">Urgent</span>Mental health scored 6/10, no risk plan</li></ul></div><a class="open">Open →</a></div>
+        <div class="grp"><span class="av t3">DS</span><div><b>Dee Sample</b> <span class="muted">· Jo Bloggs · 4 Harbour Row</span><ul><li><span class="tag red">Urgent</span>Benefits scored 5/10, no risk plan</li><li><span class="tag amber">Late</span>Not seen for 14 days</li></ul></div><a class="open">Open →</a></div>
+        <div class="grp"><span class="av t2">KD</span><div><b>Kit Demo</b> <span class="muted">· Jo Bloggs · 4 Harbour Row</span><ul><li><span class="tag red">Urgent</span>Mental health scored 6/10, no risk plan</li></ul></div><a class="open">Open →</a></div>
+        <a class="more">Show 1 more person</a>
+      </div>
+      <div class="side">
+        <div class="card c"><h2>Your team</h2><div class="sub">Each dot is one tenant</div>
+          <div class="w"><span class="av t2">JB</span><div><b>Jo Bloggs</b> <span class="muted">· 4 people · 4 overdue</span><div class="dots"><i class="r"></i><i class="r"></i><i class="r"></i><i class="r"></i></div></div></div>
+          <div class="w"><span class="av t1">MT</span><div><b>Morgan Test</b> <span class="muted">· 6 people · all on track</span><div class="dots"><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i></div></div></div>
+          <div class="w"><span class="av t4">AE</span><div><b>Ash Example</b> <span class="muted">· 5 people · 1 due today</span><div class="dots"><i class="g"></i><i class="g"></i><i class="a"></i><i class="g"></i><i class="g"></i></div></div></div>
+          <div class="key"><span><i style="background:var(--green)"></i>On track</span><span><i style="background:var(--amber)"></i>Due today</span><span><i style="background:var(--red)"></i>Overdue</span></div>
+        </div>
+        <div class="card c"><h2>This week</h2><div class="sub">Sessions and audits</div>
+          <div class="dl" style="gap:10px"><div><dt>Sessions done</dt><dd>12 of 18 planned</dd></div><div><dt>Files audited</dt><dd>3 · all GREEN</dd></div><div><dt>Weekly report</dt><dd><a class="more" style="margin:0">Open the report →</a></dd></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+</body>
+</html>
