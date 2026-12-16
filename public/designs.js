@@ -11,7 +11,7 @@ export const DESIGNS = [
 // The resident profile. "" fits the screen; the side panel needs a tablet or laptop, so phones always get one column.
 export const PROFILES = [
   ["", "Fit the screen", "Three columns on a wide screen, one on a phone."],
-  ["three", "Side panel", "Contents on the left, the page in the middle, the next visit on the right."],
+  ["top", "Next visit on top", "Contents on the left, the next visit across the top, the page underneath: more room to read."],
   ["one", "One column", "Everything in one column, with a switch at the top for Summary, Timeline and the rest."],
 ];
 // Which look a page uses: the person's pick, else by screen width.
@@ -32,7 +32,7 @@ export const PREVIEW = {
   },
   profile: {
     "": r(0, 0, 120, 72, "m-bg", 0) + r(6, 10, 74, 52, "m-card", 4) + r(11, 16, 12, 40, "m-soft", 2) + r(26, 16, 30, 40, "m-soft", 2) + r(59, 16, 16, 40, "m-sel", 2) + r(88, 6, 26, 60, "m-card", 5) + r(92, 12, 18, 6, "m-sel", 3) + r(92, 22, 18, 12, "m-soft", 2) + r(92, 37, 18, 12, "m-soft", 2),
-    three: r(0, 0, 120, 72, "m-bg", 0) + r(0, 0, 120, 16, "m-sel", 0) + `<circle cx="16" cy="18" r="8" class="m-btn"/>` + [8, 16, 24, 32].map((y) => r(6, 28 + y - 8, 20, 4, "m-line", 2)).join("") + card(32, 26, 50, 40) + r(88, 26, 26, 20, "m-card", 4) + r(92, 30, 16, 4, "m-ink", 2) + r(92, 38, 18, 5, "m-btn", 2.5) + r(88, 50, 26, 16, "m-card", 4),
+    top: r(0, 0, 120, 72, "m-bg", 0) + r(0, 0, 120, 16, "m-sel", 0) + `<circle cx="16" cy="18" r="8" class="m-btn"/>` + [8, 16, 24, 32].map((y) => r(6, 28 + y - 8, 20, 4, "m-line", 2)).join("") + r(32, 24, 40, 14, "m-card", 4) + r(36, 28, 16, 4, "m-ink", 2) + r(76, 24, 38, 14, "m-card", 4) + r(80, 29, 18, 5, "m-btn", 2.5) + card(32, 42, 82, 26),
     one: r(0, 0, 120, 72, "m-bg", 0) + r(30, 0, 60, 12, "m-sel", 0) + `<circle cx="40" cy="13" r="6" class="m-btn"/>` + r(34, 22, 52, 7, "m-soft", 3.5) + r(35, 23, 13, 5, "m-card", 2.5) + card(34, 33, 52, 18) + card(34, 54, 52, 18),
   },
 };

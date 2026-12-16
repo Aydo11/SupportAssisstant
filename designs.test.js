@@ -14,7 +14,8 @@ test("the look fits the screen by default and can be picked on any device", () =
   assert.equal(skinFor("allot", true), "allot");
   assert.equal(skinFor("nonsense", true), "paper", "an unknown value fits the screen");
   assert.equal(pick(DESIGNS, "paper"), "paper");
-  assert.equal(pick(PROFILES, "three"), "three");
+  assert.equal(pick(PROFILES, "top"), "top");
+  assert.equal(pick(PROFILES, "three"), "", "the old Side panel choice falls back to Fit the screen");
   assert.equal(pick(PROFILES, "<script>"), "", "only a listed value is saved");
 });
 
