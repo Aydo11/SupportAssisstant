@@ -161,6 +161,22 @@ body.asst-docked .vs-else{display:none}body.asst-docked .vs-else-ph{display:flex
 #app .vs-strip{display:flex;flex-wrap:wrap;gap:8px 20px;margin:12px 0 24px;padding:0;border:0;background:none;box-shadow:none}
 .vs-tk{display:inline-flex;align-items:center;gap:6px;font-size:15px;color:var(--muted);white-space:nowrap}
 .vs-tk.ok{color:var(--ink)}.vs-tk.ok>span:first-child{color:var(--green-ink)}
+/* Get ready: today's focus in one box, then numbered sections; the first two open (direction A, notion-style toggles). */
+.vs-focusbox{display:grid;gap:4px;padding:14px 16px;border-radius:var(--radius);background:var(--soft);margin:0 0 4px}
+.vs-fb-k{font:600 14px var(--font);color:var(--muted)}
+.vs-fb-t{font:600 19px/1.35 var(--font);color:var(--ink-strong)}
+.vs-change{justify-self:start;margin:4px 0 0 -8px}
+.vs-folds{display:grid;margin:16px 0 0;max-width:820px}
+.vs-fold{border-top:1px solid var(--line)}
+.vs-fold>summary{display:flex;align-items:center;gap:12px;min-height:56px;cursor:pointer;list-style:none}
+.vs-fold>summary::-webkit-details-marker{display:none}
+.vs-fold>summary::after{content:"";margin-left:auto;width:10px;height:10px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg) translateY(-3px);color:var(--muted)}
+.vs-fold[open]>summary::after{transform:rotate(-135deg) translateY(-3px)}
+.vs-fold>summary h2{margin:0;font:650 18px var(--font);color:var(--brand-text)}
+.vs-fn{width:28px;height:28px;flex:none;border-radius:50%;display:grid;place-items:center;background:var(--soft);font:700 14px var(--font);color:var(--ink)}
+#app .vs-fold-b{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;padding:0 0 20px}
+.vs-fold-b>.card,.vs-fold-b .vs-qs{box-shadow:none}
+.vs-fold-b h3{margin:4px 0 0;font:650 16px var(--font)}
 /* Today: what was agreed last time, on the Up next card. */
 .td-agreed>b{display:block;font:650 14px var(--font);color:var(--muted);margin:4px 0}
 .td-agreed ul{list-style:none;margin:0;padding:0}
@@ -325,3 +341,15 @@ body.asst-docked .vs-else{display:none}body.asst-docked .vs-else-ph{display:flex
 body:has(.vs-bar) .asst-fab{bottom:calc(96px + env(safe-area-inset-bottom))}
 @media (max-width:599px){body:has(.vs-bar) .asst-fab{bottom:calc(140px + env(safe-area-inset-bottom))}}
 .td-boxes .td-agreed{grid-column:1/-1}
+/* The write-up: a recap told at Finish is folded away (told once), so the first screen opens on what's still needed. */
+.vs-told{border:1px solid var(--line);border-radius:var(--radius);margin:0 0 12px}
+.vs-told>summary{display:flex;align-items:center;gap:10px;min-height:52px;padding:0 14px;cursor:pointer;font-weight:600;list-style:none}
+.vs-told>summary::-webkit-details-marker{display:none}
+.vs-told>summary .ico,.vs-told>summary svg{color:var(--green-ink)}
+.vs-told>summary .muted{margin-left:auto;text-decoration:underline;font-weight:500}
+.vs-told[open]>summary{border-bottom:1px solid var(--line)}
+.vs-told>.tell{border:0;box-shadow:none;margin:0}
+#app .vs-change{background:none;border:0;box-shadow:none;color:var(--brand-text);text-decoration:underline;text-underline-offset:3px;font-weight:600;min-height:48px;padding:0 8px}
+.vs-fold-b .vs-qs{padding:0;border:0;background:none}
+.vs-fold-b .vs-qs .vs-sec-h{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.vs-fold-b .vs-qs .vs-sec-h p{margin:0}
