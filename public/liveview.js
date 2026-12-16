@@ -49,7 +49,8 @@ export function livePage(app, ctx) {
   const mats = g?.material ?? []; // session material made on Get ready (material.js), kept with the guide for no signal
   const focusText = [r.prep.mainFocus, r.prep.choice?.risk, g?.builtFor?.risk].filter(Boolean).join(" ");
   const vids = videosFor([topicOf(focusText), ...Object.keys(FLOWS).filter((k) => FLOWS[k].words.test(focusText))]); // Watch and try clips for today's topic
-  const matN = mats.length + vids.length;
+  const kept = (r.materials ?? []).filter((m) => !m.archived); // sheets saved on their Materials tab, to use and fill in today
+  const matN = mats.length + vids.length + kept.length;
   const L = (saved.live ??= { at: 0, out: {}, caps: [] });
   L.start = r.session.startedAt; // the server's stamp from /api/start
   L.out ??= {}; L.caps ??= []; L.more ??= {}; // out: the guide steps' outcomes by step number; more: the questions' and the safeguarding check's
@@ -384,17 +385,26 @@ export function livePage(app, ctx) {
       agree: (label) => openAgree({ r, what: "material", label, api, onDone: (rec) => { (r.agreements ??= []).push(rec); toast("Saved with the sheet"); } }),
       agreed: (label) => { const a = latestAgree(r.agreements, "material", label); return a ? agreeLine(a) : ""; },
       onFilled: () => { if (!root.classList.contains("lv-done-view")) drawTask(false); } }).addEventListener("close", () => body.querySelector(`[data-mat="${CSS.escape(id)}"]`)?.focus()); };
+  // A saved sheet: filled in together and saved to Proofs like the others; the Materials tab then shows it as Completed (a new version).
+  const openKept = (id) => { const m = kept.find((x) => x.id === id); if (!m) return; const v = m.versions.at(-1), key = `mat:${id}`;
+    api("/api/materials", { id: r.id, op: "used", materialId: id }).catch(() => {}); // no signal: the filled copy still says it was used
+    openMaterial({ ...v.sheet, id: key }, { first, services: g?.services ?? [], serviceHtml: (s) => serviceBody(s, today()), saved, toast, toProofs, fill: v.fill,
+      onFilled: (name) => api("/api/materials", { id: r.id, op: "fill", materialId: id, fill: saved.matFill?.[key] ?? {}, done: true, proof: name })
+        .then(() => toast("It is now Completed on their Materials tab.")).catch(() => toast("The filled copy is in Proofs. Their Materials tab updates when you have signal.")) })
+      .addEventListener("close", () => $("#lv-mats")?.focus()); };
   $("#lv-mats")?.addEventListener("click", () => {
-    listDlg.innerHTML = `<div class="stack lv-sheet-in"><div class="row between"><h2 id="lv-th">Materials (${mats.length})</h2><button type="button" class="icon-btn" data-x aria-label="Close">${icon("close")}</button></div>
+    listDlg.innerHTML = `<div class="stack lv-sheet-in"><div class="row between"><h2 id="lv-th">Materials (${matN})</h2><button type="button" class="icon-btn" data-x aria-label="Close">${icon("close")}</button></div>
       <div class="muted">Clips and sheets to use with ${esc(first)} today. Tap one to open it.</div>
-      ${vids.length ? `<h3>Watch and try</h3><ul class="lv-list lv-tasklist">${vids.map((v) => `<li class="none"><button type="button" data-open-vid="${esc(v.id)}"><span class="lv-tick">▶</span><span><b>${esc(v.title)}</b><span class="muted lv-st">About ${v.minutes} min, then: ${esc(v.then.label)}${v.private ? " · private" : ""}</span></span></button></li>`).join("")}</ul>${mats.length ? "<h3>Sheets</h3>" : ""}` : ""}
+      ${kept.length ? `<h3>Saved for ${esc(first)}</h3><ul class="lv-list lv-tasklist">${kept.map((m) => { const v = m.versions.at(-1); return `<li class="${v.done ? "done" : "none"}"><button type="button" data-open-kept="${esc(m.id)}"><span class="lv-tick">${v.done ? small("done") : icon("list", 18)}</span><span><b>${esc(v.sheet.title)}</b><span class="muted lv-st">${esc(m.name)} · ${v.done ? "completed" : "draft"}${v.sheet.source === "ai" ? " · AI-made, check before use" : ""}</span></span></button></li>`; }).join("")}</ul>` : ""}
+      ${vids.length ? `<h3>Watch and try</h3><ul class="lv-list lv-tasklist">${vids.map((v) => `<li class="none"><button type="button" data-open-vid="${esc(v.id)}"><span class="lv-tick">▶</span><span><b>${esc(v.title)}</b><span class="muted lv-st">About ${v.minutes} min, then: ${esc(v.then.label)}${v.private ? " · private" : ""}</span></span></button></li>`).join("")}</ul>` : ""}${mats.length && (vids.length || kept.length) ? "<h3>Sheets for today</h3>" : ""}
       <ul class="lv-list lv-tasklist">${mats.map((m) => `<li class="${L.proof?.[m.step] ? "done" : "none"}"><button type="button" data-open-mat="${esc(m.id)}"><span class="lv-tick">${L.proof?.[m.step] ? small("done") : icon("list", 18)}</span><span><b>${esc(m.name)}</b><span class="muted lv-st">For: ${esc(steps[m.step]?.title ?? "today")}${L.proof?.[m.step] ? " · filled-in copy saved" : ""}</span></span></button></li>`).join("")}</ul></div>`;
-    listDlg.showModal(); listDlg.querySelector("[data-open-vid], [data-open-mat]")?.focus();
+    listDlg.showModal(); listDlg.querySelector("[data-open-kept], [data-open-vid], [data-open-mat]")?.focus();
   });
   // The checklist: every task and how it stands; tap one to go to it.
   const listDlg = $("#lv-tasks");
   listDlg.addEventListener("click", (e) => { if (e.target.closest("[data-x]") || e.target === listDlg) listDlg.close(); const b = e.target.closest("[data-go]"); if (b) { listDlg.close(); jump(+b.dataset.go); }
     const mb = e.target.closest("[data-open-mat]"); if (mb) { listDlg.close(); openMat(mb.dataset.openMat); }
+    const kb = e.target.closest("[data-open-kept]"); if (kb) { listDlg.close(); openKept(kb.dataset.openKept); }
     const vb = e.target.closest("[data-open-vid]"); if (vb) { listDlg.close(); watch(vb.dataset.openVid); } });
   const taskRows = (list, tap = true) => `<ul class="lv-list lv-tasklist">${list.map((t) => { const o = out(t), k = tasks.indexOf(t);
     return `<li class="${o?.s ?? "none"}${tap && k === L.at ? " here" : ""}"><${tap ? `button type="button" data-go="${k}"` : "div"}><span class="lv-tick">${o ? small(o.s) : ""}</span><span><b>${esc(t.title)}</b>${t.required ? ' <span class="pill soft">needed</span>' : ""}<span class="muted lv-st">${o ? (o.answered ? "Answered" : o.worry ? "Concern raised" : `${label(t, o.s)}${o.why || o.what ? `: ${esc(o.why || o.what)}` : ""}`) : "Not done yet"}</span></span></${tap ? "button" : "div"}></li>`; }).join("")}</ul>`;

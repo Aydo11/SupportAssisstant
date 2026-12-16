@@ -42,11 +42,12 @@ import { seedStaff, staffOp, assignOp, teamUnder, keyWorkerOf, namedWorker, find
 import { TYPE_NAMES, typeInfo, SESSION_MODES, ENTRY_MODES, MISSED_MODES, DURATIONS, RMS_PROMPTS, modeOf, rmsDuration } from "./public/rmstypes.js";
 import { routeProblem, seer, shapeFor, NOT_YOURS, actionProblem, logOpen, orgOf, canPickUp, ROUTE_ROLES } from "./access.js";
 import { checkHandout } from "./handout.js";
-import { makeMaterial } from "./public/material.js";
+import { makeMaterial, template, checkMaterial, KINDS as MAT_KINDS, pickKind } from "./public/material.js";
+import { addMaterial, addVersion, checkSheet, checkFill, keepSessionSheets, current as matNow, statusOf as matStatus, proofSafe } from "./public/materialstore.js";
 import { prepSig, staleWhy, afterLine, carried, nextOptions } from "./public/nextprep.js"; // next visit's Get ready, made after signing
-import { sheetFacts, pickActivity } from "./public/personal.js";
+import { sheetFacts, pickActivity, personalise } from "./public/personal.js";
 import { runOnce, nextRunning } from "./nextjob.js";
-import { openItems, typedWords, keepTold, noteWordCount } from "./public/timeline.js";
+import { openItems, typedWords, keepTold, noteWordCount, goalsOf } from "./public/timeline.js";
 import { dueOf } from "./public/rmssteps.js";
 import { login, newSession, sessionFor, sessionCookie, endSessions, whoOf, gate, setAccount, changePassword, hashPassword, accountOp, statusOf, tempPassword } from "./auth.js";
 import { checkElaborate, elabInput, shortAsks, stripAdded } from "./public/aicore.js";
@@ -352,6 +353,29 @@ if (DEMO && residents[0] && !state(residents[0].id).photoLog) {
 }
 const weeksIn = (r) => Math.max(1, Math.ceil((Date.parse(endDay(r)) - Date.parse(r.moveIn)) / 6048e5));
 const reviewLine = (v) => (v ? `Q${v.q} ${v.start} to ${v.end}. Goals: ${v.goals.map((g) => `${g.text} (${g.status})`).join("; ") || "none"}. New goals: ${v.newGoals.map((g) => g.text).join("; ") || "none"}. Next quarter's focus: ${v.focus}` : "none");
+// What a material sheet may use from the file: the words on it, facts that make it fit (personal.js) and the language for a second copy.
+const sheetInputs = (r) => {
+  const file = `${r.documents.needs}\n${r.documents.plan}\n${r.preferences}`, v = view(r), mine = (x) => !x.who || x.who.split(/,\s*| and /).includes(r.name.split(" ")[0]), dated = openItems(v).filter((x) => x.due), due = dated.filter(mine).at(-1) ?? dated.at(-1); // the sheet is theirs: their own step first
+  const facts = sheetFacts(v, due && { text: due.text, due: due.due, from: due.from });
+  const language = !facts.interpreter ? "" : /kurdish sorani/i.test(file) && /^kurdish$/i.test(facts.language) ? "Kurdish Sorani" : facts.language;
+  return { file, facts, language, v, due };
+};
+// One sheet made on request (the Materials tab's AI box or the assistant): the template from code, filled only from the file,
+// worded for this person by the AI (HANDOUT with a KIND) when ai is true. Never saved here: the worker previews, edits, then saves.
+// Amounts only from the file (moneyFromFile); the worker's words can add a line's name, never a figure. Services only from the directory.
+const makeSheet = async (r, kind, asked = "", ai = true) => {
+  const { file, facts, language, v, due } = sheetInputs(r), name = MAT_KINDS[kind]?.name ?? MAT_KINDS.general.name;
+  const area = SERVICE_AREAS.find((a) => a !== "National" && new RegExp(a, "i").test(propOf(r)?.town ?? "")) ?? "Birmingham";
+  const services = pickServices(store._services, topicOf(`${asked} ${name}`), area).slice(0, 3).map((x) => store._services.find((y) => y.id === x.id) ?? x);
+  const tpl = { ...template(kind, { first: r.name.split(" ")[0], goal: goalsOf(v)[0] ?? "", last: due?.text ?? "", file: `${file}\n${r.summary ?? ""}`, asked, serviceId: services[0]?.id ?? "" }), id: kind };
+  let m = tpl;
+  if (ai) try {
+    const svcLine = services.map((x) => `- id ${x.id}: ${x.name}`).join("\n") || "none";
+    m = checkMaterial(await ask("HANDOUT", `${context(r)}\n\nKIND: ${tpl.kind} (${tpl.name})\nWORKER ASKED: ${String(asked).replace(/\s+/g, " ").slice(0, 300) || "(nothing more)"}${language ? `\nALSO IN: ${language}` : ""}\nSERVICE BLOCK (from the directory; copy as it is): ${svcLine}\nTEMPLATE: ${JSON.stringify({ kind: tpl.kind, title: tpl.title, intro: tpl.intro, blocks: tpl.blocks.map(({ values, rows, ...b }) => b) })}`), tpl, services, language);
+  } catch { /* no AI (or the DPIA gate): the template stays, labelled "Pathway template" */ }
+  const { id, step, dropped, ...sheet } = personalise(m, facts, true);
+  return { sheet, services };
+};
 const context = (r) => {
   const s = state(r.id);
   const notes = allNotes(r).slice(-3).map((n) => `${n.date} (${n.worker}${n.contact ? `, ${n.contact}` : ""}): ${n.text}${n.nextSteps?.length ? ` AGREED NEXT STEPS: ${n.nextSteps.map((x) => `${x.text}${x.due ? ` by ${x.due}` : ""}`).join("; ")}` : ""}`).join("\n");
@@ -672,6 +696,54 @@ const routes = {
     for (const key of keys) (s.fileEvents ??= []).push({ key, at, by, ...(b.folder !== undefined && { folder: b.folder }), ...(b.noteId !== undefined && { noteId: b.noteId }) });
     save();
     return { ok: true };
+  },
+  // The Materials tab (public/materialstore.js). make: a preview for the worker to check, never saved.
+  "POST /api/materials/make": async (r, b) => {
+    const asked = String(b.asked ?? "").trim().slice(0, 300), kind = MAT_KINDS[b.kind] ? b.kind : pickKind(asked);
+    if (!MAT_KINDS[b.kind] && !asked) bad("Say what you need, or pick a kind of sheet.");
+    const { sheet, services } = await makeSheet(r, kind, asked, b.ai !== false);
+    return { sheet, services, picked: !MAT_KINDS[b.kind] };
+  },
+  // Every change adds a version (the old ones are kept) or a line in the copy's log. Nothing is deleted: archive only hides it.
+  "POST /api/materials": async (r, b, _, me) => {
+    const list = (state(r.id).materials ??= []), at = new Date().toISOString(), by = me.name, op = b.op;
+    const m = b.materialId ? list.find((x) => x.id === b.materialId) : null;
+    if (["edit", "fill", "done", "reopen", "used", "archive"].includes(op) && !m) bad("That material is not on this file.");
+    if (m?.archived) bad("That copy is archived. Make a new one from All materials.");
+    if (m && ["edit", "fill", "done"].includes(op) && matStatus(m) === "completed" && !(op === "fill" && b.done)) bad("This copy is completed. Reopen it as a new draft to change it.");
+    if (op === "use") {
+      if (!MAT_KINDS[b.kind]) bad("Pick a kind of sheet.");
+      addMaterial(list, (await makeSheet(r, b.kind, "", false)).sheet, { by, at, origin: "library" });
+    } else if (op === "save") {
+      // shortcut: the label (AI-made or template) comes with the sheet from the page that made it; a signed-in worker could change it.
+      const sheet = checkSheet(b.sheet);
+      if (!sheet) bad("That sheet can't be saved. Make it again.");
+      addMaterial(list, sheet, { by, at, origin: b.origin === "assistant" ? "assistant" : "ai", asked: b.asked });
+    } else if (op === "edit") {
+      const sheet = checkSheet(b.sheet);
+      if (!sheet || sheet.kind !== m.kind) bad("That sheet can't be saved. Open it again.");
+      addVersion(m, { by, at, why: "Changed the words", sheet: { ...sheet, source: matNow(m).sheet.source, edited: true } });
+    } else if (op === "fill") {
+      // A filled-in copy saved to Proofs in a session: linked by its file, not copied. With done, the copy is Completed.
+      if (matStatus(m) === "completed") addVersion(m, { by, at, why: "Reopened" }); // filled in again in a session: the completed copy is kept as it was
+      const proof = b.proof ? (state(r.id).proofs ?? []).findLast((p) => p.name === proofSafe(b.proof).slice(-80))?.file ?? "" : "";
+      addVersion(m, { by, at, why: b.done ? "Filled in during a session" : "Filled in", fill: checkFill(b.fill), done: !!b.done, proof });
+      if (b.done) m.used.push({ at, by });
+    } else if (op === "done") addVersion(m, { by, at, why: "Marked done", done: true });
+    else if (op === "reopen") {
+      if (matStatus(m) !== "completed") bad("Only a completed copy can be reopened.");
+      addVersion(m, { by, at, why: "Reopened" });
+    } else if (op === "used") {
+      if (m.used.at(-1)?.at.slice(0, 10) !== at.slice(0, 10)) m.used.push({ at, by });
+    } else if (op === "archive") {
+      const reason = String(b.reason ?? "").trim().slice(0, 200);
+      if (!reason) bad("Say why you are archiving it.");
+      m.archived = { by, at, reason };
+      m.log.push({ at, by, what: `Archived: ${reason}` });
+      (store._accessLog ??= []).push({ at, who: by, role: me.role, residentId: r.id, resident: r.name, keyWorker: r.worker ?? "", what: `Archived material "${matNow(m).sheet.title}": ${reason}` });
+    } else bad("Unknown change to a material.");
+    save();
+    return { materials: list };
   },
   // Form codes per provider (see public/formtypes.js). Admins add or rename codes; each save is kept with who and when.
   "GET /api/form-sets": () => ({ ...formSets(), log: store._formSets.slice(-5).map(({ by, at }) => ({ by, at })) }),
@@ -1285,9 +1357,7 @@ const routes = {
     // Session material for the steps that need it: templates from code, worded for this person by the AI (HANDOUT with a KIND).
     // Kept in the guide, so the session screen has it with no signal. Services only from the guide's directory picks.
     // Made for this person from facts on file only (personal.js): a line in their language only if the file says they want an interpreter.
-    const file = `${r.documents.needs}\n${r.documents.plan}\n${r.preferences}`, v = view(r), mine = (x) => !x.who || x.who.split(/,\s*| and /).includes(r.name.split(" ")[0]), dated = openItems(v).filter((x) => x.due), due = dated.filter(mine).at(-1) ?? dated.at(-1); // the sheet is theirs: their own step first
-    const facts = sheetFacts(v, due && { text: due.text, due: due.due, from: due.from });
-    const language = !facts.interpreter ? "" : /kurdish sorani/i.test(file) && /^kurdish$/i.test(facts.language) ? "Kurdish Sorani" : facts.language;
+    const { file, facts, language } = sheetInputs(r);
     const svcLine = p.guide.services.map((x) => `- id ${x.id}: ${x.name}`).join("\n") || "none";
     const typeArea = { review: "Review session ", appt: "Accompanied appointment " }[type] ?? ""; // material.js picks the type's sheets first
     p.guide.material = await makeMaterial({ area: `${typeArea}${p.choice?.risk ?? ""} ${focus} ${named?.name ?? ""}`.trim(), also: also && TOPICS.find((t) => t.id === also).label, steps: g.steps, services: p.guide.services, first: person.first, goal: input.goal, last: last?.text ?? "", file, language, person: facts },
@@ -1498,6 +1568,7 @@ BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[
       s.notes.at(-1).planUpdate = `Plan updated: week ${n} done${proof ? "" : " (talk only)"}${u ? `, on ${choice.title}. ${u.from} moved to week ${u.movedTo}.${u.checkIns.length ? ` Quick check-in on ${u.checkIns.join(" and ")} added to week ${n + 1}.` : ""} The plan before is kept as version ${plan.versions.length}.` : "."}`;
     }
     const crmSummary = withSteps(s.draft.note.crmSummary, nextSteps); // steps accepted after the draft was written
+    keepSessionSheets((s.materials ??= []), s.prep?.guide?.material, s.proofs, { by: b.signedBy, at: new Date().toISOString(), noteId }); // the Materials tab keeps today's sheets
     s.draft = s.prep = s.session = s.typing = null;
     save();
     analyseNote(r, noteId, i.proofNames);
@@ -1788,7 +1859,7 @@ const lean = ({ rows, scoreSum, prevSum, prevN, ...x }) => x;
 const rslLogs = (today) => ({ requests: requestState(store._rslRequests, store._rslReplies, today).reverse(), settingsLog: store._rslSettings ?? [] });
 const rslOnly = (me) => { if (me?.role !== "rsl") bad("Only the RSL can do this."); };
 
-const { judge, refreshPattern } = aiRoutes({ routes, residents, store, state, save, allNotes, allProofs, context, bad, ask, todayIso, fullOf, callRoute });
+const { judge, refreshPattern } = aiRoutes({ routes, residents, store, state, save, allNotes, allProofs, context, bad, ask, todayIso, fullOf, callRoute, makeSheet });
 // The assistant's Apply runs a change through the same route, with the same checks, as if the person did it by hand
 // (the same as the request handler below: their role, their tenants, archived files read-only, names from the sign-in).
 async function callRoute(me, route, body) {

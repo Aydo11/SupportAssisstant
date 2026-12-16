@@ -72,6 +72,7 @@ import { SESSION_TYPES } from "/guide.js";
 import { nextState, NEXT_PILL, madeLine, nextOptions, checkCard } from "/nextprep.js"; // next visit's Get ready, made after signing
 const nextPill = (r) => { const k = nextState(r); return k ? `<a class="pill ${k === "ready" ? "GREEN" : "soft"}" href="#/prep/${r.id}">${NEXT_PILL[k]}</a>` : ""; };
 import { livePage } from "/liveview.js";
+import { materialsPanel, materialsWire, materialCounts } from "/materialsview.js";
 import { PROFILES, preview as dzPreview, pick } from "/designs.js";
 import { canGoLive, pickIdeas, placeText, liveSteps, liveTasks, taskOut } from "/live.js";
 import { STAGES, stageAt, stageHref, stageBarHtml, stageGuide, stageChecks, stageForTab, signBlockers, byStage, taskStage, checkInName, knowLines, timeGuide } from "/stages.js";
@@ -635,6 +636,7 @@ const PANELS = {
     <div class="row">${n.aiAssisted ? `<span class="pill soft">${say("AI-assisted")}, signed by the worker</span>` : ""}${n.recordedOffline ? `<span class="pill soft">Recorded offline</span>` : ""}${n.created && writtenDay(n) !== n.date ? `<span class="pill AMBER">Written ${esc(nice(writtenDay(n)))}</span>` : ""}${rag(n.rag, n.score != null ? ` ${n.score}/20` : "")}</div></div>
     <div>${esc(n.text)}</div>${(n.lateEntries ?? []).map((l) => `<div class="late"><b>LATE ENTRY ${esc(nice(l.date))}, ${esc(l.author)}:</b> ${esc(l.text)} <span class="muted">(${esc(l.reason)})</span></div>`).join("")}</div>`).join("") : empty("No notes yet. Notes show here once a session is signed.")),
   wording: (r) => (r.agentView ? empty("Note wording is checked by staff who can read the notes.") : wordingCard(residentWording(r, everyone()), { title: `Note wording: ${first(r)}`, rid: r.id })),
+  materials: (r) => materialsPanel(r, "materials"), "mat-drafts": (r) => materialsPanel(r, "mat-drafts"), "mat-done": (r) => materialsPanel(r, "mat-done"),
   files: (r) => `<div id="fb"></div><details class="fold"${r.pendingForms ? " open" : ""}><summary>Signed forms (${esc(READ_TYPES.map((t) => codeOr(t, r)).join(", "))}): upload and history</summary>${formsPanel(r)}</details>`,
   audit: (r) => (r.audit ? `<div class="card banner ${r.audit.rag}"><div class="row between"><div class="label">Last audit · ${esc(nice(r.audit.today))}</div>${ring(r.audit.total, 20, r.audit.rag)}</div>
     ${r.audit.autoRed.length ? `<div class="alert">Automatic RED: ${r.audit.autoRed.map(esc).join(" ")}</div>` : ""}<div>${esc(r.audit.summary)}</div>
@@ -765,7 +767,7 @@ async function person(id, tab) {
     ...(!gone && isManager() ? [{ id: "arch-open", label: "Archive (moved out)", icon: "folder" }] : []),
     ...groups.slice(4).map((g) => ({ href: groupHref(id, g), label: g.label, icon: "chevron", cls: "pp-ph" })), // phone: the switch shows 4 tabs; the rest are here too
   ];
-  const counts = { overview: todoCount(r), actions: todoCount(r), sessions: r.notes.length, notes: r.notes.length, files: r.proofs.length, requests: (r.requests ?? []).filter((q) => q.open).length };
+  const counts = { overview: todoCount(r), actions: todoCount(r), sessions: r.notes.length, notes: r.notes.length, files: r.proofs.length, requests: (r.requests ?? []).filter((q) => q.open).length, ...(r.agentView ? {} : materialCounts(r)) };
   const count = (k) => (counts[k] ? ` <span class="count">${counts[k]}</span>` : "");
   const group = groups.find((g) => g.key === place.group);
   const moreCount = (g) => (g.key === "more" && counts.requests ? count("requests") : "");
@@ -808,6 +810,7 @@ async function person(id, tab) {
     if (location.hash.endsWith("#upload")) { const f = app.querySelector("#proof-form"); f.closest("details")?.setAttribute("open", ""); f.scrollIntoView(); } // Upload proof: open its fold too
   }
   if (tab === "sessions") sessionsWire(r);
+  if (group.key === "materials") materialsWire(app.querySelector("#tab-body"), r, { api, toast, redraw: (k) => (location.hash === `#/residents/${id}/${k}` ? person(id, k) : (location.hash = `#/residents/${id}/${k}`)) });
   if (tab === "progress") wireProgress(app, r, { api, toast, fail, redraw: () => person(id, "progress") });
   if (tab === "assistant" && app.querySelector("#asst")) assistantChat(app.querySelector("#asst"), { resident: r, prompts: ["How did the last session go?", "What's overdue?", gone ? "What changed since move-in?" : "Prepare today's session", "What changed since move-in?", "Check the risk assessment: anything missing, out of date or not followed up?"].filter((x, i, a) => a.indexOf(x) === i) });
   if (tab === "wording" && !r.agentView) wireWording(app, residentWording(r, everyone()), { worker: workerLabel(r) });

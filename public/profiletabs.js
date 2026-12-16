@@ -1,10 +1,10 @@
 // Resident page tabs: a few groups, each with its own sections. Pure, so it can be tested.
 // The URL stays #/residents/<id>/<section>, so every old link (…/notes, …/actions, …/audit) still lands in the right place.
-// Workers: Overview, Sessions, Plan & risks, Files, Assistant, More (wording, requests, audit).
+// Workers: Overview, Sessions, Plan & risks, Files, Materials, Assistant, More (wording, requests, audit).
 // Managers, auditors and admins: the same, with Audit as its own tab.
 const AUDIT_FIRST = ["manager", "auditor", "admin"];
 
-export const SECTION_LABEL = { overview: "Summary", actions: "To do", progress: "Progress", sessions: "Sessions", notes: "Full notes", plan: "Plan & risks", files: "Files", assistant: "Assistant", wording: "Wording", requests: "Requests", audit: "Audit" };
+export const SECTION_LABEL = { overview: "Summary", actions: "To do", progress: "Progress", sessions: "Sessions", notes: "Full notes", plan: "Plan & risks", files: "Files", materials: "All materials", "mat-drafts": "Drafts", "mat-done": "Completed", assistant: "Assistant", wording: "Wording", requests: "Requests", audit: "Audit" };
 
 export function groupsFor(role) {
   const more = AUDIT_FIRST.includes(role) ? ["wording", "requests"] : ["wording", "requests", "audit"];
@@ -13,6 +13,7 @@ export function groupsFor(role) {
     { key: "sessions", label: "Sessions", sections: ["sessions", "notes"] },
     { key: "plan", label: "Plan & risks", sections: ["plan"] },
     { key: "files", label: "Files", sections: ["files"] },
+    ...(role === "agent" ? [] : [{ key: "materials", label: "Materials", sections: ["materials", "mat-drafts", "mat-done"] }]), // sheets to use with them: the library, drafts, completed
     { key: "assistant", label: "Assistant", sections: ["assistant"] },
     ...(AUDIT_FIRST.includes(role) ? [{ key: "audit", label: "Audit", sections: ["audit"] }] : []),
     { key: "more", label: "More", sections: more },

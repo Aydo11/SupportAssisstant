@@ -1,5 +1,7 @@
 import { downloadHtmlPdf, downloadHtmlCsv, downloadPdf, htmlToBlocks, makePdf } from "/pdfwrite.js";
 import { wholeFile, wholeCsv, wholePdfBlocks, sectionsFor, coveredTo } from "/wholefile.js";
+import { sheetBlocks, sourceLabel } from "/material.js";
+import { current } from "/materialstore.js";
 // Resident page: header (Start session, Get ready, Profile), the collapsible journey map, the Sessions list by month,
 // and the Actions tab: one to-do list for the resident, each item dealt with in one or two taps.
 // Signed notes are never edited: fixes are LATE ENTRIES or new records, with who and when.
@@ -351,6 +353,9 @@ async function exportZip(r, keys, say) {
   const uniq = (p) => { let q = p, i = 2; while (used.has(q.toLowerCase())) q = p.replace(/(\.[^.]*)?$/, (x) => ` (${i++})${x}`); used.add(q.toLowerCase()); return q; };
   const pdf = new Uint8Array(await new Blob([makePdf(wholePdfBlocks(secs, { name: who, from: r.moveIn, to: coveredTo(r, today), by: user().name, when: nice(new Date()) }, makePdf), "Prototype: fictional residents only")]).arrayBuffer());
   const out = [{ name: uniq(`${base}.pdf`), data: pdf }, { name: uniq(`${base}.csv`), data: enc.encode(wholeCsv(secs)) }];
+  // Each material sheet as its latest version, filled in as typed (older versions are listed in the PDF's Materials section).
+  if (!a && (!keys || keys.includes("materials"))) for (const m of r.materials ?? []) { const v = current(m);
+    out.push({ name: uniq(`Materials/${safe(`${v.sheet.title} - version ${v.v}${m.archived ? " (archived)" : ""}`)}.pdf`), data: new Uint8Array(await new Blob([makePdf(sheetBlocks(v.sheet, { fill: v.fill }), `Pathway material. ${sourceLabel(v.sheet)}.`)]).arrayBuffer()) }); }
   const items = [...(r.files ?? []).map((f) => ({ ...f, isForm: true })), ...(r.proofs ?? [])].filter((it) => it.file);
   let failed = 0;
   for (const [i, it] of items.entries()) {

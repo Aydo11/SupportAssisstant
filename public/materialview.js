@@ -4,16 +4,19 @@
 import { sheetHtml, sheetBlocks, applyEdit, keepFilled, sourceLabel } from "/material.js";
 import { downloadPdf, makePdf } from "/pdfwrite.js";
 import { icon } from "/shell.js";
+import { openViewer } from "/viewer.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const day = () => new Date().toISOString().slice(0, 10);
 
 // opts: { first, services, serviceHtml, saved (the session draft, or none on Get ready), toProofs(file) → Promise<bool>,
-// onFilled(name), toast, preview (Get ready: read, show and download only) }
+// onFilled(name), toast, preview (Get ready: read, show and download only), fill (what was typed before),
+// draft: { onSave(m) → Promise, saveLabel } (a sheet not saved yet: read it, change the words, then save it),
+// store: { onEdit(m), onFill(fill), onDone(), onReopen(), completed } (a copy on the Materials tab: each change is a new version) }
 export function openMaterial(m0, opts) {
-  const { first = "", services = [], saved = null, toast = () => {} } = opts;
+  const { first = "", services = [], saved = null, toast = () => {}, draft = null, store = null } = opts;
   let m = saved?.matEdit?.[m0.id] ?? m0, mode = "view", big = false;
-  const fill = { ...(saved?.matFill?.[m0.id] ?? {}) };
+  const fill = { ...(opts.fill ?? {}), ...(saved?.matFill?.[m0.id] ?? {}) };
   const dlg = Object.assign(document.createElement("dialog"), { className: "mt-dlg" });
   dlg.setAttribute("aria-labelledby", "mt-title");
   dlg.dataset.nokeep = "";
@@ -23,12 +26,18 @@ export function openMaterial(m0, opts) {
   const pdfFile = (filled) => new File([makePdf(sheetBlocks(m, { fill, services, first }), `Pathway session material. ${sourceLabel(m)}.`)], `${pdfName(filled)}.pdf`, { type: "application/pdf" });
   const btn = (id, label, cls = "ghost") => `<button type="button" class="btn ${cls}" id="${id}">${label}</button>`;
   // The bottom bar holds the three sheet actions (the first is the one primary button); Show and Edit sit in the top bar.
-  const bar = () => mode === "fill" ? btn("mt-fill-save", `${icon("check", 18)} Save filled copy`, "") + btn("mt-cancel", "Cancel")
-    : mode === "edit" ? btn("mt-edit-save", `${icon("check", 18)} Save changes`, "") + btn("mt-cancel", "Cancel")
+  const pdfPrint = btn("mt-print", `${icon("pdf", 18)} Print`);
+  const bar = () => mode === "fill" ? btn("mt-fill-save", `${icon("check", 18)} ${store ? "Save what we filled in" : "Save filled copy"}`, "") + btn("mt-cancel", "Cancel")
+    : mode === "edit" ? btn("mt-edit-save", `${icon("check", 18)} ${draft ? "Keep these words" : store ? "Save as a new version" : "Save changes"}`, "") + btn("mt-cancel", "Cancel")
     : opts.preview ? btn("mt-pdf", `${icon("download", 18)} Download PDF`, "")
+    : draft ? btn("mt-keep", `${icon("check", 18)} ${esc(draft.saveLabel ?? "Save to Materials")}`, "") + btn("mt-pdf", `${icon("download", 18)} Download PDF`)
+    : store?.completed ? btn("mt-reopen", `${icon("note", 18)} Reopen as a new draft`, "") + btn("mt-pdf", `${icon("download", 18)} Download PDF`) + pdfPrint
+    : store ? btn("mt-fill", `${icon("note", 18)} Fill in`, "") + btn("mt-done", `${icon("check", 18)} Mark done`) + btn("mt-pdf", `${icon("download", 18)} Download PDF`) + pdfPrint
     : btn("mt-fill", `${icon("note", 18)} Fill in together`, "") + btn("mt-pdf", `${icon("download", 18)} Download PDF`) + btn("mt-save", `${icon("folder", 18)} Save to their file`);
-  const tools = () => mode !== "view" ? "" : btn("mt-big", big ? "Normal size" : `${icon("device", 18)} Show ${esc(first || "them")}`, "ghost sm") + (opts.preview ? "" : btn("mt-edit", `${icon("note", 18)} Edit`, "ghost sm"))
+  const tools = () => mode !== "view" ? "" : btn("mt-big", big ? "Normal size" : `${icon("device", 18)} Show ${esc(first || "them")}`, "ghost sm") + (opts.preview || store?.completed ? "" : btn("mt-edit", `${icon("note", 18)} Edit`, "ghost sm"))
     + (opts.agree && !opts.preview ? btn("mt-agree", `${icon("check", 18)} Sign to agree`, "ghost sm") : "");
+  // Busy while a change is saved; the dialog closes when it is (the list behind it is drawn again).
+  const run = async (e, f, done) => { e.currentTarget.disabled = true; try { await f(); toast(done); dlg.close(); } catch (err) { toast(err.message); draw(); } };
   const draw = () => {
     dlg.className = `mt-dlg${big ? " mt-big" : ""}${mode !== "view" ? ` mt-${mode}` : ""}`;
     dlg.innerHTML = `<div class="mt-top"><div class="grow"><b>${esc(m.name)}</b>${mode === "fill" ? ` <span class="muted">· Fill in together</span>` : mode === "edit" ? ` <span class="muted">· Change the words</span>` : ""}</div>
@@ -44,9 +53,15 @@ export function openMaterial(m0, opts) {
     on("#mt-cancel", () => { mode = "view"; draw(); });
     on("#mt-agree", () => opts.agree(m.name).addEventListener("close", () => { draw(); $("#mt-agree")?.focus(); }));
     on("#mt-pdf", () => { downloadPdf(pdfName(false), sheetBlocks(m, { fill, services, first }), `Pathway session material. ${sourceLabel(m)}.`); toast("PDF downloaded"); });
+    on("#mt-print", () => openViewer([{ url: URL.createObjectURL(new Blob([makePdf(sheetBlocks(m, { fill, services, first }), `Pathway material. ${sourceLabel(m)}.`)], { type: "application/pdf" })), name: `${m.name || "Material"}.pdf`, meta: [["Made", sourceLabel(m)]] }])); // print from the viewer's Open in new tab or Download
+    on("#mt-keep", (e) => run(e, () => draft.onSave(m), draft.savedText ?? "Saved to Materials"));
+    on("#mt-done", (e) => run(e, () => store.onDone(), "Marked done. It is in Completed."));
+    on("#mt-reopen", (e) => run(e, () => store.onReopen(), "Reopened as a new draft. The completed copy is kept."));
     on("#mt-save", async (e) => { e.currentTarget.disabled = true; if (await opts.toProofs?.(pdfFile(false))) toast("Saved to their Proofs"); draw(); });
-    on("#mt-edit-save", () => {
+    on("#mt-edit-save", (e) => {
       dlg.querySelectorAll("[data-edit]").forEach((x) => { m = applyEdit(m, x.dataset.edit, x.value); });
+      if (store) return run(e, () => store.onEdit(m), "Saved as a new version. The old one is kept.");
+      if (draft) { draft.onEdit?.(m); mode = "view"; draw(); return toast("Changed. Not saved yet."); }
       if (saved) { (saved.matEdit ??= {})[m0.id] = m; saved.store?.(); }
       mode = "view"; draw(); toast("Changes kept for this session");
     });
@@ -56,6 +71,7 @@ export function openMaterial(m0, opts) {
       if (saved) { (saved.matFill ??= {})[m0.id] = { ...fill }; saved.store?.(); }
     }));
     on("#mt-fill-save", async (e) => {
+      if (store) return run(e, () => store.onFill({ ...fill }), "Saved. It stays in Drafts until you mark it done.");
       e.currentTarget.disabled = true;
       const file = pdfFile(true);
       if (!(await opts.toProofs?.(file))) { e.currentTarget.disabled = false; return; }

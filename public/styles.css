@@ -1992,6 +1992,20 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
   .mt-bar .btn{flex:1 1 40%;padding:0 10px}.mt-bar .btn:first-child{flex-basis:100%}.mt-top{padding-left:12px;gap:6px}.mt-top .btn.sm{padding:0 10px}}
 @media (max-width:420px){.mt-top:has(.btn.sm) .grow{display:none}.mt-top .btn.sm{flex:1}}
 @media print{.mt-top,.mt-bar{display:none}.mt-dlg{position:static;overflow:visible}.mt-body{overflow:visible}.mt-head,.mt-block{box-shadow:none;break-inside:avoid}}
+/* The Materials tab (materialsview.js): the library of every kind, Drafts and Completed */
+.mt-lib,.mt-rows{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.mt-lib{grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}
+.mt-kind{padding:16px;gap:12px;justify-content:space-between}
+.mt-kind-acts{display:flex;flex-wrap:wrap;gap:8px}
+.mt-kind-acts .btn.sm,.mt-ask .btn,.mt-row .btn.sm,.mt-arch .btn.sm{min-height:44px}
+.mt-row{padding:16px 20px;gap:10px}.mt-row h3{margin:0;font-size:18px}
+.mt-row-h{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-start}
+.mt-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:4px 16px;margin:0}
+.mt-facts dt{font-size:13px;color:var(--muted);font-weight:600}.mt-facts dd{margin:0}
+.mt-vers summary{cursor:pointer;min-height:44px;display:flex;align-items:center}.mt-vers ol{margin:4px 0 0;padding-left:20px}
+.mt-ask textarea,.mt-ask select{width:100%}
+.asst-mat .pill{white-space:normal;line-height:1.3;padding:2px 8px}
+@media (max-width:600px){.mt-row{padding:16px}.mt-kind-acts .btn{flex:1 1 100%}}
 /* The resident's voice: how today felt (faces), what's going well, read-back, whose idea (voice.js) */
 .lv-faces{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 8px}
 .lv-face{flex:1 1 90px;min-height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border:2px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);font:inherit;font-weight:600;cursor:pointer}

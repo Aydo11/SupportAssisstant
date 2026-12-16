@@ -9,11 +9,12 @@ import { actionState } from "./todo.js";
 import { folderName } from "./filemeta.js";
 import { WANTS } from "./requests.js";
 import { progressRows, PROGRESS_COLUMNS } from "./outcomes.js";
+import { materialExportRows, MATERIAL_COLUMNS } from "./materialstore.js";
 
 export const SECTIONS = [["profile", "Profile"], ["risks", "Risks and risk plans"], ["plan", "Support plan and journey"], ["sessions", "Sessions"], ["welfare", "Welfare checks"],
-  ["reviews", "Quarterly reviews"], ["actions", "Actions and next steps"], ["progress", "Progress and growth tree"], ["audits", "Audits"], ["files", "Files and proofs"], ["requests", "Record requests"]];
-// Record requests only when there are some; every other section always.
-export const sectionsFor = (r) => SECTIONS.filter(([k]) => k !== "requests" || r.requests?.length);
+  ["reviews", "Quarterly reviews"], ["actions", "Actions and next steps"], ["progress", "Progress and growth tree"], ["audits", "Audits"], ["files", "Files and proofs"], ["materials", "Materials"], ["requests", "Record requests"]];
+// Materials and record requests only when there are some; every other section always.
+export const sectionsFor = (r) => SECTIONS.filter(([k]) => (k !== "requests" || r.requests?.length) && (k !== "materials" || r.materials?.length));
 
 const isWelfare = (s) => !!s.welfare || s.supportType === "Welfare Check";
 const STOP = { done: "Done, proof on file", talk: "Done, talk only (no proof)", current: "This week", overdue: "Missed: catch up", upcoming: "Coming up" };
@@ -61,6 +62,7 @@ const BUILD = {
   files: (r) => ({ columns: ["File name", "Folder", "Uploaded by", "Uploaded on", "Linked session"],
     rows: [...(r.proofs ?? []), ...(r.files ?? [])].map((f) => [f.name, folderName(f.folder ?? "proof", r.formSet), f.by ?? "Not recorded", uk((f.uploadedAt ?? f.date ?? "").slice(0, 10)),
       f.noteId ? uk(r.notes.find((n) => n.id === f.noteId)?.date) || "Yes" : ""]) }),
+  materials: (r) => ({ columns: MATERIAL_COLUMNS, rows: materialExportRows(r) }),
   requests: (r) => ({ columns: ["Request", "From", "Asked on", "Due", "Wants", "Status", "Sent on"],
     rows: (r.requests ?? []).map((q) => [q.id, q.fromName || q.from, uk(q.requestDate), uk(q.due), q.wants.map((k) => WANTS[k] ?? k).join(", "), q.status, uk(q.submitted?.sentOn)]) }),
 };
