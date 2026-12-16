@@ -21,12 +21,13 @@ const TILE = { ok: "have", notok: "need", unsure: "unsure" };
 const ANSWER = [["no", "No"], ["talk", "I'd like to talk about it"], ["private", "I'd rather not say"]];
 const SAID = { no: "said no", talk: "said they would like to talk about it", private: "chose not to say" };
 
-// cfg: { id, title, short, discreet, card, words, about, examples: [{id, text}], signs?: {title, items}, ask, plan?: [..], topic }
+// cfg: { id, title, short, discreet, card, words, about, examples: [{id, text}], signs?: {title, items}, ask, plan?: [..], topic,
+//   more?: {init, view, on, lines} (an extra part shown after sorting, e.g. the money picture), sgMore?: extra words for the worker }
 export function sortFlow(cfg) {
   const ex = cfg.examples;
   const flow = {
     id: cfg.id, title: cfg.title, short: cfg.short, private: true, discreet: cfg.discreet, card: cfg.card, words: cfg.words,
-    init: () => ({ ok: "", hidden: false, sort: {}, talked: false, happening: "", consent: "", said: "", plan: [], ownPlan: [], svc: "", sg: "", actions: [] }),
+    init: () => ({ ok: "", hidden: false, sort: {}, talked: false, happening: "", consent: "", said: "", plan: [], ownPlan: [], svc: "", sg: "", actions: [], ...cfg.more?.init() }),
 
     view(s, ctx = {}) {
       // Hidden: nothing on screen says what this was.
@@ -41,6 +42,7 @@ export function sortFlow(cfg) {
           return `<li class="fl-tile${p ? ` is-${TILE[p]}` : ""}"><span class="pill soft">Made-up example</span><h3>${esc(e.text)}</h3>${chips(`pile:${e.id}`, PILES, p, `${e.text} OK, not OK or not sure?`)}</li>`; }).join("")}</ul>
         ${sorted && cfg.signs ? `<section class="fl-apptcard" aria-labelledby="sk-signs"><h2 id="sk-signs">${esc(cfg.signs.title)}</h2><ul class="fl-list">${cfg.signs.items.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
           ${chips("talked", [["yes", "We talked about these"]], s.talked ? "yes" : "", "Talked about the card")}</section>` : ""}
+        ${sorted && cfg.more ? cfg.more.view(s, ctx) : ""}
         ${sorted ? `<h2>${esc(cfg.ask)}</h2><p class="muted">You don't have to answer.</p>${chips("happening", ANSWER, s.happening, cfg.ask)}
           ${s.happening === "talk" ? `<div class="label">Can ${esc(me)} write down what you say?</div>${chips("consent", [["yes", "Yes"], ["no", "No, just talk"]], s.consent, "OK to write it down?")}
             ${s.consent === "yes" ? area("sk-said", "What you said, in your words", s.said, 'maxlength="400"') : ""}` : ""}
@@ -51,7 +53,7 @@ export function sortFlow(cfg) {
             : '<p class="muted">Nothing for this in the Services directory yet. Your worker can ask a manager to add the local one.</p>'}
           ${svc ? actionBox("act-sk", { what: `Contact ${svc.name}`, kind: kindOf(svc), who: "both" }) : ""}
           <section class="fl-next" aria-labelledby="sk-sg"><h2 id="sk-sg">For ${esc(ctx.me || "the worker")}</h2>
-            <p>If anything here worries you, follow Valor's safeguarding procedure today. It says what to do if someone may be in danger, even if they say no.</p>
+            <p>If anything here worries you, follow Valor's safeguarding procedure today. It says what to do if someone may be in danger, even if they say no.${cfg.sgMore ? ` ${esc(cfg.sgMore)}` : ""}</p>
             ${chips("sg", [["follow", "I'll follow the procedure today"], ["none", "Nothing to raise today"]], s.sg, "Safeguarding procedure")}</section>` : ""}
         ${noteBox(flow.lines(s))}
         <p class="muted fl-small">If you are in danger now, tell your worker or call the police.</p>
@@ -59,6 +61,8 @@ export function sortFlow(cfg) {
     },
     on(k, v, s, ctx = {}, el, root) {
       if (k === "hide") return (s.hidden = !!v), true;
+      const m = cfg.more?.on(k, v, s, ctx, el, root);
+      if (m !== undefined) return m;
       if (k === "ok") return (s.ok = v), (s.hidden = false), true;
       if (k.startsWith("pile:")) { const id = k.slice(5); if (!ex.some((e) => e.id === id)) return; return (s.sort[id] = s.sort[id] === v ? "" : v), true; }
       if (k === "talked") return (s.talked = !s.talked), true;
@@ -80,6 +84,7 @@ export function sortFlow(cfg) {
       if (n) out.push({ text: `Sorted ${n} made-up examples ${cfg.about}: ${PILES.map(([p, w]) => `${by(p).length} ${lc(w)}`).join(", ")}.`, who: "tenant", ref });
       if (by("unsure").length) out.push({ text: `Not sure about: ${list(by("unsure").map((e) => `"${e.text}"`))}`, who: "tenant", ref });
       if (s.talked && cfg.signs) out.push({ text: `Talked through the "${cfg.signs.title}" card.`, who: "both", ref });
+      if (cfg.more) out.push(...cfg.more.lines(s));
       if (s.happening) out.push({ text: `Asked if anything like this happens to them: ${SAID[s.happening]}.`, who: "tenant", ref });
       if (s.happening === "talk" && s.consent === "no") out.push({ text: "Did not want what they said written down.", who: "tenant", ref });
       if (s.consent === "yes" && s.said) out.push({ text: `In their words, with their OK to write it down: "${s.said}"`, who: "tenant", ref });
