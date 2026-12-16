@@ -151,28 +151,20 @@ export const boxProblem = (box, before) => !box?.connected ? "That box is no lon
 // edits: [{ j, before, box }] (box = its place in boxes). boxes: [{ connected, value }] as they are now.
 export const planApply = (edits, boxes) => edits.map((e) => ({ ...e, problem: boxes[e.box] ? boxProblem(boxes[e.box], e.before) : "Open the page with that box, choose it and ask again." }));
 
-// ---------- The assistant beside the page (assistant.js) ----------
-// Session pages (steps, Get ready, Check and sign, a note, risk assessment): the assistant opens by itself there.
+// ---------- The assistant window (assistant.js) ----------
+// Session pages (steps, Get ready, Check and sign, a note, risk assessment): the AI button goes on their boxes.
 export const SESSION_PAGES = ["session", "prep", "check", "visit", "guided", "risk"];
-// Widths in px: the assistant's narrowest, widest and starting width, and the narrowest the page beside it may get.
-export const ASST_MIN = 340;
-export const ASST_MAX = 640;
-export const ASST_W = 420;
+// The narrowest the page may get beside the expanded assistant (after the 72px icon rail).
 export const MAIN_MIN = 480;
-// Open by itself? Only where it can sit beside the page (dock), never on a phone, and only if Ask was used to open it here
-// last time on this device (pref: "open", "closed" or nothing). Every page starts closed, so Get ready is not squeezed.
-export const asstAutoOpen = ({ page, dock, pref }) => !!dock && page !== "live" && pref === "open"; // In the session: kept out of the way (its button brings it back)
-// Side by side with the page: the icon rail (72), the residents list (240, if shown) and at least MAIN_MIN for the page.
-// The profile panel (300) stays only if there is room for it too; the residents list becomes a drawer before the
-// assistant falls back to sliding over the page (null: under 900px, or no room even then).
-export function asstDock({ vw, want = ASST_W, side = true }) {
-  if (vw < 900) return null;
-  const w = Math.min(Math.max(+want || ASST_W, ASST_MIN), ASST_MAX);
-  for (const s of side ? [true, false] : [false]) {
-    const room = vw - 72 - (s ? 240 : 0) - MAIN_MIN;
-    if (room >= ASST_MIN) return { width: Math.min(w, room), max: Math.min(ASST_MAX, room), side: s, panel: room - 300 >= w };
-  }
-  return null;
+// Open by itself only if it was left open on this device, at the size it had: never the first time.
+// open: "1" if it was open. size: "small" or "big". null: stays closed.
+export const asstStart = (open, size) => (open === "1" ? (size === "big" ? "big" : "small") : null);
+// Expanded: about half the screen, beside the page if the page keeps MAIN_MIN; the profile panel (300) only if it still fits.
+// No room (a tablet): over the page, at half the screen (at least 380px).
+export function asstBig(vw) {
+  const fit = Math.min(Math.round(vw / 2), vw - 72 - MAIN_MIN);
+  if (fit >= 380) return { width: fit, beside: true, panel: vw - 72 - fit - 300 >= MAIN_MIN };
+  return { width: Math.min(Math.max(380, Math.round(vw / 2)), vw), beside: false, panel: false };
 }
 
 // ---------- The AI button on a box (public/boxai.js) ----------

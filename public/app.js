@@ -8,7 +8,7 @@ import { dateField, timeField, lengthField, wirePickers } from "/datepick.js";
 import { CSV_COLUMNS } from "/exportlog.js";
 import { WELFARE_TAPS, WELFARE_LINES, CALL_QUESTIONS } from "/welfare.js";
 import { noteFacts, neighbours } from "/notepage.js";
-import { SCHEMES, schemeVars, customNote } from "/themes.js";
+import { SCHEMES, schemeVars, customNote, THEMES, themeVars } from "/themes.js";
 import { renderShell, icon, user, setUser, TEXT_SIZES, textSize, setTextSize, applyTextSize, ROLES, canAdd, canEditProps, theme, setTheme, BACKGROUNDS, FADE, applyBackground, CARD_LOOKS, cardLook, look, setLook, bgPhotos, avatar, tint, photoUrl, setStaffPhotos, staffPhotoUrl, canOpenPage } from "/shell.js";
 import { photoPicker } from "/photoui.js";
 import { proofLine, proofForm, proofWire, readFile, fileBrowser } from "/files.js";
@@ -60,11 +60,13 @@ import { clockChip } from "/signclock.js";
 import { guidedPage } from "/guided.js";
 import { formLabel, codeFor, typeName, typeOf, useFormSets, formSets, READ_TYPES } from "/formtypes.js";
 import { formCodesCard } from "/formsettings.js";
+import { rmsStepsCard } from "/rmssteps.js";
 import { servicesCard, guideCard, materialLine, personCard } from "/guideview.js";
 import { SESSION_TYPES } from "/guide.js";
 import { nextState, NEXT_PILL, madeLine, nextOptions, checkCard } from "/nextprep.js"; // next visit's Get ready, made after signing
 const nextPill = (r) => { const k = nextState(r); return k ? `<a class="pill ${k === "ready" ? "GREEN" : "soft"}" href="#/prep/${r.id}">${NEXT_PILL[k]}</a>` : ""; };
 import { livePage } from "/liveview.js";
+import { PROFILES, preview as dzPreview, pick } from "/designs.js";
 import { canGoLive, pickIdeas, placeText, liveSteps, liveTasks, taskOut } from "/live.js";
 import { STAGES, stageAt, stageHref, stageBarHtml, stageGuide, stageChecks, stageForTab, signBlockers, byStage, taskStage, checkInName, knowLines, timeGuide } from "/stages.js";
 import { visitLine } from "/visitline.js";
@@ -676,7 +678,7 @@ function overviewPanel(r) {
   const id = r.id, line = nextLine(r, { canAdd: canAdd(), today: isoToday() }), steps = openItems(r), lastStep = r.notes.at(-1) && nextStep(r.notes.at(-1));
   const flagList = attention(r), top = [...r.risks].sort((a, b) => b.score - a.score);
   const review = reviewQuarters(r, isoToday()).find((q) => q.due >= isoToday())?.due, next = !r.archived && nextFor(r);
-  return `${reqBanner(r)}${r.archived ? "" : draftCard(r)}
+  return `${reqBanner(r)}${r.archived ? "" : draftCard(r)}<div id="rms-slot"></div>
   <div class="card rpo-next"><h2>What to do next</h2>${nextPill(r) && `<div>${nextPill(r)}</div>`}${line ? `<p class="rpo-line">${esc(line)}</p>` : ""}
     <div class="label">Next steps agreed</div>${steps.length ? `<ul class="rpo-list">${steps.slice(0, 3).map((x) => `<li>${esc(x.text)}${x.due ? ` <span class="${x.due < isoToday() ? "warn-text" : "muted"}">(${esc(nice(x.due))})</span>` : ""}</li>`).join("")}</ul>${steps.length > 3 ? `<a href="#/residents/${id}/actions">See all ${steps.length} in To do</a>` : ""}` : `<div>${esc(lastStep || "None agreed yet.")}</div>`}</div>
   <div class="card pp-risks"><div class="row between"><div><h2>Risks</h2><div class="muted">From the ${esc(codeOr("risk", r))}, highest first. Every level has a word.</div></div><a class="btn ghost sm" href="#/residents/${id}/plan">All ${r.risks.length} risks</a></div>${riskRows(top.slice(0, 3), r) || `<div class="muted">No risks on file yet. Add the signed risk assessment in Files.</div>`}</div>
@@ -791,6 +793,7 @@ async function person(id, tab) {
   edge();
   renderPanel(r);
   if (tab === "assistant") askResident(app.querySelector("#ask-slot"), r);
+  if (tab === "overview" && !gone && app.querySelector("#rms-slot")) api("/api/settings").catch(() => ({})).then((st) => rmsStepsCard(app.querySelector("#rms-slot"), r, { api, toast, canEdit: canAdd(), dpia: !!st.dpiaSignedOff, onSaved: () => person(id, "overview") }));
   archiveWire(r);
   wireHead(app);
   app.querySelectorAll("#wf-open, [data-whole]").forEach((b) => (b.onclick = () => wholeFileDialog(r)));
@@ -2399,6 +2402,12 @@ async function settingsPage() {
     <div class="stack look-g"><h3 id="look-tz">Text size</h3><div class="muted">Makes words and boxes smaller or larger on every page. Saved for you on this device. Your browser's zoom still works too.</div>
       <div class="seg" role="group" aria-labelledby="look-tz">${TEXT_SIZES.map(([v, l]) => `<button type="button" data-tz-pick="${v}" aria-pressed="${textSize(localStorage, u.username) === v}">${l}</button>`).join("")}</div></div>
     <div class="row"><button type="button" class="btn ghost" id="look-reset">Reset colours, icons and sizes</button></div></div>
+  <div class="card dz" id="design"><h2>Design</h2><div class="muted">How Pathway looks and how resident profiles are laid out. Saved on this device straight away. Every choice keeps every box, button and check; only the layout changes.</div>
+    <div class="stack dz-g"><h3 id="dz-theme">Theme</h3><div class="muted">A whole look: colours, page, corners and heading font, in light and dark. Pathway fits the screen: Your day on a phone, Allotment on a bigger screen. Picking a theme replaces the colour scheme below, and picking a colour scheme goes back to Pathway's own look.</div>
+      <div class="dz-pick th-pick" id="th-pick" role="group" aria-labelledby="dz-theme"></div></div>
+    ${[["profile", "Profile layout", "How a resident's page is laid out.", PROFILES, look().profile]]
+      .map(([g, h, hint, opts, on]) => `<div class="stack dz-g"><h3 id="dz-${g}">${h}</h3><div class="muted">${hint}</div>
+        <div class="dz-pick" role="group" aria-labelledby="dz-${g}">${opts.map(([v, l, d]) => `<button type="button" class="dz-opt" data-dz="${g}" data-v="${v}" aria-pressed="${on === v}">${dzPreview(g, v)}<b>${esc(l)}</b><span>${esc(d)}</span></button>`).join("")}</div></div>`).join("")}</div>
   <div class="card"><h2>Help tips</h2><label class="check"><input type="checkbox" id="walk-nudge"${nudgesOn() ? " checked" : ""}><span>Help tips: a "Need a hand?" bubble if I stop on a session step for 2 minutes, and an idea line on session steps</span></label></div></div></div></div>`;
   app.querySelector("#walk-nudge").onchange = (e) => setNudges(e.target.checked);
   const face = staffPhotoUrl(u.name) ? `<img class="avatar xxl" src="${staffPhotoUrl(u.name)}" alt="${esc(u.name)}">` : `<span class="avatar xxl${tint(u.name)}">${esc(initials(u.name))}</span>`;
@@ -2406,7 +2415,7 @@ async function settingsPage() {
   app.querySelectorAll("[data-theme-pick]").forEach((b) => (b.onclick = () => {
     setTheme(b.dataset.themePick);
     app.querySelectorAll("[data-theme-pick]").forEach((x) => x.setAttribute("aria-pressed", x === b));
-    drawSchemes(); // the little previews follow light or dark
+    drawSchemes(); drawThemes(); refreshLook(); // the little previews follow light or dark
   }));
   // Colour schemes: a card for each with a mini button, chip and icon in its colours, then the person's own colour.
   const preview = (key, custom) => {
@@ -2414,6 +2423,19 @@ async function settingsPage() {
     return `--p-btn:${v["--btn"]};--p-soft:${v["--brand-soft"]};--p-text:${v["--brand-text"]};--p-ico:${v["--c-sky-ink"] ?? v["--brand-text"]}`;
   };
   const prev = `<span class="sc-prev" aria-hidden="true"><span class="sc-btn">Save</span><span class="sc-chip">Done</span>${icon("residents", 20)}</span>`;
+  // Themes (Settings > Design): a little card in each theme's own page, card, writing and button colours, light or dark as now.
+  const PATHWAY = { light: ["#eef2ea", "#fbfcf9", "#1d261d", "#17705a", "#d9e0d3", "16px", "999px"], dark: ["#171c17", "#212821", "#e3eadf", "#17705a", "#344034", "16px", "999px"] };
+  const drawThemes = () => {
+    const mode = document.documentElement.dataset.theme === "dark" ? "dark" : "light", on = look().theme;
+    app.querySelector("#th-pick").innerHTML = THEMES.map((t) => {
+      const v = themeVars(t.key, mode), [bg, card, ink, btn, line, r, rb] = t.key ? [v["--bg"], v["--card"], v["--ink"], v["--btn"], v["--line"], v["--radius"], v["--radius-btn"]] : PATHWAY[mode];
+      return `<button type="button" class="dz-opt th-opt" data-th="${t.key}" aria-pressed="${on === t.key}"><span class="th-prev" aria-hidden="true" style="--t-bg:${bg};--t-card:${card};--t-ink:${ink};--t-btn:${btn};--t-line:${line};--t-r:${r};--t-rb:${rb};--t-head:${esc(t.key ? v["--font-head"] : "var(--font-head)")}"><span class="th-card"><b>Aa</b><i></i><i></i><span class="th-btn">Save</span></span></span><b>${esc(t.name)}</b></button>`;
+    }).join("");
+    app.querySelectorAll("[data-th]").forEach((b) => (b.onclick = () => {
+      setLook({ theme: b.dataset.th, design: "", ...(b.dataset.th && { scheme: "" }) });
+      refreshLook(); toast(`Theme: ${b.querySelector("b:last-child").textContent}`);
+    }));
+  };
   const drawSchemes = () => {
     const l = look();
     app.querySelector("#look-schemes").innerHTML = `<div class="sc-pick" role="group" aria-label="Colour scheme">
@@ -2421,21 +2443,26 @@ async function settingsPage() {
       <button type="button" class="sc-opt" data-scheme="custom" aria-pressed="${l.scheme === "custom"}" style="${preview("custom", l.custom)}">${prev}Your own</button></div>
       <div class="row"><label for="look-custom">Your own main colour</label><input type="color" id="look-custom" value="${esc(l.custom)}"></div>
       <p class="muted" id="look-note" role="status">${l.scheme === "custom" ? customNote(l.custom) : ""}</p>`;
-    app.querySelectorAll("[data-scheme]").forEach((b) => (b.onclick = () => { setLook({ scheme: b.dataset.scheme }); refreshLook(); }));
-    app.querySelector("#look-custom").oninput = (e) => { setLook({ scheme: "custom", custom: e.target.value }); refreshLook(); };
+    app.querySelectorAll("[data-scheme]").forEach((b) => (b.onclick = () => { setLook({ scheme: b.dataset.scheme, theme: "" }); refreshLook(); }));
+    app.querySelector("#look-custom").oninput = (e) => { setLook({ scheme: "custom", custom: e.target.value, theme: "" }); refreshLook(); };
   };
   // Show what is chosen without redrawing, so focus and an open colour picker stay put.
   const refreshLook = () => {
     const l = look();
-    app.querySelectorAll("[data-scheme]").forEach((b) => b.setAttribute("aria-pressed", l.scheme === b.dataset.scheme));
+    app.querySelectorAll("[data-scheme]").forEach((b) => b.setAttribute("aria-pressed", !l.theme && l.scheme === b.dataset.scheme));
+    app.querySelectorAll("[data-th]").forEach((b) => b.setAttribute("aria-pressed", l.theme === b.dataset.th));
     app.querySelector('[data-scheme="custom"]').style.cssText = preview("custom", l.custom);
     app.querySelector("#look-note").textContent = l.scheme === "custom" ? customNote(l.custom) : "";
     app.querySelectorAll("[data-look]").forEach((b) => b.setAttribute("aria-pressed", l[b.dataset.look] === b.dataset.v));
   };
-  drawSchemes(); refreshLook();
+  drawThemes(); drawSchemes(); refreshLook();
   app.querySelectorAll("[data-look]").forEach((b) => (b.onclick = () => { setLook({ [b.dataset.look]: b.dataset.v }); refreshLook(); }));
   app.querySelectorAll("[data-tz-pick]").forEach((b) => (b.onclick = () => { setTextSize(localStorage, u.username, b.dataset.tzPick); applyTextSize(b.dataset.tzPick); app.querySelectorAll("[data-tz-pick]").forEach((x) => x.setAttribute("aria-pressed", x === b)); toast(`Text size: ${b.textContent}`); }));
-  app.querySelector("#look-reset").onclick = () => { setLook(null); setTextSize(localStorage, u.username, ""); applyTextSize(""); app.querySelectorAll("[data-tz-pick]").forEach((x) => x.setAttribute("aria-pressed", x.dataset.tzPick === "")); drawSchemes(); refreshLook(); toast("Colours, icons and sizes are back to normal"); };
+  // Design: the look and the profile layout, saved with the other Appearance choices on this device.
+  app.querySelectorAll("[data-dz]").forEach((b) => (b.onclick = () => { const g = b.dataset.dz, v = b.dataset.v;
+    setLook({ [g]: pick(PROFILES, v) });
+    app.querySelectorAll(`[data-dz="${g}"]`).forEach((x) => x.setAttribute("aria-pressed", x === b)); toast(`${b.closest(".dz-g").querySelector("h3").textContent}: ${b.querySelector("b").textContent}`); }));
+  app.querySelector("#look-reset").onclick = () => { const { design, profile } = look(); setLook(null); setLook({ design, profile }); /* the Design choices stay */ setTextSize(localStorage, u.username, ""); applyTextSize(""); app.querySelectorAll("[data-tz-pick]").forEach((x) => x.setAttribute("aria-pressed", x.dataset.tzPick === "")); drawSchemes(); drawThemes(); refreshLook(); toast("Colours, icons and sizes are back to normal"); };
   // Backgrounds: the built-in designs, then the person's own pictures (up to 6), each one a choice that can be removed.
   const MAX_PICS = 6, setPics = (list) => localStorage.setItem("bgPhotos", JSON.stringify(list));
   const showCardLook = () => app.querySelectorAll("[data-card-look]").forEach((b) => b.setAttribute("aria-pressed", cardLook() === b.dataset.cardLook));
