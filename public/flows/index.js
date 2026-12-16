@@ -55,6 +55,11 @@ import { safetyPlan } from "./safety-plan.js";
 import { stayingSafer } from "./staying-safer.js";
 import { triggers } from "./triggers.js";
 import { bodyMap } from "./body-map.js";
+import { isThisOk } from "./is-this-ok.js";
+import { whosHome } from "./whos-home.js";
+import { whereNow } from "./where-now.js";
+import { hardDays } from "./hard-days.js";
+import { moveOn } from "./move-on.js";
 
 /** @type {Flow[]} */
-export const MORE_FLOWS = [documents, housing, healthAppt, essentials, community, bills, wellbeing, digital, rights, feedback, decide, share, people, debts, benefitCheck, moneyStopped, arrears, warning, warningSigns, safetyPlan, stayingSafer, triggers, bodyMap];
+export const MORE_FLOWS = [documents, housing, healthAppt, essentials, community, bills, wellbeing, digital, rights, feedback, decide, share, people, debts, benefitCheck, moneyStopped, arrears, warning, warningSigns, safetyPlan, stayingSafer, triggers, bodyMap, isThisOk, whosHome, whereNow, hardDays, moveOn];
