@@ -2742,3 +2742,11 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
 .act-tbc{display:inline-block;font-size:15px;font-weight:600;padding:2px 12px;border-radius:999px;border:1.5px dashed var(--amber-ink);background:var(--amber-soft);color:var(--amber-ink)}
 .act-more-h+.act-goals{margin-top:6px}
 @media (max-width:560px){.act-balance{grid-template-columns:auto 1fr;row-gap:4px}.act-balance>.label{grid-column:1/-1!important;grid-row:auto!important}.act-balance>b{grid-column:1!important;grid-row:auto!important;font-size:30px}.act-balance>.act-meter{grid-column:2!important;grid-row:auto!important;align-self:center}.act-balance>span:not(.label){grid-column:1/-1!important;grid-row:auto!important;font-size:15px}}
+
+/* Last RMS note: confirm the next steps (public/rmssteps.js) */
+.rms-steps .rms-text{white-space:pre-wrap;max-height:14em;overflow:auto;padding:10px 12px;background:var(--soft);border-radius:8px;margin:8px 0}
+.rms-steps .rms-done{color:var(--good)}
+.rms-picks{border:0;padding:0;margin:12px 0;display:flex;flex-direction:column;gap:8px}.rms-picks legend{font-weight:550;margin-bottom:8px}
+.rms-list{padding-left:20px;display:flex;flex-direction:column;gap:14px}
+.rms-step{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:end}.rms-step .rms-what{grid-column:1/-1}
+@media (max-width:640px){.rms-step{grid-template-columns:1fr}.rms-step .btn{justify-self:start}}

@@ -60,6 +60,7 @@ import { clockChip } from "/signclock.js";
 import { guidedPage } from "/guided.js";
 import { formLabel, codeFor, typeName, typeOf, useFormSets, formSets, READ_TYPES } from "/formtypes.js";
 import { formCodesCard } from "/formsettings.js";
+import { rmsStepsCard } from "/rmssteps.js";
 import { servicesCard, guideCard, materialLine, personCard } from "/guideview.js";
 import { SESSION_TYPES } from "/guide.js";
 import { nextState, NEXT_PILL, madeLine, nextOptions, checkCard } from "/nextprep.js"; // next visit's Get ready, made after signing
@@ -676,7 +677,7 @@ function overviewPanel(r) {
   const id = r.id, line = nextLine(r, { canAdd: canAdd(), today: isoToday() }), steps = openItems(r), lastStep = r.notes.at(-1) && nextStep(r.notes.at(-1));
   const flagList = attention(r), top = [...r.risks].sort((a, b) => b.score - a.score);
   const review = reviewQuarters(r, isoToday()).find((q) => q.due >= isoToday())?.due, next = !r.archived && nextFor(r);
-  return `${reqBanner(r)}${r.archived ? "" : draftCard(r)}
+  return `${reqBanner(r)}${r.archived ? "" : draftCard(r)}<div id="rms-slot"></div>
   <div class="card rpo-next"><h2>What to do next</h2>${nextPill(r) && `<div>${nextPill(r)}</div>`}${line ? `<p class="rpo-line">${esc(line)}</p>` : ""}
     <div class="label">Next steps agreed</div>${steps.length ? `<ul class="rpo-list">${steps.slice(0, 3).map((x) => `<li>${esc(x.text)}${x.due ? ` <span class="${x.due < isoToday() ? "warn-text" : "muted"}">(${esc(nice(x.due))})</span>` : ""}</li>`).join("")}</ul>${steps.length > 3 ? `<a href="#/residents/${id}/actions">See all ${steps.length} in To do</a>` : ""}` : `<div>${esc(lastStep || "None agreed yet.")}</div>`}</div>
   <div class="card pp-risks"><div class="row between"><div><h2>Risks</h2><div class="muted">From the ${esc(codeOr("risk", r))}, highest first. Every level has a word.</div></div><a class="btn ghost sm" href="#/residents/${id}/plan">All ${r.risks.length} risks</a></div>${riskRows(top.slice(0, 3), r) || `<div class="muted">No risks on file yet. Add the signed risk assessment in Files.</div>`}</div>
@@ -791,6 +792,7 @@ async function person(id, tab) {
   edge();
   renderPanel(r);
   if (tab === "assistant") askResident(app.querySelector("#ask-slot"), r);
+  if (tab === "overview" && !gone && app.querySelector("#rms-slot")) api("/api/settings").catch(() => ({})).then((st) => rmsStepsCard(app.querySelector("#rms-slot"), r, { api, toast, canEdit: canAdd(), dpia: !!st.dpiaSignedOff, onSaved: () => person(id, "overview") }));
   archiveWire(r);
   wireHead(app);
   app.querySelectorAll("#wf-open, [data-whole]").forEach((b) => (b.onclick = () => wholeFileDialog(r)));
