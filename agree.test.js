@@ -48,7 +48,7 @@ before(async () => {
   await new Promise((ok, no) => { server.stderr.on("data", (d) => (out += d)); server.stdout.on("data", (d) => { out += d; if (out.includes("Pathway on")) ok(); }); server.on("exit", () => no(new Error(out))); });
   for (const [, u, p] of out.matchAll(/^\s+\w+\s+([\w.]+)\s+(\S+)$/gm)) jar[u] = (await fetch(`${base}/api/login`, { method: "POST", body: JSON.stringify({ username: u, password: p }) })).headers.get("set-cookie").split(";")[0];
 });
-after(() => { server?.kill(); rmSync(dir, { recursive: true, force: true }); });
+after(() => { server?.kill(); rmSync(dir, { recursive: true, force: true, maxRetries: 20 }); });
 const call = async (u, path, body) => { const res = await fetch(base + path, { method: body ? "POST" : "GET", headers: { cookie: jar[u] }, body: body && JSON.stringify(body) }); const t = await res.text(); return { status: res.status, json: (() => { try { return JSON.parse(t); } catch { return t; } })() }; };
 
 test("server: the signature is kept as a fingerprinted proof with the worker's name; not signing is kept with the reason", async () => {

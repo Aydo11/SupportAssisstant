@@ -17,7 +17,7 @@ before(async () => {
     srv.on("exit", () => no(new Error(out)));
   });
 });
-after(() => { srv?.kill(); rmSync(dir, { recursive: true, force: true }); });
+after(() => { srv?.kill(); rmSync(dir, { recursive: true, force: true, maxRetries: 20 }); });
 
 test("pdf.js comes from our own server as JavaScript, and nothing else in node_modules does", async () => {
   for (const f of ["pdf.min.mjs", "pdf.worker.min.mjs"]) {

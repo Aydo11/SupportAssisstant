@@ -6,6 +6,7 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 
 const COUNT = 2000, PORT = 33000 + Math.floor(Math.random() * 2000), base = `http://localhost:${PORT}`, dir = mkdtempSync(join(tmpdir(), "scale-"));
 const day = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
@@ -42,7 +43,7 @@ before(async () => {
   startMs = Date.now() - t;
   for (const [, user, pass] of out.matchAll(/^\s+\w+\s+([\w.]+)\s+(\S+)$/gm)) pw[user] = pass;
 });
-after(() => { server?.kill(); rmSync(dir, { recursive: true, force: true }); });
+after(() => { server?.kill(); rmSync(dir, { recursive: true, force: true, maxRetries: 20 }); });
 
 const timed = async (path, opts) => { const t = performance.now(), res = await fetch(base + path, opts), text = await res.text(); return { ms: performance.now() - t, status: res.status, text, res }; };
 const signIn = async (user) => {
@@ -68,12 +69,20 @@ test("2,000 tenants: start, sign-in and the main pages stay quick", async () => 
   }
 });
 
-test("day-audit runs are kept in their own append-only file, and an older store's runs move there", async () => {
+test("the admin's residents list comes a page at a time: small, with the total beside it", async () => {
+  const r = await get("alex.reid", "/api/residents"), all = COUNT + JSON.parse(readFileSync(new URL("./data/residents.json", import.meta.url), "utf8")).length;
+  assert.equal(r.status, 200);
+  assert.equal(JSON.parse(r.text).length, 100);
+  assert.equal(Number(r.res.headers.get("x-total-count")), all);
+  assert.ok(r.text.length < 1e6, `${r.text.length} bytes`);
+});
+
+test("day-audit runs are kept in the database, and an older store's runs move there", async () => {
   const d = JSON.parse((await get("alex.reid", `/api/day?date=${OLD_RUN.day}`)).text);
   assert.deepEqual(d.saved.map((x) => x.at), [OLD_RUN.at]); // the run from store.json is still there
-  const lines = readFileSync(join(dir, "day-audits.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
-  assert.equal(lines[0].at, OLD_RUN.at);
-  assert.ok(lines.some((x) => x.kind === "start" && x.files.length === COUNT + JSON.parse(readFileSync(new URL("./data/residents.json", import.meta.url), "utf8")).length)); // today's start run, every file
-  assert.ok(!("dayAudits" in JSON.parse(readFileSync(join(dir, "store.json"), "utf8"))));
-  assert.ok(!existsSync(join(dir, "store.json.tmp")));
+  const db = new DatabaseSync(join(dir, "pathway.db"), { readOnly: true }), runs = db.prepare("SELECT json FROM day_audits ORDER BY seq").all().map((x) => JSON.parse(x.json));
+  db.close();
+  assert.equal(runs[0].at, OLD_RUN.at);
+  assert.ok(runs.some((x) => x.kind === "start" && x.files.length === COUNT + JSON.parse(readFileSync(new URL("./data/residents.json", import.meta.url), "utf8")).length)); // today's start run, every file
+  for (const f of ["store.json", "properties.json", "added-residents.json"]) assert.ok(!existsSync(join(dir, f)) && existsSync(join(dir, `${f}.migrated`)), f); // imported once, kept beside the database
 });

@@ -64,7 +64,7 @@ before(async () => {
   const [, user, pass] = out.match(/^\s+worker\s+([\w.]+)\s+(\S+)$/m);
   cookie = (await fetch(`${url}/api/login`, { method: "POST", body: JSON.stringify({ username: user, password: pass }) })).headers.get("set-cookie").split(";")[0];
 });
-after(() => { server?.kill(); rmSync(dir, { recursive: true, force: true }); });
+after(() => { server?.kill(); rmSync(dir, { recursive: true, force: true, maxRetries: 20 }); });
 const call = async (path, body) => { const res = await fetch(url + path, { method: body ? "POST" : "GET", headers: { cookie }, body: body && JSON.stringify(body) }); const text = await res.text(); return { status: res.status, text, json: (() => { try { return JSON.parse(text); } catch { return null; } })() }; };
 
 test("server: live transcript is off by default", async () => {

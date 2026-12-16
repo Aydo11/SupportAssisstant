@@ -124,7 +124,7 @@ before(async () => {
   await new Promise((ok, no) => { server.stderr.on("data", (d) => (log += d)); server.stdout.on("data", (d) => { log += d; if (log.includes("Pathway on")) ok(); }); server.on("exit", () => no(new Error(log))); });
   for (const [, user, pass] of log.matchAll(/^\s+\w+\s+([\w.]+)\s+(\S+)$/gm)) jar[user] = (await fetch(`${base}/api/login`, { method: "POST", body: JSON.stringify({ username: user, password: pass }) })).headers.get("set-cookie").split(";")[0];
 });
-after(() => { server?.kill(); rmSync(dir, { recursive: true, force: true }); });
+after(() => { server?.kill(); rmSync(dir, { recursive: true, force: true, maxRetries: 20 }); });
 const call = async (who, path, body) => { const res = await fetch(base + path, { method: "POST", headers: { cookie: jar[who] }, body: JSON.stringify(body) }); return { status: res.status, json: await res.json().catch(() => null) }; };
 
 test("server (mock AI): POST /api/advise gives the fixed checked answer and logs the call", async () => {

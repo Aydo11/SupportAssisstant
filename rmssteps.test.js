@@ -40,7 +40,7 @@ before(async () => {
     jar[user] = res.headers.get("set-cookie").split(";")[0];
   }
 });
-after(() => { server?.kill(); rmSync(dir, { recursive: true, force: true }); });
+after(() => { server?.kill(); rmSync(dir, { recursive: true, force: true, maxRetries: 20 }); });
 const call = async (who, path, body) => { const res = await fetch(base + path, { method: body ? "POST" : "GET", headers: { cookie: jar[who] }, body: body && JSON.stringify(body) }); return { status: res.status, json: await res.json() }; };
 const b64 = (x) => Buffer.from(x).toString("base64"), q = (s) => `"${s.replace(/"/g, '""')}"`;
 const wren = async () => (await call("jo.bloggs", "/api/residents")).json.find((r) => r.name === "Wren Madeup");

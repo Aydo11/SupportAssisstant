@@ -86,6 +86,15 @@ export function seer(me, { staff = [], properties = [] } = {}) {
   }
   return () => false; // the RSL and anyone unknown: no tenant files
 }
+// The same rule as seer, as the database's list query reads it (storedb.js page). Keep the two in step: storedb.test.js checks they agree.
+export function scopeOf(me, { staff = [], properties = [] } = {}) {
+  const role = me?.role;
+  if (role === "admin" || role === "auditor") return {};
+  if (role === "worker") return { worker: me.name };
+  if (role === "manager") return { team: [...teamUnder(staff, me.name).add(me.name)] };
+  if (role === "agent") { const org = orgOf(staff, me.name); return { properties: properties.filter((p) => org && p.managingAgent === org).map((p) => p.id) }; }
+  return { none: true };
+}
 // Cover: tenants of the other workers under the same manager. A worker sees only their names and rooms (GET /api/pickup)
 // until they start a session with one; then the file is open to them while that session is open.
 // No key worker: still covered by the team (their last key worker was in it) or by a worker with tenants at the same property (myProps).
