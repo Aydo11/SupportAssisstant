@@ -415,6 +415,8 @@ textarea.big { font-size: 18px; line-height: 1.5; }
 .dp { display: flex; flex-direction: column; gap: 6px; }
 .dp-chip { min-height: 44px; font-size: 15px; }
 .dp-chip[aria-pressed=false] { opacity: 1; text-decoration: none; }
+/* Answer choices are not filters: an un-picked choice stays clear and readable, never faded or crossed out. */
+:is(.chips.tap,.lv-six) .chip[aria-pressed=false]{opacity:1;text-decoration:none}
 .dp-chip[aria-pressed="true"] { background: var(--btn); border-color: var(--btn); color: var(--on-brand, #fff); }
 .dp-chip[aria-disabled="true"] { opacity: .45; }
 .dp-words { font-size: 14px; }
