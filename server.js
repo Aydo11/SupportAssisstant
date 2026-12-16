@@ -131,7 +131,7 @@ onUsage((row) => { store._aiCosts.push(row); store._aiCosts.splice(0, store._aiC
 // shortcut: one directory for the whole organisation, like _settings; a per-provider list would be keyed here.
 store._services ??= SERVICE_SEED.map((x) => ({ ...x }));
 // How many tenants one key worker should have. Over it shows as overloaded on the Staff pages.
-const CASELOAD_TARGET = 20, caseloadTarget = () => store._settings.caseloadTarget ?? CASELOAD_TARGET;
+const CASELOAD_TARGET = 20, caseloadTarget = () => store._settings.caseloadTarget ?? CASELOAD_TARGET, targetFor = (s) => s?.caseload ?? caseloadTarget();
 // signWithinMins (Settings): new sessions get it, and each file carries it so Get ready can say it with no signal.
 const SIGN_DEFAULT = SESSION_RULES.signWithinMins;
 const setContact = () => { SESSION_RULES.signWithinMins = store._settings.signWithinMins ?? SIGN_DEFAULT; residents.forEach((r) => { r.contactDays = store._settings.contactDays; r.signWithinMins = SESSION_RULES.signWithinMins; r.checkMode = checkMode(); }); };
@@ -686,7 +686,7 @@ const routes = {
     const team = ["admin", "auditor"].includes(me.role) ? null : teamUnder(store._staff, me.name).add(me.name), mine = (n) => !team || team.has(n);
     const count = new Map(); for (const r of current()) count.set(r.worker, (count.get(r.worker) ?? 0) + 1);
     const acct = (n) => store._accounts.find((a) => a.name === n);
-    return { staff: store._staff.filter((s) => mine(s.name)).map((s) => ({ ...s, notes: undefined, tenants: count.get(s.name) ?? 0, status: statusOf(acct(s.name), s), lastLogin: acct(s.name)?.lastLogin ?? null })),
+    return { staff: store._staff.filter((s) => mine(s.name)).map((s) => ({ ...s, notes: undefined, tenants: count.get(s.name) ?? 0, target: targetFor(s), status: statusOf(acct(s.name), s), lastLogin: acct(s.name)?.lastLogin ?? null })),
       log: store._staffLog.filter((e) => mine(e.name)).slice(-50), target: caseloadTarget(),
       accounts: me.role === "admin" ? Object.fromEntries(store._accounts.map((a) => [a.name, { username: a.username, mustChange: a.mustChange, locked: a.locked || a.lockedUntil > Date.now() }])) : {} };
   },
@@ -701,7 +701,7 @@ const routes = {
     const moves = residents.flatMap((r) => (state(r.id).keyWorkers ?? []).filter((e) => e.worker === name || e.from === name).map((e) => ({ kind: "assign", resident: r.name, ...e })));
     const history = [...store._staffLog.filter((e) => e.name === name), ...moves].sort((x, y) => String(y.at).localeCompare(String(x.at))).slice(0, 300);
     const assignable = ["admin", "auditor"].includes(me.role) ? store._staff : store._staff.filter((s) => s.name === me.name || teamUnder(store._staff, me.name).has(s.name));
-    return { person: row, target: caseloadTarget(), history: history.map((e) => ({ ...e, resident: e.resident ?? byId.get(e.id) })),
+    return { person: row, target: targetFor(row), teamTarget: caseloadTarget(), history: history.map((e) => ({ ...e, resident: e.resident ?? byId.get(e.id) })),
       account: { status: statusOf(a, row), lastLogin: a?.lastLogin ?? null, mustChange: !!a?.mustChange, ...((admin || self) && { username: a?.username ?? "" }) },
       tenants: caseRows().filter((x) => x.worker === name && !x.archived && me.see(x)),
       can: { edit: admin, assign: lead && me.role !== "worker", self },
