@@ -130,7 +130,7 @@ export function addedAfter({ notes = [], proofs = [], assessments = [] }, reques
     for (const l of n.lateEntries ?? []) if ((l.createdAt ?? l.date).slice(0, 10) > requestDate) out.push({ kind: "notes", what: `Late entry on the ${n.date} note, added ${l.date} by ${l.author}`, date: l.date });
   }
   for (const p of proofs) if (p.uploadedAt && p.date > requestDate) out.push({ kind: ["risk", "plan", "licence"].includes(p.folder) ? p.folder : "proofs", what: `${p.name} uploaded ${p.date}`, date: p.date });
-  for (const a of assessments) if (a.date > requestDate) out.push({ kind: "risk", what: `Signed forms uploaded ${a.date}`, date: a.date });
+  for (const a of assessments) if (a.date > requestDate) out.push({ kind: "risk", what: a.edit ? `Risk assessment updated ${a.date}` : `Signed forms uploaded ${a.date}`, date: a.date });
   return out;
 }
 
@@ -205,7 +205,7 @@ export function fileGaps(r, wants, today) {
     if (!(r.notes ?? []).length) out.push("No support notes on file.");
     if (r.draft) out.push("A note is written but not signed yet.");
   }
-  if ((all || wants.includes("risk")) && !has("risk") && !(r.assessments ?? []).some((a) => a.date >= yearAgo)) out.push("No signed risk assessment in the last year.");
+  if ((all || wants.includes("risk")) && !has("risk") && !(r.assessments ?? []).some((a) => !a.edit && a.date >= yearAgo)) out.push("No signed risk assessment in the last year.");
   if ((all || wants.includes("plan")) && !has("plan")) out.push("No signed support plan uploaded in the last year.");
   if ((all || wants.includes("licence")) && !has("licence") && !r.tenancy?.licenceSigned) out.push("No signed licence on file.");
   if ((all || wants.includes("proofs")) && !(r.proofs ?? []).length) out.push("No proofs uploaded.");

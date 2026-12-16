@@ -26,7 +26,7 @@ export const canStart = (r, q, today) => reviewsDue(r, today).some((x) => x.q ==
 // Each risk's score at the start of the quarter: the latest forms (or review) dated on or before it; else the move-in scores.
 export function risksAt(r, day) {
   const a = (r.assessments ?? []).filter((x) => x.date <= day && x.riskForm !== false).at(-1);
-  return a?.risks ?? r.baseline ?? r.risks;
+  return a?.risks.filter((k) => k.status !== "closed") ?? r.baseline ?? r.risks; // "No longer current" risks are kept in the version only
 }
 
 // The quarter's contacts, worked out from the notes (links back to each one).

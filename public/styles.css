@@ -2587,3 +2587,10 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
 .rms-list{padding-left:20px;display:flex;flex-direction:column;gap:14px}
 .rms-step{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:end}.rms-step .rms-what{grid-column:1/-1}
 @media (max-width:640px){.rms-step{grid-template-columns:1fr}.rms-step .btn{justify-self:start}}
+/* Risk changes (riskview.js) */
+.rk-versions > li { margin: .6rem 0; }
+.rk-sg + .rk-sg { border-top: 1px solid var(--line, #8884); padding-top: .6rem; margin-top: .6rem; }
+.rk-row { margin: 0 0 .8rem; min-width: 0; max-width: 100%; box-sizing: border-box; border: 1px solid var(--line, #8884); border-radius: 10px; }
+.rk-row input, .rk-row select, .rk-row textarea { max-width: 100%; box-sizing: border-box; }
+.rk-row .grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); }
+.rk-hist { margin-top: 1rem; }
