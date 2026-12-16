@@ -38,6 +38,31 @@ U = {
     "ng58": "https://www.nice.org.uk/guidance/ng58",
     "ng225": "https://www.nice.org.uk/guidance/ng225",
     "dal": "https://www.legislation.gov.uk/ukpga/2021/17",
+    "sar1": "https://local.gov.uk/sites/default/files/documents/National%20SAR%20Analysis%20Final%20Report%20WEB.pdf",
+    "sar2": "https://www.local.gov.uk/publications/second-national-analysis-safeguarding-adult-reviews-april-2019-march-2023",
+    "sar_homeless": "https://www.local.gov.uk/sites/default/files/documents/25.158%20Briefing%20on%20Adult%20Safeguarding%20and%20Homelessness_03_1.pdf",
+    "hf_patterns": "https://homeless.org.uk/documents/539/Exploring_patterns_of_Housing_First_support_2019.pdf",
+    "scw": "https://socialcare.wales/cms-assets/documents/Friend-not-Foe-English.pdf",
+    "mungos": "https://www.mungos.org/wp-content/uploads/2021/03/Recovery-Approach-Evidence-Review-Final-21-July-2020.pdf",
+}
+
+# Research behind a tool, from docs/person-centred-outcomes.md (PCO) and docs/safeguarding-learning.md (SAR, lesson numbers
+# and case IDs as in that file and safeguarding-learning.xlsx). Keyed by tool title.
+EVIDENCE = {
+    "Who's in my home?": "SAR lesson 8 (exploitation and cuckooing seen but not named, 20 of 55 cases): SAR-31, SAR-33, SAR-29. sar2",
+    "What I'd want if I'm not safe": "SAR: Making Safeguarding Personal, the person's voice missing (13 of 55 cases): SAR-41. sar2",
+    "My first week": "SAR lesson 2 (moves and transitions were the danger points, 31 of 55 cases). sar2",
+    "My use diary": "SAR lesson 5 (drink and drug use treated as a lifestyle choice, 25 of 55 cases): SAR-21, SAR-23. sar1",
+    "Help me decide": "SAR lesson 3 (mental capacity assumed or recorded too simply, 28 of 55 cases): SAR-01, SAR-05, SAR-41. sar2",
+    "My people": "PCO: before-and-after people maps show distance travelled (Derby Local Area Coordination). scie_sb",
+    "What matters to me": "PCO: outcomes recorded in the person's own words (Social Care Wales recording guidance). scw",
+    "Where am I now?": "PCO: measure distance travelled with the tenant, using self-ratings shown back to them. hf_patterns",
+    "One goal, small steps": "PCO: break goals into small actions (St Mungo's recovery approach review, 2020). mungos",
+    "My journey so far": "PCO: resident timelines of ups and downs (Housing First England, 2019). hf_patterns",
+    "Things I'm keeping going": "PCO: 'maintenance' outcomes count, not only change (Social Care Wales). scw",
+    "How I like my support": "PCO: choice and control over how support is given (Housing First England, 2019; Social Care Wales process outcomes). hf_patterns scw",
+    "Is someone taking my money?": "SAR: financial abuse missed (10 of 55 cases), e.g. targeted after a benefit back payment: SAR-21, SAR-50. sar2",
+    "If I have to leave here": "SAR lesson 2 (31 of 55 cases): death after eviction from an exempt-accommodation hostel, SAR-01; SAR-39. sar2 sar_homeless",
 }
 
 # ---------- Standards tab ----------
@@ -66,6 +91,10 @@ STANDARDS = [
     ("Making it Real (TLAP) I statements", "Co-produced 'I' statements on wellbeing and independence, information and advice, active communities, flexible support, workforce, and risk and safety.", "Plain-English model for tenant-facing wording.", "tlap"),
     ("NICE guidance", "NG214 integrated health and social care for people experiencing homelessness (trust, trauma-informed, coordinated care, transitions); NG86 people's experience in adult social care; NG58 coexisting severe mental illness and substance misuse; NG225 self-harm.",
      "NICE pages blocked automated reading; titles and scope from search results. No clinical advice in any tool.", "ng214 ng86 ng58 ng225"),
+    ("National analyses of Safeguarding Adults Reviews (LGA/ADASS)", "Two national analyses (2017-19 and 2019-23) of SARs in England, plus LGA briefings on safeguarding and homelessness. Recurring themes: multi-agency working, transitions, mental capacity, information sharing, self-neglect, exploitation.",
+     "Our own study of 55 published SARs is in docs/safeguarding-learning.md and .xlsx; tools marked 'SAR' in the Evidence column come from it.", "sar1 sar2 sar_homeless"),
+    ("Person-centred, outcome-based support", "Personal outcomes in the person's own words, strengths-based planning, co-production and distance travelled. Examples from Housing First England, St Mungo's, Social Care Wales and others.",
+     "Our summary is in docs/person-centred-outcomes.md; tools marked 'PCO' in the Evidence column come from it.", "hf_patterns mungos scw scie_sb"),
     ("Homeless Link: Raising the standards in supported accommodation", "Self-assessment tool setting minimum and enhanced practice, with evidence to record.", "Useful for the 'evidence for audit' column.", "hl_standards"),
 ]
 
@@ -184,9 +213,10 @@ DLS | Washing clothes | Learn to use the washing machine and look after clothes.
 DLS | Warm and cheaper | Find small ways to keep warm and cut energy costs. | Tap items in a room picture. See tips. | Checks for grants. | A tips card. | Energy tips chosen. | No | Fuel poverty | S-ENV | f h | My money; Where I'm living | Fuel poverty addressed. | Energy advice service (generic) | A radiator | 1 | 10 | M | bills
 DLS | Get there on my own | Plan a bus or train trip step by step. | Build a trip card. | Practises the trip. | A trip card. | Travel skill practised. | No | Isolation | C-ICC | d e | How I spend my time | Independent travel supported. | None needed | A bus | 2 | 20 | M | health-appt
 DLS | Is this food OK? | Learn use-by and best-before dates. | Sort made-up food labels into OK, use today, bin. | Explains. | A food dates card. | Food safety covered. | No | Food poisoning, waste | E-HEALTH | b | Caring for myself and my space | Living skills recorded. | None needed | A carton with a date | 1 | 5 | S | post
-SAF | Who's in my home? | Check if anyone is using your home or making you feel unsafe. | Sort made-up statements into OK, Not OK, Not sure. | Follows safeguarding procedure. | A plan. | Concern noted with consent. | Yes | Cuckooing, exploitation | S-SG | c h | Safety and crime; Where I'm living | Safeguarding recorded. | Police; safeguarding team | A front door ajar | 2 | 15 | M | post
+SAF | Who's in my home? | Check if anyone is using your home or making you feel unsafe. | Place visitor icons (friends, family, people I don't know well, people who stay over) and mark how each makes you feel. Then sort made-up statements into OK, Not OK, Not sure. | Follows safeguarding procedure. | A plan. | Concern noted with consent. | Yes | Cuckooing, exploitation | S-SG | c h | Safety and crime; Where I'm living | Safeguarding recorded. | Police; safeguarding team | A front door ajar | 2 | 15 | M | post
 SAF | Real friend? | Look at what a 'friend' asks you to do and decide if it's OK. | Sort made-up requests. | Explains exploitation. | A card. | Exploitation awareness. | Yes | Mate crime, exploitation | S-SG | c g | Friends and relationships; Safety and crime | Prevention recorded. | Safeguarding team | Two hands shaking | 2 | 15 | M | post
 SAF | What I'd want if I'm not safe | Find out what happens if you tell us you're not safe, and what you'd want. | Flip cards on what happens. Pick what you'd want. | Explains safeguarding honestly. | A 'what I want' card. | Wanted outcomes recorded. | Yes | Abuse, neglect | S-SG R-LISTEN | c d | Safety and crime | Making Safeguarding Personal: outcomes recorded. | Safeguarding team | A hand holding a small house | 2 | 15 | M | documents
+SAF | Is someone taking my money? | A private check on where your money went this week. | Tap where money went: rent, food, bills, given to someone, lent, borrowed, don't know. Mark any that didn't feel OK. | Asks gently about 'given' and 'don't know'. Follows safeguarding procedure if money is being taken. | A private money picture. | Where money went; any concern and what the tenant wants to happen. | Yes | Financial abuse, exploitation, cuckooing | S-SG S-RISK | c f | My money; Safety and crime | Financial abuse prevention recorded (Making Safeguarding Personal). | Safeguarding team; tenant's bank | A purse with a hand reaching in | 2 | 15 | M | budget
 SAF | Going out safely | Plan a safer night out or trip. | Build a plan: who, where, getting home. | Supports. | A plan. | Plan made. | No | Personal safety | S-RISK | c | Safety and crime | Risk planning recorded. | None needed | A torch | 1 | 10 | S | wellbeing
 VOI | My rights here | Find out what you can expect from your home and support. | Flip cards for each right. Mark 'Got it' or 'Ask'. | Explains each right. | A rights card. | Rights explained. | No | Not knowing rights | R-INFO | h d | Where I'm living | Charter of Rights explained, with date. | Independent advocacy (generic) | A scroll | 1 | 15 | M | documents
 VOI | Tell us what's wrong (or right) | Tell us what's not right, or what's good, in your own words. | Build a message. Pick who sees it. | Passes it on through the complaints process. | A complaint or compliment. | Feedback logged and passed on. | No | Poor service | R-LISTEN | d | Trust and hope | Complaint or compliment logged. | Independent advocacy (generic) | A speech bubble | 1 | 10 | M | call
@@ -194,18 +224,22 @@ VOI | Help me decide | Weigh up a big choice with pictures and take your time. |
 VOI | What I agree to share | Choose what you're happy for us to share, and with whom. | Toggle each person or service on or off. | Records consent. | A consent card. | Consent choices recorded. | Yes | Information sharing | E-CONSENT | d a | Trust and hope | Consent recorded. | None needed | A folder with a key | 2 | 15 | M | documents
 VOI | How's my support? | Tell us how your support is going with simple faces. | Tap faces for each question. | Acts on feedback. | A feedback record. | Feedback recorded. | No | Poor service | E-OUT R-LISTEN | d | Trust and hope | Tenant feedback recorded. | None needed | A smiley face | 1 | 5 | S | wellbeing
 VOI | Have my say in the house | Share ideas for your house or join a residents' meeting. | Add idea cards. Vote on others' ideas. | Takes ideas to the meeting. | Ideas passed on. | Involvement recorded. | No | Not being heard | R-LISTEN W-PART | i | Where I'm living | Resident involvement recorded. | None needed | A round table | 1 | 10 | S | community
+VOI | How I like my support | Choose how your visits go: when, where, and what helps when things are hard. | Pick visit time and place, texts or calls, what helps on a hard day, and what doesn't help. | Uses it to plan visits. Reviews it now and then. | A 'how I like my support' card. | Tenant's support preferences. | No | Disengagement, missed visits | C-ICC R-PCC | d | Trust and hope | Preferences recorded and used (Regulation 9 benchmark). | None needed | A diary with a heart on it | 1 | 10 | S | wellbeing
 VOI | Would an advocate help? | Find out what an advocate does and if you'd like one. | Flip cards. Pick yes, no or later. | Refers if wanted. | A choice. | Advocacy offered. | No | Not being heard | R-EQA | d | Trust and hope | Advocacy offered. | Independent advocacy (generic) | A megaphone | 1 | 10 | S | documents
 HOPE | What I'm proud of | Pick the things you're proud of and good at. | Pick strength cards and add your own. | Reflects strengths back. | A strengths card. | Strengths recorded. | No | Low self-esteem | C-KIND C-ICC | a | Trust and hope | Strengths-based practice recorded. | None needed | A star badge | 1 | 10 | S | wellbeing
 HOPE | Where am I now? | Pick where you are on each part of your life, and see how it changes. | Ten life areas, each with five steps. Tap a step for each. Compare with last time. | Talks through changes. | A journey picture. | Self-rated progress over time. | No | All | E-OUT R-PCC | b d f g h | All ten Home Star-style areas | Outcomes evidence over time. | None needed | A compass | 2 | 25 | L | none (new)
 HOPE | One goal, small steps | Break one big goal into small steps you can tick off. | Type a goal. Add steps. Tick them off over weeks. | Helps make steps small. | A goal card. | Goal and steps. | No | Feeling stuck | R-PCC R-FUTURE | d | Trust and hope | Goal-setting recorded. | None needed | Stepping stones | 1 | 15 | S | steps
 HOPE | What matters to me | Sort cards to find what matters most to you right now. | Sort value cards into most, some, less. | Uses this to shape the support plan. | A 'what matters' card. | Priorities recorded. | No | All | R-PCC C-INDIV | a d | Trust and hope | Person-centred priorities recorded. | None needed | A heart in a hand | 1 | 15 | S | post
 HOPE | Good things this week | Notice three good things from your week. | Pick or type three good things. | Celebrates them. | A good things card. | Good things noted. | No | Low mood | C-KIND | b | How I feel | Wellbeing recorded. | None needed | Three small flowers | 1 | 5 | S | wellbeing
+HOPE | My journey so far | Draw the ups and downs of your story and mark what helped. | Drag points up and down along a timeline. Tag each with what was going on and what helped. | Listens. Notices what has helped before. | A journey timeline. | What has helped in the past, in tenant's words. | Yes | Low hope, repeating crises | C-INDIV R-PCC | b d | Trust and hope | Person-centred history recorded (trauma-informed). | None needed | A winding path over hills | 2 | 20 | M | none (new)
+HOPE | Things I'm keeping going | Name what's going OK that you want to protect. | Pick cards for things going OK (my room, my meds, seeing my sister). Mark what helps keep each going. | Records these as outcomes too. | A 'keeping it going' card. | Things the tenant is keeping going. | No | Losing ground after progress | E-OUT C-ICC | b d | Trust and hope | Maintenance outcomes recorded. | None needed | A spinning plate | 1 | 10 | S | wellbeing
 HOPE | Letter to future me | Write a short note to yourself a year from now. | Fill sentence starters. Pick when to open it. | Saves it. | A letter. | Letter written. | Yes | Hope | R-FUTURE | b | Trust and hope | Hope and goals recorded. | None needed | A sealed envelope | 2 | 20 | M | call
 MOV | Am I ready to move on? | Check what's sorted and what's left before moving on. | Tick areas (money, ID, health, skills, support). | Agrees a move-on plan. | A readiness card. | Move-on readiness. | No | Stuck, unplanned move | R-FUTURE S-TRANS | h d | Where I'm living | Move-on planning recorded. | Housing options service (generic) | An open door | 2 | 20 | M | documents
 MOV | Set up my new home | List what you'll need for your first place. | Tick items. See rough costs. | Finds grants. | A home list. | Set-up needs. | No | Tenancy failure | R-FUTURE | h f | Where I'm living; My money | Move-on preparation recorded. | Furniture or grant services (Services directory) | A box with a lamp | 1 | 15 | M | essentials
 MOV | How do housing applications work? | Learn how housing lists and bidding work. | Step-by-step cards. | Helps apply. | An application plan. | Application status. | No | Homelessness | R-INFO R-EQA | h | Where I'm living | Housing application supported. | Council housing options (generic) | A row of houses | 2 | 20 | M | housing
 MOV | Who'll be there after I move? | Plan who'll support you after you move. | Pick people and services. | Arranges handover. | A support card. | Support after move. | No | Isolation after move | S-TRANS R-CONT | g | Friends and relationships | Transition planned. | Floating support service (generic) | A bridge | 1 | 10 | S | community
 MOV | Check a place to rent | Check a private rented room or flat before you agree. | Checklist (repairs, deposit, costs, safety certificates). | Checks paperwork. | A checklist. | Property checked. | No | Unsafe or unaffordable tenancy | R-INFO | h | Where I'm living | Informed choice recorded. | Housing advice service | A magnifying glass over a house | 2 | 20 | M | housing
+MOV | If I have to leave here | Make a plan for the first three days if you have to leave suddenly. | Before a notice, eviction or release: tap where I'll sleep, money, medicines, food, phone charged, who I'll see. | Tells the agencies involved. Records who knows. Follows the organisation's procedure. | A first-three-days card. | Plan for the move; who was told and when. | No | Eviction, homelessness, death after moves | S-TRANS R-CONT S-RISK | h c | Where I'm living | Transition plan and who was told recorded. | Housing options service (generic); drug and alcohol service | A suitcase by a door | 2 | 20 | M | wellbeing
 MOV | My first week | Plan your first week in a new home. | Day-by-day timeline. | Checks in during the week. | A week plan. | First week plan. | No | Tenancy failure | S-TRANS | h d | Where I'm living | Transition support recorded. | None needed | A doormat | 1 | 15 | S | wellbeing
 """
 
@@ -213,7 +247,7 @@ COLS = ["ID", "Support area", "Tool title (tenant's words)", "Card line", "What 
         "What is produced or taken away", "What goes in the note", "Private?", "Good for which risks or needs",
         "CQC quality statement (benchmark)", "I statement (our plain-English paraphrase)", "Care Act wellbeing area", "Outcomes Star-style area",
         "Evidence for audit", "Signposting type (generic, never a named service)", "Picture idea for card art", "Level", "Time (minutes)",
-        "Build effort", "Reuses existing flow", "Source URLs"]
+        "Build effort", "Reuses existing flow", "Evidence from Pathway research (PCO = person-centred outcomes, SAR = safeguarding reviews)", "Source URLs"]
 
 
 def rows():
@@ -229,7 +263,8 @@ def rows():
         out.append([f"{a}-{n[a]:02d}", AREAS[a][0], title, card, screen, worker, made, note, priv, risks,
                     "; ".join(CQC[c][0] for c in codes), " / ".join(CQC[c][1] for c in codes),
                     "; ".join(CARE[c] for c in care.split()), star, ev, sign, pic, LEVEL[lvl], mins, eff,
-                    "" if reuse.startswith("none") else reuse, src])
+                    "" if reuse.startswith("none") else reuse,
+                    " ".join(U.get(w, w) for w in EVIDENCE.get(title, "").split()), src])
     return out
 
 
@@ -333,6 +368,7 @@ def main():
     ids = {t[0]: t for t in tools}
     assert len(tools) >= 80 and len({t[2].lower() for t in tools}) == len(tools), "need 80+ tools with unique titles"
     assert all(i in ids for i, _ in TOP20) and len(TOP20) == 20
+    assert set(EVIDENCE) <= {t[2] for t in tools}, set(EVIDENCE) - {t[2] for t in tools}
     std = [[n, what, note, " ".join(U[k] for k in keys.split())] for n, what, note, keys in STANDARDS]
     areas = []
     for code, (name, _) in AREAS.items():
@@ -342,7 +378,7 @@ def main():
     top = [[str(k + 1), i, ids[i][2], ids[i][1], ids[i][19], ids[i][20], why] for k, (i, why) in enumerate(TOP20)]
     write_csv(os.path.join(HERE, "tools-catalogue.csv"), COLS, tools)
     write_xlsx(os.path.join(HERE, "tools-catalogue.xlsx"), [
-        ("Tools", COLS, tools, [9, 18, 26, 34, 45, 40, 30, 36, 8, 28, 32, 40, 30, 26, 32, 30, 26, 12, 8, 8, 12, 50], True),
+        ("Tools", COLS, tools, [9, 18, 26, 34, 45, 40, 30, 36, 8, 28, 32, 40, 30, 26, 32, 30, 26, 12, 8, 8, 12, 50, 50], True),
         ("Standards", ["Framework", "What it says", "How we use it / regulation note", "Source URLs"], std, [34, 70, 60, 60], False),
         ("Areas", ["Support area", "Code", "Tools", "Private tools", "Build effort (S/M/L)"], areas, [32, 8, 8, 12, 22], False),
         ("Top 20", ["Rank", "ID", "Tool", "Area", "Effort", "Reuses", "Why build it first"], top, [6, 9, 30, 26, 8, 12, 80], False),
@@ -357,6 +393,7 @@ def write_md(tools, areas, top, std):
          "None repeats the 15 tools Pathway already has (money board, job compare, recovery check-in, alcohol plan, post sort, phone call plan, "
          "routine, ID and documents, housing compare, appointment card, food and essentials, community, bills and letters, a plan for the next few days, one thing online).", "",
          "Full details are in `tools-catalogue.xlsx` (tabs: Tools, Standards, Areas, Top 20) and `tools-catalogue.csv`. "
+         "Tools backed by our two research papers say so in the Evidence column: `person-centred-outcomes.md` (PCO) and `safeguarding-learning.md` (SAR, 55 published reviews). "
          "To change a tool, edit its line in `tools-catalogue.py` and run `python docs/tools-catalogue.py`.", "",
          "## Ground rules for every tool", "",
          "- Examples on screen are made up. No real names, phone numbers, links or local services: tools point to the app's Services directory.",

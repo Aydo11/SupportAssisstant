@@ -1,8 +1,8 @@
 # Shared activity tools: a catalogue for Pathway
 
-This is a list of **95 new tool ideas** for the shared tablet screen, across **16 support areas**. None repeats the 15 tools Pathway already has (money board, job compare, recovery check-in, alcohol plan, post sort, phone call plan, routine, ID and documents, housing compare, appointment card, food and essentials, community, bills and letters, a plan for the next few days, one thing online).
+This is a list of **100 new tool ideas** for the shared tablet screen, across **16 support areas**. None repeats the 15 tools Pathway already has (money board, job compare, recovery check-in, alcohol plan, post sort, phone call plan, routine, ID and documents, housing compare, appointment card, food and essentials, community, bills and letters, a plan for the next few days, one thing online).
 
-Full details are in `tools-catalogue.xlsx` (tabs: Tools, Standards, Areas, Top 20) and `tools-catalogue.csv`. To change a tool, edit its line in `tools-catalogue.py` and run `python docs/tools-catalogue.py`.
+Full details are in `tools-catalogue.xlsx` (tabs: Tools, Standards, Areas, Top 20) and `tools-catalogue.csv`. Tools backed by our two research papers say so in the Evidence column: `person-centred-outcomes.md` (PCO) and `safeguarding-learning.md` (SAR, 55 published reviews). To change a tool, edit its line in `tools-catalogue.py` and run `python docs/tools-catalogue.py`.
 
 ## Ground rules for every tool
 
@@ -32,10 +32,10 @@ No. Supported exempt accommodation that gives housing-related support, but no pe
 | Work, learning and volunteering | 7 | 0 |
 | ID, papers and getting online | 5 | 0 |
 | Daily living skills | 6 | 0 |
-| Keeping safe and exploitation | 4 | 3 |
-| My voice, rights and choices | 7 | 1 |
-| Hope, strengths and goals | 6 | 1 |
-| Moving on | 6 | 0 |
+| Keeping safe and exploitation | 5 | 4 |
+| My voice, rights and choices | 8 | 1 |
+| Hope, strengths and goals | 8 | 2 |
+| Moving on | 7 | 0 |
 
 ## Build these first
 
@@ -81,6 +81,8 @@ No. Supported exempt accommodation that gives housing-related support, but no pe
 - **Strengths-based practice**: DHSC strengths-based social work practice framework and handbook (2019); SCIE: a collaborative process that builds on the person's strengths and assets. https://www.gov.uk/government/publications/strengths-based-social-work-practice-framework-and-handbook https://www.scie.org.uk/strengths-based-approaches/guidance/
 - **Making it Real (TLAP) I statements**: Co-produced 'I' statements on wellbeing and independence, information and advice, active communities, flexible support, workforce, and risk and safety. https://thinklocalactpersonal.org.uk/_assets/Resources/MakingItReal/Reports/What-is-Making-it-Real-Easy-Read.pdf
 - **NICE guidance**: NG214 integrated health and social care for people experiencing homelessness (trust, trauma-informed, coordinated care, transitions); NG86 people's experience in adult social care; NG58 coexisting severe mental illness and substance misuse; NG225 self-harm. https://www.nice.org.uk/guidance/ng214 https://www.nice.org.uk/guidance/ng86 https://www.nice.org.uk/guidance/ng58 https://www.nice.org.uk/guidance/ng225
+- **National analyses of Safeguarding Adults Reviews (LGA/ADASS)**: Two national analyses (2017-19 and 2019-23) of SARs in England, plus LGA briefings on safeguarding and homelessness. Recurring themes: multi-agency working, transitions, mental capacity, information sharing, self-neglect, exploitation. https://local.gov.uk/sites/default/files/documents/National%20SAR%20Analysis%20Final%20Report%20WEB.pdf https://www.local.gov.uk/publications/second-national-analysis-safeguarding-adult-reviews-april-2019-march-2023 https://www.local.gov.uk/sites/default/files/documents/25.158%20Briefing%20on%20Adult%20Safeguarding%20and%20Homelessness_03_1.pdf
+- **Person-centred, outcome-based support**: Personal outcomes in the person's own words, strengths-based planning, co-production and distance travelled. Examples from Housing First England, St Mungo's, Social Care Wales and others. https://homeless.org.uk/documents/539/Exploring_patterns_of_Housing_First_support_2019.pdf https://www.mungos.org/wp-content/uploads/2021/03/Recovery-Approach-Evidence-Review-Final-21-July-2020.pdf https://socialcare.wales/cms-assets/documents/Friend-not-Foe-English.pdf https://www.scie.org.uk/strengths-based-approaches/guidance/
 - **Homeless Link: Raising the standards in supported accommodation**: Self-assessment tool setting minimum and enhanced practice, with evidence to record. https://homeless.org.uk/knowledge-hub/raising-the-standards-in-supported-accommodation-a-self-assessment-tool/
 
 ## Limits of this research
