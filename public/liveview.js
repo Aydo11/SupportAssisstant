@@ -4,22 +4,20 @@
 // phone with no signal), so a refresh, a closed app or lost signal loses nothing. Rules: live.js.
 import { liveSteps, liveTasks, taskOut, undone, outcomeOk, asksLeft, FOCUS_ASK, workerLed, OUTCOME, STEP_RESULTS, resultLabel, minutes, writeUpFill, splitQuote, keepTypedStep } from "/live.js";
 import { SAFETY, topicOf } from "/guide.js";
-import { icon, user } from "/shell.js";
+import { icon } from "/shell.js";
+import { visitLine, VISIT_PLAN } from "/visitline.js";
 import { serviceBody, personCard } from "/guideview.js";
 import { visitPace } from "/visitpace.js";
-import { clockChip } from "/signclock.js";
 import { areaOf, svg as areaIcon } from "/journey.js";
 import { openMaterial } from "/materialview.js";
 import { strengthsQ, FELT, FACE } from "/voice.js";
 import { SR, MIC, micBtn, wireMics as wireMicsIn } from "/mic.js";
 import { tellCard, wireTellKind } from "/tellui.js";
-import { byStage, taskStage, STAGES, stageAt, stageHref, stageBarHtml, stageGuide, stageChecks, stageDone, CHIPS, whenChip, shortVisit } from "/stages.js";
+import { byStage, taskStage, STAGES, stageAt, stageHref, stageGuide, stageChecks, stageDone, CHIPS, whenChip, shortVisit } from "/stages.js";
 import { PRESENTED, nextSessionDate, dayWords } from "/timeline.js";
 import { IDEAS, SIZES } from "/voice.js";
 import { openDemo } from "/demo.js";
 import { shareTreeHtml, shareTreeShown } from "/growth.js"; // growth tree on the Share check-in screen (own block)
-import { LAYOUTS, layoutIn, setLayout, designFor, sceneHtml, dockHtml, mount, doneMoment, stageMoment, swipe, tilt, wireHand } from "/livegame.js";
-import { VISIT_MINS } from "/stages.js";
 import { openActivity, staffHtml, wireStaff } from "/activityview.js"; // the shared activity screen (today's focus)
 import { activityFill, intoNext, FLOWS } from "/activity.js";
 import { openWatch } from "/watchview.js"; // Watch and try: optional practice clips, then the real task
@@ -63,29 +61,31 @@ export function livePage(app, ctx) {
   const now = () => new Date().toISOString();
 
   const pcard = personCard(r, first, { open: false }); // shown by the About tool (option A tools bar)
+  // One standard screen (mockups/session, direction A): header with Worried? and the tools menu, one time line for the 90 minutes,
+  // the task card with one main button, and a side rail (today's plan, quick tools, what's captured) beside it on wide screens, under it on phones.
+  const tools = `<button type="button" class="lv-cap lv-quote" data-cap="quote">${MIC}<span>Their words</span></button>
+      <button type="button" class="lv-cap" data-photo>${icon("camera")}<span>Photo</span></button>
+      <button type="button" class="lv-cap lv-note" data-cap="note">${icon("note")}<span>Note</span></button>
+      ${pcard ? `<button type="button" class="lv-cap lv-tool" data-tool="lv-about-on" aria-pressed="false">${icon("person")}<span>About ${esc(first)}</span></button>` : ""}
+      <button type="button" class="lv-cap" data-tool-tasks>${icon("list")}<span>All tasks</span></button>
+      <button type="button" class="lv-cap lv-tool" data-tool="lv-voice-on" aria-pressed="false">${MIC}<span>Voice commands</span></button>`;
   app.innerHTML = `<div class="live" id="live">
     <header class="lv-top"><a class="icon-btn" href="#/prep/${esc(r.id)}" aria-label="Back to Get ready">${icon("back")}</a>
       <div class="grow lv-who"><div class="lv-name"><b>${esc(r.name)}</b></div><div class="muted lv-sub">${esc([r.prep.mainFocus, r.room].filter(Boolean).join(" · "))}</div><div class="draft-status muted" id="draft-status" role="status"></div></div>
-      <span class="lv-clock" id="lv-clock"></span>
       <button type="button" class="lv-cap lv-worry" data-cap="worry">${icon("warn")}<span>Worried?</span></button>
-      <details class="lv-more"><summary class="lv-more-btn" aria-label="More: Ask AI, materials, skip to the write-up">${icon("more", 22)}<span>More</span></summary><div class="lv-more-menu">
+      <details class="lv-more"><summary class="lv-more-btn" aria-label="Tools: their words, photo, note, materials, guide, voice, skip to the write-up">${icon("more", 22)}<span>Tools</span></summary><div class="lv-more-menu">
         <button type="button" class="lv-ai asst-btn" aria-label="Ask for help with this step">${SPARK}<span>Ask for help</span></button>
+        ${tools}
         ${matN ? `<button type="button" class="lv-mats" id="lv-mats" aria-haspopup="dialog" aria-label="Materials (${matN})">${icon("list", 18)}<span>Materials (${matN})</span></button>` : ""}
+        <button type="button" data-open-guide>${icon("note")}<span>Guide for this stage</span></button>
         <a class="lv-skip" href="#/session/${esc(r.id)}/tell">Skip to write-up</a></div></details></header>
-    <div id="lv-stages"></div><div id="lv-game"></div><div id="lv-sign-clock" hidden></div>
-    <aside id="lv-pace" aria-label="Suggested timing" hidden><strong></strong><span></span></aside>
-    ${pcard}
-    <div class="lv-caps" role="group" aria-label="Tools">
-      <button type="button" class="lv-cap lv-tool" data-tool="lv-guide-on" aria-pressed="false">${icon("note")}<span>Guide</span></button>
-      ${pcard ? `<button type="button" class="lv-cap lv-tool" data-tool="lv-about-on" aria-pressed="false">${icon("person")}<span>About ${esc(first)}</span></button>` : ""}
-      <button type="button" class="lv-cap lv-quote" data-cap="quote">${MIC}<span>Their words</span></button>
-      <label class="lv-cap lv-photo">${icon("camera")}<span>Photo</span><input type="file" id="lv-cam" accept="image/*" capture="environment" class="sr" data-nokeep></label>
-      <button type="button" class="lv-cap lv-note" data-cap="note">${icon("note")}<span>Note</span></button>
-      <button type="button" class="lv-cap" data-tool-tasks>${icon("list")}<span>All tasks</span></button>
-      <button type="button" class="lv-cap asst-btn" aria-label="Open the assistant">${icon("spark")}<span>Assistant</span></button></div>
+    <div id="lv-time"></div>
     <div id="lv-voice"></div>
-    <ol class="lv-tl" id="lv-tl" aria-label="Captured so far"></ol>
-    <div id="lv-body"></div><div id="gm-dock"></div>
+    <input type="file" id="lv-cam" accept="image/*" capture="environment" class="sr" data-nokeep aria-label="Take a photo for their Proofs">
+    <div class="lv-wrap"><div class="lv-main">${pcard}<div id="lv-body"></div></div>
+      <aside class="lv-rail" aria-label="Today's plan and tools"><h2 class="lv-rh">Today's plan</h2><ol class="lv-plan" id="lv-plan"></ol>
+        <h2 class="lv-rh lv-rtools-h">Tools</h2><div class="lv-rtools" role="group" aria-label="Tools">${tools}</div>
+        <h2 class="lv-rh">Captured so far</h2><ol class="lv-tl" id="lv-tl" aria-label="Captured so far"></ol></aside></div>
     <dialog class="lv-sheet" id="lv-sheet" data-nokeep aria-labelledby="lv-sh"></dialog>
     <dialog class="lv-show" id="lv-show" data-nokeep aria-label="Show ${esc(first)}"></dialog>
     <dialog class="lv-sheet" id="lv-tasks" data-nokeep aria-labelledby="lv-th"></dialog></div>`;
@@ -102,15 +102,6 @@ export function livePage(app, ctx) {
       if (L.next.length >= 3) return toast("3 next steps is the most. Remove one first.");
       L.next.push({ text: t, who: ownerName(x.owner), due: x.due ?? "", idea: "together" }); saved.store(); toast("Added to What we agreed");
       if (tasks[L.at]?.kind === "agree" && !L.end) drawTask(false); } });
-  // The session layout (livegame.js): the worker's own choice, switchable here at any time without losing anything.
-  const who = user()?.username ?? "";
-  let layout = layoutIn(localStorage, who), design = designFor(layout);
-  // The finished-session summary is always the plain screen, centred, with its own buttons on to the write-up.
-  const showDesign = () => { if (design && !L.end) root.dataset.design = design; else delete root.dataset.design; };
-  const applyLayout = () => { showDesign();
-    root.classList.remove("gm-guide", "gm-about"); if (!design) { $("#lv-game").innerHTML = $("#gm-dock").innerHTML = ""; } };
-  applyLayout();
-  const layoutTabs = () => `<div class="lv-layouts seg" role="group" aria-label="Session layout">${LAYOUTS.map(([k, w]) => `<button type="button" data-layout="${k}" aria-pressed="${layout === k}">${w}</button>`).join("")}</div>`;
   ctx.draftStatus();
 
   // Keep the screen on while the session runs, if the browser allows it. If not, nothing else changes.
@@ -118,19 +109,14 @@ export function livePage(app, ctx) {
   const wake = async () => { try { lock = await navigator.wakeLock?.request("screen"); } catch { lock = null; } };
   const back = () => document.visibilityState === "visible" && document.contains(root) && wake(); // the lock goes when the tab is hidden
   wake(); document.addEventListener("visibilitychange", back);
-  const pace = $("#lv-pace");
-  const updatePace = () => {
-    const p = !L.end && tasks[L.at]?.kind !== "safe" && visitPace(L.start, now(), r.session.signWithinMins, stageOf(tasks[L.at]));
-    pace.hidden = !p;
-    if (!p) return;
-    pace.classList.toggle("closing", p.closingNow);
-    pace.firstElementChild.textContent = p.title;
-    pace.lastElementChild.textContent = p.hint;
-  };
-  const clock = () => { updatePace(); const el = document.getElementById("lv-clock"); if (el) { el.textContent = L.end ? `${minutes(L.start, L.end)} min, done` : `${minutes(L.start, now())} min in`; el.title = `Started ${hm(L.start)}${L.end ? `, finished ${hm(L.end)}` : ""}`; } };
+  // The time line (visitline.js): the same one as Get ready and the write-up.
+  const total = r.session.signWithinMins || 90, PLAN = VISIT_PLAN.map(([k, , len]) => [k, len]), WRITE = Math.max(10, total - 55);
+  const drawTime = () => { const el = $("#lv-time"); if (!el) return;
+    const cur = L.end ? "write" : stageOf(tasks[L.at]), p = !L.end && tasks[L.at]?.kind !== "safe" && visitPace(L.start, now(), r.session.signWithinMins, cur);
+    el.innerHTML = visitLine({ m: minutes(L.start, L.end ?? now()), cur, total, ended: !!L.end, pace: p && (p.closingNow || !p.activity) ? p : null });
+    el.title = `Started ${hm(L.start)}${L.end ? `, finished ${hm(L.end)}` : ""}`; };
+  const clock = () => drawTime();
   const tick = setInterval(clock, 30e3);
-  const chip = document.getElementById("lv-sign-clock");
-  clockChip(chip, r.session.startedAt, r.session.signWithinMins);
   // The stage bar: ticks from each stage's checklist; the 1.5-hour timer chip sits on it.
   const nextVisit = nextSessionDate((r.notes ?? []).filter((n) => !n.missed).map((n) => n.date), today());
   const stState = () => ({ focus: true, questions: true, material: mats.length ? true : null, well: L.well, next: L.next, seemed: L.seemed, felt: L.felt?.pick,
@@ -143,13 +129,14 @@ export function livePage(app, ctx) {
     const k = e?.currentTarget?.dataset?.stage; if (k && k !== "tell") { ctx.sendDrafts?.(); location.hash = `#/session/${r.id}/${k}`; } else ctx.writeUp(); };
   const drawStages = () => {
     const cur = L.end ? "tell" : stageOf(tasks[L.at]);
-    $("#lv-stages").innerHTML = stageBarHtml({ id: r.id, current: cur, state: stState() });
-    const slot = $("#lv-stages [data-clock]"); if (slot && chip) { slot.append(chip); chip.hidden = false; }
-    $("#lv-stages .here")?.scrollIntoView({ block: "nearest", inline: "center" });
-    $("#lv-stages").querySelectorAll("[data-stage]").forEach((a) => { const k = a.dataset.stage, n = firstOf(k);
+    // Today's plan: each stage with its tick (stages.js checks), its usual minutes, a tap to go there; the write-up carries the answers over.
+    $("#lv-plan").innerHTML = [...PLAN.map(([k, len]) => [k, STAGES[stageAt(k)].title, `${len} min`]), ["tell", "Write-up", `${WRITE} min`]].map(([k, w, t]) => {
+      const done = k !== "tell" && stageDone(k, stState()), here = k === cur;
+      return `<li class="${done ? "ok" : ""}${here ? " here" : ""}"><a href="${stageHref(k, r.id)}" data-stage="${k}"${here ? ' aria-current="step"' : ""}><span class="lp-n" aria-hidden="true">${done ? "✓" : ""}</span><span class="grow">${esc(w)}${done ? '<span class="sr"> (done)</span>' : ""}</span><span class="lp-t">${t}</span></a></li>`; }).join("");
+    $("#lv-plan").querySelectorAll("[data-stage]").forEach((a) => { const k = a.dataset.stage, n = firstOf(k);
       if (n >= 0) a.onclick = (e) => { e.preventDefault(); if (L.end) { delete L.end; delete L.endOnPhone; } jump(n); };
-      else if (STAGES[stageAt(k)].page === "session") a.onclick = toWriteUp; });
-    if (design) drawGame(cur);
+      else a.onclick = toWriteUp; });
+    drawTime();
     if (!L.end && saved.stage !== cur) { saved.stage = cur; history.replaceState(null, "", stageHref(cur, r.id)); } // after Finish the address stays here until Write it up carries the answers over
     const box = body.querySelector(".st-check span"); // the stage's live counter
     if (box && !L.end) { const c = stageChecks(cur, stState()), ok = c.filter((y) => y.ok).length, done = stageDone(cur, stState());
@@ -158,28 +145,6 @@ export function livePage(app, ctx) {
       box.textContent = done ? stageGuide(cur, { first, focus: r.prep.mainFocus }).done : `${ok} of ${c.length} done for this stage`;
       if (done && !was && !reduced()) box.parentElement.animate([{ transform: "scale(.96)" }, { transform: "scale(1.03)" }, { transform: "scale(1)" }], { duration: 260, easing: "ease-out" }); }
   };
-  // The game scene and controls (livegame.js). The controls press the screen's own buttons.
-  let gmPrev = null;
-  const drawGame = (cur) => { const el = $("#lv-game"), dock = $("#gm-dock");
-    showDesign(); root.style.setProperty("--lv-sb", `${root.offsetWidth - root.clientWidth}px`); // the bar is fixed, the panel sits inside the scroll bar
-    if (L.end) { el.innerHTML = dock.innerHTML = ""; gmPrev = null; return; }
-    const t = tasks[L.at], o = out(t), mins = minutes(L.start, now());
-    const x = { first, at: L.at, total: tasks.length, marked: tasks.filter((y) => out(y)).length, cur, mins, visit: VISIT_MINS,
-      signLeft: r.session.signWithinMins ? Math.max(0, r.session.signWithinMins - mins) : null, pace: visitPace(L.start, now(), r.session.signWithinMins, cur),
-      task: { s: o && !o.answered && !o.worry ? o.s : "" }, last: L.at === tasks.length - 1, guide: root.classList.contains("gm-guide"), about: root.classList.contains("gm-about"),
-      outs: ["done", "not", "no"].filter((k) => !(t.kind === "safe" && (k === "no" || o?.worry))).map((k) => [k, label(t, k)]),
-      tasks: tasks.map((y, i) => ({ i, stage: stageOf(y), s: out(y)?.s ?? "", title: y.kind === "ask" ? `Ask: ${y.title}` : y.title })),
-      stages: ["checkin", "focus", "next", "felt"].map((k) => { const mine = tasks.filter((y) => stageOf(y) === k);
-        return { key: k, title: STAGES[stageAt(k)].title, n: mine.length, marked: mine.filter((y) => out(y)).length, done: stageDone(k, stState()), first: firstOf(k), end: tasks.indexOf(mine.at(-1)) + 1 }; }) };
-    el.innerHTML = sceneHtml(design, x); dock.innerHTML = dockHtml(design, x); mount(design, el, x, gmPrev, reduced()); gmPrev = x;
-    const each = (q, f) => [el, dock].forEach((c) => c.querySelectorAll(q).forEach(f));
-    each("[data-gm-click]", (b) => (b.onclick = () => root.querySelector(b.dataset.gmClick)?.click()));
-    each("[data-gm-toggle]", (b) => (b.onclick = () => { b.setAttribute("aria-pressed", String(root.classList.toggle(b.dataset.gmToggle))); }));
-    each("[data-gm-go]", (b) => { const go1 = () => jump(+b.dataset.gmGo); b.onclick = go1; b.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go1(); } }; });
-    each("[data-gm-out]", (b) => (b.onclick = () => mark(b.dataset.gmOut)));
-    dock.querySelector("[data-gm-back]").onclick = () => go(-1);
-    dock.querySelector("[data-gm-next]").onclick = () => (L.at === tasks.length - 1 ? tryFinish() : go(1));
-    if (design === "cards") wireHand(dock, (k) => mark(k)); };
   addEventListener("hashchange", () => { lock?.release?.().catch(() => {}); document.removeEventListener("visibilitychange", back); clearInterval(tick); }, { once: true });
 
   // The small timeline at the top: every tap and capture with its time, latest last.
@@ -187,7 +152,6 @@ export function livePage(app, ctx) {
     const items = [...tasks.map((t) => [t, t.kind === "step" ? L.out[t.i] : L.more[t.id]]).filter(([, o]) => o?.at).map(([t, o]) => ({ at: o.at, text: `${label(t, o.s)}: ${t.title}`, k: o.s })),
       ...L.caps.map((c) => ({ at: c.at, text: c.k === "quote" ? `“${c.text}”` : `${CAP[c.k]}: ${c.text}`, k: c.k }))].sort((a, b) => (a.at < b.at ? -1 : 1));
     $("#lv-tl").innerHTML = items.length ? items.map((x) => `<li class="lv-ev ${x.k}">${OUT_ICON[x.k] ? OUT_ICON[x.k].replace(/width="22" height="22"/, 'width="14" height="14"') : ""}<time>${hm(x.at)}</time> ${esc(x.text.length > 60 ? `${x.text.slice(0, 60)}…` : x.text)}</li>`).join("") : `<li class="muted">Taps and captures show here with the time.</li>`;
-    $("#lv-tl").scrollLeft = 1e6;
     clock();
   };
 
@@ -209,17 +173,19 @@ export function livePage(app, ctx) {
   const resPill = (t, o) => (o ? `<div class="lv-res ${o.s}">${small(o.s)} ${o.answered ? "Answered" : o.worry ? "Concern raised" : o.how ? resultLabel(o) : label(t, o.s)}${o.at ? ` at ${hm(o.at)}` : ""}${o.why || o.what ? `: ${esc(o.why || o.what)}` : ""}</div>` : "");
   const head = (t, ico, h) => `<div class="lv-head"><span class="lv-ico">${ico}</span><div class="grow"><div class="lv-n" aria-live="polite">${inStage(t)}${t.focus ? " · Today's focus" : t.kind === "ask" ? " · Question" : ""}</div><h1 id="lv-h" tabindex="-1">${h}</h1></div></div>`;
   // Each stage: what to do now (with Show me how), why it matters, something to say, numbered prompts, a tip, its checklist.
+  let guideOpen = false; // the Guide tool opens it; it stays open from task to task until closed
   const stageHead = (t) => {
     const k = stageOf(t), st = STAGES[stageAt(k)], firstTask = firstOf(k) === tasks.indexOf(t), x = steps[t.i];
     const gd = stageGuide(k, { first, focus: r.prep.mainFocus, say: x?.say || "", lastAsk: tasks.find((y) => y.kind === "ask")?.title ?? "", hadVisit: (r.notes ?? []).length > 0, me });
     const c = stageChecks(k, stState()), ok = c.filter((y) => y.ok).length, done = stageDone(k, stState());
-    return `<div class="st-head" data-st="${k}"><div class="st-top"><span class="st-n">Stage ${stageAt(k) + 1} of 8 · ${st.group}</span><h2 class="st-title">${esc(st.title)}</h2></div>
-      <div class="st-todo"><span><b>What to do now:</b> ${esc(gd.todo)}</span><button type="button" class="btn ghost sm st-demo" data-demo="${k}">${icon("chevron", 16)} Show me how</button></div>
-      <div class="st-why">Why it matters: ${esc(gd.why)}</div>
-      ${firstTask ? `${gd.say ? `<div class="st-say"><div class="lv-lbl">Say something like…</div><p class="lv-say">“${esc(gd.say)}”</p></div>` : ""}
-        <ol class="st-prompts">${gd.prompts.map((p) => `<li>${esc(p)}</li>`).join("")}</ol>
-        <div class="st-tip"><b>Tip:</b> ${esc(gd.tips[0])}${gd.tips.length > 1 ? `<details><summary>More tips</summary><ul>${gd.tips.slice(1).map((y) => `<li>${esc(y)}</li>`).join("")}</ul></details>` : ""}</div>` : ""}
-      <div class="st-check${done ? " done" : ""}"><span>${done ? esc(gd.done) : `${ok} of ${c.length} done for this stage`}</span>${k === "checkin" && !done ? `<button type="button" class="btn ghost sm" data-skip-stage>Skip for now</button>` : ""}</div></div>`;
+    return `<div class="st-head" data-st="${k}"><div class="st-todo"><span><b>Now:</b> ${esc(gd.todo)}</span>
+        <span class="st-check${done ? " done" : ""}"><span>${done ? esc(gd.done) : `${ok} of ${c.length} done for ${esc(st.title)}`}</span>${k === "checkin" && !done ? `<button type="button" class="btn ghost sm" data-skip-stage>Skip for now</button>` : ""}</span></div>
+      <details class="st-more" id="st-more"${guideOpen ? " open" : ""}><summary>Guide for ${esc(st.title)}: why, what to say, tips</summary>
+        <div class="st-why">Why it matters: ${esc(gd.why)}</div>
+        ${gd.say ? `<div class="st-say"><div class="lv-lbl">Say something like…</div><p class="lv-say">“${esc(gd.say)}”</p></div>` : ""}
+        ${firstTask ? `<ol class="st-prompts">${gd.prompts.map((p) => `<li>${esc(p)}</li>`).join("")}</ol>` : ""}
+        <div class="st-tip"><b>Tip:</b> ${esc(gd.tips[0])}${gd.tips.length > 1 ? `<ul>${gd.tips.slice(1).map((y) => `<li>${esc(y)}</li>`).join("")}</ul>` : ""}</div>
+        <button type="button" class="btn ghost sm st-demo" data-demo="${k}">${icon("chevron", 16)} Show me how</button></details></div>`;
   };
   const cardHtml = (t) => {
     const o = out(t);
@@ -278,35 +244,36 @@ export function livePage(app, ctx) {
   };
   const drawTask = (focus = true, dir = 0) => {
     const i = L.at, t = tasks[i], o = out(t), last = i === tasks.length - 1, n = doneN();
+    const mine = t.kind === "step" ? L.out[t.i] : L.more[t.id]; // an outcome tapped here (not one implied by the taps)
+    const main = o || t.kind === "step" ? (last ? "Finish session" : "Next") : `${t.kind === "ask" ? "Save answer" : label(t, "done")} · ${last ? "finish" : "next"}`;
     body.innerHTML = `<section class="lv-step" id="lv-step" aria-labelledby="lv-h">
-      <div class="lv-prog"><button type="button" class="lv-count" id="lv-list-btn" aria-haspopup="dialog" aria-label="All tasks: ${n} of ${tasks.length} done">${icon("list", 16)} All tasks</button>
-        <div class="lv-track" role="progressbar" aria-label="Tasks done" aria-valuemin="0" aria-valuemax="${tasks.length}" aria-valuenow="${n}"><i style="width:${Math.round((100 * n) / tasks.length)}%"></i></div></div>
-      <div class="lv-dots" aria-hidden="true">${ofStage(t).map((x) => `<span class="${[x === t ? "on" : "", out(x)?.s ?? ""].join(" ")}"></span>`).join("")}</div>
-      ${layoutTabs()}
-      ${i === 0 && t.kind !== "safe" ? `<button type="button" class="btn ghost lv-show-btn" id="lv-share-well">${EYE} Share check-in screen</button>` : ""}
       ${stageHead(t)}
+      ${i === 0 && t.kind !== "safe" ? `<button type="button" class="btn ghost lv-show-btn" id="lv-share-well">${EYE} Share check-in screen</button>` : ""}
       <article class="lv-card lv-${t.kind}${dir ? ` lv-in-${dir > 0 ? "next" : "back"}` : ""}" style="--acc:var(--c-${t.kind === "ask" ? "violet" : t.kind === "safe" ? "indigo" : area.accent});--acc-soft:var(--c-${t.kind === "ask" ? "violet" : t.kind === "safe" ? "indigo" : area.accent}-soft);--acc-ink:var(--c-${t.kind === "ask" ? "violet" : t.kind === "safe" ? "indigo" : area.accent}-ink)">
         ${cardHtml(t)}
         ${i === 0 && t.kind !== "safe" ? wellBox() : ""}
+        ${t.kind === "step" ? `<div class="label" id="lv-how-l">How did it go?</div><div class="lv-six" role="group" aria-labelledby="lv-how-l">${Object.entries(STEP_RESULTS).map(([h, [k, l]]) => `<button type="button" class="chip lv-out ${k}" data-out="${k}" data-how="${h}" aria-pressed="${o?.how === h}">${l}</button>`).join("")}</div>` : ""}
+        ${mine && t.kind !== "step" && !o.answered && !o.worry ? `<button type="button" class="btn quiet sm lv-undo" data-undo>Undo: ${esc(label(t, o.s))}</button>` : ""}
       </article>
       <div class="lv-no card" id="lv-no" data-nokeep hidden><label for="lv-why" id="lv-why-l"></label>
         <div class="row lv-in"><input id="lv-why" maxlength="200" placeholder="One line, or tap the microphone">${micBtn("lv-why", "Say the reason")}</div>
         <div id="lv-why-msg" class="muted" role="alert"></div>
         <div class="row"><button type="button" class="btn" id="lv-no-save">Save</button><button type="button" class="btn ghost" id="lv-no-skip">No reason</button></div></div>
+      ${last ? "" : `<div class="lv-nextup"><span class="lv-lbl">Next</span><b>${esc(tasks[i + 1].kind === "ask" ? `Ask: ${tasks[i + 1].title}` : tasks[i + 1].title)}</b><span class="muted">${inStage(tasks[i + 1])}</span></div>`}
     </section>
     <div class="lv-bar" role="group" aria-label="This task">
-      ${t.kind === "step" ? `<div class="lv-row lv-six" role="group" aria-label="How did this step go?">${Object.entries(STEP_RESULTS).map(([h, [k, l]]) => `<button type="button" class="btn lv-out ${k}" data-out="${k}" data-how="${h}" aria-pressed="${o?.how === h}">${OUT_ICON[k]}<span>${l}</span></button>`).join("")}</div>`
-        : `<div class="lv-row">${["done", "not", "no"].filter((k) => !(t.kind === "safe" && (k === "no" || o?.worry))).map((k) => `<button type="button" class="btn lv-out ${k}" data-out="${k}" aria-pressed="${!!o && !o.answered && !o.worry && o.s === k}">${OUT_ICON[k]}<span>${label(t, k)}</span></button>`).join("")}</div>`}
-      <div class="lv-row"><button type="button" class="btn ghost" id="lv-back"${i ? "" : " disabled"}>${icon("back", 18)} Back</button>
-        <button type="button" class="btn ${last ? "" : "ghost"}" id="lv-next">${last ? "Finish session" : `Next ${icon("chevron", 18)}`}</button></div></div>
-    ${last ? "" : `<div class="lv-nextup"><span class="lv-lbl">Next</span><b>${esc(tasks[i + 1].kind === "ask" ? `Ask: ${tasks[i + 1].title}` : tasks[i + 1].title)}</b><span class="muted">${inStage(tasks[i + 1])}</span></div>`}`;
+      <button type="button" class="btn ghost lv-prev" id="lv-back"${i ? "" : " disabled"} aria-label="Back to the last task">${icon("back", 20)}</button>
+      ${t.kind === "step" || (t.kind === "safe" && o?.worry) ? "" : `<button type="button" class="btn quiet" id="lv-didnt" aria-haspopup="dialog">Didn't happen?</button>`}
+      <button type="button" class="btn" id="lv-next">${esc(main)} ${icon("chevron", 18)}</button></div>`;
     root.classList.remove("lv-done-view");
     drawTl();
     if (focus) $("#lv-h").focus({ preventScroll: true });
     body.querySelectorAll("[data-out]").forEach((b) => (b.onclick = () => mark(b.dataset.out, b.dataset.how)));
     $("#lv-back").onclick = () => go(-1);
-    $("#lv-next").onclick = () => (last ? tryFinish() : go(1));
-    $("#lv-list-btn").onclick = showTasks;
+    $("#lv-next").onclick = primary;
+    $("#lv-didnt")?.addEventListener("click", didnt);
+    body.querySelector("[data-undo]")?.addEventListener("click", () => mark(o.s, o.how ?? ""));
+    $("#st-more").ontoggle = (e) => (guideOpen = e.target.open);
     $("#lv-no-save").onclick = () => { const why = $("#lv-why").value.trim(), k = $("#lv-no").dataset.k;
       if (!outcomeOk(t, k, why)) { $("#lv-why-msg").textContent = k === "done" ? "Say what happened in a few words first." : "Say why in a few words: this one can't be left without a reason."; return $("#lv-why").focus(); }
       setOut(k, why, $("#lv-no").dataset.how); };
@@ -347,9 +314,6 @@ export function livePage(app, ctx) {
     body.querySelector("[data-skip-stage]")?.addEventListener("click", () => { const n = tasks.findIndex((x, k) => k > L.at && stageOf(x) !== stageOf(t)); if (n >= 0) jump(n); });
     wireTaps(t);
     if (actHere(t)) wireAct();
-    body.querySelectorAll("[data-layout]").forEach((b) => (b.onclick = () => { layout = b.dataset.layout; setLayout(localStorage, who, layout); design = designFor(layout); gmPrev = null;
-      applyLayout(); drawTask(false); body.querySelector(`[data-layout="${layout}"]`)?.focus(); toast(`Layout: ${b.textContent}. Nothing is lost.`); }));
-    if (design === "cards") { swipe(body.querySelector(".lv-card"), go); if (!reduced()) tilt(body.querySelector(".lv-card")); }
     body.querySelectorAll("[data-mat]").forEach((b) => (b.onclick = () => openMat(b.dataset.mat)));
   };
   // The shared activity (activityview.js): its screen, and the worker's own part on this screen. Services only from the directory.
@@ -433,8 +397,7 @@ export function livePage(app, ctx) {
   // Next/Back land on the new task card (or the stage's "What to do now" when the stage changes), not the top of the page.
   const jump = (n) => { if (tasks[L.at]?.kind === "agree" && keepTypedStep(L)) toast("Your next step is saved");
     const d = n - L.at, was = taskStage(tasks[L.at], tasks), newStage = taskStage(tasks[n], tasks) !== was; L.at = n; store(); drawTask(true, reduced() ? 0 : Math.sign(d));
-    if (design && newStage && d > 0) { const k2 = taskStage(tasks[n], tasks); stageMoment(design, root, STAGES[stageAt(was)].title, STAGES[stageAt(k2)].title, ["checkin", "focus", "next", "felt"].indexOf(k2) + 1, reduced()); }
-    const to = (newStage && $(".st-head")) || $("#lv-step"); root.scrollTop = to ? Math.max(0, root.scrollTop + to.getBoundingClientRect().top - root.getBoundingClientRect().top - 8) : 0; if (design) root.scrollTop = 0; };
+    const to = (newStage && $(".st-head")) || $("#lv-step"); root.scrollTop = to ? Math.max(0, root.scrollTop + to.getBoundingClientRect().top - root.getBoundingClientRect().top - 8) : 0; };
   // What the assistant knows about the screen (pagectx.js): this task, how many are done, and their language.
   app.pageState = () => { const t = tasks[L.at], x = t.kind === "step" ? steps[t.i] : null;
     return { guide: { next: { title: t.kind === "ask" ? `Ask ${first}: ${t.title}` : t.title, say: x ? x.say || x.do || x.show : t.kind === "safe" ? "Any safeguarding worries today?" : t.title }, n: L.at, done: doneN(), total: tasks.length }, language: g?.language ?? "" }; };
@@ -453,18 +416,30 @@ export function livePage(app, ctx) {
     if (t.kind === "safe" && k === "done" && !saved.sg) saved.sg = "none"; // the write-up's safeguarding question, pre-filled: the worker still checks it
     store();
     toast(how ? `${STEP_RESULTS[how][1]}: ${t.title}` : k === "done" ? `Nice, that's done: ${t.title}` : k === "no" ? `That's their choice. Noted: ${t.title}` : `OK, not today: ${t.title}`);
-    const next = () => (L.at < tasks.length - 1 ? go(1) : drawTask());
+    // A guide step's result is a choice on the card: it stays, and the main button moves on. Anything else moves on now.
+    if (t.kind === "step") return drawTask(false);
+    const next = advance;
     if (reduced()) return next();
-    if (design) { drawStages(); return setTimeout(next, doneMoment(design, body.querySelector(".lv-card"), k, root, reduced())); }
-    // Done: the card pops with a tick and its dot fills; Not today and They said no fade gently. Then the next card slides in.
-    const card = body.querySelector(".lv-card"), dot = body.querySelectorAll(".lv-dots span")[ofStage(t).indexOf(t)];
-    dot?.classList.add(k);
-    dot?.animate([{ transform: "scale(1)" }, { transform: "scale(1.6)" }, { transform: "scale(1)" }], { duration: 220, easing: "ease-out" });
+    // Done: the card pops with a tick; Not today and They said no fade gently. Then the next card slides in.
+    const card = body.querySelector(".lv-card");
     if (k === "done") { const t2 = Object.assign(document.createElement("span"), { className: "tick-pop lv-pop", textContent: "✓" }); card?.append(t2);
       t2.animate([{ transform: "scale(.4)", opacity: 0 }, { transform: "scale(1.2)", opacity: 1 }, { transform: "scale(1)", opacity: 1 }], { duration: 240, easing: "ease-out", fill: "forwards" }); }
     else card?.animate([{ opacity: 1 }, { opacity: 0.45 }], { duration: 200, fill: "forwards" });
     setTimeout(next, 260);
   };
+  // The one main button: mark this task done (or move on if it already has an outcome); on the last task, finish.
+  const advance = () => (L.at < tasks.length - 1 ? go(1) : tryFinish());
+  const primary = () => { const t = tasks[L.at];
+    if (out(t)) return advance();
+    if (t.kind === "step") { toast("Tap how it went first."); return body.querySelector("[data-out]")?.focus(); }
+    mark("done"); };
+  // Didn't happen?: Not today or They said no (no "said no" for the safeguarding check). A reason is asked where it's needed.
+  const didnt = () => { const t = tasks[L.at];
+    sheet.innerHTML = `<div class="stack lv-sheet-in"><div class="row between"><h2 id="lv-sh">Didn't happen?</h2>${close}</div>
+      <div class="muted">${t.required ? "Say why on the next screen: this one can't be left without a reason." : "You can add a reason. It helps the write-up."}</div>
+      <button type="button" class="btn ghost big-btn" data-didnt="not">${OUT_ICON.not}<span>Not today</span></button>
+      ${t.kind === "safe" ? "" : `<button type="button" class="btn ghost big-btn" data-didnt="no">${OUT_ICON.no}<span>${esc(first)} said no</span></button>`}</div>`;
+    sheet.showModal(); sheet.querySelector("[data-didnt]").focus(); };
   const mark = (k, how = "") => {
     const t = tasks[L.at], o = t.kind === "step" ? L.out[t.i] : L.more[t.id];
     if (t.kind === "agree" && k === "done") keepTypedStep(L); // the big Done saves what was typed, as Add this step does
@@ -473,7 +448,7 @@ export function livePage(app, ctx) {
       else delete L.more[t.id];
       store(); return drawTask();
     }
-    if (t.kind === "ask" && k === "done" && !$(`#${t.id}`).value.trim()) { toast(`Write or say ${first}'s answer first, or tap Not today.`); return $(`#${t.id}`).focus(); }
+    if (t.kind === "ask" && k === "done" && !$(`#${t.id}`).value.trim()) { toast(`Write or say ${first}'s answer first, or tap Didn't happen?`); return $(`#${t.id}`).focus(); }
     if ((k === "done" && !t.focus) || (k === "not" && !t.required) || how === "declined") return setOut(k, "", how);
     const p = $("#lv-no"); p.dataset.k = k; p.dataset.how = how; p.hidden = false;
     $("#lv-why-l").textContent = k === "done" ? FOCUS_ASK : k === "no" ? `Why did ${first} say no? (optional)` : `Why not today? (needed: ${t.focus ? "today's focus" : "the safeguarding check"} can't be left blank)`;
@@ -531,7 +506,8 @@ export function livePage(app, ctx) {
     const said = String(t.dataset.said ?? "").trim();
     if (t.id !== "lv-q" && said && said !== t.value.trim() && !L.caps.some((c) => c.k === "quote" && c.text === said)) { capture("quote", said); toast("Their exact words are kept in Their words"); }
   });
-  sheet.addEventListener("click", (e) => { if (e.target.closest("[data-x]") || e.target === sheet) sheet.close(); });
+  sheet.addEventListener("click", (e) => { if (e.target.closest("[data-x]") || e.target === sheet) sheet.close();
+    const d = e.target.closest("[data-didnt]"); if (d) { sheet.close(); mark(d.dataset.didnt); } });
   const SHEETS = {
     quote: () => openSheet(`<div class="row between"><h2 id="lv-sh">${esc(first)}'s words</h2>${close}</div>
       <div class="muted">Exactly as ${esc(first)} said it. It goes in the note word for word, in quotes.</div>
@@ -567,9 +543,15 @@ export function livePage(app, ctx) {
     })),
   };
   root.querySelectorAll("[data-cap]").forEach((b) => (b.onclick = () => SHEETS[b.dataset.cap]()));
-  // Option A tools bar: Guide shows the stage guide, timing and layouts; About shows how to work with them; All tasks opens the list.
-  root.querySelectorAll("[data-tool]").forEach((b) => (b.onclick = () => { const on = root.classList.toggle(b.dataset.tool); b.setAttribute("aria-pressed", String(on)); if (b.dataset.tool === "lv-about-on") { const pc = root.querySelector(".person-card"); if (pc) pc.open = on; } }));
-  root.querySelector("[data-tool-tasks]").onclick = () => showTasks();
+  // Tools (the menu, and the rail on wide screens): About shows how to work with them, Voice commands shows the voice bar, All tasks opens the list.
+  root.querySelectorAll("[data-tool]").forEach((b) => (b.onclick = () => { const on = root.classList.toggle(b.dataset.tool); root.querySelectorAll(`[data-tool="${b.dataset.tool}"]`).forEach((x) => x.setAttribute("aria-pressed", String(on)));
+    if (b.dataset.tool === "lv-about-on") { const pc = root.querySelector(".person-card"); if (pc) { pc.open = on; if (on) pc.scrollIntoView({ block: "nearest" }); } }
+    if (b.dataset.tool === "lv-voice-on" && on) $("#lv-voice").scrollIntoView({ block: "nearest" }); }));
+  root.querySelectorAll("[data-tool-tasks]").forEach((b) => (b.onclick = () => showTasks()));
+  root.querySelectorAll("[data-photo]").forEach((b) => (b.onclick = () => $("#lv-cam").click()));
+  root.querySelector("[data-open-guide]").onclick = () => { const d = $("#st-more"); if (d) { d.open = true; d.scrollIntoView({ block: "nearest" }); d.querySelector("summary").focus(); } };
+  // A choice in the Tools menu closes it.
+  root.querySelector(".lv-more-menu").addEventListener("click", (e) => { if (e.target.closest("button,a")) root.querySelector(".lv-more").open = false; }, true); // capture: the assistant's own click handler stops the event
   $("#lv-cam").onchange = async (e) => {
     const files = [...e.target.files];
     e.target.value = "";
