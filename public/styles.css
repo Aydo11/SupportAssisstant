@@ -1839,7 +1839,7 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
 .lv-svc{background:var(--soft)}.lv-svc .btn{min-height:44px}
 .lv-in-next{animation:lv-next .25s cubic-bezier(.2,.8,.2,1)}.lv-in-back{animation:lv-back .25s cubic-bezier(.2,.8,.2,1)}
 @keyframes lv-next{from{opacity:0;transform:translateX(40px)}}@keyframes lv-back{from{opacity:0;transform:translateX(-40px)}}
-.lv-out{flex-direction:column;gap:2px!important;font-weight:700;border:2px solid transparent}
+.lv-out{flex-direction:column;justify-content:center;gap:2px!important;font-weight:700;border:2px solid transparent}
 .lv-out.done{background:color-mix(in srgb,var(--green) 72%,#000);color:#fff}.lv-out.not{background:var(--amber-soft);color:var(--amber-ink);border-color:var(--amber)}.lv-out.no{background:var(--red-soft);color:var(--red-ink);border-color:var(--red)}
 .lv-out[aria-pressed=true]{outline:3px solid var(--ink);outline-offset:2px}
 .lv-out.not[aria-pressed=true]{background:var(--amber);color:#1a1200}.lv-out.no[aria-pressed=true]{background:var(--red);color:#fff}
