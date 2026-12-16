@@ -44,7 +44,7 @@ import { routeProblem, seer, shapeFor, NOT_YOURS, actionProblem, logOpen, orgOf,
 import { checkHandout } from "./handout.js";
 import { makeMaterial, template, checkMaterial, KINDS as MAT_KINDS, pickKind } from "./public/material.js";
 import { addMaterial, addVersion, checkSheet, checkFill, keepSessionSheets, current as matNow, statusOf as matStatus, proofSafe } from "./public/materialstore.js";
-import { prepSig, staleWhy, afterLine, carried, nextOptions } from "./public/nextprep.js"; // next visit's Get ready, made after signing
+import { prepSig, staleWhy, afterLine, carried, nextOptions, sinceLast, sinceBlock, sinceQ } from "./public/nextprep.js"; // next visit's Get ready, made after signing
 import { sheetFacts, pickActivity, personalise } from "./public/personal.js";
 import { runOnce, nextRunning } from "./nextjob.js";
 import { openItems, typedWords, keepTold, noteWordCount, goalsOf } from "./public/timeline.js";
@@ -601,6 +601,7 @@ const routes = {
     state(r.id).notes.push({ date, created: todayIso(), createdAt: new Date().toISOString(), worker, contact: mode, supportType: type, title: "Missed visit", text, ...signed(worker),
       inRow, managerTold, ...(a && { attempt: a, nextSteps: [{ text: `Next attempt: ${a.next.how.toLowerCase()}`, due: a.next.date, who: worker }] }),
       rms: rmsRow({ date, type, mode, followUp: a?.next.date, details: text, by: worker }) });
+    if (!state(r.id).session) state(r.id).prep = null; // Get ready is made again with this missed visit in it
     save();
     return { ok: true, noteId, inRow, managerTold };
   },
@@ -1239,6 +1240,7 @@ const routes = {
     state(r.id).notes.push({ date: today, created: today, createdAt: new Date().toISOString(), ...signed(by), worker: by, contact: w.mode, supportType: "Welfare Check", title: "Welfare check", aiAssisted: true,
       welfare: w, followUps: [], nextSteps: [{ text: "Next session", due: w.next, who: by }], text, managerTold,
       rms: rmsRow({ date: today, type: "Welfare Check", mode: w.mode, mins: w.mins, followUp: w.next, details: text, by }) });
+    if (!state(r.id).session) state(r.id).prep = null; // Get ready is made again with this welfare check in it
     save();
     analyseNote(r, noteId);
     return { ok: true, managerTold };
@@ -1381,7 +1383,8 @@ const routes = {
     const must = choice ? forcedCheckIns({ ...r, notes: allNotes(r), proofs: allProofs(r), roadmap: s.roadmap }, today, choice) : [];
     const chose = choice && `\n${first.toUpperCase()} CHOSE TODAY'S FOCUS: "${choice.title}"${choice.risk ? ` (risk: ${choice.risk} ${score})` : ""}. ${chosenLine(choice, first)}. Use it as the main focus: write the questions, what to bring and the proof to collect for it.${must.length ? ` Keep a quick check-in on ${must.join(" and ")} (scored 5+ and not worked on for 2 weeks or more).` : ""}${choice.also ? `\nRELATED TOPIC: ${choice.also}. The file links it to the main focus: add one question on how it connects, in the resident's words.` : ""}${choice.type ? `\nSESSION TYPE: ${choice.type} (${SESSION_TYPES[choice.type].label}). ${choice.type === "review" ? "Questions go through the support plan and risks area by area: their view in their words, what changed, new targets with dates." : "Questions cover before (what to bring, the journey, what to ask), during (who they saw, what was said) and after (what was agreed, the next date, how they felt)."}` : ""}`;
     const hadGuide = !!s.prep?.guide; // after "Choose a different focus", the guide is made again for the new focus
-    const p = await ask("PREPARE", `${context(r)}\n\nOPEN NEXT STEPS (start the session from these): ${JSON.stringify(b.open ?? [])}\nWorker for this session: ${b.worker || r.worker}${b.worker && b.worker !== r.worker ? " (cover)" : ""}.${chose || (swap ? `\nTHIS WEEK'S FOCUS WAS CHANGED BY THE WORKER to "${swap.to}" (${swap.reason}). Use it as the main focus.${swap.checkIns.length ? ` Keep a check-in on ${swap.checkIns.join(" and ")}.` : ""}` : "")}${wk?.checkIns?.length ? `\nKeep a quick check-in on ${wk.checkIns.join(" and ")} (added to the plan after the last session).` : ""}${b.after ? `\n${String(b.after).slice(0, 2000)}` : ""}`);
+    const since = sinceLast(view(r)), sinceIn = since.length ? `\nSINCE LAST SESSION (missed visits and short contacts since the last full session; ask about them first, e.g. "${sinceQ(since).text}"):\n${sinceBlock(since)}` : "";
+    const p = await ask("PREPARE", `${context(r)}${sinceIn}\n\nOPEN NEXT STEPS (start the session from these): ${JSON.stringify(b.open ?? [])}\nWorker for this session: ${b.worker || r.worker}${b.worker && b.worker !== r.worker ? " (cover)" : ""}.${chose || (swap ? `\nTHIS WEEK'S FOCUS WAS CHANGED BY THE WORKER to "${swap.to}" (${swap.reason}). Use it as the main focus.${swap.checkIns.length ? ` Keep a check-in on ${swap.checkIns.join(" and ")}.` : ""}` : "")}${wk?.checkIns?.length ? `\nKeep a quick check-in on ${wk.checkIns.join(" and ")} (added to the plan after the last session).` : ""}${b.after ? `\n${String(b.after).slice(0, 2000)}` : ""}`);
     // The resident's choice (or the worker's swap) wins over the AI's own choice of focus. Check-ins are kept once each, never the main focus.
     const w1 = (x) => String(x).toLowerCase().split(" ")[0], keepIns = (main, lead) => [...lead, ...(wk?.checkIns ?? []), ...p.checkIns].filter((c, k, all) => w1(c) !== w1(main) && all.findIndex((d) => w1(d) === w1(c)) === k).slice(0, MAX_CHECK_INS);
     if (choice) {
@@ -1389,6 +1392,8 @@ const routes = {
       Object.assign(p, { choice, mainFocus: score ? `${choice.title} (${score})` : choice.title, ...(planned && { plannedOutcome: wk.outcome }), whyThisFocus: `${chosenLine(choice, first)}${choice.why ? ` (${choice.why.toLowerCase()})` : ""}.`, checkIns: keepIns(choice.risk || choice.title, must) });
     } else if (swap) Object.assign(p, { mainFocus: swap.to, plannedOutcome: wk.outcome, whyThisFocus: `Changed this week by ${swap.by}: ${swap.reason}.`, checkIns: keepIns(swap.to, swap.checkIns) });
     if (hadGuide) p.guideWanted = true;
+    // The first question picks up the missed visits and short contacts, whatever the AI wrote (timeline.js asks SINCE_Q first).
+    if (since.length && !p.questions.some((q) => q.forRisk === sinceQ(since).forRisk)) p.questions.unshift(sinceQ(since));
     if (opt?.dry) return p;
     if (next) p.auto = { id: next.auto.id, week: next.auto.week, created: next.auto.created, draft: true, at: new Date().toISOString(), noteId: next.auto.noteId, noteDate: next.auto.noteDate, updatedSince: next.auto.at, why };
     s.prep = p;

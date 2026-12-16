@@ -7,7 +7,7 @@ import { noteWordCount, quarterScores, PRESENTED, complianceChecklist, handoverL
 import { dateField, timeField, lengthField, wirePickers } from "/datepick.js";
 import { CSV_COLUMNS } from "/exportlog.js";
 import { WELFARE_TAPS, WELFARE_LINES, CALL_QUESTIONS } from "/welfare.js";
-import { PLACES, TRIES, WAITS, WORRIES, ACTIONS, NEXT_HOW, attemptNote, attemptSteps, concernReasons, tellsManager, suggestNext, missedInRow } from "/attempt.js";
+import { PLACES, TRIES, WAITS, WORRIES, ACTIONS, NEXT_HOW, attemptNote, attemptSteps, concernReasons, tellsManager, suggestNext, missedInRow, missedConcern } from "/attempt.js";
 import { noteFacts, neighbours } from "/notepage.js";
 import { SCHEMES, schemeVars, customNote, THEMES, themeVars } from "/themes.js";
 import { renderShell, icon, user, setUser, TEXT_SIZES, textSize, setTextSize, applyTextSize, ROLES, canAdd, canEditProps, theme, setTheme, BACKGROUNDS, FADE, applyBackground, CARD_LOOKS, cardLook, look, setLook, bgPhotos, avatar, tint, photoUrl, setStaffPhotos, staffPhotoUrl, canOpenPage } from "/shell.js";
@@ -69,7 +69,7 @@ import { formCodesCard } from "/formsettings.js";
 import { rmsStepsCard } from "/rmssteps.js";
 import { servicesCard, guideCard, materialLine, personCard } from "/guideview.js";
 import { SESSION_TYPES } from "/guide.js";
-import { nextState, NEXT_PILL, madeLine, nextOptions, checkCard } from "/nextprep.js"; // next visit's Get ready, made after signing
+import { nextState, NEXT_PILL, madeLine, nextOptions, checkCard, sinceCard, concernHtml } from "/nextprep.js"; // next visit's Get ready, made after signing
 const nextPill = (r) => { const k = nextState(r); return k ? `<a class="pill ${k === "ready" ? "GREEN" : "soft"}" href="#/prep/${r.id}">${NEXT_PILL[k]}</a>` : ""; };
 import { livePage } from "/liveview.js";
 import { materialsPanel, materialsWire, materialCounts } from "/materialsview.js";
@@ -921,7 +921,7 @@ const followCard = (r) => {
   const items = openItems(r);
   if (!items.length) return "";
   const one = (x, i) => `<div class="follow" role="group" aria-labelledby="fu${i}">
-    <div id="fu${i}"><b>${esc(x.text)}</b> <span class="muted">${x.due ? `due ${esc(nice(x.due))}` : "no date"}${x.who ? ` · ${esc(x.who)}` : ""}</span>${x.idea ? ` <span class="pill soft">${esc(ideaLabel(x.idea, first(r), r.notes.find((n) => n.id === x.noteId)?.worker))}</span>` : ""}</div>
+    <div id="fu${i}"><b>${esc(x.text)}</b> <span class="muted">${x.due ? `due ${esc(nice(x.due))}` : "no date"}${x.who ? ` · ${esc(x.who)}` : ""}</span>${x.attempt ? ` <span class="pill soft">From a missed visit</span>` : ""}${x.missedOn ? ` <span class="warn-text">Not done: missed visit</span>` : ""}${x.idea ? ` <span class="pill soft">${esc(ideaLabel(x.idea, first(r), r.notes.find((n) => n.id === x.noteId)?.worker))}</span>` : ""}</div>
     <div class="choices three">${choice(`fu-s${i}`, "done", "Done")}${choice(`fu-s${i}`, "partly", "Partly")}${choice(`fu-s${i}`, "no", "Not done")}</div>
     <details class="fu-more"><summary>Add what came of it, or drop it</summary><label for="fu-c${i}">What came of it?</label><textarea id="fu-c${i}" name="fu-c${i}" rows="2" placeholder="e.g. Appointment booked for Mon 14 Dec"></textarea>${elBtn(`fu-c${i}`, "followup", "What came of last time's step")}
     <div class="choices">${choice(`fu-s${i}`, "dropped", "Drop it: not needed any more")}</div>
@@ -1041,6 +1041,7 @@ async function prep(id, choice) {
   app.innerHTML = `<div class="vs-phead"><a class="vs-back" href="#/today">${icon("back")}<span>Today</span></a><span class="vs-phead-t">Get ready</span><button type="button" class="icon-btn vs-help" data-demo="ready" aria-label="Help with Get ready">${icon("info")}</button></div>
   <div class="vs-tline">${visitLine(r.session ? { m: Math.max(0, Math.round((Date.now() - Date.parse(r.session.startedAt)) / 6e4)), start: r.session.startedAt, cur: "checkin", total: r.session.signWithinMins || 90 } : { total: r.signWithinMins ?? SESSION_RULES.signWithinMins })}</div>
   ${sgTop(sg)}
+  ${r.archived ? "" : sinceCard(r, { esc, nice, safeSteps: SAFE_STEPS })}
   <header class="vs-hero">${avatar(r, "lg")}<div class="grow"><p class="vs-label"><span class="vs-lap">Get ready · </span><span class="vs-ph">Visit · </span>${esc(dl(today, { weekday: "long", day: "numeric", month: "short" }))}</p><h1>${esc(r.name)}<span class="vs-lap">'s visit</span></h1></div></header>
   <div class="vs-props"><span><span class="vs-lap">Where</span> <b>${esc(r.room)}</b></span><span><span class="vs-lap">How long</span> <b>about an hour</b></span><span class="vs-lap">Key worker <b>${esc(workerLabel(r))}</b></span><span class="vs-lap">Last visit <b>${last ? esc(dl(last.date, { weekday: "short", day: "numeric", month: "short" })) : "none yet"}</b></span></div>
   <section class="vs-strip" id="vs-strip" aria-label="Before you go"></section>
@@ -1063,7 +1064,7 @@ async function prep(id, choice) {
   </div></details>
   <details class="vs-fold" id="more-prep"><summary><span class="vs-fn" aria-hidden="true">3</span><h2>Last time and what we agreed</h2></summary><div class="vs-fold-b">
 <div class="vs-sec-h"><h3>Last time's steps</h3>${steps[0]?.from ? `<span class="vs-label">From ${esc(dl(steps[0].from, { day: "numeric", month: "short" }))}</span>` : ""}</div><p class="muted">Ask how each one went, in Check in.</p>
-    <div class="vs-list">${steps.map((x) => `<div class="vs-step"><span class="vs-av" aria-hidden="true">${ini(x.who)}</span><div><b>${esc(x.text)}</b><div class="vs-meta"><span>${esc(x.who || "Who: not given")}${x.due ? ` · by ${esc(dl(x.due, { weekday: "short", day: "numeric", month: "short" }))}` : ""}</span><span class="vs-pill ${dueSt(x)[0]}">${dueSt(x)[1]}</span></div></div></div>`).join("") || `<div class="vs-step muted">Nothing carried over from last time.</div>`}</div>
+    <div class="vs-list">${steps.map((x) => `<div class="vs-step"><span class="vs-av" aria-hidden="true">${ini(x.who)}</span><div><b>${esc(x.text)}</b><div class="vs-meta"><span>${esc(x.who || "Who: not given")}${x.due ? ` · by ${esc(dl(x.due, { weekday: "short", day: "numeric", month: "short" }))}` : ""}</span><span class="vs-pill ${dueSt(x)[0]}">${dueSt(x)[1]}</span>${x.missedOn ? `<span class="vs-pill red">Not done: missed visit</span>` : ""}</div></div></div>`).join("") || `<div class="vs-step muted">Nothing carried over from last time.</div>`}</div>
   ${handoverLite(r, last, [])}
   ${followCard(r)}
   ${lastTimeCard(r, p)}
@@ -2331,11 +2332,13 @@ async function todayPage() {
     const main = mainAction(r, { canAdd: canAdd(), draftHref: draftHref(r) }); // the profile's main button: Get ready (Start visit here), or Carry on with session
     const over = since(r) === null ? 0 : since(r) - contactEvery(r), long = late && over > 0 ? `Overdue ${over} day${over > 1 ? "s" : ""}` : late ? "Overdue" : "Due today";
     const st = (words) => `<span class="pill ${late ? "RED" : "AMBER"} td-st">${words}</span>`;
-    const row = missedInRow(r.notes), miss = row >= 2 ? ` <span class="pill RED td-st">Missed ${row} visits in a row</span>` : "";
-    if (!big) return `<li><a class="td-li today-card" href="#/residents/${r.id}">${avatar(r)}<span class="txt"><b>${esc(r.name)}</b><span>${esc(focus)}</span><span class="td-l">${st(long)}${miss}</span></span><span class="td-p">${st(late ? "Overdue" : "Due today")}${miss}</span>${icon("chevron", 20)}</a></li>`;
+    const row = missedInRow(r.notes), miss = row >= 2 ? ` <span class="pill RED td-st">Missed ${row} visits in a row: may be a welfare concern</span>` : "";
+    const c = missedConcern(r), steps = c ? `<span class="warn-text">${esc(c.steps.map(([t, ok]) => `${t}: ${ok ? "yes" : "not yet"}`).join(" · "))}</span>` : ""; // the red card's steps, in a line
+    if (!big) return `<li><a class="td-li today-card" href="#/residents/${r.id}">${avatar(r)}<span class="txt"><b>${esc(r.name)}</b><span>${esc(focus)}</span><span class="td-l">${st(long)}${miss}</span>${steps}</span><span class="td-p">${st(late ? "Overdue" : "Due today")}${miss}</span>${icon("chevron", 20)}</a></li>`;
     const high = r.risks.filter((k) => k.score >= 5).sort((a, b) => b.score - a.score);
     return `<article class="card td-next today-card" aria-labelledby="td-next-h"><div class="td-k"><span id="td-next-h">Up next</span>${st(long)}${miss}</div>
       <div class="td-who">${avatar(r, "lg")}<div class="grow"><h2><a href="#/residents/${r.id}">${esc(r.name)}</a></h2><div class="muted">${where(r)}<span class="td-l"> · ${lastSeen(r)}</span></div></div><a class="td-open" href="#/residents/${r.id}">Open ${esc(first(r))}'s page</a></div>
+      ${concernHtml(c, { esc, safeSteps: SAFE_STEPS })}
       <div class="td-boxes"><div class="td-box"><b>Today's focus</b>${esc(focus)}</div>
         ${agreed(r)}
         ${high.length ? `<div class="td-box td-risks"><b>Before you go</b><div class="td-tags">${high.map((k) => `<span class="pill RED td-st">${esc(k.name)} · High${k.plan ? "" : ", no plan yet"}</span>`).join("")}</div></div>` : ""}</div>

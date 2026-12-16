@@ -392,6 +392,8 @@ function mockIntake(files) {
 // Demo guided risk assessment: the answer lines as { id, area, question, answer, words }.
 const answerLines = (ctx) => [...ctx.matchAll(/^\[(\w+)\.(\w+)\] [^.]+\. (.+?): (.*)$/gm)].map((m) => ({ id: `${m[1]}.${m[2]}`, area: m[1], key: m[2], question: m[3], answer: m[4].replace(/^"(.*)" \(RESIDENT'S OWN WORDS: quote exactly\)$/, "$1"), words: /RESIDENT'S OWN WORDS/.test(m[4]) }));
 const flaggedOf = (ctx) => (ctx.match(/^FLAGGED: (.*)$/m)?.[1] ?? "").split(", ").filter(Boolean).map((x) => x.split(" = "));
+// Missed visits and short contacts since the last session: the mock asks about them first, as the prompt says.
+const sincePrep = (ctx, p) => { const q = ctx.match(/^SINCE LAST SESSION .*?e\.g\. "(.*?)"\):$/m)?.[1]; return q ? { ...p, questions: [{ text: q, forRisk: "Since last time" }, ...p.questions] } : p; };
 const chosenPrep = (ctx) => {
   const m = ctx.match(/^([A-Z]+) CHOSE TODAY'S FOCUS: "(.*?)"(?: \(risk: (.*?)\))?\. (.*?)\. Use it/m);
   if (!m) return null;
@@ -460,7 +462,7 @@ const mocks = {
     gaps: ["Money (7) and mental health (6) have no signed risk management plan in the risk assessment."],
   }),
   // With a chosen focus the mock follows it, so --demo shows the choice carried through.
-  PREPARE: (ctx) => chosenPrep(ctx) ?? ({
+  PREPARE: (ctx) => sincePrep(ctx, chosenPrep(ctx) ?? ({
     proofToCollect: ["Rent statement or payment screenshot showing this week's rent went out"],
     whereNow: "Week 6. Budget written last week; the open next step is to check it lasted the week.",
     plannedOutcome: "Rent paid on time by Fri, with the payment screenshot saved to Proofs; Alex keeps to the budget for a second week.",
@@ -476,7 +478,7 @@ const mocks = {
     before: [{ title: "Read last week's note", why: "You agreed to check the budget." }, { title: "Tell a colleague your visit times", why: "Lone working." }],
     bring: [{ title: "Printed budget and a pen", why: "Alex prefers paper." }],
     after: [{ title: "Save proof the same day", why: "A note without proof counts as talk only." }],
-  }),
+  })),
   WRITE: (ctx) => ({
     sections: [
       ...(visitLines(ctx) ? [{ heading: "About the visit", text: `[Mock] ${visitLines(ctx).about} How they seemed: ${visitLines(ctx).presented}. Room or home: ${visitLines(ctx).home}. Safeguarding check: ${visitLines(ctx).sg}. Time: ${visitLines(ctx).time}.`, source: "worker" }] : []),
