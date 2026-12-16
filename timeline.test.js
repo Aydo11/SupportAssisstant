@@ -135,7 +135,7 @@ test("suggested next steps: an unconfirmed suggestion blocks signing; accepted o
   assert.equal(sug.length, 2);
   assert.deepEqual([sug[0].due, sug[0].dateSuggested], ["2026-12-14", false]);
   assert.deepEqual([sug[1].due, sug[1].dateSuggested], ["2026-12-17", true]);
-  const draft = { input: { nextSteps: [], summary: "word ".repeat(50) }, note: { rmsDetails: "word ".repeat(200) }, suggested: sug };
+  const draft = { input: { nextSteps: [], summary: "word ".repeat(50) }, note: { rmsDetails: "word ".repeat(350) }, suggested: sug };
   assert.match(signProblem(draft), /Accept or remove each suggested next step first \(2 waiting\)/);
   sug[0].status = "accepted"; sug[1].status = "removed";
   assert.equal(signProblem(draft), "");
@@ -162,9 +162,9 @@ test("minimum words: counter maths and signing blocked until met", () => {
   assert.equal(wordCount(""), 0);
   assert.equal(wordsLeft("one two three", 5), 2);
   assert.equal(wordsLeft("word ".repeat(60), 50), 0);
-  assert.deepEqual([SESSION_RULES.minWordsDid, SESSION_RULES.minWordsDetails, SESSION_RULES.aimWordsDetails, SESSION_RULES.maxWordsDetails], [50, 200, 300, 350]);
+  assert.deepEqual([SESSION_RULES.minWordsDid, SESSION_RULES.minWordsDetails, SESSION_RULES.aimWordsDetails, SESSION_RULES.maxWordsDetails], [50, 200, 350, 400]);
   const step = [{ text: "Check rent", due: "2026-12-17", who: "Jo" }];
-  const draft = { input: { nextSteps: step, summary: "word ".repeat(32) }, note: { rmsDetails: "word ".repeat(200) } };
+  const draft = { input: { nextSteps: step, summary: "word ".repeat(32) }, note: { rmsDetails: "word ".repeat(350) } };
   assert.equal(signProblem(draft), "Add a bit more about what you did (18 more words).");
   draft.input.summary += "word ".repeat(18);
   assert.equal(signProblem(draft), "");
@@ -176,7 +176,7 @@ test("minimum words: Elaborate's words never count towards the worker's own 50",
   const i = { summary: "word ".repeat(60), aiAddedWords: 25 }; // 35 typed, 25 added by Elaborate
   assert.equal(ownWords(i), 35);
   assert.equal(sessionLeft(i).find((x) => x.key === "didWords").ask, "Add 15 more words of your own to What you did.");
-  const draft = { input: { ...i, nextSteps: [{ text: "Check rent", due: "2026-12-17", who: "Jo" }] }, note: { rmsDetails: "word ".repeat(250) } };
+  const draft = { input: { ...i, nextSteps: [{ text: "Check rent", due: "2026-12-17", who: "Jo" }] }, note: { rmsDetails: "word ".repeat(400) } };
   assert.equal(signProblem(draft), "Add a bit more about what you did (15 more words).");
   draft.input.aiAddedWords = 0;
   assert.equal(signProblem(draft), "");
@@ -350,4 +350,11 @@ test("the worker's \"told [manager] at [time]\" line is kept in the note when th
   assert.deepEqual(keepTold(structuredClone(kept), sgNote), kept); // already there: nothing added twice
   const none = { sections: [{ heading: "About the visit", text: "a" }], rmsDetails: "a" };
   assert.deepEqual(keepTold(structuredClone(none), "Bruise on his arm."), none); // nobody told yet: nothing made up
+});
+
+test("the full note counts real words only: no headings, dates or times", async () => {
+  const { noteWordCount } = await import("./public/timeline.js");
+  assert.equal(noteWordCount("About the visit: We met at 15:20 on Wed 16 Dec 2026 at the office."), 7, "counts: We met at on at the office");
+  assert.equal(noteWordCount("Need and goal: Money, score 7.\nWhat came out of it: She may call on 16/12/2026."), 7, "Money, score 7. She may call on");
+  assert.equal(noteWordCount("We did 2 forms and she will march to the bank."), 11, "plain numbers and words that look like months still count");
 });

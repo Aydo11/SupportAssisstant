@@ -10,14 +10,14 @@ const DAY = 864e5;
 export const WELLBEING_PER_WEEK = 3;
 // When a note counts as on time. Same calendar day = on the day; within lateEntryHours = allowed but labelled "Written 1 day after";
 // after that only a LATE ENTRY. reminderAt: local time of the end-of-day reminder for unsigned sessions started today.
-// minWordsDid: the worker's own words in "What you did" before signing (Elaborate's words never count); min/aim/maxWordsDetails: the full note (RMS Full Details): 200 to sign, aim for 300 to 350.
+// minWordsDid: the worker's own words in "What you did" before signing (Elaborate's words never count); min/aim/maxWordsDetails: the full note (RMS Full Details): 200 words to sign (a floor, so a genuinely short visit is never blocked); the aim is 350 to 400 real words, counted by noteWordCount (no headings, dates or times).
 // signWithinMins: the session and its write-up should be signed within this many minutes of the start. An admin
 // changes it in Settings; each session keeps the value it started with. Shown and counted, never enforced.
 // boxes: the least of the worker's OWN words (typed, or answers to Elaborate's questions; never words Elaborate added) in each free-text box.
 // required: under it, the box shows in What's still needed and signing waits; the rest only show a hint by the box. el: the box on the page
 // (n and fu-c are numbered: n0..n2, fu-c0..). Their exact words (quotes, What they said, How they felt) have no minimum and are never elaborated.
 // elaborateFrom: under this many own words Elaborate asks 1 or 2 questions instead of writing (too little to expand honestly).
-export const SESSION_RULES = { onTimeDays: 0, lateEntryHours: 48, reminderAt: "17:30", minWordsDetails: 200, aimWordsDetails: 300, maxWordsDetails: 350, signWithinMins: 90, elaborateFrom: 5,
+export const SESSION_RULES = { onTimeDays: 0, lateEntryHours: 48, reminderAt: "17:30", minWordsDetails: 200, aimWordsDetails: 350, maxWordsDetails: 400, signWithinMins: 90, elaborateFrom: 5,
   boxes: [
     { key: "summary", el: "sum", label: "What you did", min: 50, required: true }, // the heart of the note: calls, forms, references, step by step
     { key: "residentDid", el: "rdid", label: "What they did themselves", min: 8, required: true }, // one real sentence: what they did and how, not "Rang them"
@@ -366,6 +366,14 @@ export const nextPlanned = (date) => new Date(Date.parse(date) + 7 * DAY).toISOS
 // Words: anything between spaces that has a letter or digit in it ("£12", "GP", "don't").
 export const wordCount = (text) => String(text ?? "").split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
 export const wordsLeft = (text, min) => Math.max(0, min - wordCount(text));
+// The full note's words that count: no paragraph headings ("About the visit:"), dates, days or times.
+const NW_MONTH = /^\(?(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*[),.]?$/i, NW_DAY = /^\(?(mon|tues?|wed|thu|thurs?|fri|sat|sun)(day|nesday|rsday|urday)?[),.]?$/i;
+const NUMDATE = /^\(?(\d{1,4}[/.-]\d{1,2}([/.-]\d{2,4})?|\d{1,2}[:.]\d{2}(am|pm)?|\d{1,2}(am|pm))[),.]?$/i, DAYNUM = /^\d{1,2}(st|nd|rd|th)?[,.]?$|^\d{4}[,.]?$/i;
+export const noteWordCount = (text) => {
+  const w = String(text ?? "").replace(/(^|\n)[ \t]*[^\n:.!?"“]{1,60}:[ \t]/g, "$1").split(/\s+/).filter((x) => /[\p{L}\p{N}]/u.test(x));
+  const dated = (i) => NW_MONTH.test(w[i - 1] ?? "") || NW_MONTH.test(w[i + 1] ?? "");
+  return w.filter((x, i) => !(NUMDATE.test(x) || NW_DAY.test(x) || (NW_MONTH.test(x) && (DAYNUM.test(w[i - 1] ?? "") || DAYNUM.test(w[i + 1] ?? ""))) || (DAYNUM.test(x) && dated(i)))).length;
+};
 // The worker's own words in one box: what is in it less what Elaborate added (aiAdded by key; older drafts: aiAddedWords for What you did).
 export const ownIn = (i = {}, key = "summary") => Math.max(0, wordCount(i[key]) - Math.max(0, Number(i.aiAdded?.[key] ?? (key === "summary" ? i.aiAddedWords : 0)) || 0));
 export const ownWords = (i = {}) => ownIn(i, "summary");

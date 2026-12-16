@@ -3,7 +3,7 @@ import { downloadPdf, downloadCsv, htmlToBlocks } from "/pdfwrite.js";
 import { actionState } from "/todo.js";
 import { battery, quarters } from "/plan.js";
 import { renderJourney, journeyScale, stopsFor } from "/journey.js";
-import { quarterScores, PRESENTED, complianceChecklist, handoverLines, readyQuestions, ownWords, sessions, timeline, filterRows, alerts, openItems, workerStats, groupFor, OUTCOMES, canWriteNote, goalsOf, daysBetween, signProblem, agreedSteps, TIMING, signedLine, onTime, hoursMins, signClock, signedOnTime, writtenLabel, writtenDay, pastReminder, SESSION_RULES, wordCount, wordsNote, boxRule, sessionDateProblem, nextSessionDate, addDays, dayWords, roundTo5, prefTimes, calendarFlags, whenWords, endTime, sinceContact, notSeenForAWeek, contactCounts, contactLate, contactEvery, shortDate, moreQuestions, ASK_MAX, doneAlone } from "/timeline.js";
+import { noteWordCount, quarterScores, PRESENTED, complianceChecklist, handoverLines, readyQuestions, ownWords, sessions, timeline, filterRows, alerts, openItems, workerStats, groupFor, OUTCOMES, canWriteNote, goalsOf, daysBetween, signProblem, agreedSteps, TIMING, signedLine, onTime, hoursMins, signClock, signedOnTime, writtenLabel, writtenDay, pastReminder, SESSION_RULES, wordCount, wordsNote, boxRule, sessionDateProblem, nextSessionDate, addDays, dayWords, roundTo5, prefTimes, calendarFlags, whenWords, endTime, sinceContact, notSeenForAWeek, contactCounts, contactLate, contactEvery, shortDate, moreQuestions, ASK_MAX, doneAlone } from "/timeline.js";
 import { dateField, timeField, lengthField, wirePickers } from "/datepick.js";
 import { CSV_COLUMNS } from "/exportlog.js";
 import { WELFARE_TAPS, WELFARE_LINES, CALL_QUESTIONS } from "/welfare.js";
@@ -1994,7 +1994,7 @@ async function session(id, step = "") {
     }
     drawLeft();
   });
-  // Elaborate into full note: every answer here plus the facts on file, aiming for 300-350 words, checked like any note. Short of facts? Questions, never padding.
+  // Elaborate into full note: every answer here plus the facts on file, aiming for 350-400 words (headings, dates and times not counted), checked like any note. Short of facts? Questions, never padding.
   const fullNote = async () => {
     if (offline) { // the note is written by AI on the server: the answers wait here, and nothing is lost
       $("#full").hidden = false;
@@ -2008,13 +2008,13 @@ async function session(id, step = "") {
     sessionStorage.setItem("draftWorker", body.worker);
     prog(2, "Writing your note, then checking it. About a minute…");
     setStage("sign"); window.scrollTo(0, 0);
-    out.hidden = false; aiWorking(out, ["Gathering your answers…", "Reading the file: risks, goals and last session…", "Writing the full note…", "Keeping quotes word for word…", "Aiming for 300 to 350 words…", "Checking it against the audit rules…"]); $("#go").disabled = true;
+    out.hidden = false; aiWorking(out, ["Gathering your answers…", "Reading the file: risks, goals and last session…", "Writing the full note…", "Keeping quotes word for word…", "Aiming for 350 to 400 words…", "Checking it against the audit rules…"]); $("#go").disabled = true;
     out.scrollIntoView({ block: "start" });
     try {
-      const d = await api("/api/write", body), n = wordCount(d.note.rmsDetails), mine = body.summary; // what is in the box now; the first short version is kept in typed
+      const d = await api("/api/write", body), n = noteWordCount(d.note.rmsDetails), mine = body.summary; // what is in the box now; the first short version is kept in typed
       prog(3, "Written and checked.");
       const words = r.checkMode === "facts" ? "" : `; you need ${min} to sign`; // Fact checks (Settings): no word minimum
-      out.innerHTML = `<details class="full-fold"><summary><b>Full note for the records system</b> <span class="pill ${n < aim || n > max ? "AMBER" : "GREEN"}">${n} words</span>${d.audit?.rag ? ` <span class="pill ${esc(d.audit.rag)}">${say("Note check")}: ${esc(say(d.audit.rag))}</span>` : ""}</summary>
+      out.innerHTML = `<details class="full-fold"><summary><b>Full note for the records system</b> <span class="pill ${n < aim || n > max ? "AMBER" : "GREEN"}">${n} words, not counting headings and dates</span>${d.audit?.rag ? ` <span class="pill ${esc(d.audit.rag)}">${say("Note check")}: ${esc(say(d.audit.rag))}</span>` : ""}</summary>
         <div class="muted">${ownWords(body)} of your own words in What you did. Aim for ${aim} to ${max}${words}. ${explain("Note check")}</div><div class="full-text">${esc(d.note.rmsDetails)}</div>
         ${d.gaps?.length ? `<div class="muted">Under ${aim} words: there were not enough facts, so nothing was made up. Answer any you can, then tap Write my note again.</div>
           ${d.gaps.map((q, k) => `<label for="gap${k}">${esc(q)}</label><textarea id="gap${k}" data-gap="${esc(q)}" rows="2" class="big"></textarea>`).join("")}` : ""}</details>`;

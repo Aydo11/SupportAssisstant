@@ -45,7 +45,7 @@ import { makeMaterial } from "./public/material.js";
 import { prepSig, staleWhy, afterLine, carried, nextOptions } from "./public/nextprep.js"; // next visit's Get ready, made after signing
 import { sheetFacts, pickActivity } from "./public/personal.js";
 import { runOnce, nextRunning } from "./nextjob.js";
-import { openItems, typedWords, keepTold } from "./public/timeline.js";
+import { openItems, typedWords, keepTold, noteWordCount } from "./public/timeline.js";
 import { dueOf } from "./public/rmssteps.js";
 import { login, newSession, sessionFor, sessionCookie, endSessions, whoOf, gate, setAccount, changePassword, hashPassword, accountOp, statusOf, tempPassword } from "./auth.js";
 import { checkElaborate, elabInput, shortAsks, stripAdded } from "./public/aicore.js";
@@ -171,7 +171,7 @@ const tenantSigOf = (t, how) => {
 };
 const signed = (by, sess) => ({ startedAt: sess?.startedAt ?? new Date().toISOString(), signedAt: new Date().toISOString(), signedBy: String(by ?? "") });
 // workerTyped: words in "What you did" minus the words Elaborate added (the worker may type more after accepting a rewrite).
-const wordCounts = (i, note) => ({ workerTyped: Math.max(0, wordCount(i.summary) - Math.max(0, Number(i.aiAddedWords) || 0)), afterElaborate: wordCount(i.summary), fullDetails: wordCount(note.rmsDetails),
+const wordCounts = (i, note) => ({ workerTyped: Math.max(0, wordCount(i.summary) - Math.max(0, Number(i.aiAddedWords) || 0)), afterElaborate: wordCount(i.summary), fullDetails: noteWordCount(note.rmsDetails),
   minDid: SESSION_RULES.minWordsDid, minDetails: SESSION_RULES.minWordsDetails });
 const state = (id) => (store[id] ??= { roadmap: null, prep: null, draft: null, notes: [] });
 // Properties live apart from residents (kept out of git). Residents link to one by id; the first start migrates their property names.
@@ -1357,8 +1357,8 @@ BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[
     note.crmSummary = withOutcome(crmFrom(note.rmsDetails, first)); // the CRM summary is cut from the same compiled note: the same facts
     // Suggested next steps (only when the worker picked none): only from this session's own words; dates the session did not give become "suggested date — confirm".
     const said = [b.summary, b.outcome, words, b.linked, ...(b.answers || []).map((a) => a.a), ...(b.actions || []).map((a) => a.text)].filter(Boolean).join("\n");
-    // Full note short of the 300-word aim: the facts did not stretch, so ask the worker 1 to 3 questions instead of padding.
-    const short = wordCount(note.rmsDetails) < SESSION_RULES.aimWordsDetails;
+    // Full note short of the 350-word aim: the facts did not stretch, so ask the worker 1 to 3 questions instead of padding.
+    const short = noteWordCount(note.rmsDetails) < SESSION_RULES.aimWordsDetails;
     const draftGaps = short ? [...new Set([...gapQuestions({ ...b, gapAnswers: gaps }, r.name.split(" ")[0]), ...(note.questionsBeforeApproval || [])])].slice(0, 3) : [];
     const draft = { checkMode: checkMode(), note, input: b, gaps: draftGaps, suggested: (b.nextSteps || []).length ? [] : checkSuggestions(note.suggestedSteps, { sources: said, nextSession: nextSessionDate(allNotes(r).filter((n) => n.contact !== "Missed").map((n) => n.date), sess.date) }) };
     // Code check on the long RMS version: nothing the session and file do not contain. Any problem makes the draft RED (see auditDraft).

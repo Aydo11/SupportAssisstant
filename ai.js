@@ -10,6 +10,7 @@ import { BLOCK_TYPES } from "./public/material.js";
 import { askAbout } from "./public/voice.js";
 import { readTell } from "./public/tell.js";
 import { noteHeadings, tapSentences, stepSentence, crmFrom } from "./public/compile.js";
+import { noteWordCount } from "./public/timeline.js";
 const TYPE_KEYS = Object.keys(TYPES);
 
 const SYSTEM = readFileSync(new URL("./prompts/system.md", import.meta.url), "utf8");
@@ -262,11 +263,11 @@ export function costSummary(log = [], now = new Date()) {
 
 // The full note (rmsDetails) has a word cap. Over it: one more try that cuts, keeping every fact; never padded.
 export async function writeNote(input, max, askFn = ask) {
-  const words = (t) => String(t ?? "").split(/\s+/).filter(Boolean).length;
+  const words = noteWordCount; // headings, dates and times don't count
   const note = await askFn("WRITE", input);
   const n = words(note.rmsDetails);
   if (n <= max) return note;
-  const again = await askFn("WRITE", `${input}\n\nTOO LONG: your rmsDetails had ${n} words. Write everything again with rmsDetails at most ${max} words: keep every fact and the resident's words exactly, and cut repeats, filler and restated labels first.`);
+  const again = await askFn("WRITE", `${input}\n\nTOO LONG: your rmsDetails had ${n} words. Write everything again with rmsDetails at most ${max} words (not counting the paragraph headings, dates and times): keep every fact and the resident's words exactly, and cut repeats, filler and restated labels first.`);
   return words(again.rmsDetails) < n ? again : note;
 }
 
