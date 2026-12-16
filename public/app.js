@@ -67,6 +67,7 @@ const nextPill = (r) => { const k = nextState(r); return k ? `<a class="pill ${k
 import { livePage } from "/liveview.js";
 import { canGoLive, pickIdeas, placeText, liveSteps, liveTasks, taskOut } from "/live.js";
 import { STAGES, stageAt, stageHref, stageBarHtml, stageGuide, stageChecks, stageForTab, signBlockers, byStage, taskStage, checkInName, knowLines, timeGuide } from "/stages.js";
+import { visitLine } from "/visitline.js";
 import { openDemo } from "/demo.js";
 import { aiWorking, landed, autoTick } from "/working.js";
 import { strengthsQ, feltLine, FELT, FACE, IDEAS, SIZES, sizeOf, ideaOf, ideaLabel, readBack, readBackLine, readBackProblem } from "/voice.js";
@@ -1026,10 +1027,11 @@ async function prep(id, choice) {
   const dueSt = (x) => (!x.due ? ["plain", "Not heard yet"] : x.due === today ? ["amber", "Due today"] : x.due < today ? ["red", `Late · ${daysBetween(x.due, today)} day${daysBetween(x.due, today) === 1 ? "" : "s"}`] : ["plain", `Due ${dl(x.due, { weekday: "short", day: "numeric", month: "short" })}`]);
   const more = moreQuestions(openItems(r), p.questions, first(r));
   app.innerHTML = `<div class="vs-phead"><a class="vs-back" href="#/today">${icon("back")}<span>Today</span></a><span class="vs-phead-t">Get ready</span><button type="button" class="icon-btn vs-help" data-demo="ready" aria-label="Help with Get ready">${icon("info")}</button></div>
+  <div class="vs-tline">${visitLine(r.session ? { m: Math.max(0, Math.round((Date.now() - Date.parse(r.session.startedAt)) / 6e4)), cur: "checkin", total: r.session.signWithinMins || 90 } : { total: r.signWithinMins ?? SESSION_RULES.signWithinMins })}</div>
   ${sgTop(sg)}
-  <header class="vs-hero">${avatar(r, "lg")}<div class="grow"><p class="vs-label"><span class="vs-lap">Get ready · </span><span class="vs-ph">Visit · </span>${esc(dl(today, { weekday: "long", day: "numeric", month: "short" }))}</p><h1>${esc(r.name)}<span class="vs-lap">'s visit</span></h1></div><a class="btn vs-go" href="#/live/${id}">Start the visit ${icon("chevron", 20)}</a></header>
+  <header class="vs-hero">${avatar(r, "lg")}<div class="grow"><p class="vs-label"><span class="vs-lap">Get ready · </span><span class="vs-ph">Visit · </span>${esc(dl(today, { weekday: "long", day: "numeric", month: "short" }))}</p><h1>${esc(r.name)}<span class="vs-lap">'s visit</span></h1></div></header>
   <div class="vs-props"><span><span class="vs-lap">Where</span> <b>${esc(r.room)}</b></span><span><span class="vs-lap">How long</span> <b>about an hour</b></span><span class="vs-lap">Key worker <b>${esc(workerLabel(r))}</b></span><span class="vs-lap">Last visit <b>${last ? esc(dl(last.date, { weekday: "short", day: "numeric", month: "short" })) : "none yet"}</b></span></div>
-  <section class="card vs-strip" id="vs-strip" aria-label="Before you go"></section>
+  <section class="vs-strip" id="vs-strip" aria-label="Before you go"></section>
   <div class="vs-grid">
   <section class="card vs-know"><h2>Know before you go in</h2><div class="vs-list">${risks.slice(0, 2).map((k) => `<div class="vs-rk"><div class="vs-rk-h"><b>${esc(k.name)}</b><span class="vs-pill ${lvl(k)[0]}">${lvl(k)[1]} · ${k.plan ? "has a plan" : "no plan yet"}</span></div><span class="muted">Risk ${k.score} out of 10.${k.plan ? ` Plan from ${esc(nice(k.plan))}.` : ""}</span></div>`).join("") || `<div class="vs-rk muted">No risks on file.</div>`}
     ${sg.map((f) => `<div class="vs-rk"><div class="vs-rk-h"><b>Safeguarding</b><span class="vs-pill red">Open</span></div><span class="muted">${esc(f.reason)}</span></div>`).join("")}</div>
@@ -1074,7 +1076,7 @@ async function prep(id, choice) {
       <label for="pp-text">Everything the sheet says</label><textarea id="pp-text" rows="8" class="big" placeholder="Times, their answers, their words in quotes, what you did, risks worked on, proof, next steps (what, who, when)"></textarea>
       <button class="btn">Save late entry</button></form></details></div>
   ${r.session ? `<div id="gr-clock"></div>` : `<div class="muted gr-time">About an hour with them: ${esc(timeGuide())}.</div><div class="muted gr-time">From Start session you have ${hoursMins(r.signWithinMins ?? SESSION_RULES.signWithinMins)} for the session and the write-up, signed.</div>`}</div>
-  <div class="cta vs-start-end"><p id="vs-foot-n"></p><a class="btn" href="#/live/${id}">Start the visit ${icon("chevron", 20)}</a></div>`;
+  <div class="vs-bar" role="group" aria-label="Get ready"><a class="btn quiet" href="#/today">Back</a><p id="vs-foot-n" class="muted"></p><a class="btn vs-go" href="#/live/${id}">${r.session ? "Back to the visit" : "Start the visit"} ${icon("chevron", 20)}</a></div>`;
   app.querySelector("#paper-print").onclick = () => paperSheet(r, readyQuestions(openItems(r), p.questions, ASK_MAX, first(r)), p.proofToCollect ?? []);
   wirePickers(app);
   app.querySelector("#paper-form").onsubmit = async (e) => {
@@ -1088,7 +1090,7 @@ async function prep(id, choice) {
   const kept = keep(id, r.session?.startedAt);
   drawStageBar("ready", id, stageState(r, kept)); // the timer chip joins it once the session has started
   { const c = stageChecks("ready", stageState(r, kept)), n = c.filter((x) => x.ok).length; // the same checks as the stage bar, as one strip with ticks and words
-    app.querySelector("#vs-strip").innerHTML = `<div class="vs-strip-h"><h2>Before you go</h2><b class="vs-strip-n">${n} of ${c.length} ready</b></div>${c.map((x) => `<span class="vs-tk${x.ok ? " ok" : ""}"><span class="vs-box" aria-hidden="true">${x.ok ? icon("check", 16) : ""}</span>${esc(x.label)}<span class="vs-pill ${x.ok ? "green" : "amber"}">${x.ok ? "Done" : "To do"}</span></span>`).join("")}<span class="muted vs-strip-go">You can start now.</span>`;
+    app.querySelector("#vs-strip").innerHTML = `<h2 class="sr">Before you go: ${n} of ${c.length} ready</h2>${c.map((x) => `<span class="vs-tk${x.ok ? " ok" : ""}"><span aria-hidden="true">${x.ok ? icon("check", 16) : "○"}</span>${esc(x.label)}<span class="sr">${x.ok ? ": done" : ": to do"}</span></span>`).join("")}`;
     app.querySelector("#vs-foot-n").textContent = `${n} of ${c.length} ready. You can start now.`; }
   if (r.session) clockChip(app.querySelector("#gr-clock"), r.session.startedAt, r.session.signWithinMins);
   wireElaborate(app, id, kept);
@@ -1521,6 +1523,7 @@ async function session(id, step = "") {
   const stage = stageForTab("session", step, lv.stage), sctx = { first, focus: p.mainFocus, me };
   // Laid out as the approved mockup (mockups/redesign/writeup.html): Back, who and Saved; Tell me, Check, Sign; the title. The 8-stage bar and How this works are under More at the bottom.
   app.innerHTML = `<div class="vs-fm"><a class="vs-fm-back" href="${lv.live ? `#/live/${id}/felt` : `#/prep/${id}`}">${icon("back")}<span>Back</span></a><div class="vs-fm-who"><b>${esc(r.name)}</b><span>Write-up · ${esc(new Date(sess.date).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }))}</span></div><div class="vs-fm-saved" id="vs-fm-saved"></div></div>
+  <div class="vs-tline">${visitLine({ m: Math.max(0, Math.round((Date.now() - Date.parse(sess.startedAt)) / 6e4)), cur: "write", total: sess.signWithinMins || 90 })}</div>
   <ol class="vs-wsteps" id="vs-wsteps" aria-label="Write-up steps"></ol>
   <h1 tabindex="-1" id="wu-h">${STAGES[stageAt(stage)].title}</h1>
   <p class="vs-lede" data-stage-part="tell">Say or type what happened, in your own words. I'll sort it into the parts of the note.</p><p class="vs-lede" data-stage-part="check">Written only from what you said. Change any part before you read it back.</p>
@@ -2176,7 +2179,14 @@ async function signPart(id) {
       sessionStorage.removeItem(rbKey);
       dropDraft(id);
       app.dataset.view = ""; app.oninput = app.onchange = null; app.pageOff?.abort(); app.signState = null;
-      app.innerHTML = `<div class="card done-card"><svg class="done-tick" width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" pathLength="1"/><path d="M7 12.5l3.2 3L17 9" pathLength="1"/></svg><h2 tabindex="-1">Note saved</h2><div class="muted">The next session's questions will be built from this note, for any worker.</div>${planUpdate ? `<div class="plan-upd">${icon("map", 16)} ${esc(planUpdate)} <a href="#/residents/${id}/plan">See the plan</a></div>` : ""}<div style="width:100%;text-align:left"><label class="label" for="crm">Short summary for the records system (CRM, the same as RMS)</label><textarea id="crm" rows="6">${esc(crmSummary || "")}</textarea></div><div class="actions" style="width:100%"><button class="btn" id="copy">Copy summary</button><a class="btn ghost" href="#/residents/${id}/sessions">See all notes</a></div></div>${rmsCard(rms)}`;
+      // Done (mockups/session, direction A): signed and when, what happens next, the records summary to copy, then next week's Get ready.
+      const at = new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }), fn = esc(r.name.split(" ")[0]);
+      app.innerHTML = `<div class="done-page"><div class="done-card"><svg class="done-tick" width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" pathLength="1"/><path d="M7 12.5l3.2 3L17 9" pathLength="1"/></svg><h2 tabindex="-1">Note signed</h2><div class="muted">Signed at ${at}${r.session ? ` · ${esc(signClock(r.session.startedAt, new Date(), r.session.signWithinMins)?.state === "over" ? "after the time to sign" : "on time")}` : ""}</div></div>
+        <section class="done-sec"><h3>What happens next</h3><ul class="done-list"><li>Your manager can see the note.</li><li>The next session's questions will be built from this note, for any worker.</li><li>Next steps you agreed are on ${fn}'s plan, with who and by when.</li><li>Signed notes are not changed. A fix is added as a LATE ENTRY, with who and when.</li></ul>
+        ${planUpdate ? `<div class="plan-upd">${icon("map", 16)} ${esc(planUpdate)} <a href="#/residents/${id}/plan">See the plan</a></div>` : ""}</section>
+        <section class="done-sec"><label class="label" for="crm">Short summary for the records system (CRM, the same as RMS)</label><textarea id="crm" rows="6">${esc(crmSummary || "")}</textarea><div class="row"><button type="button" class="btn ghost" id="copy">Copy summary</button><a class="btn quiet" href="#/residents/${id}/sessions">See all notes</a></div></section>
+        ${rmsCard(rms)}
+        <div class="vs-bar" role="group" aria-label="What next"><a class="btn quiet" href="#/today">Back to Today</a><p class="muted"></p><a class="btn vs-go" href="#/prep/${id}">Next week's Get ready ${icon("chevron", 20)}</a></div></div>`;
       rmsWire(rms);
       toast("Saved");
       app.querySelector(".done-card h2").focus();
@@ -2293,6 +2303,10 @@ async function todayPage() {
   const lp = (laptop, phone) => (laptop === phone ? laptop : `<span class="td-l">${laptop}</span><span class="td-p">${phone}</span>`); // words that differ by screen, as in the mockup
   // Up next (big card) for the first person, Later today rows for the rest. Every status has a word, not just a colour.
   // Anything else about a person (next visit pill, sessions by others, Record contact for the rest) is one tap away on their page.
+  // What was agreed last time: what, who, by when, and whether it is due, as on Get ready. Words, not just colour.
+  const agreed = (r) => { const xs = openItems(r).slice(0, 3); if (!xs.length) return "";
+    const st = (x) => (!x.due ? ["soft", "Not heard yet"] : x.due === today ? ["AMBER", "Due today"] : x.due < today ? ["RED", "Late"] : ["soft", `Due ${new Date(`${x.due}T12:00`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })}`]);
+    return `<div class="td-agreed"><b>Agreed last time</b><ul>${xs.map((x) => `<li><span class="grow"><span class="td-ag-t">${esc(x.text)}</span><span class="muted">${esc([x.who, x.due ? `by ${new Date(`${x.due}T12:00`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })}` : ""].filter(Boolean).join(" · "))}</span></span><span class="pill ${st(x)[0]} td-st">${st(x)[1]}</span></li>`).join("")}</ul></div>`; };
   const card = (r, late, big) => {
     const focus = r.prep?.mainFocus ?? r.nextPrep?.mainFocus ?? openItems(r)[0]?.text ?? [...r.risks].sort((a, b) => b.score - a.score)[0]?.name ?? "First visit";
     const main = mainAction(r, { canAdd: canAdd(), draftHref: draftHref(r) }); // the profile's main button: Get ready (Start visit here), or Carry on with session
@@ -2303,6 +2317,7 @@ async function todayPage() {
     return `<article class="card td-next today-card" aria-labelledby="td-next-h"><div class="td-k"><span id="td-next-h">Up next</span>${st(long)}</div>
       <div class="td-who">${avatar(r, "lg")}<div class="grow"><h2><a href="#/residents/${r.id}">${esc(r.name)}</a></h2><div class="muted">${where(r)}<span class="td-l"> · ${lastSeen(r)}</span></div></div><a class="td-open" href="#/residents/${r.id}">Open ${esc(first(r))}'s page</a></div>
       <div class="td-boxes"><div class="td-box"><b>Today's focus</b>${esc(focus)}</div>
+        ${agreed(r)}
         ${high.length ? `<div class="td-box td-risks"><b>Before you go</b><div class="td-tags">${high.map((k) => `<span class="pill RED td-st">${esc(k.name)} · High${k.plan ? "" : ", no plan yet"}</span>`).join("")}</div></div>` : ""}</div>
       <div class="td-acts">${main ? `<a class="btn td-main" href="${main.href}">${esc(main.label === "Get ready" ? "Start visit" : main.label)}</a>` : ""}<div class="td-two"><a class="btn quiet" href="#/record/${r.id}">${icon("phone", 18)}Record a call</a>${canAdd() ? `<a class="btn quiet" href="#/residents/${r.id}/sessions?miss" aria-label="Not today: record a missed visit for ${esc(r.name)}"><svg class="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Not today</a>` : ""}</div></div></article>`;
   };

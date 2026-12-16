@@ -5,6 +5,7 @@
 import { liveSteps, liveTasks, taskOut, undone, outcomeOk, asksLeft, FOCUS_ASK, workerLed, OUTCOME, STEP_RESULTS, resultLabel, minutes, writeUpFill, splitQuote, keepTypedStep } from "/live.js";
 import { SAFETY, topicOf } from "/guide.js";
 import { icon } from "/shell.js";
+import { visitLine, VISIT_PLAN } from "/visitline.js";
 import { serviceBody, personCard } from "/guideview.js";
 import { visitPace } from "/visitpace.js";
 import { areaOf, svg as areaIcon } from "/journey.js";
@@ -108,18 +109,11 @@ export function livePage(app, ctx) {
   const wake = async () => { try { lock = await navigator.wakeLock?.request("screen"); } catch { lock = null; } };
   const back = () => document.visibilityState === "visible" && document.contains(root) && wake(); // the lock goes when the tab is hidden
   wake(); document.addEventListener("visibilitychange", back);
-  // The time line: the 90 minutes (the sign-within time) as the 4 visit stages and the write-up, with a "now" pin.
-  const total = r.session.signWithinMins || 90, PLAN = [["checkin", 10], ["focus", 30], ["next", 10], ["felt", 5]], WRITE = Math.max(10, total - 55);
+  // The time line (visitline.js): the same one as Get ready and the write-up.
+  const total = r.session.signWithinMins || 90, PLAN = VISIT_PLAN.map(([k, , len]) => [k, len]), WRITE = Math.max(10, total - 55);
   const drawTime = () => { const el = $("#lv-time"); if (!el) return;
-    const m = minutes(L.start, L.end ?? now()), cur = L.end ? "write" : stageOf(tasks[L.at]), segs = [...PLAN, ["write", WRITE]];
-    let start = 0, endOf = 0; const bars = segs.map(([k, len]) => { const f = Math.max(0, Math.min(1, (m - start) / len)); start += len; if (k === cur) endOf = start;
-      return `<span class="lt-seg${k === cur ? " here" : ""}" style="flex:${len}"><i style="width:${Math.round(f * 100)}%"></i></span>`; }).join("");
-    const late = !L.end && m > endOf ? `${m - endOf} min behind` : "On time", p = !L.end && tasks[L.at]?.kind !== "safe" && visitPace(L.start, now(), r.session.signWithinMins, cur);
-    const name = (k) => (k === "write" ? "Write-up" : STAGES[stageAt(k)].title);
-    el.innerHTML = `<div class="lt" role="group" aria-label="Time: ${m} minutes in, ${name(cur)}, ${late}"><div class="lt-row"><span><b>${m} min in</b> · <span class="lt-now">${esc(name(cur))} · </span>${late}</span><span>${Math.max(0, total - m)} min left of ${total}</span></div>
-      <div class="lt-bar" aria-hidden="true">${bars}${L.end ? "" : `<span class="lt-pin" style="left:${Math.min(100, (100 * m) / total)}%"></span>`}</div>
-      <div class="lt-names" aria-hidden="true">${segs.map(([k, len]) => `<span style="flex:${len}" class="${k === cur ? "here" : ""}">${esc(name(k))}</span>`).join("")}</div>
-      ${p && (p.closingNow || !p.activity) ? `<p class="lt-pace${p.closingNow ? " closing" : ""}"><b>${esc(p.title)}:</b> ${esc(p.hint)}</p>` : ""}</div>`;
+    const cur = L.end ? "write" : stageOf(tasks[L.at]), p = !L.end && tasks[L.at]?.kind !== "safe" && visitPace(L.start, now(), r.session.signWithinMins, cur);
+    el.innerHTML = visitLine({ m: minutes(L.start, L.end ?? now()), cur, total, ended: !!L.end, pace: p && (p.closingNow || !p.activity) ? p : null });
     el.title = `Started ${hm(L.start)}${L.end ? `, finished ${hm(L.end)}` : ""}`; };
   const clock = () => drawTime();
   const tick = setInterval(clock, 30e3);
