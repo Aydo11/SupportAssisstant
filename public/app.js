@@ -2352,7 +2352,7 @@ async function dashboard() {
   ${fold("dash-quality", "Note quality", quality, { hint: `${scored} of ${d.notes} notes scored` })}
   ${fold("dash-recent", "Recent notes", recent)}`;
   wireHead(app);
-  if (app.querySelector("#lw-now")) await outNowCard(app.querySelector("#lw-now"), api);
+  if (app.querySelector("#lw-now")) await outNowCard(app.querySelector("#lw-now"), api, toast);
   app.querySelector("#day-slot").innerHTML = await daySummary(api);
   if (canAssist()) assistantChat(app.querySelector("#asst"), { prompts: DASH_PROMPTS(role === "worker" ? "" : [...new Set(residents.map((r) => r.worker).filter(Boolean))].sort()[0]) });
   await wirePlanner(app, { api, residents, user, today, toast, fail });

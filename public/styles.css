@@ -2716,3 +2716,4 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
 .lw-log{width:100%;border-collapse:collapse;font-size:var(--text-sm)}.lw-log th,.lw-log td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
 .lw-log tr.lw-red td{color:var(--red-ink);font-weight:600}
 @media (max-width:600px){.lw-times{align-items:flex-start}.lw-dl{grid-template-columns:1fr}.lw-dl dt{margin-top:6px}}
+.lw-popoff{font-size:var(--text-sm);max-width:28em}

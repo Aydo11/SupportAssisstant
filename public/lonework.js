@@ -6,6 +6,22 @@ import { icon } from "/shell.js";
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const hm = (iso) => (iso ? new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : "");
 const when = (iso) => (iso ? new Date(iso).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "");
+// The alarm for managers: two short beeps every 3 seconds (Web Audio, no sound file). Browsers only play sound after the person
+// has clicked or tapped the page once, so the sound is made ready on the first tap.
+let audio = null;
+addEventListener("pointerdown", () => { try { (audio ??= new AudioContext()).resume(); } catch {} }, { capture: true });
+const beep = () => { if (!audio || audio.state !== "running") return; for (const t of [0, 0.25]) {
+  const o = audio.createOscillator(), g = audio.createGain(), at = audio.currentTime + t;
+  o.frequency.value = 880; g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(0.4, at + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.2);
+  o.connect(g).connect(audio.destination); o.start(at); o.stop(at + 0.22); } };
+// "Get pop-up alerts on this device": asks the browser once. Blocked: says where to turn them on. Allowed or not possible: nothing.
+export const popButton = () => (!("Notification" in window) ? "" : Notification.permission === "default" ? `<button type="button" class="btn ghost sm" data-lw-pop>Get pop-up alerts on this device</button>`
+  : Notification.permission === "denied" ? `<span class="muted lw-popoff">Pop-up alerts are blocked on this device. Turn on notifications for this site in the browser's settings.</span>` : "");
+export const wirePop = (root, toast) => root.querySelectorAll("[data-lw-pop]").forEach((b) => (b.onclick = async () => {
+  const p = await Notification.requestPermission().catch(() => "denied");
+  toast(p === "granted" ? "Pop-up alerts are on for this device." : "Pop-up alerts are off. You can turn them on in the browser's settings for this site.");
+  root.querySelectorAll("[data-lw-pop]").forEach((x) => x.remove());
+}));
 const pop = (title, body, tag) => { try { if ("Notification" in window && Notification.permission === "granted") new Notification(title, { body, tag }); } catch {} };
 
 // Help, then the location once if the phone allows it. The alert never waits for the location.
@@ -57,8 +73,12 @@ export function visitStrip(host, { api, id, toast, ended = false }) {
 
 // Every 30 seconds while signed in: a worker past their visit's end gets "Are you OK?"; a manager or admin gets the red alert bar.
 export function watchLone({ api, user, toast }) {
-  const seen = new Set();
-  let busy = false;
+  const seen = new Set(), hushed = new Set();
+  let busy = false, ringing = [];
+  // Rings while an open alert has not been heard: "Stop sound" or opening the Lone working page stops it.
+  const hush = () => { ringing.forEach((a) => hushed.add(a.id)); ringing = []; document.querySelector("[data-lw-hush]")?.remove(); };
+  setInterval(() => ringing.length && beep(), 3000);
+  addEventListener("hashchange", () => location.hash.startsWith("#/lonework") && hush());
   const ask = (v) => {
     if (document.getElementById("lw-ok")) return;
     const d = document.createElement("dialog");
@@ -77,14 +97,19 @@ export function watchLone({ api, user, toast }) {
       } catch (e) { toast(e.offline ? "No signal. Phone your manager or on-call." : e.message); }
     }));
     d.showModal();
+    navigator.vibrate?.([300, 150, 300]); // Android phones buzz; iPhones don't allow it from a web page
     if (document.hidden) pop("Are you OK?", `Your visit with ${v.resident} was due to end at ${hm(v.dueAt)}.`, `lw-${v.id}`);
   };
   const bar = (alerts) => {
     let el = document.getElementById("lw-bar");
+    ringing = alerts.filter((a) => !hushed.has(a.id) && !location.hash.startsWith("#/lonework"));
+    if (ringing.length) beep();
     if (!alerts.length) return el?.remove();
     if (!el) { el = document.createElement("div"); el.id = "lw-bar"; el.className = "lw-bar"; el.setAttribute("role", "alert"); document.body.prepend(el); }
     const a = alerts[0], what = a.reason === "sos" ? "asked for help" : "has not checked in";
-    el.innerHTML = `${icon("warn", 20)}<span><b>${esc(a.visit.worker)} ${what}</b> · ${esc(a.visit.address)}${alerts.length > 1 ? ` · and ${alerts.length - 1} more` : ""}</span><a class="btn sm" href="#/lonework">Open the alert</a>`;
+    const html = `${icon("warn", 20)}<span><b>${esc(a.visit.worker)} ${what}</b> · ${esc(a.visit.address)}${alerts.length > 1 ? ` · and ${alerts.length - 1} more` : ""}</span><a class="btn sm" href="#/lonework">Open the alert</a>${ringing.length ? `<button type="button" class="btn sm" data-lw-hush>Stop sound</button>` : ""}`;
+    if (el.dataset.html !== html) { el.innerHTML = el.dataset.html = html; } // the same words are not read out again every 30 seconds
+    el.querySelector("[data-lw-hush]")?.addEventListener("click", hush);
     for (const x of alerts) if (!seen.has(x.id)) { seen.add(x.id); pop(`${x.visit.worker} ${x.reason === "sos" ? "asked for help" : "has not checked in"}`, x.visit.address, x.id); }
   };
   const check = async () => {
@@ -106,13 +131,14 @@ const outRow = (v) => `<li class="lw-row${v.late ? " late" : ""}"><div><b>${esc(
   <div class="lw-times"><span>Started ${esc(hm(v.startedAt))}</span><span>${v.late ? `<b class="bad">Due back ${esc(hm(v.dueAt))} · late</b>` : `Due back ${esc(hm(v.dueAt))}`}</span></div></li>`;
 
 // "Out on visits now" for the Dashboard (managers and admins): their team only, from the server.
-export async function outNowCard(host, api) {
+export async function outNowCard(host, api, toast) {
   let d;
   try { d = await api("/api/lone/now"); } catch { return; }
   const open = d.alerts.filter((a) => a.status !== "safe");
-  host.innerHTML = `<section class="card lw-card" aria-labelledby="lw-now-h"><div class="row between"><h2 id="lw-now-h">Out on visits now</h2><a class="btn ghost sm" href="#/lonework">Lone working log</a></div>
+  host.innerHTML = `<section class="card lw-card" aria-labelledby="lw-now-h"><div class="row between"><h2 id="lw-now-h">Out on visits now</h2><div class="row">${popButton()}<a class="btn ghost sm" href="#/lonework">Lone working log</a></div></div>
     ${open.length ? `<div class="alert" role="alert">${open.length} lone working alert${open.length > 1 ? "s" : ""}. <a href="#/lonework">Open</a></div>` : ""}
     ${d.out.length ? `<ul class="lw-list">${d.out.map(outRow).join("")}</ul>` : `<div class="muted">No one in your team is out on a visit.</div>`}</section>`;
+  wirePop(host, toast);
 }
 
 const STEPS_NONE = "Your admin has not added the out-of-hours steps yet. Admin: add them in Settings, under Lone working.";
@@ -135,7 +161,8 @@ export async function loneWorkPage(app, { api, toast, query = "" }) {
     ${a.status === "escalated" ? steps(now) : ""}
     <div class="row"><button type="button" class="btn" data-safe="${esc(a.id)}">Contacted, safe</button>${a.status === "escalated" ? "" : `<button type="button" class="btn ghost" data-esc="${esc(a.id)}">Escalated</button>`}</div></article>`;
   const f = (k) => esc(q.get(k) ?? "");
-  app.innerHTML = `<div class="rc-page lw-page"><h1>Lone working</h1>
+  app.innerHTML = `<div class="rc-page lw-page"><div class="row between"><h1>Lone working</h1>${popButton()}</div>
+    <p class="muted">New alerts show as a red bar on every page and beep until you open them or press Stop sound. Keep Pathway open, with the sound on.</p>
     ${now.alerts.length ? now.alerts.map(alertCard).join("") : `<div class="card muted">No open alerts.</div>`}
     <section class="card" aria-labelledby="lw-out-h"><h2 id="lw-out-h">Out on visits now</h2>${now.out.length ? `<ul class="lw-list">${now.out.map(outRow).join("")}</ul>` : `<div class="muted">No one in your team is out on a visit.</div>`}</section>
     <section class="card" aria-labelledby="lw-log-h"><h2 id="lw-log-h">Lone working log</h2><div class="muted">Every start, added time, end, overdue check, help message and answer. Nothing here can be changed or deleted.</div>
@@ -143,6 +170,7 @@ export async function loneWorkPage(app, { api, toast, query = "" }) {
         <div><label for="lw-from">From</label><input type="date" id="lw-from" name="from" value="${f("from")}"></div><div><label for="lw-to">To</label><input type="date" id="lw-to" name="to" value="${f("to")}"></div><button class="btn ghost">Show</button></form>
       ${log.rows.length ? `<div class="lw-scroll"><table class="lw-log"><thead><tr><th scope="col">When</th><th scope="col">Worker</th><th scope="col">What</th><th scope="col">Resident</th><th scope="col">Details</th></tr></thead><tbody>
         ${log.rows.map((e) => `<tr${e.kind === "alert" ? ' class="lw-red"' : ""}><td>${esc(when(e.at))}</td><td>${esc(e.worker)}</td><td>${esc(WHAT[e.kind] ?? e.kind)}</td><td>${esc(e.resident)}</td><td>${esc(detail(e))}</td></tr>`).join("")}</tbody></table></div>` : `<div class="muted">Nothing in the log for this choice.</div>`}</section></div>`;
+  wirePop(app, toast);
   app.querySelector("#lw-filter").onsubmit = (e) => { e.preventDefault(); const p = new URLSearchParams([...new FormData(e.target)].filter(([, v]) => v)); location.hash = `#/lonework${p.size ? `?${p}` : ""}`; };
   const answer = (alert, outcome) => async () => {
     try { await api("/api/lone/respond", { alert, outcome }); toast(outcome === "safe" ? "Marked safe. Logged." : "Escalated. Logged."); dispatchEvent(new Event("lone-changed")); await loneWorkPage(app, { api, toast, query }); }

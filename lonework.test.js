@@ -147,3 +147,13 @@ test("server: a manager sees only their team's visits and alerts; the admin sees
   await call("alex.reid", "/api/settings", { outOfHours: "Ring the duty manager. If no answer, follow the lone working policy." });
   assert.match((await call("sam.patel", "/api/lone/respond", { alert, outcome: "escalated" })).json.outOfHours, /duty manager/);
 });
+
+test("alerts on screen: managers' alarm with Stop sound, a pop-up permission button, and a buzz for the worker's prompt", async () => {
+  const src = (await import("node:fs")).readFileSync(new URL("./public/lonework.js", import.meta.url), "utf8");
+  assert.match(src, /new AudioContext\(\)/); // no sound file, no new package
+  assert.match(src, /data-lw-hush>Stop sound</);
+  assert.match(src, /Get pop-up alerts on this device/);
+  assert.match(src, /Notification\.requestPermission\(\)/);
+  assert.match(src, /navigator\.vibrate\?\.\(/);
+  assert.doesNotMatch(src.split("function helpSheet")[1].split("export function visitStrip")[0], /beep|vibrate|Audio/); // Help stays silent
+});
