@@ -169,18 +169,22 @@ function stagger(els) {
   [...els].slice(0, 40).forEach((el, i) => el.animate([{ opacity: 0, transform: "translateY(4px)" }, { opacity: 1, transform: "none" }], { duration: 180, delay: Math.min(i, 12) * 30, easing: "ease-out", fill: "backwards" }));
 }
 // Toasts: short confirmations bottom right (above the tab bar on phones), read out by screen readers.
-function toast(text) {
+// toast(text, undo): small changes that are easy to take back get an Undo button for 6 seconds in place of an "Are you sure?" box.
+function toast(text, undo) {
   let box = document.querySelector(".toasts");
   if (!box) { box = document.createElement("div"); box.className = "toasts"; box.setAttribute("role", "status"); document.body.append(box); }
   const t = document.createElement("div");
   t.className = "toast";
-  t.innerHTML = `<span class="toast-tick" aria-hidden="true">✓</span>${esc(text)}`;
+  t.innerHTML = `<span class="toast-tick" aria-hidden="true">✓</span>${esc(text)}${undo ? `<button type="button" class="toast-undo">Undo</button>` : ""}`;
   box.append(t);
   if (!calm.matches) t.animate([{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: 180, easing: "ease-out" });
-  setTimeout(() => {
+  const gone = () => {
+    if (!t.isConnected) return;
     if (calm.matches) return t.remove();
     t.animate([{ opacity: 1 }, { opacity: 0, transform: "translateY(4px)" }], { duration: 200, easing: "ease-in", fill: "forwards" }).onfinish = () => t.remove();
-  }, 2600);
+  };
+  const timer = setTimeout(gone, undo ? 6000 : 2600);
+  t.querySelector(".toast-undo")?.addEventListener("click", (e) => { e.currentTarget.disabled = true; clearTimeout(timer); t.remove(); undo(); });
 }
 // Score ring: fills to the score while the number counts up, then the RAG word pops in. ring(12, 20, "AMBER").
 const RAG_NAME = { RED: "Red", AMBER: "Amber", GREEN: "Green" };

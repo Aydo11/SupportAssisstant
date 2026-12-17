@@ -167,7 +167,10 @@ export async function wirePlanner(root, { api, residents, user, today, toast, fa
   const plan = me.role === "worker" ? ((await api("/api/staffplan").catch(() => null))?.active?.actions ?? []).filter((a) => a.status !== "done") : [];
   const st = { tab: "me", all: false, today, lead: ["manager", "auditor", "admin"].includes(me.role), view: matchMedia("(max-width: 700px)").matches ? "week" : "month", anchor: today, worker: "", res: "", kind: "" };
   const todo = slot("todo"), cal = slot("cal");
-  const change = async (body, msg) => { try { await api("/api/mytodos", body); personal = await api("/api/mytodos"); drawTodo(); drawCal(); if (msg) toast(msg); return true; } catch (e) { fail(e); } };
+  const change = async (body, msg, undo) => { try { await api("/api/mytodos", body); personal = await api("/api/mytodos"); drawTodo(); drawCal(); if (msg) toast(msg, undo); return true; } catch (e) { fail(e); } };
+  // Ticking or deleting your own to-do: no "Are you sure?", just Undo (it is your own list, never a record on a file).
+  const tick = (todoId, done) => change({ op: "tick", todoId, done }, done ? "Done" : "Not done", () => change({ op: "tick", todoId, done: !done }));
+  const del = (todoId) => { const x = personal.find((t) => t.id === todoId); return change({ op: "delete", todoId }, "Deleted", x && (() => change({ op: "add", text: x.text, due: x.due }))); };
   const drawTodo = () => {
     if (!todo) return;
     st.items = todoItems(residents, me, today, personal, plan);
@@ -177,8 +180,8 @@ export async function wirePlanner(root, { api, residents, user, today, toast, fa
     todo.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => { st.tab = b.dataset.tab; drawTodo(); }));
     todo.querySelector("[data-all]")?.addEventListener("click", () => { st.all = !st.all; drawTodo(); });
     todo.querySelector("#pl-add")?.addEventListener("submit", (e) => { e.preventDefault(); change({ op: "add", text: todo.querySelector("#pl-text").value, due: todo.querySelector("#pl-due").value }, "Added"); });
-    todo.querySelectorAll("[data-tick]").forEach((c) => (c.onchange = () => change({ op: "tick", todoId: c.dataset.tick, done: c.checked }, "Done ✓")));
-    todo.querySelectorAll("[data-del]").forEach((b) => (b.onclick = () => change({ op: "delete", todoId: b.dataset.del }, "Deleted")));
+    todo.querySelectorAll("[data-tick]").forEach((c) => (c.onchange = () => tick(c.dataset.tick, c.checked)));
+    todo.querySelectorAll("[data-del]").forEach((b) => (b.onclick = () => del(b.dataset.del)));
   };
   const sorted = [...residents].sort((a, b) => a.name.localeCompare(b.name)), workers = [...new Set(residents.map((r) => r.worker).filter(Boolean))].sort();
   const pick = (x) => (!st.worker || x.worker === st.worker) && (!st.res || x.residentId === st.res) && (!st.kind || x.kind === st.kind);
@@ -218,7 +221,7 @@ export async function wirePlanner(root, { api, residents, user, today, toast, fa
         ${x.kind === "mine" ? '<div class="muted">Your own to-do. Only you see it.</div>' : ""}<div class="cal-go">${btn}</div>`;
       dlg.querySelector("[data-x]").onclick = () => dlg.close();
       dlg.querySelector("[data-back]")?.addEventListener("click", back);
-      dlg.querySelector("[data-done]")?.addEventListener("click", async () => { if (await change({ op: "tick", todoId: x.id, done: true }, "Done ✓")) dlg.open && dlg.close(); });
+      dlg.querySelector("[data-done]")?.addEventListener("click", async () => { if (await tick(x.id, true)) dlg.open && dlg.close(); });
       dlg.querySelector("a.btn")?.addEventListener("click", () => dlg.close());
       if (!dlg.open) dlg.showModal();
       dlg.querySelector(".cal-go .btn").focus();
