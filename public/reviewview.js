@@ -14,14 +14,14 @@ const sessionsHtml = (r, s) => `<div>${s.done} contacts (${s.faceToFace} face to
 
 export function reviewPage(app, { api, r, q: qn, today, toast, fail, reload }) {
   const q = reviewQuarters(r, today).find((x) => x.q === Number(qn)), code = formLabel("review", r.formSet);
-  if (!q) { app.innerHTML = `<h1>Quarterly review</h1><div class="card"><div class="muted">That quarter is not part of ${esc(r.name)}'s stay yet.</div><a class="btn" href="#/residents/${esc(r.id)}">Back to the file</a></div>`; return; }
-  const head = `<div><a href="#/residents/${esc(r.id)}">← ${esc(r.name)}</a><h1>Quarter ${q.q} review</h1><div class="muted">${esc(code)} · ${esc(day(q.start))} to ${esc(day(q.end))} · due ${esc(day(q.due))}${q.status === "overdue" ? ' · <b class="bad">Overdue</b>' : ""}</div></div>`;
+  if (!q) { app.innerHTML = `<div class="rc-page rc-review"><header class="rc-head"><div class="rc-hl"><h1>Quarterly review</h1></div></header><div class="card"><div class="muted">That quarter is not part of ${esc(r.name)}'s stay yet.</div><a class="btn" href="#/residents/${esc(r.id)}">Back to the file</a></div></div>`; return; }
+  const head = `<a class="back" href="#/residents/${esc(r.id)}">← ${esc(r.name)}</a><header class="rc-head"><div class="rc-hl"><h1>Quarter ${q.q} review</h1><p class="rc-lede">${esc(code)} · ${esc(day(q.start))} to ${esc(day(q.end))} · due ${esc(day(q.due))}${q.status === "overdue" ? ' · <b class="bad">Overdue</b>' : ""}</p></div></header>`;
   if (q.review) return signedView(app, { api, r, q, head, toast, fail, reload });
-  if (q.status === "not yet") { app.innerHTML = `${head}<div class="card"><div>This review can start 14 days before it is due, on ${esc(day(new Date(Date.parse(q.due) - 14 * 864e5).toISOString()))}.</div></div>`; return; }
-  if (!["worker", "manager", "admin"].includes(user().role)) { app.innerHTML = `${head}<div class="card"><div class="muted">Not done yet. The key worker writes and signs the review.</div></div>`; return; }
+  if (q.status === "not yet") { app.innerHTML = `<div class="rc-page rc-review">${head}<div class="card"><div>This review can start 14 days before it is due, on ${esc(day(new Date(Date.parse(q.due) - 14 * 864e5).toISOString()))}.</div></div></div>`; return; }
+  if (!["worker", "manager", "admin"].includes(user().role)) { app.innerHTML = `<div class="rc-page rc-review">${head}<div class="card"><div class="muted">Not done yet. The key worker writes and signs the review.</div></div></div>`; return; }
   const was = risksAt(r, q.start), s = quarterSessions(r, q), goals = goalList(r);
   const opts = (sel) => Array.from({ length: 10 }, (_, i) => `<option${i + 1 === sel ? " selected" : ""}>${i + 1}</option>`).join("");
-  app.innerHTML = `${head}
+  app.innerHTML = `<div class="rc-page rc-review">${head}
   <form id="rv" class="stack" novalidate>
   <div class="card"><h2>1. Risks</h2><div class="muted">Score each risk again with ${esc(r.name.split(" ")[0])}: 1 is low risk, 10 is high. Say why any score changed.</div>
     ${r.risks.map((k, i) => `<div class="rv-risk"><div><b>${esc(k.name)}</b><div class="muted">Start of quarter ${was.find((w) => w.name === k.name)?.score ?? "new"} · on file now ${k.score}</div></div>
@@ -39,7 +39,7 @@ export function reviewPage(app, { api, r, q: qn, today, toast, fail, reload }) {
   <div class="card"><h2>6. Next quarter's focus</h2><textarea name="focus" rows="2" aria-label="Next quarter's focus"></textarea></div>
   <div class="card"><label class="check"><input type="checkbox" name="ok"><span>I went through this review with ${esc(r.name.split(" ")[0])}. It is true and complete.</span></label>
     <div class="muted">Signing saves it as the ${esc(code)} for Quarter ${q.q}. It cannot be changed after: any change is added as a late entry.</div>
-    <button class="btn" type="submit">Sign and save the review</button></div></form>`;
+    <button class="btn" type="submit">Sign and save the review</button></div></form></div>`;
   const f = app.querySelector("#rv");
   f.onsubmit = async (e) => {
     e.preventDefault();
@@ -59,7 +59,7 @@ function signedView(app, { api, r, q, head, toast, fail, reload }) {
   const goals = [["Goal", "Result", "Proof or reason"], ...v.goals.map((g) => [g.text, GOAL_STATUS[g.status], g.proof || g.reason || ""])];
   const table = (rows) => `<div class="scroll"><table class="tbl"><tr>${rows[0].map((h) => `<th>${esc(h)}</th>`).join("")}</tr>${rows.slice(1).map((x) => `<tr>${x.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</table></div>`;
   const signed = `Signed by ${v.signedBy} on ${day(v.signedAt)}. ${v.managerSignedAt ? `Signed off by ${v.managerSignedBy} on ${day(v.managerSignedAt)}.` : "Waiting for a manager to sign it off."}`;
-  app.innerHTML = `${head}
+  app.innerHTML = `<div class="rc-page rc-review">${head}
   <div class="card"><div class="row between wrap"><div><span class="pill ${v.managerSignedAt ? "GREEN" : "AMBER"}">${v.managerSignedAt ? "Signed off" : "Waiting for sign-off"}</span> <span class="muted">${esc(signed)}</span></div>
     <div class="row wrap"><button type="button" class="btn ghost sm" id="rv-pdf">Download PDF</button><button type="button" class="btn ghost sm" id="rv-csv">Download CSV</button>
     ${["manager", "admin"].includes(role) && !v.managerSignedAt ? `<button type="button" class="btn sm" id="rv-sign">Sign off</button>` : ""}
@@ -71,7 +71,7 @@ function signedView(app, { api, r, q, head, toast, fail, reload }) {
   <div class="card"><h2>New goals</h2>${v.newGoals.map((g) => `<div>• ${esc(g.text)}${g.risk ? ` <span class="muted">(${esc(g.risk)})</span>` : ""}</div>`).join("") || '<div class="muted">None.</div>'}
     <h2>Next quarter's focus</h2><div>${esc(v.focus)}</div></div>
   <div class="card"><h2>Late entries</h2>${v.lateEntries.map((l) => `<div class="line"><b>LATE ENTRY ${esc(day(l.at))}, ${esc(l.by)}:</b> ${esc(l.text)} <span class="muted">Why late: ${esc(l.reason)}</span></div>`).join("") || '<div class="muted">None. The signed review above is never changed.</div>'}
-    ${["worker", "manager", "admin"].includes(role) ? `<details><summary>Add a late entry</summary><form id="rv-late" class="stack"><label>What to add<textarea name="text" rows="2"></textarea></label><label>Why it is late<input name="reason"></label><button class="btn sm" type="submit">Add late entry</button></form></details>` : ""}</div>`;
+    ${["worker", "manager", "admin"].includes(role) ? `<details><summary>Add a late entry</summary><form id="rv-late" class="stack"><label>What to add<textarea name="text" rows="2"></textarea></label><label>Why it is late<input name="reason"></label><button class="btn sm" type="submit">Add late entry</button></form></details>` : ""}</div></div>`;
   const $ = (s) => app.querySelector(s);
   const out = (format) => exportBlocks(format, `${r.name} Quarter ${v.q} review`, [
     { h1: `${r.name}: Quarter ${v.q} review` }, { p: `${v.code}. ${day(v.start)} to ${day(v.end)}. ${signed}`, muted: true },

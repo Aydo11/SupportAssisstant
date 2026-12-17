@@ -16,10 +16,10 @@ export const drop = (id, title, kinds, hint, accept, many) => `<label class="dro
 const readB64 = (f) => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] ?? ""); r.onerror = no; r.readAsDataURL(f); });
 
 export async function roommatchPage({ app, api, icon, user }) {
-  const head = `<a class="back" href="#/residents">${icon("back", 20)} Residents</a><h1>Import from RoomMatch</h1>`;
-  if (!canRoomMatch(user().role)) return (app.innerHTML = `${head}<div class="card empty"><div class="muted">Only an admin, a manager or an auditor can import from RoomMatch.</div></div>`);
+  const head = `<div class="rpt-head"><div><p class="rpt-k"><a href="#/residents">Residents</a></p><h1>Import from RoomMatch</h1></div></div>`;
+  if (!canRoomMatch(user().role)) return (app.innerHTML = `<div class="rpt rpt-im">${head}<div class="card empty"><div class="muted">Only an admin, a manager or an auditor can import from RoomMatch.</div></div></div>`);
   const dpia = !!(await api("/api/settings").catch(() => ({}))).dpiaSignedOff;
-  app.innerHTML = `${head}
+  app.innerHTML = `<div class="rpt rpt-im">${head}
     ${dpia ? `<div class="card"><b>The data protection check (DPIA) is recorded as signed off.</b> <span class="muted">An admin can change this in Settings.</span></div>`
       : `<div class="alert" role="note"><b>${esc(WARNING)}</b> Nothing imported here is sent to the AI.</div>`}
     <div class="card"><h2>1. Pick the files</h2>
@@ -31,7 +31,7 @@ export async function roommatchPage({ app, api, icon, user }) {
       </div>
       <div class="alert" role="alert" id="rm-err" hidden></div>
       <div class="actions"><button type="button" class="btn" id="rm-check">Check the files</button></div></div>
-    <div id="rm-plan"></div><div id="rm-done"></div><div class="sr" aria-live="polite" id="rm-say"></div>`;
+    <div id="rm-plan"></div><div id="rm-done"></div><div class="sr" aria-live="polite" id="rm-say"></div></div>`;
   const $ = (s) => app.querySelector(s), say = (t) => ($("#rm-say").textContent = t);
   const oops = (e, where = "#rm-err") => { const a = $(where); a.hidden = false; a.textContent = e.message; a.focus?.(); };
   const show = (sel, html) => { $(sel).innerHTML = html; const h = $(`${sel} h2`); if (h) { h.tabIndex = -1; h.focus(); } };

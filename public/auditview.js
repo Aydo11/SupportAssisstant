@@ -75,8 +75,8 @@ export async function audit(id, h) {
     if (c) c.onclick = () => audit(id, h);
   };
   if (!a) {
-    app.innerHTML = `${back(r)}<h1>${esc(r.name)}: support audit</h1>${r.audit ? `<div class="card warn">The last audit (${esc(nice(r.audit.today))}) used the old format. Run it again for the full report.</div>` : ""}${form()}`;
-    app.insertAdjacentHTML("beforeend", wordingCard(residentWording(r, h.everyone?.() ?? [r]), { title: "Note wording: every note", rid: r.id }));
+    app.innerHTML = `<div class="rc-page rc-audit">${back(r)}<header class="rc-head"><div class="rc-hl"><h1>${esc(r.name)}: support audit</h1></div></header>${r.audit ? `<div class="card warn">The last audit (${esc(nice(r.audit.today))}) used the old format. Run it again for the full report.</div>` : ""}${form()}</div>`;
+    app.firstElementChild.insertAdjacentHTML("beforeend", wordingCard(residentWording(r, h.everyone?.() ?? [r]), { title: "Note wording: every note", rid: r.id }));
     wireWording(app, residentWording(r, h.everyone?.() ?? [r]), { worker: r.worker });
     return wireForm();
   }
