@@ -46,7 +46,8 @@ const LEVELS = [["show", "Show me"], ["together", "Do it together"], ["try", "I'
 // Each support area's muted accent (styles.css [data-area]): money, jobs, appointment preparation, wellbeing.
 // Private and wellbeing topics share "well", the quietest accent (DESIGN.md: sensitive areas stay discreet).
 const AREA = { budget: "money", bills: "money", essentials: "money", job: "jobs", digital: "jobs", housing: "jobs", "health-appt": "appt", documents: "appt", post: "appt", call: "appt",
-  drugs: "well", alcohol: "well", wellbeing: "well", community: "well", routine: "well" };
+  drugs: "well", alcohol: "well", wellbeing: "well", community: "well", routine: "well",
+  "bills-sort": "money", "letter-urgent": "money", interview: "jobs", "meal-week": "well" }; // practice games: money, work, food and health
 const artOf = (k) => (k === "wellbeing" ? ART.week : FLOWS[k]?.card?.art ?? artFor(k));
 const PH = { budget: "e.g. Pay the gas bill on Friday", job: "e.g. Ask about the hours for the café job", drugs: "e.g. Go to the drop-in on Thursday", alcohol: "e.g. Ring the alcohol service on Monday", talk: "e.g. Ring the council about my bus pass", own: "e.g. Bring the letter next week" };
 // The small picture on a money card, from its name.
@@ -317,7 +318,8 @@ export function openActivity(host, ctx) {
     <footer class="act-bar"><button type="button" class="btn ghost" data-act="view" data-v="${A.flow ? "work" : "choose"}">Back</button><button type="button" class="btn" data-act="finish">We're done</button></footer></main>`; };
 
   // ---------- Draw, keeping focus where it was ----------
-  const keyOf = (el) => (!el || el === document.body ? "" : el.id ? `#${CSS.escape(el.id)}` : el.dataset?.act ? ["act", "v", "s", "p"].filter((x) => el.dataset[x] != null).map((x) => `[data-${x}="${CSS.escape(el.dataset[x])}"]`).join("") : "");
+  const keyOf = (el) => (!el || el === document.body ? "" : el.id ? `#${CSS.escape(el.id)}` : el.dataset?.act ? ["act", "v", "s", "p"].filter((x) => el.dataset[x] != null).map((x) => `[data-${x}="${CSS.escape(el.dataset[x])}"]`).join("")
+    : el.dataset?.k ? `[data-k="${CSS.escape(el.dataset.k)}"][data-v="${CSS.escape(el.dataset.v ?? "")}"]` : ""); // data-k: a topic workspace's button (public/flows)
   const draw = (focus = keyOf(document.activeElement)) => {
     const scroll = dlg.querySelector(".act-in")?.scrollTop ?? 0;
     const bar = dlg.querySelector(":scope > .vb"); // the voice bar (voicebar.js) stays, listening, through every redraw

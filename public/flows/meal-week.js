@@ -25,6 +25,17 @@ export function shopping(s) {
   const buy = items.filter(([id]) => !s.have.includes(id));
   return { items, buy, extra: s.extra, total: buy.reduce((t, [, , p]) => t + p, 0) };
 }
+// Over budget: the one change of a planned meal (to another meal on the list, not leftovers) that saves the most. Or null.
+export function cheapSwap(s) {
+  const now = shopping(s).total;
+  let best = null;
+  s.days.forEach((id, i) => { if (!MEALS.some(([m]) => m === id) || id === "leftovers") return;
+    for (const [m, w] of MEALS) { if (m === id || m === "leftovers") continue;
+      const save = now - shopping({ ...s, days: s.days.map((d, j) => (j === i ? m : d)) }).total;
+      if (save > 0 && (!best || save > best.save)) best = { i, day: DAYS[i], from: meal(id, s)[1], to: m, toName: w, save }; } });
+  return best;
+}
+export const BUDGETS = [["2000", "£20"], ["2500", "£25"], ["3000", "£30"], ["3500", "£35"]];
 
 export const mealWeek = {
   id: "meal-week",
@@ -36,10 +47,18 @@ export const mealWeek = {
   init: () => ({ days: ["", "", "", "", "", "", ""], own: [], have: [], extra: [], budget: "", svc: "", printed: false, actions: [] }),
 
   view(s, ctx = {}) {
-    const sh = shopping(s), bud = pence(s.budget), svcs = fitting(ctx.services, "food"), svc = svcs.find((x) => x.id === s.svc);
+    const sh = shopping(s), bud = pence(s.budget), swap = bud && sh.total > bud ? cheapSwap(s) : null, svcs = fitting(ctx.services, "food"), svc = svcs.find((x) => x.id === s.svc);
     const opts = [...MEALS.map(([id, w]) => [id, w]), ...s.own.map((w, i) => [`own${i}`, w])];
     return `<div tabindex="-1" class="fl fl-meals">
-      <p class="fl-lead">Pick a meal for each day. The shopping list makes itself. Leftovers count as a meal.</p>
+      <p class="fl-lead">Pick a meal for 3 to 5 days, or the whole week. The shopping list makes itself. Leftovers count as a meal.</p>
+      <section class="fl-next" aria-labelledby="ml-money"><h2 id="ml-money">Your food money this week</h2>
+        ${chips("bud", BUDGETS, bud === null ? "" : String(bud), "Food money this week")}
+        ${field("ml-budget", "Or type your own amount", s.budget, 'maxlength="10" inputmode="decimal" placeholder="e.g. £25"')}
+        <p aria-live="polite"><b>Example total so far: ${esc(gbp(sh.total))}</b>${bud ? ` of ${esc(gbp(bud))}` : ""}.</p>
+        ${bud ? `<div class="fl-progress" aria-hidden="true"><i style="width:${Math.min(100, Math.round((100 * sh.total) / bud))}%"></i></div>` : ""}
+        ${bud && sh.total > bud ? `<p class="fl-fb">That's about ${esc(gbp(sh.total - bud))} over.${swap ? ` Cheap swap: ${esc(swap.day)}'s ${esc(lc(swap.from))} for ${esc(lc(swap.toName))} saves about ${esc(gbp(swap.save))}.` : " Try leftovers on one day."}</p>
+          ${swap ? `<button type="button" class="btn ghost" data-k="swap" data-v="${swap.i}">Make this swap</button>` : ""}` : bud && sh.total ? '<p class="fl-small">It fits. Well done.</p>' : ""}
+        <p class="muted fl-small">Prices are examples: made up, not real. Check in the shop.</p></section>
       <ul class="fl-days">${DAYS.map((d, i) => `<li class="fl-day"><label class="label" for="ml-${i}">${d}</label>
         <select id="ml-${i}"><option value="">Choose a meal</option>${opts.map(([id, w]) => `<option value="${esc(id)}"${s.days[i] === id ? " selected" : ""}>${esc(w)}</option>`).join("")}</select></li>`).join("")}</ul>
       <details class="fl-add"><summary>Add a meal you like</summary>
@@ -51,8 +70,6 @@ export const mealWeek = {
           return `<li>${got ? `<s>${esc(w)}</s>` : esc(w)} <span class="muted">${got ? "got it" : `about ${esc(gbp(p))} (example)`}</span> <button type="button" class="chip" data-k="have" data-v="${esc(id)}" aria-pressed="${got}" aria-label="I have ${esc(w)} at home">I have this</button></li>`; }).join("")}
           ${sh.extra.map((w, i) => `<li>${esc(w)} <span class="muted">price to check</span> <button type="button" class="btn ghost sm" data-k="delextra" data-v="${i}" aria-label="Remove ${esc(w)}">Remove</button></li>`).join("")}</ul>
         <p><b>Example total: about ${esc(gbp(sh.total))}</b>${sh.extra.length ? " plus your own things" : ""}.</p>
-        ${field("ml-budget", "Your food money this week (optional)", s.budget, 'maxlength="10" inputmode="decimal" placeholder="e.g. £25"')}
-        ${bud !== null && s.budget ? `<p class="pill ${sh.total > bud ? "AMBER" : "soft"}">${sh.total > bud ? `The example list is about ${esc(gbp(sh.total - bud))} more than ${esc(gbp(bud))}. Swap a meal or use leftovers.` : `The example list fits in ${esc(gbp(bud))}.`}</p>` : ""}
         <div class="row fl-row"><button type="button" class="btn ghost" data-k="print" data-v="">Print or save the plan and list</button></div>${printRow}</section>` : ""}
       <section class="fl-next" aria-labelledby="ml-help"><h2 id="ml-help">Food support (if you want it)</h2>
         ${svcs.length ? `<p class="muted fl-small">From the Services directory.</p>${chips("svc", svcs.map((x) => [x.id, x.name]), s.svc, "Food support")}`
@@ -73,6 +90,8 @@ export const mealWeek = {
     }
     if (k === "delextra") return s.extra.splice(Number(v), 1), "Removed.";
     if (k === "have") return (s.have = s.have.includes(v) ? s.have.filter((x) => x !== v) : [...s.have, v]), true;
+    if (k === "bud") { if (!BUDGETS.some(([b]) => b === v)) return; return (s.budget = s.budget === gbp(Number(v)) ? "" : gbp(Number(v))), true; }
+    if (k === "swap") { const w = cheapSwap(s); if (!w || String(w.i) !== v) return; s.days[w.i] = w.to; (s.swaps ??= []).push(`${w.from} to ${w.toName}`); return `Swapped. Saves about ${gbp(w.save)}.`; }
     if (k === "ml-budget") { if (v && pence(v) === null) return "Type the amount like £25, or leave it blank."; return (s.budget = v ? gbp(pence(v)) : ""), true; }
     if (k === "svc") { if (!fitting(ctx.services, "food").some((x) => x.id === v)) return; return (s.svc = s.svc === v ? "" : v), true; }
     if (k === "print") {
@@ -88,13 +107,15 @@ export const mealWeek = {
     if (planned.length) out.push({ text: `Meal plan: ${planned.map(([d, m]) => `${d} ${lc(m)}`).join("; ")}.`, who: "tenant", ref });
     const buy = [...sh.buy.map(([, w]) => lc(w)), ...sh.extra];
     if (buy.length) out.push({ text: `Shopping list (example prices only, not checked in a shop): ${list(buy)}.`, who: "both", ref });
-    if (s.budget) out.push({ text: `Food money for the week, their figure: ${s.budget}.`, who: "tenant", ref });
+    if (s.budget) out.push({ text: `Food money for the week, their figure: ${s.budget}. Example list about ${gbp(sh.total)}: ${sh.total > (pence(s.budget) ?? 0) ? "over" : "within"} it.`, who: "tenant", ref });
+    if (s.swaps?.length) out.push({ text: `Made cheap swaps to fit the money: ${list(s.swaps.map(lc))}.`, who: "tenant", ref });
     if (s.printed) out.push({ text: "Chose to print or save the meal plan and list.", who: "tenant", ref });
     return [...out, ...draftLines(s, ref)];
   },
   nextUp(s) {
-    const n = s.days.filter(Boolean).length;
-    if (n < 7) return `Pick a meal for ${DAYS[s.days.findIndex((d) => !d)]}.`;
+    const n = s.days.filter(Boolean).length, bud = pence(s.budget);
+    if (n >= 3 && bud && shopping(s).total > bud) return "Over the food money: try the cheap swap.";
+    if (n < 3) return `Pick a meal for ${DAYS[s.days.findIndex((d) => !d)]}.`;
     return s.printed ? "Agree when to go shopping." : "Print or save the shopping list.";
   },
 };

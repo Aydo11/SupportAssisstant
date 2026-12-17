@@ -96,3 +96,10 @@
 .fl-wxstrip{list-style:none;margin:0;padding:0;display:grid;gap:6px;grid-template-columns:repeat(auto-fit,minmax(44px,1fr))}
 .fl-wxstrip li{display:grid;justify-items:center;gap:2px;font-size:14px;color:var(--muted)}
 .fl-wxstrip .fl-art{width:44px;height:44px}
+/* Practice sorting games (sort-game.js) and quick feedback */
+.fl-piles{list-style:none;margin:0;padding:0;display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}
+.fl-piles li{border:2px dashed var(--line-strong);border-radius:var(--radius);padding:10px;min-height:48px;display:flex;justify-content:space-between;align-items:center;background:var(--soft)}
+.fl-tile[draggable=true]{cursor:grab}
+.fl-fb{margin:0;padding:8px 12px;border-radius:10px;background:var(--soft)}
+.fl-tile.is-have .fl-fb{background:var(--green-soft);color:var(--green-ink)}
+.fl-tile.is-need .fl-fb{background:var(--amber-soft);color:var(--amber-ink)}

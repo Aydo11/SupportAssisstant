@@ -57,9 +57,9 @@ test("Cheap meal week builds one shopping list, less what they have, with exampl
   tap(f, s, "have", "cheese"); assert.equal(shopping(s).buy.length, 3);
   assert.match(String(tap(f, s, "ml-budget", "lots")), /Type the amount/); tap(f, s, "ml-budget", "1");
   const html = f.view(s, sctx);
-  assert.match(html, /Example prices: made up/); assert.match(html, /more than £1/); assert.match(html, /Elm Pantry/);
+  assert.match(html, /Example prices: made up/); assert.match(html, /about £2\.15 over\. Cheap swap: Tuesday's jacket potato with beans for beans on toast/); assert.match(html, /Elm Pantry/);
   assert.deepEqual(f.lines(s).map((l) => l.text), ["Meal plan: Monday beans on toast; Tuesday jacket potato with beans.",
-    "Shopping list (example prices only, not checked in a shop): loaf of bread, tins of beans and bag of potatoes.", "Food money for the week, their figure: £1."]);
+    "Shopping list (example prices only, not checked in a shop): loaf of bread, tins of beans and bag of potatoes.", "Food money for the week, their figure: £1. Example list about £3.15: over it."]);
   assert.equal(f.nextUp(s), "Pick a meal for Wednesday.");
 });
 
