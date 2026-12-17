@@ -655,9 +655,16 @@ function museStrip({ el, where, ok, label, pageBox, say, pageState, pageOnly, is
     if (e.target.value === "off") { sparks = []; draw(); } else if (auto() && !sparks.length) fetchSparks(); else draw();
     el.querySelector(".muse-mode")?.focus();
   });
+  // "2 of 3" follows the row as it is swiped or stepped (scroll does not bubble, so listen on the way down).
+  el.addEventListener("scroll", (e) => {
+    const l = e.target, pos = el.querySelector(".muse-pos"), c = l.firstElementChild;
+    if (!l.classList?.contains("muse-list") || !pos || !c) return;
+    pos.textContent = `${Math.min(l.children.length, Math.round(l.scrollLeft / (c.offsetWidth + 8)) + 1)} of ${l.children.length}`;
+  }, true);
   el.addEventListener("click", async (e) => {
     const b = e.target.closest("button");
     if (!b) return;
+    if ("museStep" in b.dataset) { const l = el.querySelector(".muse-list"), c = l?.firstElementChild; return l?.scrollBy({ left: +b.dataset.museStep * ((c?.offsetWidth ?? 0) + 8), behavior: "smooth" }); }
     if ("museGo" in b.dataset) return museOnDemand({ mode: mode(), blocked: blocked() }) && fetchSparks();
     if (b.dataset.museUnpin) { const p = pinned(); p.splice(+b.dataset.museUnpin, 1); sessionStorage.setItem(`muse-pin:${visit}`, JSON.stringify(p)); return draw(); }
     const shown = showSparks(sparks, hidden()), i = +(b.dataset.museUse ?? b.dataset.museMore ?? b.dataset.museNot), s = shown[i];

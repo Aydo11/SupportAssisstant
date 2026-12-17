@@ -86,6 +86,6 @@ export function stripHtml({ mode = "on", sparks = [], loading = false, note = ""
     <label class="sr" for="muse-mode">Ideas setting</label><select id="muse-mode" class="muse-mode">${MODES.map(([k, l]) => `<option value="${k}"${k === mode ? " selected" : ""}>${l}</option>`).join("")}</select></div>
     ${pinned.length ? `<ul class="muse-pins" aria-label="Ideas you picked">${pinned.map((p, i) => `<li><span>${esc(p)}</span><button type="button" class="asst-tx" data-muse-unpin="${i}" aria-label="Done with: ${esc(p)}">✕</button></li>`).join("")}</ul>` : ""}
     ${loading ? `<p class="muted muse-wait" aria-busy="true">Thinking of ideas…</p>` : ""}
-    ${sparks.length ? `<ul class="muse-list">${sparks.map(sparkHtml).join("")}</ul><div class="muted muse-note">Ideas only, from the record and this screen. Check them. You decide.</div>` : ""}
+    ${sparks.length ? `<ul class="muse-list">${sparks.map(sparkHtml).join("")}</ul>${sparks.length > 1 ? `<div class="muse-nav"><button type="button" class="btn ghost sm" data-muse-step="-1" aria-label="Previous idea">‹</button><span class="muse-pos" aria-live="polite">1 of ${sparks.length}</span><button type="button" class="btn ghost sm" data-muse-step="1" aria-label="Next idea">›</button></div>` : ""}<div class="muted muse-note">Ideas only, from the record and this screen. Check them. You decide.</div>` : ""}
     ${note ? `<p class="muted muse-msg" role="status">${esc(note)}</p>` : ""}`;
 }

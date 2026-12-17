@@ -286,6 +286,7 @@ body:is(.asst-open,.asst-picking) .asst-target{outline:3px solid var(--brand);ou
 .muse-list{flex-direction:row;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;padding-bottom:2px}.muse-list::-webkit-scrollbar{display:none}
 .muse-list .muse-spark{flex:0 0 86%;scroll-snap-align:start}
 .muse-acts .asst-tx{margin-left:auto}
+.muse-nav{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:6px}.muse-nav .btn{min-width:40px;font-size:18px;line-height:1}.muse-pos{font-size:13px;color:var(--muted);min-width:4.5em;text-align:center}
 .muse-spark{background:var(--card);border:1px solid var(--line-strong);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:3px}
 .muse-kind{font-size:12px;font-weight:700;color:var(--brand-ink,var(--brand));text-transform:uppercase;letter-spacing:.03em}
 .muse-text{font-weight:600}
