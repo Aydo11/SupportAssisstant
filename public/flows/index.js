@@ -76,6 +76,8 @@ import { whatMatters } from "./what-matters.js";
 import { weekWeather } from "./week-weather.js";
 import { sortWorries } from "./sort-worries.js";
 import { backInTouch } from "./back-in-touch.js";
+import { billsSort, letterUrgent } from "./sort-game.js";
+import { interview } from "./interview.js";
 
 import { gpDentist } from "./gp-dentist.js";
 import { myMedicines } from "./my-medicines.js";
@@ -83,4 +85,4 @@ import { fromHospital } from "./from-hospital.js";
 import { repair } from "./repair.js";
 import { homeSafe } from "./home-safe.js";
 /** @type {Flow[]} */
-export const MORE_FLOWS = [documents, housing, healthAppt, essentials, community, bills, wellbeing, digital, rights, feedback, decide, share, people, debts, benefitCheck, moneyStopped, arrears, warning, warningSigns, safetyPlan, stayingSafer, triggers, bodyMap, isThisOk, whosHome, whereNow, hardDays, moveOn, licence, appointments, court, moneyTaken, overdose, gpDentist, myMedicines, fromHospital, repair, homeSafe, strengths, cv, workPay, mealWeek, getThere, goalSteps, whatMatters, weekWeather, sortWorries, backInTouch];
+export const MORE_FLOWS = [documents, housing, healthAppt, essentials, community, bills, wellbeing, digital, rights, feedback, decide, share, people, debts, benefitCheck, moneyStopped, arrears, warning, warningSigns, safetyPlan, stayingSafer, triggers, bodyMap, isThisOk, whosHome, whereNow, hardDays, moveOn, licence, appointments, court, moneyTaken, overdose, gpDentist, myMedicines, fromHospital, repair, homeSafe, strengths, cv, workPay, mealWeek, getThere, goalSteps, whatMatters, weekWeather, sortWorries, backInTouch, billsSort, letterUrgent, interview];
