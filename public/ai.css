@@ -222,7 +222,7 @@ body:is(.asst-open,.asst-picking) .asst-target{outline:3px solid var(--brand);ou
 .ai-box-btn:is(:hover,:focus-visible),.ai-box-btn:has(+ :is(textarea,input):is(:hover,:focus)){opacity:1;pointer-events:auto}
 .ai-box-btn:hover{background:var(--brand-soft)}
 /* Phones and touch screens: always shown, on its own line just above the box at the right (boxai.js leaves its place to the page) */
-@media (pointer:coarse),(max-width:599px){.ai-box-btn{position:relative;opacity:1;pointer-events:auto;display:flex;width:max-content;max-width:100%;margin:0 0 6px auto;height:48px;padding:0 16px 0 12px;font-size:15px}}
+@media (pointer:coarse),(max-width:599px){.ai-box-btn{position:relative;opacity:1;pointer-events:auto;display:flex;width:max-content;max-width:100%;margin:0 auto 6px 0;height:48px;padding:0 16px 0 12px;font-size:15px}}
 /* A wider invisible tap area round the AI button, so it is easy to hit */
 .ai-box-btn::before{content:"";position:absolute;inset:-8px -6px}.ai-box-btn .ico,.ai-box-btn svg{width:18px;height:18px}
 .ai-box-btn:active{transform:scale(.96)}
@@ -298,3 +298,12 @@ body:is(.asst-open,.asst-picking) .asst-target{outline:3px solid var(--brand);ou
 @media (max-width:599px){.muse-acts .btn,.muse-go,.muse-mode{min-height:44px}}
 .asst-think[aria-pressed="true"]{background:var(--brand-soft);border-color:var(--brand);font-weight:700}
 .asst-think{align-self:flex-start;margin-top:4px}
+
+/* The talking bar (mic.js talkBar): shows the microphone is on and hearing, then that the words are being written. */
+.mic-bar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:6px 0 0;padding:8px 12px;border-radius:10px;background:var(--red-soft);color:var(--red-ink);font-size:14px}
+.mic-bar .muted{color:inherit;opacity:.8}
+.mic-dot{width:10px;height:10px;border-radius:50%;background:var(--red);animation:asst-pulse 1.2s infinite}
+.mic-lvl{display:inline-flex;align-items:center;gap:3px;height:20px}.mic-lvl i{display:block;width:4px;height:20px;border-radius:2px;background:var(--red);transform:scaleY(.25);transition:transform 80ms linear}
+.mic-bar.writing{background:var(--brand-soft);color:var(--brand-ink,var(--brand))}
+.mic-spin{width:14px;height:14px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:spin .8s linear infinite}
+@media (prefers-reduced-motion:reduce){.mic-dot,.mic-spin{animation:none}}

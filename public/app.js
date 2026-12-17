@@ -2889,6 +2889,8 @@ async function attemptPage(id) {
       <div class="muted">It goes on Today and on ${esc(name)}'s Get ready as a next step.</div>`)}
     ${step(5, "Check and save", `<div class="note-text" id="av-note"></div>
       <label for="av-line">Add a line (optional)</label><input id="av-line" maxlength="500" placeholder="e.g. Curtains closed, lights off">
+      <label for="av-proof">Add proof (optional)</label><input type="file" id="av-proof" accept="image/*,application/pdf" aria-describedby="av-proof-h">
+      <div class="muted" id="av-proof-h">For example a photo of the card you left, or your call log. It is saved in Proofs with this missed visit.</div>
       <p class="muted">Signed by <b>${esc(user().name)}</b>. Once saved it can't be changed: a correction is added as a late entry.</p>`)}
     <div id="av-msg" role="alert"></div>
     <div class="cta av-nav"><button type="button" class="btn ghost" id="av-back" hidden>Back</button><button type="button" class="btn" id="av-go">Next</button><button class="btn" id="av-save" hidden>Save missed visit</button></div>
@@ -2960,8 +2962,11 @@ async function attemptPage(id) {
     if (at !== 5) return $("#av-go").click(); // Enter in a box moves on, it never saves early
     try {
       const out = await api("/api/missed", { id, date: $("#av-date").value, mode: val("av-mode"), reason: $("#av-line").value, attempt: ans() });
+      // The proof goes in after the visit is saved, linked to it. If it fails, the missed visit is still on file.
+      const f = $("#av-proof").files[0];
+      const proofFailed = f && await api("/api/proofs", { id, name: f.name, type: f.type, data: await readFile(f), by: user().name, noteId: out.noteId }).then(() => false, () => true);
       await load();
-      toast(out.managerTold ? `Saved. It is on ${out.managerTold.name}'s list as Urgent.` : "Saved");
+      toast(proofFailed ? "Saved, but the proof did not upload. Add it from Proofs." : out.managerTold ? `Saved. It is on ${out.managerTold.name}'s list as Urgent.` : "Saved");
       location.hash = `#/visit/${id}/${out.noteId}`;
     } catch (err) { $("#av-msg").innerHTML = `<div class="alert">${esc(err.offline ? "No signal, so it is not saved yet. Keep this page open and try again when you have signal." : err.message)}</div>`; }
   };

@@ -29,14 +29,16 @@ export function boxAi({ ok, label, page, say, write, kindOf, ask, canUse }) {
         b.onclick = () => start(x);
         x.before(b);
       }
-      // Named by what it does: an empty box gets help to write; a box with words gets them fixed.
-      const what = x.value.trim() ? "Fix this" : "Help me write";
+      // Named by what it does: an empty box gets help to write; a box with words gets them built on.
+      const what = x.value.trim() ? "Elaborate" : "Help me write";
       if (b.lastElementChild.textContent !== what) { b.lastElementChild.textContent = what; b.setAttribute("aria-label", `${what} with AI: ${label(x)}`); }
       const off = !x.offsetParent || x.classList.contains("ai-hide");
       if (b.hidden !== off) b.hidden = off;
       // Laptop: over the box's top-right edge. Phone (ai.css): it sits on its own line above the box, so no place is set.
       const over = !off && getComputedStyle(b).position === "absolute";
-      Object.assign(b.style, over ? { top: `${x.offsetTop - b.offsetHeight + 3}px`, left: `${x.offsetLeft + x.offsetWidth - b.offsetWidth - 8}px` } : { top: "", left: "" });
+      // A microphone beside the box keeps its own space: the button moves left of it.
+      const mic = x.parentElement?.querySelector(":scope > [data-mic], :scope > .lv-mic"), gap = mic?.offsetParent ? mic.offsetWidth + 12 : 0;
+      Object.assign(b.style, over ? { top: `${x.offsetTop - b.offsetHeight + 3}px`, left: `${x.offsetLeft + x.offsetWidth - b.offsetWidth - 8 - gap}px` } : { top: "", left: "" });
     }
   };
   let queued = 0;
@@ -65,6 +67,8 @@ export function boxAi({ ok, label, page, say, write, kindOf, ask, canUse }) {
       <div class="ai-p-out" hidden></div>
       <div class="ai-p-acts"></div>`;
     const q = bar.querySelector("textarea"), acts = bar.querySelector(".ai-p-acts"), out = bar.querySelector(".ai-p-out"), work = bar.querySelector(".ai-p-work");
+    // "Elaborate": the request is filled in for them, so one more tap writes it out fuller. They can change it first.
+    if (had.trim()) q.value = "Elaborate: write this out more fully, using only what is already here. Add no new facts.";
     // The prompt is not part of the page's form: its typing must not reach the page's autosave or shortcuts.
     for (const t of ["input", "change", "keydown", "keyup"]) bar.addEventListener(t, (e) => e.stopPropagation());
     let m = null, state = "", answers = []; // answers: quick answers so far, each Add and rewrite sends them all

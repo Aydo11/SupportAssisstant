@@ -31,9 +31,9 @@ test("the AI is explained once, in plain words, the first time a worker taps an 
   assert.match(src("./public/app.js"), /^aiIntroOnce\(\);/m);
 });
 
-test("each AI button says what it does: Help me write / Fix this, Write it out fully, Ask for help", () => {
+test("each AI button says what it does: Help me write / Elaborate, Write it out fully, Ask for help", () => {
   const app = src("./public/app.js"), box = src("./public/boxai.js");
-  assert.match(box, /x\.value\.trim\(\) \? "Fix this" : "Help me write"/);
+  assert.match(box, /x\.value\.trim\(\) \? "Elaborate" : "Help me write"/);
   assert.doesNotMatch(box, /<span>AI<\/span>/);
   assert.match(app, />Write it out fully<\/button>/);
   assert.doesNotMatch(app, />Elaborate( my answers)?<\/button>/);
