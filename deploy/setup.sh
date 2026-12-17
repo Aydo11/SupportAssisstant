@@ -51,6 +51,8 @@ fi
 
 echo "== 5. Settings file (the AI key goes here)"
 [ -f /etc/pathway/pathway.env ] || install -m 600 "$APP/deploy/pathway.env.example" /etc/pathway/pathway.env
+# The key that locks two-step sign-in secrets (twostep.js). Made once; never changed, or everyone's two-step must be reset.
+grep -q '^PATHWAY_KEY=.' /etc/pathway/pathway.env || echo "PATHWAY_KEY=$(openssl rand -hex 32)" >> /etc/pathway/pathway.env
 
 echo "== 6. Backup key"
 if [ ! -f /etc/pathway/backup-public.pem ]; then

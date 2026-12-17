@@ -772,10 +772,19 @@ form.login-card{animation:up .35s cubic-bezier(.2,.8,.2,1) both}
 .dots{display:flex;gap:6px}.dots i{width:8px;height:8px;border-radius:3px;background:var(--line-strong);transition:width .2s}
 .dots i.done{background:var(--brand)}.dots i.on{width:22px;background:var(--brand)}
 .tour-ico{display:grid;place-items:center;width:56px;height:56px;border-radius:16px;background:var(--brand-soft);color:var(--brand-text)}
-.tour h1:focus{outline:none}
+.tour h1:focus,.login-card h1:focus{outline:none}
 .tour-go{display:flex;gap:10px}.tour-go .login-go{flex:1}.tour-go .ghost{min-height:52px;font-size:16px;border-radius:12px}
 .login .linkish{align-self:center;background:none;border:0;min-height:40px;padding:0 10px;color:var(--brand-text);font:600 15px var(--font);cursor:pointer;border-radius:8px}
 .login .linkish:hover{background:var(--hover)}
+/* Two-step sign-in (login.js): set-up steps, the QR code (always dark on white, so phones can read it), backup codes */
+.ts-steps{margin:0;padding-left:22px;display:grid;gap:12px;line-height:1.5}
+.ts-qr{margin:10px 0 4px;width:200px;max-width:100%;padding:8px;background:#fff;border-radius:12px;border:1px solid var(--line)}.ts-qr svg{display:block;width:100%;height:auto}
+.ts-more summary{cursor:pointer;color:var(--brand-text);font-weight:600;min-height:44px;display:flex;align-items:center}
+.ts-keyrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.ts-key,.ts-codes code{font:600 16px/1.4 ui-monospace,Consolas,monospace;letter-spacing:.04em;overflow-wrap:anywhere}
+.login-card input.ts-code{font:600 22px ui-monospace,Consolas,monospace;letter-spacing:.15em}
+.ts-codes{margin:0;padding:12px 12px 12px 36px;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px 18px;background:var(--bg);border-radius:12px;border:1px solid var(--line)}
+@media print{body.signed-out .login{min-height:0;background:none}body.signed-out .login-head,body.signed-out .login-note,.ts-backups .row,.ts-backups .check,.ts-backups .login-go{display:none!important}}
 /* Welcome card after signing in: sits over the app (loading underneath) until Continue. Animated from login.js. */
 .welcome{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:16px;overflow:auto;
   background:color-mix(in srgb,var(--bg) 72%,transparent);backdrop-filter:blur(6px)}

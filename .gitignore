@@ -11,3 +11,4 @@ data/day-audits.jsonl
 data/*.tmp
 data/pathway.db*
 data/*.migrated
+data/twostep.key
