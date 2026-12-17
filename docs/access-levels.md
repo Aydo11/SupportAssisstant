@@ -133,6 +133,14 @@ option:* only within the same organisation, or only with their manager.
 **CHOICE: people can only delete their own messages.** *Other option:* managers and admins can also remove other people's
 messages from chats they manage.
 
+## Lone working
+
+- **Workers** (and anyone who visits) start, extend and end only their own visits, and send Help only on their own visit.
+- **Managers** see their own team's visits, alerts and log, and answer their team's alerts. **Admins and the auditor** see everyone's.
+- The location is taken once, only when Help is sent, and only if the phone allows it. Nothing is tracked outside a visit.
+- Pathway never rings 999. The manager decides, using the out-of-hours steps the admin writes in Settings.
+- Every start, added time, end, overdue check, help message, location and answer is added to the lone working log. Nothing in it is changed or deleted.
+
 ## The file access log
 
 Every time someone **other than the tenant's key worker** opens a tenant's file, downloads a proof or form, or uses the file

@@ -13,7 +13,7 @@ import { DatabaseSync } from "node:sqlite";
 import { existsSync, readFileSync, renameSync } from "node:fs";
 import { join } from "node:path";
 
-export const LOGS = new Set(["_accessLog", "_aiLog", "_chatLog", "_staffLog", "_settingsLog", "_bulkLog", "_recEvents"]);
+export const LOGS = new Set(["_accessLog", "_aiLog", "_chatLog", "_staffLog", "_settingsLog", "_bulkLog", "_recEvents", "_loneLog"]);
 export const HISTORY = ["notes", "auditHistory", "lateEntries"];
 const NEVER_CHANGED = "Records are never edited or deleted. Add a LATE ENTRY with today's date, your name and the reason.";
 

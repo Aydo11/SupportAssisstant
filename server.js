@@ -69,6 +69,7 @@ import { weekReport, mondayOf, lastWeek } from "./weekly.js";
 import { planOp, planView, planLine, activePlan } from "./public/staffplan.js";
 import { checkReview, saveReview, signOffReview, lateEntry, afterReview } from "./public/review.js";
 import { folderOp, folderList } from "./folders.js";
+import { tick as loneTick, board as loneBoard, visitsOf, addressOf, minsOk, logRows as loneRows, statusOf as alertStatus, DEFAULT_MINS } from "./lonework.js";
 import { TRANSCRIPT_HEAD } from "./public/live.js";
 // The recap without any live transcript lines: those reach the AI only through Write my note (/api/tell).
 const ownTell = (t) => String(t ?? "").split(TRANSCRIPT_HEAD)[0].trim();
@@ -171,6 +172,15 @@ const remindSign = () => {
   }
   return open.length;
 };
+// Lone working (lonework.js): one append-only list. The minute check gives an overdue worker their "Are you OK?" prompt, then,
+// 15 minutes on with no answer, a red alert for their manager. It runs on every lone-working request too, so a page never waits a minute.
+store._loneLog ??= [];
+const LONE_MINS = (DEMO && Number(process.env.LONE_DEMO_MINS)) || DEFAULT_MINS; // demo only: a short visit, to try the "Are you OK?" prompt
+const loneCheck = () => { const add = loneTick(store._loneLog); if (add.length) { store._loneLog.push(...add); writeStore(); } };
+setInterval(() => { try { loneCheck(); } catch (e) { console.error(e); } }, 60e3).unref();
+const loneAdd = (e) => { store._loneLog.push({ at: new Date().toISOString(), ...e }); writeStore(); return e; };
+const myVisit = (me, id) => { const v = visitsOf(store._loneLog).get(String(id ?? "")); if (!v || v.worker !== me.name) bad("That visit is not one of yours."); return v; };
+const canSeeWorker = (me) => (w) => me.see({ worker: w });
 setInterval(() => { try { const before = JSON.stringify(store._todos ?? {}); remindSign(); if (JSON.stringify(store._todos ?? {}) !== before) save(); } catch {} }, 60e3).unref();
 // Nothing imported from RoomMatch goes to the AI until an admin records that the DPIA is signed off (Settings). Every AI call passes here.
 const NO_AI_IMPORT = "The AI is off for records imported from RoomMatch until the DPIA is signed off.";
@@ -872,8 +882,10 @@ const routes = {
     const checkMode = checkModeOf(b.checkMode ?? store._settings.checkMode);
     // liveTranscript: a session's optional live transcript (voicebar.js). OFF unless an admin turns it on. [DPIA] not for real tenants until signed off.
     const liveTranscript = b.liveTranscript === undefined ? store._settings.liveTranscript === true : b.liveTranscript === true;
-    store._settings = { ...store._settings, contactDays, caseloadTarget, dpiaSignedOff, onCall, signWithinMins, checkMode, liveTranscript };
-    store._settingsLog.push({ contactDays, caseloadTarget, dpiaSignedOff, onCall, signWithinMins, checkMode, liveTranscript, by: me.name, at: new Date().toISOString() });
+    // outOfHours: what a manager does when a lone-working alert is escalated (lonework.js). Written by the admin, never made up.
+    const outOfHours = b.outOfHours === undefined ? store._settings.outOfHours ?? "" : String(b.outOfHours).trim().slice(0, 1500);
+    store._settings = { ...store._settings, contactDays, caseloadTarget, dpiaSignedOff, onCall, outOfHours, signWithinMins, checkMode, liveTranscript };
+    store._settingsLog.push({ contactDays, caseloadTarget, dpiaSignedOff, onCall, outOfHours, signWithinMins, checkMode, liveTranscript, by: me.name, at: new Date().toISOString() });
     setContact(); save(); return store._settings;
   },
   // Settings → Services. Everyone reads it (the Session guide uses it); managers and admins change it; only admins import.
@@ -1879,6 +1891,60 @@ BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[
     }
     return { dry, ...out };
   },
+  // Lone working. Start: on the session screen (liveview.js). Starting again with the same tenant gives back the open visit.
+  "POST /api/lone/start": (r, _, __, me) => {
+    loneCheck();
+    const open = [...visitsOf(store._loneLog).values()].find((v) => !v.endedAt && v.worker === me.name && v.residentId === r.id);
+    if (open) return open;
+    const visit = randomUUID(), dueAt = new Date(Date.now() + LONE_MINS * 6e4).toISOString();
+    loneAdd({ kind: "start", visit, worker: me.name, residentId: r.id, resident: r.name, address: addressOf(r, propOf(r)), dueAt });
+    return visitsOf(store._loneLog).get(visit);
+  },
+  // +30 min or +1 hour, from the chips or "I'm safe, add 30 min". From now if the visit is already past its end.
+  "POST /api/lone/extend": (_, b, __, me) => {
+    const v = myVisit(me, b.visit), mins = minsOk(b.mins) ?? bad("Add 30 minutes or 1 hour.");
+    if (v.endedAt) bad("This visit has ended.");
+    const dueAt = new Date(Math.max(Date.now(), Date.parse(v.dueAt)) + mins * 6e4).toISOString();
+    loneAdd({ kind: "extend", visit: v.id, worker: me.name, mins, dueAt });
+    return visitsOf(store._loneLog).get(v.id);
+  },
+  // Finish visit (how: finished) or "I've left safely" (how: left). Ending again changes nothing.
+  "POST /api/lone/end": (_, b, __, me) => {
+    const v = myVisit(me, b.visit);
+    if (!v.endedAt) loneAdd({ kind: "end", visit: v.id, worker: me.name, how: b.how === "finished" ? "finished" : "left" });
+    return visitsOf(store._loneLog).get(v.id);
+  },
+  // The discreet Help: a red alert for the manager now. The location comes after, once, if the phone allows it.
+  "POST /api/lone/help": (_, b, __, me) => {
+    const v = myVisit(me, b.visit), alert = randomUUID();
+    loneAdd({ kind: "alert", visit: v.id, worker: me.name, alert, reason: "sos" });
+    return { ok: true, alert };
+  },
+  "POST /api/lone/location": (_, b, __, me) => {
+    const v = myVisit(me, b.visit), lat = Number(b.lat), lng = Number(b.lng), accuracy = Math.round(Number(b.accuracy) || 0);
+    if (!v.alerts.some((a) => a.id === b.alert)) bad("That help message is not on this visit.");
+    if (!(Math.abs(lat) <= 90 && Math.abs(lng) <= 180)) bad("That location could not be read.");
+    if (v.alerts.find((a) => a.id === b.alert).location) return { ok: true }; // once only
+    loneAdd({ kind: "location", visit: v.id, worker: me.name, alert: b.alert, lat, lng, accuracy });
+    return { ok: true };
+  },
+  // The worker's own open visits, with the server's clock: late ones get "Are you OK?".
+  "GET /api/lone/mine": (_, __, ___, me) => { loneCheck(); return loneBoard(store._loneLog, (w) => w === me.name).out; },
+  // Managers and admins: their team's visits now and open alerts (access.js: a manager sees their team).
+  "GET /api/lone/now": (_, __, ___, me) => { loneCheck(); return { ...loneBoard(store._loneLog, canSeeWorker(me)), outOfHours: store._settings.outOfHours ?? "", onCall: store._settings.onCall ?? "" }; },
+  "POST /api/lone/respond": (_, b, __, me) => {
+    const outcome = ["safe", "escalated"].includes(b.outcome) ? b.outcome : bad('Pick "Contacted, safe" or "Escalated".');
+    const v = [...visitsOf(store._loneLog).values()].find((x) => x.alerts.some((a) => a.id === b.alert));
+    if (!v || !canSeeWorker(me)(v.worker)) bad("That alert is not for your team.");
+    if (alertStatus(v.alerts.find((a) => a.id === b.alert)) === "safe") bad("This alert is already closed.");
+    loneAdd({ kind: "response", visit: v.id, worker: v.worker, alert: b.alert, outcome, by: me.name });
+    if (outcome === "safe" && !v.endedAt) loneAdd({ kind: "end", visit: v.id, worker: v.worker, how: "manager", by: me.name }); // safe and off the visit
+    return { ok: true, outcome, outOfHours: store._settings.outOfHours ?? "", onCall: store._settings.onCall ?? "" };
+  },
+  "GET /api/lone/log": (_, __, url, me) => {
+    const q = Object.fromEntries(url.searchParams), see = canSeeWorker(me);
+    return { rows: loneRows(store._loneLog, see, q).slice(0, 500), workers: [...new Set(store._loneLog.map((e) => e.worker))].filter(see).sort() };
+  },
   "GET /api/dashboard": (_, __, ___, me) => {
     const rows = current().filter((r) => me.see(r)).map((r) => ({ r, s: state(r.id) }));
     const notes = rows.flatMap(({ r }) => shapeFor(me, { notes: allNotes(r) }).notes.map((n) => ({ ...n, resident: r.name, id: r.id }))).sort((a, b) => a.date.localeCompare(b.date));
@@ -2466,7 +2532,7 @@ createServer((req, res) => used.run(new Set(), async () => {
       if (pickUp && store[resident.id]?.session && store[resident.id].session.worker !== me.name) return send(409, { error: `${store[resident.id].session.worker} already has a session open with ${resident.name}.` });
       if (resident && !pickUp && !me.see(resident)) return send(403, { error: NOT_YOURS });
       if (resident) opened(resident, `Used ${url.pathname.replace("/api/", "")}`);
-      if (req.method === "POST" && !resident && !["/api/residents", "/api/services", "/api/properties", "/api/import", "/api/roommatch", "/api/folders", "/api/staffplan", "/api/intake/read", "/api/sort", "/api/intake/save", "/api/guided/list", "/api/guided/save", "/api/guided/discard", "/api/guided/questions", "/api/guided/draft", "/api/elaborate", "/api/day/run", "/api/worker/signoff", "/api/staff-photo", "/api/staff", "/api/settings", "/api/login", "/api/logout", "/api/password", "/api/account", "/api/rsl/settings", "/api/form-sets", "/api/rsl/request", "/api/rsl/reply", "/api/mytodos", "/api/requests/raise", "/api/requests/withdraw", "/api/requests/match", "/api/requests/send", "/api/requests/grant", "/api/rsl/council", "/api/views", "/api/bulk", "/api/weekly/summary"].includes(url.pathname) && !NO_RESIDENT.has(url.pathname) && !url.pathname.startsWith("/api/chats/")) return send(404, { error: "Unknown resident" });
+      if (req.method === "POST" && !resident && !["/api/residents", "/api/services", "/api/properties", "/api/import", "/api/roommatch", "/api/folders", "/api/staffplan", "/api/intake/read", "/api/sort", "/api/intake/save", "/api/guided/list", "/api/guided/save", "/api/guided/discard", "/api/guided/questions", "/api/guided/draft", "/api/elaborate", "/api/day/run", "/api/worker/signoff", "/api/staff-photo", "/api/staff", "/api/settings", "/api/login", "/api/logout", "/api/password", "/api/account", "/api/rsl/settings", "/api/form-sets", "/api/rsl/request", "/api/rsl/reply", "/api/mytodos", "/api/requests/raise", "/api/requests/withdraw", "/api/requests/match", "/api/requests/send", "/api/requests/grant", "/api/rsl/council", "/api/views", "/api/bulk", "/api/weekly/summary", "/api/lone/extend", "/api/lone/end", "/api/lone/help", "/api/lone/location", "/api/lone/respond"].includes(url.pathname) && !NO_RESIDENT.has(url.pathname) && !url.pathname.startsWith("/api/chats/")) return send(404, { error: "Unknown resident" });
       if (req.method === "POST" && resident && isArchived(resident) && !OPEN_WHEN_ARCHIVED.has(url.pathname)) return send(409, { error: `${resident.name} moved out on ${new Date(store[resident.id].archived.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}. Their file is read-only.` });
       return send(200, await handler(resident, body, url, me, res));
     }

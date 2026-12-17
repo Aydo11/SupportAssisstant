@@ -36,6 +36,10 @@ export const ROUTE_ROLES = {
    "GET /api/assistant/chats": READERS, "GET /api/assistant/chat": READERS, "POST /api/assistant/chats": READERS, "POST /api/assistant/apply": READERS, // Apply re-checks the real route's own rule (server.js callRoute) // assistant chat: no RSL or agent (no names, no note text)
   "POST /api/search": ALL, "POST /api/digest": ALL, "POST /api/ai/outcome": ALL, // the RSL gets counts and initials, the agent no note text
   "GET /api/dashboard": PEOPLE,
+  // Lone working (lonework.js): anyone who visits tenants starts, extends, ends and asks for help on their own visits;
+  // managers see their team's visits and alerts and answer them, admins (and the auditor, who has a manager's rights) everyone's.
+  ...Object.fromEntries(["POST /api/lone/start", "POST /api/lone/extend", "POST /api/lone/end", "POST /api/lone/help", "POST /api/lone/location", "GET /api/lone/mine"].map((r) => [r, FILE_WRITERS])),
+  "GET /api/lone/now": LEADS, "POST /api/lone/respond": LEADS, "GET /api/lone/log": LEADS,
   // Residents list at scale (caseload.js): names, rooms and figures, never note text. Bulk changes: leads only, each tenant checked by canSee.
   "GET /api/progress": LEADS, "POST /api/growth": FILE_WRITERS, // Progress team view (figures and flags, names for staff); the growth tree settings
   "GET /api/caseload": PEOPLE, "GET /api/views": PEOPLE, "POST /api/views": PEOPLE, "POST /api/bulk": LEADS,

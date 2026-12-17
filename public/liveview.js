@@ -26,7 +26,8 @@ import { openWatch } from "/watchview.js"; // Watch and try: optional practice c
 import { videosFor } from "/videolib.js";
 import { pickServices } from "/guide.js";
 import { voiceBar, speak } from "/voicebar.js"; // Dictate, Command and (if the organisation allows) a live transcript
-import { adviceFor, adviceHtml, aiAdviceHtml, aiWorthAsking } from "/advice.js"; // advice as you go: a short card when an answer, quote or note is saved
+import { adviceFor, adviceHtml, aiAdviceHtml, aiWorthAsking } from "/advice.js";
+import { visitStrip } from "/lonework.js"; // lone working: visit end time, I've left safely, and the discreet Help // advice as you go: a short card when an answer, quote or note is saved
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const hm = (iso) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
@@ -75,7 +76,8 @@ export function livePage(app, ctx) {
       <button type="button" class="lv-cap lv-note" data-cap="note">${icon("note")}<span>Note</span></button>
       ${pcard ? `<button type="button" class="lv-cap lv-tool" data-tool="lv-about-on" aria-pressed="false">${icon("person")}<span>About ${esc(first)}</span></button>` : ""}
       <button type="button" class="lv-cap" data-tool-tasks>${icon("list")}<span>All tasks</span></button>
-      <button type="button" class="lv-cap lv-tool" data-tool="lv-voice-on" aria-pressed="false">${MIC}<span>Voice commands</span></button>`;
+      <button type="button" class="lv-cap lv-tool" data-tool="lv-voice-on" aria-pressed="false">${MIC}<span>Voice commands</span></button>
+      <button type="button" class="lv-cap" data-lw-help>${icon("info")}<span>Help</span></button>`;
   app.innerHTML = `<div class="live" id="live">
     <header class="lv-top"><a class="icon-btn" href="#/prep/${esc(r.id)}" aria-label="Back to Get ready">${icon("back")}</a>
       <div class="grow lv-who"><div class="lv-name"><b>${esc(r.name)}</b></div><div class="muted lv-sub">${esc([r.prep.mainFocus, r.room].filter(Boolean).join(" · "))}</div><div class="draft-status muted" id="draft-status" role="status"></div></div>
@@ -85,7 +87,7 @@ export function livePage(app, ctx) {
         ${matN ? `<button type="button" class="lv-mats" id="lv-mats" aria-haspopup="dialog" aria-label="Materials (${matN})">${icon("list", 18)}<span>Materials (${matN})</span></button>` : ""}
         <button type="button" data-open-guide>${icon("note")}<span>Guide for this stage</span></button>
         <a class="lv-skip" href="#/session/${esc(r.id)}/tell">Skip to write-up</a></div></details></header>
-    <div id="lv-time"></div>
+    <div id="lv-time"></div><div id="lv-visit"></div>
     <div id="lv-voice"></div><div class="sr" role="status" id="lv-adv-say"></div>
     <input type="file" id="lv-cam" accept="image/*" capture="environment" class="sr" data-nokeep aria-label="Take a photo for their Proofs">
     <input type="file" id="lv-file" accept="application/pdf,image/png,image/jpeg,image/webp" multiple class="sr" data-nokeep aria-label="Upload a file for their Proofs, like a budget they made">
@@ -110,6 +112,9 @@ export function livePage(app, ctx) {
       L.next.push({ text: t, who: ownerName(x.owner), due: x.due ?? "", idea: "together" }); saved.store(); toast("Added to What we agreed");
       if (tasks[L.at]?.kind === "agree" && !L.end) drawTask(false); } });
   ctx.draftStatus();
+  // Lone working: the visit starts with this screen (not again after Finish), and ends with Finish visit or I've left safely.
+  const lone = visitStrip($("#lv-visit"), { api, id: r.id, toast, ended: !!L.end });
+  root.querySelectorAll("[data-lw-help]").forEach((b) => (b.onclick = () => lone.help()));
 
   // Keep the screen on while the session runs, if the browser allows it. If not, nothing else changes.
   let lock = null;
@@ -647,7 +652,7 @@ export function livePage(app, ctx) {
   const finish = async () => {
     try { if (ctx.offline()) throw { offline: true }; L.end = (await api("/api/session-end", { id: r.id })).endedAt; L.endOnPhone = false; }
     catch (err) { if (!err.offline) return toast(err.message); L.end = now(); L.endOnPhone = true; } // shortcut: the phone's end time stays in the draft only; send it to /api/session-end on sync if the server ever needs it
-    store(); drawSummary();
+    store(); lone.end("finished"); drawSummary();
   };
   const drawSummary = () => {
     const n = (k) => tasks.filter((t) => out(t)?.s === k).length, caps = (k) => L.caps.filter((c) => c.k === k);
@@ -679,7 +684,7 @@ export function livePage(app, ctx) {
     drawStages();
     if (!reduced()) { body.querySelector(".lv-fin")?.animate([{ transform: "scale(.5)", opacity: 0 }, { transform: "scale(1.15)", opacity: 1 }, { transform: "scale(1)", opacity: 1 }], { duration: 300, easing: "cubic-bezier(.2,.8,.2,1)" });
       [...body.querySelectorAll(".lv-sum > *")].slice(1, 8).forEach((el, k) => el.animate([{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: 220, delay: 120 + k * 50, fill: "backwards" })); }
-    $("#lv-resume").onclick = () => { delete L.end; delete L.endOnPhone; store(); drawTask(); };
+    $("#lv-resume").onclick = () => { delete L.end; delete L.endOnPhone; store(); lone.start(); drawTask(); };
     $("#lv-later").onclick = () => toast("Saved as a draft. Write it up from Today or the resident's page.");
     $("#lv-write").onclick = e => {
       if ($("#tell-card")?.dataset.listening) return toast("Stop dictation and check your recap first.");
