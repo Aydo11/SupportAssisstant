@@ -1,7 +1,10 @@
 // Progress: the profile section (staff), the team view by worker (managers, auditors, admins), and the growth tree's settings.
 // Every figure is counted in code from signed notes (outcomes.js). The tree's facts are here as plain numbers too.
 import { stepEvents, independence, independenceLine, progress, progressFlags, treeParts, treeOn, WINDOWS, TEAM_SORTS, MIN_STEPS } from "./outcomes.js";
-import { treeHtml } from "./growth.js";
+import { treeHtml, growthPlus, residentViewHtml, growIn, countsOf } from "./growth.js";
+import { streaksOn, certsOn, certChoices, certHtml } from "./growthplus.js";
+import { printDoc } from "./actions.js";
+import { ask } from "./ask.js";
 import { exportBlocks } from "./pdfwrite.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -27,28 +30,61 @@ export function progressPanel(r, { today, canEdit }) {
     ${it.scores.length ? `<div class="muted">Risk score over time: ${it.scores.map((s) => `${s.score}/10 (${esc(nice(s.date))})`).join(" → ")}</div>` : ""}
     ${it.outcomes.length ? `<details><summary>${plural(it.outcomes.length, "outcome")} reached</summary><ul class="rpo-list">${[...it.outcomes].reverse().map((o) => `<li>${esc(o.text)} <a class="muted" href="${noteHref(r)(o.noteId)}">${esc(nice(o.date))}</a></li>`).join("")}</ul></details>` : `<div class="muted">No outcome reached yet.</div>`}</div>`
     : `<div class="pg-item pg-none"><b>${esc(it.name)}</b> <span class="muted">No sessions or steps on this yet.</span></div>`;
-  const tree = treeCard(r, parts, canEdit);
+  const tree = treeCard(r, parts, canEdit, today);
   return `${ind}${flagCard}<section class="card" aria-labelledby="pg-items-h"><h2 id="pg-items-h">Each goal and risk</h2>${items.map(itemCard).join("") || `<div class="muted">No risks or goals on file yet.</div>`}</section>${tree}`;
 }
 
 // The tree card: the picture (when on), the same facts as numbers, the on/off switch and the milestones.
-function treeCard(r, parts, canEdit) {
+function treeCard(r, parts, canEdit, today) {
   const f = firstOf(r), on = treeOn(r), g = r.growth ?? {}, waiting = (g.awards ?? []).filter((a) => !a.given);
   const notes = [...(r.notes ?? [])].filter((n) => n.contact !== "Missed").sort((a, b) => String(b.date).localeCompare(a.date)).slice(0, 12);
   const numbers = `<div class="muted">As numbers: ${plural(parts.leaves.length, "step")} done alone, ${plural(parts.branches.length, "outcome")} reached, ${plural(parts.flowers.length, "milestone")} given. It only grows from signed notes and never loses anything.</div>`;
   return `<section class="card pg-tree" aria-labelledby="pg-tree-h"><div class="row between wrap"><h2 id="pg-tree-h">${esc(f)}'s growth tree</h2>
-    ${canEdit ? `<label class="check"><input type="checkbox" id="gt-on"${on ? " checked" : ""}> Show ${esc(f)} their tree</label>` : `<span class="pill soft">${on ? "On" : "Off"}</span>`}</div>
-    ${on ? treeHtml(parts, { who: `${f}'s`, first: f, noteHref: noteHref(r) }) : `<p>Off. Ask ${esc(f)} first: some people like seeing it grow, some adults find it childish. It is their choice, and they can change their mind.</p>`}
+    ${canEdit ? `<button type="button" class="btn" id="gt-me-open">Show ${esc(f)} their progress</button>` : ""}</div>
+    <fieldset class="gt-set"><legend>What ${esc(f)} sees</legend>${[["gt-on", "Their tree", on], ["gt-streaks", "Streaks", streaksOn(r)], ["gt-certs", "Certificates", certsOn(r)]].map(([id, l, x]) => canEdit
+      ? `<label class="check"><input type="checkbox" id="${id}"${x ? " checked" : ""}> ${l}</label>` : `<span>${l}: <b>${x ? "On" : "Off"}</b></span>`).join("")}
+      <div class="muted">Some adults find these childish. Ask ${esc(f)}. Turning one off loses nothing.</div></fieldset>
+    ${on ? treeHtml(parts, { who: `${f}'s`, first: f, noteHref: noteHref(r), extra: growthPlus(r, today, parts) }) : `<p>Off. Ask ${esc(f)} first: some people like seeing it grow, some adults find it childish. It is their choice, and they can change their mind.</p>`}
     ${numbers}
     <h3>Milestones ${esc(f)} chose</h3><div class="muted">A flower grows when a signed note shows it happened. Set them together, in ${esc(f)}'s words.</div>
     ${waiting.length ? `<ul class="pg-awards">${waiting.map((a) => `<li><span>${esc(a.text)} <span class="muted">set by ${esc(a.by)}</span></span>${canEdit ? `<span class="row wrap"><label class="sr" for="gt-n-${a.id}">Signed note that shows it</label><select id="gt-n-${a.id}"><option value="">Pick the signed note…</option>${notes.map((n) => `<option value="${esc(n.id)}">${esc(nice(n.date))}: ${esc(String(n.title || n.text || "").slice(0, 50))}</option>`).join("")}</select>
       <button type="button" class="btn sm" data-give="${a.id}">Give award</button><button type="button" class="btn ghost sm" data-drop="${a.id}">Remove</button></span>` : ""}</li>`).join("")}</ul>` : `<div class="muted">None waiting.</div>`}
+    ${certsOn(r) ? certList(r, canEdit) : ""}
     ${canEdit ? `<form class="row wrap" id="gt-add"><label class="sr" for="gt-text">New milestone</label><input id="gt-text" maxlength="80" placeholder="e.g. Opened my own post for a month"><button class="btn ghost sm">Add milestone</button></form>` : ""}</section>`;
+}
+
+// Certificates: one for each goal reached or milestone award given. The worker confirms before one is made; then it prints.
+function certList(r, canEdit) {
+  const made = r.growth?.made ?? [], list = certChoices(r);
+  return `<h3>Certificates</h3><div class="muted">For a goal reached or a milestone given. Useful for move-on or job applications. First name only.</div>
+    ${list.length ? `<ul class="pg-awards">${list.map((c) => { const m = made.find((x) => x.key === c.key); return `<li><span>${esc(c.what)} <span class="muted">${esc(nice(c.date))}</span></span>
+      ${m ? `<button type="button" class="btn ghost sm" data-print="${esc(m.id)}" aria-label="Print certificate: ${esc(c.what)}">Print certificate</button>` : canEdit ? `<button type="button" class="btn ghost sm" data-cert="${esc(c.key)}" aria-label="Make certificate: ${esc(c.what)}">Make certificate</button>` : ""}</li>`; }).join("")}</ul>`
+    : `<div class="muted">Nothing yet. A certificate can be made once a goal is reached at a quarterly review, or a milestone is given.</div>`}`;
 }
 
 export function wireProgress(root, r, { api, toast, fail, redraw }) {
   const send = (b, msg) => api("/api/growth", { id: r.id, ...b }).then(() => { toast(msg); redraw(); }, fail);
+  const f = firstOf(r), printCert = (m) => printDoc(`Certificate ${f} ${m.date}`, certHtml(r, m));
   root.querySelector("#gt-on")?.addEventListener("change", (e) => send({ op: "on", on: e.target.checked }, e.target.checked ? "Tree on" : "Tree off. Nothing is lost."));
+  for (const k of ["streaks", "certs"]) root.querySelector(`#gt-${k}`)?.addEventListener("change", (e) => send({ op: "set", key: k, on: e.target.checked }, `${k === "streaks" ? "Streaks" : "Certificates"} ${e.target.checked ? "on" : "off. Nothing is lost."}`));
+  root.querySelectorAll("[data-print]").forEach((b) => (b.onclick = () => printCert(r.growth.made.find((m) => m.id === b.dataset.print))));
+  root.querySelectorAll("[data-cert]").forEach((b) => (b.onclick = async () => {
+    const c = certChoices(r).find((x) => x.key === b.dataset.cert);
+    if (!(await ask({ title: "Make a certificate?", text: `For ${f}: ${c.what} (${nice(c.date)}).\nIt shows ${f}'s first name, what they achieved, the date and Valor Housing. It is kept on file and can be printed again.`, ok: "Make certificate" }))) return;
+    try { const g = await api("/api/growth", { id: r.id, op: "cert", key: c.key }); r.growth = g; printCert(g.made.at(-1)); redraw(); } catch (e) { fail(e); }
+  }));
+  // Their own view: full screen, read-only, with a clear Exit. Opening it is logged. Parts new since they last saw the tree grow in.
+  root.querySelector("#gt-me-open")?.addEventListener("click", async () => {
+    try { await api("/api/growth", { id: r.id, op: "view" }); } catch (e) { return fail(e); } // not logged: not shown
+    const d = document.createElement("dialog");
+    d.className = "lv-show gt-me-dlg"; d.setAttribute("aria-labelledby", "gt-me-h");
+    d.innerHTML = residentViewHtml(r);
+    document.body.append(d);
+    d.querySelector("[data-exit]").onclick = () => d.close();
+    d.onclose = () => d.remove();
+    d.showModal(); d.querySelector("[data-exit]").focus();
+    if (r.growth?.on) { growIn(d); const c = countsOf(treeParts(r), r); r.growth = { ...r.growth, seen: c }; api("/api/growth", { id: r.id, op: "seen", ...c }).catch(() => {}); }
+  });
   root.querySelector("#gt-add")?.addEventListener("submit", (e) => { e.preventDefault(); send({ op: "add", text: root.querySelector("#gt-text").value }, "Milestone added"); });
   root.querySelectorAll("[data-give]").forEach((b) => (b.onclick = () => { const note = root.querySelector(`#gt-n-${b.dataset.give}`).value; if (!note) return toast("Pick the signed note that shows it happened."); send({ op: "give", award: b.dataset.give, note }, "Award given"); }));
   root.querySelectorAll("[data-drop]").forEach((b) => (b.onclick = () => send({ op: "remove", award: b.dataset.drop }, "Milestone removed")));
