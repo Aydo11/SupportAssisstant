@@ -17,6 +17,7 @@ import { WELFARE_TAPS, cleanTaps, welfareAnswers, sameAsLast, sameLine } from ".
 import { cleanAiAdvice, aiWorthAsking } from "./public/advice.js";
 import { pickKind } from "./public/material.js";
 import { cleanSparks, cleanCoach, KINDS } from "./public/muse.js";
+import { focusLine } from "./public/focus.js";
 
 const PAGE_HELP = new Set(["here", "howto", "rule"]);
 // The guide a rule question points to, for its "Show me" walkthrough.
@@ -67,8 +68,8 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
   // The muse's short facts about a resident: a few lines, kept for one page visit (visit: the browser's id for it), so a
   // pause or Spark me on the same page reuses them. Capped so it can never grow without limit.
   const cut = (t, n) => String(t ?? "").replace(/\s+/g, " ").trim().slice(0, n);
-  const museFacts = (r) => [`LIKES: ${cut(r.preferences, 240)}`, `PLAN: ${cut(r.documents?.plan, 300)}`, `RISKS: ${(r.risks ?? []).map((k) => k.name).join(", ")}`,
-    ...allNotes(r).slice(-2).reverse().map((n, i) => `${i ? "NOTE BEFORE" : "LAST NOTE"}: ${cut(n.text, 300)}${n.nextSteps?.length ? ` AGREED: ${cut(n.nextSteps.map((x) => x.text).join("; "), 160)}` : ""}`)].join("\n");
+  const museFacts = (r) => [focusLine({ prep: state(r.id).prep }), `LIKES: ${cut(r.preferences, 240)}`, `PLAN: ${cut(r.documents?.plan, 300)}`, `RISKS: ${(r.risks ?? []).map((k) => k.name).join(", ")}`,
+    ...allNotes(r).slice(-2).reverse().map((n, i) => `${i ? "NOTE BEFORE" : "LAST NOTE"}: ${cut(n.text, 300)}${n.nextSteps?.length ? ` AGREED: ${cut(n.nextSteps.map((x) => x.text).join("; "), 160)}` : ""}`)].filter(Boolean).join("\n");
   const museCache = new Map();
   const museFact = (r, visit) => {
     const k = `${r.id}|${visit}`;
@@ -238,7 +239,7 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
       if (!aiWorthAsking(text)) bad("Too short for an AI suggestion.");
       const what = `Advice as you go (AI), topic ${String(b.topic || "none").slice(0, 40)}`; // never the tenant's words
       let out;
-      try { out = await ask("ADVISE", `${context(r)}\nSESSION STEP: ${String(b.step ?? "").slice(0, 160)}\nINSTANT CARD TOPIC: ${String(b.topic || "none").slice(0, 40)}\nSAVED IN THE SESSION:\n${text}`); }
+      try { out = await ask("ADVISE", `${context(r)}\n${focusLine({ prep: state(r.id).prep }) || "TODAY'S FOCUS: none chosen"}\nSESSION STEP: ${String(b.step ?? "").slice(0, 160)}\nINSTANT CARD TOPIC: ${String(b.topic || "none").slice(0, 40)}\nSAVED IN THE SESSION:\n${text}`); }
       catch (e) { log(who, "advice", what, "failed", r.id); throw e; }
       const advice = cleanAiAdvice(out, (store._services ?? []).map((s) => s.name));
       log(who, "advice", `${what}${advice?.safeguarding ? ", AI says may be safeguarding" : ""}`, advice ? "AI suggestion shown" : "nothing usable", r.id);

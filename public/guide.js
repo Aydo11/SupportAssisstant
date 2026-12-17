@@ -280,7 +280,7 @@ export function checkGuide(ai, { services = [], fallback, person = null }) {
     const doIt = clean(x?.do, 300), together = list(x?.together, 4);
     return { title: clean(x?.title, 100), say: clean(x?.say, 300), do: doIt, ifNo: clean(x?.ifNo, 300), done: clean(x?.done, 200), serviceId: ids.includes(x?.serviceId) ? x.serviceId : "",
       together: together.length ? together : [doIt].filter(Boolean), expect: clean(x?.expect, 200), tips: list(x?.tips, 3), show: clean(x?.show, 200), showOther: person?.language ? clean(x?.showOther, 300) : "",
-      why: from.length ? clean(x?.why, 160) : "A usual step for this topic.", from };
+      why: from.length ? clean(x?.why, 160) : "A usual step for this topic.", from, ...(["checkin", "focus", "next"].includes(x?.stage) && { stage: x.stage }) }; // Write your own keeps each step's stage
   }).filter((x) => x.title && (x.say || x.do)).slice(0, 6);
   const ok = steps.length >= 3, or = (k) => { const l = list(ai?.[k]); return l.length ? l : fallback[k]; };
   const out = { ...fallback, source: ok ? "ai" : "template", before: or("before"), bring: or("bring"), steps: ok ? steps.map((x) => ({ ...x, done: x.done || x.title })) : fallback.steps,

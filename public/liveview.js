@@ -24,6 +24,7 @@ import { openActivity, staffHtml, wireStaff } from "/activityview.js"; // the sh
 import { activityFill, intoNext, FLOWS } from "/activity.js";
 import { openWatch } from "/watchview.js"; // Watch and try: optional practice clips, then the real task
 import { videosFor, videoById } from "/videolib.js";
+import { todayFocus } from "/focus.js";
 import { pickServices } from "/guide.js";
 import { voiceBar, speak } from "/voicebar.js"; // Dictate, Command and (if the organisation allows) a live transcript
 import { adviceFor, adviceHtml, aiAdviceHtml, aiWorthAsking } from "/advice.js";
@@ -48,8 +49,8 @@ export function livePage(app, ctx) {
   // In stage order (stages.js): check in, today's focus, agree what's next, how it felt. Agree and How it felt are tap-first screens.
   const steps = liveSteps(r.prep), g = r.prep.guide, tasks = byStage([...liveTasks(steps, questions), { id: "agree", kind: "agree", title: "Agree what's next" }, { id: "felt", kind: "felt", title: "How it felt" }]);
   const mats = g?.material ?? []; // session material made on Get ready (material.js), kept with the guide for no signal
-  const focusText = [r.prep.mainFocus, r.prep.choice?.risk, g?.builtFor?.risk].filter(Boolean).join(" ");
-  const own = (r.prep.choice?.custom?.videos ?? []).map((id) => videoById(id)).filter(Boolean); // Write your own: the clips picked for it come first
+  const tf = todayFocus(r), focusText = [tf.title, tf.risk, g?.builtFor?.risk].filter(Boolean).join(" ");
+  const own = (tf.custom?.videos ?? []).map((id) => videoById(id)).filter(Boolean); // Write your own: the clips picked for it come first
   const vids = [...own, ...videosFor([topicOf(focusText), ...Object.keys(FLOWS).filter((k) => FLOWS[k].words.test(focusText))]).filter((v) => !own.includes(v))]; // Watch and try clips for today's topic
   const kept = (r.materials ?? []).filter((m) => !m.archived); // sheets saved on their Materials tab, to use and fill in today
   const matN = mats.length + vids.length + kept.length;
@@ -81,7 +82,7 @@ export function livePage(app, ctx) {
       <button type="button" class="lv-cap" data-lw-help>${icon("info")}<span>Help</span></button>`;
   app.innerHTML = `<div class="live" id="live">
     <header class="lv-top"><a class="icon-btn" href="#/prep/${esc(r.id)}" aria-label="Back to Get ready">${icon("back")}</a>
-      <div class="grow lv-who"><div class="lv-name"><b>${esc(r.name)}</b></div><div class="muted lv-sub">${esc([r.prep.mainFocus, r.room].filter(Boolean).join(" · "))}</div><div class="draft-status muted" id="draft-status" role="status"></div></div>
+      <div class="grow lv-who"><div class="lv-name"><b>${esc(r.name)}</b></div><div class="muted lv-sub">${esc([tf.title, r.room].filter(Boolean).join(" · "))}</div><div class="draft-status muted" id="draft-status" role="status"></div></div>
       <button type="button" class="lv-cap lv-worry" data-cap="worry">${icon("warn")}<span>Worried?</span></button>
       <details class="lv-more"><summary class="lv-more-btn" aria-label="Tools: ask the assistant, their words, photo, note, materials, guide, voice, skip to the write-up">${icon("more", 22)}<span>Tools</span></summary><div class="lv-more-menu">
         ${tools}
@@ -166,7 +167,7 @@ export function livePage(app, ctx) {
     if (box && !L.end) { const c = stageChecks(cur, stState()), ok = c.filter((y) => y.ok).length, done = stageDone(cur, stState());
       const was = box.parentElement.classList.contains("done");
       box.parentElement.classList.toggle("done", done);
-      box.textContent = done ? stageGuide(cur, { first, focus: r.prep.mainFocus }).done : `${ok} of ${c.length} done for this stage`;
+      box.textContent = done ? stageGuide(cur, { first, focus: tf.title }).done : `${ok} of ${c.length} done for this stage`;
       if (done && !was && !reduced()) box.parentElement.animate([{ transform: "scale(.96)" }, { transform: "scale(1.03)" }, { transform: "scale(1)" }], { duration: 260, easing: "ease-out" }); }
   };
   addEventListener("hashchange", () => { lock?.release?.().catch(() => {}); document.removeEventListener("visibilitychange", back); clearInterval(tick); }, { once: true });
@@ -187,7 +188,7 @@ export function livePage(app, ctx) {
         <div class="lv-in"><textarea id="lv-well" rows="2" placeholder="Exactly as ${esc(first)} says it">${esc(L.well ?? "")}</textarea>${micBtn("lv-well", "Say what they said")}</div>
         <div class="muted">It goes in the note under What changed, word for word.</div>`;
   const svcOf = (x) => (x.serviceId && g?.services?.find((v) => v.id === x.serviceId)) || null;
-  const area = areaOf([r.prep.choice?.risk, g?.builtFor?.risk].find(Boolean) ?? "", r.prep.mainFocus);
+  const area = areaOf([tf.risk, g?.builtFor?.risk].find(Boolean) ?? "", tf.title);
   const fold = (title, inner, open = false) => inner ? `<details class="lv-fold" name="lv-fold"${open ? " open" : ""}><summary>${title}</summary><div>${inner}</div></details>` : "";
   const bullets = (a) => (a?.length ? `<ul>${a.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : "");
   const ASK = SVG('<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>', 26);
@@ -200,7 +201,7 @@ export function livePage(app, ctx) {
   let guideOpen = false; // the Guide tool opens it; it stays open from task to task until closed
   const stageHead = (t) => {
     const k = stageOf(t), st = STAGES[stageAt(k)], firstTask = firstOf(k) === tasks.indexOf(t), x = steps[t.i];
-    const gd = stageGuide(k, { first, focus: r.prep.mainFocus, say: x?.say || "", lastAsk: tasks.find((y) => y.kind === "ask")?.title ?? "", hadVisit: (r.notes ?? []).length > 0, me });
+    const gd = stageGuide(k, { first, focus: tf.title, say: x?.say || "", lastAsk: tasks.find((y) => y.kind === "ask")?.title ?? "", hadVisit: (r.notes ?? []).length > 0, me });
     const c = stageChecks(k, stState()), ok = c.filter((y) => y.ok).length, done = stageDone(k, stState());
     return `<div class="st-head" data-st="${k}"><div class="st-todo"><span><b>Now:</b> ${esc(gd.todo)}</span>
         <span class="st-check${done ? " done" : ""}"><span>${done ? esc(gd.done) : `${ok} of ${c.length} done for ${esc(st.title)}`}</span>${k === "checkin" && !done ? `<button type="button" class="btn ghost sm" data-skip-stage>Skip for now</button>` : ""}</span></div>
@@ -661,7 +662,7 @@ export function livePage(app, ctx) {
     const due = new Date(Date.parse(L.start) + 48 * 36e5);
     body.innerHTML = `<section class="lv-sum stack" aria-labelledby="lv-h">
       <div class="lv-fin">${icon("check", 30)}</div><h1 id="lv-h" tabindex="-1">Session done. Well done.</h1>
-      <div class="card"><div><b>${hm(L.start)} to ${hm(L.end)}</b> · ${minutes(L.start, L.end)} minute${minutes(L.start, L.end) === 1 ? "" : "s"} · In person</div><div class="muted">Focus: ${esc(r.prep.mainFocus)}</div>
+      <div class="card"><div><b>${hm(L.start)} to ${hm(L.end)}</b> · ${minutes(L.start, L.end)} minute${minutes(L.start, L.end) === 1 ? "" : "s"} · In person</div><div class="muted">Focus: ${esc(tf.title)}</div>
         ${L.endOnPhone ? `<div class="muted">Finished with no signal: the time is from this phone.</div>` : ""}${shortVisit(minutes(L.start, L.end), first) ? `<div class="alert info" role="note">${esc(shortVisit(minutes(L.start, L.end), first))}</div>` : ""}</div>
       ${tellCard({ first, live: true })}
       <div class="lv-counts"><span class="pill GREEN">${n("done")} done</span><span class="pill AMBER">${n("not")} not today</span><span class="pill RED">${n("no")} said no</span></div>

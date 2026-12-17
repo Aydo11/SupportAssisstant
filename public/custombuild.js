@@ -78,7 +78,7 @@ export const keepBuild = (b, ctx) => checkBuild({ ...b, sheet: b?.sheet && { ...
 // and last steps stand in when the build has no check-in or next step, so every session keeps its 8 stages.
 export function buildSteps(b, fallback) {
   const fb = fallback?.steps ?? [], has = (k) => b.steps.some((x) => x.stage === k);
-  const own = b.steps.map(({ stage, ...x }) => ({ ...x, serviceId: "", facts: [], why: "" }));
+  const own = b.steps.map((x) => ({ ...x, serviceId: "", facts: [], why: "" })); // each keeps its stage (stages.js taskStage)
   const out = [...(has("checkin") || !fb[0] ? [] : [fb[0]]), ...own, ...(has("next") || !fb.at(-1) ? [] : [fb.at(-1)])].slice(0, 6), last = out.at(-1);
   if (last && b.nextSteps?.length) out[out.length - 1] = { ...last, tips: [...(last.tips ?? []).slice(0, 2), `Ideas to offer, if they want: ${b.nextSteps.join("; ")}`] }; // suggestions only: they agree their own
   return out;

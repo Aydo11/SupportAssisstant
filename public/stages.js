@@ -28,6 +28,7 @@ export function taskStage(t, tasks) {
   if (t.kind === "ask") return "checkin";
   if (t.kind === "safe" || t.kind === "felt") return "felt";
   if (t.kind === "agree") return "next";
+  if (t.stage) return t.stage; // a Write your own step keeps the stage the worker gave it
   const steps = tasks.filter((x) => x.kind === "step");
   if (steps.length > 2 && t === steps[0]) return "checkin";
   if (steps.length > 1 && t === steps.at(-1)) return "next";
