@@ -23,7 +23,7 @@ import { shareTreeHtml, shareTreeShown } from "/growth.js"; // growth tree on th
 import { openActivity, staffHtml, wireStaff } from "/activityview.js"; // the shared activity screen (today's focus)
 import { activityFill, intoNext, FLOWS } from "/activity.js";
 import { openWatch } from "/watchview.js"; // Watch and try: optional practice clips, then the real task
-import { videosFor } from "/videolib.js";
+import { videosFor, videoById } from "/videolib.js";
 import { pickServices } from "/guide.js";
 import { voiceBar, speak } from "/voicebar.js"; // Dictate, Command and (if the organisation allows) a live transcript
 import { adviceFor, adviceHtml, aiAdviceHtml, aiWorthAsking } from "/advice.js";
@@ -49,7 +49,8 @@ export function livePage(app, ctx) {
   const steps = liveSteps(r.prep), g = r.prep.guide, tasks = byStage([...liveTasks(steps, questions), { id: "agree", kind: "agree", title: "Agree what's next" }, { id: "felt", kind: "felt", title: "How it felt" }]);
   const mats = g?.material ?? []; // session material made on Get ready (material.js), kept with the guide for no signal
   const focusText = [r.prep.mainFocus, r.prep.choice?.risk, g?.builtFor?.risk].filter(Boolean).join(" ");
-  const vids = videosFor([topicOf(focusText), ...Object.keys(FLOWS).filter((k) => FLOWS[k].words.test(focusText))]); // Watch and try clips for today's topic
+  const own = (r.prep.choice?.custom?.videos ?? []).map((id) => videoById(id)).filter(Boolean); // Write your own: the clips picked for it come first
+  const vids = [...own, ...videosFor([topicOf(focusText), ...Object.keys(FLOWS).filter((k) => FLOWS[k].words.test(focusText))]).filter((v) => !own.includes(v))]; // Watch and try clips for today's topic
   const kept = (r.materials ?? []).filter((m) => !m.archived); // sheets saved on their Materials tab, to use and fill in today
   const matN = mats.length + vids.length + kept.length;
   const L = (saved.live ??= { at: 0, out: {}, caps: [] });
@@ -435,7 +436,7 @@ export function livePage(app, ctx) {
     const to = (newStage && $(".st-head")) || $("#lv-step"); root.scrollTop = to ? Math.max(0, root.scrollTop + to.getBoundingClientRect().top - root.getBoundingClientRect().top - 8) : 0; };
   // What the assistant knows about the screen (pagectx.js): this task, how many are done, and their language.
   app.pageState = () => { const t = tasks[L.at], x = t.kind === "step" ? steps[t.i] : null;
-    return { guide: { next: { title: t.kind === "ask" ? `Ask ${first}: ${t.title}` : t.title, say: x ? x.say || x.do || x.show : t.kind === "safe" ? "Any safeguarding worries today?" : t.title }, n: L.at, done: doneN(), total: tasks.length }, language: g?.language ?? "" }; };
+    return { kind: t.kind, guide: { next: { title: t.kind === "ask" ? `Ask ${first}: ${t.title}` : t.title, say: x ? x.say || x.do || x.show : t.kind === "safe" ? "Any safeguarding worries today?" : t.title }, n: L.at, done: doneN(), total: tasks.length }, language: g?.language ?? "" }; };
   const go = (d) => {
     const n = L.at + d;
     if (n < 0 || n >= tasks.length) return;
@@ -549,6 +550,7 @@ export function livePage(app, ctx) {
     aiAdv = { text: text.slice(0, 300), loading: true };
     api("/api/advise", { id: r.id, text: text.slice(0, 600), step: tasks[L.at]?.title ?? "", topic: a?.id ?? "" })
       .then((x) => { if (n !== aiSeq) return; aiAdv = x?.advice ? { text: aiAdv.text, data: x.advice } : null; drawAdv();
+        if (x?.sparks?.length && !adv?.serious) dispatchEvent(new CustomEvent("muse-sparks", { detail: x.sparks })); // the muse's "go deeper" idea, from this same call (assistant.js)
         if (aiAdv) announce(aiAdv.data.safeguarding && !adv?.serious ? "AI suggestion under the task: it may be a safeguarding concern. You decide." : "AI suggestion under the task. Check it before you use it."); })
       .catch(() => { if (n === aiSeq) { aiAdv = null; drawAdv(); } });
     return true;

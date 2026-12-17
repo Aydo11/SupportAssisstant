@@ -60,6 +60,7 @@ import { stayLine, stayLength, plans, planWeek } from "/stay.js";
 import { REASONS as SWAP_REASONS, swapWeeks, swapProblems, timesSwapped, REVIEW_AFTER, HIGH, MAX_CHECK_INS } from "/swap.js";
 import { intakePage } from "/intake.js";
 import { focusOptions, overdueRisks, chosenLine } from "/focus.js";
+import { ownOption, ownBox, wireOwn } from "/builderview.js";
 import { PARTS, GROUPS, partOf, partFor, redirectFor, writeUpGaps, partStatus, tidyPreview, signLeft as signReasons, nextMove, nextQuestions, timeOnFrom, sentenceSource, noteSources, partInPlace, partHints, gapBoxes, goLabel, pathSteps } from "/writeup.js";
 import { draftWarnings, SAFE_STEPS } from "/aicore.js";
 import { clockChip } from "/signclock.js";
@@ -87,6 +88,7 @@ import { paperBlocks } from "/paper.js";
 import { SUPPORT_TYPES, typeInfo, SESSION_MODES, ENTRY_MODES, MISSED_MODES, DURATIONS, RMS_PROMPTS, KINDS, modeOf } from "/rmstypes.js";
 import { chatsPage, startChatFeed, leaveChats, sendToChat } from "/chat.js";
 import { initWalk, nudgesOn, setNudges } from "/walk.js";
+import { museKey, museMode, MODES as MUSE_MODES } from "/muse.js";
 import { STEP_INFO, stepInfo, coachHint } from "/pagectx.js";
 import { explain, say } from "/words.js";
 import { fold, foldUser } from "/fold.js";
@@ -993,6 +995,7 @@ const sgTop = (sg) => sg.map((f) => `<div class="alert error" role="alert"><b>Sa
 // Step one of Get ready: up to 3 focus options from the risks, goals and plan (no AI). The resident picks; then the session is prepared for it.
 function chooseFocus(r, opts, sg) {
   const id = r.id, fn = first(r), must = overdueRisks(r, isoToday()).slice(0, MAX_CHECK_INS);
+  const lastOwn = [...(r.notes ?? [])].reverse().find((n) => n.focus?.custom)?.focus.custom; // last week's own focus carries over
   app.innerHTML = `<div class="vs-phead"><a class="vs-back" href="#/today" data-fo-back>${icon("back")}<span>${r.prep ? "Back" : "Today"}</span></a><span class="vs-phead-t">Get ready</span></div>
   <div class="vs-tline">${visitLine({ total: r.signWithinMins ?? SESSION_RULES.signWithinMins })}</div>${sgTop(sg)}
   <div class="row gr-who">${avatar(r, "md")}<div class="grow"><p class="vs-label">Get ready · step 1 of 2</p><h1>Choose today's focus</h1><div class="muted">With ${esc(r.name)}</div></div></div>
@@ -1000,7 +1003,8 @@ function chooseFocus(r, opts, sg) {
     <fieldset class="stack fo-set"><legend><span class="label">Ask ${esc(fn)}</span><br><b class="fo-ask">“Which of these would you like to focus on today?”</b></legend>
     ${opts.map((o, i) => `<label class="check fo-opt"><input type="radio" name="fo" value="${i}"><span class="fo-ico">${icon(o.icon)}</span><span class="grow"><b>${esc(o.title)}</b>${o.also ? ` <span class="pill soft fo-also">and ${esc(o.also.toLowerCase())}</span>` : ""}<br><span class="muted">${esc(o.why)}</span>${o.score != null ? ` <span class="fo-risk muted">· Risk ${o.score}/10</span>` : ""}</span></label>`).join("")}
     <label class="check fo-opt"><input type="radio" name="fo" value="other"><span class="fo-ico">${icon("more")}</span><span class="grow"><b>Something else</b><br><span class="muted">In ${esc(fn)}'s words</span></span></label>
-    <div id="fo-other-wrap" hidden><label for="fo-other">What would ${esc(fn)} like to work on?</label><input id="fo-other" maxlength="120" placeholder="e.g. Finding a cheap gym"></div></fieldset>
+    <div id="fo-other-wrap" hidden><label for="fo-other">What would ${esc(fn)} like to work on?</label><input id="fo-other" maxlength="120" placeholder="e.g. Finding a cheap gym"></div>
+    ${ownOption(fn)}${ownBox(fn, lastOwn)}</fieldset>
     <fieldset class="stack fo-type"><legend class="label">Kind of session</legend><div class="choices">${Object.entries(SESSION_TYPES).map(([k, t]) => `<label class="check"><input type="radio" name="fo-type" value="${k}"${k === (r.prep?.choice?.type || "support") ? " checked" : ""}><span><b>${esc(t.label)}</b><br><span class="muted">${esc(t.hint)}</span></span></label>`).join("")}</div>
       <div class="muted" id="fo-type-tip" aria-live="polite"></div></fieldset>
     <fieldset class="stack"><legend class="label">Who chose?</legend><div class="choices">${choice("fo-by", "resident", `${fn} chose`, true)}${choice("fo-by", "worker", `${fn} didn't mind, so I chose`)}</div></fieldset>
@@ -1012,14 +1016,19 @@ function chooseFocus(r, opts, sg) {
   tip();
   // Back: to Get ready as it was (the address is already #/prep, so a link would do nothing), or Today if there is none yet.
   if (r.prep) app.querySelectorAll("[data-fo-back]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); prep(id); }));
-  const now = opts.findIndex((o) => o.title === r.prep?.choice?.title); if (f.elements.fo[Math.max(0, now)]) f.elements.fo[Math.max(0, now)].checked = true;
-  f.addEventListener("change", (e) => { if (e.target.name === "fo-type") return tip(); wrap.hidden = f.elements.fo.value !== "other"; if (!wrap.hidden) app.querySelector("#fo-other").focus(); });
+  const mine = r.prep?.choice?.custom, own = wireOwn(f, { r, fn, api, toast, start: mine ?? lastOwn }), ownWrap = app.querySelector("#fo-own-wrap");
+  const now = mine ? -1 : opts.findIndex((o) => o.title === r.prep?.choice?.title), pick = mine ? f.querySelector('[name="fo"][value="own"]') : f.elements.fo[Math.max(0, now)];
+  if (pick) pick.checked = true;
+  ownWrap.hidden = !mine;
+  f.addEventListener("change", (e) => { if (e.target.name !== "fo") return e.target.name === "fo-type" && tip(); wrap.hidden = f.elements.fo.value !== "other"; ownWrap.hidden = f.elements.fo.value !== "own"; if (!wrap.hidden) app.querySelector("#fo-other").focus(); if (!ownWrap.hidden) app.querySelector("#fo-own-t").focus(); });
   f.onsubmit = (e) => {
     e.preventDefault();
     const v = f.elements.fo.value, by = f.elements["fo-by"].value, t = app.querySelector("#fo-other").value.trim(), o = opts[v], type = f.elements["fo-type"].value;
     if (!v && type !== "review") return err(`Pick one focus with ${fn} first.`);
     if (v === "other" && !t) return err(`Type what ${fn} would like to work on.`);
-    prep(id, { ...(!v ? { by } : v === "other" ? { other: t, by } : { title: o.title, risk: o.risk, why: o.why, also: o.also, by }), type });
+    const b = v === "own" && own.build();
+    if (v === "own" && !b) return err("Write what you want to work on, then Build session and check it.");
+    prep(id, { ...(!v ? { by } : v === "own" ? { custom: b, by } : v === "other" ? { other: t, by } : { title: o.title, risk: o.risk, why: o.why, also: o.also, by }), type });
   };
 }
 
@@ -1064,7 +1073,7 @@ async function prep(id, choice) {
   <header class="vs-hero">${avatar(r, "lg")}<div class="grow"><p class="vs-label"><span class="vs-lap">Get ready · </span><span class="vs-ph">Visit · </span>${esc(dl(today, { weekday: "long", day: "numeric", month: "short" }))}</p><h1>${esc(r.name)}<span class="vs-lap">'s visit</span></h1></div></header>
   <div class="vs-props"><span><span class="vs-lap">Where</span> <b>${esc(r.room)}</b></span><span><span class="vs-lap">How long</span> <b>about an hour</b></span><span class="vs-lap">Key worker <b>${esc(workerLabel(r))}</b></span><span class="vs-lap">Last visit <b>${last ? esc(dl(last.date, { weekday: "short", day: "numeric", month: "short" })) : "none yet"}</b></span></div>
   <section class="vs-strip" id="vs-strip" aria-label="Before you go"></section>
-  <section class="vs-focusbox" aria-label="Today's focus"><div class="vs-fb-k">${esc(["Today's focus", p.choice ? chosenLine(p.choice, first(r)) : "", p.choice?.type ? SESSION_TYPES[p.choice.type]?.label ?? "" : ""].filter(Boolean).join(" · "))}</div><div class="vs-fb-t">${esc(focus)}${p.choice?.also ? ` <span class="pill soft">and ${esc(p.choice.also.toLowerCase())}</span>` : ""}</div>${p.checkIns?.length ? `<div class="muted">Also check in on: ${p.checkIns.map((c) => esc(checkInName(c))).join(", ")}</div>` : ""}${p.auto ? `<div class="muted gr-made">${esc(madeLine(p.auto))}</div>` : ""}
+  <section class="vs-focusbox" aria-label="Today's focus"><div class="vs-fb-k">${esc(["Today's focus", p.choice ? chosenLine(p.choice, first(r)) : "", p.choice?.type ? SESSION_TYPES[p.choice.type]?.label ?? "" : ""].filter(Boolean).join(" · "))}</div><div class="vs-fb-t">${esc(focus)}${p.choice?.also ? ` <span class="pill soft">and ${esc(p.choice.also.toLowerCase())}</span>` : ""}</div>${p.choice?.custom ? `<div class="muted">${esc(p.choice.custom.linked)}${p.choice.custom.suggest ? `. ${esc(p.choice.custom.suggest)} <a href="#/residents/${esc(id)}/plan">Open Plan & risks</a>` : ""}</div>` : ""}${p.checkIns?.length ? `<div class="muted">Also check in on: ${p.checkIns.map((c) => esc(checkInName(c))).join(", ")}</div>` : ""}${p.auto ? `<div class="muted gr-made">${esc(madeLine(p.auto))}</div>` : ""}
     ${r.archived ? "" : `<button type="button" class="btn quiet vs-change" id="refocus-btn">Change the focus</button>`}</section>
   <div class="vs-folds">
   <details class="vs-fold" id="vs-f-know" open><summary><span class="vs-fn" aria-hidden="true">1</span><h2>Know before you go in</h2></summary><div class="vs-fold-b">
@@ -2485,8 +2494,11 @@ async function settingsPage() {
     <div class="seg" role="group" aria-label="Voice tool">${ENGINES.map(([k, l]) => `<button type="button" data-voice-eng="${k}" aria-pressed="${engineChoice() === k}">${l}</button>`).join("")}</div>
     <p class="muted" id="voice-what"></p>
     <div class="row"><button type="button" class="btn ghost" id="voice-get">Get the voice tool ready now</button></div><p class="muted" id="voice-state" role="status"></p></div>
-  <div class="card"><h2>Help tips</h2><label class="check"><input type="checkbox" id="walk-nudge"${nudgesOn() ? " checked" : ""}><span>Help tips: a "Need a hand?" bubble if I stop on a session step for 2 minutes, and an idea line on session steps</span></label></div></div></div></div>`;
+  <div class="card"><h2>Help tips</h2><label class="check"><input type="checkbox" id="walk-nudge"${nudgesOn() ? " checked" : ""}><span>Help tips: a "Need a hand?" bubble if I stop on a session step for 2 minutes, and an idea line on session steps</span></label>
+    <h3 id="muse-set-h">Ideas from the assistant</h3><div class="muted">Short ideas as you work: an angle to try, a question to ask, something you could add. Only ideas: nothing is used until you tap Use. Saved for you on this device.</div>
+    <div class="seg" role="group" aria-labelledby="muse-set-h">${MUSE_MODES.map(([k, l]) => `<button type="button" data-muse-set="${k}" aria-pressed="${museMode(localStorage.getItem(museKey(u.username)), matchMedia("(max-width:767px)").matches) === k}">${l}</button>`).join("")}</div></div></div></div></div>`;
   app.querySelector("#walk-nudge").onchange = (e) => setNudges(e.target.checked);
+  app.querySelectorAll("[data-muse-set]").forEach((b) => (b.onclick = () => { localStorage.setItem(museKey(u.username), b.dataset.museSet); app.querySelectorAll("[data-muse-set]").forEach((x) => x.setAttribute("aria-pressed", x === b)); toast(`Ideas: ${b.textContent}`); }));
   // Voice: on this device (the default) or the browser's own speech service (stt.js). Getting ready is about 42 MB, once.
   const drawVoice = async () => {
     const k = engineChoice(), h = voiceHas(), kept = h.device && await isKept();

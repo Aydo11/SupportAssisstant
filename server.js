@@ -40,12 +40,13 @@ import { growthOp, teamRow, teamPage, WINDOWS } from "./public/outcomes.js";
 import { certChoices } from "./public/growthplus.js";
 import { checkSort } from "./sort.js";
 import { readFile as readSheet, autoMatch, takeSuggestions, columnsForAi, examples, checkRows, FIELDS, KINDS, norm, toDate } from "./sheetimport.js";
-import { SEED as SERVICE_SEED, cleanService, pickServices, topicOf, makeGuide, personFacts, clip, AREAS as SERVICE_AREAS, SESSION_TYPES, sessionType as visitType, TOPICS } from "./public/guide.js";
+import { SEED as SERVICE_SEED, cleanService, pickServices, topicOf, makeGuide, checkGuide, fallbackGuide, personFacts, clip, AREAS as SERVICE_AREAS, SESSION_TYPES, sessionType as visitType, TOPICS } from "./public/guide.js";
 import { seedStaff, staffOp, assignOp, teamUnder, keyWorkerOf, namedWorker, findStaff, canHold, whyNone, disableOp } from "./public/staff.js";
 import { TYPE_NAMES, typeInfo, SESSION_MODES, ENTRY_MODES, MISSED_MODES, DURATIONS, RMS_PROMPTS, modeOf, rmsDuration } from "./public/rmstypes.js";
 import { routeProblem, seer, scopeOf, shapeFor, NOT_YOURS, actionProblem, logOpen, orgOf, canPickUp, ROUTE_ROLES } from "./access.js";
 import { checkHandout } from "./handout.js";
 import { makeMaterial, template, checkMaterial, KINDS as MAT_KINDS, pickKind } from "./public/material.js";
+import { buildInput, checkBuild, keepBuild, buildSteps, buildSheet, safeguardOf, cleanAsk } from "./public/custombuild.js";
 import { addMaterial, addVersion, checkSheet, checkFill, keepSessionSheets, current as matNow, statusOf as matStatus, proofSafe } from "./public/materialstore.js";
 import { prepSig, staleWhy, afterLine, carried, nextOptions, sinceLast, sinceBlock, sinceQ } from "./public/nextprep.js"; // next visit's Get ready, made after signing
 import { sheetFacts, pickActivity, personalise } from "./public/personal.js";
@@ -472,11 +473,13 @@ const newPlanVersion = (plan, weeks, rec) => {
 const focusChoice = (r, c, me) => {
   const by = ["worker", "picked"].includes(c?.by) ? c.by : "resident", why = String(c?.why ?? "").trim().slice(0, 100);
   // A review needs no focus of its own: it covers the whole plan. An appointment keeps the focus it is about (e.g. Physical health).
-  const type = visitType(c?.type), none = type === "review" && !c?.other && !c?.title;
-  const f = none ? { title: SESSION_TYPES.review.title, risk: "" } : c?.other ? otherFocus(r, c.other) : { title: String(c?.title ?? "").trim().slice(0, 120), risk: r.risks.some((k) => k.name === c?.risk) ? c.risk : "" };
+  const type = visitType(c?.type), none = type === "review" && !c?.other && !c?.title && !c?.custom;
+  // Write your own: the built session, checked again here (catalogue ids, the file's risks and goals only).
+  const custom = !none && c?.custom && keepBuild(c.custom, { risks: r.risks, goals: goalsOf(view(r)) });
+  const f = none ? { title: SESSION_TYPES.review.title, risk: "" } : custom ? { title: custom.title, risk: custom.risk } : c?.other ? otherFocus(r, c.other) : { title: String(c?.title ?? "").trim().slice(0, 120), risk: r.risks.some((k) => k.name === c?.risk) ? c.risk : "" };
   if (!f.title) bad("Pick one focus, or type what they would like to work on.");
   const also = !c?.other && TOPICS.find((t) => t.label === c?.also)?.label; // a related topic only from the list, never free text
-  return { ...f, ...(type && { type }), ...(also && { also }), why: none ? SESSION_TYPES.review.hint : c?.other ? "Their own idea" : why, by, worker: me?.name ?? "", at: new Date().toISOString() };
+  return { ...f, ...(type && { type }), ...(also && { also }), why: none ? SESSION_TYPES.review.hint : custom ? custom.linked : c?.other ? "Their own idea" : why, by, worker: me?.name ?? "", at: new Date().toISOString(), ...(custom && { custom }) };
 };
 
 // A tenant's whole file as the browser gets it (before shapeFor cuts it for the role). Also what the assistant reads.
@@ -1552,7 +1555,9 @@ const routes = {
     const input = { topic, focus, type, also, score: risk?.score ?? null, goal: wk?.outcome ?? p.plannedOutcome ?? "", week: wk ? { n: wk.week, title: wk.title } : null, last };
     // This person's own facts, copied from the file with where each came from (needs, risk, plan, sessions on this topic, open steps).
     const person = personFacts({ ...r, notes: allNotes(r) }, { topic, risk, goal: input.goal, week: input.week, open, goalFrom: wk ? "" : "Today's planned outcome (Get ready)" });
-    const g = await makeGuide(input, services, ask, person);
+    // Write your own: the steps the worker checked, through the same guide check (a review or appointment keeps its fixed steps).
+    const own = p.choice?.custom?.steps?.length && !type && p.choice.custom, fb = own && fallbackGuide(input, services, person);
+    const g = own ? checkGuide({ steps: buildSteps(own, fb) }, { services, fallback: fb, person }) : await makeGuide(input, services, ask, person);
     p.guide = { ...g, topic, area, focus, builtFor, at: new Date().toISOString(), services: g.services.map((x) => ({ ...store._services.find((y) => y.id === x.id), why: x.why })) };
     // Session material for the steps that need it: templates from code, worded for this person by the AI (HANDOUT with a KIND).
     // Kept in the guide, so the session screen has it with no signal. Services only from the guide's directory picks.
@@ -1560,11 +1565,23 @@ const routes = {
     const { file, facts, language } = sheetInputs(r);
     const svcLine = p.guide.services.map((x) => `- id ${x.id}: ${x.name}`).join("\n") || "none";
     const typeArea = { review: "Review session ", appt: "Accompanied appointment " }[type] ?? ""; // material.js picks the type's sheets first
-    p.guide.material = await makeMaterial({ area: `${typeArea}${p.choice?.risk ?? ""} ${focus} ${named?.name ?? ""}`.trim(), also: also && TOPICS.find((t) => t.id === also).label, steps: g.steps, services: p.guide.services, first: person.first, goal: input.goal, last: last?.text ?? "", file, language, person: facts },
+    p.guide.material = await makeMaterial({ kinds: own ? own.materials : [], area: `${typeArea}${p.choice?.risk ?? ""} ${focus} ${named?.name ?? ""}`.trim(), also: also && TOPICS.find((t) => t.id === also).label, steps: g.steps, services: p.guide.services, first: person.first, goal: input.goal, last: last?.text ?? "", file, language, person: facts },
       (kind, tpl) => ask("HANDOUT", `${context(r)}\n\nKIND: ${kind} (${tpl.name})\nTODAY'S FOCUS: ${focus}\nGUIDE STEP: ${g.steps[tpl.step]?.title ?? ""}${language ? `\nALSO IN: ${language}` : ""}\nSERVICE BLOCK (from the directory; copy as it is): ${svcLine}\nTEMPLATE: ${JSON.stringify({ kind, title: tpl.title, intro: tpl.intro, blocks: tpl.blocks.map(({ values, rows, ...b }) => b) })}`));
+    const sheet = own && buildSheet(own, g.steps.length >= 3 ? g.steps.length - 2 : 0); // the bespoke sheet, on today's focus step
+    if (sheet) p.guide.material.push(sheet);
     p.guide.activity = pickActivity(p.guide.material, allProofs(r)); // today's one activity: a sheet not used before, with an easier way
     save();
     return p.guide;
+  },
+  // Write your own (Get ready): the worker's words built into a session by the AI (BUILD), in the same shape a chosen focus
+  // gets. Nothing is saved: the worker checks the preview, then Use this sends it as the choice (focusChoice checks it again).
+  "POST /api/build-focus": async (r, b) => {
+    const text = cleanAsk(b.text);
+    if (text.length < 3) bad("Say what you want to work on today.");
+    const v = view(r), goals = goalsOf(v), sg = safeguardOf(text); // the instant word check: the page shows the safeguarding prompt too
+    const ctx = `${context(r)}\nGOALS ON THE PLAN (link to one of these, word for word, or to a risk name): ${JSON.stringify(goals)}\nRISKS ON FILE: ${JSON.stringify(r.risks.map((k) => k.name))}`;
+    const build = checkBuild(await ask("BUILD", buildInput(ctx, text)), { risks: r.risks, goals, text });
+    return { build, ...(sg && { safeguarding: { why: sg.why, todo: sg.todo, steps: sg.steps } }) };
   },
   // opt (server only): { dry: make it and return it without storing, today: the next visit's date } (makeNext).
   "POST /api/prepare": async (r, b, opt, me) => {
@@ -1579,7 +1596,7 @@ const routes = {
     // The resident's choice from the option cards. A 5+ risk not worked on for 14+ days stays in as a check-in, whatever they pick.
     const choice = b.choice && focusChoice(r, b.choice, me), score = choice && r.risks.find((k) => k.name === choice.risk)?.score;
     const must = choice ? forcedCheckIns({ ...r, notes: allNotes(r), proofs: allProofs(r), roadmap: s.roadmap }, today, choice) : [];
-    const chose = choice && `\n${first.toUpperCase()} CHOSE TODAY'S FOCUS: "${choice.title}"${choice.risk ? ` (risk: ${choice.risk} ${score})` : ""}. ${chosenLine(choice, first)}. Use it as the main focus: write the questions, what to bring and the proof to collect for it.${must.length ? ` Keep a quick check-in on ${must.join(" and ")} (scored 5+ and not worked on for 2 weeks or more).` : ""}${choice.also ? `\nRELATED TOPIC: ${choice.also}. The file links it to the main focus: add one question on how it connects, in the resident's words.` : ""}${choice.type ? `\nSESSION TYPE: ${choice.type} (${SESSION_TYPES[choice.type].label}). ${choice.type === "review" ? "Questions go through the support plan and risks area by area: their view in their words, what changed, new targets with dates." : "Questions cover before (what to bring, the journey, what to ask), during (who they saw, what was said) and after (what was agreed, the next date, how they felt)."}` : ""}`;
+    const chose = choice && `\n${first.toUpperCase()} CHOSE TODAY'S FOCUS: "${choice.title}"${choice.risk ? ` (risk: ${choice.risk} ${score})` : ""}. ${chosenLine(choice, first)}. Use it as the main focus: write the questions, what to bring and the proof to collect for it.${choice.custom ? " The worker wrote this focus in their own words (Write your own)." : ""}${must.length ? ` Keep a quick check-in on ${must.join(" and ")} (scored 5+ and not worked on for 2 weeks or more).` : ""}${choice.also ? `\nRELATED TOPIC: ${choice.also}. The file links it to the main focus: add one question on how it connects, in the resident's words.` : ""}${choice.type ? `\nSESSION TYPE: ${choice.type} (${SESSION_TYPES[choice.type].label}). ${choice.type === "review" ? "Questions go through the support plan and risks area by area: their view in their words, what changed, new targets with dates." : "Questions cover before (what to bring, the journey, what to ask), during (who they saw, what was said) and after (what was agreed, the next date, how they felt)."}` : ""}`;
     const hadGuide = !!s.prep?.guide; // after "Choose a different focus", the guide is made again for the new focus
     const since = sinceLast(view(r)), sinceIn = since.length ? `\nSINCE LAST SESSION (missed visits and short contacts since the last full session; ask about them first, e.g. "${sinceQ(since).text}"):\n${sinceBlock(since)}` : "";
     const p = await ask("PREPARE", `${context(r)}${sinceIn}\n\nOPEN NEXT STEPS (start the session from these): ${JSON.stringify(b.open ?? [])}\nWorker for this session: ${b.worker || r.worker}${b.worker && b.worker !== r.worker ? " (cover)" : ""}.${chose || (swap ? `\nTHIS WEEK'S FOCUS WAS CHANGED BY THE WORKER to "${swap.to}" (${swap.reason}). Use it as the main focus.${swap.checkIns.length ? ` Keep a check-in on ${swap.checkIns.join(" and ")}.` : ""}` : "")}${wk?.checkIns?.length ? `\nKeep a quick check-in on ${wk.checkIns.join(" and ")} (added to the plan after the last session).` : ""}${b.after ? `\n${String(b.after).slice(0, 2000)}` : ""}`);
@@ -1589,6 +1606,8 @@ const routes = {
       const planned = wk && w1(choice.risk || choice.title) === w1(wk.risk || wk.title);
       Object.assign(p, { choice, mainFocus: score ? `${choice.title} (${score})` : choice.title, ...(planned && { plannedOutcome: wk.outcome }), whyThisFocus: `${chosenLine(choice, first)}${choice.why ? ` (${choice.why.toLowerCase()})` : ""}.`, checkIns: keepIns(choice.risk || choice.title, must) });
     } else if (swap) Object.assign(p, { mainFocus: swap.to, plannedOutcome: wk.outcome, whyThisFocus: `Changed this week by ${swap.by}: ${swap.reason}.`, checkIns: keepIns(swap.to, swap.checkIns) });
+    // Write your own: the questions the worker checked on the preview card are today's questions.
+    if (choice?.custom?.questions.length) p.questions = choice.custom.questions.map((text) => ({ text, forRisk: choice.risk || "Today's focus" }));
     if (hadGuide) p.guideWanted = true;
     // The first question picks up the missed visits and short contacts, whatever the AI wrote (timeline.js asks SINCE_Q first).
     if (since.length && !p.questions.some((q) => q.forRisk === sinceQ(since).forRisk)) p.questions.unshift(sinceQ(since));
@@ -1625,7 +1644,7 @@ BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[
     const prompts = RMS_PROMPTS.map(([k, q]) => [q, line(b.prompts?.[k])]).filter(([, a]) => a);
     const answers = [`SUPPORT TYPE (RMS): ${sessionType(b.supportType)}. MODE (RMS): ${sessionMode(b.how)}.`, ...(b.answers || []).map((a, i) => `Q${i + 1}: ${a.q}\nRESIDENT ANSWER (as typed): ${a.a}`),
       ...(prompts.length ? [`RMS PROMPTS (worker's answers, use them where they fit): ${prompts.map(([q, a]) => `${q}: ${a}`).join("; ")}`] : [])].join("\n");
-    const input = `${context(r)}\n\nSESSION: ${b.duration || "[NOT GIVEN]"}, ${b.how || "in person"}. Worker: ${b.worker || r.worker}.${visit}\n${answers}\nWORKER SUMMARY:\n${String(b.summary || "").replace(/\s*\n\s*/g, " ")}\nSESSION DATE: ${sess.date}\nSTART: ${b.start || ""}\nNEXT PLANNED SESSION: ${nextSessionDate(allNotes(r).filter((n) => n.contact !== "Missed").map((n) => n.date), sess.date)}${s.prep?.choice ? `\nFOCUS CHOSEN: ${s.prep.choice.title}. ${s.prep.choice.by === "resident" ? `${r.name.split(" ")[0]} chose it (the resident's choice)` : s.prep.choice.by === "picked" ? `Picked from the plan and risks (${s.prep.choice.why}); ${s.prep.choice.worker} kept it` : `${s.prep.choice.worker} chose it because ${r.name.split(" ")[0]} didn't mind`}.` : ""}\nRISKS WORKED ON (risk assessment): ${(b.risks || []).map((n) => `${n} (risk score ${r.risks.find((k) => k.name === n)?.score ?? "[NOT GIVEN]"})`).join("; ") || "[NOT GIVEN]"}\nSUPPORT PLAN GOALS WORKED ON: ${(b.goals || []).join("; ") || "[NOT GIVEN]"}\n${notSaid(words) ? `RESIDENT'S OWN WORDS: none: ${notSaidLine(r.name.split(" ")[0], notSaid(words))} (say so plainly: no quote, rating or feeling for them)` : `RESIDENT'S OWN WORDS (quote exactly): "${words}"`}${(b.stepResults || []).length ? `\nSTEP RESULTS (the worker's taps; each means only what it says): ${b.stepResults.map(line).join("; ")}` : ""}\nFOLLOW-UP FROM LAST TIME: ${(b.followUps || []).map((f) => `${f.text}: ${f.status}${f.cameOf ? `, ${f.cameOf}` : ""}${f.reason ? ` (dropped: ${f.reason})` : ""}`).join("; ") || "none"}\nPROOF SAVED: ${[b.proof, ...(b.proofNames || [])].filter(Boolean).join("; ") || "none"}${b.outcome ? `\nWHAT CAME OUT OF IT (worker): ${String(b.outcome).replace(/\s*\n\s*/g, " ")}` : ""}${(b.actions || []).length ? `\nACTIONS: ${b.actions.map((a) => `${a.text} (${a.status})`).join("; ")}` : ""}${(b.nextSteps || []).length ? `\nAGREED NEXT STEPS: ${b.nextSteps.map((x) => `${x.text}${x.due ? ` by ${x.due}` : ""}${x.who ? `, ${x.who}` : ""} [idea: ${ideaLabel(ideaOf(x.idea), r.name.split(" ")[0], b.worker || r.worker)}${sizeOf(x.size) ? `; ${SIZES[x.size].toLowerCase()}` : ""}]`).join("; ")}` : ""}${String(b.wentWell ?? "").trim() ? `\nWHAT'S GOING WELL (resident's words, quote exactly): ${String(b.wentWell).trim().slice(0, 300)}` : ""}${b.felt?.pick ? `\nHOW THE RESIDENT FELT IT WENT: ${feltLine("", { pick: b.felt.pick, words: String(b.felt.words ?? "").trim().slice(0, 300) }).replace(/^ said today felt: /, "")}` : ""}${s.prep?.guide?.material?.title ? `\nMATERIAL USED: ${s.prep.guide.material.title}` : ""}${ownTell(b.tell) ? `\nTOLD BY THE WORKER (Tell me about the visit, their own account): ${line(ownTell(b.tell)).slice(0, 3000)}` : ""}${gaps.length ? `\nWORKER'S ANSWERS TO EARLIER QUESTIONS (facts, in the worker's words): ${gaps.map((g) => `${g.q} Answer: ${g.a}`).join(" | ")}` : ""}`;
+    const input = `${context(r)}\n\nSESSION: ${b.duration || "[NOT GIVEN]"}, ${b.how || "in person"}. Worker: ${b.worker || r.worker}.${visit}\n${answers}\nWORKER SUMMARY:\n${String(b.summary || "").replace(/\s*\n\s*/g, " ")}\nSESSION DATE: ${sess.date}\nSTART: ${b.start || ""}\nNEXT PLANNED SESSION: ${nextSessionDate(allNotes(r).filter((n) => n.contact !== "Missed").map((n) => n.date), sess.date)}${s.prep?.choice ? `\nFOCUS CHOSEN: ${s.prep.choice.title}.${s.prep.choice.custom ? ` The worker wrote this focus in their own words (Write your own), AI-assisted and checked by the worker.` : ""} ${s.prep.choice.by === "resident" ? `${r.name.split(" ")[0]} chose it (the resident's choice)` : s.prep.choice.by === "picked" ? `Picked from the plan and risks (${s.prep.choice.why}); ${s.prep.choice.worker} kept it` : `${s.prep.choice.worker} chose it because ${r.name.split(" ")[0]} didn't mind`}.` : ""}\nRISKS WORKED ON (risk assessment): ${(b.risks || []).map((n) => `${n} (risk score ${r.risks.find((k) => k.name === n)?.score ?? "[NOT GIVEN]"})`).join("; ") || "[NOT GIVEN]"}\nSUPPORT PLAN GOALS WORKED ON: ${(b.goals || []).join("; ") || "[NOT GIVEN]"}\n${notSaid(words) ? `RESIDENT'S OWN WORDS: none: ${notSaidLine(r.name.split(" ")[0], notSaid(words))} (say so plainly: no quote, rating or feeling for them)` : `RESIDENT'S OWN WORDS (quote exactly): "${words}"`}${(b.stepResults || []).length ? `\nSTEP RESULTS (the worker's taps; each means only what it says): ${b.stepResults.map(line).join("; ")}` : ""}\nFOLLOW-UP FROM LAST TIME: ${(b.followUps || []).map((f) => `${f.text}: ${f.status}${f.cameOf ? `, ${f.cameOf}` : ""}${f.reason ? ` (dropped: ${f.reason})` : ""}`).join("; ") || "none"}\nPROOF SAVED: ${[b.proof, ...(b.proofNames || [])].filter(Boolean).join("; ") || "none"}${b.outcome ? `\nWHAT CAME OUT OF IT (worker): ${String(b.outcome).replace(/\s*\n\s*/g, " ")}` : ""}${(b.actions || []).length ? `\nACTIONS: ${b.actions.map((a) => `${a.text} (${a.status})`).join("; ")}` : ""}${(b.nextSteps || []).length ? `\nAGREED NEXT STEPS: ${b.nextSteps.map((x) => `${x.text}${x.due ? ` by ${x.due}` : ""}${x.who ? `, ${x.who}` : ""} [idea: ${ideaLabel(ideaOf(x.idea), r.name.split(" ")[0], b.worker || r.worker)}${sizeOf(x.size) ? `; ${SIZES[x.size].toLowerCase()}` : ""}]`).join("; ")}` : ""}${String(b.wentWell ?? "").trim() ? `\nWHAT'S GOING WELL (resident's words, quote exactly): ${String(b.wentWell).trim().slice(0, 300)}` : ""}${b.felt?.pick ? `\nHOW THE RESIDENT FELT IT WENT: ${feltLine("", { pick: b.felt.pick, words: String(b.felt.words ?? "").trim().slice(0, 300) }).replace(/^ said today felt: /, "")}` : ""}${s.prep?.guide?.material?.title ? `\nMATERIAL USED: ${s.prep.guide.material.title}` : ""}${ownTell(b.tell) ? `\nTOLD BY THE WORKER (Tell me about the visit, their own account): ${line(ownTell(b.tell)).slice(0, 3000)}` : ""}${gaps.length ? `\nWORKER'S ANSWERS TO EARLIER QUESTIONS (facts, in the worker's words): ${gaps.map((g) => `${g.q} Answer: ${g.a}`).join(" | ")}` : ""}`;
     const note = await writeNote(input, SESSION_RULES.maxWordsDetails, ask);
     if (![b.proof, ...(b.proofNames || [])].some(Boolean)) { // nothing really in Proofs: never let the note claim it is
       note.rmsDetails = notSavedYet(note.rmsDetails);
@@ -1763,7 +1782,7 @@ BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[
       wordCounts: wordCounts(i, s.draft.note),
       typed: Object.fromEntries(Object.entries(i.typed && typeof i.typed === "object" ? i.typed : {}).slice(0, 20).map(([k, v]) => [str(k), String(v ?? "").slice(0, 3000)])),
       linked: str(i.linked) ? str(i.linked).split("\n").map((x) => x.trim()).filter(Boolean) : [],
-      ...(choice && { focus: { title: choice.title, risk: choice.risk, by: choice.by, worker: choice.worker } }),
+      ...(choice && { focus: { title: choice.title, risk: choice.risk, by: choice.by, worker: choice.worker, ...(choice.custom && { custom: choice.custom }) } }), // a focus the worker wrote carries to next week's Get ready
       // Minutes from the server-stamped start to signing, and the target that applied (shown on the note, counted by managers).
       signedMins: minsSince(sess.startedAt, new Date().toISOString()), signTarget: sess.signWithinMins ?? SESSION_RULES.signWithinMins,
     });

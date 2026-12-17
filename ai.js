@@ -22,7 +22,7 @@ export const MODELS = {
   // Opus: the signed record, the audit checks and anything that drafts risk or plans.
   WRITE: [OPUS, "medium"], AUDIT: [OPUS, "high"], FILEAUDIT: [OPUS, "high"], EDIT: [OPUS, "low"], RISKDRAFT: [OPUS, "medium"], PLAN: [OPUS, "medium"],
   // Sonnet: help while working; code checks each reply and the worker confirms it before it reaches the record.
-  PREPARE: [SONNET, "medium"], GUIDE: [SONNET, "medium"], HANDOUT: [SONNET, "medium"], TELL: [SONNET, "medium"], ELABORATE: [SONNET, "medium"],
+  PREPARE: [SONNET, "medium"], GUIDE: [SONNET, "medium"], BUILD: [SONNET, "medium"], HANDOUT: [SONNET, "medium"], TELL: [SONNET, "medium"], ELABORATE: [SONNET, "medium"],
   STEPS: [SONNET, "medium"], ANALYSE: [SONNET, "medium"], RISKQ: [SONNET, "medium"], ASK: [SONNET, "medium"],
   FLAGS: [SONNET, "medium"], // safeguarding is also caught by code flags and by WRITE (Opus) setting safeguardingFlag
   READDOCS: [SONNET, "medium"], // not just sorting: it copies names, dates, risk scores and plans off scanned forms, too much for Haiku
@@ -30,6 +30,7 @@ export const MODELS = {
   // Haiku: short, frequent jobs whose reply code checks or a person confirms.
   WELFARE: [HAIKU, "medium"], SORT: [HAIKU, "low"], COLUMNS: [HAIKU, "low"],
   ADVISE: [HAIKU, "low"], // advice as you go in the session: a short suggestion under the instant card; code strips services, numbers and links
+  MUSE: [HAIKU, "low"], // the muse (public/muse.js): 3 short ideas or 2 coaching questions; code checks each one, the worker taps Use
 };
 export const modelFor = (mode, env = process.env) => env[`AI_MODEL_${mode}`]?.trim() || MODELS[mode]?.[0] || DEFAULT_MODEL;
 // Server-side refusal fallback: only these models take it (Haiku 5.5 has none; an unknown override gets none rather than a 400).
@@ -119,7 +120,10 @@ export const schemas = {
   }),
   WELFARE: z.object({ line: z.string() }),
   // Advice as you go (public/advice.js cleanAiAdvice keeps 1 or 2 of each and drops any service, number or link).
-  ADVISE: z.object({ why: z.string(), askNow: z.array(z.string()), doNow: z.array(z.string()), safeguarding: z.boolean() }),
+  // deeper: the muse's next-question idea from the same call (public/muse.js cleanSparks), so the live session never makes a second one.
+  ADVISE: z.object({ why: z.string(), askNow: z.array(z.string()), doNow: z.array(z.string()), safeguarding: z.boolean(), deeper: z.array(z.object({ text: z.string(), because: z.string(), insert: z.string() })) }),
+  // The muse: sparks (ideas with a "because" line and the box they fit) or, for Think it through, coaching questions.
+  MUSE: z.object({ sparks: z.array(z.object({ kind: z.string(), text: z.string(), because: z.string(), box: z.string(), insert: z.string() })), questions: z.array(z.string()) }),
   // "Tell me about the visit": the worker's own account read into the write-up boxes. "" / [] / null for anything not said. Code checks it (public/tell.js).
   TELL: z.object({ contactKind: z.enum(["session", "welfare", "phone", "missed", "noaccess"]), mode: z.string(), where: z.string(), minutes: z.number().nullable(), start: z.string(),
     did: z.string(), residentDid: z.string(), outcome: z.string(), quotes: z.array(z.string()), presented: z.array(z.string()), safeguarding: z.enum(["", "none", "concern"]), safeguardingNote: z.string(),
@@ -139,6 +143,11 @@ export const schemas = {
   // With a KIND it is session material (public/material.js): the template's blocks reworded, same types in the same order; sections stay [].
   HANDOUT: z.object({ kind: z.string(), title: z.string(), intro: z.string(), sections: z.array(z.object({ heading: z.string(), lines: z.array(z.string()) })), blocks: z.array(MAT_BLOCK),
     translation: z.object({ language: z.string(), title: z.string(), intro: z.string(), sections: z.array(z.object({ heading: z.string(), lines: z.array(z.string()) })), blocks: z.array(MAT_BLOCK) }) }),
+  // Write your own (public/custombuild.js checks it): a session built from the worker's words. Catalogue items by id only.
+  BUILD: z.object({ title: z.string(), risk: z.string(), goal: z.string(), suggest: z.string(), questions: z.array(z.string()),
+    steps: z.array(z.object({ stage: z.enum(["checkin", "focus", "next"]), title: z.string(), say: z.string(), do: z.string(), together: z.array(z.string()), ifNo: z.string(), tips: z.array(z.string()), show: z.string(), done: z.string() })),
+    materials: z.array(z.string()), activities: z.array(z.string()), videos: z.array(z.string()),
+    sheet: z.object({ title: z.string(), intro: z.string(), steps: z.array(z.string()), questions: z.array(z.string()), bring: z.array(z.string()) }), nextSteps: z.array(z.string()) }),
   // Session guide (public/guide.js checks it): steps and wording only. Services by directory id, never a name, number or link of its own.
   GUIDE: z.object({ before: z.array(z.string()), bring: z.array(z.string()),
     steps: z.array(z.object({ title: z.string(), say: z.string(), do: z.string(), together: z.array(z.string()), expect: z.string(), ifNo: z.string(), tips: z.array(z.string()), show: z.string(), showOther: z.string(), done: z.string(), serviceId: z.string(), why: z.string(), facts: z.array(z.string()) })),
@@ -312,7 +321,7 @@ export const didWords = (sum) => { const items = String(sum ?? "").split(/(?:^|\
 const followWords = (f) => { const m = String(f).match(/^(.*?):\s*(open|done|dropped)\b(.*)$/i); if (!m) return noDot(f);
   return `${noDot(m[1]).replace(/^./, (c) => c.toLowerCase())} (${{ open: "still to do", done: "done", dropped: "dropped" }[m[2].toLowerCase()]}${noDot(m[3].replace(/^,\s*/, "")) ? `: ${noDot(m[3].replace(/^,\s*/, ""))}` : ""})`; };
 export const focusWords = (line, name) => { const [title, ...rest] = String(line).split(/\.\s+/), why = rest.join(". ");
-  const how = /chose it \(the resident's choice\)/.test(why) ? `${name} chose it` : /^Picked from/.test(why) ? "it came from the support plan" : /didn't mind/.test(why) ? `the worker chose it as ${name} didn't mind` : "";
+  const how = /\(Write your own\)/.test(why) ? `the worker wrote it in their own words${/the resident's choice/.test(why) ? ` with ${name}` : ""}` : /chose it \(the resident's choice\)/.test(why) ? `${name} chose it` : /^Picked from/.test(why) ? "it came from the support plan" : /didn't mind/.test(why) ? `the worker chose it as ${name} didn't mind` : "";
   return `Today's focus was ${noDot(title).replace(/^./, (c) => c.toLowerCase())}${how ? `; ${how}` : ""}.`; };
 // Demo full note (rmsDetails): the compiled note in its 11 parts (public/compile.js), every fact in the input, taps as sentences,
 // nothing added. Short input makes a short note; a part with nothing to say is left out.
@@ -739,7 +748,30 @@ const mocks = {
   },
   // Mock: the same plain write-up the seed uses, from only the answers given. It says things another way when told a sentence was already used.
   // A fixed answer, so --demo and the tests can show the AI part of advice as you go.
-  ADVISE: () => ({ why: "What they said could affect their home, money or safety.", askNow: ["What happened, in your own words?"], doNow: ["Write down what they said, word for word."], safeguarding: false }),
+  ADVISE: (ctx) => ({ why: "What they said could affect their home, money or safety.", askNow: ["What happened, in your own words?"], doNow: ["Write down what they said, word for word."], safeguarding: false,
+    deeper: [{ text: "Ask what would make it a bit easier next time.", because: `they said "${(ctx.split("SAVED IN THE SESSION:\n")[1] ?? "").split(/\s+/).slice(0, 6).join(" ")}"`, insert: "What would make it a bit easier next time?" }] }),
+  // Fixed ideas built from the lines given, so --demo shows the muse with a real "because…" from the record or the screen.
+  MUSE: (ctx) => {
+    const get = (k) => (ctx.match(new RegExp(`^${k}: (.*)$`, "m"))?.[1] ?? "").trim(), few = (t, n = 7) => t.split(/\s+/).slice(0, n).join(" ").replace(/[.,;:]$/, "");
+    const name = get("FIRST NAME") || "them", likes = few(get("LIKES") || get("PLAN")), plan = few(get("PLAN") || get("LIKES")), last = few(get("LAST NOTE") || plan), screen = few(get("ON SCREEN") || last, 6);
+    const box = (re) => (get("BOXES").split("; ").find((b) => re.test(b)) ?? "").split(":")[0];
+    if (get("MUSE") === "coach") return { sparks: [], questions: [`What does ${name} want most from this?`, "What worked the last time it felt this hard?"] };
+    const page = get("PAGE"), more = get("MORE LIKE");
+    const all = /Write up/.test(page) ? [
+      { kind: "add", text: `You could add how ${name} felt about it, in their words.`, because: `your note says "${screen}"`, box: box(/^pnote|^sum/), insert: `How ${name} felt about it: ` },
+      { kind: "link", text: "Link this to the plan goal it moves on.", because: `the plan says "${plan}"`, box: box(/^outcome/), insert: "This moves on the plan goal: " },
+      { kind: "step", text: `Agree one small step ${name} can do before next time.`, because: `last time: "${last}"`, box: box(/^n0/), insert: "" },
+    ] : /Get ready/.test(page) ? [
+      { kind: "angle", text: `Open with what ${name} enjoys, then ease into the plan.`, because: `the record says "${likes}"`, box: "", insert: "" },
+      { kind: "question", text: "What would make this week feel like a win for you?", because: `the plan says "${plan}"`, box: box(/question/i), insert: "What would make this week feel like a win for you?" },
+      { kind: "activity", text: "Do one small part of the goal together, there and then.", because: `last time: "${last}"`, box: "", insert: "" },
+    ] : [
+      { kind: "idea", text: "Try the goal a different way: smaller, or with someone they trust.", because: `the plan says "${plan}"`, box: "", insert: "" },
+      { kind: "step", text: `Agree one small next step with ${name} this week.`, because: `last time: "${last}"`, box: "", insert: "" },
+      { kind: "question", text: "Ask what has got in the way, with no blame.", because: `the record says "${likes}"`, box: "", insert: "" },
+    ];
+    return { sparks: more ? all.filter((s) => s.kind === more).concat(all.filter((s) => s.kind !== more)).map((s, i) => (i ? s : { ...s, text: `${s.text.replace(/\.$/, "")}, another way.` })) : all, questions: [] };
+  },
   WELFARE: (ctx) => {
     const name = ctx.match(/RESIDENT: (\w+)/)[1], w = readAnswers(ctx.split("WELFARE CHECK ANSWERS")[1] ?? "");
     let n = /DO NOT REPEAT/.test(ctx) ? 1 : 0;
@@ -754,6 +786,20 @@ const mocks = {
     const help = (ctx.split(/^WHO CAN HELP.*$/m)[1] ?? "").split("\n").filter((l) => l.startsWith("- ")).map((l) => l.slice(2));
     const sections = [{ heading: "What we are working on", lines: [`[Mock] ${focus}.`] }, { heading: "Steps", lines: ["1. We look at it together today.", "2. You try the next step this week.", "3. We check how it went next time."] }, ...(help.length ? [{ heading: "Who can help", lines: help }] : []), { heading: "Bring next time", lines: ["Any letters about this."] }];
     return { title: `${name}'s plan for today`, sections, translation: { language: lang, title: lang ? `[Mock ${lang}] ${name}'s plan for today` : "", sections: lang ? sections : [] } };
+  },
+  // Mock: a fixed session for Write your own, linked to the first risk on file, with real catalogue ids.
+  BUILD: (ctx) => {
+    const said = ctx.match(/<worker_text>\n([\s\S]*?)\n<\/worker_text>/)?.[1] ?? "", risk = JSON.parse(ctx.match(/^RISKS ON FILE: (.*)$/m)?.[1] ?? "[]")[0] ?? "";
+    const step = (stage, title, say, d) => ({ stage, title, say, do: d, together: [d], ifNo: "That's OK. Agree when to come back to it.", tips: [], show: say.replace(/^(Ask|Say): "?|"$/g, ""), done: `${title}.` });
+    return { title: `[Mock] ${said.split(/[.,;!?]/)[0].slice(0, 60) || "Today's own focus"}`, risk, goal: "", suggest: risk ? "" : "[Mock] Add this to the support plan if it is still needed next week.",
+      questions: ["[Mock] What worries you most about this?", "[Mock] What would help you feel ready?", "[Mock] What has gone well for you this week?"],
+      steps: [step("checkin", "[Mock] See how they are", `Ask: "How are you feeling about today?"`, "Listen, and write their words down."),
+        step("focus", "[Mock] Plan it together", `Ask: "What do you want to happen?"`, "Do together: write the plan on the sheet, one step at a time."),
+        step("focus", "[Mock] Practise it", `Say: "Shall we practise it now, while I'm here?"`, "Do together: practise the hard part, as many times as they like."),
+        step("next", "[Mock] Agree the next step", `Ask: "What will you do next, and by when?"`, "Agree what, who and by when.")],
+      materials: ["appt"], activities: ["appointments"], videos: ["appointment-call"],
+      sheet: { title: "[Mock] My plan for today", intro: "[Mock] What we are doing today, in small steps.", steps: ["[Mock] Write down what I want to say", "[Mock] Practise it once"], questions: ["[Mock] What happens next?"], bring: ["[Mock] Any letters about it"] },
+      nextSteps: ["[Mock] Practise once more before the day"] };
   },
   // Mock: the standard guide from code, marked [Mock], with the services it was given.
   GUIDE: (ctx) => {

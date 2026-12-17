@@ -30,10 +30,10 @@ export const ROUTE_ROLES = {
   "POST /api/archive": LEADS, "POST /api/unarchive": LEADS,
   // The tenant's file: sessions, notes, proofs, plans, forms, photo, flags and AI help while writing.
   ...Object.fromEntries(["missed", "photo", "late-entry", "proofs", "agree", "files", "forms", "forms/confirm", "start", "session-end", "late-session", "paper-entry", "cancel-session", "typing", "typing/load", "welfare/draft", "welfare", "entry",
-    "plan", "swap", "handout", "guide", "prepare", "write", "draft/answer", "draft/extra", "elaborate", "tell", "suggest-steps", "suggested", "rms-steps", "rms-steps/suggest", "approve", "flags", "flags/resolve", "edit", "edit/apply", "edit/recheck", "risks/check", "risks/save", "risks/dismiss", "materials", "materials/make"].map((p) => [`POST /api/${p}`, FILE_WRITERS])),
+    "plan", "swap", "handout", "guide", "prepare", "build-focus", "write", "draft/answer", "draft/extra", "elaborate", "tell", "suggest-steps", "suggested", "rms-steps", "rms-steps/suggest", "approve", "flags", "flags/resolve", "edit", "edit/apply", "edit/recheck", "risks/check", "risks/save", "risks/dismiss", "materials", "materials/make"].map((p) => [`POST /api/${p}`, FILE_WRITERS])),
   "POST /api/actions": READERS, // who may set, sign off or send back audit tasks: actionProblem
   "GET /api/proof-file": READERS, "GET /api/form-file": READERS, "GET /api/photo": READERS,
-  "POST /api/export-log": READERS, "POST /api/ask": READERS, "POST /api/advise": READERS, "POST /api/assistant": ALL, // the RSL and the agent: page help only, no residents (airoutes.js)
+  "POST /api/export-log": READERS, "POST /api/ask": READERS, "POST /api/advise": READERS, "POST /api/muse": READERS, "POST /api/assistant": ALL, // the RSL and the agent: page help only, no residents (airoutes.js)
    "GET /api/assistant/chats": READERS, "GET /api/assistant/chat": READERS, "POST /api/assistant/chats": READERS, "POST /api/assistant/apply": READERS, // Apply re-checks the real route's own rule (server.js callRoute) // assistant chat: no RSL or agent (no names, no note text)
   "POST /api/search": ALL, "POST /api/digest": ALL, "POST /api/ai/outcome": ALL, // the RSL gets counts and initials, the agent no note text
   "GET /api/dashboard": PEOPLE,
