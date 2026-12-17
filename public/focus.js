@@ -71,7 +71,8 @@ export const forcedCheckIns = (r, today, choice) => overdueRisks(r, today).filte
 
 // "Robin chose" or "Jo chose: Robin didn't mind".
 // "picked": Pathway picked it from the plan and risks, and the worker kept it.
-export const chosenLine = (c, first) => (c.by === "resident" ? `${first} chose` : c.by === "picked" ? `Picked from the plan: ${c.why || "change it with " + first + " if they want"}` : `${c.worker || "The worker"} chose: ${first} didn't mind`);
+// "custom": the worker wrote it (Write your own), on their own or with them.
+export const chosenLine = (c, first) => (c.custom ? `${c.worker || "The worker"} wrote this focus${c.by === "resident" ? ` with ${first}` : ""}` : c.by === "resident" ? `${first} chose` : c.by === "picked" ? `Picked from the plan: ${c.why || "change it with " + first + " if they want"}` : `${c.worker || "The worker"} chose: ${first} didn't mind`);
 
 // After a signed session in week n on `focus`: the planned topic moves later (the usual swap), unless it was worked on too.
 // A 5+ risk the move would leave too long gets a quick check-in next week. null when the plan needn't change.

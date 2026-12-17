@@ -30,11 +30,12 @@ export function chooseFlow(act, k) {
   return act;
 }
 // Goals for "What would make today useful?": the ones that fit today's focus or their risks first (the first is the featured card). Always all of them.
-export function goalsFor(focus = "", risks = []) {
+// picked: activity ids chosen for today's focus (Write your own): first, practice games too.
+export function goalsFor(focus = "", risks = [], picked = []) {
   const text = [focus, ...risks.map((k) => k?.name ?? k)].join(" ");
-  const fits = (k) => FLOWS[k].words.test(focus) * 2 + FLOWS[k].words.test(text);
+  const fits = (k) => (picked.includes(k) ? 10 : 0) + FLOWS[k].words.test(focus) * 2 + FLOWS[k].words.test(text);
   const worst = (k) => Math.max(0, ...risks.filter((x) => FLOWS[k].words.test(x?.name ?? x)).map((x) => Number(x?.score) || 0)); // a tie: the higher-scored risk first
-  return Object.keys(FLOWS).filter((k) => !FLOWS[k].extra).sort((a, b) => fits(b) - fits(a) || worst(b) - worst(a)).map((k) => ({ key: k, title: FLOWS[k].title, fits: fits(k) > 0 }));
+  return Object.keys(FLOWS).filter((k) => !FLOWS[k].extra || picked.includes(k)).sort((a, b) => fits(b) - fits(a) || worst(b) - worst(a)).map((k) => ({ key: k, title: FLOWS[k].title, fits: fits(k) > 0 }));
 }
 
 // A private topic's name on the shared screen: a plain, discreet one unless the worker chose to show it by name (act.named).

@@ -194,7 +194,8 @@ export function checkMaterial(ai, tpl, services = [], language = "") {
 // person (personal.js sheetFacts: what on their file makes the sheet fit them) }.
 // askFn(kind, template) gives the AI's HANDOUT answer for that kind.
 export async function makeMaterial(f, askFn = null) {
-  const kinds = [...new Set([...kindsFor(f.area), ...(f.also ? kindsFor(f.also).filter((k) => k !== "general").slice(0, 1) : [])])], at = stepsFor(kinds, f.steps), serviceId = f.services?.[0]?.id ?? "";
+  // f.kinds: sheets picked by id (Write your own, checked against KINDS); otherwise the focus words pick them.
+  const picked = (f.kinds ?? []).filter((k) => KINDS[k]), kinds = picked.length ? picked : [...new Set([...kindsFor(f.area), ...(f.also ? kindsFor(f.also).filter((k) => k !== "general").slice(0, 1) : [])])], at = stepsFor(kinds, f.steps), serviceId = f.services?.[0]?.id ?? "";
   return Promise.all(kinds.map(async (kind, i) => {
     const tpl = { ...template(kind, { ...f, serviceId }), id: `${kind}-${i}`, step: at[i] };
     if (!askFn) return personalise(tpl, f.person, i === 0);
