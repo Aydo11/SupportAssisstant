@@ -27,9 +27,10 @@ To run it on its own server with HTTPS and nightly backups, follow [docs/hosting
 
 Everyone signs in. In demo mode the server prints one username and a fresh random password per role (worker, manager, admin, auditor, managing agent, RSL) to its console each time it starts. Outside demo mode an admin gives each person on the Staff page a username and a temporary password, which they must change when they first sign in. Five wrong passwords in a row lock an account for 15 minutes; a sign-in lasts 12 hours.
 
-**First setup (not demo mode).** The first time Pathway starts with no admin, its window shows a one-time setup code.
+**First setup (not demo mode).** Outside demo mode Pathway starts empty: no made-up tenants, properties or staff. The first time it starts with no admin, its window shows a one-time setup code.
 Open Pathway in a browser, choose **Set up Pathway**, and type that code, your organisation's name, and your name, username and password.
 That makes the first admin. After that, setup is closed for good, and the admin adds everyone else on the Staff page.
+A data folder is either demo or real for good: Pathway will not start `--demo` on real records, or for real on the demo's records. Give each its own `DATA_DIR`.
 
 ## How it works
 

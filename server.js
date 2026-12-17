@@ -84,8 +84,18 @@ const DATA = process.env.DATA_DIR ? resolve(process.env.DATA_DIR) : join(ROOT, "
 // added-residents.json and day-audits.jsonl in one go and keeps them beside it as *.migrated.
 // shortcut: one server process owns the database and holds the working set in memory; for several servers, move to managed Postgres.
 mkdirSync(DATA, { recursive: true });
-const base = JSON.parse(readFileSync(join(ROOT, "data/residents.json"), "utf8"));
+// The fictional people in data/residents.json are demo only: a real install starts with no residents, properties or staff.
+const demoPeople = JSON.parse(readFileSync(join(ROOT, "data/residents.json"), "utf8"));
+const base = DEMO ? demoPeople : [];
 const disk = openDb(DATA, base), added = disk.added;
+// Never mix demo people into real records, or the other way round: one data folder is either demo or real, for good.
+{
+  const s = disk.store, accts = s._accounts ?? [], demoData = !!s._demo || accts.some((a) => a.demo);
+  const realData = !!s._settings?.setupAt || (accts.length > 0 && !demoData);
+  const stop = (why) => { console.error(`${why}\nPathway has not started. Nothing was changed.`); process.exit(1); };
+  if (DEMO && realData) stop(`This data folder (${DATA}) holds real records, so Pathway will not start the demo here.\nStart without --demo, or give the demo its own folder with DATA_DIR.`);
+  if (!DEMO && demoData) stop(`This data folder (${DATA}) holds the demo's made-up records, so Pathway will not start for real here.\nStart with --demo, or use a new, empty folder with DATA_DIR for real records.`);
+}
 const residents = [...base, ...added];
 // The store keeps its old JSON shape. A save writes only the top-level keys this request used (or, outside a request, the server
 // itself): each resident is one key, so a save touches a few rows, not the whole file. peek: the same data, read without counting as used.
@@ -117,6 +127,7 @@ useFormSets(store._formSets.at(-1));
 const allCodes = () => Object.keys(formSets().sets).map(codesLine).join(" | ");
 // Demo only: one account per role, with fresh random passwords printed to this console on every start (never in the UI or the repo).
 if (DEMO) {
+  store._demo = true; // marks this data folder as demo for good (see the check above)
   const DEMO_USERS = [["worker", "Jo Bloggs", "jo.bloggs"], ["manager", "Sam Patel", "sam.patel"], ["admin", "Alex Reid", "alex.reid"], ["auditor", "Priya Shah", "priya.shah"], ["agent", "Lee Turner", "lee.turner"], ["rsl", "Rhona Price", "rhona.price"]];
   const lines = [];
   for (const [role, name, username] of DEMO_USERS) {

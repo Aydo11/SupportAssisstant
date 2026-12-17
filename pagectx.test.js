@@ -121,6 +121,11 @@ test("the assistant window: opens by itself on the working pages unless minimise
   assert.equal(asstAuto({ page: "settings", today: day }), false);
   assert.equal(asstAuto({ page: "prep", minDay: day, today: day }), false); // minimised there today: stays minimised
   assert.equal(asstAuto({ page: "prep", minDay: "2026-12-15", today: day }), true); // the next day it opens again
+  // A phone (under 768px): closed until the person opens it themselves; then their last choice on this device stands.
+  assert.equal(asstAuto({ page: "today", today: day, phone: true }), false);
+  assert.equal(asstAuto({ page: "today", today: day, phone: true, pref: "open" }), true);
+  assert.equal(asstAuto({ page: "today", today: day, phone: true, pref: "closed" }), false);
+  assert.equal(asstAuto({ page: "today", today: day, phone: false, pref: "closed" }), true); // a laptop: as before
   // Expanded: about half the screen, 380 to 720px, over the page (it never makes the page narrower)
   assert.equal(asstBig(1280), 640);
   assert.equal(asstBig(2000), 720);
