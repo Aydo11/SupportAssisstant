@@ -81,9 +81,29 @@ test("the card: buildings, visit details, the lone-working line, and a missed vi
   assert.match(html, /Rent arrears/);
   assert.match(html, /Proof to get:<\/span> Photo of the payment plan/);
   assert.match(html, /Safeguarding: 1 open/);
-  assert.match(html, /Overdue · Last seen 45 days ago/);
+  assert.match(html, /Overdue 38 days/); // seen 45 days ago, a weekly visit
   assert.ok(html.includes(LONE_WORKING.replace(/'/g, "&#39;")));
   assert.match(html, /href="#\/attempt\/ben"/);
   assert.match(html, /Get ready for all \(2\)/); // amy has Get ready already
   assert.equal(dayPlanCard({ mine: [], notes: [], today, plan: { day: today, order: [], ticks: [] }, draftHref: () => "" }), "");
+});
+
+// "Overdue" once only (timeline.js): My day, Today's cards and the welcome card's count all use the same rule and words.
+import { isOverdue, overdueText } from "./public/timeline.js";
+import { dayCounts, welcomeSummary } from "./public/firstrun.js";
+import { visitInfo } from "./public/dayplan.js";
+test("one rule for overdue: My day, Today and the welcome card agree", () => {
+  const late = res("amy", "1 Test Road", { notes: [{ id: "n1", date: "2026-11-25", text: "Met", proof: "x" }] }); // 21 days: 14 over a weekly visit
+  const step = res("ben", "1 Test Road", { notes: [{ id: "n1", date: "2026-12-14", text: "Met", proof: "x", nextSteps: [{ text: "Ring the GP", due: "2026-12-15" }] }] });
+  const red = res("cal", "2 Test Road", { notes: [{ id: "n1", date: "2026-12-15", text: "Met", proof: "x" }], audit: { rag: "RED" } });
+  const never = res("dee", "2 Test Road", { notes: [] }), due = res("eve", "2 Test Road"), seenToday = res("fay", "2 Test Road", { notes: [{ id: "n1", date: today, text: "Met", proof: "x" }] });
+  const all = [late, step, red, never, due, seenToday];
+  assert.deepEqual(all.map((r) => overdueText(r, today)), ["Overdue 14 days", "Overdue · 1 agreed step late", "Overdue · file audited RED", "Overdue · never seen", "", ""]);
+  for (const r of all) assert.equal(visitInfo(r, today).overdue, overdueText(r, today), `My day: ${r.id}`);
+  const day = dayCounts(all, today, "worker", "Jo Bloggs"), tiles = Object.fromEntries(welcomeSummary("worker", { residents: all, me: "Jo Bloggs", today }).tiles.map((t) => [t.label, t.n]));
+  assert.deepEqual(day.late.map((r) => r.id), all.filter((r) => isOverdue(r, today)).map((r) => r.id));
+  assert.equal(tiles.Overdue, 4);
+  // A visit already done today keeps the same words on My day (it was hidden there but shown on Today).
+  const doneLate = res("gus", "1 Test Road", { audit: { rag: "RED" }, notes: [{ id: "n1", date: today, text: "Met", proof: "x" }] });
+  assert.equal(visitInfo(doneLate, today).overdue, "Overdue · file audited RED");
 });

@@ -1,6 +1,6 @@
 // Minimal API + static server. Fictional data only: see README.
 import { createServer } from "node:http";
-import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
 import { clash } from "./public/drafts.js";
 import { cleanTaps, welfareAnswers, sameAsLast, sameLine } from "./public/welfare.js";
 import { cleanAttempt, attemptNote, missedInRow, tellsManager, WORRIES } from "./public/attempt.js";
@@ -303,12 +303,23 @@ const allNotes = (r) => {
 const rmsConfirmed = (s, n) => { const c = n.source === RM_SOURCE && (s.rmsSteps ?? []).findLast((x) => x.noteId === n.id); return c ? { nextSteps: c.steps, stepsConfirmed: { by: c.by, at: c.at } } : {}; };
 const PROOF_DIR = (id) => join(DATA, "uploads", id, "proofs");
 const sha256 = (buf) => createHash("sha256").update(buf).digest("hex");
-// Uploaded proofs are re-hashed each time they are listed, so any change to the file after upload shows.
+// Whether an uploaded proof still matches the fingerprint taken at upload, so any change to the file after upload shows.
+// The file is hashed again when its size or time changes, and at least once an hour. Hashing every file on every list
+// was the slow part of the list pages (10 proofs a tenant x 1,000 tenants: 10,000 files read on each request).
+const PROOF_OK = new Map(), RECHECK_MS = 36e5;
+const proofOk = (id, p) => {
+  const f = join(PROOF_DIR(id), p.file);
+  let st;
+  try { st = statSync(f); } catch { PROOF_OK.delete(f); return false; } // missing
+  const k = `${p.sha256}|${st.size}|${st.mtimeMs}`, c = PROOF_OK.get(f), now = Date.now();
+  if (c?.k === k && now - c.at < RECHECK_MS) return c.ok;
+  const ok = sha256(readFileSync(f)) === p.sha256;
+  PROOF_OK.set(f, { k, ok, at: now });
+  return ok;
+};
 // Each file has a key; its folder and linked note come from the move/link events (see filemeta.js).
-const allProofs = (r) => [...r.proofs.map((p) => ({ ...p, key: `listed:${p.name}` })), ...(state(r.id).proofs ?? []).map((p) => {
-  const f = join(PROOF_DIR(r.id), p.file);
-  return { ...p, key: p.file, verified: existsSync(f) && sha256(readFileSync(f)) === p.sha256 };
-})].map((p) => withEvents(p, state(r.id).fileEvents));
+const allProofs = (r) => [...r.proofs.map((p) => ({ ...p, key: `listed:${p.name}` })), ...(state(r.id).proofs ?? []).map((p) => ({ ...p, key: p.file, verified: proofOk(r.id, p) }))]
+  .map((p) => withEvents(p, state(r.id).fileEvents));
 // Record requests on one tenant, newest first (public/requests.js).
 const reqIndex = () => {
   if (reqIx) return reqIx;
@@ -534,7 +545,7 @@ const people = (me, fresh = false) => {
   return list;
 };
 // Whether each of a tenant's uploaded proofs still matches its fingerprint now (as allProofs works it out).
-const proofsNow = (r) => (state(r.id).proofs ?? []).map((p) => { const f = join(PROOF_DIR(r.id), p.file); return existsSync(f) && sha256(readFileSync(f)) === p.sha256 ? 1 : 0; }).join("");
+const proofsNow = (r) => (state(r.id).proofs ?? []).map((p) => (proofOk(r.id, p) ? 1 : 0)).join("");
 // "Draft in progress" for the list pages: when and by whom, never what. Only for roles that write notes (not the auditor, agent or RSL).
 const draftLine = (me, s) => { const t = ROUTE_ROLES["POST /api/typing"].includes(me.role) && latestTyping(s); return t ? { at: t.at, by: t.by, where: t.where } : null; };
 // The week's tenants: those this person may see (the RSL: everyone, as figures only), or one worker's when a lead picks one.
@@ -1675,8 +1686,12 @@ BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[
   // Today's audit, live, with the saved runs for the day asked for (?date=), the days on record and the 4-week trend.
   "GET /api/day": (_, __, url, me) => {
     const today = ukDay(new Date()), asked = url.searchParams.get("date") ?? "", day = /^\d{4}-\d{2}-\d{2}$/.test(asked) ? asked : today;
-    const runs = store.dayAudits ?? [], list = people(me); // only the day's runs are cut down to this person: the rest give just their dates
-    return { today, day, closeAt: CLOSE, live: day === today ? dayAudit(list, day, { closeAt: CLOSE, kind: "live" }) : null, saved: runs.filter((x) => x.day === day).map((run) => scopeRun(run, me)),
+    const runs = store.dayAudits ?? [], list = people(me), dayRuns = runs.filter((x) => x.day === day), pick = Number(url.searchParams.get("run"));
+    const live = day === today ? dayAudit(list, day, { closeAt: CLOSE, kind: "live" }) : null;
+    // The page shows one run: today's live one, or else the saved run picked (?run=), as the page picked it. That run is cut down to
+    // this person; the day's other saved runs are just their kind and time (for the links), and other days just their dates.
+    const shown = live ? null : dayRuns.find((_, i) => i === pick) ?? dayRuns.findLast((x) => x.kind === "close") ?? dayRuns.at(-1);
+    return { today, day, closeAt: CLOSE, live, shown: shown ? { ...scopeRun(shown, me), index: dayRuns.indexOf(shown) } : null, saved: dayRuns.map((x) => ({ kind: x.kind, at: x.at })),
       days: [...new Set(runs.map((x) => x.day))].sort().reverse().slice(0, 60), trend: trend(list, today) };
   },
   // On demand: adds a new dated run. Earlier runs are kept as they were.
@@ -1881,7 +1896,7 @@ BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[
   },
   "GET /api/dashboard": (_, __, ___, me) => {
     const rows = current().filter((r) => me.see(r)).map((r) => ({ r, s: state(r.id) }));
-    const notes = rows.flatMap(({ r }) => shapeFor(me, { notes: allNotes(r) }).notes.map((n) => ({ ...n, resident: r.name, id: r.id }))).sort((a, b) => a.date.localeCompare(b.date));
+    const notes = rows.flatMap(({ r }) => shapeFor(me, { ...r, notes: allNotes(r), proofs: allProofs(r) }).notes.map((n) => ({ ...n, resident: r.name, id: r.id }))).sort((a, b) => a.date.localeCompare(b.date));
     const count = (rag) => notes.filter((n) => n.rag === rag).length;
     return {
       residents: rows.length,

@@ -38,12 +38,16 @@ test("only known taps and real times survive; what must be fixed is said plainly
   assert.throws(() => cleanAttempt({ ...taps, next: { date: "2026-12-01", how: "Visit" } }, day), /today or later/);
 });
 
-test("the red card shows for a red sign, 2 or more in a row, or a risk scored 5 or more", () => {
-  const low = [{ name: "Money", score: 3 }];
+test("the red card shows for a red sign, 2 or more in a row, or 14+ days with no contact; a high risk is added, not a reason alone", () => {
+  const low = [{ name: "Money", score: 3 }], high = [...low, { name: "Mental health", score: 5 }];
   assert.deepEqual(concernReasons({ worries: [], inRow: 1, risks: low }), [], "a first no-answer with low risks: no card");
   assert.deepEqual(concernReasons({ worries: ["smell"], inRow: 1, risks: low }), ["A smell or noise from the room"]);
   assert.deepEqual(concernReasons({ worries: [], inRow: 2, risks: low }), ["Missed 2 visits in a row"]);
-  assert.deepEqual(concernReasons({ worries: [], inRow: 1, risks: [...low, { name: "Mental health", score: 5 }] }), ["A risk scored 5 or more: Mental health, 5/10"]);
+  // Every demo tenant has a risk of 5 or more, so this alone put the red card on every first no-answer.
+  assert.deepEqual(concernReasons({ worries: [], inRow: 1, risks: high, since: 6 }), [], "a first no-answer, seen 6 days ago: no card");
+  assert.deepEqual(concernReasons({ worries: [], inRow: 1, risks: low, since: 13 }), []);
+  assert.deepEqual(concernReasons({ worries: [], inRow: 1, risks: low, since: 14 }), ["No contact for 14 days"], "Valor's rule: 14 days with no contact");
+  assert.deepEqual(concernReasons({ worries: [], inRow: 2, risks: high }), ["Missed 2 visits in a row", "A risk scored 5 or more: Mental health, 5/10"], "the risk is still listed on the card");
   assert.equal(tellsManager({ worries: [] }, 2), false);
   assert.equal(tellsManager({ worries: [] }, 3), true, "3 in a row goes to the manager");
   assert.equal(tellsManager({ worries: ["post"] }, 1), true, "any worry goes to the manager");

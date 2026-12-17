@@ -3,7 +3,7 @@ import { downloadPdf, downloadCsv, htmlToBlocks } from "/pdfwrite.js";
 import { actionState } from "/todo.js";
 import { battery, quarters } from "/plan.js";
 import { renderJourney, journeyScale, stopsFor } from "/journey.js";
-import { noteWordCount, quarterScores, PRESENTED, complianceChecklist, handoverLines, readyQuestions, ownWords, sessions, timeline, filterRows, alerts, openItems, workerStats, groupFor, OUTCOMES, canWriteNote, goalsOf, daysBetween, signProblem, agreedSteps, TIMING, signedLine, onTime, hoursMins, signClock, signedOnTime, writtenLabel, writtenDay, pastReminder, SESSION_RULES, wordCount, wordsNote, boxRule, sessionDateProblem, nextSessionDate, addDays, dayWords, roundTo5, prefTimes, calendarFlags, whenWords, endTime, sinceContact, notSeenForAWeek, contactCounts, contactLate, contactEvery, shortDate, moreQuestions, ASK_MAX, doneAlone } from "/timeline.js";
+import { noteWordCount, quarterScores, PRESENTED, overdueText, complianceChecklist, handoverLines, readyQuestions, ownWords, sessions, timeline, filterRows, alerts, openItems, workerStats, groupFor, OUTCOMES, canWriteNote, goalsOf, daysBetween, signProblem, agreedSteps, TIMING, signedLine, onTime, hoursMins, signClock, signedOnTime, writtenLabel, writtenDay, pastReminder, SESSION_RULES, wordCount, wordsNote, boxRule, sessionDateProblem, nextSessionDate, addDays, dayWords, roundTo5, prefTimes, calendarFlags, whenWords, endTime, sinceContact, notSeenForAWeek, contactCounts, contactLate, contactEvery, shortDate, moreQuestions, ASK_MAX, doneAlone } from "/timeline.js";
 import { dateField, timeField, lengthField, wirePickers } from "/datepick.js";
 import { CSV_COLUMNS } from "/exportlog.js";
 import { WELFARE_TAPS, WELFARE_LINES, CALL_QUESTIONS } from "/welfare.js";
@@ -2377,7 +2377,7 @@ async function todayPage() {
   const card = (r, late, big) => {
     const focus = r.prep?.mainFocus ?? r.nextPrep?.mainFocus ?? openItems(r)[0]?.text ?? [...r.risks].sort((a, b) => b.score - a.score)[0]?.name ?? "First visit";
     const main = mainAction(r, { canAdd: canAdd(), draftHref: draftHref(r) }); // the profile's main button: Get ready (Start visit here), or Carry on with session
-    const over = since(r) === null ? 0 : since(r) - contactEvery(r), long = late && over > 0 ? `Overdue ${over} day${over > 1 ? "s" : ""}` : late ? "Overdue" : "Due today";
+    const long = late ? overdueText(r, today) : "Due today"; // the same words as My day (timeline.js)
     const st = (words) => `<span class="pill ${late ? "RED" : "AMBER"} td-st">${words}</span>`;
     const row = missedInRow(r.notes), miss = row >= 2 ? ` <span class="pill RED td-st">Missed ${row} visits in a row: may be a welfare concern</span>` : "";
     const c = missedConcern(r), steps = c ? `<span class="warn-text">${esc(c.steps.map(([t, ok]) => `${t}: ${ok ? "yes" : "not yet"}`).join(" · "))}</span>` : ""; // the red card's steps, in a line
@@ -2856,7 +2856,7 @@ async function attemptPage(id) {
     tries: all("av-try").map((k) => ({ key: k, at: $(`#av-t-${k}`).value, ...(k === "wait" && { mins: Number($("#av-wait").value) }) })),
     worries: val("av-worried") === "yes" ? all("av-worry") : [], noContactDays: Number($("#av-days").value) || 0,
     actions: [...acts].map(([key, at]) => ({ key, at })), next: { date: $("#av-next")?.value ?? "", how: val("av-how") } });
-  const reasons = () => concernReasons({ worries: ans().worries, inRow, risks: r.risks });
+  const since = sinceContact(r, today) ?? daysBetween(r.moveIn, today), reasons = () => concernReasons({ worries: ans().worries, inRow, risks: r.risks, since });
   // Ticking a try shows its time, filled in with now.
   app.querySelectorAll("[name=av-try]").forEach((x) => (x.onchange = () => { const w = $(`#av-w-${x.value}`), t = $(`#av-t-${x.value}`); w.hidden = !x.checked; if (x.checked && !t.value) t.value = now(); }));
   const drawRed = () => {

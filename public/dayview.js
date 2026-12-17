@@ -39,9 +39,10 @@ function trendCard(trend, who) {
 export async function dayAuditPage({ app, api, fail }, date) {
   if (!document.getElementById("day-css")) document.head.insertAdjacentHTML("beforeend", `<style id="day-css">${CSS}</style>`);
   const u = user(), sc = scope(u);
-  const d = await api(`/api/day${date ? `?date=${encodeURIComponent(date)}` : ""}`);
-  const runs = d.saved, pick = Number(new URLSearchParams(location.hash.split("?")[1]).get("run"));
-  const shown = d.live ?? runs.find((x, i) => i === pick) ?? runs.findLast((x) => x.kind === "close") ?? runs.at(-1);
+  const pick = new URLSearchParams(location.hash.split("?")[1]).get("run"), q = String(new URLSearchParams({ ...(date && { date }), ...(pick && { run: pick }) }));
+  const d = await api(`/api/day${q ? `?${q}` : ""}`);
+  const runs = d.saved; // each saved run's kind and time; the server sends the one shown in full (d.live today, else d.shown)
+  const shown = d.live ?? d.shown;
   const isToday = d.day === d.today;
   // The approved mockup's page head: a small line over the title, the main button on the right.
   const head = `<div class="rpt-head"><div><p class="rpt-k">${canOpenPage(u.role, "audits") ? `<a href="#/audits">Audits</a>` : "Audits"} · ${esc(nice(d.day))} · checked in code, no AI</p><h1>${isToday ? "Today's audit" : "Day audit"}</h1><p class="rpt-sub">The day closes at ${esc(d.closeAt)}.</p></div>
@@ -53,7 +54,7 @@ export async function dayAuditPage({ app, api, fail }, date) {
   const banner = left ? `<div class="card banner ${shown.closed ? "RED" : "AMBER"}"><b>${left} still to sign.</b> ${shown.closed ? (isToday ? "The working day is over: anything not signed today will show as not done on the day tomorrow." : "Not signed by the end of the day.") : `Sign before ${esc(d.closeAt)} so it counts as done on the day.`}</div>`
     : `<div class="card banner GREEN"><b>Day closed ✓</b> Everything started ${isToday ? "today" : "that day"} is signed and audited.</div>`;
   const saved = !isToday || runs.length ? `<div class="card"><h2>Saved results</h2><div class="muted">Each run is kept as it was, dated, and never changed.</div>
-    ${runs.length ? `<div class="chips">${runs.map((x, i) => `<a class="pill ${shown === x ? "GREEN" : "soft"}" href="#/dayaudit/${d.day}?run=${i}">${esc(x.kind)} · ${esc(time(x.at))}</a>`).join("")}</div>` : ""}
+    ${runs.length ? `<div class="chips">${runs.map((x, i) => `<a class="pill ${shown.index === i ? "GREEN" : "soft"}" href="#/dayaudit/${d.day}?run=${i}">${esc(x.kind)} · ${esc(time(x.at))}</a>`).join("")}</div>` : ""}
     <div class="muted">Other days: ${d.days.filter((x) => x !== d.day).slice(0, 14).map((x) => `<a href="#/dayaudit/${x}">${esc(x)}</a>`).join(" · ") || "none yet"}</div></div>` : "";
   if (sc === "counts") {
     app.innerHTML = `<div class="day rpt">${head}${banner}<section class="rpt-block"><h2>Counts</h2>${strip(c)}<p class="muted">${a.items.length} on the list · ${a.carried.length} not done on an earlier day · ${a.findings.length} findings</p></section>${trendCard(d.trend.map((w) => ({ ...w, workers: {} })))}${saved}</div>`;

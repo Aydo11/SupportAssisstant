@@ -47,12 +47,18 @@ export function missedInRow(notes = []) {
   return n;
 }
 
-// Why the red "This may be a welfare concern" card shows: red signs ticked, 2 or more missed in a row (this one included), or a risk scored 5+.
-export function concernReasons({ worries = [], inRow = 0, risks = [] }) {
+// Valor's rule: 14 days with no contact is a welfare concern, and a manager arranges a welfare check that day.
+export const NO_CONTACT_CONCERN_DAYS = 14;
+// Why the red "This may be a welfare concern" card shows: red signs ticked, 2 or more missed in a row (this one included),
+// or no contact for 14 days or more (since: days since the last contact, or since moving in if never seen).
+// A risk scored 5+ is listed as well when the card shows, but is not a reason on its own: most tenants have one,
+// so it put the card on every first no-answer.
+export function concernReasons({ worries = [], inRow = 0, risks = [], since = null }) {
   const out = worries.map((k) => label(WORRIES, k)?.[1]).filter(Boolean);
   if (inRow >= 2) out.push(`Missed ${inRow} visits in a row`);
+  if (since >= NO_CONTACT_CONCERN_DAYS) out.push(`No contact for ${since} days`);
   const high = risks.filter((k) => k.score >= 5).sort((a, b) => b.score - a.score)[0];
-  if (high) out.push(`A risk scored 5 or more: ${high.name}, ${high.score}/10`);
+  if (high && out.length) out.push(`A risk scored 5 or more: ${high.name}, ${high.score}/10`);
   return out;
 }
 // Before the next visit (Get ready, Today): the same red card once missed visits in a row reach the concern level (2),
