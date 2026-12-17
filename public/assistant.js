@@ -16,6 +16,8 @@ import { boxAi } from "/boxai.js";
 import { aiWorking } from "/working.js";
 import { openMaterial } from "/materialview.js";
 import { pageContext, canTarget, planApply, MAX_BOXES, asstAuto, asstBig } from "/pagectx.js";
+import { museKey, museMode, museBlocked, museAuto, museOnDemand, showSparks, pauser, useSpark, stripHtml } from "/muse.js";
+import { user } from "/shell.js";
 
 import { SR } from "/mic.js";
 import { ukUtterance, staysOnDevice } from "/stt.js";
@@ -52,7 +54,7 @@ const editCard = (a, i, j) => a.material ? matCard(a, i, j) : `<div class="asst-
 
 const bubble = (m, i) => m.from === "me" ? `<div class="asst-msg you"><div class="asst-bubble">${esc(m.text)}</div></div>`
   : `<div class="asst-msg ai"><span class="asst-av" aria-hidden="true">AI</span><div class="asst-bubble">
-    ${m.error ? `<div class="alert" role="alert">${esc(m.error)}</div>` : `<div class="asst-reply">${esc(m.reply)}</div>${asks(m.questions, m.qaDone || !m.req, i)}
+    ${m.error ? `<div class="alert" role="alert">${esc(m.error)}</div>` : `<div class="asst-reply">${esc(m.reply)}</div>${m.coach ? asks(m.questions, m.qaDone, i).replace(">Add and rewrite<", ">Now answer me<") : asks(m.questions, m.qaDone || !m.req, i)}
     ${m.links?.length ? `<details class="asst-src"${m.links.length <= 4 ? " open" : ""}><summary>Sources and records (${m.links.length})</summary>${m.links.map((l) => `<a class="hit-row" href="${esc(l.href)}" data-hl="${esc(l.hl)}"><b>${esc(l.title)}</b>${l.text ? `<span class="muted">${esc(l.text)}</span>` : ""}</a>`).join("")}</details>` : ""}
     ${(m.actions ?? []).some((a) => a.kind === "edit") ? `<div class="asst-edits">${(m.actions ?? []).map((a, j) => (a.kind === "edit" ? editCard(a, i, j) : "")).join("")}
       ${(m.actions ?? []).filter((a) => isBox(a) && !a.done).length > 1 ? `<button type="button" class="btn sm" data-applyall="${i}">Apply all (${m.actions.filter((a) => isBox(a) && !a.done).length})</button>` : ""}</div>` : ""}
@@ -88,6 +90,7 @@ export function assistantChat(el, { resident = null, prompts = [], context = () 
           <input id="${key}-q" autocomplete="off" placeholder="${SR ? "Type, or press the microphone and speak" : "Type a question"}">
           ${SR ? `<button type="button" class="icon-btn asst-mic" aria-pressed="false" aria-label="Speak your question">${MIC}</button>` : ""}
           <button class="btn">Send</button></form>
+        ${pageOnly ? "" : `<button type="button" class="btn quiet sm asst-think" aria-pressed="false" title="I ask you 1 or 2 questions first, to help you think it through">Think it through with me</button>`}
         ${SR ? "" : `<div class="muted asst-novoice">Voice is not available in this browser, so the microphone is hidden. A recent Chrome, Edge, Safari or Firefox can listen.</div>`}
         <div class="muted asst-note">${pageOnly ? "Page help is not saved as a chat." : "Your chats are saved for you only."} AI never signs, saves or changes a record: it offers buttons and you decide.${!SR ? "" : staysOnDevice() ? " Speech is turned into text on this device: no sound is sent anywhere." : " Speech may be sent to your browser's maker (Google in Chrome) to be turned into text."}</div></div></div></section>`;
   const $ = (s) => el.querySelector(s), box = $(".asst"), log = $(".asst-log"), input = $(".asst-form input"), mic = $(".asst-mic"), search = $(".asst-side input");
@@ -131,6 +134,7 @@ export function assistantChat(el, { resident = null, prompts = [], context = () 
     if (!text) return;
     await loading; // a question asked as the panel opens (the "Need a hand?" bubble) waits for the saved chat to load
     input.value = "";
+    if (thinking()) return coach(text);
     msgs.push({ from: "me", text });
     draw(true);
     const els = pageBox?.snapshot?.() ?? []; // the boxes as asked about: an Apply writes into these, and only if unchanged
@@ -147,6 +151,20 @@ export function assistantChat(el, { resident = null, prompts = [], context = () 
     if (m.reply && (speakPref() === "on" || (spoken && speakPref() !== "off"))) say(m.reply);
   };
   $(".asst-form").onsubmit = (e) => { e.preventDefault(); send(input.value); };
+  // Think it through with me (the muse): 1 or 2 coaching questions back first, as quick answers. Add and answer, or Skip,
+  // then the question goes to the normal chat with the answers. Optional: the normal chat is unchanged when it is off.
+  const think = $(".asst-think"), thinking = () => think?.getAttribute("aria-pressed") === "true";
+  if (think) think.onclick = () => { const on = !thinking(); think.setAttribute("aria-pressed", on); input.placeholder = on ? "What do you want to think through?" : SR ? "Type, or press the microphone and speak" : "Type a question"; input.focus(); };
+  const coach = async (text) => {
+    msgs.push({ from: "me", text });
+    draw(true);
+    try {
+      const { questions } = await post("/api/muse", { want: "coach", message: text, page: context().page, ...(resident && { id: resident.id }) });
+      if (!questions.length) { msgs.pop(); think.setAttribute("aria-pressed", "false"); return send(text); }
+      msgs.push({ from: "ai", reply: "Before I answer, have a think. Answer below if you like, or Skip.", questions, coach: text, req: {}, check: "These questions are only to help you think. You decide." });
+    } catch (e) { msgs.push({ from: "ai", error: aiTrouble(e) }); }
+    draw();
+  };
   // One chip per chosen box, each with its own ✕, Clear all, and Pick a box (the way to choose on a phone or by keyboard).
   const drawTargets = (note = "") => {
     const t = $(".asst-targets"), list = targets?.list() ?? [];
@@ -207,6 +225,11 @@ export function assistantChat(el, { resident = null, prompts = [], context = () 
     if (qa) { // quick answers to Elaborate's questions: Add and rewrite, or Skip (keep this version)
       const i = +qa.closest("[data-qa-i]").dataset.qaI, m = msgs[i];
       if (!m.req) return;
+      if (m.coach) { // Think it through: now the real question, with whatever the worker answered
+        const a = "qaSkip" in qa.dataset ? [] : quickAnswers(qa.closest(".qa"));
+        m.qaDone = true; think.setAttribute("aria-pressed", "false");
+        return send(`${m.coach}${a.map((x) => `\n${x.q} ${x.a}`).join("")}`.slice(0, 500));
+      }
       if ("qaSkip" in qa.dataset) { m.qaDone = true; return draw(); }
       const a = quickAnswers(qa.closest(".qa"));
       return a.length ? rewrite(i, a) : qa.closest(".qa").querySelector("[data-qa]").focus();
@@ -384,7 +407,10 @@ export function floatingAssistant({ canUse, findResident, pageOnly = () => false
   const handle = Object.assign(document.createElement("button"), { type: "button", className: "asst-handle", innerHTML: "<span></span>" });
   handle.setAttribute("aria-label", "Make the assistant taller or shorter");
   const chatEl = Object.assign(document.createElement("div"), { className: "asst-scroll" });
-  panel.append(handle, chatEl);
+  // The muse's Ideas strip (muse.js): at the top of the window, part of the same assistant.
+  const museEl = Object.assign(document.createElement("section"), { className: "muse", hidden: true });
+  museEl.setAttribute("aria-label", "Ideas");
+  panel.append(handle, museEl, chatEl);
   const B = document.body.classList, PHONE = matchMedia("(max-width:599px)"), TABBAR = matchMedia("(max-width:767px)"); // TABBAR: the phone tab bar's width
   let size = localStorage.getItem("asstSize") === "big" ? "big" : "small";
   // The page's own bars at the bottom of the screen (tab bar, session buttons, Next): the button and the window stay above them.
@@ -526,6 +552,7 @@ export function floatingAssistant({ canUse, findResident, pageOnly = () => false
     panel.hidden = false; B.add("asst-open"); layout();
     fab.setAttribute("aria-expanded", "true");
     if (focus) panel.querySelector(".asst-form input").focus({ preventScroll: true });
+    muse.opened();
   };
   // The chat for the resident on screen (made once per resident): the panel shows it, and the AI button on a box writes to it.
   const ensureChat = () => {
@@ -566,7 +593,7 @@ export function floatingAssistant({ canUse, findResident, pageOnly = () => false
     if (panel.hidden && asstAuto({ page: where().page, resident: where().r, minDay: localStorage.getItem(minKey()), today: day(), phone: TABBAR.matches, pref: localStorage.getItem("asstPhone") })) { size = "small"; open({ focus: false }); }
     else layout();
   };
-  addEventListener("hashchange", () => { box = null; sync(); });
+  addEventListener("hashchange", () => { box = null; sync(); muse.newPage(); });
   addEventListener("routed", () => { if (chat) changed(); settle(); }); // chips follow the step; boxes gone with the page are dropped
   sync();
   // "Ask for more" on an advice card (liveview.js): opens with the question typed in, not sent. The worker sends it.
@@ -577,7 +604,88 @@ export function floatingAssistant({ canUse, findResident, pageOnly = () => false
   boxAi({ ok, label: BOX_LABEL, page: () => where().page, say, write: pageBox.write, kindOf: (x) => document.querySelector(`[data-el="${x.id}"]`)?.dataset.kind ?? "",
     canUse: () => !fab.hidden && !pageOnly(), // the RSL and the agent get page help only
     ask: async (text, el, info, answers) => { const c = ensureChat(), m = await c.askBox(text, el, info, answers); m.decide = (yes) => c.decideBox(m, yes); return m; } });
+  const muse = museStrip({ el: museEl, where, ok, label: BOX_LABEL, pageBox, say, pageState, pageOnly, isOpen: () => !panel.hidden, phone: () => TABBAR.matches, close: () => close({ user: false }) });
+  addEventListener("routed", () => muse.routed());
   return { sync, ask: askNow };
+}
+
+// ---------- The muse (muse.js): ideas as the worker works ----------
+// Sparks come on page open, after a pause in typing (about 4 s), or on Spark me; the live session's come with its advice
+// (liveview.js "muse-sparks"), never a call of their own. Only while the window is open, never over safeguarding or signing.
+function museStrip({ el, where, ok, label, pageBox, say, pageState, pageOnly, isOpen, phone, close }) {
+  let sparks = [], loading = false, note = "", seq = 0, visit = "", asked = false, lastScreen = "";
+  const hidden = () => JSON.parse(sessionStorage.getItem("muse-not") || "[]"); // "Not now": that kind, for this session
+  const pinned = () => JSON.parse(sessionStorage.getItem(`muse-pin:${visit}`) || "[]");
+  const mode = () => museMode(localStorage.getItem(museKey(user()?.username ?? "")), phone());
+  const blocked = () => { const s = pageState() ?? {}; return museBlocked({ page: where().page, step: s.step, kind: s.kind, sgOpen: !!document.querySelector("#sg-more:not([hidden])"), red: !!document.querySelector("#app .lv-adv.red") }); };
+  let typedIn = null; // the box typed in last: first in what is sent, so a long page never hides it
+  const boxes = () => { const all = [...document.querySelectorAll("#app textarea[id], #app input[id]")].filter((x) => ok(x) && x.offsetParent);
+    return [...new Set([typedIn, ...all.filter((x) => x.value.trim()), ...all].filter((x) => all.includes(x)))].slice(0, 8); };
+  const screen = () => [pageState()?.guide?.next?.title, ...boxes().filter((x) => x.value.trim()).map((x) => `${label(x)}: ${x.value.trim()}`)].filter(Boolean).join(" | ").slice(0, 600);
+  let wasOff = true;
+  const draw = () => {
+    const off = wasOff = pageOnly() || mode() === "off" || blocked();
+    el.hidden = off;
+    if (!off) el.innerHTML = stripHtml({ mode: mode(), sparks: showSparks(sparks, hidden()), loading, note, pinned: pinned() });
+  };
+  const fetchSparks = async ({ more = "" } = {}) => {
+    if (pageOnly() || blocked()) return draw();
+    const n = ++seq, { r } = where(), state = pageState();
+    loading = true; note = ""; asked = true; lastScreen = screen(); draw();
+    try {
+      const res = await post("/api/muse", { ...(r && { id: r.id }), page: pageContext({ hash: location.hash, state }), screen: lastScreen, boxes: boxes().map((x) => ({ id: x.id, label: label(x) })), visit, more, skip: hidden() });
+      if (n !== seq) return; // a newer ask won
+      sparks = res.sparks; note = sparks.length ? "" : "No ideas this time. Try Spark me again later.";
+      if (sparks.length) say(`${Math.min(sparks.length, 3)} ideas at the top of the assistant.`);
+    } catch (e) { if (n === seq) { sparks = []; note = aiTrouble(e); } }
+    if (n === seq) { loading = false; draw(); }
+  };
+  const auto = () => isOpen() && museAuto({ mode: mode(), page: where().page, resident: !!where().r, blocked: blocked() });
+  // Typing (real keys only, not Use or Apply writing in): one call after a pause, only if the screen really changed. Never on every key.
+  const wait = pauser(() => { if (auto() && screen() !== lastScreen) fetchSparks(); });
+  document.addEventListener("input", (e) => { if (e.isTrusted && ok(e.target) && e.target.closest("#app")) { typedIn = e.target; wait.typed(); } });
+  // A tap or change on the page can open the safeguarding box or move to the safeguarding card: hide at once (no AI call).
+  for (const t of ["click", "change"]) document.addEventListener(t, (e) => { if (e.target.closest?.("#app")) setTimeout(() => { if (wasOff !== (pageOnly() || mode() === "off" || blocked())) draw(); }); });
+  addEventListener("muse-sparks", (e) => { if (mode() === "on" && !blocked()) { sparks = Array.isArray(e.detail) ? e.detail : []; note = ""; draw(); } });
+  const outcome = (outcome, what) => post("/api/ai/outcome", { action: "muse", outcome, what, residentId: where().r?.id ?? "" }).catch(() => {});
+  el.addEventListener("change", (e) => {
+    if (!e.target.matches(".muse-mode")) return;
+    localStorage.setItem(museKey(user()?.username ?? ""), e.target.value);
+    say({ on: "Ideas on.", ask: "Ideas only when you tap Spark me.", off: "Ideas off. Turn them back on in Settings." }[e.target.value]);
+    if (e.target.value === "off") { sparks = []; draw(); } else if (auto() && !sparks.length) fetchSparks(); else draw();
+    el.querySelector(".muse-mode")?.focus();
+  });
+  el.addEventListener("click", async (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    if ("museGo" in b.dataset) return museOnDemand({ mode: mode(), blocked: blocked() }) && fetchSparks();
+    if (b.dataset.museUnpin) { const p = pinned(); p.splice(+b.dataset.museUnpin, 1); sessionStorage.setItem(`muse-pin:${visit}`, JSON.stringify(p)); return draw(); }
+    const shown = showSparks(sparks, hidden()), i = +(b.dataset.museUse ?? b.dataset.museMore ?? b.dataset.museNot), s = shown[i];
+    if (!s) return;
+    if ("museMore" in b.dataset) return fetchSparks({ more: s.kind });
+    if ("museNot" in b.dataset) {
+      sessionStorage.setItem("muse-not", JSON.stringify([...new Set([...hidden(), s.kind])]));
+      outcome("rejected", `Ideas: not now (${s.kind})`); say("Hidden for this session."); draw();
+      return el.querySelector("[data-muse-go]")?.focus();
+    }
+    // Use: into the right box the AI box button's way (pageBox.write: input and change, so the page's draft saves), else a reminder or the to-do list.
+    const box = s.box && document.getElementById(s.box), first = where().r?.name.split(" ")[0];
+    const went = useSpark(s, { box: box && ok(box) && box.offsetParent ? box : null, write: pageBox.write,
+      pin: (x) => sessionStorage.setItem(`muse-pin:${visit}`, JSON.stringify([...pinned(), x.text].slice(-3))),
+      addTodo: (t) => post("/api/mytodos", { op: "add", text: first ? `For ${first}: ${t}` : t }).then(() => say("Added to your to-do list."), (err) => say(err.message)) });
+    outcome("accepted", `Ideas: used ${s.kind} (${went})`);
+    sparks = sparks.filter((x) => x !== s);
+    draw();
+    if (went === "box") { if (phone()) close(); box.focus(); box.setSelectionRange?.(box.value.length, box.value.length); }
+    else el.querySelector("[data-muse-go]")?.focus();
+  });
+  const newPage = () => { typedIn = null; seq++; sparks = []; note = ""; loading = false; asked = false; lastScreen = ""; wait.cancel(); visit = Math.random().toString(36).slice(2, 10); };
+  newPage();
+  return {
+    newPage,
+    routed: () => { if (!asked && auto()) fetchSparks(); else draw(); },
+    opened: () => { if (!asked && auto()) fetchSparks(); else draw(); },
+  };
 }
 const ic = (d) => `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${d}</svg>`;
 const GROW = ic('<path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/>'), SHRINK = ic('<path d="M4 14h6v6M20 10h-6V4M10 14l-7 7M14 10l7-7"/>');

@@ -88,6 +88,7 @@ import { paperBlocks } from "/paper.js";
 import { SUPPORT_TYPES, typeInfo, SESSION_MODES, ENTRY_MODES, MISSED_MODES, DURATIONS, RMS_PROMPTS, KINDS, modeOf } from "/rmstypes.js";
 import { chatsPage, startChatFeed, leaveChats, sendToChat } from "/chat.js";
 import { initWalk, nudgesOn, setNudges } from "/walk.js";
+import { museKey, museMode, MODES as MUSE_MODES } from "/muse.js";
 import { STEP_INFO, stepInfo, coachHint } from "/pagectx.js";
 import { explain, say } from "/words.js";
 import { fold, foldUser } from "/fold.js";
@@ -2492,8 +2493,11 @@ async function settingsPage() {
     <div class="seg" role="group" aria-label="Voice tool">${ENGINES.map(([k, l]) => `<button type="button" data-voice-eng="${k}" aria-pressed="${engineChoice() === k}">${l}</button>`).join("")}</div>
     <p class="muted" id="voice-what"></p>
     <div class="row"><button type="button" class="btn ghost" id="voice-get">Get the voice tool ready now</button></div><p class="muted" id="voice-state" role="status"></p></div>
-  <div class="card"><h2>Help tips</h2><label class="check"><input type="checkbox" id="walk-nudge"${nudgesOn() ? " checked" : ""}><span>Help tips: a "Need a hand?" bubble if I stop on a session step for 2 minutes, and an idea line on session steps</span></label></div></div></div></div>`;
+  <div class="card"><h2>Help tips</h2><label class="check"><input type="checkbox" id="walk-nudge"${nudgesOn() ? " checked" : ""}><span>Help tips: a "Need a hand?" bubble if I stop on a session step for 2 minutes, and an idea line on session steps</span></label>
+    <h3 id="muse-set-h">Ideas from the assistant</h3><div class="muted">Short ideas as you work: an angle to try, a question to ask, something you could add. Only ideas: nothing is used until you tap Use. Saved for you on this device.</div>
+    <div class="seg" role="group" aria-labelledby="muse-set-h">${MUSE_MODES.map(([k, l]) => `<button type="button" data-muse-set="${k}" aria-pressed="${museMode(localStorage.getItem(museKey(u.username)), matchMedia("(max-width:767px)").matches) === k}">${l}</button>`).join("")}</div></div></div></div></div>`;
   app.querySelector("#walk-nudge").onchange = (e) => setNudges(e.target.checked);
+  app.querySelectorAll("[data-muse-set]").forEach((b) => (b.onclick = () => { localStorage.setItem(museKey(u.username), b.dataset.museSet); app.querySelectorAll("[data-muse-set]").forEach((x) => x.setAttribute("aria-pressed", x === b)); toast(`Ideas: ${b.textContent}`); }));
   // Voice: on this device (the default) or the browser's own speech service (stt.js). Getting ready is about 42 MB, once.
   const drawVoice = async () => {
     const k = engineChoice(), h = voiceHas(), kept = h.device && await isKept();

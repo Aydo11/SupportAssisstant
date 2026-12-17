@@ -16,13 +16,14 @@ import { signProblem, TIMING } from "./public/timeline.js";
 import { WELFARE_TAPS, cleanTaps, welfareAnswers, sameAsLast, sameLine } from "./public/welfare.js";
 import { cleanAiAdvice, aiWorthAsking } from "./public/advice.js";
 import { pickKind } from "./public/material.js";
+import { cleanSparks, cleanCoach, KINDS } from "./public/muse.js";
 
 const PAGE_HELP = new Set(["here", "howto", "rule"]);
 // The guide a rule question points to, for its "Show me" walkthrough.
 const RULE_GUIDE = { late: "write a late entry", proof: "add proof with the camera", red: "fix a red note" };
 
 // Routes that do not need a resident id in the body.
-export const NO_RESIDENT = new Set(["/api/search", "/api/digest", "/api/ailog", "/api/ai/outcome", "/api/assistant", "/api/assistant/chats", "/api/assistant/apply"]);
+export const NO_RESIDENT = new Set(["/api/muse", "/api/search", "/api/digest", "/api/ailog", "/api/ai/outcome", "/api/assistant", "/api/assistant/chats", "/api/assistant/apply"]);
 // Follow-on questions: the last few turns of a saved chat go with the next question, capped so it can never grow without limit.
 export const CHAT_TURNS = 6, CHAT_CHARS = 3000;
 export function recentTurns(turns, max = CHAT_TURNS, chars = CHAT_CHARS) {
@@ -43,7 +44,7 @@ const NO_CHANGE = {
   "task-date": "A task's date can't be changed in the app yet. I can mark it done and add a new task with the new date.",
   other: "I can't make that change. I can fill or tidy a box, fix the draft note, add a late entry, move or link a file, add a task or mark one done, or change a week's focus on the weekly plan.",
 };
-const ACTIONS = ["flag", "edit", "search", "ask", "digest", "assistant", "advice"];
+const ACTIONS = ["flag", "edit", "search", "ask", "digest", "assistant", "advice", "muse"];
 // Advice as you go (public/advice.js, plain code): that a card showed, and which button the worker tapped.
 const OUTCOMES = { advice: ["shown", "ask for more", "got it", "worried"] };
 const ALERT = ["Key worker", "Team manager", "Safeguarding lead"];
@@ -63,6 +64,17 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
   const ownerOf = (who) => who.account?.username ?? who.name; // the sign-in, not the display name, so two people with one name never share chats
   const mayOpen = (who, c) => !c.residentId || residents.some((x) => x.id === c.residentId && who.see(x));
   const chatFor = (who, id) => (store._asstChats ?? []).find((c) => c.id === id && c.owner === ownerOf(who) && !c.deleted && mayOpen(who, c));
+  // The muse's short facts about a resident: a few lines, kept for one page visit (visit: the browser's id for it), so a
+  // pause or Spark me on the same page reuses them. Capped so it can never grow without limit.
+  const cut = (t, n) => String(t ?? "").replace(/\s+/g, " ").trim().slice(0, n);
+  const museFacts = (r) => [`LIKES: ${cut(r.preferences, 240)}`, `PLAN: ${cut(r.documents?.plan, 300)}`, `RISKS: ${(r.risks ?? []).map((k) => k.name).join(", ")}`,
+    ...allNotes(r).slice(-2).reverse().map((n, i) => `${i ? "NOTE BEFORE" : "LAST NOTE"}: ${cut(n.text, 300)}${n.nextSteps?.length ? ` AGREED: ${cut(n.nextSteps.map((x) => x.text).join("; "), 160)}` : ""}`)].join("\n");
+  const museCache = new Map();
+  const museFact = (r, visit) => {
+    const k = `${r.id}|${visit}`;
+    if (!museCache.has(k)) { if (museCache.size > 200) museCache.delete(museCache.keys().next().value); museCache.set(k, museFacts(r)); }
+    return museCache.get(k);
+  };
   const mustOpen = (r, who) => { if (!who.see?.(r)) throw Object.assign(new Error("You don't have access to this tenant's file. It is not in your caseload."), { status: 403 }); };
 
   // The draft as named sections the worker sees, so the AI can only change what is on screen.
@@ -230,7 +242,29 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
       catch (e) { log(who, "advice", what, "failed", r.id); throw e; }
       const advice = cleanAiAdvice(out, (store._services ?? []).map((s) => s.name));
       log(who, "advice", `${what}${advice?.safeguarding ? ", AI says may be safeguarding" : ""}`, advice ? "AI suggestion shown" : "nothing usable", r.id);
-      return { advice };
+      // The muse's "go deeper" idea rides on this same call; none when it may be safeguarding (no spark over that prompt).
+      const sparks = advice?.safeguarding ? [] : cleanSparks({ sparks: (out?.deeper ?? []).slice(0, 1).map((d) => ({ ...d, kind: "deeper", box: "" })) }, { source: `${museFacts(r)}\n${text}`, services: store._services ?? [] });
+      return { advice, sparks };
+    },
+    // The muse (public/muse.js): 3 short ideas for the screen, or (want "coach") 1 or 2 coaching questions back. Cheap model, short
+    // lines, the resident's facts cached per page visit. Only ideas: each one checked in code, nothing written until the worker taps Use.
+    "POST /api/muse": async (r, b, _url, who) => {
+      if (OVERSIGHT.includes(who.role)) bad("Ideas are for support staff.");
+      if (r) mustOpen(r, who);
+      const coach = b.want === "coach", page = cleanPage(b.page), screen = String(b.screen ?? "").replace(/\s+/g, " ").trim().slice(0, 600);
+      const message = String(b.message ?? "").trim().slice(0, 500);
+      if (coach && !message) bad("Say what you want to think through.");
+      const boxes = (Array.isArray(b.boxes) ? b.boxes : []).slice(0, 8).map((x) => ({ id: String(x?.id ?? "").slice(0, 40), label: String(x?.label ?? "").replace(/\s+/g, " ").slice(0, 60) })).filter((x) => /^[\w-]+$/.test(x.id));
+      const more = KINDS[b.more] ? b.more : "", skip = (Array.isArray(b.skip) ? b.skip : []).filter((k) => KINDS[k]);
+      const facts = r ? museFact(r, String(b.visit ?? "")) : "";
+      const ctx = `MUSE: ${coach ? "coach" : "sparks"}\nPAGE: ${pageLabel(page)}\n${r ? `FIRST NAME: ${r.name.split(" ")[0]}\n${facts}\n` : ""}ON SCREEN: ${screen || "nothing typed yet"}\nBOXES: ${boxes.map((x) => `${x.id}: ${x.label}`).join("; ") || "none"}${more ? `\nMORE LIKE: ${more}` : ""}${skip.length ? `\nNOT NOW: ${skip.join(", ")}` : ""}${coach ? `\nWORKER WANTS TO THINK THROUGH: ${message}` : ""}`;
+      const what = `Ideas (muse) on ${pageLabel(page)}${coach ? ": think it through" : more ? `: more like ${more}` : ""}`; // never the screen's words
+      let out;
+      try { out = await ask("MUSE", ctx); } catch (e) { log(who, "muse", what, "failed", r?.id ?? ""); throw e; }
+      if (coach) { const questions = cleanCoach(out); log(who, "muse", what, `${questions.length} questions`, r?.id ?? ""); return { questions }; }
+      const sparks = cleanSparks(out, { source: `${facts}\n${screen}\n${message}`, boxes: boxes.map((x) => x.id), services: store._services ?? [] }).filter((s) => !skip.includes(s.kind));
+      log(who, "muse", what, `${sparks.length} ideas shown`, r?.id ?? "");
+      return { sparks };
     },
     // The assistant chat (public/assistant.js): one resident's file (b.id) or everything this person may see.
     // ASSIST only says what is being asked; the answer comes from code, ASK, SEARCH or PREPARE, always from the file as it is now.
