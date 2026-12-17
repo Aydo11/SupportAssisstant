@@ -142,3 +142,9 @@ test("the Because line never shows the AI's fact labels", async () => {
   assert.equal(plainLabels('LIKES says "Mornings work best."'), 'their file says "Mornings work best."');
   assert.equal(plainLabels("the LAST NOTE: felt nervous"), "the last note felt nervous");
 });
+
+test("the Because line reads as plain words, even when the AI names a 'line'", async () => {
+  const { cleanSparks } = await import("./public/muse.js");
+  const [s] = cleanSparks({ sparks: [{ kind: "activity", text: "Plan a morning sit-down", because: 'The likes line says "Mornings work best"' }] }, { source: SRC + "\nMornings work best" });
+  assert.equal(s.because, 'their file says "Mornings work best"');
+});

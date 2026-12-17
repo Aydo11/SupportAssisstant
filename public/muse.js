@@ -44,14 +44,14 @@ const STOP = new Set(["about", "their", "they", "them", "this", "that", "with", 
 // not in the directory. Box ids not offered are dropped. At most MUSE_MAX.
 // The fact labels sent to the AI (LIKES:, LAST NOTE: ...) are never shown to the worker: plain words instead.
 const LABELS = { "LAST NOTE": "the last note", "NOTE BEFORE": "an earlier note", "ON SCREEN": "this screen", LIKES: "their file", PLAN: "the support plan", RISKS: "the risk assessment", AGREED: "what was agreed" };
-export const plainLabels = (t) => String(t ?? "").replace(/\b(?:[Tt]he |[Yy]our )?(LAST NOTE|NOTE BEFORE|ON SCREEN|LIKES|PLAN|RISKS|AGREED)\b:?/g, (_, k) => LABELS[k]);
+export const plainLabels = (t) => String(t ?? "").replace(/\b(?:[Tt]he|[Yy]our) (likes|plan|risks?|last note|agreed) (?:line|field|section)\b/gi, (_, k) => ({ likes: "their file", plan: "the support plan", risk: "the risk assessment", risks: "the risk assessment", "last note": "the last note", agreed: "what was agreed" })[k.toLowerCase()]).replace(/\b(?:[Tt]he |[Yy]our )?(LAST NOTE|NOTE BEFORE|ON SCREEN|LIKES|PLAN|RISKS|AGREED)\b:?/g, (_, k) => LABELS[k]);
 export function cleanSparks(out, { source = "", boxes = [], services = [] } = {}) {
   const src = words(source), names = services.map((s) => String(s.name ?? "").toLowerCase()).filter(Boolean), dir = services.map((s) => ({ phone: s.phone ?? "", website: s.website ?? "" }));
   const bad = (s) => cleanText(s, dir, 1000).dropped > 0 || /\b([Rr]ing|[Cc]all|[Pp]hone|[Cc]ontact|[Rr]efer(?:ral)? to)\s+[A-Z]/.test(s) && !names.some((n) => s.toLowerCase().includes(n));
   const grounded = (because) => [...words(because)].some((w) => !STOP.has(w) && src.has(w)); // shortcut: a shared word, not proof; a person still checks every spark
   const seen = new Set();
   return (Array.isArray(out?.sparks) ? out.sparks : []).map((s) => ({
-    kind: KINDS[s?.kind] ? s.kind : "idea", text: line(s?.text, 160), because: line(plainLabels(String(s?.because ?? "").replace(/^because\s*/i, "")), 140),
+    kind: KINDS[s?.kind] ? s.kind : "idea", text: line(s?.text, 160), because: line(plainLabels(String(s?.because ?? "").replace(/^because\s*/i, "").replace(/^(The|Their|Your|This|It|In|On)\b/, (w) => w.toLowerCase())), 140),
     box: boxes.includes(s?.box) ? s.box : "", insert: line(s?.insert, 140),
   })).filter((s) => s.text && s.because && !bad(s.text) && !bad(s.because) && !bad(s.insert) && grounded(s.because) && !seen.has(s.text.toLowerCase()) && seen.add(s.text.toLowerCase())).slice(0, MUSE_MAX);
 }
@@ -77,7 +77,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 // One spark: what it is, the idea, the "because…" line, and Use / More like this / Not now.
 export const sparkHtml = (s, i) => `<li class="muse-spark"><span class="muse-kind">${esc(KINDS[s.kind] ?? KINDS.idea)}</span>
   <span class="muse-text">${esc(s.text)}</span><span class="muse-why">Because ${esc(s.because)}</span>
-  <span class="muse-acts"><button type="button" class="btn sm" data-muse-use="${i}" aria-label="Use: ${esc(s.text)}">Use</button><button type="button" class="btn ghost sm" data-muse-more="${i}">More like this</button><button type="button" class="btn quiet sm" data-muse-not="${i}" aria-label="Not now: hide ${esc((KINDS[s.kind] ?? KINDS.idea).toLowerCase())} ideas">Not now</button></span></li>`;
+  <span class="muse-acts"><button type="button" class="btn sm" data-muse-use="${i}" aria-label="Use: ${esc(s.text)}">Use</button><button type="button" class="btn ghost sm" data-muse-more="${i}">More like this</button><button type="button" class="asst-tx" data-muse-not="${i}" aria-label="Not now: hide ${esc((KINDS[s.kind] ?? KINDS.idea).toLowerCase())} ideas">Not now</button></span></li>`;
 // state: { mode, sparks, loading, note, pinned }. Off: nothing at all. pinned: ideas the worker chose to keep in mind.
 export function stripHtml({ mode = "on", sparks = [], loading = false, note = "", pinned = [] } = {}) {
   if (mode === "off") return "";

@@ -276,12 +276,16 @@ body:is(.asst-open,.asst-picking) .asst-target{outline:3px solid var(--brand);ou
 
 /* The muse (muse.js, assistant.js museStrip): a small Ideas strip at the top of the assistant window, at most 3 sparks.
    It scrolls on its own so the chat below stays in reach; words as well as colour; 44px taps on a phone. */
-.asst-panel .muse{flex:none;max-height:46%;overflow-y:auto;overscroll-behavior:contain;padding:10px 16px 8px;border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--brand-soft) 55%,var(--card))}
+.asst-panel .muse{flex:none;padding:10px 16px 8px;border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--brand-soft) 55%,var(--card))}
 .asst-panel .muse[hidden]{display:none}
 .muse-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .muse-h{font-size:15px;margin-right:auto}.muse-h::before{content:"✦ ";color:var(--brand)}
 .muse-mode{font-size:13px;padding:4px 6px;min-height:32px;max-width:11em}
 .muse-list,.muse-pins{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
+/* Ideas sit in one row you swipe or tab through: the next card peeks in, so the panel keeps one scrollbar, not two. */
+.muse-list{flex-direction:row;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;padding-bottom:2px}.muse-list::-webkit-scrollbar{display:none}
+.muse-list .muse-spark{flex:0 0 86%;scroll-snap-align:start}
+.muse-acts .asst-tx{margin-left:auto}
 .muse-spark{background:var(--card);border:1px solid var(--line-strong);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:3px}
 .muse-kind{font-size:12px;font-weight:700;color:var(--brand-ink,var(--brand));text-transform:uppercase;letter-spacing:.03em}
 .muse-text{font-weight:600}
@@ -290,6 +294,6 @@ body:is(.asst-open,.asst-picking) .asst-target{outline:3px solid var(--brand);ou
 .muse-pins li{display:flex;align-items:center;gap:6px;font-size:14px;background:var(--card);border-radius:8px;padding:4px 8px;border:1px dashed var(--line-strong)}
 .muse-pins li span{flex:1}.muse-pins li span::before{content:"Keep in mind: ";font-weight:700}
 .muse-note,.muse-msg,.muse-wait{font-size:12px;margin:6px 0 0}
-@media (max-width:599px){.muse-acts .btn,.muse-go,.muse-mode{min-height:44px}.asst-panel .muse{max-height:40%}}
+@media (max-width:599px){.muse-acts .btn,.muse-go,.muse-mode{min-height:44px}}
 .asst-think[aria-pressed="true"]{background:var(--brand-soft);border-color:var(--brand);font-weight:700}
 .asst-think{align-self:flex-start;margin-top:4px}
