@@ -166,9 +166,10 @@ const TAB = {
     const a = p.account, s = p.person, admin = p.can.edit, act = (op, label, cls = "ghost") => `<button type="button" class="btn ${cls} sm" data-op="${op}">${label}</button>`;
     body.innerHTML = `<div class="card"><h2>Sign-in</h2>
       ${dl([["Username", a.username !== undefined ? (a.username ? `<b>${esc(a.username)}</b>` : `<span class="muted">No sign-in yet</span>`) : ""], ["Status", statusPill(a.status)], ["Last sign-in", esc(when(a.lastLogin))],
-        ["Password", a.status === "none" ? "" : a.mustChange ? "Temporary: they must choose their own at next sign-in" : "Chosen by them. Nobody can see it."]])}
+        ["Password", a.status === "none" ? "" : a.mustChange ? "Temporary: they must choose their own at next sign-in" : "Chosen by them. Nobody can see it."],
+        ["Two-step sign-in", a.status === "none" ? "" : a.twoStep === "on" ? "On: a code from their phone app after the password" : a.twoStep === "redo" ? "Reset: they set it up again at their next sign-in" : "Off"]])}
       ${admin ? `<div class="sf-acts">${a.status === "none" && !s.disabled ? act("create", "Make a sign-in", "") : ""}
-        ${a.status !== "none" && !s.disabled ? act("reset", "Reset password") + act("username", "Change username") + (p.can.self ? "" : a.status === "locked" ? act("unlock", "Unlock") : act("lock", "Lock")) : ""}
+        ${a.status !== "none" && !s.disabled ? act("reset", "Reset password") + act("username", "Change username") + (a.twoStep === "on" && !p.can.self ? act("twostep", "Reset two-step") : "") + (p.can.self ? "" : a.status === "locked" ? act("unlock", "Unlock") : act("lock", "Lock")) : ""}
         ${p.can.self ? "" : s.disabled ? act("enable", "Turn sign-in back on") : act("disable", "Turn off sign-in (left)", "danger")}</div>
         <div class="muted">To change their role or manager, use Edit on the Details tab. Every change is logged with your name.</div>`
       : p.can.self ? `<div class="row"><button type="button" class="btn ghost" id="sf-pw">Change password</button></div>` : `<div class="muted">Only an admin can reset passwords, lock or turn off sign-ins, or change roles.</div>`}</div>`;
@@ -178,6 +179,7 @@ const TAB = {
       create: () => { const dlg = dialog(`<h2>Make a sign-in for ${esc(name)}</h2><label>Username<input name="username" required autocapitalize="none" spellcheck="false" value="${esc(name.toLowerCase().replace(/[^a-z0-9]+/g, "."))}"></label><div class="muted">Pathway makes a temporary password, shown to you once.</div>`, "Make sign-in"); dlg.ok = (f) => send({ op: "create", username: f.get("username") }); },
       reset: () => { const dlg = dialog(`<h2>Reset ${esc(first(name))}'s password?</h2><p>Pathway makes a new temporary password and shows it to you once. Their current password stops working and they are signed out everywhere. They choose a new one when they next sign in.</p>`, "Reset password"); dlg.ok = () => send({ op: "reset" }); },
       username: () => { const dlg = dialog(`<h2>Change username</h2><label>New username<input name="username" required autocapitalize="none" spellcheck="false" value="${esc(a.username)}"></label><div class="muted">They are signed out and sign in with the new username. Their password stays the same.</div>`, "Change"); dlg.ok = (f) => send({ op: "username", username: f.get("username") }); },
+      twostep: () => { const dlg = dialog(`<h2>Reset ${esc(first(name))}'s two-step sign-in?</h2><p>For a lost or new phone. Codes from their old app and their backup codes stop working, and they are signed out everywhere. At their next sign-in they set it up again on their phone.</p><p class="muted">Check it is really them asking, for example by phone or in person.</p>`, "Reset two-step"); dlg.ok = () => send({ op: "twostep" }); },
       lock: () => { const dlg = dialog(`<h2>Lock ${esc(first(name))}'s sign-in?</h2><p>They are signed out and cannot sign in until an admin unlocks it. Use this if you think someone else knows their password.</p>`, "Lock"); dlg.ok = () => send({ op: "lock" }); },
       unlock: () => send({ op: "unlock" }),
       enable: () => send({ op: "enable" }),
@@ -224,7 +226,9 @@ const TAB = {
       if (e.kind === "assign") return `${e.worker === p.person.name ? `Became key worker for <b>${esc(e.resident)}</b>${e.from ? ` (from ${esc(e.from)})` : ""}` : `<b>${esc(e.resident)}</b> moved to ${esc(e.worker)}`}${e.reason ? `: ${esc(e.reason)}` : ""} ${by}`;
       if (e.kind === "staff") return `${e.changed?.[0] === "added" ? `Added as ${esc(ROLE[e.role])}${e.manager ? `, reporting to ${esc(e.manager)}` : ""}` : !e.changed ? `Set as ${esc(ROLE[e.role])}${e.manager ? `, reporting to ${esc(e.manager)}` : ""}` : !e.changed.length ? "Details saved, nothing changed" : `Changed ${e.changed.map((k) => (k === "role" ? `role to ${esc(ROLE[e.role])}` : k === "manager" ? `manager to ${esc(e.manager || "nobody")}` : { jobTitle: "job title", startDate: "start date", email: "work email", org: "organisation", caseload: "tenant target" }[k] ?? k)).join(", ")}`} ${by}`;
       const OPS = { create: `Sign-in made (username ${esc(e.username)}), with a temporary password`, reset: "Password reset: a temporary password was given", lock: "Sign-in locked", unlock: "Sign-in unlocked",
-        username: `Username changed from ${esc(e.from)} to ${esc(e.username)}`, disable: `Sign-in turned off${e.reason ? `: ${esc(e.reason)}` : ""}`, enable: "Sign-in turned back on" };
+        username: `Username changed from ${esc(e.from)} to ${esc(e.username)}`, disable: `Sign-in turned off${e.reason ? `: ${esc(e.reason)}` : ""}`, enable: "Sign-in turned back on",
+        "twostep-on": e.again ? "Two-step sign-in set up on a new phone" : "Two-step sign-in turned on", "twostep-off": "Two-step sign-in turned off", twostep: "Two-step sign-in reset (lost or new phone): they set it up again at next sign-in",
+        "twostep-backup": `Signed in with a backup code (${e.left} left)`, "twostep-fail": `Wrong two-step code${e.locked ? ": the account locked for 15 minutes" : ""}` };
       if (e.kind === "plan") return `Action plan ${e.op === "sent" ? `sent (${e.actions} action${e.actions === 1 ? "" : "s"})` : "signed off"} ${by}`;
       return `${OPS[e.op] ?? `Sign-in set up (username ${esc(e.username)})`} ${by}`;
     };

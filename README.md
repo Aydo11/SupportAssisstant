@@ -52,6 +52,12 @@ The support audit's factual checks (weekly coverage, late or batch notes, copies
 - Sample residents are in `data/residents.json`. Everything else is saved in the database, `data/pathway.db` (ignored by git; see below).
 - Every reply is schema-checked JSON. Each AI job uses the model in the table below; Opus and Sonnet jobs have server-side refusal fallbacks turned on (Haiku has none).
 
+## Two-step sign-in
+
+- Two-step sign-in is **off by default**. Anyone can turn it on for themselves in **Settings → Two-step sign-in**: they scan a QR code with an app such as Microsoft Authenticator, type a code, and save 10 backup codes.
+- To make it required, an admin opens **Settings → Two-step sign-in** and picks "Required for managers and admins" or "Required for everyone". People who need it set it up straight after their next password.
+- Lost phone: an admin chooses **Reset two-step** on that person's Staff page (Sign-in tab). Admins can't reset their own; a lone admin signs in with a backup code instead.
+
 ## Where the data lives
 
 - Everything the app saves is in one file: `data/pathway.db` (or `pathway.db` in `DATA_DIR` if you set it). It is a SQLite database, built into Node, so there is nothing extra to install. Uploaded files (proofs, request files, chat files) stay as files under `data/uploads` and `data/chat-uploads`.

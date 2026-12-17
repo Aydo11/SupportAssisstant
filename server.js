@@ -54,6 +54,7 @@ import { runOnce, nextRunning } from "./nextjob.js";
 import { openItems, typedWords, keepTold, noteWordCount, goalsOf } from "./public/timeline.js";
 import { dueOf } from "./public/rmssteps.js";
 import { login, newSession, sessionFor, sessionCookie, endSessions, whoOf, gate, setAccount, changePassword, hashPassword, accountOp, statusOf, tempPassword, passwordProblem, usernameProblem, MAX_FAILS, LOCK_MS } from "./auth.js";
+import { secretKey, policyOf, required, POLICIES, startSetup, confirmSetup, useCode, clearTwoStep } from "./twostep.js";
 import { checkElaborate, elabInput, shortAsks, stripAdded } from "./public/aicore.js";
 import { sessions as noteList, offlineStamp, canWriteNote, nextStepProblem, repeatedSentence, mostlyRepeated, stayFacts, rmsProblems, rmsOnly, CONTACT_DAYS, checkSuggestions, nextPlanned, signProblem, agreedSteps, SESSION_RULES, wordCount, sessionDateProblem, nextSessionDate, gapQuestions, minsSince, signReminders, checkModeOf, notSaid, notSaidLine } from "./public/timeline.js";
 import { gatherProblems } from "./public/fixlist.js";
@@ -122,6 +123,12 @@ store._staff ??= seedStaff(residents);
 store._staffLog ??= [];
 store._accounts ??= [];
 const sessions = new Map();
+// Two-step sign-in (twostep.js). A right password with two-step on (or needed) gives a short-lived ticket, not a session:
+// the session is made only once the code is right. Kept in memory like sessions.
+const TWO_KEY = secretKey(DATA), tickets = new Map(), TICKET_MS = 10 * 6e4;
+if (!process.env.PATHWAY_KEY && !DEMO) console.warn("PATHWAY_KEY is not set, so two-step sign-in keys are locked with a key kept in the data folder. Set PATHWAY_KEY (docs/hosting.md).");
+const twoStepPolicy = () => policyOf(store._settings);
+const needsTwoStep = (a) => !!a.totp || a.twoStepRedo === true || required(whoOf(a, store._staff)?.role, twoStepPolicy());
 // Form codes per provider: the latest saved set wins (see public/formtypes.js). Admins change them in Settings.
 store._formSets ??= [];
 useFormSets(store._formSets.at(-1));
@@ -604,6 +611,34 @@ const weeksOf = (url) => Number(url.searchParams.get("weeks")) || 8;
 // Reminders first: their once-a-day save starts a fresh people() list, which the runs below then fill for the pages after.
 const dailyTick = () => { remindTick(); addRuns(tick((store.dayAudits ??= []), () => people(), new Date(), CLOSE)); };
 
+// Signing in once the password (and any two-step code) is right: the session cookie, and what the page needs next.
+function signIn(a, res) {
+  if (!whoOf(a, store._staff)) throw Object.assign(new Error("This sign-in has been turned off. Ask an admin if you think this is wrong."), { status: 403 });
+  const first = !a.lastLogin; // never signed in before: the app shows a short tour
+  a.lastLogin = new Date().toISOString();
+  writeStore();
+  res.setHeader("set-cookie", sessionCookie(newSession(sessions, a.username), undefined, res.secure));
+  return { ok: true, mustChange: a.mustChange, first };
+}
+// The account a sign-in ticket is for (two-step, between the password and the code).
+function ticketAccount(b) {
+  const t = tickets.get(String(b.ticket ?? "")), a = t && t.exp > Date.now() && store._accounts.find((x) => x.username === t.username);
+  if (!a) { tickets.delete(String(b.ticket ?? "")); throw Object.assign(new Error("Your sign-in timed out. Please sign in again."), { status: 401 }); }
+  return a;
+}
+const mine = (me) => { if (!me) throw Object.assign(new Error("Please sign in."), { status: 401 }); return me.account; };
+// Every turn-on, turn-off, reset, backup code used and wrong code goes in the staff log (the person's History), like other sign-in changes.
+const twoStepLog = (a, op, extra = {}) => store._staffLog.push({ kind: "account", op, name: a.name, username: a.username, ...extra, by: a.name, at: new Date().toISOString() });
+// Runs a code check; a wrong code is logged and the count kept (writeStore) before the refusal goes back. A lockout ends the ticket.
+function twoStepCode(a, check) {
+  try { return check(); }
+  catch (e) {
+    if (e.status === 401 || e.status === 423) { twoStepLog(a, "twostep-fail", e.status === 423 ? { locked: true } : {}); if (e.status === 423) for (const [k, t] of tickets) if (t.username === a.username) tickets.delete(k); }
+    writeStore();
+    throw e;
+  }
+}
+
 const RES_PAGE = 100; // residents per page of GET /api/residents: well under a megabyte, even for files with many notes
 const routes = {
   // Sign-in. The cookie holds only a random token; who someone is and their role are looked up on the server.
@@ -611,11 +646,44 @@ const routes = {
     let a;
     try { a = login(store._accounts, b.username, b.password); } finally { writeStore(); } // the wrong-password count is kept. Only the account changes, so the worked-out pages are kept
     if (!whoOf(a, store._staff)) throw Object.assign(new Error(store._staff.find((s) => s.name === a.name)?.disabled ? "This sign-in has been turned off. Ask an admin if you think this is wrong." : "This account is not on the staff list. Ask an admin."), { status: 403 });
-    const first = !a.lastLogin; // never signed in before: the app shows a short tour
-    a.lastLogin = new Date().toISOString();
-    writeStore();
-    res.setHeader("set-cookie", sessionCookie(newSession(sessions, a.username), undefined, res.secure));
-    return { ok: true, mustChange: a.mustChange, first };
+    if (needsTwoStep(a)) { // the code (or setting it up) comes next; no session yet
+      const ticket = randomBytes(32).toString("base64url"), now = Date.now();
+      for (const [k, t] of tickets) if (t.exp <= now) tickets.delete(k); // old unused tickets
+      tickets.set(ticket, { username: a.username, exp: Date.now() + TICKET_MS });
+      writeStore();
+      return { twoStep: a.totp ? "code" : "setup", ticket, backups: a.backups?.length ?? 0 };
+    }
+    return signIn(a, res);
+  },
+  // Two-step sign-in, after a right password: the 6-digit code from the app, or a backup code. Wrong ones count towards the lockout.
+  "POST /api/login/code": (_, b, __, ___, res) => {
+    const a = ticketAccount(b);
+    if (!a.totp) bad("Set up two-step sign-in first.");
+    const how = twoStepCode(a, () => useCode(a, b.code, TWO_KEY));
+    tickets.delete(String(b.ticket));
+    if (how === "backup") twoStepLog(a, "twostep-backup", { left: a.backups.length });
+    return { ...signIn(a, res), backupsLeft: a.backups?.length ?? 0, usedBackup: how === "backup" };
+  },
+  // Setting up two-step: from Settings (signed in), or straight after the password when it is needed (with the ticket).
+  "POST /api/twostep/start": (_, b, __, me) => startSetup(b.ticket ? ticketAccount(b) : mine(me), TWO_KEY),
+  "POST /api/twostep/confirm": (_, b, __, me, res) => {
+    const a = b.ticket ? ticketAccount(b) : mine(me), again = !!a.totp;
+    const backups = twoStepCode(a, () => confirmSetup(a, b.code, TWO_KEY));
+    twoStepLog(a, "twostep-on", again ? { again } : {});
+    if (!b.ticket) { save(); return { ok: true, backups }; }
+    tickets.delete(String(b.ticket));
+    return { ...signIn(a, res), backups };
+  },
+  // Turning it off: only when the organisation's rule lets this person, and with a code, so a left-open laptop can't.
+  "POST /api/twostep/off": (_, b, __, me) => {
+    const a = me.account;
+    if (!a.totp) bad("Two-step sign-in is already off.");
+    if (required(me.role, twoStepPolicy())) bad("Your organisation needs two-step sign-in for your role, so it can't be turned off. To use a new phone, choose Set up on a new phone.");
+    twoStepCode(a, () => useCode(a, b.code, TWO_KEY));
+    clearTwoStep(a);
+    twoStepLog(a, "twostep-off");
+    save();
+    return { ok: true };
   },
   // First setup: the first admin, made with the setup code from the server's console. Closed (404) once done.
   "GET /api/setup": () => ({ open: !!setupCode }),
@@ -646,7 +714,8 @@ const routes = {
     return { ok: true };
   },
   "POST /api/logout": (_, __, ___, me, res) => { sessions.delete(me.token); res.setHeader("set-cookie", sessionCookie("", 0, res.secure)); return { ok: true }; },
-  "GET /api/me": (_, __, ___, me) => ({ name: me.name, role: me.role, username: me.account.username, mustChange: me.account.mustChange, demo: DEMO }),
+  "GET /api/me": (_, __, ___, me) => ({ name: me.name, role: me.role, username: me.account.username, mustChange: me.account.mustChange, demo: DEMO,
+    twoStep: { on: !!me.account.totp, needed: required(me.role, twoStepPolicy()), backupsLeft: me.account.backups?.length ?? 0 } }),
   "POST /api/password": (_, b, __, me) => { changePassword(me.account, b.current, b.next); save(); return { ok: true }; },
   // Admins only: set up or change someone's sign-in. create and reset make a one-time temporary password, returned once
   // for the admin to give in person and never stored or logged; they must choose their own at next sign-in.
@@ -655,6 +724,11 @@ const routes = {
     const name = String(b.name ?? ""), at = new Date().toISOString(), op = b.op || "create";
     let out = {}, a = store._accounts.find((x) => x.name === name);
     if (op === "disable" || op === "enable") { const n = current().filter((r) => r.worker === name).length; disableOp(store._staff, store._staffLog, b, me.name, n); setWorkers(); if (op === "disable") out.unassigned = n; }
+    else if (op === "twostep") { // lost phone: they set it up again at their next sign-in. Never your own (another admin, or a backup code)
+      if (name === me.name) bad("You can't reset your own two-step sign-in. Ask another admin. If you are the only admin, sign in with one of your backup codes, then choose Set up on a new phone in Settings.");
+      if (!a) bad("This person has no sign-in yet.");
+      clearTwoStep(a, true);
+    }
     else if (op === "create") { const temp = tempPassword(); a = setAccount(store._accounts, store._staff, { ...b, password: temp }); out = { temp }; }
     else out = accountOp(a, b, store._accounts);
     if (a) endSessions(sessions, out.from ?? a.username);
@@ -916,7 +990,7 @@ const routes = {
     const history = [...store._staffLog.filter((e) => e.name === name), ...moves].sort((x, y) => String(y.at).localeCompare(String(x.at))).slice(0, 300);
     const assignable = ["admin", "auditor"].includes(me.role) ? store._staff : store._staff.filter((s) => s.name === me.name || teamUnder(store._staff, me.name).has(s.name));
     return { person: row, target: targetFor(row), teamTarget: caseloadTarget(), history: history.map((e) => ({ ...e, resident: e.resident ?? byId.get(e.id) })),
-      account: { status: statusOf(a, row), lastLogin: a?.lastLogin ?? null, mustChange: !!a?.mustChange, ...((admin || self) && { username: a?.username ?? "" }) },
+      account: { status: statusOf(a, row), lastLogin: a?.lastLogin ?? null, mustChange: !!a?.mustChange, twoStep: a?.totp ? "on" : a?.twoStepRedo ? "redo" : "off", ...((admin || self) && { username: a?.username ?? "" }) },
       tenants: caseRows().filter((x) => x.worker === name && !x.archived && me.see(x)),
       can: { edit: admin, assign: lead && me.role !== "worker", self },
       people: assignable.filter((s) => ["worker", "manager"].includes(s.role) && !s.disabled).map((s) => s.name).sort() };
@@ -926,7 +1000,7 @@ const routes = {
     const row = staffOp(store._staff, store._staffLog, b, who.name); setWorkers(); save(); return row;
   },
   "GET /api/ai-costs": () => ({ ...costSummary(store._aiCosts), demoAi: MOCK }),
-  "GET /api/settings": () => ({ ...store._settings, caseloadTarget: caseloadTarget(), dpiaSignedOff: !!store._settings.dpiaSignedOff, liveTranscript: store._settings.liveTranscript === true, signWithinMins: SESSION_RULES.signWithinMins, checkMode: checkMode() }),
+  "GET /api/settings": () => ({ ...store._settings, caseloadTarget: caseloadTarget(), dpiaSignedOff: !!store._settings.dpiaSignedOff, liveTranscript: store._settings.liveTranscript === true, signWithinMins: SESSION_RULES.signWithinMins, checkMode: checkMode(), twoStep: twoStepPolicy(), twoStepChoices: POLICIES }),
   "POST /api/settings": (_, b, __, me) => {
     const contactDays = Number(b.contactDays ?? store._settings.contactDays), caseloadTarget = Number(b.caseloadTarget ?? store._settings.caseloadTarget ?? CASELOAD_TARGET);
     if (!Number.isInteger(contactDays) || contactDays < 1 || contactDays > 60) bad("Expected contact: give a whole number of days from 1 to 60.");
@@ -944,8 +1018,11 @@ const routes = {
     const liveTranscript = b.liveTranscript === undefined ? store._settings.liveTranscript === true : b.liveTranscript === true;
     // outOfHours: what a manager does when a lone-working alert is escalated (lonework.js). Written by the admin, never made up.
     const outOfHours = b.outOfHours === undefined ? store._settings.outOfHours ?? "" : String(b.outOfHours).trim().slice(0, 1500);
-    store._settings = { ...store._settings, contactDays, caseloadTarget, dpiaSignedOff, onCall, outOfHours, signWithinMins, checkMode, liveTranscript };
-    store._settingsLog.push({ contactDays, caseloadTarget, dpiaSignedOff, onCall, outOfHours, signWithinMins, checkMode, liveTranscript, by: me.name, at: new Date().toISOString() });
+    // twoStep: who must use two-step sign-in (twostep.js POLICIES). Anyone it newly covers sets it up at their next sign-in.
+    if (b.twoStep !== undefined && !POLICIES.some(([k]) => k === b.twoStep)) bad("Two-step sign-in: pick one of the choices.");
+    const twoStep = b.twoStep ?? twoStepPolicy();
+    store._settings = { ...store._settings, contactDays, caseloadTarget, dpiaSignedOff, onCall, outOfHours, signWithinMins, checkMode, liveTranscript, twoStep };
+    store._settingsLog.push({ contactDays, caseloadTarget, dpiaSignedOff, onCall, outOfHours, signWithinMins, checkMode, liveTranscript, twoStep, by: me.name, at: new Date().toISOString() });
     setContact(); save(); return store._settings;
   },
   // Settings → Services. Everyone reads it (the Session guide uses it); managers and admins change it; only admins import.
@@ -2622,7 +2699,7 @@ createServer((req, res) => used.run(new Set(), async () => {
       if (pickUp && store[resident.id]?.session && store[resident.id].session.worker !== me.name) return send(409, { error: `${store[resident.id].session.worker} already has a session open with ${resident.name}.` });
       if (resident && !pickUp && !me.see(resident)) return send(403, { error: NOT_YOURS });
       if (resident) opened(resident, `Used ${url.pathname.replace("/api/", "")}`);
-      if (req.method === "POST" && !resident && !["/api/residents", "/api/services", "/api/properties", "/api/import", "/api/roommatch", "/api/folders", "/api/staffplan", "/api/intake/read", "/api/sort", "/api/intake/save", "/api/guided/list", "/api/guided/save", "/api/guided/discard", "/api/guided/questions", "/api/guided/draft", "/api/elaborate", "/api/day/run", "/api/worker/signoff", "/api/staff-photo", "/api/staff", "/api/settings", "/api/login", "/api/setup", "/api/logout", "/api/password", "/api/account", "/api/rsl/settings", "/api/form-sets", "/api/rsl/request", "/api/rsl/reply", "/api/mytodos", "/api/requests/raise", "/api/requests/withdraw", "/api/requests/match", "/api/requests/send", "/api/requests/grant", "/api/rsl/council", "/api/views", "/api/bulk", "/api/weekly/summary", "/api/lone/extend", "/api/lone/end", "/api/lone/help", "/api/lone/location", "/api/lone/respond"].includes(url.pathname) && !NO_RESIDENT.has(url.pathname) && !url.pathname.startsWith("/api/chats/")) return send(404, { error: "Unknown resident" });
+      if (req.method === "POST" && !resident && !["/api/residents", "/api/services", "/api/properties", "/api/import", "/api/roommatch", "/api/folders", "/api/staffplan", "/api/intake/read", "/api/sort", "/api/intake/save", "/api/guided/list", "/api/guided/save", "/api/guided/discard", "/api/guided/questions", "/api/guided/draft", "/api/elaborate", "/api/day/run", "/api/worker/signoff", "/api/staff-photo", "/api/staff", "/api/settings", "/api/login", "/api/login/code", "/api/twostep/start", "/api/twostep/confirm", "/api/twostep/off", "/api/setup", "/api/logout", "/api/password", "/api/account", "/api/rsl/settings", "/api/form-sets", "/api/rsl/request", "/api/rsl/reply", "/api/mytodos", "/api/requests/raise", "/api/requests/withdraw", "/api/requests/match", "/api/requests/send", "/api/requests/grant", "/api/rsl/council", "/api/views", "/api/bulk", "/api/weekly/summary", "/api/lone/extend", "/api/lone/end", "/api/lone/help", "/api/lone/location", "/api/lone/respond"].includes(url.pathname) && !NO_RESIDENT.has(url.pathname) && !url.pathname.startsWith("/api/chats/")) return send(404, { error: "Unknown resident" });
       if (req.method === "POST" && resident && isArchived(resident) && !OPEN_WHEN_ARCHIVED.has(url.pathname)) return send(409, { error: `${resident.name} moved out on ${new Date(store[resident.id].archived.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}. Their file is read-only.` });
       return send(200, await handler(resident, body, url, me, res));
     }

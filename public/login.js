@@ -178,12 +178,18 @@ export async function loginPage(app, start, summary, justSetUp = false) {
   page(app, "Sign in", justSetUp ? "Pathway is set up. Sign in with the username and password you just chose." : "Use the username and password your manager gave you.", `<div><label for="li-user">Username</label><input id="li-user" autocomplete="username" autocapitalize="none" spellcheck="false" required></div>${pw("li-pw", "Password", "current-password")}`,
     "Sign in", async (v) => {
       const res = await send("/api/login", { username: v("li-user"), password: v("li-pw") });
-      const meRes = await fetch("/api/me");
-      if (!meRes.ok) return location.reload();
-      const me = await meRes.json(), fresh = res.mustChange || res.first;
-      if (fresh) return welcome(`Welcome to Pathway, ${firstName(me.name)}`).then(() => firstRun(app, me, start, res.mustChange)); // the tour starts after the welcome, not under it
-      welcome(`Welcome back, ${firstName(me.name)}`, summary?.(me));
-      start(me);
+      const signedIn = async (res) => {
+        const meRes = await fetch("/api/me");
+        if (!meRes.ok) return location.reload();
+        const me = await meRes.json(), fresh = res.mustChange || res.first;
+        if (fresh) return welcome(`Welcome to Pathway, ${firstName(me.name)}`).then(() => firstRun(app, me, start, res.mustChange)); // the tour starts after the welcome, not under it
+        welcome(`Welcome back, ${firstName(me.name)}`, summary?.(me));
+        start(me);
+      };
+      // Two-step: the code comes next, or setting it up when the organisation needs it. No session until then.
+      if (res.twoStep === "code") return codePage(app, res.ticket, signedIn);
+      if (res.twoStep === "setup") return twoStepSetup(app, { ticket: res.ticket, done: signedIn });
+      signedIn(res);
     }, [], `<p class="si-offline"><svg class="ico" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M2 8.5a16 16 0 0 1 20 0M5 12a11 11 0 0 1 14 0M8.5 15.5a6 6 0 0 1 7 0M12 19h.01"/></svg><span>Support workers: once you're signed in, Pathway keeps working with no signal. Your notes save on your phone and send when you're back online.</span></p>`);
   app.querySelector(".login-go").insertAdjacentHTML("afterend", `<p class="login-help">Forgot your password? <b>Ask your manager.</b></p>`);
 }
@@ -202,3 +208,75 @@ export function passwordPage(app, { first = false, step, done } = {}) {
 }
 
 export const signOut = async () => { await fetch("/api/logout", { method: "POST" }); location.replace("#/"); location.reload(); };
+
+// ---------- Two-step sign-in (server: twostep.js) ----------
+const codeField = (hint) => `<div><label for="ts-code">Code</label><div class="muted hint" id="ts-code-hint">${hint}</div>
+  <input id="ts-code" inputmode="numeric" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" maxlength="12" required aria-describedby="ts-code-hint" class="ts-code"></div>`;
+
+// After the password: the 6-digit code from the app, or a backup code if the phone is lost.
+function codePage(app, ticket, done) {
+  page(app, "Two-step sign-in", "Open the authenticator app on your phone. Type the 6-digit code it shows for Pathway.",
+    codeField("The code changes every 30 seconds."), "Sign in", async (v) => {
+      const res = await send("/api/login/code", { ticket, code: v("ts-code") });
+      if (!res.usedBackup) return done(res);
+      usedBackupPage(app, res, done);
+    });
+  app.querySelector(".login-go").insertAdjacentHTML("afterend", `<button type="button" class="linkish" id="ts-backup">Lost your phone? Use a backup code</button>`);
+  app.querySelector("#ts-backup").onclick = (e) => {
+    const input = app.querySelector("#ts-code");
+    input.setAttribute("inputmode", "text");
+    app.querySelector("#ts-code-hint").textContent = "Type one of the backup codes you printed or saved. Each one works once.";
+    e.target.remove();
+    input.focus();
+  };
+}
+
+function usedBackupPage(app, res, done) {
+  frame(app, `<div class="card login-card"><div><h1 tabindex="-1">You used a backup code</h1><p class="muted">That code won't work again. You have ${res.backupsLeft} left.
+    If you have lost your phone or got a new one, set up two-step sign-in on it now. You get new backup codes too.</p></div>
+    <button type="button" class="btn login-go" id="ts-new">Set up on my phone now</button><button type="button" class="btn ghost" id="ts-later">Not now</button></div>`);
+  app.querySelector("h1").focus();
+  app.querySelector("#ts-new").onclick = () => twoStepSetup(app, { done: () => done(res) });
+  app.querySelector("#ts-later").onclick = () => done(res);
+}
+
+// Setting up: a QR code and the key as text, then a code from the app to prove it works, then the backup codes, shown once.
+// ticket: straight after the password, when the organisation needs it. Without one, the person is signed in (Settings).
+export async function twoStepSetup(app, { ticket, done }) {
+  const st = await send("/api/twostep/start", ticket ? { ticket } : {});
+  page(app, "Set up two-step sign-in", ticket ? "Your organisation asks for two-step sign-in. It keeps records safe if someone learns your password. It takes about 2 minutes." : "After your password, Pathway will ask for a code from your phone.",
+    `<ol class="ts-steps">
+      <li>Get a free authenticator app on your phone, such as <b>Microsoft Authenticator</b> or <b>Google Authenticator</b>.</li>
+      <li>In the app, add an account. Scan this code with your phone's camera.
+        <div class="ts-qr">${st.qr}</div>
+        <details class="ts-more"><summary>On this phone, or can't scan it?</summary>
+          <p><a class="btn ghost sm" href="${esc(st.uri)}">Open in my authenticator app</a></p>
+          <p>Or type this key into the app. Choose "time based" if it asks.</p>
+          <p class="ts-keyrow"><code class="ts-key" id="ts-key">${esc(st.key)}</code><button type="button" class="btn ghost sm" id="ts-copy">Copy key</button></p></details></li>
+      <li>Type the 6-digit code the app now shows.</li></ol>${codeField("It changes every 30 seconds.")}`,
+    "Turn on two-step sign-in", async (v) => {
+      const res = await send("/api/twostep/confirm", { ...(ticket && { ticket }), code: v("ts-code") });
+      backupPage(app, res.backups, () => done(res));
+    });
+  if (!ticket) { app.querySelector(".login-go").insertAdjacentHTML("afterend", `<button type="button" class="linkish" id="ts-cancel">Cancel</button>`); app.querySelector("#ts-cancel").onclick = () => location.reload(); }
+  app.querySelector("#ts-copy").onclick = async (e) => {
+    try { await navigator.clipboard.writeText(st.key.replace(/ /g, "")); e.target.textContent = "Copied"; } catch { e.target.textContent = "Select the key and copy it"; }
+  };
+}
+
+function backupPage(app, codes, done) {
+  frame(app, `<div class="card login-card ts-backups"><div><h1 tabindex="-1">Two-step sign-in is on</h1>
+    <p>Now save your <b>backup codes</b>. If you lose your phone, each one lets you sign in once. Print them or write them down, and keep them somewhere safe, not on your phone.</p>
+    <p class="muted">You won't see these codes again.</p></div>
+    <ol class="ts-codes">${codes.map((c) => `<li><code>${esc(c)}</code></li>`).join("")}</ol>
+    <div class="row wrap"><button type="button" class="btn ghost" id="ts-print">Print</button><button type="button" class="btn ghost" id="ts-copyall">Copy all</button></div>
+    <label class="check"><input type="checkbox" id="ts-saved"><span>I have saved my backup codes</span></label>
+    <button type="button" class="btn login-go" id="ts-go" disabled>Continue</button></div>`);
+  app.querySelector("h1").focus();
+  app.querySelector("#ts-print").onclick = () => print();
+  app.querySelector("#ts-copyall").onclick = async (e) => {
+    try { await navigator.clipboard.writeText(`Pathway backup codes\n${codes.join("\n")}`); e.target.textContent = "Copied"; } catch { e.target.textContent = "Copy didn't work: please print or write them down"; }
+  };
+  app.querySelector("#ts-saved").onchange = (e) => (app.querySelector("#ts-go").disabled = !e.target.checked);
+  app.querySelector("#ts-go").onclick = done;
+}

@@ -49,13 +49,13 @@ import { readBackTreeHtml } from "/growth.js"; // Progress and the growth tree (
 import { reviewPage } from "/reviewview.js";
 import { reviewQuarters } from "/review.js";
 import { highlight } from "/aiui.js";
-import { loginPage, passwordPage, firstRun, signOut } from "/login.js";
+import { loginPage, passwordPage, firstRun, signOut, twoStepSetup } from "/login.js";
 import { welcomeSummary, dayCounts, bannerShows, bannerTitle, todaySections } from "/firstrun.js";
 import { dayPlanCard, wireDayPlan, readPlan } from "/dayplan.js"; // the worker's My day plan on Today
 import { helpPage } from "/helpview.js";
 import { ask } from "/ask.js";
 import { split } from "/directory.js";
-import { residentsList } from "/residentsview.js";
+import { residentsList, dialog } from "/residentsview.js";
 import { stayLine, stayLength, plans, planWeek } from "/stay.js";
 import { REASONS as SWAP_REASONS, swapWeeks, swapProblems, timesSwapped, REVIEW_AFTER, HIGH, MAX_CHECK_INS } from "/swap.js";
 import { intakePage } from "/intake.js";
@@ -2468,6 +2468,7 @@ async function settingsPage() {
   <div class="rc-two"><aside class="rc-side stack"><div class="card"><h2>You</h2>
     <div>Signed in as <b>${esc(u.name)}</b> (${esc(ROLES[u.role]?.label ?? u.role)})<div class="muted">Username ${esc(u.username)}. Your role is set by an admin on the Staff page.</div></div>
     <div class="row"><button type="button" class="btn ghost" id="pw-change">Change password</button><button type="button" class="btn ghost" id="sign-out">Sign out</button></div></div>
+  <div class="card" id="ts-card"></div>
   <div id="services-set"></div><div id="form-codes"></div><div id="rm-settings"></div>
   <div class="card"><h2>Your photo</h2><div class="muted">Shown next to your name in this app. Cropped to a square in your browser; location data is removed.</div><div id="me-photo"></div></div></aside>
   <div class="rc-main stack"><div class="card"><h2>Appearance</h2><div class="muted">Dark mode is easier on the eyes at night. Saved in this browser straight away.</div>
@@ -2606,6 +2607,16 @@ async function settingsPage() {
   };
   app.querySelector("#sign-out").onclick = signOutHere;
   app.querySelector("#pw-change").onclick = () => passwordPage(app);
+  // Two-step sign-in (login.js twoStepSetup): turn it on, move it to a new phone, or turn it off when the organisation's rule allows.
+  const ts = u.twoStep ?? { on: false };
+  app.querySelector("#ts-card").innerHTML = `<h2>Two-step sign-in</h2><div class="muted">After your password, Pathway asks for a code from an app on your phone. Your account stays safe even if someone learns your password.</div>
+    <div>${ts.on ? `<span class="pill GREEN">On</span> ${plural(ts.backupsLeft, "backup code")} left.` : `<span class="pill soft">Off</span>`}${ts.needed ? " Your organisation needs it for your role." : ""}</div>
+    <div class="row wrap">${ts.on ? `<button type="button" class="btn ghost" id="ts-new">Set up on a new phone</button>${ts.needed ? "" : `<button type="button" class="btn ghost" id="ts-off">Turn off</button>`}` : `<button type="button" class="btn" id="ts-on">Turn on two-step sign-in</button>`}</div>`;
+  for (const id of ["#ts-on", "#ts-new"]) app.querySelector(id)?.addEventListener("click", () => twoStepSetup(app, { done: () => location.reload() }).catch(fail));
+  app.querySelector("#ts-off")?.addEventListener("click", () => {
+    const dlg = dialog(`<h2>Turn off two-step sign-in?</h2><p>Then only your password keeps your account safe.</p><label>Code from your app, or a backup code<input name="code" required inputmode="numeric" autocomplete="one-time-code" autocapitalize="none"></label>`, "Turn off");
+    dlg.ok = async (f) => { await api("/api/twostep/off", { code: f.get("code") }); location.reload(); };
+  });
   servicesCard(app.querySelector("#services-set"), { api, toast, user }).catch(() => {});
   formCodesCard(app.querySelector("#form-codes"), { api, toast, user });
   roommatchSettings(app.querySelector("#rm-settings"), { api, toast, user });
@@ -2620,6 +2631,9 @@ async function settingsPage() {
     <label for="c-sign">Minutes</label><div class="row"><input id="c-sign" type="number" min="30" max="480" step="5" required value="${set.signWithinMins}" style="max-width:8em"><button class="btn">Save</button></div></form>
   <form class="card" id="check-set"><h2>How notes are checked before signing</h2><div class="muted">For the whole organisation. Safeguarding, the required checks and the score out of 20 stay in both.</div>
     <div class="choices" role="radiogroup" aria-label="How notes are checked">${choice("cmode", "words", "Word counts: each box needs its minimum words (today's rule)", set.checkMode !== "facts")}${choice("cmode", "facts", "Fact checks: no word minimums; signing waits for a missing fact (who, what, when, outcome), a contradiction, or a claim nothing supports", set.checkMode === "facts")}</div>
+    <div class="row"><button class="btn">Save</button></div></form>
+  <form class="card" id="twostep-set"><h2>Two-step sign-in</h2><div class="muted">Who must type a code from a phone app as well as their password. Anyone who needs it and hasn't set it up is taken to set it up straight after their password. For a lost phone, reset it on the person's Staff page.</div>
+    <div class="choices" role="radiogroup" aria-label="Two-step sign-in">${set.twoStepChoices.map(([k, l]) => choice("tstep", k, l, set.twoStep === k)).join("")}</div>
     <div class="row"><button class="btn">Save</button></div></form>
   <form class="card" id="live-set"><h2>Live transcript in sessions</h2><div class="muted">Off unless you turn it on. When on, a worker can turn the conversation into text during a session, only after the tenant and the worker each tick that they agree. Pathway's own voice tool does the listening on the worker's phone or laptop, so the sound stays on that device. A worker who picks Browser voice in their Settings uses the browser's speech service instead, and audio may then go online. Only what the worker keeps goes in the note.</div>
     <div class="alert">Data protection: do not use this for real tenants until the DPIA for live transcription is signed off. Practice and demo records only.</div>
@@ -2643,6 +2657,10 @@ async function settingsPage() {
   app.querySelector("#check-set").onsubmit = async (e) => {
     e.preventDefault();
     try { await api("/api/settings", { checkMode: app.querySelector('[name="cmode"]:checked')?.value }); await load(); toast("Saved"); } catch (err) { fail(err); }
+  };
+  app.querySelector("#twostep-set").onsubmit = async (e) => {
+    e.preventDefault();
+    try { await api("/api/settings", { twoStep: app.querySelector('[name="tstep"]:checked')?.value }); toast("Saved"); } catch (err) { fail(err); }
   };
   app.querySelector("#live-set").onsubmit = async (e) => {
     e.preventDefault();
