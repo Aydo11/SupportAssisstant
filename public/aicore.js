@@ -9,7 +9,7 @@ const norm = (s) => String(s ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").tr
 const initials = (n) => String(n).split(" ").map((p) => p[0]).join("").slice(0, 2).toUpperCase();
 
 // ---------- Pattern flags ----------
-export const FLAG_TYPES = { safeguarding: "Safeguarding", compliance: "Record rule", tip: "Tip" };
+export const FLAG_TYPES = { safeguarding: "Safeguarding", wellbeing: "Wellbeing check", accuracy: "Doesn't match", compliance: "Record rule", tip: "Tip" };
 const SAFE = /\b(self[- ]harm\w*|suicid\w*|overdos\w*|abus(?:e|ed|ive|ing)|assault\w*|hit (?:me|her|him)|threat(?:en\w*|s)?|exploit\w*|county lines|cuckoo\w*|knife|knives|weapons?|domestic violence|unsafe|scared|kill (?:my|him|her)self|hurt (?:my|him|her)self|missing from home)\b/gi;
 // Which risk area a safeguarding word points to (riskedit.js suggests it as a possible risk; never a score).
 const SELF = /self[- ]harm|suicid|overdos|(?:my|him|her)self/i;
