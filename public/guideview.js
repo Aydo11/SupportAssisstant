@@ -6,6 +6,7 @@ import { drop } from "/roommatchview.js";
 import { readFile } from "/files.js";
 import { printDoc } from "/actions.js";
 import { openMaterial } from "/materialview.js";
+import { ask } from "/ask.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const referWords = (s) => (s.refer ?? []).map((k) => REFER.find((r) => r[0] === k)?.[1]).filter(Boolean).join(", ");
@@ -64,7 +65,7 @@ export async function servicesCard(el, { api, toast, user }) {
     if (f) {
       f.querySelector("#sv-cancel").onclick = () => { editing = null; draw(); };
       f.querySelector("#sv-del")?.addEventListener("click", async () => {
-        if (!confirm(`Remove ${editing.name} from the services list?`)) return;
+        if (!(await ask({ title: `Remove ${editing.name} from the services list?`, text: "Workers will stop seeing it in Get ready.", ok: "Remove it", cancel: "Keep it", danger: true }))) return;
         await api("/api/services", { op: "delete", id: editing.id }); data = await api("/api/services"); editing = null; toast("Service removed"); draw();
       });
       f.onsubmit = async (e) => {

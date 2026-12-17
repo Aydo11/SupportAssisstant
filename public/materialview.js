@@ -37,7 +37,7 @@ export function openMaterial(m0, opts) {
   const tools = () => mode !== "view" ? "" : btn("mt-big", big ? "Normal size" : `${icon("device", 18)} Show ${esc(first || "them")}`, "ghost sm") + (opts.preview || store?.completed ? "" : btn("mt-edit", `${icon("note", 18)} Edit`, "ghost sm"))
     + (opts.agree && !opts.preview ? btn("mt-agree", `${icon("check", 18)} Sign to agree`, "ghost sm") : "");
   // Busy while a change is saved; the dialog closes when it is (the list behind it is drawn again).
-  const run = async (e, f, done) => { e.currentTarget.disabled = true; try { await f(); toast(done); dlg.close(); } catch (err) { toast(err.message); draw(); } };
+  const run = async (e, f, done, undo) => { e.currentTarget.disabled = true; try { await f(); toast(done, undo); dlg.close(); } catch (err) { toast(err.message); draw(); } };
   const draw = () => {
     dlg.className = `mt-dlg${big ? " mt-big" : ""}${mode !== "view" ? ` mt-${mode}` : ""}`;
     dlg.innerHTML = `<div class="mt-top"><div class="grow"><b>${esc(m.name)}</b>${mode === "fill" ? ` <span class="muted">· Fill in together</span>` : mode === "edit" ? ` <span class="muted">· Change the words</span>` : ""}</div>
@@ -55,8 +55,9 @@ export function openMaterial(m0, opts) {
     on("#mt-pdf", () => { downloadPdf(pdfName(false), sheetBlocks(m, { fill, services, first }), `Pathway session material. ${sourceLabel(m)}.`); toast("PDF downloaded"); });
     on("#mt-print", () => openViewer([{ url: URL.createObjectURL(new Blob([makePdf(sheetBlocks(m, { fill, services, first }), `Pathway material. ${sourceLabel(m)}.`)], { type: "application/pdf" })), name: `${m.name || "Material"}.pdf`, meta: [["Made", sourceLabel(m)]] }])); // print from the viewer's Open in new tab or Download
     on("#mt-keep", (e) => run(e, () => draft.onSave(m), draft.savedText ?? "Saved to Materials"));
-    on("#mt-done", (e) => run(e, () => store.onDone(), "Marked done. It is in Completed."));
-    on("#mt-reopen", (e) => run(e, () => store.onReopen(), "Reopened as a new draft. The completed copy is kept."));
+    // Moving a copy between Drafts and Completed: Undo moves it back (one more version; every version is kept).
+    on("#mt-done", (e) => run(e, () => store.onDone(), "Marked done. It is in Completed.", () => store.onReopen().then(() => toast("Back in Drafts"), (err) => toast(err.message))));
+    on("#mt-reopen", (e) => run(e, () => store.onReopen(), "Reopened as a new draft. The completed copy is kept.", () => store.onDone().then(() => toast("Back in Completed"), (err) => toast(err.message))));
     on("#mt-save", async (e) => { e.currentTarget.disabled = true; if (await opts.toProofs?.(pdfFile(false))) toast("Saved to their Proofs"); draw(); });
     on("#mt-edit-save", (e) => {
       dlg.querySelectorAll("[data-edit]").forEach((x) => { m = applyEdit(m, x.dataset.edit, x.value); });

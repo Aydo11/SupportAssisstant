@@ -552,6 +552,7 @@ html{scrollbar-gutter:stable}
 .stt-pill[hidden]{display:none}
 .toast-tick{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--green);font-size:13px}
 @media (max-width:599px){.toasts{left:14px;right:14px;bottom:calc(76px + env(safe-area-inset-bottom));align-items:center}}
+.toast-undo{pointer-events:auto;min-height:44px;min-width:44px;margin:-8px -8px -8px 4px;padding:0 12px;border:0;border-radius:8px;background:none;color:inherit;font:700 15px var(--font);text-decoration:underline;text-underline-offset:3px;cursor:pointer}.toast-undo:hover{background:rgba(255,255,255,.14)}.toast-undo:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
 @media (prefers-reduced-motion:reduce){.bar::after{display:none}.rail-i.on.grow::before{animation:none}}
 
 /* ---------- Plans as chapters ---------- */
@@ -1343,8 +1344,12 @@ html[data-look-icons=plain] :is([data-k],.qt>*){--k:var(--btn);--k-soft:var(--so
    Smaller keeps buttons, menus and pickers at full size, so every tap target stays at least 44px. Browser zoom still works on top. */
 html[data-text=s] :is(main#app,.side-top,.side-list,.panel){zoom:.9}
 html[data-text=s] :is(main#app,.side-top,.side-list,.panel) :is(button,.btn,summary,select){zoom:1.112}
-html[data-text=l] :is(main#app,.side-top,.side-list,.panel){zoom:1.12}
-html[data-text=l] .choices.three{grid-template-columns:repeat(3,minmax(0,1fr))}html[data-text=l] .choices.three .check{white-space:normal}
+html[data-text=l] :is(main#app,.side-top,.side-list,.panel,.toasts,dialog>*){zoom:1.12}
+html[data-text=xl] :is(main#app,.side-top,.side-list,.panel,.toasts,dialog>*){zoom:1.25}
+/* A pop-up's box stays the size of the screen; only what is inside it grows (a full-screen pop-up opened from the page was zoomed twice and ran off the edge). */
+html[data-text=l] :is(main#app,.side-top,.side-list,.panel) dialog{zoom:.893}html[data-text=xl] :is(main#app,.side-top,.side-list,.panel) dialog{zoom:.8}
+html:is([data-text=l],[data-text=xl]) .vs-wsteps li+li::before{width:12px} /* 12vw grows with the zoom: keep Tell me · Check · Sign on one line */
+html:is([data-text=l],[data-text=xl]) .choices.three{grid-template-columns:repeat(3,minmax(0,1fr))}html:is([data-text=l],[data-text=xl]) .choices.three .check{white-space:normal}
 /* Compact spacing */
 html[data-look-density=compact] main#app{gap:10px}
 html[data-look-density=compact] .card{padding:14px 16px;gap:10px}
@@ -2699,3 +2704,25 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
 .recap-checks{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0}.recap-checks:empty{display:none}
 .recap-checks .chip.done{cursor:default;border-color:transparent;background:transparent;color:var(--good)}
 .tell-more{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+/* Phones: every button, chip and link is at least 44 x 44 px to tap (WCAG 2.5.5). Words in a sentence stay as they are.
+   Small-looking ones (the "?" help, a resident's name) keep their look and get a bigger invisible tap area. */
+@media (pointer:coarse){
+  html .seg button{padding-inline:10px}html .cal-filt summary{padding-inline:4px} /* short words (Day, Filter) still 44px wide; no min-width, so buttons never squeeze narrower than their words */
+  html :is(main#app,.panel,dialog) :is(summary,.btn.sm,a.btn){min-height:44px}
+  html :is(button.pill,a.pill,.link-btn,a.sm,.last-time a.muted,.asst-handle){min-height:44px}
+  html :is(button.pill,a.pill,a.sm,.last-time a.muted){display:inline-flex;align-items:center}
+  html .term{position:relative}html .term::after{content:"";position:absolute;inset:-11px 0}html .term.q::after{inset:-10px}
+  html .pp-whoin{position:relative}html .pp-name::after{content:"";position:absolute;inset:-4px 0}
+}
+/* Get ready folds: a section's own grid-area (e.g. .vs-mat) made extra columns inside a fold, so "Made for today" ran off the right edge. */
+#app .vs-fold-b>*{grid-area:auto}
+@media (max-width:599px){#app :is(.vs-tline,.vs-bar){margin-inline:-14px}} /* the page's own side padding on phones, so the time bar and the bottom bar are not 2px too wide */
+.chips>.pill{max-width:100%;white-space:normal} /* a long chip (e.g. today's main focus) wraps instead of running off a phone screen */
+/* Dark mode: white words sit on --btn (the darker button green), not --brand, so they pass AA (4.5:1). Light mode is unchanged. */
+[data-theme=dark] :is(.stage-bar .here .sb-n,.wr-step[data-state=now] .wr-n,.gap-q .chip[aria-pressed="true"]){background:var(--btn);border-color:var(--btn)}
+[data-theme=dark] :is(.asst-av,.asst-tip,.ai-p-mic[aria-pressed="true"],.demo-n,.btn.rp-ready:hover){background:var(--btn)}
+[data-theme=dark] input[type=file]:not(.drop input)::file-selector-button{background:var(--btn)}
+[data-theme=dark] .live .lv-cap.lv-asst{background:var(--btn)}[data-theme=dark] .live .lv-cap.lv-asst:hover{background:var(--btn-hover)}
+[data-theme=dark] .wt-stage{background:var(--soft)}[data-theme=dark] .wt-ph{color:var(--ink)} /* Watch and try: no pale box round the video at night */
+@media (max-width:420px){.mt-top{flex-wrap:wrap}} /* material sheet: at a large text size the buttons go onto two lines, so Close is never pushed off the screen */
+html:is([data-text=l],[data-text=xl]) .cal-nav{flex-wrap:wrap}html:is([data-text=l],[data-text=xl]) .cal-nav b{order:-1;flex-basis:100%} /* calendar at a large text size: "Week of Mon 14 Dec" on its own line, the arrows under it */
