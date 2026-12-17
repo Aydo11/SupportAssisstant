@@ -13,7 +13,7 @@ const PEOPLE = ["worker", "manager", "auditor", "agent", "admin"]; // see tenant
 // Every API route and the roles that may call it. A route missing here is refused (a test checks none is missing).
 // Which tenants they reach is decided separately by canSee.
 export const ROUTE_ROLES = {
-  "POST /api/login": ALL, "POST /api/logout": ALL, "GET /api/me": ALL, "POST /api/password": ALL,
+  "POST /api/login": ALL, "GET /api/setup": ALL, "POST /api/setup": ALL, "POST /api/logout": ALL, "GET /api/me": ALL, "POST /api/password": ALL,
   "POST /api/staff-photo": ALL, "GET /api/staff-photos": ALL, "GET /api/staff-photo": ALL,
   "POST /api/account": ["admin"], "POST /api/staff": ["admin"], "GET /api/settings": ALL, "POST /api/settings": ["admin"], "GET /api/ai-costs": ["admin"],
   "GET /api/services": READERS, "POST /api/services": LEADS, // Settings → Services: managers (and the auditor, who has their rights) and admins; imports admins only (server.js)

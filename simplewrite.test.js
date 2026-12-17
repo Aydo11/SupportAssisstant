@@ -8,25 +8,27 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { writeUpGaps, nextMove, nextQuestions, timeOnFrom, tellConflicts, sentenceSource, noteSources } from "./public/writeup.js";
 import { writeUpFill, stepResults, resultLabel, STEP_RESULTS } from "./public/live.js";
-import { signProblem, sessionLeft, factProblems, complianceChecklist, notSaid } from "./public/timeline.js";
+import { signProblem, sessionLeft, factProblems, complianceChecklist, notSaid, localIso, addDays } from "./public/timeline.js";
 import { aiTrouble, AI_BUSY } from "./public/working.js";
 import { readBack, feltLine } from "./public/voice.js";
 import { offlineCopy } from "./public/offline.js";
 
 const steps = [{ title: "Check in" }, { title: "Sort the letters" }, { title: "Agree the next step" }];
-const live = (extra = {}) => ({ out: {}, caps: [], seemed: ["Settled"], start: "2026-12-15T10:00:00Z", end: "2026-12-15T10:45:00Z", ...extra });
+// The session was yesterday (the 48-hour rule) and the next step is a week on, whatever today is.
+const DAY = localIso(new Date(Date.now() - 864e5)), DUE = addDays(DAY, 7);
+const live = (extra = {}) => ({ out: {}, caps: [], seemed: ["Settled"], start: `${DAY}T10:00:00`, end: `${DAY}T10:45:00`, ...extra });
 const words = (n) => Array.from({ length: n }, (_, i) => `word${i}`).join(" ");
 // What gather() sends, from the session screen's fill and the page's defaults (last place, who was there).
-const inputFrom = (fill, more = {}) => ({ date: "2026-12-15", start: fill.start, duration: fill.len ? `${fill.len} minutes` : "", location: "Robin's room", present: "Robin and Jo Bloggs",
+const inputFrom = (fill, more = {}) => ({ date: DAY, start: fill.start, duration: fill.len ? `${fill.len} minutes` : "", location: "Robin's room", present: "Robin and Jo Bloggs",
   risks: fill.risk ?? [], timeOn: timeOnFrom([], +fill.len || 0, fill.risk?.[0]), presented: fill.presented ?? [], words: fill.words ?? "", home: "Clean and tidy", safeguarding: "none",
   summary: words(60), residentDid: "Robin opened each envelope himself and read out the sender", proofFiles: ["sheet.jpg"], stepResults: fill.stepResults, ...more });
 
 test("known facts are not asked again: time, place and length from the clock, today's risk from the focus, proof from photos", () => {
   const fill = writeUpFill({}, { steps, live: live({ caps: [{ k: "quote", text: "Letters scare me" }] }), first: "Robin", me: "Jo Bloggs", risk: "Money and rent" });
-  assert.equal(fill.start, roundStart("2026-12-15T10:00:00Z"));
+  assert.equal(fill.start, roundStart(`${DAY}T10:00:00`));
   assert.equal(fill.len, "45");
   assert.deepEqual(fill.risk, ["Money and rent"]);
-  const gaps = writeUpGaps(inputFrom(fill), [{ text: "Robin to sort one letter", due: "2026-12-22", who: "Robin" }]);
+  const gaps = writeUpGaps(inputFrom(fill), [{ text: "Robin to sort one letter", due: DUE, who: "Robin" }]);
   assert.deepEqual(gaps, [], JSON.stringify(gaps));
   assert.equal(nextMove({ left: gaps }).do, "write"); // nothing missing: Write my note goes straight to writing
 });
@@ -74,19 +76,19 @@ test("an urgent safeguarding concern is asked first, and in both check modes", (
   const gaps = writeUpGaps(base, []);
   assert.deepEqual(nextQuestions(gaps).map((g) => g.key), ["safeguarding", "words"]);
   assert.equal(nextMove({ left: gaps }).more, gaps.filter((g) => !g.soft).length - 2); // at most two at a time; the rest after
-  const step = [{ text: "Robin to sort one letter", due: "2026-12-22", who: "Robin" }];
+  const step = [{ text: "Robin to sort one letter", due: DUE, who: "Robin" }];
   for (const checkMode of ["words", "facts"]) assert.match(signProblem({ checkMode, input: { ...base, words: "x", home: "x", nextSteps: step }, note: {}, suggested: [] }), /safeguarding concern/i);
   assert.equal(sessionLeft(base, [], { mode: "facts" }).find((x) => x.key === "safeguarding")?.key, "safeguarding");
 });
 
 test("a short and an overrun session: the real length is used, and over 2 hours it is asked", () => {
-  const short = writeUpFill({}, { steps, live: live({ end: "2026-12-15T10:04:00Z" }), first: "Robin", me: "Jo", risk: "Money and rent" });
+  const short = writeUpFill({}, { steps, live: live({ end: `${DAY}T10:04:00` }), first: "Robin", me: "Jo", risk: "Money and rent" });
   assert.equal(short.len, "4");
   assert.equal(short.longVisit, undefined);
   const i = inputFrom(short);
   assert.deepEqual(i.timeOn, [{ what: "Money and rent", mins: 4 }]); // time on each part from the length: never a 15-minute guess
   assert.ok(complianceChecklist(i, []).find((x) => x.key === "time").ok);
-  const long = writeUpFill({}, { steps, live: live({ end: "2026-12-15T12:30:00Z" }), first: "Robin", me: "Jo", risk: "Money and rent" });
+  const long = writeUpFill({}, { steps, live: live({ end: `${DAY}T12:30:00` }), first: "Robin", me: "Jo", risk: "Money and rent" });
   assert.equal(long.longVisit, 150); // the screen was left open: asked, never written as 2 h 30
   assert.equal(long.len, "");
   assert.ok(writeUpGaps(inputFrom(long), []).some((g) => g.key === "visit"));
@@ -103,7 +105,7 @@ test("a failed AI call: nothing typed is lost, the message says so, and the butt
 });
 
 test("both check modes: word counts block in Word counts only; Fact checks block a missing fact, a contradiction or an unsupported claim", () => {
-  const input = inputFrom(writeUpFill({}, { steps, live: live(), first: "Robin", me: "Jo", risk: "Money and rent" }), { summary: "Sorted letters.", words: "not asked", outcome: "3 letters sorted", nextSteps: [{ text: "Robin to sort one letter", due: "2026-12-22", who: "Robin" }] });
+  const input = inputFrom(writeUpFill({}, { steps, live: live(), first: "Robin", me: "Jo", risk: "Money and rent" }), { summary: "Sorted letters.", words: "not asked", outcome: "3 letters sorted", nextSteps: [{ text: "Robin to sort one letter", due: DUE, who: "Robin" }] });
   const draft = { input, note: { rmsDetails: "What we did together: we sorted 3 letters.", sections: [] }, suggested: [] };
   assert.match(signProblem({ ...draft, checkMode: "words" }), /more about what you did/);
   assert.equal(signProblem({ ...draft, checkMode: "facts" }), "");

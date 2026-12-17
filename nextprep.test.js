@@ -1,3 +1,4 @@
+import "./testclock.js"; // the demo data has fixed dates: start the clock on 10 Dec 2026
 // The next visit's Get ready, made after signing (public/nextprep.js, nextjob.js, server.js makeNext), and material
 // made to fit the person from facts on their file only (public/personal.js). The AI is the demo mock throughout.
 import test, { before, after } from "node:test";

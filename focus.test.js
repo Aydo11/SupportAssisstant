@@ -1,3 +1,4 @@
+import "./testclock.js"; // the demo data has fixed dates: start the clock on 10 Dec 2026
 import test, { before, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";

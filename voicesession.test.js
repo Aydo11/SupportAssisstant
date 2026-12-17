@@ -1,3 +1,4 @@
+import "./testclock.js"; // the demo data has fixed dates: start the clock on 10 Dec 2026
 // Voice-assisted sessions (Part 2): commands only when asked for, a topic picked from speech, a spoken action checked
 // before it is added, transcript suggestions with their source, and one whole visit on the demo server.
 // Fictional resident (Robin) and worker (Jo Bloggs) only.
