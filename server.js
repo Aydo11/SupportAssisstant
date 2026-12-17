@@ -46,7 +46,7 @@ import { TYPE_NAMES, typeInfo, SESSION_MODES, ENTRY_MODES, MISSED_MODES, DURATIO
 import { routeProblem, seer, scopeOf, shapeFor, NOT_YOURS, actionProblem, logOpen, orgOf, canPickUp, ROUTE_ROLES } from "./access.js";
 import { checkHandout } from "./handout.js";
 import { makeMaterial, template, checkMaterial, KINDS as MAT_KINDS, pickKind } from "./public/material.js";
-import { buildInput, checkBuild, keepBuild, buildSteps, buildSheet, safeguardOf, cleanAsk } from "./public/custombuild.js";
+import { buildInput, deepenInput, checkDeepen, checkBuild, keepBuild, buildSteps, buildSheet, safeguardOf, cleanAsk } from "./public/custombuild.js";
 import { addMaterial, addVersion, checkSheet, checkFill, keepSessionSheets, current as matNow, statusOf as matStatus, proofSafe } from "./public/materialstore.js";
 import { prepSig, staleWhy, afterLine, carried, nextOptions, sinceLast, sinceBlock, sinceQ } from "./public/nextprep.js"; // next visit's Get ready, made after signing
 import { sheetFacts, pickActivity, personalise } from "./public/personal.js";
@@ -1575,6 +1575,11 @@ const routes = {
   },
   // Write your own (Get ready): the worker's words built into a session by the AI (BUILD), in the same shape a chosen focus
   // gets. Nothing is saved: the worker checks the preview, then Use this sends it as the choice (focusChoice checks it again).
+  "POST /api/build-focus/deepen": async (r, b) => {
+    const text = cleanAsk(b.text);
+    if (text.length < 3) bad("Write a few words first, then Make it deeper.");
+    return { text: checkDeepen(await ask("DEEPEN", deepenInput(context(r), text)), text) };
+  },
   "POST /api/build-focus": async (r, b) => {
     const text = cleanAsk(b.text);
     if (text.length < 3) bad("Say what you want to work on today.");

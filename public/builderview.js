@@ -17,10 +17,10 @@ export const ownOption = (fn) => `<label class="check fo-opt fo-own-opt"><input 
 export const ownBox = (fn, last) => `<section id="fo-own-wrap" class="stack fo-own" aria-labelledby="fo-own-h" hidden>
   <h2 id="fo-own-h" class="label">Write your own</h2>
   <label for="fo-own-t">${esc(PROMPT)}</label>
-  <div class="fo-own-in"><textarea id="fo-own-t" rows="3" maxlength="${MAX_TEXT}" aria-describedby="fo-own-hint" placeholder="e.g. Help ${esc(fn)} get ready for a benefits phone call next week. They feel nervous on the phone."></textarea>${micBtn("fo-own-t", "Say it instead of typing")}</div>
+  <div class="fo-own-in" data-no-boxai><textarea id="fo-own-t" rows="3" maxlength="${MAX_TEXT}" aria-describedby="fo-own-hint" placeholder="e.g. Help ${esc(fn)} get ready for a benefits phone call next week. They feel nervous on the phone."></textarea>${micBtn("fo-own-t", "Say it instead of typing")}</div>
   <div class="muted" id="fo-own-hint">Up to ${MAX_TEXT} letters. Only what you know: Pathway never adds facts about ${esc(fn)}.</div>
   <div class="chips tap" role="group" aria-label="Examples: tap to fill the box">${EXAMPLES.map((x) => `<button type="button" class="chip" data-own-ex="${esc(x)}">${esc(x)}</button>`).join("")}</div>
-  <div class="row"><button type="button" class="btn" id="fo-own-build">Build session</button>${last ? `<button type="button" class="btn ghost" id="fo-own-last">Use last week's again: ${esc(last.title)}</button>` : ""}</div>
+  <div class="row"><button type="button" class="btn ghost" id="fo-own-deep" title="Adds the why and what to watch for, from the file">Make it deeper</button><button type="button" class="btn" id="fo-own-build">Build session</button>${last ? `<button type="button" class="btn ghost" id="fo-own-last">Use last week's again: ${esc(last.title)}</button>` : ""}</div>
   <div id="fo-own-sg"></div><div id="fo-own-st" role="status" aria-live="polite"></div><div id="fo-own-out"></div></section>`;
 
 const chk = (name, id, label) => `<label class="check"><input type="checkbox" data-own-${name}="${esc(id)}" checked><span>${esc(label)}</span></label>`;
@@ -76,6 +76,19 @@ export function wireOwn(form, { r, fn, api, toast, start }) {
     finally { b.disabled = false; }
   }
   $("#fo-own-build").onclick = run;
+  // Make it deeper: the quick model rewrites the box with the why and what to watch for, from the file. Undo puts the worker's words back.
+  $("#fo-own-deep").onclick = async (e) => {
+    const b = e.currentTarget, was = box.value.trim();
+    if (was.length < 3) { st.textContent = "Write a few words first, then Make it deeper."; return box.focus(); }
+    if (!navigator.onLine) { st.textContent = "Make it deeper needs signal."; return; }
+    b.disabled = true; st.textContent = "Adding detail from the file…";
+    try {
+      box.value = (await api("/api/build-focus/deepen", { id: r.id, text: was })).text; box.focus();
+      st.innerHTML = `Added detail from ${esc(fn)}'s file. Check it and change anything. <button type="button" class="asst-tx" id="fo-own-undo">Undo</button>`;
+      $("#fo-own-undo").onclick = () => { box.value = was; st.textContent = "Back to your words."; box.focus(); };
+    } catch (err) { st.textContent = err.offline ? "Make it deeper needs signal." : err.message; }
+    finally { b.disabled = false; }
+  };
   $("#fo-own-last")?.addEventListener("click", () => { box.value = start?.text || box.value; show(start); });
   if (start) { box.value = start.text ?? ""; show(start, false); }
   return {

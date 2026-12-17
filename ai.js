@@ -30,6 +30,7 @@ export const MODELS = {
   // Haiku: short, frequent jobs whose reply code checks or a person confirms.
   WELFARE: [HAIKU, "medium"], SORT: [HAIKU, "low"], COLUMNS: [HAIKU, "low"],
   ADVISE: [HAIKU, "low"], // advice as you go in the session: a short suggestion under the instant card; code strips services, numbers and links
+  DEEPEN: [HAIKU, "low"], // Write your own: turns a short request into a fuller one in the same box; the worker reads it and presses Build session
   MUSE: [HAIKU, "low"], // the muse (public/muse.js): 3 short ideas or 2 coaching questions; code checks each one, the worker taps Use
 };
 export const modelFor = (mode, env = process.env) => env[`AI_MODEL_${mode}`]?.trim() || MODELS[mode]?.[0] || DEFAULT_MODEL;
@@ -123,6 +124,7 @@ export const schemas = {
   // deeper: the muse's next-question idea from the same call (public/muse.js cleanSparks), so the live session never makes a second one.
   ADVISE: z.object({ why: z.string(), askNow: z.array(z.string()), doNow: z.array(z.string()), safeguarding: z.boolean(), deeper: z.array(z.object({ text: z.string(), because: z.string(), insert: z.string() })) }),
   // The muse: sparks (ideas with a "because" line and the box they fit) or, for Think it through, coaching questions.
+  DEEPEN: z.object({ text: z.string() }),
   MUSE: z.object({ sparks: z.array(z.object({ kind: z.string(), text: z.string(), because: z.string(), box: z.string(), insert: z.string() })), questions: z.array(z.string()) }),
   // "Tell me about the visit": the worker's own account read into the write-up boxes. "" / [] / null for anything not said. Code checks it (public/tell.js).
   TELL: z.object({ contactKind: z.enum(["session", "welfare", "phone", "missed", "noaccess"]), mode: z.string(), where: z.string(), minutes: z.number().nullable(), start: z.string(),
@@ -751,6 +753,10 @@ const mocks = {
   ADVISE: (ctx) => ({ why: "What they said could affect their home, money or safety.", askNow: ["What happened, in your own words?"], doNow: ["Write down what they said, word for word."], safeguarding: false,
     deeper: [{ text: "Ask what would make it a bit easier next time.", because: `they said "${(ctx.split("SAVED IN THE SESSION:\n")[1] ?? "").split(/\s+/).slice(0, 6).join(" ")}"`, insert: "What would make it a bit easier next time?" }] }),
   // Fixed ideas built from the lines given, so --demo shows the muse with a real "because…" from the record or the screen.
+  DEEPEN: (ctx) => {
+    const said = ctx.match(/<worker_text>\n([\s\S]*?)\n<\/worker_text>/)?.[1] ?? "";
+    return { text: `${said.replace(/[.\s]+$/, "")}. [Mock] Why: so they feel ready and in charge of it. Watch for: nerves on the phone; go at their pace and let them lead.` };
+  },
   MUSE: (ctx) => {
     const get = (k) => (ctx.match(new RegExp(`^${k}: (.*)$`, "m"))?.[1] ?? "").trim(), few = (t, n = 7) => t.split(/\s+/).slice(0, n).join(" ").replace(/[.,;:]$/, "");
     const name = get("FIRST NAME") || "them", likes = few(get("LIKES") || get("PLAN")), plan = few(get("PLAN") || get("LIKES")), last = few(get("LAST NOTE") || plan), screen = few(get("ON SCREEN") || last, 6);
