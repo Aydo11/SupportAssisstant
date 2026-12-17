@@ -10,7 +10,7 @@ import { WELFARE_TAPS, WELFARE_LINES, CALL_QUESTIONS } from "/welfare.js";
 import { PLACES, TRIES, WAITS, WORRIES, ACTIONS, NEXT_HOW, attemptNote, attemptSteps, concernReasons, tellsManager, suggestNext, missedInRow, missedConcern } from "/attempt.js";
 import { noteFacts, neighbours } from "/notepage.js";
 import { SCHEMES, schemeVars, customNote, THEMES, themeVars } from "/themes.js";
-import { renderShell, icon, user, setUser, TEXT_SIZES, textSize, setTextSize, applyTextSize, ROLES, canAdd, canEditProps, theme, setTheme, BACKGROUNDS, FADE, applyBackground, CARD_LOOKS, cardLook, look, setLook, bgPhotos, avatar, tint, photoUrl, setStaffPhotos, staffPhotoUrl, canOpenPage } from "/shell.js";
+import { renderShell, icon, user, setUser, TEXT_SIZES, textSize, setTextSize, applyTextSize, ROLES, canAdd, canEditProps, theme, setTheme, BACKGROUNDS, FADE, applyBackground, CARD_LOOKS, cardLook, look, setLook, bgPhotos, avatar, tint, photoUrl, setStaffPhotos, staffPhotoUrl, canOpenPage, emptyState } from "/shell.js";
 import { photoPicker } from "/photoui.js";
 import { proofLine, proofMeta, proofForm, proofWire, readFile, fileBrowser } from "/files.js";
 import { viewAttrs } from "/viewer.js";
@@ -79,7 +79,7 @@ import { canGoLive, pickIdeas, placeText, liveSteps, liveTasks, taskOut } from "
 import { STAGES, stageAt, stageHref, stageBarHtml, stageGuide, stageChecks, stageForTab, signBlockers, byStage, taskStage, checkInName, knowLines, timeGuide } from "/stages.js";
 import { visitLine } from "/visitline.js";
 import { openDemo } from "/demo.js";
-import { aiWorking, landed, autoTick } from "/working.js";
+import { aiWorking, landed, autoTick, skeleton } from "/working.js";
 import { strengthsQ, feltLine, FELT, FACE, IDEAS, SIZES, sizeOf, ideaOf, ideaLabel, readBack, readBackLine, readBackProblem } from "/voice.js";
 import { mergeDraft, ago, lateText, hasTyping } from "/drafts.js";
 import { getCopy, putCopy, offlineCopy, queuePhoto, queuedPhotos, dropPhoto, wipe, KEEP_MS } from "/offline.js";
@@ -2420,6 +2420,8 @@ async function todayPage() {
   // My day: support workers only. Managers, auditors and admins see Today as before.
   const planCard = () => (u.role === "worker" ? dayPlanCard({ mine: dayCounts(residents, today, u.role, u.name).mine, notes: dayCounts(residents, today, u.role, u.name).notes, today, plan: readPlan(localStorage, u.username, today), draftHref, canAdd: canAdd() }) : "");
   app.innerHTML = todaySections({ sg: sgStrip(all), plan: planCard(), writeUp: open.filter((r) => r.session && !r.archived).map(todo), toSee: order.map(([r, l], i) => card(r, l, i === 0)), week, more, openMore: !mine.length,
+    none: mine.length ? emptyState("today", "No visits today.", "No one is due to be seen. Nice work.", `<a class="btn" href="#/residents">See all residents</a>`)
+      : emptyState("residents", "No residents yet.", "Your visits show here once you have residents.", canAdd() ? `<a class="btn" href="#/add">Add a resident</a>` : `<a class="btn" href="#/residents">See all residents</a>`),
     day: { date: new Date(`${today}T12:00`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }), name: esc(u.name), done: mine.filter((r) => sinceContact(r, today) === 0).length, next: order[0] ? esc(first(order[0][0])) : "",
       seen: mine.filter((r) => sinceContact(r, today) === 0).map((r) => esc(first(r))).join(", ") } });
   if (u.role === "worker") wireDayPlan(app, { mine: () => dayCounts(residents, today, u.role, u.name).mine, card: planCard, today, who: u.username, store: localStorage, fail,
@@ -2671,7 +2673,8 @@ async function auditsPage() {
   const draw = () => {
     const list = auditList(residents, p, isoToday()), narrowed = ["q", "property", "rag", "worker", "due"].some((k) => p[k]);
     app.querySelector("#au-n").innerHTML = list.length ? `<b>${list.length === 1 ? "1 resident" : `${list.length} residents`}</b>${narrowed ? ` match, out of ${residents.length}` : ""} · ${AUDIT_SORTS[p.sort] ?? AUDIT_SORTS.worst}` : "";
-    app.querySelector("#au-res").innerHTML = !list.length ? `<div class="card pp-empty"><span class="pp-empty-art" aria-hidden="true">${icon("search", 32)}</span><h2>${p.q ? `No residents match “${esc(p.q)}”` : "No residents match"}</h2><p class="muted">${p.q ? "Check the spelling, or clear the search." : "Try clearing a filter."}</p><button type="button" class="btn" data-clear>Clear search and filters</button></div>`
+    app.querySelector("#au-res").innerHTML = !residents.length ? emptyState("audits", "No files to audit yet.", "Each resident's file shows here once they are added.", canAdd() ? `<a class="btn" href="#/add">Add a resident</a>` : `<a class="btn" href="#/residents">See all residents</a>`)
+      : !list.length ? `<div class="card pp-empty"><span class="pp-empty-art" aria-hidden="true">${icon("search", 32)}</span><h2>${p.q ? `No residents match “${esc(p.q)}”` : "No residents match"}</h2><p class="muted">${p.q ? "Check the spelling, or clear the search." : "Try clearing a filter."}</p><button type="button" class="btn" data-clear>Clear search and filters</button></div>`
       : p.group === "none" ? `<div class="card">${table(list, true)}</div>`
       : byProperty(list).map(([name, rs]) => `<details class="card fold au-g" open><summary><span class="au-gt"><b>${esc(name || "No property")}</b> <span class="count">${rs.length}</span></span><span class="muted">${tally(rs)}</span></summary>${table(rs, false)}</details>`).join("");
   };
@@ -2943,6 +2946,7 @@ function reminders(page) {
 // ---------- Router: the URL always matches the screen ----------
 const AREA = { import: "residents", plan: "home", staffaudit: "audits", help: "help", requests: "requests", chats: "chats", governance: "governance", staff: "staff", today: "home", residents: "residents", property: "residents", add: "add", files: "files", audits: "audits", audit: "audits", supportlog: "audits", dayaudit: "audits", workers: "audits", worker: "audits", dashboard: "dashboard", digest: "digest", weekly: "weekly", progress: "dashboard", review: "residents", ailog: "dashboard", accesslog: "dashboard", settings: "settings", visit: "residents", evidence: "residents", welfare: "residents", attempt: "residents", record: "residents", log: "residents", advice: "residents", journey: "residents", roadmap: "residents", swap: "residents", guided: "add", prep: "flow", live: "flow", session: "flow", check: "flow" };
 let lastPath = null;
+const LIST_PAGES = ["today", "residents", "dashboard", "audits", "files", "digest", "chats"];
 // Pages whose id is a tenant: opening one is recorded in the access log on the server.
 const FILE_OPENS = ["guided", "review", "residents", "visit", "evidence", "journey", "roadmap", "swap", "prep", "live", "session", "check", "audit", "welfare", "attempt", "record", "log", "supportlog"];
 // A page this role does not use, or a file the server refused: a plain message instead of a broken page.
@@ -2980,6 +2984,7 @@ async function route() {
   document.body.classList.remove("panel-open", "sheet-open", "drawer");
   try {
     if (!canOpenPage(user().role, page, id)) return noAccess(), dispatchEvent(new Event("routed"));
+    if (path !== lastPath && LIST_PAGES.includes(page) && !id) app.innerHTML = skeleton(); // a list page: grey cards, never a blank screen, while it loads
     await load(FILE_OPENS.includes(page) ? id : "", page);
     const resident = page === "residents" && id && find(id);
     renderShell(residents, (page === "import" ? { staff: "staff", properties: "dashboard" }[id] : null) ?? AREA[page] ?? "dashboard", resident ? id : page === "visit" || page === "evidence" ? id : "", isoToday());
@@ -3046,7 +3051,7 @@ async function route() {
 }
 addEventListener("hashchange", () => document.body.classList.contains("signed-out") || route());
 // Something in the page's place while the first data loads, so it never flashes empty.
-app.innerHTML = `<div class="card skel boot" aria-hidden="true"><div class="bar" style="width:38%"></div><div class="bar" style="width:92%"></div><div class="bar" style="width:76%"></div></div>`;
+app.innerHTML = skeleton();
 // Docked panel only fits on wide screens: re-check when the window is resized.
 matchMedia("(min-width: 1280px)").addEventListener("change", (e) => {
   if (!document.getElementById("panel").hidden) document.body.classList.toggle("panel-open", e.matches && panelOpen());

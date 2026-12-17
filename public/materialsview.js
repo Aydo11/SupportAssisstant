@@ -4,7 +4,7 @@
 import { materialRows, current } from "/materialstore.js";
 import { openMaterial } from "/materialview.js";
 import { serviceBody } from "/guideview.js";
-import { icon } from "/shell.js";
+import { icon, emptyState } from "/shell.js";
 import { viewAttrs } from "/viewer.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -27,9 +27,10 @@ export function materialsPanel(r, tab) {
     <section aria-labelledby="mt-lib-h"><h2 id="mt-lib-h">All materials (${x.library.length})</h2><p class="muted">Every sheet is ready to use. "Use this" starts a copy for ${esc(first)}, with what is already on their file.</p>
     <ul class="mt-lib" role="list">${x.library.map((k) => `<li class="card mt-kind"><b>${esc(k.name)}</b>${live ? `<div class="mt-kind-acts"><button type="button" class="btn sm" data-use="${k.kind}">Use this</button><button type="button" class="btn ghost sm" data-aimake="${k.kind}">${icon("spark", 16)} Ask the AI to make it for ${esc(first)}</button></div>` : ""}</li>`).join("")}</ul></section>`;
   const rows = tab === "mat-drafts" ? x.drafts : x.completed;
-  const none = tab === "mat-drafts" ? `No drafts. Start one from All materials.` : `Nothing completed yet. A copy moves here when you mark it done, or when it is filled in during a session.`;
+  const none = tab === "mat-drafts" ? emptyState("note", "No drafts yet.", "Start a copy of any sheet from All materials.", `<a class="btn" href="#/residents/${esc(r.id)}/materials">See all materials</a>`)
+    : emptyState("check", "Nothing completed yet.", "A copy moves here when you mark it done, or when it is filled in during a session.", `<a class="btn" href="#/residents/${esc(r.id)}/mat-drafts">See drafts</a>`);
   return `<p class="muted">${tab === "mat-drafts" ? "Copies started or saved, not finished yet. Newest first." : "Filled-in copies. A completed copy is never changed: reopen it as a new draft. Newest first."}</p>
-    ${rows.length ? `<ul class="mt-rows" role="list">${rows.map((m) => rowHtml(m, r, live)).join("")}</ul>` : `<div class="card"><div class="muted">${none}</div></div>`}
+    ${rows.length ? `<ul class="mt-rows" role="list">${rows.map((m) => rowHtml(m, r, live)).join("")}</ul>` : none}
     ${tab === "mat-done" && x.archived.length ? `<details class="fold"><summary>Archived (${x.archived.length})</summary><ul class="mt-rows" role="list">${x.archived.map((m) => rowHtml(m, r, false)).join("")}</ul></details>` : ""}`;
 }
 

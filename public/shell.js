@@ -4,6 +4,7 @@ import { skinFor } from "/designs.js";
 import { TEXT_SIZES, textSize, setTextSize, applyTextSize } from "/textsize.js";
 import { canSeePhotos } from "/photo.js";
 import { schemeCss, themeCss, SEE_THROUGH } from "/themes.js";
+import { TABS, moreItems, sessionTab } from "/phonetabs.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const initials = (n) => n.split(" ").map((p) => p[0]).join("").slice(0, 2);
@@ -107,7 +108,7 @@ const ITEMS = {
   chats: { label: "Chats", href: "#/chats" },
   requests: { label: "Record requests", href: "#/requests" },
 };
-// rail: laptop icons; tabs: phone bottom bar (up to 5 items, "add" is the raised button); start: where "#/" lands.
+// rail: the menu (laptop top bar; the phone tab bar is phonetabs.js); start: where "#/" lands.
 // pages: the pages this role may open (docs/access-levels.md); any other shows "You don't have access to this".
 // files: false means the tenant list only, never a tenant's own file. The server enforces the same (access.js).
 const FILE_PAGES = ["residents", "property", "visit", "evidence", "journey", "advice", "review"], WRITE_PAGES = ["today", "add", "guided", "roadmap", "swap", "prep", "live", "session", "check", "welfare", "attempt", "record", "log"];
@@ -116,16 +117,16 @@ const AUDIT_PAGES = ["audits", "audit", "supportlog", "dayaudit", "workers", "wo
 const TOP_WORD = { dashboard: "Team", weekly: "Reports" };
 const TEAM_TOP = ["home", "dashboard", "residents", "weekly", "chats"];
 export const ROLES = {
-  worker: { label: "Support worker", rail: ["home", "residents", "files", "weekly", "digest", "chats"], tabs: ["home", "residents", "start", "chats", "me"], start: "#/today",
+  worker: { label: "Support worker", rail: ["home", "residents", "files", "weekly", "digest", "chats"], start: "#/today",
     pages: [...FILE_PAGES, ...WRITE_PAGES, "files", "digest", "weekly", "dayaudit", "workers", "worker", "requests", "plan"] },
-  manager: { top: TEAM_TOP, label: "Team manager", rail: ["home", "residents", "requests", "files", "audits", "dashboard", "weekly", "staff", "digest", "chats"], tabs: ["dashboard", "residents", "audits", "chats", "files"], start: "#/dashboard",
+  manager: { top: TEAM_TOP, label: "Team manager", rail: ["home", "residents", "requests", "files", "audits", "dashboard", "weekly", "staff", "digest", "chats"], start: "#/dashboard",
     pages: [...FILE_PAGES, ...WRITE_PAGES, ...AUDIT_PAGES, "files", "dashboard", "staff", "import", "digest", "weekly", "ailog", "requests"] },
-  auditor: { top: ["audits", "residents", "weekly"], label: "Internal auditor", rail: ["home", "residents", "requests", "files", "audits", "dashboard", "weekly", "staff", "digest", "chats"], tabs: ["audits", "residents", "dashboard", "chats", "files"], start: "#/audits",
+  auditor: { top: ["audits", "residents", "weekly"], label: "Internal auditor", rail: ["home", "residents", "requests", "files", "audits", "dashboard", "weekly", "staff", "digest", "chats"], start: "#/audits",
     pages: [...FILE_PAGES, ...WRITE_PAGES, ...AUDIT_PAGES, "files", "dashboard", "staff", "import", "digest", "weekly", "ailog", "accesslog", "requests"] },
-  agent: { top: ["dashboard", "residents", "weekly", "chats"], label: "Managing agent", rail: ["residents", "dashboard", "weekly", "digest", "chats"], tabs: ["dashboard", "residents", "chats", "digest"], start: "#/dashboard",
+  agent: { top: ["dashboard", "residents", "weekly", "chats"], label: "Managing agent", rail: ["residents", "dashboard", "weekly", "digest", "chats"], start: "#/dashboard",
     pages: ["residents", "property", "dashboard", "digest", "weekly", "workers"], files: false },
-  rsl: { top: ["governance", "gvProps", "gvReports"], label: "RSL", rail: ["governance", "gvAgents", "gvProps", "gvTenants", "gvFlags", "gvRequests", "gvReports", "weekly", "digest", "chats"], tabs: ["governance", "gvAgents", "gvTenants", "gvFlags", "chats"], start: "#/governance", pages: ["governance", "digest", "weekly"], files: false },
-  admin: { top: TEAM_TOP, label: "Admin", rail: ["home", "residents", "requests", "files", "audits", "dashboard", "weekly", "staff", "digest", "chats"], tabs: ["home", "residents", "add", "chats", "dashboard"], start: "#/dashboard",
+  rsl: { top: ["governance", "gvProps", "gvReports"], label: "RSL", rail: ["governance", "gvAgents", "gvProps", "gvTenants", "gvFlags", "gvRequests", "gvReports", "weekly", "digest", "chats"], start: "#/governance", pages: ["governance", "digest", "weekly"], files: false },
+  admin: { top: TEAM_TOP, label: "Admin", rail: ["home", "residents", "requests", "files", "audits", "dashboard", "weekly", "staff", "digest", "chats"], start: "#/dashboard",
     pages: [...FILE_PAGES, ...WRITE_PAGES, ...AUDIT_PAGES, "files", "dashboard", "staff", "import", "digest", "weekly", "ailog", "accesslog", "governance", "requests", "staffaudit"] },
 };
 // Settings (password, photo, theme), Help and Chats (members only, checked by the server) are open to everyone.
@@ -196,6 +197,8 @@ let staffPhotos = {};
 export const setStaffPhotos = (m) => (staffPhotos = m ?? {});
 export const staffPhotoUrl = (name) => (staffPhotos[name] ? `/api/staff-photo?name=${encodeURIComponent(name)}&file=${encodeURIComponent(staffPhotos[name])}` : "");
 const meFace = (u) => (staffPhotoUrl(u.name) ? `<img src="${staffPhotoUrl(u.name)}" alt="">` : `<span>${esc(initials(u.name))}</span>`);
+// An empty list: a picture, a short friendly line and one helpful next step (a link or button, already built).
+export const emptyState = (ico, title, text = "", action = "") => `<div class="card pp-empty"><span class="pp-empty-art" aria-hidden="true">${icon(ico, 32)}</span><h2>${esc(title)}</h2>${text ? `<p class="muted">${esc(text)}</p>` : ""}${action}</div>`;
 export const canAdd = () => ["worker", "manager", "auditor", "admin"].includes(user().role);
 export const canEditProps = () => ["manager", "auditor", "admin"].includes(user().role); // the server refuses POST /api/properties for anyone else
 
@@ -217,7 +220,13 @@ export function setChatBadge(n, mentions = 0) {
     a.setAttribute("aria-label", chatTip());
     if (a.dataset.tip) a.dataset.tip = chatTip();
   });
+  const more = document.querySelector(".tabbar .tab-more");
+  if (more) { more.querySelector(".badge")?.remove(); more.insertAdjacentHTML("beforeend", moreBadge()); }
 }
+// The More tab's badge: what its places have waiting, chats included (chats sit under More on a phone).
+let moreBase = 0;
+const moreBadge = () => { const n = moreBase + (moreHasChats() ? chatUnread : 0); return n ? `<b class="badge" aria-hidden="true">${n > 9 ? "9+" : n}</b>` : ""; };
+const moreHasChats = () => moreItems(user().role, (ROLES[user().role] ?? ROLES.manager).rail).includes("chats");
 let lastHere = "";
 export function renderShell(residents, here, current, today) {
   const u = user(), role = ROLES[u.role] ?? ROLES.manager, c = counts(residents, today);
@@ -244,17 +253,21 @@ export function renderShell(residents, here, current, today) {
       <a href="#/staff/${encodeURIComponent(u.name)}" class="me" aria-label="Your profile: ${esc(u.name)}, ${role.label}" data-tip="${esc(u.name)} · ${role.label}">${meFace(u)}<i>${esc(role.label.split(" ").map((w) => w[0]).join(""))}</i></a></div>`;
 
   shellResidents = residents;
-  document.body.classList.toggle("has-me-tab", role.tabs.includes("me")); // phone: no shared top bar, as in the mockup (Me holds what it had)
-  document.querySelector(".tabbar").innerHTML = role.tabs.map((k) => k === "start"
-    ? `<button type="button" class="tab-start" aria-haspopup="dialog"><i aria-hidden="true">${icon("add", 24)}</i><span>Start</span></button>`
-    : k === "me" ? `<button type="button" class="tab-me" aria-haspopup="dialog" aria-label="Me: your profile and more places">${meFace(u)}<span aria-hidden="true">Me</span>${pip("me")}</button>`
-    : k === "add"
-    ? (canAdd() ? `<a href="#/add" class="tab-add" aria-label="Add resident"><span class="tab-add-ico">${icon("add", 20)}</span><span>Add</span></a>` : "")
-    : `<a href="${href(k)}" data-k="${k}" aria-label="${tip(k).replace(/^Home/, "Today")}"${active(k) ? ' aria-current="page"' : ""}>${icon(k === "home" ? "board" : ITEMS[k].icon ?? k)}<span>${k === "home" ? "Today" : ITEMS[k].label}</span>${pip(k)}</a>`).join("");
+  // Phone tab bar (phonetabs.js): the role's main places, Session (workers), Assistant and More. The current tab is marked.
+  const tabs = TABS[u.role] ?? TABS.manager, extra = moreItems(u.role, role.rail);
+  moreBase = extra.filter((k) => k !== "chats").reduce((n, k) => n + (badge[k] || 0), 0);
+  const word = (k) => ({ home: "Today", dashboard: "Team", governance: "Overview", gvTenants: "Tenants", digest: "This week" })[k] ?? ITEMS[k].label;
+  const go = tabs.includes("session") ? sessionTab(residents, u.name, today) : null, moreOn = extra.some(active) || ["settings", "help", "staff"].includes(here);
+  document.querySelector(".tabbar").innerHTML = tabs.map((k) => k === "session"
+    ? (go ? `<a href="${go.href}" class="tab-session" aria-label="Session: ${esc(go.label)}">${icon("todo")}<span aria-hidden="true">Session</span></a>`
+      : `<button type="button" class="tab-start" aria-haspopup="dialog" aria-label="Session: pick who you are visiting">${icon("todo")}<span aria-hidden="true">Session</span></button>`)
+    : k === "ask" ? `<button type="button" class="asst-btn tab-ask" aria-label="Assistant: ask for help">${icon("spark")}<span aria-hidden="true">Assistant</span></button>`
+    : k === "more" ? `<button type="button" class="tab-more${moreOn ? " on" : ""}" aria-haspopup="dialog"${moreOn ? ' aria-current="page"' : ""}>${icon("more")}<span>More</span>${moreBadge()}</button>`
+    : `<a href="${href(k)}" data-k="${k}" aria-label="${tip(k).replace(/^Home/, "Today")}"${active(k) ? ' aria-current="page"' : ""}>${icon(k === "home" ? "board" : ITEMS[k].icon ?? k)}<span>${word(k)}</span>${pip(k)}</a>`).join("");
   Object.assign(document.querySelector(".mtop .me"), { innerHTML: meFace(u), href: `#/staff/${encodeURIComponent(u.name)}` });
 }
 
-// Phone tab bar (support worker): Start and Me open a short sheet, as in the mockup.
+// Phone tab bar: Session (with no visit to carry on or get ready for) and More open a short sheet.
 let shellResidents = [];
 function tabSheet(title, rows) {
   const d = Object.assign(document.createElement("dialog"), { className: "tb-sheet" });
@@ -269,7 +282,7 @@ function tabSheet(title, rows) {
 const sheetRow = (href, ico, label, sub = "") => `<a class="tb-row" href="${href}">${ico}<span><b>${esc(label)}</b>${sub ? `<span>${esc(sub)}</span>` : ""}</span></a>`;
 document.addEventListener("click", (e) => {
   if (e.target.closest(".tabbar .tab-start")) {
-    const d = tabSheet("Start", `<button type="button" class="tb-row" data-pick="prep">${icon("todo")}<span><b>Start a visit</b><span>Get ready, then run the session</span></span></button>
+    const d = tabSheet("Session", `<button type="button" class="tb-row" data-pick="prep">${icon("todo")}<span><b>Start a visit</b><span>Get ready, then run the session</span></span></button>
       <button type="button" class="tb-row" data-pick="record">${icon("phone")}<span><b>Record a call</b><span>A phone call, text or quick contact</span></span></button>
       ${canAdd() ? sheetRow("#/add", icon("add"), "Add a resident") : ""}`);
     d.addEventListener("click", (ev) => {
@@ -281,10 +294,10 @@ document.addEventListener("click", (e) => {
       d.querySelector(".tb-sheet-list a")?.focus();
     });
   }
-  if (e.target.closest(".tabbar .tab-me")) {
+  if (e.target.closest(".tabbar .tab-more")) {
     const u = user(), role = ROLES[u.role] ?? ROLES.manager;
-    tabSheet("Me", `<button type="button" class="tb-row search-btn">${icon("search")}<span><b>Search</b><span>People, notes, proofs and flags</span></span></button>` + sheetRow(`#/staff/${encodeURIComponent(u.name)}`, icon("person"), "Your profile", role.label)
-      + role.rail.filter((k) => !role.tabs.includes(k) && !(k === "home" && role.tabs.includes("home"))).map((k) => sheetRow(ITEMS[k].href, icon(ITEMS[k].icon ?? k), ITEMS[k].label)).join("")
+    tabSheet("More", `<button type="button" class="tb-row search-btn">${icon("search")}<span><b>Search</b><span>People, notes, proofs and flags</span></span></button>` + sheetRow(`#/staff/${encodeURIComponent(u.name)}`, icon("person"), "Your profile", role.label)
+      + moreItems(u.role, role.rail).map((k) => sheetRow(ITEMS[k].href, icon(k === "home" ? "board" : ITEMS[k].icon ?? k), k === "home" ? "Today" : ITEMS[k].label, k === "chats" && chatUnread ? `${chatUnread} unread` : "")).join("")
       + sheetRow("#/settings", icon("settings"), "Settings") + sheetRow("#/help", icon("help"), "Help"));
   }
 });
@@ -298,3 +311,9 @@ document.addEventListener("click", (e) => {
   if (e.target.classList.contains("scrim")) document.body.classList.remove("sheet-open");
 });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") { document.body.classList.remove("drawer", "sheet-open"); document.querySelectorAll(".tb-more[open]").forEach((d) => d.removeAttribute("open")); } });
+// Typing in a box (a phone keyboard is open): the tab bar hides so it never covers what is typed.
+const typing = (el) => el?.matches?.("textarea, select, [contenteditable=''], [contenteditable=true], input:not([type=checkbox], [type=radio], [type=button], [type=submit], [type=range], [type=file], [type=color])");
+// Things placed above the bar (the assistant window) measure again when it hides or shows.
+const setTyping = (on) => document.body.classList.contains("typing") !== on && (document.body.classList.toggle("typing", on), dispatchEvent(new Event("resize")));
+document.addEventListener("focusin", (e) => setTyping(!!typing(e.target)));
+document.addEventListener("focusout", (e) => typing(e.target) && !typing(e.relatedTarget) && setTyping(false));

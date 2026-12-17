@@ -63,23 +63,33 @@
 }
 @media (min-width:600px) and (max-width:899px){.rail{padding:0 12px}}
 
-/* Phone tab bar, as in the mockup: Today, People, a raised Start button, Chats, Me */
-@media (max-width:599px){
+/* Phone tab bar (phonetabs.js): every screen under 768px. Five tabs at thumb reach, an icon and a word each, above the
+   iPhone home bar. Hidden in the session and Get ready screens (in-flow), in a chat, and while typing, so it never covers a box. */
+@media (max-width:767px){
+  .tabbar{display:flex;position:fixed;left:0;right:0;bottom:0;height:calc(64px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);box-sizing:border-box;background:var(--card);border-top:1px solid var(--line);justify-content:space-around;align-items:center;z-index:30}
+  .tabbar a{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:56px;font-size:13px;font-weight:600;color:var(--muted);text-decoration:none;position:relative}
   .tabbar button{all:unset;box-sizing:border-box;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:56px;font-size:13px;font-weight:600;color:var(--muted);cursor:pointer;position:relative}
-  .tabbar button:focus-visible{outline:2px solid var(--brand);outline-offset:-2px;border-radius:12px}
-  .tabbar a{font-size:13px}
-  /* Each tab keeps its own colour (the earlier look); the open tab gets a soft pill in that colour */
+  .tabbar :is(a,button):focus-visible{outline:2px solid var(--brand);outline-offset:-2px;border-radius:12px}
+  .tabbar .badge{right:auto;left:calc(50% + 4px);bottom:auto;top:4px;border-color:var(--card)}
+  .tabbar svg{padding:2px 12px;box-sizing:content-box;border-radius:999px}
+  /* Each place tab keeps its own colour; the open tab gets a soft pill in that colour */
   .tabbar a[data-k] svg{color:var(--k-ink)}
   .tabbar a[data-k][aria-current]{color:var(--k-ink)}
   .tabbar a[data-k][aria-current] svg{background:var(--k-soft)}
-  /* Add: a raised round button in the middle, like Start */
-  .tabbar .tab-add{color:var(--ink-strong)}
-  .tabbar .tab-add-ico{width:52px;height:52px;margin-top:-28px;border-radius:50%;background:var(--btn);color:var(--on-brand);box-shadow:0 8px 20px -6px color-mix(in srgb,var(--btn) 70%,transparent),0 0 0 5px var(--bg)}
-  .tab-start{color:var(--ink-strong)!important}
-  .tab-start i{width:56px;height:56px;margin-top:-30px;border-radius:50%;background:var(--btn);color:var(--on-brand);display:grid;place-items:center;box-shadow:0 8px 20px -6px color-mix(in srgb,var(--btn) 70%,transparent),0 0 0 5px var(--bg)}
-  .tab-me img,.tab-me>span:first-child{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--c-indigo-soft);color:var(--c-indigo-ink);font-size:11px;font-weight:700;overflow:hidden;object-fit:cover}
+  .tabbar .tab-session,.tabbar .tab-start,.tabbar .tab-ask{color:var(--brand-text)}
+  .tabbar .tab-more.on{color:var(--ink-strong)}.tabbar .tab-more.on svg{background:var(--hover)}
+  body:is(.in-flow,.in-chat,.typing) .tabbar{display:none}
+  /* Room under the page for the bar, so no page's last buttons sit under it */
+  .foot{padding-bottom:calc(88px + env(safe-area-inset-bottom))}
+  .toasts{bottom:calc(76px + env(safe-area-inset-bottom))}
+  .stuck{bottom:calc(82px + env(safe-area-inset-bottom))}
+  /* The Assistant tab opens the assistant, so the floating button is only for screens without the bar */
+  body:not(.in-flow):not(.in-chat) .asst-fab{display:none!important}
+  /* The top bar keeps search, help, settings and you; its places and Ask are in the tab bar now */
+  .rail .tb-links,.rail .tb-ask{display:none!important}
 }
-/* The Start and Me sheets: slide up from the bottom on a phone */
+@media (max-width:599px){.mtop{display:none}} /* phones: the tab bar's More holds search, your profile, settings and help */
+/* The Session and More sheets: slide up from the bottom on a phone */
 .tb-sheet{border:0;padding:0;margin:auto auto 0;width:100%;max-width:560px;border-radius:var(--radius-lg) var(--radius-lg) 0 0;background:var(--raised);color:var(--ink);box-shadow:var(--shadow-lg)}
 .tb-sheet::backdrop{background:var(--scrim)}
 .tb-sheet[open]{animation:tb-up var(--dur-sheet,250ms) var(--ease-drawer)}
@@ -101,7 +111,6 @@
 @container topbar (max-width:1060px){html .rail .tb-ask{width:44px;padding:0;justify-content:center}.tb-ask .rail-l{display:none!important}}
 /* Phones: the Ask button is a small round button above the tab bar, so it covers as little as it can (it keeps its name for screen readers) */
 @media (max-width:599px){.asst-fab{width:56px;padding:0;place-items:center}.asst-fab-l{display:none}}
-@media (max-width:599px){body.has-me-tab .mtop{display:none}}
 /* Folded sections are one tidy row when closed (the card's own padding made them 110px tall) */
 html .card.fold{padding:0;gap:0;margin:0}
 .card.fold>summary{min-height:56px;padding:12px 20px;gap:10px;list-style:none;border-radius:inherit}
@@ -124,3 +133,9 @@ html .card.fold{padding:0;gap:0;margin:0}
   .live .lv-top .lv-who{min-width:0}
   .live .lv-top .lv-sub{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
 }
+/* Skeleton cards while a list loads (working.js skeleton): they fade in only if the load is slow */
+.skel-list{display:flex;flex-direction:column;gap:12px;animation:fade .2s .4s both}
+.skel-list .skel{background:var(--card);padding:18px 20px;gap:12px}
+.skel-row{display:flex;align-items:center;gap:12px}.skel-row .bar{flex:none}
+.skel-dot{width:40px;height:40px;border-radius:50%;background:var(--line);flex:none}
+.pp-empty .btn{margin-top:6px}

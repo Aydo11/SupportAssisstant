@@ -4,7 +4,7 @@
 import { ask } from "/ask.js";
 import { downloadHtmlPdf } from "/pdfwrite.js";
 import { raiseDialog } from "/requestsview.js";
-import { canOpenPage, tint } from "/shell.js";
+import { canOpenPage, tint, emptyState } from "/shell.js";
 import { sideHtml, sideWire, folderHead, roomsPanel, emptyRooms, pickFolder, FOLDER_EDITORS } from "/folderview.js";
 import { holders, workerSelect } from "/staff.js";
 
@@ -178,7 +178,8 @@ export async function residentsList({ app, api, user, toast, fail, icon, links =
   const from = (d.page - 1) * d.size + 1, to = Math.min(d.total, d.page * d.size);
   const pager = d.total ? `<nav class="pp-pager" aria-label="Pages"><p>Showing <b>${from.toLocaleString()} to ${to.toLocaleString()}</b> of ${d.total.toLocaleString()}<span class="pp-ph"> · page ${d.page} of ${d.pages}</span></p>
     ${d.pages > 1 ? `<span class="pp-pages"><button type="button" class="btn ghost sm pp-prev" data-page="${d.page - 1}"${d.page === 1 ? " disabled" : ""}>Previous</button>${pageList(d.page, d.pages).map((n, i, a) => `${i && n - a[i - 1] > 1 ? `<span class="muted pp-gap" aria-hidden="true">…</span>` : ""}<button type="button" class="pp-pg" data-page="${n}" aria-label="Page ${n}"${n === d.page ? ' aria-current="page"' : ""}>${n}</button>`).join("")}<button type="button" class="btn sm pp-next-b" data-page="${d.page + 1}"${d.page === d.pages ? " disabled" : ""}>Next page${icon("chevron", 18)}</button></span>` : ""}</nav>` : "";
-  const emptyHtml = `<div class="pp-empty"><span class="pp-empty-art" aria-hidden="true">${icon("search", 32)}</span><h2>${sq ? `No one called “${esc(sq)}” in ${esc(viewName)}` : `No residents in ${esc(viewName)}`}</h2>
+  const none = !c.all && !sq && !narrowed && !q.get("folder") && q.get("archived") !== "1"; // nobody on file yet (a new account)
+  const emptyHtml = none ? emptyState("residents", "No residents yet.", add ? "Add your first resident to start their file." : "Residents show here once they are added.", add ? `<a class="btn" href="${add[0]}">${esc(add[1])}</a>` : `<a class="btn" href="#/help">How Pathway works</a>`) : `<div class="pp-empty"><span class="pp-empty-art" aria-hidden="true">${icon("search", 32)}</span><h2>${sq ? `No one called “${esc(sq)}” in ${esc(viewName)}` : `No residents in ${esc(viewName)}`}</h2>
     <p class="muted">${sq ? `Check the spelling${narrowed ? `, or look in all ${(c.all ?? 0).toLocaleString()} residents` : ""}.` : "Try clearing a filter."}</p></div>
     <div class="pp-empty-more">${near.length ? `<div><p class="pp-label">Did you mean</p><div class="card pp-dym">${near.map((x) => `<a href="#/residents/${esc(x.id)}"><span class="avatar${tint(x.name)}" aria-hidden="true">${esc(initials(x.name))}</span><span class="pp-tx"><b>${esc(x.name)}</b><span class="muted">${esc(x.room)}${x.property ? `, ${esc(x.property)}` : ""} · ${seenWords(x)}</span></span>${icon("chevron", 18)}</a>`).join("")}</div></div>` : ""}
     ${narrowed ? `<a class="btn pp-full" href="#/residents${sq ? `?q=${enc(sq)}` : ""}">${icon("search", 18)} ${sq ? `Search all ${(c.all ?? 0).toLocaleString()} residents` : "Show all residents"}</a>` : ""}
