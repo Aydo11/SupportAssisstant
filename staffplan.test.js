@@ -122,7 +122,8 @@ const call = async (u, path, body) => {
 const PDF = Buffer.from("%PDF-1.4\n%%EOF").toString("base64");
 
 test("server: send to the worker in chat with a PDF, the worker marks done, sign-off, the audit log, and who sees what", async () => {
-  const send = await call("alex.reid", "/api/staffplan", { op: "send", worker: "Jo Bloggs", actions: [act("Write notes on the day", "2027-01-01"), act("Quote the resident", "2027-01-01")], pdf: { name: "Plan.pdf", type: "application/pdf", data: PDF } });
+  const soon = new Date(Date.now() + 14 * 864e5).toISOString().slice(0, 10); // due dates must not be in the past
+  const send = await call("alex.reid", "/api/staffplan", { op: "send", worker: "Jo Bloggs", actions: [act("Write notes on the day", soon), act("Quote the resident", soon)], pdf: { name: "Plan.pdf", type: "application/pdf", data: PDF } });
   assert.equal(send.status, 200, JSON.stringify(send.json));
   assert.equal(send.json.status, "on track");
   // The worker: sees it, and gets it in a one-to-one chat with the PDF.

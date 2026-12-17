@@ -51,7 +51,7 @@ import { sheetFacts, pickActivity, personalise } from "./public/personal.js";
 import { runOnce, nextRunning } from "./nextjob.js";
 import { openItems, typedWords, keepTold, noteWordCount, goalsOf } from "./public/timeline.js";
 import { dueOf } from "./public/rmssteps.js";
-import { login, newSession, sessionFor, sessionCookie, endSessions, whoOf, gate, setAccount, changePassword, hashPassword, accountOp, statusOf, tempPassword } from "./auth.js";
+import { login, newSession, sessionFor, sessionCookie, endSessions, whoOf, gate, setAccount, changePassword, hashPassword, accountOp, statusOf, tempPassword, passwordProblem, usernameProblem, MAX_FAILS, LOCK_MS } from "./auth.js";
 import { checkElaborate, elabInput, shortAsks, stripAdded } from "./public/aicore.js";
 import { sessions as noteList, offlineStamp, canWriteNote, nextStepProblem, repeatedSentence, mostlyRepeated, stayFacts, rmsProblems, rmsOnly, CONTACT_DAYS, checkSuggestions, nextPlanned, signProblem, agreedSteps, SESSION_RULES, wordCount, sessionDateProblem, nextSessionDate, gapQuestions, minsSince, signReminders, checkModeOf, notSaid, notSaidLine } from "./public/timeline.js";
 import { gatherProblems } from "./public/fixlist.js";
@@ -148,6 +148,12 @@ setWorkers();
 // shortcut: one value for everyone; a per-provider value would be picked here from the resident's property.
 store._settings ??= { contactDays: CONTACT_DAYS };
 store._settingsLog ??= [];
+// First start (not demo) with no admin: a one-time setup code is printed here, and the sign-in page offers "Set up Pathway"
+// (POST /api/setup). Once the first admin is made the code is gone and setup stays closed, even after a restart.
+const hasAdmin = () => store._accounts.some((a) => store._staff.some((s) => s.name === a.name && s.role === "admin"));
+let setupCode = !DEMO && !store._settings.setupAt && !hasAdmin() ? tempPassword() : "";
+const setupTries = { fails: 0, lockedUntil: 0 }; // like sign-in: 5 wrong codes lock setup for 15 minutes
+if (setupCode) console.log(`Pathway has no admin yet. Open Pathway in a browser and choose "Set up Pathway".\nOne-time setup code: ${setupCode}`);
 // AI costs (Settings, admins): one row per real AI call (mode, model, tokens, pence), the last 5,000 only. No tenant data.
 store._aiCosts ??= [];
 onUsage((row) => { store._aiCosts.push(row); store._aiCosts.splice(0, store._aiCosts.length - 5000); save(); });
@@ -574,6 +580,34 @@ const routes = {
     writeStore();
     res.setHeader("set-cookie", sessionCookie(newSession(sessions, a.username)));
     return { ok: true, mustChange: a.mustChange, first };
+  },
+  // First setup: the first admin, made with the setup code from the server's console. Closed (404) once done.
+  "GET /api/setup": () => ({ open: !!setupCode }),
+  "POST /api/setup": (_, b) => {
+    const no = (message, status = 400) => { throw Object.assign(new Error(message), { status }); }, now = Date.now(), plain = (x) => String(x ?? "").toLowerCase().replace(/[\s-]/g, "");
+    if (!setupCode) no("Pathway is already set up. Sign in instead.", 404);
+    if (setupTries.lockedUntil > now) no("Setup is locked after 5 wrong codes. Try again in 15 minutes.", 423);
+    if (!plain(b.code) || plain(b.code) !== plain(setupCode)) {
+      if (++setupTries.fails >= MAX_FAILS) Object.assign(setupTries, { fails: 0, lockedUntil: now + LOCK_MS });
+      no("That setup code is not right. Copy it from the server's console.", 401);
+    }
+    setupTries.fails = 0;
+    const org = String(b.org ?? "").trim().slice(0, 80), name = String(b.name ?? "").trim().slice(0, 80), username = String(b.username ?? "").trim().toLowerCase();
+    if (!org) no("Type your organisation's name.");
+    if (!name) no("Type your full name.");
+    usernameProblem(store._accounts, username, name);
+    if (passwordProblem(b.password)) no(passwordProblem(b.password));
+    const at = new Date().toISOString(), by = "Pathway setup";
+    staffOp(store._staff, store._staffLog, { name, role: "admin" }, by, at);
+    setAccount(store._accounts, store._staff, { name, username, password: b.password }).mustChange = false; // they chose it themselves
+    store._staffLog.push({ kind: "account", op: "create", name, username, by, at });
+    store._settings = { ...store._settings, orgName: org, setupAt: at };
+    store._settingsLog.push({ orgName: org, setupAt: at, by: name, at });
+    (store._accessLog ??= []).push({ at, who: name, role: "admin", residentId: "", resident: "", keyWorker: "", what: `Set up Pathway for ${org}: made the first admin sign-in (${username})` });
+    setupCode = "";
+    setWorkers(); save();
+    console.log(`Pathway is set up for ${org}. ${name} is the first admin. The setup code no longer works.`);
+    return { ok: true };
   },
   "POST /api/logout": (_, __, ___, me, res) => { sessions.delete(me.token); res.setHeader("set-cookie", sessionCookie("", 0)); return { ok: true }; },
   "GET /api/me": (_, __, ___, me) => ({ name: me.name, role: me.role, username: me.account.username, mustChange: me.account.mustChange, demo: DEMO }),
@@ -1220,7 +1254,8 @@ const routes = {
     const worker = me.role !== "worker" && store._staff.some((x) => x.name === w && x.role === "worker") && me.see({ worker: w }) ? w : me.name;
     // Started on a phone with no signal: its start time counts, if it is inside the last 48 hours (never in the future).
     const off = b.startedAt && offlineStamp(Date.parse(b.startedAt), new Date(Date.now() - SESSION_RULES.lateEntryHours * 36e5).toISOString()), startedAt = off || new Date().toISOString();
-    s.session ??= { date: startedAt.slice(0, 10), startedAt, worker, signWithinMins: SESSION_RULES.signWithinMins, ...(off && { offline: true }) };
+    // The UK day, not the UTC one: from midnight to 1am in summer the UTC date is still yesterday.
+    s.session ??= { date: ukDay(startedAt), startedAt, worker, signWithinMins: SESSION_RULES.signWithinMins, ...(off && { offline: true }) };
     save();
     return s.session;
   },
@@ -2466,7 +2501,7 @@ createServer((req, res) => used.run(new Set(), async () => {
       if (pickUp && store[resident.id]?.session && store[resident.id].session.worker !== me.name) return send(409, { error: `${store[resident.id].session.worker} already has a session open with ${resident.name}.` });
       if (resident && !pickUp && !me.see(resident)) return send(403, { error: NOT_YOURS });
       if (resident) opened(resident, `Used ${url.pathname.replace("/api/", "")}`);
-      if (req.method === "POST" && !resident && !["/api/residents", "/api/services", "/api/properties", "/api/import", "/api/roommatch", "/api/folders", "/api/staffplan", "/api/intake/read", "/api/sort", "/api/intake/save", "/api/guided/list", "/api/guided/save", "/api/guided/discard", "/api/guided/questions", "/api/guided/draft", "/api/elaborate", "/api/day/run", "/api/worker/signoff", "/api/staff-photo", "/api/staff", "/api/settings", "/api/login", "/api/logout", "/api/password", "/api/account", "/api/rsl/settings", "/api/form-sets", "/api/rsl/request", "/api/rsl/reply", "/api/mytodos", "/api/requests/raise", "/api/requests/withdraw", "/api/requests/match", "/api/requests/send", "/api/requests/grant", "/api/rsl/council", "/api/views", "/api/bulk", "/api/weekly/summary"].includes(url.pathname) && !NO_RESIDENT.has(url.pathname) && !url.pathname.startsWith("/api/chats/")) return send(404, { error: "Unknown resident" });
+      if (req.method === "POST" && !resident && !["/api/residents", "/api/services", "/api/properties", "/api/import", "/api/roommatch", "/api/folders", "/api/staffplan", "/api/intake/read", "/api/sort", "/api/intake/save", "/api/guided/list", "/api/guided/save", "/api/guided/discard", "/api/guided/questions", "/api/guided/draft", "/api/elaborate", "/api/day/run", "/api/worker/signoff", "/api/staff-photo", "/api/staff", "/api/settings", "/api/login", "/api/setup", "/api/logout", "/api/password", "/api/account", "/api/rsl/settings", "/api/form-sets", "/api/rsl/request", "/api/rsl/reply", "/api/mytodos", "/api/requests/raise", "/api/requests/withdraw", "/api/requests/match", "/api/requests/send", "/api/requests/grant", "/api/rsl/council", "/api/views", "/api/bulk", "/api/weekly/summary"].includes(url.pathname) && !NO_RESIDENT.has(url.pathname) && !url.pathname.startsWith("/api/chats/")) return send(404, { error: "Unknown resident" });
       if (req.method === "POST" && resident && isArchived(resident) && !OPEN_WHEN_ARCHIVED.has(url.pathname)) return send(409, { error: `${resident.name} moved out on ${new Date(store[resident.id].archived.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}. Their file is read-only.` });
       return send(200, await handler(resident, body, url, me, res));
     }

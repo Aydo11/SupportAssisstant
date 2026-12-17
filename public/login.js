@@ -157,8 +157,25 @@ export function firstRun(app, me, start, needPassword) {
 }
 
 // summary(me): a promise of the welcome card's counts, asked for before the app starts loading underneath.
-export function loginPage(app, start, summary) {
-  page(app, "Sign in", "Use the username and password your manager gave you.", `<div><label for="li-user">Username</label><input id="li-user" autocomplete="username" autocapitalize="none" spellcheck="false" required></div>${pw("li-pw", "Password", "current-password")}`,
+// A new Pathway with no admin yet: the first admin is made here, with the one-time code from the server's console.
+function setupPage(app, done) {
+  page(app, "Set up Pathway", "Make the first admin sign-in. You only do this once.",
+    `<div><label for="su-code">Setup code</label><div class="muted hint" id="su-code-hint">It is shown in the server's window when Pathway starts.</div><input id="su-code" autocomplete="off" autocapitalize="none" spellcheck="false" required aria-describedby="su-code-hint"></div>
+    <div><label for="su-org">Organisation name</label><input id="su-org" autocomplete="organization" required></div>
+    <div><label for="su-name">Your full name</label><input id="su-name" autocomplete="name" required></div>
+    <div><label for="su-user">Username</label><div class="muted hint" id="su-user-hint">3 to 40 letters or numbers. You can use dots and dashes.</div><input id="su-user" autocomplete="username" autocapitalize="none" spellcheck="false" required aria-describedby="su-user-hint"></div>
+    ${pw("su-pw", "Password", "new-password", "At least 10 characters. A short sentence is easy to remember.")}${pw("su-again", "Password again", "new-password")}`,
+    "Set up Pathway", async (v, say) => {
+      if (v("su-pw") !== v("su-again")) return say("The two passwords are not the same.", document.getElementById("su-again"));
+      await send("/api/setup", { code: v("su-code"), org: v("su-org"), name: v("su-name"), username: v("su-user"), password: v("su-pw") });
+      done();
+    });
+}
+
+export async function loginPage(app, start, summary, justSetUp = false) {
+  const setup = await fetch("/api/setup").then((r) => r.json()).catch(() => ({}));
+  if (setup.open) return setupPage(app, () => loginPage(app, start, summary, true));
+  page(app, "Sign in", justSetUp ? "Pathway is set up. Sign in with the username and password you just chose." : "Use the username and password your manager gave you.", `<div><label for="li-user">Username</label><input id="li-user" autocomplete="username" autocapitalize="none" spellcheck="false" required></div>${pw("li-pw", "Password", "current-password")}`,
     "Sign in", async (v) => {
       const res = await send("/api/login", { username: v("li-user"), password: v("li-pw") });
       const meRes = await fetch("/api/me");

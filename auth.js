@@ -51,7 +51,7 @@ export const sessionCookie = (token, ms = SESSION_MS) => `sid=${token}; HttpOnly
 // Someone whose sign-in is turned off (they left) is nobody, so every session of theirs stops working at once.
 export const whoOf = (account, staff) => { const row = account && staff.find((s) => s.name === account.name); return row && !row.disabled ? cleanWho({ role: row.role, name: row.name }) : null; };
 
-const OPEN = new Set(["POST /api/login"]);
+const OPEN = new Set(["POST /api/login", "GET /api/setup", "POST /api/setup"]); // setup: only until the first admin exists (server.js)
 const BEFORE_NEW_PASSWORD = new Set(["GET /api/me", "POST /api/password", "POST /api/logout"]);
 const ADMIN_ONLY = new Set(["POST /api/staff", "POST /api/account"]);
 // Checked before every API request. Returns null to let it through, or the refusal.
@@ -66,7 +66,7 @@ export function gate(route, who, account) {
 // A one-time temporary password, easy to read out: no 0/o, 1/l/i. 12 characters in groups of 4 (about 59 bits).
 const EASY = "abcdefghjkmnpqrstuvwxyz23456789";
 export const tempPassword = () => [...randomBytes(12)].map((b) => EASY[b % EASY.length]).join("").replace(/(.{4})(?=.)/g, "$1-");
-const usernameProblem = (accounts, username, name) => {
+export const usernameProblem = (accounts, username, name) => {
   if (!/^[a-z0-9._-]{3,40}$/.test(username)) fail("Usernames are 3 to 40 letters, numbers, dots, dashes or underscores.");
   if (accounts.some((a) => a.username === username && a.name !== name)) fail(`The username ${username} is taken.`);
 };
