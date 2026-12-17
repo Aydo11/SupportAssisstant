@@ -435,7 +435,7 @@ export function livePage(app, ctx) {
     const to = (newStage && $(".st-head")) || $("#lv-step"); root.scrollTop = to ? Math.max(0, root.scrollTop + to.getBoundingClientRect().top - root.getBoundingClientRect().top - 8) : 0; };
   // What the assistant knows about the screen (pagectx.js): this task, how many are done, and their language.
   app.pageState = () => { const t = tasks[L.at], x = t.kind === "step" ? steps[t.i] : null;
-    return { guide: { next: { title: t.kind === "ask" ? `Ask ${first}: ${t.title}` : t.title, say: x ? x.say || x.do || x.show : t.kind === "safe" ? "Any safeguarding worries today?" : t.title }, n: L.at, done: doneN(), total: tasks.length }, language: g?.language ?? "" }; };
+    return { kind: t.kind, guide: { next: { title: t.kind === "ask" ? `Ask ${first}: ${t.title}` : t.title, say: x ? x.say || x.do || x.show : t.kind === "safe" ? "Any safeguarding worries today?" : t.title }, n: L.at, done: doneN(), total: tasks.length }, language: g?.language ?? "" }; };
   const go = (d) => {
     const n = L.at + d;
     if (n < 0 || n >= tasks.length) return;
@@ -549,6 +549,7 @@ export function livePage(app, ctx) {
     aiAdv = { text: text.slice(0, 300), loading: true };
     api("/api/advise", { id: r.id, text: text.slice(0, 600), step: tasks[L.at]?.title ?? "", topic: a?.id ?? "" })
       .then((x) => { if (n !== aiSeq) return; aiAdv = x?.advice ? { text: aiAdv.text, data: x.advice } : null; drawAdv();
+        if (x?.sparks?.length && !adv?.serious) dispatchEvent(new CustomEvent("muse-sparks", { detail: x.sparks })); // the muse's "go deeper" idea, from this same call (assistant.js)
         if (aiAdv) announce(aiAdv.data.safeguarding && !adv?.serious ? "AI suggestion under the task: it may be a safeguarding concern. You decide." : "AI suggestion under the task. Check it before you use it."); })
       .catch(() => { if (n === aiSeq) { aiAdv = null; drawAdv(); } });
     return true;

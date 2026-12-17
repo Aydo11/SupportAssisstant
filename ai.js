@@ -30,6 +30,7 @@ export const MODELS = {
   // Haiku: short, frequent jobs whose reply code checks or a person confirms.
   WELFARE: [HAIKU, "medium"], SORT: [HAIKU, "low"], COLUMNS: [HAIKU, "low"],
   ADVISE: [HAIKU, "low"], // advice as you go in the session: a short suggestion under the instant card; code strips services, numbers and links
+  MUSE: [HAIKU, "low"], // the muse (public/muse.js): 3 short ideas or 2 coaching questions; code checks each one, the worker taps Use
 };
 export const modelFor = (mode, env = process.env) => env[`AI_MODEL_${mode}`]?.trim() || MODELS[mode]?.[0] || DEFAULT_MODEL;
 // Server-side refusal fallback: only these models take it (Haiku 5.5 has none; an unknown override gets none rather than a 400).
@@ -119,7 +120,10 @@ export const schemas = {
   }),
   WELFARE: z.object({ line: z.string() }),
   // Advice as you go (public/advice.js cleanAiAdvice keeps 1 or 2 of each and drops any service, number or link).
-  ADVISE: z.object({ why: z.string(), askNow: z.array(z.string()), doNow: z.array(z.string()), safeguarding: z.boolean() }),
+  // deeper: the muse's next-question idea from the same call (public/muse.js cleanSparks), so the live session never makes a second one.
+  ADVISE: z.object({ why: z.string(), askNow: z.array(z.string()), doNow: z.array(z.string()), safeguarding: z.boolean(), deeper: z.array(z.object({ text: z.string(), because: z.string(), insert: z.string() })) }),
+  // The muse: sparks (ideas with a "because" line and the box they fit) or, for Think it through, coaching questions.
+  MUSE: z.object({ sparks: z.array(z.object({ kind: z.string(), text: z.string(), because: z.string(), box: z.string(), insert: z.string() })), questions: z.array(z.string()) }),
   // "Tell me about the visit": the worker's own account read into the write-up boxes. "" / [] / null for anything not said. Code checks it (public/tell.js).
   TELL: z.object({ contactKind: z.enum(["session", "welfare", "phone", "missed", "noaccess"]), mode: z.string(), where: z.string(), minutes: z.number().nullable(), start: z.string(),
     did: z.string(), residentDid: z.string(), outcome: z.string(), quotes: z.array(z.string()), presented: z.array(z.string()), safeguarding: z.enum(["", "none", "concern"]), safeguardingNote: z.string(),
@@ -739,7 +743,30 @@ const mocks = {
   },
   // Mock: the same plain write-up the seed uses, from only the answers given. It says things another way when told a sentence was already used.
   // A fixed answer, so --demo and the tests can show the AI part of advice as you go.
-  ADVISE: () => ({ why: "What they said could affect their home, money or safety.", askNow: ["What happened, in your own words?"], doNow: ["Write down what they said, word for word."], safeguarding: false }),
+  ADVISE: (ctx) => ({ why: "What they said could affect their home, money or safety.", askNow: ["What happened, in your own words?"], doNow: ["Write down what they said, word for word."], safeguarding: false,
+    deeper: [{ text: "Ask what would make it a bit easier next time.", because: `they said "${(ctx.split("SAVED IN THE SESSION:\n")[1] ?? "").split(/\s+/).slice(0, 6).join(" ")}"`, insert: "What would make it a bit easier next time?" }] }),
+  // Fixed ideas built from the lines given, so --demo shows the muse with a real "because…" from the record or the screen.
+  MUSE: (ctx) => {
+    const get = (k) => (ctx.match(new RegExp(`^${k}: (.*)$`, "m"))?.[1] ?? "").trim(), few = (t, n = 7) => t.split(/\s+/).slice(0, n).join(" ").replace(/[.,;:]$/, "");
+    const name = get("FIRST NAME") || "them", likes = few(get("LIKES") || get("PLAN")), plan = few(get("PLAN") || get("LIKES")), last = few(get("LAST NOTE") || plan), screen = few(get("ON SCREEN") || last, 6);
+    const box = (re) => (get("BOXES").split("; ").find((b) => re.test(b)) ?? "").split(":")[0];
+    if (get("MUSE") === "coach") return { sparks: [], questions: [`What does ${name} want most from this?`, "What worked the last time it felt this hard?"] };
+    const page = get("PAGE"), more = get("MORE LIKE");
+    const all = /Write up/.test(page) ? [
+      { kind: "add", text: `You could add how ${name} felt about it, in their words.`, because: `your note says "${screen}"`, box: box(/^pnote|^sum/), insert: `How ${name} felt about it: ` },
+      { kind: "link", text: "Link this to the plan goal it moves on.", because: `the plan says "${plan}"`, box: box(/^outcome/), insert: "This moves on the plan goal: " },
+      { kind: "step", text: `Agree one small step ${name} can do before next time.`, because: `last time: "${last}"`, box: box(/^n0/), insert: "" },
+    ] : /Get ready/.test(page) ? [
+      { kind: "angle", text: `Open with what ${name} enjoys, then ease into the plan.`, because: `the record says "${likes}"`, box: "", insert: "" },
+      { kind: "question", text: "What would make this week feel like a win for you?", because: `the plan says "${plan}"`, box: box(/question/i), insert: "What would make this week feel like a win for you?" },
+      { kind: "activity", text: "Do one small part of the goal together, there and then.", because: `last time: "${last}"`, box: "", insert: "" },
+    ] : [
+      { kind: "idea", text: "Try the goal a different way: smaller, or with someone they trust.", because: `the plan says "${plan}"`, box: "", insert: "" },
+      { kind: "step", text: `Agree one small next step with ${name} this week.`, because: `last time: "${last}"`, box: "", insert: "" },
+      { kind: "question", text: "Ask what has got in the way, with no blame.", because: `the record says "${likes}"`, box: "", insert: "" },
+    ];
+    return { sparks: more ? all.filter((s) => s.kind === more).concat(all.filter((s) => s.kind !== more)).map((s, i) => (i ? s : { ...s, text: `${s.text.replace(/\.$/, "")}, another way.` })) : all, questions: [] };
+  },
   WELFARE: (ctx) => {
     const name = ctx.match(/RESIDENT: (\w+)/)[1], w = readAnswers(ctx.split("WELFARE CHECK ANSWERS")[1] ?? "");
     let n = /DO NOT REPEAT/.test(ctx) ? 1 : 0;
