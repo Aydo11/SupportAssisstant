@@ -305,12 +305,7 @@ body.sheet-open .panel:not([hidden]){display:flex;position:fixed;right:0;top:0;b
   .btn,.icon-btn{min-height:48px}.icon-btn{width:48px;height:48px}.btn.sm{min-height:44px}
   .tabs{scroll-snap-type:x mandatory}.tabs a{padding:14px 16px;scroll-snap-align:start;font-size:15px}
   .res-head .actions{width:100%}.res-head .actions .btn{flex:1}
-  .tabbar{display:flex;position:fixed;left:0;right:0;bottom:0;height:calc(64px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);box-sizing:border-box;background:var(--card);border-top:1px solid var(--line);justify-content:space-around;align-items:center;z-index:30}
-  .tabbar a{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:56px;font-size:13px;font-weight:600;color:var(--muted);text-decoration:none;position:relative}
-  .tabbar a[aria-current]{color:var(--brand-text)}
-  .tabbar .tab-add{color:var(--brand-text)}.tabbar .tab-add-ico{display:grid;place-items:center;width:30px;height:24px;border-radius:999px;background:var(--brand);color:#fff}
-  .tabbar .badge{right:auto;left:calc(50% + 4px);bottom:auto;top:4px;border-color:var(--card)}
-  body.in-flow .tabbar,body.in-flow .mtop{display:none}body.in-flow main#app{padding-bottom:24px}
+  body.in-flow .mtop{display:none}body.in-flow main#app{padding-bottom:24px}
   .cta{margin:0 -14px;padding:16px 14px calc(12px + env(safe-area-inset-bottom))}.cta .btn,.cta-inline .btn{width:100%;min-width:0}
   .panel{padding:16px}
 }
@@ -370,7 +365,7 @@ body.sheet-open .panel:not([hidden]){display:flex;position:fixed;right:0;top:0;b
 .fb-files.list .fi-name{flex:1;-webkit-line-clamp:1}
 .fb-files.list .fi-meta{flex:none;justify-content:flex-end;flex-wrap:nowrap;gap:16px}.fb-files.list .fi-meta>span{display:inline}
 @media (max-width:700px){.fb-files.list .fi-meta>span:not(.fi-state):not(:last-of-type){display:none}.fb-files.grid{grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}}
-.fb-empty{padding:24px;text-align:center;grid-column:1/-1}
+.fb-empty{grid-column:1/-1}
 .fd-head{display:flex;align-items:center;gap:12px;word-break:break-word}.fd-head .fi-ico{width:48px;height:48px}
 .fb-details .dl{grid-template-columns:max-content 1fr;gap:8px 12px;font-size:14px}.fb-details .dl dd{word-break:break-word}
 .fb-details .good,.fb-details .bad,.proof .good,.proof .bad{display:inline-flex;align-items:center;gap:4px}

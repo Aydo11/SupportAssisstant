@@ -1,6 +1,6 @@
 // Files, Drive-style: folders, grid or list, select several, move or link (stored as metadata, never touching the file),
 // details with the fingerprint check, and uploads with a progress bar per file.
-import { icon, user } from "/shell.js";
+import { icon, user, emptyState } from "/shell.js";
 import { sessions } from "/timeline.js";
 import { FOLDERS, folderName, kindOf, missing } from "/filemeta.js";
 import { READ_TYPES } from "/formtypes.js";
@@ -118,11 +118,12 @@ export function fileBrowser(el, { residents, load, resident = null, folder = nul
       <div class="fb-bar"><label class="sel-all"><input type="checkbox" id="fb-all"${shown.length ? "" : " disabled"}> Select all</label><span class="muted">${!st.folder && total > shown.length ? `Newest ${shown.length} of ${total} files · open a folder to see the rest` : `${shown.length} file${shown.length === 1 ? "" : "s"}`}${st.folder ? ` in ${esc(folderName(st.folder, r?.formSet))}` : r ? "" : " across all residents"}</span>
         <div class="seg view-seg" role="group" aria-label="View">${["grid", "list"].map((v) => `<button type="button" data-view="${v}" aria-pressed="${mode() === v}" aria-label="${v === "grid" ? "Grid" : "List"} view" data-tip="${v === "grid" ? "Grid" : "List"} view">${icon(v, 20)}</button>`).join("")}</div></div>
       <div class="fb-body${st.details ? " with-details" : ""}">
-        <div class="fb-files ${mode()}" role="listbox" aria-multiselectable="true" aria-label="Files">${shown.map(tile).join("") || `<div class="muted fb-empty">No files here yet.${r ? " Drop some in above." : ""}</div>`}</div>
+        <div class="fb-files ${mode()}"${shown.length ? ' role="listbox" aria-multiselectable="true" aria-label="Files"' : ""}>${shown.map(tile).join("") || `<div class="fb-empty">${r ? emptyState("files", "No files here yet.", "Proofs, letters and signed forms go here.", `<button type="button" class="btn" data-fb-up>Upload a file</button>`) : emptyState("files", "No files yet.", "Each resident's proofs, letters and signed forms show here once they are added.", `<a class="btn" href="#/residents">See all residents</a>`)}</div>`}</div>
         <aside class="fb-details card" aria-label="File details"${st.details ? "" : " hidden"}></aside></div>
       ${r ? `<details class="fold"${st.folder ? " open" : ""}><summary>Upload files${st.folder ? ` to ${esc(folderName(st.folder, r.formSet))}` : ""}</summary><div id="fb-upload">${proofForm(r, "", st.folder || "proof")}</div></details>` : ""}
       <div class="sr fb-status" role="status"></div></div>`;
     if (r) proofWire(el.querySelector("#fb-upload"), r, refresh);
+    el.querySelector("[data-fb-up]")?.addEventListener("click", () => { const d = el.querySelector("#fb-upload").closest("details"); d.open = true; d.querySelector("input, select, button")?.focus(); });
     wire();
     sync();
   }

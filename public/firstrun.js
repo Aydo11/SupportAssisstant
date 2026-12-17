@@ -81,7 +81,8 @@ const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 // sg: the red safeguarding strip, shown under the band whenever there is an open concern (never folded away).
 // toSee: the Up next card first, then the Later today rows. day: { date, name, done, next, seen } for the band, already escaped.
 // plan: the worker's My day card (dayplan.js), under the safeguarding strip; "" for everyone else.
-export function todaySections({ sg = "", plan = "", writeUp = [], toSee = [], week = "", more = "", openMore = false, day = null }) {
+// none: what shows when no one is due (the app passes a friendly empty card with a next step).
+export function todaySections({ sg = "", plan = "", writeUp = [], toSee = [], week = "", more = "", openMore = false, day = null, none = `<div class="card empty td-next"><div class="muted">No one to see today. Nice work. Open More for the week ahead.</div></div>` }) {
   const [next, ...later] = toSee, total = toSee.length + (day?.done ?? 0);
   const say = toSee.length || writeUp.length ? `${toSee.length ? plural(toSee.length, "person", "people") : "No one"} to see and ${writeUp.length ? plural(writeUp.length, "note") : "nothing"} to finish.` : "No one to see and nothing to finish.";
   const initials = String(day?.name ?? "").split(/\s+/).map((w) => w[0] ?? "").join("").slice(0, 2).toUpperCase();
@@ -89,7 +90,7 @@ export function todaySections({ sg = "", plan = "", writeUp = [], toSee = [], we
     ${total ? `<div class="td-prog"><div class="td-dayprog"><span>${day.done} of ${total} done</span><span class="td-bar" aria-hidden="true"><i style="width:${Math.round((day.done / total) * 100)}%"></i></span></div>${day.next || day.seen ? `<p>${day.seen ? `${day.seen} seen today. ` : ""}${day.next ? `${day.next} is next.` : ""}</p>` : ""}</div>` : ""}</div></header>` : "";
   return `${band}${sg}${plan}
   <section id="to-see" class="today-sec td-see${later.length ? "" : " td-one"}" aria-labelledby="to-see-h"><h2 id="to-see-h" class="td-sr">Who to see today <span class="count">${toSee.length}</span></h2>
-    ${next ?? `<div class="card empty td-next"><div class="muted">No one to see today. Nice work. Open More for the week ahead.</div></div>`}
+    ${next ?? none}
     ${later.length ? `<section class="card td-later" aria-labelledby="td-later-h"><div class="td-sec"><h2 id="td-later-h">Later today</h2><span>${plural(later.length, "person", "people")}</span></div><ul class="td-list">${later.join("")}</ul></section>` : ""}</section>
   <section id="write-up" class="today-sec card td-fin" aria-labelledby="write-up-h"><div class="td-sec"><h2 id="write-up-h">Finish off</h2><span>${writeUp.length ? `${plural(writeUp.length, "note")}<span class="td-l"> to finish before you go home</span>` : "All done"}</span></div>
     <div class="td-rows">${writeUp.join("") || `<p class="muted">Nothing to write up ✓</p>`}</div></section>

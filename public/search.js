@@ -50,7 +50,7 @@ async function instant() {
   // Notes, proofs and flags are searched on the server, as before. Residents are already listed above when the app has them.
   try { const { results } = await post("/api/search", { q }); if (n !== seq) return;
     const more = list(Array.isArray(results) && data.residents ? results.filter((x) => x.kind !== "resident") : results);
-    body.innerHTML = mine + more || '<div class="muted">Nothing found.</div>';
+    body.innerHTML = mine + more || `<div class="search-none"><p><b>Nothing found for “${esc(q)}”.</b></p><p class="muted">Check the spelling, or ask in your own words.</p><button type="button" class="btn sm" data-ask-ai>Ask AI instead</button></div>`;
   } catch (e) { body.innerHTML = mine + `<div class="alert">${esc(e.message)}</div>`; }
 }
 async function askAI() {
@@ -63,7 +63,7 @@ async function askAI() {
     const read = [KIND[f.kind], f.resident && `resident ${f.resident}`, f.property && `at ${f.property}`, f.worker && `worker ${f.worker}`, f.words.length && `with "${f.words.join(", ")}"`, f.without.length && `without "${f.without.join(", ")}"`,
       (f.from || f.to) && `${f.from || "start"} to ${f.to || "today"}`, f.late && "written late", f.flagType !== "any" && f.flagType, f.flagStatus !== "any" && f.flagStatus, f.latest && "latest only"].filter(Boolean);
     body.innerHTML = `<div class="ai-read"><div class="label">AI read your question as</div><div class="chips">${read.map((x) => `<span class="pill">${esc(x)}</span>`).join("")}</div><div class="muted">${esc(f.explain)}</div></div>
-      ${list(results)}${checkThis("These results come from the records on file, filtered by code. Open each one to check it.")}`;
+      ${list(results) || `<p class="muted">Nothing on file matches that. Try other words, or a resident's name.</p>`}${checkThis("These results come from the records on file, filtered by code. Open each one to check it.")}`;
   } catch (e) { body.innerHTML = `<div class="alert" role="alert">${esc(e.message)}</div>`; }
 }
 export function openSearch() {
@@ -78,6 +78,7 @@ dlg.querySelector("#gq-ai").onclick = askAI;
 body.addEventListener("click", (e) => {
   const ex = e.target.closest(".ex"), a = e.target.closest("a");
   if (ex) { input.value = ex.textContent; askAI(); }
+  if (e.target.closest("[data-ask-ai]")) askAI();
   if (a) { e.preventDefault(); dlg.close(); jump(a.getAttribute("href"), a.dataset.hl); }
 });
 dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); }); // click outside closes

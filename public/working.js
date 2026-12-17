@@ -14,6 +14,10 @@ export function workingHtml(steps, compact = false) {
     ${compact ? "" : `<div class="skel shimmer" aria-hidden="true"><div class="bar" style="width:88%"></div><div class="bar" style="width:72%"></div><div class="bar" style="width:54%"></div></div>`}</div></div>`;
 }
 
+// Grey placeholder cards while a list loads, in the shape of the cards to come. They fade in after a short wait (CSS), so a
+// quick load never flashes them; the sheen stops with reduced motion. Screen readers hear "Loading" once.
+export const skeleton = (n = 3) => `<div class="skel-list" role="status"><span class="sr">Loading…</span>${Array.from({ length: n }, (_, i) => `<div class="card skel" aria-hidden="true"><div class="skel-row"><span class="skel-dot"></span><div class="bar" style="width:${[46, 38, 52][i % 3]}%"></div></div><div class="bar" style="width:${[88, 76, 82][i % 3]}%"></div><div class="bar" style="width:${[64, 58, 70][i % 3]}%"></div></div>`).join("")}</div>`;
+
 export function aiWorking(el, steps, { compact = false } = {}) {
   el.innerHTML = workingHtml(steps, compact);
   return startTick(el.firstElementChild, steps);
