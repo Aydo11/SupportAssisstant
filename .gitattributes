@@ -1,1 +1,3 @@
 *.pdf binary
+# Server scripts and configs run on Linux: keep Unix line endings even in a Windows checkout.
+deploy/** text eol=lf
