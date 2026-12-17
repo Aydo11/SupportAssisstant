@@ -42,13 +42,16 @@ const STOP = new Set(["about", "their", "they", "them", "this", "that", "with", 
 // boxes: the box ids offered. services: the Services directory. Each spark must have a "because" that shares a real word with
 // the source (so it is based on the record or the screen), no number, link or email (cleanText), and no service name that is
 // not in the directory. Box ids not offered are dropped. At most MUSE_MAX.
+// The fact labels sent to the AI (LIKES:, LAST NOTE: ...) are never shown to the worker: plain words instead.
+const LABELS = { "LAST NOTE": "the last note", "NOTE BEFORE": "an earlier note", "ON SCREEN": "this screen", LIKES: "their file", PLAN: "the support plan", RISKS: "the risk assessment", AGREED: "what was agreed" };
+export const plainLabels = (t) => String(t ?? "").replace(/\b(?:[Tt]he |[Yy]our )?(LAST NOTE|NOTE BEFORE|ON SCREEN|LIKES|PLAN|RISKS|AGREED)\b:?/g, (_, k) => LABELS[k]);
 export function cleanSparks(out, { source = "", boxes = [], services = [] } = {}) {
   const src = words(source), names = services.map((s) => String(s.name ?? "").toLowerCase()).filter(Boolean), dir = services.map((s) => ({ phone: s.phone ?? "", website: s.website ?? "" }));
   const bad = (s) => cleanText(s, dir, 1000).dropped > 0 || /\b([Rr]ing|[Cc]all|[Pp]hone|[Cc]ontact|[Rr]efer(?:ral)? to)\s+[A-Z]/.test(s) && !names.some((n) => s.toLowerCase().includes(n));
   const grounded = (because) => [...words(because)].some((w) => !STOP.has(w) && src.has(w)); // shortcut: a shared word, not proof; a person still checks every spark
   const seen = new Set();
   return (Array.isArray(out?.sparks) ? out.sparks : []).map((s) => ({
-    kind: KINDS[s?.kind] ? s.kind : "idea", text: line(s?.text, 160), because: line(String(s?.because ?? "").replace(/^because\s*/i, ""), 140),
+    kind: KINDS[s?.kind] ? s.kind : "idea", text: line(s?.text, 160), because: line(plainLabels(String(s?.because ?? "").replace(/^because\s*/i, "")), 140),
     box: boxes.includes(s?.box) ? s.box : "", insert: line(s?.insert, 140),
   })).filter((s) => s.text && s.because && !bad(s.text) && !bad(s.because) && !bad(s.insert) && grounded(s.because) && !seen.has(s.text.toLowerCase()) && seen.add(s.text.toLowerCase())).slice(0, MUSE_MAX);
 }

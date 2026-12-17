@@ -16,7 +16,7 @@ const MIC = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke=
 // m.decide(yes) to record Keep or Undo. write(box, text): put the words in (Apply's way). say: a screen-reader line.
 export function boxAi({ ok, label, page, say, write, kindOf, ask, canUse }) {
   const app = document.getElementById("app");
-  const eligible = (x) => canUse() && ok(x) && aiButtonFor({ page: page(), box: { tag: x.tagName, type: x.type, readOnly: x.readOnly, disabled: x.disabled, name: x.name, id: x.id } });
+  const eligible = (x) => canUse() && !x.closest("[data-no-boxai]") && ok(x) && aiButtonFor({ page: page(), box: { tag: x.tagName, type: x.type, readOnly: x.readOnly, disabled: x.disabled, name: x.name, id: x.id } });
   // One button per box, just before it in the page (the page's own helpers often sit just after a box), sitting on its top edge at the right, clear of the text.
   const place = () => {
     const boxes = canUse() ? [...app.querySelectorAll("textarea, input")].filter(eligible) : [];

@@ -27,7 +27,7 @@ const chk = (name, id, label) => `<label class="check"><input type="checkbox" da
 // "Here's your session": every part can be changed or left out before Use this.
 function preview(b, fn) {
   const cat = catalogue(), nm = (list, id, k) => list.find((x) => x.id === id)?.[k] ?? id;
-  return `<section class="card stack fo-own-card" aria-labelledby="fo-own-ph" tabindex="-1">
+  return `<section class="card stack fo-own-card" aria-labelledby="fo-own-ph" tabindex="-1" data-no-boxai>
   <div class="row between"><h2 id="fo-own-ph">Here's your session</h2><span class="vs-pill amber">AI-made: check it</span></div>
   <p class="muted">Built from your words and ${esc(fn)}'s file. Change anything, untick what you don't want, then Use this.</p>
   <label for="fo-own-title">Focus title</label><input id="fo-own-title" maxlength="80" value="${esc(b.title)}">

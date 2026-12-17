@@ -136,3 +136,9 @@ test("the rules for the muse are in the system prompt", () => {
   assert.match(sys, /Never a new fact about the resident/);
   assert.match(sys, /services come only from the Services directory/);
 });
+
+test("the Because line never shows the AI's fact labels", async () => {
+  const { plainLabels } = await import("./public/muse.js");
+  assert.equal(plainLabels('LIKES says "Mornings work best."'), 'their file says "Mornings work best."');
+  assert.equal(plainLabels("the LAST NOTE: felt nervous"), "the last note felt nervous");
+});
