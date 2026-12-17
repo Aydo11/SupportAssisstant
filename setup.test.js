@@ -95,3 +95,56 @@ test("demo mode is unchanged: demo sign-ins are printed and there is no setup", 
   assert.equal((await call(s, "/api/login", { username: "alex.reid", password: pass })).status, 200);
   await s.stop();
 });
+
+// Starts a server that should refuse to start, and gives back what it printed.
+const refused = (args, dir) => new Promise((ok) => {
+  const proc = spawn(process.execPath, ["server.js", ...args], { cwd: new URL(".", import.meta.url), env: { ...process.env, PORT: 39000 + Math.floor(Math.random() * 2000), DATA_DIR: dir, ANTHROPIC_API_KEY: "", MOCK_AI: "1" } });
+  let out = ""; proc.stdout.on("data", (d) => (out += d)); proc.stderr.on("data", (d) => (out += d));
+  proc.on("exit", (code) => ok({ code, out }));
+});
+const setUp = async (s) => {
+  const ok = await call(s, "/api/setup", { ...ADMIN, code: codeOf(s) });
+  assert.equal(ok.status, 200, ok.text);
+  return (await call(s, "/api/login", { username: ADMIN.username, password: ADMIN.password })).cookie;
+};
+
+test("a real install starts empty: no demo residents, properties or staff, only the first admin", async () => {
+  const s = await boot(), cookie = await setUp(s);
+  const res = await fetch(`${s.url}/api/residents`, { headers: { cookie } });
+  assert.equal(res.headers.get("x-total-count"), "0");
+  assert.deepEqual(await res.json(), []);
+  assert.deepEqual((await call(s, "/api/properties", null, cookie)).json, []);
+  const staff = (await call(s, "/api/staff", null, cookie)).json.staff;
+  assert.deepEqual(staff.map((x) => [x.name, x.role]), [[ADMIN.name, "admin"]], "no one but the admin");
+  await s.stop();
+});
+
+test("--demo still has the demo residents", async () => {
+  const s = await boot(["--demo"]), [, pass] = /admin\s+alex\.reid\s+(\S+)/.exec(s.out);
+  const { cookie } = await call(s, "/api/login", { username: "alex.reid", password: pass });
+  const res = await fetch(`${s.url}/api/residents`, { headers: { cookie } }), list = await res.json();
+  assert.ok(Number(res.headers.get("x-total-count")) >= 5, "the demo residents");
+  assert.ok(list.some((r) => r.name.startsWith("Robin")), "Robin is there");
+  await s.stop();
+});
+
+test("a data folder is demo or real for good: the wrong mode refuses to start and changes nothing", async () => {
+  // Real, then --demo by mistake: refused, and the real records stay as they were (no demo people mixed in).
+  const real = await boot();
+  await setUp(real);
+  await real.stop();
+  const wrongDemo = await refused(["--demo"], real.dir);
+  assert.equal(wrongDemo.code, 1);
+  assert.match(wrongDemo.out, /holds real records, so Pathway will not start the demo here/);
+  const back = await boot([], real.dir), cookie = (await call(back, "/api/login", { username: ADMIN.username, password: ADMIN.password })).cookie;
+  assert.equal((await fetch(`${back.url}/api/residents`, { headers: { cookie } })).headers.get("x-total-count"), "0");
+  assert.equal((await call(back, "/api/staff", null, cookie)).json.staff.length, 1);
+  await back.stop();
+  // Demo, then started for real: refused too, so the demo's made-up people never become "real" records.
+  const demo = await boot(["--demo"]);
+  await demo.stop();
+  const wrongReal = await refused([], demo.dir);
+  assert.equal(wrongReal.code, 1);
+  assert.match(wrongReal.out, /holds the demo's made-up records, so Pathway will not start for real here/);
+  assert.doesNotMatch(wrongReal.out, /setup code/);
+});

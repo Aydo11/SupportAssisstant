@@ -385,7 +385,7 @@ export function floatingAssistant({ canUse, findResident, pageOnly = () => false
   handle.setAttribute("aria-label", "Make the assistant taller or shorter");
   const chatEl = Object.assign(document.createElement("div"), { className: "asst-scroll" });
   panel.append(handle, chatEl);
-  const B = document.body.classList, PHONE = matchMedia("(max-width:599px)");
+  const B = document.body.classList, PHONE = matchMedia("(max-width:599px)"), TABBAR = matchMedia("(max-width:767px)"); // TABBAR: the phone tab bar's width
   let size = localStorage.getItem("asstSize") === "big" ? "big" : "small";
   // The page's own bars at the bottom of the screen (tab bar, session buttons, Next): the button and the window stay above them.
   const BARS = ".tabbar, .si-tabs, .pp-now, .lv-bar, .lv-caps, #gm-dock, .act-bar, .cta";
@@ -516,11 +516,11 @@ export function floatingAssistant({ canUse, findResident, pageOnly = () => false
     tip.hidden = true; document.querySelectorAll(".asst-hover").forEach((y) => y.classList.remove("asst-hover"));
     panel.hidden = true; B.remove("asst-open"); layout();
     fab.setAttribute("aria-expanded", "false");
-    if (user) { localStorage.setItem(minKey(), day()); fab.focus(); }
+    if (user) { localStorage.setItem(minKey(), day()); localStorage.setItem("asstPhone", "closed"); fab.focus(); }
   };
   // focus: false when it opens by itself, so the keyboard stays on the page.
   const open = ({ focus = true } = {}) => {
-    if (focus) localStorage.removeItem(minKey());
+    if (focus) { localStorage.removeItem(minKey()); localStorage.setItem("asstPhone", "open"); } // opened by the person: remembered on this device
     ensureChat();
     changed();
     panel.hidden = false; B.add("asst-open"); layout();
@@ -559,10 +559,11 @@ export function floatingAssistant({ canUse, findResident, pageOnly = () => false
     if (!panel.hidden && shownFor !== helperKey()) { panel.hidden = true; open({ focus: false }); } // moved to another resident or page: its own helper
     if (fab.hidden && !panel.hidden) close({ user: false });
   };
-  // After each page is drawn: on a working page it opens by itself (small, not taking the keyboard) unless minimised there today.
+  // After each page is drawn: on a working page it opens by itself (small, not taking the keyboard) unless minimised there today
+  // (on a phone only once the person has opened it themselves: pagectx.js asstAuto).
   const settle = () => {
     if (fab.hidden || picking) return layout();
-    if (panel.hidden && asstAuto({ page: where().page, resident: where().r, minDay: localStorage.getItem(minKey()), today: day() })) { size = "small"; open({ focus: false }); }
+    if (panel.hidden && asstAuto({ page: where().page, resident: where().r, minDay: localStorage.getItem(minKey()), today: day(), phone: TABBAR.matches, pref: localStorage.getItem("asstPhone") })) { size = "small"; open({ focus: false }); }
     else layout();
   };
   addEventListener("hashchange", () => { box = null; sync(); });

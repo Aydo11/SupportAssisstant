@@ -159,7 +159,9 @@ export const SESSION_PAGES = ["session", "prep", "check", "visit", "guided", "ri
 export const WORK_PAGES = ["today", "residents", "prep", "live", "session", "check"];
 // Open by itself? On a working page (a profile, not the People list), unless it was minimised on that page today on this device.
 // minDay: the day it was last minimised there ("YYYY-MM-DD" or nothing). today: today's day in the same form.
-export const asstAuto = ({ page, resident, minDay, today }) => WORK_PAGES.includes(page) && (page !== "residents" || !!resident) && minDay !== today;
+// phone (under 768px): closed until asked for, so it never covers Today; the Assistant tab opens it. pref: what the person last
+// did on this device ("open" or "closed"): once they open it themselves, it opens by itself on the phone too.
+export const asstAuto = ({ page, resident, minDay, today, phone = false, pref = "" }) => WORK_PAGES.includes(page) && (page !== "residents" || !!resident) && minDay !== today && (!phone || pref === "open");
 // Expanded: the assistant's width, about half the screen (380 to 720px). It floats over the page and never makes it narrower.
 export const asstBig = (vw) => Math.min(Math.max(380, Math.round(vw / 2)), 720, vw);
 
