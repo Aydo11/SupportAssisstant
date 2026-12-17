@@ -151,11 +151,24 @@ export const treeOn = (r) => r.growth?.on === true;
 
 // A change to the tree settings (POST /api/growth), checked here so the server and the tests agree. Returns the new growth
 // record; throws a plain-English message. g: the current record; notes: the tenant's signed notes; me: who; now: ISO time.
-export function growthOp(g0, b, notes, me, now) {
+// choices: what a certificate may be made for (growthplus.js certChoices), worked out from their records.
+export function growthOp(g0, b, notes, me, now, choices = []) {
   const g = structuredClone(g0 ?? { on: false, awards: [], log: [] }), bad = (m) => { throw Object.assign(new Error(m), { status: 400 }); };
   g.awards ??= []; g.log ??= [];
   const award = () => g.awards.find((a) => a.id === b.award) ?? bad("That award is not on file.");
   if (b.op === "on") { g.on = b.on === true; g.log.push({ what: g.on ? "Tree turned on" : "Tree turned off", by: me, at: now }); }
+  else if (b.op === "set") {
+    const name = { streaks: "Streaks", certs: "Certificates" }[b.key] ?? bad("Pick what to turn on or off.");
+    g[b.key] = b.on === true; g.log.push({ what: `${name} turned ${g[b.key] ? "on" : "off"}`, by: me, at: now });
+  } else if (b.op === "view") g.log.push({ what: "Resident's own view shown to them", by: me, at: now });
+  else if (b.op === "cert") {
+    if (g.certs === false) bad("Certificates are turned off for this person.");
+    const c = choices.find((x) => x.key === b.key) ?? bad("There is nothing on file to make that certificate for.");
+    g.made ??= [];
+    if (g.made.some((x) => x.key === c.key)) bad("That certificate was already made. Print it again from the list.");
+    g.made.push({ id: `c${g.made.length + 1}`, key: c.key, text: c.what, date: c.date, by: me, at: now });
+    g.log.push({ what: `Certificate made: ${c.what}`, by: me, at: now });
+  }
   else if (b.op === "add") {
     const text = String(b.text ?? "").trim().replace(/\s+/g, " ").slice(0, 80);
     if (text.length < 3) bad("Write the milestone in their words, e.g. Opened my own post for a month.");
@@ -173,7 +186,7 @@ export function growthOp(g0, b, notes, me, now) {
     g.log.push({ what: `Milestone removed: ${a.text}`, by: me, at: now });
   } else if (b.op === "seen") {
     const n = (k) => Math.max(Number(g.seen?.[k]) || 0, Math.min(10000, Number(b[k]) || 0)); // only ever goes up
-    g.seen = { leaves: n("leaves"), branches: n("branches"), flowers: n("flowers"), at: now };
+    g.seen = { leaves: n("leaves"), branches: n("branches"), flowers: n("flowers"), blossoms: n("blossoms"), at: now };
   } else bad("Pick what to change.");
   return g;
 }

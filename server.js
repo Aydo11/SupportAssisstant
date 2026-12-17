@@ -37,6 +37,7 @@ import { checkPhoto, currentPhoto, photoRequest } from "./public/photo.js";
 import { deflateSync, crc32 } from "node:zlib";
 import { aiRoutes, NO_RESIDENT } from "./airoutes.js";
 import { growthOp, teamRow, teamPage, WINDOWS } from "./public/outcomes.js";
+import { certChoices } from "./public/growthplus.js";
 import { checkSort } from "./sort.js";
 import { readFile as readSheet, autoMatch, takeSuggestions, columnsForAi, examples, checkRows, FIELDS, KINDS, norm, toDate } from "./sheetimport.js";
 import { SEED as SERVICE_SEED, cleanService, pickServices, topicOf, makeGuide, personFacts, clip, AREAS as SERVICE_AREAS, SESSION_TYPES, sessionType as visitType, TOPICS } from "./public/guide.js";
@@ -1913,7 +1914,12 @@ BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[
     return { ...teamPage(progCache.rows.filter(([r]) => me.see(r)).map(([, x]) => x), p), weeks, today };
   },
   // The growth tree's settings: on or off (the resident's choice), milestones they chose, an award given from a signed note.
-  "POST /api/growth": (r, b, _, me) => { const s = state(r.id); s.growth = growthOp(s.growth ?? r.growth, b, allNotes(r), me.name, new Date().toISOString()); save(); return s.growth; },
+  "POST /api/growth": (r, b, _, me) => {
+    const s = state(r.id), at = new Date().toISOString();
+    s.growth = growthOp(s.growth ?? r.growth, b, allNotes(r), me.name, at, b.op === "cert" ? certChoices(view(r)) : []);
+    if (b.op === "view") (store._accessLog ??= []).push({ at, who: me.name, role: me.role, residentId: r.id, resident: r.name, keyWorker: r.worker ?? "", what: "Showed them their own progress view" });
+    save(); return s.growth;
+  },
   // Saved views (filters with a name), each person's own, plus the ready-made ones.
   "GET /api/views": (_, __, ___, me) => ({ ready: readyViews(me), mine: store._views?.[me.name] ?? [] }),
   "POST /api/views": (_, b, __, me) => { const list = viewOp(store._views?.[me.name] ?? [], b); (store._views ??= {})[me.name] = list; save(); return list; },
