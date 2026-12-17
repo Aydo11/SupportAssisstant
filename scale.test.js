@@ -80,6 +80,7 @@ test("the admin's residents list comes a page at a time: small, with the total b
 test("day-audit runs are kept in the database, and an older store's runs move there", async () => {
   const d = JSON.parse((await get("alex.reid", `/api/day?date=${OLD_RUN.day}`)).text);
   assert.deepEqual(d.saved.map((x) => x.at), [OLD_RUN.at]); // the run from store.json is still there
+  assert.equal(d.shown.at, OLD_RUN.at); // a past day: the saved run is sent in full, the others only as links
   const db = new DatabaseSync(join(dir, "pathway.db"), { readOnly: true }), runs = db.prepare("SELECT json FROM day_audits ORDER BY seq").all().map((x) => JSON.parse(x.json));
   db.close();
   assert.equal(runs[0].at, OLD_RUN.at);

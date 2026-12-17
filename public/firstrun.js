@@ -1,6 +1,6 @@
 // Words for the first sign-in and the welcome card: kept apart from the screens so they can be tested.
 import { itemsFor, planItems, byUrgency } from "./oversight.js";
-import { groupFor, notSeenForAWeek } from "./timeline.js";
+import { isOverdue, groupFor, notSeenForAWeek } from "./timeline.js";
 import { fold } from "./fold.js";
 
 export const firstName = (name) => String(name ?? "").trim().split(/\s+/)[0];
@@ -35,7 +35,7 @@ export const greeting = (d = new Date()) => (d.getHours() < 12 ? "Good morning" 
 export function dayCounts(residents, today, role = "", me = "") {
   const mine = role === "worker" ? residents.filter((r) => r.worker === me) : residents;
   const notes = residents.filter((r) => (r.session || r.draft) && (role !== "worker" || (r.session?.worker || r.worker) === me));
-  return { mine, due: mine.filter((r) => groupFor(r, today) === "today"), late: mine.filter((r) => groupFor(r, today) === "attention"), notes };
+    return { mine, due: mine.filter((r) => groupFor(r, today) === "today"), late: mine.filter((r) => isOverdue(r, today)), notes };
 }
 
 // The welcome card's 3 or 4 counts for this role and the one most important thing today, from data the app already loads.

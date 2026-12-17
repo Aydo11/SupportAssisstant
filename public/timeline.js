@@ -304,7 +304,7 @@ export const planOverdue = (k, today) => /^\d{4}-\d{2}-\d{2}/.test(k.plan ?? "")
 export function alerts(r, today) {
   const out = [];
   const list = sessions(r);
-  for (const x of openItems(r)) if (x.due && x.due < today) out.push({ kind: "Action overdue", text: `${x.text} (due ${shortDate(x.due)})` });
+  for (const x of lateSteps(r, today)) out.push({ kind: "Action overdue", text: `${x.text} (due ${shortDate(x.due)})` });
   for (const s of list) {
     const madeAt = s.createdAt ?? `${s.created ?? s.date}T12:00:00Z`;
     if (s.kind === "support" && !s.hasProof && Date.parse(`${today}T23:59:59Z`) - Date.parse(madeAt) > 2 * DAY && days(s.date, today) <= 30)
@@ -346,9 +346,20 @@ export function contactCounts(r, from, to) {
 // This week: everyone else.
 export function groupFor(r, today) {
   const since = sinceContact(r, today) ?? Infinity, open = openItems(r);
-  if (since > contactEvery(r) || r.audit?.rag === "RED" || open.some((x) => x.due && x.due < today)) return "attention";
+  if (contactLate(r, sinceContact(r, today)) || r.audit?.rag === "RED" || lateSteps(r, today).length) return "attention";
   if (since === contactEvery(r) || open.some((x) => x.due === today)) return "today";
   return "week";
+}
+
+// One rule for "overdue", used by My day, Today, the welcome card and the Overdue lists: the "Needs attention" group above.
+// overdueText says why in words: how many days the visit is late, or the late agreed steps, or the RED audit.
+export const lateSteps = (r, today) => openItems(r).filter((x) => x.due && x.due < today);
+export const isOverdue = (r, today) => groupFor(r, today) === "attention";
+export function overdueText(r, today) {
+  if (!isOverdue(r, today)) return "";
+  const since = sinceContact(r, today), n = since - contactEvery(r), steps = lateSteps(r, today).length;
+  if (contactLate(r, since)) return since === null ? "Overdue · never seen" : `Overdue ${n} day${n === 1 ? "" : "s"}`;
+  return steps ? `Overdue · ${steps} agreed step${steps === 1 ? "" : "s"} late` : "Overdue · file audited RED";
 }
 
 // Expected: one contact every expected period from move-in. Done: contacts recorded (missed visits do not count).
@@ -364,7 +375,7 @@ export function workerStats(residents, today) {
     w.done += list.length;
     w.each.push({ name: r.name, expected, done: list.length });
     w.withProof += list.filter((s) => s.hasProof).length;
-    w.overdue += openItems(r).filter((x) => x.due && x.due < today).length;
+    w.overdue += lateSteps(r, today).length;
     if (contactLate(r, last ? days(last, today) : null)) w.noContact.push({ id: r.id, name: r.name, days: last ? days(last, today) : null });
   }
   return Object.values(by).sort((a, b) => a.worker.localeCompare(b.worker));

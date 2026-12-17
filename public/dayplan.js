@@ -1,7 +1,7 @@
 // My day: a support worker's plan for today, at the top of Today. Visits grouped by building, in the worker's own order
 // (kept on this phone for the day), one bring list, each visit's state, and what is still to write up.
 // The pure parts are tested in dayplan.test.js. Works with no signal: it is made from the residents copy on this phone.
-import { sessions, openItems, prefTimes, groupFor, sinceContact, canWriteNote, TIMING } from "./timeline.js";
+import { sessions, openItems, prefTimes, groupFor, canWriteNote, TIMING, lateSteps, isOverdue, overdueText } from "./timeline.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const first = (r) => r.name.split(" ")[0];
@@ -26,20 +26,19 @@ const timeOf = (r) => prefTimes(r.preferences ?? "")[0]?.time ?? "";
 const titleOf = (x) => String(typeof x === "string" ? x : x?.title ?? "").trim();
 // One line per visit: what the worker needs at the door.
 export function visitInfo(r, today) {
-  const p = prepOf(r), since = sinceContact(r, today);
+  const p = prepOf(r), state = visitState(r, today);
   const sg = (r.flags ?? []).filter((f) => f.status === "open" && f.type === "safeguarding").length;
-  const lateSteps = openItems(r).filter((x) => x.due && x.due < today).length;
-  const overdue = groupFor(r, today) === "attention" && visitState(r, today) === "todo" ? (since === null ? "Never seen" : `Last seen ${since} day${since === 1 ? "" : "s"} ago`) : "";
-  return { state: visitState(r, today), time: timeOf(r), ready: !!r.prep,
+  return { state, time: timeOf(r), ready: !!r.prep,
     focus: p?.mainFocus ?? openItems(r)[0]?.text ?? [...(r.risks ?? [])].sort((a, b) => b.score - a.score)[0]?.name ?? "First visit",
-    bring: (p?.bring ?? []).map(titleOf).filter(Boolean), proof: (p?.proofToCollect ?? []).map(titleOf).filter(Boolean), sg, lateSteps, overdue };
+    bring: (p?.bring ?? []).map(titleOf).filter(Boolean), proof: (p?.proofToCollect ?? []).map(titleOf).filter(Boolean), sg, lateSteps: lateSteps(r, today).length,
+    overdue: overdueText(r, today) };
 }
 
 // The worker's order first; anyone new goes after, by time (no time last), overdue first, then name.
 const placeKey = (r) => r.propertyId || r.property || "";
 export function planGroups(visits, order = [], today) {
   const at = (r) => { const i = order.indexOf(r.id); return i < 0 ? Infinity : i; };
-  const late = (r) => (groupFor(r, today) === "attention" ? 0 : 1);
+  const late = (r) => (isOverdue(r, today) ? 0 : 1);
   const sorted = [...visits].sort((a, b) => at(a) - at(b) || (timeOf(a) || "99").localeCompare(timeOf(b) || "99") || late(a) - late(b) || a.name.localeCompare(b.name));
   const groups = [];
   for (const r of sorted) { // a building's place is where its first visit is, so visits in one building stay together
@@ -98,7 +97,7 @@ export function dayPlanCard({ mine, notes, today, plan, draftHref, canAdd = true
   const arrows = (attr, label, i, n) => `<span class="dp-move">${[[-1, "Up", "↑"], [1, "Down", "↓"]].map(([d, w, a]) => `<button type="button" class="icon-btn" ${attr} data-dir="${d}" aria-label="Move ${esc(label)} ${w.toLowerCase()}"${(d < 0 ? i === 0 : i === n - 1) ? " disabled" : ""}>${a}</button>`).join("")}</span>`;
   const visit = (r, i, n) => {
     const v = visitInfo(r, today), [tone, word] = STATES[v.state], go = stepFor(r, v.state, draftHref(r));
-    const warn = [v.sg ? `<span class="pill RED td-st">Safeguarding: ${v.sg} open</span>` : "", v.overdue ? `<span class="pill RED td-st">Overdue · ${esc(v.overdue)}</span>` : "", v.lateSteps ? `<span class="pill AMBER td-st">${plural(v.lateSteps, "agreed step")} late</span>` : ""].join("");
+    const warn = [v.sg ? `<span class="pill RED td-st">Safeguarding: ${v.sg} open</span>` : "", v.overdue ? `<span class="pill RED td-st">${esc(v.overdue)}</span>` : "", v.lateSteps ? `<span class="pill AMBER td-st">${plural(v.lateSteps, "agreed step")} late</span>` : ""].join("");
     return `<li class="dp-v" data-id="${esc(r.id)}"><div class="dp-vh"><b>${esc(r.name)}</b>${v.time ? `<span class="dp-time">${esc(v.time)}</span>` : ""}<span class="pill ${tone} td-st">${word}</span></div>
       <div class="dp-line"><span class="muted">Focus:</span> ${esc(v.focus)}</div>
       ${v.bring.length ? `<div class="dp-line"><span class="muted">Bring:</span> ${esc(v.bring.join(", "))}</div>` : ""}

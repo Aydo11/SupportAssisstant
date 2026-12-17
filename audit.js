@@ -100,7 +100,16 @@ const raDates = (r) => {
   return [...(doc ? [iso(Date.parse(`${doc} UTC`))] : []), ...up].sort();
 };
 
-const phrases = (t) => { const w = words(t), out = new Set(); for (let i = 0; i + SETTINGS.phrase <= w.length; i++) out.add(w.slice(i, i + SETTINGS.phrase).join(" ")); return out; };
+const phraseSet = (t) => { const w = words(t), out = new Set(); for (let i = 0; i + SETTINGS.phrase <= w.length; i++) out.add(w.slice(i, i + SETTINGS.phrase).join(" ")); return out; };
+// A note's phrases, worked out once per note (every file's copy check reads every other note's phrases). Read only.
+const PHRASES = new WeakMap();
+const phrasesOf = (n) => { const c = PHRASES.get(n); if (c?.text === n.text && c.size === SETTINGS.phrase) return c.p; const p = phraseSet(n.text); PHRASES.set(n, { text: n.text, size: SETTINGS.phrase, p }); return p; };
+// A resident's first name and lower-case name, worked out once (each is read for every note that could name them).
+const NAMES = new WeakMap();
+const nameParts = (o) => { let x = NAMES.get(o); if (x?.name !== o.name) NAMES.set(o, (x = { name: o.name, firstName: o.name.split(" ")[0], lowName: o.name.toLowerCase(), start: o.name.toLowerCase().split(" ").slice(0, 2).join(" ") })); return x; };
+// "\bSam\b" for each first name, made once.
+const WORD_RE = new Map();
+const wordRe = (w) => { let re = WORD_RE.get(w); if (!re) { if (WORD_RE.size > 1e5) WORD_RE.clear(); WORD_RE.set(w, (re = new RegExp(`\\b${reEsc(w)}\\b`))); } return re; };
 const listPush = (m, k, v) => { const l = m.get(k); l ? l.push(v) : m.set(k, [v]); };
 // Everyone on the books ([{ name, notes }]), indexed once so each file's "names another resident" and "copied" checks
 // look up only the residents and notes that could match, not all of them (that was O(n²) with thousands of tenants).
@@ -129,7 +138,7 @@ function named({ crowd: c, skip }, text) {
 const poolOf = (c) => {
   if (c.pool?.size === SETTINGS.phrase) return c.pool;
   const entries = [], by = new Map();
-  c.list.forEach((o, i) => { for (const n of o.notes) { const e = { n, who: o.name, p: phrases(n.text), i }; for (const x of e.p) listPush(by, x, entries.length); entries.push(e); } });
+  c.list.forEach((o, i) => { for (const n of o.notes) { const e = { n, who: o.name, p: phrasesOf(n), i }; for (const x of e.p) listPush(by, x, entries.length); entries.push(e); } });
   return (c.pool = { size: SETTINGS.phrase, entries, by });
 };
 // Other residents' notes written by `upTo` that could share copyShare of `mine`, in list order. Any such note shares at least
@@ -174,10 +183,13 @@ export function checkFile(r, notes, others, opts = {}) {
     if (req && n.date <= req && (n.created ?? wrote(n)) > req) add("afterRequest", "Note written after the records were requested", `Records were requested on ${fmt(req)}. The note for ${fmt(n.date)} was written on ${fmt(n.created ?? wrote(n))}.`, n); // sent after the request, even if recorded offline before it
     if (AI_LINK.test(n.text)) add("aiLink", "AI chat link in a note", `The note for ${fmt(n.date)} contains a link to an AI chat tool.`, n, AI_LINK);
     if (PASSWORD.test(n.text)) add("password", "Password in a note", `The note for ${fmt(n.date)} records a password or PIN. Passwords must never be kept in notes.`, n, PASSWORD);
+    const low = n.text.toLowerCase(), selfNames = [r.name.split(" ")[0], String(n.worker ?? "").split(" ")[0]], has = new Map();
+    // Many residents share a first and last name ("Sam Example 12", "Sam Example 40"): their shared start is looked for once per note.
+    const holds = (part) => { let x = has.get(part); if (x === undefined) has.set(part, (x = low.includes(part))); return x; };
     for (const o of named(cw, n.text)) {
       // Full name in any case, or the first name as a capitalised word (3+ letters, not this resident's or the note's worker's own).
-      const firstName = o.name.split(" ")[0], firstRe = new RegExp(`\\b${reEsc(firstName)}\\b`);
-      if (n.text.toLowerCase().includes(o.name.toLowerCase()) || (firstName.length >= 3 && firstName !== r.name.split(" ")[0] && firstName !== String(n.worker ?? "").split(" ")[0] && firstRe.test(n.text)))
+      const { firstName, lowName, start } = nameParts(o);
+      if ((holds(start) && low.includes(lowName)) || (firstName.length >= 3 && !selfNames.includes(firstName) && wordRe(firstName).test(n.text)))
         add("otherResident", "Another resident named in a note", `The note for ${fmt(n.date)} names ${o.name}, who lives elsewhere on the books.`, n, new RegExp(`${reEsc(o.name)}|\\b${reEsc(firstName)}\\b`, "i"));
     }
   }
@@ -186,7 +198,7 @@ export function checkFile(r, notes, others, opts = {}) {
     findings.push({ code: "proofChanged", severity: "Critical", area: "outcomeBased", title: "Proof changed since upload", detail: `"${p.name}" (uploaded ${fmt(p.date)} by ${p.by}) no longer matches the fingerprint taken at upload, or is missing.`, quote: "", source: `Proof: ${p.name}` });
 
   // Copied: 85%+ of a note's 5-word phrases already in an earlier note (this file, or another resident's).
-  const own = byWritten.map((x) => ({ n: x, who: "", p: phrases(x.text) }));
+  const own = byWritten.map((x) => ({ n: x, who: "", p: phrasesOf(x) }));
   byWritten.forEach((n, i) => {
     const mine = own[i].p;
     if (mine.size < C.minPhrases) return;

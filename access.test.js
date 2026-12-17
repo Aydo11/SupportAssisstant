@@ -142,6 +142,11 @@ test("server: a managing agent sees only tenants in their properties, with no no
   assert.equal((await call("lee.turner", `/api/residents?open=${other}`)).status, 403);
   assert.equal((await call("lee.turner", "/api/ask", { id: list[0].id, question: "x" })).status, 403);
   assert.equal((await call("lee.turner", "/api/export-log", { id: list[0].id, format: "pdf" })).status, 403);
+  // The dashboard once gave the agent a 500: their figures and recent notes, dates and scores only, never what was written.
+  const dash = await call("lee.turner", "/api/dashboard");
+  assert.equal(dash.status, 200, dash.text);
+  assert.equal(dash.json.residents, list.length);
+  assert.ok(dash.json.recent.length > 0 && dash.json.recent.every((n) => n.text === "" && list.some((r) => r.id === n.id)));
 });
 
 test("server: the auditor does what a manager does, for every tenant, but never signs off her own work", async () => {
