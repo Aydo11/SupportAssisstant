@@ -23,7 +23,7 @@ import { shareTreeHtml, shareTreeShown } from "/growth.js"; // growth tree on th
 import { openActivity, staffHtml, wireStaff } from "/activityview.js"; // the shared activity screen (today's focus)
 import { activityFill, intoNext, FLOWS } from "/activity.js";
 import { openWatch } from "/watchview.js"; // Watch and try: optional practice clips, then the real task
-import { videosFor } from "/videolib.js";
+import { videosFor, videoById } from "/videolib.js";
 import { pickServices } from "/guide.js";
 import { voiceBar, speak } from "/voicebar.js"; // Dictate, Command and (if the organisation allows) a live transcript
 import { adviceFor, adviceHtml, aiAdviceHtml, aiWorthAsking } from "/advice.js";
@@ -49,7 +49,8 @@ export function livePage(app, ctx) {
   const steps = liveSteps(r.prep), g = r.prep.guide, tasks = byStage([...liveTasks(steps, questions), { id: "agree", kind: "agree", title: "Agree what's next" }, { id: "felt", kind: "felt", title: "How it felt" }]);
   const mats = g?.material ?? []; // session material made on Get ready (material.js), kept with the guide for no signal
   const focusText = [r.prep.mainFocus, r.prep.choice?.risk, g?.builtFor?.risk].filter(Boolean).join(" ");
-  const vids = videosFor([topicOf(focusText), ...Object.keys(FLOWS).filter((k) => FLOWS[k].words.test(focusText))]); // Watch and try clips for today's topic
+  const own = (r.prep.choice?.custom?.videos ?? []).map((id) => videoById(id)).filter(Boolean); // Write your own: the clips picked for it come first
+  const vids = [...own, ...videosFor([topicOf(focusText), ...Object.keys(FLOWS).filter((k) => FLOWS[k].words.test(focusText))]).filter((v) => !own.includes(v))]; // Watch and try clips for today's topic
   const kept = (r.materials ?? []).filter((m) => !m.archived); // sheets saved on their Materials tab, to use and fill in today
   const matN = mats.length + vids.length + kept.length;
   const L = (saved.live ??= { at: 0, out: {}, caps: [] });

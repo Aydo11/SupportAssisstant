@@ -2753,3 +2753,7 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
 [data-theme=dark] .wt-stage{background:var(--soft)}[data-theme=dark] .wt-ph{color:var(--ink)} /* Watch and try: no pale box round the video at night */
 @media (max-width:420px){.mt-top{flex-wrap:wrap}} /* material sheet: at a large text size the buttons go onto two lines, so Close is never pushed off the screen */
 html:is([data-text=l],[data-text=xl]) .cal-nav{flex-wrap:wrap}html:is([data-text=l],[data-text=xl]) .cal-nav b{order:-1;flex-basis:100%} /* calendar at a large text size: "Week of Mon 14 Dec" on its own line, the arrows under it */
+/* Write your own (Get ready, builderview.js) */
+.fo-own{border-top:1px solid var(--line);padding-top:12px}.fo-own-in{display:flex;gap:8px;align-items:flex-start}.fo-own-in textarea{flex:1;min-height:5.5em}
+.fo-own-card{border:2px solid var(--brand)}.fo-own-steps{display:grid;gap:10px;padding-left:1.2em}.fo-own-steps li{display:grid;gap:6px}.fo-own-steps .vs-pill{justify-self:start}
+.fo-own .chip,.fo-own .btn,.fo-own-card .btn{min-height:44px}

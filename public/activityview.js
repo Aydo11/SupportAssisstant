@@ -104,7 +104,7 @@ export function openActivity(host, ctx) {
   // Choose: the activity that fits their plan best is the big card, with what they'll do; the others sit beneath it.
   // Something else, Talk it through and Not today are always in the same row. A private topic shows a plain name and picture.
   const tags = (g, f) => `<span class="act-goal-tags">${g.fits ? '<span class="pill soft">On your plan</span>' : ""}${f.private ? '<span class="act-tag"><span aria-hidden="true">🔒</span> Private. Only if you want to.</span>' : ""}${hasWork(A, g.key) ? '<span class="act-tag">Started. Your work is kept.</span>' : ""}</span>`;
-  const choose = () => { const goals = goalsFor(r.prep?.mainFocus ?? "", r.risks ?? []), big = goals.find((g) => g.fits), rest = goals.filter((g) => g !== big);
+  const choose = () => { const goals = goalsFor(r.prep?.mainFocus ?? "", r.risks ?? [], r.prep?.choice?.custom?.activities), big = goals.find((g) => g.fits), rest = goals.filter((g) => g !== big);
     const one = (g) => { const f = FLOWS[g.key]; return goalCard(g.key, artOf(g.key), shownTitle(A, g.key), f.card?.line ?? "", tags(g, f)); };
     return `<main class="act-main act-choose"><h1 id="act-h" tabindex="-1">What would make today useful?</h1>
     <p class="act-lead">Pick one. You can change it, or stop, at any time. ${hearBtn("What would make today useful? Pick one. You can change it, or stop, at any time.", "the question")}</p>
