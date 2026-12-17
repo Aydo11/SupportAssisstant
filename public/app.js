@@ -90,6 +90,7 @@ import { initWalk, nudgesOn, setNudges } from "/walk.js";
 import { STEP_INFO, stepInfo, coachHint } from "/pagectx.js";
 import { explain, say } from "/words.js";
 import { fold, foldUser } from "/fold.js";
+import { watchLone, outNowCard, loneWorkPage } from "/lonework.js"; // lone working: visits, overdue checks, Help, alerts
 import { reqMark, reqBanner, requestsCard, requestsTab, wireRequestsTab, raiseDialog, requestsPage } from "/requestsview.js";
 const app = document.getElementById("app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -2338,6 +2339,7 @@ async function dashboard() {
   app.innerHTML = `<div class="ov-head"><div><div class="ov-date">${esc(new Date(`${today}T12:00`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }))}${lead ? ` · ${esc(user().name)}'s team` : ""}</div><h1>${lead ? "Team today" : "Dashboard"}</h1></div><div class="row">${lead ? (canAdd() ? `<a class="btn ghost ov-add" href="#/add">Add a resident</a>` : "") : addBtn()}
     <details class="row-menu rp-more"><summary class="btn ghost" aria-label="More pages">${icon("more", 20)}<span class="rp-more-l">More</span></summary><div class="menu">${menu.map(([h, l]) => `<a href="${h}"><span>${esc(l)}</span></a>`).join("")}</div></details></div></div>
   ${say}
+  ${lead ? `<div id="lw-now"></div>` : ""}
   ${lead ? sgStrip(items) : ""}
   ${stats}
   ${lead ? `<div class="ov-dash">${needs}${side}</div>` : new Date().getDay() === 1 ? `<a class="card line" href="#/weekly"><b>Last week's report is ready</b> <span class="muted">Open the weekly report.</span></a>` : ""}
@@ -2350,6 +2352,7 @@ async function dashboard() {
   ${fold("dash-quality", "Note quality", quality, { hint: `${scored} of ${d.notes} notes scored` })}
   ${fold("dash-recent", "Recent notes", recent)}`;
   wireHead(app);
+  if (app.querySelector("#lw-now")) await outNowCard(app.querySelector("#lw-now"), api, toast);
   app.querySelector("#day-slot").innerHTML = await daySummary(api);
   if (canAssist()) assistantChat(app.querySelector("#asst"), { prompts: DASH_PROMPTS(role === "worker" ? "" : [...new Set(residents.map((r) => r.worker).filter(Boolean))].sort()[0]) });
   await wirePlanner(app, { api, residents, user, today, toast, fail });
@@ -2604,6 +2607,8 @@ async function settingsPage() {
   <form class="card" id="live-set"><h2>Live transcript in sessions</h2><div class="muted">Off unless you turn it on. When on, a worker can turn the conversation into text during a session, only after the tenant and the worker each tick that they agree. Pathway's own voice tool does the listening on the worker's phone or laptop, so the sound stays on that device. A worker who picks Browser voice in their Settings uses the browser's speech service instead, and audio may then go online. Only what the worker keeps goes in the note.</div>
     <div class="alert">Data protection: do not use this for real tenants until the DPIA for live transcription is signed off. Practice and demo records only.</div>
     <label class="tick"><input type="checkbox" id="c-live"${set.liveTranscript ? " checked" : ""}> Allow live transcripts</label><div class="row"><button class="btn">Save</button></div></form>
+  <form class="card" id="ooh-set"><h2>Lone working: out-of-hours steps</h2><div class="muted">What a manager does when a lone working alert is escalated. Shown to them on the alert. Write your organisation's real steps and numbers. Pathway never makes them up and never rings 999 itself.</div>
+    <label for="c-ooh">Steps</label><textarea id="c-ooh" rows="5" maxlength="1500">${esc(set.outOfHours ?? "")}</textarea><div class="row"><button class="btn">Save</button></div></form>
   <form class="card" id="oncall-set"><h2>On-call number</h2><div class="muted">Shown on every Session guide, next to 999, so workers know who to ring when they are worried.</div>
     <label for="c-oncall">On-call phone number</label><div class="row"><input id="c-oncall" inputmode="tel" maxlength="20" value="${esc(set.onCall ?? "")}" style="max-width:14em"><button class="btn">Save</button></div></form>
   <div class="card" id="ai-costs"><h2>AI costs</h2><div class="muted">Loading…</div></div>`);
@@ -2625,6 +2630,10 @@ async function settingsPage() {
   app.querySelector("#live-set").onsubmit = async (e) => {
     e.preventDefault();
     try { await api("/api/settings", { liveTranscript: app.querySelector("#c-live").checked }); toast("Saved"); } catch (err) { fail(err); }
+  };
+  app.querySelector("#ooh-set").onsubmit = async (e) => {
+    e.preventDefault();
+    try { await api("/api/settings", { outOfHours: app.querySelector("#c-ooh").value }); toast("Saved"); } catch (err) { fail(err); }
   };
   app.querySelector("#oncall-set").onsubmit = async (e) => {
     e.preventDefault();
@@ -2941,7 +2950,7 @@ function reminders(page) {
 }
 
 // ---------- Router: the URL always matches the screen ----------
-const AREA = { import: "residents", plan: "home", staffaudit: "audits", help: "help", requests: "requests", chats: "chats", governance: "governance", staff: "staff", today: "home", residents: "residents", property: "residents", add: "add", files: "files", audits: "audits", audit: "audits", supportlog: "audits", dayaudit: "audits", workers: "audits", worker: "audits", dashboard: "dashboard", digest: "digest", weekly: "weekly", progress: "dashboard", review: "residents", ailog: "dashboard", accesslog: "dashboard", settings: "settings", visit: "residents", evidence: "residents", welfare: "residents", attempt: "residents", record: "residents", log: "residents", advice: "residents", journey: "residents", roadmap: "residents", swap: "residents", guided: "add", prep: "flow", live: "flow", session: "flow", check: "flow" };
+const AREA = { import: "residents", plan: "home", staffaudit: "audits", help: "help", requests: "requests", chats: "chats", governance: "governance", staff: "staff", today: "home", residents: "residents", property: "residents", add: "add", files: "files", audits: "audits", audit: "audits", supportlog: "audits", dayaudit: "audits", workers: "audits", worker: "audits", dashboard: "dashboard", digest: "digest", weekly: "weekly", progress: "dashboard", lonework: "dashboard", review: "residents", ailog: "dashboard", accesslog: "dashboard", settings: "settings", visit: "residents", evidence: "residents", welfare: "residents", attempt: "residents", record: "residents", log: "residents", advice: "residents", journey: "residents", roadmap: "residents", swap: "residents", guided: "add", prep: "flow", live: "flow", session: "flow", check: "flow" };
 let lastPath = null;
 // Pages whose id is a tenant: opening one is recorded in the access log on the server.
 const FILE_OPENS = ["guided", "review", "residents", "visit", "evidence", "journey", "roadmap", "swap", "prep", "live", "session", "check", "audit", "welfare", "attempt", "record", "log", "supportlog"];
@@ -3031,6 +3040,7 @@ async function route() {
     else if (page === "requests") await requestsPage({ app, api, user, toast });
     else if (page === "chats") await chatsPage({ app, residents, toast }, id);
     else if (page === "governance") await governancePage({ app, api, user, toast }, id, tab);
+    else if (page === "lonework") await loneWorkPage(app, { api, toast, query });
     else await dashboard();
     if (AREA[page] !== "flow") reminders(page); // only Today, and the Dashboard for managers
     moreBar(page);
@@ -3061,7 +3071,7 @@ try { const meRes = await fetch("/api/me"); signedIn = meRes.ok && (await meRes.
   if (c && Date.now() - c.at < KEEP_MS) { signedIn = c.data; setOffline(true); } else await wipe(); // too old: the residents' copy goes; typing not yet sent stays, to send after signing in
 }
 // Signing in does not reload the page: the app starts underneath the welcome animation.
-let fab, walkReady = false;
+let fab, walkReady = false, loneOn = false;
 aiIntroOnce(); // the short "what the AI is" card, the first time each worker taps an AI button
 const start = async (me) => {
   const was = await getCopy("me");
@@ -3070,7 +3080,7 @@ const start = async (me) => {
   foldUser(me.username);
   if (!walkReady) walkReady = initWalk({ user, residents: () => residents, ask: (q) => fab?.ask(q) }) ?? true;
   if (keepsCopy() && !offline) putCopy("me", me); else if (!keepsCopy()) await wipe();
-  document.body.classList.remove("signed-out"); route(); startChatFeed(toast); (fab ??= floatingAssistant({ canUse: () => !!user().role, pageOnly: () => !canAssist(), pageState: () => app.pageState?.() ?? null, findResident: (id) => find(id) })).sync();
+  document.body.classList.remove("signed-out"); route(); startChatFeed(toast); if (!loneOn) loneOn = !!watchLone({ api, user, toast }); (fab ??= floatingAssistant({ canUse: () => !!user().role, pageOnly: () => !canAssist(), pageState: () => app.pageState?.() ?? null, findResident: (id) => find(id) })).sync();
   if (!offline) syncNow(); // anything typed with no signal last time, then the phone was closed
 };
 // The welcome card's counts: wait for the first page to load the residents, then count from them (no extra load unless it had none).
