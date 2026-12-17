@@ -35,6 +35,7 @@ test("a right password clears the wrong-password count", () => {
 test("cookie sessions expire after 12 hours", () => {
   const sessions = new Map(), t = Date.now(), token = newSession(sessions, "jo.bloggs", t), cookie = `theme=dark; sid=${token}`;
   assert.match(sessionCookie(token), /HttpOnly; SameSite=Strict; Path=\/; Max-Age=43200/);
+  assert.match(sessionCookie(token, SESSION_MS, true), /Max-Age=43200; Secure$/);
   assert.equal(sessionFor(sessions, cookie, t + SESSION_MS - 1).username, "jo.bloggs");
   assert.equal(sessionFor(sessions, cookie, t + SESSION_MS), null);
   assert.equal(sessions.size, 0); // the expired session is removed

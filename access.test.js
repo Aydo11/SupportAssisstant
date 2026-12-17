@@ -114,6 +114,15 @@ const call = async (who, path, body) => {
 const ids = async (who) => (await call(who, "/api/residents")).json.map((r) => r.id).sort();
 const NAMES = ["Alex Sample", "Sam Example", "Robin Placeholder"];
 
+test("server: /healthz says ok when the database answers; behind HTTPS (Caddy) the sign-in cookie is Secure, on plain http it is not", async () => {
+  const health = await fetch(`${base}/healthz`);
+  assert.equal(health.status, 200);
+  assert.equal(await health.text(), "ok");
+  const signIn = (headers) => fetch(`${base}/api/login`, { method: "POST", headers, body: JSON.stringify({ username: "jo.bloggs", password: pw["jo.bloggs"] }) }).then((r) => r.headers.get("set-cookie"));
+  assert.match(await signIn({ "x-forwarded-proto": "https" }), /; Secure$/);
+  assert.doesNotMatch(await signIn({}), /Secure/);
+});
+
 test("server: a worker gets only their own tenants and cannot fetch another worker's tenant", async () => {
   assert.deepEqual(await ids("jo.bloggs"), ["alex", "dee", "kit", "robin"]);
   assert.equal((await call("jo.bloggs", "/api/residents?open=sam")).status, 403);

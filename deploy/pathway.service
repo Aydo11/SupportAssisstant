@@ -1,0 +1,24 @@
+# Runs Pathway, restarts it if it crashes and starts it when the server boots. setup.sh copies this to /etc/systemd/system/.
+[Unit]
+Description=Pathway support records
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=pathway
+Group=pathway
+WorkingDirectory=/opt/pathway/app
+# The records live outside the code folder, so an update never touches them.
+Environment=NODE_ENV=production DATA_DIR=/var/lib/pathway HOST=127.0.0.1 PORT=3000
+# The AI key and PATHWAY_ARGS. Readable only by root: systemd reads it before starting Pathway as the pathway user.
+EnvironmentFile=/etc/pathway/pathway.env
+ExecStart=/usr/bin/node server.js $PATHWAY_ARGS
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

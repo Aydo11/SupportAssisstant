@@ -23,6 +23,8 @@ npm start
 
 Then open http://localhost:3000. Works on phones and laptops.
 
+To run it on its own server with HTTPS and nightly backups, follow [docs/hosting.md](docs/hosting.md).
+
 Everyone signs in. In demo mode the server prints one username and a fresh random password per role (worker, manager, admin, auditor, managing agent, RSL) to its console each time it starts. Outside demo mode an admin gives each person on the Staff page a username and a temporary password, which they must change when they first sign in. Five wrong passwords in a row lock an account for 15 minutes; a sign-in lasts 12 hours.
 
 **First setup (not demo mode).** The first time Pathway starts with no admin, its window shows a one-time setup code.

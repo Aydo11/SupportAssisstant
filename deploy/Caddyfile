@@ -1,0 +1,8 @@
+# Caddy gets and renews the HTTPS certificate from Let's Encrypt by itself.
+# setup.sh copies this to /etc/caddy/Caddyfile with pathway.example.org replaced by your web address.
+pathway.example.org {
+	encode gzip
+	# Pathway listens only on the server itself (127.0.0.1); Caddy tells it the browser used HTTPS (X-Forwarded-Proto).
+	reverse_proxy 127.0.0.1:3000
+	header Strict-Transport-Security "max-age=31536000"
+}

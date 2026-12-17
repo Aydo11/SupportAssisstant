@@ -1,0 +1,11 @@
+# Runs the backup every night at about 02:30 (server time, UTC). If the server was off then, it runs as soon as it is back on.
+[Unit]
+Description=Nightly Pathway backup
+
+[Timer]
+OnCalendar=*-*-* 02:30:00
+RandomizedDelaySec=10m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

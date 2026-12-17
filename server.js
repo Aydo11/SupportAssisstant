@@ -589,7 +589,7 @@ const routes = {
     const first = !a.lastLogin; // never signed in before: the app shows a short tour
     a.lastLogin = new Date().toISOString();
     writeStore();
-    res.setHeader("set-cookie", sessionCookie(newSession(sessions, a.username)));
+    res.setHeader("set-cookie", sessionCookie(newSession(sessions, a.username), undefined, res.secure));
     return { ok: true, mustChange: a.mustChange, first };
   },
   // First setup: the first admin, made with the setup code from the server's console. Closed (404) once done.
@@ -620,7 +620,7 @@ const routes = {
     console.log(`Pathway is set up for ${org}. ${name} is the first admin. The setup code no longer works.`);
     return { ok: true };
   },
-  "POST /api/logout": (_, __, ___, me, res) => { sessions.delete(me.token); res.setHeader("set-cookie", sessionCookie("", 0)); return { ok: true }; },
+  "POST /api/logout": (_, __, ___, me, res) => { sessions.delete(me.token); res.setHeader("set-cookie", sessionCookie("", 0, res.secure)); return { ok: true }; },
   "GET /api/me": (_, __, ___, me) => ({ name: me.name, role: me.role, username: me.account.username, mustChange: me.account.mustChange, demo: DEMO }),
   "POST /api/password": (_, b, __, me) => { changePassword(me.account, b.current, b.next); save(); return { ok: true }; },
   // Admins only: set up or change someone's sign-in. create and reset make a one-time temporary password, returned once
@@ -2433,6 +2433,10 @@ createServer((req, res) => used.run(new Set(), async () => {
   const url = new URL(req.url, "http://x");
   const send = (code, body, type = "application/json") => { res.writeHead(code, { "content-type": type }); res.end(type === "application/json" ? JSON.stringify(body) : body); };
   try {
+    // Caddy (deploy/Caddyfile) says the browser used HTTPS; a client faking it only makes its own cookie stricter.
+    res.secure = req.headers["x-forwarded-proto"] === "https";
+    // For the server's health check (deploy/): ok only when the database answers.
+    if (url.pathname === "/healthz") { try { disk.db.prepare("SELECT count(*) FROM kv").get(); return send(200, "ok", "text/plain"); } catch { return send(503, "database not answering", "text/plain"); } }
     // Every API request needs a signed-in session (except signing in). Role and name come from the account, never the browser.
     let me = null;
     if (url.pathname.startsWith("/api/")) {

@@ -45,7 +45,8 @@ export function sessionFor(sessions, cookieHeader, now = Date.now()) {
 }
 export const endSessions = (sessions, username) => { for (const [t, s] of sessions) if (s.username === username) sessions.delete(t); };
 // shortcut: no Secure flag, so it works on http://localhost; add "; Secure" when served over HTTPS.
-export const sessionCookie = (token, ms = SESSION_MS) => `sid=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${Math.floor(ms / 1000)}`;
+// secure: the page came over HTTPS (through Caddy on the server), so the browser must never send the cookie over plain http. Local dev stays http.
+export const sessionCookie = (token, ms = SESSION_MS, secure = false) => `sid=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${Math.floor(ms / 1000)}${secure ? "; Secure" : ""}`;
 
 // Who someone is comes from their account; what they can do comes from their row on the staff list.
 // Someone whose sign-in is turned off (they left) is nobody, so every session of theirs stops working at once.

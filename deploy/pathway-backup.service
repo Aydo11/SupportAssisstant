@@ -1,0 +1,7 @@
+# One backup run (deploy/backup.sh). Started every night by pathway-backup.timer, or by hand: sudo systemctl start pathway-backup
+[Unit]
+Description=Pathway backup
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /opt/pathway/app/deploy/backup.sh
