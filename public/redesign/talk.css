@@ -250,20 +250,13 @@
 .rs-page .tk-tbl :is(td,th):is([data-l="Property"],[data-l="Managing agent"],[data-l="Provider"],[data-l="Flags"]){text-align:left;white-space:normal}
 @media (max-width:1100px){.rs-page .tabs a{padding:0 10px}}
 
-/* ---------- One property (app.js propertyPage, #/property/<id>): only that page has .rooms, so these rules stay on it ---------- */
-#app:has(> .card .rooms)>.back{min-height:44px;font-size:15px}
-#app:has(> .card .rooms)>.row.between{align-items:flex-end;gap:16px}
-#app:has(> .card .rooms)>.row.between h1{margin:0;font:var(--font-head-weight) 34px/1.1 var(--font-head);letter-spacing:-.035em;color:var(--ink-strong)}
-#app:has(> .card .rooms)>.row.between .muted{margin-top:6px;font-size:15px}
-#app:has(> .card .rooms)>.row.between .btn{min-height:48px;padding:0 20px;font-size:16px}
-#app:has(> .card .rooms) .card{padding:24px;border-radius:var(--radius-lg)}
-#app:has(> .card .rooms) .card h2{font:var(--font-head-weight) 22px/1.2 var(--font-head);color:var(--ink-strong)}
+/* ---------- One property (app.js propertyPage, #/property/<id>): an .rc-page (records.css); only the rooms grid is its own ---------- */
 .rooms{grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px;margin-top:16px}
 .room-row{flex-direction:column;justify-content:center;gap:2px;min-height:64px;padding:10px 14px;border-radius:var(--radius-sm);background:var(--bg)}
 .room-row>b{font:600 13.5px var(--font);color:var(--muted)}
 .room-row>a{font:600 16px var(--font);color:var(--ink-strong);text-decoration:none}.room-row>a:hover{text-decoration:underline}
 .room-row>span.muted{font-size:16px}
-@media (max-width:599px){#app:has(> .card .rooms)>.row.between h1{font-size:30px}#app:has(> .card .rooms) .card{padding:18px}.rooms{grid-template-columns:1fr 1fr}}
+@media (max-width:599px){.rooms{grid-template-columns:1fr 1fr}}
 .rs-page .tk-tbl td[data-l="Property"]{min-width:150px}
 .rs-page .tk-tbl td[data-l="Flags"]{min-width:140px}
 .rs-page .tk-tbl td[data-l="Flags"] .pill{white-space:normal;line-height:1.3;padding:3px 10px;display:inline-block}

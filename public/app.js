@@ -287,17 +287,16 @@ async function propertyPage(id, tab) {
   if (id === "new" || (p && tab === "edit")) return canEditProps() ? propertyForm(p ?? null) : (location.hash = p ? `#/property/${p.id}` : "#/residents");
   if (!p) return (location.hash = "#/residents");
   const gone = archived.filter((r) => r.propertyId === p.id);
-  app.innerHTML = `<a class="back" href="#/residents">${icon("back", 20)} Residents</a>
-  <div class="row between wrap"><div><h1>${esc(p.name)}</h1><div class="muted">${esc(address(p))}</div></div>
-    ${canAdd() ? `<div class="actions">${canEditProps() ? btn(`#/property/${p.id}/edit`, "Edit property", true) : ""}${p.free.length ? btn(`#/add?prop=${p.id}`, "Add resident here") : ""}</div>` : ""}</div>
+  app.innerHTML = `<div class="rc-page rc-prop"><a class="back" href="#/residents">${icon("back", 20)} Residents</a>
+  ${rcHead("", esc(p.name), { lede: esc(address(p)), acts: canAdd() ? `${canEditProps() ? btn(`#/property/${p.id}/edit`, "Edit property", true) : ""}${p.free.length ? btn(`#/add?prop=${p.id}`, "Add resident here") : ""}` : "" })}
   <div class="card"><div class="row between"><h2>Rooms</h2><span class="pill ${p.free.length ? "soft" : "AMBER"}">${occ(p)}</span></div><div class="muted">${esc(freeText(p))}</div>
     <div class="rooms">${p.rooms.map((room) => { const o = p.occupied.find((x) => x.room === room); return `<div class="room-row"><b>${esc(room)}</b>${o ? (o.name ? `<a href="#/residents/${esc(o.id)}">${esc(o.name)}</a>` : `<span class="muted">Taken</span>`) : `<span class="muted">Free</span>`}</div>`; }).join("")}</div></div>
-  <details class="card"${gone.length ? "" : " hidden"}><summary><h2>Archived (${gone.length})</h2></summary><div class="muted">Tenants who moved out. Their files are read-only.</div>${gone.map(archRow).join("")}</details>`;
+  <details class="card"${gone.length ? "" : " hidden"}><summary><h2>Archived (${gone.length})</h2></summary><div class="muted">Tenants who moved out. Their files are read-only.</div>${gone.map(archRow).join("")}</details></div>`;
 }
 
 function propertyForm(p) {
   const l = p?.address.lines ?? [], f = (id, label, v, attrs = "", hint = "") => `<div><label for="${id}">${label}</label>${hint ? `<div class="muted">${hint}</div>` : ""}<input id="${id}" name="${id}" value="${esc(v ?? "")}" ${attrs}></div>`;
-  app.innerHTML = `<a class="back" href="${p ? `#/property/${p.id}` : "#/residents"}">${icon("back", 20)} ${esc(p?.name ?? "Residents")}</a><h1>${p ? `Edit ${esc(p.name)}` : "Add property"}</h1>
+  app.innerHTML = `<div class="rc-page rc-add rc-prop"><a class="back" href="${p ? `#/property/${p.id}` : "#/residents"}">${icon("back", 20)} ${esc(p?.name ?? "Residents")}</a>${rcHead("", p ? `Edit ${esc(p.name)}` : "Add property")}
   <form id="pf-form" class="card stack" novalidate>
     ${f("name", "Name", p?.name, 'required maxlength="80" autocomplete="off"', "How staff refer to it, e.g. 10 Example Street")}
     <div class="grid">${f("line1", "Address line 1", l[0], 'required maxlength="80"')}${f("line2", "Address line 2", l[1], 'maxlength="80"')}</div>
@@ -307,7 +306,7 @@ function propertyForm(p) {
     ${f("rooms", "Number of rooms", p?.rooms.length ?? 6, 'type="number" min="1" max="200" required', p ? `${p.occupied.length} occupied now, so at least ${p.occupied.length}.` : "")}
     <div><label for="roomNames">Room names</label><div class="muted">${p ? `Leave blank to keep the current names (${esc(p.rooms.join(", "))}), adding Room 7, Room 8 and so on if you add rooms. Or type every name, one per line.` : "Leave blank for Room 1, Room 2 and so on. Or type every name, one per line."}</div><textarea id="roomNames" name="roomNames" rows="3"></textarea></div>
     <div class="actions"><button class="btn">${p ? "Save changes" : "Add property"}</button><a class="btn ghost" href="${p ? `#/property/${p.id}` : "#/residents"}">Cancel</a></div>
-  </form>`;
+  </form></div>`;
   const form = app.querySelector("#pf-form");
   form.onsubmit = async (e) => {
     e.preventDefault();
@@ -1313,10 +1312,10 @@ const fieldName = (k) => FIELD[k] ?? (/^q(\d)$/.test(k) ? `Answer ${+k.slice(1) 
 const shownValue = (v) => (Array.isArray(v) ? v.join(", ") : typeof v === "object" && v ? JSON.stringify(v) : String(v ?? ""));
 function chooseCopy(r, mine, theirs) {
   const keys = [...new Set([...Object.keys(mine), ...Object.keys(theirs.data)])].filter((k) => !k.startsWith("_") && k !== "store" && shownValue(mine[k]) !== shownValue(theirs.data[k]));
-  app.innerHTML = `${back(r)}<h1>Two copies of this session</h1>
+  app.innerHTML = `<div class="rc-page">${back(r)}${rcHead("", "Two copies of this session")}
   <div class="card warn"><div>While this phone had no signal, this session with ${esc(first(r))} was also changed on another device (${esc(theirs.by)}, ${esc(at(theirs.at))}). Both copies are kept until you choose. Nothing has been overwritten.</div></div>
   <div class="card scroll"><table class="tbl"><tr><th>Question</th><th>On this phone</th><th>Other copy</th></tr>${keys.map((k) => `<tr><td>${esc(fieldName(k))}</td><td>${esc(shownValue(mine[k])) || "<span class=muted>(empty)</span>"}</td><td>${esc(shownValue(theirs.data[k])) || "<span class=muted>(empty)</span>"}</td></tr>`).join("")}</table></div>
-  <div class="cta"><button type="button" class="btn" id="keep-mine">Keep this phone's copy</button><button type="button" class="btn ghost" id="keep-theirs">Keep the other copy</button></div>`;
+  <div class="cta"><button type="button" class="btn" id="keep-mine">Keep this phone's copy</button><button type="button" class="btn ghost" id="keep-theirs">Keep the other copy</button></div></div>`;
   app.querySelector("h1").tabIndex = -1;
   app.querySelector("h1").focus();
   return new Promise((done) => {
@@ -1459,13 +1458,13 @@ const deadline = (sess) => new Date(Date.parse(sess.startedAt) + TIMING.lateEntr
 // After 48 hours the normal note is closed: only a LATE ENTRY with a reason.
 function lateSession(r) {
   const sess = r.session;
-  app.innerHTML = `${back(r)}<h1>Late entry</h1>
+  app.innerHTML = `<div class="rc-page">${back(r)}${rcHead("", "Late entry")}
   <div class="card warn"><div class="label">Over 48 hours</div><div>The session with ${esc(first(r))} started ${esc(at(sess.startedAt))}. The normal note had to be written by ${esc(at(deadline(sess)))}, so it can no longer be written.</div>
     <div class="muted">Record it as a LATE ENTRY instead. It is dated today, with your name and the reason it is late. Write only what you remember for sure.</div></div>
   <form class="card" id="ls"><label for="ls-text">What happened in the session</label><textarea id="ls-text" rows="4"></textarea>
     <label for="ls-why">Why is it late?</label><input id="ls-why" placeholder="e.g. Off sick on Thursday and Friday">
     <label for="ls-who">Your name</label><input id="ls-who" value="${esc(sess.worker || r.worker)}">
-    <button class="btn">Save late entry</button></form>`;
+    <button class="btn">Save late entry</button></form></div>`;
   const typed = localDraft(r.id), useIt = hasTyping(typed) && lateText(typed, r.prep?.questions ?? []);
   if (useIt) {
     app.querySelector("#ls").insertAdjacentHTML("afterbegin", `<div class="card soft-ask"><div><b>There is a draft from this session</b> <span class="muted">(last typed ${esc(ago(typed._at))})</span></div><div class="muted">Put it in the box below, then check every line and change anything you are not sure of.</div><button type="button" class="btn ghost sm" id="ls-use">Use this draft for the LATE ENTRY</button></div>`);
@@ -2958,8 +2957,8 @@ const FILE_OPENS = ["guided", "review", "residents", "visit", "evidence", "journ
 function noAccess(why = "") {
   const role = ROLES[user().role];
   renderShell(residents, "", "", isoToday());
-  app.innerHTML = `<h1>You don't have access to this</h1><div class="card"><div>${esc(why || `This page is not part of your role (${role?.label ?? "unknown"}).`)}</div>
-    <div class="muted">If you think you need it, ask your manager or an admin.</div><div class="row"><a class="btn" href="${role?.start ?? "#/"}">Go to your start page</a></div></div>`;
+  app.innerHTML = `<div class="rc-page">${rcHead("", "You don't have access to this")}<div class="card"><div>${esc(why || `This page is not part of your role (${role?.label ?? "unknown"}).`)}</div>
+    <div class="muted">If you think you need it, ask your manager or an admin.</div><div class="row"><a class="btn" href="${role?.start ?? "#/"}">Go to your start page</a></div></div></div>`;
 }
 // A page that is not kept on this phone, with no signal: say so plainly, and link to what does work (their residents).
 function noSignalPage() {
