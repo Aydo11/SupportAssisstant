@@ -829,13 +829,14 @@ const routes = {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > todayIso()) bad("Give the date of the missed visit (not in the future).");
     const a = b.attempt ? cleanAttempt(b.attempt, todayIso()) : null, mode = SHORT[a?.kind]?.mode ?? (MISSED_MODES.includes(b.mode) ? b.mode : "No Access"); // declined or moved: never support, always one of the two missed modes
     if (!worker || (!reason && !a)) bad("Add your name and what happened.");
-    const notes = allNotes(r), inRow = missedInRow([...notes, { date, title: "Missed visit", createdAt: new Date().toISOString() }]), noteId = nextNoteId(r);
+    const was = bookedVisit(view(r)), notes = allNotes(r), inRow = missedInRow([...notes, { date, title: "Missed visit", createdAt: new Date().toISOString() }]), noteId = nextNoteId(r);
     const text = a ? `Missed visit (${mode}): ${attemptNote(a, r.name.split(" ")[0], { inRow, line: reason })}` : `Missed visit (${mode}): ${reason}`;
     const why = tellsManager(a ?? {}, inRow) && [a?.worries.length && `worries: ${a.worries.map((k) => WORRIES.find((x) => x[0] === k)[1].toLowerCase()).join(", ")}`, inRow >= 3 && `missed ${inRow} visits in a row`].filter(Boolean).join("; ");
     const managerTold = why ? tellManager(r, noteId, "Missed visit", `${a ? (a.kind ? SHORT[a.kind].say : `no answer at ${a.arrived}`) : reason} (${why}).${a ? ` ${nextLabel(a)} ${ukDate(a.next.date)}.` : ""}`, worker) : null;
     state(r.id).notes.push({ date, created: todayIso(), createdAt: new Date().toISOString(), worker, contact: mode, supportType: type, title: "Missed visit", text, ...signed(worker),
       inRow, managerTold, ...(a && { attempt: a, nextSteps: [{ text: `${nextLabel(a)}: ${a.next.how.toLowerCase()}`, due: a.next.date, who: worker }] }),
       rms: rmsRow({ date, type, mode, followUp: a?.next.date, details: text, by: worker }) });
+    if (a?.kind === "moved" && was) bookVisit(r, { date: a.next.date, time: was.time }, me); // the booking moves too, at the same time of day
     prepOutdated(r); // Get ready is made again with this missed visit in it
     save();
     return { ok: true, noteId, inRow, managerTold };

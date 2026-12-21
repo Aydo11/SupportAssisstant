@@ -216,3 +216,17 @@ test("server: a form the AI could not read is named on the resident until it is 
   assert.deepEqual((await one("kit")).needsInfo, ["a document could not be read: scan.png"]);
   assert.deepEqual((await one("dee")).needsInfo, []);
 });
+
+test("server: moving a booked visit moves its booking too, at the same time of day", async () => {
+  const moved = (id, date, who) => call("/api/missed", { id, date: today, type: "Support Session", attempt: { kind: "moved", reason: "asked", arrived: "10:00", worried: false, next: { date, how: "Visit" } } }, who);
+  assert.equal((await call("/api/book", { id: "alex", date: later(3), time: "14:30" })).status, 200);
+  const m = await moved("alex", later(9));
+  assert.equal(m.status, 200, m.text);
+  const { date, time } = (await one("alex")).booked;
+  assert.deepEqual([date, time], [later(9), "14:30"]);
+  // Nothing booked: no time is made up, the new date is only the next step.
+  const free = (await call("/api/residents", undefined, "alex.reid")).json.find((r) => !r.booked && !r.archived && !r.session);
+  assert.ok(free, "a tenant with nothing booked");
+  assert.equal((await moved(free.id, later(5), "alex.reid")).status, 200);
+  assert.equal((await one(free.id)).booked, undefined);
+});
