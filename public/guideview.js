@@ -187,7 +187,9 @@ export async function guideCard(el, { api, r, first, draft, toast, open = [], on
     const msg = el.querySelector("#gd-msg") ?? el.querySelector("#gd-ho");
     if (msg) aiWorking(msg, ["Reading the plan and last session…", "Picking the steps for today's focus…", "Finding who can help…", "Making the material…"]);
     try {
-      g = await api("/api/guide", { id, again, open: steps() }); r.prep.guide = g; el.dataset.open = "1";
+      const made = await api("/api/guide", { id, again, open: steps() });
+      if (!el.isConnected) return; // the focus was changed, or the page left, while it was being made
+      g = made; r.prep.guide = g; el.dataset.open = "1";
       if (again && draft?.gdtick?.length) { draft.gdtick = []; draft.store?.(); } // new steps: old ticks no longer fit them
       draw(); el.querySelector(".gd-steps")?.scrollIntoView({ block: "nearest" }); }
     catch (err) { if (msg) msg.innerHTML = `<div class="alert" role="alert">${esc(err.message)}</div>`; else toast?.(err.message); }

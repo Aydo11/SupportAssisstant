@@ -59,7 +59,7 @@ import { residentsList, dialog } from "/residentsview.js";
 import { stayLine, stayLength, plans, planWeek } from "/stay.js";
 import { REASONS as SWAP_REASONS, swapWeeks, swapProblems, timesSwapped, REVIEW_AFTER, HIGH, MAX_CHECK_INS } from "/swap.js";
 import { intakePage } from "/intake.js";
-import { focusOptions, overdueRisks, chosenLine, todayFocus } from "/focus.js";
+import { focusOptions, overdueRisks, chosenLine, todayFocus, focusMoved } from "/focus.js";
 import { ownOption, ownBox, wireOwn } from "/builderview.js";
 import { PARTS, GROUPS, partOf, partFor, redirectFor, writeUpGaps, partStatus, tidyPreview, signLeft as signReasons, nextMove, nextQuestions, timeOnFrom, sentenceSource, noteSources, partInPlace, partHints, gapBoxes, goLabel, pathSteps } from "/writeup.js";
 import { draftWarnings, SAFE_STEPS } from "/aicore.js";
@@ -76,6 +76,7 @@ const nextPill = (r) => { const k = nextState(r); return k ? `<a class="pill ${k
 import { livePage } from "/liveview.js";
 import { materialsPanel, materialsWire, materialCounts } from "/materialsview.js";
 import { PROFILES, preview as dzPreview, pick } from "/designs.js";
+import { madeFor, refocus } from "/refocus.js";
 import { canGoLive, pickIdeas, placeText, liveSteps, liveTasks, taskOut } from "/live.js";
 import { STAGES, stageAt, stageHref, stageBarHtml, stageGuide, stageChecks, stageForTab, signBlockers, byStage, taskStage, checkInName, knowLines, timeGuide } from "/stages.js";
 import { visitLine } from "/visitline.js";
@@ -963,7 +964,7 @@ function lastTimeCard(r, p) {
       ${moved.length ? `<li><b>Movement:</b> ${moved.map((w) => `${esc(w.area)} ${{ better: "↑ better", same: "→ same", worse: "↓ worse" }[w.moved]}`).join(", ")}</li>` : ""}
       ${(a?.concerns ?? []).map((c) => `<li class="warn-text"><b>Concern:</b> ${esc(c.text)}</li>`).join("")}
     </ul>
-    <div class="focus-today"><span class="label">Focus today</span> <b>${esc((!p.choice?.custom && a?.nextFocus) || todayFocus(r).title)}</b></div>
+    <div class="focus-today"><span class="label">Focus today</span> <b>${esc(todayFocus(r).title)}</b></div>
     ${a ? `<div class="muted">From the AI review of the signed note: check this.</div>` : ""}</div>`;
 }
 // Handover in a few lines, so anyone picking up the visit gets it in 20 seconds. From the signed note; nothing new is written.
@@ -1004,10 +1005,10 @@ function chooseFocus(r, opts, sg) {
     ${opts.map((o, i) => `<label class="check fo-opt"><input type="radio" name="fo" value="${i}"><span class="fo-ico">${icon(o.icon)}</span><span class="grow"><b>${esc(o.title)}</b>${o.also ? ` <span class="pill soft fo-also">and ${esc(o.also.toLowerCase())}</span>` : ""}<br><span class="muted">${esc(o.why)}</span>${o.score != null ? ` <span class="fo-risk muted">· Risk ${o.score}/10</span>` : ""}</span></label>`).join("")}
     <label class="check fo-opt"><input type="radio" name="fo" value="other"><span class="fo-ico">${icon("more")}</span><span class="grow"><b>Something else</b><br><span class="muted">In ${esc(fn)}'s words</span></span></label>
     <div id="fo-other-wrap" hidden><label for="fo-other">What would ${esc(fn)} like to work on?</label><input id="fo-other" maxlength="120" placeholder="e.g. Finding a cheap gym"></div>
-    ${ownOption(fn)}${ownBox(fn, lastOwn)}</fieldset>
+    ${ownOption(fn)}${ownBox(fn, r.prep?.ownBuild ?? lastOwn)}</fieldset>
     <fieldset class="stack fo-type"><legend class="label">Kind of session</legend><div class="choices">${Object.entries(SESSION_TYPES).map(([k, t]) => `<label class="check"><input type="radio" name="fo-type" value="${k}"${k === (r.prep?.choice?.type || "support") ? " checked" : ""}><span><b>${esc(t.label)}</b><br><span class="muted">${esc(t.hint)}</span></span></label>`).join("")}</div>
       <div class="muted" id="fo-type-tip" aria-live="polite"></div></fieldset>
-    <fieldset class="stack"><legend class="label">Who chose?</legend><div class="choices">${choice("fo-by", "resident", `${fn} chose`, true)}${choice("fo-by", "worker", `${fn} didn't mind, so I chose`)}</div></fieldset>
+    <fieldset class="stack"><legend class="label">Who chose?</legend><div class="choices">${choice("fo-by", "resident", `${fn} chose`, r.prep?.choice?.by !== "worker")}${choice("fo-by", "worker", `${fn} didn't mind, so I chose`, r.prep?.choice?.by === "worker")}</div></fieldset>
     ${must.length ? `<div class="muted">If ${esc(fn)} picks something else, a quick check-in on ${must.map((k) => `<b>${esc(k.name)} (${k.score}/10)</b>`).join(" and ")} stays in: not worked on for 2 weeks or more.</div>` : ""}
     <div id="fo-err" class="warn-text" role="alert"></div>
     <div class="vs-bar" role="group" aria-label="Choose today's focus"><a class="btn quiet" href="#/today" data-fo-back>Back</a><p></p><button class="btn vs-go">Use this focus ${icon("chevron", 20)}</button></div></form>`;
@@ -1016,18 +1017,25 @@ function chooseFocus(r, opts, sg) {
   tip();
   // Back: to Get ready as it was (the address is already #/prep, so a link would do nothing), or Today if there is none yet.
   if (r.prep) app.querySelectorAll("[data-fo-back]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); prep(id); }));
-  const mine = r.prep?.choice?.custom, own = wireOwn(f, { r, fn, api, toast, start: mine ?? lastOwn }), ownWrap = app.querySelector("#fo-own-wrap");
-  const now = mine ? -1 : opts.findIndex((o) => o.title === r.prep?.choice?.title), pick = mine ? f.querySelector('[name="fo"][value="own"]') : f.elements.fo[Math.max(0, now)];
+  const mine = r.prep?.choice?.custom, own = wireOwn(f, { r, fn, api, toast, start: mine ?? r.prep?.ownBuild ?? lastOwn }), ownWrap = app.querySelector("#fo-own-wrap");
+  // Opens on the focus they have now, wherever it came from: a card, their own words, Write your own, or none (a review of the whole plan).
+  const cur = r.prep?.choice, now = opts.findIndex((o) => o.title === cur?.title), whole = cur?.type === "review" && cur.title === SESSION_TYPES.review.title;
+  const v0 = whole ? "" : mine ? "own" : now >= 0 || !cur ? String(Math.max(0, now)) : "other", pick = v0 && f.querySelector(`[name="fo"][value="${v0}"]`);
   if (pick) pick.checked = true;
+  if (v0 === "other") app.querySelector("#fo-other").value = cur.title;
+  wrap.hidden = v0 !== "other";
   ownWrap.hidden = !mine;
-  f.addEventListener("change", (e) => { if (e.target.name !== "fo") return e.target.name === "fo-type" && tip(); wrap.hidden = f.elements.fo.value !== "other"; ownWrap.hidden = f.elements.fo.value !== "own"; if (!wrap.hidden) app.querySelector("#fo-other").focus(); if (!ownWrap.hidden) app.querySelector("#fo-own-t").focus(); });
-  f.onsubmit = (e) => {
+  f.addEventListener("change", (e) => { if (e.target.name === "fo-type") { tip(); if (e.target.value === "review") { f.querySelectorAll('[name="fo"]').forEach((x) => (x.checked = false)); wrap.hidden = ownWrap.hidden = true; } } if (e.target.name !== "fo") return; wrap.hidden = f.elements.fo.value !== "other"; ownWrap.hidden = f.elements.fo.value !== "own"; if (!wrap.hidden) app.querySelector("#fo-other").focus(); if (!ownWrap.hidden) app.querySelector("#fo-own-t").focus(); });
+  f.onsubmit = async (e) => {
     e.preventDefault();
     const v = f.elements.fo.value, by = f.elements["fo-by"].value, t = app.querySelector("#fo-other").value.trim(), o = opts[v], type = f.elements["fo-type"].value;
     if (!v && type !== "review") return err(`Pick one focus with ${fn} first.`);
     if (v === "other" && !t) return err(`Type what ${fn} would like to work on.`);
     const b = v === "own" && own.build();
     if (v === "own" && !b) return err("Write what you want to work on, then Build session and check it.");
+    // Answers typed for the focus they have now would not fit the new one: say what happens to them first.
+    const typed = JSON.parse(JSON.stringify(localDraft(id))), moves = r.prep ? refocus(typed, { focus: "", kind: "", qs: [], steps: [] }, { first: fn, me: user().name }).length : 0;
+    if (moves && !(await ask({ title: "Change the focus?", text: `What you have written so far was for "${todayFocus(r).title}". It will be kept in your notes for this visit, marked with that focus. The questions and steps start again for the new focus.`, ok: "Change the focus" }))) return;
     prep(id, { ...(!v ? { by } : v === "own" ? { custom: b, by } : v === "other" ? { other: t, by } : { title: o.title, risk: o.risk, why: o.why, also: o.also, by }), type });
   };
 }
@@ -1058,7 +1066,7 @@ async function prep(id, choice) {
   });
   const list = (items, key) => items.map((x, i) => `<label class="check"><input type="checkbox" name="ck-${key}${i}" value="1"><span><b>${esc(x.title)}</b><br><span class="muted">${esc(x.why)}</span></span></label>`).join("");
   // Who, the one focus, a short handover from last time, did last time's step happen, the questions, Start. Everything else is behind More.
-  const wk = r.roadmap?.weeks.find((w) => w.week === thisWeek(r)), last = sessions(r).filter((s) => s.kind === "support").at(-1), focus = (!wk?.swap && !p.choice && last && r.analyses?.[last.id]?.result?.nextFocus) || p.mainFocus;
+  const wk = r.roadmap?.weeks.find((w) => w.week === thisWeek(r)), last = sessions(r).filter((s) => s.kind === "support").at(-1), focus = p.mainFocus;
   const fl = r.archived ? [] : flags(r);
   // Laid out as the approved mockup (mockups/redesign/visit.html, ready-phone and ready-laptop); everything else is folded under More before you go.
   const today = isoToday(), dl = (d, o) => new Date(d).toLocaleDateString("en-GB", o), fn = esc(first(r)), qs = readyQuestions(openItems(r), p.questions, ASK_MAX, first(r));
@@ -1135,6 +1143,7 @@ async function prep(id, choice) {
     if (!date || !text) return alertInline("Give the date of the visit and type up what the sheet says.");
     try { await api("/api/paper-entry", { id, date, text }); toast("Late entry saved"); location.hash = `#/residents/${id}/sessions`; } catch (err) { fail(err); }
   };
+  fitDraft(r);
   const kept = keep(id, r.session?.startedAt);
   drawStageBar("ready", id, stageState(r, kept)); // the timer chip joins it once the session has started
   { const c = stageChecks("ready", stageState(r, kept)), n = c.filter((x) => x.ok).length; // the same checks as the stage bar, as one strip with ticks and words
@@ -1144,7 +1153,8 @@ async function prep(id, choice) {
   wireElaborate(app, id, kept);
   // Session guide: step by step for today's focus. The assistant can say the next step from it.
   // What to know and today's steps, short, on the screen; the whole guide is under More.
-  const know = (g) => { const k = app.querySelector("#gr-know"); if (!k || !g) return; k.hidden = false;
+  const page = app.querySelector("#gr-know"); // this page's own box: a slow guide for a focus since changed never draws on the new page
+  const know = (g) => { const k = page; if (!k?.isConnected || !g) return; k.hidden = false;
     k.innerHTML = `<h2 class="gr-bg">Before you go</h2>${personCard(r, first(r))}${g.know?.length ? `<div class="label">What to know about ${esc(first(r))}</div><ul class="brief gd-know">${knowLines(g.know.map((x) => x.text)).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}<div class="label">Today's steps</div><ol class="brief">${g.steps.map((x) => `<li>${esc(x.title)}</li>`).join("")}</ol><div class="muted">You go through them one at a time on the session screen.</div>${g.type === "review" ? `<a class="btn ghost sm" href="#/residents/${esc(id)}/plan">${icon("map", 16)} Open the plan and risks</a>` : ""}`; materialLine(k, g, { first: first(r), toast });
     // Material to show: one card per sheet, Preview opens it (materialLine wires every [data-mat] in the section).
     const ms = app.querySelector("#vs-mat"), mats = g.material ?? [];
@@ -1193,6 +1203,16 @@ const paperSheet = (r, questions = [], proof = []) => downloadPdf(`${r ? `${r.na
 // session up gets them too. Shared by Get ready, the session and Check and sign. The draft goes when the note is signed or the session closed.
 const localDraft = (id) => live[id] ?? (() => { try { return JSON.parse(localStorage.getItem(`sess-${id}`) || "{}"); } catch { return {}; } })();
 const putDraft = (id, d) => { if (live[id] !== d) delete live[id]; localStorage.setItem(`sess-${id}`, JSON.stringify(d)); };
+// The draft fitted to today's focus, questions and steps (refocus.js), before a page fills its boxes from it. Changed on this
+// device, another one or by the assistant: all come through here.
+function fitDraft(r) {
+  const d = localDraft(r.id), was = JSON.stringify(d.madeFor), now = madeFor(r, readyQuestions(openItems(r), r.prep.questions, ASK_MAX, first(r)));
+  const n = refocus(d, now, { first: first(r), me: user().name || r.worker }).length;
+  if (was === JSON.stringify(now)) return;
+  if (was) { Object.assign(d, { _at: Date.now(), _dirty: true }); if (r.session) unsent[r.id] = d; }
+  putDraft(r.id, d);
+  if (n) toast(`The focus changed. What you wrote for "${JSON.parse(was).focus}" is in your notes for this visit.`);
+}
 const dropDraft = (id) => { localStorage.removeItem(`sess-${id}`); delete unsent[id]; delete live[id]; };
 const unsent = {}; // id -> draft waiting to reach the server
 const live = {}; // id -> the draft a page on screen is typing into, so a sync updates that same copy
@@ -1324,7 +1344,7 @@ const FIELD = { sum: "What you did together", rdid: "What they did themselves", 
 const fieldName = (k) => FIELD[k] ?? (/^q(\d)$/.test(k) ? `Answer ${+k.slice(1) + 1}` : /^[nwd](\d)$/.test(k) ? `Next step ${+k.slice(1) + 1} (${{ n: "what", w: "who", d: "when" }[k[0]]})` : k);
 const shownValue = (v) => (Array.isArray(v) ? v.join(", ") : typeof v === "object" && v ? JSON.stringify(v) : String(v ?? ""));
 function chooseCopy(r, mine, theirs) {
-  const keys = [...new Set([...Object.keys(mine), ...Object.keys(theirs.data)])].filter((k) => !k.startsWith("_") && k !== "store" && shownValue(mine[k]) !== shownValue(theirs.data[k]));
+  const keys = [...new Set([...Object.keys(mine), ...Object.keys(theirs.data)])].filter((k) => !k.startsWith("_") && !["store", "madeFor"].includes(k) && shownValue(mine[k]) !== shownValue(theirs.data[k]));
   app.innerHTML = `<div class="rc-page">${back(r)}${rcHead("", "Two copies of this session")}
   <div class="card warn"><div>While this phone had no signal, this session with ${esc(first(r))} was also changed on another device (${esc(theirs.by)}, ${esc(at(theirs.at))}). Both copies are kept until you choose. Nothing has been overwritten.</div></div>
   <div class="card scroll"><table class="tbl"><tr><th>Question</th><th>On this phone</th><th>Other copy</th></tr>${keys.map((k) => `<tr><td>${esc(fieldName(k))}</td><td>${esc(shownValue(mine[k])) || "<span class=muted>(empty)</span>"}</td><td>${esc(shownValue(theirs.data[k])) || "<span class=muted>(empty)</span>"}</td></tr>`).join("")}</table></div>
@@ -1532,6 +1552,7 @@ async function liveSession(id, tab = "") {
   r = await startSession(r);
   let onCall = "", liveTranscript = false;
   try { const set = await api("/api/settings"); onCall = set.onCall ?? ""; liveTranscript = !!set.liveTranscript; } catch {}
+  fitDraft(r);
   const saved = keep(id, r.session.startedAt), me = user().name || r.worker;
   livePage(app, { r, saved, first: first(r), me, liveTranscript, stage: stageForTab("live", tab, saved.stage), questions: readyQuestions(openItems(r), r.prep.questions, ASK_MAX, first(r)), more: moreQuestions(openItems(r), r.prep.questions, first(r)), onCall, api, toast, draftStatus, offline: () => offline,
     photo: (files) => addProofs(id, files, saved, me, ""), writeUp: () => { sendDrafts(); location.hash = `#/session/${id}/tell`; } });
@@ -1545,6 +1566,7 @@ async function session(id, step = "") {
   if (r.session && !canWriteNote(r.session.startedAt)) return lateSession(r);
   if (!p) return (location.hash = `#/prep/${id}`);
   r = await startSession(r);
+  fitDraft(r);
   const first = r.name.split(" ")[0], carried = openItems(r), sess = r.session, after = daysBetween(sess.date, isoToday());
   const tf = todayFocus(r), focus = tf.title.toLowerCase(), mainRisk = r.risks.find((k) => k.name === tf.risk) ?? r.risks.find((k) => focus.includes(k.name.split(" ")[0].toLowerCase().replace(/s$/, "")));
   const fw = new Set(focus.match(/[a-z]{4,}/g) ?? []), nearFocus = (g) => (g.toLowerCase().match(/[a-z]{4,}/g) ?? []).filter((w) => fw.has(w)).length >= 3; // today's focus is this goal
@@ -1554,8 +1576,11 @@ async function session(id, step = "") {
   const defLen = sinceMin >= 10 && sinceMin <= 105 ? String([15, 30, 45, 60, 90].reduce((a, b) => (Math.abs(b - sinceMin) < Math.abs(a - sinceMin) ? b : a))) : "";
   const lastLoc = (r.notes.filter((n) => n.location).at(-1)?.location ?? "").split(/;\s*|, then /)[0]; // one place: older notes may list several
   const timeRow = (k) => `<div class="time-row"><label class="sr" for="ta${k}">Activity ${k + 1}</label><input id="ta${k}" placeholder="Activity ${k + 1}"><label class="sr" for="tm${k}">Minutes</label><select id="tm${k}"><option value="">Minutes</option>${Array.from({ length: 24 }, (_, k) => 5 * (k + 1)).map((m) => `<option value="${m}">${m} min</option>`).join("")}</select></div>`; // 5-minute steps, so a suggested split (40 / 10 / 10) fits
-  const lastSup = sessions(r).filter((s) => s.kind === "support").at(-1); // smart defaults: last session's support type, mode and goals
-  const defType = sessionStorage.getItem(`rmsType:${id}`) || (r.prep?.choice?.type === "appt" ? "Appointment" : SUPPORT_TYPES.some((t) => t.form === "session" && t.name === lastSup?.supportType) ? lastSup.supportType : "Support");
+  const lastSup = sessions(r).filter((s) => s.kind === "support").at(-1); // smart default: how they met last time
+  // The type picked on "Add a record" goes into this visit's draft once, so it never sticks to the next visit.
+  const typePicked = sessionStorage.getItem(`rmsType:${id}`);
+  if (typePicked) { sessionStorage.removeItem(`rmsType:${id}`); const d = localDraft(id); d.stype ??= typePicked; putDraft(id, d); }
+  const defType = r.prep?.choice?.type === "appt" ? "Appointment" : "Support";
   const defMode = SESSION_MODES.includes(lastSup?.mode) ? lastSup.mode : SESSION_MODES[0], me = user().name || r.worker;
   const mic = `<div class="mic muted">${icon("info", 16)} Talk instead of typing: tap the microphone on your keyboard.</div>`;
   // From In the session (live.js): not-today and refused steps, offered as barriers and next steps to accept; the worker's own notes to look at.
@@ -1644,7 +1669,7 @@ async function session(id, step = "") {
       <label for="interp">Interpreter's name (if used)</label><input id="interp">
       <div class="label">Time on each part</div><div class="muted">Filled in from the length. Change it if you split the time.</div>${timeRow(0)}${timeRow(1)}${timeRow(2)}</div></details></div>
     <div class="card" role="group" aria-labelledby="t-risk"><div class="label" id="t-risk">Worked on</div> ${term("risk", `What is ${codeOr("risk", r)}?`)}<div class="choices">${r.risks.map((k) => tick("risk", k.name, k === mainRisk)).join("")}</div>
-      ${goals.length ? `<div class="label">Support plan goals</div> ${term("plan", `What is ${codeOr("plan", r)}?`)}<div class="choices">${goals.map((g) => tick("goal", g, tf.custom ? g === tf.goal || (mainRisk && goalRisk(g) === mainRisk.name) : (mainRisk && goalRisk(g) === mainRisk.name) || lastSup?.goals?.includes(g) || nearFocus(g))).join("")}</div>` : ""}</div>
+      ${goals.length ? `<div class="label">Support plan goals</div> ${term("plan", `What is ${codeOr("plan", r)}?`)}<div class="choices">${goals.map((g) => tick("goal", g, tf.custom ? g === tf.goal || (mainRisk && goalRisk(g) === mainRisk.name) : (mainRisk && goalRisk(g) === mainRisk.name) || nearFocus(g))).join("")}${tick("goalnone", NO_GOAL)}</div>` : ""}</div>
     <details class="card"><summary>More (optional)</summary>
       <div class="muted">The questions RMS asks. Answer any that came up.</div>${RMS_PROMPTS.map(([k, q]) => `<label for="rp-${k}">${esc(q)}</label><input id="rp-${k}">`).join("")}
       <div><label for="title">Session title</label><input id="title" placeholder="Left blank, the outcome is used"></div>
@@ -1776,7 +1801,7 @@ async function session(id, step = "") {
     const nextSteps = [0, 1, 2].map((i) => ({ text: v(`#n${i}`), due: v(`#d${i}`), who: v(`#w${i}`), idea: ideaOf(ticked(`i${i}`)[0]), ...(sizeOf(ticked(`z${i}`)[0]) && { size: sizeOf(ticked(`z${i}`)[0]) }), ...(saved.actAsk?.[v(`#n${i}`)] && { ask: saved.actAsk[v(`#n${i}`)] }) })).filter((x) => x.text || x.who);
     return { id, answers: qs.map((q, i) => ({ q: q.text, a: v(`#q${i}`) })), words: v("#words"), summary: v("#sum"), how: ticked("how")[0] || "In Person", supportType: ticked("stype")[0] || "Support", prompts: Object.fromEntries(RMS_PROMPTS.map(([k]) => [k, v(`#rp-${k}`)])), duration: len ? `${len} minutes${v("#start") ? ` (${v("#start")} to ${v("#end")})` : ""}` : "", date: v("#sdate"), worker: v("#who"),
       proof: v("#proof"), proofFiles: (saved.proofFiles ?? []).map((f) => f.file), proofNames: (saved.proofFiles ?? []).map((f) => f.name),
-      title: v("#title"), risks: ticked("risk"), goals: ticked("goal"), goal: ticked("risk")[0] || "", start: v("#start"), end: v("#end"), location: placeText(v("#loc"), v("#loc2"), first), interpreter: v("#interp"), present: v("#present"), presented: ticked("presented"), presentedNote: v("#pnote"), home: v("#home"),
+      title: v("#title"), risks: ticked("risk"), goals: ticked("goal"), goalNone: !!ticked("goalnone").length && !ticked("goal").length, goal: ticked("risk")[0] || "", start: v("#start"), end: v("#end"), location: placeText(v("#loc"), v("#loc2"), first), interpreter: v("#interp"), present: v("#present"), presented: ticked("presented"), presentedNote: v("#pnote"), home: v("#home"),
       wentWell: v("#well"), felt: { pick: ticked("felt")[0] || "", words: v("#feltw") }, tell: v("#tell"),
       safeguarding: ticked("sg")[0] || "", safeguardingNote: v("#sgnote"), residentDid: v("#rdid"), barriers: v("#barriers"), notDone: lv.notDone ?? "",
       timeOn: timeOnFrom([0, 1, 2].map((k) => ({ what: v(`#ta${k}`) || (+v(`#tm${k}`) ? ticked("risk")[k] || ticked("risk")[0] || "Support" : ""), mins: +v(`#tm${k}`) || 0 })).filter((t) => t.what || t.mins), len, ticked("risk")[0]), stepResults: saved.stepResults ?? lv.stepResults ?? [], outcome: v("#outcome"), outcomeStatus: ticked("ostat")[0] || "Outcome achieved",
@@ -1859,7 +1884,7 @@ async function session(id, step = "") {
     time: () => chipsOf("set", "tm0", [15, 30, 45, 60].map((m) => [`${m} min`, m])),
     longVisit: () => chipsOf("len", "len", [...[30, 45, 60, 90].map((m) => [`${m} min`, m]), [`Yes, ${hm(saved.longVisit)}`, saved.longVisit]]),
     risk: () => chipsOf("tick", "risk", r.risks.map((k) => [k.name, k.name])),
-    goal: () => chipsOf("tick", "goal", goals.map((g) => [g, g])),
+    goal: () => chipsOf("tick", "goal", goals.map((g) => [g, g])) + chipsOf("tick", "goalnone", [[NO_GOAL, NO_GOAL]]),
     resident: () => boxFor("rdid", `What did ${first} do themselves?`), did: () => boxFor("sum", "What you did, step by step"), didWords: () => boxFor("sum"), residentWords: () => boxFor("rdid"), sgWords: () => boxFor("sgnote"),
     words: () => `${quoted().length ? chipsOf("quote", "words", quoted().map((x) => [`“${x.length > 60 ? `${x.slice(0, 60)}…` : x}”`, x])) : ""}${boxFor("words", "Exactly as they said it")}`,
     proof: () => `<div class="chips tap"><label class="chip" for="cam">${icon("camera", 16)} Take a photo</label><button type="button" class="chip" data-gx="noproof">No proof today</button></div>`,
@@ -1869,7 +1894,7 @@ async function session(id, step = "") {
   const longVisit = () => (saved.longVisit && !saved.lenOk ? [{ key: "longVisit", part: "check", ask: `Was the visit really ${hm(saved.longVisit)}? Set the real length` }] : []);
   let gaps = [];
   const drawLeft = () => {
-    const b = gather(), left = (gaps = [...longVisit(), ...writeUpGaps(b, b.nextSteps, { goalsNeeded: goals.length > 0, noProof: !!saved.noProof, mode: r.checkMode })]).filter((x) => !x.soft);
+    const b = gather(), left = (gaps = [...longVisit(), ...writeUpGaps(b, b.nextSteps, { goalsNeeded: goals.length > 0 && !ticked("goalnone").length, noProof: !!saved.noProof, mode: r.checkMode })]).filter((x) => !x.soft);
     $("#visit-sum").textContent = [b.supportType, b.how, b.location, b.present].filter(Boolean).join(" · ");
     gaps.forEach((x) => seen.set(x.key, x));
     const asked = new Set(nextQuestions(left).map((x) => x.key)); // at most two at a time, most important first
@@ -2144,6 +2169,7 @@ const stageHeadHtml = (key, ctx) => { const gd = stageGuide(key, ctx);
 const wireDemos = (root) => root.querySelectorAll("[data-demo]").forEach((b) => (b.onclick = () => openDemo(b.dataset.demo, { opener: b })));
 
 // ---------- Check and sign: the bottom of the Write up and sign page, once the full note is written ----------
+const NO_GOAL = "None of these today";
 async function signPart(id) {
   const host = app.querySelector("#sign-host");
   if (!host) return;
@@ -2152,6 +2178,8 @@ async function signPart(id) {
   if (!d || !r.session) return void (host.innerHTML = "");
   delete host.dataset.stale;
   if (d.auditStale) { host.innerHTML = `<div class="card muted" role="status">Your accepted fixes are in. Checking the whole note once…</div>`; try { await api("/api/edit/recheck", { id }); } catch (e) { return void (host.innerHTML = `<div class="alert" role="alert">${esc(e.message)}</div>`); } return signPart(id); }
+  const old = focusMoved(d, r.prep);
+  if (old) return void (host.innerHTML = `<div class="card warn" role="status"><b>This note is about the old focus.</b><div>${esc(old)}</div></div>`);
   const dm = { ...d, checkMode: r.checkMode }, mustN = gatherProblems(dm, r.flags ?? [], first(r)).filter((x) => x.must).length; // the same list and rule the server holds
   const { note, audit } = d, after = daysBetween(r.session.date, isoToday()), nsp = signProblem(dm), waiting = d.suggested?.some((x) => x.status === "suggested");
   // Read it back before they sign: the note's key points in plain words, from its sections (no AI). Their answer is kept with

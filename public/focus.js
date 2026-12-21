@@ -13,6 +13,9 @@ export const todayFocus = (r) => {
   const p = r?.prep ?? {}, c = p.choice?.custom;
   return c ? { title: c.title, risk: c.risk || "", goal: c.goal || "", custom: c } : { title: String(p.mainFocus ?? ""), risk: p.choice?.risk ?? "", goal: "", custom: null };
 };
+// What a written note was about, kept on it (server.js /api/write). The focus changed since: it must be written again before it is signed.
+export const focusKey = (prep) => [todayFocus({ prep }).title, prep?.choice?.type ?? ""].join("|");
+export const focusMoved = (draft, prep) => (draft?.focusKey != null && draft.focusKey !== focusKey(prep) ? "The focus was changed after this note was written. Go back to Tell me about the visit, check it, and press Write my note again." : "");
 // One line for the AI: today's focus and what it is linked to. "" with no Get ready.
 export const focusLine = (r) => { const f = todayFocus(r); return f.title ? `TODAY'S FOCUS: ${f.title}${f.custom ? ` (written by the worker; ${f.custom.linked || "not linked to the plan"})` : f.risk ? ` (risk: ${f.risk})` : ""}` : ""; };
 const days = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);

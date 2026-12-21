@@ -72,7 +72,7 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
     ...allNotes(r).slice(-2).reverse().map((n, i) => `${i ? "NOTE BEFORE" : "LAST NOTE"}: ${cut(n.text, 300)}${n.nextSteps?.length ? ` AGREED: ${cut(n.nextSteps.map((x) => x.text).join("; "), 160)}` : ""}`)].filter(Boolean).join("\n");
   const museCache = new Map();
   const museFact = (r, visit) => {
-    const k = `${r.id}|${visit}`;
+    const k = `${r.id}|${visit}|${focusLine({ prep: state(r.id).prep })}`; // a new focus: new facts
     if (!museCache.has(k)) { if (museCache.size > 200) museCache.delete(museCache.keys().next().value); museCache.set(k, museFacts(r)); }
     return museCache.get(k);
   };
@@ -321,7 +321,7 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
         if (!t) need();
         else if (state(t.id).archived) out.reply = `${first} has moved out, so there is no session to prepare.`;
         else {
-          const open = openItems(full), p = await routes["POST /api/prepare"](t, { worker: who.name, open });
+          const open = openItems(full), p = state(t.id).prep ?? await routes["POST /api/prepare"](t, { worker: who.name, open }); // already prepared: never swap the focus they chose
           out.reply = `${first}'s session is ready. Main focus: ${p.mainFocus}. Planned outcome: ${p.plannedOutcome} ${p.questions.length ? `First question: ${p.questions[0].text}` : ""}`;
           out.links = [...p.questions.map((q) => link("Question", `#/prep/${t.id}`, `${q.text}${q.forRisk ? ` (${q.forRisk})` : ""}`)), ...p.proofToCollect.map((x) => link("Proof to collect", `#/prep/${t.id}`, x)),
             ...open.filter((x) => x.noteId).map((x) => link(`Open next step from ${x.from}`, `#/visit/${t.id}/${x.noteId}`, x.text, x.text))];
