@@ -281,3 +281,5 @@
 .th-card b{font:var(--font-head-weight,700) 18px/1 var(--t-head);color:var(--t-ink)}
 .th-card i{display:block;height:5px;border-radius:3px;background:var(--t-ink);opacity:.35}.th-card i+i{width:60%}
 .th-btn{align-self:flex-start;background:var(--t-btn);color:#fff;font:600 13px/1 var(--font);padding:6px 10px;border-radius:min(var(--t-rb),12px)}
+/* Filled in from the recap: the closed box shows all of it, so it can be checked without opening. */
+#wu-form .wu-sec[data-state=check] .wu-prev{display:grid;gap:6px;overflow:visible;-webkit-line-clamp:none;color:var(--ink)}#wu-form .wu-sec[data-state=check][open] .wu-prev{display:none}.wu-said{white-space:pre-line;overflow-wrap:anywhere}

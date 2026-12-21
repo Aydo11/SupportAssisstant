@@ -438,6 +438,7 @@ export function gapQuestions(i = {}, name = "they") {
 }
 // Compliance: what a council or Housing Benefit reviewer looks for in a support note (evidence of more than minimal
 // care, support or supervision). required: the worker gives it before the note is written; the rest show as gaps on Check note.
+export const MET_AT = ["Resident's room", "Office", "Out in the community", "By phone"];
 export const PRESENTED = ["Settled", "Positive", "Low mood", "Anxious", "Tired", "Unwell", "Angry or upset", "Seemed under the influence"];
 export function complianceChecklist(i = {}, steps = []) {
   const has = (x) => String(x ?? "").trim().length > 0;
@@ -608,8 +609,8 @@ function allQuestions(open, questions, first) {
   if (!own.length && order.at(-1)?.text === GENERIC) order.unshift(order.pop()); // no clear step to ask about: the general one is the follow-up
   return order.reduce((out, q) => (out.some((x) => sameQ(x.text, q.text)) ? out : [...out, q]), []);
 }
-export const readyQuestions = (open = [], questions = [], max = ASK_MAX, first = "") => allQuestions(open, questions, first).slice(0, max);
-export const moreQuestions = (open = [], questions = [], first = "") => allQuestions(open, questions, first).slice(ASK_MAX);
+export const readyQuestions = (open = [], questions = [], max = ASK_MAX, first = "") => allQuestions(open, questions, first).filter((q, i) => i < max || q.own); // own: written by the worker for today, so always asked
+export const moreQuestions = (open = [], questions = [], first = "") => allQuestions(open, questions, first).slice(ASK_MAX).filter((q) => !q.own);
 
 // This quarter's signed sessions (quarters run from move-in): average score /20, how many, how many RED. Missed visits and unscored notes don't count.
 export function quarterScores(r, today) {

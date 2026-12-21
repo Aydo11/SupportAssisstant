@@ -1615,7 +1615,7 @@ const routes = {
       Object.assign(p, { choice, mainFocus: score ? `${choice.title} (${score})` : choice.title, ...(planned && { plannedOutcome: wk.outcome }), whyThisFocus: `${chosenLine(choice, first)}${choice.why ? ` (${choice.why.toLowerCase()})` : ""}.`, checkIns: keepIns(choice.risk || choice.title, must) });
     } else if (swap) Object.assign(p, { mainFocus: swap.to, plannedOutcome: wk.outcome, whyThisFocus: `Changed this week by ${swap.by}: ${swap.reason}.`, checkIns: keepIns(swap.to, swap.checkIns) });
     // Write your own: the questions the worker checked on the preview card are today's questions.
-    if (choice?.custom?.questions.length) p.questions = choice.custom.questions.map((text) => ({ text, forRisk: choice.risk || "Today's focus" }));
+    if (choice?.custom?.questions.length) p.questions = choice.custom.questions.map((text) => ({ text, forRisk: choice.risk || "Today's focus", own: true }));
     if (hadGuide) p.guideWanted = true;
     const build = choice?.custom ?? s.prep?.choice?.custom ?? s.prep?.ownBuild; // Write your own, kept while they try another option
     if (build) p.ownBuild = build;

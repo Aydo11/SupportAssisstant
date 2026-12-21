@@ -87,7 +87,7 @@ test("every stage is guided: what to do, why, numbered prompts, a tip, a done li
 
 test("every answer box on the stage cards has an example placeholder", () => {
   const live = src("liveview.js"), agree = live.slice(live.indexOf('if (t.kind === "agree")'), live.indexOf('if (t.kind === "felt") return'));
-  const felt = live.slice(live.indexOf('if (t.kind === "felt") return'), live.indexOf("Their view and yours"));
+  const felt = live.slice(live.indexOf('if (t.kind === "felt") return'), live.indexOf('if (t.kind === "ask") {'));
   for (const part of [agree, felt]) for (const box of part.match(/<textarea[^>]*>/g)) assert.match(box, /placeholder="e\.g\. /);
 });
 

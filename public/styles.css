@@ -2766,3 +2766,12 @@ html:is([data-text=l],[data-text=xl]) .cal-nav{flex-wrap:wrap}html:is([data-text
 .fo-own{border-top:1px solid var(--line);padding-top:12px}.fo-own-in{display:flex;gap:8px;align-items:flex-start}.fo-own-in textarea{flex:1;min-height:5.5em}
 .fo-own-card{border:2px solid var(--brand)}.fo-own-steps{display:grid;gap:10px;padding-left:1.2em}.fo-own-steps li{display:grid;gap:6px}.fo-own-steps .vs-pill{justify-self:start}
 .fo-own .chip,.fo-own .btn,.fo-own-card .btn{min-height:44px}
+/* How did it go?: every choice looks the same until one is tapped; only the chosen one is filled, with its tick beside the words. */
+.lv-six .lv-out{flex-direction:row;gap:6px!important;background:var(--card);color:var(--ink);border:2px solid var(--line)}
+.lv-six .lv-out[aria-pressed=true]{outline:0;background:color-mix(in srgb,var(--green) 72%,#000);color:#fff;border-color:transparent}
+.lv-six .lv-out.not[aria-pressed=true]{background:var(--amber);color:#1a1200}.lv-six .lv-out.no[aria-pressed=true]{background:color-mix(in srgb,var(--red) 72%,#000);color:#fff}
+@media (max-width:599px){.lw-strip{flex-wrap:nowrap;gap:6px;padding:4px 12px;overflow-x:auto}.lw-strip>*{flex:none}.lw-strip .btn{padding-inline:10px}} /* one row, so the question is on screen */
+/* Write-up: only the step you are on (Tell me, Check, Sign above shows the rest), and the main button always on screen. */
+.wr-path .wr-step:not([data-state=now]){display:none}
+.wr-cta{position:sticky;bottom:0;z-index:3;padding-block:10px;background:var(--bg)}
+.tell:has(#tell-drafted:not([hidden])) :is(.recap-cues,.recap-lead){display:none} /* the recap is already there: no need for the prompts */

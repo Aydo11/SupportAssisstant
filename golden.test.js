@@ -97,3 +97,15 @@ for (const g of SESSIONS) test(`golden: ${g.name}`, async () => {
   assert.doesNotMatch(rms, /\s-\s[A-Z]|\.:|kept it|answered:/, rms);
   if (g.id === "alex") console.log(`\n--- Compiled mock note (${words(rms)} words) ---\n${rms}\n--- CRM summary ---\n${crm}\n`);
 });
+
+test("a note written for one focus is refused once the focus changes, and the kind of session is kept", async () => {
+  const g = SESSIONS.find((x) => x.id === "robin"), sign = { id: "robin", signedBy: "Jo Bloggs", readBack: { ok: true }, tenantSig: { reason: "Did not want to sign today" } };
+  await call("/api/prepare", { id: "robin", worker: "Jo Bloggs", open: [], choice: { title: g.risk, risk: g.risk, by: "resident" } });
+  assert.equal((await call("/api/write", { id: "robin", risks: [g.risk], answers: [], ...g.body })).status, 200);
+  await call("/api/prepare", { id: "robin", worker: "Jo Bloggs", open: [], choice: { other: "Finding a cheap gym", by: "resident", type: "appt" } });
+  const no = await call("/api/approve", sign);
+  assert.equal(no.status, 400);
+  assert.match(no.text, /focus was changed after this note was written/);
+  const w = await call("/api/write", { id: "robin", risks: [g.risk], answers: [], ...g.body });
+  assert.equal(w.json.focusKey, "Finding a cheap gym|appt");
+});

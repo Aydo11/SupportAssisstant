@@ -16,7 +16,7 @@ import { strengthsQ, FELT, FACE } from "/voice.js";
 import { SR, MIC, micBtn, wireMics as wireMicsIn } from "/mic.js";
 import { tellCard, wireTellKind, tellDrafted } from "/tellui.js";
 import { byStage, taskStage, STAGES, stageAt, stageHref, stageGuide, stageChecks, stageDone, CHIPS, whenChip, shortVisit } from "/stages.js";
-import { PRESENTED, nextSessionDate, dayWords } from "/timeline.js";
+import { PRESENTED, MET_AT, nextSessionDate, dayWords } from "/timeline.js";
 import { IDEAS, SIZES } from "/voice.js";
 import { openDemo } from "/demo.js";
 import { shareTreeHtml, shareTreeShown } from "/growth.js"; // growth tree on the Share check-in screen (own block)
@@ -88,6 +88,7 @@ export function livePage(app, ctx) {
         ${tools}
         ${matN ? `<button type="button" class="lv-mats" id="lv-mats" aria-haspopup="dialog" aria-label="Materials (${matN})">${icon("list", 18)}<span>Materials (${matN})</span></button>` : ""}
         <button type="button" data-open-guide>${icon("note")}<span>Guide for this stage</span></button>
+        <a href="#/prep/${esc(r.id)}/focus">${icon("flag")}<span>Change today's focus</span></a>
         <a class="lv-skip" href="#/session/${esc(r.id)}/tell">Skip to write-up</a></div></details></header>
     <div id="lv-time"></div><div id="lv-visit"></div>
     <div id="lv-voice"></div><div class="sr" role="status" id="lv-adv-say"></div>
@@ -234,7 +235,8 @@ export function livePage(app, ctx) {
         <div class="lv-in"><textarea id="lv-feltw" rows="2" placeholder="e.g. Better than I thought it would be">${esc(L.felt?.words ?? "")}</textarea>${micBtn("lv-feltw", "Say what they said")}</div>
         <div class="label" id="seem-l">How did ${esc(first)} seem? <span class="muted">(your view: tap all that fit)</span></div>
         <div class="chips tap" role="group" aria-labelledby="seem-l">${PRESENTED.map((p) => `<button type="button" class="chip" data-seem="${esc(p)}" aria-pressed="${L.seemed.includes(p)}">${esc(p)}</button>`).join("")}</div>
-        <div class="muted">Their view and yours go side by side in the note.</div>`;
+        ${[["home", "Their room", ["Clean and tidy", "Needs attention", "Not seen today"]], ["loc", "Where you met", MET_AT.slice(0, 3)]].map(([k, l, list]) => `<div class="label" id="pk-${k}">${l}</div>
+        <div class="chips tap" role="group" aria-labelledby="pk-${k}">${list.map((p) => `<button type="button" class="chip" data-pick-to="${k}" data-v="${esc(p)}" aria-pressed="${saved[k] === p}">${esc(p)}</button>`).join("")}</div>`).join("")}`;
     if (t.kind === "ask") {
       const has = String(saved[t.id] ?? "").trim();
       return `${head(t, ASK, `Ask ${esc(first)}`)}${resPill(t, o)}
@@ -273,13 +275,13 @@ export function livePage(app, ctx) {
     const main = o || t.kind === "step" ? (last ? "Finish visit" : "Next") : `${t.kind === "ask" ? "Save answer" : label(t, "done")} · ${last ? "finish" : "next"}`;
     body.innerHTML = `<section class="lv-step" id="lv-step" aria-labelledby="lv-h">
       ${stageHead(t)}
-      ${i === 0 && t.kind !== "safe" ? `<button type="button" class="btn ghost lv-show-btn" id="lv-share-well">${EYE} Share check-in screen</button>` : ""}
       <article class="lv-card lv-${t.kind}${dir ? ` lv-in-${dir > 0 ? "next" : "back"}` : ""}" style="--acc:var(--c-${t.kind === "ask" ? "violet" : t.kind === "safe" ? "indigo" : area.accent});--acc-soft:var(--c-${t.kind === "ask" ? "violet" : t.kind === "safe" ? "indigo" : area.accent}-soft);--acc-ink:var(--c-${t.kind === "ask" ? "violet" : t.kind === "safe" ? "indigo" : area.accent}-ink)">
         ${cardHtml(t)}
         ${i === 0 && t.kind !== "safe" ? wellBox() : ""}
         ${t.kind === "step" ? `<div class="label" id="lv-how-l">How did it go?</div><div class="lv-six" role="group" aria-labelledby="lv-how-l">${Object.entries(STEP_RESULTS).map(([h, [k, l]]) => `<button type="button" class="chip lv-out ${k}" data-out="${k}" data-how="${h}" aria-pressed="${o?.how === h}">${l}</button>`).join("")}</div>` : ""}
         ${mine && t.kind !== "step" && !o.answered && !o.worry ? `<button type="button" class="btn quiet sm lv-undo" data-undo>Undo: ${esc(label(t, o.s))}</button>` : ""}
       </article>
+      ${i === 0 && t.kind !== "safe" ? `<button type="button" class="btn ghost lv-show-btn" id="lv-share-well">${EYE} Share check-in screen</button>` : ""}
       <div class="lv-no card" id="lv-no" data-nokeep hidden><label for="lv-why" id="lv-why-l"></label>
         <div class="row lv-in"><input id="lv-why" maxlength="200" placeholder="One line, or tap the microphone">${micBtn("lv-why", "Say the reason")}</div>
         <div id="lv-why-msg" class="muted" role="alert"></div>
@@ -360,6 +362,8 @@ export function livePage(app, ctx) {
   // Tap before type: chips write the same words typing would, saved with the session.
   const buzz = () => !reduced() && navigator.vibrate?.(12);
   const wireTaps = (t) => {
+    body.querySelectorAll("[data-pick-to]").forEach((b) => (b.onclick = () => { const k = b.dataset.pickTo; saved[k] = saved[k] === b.dataset.v ? "" : b.dataset.v; store(); buzz();
+      body.querySelectorAll(`[data-pick-to="${k}"]`).forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.v === saved[k]))); }));
     body.querySelectorAll("[data-felt]").forEach((b) => (b.onclick = () => { const k = b.dataset.felt; L.felt ??= {}; L.felt.pick = L.felt.pick === k ? "" : k; store(); buzz();
       body.querySelectorAll("[data-felt]").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.felt === L.felt.pick))); drawStages(); }));
     body.querySelectorAll("[data-seem]").forEach((b) => (b.onclick = () => { const v = b.dataset.seem; L.seemed = L.seemed.includes(v) ? L.seemed.filter((x) => x !== v) : [...L.seemed, v]; store(); buzz();
@@ -470,6 +474,7 @@ export function livePage(app, ctx) {
   const advance = () => (L.at < tasks.length - 1 ? go(1) : tryFinish());
   const primary = () => { const t = tasks[L.at];
     if (out(t)) return advance();
+    if (!$("#lv-no").hidden) return $("#lv-no-save").click(); // a choice is waiting for its line: Next saves it, or says what is missing
     if (t.kind === "step") { toast("Tap how it went first."); return body.querySelector("[data-out]")?.focus(); }
     mark("done"); };
   // Didn't happen?: Not today or They said no (no "said no" for the safeguarding check). A reason is asked where it's needed.
@@ -482,7 +487,8 @@ export function livePage(app, ctx) {
     sheet.showModal(); sheet.querySelector("[data-didnt]").focus(); };
   const mark = (k, how = "") => {
     const t = tasks[L.at], o = t.kind === "step" ? L.out[t.i] : L.more[t.id];
-    if (t.kind === "agree" && k === "done") keepTypedStep(L); // the big Done saves what was typed, as Add this step does
+    if (t.kind === "agree" && k === "done") { keepTypedStep(L); // the big Done saves what was typed, as Add this step does
+      if (!L.next.length) return toast("Pick or write one next step, or tap Didn't happen?"); }
     if (o?.s === k && (o.how ?? "") === how) { // tapped again: undo
       if (t.kind === "step") { delete L.out[t.i]; if (g) saved.gdtick = (saved.gdtick ?? []).map(String).filter((x) => x !== String(t.i)); }
       else delete L.more[t.id];
@@ -490,8 +496,9 @@ export function livePage(app, ctx) {
     }
     if (t.kind === "ask" && k === "done" && !$(`#${t.id}`).value.trim()) { toast(`Write or say ${first}'s answer first, or tap Didn't happen?`); return $(`#${t.id}`).focus(); }
     if ((k === "done" && !t.focus) || (k === "not" && !t.required) || how === "declined") return setOut(k, "", how);
+    if (how) body.querySelectorAll("[data-out]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.how === how)));
     const p = $("#lv-no"); p.dataset.k = k; p.dataset.how = how; p.hidden = false;
-    $("#lv-why-l").textContent = k === "done" ? FOCUS_ASK : k === "no" ? `Why did ${first} say no? (optional)` : `Why not today? (needed: ${t.focus ? "today's focus" : "the safeguarding check"} can't be left blank)`;
+    $("#lv-why-l").textContent = k === "done" ? FOCUS_ASK : k === "no" ? `Why did ${first} say no? (optional)` : ({ tried: "What got in the way?", blocked: "What blocked it?", skipped: "Why was it not discussed?" }[how] ?? "Why not today?") + ` (needed: ${t.focus ? "today's focus" : "the safeguarding check"} can't be left blank)`;
     $("#lv-why").placeholder = k === "done" ? "A few words, or tap the microphone" : "One line, or tap the microphone";
     $("#lv-no-skip").hidden = !outcomeOk(t, k, ""); $("#lv-why-msg").textContent = "";
     p.scrollIntoView({ block: "center" }); $("#lv-why").focus({ preventScroll: true });
@@ -665,12 +672,13 @@ export function livePage(app, ctx) {
       <div class="card"><div><b>${hm(L.start)} to ${hm(L.end)}</b> · ${minutes(L.start, L.end)} minute${minutes(L.start, L.end) === 1 ? "" : "s"} · In person</div><div class="muted">Focus: ${esc(tf.title)}</div>
         ${L.endOnPhone ? `<div class="muted">Finished with no signal: the time is from this phone.</div>` : ""}${shortVisit(minutes(L.start, L.end), first) ? `<div class="alert info" role="note">${esc(shortVisit(minutes(L.start, L.end), first))}</div>` : ""}</div>
       ${tellCard({ first, live: true })}
+      ${caps("worry").length ? `<div class="card warn"><div class="label">Safeguarding</div>${caps("worry").map((c) => `<div>${esc(c.text)} <span class="muted">${c.sent ? "· sent to your manager" : "· not sent yet: no signal"}</span></div>`).join("")}</div>` : ""}
+      <details class="card"><summary><b>Everything from the visit</b> <span class="muted">${n("done")} done${n("not") ? `, ${n("not")} not today` : ""}${n("no") ? `, ${n("no")} said no` : ""}</span></summary><div class="stack">
       <div class="lv-counts"><span class="pill GREEN">${n("done")} done</span><span class="pill AMBER">${n("not")} not today</span><span class="pill RED">${n("no")} said no</span></div>
       ${taskRows(tasks, false)}
       ${caps("quote").length ? `<div class="card"><div class="label">Their words</div>${caps("quote").map((c) => `<blockquote>“${esc(c.text)}”</blockquote>`).join("")}</div>` : ""}
       ${caps("photo").length ? `<div class="card"><div class="label">Photos</div>${caps("photo").map((c) => `<div>${icon("camera", 16)} ${esc(c.text)}${c.queued ? ' <span class="muted">(on this phone, sends with signal)</span>' : ""}</div>`).join("")}</div>` : ""}
-      ${caps("note").length ? `<div class="card"><div class="label">Your notes</div>${caps("note").map((c) => `<div>• ${esc(c.text)}</div>`).join("")}</div>` : ""}
-      ${caps("worry").length ? `<div class="card warn"><div class="label">Safeguarding</div>${caps("worry").map((c) => `<div>${esc(c.text)} <span class="muted">${c.sent ? "· sent to your manager" : "· not sent yet: no signal"}</span></div>`).join("")}</div>` : ""}
+      ${caps("note").length ? `<div class="card"><div class="label">Your notes</div>${caps("note").map((c) => `<div>• ${esc(c.text)}</div>`).join("")}</div>` : ""}</div></details>
       <div class="muted">Not a note yet. Write it up and sign it by ${esc(due.toLocaleString("en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit" }))}. After 48 hours only a LATE ENTRY is allowed.</div>
       <div class="lv-bar"><div class="lv-row"><button type="button" class="btn" id="lv-write">Write it up now</button></div>
         <div class="lv-row"><button type="button" class="btn ghost" id="lv-resume">Back to the session</button><a class="btn ghost" href="#/residents/${esc(r.id)}" id="lv-later">Write it up later</a></div></div></section>`;

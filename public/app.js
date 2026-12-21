@@ -3,7 +3,7 @@ import { downloadPdf, downloadCsv, htmlToBlocks } from "/pdfwrite.js";
 import { actionState } from "/todo.js";
 import { battery, quarters } from "/plan.js";
 import { renderJourney, journeyScale, stopsFor } from "/journey.js";
-import { noteWordCount, quarterScores, PRESENTED, overdueText, complianceChecklist, handoverLines, readyQuestions, ownWords, sessions, timeline, filterRows, alerts, openItems, workerStats, groupFor, OUTCOMES, canWriteNote, goalsOf, daysBetween, signProblem, agreedSteps, TIMING, signedLine, onTime, hoursMins, signClock, signedOnTime, writtenLabel, writtenDay, pastReminder, SESSION_RULES, wordCount, wordsNote, boxRule, sessionDateProblem, nextSessionDate, addDays, dayWords, roundTo5, prefTimes, calendarFlags, whenWords, endTime, sinceContact, notSeenForAWeek, contactCounts, contactLate, contactEvery, shortDate, moreQuestions, ASK_MAX, doneAlone } from "/timeline.js";
+import { noteWordCount, quarterScores, PRESENTED, MET_AT, overdueText, complianceChecklist, handoverLines, readyQuestions, ownWords, sessions, timeline, filterRows, alerts, openItems, workerStats, groupFor, OUTCOMES, canWriteNote, goalsOf, daysBetween, signProblem, agreedSteps, TIMING, signedLine, onTime, hoursMins, signClock, signedOnTime, writtenLabel, writtenDay, pastReminder, SESSION_RULES, wordCount, wordsNote, boxRule, sessionDateProblem, nextSessionDate, addDays, dayWords, roundTo5, prefTimes, calendarFlags, whenWords, endTime, sinceContact, notSeenForAWeek, contactCounts, contactLate, contactEvery, shortDate, moreQuestions, ASK_MAX, doneAlone } from "/timeline.js";
 import { dateField, timeField, lengthField, wirePickers } from "/datepick.js";
 import { CSV_COLUMNS } from "/exportlog.js";
 import { WELFARE_TAPS, WELFARE_LINES, CALL_QUESTIONS } from "/welfare.js";
@@ -1032,7 +1032,9 @@ function chooseFocus(r, opts, sg) {
     if (!v && type !== "review") return err(`Pick one focus with ${fn} first.`);
     if (v === "other" && !t) return err(`Type what ${fn} would like to work on.`);
     const b = v === "own" && own.build();
-    if (v === "own" && !b) return err("Write what you want to work on, then Build session and check it.");
+    if (v === "own" && !b) { // nothing built yet: the big button builds it from what they typed, and says what to do next
+      const box = app.querySelector("#fo-own-t"); if (!box.value.trim()) { err("Write what you want to work on first."); return box.focus(); }
+      err("Building it now. Check it, then press Use this focus again."); return app.querySelector("#fo-own-build").click(); }
     // Answers typed for the focus they have now would not fit the new one: say what happens to them first.
     const typed = JSON.parse(JSON.stringify(localDraft(id))), moves = r.prep ? refocus(typed, { focus: "", kind: "", qs: [], steps: [] }, { first: fn, me: user().name }).length : 0;
     if (moves && !(await ask({ title: "Change the focus?", text: `What you have written so far was for "${todayFocus(r).title}". It will be kept in your notes for this visit, marked with that focus. The questions and steps start again for the new focus.`, ok: "Change the focus" }))) return;
@@ -1601,7 +1603,7 @@ async function session(id, step = "") {
   <h1 tabindex="-1" id="wu-h">${STAGES[stageAt(stage)].title}</h1>
   <p class="vs-lede" data-stage-part="tell">${told ? "Your recap from the visit is in. Fill what's still needed, then write the note." : "Say or type what happened, in your own words. I'll sort it into the parts of the note."}</p><p class="vs-lede" data-stage-part="check">Written only from what you said. Change any part before you read it back.</p>
   <ol class="wr-path" id="wr-path" data-stage-part="tell" aria-label="What to do, in order"></ol>
-  <div data-stage-part="tell">${told ? `<details class="vs-told"${lv.tellDraft ? " open" : ""}><summary>${icon("check", 18)}<span>${lv.tellDraft ? "Drafted from the live session: check it" : "Your recap from the visit"}</span><span class="muted">Change it</span></summary>${tellCard({ first })}</details>` : tellCard({ first })}
+  <div data-stage-part="tell">${told ? `<details class="vs-told"><summary>${icon("check", 18)}<span>${lv.tellDraft ? "Your recap, drafted from the visit" : "Your recap from the visit"}</span><span class="muted">Check or change it</span></summary>${tellCard({ first })}</details>` : tellCard({ first })}
   <div class="card left-card" id="left" aria-live="polite" data-nokeep></div></div>
   <div id="wu-form" class="stack" data-stage-part="tell">
   ${sess.worker && sess.worker !== user().name ? `<div class="card warn"><div class="label">Picking up</div><div>${esc(sess.worker)} started this session ${esc(at(sess.startedAt))}. Anything they typed was saved as a draft and is filled in below: check it with them if you can, and write only what you know. The note goes under the name you give at the end.</div></div>` : ""}
@@ -1663,7 +1665,7 @@ async function session(id, step = "") {
       ${lengthField({ id: "len", label: "Length", value: defLen })}<input type="hidden" id="end">
       <div role="group" aria-labelledby="t-stype"><div class="label" id="t-stype">What kind of support ${explain("RMS")}</div><div class="choices">${SUPPORT_TYPES.filter((t) => t.form === "session").map((t) => choice("stype", t.name, t.name, t.name === defType)).join("")}</div></div>
       <div role="group" aria-labelledby="t-how"><div class="label" id="t-how">How you met</div><div class="choices">${SESSION_MODES.map((x) => choice("how", x, x, x === defMode)).join("")}</div></div>
-      <label for="loc">Where</label>${tapChips("loc", ["Resident's room", "Office", "Out in the community", "By phone"])}<input id="loc" placeholder="e.g. resident's room" value="${esc(lastLoc)}">
+      <label for="loc">Where</label>${tapChips("loc", MET_AT)}<input id="loc" placeholder="e.g. resident's room" value="${esc(lastLoc)}">
       <details id="loc-also"><summary>Also somewhere else</summary><label for="loc2">Where did the visit move to?</label><input id="loc2" placeholder="e.g. the GP surgery"></details>
       <label for="present">Who was there</label><input id="present" value="${esc(`${first} and ${me}`)}">
       <label for="interp">Interpreter's name (if used)</label><input id="interp">
@@ -1762,7 +1764,6 @@ async function session(id, step = "") {
     wireReview(out, app, { onDone: drawLeft, toast, onUse: (key, val) => { const el = $(`#${key}`); el.value = val; el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true }));
       if (key === "len") { saved.lenOk = true; saved.store(); drawWhen(); } drawLeft(); } });
     if (KIND[x.contactKind]) kindDraw(x.contactKind);
-    app.querySelectorAll("[data-scr]").forEach((d) => { if (d.querySelector(".tell-mark")) d.open = true; });
     landed(out); if (!calm.matches) out.querySelector(".rv")?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: "ease-out" });
     drawLeft();
     return true;
@@ -1880,7 +1881,7 @@ async function session(id, step = "") {
     presented: () => chipsOf("tick", "presented", PRESENTED.map((x) => [x, x])),
     home: () => chipsOf("chip", "home", ["Clean and tidy", "Needs attention", "Not seen today"].map((x) => [x, x])),
     safeguarding: () => (ticked("sg")[0] === "concern" ? boxFor("sgnote", "What is the worry?") : chipsOf("tick", "sg", [["No worries", "none"], ["Yes, I'm worried", "concern"]])),
-    visit: () => (v("#start") && v("#len") && !v("#loc") ? chipsOf("chip", "loc", ["Resident's room", "Office", "Out in the community", "By phone"].map((x) => [x, x])) : ""),
+    visit: () => (v("#start") && v("#len") && !v("#loc") ? chipsOf("chip", "loc", MET_AT.map((x) => [x, x])) : ""),
     time: () => chipsOf("set", "tm0", [15, 30, 45, 60].map((m) => [`${m} min`, m])),
     longVisit: () => chipsOf("len", "len", [...[30, 45, 60, 90].map((m) => [`${m} min`, m]), [`Yes, ${hm(saved.longVisit)}`, saved.longVisit]]),
     risk: () => chipsOf("tick", "risk", r.risks.map((k) => [k.name, k.name])),
@@ -1893,6 +1894,10 @@ async function session(id, step = "") {
   const hm = (m) => `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}`;
   const longVisit = () => (saved.longVisit && !saved.lenOk ? [{ key: "longVisit", part: "check", ask: `Was the visit really ${hm(saved.longVisit)}? Set the real length` }] : []);
   let gaps = [];
+  // Everything the recap filled in, on the closed box, in full: read it there and tap "This section is right", or open the box to change it.
+  const saidLines = (d) => [...d.querySelectorAll(".tell-mark")].map((m) => {
+    const ks = m.dataset.tellFor.split(" "), val = (k) => { const el = $(`#${CSS.escape(k)}`); return !el ? ticked(k).map((x) => (k === "sg" ? { none: "No worries", concern: "Yes, I'm worried" }[x] : x)).join(", ") : /^(d\d|sdate)$/.test(k) ? nice(el.value) : /^tm\d$/.test(k) ? `${el.value} min` : k === "len" ? `${el.value} minutes` : el.value.trim(); };
+    return [fieldName(ks[0]), ks.map(val).filter(Boolean).join(", ")]; });
   const drawLeft = () => {
     const b = gather(), left = (gaps = [...longVisit(), ...writeUpGaps(b, b.nextSteps, { goalsNeeded: goals.length > 0 && !ticked("goalnone").length, noProof: !!saved.noProof, mode: r.checkMode })]).filter((x) => !x.soft);
     $("#visit-sum").textContent = [b.supportType, b.how, b.location, b.present].filter(Boolean).join(" · ");
@@ -1912,7 +1917,8 @@ async function session(id, step = "") {
     const warns = draftWarnings({ outcome: b.outcome, steps: b.nextSteps });
     for (const k of SCREENS) {
       const prev = tidyPreview(PREVIEW[k]()), st = partStatus(k, { gaps, warns, toCheck: !!sec(k).querySelector(".tell-mark"), filled: !!prev });
-      sec(k).querySelector("[data-prev]").textContent = prev || (st.kind === "optional" ? "Nothing added. You can leave this." : st.kind === "needed" ? "" : "Nothing here yet");
+      if (st.kind === "check") sec(k).querySelector("[data-prev]").innerHTML = saidLines(sec(k)).map(([l, t]) => `<span class="wu-said"><b>${esc(l)}:</b> ${esc(t)}</span>`).join("");
+      else sec(k).querySelector("[data-prev]").textContent = prev || (st.kind === "optional" ? "Nothing added. You can leave this." : st.kind === "needed" ? "" : "Nothing here yet");
       sec(k).querySelector("[data-need]").textContent = st.need.length ? `Needed: ${st.need[0]}${st.need.length > 1 ? ` (and ${st.need.length - 1} more)` : ""}` : st.kind === "check" ? "Filled in from what you said: check it" : "";
       sec(k).querySelector("[data-state]").textContent = st.label;
       sec(k).dataset.state = st.kind;
@@ -1940,7 +1946,7 @@ async function session(id, step = "") {
     for (const k of ks) {
       const d = sec(k), kind = d.dataset.state, to = partInPlace(kind) ? now : kind === "done" ? done : opt;
       if (d.parentElement !== to && !d.contains(document.activeElement)) { to.append(d); if (to !== now) d.open = false; }
-      if (d.parentElement === now && on && !d.open) { d.dataset.auto = "1"; d.open = true; }
+      if (d.parentElement === now && on && !d.open && kind === "check" && !saidLines(d).length) { d.dataset.auto = "1"; d.open = true; }
     }
     for (const a of [now, done, opt]) { const want = ks.filter((k) => sec(k).parentElement === a); if (!a.contains(document.activeElement) && [...a.children].map((c) => c.dataset.scr).join() !== want.join()) want.forEach((k) => a.append(sec(k))); }
     for (const a of [done, opt]) { a.parentElement.hidden = !a.children.length; a.parentElement.querySelector("[data-n]").textContent = a.children.length; }
@@ -2127,7 +2133,6 @@ async function session(id, step = "") {
   drawLeft(); // the timer chip sits on the stage bar
   if (r.draft && !offline) { await signPart(id); drawLeft(); }
   app.stepTo(step || stage);
-  if (!partFor(step)) { const k = GROUPS.flatMap(([, ks]) => ks).find((x) => sec(x).dataset.state === "needed"); if (k) sec(k).open = true; } // where to go next
   app.addEventListener("change", () => drawStageBar(app.dataset.stage, id, wuState()), { signal: app.pageOff?.signal }); // ticks follow what is filled in
 }
 // The compliance checklist on Check note: a tick or a gap for each thing a reviewer looks for, each gap linking back to where to add it.
@@ -3090,7 +3095,7 @@ async function route() {
     else if (resident) await person(id, tab);
     else if (page === "residents") await residentsPage(id, query);
     else if (page === "roadmap") await roadmap(id, query);
-    else if (page === "prep") await prep(id);
+    else if (page === "prep") { await prep(id); if (tab === "focus") { history.replaceState(null, "", `#/prep/${id}`); app.querySelector("#refocus-btn")?.click(); } }
     else if (page === "swap") await swapPage(id, Number(tab));
     else if (page === "live") await liveSession(id, tab);
     else if (page === "session") await session(id, tab);

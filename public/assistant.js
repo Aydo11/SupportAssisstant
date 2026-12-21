@@ -414,7 +414,7 @@ export function floatingAssistant({ canUse, findResident, pageOnly = () => false
   const B = document.body.classList, PHONE = matchMedia("(max-width:599px)"), TABBAR = matchMedia("(max-width:767px)"); // TABBAR: the phone tab bar's width
   let size = localStorage.getItem("asstSize") === "big" ? "big" : "small";
   // The page's own bars at the bottom of the screen (tab bar, session buttons, Next): the button and the window stay above them.
-  const BARS = ".tabbar, .si-tabs, .pp-now, .lv-bar, .lv-caps, #gm-dock, .act-bar, .cta";
+  const BARS = ".tabbar, .si-tabs, .pp-now, .vs-bar, .lv-bar, .lv-caps, #gm-dock, .act-bar, .cta";
   const clear = () => {
     let top = innerHeight;
     for (const x of document.querySelectorAll(BARS)) { const r = x.getBoundingClientRect(); if (r.height && r.bottom >= innerHeight - 2 && r.top > innerHeight / 2 && r.right > innerWidth - 200) top = Math.min(top, r.top); }
@@ -431,6 +431,7 @@ export function floatingAssistant({ canUse, findResident, pageOnly = () => false
   const setSize = (s) => { size = s; localStorage.setItem("asstSize", s); layout(); };
   let tick = 0, dragged = false;
   addEventListener("resize", layout);
+  new ResizeObserver(() => document.body.style.setProperty("--asst-clear", `${clear()}px`)).observe(document.getElementById("app")); // a page drawn after this one can bring its own bottom bar
   addEventListener("scroll", () => tick || (tick = requestAnimationFrame(() => { tick = 0; document.body.style.setProperty("--asst-clear", `${clear()}px`); })), { passive: true });
   // Phone: drag the handle up for full height, down to go back to 70% (or further down to minimise). A tap swaps the two.
   handle.onpointerdown = (e) => {

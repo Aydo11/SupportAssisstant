@@ -50,7 +50,7 @@ export function wireTellKind(root, id, extra = () => "") {
   // What the note needs, ticked as the recap says it (code only). A tap on one not said yet adds its prompt line to the recap.
   const checks = root.querySelector("#tell-checks");
   const drawChecks = () => { if (!checks) return; const list = recapChecks(box.value), n = list.filter((c) => c.ok).length;
-    checks.innerHTML = `<span class="muted">Covered ${n} of ${list.length}:</span> ${list.map((c) => c.ok ? `<span class="chip done" aria-label="${esc(c.label)}: said">✓ ${esc(c.label)}</span>` : `<button type="button" class="chip" data-add-line="${esc(c.add)}" aria-label="Add a line for ${esc(c.label)}">+ ${esc(c.label)}</button>`).join("")}`; };
+    checks.innerHTML = `<span class="muted">Covered ${n} of ${list.length}${n < list.length ? ". Tap to add:" : ". Nothing missing."}</span> ${list.filter((c) => !c.ok).map((c) => `<button type="button" class="chip" data-add-line="${esc(c.add)}" aria-label="Add a line for ${esc(c.label)}">+ ${esc(c.label)}</button>`).join("")}`; };
   checks?.addEventListener("click", (e) => { const b = e.target.closest("[data-add-line]"); if (!b) return;
     box.value = `${box.value.trim()}${box.value.trim() ? "\n" : ""}${b.dataset.addLine}`; box.focus(); box.setSelectionRange(box.value.length, box.value.length);
     box.dispatchEvent(new Event("input", { bubbles: true })); });
