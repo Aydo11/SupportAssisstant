@@ -1,4 +1,4 @@
-import { downloadPdf, downloadCsv, htmlToBlocks } from "/pdfwrite.js";
+import { downloadPdf, downloadCsv, downloadHtmlPdf, htmlToBlocks } from "/pdfwrite.js";
 // Single-page app: Dashboard, Residents, profile (forms → roadmap) → get ready → session → check and sign.
 import { actionState } from "/todo.js";
 import { battery, quarters } from "/plan.js";
@@ -9,6 +9,7 @@ import { CSV_COLUMNS } from "/exportlog.js";
 import { WELFARE_TAPS, WELFARE_LINES, CALL_QUESTIONS } from "/welfare.js";
 import { PLACES, TRIES, WAITS, WORRIES, ACTIONS, NEXT_HOW, attemptNote, attemptSteps, concernReasons, tellsManager, suggestNext, missedInRow, missedConcern } from "/attempt.js";
 import { noteFacts, neighbours } from "/notepage.js";
+import { residentSummary, summaryCard, wireSummary } from "/residentsummary.js"; // one page for the resident to keep
 import { SCHEMES, schemeVars, customNote, THEMES, themeVars } from "/themes.js";
 import { renderShell, icon, user, setUser, TEXT_SIZES, textSize, setTextSize, applyTextSize, ROLES, canAdd, canEditProps, theme, setTheme, BACKGROUNDS, FADE, applyBackground, CARD_LOOKS, cardLook, look, setLook, bgPhotos, avatar, tint, photoUrl, setStaffPhotos, staffPhotoUrl, canOpenPage, emptyState } from "/shell.js";
 import { photoPicker } from "/photoui.js";
@@ -19,7 +20,7 @@ import { staffPage } from "/staffview.js";
 import { importPage } from "/importview.js";
 import { roommatchSettings, canRoomMatch } from "/roommatchview.js";
 import { workerLabel, holders, workerSelect } from "/staff.js";
-import { headHtml, wireHead, mapHtml, wireMap, planLine, sessionList, todoView, todoCount, exportMenuHtml, wireExports, exportCard, exportOne, printDoc, exportRisks, wholeFileDialog } from "/actions.js";
+import { headHtml, wireHead, mapHtml, wireMap, planLine, sessionList, todoView, todoCount, exportMenuHtml, wireExports, exportCard, exportOne, printDoc, logExport, exportRisks, wholeFileDialog } from "/actions.js";
 import { audit as auditPage, auditReason } from "/auditview.js";
 import { auditList, byProperty, auditDue, AUDIT_SORTS, AUDIT_DAYS } from "/auditlist.js";
 import { residentWording, wordingCard, wireWording } from "/wordingview.js";
@@ -485,6 +486,16 @@ function analysisCard(a) {
     ${sec("Next time", `<div>${esc(x.nextFocus)}</div>${x.questions.map((q) => `<div>• ${esc(q.text)} <span class="muted">(${esc(q.forRisk)})</span></div>`).join("")}`)}</div>`;
 }
 
+// ---------- Summary for the resident: on the page after signing and on the visit page ----------
+// Fills el with the card. false when there is nothing to make it from (a missed visit, an import) or the reader does not write in files.
+function residentSummaryIn(el, r, noteId) {
+  const x = canAdd() && r && residentSummary(r, noteId, { today: isoToday(), others: everyone().filter((y) => y.id !== r.id).map((y) => y.name) });
+  if (!x) return false;
+  el.innerHTML = summaryCard(x);
+  wireSummary(el, x, { print: printDoc, pdf: (name, html) => downloadHtmlPdf(name, html, "Prototype: fictional data"), log: () => logExport(r, `Summary for the resident, visit ${x.date}`, "pdf") });
+  return true;
+}
+
 // ---------- One note in full ----------
 // A summary header, a sticky bar of actions, then every part of the record in labelled sections (notepage.js finds the facts).
 // Empty sections are left out, except Proof and Next steps, which say what is missing. AI advice is folded away after the record.
@@ -578,11 +589,12 @@ async function visit(id, noteId) {
   <header class="note-head rc-vhead"><div class="nh-top"><p class="rc-k">${esc(r.name)} · ${esc(nice(s.date))}${time ? ` · ${time}` : ""}</p><nav class="nh-nav" aria-label="Other notes">${arrow(older, "back")}${arrow(newer, "next")}</nav></div>
     <h1>${esc(s.title)}</h1>
     <p class="rc-lede">${esc(s.worker)} · ${esc(s.mode)}${f.where ? `, ${esc(f.where)}` : ""}${s.kind === "support" ? ` · ${s.hasProof ? "Proof attached" : `<b class="warn-text">Talk only: no proof yet</b>${term("Talk only", "What does this mean?")}`}` : ""}</p><div class="nh-chips">${chips}</div></header>
-  <div class="visit-acts" role="toolbar" aria-label="Note actions">${btn("proof", "upload", "Add proof")}${btn("late", "note", "Correct this note")}${btn("share", "download", "Share or export")}</div>
+  <div class="visit-acts" role="toolbar" aria-label="Note actions">${btn("proof", "upload", "Add proof")}${btn("late", "note", "Correct this note")}${btn("share", "download", "Share or export")}${btn("rs", "person", `Summary for ${esc(name)}`)}</div>
   <div id="pn-proof" class="visit-panel" hidden>${proofForm(r, s.id)}</div>
   <div id="pn-late" class="visit-panel" hidden><form id="late" class="card"><h2>Correct this note</h2><div class="muted">The signed note is never changed. What you write here is added under it as a LATE ENTRY, with today's date, your name and the reason.</div>
     <label for="l-text">What to add or correct</label><textarea id="l-text" rows="3" required></textarea><div class="grid"><div><label for="l-why">Reason</label><input id="l-why" placeholder="e.g. Reference number added" required></div><div><label for="l-who">Your name</label><input id="l-who" value="${esc(r.worker)}"></div></div><div class="row"><button class="btn">Add late entry</button><button type="button" class="btn ghost" data-close="late">Cancel</button></div></form></div>
   <div id="pn-share" class="visit-panel" hidden>${exportCard(s)}${s.rms ? `<div class="card"><div class="muted">${icon("form", 16)} Copy for RMS is in <a href="#sec-rms" data-jump="sec-rms">Full RMS text</a>, near the end of the note.</div></div>` : ""}</div>
+  <div id="pn-rs" class="visit-panel" hidden></div>
   <div class="note-layout"><div class="note-grid${toc ? " has-toc" : ""}">${toc}<div class="note-body">${secs.map((x) => x.html).join("")}
   <details class="card ai-fold"${location.hash.endsWith("#ai") ? " open" : ""}><summary><span>${icon("spark", 20)} <b>Ask AI about this note</b></span><span class="pill AMBER">Advice only</span></summary>
     <div class="muted">The AI reads this note and ${esc(name)}'s file. It is advice for you to check, never part of the signed record.</div><div id="ask-bar"></div>${hasAnalysis ? analysisCard(a) : ""}</details>
@@ -590,6 +602,7 @@ async function visit(id, noteId) {
     ${Object.keys(s.typed ?? {}).length ? `<details><summary>What the worker typed before Write it out fully</summary>${Object.entries(s.typed).map(([k, t]) => `<div class="label">${esc(k)}</div><div>${esc(t)}</div>`).join("")}</details>` : ""}
     <div class="muted">The original is never changed. Corrections are added as a LATE ENTRY with today's date.</div></footer></div></div></div></div>`;
   visitFlags(app, r, noteId, () => visit(id, noteId));
+  if (!residentSummaryIn(app.querySelector("#pn-rs"), r, noteId)) app.querySelectorAll('#pn-rs,[data-panel="rs"]').forEach((x) => x.remove());
   rmsWire(!s.source && s.rms);
   const fold = app.querySelector(".ai-fold");
   if (s.source || (!fold.querySelector("#ask-bar").childElementCount && !hasAnalysis)) fold.remove(); // imported notes: no AI // no AI for this role and nothing to show
@@ -2288,7 +2301,7 @@ async function signPart(id) {
   drawSign();
   btn.onclick = async () => {
     try {
-      const { crmSummary, rms, planUpdate } = await api("/api/approve", { id, signedBy: sessionStorage.getItem("draftWorker") || user().name, tenantSig: tenantSig(), readBack: rb.ok ? { ok: true } : rb.change ? { change: rb.change, fixed: !!rb.fixed } : null });
+      const { crmSummary, rms, planUpdate, noteId } = await api("/api/approve", { id, signedBy: sessionStorage.getItem("draftWorker") || user().name, tenantSig: tenantSig(), readBack: rb.ok ? { ok: true } : rb.change ? { change: rb.change, fixed: !!rb.fixed } : null });
       sessionStorage.removeItem(rbKey);
       dropDraft(id);
       app.dataset.view = ""; app.oninput = app.onchange = null; app.pageOff?.abort(); app.signState = null;
@@ -2297,12 +2310,15 @@ async function signPart(id) {
       app.innerHTML = `<div class="done-page"><div class="done-card"><svg class="done-tick" width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" pathLength="1"/><path d="M7 12.5l3.2 3L17 9" pathLength="1"/></svg><h2 tabindex="-1">Note signed</h2><div class="muted">Signed at ${at}${r.session ? ` · ${esc(signClock(r.session.startedAt, new Date(), r.session.signWithinMins)?.state === "over" ? "after the time to sign" : "on time")}` : ""}</div></div>
         <section class="done-sec"><h3>What happens next</h3><ul class="done-list"><li>Your manager can see the note.</li><li>The next session's questions will be built from this note, for any worker.</li><li>Next steps you agreed are on ${fn}'s plan, with who and by when.</li><li>Signed notes are not changed. A fix is added as a LATE ENTRY, with who and when.</li></ul>
         ${planUpdate ? `<div class="plan-upd">${icon("map", 16)} ${esc(planUpdate)} <a href="#/residents/${id}/plan">See the plan</a></div>` : ""}</section>
+        <details class="done-sec rs-fold" hidden><summary><b>Summary for ${fn}</b> <span class="muted">Print it or save it for ${fn} to keep</span></summary><div></div></details>
         <section class="done-sec"><label class="label" for="crm">Short summary for the records system (CRM, the same as RMS)</label><textarea id="crm" rows="6">${esc(crmSummary || "")}</textarea><div class="row"><button type="button" class="btn ghost" id="copy">Copy summary</button><a class="btn quiet" href="#/residents/${id}/sessions">See all notes</a></div></section>
         ${rmsCard(rms)}
         <div class="vs-bar" role="group" aria-label="What next"><a class="btn quiet" href="#/today">Back to Today</a><p class="muted"></p><a class="btn vs-go" href="#/prep/${id}">Next week's Get ready ${icon("chevron", 20)}</a></div></div>`;
       rmsWire(rms);
       toast("Saved");
       app.querySelector(".done-card h2").focus();
+      const rsFold = app.querySelector(".rs-fold"); // the note as signed, read back from the server; it is on the visit page too
+      load().then(() => { rsFold.hidden = !residentSummaryIn(rsFold.querySelector("div"), find(id), noteId); }, () => {});
       const copy = app.querySelector("#copy"), box = app.querySelector("#crm");
       copy.onclick = async () => {
         try { await navigator.clipboard.writeText(box.value); copy.textContent = "Copied"; toast("Copied"); } catch { box.select(); copy.textContent = "Selected: press Ctrl+C"; }

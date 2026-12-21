@@ -255,7 +255,7 @@ export function todoView(el, r, reload) {
 // ---------- Exports: one session or the filtered list. Built here from the stored records, never changing them. ----------
 const EXP_BUTTONS = `<button type="button" data-exp="summary">Copy summary</button><button type="button" data-exp="pdf">Download PDF</button><button type="button" data-exp="csv">Download CSV</button><button type="button" data-exp="text">Download text (.txt)</button>`;
 const anon = () => user().role === "rsl";
-const logExport = (r, what, format) => post("/api/export-log", { id: r.id, what, format }).catch(() => {}); // the export itself never waits on the log
+export const logExport = (r, what, format) => post("/api/export-log", { id: r.id, what, format }).catch(() => {}); // the export itself never waits on the log
 function download(name, text, type) {
   const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([text], { type })), download: name });
   document.body.append(a);
