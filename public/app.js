@@ -93,6 +93,7 @@ import { museKey, museMode, MODES as MUSE_MODES } from "/muse.js";
 import { STEP_INFO, stepInfo, coachHint } from "/pagectx.js";
 import { explain, say } from "/words.js";
 import { fold, foldUser } from "/fold.js";
+import { REF_KINDS, REF_STATUS, REF_PILL, cleanReferrals, refMissing, refLine } from "/taps.js";
 import { watchLone, outNowCard, loneWorkPage } from "/lonework.js"; // lone working: visits, overdue checks, Help, alerts
 import { reqMark, reqBanner, requestsCard, requestsTab, wireRequestsTab, raiseDialog, requestsPage } from "/requestsview.js";
 const app = document.getElementById("app");
@@ -553,8 +554,9 @@ async function visit(id, noteId) {
     : `<div class="${kind === "support" ? "warn-text" : "muted"}">No next step recorded${kind === "missed" ? " for a missed visit" : ""}.</div>`);
   sec("plan", "Plan updated", s.planUpdate ? `<div class="plan-upd">${icon("map", 16)} ${esc(s.planUpdate)} <a href="#/residents/${id}/plan">See the plan</a></div>` : "");
   sec("last", "Followed up from last time", (s.followUps ?? []).map((x) => `<div class="row between"><span>${esc(x.text)} <span class="muted">· agreed ${esc(nice(x.from))}</span>${x.cameOf ? `<br>${esc(x.cameOf)}` : ""}${x.reason ? `<br><span class="muted">Dropped because: ${esc(x.reason)}</span>` : ""}</span><span class="pill ${{ done: "GREEN", dropped: "AMBER" }[x.status] ?? "soft"}">${{ done: "Done", partly: "Partly: carried forward", no: "Not done: carried forward", dropped: "Dropped" }[x.status] ?? "Carried forward"}</span></div>`).join(""));
-  sec("acts", "Actions", s.actions.length ? `${s.actions.map((x) => `<div class="row between"><span>${esc(x.text)} <span class="muted">· ${esc(x.who)}, ${esc(nice(x.when))}</span></span><span class="pill ${statusPill[x.status]}">${esc(x.status)}</span></div>`).join("")}${s.proofMissing ? `<div class="warn-text"><b>Proof missing:</b> actions are marked done but no proof is attached.</div>` : ""}` : "");
-  sec("linked", "Referrals, appointments, applications", (s.linked ?? []).map((x) => `<div>• ${esc(x)}</div>`).join(""));
+  const refs = s.actions.filter((x) => x.ref), acts = s.actions.filter((x) => !x.ref); // referrals have their own part below
+  sec("acts", "Actions", acts.length ? `${acts.map((x) => `<div class="row between"><span>${esc(x.text)} <span class="muted">· ${esc(x.who)}, ${esc(nice(x.when))}</span></span><span class="pill ${statusPill[x.status]}">${esc(x.status)}</span></div>`).join("")}${s.proofMissing ? `<div class="warn-text"><b>Proof missing:</b> actions are marked done but no proof is attached.</div>` : ""}` : "");
+  sec("linked", "Referrals, appointments, applications", refs.map((x) => `<div class="row between"><span>${esc(x.text)}</span><span class="pill ${statusPill[x.status]}">${esc(REF_PILL[x.ref])}</span></div>`).join("") + (s.linked ?? []).map((x) => `<div>• ${esc(x)}</div>`).join(""));
   // The signed note word for word (sessions only: other entries are shown whole above). Opens when it has an open flag.
   const openFlag = (r.flags ?? []).some((x) => x.noteId === s.id && x.status === "open");
   if (parsed) secs.push({ k: "note", title: "Signed note, word for word", html: `<details class="card note-sec fold-sec" id="sec-note"${openFlag ? " open" : ""}><summary><h2>${icon("note", 20)} Signed note, word for word</h2></summary><div class="note-text">${esc(s.text)}</div>${s.aiAssisted ? `<div class="muted">AI-assisted, signed by ${esc(s.worker)}.</div>` : ""}</details>` });
@@ -1486,7 +1488,7 @@ const term = explain;
 // Tap to add common words; the worker finishes the sentence with the details (names, dates, reference numbers).
 const DID_CHIPS = ["Read a letter together", "Made a phone call together", "Filled in a form together", "Did the budget together", "Asked how they are doing", "Looked at the support plan goals"];
 const RDID_CHIPS = ["Made the call", "Filled in the form", "Brought the letter", "Checked their bank app", "Came to the office", "Listened, nothing more this time"];
-const OUT_CHIPS = ["Form sent", "Appointment booked", "Registered", "Referral made", "Bill paid", "Nothing changed yet"];
+const OUT_CHIPS = ["Form sent", "Appointment booked", "Registered", "Bill paid", "Nothing changed yet"];
 const NO_WORDS = [["They declined", "declined"], ["I did not ask", "not asked"], ["They could not answer", "unable to answer"]]; // the reasons the note knows (NOT_SAID, timeline.js)
 const tapChips = (field, list) => `<div class="chips tap" role="group" aria-label="Tap to add">${list.map((x) => `<button type="button" class="chip" data-for="${field}" data-chip="${esc(x)}">+ ${esc(x)}</button>`).join("")}</div>`;
 const deadline = (sess) => new Date(Date.parse(sess.startedAt) + TIMING.lateEntryHours * 36e5);
@@ -1588,6 +1590,8 @@ async function session(id, step = "") {
   const mic = `<div class="mic muted">${icon("info", 16)} Talk instead of typing: tap the microphone on your keyboard.</div>`;
   // From In the session (live.js): not-today and refused steps, offered as barriers and next steps to accept; the worker's own notes to look at.
   const lv = localDraft(id), told = String(lv.tell ?? lv.live?.tell ?? "").trim(), fromLive = lv.liveSuggest ?? { barriers: [], next: [] }, liveNotes = (lv.live?.caps ?? []).filter((c) => c.k === "note");
+  // Services already on this person's file: today's guide, then who they were referred to before.
+  const agencies = [...new Set([...(p.guide?.services ?? []).map((x) => x.name), ...r.notes.flatMap((n) => (n.actions ?? []).filter((x) => x.ref).map((x) => x.agency)).reverse()].filter(Boolean))].slice(0, 6);
   // One question per screen. Each screen's answer goes into the same fields as before, so the note, drafts and checks are unchanged.
   // Under each heading: why this step matters and what to do, in plain words.
   const INFO = Object.fromEntries(Object.keys(STEP_INFO).filter((k) => k !== "next" && k !== "sign").map((k) => { const x = stepInfo(k, esc(first)); return [k, [x.why, x.todo]]; })); // shared with the assistant (pagectx.js)
@@ -1619,6 +1623,12 @@ async function session(id, step = "") {
   ${scr("did", "What did you do together?", `<div class="muted">Step by step: calls, forms, referrals, reference numbers. Tap to add, then add the details.</div>${tapChips("sum", DID_CHIPS)}
     <label class="sr" for="sum">What you did together</label><textarea id="sum" rows="6" class="big"></textarea>${mic}${elBtn("sum", "did", "What you did")}
     ${liveNotes.length ? `<div class="card soft"><div class="label">Your notes from the session</div>${liveNotes.map((c) => `<div>• ${esc(c.text)}</div>`).join("")}<div class="muted">Only for you: add anything from them to the boxes in your own words.</div></div>` : ""}
+    <div class="card part" role="group" aria-labelledby="t-refs"><h2 id="t-refs">Referrals and appointments <span class="muted">(optional)</span></h2><div class="muted">Add each one with taps. One still waiting comes back at the next visit.</div><div data-refs></div>
+      <div class="label" id="t-rk">What is it?</div><div class="choices" role="group" aria-labelledby="t-rk">${Object.keys(REF_KINDS).map((k) => choice("refkind", k, k)).join("")}</div>
+      <label for="refag">Who with?</label>${agencies.length ? `<div class="chips tap" role="group" aria-label="Services on file">${agencies.map((x) => `<button type="button" class="chip" data-agency="${esc(x)}">${esc(x)}</button>`).join("")}</div>` : ""}<input id="refag" maxlength="80" placeholder="e.g. Job Centre">
+      <div class="label" id="t-rs">How does it stand?</div><div class="choices" role="group" aria-labelledby="t-rs">${Object.entries(REF_STATUS).map(([k, w]) => choice("refst", k, w)).join("")}</div>
+      <button type="button" class="btn ghost" id="ref-add">Add this one</button><div class="muted" id="ref-msg" role="status"></div>
+      <details class="add-more" data-more="linked"><summary>Type it instead (optional)</summary><label for="linked">Anything else about them: one per line, with the date sent and any reference</label><textarea id="linked" rows="2"></textarea></details></div>
 `)}
   ${scr("rdid", `What did ${esc(first)} do themselves?`, `${tapChips("rdid", RDID_CHIPS)}<label class="sr" for="rdid">What they did themselves</label><textarea id="rdid" rows="3" class="big"></textarea>${mic}${elBtn("rdid", "resident", "What they did themselves")}`)}
   ${scr("how", "How did it go?", `<div class="muted">Something you can check: "Registered for the course", not "could help".</div>${tapChips("outcome", OUT_CHIPS)}
@@ -1681,7 +1691,6 @@ async function session(id, step = "") {
       <div class="muted">The questions RMS asks. Answer any that came up.</div>${RMS_PROMPTS.map(([k, q]) => `<label for="rp-${k}">${esc(q)}</label><input id="rp-${k}">`).join("")}
       <div><label for="title">Session title</label><input id="title" placeholder="Left blank, the outcome is used"></div>
       <label for="acts">Actions done today (one per line)</label><textarea id="acts" rows="2"></textarea>
-      <label for="linked">Referrals, appointments, applications (one per line: what, agency, date sent, reference, response)</label><textarea id="linked" rows="2"></textarea>
       <div><label for="who">Your name (the note goes under it)</label><input id="who" value="${esc(me)}"></div></details>
     <details class="card cancel-sess"><summary>Started this session by mistake?</summary>
     <form id="cancel-form" class="stack"><div class="muted">Cancelling closes it without a note. It is logged with your name and the reason, and is never deleted. If the visit was planned but did not happen, <a href="#/attempt/${r.id}">record a missed visit</a> instead.</div>
@@ -1745,6 +1754,26 @@ async function session(id, step = "") {
   app.querySelectorAll('[name="wkind"]').forEach((x) => x.addEventListener("change", drawKind));
   $("#words").addEventListener("input", () => { if (wkind() === "none" && v("#words")) setKind("quote"); }); // the recap or a tap brought in their words after all
   drawKind();
+  // Referrals and appointments: added rows are kept in the draft (saved.refs). A whole row not added yet counts too, so nothing tapped is lost.
+  const refRow = () => ({ kind: ticked("refkind")[0], agency: v("#refag"), status: ticked("refst")[0] }), refList = () => cleanReferrals([refRow(), ...(saved.refs ?? [])]);
+  const drawRefs = () => {
+    const host = $("[data-refs]");
+    host.innerHTML = (saved.refs ?? []).length ? `<ul class="plain">${saved.refs.map((x, i) => `<li class="row between"><span>✓ ${esc(refLine(x))}</span><button type="button" class="btn ghost sm" data-ref-del="${i}" aria-label="Remove: ${esc(refLine(x))}">Remove</button></li>`).join("")}</ul>` : "";
+    host.querySelectorAll("[data-ref-del]").forEach((b) => (b.onclick = () => { saved.refs.splice(+b.dataset.refDel, 1); refsChanged("Removed."); }));
+    $('[data-more="linked"]').open ||= !!v("#linked");
+  };
+  const refsChanged = (say) => { saved.refs = cleanReferrals(saved.refs); saved.store(); drawRefs(); $("#ref-msg").textContent = say; $("[data-refs]").dispatchEvent(new Event("change", { bubbles: true })); $("#ref-add").focus({ preventScroll: true }); };
+  app.querySelectorAll("[data-agency]").forEach((b) => (b.onclick = () => { $("#refag").value = b.dataset.agency; $("#refag").dispatchEvent(new Event("input", { bubbles: true })); }));
+  $("#ref-add").onclick = () => {
+    const x = refRow(), miss = refMissing(x);
+    if (miss) return ($("#ref-msg").textContent = miss);
+    const same = (saved.refs ?? []).filter((y) => !(y.kind === x.kind && y.agency.toLowerCase() === x.agency.toLowerCase())); // the same one again: the newest answer counts
+    saved.refs = [...same, x];
+    app.querySelectorAll('[name="refkind"], [name="refst"]').forEach((el) => (el.checked = false)); $("#refag").value = "";
+    for (const k of ["refkind", "refst", "refag"]) delete saved[k];
+    refsChanged(`Added: ${refLine(cleanReferrals([x])[0])}.`);
+  };
+  drawRefs();
   liveWording(app);
   const drawWhen = () => {
     if (v("#len") && !$("#tm0").value && !("tm0" in saved)) { $("#tm0").value = v("#len"); $("#tm0").dispatchEvent(new Event("change", { bubbles: true })); } // time on the main risk = the whole length, until changed
@@ -1824,7 +1853,7 @@ async function session(id, step = "") {
       timeOn: timeOnFrom([0, 1, 2].map((k) => ({ what: v(`#ta${k}`) || (+v(`#tm${k}`) ? ticked("risk")[k] || ticked("risk")[0] || "Support" : ""), mins: +v(`#tm${k}`) || 0 })).filter((t) => t.what || t.mins), len, ticked("risk")[0]), stepResults: saved.stepResults ?? lv.stepResults ?? [], outcome: v("#outcome"), outcomeStatus: ticked("ostat")[0] || "Outcome achieved",
       aiAddedWords: Math.max(0, saved.aiAdded?.sum ?? 0), aiAdded: Object.fromEntries(SESSION_RULES.boxes.filter((x) => saved.aiAdded?.[x.el]).map((x) => [x.key, saved.aiAdded[x.el]])),
       typed: Object.fromEntries(Object.entries(saved.typed ?? {}).map(([f, t]) => [f === "sum" ? "What we did" : f === "outcome" ? "What came out of it" : /^q\d/.test(f) ? qs[+f.slice(1)]?.text ?? f : app.querySelector(`[data-el="${f}"]`)?.dataset.label ?? f, t])), gapAnswers: saved.gapAnswers ?? [],
-      actions: v("#acts").split("\n").filter((x) => x.trim()).map((text) => ({ text: text.trim(), status: "done" })), followUps, nextSteps, linked: v("#linked") };
+      actions: v("#acts").split("\n").filter((x) => x.trim()).map((text) => ({ text: text.trim(), status: "done" })), followUps, nextSteps, referrals: refList(), linked: v("#linked") };
   }
   // One page. The URL can name a part (#/session/id/how, from older links, the checklist and the assistant): it opens there.
   const SCREENS = PARTS, SCREEN_OF = Object.fromEntries(["date", "visit", "present", "risk", "goal", "time", "presented", "home", "safeguarding", "did", "didWords", "resident", "residentWords", "sgWords", "words", "next", "proof"].map((k) => [k, partOf(k)]));
@@ -1878,7 +1907,7 @@ async function session(id, step = "") {
   }));
   // One line on each closed part, so the page reads like the note before it is written.
   const PREVIEW = {
-    did: () => v("#sum"), rdid: () => v("#rdid"), how: () => [v("#outcome"), v("#barriers") && `Got in the way: ${v("#barriers")}`].filter(Boolean).join(" · "),
+    did: () => [v("#sum"), ...refList().map(refLine)].filter(Boolean).join(" · "), rdid: () => v("#rdid"), how: () => [v("#outcome"), v("#barriers") && `Got in the way: ${v("#barriers")}`].filter(Boolean).join(" · "),
     say: () => (wkind() === "none" ? (ticked("wnone")[0] ? `No quote today: ${ticked("wnone")[0]}` : "") : v("#words") ? (wkind() === "own" ? `In your words: ${v("#words")}` : `“${v("#words")}”`) : `${qs.filter((_, i) => v(`#q${i}`)).length} of ${qs.length} answers, no quote yet`),
     seem: () => [ticked("presented").join(", "), v("#home"), feltLine(first, { pick: ticked("felt")[0], words: v("#feltw") })].filter(Boolean).join(" · "),
     safe: () => ({ none: "No worries", concern: `Worry: ${v("#sgnote") || "say what it is"}` })[ticked("sg")[0]] ?? "",
