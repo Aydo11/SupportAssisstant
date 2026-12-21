@@ -352,3 +352,5 @@ body:has(.vs-bar) .asst-fab{bottom:calc(96px + env(safe-area-inset-bottom))}
 .live .lv-cap.lv-asst:hover{background:var(--brand-hover)}
 .live .lv-cap.lv-asst svg{width:22px;height:22px}
 .live .lv-more-menu>.lv-cap.lv-asst{justify-content:flex-start;margin-bottom:4px;padding:0 16px}
+/* Long notes wrap in "Captured so far" instead of widening the page. */
+.live .lv-tl,.live .lv-rail{min-width:0;max-width:100%}.live .lv-tl li{white-space:normal;overflow-wrap:anywhere;max-width:100%}
