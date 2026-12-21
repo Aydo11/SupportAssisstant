@@ -36,13 +36,15 @@ export function splitQuote(said = "", now = "") {
 // safeguarding check, and agreeing the next step last. Every guide step and every Get ready question is a task.
 const opening = (q) => q?.forRisk === "Last time's next step" || /^Last time (you|we)\b|check-in|how (are|have) things/i.test(q?.text ?? "");
 // Today's focus: the step just before agreeing the next step (the main piece of work), or the only one.
-export const focusStep = (steps) => (steps.length >= 3 ? steps.length - 2 : 0);
+// A Write your own guide says which steps are today's focus: the last of them.
+export const focusStep = (steps) => { const k = steps.findLastIndex((x) => x?.stage === "focus"); return k >= 0 ? k : steps.length >= 3 ? steps.length - 2 : 0; };
 export function liveTasks(steps = [], questions = []) {
   const qs = questions.map((q, k) => ({ id: `q${k}`, kind: "ask", k, title: q?.text ?? String(q) }));
-  const st = steps.map((x, i) => ({ id: `s${i}`, kind: "step", i, title: x.title, ...(i === focusStep(steps) && { required: true, focus: true }) }));
+  const st = steps.map((x, i) => ({ id: `s${i}`, kind: "step", i, title: x.title, ...(x.stage && { stage: x.stage }), ...(i === focusStep(steps) && { required: true, focus: true }) }));
   let last = st.length > 1 ? st.pop() : null, head = st.length > 1 ? [st.shift()] : [];
   // No doubles: the "Agree what's next" card (added by every caller) is the next step, and a "Last time…" question is the check on last time's step.
   if (last && !last.focus && /next step/i.test(last.title)) last = null;
+  if (last?.stage === "focus") { st.push(last); last = null; } // Write your own: a focus step stays with today's focus
   if (head[0] && !head[0].focus && /last time/i.test(head[0].title) && questions.some((q) => q?.forRisk === "Last time's next step" || /^Last time (you|we)\b/i.test(q?.text ?? ""))) head = [];
   return [...head, ...qs.filter((t) => opening(questions[t.k])), ...qs.filter((t) => !opening(questions[t.k])), ...st,
     { id: "sg", kind: "safe", title: "Safeguarding check", required: true }, ...(last ? [last] : [])];

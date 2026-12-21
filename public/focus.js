@@ -7,6 +7,14 @@ import { TOPICS, topicOf } from "./guide.js";
 
 export const OVERDUE_DAYS = 14; // a risk of 5+ not worked on this long must be offered
 export const MAX_OPTIONS = 3;
+// Today's focus, for every stage of the session: the one the worker wrote (Write your own) wins over the plan's main focus.
+// r: the file with its Get ready (r.prep). risk and goal: what the focus is linked to ("" when none).
+export const todayFocus = (r) => {
+  const p = r?.prep ?? {}, c = p.choice?.custom;
+  return c ? { title: c.title, risk: c.risk || "", goal: c.goal || "", custom: c } : { title: String(p.mainFocus ?? ""), risk: p.choice?.risk ?? "", goal: "", custom: null };
+};
+// One line for the AI: today's focus and what it is linked to. "" with no Get ready.
+export const focusLine = (r) => { const f = todayFocus(r); return f.title ? `TODAY'S FOCUS: ${f.title}${f.custom ? ` (written by the worker; ${f.custom.linked || "not linked to the plan"})` : f.risk ? ` (risk: ${f.risk})` : ""}` : ""; };
 const days = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
 const same = (a, b) => !!key(a) && key(a) === key(b);
 const riskIn = (r, text) => resolveRisk(r.risks, text, true);

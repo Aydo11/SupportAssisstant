@@ -59,7 +59,7 @@ import { residentsList, dialog } from "/residentsview.js";
 import { stayLine, stayLength, plans, planWeek } from "/stay.js";
 import { REASONS as SWAP_REASONS, swapWeeks, swapProblems, timesSwapped, REVIEW_AFTER, HIGH, MAX_CHECK_INS } from "/swap.js";
 import { intakePage } from "/intake.js";
-import { focusOptions, overdueRisks, chosenLine } from "/focus.js";
+import { focusOptions, overdueRisks, chosenLine, todayFocus } from "/focus.js";
 import { ownOption, ownBox, wireOwn } from "/builderview.js";
 import { PARTS, GROUPS, partOf, partFor, redirectFor, writeUpGaps, partStatus, tidyPreview, signLeft as signReasons, nextMove, nextQuestions, timeOnFrom, sentenceSource, noteSources, partInPlace, partHints, gapBoxes, goLabel, pathSteps } from "/writeup.js";
 import { draftWarnings, SAFE_STEPS } from "/aicore.js";
@@ -963,7 +963,7 @@ function lastTimeCard(r, p) {
       ${moved.length ? `<li><b>Movement:</b> ${moved.map((w) => `${esc(w.area)} ${{ better: "↑ better", same: "→ same", worse: "↓ worse" }[w.moved]}`).join(", ")}</li>` : ""}
       ${(a?.concerns ?? []).map((c) => `<li class="warn-text"><b>Concern:</b> ${esc(c.text)}</li>`).join("")}
     </ul>
-    <div class="focus-today"><span class="label">Focus today</span> <b>${esc(a?.nextFocus || p.mainFocus)}</b></div>
+    <div class="focus-today"><span class="label">Focus today</span> <b>${esc((!p.choice?.custom && a?.nextFocus) || todayFocus(r).title)}</b></div>
     ${a ? `<div class="muted">From the AI review of the signed note: check this.</div>` : ""}</div>`;
 }
 // Handover in a few lines, so anyone picking up the visit gets it in 20 seconds. From the signed note; nothing new is written.
@@ -1062,7 +1062,7 @@ async function prep(id, choice) {
   const fl = r.archived ? [] : flags(r);
   // Laid out as the approved mockup (mockups/redesign/visit.html, ready-phone and ready-laptop); everything else is folded under More before you go.
   const today = isoToday(), dl = (d, o) => new Date(d).toLocaleDateString("en-GB", o), fn = esc(first(r)), qs = readyQuestions(openItems(r), p.questions, ASK_MAX, first(r));
-  const risks = [...r.risks].sort((a, b) => b.score - a.score), lvl = (k) => (k.score >= 7 ? ["red", "High"] : k.score >= 4 ? ["amber", "Medium"] : ["green", "Low"]);
+  const own = todayFocus(r).custom?.risk, risks = [...r.risks].sort((a, b) => (b.name === own) - (a.name === own) || b.score - a.score), lvl = (k) => (k.score >= 7 ? ["red", "High"] : k.score >= 4 ? ["amber", "Medium"] : ["green", "Low"]);
   const steps = openItems(r), ini = (w) => esc(String(w || "?").split(/\s+/).map((x) => x[0]).join("").slice(0, 2).toUpperCase());
   const dueSt = (x) => (!x.due ? ["plain", "Not heard yet"] : x.due === today ? ["amber", "Due today"] : x.due < today ? ["red", `Late · ${daysBetween(x.due, today)} day${daysBetween(x.due, today) === 1 ? "" : "s"}`] : ["plain", `Due ${dl(x.due, { weekday: "short", day: "numeric", month: "short" })}`]);
   const more = moreQuestions(openItems(r), p.questions, first(r));
@@ -1546,7 +1546,7 @@ async function session(id, step = "") {
   if (!p) return (location.hash = `#/prep/${id}`);
   r = await startSession(r);
   const first = r.name.split(" ")[0], carried = openItems(r), sess = r.session, after = daysBetween(sess.date, isoToday());
-  const focus = `${p.mainFocus}`.toLowerCase(), mainRisk = r.risks.find((k) => k.name === p.choice?.risk) ?? r.risks.find((k) => focus.includes(k.name.split(" ")[0].toLowerCase().replace(/s$/, "")));
+  const tf = todayFocus(r), focus = tf.title.toLowerCase(), mainRisk = r.risks.find((k) => k.name === tf.risk) ?? r.risks.find((k) => focus.includes(k.name.split(" ")[0].toLowerCase().replace(/s$/, "")));
   const fw = new Set(focus.match(/[a-z]{4,}/g) ?? []), nearFocus = (g) => (g.toLowerCase().match(/[a-z]{4,}/g) ?? []).filter((w) => fw.has(w)).length >= 3; // today's focus is this goal
   const goals = goalsOf(r), goalRisk = (g) => r.goals?.find((x) => x.text === g)?.risk, qs = readyQuestions(carried, p.questions, ASK_MAX, first); // the same questions as Get ready and the session screen
   // Defaults the worker can change: start = when they pressed Start, length = time since (one visit's worth), place = last session's.
@@ -1568,7 +1568,7 @@ async function session(id, step = "") {
   const HINT = partHints(first);
   const scr = (k, q, body) => `<details class="card wu-sec" data-scr="${k}"><summary><span class="wu-head"><b>${TITLE[k]}</b><span class="wu-hint muted">${esc(HINT[k])}</span><span class="wu-prev muted" data-prev></span><span class="wu-need" data-need></span></span><span class="wu-state" data-state></span></summary>
     <div class="stack wu-body"><div class="wu-q">${q}</div>${INFO[k] ? `<details class="scr-info"><summary>Why and what to do</summary><div><b>Why:</b> ${INFO[k][0]}</div><div><b>What to do:</b> ${INFO[k][1]}</div></details>` : ""}<div class="coach" role="note" hidden></div>${body}</div></details>`;
-  const stage = stageForTab("session", step, lv.stage), sctx = { first, focus: p.mainFocus, me };
+  const stage = stageForTab("session", step, lv.stage), sctx = { first, focus: tf.title, me };
   // Laid out as the approved mockup (mockups/redesign/writeup.html): Back, who and Saved; Tell me, Check, Sign; the title. The 8-stage bar and How this works are under More at the bottom.
   app.innerHTML = `<div class="vs-fm"><a class="vs-fm-back" href="${lv.live ? `#/live/${id}/felt` : `#/prep/${id}`}">${icon("back")}<span>Back</span></a><div class="vs-fm-who"><b>${esc(r.name)}</b><span>Write-up · ${esc(new Date(sess.date).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }))}</span></div><div class="vs-fm-saved" id="vs-fm-saved"></div></div>
   <div class="vs-tline">${visitLine({ m: Math.max(0, Math.round((Date.now() - Date.parse(sess.startedAt)) / 6e4)), start: sess.startedAt, cur: "write", total: sess.signWithinMins || 90 })}</div>
@@ -1644,7 +1644,7 @@ async function session(id, step = "") {
       <label for="interp">Interpreter's name (if used)</label><input id="interp">
       <div class="label">Time on each part</div><div class="muted">Filled in from the length. Change it if you split the time.</div>${timeRow(0)}${timeRow(1)}${timeRow(2)}</div></details></div>
     <div class="card" role="group" aria-labelledby="t-risk"><div class="label" id="t-risk">Worked on</div> ${term("risk", `What is ${codeOr("risk", r)}?`)}<div class="choices">${r.risks.map((k) => tick("risk", k.name, k === mainRisk)).join("")}</div>
-      ${goals.length ? `<div class="label">Support plan goals</div> ${term("plan", `What is ${codeOr("plan", r)}?`)}<div class="choices">${goals.map((g) => tick("goal", g, (mainRisk && goalRisk(g) === mainRisk.name) || lastSup?.goals?.includes(g) || nearFocus(g))).join("")}</div>` : ""}</div>
+      ${goals.length ? `<div class="label">Support plan goals</div> ${term("plan", `What is ${codeOr("plan", r)}?`)}<div class="choices">${goals.map((g) => tick("goal", g, tf.custom ? g === tf.goal || (mainRisk && goalRisk(g) === mainRisk.name) : (mainRisk && goalRisk(g) === mainRisk.name) || lastSup?.goals?.includes(g) || nearFocus(g))).join("")}</div>` : ""}</div>
     <details class="card"><summary>More (optional)</summary>
       <div class="muted">The questions RMS asks. Answer any that came up.</div>${RMS_PROMPTS.map(([k, q]) => `<label for="rp-${k}">${esc(q)}</label><input id="rp-${k}">`).join("")}
       <div><label for="title">Session title</label><input id="title" placeholder="Left blank, the outcome is used"></div>
