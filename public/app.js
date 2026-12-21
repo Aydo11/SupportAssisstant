@@ -3,7 +3,7 @@ import { downloadPdf, downloadCsv, downloadHtmlPdf, htmlToBlocks } from "/pdfwri
 import { actionState } from "/todo.js";
 import { battery, quarters } from "/plan.js";
 import { renderJourney, journeyScale, stopsFor } from "/journey.js";
-import { noteWordCount, quarterScores, PRESENTED, MET_AT, overdueText, complianceChecklist, handoverLines, readyQuestions, ownWords, sessions, timeline, filterRows, alerts, openItems, workerStats, groupFor, OUTCOMES, canWriteNote, goalsOf, daysBetween, signProblem, agreedSteps, TIMING, signedLine, onTime, hoursMins, signClock, signedOnTime, writtenLabel, writtenDay, pastReminder, SESSION_RULES, wordCount, wordsNote, boxRule, sessionDateProblem, nextSessionDate, addDays, dayWords, roundTo5, prefTimes, calendarFlags, whenWords, endTime, sinceContact, notSeenForAWeek, contactCounts, contactLate, contactEvery, shortDate, moreQuestions, ASK_MAX, doneAlone } from "/timeline.js";
+import { noteWordCount, quarterScores, PRESENTED, MET_AT, overdueText, complianceChecklist, handoverLines, readyQuestions, ownWords, sessions, timeline, filterRows, alerts, openItems, workerStats, groupFor, OUTCOMES, canWriteNote, goalsOf, daysBetween, signProblem, agreedSteps, TIMING, signedLine, onTime, hoursMins, signClock, signedOnTime, writtenLabel, writtenDay, pastReminder, SESSION_RULES, wordCount, wordsNote, boxRule, sessionDateProblem, nextSessionDate, notSaid, notSaidLine, addDays, dayWords, roundTo5, prefTimes, calendarFlags, whenWords, endTime, sinceContact, notSeenForAWeek, contactCounts, contactLate, contactEvery, shortDate, moreQuestions, ASK_MAX, doneAlone } from "/timeline.js";
 import { dateField, timeField, lengthField, wirePickers } from "/datepick.js";
 import { CSV_COLUMNS } from "/exportlog.js";
 import { WELFARE_TAPS, WELFARE_LINES, CALL_QUESTIONS } from "/welfare.js";
@@ -496,6 +496,10 @@ function residentSummaryIn(el, r, noteId) {
   return true;
 }
 
+// One proof as a picture (or its file type) with its name; a tap opens the viewer over the page.
+const thumbHtml = (r, p, s) => { const url = p.file ? `/api/proof-file?id=${encodeURIComponent(r.id)}&file=${encodeURIComponent(p.file)}` : ""; const img = p.file && (p.type?.startsWith("image/") || /\.(png|jpe?g|gif|webp)$/i.test(p.file));
+    return `<a class="thumb" ${url ? `href="${esc(url)}"${viewAttrs(p.name, proofMeta(r, p, s))}` : 'role="img"'} aria-label="${esc(p.name)}">${img ? `<img src="${esc(url)}" alt="" loading="lazy">` : `<span class="thumb-doc">${/\.pdf$/i.test(p.name) ? "PDF" : "File"}</span>`}<span class="thumb-name">${esc(p.name)}</span></a>`; };
+
 // ---------- One note in full ----------
 // A summary header, a sticky bar of actions, then every part of the record in labelled sections (notepage.js finds the facts).
 // Empty sections are left out, except Proof and Next steps, which say what is missing. AI advice is folded away after the record.
@@ -555,9 +559,7 @@ async function visit(id, noteId) {
   sec("worked", "Risks and goals worked on", worked);
   sec("time", "Time on each area", f.time.length ? `<ul class="note-time">${f.time.map(([what, mins]) => `<li><span>${esc(what)}</span>${mins ? `<b>${esc(mins)}</b>` : ""}</li>`).join("")}</ul>` : "");
   // Proof: always shown, with thumbnails
-  const thumb = (p) => { const url = p.file ? `/api/proof-file?id=${encodeURIComponent(r.id)}&file=${encodeURIComponent(p.file)}` : ""; const img = p.file && (p.type?.startsWith("image/") || /\.(png|jpe?g|gif|webp)$/i.test(p.file));
-    return `<a class="thumb" ${url ? `href="${esc(url)}"${viewAttrs(p.name, proofMeta(r, p, s))}` : 'role="img"'} aria-label="${esc(p.name)}">${img ? `<img src="${esc(url)}" alt="" loading="lazy">` : `<span class="thumb-doc">${/\.pdf$/i.test(p.name) ? "PDF" : "File"}</span>`}<span class="thumb-name">${esc(p.name)}</span></a>`; };
-  sec("proof", `Proof${s.kind === "support" && !s.hasProof ? ` <span class="pill AMBER">Talk only</span>` : ""}`, s.proofs.length ? `<div class="thumbs">${s.proofs.map(thumb).join("")}</div>${s.proofs.map((p) => proofLine(r, p, s)).join("")}`
+  sec("proof", `Proof${s.kind === "support" && !s.hasProof ? ` <span class="pill AMBER">Talk only</span>` : ""}`, s.proofs.length ? `<div class="thumbs">${s.proofs.map((p) => thumbHtml(r, p, s)).join("")}</div>${s.proofs.map((p) => proofLine(r, p, s)).join("")}`
     : s.proof ? `<div>Noted: ${esc(s.proof)} <span class="muted">(no file attached)</span></div>` : `<div class="${s.kind === "support" ? "warn-text" : "muted"}">No proof yet.${canAdd() ? " Tap Add proof to upload a letter, photo or screenshot." : ""}</div>`);
   // Next steps: always shown
   sec("next", "Next steps", s.nextSteps.length ? `<ul class="note-steps">${s.nextSteps.map((x) => `<li><b>${esc(x.text)}</b><span class="muted">${x.who ? `${esc(x.who)}` : "Who: not given"} · ${x.due ? `by ${esc(nice(x.due))}` : "no date"}${x.idea ? ` · ${esc(ideaLabel(x.idea, first(r), s.worker))}` : ""}${SIZES[x.size] ? ` · ${SIZES[x.size]}` : ""}</span></li>`).join("")}</ul>${s.readBack ? `<div>${icon("check", 16)} ${esc(readBackLine(first(r), s.readBack))}</div>` : ""}<div class="muted">These carry forward into each Get ready until done or dropped with a reason.</div>`
@@ -2188,6 +2190,18 @@ const wireDemos = (root) => root.querySelectorAll("[data-demo]").forEach((b) => 
 
 // ---------- Check and sign: the bottom of the Write up and sign page, once the full note is written ----------
 const NO_GOAL = "None of these today";
+// On Sign: the note, their exact words and the proof side by side, so all three are confirmed in one place. Folded on a phone; on a wider
+// screen it is open but scrolls inside itself, so the page stays as short.
+function reviewCard(r, d) {
+  const i = d.input, fn = first(r), files = (i.proofFiles ?? []).map((file, k) => r.proofs.find((p) => p.file === file) ?? { file, name: i.proofNames?.[k] ?? "Proof" }), waiting = (live[r.id]?.proofQueued ?? []).map((f) => f.name);
+  const words = [i.words, i.wentWell, i.felt?.words].map((x) => String(x ?? "").trim()).filter((x) => x && !notSaid(x)), no = notSaid(i.words);
+  const proof = [files.length && `<div class="thumbs" data-viewer-list>${files.map((p) => thumbHtml(r, p, null)).join("")}</div>`, i.proof && `<div>Noted: ${esc(i.proof)}</div>`, waiting.length && `<div>Kept on this phone, not sent yet: ${waiting.map(esc).join(", ")}</div>`].filter(Boolean);
+  const n = files.length + waiting.length + (i.proof ? 1 : 0);
+  return `<details class="card sign-look"${matchMedia("(min-width: 900px)").matches ? " open" : ""}><summary><b>Check the note, ${esc(fn)}'s words and the proof</b> <span class="muted">${words.length ? plural(words.length, "quote") : "No quote"} · ${n ? plural(n, "proof") : "no proof"}</span></summary>
+    <div class="sl-cols"><div class="sl-note" tabindex="0" role="region" aria-label="The note">${d.note.sections.map((s) => `<h4>${esc(s.heading)}</h4><p>${esc(s.text)}</p>`).join("")}<h4>Next step</h4><p>${agreedSteps(d).map((x) => esc([x.text, x.who, x.due && `by ${nice(x.due)}`].filter(Boolean).join(" · "))).join("<br>") || "None agreed"}</p></div>
+    <div class="sl-side" tabindex="0" role="region" aria-label="${esc(fn)}'s words and the proof"><h4>What ${esc(fn)} said, word for word</h4>${words.map((x) => `<blockquote class="quote"><p>${esc(x)}</p></blockquote>`).join("") || `<p class="muted">${no ? esc(notSaidLine(fn, no)) : "None written down"}.</p>`}
+      <h4>Proof</h4>${proof.join("") || '<p class="warn-text">No proof yet, so this counts as talk only.</p>'}</div></div></details>`;
+}
 async function signPart(id) {
   const host = app.querySelector("#sign-host");
   if (!host) return;
@@ -2225,6 +2239,7 @@ async function signPart(id) {
   ${ADVICE}</div>
   <div class="stack" data-stage-part="sign"${app.dataset.stage !== "sign" ? " hidden" : ""}>
   <h2 class="sign-h">Sign</h2>
+  ${reviewCard(r, d)}
   <details class="card"><summary><b>Short summary for the records system</b></summary><div class="muted">This short version is copied into the records system (CRM, the same place as RMS). Check it too. ${explain("CRM")}</div><div class="crm-text">${esc(note.crmSummary || "No summary.")}</div></details>
   ${rbCard}
   <div class="card"><h3>${esc(first(r))}'s signature</h3><div class="muted">Read it back to ${esc(first(r))} first, then ask them to sign with a finger or the mouse.${d.input.how && modeOf(d.input.how) !== "In Person" ? " Not needed for a phone or video session." : ""}</div>
