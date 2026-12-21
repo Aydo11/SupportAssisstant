@@ -109,6 +109,7 @@ let progCache = null; // the Progress team view rows, rebuilt after any save
 let caseCache = null; // the Residents list rows (caseRows), rebuilt after any save
 let reqIx = null; // record requests by tenant, their events by request, and the RSL's batch lists: rebuilt after any save
 let crowdCache = null; // every file as the audits read it (people()), rebuilt after any save
+let lastCrowd = null; // the one before: files that are exactly the same keep their place, so what was worked out from them is reused
 // only: which used keys to write. Saved inside one transaction, so a crash never leaves half a save.
 const flush = (only = () => true) => { const set = used.getStore() ?? loose, keys = [...set].filter(only); disk.write(peek, keys, residents); if (set === loose) keys.forEach((k) => loose.delete(k)); };
 const writeStore = () => flush((k) => !disk.isResident(k)); // sign-ins and the access log: only those lists change, so the worked-out pages are kept
@@ -574,12 +575,19 @@ const CLOSE = /^([01]\d|2[0-3]):[0-5]\d$/.test(process.env.DAY_CLOSE ?? "") ? pr
 // since upload makes a fresh list.
 const people = (me, fresh = false) => {
   if (!crowdCache) {
-    const cur = current(), all = cur.map((r) => ({ r: { ...r, notes: allNotes(r), proofs: allProofs(r) }, session: state(r.id).session ?? null, draftRag: state(r.id).draft?.audit?.rag ?? null, audit: state(r.id).audit ?? null }));
-    crowdCache = { cur, all, mine: new Map(), sigs: all.map(({ r }) => r.proofs.filter((p) => "verified" in p).map((p) => (p.verified ? 1 : 0)).join("")) };
+    const cur = current(), made = cur.map((r) => ({ r: { ...r, notes: allNotes(r), proofs: allProofs(r) }, session: state(r.id).session ?? null, draftRag: state(r.id).draft?.audit?.rag ?? null, audit: state(r.id).audit ?? null }));
+    // A fingerprint, not a comparison: saved records are changed in place, so an old copy would change with them.
+    const marks = made.map((e) => createHash("sha1").update(JSON.stringify(e)).digest("base64")), old = new Map(lastCrowd?.all.map((e, i) => [lastCrowd.marks[i], e]));
+    const kept = made.map((e, i) => old.get(marks[i]) ?? e), same = !!lastCrowd && kept.length === lastCrowd.all.length && kept.every((e, i) => e === lastCrowd.all[i]);
+    const all = same ? lastCrowd.all : kept;
+    crowdCache = lastCrowd = { cur, all, marks, was: same ? lastCrowd.mine : null, mine: new Map(), sigs: all.map(({ r }) => r.proofs.filter((p) => "verified" in p).map((p) => (p.verified ? 1 : 0)).join("")) };
     fresh = true;
   }
   const { cur, all, mine, sigs } = crowdCache, key = me ? `${me.role}|${me.name}` : "";
-  if (!mine.has(key)) { const ix = cur.map((_, i) => i).filter((i) => !me || me.see(cur[i])); mine.set(key, { ix, list: ix.length === all.length ? all : ix.map((i) => all[i]) }); }
+  if (!mine.has(key)) {
+    const ix = cur.map((_, i) => i).filter((i) => !me || me.see(cur[i])), w = crowdCache.was?.get(key);
+    mine.set(key, w && w.ix.length === ix.length && w.ix.every((x, k) => x === ix[k]) ? w : { ix, list: ix.length === all.length ? all : ix.map((i) => all[i]) });
+  }
   const { ix, list } = mine.get(key);
   if (!fresh && ix.some((i) => proofsNow(cur[i]) !== sigs[i])) { crowdCache = null; return people(me, true); }
   return list;

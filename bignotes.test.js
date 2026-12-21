@@ -88,3 +88,14 @@ test("a proof changed after upload still shows at once: its fingerprint is check
   writeFileSync(join(dir, "uploads", "bn0", "proofs", "proof-0.png"), "changed after upload");
   assert.equal((await proof()).verified, false);
 });
+
+test("a proof changed after upload still shows at once in the worker's audit, though unchanged files reuse their results", async () => {
+  const score = async () => { const r = await get("alex.reid", `/api/worker?w=${encodeURIComponent(WORKERS[1 % WORKERS.length])}`); assert.equal(r.status, 200, r.text.slice(0, 200)); return JSON.parse(r.text).residents.find((x) => x.rid === "bn1"); };
+  const before = await score();
+  writeFileSync(join(dir, "uploads", "bn1", "proofs", "proof-0.png"), "changed after upload");
+  const now = await score();
+  assert.equal(now.rag, "RED");
+  assert.ok(now.total < before.total, `${before.total} to ${now.total}`);
+  await post("alex.reid", "/api/views", { op: "save", name: "Test view", q: "filter=attention" });
+  assert.deepEqual(await score(), now, "the same after an unrelated save");
+});
