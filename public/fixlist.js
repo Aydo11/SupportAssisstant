@@ -27,9 +27,9 @@ export function gatherProblems(d, flags = [], name = "the resident") {
     add(0, { ...flagItem(f), ...(more.length && { members: [f, ...more].map((m) => ({ flagId: m.id })) }), act: "ask", answer: "safeguarding", kind: "", fix: "",
     what: f.text ? `"${short(f.text)}": ${[f, ...more].map((m) => m.reason.replace(/^\[Mock\]\s*/, "")).join(" ")}` : f.reason,
     ...(worry ? { why: "Every worry must say who was told, and when. Your answer goes into the note's Safeguarding part.",
-      ask: `Who have you told, and when? Is ${name} safe now?`, hint: 'e.g. "Told Sam Patel (team manager) by phone at 15:10. Robin is staying with his sister tonight."', ...(sent && { sent }) }
+      ask: `Who have you told, and when? Is ${name} safe now?`, hint: 'e.g. "Told Sam Patel (team manager) by phone at 15:10. Robin is staying with their sister tonight."', ...(sent && { sent }) }
       : { why: `The note should show how ${name}'s mood was checked. Your answer goes into the note's Safeguarding part.`,
-        ask: `What did you do about how ${name} is feeling? Did you check they know the crisis numbers?`, hint: 'e.g. "Asked Robin to rate his mood: 4 out of 10. He has the Samaritans number (116 123) in his phone."' }) }); }
+        ask: `What did you do about how ${name} is feeling? Did you check they know the crisis numbers?`, hint: 'e.g. "Asked Robin to rate their mood: 4 out of 10. They have the Samaritans number (116 123) in their phone."' }) }); }
   // Two parts of the note that don't match (settled, but tired and low): fixed so the note says how the resident really was.
   for (const f of open.filter((f) => f.type === "accuracy")) add(1, { ...flagItem(f), why: `${f.reason.replace(/^\[Mock\]\s*/, "")}${/\b(seem\w*|settled|calm|tired|low|anxious|upset|mood)\b/i.test(`${f.text} ${f.reason}`) ? ` How did ${name} really seem?` : ""} Fix it so the note matches.` });
   (d.suggested ?? []).forEach((x, n) => x.status === "suggested" && add(1, { key: `sug${n}`, act: "suggest", i: n, sug: x, what: "Next step suggested by AI",

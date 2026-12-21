@@ -3,11 +3,12 @@ import { rmsProblems } from "./public/timeline.js"; import { gatherProblems } fr
 test("a note that says 'still to be saved to Proofs' is not an invented fact, but a made-up name still is", () => {
   const src = "RESIDENT: Kit. The email photo was taken.";
   assert.deepEqual(rmsProblems("The photo is still to be saved to Proofs.", { sources: src }), []);
+  assert.deepEqual(rmsProblems("The photo is saved in Pathway.", { sources: src }), []);
   assert.match(rmsProblems("Kit went with Marlowe.", { sources: src })[0], /Marlowe/);
 });
 test("the CRM summary never cuts safeguarding, the outcome or the next steps short", () => {
-  const crm = crmFrom("Need and goal: Money. Other.\n\nWhat came out of it: Kit was £42 behind. The office agreed £7 a week.\n\nSafeguarding: Jo asked. No concerns today.\n\nNext steps: Kit to check Friday. Jo to ring Monday.", "Kit");
-  for (const x of ["The office agreed £7 a week.", "No concerns today.", "Jo to ring Monday."]) assert.ok(crm.includes(x), x);
+  const crm = crmFrom("Need and goal: Money. Other.\n\nWhat came out of it: Kit was £42.50 behind. The office agreed £7 a week.\n\nSafeguarding: Jo asked. No concerns today.\n\nNext steps: Kit to check Friday. Jo to ring Monday.", "Kit");
+  for (const x of ["£42.50 behind.", "The office agreed £7 a week.", "No concerns today.", "Jo to ring Monday."]) assert.ok(crm.includes(x), x);
   assert.ok(!crm.includes("Other."));
 });
 test("RED for one code check: only that must be fixed before signing; RED for a low score: all of it", () => {
