@@ -307,3 +307,12 @@ body:is(.asst-open,.asst-picking) .asst-target{outline:3px solid var(--brand);ou
 .mic-bar.writing{background:var(--brand-soft);color:var(--brand-ink,var(--brand))}
 .mic-spin{width:14px;height:14px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:spin .8s linear infinite}
 @media (prefers-reduced-motion:reduce){.mic-dot,.mic-spin{animation:none}}
+/* The assistant floats over the right of the page on a laptop: a profile's main button sits on the left while it is open, so it is never under it. */
+@media (min-width:1024px){
+  body.asst-open .pp-hero{grid-template-columns:minmax(0,1fr);grid-template-areas:"cover" "who" "acts" "props" "meta"}
+  body.asst-open .pp-hero .rp-actions{justify-self:start;margin:16px 0 0;padding:0}
+}
+.asst-chips .pill{min-height:32px}
+/* A menu opened on the page is never behind the assistant: it steps aside until the menu closes. */
+body:has(:is(.lv-more,.row-menu)[open]) :is(.asst-panel,.asst-fab){visibility:hidden}
+.lv-top:has(.lv-more[open]){z-index:10} /* the Tools menu goes over the session's Save bar: its last items were under it on a phone */
