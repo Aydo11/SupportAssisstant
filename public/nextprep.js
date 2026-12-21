@@ -2,10 +2,11 @@
 // moved into Get ready when it is opened. Here: what it was made from, and what has changed on the file since.
 // It is an editable preparation draft only: never a session, never a note. One per resident per planned week (auto.id).
 // Pure: shared by the server, the page and the tests.
-import { openItems, goalsOf, SINCE_Q } from "./timeline.js";
+import { openItems, goalsOf, SINCE_Q, ASK_MAX, readyQuestions, bookedVisit, sessions } from "./timeline.js";
 import { isMissed, byTime, triedWords, WORRIES, missedConcern } from "./attempt.js";
 import { supportTypeOf, typeInfo, modeOf } from "./rmstypes.js";
-import { focusOptions } from "./focus.js";
+import { focusOptions, forcedCheckIns, thisWeekOf } from "./focus.js";
+import { fallbackGuide, personFacts, topicOf } from "./guide.js";
 import { reviewsDue } from "./review.js";
 
 // The parts of the file a prep depends on. A new note or welfare check is found by its time (createdAt after the prep).
@@ -13,11 +14,18 @@ export const prepSig = (r) => ({
   risks: (r.risks ?? []).map((k) => `${k.name}:${k.score}`).join("|"),
   done: (r.actionEvents ?? []).filter((e) => e.status === "done").length,
   plan: r.roadmap ? `${r.roadmap.start ?? ""}:${r.roadmap.versions?.length ?? 0}` : "",
+  plans: (r.plans ?? []).length, // closed plans: a new plan started the same day
+  forms: (r.assessments ?? []).length, // risk assessment and support plan versions
 });
+// How a prep was made: p.made = { at, how: "ai" or "code", sig, forDate }. Older ones have only p.auto (or nothing).
+const madeOf = (p) => (p?.made?.sig ? p.made : p?.auto);
+// The worker or the resident chose this focus themselves: Pathway never changes it.
+export const byHand = (p) => ["resident", "worker"].includes(p?.choice?.by);
+const monday = (iso) => { const d = new Date(`${iso}T00:00:00Z`); return new Date(d - ((d.getUTCDay() + 6) % 7) * 864e5).toISOString().slice(0, 10); };
 
 // Why a made prep is out of date, in plain words. [] when it is still right.
 export function staleWhy(p, r) {
-  const a = p?.auto;
+  const a = madeOf(p), b = bookedVisit(r);
   if (!a?.sig) return [];
   const now = prepSig(r), out = [], fresh = (r.notes ?? []).filter((n) => (n.createdAt ?? "") > a.at);
   const missed = (n) => n.title === "Missed visit", welfare = (n) => n.supportType === "Welfare Check";
@@ -26,7 +34,11 @@ export function staleWhy(p, r) {
   if (fresh.some((n) => !missed(n) && !welfare(n))) out.push("a new note");
   if (now.risks !== a.sig.risks) out.push("a risk score changed");
   if (now.done > a.sig.done) out.push("a next step was marked done");
-  if (now.plan !== a.sig.plan) out.push("the plan week was changed");
+  if (now.plans > a.sig.plans) out.push("a new plan was started");
+  else if (now.plan !== a.sig.plan) out.push("the plan week was changed");
+  if (now.forms > a.sig.forms && now.risks === a.sig.risks) out.push("the risk assessment or support plan was updated");
+  const wk = (d) => thisWeekOf(r, d)?.week ?? monday(d);
+  if (b && a.forDate && b.at > a.at && wk(b.date) !== wk(a.forDate)) out.push("the visit was moved to another week");
   return out;
 }
 
@@ -38,7 +50,36 @@ const day = (iso) => (iso ? new Date(`${String(iso).slice(0, 10)}T12:00:00Z`).to
 // The small line on Get ready: when it was made and from which note, or what it was updated for.
 export const madeLine = (a) => (!a ? "" : a.updatedSince
   ? `Preparation draft, updated since ${day(a.updatedSince)}: ${a.why.join(", ")}. Change anything before you use it.`
-  : `Preparation draft, made by itself on ${day(a.at)} from the note of ${day(a.noteDate)}. Change anything before you use it.`);
+  : `Preparation draft, made by itself on ${day(a.at)} from ${a.noteDate ? `the note of ${day(a.noteDate)}` : "their file (no visits yet)"}. Change anything before you use it.`);
+
+// ---------- Made without the AI ----------
+// Get ready built in code when the AI can't be reached, in the shape PREPARE gives: this week's plan or the top option (or the
+// focus chosen), the standard questions for that topic, and the check-ins that can't be left out. Only what is on the file or
+// in the standard guide: nothing is guessed. server.js then adds the choice, the swap and "since last time" as it always does.
+export function codePrep(r, { today, choice = null, swap = null }) {
+  const wk = thisWeekOf(r, today), top = choice ?? (swap ? { title: swap.to, risk: "" } : nextOptions(r, today)[0]) ?? { title: "Getting to know each other", risk: "" };
+  const k = (r.risks ?? []).find((x) => x.name === top.risk), topic = topicOf(`${top.risk} ${top.title}`), last = sessions(r).filter((s) => s.kind === "support" && s.type !== "Missed").map((s) => s.date).sort().at(-1);
+  const planned = wk && [top.risk, top.title].some((x) => x && String(wk.risk || wk.title).toLowerCase().split(" ")[0] === x.toLowerCase().split(" ")[0]);
+  const g = fallbackGuide({ topic, focus: top.title, type: top.type, score: k?.score ?? null, goal: planned ? wk.outcome : "", firstVisit: !last }, [], personFacts(r, { topic, risk: k }));
+  const checkIns = forcedCheckIns(r, today, top), q = (text) => ({ text, forRisk: top.risk || "Today's focus" });
+  return {
+    mainFocus: k ? `${top.title} (${k.score})` : top.title, checkIns,
+    plannedOutcome: planned ? wk.outcome : `One small step done on "${top.title}", and the next step agreed: what, who and by when.`,
+    whereNow: `${wk ? `Week ${wk.week} of the plan: ${wk.title}.` : "No weekly plan yet."} ${last ? `Last visit: ${day(last)}.` : "This is the first visit."}`,
+    whyThisFocus: top.why ? `${top.why}.` : "Nothing on the file points to one focus yet: ask what they want.",
+    questions: [q(g.questions[0]), ...checkIns.map((c) => { const name = c.replace(/\s*\(\d+\)$/, ""); return { text: `How are things with ${name.toLowerCase()} this week?`, forRisk: name }; }), ...g.questions.slice(1).map(q)],
+    proofToCollect: [...new Set([planned && wk.proof, ...g.proof].filter(Boolean))],
+    before: [...g.before.filter((t) => !/service details/.test(t)).map((title) => ({ title, why: "From their file." })), { title: "Tell a colleague your visit times", why: "Lone working." }],
+    bring: g.bring.map((title) => ({ title, why: "Usual for this topic." })),
+    after: [{ title: "Save proof the same day", why: "A note without proof counts as talk only." }],
+  };
+}
+
+// The prep that was used, in short, kept on the signed note. open: the next steps open at the visit. null when there was none.
+const cut = (t) => String(t ?? "").slice(0, 300);
+export const usedPrep = (p, { open = [], first = "" } = {}) => (!p ? null : { focus: cut(p.mainFocus), outcome: cut(p.plannedOutcome), questions: readyQuestions(open, p.questions ?? [], ASK_MAX, first).map((q) => cut(q.text)),
+  sheets: (p.guide?.material ?? []).map((m) => cut(m.name)), at: p.made?.at ?? p.auto?.at ?? "", how: p.made?.how ?? "" });
+export const HOW_MADE = { ai: "Made with AI help", code: "Made without the AI, from the file" };
 
 // What happened at the visit, for the next PREPARE: copied from the signed note, never worded by the AI.
 export function afterLine(n, first) {

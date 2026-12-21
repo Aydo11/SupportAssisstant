@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
 import { clash } from "./public/drafts.js";
 import { cleanTaps, welfareAnswers, sameAsLast, sameLine } from "./public/welfare.js";
-import { cleanAttempt, attemptNote, missedInRow, tellsManager, WORRIES } from "./public/attempt.js";
+import { cleanAttempt, attemptNote, missedInRow, tellsManager, isMissed, WORRIES } from "./public/attempt.js";
 import { extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { AsyncLocalStorage } from "node:async_hooks";
@@ -48,7 +48,7 @@ import { checkHandout } from "./handout.js";
 import { makeMaterial, template, checkMaterial, KINDS as MAT_KINDS, pickKind } from "./public/material.js";
 import { buildInput, deepenInput, checkDeepen, checkBuild, keepBuild, buildSteps, buildSheet, safeguardOf, cleanAsk } from "./public/custombuild.js";
 import { addMaterial, addVersion, checkSheet, checkFill, keepSessionSheets, current as matNow, statusOf as matStatus, proofSafe } from "./public/materialstore.js";
-import { prepSig, staleWhy, afterLine, carried, nextOptions, sinceLast, sinceBlock, sinceQ } from "./public/nextprep.js"; // next visit's Get ready, made after signing
+import { prepSig, staleWhy, byHand, codePrep, usedPrep, afterLine, carried, nextOptions, sinceLast, sinceBlock, sinceQ } from "./public/nextprep.js"; // next visit's Get ready, made after signing
 import { sheetFacts, pickActivity, personalise } from "./public/personal.js";
 import { runOnce, nextRunning } from "./nextjob.js";
 import { openItems, typedWords, keepTold, noteWordCount, goalsOf } from "./public/timeline.js";
@@ -56,7 +56,7 @@ import { dueOf } from "./public/rmssteps.js";
 import { login, newSession, sessionFor, sessionCookie, endSessions, whoOf, gate, setAccount, changePassword, hashPassword, accountOp, statusOf, tempPassword, passwordProblem, usernameProblem, MAX_FAILS, LOCK_MS } from "./auth.js";
 import { secretKey, policyOf, required, POLICIES, startSetup, confirmSetup, useCode, clearTwoStep } from "./twostep.js";
 import { checkElaborate, elabInput, shortAsks, stripAdded } from "./public/aicore.js";
-import { sessions as noteList, offlineStamp, canWriteNote, nextStepProblem, repeatedSentence, mostlyRepeated, stayFacts, rmsProblems, rmsOnly, CONTACT_DAYS, checkSuggestions, nextPlanned, signProblem, agreedSteps, SESSION_RULES, wordCount, sessionDateProblem, nextSessionDate, gapQuestions, minsSince, signReminders, checkModeOf, notSaid, notSaidLine } from "./public/timeline.js";
+import { sessions as noteList, offlineStamp, canWriteNote, nextStepProblem, repeatedSentence, mostlyRepeated, stayFacts, rmsProblems, rmsOnly, CONTACT_DAYS, checkSuggestions, nextPlanned, signProblem, agreedSteps, SESSION_RULES, wordCount, sessionDateProblem, nextSessionDate, nextVisitDate, bookedVisit, gapQuestions, minsSince, signReminders, checkModeOf, notSaid, notSaidLine } from "./public/timeline.js";
 import { gatherProblems } from "./public/fixlist.js";
 import { AREAS, flagged, unrated, answersText, checkDraft, cleanForms, signProblems, toAssessment, highRisks } from "./public/riskq.js";
 import { checkUpload, prefill, checkRead, checkSave, fileForms, settleRead, MAX_FORMS } from "./intake.js";
@@ -285,7 +285,8 @@ const archivePlan = (r) => {
   const s = state(r.id);
   if (!s.roadmap) return;
   (s.plans ??= []).push(closePlan({ ...r, notes: allNotes(r), proofs: allProofs(r) }, s.roadmap, todayIso()));
-  Object.assign(s, { roadmap: null, prep: null });
+  s.roadmap = null;
+  prepOutdated(r);
 };
 
 const bad = (message) => { throw Object.assign(new Error(message), { status: 400 }); };
@@ -488,21 +489,52 @@ const focusChoice = (r, c, me) => {
 // ---------- Next visit's Get ready (public/nextprep.js) ----------
 // The file as the page sees it, for the focus options, open steps and what has changed since a prep was made.
 const view = (r) => ({ ...r, ...state(r.id), risks: withPlans(r.risks, state(r.id).riskPlans), notes: allNotes(r), proofs: allProofs(r) });
-// After a session note is signed: the next visit prepared from it (focus, questions, guide and material), kept as nextPrep
-// until Get ready is opened. Same AI jobs as opening Get ready, so nothing extra is spent. Errors only go to the log.
+// The day Get ready is for: the open session's, else the booked visit's, else today.
+const visitDay = (r) => { const s = state(r.id), b = bookedVisit(view(r)), today = todayIso(); return s.session?.date ?? (b?.date > today ? b.date : today); };
+// Something changed on the file (a missed visit, a welfare check, a new plan). A Get ready in use, or with a focus chosen by hand,
+// stays; one Pathway picked is refreshed when it is opened (staleWhy). An older one that can't tell what changed is made again.
+const prepOutdated = (r) => {
+  const s = state(r.id), p = s.prep, since = sinceLast(view(r));
+  if (!p || s.session) return;
+  if (byHand(p)) { if (since.length) p.questions = [sinceQ(since), ...(p.questions ?? []).filter((q) => q.forRisk !== sinceQ(since).forRisk)]; } // still asked first
+  else if (!(p.made ?? p.auto)?.sig) s.prep = null;
+};
+// Book the next visit: one per resident, so booking again moves it. The same date and time again changes nothing.
+const cleanBooking = (b) => {
+  const date = String(b?.date ?? ""), time = String(b?.time ?? ""), today = todayIso(), d = new Date(`${date}T12:00:00Z`);
+  if (!isDate(date) || isNaN(d) || d.toISOString().slice(0, 10) !== date) bad("Pick a date for the next visit.");
+  if (date < today) bad("Pick today or a later date for the next visit.");
+  if (d - Date.parse(today) > 366 * 864e5) bad("Pick a date in the next 12 months.");
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) bad("Pick a time for the next visit.");
+  return { date, time };
+};
+const bookVisit = (r, v, me) => {
+  const s = state(r.id), now = bookedVisit(view(r));
+  return now?.date === v.date && now.time === v.time ? now : (s.booked = { ...v, by: me.name, at: new Date().toISOString() });
+};
+// After a session note is signed, or a visit is booked: the next visit prepared from the file (focus, questions, guide and
+// material), kept as nextPrep until Get ready is opened. Same AI jobs as opening Get ready, so nothing extra is spent. Errors only go to the log.
 // A preparation draft only: no session, no note. One per resident per planned week: made again for the same week, it keeps its id.
+// One that is still right is kept, so booking twice makes nothing new. Never while a session is open (signing makes the next one), never
+// over a focus chosen by hand. If the booking or the file changes while it is being made, it is made again.
 const makeNext = (r, by) => runOnce(r.id, async () => {
-  const s = state(r.id), v = view(r), seen = v.notes.filter((n) => n.contact !== "Missed"), last = seen.reduce((a, n) => ((n.createdAt ?? "") >= (a?.createdAt ?? "") ? n : a), null), at = new Date().toISOString();
-  if (!last || isArchived(r)) return;
-  const forDate = nextSessionDate(seen.map((n) => n.date), last.date) ?? todayIso(), week = mondayOf(forDate), id = `${r.id}-${week}`;
-  const open = carried(v), top = nextOptions(v, forDate)[0]; // with who, when, blockers, whose idea; another way where a step did not work
-  const choice = top && { title: top.title, risk: top.risk, why: top.why, by: "picked" };
-  const p = await routes["POST /api/prepare"](r, { worker: by, open, choice, after: afterLine(last, r.name.split(" ")[0]) }, { dry: true, today: forDate }, { name: by });
-  await routes["POST /api/guide"](r, { open: open.slice(0, 3).map((x) => ({ text: x.step, who: x.who, status: x.didnt ? "not done" : "" })) }, { into: p, today: forDate });
-  const same = [s.nextPrep?.auto, s.nextMade].find((x) => x?.id === id); // one draft per planned week, even after Get ready used it
-  s.nextMade = { id, created: same?.created ?? at };
-  s.nextPrep = { ...p, auto: { id, week, created: s.nextMade.created, at, noteId: last.id, noteDate: last.date, forDate, sig: prepSig(v), draft: true } };
-  save();
+  for (let tries = 0; tries < 3; tries++) {
+    const s = state(r.id), v = view(r), was = s.prep, cur = was ?? s.nextPrep, at = new Date().toISOString();
+    if (isArchived(r) || s.session || byHand(cur) || (cur && !staleWhy(cur, v).length)) return;
+    const seen = v.notes.filter((n) => n.contact !== "Missed" && !isMissed(n) && n.supportType !== "Welfare Check"), last = seen.reduce((a, n) => ((n.createdAt ?? "") >= (a?.createdAt ?? "") ? n : a), null); // none yet: the first visit
+    const usual = last && nextSessionDate(seen.map((n) => n.date), last.date), today = todayIso();
+    const forDate = [bookedVisit(v)?.date ?? usual ?? today, today].sort().at(-1), week = mondayOf(forDate), id = `${r.id}-${week}`;
+    const open = carried(v), top = nextOptions(v, forDate)[0]; // with who, when, blockers, whose idea; another way where a step did not work
+    const choice = top && { title: top.title, risk: top.risk, why: top.why, by: "picked" };
+    const p = await routes["POST /api/prepare"](r, { worker: by, open, choice, after: afterLine(last, r.name.split(" ")[0]) }, { dry: true, today: forDate }, { name: by });
+    await routes["POST /api/guide"](r, { open: open.slice(0, 3).map((x) => ({ text: x.step, who: x.who, status: x.didnt ? "not done" : "" })) }, { into: p, today: forDate });
+    if (s.session || s.prep !== was) continue; // opened or started meanwhile: look again
+    const same = [s.nextPrep?.auto, s.nextMade].find((x) => x?.id === id); // one draft per planned week, even after Get ready used it
+    s.nextMade = { id, created: same?.created ?? at };
+    s.nextPrep = { ...p, auto: { id, week, created: s.nextMade.created, at, noteId: last?.id ?? "", noteDate: last?.date ?? "", forDate, sig: prepSig(v), draft: true } };
+    s.prep = null; // out of date: the new one opens instead
+    save();
+  }
 });
 // Possible risks from the last 8 weeks of signed sessions (public/riskedit.js). Each is logged once, the first time it shows.
 const riskSuggest = (r) => {
@@ -794,7 +826,7 @@ const routes = {
     state(r.id).notes.push({ date, created: todayIso(), createdAt: new Date().toISOString(), worker, contact: mode, supportType: type, title: "Missed visit", text, ...signed(worker),
       inRow, managerTold, ...(a && { attempt: a, nextSteps: [{ text: `Next attempt: ${a.next.how.toLowerCase()}`, due: a.next.date, who: worker }] }),
       rms: rmsRow({ date, type, mode, followUp: a?.next.date, details: text, by: worker }) });
-    if (!state(r.id).session) state(r.id).prep = null; // Get ready is made again with this missed visit in it
+    prepOutdated(r); // Get ready is made again with this missed visit in it
     save();
     return { ok: true, noteId, inRow, managerTold };
   },
@@ -1393,7 +1425,7 @@ const routes = {
     if (!text || !reason || !author) bad("A late entry needs what happened, the reason it is late and your name.");
     const today = todayIso();
     s.notes.push({ date: s.session.date, created: today, createdAt: new Date().toISOString(), ...signed(author, s.session), worker: author, contact: "In person", title: "Late entry",
-      lateEntry: true, lateReason: reason, followUps: [],
+      lateEntry: true, lateReason: reason, followUps: [], ...(s.prep && { prepUsed: usedPrep(s.prep, { open: openItems(view(r)), first: r.name.split(" ")[0] }) }),
       text: `LATE ENTRY – written ${today} by ${author}. Relates to the session on ${s.session.date}. ${text} Reason it is late: ${reason}.` });
     s.session = s.draft = s.prep = s.typing = null;
     save();
@@ -1443,7 +1475,7 @@ const routes = {
     state(r.id).notes.push({ date: today, created: today, createdAt: new Date().toISOString(), ...signed(by), worker: by, contact: w.mode, supportType: "Welfare Check", title: "Welfare check", aiAssisted: true,
       welfare: w, followUps: [], nextSteps: [{ text: "Next session", due: w.next, who: by }], text, managerTold,
       rms: rmsRow({ date: today, type: "Welfare Check", mode: w.mode, mins: w.mins, followUp: w.next, details: text, by }) });
-    if (!state(r.id).session) state(r.id).prep = null; // Get ready is made again with this welfare check in it
+    prepOutdated(r); // Get ready is made again with this welfare check in it
     save();
     analyseNote(r, noteId);
     return { ok: true, managerTold };
@@ -1491,12 +1523,20 @@ const routes = {
     save();
     return { ok: true, noteId, managerTold };
   },
-  "POST /api/plan": async (r, b) => {
+  // Book the next visit (date and time). The Get ready for it is made in the background, so it is there on the day.
+  "POST /api/book": (r, b, _, me) => {
+    const booked = bookVisit(r, cleanBooking(b), me);
+    save();
+    makeNext(r, me.name);
+    return { booked };
+  },
+  "POST /api/plan": async (r, b, _, me) => {
     const weeks = [4, 8, 12].includes(b.weeks) ? b.weeks : 12;
     const plan = await ask("PLAN", `${context(r)}\n\nBuild a ${weeks}-week roadmap.`);
     archivePlan(r);
     state(r.id).roadmap = { ...plan, start: todayIso(), risks: r.risks.map(({ name, score }) => ({ name, score })) }; // risks at the start, for "this plan" progress
     save();
+    if (!allNotes(r).length) makeNext(r, me.name); // a new resident: the first visit is prepared too
     return state(r.id).roadmap;
   },
   // "Work on something else this week": one week's focus changes, the rest of the plan is kept, and the swap is on the record (who, when, why).
@@ -1541,7 +1581,7 @@ const routes = {
   // opt (server only): { into: a prep being made for the next visit, today: that visit's date }.
   "POST /api/guide": async (r, b, opt) => {
     if (!opt?.into) await nextRunning(r.id); // the next visit's prep is being made: use it, don't make it twice
-    const s = state(r.id), p = opt?.into ?? s.prep, today = opt?.today ?? todayIso();
+    const s = state(r.id), p = opt?.into ?? s.prep, today = opt?.today ?? visitDay(r);
     if (!p) bad("Get ready first: choose today's focus.");
     // Built for the focus chosen today: a different choice (or "Choose a different focus") makes it again.
     const type = visitType(p.choice?.type), builtFor = { title: String(p.choice?.title || p.mainFocus || ""), risk: p.choice?.risk ?? "", by: p.choice?.by ?? "", type };
@@ -1555,7 +1595,7 @@ const routes = {
     const open = (Array.isArray(b.open) ? b.open : [b.last]).map(step).filter(Boolean).slice(0, 3), last = open[0] ? { ...open[0], status: open[0].status || "not checked yet" } : null;
     const services = pickServices(store._services, topic, area);
     const also = TOPICS.find((t) => t.label === p.choice?.also && t.id !== topic)?.id ?? "";
-    const input = { topic, focus, type, also, score: risk?.score ?? null, goal: wk?.outcome ?? p.plannedOutcome ?? "", week: wk ? { n: wk.week, title: wk.title } : null, last };
+    const input = { topic, focus, type, also, score: risk?.score ?? null, goal: wk?.outcome ?? p.plannedOutcome ?? "", week: wk ? { n: wk.week, title: wk.title } : null, last, firstVisit: !allNotes(r).length };
     // This person's own facts, copied from the file with where each came from (needs, risk, plan, sessions on this topic, open steps).
     const person = personFacts({ ...r, notes: allNotes(r) }, { topic, risk, goal: input.goal, week: input.week, open, goalFrom: wk ? "" : "Today's planned outcome (Get ready)" });
     // Write your own: the steps the worker checked, through the same guide check (they win over a review's or appointment's fixed steps).
@@ -1593,21 +1633,27 @@ const routes = {
   },
   // opt (server only): { dry: make it and return it without storing, today: the next visit's date } (makeNext).
   "POST /api/prepare": async (r, b, opt, me) => {
-    const s = state(r.id), today = opt?.today ?? todayIso(), first = r.name.split(" ")[0];
-    // The next visit's prep, made after signing: use it (waiting if it is still being made), never make it twice.
-    // Out of date (staleWhy): made again here, with "Updated since". A focus chosen by hand always makes a new one.
-    if (!opt?.dry) await nextRunning(r.id);
-    if (!opt?.dry && s.prep && b.choice?.by === "picked") return s.prep; // a retry (or a sync after no signal): the page only sends "picked" when it has no prep
-    const next = !opt?.dry && !s.prep && (!b.choice || b.choice.by === "picked") ? s.nextPrep : null, why = next ? staleWhy(next, view(r)) : [];
-    if (next && !why.length) { s.prep = next; s.nextPrep = null; save(); return s.prep; }
+    const s = state(r.id), dry = opt?.dry, first = r.name.split(" ")[0];
+    // The next visit's prep, made after signing or booking: use it (waiting if it is still being made), never make it twice.
+    // Out of date (staleWhy): made again here, with "Updated since". A focus chosen by hand always makes a new one, and is
+    // never replaced by one Pathway picks. Nothing is refreshed once the session has started.
+    if (!dry) await nextRunning(r.id);
+    const at = new Date().toISOString(), today = opt?.today ?? visitDay(r), sig = prepSig(view(r)), was = s.prep, picked = b.choice?.by === "picked";
+    const again = !dry && !!b.again && !!was; // "Try the AI again" on one made without it: the same focus
+    if (again && (was.made?.how !== "code" || s.session)) return was;
+    const next = dry || again ? null : was ? (picked || (!b.choice && byHand(was)) ? was : null) : !b.choice || picked ? s.nextPrep : null, why = next && !s.session && !byHand(next) ? staleWhy(next, view(r)) : [];
+    if (next && !why.length) { if (next !== was) { s.prep = next; s.nextPrep = null; save(); } return s.prep; }
     const wk = s.roadmap?.weeks.find((w) => w.week === planWeek(s.roadmap.start ?? r.moveIn, today)), swap = wk?.swap;
     // The resident's choice from the option cards. A 5+ risk not worked on for 14+ days stays in as a check-in, whatever they pick.
-    const choice = b.choice && focusChoice(r, b.choice, me), score = choice && r.risks.find((k) => k.name === choice.risk)?.score;
+    const choice = again ? was.choice : b.choice && focusChoice(r, b.choice, me), score = choice && r.risks.find((k) => k.name === choice.risk)?.score;
     const must = choice ? forcedCheckIns({ ...r, notes: allNotes(r), proofs: allProofs(r), roadmap: s.roadmap }, today, choice) : [];
     const chose = choice && `\n${first.toUpperCase()} CHOSE TODAY'S FOCUS: "${choice.title}"${choice.risk ? ` (risk: ${choice.risk} ${score})` : ""}. ${chosenLine(choice, first)}. Use it as the main focus: write the questions, what to bring and the proof to collect for it.${choice.custom ? " The worker wrote this focus in their own words (Write your own)." : ""}${must.length ? ` Keep a quick check-in on ${must.join(" and ")} (scored 5+ and not worked on for 2 weeks or more).` : ""}${choice.also ? `\nRELATED TOPIC: ${choice.also}. The file links it to the main focus: add one question on how it connects, in the resident's words.` : ""}${choice.type ? `\nSESSION TYPE: ${choice.type} (${SESSION_TYPES[choice.type].label}). ${choice.type === "review" ? "Questions go through the support plan and risks area by area: their view in their words, what changed, new targets with dates." : "Questions cover before (what to bring, the journey, what to ask), during (who they saw, what was said) and after (what was agreed, the next date, how they felt)."}` : ""}`;
     const hadGuide = !!s.prep?.guide; // after "Choose a different focus", the guide is made again for the new focus
     const since = sinceLast(view(r)), sinceIn = since.length ? `\nSINCE LAST SESSION (missed visits and short contacts since the last full session; ask about them first, e.g. "${sinceQ(since).text}"):\n${sinceBlock(since)}` : "";
-    const p = await ask("PREPARE", `${context(r)}${sinceIn}\n\nOPEN NEXT STEPS (start the session from these): ${JSON.stringify(b.open ?? [])}\nWorker for this session: ${b.worker || r.worker}${b.worker && b.worker !== r.worker ? " (cover)" : ""}.${chose || (swap ? `\nTHIS WEEK'S FOCUS WAS CHANGED BY THE WORKER to "${swap.to}" (${swap.reason}). Use it as the main focus.${swap.checkIns.length ? ` Keep a check-in on ${swap.checkIns.join(" and ")}.` : ""}` : "")}${wk?.checkIns?.length ? `\nKeep a quick check-in on ${wk.checkIns.join(" and ")} (added to the plan after the last session).` : ""}${b.after ? `\n${String(b.after).slice(0, 2000)}` : ""}`);
+    // The AI can't be reached: made in code from the file, and marked so (nextprep.js codePrep). The visit can always go ahead.
+    let how = "ai";
+    const p = await ask("PREPARE", `${context(r)}${sinceIn}\n\nOPEN NEXT STEPS (start the session from these): ${JSON.stringify(b.open ?? [])}\nWorker for this session: ${b.worker || r.worker}${b.worker && b.worker !== r.worker ? " (cover)" : ""}.${chose || (swap ? `\nTHIS WEEK'S FOCUS WAS CHANGED BY THE WORKER to "${swap.to}" (${swap.reason}). Use it as the main focus.${swap.checkIns.length ? ` Keep a check-in on ${swap.checkIns.join(" and ")}.` : ""}` : "")}${wk?.checkIns?.length ? `\nKeep a quick check-in on ${wk.checkIns.join(" and ")} (added to the plan after the last session).` : ""}${b.after ? `\n${String(b.after).slice(0, 2000)}` : ""}`)
+      .catch((e) => { if (again) throw e; how = "code"; return codePrep(view(r), { today, choice, swap }); });
     // The resident's choice (or the worker's swap) wins over the AI's own choice of focus. Check-ins are kept once each, never the main focus.
     const w1 = (x) => String(x).toLowerCase().split(" ")[0], keepIns = (main, lead) => [...lead, ...(wk?.checkIns ?? []), ...p.checkIns].filter((c, k, all) => w1(c) !== w1(main) && all.findIndex((d) => w1(d) === w1(c)) === k).slice(0, MAX_CHECK_INS);
     if (choice) {
@@ -1621,8 +1667,13 @@ const routes = {
     if (build) p.ownBuild = build;
     // The first question picks up the missed visits and short contacts, whatever the AI wrote (timeline.js asks SINCE_Q first).
     if (since.length && !p.questions.some((q) => q.forRisk === sinceQ(since).forRisk)) p.questions.unshift(sinceQ(since));
-    if (opt?.dry) return p;
-    if (next) p.auto = { id: next.auto.id, week: next.auto.week, created: next.auto.created, draft: true, at: new Date().toISOString(), noteId: next.auto.noteId, noteDate: next.auto.noteDate, updatedSince: next.auto.at, why };
+    p.made = { at, how, sig, forDate: today };
+    if (dry) return p;
+    // Asked for twice, or the focus chosen or the session started while this was being made: what is there now stays.
+    if ((next || again || picked) && s.prep && (s.prep !== was || s.session)) return s.prep;
+    const a = next && (next.auto ?? next.made), week = mondayOf(today);
+    if (again && was.auto) p.auto = was.auto;
+    if (next) p.auto = { id: a.id ?? `${r.id}-${week}`, week: a.week ?? week, created: a.created ?? a.at, draft: true, at, noteId: a.noteId ?? "", noteDate: a.noteDate ?? "", updatedSince: a.at, why };
     s.prep = p;
     s.nextPrep = null; // this visit's Get ready is made now
     save();
@@ -1654,7 +1705,7 @@ BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[
     const prompts = RMS_PROMPTS.map(([k, q]) => [q, line(b.prompts?.[k])]).filter(([, a]) => a);
     const answers = [`SUPPORT TYPE (RMS): ${sessionType(b.supportType)}. MODE (RMS): ${sessionMode(b.how)}.`, ...(b.answers || []).map((a, i) => `Q${i + 1}: ${a.q}\nRESIDENT ANSWER (as typed): ${a.a}`),
       ...(prompts.length ? [`RMS PROMPTS (worker's answers, use them where they fit): ${prompts.map(([q, a]) => `${q}: ${a}`).join("; ")}`] : [])].join("\n");
-    const input = `${context(r)}\n\nSESSION: ${b.duration || "[NOT GIVEN]"}, ${b.how || "in person"}. Worker: ${b.worker || r.worker}.${visit}\n${answers}\nWORKER SUMMARY:\n${String(b.summary || "").replace(/\s*\n\s*/g, " ")}\nSESSION DATE: ${sess.date}\nSTART: ${b.start || ""}\nNEXT PLANNED SESSION: ${nextSessionDate(allNotes(r).filter((n) => n.contact !== "Missed").map((n) => n.date), sess.date)}${s.prep?.choice?.type ? `\nKIND OF SESSION: ${SESSION_TYPES[s.prep.choice.type]?.label}.` : ""}${s.prep?.choice ? `\nFOCUS CHOSEN: ${s.prep.choice.title}.${s.prep.choice.custom ? ` The worker wrote this focus in their own words (Write your own), AI-assisted and checked by the worker. ${s.prep.choice.custom.linked || "Not linked to the plan"}.` : ""} ${s.prep.choice.by === "resident" ? `${r.name.split(" ")[0]} chose it (the resident's choice)` : s.prep.choice.by === "picked" ? `Picked from the plan and risks (${s.prep.choice.why}); ${s.prep.choice.worker} kept it` : `${s.prep.choice.worker} chose it because ${r.name.split(" ")[0]} didn't mind`}.` : ""}\nRISKS WORKED ON (risk assessment): ${(b.risks || []).map((n) => `${n} (risk score ${r.risks.find((k) => k.name === n)?.score ?? "[NOT GIVEN]"})`).join("; ") || "[NOT GIVEN]"}\nSUPPORT PLAN GOALS WORKED ON: ${(b.goals || []).join("; ") || (b.goalNone ? "none of the plan's goals today (the worker said so)" : "[NOT GIVEN]")}\n${notSaid(words) ? `RESIDENT'S OWN WORDS: none: ${notSaidLine(r.name.split(" ")[0], notSaid(words))} (say so plainly: no quote, rating or feeling for them)` : `RESIDENT'S OWN WORDS (quote exactly): "${words}"`}${(b.stepResults || []).length ? `\nSTEP RESULTS (the worker's taps; each means only what it says): ${b.stepResults.map(line).join("; ")}` : ""}\nFOLLOW-UP FROM LAST TIME: ${(b.followUps || []).map((f) => `${f.text}: ${f.status}${f.cameOf ? `, ${f.cameOf}` : ""}${f.reason ? ` (dropped: ${f.reason})` : ""}`).join("; ") || "none"}\nPROOF SAVED: ${[b.proof, ...(b.proofNames || [])].filter(Boolean).join("; ") || "none"}${b.outcome ? `\nWHAT CAME OUT OF IT (worker): ${String(b.outcome).replace(/\s*\n\s*/g, " ")}` : ""}${(b.actions || []).length ? `\nACTIONS: ${b.actions.map((a) => `${a.text} (${a.status})`).join("; ")}` : ""}${(b.nextSteps || []).length ? `\nAGREED NEXT STEPS: ${b.nextSteps.map((x) => `${x.text}${x.due ? ` by ${x.due}` : ""}${x.who ? `, ${x.who}` : ""} [idea: ${ideaLabel(ideaOf(x.idea), r.name.split(" ")[0], b.worker || r.worker)}${sizeOf(x.size) ? `; ${SIZES[x.size].toLowerCase()}` : ""}]`).join("; ")}` : ""}${String(b.wentWell ?? "").trim() ? `\nWHAT'S GOING WELL (resident's words, quote exactly): ${String(b.wentWell).trim().slice(0, 300)}` : ""}${b.felt?.pick ? `\nHOW THE RESIDENT FELT IT WENT: ${feltLine("", { pick: b.felt.pick, words: String(b.felt.words ?? "").trim().slice(0, 300) }).replace(/^ said today felt: /, "")}` : ""}${s.prep?.guide?.material?.title ? `\nMATERIAL USED: ${s.prep.guide.material.title}` : ""}${ownTell(b.tell) ? `\nTOLD BY THE WORKER (Tell me about the visit, their own account): ${line(ownTell(b.tell)).slice(0, 3000)}` : ""}${gaps.length ? `\nWORKER'S ANSWERS TO EARLIER QUESTIONS (facts, in the worker's words): ${gaps.map((g) => `${g.q} Answer: ${g.a}`).join(" | ")}` : ""}`;
+    const input = `${context(r)}\n\nSESSION: ${b.duration || "[NOT GIVEN]"}, ${b.how || "in person"}. Worker: ${b.worker || r.worker}.${visit}\n${answers}\nWORKER SUMMARY:\n${String(b.summary || "").replace(/\s*\n\s*/g, " ")}\nSESSION DATE: ${sess.date}\nSTART: ${b.start || ""}\nNEXT PLANNED SESSION: ${nextVisitDate(view(r), sess.date)}${s.prep?.choice?.type ? `\nKIND OF SESSION: ${SESSION_TYPES[s.prep.choice.type]?.label}.` : ""}${s.prep?.choice ? `\nFOCUS CHOSEN: ${s.prep.choice.title}.${s.prep.choice.custom ? ` The worker wrote this focus in their own words (Write your own), AI-assisted and checked by the worker. ${s.prep.choice.custom.linked || "Not linked to the plan"}.` : ""} ${s.prep.choice.by === "resident" ? `${r.name.split(" ")[0]} chose it (the resident's choice)` : s.prep.choice.by === "picked" ? `Picked from the plan and risks (${s.prep.choice.why}); ${s.prep.choice.worker} kept it` : `${s.prep.choice.worker} chose it because ${r.name.split(" ")[0]} didn't mind`}.` : ""}\nRISKS WORKED ON (risk assessment): ${(b.risks || []).map((n) => `${n} (risk score ${r.risks.find((k) => k.name === n)?.score ?? "[NOT GIVEN]"})`).join("; ") || "[NOT GIVEN]"}\nSUPPORT PLAN GOALS WORKED ON: ${(b.goals || []).join("; ") || (b.goalNone ? "none of the plan's goals today (the worker said so)" : "[NOT GIVEN]")}\n${notSaid(words) ? `RESIDENT'S OWN WORDS: none: ${notSaidLine(r.name.split(" ")[0], notSaid(words))} (say so plainly: no quote, rating or feeling for them)` : `RESIDENT'S OWN WORDS (quote exactly): "${words}"`}${(b.stepResults || []).length ? `\nSTEP RESULTS (the worker's taps; each means only what it says): ${b.stepResults.map(line).join("; ")}` : ""}\nFOLLOW-UP FROM LAST TIME: ${(b.followUps || []).map((f) => `${f.text}: ${f.status}${f.cameOf ? `, ${f.cameOf}` : ""}${f.reason ? ` (dropped: ${f.reason})` : ""}`).join("; ") || "none"}\nPROOF SAVED: ${[b.proof, ...(b.proofNames || [])].filter(Boolean).join("; ") || "none"}${b.outcome ? `\nWHAT CAME OUT OF IT (worker): ${String(b.outcome).replace(/\s*\n\s*/g, " ")}` : ""}${(b.actions || []).length ? `\nACTIONS: ${b.actions.map((a) => `${a.text} (${a.status})`).join("; ")}` : ""}${(b.nextSteps || []).length ? `\nAGREED NEXT STEPS: ${b.nextSteps.map((x) => `${x.text}${x.due ? ` by ${x.due}` : ""}${x.who ? `, ${x.who}` : ""} [idea: ${ideaLabel(ideaOf(x.idea), r.name.split(" ")[0], b.worker || r.worker)}${sizeOf(x.size) ? `; ${SIZES[x.size].toLowerCase()}` : ""}]`).join("; ")}` : ""}${String(b.wentWell ?? "").trim() ? `\nWHAT'S GOING WELL (resident's words, quote exactly): ${String(b.wentWell).trim().slice(0, 300)}` : ""}${b.felt?.pick ? `\nHOW THE RESIDENT FELT IT WENT: ${feltLine("", { pick: b.felt.pick, words: String(b.felt.words ?? "").trim().slice(0, 300) }).replace(/^ said today felt: /, "")}` : ""}${s.prep?.guide?.material?.title ? `\nMATERIAL USED: ${s.prep.guide.material.title}` : ""}${ownTell(b.tell) ? `\nTOLD BY THE WORKER (Tell me about the visit, their own account): ${line(ownTell(b.tell)).slice(0, 3000)}` : ""}${gaps.length ? `\nWORKER'S ANSWERS TO EARLIER QUESTIONS (facts, in the worker's words): ${gaps.map((g) => `${g.q} Answer: ${g.a}`).join(" | ")}` : ""}`;
     const note = await writeNote(input, SESSION_RULES.maxWordsDetails, ask);
     if (![b.proof, ...(b.proofNames || [])].some(Boolean)) { // nothing really in Proofs: never let the note claim it is
       note.rmsDetails = notSavedYet(note.rmsDetails);
@@ -1686,7 +1737,7 @@ BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[
     // Full note short of the 350-word aim: the facts did not stretch, so ask the worker 1 to 3 questions instead of padding.
     const short = noteWordCount(note.rmsDetails) < SESSION_RULES.aimWordsDetails;
     const draftGaps = short ? [...new Set([...gapQuestions({ ...b, gapAnswers: gaps }, r.name.split(" ")[0]), ...(note.questionsBeforeApproval || [])])].slice(0, 3) : [];
-    const draft = { checkMode: checkMode(), focusKey: focusKey(s.prep), note, input: b, gaps: draftGaps, suggested: (b.nextSteps || []).length ? [] : checkSuggestions(note.suggestedSteps, { sources: said, nextSession: nextSessionDate(allNotes(r).filter((n) => n.contact !== "Missed").map((n) => n.date), sess.date) }) };
+    const draft = { checkMode: checkMode(), focusKey: focusKey(s.prep), note, input: b, gaps: draftGaps, suggested: (b.nextSteps || []).length ? [] : checkSuggestions(note.suggestedSteps, { sources: said, nextSession: nextVisitDate(view(r), sess.date) }) };
     // Code check on the long RMS version: nothing the session and file do not contain. Any problem makes the draft RED (see auditDraft).
     draft.rmsOnly = rmsOnly(note.rmsDetails, note.sections, [note.nextStep, ...(b.nextSteps || []).map((x) => `${x.text} ${x.who}`), ...(b.answers || []).map((a) => a.q)].join(" ")); // lines only in the full note: shown to check, so both copies say the same
     draft.rmsProblems = rmsProblems(note.rmsDetails, { answers: typedWords(b), sources: `${input}\n${todayIso()}`,
@@ -1735,7 +1786,7 @@ BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[
     const said = [t(b.summary), t(b.outcome), words, ...(b.answers || []).map((a) => t(a))].filter(Boolean).join("\n");
     if (!t(b.summary) && !t(b.outcome)) bad("Fill in What you did or What came out of it first.");
     const ai = await ask("STEPS", `RESIDENT: ${r.name}\nWorker: ${t(b.worker) || sess.worker}.\nWHAT WE DID (worker): ${t(b.summary)}\nWHAT CAME OUT OF IT (worker): ${t(b.outcome)}\nRESIDENT'S OWN WORDS (quote exactly): "${words}"\nANSWERS:\n${(b.answers || []).map(t).join("\n")}`);
-    return { steps: checkSuggestions(ai.suggestedSteps, { sources: said, nextSession: nextSessionDate(allNotes(r).filter((n) => n.contact !== "Missed").map((n) => n.date), sess.date) }) };
+    return { steps: checkSuggestions(ai.suggestedSteps, { sources: said, nextSession: nextVisitDate(view(r), sess.date) }) };
   },
   // The worker accepts (with any edits) or removes each AI-suggested next step. Nothing is saved to the note until signing.
   "POST /api/suggested": (r, b) => {
@@ -1751,8 +1802,8 @@ BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[
     save();
     return s.draft;
   },
-  "POST /api/approve": (r, b) => {
-    const s = state(r.id);
+  "POST /api/approve": (r, b, _, me) => {
+    const s = state(r.id), nextVisit = b.book?.date && ROUTE_ROLES["POST /api/book"].includes(me.role) ? cleanBooking(b.book) : null; // checked before anything is saved
     if (!s.draft) throw Object.assign(new Error("No draft to approve."), { status: 400 });
     if (s.draft.auditStale) throw Object.assign(new Error("The note was changed and has not been checked again yet. Reload this page to check it, then sign."), { status: 400 });
     if (s.draft.audit.rag === "RED") throw Object.assign(new Error("A RED note cannot be approved. Fix the listed items first."), { status: 400 });
@@ -1792,6 +1843,7 @@ BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[
       wordCounts: wordCounts(i, s.draft.note),
       typed: Object.fromEntries(Object.entries(i.typed && typeof i.typed === "object" ? i.typed : {}).slice(0, 20).map(([k, v]) => [str(k), String(v ?? "").slice(0, 3000)])),
       linked: str(i.linked) ? str(i.linked).split("\n").map((x) => x.trim()).filter(Boolean) : [],
+      ...(s.prep && { prepUsed: usedPrep(s.prep, { open: openItems(view(r)), first }) }), // the Get ready this visit was done from
       ...(choice && { focus: { title: choice.title, risk: choice.risk, by: choice.by, worker: choice.worker, ...(choice.type && { type: choice.type }), ...(choice.custom && { custom: choice.custom }) } }), // a focus the worker wrote carries to next week's Get ready
       // Minutes from the server-stamped start to signing, and the target that applied (shown on the note, counted by managers).
       signedMins: minsSince(sess.startedAt, new Date().toISOString()), signTarget: sess.signWithinMins ?? SESSION_RULES.signWithinMins,
@@ -1809,6 +1861,7 @@ BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[
     const crmSummary = withSteps(s.draft.note.crmSummary, nextSteps); // steps accepted after the draft was written
     keepSessionSheets((s.materials ??= []), s.prep?.guide?.material, s.proofs, { by: b.signedBy, at: new Date().toISOString(), noteId }); // the Materials tab keeps today's sheets
     s.draft = s.prep = s.session = s.typing = null;
+    if (nextVisit) bookVisit(r, nextVisit, me); // booked while signing
     save();
     analyseNote(r, noteId, i.proofNames);
     makeNext(r, b.signedBy); // the next visit's Get ready, in the background: signing never waits for it

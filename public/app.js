@@ -3,7 +3,7 @@ import { downloadPdf, downloadCsv, htmlToBlocks } from "/pdfwrite.js";
 import { actionState } from "/todo.js";
 import { battery, quarters } from "/plan.js";
 import { renderJourney, journeyScale, stopsFor } from "/journey.js";
-import { noteWordCount, quarterScores, PRESENTED, MET_AT, overdueText, complianceChecklist, handoverLines, readyQuestions, ownWords, sessions, timeline, filterRows, alerts, openItems, workerStats, groupFor, OUTCOMES, canWriteNote, goalsOf, daysBetween, signProblem, agreedSteps, TIMING, signedLine, onTime, hoursMins, signClock, signedOnTime, writtenLabel, writtenDay, pastReminder, SESSION_RULES, wordCount, wordsNote, boxRule, sessionDateProblem, nextSessionDate, addDays, dayWords, roundTo5, prefTimes, calendarFlags, whenWords, endTime, sinceContact, notSeenForAWeek, contactCounts, contactLate, contactEvery, shortDate, moreQuestions, ASK_MAX, doneAlone } from "/timeline.js";
+import { noteWordCount, quarterScores, PRESENTED, MET_AT, overdueText, complianceChecklist, handoverLines, readyQuestions, ownWords, sessions, timeline, filterRows, alerts, openItems, workerStats, groupFor, OUTCOMES, canWriteNote, goalsOf, daysBetween, signProblem, agreedSteps, TIMING, signedLine, onTime, hoursMins, signClock, signedOnTime, writtenLabel, writtenDay, pastReminder, SESSION_RULES, wordCount, wordsNote, boxRule, sessionDateProblem, bookedVisit, nextVisitDate, addDays, dayWords, roundTo5, prefTimes, calendarFlags, whenWords, endTime, sinceContact, notSeenForAWeek, contactCounts, contactLate, contactEvery, shortDate, moreQuestions, ASK_MAX, doneAlone } from "/timeline.js";
 import { dateField, timeField, lengthField, wirePickers } from "/datepick.js";
 import { CSV_COLUMNS } from "/exportlog.js";
 import { WELFARE_TAPS, WELFARE_LINES, CALL_QUESTIONS } from "/welfare.js";
@@ -333,7 +333,7 @@ const sessionRule = (iso) => ({ future: "Future dates can't be picked.", late: "
 const notFuture = (iso) => (iso > isoToday() ? "Future dates can't be picked." : "");
 const notPast = (iso) => (iso < isoToday() ? "Pick today or a later date." : "");
 const calMarks = (r) => ({ dots: new Set(sessions(r).filter((s) => s.type !== "Missed").map((s) => s.date)), flags: calendarFlags(r) });
-const nextFor = (r, from = isoToday()) => nextSessionDate(sessions(r).filter((s) => s.type !== "Missed").map((s) => s.date), from);
+const nextFor = (r, from = isoToday()) => nextVisitDate(r, from);
 const stepChips = (r, from) => [{ label: "Tomorrow", value: addDays(isoToday(), 1) }, { label: `Next visit (${dayWords(nextFor(r, from)).replace(/ \d{4}$/, "")})`, value: nextFor(r, from) },
   { label: "In a week", value: addDays(isoToday(), 7) }];
 const dayChips = () => [{ label: "Today", value: isoToday() }, { label: "Yesterday", value: addDays(isoToday(), -1) }];

@@ -2,7 +2,7 @@
 // notes waiting to be signed, reviews, deadlines) plus their own personal to-dos. Pure: no DOM, no network.
 // Record items (actions, tasks, steps) are only listed here and link to where they are done; they are never changed here.
 import { actionState, carried } from "./todo.js";
-import { sessions, nextSessionDate, prefTimes, addDays } from "./timeline.js";
+import { sessions, nextSessionDate, bookedVisit, prefTimes, addDays } from "./timeline.js";
 import { addMonths as plusMonths } from "./plan.js";
 import { reviewsDue } from "./review.js";
 
@@ -75,14 +75,14 @@ export function calendarItems(residents, me, from, to, personal = [], see = () =
   const out = [], inside = (d) => d && d >= from && d <= to;
   const add = (r, kind, date, text, href, extra = {}) => inside(date) && out.push({ kind, date, text, href, resident: r?.name ?? "", residentId: r?.id ?? "", worker: r?.worker ?? me.name, mine: r ? r.worker === me.name : true, late: CAN_BE_LATE.has(kind) && date < today, ...extra });
   for (const r of residents.filter((x) => !x.archived && see(x))) {
-    const all = sessions(r), past = all.filter((s) => s.type !== "Missed").map((s) => s.date).sort(), time = prefTimes(r.preferences)[0]?.time ?? "";
-    // Next visit on their usual day after the last one, then every week; only from today on (earlier ones were done or missed).
+    const all = sessions(r), past = all.filter((s) => s.type !== "Missed").map((s) => s.date).sort(), time = prefTimes(r.preferences)[0]?.time ?? "", booked = bookedVisit(r);
+    // Next visit as booked, else on their usual day after the last one, then every week; only from today on (earlier ones were done or missed).
     // If that day has passed with no visit, it stays on its day as a visit to catch up.
     const ready = r.prep ? `#/session/${r.id}` : `#/prep/${r.id}`;
-    let d = nextSessionDate(past, past.at(-1) ?? r.moveIn);
-    if (d < today) add(r, "session", d, "Visit due, not done yet", ready, { time, late: true });
+    let d = booked?.date ?? nextSessionDate(past, past.at(-1) ?? r.moveIn);
+    if (d < today) add(r, "session", d, booked ? "Booked visit, not done yet" : "Visit due, not done yet", ready, { time: booked?.time ?? time, late: true });
     while (d < from || d < today) d = addDays(d, 7);
-    for (; d <= to; d = addDays(d, 7)) add(r, "session", d, "Planned visit", ready, { time });
+    for (; d <= to; d = addDays(d, 7)) add(r, "session", d, d === booked?.date ? "Booked visit" : "Planned visit", ready, { time: d === booked?.date ? booked.time : time });
     // A missed visit with no visit since is still to catch up.
     for (const s of all.filter((s) => s.type === "Missed" && !past.some((p) => p > s.date))) add(r, "missed", s.date, "Missed visit: no visit since", ready);
     for (const x of carried(r)) add(r, "step", x.due, x.text, file(r, "actions"), { mine: mineStep(r, x, me.name) });

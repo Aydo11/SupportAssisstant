@@ -240,6 +240,7 @@ export function plainAiError(e) {
 // An AI failure: status 503 and ai, so the screen shows the kind "busy" message with Try again and Type it yourself.
 export const aiErr = (message) => Object.assign(new Error(message), { status: 503, extra: { ai: true } });
 export async function ask(mode, context, files = []) {
+  if (MOCK && process.env.MOCK_AI_DOWN && existsSync(process.env.MOCK_AI_DOWN)) throw aiErr(plainAiError({ status: 503 })); // tests only: the pretend AI is down while this file exists
   if (MOCK) return mocks[mode](context, files);
   const docs = files.map((f) => ({ type: f.type === "application/pdf" ? "document" : "image", source: { type: "base64", media_type: f.type, data: f.data } }));
   const loose = LOOSE.has(mode);
