@@ -21,10 +21,17 @@ export function gatherProblems(d, flags = [], name = "the resident") {
   // a concern already sent in the app today can be counted with one tap.
   const today = d.input?.date || ukDate(new Date()), sent = flags.find((f) => f.source === "concern" && ukDate(f.at) === today);
   // Flags on the same words (a pattern one and an AI one on "scared") are one item: one answer clears them all.
-  const sgFlags = open.filter((f) => f.type === "safeguarding"), byText = [...new Set(sgFlags.map((f) => f.text || f.id))].map((t) => sgFlags.filter((f) => (f.text || f.id) === t));
-  for (const [f, ...more] of byText) add(0, { ...flagItem(f), ...(more.length && { members: [f, ...more].map((m) => ({ flagId: m.id })) }), act: "ask", answer: "safeguarding", kind: "", fix: "",
-    what: f.text ? `"${short(f.text)}": ${[f, ...more].map((m) => m.reason.replace(/^\[Mock\]\s*/, "")).join(" ")}` : f.reason, why: "Every worry must say who was told, and when. Your answer goes into the note's Safeguarding part.",
-    ask: `Who have you told, and when? Is ${name} safe now?`, hint: 'e.g. "Told Sam Patel (team manager) by phone at 15:10. Robin is staying with his sister tonight."', ...(sent && { sent }) });
+  // A wellbeing check (low mood, no sign of harm) asks what was done and about crisis numbers; any safeguarding flag on the same words asks who was told.
+  const sgFlags = open.filter((f) => f.type === "safeguarding" || f.type === "wellbeing"), byText = [...new Set(sgFlags.map((f) => f.text || f.id))].map((t) => sgFlags.filter((f) => (f.text || f.id) === t));
+  for (const [f, ...more] of byText) { const worry = [f, ...more].some((m) => m.type === "safeguarding");
+    add(0, { ...flagItem(f), ...(more.length && { members: [f, ...more].map((m) => ({ flagId: m.id })) }), act: "ask", answer: "safeguarding", kind: "", fix: "",
+    what: f.text ? `"${short(f.text)}": ${[f, ...more].map((m) => m.reason.replace(/^\[Mock\]\s*/, "")).join(" ")}` : f.reason,
+    ...(worry ? { why: "Every worry must say who was told, and when. Your answer goes into the note's Safeguarding part.",
+      ask: `Who have you told, and when? Is ${name} safe now?`, hint: 'e.g. "Told Sam Patel (team manager) by phone at 15:10. Robin is staying with his sister tonight."', ...(sent && { sent }) }
+      : { why: `The note should show how ${name}'s mood was checked. Your answer goes into the note's Safeguarding part.`,
+        ask: `What did you do about how ${name} is feeling? Did you check they know the crisis numbers?`, hint: 'e.g. "Asked Robin to rate his mood: 4 out of 10. He has the Samaritans number (116 123) in his phone."' }) }); }
+  // Two parts of the note that don't match (settled, but tired and low): fixed so the note says how the resident really was.
+  for (const f of open.filter((f) => f.type === "accuracy")) add(1, { ...flagItem(f), why: `${f.reason.replace(/^\[Mock\]\s*/, "")} How did ${name} really seem? Fix it so the note matches.` });
   (d.suggested ?? []).forEach((x, n) => x.status === "suggested" && add(1, { key: `sug${n}`, act: "suggest", i: n, sug: x, what: "Next step suggested by AI",
     why: "Every note needs a next step with a date and who does it. This one comes from your words only.", fix: x.who ? "Check it, then accept or remove it." : "Say who does it, then accept, or remove it." }));
   // A template blank ("[yes or no]") left in the worker's text or the note: must be filled in or taken out before signing.

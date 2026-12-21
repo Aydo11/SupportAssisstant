@@ -168,7 +168,7 @@ export const schemas = {
     sources: z.object({ personName: z.string(), age: z.string(), moveIn: z.string(), needs: z.string(), summary: z.string() }),
   }),
   // AI-first modes. Code checks every reply before anything is shown or saved (see public/aicore.js).
-  FLAGS: z.object({ flags: z.array(z.object({ type: z.enum(["safeguarding", "compliance", "tip"]), quote: z.string(), reason: z.string() })) }),
+  FLAGS: z.object({ flags: z.array(z.object({ type: z.enum(["safeguarding", "wellbeing", "accuracy", "compliance", "tip"]), quote: z.string(), reason: z.string() })) }),
   EDIT: z.object({ changes: z.array(z.object({ section: z.string(), before: z.string(), after: z.string(), why: z.string() })), cannotDo: z.string() }),
   SEARCH: z.object({
     kind: z.enum(["resident", "note", "proof", "flag"]), resident: z.string(), property: z.string(), worker: z.string(),
@@ -575,8 +575,12 @@ const mocks = {
   },
   FLAGS: (ctx) => {
     const note = ctx.split("DRAFT NOTE:\n")[1] ?? "", worry = note.match(/\b(worried|scared|frightened|threatened)\b/i), we = note.match(/We [^.]{10,}\./);
+    // Low mood with no sign of harm is a wellbeing check; "settled" beside "tired" or low mood is a mismatch. Progress is never flagged.
+    const low = note.match(/\b(low mood|nothing much|same old|fed up)\b/i), settled = /\b(tired|low mood|struggl\w*)\b/i.test(note) && note.match(/\b[A-Z]\w* seemed (?:settled|fine|happy|well)\./);
     return { flags: [
       ...(worry ? [{ type: "safeguarding", quote: worry[0], reason: `[Mock] "${worry[0]}" needs a follow-up question: who or what, and is the resident safe tonight?` }] : []),
+      ...(low ? [{ type: "wellbeing", quote: low[0], reason: "[Mock] Sounds low. Ask how they are feeling and check they know the crisis numbers." }] : []),
+      ...(settled ? [{ type: "accuracy", quote: settled[0], reason: "[Mock] This sits oddly with them being tired or low. Check the note shows how they really were." }] : []),
       ...(we ? [{ type: "tip", quote: we[0], reason: "[Mock] Say what changed for the resident because of this, in their words if you have them." }] : []),
     ] };
   },

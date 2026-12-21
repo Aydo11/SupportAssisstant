@@ -103,3 +103,30 @@ test("a pattern flag the worker said is not needed stays gone after the next fix
   refreshPattern(r, d);
   assert.deepEqual(st.robin.flags.filter((f) => f.rule === "risk-not-addressed").map((f) => f.status), ["resolved"]);
 });
+
+// The three cards from Alex's session: each asks what fits its problem, and progress is not a worry.
+const ALEX = [flag("w1", "wellbeing", "nothing much still same as bast", "Alex sounds low and mental health is scored 6."),
+  flag("a1", "accuracy", "Alex seemed settled.", "This sits oddly with Alex being tired.")];
+test("fix list: low mood asks what was done and about crisis numbers, not who was told", () => {
+  const x = gatherProblems(draft(), ALEX, "Alex").find((x) => x.key === "w1");
+  assert.deepEqual([x.act, x.answer, x.must], ["ask", "safeguarding", true]);
+  assert.match(x.ask, /What did you do about how Alex is feeling\? Did you check they know the crisis numbers\?/);
+  assert.doesNotMatch(x.why, /who was told/);
+  // the same words also caught as a real worry: the worry question wins
+  const both = gatherProblems(draft(), [...ALEX, flag("s2", "safeguarding", "nothing much still same as bast")], "Alex").find((x) => x.key === "w1");
+  assert.match(both.ask, /Who have you told, and when\? Is Alex safe now\?/);
+  assert.equal(both.members.length, 2);
+});
+test("fix list: a mismatch is fixed in the note, not asked as a worry", () => {
+  const x = gatherProblems(draft(), ALEX, "Alex").find((x) => x.key === "a1");
+  assert.deepEqual([x.act, x.must, x.fixText], ["ai", true, "Alex seemed settled."]);
+  assert.match(x.why, /How did Alex really seem\?/);
+  assert.ok(!x.ask);
+});
+test("fix list and AI flags: progress the resident made is not flagged", async () => {
+  const progress = "i am learning to buy food from the store and have less takeaways";
+  const { flags } = await ask("FLAGS", `CODE FLAGS:\nnone\nDRAFT NOTE:\nAlex was tired. Alex said "nothing much still same as bast". Alex seemed settled. Alex said "${progress}".`);
+  assert.ok(!flags.some((f) => progress.includes(f.quote) || f.quote.includes("takeaways")));
+  assert.deepEqual(flags.map((f) => [f.type, f.quote]), [["wellbeing", "nothing much"], ["accuracy", "Alex seemed settled."]]);
+  assert.ok(!gatherProblems(draft(), flags.map((f, n) => flag(`m${n}`, f.type, f.quote, f.reason)), "Alex").some((x) => /takeaways/.test(x.what)));
+});

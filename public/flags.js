@@ -10,6 +10,7 @@ const ICON = {
   compliance: '<svg class="ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01"/></svg>',
   tip: '<svg class="ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>',
 };
+ICON.wellbeing = ICON.compliance; ICON.accuracy = ICON.tip;
 const today = () => new Date().toISOString().slice(0, 10);
 const canFlag = () => ["worker", "manager", "auditor", "admin"].includes(who().role);
 const SOURCE = { pattern: "Pattern check", ai: "AI judgement", manual: "Flagged by" };

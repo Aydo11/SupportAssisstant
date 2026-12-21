@@ -4,15 +4,15 @@
 
 /* Flags: spellcheck-style underlines in the text, chips with a one-line reason */
 mark.fl{background:none;color:inherit;text-decoration:underline wavy;text-decoration-thickness:1.5px;text-underline-offset:3px;cursor:help}
-mark.fl.t-safeguarding{text-decoration-color:var(--fl-safe);background:var(--fl-safe-bg)}mark.fl.t-compliance{text-decoration-color:var(--fl-comp)}mark.fl.t-tip{text-decoration-color:var(--fl-tip)}
+mark.fl.t-safeguarding{text-decoration-color:var(--fl-safe);background:var(--fl-safe-bg)}mark.fl:is(.t-compliance,.t-wellbeing){text-decoration-color:var(--fl-comp)}mark.fl:is(.t-tip,.t-accuracy){text-decoration-color:var(--fl-tip)}
 mark.hit{background:var(--amber-soft);color:inherit;border-radius:3px;box-shadow:0 0 0 3px var(--amber-soft);animation:hitfade 2.4s ease-out 1.2s both}
 @keyframes hitfade{to{background:var(--soft);box-shadow:0 0 0 3px var(--soft)}}
 .fl-live{display:flex;flex-direction:column;gap:6px}.fl-live:empty{display:none}
 .fl-chip{display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap;padding:8px 10px;border-radius:8px;border-left:3px solid;font-size:13.5px;line-height:1.45}
-.fl-chip.t-safeguarding{background:var(--fl-safe-bg);border-color:var(--fl-safe)}.fl-chip.t-compliance{background:var(--fl-comp-bg);border-color:var(--fl-comp)}.fl-chip.t-tip{background:var(--fl-tip-bg);border-color:var(--fl-tip)}
+.fl-chip.t-safeguarding{background:var(--fl-safe-bg);border-color:var(--fl-safe)}.fl-chip:is(.t-compliance,.t-wellbeing){background:var(--fl-comp-bg);border-color:var(--fl-comp)}.fl-chip:is(.t-tip,.t-accuracy){background:var(--fl-tip-bg);border-color:var(--fl-tip)}
 .fl-wrong{color:var(--red-ink,#b3261e);text-decoration:line-through;text-decoration-thickness:2px}.fl-use{color:var(--green-ink,#1d6b2f)}
 .fl-type{display:inline-flex;align-items:center;gap:4px;font-weight:650;font-size:13px;white-space:nowrap}
-.t-safeguarding .fl-type,.fl-count.t-safeguarding{color:var(--fl-safe)}.t-compliance .fl-type,.fl-count.t-compliance{color:var(--fl-comp)}.t-tip .fl-type,.fl-count.t-tip{color:var(--fl-tip)}
+.t-safeguarding .fl-type,.fl-count.t-safeguarding{color:var(--fl-safe)}.t-compliance .fl-type,.fl-count.t-compliance,.t-wellbeing .fl-type,.fl-count.t-wellbeing{color:var(--fl-comp)}.t-tip .fl-type,.fl-count.t-tip,.t-accuracy .fl-type,.fl-count.t-accuracy{color:var(--fl-tip)}
 .fl-body{flex:1;min-width:200px}.fl-act{display:flex;gap:6px;margin-left:auto}
 .fl-count{display:inline-flex;align-items:center;gap:5px;font-size:13px;padding:4px 10px;border-radius:999px;background:var(--soft);border:1px solid var(--line)}
 a.line .fl-chip{color:var(--ink)}
