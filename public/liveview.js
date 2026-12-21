@@ -605,10 +605,12 @@ export function livePage(app, ctx) {
       <div class="muted">Exactly as ${esc(first)} said it. It goes in the note word for word, in quotes.</div>
       <div class="lv-in"><label class="sr" for="lv-q">Their words</label><textarea id="lv-q" rows="3" class="big"></textarea>${SR ? `<button type="button" class="icon-btn lv-mic" data-mic="lv-q" aria-pressed="false" aria-label="Listen and write their words">${MIC}</button>` : ""}</div>
       ${SR ? `<div class="muted">Tap the microphone, then let ${esc(first)} speak. Check the words before you save.</div>` : `<div class="muted">Type it, or tap the microphone on your keyboard.</div>`}
+      <details class="add-more"><summary>Not in English? Add a translation (optional)</summary><label for="lv-tr">Translation</label><textarea id="lv-tr" rows="2"></textarea><div class="muted">Labelled “Translation” in the note, never shown as a quote.</div></details>
       <button class="btn big-btn" value="ok">Save their words</button>`, (f) => (f.onsubmit = (e) => {
         const box = f.querySelector("#lv-q"), { quote, note } = splitQuote(box.dataset.said, box.value);
         if (!quote && !note) { e.preventDefault(); return; }
-        if (quote) capture("quote", quote);
+        const tr = f.querySelector("#lv-tr").value.trim();
+        if (quote) capture("quote", quote, tr ? { tr } : {});
         if (note) capture("note", `${quote ? "AI version of their words" : "AI wrote"}: ${note}`);
         toast(quote ? (note ? "Their exact words saved, and the AI version as a note" : "Their words saved") : "No words typed by you or them, so it is saved as a note, not a quote");
         if (advise(quote || note)) setTimeout(showAdv); // after the sheet closes
@@ -676,7 +678,7 @@ export function livePage(app, ctx) {
       <details class="card"><summary><b>Everything from the visit</b> <span class="muted">${n("done")} done${n("not") ? `, ${n("not")} not today` : ""}${n("no") ? `, ${n("no")} said no` : ""}</span></summary><div class="stack">
       <div class="lv-counts"><span class="pill GREEN">${n("done")} done</span><span class="pill AMBER">${n("not")} not today</span><span class="pill RED">${n("no")} said no</span></div>
       ${taskRows(tasks, false)}
-      ${caps("quote").length ? `<div class="card"><div class="label">Their words</div>${caps("quote").map((c) => `<blockquote>“${esc(c.text)}”</blockquote>`).join("")}</div>` : ""}
+      ${caps("quote").length ? `<div class="card"><div class="label">Their words</div>${caps("quote").map((c) => `<blockquote>“${esc(c.text)}”</blockquote>${c.tr ? `<div class="muted">Translation: ${esc(c.tr)}</div>` : ""}`).join("")}</div>` : ""}
       ${caps("photo").length ? `<div class="card"><div class="label">Photos</div>${caps("photo").map((c) => `<div>${icon("camera", 16)} ${esc(c.text)}${c.queued ? ' <span class="muted">(on this phone, sends with signal)</span>' : ""}</div>`).join("")}</div>` : ""}
       ${caps("note").length ? `<div class="card"><div class="label">Your notes</div>${caps("note").map((c) => `<div>• ${esc(c.text)}</div>`).join("")}</div>` : ""}</div></details>
       <div class="muted">Not a note yet. Write it up and sign it by ${esc(due.toLocaleString("en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit" }))}. After 48 hours only a LATE ENTRY is allowed.</div>

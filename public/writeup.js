@@ -107,7 +107,7 @@ export function sentenceSource(sentence, sources = []) {
 }
 export const noteSources = (i = {}, first = "They") => [
   ...(i.answers ?? []).filter((a) => a?.a).map((a) => ({ label: `${first}'s answer to "${a.q}"`, text: a.a })),
-  { label: `${first}'s words`, text: i.words }, { label: "What you did (your words)", text: i.summary }, { label: `What ${first} did themselves (your words)`, text: i.residentDid },
+  { label: i.wordsKind === "own" ? `What ${first} said (your words)` : `${first}'s words`, text: i.words }, { label: "Translation", text: i.wordsTranslation }, { label: "What you did (your words)", text: i.summary }, { label: `What ${first} did themselves (your words)`, text: i.residentDid },
   { label: "What came out of it (your words)", text: i.outcome }, { label: "Your recap", text: i.tell }, { label: "Your taps on the session screen", text: (i.stepResults ?? []).join(". ") },
   { label: "Your taps: how they seemed and their home", text: [...(i.presented ?? []), i.home, i.presentedNote].filter(Boolean).join(". ") },
   { label: `${first}'s tap: how today felt`, text: i.felt?.pick || i.felt?.words ? `felt ${i.felt.pick ?? ""} ${i.felt.words ?? ""}` : "" },

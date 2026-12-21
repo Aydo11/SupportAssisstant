@@ -3,7 +3,7 @@ import { downloadPdf, downloadCsv, htmlToBlocks } from "/pdfwrite.js";
 import { actionState } from "/todo.js";
 import { battery, quarters } from "/plan.js";
 import { renderJourney, journeyScale, stopsFor } from "/journey.js";
-import { noteWordCount, quarterScores, PRESENTED, MET_AT, overdueText, complianceChecklist, handoverLines, readyQuestions, ownWords, sessions, timeline, filterRows, alerts, openItems, workerStats, groupFor, OUTCOMES, canWriteNote, goalsOf, daysBetween, signProblem, agreedSteps, TIMING, signedLine, onTime, hoursMins, signClock, signedOnTime, writtenLabel, writtenDay, pastReminder, SESSION_RULES, wordCount, wordsNote, boxRule, sessionDateProblem, nextSessionDate, addDays, dayWords, roundTo5, prefTimes, calendarFlags, whenWords, endTime, sinceContact, notSeenForAWeek, contactCounts, contactLate, contactEvery, shortDate, moreQuestions, ASK_MAX, doneAlone } from "/timeline.js";
+import { noteWordCount, WORD_KINDS, quarterScores, PRESENTED, MET_AT, overdueText, complianceChecklist, handoverLines, readyQuestions, ownWords, sessions, timeline, filterRows, alerts, openItems, workerStats, groupFor, OUTCOMES, canWriteNote, goalsOf, daysBetween, signProblem, agreedSteps, TIMING, signedLine, onTime, hoursMins, signClock, signedOnTime, writtenLabel, writtenDay, pastReminder, SESSION_RULES, wordCount, wordsNote, boxRule, sessionDateProblem, nextSessionDate, addDays, dayWords, roundTo5, prefTimes, calendarFlags, whenWords, endTime, sinceContact, notSeenForAWeek, contactCounts, contactLate, contactEvery, shortDate, moreQuestions, ASK_MAX, doneAlone } from "/timeline.js";
 import { dateField, timeField, lengthField, wirePickers } from "/datepick.js";
 import { CSV_COLUMNS } from "/exportlog.js";
 import { WELFARE_TAPS, WELFARE_LINES, CALL_QUESTIONS } from "/welfare.js";
@@ -524,7 +524,7 @@ async function visit(id, noteId) {
   else if (f.outcome) sec("how", "What came out of it", para(f.outcome));
   // Their words, quoted exactly
   const words = [...new Set([...s.words.map((x) => x.replace(/^["“]|["”]$/g, "")), ...(w.words ? [w.words] : [])])];
-  sec("said", `What ${esc(name)} said`, words.length ? `${words.map((x) => `<blockquote class="quote"><p>“${esc(x)}”</p><footer>${esc(name)}</footer></blockquote>`).join("")}<div class="muted">Word for word, as written in the note.</div>` : "");
+  sec("said", `What ${esc(name)} said`, words.length ? `${words.map((x) => `<blockquote class="quote"><p>“${esc(x)}”</p><footer>${esc(name)}</footer></blockquote>`).join("")}<div class="muted">Word for word, as written in the note.</div>${s.wordsTranslation ? `<p><b>Translation:</b> ${esc(s.wordsTranslation)}</p>` : ""}` : s.ownWords ? `<p><b>In the worker's words, not a quote:</b> ${esc(s.ownWords)}</p>` : "");
   // How they seemed and their home (the welfare taps too)
   const join = (x) => [].concat(x ?? []).join(", ");
   sec("seemed", `How ${esc(name)} seemed`, dl([["Presented", esc(f.presented)], ["Mood", esc(join(w.mood))], ["How they looked", esc(w.look)], ["Anything new", esc(f.presentedNote || (w.news ? w.newsLine : ""))], [kind === "welfare" ? "Their room" : "Their room or home", esc(f.home)], ["Repairs", esc(f.repairs)],
@@ -1487,6 +1487,7 @@ const term = explain;
 const DID_CHIPS = ["Read a letter together", "Made a phone call together", "Filled in a form together", "Did the budget together", "Asked how they are doing", "Looked at the support plan goals"];
 const RDID_CHIPS = ["Made the call", "Filled in the form", "Brought the letter", "Checked their bank app", "Came to the office", "Listened, nothing more this time"];
 const OUT_CHIPS = ["Form sent", "Appointment booked", "Registered", "Referral made", "Bill paid", "Nothing changed yet"];
+const NO_WORDS = [["They declined", "declined"], ["I did not ask", "not asked"], ["They could not answer", "unable to answer"]]; // the reasons the note knows (NOT_SAID, timeline.js)
 const tapChips = (field, list) => `<div class="chips tap" role="group" aria-label="Tap to add">${list.map((x) => `<button type="button" class="chip" data-for="${field}" data-chip="${esc(x)}">+ ${esc(x)}</button>`).join("")}</div>`;
 const deadline = (sess) => new Date(Date.parse(sess.startedAt) + TIMING.lateEntryHours * 36e5);
 
@@ -1628,8 +1629,12 @@ async function session(id, step = "") {
       <label class="sr" for="q${i}">${esc(q.text)}</label><textarea id="q${i}" rows="2" class="big" placeholder="Put ${esc(first)}'s exact words in quotes."></textarea>
       <button type="button" hidden data-el="q${i}" data-kind="answer" data-label="${esc(q.text)}"></button><div class="el-out" id="el-q${i}"></div></details>`).join("")}
     <button type="button" class="btn ghost sm" data-el-all="say">Write my answers out fully</button><div class="muted">Each answer is written out under its own question. Check each one, then press Use this or Keep mine.</div>
-    <div class="card part"><label for="words"><h2>Their words for the note</h2></label><div class="muted">Tap one, or type it exactly as they said it. It goes in the note in quotes, word for word.</div>
-    <div class="chips tap" id="quotes"></div><textarea id="words" rows="2" class="big"></textarea></div>
+    <div class="card part"><label for="words"><h2>Their words for the note</h2></label>
+    <div class="choices" role="group" aria-label="What will you write down?">${Object.entries(WORD_KINDS).map(([k, w]) => choice("wkind", k, w, k === "quote")).join("")}</div>
+    <div class="muted" id="wk-help" role="status"></div>
+    <div id="wk-box"><div class="chips tap" id="quotes"></div><textarea id="words" rows="2" class="big"></textarea>
+      <details class="add-more" id="wk-tr"><summary>Not in English? Add a translation (optional)</summary><label for="wtrans">Translation</label><textarea id="wtrans" rows="2"></textarea><div class="muted">Keep their own words in the box above. This one is labelled “Translation” in the note, never shown as a quote.</div></details></div>
+    <div id="wk-none" class="choices" role="group" aria-label="Why is there no quote?" hidden>${NO_WORDS.map(([w, k]) => choice("wnone", k, w)).join("")}</div></div>
     <div class="card part"><label for="well"><h2>What's going well</h2></label><div class="muted">${esc(first)}'s answer to “${esc(strengthsQ(r.notes.length > 0))}”, word for word. It goes in the note under What changed.</div><textarea id="well" rows="2" class="big"></textarea></div>${mic}`)}
   ${scr("seem", `How did ${esc(first)} seem today?`, `<div class="choices">${PRESENTED.map((x) => tick("presented", x)).join("")}</div>
     <label class="label" for="home">Their room</label>${tapChips("home", ["Clean and tidy", "Needs attention", "Not seen today"])}<textarea id="home" rows="2"></textarea>${elBtn("home", "home", "Their room")}
@@ -1729,6 +1734,17 @@ async function session(id, step = "") {
     app.querySelectorAll("[data-quote]").forEach((b) => (b.onclick = () => { $("#words").value = b.dataset.quote; $("#words").dispatchEvent(new Event("input", { bubbles: true })); }));
   };
   drawQuotes();
+  // Exact quote, my words, or no quote: the note labels each one for what it is. What was typed stays in its box whichever is picked.
+  const wkind = () => ticked("wkind")[0] || "quote", setKind = (k) => app.querySelector(`[name="wkind"][value="${k}"]`).click();
+  const drawKind = () => {
+    const k = wkind();
+    $("#wk-help").textContent = { quote: "Tap one, or type it exactly as they said it. It goes in the note in quotes, word for word.", own: `Say what ${first} told you, in your own words. The note says these are your words, not a quote.`, none: "Why not? The note says so plainly." }[k];
+    $("#wk-box").hidden = k === "none"; $("#wk-none").hidden = k !== "none"; $("#quotes").hidden = $("#wk-tr").hidden = k !== "quote";
+    if (v("#wtrans")) $("#wk-tr").open = true;
+  };
+  app.querySelectorAll('[name="wkind"]').forEach((x) => x.addEventListener("change", drawKind));
+  $("#words").addEventListener("input", () => { if (wkind() === "none" && v("#words")) setKind("quote"); }); // the recap or a tap brought in their words after all
+  drawKind();
   liveWording(app);
   const drawWhen = () => {
     if (v("#len") && !$("#tm0").value && !("tm0" in saved)) { $("#tm0").value = v("#len"); $("#tm0").dispatchEvent(new Event("change", { bubbles: true })); } // time on the main risk = the whole length, until changed
@@ -1800,7 +1816,7 @@ async function session(id, step = "") {
     const len = +v("#len") || 0;
     const followUps = carried.map((x, i) => ({ text: x.text, from: x.from, status: saved[`fu-s${i}`] || "open", cameOf: saved[`fu-c${i}`] || "", reason: saved[`fu-s${i}`] === "dropped" ? saved[`fu-r${i}`] || "" : "" }));
     const nextSteps = [0, 1, 2].map((i) => ({ text: v(`#n${i}`), due: v(`#d${i}`), who: v(`#w${i}`), idea: ideaOf(ticked(`i${i}`)[0]), ...(sizeOf(ticked(`z${i}`)[0]) && { size: sizeOf(ticked(`z${i}`)[0]) }), ...(saved.actAsk?.[v(`#n${i}`)] && { ask: saved.actAsk[v(`#n${i}`)] }) })).filter((x) => x.text || x.who);
-    return { id, answers: qs.map((q, i) => ({ q: q.text, a: v(`#q${i}`) })), words: v("#words"), summary: v("#sum"), how: ticked("how")[0] || "In Person", supportType: ticked("stype")[0] || "Support", prompts: Object.fromEntries(RMS_PROMPTS.map(([k]) => [k, v(`#rp-${k}`)])), duration: len ? `${len} minutes${v("#start") ? ` (${v("#start")} to ${v("#end")})` : ""}` : "", date: v("#sdate"), worker: v("#who"),
+    return { id, answers: qs.map((q, i) => ({ q: q.text, a: v(`#q${i}`) })), words: wkind() === "none" ? ticked("wnone")[0] ?? "" : v("#words"), wordsKind: wkind() === "own" ? "own" : "quote", wordsTranslation: wkind() === "quote" ? v("#wtrans") : "", summary: v("#sum"), how: ticked("how")[0] || "In Person", supportType: ticked("stype")[0] || "Support", prompts: Object.fromEntries(RMS_PROMPTS.map(([k]) => [k, v(`#rp-${k}`)])), duration: len ? `${len} minutes${v("#start") ? ` (${v("#start")} to ${v("#end")})` : ""}` : "", date: v("#sdate"), worker: v("#who"),
       proof: v("#proof"), proofFiles: (saved.proofFiles ?? []).map((f) => f.file), proofNames: (saved.proofFiles ?? []).map((f) => f.name),
       title: v("#title"), risks: ticked("risk"), goals: ticked("goal"), goalNone: !!ticked("goalnone").length && !ticked("goal").length, goal: ticked("risk")[0] || "", start: v("#start"), end: v("#end"), location: placeText(v("#loc"), v("#loc2"), first), interpreter: v("#interp"), present: v("#present"), presented: ticked("presented"), presentedNote: v("#pnote"), home: v("#home"),
       wentWell: v("#well"), felt: { pick: ticked("felt")[0] || "", words: v("#feltw") }, tell: v("#tell"),
@@ -1863,7 +1879,7 @@ async function session(id, step = "") {
   // One line on each closed part, so the page reads like the note before it is written.
   const PREVIEW = {
     did: () => v("#sum"), rdid: () => v("#rdid"), how: () => [v("#outcome"), v("#barriers") && `Got in the way: ${v("#barriers")}`].filter(Boolean).join(" · "),
-    say: () => (v("#words") ? `“${v("#words")}”` : `${qs.filter((_, i) => v(`#q${i}`)).length} of ${qs.length} answers, no quote yet`),
+    say: () => (wkind() === "none" ? (ticked("wnone")[0] ? `No quote today: ${ticked("wnone")[0]}` : "") : v("#words") ? (wkind() === "own" ? `In your words: ${v("#words")}` : `“${v("#words")}”`) : `${qs.filter((_, i) => v(`#q${i}`)).length} of ${qs.length} answers, no quote yet`),
     seem: () => [ticked("presented").join(", "), v("#home"), feltLine(first, { pick: ticked("felt")[0], words: v("#feltw") })].filter(Boolean).join(" · "),
     safe: () => ({ none: "No worries", concern: `Worry: ${v("#sgnote") || "say what it is"}` })[ticked("sg")[0]] ?? "",
     proof: () => [...(saved.proofFiles ?? []).map((f) => f.name), ...(saved.proofQueued ?? []).map((f) => f.name), v("#proof")].filter(Boolean).join(", ") || (saved.noProof ? "No proof today: talk only" : ""),
@@ -1887,7 +1903,7 @@ async function session(id, step = "") {
     risk: () => chipsOf("tick", "risk", r.risks.map((k) => [k.name, k.name])),
     goal: () => chipsOf("tick", "goal", goals.map((g) => [g, g])) + chipsOf("tick", "goalnone", [[NO_GOAL, NO_GOAL]]),
     resident: () => boxFor("rdid", `What did ${first} do themselves?`), did: () => boxFor("sum", "What you did, step by step"), didWords: () => boxFor("sum"), residentWords: () => boxFor("rdid"), sgWords: () => boxFor("sgnote"),
-    words: () => `${quoted().length ? chipsOf("quote", "words", quoted().map((x) => [`“${x.length > 60 ? `${x.slice(0, 60)}…` : x}”`, x])) : ""}${boxFor("words", "Exactly as they said it")}`,
+    words: () => chipsOf("tick", "wkind", Object.entries(WORD_KINDS).map(([k, w]) => [w, k])) + (wkind() === "none" ? chipsOf("tick", "wnone", NO_WORDS) : wkind() === "own" ? boxFor("words", `What ${first} told you, in your own words`) : `${quoted().length ? chipsOf("quote", "words", quoted().map((x) => [`“${x.length > 60 ? `${x.slice(0, 60)}…` : x}”`, x])) : ""}${boxFor("words", "Exactly as they said it")}`),
     proof: () => `<div class="chips tap"><label class="chip" for="cam">${icon("camera", 16)} Take a photo</label><button type="button" class="chip" data-gx="noproof">No proof today</button></div>`,
   };
   // Start to Finish over 2 hours (the session screen left open): the worker says how long the visit really was.
@@ -2027,7 +2043,7 @@ async function session(id, step = "") {
     const b = gather();
     if (ideas || (!b.summary && !b.outcome)) return drawIdeas(ideas ? "" : "Answer What did you do together, or How did it go, and ideas will show here.");
     $("#ns-ideas").innerHTML = `<span class="muted">Finding next steps in what you typed…</span>`;
-    try { ideas = (await api("/api/suggest-steps", { id, summary: b.summary, outcome: b.outcome, words: b.words, answers: b.answers.map((a) => a.a), worker: b.worker })).steps; drawIdeas(ideas.length ? "" : "No next step found in what you typed. Write your own."); } catch (err) { drawIdeas(err.message); }
+    try { ideas = (await api("/api/suggest-steps", { id, summary: b.summary, outcome: b.outcome, words: b.words, wordsKind: b.wordsKind, answers: b.answers.map((a) => a.a), worker: b.worker })).steps; drawIdeas(ideas.length ? "" : "No next step found in what you typed. Write your own."); } catch (err) { drawIdeas(err.message); }
   };
   [0, 1, 2].forEach((i) => {
     row(i).hidden = !v(`#n${i}`) && !v(`#w${i}`); // a step restored from the draft shows
