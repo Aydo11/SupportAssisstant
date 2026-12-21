@@ -32,6 +32,7 @@ cancelled, and it is logged. *Other option:* workers see every file in their tea
 | A resident's file (plan, risks, forms, sessions) | ✅ | ✅ | ✅ | ❌ (**CHOICE**, see below) | ❌ | ✅ (logged) |
 | Notes and their text | ✅ write and read | ✅ write and read | ✅ write and read | ❌ dates and Green/Amber/Red only, no text | ❌ | ✅ (logged) |
 | Session drafts (autosaved typing before the note is signed) | ✅ own + picked up | ✅ team | ✅ | ❌ | ❌ | ✅ |
+| Book the next visit (day and time) | ✅ own + picked up | ✅ team | ❌ | ❌ | ❌ | ✅ |
 | Proofs, photos, form files (downloads) | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ (logged) |
 | Audits: run a file audit, day audit, worker audits | ❌ see their own worker audit and today's list | ✅ team | ✅ all | 👁 counts only | 👁 counts only | ✅ |
 | Staff action plans (from a worker audit; send, track, sign off) | 👁 own: mark actions done with a note | ✅ team: make, send, sign off | ✅ all | ❌ | ❌ | ✅ all, + all-staff summary |

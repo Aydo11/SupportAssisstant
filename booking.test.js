@@ -209,3 +209,10 @@ test("server: signing books the next visit and keeps a short copy of the Get rea
   assert.ok(n.prepUsed.questions.length >= 1);
   assert.equal(r.notes.find((x) => x.id !== n.id).prepUsed, undefined); // older notes are left as they are
 });
+test("server: a form the AI could not read is named on the resident until it is read; nothing else is saved", async () => {
+  writeFileSync(down, "");
+  const files = [{ name: "scan.png", type: "image/png", kind: "risk", data: "iVBORw0KGgo=" }];
+  try { assert.notEqual((await call("/api/forms", { id: "kit", files })).status, 200); } finally { rmSync(down, { force: true }); }
+  assert.deepEqual((await one("kit")).needsInfo, ["a document could not be read: scan.png"]);
+  assert.deepEqual((await one("dee")).needsInfo, []);
+});

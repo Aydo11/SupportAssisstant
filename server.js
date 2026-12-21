@@ -556,8 +556,8 @@ const riskRoadmap = (r, before, after) => {
   if (!plan) return { weeks: null, changed: [] };
   return resuggestWeeks(plan.weeks, before.filter(isCurrent), after, planWeek(plan.start ?? r.moveIn, todayIso()), r.name.split(" ")[0]);
 };
-const fullOf = (r, me) => ({ ...r, riskSuggestions: riskSuggest(r), nextBusy: !!nextRunning(r.id), workerOffList: offList(r), weeksIn: weeksIn(r), ...state(r.id), risks: withPlans(r.risks, state(r.id).riskPlans), photo: photoOut(state(r.id).photoLog), photoLog: undefined, typing: undefined, typingSaved: draftLine(me, state(r.id)), notes: allNotes(r), proofs: allProofs(r), files: formFiles(r), requests: reqsOf(r.id), needsInfo: needsInfo(r) });
-const needsInfo = (r) => { const s = state(r.id), u = s.formsUnread; return visitNeeds(r, formFiles(r), { unread: u && !(s.assessments?.at(-1)?.date >= u.date) ? u : null, pending: s.pendingForms }); };
+const fullOf = (r, me) => ({ ...r, riskSuggestions: riskSuggest(r), nextBusy: !!nextRunning(r.id), workerOffList: offList(r), weeksIn: weeksIn(r), ...state(r.id), risks: withPlans(r.risks, state(r.id).riskPlans), photo: photoOut(state(r.id).photoLog), photoLog: undefined, typing: undefined, typingSaved: draftLine(me, state(r.id)), notes: allNotes(r), proofs: allProofs(r), requests: reqsOf(r.id), ...filesOf(r) });
+const filesOf = (r) => { const s = state(r.id), u = s.formsUnread, files = formFiles(r); return { files, needsInfo: visitNeeds(r, files, { unread: u && !(s.assessments?.at(-1)?.date >= u.date) ? u : null, pending: s.pendingForms }) }; };
 
 // Field-by-field values for the RMS support log, plus the long Full Details. Only built for a signed, non-RED note.
 const ukDate = (iso) => (isDate(iso) ? iso.split("-").reverse().join("/") : "");

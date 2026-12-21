@@ -1094,7 +1094,7 @@ async function prep(id, choice) {
   ${p.made?.how === "code" ? `<section class="card warn gr-code" aria-labelledby="gr-code-h"><h2 id="gr-code-h">Made without the AI: check it</h2><p>The AI could not be reached. This was made from ${fn}'s file and the standard guide, so you can still do the visit. Read it and change anything that is not right.</p>${r.session || r.archived ? "" : `<div><button type="button" class="btn ghost" id="ai-again">Try the AI again</button></div><div id="ai-again-msg" role="status"></div>`}</section>` : ""}
   <section class="vs-focusbox" aria-label="Today's focus"><div class="vs-fb-k">${esc(["Today's focus", p.choice ? chosenLine(p.choice, first(r)) : "", p.choice?.type ? SESSION_TYPES[p.choice.type]?.label ?? "" : ""].filter(Boolean).join(" · "))}</div><div class="vs-fb-t">${esc(focus)}${p.choice?.also ? ` <span class="pill soft">and ${esc(p.choice.also.toLowerCase())}</span>` : ""}</div>${p.choice?.custom ? `<div class="muted">${esc(p.choice.custom.linked)}${p.choice.custom.suggest ? `. ${esc(p.choice.custom.suggest)} <a href="#/residents/${esc(id)}/plan">Open Plan & risks</a>` : ""}</div>` : ""}${p.checkIns?.length ? `<div class="muted">Also check in on: ${p.checkIns.map((c) => esc(checkInName(c))).join(", ")}</div>` : ""}${p.auto ? `<div class="muted gr-made">${esc(madeLine(p.auto))}</div>` : ""}${why.length && byHand(p) ? `<div class="warn-text gr-made">Changed since this was made: ${esc(why.join(", "))}. The focus you chose together is kept.</div>` : ""}
     ${r.archived ? "" : `<button type="button" class="btn quiet vs-change" id="refocus-btn">Change the focus</button>`}</section>
-  ${p.plannedOutcome ? `<section class="vs-good" aria-labelledby="vs-good-h"><h2 id="vs-good-h">What good looks like today</h2><p>${esc(p.plannedOutcome)}</p>${r.archived ? "" : `<p class="muted">If ${fn} wants something else: ${plan2 ? `try "${esc(plan2.title)}"` : "ask what would help today"}. Tap Change the focus.</p>`}</section>` : ""}
+  ${p.plannedOutcome ? `<section class="gr-good" aria-labelledby="gr-good-h"><h2 id="gr-good-h">What good looks like today</h2><p>${esc(p.plannedOutcome)}</p>${r.archived ? "" : `<p class="muted">If ${fn} wants something else: ${plan2 ? `try "${esc(plan2.title)}"` : "ask what would help today"}. Tap Change the focus.</p>`}</section>` : ""}
   <div class="vs-folds">
   <details class="vs-fold" id="vs-f-know" open><summary><span class="vs-fn" aria-hidden="true">1</span><h2>Know before you go in</h2></summary><div class="vs-fold-b">
 <div class="vs-list">${risks.slice(0, 2).map((k) => `<div class="vs-rk"><div class="vs-rk-h"><b>${esc(k.name)}</b><span class="vs-pill ${lvl(k)[0]}">${lvl(k)[1]} · ${k.plan ? "has a plan" : "no plan yet"}</span></div><span class="muted">Risk ${k.score} out of 10.${k.plan ? ` Plan from ${esc(nice(k.plan))}.` : ""}</span></div>`).join("") || `<div class="vs-rk muted">No risks on file.</div>`}
@@ -1150,7 +1150,7 @@ async function prep(id, choice) {
   wirePickers(app);
   app.querySelector("#ai-again")?.addEventListener("click", async (e) => {
     const b = e.currentTarget, msg = app.querySelector("#ai-again-msg");
-    b.disabled = true; msg.textContent = "Asking the AI…";
+    b.disabled = true; aiWorking(msg, ["Asking the AI…", "Keeping the same focus…"], { compact: true });
     try { await api("/api/prepare", { id, worker: user().name, open: openItems(r), again: true }); } catch (err) { b.disabled = false; msg.textContent = `${err.message} You can still use this page.`; return b.focus(); }
     toast("Get ready made again with the AI. The focus is the same."); prep(id);
   });
@@ -2235,7 +2235,7 @@ async function signPart(id) {
     <div class="row"><button type="button" class="btn ghost sm" id="sig-clear">Clear</button><input id="sig-name" aria-label="Name of the person signing" placeholder="Name (if not ${esc(r.name)})"></div>
     <details><summary>${esc(first(r))} did not sign</summary><label for="sig-why">Why not?</label><input id="sig-why" placeholder="e.g. Did not want to sign today"></details></div>
   ${canOpenPage(user().role, "book") ? `<div class="card"><h3>Next visit</h3><div class="muted">Pick a day to book it. If you leave this, ${esc(first(r))}'s usual day is used: ${esc(dayWords(nextSessionDay(r, r.session.date)))}.</div>
-    ${dateField({ id: "nv-date", label: "Day (optional)", value: live[id]?.["nv-date"] || bookedVisit(r)?.date || "", chips: visitDays(r, r.session.date), rule: notPast, marks: calMarks(r) })}
+    ${dateField({ id: "nv-date", label: "Day (optional)", value: live[id]?.["nv-date"] || (r.booked?.date > r.session.date ? r.booked.date : ""), chips: visitDays(r, r.session.date), rule: notPast, marks: calMarks(r) })}
     ${timeField({ id: "nv-time", label: "Time", value: live[id]?.["nv-time"] || bookedVisit(r)?.time || visitTimes(r)[0].time, chips: visitTimes(r).map((x) => ({ label: x.label, time: x.time })) })}</div>` : ""}
   <div class="card"><label class="check"><input type="checkbox" id="ok"><span>I have read this note and the summary. They are accurate and only say what happened.</span></label></div>
   <div class="card left-card" id="sign-left" aria-live="polite"></div>
