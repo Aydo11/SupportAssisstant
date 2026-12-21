@@ -2775,3 +2775,5 @@ html:is([data-text=l],[data-text=xl]) .cal-nav{flex-wrap:wrap}html:is([data-text
 .wr-path .wr-step:not([data-state=now]){display:none}
 .wr-cta{position:sticky;bottom:0;z-index:3;padding-block:10px;background:var(--bg)}
 .tell:has(#tell-drafted:not([hidden])) :is(.recap-cues,.recap-lead){display:none} /* the recap is already there: no need for the prompts */
+/* Get ready: the same thing written in 2 or more notes lately, with the exact words. */
+.gr-themes{display:grid;gap:10px}.gr-themes ul{margin:4px 0;padding-left:18px}.gr-since details>summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
