@@ -4,6 +4,7 @@
 import { liveSteps, stepResults } from "./live.js";
 import { todayFocus } from "./focus.js";
 import { activityFill, intoNext } from "./activity.js";
+import { evidLine } from "./taps.js";
 
 // questions: the ones on screen (readyQuestions), in order.
 export const madeFor = (r, questions = []) => ({ focus: todayFocus(r).title, kind: r.prep?.choice?.type ?? "", qs: questions.map((q) => String(q?.text ?? q)), steps: liveSteps(r.prep).map((s) => s.title) });
@@ -33,6 +34,11 @@ export function refocus(draft, now, { first = "They", me = "" } = {}) {
     moved.push(...stepResults(was.steps.map((title) => ({ title })), left, first));
     delete L.tog; delete L.proof; // ticks inside a step; the photos themselves stay in Proofs
   }
+  // What a photo helps show, and what was told or seen, is about a step of the old guide: a step no longer there becomes a line, never a wrong link.
+  for (const p of [...(draft.proofFiles ?? []), ...(draft.proofQueued ?? [])]) if (p.step && !now.steps.includes(p.step)) { moved.push(`Proof ${p.name} was for the step: ${p.step}`); delete p.step; }
+  const gone = (draft.evid ?? []).filter((x) => x.step && !now.steps.includes(x.step));
+  if (gone.length) { draft.evid = draft.evid.filter((x) => !gone.includes(x)); moved.push(...gone.map((x) => evidLine(first, x))); }
+  if (draft.evstep && !now.steps.includes(draft.evstep)) delete draft.evstep; // picked but not added yet
   if (changed) {
     if (t(draft.outcome)) moved.push(`What came of it: ${t(draft.outcome)}`);
     // The shared activity: what they confirmed goes into the write-up's boxes as usual; the board is kept for its own focus.

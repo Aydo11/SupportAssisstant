@@ -93,7 +93,7 @@ import { museKey, museMode, MODES as MUSE_MODES } from "/muse.js";
 import { STEP_INFO, stepInfo, coachHint } from "/pagectx.js";
 import { explain, say } from "/words.js";
 import { fold, foldUser } from "/fold.js";
-import { REF_KINDS, REF_STATUS, REF_PILL, cleanReferrals, refMissing, refLine } from "/taps.js";
+import { REF_KINDS, REF_STATUS, REF_PILL, cleanReferrals, refMissing, refLine, tagsHtml, wireTags, EVID_KINDS, cleanEvidence, evidLine, evidMissing } from "/taps.js";
 import { watchLone, outNowCard, loneWorkPage } from "/lonework.js"; // lone working: visits, overdue checks, Help, alerts
 import { reqMark, reqBanner, requestsCard, requestsTab, wireRequestsTab, raiseDialog, requestsPage } from "/requestsview.js";
 const app = document.getElementById("app");
@@ -547,8 +547,9 @@ async function visit(id, noteId) {
   // Proof: always shown, with thumbnails
   const thumb = (p) => { const url = p.file ? `/api/proof-file?id=${encodeURIComponent(r.id)}&file=${encodeURIComponent(p.file)}` : ""; const img = p.file && (p.type?.startsWith("image/") || /\.(png|jpe?g|gif|webp)$/i.test(p.file));
     return `<a class="thumb" ${url ? `href="${esc(url)}"${viewAttrs(p.name, proofMeta(r, p, s))}` : 'role="img"'} aria-label="${esc(p.name)}">${img ? `<img src="${esc(url)}" alt="" loading="lazy">` : `<span class="thumb-doc">${/\.pdf$/i.test(p.name) ? "PDF" : "File"}</span>`}<span class="thumb-name">${esc(p.name)}</span></a>`; };
-  sec("proof", `Proof${s.kind === "support" && !s.hasProof ? ` <span class="pill AMBER">Talk only</span>` : ""}`, s.proofs.length ? `<div class="thumbs">${s.proofs.map(thumb).join("")}</div>${s.proofs.map((p) => proofLine(r, p, s)).join("")}`
-    : s.proof ? `<div>Noted: ${esc(s.proof)} <span class="muted">(no file attached)</span></div>` : `<div class="${s.kind === "support" ? "warn-text" : "muted"}">No proof yet.${canAdd() ? " Tap Add proof to upload a letter, photo or screenshot." : ""}</div>`);
+  sec("proof", `Proof${s.kind === "support" && !s.hasProof ? ` <span class="pill AMBER">Talk only</span>` : ""}`, (s.proofs.length ? `<div class="thumbs">${s.proofs.map(thumb).join("")}</div>${s.proofs.map((p) => proofLine(r, p, s)).join("")}`
+    : s.proof ? `<div>Noted: ${esc(s.proof)} <span class="muted">(no file attached)</span></div>` : `<div class="${s.kind === "support" ? "warn-text" : "muted"}">No proof yet.${canAdd() ? " Tap Add proof to upload a letter, photo or screenshot." : ""}</div>`)
+    + (s.evidence?.length ? `<div class="label">With no file</div>${s.evidence.map((x) => `<div>• ${esc(evidLine(name, x))}</div>`).join("")}` : ""));
   // Next steps: always shown
   sec("next", "Next steps", s.nextSteps.length ? `<ul class="note-steps">${s.nextSteps.map((x) => `<li><b>${esc(x.text)}</b><span class="muted">${x.who ? `${esc(x.who)}` : "Who: not given"} · ${x.due ? `by ${esc(nice(x.due))}` : "no date"}${x.idea ? ` · ${esc(ideaLabel(x.idea, first(r), s.worker))}` : ""}${SIZES[x.size] ? ` · ${SIZES[x.size]}` : ""}</span></li>`).join("")}</ul>${s.readBack ? `<div>${icon("check", 16)} ${esc(readBackLine(first(r), s.readBack))}</div>` : ""}<div class="muted">These carry forward into each Get ready until done or dropped with a reason.</div>`
     : `<div class="${kind === "support" ? "warn-text" : "muted"}">No next step recorded${kind === "missed" ? " for a missed visit" : ""}.</div>`);
@@ -1300,7 +1301,8 @@ async function syncNow() {
       try {
         const pr = await api("/api/proofs", { id: p.id, name: p.name, type: p.type, data: p.data, by: user().name, risk: p.risk, takenAt: p.takenAt });
         const d = localDraft(p.id);
-        d.proofFiles = [...(d.proofFiles ?? []), { name: pr.name, file: pr.file }];
+        const { shows, step } = (d.proofQueued ?? []).find((x) => x.key === p.key) ?? {}; // what it shows was tapped while it waited
+        d.proofFiles = [...(d.proofFiles ?? []), { name: pr.name, file: pr.file, key: p.key, ...(shows && { shows }), ...(step && { step }) }];
         d.proofQueued = (d.proofQueued ?? []).filter((x) => x.key !== p.key);
         Object.assign(d, { _at: Date.now(), _dirty: true });
         putDraft(p.id, d);
@@ -1344,9 +1346,9 @@ async function pullDraft(r) {
 }
 // Typed on this phone with no signal while someone changed the same session on another device: both copies are kept
 // until the worker picks one. The one not kept stays in the server's draft history (5 versions).
-const FIELD = { sum: "What you did together", rdid: "What they did themselves", outcome: "How it went", ostat: "Is it finished?", barriers: "What got in the way", words: "Their words", presented: "How they seemed", home: "Their room", pnote: "Anything new", sg: "Safeguarding", sgnote: "The worry", proof: "Proof", loc: "Where", present: "Who was there", live: "In the session" };
+const FIELD = { sum: "What you did together", rdid: "What they did themselves", outcome: "How it went", ostat: "Is it finished?", barriers: "What got in the way", words: "Their words", presented: "How they seemed", home: "Their room", pnote: "Anything new", sg: "Safeguarding", sgnote: "The worry", proof: "Proof", refs: "Referrals and appointments", evid: "Told or seen, no file", wkind: "How their words were written", wtrans: "Translation", loc: "Where", present: "Who was there", live: "In the session" };
 const fieldName = (k) => FIELD[k] ?? (/^q(\d)$/.test(k) ? `Answer ${+k.slice(1) + 1}` : /^[nwd](\d)$/.test(k) ? `Next step ${+k.slice(1) + 1} (${{ n: "what", w: "who", d: "when" }[k[0]]})` : k);
-const shownValue = (v) => (Array.isArray(v) ? v.join(", ") : typeof v === "object" && v ? JSON.stringify(v) : String(v ?? ""));
+const shownValue = (v) => (Array.isArray(v) ? v.map((x) => (x && typeof x === "object" ? x.name ?? [x.kind, x.agency, x.what, x.step, x.status].filter(Boolean).join(", ") : x)).join("; ") : typeof v === "object" && v ? JSON.stringify(v) : String(v ?? ""));
 function chooseCopy(r, mine, theirs) {
   const keys = [...new Set([...Object.keys(mine), ...Object.keys(theirs.data)])].filter((k) => !k.startsWith("_") && !["store", "madeFor"].includes(k) && shownValue(mine[k]) !== shownValue(theirs.data[k]));
   app.innerHTML = `<div class="rc-page">${back(r)}${rcHead("", "Two copies of this session")}
@@ -1530,18 +1532,19 @@ async function startSession(r) {
   return r;
 }
 // Proof photos into this session's draft (proofFiles): server-stamped, or kept on the phone with no signal and sent later.
-async function addProofs(id, files, saved, by, risk) {
+// step: the step on screen when it was taken, picked for the worker and easy to change (taps.js).
+async function addProofs(id, files, saved, by, risk, step = "") {
   for (const f of files) {
     try {
       if (offline) throw Object.assign(new Error(NEEDS_SIGNAL), { offline: true });
       const pr = await api("/api/proofs", { id, name: f.name, type: f.type, data: await readFile(f), by, risk });
-      (saved.proofFiles ??= []).push({ name: pr.name, file: pr.file });
+      (saved.proofFiles ??= []).push({ name: pr.name, file: pr.file, ...(step && { step }) });
       saved.store();
     } catch (err) {
       if (!err.offline) { fail(err); continue; }
       // No signal: the photo waits on this phone with the time it was taken, and is sent when the signal is back.
       const takenAt = Date.now(), key = `${id}-${takenAt}-${f.name}`;
-      try { await queuePhoto({ key, id, name: f.name, type: f.type, data: await readFile(f), takenAt, risk }); (saved.proofQueued ??= []).push({ key, name: f.name, takenAt }); saved.store(); } catch { fail(new Error(`${f.name} could not be kept on this phone. Is it full?`)); }
+      try { await queuePhoto({ key, id, name: f.name, type: f.type, data: await readFile(f), takenAt, risk }); (saved.proofQueued ??= []).push({ key, name: f.name, takenAt, ...(step && { step }) }); saved.store(); } catch { fail(new Error(`${f.name} could not be kept on this phone. Is it full?`)); }
     }
   }
 }
@@ -1560,7 +1563,7 @@ async function liveSession(id, tab = "") {
   fitDraft(r);
   const saved = keep(id, r.session.startedAt), me = user().name || r.worker;
   livePage(app, { r, saved, first: first(r), me, liveTranscript, stage: stageForTab("live", tab, saved.stage), questions: readyQuestions(openItems(r), r.prep.questions, ASK_MAX, first(r)), more: moreQuestions(openItems(r), r.prep.questions, first(r)), onCall, api, toast, draftStatus, offline: () => offline,
-    photo: (files) => addProofs(id, files, saved, me, ""), writeUp: () => { sendDrafts(); location.hash = `#/session/${id}/tell`; } });
+    photo: (files, step = "") => addProofs(id, files, saved, me, "", step), writeUp: () => { sendDrafts(); location.hash = `#/session/${id}/tell`; } });
 }
 
 async function session(id, step = "") {
@@ -1590,6 +1593,7 @@ async function session(id, step = "") {
   const mic = `<div class="mic muted">${icon("info", 16)} Talk instead of typing: tap the microphone on your keyboard.</div>`;
   // From In the session (live.js): not-today and refused steps, offered as barriers and next steps to accept; the worker's own notes to look at.
   const lv = localDraft(id), told = String(lv.tell ?? lv.live?.tell ?? "").trim(), fromLive = lv.liveSuggest ?? { barriers: [], next: [] }, liveNotes = (lv.live?.caps ?? []).filter((c) => c.k === "note");
+  const stepTitles = liveSteps(p).map((x) => x.title); // this visit's steps, for what a photo or file helps show
   // Services already on this person's file: today's guide, then who they were referred to before.
   const agencies = [...new Set([...(p.guide?.services ?? []).map((x) => x.name), ...r.notes.flatMap((n) => (n.actions ?? []).filter((x) => x.ref).map((x) => x.agency)).reverse()].filter(Boolean))].slice(0, 6);
   // One question per screen. Each screen's answer goes into the same fields as before, so the note, drafts and checks are unchanged.
@@ -1659,7 +1663,12 @@ async function session(id, step = "") {
     <label class="btn cam big-btn">${icon("camera", 20)} Take a photo<input type="file" id="cam" accept="image/*" capture="environment" class="sr"></label>
     <div id="cam-list" class="stack"></div><span class="pill AMBER" id="talk" hidden>Talk only</span>
     <label for="proof">Or say what proof there is and where</label><input id="proof" placeholder="e.g. confirmation email in Proofs">
-    <button type="button" class="btn ghost" id="no-proof">No proof today</button>`)}
+    <button type="button" class="btn ghost" id="no-proof">No proof today</button>
+    <details class="add-more" data-more="evid"><summary>No photo or file? Say how you know (optional)</summary><div class="stack"><div class="muted">This goes in the note, but it is not proof: with no photo or file the visit still counts as talk only.</div><div data-evids></div>
+      <div class="label" id="t-ek">How do you know?</div><div class="choices" role="group" aria-labelledby="t-ek">${Object.entries(EVID_KINDS).map(([k, w]) => choice("evkind", k, w(first))).join("")}</div>
+      <div class="label" id="t-es">Which step was it?</div><div class="choices" role="group" aria-labelledby="t-es">${stepTitles.map((x) => choice("evstep", x, x)).join("")}</div>
+      <label for="evwhat">What was it? A few words (optional)</label><input id="evwhat" maxlength="200" placeholder="e.g. The appointment letter on the table">
+      <button type="button" class="btn ghost" id="ev-add">Add this one</button><div class="muted" id="ev-msg" role="status"></div></div></details>`)}
   ${scr("next", "What happens next?", `<div class="ns-intro"><p>Agree 1 to 3 next steps with ${esc(first)} before you leave. Each one says <b>what</b> will happen, <b>who</b> does it and <b>by when</b>.</p>
       <p class="muted">They show on Get ready next time, so whoever visits next can check they happened. Open ones carry forward until they're done or dropped with a reason.</p>
       <div class="ns-eg"><span class="pill GREEN">Clear</span> "${esc(first)} to book a GP appointment by Fri and bring the letter next visit."<br><span class="pill AMBER">Too vague</span> "Support with health."</div>
@@ -1714,8 +1723,9 @@ async function session(id, step = "") {
   const ticked = (name) => [...app.querySelectorAll(`[name="${name}"]:checked`)].map((x) => x.value);
   const drawProof = () => {
     const files = saved.proofFiles ?? [], queued = saved.proofQueued ?? [];
-    $("#cam-list").innerHTML = files.map((f) => `<div class="good">✓ ${esc(f.name)} saved to Proofs</div>`).join("")
-      + queued.map((f) => `<div class="muted">Kept on this phone: ${esc(f.name)}, taken ${esc(at(f.takenAt))}. It sends when you have signal.</div>`).join("");
+    $("#cam-list").innerHTML = files.map((f) => `<div class="good">✓ ${esc(f.name)} saved to Proofs</div>${tagsHtml(f, stepTitles, esc)}`).join("")
+      + queued.map((f) => `<div class="muted">Kept on this phone: ${esc(f.name)}, taken ${esc(at(f.takenAt))}. It sends when you have signal.</div>${tagsHtml(f, stepTitles, esc)}`).join("");
+    wireTags($("#cam-list"), saved, () => $("[data-evids]").dispatchEvent(new Event("change", { bubbles: true }))); // a change here means the note is written again
     $("#talk").hidden = !!(files.length || queued.length || v("#proof"));
   };
   $("#proof").addEventListener("input", drawProof);
@@ -1774,6 +1784,24 @@ async function session(id, step = "") {
     refsChanged(`Added: ${refLine(cleanReferrals([x])[0])}.`);
   };
   drawRefs();
+  // Told or seen, with no file: the same way as referrals (saved.evid; a whole row not added yet counts too).
+  const evRow = () => ({ kind: ticked("evkind")[0], step: ticked("evstep")[0] ?? "", what: v("#evwhat") }), evList = () => cleanEvidence([...(saved.evid ?? []), evRow()], stepTitles);
+  const drawEvids = () => {
+    const host = $("[data-evids]");
+    host.innerHTML = (saved.evid ?? []).length ? `<ul class="plain">${saved.evid.map((x, i) => `<li class="row between"><span>✓ ${esc(evidLine(first, x))}</span><button type="button" class="btn ghost sm" data-ev-del="${i}" aria-label="Remove: ${esc(evidLine(first, x))}">Remove</button></li>`).join("")}</ul>` : "";
+    host.querySelectorAll("[data-ev-del]").forEach((b) => (b.onclick = () => { saved.evid.splice(+b.dataset.evDel, 1); evChanged("Removed."); }));
+    $('[data-more="evid"]').open ||= evList().length > 0;
+  };
+  const evChanged = (say) => { saved.store(); drawEvids(); $("#ev-msg").textContent = say; $("[data-evids]").dispatchEvent(new Event("change", { bubbles: true })); $("#ev-add").focus({ preventScroll: true }); };
+  $("#ev-add").onclick = () => {
+    const x = evRow(), miss = evidMissing(x);
+    if (miss) return ($("#ev-msg").textContent = miss);
+    saved.evid = cleanEvidence([...(saved.evid ?? []), x], stepTitles);
+    app.querySelectorAll('[name="evkind"], [name="evstep"]').forEach((el) => (el.checked = false)); $("#evwhat").value = "";
+    for (const k of ["evkind", "evstep", "evwhat"]) delete saved[k];
+    evChanged("Added.");
+  };
+  drawEvids();
   liveWording(app);
   const drawWhen = () => {
     if (v("#len") && !$("#tm0").value && !("tm0" in saved)) { $("#tm0").value = v("#len"); $("#tm0").dispatchEvent(new Event("change", { bubbles: true })); } // time on the main risk = the whole length, until changed
@@ -1846,7 +1874,7 @@ async function session(id, step = "") {
     const followUps = carried.map((x, i) => ({ text: x.text, from: x.from, status: saved[`fu-s${i}`] || "open", cameOf: saved[`fu-c${i}`] || "", reason: saved[`fu-s${i}`] === "dropped" ? saved[`fu-r${i}`] || "" : "" }));
     const nextSteps = [0, 1, 2].map((i) => ({ text: v(`#n${i}`), due: v(`#d${i}`), who: v(`#w${i}`), idea: ideaOf(ticked(`i${i}`)[0]), ...(sizeOf(ticked(`z${i}`)[0]) && { size: sizeOf(ticked(`z${i}`)[0]) }), ...(saved.actAsk?.[v(`#n${i}`)] && { ask: saved.actAsk[v(`#n${i}`)] }) })).filter((x) => x.text || x.who);
     return { id, answers: qs.map((q, i) => ({ q: q.text, a: v(`#q${i}`) })), words: wkind() === "none" ? ticked("wnone")[0] ?? "" : v("#words"), wordsKind: wkind() === "own" ? "own" : "quote", wordsTranslation: wkind() === "quote" ? v("#wtrans") : "", summary: v("#sum"), how: ticked("how")[0] || "In Person", supportType: ticked("stype")[0] || "Support", prompts: Object.fromEntries(RMS_PROMPTS.map(([k]) => [k, v(`#rp-${k}`)])), duration: len ? `${len} minutes${v("#start") ? ` (${v("#start")} to ${v("#end")})` : ""}` : "", date: v("#sdate"), worker: v("#who"),
-      proof: v("#proof"), proofFiles: (saved.proofFiles ?? []).map((f) => f.file), proofNames: (saved.proofFiles ?? []).map((f) => f.name),
+      proof: v("#proof"), proofFiles: (saved.proofFiles ?? []).map((f) => f.file), proofNames: (saved.proofFiles ?? []).map((f) => f.name), proofAbout: (saved.proofFiles ?? []).map((f) => ({ file: f.file, shows: f.shows, step: f.step })), evidence: evList(),
       title: v("#title"), risks: ticked("risk"), goals: ticked("goal"), goalNone: !!ticked("goalnone").length && !ticked("goal").length, goal: ticked("risk")[0] || "", start: v("#start"), end: v("#end"), location: placeText(v("#loc"), v("#loc2"), first), interpreter: v("#interp"), present: v("#present"), presented: ticked("presented"), presentedNote: v("#pnote"), home: v("#home"),
       wentWell: v("#well"), felt: { pick: ticked("felt")[0] || "", words: v("#feltw") }, tell: v("#tell"),
       safeguarding: ticked("sg")[0] || "", safeguardingNote: v("#sgnote"), residentDid: v("#rdid"), barriers: v("#barriers"), notDone: lv.notDone ?? "",
@@ -1911,7 +1939,7 @@ async function session(id, step = "") {
     say: () => (wkind() === "none" ? (ticked("wnone")[0] ? `No quote today: ${ticked("wnone")[0]}` : "") : v("#words") ? (wkind() === "own" ? `In your words: ${v("#words")}` : `“${v("#words")}”`) : `${qs.filter((_, i) => v(`#q${i}`)).length} of ${qs.length} answers, no quote yet`),
     seem: () => [ticked("presented").join(", "), v("#home"), feltLine(first, { pick: ticked("felt")[0], words: v("#feltw") })].filter(Boolean).join(" · "),
     safe: () => ({ none: "No worries", concern: `Worry: ${v("#sgnote") || "say what it is"}` })[ticked("sg")[0]] ?? "",
-    proof: () => [...(saved.proofFiles ?? []).map((f) => f.name), ...(saved.proofQueued ?? []).map((f) => f.name), v("#proof")].filter(Boolean).join(", ") || (saved.noProof ? "No proof today: talk only" : ""),
+    proof: () => [...(saved.proofFiles ?? []).map((f) => f.name), ...(saved.proofQueued ?? []).map((f) => f.name), v("#proof"), ...evList().map((x) => evidLine(first, x))].filter(Boolean).join(", ") || (saved.noProof ? "No proof today: talk only" : ""),
     next: () => [0, 1, 2].map((i) => v(`#n${i}`)).filter(Boolean).join("; "),
     check: () => [$("#visit-sum").textContent, ticked("risk").join(", ")].filter(Boolean).join(" · "),
   };

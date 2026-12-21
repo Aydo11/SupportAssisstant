@@ -8,8 +8,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { wordsLine, unquote, typedWords, handoverLines, openItems, sessions, readyQuestions } from "./public/timeline.js";
 import { lateText } from "./public/drafts.js";
-import { writeUpFill, liveRecap } from "./public/live.js";
-import { cleanReferrals, refLine, refMissing, refActions } from "./public/taps.js";
+import { writeUpFill, liveRecap, liveSteps } from "./public/live.js";
+import { cleanReferrals, refLine, refMissing, refActions, cleanAbout, tagsLine, cleanEvidence, evidLine, evidMissing } from "./public/taps.js";
 
 test("their words: a quote is exact, my words are labelled and never quoted, a reason is said plainly", () => {
   assert.equal(wordsLine("Robin", "I feel ok"), 'Robin said: "I feel ok"');
@@ -45,6 +45,16 @@ test("a referral is whole or not added; one still waiting is an open action that
   const r = { id: "x", name: "Alex Doe", moveIn: "2026-01-01", risks: [], proofs: [], notes: [{ id: "a", date: "2026-12-01", contact: "In Person", text: "Session.", actions: acts, nextSteps: [], followUps: [] }] };
   assert.deepEqual(openItems(r).map((x) => x.text), ["Referral to Shelter UK: sent, waiting to hear"]);
   assert.equal(readyQuestions(openItems(r), [], 5, "Alex")[0].text, "Last time we were waiting to hear about the referral to Shelter UK. Have you heard anything?");
+});
+
+test("what a file shows and what was told or seen: only known taps, this visit's steps and this visit's files", () => {
+  const ctx = { steps: ["Call the GP"], files: ["f1", "f2"] };
+  assert.deepEqual(cleanAbout([{ file: "f1", shows: "Letter or document", step: "Call the GP" }, { file: "f2", shows: "A win", step: "Other" }, { file: "f9", shows: "Letter or document" }], ctx), [{ file: "f1", shows: "Letter or document", step: "Call the GP" }]);
+  assert.equal(tagsLine({ shows: "Letter or document", step: "Call the GP" }), "Shows: letter or document · Step: Call the GP");
+  assert.equal(tagsLine({}), "");
+  const ev = cleanEvidence([{ kind: "told", what: 'He "rang" them.', step: "Call the GP" }, { kind: "saw", what: "", step: "Other" }, { kind: "heard", what: "x" }], ctx.steps);
+  assert.deepEqual(ev.map((x) => evidLine("Robin", x)), ["Robin told me: He rang them (their own report, no file; step: Call the GP)"]);
+  assert.deepEqual([{}, { kind: "saw" }, { kind: "saw", what: "Letter" }].map(evidMissing), ["Tap how you know.", "Tap a step, or say what it was in a few words.", ""]);
 });
 
 // ---------- The real server in demo mode ----------
@@ -112,4 +122,23 @@ test("server: a sent referral is signed as a waiting action under What we did, n
   assert.deepEqual(n.actions.map((a) => [a.text, a.status, a.ref]), [[line, "pending", "sent"]]);
   assert.deepEqual(n.linked, ["Old style line"]);
   assert.ok(openItems(r).some((x) => x.text === line && x.from === n.date));
+});
+
+test("server: a file is signed with what it shows and its step; told or seen goes in the note but never counts as proof", async () => {
+  const risk = await open("kit"), steps = liveSteps((await resident("kit")).prep), step = steps[1].title;
+  const up = (await call("/api/proofs", { id: "kit", name: "letter.png", type: "image/png", data: Buffer.from("fake picture").toString("base64"), by: "Jo Bloggs" })).json;
+  const body = { id: "kit", proofFiles: [up.file], proofNames: [up.name], proofAbout: [{ file: up.file, shows: "Letter or document", step }, { file: "someone-else.png", shows: "Letter or document" }], evidence: [{ kind: "told", what: "Rang the office", step }, { kind: "saw", step: "Not a step" }] };
+  const only = await call("/api/write", visit(risk, { ...body, proofFiles: [], proofNames: [] }));
+  assert.match(only.json.note.sections.find((x) => x.heading === "Proof").text, /Talk only: no proof yet\. Evidence with no file: Kit told me: Rang the office/);
+  assert.ok(only.json.audit.capped.some((x) => /talk only: no proof/.test(x)), "still talk only");
+  const w = await call("/api/write", visit(risk, body));
+  assert.equal(w.status, 200, w.text);
+  assert.deepEqual(w.json.rmsProblems, []);
+  assert.deepEqual([w.json.input.proofAbout.length, w.json.input.evidence.length], [1, 1]);
+  assert.ok(w.json.note.rmsDetails.includes("What the proof shows: letter.png shows: letter or document, for the step:"));
+  const ok = await sign("kit");
+  assert.equal(ok.status, 200, ok.text);
+  const r = await resident("kit"), p = r.proofs.find((x) => x.file === up.file), n = r.notes.find((x) => x.id === ok.json.noteId);
+  assert.deepEqual([p.noteId, p.shows, p.step], [n.id, "Letter or document", step]);
+  assert.deepEqual(n.evidence, [{ kind: "told", step, what: "Rang the office" }]);
 });

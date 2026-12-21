@@ -18,6 +18,7 @@ import { tellCard, wireTellKind, tellDrafted } from "/tellui.js";
 import { byStage, taskStage, STAGES, stageAt, stageHref, stageGuide, stageChecks, stageDone, CHIPS, whenChip, shortVisit } from "/stages.js";
 import { PRESENTED, MET_AT, nextSessionDate, dayWords } from "/timeline.js";
 import { IDEAS, SIZES } from "/voice.js";
+import { tagsHtml, wireTags, EVID_KINDS, cleanEvidence, evidMissing } from "/taps.js";
 import { openDemo } from "/demo.js";
 import { shareTreeHtml, shareTreeShown } from "/growth.js"; // growth tree on the Share check-in screen (own block)
 import { openActivity, staffHtml, wireStaff } from "/activityview.js"; // the shared activity screen (today's focus)
@@ -75,6 +76,7 @@ export function livePage(app, ctx) {
       <button type="button" class="lv-cap lv-quote" data-cap="quote">${MIC}<span>Their words</span></button>
       <button type="button" class="lv-cap" data-photo>${icon("camera")}<span>Photo</span></button>
       <button type="button" class="lv-cap" data-upload>${icon("upload")}<span>Upload</span></button>
+      <button type="button" class="lv-cap" data-cap="evid">${icon("check")}<span>Told or seen</span></button>
       <button type="button" class="lv-cap lv-note" data-cap="note">${icon("note")}<span>Note</span></button>
       ${pcard ? `<button type="button" class="lv-cap lv-tool" data-tool="lv-about-on" aria-pressed="false">${icon("person")}<span>About ${esc(first)}</span></button>` : ""}
       <button type="button" class="lv-cap" data-tool-tasks>${icon("list")}<span>All tasks</span></button>
@@ -600,6 +602,7 @@ export function livePage(app, ctx) {
   });
   sheet.addEventListener("click", (e) => { if (e.target.closest("[data-x]") || e.target === sheet) sheet.close();
     const d = e.target.closest("[data-didnt]"); if (d) { sheet.close(); mark(d.dataset.didnt); } });
+  const stepTitles = steps.map((x) => x.title), stepNow = () => (tasks[L.at]?.kind === "step" ? stepTitles[tasks[L.at].i] : "");
   const SHEETS = {
     quote: () => openSheet(`<div class="row between"><h2 id="lv-sh">${esc(first)}'s words</h2>${close}</div>
       <div class="muted">Exactly as ${esc(first)} said it. It goes in the note word for word, in quotes.</div>
@@ -618,6 +621,23 @@ export function livePage(app, ctx) {
     note: () => openSheet(`<div class="row between"><h2 id="lv-sh">A note for you</h2>${close}</div>
       <label for="lv-nt">One short line, to help you write it up</label><input id="lv-nt" maxlength="200">
       <button class="btn big-btn" value="ok">Save note</button>`, (f) => (f.onsubmit = (e) => { const t = f.querySelector("#lv-nt").value.trim(); if (!t) { e.preventDefault(); return; } capture("note", t); toast("Note saved"); if (advise(t)) setTimeout(showAdv); })),
+    // After a photo or file: what it shows and the step it helps show. Each tap is saved at once; Done just closes it.
+    tags: (added) => openSheet(`<div class="row between"><h2 id="lv-sh">Saved. What does it show?</h2>${close}</div>
+      <div class="muted">You can skip this. Tap again to take one off.</div>${added.map((p) => `<div><b>${esc(p.name)}</b></div>${tagsHtml(p, stepTitles, esc)}`).join("")}
+      <button type="button" class="btn big-btn" data-x>Done</button>`, (f) => wireTags(f, saved)),
+    // Told by them or seen by the worker, with no photo or file. It goes in the note, never as proof.
+    evid: () => openSheet(`<div class="row between"><h2 id="lv-sh">Told or seen, with no photo</h2>${close}</div>
+      <div class="muted">This goes in the note, but it is not proof. Take a photo too if you can.</div>
+      <div class="label" id="lv-ek">How do you know?</div><div class="chips tap" role="group" aria-labelledby="lv-ek">${Object.entries(EVID_KINDS).map(([k, w]) => `<button type="button" class="chip" data-ek="${k}" aria-pressed="false">${esc(w(first))}</button>`).join("")}</div>
+      <div class="label" id="lv-es">Which step was it?</div><div class="chips tap" role="group" aria-labelledby="lv-es">${stepTitles.map((x) => `<button type="button" class="chip" data-es="${esc(x)}" aria-pressed="${x === stepNow()}">${esc(x)}</button>`).join("")}</div>
+      <label for="lv-ew">What was it? A few words (optional)</label><input id="lv-ew" maxlength="200">
+      <div class="muted" id="lv-em" role="status"></div><button class="btn big-btn" value="ok">Save</button>`, (f) => {
+      const x = { step: stepNow() };
+      f.querySelectorAll("[data-ek], [data-es]").forEach((b) => (b.onclick = () => { const a = "ek" in b.dataset ? "ek" : "es", k = a === "ek" ? "kind" : "step"; x[k] = x[k] === b.dataset[a] ? "" : b.dataset[a];
+        f.querySelectorAll(`[data-${a}]`).forEach((y) => y.setAttribute("aria-pressed", String(y.dataset[a] === x[k]))); }));
+      f.onsubmit = (e) => { x.what = f.querySelector("#lv-ew").value; const miss = evidMissing(x); if (miss) { e.preventDefault(); return (f.querySelector("#lv-em").textContent = miss); }
+        saved.evid = cleanEvidence([...(saved.evid ?? []), x], stepTitles); store(); toast("Saved for the note. It is not proof."); };
+    }),
     // The safeguarding concern flow (the same as the quick tools): straight to the manager, kept as an open safeguarding flag.
     worry: () => openSheet(`<div class="row between"><h2 id="lv-sh">Safeguarding concern: ${esc(first)}</h2>${close}</div>
       <div class="alert">If someone is in danger now, call <a href="tel:999"><b>999</b></a>. Then follow the safeguarding procedure and tell your manager or on-call${ctx.onCall ? `: <a href="${esc(tel(ctx.onCall))}"><b>${esc(ctx.onCall)}</b></a>` : ""}.</div>
@@ -654,10 +674,11 @@ export function livePage(app, ctx) {
     if (!files.length) return;
     const before = (saved.proofFiles?.length ?? 0) + (saved.proofQueued?.length ?? 0);
     toast(files.length > 1 ? `Saving ${files.length} files…` : "Saving…");
-    await ctx.photo(files);
+    await ctx.photo(files, stepNow());
     const added = [...(saved.proofFiles ?? []), ...(saved.proofQueued ?? [])].slice(before);
     added.forEach((p) => capture("photo", p.name, { file: p.file ?? "", queued: !p.file }));
     if (added.length) toast(added.some((p) => !p.file) ? "Kept on this phone. It sends when you have signal." : "Saved to Proofs");
+    if (added.length && !root.querySelector("dialog[open]")) SHEETS.tags(added);
   };
 
   // ---------- Finish ----------

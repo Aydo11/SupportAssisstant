@@ -23,6 +23,15 @@ test("a new focus moves the old answers into notes and starts its own questions 
   assert.deepEqual([d.wkind, d.wtrans, d.refs.length], ["own", "x", 1], "how their words were kept, and referrals, are about the visit: they stay");
   assert.deepEqual([d.sum, d.words, d.sg, d.n1, d.live.next.length, d.live.more.sg.s], ["Called the bank", "I feel better", "none", "Bring the letter", 1, "done"]);
 });
+test("a photo's step and what was told or seen never move to a step of the new focus; they become notes", () => {
+  const d = { ...draft(), proofFiles: [{ name: "letter.jpg", file: "f1", shows: "Letter or document", step: "Look at the budget" }, { name: "b.jpg", file: "f2", step: "Check in" }], proofQueued: [{ name: "c.jpg", key: "k", step: "Look at the budget" }],
+    evid: [{ kind: "told", step: "Look at the budget", what: "He paid it" }, { kind: "saw", step: "", what: "Food in the fridge" }], evstep: "Look at the budget" };
+  const moved = refocus(d, B, { first: "Kit" }).join("\n");
+  assert.deepEqual(d.proofFiles, [{ name: "letter.jpg", file: "f1", shows: "Letter or document" }, { name: "b.jpg", file: "f2", step: "Check in" }], "the file and what it shows stay");
+  assert.deepEqual([d.proofQueued[0].step, d.evstep, d.evid.length], [undefined, undefined, 1]);
+  assert.match(moved, /Proof letter\.jpg was for the step: Look at the budget/);
+  assert.match(moved, /Kit told me: He paid it \(their own report, no file; step: Look at the budget\)/);
+});
 test("no change, or a first visit to the draft, touches nothing", () => {
   const d = draft(), was = JSON.stringify(d);
   assert.deepEqual(refocus(d, structuredClone(A)), []);
