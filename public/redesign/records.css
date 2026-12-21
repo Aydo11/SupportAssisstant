@@ -212,7 +212,7 @@
 #sign-host .rb-lines li b{display:block;font:600 13.5px var(--font);letter-spacing:0;text-transform:none;color:var(--muted)}
 #sign-host .choices.big-choices{flex-direction:column;gap:10px}
 #sign-host .choices.big-choices .check:has(input:checked){background:var(--brand-soft);border-color:var(--brand)}
-#sign-host .sig-pad{width:100%;height:150px;border:2px dashed var(--line-strong);border-radius:var(--radius);background:var(--raised,var(--card));touch-action:none;box-sizing:border-box}
+#sign-host .sig-pad{width:100%;height:150px;border:2px dashed var(--line-strong);border-radius:var(--radius);background:#fff;touch-action:none;box-sizing:border-box}
 #sign-host .sig-pad+.row{flex-wrap:wrap;gap:10px}
 #sign-host .sig-pad+.row input{flex:1 1 200px;margin:0}
 #sign-host .card>.check:has(#ok){min-height:64px;padding:14px 16px;border:1.5px solid var(--line-strong);border-radius:var(--radius);font:600 16px/1.45 var(--font);color:var(--ink-strong)}
@@ -283,3 +283,7 @@
 .th-btn{align-self:flex-start;background:var(--t-btn);color:#fff;font:600 13px/1 var(--font);padding:6px 10px;border-radius:min(var(--t-rb),12px)}
 /* Filled in from the recap: the closed box shows all of it, so it can be checked without opening. */
 #wu-form .wu-sec[data-state=check] .wu-prev{display:grid;gap:6px;overflow:visible;-webkit-line-clamp:none;color:var(--ink)}#wu-form .wu-sec[data-state=check][open] .wu-prev{display:none}.wu-said{white-space:pre-line;overflow-wrap:anywhere}
+/* Check and sign on a phone: the note once, tighter boxes, folds one line high */
+#sign-host #sig-clear{justify-self:start;align-self:flex-start;width:auto}
+#sign-host .rb-fold>summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
+@media (max-width:600px){#sign-host .card{padding:14px 16px}#sign-host details.card:not([open]){padding-block:2px}#sign-host .note-card{padding-inline:8px}#sign-host .src{padding:6px 10px;line-height:1.45}#sign-host .src .label{margin-bottom:0}#sign-host details.card>summary .muted{font-size:13.5px}}

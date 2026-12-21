@@ -2780,8 +2780,8 @@ html:is([data-text=l],[data-text=xl]) .cal-nav{flex-wrap:wrap}html:is([data-text
 .rs-fold .rs h2{display:none}.rs-fold>summary{cursor:pointer;min-height:44px;display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
 @media (max-width:560px){.visit-acts:has(>:nth-child(4)) .btn{flex-basis:20%;min-width:0;padding-inline:4px;white-space:normal;overflow-wrap:anywhere}}
 /* Sign: the note beside their words and the proof. Each side scrolls inside itself, so the page does not grow. */
-.sign-look>summary{cursor:pointer;min-height:44px;display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}.sl-cols{display:grid;gap:12px;margin-top:8px}.sl-cols>*{max-height:260px;overflow:auto;min-width:0;overflow-wrap:anywhere}.sl-cols h4{margin:8px 0 2px;font-size:14px;color:var(--muted)}.sl-cols p{margin:0}
-.sl-side{display:grid;gap:8px;align-content:start}@media (min-width:700px){.sl-cols{grid-template-columns:3fr 2fr}}
+.sign-look>summary{cursor:pointer;min-height:44px;display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}.sl-side h4{margin:8px 0 2px;font-size:14px;color:var(--muted)}.sl-side p{margin:0}
+.sl-side{display:grid;gap:8px;overflow-wrap:anywhere}
 /* Progress: each goal from its start to now. Four columns on a laptop, one on a phone. */
 .pg-story{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px 16px;margin:6px 0}.pg-story dt{font-size:13px;font-weight:600;color:var(--muted)}.pg-story dd{margin:0;overflow-wrap:anywhere}.pg-story ul{margin:0;padding-left:18px}
 /* Get ready: the same thing written in 2 or more notes lately, with the exact words. */

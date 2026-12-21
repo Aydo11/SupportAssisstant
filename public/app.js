@@ -1616,7 +1616,7 @@ async function session(id, step = "") {
   <div class="vs-tline">${visitLine({ m: Math.max(0, Math.round((Date.now() - Date.parse(sess.startedAt)) / 6e4)), start: sess.startedAt, cur: "write", total: sess.signWithinMins || 90 })}</div>
   <ol class="vs-wsteps" id="vs-wsteps" aria-label="Write-up steps"></ol>
   <h1 tabindex="-1" id="wu-h">${STAGES[stageAt(stage)].title}</h1>
-  <p class="vs-lede" data-stage-part="tell">${told ? "Your recap from the visit is in. Fill what's still needed, then write the note." : "Say or type what happened, in your own words. I'll sort it into the parts of the note."}</p><p class="vs-lede" data-stage-part="check">Written only from what you said. Change any part before you read it back.</p>
+  <p class="vs-lede" data-stage-part="tell">${told ? "Your recap from the visit is in. Fill what's still needed, then write the note." : "Say or type what happened, in your own words. I'll sort it into the parts of the note."}</p>
   <ol class="wr-path" id="wr-path" data-stage-part="tell" aria-label="What to do, in order"></ol>
   <div data-stage-part="tell">${told ? `<details class="vs-told"><summary>${icon("check", 18)}<span>${lv.tellDraft ? "Your recap, drafted from the visit" : "Your recap from the visit"}</span><span class="muted">Check or change it</span></summary>${tellCard({ first })}</details>` : tellCard({ first })}
   <div class="card left-card" id="left" aria-live="polite" data-nokeep></div></div>
@@ -2190,17 +2190,15 @@ const wireDemos = (root) => root.querySelectorAll("[data-demo]").forEach((b) => 
 
 // ---------- Check and sign: the bottom of the Write up and sign page, once the full note is written ----------
 const NO_GOAL = "None of these today";
-// On Sign: the note, their exact words and the proof side by side, so all three are confirmed in one place. Folded on a phone; on a wider
-// screen it is open but scrolls inside itself, so the page stays as short.
+// Under the note on Check and sign: their exact words and the proof, so all three are confirmed in one place. Folded on a phone.
 function reviewCard(r, d) {
   const i = d.input, fn = first(r), files = (i.proofFiles ?? []).map((file, k) => r.proofs.find((p) => p.file === file) ?? { file, name: i.proofNames?.[k] ?? "Proof" }), waiting = (live[r.id]?.proofQueued ?? []).map((f) => f.name);
   const words = [i.words, i.wentWell, i.felt?.words].map((x) => String(x ?? "").trim()).filter((x) => x && !notSaid(x)), no = notSaid(i.words);
   const proof = [files.length && `<div class="thumbs" data-viewer-list>${files.map((p) => thumbHtml(r, p, null)).join("")}</div>`, i.proof && `<div>Noted: ${esc(i.proof)}</div>`, waiting.length && `<div>Kept on this phone, not sent yet: ${waiting.map(esc).join(", ")}</div>`].filter(Boolean);
   const n = files.length + waiting.length + (i.proof ? 1 : 0);
-  return `<details class="card sign-look"${matchMedia("(min-width: 900px)").matches ? " open" : ""}><summary><b>Check the note, ${esc(fn)}'s words and the proof</b> <span class="muted">${words.length ? plural(words.length, "quote") : "No quote"} · ${n ? plural(n, "proof") : "no proof"}</span></summary>
-    <div class="sl-cols"><div class="sl-note" tabindex="0" role="region" aria-label="The note">${d.note.sections.map((s) => `<h4>${esc(s.heading)}</h4><p>${esc(s.text)}</p>`).join("")}<h4>Next step</h4><p>${agreedSteps(d).map((x) => esc([x.text, x.who, x.due && `by ${nice(x.due)}`].filter(Boolean).join(" · "))).join("<br>") || "None agreed"}</p></div>
-    <div class="sl-side" tabindex="0" role="region" aria-label="${esc(fn)}'s words and the proof"><h4>What ${esc(fn)} said, word for word</h4>${words.map((x) => `<blockquote class="quote"><p>${esc(x)}</p></blockquote>`).join("") || `<p class="muted">${no ? esc(notSaidLine(fn, no)) : "None written down"}.</p>`}
-      <h4>Proof</h4>${proof.join("") || '<p class="warn-text">No proof yet, so this counts as talk only.</p>'}</div></div></details>`;
+  return `<details class="card sign-look"${matchMedia("(min-width: 900px)").matches ? " open" : ""}><summary><b>${esc(fn)}'s exact words and the proof</b> <span class="muted">${words.length ? plural(words.length, "quote") : "No quote"} · ${n ? plural(n, "proof") : "no proof"}</span></summary>
+    <div class="sl-side"><h4>What ${esc(fn)} said, word for word</h4>${words.map((x) => `<blockquote class="quote"><p>${esc(x)}</p></blockquote>`).join("") || `<p class="muted">${no ? esc(notSaidLine(fn, no)) : "None written down"}.</p>`}
+      <h4>Proof</h4>${proof.join("") || '<p class="warn-text">No proof yet, so this counts as talk only.</p>'}</div></details>`;
 }
 async function signPart(id) {
   const host = app.querySelector("#sign-host");
@@ -2220,7 +2218,7 @@ async function signPart(id) {
   let rb = JSON.parse(sessionStorage.getItem(rbKey) || "{}");
   const lang = r.prep?.guide?.language || "";
   const rbCard = rbLines.length ? `<div class="card rb-card" id="rb"><h3>Read it back to ${esc(fn)}</h3><div class="muted">Read it out, or turn the screen round. Then ask: “Is that right?”</div>
-    <ul class="rb-lines" lang="en">${rbLines.map((l) => `<li><b>${esc(l.label)}</b>${esc(l.text)}</li>`).join("")}</ul>${readBackTreeHtml(r)}
+    <ul class="rb-lines" lang="en">${rbLines.map((l) => `<li><b>${esc(l.label)}</b>${esc(l.text)}</li>`).join("")}</ul>${((t) => t && `<details class="rb-fold"><summary>Show ${esc(fn)}'s tree</summary>${t}</details>`)(readBackTreeHtml(r))}
     ${lang ? `<button type="button" class="btn ghost sm" id="rb-lang">Also in ${esc(lang)}</button><div id="rb-other" dir="auto"></div>` : ""}
     <div class="choices big-choices" role="group" aria-label="${esc(fn)}'s answer">${choice("rb", "ok", "That's right", rb.ok)}${choice("rb", "change", "Change this…", !!rb.change)}</div>
     <div id="rb-more"${rb.change || rb.asking ? "" : " hidden"}><label for="rb-change">What does ${esc(fn)} want changed? In their words</label><textarea id="rb-change" rows="2">${esc(rb.change ?? "")}</textarea>
@@ -2229,23 +2227,24 @@ async function signPart(id) {
   ${note.safeguardingFlag ? `<div class="alert" role="alert">Safeguarding: ${esc(note.safeguardingMessage)}</div>` : ""}
   <div class="muted">Session on ${esc(nice(r.session.date))} · ${after ? `<b class="warn-text">${writtenLabel(after)}</b>` : "Written on the day"}</div>
   <div id="fix-host"></div>
-  ${checklistCard(d, id)}
-  <div class="card"><div class="muted shape-status" role="status">Shaping your note…</div><div class="key"><span class="w">From what you did</span><span class="r">From ${esc(r.name.split(" ")[0])}'s answers</span><span class="b">Both</span></div>
-    <div class="muted">Tap any sentence to see where it came from.</div>
+  <div class="card note-card"><div class="muted shape-status" role="status">Shaping your note…</div>
+    <div class="muted">Read every line. Tap a sentence to see where it came from.</div>
     ${note.sections.map((s, i) => `<div class="src ${s.source}" style="animation:up .35s ${150 + i * 160}ms ease-out both"><div class="label">${esc(s.heading)}</div>${(String(s.text).match(/[^.!?]+[.!?]+["”]?|[^.!?]+$/g) ?? [s.text]).map((t) => `<button type="button" class="sent" aria-expanded="false">${esc(t.trim())}</button>`).join(" ")}</div>`).join("")}
     <div class="src plan"><div class="label">Next step</div>${agreedSteps(d).map((x) => `<div>${esc(x.text)} · ${x.due ? esc(nice(x.due)) : "<b>no date</b>"} · ${esc(x.who) || "<b>who?</b>"} · ${esc(ideaLabel(x.idea, first(r), d.input.worker))}</div>`).join("") || "<b>None agreed</b>"}</div>
-    <div class="muted">${say("AI-assisted")}: written only from your answers. You check it and sign it. ${explain("AI-assisted")}</div></div>
+  </div>
   ${note.questionsBeforeApproval.length ? `<div class="card"><div class="label">Questions before you approve</div>${note.questionsBeforeApproval.map((q) => `<div>• ${esc(q)}</div>`).join("")}<div class="muted">Add the answers in the parts above, then write the note again.</div></div>` : ""}
-  ${ADVICE}</div>
+  ${reviewCard(r, d)}
+  <details class="card"><summary><b>More about this note</b> <span class="muted">Checklist, what the colours mean, advice</span></summary><div class="stack">
+    <div class="key"><span class="w">From what you did</span><span class="r">From ${esc(first(r))}'s answers</span><span class="b">Both</span></div>
+    <div class="muted">${say("AI-assisted")}: written only from your answers. You check it and sign it. ${explain("AI-assisted")}</div>${checklistCard(d, id)}${ADVICE}</div></details></div>
   <div class="stack" data-stage-part="sign"${app.dataset.stage !== "sign" ? " hidden" : ""}>
   <h2 class="sign-h">Sign</h2>
-  ${reviewCard(r, d)}
   <details class="card"><summary><b>Short summary for the records system</b></summary><div class="muted">This short version is copied into the records system (CRM, the same place as RMS). Check it too. ${explain("CRM")}</div><div class="crm-text">${esc(note.crmSummary || "No summary.")}</div></details>
   ${rbCard}
-  <div class="card"><h3>${esc(first(r))}'s signature</h3><div class="muted">Read it back to ${esc(first(r))} first, then ask them to sign with a finger or the mouse.${d.input.how && modeOf(d.input.how) !== "In Person" ? " Not needed for a phone or video session." : ""}</div>
+  <div class="card"><h3>${esc(first(r))}'s signature</h3><div class="muted">Sign with a finger or the mouse.${d.input.how && modeOf(d.input.how) !== "In Person" ? " Not needed for a phone or video session." : ""}</div>
     <canvas id="sig" class="sig-pad" width="600" height="180" aria-label="Signature box: draw a signature here"></canvas>
-    <div class="row"><button type="button" class="btn ghost sm" id="sig-clear">Clear</button><input id="sig-name" aria-label="Name of the person signing" placeholder="Name (if not ${esc(r.name)})"></div>
-    <details><summary>${esc(first(r))} did not sign</summary><label for="sig-why">Why not?</label><input id="sig-why" placeholder="e.g. Did not want to sign today"></details></div>
+    <button type="button" class="btn ghost sm" id="sig-clear">Clear</button>
+    <details><summary>${esc(first(r))} did not sign, or someone else signed</summary><label for="sig-why">Why did ${esc(first(r))} not sign?</label><input id="sig-why" placeholder="e.g. Did not want to sign today"><label for="sig-name">Who signed, if not ${esc(r.name)}?</label><input id="sig-name"></details></div>
   <div class="card"><label class="check"><input type="checkbox" id="ok"><span>I have read this note and the summary. They are accurate and only say what happened.</span></label></div>
   <div class="card left-card" id="sign-left" aria-live="polite"></div>
   <div class="cta">${audit.rag === "RED" || nsp || mustN ? `<button type="button" class="btn ghost" id="to-sug">Show what needs fixing</button>` : ""}<button class="btn" id="approve" disabled>${waiting ? "Accept or remove the suggested next steps first" : audit.rag === "RED" ? "RED notes cannot be approved" : nsp || mustN ? "Fix the list at the top first" : "Approve and sign"}</button></div></div></section>`;
@@ -2326,7 +2325,7 @@ async function signPart(id) {
         <section class="done-sec"><h3>What happens next</h3><ul class="done-list"><li>Your manager can see the note.</li><li>The next session's questions will be built from this note, for any worker.</li><li>Next steps you agreed are on ${fn}'s plan, with who and by when.</li><li>Signed notes are not changed. A fix is added as a LATE ENTRY, with who and when.</li></ul>
         ${planUpdate ? `<div class="plan-upd">${icon("map", 16)} ${esc(planUpdate)} <a href="#/residents/${id}/plan">See the plan</a></div>` : ""}</section>
         <details class="done-sec rs-fold" hidden><summary><b>Summary for ${fn}</b> <span class="muted">Print it or save it for ${fn} to keep</span></summary><div></div></details>
-        <section class="done-sec"><label class="label" for="crm">Short summary for the records system (CRM, the same as RMS)</label><textarea id="crm" rows="6">${esc(crmSummary || "")}</textarea><div class="row"><button type="button" class="btn ghost" id="copy">Copy summary</button><a class="btn quiet" href="#/residents/${id}/sessions">See all notes</a></div></section>
+        <section class="done-sec" data-no-boxai><label class="label" for="crm">Short summary for the records system (CRM, the same as RMS)</label><textarea id="crm" rows="6">${esc(crmSummary || "")}</textarea><div class="row"><button type="button" class="btn ghost" id="copy">Copy summary</button><a class="btn quiet" href="#/residents/${id}/sessions">See all notes</a></div></section>
         ${rmsCard(rms)}
         <div class="vs-bar" role="group" aria-label="What next"><a class="btn quiet" href="#/today">Back to Today</a><p class="muted"></p><a class="btn vs-go" href="#/prep/${id}">Next week's Get ready ${icon("chevron", 20)}</a></div></div>`;
       rmsWire(rms);
