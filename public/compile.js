@@ -35,7 +35,8 @@ export function inOrder(note, first) {
 export function crmFrom(note, first) {
   return partsOf(note, first).filter((p) => p.heading).map(({ heading, text }) => {
     const s = text.match(/[^.!?]+[.!?]+(?:["”])?|[^.!?]+$/g)?.map((x) => x.trim()) ?? [text];
-    const keep = s.filter((x, i) => i === 0 || /["“]/.test(x));
+    const whole = /^(safeguarding|what came out of it|next steps?)/i.test(heading); // never cut short: "Jo asked. No concerns today." must not become "Jo asked."
+    const keep = whole ? s : s.filter((x, i) => i === 0 || /["“]/.test(x));
     return `${heading}: ${keep.join(" ")}`;
   }).join("\n\n");
 }

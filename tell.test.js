@@ -123,6 +123,18 @@ test("the Dee recap fills place, room, answers, who and when, and a time split, 
   assert.match(suggestionRows(x, DEE).find((r) => r.key === "len").text, /14:00 to 15:00/); // the end time, worked out
 });
 
+test("clock times give the start and length, 'in his room' says they met in person, and dates read as dates", () => {
+  const T = "I saw Robin in his room from 10 to 11.05, just us. We checked the rent. Next, Robin will ring the bank by 23 Dec.", none = { quotes: [], presented: [], nextSteps: [], answers: [], timeOn: [], mode: "", minutes: 65, start: "10:00" };
+  for (const ai of [none, { ...none, minutes: null, start: "" }, readTell(T, OPTS)]) { const x = checkTell(T, ai, OPTS); assert.deepEqual([x.start, x.minutes, x.mode], ["10:00", 65, "In Person"]); }
+  const len = (t) => { const x = checkTell(t, { ...none, minutes: null, start: "" }, OPTS); return [x.start, x.minutes]; };
+  assert.deepEqual(len("We met between 2 and 3.15pm."), ["14:00", 75]);
+  assert.equal(readTell("We met for an hour and a half.", OPTS).minutes, 90);
+  assert.deepEqual(len("I was there from 11:30 to 12:15."), ["11:30", 45]);
+  for (const t of ["His mood went from 4 to 7 out of 10.", "We cut smoking from 10 to 5 a day.", "Rent went from £5 to £7.", "We talked about sleep."]) assert.deepEqual(len(t), ["", null], t);
+  assert.equal(checkTell("Robin was in his room and I spoke to him on the phone.", { ...none, mode: "By Phone" }, OPTS).mode, "By Phone");
+  assert.match(suggestionRows(checkTell(T, readTell(T, OPTS), OPTS), T).find((r) => r.key === "n0").text, /By: Wed 23 Dec 20\d\d/);
+});
+
 test("the real AI's reply is checked: made-up answers, reworded quotes, wrong dates and odd time splits are dropped", () => {
   const ai = { ...readTell(DEE, OPTS), where: "Dee's room", home: "Room was filthy",
     answers: [{ q: 0, text: 'Dee said "I am ready to talk now"' }, { q: 3, text: "Dee wants to move to a flat." }, { q: 9, text: "x" }],

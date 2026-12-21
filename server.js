@@ -1768,7 +1768,7 @@ BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[
     // Suggested next steps (only when the worker picked none): only from this session's own words; dates the session did not give become "suggested date — confirm".
     const said = [b.summary, b.outcome, words, b.linked, ...(b.answers || []).map((a) => a.a), ...[...(b.actions || []), ...refActions(b.referrals)].map((a) => a.text)].filter(Boolean).join("\n");
     // Full note short of the 350-word aim: the facts did not stretch, so ask the worker 1 to 3 questions instead of padding.
-    const short = noteWordCount(note.rmsDetails) < SESSION_RULES.aimWordsDetails;
+    const short = noteWordCount(note.rmsDetails) < (checkMode() === "words" ? SESSION_RULES.aimWordsDetails : SESSION_RULES.thinWordsDetails); // Fact checks: only a very thin note is asked about
     const draftGaps = short ? [...new Set([...gapQuestions({ ...b, gapAnswers: gaps }, r.name.split(" ")[0]), ...(note.questionsBeforeApproval || [])])].slice(0, 3) : [];
     const draft = { checkMode: checkMode(), focusKey: focusKey(s.prep), note, input: { ...b, date: sess.date, focusTitle: s.prep?.choice?.title ?? "" }, gaps: draftGaps, suggested: (b.nextSteps || []).length ? [] : checkSuggestions(note.suggestedSteps, { sources: said, nextSession: nextVisitDate(view(r), sess.date) }) };
     // Code check on the long RMS version: nothing the session and file do not contain. Any problem makes the draft RED (see auditDraft).
@@ -2265,7 +2265,7 @@ async function callRoute(me, route, body) {
 
 // The note check (score and RAG), run when the draft is written and again after each fix the worker accepts.
 const auditDraft = async (r, d) => {
-  const audit = await ask("AUDIT", `${context(r)}\n\nDRAFT NOTE TO AUDIT:\n${JSON.stringify(d.note)}\nPROOF SAVED: ${[d.input.proof, ...(d.input.proofNames || [])].filter(Boolean).join("; ") || "none"}`);
+  const audit = await ask("AUDIT", `${context(r)}\n\nDRAFT NOTE TO AUDIT:\n${JSON.stringify(d.note)}\nPROOF SAVED: ${[d.input.proof, ...(d.input.proofNames || [])].filter(Boolean).join("; ") || "none"}\nNEXT PLANNED SESSION (set by the app, on file): ${nextVisitDate(view(r), d.input.date || todayIso())}`);
   // How much the worker wrote, and how much after Elaborate, so an auditor can see both.
   audit.wordCounts = wordCounts(d.input, d.note);
   // Rule checks cap the AI's scores (scoreNote): no proof, no resident's words, [NOT GIVEN] parts, no next step. Any RMS-text problem makes it RED.

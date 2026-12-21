@@ -1615,12 +1615,11 @@ async function session(id, step = "") {
   const defLen = sinceMin >= 10 && sinceMin <= 105 ? String([15, 30, 45, 60, 90].reduce((a, b) => (Math.abs(b - sinceMin) < Math.abs(a - sinceMin) ? b : a))) : "";
   const lastLoc = (r.notes.filter((n) => n.location).at(-1)?.location ?? "").split(/;\s*|, then /)[0]; // one place: older notes may list several
   const timeRow = (k) => `<div class="time-row"><label class="sr" for="ta${k}">Activity ${k + 1}</label><input id="ta${k}" placeholder="Activity ${k + 1}"><label class="sr" for="tm${k}">Minutes</label><select id="tm${k}"><option value="">Minutes</option>${Array.from({ length: 24 }, (_, k) => 5 * (k + 1)).map((m) => `<option value="${m}">${m} min</option>`).join("")}</select></div>`; // 5-minute steps, so a suggested split (40 / 10 / 10) fits
-  const lastSup = sessions(r).filter((s) => s.kind === "support").at(-1); // smart default: how they met last time
   // The type picked on "Add a record" goes into this visit's draft once, so it never sticks to the next visit.
   const typePicked = sessionStorage.getItem(`rmsType:${id}`);
   if (typePicked) { sessionStorage.removeItem(`rmsType:${id}`); const d = localDraft(id); d.stype ??= typePicked; putDraft(id, d); }
   const defType = r.prep?.choice?.type === "appt" ? "Appointment" : "Support";
-  const defMode = SESSION_MODES.includes(lastSup?.mode) ? lastSup.mode : SESSION_MODES[0], me = user().name || r.worker;
+  const defMode = SESSION_MODES[0], me = user().name || r.worker;
   const mic = `<div class="mic muted">${icon("info", 16)} Talk instead of typing: tap the microphone on your keyboard.</div>`;
   // From In the session (live.js): not-today and refused steps, offered as barriers and next steps to accept; the worker's own notes to look at.
   const lv = localDraft(id), told = String(lv.tell ?? lv.live?.tell ?? "").trim(), fromLive = lv.liveSuggest ?? { barriers: [], next: [] }, liveNotes = (lv.live?.caps ?? []).filter((c) => c.k === "note");
@@ -2209,16 +2208,16 @@ async function session(id, step = "") {
     sessionStorage.setItem("draftWorker", body.worker);
     prog(2, "Writing your note, then checking it. About a minute…");
     setStage("sign"); window.scrollTo(0, 0);
-    out.hidden = false; aiWorking(out, ["Gathering your answers…", "Reading the file: risks, goals and last session…", "Writing the full note…", "Keeping quotes word for word…", "Aiming for 350 to 400 words…", "Checking it against the audit rules…"]); $("#go").disabled = true;
+    out.hidden = false; $("#no-note").hidden = true; aiWorking(out, ["Gathering your answers…", "Reading the file: risks, goals and last session…", "Writing the full note…", "Keeping quotes word for word…", ...(r.checkMode === "facts" ? [] : ["Aiming for 350 to 400 words…"]), "Checking it against the audit rules…"]); $("#go").disabled = true;
     out.scrollIntoView({ block: "start" });
     try {
       const d = await api("/api/write", body), n = noteWordCount(d.note.rmsDetails), mine = body.summary; // what is in the box now; the first short version is kept in typed
       prog(3, "Written and checked.");
-      const words = r.checkMode === "facts" ? "" : `; you need ${min} to sign`; // Fact checks (Settings): no word minimum
-      out.innerHTML = `<details class="full-fold"><summary><b>Full note for the records system</b> <span class="pill ${n < aim || n > max ? "AMBER" : "GREEN"}">${n} words, not counting headings and dates</span>${d.audit?.rag ? ` <span class="pill ${esc(d.audit.rag)}">${say("Note check")}: ${esc(say(d.audit.rag))}</span>` : ""}</summary>
-        <div class="muted">${ownWords(body)} of your own words in What you did. Aim for ${aim} to ${max}${words}. ${explain("Note check")}</div><div class="full-text">${esc(d.note.rmsDetails)}</div>
+      const facts = r.checkMode === "facts"; // Fact checks (Settings): no word minimum and no word aim
+      out.innerHTML = `<details class="full-fold"><summary><b>Full note for the records system</b> <span class="pill ${facts ? "soft" : n < aim || n > max ? "AMBER" : "GREEN"}">${n} words, not counting headings and dates</span>${d.audit?.rag ? ` <span class="pill ${esc(d.audit.rag)}">${say("Note check")}: ${esc(say(d.audit.rag))}</span>` : ""}</summary>
+        <div class="muted">${ownWords(body)} of your own words in What you did.${facts ? "" : ` Aim for ${aim} to ${max}; you need ${min} to sign.`} ${explain("Note check")}</div><div class="full-text">${esc(d.note.rmsDetails)}</div>
         ${d.rmsOnly?.length ? `<div class="card warn"><b>Check: in the full note but not in the main note.</b> Add it to the main note, or take it out, so both say the same.<ul>${d.rmsOnly.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
-        ${d.gaps?.length ? `<div class="muted">Under ${aim} words: there were not enough facts, so nothing was made up. Answer any you can, then tap Write my note again.</div>
+        ${d.gaps?.length ? `<div class="muted">${facts ? "This note is very short" : `Under ${aim} words`}: there were not enough facts, so nothing was made up. Answer any you can, then tap Write my note again.</div>
           ${d.gaps.map((q, k) => `<label for="gap${k}">${esc(q)}</label><textarea id="gap${k}" data-gap="${esc(q)}" rows="2" class="big"></textarea>`).join("")}` : ""}</details>`;
       $("#wr-prog").hidden = true;
       landed(out);

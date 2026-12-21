@@ -31,7 +31,7 @@ export function gatherProblems(d, flags = [], name = "the resident") {
       : { why: `The note should show how ${name}'s mood was checked. Your answer goes into the note's Safeguarding part.`,
         ask: `What did you do about how ${name} is feeling? Did you check they know the crisis numbers?`, hint: 'e.g. "Asked Robin to rate his mood: 4 out of 10. He has the Samaritans number (116 123) in his phone."' }) }); }
   // Two parts of the note that don't match (settled, but tired and low): fixed so the note says how the resident really was.
-  for (const f of open.filter((f) => f.type === "accuracy")) add(1, { ...flagItem(f), why: `${f.reason.replace(/^\[Mock\]\s*/, "")} How did ${name} really seem? Fix it so the note matches.` });
+  for (const f of open.filter((f) => f.type === "accuracy")) add(1, { ...flagItem(f), why: `${f.reason.replace(/^\[Mock\]\s*/, "")}${/\b(seem\w*|settled|calm|tired|low|anxious|upset|mood)\b/i.test(`${f.text} ${f.reason}`) ? ` How did ${name} really seem?` : ""} Fix it so the note matches.` });
   (d.suggested ?? []).forEach((x, n) => x.status === "suggested" && add(1, { key: `sug${n}`, act: "suggest", i: n, sug: x, what: "Next step suggested by AI",
     why: "Every note needs a next step with a date and who does it. This one comes from your words only.", fix: x.who ? "Check it, then accept or remove it." : "Say who does it, then accept, or remove it." }));
   // A template blank ("[yes or no]") left in the worker's text or the note: must be filled in or taken out before signing.
@@ -49,8 +49,10 @@ export function gatherProblems(d, flags = [], name = "the resident") {
   if (noProof) add(3, { key: "proof", act: "ask", answer: "proof", upload: "proof", what: "No proof saved", why: "Without proof (a letter, screenshot or form) this session counts as talk only.",
     ask: "What proof is there, and where is it saved?", hint: 'e.g. "Screenshot of the rent account, saved to Proofs"' });
   for (const f of open.filter((f) => f.type === "compliance")) add(3, flagItem(f));
-  const red = d.audit?.rag === "RED";
+  // RED for a code check (d.rmsProblems): only what caused it must be fixed. RED for a low score: everything the check lists.
+  const isRed = d.audit?.rag === "RED", causes = d.rmsProblems ?? [];
   for (const f of d.audit?.fixBeforeApproval ?? []) {
+    const red = isRed && (!(d.audit.total >= 10) || !causes.length || causes.includes(f));
     if (!/same as an earlier note/i.test(f) && ((noProof && /proof/i.test(f)) || (vague && /came out of it|result/i.test(f)))) continue; // already in the list in plain words (a copied sentence never is, whatever it says)
     add(red ? 1 : 4, { key: `audit:${f}`, act: "ai", what: f, why: red ? "The note check scored this RED: it can't be signed until it's fixed." : "From the note check: this makes the note stronger.", fix: AI_FIX, instruction: f });
   }

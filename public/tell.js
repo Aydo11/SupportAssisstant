@@ -1,7 +1,7 @@
 // "Tell me about the visit": the worker says what happened in their own words; the boxes are filled from it as suggestions.
 // Pure, so the server (mock reply and checks) and the Node tests share it. Nothing here invents: every value comes from the words.
 import { quotesIn } from "./aicore.js";
-import { PRESENTED, endTime } from "./timeline.js";
+import { PRESENTED, endTime, dayWords } from "./timeline.js";
 
 // Other kinds of contact the words may really be, and the existing short form for each. The worker taps to switch; never automatic.
 export const KIND = {
@@ -24,7 +24,7 @@ export function kindHint(text) {
 
 // A plan for later: "next step", "will", "we'll", "going to", "by Friday". "We'll send it Tuesday" is a proposed action, never done.
 const NEXT_RE = /\b(next step|next time|next week|will |going to|\w+['’]ll |by (monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow))/i;
-const sentences = (t) => String(t ?? "").replace(/\s+/g, " ").match(/[^.!?]+[.!?]?("|”)?/g)?.map((s) => s.trim()).filter(Boolean) ?? [];
+const sentences = (t) => String(t ?? "").replace(/\s+/g, " ").match(/(?:[^.!?]|\.(?=\d))+[.!?]?("|”)?/g)?.map((s) => s.trim()).filter(Boolean) ?? [];
 const DAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
 const iso = (d) => d.toISOString().slice(0, 10);
 // "by Friday", "tomorrow", "next week": the date they said, from today. Nothing said, nothing filled.
@@ -49,6 +49,14 @@ export function dueFrom(text, today = iso(new Date())) {
 const toTime = (h, m = "00", ap = "") => { let n = +h; if (/pm/i.test(ap) && n < 12) n += 12; if (/am/i.test(ap) && n === 12) n = 0; return n < 24 && +m < 60 ? `${String(n).padStart(2, "0")}:${String(m).padStart(2, "0")}` : ""; };
 
 // Where, said plainly: "in their room" or "in Dee's room" is the resident's room.
+// "from 10 to 11.05": when it started and how long, worked out. Only for clock times, never "from 4 to 7 out of 10".
+const spanOf = (t) => {
+  const m = String(t ?? "").match(/\b(?:from|between)\s+(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)?\s*(?:to|until|till|and|-|–)\s*(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)?\b(?!\s*(?:out of|\/|%|days?|weeks?|months?|pounds|times|people|steps|a (?:day|week)))/i);
+  if (!m || !(m[2] || m[5] || m[3] || m[6] || /\b(saw|met|visit(?:ed)?|session|there)\b/i.test(sentences(t).find((s) => s.includes(m[0])) ?? ""))) return null;
+  const at = (h, mm, ap) => (+h < 24 && +(mm ?? 0) < 60 ? (+h + (/pm/i.test(ap ?? "") && +h < 12 ? 12 : 0)) * 60 + +(mm ?? 0) : NaN), from = at(m[1], m[2], m[3] ?? (+m[1] <= +m[4] ? m[6] : ""));
+  let to = at(m[4], m[5], m[6]); if (to <= from) to += 720;
+  return to - from > 0 && to - from <= 240 ? { start: `${String(Math.floor(from / 60)).padStart(2, "0")}:${String(from % 60).padStart(2, "0")}`, mins: to - from } : null;
+};
 const whereOf = (t) => /\bin (his|her|their|[A-Z][a-z]+['’]s) (room|flat)\b/.test(t) ? "Resident's room" : /\bat the office\b/i.test(t) ? "Office" : "";
 // What the worker saw of their room or home: the sentence that says so, as said.
 const homeOf = (t) => (sentences(t).find((s) => /\b(room|flat|home|kitchen)\b/i.test(s) && /\b(tidy|untidy|messy|clean|cluttered|dirty|smel\w*)\b/i.test(s)) ?? "").replace(/^[A-Z][A-Za-z ]{2,30}:\s*/, "").replace(/^./, (c) => c.toUpperCase());
@@ -76,9 +84,9 @@ export function readTell(text, { first = "", worker = "", today, questions = [],
   const self = /\b(him|her|them)sel(f|ves)\b|\bon (his|her|their) own\b|\bby (him|her|them)sel(f|ves)\b/i;
   const nextRe = NEXT_RE;
   const outRe = /\b(now (has|have|is)|is now|was booked|got (a|an|the|his|her|their)|paid|registered|set up|signed up|submitted|sent off|booked|received|agreed to|drafted|still a draft|not (?:yet )?(?:been )?(?:sent|submitted|posted|booked))\b/i; // a draft and "not sent" are what came of it
-  const mins = t.match(/\b(\d{1,3})\s*(?:min|mins|minutes)\b/i)?.[1] ?? (/\bhalf an hour\b/i.test(t) ? "30" : /\b(an|one|1) hour\b/i.test(t) ? "60" : /\b(an|one|1) hour and a half\b|\b1\.5 hours\b/i.test(t) ? "90" : "");
+  const mins = t.match(/\b(\d{1,3})\s*(?:min|mins|minutes)\b/i)?.[1] ?? (/\bhalf an hour\b/i.test(t) ? "30" : /\b(an|one|1) hour and a half\b|\b1\.5 hours\b/i.test(t) ? "90" : /\b(an|one|1) hour\b/i.test(t) ? "60" : String(spanOf(t)?.mins ?? ""));
   const tm = t.match(/\bat (\d{1,2})(?::|\.)(\d{2})\s*(am|pm)?\b/i) ?? t.match(/\bat (\d{1,2})\s*(am|pm)\b/i);
-  const start = tm ? (tm.length === 4 ? toTime(tm[1], tm[2], tm[3] ?? "") : toTime(tm[1], "00", tm[2])) : "";
+  const start = tm ? (tm.length === 4 ? toTime(tm[1], tm[2], tm[3] ?? "") : toTime(tm[1], "00", tm[2])) : spanOf(t)?.start ?? "";
   const where = whereOf(t) || (t.match(/\b(?:met|went to|at) (the (?:gp|jobcentre|job centre|bank|library|council|surgery|hospital|post office)[\w ]*?)\b(?=[.,]| to | for | and |$)/i)?.[1] ?? "");
   const mode = /\b(video call|video)\b/i.test(t) ? "Video" : /\b(rang|phoned|on the phone|phone call)\b/i.test(t) && !MET.test(t) ? "By Phone" : MET.test(t) ? "In Person" : "";
   const isNext = (s) => nextRe.test(s);
@@ -110,12 +118,12 @@ export function checkTell(text, ai, { today, first = "", worker = "", questions 
     const nums = s.match(/\d+/g) ?? [], names = (s.match(/\b[A-Z][a-z]{2,}\b/g) ?? []).filter((w) => !COMMON.has(w));
     return nums.every((n) => t.includes(n)) && names.every((n) => low.includes(n.toLowerCase())) ? s : ""; };
   const mostlySaid = (s) => { const w = String(s).toLowerCase().match(/[a-z]{4,}/g) ?? []; return w.length > 0 && w.filter((x) => low.includes(x)).length / w.length >= 0.75; }; // 3 in 4 of its words are the recap's
-  const has = (n) => n != null && (t.includes(String(n)) || ({ 30: /half an hour/i, 60: /\b(an|one) hour\b/i, 90: /hour and a half/i })[n]?.test(t));
+  const span = spanOf(t), has = (n) => n != null && (span?.mins === n || t.includes(String(n)) || ({ 30: /half an hour/i, 60: /\b(an|one) hour\b/i, 90: /hour and a half/i })[n]?.test(t));
   const startOk = ai.start && (t.includes(ai.start) || t.includes(String(+ai.start.slice(0, 2) % 12 || 12)));
   return {
     contactKind: KIND[ai.contactKind] ? ai.contactKind : kindHint(t) || "session",
-    mode: ["In Person", "By Phone", "Video", "Text Message"].includes(ai.mode) ? ai.mode : "",
-    where: (/\b(room|flat)\b/i.test(ai.where ?? "") && whereOf(t)) || (["Resident's room", "Office"].includes(ai.where) || low.includes(String(ai.where ?? "").toLowerCase()) ? traced(ai.where) : "") || whereOf(t), minutes: has(ai.minutes) ? +ai.minutes : null, start: startOk ? ai.start : "",
+    mode: ["In Person", "By Phone", "Video", "Text Message"].includes(ai.mode) ? ai.mode : whereOf(t) && !/\b(video|over the phone|by phone|on the phone to (?:him|her|them))\b/i.test(t) ? "In Person" : "", // "in his room" says how they met
+    where: (/\b(room|flat)\b/i.test(ai.where ?? "") && whereOf(t)) || (["Resident's room", "Office"].includes(ai.where) || low.includes(String(ai.where ?? "").toLowerCase()) ? traced(ai.where) : "") || whereOf(t), minutes: has(ai.minutes) ? +ai.minutes : span?.mins ?? null, start: startOk ? ai.start : span?.start ?? "",
     did: traced(ai.did), residentDid: traced(ai.residentDid), outcome: traced(ai.outcome),
     quotes: (ai.quotes ?? []).filter((q) => q && t.includes(q)),
     presented: (ai.presented ?? []).filter((p) => PRESENTED.includes(p)),
@@ -199,7 +207,7 @@ export function suggestionRows(x, recap) {
   if (x.home) add("home", "seen", `Their room: ${x.home}`, sourceOf(recap, x.home));
   if (x.safeguarding) add("sg", "seen", x.safeguarding === "concern" ? `Safeguarding concern: ${x.safeguardingNote}` : "No safeguarding concerns", x.safeguardingNote || sourceOf(recap, "no safeguarding worries concerns"));
   (x.timeOn ?? []).forEach((r, i) => add(`ta${i}`, "did", `Time on ${r.what}: ${r.mins} min (a suggestion from what you covered: check it)`, fact(/\bmin|hour/i)));
-  (x.nextSteps ?? []).forEach((s, i) => add(`n${i}`, "next", [s.text, s.who && `Who: ${s.who}`, s.due && `By: ${s.due}`].filter(Boolean).join(" · "), sourceOf(recap, s.text)));
+  (x.nextSteps ?? []).forEach((s, i) => add(`n${i}`, "next", [s.text, s.who && `Who: ${s.who}`, s.due && `By: ${dayWords(s.due)}`].filter(Boolean).join(" · "), sourceOf(recap, s.text)));
   return rows;
 }
 
@@ -208,7 +216,7 @@ export function suggestionRows(x, recap) {
 const has = (re) => (t) => re.test(t);
 const CHECKS = [
   ["where", "Where", (t) => !!whereOf(t) || /\b(office|room|flat|at the|in the community|on the phone)\b/i.test(t), "Where: "],
-  ["long", "How long", (t) => /\b\d{1,3}\s*(min|mins|minutes)\b|\bhalf an hour\b|\b(an|one|1) hour\b|\b(until|till|finished at|ended at)\b/i.test(t), "How long: "],
+  ["long", "How long", (t) => /\b\d{1,3}\s*(min|mins|minutes)\b|\bhalf an hour\b|\b(an|one|1) hour\b|\b(until|till|finished at|ended at)\b/i.test(t) || !!spanOf(t), "How long: "],
   ["did", "What we did", has(/\b(we|together)\b/i), "What we did: "],
   ["came", "What came out of it", has(/\b(booked|sent|submitted|done|got|agreed|now has|referral|referred|signed up|paid|registered|completed|drafted|cannot|can't|not yet)\b/i), "What came out of it: "],
   ["words", "Their own words", (t) => quotesIn(t).length > 0, 'They said: "'],

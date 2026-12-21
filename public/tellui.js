@@ -156,6 +156,7 @@ export function reviewHtml({ rows = [], clashes = [], asks = [], first = "they" 
 // The status answer the worker taps: a fact in their words for What came out of it, added once.
 export const STATUS_SAID = { draft: "Still a draft: not sent yet.", sent: "Sent today (worker confirmed)." };
 export function wireReview(out, app, { onDone = () => {}, onUse = () => {}, toast = () => {} } = {}) {
+  let many = false; // Keep all says so once, not once per row
   const box = (key) => app.querySelector(`#${CSS.escape(key)}`) ?? app.querySelector(`[name="${CSS.escape(key)}"]`);
   const mark = (key) => app.querySelector(`.tell-mark[data-tell-for~="${CSS.escape(key)}"]`);
   const settle = (row, said) => { row.querySelectorAll("button").forEach((b) => (b.disabled = true)); row.dataset.state = said; row.querySelector(".rv-done").textContent = said === "kept" ? "✓ Kept" : said === "dropped" ? "Discarded" : "Editing: change it in its box"; }; // the kept highlight is CSS (data-state), so reduced motion gets it too
@@ -163,13 +164,13 @@ export function wireReview(out, app, { onDone = () => {}, onUse = () => {}, toas
     const key = row.dataset.rv;
     if (!mark(key)) return settle(row, "edited"); // typed over already: it is the worker's own
     const all = /^n\d$/.test(key) ? [key, `w${key[1]}`, `d${key[1]}`] : [key]; // a next step's row holds its who and when too
-    row.querySelector("[data-rv-keep]").onclick = () => { all.forEach((k) => mark(k)?.querySelector("[data-tell-ok]")?.click()); settle(row, "kept"); toast("Kept"); onDone(); };
+    row.querySelector("[data-rv-keep]").onclick = () => { all.forEach((k) => mark(k)?.querySelector("[data-tell-ok]")?.click()); settle(row, "kept"); if (!many) toast("Kept"); onDone(); };
     row.querySelector("[data-rv-drop]").onclick = () => { all.forEach((k) => mark(k)?.querySelector("[data-tell-clear]")?.click()); settle(row, "dropped"); onDone(); };
     row.querySelector("[data-rv-edit]").onclick = () => { const el = box(key); el?.closest("details:not([open])")?.setAttribute("open", ""); el?.scrollIntoView({ block: "center" }); el?.focus(); settle(row, "edit"); };
   });
   // Keep all: the same as pressing each Keep, except exact quotes, which the worker confirms one by one.
   const all = out.querySelector("[data-rv-keepall]");
-  if (all) all.onclick = () => { out.querySelectorAll('.rv-row[data-rv]:not([data-rv="words"]) [data-rv-keep]:not(:disabled)').forEach((b) => b.click()); all.disabled = true; all.textContent = "✓ Kept"; };
+  if (all) all.onclick = () => { const bs = out.querySelectorAll('.rv-row[data-rv]:not([data-rv="words"]) [data-rv-keep]:not(:disabled)'); many = true; bs.forEach((b) => b.click()); many = false; toast(`Kept ${bs.length}`); all.disabled = true; all.textContent = "✓ Kept"; };
   out.querySelectorAll("[data-clash]").forEach((row) => {
     row.querySelector("[data-clash-keep]").onclick = () => { settle2(row, "Kept what was on file."); };
     row.querySelector("[data-clash-use]").onclick = (e) => { onUse(row.dataset.clash, e.currentTarget.dataset.clashUse); settle2(row, "Changed to what you said."); };
