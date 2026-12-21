@@ -74,3 +74,17 @@ test("itemsFor: an open AI safeguarding flag on an unsigned draft is an urgent m
   assert.equal(sg[0].href, "#/check/t1");
   assert.match(sg[0].text, /bank card/);
 });
+
+test("goals not worked on and risks with no clear outcome are on the list once each, never on top of Risk not worked on", () => {
+  const today = "2026-12-15", note = (id, date, extra = {}) => ({ id, date, worker: "Jo", contact: "In Person", text: "Session.", risks: ["Money"], lateEntries: [], ...extra });
+  const r = { ...base, moveIn: "2026-06-01", risks: [{ name: "Money", score: 7, plan: "2026-11-01" }, { name: "Mental health", score: 6, plan: "2026-11-01" }, { name: "Isolation", score: 3, plan: null }],
+    notes: [note("n1", "2026-12-01"), note("n2", "2026-12-10"), note("n3", "2026-10-01", { risks: ["Isolation"] })] };
+  const items = itemsFor(r, today), of = (k) => items.filter((x) => x.kind === k);
+  assert.deepEqual(of("No clear outcome").map((x) => x.text), ["Money is scored 7/10 and has no outcome reached in 8 weeks."]);
+  assert.equal(of("No clear outcome")[0].href, "#/residents/t1/progress");
+  assert.equal(of("No clear outcome")[0].level, 2);
+  assert.deepEqual(of("Goal not worked on").map((x) => x.text), ["No session on Isolation for 10 weeks (last 1 Oct 2026)."]);
+  assert.deepEqual(of("Risk not worked on").length, 1); // Mental health: said once, by the item that was there already
+  assert.ok(!items.some((x) => /Mental health/.test(x.text) && x.kind !== "Risk not worked on"));
+  assert.ok(!itemsFor({ ...r, archived: { date: "2026-12-01" } }, today).some((x) => ["Goal not worked on", "No clear outcome"].includes(x.kind)));
+});
