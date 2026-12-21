@@ -118,7 +118,7 @@ test("server: signing the note clears the draft", async () => {
   assert.equal(w.status, 200, w.text);
   const n = w.json.note.rmsDetails.split(/\s+/).filter(Boolean).length;
   assert.ok(n >= 200 && n <= 350, `${n} words`); // the demo full note from a whole session
-  assert.equal(w.json.gaps.length > 0, n < 300, `${n} words`); // under the 300-word aim: 1 to 3 questions, never padding
+  assert.deepEqual(w.json.gaps, []); // Fact checks (the default): a note with its facts is not asked for more just to make it longer
   assert.ok(w.json.gaps.length <= 3);
   assert.deepEqual(w.json.suggested, []); // the worker picked a next step, so no extra AI ones wait to be accepted before signing
   // A detail added from the fix list joins what they did, and the note is written again from everything.
