@@ -16,7 +16,7 @@ import { strengthsQ, FELT, FACE } from "/voice.js";
 import { SR, MIC, micBtn, wireMics as wireMicsIn } from "/mic.js";
 import { tellCard, wireTellKind, tellDrafted } from "/tellui.js";
 import { byStage, taskStage, STAGES, stageAt, stageHref, stageGuide, stageChecks, stageDone, CHIPS, whenChip, shortVisit } from "/stages.js";
-import { PRESENTED, MET_AT, nextSessionDate, dayWords } from "/timeline.js";
+import { PRESENTED, MET_AT, nextVisitDate, dayWords } from "/timeline.js";
 import { IDEAS, SIZES } from "/voice.js";
 import { tagsHtml, wireTags, EVID_KINDS, cleanEvidence, evidMissing } from "/taps.js";
 import { openDemo } from "/demo.js";
@@ -135,7 +135,7 @@ export function livePage(app, ctx) {
   const clock = () => drawTime();
   const tick = setInterval(clock, 30e3);
   // The stage bar: ticks from each stage's checklist; the 1.5-hour timer chip sits on it.
-  const nextVisit = nextSessionDate((r.notes ?? []).filter((n) => !n.missed).map((n) => n.date), today());
+  const nextVisit = nextVisitDate(r, today());
   const stState = () => ({ focus: true, questions: true, material: mats.length ? true : null, well: L.well, next: L.next, seemed: L.seemed, felt: L.felt?.pick,
     tasks: tasks.map((t) => ({ stage: stageOf(t), s: out(t)?.s, focus: t.focus })), safe: !!out(tasks.find((t) => t.kind === "safe")), tell: L.tell, words: saved.words || L.caps.some((c) => c.k === "quote") });
   // Leaving for the write-up (Write it up, or stages 6 to 8 on the bar): carry the session's answers and taps into its boxes.

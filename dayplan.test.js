@@ -91,7 +91,40 @@ test("the card: buildings, visit details, the lone-working line, and a missed vi
 // "Overdue" once only (timeline.js): My day, Today's cards and the welcome card's count all use the same rule and words.
 import { isOverdue, overdueText } from "./public/timeline.js";
 import { dayCounts, welcomeSummary } from "./public/firstrun.js";
-import { visitInfo } from "./public/dayplan.js";
+import { visitInfo, visitStatus } from "./public/dayplan.js";
+import { visitNeeds } from "./public/filemeta.js";
+import { offlineCopy } from "./public/offline.js";
+test("one plain status in words, and Needs information names what is missing", () => {
+  const word = (x) => { const s = visitStatus(res("amy", "1 Test Road", x), today); return [s.word, s.note]; };
+  assert.deepEqual(word({ needsInfo: ["no risk assessment", "no support plan"], nextPrep: {} }), ["Needs information", "No risk assessment; no support plan"]);
+  assert.deepEqual(word({}), ["Needs information", "Get ready not made yet"]);
+  assert.deepEqual(word({ roadmap: null }), ["Needs information", "No weekly plan yet"]);
+  assert.deepEqual(word({ nextPrep: { mainFocus: "Money" } }), ["Ready", ""]); // made by itself, not opened yet
+  assert.deepEqual(word({ prep: { made: { how: "code" } } }), ["Ready", "Made without the AI: check it"]);
+  assert.deepEqual(word({ session: { date: today } }), ["In progress", ""]);
+  assert.deepEqual(word({ session: { date: today }, draft: {} }), ["Ready to sign", ""]);
+  assert.deepEqual(word({ notes: [{ id: "n2", date: today, text: "Met", proof: "x" }] }), ["Done", ""]);
+  assert.deepEqual(word({ notes: [{ id: "n2", date: today, text: "Not in", mode: "No Access" }] }), ["Done", "Not in: missed visit recorded"]);
+});
+test("what a file is missing: the risk assessment, the support plan, and a document that could not be read", () => {
+  assert.deepEqual(visitNeeds({ risks: [], documents: { risk: "No risk assessment on file yet.", plan: "No support plan on file yet." } }), ["no risk assessment", "no support plan"]);
+  assert.deepEqual(visitNeeds({ documents: { risk: "SD-9 Risk assessment", plan: "SD-11 Support plan" } }), []);
+  assert.deepEqual(visitNeeds({ documents: { risk: "x", plan: "x" } }, [], { unread: { names: ["scan.pdf"] }, pending: { blocked: false } }), ["a document could not be read: scan.pdf", "uploaded forms waiting for you to check"]);
+});
+test("a booked time comes first, shows the worker, and a phone call today does not make the booked visit done", () => {
+  const b = { date: today, time: "09:15", by: "Jo Bloggs", at: "2026-12-14T09:00:00Z" }, call = { id: "n2", date: today, createdAt: `${today}T08:00:00Z`, title: "Welfare check", supportType: "Welfare Check", contact: "By Phone", text: "Rang" };
+  const r = res("amy", "1 Test Road", { booked: b, preferences: "Afternoons", notes: [...base.notes, call], session: null });
+  assert.equal(visitState(r, today), "todo");
+  assert.deepEqual([visitInfo(r, today).time, visitInfo(r, today).worker], ["09:15", "Jo Bloggs"]);
+  const html = dayPlanCard({ mine: [r, res("ben", "1 Test Road", { session: { date: today, worker: "Cover Test" } })], notes: [], today, team: true });
+  assert.match(html, /Your team's visits today/);
+  assert.match(html, /1 needs information · 1 in progress/);
+  assert.match(html, /Cover Test/);
+  assert.doesNotMatch(html, /dp-tick|Get ready for all|data-dir/); // to look at, nothing to sort
+});
+test("with no signal, the Get ready made by itself opens from the phone's copy", () => {
+  assert.equal(offlineCopy([res("amy", "1 Test Road", { nextPrep: { mainFocus: "Money" } })], { name: "Jo Bloggs" })[0].prep.mainFocus, "Money");
+});
 test("one rule for overdue: My day, Today and the welcome card agree", () => {
   const late = res("amy", "1 Test Road", { notes: [{ id: "n1", date: "2026-11-25", text: "Met", proof: "x" }] }); // 21 days: 14 over a weekly visit
   const step = res("ben", "1 Test Road", { notes: [{ id: "n1", date: "2026-12-14", text: "Met", proof: "x", nextSteps: [{ text: "Ring the GP", due: "2026-12-15" }] }] });

@@ -345,10 +345,11 @@ export function contactCounts(r, from, to) {
 // Needs attention: no contact for longer than expected (or ever), an overdue action, or a RED audit.
 // Due today: contact falls due today (last contact exactly the expected days ago), or an agreed step is due today.
 // This week: everyone else.
+// A booked visit counts on its own day; booked and not done by the end of that day needs attention.
 export function groupFor(r, today) {
-  const since = sinceContact(r, today) ?? Infinity, open = openItems(r);
-  if (contactLate(r, sinceContact(r, today)) || r.audit?.rag === "RED" || lateSteps(r, today).length) return "attention";
-  if (since === contactEvery(r) || open.some((x) => x.due === today)) return "today";
+  const since = sinceContact(r, today) ?? Infinity, open = openItems(r), booked = bookedVisit(r)?.date;
+  if (contactLate(r, sinceContact(r, today)) || r.audit?.rag === "RED" || lateSteps(r, today).length || booked < today) return "attention";
+  if (booked === today || (!booked && since === contactEvery(r)) || open.some((x) => x.due === today)) return "today";
   return "week";
 }
 
@@ -360,6 +361,7 @@ export function overdueText(r, today) {
   if (!isOverdue(r, today)) return "";
   const since = sinceContact(r, today), n = since - contactEvery(r), steps = lateSteps(r, today).length;
   if (contactLate(r, since)) return since === null ? "Overdue · never seen" : `Overdue ${n} day${n === 1 ? "" : "s"}`;
+  if (bookedVisit(r)?.date < today) return "Overdue · booked visit not done";
   return steps ? `Overdue · ${steps} agreed step${steps === 1 ? "" : "s"} late` : "Overdue · file audited RED";
 }
 
@@ -566,6 +568,18 @@ export function nextSessionDate(pastDates, from) {
   const usual = Object.entries(count).sort((a, b) => b[1] - a[1])[0]?.[0];
   if (usual === undefined) return addDays(from, 7);
   for (let i = 5; i <= 11; i++) if (atLocal(addDays(from, i)).getDay() === +usual) return addDays(from, i);
+}
+// A booked next visit: r.booked = { date, time, by, at }, one per resident, so booking again moves it. It is used up by a visit
+// (or a missed visit) recorded after the booking, or by a session open for it. A welfare check does not use it up. null when there is none.
+export function bookedVisit(r) {
+  const b = r?.booked;
+  if (!b?.date || r.session?.date >= b.date) return null;
+  return sessions(r).some((s) => s.date >= b.date && (s.createdAt ?? "") > b.at && (s.kind === "support" || s.type === "Missed")) ? null : b;
+}
+// The next visit on or after a date: the booked one, else their usual weekday.
+export function nextVisitDate(r, from) {
+  const b = bookedVisit(r);
+  return b?.date >= from ? b.date : nextSessionDate(sessions(r).filter((s) => s.type !== "Missed").map((s) => s.date), from);
 }
 export const endTime = (start, mins) => { const t = (+start.slice(0, 2) * 60 + +start.slice(3, 5) + +mins) % 1440; return `${pad2(Math.floor(t / 60))}:${pad2(t % 60)}`; };
 export const roundTo5 = (d = new Date()) => { const t = Math.round((d.getHours() * 60 + d.getMinutes()) / 5) * 5 % 1440; return `${pad2(Math.floor(t / 60))}:${pad2(t % 60)}`; };

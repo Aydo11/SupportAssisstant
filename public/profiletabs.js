@@ -39,7 +39,7 @@ export function nextLine(r, { canAdd, today }) {
   if (r.archived) return `${name} has moved out. This file is read-only.`;
   if (!canAdd) return "";
   if (r.session) return r.typingSaved || r.draft ? `Finish the session you started with ${name}.` : `You started a session with ${name}. Carry on or cancel it.`;
-  if (!r.roadmap) return `Build ${name}'s weekly plan, then get ready for the first session.`;
+  if (!r.roadmap && !r.prep && !r.nextPrep) return `Build ${name}'s weekly plan, then get ready for the first session.`;
   if (r.prep) return `You are ready. Start the session with ${name}.`;
   const due = r.deadline && r.deadline <= today ? " The council deadline (BCC) has passed." : "";
   return `Get ready for the next session with ${name}.${due}`;
@@ -49,6 +49,6 @@ export function nextLine(r, { canAdd, today }) {
 export function mainAction(r, { canAdd, draftHref }) {
   if (r.archived || !canAdd) return null;
   if (r.session) return { href: draftHref, label: "Carry on with session", icon: "play" };
-  if (!r.roadmap) return { href: `#/roadmap/${r.id}`, label: "Make a plan first", icon: "map" }; // no weekly plan yet, so there is nothing to get ready for
+  if (!r.roadmap && !r.prep && !r.nextPrep) return { href: `#/roadmap/${r.id}`, label: "Make a plan first", icon: "map" }; // no weekly plan, and no Get ready made without one
   return { href: `#/prep/${r.id}`, label: "Get ready", icon: "todo" }; // Get ready always comes first; its Start session button opens the session
 }

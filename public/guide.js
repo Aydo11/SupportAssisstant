@@ -391,7 +391,7 @@ export function fallbackGuide(input = {}, services = [], person = null) {
   return {
     source: "template", first: p.first, language: p.language,
     know: p.facts.slice(0, 8).map((f) => ({ source: f.source, text: f.text })),
-    before: [`Read last week's note and the ${about} part of the risk assessment${input.score ? ` (scored ${input.score}/10)` : ""}.`, ...(input.goal ? [`Check the plan goal: ${txt(input.goal, 160)}`] : []),
+    before: [`${input.firstVisit ? "Read their file" : "Read last week's note"} and the ${about} part of the risk assessment${input.score ? ` (scored ${input.score}/10)` : ""}.`, ...(input.goal ? [`Check the plan goal: ${txt(input.goal, 160)}`] : []),
       ...(fl.interpreter || p.language ? [`Book an interpreter${p.language ? ` (${p.language})` : ""}, or check one is coming.`] : []), "Check the service details below are still right."],
     bring: [...(t?.bring ?? ["Any letters about this"]), fl.noPhone ? `Your work phone, charged, with credit: ${name} may have no phone or credit` : "Your work phone, charged, with credit"],
     steps: done, questions: [...(t?.ask ?? ["How are things this week?", "What would you like to work on?"]), ...(also ? [also.ask[0]] : [])],

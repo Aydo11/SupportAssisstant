@@ -17,12 +17,12 @@ export function dateField({ id, label, value = "", chips = [], other = "Other da
   cfgs.set(id, { kind: "date", chips, rule, marks });
   return shell(id, label, `${chips.map((c) => chip(c.value, c.label, c.value === value, rule(c.value) ? ` aria-disabled="true" title="${esc(rule(c.value))}"` : "")).join("")}${chip("", other, false, " data-cal")}`, value);
 }
-// chips: [{ label, time }]; "Now" (rounded to 5 minutes) comes first, then a 24-hour hour:minute picker in 5-minute steps.
+// chips: [{ label, time }]; "Now" (rounded to 5 minutes) comes first when now is given, then a 24-hour hour:minute picker in 5-minute steps.
 export function timeField({ id, label, value = "", chips = [], now }) {
   cfgs.set(id, { kind: "time" });
   const sel = (part, opts) => `<select data-part="${part}" aria-label="${part === "h" ? "Hour" : "Minutes"}"><option value="">--</option>${opts.map((o) => `<option>${o}</option>`).join("")}</select>`;
   const hours = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, "0")), mins = Array.from({ length: 12 }, (_, i) => String(i * 5).padStart(2, "0"));
-  return shell(id, label, `${chip(now, `Now ${now}`, value === now, " data-now")}${chips.map((c) => chip(c.time, c.label, c.time === value)).join("")}
+  return shell(id, label, `${now ? chip(now, `Now ${now}`, value === now, " data-now") : ""}${chips.map((c) => chip(c.time, c.label, c.time === value)).join("")}
     <span class="dp-hm">${sel("h", hours)}<b>:</b>${sel("m", mins)}</span>`, value);
 }
 export function lengthField({ id, label, value = "", options = [10, 15, 20, 30, 45, 60, 75, 90] }) {

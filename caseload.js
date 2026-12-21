@@ -1,7 +1,7 @@
 // The Residents page at scale (1,000+ tenants): one small row per tenant, then filter, sort and page on the server,
 // the same way as the RSL lists (governance.js sortRows/pageOf). Pure: server.js builds the rows, caseload.test.js checks them.
 import { sortRows, pageOf } from "./governance.js";
-import { groupFor, lastContact, sessions, nextSessionDate } from "./public/timeline.js";
+import { groupFor, lastContact, nextVisitDate } from "./public/timeline.js";
 import { reviewQuarters } from "./public/review.js";
 import { actionState } from "./public/todo.js";
 import { inFolder } from "./folders.js";
@@ -23,7 +23,7 @@ export function rowOf(r, p, today) {
     worker: r.worker ?? "", archived: !!r.archived, moveOut: r.archived?.date ?? null,
     score: r.audit?.total ?? null, rag: r.audit?.rag ?? null, auditDate: r.audit?.today ?? null,
     lastContact: last, contact: last ? daysFrom(last, today) : null, group: r.archived ? "" : groupFor(r, today),
-    nextVisit: r.archived ? null : nextSessionDate(sessions(r).filter((s) => s.type !== "Missed").map((s) => s.date), today) ?? null,
+    nextVisit: r.archived ? null : nextVisitDate(r, today) ?? null,
     review: next?.due ?? null, reviewStatus: next && next.status !== "not yet" ? next.status : "",
     actions: actionState(r).filter((a) => a.status === "open").length,
     riskNoPlan: (r.risks ?? []).filter((k) => k.score >= 5 && !k.plan).length,

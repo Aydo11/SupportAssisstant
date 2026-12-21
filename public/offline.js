@@ -25,13 +25,13 @@ export const queuedPhotos = () => run("photos", "readonly", (s) => s.getAll()).c
 export const dropPhoto = (key) => run("photos", "readwrite", (s) => s.delete(key));
 export const wipe = () => new Promise((ok) => { const q = indexedDB.deleteDatabase(DB); q.onsuccess = q.onerror = q.onblocked = () => ok(); });
 
-// What is kept of each resident: their own (key worker, or a session they have open), the profile, risks, Get ready and
+// What is kept of each resident: their own (key worker, or a session they have open), the profile, risks, Get ready (the next visit's, made by itself, too) and
 // the last few sessions. Files, proofs, record requests, forms and older notes stay on the server.
 export const LAST_NOTES = 5;
 export function offlineCopy(list = [], me = {}) {
   return list.filter((r) => r.worker === me.name || r.session?.worker === me.name).map((r) => {
     const notes = (r.notes ?? []).slice(-LAST_NOTES), ids = new Set(notes.map((n) => n.id));
-    return { ...r, notes, analyses: Object.fromEntries(Object.entries(r.analyses ?? {}).filter(([k]) => ids.has(k))),
+    return { ...r, prep: r.prep ?? r.nextPrep ?? null, notes, analyses: Object.fromEntries(Object.entries(r.analyses ?? {}).filter(([k]) => ids.has(k))),
       proofs: (r.proofs ?? []).filter((p) => ids.has(p.noteId)).map(({ name, date, noteId, folder }) => ({ name, date, noteId, folder })),
       files: [], requests: [], assessments: [], documents: { plan: r.documents?.plan }, photo: null }; // the support plan: its goals are asked in the session
   });

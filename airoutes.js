@@ -131,8 +131,8 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
 
   // Signing moves the draft's flags onto the new note.
   const approve = routes["POST /api/approve"];
-  routes["POST /api/approve"] = (r, b) => {
-    const n = state(r.id).notes.length, out = approve(r, b);
+  routes["POST /api/approve"] = (r, b, ...rest) => {
+    const n = state(r.id).notes.length, out = approve(r, b, ...rest);
     for (const f of flagsOf(r)) if (f.noteId === "draft") f.noteId = `${r.id}-a${n}`;
     save();
     return out;

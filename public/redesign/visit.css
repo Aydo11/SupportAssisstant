@@ -160,6 +160,12 @@
 .vs-fb-k{font:600 14px var(--font);color:var(--muted)}
 .vs-fb-t{font:600 19px/1.35 var(--font);color:var(--ink-strong)}
 .vs-change{justify-self:start;margin:4px 0 0 -8px}
+.gr-good{max-width:820px;margin:12px 0 0;padding:14px 16px;border:1px solid var(--line);border-radius:var(--radius)}
+.gr-good h2{font-size:17px;margin:0 0 4px}
+.gr-good p{margin:0 0 4px}
+.gr-code{max-width:820px;margin:12px 0}
+.gr-code h2{font-size:18px;margin:0}
+.gr-code p{margin:0}
 .vs-folds{display:grid;margin:16px 0 0;max-width:820px}
 .vs-fold{border-top:1px solid var(--line)}
 .vs-fold>summary{display:flex;align-items:center;gap:12px;min-height:56px;cursor:pointer;list-style:none}

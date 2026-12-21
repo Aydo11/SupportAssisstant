@@ -16,6 +16,16 @@ export const kindOf = (f) => (["needs", "risk", "plan", "review"].includes(typeO
   : /letter/i.test(f.name) ? "letter"
   : /^image\//.test(f.type ?? "") || /\.(png|jpe?g|webp)$/i.test(f.name) ? "image" : "pdf");
 
+// What is missing on a file for getting a visit ready, in plain words (the server puts it on each resident as needsInfo).
+// s: { unread: forms uploaded that could not be read ({ date, names }), pending: forms read and waiting to be checked }.
+const onFile = (t) => !!String(t ?? "").trim() && !/^No .+ on file yet\.$/.test(String(t).trim()); // residents.js newResident
+export function visitNeeds(r, files = [], { unread = null, pending = null } = {}) {
+  const has = (k) => onFile(r.documents?.[k]) || files.some((f) => typeOf(f.folder) === k);
+  return [!has("risk") && !(r.risks ?? []).length && "no risk assessment", !has("plan") && !(r.goals ?? []).length && "no support plan",
+    unread && `a document could not be read: ${unread.names.join(", ")}`,
+    pending && (pending.blocked ? "the uploaded forms can't be used: check them in Files" : "uploaded forms waiting for you to check")].filter(Boolean);
+}
+
 // What a resident's file still needs: the tenancy papers and the three signed forms, named in the resident's provider's codes.
 export function missing(r, files, fmt = (d) => d) {
   const inFolder = (k) => files.find((f) => typeOf(f.folder) === k);
