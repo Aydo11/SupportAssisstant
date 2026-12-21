@@ -186,7 +186,7 @@ const CASELOAD_TARGET = 20, caseloadTarget = () => store._settings.caseloadTarge
 // signWithinMins (Settings): new sessions get it, and each file carries it so Get ready can say it with no signal.
 const SIGN_DEFAULT = SESSION_RULES.signWithinMins;
 const setContact = () => { SESSION_RULES.signWithinMins = store._settings.signWithinMins ?? SIGN_DEFAULT; residents.forEach((r) => { r.contactDays = store._settings.contactDays; r.signWithinMins = SESSION_RULES.signWithinMins; r.checkMode = checkMode(); }); };
-// How notes are checked before signing (Settings, admin): "words" (the default, word minimums) or "facts" (timeline.js CHECK_MODES).
+// How notes are checked before signing (Settings, admin): "facts" (the default) or "words" (word minimums; timeline.js CHECK_MODES).
 const checkMode = () => checkModeOf(store._settings.checkMode);
 setContact();
 // One reminder to the worker when a session isn't signed by its target: a to-do (shown on Today), ticked off when the note is signed.
@@ -1686,7 +1686,7 @@ BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[
     // Full note short of the 350-word aim: the facts did not stretch, so ask the worker 1 to 3 questions instead of padding.
     const short = noteWordCount(note.rmsDetails) < SESSION_RULES.aimWordsDetails;
     const draftGaps = short ? [...new Set([...gapQuestions({ ...b, gapAnswers: gaps }, r.name.split(" ")[0]), ...(note.questionsBeforeApproval || [])])].slice(0, 3) : [];
-    const draft = { checkMode: checkMode(), focusKey: focusKey(s.prep), note, input: b, gaps: draftGaps, suggested: (b.nextSteps || []).length ? [] : checkSuggestions(note.suggestedSteps, { sources: said, nextSession: nextSessionDate(allNotes(r).filter((n) => n.contact !== "Missed").map((n) => n.date), sess.date) }) };
+    const draft = { checkMode: checkMode(), focusKey: focusKey(s.prep), note, input: { ...b, date: sess.date, focusTitle: s.prep?.choice?.title ?? "" }, gaps: draftGaps, suggested: (b.nextSteps || []).length ? [] : checkSuggestions(note.suggestedSteps, { sources: said, nextSession: nextSessionDate(allNotes(r).filter((n) => n.contact !== "Missed").map((n) => n.date), sess.date) }) };
     // Code check on the long RMS version: nothing the session and file do not contain. Any problem makes the draft RED (see auditDraft).
     draft.rmsOnly = rmsOnly(note.rmsDetails, note.sections, [note.nextStep, ...(b.nextSteps || []).map((x) => `${x.text} ${x.who}`), ...(b.answers || []).map((a) => a.q)].join(" ")); // lines only in the full note: shown to check, so both copies say the same
     draft.rmsProblems = rmsProblems(note.rmsDetails, { answers: typedWords(b), sources: `${input}\n${todayIso()}`,

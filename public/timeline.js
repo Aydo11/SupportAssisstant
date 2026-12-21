@@ -500,7 +500,7 @@ export function signProblem(draft) {
 // ---------- How notes are checked before signing (Settings, admin, per organisation) ----------
 // words: today's rule, the SESSION_RULES.boxes minimums block signing. facts: no word minimums; signing waits for the facts instead.
 export const CHECK_MODES = { words: "Word counts", facts: "Fact checks" };
-export const checkModeOf = (x) => (x === "facts" ? "facts" : "words");
+export const checkModeOf = (x) => (x === "words" ? "words" : "facts"); // the default is Fact checks
 // Said instead of their words: the note says so plainly and never makes up a quote, rating or feeling.
 export const NOT_SAID = { declined: "declined to answer", "not asked": "was not asked", "unable to answer": "was unable to answer" };
 export const notSaidLine = (first, k) => `${first} ${NOT_SAID[k]}${k === "not asked" ? " for their own words" : " when asked for their own words"}`;
@@ -512,7 +512,9 @@ const has = (x) => String(x ?? "").trim().length > 0;
 // What stops signing in fact-check mode, most important first: a missing fact (who, what, when, outcome), a contradiction,
 // or a claim the input does not support. A completed activity is a fact; a change in ability or wellbeing is a claim.
 export function factProblems(i = {}, steps = [], note = {}) {
-  const results = i.stepResults ?? [], text = [...(note?.sections ?? []).map((s) => s.text), note?.rmsDetails].filter(Boolean).join("\n");
+  const results = i.stepResults ?? [], full = [...(note?.sections ?? []).map((s) => s.text), note?.rmsDetails].filter(Boolean).join("\n");
+  // The name of today's focus or a goal ("Opening letters without feeling overwhelmed") is not a claim about how they felt.
+  const text = [i.focusTitle, ...(i.goals ?? [])].filter(has).reduce((t, name) => t.replace(new RegExp(String(name).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"), ""), full);
   const said = [i.words, i.wentWell, i.felt?.words, i.tell, i.summary, i.outcome, i.residentDid, i.presentedNote, ...(i.answers ?? []).map((a) => a?.a), ...results].filter(Boolean).join("\n").toLowerCase();
   const out = [];
   if (!has(i.present)) out.push("Missing fact: say who was there.");

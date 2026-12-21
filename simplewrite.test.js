@@ -165,12 +165,20 @@ const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Europe/L
 const nextTuesday = () => { const d = new Date(`${today()}T12:00:00Z`); do d.setUTCDate(d.getUTCDate() + 1); while (d.getUTCDay() !== 2); return d.toISOString().slice(0, 10); };
 const hm = () => new Date(Date.now() - 50 * 6e4).toLocaleTimeString("en-GB", { timeZone: "Europe/London", hour: "2-digit", minute: "2-digit" });
 
+test("fact checks: the name of the focus or a goal is not a claim, but the same words elsewhere still are", () => {
+  const input = { present: "Alex and Jo", summary: "Opened one letter", date: "2026-12-21", start: "10:00", outcome: "One letter filed", focusTitle: "Opening letters without feeling overwhelmed" };
+  assert.deepEqual(factProblems(input, [], { rmsDetails: "Focus: opening letters without feeling overwhelmed." }), []);
+  assert.match(factProblems(input, [], { rmsDetails: "Focus: Opening letters without feeling overwhelmed. Alex was feeling overwhelmed." })[0], /Not supported/);
+});
+
 test("server: the setting is admin only, per organisation, and every resident file carries it", async () => {
   assert.equal((await call("jo.bloggs", "/api/settings", { checkMode: "facts" })).status, 403);
-  assert.equal((await call("jo.bloggs", "/api/settings")).json.checkMode, "words"); // the default: today's behaviour
+  assert.equal((await call("jo.bloggs", "/api/settings")).json.checkMode, "facts"); // the default
   assert.equal((await call("alex.reid", "/api/settings", { checkMode: "sometimes" })).status, 400);
-  assert.equal((await call("alex.reid", "/api/settings", { checkMode: "facts" })).status, 200);
-  assert.equal((await call("jo.bloggs", "/api/settings")).json.checkMode, "facts");
+  for (const checkMode of ["words", "facts"]) {
+    assert.equal((await call("alex.reid", "/api/settings", { checkMode })).status, 200);
+    assert.equal((await call("jo.bloggs", "/api/settings")).json.checkMode, checkMode);
+  }
   assert.ok((await call("jo.bloggs", "/api/residents")).json.every((r) => r.checkMode === "facts"));
 });
 
