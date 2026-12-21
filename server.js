@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
 import { clash } from "./public/drafts.js";
 import { cleanTaps, welfareAnswers, sameAsLast, sameLine } from "./public/welfare.js";
-import { cleanAttempt, attemptNote, missedInRow, tellsManager, WORRIES } from "./public/attempt.js";
+import { SHORT, nextLabel, cleanAttempt, attemptNote, missedInRow, tellsManager, WORRIES } from "./public/attempt.js";
 import { extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { AsyncLocalStorage } from "node:async_hooks";
@@ -784,16 +784,16 @@ const routes = {
   // With b.attempt (the guided "No answer" flow, public/attempt.js): what was tried and when, any worries, and the next attempt as a next step.
   // Any worry, or 3 missed in a row, goes on the manager's list as an Urgent item.
   "POST /api/missed": (r, b, _, me) => {
-    const date = String(b.date || ""), worker = me.name, reason = String(b.reason || "").trim().slice(0, 500), mode = MISSED_MODES.includes(b.mode) ? b.mode : "No Access", type = sessionType(b.type);
+    const date = String(b.date || ""), worker = me.name, reason = String(b.reason || "").trim().slice(0, 500), type = sessionType(b.type);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > todayIso()) bad("Give the date of the missed visit (not in the future).");
-    const a = b.attempt ? cleanAttempt(b.attempt, todayIso()) : null;
+    const a = b.attempt ? cleanAttempt(b.attempt, todayIso()) : null, mode = SHORT[a?.kind]?.mode ?? (MISSED_MODES.includes(b.mode) ? b.mode : "No Access"); // declined or moved: never support, always one of the two missed modes
     if (!worker || (!reason && !a)) bad("Add your name and what happened.");
     const notes = allNotes(r), inRow = missedInRow([...notes, { date, title: "Missed visit", createdAt: new Date().toISOString() }]), noteId = nextNoteId(r);
     const text = a ? `Missed visit (${mode}): ${attemptNote(a, r.name.split(" ")[0], { inRow, line: reason })}` : `Missed visit (${mode}): ${reason}`;
     const why = tellsManager(a ?? {}, inRow) && [a?.worries.length && `worries: ${a.worries.map((k) => WORRIES.find((x) => x[0] === k)[1].toLowerCase()).join(", ")}`, inRow >= 3 && `missed ${inRow} visits in a row`].filter(Boolean).join("; ");
-    const managerTold = why ? tellManager(r, noteId, "Missed visit", `${a ? `no answer at ${a.arrived}` : reason} (${why}).${a ? ` Next attempt ${ukDate(a.next.date)}.` : ""}`, worker) : null;
+    const managerTold = why ? tellManager(r, noteId, "Missed visit", `${a ? (a.kind ? SHORT[a.kind].say : `no answer at ${a.arrived}`) : reason} (${why}).${a ? ` ${nextLabel(a)} ${ukDate(a.next.date)}.` : ""}`, worker) : null;
     state(r.id).notes.push({ date, created: todayIso(), createdAt: new Date().toISOString(), worker, contact: mode, supportType: type, title: "Missed visit", text, ...signed(worker),
-      inRow, managerTold, ...(a && { attempt: a, nextSteps: [{ text: `Next attempt: ${a.next.how.toLowerCase()}`, due: a.next.date, who: worker }] }),
+      inRow, managerTold, ...(a && { attempt: a, nextSteps: [{ text: `${nextLabel(a)}: ${a.next.how.toLowerCase()}`, due: a.next.date, who: worker }] }),
       rms: rmsRow({ date, type, mode, followUp: a?.next.date, details: text, by: worker }) });
     if (!state(r.id).session) state(r.id).prep = null; // Get ready is made again with this missed visit in it
     save();

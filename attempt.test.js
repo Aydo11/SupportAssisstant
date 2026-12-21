@@ -6,7 +6,7 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { cleanAttempt, attemptNote, concernReasons, missedInRow, suggestNext, tellsManager, attemptSteps } from "./public/attempt.js";
+import { cleanAttempt, attemptNote, concernReasons, missedInRow, suggestNext, tellsManager, attemptSteps, missedLine } from "./public/attempt.js";
 import { openItems, alerts } from "./public/timeline.js";
 import { itemsFor } from "./public/oversight.js";
 import { dayItems } from "./daily.js";
@@ -36,6 +36,20 @@ test("only known taps and real times survive; what must be fixed is said plainly
   assert.throws(() => cleanAttempt({ ...taps, worried: true, worries: [] }, day), /what worried you/);
   assert.throws(() => cleanAttempt({ ...taps, worried: true, worries: ["noContact"] }, day), /how many days/);
   assert.throws(() => cleanAttempt({ ...taps, next: { date: "2026-12-01", how: "Visit" } }, day), /today or later/);
+});
+
+test("declined or moved: only the reason and a date are asked, and the note says no support was given", () => {
+  const short = { ...taps, place: undefined, tries: undefined };
+  const d = cleanAttempt({ ...short, kind: "declined", reason: "unwell", tries: taps.tries }, day), m = cleanAttempt({ ...short, kind: "moved", reason: "worker" }, day);
+  assert.deepEqual([d.tries, d.place, m.reason], [[], "", "worker"], "nothing tried is saved for these two");
+  assert.equal(attemptNote(d, "Alex"), "Alex declined the visit. I was told at 10:05. Reason: did not feel well. The visit did not happen, so no support was given. Nothing worrying was seen or heard. Next attempt: visit on Wednesday 23 December.");
+  assert.match(attemptNote(m, "Alex"), /^The visit was moved to another day\. The new date was agreed at 10:05\. Reason: I could not come\..* New date: visit on Wednesday 23 December\.$/);
+  assert.equal(missedLine(d), "Declined the visit: did not feel well");
+  assert.deepEqual(attemptSteps(d), [["10:05", "Declined the visit: did not feel well"]]);
+  assert.throws(() => cleanAttempt({ ...short, kind: "declined", reason: "worker" }, day), /Tap the reason/);
+  assert.throws(() => cleanAttempt({ ...short, kind: "moved", reason: "asked", next: {} }, day), /new date/);
+  assert.throws(() => cleanAttempt({ ...short, kind: "moved", reason: "asked", worried: undefined }, day), /Yes or No/, "the worry question is still asked");
+  assert.throws(() => cleanAttempt({ ...short, kind: "constructor" }, day), /Say where you went/);
 });
 
 test("the red card shows for a red sign, 2 or more in a row, or 14+ days with no contact; a high risk is added, not a reason alone", () => {
@@ -142,4 +156,18 @@ test("server: any worry reaches the manager, even on a first missed visit", asyn
   assert.equal(w.json.inRow, 1);
   assert.equal(w.json.managerTold?.name, "Sam Patel");
   assert.match(itemsFor(await alex("sam.patel"), today).find((i) => i.href.endsWith(w.json.noteId)).text, /a smell or noise from the room/);
+});
+
+test("server: declined and moved are saved as missed visits under an RMS mode that exists, and a new date is a next step", async () => {
+  const next = new Date(Date.now() + 3 * 864e5).toISOString().slice(0, 10), kit = async () => (await call("jo.bloggs", "/api/residents")).json.find((r) => r.id === "kit");
+  const send = (attempt, more) => call("jo.bloggs", "/api/missed", { id: "kit", date: today, attempt: { arrived: "10:05", worried: false, next: { date: next, how: "Visit" }, ...attempt }, ...more });
+  assert.equal((await send({ kind: "moved" })).status, 400, "a reason is needed");
+  const d = await send({ kind: "declined", reason: "busy" }, { mode: "In Person" });
+  assert.equal(d.status, 200, d.text);
+  const m = await send({ kind: "moved", reason: "asked" });
+  assert.equal(m.status, 200, m.text);
+  const r = await kit(), note = (x) => r.notes.find((n) => n.id === x.json.noteId);
+  assert.deepEqual([d, m].map((x) => [note(x).title, note(x).rms.mode]), [["Missed visit", "No Access"], ["Missed visit", "Absent"]]);
+  assert.match(note(d).text, /no support was given/);
+  assert.deepEqual(openItems(r).filter((x) => x.attempt).map((x) => [x.text, x.due]), [["New date: visit", next]]);
 });

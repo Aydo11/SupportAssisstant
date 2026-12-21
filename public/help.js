@@ -84,9 +84,9 @@ export const GUIDES = [
     { at: "#av-note" },
   ] },
     steps: [
-    "No answer at the door? Open the resident and tap Record missed visit (or Not today on Today).",
-    "Step 1: the time you arrived and where. Tap Next.",
-    "Step 2: tick everything you tried: knocked, called, texted, asked staff. Each one gets a time.",
+    "No answer at the door, they said no, or the visit was moved? Open the resident and tap Record missed visit (or Not today on Today).",
+    "Step 1: tap what happened, then the time. No answer asks where you went. Declined and Moved ask only for the reason. Tap Next.",
+    "Step 2 (No answer only): tick everything you tried: knocked, called, texted, asked staff. Each one gets a time.",
     "Step 3: any worries? If a red card says This may be a welfare concern, follow it: tell your manager, ask for a welfare check of the room with a second person, or call 999 if someone may be in danger.",
     "Step 4: book the next attempt: a date, and visit, call or text.",
     "Step 5: check the note, add a line if you want, then tap Save missed visit. It is signed with your name.",

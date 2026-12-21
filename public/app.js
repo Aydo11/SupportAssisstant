@@ -7,7 +7,7 @@ import { noteWordCount, WORD_KINDS, quarterScores, PRESENTED, MET_AT, overdueTex
 import { dateField, timeField, lengthField, wirePickers } from "/datepick.js";
 import { CSV_COLUMNS } from "/exportlog.js";
 import { WELFARE_TAPS, WELFARE_LINES, CALL_QUESTIONS } from "/welfare.js";
-import { PLACES, TRIES, WAITS, WORRIES, ACTIONS, NEXT_HOW, attemptNote, attemptSteps, concernReasons, tellsManager, suggestNext, missedInRow, missedConcern } from "/attempt.js";
+import { SHORT, nextLabel, missedLine, PLACES, TRIES, WAITS, WORRIES, ACTIONS, NEXT_HOW, attemptNote, attemptSteps, concernReasons, tellsManager, suggestNext, missedInRow, missedConcern } from "/attempt.js";
 import { noteFacts, neighbours } from "/notepage.js";
 import { SCHEMES, schemeVars, customNote, THEMES, themeVars } from "/themes.js";
 import { renderShell, icon, user, setUser, TEXT_SIZES, textSize, setTextSize, applyTextSize, ROLES, canAdd, canEditProps, theme, setTheme, BACKGROUNDS, FADE, applyBackground, CARD_LOOKS, cardLook, look, setLook, bgPhotos, avatar, tint, photoUrl, setStaffPhotos, staffPhotoUrl, canOpenPage, emptyState } from "/shell.js";
@@ -516,10 +516,10 @@ async function visit(id, noteId) {
   else sec("did", "What we did together", para(f.did));
   // Attempted visit (the No answer flow): each step with its time, the worries, and the next attempt.
   const av = s.attempt;
-  if (av) sec("tried", "What was tried", `<ol class="av-steps">${attemptSteps(av).map(([t, what]) => `<li><b>${esc(t)}</b> ${esc(what)}</li>`).join("")}</ol>
+  if (av) sec("tried", av.kind ? "Why it did not happen" : "What was tried", `<ol class="av-steps">${attemptSteps(av).map(([t, what]) => `<li><b>${esc(t)}</b> ${esc(what)}</li>`).join("")}</ol>
     <p><b>Any worries?</b> ${av.worried ? esc(av.worries.map((k) => (k === "noContact" && av.noContactDays ? `No contact for ${av.noContactDays} days` : WORRIES.find((x) => x[0] === k)?.[1])).join(", ")) : "No, nothing seen or heard."}</p>
     ${s.inRow >= 2 ? `<p class="warn-text"><b>Missed ${s.inRow} visits in a row</b> when this was saved.</p>` : ""}
-    <p><b>Next attempt:</b> ${esc(av.next.how)} on ${esc(nice(av.next.date))}</p>`);
+    <p><b>${nextLabel(av)}:</b> ${esc(av.next.how)} on ${esc(nice(av.next.date))}</p>`);
   sec("self", `What ${esc(name)} did themselves`, para(f.self));
   if (kind === "support") sec("how", "How it went", `${s.outcomeStatus ? `<div><span class="pill ${s.outcome === "Outcome achieved" ? "GREEN" : s.outcome === "Talk only" ? "AMBER" : "soft"}">${esc(s.outcome)}</span></div>` : ""}${f.outcome ? `<p><b>Outcome:</b> ${esc(f.outcome)}</p>` : `<p class="muted">No outcome written.</p>`}${f.changed.replace(/\S+ said:\s*["“][^]*$/, "").trim() ? para(f.changed.replace(/\S+ said:\s*["“][^]*$/, "")) : ""}${f.barriers && !/^none/i.test(f.barriers) ? `<p><b>What got in the way:</b> ${esc(f.barriers)}</p>` : ""}`);
   else if (f.outcome) sec("how", "What came out of it", para(f.outcome));
@@ -2971,12 +2971,14 @@ async function attemptPage(id) {
   const tryRow = ([k, label]) => `<div class="av-try"><div class="choices">${chip("checkbox", "av-try", k, label)}</div><div class="av-when" id="av-w-${k}" hidden>
     <label for="av-t-${k}">Time</label><input type="time" id="av-t-${k}">${k === "wait" ? `<label for="av-wait">How long</label><select id="av-wait">${WAITS.map((m) => `<option value="${m}">${m} minutes</option>`).join("")}</select>` : ""}
     ${k === "asked" ? `<div class="muted">Don't write the names of other residents.</div>` : ""}</div></div>`;
-  app.innerHTML = `<div class="rc-page rc-form av">${back(r)}${rcHead(`${esc(r.name)} · missed visit`, "No answer", { lede: `You went to see ${esc(name)} and there was no answer. Five short steps. It is saved as a missed visit, with what you did and when.` })}
+  app.innerHTML = `<div class="rc-page rc-form av">${back(r)}${rcHead(`${esc(r.name)} · missed visit`, "The visit did not happen", { lede: `No answer, ${esc(name)} said no, or it was moved. A few short steps. It is saved as a missed visit, never as support.` })}
   <form id="av" class="stack" novalidate>
-    ${step(1, "You arrived", `<div>${dateField({ id: "av-date", label: "Date", value: today, chips: dayChips(), rule: notFuture, marks: calMarks(r) })}</div>
-      <label for="av-arr">Time you arrived</label><input type="time" id="av-arr" value="${now()}">
-      <div role="group" aria-labelledby="av-pl"><div class="label" id="av-pl">Where</div><div class="choices">${PLACES.map((p, i) => chip("radio", "av-place", p, p, !i)).join("")}</div></div>
-      <div role="group" aria-labelledby="av-ml"><div class="label" id="av-ml">For RMS ${explain("RMS")}</div><div class="choices">${chip("radio", "av-mode", "No Access", "No Access: no answer", true)}${chip("radio", "av-mode", "Absent", "Absent: known to be away")}</div></div>`)}
+    ${step(1, "What happened?", `<div class="choices" role="group" aria-labelledby="av-h1">${chip("radio", "av-kind", "", "No answer", true)}${Object.entries(SHORT).map(([k, x]) => chip("radio", "av-kind", k, x.label)).join("")}</div>
+      ${Object.entries(SHORT).map(([k, x]) => `<div role="group" aria-labelledby="av-rl-${k}" data-short="${k}" hidden><div class="label" id="av-rl-${k}">Why?</div><div class="choices">${x.reasons.map(([v, w]) => chip("radio", `av-why-${k}`, v, w)).join("")}</div></div>`).join("")}
+      <div>${dateField({ id: "av-date", label: "Date", value: today, chips: dayChips(), rule: notFuture, marks: calMarks(r) })}</div>
+      <label for="av-arr" id="av-arr-l">Time you arrived</label><input type="time" id="av-arr" value="${now()}">
+      <div data-short="" class="stack"><div role="group" aria-labelledby="av-pl"><div class="label" id="av-pl">Where</div><div class="choices">${PLACES.map((p, i) => chip("radio", "av-place", p, p, !i)).join("")}</div></div>
+      <div role="group" aria-labelledby="av-ml"><div class="label" id="av-ml">For RMS ${explain("RMS")}</div><div class="choices">${chip("radio", "av-mode", "No Access", "No Access: no answer", true)}${chip("radio", "av-mode", "Absent", "Absent: known to be away")}</div></div></div>`)}
     ${step(2, "What did you try?", `<div class="muted">Tick all you did. Each one is saved with the time.</div><div class="av-tries">${TRIES.map(tryRow).join("")}</div>`)}
     ${step(3, "Any worries?", `<div class="muted">Has anything been seen or heard?</div>
       <div role="group" aria-label="Any worries?"><div class="choices">${chip("radio", "av-worried", "no", "No")}${chip("radio", "av-worried", "yes", "Yes")}</div></div>
@@ -3005,8 +3007,9 @@ async function attemptPage(id) {
   const $ = (q) => app.querySelector(q), val = (n) => app.querySelector(`[name=${n}]:checked`)?.value, all = (n) => [...app.querySelectorAll(`[name=${n}]:checked`)].map((x) => x.value);
   const carry = takeCarry(id); // from "Tell me about the visit"
   if (carry) { $("#av-line").value = carry.text.slice(0, 500); if (carry.kind === "missed") app.querySelector("[name=av-mode][value=Absent]").checked = true; }
-  const ans = () => ({ arrived: $("#av-arr").value, place: val("av-place"), worried: { yes: true, no: false }[val("av-worried")],
-    tries: all("av-try").map((k) => ({ key: k, at: $(`#av-t-${k}`).value, ...(k === "wait" && { mins: Number($("#av-wait").value) }) })),
+  const kind = () => val("av-kind") || "";
+  const ans = () => ({ ...(kind() && { kind: kind(), reason: val(`av-why-${kind()}`) }), arrived: $("#av-arr").value, place: val("av-place"), worried: { yes: true, no: false }[val("av-worried")],
+    tries: (kind() ? [] : all("av-try")).map((k) => ({ key: k, at: $(`#av-t-${k}`).value, ...(k === "wait" && { mins: Number($("#av-wait").value) }) })),
     worries: val("av-worried") === "yes" ? all("av-worry") : [], noContactDays: Number($("#av-days").value) || 0,
     actions: [...acts].map(([key, at]) => ({ key, at })), next: { date: $("#av-next")?.value ?? "", how: val("av-how") } });
   const since = sinceContact(r, today) ?? daysBetween(r.moveIn, today), reasons = () => concernReasons({ worries: ans().worries, inRow, risks: r.risks, since });
@@ -3025,7 +3028,7 @@ async function attemptPage(id) {
   $("[data-step='3']").addEventListener("change", drawRed);
   app.querySelectorAll("[data-act]").forEach((b) => (b.onclick = () => { const k = b.dataset.act; if (acts.has(k) && b.tagName === "BUTTON") acts.delete(k); else acts.set(k, now()); drawRed(); }));
   $("#av-tell").onclick = () => { const box = $("#av-tellbox"); box.hidden = !box.hidden; $("#av-tell").setAttribute("aria-expanded", String(!box.hidden));
-    if (!box.hidden) { const t = $("#av-tell-t"); if (!t.value) t.value = `No answer at ${name}'s (${(val("av-place") ?? "").toLowerCase()}) at ${$("#av-arr").value}. ${reasons().join(". ")}.`; t.focus(); } };
+    if (!box.hidden) { const t = $("#av-tell-t"); if (!t.value) t.value = `${kind() ? `${name}: ${missedLine(ans())}` : `No answer at ${name}'s (${(val("av-place") ?? "").toLowerCase()}) at ${$("#av-arr").value}`}. ${reasons().join(". ")}.`; t.focus(); } };
   // The same alert as the session's Worried? button (POST /api/concern).
   $("#av-tell-send").onclick = async () => {
     const t = $("#av-tell-t").value.trim();
@@ -3036,22 +3039,32 @@ async function attemptPage(id) {
   // Step 4: suggest within a day when there is a worry, otherwise their usual day. The worker's own pick is kept.
   let suggested = "";
   const drawNext = () => {
-    const worried = reasons().length > 0, s = suggestNext(today, worried, nextFor(r)), cur = $("#av-next")?.value;
-    $("#av-sugg").innerHTML = `<b class="warn-text">Suggested: ${esc(dayWords(s))}</b> ${worried ? "(within 24 to 48 hours, because of the worry)" : "(their usual day)"}. Change it if you need to.`;
-    if (!cur || cur === suggested) { $("#av-nextslot").innerHTML = dateField({ id: "av-next", label: "Next attempt", value: s, chips: stepChips(r, today), other: "Pick a date…", rule: notPast, marks: calMarks(r) }); wirePickers($("#av-nextslot")); }
+    // A moved visit has a date you both agreed, so none is filled in for you.
+    const moved = kind() === "moved", worried = reasons().length > 0, s = moved ? "" : suggestNext(today, worried, nextFor(r)), cur = $("#av-next")?.value;
+    $("#av-sugg").innerHTML = moved ? `Pick the new date you agreed with ${esc(name)}.${worried ? ` <b class="warn-text">Because of the worry, see or call them by ${esc(dayWords(suggestNext(today, true)))}.</b>` : ""}` : `<b class="warn-text">Suggested: ${esc(dayWords(s))}</b> ${worried ? "(within 24 to 48 hours, because of the worry)" : "(their usual day)"}. Change it if you need to.`;
+    { $("#av-nextslot").innerHTML = dateField({ id: "av-next", label: nextLabel(ans()), value: cur && cur !== suggested ? cur : s, chips: stepChips(r, today), other: "Pick a date…", rule: notPast, marks: calMarks(r) }); wirePickers($("#av-nextslot")); }
     suggested = s;
   };
   // Each step checks only what it needs before moving on.
   const problem = (n) => {
     const a = ans();
-    if (n === 1) return !$("#av-date").value ? "Pick the date." : !a.arrived ? "Give the time you arrived." : !a.place ? "Say where you went." : "";
+    if (n === 1) return a.kind && !a.reason ? "Tap the reason." : !$("#av-date").value ? "Pick the date." : !a.arrived ? (a.kind ? "Give the time." : "Give the time you arrived.") : !a.kind && !a.place ? "Say where you went." : "";
     if (n === 2) return !a.tries.length ? "Tick at least one thing you tried." : a.tries.some((t) => !t.at) ? "Give a time for each thing you tried." : "";
     if (n === 3) return a.worried === undefined ? "Choose Yes or No." : a.worried && !a.worries.length ? "Tick what worried you, or choose No." : a.worries.includes("noContact") && !a.noContactDays ? "Say how many days with no contact." : "";
-    if (n === 4) return !a.next.date || a.next.date < today ? "Pick the date of the next attempt: today or later." : "";
+    if (n === 4) return !a.next.date || a.next.date < today ? (a.kind === "moved" ? "Pick the new date: today or later." : "Pick the date of the next attempt: today or later.") : "";
     return "";
   };
+  // Declined or moved: the reason instead of where you went, and no "What did you try?" step.
+  const drawKind = () => {
+    app.querySelectorAll("[data-short]").forEach((x) => (x.hidden = x.dataset.short !== kind()));
+    $("#av-arr-l").textContent = SHORT[kind()]?.when ?? "Time you arrived";
+    app.querySelectorAll(".av-of").forEach((x, i) => (x.textContent = kind() ? `Step ${i ? i : 1} of 4` : `Step ${i + 1} of 5`));
+  };
+  app.querySelectorAll("[name=av-kind]").forEach((x) => (x.onchange = drawKind));
+  drawKind();
   let at = 1;
   const go = (n) => {
+    if (n === 2 && kind()) n = at === 1 ? 3 : 1; // skipped both ways
     at = n;
     app.querySelectorAll(".av-step").forEach((x) => (x.hidden = Number(x.dataset.step) !== n));
     $("#av-back").hidden = n === 1; $("#av-go").hidden = n === 5; $("#av-save").hidden = n !== 5; $("#av-msg").innerHTML = "";

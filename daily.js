@@ -30,7 +30,7 @@ export function dayItems(people, day, rowsOf = sessions) {
       items.push({ id: r.id, resident: r.name, worker: n.worker, kind, noteId: n.id, title: n.title, signed: true, signedAt: n.createdAt ?? n.created ?? "", onDay, rag: n.rag ?? null,
         ...(n.signedMins != null && !onTime(n) && { overTime: signedLine(n) }), // over the session and write-up time: listed, not a finding
         status: n.rag === "RED" ? "red" : onDay ? "audited" : "late",
-        flags: [...(kind === "Session" && !n.hasProof ? ["No proof"] : []), ...(kind === "Session" && !n.nextSteps.length ? ["No next step"] : []), ...(n.lateEntry ? ["Late entry"] : []), ...(n.attempt ? [`Tried ${n.attempt.tries.length} ${n.attempt.tries.length === 1 ? "thing" : "things"}`] : [])] }); // evidence of effort
+        flags: [...(kind === "Session" && !n.hasProof ? ["No proof"] : []), ...(kind === "Session" && !n.nextSteps.length ? ["No next step"] : []), ...(n.lateEntry ? ["Late entry"] : []), ...(n.attempt?.kind ? [n.attempt.kind === "moved" ? "Moved to another day" : "Declined"] : n.attempt ? [`Tried ${n.attempt.tries.length} ${n.attempt.tries.length === 1 ? "thing" : "things"}`] : [])] }); // evidence of effort
     }
     if (session?.date === day)
       items.push({ id: r.id, resident: r.name, worker: session.worker, kind: "Session", startedAt: session.startedAt, signed: false, onDay: false, rag: draftRag ?? null, status: draftRag === "RED" ? "red" : "waiting", flags: [] });
