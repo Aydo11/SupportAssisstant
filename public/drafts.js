@@ -24,7 +24,7 @@ export function lateText(d = {}, questions = []) {
   const s = (k) => String(d[k] ?? "").trim();
   return [...questions.map((q, i) => (s(`q${i}`) ? `${q.text ?? q}: ${s(`q${i}`)}` : "")),
     s("sum") && `What we did: ${s("sum")}`, s("rdid") && `What they did themselves: ${s("rdid")}`,
-    s("outcome") && `What came out of it: ${s("outcome")}`, s("words") && `In their words: "${s("words")}"`]
+    s("outcome") && `What came out of it: ${s("outcome")}`, s("words") && s("wkind") !== "none" && (s("wkind") === "own" ? `In my words, not a quote: ${s("words")}` : `In their words: "${s("words")}"`)]
     .filter(Boolean).join("\n");
 }
 

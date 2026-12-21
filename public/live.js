@@ -149,7 +149,7 @@ export function writeUpFill(draft, { steps, live, first, me, mode = "In Person",
   const what = focusLine(steps, live.out); // what happened on today's focus, the worker's own words, into What came out of it
   if (what && !has("outcome").includes(what)) patch.outcome = [has("outcome"), what].filter(Boolean).join("\n");
   const q = quotesText(live.caps);
-  if (q && !has("words")) patch.words = q;
+  if (q && !has("words")) { patch.words = q; const tr = live.caps.filter((c) => c.k === "quote" && c.tr).map((c) => c.tr).join(" "); if (tr) patch.wtrans = tr; }
   if (String(live.well ?? "").trim() && !has("well")) patch.well = live.well.trim(); // what's going well, word for word
   if (live.felt?.pick && !has("felt")) patch.felt = live.felt.pick; // how they felt it went: their view, beside How they seemed
   if (String(live.felt?.words ?? "").trim() && !has("feltw")) patch.feltw = live.felt.words.trim();
@@ -214,7 +214,7 @@ export function liveRecap({ steps = [], tasks = [], live = {}, draft = {}, first
   if (did.length) out.push(`What we did: ${did.join("; ")}.`);
   for (const k of tasks.filter((x) => x.kind === "ask")) if (t(draft[k.id])) out.push(`Asked: ${k.title} Answer: ${t(draft[k.id])}`);
   for (const a of asksLeft(tasks, live)) out.push(a.s === "no" ? `${first} didn't want to answer: ${a.title}` : `Not asked today: ${a.title}`);
-  if (caps("quote").length) out.push(`${first} said: ${caps("quote").map((c) => q(c.text)).join(" ")}`);
+  if (caps("quote").length) out.push(`${first} said: ${caps("quote").map((c) => `${q(c.text)}${t(c.tr) ? ` (Translation: ${t(c.tr)})` : ""}`).join(" ")}`);
   if (t(live.well)) out.push(`Going well, in ${first}'s words: ${q(live.well)}`);
   if (live.felt?.pick) out.push(`How ${first} felt it went: ${live.felt.pick}${t(live.felt.words) ? `, ${q(live.felt.words)}` : ""}.`);
   if ((live.seemed ?? []).length) out.push(`${first} seemed: ${live.seemed.join(", ").toLowerCase()}.`);

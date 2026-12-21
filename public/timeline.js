@@ -143,7 +143,7 @@ export function openItems(r) {
     if (s.type === "Missed") { open = open.map((x) => (x.due && x.due <= s.date ? { ...x, missedOn: x.missedOn ?? s.date } : x)); if (s.attempt) open.push(...s.nextSteps.map((x) => ({ ...x, from: s.date, noteId: s.id, attempt: true }))); continue; }
     if (!s.followUps) open = [];
     else for (const f of s.followUps) if (f.status === "done" || f.status === "dropped") open = open.filter((x) => !(x.text === f.text && x.from === f.from));
-    open.push(...s.nextSteps.map((x) => ({ ...x, from: s.date, noteId: s.id })), ...s.actions.filter((a) => a.status === "pending").map((a) => ({ text: a.text, due: "", from: s.date }))); // an action's "when" is when it was recorded, not a due date
+    open.push(...s.nextSteps.map((x) => ({ ...x, from: s.date, noteId: s.id })), ...s.actions.filter((a) => a.status === "pending").map((a) => ({ text: a.text, due: "", from: s.date, ...(a.ask && { ask: a.ask }) }))); // ask: a referral's own question (taps.js). An action's "when" is when it was recorded, not a due date
   }
   return open;
 }
@@ -231,7 +231,8 @@ export function datesIn(text) {
 
 // Everything typed in the write-up a quote in the note may come from, word for word: the resident's words and answers,
 // and the worker's own boxes (a quote typed in What we did or What came out of it is still typed, not made up).
-export const typedWords = (b = {}) => [b.words, ...(b.answers || []).map((a) => a?.a), b.wentWell, b.felt?.words, b.tell, b.summary, b.outcome].map((x) => String(x ?? "").trim()).filter(Boolean);
+// A paraphrase (wordsKind "own") is not one of them: it may never be put in quote marks.
+export const typedWords = (b = {}) => [b.wordsKind === "own" ? "" : b.words, ...(b.answers || []).map((a) => a?.a), b.wentWell, b.felt?.words, b.tell, b.summary, b.outcome].map((x) => String(x ?? "").trim()).filter(Boolean);
 // Who the worker told about a safeguarding concern, and when ("Told Sam Patel at 15:10."), in their own words: put back by
 // code when the note writer leaves it out, so the note never loses it and the checks stop asking who was told.
 export function keepTold(note, safeguardingNote) {
@@ -505,6 +506,22 @@ export const checkModeOf = (x) => (x === "words" ? "words" : "facts"); // the de
 export const NOT_SAID = { declined: "declined to answer", "not asked": "was not asked", "unable to answer": "was unable to answer" };
 export const notSaidLine = (first, k) => `${first} ${NOT_SAID[k]}${k === "not asked" ? " for their own words" : " when asked for their own words"}`;
 export const notSaid = (t) => { const k = String(t ?? "").trim().toLowerCase().replace(/[.!]$/, ""); return k in NOT_SAID ? k : ""; };
+// How their words were written down: their exact words (every older draft too), or the worker's own words for what they said.
+export const WORD_KINDS = { quote: "Exact quote", own: "In my words", none: "No quote today" };
+export const OWN_WORDS = "In the worker's words, not a quote:", TRANSLATION = "Translation:";
+const unquoted = (t) => String(t ?? "").replace(/["“”]/g, "").replace(/\s+/g, " ").trim();
+export const translationLine = (t) => (unquoted(t) ? `${TRANSLATION} ${unquoted(t)}` : "");
+export function wordsLine(first, words, { kind = "", translation = "" } = {}) {
+  const w = String(words ?? "").trim();
+  if (!w) return "";
+  if (notSaid(w)) return `${notSaidLine(first, notSaid(w))}.`;
+  return kind === "own" ? `${OWN_WORDS} ${unquoted(w)}` : [`${first} said: "${w}"`, translationLine(translation)].filter(Boolean).join(" ");
+}
+// Takes quote marks off anything that came from a paraphrase or a translation (texts). A quote also typed as their exact words (typed) stays.
+export function unquote(text, texts = [], typed = []) {
+  const flat = (t) => String(t ?? "").toLowerCase().replace(/["“”]/g, "").replace(/\s+/g, " ").trim().replace(/[.,!?]+$/, ""), has = (list, q) => list.some((x) => flat(x).includes(q));
+  return String(text ?? "").replace(/["“]([^"“”]+)["”]/g, (m, q) => (flat(q) && has(texts, flat(q)) && !has(typed, flat(q)) ? q : m));
+}
 // A change in how someone feels or what they can do (not an activity done). Only allowed when the input says it.
 const CHANGE = /\b(less|more|felt|feels?|feeling|seem(?:s|ed)?|now|became|becoming|was)\s+(anxious|worried|stressed|confident|calm(?:er)?|relaxed|independent|motivated|happ(?:y|ier)|settled|overwhelmed|capable|able to cope)\b|\b(improved|improvement in|reduced anxiety|grown in confidence|more confident|less anxious|wellbeing (?:has )?improved)\b/gi;
 const RATING = /\b\d{1,2}\s*(?:\/|out of)\s*(?:5|10)\b/gi; // a risk score ("scored 7/10 on the risk assessment") is not a rating they gave
@@ -576,7 +593,7 @@ const firstSentence = (t) => String(t ?? "").trim().split(/(?<=[.!?])\s+/)[0] ??
 export function handoverLines(n, analysis) {
   if (!n) return null;
   const said = Array.isArray(n.words) ? n.words[0] : n.words; // a sessions() row has the quotes as a list
-  const quote = String(said || String(n.text ?? "").match(/"[^"]+"|“[^”]+”/)?.[0] || "").trim().replace(/^["“]+|["”]+$/g, "");
+  const quote = String((!notSaid(said) && said) || String(n.text ?? "").match(/"[^"]+"|“[^”]+”/)?.[0] || "").trim().replace(/^["“]+|["”]+$/g, "");
   const section = String(n.text ?? "").match(/what we did:\s*(?:\[mock\]\s*)?([^.!?]+[.!?])/i)?.[1]; // notes are "Heading: text" sections in a row
   const weDid = section || String(n.text ?? "").split(/(?<=[.!?])\s+/).find((x) => /\bwe\b/i.test(x) && !/^(next step|we started from)/i.test(x.trim()))?.replace(/^during the session we /i, "We ");
   const did = firstSentence(n.summary) || weDid || n.title || firstSentence(n.text), came = n.outcomeText || "";

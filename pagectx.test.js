@@ -92,6 +92,7 @@ test("coach: suggests a question for the risk worked on, or last time's agreed s
 test("canTarget: the AI may write in a textarea or a plain text box; never read-only, off, a score, or the assistant's own box", () => {
   assert.equal(canTarget({ tag: "TEXTAREA", type: "textarea", id: "sum" }), true);
   assert.equal(canTarget({ tag: "TEXTAREA", type: "textarea", id: "words" }), false); // their words: the worker types them, never the AI
+  for (const id of ["evwhat", "lv-ew", "refag"]) assert.equal(canTarget({ tag: "INPUT", type: "text", id }), false); // told or seen, and who a referral went to: only the worker knows
   assert.equal(canTarget({ tag: "INPUT", type: "text", id: "proof" }), true);
   assert.equal(canTarget({ tag: "TEXTAREA", readOnly: true }), false); // a signed note shown in a box
   assert.equal(canTarget({ tag: "TEXTAREA", disabled: true }), false);

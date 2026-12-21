@@ -4,6 +4,7 @@ import { icon, user, emptyState } from "/shell.js";
 import { sessions } from "/timeline.js";
 import { FOLDERS, folderName, kindOf, missing } from "/filemeta.js";
 import { READ_TYPES } from "/formtypes.js";
+import { tagsLine } from "/taps.js";
 import { openViewer, viewAttrs } from "/viewer.js";
 import { canRead, readWordsDialog } from "/readwords.js";
 
@@ -30,7 +31,7 @@ const fingerprint = (p) => (!p.uploadedAt ? `<span class="muted">No fingerprint 
 export const proofMeta = (r, p, s) => [["Resident", r.name], ["Folder", folderName(p.folder ?? "proof", r.formSet)],
   ["Proves", s ? `${nice(s.date)}: ${s.title}` : p.risk ? `Progress on ${p.risk}` : "Not linked to a session yet"],
   ["Uploaded", p.uploadedAt ? `${at(p.uploadedAt)} by ${p.by}` : p.isForm ? `${nice(p.date)} (signed form)` : `Listed on file ${nice(p.date)}, no upload record`]];
-export const proofLine = (r, p, s) => `<div class="proof"><div><b>${p.file ? `<a href="/api/proof-file?id=${encodeURIComponent(r.id)}&file=${encodeURIComponent(p.file)}"${viewAttrs(p.name, proofMeta(r, p, s))}>${esc(p.name)}</a>` : esc(p.name)}</b>${p.risk ? ` <span class="muted">· ${esc(p.risk)}</span>` : ""}
+export const proofLine = (r, p, s) => `<div class="proof"><div><b>${p.file ? `<a href="/api/proof-file?id=${encodeURIComponent(r.id)}&file=${encodeURIComponent(p.file)}"${viewAttrs(p.name, proofMeta(r, p, s))}>${esc(p.name)}</a>` : esc(p.name)}</b>${p.risk ? ` <span class="muted">· ${esc(p.risk)}</span>` : ""}${tagsLine(p) ? `<div>${esc(tagsLine(p))}</div>` : ""}
   ${p.noteId && !location.hash.startsWith("#/visit") ? ` <a class="muted" href="#/visit/${r.id}/${p.noteId}">· session</a>` : ""}</div>
   <div class="muted">${p.uploadedAt ? `${fingerprint(p)}, uploaded ${esc(at(p.uploadedAt))} by ${esc(p.by)}` : `Listed in Proofs, ${esc(nice(p.date))} (no fingerprint)`}
   ${p.duringAudit ? ` · <span class="pill AMBER">Added during audit</span>` : ""}</div></div>`;
@@ -168,7 +169,7 @@ export function fileBrowser(el, { residents, load, resident = null, folder = nul
       <dl class="dl"><dt>Resident</dt><dd><a href="#/residents/${esc(it.r.id)}/files">${esc(it.r.name)}</a></dd><dt>Folder</dt><dd>${esc(folderName(it.folder, it.r.formSet))}</dd>
         <dt>Uploaded</dt><dd>${it.uploadedAt ? `${esc(at(it.uploadedAt))} by ${esc(it.by)}` : it.isForm ? `${esc(nice(it.date))} (signed form)` : `Listed on file ${esc(nice(it.date))}, no upload record`}</dd>
         <dt>Fingerprint</dt><dd>${it.isForm ? `<span class="muted">Not fingerprinted (signed form, ${esc(it.status.toLowerCase())})</span>` : fingerprint(it)}</dd>
-        <dt>Proves</dt><dd>${s ? `<a href="#/visit/${esc(it.r.id)}/${esc(s.id)}">${esc(nice(s.date))}: ${esc(s.title)}</a><br><span class="muted">${esc(s.outcomeText || s.outcome)}</span>` : it.risk ? `Progress on ${esc(it.risk)}` : `<span class="muted">Not linked to a session yet</span>`}</dd></dl>
+        <dt>Proves</dt><dd>${s ? `<a href="#/visit/${esc(it.r.id)}/${esc(s.id)}">${esc(nice(s.date))}: ${esc(s.title)}</a><br><span class="muted">${esc(s.outcomeText || s.outcome)}</span>` : it.risk ? `Progress on ${esc(it.risk)}` : `<span class="muted">Not linked to a session yet</span>`}${tagsLine(it) ? `<br>${esc(tagsLine(it))}` : ""}</dd></dl>
       ${it.history?.length ? `<div class="label">History</div><ul class="hist-list">${it.history.map(ev).join("")}</ul>` : ""}
       ${urlOf(it) ? `<a class="btn ghost" href="${urlOf(it)}" data-act="open" data-k="${esc(idOf(it))}">${icon("open", 18)} Open</a>` : ""}
       ${canRead(it) ? `<button type="button" class="btn ghost" data-act="read">${icon("note", 18)} Read the words</button><div class="muted">For a photo of a letter. Reads it on this phone only.</div>` : ""}`;

@@ -244,7 +244,7 @@ export function sessionFacts({ r, prep = null, session = null, draft = {}, week 
     out.push(`Last time's agreed step (${shortDate(x.from)}): ${cut(x.text, 160).replace(/[.!?]+$/, "")}${st ? `. Now: ${st}` : ""}${came && came !== own ? `. What came of it: ${came}` : ""}`);
   });
   const qs = readyQuestions(open, prep?.questions ?? [], undefined, String(r.name ?? "").split(" ")[0]), boxes = [];
-  for (const [f, name] of [...Object.entries(DRAFT_BOXES), ...qs.map((q, i) => [`q${i}`, q.text])]) {
+  for (const [f, name] of [...Object.entries({ ...DRAFT_BOXES, ...(draft.wkind === "own" && { words: "What they said, in the worker's words (not a quote)" }) }).filter(([k]) => k !== "words" || draft.wkind !== "none"), ...qs.map((q, i) => [`q${i}`, q.text])]) {
     const v = cut(draft[f]);
     if (!v || f === BOX_OF[kind] || (kind === "answer" && name === label) || v === own) continue;
     boxes.push(`- ${name}: ${v}`);

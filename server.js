@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
 import { clash } from "./public/drafts.js";
 import { cleanTaps, welfareAnswers, sameAsLast, sameLine } from "./public/welfare.js";
-import { cleanAttempt, attemptNote, missedInRow, tellsManager, WORRIES } from "./public/attempt.js";
+import { SHORT, nextLabel, cleanAttempt, attemptNote, missedInRow, tellsManager, WORRIES } from "./public/attempt.js";
 import { extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { AsyncLocalStorage } from "node:async_hooks";
@@ -26,6 +26,7 @@ import { stopsFor } from "./public/journey.js";
 import { forcedCheckIns, otherFocus, chosenLine, planAfterSession, thisWeekOf, focusKey, focusMoved } from "./public/focus.js";
 import { wellLine, feltLine, ideaOf, ideaLabel, sizeOf, SIZES, readBackLine, readBackProblem } from "./public/voice.js";
 import { crmFrom } from "./public/compile.js";
+import { cleanReferrals, refLine, refActions, cleanAbout, proofSays, cleanEvidence, evidLine } from "./public/taps.js";
 import { checkTell } from "./public/tell.js";
 import { FOLDERS, withEvents, folderName } from "./public/filemeta.js";
 import { createChat, changeMembers, leaveChat, postMessage, editMessage, deleteMessage, shareFor, cannotSee, shapeMessage, summaryFor, memberOnly, pickable, isMember, planTasks, topFindings, LEADS, NO_ACCESS } from "./chat.js";
@@ -51,7 +52,7 @@ import { addMaterial, addVersion, checkSheet, checkFill, keepSessionSheets, curr
 import { prepSig, staleWhy, afterLine, carried, nextOptions, sinceLast, sinceBlock, sinceQ } from "./public/nextprep.js"; // next visit's Get ready, made after signing
 import { sheetFacts, pickActivity, personalise } from "./public/personal.js";
 import { runOnce, nextRunning } from "./nextjob.js";
-import { openItems, typedWords, keepTold, noteWordCount, goalsOf } from "./public/timeline.js";
+import { openItems, typedWords, keepTold, noteWordCount, goalsOf, wordsLine, translationLine, unquote } from "./public/timeline.js";
 import { dueOf } from "./public/rmssteps.js";
 import { login, newSession, sessionFor, sessionCookie, endSessions, whoOf, gate, setAccount, changePassword, hashPassword, accountOp, statusOf, tempPassword, passwordProblem, usernameProblem, MAX_FAILS, LOCK_MS } from "./auth.js";
 import { secretKey, policyOf, required, POLICIES, startSetup, confirmSetup, useCode, clearTwoStep } from "./twostep.js";
@@ -73,7 +74,7 @@ import { planOp, planView, planLine, activePlan } from "./public/staffplan.js";
 import { checkReview, saveReview, signOffReview, lateEntry, afterReview } from "./public/review.js";
 import { folderOp, folderList } from "./folders.js";
 import { tick as loneTick, board as loneBoard, visitsOf, addressOf, minsOk, logRows as loneRows, statusOf as alertStatus, DEFAULT_MINS } from "./lonework.js";
-import { TRANSCRIPT_HEAD, focusStep } from "./public/live.js";
+import { TRANSCRIPT_HEAD, focusStep, liveSteps } from "./public/live.js";
 // The recap without any live transcript lines: those reach the AI only through Write my note (/api/tell).
 const ownTell = (t) => String(t ?? "").split(TRANSCRIPT_HEAD)[0].trim();
 import { rowOf, listOf as caseList, choicesOf, readyViews, viewOp, bulkRun, BULK } from "./caseload.js";
@@ -791,16 +792,16 @@ const routes = {
   // With b.attempt (the guided "No answer" flow, public/attempt.js): what was tried and when, any worries, and the next attempt as a next step.
   // Any worry, or 3 missed in a row, goes on the manager's list as an Urgent item.
   "POST /api/missed": (r, b, _, me) => {
-    const date = String(b.date || ""), worker = me.name, reason = String(b.reason || "").trim().slice(0, 500), mode = MISSED_MODES.includes(b.mode) ? b.mode : "No Access", type = sessionType(b.type);
+    const date = String(b.date || ""), worker = me.name, reason = String(b.reason || "").trim().slice(0, 500), type = sessionType(b.type);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > todayIso()) bad("Give the date of the missed visit (not in the future).");
-    const a = b.attempt ? cleanAttempt(b.attempt, todayIso()) : null;
+    const a = b.attempt ? cleanAttempt(b.attempt, todayIso()) : null, mode = SHORT[a?.kind]?.mode ?? (MISSED_MODES.includes(b.mode) ? b.mode : "No Access"); // declined or moved: never support, always one of the two missed modes
     if (!worker || (!reason && !a)) bad("Add your name and what happened.");
     const notes = allNotes(r), inRow = missedInRow([...notes, { date, title: "Missed visit", createdAt: new Date().toISOString() }]), noteId = nextNoteId(r);
     const text = a ? `Missed visit (${mode}): ${attemptNote(a, r.name.split(" ")[0], { inRow, line: reason })}` : `Missed visit (${mode}): ${reason}`;
     const why = tellsManager(a ?? {}, inRow) && [a?.worries.length && `worries: ${a.worries.map((k) => WORRIES.find((x) => x[0] === k)[1].toLowerCase()).join(", ")}`, inRow >= 3 && `missed ${inRow} visits in a row`].filter(Boolean).join("; ");
-    const managerTold = why ? tellManager(r, noteId, "Missed visit", `${a ? `no answer at ${a.arrived}` : reason} (${why}).${a ? ` Next attempt ${ukDate(a.next.date)}.` : ""}`, worker) : null;
+    const managerTold = why ? tellManager(r, noteId, "Missed visit", `${a ? (a.kind ? SHORT[a.kind].say : `no answer at ${a.arrived}`) : reason} (${why}).${a ? ` ${nextLabel(a)} ${ukDate(a.next.date)}.` : ""}`, worker) : null;
     state(r.id).notes.push({ date, created: todayIso(), createdAt: new Date().toISOString(), worker, contact: mode, supportType: type, title: "Missed visit", text, ...signed(worker),
-      inRow, managerTold, ...(a && { attempt: a, nextSteps: [{ text: `Next attempt: ${a.next.how.toLowerCase()}`, due: a.next.date, who: worker }] }),
+      inRow, managerTold, ...(a && { attempt: a, nextSteps: [{ text: `${nextLabel(a)}: ${a.next.how.toLowerCase()}`, due: a.next.date, who: worker }] }),
       rms: rmsRow({ date, type, mode, followUp: a?.next.date, details: text, by: worker }) });
     if (!state(r.id).session) state(r.id).prep = null; // Get ready is made again with this missed visit in it
     save();
@@ -1638,6 +1639,14 @@ const routes = {
   },
   "POST /api/write": async (r, b, _, me) => {
     const s = state(r.id), sess = openSession(s), words = String(b.words || "").trim();
+    b.wordsKind = b.wordsKind === "own" && !notSaid(words) ? "own" : "quote"; // "own": the worker's words for what they said, never in quote marks
+    b.wordsTranslation = b.wordsKind === "own" || notSaid(words) ? "" : String(b.wordsTranslation ?? "").trim().slice(0, 1000);
+    b.referrals = cleanReferrals(b.referrals);
+    // What each photo shows and the step it supports, and what was told or seen with no file: only this visit's steps and files.
+    const stepTitles = liveSteps(s.prep ?? {}).map((x) => x.title), proofName = (f) => (s.proofs ?? []).find((p) => p.file === f)?.name ?? "";
+    b.proofAbout = cleanAbout(b.proofAbout, { steps: stepTitles, files: (Array.isArray(b.proofFiles) ? b.proofFiles : []).filter(proofName) });
+    b.evidence = cleanEvidence(b.evidence, stepTitles);
+    const shown = b.proofAbout.map((x) => proofSays(proofName(x.file), x)).join("; "), noFile = b.evidence.map((x) => evidLine(r.name.split(" ")[0], x)).join("; ");
     // The worker can say the session was today or yesterday; never in the future, never past the 48-hour rule.
     const when = sessionDateProblem(b.date || sess.date, /^\d{2}:\d{2}$/.test(b.start ?? "") ? b.start : "");
     if (when === "future") bad("A session date can't be in the future.");
@@ -1662,7 +1671,7 @@ BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[
     const prompts = RMS_PROMPTS.map(([k, q]) => [q, line(b.prompts?.[k])]).filter(([, a]) => a);
     const answers = [`SUPPORT TYPE (RMS): ${sessionType(b.supportType)}. MODE (RMS): ${sessionMode(b.how)}.`, ...(b.answers || []).map((a, i) => `Q${i + 1}: ${a.q}\nRESIDENT ANSWER (as typed): ${a.a}`),
       ...(prompts.length ? [`RMS PROMPTS (worker's answers, use them where they fit): ${prompts.map(([q, a]) => `${q}: ${a}`).join("; ")}`] : [])].join("\n");
-    const input = `${context(r)}\n\nSESSION: ${b.duration || "[NOT GIVEN]"}, ${b.how || "in person"}. Worker: ${b.worker || r.worker}.${visit}\n${answers}\nWORKER SUMMARY:\n${String(b.summary || "").replace(/\s*\n\s*/g, " ")}\nSESSION DATE: ${sess.date}\nSTART: ${b.start || ""}\nNEXT PLANNED SESSION: ${nextSessionDate(allNotes(r).filter((n) => n.contact !== "Missed").map((n) => n.date), sess.date)}${s.prep?.choice?.type ? `\nKIND OF SESSION: ${SESSION_TYPES[s.prep.choice.type]?.label}.` : ""}${s.prep?.choice ? `\nFOCUS CHOSEN: ${s.prep.choice.title}.${s.prep.choice.custom ? ` The worker wrote this focus in their own words (Write your own), AI-assisted and checked by the worker. ${s.prep.choice.custom.linked || "Not linked to the plan"}.` : ""} ${s.prep.choice.by === "resident" ? `${r.name.split(" ")[0]} chose it (the resident's choice)` : s.prep.choice.by === "picked" ? `Picked from the plan and risks (${s.prep.choice.why}); ${s.prep.choice.worker} kept it` : `${s.prep.choice.worker} chose it because ${r.name.split(" ")[0]} didn't mind`}.` : ""}\nRISKS WORKED ON (risk assessment): ${(b.risks || []).map((n) => `${n} (risk score ${r.risks.find((k) => k.name === n)?.score ?? "[NOT GIVEN]"})`).join("; ") || "[NOT GIVEN]"}\nSUPPORT PLAN GOALS WORKED ON: ${(b.goals || []).join("; ") || (b.goalNone ? "none of the plan's goals today (the worker said so)" : "[NOT GIVEN]")}\n${notSaid(words) ? `RESIDENT'S OWN WORDS: none: ${notSaidLine(r.name.split(" ")[0], notSaid(words))} (say so plainly: no quote, rating or feeling for them)` : `RESIDENT'S OWN WORDS (quote exactly): "${words}"`}${(b.stepResults || []).length ? `\nSTEP RESULTS (the worker's taps; each means only what it says): ${b.stepResults.map(line).join("; ")}` : ""}\nFOLLOW-UP FROM LAST TIME: ${(b.followUps || []).map((f) => `${f.text}: ${f.status}${f.cameOf ? `, ${f.cameOf}` : ""}${f.reason ? ` (dropped: ${f.reason})` : ""}`).join("; ") || "none"}\nPROOF SAVED: ${[b.proof, ...(b.proofNames || [])].filter(Boolean).join("; ") || "none"}${b.outcome ? `\nWHAT CAME OUT OF IT (worker): ${String(b.outcome).replace(/\s*\n\s*/g, " ")}` : ""}${(b.actions || []).length ? `\nACTIONS: ${b.actions.map((a) => `${a.text} (${a.status})`).join("; ")}` : ""}${(b.nextSteps || []).length ? `\nAGREED NEXT STEPS: ${b.nextSteps.map((x) => `${x.text}${x.due ? ` by ${x.due}` : ""}${x.who ? `, ${x.who}` : ""} [idea: ${ideaLabel(ideaOf(x.idea), r.name.split(" ")[0], b.worker || r.worker)}${sizeOf(x.size) ? `; ${SIZES[x.size].toLowerCase()}` : ""}]`).join("; ")}` : ""}${String(b.wentWell ?? "").trim() ? `\nWHAT'S GOING WELL (resident's words, quote exactly): ${String(b.wentWell).trim().slice(0, 300)}` : ""}${b.felt?.pick ? `\nHOW THE RESIDENT FELT IT WENT: ${feltLine("", { pick: b.felt.pick, words: String(b.felt.words ?? "").trim().slice(0, 300) }).replace(/^ said today felt: /, "")}` : ""}${s.prep?.guide?.material?.title ? `\nMATERIAL USED: ${s.prep.guide.material.title}` : ""}${ownTell(b.tell) ? `\nTOLD BY THE WORKER (Tell me about the visit, their own account): ${line(ownTell(b.tell)).slice(0, 3000)}` : ""}${gaps.length ? `\nWORKER'S ANSWERS TO EARLIER QUESTIONS (facts, in the worker's words): ${gaps.map((g) => `${g.q} Answer: ${g.a}`).join(" | ")}` : ""}`;
+    const input = `${context(r)}\n\nSESSION: ${b.duration || "[NOT GIVEN]"}, ${b.how || "in person"}. Worker: ${b.worker || r.worker}.${visit}\n${answers}\nWORKER SUMMARY:\n${String(b.summary || "").replace(/\s*\n\s*/g, " ")}\nSESSION DATE: ${sess.date}\nSTART: ${b.start || ""}\nNEXT PLANNED SESSION: ${nextSessionDate(allNotes(r).filter((n) => n.contact !== "Missed").map((n) => n.date), sess.date)}${s.prep?.choice?.type ? `\nKIND OF SESSION: ${SESSION_TYPES[s.prep.choice.type]?.label}.` : ""}${s.prep?.choice ? `\nFOCUS CHOSEN: ${s.prep.choice.title}.${s.prep.choice.custom ? ` The worker wrote this focus in their own words (Write your own), AI-assisted and checked by the worker. ${s.prep.choice.custom.linked || "Not linked to the plan"}.` : ""} ${s.prep.choice.by === "resident" ? `${r.name.split(" ")[0]} chose it (the resident's choice)` : s.prep.choice.by === "picked" ? `Picked from the plan and risks (${s.prep.choice.why}); ${s.prep.choice.worker} kept it` : `${s.prep.choice.worker} chose it because ${r.name.split(" ")[0]} didn't mind`}.` : ""}\nRISKS WORKED ON (risk assessment): ${(b.risks || []).map((n) => `${n} (risk score ${r.risks.find((k) => k.name === n)?.score ?? "[NOT GIVEN]"})`).join("; ") || "[NOT GIVEN]"}\nSUPPORT PLAN GOALS WORKED ON: ${(b.goals || []).join("; ") || (b.goalNone ? "none of the plan's goals today (the worker said so)" : "[NOT GIVEN]")}\n${notSaid(words) ? `RESIDENT'S OWN WORDS: none: ${notSaidLine(r.name.split(" ")[0], notSaid(words))} (say so plainly: no quote, rating or feeling for them)` : b.wordsKind === "own" ? `RESIDENT'S OWN WORDS: none: ${wordsLine("", words, { kind: "own" })} (say so plainly: keep that label, never in quote marks)` : `RESIDENT'S OWN WORDS (quote exactly): "${words}"`}${b.wordsTranslation ? `\nTRANSLATION OF THEIR WORDS (not a quote: label it "Translation:", never in quote marks): ${line(b.wordsTranslation)}` : ""}${(b.stepResults || []).length ? `\nSTEP RESULTS (the worker's taps; each means only what it says): ${b.stepResults.map(line).join("; ")}` : ""}\nFOLLOW-UP FROM LAST TIME: ${(b.followUps || []).map((f) => `${f.text}: ${f.status}${f.cameOf ? `, ${f.cameOf}` : ""}${f.reason ? ` (dropped: ${f.reason})` : ""}`).join("; ") || "none"}\nPROOF SAVED: ${[b.proof, ...(b.proofNames || [])].filter(Boolean).join("; ") || "none"}${shown ? `\nWHAT THE PROOF SHOWS (worker's taps): ${shown}` : ""}${noFile ? `\nEVIDENCE WITH NO FILE (told or seen, not proof): ${noFile}` : ""}${b.outcome ? `\nWHAT CAME OUT OF IT (worker): ${String(b.outcome).replace(/\s*\n\s*/g, " ")}` : ""}${(b.actions || []).length ? `\nACTIONS: ${b.actions.map((a) => `${a.text} (${a.status})`).join("; ")}` : ""}${b.referrals.length ? `\nREFERRALS AND APPOINTMENTS (actions; one not confirmed is never an outcome): ${b.referrals.map(refLine).join("; ")}` : ""}${(b.nextSteps || []).length ? `\nAGREED NEXT STEPS: ${b.nextSteps.map((x) => `${x.text}${x.due ? ` by ${x.due}` : ""}${x.who ? `, ${x.who}` : ""} [idea: ${ideaLabel(ideaOf(x.idea), r.name.split(" ")[0], b.worker || r.worker)}${sizeOf(x.size) ? `; ${SIZES[x.size].toLowerCase()}` : ""}]`).join("; ")}` : ""}${String(b.wentWell ?? "").trim() ? `\nWHAT'S GOING WELL (resident's words, quote exactly): ${String(b.wentWell).trim().slice(0, 300)}` : ""}${b.felt?.pick ? `\nHOW THE RESIDENT FELT IT WENT: ${feltLine("", { pick: b.felt.pick, words: String(b.felt.words ?? "").trim().slice(0, 300) }).replace(/^ said today felt: /, "")}` : ""}${s.prep?.guide?.material?.title ? `\nMATERIAL USED: ${s.prep.guide.material.title}` : ""}${ownTell(b.tell) ? `\nTOLD BY THE WORKER (Tell me about the visit, their own account): ${line(ownTell(b.tell)).slice(0, 3000)}` : ""}${gaps.length ? `\nWORKER'S ANSWERS TO EARLIER QUESTIONS (facts, in the worker's words): ${gaps.map((g) => `${g.q} Answer: ${g.a}`).join(" | ")}` : ""}`;
     const note = await writeNote(input, SESSION_RULES.maxWordsDetails, ask);
     if (![b.proof, ...(b.proofNames || [])].some(Boolean)) { // nothing really in Proofs: never let the note claim it is
       note.rmsDetails = notSavedYet(note.rmsDetails);
@@ -1671,14 +1680,23 @@ BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[
     if (b.safeguarding === "concern") keepTold(note, line(b.safeguardingNote));
     if (b.safeguarding === "concern") { note.safeguardingFlag = true; note.safeguardingMessage ||= "A safeguarding concern was raised in this session. Follow the safeguarding procedure now and tell your manager or on-call."; }
     // The outcome always has its own place: "What came out of it" and "What changed" (their words, exactly) in the note, CRM summary and RMS text.
-    const quoteLine = notSaid(words) ? `${notSaidLine(r.name.split(" ")[0], notSaid(words))}.` : `${r.name.split(" ")[0]} said: "${words}"`, cameOut = String(b.outcome || "").trim() || "[NOT GIVEN]";
+    const notQuotes = [b.wordsKind === "own" && words, b.wordsTranslation].filter(Boolean), bare = (t) => unquote(t, notQuotes, typedWords(b));
+    if (notQuotes.length) { for (const x of note.sections) x.text = bare(x.text); note.rmsDetails = bare(note.rmsDetails); }
+    const quoteLine = wordsLine(r.name.split(" ")[0], words, { kind: b.wordsKind, translation: b.wordsTranslation }), cameOut = String(b.outcome || "").trim() || "[NOT GIVEN]";
     if (!note.sections.some((x) => /^what came out of it/i.test(x.heading))) note.sections.push({ heading: "What came out of it", text: cameOut, source: "worker" });
     const changed = note.sections.find((x) => /^what changed/i.test(x.heading));
     if (!changed) note.sections.push({ heading: "What changed", text: quoteLine, source: "resident" });
-    else if (!changed.text.includes(words)) changed.text = `${changed.text} ${quoteLine}`.trim();
+    else if (!changed.text.includes(b.wordsKind === "own" ? quoteLine : words)) changed.text = `${changed.text} ${quoteLine}`.trim();
+    else if (b.wordsTranslation && !changed.text.includes(translationLine(b.wordsTranslation))) changed.text = `${changed.text} ${translationLine(b.wordsTranslation)}`;
     // Their own voice, added by code word for word (never by the AI): what's going well under What changed, and how they
     // felt it went beside how they seemed (About the visit, else What changed).
     const own = (x) => String(x ?? "").trim().slice(0, 300), first = r.name.split(" ")[0];
+    // Referrals and appointments, as tapped: added by code under What we did, never under What came out of it.
+    const addTo = (re, heading, t) => { const x = note.sections.find((y) => re.test(y.heading)); if (x) x.text = `${x.text} ${t}`; else note.sections.push({ heading, text: t, source: "worker" });
+      note.rmsDetails = /^What we did.*$/m.test(note.rmsDetails) ? note.rmsDetails.replace(/^What we did.*$/m, (m) => `${m} ${t}`) : `${note.rmsDetails}\n\nWhat we did together: ${t}`; };
+    if (b.referrals.length) addTo(/^what we did/i, "What we did", `Referrals and appointments: ${b.referrals.map(refLine).join("; ")}.`);
+    if (shown) addTo(/^proof/i, "Proof", `What the proof shows: ${shown}.`);
+    if (noFile) addTo(/^proof/i, "Proof", `Evidence with no file: ${noFile}.`);
     const well = wellLine(own(b.wentWell)), felt = feltLine(first, { pick: b.felt?.pick, words: own(b.felt?.words) });
     const wc = note.sections.find((x) => /^what changed/i.test(x.heading));
     if (well) wc.text = `${wc.text}\n${well}`;
@@ -1687,10 +1705,12 @@ BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[
     // Their words, word for word in the full note too (code, never the AI): what's going well and how they felt it went.
     if (well && !note.rmsDetails.includes(own(b.wentWell))) note.rmsDetails += `\n\nWhat's going well: ${first} said: "${own(b.wentWell)}"`;
     if (felt && b.felt?.words && !note.rmsDetails.includes(own(b.felt.words))) note.rmsDetails += `\n\nHow ${first} felt it went: ${felt}`;
-    note.rmsDetails = withOutcome(note.rmsDetails);
-    note.crmSummary = withOutcome(crmFrom(note.rmsDetails, first)); // the CRM summary is cut from the same compiled note: the same facts
+    const label = b.wordsKind === "own" ? quoteLine : translationLine(b.wordsTranslation); // the label always reaches the full note and the CRM summary too
+    const labelled = (t) => (!label || t.includes(label) ? t : t.replace(/^What changed.*$/m, (m) => `${m} ${label}`));
+    note.rmsDetails = labelled(withOutcome(note.rmsDetails));
+    note.crmSummary = labelled(withOutcome(crmFrom(note.rmsDetails, first))); // the CRM summary is cut from the same compiled note: the same facts
     // Suggested next steps (only when the worker picked none): only from this session's own words; dates the session did not give become "suggested date — confirm".
-    const said = [b.summary, b.outcome, words, b.linked, ...(b.answers || []).map((a) => a.a), ...(b.actions || []).map((a) => a.text)].filter(Boolean).join("\n");
+    const said = [b.summary, b.outcome, words, b.linked, ...(b.answers || []).map((a) => a.a), ...[...(b.actions || []), ...refActions(b.referrals)].map((a) => a.text)].filter(Boolean).join("\n");
     // Full note short of the 350-word aim: the facts did not stretch, so ask the worker 1 to 3 questions instead of padding.
     const short = noteWordCount(note.rmsDetails) < SESSION_RULES.aimWordsDetails;
     const draftGaps = short ? [...new Set([...gapQuestions({ ...b, gapAnswers: gaps }, r.name.split(" ")[0]), ...(note.questionsBeforeApproval || [])])].slice(0, 3) : [];
@@ -1742,7 +1762,7 @@ BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[
     const t = (x) => String(x ?? "").trim().slice(0, 3000), words = t(b.words);
     const said = [t(b.summary), t(b.outcome), words, ...(b.answers || []).map((a) => t(a))].filter(Boolean).join("\n");
     if (!t(b.summary) && !t(b.outcome)) bad("Fill in What you did or What came out of it first.");
-    const ai = await ask("STEPS", `RESIDENT: ${r.name}\nWorker: ${t(b.worker) || sess.worker}.\nWHAT WE DID (worker): ${t(b.summary)}\nWHAT CAME OUT OF IT (worker): ${t(b.outcome)}\nRESIDENT'S OWN WORDS (quote exactly): "${words}"\nANSWERS:\n${(b.answers || []).map(t).join("\n")}`);
+    const ai = await ask("STEPS", `RESIDENT: ${r.name}\nWorker: ${t(b.worker) || sess.worker}.\nWHAT WE DID (worker): ${t(b.summary)}\nWHAT CAME OUT OF IT (worker): ${t(b.outcome)}\n${b.wordsKind === "own" ? `RESIDENT'S OWN WORDS: none: ${wordsLine("", words, { kind: "own" })} (say so plainly)` : `RESIDENT'S OWN WORDS (quote exactly): "${words}"`}\nANSWERS:\n${(b.answers || []).map(t).join("\n")}`);
     return { steps: checkSuggestions(ai.suggestedSteps, { sources: said, nextSession: nextSessionDate(allNotes(r).filter((n) => n.contact !== "Missed").map((n) => n.date), sess.date) }) };
   },
   // The worker accepts (with any edits) or removes each AI-suggested next step. Nothing is saved to the note until signing.
@@ -1776,12 +1796,12 @@ BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[
     if (problem) bad(problem);
     const text = s.draft.note.sections.map((x) => `${x.heading}: ${x.text}`).join(" ") + ` Next step: ${nextSteps.map((x) => `${x.text}, by ${x.due}, ${x.who}`).join("; ")}.`
       + (rb ? ` ${readBackLine(first, rb)}.` : "");
-    const today = todayIso(), files = Array.isArray(i.proofFiles) ? i.proofFiles : [];
+    const today = todayIso(), files = Array.isArray(i.proofFiles) ? i.proofFiles : [], tags = (file) => { const { shows, step } = (i.proofAbout ?? []).find((x) => x.file === file) ?? {}; return { ...(shows && { shows }), ...(step && { step }) }; }; // checked in /api/write
     const noteId = `${r.id}-a${s.notes.length}`, choice = s.prep?.choice;
     const plan = s.roadmap, n = plan && planWeek(plan.start ?? r.moveIn, sess.date), stop = plan && stopsFor({ ...r, notes: allNotes(r), proofs: allProofs(r), roadmap: plan }, today).find((x) => x.week === n);
     // Wellbeing checks and other logs don't count: only an earlier support session that week means the plan was already followed.
     const followed = stop && noteList({ ...r, notes: allNotes(r), proofs: allProofs(r) }).some((x) => x.kind === "support" && x.date >= stop.from && x.date <= stop.to);
-    for (const p of s.proofs ?? []) if (!p.noteId && files.includes(p.file)) p.noteId = noteId; // link proof taken during the session
+    for (const p of s.proofs ?? []) if (!p.noteId && files.includes(p.file)) Object.assign(p, { noteId }, tags(p.file)); // link proof taken during the session, with what the worker said it shows
     s.notes.push({
       date: sess.date, created: today, createdAt: new Date().toISOString(), ...signed(b.signedBy, sess), ...(sess.offlineAt && { recordedOffline: true, recordedOn: sess.offlineAt.slice(0, 10), offlineAt: sess.offlineAt }), worker: b.signedBy, contact: sessionMode(i.how), supportType: sessionType(i.supportType), proof: i.proof || "", text, rag: s.draft.audit.rag, score: s.draft.audit.total, aiAssisted: true,
       title: str(i.title) || clip(str(i.outcome), 70), start: str(i.start), end: str(i.end), location: str(i.location), interpreter: str(i.interpreter), goal: str(i.goal),
@@ -1790,9 +1810,10 @@ BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[
       // Kept on their own too, so the note page can show each part (they are also in the signed text and Full Details).
       present: str(i.present), home: str(i.home), presentedNote: str(i.presentedNote), residentDid: str(i.residentDid), barriers: str(i.barriers),
       timeOn: (Array.isArray(i.timeOn) ? i.timeOn : []).slice(0, 6).map((t) => ({ what: str(t?.what), mins: Math.max(0, Math.min(600, parseInt(t?.mins, 10) || 0)) })).filter((t) => t.what || t.mins),
-      actions: (Array.isArray(i.actions) ? i.actions : []).filter((a) => str(a.text)).map((a) => ({ text: str(a.text), status: ["done", "pending", "failed"].includes(a.status) ? a.status : "done", who: str(a.who) || b.signedBy, when: today })),
+      actions: (Array.isArray(i.actions) ? i.actions : []).filter((a) => str(a.text)).map((a) => ({ text: str(a.text), status: ["done", "pending", "failed"].includes(a.status) ? a.status : "done", who: str(a.who) || b.signedBy, when: today })).concat(refActions(i.referrals).map((a) => ({ ...a, who: b.signedBy, when: today }))),
+      ...(i.evidence?.length && { evidence: i.evidence }), // told or seen, no file (taps.js), checked in /api/write: never counted as proof
       stepResults: (Array.isArray(i.stepResults) ? i.stepResults : []).slice(0, 20).map(str).filter(Boolean), // the session's step taps, counted by outcomes.js
-      nextSteps, tenantSig, words: str(i.words), ...(str(i.wentWell) && { wentWell: str(i.wentWell) }),
+      nextSteps, tenantSig, words: i.wordsKind === "own" ? "" : str(i.words), ...(i.wordsKind === "own" && { ownWords: str(i.words) }), ...(str(i.wordsTranslation) && { wordsTranslation: str(i.wordsTranslation) }), ...(str(i.wentWell) && { wentWell: str(i.wentWell) }),
       ...((i.felt?.pick in { good: 1, ok: 1, bad: 1 } || str(i.felt?.words)) && { felt: { pick: i.felt.pick in { good: 1, ok: 1, bad: 1 } ? i.felt.pick : "", words: str(i.felt.words) } }), ...(rb && { readBack: rb }), risks: (Array.isArray(i.risks) ? i.risks : []).map(str).filter(Boolean), goals: (Array.isArray(i.goals) ? i.goals : []).map(str).filter(Boolean),
       followUps: (Array.isArray(i.followUps) ? i.followUps : []).map((f) => ({ text: str(f.text), from: str(f.from), status: ["done", "partly", "no", "open", "dropped"].includes(f.status) ? f.status : "open", cameOf: str(f.cameOf), reason: f.status === "dropped" ? str(f.reason) : "" })),
       rms: rmsFields(i, sess, nextSteps, s.draft.note.rmsDetails, b.signedBy),

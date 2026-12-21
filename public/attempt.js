@@ -29,6 +29,12 @@ export const ACTIONS = [
   ["999", "Called 999", "called 999"],
 ];
 export const NEXT_HOW = ["Visit", "Call", "Text"];
+// Two short paths beside No answer: they declined, or the visit was moved. mode: the RMS missed mode it is saved under.
+export const SHORT = {
+  declined: { label: "They declined the visit", mode: "No Access", say: "declined the visit", when: "Time they told you", reasons: [["unwell", "Did not feel well"], ["notToday", "Did not want support today"], ["busy", "Was busy or going out"], ["noReason", "Did not say why"], ["other", "Another reason"]] },
+  moved: { label: "Moved to another day", mode: "Absent", say: "visit moved to another day", when: "Time the new date was agreed", reasons: [["asked", "They asked to move it"], ["clash", "They had another appointment"], ["unwell", "They were not well"], ["worker", "I could not come"], ["other", "Another reason"]] },
+};
+export const reasonOf = (a) => label(SHORT[a?.kind]?.reasons ?? [], a?.reason)?.[1] ?? "";
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/, DATE = /^\d{4}-\d{2}-\d{2}$/;
 const label = (list, k) => list.find((x) => x[0] === k);
@@ -82,14 +88,16 @@ export function cleanAttempt(b = {}, today) {
   const no = (m) => { throw Object.assign(new Error(m), { status: 400 }); };
   const arrived = time(b.arrived);
   if (!arrived) no("Give the time you arrived.");
-  const place = PLACES.includes(b.place) ? b.place : no("Say where you went: their room, a shared house or the office.");
+  const kind = Object.hasOwn(SHORT, b.kind ?? "") ? b.kind : "", why = { kind, reason: b.reason };
+  if (kind && !reasonOf(why)) no("Tap the reason.");
+  const place = kind ? "" : PLACES.includes(b.place) ? b.place : no("Say where you went: their room, a shared house or the office.");
   const seen = new Set(), tries = [];
-  for (const t of [].concat(b.tries ?? [])) {
+  for (const t of kind ? [] : [].concat(b.tries ?? [])) {
     if (!label(TRIES, t?.key) || seen.has(t.key)) continue;
     seen.add(t.key);
     tries.push({ key: t.key, at: time(t.at) || arrived, ...(t.key === "wait" && { mins: WAITS.includes(Number(t.mins)) ? Number(t.mins) : 5 }) });
   }
-  if (!tries.length) no("Tick at least one thing you tried.");
+  if (!kind && !tries.length) no("Tick at least one thing you tried.");
   if (![true, false].includes(b.worried)) no("Answer Any worries? Yes or No.");
   const worries = b.worried ? [...new Set([].concat(b.worries ?? []))].filter((k) => label(WORRIES, k)) : [];
   if (b.worried && !worries.length) no("Tick what worried you, or choose No.");
@@ -98,27 +106,30 @@ export function cleanAttempt(b = {}, today) {
   const done = new Set(), actions = [];
   for (const x of [].concat(b.actions ?? [])) if (label(ACTIONS, x?.key) && !done.has(x.key)) { done.add(x.key); actions.push({ key: x.key, at: time(x.at) || arrived }); }
   const next = { date: String(b.next?.date ?? ""), how: NEXT_HOW.includes(b.next?.how) ? b.next.how : "Visit" };
-  if (!DATE.test(next.date) || (today && next.date < today)) no("Book the next attempt: today or later.");
-  return { arrived, place, tries, worried: !!b.worried, worries, ...(days && { noContactDays: days }), actions, next };
+  if (!DATE.test(next.date) || (today && next.date < today)) no(kind === "moved" ? "Pick the new date: today or later." : "Book the next attempt: today or later.");
+  return { ...(kind && why), arrived, place, tries, worried: !!b.worried, worries, ...(days && { noContactDays: days }), actions, next };
 }
 
 const ukDay = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 const WHERE = { "Their room": "their room", "A shared house": "the shared house", "The office": "the office" };
 // The note, in plain English, from only the taps (no AI). Steps with their times, worries, what was done, the next attempt.
 export function attemptNote(a, name, { inRow = 0, line = "" } = {}) {
-  const out = [`Attempted visit. I arrived at ${WHERE[a.place] ?? "their room"} at ${a.arrived} to see ${name}. There was no answer.`];
-  out.push(`What I tried: ${a.tries.map((t) => `${t.at} ${label(TRIES, t.key)[2]}${t.mins ? ` for ${t.mins} minutes` : ""}`).join("; ")}.`);
+  const out = a.kind ? [`${a.kind === "moved" ? "The visit was moved to another day" : `${name} declined the visit`}. ${a.kind === "moved" ? "The new date was agreed" : "I was told"} at ${a.arrived}. Reason: ${reasonOf(a).toLowerCase().replace(/^i /, "I ")}. The visit did not happen, so no support was given.`] : [`Attempted visit. I arrived at ${WHERE[a.place] ?? "their room"} at ${a.arrived} to see ${name}. There was no answer.`];
+  if (!a.kind) out.push(`What I tried: ${a.tries.map((t) => `${t.at} ${label(TRIES, t.key)[2]}${t.mins ? ` for ${t.mins} minutes` : ""}`).join("; ")}.`);
   if (a.worried) out.push(`Worries: ${and(a.worries.map((k) => (k === "noContact" && a.noContactDays ? `no contact for ${a.noContactDays} days` : label(WORRIES, k)[2])))}.`);
   else out.push("Nothing worrying was seen or heard.");
   if (inRow >= 2) out.push(`This is ${name}'s ${inRow === 2 ? "second" : inRow === 3 ? "third" : `${inRow}th`} missed visit in a row.`);
   if (a.actions.length) out.push(`What I did about it: ${a.actions.map((x) => `${x.at} ${label(ACTIONS, x.key)[2]}`).join("; ")}.`);
   if (String(line).trim()) out.push(/[.!?]$/.test(line.trim()) ? line.trim() : `${line.trim()}.`);
-  out.push(`Next attempt: ${a.next.how.toLowerCase()} on ${ukDay(a.next.date)}.`);
+  out.push(`${nextLabel(a)}: ${a.next.how.toLowerCase()} on ${ukDay(a.next.date)}.`);
   return out.join(" ");
 }
+export const nextLabel = (a) => (a?.kind === "moved" ? "New date" : "Next attempt");
+// What happened, in one line, for lists: "No answer. Tried: …" or "Declined the visit: did not feel well".
+export const missedLine = (a) => (a.kind ? `${SHORT[a.kind].say.replace(/^./, (c) => c.toUpperCase())}: ${reasonOf(a).toLowerCase().replace(/^i /, "I ")}` : `No answer. Tried: ${triedWords(a)}`);
 // One line per step for the visit page: [time, what].
 export const attemptSteps = (a) => [
-  [a.arrived, `Arrived at ${WHERE[a.place] ?? a.place}. No answer.`],
+  [a.arrived, a.kind ? missedLine(a) : `Arrived at ${WHERE[a.place] ?? a.place}. No answer.`],
   ...a.tries.map((t) => [t.at, `${label(TRIES, t.key)?.[1] ?? t.key}${t.mins ? ` (${t.mins} minutes)` : ""}`]),
   ...a.actions.map((x) => [x.at, label(ACTIONS, x.key)?.[1] ?? x.key]),
 ].sort((x, y) => x[0].localeCompare(y[0]));

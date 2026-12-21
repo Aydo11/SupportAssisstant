@@ -6,7 +6,7 @@ import { focusKey, focusMoved } from "./public/focus.js";
 
 const A = { focus: "Money and rent", kind: "", qs: ["How is the budget?", "Any letters?", "Slept well?"], steps: ["Check in", "Look at the budget", "Agree"] };
 const B = { focus: "Finding a cheap gym", kind: "", qs: ["Slept well?", "Which gym?"], steps: ["Check in", "Compare gyms", "Agree"] };
-const draft = () => ({ madeFor: A, q0: "Behind by £40", q2: "Yes", outcome: "Rang the bank", sum: "Called the bank", words: "I feel better", sg: "none", risk: ["Money and rent"], goal: ["Pay rent"], gdtick: ["1"], n0: "Try again: Look at the budget", w0: "Kit", n1: "Bring the letter", nSuggested: ["Try again: Look at the budget"], tell: "My own words\nRecap", tellDraft: "Recap",
+const draft = () => ({ madeFor: A, q0: "Behind by £40", q2: "Yes", outcome: "Rang the bank", sum: "Called the bank", words: "I feel better", wkind: "own", wtrans: "x", refs: [{ kind: "Call", agency: "GP", status: "sent" }], sg: "none", risk: ["Money and rent"], goal: ["Pay rent"], gdtick: ["1"], n0: "Try again: Look at the budget", w0: "Kit", n1: "Bring the letter", nSuggested: ["Try again: Look at the budget"], tell: "My own words\nRecap", tellDraft: "Recap",
   live: { at: 6, out: { 1: { s: "done", how: "together", what: "Made a list" } }, more: { q1: { s: "no" }, q2: { s: "done" }, sg: { s: "done" } }, caps: [{ k: "quote", text: "I feel better" }], next: [{ text: "Bring the letter" }], tog: { 1: [true] } } });
 
 test("a new focus moves the old answers into notes and starts its own questions and steps clean", () => {
@@ -20,7 +20,17 @@ test("a new focus moves the old answers into notes and starts its own questions 
   assert.equal(moved.length, 4);
   for (const k of ["risk", "goal", "gdtick", "outcome", "tellDraft", "n0"]) assert.equal(d[k], undefined, k);
   assert.equal(d.tell, "My own words");
+  assert.deepEqual([d.wkind, d.wtrans, d.refs.length], ["own", "x", 1], "how their words were kept, and referrals, are about the visit: they stay");
   assert.deepEqual([d.sum, d.words, d.sg, d.n1, d.live.next.length, d.live.more.sg.s], ["Called the bank", "I feel better", "none", "Bring the letter", 1, "done"]);
+});
+test("a photo's step and what was told or seen never move to a step of the new focus; they become notes", () => {
+  const d = { ...draft(), proofFiles: [{ name: "letter.jpg", file: "f1", shows: "Letter or document", step: "Look at the budget" }, { name: "b.jpg", file: "f2", step: "Check in" }], proofQueued: [{ name: "c.jpg", key: "k", step: "Look at the budget" }],
+    evid: [{ kind: "told", step: "Look at the budget", what: "He paid it" }, { kind: "saw", step: "", what: "Food in the fridge" }], evstep: "Look at the budget" };
+  const moved = refocus(d, B, { first: "Kit" }).join("\n");
+  assert.deepEqual(d.proofFiles, [{ name: "letter.jpg", file: "f1", shows: "Letter or document" }, { name: "b.jpg", file: "f2", step: "Check in" }], "the file and what it shows stay");
+  assert.deepEqual([d.proofQueued[0].step, d.evstep, d.evid.length], [undefined, undefined, 1]);
+  assert.match(moved, /Proof letter\.jpg was for the step: Look at the budget/);
+  assert.match(moved, /Kit told me: He paid it \(their own report, no file; step: Look at the budget\)/);
 });
 test("no change, or a first visit to the draft, touches nothing", () => {
   const d = draft(), was = JSON.stringify(d);

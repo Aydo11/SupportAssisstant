@@ -3,7 +3,7 @@
 // It is an editable preparation draft only: never a session, never a note. One per resident per planned week (auto.id).
 // Pure: shared by the server, the page and the tests.
 import { openItems, goalsOf, SINCE_Q } from "./timeline.js";
-import { isMissed, byTime, triedWords, WORRIES, missedConcern } from "./attempt.js";
+import { isMissed, byTime, missedLine, WORRIES, missedConcern } from "./attempt.js";
 import { supportTypeOf, typeInfo, modeOf } from "./rmstypes.js";
 import { focusOptions } from "./focus.js";
 import { reviewsDue } from "./review.js";
@@ -135,13 +135,13 @@ export function sinceLast(r) {
   return notes.slice(at + 1).filter((n) => isMissed(n) || welfareOf(n) || CONTACT_MODES.includes(modeOf(n.contact))).map((n) => {
     const a = n.attempt, mode = modeOf(n.contact), step = n.nextSteps?.[0];
     const type = isMissed(n) ? "Missed visit" : welfareOf(n) ? "Welfare check" : mode === "By Phone" ? "Phone call" : mode === "Text Message" ? "Text" : supportTypeOf(n);
-    const what = isMissed(n) ? (a ? `No answer. Tried: ${triedWords(a)}` : dot(String(n.text).replace(/^Missed visit \([^)]*\):\s*/, "")))
+    const what = isMissed(n) ? (a ? missedLine(a) : dot(String(n.text).replace(/^Missed visit \([^)]*\):\s*/, "")))
       : welfareOf(n) ? `${dot(String(n.text).replace(/^Welfare check\.\s*/, "").replace(/\s*Presented:[\s\S]*$/, ""))}${n.welfare?.how ? `. Presented: ${n.welfare.how}` : ""}`
       : dot(n.entry?.text || n.text);
     const worries = [...(a?.worries ?? []).map((k) => WORRIES.find((w) => w[0] === k)?.[2]).filter(Boolean),
       n.welfare?.safeguarding === "concern" && `safeguarding concern: ${n.welfare.safeguardingNote}`, n.managerTold && "manager told"].filter(Boolean).join("; ");
     const next = a ? `${a.next.how.toLowerCase()} on ${a.next.date}` : step ? `${dot(step.text).toLowerCase()}${step.due ? ` on ${step.due}` : ""}` : "";
-    return { date: n.date, type, what: what.slice(0, 300), worries, next, noteId: n.id ?? "" };
+    return { date: n.date, type, what: what.slice(0, 300), worries, next, noteId: n.id ?? "", ...(a?.kind && { kind: a.kind }) };
   });
 }
 // One line each, for the PREPARE input.
@@ -154,7 +154,7 @@ export function sinceSummary(list) {
 // The first question of the visit picks it up. Plain words, nothing assumed about what happened.
 export function sinceQuestion(list) {
   const m = list.filter((x) => x.type === "Missed visit").length;
-  return m ? `We missed each other ${m === 1 ? "last time" : m === 2 ? "twice" : `${m} times`}: how have things been?` : `How have things been since we spoke on ${wday(list.at(-1).date)}?`;
+  return m && list.some((x) => x.kind) ? "We did not get to meet last time: how have things been?" : m ? `We missed each other ${m === 1 ? "last time" : m === 2 ? "twice" : `${m} times`}: how have things been?` : `How have things been since we spoke on ${wday(list.at(-1).date)}?`;
 }
 export const sinceQ = (list) => ({ text: sinceQuestion(list), forRisk: SINCE_Q });
 

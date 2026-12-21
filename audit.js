@@ -238,7 +238,7 @@ export function checkFile(r, notes, others, opts = {}) {
   const list = sessions({ ...r, notes, proofs: r.proofs ?? [] });
   const f2f = list.filter((x) => x.type === "Face to face").map((x) => x.date);
   for (const g of gapsOver(f2f, [claimFrom, r.moveIn].sort()[1], claimTo, C.inPersonDays)) {
-    const inGap = list.filter((x) => x.date >= g.from && x.date <= g.to), missed = inGap.filter((x) => x.type === "Missed").length, tried = inGap.filter((x) => x.type === "Missed" && x.attempt).length;
+    const inGap = list.filter((x) => x.date >= g.from && x.date <= g.to), missed = inGap.filter((x) => x.type === "Missed").length, tried = inGap.filter((x) => x.type === "Missed" && x.attempt?.tries?.length).length;
     if (inGap.length) add("noInPerson", `No in-person session for ${g.days} days`, `From ${fmt(g.from)} to ${fmt(g.to)} there ${inGap.length - missed === 1 ? "was" : "were"} ${s(inGap.length - missed, "phone or video contact")} and ${s(missed, "missed visit")}${tried ? ` (${tried} with what was tried written down)` : ""}, none face to face.`, null, null, undefined, g.from); // a gap with no records at all is already Critical
   }
   for (const n of real.filter((n) => DISCLOSURE.test(n.text))) {
@@ -370,7 +370,7 @@ function contactRecord(r, list, today) {
     sameDay: list.filter((x) => wrote(x) === x.date).length, notes: list.length,
     quarters: quartersOf(r.moveIn, today).map((q) => {
       const inQ = list.filter((x) => x.date >= q.start && x.date <= q.end);
-      return { ...q, notes: inQ.length, faceToFace: inQ.filter((x) => x.type === "Face to face").length, other: inQ.filter((x) => x.type === "Phone" || x.type === "Video").length, missed: inQ.filter((x) => x.type === "Missed").length, tried: inQ.filter((x) => x.type === "Missed" && x.attempt).length, withProof: inQ.filter((x) => x.hasProof).length };
+      return { ...q, notes: inQ.length, faceToFace: inQ.filter((x) => x.type === "Face to face").length, other: inQ.filter((x) => x.type === "Phone" || x.type === "Video").length, missed: inQ.filter((x) => x.type === "Missed").length, tried: inQ.filter((x) => x.type === "Missed" && x.attempt?.tries?.length).length, withProof: inQ.filter((x) => x.hasProof).length };
     }),
   };
 }
