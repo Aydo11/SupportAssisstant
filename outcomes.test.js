@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { stepEvents, independence, independenceLine, progress, progressFlags, readResult, whoDid, treeParts, treeOn, growthOp, teamRow, teamPage, MIN_STEPS, PAGE } from "./public/outcomes.js";
+import { stepEvents, independence, independenceLine, progress, progressFlags, goalStory, readResult, whoDid, treeParts, treeOn, growthOp, teamRow, teamPage, MIN_STEPS, PAGE } from "./public/outcomes.js";
 import { stepResults, STEP_RESULTS } from "./public/live.js";
 import { treeSvg, treeHtml, shareTreeHtml, readBackTreeHtml, countsOf } from "./public/growth.js";
 import { factsOf, rollup, ALONE_MIN } from "./governance.js";
@@ -101,6 +101,23 @@ test("progress per goal: outcomes reached link to their signed notes, risk score
   const m = progress(r, today).find((x) => x.name === "Money and rent");
   assert.deepEqual(m.outcomes, [{ date: "2026-10-01", noteId: "n1", text: "Rent account set up" }]);
   assert.deepEqual(m.scores.map((s) => [s.date, s.score]), [["2026-06-01", 9], ["2026-09-01", 8], ["2026-12-15", 7]]); // the unchanged October score is not repeated
+});
+
+test("each goal from start to now: first session, support given, what they now do alone, what is left", () => {
+  const r = person([
+    note("n1", "2026-11-01", { title: "Opened the letters", stepResults: [said("together", "Read a bill"), said("alone", "Ring the bank")], nextSteps: [{ text: "Fill the form", who: "Kim", due: "2026-11-10" }, { text: "Post the form", who: "Kim" }] }),
+    note("n2", "2026-11-08", { stepResults: [said("alone", "Read a bill"), said("tried", "Ring the bank")], followUps: [{ text: "Fill the form", from: "2026-11-01", status: "done" }, { text: "Post the form", from: "2026-11-01", status: "no" }] }),
+    note("n3", "2026-11-15", { risks: ["Isolation"], followUps: [], nextSteps: [{ text: "Go to the cafe", who: "Kim" }] }),
+  ]);
+  const m = goalStory(r, "Money and rent");
+  assert.deepEqual(m.start, { date: "2026-11-01", noteId: "n1", text: "Opened the letters" });
+  assert.deepEqual(m.support.map((x) => [x.text, x.how, x.noteId]), [["Read a bill", "together", "n1"]]);
+  assert.deepEqual(m.alone.map((x) => x.text), ["Fill the form", "Read a bill"]); // Ring the bank: alone once, not done since
+  assert.deepEqual(m.left.map((x) => x.text), ["Post the form"]); // another goal's step is not here
+  assert.deepEqual(goalStory(r, "Isolation").support.map((x) => x.noteId), ["n3"]); // no steps recorded: the session itself
+  const closed = { ...r, actions: [{ id: "a1", ref: "step:2026-11-01:Post the form", text: "Post the form" }], actionEvents: [{ id: "a1", status: "done" }] };
+  assert.deepEqual(goalStory(closed, "Money and rent").left, []);
+  assert.deepEqual(goalStory(person([]), "Isolation"), { start: null, support: [], alone: [], left: [] });
 });
 
 test("the tree grows only from signed achievements, never from the number of sessions, and never shrinks", () => {

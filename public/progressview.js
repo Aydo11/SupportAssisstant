@@ -1,6 +1,6 @@
 // Progress: the profile section (staff), the team view by worker (managers, auditors, admins), and the growth tree's settings.
 // Every figure is counted in code from signed notes (outcomes.js). The tree's facts are here as plain numbers too.
-import { stepEvents, independence, independenceLine, progress, progressFlags, treeParts, treeOn, WINDOWS, TEAM_SORTS, MIN_STEPS } from "./outcomes.js";
+import { stepEvents, independence, independenceLine, progress, progressFlags, goalStory, treeParts, treeOn, WINDOWS, TEAM_SORTS, MIN_STEPS } from "./outcomes.js";
 import { treeHtml, growthPlus, residentViewHtml, growIn, countsOf } from "./growth.js";
 import { streaksOn, certsOn, certChoices, certHtml } from "./growthplus.js";
 import { printDoc } from "./actions.js";
@@ -25,9 +25,20 @@ export function progressPanel(r, { today, canEdit }) {
     <div class="muted">All steps done since moving in: ${all.alone} alone, ${all.together} together, ${all.worker} by staff${all.unknown ? `, ${all.unknown} with no "who" on the note` : ""}.
     The things ${esc(f)} now does alone, word for word, are on the <a href="#/residents/${esc(r.id)}/overview">Summary</a>.</div></section>`;
   const flagCard = flags.length ? `<section class="card warn" aria-labelledby="pg-fl-h"><h2 id="pg-fl-h">Things to look at <span class="count">${flags.length}</span></h2><ul class="rpo-list">${flags.map((x) => `<li>${esc(x.text)}</li>`).join("")}</ul></section>` : "";
+  // From start to now: where it started, the support given, what they now do alone, what is left. The newest 3 of each.
+  const some = (list, line, none) => (list.length ? `<ul>${list.slice(0, 3).map((x) => `<li>${line(x)}</li>`).join("")}</ul>${list.length > 3 ? `<span class="muted">and ${list.length - 3} more in the notes</span>` : ""}` : `<span class="muted">${none}</span>`);
+  const HOW = { together: "done together", worker: "done by staff" };
+  const story = (it) => {
+    const s = goalStory(r, it.name, ev), src = (x) => `${esc(x.text)} ${x.how ? `<span class="muted">(${HOW[x.how] ?? "done alone"})</span> ` : ""}<a class="muted" href="${noteHref(r)(x.noteId)}">${esc(nice(x.date))}</a>`, was = it.scores[0];
+    return `<dl class="pg-story"><div><dt>Where it started</dt><dd>${[was && `Risk ${was.score}/10 on ${esc(nice(was.date))}.`, s.start && `First session: ${src(s.start)}`].filter(Boolean).join(" ") || '<span class="muted">No session on it yet.</span>'}</dd></div>
+      <div><dt>Support given</dt><dd>${some(s.support, src, "None recorded yet.")}</dd></div>
+      <div><dt>What ${esc(f)} now does alone</dt><dd>${some(s.alone, src, "Nothing recorded yet.")}</dd></div>
+      <div><dt>What is left</dt><dd>${some(s.left, (x) => `${esc(x.text)} <span class="muted">${[x.who, x.due && `by ${nice(x.due)}`].filter(Boolean).map(esc).join(", ")}</span>`, "No open steps.")}</dd></div></dl>`;
+  };
   const itemCard = (it) => it.sessions || it.done || it.scores.length > 1 ? `<div class="pg-item"><div class="row between"><h3>${esc(it.name)}</h3>${it.kind === "risk" ? `<span class="pill soft">Risk ${it.score}/10</span>` : `<span class="pill soft">Goal</span>`}</div>
     <div>${plural(it.sessions, "session")}${it.last ? `, last ${esc(nice(it.last))}` : ""}. Steps: ${it.agreed} agreed, ${it.done} done (${it.by.alone} alone, ${it.by.together} together, ${it.by.worker} by staff${it.by.unknown ? `, ${it.by.unknown} not said` : ""})${it.failed ? `, ${it.failed} not done yet` : ""}${it.declined ? `, ${it.declined} declined` : ""}.</div>
     ${it.scores.length ? `<div class="muted">Risk score over time: ${it.scores.map((s) => `${s.score}/10 (${esc(nice(s.date))})`).join(" → ")}</div>` : ""}
+    ${story(it)}
     ${it.outcomes.length ? `<details><summary>${plural(it.outcomes.length, "outcome")} reached</summary><ul class="rpo-list">${[...it.outcomes].reverse().map((o) => `<li>${esc(o.text)} <a class="muted" href="${noteHref(r)(o.noteId)}">${esc(nice(o.date))}</a></li>`).join("")}</ul></details>` : `<div class="muted">No outcome reached yet.</div>`}</div>`
     : `<div class="pg-item pg-none"><b>${esc(it.name)}</b> <span class="muted">No sessions or steps on this yet.</span></div>`;
   const tree = treeCard(r, parts, canEdit, today);
