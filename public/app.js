@@ -71,7 +71,7 @@ import { formCodesCard } from "/formsettings.js";
 import { rmsStepsCard } from "/rmssteps.js";
 import { servicesCard, guideCard, materialLine, personCard } from "/guideview.js";
 import { SESSION_TYPES } from "/guide.js";
-import { nextState, NEXT_PILL, madeLine, nextOptions, checkCard, sinceCard, concernHtml } from "/nextprep.js"; // next visit's Get ready, made after signing
+import { nextState, NEXT_PILL, madeLine, staleWhy, byHand, HOW_MADE, nextOptions, checkCard, sinceCard, concernHtml } from "/nextprep.js"; // next visit's Get ready, made after signing
 const nextPill = (r) => { const k = nextState(r); return k ? `<a class="pill ${k === "ready" ? "GREEN" : "soft"}" href="#/prep/${r.id}">${NEXT_PILL[k]}</a>` : ""; };
 import { livePage } from "/liveview.js";
 import { materialsPanel, materialsWire, materialCounts } from "/materialsview.js";
@@ -558,6 +558,10 @@ async function visit(id, noteId) {
   // The signed note word for word (sessions only: other entries are shown whole above). Opens when it has an open flag.
   const openFlag = (r.flags ?? []).some((x) => x.noteId === s.id && x.status === "open");
   if (parsed) secs.push({ k: "note", title: "Signed note, word for word", html: `<details class="card note-sec fold-sec" id="sec-note"${openFlag ? " open" : ""}><summary><h2>${icon("note", 20)} Signed note, word for word</h2></summary><div class="note-text">${esc(s.text)}</div>${s.aiAssisted ? `<div class="muted">AI-assisted, signed by ${esc(s.worker)}.</div>` : ""}</details>` });
+  const u = s.prepUsed;
+  if (u) secs.push({ k: "used", title: "The Get ready used", html: `<details class="card note-sec fold-sec" id="sec-used"><summary><h2>${icon("todo", 20)} The Get ready used</h2><span class="muted">What was planned</span></summary>
+    ${dl([["Focus", esc(u.focus)], ["What good looked like", esc(u.outcome)], ["Questions", u.questions?.length ? `<ul class="brief">${u.questions.map((q) => `<li>${esc(q)}</li>`).join("")}</ul>` : ""], ["Sheets", esc((u.sheets ?? []).join(", "))], ["Made", esc([u.at ? at(u.at) : "", HOW_MADE[u.how] ?? ""].filter(Boolean).join(" · "))]])}
+    <div class="muted">This was the plan before the visit. What happened is in the note.</div></details>` });
   if (s.rms && !s.source) secs.push({ k: "rms", title: "Full RMS text", html: `<details class="card note-sec fold-sec" id="sec-rms"><summary><h2>${icon("form", 20)} Full RMS text</h2><span class="muted">Copy for RMS</span></summary>${rmsCard(s.rms)}</details>` });
   // Audit result and the history of late entries
   const audit = [
@@ -780,6 +784,7 @@ async function person(id, tab) {
   // Everything that used to sit next to Start session, in the ⋯ menu. Nothing removed.
   const items = [
     ...(live && r.roadmap && main?.label !== "Get ready" && !r.session ? [{ href: `#/prep/${id}`, label: "Get ready", icon: "todo" }] : []),
+    ...(live && canOpenPage(role, "book") ? [{ href: `#/book/${id}`, label: "Book the next visit", icon: "today" }] : []),
     ...(live ? [{ href: `#/record/${id}`, label: "Record contact", icon: "phone" }, { href: `#/attempt/${id}`, label: "Record missed visit", icon: "close" }, { href: `#/residents/${id}/files#upload`, label: "Upload proof", icon: "upload" }] : []),
     { href: `#/evidence/${id}`, label: "Evidence pack", icon: "pdf" },
     { id: "wf-open", label: "Download whole file", icon: "download" },
@@ -792,8 +797,8 @@ async function person(id, tab) {
   const count = (k) => (counts[k] ? ` <span class="count">${counts[k]}</span>` : "");
   const group = groups.find((g) => g.key === place.group);
   const moreCount = (g) => (g.key === "more" && counts.requests ? count("requests") : "");
-  const since = sinceContact(r, isoToday()), late = !gone && contactLate(r, since), next = !gone && nextFor(r), steps = gone ? [] : openItems(r), kw = workerLabel(r);
-  const nextTxt = next ? dayWords(next) : "None booked", seenTxt = since == null ? "No contact recorded yet" : since === 0 ? "Last seen today" : `Last seen ${plural(since, "day")} ago`;
+  const since = sinceContact(r, isoToday()), late = !gone && contactLate(r, since), next = !gone && nextFor(r), bk = !gone && bookedVisit(r), isBooked = bk?.date === next, book = live && canOpenPage(role, "book"), steps = gone ? [] : openItems(r), kw = workerLabel(r);
+  const nextTxt = next ? `${dayWords(next)}${isBooked ? `, ${bk.time}` : ""}` : "None booked", seenTxt = since == null ? "No contact recorded yet" : since === 0 ? "Last seen today" : `Last seen ${plural(since, "day")} ago`;
   const focus = nextLine(r, { canAdd: canAdd(), today: isoToday() }), inRow = gone ? 0 : missedInRow(r.notes);
   const missTxt = inRow >= 2 ? `Missed ${inRow} visits in a row` : "";
   const support = r.risks.filter((k) => k.score >= 5).map((k) => k.name).join(", "), dmy = (d) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
@@ -801,12 +806,12 @@ async function person(id, tab) {
   const props = [["Room", String(r.room ?? "").replace(/^Room /, "")], ...(gone ? [] : [["Week", r.weeksIn, "pp-ph"]]), ["Key worker", kw], ["Moved in", dmy(r.moveIn), "pp-lp"], ["Age", r.age, "pp-lp"], ...(support ? [["Support", support, "pp-lp"]] : [])]
     .map(([k, v, c]) => `<span${c ? ` class="${c}"` : ""}>${k} <b>${esc(v)}</b></span>`).join("");
   // Right-hand column on laptops: the next visit with its main button, the key worker, and steps agreed but not done yet.
-  const rail = `<aside class="pp-rail" aria-label="Next visit and key worker">${gone ? "" : `<section class="card pp-visit" aria-labelledby="pp-visit-h"><h2 class="pp-label" id="pp-visit-h">Next visit</h2><p class="pp-when">${esc(nextTxt)}</p>${nextPill(r) && `<div>${nextPill(r)}</div>`}
+  const rail = `<aside class="pp-rail" aria-label="Next visit and key worker">${gone ? "" : `<section class="card pp-visit" aria-labelledby="pp-visit-h"><h2 class="pp-label" id="pp-visit-h">Next visit</h2><p class="pp-when">${esc(nextTxt)}</p><p class="pp-seen">${isBooked ? `Booked by ${esc(bk.by)}` : `${bk ? `The visit booked for ${esc(dayWords(bk.date))} has not been done. ` : ""}Not booked: this is their usual day`}${book ? ` · <a href="#/book/${id}">${isBooked ? "Change it" : "Book a day and time"}</a>` : ""}</p>${nextPill(r) && `<div>${nextPill(r)}</div>`}
       <p class="pp-seen">${late ? `<b class="bad">Overdue</b> · ` : ""}${esc(seenTxt)}${missTxt ? ` · <b class="bad">${missTxt}</b>` : ""}</p>${focus ? `<div class="pp-focus"><span class="pp-label">What to do next</span><div>${esc(focus)}</div></div>` : ""}${main ? `<a class="btn pp-go" href="${esc(main.href)}">${icon(main.icon, 20)} ${esc(main.label)}</a>` : ""}</section>`}
     <section class="card pp-kwc" aria-labelledby="pp-kw-h"><h2 class="pp-label" id="pp-kw-h">Key worker</h2><div class="pp-kwrow"><span class="avatar${tint(kw)}" aria-hidden="true">${esc(initials(kw).slice(0, 2))}</span><div><b>${esc(kw)}</b><div class="muted">${plural(sessions(r).filter((s) => s.type !== "Missed").length, "contact")} recorded</div></div></div></section>
     ${steps.length ? `<section class="card pp-agreed" aria-labelledby="pp-ag-h"><h2 class="pp-label" id="pp-ag-h">Agreed and not done yet</h2><ul>${steps.slice(0, 4).map((x) => `<li><b>${esc(x.text)}</b>${x.due ? `<span class="muted">by ${esc(nice(x.due))}${x.due < isoToday() ? ` · <b class="warn-text">Late</b>` : ""}</span>` : ""}</li>`).join("")}</ul>${steps.length > 4 ? `<a href="#/residents/${id}/actions">See all ${steps.length} in To do</a>` : ""}</section>` : ""}</aside>`;
   // Phone: the next visit sits in a bar above the tab bar on every tab, with the main button one tap away.
-  const nowbar = !gone && main ? `<div class="pp-now"><div class="pp-now-t"><b>Next visit · ${esc(next ? new Date(next).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }) : nextTxt)}</b><span>${late ? "Overdue · " : ""}${esc(seenTxt)}${missTxt ? ` · ${missTxt}` : ""}</span></div><a class="btn pp-now-go" href="${esc(main.href)}">${esc(main.label)}</a></div>` : "";
+  const nowbar = !gone && main ? `<div class="pp-now"><div class="pp-now-t"><b>Next visit · ${esc(next ? new Date(next).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }) : nextTxt)}${isBooked ? `, ${esc(bk.time)}` : ""}</b><span>${late ? "Overdue · " : ""}${esc(seenTxt)}${missTxt ? ` · ${missTxt}` : ""}</span></div><a class="btn pp-now-go" href="${esc(main.href)}">${esc(main.label)}</a></div>` : "";
   app.innerHTML = `${headHtml(r, meta, main, items, { kicker: gone ? "Resident · moved out" : `Resident · week ${r.weeksIn} of support`, props })}
   ${archiveCard(r)}${gone ? "" : `<div id="arch-form"></div>`}
   <div class="pp-body"><nav class="tabs rp-tabs pp-toc" aria-label="${esc(first(r))}'s file">${groups.map((g) => `<a href="${groupHref(id, g)}" data-g="${g.key}"${g.key === place.group ? ' aria-current="page"' : ""}>${g.key === "plan" ? `<span class="pp-lp">${esc(g.label)}</span><span class="pp-ph">Plan</span>` : esc(g.label)}${g.key === "overview" || g.key === "sessions" || g.key === "files" ? count(g.key) : moreCount(g)}</a>`).join("")}</nav>
@@ -1052,14 +1057,16 @@ async function prep(id, choice) {
   await pullDraft(r);
   if (r.session && !canWriteNote(r.session.startedAt)) return lateSession(r);
   const sg = (r.flags ?? []).filter((f) => f.status === "open" && f.type === "safeguarding");
-  if (!r.prep || choice) { // a new choice (also "Choose a different focus") makes Get ready again for it
+  // Something changed on the file since it was made: made again, unless the focus was chosen by hand or the session has started.
+  const why = !choice && !r.archived && !r.session && !localDraft(id)._offStart ? staleWhy(r.prep, r) : [], hasOld = r.prep && !choice;
+  if (!r.prep || choice || (why.length && !byHand(r.prep) && !offline)) { // a new choice (also "Choose a different focus") makes Get ready again for it
     // Today's focus is picked for the worker (the first option: their wish from last time or their goal, else the plan or an overdue risk); "Change" opens the 3 choices.
     choice ??= readyChoice(r);
     busy("Preparing the session", "Reading the roadmap and last note, choosing the focus and questions", ["Reading the last session…", "Checking what was agreed last time…", "Looking at the risks and the plan…", "Choosing today's focus…", `Writing questions for ${first(r)}…`]);
     try { await api("/api/prepare", { id, worker: user().name, open: openItems(r), choice }); await load(); r = find(id); } catch (e) {
-      app.innerHTML = e.offline ? `${back(r)}<h1>Get ready</h1><div class="card"><div>Get ready for ${esc(first(r))} was not made before the signal went, so it can't be made now.</div><div class="muted">Use a paper session sheet with ${esc(first(r))}'s risks, and type it up when you have signal.</div><div class="row"><button type="button" class="btn" id="paper-print">Print a paper session sheet</button></div></div>` : "";
-      app.querySelector("#paper-print")?.addEventListener("click", () => paperSheet(r));
-      return e.offline || fail(e);
+      if (!hasOld) app.innerHTML = e.offline ? `${back(r)}<h1>Get ready</h1><div class="card"><div>Get ready for ${esc(first(r))} was not made before the signal went, so it can't be made now.</div><div class="muted">Use a paper session sheet with ${esc(first(r))}'s risks, and type it up when you have signal.</div><div class="row"><button type="button" class="btn" id="paper-print">Print a paper session sheet</button></div></div>` : "";
+      if (!hasOld) { app.querySelector("#paper-print")?.addEventListener("click", () => paperSheet(r)); return e.offline || fail(e); }
+      toast(e.offline ? "No signal: this is the Get ready made earlier." : e.message); // the one already made still opens
     }
   }
   const p = r.prep;
@@ -1076,15 +1083,18 @@ async function prep(id, choice) {
   const steps = openItems(r), ini = (w) => esc(String(w || "?").split(/\s+/).map((x) => x[0]).join("").slice(0, 2).toUpperCase());
   const dueSt = (x) => (!x.due ? ["plain", "Not heard yet"] : x.due === today ? ["amber", "Due today"] : x.due < today ? ["red", `Late · ${daysBetween(x.due, today)} day${daysBetween(x.due, today) === 1 ? "" : "s"}`] : ["plain", `Due ${dl(x.due, { weekday: "short", day: "numeric", month: "short" })}`]);
   const more = moreQuestions(openItems(r), p.questions, first(r));
+  const plan2 = r.archived ? null : nextOptions(r, today).find((o) => o.title !== p.choice?.title && (!o.risk || o.risk !== p.choice?.risk) && !String(p.mainFocus).startsWith(o.title)); // the next best option, if they say no to the focus
   app.innerHTML = `<div class="vs-phead"><a class="vs-back" href="#/today">${icon("back")}<span>Today</span></a><span class="vs-phead-t">Get ready</span><button type="button" class="icon-btn vs-help" data-demo="ready" aria-label="Help with Get ready">${icon("info")}</button></div>
   <div class="vs-tline">${visitLine(r.session ? { m: Math.max(0, Math.round((Date.now() - Date.parse(r.session.startedAt)) / 6e4)), start: r.session.startedAt, cur: "checkin", total: r.session.signWithinMins || 90 } : { total: r.signWithinMins ?? SESSION_RULES.signWithinMins })}</div>
   ${sgTop(sg)}
   ${r.archived ? "" : sinceCard(r, { esc, nice, safeSteps: SAFE_STEPS })}
   <header class="vs-hero">${avatar(r, "lg")}<div class="grow"><p class="vs-label"><span class="vs-lap">Get ready · </span><span class="vs-ph">Visit · </span>${esc(dl(today, { weekday: "long", day: "numeric", month: "short" }))}</p><h1>${esc(r.name)}<span class="vs-lap">'s visit</span></h1></div></header>
-  <div class="vs-props"><span><span class="vs-lap">Where</span> <b>${esc(r.room)}</b></span><span><span class="vs-lap">How long</span> <b>about an hour</b></span><span class="vs-lap">Key worker <b>${esc(workerLabel(r))}</b></span><span class="vs-lap">Last visit <b>${last ? esc(dl(last.date, { weekday: "short", day: "numeric", month: "short" })) : "none yet"}</b></span></div>
+  <div class="vs-props"><span><span class="vs-lap">Where</span> <b>${esc(r.room)}</b></span><span><span class="vs-lap">How long</span> <b>about an hour</b></span>${bookedVisit(r) ? `<span>Booked for <b>${esc(dayWords(bookedVisit(r).date))}, ${esc(bookedVisit(r).time)}</b></span>` : ""}<span class="vs-lap">Key worker <b>${esc(workerLabel(r))}</b></span><span class="vs-lap">Last visit <b>${last ? esc(dl(last.date, { weekday: "short", day: "numeric", month: "short" })) : "none yet"}</b></span></div>
   <section class="vs-strip" id="vs-strip" aria-label="Before you go"></section>
-  <section class="vs-focusbox" aria-label="Today's focus"><div class="vs-fb-k">${esc(["Today's focus", p.choice ? chosenLine(p.choice, first(r)) : "", p.choice?.type ? SESSION_TYPES[p.choice.type]?.label ?? "" : ""].filter(Boolean).join(" · "))}</div><div class="vs-fb-t">${esc(focus)}${p.choice?.also ? ` <span class="pill soft">and ${esc(p.choice.also.toLowerCase())}</span>` : ""}</div>${p.choice?.custom ? `<div class="muted">${esc(p.choice.custom.linked)}${p.choice.custom.suggest ? `. ${esc(p.choice.custom.suggest)} <a href="#/residents/${esc(id)}/plan">Open Plan & risks</a>` : ""}</div>` : ""}${p.checkIns?.length ? `<div class="muted">Also check in on: ${p.checkIns.map((c) => esc(checkInName(c))).join(", ")}</div>` : ""}${p.auto ? `<div class="muted gr-made">${esc(madeLine(p.auto))}</div>` : ""}
+  ${p.made?.how === "code" ? `<section class="card warn gr-code" aria-labelledby="gr-code-h"><h2 id="gr-code-h">Made without the AI: check it</h2><p>The AI could not be reached. This was made from ${fn}'s file and the standard guide, so you can still do the visit. Read it and change anything that is not right.</p>${r.session || r.archived ? "" : `<div><button type="button" class="btn ghost" id="ai-again">Try the AI again</button></div><div id="ai-again-msg" role="status"></div>`}</section>` : ""}
+  <section class="vs-focusbox" aria-label="Today's focus"><div class="vs-fb-k">${esc(["Today's focus", p.choice ? chosenLine(p.choice, first(r)) : "", p.choice?.type ? SESSION_TYPES[p.choice.type]?.label ?? "" : ""].filter(Boolean).join(" · "))}</div><div class="vs-fb-t">${esc(focus)}${p.choice?.also ? ` <span class="pill soft">and ${esc(p.choice.also.toLowerCase())}</span>` : ""}</div>${p.choice?.custom ? `<div class="muted">${esc(p.choice.custom.linked)}${p.choice.custom.suggest ? `. ${esc(p.choice.custom.suggest)} <a href="#/residents/${esc(id)}/plan">Open Plan & risks</a>` : ""}</div>` : ""}${p.checkIns?.length ? `<div class="muted">Also check in on: ${p.checkIns.map((c) => esc(checkInName(c))).join(", ")}</div>` : ""}${p.auto ? `<div class="muted gr-made">${esc(madeLine(p.auto))}</div>` : ""}${why.length && byHand(p) ? `<div class="warn-text gr-made">Changed since this was made: ${esc(why.join(", "))}. The focus you chose together is kept.</div>` : ""}
     ${r.archived ? "" : `<button type="button" class="btn quiet vs-change" id="refocus-btn">Change the focus</button>`}</section>
+  ${p.plannedOutcome ? `<section class="vs-good" aria-labelledby="vs-good-h"><h2 id="vs-good-h">What good looks like today</h2><p>${esc(p.plannedOutcome)}</p>${r.archived ? "" : `<p class="muted">If ${fn} wants something else: ${plan2 ? `try "${esc(plan2.title)}"` : "ask what would help today"}. Tap Change the focus.</p>`}</section>` : ""}
   <div class="vs-folds">
   <details class="vs-fold" id="vs-f-know" open><summary><span class="vs-fn" aria-hidden="true">1</span><h2>Know before you go in</h2></summary><div class="vs-fold-b">
 <div class="vs-list">${risks.slice(0, 2).map((k) => `<div class="vs-rk"><div class="vs-rk-h"><b>${esc(k.name)}</b><span class="vs-pill ${lvl(k)[0]}">${lvl(k)[1]} · ${k.plan ? "has a plan" : "no plan yet"}</span></div><span class="muted">Risk ${k.score} out of 10.${k.plan ? ` Plan from ${esc(nice(k.plan))}.` : ""}</span></div>`).join("") || `<div class="vs-rk muted">No risks on file.</div>`}
@@ -1119,7 +1129,7 @@ async function prep(id, choice) {
     <div class="row"><input id="ho-lang" aria-label="Also in another language (optional)" placeholder="Also in… e.g. Arabic (optional)"><button type="button" class="btn ghost" id="ho-make">Make handout</button></div>
     <div id="ho-out"></div></div>
   <div class="card"><div class="chips"><span class="pill">Main: ${esc(p.mainFocus)}</span>${p.checkIns.map((c) => `<span class="pill soft">Check-in: ${esc(c)}</span>`).join("")}</div>
-    <div><b>Planned outcome:</b> ${esc(p.plannedOutcome)}</div><div class="muted"><b>Why this focus:</b> ${esc(p.whyThisFocus)}</div><div class="muted"><b>Where now:</b> ${esc(p.whereNow)}</div></div>
+    <div class="muted"><b>Why this focus:</b> ${esc(p.whyThisFocus)}</div><div class="muted"><b>Where now:</b> ${esc(p.whereNow)}</div></div>
   <div class="seg" role="group" aria-label="Checklists">${[["Before", p.before], ["What to bring", p.bring], ["After", p.after]].map(([t, items], i) => `<button data-t="${i}" aria-pressed="${i === 0}">${t} <span class="count">${items.length}</span></button>`).join("")}</div>
   <div class="card" data-p="0">${list(p.before, "b")}</div><div class="card" data-p="1" hidden>${list(p.bring, "w")}</div><div class="card" data-p="2" hidden>${list(p.after, "a")}</div>
   </div></details>
@@ -1138,6 +1148,12 @@ async function prep(id, choice) {
   <div class="vs-bar" role="group" aria-label="Get ready"><a class="btn quiet" href="#/today">Back</a><p id="vs-foot-n" class="muted"></p><a class="btn vs-go" href="#/live/${id}">${r.session ? "Back to the visit" : "Start the visit"} ${icon("chevron", 20)}</a></div>`;
   app.querySelector("#paper-print").onclick = () => paperSheet(r, readyQuestions(openItems(r), p.questions, ASK_MAX, first(r)), p.proofToCollect ?? []);
   wirePickers(app);
+  app.querySelector("#ai-again")?.addEventListener("click", async (e) => {
+    const b = e.currentTarget, msg = app.querySelector("#ai-again-msg");
+    b.disabled = true; msg.textContent = "Asking the AI…";
+    try { await api("/api/prepare", { id, worker: user().name, open: openItems(r), again: true }); } catch (err) { b.disabled = false; msg.textContent = `${err.message} You can still use this page.`; return b.focus(); }
+    toast("Get ready made again with the AI. The focus is the same."); prep(id);
+  });
   app.querySelector("#paper-form").onsubmit = async (e) => {
     e.preventDefault();
     e.stopPropagation();
@@ -1271,7 +1287,7 @@ async function sendDrafts(leaving = false) {
 // offline: the last request could not reach the server. A banner says so; AI buttons and signing are greyed out with why;
 // typing, proof photos and next steps are kept on this phone and sent by syncNow when the signal is back.
 let offline = false, pingTimer, syncing = false;
-const AI_BUTTONS = "[data-el],[data-el-all],#ho-make,#ho-again,.asst-fab,#approve,[data-fix],#fix-host .btn";
+const AI_BUTTONS = "[data-el],[data-el-all],#ho-make,#ho-again,#ai-again,.asst-fab,#approve,[data-fix],#fix-host .btn";
 const markAi = () => document.querySelectorAll(AI_BUTTONS).forEach((b) => { if (offline) { b.setAttribute("aria-disabled", "true"); b.title = NEEDS_SIGNAL; } else if (b.title === NEEDS_SIGNAL) { b.removeAttribute("aria-disabled"); b.title = ""; } });
 document.addEventListener("click", (e) => { if (offline && e.target.closest(AI_BUTTONS)) { e.preventDefault(); e.stopImmediatePropagation(); toast(NEEDS_SIGNAL); } }, true);
 function setOffline(v) {
@@ -2218,6 +2234,9 @@ async function signPart(id) {
     <canvas id="sig" class="sig-pad" width="600" height="180" aria-label="Signature box: draw a signature here"></canvas>
     <div class="row"><button type="button" class="btn ghost sm" id="sig-clear">Clear</button><input id="sig-name" aria-label="Name of the person signing" placeholder="Name (if not ${esc(r.name)})"></div>
     <details><summary>${esc(first(r))} did not sign</summary><label for="sig-why">Why not?</label><input id="sig-why" placeholder="e.g. Did not want to sign today"></details></div>
+  ${canOpenPage(user().role, "book") ? `<div class="card"><h3>Next visit</h3><div class="muted">Pick a day to book it. If you leave this, ${esc(first(r))}'s usual day is used: ${esc(dayWords(nextSessionDay(r, r.session.date)))}.</div>
+    ${dateField({ id: "nv-date", label: "Day (optional)", value: live[id]?.["nv-date"] || bookedVisit(r)?.date || "", chips: visitDays(r, r.session.date), rule: notPast, marks: calMarks(r) })}
+    ${timeField({ id: "nv-time", label: "Time", value: live[id]?.["nv-time"] || bookedVisit(r)?.time || visitTimes(r)[0].time, chips: visitTimes(r).map((x) => ({ label: x.label, time: x.time })) })}</div>` : ""}
   <div class="card"><label class="check"><input type="checkbox" id="ok"><span>I have read this note and the summary. They are accurate and only say what happened.</span></label></div>
   <div class="card left-card" id="sign-left" aria-live="polite"></div>
   <div class="cta">${audit.rag === "RED" || nsp || mustN ? `<button type="button" class="btn ghost" id="to-sug">Show what needs fixing</button>` : ""}<button class="btn" id="approve" disabled>${waiting ? "Accept or remove the suggested next steps first" : audit.rag === "RED" ? "RED notes cannot be approved" : nsp || mustN ? "Fix the list at the top first" : "Approve and sign"}</button></div></div></section>`;
@@ -2288,7 +2307,7 @@ async function signPart(id) {
   drawSign();
   btn.onclick = async () => {
     try {
-      const { crmSummary, rms, planUpdate } = await api("/api/approve", { id, signedBy: sessionStorage.getItem("draftWorker") || user().name, tenantSig: tenantSig(), readBack: rb.ok ? { ok: true } : rb.change ? { change: rb.change, fixed: !!rb.fixed } : null });
+      const { crmSummary, rms, planUpdate } = await api("/api/approve", { id, signedBy: sessionStorage.getItem("draftWorker") || user().name, tenantSig: tenantSig(), ...(host.querySelector("#nv-date")?.value && { book: { date: host.querySelector("#nv-date").value, time: host.querySelector("#nv-time").value } }), readBack: rb.ok ? { ok: true } : rb.change ? { change: rb.change, fixed: !!rb.fixed } : null });
       sessionStorage.removeItem(rbKey);
       dropDraft(id);
       app.dataset.view = ""; app.oninput = app.onchange = null; app.pageOff?.abort(); app.signState = null;
@@ -2465,8 +2484,8 @@ async function todayPage() {
   const order = [...late.map((r) => [r, true]), ...due.map((r) => [r, false])], rest = mine.filter((r) => !late.includes(r) && !due.includes(r));
   // The rest of the person's residents, so nobody is out of sight now there is no side list.
   const week = rest.length ? fold("today-week", "Rest of the week", `<ul class="td-list">${rest.map((r) => `<li class="td-li">${avatar(r)}<div class="txt"><a class="td-name" href="#/residents/${r.id}">${esc(r.name)}</a><span class="muted">${where(r)} · ${seen(r)}</span></div></li>`).join("")}</ul>`, { count: rest.length, hint: "Not due today" }) : "";
-  // My day: support workers only. Managers, auditors and admins see Today as before.
-  const planCard = () => (u.role === "worker" ? dayPlanCard({ mine: dayCounts(residents, today, u.role, u.name).mine, notes: dayCounts(residents, today, u.role, u.name).notes, today, plan: readPlan(localStorage, u.username, today), draftHref, canAdd: canAdd() }) : "");
+  // My day for a support worker; the same visits for their team for managers, auditors and admins (to look at, no order or bring list).
+  const planCard = () => (canOpenPage(u.role, "today") ? dayPlanCard({ team: u.role !== "worker", mine: dayCounts(residents, today, u.role, u.name).mine, notes: dayCounts(residents, today, u.role, u.name).notes, today, plan: readPlan(localStorage, u.username, today), draftHref, canAdd: canAdd() }) : "");
   app.innerHTML = todaySections({ sg: sgStrip(all), plan: planCard(), writeUp: open.filter((r) => r.session && !r.archived).map(todo), toSee: order.map(([r, l], i) => card(r, l, i === 0)), week, more, openMore: !mine.length,
     none: mine.length ? emptyState("today", "No visits today.", "No one is due to be seen. Nice work.", `<a class="btn" href="#/residents">See all residents</a>`)
       : emptyState("residents", "No residents yet.", "Your visits show here once you have residents.", canAdd() ? `<a class="btn" href="#/add">Add a resident</a>` : `<a class="btn" href="#/residents">See all residents</a>`),
@@ -2887,6 +2906,31 @@ async function welfare(id) {
 
 // ---------- No answer: an attempted visit, step by step. Big taps, each try saved with its time. Saved as a missed visit
 // (POST /api/missed with attempt, public/attempt.js). The red card only offers; the worker decides. Nothing here alerts by itself.
+// Book the next visit: a day and a time. Its Get ready is made in the background (server.js makeNext).
+const visitTimes = (r) => { const p = prefTimes(r.preferences); return p.length ? p : [{ label: "Morning 10:00", time: "10:00" }, { label: "Afternoon 14:00", time: "14:00" }]; };
+const visitDays = (r, from) => [{ label: `Usual day (${dayWords(nextSessionDay(r, from)).replace(/ \d{4}$/, "")})`, value: nextSessionDay(r, from) }, { label: "In a week", value: addDays(from, 7) }].filter((c, i, a) => a.findIndex((x) => x.value === c.value) === i);
+const nextSessionDay = (r, from) => nextVisitDate({ ...r, booked: null }, from);
+async function bookPage(id) {
+  await load();
+  const r = find(id);
+  if (!r || r.archived) return (location.hash = r ? `#/residents/${id}` : "#/");
+  const today = isoToday(), b = bookedVisit(r), old = b && b.date < today;
+  app.innerHTML = `<div class="rc-page rc-form">${back(r)}${rcHead(`${esc(r.name)} · next visit`, b ? "Change the next visit" : "Book the next visit", { lede: "Pick a day and a time. Get ready is made for you before the visit." })}
+  <form id="bk" class="stack" novalidate>
+    ${b ? `<div class="card${old ? " warn" : ""}"><div>Booked now: <b>${esc(dayWords(b.date))}, ${esc(b.time)}</b>${old ? ". This day has passed and no visit is recorded." : ""}</div><div class="muted">A new day and time replaces this one.</div></div>` : ""}
+    <div class="card">${dateField({ id: "bk-date", label: "Day", value: b && !old ? b.date : nextFor(r), chips: visitDays(r, today), rule: notPast, marks: calMarks(r) })}</div>
+    <div class="card">${timeField({ id: "bk-time", label: "Time", value: b?.time ?? visitTimes(r)[0].time, chips: visitTimes(r).map((x) => ({ label: x.label, time: x.time })) })}</div>
+    <div class="row"><button class="btn" id="bk-save">Book this visit</button><a class="btn ghost" href="#/residents/${id}">Cancel</a></div>
+  </form></div>`;
+  wirePickers(app);
+  app.querySelector("#bk").onsubmit = async (e) => {
+    e.preventDefault();
+    const date = app.querySelector("#bk-date").value, time = app.querySelector("#bk-time").value, go = app.querySelector("#bk-save");
+    if (!date || !time) return alertInline("Pick a day and a time.");
+    go.disabled = true; // one tap, one booking
+    try { await api("/api/book", { id, date, time }); toast(`Visit booked for ${dayWords(date)}, ${time}`); location.hash = `#/residents/${id}`; } catch (err) { go.disabled = false; alertInline(err.message); }
+  };
+}
 async function attemptPage(id) {
   const r = find(id);
   if (!r) return (location.hash = "#/");
@@ -3024,11 +3068,11 @@ function reminders(page) {
 }
 
 // ---------- Router: the URL always matches the screen ----------
-const AREA = { import: "residents", plan: "home", staffaudit: "audits", help: "help", requests: "requests", chats: "chats", governance: "governance", staff: "staff", today: "home", residents: "residents", property: "residents", add: "add", files: "files", audits: "audits", audit: "audits", supportlog: "audits", dayaudit: "audits", workers: "audits", worker: "audits", dashboard: "dashboard", digest: "digest", weekly: "weekly", progress: "dashboard", lonework: "dashboard", review: "residents", ailog: "dashboard", accesslog: "dashboard", settings: "settings", visit: "residents", evidence: "residents", welfare: "residents", attempt: "residents", record: "residents", log: "residents", advice: "residents", journey: "residents", roadmap: "residents", swap: "residents", guided: "add", prep: "flow", live: "flow", session: "flow", check: "flow" };
+const AREA = { import: "residents", plan: "home", staffaudit: "audits", help: "help", requests: "requests", chats: "chats", governance: "governance", staff: "staff", today: "home", residents: "residents", property: "residents", add: "add", files: "files", audits: "audits", audit: "audits", supportlog: "audits", dayaudit: "audits", workers: "audits", worker: "audits", dashboard: "dashboard", digest: "digest", weekly: "weekly", progress: "dashboard", lonework: "dashboard", review: "residents", ailog: "dashboard", accesslog: "dashboard", settings: "settings", visit: "residents", evidence: "residents", welfare: "residents", attempt: "residents", book: "residents", record: "residents", log: "residents", advice: "residents", journey: "residents", roadmap: "residents", swap: "residents", guided: "add", prep: "flow", live: "flow", session: "flow", check: "flow" };
 let lastPath = null;
 const LIST_PAGES = ["today", "residents", "dashboard", "audits", "files", "digest", "chats"];
 // Pages whose id is a tenant: opening one is recorded in the access log on the server.
-const FILE_OPENS = ["guided", "review", "residents", "visit", "evidence", "journey", "roadmap", "swap", "prep", "live", "session", "check", "audit", "welfare", "attempt", "record", "log", "supportlog"];
+const FILE_OPENS = ["guided", "review", "residents", "visit", "evidence", "journey", "roadmap", "swap", "prep", "live", "session", "check", "audit", "welfare", "attempt", "book", "record", "log", "supportlog"];
 // A page this role does not use, or a file the server refused: a plain message instead of a broken page.
 function noAccess(why = "") {
   const role = ROLES[user().role];
@@ -3103,6 +3147,7 @@ async function route() {
     else if (page === "visit") await visit(id, tab);
     else if (page === "welfare") await welfare(id);
     else if (page === "attempt") await attemptPage(id);
+    else if (page === "book") await bookPage(id);
     else if (page === "record") await record(id);
     else if (page === "log") await logEntry(id, tab);
     else if (page === "advice") app.innerHTML = `<div class="rc-page rc-advice">${rcHead("Help · advice", "Advice")}${ADVICE.replace("<details", "<details open")}</div>`;

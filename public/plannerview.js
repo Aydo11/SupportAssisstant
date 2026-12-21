@@ -3,7 +3,7 @@
 import { todoItems, teamOverdue, calendarItems, icsFile, KINDS } from "./planner.js";
 import { addDays, dayWords, canWriteNote, sessions } from "./timeline.js";
 import { dateField, wirePickers } from "./datepick.js";
-import { icon } from "./shell.js";
+import { icon, canOpenPage } from "./shell.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const WRITERS = ["worker", "manager", "auditor", "admin"], PLANNERS = ["worker", "manager", "admin", "auditor"];
@@ -215,14 +215,14 @@ export async function wirePlanner(root, { api, residents, user, today, toast, fa
     let src = items;
     const showItem = (x, back) => {
       const who = x.resident ? `<dt>Resident</dt><dd>${esc(x.resident)}</dd>${st.lead ? `<dt>Worker</dt><dd>${esc(x.worker)}</dd>` : ""}` : "";
-      const btn = x.kind === "mine" ? `<button type="button" class="btn" data-done>${icon("check", 20)} Mark done</button>` : `<a class="btn" href="${x.href}">${esc(GO[x.kind] ?? "Open file")}</a>`;
+      const btn = x.kind === "mine" ? `<button type="button" class="btn" data-done>${icon("check", 20)} Mark done</button>` : `<a class="btn" href="${x.href}">${esc(GO[x.kind] ?? "Open file")}</a>${x.kind === "session" && canOpenPage(user().role, "book") ? `<a class="btn ghost" href="#/book/${esc(x.residentId)}">Book a day and time</a>` : ""}`;
       dlg.innerHTML = `${dlgHead(esc(KINDS[x.kind].word), back)}<div class="cal-pills">${x.late ? `${chip(x)} ` : ""}<span class="pill ${KINDS[x.kind].tone}">${esc(KINDS[x.kind].word)}</span></div>
         <p class="cal-what">${esc(x.text)}</p><dl class="dl">${who}<dt>When</dt><dd>${esc(dayWords(x.date))}${x.time ? `, about ${esc(x.time)}` : ""}${x.late ? ` · <b class="warn-text">${daysLate(x.date, today)}</b>` : ""}</dd></dl>
         ${x.kind === "mine" ? '<div class="muted">Your own to-do. Only you see it.</div>' : ""}<div class="cal-go">${btn}</div>`;
       dlg.querySelector("[data-x]").onclick = () => dlg.close();
       dlg.querySelector("[data-back]")?.addEventListener("click", back);
       dlg.querySelector("[data-done]")?.addEventListener("click", async () => { if (await tick(x.id, true)) dlg.open && dlg.close(); });
-      dlg.querySelector("a.btn")?.addEventListener("click", () => dlg.close());
+      dlg.querySelectorAll("a.btn").forEach((a) => a.addEventListener("click", () => dlg.close()));
       if (!dlg.open) dlg.showModal();
       dlg.querySelector(".cal-go .btn").focus();
     };

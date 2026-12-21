@@ -118,16 +118,16 @@ const TOP_WORD = { dashboard: "Team", weekly: "Reports" };
 const TEAM_TOP = ["home", "dashboard", "residents", "weekly", "chats"];
 export const ROLES = {
   worker: { label: "Support worker", rail: ["home", "residents", "files", "weekly", "digest", "chats"], start: "#/today",
-    pages: [...FILE_PAGES, ...WRITE_PAGES, "files", "digest", "weekly", "dayaudit", "workers", "worker", "requests", "plan"] },
+    pages: [...FILE_PAGES, ...WRITE_PAGES, "book", "files", "digest", "weekly", "dayaudit", "workers", "worker", "requests", "plan"] },
   manager: { top: TEAM_TOP, label: "Team manager", rail: ["home", "residents", "requests", "files", "audits", "dashboard", "weekly", "staff", "digest", "chats"], start: "#/dashboard",
-    pages: [...FILE_PAGES, ...WRITE_PAGES, ...AUDIT_PAGES, "files", "dashboard", "staff", "import", "digest", "weekly", "ailog", "requests", "lonework"] },
+    pages: [...FILE_PAGES, ...WRITE_PAGES, ...AUDIT_PAGES, "book", "files", "dashboard", "staff", "import", "digest", "weekly", "ailog", "requests", "lonework"] },
   auditor: { top: ["audits", "residents", "weekly"], label: "Internal auditor", rail: ["home", "residents", "requests", "files", "audits", "dashboard", "weekly", "staff", "digest", "chats"], start: "#/audits",
     pages: [...FILE_PAGES, ...WRITE_PAGES, ...AUDIT_PAGES, "files", "dashboard", "staff", "import", "digest", "weekly", "ailog", "accesslog", "requests", "lonework"] },
   agent: { top: ["dashboard", "residents", "weekly", "chats"], label: "Managing agent", rail: ["residents", "dashboard", "weekly", "digest", "chats"], start: "#/dashboard",
     pages: ["residents", "property", "dashboard", "digest", "weekly", "workers"], files: false },
   rsl: { top: ["governance", "gvProps", "gvReports"], label: "RSL", rail: ["governance", "gvAgents", "gvProps", "gvTenants", "gvFlags", "gvRequests", "gvReports", "weekly", "digest", "chats"], start: "#/governance", pages: ["governance", "digest", "weekly"], files: false },
   admin: { top: TEAM_TOP, label: "Admin", rail: ["home", "residents", "requests", "files", "audits", "dashboard", "weekly", "staff", "digest", "chats"], start: "#/dashboard",
-    pages: [...FILE_PAGES, ...WRITE_PAGES, ...AUDIT_PAGES, "files", "dashboard", "staff", "import", "digest", "weekly", "ailog", "accesslog", "governance", "requests", "staffaudit", "lonework"] },
+    pages: [...FILE_PAGES, ...WRITE_PAGES, ...AUDIT_PAGES, "book", "files", "dashboard", "staff", "import", "digest", "weekly", "ailog", "accesslog", "governance", "requests", "staffaudit", "lonework"] },
 };
 // Settings (password, photo, theme), Help and Chats (members only, checked by the server) are open to everyone.
 // Everyone opens their own staff profile (#/staff/<their name>).

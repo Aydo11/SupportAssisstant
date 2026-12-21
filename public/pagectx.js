@@ -26,6 +26,7 @@ export const PAGES = {
   session: ["Write up and sign", "One page: what's still needed at the top, each part of the note filled in from the session, then the full note, Check and sign."],
   check: ["Check and sign", "Check the note, fix anything listed, then sign it."],
   visit: ["A signed note", "A signed note. It is never changed: add a late entry to correct it."],
+  book: ["Book a visit", "Pick the day and time of the next visit. Get ready is made for it."],
   welfare: ["Welfare check", "A quick check on how someone is, logged in a line."],
   record: ["Record contact", "Log a contact, a missed visit or a concern."],
   roadmap: ["Build plan", "The support plan and roadmap for this resident."],
