@@ -7,6 +7,8 @@ import { isMissed, byTime, triedWords, WORRIES, missedConcern } from "./attempt.
 import { supportTypeOf, typeInfo, modeOf } from "./rmstypes.js";
 import { focusOptions } from "./focus.js";
 import { reviewsDue } from "./review.js";
+import { patternFlags } from "./aicore.js";
+import { textSections } from "./notepage.js";
 
 // The parts of the file a prep depends on. A new note or welfare check is found by its time (createdAt after the prep).
 export const prepSig = (r) => ({
@@ -156,16 +158,74 @@ export function sinceQuestion(list) {
 }
 export const sinceQ = (list) => ({ text: sinceQuestion(list), forRisk: SINCE_Q });
 
+// ---------- The same thing written more than once lately (poor sleep, money worries...) ----------
+// Plain word patterns over the signed notes and contacts of the last 4 weeks, no AI: a theme shows once 2 or more of them say it.
+// It is what was said or seen, with the exact words and the note it came from: never a diagnosis, never a score.
+// shortcut: set phrases only, and an unclear one is left out rather than guessed; add a phrase (and a test) when a real one is missed.
+const NOT = "(?:\\w+n['’]t|not|never|cannot|hardly|barely)", HER = "(?:his|her|their|my)", FEEL = "(?:feel(?:s|ing)?|felt|gets?|getting|seem(?:s|ed)?)", VERY = "(?:(?:very|really|quite|so|a bit|still|pretty|more) )*";
+const AREA = "(?:room|flat|kitchen|bathroom|home)", MESSY = "(?:untidy|messy|a mess|dirty|filthy|cluttered|damp|mouldy|in a (?:bad|poor) (?:state|condition))";
+// [key, label, one open question, the phrases]
+export const THEMES = [
+  ["sleep", "Poor sleep", "How have you been sleeping lately?", `${NOT}(?: been| really| even)* (?:sleep(?:ing)?|slept)(?! (?:rough|in|there|here|over|at (?!all)))(?: (?:well|much|properly|at all))?|(?:trouble|difficulty|problems?|struggl\\w+|hard)(?: with| to| getting to)? sleep(?:ing)?|(?:poor|bad|broken|disturbed|lack of) sleep|sleep(?:ing)? (?:(?:is|was|has been|been) )?(?:very )?(?:badly|poorly|little|bad|poor|terrible|broken)|insomnia|(?:awake|up) (?:all|most of the) night|nightmares?`],
+  ["eating", "Not eating well", "How has eating been going?", `${NOT}(?: been| really)* (?:eating|eaten)(?! (?:meat|fish|nuts|pork|dairy|gluten))(?: (?:well|much|properly|enough|at all))?|${NOT}(?: really)? eat (?:well|much|properly|enough|anything|at all|all day)|(?:skipp|miss)(?:ed|ing) meals?|(?:no|lost(?: ${HER})?|poor|little) appetite|no food|stopped eating|eating (?:very little|less|badly|poorly)|gone without (?:food|meals)`],
+  ["mood", "Low mood", "How have you been feeling in yourself?", `low (?:in )?mood|mood (?:is|was|seem(?:s|ed)|has been) ${VERY}low|(?:${FEEL}|been feeling) ${VERY}(?:low|down|depressed|hopeless|tearful|fed up|sad|miserable)|(?:is|was|are|were|i['’]m) ${VERY}(?:depressed|tearful|fed up|miserable)|crying|cried`],
+  ["money", "Money worries", "How are things with money at the moment?", `money worr(?:y|ies)|worr(?:y|ied|ying) about (?:\\w+ ){0,2}(?:money|rent|bills?|debts?)|(?:ran|run|running) out of (?:money|gas|electric(?:ity)?)|(?:no|short of|low on|not enough|hardly any) money(?! (?:worr|problem|issue|concern))|(?:can['’]?t|cannot|couldn['’]?t|could not) afford|arrears|in debt|behind (?:with|on) (?:\\w+ )?(?:rent|bills?|payments?)|bailiffs?|skint|sanctioned`],
+  ["pain", "Pain", "How has your body been feeling?", `in (?!(?:\\w+ ){0,2}(?:no|any|less|pain-free)\\b)(?:\\w+ ){0,3}pain|(?:back|knee|leg|hip|chest|tooth|stomach|tummy|joint|neck|shoulder|foot|hand) pains?|pain in ${HER}|tooth ?ache|(?:head|back|stomach|ear) ?aches?|aches and pains|(?:back|knee|leg|hip|tooth|stomach|neck|shoulder|foot|hand) (?:hurts|is hurting|is sore)`],
+  ["alone", "Feeling alone", "Who have you seen or talked to this week?", `${FEEL} ${VERY}(?:isolated|lonely|alone)|(?:is|was|been|i['’]m) ${VERY}(?:isolated|lonely)|loneliness|isolating (?:him|her|them|my)sel(?:f|ves)|${NOT}(?: been| really)* (?:left|leaving) (?:${HER}|the) (?:room|flat|house)|stay(?:s|ed|ing) in (?:his|her|their|my) room|no (?:friends|visitors)|no one to talk to|${NOT} (?:seen|spoken to) anyone`],
+  ["conflict", "Arguments", "How are things with the people around you?", `argu(?:ed|ing|ments?)|fell out(?! of)|fall(?:en|ing) out with|(?:had|having) a row|rows? with|shouting match|shouted at`],
+  ["substance", "Alcohol or drugs", "How have things been with drinking or drug use lately?", `(?:can['’]t stop )?drinking(?! (?:\\w+ )?(?:water|tea|coffee|juice|squash|fluids|plenty))|(?:is|was|were|got|been|getting) ${VERY}drunk|hung ?over|sme(?:lt|lled) of (?:alcohol|drink|cannabis|weed)|(?:using|took|taking|smok(?:ing|ed)) (?:drugs|cannabis|weed|spice|heroin|crack|cocaine)|relaps(?:ed?|ing)|under the influence`],
+  ["room", "Room condition", "How is your room to live in at the moment?", `${AREA}\\b(?:(?!\\b(?:no|not|never|less|\\w+n['’]t)\\b)[^.!?;,]){0,30}?\\b${MESSY}|(?:untidy|messy|dirty|filthy|cluttered|damp|mouldy) ${AREA}|mould (?:on|in)|rubbish (?:piling|piled|on the floor|everywhere)|hoarding`],
+].map(([key, label, ask, re]) => ({ key, label, ask, re: new RegExp(`\\b(?:${re})\\b`, "gi") }));
+
+const NEG = /\b(?:no|not|never|nor|neither|without|den(?:y|ies|ied|ying)|stopped|quit|gave up|given up|cut down|less|nothing|none|rarely|seldom|sober|off|free (?:from|of)|away from|avoid\w*|\w+n['’]t|didnt|doesnt|isnt|wasnt|hasnt|dont)\b/i;
+// Not a fact about them now: a question asked, a maybe, or long ago.
+const MAYBE = /\b(?:asked (?:\w+ ){0,2}(?:about|if|whether)|if|whether|in case|risk of|avoid|prevent|history of|used to|in the past|years? ago|last year|as a child)\b/i;
+const BETTER = /\b(?:no longer|gone|stopped|cleared|paid off|sorted|better|improv\w+|lifted|resolved|eased|less|not (?:a problem|an issue))\b/i;
+const OTHERS = /\b(?:mum|dad|mother|father|parents?|brother|sister|son|daughter|kids?|child(?:ren)?|baby|wife|husband|partner|boyfriend|girlfriend|ex|cousin|uncle|aunt|nan|gran(?:dad)?|friends?|mates?|neighbours?|housemates?|flatmates?|visitors?|other (?:residents?|tenants?)|man|woman)(?:['’]s)?\b/i;
+const HARD = /[:;()"“”]|\b(?:but|because|so|although|though)\b|\band (?=(?:he|she|they|i|is|was|has|had|said|now)\b)/gi;
+// Is this phrase really said of them? "Not drinking, arguing or low", "no trouble sleeping" and "arrears cleared" are not.
+function holds(sentence, m, key) {
+  // What came before in the same clause, without other themes that say "not" themselves ("not sleeping, feeling low" is both).
+  let before = sentence.slice(0, m.index);
+  for (const t of THEMES) before = before.replace(t.re, (x) => (NEG.test(x) ? " " : x));
+  before = before.split(HARD).at(-1);
+  const parts = before.split(/,|\bn?or\b/i), near = /^\s*(?:(?:or|and|nor|any|is|are|was|signs? of)\s*)*$/i.test(parts.at(-1)) ? before : parts.at(-1); // a list: the "no" at its start counts for each thing
+  if (NEG.test(near) || MAYBE.test(near) || (key !== "conflict" && OTHERS.test(near))) return false;
+  const after = sentence.slice(m.index + m[0].length).split(/[;,()"“”]|\b(?:and|because|so)\b/i)[0], well = BETTER.exec(after);
+  if (MAYBE.test(after)) return false;
+  return !well || (/\b(?:any|to|wants?|not|never)\b|n['’]t\b/i.test(after.slice(0, well.index)) && !/^no/i.test(well[0]));
+}
+const RECENT_DAYS = 28;
+export function sharedThemes(r, today = new Date().toISOString().slice(0, 10)) {
+  const notes = byTime(r?.notes ?? []).filter((n) => n.date <= today && daysBetween(n.date, today) <= RECENT_DAYS && !isMissed(n) && (fullSession(n) || welfareOf(n) || CONTACT_MODES.includes(modeOf(n.contact)))).reverse();
+  const names = [...(r?.risks ?? []).map((k) => k.name), ...goalsOf(r ?? {})].map((x) => x.toLowerCase());
+  return THEMES.map(({ key, label, ask, re }) => ({ key, label, ask, seen: notes.flatMap((n) => {
+    const sg = `${n.safeguardingNote ?? ""} ${n.welfare?.safeguardingNote ?? ""}`;
+    const { "Goal / risk": _g, Proof: _p, "Next step": _n, ...told } = textSections(n.text ?? ""), parts = Object.values(told); // the goal's name, file names and plans are not things said or seen
+    for (const s of (parts.length ? parts.join("\n") : String(n.text ?? "").split(/\bNext steps?:/)[0]).split(/(?<=[.!?]["”]?)\s+|\n+/).map((x) => x.trim())) {
+      if (!s || s.endsWith("?") || /^(?:Goal \/ risk|Safeguarding|Proof)\b/i.test(s) || sg.includes(s)) continue;
+      const low = s.toLowerCase(), m = [...s.matchAll(re)].find((x) => holds(s, x, key) && !names.some((k) => k.includes(x[0].toLowerCase()) && low.includes(k)));
+      if (m && !patternFlags(s, { hasProof: true }).some((f) => f.type === "safeguarding")) return [{ date: n.date, noteId: n.id ?? "", words: s }]; // a safeguarding word: the safeguarding steps deal with it, not this list
+    }
+    return [];
+  }) })).filter((t) => t.seen.length > 1).sort((a, b) => b.seen.length - a.seen.length);
+}
+function themesHtml(r, today, { esc, nice }) {
+  const list = sharedThemes(r, today).map((t) => `<li><b>${esc(t.label)}</b> <span class="muted">in ${t.seen.length} notes</span><ul>${t.seen.slice(0, 3).map((x) => `<li>${x.noteId ? `<a href="#/visit/${esc(r.id)}/${esc(x.noteId)}">${esc(nice(x.date))}</a>` : esc(nice(x.date))}: “${esc(x.words)}”</li>`).join("")}</ul><div>You could ask: “${esc(t.ask)}”</div></li>`);
+  if (!list.length) return "";
+  return `<div class="label">Written more than once in the last 4 weeks</div><p class="muted">What was said or seen, word for word from signed notes. It is not a diagnosis.</p><ul class="brief gr-themes">${list.slice(0, 3).join("")}</ul>${list.length > 3 ? `<details><summary>${list.length - 3} more</summary><ul class="brief gr-themes">${list.slice(3).join("")}</ul></details>` : ""}`;
+}
+
 // The attempt page's red card, before the next visit (Get ready and Today): why, the safeguarding steps, and what was done.
 export const concernHtml = (c, { esc, safeSteps = "" }) => (!c ? "" : `<div class="av-red" role="region" aria-label="This may be a welfare concern"><h3>This may be a welfare concern</h3><ul>${c.reasons.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>
     <p>${esc(safeSteps)}</p><ul>${c.steps.map(([t, ok]) => `<li>${esc(t)}: <b>${ok ? "yes" : "not yet"}</b></li>`).join("")}</ul></div>`);
 // The Get ready card at the top: what happened since the last full session, the steps still open from it, and the
-// red card when missed visits in a row reach the concern level. h: { esc, nice, safeSteps } from the page.
-export function sinceCard(r, { esc, nice, safeSteps = "" }) {
-  const list = sinceLast(r), c = missedConcern(r), open = openItems(r).filter((x) => x.attempt || x.missedOn);
-  if (!list.length && !c) return "";
+// red card when missed visits in a row reach the concern level, and anything written more than once lately. h: { esc, nice, safeSteps, today } from the page.
+export function sinceCard(r, { esc, nice, safeSteps = "", today }) {
+  const list = sinceLast(r), c = missedConcern(r), open = openItems(r).filter((x) => x.attempt || x.missedOn), themes = themesHtml(r, today, { esc, nice });
+  if (!list.length && !c && !themes) return "";
   const red = concernHtml(c, { esc, safeSteps });
   return `<section class="card gr-since" aria-labelledby="gr-since-h"><h2 id="gr-since-h">Since last time</h2>${list.length ? `<p><b>${esc(sinceSummary(list))}</b></p>
     <ul class="brief">${list.map((x) => `<li>${esc(nice(x.date))}, ${esc(x.type.toLowerCase())}: ${esc(x.what)}.${x.worries ? ` <span class="warn-text">Worries: ${esc(x.worries)}.</span>` : ""}${x.next ? ` <span class="muted">Next: ${esc(x.next.replace(/\d{4}-\d{2}-\d{2}/, (d) => nice(d)))}.</span>` : ""}</li>`).join("")}</ul>` : ""}
-    ${open.length ? `<div class="label">Still open: close these at the visit</div><ul class="brief">${open.map((x) => `<li><b>${esc(x.text)}</b>${x.due ? ` <span class="muted">· by ${esc(nice(x.due))}</span>` : ""}${x.missedOn ? ` <span class="warn-text">· not done: missed visit</span>` : ""}</li>`).join("")}</ul>` : ""}${red}</section>`;
+    ${open.length ? `<div class="label">Still open: close these at the visit</div><ul class="brief">${open.map((x) => `<li><b>${esc(x.text)}</b>${x.due ? ` <span class="muted">· by ${esc(nice(x.due))}</span>` : ""}${x.missedOn ? ` <span class="warn-text">· not done: missed visit</span>` : ""}</li>`).join("")}</ul>` : ""}${red}${themes}</section>`;
 }

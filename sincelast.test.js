@@ -6,7 +6,7 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { sinceLast, sinceBlock, sinceSummary, sinceQuestion, sinceCard, carried } from "./public/nextprep.js";
+import { sinceLast, sinceBlock, sinceSummary, sinceQuestion, sinceCard, carried, sharedThemes } from "./public/nextprep.js";
 import { openItems, readyQuestions, SINCE_Q } from "./public/timeline.js";
 import { missedConcern, cleanAttempt } from "./public/attempt.js";
 
@@ -72,6 +72,55 @@ test("the since-last-time question is always asked first; the general one is not
     [{ text: "How is money this week?", forRisk: "Money 4" }, { text: "We missed each other twice: how have things been?", forRisk: SINCE_Q }], 3, "Alex");
   assert.equal(qs[0].text, "We missed each other twice: how have things been?");
   assert.ok(!qs.some((q) => /^How have things been for you since last time/.test(q.text)));
+});
+
+// ---------- The same thing written more than once lately (no AI) ----------
+const says = (...texts) => alex(texts.map((text, i) => ({ id: `t${i}`, date: `2026-12-0${i + 1}`, createdAt: `2026-12-0${i + 1}T10:00:00Z`, contact: "In Person", supportType: "Support", title: "Session", text, nextSteps: [] })));
+const keys = (text) => sharedThemes(says(text, text), "2026-12-10").map((x) => x.key);
+
+test("a theme in 2 or more recent notes shows with its exact words, its notes and one open question", () => {
+  const r = says('We looked at the budget. Alex said "I can\'t sleep, it\'s the noise".', "Welfare check. Alex looked tired and has not been sleeping well.", "Alex cooked a meal.");
+  const [t, ...rest] = sharedThemes(r, "2026-12-10");
+  assert.equal(rest.length, 0);
+  assert.equal(t.key, "sleep");
+  assert.deepEqual(t.seen, [{ date: "2026-12-02", noteId: "t1", words: "Alex looked tired and has not been sleeping well." }, { date: "2026-12-01", noteId: "t0", words: 'Alex said "I can\'t sleep, it\'s the noise".' }]);
+  const html = sinceCard(r, { esc: String, nice: String, today: "2026-12-10" });
+  assert.match(html, /<a href="#\/visit\/alex\/t0">2026-12-01<\/a>: “Alex said "I can't sleep, it's the noise"\.”/);
+  assert.match(html, /You could ask: “How have you been sleeping lately\?”/);
+  assert.match(html, /not a diagnosis/);
+  assert.deepEqual(sharedThemes(says("Alex has not been sleeping."), "2026-12-10"), [], "one note is not a pattern");
+  assert.deepEqual(sharedThemes(r, "2027-02-10"), [], "too long ago");
+});
+
+test("a note in sections: the words alone, without the heading, the goal's name, the proof or the next step", () => {
+  const text = 'About the visit: 50 minutes. Alex declined to say how today felt Goal / risk: Rent arrears; budget What we did: We sorted letters. What changed: Alex said: "I can\'t sleep" Proof: arrears.png (saved to Proofs). Next step: Ring about the arrears.';
+  assert.deepEqual(sharedThemes(says(text, text), "2026-12-10").map((t) => [t.key, t.seen[0].words]), [["sleep", 'Alex said: "I can\'t sleep"']]);
+});
+
+test("each theme is found in plain words", () => {
+  for (const [key, text] of [["sleep", "Alex has trouble sleeping."], ["sleep", "Alex was up all night."], ["eating", "Alex is not eating."], ["eating", "Alex skipped meals again."], ["mood", "Alex said they felt low this week."], ["mood", "Presented as: Low mood."],
+    ["money", "Alex is worried about the rent."], ["money", "Alex ran out of electric."], ["pain", "Alex was in a lot of pain."], ["alone", "Alex said they feel really lonely."], ["alone", "Alex has not left the flat."], ["conflict", "Alex had an argument with a neighbour."],
+    ["substance", "Alex has been drinking again."], ["substance", "Alex can't stop drinking."], ["substance", "Alex seemed under the influence."], ["room", "Room or home: untidy."], ["room", "The kitchen was very dirty."], ["sleep", "Alex is not sleeping any better."]])
+    assert.deepEqual(keys(text), [key], text);
+  assert.deepEqual(keys("Alex is not sleeping, feeling low and not eating.").sort(), ["eating", "mood", "sleep"]);
+});
+
+test("a negated, past, asked, planned or someone else's mention never counts", () => {
+  for (const text of ["Alex is sleeping well.", "Alex is no longer drinking.", "Alex has stopped drinking.", "Alex isn't drinking any more.", "Alex is not drinking, arguing or feeling low.", "No low mood, poor sleep or pain.", "Alex denied feeling low.", "Alex has no trouble sleeping.",
+    "Alex has no money worries.", "The arrears are cleared now.", "Alex is not in arrears.", "Alex is not in pain.", "Alex is in no pain.", "The headaches have gone.", "Alex is drinking less.", "Alex isn't lonely.", "The room is not untidy.", "The room is no longer cluttered.", "Alex is eating well.",
+    "I asked if Alex was drinking.", "Are you in pain?", "Alex used to be in debt.", "Alex's mum is in pain.", "Alex is drinking more water.", "Alex enjoyed painting.", "Alex has been free from drinking for 3 weeks.", "Nothing about drinking came up.", "Alex is not worried about rent, bills or in debt.", "Goal / risk: rent arrears.", "Alex rang the bank. Next step: ring about the arrears.", "We set this up to avoid arrears."])
+    assert.deepEqual(keys(text), [], text);
+  assert.deepEqual(sharedThemes({ ...says("Rent arrears: we rang the bank.", "Rent arrears: we rang the bank."), risks: [{ name: "Rent arrears", score: 6 }] }, "2026-12-10"), [], "a risk's own name is not a mention");
+});
+
+test("a safeguarding phrase, a missed visit and a safeguarding note stay out of the list", () => {
+  assert.deepEqual(keys("Alex is not sleeping and is scared of a visitor."), []);
+  assert.deepEqual(keys("Alex felt low and talked about suicide."), []);
+  const r = says("Safeguarding check: concern raised: a man shouted at Alex. Alex was in pain.", "Safeguarding check: concern raised: a man shouted at Alex. Alex was in pain.");
+  for (const n of r.notes) n.safeguardingNote = "a man shouted at Alex. Alex was in pain.";
+  assert.deepEqual(sharedThemes(r, "2026-12-10"), []);
+  const m = says("Alex is not sleeping.", "Alex is not sleeping."); m.notes[0].contact = "No Access"; m.notes[0].title = "Missed visit";
+  assert.deepEqual(sharedThemes(m, "2026-12-10"), []);
 });
 
 // ---------- The server: PREPARE gets the block; Get ready's first question picks it up ----------

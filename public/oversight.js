@@ -3,6 +3,7 @@
 import { alerts, sinceContact, workerStats, contactLate, contactUrgent, signedOnTime, hoursMins, SESSION_RULES } from "./timeline.js";
 import { actionState } from "./todo.js";
 import { ago } from "./drafts.js";
+import { progressFlags } from "./outcomes.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
@@ -50,10 +51,16 @@ export function itemsFor(r, today) {
   const by = r.session?.worker && r.session.worker !== r.worker ? ` by ${r.session.worker}` : "";
   if (r.draft) add(1, "Note not signed", `Written${by} but not signed`, `#/check/${r.id}`);
   else if (r.session) add(1, "Note not signed", `Session${by} on ${r.session.date} not written up yet${r.typingSaved ? ` · draft saved ${ago(r.typingSaved.at)} by ${r.typingSaved.by}` : ""}`, `#/session/${r.id}`); // the session page brings the draft back
-  for (const a of alerts(r, today)) {
+  const warned = alerts(r, today);
+  for (const a of warned) {
     const k = ALERT[a.kind] ?? { level: 2 };
     add(k.level, a.kind, a.text, a.noteId ? `#/visit/${r.id}/${a.noteId}` : file(k.tab ?? "sessions"));
   }
+  // Goals not worked on, and risks with no clear outcome (outcomes.js), one item each. Left out when "Risk not worked on" already says it.
+  const said = new Set(warned.filter((a) => a.kind === "Risk not worked on").map((a) => a.risk));
+  const goalFlags = r.archived ? [] : progressFlags(r, today);
+  for (const [kind, name, tab] of [["quiet", "Goal not worked on", "actions"], ["noOutcome", "No clear outcome", "progress"]])
+    for (const f of goalFlags) if (f.kind === kind && !said.has(f.on)) { said.add(f.on); add(2, name, f.text, file(tab)); }
   // Record requests: red when overdue, amber when due within 2 days, until submitted.
   for (const q of (r.requests ?? []).filter((q) => q.open))
     add(q.status === "overdue" ? 0 : q.status === "soon" ? 1 : 2, q.status === "overdue" ? "Records request overdue" : "Records requested",

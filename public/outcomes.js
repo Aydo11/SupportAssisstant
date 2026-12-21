@@ -1,7 +1,8 @@
 // Outcome tracking and the growth tree's facts, counted in code from SIGNED notes only (r.notes never holds a draft).
 // No AI, nothing guessed: a step counts once a signed note says it happened, and who did it is what the note says.
 // Pure, so the browser, the server (team view, RSL figures) and the tests share it.
-import { sessions, goalsOf } from "./timeline.js";
+import { sessions, goalsOf, openItems } from "./timeline.js";
+import { actionState, stepRef } from "./todo.js";
 import { scoreHistory } from "./journey.js";
 
 const DAY = 864e5;
@@ -83,6 +84,17 @@ export function progress(r, today, events = stepEvents(r)) {
       done, by: { alone: count("alone"), together: count("together"), worker: count("worker"), unknown: count("done") }, failed: count("failed"), declined: count("declined"),
       outcomes: on.filter((s) => s.outcome === "Outcome achieved").map((s) => ({ date: s.date, noteId: s.id, text: s.outcomeText || s.title })), scores };
   });
+}
+
+// One goal or risk from its start to now, from signed notes only: the first session on it, the support given (steps done with
+// or for them; the sessions themselves when none is recorded), what they now do alone, and the open steps still to do.
+export function goalStory(r, name, events = stepEvents(r)) {
+  const on = sessions(r).filter((s) => s.type !== "Missed" && (s.risks.includes(name) || s.goals.includes(name))).sort((a, b) => a.date.localeCompare(b.date)), ev = events.filter((e) => e.on.includes(name));
+  const visit = (s) => ({ date: s.date, noteId: s.id, text: s.title }), helped = ev.filter((e) => ["together", "worker"].includes(e.how));
+  const last = new Map(ev.map((e) => [low(e.text), e])); // a step done alone once and not since is not something they now do alone
+  const closed = new Set(actionState(r).filter((a) => a.status !== "open").map((a) => a.ref)); // done or dropped on the Actions tab
+  return { start: on[0] ? visit(on[0]) : null, support: (helped.length ? helped : on.map(visit)).toReversed(), alone: [...last.values()].filter((e) => e.how === "alone").toReversed(),
+    left: openItems(r).filter((x) => !x.attempt && !closed.has(stepRef(x)) && on.some((s) => (x.noteId ? s.id === x.noteId : s.date === x.from))) };
 }
 
 // Things to look at, in words. kind: quiet | worker | stuck | noOutcome.
