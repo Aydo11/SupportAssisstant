@@ -53,7 +53,7 @@ export function residentSummary(r, noteId, { others = [], today = "" } = {}) {
 // The page that is printed or saved: only the lines still ticked, and the next visit's date as the worker left it.
 export const summaryDoc = (x, groups = x.groups, next = x.next) => `<h1>Summary for ${esc(x.first)}</h1><p>Visit on ${esc(dayName(x.date))}${x.worker ? `, with ${esc(x.worker)}` : ""}</p>
   ${groups.filter((g) => g.lines.length).map((g) => `<h2>${esc(g.heading)}</h2><ul>${g.lines.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>`).join("")}
-  <h2>Next visit</h2><p>${next ? esc(dayName(next)) : "Not set yet."}</p>`;
+  <h2>Next visit</h2><p>${next ? `Planned for ${esc(dayName(next))}.` : "Not set yet."}</p>`;
 
 export const summaryCard = (x) => `<div class="card rs"><h2>Summary for ${esc(x.first)}</h2>
   <p class="muted">For ${esc(x.first)} to keep, in the words of your signed note. Read it, check no one else is named, and untick any line to leave it out. Nothing is sent.</p>

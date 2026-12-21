@@ -8,6 +8,7 @@ import { supportTypeOf, typeInfo, modeOf } from "./rmstypes.js";
 import { focusOptions } from "./focus.js";
 import { reviewsDue } from "./review.js";
 import { patternFlags } from "./aicore.js";
+import { textSections } from "./notepage.js";
 
 // The parts of the file a prep depends on. A new note or welfare check is found by its time (createdAt after the prep).
 export const prepSig = (r) => ({
@@ -200,7 +201,8 @@ export function sharedThemes(r, today = new Date().toISOString().slice(0, 10)) {
   const names = [...(r?.risks ?? []).map((k) => k.name), ...goalsOf(r ?? {})].map((x) => x.toLowerCase());
   return THEMES.map(({ key, label, ask, re }) => ({ key, label, ask, seen: notes.flatMap((n) => {
     const sg = `${n.safeguardingNote ?? ""} ${n.welfare?.safeguardingNote ?? ""}`;
-    for (const s of String(n.text ?? "").split(/\bNext steps?:/)[0].split(/(?<=[.!?]["”]?)\s+|\n+/).map((x) => x.trim())) {
+    const { "Goal / risk": _g, Proof: _p, "Next step": _n, ...told } = textSections(n.text ?? ""), parts = Object.values(told); // the goal's name, file names and plans are not things said or seen
+    for (const s of (parts.length ? parts.join("\n") : String(n.text ?? "").split(/\bNext steps?:/)[0]).split(/(?<=[.!?]["”]?)\s+|\n+/).map((x) => x.trim())) {
       if (!s || s.endsWith("?") || /^(?:Goal \/ risk|Safeguarding|Proof)\b/i.test(s) || sg.includes(s)) continue;
       const low = s.toLowerCase(), m = [...s.matchAll(re)].find((x) => holds(s, x, key) && !names.some((k) => k.includes(x[0].toLowerCase()) && low.includes(k)));
       if (m && !patternFlags(s, { hasProof: true }).some((f) => f.type === "safeguarding")) return [{ date: n.date, noteId: n.id ?? "", words: s }]; // a safeguarding word: the safeguarding steps deal with it, not this list

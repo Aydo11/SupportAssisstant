@@ -20,7 +20,7 @@ test("what we did, what they said, the agreed steps with who and when, and the n
   assert.equal(x.next, "2026-12-17"); // their usual weekday, a week on
   const html = summaryDoc(x);
   assert.match(html, /<h1>Summary for Alex<\/h1><p>Visit on Thursday 10 December 2026, with Jo Bloggs<\/p>/);
-  assert.match(html, /<h2>Next visit<\/h2><p>Thursday 17 December 2026<\/p>/);
+  assert.match(html, /<h2>Next visit<\/h2><p>Planned for Thursday 17 December 2026\.<\/p>/);
   assert.match(summaryDoc(x, [], ""), /Not set yet\./);
 });
 

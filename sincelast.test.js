@@ -92,6 +92,11 @@ test("a theme in 2 or more recent notes shows with its exact words, its notes an
   assert.deepEqual(sharedThemes(r, "2027-02-10"), [], "too long ago");
 });
 
+test("a note in sections: the words alone, without the heading, the goal's name, the proof or the next step", () => {
+  const text = 'About the visit: 50 minutes. Alex declined to say how today felt Goal / risk: Rent arrears; budget What we did: We sorted letters. What changed: Alex said: "I can\'t sleep" Proof: arrears.png (saved to Proofs). Next step: Ring about the arrears.';
+  assert.deepEqual(sharedThemes(says(text, text), "2026-12-10").map((t) => [t.key, t.seen[0].words]), [["sleep", 'Alex said: "I can\'t sleep"']]);
+});
+
 test("each theme is found in plain words", () => {
   for (const [key, text] of [["sleep", "Alex has trouble sleeping."], ["sleep", "Alex was up all night."], ["eating", "Alex is not eating."], ["eating", "Alex skipped meals again."], ["mood", "Alex said they felt low this week."], ["mood", "Presented as: Low mood."],
     ["money", "Alex is worried about the rent."], ["money", "Alex ran out of electric."], ["pain", "Alex was in a lot of pain."], ["alone", "Alex said they feel really lonely."], ["alone", "Alex has not left the flat."], ["conflict", "Alex had an argument with a neighbour."],

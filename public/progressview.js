@@ -29,7 +29,7 @@ export function progressPanel(r, { today, canEdit }) {
   const some = (list, line, none) => (list.length ? `<ul>${list.slice(0, 3).map((x) => `<li>${line(x)}</li>`).join("")}</ul>${list.length > 3 ? `<span class="muted">and ${list.length - 3} more in the notes</span>` : ""}` : `<span class="muted">${none}</span>`);
   const HOW = { together: "done together", worker: "done by staff" };
   const story = (it) => {
-    const s = goalStory(r, it.name, ev), src = (x) => `${esc(x.text)} ${x.how ? `<span class="muted">(${HOW[x.how] ?? "done alone"})</span> ` : ""}<a class="muted" href="${noteHref(r)(x.noteId)}">${esc(nice(x.date))}</a>`, was = it.scores[0];
+    const s = goalStory(r, it.name, ev), src = (x) => `${esc(x.text)} ${HOW[x.how] ? `<span class="muted">(${HOW[x.how]})</span> ` : ""}<a class="muted" href="${noteHref(r)(x.noteId)}">${esc(nice(x.date))}</a>`, was = it.scores[0];
     return `<dl class="pg-story"><div><dt>Where it started</dt><dd>${[was && `Risk ${was.score}/10 on ${esc(nice(was.date))}.`, s.start && `First session: ${src(s.start)}`].filter(Boolean).join(" ") || '<span class="muted">No session on it yet.</span>'}</dd></div>
       <div><dt>Support given</dt><dd>${some(s.support, src, "None recorded yet.")}</dd></div>
       <div><dt>What ${esc(f)} now does alone</dt><dd>${some(s.alone, src, "Nothing recorded yet.")}</dd></div>
