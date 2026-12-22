@@ -38,16 +38,16 @@ export const DEFAULT_SETS = {
     { code: "WR-21", type: "proof", title: "Inventory" }, { code: "WR-22", type: "proof", title: "ID checklist" },
     { code: "WR-23", type: "proof", title: "Support pack guidance" }, { code: "WR-TERM", type: "proof", title: "Termination letter" },
     { code: "WR-NOTE", type: "proof", title: "Note to tenant" }, { code: "WR-TOC", type: "proof", title: "Pack checklist" }] },
-  // Filled in and signed in the app: see provforms.js.
+  // job: what a form is for. Those with one can be filled in here (provforms.js).
   dawson: { name: "Dawson", forms: [
-    { code: "SD1", type: "licence", title: "Licence agreement" }, { code: "SD2", type: "needs", title: "Referral and risk form" },
-    { code: "SD3", type: "proof", title: "Missing person details" }, { code: "SD4", type: "proof", title: "Confidentiality and data consent" },
-    { code: "SD5", type: "hb", title: "Housing Benefit authorisation", extra: true }, { code: "SD6", type: "proof", title: "Fire evacuation steps" },
-    { code: "SD7", type: "proof", title: "Fire safety induction" }, { code: "SD8", type: "licence", title: "Weekly service charge", extra: true },
-    { code: "SD9", type: "proof", title: "Resident rights" }, { code: "SD10", type: "proof", title: "Photo ID consent" },
-    { code: "SF1", type: "hb", title: "Nil income form", extra: true }, { code: "SF2", type: "proof", title: "Incident form" },
-    { code: "SF3", type: "proof", title: "Missed meeting letter" }, { code: "SF4", type: "proof", title: "Non-engagement warning letter" },
-    { code: "SF5", type: "proof", title: "Resident exit form" }, { code: "SF6", type: "proof", title: "Support framework (staff guidance)" }] },
+    { code: "SD1", type: "licence", job: "licence", title: "Licence agreement" }, { code: "SD2", type: "needs", job: "referral", title: "Referral and risk form" },
+    { code: "SD3", type: "proof", job: "missing", title: "Missing person details" }, { code: "SD4", type: "proof", job: "consent", title: "Confidentiality and data consent" },
+    { code: "SD5", type: "hb", job: "hbauth", title: "Housing Benefit authorisation", extra: true }, { code: "SD6", type: "proof", job: "fire", title: "Fire evacuation steps" },
+    { code: "SD7", type: "proof", job: "induction", title: "Fire safety induction" }, { code: "SD8", type: "licence", job: "charge", title: "Weekly service charge", extra: true },
+    { code: "SD9", type: "proof", job: "rights", title: "Resident rights" }, { code: "SD10", type: "proof", job: "photoid", title: "Photo ID consent" },
+    { code: "SF1", type: "hb", job: "nil", title: "Nil income form", extra: true }, { code: "SF2", type: "proof", job: "incident", title: "Incident form" },
+    { code: "SF3", type: "proof", job: "missed1", title: "Missed meeting letter" }, { code: "SF4", type: "proof", job: "missed2", title: "Non-engagement warning letter" },
+    { code: "SF5", type: "proof", job: "exit", title: "Resident exit form" }, { code: "SF6", type: "proof", job: "read", title: "Support framework (staff guidance)" }] },
 };
 
 let sets = DEFAULT_SETS, defaultSet = "sd";

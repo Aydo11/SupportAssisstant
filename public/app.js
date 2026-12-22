@@ -68,7 +68,7 @@ import { clockChip } from "/signclock.js";
 import { guidedPage } from "/guided.js";
 import { riskSuggestHtml, riskHistoryHtml, riskEditWire } from "/riskview.js";
 import { provFormsList, provFormPage, provPackPage, formWordsCard, formPackCard } from "/provformsview.js";
-import { specsFor } from "/provforms.js";
+import { specsFor, useSpecs } from "/provforms.js";
 import { formLabel, codeFor, typeName, savedType, useFormSets, formSets, READ_TYPES } from "/formtypes.js";
 import { formCodesCard } from "/formsettings.js";
 import { rmsStepsCard } from "/rmssteps.js";
@@ -141,7 +141,7 @@ function moreBar(page) {
 let opened = "";
 const load = async (open, page) => {
   if (open !== undefined) opened = open;
-  const [all] = await Promise.all([api(`/api/residents?limit=${resWant}${open ? `&open=${encodeURIComponent(open)}&page=${encodeURIComponent(page)}` : opened ? `&with=${encodeURIComponent(opened)}` : ""}`), api("/api/staff-photos").then(setStaffPhotos), api("/api/form-sets").then(useFormSets)]);
+  const [all] = await Promise.all([api(`/api/residents?limit=${resWant}${open ? `&open=${encodeURIComponent(open)}&page=${encodeURIComponent(page)}` : opened ? `&with=${encodeURIComponent(opened)}` : ""}`), api("/api/staff-photos").then(setStaffPhotos), api("/api/form-sets").then((x) => { useFormSets(x); useSpecs(x.fill); })]);
   ({ current: residents, archived } = split(all));
   searchData({ residents: all });
   // A session started with no signal is not on the server yet: it lives in this phone's draft until it is sent.

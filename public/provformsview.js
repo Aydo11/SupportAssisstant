@@ -1,7 +1,7 @@
 // A provider's own forms on the screen: the list on a resident's Files tab, one form to fill in and sign (#/form/<resident>/<code>),
 // and the Settings card where an admin adds the private wording. The rules and field names are in provforms.js; the server makes the PDF.
 // Nothing here goes to the AI or into the browser's storage: drafts are kept on the server, without the National Insurance number.
-import { WHEN, packFields, specsFor, specOf, fieldsOf, parseWording, fillWording, formProblem, isHead, showValue, NO_WORDING, YN_ROW } from "/provforms.js";
+import { WHEN, packFields, specsFor, fieldsOf, parseWording, fillWording, formProblem, isHead, showValue, wantsMore, NO_WORDING, YN_ROW } from "/provforms.js";
 import { openAgree } from "/agreeview.js";
 import { adviceFor, adviceHtml } from "/advice.js";
 import { ukUtterance } from "/stt.js";
@@ -18,43 +18,54 @@ export async function provFormsList(el, r, api) {
   if (!got) return;
   const { rows, write } = got, move = rows.filter((x) => x.when === "movein"), done = move.filter((x) => x.n).length;
   const many = write ? `<p class="pf-many"><a class="btn ghost" href="${formUrl(r, "all")}">Fill in many forms at once and save as a zip</a></p>` : "";
+  if (got.noPack) return void (el.innerHTML = write ? `<p class="muted">${esc(r.provider || "Provider")} forms can be filled in and signed here once an admin adds the form pack in Settings.</p>` : "");
   if (!rows.length) return void (el.innerHTML = many); // this home's provider has no forms here: the filler can still pick another
   el.innerHTML = `<details class="fold pf-list"><summary>${esc(r.provider || "Provider")} forms to fill in and sign <span class="muted">${done} of ${move.length} move-in forms done</span></summary>${many}
-    ${Object.entries(WHEN).map(([k, label]) => `<h3>${label}</h3><ul>${rows.filter((x) => x.when === k).map((x) => `<li><a href="${formUrl(r, x.code)}"><b>${esc(x.title)}</b> <span class="muted">${esc(x.code)}</span></a><span class="pf-st${x.n ? " done" : ""}">${esc(x.words ? x.status : "Wording not added yet")}</span>${x.file ? `<a class="pf-pdf" href="${esc(pdfUrl(r, x.file))}" target="_blank" rel="noopener" aria-label="Open the PDF of ${esc(x.title)}">PDF</a>` : ""}</li>`).join("")}</ul>`).join("")}</details>`;
+    ${Object.entries(WHEN).map(([k, label]) => `<h3>${label}</h3><ul>${rows.filter((x) => x.when === k).map((x) => `<li><a href="${formUrl(r, x.code)}"><b>${esc(x.title)}</b> <span class="muted">${esc(x.code)}${x.managers ? ", managers only" : ""}</span></a><span class="pf-st${x.n ? " done" : ""}">${esc(x.words ? x.status : "Wording not added yet")}</span>${x.file ? `<a class="pf-pdf" href="${esc(pdfUrl(r, x.file))}" target="_blank" rel="noopener" aria-label="Open the PDF of ${esc(x.title)}">PDF</a>` : ""}</li>`).join("")}</ul>`).join("")}</details>`;
 }
 
 // ---------- One form ----------
 const input = (x, v) => {
-  const id = `pf-${x.key}`, val = esc(v[x.key] ?? ""), hint = x.type === "ni" ? `<div class="muted" id="${id}-h">Only goes in the finished PDF. It is not kept in the draft, so type it last. You can leave it blank.</div>` : "";
-  const box = x.type === "area" ? `<textarea id="${id}" data-k="${x.key}" rows="3" maxlength="3000">${val}</textarea>`
+  const id = `pf-${x.key}`, val = esc(v[x.key] ?? ""), hint = x.hint ? `<div class="muted" id="${id}-h">${esc(x.hint)}</div>` : x.type === "ni" ? `<div class="muted" id="${id}-h">Only goes in the finished PDF. It is not kept in the draft, so type it last. You can leave it blank.</div>` : "";
+  const more = x.more ? `<div class="pf-more"${wantsMore(x, v[x.key]) ? "" : " hidden"}><label for="${id}_d">Details <span class="muted">(${esc(x.label)})</span></label><textarea id="${id}_d" data-k="${x.key}_d" rows="2" maxlength="3000">${esc(v[`${x.key}_d`] ?? "")}</textarea></div>` : "", wrap = `class="pf-f"${x.after ? ` data-after="${x.after}"${v[x.after] === "Yes" ? "" : " hidden"}` : ""}`;
+  if (x.type === "multi") { const on = (v[x.key] ?? "").split("; "); return `<div ${wrap}><fieldset class="pf-row"><legend>${esc(x.label)}</legend><div class="choices">${x.options.map((o) => `<label class="check"><input type="checkbox" data-multi="${x.key}" value="${esc(o)}"${on.includes(o) ? " checked" : ""}><span>${esc(o)}</span></label>`).join("")}</div></fieldset>${more}</div>`; }
+  const box = x.type === "area" ? `<textarea id="${id}" data-k="${x.key}" rows="3" maxlength="3000"${hint ? ` aria-describedby="${id}-h"` : ""}>${val}</textarea>`
     : x.type === "pick" ? `<select id="${id}" data-k="${x.key}"><option value="">Leave blank</option>${x.options.map((o) => `<option${v[x.key] === o ? " selected" : ""}>${esc(o)}</option>`).join("")}</select>`
-    : `${x.type === "money" ? `<div class="pf-money"><span aria-hidden="true">£</span>` : ""}<input id="${id}" data-k="${x.key}" value="${val}" maxlength="200" autocomplete="off" type="${{ date: "date", tel: "tel", email: "email" }[x.type] ?? "text"}"${x.type === "money" ? ` inputmode="decimal"` : ""}${hint ? ` aria-describedby="${id}-h" autocapitalize="characters" spellcheck="false"` : ""}>${x.type === "money" ? "</div>" : ""}`;
-  return `<div class="pf-f"><label for="${id}">${esc(x.label)}</label>${hint}${box}${x.more ? `<div class="pf-more"${v[x.key] ? "" : " hidden"}><label for="${id}_d">Details <span class="muted">(${esc(x.label)})</span></label><textarea id="${id}_d" data-k="${x.key}_d" rows="2" maxlength="3000">${esc(v[`${x.key}_d`] ?? "")}</textarea></div>` : ""}</div>`;
+    : `${x.type === "money" ? `<div class="pf-money"><span aria-hidden="true">£</span>` : ""}<input id="${id}" data-k="${x.key}" value="${val}" maxlength="200" autocomplete="off" type="${{ date: "date", datetime: "datetime-local", tel: "tel", email: "email" }[x.type] ?? "text"}"${x.type === "money" ? ` inputmode="decimal"` : ""}${hint ? ` aria-describedby="${id}-h"` : ""}${x.type === "ni" ? ` autocapitalize="characters" spellcheck="false"` : ""}>${x.type === "money" ? "</div>" : ""}`;
+  return `<div ${wrap}><label for="${id}">${esc(x.label)}</label>${hint}${box}${more}</div>`;
 };
+// A box was typed in, picked or ticked → its key, with the value put in v and its own details box shown or hidden. "" when it is not one.
+const took = (t, v, fields) => {
+  const k = t.dataset.k ?? t.dataset.multi; if (!k) return "";
+  v[k] = t.dataset.multi ? [...t.closest("fieldset").querySelectorAll(":checked")].map((c) => c.value).join("; ") : t.value;
+  const x = fields.find((f) => f.key === k), m = x?.more && t.closest(".pf-f").querySelector(".pf-more"); if (m) m.hidden = !wantsMore(x, v[k]);
+  return k;
+};
+const COUNT = ["", "a missed visit", "two missed visits on different days", "three missed visits on different days"], NTH = ["First", "Second", "Third"];
 const askRow = (k, i, t, on) => `<fieldset class="pf-row"><legend>${esc(t)}</legend><div class="choices">${YN_ROW.map((o) => `<label class="check"><input type="radio" name="pf-${k}${i}" data-row="${k}" data-i="${i}" value="${o}"${on === o ? " checked" : ""}><span>${o}</span></label>`).join("")}</div></fieldset>`;
 
 export async function provFormPage(app, { api, r, code, toast, head, signal, manager }) {
-  const F = await api("/api/provform/open", { id: r.id, code }), spec = specOf(F.set, code), first = r.name.split(" ")[0], text = F.words?.text ?? "", parts = parseWording(spec, text), files = `#/residents/${encodeURIComponent(r.id)}/files`;
+  const F = await api("/api/provform/open", { id: r.id, code }), spec = F.spec, first = r.name.split(" ")[0], text = F.words?.text ?? "", parts = parseWording(spec, text), files = `#/residents/${encodeURIComponent(r.id)}/files`;
   const D = { v: { ...F.fill, ...F.draft?.data.v }, rows: F.draft?.data.rows ?? [], checks: F.draft?.data.checks ?? [], choice: F.draft?.data.choice ?? null, missed: F.draft?.data.missed?.length ? F.draft.data.missed : [] };
   const letter = spec.kind === "letter", sign = spec.kind === "sign", can = F.write && F.words && spec.kind !== "read" && !(letter && new Set(F.missed.map((n) => n.date)).size < spec.missed);
   const days = [...new Map(F.missed.map((n) => [n.date, n])).values()]; // one for each day, newest first
   if (letter && !D.missed.length) D.missed = days.slice(0, spec.missed).map((n) => n.id);
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "Europe/London" });
   // What the form says now, with today, this worker and the missed visits put in as the server will.
-  const now = (hideNi = false) => { const dates = D.missed.map((id) => F.missed.find((n) => n.id === id)?.date ?? "").sort(); return { ...D, v: { ...D.v, ...(can && { today, worker: F.me }), missed1: dates[0], missed2: dates[1], ...(hideNi && { ni: "" }) } }; };
+  const now = (hideNi = false) => { const dates = D.missed.map((id) => F.missed.find((n) => n.id === id)?.date ?? "").sort(); return { ...D, v: { ...D.v, ...(can && { today, worker: F.me }), missed: dates.join(","), ...(hideNi && { ni: "" }) } }; };
   const wordingHtml = () => { const { lines, left } = fillWording(spec, text, now()); return lines.map((bits) => { const t = bits.map((b) => b.t).join(""); return `<p${isHead(t) ? ' class="pf-h"' : ""}>${bits.map((b) => (b.key ? `<span class="${b.empty ? "pf-gap" : "pf-in"}">${esc(b.t)}</span>` : esc(b.t))).join("")}</p>`; }).join("")
     + (left.filter(([l]) => l).length ? `<p class="pf-h">MORE DETAILS (at the end of the PDF)</p>${left.filter(([l]) => l).map(([l, t]) => `<p>${esc(l)}: <span class="pf-in">${esc(t)}</span></p>`).join("")}` : ""); };
-  const blanks = () => fieldsOf(spec).filter((x) => !x.auto && !showValue(x, D.v)).map((x) => x.label);
+  const blanks = () => fieldsOf(spec).filter((x) => !x.auto && !showValue(x, D.v) && (!x.after || D.v[x.after] === "Yes")).map((x) => x.label);
   const step = (n, t) => `<h2><span class="pf-n">${n}</span> ${t}</h2>`;
   let n = 0;
   const old = F.records.length ? `<div class="card"><h2>Already done</h2><ul class="pf-old">${[...F.records].reverse().map((x) => `<li><a href="${esc(pdfUrl(r, x.file))}" target="_blank" rel="noopener">Version ${x.n}, ${esc(nice(x.at))} (PDF)</a> <span class="muted">${x.status === "declined" ? `chose not to sign: ${esc(x.reason)}` : x.status === "signed" ? `signed by ${esc(x.name)}` : x.status === "made" ? "letter made" : "completed"}, with ${esc(x.by)}</span></li>`).join("")}</ul>${can && !spec.many ? `<div class="muted">To put something right, fill it in again below. That adds a new version. The old one stays as it is.</div>` : ""}</div>` : "";
-  const why = !F.words ? NO_WORDING(F.set) : letter && !can && F.write ? `This letter is only for ${spec.missed === 1 ? "a missed visit" : "two missed visits on different days"} already on ${first}'s record. ${F.missed.length ? "There is only one so far." : "There are none."}` : !F.write && spec.kind !== "read" ? "You can read this form. Only the support team can fill it in or sign it." : "";
+  const why = !F.words ? NO_WORDING(F.setName) : letter && !can && F.write ? `This letter is only for ${COUNT[spec.missed]} already on ${first}'s record. ${days.length ? `There ${days.length === 1 ? "is" : "are"} only ${days.length} so far.` : "There are none."}` : !F.write && spec.kind !== "read" ? "You can read this form. Only the support team can fill it in or sign it." : "";
   const back = `<a class="back" href="${files}">Back to ${esc(first)}'s files</a>`;
   app.innerHTML = `<div class="rc-page pf-page" data-no-boxai>${back}${head(`${esc(r.name)} · ${WHEN[spec.when]}`, esc(spec.title), { lede: `${esc(r.provider || "Provider")} form ${esc(spec.code)}` })}
     ${why ? `<div class="card" role="note"><b>${esc(why)}</b></div>` : ""}${old}
     ${can ? `
     ${letter ? `<div class="card pf-stop"><h2>First, check if something is wrong</h2><p>Is ${esc(first)} safe and well? Think about their health, any safeguarding worry, and if they need help to read, travel or hear. A phone call or a visit may be better than a letter.</p><p>This only makes the letter and files it. You decide if you give it to them. Nothing is sent.</p><a class="btn ghost" href="#/welfare/${encodeURIComponent(r.id)}">Do a welfare check</a></div>
-      <div class="card">${step(++n, spec.missed === 1 ? "Which missed visit?" : "Which two missed visits?")}<div class="muted">From the record. Only missed visits already on file are here.</div>${Array.from({ length: spec.missed }, (_, i) => `<div class="pf-f"><label for="pf-m${i}">${spec.missed === 1 ? "Missed visit" : i ? "Second missed visit" : "First missed visit"}</label><select id="pf-m${i}" data-m="${i}">${F.missed.map((m) => `<option value="${esc(m.id)}"${m.id === D.missed[i] ? " selected" : ""}>${esc(nice(m.date))}: ${esc(m.why)}</option>`).join("")}</select></div>`).join("")}</div>` : ""}
+      ${spec.missed ? `<div class="card">${step(++n, spec.missed === 1 ? "Which missed visit?" : `Which ${spec.missed === 2 ? "two" : "three"} missed visits?`)}<div class="muted">From the record. Only missed visits already on file are here.</div>${Array.from({ length: spec.missed }, (_, i) => `<div class="pf-f"><label for="pf-m${i}">${spec.missed === 1 ? "Missed visit" : `${NTH[i]} missed visit`}</label><select id="pf-m${i}" data-m="${i}">${F.missed.map((m) => `<option value="${esc(m.id)}"${m.id === D.missed[i] ? " selected" : ""}>${esc(nice(m.date))}: ${esc(m.why)}</option>`).join("")}</select></div>`).join("")}</div>` : ""}` : ""}
     <div class="card">${step(++n, "Check the details")}<div class="muted">Filled in from the record where we can. Leave a box blank if you don't know. Never guess.</div>
       ${spec.sections.map(([t, fs], i) => { const show = fs.filter((x) => !x.auto); return show.length ? spec.sections.length > 3 ? `<details class="fold"${i ? "" : " open"}><summary>${esc(t)}</summary><div>${show.map((x) => input(x, D.v)).join("")}</div></details>` : `<h3>${esc(t)}</h3>${show.map((x) => input(x, D.v)).join("")}` : ""; }).join("")}
       <div id="pf-sg" aria-live="polite"></div></div>` : ""}
@@ -68,7 +79,7 @@ export async function provFormPage(app, { api, r, code, toast, head, signal, man
       <div class="actions"><button type="button" class="btn" id="pf-go">${sign ? `Ask ${esc(first)} to sign` : letter ? "Make the letter" : "Sign and file it"}</button>${sign ? `<button type="button" class="btn ghost" id="pf-no">${esc(first)} chose not to sign</button>` : ""}</div>
       <div class="muted" id="pf-saved" role="status">${F.draft && !(F.records.at(-1)?.at >= F.draft.at) ? `Draft kept ${esc(nice(F.draft.at))}.` : ""}</div></div>` : ""}</div>`;
   const $ = (s) => app.querySelector(s), page = $(".pf-page");
-  const draw = () => { if ($("#pf-words")) $("#pf-words").innerHTML = wordingHtml(); if ($("#pf-blank")) { const b = blanks(); $("#pf-blank").textContent = b.length ? `Still blank (fine if you don't know): ${b.join(", ")}` : ""; } };
+  const draw = () => { page.querySelectorAll("[data-after]").forEach((el) => (el.hidden = D.v[el.dataset.after] !== "Yes")); if ($("#pf-words")) $("#pf-words").innerHTML = wordingHtml(); if ($("#pf-blank")) { const b = blanks(); $("#pf-blank").textContent = b.length ? `Still blank (fine if you don't know): ${b.join(", ")}` : ""; } };
   draw();
 
   // ---------- Read aloud, with this device's own voices. Skips the empty blanks and the National Insurance number. ----------
@@ -95,8 +106,8 @@ export async function provFormPage(app, { api, r, code, toast, head, signal, man
   }
   const touched = () => { dirty = true; clearTimeout(timer); timer = setTimeout(keep, 900); };
   page.addEventListener("input", (e) => {
-    const t = e.target, k = t.dataset.k;
-    if (k) { D.v[k] = t.value; if (t.tagName === "SELECT") { const m = t.closest(".pf-f").querySelector(".pf-more"); if (m) m.hidden = !t.value; } }
+    const t = e.target, k = took(t, D.v, fieldsOf(spec));
+    if (k) { /* kept */ }
     else if (t.dataset.row) D[t.dataset.row][t.dataset.i] = t.value;
     else if (t.dataset.choice) D.choice = Number(t.dataset.choice);
     else if (t.dataset.m) D.missed[t.dataset.m] = t.value;
@@ -148,19 +159,20 @@ export async function provFormPage(app, { api, r, code, toast, head, signal, man
 
 // ---------- The form filler: pick the provider and the forms, type each detail once, save one zip ----------
 export async function provPackPage(app, { api, r, toast, head, set = "" }) {
-  const P = await api("/api/provform/open", { id: r.id, all: true, set }), first = r.name.split(" ")[0], fields = packFields(P.set), typed = P.typed, own = P.sets.find((s) => s.id === P.set).name;
-  const box = (f) => `<div data-codes="${f.codes.join(" ")}">${input({ ...f.x, key: f.id }, typed)}</div>`, shared = fields.filter((f) => f.codes.length > 1), files = `#/residents/${encodeURIComponent(r.id)}/files`;
+  const P = await api("/api/provform/open", { id: r.id, all: true, set }), first = r.name.split(" ")[0], fields = packFields(P.specs), typed = P.typed, own = P.sets.find((s) => s.id === P.set)?.name ?? "provider's";
+  const one = (f) => input({ ...f.x, key: f.id, after: null }, typed); // "If yes, …" is always shown here: its question may be on another form
+  const box = (f) => `<div data-codes="${f.codes.join(" ")}">${one(f)}</div>`, shared = fields.filter((f) => f.codes.length > 1), files = `#/residents/${encodeURIComponent(r.id)}/files`;
   const have = P.forms.some((f) => f.words);
   app.innerHTML = `<div class="rc-page pf-page" data-no-boxai><a class="back" href="${files}">Back to ${esc(first)}'s files</a>${head(esc(r.name), "Fill in many forms at once", { lede: "Type each detail once. It goes on every form that needs it." })}
     <div class="card"><h2><span class="pf-n">1</span> Pick the provider and the forms</h2>
       <div class="pf-f"><label for="pk-set">Provider (RSL)</label><select id="pk-set">${P.sets.map((s) => `<option value="${esc(s.id)}"${s.id === P.set ? " selected" : ""}>${esc(s.name)}</option>`).join("")}</select></div>
       ${P.own ? "" : `<div class="alert" role="note">${r.provider?.toLowerCase().includes(own.toLowerCase()) ? `${esc(first)}'s home is with ${esc(own)}, but it is not set to use ${esc(own)}'s forms yet. An admin can change "Whose forms it uses" on the property. Until then you can save the zip, but not sign on screen.` : `${esc(first)}'s home is not set up as a ${esc(own)} home${r.provider ? `. Its provider on file is ${esc(r.provider)}` : ""}. Check you have the right provider.`}</div>`}
-      ${have ? "" : `<div class="alert" role="note">${esc(NO_WORDING(P.set))}</div>`}
+      ${have ? "" : `<div class="alert" role="note">${esc(NO_WORDING(own))}</div>`}
       ${Object.entries(WHEN).map(([k, label]) => { const list = P.forms.filter((f) => f.when === k); return list.length ? `<fieldset class="pf-row"><legend>${label}</legend>${list.map((f) => `<label class="check"><input type="checkbox" data-form="${esc(f.code)}"${f.words ? k === "movein" && !f.n ? " checked" : "" : " disabled"}><span>${esc(f.title)} <span class="muted">${esc(f.code)}${f.words ? f.n ? ", already done once" : "" : ", wording not added yet"}</span></span></label>`).join("")}</fieldset>` : ""; }).join("")}
       <div class="muted">Incident forms and missed visit letters are done one at a time, from ${esc(first)}'s files.</div></div>
     <div class="card"><h2><span class="pf-n">2</span> Check the details</h2><div class="muted">Filled in from the record where we can. Leave a box blank if you don't know. Never guess.</div>
       <h3>On more than one form</h3>${shared.map(box).join("")}
-      ${P.forms.map((f) => { const only = fields.filter((x) => x.codes.length === 1 && x.codes[0] === f.code); return only.length ? `<details class="fold" data-codes="${esc(f.code)}"><summary>Only on ${esc(f.title)} (${esc(f.code)})</summary><div>${only.map((x) => input({ ...x.x, key: x.id }, typed)).join("")}</div></details>` : ""; }).join("")}</div>
+      ${P.forms.map((f) => { const only = fields.filter((x) => x.codes.length === 1 && x.codes[0] === f.code); return only.length ? `<details class="fold" data-codes="${esc(f.code)}"><summary>Only on ${esc(f.title)} (${esc(f.code)})</summary><div>${only.map(one).join("")}</div></details>` : ""; }).join("")}</div>
     <div class="card"><h2><span class="pf-n">3</span> Save as a zip</h2><p>One PDF for each form, ready to print. They are <b>not signed</b> and not put on ${esc(first)}'s file. Signatures, "Yes or Not yet" lines and choices are left for ${esc(first)} to do by hand.</p>
       <p class="muted">The zip has private details in it. Keep it safe, and delete it when you have finished.${P.own ? " What you typed is also kept as a draft of each form, without the National Insurance number, so you can sign on screen later instead." : ""}</p>
       <div class="alert" id="pf-err" role="alert" hidden></div><div class="actions"><button type="button" class="btn" id="pk-go">Save as a zip</button></div><div class="muted" id="pk-said" role="status"></div></div></div>`;
@@ -170,7 +182,7 @@ export async function provPackPage(app, { api, r, toast, head, set = "" }) {
   $("#pk-set").onchange = (e) => provPackPage(app, { api, r, toast, head, set: e.target.value });
   $(".pf-page").addEventListener("input", (e) => {
     const t = e.target;
-    if (t.dataset.k) { typed[t.dataset.k] = t.value; const m = t.tagName === "SELECT" && t.closest(".pf-f").querySelector(".pf-more"); if (m) m.hidden = !t.value; }
+    took(t, typed, fields.map((f) => ({ ...f.x, key: f.id })));
     if (t.dataset.form) show();
     $("#pf-err").hidden = true;
   });
@@ -214,9 +226,11 @@ export async function formPackCard(el, { api, toast, user, after }) {
 }
 export async function formWordsCard(el, { api, toast, user }) {
   if (user().role !== "admin") return;
-  const { forms } = await api("/api/form-words"), have = forms.filter((x) => x.versions.length).length;
+  const { forms } = await api("/api/form-words"), have = forms.filter((x) => x.versions.length).length, lost = forms.filter((x) => x.clauses);
+  if (!forms.length) return void (el.innerHTML = ""); // no form pack yet: its card says so
   el.innerHTML = `<details class="card"${el.dataset.open ? " open" : ""}><summary><h2>Wording of one form</h2></summary>
     <div class="muted">Use this when one form in the pack is wrong or missing: add its own Word file (.docx) or text file (.txt). Best for a licence, because the Word file keeps its clause numbers. It is kept privately on this system. Workers can't fill in or sign a form until its wording is here. A new file is a new version: forms already signed keep the wording they were signed with. ${have} of ${forms.length} added.</div>
+    ${lost.length ? `<p class="warn-text">These point to a clause by its number, but the numbers are missing: ${esc(lost.map((x) => `${x.setName} ${x.code}`).join(", "))}. Add their own Word files before anyone signs one.</p>` : ""}
     <form class="stack" id="fw-form"><div><label for="fw-code">Which form</label><select id="fw-code">${forms.map((x, i) => `<option value="${i}">${esc(x.setName)} ${esc(x.code)} ${esc(x.title)}: ${x.versions.length ? `version ${x.versions.at(-1).version}` : "not added yet"}</option>`).join("")}</select><div class="muted" id="fw-was"></div></div>
       <div><label for="fw-file">The blank form</label><input type="file" id="fw-file" accept=".docx,.txt"></div>
       <div class="actions"><button class="btn ghost">Check this form</button></div><div id="fw-out" aria-live="polite"></div></form></details>`;

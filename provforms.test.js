@@ -6,44 +6,79 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { SPECS, specsFor, specOf, fieldsOf, cleanData, formProblem, parseWording, fillWording, statusLine, packSpecs, packFields, packValues } from "./public/provforms.js";
+import { buildSpec, useSpecs, specsFor, specOf, fieldsOf, cleanData, formProblem, parseWording, fillWording, statusLine, packSpecs, packFields, packValues } from "./public/provforms.js";
 import { DEFAULT_SETS } from "./public/formtypes.js";
+import { checkPack, setFor } from "./formpack.js";
 import { missing } from "./public/filemeta.js";
 import { fileGaps } from "./public/requests.js";
-import { readBlank, readBack } from "./formwords.js";
+import { readBlank, readBack, lostClauses } from "./formwords.js";
 import { makeZip } from "./public/zipwrite.js";
 import { unzip } from "./sheetimport.js";
 import { makePdf, canPrint } from "./public/pdfwrite.js";
 
-const spec = (c) => specOf("dawson", c), enc = (s) => new TextEncoder().encode(s), zip = async (files) => Buffer.from(await makeZip(files).arrayBuffer()), flat = (f) => f.lines.map((l) => l.map((b) => b.t).join(""));
+const enc = (s) => new TextEncoder().encode(s), zip = async (files) => Buffer.from(await makeZip(files).arrayBuffer()), flat = (f) => f.lines.map((l) => l.map((b) => b.t).join(""));
 // Made-up wording, in the shape of a paper form.
 const W = {
-  SD1: "MADE-UP LICENCE\nThis pretend licence starts on Click or tap to enter a date.\n[NAME OF PERSON] may stay at [ADDRESS] in the house [INSERT BUILDING ADDRESS].\nBasic rent is £per week.\nEligible service pretend cost £ per week\nIneligible service pretend cost£per week\nTotal charge£per week\n4 Be kind to the cat.\nKeys issued ______",
-  SD3: "MADE-UP LOST PERSON SHEET\nResident Name:\nNI Number:\nHeight:\nSupport Worker Name:\nThis sheet is only pretend and is here for a test.",
-  SD7: "MADE-UP FIRE LIST\nResident Name\nI have seen the blue door\nI have seen the red bell\nIt has been shown where to stand\nI the worker asked about:\na) The blue door\nb) The red bell",
+  SD1: "MADE-UP LICENCE\nThis pretend licence starts on Click or tap to enter a date.\n[NAME OF PERSON] may stay at [ADDRESS] in the house [INSERT BUILDING ADDRESS].\nBasic rent is £per week.\nEligible service pretend cost £ per week\nIneligible service pretend cost£per week\nTotal charge£per week\n4 Be kind to the cat.\nSigned by the guest:\nName:\nDate:\nSigned for the house:\nName:\nDate:\nKeys issued ______",
+  SD5: "MADE-UP COUNCIL LETTER\nI______of______Date of Birth: ______ National Insurance No : ______let the cat ask, and my support provider ______\nSignature",
+  SD3: "MADE-UP LOST PERSON SHEET\nResident Name:\nNI Number:\nHeight:\nDetails of any marks:\nSupport Worker Name:\nThis sheet is only pretend and is here for a test.",
+  SD7: "MADE-UP FIRE LIST\nResident Name\nI have seen the blue door\nI have seen the red bell\nIt has been shown where to stand\nI the Support Worker asked about the door and the bell",
   SD10: "MADE-UP PHOTO SHEET\nTenant Name:________\nPick one of these\n1\nHere is my photo card\n2\nTake my picture today\n3\nNo picture for me, thank you",
-  SF2: "MADE-UP INCIDENT SHEET\nName of person completing form\nIncident details\nPolice\nYes\nNo\nAny other comments:\nSignature",
+  SF2: "MADE-UP INCIDENT SHEET\nName of person completing form\nIncident details\nPolice\nAmbulance\nFire\nDid anything break?\nYes\nNo\nIf yes, say what\nAny other comments:\nSignature",
   SF3: "MADE-UP LETTER\nDear ………………\nTea was due to meet you……………, and it went cold.\nA new day, another appointment (tea): ……………\nat: ……………\nSay no thanks by calling\n………………\nYours sincerely,\n………………\nWorker",
   SF4: "MADE-UP SECOND LETTER\nDear ………………\nTea was due to meet you on ……… and ………, and it went cold.\nSay no thanks by calling\n………………\nYours sincerely,\n………………",
 };
 
-test("the Dawson set: 16 forms, and every form the app fills in has the same code as the provider's list", () => {
-  assert.equal(DEFAULT_SETS.dawson.forms.length, 16);
-  assert.deepEqual(SPECS.dawson.map((s) => s.code), DEFAULT_SETS.dawson.forms.map((f) => f.code));
-  assert.equal(specsFor({ formSet: "dawson" }).length, 16);
-  assert.deepEqual(specsFor({ formSet: "windrush" }), []);
+// A made-up form pack: what each form asks. Fields: [label, type, more].
+const F = (list) => list.map(([label, type, o]) => ({ section: "", label, type, ...o })), sig = (l) => [l, "signature"], line = (l) => [l, "signature_per_statement"];
+const T = (code, title, crm, fields, over) => ({ id: `dw-${code.toLowerCase()}`, provider: "Dawson Housing", code, title, crm_doc_type: crm, also_covers: [], kind: "form", detect: { titles: [`${title} ${code}`], filenames: [], phrases: [] }, fields: F(fields), ...over });
+const PACK = [
+  T("SD01", "Pretend licence", "licence", [["Licence date", "date"], ["Address of room", "address"], ["Name of Licensee", "text"], ["Basic rent", "money"], ["Eligible service pretend cost", "money"], ["Ineligible service pretend cost", "money"], ["Total charge", "money"], ["Building address", "address"],
+    sig("Signature"), ["Name", "text", { section: "Signed by the guest" }], ["Date", "date"], ["Name", "text", { section: "Signed on behalf of the house" }], ["Date", "date", { section: "Signed on behalf of the house" }], ["Keys Issued", "text"]], { kind: "prose" }),
+  T("SD02", "Pretend referral", "referral", [["Applicant name", "text"]]),
+  T("SD03", "Pretend lost person", "other", [["Resident Name", "text"], ["NI Number", "ni_number"], ["Height", "text"], ["Details of any marks", "long_text"], ["Build", "choice", { options: ["Small", "Large"] }], ["Support Worker Name", "text"]]),
+  T("SD05", "Pretend letter to the council", "consent_form", [["Name", "text"], ["Address", "address"], ["Date of Birth", "date"], ["National Insurance No", "ni_number"], sig("Signature")], { kind: "prose" }),
+  T("SD07", "Pretend fire list", "other", [["Resident Name", "text"], line("I have seen the blue door"), line("I have seen the red bell"), line("It has been shown where to stand"), line("I the Support Worker asked about the door and the bell")]),
+  T("SD08", "Pretend charge", "other", [["Total charge for the cat", "money"], ["Personal heat for the cat", "money"], ["Housing and personal support for the cat", "money"], ["Tenant Name", "text"]]),
+  T("SD10", "Pretend photo sheet", "consent_form", [["Tenant Name", "text"], ["Tick ONLY ONE", "choice", { options: ["Here is my photo card", "Take my picture today", "No picture for me, thank you"] }]]),
+  T("SF02", "Pretend incident", "other", [["Name of person completing form", "text"], ["Incident details", "long_text"], ["Who came?", "multi_choice", { options: ["Police", "Ambulance", "Fire"] }], ["Did anything break?", "choice", { options: ["Yes", "No"] }], ["If yes, say what", "long_text", { follows: "Did anything break?" }], ["Address of incident", "address"], ["Any other comments", "long_text"], sig("Signature")]),
+  ...[["SF03", "Pretend letter one"], ["SF04", "Pretend letter two"]].map(([c, n]) => T(c, n, "other", [["Name of Resident", "text"], ["Date", "date"], ["Missed session date and time", "datetime"], ["New appointment date and time", "datetime"], ["New appointment venue", "text"], ["Contact number", "phone"], ["Support Worker name", "text"]], { kind: "prose" })),
+  T("SF06", "Pretend guide", "other", [], { kind: "guide" }),
+  T("SD99", "Not one we know", "other", [["Resident Name", "text"]]),
+];
+const packFiles = [{ name: "form-templates.json", buf: Buffer.from(JSON.stringify({ name: "Pretend pack", version: "1", templates: PACK })) }, { name: "Dawson.md", buf: Buffer.from(`# Dawson blank forms\n\n${Object.entries(W).filter(([c]) => c !== "SD3").map(([c, w]) => `## ${c.replace(/(\d+)/, (n) => n.padStart(2, "0"))} x\n\n${w.split("\n").join("\n\n")}\n`).join("\n")}`) }];
+const checked = checkPack(packFiles).templates;
+useSpecs({ dawson: checked.map((t) => buildSpec(t, setFor(t.provider), W[t.code.replace("0", "")])).filter(Boolean) });
+const spec = (c) => specOf("dawson", c), keys = (s) => fieldsOf(s).map((x) => x.key);
+
+test("the boxes come from the pack: shared details keep one plain name, signatures are not boxes, and only known forms are used", () => {
+  assert.deepEqual(specsFor({ formSet: "dawson" }).map((s) => s.code), ["SD1", "SD2", "SD3", "SD5", "SD7", "SD8", "SD10", "SF2", "SF3", "SF4", "SF6"]);
+  assert.deepEqual([specsFor({ formSet: "windrush" }), specsFor({ formSet: "" }), specsFor({}), specsFor({ formSet: "constructor" })], [[], [], [], []]); // never by the organisation's usual provider
+  assert.deepEqual(keys(spec("SD1")), ["moveIn", "address", "name", "rent", "eligible", "ineligible", "total", "building", "today", "keys_issued"]);
+  assert.deepEqual(fieldsOf(spec("SD3")).map((x) => x.label), ["Resident's name", "National Insurance number", "Height", "Details of any marks", "Build", ""]);
+  assert.ok(keys(spec("SD5")).includes("agent")); // not in the pack's list, but the wording has a line for it
+  assert.equal(fieldsOf(spec("SF2")).find((x) => x.key === "if_yes_say_what").after, "did_anything_break");
+  assert.deepEqual([spec("SF3").missed, spec("SF4").missed, spec("SD1").counts, spec("SF6").kind], [1, 2, true, "read"]);
+  assert.ok(DEFAULT_SETS.dawson.forms.every((f) => f.job));
 });
 
 test("only the blanks are filled in, and a blank nobody knows stays a blank", () => {
-  const f = flat(fillWording(spec("SD1"), W.SD1, { v: { name: "Ann Made-Up", address: "Room 1, 1 Pretend Row", building: "1 Pretend Row", moveIn: "2026-12-01", rent: "100", eligible: "50.5", ineligible: "10", total: "160.50" } }));
+  const f = flat(fillWording(spec("SD1"), W.SD1, { v: { name: "Ann Made-Up", address: "Room 1, 1 Pretend Row", building: "1 Pretend Row", moveIn: "2026-12-01", rent: "100", eligible: "50.5", ineligible: "10", total: "160.50", today: "2026-12-22" } }));
   assert.equal(f[1], "This pretend licence starts on 1 December 2026");
   assert.equal(f[2], "Ann Made-Up may stay at Room 1, 1 Pretend Row in the house 1 Pretend Row.");
   assert.deepEqual(f.slice(3, 7), ["Basic rent is £100.00 per week.", "Eligible service pretend cost £50.50 per week", "Ineligible service pretend cost£10.00 per week", "Total charge£160.50 per week"]);
   assert.equal(f[7], "4 Be kind to the cat.");
-  assert.equal(f[8], "Keys issued ______");
-  const s = fillWording(spec("SF2"), W.SF2, { v: { worker: "Jo", what: "A pretend spill", police: "No", place: "The hall" } });
-  assert.deepEqual(flat(s).slice(1), ["Name of person completing form: Jo", "Incident details: A pretend spill", "Police: No", "Any other comments:", "Signature"]); // the printed Yes and No are answered on the line
-  assert.deepEqual(s.left.map(([l, t]) => [l, t]), [["Where it happened", "The hall"]]); // no place on this wording: kept, at the end of the PDF
+  assert.deepEqual(f.slice(8), ["Signed by the guest:", "Name: Ann Made-Up", "Date: 22 December 2026", "Signed for the house:", "Name:", "Date:", "Keys issued ______"]); // the provider signs its own part by hand
+  const l = flat(fillWording(spec("SD5"), W.SD5, { v: { name: "Ann", address: "Room 1", dob: "2001-02-03", ni: "qq123456c", agent: "The Agent" } }));
+  assert.equal(l[1], "I Ann of Room 1 Date of Birth: 3 February 2001 National Insurance No : QQ123456C let the cat ask, and my support provider The Agent");
+});
+
+test("printed choices are ticked where they stand; what has no place on the form goes at the end, never lost", () => {
+  const s = fillWording(spec("SF2"), W.SF2, { v: { worker: "Jo", what: "A pretend spill", who_came: "Police; Fire", did_anything_break: "Yes", if_yes_say_what: "A cup", address_of_incident: "The hall" } });
+  assert.deepEqual(flat(s).slice(1), ["Name of person completing form: Jo", "Incident details: A pretend spill", "[X] Police", "[  ] Ambulance", "[X] Fire", "Did anything break?", "[X] Yes", "[  ] No", "If yes, say what: A cup", "Any other comments:", "Signature"]);
+  assert.deepEqual(s.left, [["Address of incident", "The hall", "address_of_incident"]]);
+  const v = cleanData(spec("SF2"), { v: { who_came: "Police; Aliens", did_anything_break: "No", if_yes_say_what: "A cup" } }).v;
+  assert.deepEqual(v, { who_came: "Police", did_anything_break: "No" }); // nothing to list after a No
 });
 
 test("amounts are typed by staff and must add up; nothing is worked out for them", () => {
@@ -56,12 +91,12 @@ test("amounts are typed by staff and must add up; nothing is worked out for them
 
 test("each line is confirmed on its own, and the photo form allows exactly one choice, saying no included", () => {
   const p = parseWording(spec("SD7"), W.SD7);
-  assert.deepEqual([p.rows.length, p.checks.length], [3, 2]);
+  assert.deepEqual([p.rows.length, p.checks.length], [3, 1]);
   const d = (rows, checks) => ({ v: { name: "Ann" }, rows, checks });
-  assert.match(formProblem(spec("SD7"), p, d(["Yes", "Yes"], ["Yes", "Yes"])), /Answer every line/);
-  assert.match(formProblem(spec("SD7"), p, d(["Yes", "Not yet", "Yes"], ["Yes"])), /your own checks/);
-  assert.equal(formProblem(spec("SD7"), p, d(["Yes", "Not yet", "Yes"], ["Yes", "Yes"])), "");
-  assert.ok(flat(fillWording(spec("SD7"), W.SD7, d(["Yes", "Not yet", "Yes"], ["Yes", "Yes"]))).includes("I have seen the red bell: Not yet"));
+  assert.match(formProblem(spec("SD7"), p, d(["Yes", "Yes"], ["Yes"])), /Answer every line/);
+  assert.match(formProblem(spec("SD7"), p, d(["Yes", "Not yet", "Yes"], [])), /your own check/);
+  assert.equal(formProblem(spec("SD7"), p, d(["Yes", "Not yet", "Yes"], ["Yes"])), "");
+  assert.ok(flat(fillWording(spec("SD7"), W.SD7, d(["Yes", "Not yet", "Yes"], ["Yes"]))).includes("I have seen the red bell: Not yet"));
   const c = parseWording(spec("SD10"), W.SD10), pick = (choice) => cleanData(spec("SD10"), { v: { name: "Ann" }, choice });
   assert.equal(c.choices.length, 3);
   for (const none of [undefined, null, "1", [0, 1], 3, -1]) assert.match(formProblem(spec("SD10"), c, pick(none)), /Pick one/, String(none));
@@ -70,10 +105,10 @@ test("each line is confirmed on its own, and the photo form allows exactly one c
 });
 
 test("the National Insurance number is never in what a draft keeps, wherever it was typed; unknown fields are dropped", () => {
-  const data = { v: { name: "Ann", ni: "QQ123456C", marks: "Small scar. NI is qq 12 34 56 c.", build: "Huge", nonsense: "x" } };
+  const data = { v: { name: "Ann", ni: "QQ123456C", details_of_any_marks: "Small scar. NI is qq 12 34 56 c.", build: "Huge", nonsense: "x" } };
   assert.doesNotMatch(JSON.stringify(cleanData(spec("SD3"), data, { draft: true })), /QQ|12 ?34 ?56/i);
   assert.equal(cleanData(spec("SD3"), data).v.ni, "QQ123456C"); // for the PDF only
-  assert.deepEqual(Object.keys(cleanData(spec("SD3"), data).v).sort(), ["marks", "name", "ni"]);
+  assert.deepEqual(Object.keys(cleanData(spec("SD3"), data).v).sort(), ["details_of_any_marks", "name", "ni"]);
   assert.match(formProblem(spec("SD3"), parseWording(spec("SD3"), W.SD3), { v: { name: "Ann", ni: "12" } }), /Check the National Insurance number/);
 });
 
@@ -85,7 +120,8 @@ test("the blank form an admin adds: Word or text only, a sensible size, with the
   bad("a.txt", W.SD3, /lines to confirm were not found/, "SD7"); bad("a.txt", W.SD3, /choices were not found/, "SD10");
   assert.equal(readBlank(spec("SD3"), "a.txt", Buffer.from(W.SD3.replaceAll("\n", "\r\n\r\n"))), W.SD3);
   assert.match(readBlank(spec("SD3"), "old.txt", Buffer.from([...Buffer.from(W.SD3), 10, 0x93, 72, 105, 0x94])), /“Hi”/); // an old Windows text file
-  assert.deepEqual(readBack(spec("SD3"), W.SD3).found, ["Resident's name", "National Insurance number", "Height"]);
+  assert.deepEqual(readBack(spec("SD3"), W.SD3).found, ["Resident's name", "National Insurance number", "Height", "Details of any marks"]);
+  assert.deepEqual([lostClauses("See clause 4.\nBe kind"), lostClauses("See clause 4.\n4. Be kind"), lostClauses("Be kind")], [true, false, false]);
 });
 
 test("a Word file: a line for each paragraph, its clause numbers worked out, and no wording twice or from deleted changes", async () => {
@@ -94,7 +130,7 @@ test("a Word file: a line for each paragraph, its clause numbers worked out, and
   const doc = `<w:document><w:body>${p("PRETEND RULES &amp; THINGS")}${p("Being kind", num(0))}${p("To the cat", num(1))}${p("To the dog", num(1))}${p("On sundays", num(2))}${p("Being tidy", '<w:pStyle w:val="Clause"/>')}${p("Your cup", num(1))}${p("A dot", num(0, 2))}<w:p/><w:p w:rsidR="1"><w:r><w:t>One</w:t><w:tab/><w:t>two</w:t></w:r><w:del w:id="1"><w:r><w:t>gone</w:t></w:r></w:del></w:p><w:tbl><w:tr><w:tc>${p("Cell A")}</w:tc><w:tc>${p("Cell B")}</w:tc></w:tr></w:tbl><w:p><w:r><mc:AlternateContent><mc:Choice><w:txbxContent>${p("In a box")}</w:txbxContent></mc:Choice><mc:Fallback><w:txbxContent>${p("In a box")}</w:txbxContent></mc:Fallback></mc:AlternateContent><w:t>After</w:t></w:r></w:p></w:body></w:document>`;
   const files = { "word/document.xml": doc, "word/styles.xml": `<w:styles><w:style w:type="paragraph" w:styleId="Clause"><w:pPr><w:numPr><w:numId w:val="1"/></w:numPr></w:pPr></w:style></w:styles>`,
     "word/numbering.xml": `<w:numbering><w:abstractNum w:abstractNumId="7">${lvl(0, "decimal", "%1.")}${lvl(1, "decimal", "%1.%2")}${lvl(2, "lowerLetter", "(%3)")}</w:abstractNum><w:abstractNum w:abstractNumId="8">${lvl(0, "bullet", "x")}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="7"/></w:num><w:num w:numId="2"><w:abstractNumId w:val="8"/></w:num></w:numbering>` };
-  const read = async (f) => readBlank(spec("SD6"), "a.docx", await zip(Object.entries(f).map(([name, d]) => ({ name, data: enc(d) }))));
+  const read = async (f) => readBlank(spec("SD3"), "a.docx", await zip(Object.entries(f).map(([name, d]) => ({ name, data: enc(d) }))));
   assert.deepEqual((await read(files)).split("\n"), ["PRETEND RULES & THINGS", "1. Being kind", "1.1 To the cat", "1.2 To the dog", "(a) On sundays", "2. Being tidy", "2.1 Your cup", "- A dot", "One two", "Cell A", "Cell B", "In a box", "After"]);
   await assert.rejects(read({ ...files, "word/vbaProject.bin": "x" }), /could not be opened/);
 });
@@ -123,13 +159,13 @@ test("the status line", () => {
 
 test("the form filler: each detail asked once, but two forms' different totals and phones are never mixed up", () => {
   assert.ok(!packSpecs("dawson").some((s) => ["SF2", "SF3", "SF4", "SF6"].includes(s.code))); // one event each, with checks of their own; or only for reading
-  assert.deepEqual([packSpecs("constructor"), packSpecs("windrush"), packFields("windrush")], [[], [], []]);
-  const F = packFields("dawson"), by = (k) => F.filter((f) => f.x.key === k);
+  assert.deepEqual([packSpecs("constructor"), packSpecs("windrush"), packFields([])], [[], [], []]);
+  const all = packSpecs("dawson"), F = packFields(all), by = (k) => F.filter((f) => f.x.key === k);
   assert.equal(new Set(F.map((f) => f.id)).size, F.length);
   assert.equal(by("name").length, 1); assert.equal(by("ni").length, 1); assert.equal(by("total").length, 2);
   const typed = Object.fromEntries([[by("name")[0].id, "Ann Made-Up"], ...by("total").map((f, i) => [f.id, `${i + 1}0`])]);
-  assert.equal(packValues("dawson", "SD1", typed).total, "10"); assert.equal(packValues("dawson", "SD8", typed).total, "20");
-  for (const c of ["SD1", "SD3", "SD9"]) assert.equal(packValues("dawson", c, typed).name, "Ann Made-Up");
+  assert.equal(packValues(all, "SD1", typed).total, "10"); assert.equal(packValues(all, "SD8", typed).total, "20");
+  for (const c of ["SD1", "SD3", "SD10"]) assert.equal(packValues(all, c, typed).name, "Ann Made-Up");
 });
 
 // ---------- The real server ----------
@@ -156,21 +192,26 @@ const sign = (code, more, u = worker) => call(u, "/api/provform/sign", { id: r.i
 const allBytes = (d) => readdirSync(d).map((f) => join(d, f)).flatMap((f) => (statSync(f).isDirectory() ? allBytes(f) : [[f, readFileSync(f).toString("latin1")]]));
 
 test("server: only an admin adds the wording; it is looked at first, then kept as a version; without it nothing can be signed", async () => {
+  assert.deepEqual([(await call(worker, "/api/provform/open", { id: r.id })).json.noPack, (await call(worker, "/api/provform/open", { id: r.id })).json.rows], [true, []]); // no pack yet: said plainly
+  assert.match((await words("SD3", W.SD3)).json.error, /Add the form pack first/);
+  assert.equal((await call(admin, "/api/form-pack", { files: packFiles.map((f) => ({ name: f.name, data: f.buf.toString("base64") })), add: true })).status, 200);
+  assert.deepEqual((await call(worker, "/api/form-sets")).json.fill.dawson.find((x) => x.code === "SD1"), { code: "SD1", title: "Licence agreement", when: "movein", kind: "sign" });
   assert.match((await sign("SD3", { data: { v: { name: r.name } } })).json.error, /Ask an admin to add the Dawson wording/);
   assert.match((await call(worker, "/api/provform/draft", { id: r.id, code: "SD3", data: {} })).json.error, /Ask an admin/);
   for (const u of [worker, auditor]) { assert.equal((await call(u, "/api/form-words", { set: "dawson", code: "SD3", name: "a.txt", data: "" })).status, 403); assert.equal((await call(u, "/api/form-words")).status, 403); }
   assert.equal((await words("SD3", W.SD3, false)).json.text, W.SD3);
   assert.equal((await open("SD3")).words, null); // only looked at
-  for (const [c, t] of Object.entries(W)) assert.deepEqual((await words(c, t)).json, { version: 1 }, c);
+  assert.deepEqual((await words("SD3", W.SD3)).json, { version: 1 });
   assert.match((await words("SD3", W.SD3)).json.error, /same wording as version 1/);
   assert.equal((await call(admin, "/api/form-words", { set: "dawson", code: "XX9", name: "a.txt", data: "eA==" })).status, 400);
 });
 
 test("server: filled in from the record only; what it does not know is left out", async () => {
   const o = await open("SD3");
-  assert.equal(o.fill.name, r.name); assert.equal(o.fill.moveIn, r.moveIn);
-  assert.equal(o.fill.address, `${r.roomName}, 1 Pretend Row, Testville, Birmingham, ZZ1 1ZZ`);
-  assert.equal(o.fill.dob, r.dob);
+  assert.equal(o.fill.name, r.name);
+  const one = (await open("SD1")).fill; assert.equal(one.moveIn, r.moveIn);
+  assert.equal(one.address, `${r.roomName}, 1 Pretend Row, Testville, Birmingham, ZZ1 1ZZ`);
+  assert.equal((await open("SD5")).fill.dob, r.dob);
   for (const k of ["phone", "gender", "ni", "rent", "height"]) assert.equal(o.fill[k], undefined);
   assert.equal(o.draft, null);
 });
@@ -252,7 +293,7 @@ test("server: letters come only from missed visits on record: one for the first,
 });
 
 test("server: the form filler saves the picked forms as one zip: filled in, not signed, not filed; the National Insurance number is only in the zip", async () => {
-  const ask = async (u, set) => (await call(u, "/api/provform/open", { id: r.id, all: true, set })).json, P = await ask(worker), id = (k) => packFields("dawson").find((f) => f.x.key === k).id;
+  const ask = async (u, set) => (await call(u, "/api/provform/open", { id: r.id, all: true, set })).json, P = await ask(worker), id = (k) => packFields(packSpecs("dawson")).find((f) => f.x.key === k).id;
   assert.deepEqual([P.set, P.own, P.sets.map((s) => s.name)], ["dawson", true, ["Dawson"]]);
   assert.equal(P.typed[id("name")], r.name);
   const typed = { ...P.typed, [id("ni")]: "QQ654321A", [id("height")]: "Zip tall", [id("rent")]: "100" }, pack = (codes, u = worker, more) => call(u, "/api/provform/pack", { id: r.id, set: "dawson", codes, typed, ...more });

@@ -299,7 +299,7 @@
 .pf-n{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--brand-soft);color:var(--brand-text);font-size:15px;margin-right:4px}
 .pf-page h3{margin:20px 0 0;font-size:17px}
 .pf-f{margin-top:16px}.pf-f>label,.pf-more>label{display:block;font-weight:600;margin-bottom:4px}
-.pf-f :is(input,select,textarea){width:100%;min-height:48px;font-size:16px}.pf-more{margin-top:8px}.pf-f .muted{margin-bottom:4px}
+.pf-f :is(input:not([type=checkbox]),select,textarea){width:100%;min-height:48px;font-size:16px}.pf-more{margin-top:8px}.pf-f .muted{margin-bottom:4px}
 .pf-money{display:flex;align-items:center;gap:8px;max-width:200px}
 .pf-words{margin:12px 0;padding:16px;border:1px solid var(--line);border-radius:var(--radius);overflow-wrap:anywhere;line-height:1.55}
 html .card .pf-words p{margin:0 0 10px;white-space:pre-line}html .card .pf-words .pf-h{font-weight:700;margin-top:18px}

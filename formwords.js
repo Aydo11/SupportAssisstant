@@ -69,10 +69,12 @@ export function readBlank(spec, name, buf) {
   if (text.length < 40) fail("There is hardly any wording in this file. If it is a scan or a picture, it can't be used: choose the Word file.");
   if (text.length > MAX_TEXT) fail("That is far too long for one form. Check it is the right file.");
   const p = parseWording(spec, text);
-  if (spec.rows && p.rows.length < 2) fail("The lines to confirm were not found. Each one should be its own line, starting with \"I\". Check it is the right form.");
-  if (spec.choice && p.choices.length < 2) fail("The numbered choices were not found. Check it is the right form.");
+  if ([...p.rows, ...p.checks].some((x) => x.i < 0)) fail("Some of the lines to confirm were not found. Each one should be its own line. Check it is the right form.");
+  if (p.choices.some((x) => x.i < 0)) fail("The choices were not found. Check it is the right form.");
   return text;
 }
+// The wording points at a clause by its number, but the numbers were lost when it was copied. The form's own Word file keeps them.
+export const lostClauses = (text) => { const n = new Set([...text.matchAll(/\bclauses? (\d+)/gi)].map((m) => m[1])); return [...n].some((x) => !new RegExp(`^${x}[. )]`, "m").test(text)); };
 // For the admin's check before adding it: what will be filled in on the form, and what has no place on it (it goes at the end of the PDF).
 export function readBack(spec, text) {
   const shown = fieldsOf(spec).filter((x) => x.label), v = Object.fromEntries(shown.map((x) => [x.key, x.options?.[0] ?? (x.type === "money" ? "1" : "x")]));
