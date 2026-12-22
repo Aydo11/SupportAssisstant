@@ -351,14 +351,19 @@ export function livePage(app, ctx) {
   const aiSays = (html) => `<div class="tk-ai"><div class="tk-ai-who">${SPARK}<b>Pathway AI</b><span>Only for you. Not in the note.</span></div>${html}</div>`;
   const helpHtml = (k) => help.filter((x) => x.step === k).map((x) => `<div class="tk-m tk-you"><small>You asked the AI</small>${esc(x.q)}</div>${aiSays((x.card ? adviceHtml(x.card) : "") + (x.text ? `<p class="tk-ai-p">${esc(x.text)}</p>` : aiAdviceHtml(x.data ? { data: x.data } : x.card && x.done ? null : { loading: true }, { serious: !!x.card?.serious })))}`).join("");
   // The words in the box on a step: sent as Their words, exactly. Never lost: Next, a jump and Finish send what is still there.
-  const keepSaid = () => { const x = String(L.said ?? "").trim().replace(/^["“]([^"“”]*)["”]$/, "$1"); if (!x) return; L.said = ""; const b = $("#lv-said"); if (b) { b.value = ""; grow(b); } capture("quote", x); if (advise(x)) setTimeout(showAdv); };
+  // Every answer to a question is checked for a tip once, when it is sent or left. (A typed answer already counts as done, so setOut never sees it.)
+  const heard = {};
+  const hear = () => { const t = tasks[L.at], k = wellNow() ? "well" : t?.id; if (t?.kind !== "ask") return;
+    const x = [wellNow() ? "" : saved[t.id], L.at === 0 && (wellNow() || !TALK) ? L.well : ""].map((v) => String(v ?? "").trim()).filter(Boolean).join("\n");
+    if (x && heard[k] !== x) { heard[k] = x; if (advise(x)) setTimeout(showAdv); } };
+  const keepSaid = () => { hear(); const x = String(L.said ?? "").trim().replace(/^["“]([^"“”]*)["”]$/, "$1"); if (!x) return; L.said = ""; const b = $("#lv-said"); if (b) { b.value = ""; grow(b); } capture("quote", x); if (advise(x)) setTimeout(showAdv); };
   // After Finish there is no chat: the full assistant opens instead.
   const askMode = (on) => afterMic(() => { const b = body.querySelector(".tk-bar"); if (!b) return dispatchEvent(new CustomEvent("asst-ask", { cancelable: true, detail: "" })); see(false); b.classList.toggle("asking", on); (on ? $("#lv-ask") : b.querySelector(".tk-comp.tk-main textarea") ?? $("#lv-next")).focus(); });
   const askHelp = (q) => { q = String(q ?? "").trim(); if (!q) return $("#lv-ask").focus();
     const t = tasks[L.at], x = t.kind === "step" ? steps[t.i] : null, card = adviceFor(q, dirAll), m = { step: L.at, q, card: card?.serious ? card : null };
     // No signal, or the AI is busy: today's guide and the built-in advice answer instead, and it says so.
     const plain = () => { m.done = true; m.card = card; const tip = x?.ifNo || x?.tips?.[0]; if (!card || tip) m.text = tip ? `I can't reach the AI just now. Today's guide says: ${tip}` : "I can't reach the AI just now. Try again soon, or phone your manager."; };
-    const show = () => { drawAdv(); const th = $("#tk-thread"); if (th && L.at !== m.step) th.innerHTML = thread(); if (L.at === m.step) $("#lv-advice").lastElementChild?.scrollIntoView({ block: "nearest", behavior: reduced() ? "auto" : "smooth" }); };
+    const show = () => { drawAdv(); const th = $("#tk-thread"); if (th && L.at !== m.step) th.innerHTML = thread(); if (L.at === m.step) [...body.querySelectorAll("#lv-advice .tk-you")].at(-1)?.scrollIntoView({ block: "start" }); }; // at once: the card is redrawn when the answer comes, which stops a slow scroll
     help.push(m); const box = $("#lv-ask"); box.value = ""; grow(box);
     if (ctx.offline()) { plain(); return show(); }
     show(); announce("Asking the AI");
@@ -550,7 +555,7 @@ export function livePage(app, ctx) {
   // Talk and Note: the question now, with the end of the last answer just above it.
   const place = () => { const c = body.querySelector(".lv-card"), view = TALK && !matchMedia("(max-height:520px)").matches ? $(".lv-main") : root; if (c && $("#tk-miss").firstElementChild) return (view.scrollTop += $("#tk-miss").getBoundingClientRect().top - view.getBoundingClientRect().top - 12); if (c) view.scrollTop += c.getBoundingClientRect().top - view.getBoundingClientRect().top - ($("#tk-thread").firstElementChild ? 110 : 8); };
   // Next/Back land on the new task card (or the stage's "What to do now" when the stage changes), not the top of the page.
-  const jump = (n, well = false) => afterMic(() => { see(false); keepSaid(); L.wellTurn = well; if (tasks[L.at]?.kind === "agree" && keepTypedStep(L)) toast("Your next step is saved");
+  const jump = (n, well = false) => afterMic(() => { see(false); keepSaid(); L.wellTurn = well; dropAdv(); if (tasks[L.at]?.kind === "agree" && keepTypedStep(L)) toast("Your next step is saved");
     const d = n - L.at, was = taskStage(tasks[L.at], tasks), newStage = taskStage(tasks[n], tasks) !== was; L.at = n; store(); drawTask(true, reduced() ? 0 : Math.sign(d));
     if (TALK) return place();
     const to = (newStage && $(".st-head")) || $("#lv-step"); root.scrollTop = to ? Math.max(0, root.scrollTop + to.getBoundingClientRect().top - root.getBoundingClientRect().top - 8) : 0; });
@@ -559,7 +564,7 @@ export function livePage(app, ctx) {
     return { kind: t.kind, guide: { next: { title: t.kind === "ask" ? `Ask ${first}: ${t.title}` : t.title, say: x ? x.say || x.do || x.show : t.kind === "safe" ? "Any safeguarding worries today?" : t.title }, n: L.at, done: doneN(), total: tasks.length }, language: g?.language ?? "" }; };
   const go = (d) => {
     if (wellNow() && d < 0) { L.wellTurn = false; store(); drawTask(true, -1); return place(); }
-    if (WELL && L.at === 0 && d > 0 && !L.wellTurn && !L.wellSkip && !String(L.well ?? "").trim()) { L.wellTurn = true; store(); drawTask(true, 1); return place(); }
+    if (WELL && L.at === 0 && d > 0 && !L.wellTurn && !L.wellSkip && !String(L.well ?? "").trim()) { L.wellTurn = true; dropAdv(); store(); drawTask(true, 1); return place(); }
     const n = L.at + d;
     if (n < 0 || n >= tasks.length) return;
     jump(n);
@@ -666,7 +671,7 @@ export function livePage(app, ctx) {
   // (with no signal, the guide's own picks, which came from it). It never alerts, sends or writes into the note by itself.
   // Online, an AI suggestion follows under it (POST /api/advise): one call per saved item, none under 4 words; if the AI is
   // off, busy or fails, only the instant card stays.
-  let adv = null, aiAdv = null, aiSeq = 0, dirAll = g?.services ?? [];
+  let adv = null, aiAdv = null, aiSeq = 0, advNew = false, dirAll = g?.services ?? [];
   const aiAsked = new Set();
   if (!ctx.offline()) api("/api/services").then((x) => { if (x?.services?.length) dirAll = x.services; }).catch(() => {});
   // The AI activity log: which advice showed and what the worker tapped. Never the tenant's words.
@@ -690,12 +695,14 @@ export function livePage(app, ctx) {
     text = String(text ?? "").trim();
     const a = adviceFor(text, dirAll);
     if (!a && !(!ctx.offline() && aiWorthAsking(text) && !aiAsked.has(text.toLowerCase().replace(/\s+/g, " ")))) return false;
-    adv = a ? { ...a, text: text.slice(0, 300) } : null; aiAdv = null; // the box is about this save now
+    adv = a ? { ...a, text: text.slice(0, 300) } : null; aiAdv = null; advNew = true; // the box is about this save now
     if (a) { advLog("shown"); announce(a.serious ? "Safeguarding advice under the task. It may need action. You decide." : `Advice under the task: ${a.why}`); }
     askAi(text, a); drawAdv();
     return true;
   };
-  const showAdv = () => $("#lv-advice section")?.scrollIntoView({ block: "center", behavior: reduced() ? "auto" : "smooth" });
+  // In the chat a tip is for the answer just sent: it shows on the next card, then goes. A safeguarding one stays until Got it.
+  const dropAdv = () => { if (advNew || !TALK || adv?.serious || aiAdv?.data?.safeguarding) return (advNew = false); adv = aiAdv = null; aiSeq++; };
+  const showAdv = () => $("#lv-advice section")?.scrollIntoView(TALK ? { block: "nearest" } : { block: "center", behavior: reduced() ? "auto" : "smooth" });
   root.addEventListener("click", (e) => { const a = e.target.closest("[data-ai-on],[data-ai-off],[data-ai-q],[data-ai-send]"); if (a) return "aiQ" in a.dataset ? askHelp(a.textContent) : "aiSend" in a.dataset ? afterMic(() => askHelp($("#lv-ask").value)) : askMode("aiOn" in a.dataset); });
   body.addEventListener("click", (e) => { const b = e.target.closest("[data-adv]"), cur = adv ?? aiAdv; if (!b) return;
     const k = b.dataset.adv;

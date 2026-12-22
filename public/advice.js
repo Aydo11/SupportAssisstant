@@ -20,7 +20,7 @@ export const ADVICE = [
   { id: "cuckooing", serious: true, topic: "safety", words: /\b(cuckoo\w*|county lines|taken over (?:my|his|her|their|the) (?:flat|room|place)|(?:dealing|selling) (?:from|in) (?:my|his|her|their|the) (?:flat|room))\b/i,
     why: "Other people may be using their home. This is called cuckooing. It is a kind of exploitation.",
     ask: "Ask who comes to the flat, and if they feel they can say no.", act: "Look for signs: lots of visitors, new locks, things going missing." },
-  { id: "money-taken", topic: "money", words: /\b(money (?:went|goes|has gone|had gone|was|is) missing|(?:took|taken|takes|stole|stolen|nicked) (?:my |his |her |their )?(?:money|cash|bank card|card)|lent|lend(?:s|ing)?|borrow(?:ed|s|ing)?|owes? (?:him|her|them|someone))\b/i,
+  { id: "money-taken", topic: "money", words: /\b(money (?:went|goes|has gone|had gone|was|is) missing|(?:took|taken|takes|taking|stole|stolen|steals?|stealing|nicked|nicking) (?:my |his |her |their )?(?:money|cash|bank card|card)|lent|lend(?:s|ing)?|borrow(?:ed|s|ing)?|owes? (?:him|her|them|someone))\b/i,
     why: "Their money keeps them housed and fed. If someone is taking it, that can be abuse.",
     ask: "Ask where the money went, and if it was their choice.", act: "Look at the bank statement or app together, if they want to." },
   { id: "missed-medicine", topic: "physical", words: /\b(missed (?:(?:his|her|their|my|a|some) )?(?:meds|medication|medicines?|tablets|pills|doses?|injection)|forg(?:o|e)t\w* (?:to take )?(?:(?:his|her|their|my) )?(?:meds|medication|medicines?|tablets|pills)|stopped (?:taking )?(?:(?:his|her|their|my) )?(?:meds|medication|medicines?|tablets)|run out of (?:(?:his|her|their|my) )?(?:meds|medication|medicines?|tablets))\b/i,
@@ -59,7 +59,7 @@ export function adviceFor(text, services = []) {
   text = String(text ?? "").trim();
   if (!text) return null;
   const flags = patternFlags(text, { hasProof: true }), sg = flags.some((f) => f.rule === "safeguarding-word"), sign = flags.find((f) => f.rule === "warning-sign");
-  const row = ADVICE.find((a) => a.words.test(text));
+  const row = ADVICE.find((a) => a.words.test(text) || (a.id === "self-harm" && flags.some((f) => f.area === "Self-harm and suicide")));
   if (!row && !sg && !sign) return null;
   const a = sg && !row?.serious ? SERIOUS : row ?? SIGN, serious = !!(sg || a.serious);
   // The "Worth asking" question first when there is one (not on a red card: there the row's own words lead).
