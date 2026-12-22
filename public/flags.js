@@ -80,9 +80,11 @@ export function writeUpWarnings(app, r, residents = [], get = () => ({})) {
     const ws = fields.some((el) => el.value.trim()) ? draftWarnings({ outcome: g.outcome, steps: g.steps ?? [] }).filter((f) => f.rule !== "placeholder") : [];
     for (const part of new Set([...Object.keys(wholes), ...ws.map((f) => warnPart(f.rule))])) wholeFor(part).innerHTML = ws.filter((f) => warnPart(f.rule) === part).map((f) => chip({ ...f, text: f.match })).join("");
   };
+  const signal = app.pageOff?.signal;
   let t;
-  app.addEventListener("input", () => { clearTimeout(t); t = setTimeout(run, 400); }, { signal: app.pageOff?.signal });
-  app.addEventListener("change", () => { clearTimeout(t); t = setTimeout(run, 400); }, { signal: app.pageOff?.signal });
+  const soon = () => { clearTimeout(t); t = setTimeout(() => signal?.aborted || run(), 400); }; // the page may have gone by then (signed, or left): its boxes are not there to read
+  app.addEventListener("input", soon, { signal: app.pageOff?.signal });
+  app.addEventListener("change", soon, { signal: app.pageOff?.signal });
   run();
   return run;
 }

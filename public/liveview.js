@@ -153,7 +153,7 @@ export function livePage(app, ctx) {
     onNext: () => { if (!L.end && L.at < tasks.length - 1) go(1); },
     onReadBack: () => { if (L.act && (L.act.flows?.length || L.act.cards?.length)) { L.act.view = "back"; return openAct(); }
       const k = tasks.findIndex((t) => t.kind === "agree"); if (k >= 0 && !L.end) jump(k);
-      if (!speak(L.next.map((x) => ({ text: `${x.text}. Who: ${x.who || "not agreed yet"}.${x.due ? ` By ${dayWords(x.due)}.` : ""}` })))) toast("This browser can't read aloud. Read it out yourself."); },
+      if (!speak(L.next.map((x) => ({ text: `${x.text.trim().replace(/\.$/, "")}. Who: ${x.who || "not agreed yet"}.${x.due ? ` By ${dayWords(x.due)}.` : ""}` })))) toast("This browser can't read aloud. Read it out yourself."); },
     onAction: (x) => { const t = x.text.trim();
       if (L.next.some((y) => String(y.text).trim().toLowerCase() === t.toLowerCase())) return toast("That action is already on What we agreed.");
       if (L.next.length >= 3) return toast("3 next steps is the most. Remove one first.");

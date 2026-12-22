@@ -109,8 +109,6 @@
    The session screen has no top bar: its own Assistant tool opens the same panel. */
 @media (min-width:600px){.asst-fab{display:none!important}}
 @container topbar (max-width:1060px){html .rail .tb-ask{width:44px;padding:0;justify-content:center}.tb-ask .rail-l{display:none!important}}
-/* Phones: the Ask button is a small round button above the tab bar, so it covers as little as it can (it keeps its name for screen readers) */
-@media (max-width:599px){.asst-fab{width:56px;padding:0;place-items:center}.asst-fab-l{display:none}}
 /* Folded sections are one tidy row when closed (the card's own padding made them 110px tall) */
 html .card.fold{padding:0;gap:0;margin:0}
 .card.fold>summary{min-height:56px;padding:12px 20px;gap:10px;list-style:none;border-radius:inherit}
