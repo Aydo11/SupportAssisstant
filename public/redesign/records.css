@@ -287,3 +287,28 @@
 #sign-host #sig-clear{justify-self:start;align-self:flex-start;width:auto}
 #sign-host .rb-fold>summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
 @media (max-width:600px){#sign-host .card{padding:14px 16px}#sign-host details.card:not([open]){padding-block:2px}#sign-host .note-card{padding-inline:8px}#sign-host .src{padding:6px 10px;line-height:1.45}#sign-host .src .label{margin-bottom:0}#sign-host details.card>summary .muted{font-size:13.5px}}
+
+/* A provider's own forms (provformsview.js) */
+.pf-list h3{margin:16px 16px 4px;font-size:15px}.pf-list ul,.pf-old{list-style:none;margin:0;padding:0}
+.pf-list li{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;border-top:1px solid var(--line);min-height:48px;padding:4px 16px}
+.pf-list li>a:first-child{flex:1 1 200px;min-height:44px;display:flex;flex-wrap:wrap;align-items:center;gap:0 8px}
+.pf-list li>.pf-pdf{min-width:44px;min-height:44px;display:inline-flex;align-items:center;justify-content:center}
+.pf-st{color:var(--muted)}.pf-st.done{color:var(--ink);font-weight:600}
+.pf-old li{padding:8px 0;border-top:1px solid var(--line)}.pf-old a{display:inline-block;padding:8px 0}
+.pf-many{margin:12px 16px}.pf-page [data-codes][hidden]{display:none}
+.pf-n{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--brand-soft);color:var(--brand-text);font-size:15px;margin-right:4px}
+.pf-page h3{margin:20px 0 0;font-size:17px}
+.pf-f{margin-top:16px}.pf-f>label,.pf-more>label{display:block;font-weight:600;margin-bottom:4px}
+.pf-f :is(input:not([type=checkbox]),select,textarea){width:100%;min-height:48px;font-size:16px}.pf-more{margin-top:8px}.pf-f .muted{margin-bottom:4px}
+.pf-money{display:flex;align-items:center;gap:8px;max-width:200px}
+.pf-words{margin:12px 0;padding:16px;border:1px solid var(--line);border-radius:var(--radius);overflow-wrap:anywhere;line-height:1.55}
+html .card .pf-words p{margin:0 0 10px;white-space:pre-line}html .card .pf-words .pf-h{font-weight:700;margin-top:18px}
+.pf-in{font-weight:650;background:var(--brand-soft);color:var(--ink);border-radius:4px;padding:0 3px}.pf-gap{color:var(--muted)}
+.pf-scroll{max-height:60vh;overflow:auto}
+.pf-tools{margin:0 0 16px}.pf-blank{display:inline-flex;flex-wrap:wrap;gap:8px}.pf-blank .btn{min-height:44px}.pf-bt{flex:1 1 200px}
+.pf-pages{display:grid;gap:16px;margin:12px 0;max-height:80vh;overflow:auto;padding:2px}.pf-pages button{padding:0;border:1px solid var(--line);border-radius:4px;background:#fff;cursor:zoom-in;max-width:820px;width:100%}.pf-pages img{display:block;width:100%;height:auto;border-radius:3px}
+.pf-print{display:none}@media print{body.pf-printing>*:not(.pf-print){display:none!important}body.pf-printing .pf-print{display:block}.pf-print img{display:block;width:100%;max-height:100vh;object-fit:contain;break-after:page}}
+.pf-row{border:0;margin:0;padding:12px 0;min-width:0}.pf-row legend{padding:8px 0;font-weight:600}.pf-row .check{min-height:48px;align-items:center}.pf-row>.check+.check{margin-top:8px}.pf-row .choices:not(.big-choices) .check{flex:0 1 160px}
+.pf-look>summary{min-height:48px;padding:12px 0;font-weight:650;cursor:pointer}
+.pf-stop{border-left:5px solid var(--amber)}.pf-page .actions .btn,.pf-page .btn{min-height:48px}
+.pf-done:focus{outline:none}

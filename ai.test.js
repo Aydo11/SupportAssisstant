@@ -157,11 +157,11 @@ test("demo reader types forms by their content, keeps the provider's code and th
   const { pdf, FORMS } = await import("./scripts/fake-forms.js");
   const files = Object.entries(FORMS).filter(([n]) => n.startsWith("kit")).map(([name, lines]) => ({ name, type: "application/pdf", data: pdf(lines).toString("base64") }));
   const read = await ask("READDOCS", "NEW RESIDENT\nUploads, in order: kit-scan-1.pdf, kit-scan-2.pdf, kit-scan-3.pdf.", files);
-  assert.deepEqual(read.documents.map((d) => [d.type, d.code]), [["risk", "WR-4"], ["plan", "WR-5"], ["needs", "WR-1"]]);
+  assert.deepEqual(read.documents.map((d) => [d.type, d.code]), [["risk", "WR-9"], ["plan", "WR-11"], ["needs", "WR-1"]]);
   assert.deepEqual(read.risks.map((k) => k.original), ["4/5", "3/5", "Low"]);
   assert.equal(read.personName, "Kit Demo");
   const sorted = await ask("SORT", "RESIDENTS: Kit Demo; Sam Example\nFILE NAME: kit-scan-2.pdf", [files[1]]);
-  assert.deepEqual([sorted.folder, sorted.code, sorted.residentName], ["plan", "WR-5", "Kit Demo"]);
+  assert.deepEqual([sorted.folder, sorted.code, sorted.residentName], ["plan", "WR-11", "Kit Demo"]);
 });
 
 test("Elaborate never invents a feeling, a reaction or what someone said", async () => {

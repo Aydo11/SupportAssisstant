@@ -449,7 +449,7 @@ export function floatingAssistant({ canUse, findResident, pageOnly = () => false
   document.body.append(fab, panel);
   let box = null, shownFor = null, chat = null, picking = null;
   // A box the assistant may write in (pagectx.js canTarget): never read-only, a score, or a box in the assistant itself.
-  const ok = (x) => x instanceof HTMLElement && canTarget({ tag: x.tagName, type: x.type, readOnly: x.readOnly, disabled: x.disabled, name: x.name, id: x.id, inAssistant: !!x.closest(".asst, .asst-panel, .asst-pickbar, .stuck, .ai-prompt, .qa, .act") }); // .act: the shared activity screen keeps the tenant's words exactly as typed
+  const ok = (x) => x instanceof HTMLElement && canTarget({ tag: x.tagName, type: x.type, readOnly: x.readOnly, disabled: x.disabled, name: x.name, id: x.id, inAssistant: !!x.closest(".asst, .asst-panel, .asst-pickbar, .stuck, .ai-prompt, .qa, .act, .pf-page") }); // .pf-page: a provider's own form never goes to the AI. .act: the shared activity screen keeps the tenant's words exactly as typed
   // The last box typed in: what "tidy this box" means when no box has been chosen.
   document.addEventListener("focusin", (e) => { if (ok(e.target)) box = e.target; });
   // Chosen boxes (at most MAX_BOXES): outlined on the page, one chip each in the panel. Screen readers hear each change.

@@ -29,8 +29,12 @@ test("kindOf: form folders, letters, images, PDFs", () => {
 test("missing: ticks what is on file, asks for the rest", () => {
   const r = { tenancy: { licenceSigned: "2026-11-02" }, hbClaim: null };
   const m = missing(r, [{ name: "risk.pdf", folder: "SD-9" }]);
-  assert.deepEqual(m.map((x) => [x.label, x.ok]), [["Licence / tenancy", true], ["HB claim", false], ["Needs assessment (SD-1)", false], ["Risk assessment (SD-9)", true], ["Support plan (SD-11)", false]]);
+  assert.deepEqual(m.map((x) => [x.label, x.ok]), [["Licence / tenancy (SD-2)", true], ["HB claim", false], ["Needs assessment (SD-1)", false], ["Risk assessment (SD-9)", true], ["Support plan (SD-11)", false]]);
   // A Windrush resident: same checks, their own codes, and a licence filed in its folder counts.
   const w = missing({ formSet: "windrush", tenancy: {}, hbClaim: null }, [{ name: "a.pdf", folder: "risk" }, { name: "l.pdf", folder: "licence" }]);
-  assert.deepEqual(w.map((x) => [x.label, x.ok]), [["Licence / tenancy (WR-2)", true], ["HB claim (WR-3)", false], ["Needs assessment (WR-1)", false], ["Risk assessment (WR-4)", true], ["Support plan (WR-5)", false]]);
+  assert.deepEqual(w.map((x) => [x.label, x.ok]), [["Licence / tenancy (WR-2)", true], ["HB claim", false], ["Needs assessment (WR-1)", false], ["Risk assessment (WR-9)", true], ["Support plan (WR-11)", false]]);
+  // A referral with a risk section counts for both, unless a person has moved it.
+  const both = { key: "f", name: "ref.pdf", folder: "needs", known: { id: "x" }, covers: ["risk"] }, ok = (f) => missing({ formSet: "dawson", tenancy: {} }, [f]).filter((x) => x.ok).length;
+  assert.equal(ok(withEvents(both)), 2);
+  assert.equal(ok(withEvents(both, [{ key: "f", folder: "plan" }])), 1);
 });

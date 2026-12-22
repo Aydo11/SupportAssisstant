@@ -131,7 +131,7 @@ export const whenChip = (days, today, nextVisit = "") => {
 export const checkInName = (s) => String(s ?? "").split(":")[0].replace(/\s*\(?\d+(\/10)?\)?\s*$/, "").trim();
 // What to know: at most 3 lines, no score said twice, form codes in brackets after the words.
 // "Money and rent: 8 (form: 4/5)" is the score again and goes; "Money and rent: 7 (past arrears, no budget)" keeps its words;
-// "WR-5 Support plan: 1) Keep the tenancy." becomes "Support plan (WR-5): Keep the tenancy."
+// "WR-11 Support plan: 1) Keep the tenancy." becomes "Support plan (WR-11): Keep the tenancy."
 export function knowLines(texts, max = 3) {
   const out = [];
   for (const raw of texts) {

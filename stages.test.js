@@ -157,8 +157,8 @@ test("motion respects reduced motion: no buzz, no shake, still demos", () => {
 test("Get ready in plain words: check-ins are just the area; What to know has 3 lines, no score twice, codes in brackets", () => {
   assert.equal(checkInName("Isolation 2/10: one question on how the week was"), "Isolation");
   assert.equal(checkInName("Mental health (6)"), "Mental health");
-  const lines = knowLines(["Money and rent scored 8/10 on the risk assessment.", "Money and rent: 8 (form: 4/5)", "WR-5 Support plan: 1) Pay rent on time.", "Money and rent: 7 (past arrears, no budget).", "Prefers mornings."]);
-  assert.deepEqual(lines, ["Money and rent scored 8/10 on the risk assessment.", "Support plan (WR-5): Pay rent on time.", "Money and rent: past arrears, no budget."]);
+  const lines = knowLines(["Money and rent scored 8/10 on the risk assessment.", "Money and rent: 8 (form: 4/5)", "WR-11 Support plan: 1) Pay rent on time.", "Money and rent: 7 (past arrears, no budget).", "Prefers mornings."]);
+  assert.deepEqual(lines, ["Money and rent scored 8/10 on the risk assessment.", "Support plan (WR-11): Pay rent on time.", "Money and rent: past arrears, no budget."]);
 });
 
 test("the session counts tasks within each stage, and asks at most 3 questions", () => {

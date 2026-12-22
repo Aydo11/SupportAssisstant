@@ -6,7 +6,7 @@ import { summary, sheetRows, SHEET_COLUMNS, riskRows, RISK_COLUMNS, nameFor, cle
 import { reviewQuarters } from "./review.js";
 import { stopsFor } from "./journey.js";
 import { actionState } from "./todo.js";
-import { folderName } from "./filemeta.js";
+import { folderName, noStaffFiles, STAFF_LABEL } from "./filemeta.js";
 import { WANTS } from "./requests.js";
 import { progressRows, PROGRESS_COLUMNS } from "./outcomes.js";
 import { materialExportRows, MATERIAL_COLUMNS } from "./materialstore.js";
@@ -60,17 +60,19 @@ const BUILD = {
     ...(r.audit ? [["Latest", uk(r.audit.today), `${r.audit.total}/20`, r.audit.rag, clean([...(r.audit.autoRed ?? []).map((x) => `Automatic RED: ${x}`), r.audit.summary].filter(Boolean).join(" "), a)]] : []),
     ...[...(r.auditHistory ?? [])].reverse().map((h) => ["Earlier", uk(h.date), `${h.score}/20`, h.rag, ""])] }),
   files: (r) => ({ columns: ["File name", "Folder", "Uploaded by", "Uploaded on", "Linked session"],
-    rows: [...(r.proofs ?? []), ...(r.files ?? [])].map((f) => [f.name, folderName(f.folder ?? "proof", r.formSet), f.by ?? "Not recorded", uk((f.uploadedAt ?? f.date ?? "").slice(0, 10)),
+    rows: [...(r.proofs ?? []), ...(r.files ?? [])].map((f) => [f.staff ? `${STAFF_LABEL}: ${f.name}` : f.name, folderName(f.folder ?? "proof", r.formSet), f.by ?? "Not recorded", uk((f.uploadedAt ?? f.date ?? "").slice(0, 10)),
       f.noteId ? uk(r.notes.find((n) => n.id === f.noteId)?.date) || "Yes" : ""]) }),
   materials: (r) => ({ columns: MATERIAL_COLUMNS, rows: materialExportRows(r) }),
   requests: (r) => ({ columns: ["Request", "From", "Asked on", "Due", "Wants", "Status", "Sent on"],
     rows: (r.requests ?? []).map((q) => [q.id, q.fromName || q.from, uk(q.requestDate), uk(q.due), q.wants.map((k) => WANTS[k] ?? k).join(", "), q.status, uk(q.submitted?.sentOn)]) }),
 };
 
-// The chosen sections, in the fixed order. keys: which to include (default: all for this resident).
-export function wholeFile(r, { anon = false, today = new Date().toISOString().slice(0, 10), keys } = {}) {
+// The chosen sections, in the fixed order. keys: which to include (default: all for this resident). staff: the staff copy, the only one that lists staff-only files.
+export function wholeFile(full, { anon = false, today = new Date().toISOString().slice(0, 10), keys, staff = false } = {}) {
+  const r = staff ? full : noStaffFiles(full);
   return sectionsFor(r).filter(([k]) => !keys || keys.includes(k)).map(([key, title]) => ({ key, title, ...BUILD[key](r, anon, today) }));
 }
+export const STAFF_COPY = "STAFF COPY. It has documents for staff eyes only. Never show it or give it to the resident.";
 export const coveredTo = (r, today) => r.archived?.date ?? today;
 
 // One CSV for Excel: a "Section" column first; each section starts with its own heading row and ends with a blank row.
@@ -80,13 +82,14 @@ export function wholeCsv(secs) {
 
 // PDF blocks: cover page, contents with page numbers (filled in by a first pass of makePdf), then each section.
 // Short sections are tables; wide ones are one card per row ("Column: value"); sessions are their full text.
-export function wholePdfBlocks(secs, { name, from, to, by, when }, makePdf) {
+export function wholePdfBlocks(secs, { name, from, to, by, when, staff = false }, makePdf) {
   const body = secs.flatMap((s) => [{ h2: s.title, band: true, mark: s.key },
     ...(!s.rows.length ? [{ p: "None on file.", muted: true }]
       : s.notes ? s.notes.flatMap((t) => t.split("\n").map((l, i) => (i === 0 ? { p: l, bold: true } : { p: l }))).flatMap((b) => (b.bold ? [{ gap: 6 }, b] : [b]))
       : s.columns.length <= 5 ? [{ table: [s.columns, ...s.rows] }]
       : s.rows.flatMap((row) => [{ gap: 4 }, { p: `${s.columns[0]}: ${row[0]}`, bold: true }, ...s.columns.slice(1).map((c, i) => [c, row[i + 1]]).filter(([, v]) => v !== "" && v != null).map(([c, v]) => ({ p: `${c}: ${v}` }))]))]);
   const make = (pages) => [{ h1: `${name}: whole file` }, { p: `Dates covered: ${uk(from)} to ${uk(to)}` }, { p: `Exported by ${by} on ${when}` }, { p: "Prototype: fictional residents only.", bold: true },
+    ...(staff ? [{ p: STAFF_COPY, bold: true }] : []),
     { p: "Taken from the stored records; nothing was changed. Signed notes appear exactly as signed. Changes made after signing are shown as LATE ENTRY, with who and when.", muted: true },
     { page: true }, { h1: "Contents" }, { table: [["Section", "Page"], ...secs.map((s) => [s.title, String(pages[s.key] ?? "")])], widths: [395, 100] }, { page: true }, ...body];
   const marks = {};

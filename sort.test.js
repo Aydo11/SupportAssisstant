@@ -19,7 +19,7 @@ test("cleans the AI's suggestion and builds the standard name", () => {
 });
 
 test("a code alone decides only when the type is missing; unknown folders go to Proofs", () => {
-  assert.equal(checkSort({ folder: "", code: "WR-5" }, { name: "x.pdf" }, people, "2026-12-10").folder, "plan");
+  assert.equal(checkSort({ folder: "", code: "WR-11" }, { name: "x.pdf" }, people, "2026-12-10").folder, "plan");
   assert.equal(checkSort({ folder: "risk", code: "ZZ-99" }, { name: "x.pdf" }, people, "2026-12-10").code, "ZZ-99");
 });
 

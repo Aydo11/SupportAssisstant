@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
 import { clash } from "./public/drafts.js";
 import { cleanTaps, welfareAnswers, sameAsLast, sameLine } from "./public/welfare.js";
-import { SHORT, nextLabel, cleanAttempt, attemptNote, missedInRow, tellsManager, WORRIES, isMissed } from "./public/attempt.js";
+import { SHORT, nextLabel, cleanAttempt, attemptNote, missedInRow, tellsManager, WORRIES, isMissed, byTime } from "./public/attempt.js";
 import { extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { AsyncLocalStorage } from "node:async_hooks";
@@ -28,10 +28,12 @@ import { wellLine, feltLine, ideaOf, ideaLabel, sizeOf, SIZES, readBackLine, rea
 import { crmFrom } from "./public/compile.js";
 import { cleanReferrals, refLine, refActions, cleanAbout, proofSays, cleanEvidence, evidLine } from "./public/taps.js";
 import { checkTell } from "./public/tell.js";
-import { FOLDERS, withEvents, folderName, visitNeeds } from "./public/filemeta.js";
+import { FOLDERS, withEvents, folderName, visitNeeds, DOCX, staffOnly, staffFiles, STAFF_LABEL } from "./public/filemeta.js";
 import { createChat, changeMembers, leaveChat, postMessage, editMessage, deleteMessage, shareFor, cannotSee, shapeMessage, summaryFor, memberOnly, pickable, isMember, planTasks, topFindings, LEADS, NO_ACCESS } from "./chat.js";
 import { auditReason } from "./public/auditview.js";
-import { useFormSets, formSets, checkSets, typeOf, formLabel, codesLine } from "./public/formtypes.js";
+import { useFormSets, formSets, checkSets, typeOf, savedType, formLabel, codesLine, setOf, builtIn, DEFAULT_SETS } from "./public/formtypes.js";
+import { useSpecs, allSpecs, buildSpec, specsFor, specOf, fieldsOf, cleanData, formProblem, parseWording, formBlocks, answersOf, showValue, statusLine, NO_WORDING, NI, packSpecs, packFields, packValues } from "./public/provforms.js";
+import { readBlank, readBack, lostClauses } from "./formwords.js";
 import { actionOp, withPlans, actionState } from "./public/todo.js";
 import { personalOp } from "./public/planner.js";
 import { checkPhoto, currentPhoto, photoRequest } from "./public/photo.js";
@@ -41,7 +43,8 @@ import { sheetRoutes } from "./sheets.js";
 import { growthOp, teamRow, teamPage, WINDOWS } from "./public/outcomes.js";
 import { certChoices } from "./public/growthplus.js";
 import { checkSort } from "./sort.js";
-import { readFile as readSheet, autoMatch, takeSuggestions, columnsForAi, examples, checkRows, FIELDS, KINDS, norm, toDate } from "./sheetimport.js";
+import { checkPack, detector, wordsIn, marks, setFor, SURE } from "./formpack.js";
+import { readFile as readSheet, autoMatch, takeSuggestions, columnsForAi, examples, checkRows, FIELDS, KINDS, norm, toDate, textFrom } from "./sheetimport.js";
 import { SEED as SERVICE_SEED, cleanService, pickServices, topicOf, makeGuide, checkGuide, fallbackGuide, personFacts, clip, AREAS as SERVICE_AREAS, SESSION_TYPES, sessionType as visitType, TOPICS } from "./public/guide.js";
 import { seedStaff, staffOp, assignOp, teamUnder, keyWorkerOf, namedWorker, findStaff, canHold, whyNone, disableOp } from "./public/staff.js";
 import { TYPE_NAMES, typeInfo, SESSION_MODES, ENTRY_MODES, MISSED_MODES, DURATIONS, RMS_PROMPTS, modeOf, rmsDuration } from "./public/rmstypes.js";
@@ -67,9 +70,9 @@ import { raiseRequest, requestEvent, requestsFor, requestList, tenantState, batc
 import { linesOf, matchLines } from "./councillist.js";
 import { zipStream } from "./packzip.js";
 import { wholeFile, wholeCsv, wholePdfBlocks, coveredTo } from "./public/wholefile.js";
-import { makePdf } from "./public/pdfwrite.js";
+import { makePdf, canPrint } from "./public/pdfwrite.js";
 import { vendorFile, VENDOR_SHELL } from "./vendor.js";
-import { checkAgree } from "./public/agree.js";
+import { checkAgree, sigBytes } from "./public/agree.js";
 import { weekReport, mondayOf, lastWeek } from "./weekly.js";
 import { planOp, planView, planLine, activePlan } from "./public/staffplan.js";
 import { checkReview, saveReview, signOffReview, lateEntry, afterReview } from "./public/review.js";
@@ -135,7 +138,7 @@ const needsTwoStep = (a) => !!a.totp || a.twoStepRedo === true || required(whoOf
 // Form codes per provider: the latest saved set wins (see public/formtypes.js). Admins change them in Settings.
 store._formSets ??= [];
 useFormSets(store._formSets.at(-1));
-const allCodes = () => Object.keys(formSets().sets).map(codesLine).join(" | ");
+const allCodes = () => `${Object.keys(formSets().sets).map(codesLine).join(" | ")}. Two providers can use the same code for different forms: go by the form's title and what it says.`;
 // Demo only: one account per role, with fresh random passwords printed to this console on every start (never in the UI or the repo).
 if (DEMO) {
   store._demo = true; // marks this data folder as demo for good (see the check above)
@@ -245,11 +248,40 @@ const relink = (r) => { r.propertyId = db.links[r.id]; r.roomName = roomOf(r); c
 if (migrate(db, residents) | (DEMO && seedAgents(db.properties))) saveProps();
 residents.forEach(relink);
 const isArchived = (r) => !!peek[r.id]?.archived;
+// A provider's own forms (public/provforms.js). The auditor reads them and never signs or fills one in.
+const PROV_WRITERS = ["worker", "manager", "admin"];
+const wordsOf = (set, code) => (store._formWords ?? []).findLast((w) => w.set === set && w.code === code) ?? null;
+const packNow = () => { if (!store._formPack) return null; const { templates, maps, blanks, ...rest } = store._formPack; return rest; };
+// The provider's own blank PDFs, kept for each pack in DATA_DIR. A form for ending a licence is for managers and admins, like the form itself.
+const blankFile = (no, id) => join(DATA, "formpack", String(no), `${id}.pdf`);
+const codeOf = (set, t) => builtIn(set, t.code)?.code ?? t.code;
+const blankOf = (set, code, me) => { const t = store._formPack?.templates.find((x) => setFor(x.provider) === set && codeOf(set, x) === code); return t && store._formPack.blanks?.[t.id] && (!/terminat|\bnotice of\b/i.test(t.title) || me.role !== "worker") ? t : null; };
+// Where the answers go on the real page: only when its positions were checked, and nobody has added newer wording than the pack's.
+const realPage = (set, code, me) => { const t = blankOf(set, code, me), map = t && store._formPack.maps?.[t.id]; return map && wordsOf(set, code)?.pack ? { no: store._formPack.no, map } : null; };
+const provKey = (r, set, code, me) => `${r.id}|${set}|${code}|${me.name}`;
+// When anyone last worked on it: the list says "Started" to the whole team, the draft itself stays with its worker.
+const startedAt = (r, set, code) => Object.entries(store._provDrafts ?? {}).filter(([k]) => k.startsWith(provKey(r, set, code, { name: "" }))).map(([, d]) => d.at).sort().at(-1);
+const provDraft = (r, set, code, me) => store._provDrafts?.[provKey(r, set, code, me)] ?? null;
+// What the record already knows. Anything it does not know is left out, so its box stays blank.
+const provFill = (r) => {
+  const p = propOf(r), lines = (p?.address?.lines ?? []).filter(Boolean), street = lines.length ? lines : [p?.name].filter(Boolean), home = [...street, p?.address?.postcode].filter(Boolean).join(", ");
+  return Object.fromEntries(Object.entries({ name: r.name, dob: r.dob, moveIn: r.moveIn, building: home, address: [r.roomName, home].filter(Boolean).join(", "), postcode: p?.address?.postcode, agent: p?.managingAgent, room: r.roomName, street: lines.join(", ") || p?.name, roomStreet: [r.roomName, ...street].filter(Boolean).join(", ") }).filter(([, v]) => v));
+};
+// …for one form: some ask for the room or postcode in a box of its own (from).
+const fillFor = (spec, fill) => Object.fromEntries(fieldsOf(spec).map((x) => [x.key, fill[x.from ?? x.key]]).filter(([, v]) => v));
+// Ending someone's licence is for managers and admins (the auditor can read it).
+const mayOpen = (spec, me) => !spec.managers || ["manager", "admin", "auditor"].includes(me.role);
+const provSpec = (r, code, me) => { const spec = specOf(r.formSet, code) ?? bad("This form is not one of this resident's provider's forms."); if (!mayOpen(spec, me)) throw Object.assign(new Error("Only a manager or an admin can use this form."), { status: 403 }); return spec; };
+const providerName = (set) => formSets().sets[set]?.name ?? "";
+// Missed visits already on record. One moved to another day was not missed, so no letter is made from it.
+const missedVisits = (r) => byTime(allNotes(r)).filter((n) => isMissed(n) && n.attempt?.kind !== "moved").reverse().map((n) => ({ id: n.id, date: n.date, why: n.attempt?.kind === "declined" ? "They declined" : "No answer or did not come" }));
+// Width and height from a JPEG's own header.
+const jpegSize = (buf) => { for (let i = 2; i + 9 < buf.length && buf[i] === 0xff; i += 2 + buf.readUInt16BE(i + 2)) if (buf[i + 1] >= 0xc0 && buf[i + 1] <= 0xc2) return { h: buf.readUInt16BE(i + 5), w: buf.readUInt16BE(i + 7) }; return null; };
 const current = () => residents.filter((r) => !isArchived(r));
 // The stay of someone who moved out ends on their move-out date: audits and the evidence pack stop there.
 const endDay = (r) => store[r.id]?.archived?.date ?? todayIso();
 // Archived files are read-only. These routes only read, or are the audit, which still works for them.
-const OPEN_WHEN_ARCHIVED = new Set(["/api/unarchive", "/api/audit", "/api/ask", "/api/supportlog", "/api/requests/update"]); // councils ask for past tenants' records too
+const OPEN_WHEN_ARCHIVED = new Set(["/api/unarchive", "/api/audit", "/api/ask", "/api/supportlog", "/api/requests/update", "/api/provform/open"]); // councils ask for past tenants' records too
 // Demo residents can arrive with plan history in residents.json; it seeds their state once.
 for (const r of residents) if ((r.roadmap || r.plans) && !store[r.id]) Object.assign(state(r.id), { roadmap: r.roadmap ?? null, plans: r.plans ?? [] });
 // Adds a resident into a free room of a property. The room cap is checked on the server, whichever way the resident is added.
@@ -359,7 +391,7 @@ const proofOk = (id, p) => {
 };
 // Each file has a key; its folder and linked note come from the move/link events (see filemeta.js).
 const allProofs = (r) => [...r.proofs.map((p) => ({ ...p, key: `listed:${p.name}` })), ...(state(r.id).proofs ?? []).map((p) => ({ ...p, key: p.file, verified: proofOk(r.id, p) }))]
-  .map((p) => withEvents(p, state(r.id).fileEvents));
+  .map((p) => withEvents({ ...p, ...(staffOnly(p, r.formSet) && { staff: true }) }, state(r.id).fileEvents));
 // Record requests on one tenant, newest first (public/requests.js).
 const reqIndex = () => {
   if (reqIx) return reqIx;
@@ -385,7 +417,7 @@ const requestFile = (q, r, f) => {
 const formFiles = (r) => {
   const s = state(r.id), list = [...(s.assessments ?? []).flatMap((a) => a.files.map((f) => ({ ...f, date: a.date, status: "Read and confirmed" }))),
     ...(s.pendingForms?.files ?? []).map((f) => ({ ...f, date: s.pendingForms.date, status: "Read, waiting to be checked" }))];
-  return [...new Map(list.map((f) => [f.name, f])).values()].map((f) => withEvents({ key: `form:${f.name}`, name: f.name, file: f.name, folder: typeOf(f.kind) ?? "proof", code: f.code ?? "", date: f.date, status: f.status,
+  return [...new Map(list.map((f) => [f.name, f])).values()].map((f) => withEvents({ key: `form:${f.name}`, name: f.name, file: f.name, folder: savedType(f.kind) ?? "proof", code: f.code ?? "", date: f.date, status: f.status, known: f.known, extra: f.extra, covers: f.covers, staff: staffOnly(f, r.formSet) || undefined,
     type: /\.pdf$/i.test(f.name) ? "application/pdf" : /\.png$/i.test(f.name) ? "image/png" : "image/jpeg" }, s.fileEvents));
 };
 // Profile photos: kept apart from Proofs, never overwritten (wx). The photo log is append-only (see public/photo.js).
@@ -685,6 +717,40 @@ function twoStepCode(a, check) {
 }
 
 const RES_PAGE = 100; // residents per page of GET /api/residents: well under a megabyte, even for files with many notes
+// Proof upload: stamped by the server with date, time and uploader, fingerprinted (SHA-256), never overwritten.
+// hit: which provider's form it is, when that is sure (formpack.js). A folder a person picked stays; "Proofs" is only the starting choice.
+const fileProof = (r, b, hit = null) => {
+  const by = String(b.by || "").trim(), name = String(b.name || "file").replace(/[^\w. -]+/g, "_").slice(-80);
+  if (!by) bad("Add your name.");
+  if (!["application/pdf", "image/png", "image/jpeg", "image/webp", DOCX].includes(b.type)) bad(`${name}: upload a PDF, a Word file (.docx), or a PNG, JPEG or WebP image.`);
+  if (typeof b.data !== "string" || b.data.length * 0.75 > 10e6) bad(`${name} is over 10 MB.`);
+  if (b.noteId && !allNotes(r).some((n) => n.id === b.noteId)) bad("That session is not on file.");
+  const s = state(r.id), at = new Date().toISOString(), bytes = Buffer.from(b.data, "base64");
+  const takenAt = b.takenAt ? offlineStamp(b.takenAt, new Date(Date.now() - SESSION_RULES.lateEntryHours * 36e5).toISOString()) : null; // taken with no signal, sent later
+  const file = `${at.replace(/[:.]/g, "-")}-${name}`;
+  mkdirSync(PROOF_DIR(r.id), { recursive: true });
+  writeFileSync(join(PROOF_DIR(r.id), file), bytes, { flag: "wx" }); // wx: fail rather than overwrite
+  const picked = typeOf(b.folder, r.formSet ?? "") ?? "proof", folder = hit && !b.checked && picked === "proof" ? hit.type : picked;
+  const proof = { name, file, type: b.type, date: (takenAt ?? at).slice(0, 10), uploadedAt: at, ...(takenAt && { takenAt }), by, noteId: b.noteId || null, risk: String(b.risk || ""), sha256: sha256(bytes), duringAudit: !!s.audit, folder, ...marks(hit, folder) };
+  (s.proofs ??= []).push(proof);
+  save();
+  return proof;
+};
+// Which provider's form an upload is, from its own words and the form pack in Settings. null when there is no pack, or it is not sure.
+let findForm = null;
+// Risks and goals read from a form go into the plan the resident sees, so a staff-only form is never read there.
+const notShared = (files, set) => { const f = files.find((x) => staffOnly({ ...x, staff: x.hit?.staff, known: x.hit }, set)); if (f) bad(`${f.name} is for staff eyes only. It is not read here, because the resident sees their plan. Take it out, then add it in Files.`); };
+const usePack = () => {
+  const all = store._formPack?.templates ?? [], specs = {};
+  findForm = all.length ? detector(all) : null;
+  for (const [set, { forms }] of Object.entries(DEFAULT_SETS)) {
+    const mine = forms.flatMap((f) => { const t = f.job && all.find((x) => setFor(x.provider) === set && builtIn(set, x.code) === f); return t ? [buildSpec(t, set, wordsOf(set, f.code)?.text)] : []; });
+    if (mine.length) specs[set] = mine;
+  }
+  useSpecs(specs);
+};
+usePack();
+const spot = async (f, maxPages) => { const hit = findForm && findForm(await wordsIn(f, maxPages), f.name); return hit?.confidence >= SURE ? hit : null; };
 const routes = {
   // Sign-in. The cookie holds only a random token; who someone is and their role are looked up on the server.
   "POST /api/login": (_, b, __, ___, res) => {
@@ -894,28 +960,12 @@ const routes = {
     return { steps: ai.suggestedSteps.filter((x) => x.basis?.trim() && flat(n.text).includes(flat(x.basis).trim()))
       .map((x) => ({ text: x.basis.trim().replace(/^./, (c) => c.toUpperCase()), who: x.who && flat(n.text).includes(flat(x.who)) ? x.who : "", due: dueOf(x.basis, n.date) })) };
   },
-  // Proof upload: stamped by the server with date, time and uploader, fingerprinted (SHA-256), never overwritten.
-  "POST /api/proofs": (r, b) => {
-    const by = String(b.by || "").trim(), name = String(b.name || "file").replace(/[^\w. -]+/g, "_").slice(-80);
-    if (!by) bad("Add your name.");
-    if (!["application/pdf", "image/png", "image/jpeg", "image/webp"].includes(b.type)) bad(`${name}: upload a PDF, or a PNG, JPEG or WebP image.`);
-    if (typeof b.data !== "string" || b.data.length * 0.75 > 10e6) bad(`${name} is over 10 MB.`);
-    if (b.noteId && !allNotes(r).some((n) => n.id === b.noteId)) bad("That session is not on file.");
-    const s = state(r.id), at = new Date().toISOString(), bytes = Buffer.from(b.data, "base64");
-    const takenAt = b.takenAt ? offlineStamp(b.takenAt, new Date(Date.now() - SESSION_RULES.lateEntryHours * 36e5).toISOString()) : null; // taken with no signal, sent later
-    const file = `${at.replace(/[:.]/g, "-")}-${name}`;
-    mkdirSync(PROOF_DIR(r.id), { recursive: true });
-    writeFileSync(join(PROOF_DIR(r.id), file), bytes, { flag: "wx" }); // wx: fail rather than overwrite
-    const proof = { name, file, type: b.type, date: (takenAt ?? at).slice(0, 10), uploadedAt: at, ...(takenAt && { takenAt }), by, noteId: b.noteId || null, risk: String(b.risk || ""), sha256: sha256(bytes), duringAudit: !!s.audit, folder: typeOf(b.folder) ?? "proof" };
-    (s.proofs ??= []).push(proof);
-    save();
-    return proof;
-  },
+  "POST /api/proofs": async (r, b) => fileProof(r, b, await spot(b)),
   // The tenant agrees their support plan or a material sheet (public/agree.js). The signature is kept as a proof (stamped,
   // fingerprinted, never overwritten); choosing not to sign is kept with the reason. Append-only, with the worker's name.
   "POST /api/agree": (r, b, _, me) => {
     const a = checkAgree(b), at = new Date().toISOString();
-    const proof = a.png && routes["POST /api/proofs"](r, { by: me.name, name: `Signature - ${a.label.replace(/[^\w -]+/g, "")} - ${at.slice(0, 10)}.png`, type: "image/png", data: a.png.toString("base64"), folder: "proof" });
+    const proof = a.png && fileProof(r, { by: me.name, name: `Signature - ${a.label.replace(/[^\w -]+/g, "")} - ${at.slice(0, 10)}.png`, type: "image/png", data: a.png.toString("base64"), folder: "proof" });
     const rec = { what: a.what, label: a.label, name: a.name, at, by: me.name, ...(proof ? { file: proof.file } : { declined: true, reason: a.reason }) };
     (state(r.id).agreements ??= []).push(rec);
     save();
@@ -984,7 +1034,8 @@ const routes = {
     return { materials: list };
   },
   // Form codes per provider (see public/formtypes.js). Admins add or rename codes; each save is kept with who and when.
-  "GET /api/form-sets": () => ({ ...formSets(), log: store._formSets.slice(-5).map(({ by, at }) => ({ by, at })) }),
+  // fill: which forms can be filled in here (from the form pack): their names only.
+  "GET /api/form-sets": () => ({ ...formSets(), fill: Object.fromEntries(Object.entries(allSpecs()).map(([set, l]) => [set, l.map(({ code, title, when, kind, managers }) => ({ code, title, when, kind, managers }))])), log: store._formSets.slice(-5).map(({ by, at }) => ({ by, at })) }),
   "POST /api/form-sets": (_, b, __, who) => {
     if (who.role !== "admin") bad("Only an admin can change form codes.");
     const cfg = checkSets(b);
@@ -993,6 +1044,138 @@ const routes = {
     residents.forEach((r) => applyForms(r));
     save();
     return formSets();
+  },
+  // The wording of a provider's blank forms (public/provforms.js): private, so it is kept here and never in the code. Each upload is a new
+  // version; the old ones stay, because signed forms name the version they were signed with. add: false is a look before adding it.
+  "GET /api/form-words": () => ({ forms: Object.entries(allSpecs()).flatMap(([set, l]) => l.map((s) => ({ set, setName: formSets().sets[set]?.name ?? set, code: s.code, title: s.title, clauses: !realPage(set, s.code, { role: "admin" }) && lostClauses(wordsOf(set, s.code)?.text ?? ""), versions: (store._formWords ?? []).filter((w) => w.set === set && w.code === s.code).map(({ version, name, by, at }) => ({ version, name, by, at })) }))) }),
+  "POST /api/form-words": (_, b, __, me) => {
+    const spec = specOf(b.set, b.code) ?? bad(allSpecs()[b.set] ? "Pick which form this is." : "Add the form pack first."), buf = Buffer.from(String(b.data ?? ""), "base64"), name = String(b.name ?? "").replace(/[^\w. -]+/g, "_").slice(-80);
+    const text = readBlank(spec, name, buf), last = wordsOf(b.set, b.code);
+    if (!b.add) return { text, same: last?.text === text, ...readBack(spec, text) };
+    if (last?.text === text) bad(`This is the same wording as version ${last.version}, so nothing was added.`);
+    const w = { set: b.set, code: b.code, version: (last?.version ?? 0) + 1, text, name, sha256: sha256(buf), by: me.name, at: new Date().toISOString() };
+    (store._formWords ??= []).push(w);
+    usePack();
+    save();
+    return { version: w.version };
+  },
+  // The form pack (formpack.js): every provider's blank forms at once. The newest pack is used; its wording is added as new versions, like one
+  // form at a time, and a form whose wording came from its own Word file keeps that. add: false is a look before adding it.
+  "GET /api/form-pack": () => ({ pack: packNow() }),
+  "POST /api/form-pack": (_, b, __, me) => {
+    const files = (Array.isArray(b.files) ? b.files.slice(0, 11) : []).map((f) => ({ name: String(f?.name ?? "").replace(/[^\w. -]+/g, "_").slice(-80), buf: Buffer.from(String(f?.data ?? ""), "base64") }));
+    const p = checkPack(files), at = new Date().toISOString(), version = (store._formPack?.no ?? 0) + 1, kept = [], fresh = [];
+    for (const t of p.templates) {
+      const set = setFor(t.provider), code = builtIn(set, t.code)?.code ?? t.code, text = p.words[t.id], last = wordsOf(set, code);
+      if (!text || last?.text === text) continue;
+      if (last && !last.pack) kept.push(`${t.provider} ${code}`);
+      else fresh.push({ set, code, version: (last?.version ?? 0) + 1, text, name: `Form pack ${version}`, pack: version, by: me.name, at });
+    }
+    // Forms filled in here that keep Pathway's own layout: no PDF in the pack, or its positions are not checked.
+    const plain = p.templates.filter((t) => ["form", "prose"].includes(t.kind) && p.words[t.id] && !["read", undefined].includes(builtIn(setFor(t.provider), t.code)?.job) && !p.maps[t.id]).map((t) => `${t.provider} ${t.code}`), pages = { pdfs: Object.keys(p.pdfs).length, checked: Object.keys(p.maps).length, plain };
+    const count = Object.entries(Object.groupBy(p.templates, (t) => t.provider)).map(([name, l]) => ({ name, forms: l.length }));
+    if (!b.add) return { name: p.name, version: p.version, count, missing: p.missing, kept, changed: fresh.length, pages };
+    const rec = { no: version, name: p.name, version: p.version, by: me.name, at, files: files.map((f) => ({ name: f.name, sha256: sha256(f.buf) })), missing: p.missing, count, pages };
+    if (pages.pdfs) mkdirSync(join(DATA, "formpack", String(version)), { recursive: true });
+    for (const [id, buf] of Object.entries(p.pdfs)) writeFileSync(blankFile(version, id), buf);
+    store._formPack = { ...rec, templates: p.templates, maps: p.maps, blanks: Object.fromEntries(Object.entries(p.pdfs).map(([id, buf]) => [id, sha256(buf)])) };
+    (store._formPackLog ??= []).push(rec);
+    (store._formWords ??= []).push(...fresh);
+    usePack();
+    save();
+    return { pack: packNow() };
+  },
+  // A provider's own forms for one resident. No code: the list. With a code: the form, what the record already knows, and this worker's draft.
+  "POST /api/provform/open": (r, b, _, me) => {
+    const set = r.formSet, recs = state(r.id).provForms ?? [], write = PROV_WRITERS.includes(me.role) && !isArchived(r);
+    // The form filler: pick a provider, type each detail once. Filled in from the record, then from this worker's own drafts.
+    if (b.all) {
+      const to = packSpecs(b.set).length ? b.set : packSpecs(set).length ? set : Object.keys(allSpecs())[0] ?? "", fill = provFill(r), typed = {};
+      for (const { id, x, codes } of packFields(packSpecs(to))) for (const k of [x.key, `${x.key}_d`]) { const v = (write && to === set && codes.map((c) => provDraft(r, set, c, me)?.data.v[k]).find(Boolean)) || fill[k === x.key ? x.from ?? k : k]; if (v) typed[k === x.key ? id : `${id}_d`] = v; }
+      return { write, set: to, own: to === set, sets: Object.keys(allSpecs()).map((id) => ({ id, name: providerName(id) })), typed, me: me.name, specs: packSpecs(to), real: Object.fromEntries(packSpecs(to).map((s) => [s.code, realPage(to, s.code, me)]).filter(([, x]) => x)),
+        forms: packSpecs(to).map((s) => ({ code: s.code, title: s.title, when: s.when, words: !!wordsOf(to, s.code), n: to === set ? recs.filter((x) => x.code === s.code && x.set === set).length : 0 })) };
+    }
+    if (!b.code) return { setName: providerName(set), noPack: !store._formPack && !!DEFAULT_SETS[set]?.forms.some((f) => f.job), rows: specsFor(r).filter((s) => mayOpen(s, me)).map((s) => { const mine = recs.filter((x) => x.code === s.code && x.set === set), last = mine.at(-1); return { code: s.code, title: s.title, when: s.when, kind: s.kind, managers: s.managers, words: !!wordsOf(set, s.code), status: s.kind === "read" ? "For staff to read" : statusLine(last, startedAt(r, set, s.code)), file: last?.file ?? "", n: mine.length, blank: !!blankOf(set, s.code, me) }; }), write,
+      blanks: (store._formPack?.templates ?? []).filter((t) => setFor(t.provider) === set && blankOf(set, codeOf(set, t), me) && !specOf(set, codeOf(set, t))).map((t) => ({ code: codeOf(set, t), title: t.title, staff: !!builtIn(set, t.code)?.staff })) };
+    const spec = provSpec(r, b.code, me), words = wordsOf(set, spec.code), draft = write ? provDraft(r, set, spec.code, me) : null, records = recs.filter((x) => x.code === spec.code && x.set === set).map((x) => ({ ...x, answers: store._provAnswers?.[`${r.id}|${x.file}`] ?? [] }));
+    // A new version starts from the last answers, but every line and choice is confirmed again.
+    const again = draft && records.at(-1)?.at >= draft.at;
+    return { set, setName: providerName(set), code: spec.code, spec, write, real: realPage(set, spec.code, me), blank: !!blankOf(set, spec.code, me), me: me.name, words: words && { version: words.version, text: words.text, by: words.by, at: words.at }, fill: fillFor(spec, provFill(r)), missed: spec.missed ? missedVisits(r) : [], records,
+      draft: draft && { at: draft.at, data: { ...draft.data, ...(again && { rows: [], checks: [], choice: null }) } } };
+  },
+  // The form filler: each picked form filled in (the page puts them in one zip), to print and sign by hand. Nothing is filed or marked signed. What was typed
+  // (never the National Insurance number) becomes this worker's draft of each form, so signing on screen later needs no typing.
+  "POST /api/provform/pack": async (r, b, _, me) => {
+    const specs = packSpecs(b.set).filter((s) => Array.isArray(b.codes) && b.codes.includes(s.code)), own = b.set === r.formSet, at = new Date().toISOString(), provider = providerName(b.set);
+    if (!specs.length) bad("Tick at least one form.");
+    const made = specs.map((spec) => {
+      const words = wordsOf(b.set, spec.code) ?? bad(`${spec.code}: ${NO_WORDING(provider)}`), data = cleanData(spec, { v: packValues(packSpecs(b.set), spec.code, b.typed) });
+      const real = realPage(b.set, spec.code, me), lost = !real && fieldsOf(spec).find((x) => !canPrint(showValue(x, data.v))), problem = formProblem(spec, parseWording(spec, words.text), data, true);
+      if (problem || lost) bad(`${spec.code} ${spec.title}. ${problem || `"${lost.label}" has letters the PDF can't print. Type it in English letters.`}`);
+      const name = `${spec.code} ${spec.title} - ${proofSafe(r.name)}.pdf`;
+      if (real) return { spec, data, file: { name, code: spec.code, no: real.no, v: { ...data.v, worker: me.name } } }; // the browser writes it on the provider's own page
+      const pdf = makePdf(formBlocks(spec, words.text, { ...data, v: { ...data.v, worker: me.name } }, { resident: r.name, room: r.room, keyWorker: r.worker, provider, worker: me.name, at, paper: true }), `${spec.code} - ${r.name} - not signed`);
+      return { spec, data, file: { name, data: Buffer.from(pdf).toString("base64") } };
+    });
+    if (own) for (const { spec, data } of made) if (!(state(r.id).provForms ?? []).some((x) => x.code === spec.code && x.set === b.set)) {
+      const key = provKey(r, b.set, spec.code, me), old = store._provDrafts?.[key]?.data;
+      (store._provDrafts ??= {})[key] = { at, data: { ...old, ...cleanData(spec, { ...old, v: data.v }, { draft: true }) } };
+    }
+    routes["POST /api/export-log"](r, { format: "zip", what: `${provider} forms filled in, not signed: ${specs.map((s) => s.code).join(", ")}` }, null, me); // saves too
+    return { name: `${proofSafe(r.name)} - ${provider} forms - ${todayIso()}.zip`, files: made.map((m) => m.file) };
+  },
+  // Kept here like the other drafts, for this worker only, and never with the National Insurance number (cleanData).
+  "POST /api/provform/draft": (r, b, _, me) => {
+    const set = r.formSet, spec = provSpec(r, b.code, me);
+    if (spec.kind === "read" || !wordsOf(set, spec.code)) bad(NO_WORDING(providerName(set)));
+    const at = new Date().toISOString();
+    (store._provDrafts ??= {})[provKey(r, set, spec.code, me)] = { at, data: cleanData(spec, b.data, { draft: true }) };
+    save();
+    return { at };
+  },
+  // Sign it (or say they chose not to), complete it, or make the letter: the PDF is made here, from the wording kept here, and filed as a proof.
+  // Nothing already filed is changed: doing it again adds a new version.
+  "POST /api/provform/sign": (r, b, _, me) => {
+    const set = r.formSet, spec = provSpec(r, b.code, me), words = wordsOf(set, spec.code);
+    if (spec.kind === "read") bad("This one is for staff to read. There is nothing to sign.");
+    if (!words) bad(NO_WORDING(providerName(set)));
+    if (b.version !== words.version) throw Object.assign(new Error("The wording of this form has changed since you opened it. Open it again and read the new wording first."), { status: 409 });
+    const real = realPage(set, spec.code, me);
+    if ((real?.no ?? 0) !== (b.page?.no ?? 0)) throw Object.assign(new Error("The form pack has changed since you opened this form. Open it again and check the page first."), { status: 409 });
+    const data = cleanData(spec, b.data), declined = spec.kind === "sign" && !!b.declined, reason = String(b.reason ?? "").replace(NI, "").replace(/\s+/g, " ").trim().slice(0, 300), signer = String(b.name ?? "").replace(/\s+/g, " ").trim().slice(0, 80), at = new Date().toISOString();
+    // Not signing is always possible, whatever is still blank.
+    const problem = declined ? !reason && "Say why they chose not to sign." : formProblem(spec, parseWording(spec, words.text), data);
+    if (problem) bad(problem);
+    if (spec.kind === "sign" && !declined) { if (!signer) bad("Add the name of the person signing."); if (!b.read) bad("Tick that they have read all of it, or had it read to them, before they sign."); }
+    const pic = spec.kind === "sign" && !declined ? sigBytes(b.image, 0xffd8ff) : null, size = pic && jpegSize(pic);
+    if (pic && !size) bad("The signature did not come through. Ask them to sign again.");
+    if (spec.missed) {
+      const seen = missedVisits(r), picked = [...new Set(data.missed)].map((id) => seen.find((n) => n.id === id)).filter(Boolean).sort((x, y) => x.date.localeCompare(y.date));
+      if (picked.length !== spec.missed || new Set(picked.map((n) => n.date)).size !== spec.missed) bad(spec.missed === 1 ? "Pick the missed visit this letter is about. It must be on record first." : `Pick ${spec.missed === 2 ? "two" : "three"} missed visits on different days. They must be on record first.`);
+      data.v.missed = picked.map((n) => n.date).join(",");
+      data.missed = picked.map((n) => n.id);
+    }
+    if (spec.kind === "letter" && !b.checked) bad("Tick that you have checked if something is wrong before you make this letter.");
+    const lost = [...(real ? [] : fieldsOf(spec)).filter((x) => !canPrint(showValue(x, data.v))).map((x) => x.label), !canPrint(signer) && "Name of the person signing", !canPrint(reason) && "Why not"].find(Boolean);
+    if (lost) bad(`"${lost}" has letters the PDF can't print. Type it in English letters.`);
+    Object.assign(data.v, { today: todayIso(), worker: me.name });
+    // The provider's own pages, with the answers drawn on them by the worker's browser. What was typed is checked here and kept beside them.
+    const shots = real ? (Array.isArray(b.page.shots) ? b.page.shots.slice(0, 80) : []).map((x) => { const img = /^[A-Za-z0-9+/=]+$/.test(x) ? Buffer.from(x, "base64") : Buffer.alloc(0); return { img, full: true, ...(img[0] === 0xff && img[1] === 0xd8 && jpegSize(img)) }; }) : null;
+    if (shots && (shots.length < real.map.pages || shots.some((x) => !x.w || !x.h))) bad("The form's pages did not come through. Try again.");
+    if (shots && ["today", "missed"].some((k) => b.data?.v?.[k] && data.v[k] !== b.data.v[k])) throw Object.assign(new Error("Something on this page has changed since you opened it. Open it again and check the page first."), { status: 409 });
+    const n = (state(r.id).provForms ?? []).filter((x) => x.code === spec.code && x.set === set).length + 1, status = declined ? "declined" : { sign: "signed", worker: "done", letter: "made" }[spec.kind];
+    const pdf = makePdf([...(shots ?? []), ...formBlocks(spec, words.text, data, { real: !!real, resident: r.name, room: r.room, keyWorker: r.worker, provider: providerName(set), worker: me.name, at, n, wordVersion: words.version, wordBy: words.by, wordAt: words.at, signer, declined, reason, jpeg: pic, ...size })],
+      `${spec.code} - ${r.name} - ${declined ? "chose not to sign" : status} ${at.slice(0, 10)}`);
+    const proof = fileProof(r, { by: me.name, name: `${spec.code} ${spec.title}${n > 1 ? ` v${n}` : ""}${declined ? " - not signed" : ""} - ${at.slice(0, 10)}.pdf`, type: "application/pdf", data: Buffer.from(pdf).toString("base64"), folder: spec.code });
+    // extra: in the right folder, but not the signed paper the file still needs (filemeta.js missing).
+    Object.assign(proof, { form: spec.code, ...((declined || !spec.counts) && { extra: true }) });
+    const rec = { set, code: spec.code, title: spec.title, status, at, by: me.name, n, file: proof.file, words: words.version, ...(real && { pack: real.no }), ...(pic && { name: signer }), ...(declined && { reason }), ...(spec.missed && { missed: data.missed }) };
+    (state(r.id).provForms ??= []).push(rec);
+    const answers = (store._provAnswers ??= {})[`${r.id}|${rec.file}`] = answersOf(spec, words.text, data); // apart from the resident, so no list, copy or AI prompt carries them
+    const key = provKey(r, set, spec.code, me);
+    if (spec.many) delete store._provDrafts?.[key]; else (store._provDrafts ??= {})[key] = { at, data: cleanData(spec, b.data, { draft: true }) };
+    save();
+    return { ...rec, answers };
   },
   // A managing agent gets only the properties they manage. Rooms show who is in them only where this person may see that tenant.
   // Tenants are grouped by property once (with thousands of tenants, filtering them all again for each property took seconds).
@@ -1117,7 +1300,7 @@ const routes = {
     if (!e.from && r.workerWas) e.from = r.workerWas; // the history says who it was, e.g. someone who has left
     setWorkers(); save(); return e;
   },
-  "POST /api/archive": (r, b) => { archive(state(r.id), r, b, todayIso()); save(); return { ok: true }; },
+  "POST /api/archive": (r, b) => { archive(state(r.id), r, b, todayIso()); for (const k of Object.keys(store._provDrafts ?? {})) if (k.startsWith(`${r.id}|`)) delete store._provDrafts[k]; /* unfinished provider forms: the signed PDFs stay */ save(); return { ok: true }; },
   "POST /api/unarchive": (r, b) => { unarchive(state(r.id), r, propOf(r), current(), b); save(); return { ok: true }; },
   "POST /api/residents": (_, b) => ({ id: createResident(b).id }),
   // Bulk import from a spreadsheet (sheetimport.js): read (match columns), check (nothing saved), run. The file comes with each step; nothing is kept.
@@ -1182,14 +1365,14 @@ const routes = {
       if (!store._settings.dpiaSignedOff) bad("Reading forms with AI is off until the DPIA is signed off. An admin records that in Settings.");
       const r = residents.find((x) => x.id === b.rid);
       if (!r || !me.see(r)) throw Object.assign(new Error(NOT_YOURS), { status: 403 });
-      const files = allProofs(r).filter((p) => p.source === RM_SOURCE && ["needs", "risk", "plan"].includes(p.folder) && ["application/pdf", "image/png", "image/jpeg"].includes(p.type)).slice(0, MAX_FORMS)
+      const files = allProofs(r).filter((p) => p.source === RM_SOURCE && ["needs", "risk", "plan"].includes(p.folder) && !p.staff && ["application/pdf", "image/png", "image/jpeg"].includes(p.type)).slice(0, MAX_FORMS)
         .map((p) => ({ kind: p.folder, name: p.name, type: p.type, data: readFileSync(join(PROOF_DIR(r.id), p.file)).toString("base64") }));
       if (!files.length) bad(`${r.name} has no imported needs assessment, risk assessment or support plan to read.`);
       await routes["POST /api/forms"](r, { files });
       return { ok: true, rid: r.id };
     }
     // The residents export: read, matched and checked by the spreadsheet import (sheetimport.js). Unknown headings stay unmatched: no AI here.
-    const people = residents.filter((r) => me.see(r)).map((r) => ({ key: `r:${r.id}`, name: r.name, rmId: state(r.id).roomMatchId ?? "", room: r.room, roomName: r.roomName, status: "existing" }));
+    const people = residents.filter((r) => me.see(r)).map((r) => ({ key: `r:${r.id}`, name: r.name, rmId: state(r.id).roomMatchId ?? "", room: r.room, roomName: r.roomName, status: "existing", formSet: r.formSet ?? "" }));
     if (b.residents?.data) {
       const read = readSheet(Buffer.from(String(b.residents.data), "base64"), String(b.residents.name ?? "").slice(0, 120));
       // A RoomMatch ID column ("Tenant ID") is kept for matching the notes, never taken as the name.
@@ -1200,12 +1383,13 @@ const routes = {
         const rmId = idCol >= 0 ? read.rows.find((x) => x.n === row.row)?.cells[idCol] ?? "" : "", old = row.status === "existing" && people.find((x) => x.key === `r:${row.data.id}`);
         if (old) { Object.assign(old, { fromExport: true, rmId: old.rmId || rmId, label: `${row.label} (row ${row.row})` }); continue; }
         const why = row.status === "existing" ? ["Already on Pathway, in a caseload you cannot see."] : row.reasons;
-        people.push({ key: `n:${row.row}`, name: row.values.name || `Row ${row.row}`, rmId, room: row.values.room, status: why.length ? "problem" : "new", fromExport: true, label: `${row.label || row.values.name} (row ${row.row})`, problems: [...why, ...(row.warnings ?? [])], data: row.data });
+        people.push({ key: `n:${row.row}`, name: row.values.name || `Row ${row.row}`, rmId, room: row.values.room, status: why.length ? "problem" : "new", fromExport: true, label: `${row.label || row.values.name} (row ${row.row})`, problems: [...why, ...(row.warnings ?? [])], data: row.data, formSet: db.properties.find((x) => x.id === row.data?.propertyId)?.formSet ?? "" });
       }
     }
-    const text = (f) => { const buf = Buffer.from(String(f.data ?? ""), "base64"), utf = buf.toString("utf8"); return utf.includes("\uFFFD") ? buf.toString("latin1") : utf; };
+    const text = (f) => textFrom(Buffer.from(String(f.data ?? ""), "base64"));
     const logs = readLogs(arr(b.logs).map((f) => ({ name: String(f.name ?? "log.csv").slice(-120), text: text(f), for: String(f.for ?? "") })));
     const docs = readDocs(arr(b.docs));
+    for (const d of docs) if (d.data) d.hit = await spot(d, 3); // the first pages are enough, and there can be hundreds
     const live = (key) => residents.find((r) => `r:${r.id}` === key);
     const onFile = Object.fromEntries(people.filter((p) => p.status === "existing").map((p) => [p.key, allNotes(live(p.key))]));
     const docsOnFile = Object.fromEntries(people.filter((p) => p.status === "existing").map((p) => [p.key, allProofs(live(p.key)).map((x) => x.sha256).filter(Boolean)]));
@@ -1231,7 +1415,7 @@ const routes = {
         if (x.action !== "import") { did(r.name, itemName(x), "skipped", x.why); continue; }
         try {
           if (x.line) { s.notes.push(importedNote(x, me.name, at)); notes++; }
-          else { const proof = routes["POST /api/proofs"](r, { by: me.name, name: x.name, type: x.type, data: x.data, folder: x.folder }); proof.source = RM_SOURCE; files++; }
+          else { const proof = fileProof(r, { by: me.name, name: x.name, type: x.type, data: x.data, folder: x.folder, checked: true }, x.hit); proof.source = RM_SOURCE; files++; }
           did(r.name, itemName(x), "added", x.line ? "" : `Filed in ${folderName(x.folder, r.formSet)}`);
         } catch (e) { did(r.name, itemName(x), "skipped", e.message); }
       }
@@ -1249,16 +1433,20 @@ const routes = {
   // Drop-anything sorter: the AI suggests whose file, which folder and a name. Nothing is stored until the worker files it through /api/proofs.
   "POST /api/sort": async (_, b, __, me) => {
     const f = b.file ?? {}, name = String(f.name ?? "file").slice(-120);
-    if (!["application/pdf", "image/png", "image/jpeg", "image/webp"].includes(f.type)) bad(`${name}: upload a PDF, or a PNG, JPEG or WebP image.`);
+    if (!["application/pdf", "image/png", "image/jpeg", "image/webp", DOCX].includes(f.type)) bad(`${name}: upload a PDF, a Word file (.docx), or a PNG, JPEG or WebP image.`);
     if (typeof f.data !== "string" || f.data.length * 0.75 > 10e6) bad(`${name} is over 10 MB.`);
-    const people = current().filter((r) => me.see(r));
+    const people = current().filter((r) => me.see(r)), hit = await spot({ ...f, name });
+    // The AI can't open a Word file, so it is not sent: the form is known from its words, and the worker picks whose it is.
+    if (f.type === DOCX) return checkSort({ reason: "A Word file. Pick who it belongs to.", warnings: [] }, { name }, people, todayIso(), hit);
     const ai = await ask("SORT", `RESIDENTS: ${people.map((r) => r.name).join("; ")}\nFORM CODES: ${allCodes()}\nFILE NAME: ${name}`, [{ type: f.type, data: f.data }]);
-    return checkSort(ai, { name }, people, todayIso());
+    return checkSort(ai, { name }, people, todayIso(), hit);
   },
   "POST /api/intake/read": async (_, b) => {
     checkUpload(b.files);
     for (const [k, v] of intakes) if (Date.now() - v.at > 36e5) intakes.delete(k);
     const token = randomUUID(), files = b.files.map((f) => ({ kind: typeOf(f.kind) ?? "", name: String(f.name ?? "form").slice(-120), type: f.type, data: f.data }));
+    for (const f of files) f.hit = await spot(f);
+    notShared(files);
     const intake = { at: Date.now(), files, read: null, checks: null };
     intakes.set(token, intake);
     try {
@@ -1375,18 +1563,20 @@ const routes = {
   },
   // Upload signed forms from any provider (PDF or photo). The AI decides what each one is from its content, code checks it, the worker confirms.
   "POST /api/forms": async (r, b) => {
-    const files = (Array.isArray(b.files) ? b.files : []).map((f) => ({ kind: typeOf(f.kind) ?? "", name: String(f.name ?? "form").slice(-120), type: f.type, data: f.data }));
+    const files = (Array.isArray(b.files) ? b.files : []).map((f) => ({ kind: typeOf(f.kind, r.formSet ?? "") ?? "", name: String(f.name ?? "form").slice(-120), type: f.type, data: f.data }));
     if (!files.length || files.length > MAX_FORMS) bad(`Choose one to ${MAX_FORMS} forms to upload.`);
     for (const f of files) {
       if (!["application/pdf", "image/png", "image/jpeg"].includes(f.type)) bad(`${f.name}: upload a PDF, or a PNG or JPEG photo.`);
       if (typeof f.data !== "string" || f.data.length * 0.75 > 10e6) bad(`${f.name} is over 10 MB.`);
+      f.hit = await spot(f);
     }
+    notShared(files, r.formSet);
     // The real model sees only the name and move-in on file, so it cannot copy scores from the file instead of the forms.
     const onFile = { name: r.name, moveIn: r.moveIn, ...(MOCK && { risks: r.risks }) };
     // Could not be read: remembered, so Today says so until the forms are read or a newer assessment is on file.
     const read = await ask("READDOCS", `ON FILE: ${JSON.stringify(onFile)}\nFORM CODES: ${codesLine(r.formSet)}\nUploads, in order: ${files.map((f) => f.name).join(", ")}.`, files)
       .catch((e) => { state(r.id).formsUnread = { date: todayIso(), names: files.map((f) => f.name) }; save(); throw e; });
-    settleRead(files, read);
+    settleRead(files, read, r.formSet ?? "");
     const date = todayIso(), s = state(r.id);
     s.formsUnread = null;
     s.pendingForms = { date, files: fileForms(join(DATA, "uploads", r.id), files, date), read, ...checkForms(read, r, date) };
@@ -1401,14 +1591,14 @@ const routes = {
       const planDate = p.read.documents.find((d) => d.type === "risk")?.date || p.date;
       s.baseline ??= r.risks;
       // Only the forms uploaded replace what is on file: a support plan on its own keeps the risks, and the reverse.
-      const has = (t) => p.read.documents.some((d) => typeOf(d.type ?? d.kind) === t), last = s.assessments?.at(-1);
+      const has = (t) => p.read.documents.some((d) => savedType(d.type ?? d.kind) === t), last = s.assessments?.at(-1);
       (s.assessments ??= []).push({
         date: p.date, files: p.files, problems: p.problems.length, riskForm: has("risk"), goals: has("plan") ? p.read.goals : last?.goals ?? r.goals ?? [],
         risks: has("risk") ? p.read.risks.filter((k) => Number.isInteger(k.score) && k.score >= 1 && k.score <= 10)
           .map((k) => ({ name: k.name, score: k.score, ...(k.original && { original: k.original }), plan: k.plan.trim() ? planDate : null, planText: k.plan.trim() })) : last?.risks ?? r.risks,
       });
       applyForms(r);
-      if (p.files.some((f) => ["risk", "plan"].includes(typeOf(f.kind)))) archivePlan(r); // new review forms start a new plan
+      if (p.files.some((f) => ["risk", "plan"].includes(savedType(f.kind)))) archivePlan(r); // new review forms start a new plan
     }
     s.pendingForms = null;
     save();
@@ -1537,7 +1727,7 @@ const routes = {
     state(r.id).notes.push({ date, created: todayIso(), createdAt: new Date().toISOString(), ...signed(me.name), worker: me.name, contact: mode, supportType: t.name, title: t.name,
       text, risks, outcomeText: f.outcome, proof: f.proof, entry: { ...f, licence }, managerTold, followUps: [], nextSteps: followUp ? [{ text: `Follow up the ${t.name.toLowerCase()}`, due: followUp, who: me.name }] : [],
       rms: rmsRow({ date, type: t.name, mode, mins, followUp, attachments: [letter && str(letter.name, 80), f.proof].filter(Boolean).join(", "), details: text, by: me.name }) });
-    if (letter) routes["POST /api/proofs"](r, { by: me.name, name: letter.name, type: letter.type, data: letter.data, noteId });
+    if (letter) fileProof(r, { by: me.name, name: letter.name, type: letter.type, data: letter.data, noteId });
     save();
     return { ok: true, noteId, managerTold };
   },
@@ -2684,13 +2874,13 @@ async function sendPack(res, me, id) {
   res.writeHead(200, { "content-type": "application/zip", "content-disposition": `attachment; filename="${base.replace(/[^\w .()-]/g, "_")}.zip"` });
   const zip = zipStream(res), cover = [];
   for (const [i, r] of list.entries()) {
-    const rec = fullOf(r, me), secs = wholeFile(rec, { anon: false, today }), folder = `${String(i + 1).padStart(3, "0")} ${safeName(r.name)} (${refOf(r.id)})`, used = new Set();
+    const rec = fullOf(r, me), secs = wholeFile(rec, { anon: false, today, staff: true }), staff = staffFiles(rec).length > 0, folder = `${String(i + 1).padStart(3, "0")} ${safeName(r.name)} (${refOf(r.id)})`, used = new Set();
     const uniq = (p) => { let x = p, k = 2; while (used.has(x.toLowerCase())) x = p.replace(/(\.[^.]*)?$/, (m) => ` (${k++})${m}`); used.add(x.toLowerCase()); return x; };
-    await zip.add(uniq(`${folder}/${safeName(r.name)} - Whole file - ${today}.pdf`), makePdf(wholePdfBlocks(secs, { name: r.name, from: r.moveIn, to: coveredTo(rec, today), by: me.name, when }, makePdf), "Prototype: fictional residents only"));
+    await zip.add(uniq(`${folder}/${safeName(r.name)} - Whole file - ${today}.pdf`), makePdf(wholePdfBlocks(secs, { name: r.name, from: r.moveIn, to: coveredTo(rec, today), by: me.name, when, staff }, makePdf), "Prototype: fictional residents only"));
     await zip.add(uniq(`${folder}/${safeName(r.name)} - Whole file - ${today}.csv`), Buffer.from(wholeCsv(secs), "utf8"));
     let files = 0;
     const docs = [...formFiles(r).map((f) => ({ ...f, path: join(DATA, "uploads", r.id, f.file) })), ...allProofs(r).filter((p) => p.file && p.uploadedAt).map((p) => ({ ...p, path: join(PROOF_DIR(r.id), p.file) }))];
-    for (const d of docs) if (existsSync(d.path)) { await zip.add(uniq(`${folder}/${safeName(folderName(d.folder ?? "proof", r.formSet))}/${safeName(d.name ?? d.file)}`), readFileSync(d.path)); files++; }
+    for (const d of docs) if (existsSync(d.path)) { await zip.add(uniq(`${folder}/${safeName(folderName(d.folder ?? "proof", r.formSet))}/${d.staff ? `${STAFF_LABEL} - ` : ""}${safeName(d.name ?? d.file)}`), readFileSync(d.path)); files++; }
     const t = tenantState(q, evs, r.id);
     cover.push([String(i + 1), r.name, refOf(r.id), propOf(r)?.managingAgent || NO_AGENT, r.room ?? "", t.submitted ? "Sent" : q.wants.every((k) => t.items[k]) ? "Ready" : "Not ready",
       t.readyMark ? `${t.readyMark.at.slice(0, 10)} by ${t.readyMark.by}` : "", `Whole file PDF and spreadsheet, ${files} document${files === 1 ? "" : "s"} and proof${files === 1 ? "" : "s"}`, (t.readyMark?.gaps ?? []).join(" ") || "Nothing flagged"]);
@@ -2733,6 +2923,12 @@ createServer((req, res) => used.run(new Set(), async () => {
     // A tenant's file opened through a request, by anyone but their key worker, goes in the access log.
     const opened = (r, what) => { if (logOpen((store._accessLog ??= []), me, r, what)) writeStore(); }; // the access log feeds no worked-out page, so they are kept
     const notYours = (r) => r && !me.see(r) && (send(403, NOT_YOURS, "text/plain"), true);
+    // A provider's own blank form, to view, print, or write the answers on. No one's details are on it.
+    if (url.pathname === "/api/provform/blank") {
+      const set = url.searchParams.get("set"), code = url.searchParams.get("code"), t = blankOf(set, code, me), no = store._formPack?.no;
+      if (!t || !existsSync(blankFile(no, t.id))) return send(404, "There is no blank PDF for this form.", "text/plain");
+      return send(200, readFileSync(blankFile(no, t.id)), "application/pdf");
+    }
     if (url.pathname === "/api/proof-file") {
       const r = residents.find((x) => x.id === url.searchParams.get("id"));
       if (notYours(r)) return;
@@ -2789,7 +2985,7 @@ createServer((req, res) => used.run(new Set(), async () => {
       let body = {};
       if (req.method === "POST") {
         let raw = "";
-        for await (const chunk of req) { raw += chunk; if (raw.length > (url.pathname === "/api/forms" || url.pathname === "/api/intake/read" || url.pathname === "/api/roommatch" ? 42e6 : /photo$/.test(url.pathname) || url.pathname === "/api/import" || url.pathname === "/api/requests/match" ? 7.2e6 : url.pathname === "/api/proofs" || url.pathname === "/api/sheet/save" || url.pathname === "/api/requests/update" || url.pathname === "/api/rsl/council" || url.pathname === "/api/sort" || url.pathname === "/api/chats/send" ? 14e6 : url.pathname === "/api/supportlog" ? 6e6 : 1e6)) return send(413, { error: "Too large" }); }
+        for await (const chunk of req) { raw += chunk; if (raw.length > (url.pathname === "/api/forms" || url.pathname === "/api/intake/read" || url.pathname === "/api/roommatch" || url.pathname === "/api/form-pack" ? 42e6 : /photo$/.test(url.pathname) || url.pathname === "/api/import" || url.pathname === "/api/form-words" || url.pathname === "/api/requests/match" ? 7.2e6 : url.pathname === "/api/provform/sign" || url.pathname === "/api/proofs" || url.pathname === "/api/sheet/save" || url.pathname === "/api/requests/update" || url.pathname === "/api/rsl/council" || url.pathname === "/api/sort" || url.pathname === "/api/chats/send" ? 14e6 : url.pathname === "/api/supportlog" ? 6e6 : 1e6)) return send(413, { error: "Too large" }); }
         body = raw ? JSON.parse(raw) : {};
         // Names on signatures and audit trails are the signed-in person's, whatever the form said.
         if (me) for (const k of ["by", "signedBy", "author"]) if (k in body) body[k] = me.name;
@@ -2801,7 +2997,7 @@ createServer((req, res) => used.run(new Set(), async () => {
       if (pickUp && store[resident.id]?.session && store[resident.id].session.worker !== me.name) return send(409, { error: `${store[resident.id].session.worker} already has a session open with ${resident.name}.` });
       if (resident && !pickUp && !me.see(resident)) return send(403, { error: NOT_YOURS });
       if (resident) opened(resident, `Used ${url.pathname.replace("/api/", "")}`);
-      if (req.method === "POST" && !resident && !["/api/residents", "/api/services", "/api/properties", "/api/import", "/api/roommatch", "/api/folders", "/api/staffplan", "/api/intake/read", "/api/sort", "/api/intake/save", "/api/guided/list", "/api/guided/save", "/api/guided/discard", "/api/guided/questions", "/api/guided/draft", "/api/elaborate", "/api/day/run", "/api/worker/signoff", "/api/staff-photo", "/api/staff", "/api/settings", "/api/login", "/api/login/code", "/api/twostep/start", "/api/twostep/confirm", "/api/twostep/off", "/api/setup", "/api/logout", "/api/password", "/api/account", "/api/rsl/settings", "/api/form-sets", "/api/rsl/request", "/api/rsl/reply", "/api/mytodos", "/api/requests/raise", "/api/requests/withdraw", "/api/requests/match", "/api/requests/send", "/api/requests/grant", "/api/rsl/council", "/api/views", "/api/bulk", "/api/weekly/summary", "/api/lone/extend", "/api/lone/end", "/api/lone/help", "/api/lone/location", "/api/lone/respond"].includes(url.pathname) && !NO_RESIDENT.has(url.pathname) && !url.pathname.startsWith("/api/chats/")) return send(404, { error: "Unknown resident" });
+      if (req.method === "POST" && !resident && !["/api/residents", "/api/services", "/api/properties", "/api/import", "/api/roommatch", "/api/folders", "/api/staffplan", "/api/intake/read", "/api/form-words", "/api/form-pack", "/api/sort", "/api/intake/save", "/api/guided/list", "/api/guided/save", "/api/guided/discard", "/api/guided/questions", "/api/guided/draft", "/api/elaborate", "/api/day/run", "/api/worker/signoff", "/api/staff-photo", "/api/staff", "/api/settings", "/api/login", "/api/login/code", "/api/twostep/start", "/api/twostep/confirm", "/api/twostep/off", "/api/setup", "/api/logout", "/api/password", "/api/account", "/api/rsl/settings", "/api/form-sets", "/api/rsl/request", "/api/rsl/reply", "/api/mytodos", "/api/requests/raise", "/api/requests/withdraw", "/api/requests/match", "/api/requests/send", "/api/requests/grant", "/api/rsl/council", "/api/views", "/api/bulk", "/api/weekly/summary", "/api/lone/extend", "/api/lone/end", "/api/lone/help", "/api/lone/location", "/api/lone/respond"].includes(url.pathname) && !NO_RESIDENT.has(url.pathname) && !url.pathname.startsWith("/api/chats/")) return send(404, { error: "Unknown resident" });
       if (req.method === "POST" && resident && isArchived(resident) && !OPEN_WHEN_ARCHIVED.has(url.pathname)) return send(409, { error: `${resident.name} moved out on ${new Date(store[resident.id].archived.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}. Their file is read-only.` });
       return send(200, await handler(resident, body, url, me, res));
     }

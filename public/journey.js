@@ -51,7 +51,7 @@ export function stopsFor(r, today = iso(Date.now())) {
   return r.roadmap.weeks.map((w, i) => {
     const from = iso(Date.parse(start) + (w.week - 1) * 7 * DAY), to = iso(Date.parse(from) + 6 * DAY);
     const notes = r.notes.filter((n) => n.date >= from && n.date <= to);
-    const proofs = r.proofs.filter((p) => p.date >= from && p.date <= to).map((p) => p.name)
+    const proofs = r.proofs.filter((p) => !p.staff && p.date >= from && p.date <= to).map((p) => p.name)
       .concat(notes.filter((n) => n.proof).map((n) => n.proof), notes.some((n) => !n.proof && /saved in proofs/i.test(n.text)) ? ["Saved in Proofs (see note)"] : []);
     const state = notes.length ? (proofs.length ? "done" : "talk") : from <= today && today <= to ? "current" : to < today ? "overdue" : "upcoming";
     const words = notes.flatMap((n) => n.text.match(/"[^"]+"|“[^”]+”/g) ?? []);
@@ -309,7 +309,7 @@ export function renderJourney(el, r, { resident = false, onMilestone, onExport }
     const s = all[g];
     if (sheet.hidden) lastFocus = document.activeElement; // moving between weeks in the card keeps where focus goes back to
     openIdx = g;
-    const inStop = (d) => d >= s.from && d <= s.to, here$ = sess.filter((x) => inStop(x.date)), proofs = r.proofs.filter((p) => inStop((p.uploadedAt ?? p.date ?? "").slice(0, 10)));
+    const inStop = (d) => d >= s.from && d <= s.to, here$ = sess.filter((x) => inStop(x.date)), proofs = r.proofs.filter((p) => !p.staff && inStop((p.uploadedAt ?? p.date ?? "").slice(0, 10)));
     const rings = s.state === "upcoming" ? "" : risks.filter((k) => linked(s, k)).map((k) => { const a = scoreAt(hist, k.name, iso(Date.parse(s.from) - DAY)) ?? scoreAt(hist, k.name, s.from), b = scoreAt(hist, k.name, s.to < today ? s.to : today); return a == null || b == null ? "" : ring({ name: k.name, short: shortName(k.name), start: journeyOf(a), now: journeyOf(b) }, 48); }).join("");
     const acts = s.plan.current ? stopActions(r, s) : s.notes.length ? stopActions(r, s).slice(0, 1) : [];
     sheet.innerHTML = `<div class="sheet-in"><div class="row between"><div><div class="label">Week ${s.week} · ${esc(nice(s.from))} to ${esc(nice(s.to))}${s.plan.current ? "" : ` · plan ${s.plan.n}`}</div><h2 id="sheet-h" tabindex="-1">${esc(s.title)}</h2></div><button class="btn ghost sm" data-act="close" aria-label="Close">✕</button></div>

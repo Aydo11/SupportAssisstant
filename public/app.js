@@ -68,7 +68,10 @@ import { draftWarnings, SAFE_STEPS } from "/aicore.js";
 import { clockChip } from "/signclock.js";
 import { guidedPage } from "/guided.js";
 import { riskSuggestHtml, riskHistoryHtml, riskEditWire } from "/riskview.js";
-import { formLabel, codeFor, typeName, typeOf, useFormSets, formSets, READ_TYPES } from "/formtypes.js";
+import { provFormsList, provFormPage, provPackPage, formWordsCard, formPackCard } from "/provformsview.js";
+import { specsFor, useSpecs } from "/provforms.js";
+import { staffFiles, STAFF_LABEL } from "/filemeta.js";
+import { formLabel, codeFor, typeName, savedType, useFormSets, formSets, READ_TYPES } from "/formtypes.js";
 import { formCodesCard } from "/formsettings.js";
 import { rmsStepsCard } from "/rmssteps.js";
 import { servicesCard, guideCard, materialLine, personCard } from "/guideview.js";
@@ -141,7 +144,7 @@ function moreBar(page) {
 let opened = "";
 const load = async (open, page) => {
   if (open !== undefined) opened = open;
-  const [all] = await Promise.all([api(`/api/residents?limit=${resWant}${open ? `&open=${encodeURIComponent(open)}&page=${encodeURIComponent(page)}` : opened ? `&with=${encodeURIComponent(opened)}` : ""}`), api("/api/staff-photos").then(setStaffPhotos), api("/api/form-sets").then(useFormSets)]);
+  const [all] = await Promise.all([api(`/api/residents?limit=${resWant}${open ? `&open=${encodeURIComponent(open)}&page=${encodeURIComponent(page)}` : opened ? `&with=${encodeURIComponent(opened)}` : ""}`), api("/api/staff-photos").then(setStaffPhotos), api("/api/form-sets").then((x) => { useFormSets(x); useSpecs(x.fill); })]);
   ({ current: residents, archived } = split(all));
   searchData({ residents: all });
   // A session started with no signal is not on the server yet: it lives in this phone's draft until it is sent.
@@ -313,7 +316,7 @@ function propertyForm(p) {
     <div class="grid">${f("line1", "Address line 1", l[0], 'required maxlength="80"')}${f("line2", "Address line 2", l[1], 'maxlength="80"')}</div>
     <div class="grid">${f("town", "Town or city", l[2], 'maxlength="60"')}${f("postcode", "Postcode", p?.address.postcode, 'maxlength="10" autocapitalize="characters"')}</div>
     <div class="grid">${f("managingAgent", "Managing agent", p?.managingAgent, 'maxlength="80"', "Who runs it for the RSL. The RSL's figures roll up through this.")}${f("provider", "Provider or scheme", p?.provider, 'maxlength="80"')}</div>
-    <div><label for="formSet">Whose forms it uses</label><div class="muted">Sets the form codes shown for residents here, e.g. "Risk assessment (WR-4)". Admins edit the codes in Settings.</div><select id="formSet" name="formSet"><option value="">Organisation default (${esc(formSets().sets[formSets().defaultSet]?.name ?? "")})</option>${Object.entries(formSets().sets).map(([id, s]) => `<option value="${esc(id)}"${id === p?.formSet ? " selected" : ""}>${esc(s.name)}</option>`).join("")}</select></div>
+    <div><label for="formSet">Whose forms it uses</label><div class="muted">Sets the form codes shown for residents here, e.g. "Risk assessment (WR-9)". Admins edit the codes in Settings.</div><select id="formSet" name="formSet"><option value="">Organisation default (${esc(formSets().sets[formSets().defaultSet]?.name ?? "")})</option>${Object.entries(formSets().sets).map(([id, s]) => `<option value="${esc(id)}"${id === p?.formSet ? " selected" : ""}>${esc(s.name)}</option>`).join("")}</select></div>
     ${f("rooms", "Number of rooms", p?.rooms.length ?? 6, 'type="number" min="1" max="200" required', p ? `${p.occupied.length} occupied now, so at least ${p.occupied.length}.` : "")}
     <div><label for="roomNames">Room names</label><div class="muted">${p ? `Leave blank to keep the current names (${esc(p.rooms.join(", "))}), adding Room 7, Room 8 and so on if you add rooms. Or type every name, one per line.` : "Leave blank for Room 1, Room 2 and so on. Or type every name, one per line."}</div><textarea id="roomNames" name="roomNames" rows="3"></textarea></div>
     <div class="actions"><button class="btn">${p ? "Save changes" : "Add property"}</button><a class="btn ghost" href="${p ? `#/property/${p.id}` : "#/residents"}">Cancel</a></div>
@@ -370,14 +373,14 @@ function progress(r) {
 }
 
 // ---------- Forms: upload any provider's signed forms, check what the AI read, confirm ----------
-// Labels use the standard type with the resident's provider's own code, e.g. "Risk assessment (WR-4)".
+// Labels use the standard type with the resident's provider's own code, e.g. "Risk assessment (WR-9)".
 const lc = (s) => s.replace(/^./, (c) => c.toLowerCase());
 const codeOr = (t, r) => codeFor(t, r.formSet) || lc(typeName(t));
 const scoreCell = (k) => `${k.score ?? "<b class=bad>None</b>"}${k.original ? ` <span class="muted">(form: ${esc(k.original)})</span>` : ""}`;
 function formsPanel(r) {
   const p = r.pendingForms;
   if (p) return `<div class="card"><h2>Check what was read</h2><div class="muted">Uploaded ${esc(nice(p.date))}. Nothing changes until you confirm.</div>
-    <div class="label">Forms found</div>${p.read.documents.map((d) => `<div>• <b>${esc(formLabel(typeOf(d.type ?? d.kind) ?? "proof", r.formSet, d.code))}</b> <span class="muted">${esc(d.title || d.file || "")}${d.date ? `, dated ${esc(nice(d.date))}` : ""}</span></div>`).join("")}
+    <div class="label">Forms found</div>${p.read.documents.map((d) => `<div>• <b>${esc(formLabel(savedType(d.type ?? d.kind) ?? "proof", r.formSet, d.code))}</b> <span class="muted">${esc(d.title || d.file || "")}${d.date ? `, dated ${esc(nice(d.date))}` : ""}</span></div>`).join("")}
     ${p.problems.length ? `<div class="label">Problems to fix</div>${p.problems.map((x) => `<div class="${x.level === "block" ? "alert" : ""}">• ${esc(x.text)}</div>`).join("")}` : `<div><b class="good">No problems found.</b></div>`}
     <div class="label">Risks (${esc(codeOr("risk", r))})</div><div class="muted">Scores on another scale are turned into 1 to 10; the form's own score is shown in brackets.</div><table class="tbl"><tr><th>Area</th><th>Score</th><th>Battery</th><th>Plan</th></tr>${p.read.risks.map((k) => `<tr><td>${esc(k.name)}</td><td>${scoreCell(k)}</td><td>${k.score ? batt(k.score) : ""}</td><td>${esc(k.plan) || (k.score >= 5 ? "<b class=bad>None</b>" : "–")}</td></tr>`).join("")}</table>
     <div class="label">Goals (${esc(codeOr("plan", r))})</div>${p.read.goals.map((g) => `<div>• ${esc(g.text)} <span class="muted">(${esc(g.risk)})</span></div>`).join("") || `<div class="muted">None found.</div>`}
@@ -387,7 +390,7 @@ function formsPanel(r) {
     <label for="f-forms">Forms (up to 6)</label><input type="file" id="f-forms" multiple accept="application/pdf,image/png,image/jpeg">
     <button class="btn" id="read">Upload and read</button></div>
   <div class="card"><h2>No forms, or time to review?</h2><div class="muted">Do a guided risk assessment with ${esc(r.name.split(" ")[0])}: set questions, then the assistant drafts the ${esc(READ_TYPES.map((t) => codeOr(t, r)).join(", "))} for you to check and sign. Signed forms start a new plan.</div><div class="actions"><a class="btn ghost" href="#/guided/${esc(r.id)}">Start a guided risk assessment</a></div></div>
-  <div class="card"><h2>History</h2>${(r.assessments ?? []).length ? `<table class="tbl"><tr><th>Date</th><th>Forms</th><th>Risks</th><th>Goals</th><th>Problems</th></tr>${[...r.assessments].reverse().map((a) => `<tr><td>${esc(nice(a.date))}</td><td>${a.review ? `Quarter ${a.review} review` : a.guided ? `Guided risk assessment, signed by ${esc(a.guided.by)}` : a.files.map((f) => esc(f.code || typeName(typeOf(f.kind) ?? "proof"))).join(", ")}</td><td>${a.risks.length}</td><td>${a.goals.length}</td><td>${a.problems}</td></tr>`).join("")}</table>` : `<div class="muted">No forms uploaded yet. The risks on file came from the move-in details.</div>`}</div>`;
+  <div class="card"><h2>History</h2>${(r.assessments ?? []).length ? `<table class="tbl"><tr><th>Date</th><th>Forms</th><th>Risks</th><th>Goals</th><th>Problems</th></tr>${[...r.assessments].reverse().map((a) => `<tr><td>${esc(nice(a.date))}</td><td>${a.review ? `Quarter ${a.review} review` : a.guided ? `Guided risk assessment, signed by ${esc(a.guided.by)}` : a.files.map((f) => esc(f.code || typeName(savedType(f.kind) ?? "proof"))).join(", ")}</td><td>${a.risks.length}</td><td>${a.goals.length}</td><td>${a.problems}</td></tr>`).join("")}</table>` : `<div class="muted">No forms uploaded yet. The risks on file came from the move-in details.</div>`}</div>`;
 }
 function formsWire(r) {
   const go = async (body) => { try { await api("/api/forms/confirm", { id: r.id, ...body }); if (!body.discard) toast("Saved"); person(r.id, body.discard ? "files" : "sessions"); } catch (e) { fail(e); } };
@@ -647,20 +650,25 @@ async function visit(id, noteId) {
 }
 
 // ---------- Evidence pack for BCC: every session in date order with its proof, printable ----------
-async function evidence(id) {
+async function evidence(id, staff = false) { // staff: the staff copy, the only one that lists staff-only documents
   await load();
   const r = find(id), today = dayFor(r), list = sessions(r).sort((a, b) => a.date.localeCompare(b.date));
   const qs = quarters(r.moveIn, today).map((q) => ({ ...q, ...contactCounts(r, q.start, q.end) }));
   const won = list.filter((s) => s.outcome === "Outcome achieved");
+  const hush = user().role === "rsl" ? [] : staffFiles(r), forms = r.proofs.filter((p) => p.form && !p.staff); // a provider's own forms belong to no session, so they have their own list
   app.innerHTML = `<div class="rc-page rc-ev"><a class="back no-print" href="#/residents/${id}/sessions">${icon("back", 20)} ${esc(r.name)}: sessions</a>
-  ${rcHead(`Evidence pack · ${esc(nice(today))}`, esc(r.name), { lede: `${esc(r.room)} · key worker ${esc(workerLabel(r))} · moved in ${esc(nice(r.moveIn))}${r.archived ? ` · moved out ${esc(nice(r.archived.date))}` : ""} · fictional prototype data`, acts: `<div class="row no-print"><button class="btn ghost" id="csv">${icon("download", 20)} Download CSV</button><button class="btn" id="pdf">${icon("pdf", 20)} Download PDF</button></div>` })}
+  ${rcHead(`Evidence pack${staff ? ", STAFF COPY" : ""} · ${esc(nice(today))}`, esc(r.name), { lede: `${esc(r.room)} · key worker ${esc(workerLabel(r))} · moved in ${esc(nice(r.moveIn))}${r.archived ? ` · moved out ${esc(nice(r.archived.date))}` : ""} · fictional prototype data`, acts: `<div class="row no-print"><button class="btn ghost" id="csv">${icon("download", 20)} Download CSV</button><button class="btn" id="pdf">${icon("pdf", 20)} Download PDF</button></div>` })}
+  ${hush.length ? `<label class="check no-print"><input type="checkbox" id="ev-staff"${staff ? " checked" : ""}><span>Make a staff copy, with ${hush.length} staff-only document${hush.length === 1 ? "" : "s"} listed. <b>Never give it to ${esc(first(r))}.</b></span></label>` : ""}
+  ${staff ? `<div class="card warn"><h2>${STAFF_LABEL}: documents never shown to ${esc(first(r))}</h2>${hush.map((p) => `<div>• ${esc(p.name)} <span class="muted">(${esc(nice(p.uploadedAt ?? p.date))}${p.by ? `, ${esc(p.by)}` : ""})</span></div>`).join("")}</div>` : ""}
   <div class="card"><h2>Contact each quarter</h2><div class="scroll"><table class="tbl rc-qtbl"><tr><th>Quarter</th><th>Dates</th><th>Meetings</th><th>Calls</th><th>Missed</th></tr>${qs.map((q) => `<tr><td>Q${q.q}</td><td>${esc(nice(q.start))} to ${esc(nice(q.end))}</td><td>${q.meet}</td><td>${q.calls}</td><td>${q.missed}</td></tr>`).join("")}</table></div></div>
+  ${forms.length ? `<div class="card"><h2>${esc(r.provider || "Provider")} forms on file (${forms.length})</h2>${forms.map((p) => `<div>• ${esc(p.name)} <span class="muted">(${p.sha256 ? `SHA-256 ${p.sha256.slice(0, 12)}…, ` : ""}${esc(at(p.uploadedAt))}, ${esc(p.by)})</span></div>`).join("")}</div>` : ""}
   <div class="rc-two"><div class="rc-side"><div class="card"><h2>Outcomes achieved (${won.length})</h2>${won.map((s) => `<div>• ${esc(nice(s.date))}: ${esc(s.outcomeText || s.title)} <span class="muted">(${s.proofs.length ? s.proofs.map((p) => esc(p.name)).join(", ") : esc(s.proof || "proof noted")})</span></div>`).join("") || `<div class="muted">None with proof yet.</div>`}</div></div>
   <div class="card rc-main"><h2>All sessions <span class="count">${list.length}</span></h2>${list.map((s) => `<div class="ev"><div class="row between"><b>${esc(nice(s.date))} · ${esc(s.title)}</b>${outPill(s.outcome)}</div><div class="muted">${esc(s.type)} · ${esc(s.worker)}${s.risk ? ` · ${esc(s.risk)}` : ""}${s.late ? " · written late" : ""}</div><div>${esc(s.text)}</div>
     ${s.lateEntries.map((l) => `<div class="late"><b>LATE ENTRY ${esc(nice(l.date))}, ${esc(l.author)}:</b> ${esc(l.text)} <span class="muted">(${esc(l.reason)})</span></div>`).join("")}
     <div class="muted">Proof: ${s.proofs.length ? s.proofs.map((p) => `${esc(p.name)}${p.sha256 ? ` (SHA-256 ${p.sha256.slice(0, 12)}…, ${esc(at(p.uploadedAt))}, ${esc(p.by)})` : ""}`).join("; ") : esc(s.proof || "none")}</div></div>`).join("") || `<div class="muted">No sessions yet. They show here once signed.</div>`}</div></div></div>`;
-  app.querySelector("#pdf").onclick = () => downloadPdf(`${r.name} - Evidence pack - ${today}`, htmlToBlocks(app), "Prototype: fictional data");
-  app.querySelector("#csv").onclick = () => downloadCsv(`${r.name} - Evidence pack - ${today}`, htmlToBlocks(app));
+  app.querySelector("#pdf").onclick = () => downloadPdf(`${r.name} - Evidence pack${staff ? " - STAFF COPY" : ""} - ${today}`, htmlToBlocks(app), "Prototype: fictional data");
+  app.querySelector("#csv").onclick = () => downloadCsv(`${r.name} - Evidence pack${staff ? " - STAFF COPY" : ""} - ${today}`, htmlToBlocks(app));
+  if (hush.length) app.querySelector("#ev-staff").onchange = (e) => evidence(id, e.target.checked).then(() => app.querySelector("#ev-staff").focus());
 }
 
 // ---------- Resident page: header with one main button, then a few tabs (profiletabs.js); details in the side panel ----------
@@ -684,7 +692,7 @@ const PANELS = {
     <div>${esc(n.text)}</div>${(n.lateEntries ?? []).map((l) => `<div class="late"><b>LATE ENTRY ${esc(nice(l.date))}, ${esc(l.author)}:</b> ${esc(l.text)} <span class="muted">(${esc(l.reason)})</span></div>`).join("")}</div>`).join("") : empty("No notes yet. Notes show here once a session is signed.")),
   wording: (r) => (r.agentView ? empty("Note wording is checked by staff who can read the notes.") : wordingCard(residentWording(r, everyone()), { title: `Note wording: ${first(r)}`, rid: r.id })),
   materials: (r) => materialsPanel(r, "materials"), "mat-drafts": (r) => materialsPanel(r, "mat-drafts"), "mat-done": (r) => materialsPanel(r, "mat-done"),
-  files: (r) => `<div id="fb"></div><details class="fold"${r.pendingForms ? " open" : ""}><summary>Signed forms (${esc(READ_TYPES.map((t) => codeOr(t, r)).join(", "))}): upload and history</summary>${formsPanel(r)}</details>`,
+  files: (r) => `<div id="pf-list"></div><div id="fb"></div><details class="fold"${r.pendingForms ? " open" : ""}><summary>Signed forms (${esc(READ_TYPES.map((t) => codeOr(t, r)).join(", "))}): upload and history</summary>${formsPanel(r)}</details>`,
   audit: (r) => (r.audit ? `<div class="card banner ${r.audit.rag}"><div class="row between"><div class="label">Last audit · ${esc(nice(r.audit.today))}</div>${ring(r.audit.total, 20, r.audit.rag)}</div>
     ${r.audit.autoRed.length ? `<div class="alert">Automatic RED: ${r.audit.autoRed.map(esc).join(" ")}</div>` : ""}<div>${esc(r.audit.summary)}</div>
     <div class="muted">${plural(r.audit.actions.length, "action")} · ${plural((r.audit.findings ?? r.audit.flags).length, "finding")} · ${plural(r.audit.gaps.reduce((s, g) => s + g.weeks, 0), "week")} with no note</div>${btn(`#/audit/${r.id}`, "Open full audit")}</div>`
@@ -780,6 +788,7 @@ function archiveWire(r) {
   const by = `<div><label for="a-by">Your name</label><input id="a-by" required maxlength="80" value="${esc(u.name)}"></div>`;
   const open = app.querySelector("#arch-open"), un = app.querySelector("#unarch-open");
   if (open) open.onclick = () => show(`<form class="card stack arch-form"><h2>Archive ${esc(r.name)}</h2><div class="muted">Use this when they move out. Their room becomes free. Nothing in their file is deleted or changed, and it stays viewable.</div>
+      ${specsFor(r).filter((x) => x.when === "out").map((x) => `<div><a href="#/form/${esc(r.id)}/${x.code}">Fill in the ${esc(x.title.toLowerCase())} (${x.code}) first</a> <span class="muted">You can't add it once they are archived.</span></div>`).join("")}
       <div class="grid"><div><label for="a-date">Move-out date</label><input type="date" id="a-date" required min="${esc(r.moveIn)}" max="${today}" value="${today}"></div>
       <div><label for="a-why">Reason</label><select id="a-why">${Object.entries(REASONS).map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select></div></div>
       <div class="grid"><div><label for="a-note">Note</label><div class="muted">One line. Needed if the reason is Other.</div><input id="a-note" maxlength="200"></div>${by}</div>
@@ -855,6 +864,7 @@ async function person(id, tab) {
   if (tab === "files") {
     fileBrowser(app.querySelector("#fb"), { residents: everyone(), load: async () => (await load(), everyone()), resident: id, folder: new URLSearchParams(location.hash.split("?")[1]).get("folder") }); // ?folder= from a link shared in chat
     formsWire(r);
+    provFormsList(app.querySelector("#pf-list"), r, api, toast).catch(fail);
     if (location.hash.endsWith("#upload")) { const f = app.querySelector("#proof-form"); f.closest("details")?.setAttribute("open", ""); f.scrollIntoView(); } // Upload proof: open its fold too
   }
   if (tab === "sessions") sessionsWire(r);
@@ -2642,7 +2652,7 @@ async function settingsPage() {
     <div>Signed in as <b>${esc(u.name)}</b> (${esc(ROLES[u.role]?.label ?? u.role)})<div class="muted">Username ${esc(u.username)}. Your role is set by an admin on the Staff page.</div></div>
     <div class="row"><button type="button" class="btn ghost" id="pw-change">Change password</button><button type="button" class="btn ghost" id="sign-out">Sign out</button></div></div>
   <div class="card" id="ts-card"></div>
-  <div id="services-set"></div><div id="form-codes"></div><div id="rm-settings"></div>
+  <div id="services-set"></div><div id="form-codes"></div><div id="form-pack"></div><div id="form-words"></div><div id="rm-settings"></div>
   <div class="card"><h2>Your photo</h2><div class="muted">Shown next to your name in this app. Cropped to a square in your browser; location data is removed.</div><div id="me-photo"></div></div></aside>
   <div class="rc-main stack"><div class="card"><h2>Appearance</h2><div class="muted">Dark mode is easier on the eyes at night. Saved in this browser straight away.</div>
     <div class="seg" role="group" aria-label="Theme">${[["light", "Light", "sun"], ["dark", "Dark", "moon"], ["", "Match device", "device"]].map(([k, l, i]) => `<button type="button" data-theme-pick="${k}" aria-pressed="${theme() === k}">${icon(i, 20)} ${l}</button>`).join("")}</div>
@@ -2792,6 +2802,9 @@ async function settingsPage() {
   });
   servicesCard(app.querySelector("#services-set"), { api, toast, user }).catch(() => {});
   formCodesCard(app.querySelector("#form-codes"), { api, toast, user });
+  const words = () => formWordsCard(app.querySelector("#form-words"), { api, toast, user }).catch(fail);
+  words();
+  formPackCard(app.querySelector("#form-pack"), { api, toast, user, after: words }).catch(fail);
   roommatchSettings(app.querySelector("#rm-settings"), { api, toast, user });
   if (u.role !== "admin") return;
   // Admin only: how often every tenant should be contacted. Gaps longer than this are flagged; twice as long is urgent.
@@ -3208,11 +3221,11 @@ function reminders(page) {
 }
 
 // ---------- Router: the URL always matches the screen ----------
-const AREA = { import: "residents", plan: "home", staffaudit: "audits", help: "help", requests: "requests", chats: "chats", governance: "governance", staff: "staff", today: "home", residents: "residents", property: "residents", add: "add", files: "files", audits: "audits", audit: "audits", supportlog: "audits", dayaudit: "audits", workers: "audits", worker: "audits", dashboard: "dashboard", digest: "digest", weekly: "weekly", progress: "dashboard", lonework: "dashboard", review: "residents", ailog: "dashboard", accesslog: "dashboard", settings: "settings", visit: "residents", evidence: "residents", welfare: "residents", attempt: "residents", book: "residents", record: "residents", log: "residents", advice: "residents", journey: "residents", roadmap: "residents", swap: "residents", guided: "add", prep: "flow", live: "flow", session: "flow", check: "flow" };
+const AREA = { form: "residents", import: "residents", plan: "home", staffaudit: "audits", help: "help", requests: "requests", chats: "chats", governance: "governance", staff: "staff", today: "home", residents: "residents", property: "residents", add: "add", files: "files", audits: "audits", audit: "audits", supportlog: "audits", dayaudit: "audits", workers: "audits", worker: "audits", dashboard: "dashboard", digest: "digest", weekly: "weekly", progress: "dashboard", lonework: "dashboard", review: "residents", ailog: "dashboard", accesslog: "dashboard", settings: "settings", visit: "residents", evidence: "residents", welfare: "residents", attempt: "residents", book: "residents", record: "residents", log: "residents", advice: "residents", journey: "residents", roadmap: "residents", swap: "residents", guided: "add", prep: "flow", live: "flow", session: "flow", check: "flow" };
 let lastPath = null;
 const LIST_PAGES = ["today", "residents", "dashboard", "audits", "files", "digest", "chats"];
 // Pages whose id is a tenant: opening one is recorded in the access log on the server.
-const FILE_OPENS = ["guided", "review", "residents", "visit", "evidence", "journey", "roadmap", "swap", "prep", "live", "session", "check", "audit", "welfare", "attempt", "book", "record", "log", "supportlog"];
+const FILE_OPENS = ["form", "guided", "review", "residents", "visit", "evidence", "journey", "roadmap", "swap", "prep", "live", "session", "check", "audit", "welfare", "attempt", "book", "record", "log", "supportlog"];
 // A page this role does not use, or a file the server refused: a plain message instead of a broken page.
 function noAccess(why = "") {
   const role = ROLES[user().role];
@@ -3275,6 +3288,7 @@ async function route() {
     else if (page === "worker") await workerPage({ app, api, fail, toast, residents: everyone() }, id);
     else if (page === "plan") await myPlanPage({ app, api, toast, fail });
     else if (page === "staffaudit") await staffAuditPage({ app, api, residents: everyone() });
+    else if (page === "form") { const r = find(id); if (!r) return noAccess(); await (tab === "all" ? provPackPage : provFormPage)(app, { api, r, code: tab, toast, head: rcHead, signal: app.pageOff.signal, manager: isManager() }); }
     else if (page === "journey") await myJourney(id);
     else if (resident) await person(id, tab);
     else if (page === "residents") await residentsPage(id, query);

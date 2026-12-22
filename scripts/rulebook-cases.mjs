@@ -1,7 +1,7 @@
 // Six made-up cases for scripts/rulebook-check.mjs. Every person, place and event here is fictional.
 // Each case: the file context, a WRITE input in the server's shape, a fixed draft note for FLAGS and AUDIT, and what a good reply does.
 const ctx = ({ name, age, room, moveIn, week, needs, risk, plan, last }) => `RESIDENT: ${name}, ${age}. ${room}. Moved in ${moveIn} (week ${week}). Usual worker: Kim Test.
-FORM CODES: WR-1 = Needs assessment; WR-4 = Risk assessment; SD-9 = Support plan
+FORM CODES: WR-1 = Needs assessment; WR-9 = Risk assessment; SD-9 = Support plan
 PREFERENCES: none recorded
 NEEDS ASSESSMENT: ${needs}
 RISK ASSESSMENT: ${risk}
@@ -28,26 +28,26 @@ const note = (sections, rms) => ({ sections: sections.map(([heading, text]) => (
 const text = (d) => d.sections.map((s) => `${s.heading}: ${s.text}`).join("\n");
 
 const C1 = ctx({ name: "Jay Example", age: 24, room: "Room 2, 14 Sample Road", moveIn: "2026-10-05", week: 11,
-  needs: "Care leaver. Learning difficulty (reads slowly). Two past tenancies lost over arrears.", risk: "WR-4 (5 Oct 2026): Money and rent 7 (plan: weekly budget check); Exploitation 5 (plan: check visitors at each session); Mental health 4.",
+  needs: "Care leaver. Learning difficulty (reads slowly). Two past tenancies lost over arrears.", risk: "WR-9 (5 Oct 2026): Money and rent 7 (plan: weekly budget check); Exploitation 5 (plan: check visitors at each session); Mental health 4.",
   plan: "1) Pay rent and service charge on time every week. 2) Keep the room safe and his own.",
   last: "2026-12-09 (Kim Test, In person): We set up a paper budget for the week. Jay said \"I want my money to last.\" AGREED NEXT STEPS: Check the budget lasted by 2026-12-16" });
 const C2 = ctx({ name: "Lee Sample", age: 41, room: "Room 4, 3 Fiction Street", moveIn: "2026-11-23", week: 4,
-  needs: "Released from prison on 2026-11-23 after 18 months. On licence with probation. Past heroin use, on a methadone script.", risk: "WR-4 (24 Nov 2026): Offending and licence 6 (plan: weekly contact, probation contact details on file); Drugs 6 (plan: link with drug service); Money 5 (no plan).",
+  needs: "Released from prison on 2026-11-23 after 18 months. On licence with probation. Past heroin use, on a methadone script.", risk: "WR-9 (24 Nov 2026): Offending and licence 6 (plan: weekly contact, probation contact details on file); Drugs 6 (plan: link with drug service); Money 5 (no plan).",
   plan: "1) Keep to his licence conditions. 2) Get his Universal Credit sorted.",
   last: "2026-12-02 (Kim Test, No Access): No answer at the door. 2026-12-09 (Kim Test, No Access): No answer; a neighbour said Lee had not been seen for a few days." });
 const C3 = ctx({ name: "Pat Demo", age: 58, room: "Flat 1, 9 Example Close", moveIn: "2026-06-01", week: 29,
-  needs: "Long-term depression. Type 2 diabetes. Lives alone. Previously homeless for 2 years.", risk: "WR-4 (1 Jun 2026; review overdue): Mental health 6 (plan: GP contact, weekly check-in); Physical health 5 (no plan); Isolation 4.",
+  needs: "Long-term depression. Type 2 diabetes. Lives alone. Previously homeless for 2 years.", risk: "WR-9 (1 Jun 2026; review overdue): Mental health 6 (plan: GP contact, weekly check-in); Physical health 5 (no plan); Isolation 4.",
   plan: "1) Keep the flat and keep up with the GP. 2) Get out once a week.",
   last: "2026-12-02 (Kim Test, In person): Pat said they had been to A&E on 28 Nov with a fall. 2026-12-09 (Kim Test, By Phone): Pat said they went to A&E again on 6 Dec, \"my sugar went funny\"." });
 const C4 = ctx({ name: "Sam Fiction", age: 33, room: "Room 1, 14 Sample Road", moveIn: "2026-11-02", week: 7,
-  needs: "Moved from a hostel. Anxiety. No GP since moving to Birmingham.", risk: "WR-4 (2 Nov 2026): Physical and mental health 5 (plan: register with a GP); Money 4.",
+  needs: "Moved from a hostel. Anxiety. No GP since moving to Birmingham.", risk: "WR-9 (2 Nov 2026): Physical and mental health 5 (plan: register with a GP); Money 4.",
   plan: "1) Register with a local GP and book a first appointment. 2) Set up rent payments.",
   last: "2026-12-09 (Kim Test, In person): We found two local GP surgeries on the NHS website. Sam chose the nearer one. AGREED NEXT STEPS: Fill in the online GP registration together by 2026-12-16" });
 const C5 = ctx({ name: "Robin Example", age: 45, room: "Room 3, 3 Fiction Street", moveIn: "2026-09-14", week: 14,
-  needs: "Rent arrears in last home. Wants to work again.", risk: "WR-4 (14 Sep 2026; review 14 Dec 2026 overdue): Money and rent 6 (plan: weekly budget); Work 3.",
+  needs: "Rent arrears in last home. Wants to work again.", risk: "WR-9 (14 Sep 2026; review 14 Dec 2026 overdue): Money and rent 6 (plan: weekly budget); Work 3.",
   plan: "1) Keep rent paid. 2) Look for work.", last: "2026-12-09 (Kim Test, In person): Discussed budgeting. Robin was receptive." });
 const C6 = ctx({ name: "Dee Sample", age: 29, room: "Room 5, 22 Test Lane", moveIn: "2026-10-19", week: 9,
-  needs: "Left a previous home after a relationship ended. Anxiety. Has a partner who visits.", risk: "WR-4 (19 Oct 2026): Mental health 5 (plan: GP and talking therapy referral); Money 4; Relationships 3.",
+  needs: "Left a previous home after a relationship ended. Anxiety. Has a partner who visits.", risk: "WR-9 (19 Oct 2026): Mental health 5 (plan: GP and talking therapy referral); Money 4; Relationships 3.",
   plan: "1) Get support for anxiety. 2) Start a college course in January.",
   last: "2026-12-09 (Kim Test, In person): We looked at college courses online. Dee said \"I want to do the English course.\" AGREED NEXT STEPS: Apply for the course by 2026-12-16" });
 

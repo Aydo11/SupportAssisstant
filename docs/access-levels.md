@@ -34,6 +34,8 @@ cancelled, and it is logged. *Other option:* workers see every file in their tea
 | Session drafts (autosaved typing before the note is signed) | ✅ own + picked up | ✅ team | ✅ | ❌ | ❌ | ✅ |
 | Book the next visit (day and time) | ✅ own + picked up | ✅ team | ❌ | ❌ | ❌ | ✅ |
 | Proofs, photos, form files (downloads) | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ (logged) |
+| A provider's own forms (Dawson, Windrush, Concept): fill in, sign, save as a zip | ✅ | ✅ | read only | ❌ | ❌ | ✅ |
+| The letter that ends a licence | ❌ | ✅ | read only | ❌ | ❌ | ✅ |
 | Audits: run a file audit, day audit, worker audits | ❌ see their own worker audit and today's list | ✅ team | ✅ all | 👁 counts only | 👁 counts only | ✅ |
 | Staff action plans (from a worker audit; send, track, sign off) | 👁 own: mark actions done with a note | ✅ team: make, send, sign off | ✅ all | ❌ | ❌ | ✅ all, + all-staff summary |
 | Audit results (score, RAG) | ✅ | ✅ | ✅ | 👁 score and RAG, not the written findings | 👁 anonymised (Governance) | ✅ |
@@ -79,6 +81,10 @@ and their own worker audit.
 - **Turn off sign-in (left)**: their tenants must move to someone else first (the page offers to move them in the same step), and anyone who reports to them needs a new manager. Their record and history stay. Someone turned off cannot sign in, and cannot be picked as a key worker.
 - Every change is in the person's **History** tab with who and when, along with tenants moved to or from them.
 - **Caseload target** (Settings, admin, default 20): key workers over it show in red on the Staff pages.
+- **Form pack** (Settings, admin only): every provider's blank forms at once (`form-templates.json` and the `.md` wording files), kept in the data folder with who added it and when, never in the code. Uploads are then recognised by their title and wording (`formpack.js`), with no AI. Without a pack, uploads are sorted by code and heading as before. As one zip, the pack also has the blank PDFs and `form-maps.json` (where each answer goes: positions and field numbers only). Forms are then filled in on the provider's own page (`public/pagefill.js`). A form whose positions were not checked against that exact PDF uses Pathway's own layout, and the screen says so.
+- **Blank forms** (View blank, Print blank): workers, managers, admins and auditors, never managing agents. Termination letters are not for workers. A staff-only form is marked "for staff eyes only".
+- **What was typed on a signed form** is kept beside it, for the people who can open that form. It is not in the residents list, exports or AI prompts.
+- **Wording of one form** (Settings, admin only): each blank form is added here and kept in `DATA_DIR`, never in the code. Each upload is a new version. A form without its wording can't be filled in or signed. The National Insurance number is only in the finished PDF or zip.
 - **AI costs** (Settings, admin only): roughly what the AI cost, from each call's job, model and token counts. No tenant data.
 
 ## Chats

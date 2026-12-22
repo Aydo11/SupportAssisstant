@@ -18,13 +18,14 @@ export function agreeHtml(r, what, label, canSign) {
 }
 
 let n = 0;
-// The dialog. Saves through POST /api/agree; onDone(record) after it is saved.
-export function openAgree({ r, what, label, api, onDone = () => {} }) {
+// The dialog. Saves through POST /api/agree; onDone(record) after it is saved. send: a provider form is saved its own way (provformsview.js),
+// with the signature as a JPEG because it goes in the PDF.
+export function openAgree({ r, what, label, api, send = null, no: startNo = false, onDone = () => {} }) {
   const first = firstOf(r), k = ++n, today = new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
   const dlg = Object.assign(document.createElement("dialog"), { className: "agree-dlg" });
   dlg.setAttribute("aria-labelledby", `ag-h${k}`);
-  dlg.innerHTML = `<form method="dialog" class="stack"><div class="row between"><h2 id="ag-h${k}">${esc(label)}: does ${esc(first)} agree?</h2><button type="button" class="icon-btn" data-x aria-label="Close">✕</button></div>
-    <div class="muted">Turn the screen to ${esc(first)}. Signing is optional. Your note can be saved without it.</div>
+  dlg.innerHTML = `<form method="dialog" class="stack"><div class="row between"><h2 id="ag-h${k}">${send ? esc(label) : `${esc(label)}: does ${esc(first)} agree?`}</h2><button type="button" class="icon-btn" data-x aria-label="Close">✕</button></div>
+    <div class="muted">Turn the screen to ${esc(first)}. ${send ? "Signing and not signing are both fine." : "Signing is optional. Your note can be saved without it."}</div>
     <fieldset class="agree-pick"><legend class="sr">What ${esc(first)} wants to do</legend>
       <label class="check"><input type="radio" name="ag" value="sign" checked><span>${esc(first)} signs now</span></label>
       <label class="check"><input type="radio" name="ag" value="no"><span>${esc(first)} chose not to sign</span></label></fieldset>
@@ -47,13 +48,15 @@ export function openAgree({ r, what, label, api, onDone = () => {} }) {
   dlg.querySelectorAll('[name="ag"]').forEach((x) => (x.onchange = () => { $('[data-part="sign"]').hidden = mode() !== "sign"; $('[data-part="no"]').hidden = mode() !== "no"; err.hidden = true; }));
   dlg.querySelectorAll("[data-x]").forEach((b) => (b.onclick = () => dlg.close()));
   $("[data-clear]").onclick = () => pad.clear();
+  if (startNo) dlg.querySelector('[name="ag"][value="no"]').click();
   $("[data-save]").onclick = async (e) => {
     const no = mode() === "no", name = $(`#ag-name${k}`).value.trim(), reason = $(`#ag-why${k}`).value.trim();
     const problem = no ? (!reason && "Say why they chose not to sign.") : !name ? "Add the name of the person signing." : pad.isEmpty() && `Ask ${first} to sign in the box, or pick "chose not to sign".`;
     if (problem) { err.textContent = problem; err.hidden = false; return; }
     e.currentTarget.disabled = true;
     try {
-      const rec = await api("/api/agree", { id: r.id, what, label, name: no ? r.name : name, ...(no ? { declined: true, reason } : { image: pad.toDataURL("image/png") }) });
+      const said = { name: no ? r.name : name, ...(no ? { declined: true, reason } : { image: pad.toDataURL(send ? "image/jpeg" : "image/png") }) };
+      const rec = send ? await send(said) : await api("/api/agree", { id: r.id, what, label, ...said });
       dlg.close();
       onDone(rec);
     } catch (x) { err.textContent = x.message; err.hidden = false; e.currentTarget.disabled = false; }
