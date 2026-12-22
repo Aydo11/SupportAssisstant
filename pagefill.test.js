@@ -124,7 +124,7 @@ test("server: blank forms for staff, the finished pages filed with what was type
   // The form filler: a checked form comes back as answers for the browser to write on the real page, the other as a finished PDF.
   const P = (await call(worker, "/api/provform/open", { id, all: true })).json; assert.deepEqual(Object.keys(P.real), ["WR-5"]);
   const z = (await call(worker, "/api/provform/pack", { id, set: "windrush", codes: ["WR-5", "WR-21"], typed: P.typed })).json.files;
-  assert.deepEqual(z.map((f) => [f.code, !!f.v, !!f.data]), [["WR-5", true, false], [undefined, false, true]]);
+  assert.deepEqual(z.map((f) => [f.code, !!f.v, !!f.data]), [["WR-5", true, false], ["WR-21", false, true]]);
   await new Promise((k) => setTimeout(k, 500));
   assert.deepEqual(files(dir).filter((f) => /QQ ?123456C|QQ 12 34 56 C/.test(readFileSync(f, "latin1"))), []);
 });

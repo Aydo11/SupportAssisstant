@@ -20,7 +20,7 @@ import { staffPage } from "/staffview.js";
 import { importPage } from "/importview.js";
 import { roommatchSettings, canRoomMatch } from "/roommatchview.js";
 import { workerLabel, holders, workerSelect } from "/staff.js";
-import { headHtml, wireHead, mapHtml, wireMap, planLine, sessionList, todoView, todoCount, exportMenuHtml, wireExports, exportCard, exportOne, printDoc, logExport, exportRisks, wholeFileDialog } from "/actions.js";
+import { headHtml, wireHead, mapHtml, wireMap, planLine, sessionList, todoView, todoCount, exportMenuHtml, wireExports, exportCard, exportOne, councilDialog, printDoc, logExport, exportRisks, wholeFileDialog } from "/actions.js";
 import { audit as auditPage, auditReason } from "/auditview.js";
 import { auditList, byProperty, auditDue, AUDIT_SORTS, AUDIT_DAYS } from "/auditlist.js";
 import { residentWording, wordingCard, wireWording } from "/wordingview.js";
@@ -820,6 +820,7 @@ async function person(id, tab) {
     ...(live ? [{ href: `#/record/${id}`, label: "Record contact", icon: "phone" }, { href: `#/attempt/${id}`, label: "Record missed visit", icon: "close" }, { href: `#/residents/${id}/files#upload`, label: "Upload proof", icon: "upload" }] : []),
     { href: `#/evidence/${id}`, label: "Evidence pack", icon: "pdf" },
     { id: "wf-open", label: "Download whole file", icon: "download" },
+    ...(user().role === "rsl" ? [] : [{ id: "council-open", label: "Pack for the council", icon: "download" }]),
     { id: "rp-profile", label: "Profile details", icon: "panel" },
     { href: `#/journey/${id}`, label: `${first(r)}'s view: My journey`, icon: "person" },
     ...(!gone && isManager() ? [{ id: "arch-open", label: "Archive (moved out)", icon: "folder" }] : []),
@@ -860,6 +861,7 @@ async function person(id, tab) {
   if (tab === "overview" && !gone && app.querySelector("#rms-slot")) api("/api/settings").catch(() => ({})).then((st) => rmsStepsCard(app.querySelector("#rms-slot"), r, { api, toast, canEdit: canAdd(), dpia: !!st.dpiaSignedOff, onSaved: () => person(id, "overview") }));
   archiveWire(r);
   wireHead(app);
+  app.querySelectorAll("#council-open").forEach((b) => (b.onclick = () => councilDialog(r)));
   app.querySelectorAll("#wf-open, [data-whole]").forEach((b) => (b.onclick = () => wholeFileDialog(r)));
   if (tab === "actions") todoView(app.querySelector("#todo"), r, () => person(id, "actions"));
   if (tab === "files") {
@@ -2449,6 +2451,7 @@ async function signPart(id) {
         <details class="done-sec rs-fold" hidden><summary><b>Summary for ${fn}</b> <span class="muted">Print it or save it for ${fn} to keep</span></summary><div></div></details>
         <div data-sheets></div>
         <section class="done-sec" data-no-boxai><label class="label" for="crm">Short summary for the records system (CRM, the same as RMS)</label><textarea id="crm" rows="6">${esc(crmSummary || "")}</textarea><div class="row"><button type="button" class="btn ghost" id="copy">Copy summary</button><a class="btn quiet" href="#/residents/${id}/sessions">See all notes</a></div></section>
+        <section class="done-sec"><h3>Detailed summary for the council</h3><div class="muted">A full PDF of this visit, or of the last few months. You read it before you send it.</div><div class="row"><button type="button" class="btn ghost" id="council">Make the council summary</button></div></section>
         ${rmsCard(rms)}
         <div class="vs-bar" role="group" aria-label="What next"><a class="btn quiet" href="#/today">Back to Today</a><p class="muted"></p><a class="btn vs-go" href="#/prep/${id}">Next week's Get ready ${icon("chevron", 20)}</a></div></div>`;
       rmsWire(rms);
@@ -2456,6 +2459,7 @@ async function signPart(id) {
       app.querySelector(".done-card h2").focus();
       const rsFold = app.querySelector(".rs-fold"); // the note as signed, read back from the server; it is on the visit page too
       load().then(() => { rsFold.hidden = !residentSummaryIn(rsFold.querySelector("div"), find(id), noteId); sheetsIn(app.querySelector(".done-page"), find(id)); }, () => {});
+      app.querySelector("#council").onclick = () => load().then(() => councilDialog(find(id), noteId), fail);
       const copy = app.querySelector("#copy"), box = app.querySelector("#crm");
       copy.onclick = async () => {
         try { await navigator.clipboard.writeText(box.value); copy.textContent = "Copied"; toast("Copied"); } catch { box.select(); copy.textContent = "Selected: press Ctrl+C"; }

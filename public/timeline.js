@@ -82,7 +82,7 @@ const riskFor = (r, n) => {
 export function sessions(r) {
   return r.notes.map((n) => {
     const rms = classify(n), type = typeOf(rms.mode), wd = writtenDay(n);
-    const proofs = r.proofs.filter((p) => !p.staff && (p.noteId === n.id || (!p.noteId && p.date === n.date))); // a staff-only form is never proof of a session
+    const proofs = r.proofs.filter((p) => !p.staff && (p.noteId === n.id || (!p.noteId && !p.unsigned && p.date === n.date))); // a form filled in but not signed proves nothing by its date; a staff-only form is never proof of a session
     const hasProof = proofs.length > 0 || !!n.proof || /saved in proofs/i.test(n.text);
     // A claimed outcome without proof is talk only, whatever was ticked. Entries that are not support need no outcome.
     const outcome = type === "Missed" ? "Missed" : rms.kind !== "support" ? "Logged" : !hasProof ? "Talk only" : n.outcomeStatus === "In progress" ? "In progress" : "Outcome achieved";

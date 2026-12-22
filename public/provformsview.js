@@ -263,16 +263,19 @@ export async function provPackPage(app, { api, r, toast, head, set = "" }) {
       ${P.own ? "" : `<div class="alert" role="note">${r.provider?.toLowerCase().includes(own.toLowerCase()) ? `${esc(first)}'s home is with ${esc(own)}, but it is not set to use ${esc(own)}'s forms yet. An admin can change "Whose forms it uses" on the property. Until then you can save the zip, but not sign on screen.` : `${esc(first)}'s home is not set up as a ${esc(own)} home${r.provider ? `. Its provider on file is ${esc(r.provider)}` : ""}. Check you have the right provider.`}</div>`}
       ${have ? "" : `<div class="alert" role="note">${esc(NO_WORDING(own))}</div>`}
       ${Object.entries(WHEN).map(([k, label]) => { const list = P.forms.filter((f) => f.when === k); return list.length ? `<fieldset class="pf-row"><legend>${label}</legend>${list.map((f) => `<label class="check"><input type="checkbox" data-form="${esc(f.code)}"${f.words ? k === "movein" && !f.n ? " checked" : "" : " disabled"}><span>${esc(f.title)} <span class="muted">${esc(f.code)}${f.words ? f.n ? ", already done once" : "" : ", wording not added yet"}</span></span></label>`).join("")}</fieldset>` : ""; }).join("")}
+      ${have ? `<button type="button" class="btn ghost" id="pk-all">Select all the forms</button>` : ""}
       <div class="muted">Incident forms and missed visit letters are done one at a time, from ${esc(first)}'s files.</div></div>
     <div class="card"><h2><span class="pf-n">2</span> Check the details</h2><div class="muted">Filled in from the record where we can. Leave a box blank if you don't know. Never guess.</div>
       <h3>On more than one form</h3>${shared.map(box).join("")}
       ${P.forms.map((f) => { const only = fields.filter((x) => x.codes.length === 1 && x.codes[0] === f.code); return only.length ? `<details class="fold" data-codes="${esc(f.code)}"><summary>Only on ${esc(f.title)} (${esc(f.code)})</summary><div>${only.map(one).join("")}</div></details>` : ""; }).join("")}</div>
-    <div class="card"><h2><span class="pf-n">3</span> Save as a zip</h2><p>One PDF for each form, ready to print. They are <b>not signed</b> and not put on ${esc(first)}'s file. Signatures, "Yes or Not yet" lines and choices are left for ${esc(first)} to do by hand.</p>
+    <div class="card"><h2><span class="pf-n">3</span> Save the forms</h2>${P.own ? `<label class="check"><input type="checkbox" id="pk-keep" checked><span>Save them to ${esc(first)}'s profile too <span class="muted">In Files, marked "not signed"</span></span></label>` : ""}<p>You get one zip with a PDF for each form, ready to print. They are <b>not signed</b>${P.own ? "" : ` and not put on ${esc(first)}'s file`}. Signatures, "Yes or Not yet" lines and choices are left for ${esc(first)} to do by hand.</p>
       <p class="muted">The zip has private details in it. Keep it safe, and delete it when you have finished.${P.own ? " What you typed is also kept as a draft of each form, without the National Insurance number, so you can sign on screen later instead." : ""}</p>
-      <div class="alert" id="pf-err" role="alert" hidden></div><div class="actions"><button type="button" class="btn" id="pk-go">Save as a zip</button></div><div class="muted" id="pk-said" role="status"></div></div></div>`;
+      <div class="alert" id="pf-err" role="alert" hidden></div><div class="actions"><button type="button" class="btn" id="pk-go">Fill in and save</button></div><div class="muted" id="pk-said" role="status"></div></div></div>`;
   const $ = (s) => app.querySelector(s), picked = () => [...app.querySelectorAll("[data-form]:checked")].map((x) => x.dataset.form);
-  const show = () => { const on = picked(); app.querySelectorAll("[data-codes]").forEach((el) => (el.hidden = !el.dataset.codes.split(" ").some((c) => on.includes(c)))); $("#pk-go").disabled = !on.length; };
+  const show = () => { const on = picked(); app.querySelectorAll("[data-codes]").forEach((el) => (el.hidden = !el.dataset.codes.split(" ").some((c) => on.includes(c)))); $("#pk-go").disabled = !on.length;
+    const left = app.querySelectorAll("[data-form]:not(:disabled):not(:checked)").length; if ($("#pk-all")) $("#pk-all").textContent = left ? "Select all the forms" : "Clear all the forms"; };
   show();
+  if ($("#pk-all")) $("#pk-all").onclick = () => { const all = [...app.querySelectorAll("[data-form]:not(:disabled)")], on = all.some((x) => !x.checked); all.forEach((x) => (x.checked = on)); show(); };
   $("#pk-set").onchange = (e) => provPackPage(app, { api, r, toast, head, set: e.target.value });
   $(".pf-page").addEventListener("input", (e) => {
     const t = e.target;
@@ -281,20 +284,22 @@ export async function provPackPage(app, { api, r, toast, head, set = "" }) {
     $("#pf-err").hidden = true;
   });
   $("#pk-go").onclick = async (e) => {
-    const b = e.currentTarget, err = $("#pf-err"), codes = picked();
-    b.disabled = true; $("#pk-said").textContent = "Filling in the forms…";
+    const b = e.currentTarget, err = $("#pf-err"), said = $("#pk-said"), codes = picked(), keep = !!$("#pk-keep")?.checked, lost = []; let kept = 0; // held here, so it carries on if they open another page
+    b.disabled = true; said.textContent = "Filling in the forms…";
     try {
       const z = await api("/api/provform/pack", { id: r.id, set: P.set, codes, typed }), made = [];
+      const store = async (f) => { if (keep) try { await api("/api/provform/keep", { id: r.id, set: P.set, code: f.code, data: toB64(f.data) }); kept++; } catch { lost.push(f.code); } };
       for (const f of z.files) {
-        $("#pk-said").textContent = `Making form ${made.length + 1} of ${z.files.length}…`;
-        if (f.data) { made.push({ name: f.name, data: Uint8Array.from(atob(f.data), (c) => c.charCodeAt(0)) }); continue; }
+        said.textContent = `Making form ${made.length + 1} of ${z.files.length}…`;
+        if (f.data) { made.push({ code: f.code, name: f.name, data: Uint8Array.from(atob(f.data), (c) => c.charCodeAt(0)) }); await store(made.at(-1)); continue; }
         const { doc, close } = await openDoc(blankUrl(P.set, f.code)); // the provider's own page, with nothing signed, ticked as read or chosen
-        try { made.push({ name: f.name, data: makePdf(await finalPages(doc, { spec: P.specs.find((x) => x.code === f.code), map: P.real[f.code].map, data: { v: f.v, rows: [], checks: [], choice: null }, m: { worker: P.me, paper: true }, name: r.name })) }); } finally { close(); }
+        try { made.push({ code: f.code, name: f.name, data: makePdf(await finalPages(doc, { spec: P.specs.find((x) => x.code === f.code), map: P.real[f.code].map, data: { v: f.v, rows: [], checks: [], choice: null }, m: { worker: P.me, paper: true }, name: r.name })) }); } finally { close(); }
+        await store(made.at(-1));
       }
       const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(makeZip(made)), download: z.name });
       document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-      $("#pk-said").textContent = `Saved: ${z.name}, with ${codes.length} form${codes.length === 1 ? "" : "s"}. Look in your downloads.`; toast("Zip saved");
-    } catch (x) { $("#pk-said").textContent = ""; err.textContent = x.message; err.hidden = false; err.scrollIntoView({ block: "center" }); }
+      said.innerHTML = `Saved: ${esc(z.name)}, with ${made.length} form${made.length === 1 ? "" : "s"}. Look in your downloads.${kept ? ` <b>${kept} saved to ${esc(first)}'s profile</b>, marked not signed. <a href="${files}">See them in Files</a>` : ""}${lost.length ? ` <b>Not saved to the profile: ${esc(lost.join(", "))}.</b> They are in the zip. Add them in Files.` : ""}`; toast(kept ? `Saved to ${first}'s profile` : "Zip saved");
+    } catch (x) { said.textContent = ""; err.textContent = x.message; err.hidden = false; err.scrollIntoView({ block: "center" }); }
     b.disabled = false;
   };
 }
