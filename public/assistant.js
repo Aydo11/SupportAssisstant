@@ -591,7 +591,8 @@ export function floatingAssistant({ canUse, findResident, pageOnly = () => false
   // (on a phone only once the person has opened it themselves: pagectx.js asstAuto).
   const settle = () => {
     if (fab.hidden || picking) return layout();
-    if (panel.hidden && asstAuto({ page: where().page, resident: where().r, minDay: localStorage.getItem(minKey()), today: day(), phone: TABBAR.matches, pref: localStorage.getItem("asstPhone") })) { size = "small"; open({ focus: false }); }
+    // Talk and Note: its own big button is on the screen, and the window would cover the note, so it opens on a tap.
+    if (panel.hidden && !document.querySelector(".lv-talk") && asstAuto({ page: where().page, resident: where().r, minDay: localStorage.getItem(minKey()), today: day(), phone: TABBAR.matches, pref: localStorage.getItem("asstPhone") })) { size = "small"; open({ focus: false }); }
     else layout();
   };
   addEventListener("hashchange", () => { box = null; sync(); muse.newPage(); });

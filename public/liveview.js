@@ -25,10 +25,11 @@ import { openActivity, staffHtml, wireStaff } from "/activityview.js"; // the sh
 import { activityFill, intoNext, FLOWS } from "/activity.js";
 import { openWatch } from "/watchview.js"; // Watch and try: optional practice clips, then the real task
 import { videosFor, videoById } from "/videolib.js";
-import { todayFocus } from "/focus.js";
+import { todayFocus, chosenLine } from "/focus.js";
 import { pickServices } from "/guide.js";
 import { voiceBar, speak } from "/voicebar.js"; // Dictate, Command and (if the organisation allows) a live transcript
 import { adviceFor, adviceHtml, aiAdviceHtml, aiWorthAsking } from "/advice.js";
+import { LOOK, isTalk, noteParts, noteHtml, missing, missHtml, ready, threadHtml, whenLine } from "/talk.js"; // Talk and Note: the new look, if this device chose it
 import { visitStrip } from "/lonework.js"; // lone working: visit end time, I've left safely, and the discreet Help // advice as you go: a short card when an answer, quote or note is saved
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -68,6 +69,7 @@ export function livePage(app, ctx) {
   const store = () => saved.store();
   const now = () => new Date().toISOString();
 
+  const TALK = isTalk(); // the same tasks, saving and checks; only the layout and the order on screen differ
   const pcard = personCard(r, first, { open: false }); // shown by the About tool (option A tools bar)
   // One standard screen (mockups/session, direction A): header with Worried? and the tools menu, one time line for the 90 minutes,
   // the task card with one main button, and a side rail (today's plan, quick tools, what's captured) beside it on wide screens, under it on phones.
@@ -82,28 +84,57 @@ export function livePage(app, ctx) {
       <button type="button" class="lv-cap" data-tool-tasks>${icon("list")}<span>All tasks</span></button>
       <button type="button" class="lv-cap lv-tool" data-tool="lv-voice-on" aria-pressed="false">${MIC}<span>Voice commands</span></button>
       <button type="button" class="lv-cap" data-lw-help>${icon("info")}<span>Help</span></button>`;
-  app.innerHTML = `<div class="live" id="live">
+  app.innerHTML = `<div class="live${TALK ? " lv-talk" : ""}" id="live">
     <header class="lv-top"><a class="icon-btn" href="#/prep/${esc(r.id)}" aria-label="Back to Get ready">${icon("back")}</a>
-      <div class="grow lv-who"><div class="lv-name"><b>${esc(r.name)}</b></div><div class="muted lv-sub">${esc([tf.title, r.room].filter(Boolean).join(" · "))}</div><div class="draft-status muted" id="draft-status" role="status"></div></div>
+      <div class="grow lv-who"><div class="lv-name"><b>${esc(r.name)}</b></div><div class="muted lv-sub" id="lv-sub">${esc([tf.title, r.room].filter(Boolean).join(" · "))}</div><div class="draft-status muted" id="draft-status" role="status"></div></div>
+      ${TALK ? `<button type="button" class="lv-cap lv-asst asst-btn tk-asst">${SPARK}<span>Ask the assistant</span></button>` : ""}
       <button type="button" class="lv-cap lv-worry" data-cap="worry">${icon("warn")}<span>Worried?</span></button>
       <details class="lv-more"><summary class="lv-more-btn" aria-label="Tools: ask the assistant, their words, photo, note, materials, guide, voice, skip to the write-up">${icon("more", 22)}<span>Tools</span></summary><div class="lv-more-menu">
         ${tools}
         ${matN ? `<button type="button" class="lv-mats" id="lv-mats" aria-haspopup="dialog" aria-label="Materials (${matN})">${icon("list", 18)}<span>Materials (${matN})</span></button>` : ""}
         <button type="button" data-open-guide>${icon("note")}<span>Guide for this stage</span></button>
         <a href="#/prep/${esc(r.id)}/focus">${icon("flag")}<span>Change today's focus</span></a>
-        <a class="lv-skip" href="#/session/${esc(r.id)}/tell">Skip to write-up</a></div></details></header>
-    <div id="lv-time"></div><div id="lv-visit"></div>
+        <a class="lv-skip" href="#/session/${esc(r.id)}/tell">Skip to write-up</a>
+        <button type="button" data-look>${icon("chevron", 18)}<span>${TALK ? "Go back to the old screen" : "Try the new Talk and Note screen"}</span></button>${TALK ? `<div id="lv-visit"></div>` : ""}</div></details></header>
+    ${TALK ? `<div class="tk-nav"><ol class="lv-plan" id="lv-plan" aria-label="Steps of the visit"></ol><button type="button" class="btn ghost sm" id="tk-hide" aria-expanded="true" aria-controls="tk-note">Hide note</button></div>
+    <div class="seg tk-sw" role="group" aria-label="Show"><button type="button" data-tk-see="" aria-pressed="true">Talk</button><button type="button" data-tk-see="1" aria-pressed="false">Note <em id="tk-n"></em></button></div>` : ""}
+    <div id="lv-time"></div>${TALK ? "" : `<div id="lv-visit"></div>`}
     <div id="lv-voice"></div><div class="sr" role="status" id="lv-adv-say"></div>
     <input type="file" id="lv-cam" accept="image/*" capture="environment" class="sr" data-nokeep aria-label="Take a photo for their Proofs">
     <input type="file" id="lv-file" accept="application/pdf,image/png,image/jpeg,image/webp" multiple class="sr" data-nokeep aria-label="Upload a file for their Proofs, like a budget they made">
     <div class="lv-wrap"><div class="lv-main">${pcard}<div id="lv-body"></div></div>
-      <aside class="lv-rail" aria-label="Today's plan and tools"><h2 class="lv-rh">Today's plan</h2><ol class="lv-plan" id="lv-plan"></ol>
+      ${TALK ? `<aside class="lv-rail tk-note" id="tk-note" aria-label="Today's note"><div id="tk-parts"></div>
+        <details class="tk-caps"><summary>Everything captured, with times</summary><ol class="lv-tl" id="lv-tl" aria-label="Captured so far"></ol></details></aside></div>` : `<aside class="lv-rail" aria-label="Today's plan and tools"><h2 class="lv-rh">Today's plan</h2><ol class="lv-plan" id="lv-plan"></ol>
         <h2 class="lv-rh lv-rtools-h">Tools</h2><div class="lv-rtools" role="group" aria-label="Tools">${tools}</div>
-        <h2 class="lv-rh">Captured so far</h2><ol class="lv-tl" id="lv-tl" aria-label="Captured so far"></ol></aside></div>
+        <h2 class="lv-rh">Captured so far</h2><ol class="lv-tl" id="lv-tl" aria-label="Captured so far"></ol></aside></div>`}
     <dialog class="lv-sheet" id="lv-sheet" data-nokeep aria-labelledby="lv-sh"></dialog>
     <dialog class="lv-show" id="lv-show" data-nokeep aria-label="Show ${esc(first)}"></dialog>
     <dialog class="lv-sheet" id="lv-tasks" data-nokeep aria-labelledby="lv-th"></dialog></div>`;
   const root = app.querySelector("#live"), $ = (s) => root.querySelector(s), body = $("#lv-body"), sheet = $("#lv-sheet");
+  const view = TALK ? $(".lv-main") : root; // what scrolls
+  root.querySelector("[data-look]").onclick = () => { TALK ? localStorage.removeItem(LOOK) : localStorage.setItem(LOOK, "talk"); dispatchEvent(new HashChangeEvent("hashchange")); }; // drawn again from the saved draft, at the same task
+  // The note beside the conversation (talk.js): redrawn after every save, only when its words changed.
+  let nTimer = 0;
+  const parts = () => noteParts({ steps, tasks, live: L, draft: saved, first, why: tf.title.replace(/ \(\d+\)$/, ""), chosen: r.prep.choice ? chosenLine(r.prep.choice, first).split(":")[0] : "" });
+  const drawNote = () => { if (!TALK) return;
+    const p = parts(), h = noteHtml(p, r.id, L.end ? "felt" : stageOf(tasks[L.at])), box = $("#tk-parts"), k = box.contains(document.activeElement) && document.activeElement.dataset.tkGo;
+    $("#tk-n").textContent = ready(p);
+    if (box.dataset.h === h) return;
+    box.innerHTML = box.dataset.h = h; if (k) box.querySelector(`[data-tk-go="${k}"]`)?.focus({ preventScroll: true }); };
+  const drawMiss = () => { const h = $("#tk-miss"); if (h) h.innerHTML = missHtml(missing(parts(), stageOf(tasks[L.at]), L.skipMiss)); };
+  const see = (note) => { root.classList.toggle("tk-see-note", note); root.querySelectorAll("[data-tk-see]").forEach((b) => b.setAttribute("aria-pressed", String(!!b.dataset.tkSee === note))); if (note) drawNote(); };
+  if (TALK) {
+    root.querySelectorAll("[data-tk-see]").forEach((b) => (b.onclick = () => see(!!b.dataset.tkSee)));
+    // The resident may see this screen: one tap puts the note away, and it stays away until it is asked for.
+    $("#tk-hide").onclick = (e) => { const off = root.classList.toggle("tk-off"); e.currentTarget.textContent = off ? "Show note" : "Hide note"; e.currentTarget.setAttribute("aria-expanded", String(!off)); };
+    root.addEventListener("click", (e) => { const b = e.target.closest("[data-tk-go],[data-tk-at],[data-tk-skip]"); if (!b) return;
+      if (b.dataset.tkSkip) { (L.skipMiss ??= {})[b.dataset.tkSkip] = true; store(); return drawMiss(); }
+      see(false);
+      const n = b.dataset.tkAt ? +b.dataset.tkAt : parts().find((p) => p.k === b.dataset.tkGo)?.go;
+      if (n === "words") return SHEETS.quote();
+      if (n >= 0) jump(n); });
+    root.addEventListener("input", () => { clearTimeout(nTimer); nTimer = setTimeout(() => document.contains(root) && drawNote(), 400); });
+  }
   // Voice (voicebar.js): commands press this screen's own controls; an action is checked by the worker before it is added.
   const ownerName = (k) => ({ tenant: first, worker: me, both: `${first} and ${me}` })[k] ?? "";
   const voice = voiceBar({ host: $("#lv-voice"), L, store: () => saved.store(), first, me, toast, live: !!ctx.liveTranscript, today: today(),
@@ -129,6 +160,7 @@ export function livePage(app, ctx) {
   // The time line (visitline.js): the same one as Get ready and the write-up.
   const total = r.session.signWithinMins || 90, PLAN = VISIT_PLAN.map(([k, , len]) => [k, len]), WRITE = Math.max(10, total - 55);
   const drawTime = () => { const el = $("#lv-time"); if (!el) return;
+    if (TALK) { const m = minutes(L.start, L.end ?? now()); $("#lv-sub").textContent = L.end ? `Finished, ${m} min` : whenLine(tasks[L.at], tasks, m > 180 ? null : m, Math.max(0, total - m)); }
     const cur = L.end ? "write" : stageOf(tasks[L.at]), p = !L.end && tasks[L.at]?.kind !== "safe" && visitPace(L.start, now(), r.session.signWithinMins, cur);
     el.innerHTML = visitLine({ m: minutes(L.start, L.end ?? now()), start: L.start, cur, total, ended: !!L.end, pace: p && (p.closingNow || !p.activity) ? p : null });
     el.title = `Started ${hm(L.start)}${L.end ? `, finished ${hm(L.end)}` : ""}`; };
@@ -181,9 +213,9 @@ export function livePage(app, ctx) {
   // The small timeline at the top: every tap and capture with its time, latest last.
   const drawTl = () => {
     const items = [...tasks.map((t) => [t, t.kind === "step" ? L.out[t.i] : L.more[t.id]]).filter(([, o]) => o?.at).map(([t, o]) => ({ at: o.at, text: `${label(t, o.s)}: ${t.title}`, k: o.s })),
-      ...L.caps.map((c) => ({ at: c.at, text: c.k === "quote" ? `“${c.text}”` : `${CAP[c.k]}: ${c.text}`, k: c.k }))].sort((a, b) => (a.at < b.at ? -1 : 1));
+      ...L.caps.map((c) => ({ at: c.at, text: c.k === "quote" ? `“${c.text}”` : TALK && c.k === "worry" ? "Safeguarding concern" : `${CAP[c.k]}: ${c.text}`, k: c.k }))].sort((a, b) => (a.at < b.at ? -1 : 1));
     $("#lv-tl").innerHTML = items.length ? items.map((x) => `<li class="lv-ev ${x.k}">${OUT_ICON[x.k] ? OUT_ICON[x.k].replace(/width="22" height="22"/, 'width="14" height="14"') : ""}<time>${hm(x.at)}</time> ${esc(x.text.length > 60 ? `${x.text.slice(0, 60)}…` : x.text)}</li>`).join("") : `<li class="muted">Taps and captures show here with the time.</li>`;
-    clock();
+    clock(); drawNote();
   };
 
   // ---------- One task per screen ----------
@@ -247,7 +279,7 @@ export function livePage(app, ctx) {
       return `${head(t, ASK, `Ask ${esc(first)}`)}${resPill(t, o)}
         <div class="lv-key"><div class="lv-lbl">Ask</div><p class="lv-say">${esc(t.title)}</p></div>
         <label class="label" for="${t.id}">${esc(first)}'s answer</label>
-        <div class="lv-in"><textarea id="${t.id}" rows="3" placeholder="Their answer. Put their exact words in quotes.">${esc(saved[t.id] ?? "")}</textarea>${micBtn(t.id, "Say their answer")}</div>
+        <div class="lv-in"><textarea id="${t.id}" rows="3" placeholder="Their answer. Put their exact words in quotes.">${esc(saved[t.id] ?? "")}</textarea>${TALK ? "" : micBtn(t.id, "Say their answer")}</div>
         <div class="muted">${has ? "Already answered, here or on Get ready. Add to it if you need to." : `Type what ${esc(first)} said. The AI never writes their answers.`}</div>
         ${ctx.more?.length && t === tasks.filter((x) => x.kind === "ask").at(-1) ? fold("More questions (optional)", `${bullets(ctx.more.map((q) => q.text))}<p class="muted">Only if there's time. They are not tasks.</p>`) : ""}`;
     }
@@ -257,6 +289,12 @@ export function livePage(app, ctx) {
         <button type="button" class="btn lv-raise" id="lv-sg-raise">${icon("warn", 20)} Yes, I'm worried: raise a concern</button>
         <div class="muted">In an emergency call <a href="tel:999"><b>999</b></a>.</div>`;
     const x = steps[t.i], svc = svcOf(x), key = x.say || x.do || x.show || "", extra = x.say && x.do ? x.do : "";
+    const showB = x.show || x.showOther ? `<button type="button" class="btn ghost lv-show-btn" id="lv-show-btn">${EYE} Show ${esc(first)}</button>` : "";
+    const more = `${fold("What to expect", x.expect ? `<p>${esc(x.expect)}</p>` : "")}
+        ${fold(`If ${esc(first)} says no or isn't ready`, x.ifNo ? `<p>${esc(x.ifNo)}</p>` : "")}
+        ${fold("Tips", bullets(x.tips))}
+        ${svc ? `<div class="lv-svc svc">${serviceBody(svc, today())}</div>` : ""}
+        ${x.why || x.from?.length ? `<details class="lv-why"><summary>Why this step</summary><div>${esc(x.why)}${x.from?.length ? ` <span class="muted">${x.from.map(esc).join(" · ")}</span>` : ""}</div></details>` : ""}`;
     return `${head(t, areaIcon(area.icon, 26), esc(x.title))}${resPill(t, o)}
         ${key ? `<div class="lv-key"><div class="lv-lbl">What to say</div><p class="lv-say">${esc(key)}</p>${extra ? `<p class="lv-do">${esc(extra)}</p>` : ""}</div>` : ""}
         ${t.focus ? `<div class="lv-whodoes"><p><b>Who does what today?</b> What will ${esc(first)} do, and what will you do?</p>
@@ -264,22 +302,18 @@ export function livePage(app, ctx) {
         ${x.link === "plan" ? `<a class="btn ghost lv-plan-link" href="#/residents/${esc(r.id)}/plan">${icon("map", 20)} Open the plan and risks</a>` : ""}
         ${actHere(t) ? `<div id="lv-act" data-nokeep>${staffHtml(L.act, { first, me })}</div>` : ""}
         ${actHere(t) && vids.length ? `<button type="button" class="btn ghost lv-watch-btn" id="lv-watch" aria-haspopup="dialog">▶ Watch and try <span class="muted">(optional, then do it for real)</span></button>` : ""}
-        ${x.show || x.showOther ? `<button type="button" class="btn ghost lv-show-btn" id="lv-show-btn">${EYE} Show ${esc(first)}</button>` : ""}
+        ${TALK ? "" : showB}
         ${mats.filter((m) => m.step === t.i).map((m) => `<button type="button" class="btn lv-mat-btn" data-mat="${esc(m.id)}">${icon("list", 20)} <span>Material: ${esc(m.name)}</span></button>`).join("")}
         ${L.proof?.[t.i] ? `<div class="lv-res done">${small("done")} Proof saved: ${esc(L.proof[t.i])}</div>` : ""}
         ${fold("Do together", x.together?.length ? `<ul class="lv-tog">${x.together.map((y, k) => `<li><button type="button" class="lv-tog-b" data-tog="${k}" aria-pressed="${!!L.tog?.[t.i]?.[k]}"><span class="lv-box" aria-hidden="true">${L.tog?.[t.i]?.[k] ? "✓" : ""}</span><span>${esc(y)}</span></button></li>`).join("")}</ul><div class="muted lv-tog-n" aria-live="polite">${(L.tog?.[t.i] ?? []).filter(Boolean).length} of ${x.together.length} done together</div>` : "", true)}
-        ${fold("What to expect", x.expect ? `<p>${esc(x.expect)}</p>` : "")}
-        ${fold(`If ${esc(first)} says no or isn't ready`, x.ifNo ? `<p>${esc(x.ifNo)}</p>` : "")}
-        ${fold("Tips", bullets(x.tips))}
-        ${svc ? `<div class="lv-svc svc">${serviceBody(svc, today())}</div>` : ""}
-        ${x.why || x.from?.length ? `<details class="lv-why"><summary>Why this step</summary><div>${esc(x.why)}${x.from?.length ? ` <span class="muted">${x.from.map(esc).join(" · ")}</span>` : ""}</div></details>` : ""}`;
+        ${TALK ? (showB || more.trim() ? `<details class="tk-more"><summary>More help with this step</summary><div>${showB}${more}</div></details>` : "") : more}`;
   };
   const drawTask = (focus = true, dir = 0) => {
     const i = L.at, t = tasks[i], o = out(t), last = i === tasks.length - 1, n = doneN();
     const mine = t.kind === "step" ? L.out[t.i] : L.more[t.id]; // an outcome tapped here (not one implied by the taps)
     const main = o || t.kind === "step" ? (last ? "Finish visit" : "Next") : `${t.kind === "ask" ? "Save answer" : label(t, "done")} · ${last ? "finish" : "next"}`;
     body.innerHTML = `<section class="lv-step" id="lv-step" aria-labelledby="lv-h">
-      ${stageHead(t)}
+      ${TALK ? `<div class="tk-thread" id="tk-thread">${threadHtml({ tasks, at: i, live: L, draft: saved, first, out })}</div><div id="tk-miss"></div>` : ""}${stageHead(t)}
       <article class="lv-card lv-${t.kind}${dir ? ` lv-in-${dir > 0 ? "next" : "back"}` : ""}" style="--acc:var(--c-${t.kind === "ask" ? "violet" : t.kind === "safe" ? "indigo" : area.accent});--acc-soft:var(--c-${t.kind === "ask" ? "violet" : t.kind === "safe" ? "indigo" : area.accent}-soft);--acc-ink:var(--c-${t.kind === "ask" ? "violet" : t.kind === "safe" ? "indigo" : area.accent}-ink)">
         ${cardHtml(t)}
         ${i === 0 && t.kind !== "safe" ? wellBox() : ""}
@@ -297,9 +331,10 @@ export function livePage(app, ctx) {
     <div class="lv-bar" role="group" aria-label="This task">
       <button type="button" class="btn ghost lv-prev" id="lv-back"${i ? "" : " disabled"} aria-label="Back to the last task">${icon("back", 20)}</button>
       ${t.kind === "step" || (t.kind === "safe" && o?.worry) ? "" : `<button type="button" class="btn quiet" id="lv-didnt" aria-haspopup="dialog">Didn't happen?</button>`}
+      ${TALK ? `<button type="button" class="btn quiet asst-btn tk-ask-b">${SPARK}<span>Ask the assistant</span></button>${t.kind === "ask" && SR ? `<button type="button" class="btn lv-mic tk-mic" data-mic="${t.id}" aria-pressed="false" aria-label="Let ${esc(first)} talk: tap, then tap again to stop">${MIC}<span class="tk-mic-a">Let ${esc(first)} talk</span><span class="tk-mic-b">Stop</span></button>` : ""}` : ""}
       <button type="button" class="btn" id="lv-next">${esc(main)} ${icon("chevron", 18)}</button></div>`;
     root.classList.remove("lv-done-view");
-    drawTl();
+    drawTl(); drawMiss();
     if (focus) $("#lv-h").focus({ preventScroll: true });
     body.querySelectorAll("[data-out]").forEach((b) => (b.onclick = () => mark(b.dataset.out, b.dataset.how)));
     $("#lv-back").onclick = () => go(-1);
@@ -440,9 +475,12 @@ export function livePage(app, ctx) {
       <div class="muted">Tap a task to go to it.</div>${taskRows(tasks)}</div>`;
     listDlg.showModal(); listDlg.querySelector("[data-x]").focus();
   };
+  // Talk and Note: the question now, with the end of the last answer just above it.
+  const place = () => { const c = body.querySelector(".lv-card"); if (c && $("#tk-miss").firstElementChild) return (view.scrollTop += $("#tk-miss").getBoundingClientRect().top - view.getBoundingClientRect().top - 12); if (c) view.scrollTop += c.getBoundingClientRect().top - view.getBoundingClientRect().top - ($("#tk-thread").firstElementChild ? 110 : 8); };
   // Next/Back land on the new task card (or the stage's "What to do now" when the stage changes), not the top of the page.
   const jump = (n) => { if (tasks[L.at]?.kind === "agree" && keepTypedStep(L)) toast("Your next step is saved");
     const d = n - L.at, was = taskStage(tasks[L.at], tasks), newStage = taskStage(tasks[n], tasks) !== was; L.at = n; store(); drawTask(true, reduced() ? 0 : Math.sign(d));
+    if (TALK) return place();
     const to = (newStage && $(".st-head")) || $("#lv-step"); root.scrollTop = to ? Math.max(0, root.scrollTop + to.getBoundingClientRect().top - root.getBoundingClientRect().top - 8) : 0; };
   // What the assistant knows about the screen (pagectx.js): this task, how many are done, and their language.
   app.pageState = () => { const t = tasks[L.at], x = t.kind === "step" ? steps[t.i] : null;
@@ -589,7 +627,8 @@ export function livePage(app, ctx) {
   });
 
   // ---------- Quick captures ----------
-  const capture = (k, text, extra = {}) => { L.caps.push({ k, text, at: now(), step: L.at, ...extra }); store(); drawTl(); };
+  const capture = (k, text, extra = {}) => { L.caps.push({ k, text, at: now(), step: L.at, ...extra }); store(); drawTl();
+    const th = $("#tk-thread"); if (th) { th.innerHTML = threadHtml({ tasks, at: L.at, live: L, draft: saved, first, out }); place(); } };
   const openSheet = (html, wire) => { sheet.innerHTML = `<form method="dialog" class="stack">${html}</form>`; wireMics(sheet); wire(sheet.querySelector("form")); sheet.showModal(); sheet.querySelector("textarea,input")?.focus(); };
   const close = `<button type="button" class="icon-btn" data-x aria-label="Close">${icon("close")}</button>`;
   // Which words are really theirs: typing and the microphone count; a change the AI writes in (an untrusted input event) does not.
@@ -710,7 +749,7 @@ export function livePage(app, ctx) {
         <div class="lv-row"><button type="button" class="btn ghost" id="lv-resume">Back to the session</button><a class="btn ghost" href="#/residents/${esc(r.id)}" id="lv-later">Write it up later</a></div></div></section>`;
     root.classList.add("lv-done-view");
     drawTl();
-    $("#lv-h").focus({ preventScroll: true }); root.scrollTop = 0;
+    $("#lv-h").focus({ preventScroll: true }); view.scrollTop = 0; if (TALK) see(false);
     wireMics(body);
     // Tell me about the visit: kept with the session draft (works offline); the write-up fills its boxes from it.
     draftTell();
@@ -729,6 +768,6 @@ export function livePage(app, ctx) {
     };
   };
 
-  if (L.end) drawSummary(); else drawTask(false);
+  if (L.end) drawSummary(); else { drawTask(false); if (TALK) place(); }
   store(); // the start stamp and the step are in the draft from the first second
 }

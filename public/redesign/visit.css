@@ -360,3 +360,101 @@ body:has(.vs-bar) .asst-fab{bottom:calc(96px + env(safe-area-inset-bottom))}
 .live .lv-more-menu>.lv-cap.lv-asst{justify-content:flex-start;margin-bottom:4px;padding:0 16px}
 /* Long notes wrap in "Captured so far" instead of widening the page. */
 .live .lv-tl,.live .lv-rail{min-width:0;max-width:100%}.live .lv-tl li{white-space:normal;overflow-wrap:anywhere;max-width:100%}
+
+/* ---------- Talk and Note (talk.js): the visit as a conversation, with the note filling in beside it (under a switch on phones).
+   The header, the steps and the main button stay still; only the conversation and the note scroll. ---------- */
+.live.lv-talk{overflow:hidden}
+.lv-talk .lv-wrap{flex:1 1 0;min-height:0;grid-template-rows:minmax(0,1fr);align-content:stretch}
+.lv-talk .lv-main{overflow:hidden auto;overscroll-behavior:contain;display:flex;flex-direction:column}
+.lv-talk #lv-body{flex:1;display:flex;flex-direction:column}
+.lv-talk .lv-step{flex:1;gap:10px;max-width:760px}.lv-talk #lv-body{width:100%;max-width:none;margin:0}
+.lv-talk .lv-top{border-bottom:0}
+.lv-talk .lv-sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lv-talk .lv-who .draft-status:empty{display:none}
+.live.lv-talk .lv-cap.tk-asst{min-height:48px;padding:0 20px;font-size:16px;white-space:nowrap}
+.lv-talk .lv-more-menu{max-height:calc(100dvh - 140px);overflow-y:auto}
+.lv-talk .lv-more-menu #lv-visit{padding:0}.lv-talk .lv-more-menu .lw-strip{padding:4px 0;flex-wrap:wrap}
+/* Steps: words in a row on a laptop, a slim bar on phones and tablets. */
+.tk-nav{flex:none;display:flex;align-items:center;gap:16px;padding:0 24px;background:var(--card);border-bottom:1px solid var(--line)}
+.lv-talk .lv-plan{display:flex;flex:1;gap:4px;min-width:0}
+.lv-talk .lv-plan .lp-t{display:none}
+.lv-talk .lv-plan a{gap:8px;min-height:50px;padding:0 12px;border-radius:0;border-bottom:3px solid transparent;font-weight:600;font-size:15px;color:var(--muted);white-space:nowrap}
+.lv-talk .lv-plan .here a{background:none;color:var(--ink-strong);border-color:var(--brand)}
+.lv-talk .lv-plan .ok a{color:var(--brand-text)}
+.lv-talk .lv-plan .lp-n{width:20px;height:20px;font-size:12px}
+.lv-talk .lv-plan li:not(.ok) .lp-n{display:none}
+.lv-talk #lv-time{padding:0}.lv-talk #lv-time:not(:has(.lt-pace,.lt-long)){display:none}
+.lv-talk #lv-time .lt:not(.lt-long)>:not(.lt-pace){display:none}.lv-talk #lv-time .lt-pace{margin:0;border-radius:0;padding:8px 24px;text-align:center}
+.lv-talk #lv-time .lt-long{padding:8px 24px}
+/* The conversation */
+.tk-thread{display:flex;flex-direction:column;gap:10px;margin-top:auto}
+.tk-thread:empty{display:none}
+.tk-m{max-width:80%;padding:12px 16px;font-size:17px;line-height:1.45;overflow-wrap:anywhere;white-space:pre-line}
+.tk-m small{display:block;font:600 14px/1.4 var(--font);margin-bottom:2px}
+.tk-ask{align-self:flex-start;background:var(--card);border:1px solid var(--line);border-radius:20px 20px 20px 6px}.tk-ask small{color:var(--brand-text)}
+.tk-them{align-self:flex-end;background:var(--btn);color:#fff;border-radius:20px 20px 6px 20px}.tk-them small{color:inherit;opacity:.88}
+.tk-ok{align-self:flex-end;display:flex;align-items:center;gap:6px;margin:-8px 0 0;font:600 14px var(--font);color:var(--brand-text)}.tk-ok svg{width:16px;height:16px;flex:none}
+.tk-did{align-self:stretch;margin:0;padding:2px 6px 2px 14px;border-radius:14px;background:var(--brand-soft);font-size:15.5px;line-height:1.4}.tk-did span{flex:1;padding:8px 0;overflow-wrap:anywhere}
+.tk-ev{align-self:flex-end;margin:0;padding:8px 14px;border-radius:14px;background:var(--soft);font-size:15.5px;overflow-wrap:anywhere}
+.tk-go{flex:none;min-width:48px;min-height:44px;padding:0 10px;display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:10px;background:none;color:var(--brand-text);font:600 15px var(--font);text-decoration:underline;text-underline-offset:3px;cursor:pointer}.tk-go:hover{background:var(--hover)}
+.tk-old{border-bottom:1px solid var(--line)}.tk-old>summary,.tk-more>summary,.tk-caps>summary{cursor:pointer;min-height:48px;display:flex;align-items:center;font-weight:600;color:var(--brand-text)}
+.tk-old>div{display:flex;flex-direction:column;gap:10px;padding:4px 0 14px}
+/* The task now: the question as a bubble, then its boxes, with no card round it. */
+.live.lv-talk .lv-card{background:none;border:0;box-shadow:none;border-radius:0;padding:0}
+.live.lv-talk .lv-card{flex:none}.live.lv-talk .lv-card .lv-head .lv-n,#tk-miss:empty{display:none}
+.lv-talk .lv-card:is(.lv-ask,.lv-agree,.lv-felt,.lv-safe) .lv-head{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.live.lv-talk .lv-card h1{font-size:24px}
+.live.lv-talk .lv-card .lv-key{width:fit-content;max-width:88%;margin:0 0 12px;padding:14px 18px;background:var(--card);border:1px solid var(--line);border-radius:20px 20px 20px 6px}
+.live.lv-talk .lv-card .lv-head+.lv-key,.live.lv-talk .lv-card .lv-key{margin-top:10px}
+.live.lv-talk .lv-card .lv-key .lv-lbl{color:var(--brand-text)}
+.live.lv-talk .lv-card .lv-key .lv-say{font-size:21px;text-wrap:pretty}
+.live.lv-talk .lv-card.lv-ask{margin:0;border:0}
+.lv-talk .st-head:not(:has(.st-more[open])){display:none}.lv-talk .st-todo{display:none!important}
+.lv-talk .lv-nextup{display:none}
+.tk-more{margin-top:8px}.tk-more>div{padding-bottom:8px}
+.tk-miss{padding:14px 16px;border-radius:18px;background:var(--amber-soft);color:var(--ink)}.tk-miss p{margin:0 0 10px;font-size:16px}.tk-miss b{color:var(--amber-ink)}.tk-miss .btn{min-height:44px}
+/* The bar: talk or type, then save. */
+.live.lv-talk .lv-step+.lv-bar{padding-inline:max(16px,calc(50% - 364px))}
+.live.lv-talk .lv-step+.lv-bar #lv-next{min-width:200px}
+.live.lv-talk .lv-bar .tk-mic{display:inline-flex;align-items:center;justify-content:center;min-height:52px;padding:0 22px;gap:10px;margin-left:auto;font-size:17px;border:2px solid var(--btn);background:var(--card);color:var(--brand-text)}
+.live.lv-talk .lv-bar .tk-mic+#lv-next{margin-left:0}
+.lv-bar .tk-mic-b,.lv-bar .tk-mic.listening .tk-mic-a{display:none}.lv-bar .tk-mic.listening .tk-mic-b{display:inline}
+.live.lv-talk .lv-bar .tk-mic.listening{background:var(--red-soft);color:var(--red-ink);border-color:var(--red);outline:0}
+.lv-talk .tk-ask-b{display:none}
+/* The note */
+.lv-talk .tk-note{overflow-y:auto;overscroll-behavior:contain;padding:20px 24px 24px}
+.tk-h{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:0 0 8px;font:var(--font-head-weight,700) 24px/1.2 var(--font-head,var(--font));color:var(--ink-strong)}.tk-h span{font:600 15px var(--font);color:var(--brand-text);white-space:nowrap}
+.tk-parts{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.tk-parts li{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:10px;align-items:start;padding:10px 4px 10px 10px;border-radius:14px}
+.tk-parts li.need{background:var(--amber-soft)}.tk-parts li.ok+li.ok{border-top:1px solid var(--line);border-radius:0}.tk-parts .later{color:var(--muted)}.tk-parts .later .tk-i{color:inherit}
+.tk-parts .tk-i{padding-top:2px;color:var(--brand-text)}.tk-parts .need .tk-i,.tk-parts .need b{color:var(--amber-ink)}
+.tk-parts b{font:650 15px/1.5 var(--font)}.tk-parts p{margin:2px 0 0;font-size:16px;line-height:1.45;overflow-wrap:anywhere;white-space:pre-line}
+.tk-foot{margin:14px 0 4px;font-size:15px}
+.lv-done-view .tk-parts :is(.tk-go){display:none}
+.tk-sw{display:none}
+/* The Ask button is on the screen's own bars, so nothing floats over the words. */
+html body:has(.lv-talk) .asst-fab:not([hidden]){display:none!important}
+@media (min-width:1024px){.lv-talk .lv-wrap{grid-template-columns:minmax(0,1fr) minmax(360px,440px)}.lv-talk.tk-off .lv-wrap{grid-template-columns:minmax(0,1fr)}.lv-talk.tk-off .tk-note{display:none}}
+@media (max-width:1023px){
+  .tk-nav{padding:2px 16px 0;border:0}#tk-hide{display:none}
+  .lv-talk .lv-plan li{flex:1}.lv-talk .lv-plan a{display:block;min-height:0;padding:10px 0;border:0}
+  .lv-talk .lv-plan a::before{content:"";display:block;height:5px;border-radius:3px;background:var(--line-strong)}
+  .lv-talk .lv-plan .ok a::before{background:var(--brand)}.lv-talk .lv-plan .here a::before{background:var(--brand);height:7px;margin-top:-1px}
+  .lv-talk .lv-plan a span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .tk-sw{display:grid;grid-template-columns:1fr 1fr;flex:none;margin:0 16px 8px}.tk-sw button{min-height:46px;display:flex;align-items:center;justify-content:center;gap:8px}
+  .tk-sw em{font:600 14px var(--font);padding:2px 9px;border-radius:999px;background:var(--brand-soft);color:var(--brand-text)}
+  .lv-talk .lv-top,.tk-nav,.lv-talk:not(:has(.tk-sw)){background:var(--card)}
+  .lv-talk .tk-note{border-top:1px solid var(--line)}
+  .lv-talk:not(.tk-see-note) .tk-note,.lv-talk.tk-see-note .lv-main{display:none}
+  .live.lv-talk .lv-cap.tk-asst{display:none}
+  .live.lv-talk .tk-ask-b{display:inline-flex;align-items:center;gap:6px;margin-left:auto}
+}
+@media (max-width:599px){
+  .live.lv-talk .lv-step+.lv-bar :is(#lv-next,.tk-mic){order:-1;flex:1 1 0;min-width:0;margin:0;padding:0 8px;justify-content:center;white-space:normal;line-height:1.2;font-size:16px}
+  .live.lv-talk .lv-step+.lv-bar:not(:has(.tk-mic)) #lv-next{flex:1 0 100%}
+  .live.lv-talk .lv-step+.lv-bar::before{content:"";order:0;flex:1 0 100%;height:0}
+  .live.lv-talk .lv-step+.lv-bar :is(.lv-prev,#lv-didnt,.tk-ask-b){order:1}
+  .tk-m{max-width:88%}
+  .live.lv-talk .lv-step+.lv-bar :is(#lv-didnt,.tk-ask-b){padding:0 4px;font-size:15px}
+  .live.lv-talk .lv-top .lv-worry{padding:0 12px;gap:6px}
+}

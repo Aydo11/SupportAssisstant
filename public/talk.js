@@ -1,0 +1,71 @@
+// Talk and Note: the new look of the session screen (liveview.js, switched on in Tools or Settings). The visit as a conversation,
+// and the note filling in beside it. Pure: everything here is built from the taps and boxes the session already saves, so
+// nothing is made up and nothing is stored twice. A concern's words are never shown here: the resident may see this screen.
+import { stepResults, notDoneLine, focusStep, focusLine, OUTCOME } from "./live.js";
+import { STAGES, stageAt, taskStage } from "./stages.js";
+import { dayWords } from "./timeline.js";
+import { FELT } from "./voice.js";
+
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const t = (x) => String(x ?? "").trim(), q = (x) => `“${t(x)}”`;
+const nextLine = (x) => `${t(x.text)} (${[t(x.who) || "who?", x.due ? dayWords(x.due) : "when?"].join(", ")})`;
+// A concern: that there is one, and whether it reached the manager. With no signal it did not.
+const concern = (caps) => caps.every((c) => c.sent) ? "Concern sent to your manager" : "Concern saved, not sent: no signal. Phone your manager or on-call now.";
+export const LOOK = "sessionLook"; // this device's choice: "talk", or nothing for the screen as it was
+export const isTalk = () => globalThis.localStorage?.getItem(LOOK) === "talk";
+
+// The note so far: what is ready and what is still missing. go: the task that fills it (an index), or "words" for Their words.
+// ask: what to ask when it is missing. stage: the part of the visit it belongs to.
+export function noteParts({ steps = [], tasks = [], live = {}, draft = {}, first = "They", why = "", chosen = "" }) {
+  const at = (f) => tasks.findIndex(f), out = live.out ?? {}, caps = live.caps ?? [];
+  const bare = Object.fromEntries(Object.entries(out).filter(([, o]) => o?.s === "done").map(([i, o]) => [i, { s: o.s, how: o.how }])); // what came of it has its own part
+  const did = [...stepResults(steps, bare, first), ...(t(draft.rdid) ? [`${first} did: ${t(draft.rdid)}`] : []), notDoneLine(steps, out, first)].filter(Boolean);
+  const words = [...caps.filter((c) => c.k === "quote" && t(c.text)).map((c) => q(c.text)), ...tasks.filter((x) => x.kind === "ask" && t(draft[x.id])).map((x) => t(draft[x.id])),
+    ...[live.well, live.felt?.words].filter((x) => t(x)).map(q)];
+  const f = out[focusStep(steps)], came = focusLine(steps, out) || (f && f.s !== "done" ? `${OUTCOME[f.s]}${t(f.why) ? `: ${t(f.why)}` : ""}` : "");
+  const next = (live.next ?? []).filter((x) => t(x.text)).map(nextLine);
+  const worry = caps.filter((c) => c.k === "worry"), sg = tasks.find((x) => x.kind === "safe"), so = sg && live.more?.[sg.id];
+  const focus = at((x) => x.focus);
+  return [
+    { k: "why", title: "Why we met", lines: [t(why), t(chosen)].filter(Boolean), go: "focus", stage: "checkin", ask: "" },
+    { k: "did", title: "What we did", lines: did, go: focus, stage: "focus", ask: "Tap how today's steps went." },
+    { k: "words", title: `What ${first} said`, lines: words, go: "words", stage: "focus", ask: `Ask, “How would you put it in your own words?”` },
+    { k: "came", title: "What came out of it", lines: came ? [came] : [], go: focus, stage: "focus", ask: "Ask, “What came out of today for you?”" },
+    { k: "next", title: "Next step", lines: next, go: at((x) => x.kind === "agree"), stage: "next", ask: "Ask, “What would you like to do before we next meet?”" },
+    { k: "safe", title: "Safeguarding", lines: worry.length ? [concern(worry)] : so ? [so.s === "done" ? "No worries today" : `${OUTCOME[so.s]}${t(so.why) ? `: ${t(so.why)}` : ""}`] : [], go: at((x) => x.kind === "safe"), stage: "felt", ask: "" },
+  ].map((p) => ({ ...p, ok: p.lines.length > 0 }));
+}
+export const ready = (parts) => `${parts.filter((p) => p.ok).length} of ${parts.length}`;
+// The first part the visit has gone past without filling. Never one of the stage on screen: that would only repeat it.
+export const missing = (parts, stage, skipped = {}) => parts.find((p) => !p.ok && !skipped[p.k] && stageAt(p.stage) < stageAt(stage)) ?? null;
+
+const TICK = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.500" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.500 4.500 4.500L19 7.500"/></svg>';
+const RING = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="3 3.500" aria-hidden="true"><circle cx="12" cy="12" r="8.500"/></svg>';
+const SHOW = 4; // the latest lines of a part; the rest are counted, and all are in the write-up
+// stage: where the visit is now. A part of a later stage is only waiting; a warning colour is for one the visit has reached.
+export const noteHtml = (parts, id, stage = "felt") => `<h2 class="tk-h">Today's note <span>${ready(parts)} ready</span></h2>
+  <ul class="tk-parts">${parts.map((p) => `<li class="${p.ok ? "ok" : stageAt(p.stage) > stageAt(stage) ? "later" : "need"}"><span class="tk-i">${p.ok ? TICK : RING}</span><div><b>${esc(p.title)}</b>
+    ${p.ok ? p.lines.slice(-SHOW).map((l) => `<p>${esc(l)}</p>`).join("") + (p.lines.length > SHOW ? `<p class="muted">and ${p.lines.length - SHOW} more</p>` : "") : `<p>${stageAt(p.stage) > stageAt(stage) ? "Comes later" : "Nothing yet"}</p>`}</div>
+    ${p.go === "focus" ? `<a class="tk-go" href="#/prep/${esc(id)}/focus" aria-label="Change: ${esc(p.title)}">Change</a>` : p.go === -1 ? "" : `<button type="button" class="tk-go" data-tk-go="${p.k}" aria-label="${p.ok ? (p.k === "words" ? "Add to" : "Change") : "Add"}: ${esc(p.title)}">${p.ok && p.k !== "words" ? "Change" : "Add"}</button>`}</li>`).join("")}</ul>
+  <p class="muted tk-foot">This is a draft from your taps and answers. You check every word before you sign.</p>`;
+export const missHtml = (p) => p ? `<div class="tk-miss" role="note"><p><b>Still missing: ${esc(p.title.toLowerCase())}.</b> ${esc(p.ask)}</p><div class="row"><button type="button" class="btn sm" data-tk-go="${p.k}">Go to it</button><button type="button" class="btn ghost sm" data-tk-skip="${p.k}">Skip</button></div></div>` : "";
+
+// The conversation so far: each earlier task that has an answer or a result, with what was captured on it.
+export function threadHtml({ tasks = [], at = 0, live = {}, draft = {}, first = "They", out }) {
+  const said = (label, text) => `<div class="tk-m tk-them"><small>${esc(label)}</small>${esc(text)}</div>`, line = (text) => `<p class="tk-ev">${esc(text)}</p>`;
+  const caps = (k) => (live.caps ?? []).filter((c) => c.step === k).map((c) => c.k === "quote" ? said(`${first} said`, q(c.text)) : line(c.k === "worry" ? concern([c]) : c.k === "photo" ? `Photo or file: ${c.text}` : `Your note: ${c.text}`)).join("");
+  const row = (x, k) => {
+    const o = out(x); if (!o) return caps(k);
+    const change = `<button type="button" class="tk-go" data-tk-at="${k}" aria-label="Change: ${esc(x.title)}">Change</button>`, why = t(o.what || o.why), res = `${OUTCOME[o.s]}${why ? `: ${why}` : ""}`;
+    if (x.kind === "ask") return `<div class="tk-m tk-ask"><small>Ask ${esc(first)}</small>${esc(x.title)}</div>${t(draft[x.id]) ? said(`${first}'s answer`, t(draft[x.id])) : line(res)}<p class="tk-ok">${t(draft[x.id]) ? `${TICK}Saved for the note` : ""}${change}</p>${caps(k)}`;
+    const text = x.kind === "agree" ? `Next step: ${(live.next ?? []).filter((y) => t(y.text)).map(nextLine).join("; ") || res}` : x.kind === "safe" ? (o.worry ? concern((live.caps ?? []).filter((c) => c.k === "worry")) : o.s === "done" ? "Safeguarding check: no worries" : `Safeguarding check: ${res}`)
+      : x.kind === "felt" ? `How it felt: ${FELT[live.felt?.pick] ?? res}` : stepResults([x], { 0: o }, first)[0];
+    return `<p class="tk-ok tk-did">${o.s === "done" ? TICK : ""}<span>${esc(text)}</span>${change}</p>${caps(k)}`;
+  };
+  const here = taskStage(tasks[at], tasks), rows = tasks.slice(0, at).map((x, k) => ({ html: row(x, k), now: taskStage(x, tasks) === here })).filter((x) => x.html);
+  const old = rows.filter((x) => !x.now), cur = rows.filter((x) => x.now).map((x) => x.html).join("") + caps(at);
+  return `${old.length ? `<details class="tk-old"><summary>Earlier today (${old.length})</summary><div>${old.map((x) => x.html).join("")}</div></details>` : ""}${cur}`;
+}
+// "12 min in, 78 left · Check in, 1 of 3": the time first, so a narrow phone never cuts it off
+export const whenLine = (task, tasks, mins, left) => { const k = taskStage(task, tasks), s = tasks.filter((x) => taskStage(x, tasks) === k);
+  return `${mins == null ? "" : `${mins} min in${left ? `, ${left} left` : ""} · `}${STAGES[stageAt(k)].title}, ${s.indexOf(task) + 1} of ${s.length}`; };
