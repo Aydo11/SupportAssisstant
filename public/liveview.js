@@ -31,6 +31,8 @@ import { voiceBar, speak } from "/voicebar.js"; // Dictate, Command and (if the 
 import { adviceFor, adviceHtml, aiAdviceHtml, aiWorthAsking } from "/advice.js";
 import { viewAttrs } from "/viewer.js";
 import { setTalk, isTalk, noteParts, noteHtml, missing, missHtml, ready, threadHtml, whenLine } from "/talk.js"; // Talk and Note: unless this device chose the older look
+import { navOf, navDone, wentLine, nextHelp } from "/satnav.js"; // a step one instruction at a time
+import { stepEvents, independence, independenceLine } from "/outcomes.js";
 import { visitStrip } from "/lonework.js"; // lone working: visit end time, I've left safely, and the discreet Help // advice as you go: a short card when an answer, quote or note is saved
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -308,11 +310,13 @@ export function livePage(app, ctx) {
         <div class="muted">In an emergency call <a href="tel:999"><b>999</b></a>.</div>`;
     const x = steps[t.i], svc = svcOf(x), key = x.say || x.do || x.show || "", extra = x.say && x.do ? x.do : "";
     const showB = x.show || x.showOther ? `<button type="button" class="btn ghost lv-show-btn" id="lv-show-btn">${EYE} Show ${esc(first)}</button>` : "";
+    const svcBox = svc ? `<div class="lv-svc svc">${serviceBody(svc, today())}</div>` : "";
     const more = `${fold("What to expect", x.expect ? `<p>${esc(x.expect)}</p>` : "")}
         ${fold(`If ${esc(first)} says no or isn't ready`, x.ifNo ? `<p>${esc(x.ifNo)}</p>` : "")}
         ${fold("Tips", bullets(x.tips))}
-        ${svc ? `<div class="lv-svc svc">${serviceBody(svc, today())}</div>` : ""}
+        ${svc && !TALK ? svcBox : ""}
         ${x.why || x.from?.length ? `<details class="lv-why"><summary>Why this step</summary><div>${esc(x.why)}${x.from?.length ? ` <span class="muted">${x.from.map(esc).join(" · ")}</span>` : ""}</div></details>` : ""}`;
+    if (TALK) return navCard(t, x, { more, showB, svcBox });
     return `${head(t, areaIcon(area.icon, 26), esc(x.title))}${resPill(t, o)}
         ${key ? `<div class="lv-key"><div class="lv-lbl">What to say</div><p class="lv-say">${esc(key)}</p>${extra ? `<p class="lv-do">${esc(extra)}</p>` : ""}</div>` : ""}
         ${t.focus ? `<div class="lv-whodoes"><p><b>Who does what today?</b> What will ${esc(first)} do, and what will you do?</p>
@@ -320,11 +324,39 @@ export function livePage(app, ctx) {
         ${x.link === "plan" ? `<a class="btn ghost lv-plan-link" href="#/residents/${esc(r.id)}/plan">${icon("map", 20)} Open the plan and risks</a>` : ""}
         ${actHere(t) ? `<div id="lv-act" data-nokeep>${staffHtml(L.act, { first, me })}</div>` : ""}
         ${actHere(t) && vids.length ? `<button type="button" class="btn ghost lv-watch-btn" id="lv-watch" aria-haspopup="dialog">▶ Watch and try <span class="muted">(optional, then do it for real)</span></button>` : ""}
-        ${TALK ? "" : showB}
+        ${showB}
         ${mats.filter((m) => m.step === t.i).map((m) => `<button type="button" class="btn lv-mat-btn" data-mat="${esc(m.id)}">${icon("list", 20)} <span>Material: ${esc(m.name)}</span></button>`).join("")}
         ${L.proof?.[t.i] ? `<div class="lv-res done">${small("done")} Proof saved: ${esc(L.proof[t.i])}</div>` : ""}
         ${fold("Do together", x.together?.length ? `<ul class="lv-tog">${x.together.map((y, k) => `<li><button type="button" class="lv-tog-b" data-tog="${k}" aria-pressed="${!!L.tog?.[t.i]?.[k]}"><span class="lv-box" aria-hidden="true">${L.tog?.[t.i]?.[k] ? "✓" : ""}</span><span>${esc(y)}</span></button></li>`).join("")}</ul><div class="muted lv-tog-n" aria-live="polite">${(L.tog?.[t.i] ?? []).filter(Boolean).length} of ${x.together.length} done together</div>` : "", true)}
-        ${TALK ? (showB || more.trim() ? `<details class="tk-more"><summary>More help with this step</summary><div>${showB}${more}</div></details>` : "") : more}`;
+        ${more}`;
+  };
+  // Sat nav: one instruction at a time in big words, what comes after it, and one big button. Same ticks, results and boxes as the older look.
+  const nav = (t) => (TALK && t.kind === "step" ? navOf(steps[t.i], L, t.i) : null);
+  const navCard = (t, x, { more, showB, svcBox }) => {
+    const n = nav(t), y = n.turn, ok = navDone(y, L, t.i), doing = y.k === "do" || n.turns.length === 2, use = `${!doing ? "" : `${x.link === "plan" ? `<a class="btn ghost lv-plan-link" href="#/residents/${esc(r.id)}/plan">${icon("map", 20)} Open the plan and risks</a>` : ""}
+        ${mats.filter((m) => m.step === t.i).map((m) => `<button type="button" class="btn lv-mat-btn" data-mat="${esc(m.id)}">${icon("list", 20)} <span>Material: ${esc(m.name)}</span></button>`).join("")}
+        ${actHere(t) && vids.length ? `<button type="button" class="btn ghost lv-watch-btn" id="lv-watch" aria-haspopup="dialog">▶ Watch and try</button>` : ""}`}${showB}`;
+    return `<div class="sn"><div class="sn-now">
+        <div class="sn-segs" aria-hidden="true">${n.turns.map((z, k) => `<i class="${k < n.at ? "ok" : k === n.at ? "on" : ""}"></i>`).join("")}</div>
+        <div class="sn-k"><span class="sr">Part ${n.at + 1} of ${n.turns.length}. </span>${y.k === "went" ? esc(x.title) : "Now"}</div>
+        <h1 id="lv-h" tabindex="-1">${esc(y.now)}</h1>
+        ${y.say ? `<p class="sn-say"><span>What to say</span>${esc(y.say)}</p>` : ""}${y.sub ? `<p class="sn-sub">${esc(y.sub)}</p>` : ""}
+        ${y.k === "do" && ok ? `<button type="button" class="sn-undo" data-nav-undo>${small("done", 18)} Done. Undo</button>` : ""}</div>
+      ${n.then ? `<p class="sn-then">${icon("chevron", 18)}<span>Then: <b>${esc(n.then.now)}</b></span></p>` : ""}
+      <ol class="sn-list" aria-label="Every part of this step">${n.turns.map((z, k) => `<li class="${navDone(z, L, t.i) || (z.k === "say" && n.at > 0) ? "ok" : ""}${k === n.at ? " here" : ""}"><button type="button" data-nav="${k}"${k === n.at ? ' aria-current="step"' : ""}><span class="sn-dot" aria-hidden="true">${navDone(z, L, t.i) || (z.k === "say" && n.at > 0) ? "✓" : k + 1}</span>${esc(z.now)}</button></li>`).join("")}</ol></div>
+      ${y.k === "went" ? "" : `${svcBox}${use.trim() ? `<div class="sn-use">${use}</div>` : ""}
+        ${doing && actHere(t) ? `<div id="lv-act" data-nokeep>${staffHtml(L.act, { first, me })}</div>` : ""}
+        ${more.trim() ? `<details class="tk-more sn-stuck"><summary>We're stuck</summary><div>${more}</div></details>` : ""}`}
+      ${L.proof?.[t.i] ? `<div class="lv-res done">${small("done")} Proof saved: ${esc(L.proof[t.i])}</div>` : ""}`;
+  };
+  // Under the result: what it shows about how much help was needed, what they did themselves, and how much help next time.
+  // The figure is counted from signed notes only, so today's visit is not in it yet.
+  const navAfter = (t, o) => {
+    const x = steps[t.i], line = wentLine(o?.how, first), ind = o?.s === "done" ? independence(stepEvents(r), today(), 8) : null;
+    const opts = nextHelp(o?.how, first, x.title), picked = (z) => L.agree?.text === z[2] || L.next.some((y) => y.text === z[2]);
+    return `${line ? `<div class="sn-grow ${o.how}"><span class="sn-star" aria-hidden="true">${o.how === "alone" ? SVG('<path d="m12 4 2.4 5 5.600.8-4 3.900.9 5.500L12 16.600l-4.900 2.600.9-5.500-4-3.900 5.600-.8z"/>', 30) : small(o.s, 26)}</span><div><b>${esc(line)}</b>${ind?.enough ? `<p>From signed notes: ${esc(independenceLine(first, ind))}</p>` : ""}</div></div>` : ""}
+      ${opts.length && !L.next.some((y) => opts.some((z) => z[2] === y.text)) ? `<div class="label" id="sn-help-l">How much help next time?</div><div class="sn-help" role="group" aria-labelledby="sn-help-l">${opts.map((z, k) => `<button type="button" data-nav-help="${k}" aria-pressed="${picked(z)}"><b>${esc(z[0])}</b><span>${esc(z[1])}</span></button>`).join("")}</div>${opts.some(picked) ? `<p class="muted">Ready for you both to check in Agree what's next.</p>` : ""}` : ""}
+      ${t.focus ? `<label class="label" for="rdid">What ${esc(first)} did themselves <span class="muted">(optional)</span></label><div class="lv-in"><textarea id="rdid" rows="2" placeholder="e.g. Made the call and gave their reference number">${esc(saved.rdid ?? "")}</textarea>${micBtn("rdid", "Say what they did")}</div>` : ""}`;
   };
   // Talk and Note: the going-well question is its own message after the first question, not a second box on the same card.
   const WELL = TALK && tasks[0]?.kind === "ask", wellNow = () => WELL && L.at === 0 && !!L.wellTurn;
@@ -333,9 +365,10 @@ export function livePage(app, ctx) {
   // The bar at the bottom, as in any chat: + to attach, the message box, then the microphone or send. Small buttons sit above it.
   const chatBar = (t, main, o) => {
     const ask = t.kind === "ask", well = wellNow(), id = well ? "lv-well" : t.id, text = String((well ? L.well : saved[t.id]) ?? "");
-    return `<div class="lv-bar tk-bar" role="group" aria-label="This task"><div class="tk-row tk-main"><div class="tk-chips">
+    const nv = nav(t);
+    return `<div class="lv-bar tk-bar${nv ? " sn-bar" : ""}" role="group" aria-label="This task"><div class="tk-row tk-main"><div class="tk-chips">
       <button type="button" class="chip tk-ask-b" data-ai-on>${SPARK}<span>Ask the AI</span></button>
-      <button type="button" class="chip" id="lv-back"${L.at || well ? "" : " disabled"}>${icon("back", 16)} Back</button>
+      <button type="button" class="chip" id="lv-back"${L.at || well || nv?.at ? "" : " disabled"}>${icon("back", 16)} Back</button>${nv && !nv.last ? `<button type="button" class="chip" data-nav="${nv.turns.length - 1}">How did it go?</button>` : ""}
       ${well ? `<button type="button" class="chip" id="tk-skip">Skip</button>` : t.kind === "step" || (t.kind === "safe" && o?.worry) ? "" : `<button type="button" class="chip" id="lv-didnt" aria-haspopup="dialog">Skip</button>`}</div>${ask ? "" : `<button type="button" class="btn" id="lv-next">${esc(main)} ${icon("chevron", 18)}</button>`}</div>
       <div class="lv-in tk-comp tk-main${ask && text.trim() ? " has" : ""}${SR ? "" : " nomic"}"><button type="button" class="tk-plus" id="tk-plus" aria-haspopup="dialog" aria-label="Attach proof: a photo, a file or their words">${PLUS}</button>
       ${ask ? `<label class="sr" for="${id}">${esc(first)}'s answer</label><textarea id="${id}" rows="1" placeholder="${esc(first)}'s answer">${esc(text)}</textarea>${SR ? `<button type="button" class="lv-mic tk-mic" data-mic="${id}"${well ? "" : " data-quote"} aria-pressed="false" aria-label="Let ${esc(first)} talk: tap, then tap again to stop">${MIC}</button>` : ""}
@@ -382,13 +415,15 @@ export function livePage(app, ctx) {
   const drawTask = (focus = true, dir = 0) => {
     const i = L.at, t = tasks[i], o = out(t), last = i === tasks.length - 1, n = doneN();
     const mine = t.kind === "step" ? L.out[t.i] : L.more[t.id]; // an outcome tapped here (not one implied by the taps)
-    const main = o || t.kind === "step" || t.kind === "safe" ? (last ? "Finish visit" : "Next") : `${t.kind === "ask" ? "Save answer" : label(t, "done")} · ${last ? "finish" : "next"}`;
+    const nv = nav(t);
+    const main = nv && !nv.last ? "Done, next" : o || t.kind === "step" || t.kind === "safe" ? (last ? "Finish visit" : "Next") : `${t.kind === "ask" ? "Save answer" : label(t, "done")} · ${last ? "finish" : "next"}`;
     body.innerHTML = `<section class="lv-step" id="lv-step" aria-labelledby="lv-h">
       ${TALK ? `<div class="tk-thread" id="tk-thread">${thread()}</div><div id="tk-miss"></div>` : ""}${stageHead(t)}
       <article class="lv-card lv-${t.kind}${dir ? ` lv-in-${dir > 0 ? "next" : "back"}` : ""}" style="--acc:var(--c-${t.kind === "ask" ? "violet" : t.kind === "safe" ? "indigo" : area.accent});--acc-soft:var(--c-${t.kind === "ask" ? "violet" : t.kind === "safe" ? "indigo" : area.accent}-soft);--acc-ink:var(--c-${t.kind === "ask" ? "violet" : t.kind === "safe" ? "indigo" : area.accent}-ink)">
         ${cardHtml(t)}
         ${i === 0 && t.kind !== "safe" && !WELL ? wellBox() : ""}
-        ${t.kind === "step" ? `<div class="label" id="lv-how-l">How did it go?</div><div class="lv-six" role="group" aria-labelledby="lv-how-l">${Object.entries(STEP_RESULTS).map(([h, [k, l]]) => `<button type="button" class="chip lv-out ${k}" data-out="${k}" data-how="${h}" aria-pressed="${o?.how === h}">${l}</button>`).join("")}</div>` : ""}
+        ${t.kind === "step" && (!nv || nv.last) ? `<div class="label" id="lv-how-l">${nv ? "Tap one" : "How did it go?"}</div><div class="lv-six" role="group" aria-labelledby="lv-how-l">${Object.entries(STEP_RESULTS).map(([h, [k, l]]) => `<button type="button" class="chip lv-out ${k}" data-out="${k}" data-how="${h}" aria-pressed="${o?.how === h}">${l}</button>`).join("")}</div>` : ""}
+        ${nv?.last ? navAfter(t, o) : ""}
         ${mine && t.kind !== "step" && !o.answered && !o.worry ? `<button type="button" class="btn quiet sm lv-undo" data-undo>Undo: ${esc(label(t, o.s))}</button>` : ""}
       </article>
       ${i === 0 && t.kind !== "safe" && (!WELL || L.wellTurn) ? `<button type="button" class="btn ghost lv-show-btn" id="lv-share-well">${EYE} Let ${esc(first)} type it</button>` : ""}
@@ -399,7 +434,7 @@ export function livePage(app, ctx) {
       ${TALK ? `<div class="tk-thread" id="tk-now">${thread(true)}</div>` : ""}<div id="lv-advice">${advBox()}</div>
       ${last ? "" : `<div class="lv-nextup"><span class="lv-lbl">Next</span><b>${esc(tasks[i + 1].kind === "ask" ? `Ask: ${tasks[i + 1].title}` : tasks[i + 1].title)}</b><span class="muted">${inStage(tasks[i + 1])}</span></div>`}
     </section>
-    ${TALK ? chatBar(t, last ? "Finish" : "Next", o) : `<div class="lv-bar" role="group" aria-label="This task">
+    ${TALK ? chatBar(t, nv && !nv.last ? main : last ? "Finish" : "Next", o) : `<div class="lv-bar" role="group" aria-label="This task">
       <button type="button" class="btn ghost lv-prev" id="lv-back"${i ? "" : " disabled"} aria-label="Back to the last task">${icon("back", 20)}</button>
       ${t.kind === "step" || (t.kind === "safe" && o?.worry) ? "" : `<button type="button" class="btn quiet" id="lv-didnt" aria-haspopup="dialog">Didn't happen?</button>`}
       <button type="button" class="btn" id="lv-next">${esc(main)} ${icon("chevron", 18)}</button></div>`}`;
@@ -408,6 +443,11 @@ export function livePage(app, ctx) {
     if (focus) $("#lv-h").focus({ preventScroll: true });
     body.querySelectorAll("[data-out]").forEach((b) => (b.onclick = () => mark(b.dataset.out, b.dataset.how)));
     $("#lv-back").onclick = () => go(-1);
+    body.querySelectorAll("[data-nav]").forEach((b) => (b.onclick = () => turnTo(+b.dataset.nav)));
+    body.querySelector("[data-nav-undo]")?.addEventListener("click", () => { L.tog[t.i][nv.turn.i] = false; store(); drawTask(); });
+    body.querySelectorAll("[data-nav-help]").forEach((b) => (b.onclick = () => { const z = nextHelp(o.how, first, steps[t.i].title), text = z[+b.dataset.navHelp][2], a = (L.agree ??= {});
+      if (String(a.text ?? "").trim() && !z.some((y) => y[2] === a.text)) return toast("You've already started writing a next step. Change it in Agree what's next.");
+      a.text = a.text === text ? "" : text; a.who = a.text ? z[+b.dataset.navHelp][3] ?? "" : ""; store(); buzz(); drawTask(false); body.querySelector(`[data-nav-help="${b.dataset.navHelp}"]`)?.focus({ preventScroll: true }); }));
     const chat = body.querySelector(".tk-comp.tk-main textarea"), ai = $("#lv-ask"); for (const e of [chat, ai]) if (e) { grow(e); e.oninput = () => { grow(e); if (e.id === "lv-said") { L.said = e.value; store(); } }; }
     if (chat) chat.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing && matchMedia("(pointer:fine)").matches) { e.preventDefault(); chat.parentElement.querySelector(".tk-send").click(); } };
     body.querySelector("[data-said-send]")?.addEventListener("click", () => afterMic(() => { if (String(L.said ?? "").trim()) keepSaid(); else chat.focus(); }));
@@ -553,7 +593,7 @@ export function livePage(app, ctx) {
     listDlg.showModal(); listDlg.querySelector("[data-x]").focus();
   };
   // Talk and Note: the question now, with the end of the last answer just above it.
-  const place = () => { const c = body.querySelector(".lv-card"), view = TALK && !matchMedia("(max-height:520px)").matches ? $(".lv-main") : root; if (c && $("#tk-miss").firstElementChild) return (view.scrollTop += $("#tk-miss").getBoundingClientRect().top - view.getBoundingClientRect().top - 12); if (c) view.scrollTop += c.getBoundingClientRect().top - view.getBoundingClientRect().top - ($("#tk-thread").firstElementChild ? 110 : 8); };
+  const place = () => { const c = body.querySelector(".lv-card"), view = TALK && !matchMedia("(max-height:520px)").matches ? $(".lv-main") : root; if (c && $("#tk-miss").firstElementChild) return (view.scrollTop += $("#tk-miss").getBoundingClientRect().top - view.getBoundingClientRect().top - 12); if (c) view.scrollTop += c.getBoundingClientRect().top - view.getBoundingClientRect().top - (tasks[L.at].kind === "step" ? 4 : $("#tk-thread").firstElementChild ? 110 : 8); };
   // Next/Back land on the new task card (or the stage's "What to do now" when the stage changes), not the top of the page.
   const jump = (n, well = false) => afterMic(() => { see(false); keepSaid(); L.wellTurn = well; dropAdv(); if (tasks[L.at]?.kind === "agree" && keepTypedStep(L)) toast("Your next step is saved");
     const d = n - L.at, was = taskStage(tasks[L.at], tasks), newStage = taskStage(tasks[n], tasks) !== was; L.at = n; store(); drawTask(true, reduced() ? 0 : Math.sign(d));
@@ -562,7 +602,23 @@ export function livePage(app, ctx) {
   // What the assistant knows about the screen (pagectx.js): this task, how many are done, and their language.
   app.pageState = () => { const t = tasks[L.at], x = t.kind === "step" ? steps[t.i] : null;
     return { kind: t.kind, guide: { next: { title: t.kind === "ask" ? `Ask ${first}: ${t.title}` : t.title, say: x ? x.say || x.do || x.show : t.kind === "safe" ? "Any safeguarding worries today?" : t.title }, n: L.at, done: doneN(), total: tasks.length }, language: g?.language ?? "" }; };
+  // One part of a step to the next. The small "Then" line rises to become the big instruction, so the eye follows where it went.
+  const turnTo = (n, ticked = false) => afterMic(() => { keepSaid(); const t = tasks[L.at], d = n - nav(t).at; if (!d) return;
+    const from = d === 1 && $(".sn-then b")?.getBoundingClientRect();
+    (L.nav ??= {})[t.i] = n; store(); drawTask(); place(); sail(d, from, ticked); });
+  const sail = (d, from, ticked) => {
+    const h = $("#lv-h"), rest = [...body.querySelectorAll(".sn-say,.sn-sub,.sn-undo,.sn-then,.sn-use,.sn-stuck,.lv-six .chip")], css = getComputedStyle(root), out3 = css.getPropertyValue("--ease-out").trim() || "ease-out";
+    if (reduced()) return h.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150 });
+    const to = h.getBoundingClientRect();
+    if (from?.width) { const k = parseFloat(getComputedStyle($(".sn-then") ?? h).fontSize) / parseFloat(getComputedStyle(h).fontSize);
+      h.animate([{ transform: `translate(${from.left - to.left}px,${from.top - to.top}px) scale(${k < 1 ? k : 0.6})`, opacity: 0.35 }, { transform: "none", opacity: 1 }], { duration: 350, easing: css.getPropertyValue("--ease-in-out").trim() || "ease-in-out" }); }
+    else h.animate([{ transform: `translateX(${d > 0 ? 24 : -24}px)`, opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 250, easing: out3 });
+    rest.forEach((e, k) => e.animate([{ transform: "translateY(8px)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 250, delay: 120 + Math.min(k, 6) * 40, easing: out3, fill: "backwards" }));
+    if (d === 1) body.querySelectorAll(".sn-segs i")[nav(tasks[L.at]).at - 1]?.classList.add("fill");
+    if (ticked) body.querySelector(".sn-segs")?.insertAdjacentHTML("afterend", `<span class="sn-tick" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24"><path d="m5 12.500 4.500 4.500L19 7.500" pathLength="1"/></svg></span>`); };
   const go = (d) => {
+    const nv = nav(tasks[L.at]);
+    if (nv && (d < 0 ? nv.at > 0 : !nv.last)) return turnTo(nv.at + Math.sign(d));
     if (wellNow() && d < 0) { L.wellTurn = false; store(); drawTask(true, -1); return place(); }
     if (WELL && L.at === 0 && d > 0 && !L.wellTurn && !L.wellSkip && !String(L.well ?? "").trim()) { L.wellTurn = true; dropAdv(); store(); drawTask(true, 1); return place(); }
     const n = L.at + d;
@@ -582,7 +638,7 @@ export function livePage(app, ctx) {
     // Advice as you go, from what was just saved: the reason or what happened, their answer, the check-in answer.
     const got = advise([why, t.kind === "ask" ? saved[t.id] : "", L.at === 0 ? L.well : ""].filter(Boolean).join("\n"));
     // A guide step's result is a choice on the card: it stays, and the main button moves on. Anything else moves on now.
-    if (t.kind === "step") { drawTask(false); if (got) showAdv(); return; }
+    if (t.kind === "step") { drawTask(false); const w = $(".sn-grow"); if (w) { w.classList.add("new"); w.scrollIntoView({ block: "center", behavior: reduced() ? "auto" : "smooth" }); announce(w.querySelector("b").textContent); } if (got) showAdv(); return; }
     const next = () => { advance(); if (got) showAdv(); };
     if (reduced()) return next();
     // Done: the card pops with a tick; Not today and They said no fade gently. Then the next card slides in.
@@ -598,6 +654,8 @@ export function livePage(app, ctx) {
     const said = TALK && t.kind === "ask" ? body.querySelector(".tk-comp.tk-main textarea") : null, key = wellNow() ? "well" : t.id;
     if (said?.value.trim()) { if (L.saidAt?.[key] === undefined || said.value !== said.defaultValue) { (L.saidAt ??= {})[key] = now(); store(); } }
     else if (said && key === "well") { toast(`Write or say ${first}'s answer first, or tap Skip`, null, true); return said.focus(); }
+    const nv = nav(t);
+    if (nv && !nv.last) { if (nv.turn.k === "do") ((L.tog ??= {})[t.i] ??= [])[nv.turn.i] = true; buzz(); return turnTo(nv.at + 1, true); }
     if (out(t)) return advance();
     if (!$("#lv-no").hidden) return $("#lv-no-save").click(); // a choice is waiting for its line: Next saves it, or says what is missing
     const pick = (s, m) => { const b = body.querySelector(s); toast(m, null, true); b?.focus({ preventScroll: true }); b?.scrollIntoView({ block: "center", behavior: reduced() ? "auto" : "smooth" }); };
