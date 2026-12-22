@@ -6,7 +6,7 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pickEngine, engineChoice, setEngineChoice, segmenter, resample, cleanText, pickUkVoice, OnDeviceRecognition, ENGINES } from "./public/stt.js";
+import { pickEngine, engineChoice, setEngineChoice, segmenter, resample, cleanText, pickUkVoice, OnDeviceRecognition, ENGINES, isIos, engineSR, AskedRecognition } from "./public/stt.js";
 
 const store = (v = {}) => ({ getItem: (k) => v[k] ?? null, setItem: (k, x) => (v[k] = String(x)) });
 
@@ -28,6 +28,31 @@ test("fallback: never to the online voice by itself; to the device when the brow
   assert.equal(pickEngine("browser", { device: true, browser: true }), "browser");
   assert.equal(pickEngine("browser", { device: true, browser: false }), "device", "Firefox: no browser voice, so the private one");
   assert.equal(pickEngine("browser", { device: false, browser: false }), "");
+});
+
+test("iPhone and iPad: never our own heavy tool, and the phone's voice typing only after a yes", async () => {
+  const iphone = { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X)" };
+  assert.ok(isIos(iphone) && isIos({ userAgent: "Macintosh", platform: "MacIntel", maxTouchPoints: 5 }));
+  assert.ok(!isIos({ userAgent: "Macintosh", platform: "MacIntel", maxTouchPoints: 0 }) && !isIos({ userAgent: "Android" }));
+  const put = (k, value) => Object.defineProperty(globalThis, k, { value, configurable: true, writable: true });
+  const old = ["navigator", "localStorage", "confirm", "webkitSpeechRecognition"].map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]);
+  try {
+    let asked = 0, yes = false;
+    class Phone {}
+    put("navigator", iphone); put("localStorage", store()); put("webkitSpeechRecognition", Phone); put("confirm", () => (asked++, yes));
+    assert.equal(engineSR(), AskedRecognition);
+    const no = new (engineSR())(), got = [];
+    no.onerror = (e) => got.push(e.error); no.onend = () => got.push("end"); no.start();
+    await new Promise((r) => setTimeout(r, 5));
+    assert.deepEqual(got, ["not-allowed", "end"], "a no starts nothing and says to type");
+    assert.equal(engineChoice(), "device");
+    yes = true;
+    assert.ok(new (engineSR())() instanceof Phone);
+    assert.ok(new (engineSR())() instanceof Phone);
+    assert.equal(asked, 2, "a yes is asked for once");
+    delete globalThis.webkitSpeechRecognition;
+    assert.equal(engineSR(), undefined, "no voice in this browser: the microphones hide");
+  } finally { for (const [k, d] of old) d ? Object.defineProperty(globalThis, k, d) : delete globalThis[k]; }
 });
 
 test("phrases are cut at a pause; silence and clicks are dropped", () => {

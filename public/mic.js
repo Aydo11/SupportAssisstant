@@ -3,7 +3,7 @@
 // Shared by the session screen, "Tell me about the visit", the assistant and the ✨ AI box. A live binding: refreshSR() after
 // a change in Settings, and the next page drawn uses the new engine.
 import { wireRecap } from "./recap.js";
-import { engineSR } from "./stt.js";
+import { engineSR, isIos } from "./stt.js";
 export let SR = engineSR();
 export const refreshSR = () => (SR = engineSR());
 export const MIC = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>`;
@@ -15,14 +15,14 @@ export function talkBar(after) {
   bar.innerHTML = `<span class="mic-dot" aria-hidden="true"></span><b>Listening</b><span class="mic-lvl" aria-hidden="true">${"<i></i>".repeat(5)}</span><span class="muted">Speak now. Tap the microphone to stop.</span>`;
   after.after(bar);
   let stream, ctx, raf = 0;
-  navigator.mediaDevices?.getUserMedia?.({ audio: true }).then((s) => {
+  if (!isIos()) navigator.mediaDevices?.getUserMedia?.({ audio: true }).then((s) => {
     if (!bar.isConnected) return s.getTracks().forEach((t) => t.stop());
     stream = s; ctx = new AudioContext(); const an = ctx.createAnalyser(), d = new Uint8Array(an.fftSize = 256), bars = [...bar.querySelectorAll("i")];
     ctx.createMediaStreamSource(s).connect(an);
     const tick = () => { an.getByteTimeDomainData(d); const v = Math.min(1, Math.max(...d.map((x) => Math.abs(x - 128))) / 50);
       bars.forEach((b, i) => (b.style.transform = `scaleY(${0.25 + v * (0.5 + 0.5 * Math.abs(Math.sin(Date.now() / 120 + i)))})`)); raf = requestAnimationFrame(tick); };
     tick();
-  }).catch(() => {}); // no level is fine: the words still say it is listening
+  }).catch(() => {}); // no level is fine: the words still say it is listening (iPhones: a second use of the microphone can cut off the first)
   const quiet = () => { cancelAnimationFrame(raf); stream?.getTracks().forEach((t) => t.stop()); ctx?.close(); };
   return {
     writing: () => { quiet(); bar.classList.add("writing"); bar.innerHTML = `<span class="mic-spin" aria-hidden="true"></span><b>Writing your words…</b>`; },
@@ -37,7 +37,7 @@ export function wireMics(el, toast = () => {}) {
     if (m.rec) return m.rec.stop();
     const rec = (m.rec = Object.assign(new SR(), { lang: "en-GB", interimResults: true, maxAlternatives: 1 })), was = box.value.trim();
     rec.onresult = (e) => { box.value = `${was}${was ? " " : ""}${[...e.results].map((x) => x[0].transcript).join("")}`; box.mic = true; box.dispatchEvent(new Event("input", { bubbles: true })); box.mic = false; }; // saved like typing, and counted as their words
-    rec.onerror = (e) => toast(e.error === "not-allowed" ? "The microphone is blocked here. Type instead, or tap the microphone on your keyboard." : "Didn't catch that. Try again or type.");
+    rec.onerror = (e) => toast(/not-allowed/.test(e.error) ? "The microphone is blocked here. Type instead, or tap the microphone on your keyboard." : "Didn't catch that. Try again or type.");
     const bar = talkBar(m.parentElement.contains(box) ? m.parentElement : box), stop = rec.stop.bind(rec);
     rec.stop = () => { bar.writing(); stop(); }; // on this device the words are written after the last pause: say so
     rec.onend = () => { bar.done(); m.rec = null; m.setAttribute("aria-pressed", "false"); m.classList.remove("listening"); box.focus(); };
