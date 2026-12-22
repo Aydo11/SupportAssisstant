@@ -113,6 +113,7 @@ test("server: blank forms for staff, the finished pages filed with what was type
   assert.equal((await sign({ no: 1, shots: [shot] }, { data: { v: { ...v, today: "2001-01-01" } } })).status, 409);
   const done = await sign({ no: 1, shots: [shot] }); assert.equal(done.status, 200, done.text);
   assert.deepEqual([done.json.status, done.json.pack, done.json.answers.find(([l]) => l === "Height")?.[1]], ["signed", 1, "Łong and tall"]); // letters the PDF writer can't print are fine on a picture
+  assert.ok(done.json.answers.every(([l]) => l)); // every answer has a name to read aloud
   assert.doesNotMatch(done.text, /QQ ?12|National Insurance/i);
   const filed = (await call(worker, `/api/proof-file?id=${id}&file=${encodeURIComponent(done.json.file)}`)).text;
   assert.match(filed, /MediaBox \[0 0 595 893\]/); assert.match(filed, /Signing record: WR-5/); assert.match(filed, /Signed on screen by Alex/); assert.doesNotMatch(filed, /QQ ?12/);

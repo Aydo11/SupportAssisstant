@@ -305,7 +305,7 @@ export const isHead = (t) => /[A-Z]/.test(t) && t === t.toUpperCase() && t.lengt
 // What was typed, ticked and picked, kept with the record so it can be read, read aloud and checked. Never the National Insurance number.
 export function answersOf(spec, text, data) {
   const { rows, checks, choices } = parseWording(spec, text), said = (l, a) => l.map((x, i) => [x.t, a?.[i]]);
-  return [...fieldsOf(spec).filter((x) => x.type !== "ni" && x.key !== "ni").flatMap((x) => [[x.label, showValue({ ...x, more: false }, data.v)], x.more && wantsMore(x, data.v[x.key]) && [`${x.label} (details)`, data.v[`${x.key}_d`]]]).filter(Boolean),
+  return [...fieldsOf(spec).filter((x) => x.type !== "ni" && !["ni", "worker", "today"].includes(x.key)).flatMap((x) => [[x.label || "Missed visit", showValue({ ...x, more: false }, data.v)], x.more && wantsMore(x, data.v[x.key]) && [`${x.label} (details)`, data.v[`${x.key}_d`]]]).filter(Boolean),
     ...said(rows, data.rows), ...said(checks, data.checks), choices.length ? ["Picked", choices[data.choice]?.t] : []].filter(([, v]) => v);
 }
 export function formBlocks(spec, text, data, m) {
