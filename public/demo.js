@@ -2,7 +2,7 @@
 // It uses the app's own classes and styles, a pointer (shared with walk.js), typing and ticks, all with the Web Animations API.
 // No video, no outside services. Reduced motion gets a numbered still sequence. "Try it yourself" lets the worker tap
 // through the same screen: it lives only inside the dialog, so it never writes to the session or the store.
-import { STAGES, stageAt, stageGuide } from "./stages.js";
+import { STAGES, stageAt, stageGuide } from "./stages.js"; import { FACE } from "./voice.js";
 
 // The pointer, shared with the guided walkthrough (walk.js).
 export const HAND = `<svg width="34" height="34" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3l14 8-6 1.6L10 19z" fill="#fff" stroke="#111418" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
@@ -35,7 +35,7 @@ export function demoScreen(key) {
     checkin: `<div class="lv-key"><div class="lv-lbl">Ask</div><p class="lv-say">Last time you were going to post the form. How did that go?</p></div>${box("Their answer, in quotes")}${bar}`,
     focus: `<div class="lv-key"><div class="lv-lbl">What to say</div><p class="lv-say">Let's look at the rent letter together.</p></div><ul class="d-dolist"><li><button type="button" class="chip d-do" aria-pressed="false">Read the letter</button></li><li><button type="button" class="chip" aria-pressed="false">Ring the council</button></li></ul>${bar}`,
     next: `${box("What will happen?")}<div class="chips tap">${chip("who", "Them")}${chip("", "Me")}${chip("", "Both")}</div><div class="chips tap">${chip("", "Tomorrow")}${chip("when", "In a week")}</div><div class="chips tap">${chip("idea", `${first}'s idea`)}${chip("", "Together")}</div><button type="button" class="btn d-add">Add this step</button>`,
-    felt: `<button type="button" class="btn d-safe">No worries</button><div class="lv-faces">${["😞", "🙁", "😐", "🙂", "😀"].map((f, i) => `<button type="button" class="lv-face"${i === 3 ? ' data-d="face"' : ""} aria-pressed="false">${f}</button>`).join("")}</div><div class="chips tap">${chip("seem", "Settled")}${chip("", "Tired")}</div>`,
+    felt: `<button type="button" class="btn d-safe">No worries</button><div class="lv-faces">${Object.values(FACE).map((f, i) => `<button type="button" class="lv-face"${i === 3 ? ' data-d="face"' : ""} aria-pressed="false">${f}</button>`).join("")}</div><div class="chips tap">${chip("seem", "Settled")}${chip("", "Tired")}</div>`,
     tell: `${box("Say or type what happened")}<button type="button" class="btn d-fill">Fill in the boxes</button><div class="card"><b>What we did</b><div class="from-tell">We rang the council together.</div><div class="tell-mark"><span>From what you said, check it</span><button type="button" class="btn sm d-ok">Looks right</button></div></div>`,
     check: `<div class="card d-note"><b>Need and goal:</b> Money and rent… <b>What came out of it:</b> Payment plan agreed…</div><div class="card"><b>Must fix</b><div><button type="button" class="btn sm d-fix">Fix with AI</button> No proof saved</div></div><div class="card d-score"><b>Note strength</b> <span class="pill GREEN">16 of 20</span></div>`,
     sign: `<div class="card rb-card"><ul class="rb-lines"><li><b>What we did</b> We rang the council.</li><li><b>What's next</b> You post the form by Friday.</li></ul><div class="choices"><button type="button" class="btn d-right">That's right</button></div></div><button type="button" class="btn d-approve">Approve and sign</button>`,

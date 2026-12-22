@@ -411,6 +411,7 @@ body:has(.vs-bar) .asst-fab{bottom:calc(96px + env(safe-area-inset-bottom))}
 .live.lv-talk .lv-card.lv-ask{margin:0;border:0}
 .lv-talk .st-head:not(:has(.st-more[open])){display:none}.lv-talk .st-todo{display:none!important}
 .lv-talk .lv-nextup{display:none}
+.lv-talk .lv-card :is(label,.label):not(:first-child),.lv-talk #ag-add{margin-top:14px}
 .tk-more{margin-top:8px}.tk-more>div{padding-bottom:8px}
 .tk-miss{padding:14px 16px;border-radius:18px;background:var(--amber-soft);color:var(--ink)}.tk-miss p{margin:0 0 10px;font-size:16px}.tk-miss b{color:var(--amber-ink)}.tk-miss .btn{min-height:44px}
 /* The bar: talk or type, then save. */

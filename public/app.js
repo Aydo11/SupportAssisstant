@@ -1701,7 +1701,7 @@ async function session(id, step = "") {
     <label class="label" for="home">Their room</label>${tapChips("home", ["Clean and tidy", "Needs attention", "Not seen today"])}<textarea id="home" rows="2"></textarea>${elBtn("home", "home", "Their room")}
     <details><summary>Anything new or different? (optional)</summary><label for="pnote">One line</label><textarea id="pnote" rows="2" placeholder="e.g. new job interview on Monday"></textarea>${elBtn("pnote", "seemed", "How they seemed")}</details>
     <details class="add-more" data-more="felt"><summary>Add more (optional): how ${esc(first)} felt it went</summary><div class="card part" role="group" aria-labelledby="t-felt"><div class="label" id="t-felt">How ${esc(first)} felt it went <span class="muted">(their view, optional)</span></div><div class="muted">“How did today feel for you?” Your view is above; theirs goes beside it in the note.</div>
-      <div class="choices">${Object.entries(FELT).map(([k, w]) => choice("felt", k, `${FACE[k]} ${w}`)).join("")}</div>
+      <div class="choices">${Object.entries(FELT).map(([k, w]) => choice("felt", k, w).replace("<span>", `<span>${FACE[k]} `)).join("")}</div>
       <label for="feltw">In their own words</label><textarea id="feltw" rows="2" placeholder="Exactly as ${esc(first)} said it"></textarea></div></details>`)}
   ${scr("safe", "Any safeguarding worries today?", `<div class="muted">For ${esc(first)} or anyone else. ${term("Safeguarding", "What counts?")}</div>
     <div class="choices big-choices">${choice("sg", "none", "No worries")}${choice("sg", "concern", "Yes, I'm worried")}</div>

@@ -2036,7 +2036,7 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
 /* The resident's voice: how today felt (faces), what's going well, read-back, whose idea (voice.js) */
 .lv-faces{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 8px}
 .lv-face{flex:1 1 90px;min-height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border:2px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);font:inherit;font-weight:600;cursor:pointer}
-.lv-face span{font-size:28px;line-height:1}
+.lv-face span{font-size:28px;line-height:1}.face{display:inline-block;vertical-align:middle;flex:none}.lv-face .face{width:44px;height:44px;transition:transform .15s}.lv-face[aria-pressed="true"] .face{transform:scale(1.12)}@media (prefers-reduced-motion:reduce){.lv-face .face{transition:none}}
 .lv-face[aria-pressed="true"]{border-color:var(--brand);background:var(--brand-soft)}
 .lv-well{margin-top:16px}
 .rb-lines{list-style:none;padding:0;margin:8px 0;display:grid;gap:10px}
