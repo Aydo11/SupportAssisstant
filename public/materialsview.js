@@ -19,7 +19,7 @@ export const materialCounts = (r) => { const x = materialRows(r); return { mater
 
 export function materialsPanel(r, tab) {
   const x = materialRows(r), first = firstOf(r), live = !r.archived;
-  if (tab === "materials") return `${live ? `<form class="card stack mt-ask" id="mt-ask" aria-labelledby="mt-ask-h"><h2 id="mt-ask-h">${icon("spark", 20)} What do you need?</h2>
+  if (tab === "materials") return `<div data-sheets></div>${live ? `<form class="card stack mt-ask" id="mt-ask" aria-labelledby="mt-ask-h"><h2 id="mt-ask-h">${icon("spark", 20)} What do you need?</h2>
       <div><label for="mt-ask-t">Say what the sheet is for</label><textarea id="mt-ask-t" rows="2" maxlength="300" placeholder="e.g. a weekly budget for ${esc(first)} using their Universal Credit and rent"></textarea>
       <div class="muted">Made from ${esc(first)}'s file. Amounts and details that are not on file are left blank for you to fill in. Nothing is saved until you press Save.</div></div>
       <div><label for="mt-ask-k">Kind of sheet</label><select id="mt-ask-k"><option value="">Let Pathway pick from your words</option>${x.library.map((k) => `<option value="${k.kind}">${esc(k.name)}</option>`).join("")}</select></div>

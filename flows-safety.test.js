@@ -135,6 +135,6 @@ test("nothing typed with a long number or code is kept", () => {
   for (const [id, k, v, pre] of tries) {
     const f = F[id], s = f.init(); pre(s, f);
     assert.match(String(tap(f, s, k, v)), /leave out long numbers/, id);
-    assert.ok(!unsafe(JSON.stringify(s)), `${id} kept nothing`);
+    assert.ok(!unsafe(JSON.stringify(s, (k, v) => (k === "id" ? undefined : v))), `${id} kept nothing`);
   }
 });

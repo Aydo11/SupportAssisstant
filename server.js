@@ -37,6 +37,7 @@ import { personalOp } from "./public/planner.js";
 import { checkPhoto, currentPhoto, photoRequest } from "./public/photo.js";
 import { deflateSync, crc32 } from "node:zlib";
 import { aiRoutes, NO_RESIDENT } from "./airoutes.js";
+import { sheetRoutes } from "./sheets.js";
 import { growthOp, teamRow, teamPage, WINDOWS } from "./public/outcomes.js";
 import { certChoices } from "./public/growthplus.js";
 import { checkSort } from "./sort.js";
@@ -1055,6 +1056,9 @@ const routes = {
     // onCall: the number workers ring out of hours, shown on every Session guide's safety box.
     const onCall = b.onCall === undefined ? store._settings.onCall ?? "" : String(b.onCall).trim().slice(0, 20);
     if (onCall && !/^[0-9 +()-]{3,20}$/.test(onCall)) bad("On-call number: use only numbers and spaces.");
+    // officePhone: printed under "Need help?" on the sheets a resident keeps (sheets.js).
+    const officePhone = b.officePhone === undefined ? store._settings.officePhone ?? "" : String(b.officePhone).trim().slice(0, 20);
+    if (officePhone && !/^[0-9 +()-]{3,20}$/.test(officePhone)) bad("Office number: use only numbers and spaces.");
     const signWithinMins = Number(b.signWithinMins ?? store._settings.signWithinMins ?? SIGN_DEFAULT);
     if (!Number.isInteger(signWithinMins) || signWithinMins < 30 || signWithinMins > 480) bad("Session and write-up time: give a whole number of minutes from 30 to 480.");
     if (b.checkMode !== undefined && !["words", "facts"].includes(b.checkMode)) bad('How notes are checked: pick "Word counts" or "Fact checks".');
@@ -1066,8 +1070,8 @@ const routes = {
     // twoStep: who must use two-step sign-in (twostep.js POLICIES). Anyone it newly covers sets it up at their next sign-in.
     if (b.twoStep !== undefined && !POLICIES.some(([k]) => k === b.twoStep)) bad("Two-step sign-in: pick one of the choices.");
     const twoStep = b.twoStep ?? twoStepPolicy();
-    store._settings = { ...store._settings, contactDays, caseloadTarget, dpiaSignedOff, onCall, outOfHours, signWithinMins, checkMode, liveTranscript, twoStep };
-    store._settingsLog.push({ contactDays, caseloadTarget, dpiaSignedOff, onCall, outOfHours, signWithinMins, checkMode, liveTranscript, twoStep, by: me.name, at: new Date().toISOString() });
+    store._settings = { ...store._settings, contactDays, caseloadTarget, dpiaSignedOff, onCall, officePhone, outOfHours, signWithinMins, checkMode, liveTranscript, twoStep };
+    store._settingsLog.push({ contactDays, caseloadTarget, dpiaSignedOff, onCall, officePhone, outOfHours, signWithinMins, checkMode, liveTranscript, twoStep, by: me.name, at: new Date().toISOString() });
     setContact(); save(); return store._settings;
   },
   // Settings → Services. Everyone reads it (the Session guide uses it); managers and admins change it; only admins import.
@@ -2248,6 +2252,7 @@ const lean = ({ rows, scoreSum, prevSum, prevN, ...x }) => x;
 const rslLogs = (today) => ({ requests: requestState(store._rslRequests, store._rslReplies, today).reverse(), settingsLog: store._rslSettings ?? [] });
 const rslOnly = (me) => { if (me?.role !== "rsl") bad("Only the RSL can do this."); };
 
+sheetRoutes({ routes, residents, store, state, save, view, bad, ask, propOf, todayIso, proofDir: PROOF_DIR, sha256 }); // the two sheets for a resident to keep
 const { judge, refreshPattern } = aiRoutes({ routes, residents, store, state, save, allNotes, allProofs, context, bad, ask, todayIso, fullOf, callRoute, makeSheet });
 // The assistant's Apply runs a change through the same route, with the same checks, as if the person did it by hand
 // (the same as the request handler below: their role, their tenants, archived files read-only, names from the sign-in).
@@ -2731,7 +2736,7 @@ createServer((req, res) => used.run(new Set(), async () => {
     if (url.pathname === "/api/proof-file") {
       const r = residents.find((x) => x.id === url.searchParams.get("id"));
       if (notYours(r)) return;
-      const p = r && (state(r.id).proofs ?? []).find((x) => x.file === url.searchParams.get("file"));
+      const p = r && [...(state(r.id).proofs ?? []), ...(state(r.id).sheets ?? [])].find((x) => x.file === url.searchParams.get("file"));
       if (!p) return send(404, "Not found", "text/plain");
       opened(r, `Downloaded proof ${p.name}`);
       return send(200, readFileSync(join(PROOF_DIR(r.id), p.file)), p.type);
@@ -2784,7 +2789,7 @@ createServer((req, res) => used.run(new Set(), async () => {
       let body = {};
       if (req.method === "POST") {
         let raw = "";
-        for await (const chunk of req) { raw += chunk; if (raw.length > (url.pathname === "/api/forms" || url.pathname === "/api/intake/read" || url.pathname === "/api/roommatch" ? 42e6 : /photo$/.test(url.pathname) || url.pathname === "/api/import" || url.pathname === "/api/requests/match" ? 7.2e6 : url.pathname === "/api/proofs" || url.pathname === "/api/requests/update" || url.pathname === "/api/rsl/council" || url.pathname === "/api/sort" || url.pathname === "/api/chats/send" ? 14e6 : url.pathname === "/api/supportlog" ? 6e6 : 1e6)) return send(413, { error: "Too large" }); }
+        for await (const chunk of req) { raw += chunk; if (raw.length > (url.pathname === "/api/forms" || url.pathname === "/api/intake/read" || url.pathname === "/api/roommatch" ? 42e6 : /photo$/.test(url.pathname) || url.pathname === "/api/import" || url.pathname === "/api/requests/match" ? 7.2e6 : url.pathname === "/api/proofs" || url.pathname === "/api/sheet/save" || url.pathname === "/api/requests/update" || url.pathname === "/api/rsl/council" || url.pathname === "/api/sort" || url.pathname === "/api/chats/send" ? 14e6 : url.pathname === "/api/supportlog" ? 6e6 : 1e6)) return send(413, { error: "Too large" }); }
         body = raw ? JSON.parse(raw) : {};
         // Names on signatures and audit trails are the signed-in person's, whatever the form said.
         if (me) for (const k of ["by", "signedBy", "author"]) if (k in body) body[k] = me.name;
