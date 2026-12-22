@@ -10,9 +10,12 @@ const initials = (n) => String(n).split(" ").map((p) => p[0]).join("").slice(0, 
 
 // ---------- Pattern flags ----------
 export const FLAG_TYPES = { safeguarding: "Safeguarding", wellbeing: "Wellbeing check", accuracy: "Doesn't match", compliance: "Record rule", tip: "Tip" };
-const SAFE = /\b(self[- ]harm\w*|suicid\w*|overdos\w*|abus(?:e|ed|ive|ing)|assault\w*|hit (?:me|her|him)|threat(?:en\w*|s)?|exploit\w*|county lines|cuckoo\w*|knife|knives|weapons?|domestic violence|unsafe|scared|kill (?:my|him|her)self|hurt (?:my|him|her)self|missing from home)\b/gi;
+// How people really say it, with or without the apostrophe (dictation and quick typing drop it).
+const WANTS_TO_DIE = /(?:do not|don['’]?t|doesn['’]?t|didn['’]?t) want to (?:be alive|wake up|(?:be here|live)(?= any ?more| no more|\s*(?:[.!?,;"”\n]|$)))|want(?:s|ed)? to die(?! (?:my|his|her|their|the|it)\b)|wish(?:es|ed)? (?:I|he|she|they) (?:(?:was|were) (?:dead|never born)|(?:wasn['’]?t|weren['’]?t) (?:here|alive))|better off (?:dead|without me)|nothing to live for|no (?:reason to live|point (?:in )?living)|giv(?:e|en|ing) up on life|cutting (?:my|him|her|them)sel(?:f|ves)/;
+const HURT = /(?:punch|slapp|strangl|chok)(?:ed|es|ing) (?:me|her|him|them)|kick(?:ed|s|ing) (?:me|her|him)(?! out)|hit(?:s|ting) (?:me|her|him|them)|beat(?:s|ing|en)? (?:me|her|him|them) up|rap(?:ed|ing) (?:me|her|him|them)|(?:was|been|got) raped|(?:made|makes|making|forced|forces|forcing) (?:me|her|him|them) (?:to )?have sex/;
+const SAFE = new RegExp(String.raw`\b(${WANTS_TO_DIE.source}|${HURT.source}|self[- ]harm\w*|suicid\w*|overdos\w*|abus(?:e|ed|ive|ing)|assault\w*|hit (?:me|her|him)|threat(?:en\w*|s)?|exploit\w*|county lines|cuckoo\w*|knife|knives|weapons?|domestic violence|unsafe|scared|kill (?:my|him|her)self|hurt (?:my|him|her)self|missing from home)\b`, "gi");
 // Which risk area a safeguarding word points to (riskedit.js suggests it as a possible risk; never a score).
-const SELF = /self[- ]harm|suicid|overdos|(?:my|him|her)self/i;
+const SELF = new RegExp(`self[- ]harm|suicid|overdos|(?:my|him|her)self|${WANTS_TO_DIE.source}`, "i");
 // Everyday words for signs that Safeguarding Adults Reviews found were seen but not named (docs/safeguarding-learning.md).
 // Each asks the worker one question; never a score, never a manager alert (the worker decides).
 const SIGNS = [
