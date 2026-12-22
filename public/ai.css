@@ -323,3 +323,19 @@ body:has(:is(.lv-more,.row-menu)[open]) :is(.asst-panel,.asst-fab){visibility:hi
 /* Write-up and Get ready on a laptop: the assistant fits the empty space beside the page, which stays where it is. */
 @media (min-width:1200px){body.in-flow:not(:has(.live)) .asst-panel:not([data-size=big]){width:min(380px,max(280px,calc((100vw - 724px)/2 - 44px)))}}
 .gx-in textarea{flex:1;min-width:0}
+/* Phone: a slim bar to start with (title, one-tap questions, the message box). It grows once there is an answer to read; dragged up it has the ideas, the chats and the rest. */
+@media (max-width:599px){
+  .asst-panel:not([data-size=big]){height:min(196px,calc(100dvh - var(--asst-clear,0px) - 8px))}
+  .asst-panel:not([data-size=big]):has(.asst-msg){height:min(42dvh,calc(100dvh - var(--asst-clear,0px) - 8px))}
+  .asst-panel:not([data-size=big]) :is(.asst-empty,.asst-tools>:not(.asst-win),.asst-head .muted,.asst-title,.asst-targets:not(:has(.asst-tchip))){display:none}
+  .asst-panel:not([data-size=big])>.muse{display:none}
+  .asst-panel:not([data-size=big]) .asst-handle{margin-bottom:-26px}
+  .asst-panel:not([data-size=big]) .asst{padding-top:0;gap:4px}
+  .asst-panel:not([data-size=big]) .asst-head h2{font-size:15px;line-height:44px}
+  .asst-panel:not([data-size=big]) .asst-win{top:0}
+  .asst-panel:not([data-size=big]) .asst-head{flex-wrap:nowrap}
+  .asst-panel:not([data-size=big]) .asst-chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+  .asst-panel:not([data-size=big]) .asst-chips .pill{flex:none;white-space:nowrap}
+  .asst-panel:not([data-size=big]) .asst-form{padding:6px 0}
+  body.asst-open:not(:has(.asst-panel[data-size=big])) #app{padding-bottom:calc(42dvh + 40px)}
+}

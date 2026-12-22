@@ -1,4 +1,5 @@
-import { downloadHtmlPdf, downloadHtmlCsv, downloadPdf, htmlToBlocks, makePdf } from "/pdfwrite.js";
+import { downloadHtmlPdf, downloadHtmlCsv, downloadPdf, htmlToBlocks, makePdf, canPrint } from "/pdfwrite.js";
+import { councilReport, councilDocs, visitsCsv } from "/councilreport.js";
 import { wholeFile, wholeCsv, wholePdfBlocks, sectionsFor, coveredTo } from "/wholefile.js";
 import { sheetBlocks, sourceLabel } from "/material.js";
 import { current } from "/materialstore.js";
@@ -101,7 +102,7 @@ const row = (r, s) => s.swap
     <span class="sr-tags">${s.source ? `<span class="pill soft" title="Imported from RoomMatch">Imported</span>` : ""}${s.lateEntry ? `<span class="pill AMBER">Late entry</span>` : s.late ? `<span class="pill AMBER">${writtenLabel(s.writtenAfter)}</span>` : ""}${s.lateEntries.length ? `<span class="pill soft">Late entry</span>` : ""}${s.worker && s.worker !== r.worker ? `<span class="pill soft">Session by ${esc(s.worker)}</span>` : ""}${signedLine(s) ? `<span class="pill ${onTime(s) ? "soft" : "AMBER"}">${esc(signedLine(s))}</span>` : ""}
       ${s.kind === "housing" ? `<span class="pill AMBER">Housing management</span>` : ""}${s.kind !== "support" ? "" : s.hasProof ? `<span class="sr-proof ok" title="Proof on file">${icon("clip", 18)}<span class="sr">Proof on file</span></span>` : `<span class="sr-proof" title="No proof yet">${icon("clip", 18)}<span class="sr">No proof yet</span></span>`}
       <span class="pill ${OUT_PILL[s.outcome]}">${esc(s.outcome)}</span></span></a>
-    <details class="row-menu"><summary aria-label="More for the session on ${esc(short(s.date))}">${icon("more", 20)}</summary><div class="menu">${EXP_BUTTONS}</div></details><div class="sum-slot"></div></div>`;
+    <details class="row-menu"><summary aria-label="More for the session on ${esc(short(s.date))}">${icon("more", 20)}</summary><div class="menu">${expButtons()}</div></details><div class="sum-slot"></div></div>`;
 export function sessionList(r, rows) {
   if (!rows.length) return `<div class="card empty"><div class="muted">No sessions match.</div></div>`;
   const groups = [];
@@ -253,7 +254,8 @@ export function todoView(el, r, reload) {
 }
 
 // ---------- Exports: one session or the filtered list. Built here from the stored records, never changing them. ----------
-const EXP_BUTTONS = `<button type="button" data-exp="summary">Copy summary</button><button type="button" data-exp="pdf">Download PDF</button><button type="button" data-exp="csv">Download CSV</button><button type="button" data-exp="text">Download text (.txt)</button>`;
+const COUNCIL_BUTTON = "Summary or full pack for the council";
+const expButtons = () => `<button type="button" data-exp="summary">Copy summary</button><button type="button" data-exp="pdf">Download PDF</button><button type="button" data-exp="csv">Download CSV</button><button type="button" data-exp="text">Download text (.txt)</button>${anon() ? "" : `<button type="button" data-exp="council">${COUNCIL_BUTTON}</button>`}`;
 const anon = () => user().role === "rsl";
 export const logExport = (r, what, format) => post("/api/export-log", { id: r.id, what, format }).catch(() => {}); // the export itself never waits on the log
 function download(name, text, type) {
@@ -290,6 +292,7 @@ function showSummary(slot, text) {
   ta.select();
 }
 export function exportOne(r, s, format, slot) {
+  if (format === "council") return councilDialog(r, s.id);
   const a = anon(), text = summary(r, s, a), name = `${nameFor(r, a)} - Session - ${s.date}`;
   if (format === "summary") showSummary(slot, text);
   if (format === "text") download(`${name}.txt`, text, "text/plain;charset=utf-8");
@@ -393,8 +396,69 @@ export function wholeFileDialog(r) {
   };
   d.showModal();
 }
+// The detailed summary for the council (councilreport.js): pick the visit or the dates, read it, then download it. Pathway never sends it.
+const COUNCIL_FOOT = "Confidential. Prototype: fictional residents only";
+// The full pack: the summary, the visits as a table, and the chosen documents, numbered as the summary lists them. The files come first, so the summary can say which could not be added.
+async function councilZip(r, span, docs, today, say) {
+  const base = `${r.name} - Council pack - ${today}`, safe = (t) => String(t).replace(/[\\/:*?"<>|]/g, "-").trim() || "file", bytes = async (blob) => new Uint8Array(await blob.arrayBuffer()), out = [], list = [];
+  for (const [i, x] of docs.entries()) {
+    if (x.note) { list.push(x); continue; }
+    say(`Adding documents ${i + 1} of ${docs.length}…`);
+    const res = x.sheet ? null : await fetch(`/api/${x.f.form ? "form-file" : "proof-file"}?id=${encodeURIComponent(r.id)}&file=${encodeURIComponent(x.f.file)}`).catch(() => null);
+    if (!x.sheet && !res?.ok) { list.push({ ...x, note: "could not be added" }); continue; }
+    list.push(x);
+    out.push({ name: `Documents/${String(list.length).padStart(2, "0")} ${safe(x.name)}`, data: x.sheet ? await bytes(new Blob([makePdf(sheetBlocks(x.sheet.sheet, { fill: x.sheet.fill }), `Pathway material. ${sourceLabel(x.sheet.sheet)}.`)])) : await bytes(res) });
+  }
+  const rep = councilReport(r, { ...span, by: user().name, today, docs: list }), added = out.length;
+  out.unshift({ name: "1 Read this first - Summary for the council.pdf", data: await bytes(new Blob([makePdf(rep.blocks, COUNCIL_FOOT)])) }, { name: "2 Table of visits (opens in Excel).csv", data: new TextEncoder().encode(visitsCsv(r, span)) });
+  const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(makeZip(out)), download: `${safe(base)}.zip` });
+  document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  logExport(r, `council pack, ${rep.count} visits, ${rep.from} to ${rep.to}, ${added} documents: ${list.filter((x) => !x.note).map((x) => x.name).join(", ")}`.slice(0, 900), "zip");
+  return { added, failed: list.filter((x) => x.note === "could not be added").length };
+}
+export function councilDialog(r, noteId = "") {
+  const d = Object.assign(document.createElement("dialog"), { className: "chat-dialog" }), today = new Date().toISOString().slice(0, 10), first = r.name.split(" ")[0];
+  const back = (m) => { const x = new Date(`${today}T12:00:00Z`); x.setUTCMonth(x.getUTCMonth() - m); return x.toISOString().slice(0, 10); };
+  d.setAttribute("aria-labelledby", "cr-h");
+  d.innerHTML = `<form method="dialog" class="stack"><h2 id="cr-h">Detailed summary for the council</h2><div class="muted">A full PDF made from ${esc(first)}'s signed notes: needs, risks, plan, results, proof and every visit in detail. The full pack adds the documents.</div>
+    <label for="cr-when">What to cover</label><select id="cr-when">${noteId ? `<option value="one">This visit only</option>` : ""}<option value="all">Everything since ${esc(first)} moved in</option><option value="12">The last 12 months</option><option value="3">The last 3 months</option><option value="pick">Choose the dates</option></select>
+    <div class="row wrap" id="cr-dates" hidden><label>From <input type="date" id="cr-from" value="${back(3)}" max="${today}"></label><label>To <input type="date" id="cr-to" value="${today}" max="${today}"></label></div>
+    <div role="status" id="cr-say"></div>
+    <details id="cr-docs"><summary></summary><fieldset class="stack" style="border:0;padding:0;margin:0"><legend class="sr">Documents to put in the pack</legend></fieldset></details>
+    <div class="row wrap"><button type="button" class="btn" data-f="view">${icon("open", 18)} Read it first</button><button type="button" class="btn ghost" data-f="zip">${icon("download", 18)} Download the full pack (.zip)</button><button type="button" class="btn ghost" data-f="pdf">${icon("download", 18)} Summary only (PDF)</button><button class="btn ghost">Close</button></div>
+    <div class="muted" role="status" id="cr-done"></div>
+    <div class="muted">Pathway does not send it. Only send what the council asked for. Check for other people's names, ask your manager to check it, then send it the way the council asks.</div></form>`;
+  document.body.append(d);
+  d.addEventListener("close", () => d.remove());
+  const $ = (s) => d.querySelector(s);
+  let docs = [];
+  const picked = () => docs.filter((x) => $(`#cr-docs input[value="${x.key}"]`)?.checked), listed = () => docs.filter((x) => !x.got).map((x) => ({ ...x, note: "on the list, but no copy is in Pathway" }));
+  const span = () => { const w = $("#cr-when").value;
+    return w === "one" ? { noteId } : w === "pick" ? { from: $("#cr-from").value, to: $("#cr-to").value } : { from: w === "all" ? r.moveIn : back(+w), to: today }; };
+  const make = (extra = [...picked(), ...listed()]) => ({ w: $("#cr-when").value, ...councilReport(r, { ...span(), by: user().name, today, docs: extra }) });
+  const count = () => ($("#cr-docs summary").textContent = `Documents in the pack: ${picked().length} of ${docs.length}`);
+  const show = () => { const x = make(), bad = x.w === "pick" && (!$("#cr-from").value || !$("#cr-to").value || $("#cr-from").value > $("#cr-to").value);
+    $("#cr-dates").hidden = x.w !== "pick";
+    docs = bad ? [] : councilDocs(r, span()); $("#cr-docs").hidden = !docs.length;
+    $("#cr-docs fieldset").innerHTML = `<legend class="sr">Documents to put in the pack</legend>${docs.some((x) => x.got) ? `<div class="row wrap"><button type="button" class="btn ghost sm" data-docs="all">Select all</button><button type="button" class="btn ghost sm" data-docs="">Clear</button></div>${docs.some((x) => x.got && x.worry) ? `<div class="muted">Files from a visit with a safeguarding concern are not selected for you. Tick each one yourself.</div>` : ""}` : ""}${docs.map((x) => `<label class="check"><input type="checkbox" value="${x.key}" ${x.on ? "checked" : ""} ${x.got ? "" : "disabled"}><span>${esc(x.name)} <span class="muted">${esc(x.kind)}${x.date ? `, ${esc(short(x.date))}` : ""}${!x.got ? ". No copy in Pathway" : x.worry ? ". From a visit with a safeguarding concern: ask your manager" : x.own ? `. ${esc(first)}'s own worksheet: ask them first` : x.f?.unsigned ? ". Not signed" : ""}</span></span></label>`).join("")}`; count();
+    d.querySelectorAll("[data-f]").forEach((b) => (b.disabled = bad || !x.count));
+    $("#cr-say").innerHTML = bad ? "Pick a start date before the end date." : !x.count ? "No visits are on file for these dates." : `<b>${x.count} visit${x.count === 1 ? "" : "s"}.</b>${x.thin ? ` ${x.thin} ${x.thin === 1 ? "has" : "have"} no full note, so the report shows what was written and says what is missing.` : ""}${x.concerns ? ` ${x.concerns} ${x.concerns === 1 ? "has" : "have"} a safeguarding concern: the details are left out. Read ${x.concerns === 1 ? "it" : "them"} with care.` : ""}${canPrint(JSON.stringify(x.blocks)) ? "" : " Some letters can't be printed and will show as a question mark."}`; };
+  d.oninput = (e) => (e.target.closest("#cr-docs") ? count() : show()); show();
+  d.onclick = async (e) => { const t = e.target.closest("[data-docs]");
+    if (t) { for (const x of docs) if (x.got && !(t.dataset.docs && x.worry)) $(`#cr-docs input[value="${x.key}"]`).checked = !!t.dataset.docs; return void count(); }
+    const b = e.target.closest("[data-f]"); if (!b) return;
+    if (b.dataset.f === "zip") { b.disabled = true; const say = (t) => ($("#cr-done").textContent = t);
+      try { const n = await councilZip(r, span(), [...picked(), ...listed()], today, say); say(`Pack downloaded: the summary, a table of the visits and ${n.added} document${n.added === 1 ? "" : "s"}.${n.failed ? ` ${n.failed} could not be added. The summary says which.` : ""}`); }
+      catch (err) { say(`Could not make the pack: ${err.message}`); } finally { b.disabled = false; }
+      return; }
+    const x = make(b.dataset.f === "pdf" ? [] : undefined), name = `${r.name} - Council summary - ${x.from === x.to ? x.from : `${x.from} to ${x.to}`}`;
+    if (b.dataset.f === "pdf") downloadPdf(name, x.blocks, COUNCIL_FOOT);
+    else openViewer([{ url: URL.createObjectURL(new Blob([makePdf(x.blocks, COUNCIL_FOOT)], { type: "application/pdf" })), name: `${name}.pdf`, meta: [["Resident", r.name], ["Visits", String(x.count)], ["Made", `${nice(new Date())} by ${user().name}`]] }]);
+    logExport(r, `council summary${b.dataset.f === "pdf" ? "" : " (preview)"}, ${x.count} visits, ${x.from} to ${x.to}`, "pdf"); };
+  d.showModal();
+}
 export const exportMenuHtml = () => `<details class="row-menu exp-menu"><summary class="btn ghost sm">${icon("download", 18)} Export</summary><div class="menu">
-  <button type="button" data-all="pdf">Download PDF</button><button type="button" data-all="sheet">Spreadsheet for Excel (one column each)</button><button type="button" data-all="text">Text (.txt)</button><button type="button" data-all="csv">CSV for RMS (pastes into RMS)</button>
+  <button type="button" data-all="pdf">Download PDF</button><button type="button" data-all="sheet">Spreadsheet for Excel (one column each)</button><button type="button" data-all="text">Text (.txt)</button><button type="button" data-all="csv">CSV for RMS (pastes into RMS)</button>${anon() ? "" : `<button type="button" data-all="council">${COUNCIL_BUTTON}</button>`}
   <div class="muted" style="padding:4px 12px">Uses the filters below.</div></div></details>`;
 // Sessions tab: the Export menu (filtered list) and each row's ⋯ menu.
 export function wireExports(root, r, filter) {
@@ -402,6 +466,7 @@ export function wireExports(root, r, filter) {
   root.addEventListener("toggle", (e) => e.target.open && close(e.target), true);
   root.addEventListener("click", (e) => {
     const all = e.target.closest("[data-all]"), one = e.target.closest("[data-exp]");
+    if (all?.dataset.all === "council") { close(); return councilDialog(r); }
     if (all) { close(); exportAll(r, filter(), all.dataset.all); }
     if (one) {
       const item = one.closest("[data-sid]"), s = sessions(r).find((x) => x.id === item.dataset.sid);
@@ -411,4 +476,4 @@ export function wireExports(root, r, filter) {
   });
 }
 // The session page: the same three, as buttons.
-export const exportCard = (s) => `<div class="card no-print" data-sid="${esc(s.id)}"><h2>Share or export</h2><div class="row wrap exp-btns">${EXP_BUTTONS.replace(/<button type="button"/g, '<button type="button" class="btn ghost sm"')}</div><div class="sum-slot"></div></div>`;
+export const exportCard = (s) => `<div class="card no-print" data-sid="${esc(s.id)}"><h2>Share or export</h2><div class="row wrap exp-btns">${expButtons().replace(/<button type="button"/g, '<button type="button" class="btn ghost sm"')}</div><div class="sum-slot"></div></div>`;

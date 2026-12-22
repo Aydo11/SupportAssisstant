@@ -10,6 +10,7 @@ import { buildSpec, useSpecs, specsFor, specOf, fieldsOf, cleanData, formProblem
 import { DEFAULT_SETS } from "./public/formtypes.js";
 import { checkPack, setFor } from "./formpack.js";
 import { missing } from "./public/filemeta.js";
+import { sessions } from "./public/timeline.js";
 import { fileGaps } from "./public/requests.js";
 import { readBlank, readBack, lostClauses } from "./formwords.js";
 import { makeZip } from "./public/zipwrite.js";
@@ -305,6 +306,15 @@ test("server: the form filler saves the picked forms as one zip: filled in, not 
   for (const w of ["QQ654321A", "Zip tall", "NOT SIGNED YET", "I have seen the blue door: ____", "[ ] No picture for me, thank you"]) assert.ok(text.includes(w), w);
   assert.doesNotMatch(text, /Signed on screen|\[X\]/);
   assert.equal(await filed(), had); // nothing filed, nothing marked signed
+  // Saving it to the file as well: there to open, never counted as signed or as proof of a visit that day.
+  const keep = (more, u = worker) => call(u, "/api/provform/keep", { id: r.id, set: "dawson", code: "SD7", data: z.json.files[1].data, ...more }), k = await keep();
+  assert.equal(k.status, 200, k.text); assert.match(k.json.name, /^SD7 .* - not signed - /);
+  const now = (await call(worker, "/api/residents")).json.find((x) => x.id === r.id), kept = now.proofs.find((p) => p.file === k.json.file);
+  assert.deepEqual([now.proofs.length, kept.unsigned, kept.extra], [had + 1, true, true]);
+  assert.equal(sessions({ ...now, notes: [{ id: "v", date: kept.date, text: "x" }], proofs: [kept] })[0].proofs.length, 0);
+  for (const bad of [{ set: "windrush" }, { code: "SF3" }, { data: "aGVsbG8=" }]) assert.equal((await keep(bad)).status, 400);
+  assert.equal((await keep({}, auditor)).status, 403);
+  assert.equal((await keep({ data: z.json.files[1].data.padEnd(4e6, "A") })).status, 200); // a licence is about 3 MB
   const list = (await call(worker, "/api/provform/open", { id: r.id })).json.rows;
   assert.equal(list.find((x) => x.code === "SD7").status, "Started"); // a draft, ready to sign on screen
   assert.equal((await ask(worker)).typed[id("name")], r.name);

@@ -1115,7 +1115,7 @@ const routes = {
       const name = `${spec.code} ${spec.title} - ${proofSafe(r.name)}.pdf`;
       if (real) return { spec, data, file: { name, code: spec.code, no: real.no, v: { ...data.v, worker: me.name } } }; // the browser writes it on the provider's own page
       const pdf = makePdf(formBlocks(spec, words.text, { ...data, v: { ...data.v, worker: me.name } }, { resident: r.name, room: r.room, keyWorker: r.worker, provider, worker: me.name, at, paper: true }), `${spec.code} - ${r.name} - not signed`);
-      return { spec, data, file: { name, data: Buffer.from(pdf).toString("base64") } };
+      return { spec, data, file: { name, code: spec.code, data: Buffer.from(pdf).toString("base64") } };
     });
     if (own) for (const { spec, data } of made) if (!(state(r.id).provForms ?? []).some((x) => x.code === spec.code && x.set === b.set)) {
       const key = provKey(r, b.set, spec.code, me), old = store._provDrafts?.[key]?.data;
@@ -1123,6 +1123,16 @@ const routes = {
     }
     routes["POST /api/export-log"](r, { format: "zip", what: `${provider} forms filled in, not signed: ${specs.map((s) => s.code).join(", ")}` }, null, me); // saves too
     return { name: `${proofSafe(r.name)} - ${provider} forms - ${todayIso()}.zip`, files: made.map((m) => m.file) };
+  },
+  // One filled-in form from the filler, put on the resident's file. It is not signed: it never counts as the signed paper, or as proof of a visit that day.
+  "POST /api/provform/keep": (r, b, _, me) => {
+    if (b.set !== r.formSet) bad("Only this home's own provider's forms can be saved to the file.");
+    const spec = packSpecs(b.set).find((s) => s.code === b.code && mayOpen(s, me)) ?? bad("This form can't be saved to the file.");
+    if (Buffer.from(String(b.data ?? "").slice(0, 8), "base64").toString("latin1").slice(0, 4) !== "%PDF") bad("The form did not come through. Try again.");
+    const proof = fileProof(r, { by: me.name, name: `${spec.code} ${spec.title} - not signed - ${todayIso()}.pdf`, type: "application/pdf", data: b.data, folder: spec.code });
+    Object.assign(proof, { form: spec.code, extra: true, unsigned: true });
+    save();
+    return { file: proof.file, name: proof.name };
   },
   // Kept here like the other drafts, for this worker only, and never with the National Insurance number (cleanData).
   "POST /api/provform/draft": (r, b, _, me) => {
@@ -2985,7 +2995,7 @@ createServer((req, res) => used.run(new Set(), async () => {
       let body = {};
       if (req.method === "POST") {
         let raw = "";
-        for await (const chunk of req) { raw += chunk; if (raw.length > (url.pathname === "/api/forms" || url.pathname === "/api/intake/read" || url.pathname === "/api/roommatch" || url.pathname === "/api/form-pack" ? 42e6 : /photo$/.test(url.pathname) || url.pathname === "/api/import" || url.pathname === "/api/form-words" || url.pathname === "/api/requests/match" ? 7.2e6 : url.pathname === "/api/provform/sign" || url.pathname === "/api/proofs" || url.pathname === "/api/sheet/save" || url.pathname === "/api/requests/update" || url.pathname === "/api/rsl/council" || url.pathname === "/api/sort" || url.pathname === "/api/chats/send" ? 14e6 : url.pathname === "/api/supportlog" ? 6e6 : 1e6)) return send(413, { error: "Too large" }); }
+        for await (const chunk of req) { raw += chunk; if (raw.length > (url.pathname === "/api/forms" || url.pathname === "/api/intake/read" || url.pathname === "/api/roommatch" || url.pathname === "/api/form-pack" ? 42e6 : /photo$/.test(url.pathname) || url.pathname === "/api/import" || url.pathname === "/api/form-words" || url.pathname === "/api/requests/match" ? 7.2e6 : url.pathname === "/api/provform/sign" || url.pathname === "/api/provform/keep" || url.pathname === "/api/proofs" || url.pathname === "/api/sheet/save" || url.pathname === "/api/requests/update" || url.pathname === "/api/rsl/council" || url.pathname === "/api/sort" || url.pathname === "/api/chats/send" ? 14e6 : url.pathname === "/api/supportlog" ? 6e6 : 1e6)) return send(413, { error: "Too large" }); }
         body = raw ? JSON.parse(raw) : {};
         // Names on signatures and audit trails are the signed-in person's, whatever the form said.
         if (me) for (const k of ["by", "signedBy", "author"]) if (k in body) body[k] = me.name;

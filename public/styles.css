@@ -1352,6 +1352,13 @@ html[data-text=l] :is(main#app,.side-top,.side-list,.panel,.toasts,dialog>*){zoo
 html[data-text=xl] :is(main#app,.side-top,.side-list,.panel,.toasts,dialog>*){zoom:1.25}
 /* A pop-up's box stays the size of the screen; only what is inside it grows (a full-screen pop-up opened from the page was zoomed twice and ran off the edge). */
 html[data-text=l] :is(main#app,.side-top,.side-list,.panel) dialog{zoom:.893}html[data-text=xl] :is(main#app,.side-top,.side-list,.panel) dialog{zoom:.8}
+/* Phones at the normal size: words, buttons and gaps 12% smaller. Boxes you type in still end up 16px, or an iPhone zooms the page in. Bigger sizes in Settings are left alone. */
+@media (max-width:599px){
+  html:not([data-text=s],[data-text=l],[data-text=xl]) :is(main#app,body>dialog>*){zoom:.88}
+  html:not([data-text=s],[data-text=l],[data-text=xl]) :is(main#app,body>dialog) :is(input,select,textarea){font-size:18.2px!important}
+  html:not([data-text=s],[data-text=l],[data-text=xl]) main#app dialog{zoom:1.136}
+  html:not([data-text=s],[data-text=l],[data-text=xl]) main#app dialog>*{zoom:.88}
+}
 html:is([data-text=l],[data-text=xl]) .vs-wsteps li+li::before{width:12px} /* 12vw grows with the zoom: keep Tell me · Check · Sign on one line */
 html:is([data-text=l],[data-text=xl]) .choices.three{grid-template-columns:repeat(3,minmax(0,1fr))}html:is([data-text=l],[data-text=xl]) .choices.three .check{white-space:normal}
 /* Compact spacing */

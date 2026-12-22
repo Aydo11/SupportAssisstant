@@ -101,7 +101,7 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
     state(r.id).flags = list.filter((f) => !(f.noteId === "draft" && f.source === "pattern" && f.status === "open"));
     // A pattern flag the worker resolved stays resolved: it is not made again on the next change.
     const done = new Set(list.filter((f) => f.noteId === "draft" && f.source === "pattern" && f.status === "resolved").map((f) => `${f.rule}|${f.text}|${f.reason}`)), fresh = (f) => !done.has(`${f.rule}|${f.match ?? ""}|${f.reason}`);
-    const hasProof = !!d.input.proof || allProofs(r).some((p) => p.date === todayIso());
+    const hasProof = !!d.input.proof || allProofs(r).some((p) => !p.unsigned && p.date === todayIso());
     for (const s of sectionsOf(d).slice(0, -1)) {
       // The heading tells the date check that a next step is meant to be in the future.
       for (const f of patternFlags(s.heading === "Next step" ? `Next step: ${s.text}` : s.text, flagCtx(r, hasProof, d))) {
