@@ -14,6 +14,8 @@ export function navOf(x, live = {}, i = 0) {
   const turns = navTurns(x), end = turns.length - 1, at = Math.min(Math.max(0, live.nav?.[i] ?? (live.out?.[i]?.s ? end : 0)), end);
   return { turns, at, last: at === end, turn: turns[at], then: turns[at + 1] ?? null };
 }
+// Where they are, in words: one line instead of two bars to compare. A visit with one task only counts its steps.
+export const navPlace = (n, task, tasks) => `${tasks > 1 ? `Task ${task} of ${tasks} · ` : ""}Step ${n.at + 1} of ${n.turns.length}`;
 export const navDone = (turn, live = {}, i = 0) => turn.k === "do" ? !!live.tog?.[i]?.[turn.i] : turn.k === "went" ? !!live.out?.[i]?.s : false;
 export const wentLine = (how, first) => ({ alone: `${first} did that one alone`, together: "You did that one together", tried: "You both gave it a go", blocked: "Something got in the way", declined: `${first} said no. That's ${first}'s choice` })[how] ?? "";
 // How much help next time: less after a step that went well, a smaller part after one that didn't. Each is only a suggestion for

@@ -85,9 +85,10 @@ test("the live screen shows the card, logs taps without tenant words, and never 
 test("plain ways of saying it show the red card at once, with or without the apostrophe", () => {
   for (const t of ["I dont want to be here any more", "I don’t want to live anymore", "I don't want to be here.", "I want to die", "I wish I was dead", "They'd be better off without me", "I feel like giving up on life", "I have been cutting myself"]) {
     const a = adviceFor(t, DIR); assert.equal(a?.id, "self-harm", t); assert.equal(a.serious, true, t); }
-  for (const t of ["He punched me", "My ex keeps hitting me", "He beat me up", "She was raped", "He makes me have sex"]) assert.equal(adviceFor(t, DIR)?.serious, true, t);
-  for (const t of ["Someone is taking my money", "They keep stealing my cash"]) assert.equal(adviceFor(t, DIR)?.id, "money-taken", t);
-  for (const t of ["I want to die my hair red", "I want to diet", "I dont want to be here all day", "I don't want to live in this flat", "He beat me at pool", "They kicked him out of the band"]) assert.notEqual(adviceFor(t, DIR)?.serious, true, t);
+  for (const t of ["He punched me", "My ex keeps hitting me", "He beat me up", "She was raped", "He makes me have sex", "Someone is taking my money and hurting me", "Someone is hurting me", "Somebody hurt me last night", "She hurts me", "They're hurting me", "My partner keeps hurting me", "People are staying in my flat and I can't get them out"]) assert.equal(adviceFor(t, DIR)?.serious, true, t);
+  for (const t of ["Someone is taking my money", "They keep stealing my cash", "He is stealing from me", "They robbed me"]) { assert.equal(adviceFor(t, DIR)?.id, "money-taken", t); assert.equal(adviceFor(t, DIR).watch, true, t); }
+  assert.equal(adviceFor("I was lonely all week", DIR)?.watch, false); // an ordinary tip: this one may wait in Help
+  for (const t of ["I want to die my hair red", "I want to diet", "I dont want to be here all day", "I don't want to live in this flat", "He beat me at pool", "They kicked him out of the band", "My knee is hurting me", "She hurt her back lifting", "My shoes hurt me"]) assert.notEqual(adviceFor(t, DIR)?.serious, true, t);
 });
 test("every answer sent in the session is checked for a tip, typed ones too", () => {
   const src = readFileSync(new URL("./public/liveview.js", import.meta.url), "utf8");
