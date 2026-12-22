@@ -11,7 +11,7 @@ const src = (f) => readFileSync(new URL(`./public/${f}`, import.meta.url), "utf8
 
 test("the 8 stages, in order, grouped Before / During / After, with their routes", () => {
   assert.deepEqual(STAGES.map((s) => s.key), KEYS);
-  assert.deepEqual(STAGES.map((s) => s.title), ["Get ready", "Check in", "Today's focus", "Agree what's next", "How it felt", "Tell me and fill the gaps", "Check the note", "Read back and sign"]);
+  assert.deepEqual(STAGES.map((s) => s.title), ["Get ready", "Check in", "Today's focus", "Agree what's next", "How it felt", "Tell me and fill the gaps", "Check the note", "Read it back and sign"]);
   assert.deepEqual([...new Set(STAGES.map((s) => s.group))], GROUPS);
   assert.equal(stageHref("ready", "alex"), "#/prep/alex");
   assert.equal(stageHref("focus", "alex"), "#/live/alex/focus");

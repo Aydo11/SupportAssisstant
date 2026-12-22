@@ -11,7 +11,7 @@ export const STAGES = [
   { key: "felt", group: "During", title: "How it felt", page: "live", mins: 5 },
   { key: "tell", group: "After", title: "Tell me and fill the gaps", page: "session" },
   { key: "check", group: "After", title: "Check the note", page: "session" },
-  { key: "sign", group: "After", title: "Read back and sign", page: "session" },
+  { key: "sign", group: "After", title: "Read it back and sign", page: "session" },
 ];
 export const GROUPS = ["Before", "During", "After"];
 // A rough guide for an hour's support, not a rule: "Check in about 10 min · Today's focus about 30 min · …".
@@ -62,7 +62,7 @@ export function stageChecks(key, s = {}) {
     felt: [{ label: "Safeguarding check answered", ok: !!s.safe, required: true }, { label: "How they seemed", ok: (s.seemed ?? []).length > 0 }, { label: "How today felt for them", ok: !!s.felt }],
     tell: [{ label: "Their words, exactly", ok: !!String(s.words ?? "").trim(), required: true }, { label: "Nothing still needed", ok: s.gaps === 0 }, { label: "Told about the visit", ok: !!String(s.tell ?? "").trim() }],
     check: [{ label: "Full note written", ok: !!s.noteWritten }, { label: "No must-fix items", ok: !!s.noteWritten && !s.mustFix, required: true }],
-    sign: [{ label: "Read back to them", ok: !!s.readBack }, { label: "Signed", ok: !!s.signed }],
+    sign: [{ label: "Read it back to them", ok: !!s.readBack }, { label: "Signed", ok: !!s.signed }],
   };
   return C[key] ?? [];
 }

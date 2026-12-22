@@ -81,7 +81,7 @@ export function openActivity(host, ctx) {
   const lvl = () => A.level || "together";
   const levelSeg = (id = "") => `<div class="seg act-level" role="group" aria-label="How much help"${id ? ` id="${id}"` : ""}>${LEVELS.map(([k, w]) => `<button type="button" data-act="level" data-v="${k}" aria-pressed="${lvl() === k}">${w}</button>`).join("")}</div>`;
   const hearBtn = (text, what = "") => (lvl() === "try" || !("speechSynthesis" in window) ? "" : `<button type="button" class="act-hear" data-act="hear" data-v="${esc(text)}"><span aria-hidden="true">🔊</span> Hear it<span class="sr"> ${esc(what)}</span></button>`);
-  const top = () => `<div class="act-head"><header class="act-top"><nav class="act-steps" aria-label="Shared activity steps">${[["choose", "Choose"], ["work", "Do it"], ["back", "Read back"]].map(([k, w]) =>
+  const top = () => `<div class="act-head"><header class="act-top"><nav class="act-steps" aria-label="Shared activity steps">${[["choose", "Choose"], ["work", "Do it"], ["back", "Read it back"]].map(([k, w]) =>
     `<button type="button" data-act="view" data-v="${k}" aria-current="${A.view === k ? "step" : "false"}"${k !== "choose" && !A.flow ? " disabled" : ""}>${w}</button>`).join("")}</nav>
     <button type="button" class="act-exit" data-act="hide" aria-label="Hide this screen and go back to the worker's screen">Hide</button></header>
     <div class="act-tools" role="toolbar" aria-label="Help and pace"><button type="button" data-act="help" aria-expanded="${!!A.helpOpen}"><span aria-hidden="true">?</span> Help</button>
@@ -293,7 +293,7 @@ export function openActivity(host, ctx) {
         <div class="act-watch" data-clip-slot="0"></div></div>
       <main class="act-work" aria-labelledby="act-h" id="act-work">${WORK[k] ? WORK[k]() : f?.view ? f.view(D(k), fctx()) : WORK.talk()}</main>${side()}</div>
     <footer class="act-bar"><button type="button" class="btn ghost act-seeagreed" data-act="side" data-v="open" aria-controls="act-side"><span class="act-wide">See what we agreed</span><span class="act-narrow">Agreed actions (${n})</span></button>
-      <button type="button" class="btn" data-act="view" data-v="back">${A.ret ? "Back to Read back" : "Read back"}</button></footer>`; };
+      <button type="button" class="btn" data-act="view" data-v="back">${A.ret ? "Back to Read it back" : "Read it back"}</button></footer>`; };
   // Dictation for a question: a gentle mic pulse, Listening, a timer and a big Stop. The voice branch owns the deeper recap.
   let lis = null;
   const listenStrip = () => `<div class="act-listen" role="group" aria-label="Listening"><span class="act-mic" aria-hidden="true">${MIC}</span><b>Listening</b><span class="act-timer" id="act-timer">0:00</span>
@@ -466,7 +466,7 @@ export function openActivity(host, ctx) {
       if (k && FLOWS[k] && k !== A.flow) chooseFlow(A, k);
       if (/^ap-/.test(s.ref)) D(A.flow).appt.step = 2; if (/^tp-/.test(s.ref)) D(A.flow).talk.step = 3;
       if (s.card) A.sideOpen = true;
-      go(s.view === "choose" ? "choose" : "work"); reach(`#${CSS.escape(s.ref)}`); say("Change it here, then go back to Read back."); },
+      go(s.view === "choose" ? "choose" : "work"); reach(`#${CSS.escape(s.ref)}`); say("Change it here, then go back to Read it back."); },
     // Read it aloud (optional): the same lines as on screen; private parts not agreed and staff-only words are never said.
     speak: () => { if (A.speaking) { A.speaking = false; stopSpeaking(); return draw(); } A.speaking = true; draw(); speak(readBack(A, first, me), { onEnd: () => { A.speaking = false; if (dlg.open) draw(); } }); },
     finish: () => { A.view = A.flow ? "work" : "choose"; A.ret = ""; store(); toast("Thank you. The worker checks it before it goes in the note."); hide(); },

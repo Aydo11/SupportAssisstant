@@ -2700,9 +2700,11 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
 .av .choices .check:has(input:focus-visible){outline:3px solid var(--brand);outline-offset:2px}
 .av-of{margin:0;font-size:14px;font-weight:600;color:var(--muted)}
 .av-step h2{margin:2px 0 8px}.av-step h2:focus{outline:none}
-.av-tries{display:grid;gap:10px}.av-try .choices .check{width:100%}
-.av-when{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 0 4px 8px}.av-when label{margin:0}.av-when input,.av-when select{width:auto;min-height:44px}
-.av-when .muted{flex-basis:100%}
+/* The time has its own column, kept free from the start, so ticking a box never moves the list. */
+.av-tries{display:grid;gap:10px}.av-try{display:grid;grid-template-columns:minmax(0,1fr) 7.5em;gap:4px 8px;align-items:center}.av-try .choices .check{width:100%;font-weight:600}.av-try .check>span{position:relative;padding-left:1.3em}.av-try .check>span::before{content:"✓";position:absolute;left:0;visibility:hidden}.av-try .check:has(input:checked)>span::before{visibility:visible}
+.av-when[hidden]{display:block!important;visibility:hidden}.av-when input{width:100%;min-height:44px;padding-inline:8px}.av-more{grid-column:1/-1;display:flex;gap:8px;align-items:center;padding-left:8px}.av-more label{margin:0}.av-more select{width:auto;min-height:44px}
+/* 999 in a sentence is still a full-size thing to tap. */
+a[href="tel:999"]:not(.btn){display:inline-flex;align-items:center;min-height:44px;padding:0 16px;margin:2px;border:2px solid var(--red-line);border-radius:999px;background:var(--red-soft);color:var(--red-ink);font-size:18px;text-decoration:none}
 .av-red{background:var(--red-soft);color:var(--red-ink);border:2px solid var(--red-line);border-left-width:6px;border-radius:var(--radius);padding:14px 16px;margin-top:12px}
 .av-red h3{display:flex;gap:8px;align-items:center;margin:0 0 6px;font-size:19px}.av-red ul{margin:4px 0 8px;padding-left:20px}.av-red p{margin:6px 0}.av-red .muted{color:var(--red-ink)}
 .av-acts{display:grid;gap:8px;margin-top:8px}.av-acts .btn{min-height:48px;white-space:normal;text-align:left;justify-content:flex-start}
