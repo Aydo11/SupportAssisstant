@@ -373,7 +373,7 @@ body:has(.vs-bar) .asst-fab{bottom:calc(96px + env(safe-area-inset-bottom))}
 .lv-talk .lv-who .draft-status:empty{display:none}
 .live.lv-talk .lv-cap.tk-asst{min-height:48px;padding:0 20px;font-size:16px;white-space:nowrap}
 .lv-talk .lv-more-menu{max-height:calc(100dvh - 140px);overflow-y:auto}
-.lv-talk .lv-more-menu #lv-visit{padding:0}.lv-talk .lv-more-menu .lw-strip{padding:4px 0;flex-wrap:wrap}
+.lv-talk .lv-more-menu #lv-visit{padding:0 0 6px;flex:none}.lv-talk .lv-more-menu :is([data-cap],[data-photo],[data-upload]){display:none}.lv-talk .lv-more-menu .lw-strip{padding:4px 0;flex-wrap:wrap}
 /* Steps: words in a row on a laptop, a slim bar on phones and tablets. */
 .tk-nav{flex:none;display:flex;align-items:center;gap:16px;padding:0 24px;background:var(--card);border-bottom:1px solid var(--line)}
 .lv-talk .lv-plan{display:flex;flex:1;gap:4px;min-width:0}
@@ -389,16 +389,18 @@ body:has(.vs-bar) .asst-fab{bottom:calc(96px + env(safe-area-inset-bottom))}
 /* The conversation */
 .tk-thread{display:flex;flex-direction:column;gap:10px;margin-top:auto}
 .tk-thread:empty{display:none}
-.tk-m{max-width:80%;padding:9px 13px;font-size:16px;line-height:1.4;overflow-wrap:anywhere;white-space:pre-line}
-.tk-m small{display:block;font:600 13px/1.4 var(--font);margin-bottom:2px}
-.tk-ask{align-self:flex-start;background:var(--card);border:1px solid var(--line);border-radius:20px 20px 20px 6px}.tk-ask small{color:var(--brand-text)}
-.tk-them{align-self:flex-end;background:var(--btn);color:#fff;border-radius:20px 20px 6px 20px}.tk-them small{color:inherit;opacity:.88}
-.tk-ok{align-self:flex-end;display:flex;align-items:center;gap:6px;margin:-8px 0 0;font:600 14px var(--font);color:var(--brand-text)}.tk-ok svg{width:16px;height:16px;flex:none}
-.tk-did{align-self:stretch;margin:0;padding:2px 6px 2px 14px;border-radius:14px;background:var(--brand-soft);font-size:15px;line-height:1.4}.tk-did span{flex:1;padding:8px 0;overflow-wrap:anywhere}
-.tk-ev{align-self:flex-end;margin:0;padding:8px 14px;border-radius:14px;background:var(--soft);font-size:15.5px;overflow-wrap:anywhere}
-.tk-go{flex:none;min-width:48px;min-height:44px;padding:0 10px;display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:10px;background:none;color:var(--brand-text);font:600 15px var(--font);text-decoration:underline;text-underline-offset:3px;cursor:pointer}.tk-go:hover{background:var(--hover)}
-.tk-old{border-bottom:1px solid var(--line)}.tk-old>summary,.tk-more>summary,.tk-caps>summary{cursor:pointer;min-height:48px;display:flex;align-items:center;font-weight:600;color:var(--brand-text)}
-.tk-old>div{display:flex;flex-direction:column;gap:10px;padding:4px 0 14px}
+.lv-talk .lv-main{background:color-mix(in srgb,var(--brand) 5%,var(--bg))}
+.tk-m{position:relative;max-width:82%;padding:7px 11px;font-size:16px;line-height:1.38;overflow-wrap:anywhere;white-space:pre-line;color:var(--ink);box-shadow:0 1px 1px color-mix(in srgb,#000 12%,transparent)}
+.tk-ask{align-self:flex-start;background:var(--card);border-radius:4px 14px 14px 14px}
+.tk-them{align-self:flex-end;background:color-mix(in srgb,var(--brand) 20%,var(--card));border-radius:14px 4px 14px 14px}
+.tk-meta{display:flex;align-items:center;justify-content:flex-end;gap:4px;margin:1px 0 -2px;font:500 12px/1 var(--font);color:var(--muted);white-space:nowrap}.tk-meta svg{width:14px;height:14px;color:var(--brand-text)}
+.tk-meta .tk-go{margin:-10px auto -10px -8px;padding:0 8px;font-size:13px}
+.tk-ev{align-self:center;display:flex;align-items:center;max-width:94%;padding:0 4px 0 12px;border-radius:12px;background:color-mix(in srgb,var(--card) 80%,transparent);font-size:14px;line-height:1.35;color:var(--ink);overflow-wrap:anywhere}.tk-ev>span{padding:7px 8px 7px 0}.tk-ev svg{width:15px;height:15px;margin-right:4px;vertical-align:-2px;color:var(--brand-text)}
+.tk-day{align-self:center;margin:6px 0 0}.tk-day span{padding:4px 12px;border-radius:9px;background:var(--card);font:600 13px/1.6 var(--font);color:var(--muted);box-shadow:0 1px 1px color-mix(in srgb,#000 10%,transparent)}
+.tk-go{flex:none;min-width:44px;min-height:44px;padding:0 10px;display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:10px;background:none;color:var(--brand-text);font:600 14px var(--font);text-decoration:underline;text-underline-offset:3px;cursor:pointer}.tk-go:hover{background:var(--hover)}
+.tk-file{display:flex;align-items:center;gap:8px;min-height:44px;color:inherit;white-space:normal}.tk-file img{display:block;width:min(240px,58vw);max-height:260px;object-fit:cover;border-radius:10px;margin:-2px -5px 2px}.tk-file small{display:block;font-size:13px;color:var(--muted)}
+.tk-tip{align-self:center;text-align:center;margin:8px auto 0;max-width:300px;font-size:13.5px;line-height:1.4;color:var(--muted)}
+.tk-more>summary,.tk-caps>summary{cursor:pointer;min-height:48px;display:flex;align-items:center;font-weight:600;color:var(--brand-text)}
 /* The task now: the question as a bubble, then its boxes, with no card round it. */
 .live.lv-talk .lv-card{background:none;border:0;box-shadow:none;border-radius:0;padding:0}
 .live.lv-talk .lv-card{flex:none}.live.lv-talk .lv-card .lv-head .lv-n,#tk-miss:empty{display:none}
@@ -408,24 +410,47 @@ body:has(.vs-bar) .asst-fab{bottom:calc(96px + env(safe-area-inset-bottom))}
 .live.lv-talk .lv-card :is(textarea,input:not([type=checkbox],[type=radio])){font-size:16px}
 .live.lv-talk .lv-card :is(label,.label){font-size:14px}.live.lv-talk .lv-card .lv-six .chip,.live.lv-talk .lv-card .chip{font-size:15px;padding:0 13px;min-height:44px}
 .live.lv-talk .lv-card .lv-tog-b{font-size:15px;min-height:44px}.live.lv-talk .lv-card :is(.btn,summary){font-size:15px}
-.live.lv-talk .lv-card .lv-key{width:fit-content;max-width:88%;margin:0 0 10px;padding:10px 14px;background:var(--card);border:1px solid var(--line);border-radius:20px 20px 20px 6px}
+.live.lv-talk .lv-card .lv-key{width:fit-content;max-width:86%;margin:0 0 10px;padding:7px 11px 9px;background:var(--card);border:0;border-radius:4px 14px 14px 14px;box-shadow:0 1px 1px color-mix(in srgb,#000 12%,transparent)}
 .live.lv-talk .lv-card .lv-head+.lv-key,.live.lv-talk .lv-card .lv-key{margin-top:10px}
 .live.lv-talk .lv-card .lv-key .lv-lbl{color:var(--brand-text);font-size:12.5px}
-.live.lv-talk .lv-card .lv-key .lv-say{font-size:17px;text-wrap:pretty}
+.live.lv-talk .lv-card .lv-key .lv-say{font-size:16px;font-weight:500;line-height:1.38;text-wrap:pretty}
 .live.lv-talk .lv-card.lv-ask{margin:0;border:0}
 .lv-talk .st-head:not(:has(.st-more[open])){display:none}.lv-talk .st-todo{display:none!important}
 .lv-talk .lv-nextup{display:none}
 .lv-talk .lv-card :is(label,.label):not(:first-child),.lv-talk #ag-add{margin-top:14px}
 .tk-more{margin-top:8px}.tk-more>div{padding-bottom:8px}
 .tk-miss{padding:14px 16px;border-radius:18px;background:var(--amber-soft);color:var(--ink)}.tk-miss p{margin:0 0 10px;font-size:15px}.tk-miss b{color:var(--amber-ink)}.tk-miss .btn{min-height:44px}
-/* The bar: talk or type, then save. */
-.live.lv-talk .lv-step+.lv-bar{padding-inline:max(16px,calc(50% - 364px))}
-.live.lv-talk .lv-step+.lv-bar #lv-next{min-width:200px;font-size:16px;min-height:48px}
-.live.lv-talk .lv-bar .tk-mic{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 20px;gap:8px;margin-left:auto;font-size:16px;border:2px solid var(--btn);background:var(--card);color:var(--brand-text)}
-.live.lv-talk .lv-bar .tk-mic+#lv-next{margin-left:0}
-.lv-bar .tk-mic-b,.lv-bar .tk-mic.listening .tk-mic-a{display:none}.lv-bar .tk-mic.listening .tk-mic-b{display:inline}
-.live.lv-talk .lv-bar .tk-mic.listening{background:var(--red-soft);color:var(--red-ink);border-color:var(--red);outline:0}
-.lv-talk .tk-ask-b{display:none}
+/* The bar at the bottom: + to attach, the message box, then the microphone or send. */
+.live.lv-talk .lv-step+.lv-bar.tk-bar{flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:6px;padding:6px max(8px,calc(50% - 372px)) calc(8px + env(safe-area-inset-bottom));border-top:0;background:color-mix(in srgb,var(--brand) 5%,var(--bg))}
+.tk-chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}.tk-chips::-webkit-scrollbar{display:none}
+.live.lv-talk .tk-chips .chip{flex:none;display:inline-flex;align-items:center;gap:5px;min-height:44px;padding:0 13px;font:600 14px var(--font);background:var(--card);color:var(--ink);white-space:nowrap}.tk-chips .chip svg{width:16px;height:16px}.tk-chips .chip:disabled{opacity:.45}
+.tk-bar .mic-bar{order:-1}
+.lv-talk .tk-comp{display:flex;flex-wrap:nowrap;align-items:flex-end;gap:6px}
+.lv-talk .tk-comp textarea{flex:1 1 0;min-width:0;width:0;min-height:48px;max-height:132px;margin:0;padding:12px 16px;border:1px solid var(--line);border-radius:24px;background:var(--card);font-size:16px;line-height:1.35;resize:none;overflow-y:auto}
+.tk-comp :is(.tk-plus,.tk-mic,.tk-send){flex:none;width:48px;height:48px;padding:0;border:0;border-radius:50%;display:grid;place-items:center;cursor:pointer;background:none;color:var(--brand-text)}
+.tk-comp :is(.tk-send,.tk-mic){background:var(--btn);color:#fff}.tk-comp.has .tk-mic:not(.listening){background:none;color:var(--brand-text)}
+.tk-comp:not(.has,.nomic) .tk-send{display:none}
+.tk-comp .tk-mic.listening{background:var(--red);color:#fff;outline:0;animation:none}
+.tk-row{display:flex;align-items:center;gap:8px}.tk-row .tk-chips{flex:1;min-width:0}
+.live.lv-talk .lv-step+.lv-bar.tk-bar .btn#lv-next{flex:none;order:0;margin:0;min-width:0;min-height:44px;padding:0 12px 0 18px;border-radius:22px;justify-content:center;font-size:15px;white-space:nowrap}
+.live :is(.lv-top){z-index:8}.live .tk-nav{z-index:7}.live .lv-step+.lv-bar{z-index:6}
+.lv-two{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}.lv-two .btn{min-height:56px;justify-content:center}.lv-two .btn[aria-pressed=true]{background:var(--brand-soft);border-color:var(--brand)}
+.lv-talk .lv-six .lv-out.no[aria-pressed=true]{background:var(--ink);color:var(--card)}
+@media (min-width:1024px){.tk-ask-b{display:none!important}} /* the big button at the top does it */
+.live.lv-talk .lv-step+.lv-bar.tk-bar .tk-send#lv-next{order:0;flex:none;width:48px;min-width:48px;height:48px;min-height:48px;margin:0;padding:0}
+body:has(.lv-talk) .toasts{top:180px;bottom:auto}
+.toast-tick.warn{background:var(--amber);color:#1a1200}
+.tk-thread:empty{display:none}
+.tk-att{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 8px;margin:6px 0}.tk-att button{width:100%;white-space:normal;text-align:center;display:flex;flex-direction:column;align-items:center;gap:7px;min-height:88px;padding:4px;border:0;background:none;color:var(--ink);font:600 14px/1.25 var(--font);cursor:pointer}
+.tk-att-i{width:56px;height:56px;border-radius:50%;display:grid;place-items:center;color:#fff;background:#1d7a5f}.tk-att-i.at-cam{background:#b5476b}.tk-att-i.at-file{background:#6a55b8}.tk-att-i.at-evid{background:#2f6ea8}.tk-att-i.at-note{background:#9a5b16}
+/* The AI, as another person in the chat: its own colour, and it says it is only for the worker. */
+.tk-bar:not(.asking) .tk-aibar,.tk-bar.asking .tk-main{display:none!important}
+.tk-bar.asking{background:var(--c-indigo-soft)!important}.lv-talk .tk-bar.asking textarea{border-color:var(--c-indigo)}.tk-aibar :is(.tk-send,.tk-mic){background:var(--c-indigo)}
+.lv-talk #lv-advice{display:flex;flex-direction:column;gap:8px}
+.tk-you{align-self:flex-end;background:var(--c-indigo-soft);border-radius:14px 4px 14px 14px}.tk-you small{display:block;font:600 12px/1.5 var(--font);color:var(--c-indigo-ink)}
+.tk-ai{align-self:flex-start;width:fit-content;max-width:92%;padding:7px 11px 9px;border-radius:4px 14px 14px 14px;background:var(--card);border-left:3px solid var(--c-indigo);box-shadow:0 1px 1px color-mix(in srgb,#000 12%,transparent);font-size:16px;line-height:1.38}
+.tk-ai-who{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;color:var(--c-indigo-ink);font-size:14px}.tk-ai-who svg{width:16px;height:16px}.tk-ai-who span{font-size:12.5px;color:var(--muted)}
+.tk-ai .lv-adv{margin:4px 0 0;padding:0;border:0;background:none;font-size:16px}.tk-ai .lv-adv-h{font-size:13px;color:var(--muted);font-weight:600}.tk-ai .lv-adv.red{margin-top:6px;padding:8px 10px;border-radius:10px;background:var(--red-soft)}.tk-ai-p{margin:4px 0 0}
 /* The note */
 .lv-talk .tk-note{overflow-y:auto;overscroll-behavior:contain;padding:20px 24px 24px}
 .tk-h{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:0 0 6px;font:var(--font-head-weight,700) 19px/1.2 var(--font-head,var(--font));color:var(--ink-strong)}.tk-h span{font:600 14px var(--font);color:var(--brand-text);white-space:nowrap}
@@ -456,14 +481,5 @@ html body:has(.lv-talk) .asst-fab:not([hidden]){display:none!important}
   .lv-talk .tk-note{border-top:1px solid var(--line)}
   .lv-talk:not(.tk-see-note) .tk-note,.lv-talk.tk-see-note .lv-main{display:none}
   .live.lv-talk .lv-cap.tk-asst{display:none}
-  .live.lv-talk .tk-ask-b{display:inline-flex;align-items:center;gap:6px;margin-left:auto}
 }
-@media (max-width:599px){
-  .live.lv-talk .lv-step+.lv-bar :is(#lv-next,.tk-mic){order:-1;flex:1 1 0;min-width:0;margin:0;padding:0 8px;justify-content:center;white-space:nowrap;gap:5px;line-height:1.2;font-size:15px}
-  .live.lv-talk .lv-step+.lv-bar:not(:has(.tk-mic)) #lv-next{flex:1 0 100%}
-  .live.lv-talk .lv-step+.lv-bar::before{content:"";order:0;flex:1 0 100%;height:0}
-  .live.lv-talk .lv-step+.lv-bar :is(.lv-prev,#lv-didnt,.tk-ask-b){order:1}
-  .tk-m{max-width:88%}
-  .live.lv-talk .lv-step+.lv-bar :is(#lv-didnt,.tk-ask-b){padding:0 4px;font-size:15px}
-  .live.lv-talk .lv-top .lv-worry{padding:0 12px;gap:6px}
-}
+@media (max-width:599px){.tk-m{max-width:86%}.live.lv-talk .lv-top .lv-worry{padding:0 12px;gap:6px}}

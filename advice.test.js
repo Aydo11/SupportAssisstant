@@ -134,6 +134,10 @@ test("server (mock AI): POST /api/advise gives the fixed checked answer and logs
   assert.ok(res.json.advice.askNow.length >= 1 && res.json.advice.askNow.length <= 2);
   assert.equal(res.json.advice.safeguarding, false);
   assert.equal((await call("jo.bloggs", "/api/advise", { id: "alex", text: "too short" })).status, 400);
+  // Asked in the session chat: any length is answered, about what was asked; an empty question is not sent.
+  const upset = await call("jo.bloggs", "/api/advise", { id: "alex", ask: true, text: "Alex is upset" });
+  assert.equal(upset.status, 200); assert.match(upset.json.advice.askNow[0], /break/);
+  assert.equal((await call("jo.bloggs", "/api/advise", { id: "alex", ask: true, text: " " })).status, 400);
   assert.equal((await call("rhona.price", "/api/advise", { id: "alex", text: "money has gone missing again" })).status, 403); // the RSL: no
   const log = (await call("sam.patel", "/api/ailog", {})).json;
   const mine = log.filter((l) => l.action === "advice");

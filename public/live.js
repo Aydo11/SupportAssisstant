@@ -59,7 +59,7 @@ export function taskOut(t, live = {}, draft = {}) {
   if (t.kind === "ask" && String(draft[t.id] ?? "").trim()) return { s: "done", answered: true };
   // The tap-first cards are done once their taps are in: a next step agreed; a face or how they seemed.
   if (t.kind === "agree" && (live.next ?? []).some((x) => String(x.text ?? "").trim())) return { s: "done" };
-  if (t.kind === "felt" && (live.felt?.pick || (live.seemed ?? []).length)) return { s: "done" };
+  if (t.kind === "felt" && (live.felt?.pick || String(live.felt?.words ?? "").trim())) return { s: "done" }; // only what they said or picked: how the worker thinks they seemed is not an answer
   return null;
 }
 // A next step typed on Agree what's next but not yet added (Add this step): kept when the worker taps Done, Next or Finish
@@ -83,7 +83,7 @@ export const asksLeft = (tasks, live) => tasks.filter((t) => t.kind === "ask" &&
 export const OUTCOME = { done: "Done", not: "Not today", no: "They said no" };
 // A guide step's result: one of six, each a tap that means only what it says. s keeps the three older states the rest of the
 // app reads (done, not today, said no); how is the result itself. Older taps with no how read as plain "done".
-export const STEP_RESULTS = { together: ["done", "Done together"], alone: ["done", "Did it alone"], tried: ["not", "Tried"], blocked: ["not", "Blocked"], declined: ["no", "Declined"], skipped: ["not", "Not discussed"] };
+export const STEP_RESULTS = { together: ["done", "Done together"], alone: ["done", "Did it alone"], tried: ["not", "Tried"], blocked: ["not", "Something stopped us"], declined: ["no", "Said no"], skipped: ["not", "Not discussed"] };
 export const resultLabel = (o) => STEP_RESULTS[o?.how]?.[1] ?? OUTCOME[o?.s] ?? "";
 // Each marked step as one literal line for the note writer: "Sort the letters: did it alone (found one deadline)".
 // Nothing is added: "alone" is never said for "together", and a tap never becomes a feeling or a change in ability.
@@ -143,6 +143,7 @@ export const minutes = (from, to) => Math.max(1, Math.round((Date.parse(to) - Da
 // risk: the risk today's focus is on (Get ready's choice), ticked under "Worked on" unless the worker already ticked some.
 // asks: asksLeft(). Not today and refused become the write-up's next steps (if none are written yet), so once signed they
 // show on next time's Get ready as agreed last time (openItems in timeline.js), like any next step.
+const noNextLine = (live, first) => { const o = live.more?.agree; return (live.next ?? []).some((x) => String(x.text ?? "").trim()) || !["not", "no"].includes(o?.s) ? "" : `${o.s === "no" ? `${first} didn't want to agree a next step` : "No next step agreed today"}${o.why ? ` (${o.why})` : ""}`; };
 export function writeUpFill(draft, { steps, live, first, me, mode = "In Person", risk = "", asks = [] }) {
   const patch = {}, has = (k) => String(draft[k] ?? "").trim();
   const starter = liveStarter(steps, live.out);
@@ -175,6 +176,8 @@ export function writeUpFill(draft, { steps, live, first, me, mode = "In Person",
   patch.how = mode;
   if (risk && !draft.risk?.length) patch.risk = [risk];
   patch.liveSuggest = liveSuggest(steps, live.out, { first, me, asks });
+  const noNext = noNextLine(live, first); // they said no to a next step: say so, and never fill one in for them
+  if (noNext) patch.liveSuggest.barriers.push(noNext);
   // Agreed on the session screen (taps or typing): the same boxes typing fills, with who, when and whose idea.
   // A box still holding the app's own suggestion (nSuggested) is not the worker's: a step agreed later replaces it.
   const agreed = (live.next ?? []).filter((x) => String(x.text ?? "").trim()).slice(0, 3);
@@ -184,7 +187,7 @@ export function writeUpFill(draft, { steps, live, first, me, mode = "In Person",
     patch.nSuggested = [];
   }
   if ((live.seemed ?? []).length && !(draft.presented ?? []).length) patch.presented = [...live.seemed]; // how they seemed: the same ticks as the write-up
-  if (!agreed.length && ![0, 1, 2].some((i) => has(`n${i}`))) {
+  if (!agreed.length && !noNext && ![0, 1, 2].some((i) => has(`n${i}`))) {
     const sug = patch.liveSuggest.next.slice(0, 3);
     sug.forEach((x, i) => { patch[`n${i}`] = x.text; patch[`w${i}`] = x.who; });
     if (sug.length) patch.nSuggested = sug.map((x) => String(x.text ?? "").trim());
@@ -224,18 +227,22 @@ export function liveRecap({ steps = [], tasks = [], live = {}, draft = {}, first
   const did = resultsOf(steps, live.out, (o) => o.s === "done", first), undoneToday = resultsOf(steps, live.out, (o) => o.s !== "done", first);
   if (did.length) out.push(`What we did: ${did.join("; ")}.`);
   if (undoneToday.length) out.push(`Not finished today: ${undoneToday.join("; ")}.`); // never under What we did
+  if (t(draft.rdid) && !t(draft.rdid).startsWith(`${first} did on their own:`)) out.push(`What ${first} did themselves: ${t(draft.rdid).replace(/[.!?]+$/, "")}.`);
   for (const k of tasks.filter((x) => x.kind === "ask")) if (t(draft[k.id])) out.push(`Asked: ${k.title} Answer: ${t(draft[k.id])}`);
   for (const a of asksLeft(tasks, live)) out.push(a.s === "no" ? `${first} didn't want to answer: ${a.title}` : `Not asked today: ${a.title}`);
   if (caps("quote").length) out.push(`${first} said: ${caps("quote").map((c) => `${q(c.text)}${t(c.tr) ? ` (Translation: ${t(c.tr)})` : ""}`).join(" ")}`);
   if (t(live.well)) out.push(`Going well, in ${first}'s words: ${q(live.well)}`);
   if (live.felt?.pick) out.push(`How ${first} felt it went: ${live.felt.pick}${t(live.felt.words) ? `, ${q(live.felt.words)}` : ""}.`);
   if ((live.seemed ?? []).length) out.push(`${first} seemed: ${live.seemed.join(", ").toLowerCase()}.`);
+  if (t(draft.home)) out.push(`Their room: ${t(draft.home).toLowerCase()}.`);
   for (const c of caps("note")) out.push(`Note: ${t(c.text)}`);
   for (const c of caps("photo")) out.push(`Photo proof: ${t(c.text)}.`);
   const worry = caps("worry"), safe = tasks.find((x) => x.kind === "safe"), so = safe && live.more?.[safe.id];
-  if (worry.length) out.push(`Safeguarding concern: ${worry.map((c) => t(c.text)).join(" ")}`);
+  // The words stay in the Safeguarding box (writeUpFill): the resident may still be there when this is on the screen.
+  if (worry.length) out.push("Safeguarding: a concern was raised today. The details are in the Safeguarding box.");
   else if (so?.s === "done") out.push("Safeguarding: no worries today.");
   for (const x of (live.next ?? []).filter((y) => t(y.text))) out.push(`Next step: ${t(x.text).replace(/[.!?]+(?=\s)/g, ";").replace(/[.!?]+$/, "")} (${[t(x.who) && `${t(x.who)} will do it`, x.due ? `by ${dayWords(x.due)}` : "no date agreed yet"].filter(Boolean).join(x.due ? " " : ", ")}).`); // one sentence: never read as two steps
+  if (noNextLine(live, first)) out.push(`${noNextLine(live, first)}.`);
   const lines = transcript && live.voice?.liveOn ? (live.voice.lines ?? []).filter((l) => t(l.text)) : [];
   if (lines.length) {
     const who = (l) => (l.who === "tenant" ? first : l.who === "worker" ? me || "Worker" : "Speaker not set");

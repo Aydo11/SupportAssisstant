@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { liveRecap, RECAP_MAX } from "./public/live.js";
+import { liveRecap, writeUpFill, RECAP_MAX } from "./public/live.js";
 import { recapChecks, kindHint } from "./public/tell.js";
 
 const steps = [{ title: "Check in" }, { title: "Sort the letters" }, { title: "Agree the next step" }];
@@ -42,10 +42,10 @@ test("live transcript ON and started: its lines follow, each with who said it, a
   assert.doesNotMatch(liveRecap({ steps, tasks, live: off, draft, first: "Jordan", transcript: true }), /transcript/);
 });
 
-test("nothing is made up: a bare tap adds no scripted words, a worry is said as typed, an empty visit drafts nothing", () => {
+test("nothing is made up: a bare tap adds no scripted words, a worry is named but its words stay in the Safeguarding box, an empty visit drafts nothing", () => {
   assert.equal(liveRecap({ steps, tasks, live: {}, draft: {}, first: "Jordan" }), "");
   const r = liveRecap({ steps, tasks, live: { out: { 1: { s: "done" } }, caps: [{ k: "worry", text: "Bruise on arm, said they fell." }], more: { sg: { s: "done" } } }, first: "Jordan" });
-  assert.equal(r, "What we did: Sort the letters: done.\nSafeguarding concern: Bruise on arm, said they fell.");
+  assert.equal(r, "What we did: Sort the letters: done.\nSafeguarding: a concern was raised today. The details are in the Safeguarding box.");
   assert.doesNotMatch(r, /no worries/); // a concern always wins over an earlier No worries tap
   assert.match(liveRecap({ live: { next: [{ text: "Book the GP", who: "Jordan" }] }, first: "Jordan" }), /Next step: Book the GP \(Jordan will do it, no date agreed yet\)\./);
 });
@@ -70,4 +70,16 @@ test("writing the note leaves the transcript lines out: they reach the AI only t
   const src = readFileSync(new URL("./server.js", import.meta.url), "utf8");
   assert.match(src, /const ownTell = \(t\) => String\(t \?\? ""\)\.split\(TRANSCRIPT_HEAD\)\[0\]\.trim\(\);/);
   assert.match(src, /TOLD BY THE WORKER \(Tell me about the visit, their own account\): \$\{line\(ownTell\(b\.tell\)\)/);
+});
+
+test("the recap keeps what they did themselves, their room and a refused next step; the write-up fills no step they refused", () => {
+  const live = { out: { 1: { s: "not", how: "tried" } }, more: { agree: { s: "no", why: "Too upset today" } }, caps: [{ k: "worry", text: "Bruise on arm" }] };
+  const r = liveRecap({ steps, tasks, live, draft: { rdid: "Rang the service", home: "Clean and tidy" }, first: "Jordan" });
+  assert.match(r, /What Jordan did themselves: Rang the service\./);
+  assert.match(r, /Their room: clean and tidy\./);
+  assert.match(r, /Jordan didn't want to agree a next step \(Too upset today\)\./);
+  const p = writeUpFill({}, { steps, live, first: "Jordan", me: "Alex" });
+  assert.equal(p.n0, undefined); // no step is made up for them
+  assert.equal(p.sgnote, "Bruise on arm"); // the concern's words still reach the write-up
+  assert.ok(p.liveSuggest.barriers.some((b) => /Too upset today/.test(b)));
 });

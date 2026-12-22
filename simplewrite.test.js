@@ -35,7 +35,7 @@ test("known facts are not asked again: time, place and length from the clock, to
 const roundStart = (iso) => { const d = new Date(iso), t = Math.round((d.getHours() * 60 + d.getMinutes()) / 5) * 5; return `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`; };
 
 test("each step's result is one of six, and a tap means only that", () => {
-  assert.deepEqual(Object.values(STEP_RESULTS).map(([, l]) => l), ["Done together", "Did it alone", "Tried", "Blocked", "Declined", "Not discussed"]);
+  assert.deepEqual(Object.values(STEP_RESULTS).map(([, l]) => l), ["Done together", "Did it alone", "Tried", "Something stopped us", "Said no", "Not discussed"]);
   const out = { 0: { s: "done", how: "together" }, 1: { s: "done", how: "alone", what: "found one deadline" }, 2: { s: "not", how: "tried", why: "reply drafted, not sent" },
     3: { s: "not", how: "blocked", why: "phone line closed" }, 4: { s: "no", how: "declined" }, 5: { s: "not", how: "skipped" }, 6: { s: "done" } };
   const lines = stepResults([...steps, { title: "Ring the council" }, { title: "Wellbeing check" }, { title: "Budget" }, { title: "Old tap" }], out, "Robin");

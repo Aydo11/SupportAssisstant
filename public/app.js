@@ -181,12 +181,12 @@ function stagger(els) {
 }
 // Toasts: short confirmations bottom right (above the tab bar on phones), read out by screen readers.
 // toast(text, undo): small changes that are easy to take back get an Undo button for 6 seconds in place of an "Are you sure?" box.
-function toast(text, undo) {
+function toast(text, undo, warn = false) { // warn: something to do first, so no tick
   let box = document.querySelector(".toasts");
   if (!box) { box = document.createElement("div"); box.className = "toasts"; box.setAttribute("role", "status"); document.body.append(box); }
   const t = document.createElement("div");
   t.className = "toast";
-  t.innerHTML = `<span class="toast-tick" aria-hidden="true">✓</span>${esc(text)}${undo ? `<button type="button" class="toast-undo">Undo</button>` : ""}`;
+  t.innerHTML = `<span class="toast-tick${warn ? " warn" : ""}" aria-hidden="true">${warn ? "!" : "✓"}</span>${esc(text)}${undo ? `<button type="button" class="toast-undo">Undo</button>` : ""}`;
   box.append(t);
   if (!calm.matches) t.animate([{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: 180, easing: "ease-out" });
   const gone = () => {
@@ -1031,7 +1031,8 @@ function handoverCard(r, p) {
 }
 
 // Open safeguarding flags always go at the top of Get ready, whatever focus is picked.
-const sgTop = (sg) => sg.map((f) => `<div class="alert error" role="alert"><b>Safeguarding (open):</b> ${esc(f.reason)}</div>`).join("");
+// The words are one tap away: this page may be open beside the resident.
+const sgTop = (sg) => sg.length ? `<details class="alert error"><summary><b>Safeguarding: ${sg.length} open.</b> Tap to read when you're on your own.</summary>${sg.map((f) => `<p>${esc(f.reason)}</p>`).join("")}</details>` : "";
 // Step one of Get ready: up to 3 focus options from the risks, goals and plan (no AI). The resident picks; then the session is prepared for it.
 function chooseFocus(r, opts, sg) {
   const id = r.id, fn = first(r), must = overdueRisks(r, isoToday()).slice(0, MAX_CHECK_INS);
@@ -1133,7 +1134,7 @@ async function prep(id, choice) {
   <div class="vs-folds">
   <details class="vs-fold" id="vs-f-know" open><summary><span class="vs-fn" aria-hidden="true">1</span><h2>Know before you go in</h2></summary><div class="vs-fold-b">
 <div class="vs-list">${risks.slice(0, 2).map((k) => `<div class="vs-rk"><div class="vs-rk-h"><b>${esc(k.name)}</b><span class="vs-pill ${lvl(k)[0]}">${lvl(k)[1]} · ${k.plan ? "has a plan" : "no plan yet"}</span></div><span class="muted">Risk ${k.score} out of 10.${k.plan ? ` Plan from ${esc(nice(k.plan))}.` : ""}</span></div>`).join("") || `<div class="vs-rk muted">No risks on file.</div>`}
-    ${sg.map((f) => `<div class="vs-rk"><div class="vs-rk-h"><b>Safeguarding</b><span class="vs-pill red">Open</span></div><span class="muted">${esc(f.reason)}</span></div>`).join("")}</div>
+    ${sg.map((f) => `<div class="vs-rk"><div class="vs-rk-h"><b>Safeguarding</b><span class="vs-pill red">Open</span></div><span class="muted">Read it at the top of this page.</span></div>`).join("")}</div>
     <a class="vs-link" href="#/residents/${id}/plan">See all ${risks.length} risk${risks.length === 1 ? "" : "s"}</a>
   ${r.archived ? "" : checkCard(r, p, isoToday(), { esc, nice })}
   ${fl.length ? `<div class="muted">${fl.length} flag${fl.length > 1 ? "s" : ""} below.</div>` : ""}
@@ -1684,7 +1685,7 @@ async function session(id, step = "") {
   ${scr("rdid", `What did ${esc(first)} do themselves?`, `${tapChips("rdid", RDID_CHIPS)}<label class="sr" for="rdid">What they did themselves</label><textarea id="rdid" rows="3" class="big"></textarea>${mic}${elBtn("rdid", "resident", "What they did themselves")}`)}
   ${scr("how", "How did it go?", `<div class="muted">Something you can check: "Registered for the course", not "could help".</div>${tapChips("outcome", OUT_CHIPS)}
     <label class="sr" for="outcome">What came out of it</label><textarea id="outcome" rows="3" class="big"></textarea>${elBtn("outcome", "outcome", "What came out of it")}
-    <div role="group" aria-labelledby="t-ostat"><div class="label" id="t-ostat">Is it finished?</div><div class="choices">${choice("ostat", "Outcome achieved", "Yes, done", true)}${choice("ostat", "In progress", "Still going")}</div></div>
+    <div role="group" aria-labelledby="t-ostat"><div class="label" id="t-ostat">Is it finished?</div><div class="choices">${choice("ostat", "Outcome achieved", "Yes, done")}${choice("ostat", "In progress", "Still going")}</div></div>
     <label class="label" for="barriers">Did anything get in the way?</label>${lv.notDone ? `<div class="muted">From the session: ${esc(lv.notDone)}. The note says this under what got in the way, or what's next.</div>` : ""}${fromLive.barriers.length ? `<div class="muted">From the session: tap to add</div>${tapChips("barriers", fromLive.barriers)}` : ""}${tapChips("barriers", ["None", "Missed appointment", "No phone credit", "Agency did not answer", "Not ready yet"])}<textarea id="barriers" rows="2"></textarea>${elBtn("barriers", "barriers", "What got in the way")}`)}
   ${scr("say", `What did ${esc(first)} say?`, `${qs.map((q, i) => `<details class="sayq" open><summary><span class="grow">${i + 1}. ${esc(q.text)}</span><span class="sayq-s" aria-hidden="true"></span></summary>
       <label class="sr" for="q${i}">${esc(q.text)}</label><textarea id="q${i}" rows="2" class="big" placeholder="Put ${esc(first)}'s exact words in quotes."></textarea>
@@ -1928,7 +1929,7 @@ async function session(id, step = "") {
       title: v("#title"), risks: ticked("risk"), goals: ticked("goal"), goalNone: !!ticked("goalnone").length && !ticked("goal").length, goal: ticked("risk")[0] || "", start: v("#start"), end: v("#end"), location: placeText(v("#loc"), v("#loc2"), first), interpreter: v("#interp"), present: v("#present"), presented: ticked("presented"), presentedNote: v("#pnote"), home: v("#home"),
       wentWell: v("#well"), felt: { pick: ticked("felt")[0] || "", words: v("#feltw") }, tell: v("#tell"),
       safeguarding: ticked("sg")[0] || "", safeguardingNote: v("#sgnote"), residentDid: v("#rdid"), barriers: v("#barriers"), notDone: lv.notDone ?? "",
-      timeOn: timeOnFrom([0, 1, 2].map((k) => ({ what: v(`#ta${k}`) || (+v(`#tm${k}`) ? ticked("risk")[k] || ticked("risk")[0] || "Support" : ""), mins: +v(`#tm${k}`) || 0 })).filter((t) => t.what || t.mins), len, ticked("risk")[0]), stepResults: saved.stepResults ?? lv.stepResults ?? [], outcome: v("#outcome"), outcomeStatus: ticked("ostat")[0] || "Outcome achieved",
+      timeOn: timeOnFrom([0, 1, 2].map((k) => ({ what: v(`#ta${k}`) || (+v(`#tm${k}`) ? ticked("risk")[k] || ticked("risk")[0] || "Support" : ""), mins: +v(`#tm${k}`) || 0 })).filter((t) => t.what || t.mins), len, ticked("risk")[0]), stepResults: saved.stepResults ?? lv.stepResults ?? [], outcome: v("#outcome"), outcomeStatus: ticked("ostat")[0] || "In progress",
       aiAddedWords: Math.max(0, saved.aiAdded?.sum ?? 0), aiAdded: Object.fromEntries(SESSION_RULES.boxes.filter((x) => saved.aiAdded?.[x.el]).map((x) => [x.key, saved.aiAdded[x.el]])),
       typed: Object.fromEntries(Object.entries(saved.typed ?? {}).map(([f, t]) => [f === "sum" ? "What we did" : f === "outcome" ? "What came out of it" : /^q\d/.test(f) ? qs[+f.slice(1)]?.text ?? f : app.querySelector(`[data-el="${f}"]`)?.dataset.label ?? f, t])), gapAnswers: saved.gapAnswers ?? [],
       actions: v("#acts").split("\n").filter((x) => x.trim()).map((text) => ({ text: text.trim(), status: "done" })), followUps, nextSteps, referrals: refList(), linked: v("#linked") };

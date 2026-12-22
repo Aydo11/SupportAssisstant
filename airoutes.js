@@ -236,10 +236,11 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
     "POST /api/advise": async (r, b, _url, who) => {
       mustOpen(r, who);
       const text = String(b.text ?? "").trim().slice(0, 600);
-      if (!aiWorthAsking(text)) bad("Too short for an AI suggestion.");
-      const what = `Advice as you go (AI), topic ${String(b.topic || "none").slice(0, 40)}`; // never the tenant's words
+      const stuck = b.ask === true; // the worker asked the AI in the chat (liveview.js): any length, and it is answered
+      if (stuck ? !text : !aiWorthAsking(text)) bad("Too short for an AI suggestion.");
+      const what = `${stuck ? "Asked in the session chat (AI)" : "Advice as you go (AI)"}, topic ${String(b.topic || "none").slice(0, 40)}`; // never the tenant's words
       let out;
-      try { out = await ask("ADVISE", `${context(r)}\n${focusLine({ prep: state(r.id).prep }) || "TODAY'S FOCUS: none chosen"}\nSESSION STEP: ${String(b.step ?? "").slice(0, 160)}\nINSTANT CARD TOPIC: ${String(b.topic || "none").slice(0, 40)}\nSAVED IN THE SESSION:\n${text}`); }
+      try { out = await ask("ADVISE", `${context(r)}\n${focusLine({ prep: state(r.id).prep }) || "TODAY'S FOCUS: none chosen"}\nSESSION STEP: ${String(b.step ?? "").slice(0, 160)}\nINSTANT CARD TOPIC: ${String(b.topic || "none").slice(0, 40)}\n${stuck ? "THE WORKER IS STUCK AND ASKS" : "SAVED IN THE SESSION"}:\n${text}`); }
       catch (e) { log(who, "advice", what, "failed", r.id); throw e; }
       const advice = cleanAiAdvice(out, (store._services ?? []).map((s) => s.name));
       log(who, "advice", `${what}${advice?.safeguarding ? ", AI says may be safeguarding" : ""}`, advice ? "AI suggestion shown" : "nothing usable", r.id);

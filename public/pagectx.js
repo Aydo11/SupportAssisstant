@@ -143,7 +143,7 @@ export const MAX_BOXES = 6;
 // not read-only or switched off (signed notes are never boxes), and not a score. x: { tag, type, readOnly, disabled, name, id, inAssistant }.
 // The resident's own words (their answers to the questions, Their words, what's going well, how today felt, a read-back
 // change) are theirs: no AI writes in them, before or during the visit. Only what the worker types from what they said.
-export const RESIDENT_BOX = /^(lv-)?(well|feltw|q|why)$|^q\d+$|^words$|^rb-change$|^(evwhat|lv-ew|refag)$/; // evwhat, lv-ew, refag: what was told or seen, and who a referral went to: only the worker knows. lv-why: what happened, or why not, in the worker's few words
+export const RESIDENT_BOX = /^(lv-)?(well|feltw|q|why)$|^q\d+$|^words$|^rb-change$|^lv-(said|ask)$|^(evwhat|lv-ew|refag)$/; // evwhat, lv-ew, refag: what was told or seen, and who a referral went to: only the worker knows. lv-why: what happened, or why not, in the worker's few words
 export const canTarget = (x) => !!x && !x.inAssistant && !x.readOnly && !x.disabled && !RESIDENT_BOX.test(x.id ?? "")
   && (x.tag === "TEXTAREA" || (x.tag === "INPUT" && (x.type || "text") === "text" && !/score|rating/i.test(`${x.name ?? ""} ${x.id ?? ""}`)));
 // Before Apply writes into a box: it must still be on the page, holding what it held when asked. "" when fine.
