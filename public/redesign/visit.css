@@ -483,3 +483,41 @@ html body:has(.lv-talk) .asst-fab:not([hidden]){display:none!important}
   .live.lv-talk .lv-cap.tk-asst{display:none}
 }
 @media (max-width:599px){.tk-m{max-width:86%}.live.lv-talk .lv-top .lv-worry{padding:0 12px;gap:6px}}
+/* Sat nav (satnav.js): a step one instruction at a time. The big panel, the line that comes next, then what to use. */
+.live.lv-talk .lv-card.lv-step{display:flex;flex-direction:column;gap:12px}
+.sn-now{position:relative;overflow:hidden;padding:18px 20px 22px;border-radius:24px;background:color-mix(in srgb,var(--btn) 62%,#06140b);color:#fff}
+.sn-segs{display:flex;gap:6px;margin-bottom:18px}.sn-segs i{position:relative;flex:1;height:5px;border-radius:3px;background:rgb(255 255 255/.22);overflow:hidden}
+.sn-segs i::after{content:"";position:absolute;inset:0;border-radius:3px;background:#fff;transform:scaleX(0);transform-origin:0 50%}.sn-segs .ok::after{transform:none}.sn-segs .on::after{transform:scaleX(.35);opacity:.75}
+.sn-segs .fill::after{animation:sn-fill var(--dur-sheet,250ms) var(--ease-out)}
+.sn-k{font:600 14px/1.4 var(--font);color:rgb(255 255 255/.8)}
+.live.lv-talk .lv-card .sn-now h1{margin:4px 0 0;font:var(--font-head-weight) clamp(26px,7.4vw,34px)/1.14 var(--font-head);letter-spacing:-.02em;color:#fff;text-wrap:balance;overflow-wrap:anywhere;transform-origin:0 0;outline:0}
+.sn-say{margin:14px 0 0;padding:12px 14px;border-radius:16px;background:rgb(255 255 255/.13);font-size:18px;font-weight:500;line-height:1.42}.sn-say span{display:block;margin-bottom:2px;font:600 13px/1.4 var(--font);color:rgb(255 255 255/.8)}
+.sn-sub{margin:12px 0 0;font-size:16px;line-height:1.45;color:rgb(255 255 255/.88)}
+.sn-undo{display:inline-flex;align-items:center;gap:6px;min-height:44px;margin:10px 0 -10px;padding:0;border:0;background:none;color:#fff;font:600 15px var(--font);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.sn-now :focus-visible{outline:3px solid #fff;outline-offset:2px;border-radius:8px}
+.sn-then{display:flex;align-items:flex-start;gap:8px;margin:12px 6px 0;font-size:16px;line-height:1.4;color:var(--muted)}.sn-then svg{flex:none;margin-top:2px}.sn-then b{color:var(--ink)}
+.sn-list{display:none;margin:12px 0 0;padding:0;list-style:none}
+.sn-list button{display:flex;align-items:center;gap:12px;width:100%;min-height:44px;padding:4px 8px;border:0;border-radius:12px;background:none;color:var(--ink);font:500 15px/1.35 var(--font);text-align:left;cursor:pointer}.sn-list .here button{font-weight:700}
+.sn-dot{flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;border:2px solid var(--line-strong);font-size:13px;font-weight:700}.sn-list .here .sn-dot{border-color:var(--brand)}.sn-list .ok .sn-dot{background:var(--btn);border-color:var(--btn);color:#fff}
+/* One filled button on the screen: Done. Everything else is outlined. */
+.live.lv-talk .lv-card.lv-step :is(.sn-use,#lv-act) .btn:not(.ghost,.quiet){background:var(--card);color:var(--brand-text);border:1px solid var(--line-strong);box-shadow:none}
+.sn-use{display:flex;flex-wrap:wrap;gap:8px}.live.lv-talk .lv-card .sn-use .btn{flex:1 1 auto;width:auto;margin:0;min-height:48px;justify-content:center}
+.sn-stuck{margin:0;padding:0 14px;border:1px solid var(--line);border-radius:16px;background:var(--card)}
+.live.lv-talk .lv-card.lv-step .lv-six{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0}.live.lv-talk .lv-card.lv-step .lv-six .chip{min-height:56px;justify-content:center;border-radius:16px;font-weight:600;white-space:normal;line-height:1.25}.live.lv-talk .lv-card.lv-step .lv-six .done[aria-pressed=true]{background:var(--btn)}
+.sn-grow{display:flex;align-items:center;gap:14px;padding:14px 16px;border-radius:18px;background:var(--brand-soft);color:var(--ink)}.sn-grow b{font:var(--font-head-weight) 20px/1.25 var(--font-head)}.sn-grow p{margin:4px 0 0;font-size:14px;line-height:1.45}
+.sn-star{position:relative;flex:none;width:54px;height:54px;border-radius:50%;display:grid;place-items:center;background:var(--card);color:var(--brand-text)}.sn-grow.alone .sn-star{background:var(--btn);color:#fff}
+.sn-grow.alone .sn-star::before{content:"";position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;opacity:0;color:var(--brand);box-shadow:0 -38px,27px -27px,38px 0,27px 27px,0 38px,-27px 27px,-38px 0,-27px -27px}
+.sn-help{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.sn-help button{display:flex;flex-direction:column;gap:2px;min-height:64px;padding:10px 14px;border:2px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink);font:500 14px/1.35 var(--font);text-align:left;cursor:pointer;transition:transform var(--dur-press) var(--ease-out),border-color var(--dur-fast) ease}.sn-help b{font-size:16px}.sn-help button[aria-pressed=true]{border-color:var(--brand);background:var(--brand-soft)}.sn-help button:active{transform:scale(.97)}
+.sn-bar .tk-row.tk-main{flex-direction:column-reverse;align-items:stretch}.live.lv-talk .lv-step+.lv-bar.tk-bar.sn-bar .btn#lv-next{min-height:54px;border-radius:27px;padding:0 20px;font-size:17px;transition:transform var(--dur-press) var(--ease-out)}.live.lv-talk .sn-bar .btn#lv-next:active{transform:scale(.97)}.live.lv-talk .sn-bar .btn#lv-next{display:flex;align-items:center}
+.sn-tick{position:absolute;right:18px;top:32px;width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:#fff;color:color-mix(in srgb,var(--btn) 62%,#06140b);opacity:0;pointer-events:none;animation:sn-tick 900ms var(--ease-out)}
+.sn-tick path{fill:none;stroke:currentColor;stroke-width:3.2;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1;animation:sn-draw var(--dur-sheet,250ms) 80ms var(--ease-out) backwards}
+.sn-grow.new{animation:sn-rise var(--dur-sheet,250ms) var(--ease-out)}.sn-grow.new .sn-star{animation:sn-pop 500ms var(--ease-out)}.sn-grow.alone.new .sn-star::before{animation:sn-burst 700ms 120ms var(--ease-out)}
+@keyframes sn-fill{from{transform:scaleX(.35)}}
+@keyframes sn-draw{from{stroke-dashoffset:1}}
+@keyframes sn-tick{0%{opacity:0;transform:scale(.9)}18%,70%{opacity:1;transform:none}100%{opacity:0;transform:none}}
+@keyframes sn-rise{from{opacity:0;transform:translateY(12px)}}
+@keyframes sn-pop{0%{opacity:0;transform:scale(.9)}45%{opacity:1;transform:scale(1.1)}100%{transform:none}}
+@keyframes sn-burst{0%{opacity:0;transform:scale(.5)}30%{opacity:1}100%{opacity:0;transform:scale(1.25)}}
+@media (prefers-reduced-motion:reduce){.sn-segs .fill::after,.sn-tick,.sn-tick path,.sn-grow.new .sn-star,.sn-grow.alone.new .sn-star::before{animation:none}.sn-grow.new{animation:sn-fade var(--dur-fast,150ms) ease}}
+@keyframes sn-fade{from{opacity:0}}
+@media (min-width:1024px){.sn{display:grid;grid-template-columns:minmax(0,1fr) 250px;gap:0 18px;align-items:start}.sn-now{grid-row:1/3;padding:24px 28px 30px;min-height:290px}.live.lv-talk .lv-card .sn-now h1{font-size:38px}.sn-list{display:block;margin:0}.sn-then{margin:0 8px 8px;grid-column:2}.live.lv-talk .lv-card.lv-step .lv-six{grid-template-columns:repeat(3,minmax(0,1fr))}}
