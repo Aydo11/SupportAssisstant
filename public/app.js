@@ -1338,7 +1338,7 @@ function setOffline(v) {
 }
 addEventListener("online", () => setOffline(false));
 addEventListener("offline", () => setOffline(true));
-// Signal back: proof photos first (so the draft lists them), then every session typed on this phone. "3 sessions sent".
+// Signal back: proof photos first (so the draft lists them), then every session typed on this phone.
 async function syncNow() {
   if (syncing || !user().name) return;
   syncing = true;
@@ -1358,7 +1358,7 @@ async function syncNow() {
       } catch (e) { if (e.offline) return; toast(`${p.name}: ${e.message}`); }
     }
     const { sent, clashes } = await sendDrafts();
-    const words = [sent && `${plural(sent, "session")} sent`, clashes && `${plural(clashes, "session")} changed on another device too: open ${clashes > 1 ? "them" : "it"} to choose which copy to keep`].filter(Boolean);
+    const words = [sent && `Saved to Pathway: ${plural(sent, "session")} typed on this phone`, clashes && `${plural(clashes, "session")} changed on another device too: open ${clashes > 1 ? "them" : "it"} to choose which copy to keep`].filter(Boolean);
     if (words.length) toast(words.join(". "));
   } finally { syncing = false; }
 }
@@ -3080,8 +3080,8 @@ async function attemptPage(id) {
   const chip = (type, n, value, label, checked) => `<label class="check"><input type="${type}" name="${n}" value="${esc(value)}"${checked ? " checked" : ""}><span>${esc(label)}</span></label>`;
   const step = (n, title, body) => `<section class="card av-step" data-step="${n}" aria-labelledby="av-h${n}"${n > 1 ? " hidden" : ""}><p class="av-of">Step ${n} of 5</p><h2 id="av-h${n}" tabindex="-1">${title}</h2>${body}</section>`;
   const tryRow = ([k, label]) => `<div class="av-try"><div class="choices">${chip("checkbox", "av-try", k, label)}</div><div class="av-when" id="av-w-${k}" hidden>
-    <label for="av-t-${k}">Time</label><input type="time" id="av-t-${k}">${k === "wait" ? `<label for="av-wait">How long</label><select id="av-wait">${WAITS.map((m) => `<option value="${m}">${m} minutes</option>`).join("")}</select>` : ""}
-    ${k === "asked" ? `<div class="muted">Don't write the names of other residents.</div>` : ""}</div></div>`;
+    <label class="sr" for="av-t-${k}">Time: ${esc(label)}</label><input type="time" id="av-t-${k}"></div>${k === "wait" ? `<div class="av-more"><label for="av-wait">How long</label><select id="av-wait">${WAITS.map((m) => `<option value="${m}">${m} minutes</option>`).join("")}</select></div>` : ""}
+    ${k === "asked" ? `<div class="av-more muted">Don't write the names of other residents.</div>` : ""}</div>`;
   app.innerHTML = `<div class="rc-page rc-form av">${back(r)}${rcHead(`${esc(r.name)} · missed visit`, "The visit did not happen", { lede: `No answer, ${esc(name)} said no, or it was moved. A few short steps. It is saved as a missed visit, never as support.` })}
   <form id="av" class="stack" novalidate>
     ${step(1, "What happened?", `<div class="choices" role="group" aria-labelledby="av-h1">${chip("radio", "av-kind", "", "No answer", true)}${Object.entries(SHORT).map(([k, x]) => chip("radio", "av-kind", k, x.label)).join("")}</div>
