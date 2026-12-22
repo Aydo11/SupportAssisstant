@@ -33,6 +33,7 @@ export const PAGES = {
   guided: ["Risk assessment", "The guided risk assessment, one question at a time."],
   live: ["In the session", "The full-screen screen used with the resident during the session: one step of the Session guide at a time."],
   help: ["Help", "Short guides for each task, and walkthroughs you can watch."],
+  goodsupport: ["How to give good support", "What SEA is, person-centred and outcome-based support, and the rules with their official sources."],
   settings: ["Settings", "Your own settings: look, help tips and password."],
   weekly: ["Weekly report", "Last week's figures and what needs doing this week."],
   digest: ["Due this week", "What needs doing this week across residents."],

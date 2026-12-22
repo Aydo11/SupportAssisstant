@@ -129,9 +129,9 @@ export const ROLES = {
   admin: { top: TEAM_TOP, label: "Admin", rail: ["home", "residents", "requests", "files", "audits", "dashboard", "weekly", "staff", "digest", "chats"], start: "#/dashboard",
     pages: [...FILE_PAGES, ...WRITE_PAGES, ...AUDIT_PAGES, "book", "files", "dashboard", "staff", "import", "digest", "weekly", "ailog", "accesslog", "governance", "requests", "staffaudit", "lonework"] },
 };
-// Settings (password, photo, theme), Help and Chats (members only, checked by the server) are open to everyone.
+// Settings (password, photo, theme), Help, the good support guide and Chats (members only, checked by the server) are open to everyone.
 // Everyone opens their own staff profile (#/staff/<their name>).
-export const canOpenPage = (role, page, id) => page === "settings" || page === "help" || page === "chats" || (page === "staff" && !!id && decodeURIComponent(id) === me.name) || (!!ROLES[role]?.pages.includes(page) && !(page === "residents" && id && ROLES[role].files === false));
+export const canOpenPage = (role, page, id) => page === "settings" || page === "help" || page === "goodsupport" || page === "chats" || (page === "staff" && !!id && decodeURIComponent(id) === me.name) || (!!ROLES[role]?.pages.includes(page) && !(page === "residents" && id && ROLES[role].files === false));
 // Who is signed in, from /api/me at start-up. The server checks the role on every request; this only shapes the screens.
 let me = { role: "", name: "" };
 export const user = () => me;
