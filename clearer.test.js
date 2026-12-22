@@ -12,7 +12,7 @@ test("the glossary has every term used in a ? button", () => {
   const used = readdirSync("public").filter((f) => f.endsWith(".js")).flatMap((f) => [...readFileSync(`public/${f}`, "utf8").matchAll(/\b(?:explain|term)\("([^"]+)"/g)].map((m) => [f, m[1]]));
   assert.ok(used.length >= 10, "the ? buttons were found");
   for (const [f, key] of used) assert.ok(WORDS[key]?.explain, `${f} uses "${key}", which is not in words.js`);
-  for (const key of ["SD-1", "SD-9", "SD-11", "SD-12", "SD-13", "WR-4", "RAG", "GREEN", "AMBER", "RED", "RMS", "BCC", "CRM", "HB", "DPIA", "talk only", "present", "battery", "trails", "check-ins", "late entry", "Elaborate", "Copy for RMS", "outcome-based", "key worker", "managing agent"])
+  for (const key of ["SD-1", "SD-9", "SD-11", "SD-12", "SD-13", "WR-9", "RAG", "GREEN", "AMBER", "RED", "RMS", "BCC", "CRM", "HB", "DPIA", "talk only", "present", "battery", "trails", "check-ins", "late entry", "Elaborate", "Copy for RMS", "outcome-based", "key worker", "managing agent"])
     assert.ok(WORDS[key]?.label && WORDS[key]?.explain, `${key} is explained`);
   assert.equal(say("SD-9"), "Risk assessment (SD-9)"); // plain words first, the code in brackets
   assert.equal(say("unknown"), "unknown");

@@ -2,7 +2,7 @@
 // details with the fingerprint check, and uploads with a progress bar per file.
 import { icon, user, emptyState } from "/shell.js";
 import { sessions } from "/timeline.js";
-import { FOLDERS, folderName, kindOf, missing } from "/filemeta.js";
+import { FOLDERS, folderName, kindOf, missing, fileType, knownName, DOCX } from "/filemeta.js";
 import { READ_TYPES } from "/formtypes.js";
 import { tagsLine } from "/taps.js";
 import { openViewer, viewAttrs } from "/viewer.js";
@@ -28,7 +28,7 @@ export const send = (path, body, onProgress) => new Promise((ok, no) => {
 const fingerprint = (p) => (!p.uploadedAt ? `<span class="muted">No fingerprint (listed on file)</span>`
   : p.verified ? `<b class="good">${icon("verified", 16)} Verified</b>` : `<b class="bad">${icon("warn", 16)} Changed since upload</b>`);
 // What the viewer's details panel shows for a proof or form. s: the session it proves, when known.
-export const proofMeta = (r, p, s) => [["Resident", r.name], ["Folder", folderName(p.folder ?? "proof", r.formSet)],
+export const proofMeta = (r, p, s) => [["Resident", r.name], ["Folder", folderName(p.folder ?? "proof", r.formSet)], ...(p.known ? [["Form", knownName(p)]] : []),
   ["Proves", s ? `${nice(s.date)}: ${s.title}` : p.risk ? `Progress on ${p.risk}` : "Not linked to a session yet"],
   ["Uploaded", p.uploadedAt ? `${at(p.uploadedAt)} by ${p.by}` : p.isForm ? `${nice(p.date)} (signed form)` : `Listed on file ${nice(p.date)}, no upload record`]];
 export const proofLine = (r, p, s) => `<div class="proof"><div><b>${p.file ? `<a href="/api/proof-file?id=${encodeURIComponent(r.id)}&file=${encodeURIComponent(p.file)}"${viewAttrs(p.name, proofMeta(r, p, s))}>${esc(p.name)}</a>` : esc(p.name)}</b>${p.risk ? ` <span class="muted">· ${esc(p.risk)}</span>` : ""}${tagsLine(p) ? `<div>${esc(tagsLine(p))}</div>` : ""}
@@ -36,7 +36,7 @@ export const proofLine = (r, p, s) => `<div class="proof"><div><b>${p.file ? `<a
   <div class="muted">${p.uploadedAt ? `${fingerprint(p)}, uploaded ${esc(at(p.uploadedAt))} by ${esc(p.by)}` : `Listed in Proofs, ${esc(nice(p.date))} (no fingerprint)`}
   ${p.duringAudit ? ` · <span class="pill AMBER">Added during audit</span>` : ""}</div></div>`;
 export const proofForm = (r, noteId = "", folder = "proof") => `<form class="card" id="proof-form"><h2>${folder === "proof" ? "Add proof" : `Add to ${esc(folderName(folder, r.formSet))}`}</h2>
-  <label class="drop" id="drop"><input type="file" id="pf" multiple accept="application/pdf,image/png,image/jpeg,image/webp"><span>${icon("upload", 28)}<br><b>Drop files here, paste a screenshot, or tap to choose</b><br><span class="muted">On a phone you can take a photo. PDF, PNG, JPEG or WebP, up to 10 MB each.</span></span></label>
+  <label class="drop" id="drop"><input type="file" id="pf" multiple accept="application/pdf,image/png,image/jpeg,image/webp,.docx,${DOCX}"><span>${icon("upload", 28)}<br><b>Drop files here, paste a screenshot, or tap to choose</b><br><span class="muted">On a phone you can take a photo. PDF, Word, PNG, JPEG or WebP, up to 10 MB each.</span></span></label>
   <div id="pf-list" class="stack"></div>
   <div class="grid"><div><label for="pf-risk">Proves progress on</label><select id="pf-risk"><option value="">Not linked</option>${r.risks.map((k) => `<option>${esc(k.name)}</option>`).join("")}</select></div><div><label for="pf-by">Your name</label><input id="pf-by" value="${esc(user().name || r.worker)}"></div></div>
   <input type="hidden" id="pf-note" value="${esc(noteId)}"><input type="hidden" id="pf-folder" value="${esc(folder)}">
@@ -51,7 +51,7 @@ export function proofWire(root, r, after) {
       <div class="upl-bar" role="progressbar" aria-label="${esc(f.name)} upload" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div></div></div></div>`).join("");
     $("#pf-go").disabled = !files.length;
   };
-  const add = (list) => { files = [...files, ...[...list].filter((f) => f.type)]; show(); };
+  const add = (list) => { files = [...files, ...[...list].filter(fileType)]; show(); };
   $("#pf").onchange = (e) => add(e.target.files);
   const drop = $("#drop");
   drop.ondragover = (e) => { e.preventDefault(); drop.classList.add("over"); };
@@ -69,7 +69,7 @@ export function proofWire(root, r, after) {
       row.classList.remove("failed");
       st.textContent = "Uploading…"; set(0.02);
       try {
-        await send("/api/proofs", { id: r.id, noteId: $("#pf-note").value, risk: $("#pf-risk").value, by: $("#pf-by").value, folder: $("#pf-folder").value, name: f.name, type: f.type, data: await readFile(f) }, (p) => set(p * 0.95));
+        await send("/api/proofs", { id: r.id, noteId: $("#pf-note").value, risk: $("#pf-risk").value, by: $("#pf-by").value, folder: $("#pf-folder").value, name: f.name, type: fileType(f), data: await readFile(f) }, (p) => set(p * 0.95));
         set(1); st.textContent = "Uploaded"; st.dataset.done = 1; done++;
       } catch (err) { failed++; row.classList.add("failed"); st.textContent = `Failed: ${err.message}`; }
     }
@@ -134,7 +134,7 @@ export function fileBrowser(el, { residents, load, resident = null, folder = nul
     return `<div class="fi" role="option" tabindex="-1" aria-selected="false" data-k="${esc(idOf(it))}" title="${esc(it.name)}">
       <span class="fi-tick" aria-hidden="true">${icon("check", 16)}</span>${fileIcon(k)}
       <span class="fi-name">${esc(it.name)}</span>
-      <span class="fi-meta">${st.res ? "" : `<span>${esc(it.r.name)}</span>`}<span>${esc(folderName(it.folder, it.r.formSet))}</span><span>${esc(nice(when(it)))}</span><span class="fi-state ${s}">${s === "Verified" ? icon("verified", 14) : s === "Changed" ? icon("warn", 14) : ""}${s}</span></span></div>`;
+      <span class="fi-meta">${st.res ? "" : `<span>${esc(it.r.name)}</span>`}<span>${esc(folderName(it.folder, it.r.formSet))}</span>${it.known ? `<span>${esc(knownName(it))}</span>` : ""}<span>${esc(nice(when(it)))}</span><span class="fi-state ${s}">${s === "Verified" ? icon("verified", 14) : s === "Changed" ? icon("warn", 14) : ""}${s}</span></span></div>`;
   };
 
   function sync() {
@@ -166,7 +166,7 @@ export function fileBrowser(el, { residents, load, resident = null, folder = nul
     box.innerHTML = `<div class="row between"><h2>Details</h2>${closeBtn}</div>
       ${picked.length > 1 ? `<div class="muted">${picked.length} files selected. Showing the last one you picked.</div>` : ""}
       <div class="fd-head">${fileIcon(kindOf(it), 32)}<b>${esc(it.name)}</b></div>
-      <dl class="dl"><dt>Resident</dt><dd><a href="#/residents/${esc(it.r.id)}/files">${esc(it.r.name)}</a></dd><dt>Folder</dt><dd>${esc(folderName(it.folder, it.r.formSet))}</dd>
+      <dl class="dl"><dt>Resident</dt><dd><a href="#/residents/${esc(it.r.id)}/files">${esc(it.r.name)}</a></dd><dt>Folder</dt><dd>${esc(folderName(it.folder, it.r.formSet))}</dd>${it.known ? `<dt>Form</dt><dd>${esc(knownName(it))}</dd>` : ""}
         <dt>Uploaded</dt><dd>${it.uploadedAt ? `${esc(at(it.uploadedAt))} by ${esc(it.by)}` : it.isForm ? `${esc(nice(it.date))} (signed form)` : `Listed on file ${esc(nice(it.date))}, no upload record`}</dd>
         <dt>Fingerprint</dt><dd>${it.isForm ? `<span class="muted">Not fingerprinted (signed form, ${esc(it.status.toLowerCase())})</span>` : fingerprint(it)}</dd>
         <dt>Proves</dt><dd>${s ? `<a href="#/visit/${esc(it.r.id)}/${esc(s.id)}">${esc(nice(s.date))}: ${esc(s.title)}</a><br><span class="muted">${esc(s.outcomeText || s.outcome)}</span>` : it.risk ? `Progress on ${esc(it.risk)}` : `<span class="muted">Not linked to a session yet</span>`}${tagsLine(it) ? `<br>${esc(tagsLine(it))}` : ""}</dd></dl>

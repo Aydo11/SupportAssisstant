@@ -67,7 +67,7 @@ import { draftWarnings, SAFE_STEPS } from "/aicore.js";
 import { clockChip } from "/signclock.js";
 import { guidedPage } from "/guided.js";
 import { riskSuggestHtml, riskHistoryHtml, riskEditWire } from "/riskview.js";
-import { provFormsList, provFormPage, provPackPage, formWordsCard } from "/provformsview.js";
+import { provFormsList, provFormPage, provPackPage, formWordsCard, formPackCard } from "/provformsview.js";
 import { specsFor } from "/provforms.js";
 import { formLabel, codeFor, typeName, savedType, useFormSets, formSets, READ_TYPES } from "/formtypes.js";
 import { formCodesCard } from "/formsettings.js";
@@ -313,7 +313,7 @@ function propertyForm(p) {
     <div class="grid">${f("line1", "Address line 1", l[0], 'required maxlength="80"')}${f("line2", "Address line 2", l[1], 'maxlength="80"')}</div>
     <div class="grid">${f("town", "Town or city", l[2], 'maxlength="60"')}${f("postcode", "Postcode", p?.address.postcode, 'maxlength="10" autocapitalize="characters"')}</div>
     <div class="grid">${f("managingAgent", "Managing agent", p?.managingAgent, 'maxlength="80"', "Who runs it for the RSL. The RSL's figures roll up through this.")}${f("provider", "Provider or scheme", p?.provider, 'maxlength="80"')}</div>
-    <div><label for="formSet">Whose forms it uses</label><div class="muted">Sets the form codes shown for residents here, e.g. "Risk assessment (WR-4)". Admins edit the codes in Settings.</div><select id="formSet" name="formSet"><option value="">Organisation default (${esc(formSets().sets[formSets().defaultSet]?.name ?? "")})</option>${Object.entries(formSets().sets).map(([id, s]) => `<option value="${esc(id)}"${id === p?.formSet ? " selected" : ""}>${esc(s.name)}</option>`).join("")}</select></div>
+    <div><label for="formSet">Whose forms it uses</label><div class="muted">Sets the form codes shown for residents here, e.g. "Risk assessment (WR-9)". Admins edit the codes in Settings.</div><select id="formSet" name="formSet"><option value="">Organisation default (${esc(formSets().sets[formSets().defaultSet]?.name ?? "")})</option>${Object.entries(formSets().sets).map(([id, s]) => `<option value="${esc(id)}"${id === p?.formSet ? " selected" : ""}>${esc(s.name)}</option>`).join("")}</select></div>
     ${f("rooms", "Number of rooms", p?.rooms.length ?? 6, 'type="number" min="1" max="200" required', p ? `${p.occupied.length} occupied now, so at least ${p.occupied.length}.` : "")}
     <div><label for="roomNames">Room names</label><div class="muted">${p ? `Leave blank to keep the current names (${esc(p.rooms.join(", "))}), adding Room 7, Room 8 and so on if you add rooms. Or type every name, one per line.` : "Leave blank for Room 1, Room 2 and so on. Or type every name, one per line."}</div><textarea id="roomNames" name="roomNames" rows="3"></textarea></div>
     <div class="actions"><button class="btn">${p ? "Save changes" : "Add property"}</button><a class="btn ghost" href="${p ? `#/property/${p.id}` : "#/residents"}">Cancel</a></div>
@@ -370,7 +370,7 @@ function progress(r) {
 }
 
 // ---------- Forms: upload any provider's signed forms, check what the AI read, confirm ----------
-// Labels use the standard type with the resident's provider's own code, e.g. "Risk assessment (WR-4)".
+// Labels use the standard type with the resident's provider's own code, e.g. "Risk assessment (WR-9)".
 const lc = (s) => s.replace(/^./, (c) => c.toLowerCase());
 const codeOr = (t, r) => codeFor(t, r.formSet) || lc(typeName(t));
 const scoreCell = (k) => `${k.score ?? "<b class=bad>None</b>"}${k.original ? ` <span class="muted">(form: ${esc(k.original)})</span>` : ""}`;
@@ -2629,7 +2629,7 @@ async function settingsPage() {
     <div>Signed in as <b>${esc(u.name)}</b> (${esc(ROLES[u.role]?.label ?? u.role)})<div class="muted">Username ${esc(u.username)}. Your role is set by an admin on the Staff page.</div></div>
     <div class="row"><button type="button" class="btn ghost" id="pw-change">Change password</button><button type="button" class="btn ghost" id="sign-out">Sign out</button></div></div>
   <div class="card" id="ts-card"></div>
-  <div id="services-set"></div><div id="form-codes"></div><div id="form-words"></div><div id="rm-settings"></div>
+  <div id="services-set"></div><div id="form-codes"></div><div id="form-pack"></div><div id="form-words"></div><div id="rm-settings"></div>
   <div class="card"><h2>Your photo</h2><div class="muted">Shown next to your name in this app. Cropped to a square in your browser; location data is removed.</div><div id="me-photo"></div></div></aside>
   <div class="rc-main stack"><div class="card"><h2>Appearance</h2><div class="muted">Dark mode is easier on the eyes at night. Saved in this browser straight away.</div>
     <div class="seg" role="group" aria-label="Theme">${[["light", "Light", "sun"], ["dark", "Dark", "moon"], ["", "Match device", "device"]].map(([k, l, i]) => `<button type="button" data-theme-pick="${k}" aria-pressed="${theme() === k}">${icon(i, 20)} ${l}</button>`).join("")}</div>
@@ -2779,7 +2779,9 @@ async function settingsPage() {
   });
   servicesCard(app.querySelector("#services-set"), { api, toast, user }).catch(() => {});
   formCodesCard(app.querySelector("#form-codes"), { api, toast, user });
-  formWordsCard(app.querySelector("#form-words"), { api, toast, user }).catch(fail);
+  const words = () => formWordsCard(app.querySelector("#form-words"), { api, toast, user }).catch(fail);
+  words();
+  formPackCard(app.querySelector("#form-pack"), { api, toast, user, after: words }).catch(fail);
   roommatchSettings(app.querySelector("#rm-settings"), { api, toast, user });
   if (u.role !== "admin") return;
   // Admin only: how often every tenant should be contacted. Gaps longer than this are flagged; twice as long is urgent.

@@ -1,11 +1,9 @@
 // The wording of a provider's blank forms (public/provforms.js): added by an admin in Settings, kept in DATA_DIR, never in the code.
 // This reads the .docx or .txt they choose into plain lines, one for each paragraph. Pure: server.js stores it.
-import { unzip, unxml, attrs } from "./sheetimport.js";
+import { unzip, unxml, attrs, textFrom } from "./sheetimport.js";
 import { parseWording, fieldsOf, fillWording } from "./public/provforms.js";
 
 export const MAX_BLANK = 5e6, MAX_TEXT = 1e5;
-// An older Windows text file: its quotes, dashes and dots (Node's own windows-1252 reader misses them).
-const OLD = { "\x80": "€", "\x85": "…", "\x91": "‘", "\x92": "’", "\x93": "“", "\x94": "”", "\x95": "•", "\x96": "–", "\x97": "—" };
 const fail = (message) => { throw Object.assign(new Error(message), { status: 400 }); };
 
 const roman = (n) => [[10, "x"], [9, "ix"], [5, "v"], [4, "iv"], [1, "i"]].reduce((s, [k, c]) => { while (n >= k) { s += c; n -= k; } return s; }, "");
@@ -36,12 +34,12 @@ function numbering(numXml = "", styleXml = "") {
     return `${L.text.replace(/%(\d)/g, (_, d) => { const l = levels[d - 1], n = c[d - 1] ?? l?.start ?? 1; return (NUM[l?.fmt] ?? String)(n); })} `;
   };
 }
-function docxLines(buf) {
+function docxLines(buf, part = "document") {
   let xml, num, styles;
   try {
     const files = unzip(buf), get = (n) => files.get(n)?.().toString("utf8");
     if (files.has("word/vbaProject.bin")) fail("macros");
-    [xml, num, styles] = ["document", "numbering", "styles"].map((n) => get(`word/${n}.xml`));
+    [xml, num, styles] = [part, "numbering", "styles"].map((n) => get(`word/${n}.xml`));
   } catch { xml = ""; }
   if (!xml) fail("This Word file could not be opened. Open it in Word, save it again as .docx (not .docm or .doc), and choose that one.");
   const mark = numbering(num, styles), out = [], open = [];
@@ -55,6 +53,9 @@ function docxLines(buf) {
   return out.join("\n");
 }
 
+// Every word in a Word file, text boxes included, page headers first: some providers put the form's title only there.
+export const docxText = (buf) => [...[...unzip(buf).keys()].map((n) => /^word\/(header\d*)\.xml$/.exec(n)?.[1]).filter(Boolean), "document"].map((p) => docxLines(buf, p)).join("\n");
+
 // The file an admin chose → its wording. Throws a plain message when it can't be used.
 export function readBlank(spec, name, buf) {
   if (!buf.length) fail("Choose the blank form first.");
@@ -62,7 +63,7 @@ export function readBlank(spec, name, buf) {
   const docx = /\.docx$/i.test(name), txt = /\.txt$/i.test(name);
   if (!docx && !txt) fail("Choose a Word file (.docx) or a text file (.txt).");
   if (docx && buf.readUInt32LE(0) !== 0x04034b50) fail("This is not a Word file inside. Open it in Word and save it again as .docx.");
-  const utf = docx ? docxLines(buf) : buf.toString("utf8"), raw = !docx && utf.includes("\uFFFD") ? buf.toString("latin1").replace(/[\x80-\x9f]/g, (c) => OLD[c] ?? "") : utf;
+  const raw = docx ? docxLines(buf) : textFrom(buf);
   const text = raw.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").replace(/[\t\u00a0\u2000-\u200a\u202f]/g, " ").replace(/[\u0000-\u0008\u000b-\u001f\u007f\u00ad\u200b-\u200f\u2060]/g, "")
     .replace(/[\u2010\u2011]/g, "-").replace(/[\uf000-\uf0ff]/g, "-").split("\n").map((l) => l.replace(/ {2,}/g, " ").trim()).filter(Boolean).join("\n");
   if (text.length < 40) fail("There is hardly any wording in this file. If it is a scan or a picture, it can't be used: choose the Word file.");

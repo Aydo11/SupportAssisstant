@@ -1,7 +1,7 @@
 // A provider's own forms on the screen: the list on a resident's Files tab, one form to fill in and sign (#/form/<resident>/<code>),
 // and the Settings card where an admin adds the private wording. The rules and field names are in provforms.js; the server makes the PDF.
 // Nothing here goes to the AI or into the browser's storage: drafts are kept on the server, without the National Insurance number.
-import { WHEN, packFields, specOf, fieldsOf, parseWording, fillWording, formProblem, isHead, showValue, NO_WORDING, YN_ROW } from "/provforms.js";
+import { WHEN, packFields, specsFor, specOf, fieldsOf, parseWording, fillWording, formProblem, isHead, showValue, NO_WORDING, YN_ROW } from "/provforms.js";
 import { openAgree } from "/agreeview.js";
 import { adviceFor, adviceHtml } from "/advice.js";
 import { ukUtterance } from "/stt.js";
@@ -187,13 +187,36 @@ export async function provPackPage(app, { api, r, toast, head, set = "" }) {
   };
 }
 
-// ---------- Settings (admins): the wording of each blank form ----------
+// ---------- Settings (admins): the form pack, then one form's wording at a time ----------
+const b64 = async (f) => { const u = new Uint8Array(await f.arrayBuffer()); let s = ""; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(s); };
+export async function formPackCard(el, { api, toast, user, after }) {
+  if (user().role !== "admin") return;
+  const { pack } = await api("/api/form-pack"), counts = (l) => l.map((x) => `${esc(x.name)}: ${x.forms}`).join(". ");
+  el.innerHTML = `<details class="card"${el.dataset.open ? " open" : ""}><summary><h2>Form pack</h2></summary>
+    <div class="muted">The blank forms of all your providers, in one go. Pathway uses it to know which form an upload is, and for the wording of forms filled in here. It is kept privately on this system.</div>
+    <p>${pack ? `<b>Pack ${pack.no} is in use.</b> ${counts(pack.count)}. Added by ${esc(pack.by)} on ${esc(nice(pack.at))}.${pack.missing.length ? ` No wording for: ${esc(pack.missing.join(", "))}.` : ""}` : "<b>No form pack yet.</b> Uploads are still sorted by their code and heading. Forms can't be filled in here until their wording is added."}</p>
+    <form class="stack" id="fp-form"><div><label for="fp-files">The pack's files</label><div class="muted" id="fp-h">Pick them all together: form-templates.json and the wording files that end in .md.</div><input type="file" id="fp-files" multiple accept=".json,.md" aria-describedby="fp-h"></div>
+      <div class="actions"><button class="btn ghost">Check the pack</button></div><div id="fp-out" aria-live="polite"></div></form></details>`;
+  const $ = (s) => el.querySelector(s), out = $("#fp-out"), fail = (m) => (out.innerHTML = `<div class="alert" role="alert">${esc(m)}</div>`);
+  $("details").ontoggle = (e) => (el.dataset.open = e.target.open ? "1" : "");
+  $("#fp-files").onchange = () => (out.innerHTML = "");
+  $("#fp-form").onsubmit = async (e) => {
+    e.preventDefault();
+    const list = [...$("#fp-files").files];
+    if (!list.length) return fail("Choose the pack's files first.");
+    if (list.some((f) => f.size > 2e6)) return fail("One of these files is over 2 MB. Check it is the right file.");
+    try {
+      const files = await Promise.all(list.map(async (f) => ({ name: f.name, data: await b64(f) }))), c = await api("/api/form-pack", { files });
+      out.innerHTML = `<h3>Check it before you add it</h3><p>${esc(c.name)} ${esc(c.version)}. ${counts(c.count)}. New or changed wording: ${c.changed}.</p>${c.missing.length ? `<p>No wording in this pack for: ${esc(c.missing.join(", "))}. They will be recognised, but can't be filled in.</p>` : ""}${c.kept.length ? `<p>These keep the wording from their own Word file: ${esc(c.kept.join(", "))}.</p>` : ""}<button type="button" class="btn" id="fp-add">Add this pack</button>`;
+      $("#fp-add").onclick = async (ev) => { ev.currentTarget.disabled = true; try { await api("/api/form-pack", { files, add: true }); toast("Form pack added"); formPackCard(el, { api, toast, user, after }); after?.(); } catch (err) { fail(err.message); } };
+    } catch (err) { fail(err.message); }
+  };
+}
 export async function formWordsCard(el, { api, toast, user }) {
   if (user().role !== "admin") return;
   const { forms } = await api("/api/form-words"), have = forms.filter((x) => x.versions.length).length;
-  const b64 = async (f) => { const u = new Uint8Array(await f.arrayBuffer()); let s = ""; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(s); };
-  el.innerHTML = `<details class="card"${el.dataset.open ? " open" : ""}><summary><h2>Wording of provider forms</h2></summary>
-    <div class="muted">Add each blank form once: a Word file (.docx) or a text file (.txt). It is kept privately on this system. Workers can't fill in or sign a form until its wording is here. A new file is a new version: forms already signed keep the wording they were signed with. ${have} of ${forms.length} added.</div>
+  el.innerHTML = `<details class="card"${el.dataset.open ? " open" : ""}><summary><h2>Wording of one form</h2></summary>
+    <div class="muted">Use this when one form in the pack is wrong or missing: add its own Word file (.docx) or text file (.txt). Best for a licence, because the Word file keeps its clause numbers. It is kept privately on this system. Workers can't fill in or sign a form until its wording is here. A new file is a new version: forms already signed keep the wording they were signed with. ${have} of ${forms.length} added.</div>
     <form class="stack" id="fw-form"><div><label for="fw-code">Which form</label><select id="fw-code">${forms.map((x, i) => `<option value="${i}">${esc(x.setName)} ${esc(x.code)} ${esc(x.title)}: ${x.versions.length ? `version ${x.versions.at(-1).version}` : "not added yet"}</option>`).join("")}</select><div class="muted" id="fw-was"></div></div>
       <div><label for="fw-file">The blank form</label><input type="file" id="fw-file" accept=".docx,.txt"></div>
       <div class="actions"><button class="btn ghost">Check this form</button></div><div id="fw-out" aria-live="polite"></div></form></details>`;

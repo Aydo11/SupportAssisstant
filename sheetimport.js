@@ -30,6 +30,9 @@ export function unzip(buf) {
   }
   return files;
 }
+// A text file's words. Not UTF-8: an older Windows file (Windows-1252), with its own quotes, dashes and pound sign.
+const CP1252 = "€\x81‚ƒ„…†‡ˆ‰Š‹Œ\x8dŽ\x8f\x90‘’“”•–—˜™š›œ\x9džŸ"; // 0x80 to 0x9F: Node reads these as control characters
+export const textFrom = (buf) => { const utf = buf.toString("utf8"); return utf.includes("\uFFFD") ? buf.toString("latin1").replace(/[\x80-\x9f]/g, (c) => CP1252[c.charCodeAt(0) - 0x80]) : utf; };
 export const unxml = (s) => s.replace(/&(lt|gt|amp|quot|apos|#\d+|#x[\da-f]+);/gi, (m, e) => ({ lt: "<", gt: ">", amp: "&", quot: '"', apos: "'" })[e.toLowerCase()] ?? String.fromCodePoint(e[1].toLowerCase() === "x" ? parseInt(e.slice(2), 16) : +e.slice(1)));
 export const attrs = (s) => Object.fromEntries([...s.matchAll(/([\w:]+)="([^"]*)"/g)].map(([, k, v]) => [k, unxml(v)]));
 const texts = (s) => [...s.replace(/<rPh\b[\s\S]*?<\/rPh>/g, "").matchAll(/<t\b[^>]*>([\s\S]*?)<\/t>/g)].map((m) => unxml(m[1])).join(""); // rich text runs, without phonetic hints
@@ -78,8 +81,8 @@ export function readFile(buf, name, pick) {
   if (zip) book = readXlsx(buf, pick);
   else if (ext === "xlsx") fail(`This file could not be opened. ${AGAIN}`);
   else {
-    const utf = buf.toString("utf8"); // Excel on Windows often saves .csv in the old Windows encoding: then read it as that
-    try { book = { sheets: [], sheet: "", rows: parseCsv(utf.includes("�") ? buf.toString("latin1") : utf), date1904: false }; } catch (e) { fail(e.message); }
+    try { book = { sheets: [], sheet: "", rows: parseCsv(textFrom(buf)), date1904: false }; } // Excel on Windows often saves .csv in the old Windows encoding
+    catch (e) { fail(e.message); }
   }
   const rows = book.rows.map((r, i) => ({ n: i + 1, cells: r.map(safeCell) })).filter((r) => r.cells.some(Boolean));
   if (!rows.length) fail("This sheet is empty.");

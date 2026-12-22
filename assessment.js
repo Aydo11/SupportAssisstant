@@ -18,7 +18,7 @@ export function checkForms(x, r, today) {
   for (const d of x.documents) if (d.personName?.trim() && onForm.length && !sameName(d.personName, x.personName)) add("block", `The ${name(d)} is for "${d.personName}", but the other forms are for "${x.personName}". Remove or replace the wrong form.`);
   if (r && x.moveIn && x.moveIn !== r.moveIn) add("fix", `The forms give move-in as ${x.moveIn}, but the file says ${r.moveIn}.`);
 
-  for (const t of READ_TYPES) if (!x.documents.some((d) => typeOf(d.type ?? d.kind, set) === t)) add("fix", `No ${formLabel(t, set).replace(/^./, (c) => c.toLowerCase())} found in the upload.`);
+  for (const t of READ_TYPES) if (!x.documents.some((d) => typeOf(d.type ?? d.kind, set) === t || d.covers?.includes(t))) add("fix", `No ${formLabel(t, set).replace(/^./, (c) => c.toLowerCase())} found in the upload.`);
   for (const d of x.documents) {
     if (!d.signed) add("fix", `${name(d)} is not signed.`);
     if (!d.date) add("fix", `${name(d)} is not dated.`);

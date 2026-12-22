@@ -7,12 +7,13 @@ import { typeOf, savedType, codeFor, formLabel, toTen, classify, findCode, check
 
 test("aliases: each provider's codes map to one standard type, loosely written codes too", () => {
   assert.deepEqual(["SD-1", "SD-9", "SD-11", "SD-12", "SD-13"].map((c) => typeOf(c, "sd")), ["needs", "risk", "plan", "review", "note"]);
-  assert.deepEqual(["WR-1", "wr 4", "WR5", "WR-2", "WR-3"].map((c) => typeOf(c)), ["needs", "risk", "plan", "licence", "hb"]);
+  assert.deepEqual(["WR-1", "wr 9", "WR11", "WR-2", "WR-12", "WR-13", "WR-3", "WR-4"].map((c) => typeOf(c)), ["needs", "risk", "plan", "licence", "review", "note", "proof", "hb"]);
+  assert.equal(typeOf("SD01", "dawson"), "licence"); // a nought in front is the same code
   assert.equal(typeOf("SD-1", "sd"), "needs"); // not confused with SD-11
   assert.equal(typeOf("ZZ-9"), null); // unknown: the content decides
   assert.equal(typeOf("Proofs"), "proof");
-  assert.equal(codeFor("risk", "windrush"), "WR-4");
-  assert.equal(formLabel("risk", "windrush"), "Risk assessment (WR-4)");
+  assert.equal(codeFor("risk", "windrush"), "WR-9");
+  assert.equal(formLabel("risk", "windrush"), "Risk assessment (WR-9)");
   assert.equal(formLabel("risk", ""), "Risk assessment (SD-9)"); // no provider set: the organisation default
   assert.equal(formLabel("risk", null), "Risk assessment"); // not known yet: no code is made up
   assert.equal(formLabel("risk", null, "QQ-2"), "Risk assessment (QQ-2)");
@@ -25,8 +26,10 @@ test("two providers can use the same code: it is read in the resident's own set"
   assert.equal(typeOf("SD-9", "sd"), "risk");
   assert.equal(typeOf("SD9", ""), "risk"); // no provider on the property: the organisation default
   assert.equal(typeOf("SD9"), null); // provider not known: not guessed, the content decides
-  assert.equal(typeOf("WR-4"), "risk"); // only one provider uses it
+  assert.equal(typeOf("WR-9"), "risk"); // only one provider uses it
+  assert.notEqual(typeOf("WR-4"), "risk"); // Windrush's Housing Benefit authorisation
   assert.equal(savedType("SD-9"), "risk"); // a folder name saved long ago
+  assert.equal(savedType("WR-4"), "risk"); // filed as that before the real codes were known: it stays
   const read = { documents: [{ file: "a.pdf", type: "", code: "SD9" }], risks: [] };
   for (const [set, kind] of [["dawson", "proof"], ["sd", "risk"], [null, "proof"]]) { const files = [{ name: "a.pdf" }]; settleRead(files, structuredClone(read), set); assert.equal(files[0].kind, kind, String(set)); }
   const people = [{ id: "a", name: "Ann Made-Up", formSet: "dawson" }, { id: "b", name: "Bo Pretend", formSet: "" }];
@@ -46,15 +49,34 @@ test("settings saved before Dawson's codes get them; an admin's own Dawson list 
   } finally { useFormSets(); }
 });
 
+test("settings saved with the old guesses get the real codes; rows and names an admin confirmed stay", () => {
+  const guess = (code, type) => ({ code, type, title: "Guess", guess: true }), old = { sets: { sd: { name: "SD forms", forms: [{ code: "SD-1", type: "needs", title: "Ours" }] },
+    windrush: { name: "Our Windrush", forms: [guess("WR-4", "risk"), guess("WR-5", "plan"), { code: "WR-11", type: "proof", title: "Checked by us" }, { code: "WR-99", type: "note", title: "Ours too" }] } }, defaultSet: "windrush" };
+  try {
+    useFormSets(old);
+    const { sets, defaultSet } = formSets();
+    assert.deepEqual([sets.sd.name, sets.windrush.name, defaultSet], ["Concept Housing", "Our Windrush", "windrush"]);
+    assert.deepEqual(["WR-4", "WR-9", "WR-11", "WR-99"].map((c) => typeOf(c, "windrush")), ["hb", "risk", "proof", "note"]);
+    assert.equal(sets.sd.forms.find((f) => f.code === "SD-1").title, "Ours");
+    assert.equal(typeOf("SD-2", "sd"), "licence");
+    assert.ok(!sets.windrush.forms.some((f) => f.guess));
+    // Saved again, it is the admin's list: a code they take out does not come back.
+    const again = checkSets({ ...formSets(), sets: { ...sets, sd: { ...sets.sd, name: "SD forms", forms: sets.sd.forms.filter((f) => f.code !== "SD-2") } } });
+    useFormSets(again);
+    assert.ok(!formSets().sets.sd.forms.some((f) => f.code === "SD-2"));
+    assert.equal(formSets().sets.sd.name, "SD forms");
+  } finally { useFormSets(); }
+});
+
 test("admins can rename and add codes; for one provider a code can only mean one type", () => {
   const sets = structuredClone(DEFAULT_SETS);
-  sets.windrush.forms.find((f) => f.code === "WR-4").code = "WR-RA";
+  sets.windrush.forms.find((f) => f.code === "WR-9").code = "WR-RA";
   sets.acme = { name: "Acme Housing", forms: [{ code: "AC-3", type: "risk", title: "Risk matrix" }] };
   const cfg = checkSets({ sets, defaultSet: "acme" });
   try {
     useFormSets(cfg);
     assert.equal(typeOf("WR-RA"), "risk");
-    assert.equal(typeOf("WR-4"), null);
+    assert.equal(typeOf("WR-9"), null); // and it does not come back by itself
     assert.equal(formLabel("risk", "acme"), "Risk assessment (AC-3)");
     assert.equal(formSets().defaultSet, "acme");
   } finally { useFormSets(); }
@@ -71,10 +93,10 @@ test("risk scores on other scales become 1-10", () => {
 test("content decides the type: scores = risk, goals = plan, whatever the code", () => {
   assert.equal(classify("Form ZZ-7\nMoney: 4/5\nHealth: High risk score"), "risk");
   assert.equal(classify("Form ZZ-8\nGoal: pay rent on time"), "plan");
-  assert.equal(classify("Windrush WR-4 Risk Assessment\nName: Kit"), "risk");
+  assert.equal(classify("Windrush WR-9 Risk Assessment\nName: Kit"), "risk");
   assert.equal(classify("Three-month review of support"), "review");
   assert.equal(classify("A letter from the GP"), "proof");
-  assert.equal(findCode("Windrush WR-4 Risk Assessment"), "WR-4");
+  assert.equal(findCode("Windrush WR-9 Risk Assessment"), "WR-9");
 });
 
 test("nothing in the app is still keyed on a provider's codes", () => {

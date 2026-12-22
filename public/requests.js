@@ -1,5 +1,7 @@
 // Record requests: a council or RSL asks for some tenants' records by a date. Shared by the server and the app. Pure.
 // A request and every change to it are new entries (append-only); nothing is edited or removed. The state comes from the events.
+import { isForm } from "./filemeta.js";
+
 export const REQUESTERS = ["Birmingham City Council HB", "Concept", "Dawson", "Windrush", "Other"];
 export const WANTS = { notes: "Support notes", risk: "Risk assessment", plan: "Support plan", licence: "Licence", proofs: "Proofs", full: "Full file" };
 // Where each thing lives in the tenant's file, for the "Open" link on the checklist.
@@ -200,7 +202,7 @@ export const BATCH_WORD = { overdue: "Overdue", soon: "Due soon", open: "Getting
 export function fileGaps(r, wants, today) {
   const yearAgo = addDays(today, -365), all = wants.includes("full"), out = [];
   const docs = [...(r.proofs ?? []), ...(r.files ?? [])];
-  const has = (folder) => docs.some((f) => f.folder === folder && !f.extra && String(f.date ?? f.uploadedAt ?? "").slice(0, 10) >= yearAgo);
+  const has = (folder) => docs.some((f) => isForm(f, folder) && String(f.date ?? f.uploadedAt ?? "").slice(0, 10) >= yearAgo);
   if (all || wants.includes("notes")) {
     if (!(r.notes ?? []).length) out.push("No support notes on file.");
     if (r.draft) out.push("A note is written but not signed yet.");

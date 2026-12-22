@@ -12,7 +12,7 @@ export function formCodesCard(el, { api, toast, user }) {
   const draw = () => {
     const { sets, defaultSet } = formSets();
     el.innerHTML = `<details class="card"><summary><h2>Form codes</h2></summary>
-      <div class="muted">Each provider names its forms its own way. Map each code to what the form is; the app checks forms by what they are, and shows the code next to it, e.g. "Risk assessment (WR-4)". Rows marked Guess have not been checked against the provider's real forms yet: check them and untick. Leave a code empty to remove it.</div>
+      <div class="muted">Each provider names its forms its own way. Map each code to what the form is; the app checks forms by what they are, and shows the code next to it, e.g. "Risk assessment (WR-9)". Rows marked Guess have not been checked against the provider's real forms yet: check them and untick. Leave a code empty to remove it.</div>
       <form id="fc-form" class="stack">
         <div><label for="fc-default">Used when a property doesn't say</label><select id="fc-default">${Object.entries(sets).map(([id, s]) => `<option value="${esc(id)}"${id === defaultSet ? " selected" : ""}>${esc(s.name)}</option>`).join("")}</select></div>
         ${Object.entries(sets).map(([id, s]) => `<fieldset class="fc-set" data-set="${esc(id)}"><legend class="label">Provider</legend><input data-k="name" value="${esc(s.name)}" maxlength="60" aria-label="Provider name">

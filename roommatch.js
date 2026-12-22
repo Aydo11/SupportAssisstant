@@ -3,6 +3,7 @@
 import { parseCsv, parseDate } from "./supportlog.js";
 import { unzip, norm, safeCell } from "./sheetimport.js";
 import { typeOf } from "./public/formtypes.js";
+import { DOCX } from "./public/filemeta.js";
 
 export const SOURCE = "RoomMatch import";
 export const MAX_LOGS = 10, MAX_LOG_ROWS = 5000, MAX_DOCS = 300;
@@ -47,7 +48,7 @@ export function readLogs(files) {
 }
 
 // ---------- Documents ----------
-const MIME = { pdf: "application/pdf", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp" };
+const MIME = { pdf: "application/pdf", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", docx: DOCX };
 // Which folder: a form code in the name (SD-9, WR-4...) through the provider's form codes, else the usual words.
 const WORDS = [["licence", /licen[cs]e|tenancy|agreement|house rules|induction/i], ["hb", /housing benefit|\bhb\b|benefit claim/i], ["risk", /risk/i], ["plan", /support plan|\bplan\b/i],
   ["needs", /needs|referral/i], ["review", /review/i], ["note", /session (note|record)|key ?work/i]];
@@ -75,7 +76,7 @@ export function readDocs(files) {
 }
 function doc(key, name, folder, bytes) {
   const type = MIME[String(name).toLowerCase().match(/\.(\w+)$/)?.[1]], d = { key, name: String(name).replace(/[^\w. -]+/g, "_").slice(-80), hint: folder, folder: folderFor(name), type, problems: [] };
-  if (!type) d.problems.push("Pathway keeps PDFs and pictures (PNG, JPEG or WebP). Save this one as a PDF first.");
+  if (!type) d.problems.push("Pathway keeps PDFs, Word files (.docx) and pictures (PNG, JPEG or WebP). Save this one as a PDF first.");
   else try { const b = bytes(); if (b.length > 10e6) d.problems.push("This file is over 10 MB."); else d.data = b.toString("base64"); } catch { d.problems.push("This file could not be opened from the .zip."); }
   return d;
 }
@@ -121,7 +122,8 @@ export function planImport({ people, logs, docs, assign = {}, onFile = {}, docsO
   }
   const shas = new Map();
   for (const d of docs) {
-    const p = placeOf(d, matchDoc(d, people)), row = { ...d, folder: folderFor(d.name, p?.formSet ?? null), action: d.problems.length ? "skip" : "import", why: d.problems[0] ?? "" };
+    const p = placeOf(d, matchDoc(d, people)), row = { ...d, folder: d.hit?.type ?? folderFor(d.name, p?.formSet ?? null), // hit: recognised from its own words (formpack.js)
+      action: d.problems.length ? "skip" : "import", why: d.problems[0] ?? "" };
     if (!p) { unplaced.push({ ...row, kind: "doc", label: d.hint ? `${d.hint}/${d.name}` : d.name, whoText: d.hint || "No folder name" }); continue; }
     const mine = shas.get(p.key) ?? shas.set(p.key, new Set(docsOnFile[p.key] ?? [])).get(p.key), h = row.action === "import" && sha(d);
     if (h && mine.has(h)) Object.assign(row, { action: "skip", why: "Already on file: the same file is there already." });

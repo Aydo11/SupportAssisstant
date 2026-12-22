@@ -49,9 +49,9 @@ test("checks still find a 5+ risk without a plan, unsigned forms, and no compari
 test("forms are filed in their own folders, fingerprinted and never overwritten", () => {
   const dir = mkdtempSync(join(tmpdir(), "intake-")), b64 = (s) => Buffer.from(s).toString("base64");
   try {
-    const files = [{ kind: "needs", code: "SD-1", name: "needs.pdf", type: "application/pdf", data: b64("one") }, { kind: "risk", code: "WR-4", name: "risk.jpg", type: "image/jpeg", data: b64("two") }, { kind: "plan", name: "plan.pdf", type: "application/pdf", data: b64("three") }];
+    const files = [{ kind: "needs", code: "SD-1", name: "needs.pdf", type: "application/pdf", data: b64("one") }, { kind: "risk", code: "WR-9", name: "risk.jpg", type: "image/jpeg", data: b64("two") }, { kind: "plan", name: "plan.pdf", type: "application/pdf", data: b64("three") }];
     const filed = fileForms(dir, files, TODAY);
-    assert.deepEqual(filed.map((f) => [f.kind, f.name]), [["needs", "2026-12-10-SD-1-needs.pdf"], ["risk", "2026-12-10-WR-4-risk.jpg"], ["plan", "2026-12-10-plan-plan.pdf"]]);
+    assert.deepEqual(filed.map((f) => [f.kind, f.name]), [["needs", "2026-12-10-SD-1-needs.pdf"], ["risk", "2026-12-10-WR-9-risk.jpg"], ["plan", "2026-12-10-plan-plan.pdf"]]);
     assert.equal(readFileSync(join(dir, filed[1].name), "utf8"), "two");
     assert.equal(filed[1].sha256, createHash("sha256").update("two").digest("hex"));
     const again = fileForms(dir, [{ ...files[0], data: b64("changed") }], TODAY);
@@ -64,11 +64,11 @@ test("forms are filed in their own folders, fingerprinted and never overwritten"
 test("any provider: files take the type read from their content, codes are kept, other score scales become 1-10", () => {
   const files = [{ kind: "", name: "a.pdf" }, { kind: "risk", name: "b.pdf" }, { kind: "", name: "c.pdf" }];
   const r = read({
-    documents: [{ ...doc("WR-4"), file: "a.pdf", type: "risk" }, { ...doc(""), file: "b.pdf", type: "plan" }, { ...doc("XY-7"), file: "c.pdf", type: "needs" }],
-    risks: [{ name: "Money", score: 4, original: "4/5", plan: "Budget", source: "WR-4, p.1" }, { name: "Health", score: null, original: "High", plan: "GP", source: "" }, { name: "Isolation", score: 3, original: "3", plan: "", source: "" }],
+    documents: [{ ...doc("WR-9"), file: "a.pdf", type: "risk" }, { ...doc(""), file: "b.pdf", type: "plan" }, { ...doc("XY-7"), file: "c.pdf", type: "needs" }],
+    risks: [{ name: "Money", score: 4, original: "4/5", plan: "Budget", source: "WR-9, p.1" }, { name: "Health", score: null, original: "High", plan: "GP", source: "" }, { name: "Isolation", score: 3, original: "3", plan: "", source: "" }],
   });
   settleRead(files, r);
-  assert.deepEqual(files.map((f) => [f.kind, f.code]), [["risk", "WR-4"], ["plan", ""], ["needs", "XY-7"]]); // content wins over the label; an unknown code is not refused
+  assert.deepEqual(files.map((f) => [f.kind, f.code]), [["risk", "WR-9"], ["plan", ""], ["needs", "XY-7"]]); // content wins over the label; an unknown code is not refused
   assert.deepEqual(r.risks.map((k) => [k.score, k.original]), [[8, "4/5"], [8, "High"], [3, ""]]);
   assert.equal(checkRead(r, TODAY).problems.some((p) => /code/i.test(p.text)), false);
   assert.doesNotThrow(() => checkUpload([{ kind: "", name: "x.pdf", type: "application/pdf", data: "eA==" }]));

@@ -4,15 +4,15 @@ import { post } from "/aiui.js";
 import { icon, user } from "/shell.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-import { FOLDERS, folderName } from "/filemeta.js";
-const TYPES = ["application/pdf", "image/png", "image/jpeg", "image/webp"];
+import { FOLDERS, folderName, fileType, DOCX } from "/filemeta.js";
+const TYPES = ["application/pdf", "image/png", "image/jpeg", "image/webp", DOCX];
 
 export function sortDrop(el, residents, done) {
   let rows = []; // { f, data, s, state }
   const draw = () => {
     el.innerHTML = `<section class="card sort-drop">
       <label class="drop" for="sd-in">${icon("upload", 28)}<b>Drop any files here</b><span class="muted">Forms, letters, screenshots, photos, for any resident. The assistant suggests whose each one is and where it goes; you check before anything is saved.</span></label>
-      <input id="sd-in" type="file" multiple accept="${TYPES.join(",")}" class="sr">
+      <input id="sd-in" type="file" multiple accept="${TYPES.join(",")},.docx" class="sr">
       <div class="alert">Fictional residents only until the data protection check (DPIA) is signed off: dropped files are sent to the AI provider to be read.</div>
       ${rows.length ? `<table class="tbl sort-tbl"><tr><th>File</th><th>Resident</th><th>Folder</th><th>Save as</th></tr>${rows.map((x, i) => `<tr data-i="${i}">
         <td><b>${esc(x.f.name)}</b>${x.state === "reading" ? `<div class="muted">Reading…</div>` : ""}${x.state === "filed" ? `<div class="good">Filed</div>` : ""}${x.err ? `<div class="alert">${esc(x.err)}</div>` : ""}${x.s?.reason ? `<div class="muted">${esc(x.s.reason)}</div>` : ""}${(x.s?.warnings ?? []).map((w) => `<div class="warn-text">⚠ ${esc(w)}</div>`).join("")}</td>
@@ -25,13 +25,13 @@ export function sortDrop(el, residents, done) {
   };
   async function add(files) {
     for (const f of [...files]) {
-      if (!TYPES.includes(f.type)) { rows.push({ f, state: "error", err: "Upload a PDF, or a PNG, JPEG or WebP image." }); continue; }
+      if (!TYPES.includes(fileType(f))) { rows.push({ f, state: "error", err: "Upload a PDF, a Word file (.docx), or a PNG, JPEG or WebP image." }); continue; }
       if (f.size > 10e6) { rows.push({ f, state: "error", err: "Over 10 MB." }); continue; }
       rows.push({ f, state: "reading" });
     }
     draw();
     for (const x of rows.filter((r) => r.state === "reading")) {
-      try { x.data = await readFile(x.f); x.s = await post("/api/sort", { file: { name: x.f.name, type: x.f.type, data: x.data } }); x.state = "ready"; }
+      try { x.data = await readFile(x.f); x.s = await post("/api/sort", { file: { name: x.f.name, type: fileType(x.f), data: x.data } }); x.state = "ready"; }
       catch (e) { x.state = "error"; x.err = e.message; }
       draw();
     }
@@ -49,7 +49,7 @@ export function sortDrop(el, residents, done) {
       for (const x of rows.filter((r) => r.state === "ready")) {
         if (!x.s.residentId) { x.err = "Pick whose file this is."; continue; }
         try {
-          await post("/api/proofs", { id: x.s.residentId, folder: x.s.folder, name: x.s.name || x.f.name, type: x.f.type, data: x.data, by: user().name });
+          await post("/api/proofs", { id: x.s.residentId, folder: x.s.folder, checked: true, name: x.s.name || x.f.name, type: fileType(x.f), data: x.data, by: user().name });
           x.state = "filed"; x.err = ""; filed++;
         } catch (e) { x.err = e.message; }
       }

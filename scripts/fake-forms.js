@@ -18,10 +18,10 @@ export function pdf(lines) {
 
 // File names say nothing about the form, so the type has to come from the words.
 export const FORMS = {
-  "kit-scan-1.pdf": ["Windrush Housing WR-4 Risk Assessment", "Name: Kit Demo", "Date: 2026-12-01", "Scale: 1 (low) to 5 (high)",
+  "kit-scan-1.pdf": ["Windrush Housing WR-9 Risk Assessment", "Name: Kit Demo", "Date: 2026-12-01", "Scale: 1 (low) to 5 (high)",
     "Risk: Money and rent | Score: 4/5 | Plan: Weekly budget check; rent by direct debit", "Risk: Mental health | Score: 3/5 | Plan: GP review booked",
     "Risk: Isolation | Score: Low", "Signed: yes"],
-  "kit-scan-2.pdf": ["Windrush Housing WR-5", "Name: Kit Demo", "Date: 2026-12-01",
+  "kit-scan-2.pdf": ["Windrush Housing WR-11", "Name: Kit Demo", "Date: 2026-12-01",
     "Goal: Pay rent on time every week | Risk: Money and rent", "Goal: Keep GP appointments | Risk: Mental health", "Signed: yes"],
   "kit-scan-3.pdf": ["Windrush Housing WR-1 Referral and Needs Assessment", "Name: Kit Demo", "Age: 29", "Move-in: 2026-11-16", "Date: 2026-11-16",
     "Needs: Help with budgeting after rent arrears; low mood; wants volunteering.", "Signed: yes"],

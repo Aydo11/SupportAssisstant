@@ -173,14 +173,14 @@ test("a repeated note already reported as copied is not reported again as a one-
 });
 
 test("the same rules work for a Windrush resident: types, not codes, with WR codes in the wording", () => {
-  const wr = { ...base, formSet: "windrush", documents: { risk: "WR-4 Risk assessment (1 Dec 2026), scored 1 to 5 on the form." }, assessments: [{ date: "2026-12-01", risks: [] }] };
+  const wr = { ...base, formSet: "windrush", documents: { risk: "WR-9 Risk assessment (1 Dec 2026), scored 1 to 5 on the form." }, assessments: [{ date: "2026-12-01", risks: [] }] };
   const c = checkFile(wr, [note("2026-11-03", long("money"))], [], { today: "2026-12-10" });
-  assert.equal(c.findings.find((f) => f.code === "noPlan").source, "Risk assessment (WR-4)");
-  assert.ok(!codes(c).includes("undatedRA")); // the WR-4 date is read like any other
-  const late = checkFile({ ...wr, moveIn: "2026-09-01", documents: { risk: "WR-4 (1 Dec 2026)" } }, [], [], { today: "2026-12-10" });
+  assert.equal(c.findings.find((f) => f.code === "noPlan").source, "Risk assessment (WR-9)");
+  assert.ok(!codes(c).includes("undatedRA")); // the WR-9 date is read like any other
+  const late = checkFile({ ...wr, moveIn: "2026-09-01", documents: { risk: "WR-9 (1 Dec 2026)" } }, [], [], { today: "2026-12-10" });
   assert.ok(codes(late).includes("lateRA"));
-  const undated = checkFile({ ...wr, documents: { risk: "WR-4 Risk assessment" }, assessments: [] }, [], [], { today: "2026-12-10" });
-  assert.match(undated.findings.find((f) => f.code === "undatedRA").detail, /risk assessment \(WR-4\) on file has no date/);
+  const undated = checkFile({ ...wr, documents: { risk: "WR-9 Risk assessment" }, assessments: [] }, [], [], { today: "2026-12-10" });
+  assert.match(undated.findings.find((f) => f.code === "undatedRA").detail, /risk assessment \(WR-9\) on file has no date/);
 });
 
 // Example notes for the note score. ai: what the AI might give; the rules must still take points off.

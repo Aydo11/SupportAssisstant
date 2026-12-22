@@ -46,7 +46,7 @@ export const RULES = {
 export const AREAS = { riskAssessed: "Risk assessed", personCentred: "Person-centred", supportDelivered: "Support delivered", outcomeBased: "Outcome-based", honestRecords: "Honest records" };
 const ORDER = { Critical: 0, High: 1, Medium: 2 };
 // Where to look for findings that do not come from one note, so every finding names its evidence.
-// Rules check the form TYPE; the label names it in the resident's provider's own code, e.g. "Risk assessment (WR-4)".
+// Rules check the form TYPE; the label names it in the resident's provider's own code, e.g. "Risk assessment (WR-9)".
 const RA = ["noRA", "undatedRA", "lateRA", "notRedone", "reviewOverdue", "blankScores", "noPlan", "oldPlan", "riskJump"];
 const DOC_SOURCE = {
   assessmentAfterRequest: "Uploaded risk assessments", noRecords: "Session notes (none in that period)", noInPerson: "Session notes: contact type of each one in that period",
