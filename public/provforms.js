@@ -12,7 +12,8 @@ const sign = (o) => ({ when: "movein", kind: "sign", ...o }), letter = (o) => ({
 export const JOBS = {
   licence: sign({ counts: true, rest: "agent" }), referral: sign({ counts: true, skip: /^sign:.*date/i }), missing: sign(), consent: sign(), fire: sign(), induction: sign(), charge: sign(), rights: sign(),
   hbauth: sign({ rest: "agent" }), photoid: sign({ choice: true }), nil: sign({ when: "need" }), exit: { when: "out", kind: "worker" }, read: { when: "need", kind: "read" },
-  incident: { when: "need", kind: "worker", many: true, worry: ["what", "comments", "follow"] }, missed1: letter({ missed: 1 }), missed2: letter({ missed: 2 }),
+  incident: { when: "need", kind: "worker", many: true, worry: ["what", "comments", "follow"] }, missed1: letter({ missed: 1 }), missed2: letter({ missed: 2 }), missed3: letter({ missed: 3 }),
+  rules: sign(), inventory: { when: "movein", kind: "worker" }, idlist: { when: "movein", kind: "worker" }, term: letter({ managers: true }), // managers: never offered to a worker, never suggested
 };
 
 // The details forms share: the key, our plain words for it, what the pack calls it (norm), and the words just before its blank.

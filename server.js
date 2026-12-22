@@ -28,7 +28,7 @@ import { wellLine, feltLine, ideaOf, ideaLabel, sizeOf, SIZES, readBackLine, rea
 import { crmFrom } from "./public/compile.js";
 import { cleanReferrals, refLine, refActions, cleanAbout, proofSays, cleanEvidence, evidLine } from "./public/taps.js";
 import { checkTell } from "./public/tell.js";
-import { FOLDERS, withEvents, folderName, visitNeeds, DOCX } from "./public/filemeta.js";
+import { FOLDERS, withEvents, folderName, visitNeeds, DOCX, staffOnly, staffFiles, STAFF_LABEL } from "./public/filemeta.js";
 import { createChat, changeMembers, leaveChat, postMessage, editMessage, deleteMessage, shareFor, cannotSee, shapeMessage, summaryFor, memberOnly, pickable, isMember, planTasks, topFindings, LEADS, NO_ACCESS } from "./chat.js";
 import { auditReason } from "./public/auditview.js";
 import { useFormSets, formSets, checkSets, typeOf, savedType, formLabel, codesLine, setOf, builtIn, DEFAULT_SETS } from "./public/formtypes.js";
@@ -385,7 +385,7 @@ const proofOk = (id, p) => {
 };
 // Each file has a key; its folder and linked note come from the move/link events (see filemeta.js).
 const allProofs = (r) => [...r.proofs.map((p) => ({ ...p, key: `listed:${p.name}` })), ...(state(r.id).proofs ?? []).map((p) => ({ ...p, key: p.file, verified: proofOk(r.id, p) }))]
-  .map((p) => withEvents(p, state(r.id).fileEvents));
+  .map((p) => withEvents({ ...p, ...(staffOnly(p, r.formSet) && { staff: true }) }, state(r.id).fileEvents));
 // Record requests on one tenant, newest first (public/requests.js).
 const reqIndex = () => {
   if (reqIx) return reqIx;
@@ -411,7 +411,7 @@ const requestFile = (q, r, f) => {
 const formFiles = (r) => {
   const s = state(r.id), list = [...(s.assessments ?? []).flatMap((a) => a.files.map((f) => ({ ...f, date: a.date, status: "Read and confirmed" }))),
     ...(s.pendingForms?.files ?? []).map((f) => ({ ...f, date: s.pendingForms.date, status: "Read, waiting to be checked" }))];
-  return [...new Map(list.map((f) => [f.name, f])).values()].map((f) => withEvents({ key: `form:${f.name}`, name: f.name, file: f.name, folder: savedType(f.kind) ?? "proof", code: f.code ?? "", date: f.date, status: f.status, known: f.known, extra: f.extra, covers: f.covers, staff: f.staff,
+  return [...new Map(list.map((f) => [f.name, f])).values()].map((f) => withEvents({ key: `form:${f.name}`, name: f.name, file: f.name, folder: savedType(f.kind) ?? "proof", code: f.code ?? "", date: f.date, status: f.status, known: f.known, extra: f.extra, covers: f.covers, staff: staffOnly(f, r.formSet) || undefined,
     type: /\.pdf$/i.test(f.name) ? "application/pdf" : /\.png$/i.test(f.name) ? "image/png" : "image/jpeg" }, s.fileEvents));
 };
 // Profile photos: kept apart from Proofs, never overwritten (wx). The photo log is append-only (see public/photo.js).
@@ -732,6 +732,8 @@ const fileProof = (r, b, hit = null) => {
 };
 // Which provider's form an upload is, from its own words and the form pack in Settings. null when there is no pack, or it is not sure.
 let findForm = null;
+// Risks and goals read from a form go into the plan the resident sees, so a staff-only form is never read there.
+const notShared = (files, set) => { const f = files.find((x) => staffOnly({ ...x, staff: x.hit?.staff, known: x.hit }, set)); if (f) bad(`${f.name} is for staff eyes only. It is not read here, because the resident sees their plan. Take it out, then add it in Files.`); };
 const usePack = () => {
   const all = store._formPack?.templates ?? [], specs = {};
   findForm = all.length ? detector(all) : null;
@@ -1340,7 +1342,7 @@ const routes = {
       if (!store._settings.dpiaSignedOff) bad("Reading forms with AI is off until the DPIA is signed off. An admin records that in Settings.");
       const r = residents.find((x) => x.id === b.rid);
       if (!r || !me.see(r)) throw Object.assign(new Error(NOT_YOURS), { status: 403 });
-      const files = allProofs(r).filter((p) => p.source === RM_SOURCE && ["needs", "risk", "plan"].includes(p.folder) && ["application/pdf", "image/png", "image/jpeg"].includes(p.type)).slice(0, MAX_FORMS)
+      const files = allProofs(r).filter((p) => p.source === RM_SOURCE && ["needs", "risk", "plan"].includes(p.folder) && !p.staff && ["application/pdf", "image/png", "image/jpeg"].includes(p.type)).slice(0, MAX_FORMS)
         .map((p) => ({ kind: p.folder, name: p.name, type: p.type, data: readFileSync(join(PROOF_DIR(r.id), p.file)).toString("base64") }));
       if (!files.length) bad(`${r.name} has no imported needs assessment, risk assessment or support plan to read.`);
       await routes["POST /api/forms"](r, { files });
@@ -1421,6 +1423,7 @@ const routes = {
     for (const [k, v] of intakes) if (Date.now() - v.at > 36e5) intakes.delete(k);
     const token = randomUUID(), files = b.files.map((f) => ({ kind: typeOf(f.kind) ?? "", name: String(f.name ?? "form").slice(-120), type: f.type, data: f.data }));
     for (const f of files) f.hit = await spot(f);
+    notShared(files);
     const intake = { at: Date.now(), files, read: null, checks: null };
     intakes.set(token, intake);
     try {
@@ -1544,6 +1547,7 @@ const routes = {
       if (typeof f.data !== "string" || f.data.length * 0.75 > 10e6) bad(`${f.name} is over 10 MB.`);
       f.hit = await spot(f);
     }
+    notShared(files, r.formSet);
     // The real model sees only the name and move-in on file, so it cannot copy scores from the file instead of the forms.
     const onFile = { name: r.name, moveIn: r.moveIn, ...(MOCK && { risks: r.risks }) };
     // Could not be read: remembered, so Today says so until the forms are read or a newer assessment is on file.
@@ -2846,13 +2850,13 @@ async function sendPack(res, me, id) {
   res.writeHead(200, { "content-type": "application/zip", "content-disposition": `attachment; filename="${base.replace(/[^\w .()-]/g, "_")}.zip"` });
   const zip = zipStream(res), cover = [];
   for (const [i, r] of list.entries()) {
-    const rec = fullOf(r, me), secs = wholeFile(rec, { anon: false, today }), folder = `${String(i + 1).padStart(3, "0")} ${safeName(r.name)} (${refOf(r.id)})`, used = new Set();
+    const rec = fullOf(r, me), secs = wholeFile(rec, { anon: false, today, staff: true }), staff = staffFiles(rec).length > 0, folder = `${String(i + 1).padStart(3, "0")} ${safeName(r.name)} (${refOf(r.id)})`, used = new Set();
     const uniq = (p) => { let x = p, k = 2; while (used.has(x.toLowerCase())) x = p.replace(/(\.[^.]*)?$/, (m) => ` (${k++})${m}`); used.add(x.toLowerCase()); return x; };
-    await zip.add(uniq(`${folder}/${safeName(r.name)} - Whole file - ${today}.pdf`), makePdf(wholePdfBlocks(secs, { name: r.name, from: r.moveIn, to: coveredTo(rec, today), by: me.name, when }, makePdf), "Prototype: fictional residents only"));
+    await zip.add(uniq(`${folder}/${safeName(r.name)} - Whole file - ${today}.pdf`), makePdf(wholePdfBlocks(secs, { name: r.name, from: r.moveIn, to: coveredTo(rec, today), by: me.name, when, staff }, makePdf), "Prototype: fictional residents only"));
     await zip.add(uniq(`${folder}/${safeName(r.name)} - Whole file - ${today}.csv`), Buffer.from(wholeCsv(secs), "utf8"));
     let files = 0;
     const docs = [...formFiles(r).map((f) => ({ ...f, path: join(DATA, "uploads", r.id, f.file) })), ...allProofs(r).filter((p) => p.file && p.uploadedAt).map((p) => ({ ...p, path: join(PROOF_DIR(r.id), p.file) }))];
-    for (const d of docs) if (existsSync(d.path)) { await zip.add(uniq(`${folder}/${safeName(folderName(d.folder ?? "proof", r.formSet))}/${safeName(d.name ?? d.file)}`), readFileSync(d.path)); files++; }
+    for (const d of docs) if (existsSync(d.path)) { await zip.add(uniq(`${folder}/${safeName(folderName(d.folder ?? "proof", r.formSet))}/${d.staff ? `${STAFF_LABEL} - ` : ""}${safeName(d.name ?? d.file)}`), readFileSync(d.path)); files++; }
     const t = tenantState(q, evs, r.id);
     cover.push([String(i + 1), r.name, refOf(r.id), propOf(r)?.managingAgent || NO_AGENT, r.room ?? "", t.submitted ? "Sent" : q.wants.every((k) => t.items[k]) ? "Ready" : "Not ready",
       t.readyMark ? `${t.readyMark.at.slice(0, 10)} by ${t.readyMark.by}` : "", `Whole file PDF and spreadsheet, ${files} document${files === 1 ? "" : "s"} and proof${files === 1 ? "" : "s"}`, (t.readyMark?.gaps ?? []).join(" ") || "Nothing flagged"]);

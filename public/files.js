@@ -134,7 +134,7 @@ export function fileBrowser(el, { residents, load, resident = null, folder = nul
     return `<div class="fi" role="option" tabindex="-1" aria-selected="false" data-k="${esc(idOf(it))}" title="${esc(it.name)}">
       <span class="fi-tick" aria-hidden="true">${icon("check", 16)}</span>${fileIcon(k)}
       <span class="fi-name">${esc(it.name)}</span>
-      <span class="fi-meta">${st.res ? "" : `<span>${esc(it.r.name)}</span>`}<span>${esc(folderName(it.folder, it.r.formSet))}</span>${it.known ? `<span>${esc(knownName(it))}</span>` : ""}<span>${esc(nice(when(it)))}</span><span class="fi-state ${s}">${s === "Verified" ? icon("verified", 14) : s === "Changed" ? icon("warn", 14) : ""}${s}</span></span></div>`;
+      <span class="fi-meta">${st.res ? "" : `<span>${esc(it.r.name)}</span>`}<span>${esc(folderName(it.folder, it.r.formSet))}</span>${it.known ? `<span>${esc(knownName(it))}</span>` : ""}${it.staff ? `<span class="pill AMBER">Staff only</span>` : ""}<span>${esc(nice(when(it)))}</span><span class="fi-state ${s}">${s === "Verified" ? icon("verified", 14) : s === "Changed" ? icon("warn", 14) : ""}${s}</span></span></div>`;
   };
 
   function sync() {
@@ -166,7 +166,7 @@ export function fileBrowser(el, { residents, load, resident = null, folder = nul
     box.innerHTML = `<div class="row between"><h2>Details</h2>${closeBtn}</div>
       ${picked.length > 1 ? `<div class="muted">${picked.length} files selected. Showing the last one you picked.</div>` : ""}
       <div class="fd-head">${fileIcon(kindOf(it), 32)}<b>${esc(it.name)}</b></div>
-      <dl class="dl"><dt>Resident</dt><dd><a href="#/residents/${esc(it.r.id)}/files">${esc(it.r.name)}</a></dd><dt>Folder</dt><dd>${esc(folderName(it.folder, it.r.formSet))}</dd>${it.known ? `<dt>Form</dt><dd>${esc(knownName(it))}</dd>` : ""}
+      <dl class="dl"><dt>Resident</dt><dd><a href="#/residents/${esc(it.r.id)}/files">${esc(it.r.name)}</a></dd><dt>Folder</dt><dd>${esc(folderName(it.folder, it.r.formSet))}</dd>${it.known ? `<dt>Form</dt><dd>${esc(knownName(it))}</dd>` : ""}${it.staff ? `<dt>Who can see it</dt><dd><b>Staff only.</b> Never show it or give it to ${esc(it.r.name.split(" ")[0])}.</dd>` : ""}
         <dt>Uploaded</dt><dd>${it.uploadedAt ? `${esc(at(it.uploadedAt))} by ${esc(it.by)}` : it.isForm ? `${esc(nice(it.date))} (signed form)` : `Listed on file ${esc(nice(it.date))}, no upload record`}</dd>
         <dt>Fingerprint</dt><dd>${it.isForm ? `<span class="muted">Not fingerprinted (signed form, ${esc(it.status.toLowerCase())})</span>` : fingerprint(it)}</dd>
         <dt>Proves</dt><dd>${s ? `<a href="#/visit/${esc(it.r.id)}/${esc(s.id)}">${esc(nice(s.date))}: ${esc(s.title)}</a><br><span class="muted">${esc(s.outcomeText || s.outcome)}</span>` : it.risk ? `Progress on ${esc(it.risk)}` : `<span class="muted">Not linked to a session yet</span>`}${tagsLine(it) ? `<br>${esc(tagsLine(it))}` : ""}</dd></dl>

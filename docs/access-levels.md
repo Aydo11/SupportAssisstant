@@ -34,7 +34,8 @@ cancelled, and it is logged. *Other option:* workers see every file in their tea
 | Session drafts (autosaved typing before the note is signed) | ✅ own + picked up | ✅ team | ✅ | ❌ | ❌ | ✅ |
 | Book the next visit (day and time) | ✅ own + picked up | ✅ team | ❌ | ❌ | ❌ | ✅ |
 | Proofs, photos, form files (downloads) | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ (logged) |
-| A provider's own forms (such as Dawson's): fill in, sign, save as a zip | ✅ | ✅ | read only | ❌ | ❌ | ✅ |
+| A provider's own forms (Dawson, Windrush, Concept): fill in, sign, save as a zip | ✅ | ✅ | read only | ❌ | ❌ | ✅ |
+| The letter that ends a licence | ❌ | ✅ | read only | ❌ | ❌ | ✅ |
 | Audits: run a file audit, day audit, worker audits | ❌ see their own worker audit and today's list | ✅ team | ✅ all | 👁 counts only | 👁 counts only | ✅ |
 | Staff action plans (from a worker audit; send, track, sign off) | 👁 own: mark actions done with a note | ✅ team: make, send, sign off | ✅ all | ❌ | ❌ | ✅ all, + all-staff summary |
 | Audit results (score, RAG) | ✅ | ✅ | ✅ | 👁 score and RAG, not the written findings | 👁 anonymised (Governance) | ✅ |

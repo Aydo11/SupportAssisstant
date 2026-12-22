@@ -1,5 +1,5 @@
 // File metadata shared by the server, the browser and the tests. Pure functions, no DOM.
-import { TYPES, READ_TYPES, savedType, formLabel } from "./formtypes.js";
+import { TYPES, READ_TYPES, savedType, formLabel, builtIn, DEFAULT_SETS } from "./formtypes.js";
 // One folder per form type. Old folder names ("SD-9", "Proofs") still map to theirs.
 export const FOLDERS = Object.keys(TYPES);
 export const folderName = (k, set) => (k === "proof" ? "Proofs" : formLabel(k, set));
@@ -9,6 +9,17 @@ export const DOCX = "application/vnd.openxmlformats-officedocument.wordprocessin
 export const fileType = (f) => f.type || (/\.docx$/i.test(f.name) ? DOCX : "");
 // "Concept Housing SD-9, Your Risk Assessment": which provider's form a file was recognised as (formpack.js).
 export const knownName = (f) => (f.known ? `${f.known.provider} ${f.known.code}, ${f.known.title}` : "");
+
+// A form for staff eyes only: marked when it was recognised, or its name says so ("staff only", or its code when the words were not recognised). It is never proof of a session
+// and never goes in a copy for the resident. One code can be another provider's ordinary form, so the resident's own set is read first.
+export function staffOnly(f, set) {
+  const name = String(f.name ?? ""), code = (c) => builtIn(set, c) ?? Object.keys(DEFAULT_SETS).map((id) => builtIn(id, c)).find((x) => x?.staff);
+  return !!f.staff || /staff[\W_]*(?:eyes[\W_]*)?only/i.test(name) || !f.known && [...name.matchAll(/(?<![a-z0-9])[a-z]{2}[-_ ]?\d+(?!\d)/gi)].some(([c]) => !!code(c)?.staff);
+}
+export const STAFF_LABEL = "STAFF ONLY";
+// The same resident without those files: what any copy is made from, unless staff ask for the staff copy.
+export const noStaffFiles = (r) => ({ ...r, proofs: (r.proofs ?? []).filter((f) => !f.staff), files: (r.files ?? []).filter((f) => !f.staff) });
+export const staffFiles = (r) => [...(r.files ?? []), ...(r.proofs ?? [])].filter((f) => f.staff);
 
 // Move and link never touch the file itself: each is stored as an event (who, when) and the latest one wins,
 // so the full history stays on record.

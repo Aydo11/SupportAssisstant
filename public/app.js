@@ -69,6 +69,7 @@ import { guidedPage } from "/guided.js";
 import { riskSuggestHtml, riskHistoryHtml, riskEditWire } from "/riskview.js";
 import { provFormsList, provFormPage, provPackPage, formWordsCard, formPackCard } from "/provformsview.js";
 import { specsFor, useSpecs } from "/provforms.js";
+import { staffFiles, STAFF_LABEL } from "/filemeta.js";
 import { formLabel, codeFor, typeName, savedType, useFormSets, formSets, READ_TYPES } from "/formtypes.js";
 import { formCodesCard } from "/formsettings.js";
 import { rmsStepsCard } from "/rmssteps.js";
@@ -645,22 +646,25 @@ async function visit(id, noteId) {
 }
 
 // ---------- Evidence pack for BCC: every session in date order with its proof, printable ----------
-async function evidence(id) {
+async function evidence(id, staff = false) { // staff: the staff copy, the only one that lists staff-only documents
   await load();
   const r = find(id), today = dayFor(r), list = sessions(r).sort((a, b) => a.date.localeCompare(b.date));
   const qs = quarters(r.moveIn, today).map((q) => ({ ...q, ...contactCounts(r, q.start, q.end) }));
   const won = list.filter((s) => s.outcome === "Outcome achieved");
-  const forms = r.proofs.filter((p) => p.form); // a provider's own forms belong to no session, so they have their own list
+  const hush = user().role === "rsl" ? [] : staffFiles(r), forms = r.proofs.filter((p) => p.form && !p.staff); // a provider's own forms belong to no session, so they have their own list
   app.innerHTML = `<div class="rc-page rc-ev"><a class="back no-print" href="#/residents/${id}/sessions">${icon("back", 20)} ${esc(r.name)}: sessions</a>
-  ${rcHead(`Evidence pack · ${esc(nice(today))}`, esc(r.name), { lede: `${esc(r.room)} · key worker ${esc(workerLabel(r))} · moved in ${esc(nice(r.moveIn))}${r.archived ? ` · moved out ${esc(nice(r.archived.date))}` : ""} · fictional prototype data`, acts: `<div class="row no-print"><button class="btn ghost" id="csv">${icon("download", 20)} Download CSV</button><button class="btn" id="pdf">${icon("pdf", 20)} Download PDF</button></div>` })}
+  ${rcHead(`Evidence pack${staff ? ", STAFF COPY" : ""} · ${esc(nice(today))}`, esc(r.name), { lede: `${esc(r.room)} · key worker ${esc(workerLabel(r))} · moved in ${esc(nice(r.moveIn))}${r.archived ? ` · moved out ${esc(nice(r.archived.date))}` : ""} · fictional prototype data`, acts: `<div class="row no-print"><button class="btn ghost" id="csv">${icon("download", 20)} Download CSV</button><button class="btn" id="pdf">${icon("pdf", 20)} Download PDF</button></div>` })}
+  ${hush.length ? `<label class="check no-print"><input type="checkbox" id="ev-staff"${staff ? " checked" : ""}><span>Make a staff copy, with ${hush.length} staff-only document${hush.length === 1 ? "" : "s"} listed. <b>Never give it to ${esc(first(r))}.</b></span></label>` : ""}
+  ${staff ? `<div class="card warn"><h2>${STAFF_LABEL}: documents never shown to ${esc(first(r))}</h2>${hush.map((p) => `<div>• ${esc(p.name)} <span class="muted">(${esc(nice(p.uploadedAt ?? p.date))}${p.by ? `, ${esc(p.by)}` : ""})</span></div>`).join("")}</div>` : ""}
   <div class="card"><h2>Contact each quarter</h2><div class="scroll"><table class="tbl rc-qtbl"><tr><th>Quarter</th><th>Dates</th><th>Meetings</th><th>Calls</th><th>Missed</th></tr>${qs.map((q) => `<tr><td>Q${q.q}</td><td>${esc(nice(q.start))} to ${esc(nice(q.end))}</td><td>${q.meet}</td><td>${q.calls}</td><td>${q.missed}</td></tr>`).join("")}</table></div></div>
   ${forms.length ? `<div class="card"><h2>${esc(r.provider || "Provider")} forms on file (${forms.length})</h2>${forms.map((p) => `<div>• ${esc(p.name)} <span class="muted">(${p.sha256 ? `SHA-256 ${p.sha256.slice(0, 12)}…, ` : ""}${esc(at(p.uploadedAt))}, ${esc(p.by)})</span></div>`).join("")}</div>` : ""}
   <div class="rc-two"><div class="rc-side"><div class="card"><h2>Outcomes achieved (${won.length})</h2>${won.map((s) => `<div>• ${esc(nice(s.date))}: ${esc(s.outcomeText || s.title)} <span class="muted">(${s.proofs.length ? s.proofs.map((p) => esc(p.name)).join(", ") : esc(s.proof || "proof noted")})</span></div>`).join("") || `<div class="muted">None with proof yet.</div>`}</div></div>
   <div class="card rc-main"><h2>All sessions <span class="count">${list.length}</span></h2>${list.map((s) => `<div class="ev"><div class="row between"><b>${esc(nice(s.date))} · ${esc(s.title)}</b>${outPill(s.outcome)}</div><div class="muted">${esc(s.type)} · ${esc(s.worker)}${s.risk ? ` · ${esc(s.risk)}` : ""}${s.late ? " · written late" : ""}</div><div>${esc(s.text)}</div>
     ${s.lateEntries.map((l) => `<div class="late"><b>LATE ENTRY ${esc(nice(l.date))}, ${esc(l.author)}:</b> ${esc(l.text)} <span class="muted">(${esc(l.reason)})</span></div>`).join("")}
     <div class="muted">Proof: ${s.proofs.length ? s.proofs.map((p) => `${esc(p.name)}${p.sha256 ? ` (SHA-256 ${p.sha256.slice(0, 12)}…, ${esc(at(p.uploadedAt))}, ${esc(p.by)})` : ""}`).join("; ") : esc(s.proof || "none")}</div></div>`).join("") || `<div class="muted">No sessions yet. They show here once signed.</div>`}</div></div></div>`;
-  app.querySelector("#pdf").onclick = () => downloadPdf(`${r.name} - Evidence pack - ${today}`, htmlToBlocks(app), "Prototype: fictional data");
-  app.querySelector("#csv").onclick = () => downloadCsv(`${r.name} - Evidence pack - ${today}`, htmlToBlocks(app));
+  app.querySelector("#pdf").onclick = () => downloadPdf(`${r.name} - Evidence pack${staff ? " - STAFF COPY" : ""} - ${today}`, htmlToBlocks(app), "Prototype: fictional data");
+  app.querySelector("#csv").onclick = () => downloadCsv(`${r.name} - Evidence pack${staff ? " - STAFF COPY" : ""} - ${today}`, htmlToBlocks(app));
+  if (hush.length) app.querySelector("#ev-staff").onchange = (e) => evidence(id, e.target.checked).then(() => app.querySelector("#ev-staff").focus());
 }
 
 // ---------- Resident page: header with one main button, then a few tabs (profiletabs.js); details in the side panel ----------
