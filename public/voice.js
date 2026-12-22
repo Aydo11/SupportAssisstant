@@ -77,7 +77,7 @@ export function readBack(note, steps = [], { first = "you", worker = "", input =
     did && { label: "What we did", text: did },
     own && { label: "What you did", text: own },
     came && { label: "What came of it", text: came },
-    ...steps.filter((x) => x?.text).map((x) => ({ label: "What's next", text: `${toYou(firstSentence(x.text, 200), first)}${who(x.who) ? `. Who: ${who(x.who)}` : ""}${x.due ? `. By: ${dayName(x.due)}` : ""}` })),
+    ...steps.filter((x) => x?.text).map((x) => ({ label: "What's next", text: `${toYou(firstSentence(x.text, 200), first).replace(/\.$/, who(x.who) || x.due ? "" : ".")}${who(x.who) ? `. Who: ${who(x.who)}` : ""}${x.due ? `. By: ${dayName(x.due)}` : ""}` })),
   ].filter((l) => l && !STAFF_ONLY.test(l.text));
 }
 // Never read out to them: risk scores, the risk assessment, safeguarding and form codes are for staff (the note keeps them).

@@ -50,7 +50,7 @@ test("how they felt it went is their words, beside the worker's view", () => {
 
 test("read-back is made from the note's sections, in plain lines; a change asked for blocks signing until made", () => {
   const note = { sections: [{ heading: "What we did", text: "Focus: Money. Casey chose it (the resident's choice). We read the gas letter together and rang the supplier. They agreed a plan." }, { heading: "What came out of it", text: "A payment plan of £5 a week." }, { heading: "What changed", text: 'Casey said: "I feel better"' }] };
-  const lines = readBack(note, [{ text: "Casey to post the form", who: "Casey", due: "2026-12-18" }, { text: "Send Casey's letter to the council", who: "Jo Bloggs" }], { first: "Casey", worker: "Jo Bloggs", input: { residentDid: "Casey dialled the number and gave their reference." } });
+  const lines = readBack(note, [{ text: "Casey to post the form.", who: "Casey", due: "2026-12-18" }, { text: "Send Casey's letter to the council", who: "Jo Bloggs" }], { first: "Casey", worker: "Jo Bloggs", input: { residentDid: "Casey dialled the number and gave their reference." } });
   assert.deepEqual(lines.map((l) => l.label), ["What we did", "What you did", "What came of it", "What's next", "What's next"]);
   assert.equal(lines[0].text, "We read the gas letter together and rang the supplier.");
   assert.equal(lines[3].text, "Post the form. Who: you. By: Friday 18 December");

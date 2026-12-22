@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { noteParts, noteHtml, missing, ready, threadHtml, whenLine } from "./public/talk.js";
+import { noteParts, noteHtml, missing, missHtml, ready, threadHtml, whenLine } from "./public/talk.js";
 
 const steps = [{ title: "Look back" }, { title: "Fill in the form" }, { title: "Agree" }];
 const tasks = [{ id: "s0", kind: "step", i: 0, title: "Look back" }, { id: "q0", kind: "ask", title: "How did it go?" }, { id: "s1", kind: "step", i: 1, title: "Fill in the form", focus: true },
@@ -86,4 +86,8 @@ test("a question gone past is listed and keeps the note from saying ready; the c
 test("the check page keeps file names, prices and times whole when it splits a note into sentences", () => {
   const src = readFileSync(new URL("./public/app.js", import.meta.url), "utf8"), re = src.match(/String\(s\.text\)\.trim\(\)\.split\(\/(.+?)\/\)\.map/)[1];
   assert.deepEqual("Robin weekly budget.png (saved to Proofs). Paid £4.50 at 10.30. Robin said \"yes.\" Done".split(new RegExp(re)), ["Robin weekly budget.png (saved to Proofs).", "Paid £4.50 at 10.30.", "Robin said \"yes.\"", "Done"]);
+});
+
+test("the missing line keeps the resident's capital letter", () => {
+  assert.match(missHtml({ k: "words", title: "What Robin said", ask: "Ask." }), /Still missing: what Robin said\./);
 });
