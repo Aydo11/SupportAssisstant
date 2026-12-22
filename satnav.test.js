@@ -30,3 +30,10 @@ test("help for next time is less after it went well, smaller after it didn't, an
   assert.match(nextHelp("tried", "Robin", x.title)[0][2], /^Try a smaller part/);
   for (const how of ["declined", "skipped", undefined]) assert.deepEqual(nextHelp(how, "Robin", x.title), []);
 });
+
+test("each part shows its own help from the guide: why, then a tip each, then what to expect, and gaps in plain words", () => {
+  const y = navTurns({ title: "Rent", say: "Hi", why: "It keeps the home.", tips: ["Go slowly", ""], expect: "A few minutes.", together: ["Look", "Mark it as [NOT GIVEN]", "Agree"] });
+  assert.deepEqual(y.map((z) => z.help ?? null), [["Why this matters", "It keeps the home."], ["Tip", "Go slowly"], ["What to expect", "A few minutes."], null, null]);
+  assert.equal(y[2].now, "Mark it as “not known yet”");
+  assert.equal(navTurns({ title: "Rent" })[0].help, null);
+});

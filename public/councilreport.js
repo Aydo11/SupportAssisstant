@@ -9,6 +9,7 @@ import { reviewQuarters } from "./review.js";
 import { stopsFor } from "./journey.js";
 import { folderName, noStaffFiles } from "./filemeta.js";
 import { current, statusOf } from "./materialstore.js";
+import { stepEvents, independence, independenceLine } from "./outcomes.js";
 
 const day = (iso) => new Date(`${iso.slice(0, 10)}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).replace(",", "");
 const uk = (iso) => (iso ? iso.slice(0, 10).split("-").reverse().join("/") : "");
@@ -29,10 +30,21 @@ export function gapsIn(r, list, from, to) {
 
 // The worker's words for a concern can turn up in a title, a result or a next step too: any line that has them is left out.
 const holds = (s, text) => !!has(s.safeguardingNote) && String(text ?? "").toLowerCase().includes(has(s.safeguardingNote).toLowerCase().replace(/[.!?]+$/, ""));
+// What they said, word for word, from every visit covered: the boxes that hold only their exact words, and in older notes only what the
+// note says they said. Any other quote in a note may be a form's name or someone else's words, so it is not put down as theirs.
+export function ownWordsIn(r, list) {
+  const first = r.name.split(" ")[0], raw = new Map((r.notes ?? []).map((n) => [n.id, n])), split = (x) => [...String(x ?? "").matchAll(/["“]([^"“”]+)["”]/g)].map((m) => m[1]), whole = (x) => (split(x).length ? split(x) : [x]);
+  const said = new RegExp(`(?:^|[^\\p{L}])${first.replace(/[^\p{L}\p{N}]/gu, "\\$&")} said:? ((?:["“][^"“”]+["”]\\s*)+)`, "gu");
+  return list.filter((s) => s.type !== "Missed" && !hasConcern(r, s)).flatMap((s) => {
+    const n = raw.get(s.id) ?? {}, mine = [...whole(n.words), ...whole(n.wentWell), ...whole(n.felt?.words), ...[n.text, n.rms?.details].flatMap((x) => [...String(x ?? "").matchAll(said)].flatMap((m) => split(m[1])))].map(has).filter((x) => x && !holds(s, x));
+    const key = (x) => x.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+    return mine.filter((x, i) => mine.findIndex((y) => key(y) === key(x)) === i).map((text) => ({ date: s.date, text, about: has(s.goal) || s.risks.join("; ") || s.supportType, worker: s.worker }));
+  });
+}
 // One visit in full: the signed full note's own paragraphs when it has one, else every fact the note holds.
 function visit(r, s) {
-  const f = noteFacts(s), kind = noteKind(s), concern = hasConcern(r, s, f), out = [{ h2: `${day(s.date)}: ${(!holds(s, s.title) && has(s.title)) || s.supportType}`, band: "soft" }];
-  const say = (label, text) => has(text) && !holds(s, text) && out.push({ p: label, bold: true, keep: true }, { p: has(text) });
+  const f = noteFacts(s), kind = noteKind(s), concern = hasConcern(r, s, f), out = [{ visit: (!holds(s, s.title) && has(s.title)) || s.supportType, date: day(s.date), tag: s.type === "Missed" ? "Did not happen" : s.outcome, good: s.outcome === "Outcome achieved" }];
+  const say = (label, text) => has(text) && !holds(s, text) && out.push({ fact: label, text: has(text) });
   out.push({ p: [s.mode, s.start && s.end ? `${s.start} to ${s.end}` : "", f.duration, f.where, `with ${s.worker}`].filter(Boolean).join(" · "), muted: true });
   if (s.type === "Missed") { say("Visit that did not happen", s.text); return [...out, ...late(s, concern)]; }
   const missing = [];
@@ -85,9 +97,10 @@ export function councilReport(r, { from = "", to = "", noteId = "", by = "", tod
   const support = list.filter((s) => s.kind === "support" && s.type !== "Missed"), missed = list.filter((s) => s.type === "Missed"), other = list.length - support.length - missed.length;
   const timed = support.map((s) => noteFacts(s).mins || +s.rms?.duration || 0).filter(Boolean), mins = timed.reduce((a, b) => a + b, 0), proved = support.filter((s) => s.hasProof), gaps = one ? [] : gapsIn(r, list, start, end);
   const concerns = list.filter((s) => hasConcern(r, s)).length, was = Object.fromEntries((r.baseline ?? []).map((b) => [b.name, b.score])), goals = goalsOf(r);
-  const blocks = [{ h1: `Support record for the council: ${r.name}` },
-    { p: one ? `Visit on ${day(start)}` : `${day(start)} to ${day(end)}`, bold: true },
-    { p: `Prepared by ${by} on ${day(today)}. Made from the signed support notes on file; nothing was added or changed. Where something was not written down at the time, this report says so.`, muted: true },
+  const quotes = ownWordsIn(r, list), first = r.name.split(" ")[0], ind = !one && end === today ? independence(stepEvents(r), today, 8) : null;
+  const blocks = [{ h1: `Support record for the council: ${r.name}`, cover: [one ? `Visit on ${day(start)}` : `${day(start)} to ${day(end)}`, `Prepared by ${by} on ${day(today)}`, "Made from the signed support notes on file. Nothing was added or changed.", "Where something was not written down at the time, this report says so."] },
+    ...(one || !list.length ? [] : [{ tiles: [[support.length, support.length === 1 ? "support session" : "support sessions"], [timed.length ? `${Math.floor(mins / 60)} h ${mins % 60} m` : "Not recorded", timed.length ? "support time recorded" : "session lengths"], [`${proved.length} of ${support.length}`, "sessions with proof on file"], [missed.length, missed.length === 1 ? "visit did not happen" : "visits did not happen"]] },
+      ...(quotes.length ? [{ p: `The last thing ${first} is quoted as saying`, bold: true, keep: true }, { quote: quotes.at(-1).text, from: `${first}, ${day(quotes.at(-1).date)}` }] : []), { p: "What is in this report", bold: true, keep: true }, { toc: [] }, { p: "How to read each visit", bold: true, keep: true }, { fact: "Outcome achieved", text: "The result was reached and there is proof on file." }, { fact: "In progress", text: "Work was done, with proof, but the result was not reached yet." }, { fact: "Talk only", text: "Support was given but there is no proof on file for it." }, { page: true }]),
     { h2: "About the resident", band: true }, { table: [["Detail", "On file"], ["Name", r.name], ["Date of birth", uk(r.dob) || "Not recorded"], ["Address", has(r.room).includes(has(r.property)) && has(r.room) ? r.room : [r.room, r.property].filter(has).join(", ") || "Not recorded"], ["Moved in", uk(r.moveIn) || "Not recorded"], ["Support worker", r.worker || "Not recorded"], ["Housing Benefit claim from", uk(r.hbClaim?.from) || "Not recorded"]], widths: [170, 329] }];
   if (has(r.summary)) blocks.push({ p: "Background", bold: true }, { p: r.summary });
   if (!one) {
@@ -96,14 +109,17 @@ export function councilReport(r, { from = "", to = "", noteId = "", by = "", tod
       ["Sessions with proof on file", `${proved.length} of ${support.length}`], ["Written up on the day", `${support.filter((s) => s.onTheDay).length} of ${support.length}`]], widths: [230, 269] },
       { p: gaps.length ? `Gaps of more than ${many(contactEvery(r), "day")} with no contact recorded: ${gaps.map((g) => `${uk(g.from)} to ${uk(g.to)} (${g.days} days)`).join("; ")}.` : `No gap of more than ${many(contactEvery(r), "day")} between contacts.` });
   }
-  blocks.push({ h2: "Needs and risks", band: true }, r.risks?.length ? { table: [["Need or risk", "At the start (out of 10)", "Now (out of 10)"], ...r.risks.map((k) => [k.name, was[k.name] == null ? "Not recorded" : String(was[k.name]), String(k.score)])], widths: [239, 140, 120] } : { p: "No risk assessment is on file." }, ...(r.risks?.length ? [{ p: "10 is the highest risk.", muted: true }, ...(one ? [] : riskRows(r, today).flatMap(([name, , , plan, agreed, due]) => [{ p: `${name}: how it is managed`, bold: true, keep: true }, { p: `${({ "Not needed": "Low risk: no plan needed.", "NO PLAN: needed for a risk of 5 or more": "No plan on file yet. One is needed for a risk of 5 or more.", "Plan agreed (text not on file)": "A plan was agreed, but its words are not in Pathway." })[plan] ?? plan}${agreed ? ` Agreed ${agreed}. Review due ${due}.` : ""}` }]))] : []));
+  blocks.push({ h2: "Needs and risks", band: true }, ...(r.risks?.length ? [{ p: "Lower is better. 10 is the highest risk.", muted: true }, { bars: r.risks.map((k) => [k.name, was[k.name] ?? null, k.score]) }, ...(ind?.enough ? [{ p: `Counted from signed notes: ${independenceLine(first, ind)}` }] : [])] : [{ p: "No risk assessment is on file." }]), ...(r.risks?.length ? [...(one ? [] : riskRows(r, today).flatMap(([name, , , plan, agreed, due]) => [{ p: `${name}: how it is managed`, bold: true, keep: true }, { p: `${({ "Not needed": "Low risk: no plan needed.", "NO PLAN: needed for a risk of 5 or more": "No plan on file yet. One is needed for a risk of 5 or more.", "Plan agreed (text not on file)": "A plan was agreed, but its words are not in Pathway." })[plan] ?? plan}${agreed ? ` Agreed ${agreed}. Review due ${due}.` : ""}` }]))] : []));
   blocks.push({ h2: "Support plan goals", band: true }, ...(goals.length ? goals.map((g) => ({ p: `- ${g}` })) : [{ p: "No support plan goals are on file." }]));
   if (!one && r.roadmap) blocks.push({ h2: "Support plan, week by week", band: true }, { p: "The plan the resident is on now.", muted: true }, { table: [["Week", "Dates", "Focus and aim", "Where it is"], ...stopsFor(r, today).map((w) => [String(w.week), `${uk(w.from)} to ${uk(w.to)}`, [w.title, w.outcome].filter(has).join(": "), STOP[w.state] ?? w.state])], widths: [40, 130, 209, 120] });
   const reviews = one ? [] : reviewQuarters(r, today).filter((q) => q.review || q.status === "overdue");
   if (reviews.length) blocks.push({ h2: "Quarterly reviews", band: true }, { table: [["Quarter", "Dates", "Status", "Risk scores"], ...reviews.map((q) => [`Q${q.q}`, `${uk(q.start)} to ${uk(q.end)}`, q.review ? `Signed by ${q.review.signedBy}` : "Overdue: not done yet", (q.review?.risks ?? []).map((k) => `${k.name} ${k.before} to ${k.now}`).join("; ") || "Not recorded"])], widths: [50, 130, 139, 180] });
   if (!one && proved.some((s) => s.outcome === "Outcome achieved")) blocks.push({ h2: "Results with proof", band: true }, { table: [["Date", "What came out of it", "Proof on file"], ...proved.filter((s) => s.outcome === "Outcome achieved").map((s) => [uk(s.date), holds(s, `${s.outcomeText} ${s.title}`) ? "See the visit" : has(s.outcomeText) || s.title, hasConcern(r, s) ? "On record" : s.proofs.map((p) => p.name).join("; ") || s.proof || "Named in the note"])], widths: [70, 229, 200] });
+  if (quotes.length) blocks.push({ h2: `In ${first}'s own words (${quotes.length})`, band: true }, { p: `Everything ${first} is quoted as saying at these visits, word for word as it was written down. Words from a visit with a safeguarding concern are left out.`, muted: true }, { table: [["Date", `What ${first} said`, "About", "Written down by"], ...quotes.map((q) => [uk(q.date), `"${q.text}"`, q.about, q.worker])], widths: [64, 245, 105, 85] });
   blocks.push({ h2: one ? "The visit in detail" : `Every visit in detail (${list.length})`, band: true }, ...(list.length ? list.flatMap((s) => visit(r, s)) : [{ p: "No visits are on file for these dates." }]));
   if (docs.length) blocks.push({ h2: `Documents sent with this report (${docs.filter((d) => !d.note).length})`, band: true }, { p: "The numbers match the file names in the Documents folder.", muted: true }, { table: [["No.", "Document", "Type", "Date"], ...docs.map((d, i) => [String(i + 1), `${d.name}${d.note ? ` (${d.note})` : ""}`, d.kind, uk(d.date) || "Not recorded"])], widths: [35, 244, 140, 80] });
   blocks.push({ h2: "Checked before sending", band: true }, { table: [["Role", "Name", "Signature", "Date"], ["Support worker\n ", "", "", ""], ["Manager\n ", "", "", ""]], widths: [110, 140, 160, 89] });
+  const toc = blocks.find((b) => b.toc);
+  if (toc) toc.toc = blocks.filter((b) => b.h2 && b.band === true).map((b, i) => { b.mark = `s${i}`; b.gap = 6; return [b.h2, b.mark]; });
   return { blocks, count: list.length, concerns, thin: support.filter((s) => !has(s.rms?.details)).length, from: start, to: end };
 }

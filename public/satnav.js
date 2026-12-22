@@ -1,11 +1,13 @@
 // Today's focus, one instruction at a time (liveview.js): what to say, then each part to do together, then how it went.
 // Pure. The turns come from the step the guide already has, so nothing is made up; ticks and results save where they always did.
-const t = (x) => String(x ?? "").trim();
+const t = (x) => String(x ?? "").trim().replace(/\[NOT GIVEN\]/gi, "“not known yet”"); // the AI's marker for a gap, in plain words
 // The panel already says "What to say": a line that is only Say: "..." loses the word, never what is inside the quotes.
 const plain = (s) => t(s).replace(/^(?:say|ask):?\s*["“]([^"“”]+)["”]$/i, "“$1”");
+// help: why this step matters on the first screen, then one tip a part, then what to expect: the guide's own words, on the screen where they are needed.
+const helpFor = (x, i) => { const tips = (x.tips ?? []).map(t).filter(Boolean); return tips[i] ? ["Tip", tips[i]] : i === tips.length && t(x.expect) ? ["What to expect", t(x.expect)] : null; };
 export const navTurns = (x = {}) => [
-  { k: "say", now: t(x.title), say: plain(x.say || x.do || x.show), sub: x.say ? t(x.do) : "" },
-  ...(x.together ?? []).map((y, i) => ({ k: "do", i, now: t(y) })).filter((y) => y.now),
+  { k: "say", now: t(x.title), say: plain(x.say || x.do || x.show), sub: x.say ? t(x.do) : "", help: t(x.why) ? ["Why this matters", t(x.why)] : null },
+  ...(x.together ?? []).map((y, i) => ({ k: "do", i, now: t(y), help: helpFor(x, i) })).filter((y) => y.now),
   { k: "went", now: "How did it go?" }];
 // Where this step is up to: the turn saved in the draft, or the last one when it already has a result (set in the other look).
 export function navOf(x, live = {}, i = 0) {

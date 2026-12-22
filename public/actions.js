@@ -420,7 +420,7 @@ export function councilDialog(r, noteId = "") {
   const d = Object.assign(document.createElement("dialog"), { className: "chat-dialog" }), today = new Date().toISOString().slice(0, 10), first = r.name.split(" ")[0];
   const back = (m) => { const x = new Date(`${today}T12:00:00Z`); x.setUTCMonth(x.getUTCMonth() - m); return x.toISOString().slice(0, 10); };
   d.setAttribute("aria-labelledby", "cr-h");
-  d.innerHTML = `<form method="dialog" class="stack"><h2 id="cr-h">Detailed summary for the council</h2><div class="muted">A full PDF made from ${esc(first)}'s signed notes: needs, risks, plan, results, proof and every visit in detail. The full pack adds the documents.</div>
+  d.innerHTML = `<form method="dialog" class="stack"><h2 id="cr-h">Detailed summary for the council</h2><div class="muted">A full PDF made from ${esc(first)}'s signed notes: needs, risks, plan, results, proof, everything they said in their own words, and every visit in detail. The full pack adds the documents.</div>
     <label for="cr-when">What to cover</label><select id="cr-when">${noteId ? `<option value="one">This visit only</option>` : ""}<option value="all">Everything since ${esc(first)} moved in</option><option value="12">The last 12 months</option><option value="3">The last 3 months</option><option value="pick">Choose the dates</option></select>
     <div class="row wrap" id="cr-dates" hidden><label>From <input type="date" id="cr-from" value="${back(3)}" max="${today}"></label><label>To <input type="date" id="cr-to" value="${today}" max="${today}"></label></div>
     <div role="status" id="cr-say"></div>
