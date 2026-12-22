@@ -42,7 +42,7 @@ export function progressPanel(r, { today, canEdit }) {
     ${it.outcomes.length ? `<details><summary>${plural(it.outcomes.length, "outcome")} reached</summary><ul class="rpo-list">${[...it.outcomes].reverse().map((o) => `<li>${esc(o.text)} <a class="muted" href="${noteHref(r)(o.noteId)}">${esc(nice(o.date))}</a></li>`).join("")}</ul></details>` : `<div class="muted">No outcome reached yet.</div>`}</div>`
     : `<div class="pg-item pg-none"><b>${esc(it.name)}</b> <span class="muted">No sessions or steps on this yet.</span></div>`;
   const tree = treeCard(r, parts, canEdit, today);
-  return `${ind}${flagCard}<section class="card" aria-labelledby="pg-items-h"><h2 id="pg-items-h">Each goal and risk</h2>${items.map(itemCard).join("") || `<div class="muted">No risks or goals on file yet.</div>`}</section>${tree}`;
+  return `<div data-sheets></div>${ind}${flagCard}<section class="card" aria-labelledby="pg-items-h"><h2 id="pg-items-h">Each goal and risk</h2>${items.map(itemCard).join("") || `<div class="muted">No risks or goals on file yet.</div>`}</section>${tree}`;
 }
 
 // The tree card: the picture (when on), the same facts as numbers, the on/off switch and the milestones.

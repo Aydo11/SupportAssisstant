@@ -27,13 +27,15 @@ export function keepOff(text, { first = "", staff = [], others = [] } = {}) {
 const sentences = (t) => (String(t ?? "").replace(/\s+/g, " ").match(/(?:"[^"]*"|“[^”]*”|["“”]|[.!?](?!\s|$)|[^.!?"“”])+[.!?]*/g) ?? []).map((x) => x.trim()).filter(Boolean);
 const NEXT = /^(?:the )?next (?:session|visit|contact)\b/i;
 
+// A note with a safeguarding concern: ticked on the note, told to the manager, or flagged.
+export const hasConcern = (r, s, f = noteFacts(s)) => f.safeguarding === "concern" || !!s.managerTold || (r.flags ?? []).some((x) => x.type === "safeguarding" && x.noteId === s.id);
 // { groups: [{ key, heading, lines }], next, leftOut, concern }, or null for a record that is not a signed support session.
 export function residentSummary(r, noteId, { others = [], today = "" } = {}) {
   const n = (r?.notes ?? []).find((x) => x.id === noteId), s = n && sessions(r).find((x) => x.id === noteId);
   if (!s || s.source || s.type === "Missed" || s.kind !== "support" || noteKind(s) !== "support") return null;
   const first = firstOf(r), f = noteFacts(s), who = { first, staff: [n.worker, r.worker], others };
   // A concern can be told in words no list knows, so on such a note nothing written or said is offered at all.
-  const concern = f.safeguarding === "concern" || !!n.managerTold || (r.flags ?? []).some((x) => x.type === "safeguarding" && x.noteId === noteId);
+  const concern = hasConcern(r, s, f);
   let leftOut = 0;
   const ok = (line, whole = line) => (keepOff(line, who) || keepOff(whole, who) ? (leftOut++, false) : true);
   const body = f.did || String(n.text ?? "").split(/\bNext steps?:/)[0];

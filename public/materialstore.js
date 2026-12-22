@@ -93,4 +93,5 @@ export function materialRows(r) {
 export const MATERIAL_COLUMNS = ["Name", "Kind", "Status", "Made by", "Made on", "Label", "Used in a session", "Filled in", "Versions"];
 export const materialExportRows = (r) => (r.materials ?? []).map((m) => { const v = current(m), last = m.used.at(-1);
   return [v.sheet.title || m.name, m.name, m.archived ? `Archived by ${m.archived.by}: ${m.archived.reason}` : statusOf(m) === "completed" ? "Completed" : "Draft", m.createdBy, m.createdAt.slice(0, 10),
-    sourceLabel(v.sheet), last ? (r.notes ?? []).find((n) => n.id === last.noteId)?.date ?? last.at.slice(0, 10) : "No", hasFill(v.fill) || v.proof ? "Yes" : "No", String(m.versions.length)]; });
+    sourceLabel(v.sheet), last ? (r.notes ?? []).find((n) => n.id === last.noteId)?.date ?? last.at.slice(0, 10) : "No", hasFill(v.fill) || v.proof ? "Yes" : "No", String(m.versions.length)]; })
+  .concat((r.sheets ?? []).map((s) => [s.name.replace(/\.pdf$/, ""), "Sheet for the resident to keep", "Saved", s.by, s.at.slice(0, 10), s.language ? `With ${s.language} (translated by AI, not checked)` : "Checked by the worker", "No", "No", String(s.v)]));

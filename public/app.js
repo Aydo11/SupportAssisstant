@@ -76,6 +76,7 @@ import { nextState, NEXT_PILL, madeLine, staleWhy, byHand, HOW_MADE, nextOptions
 const nextPill = (r) => { const k = nextState(r); return k ? `<a class="pill ${k === "ready" ? "GREEN" : "soft"}" href="#/prep/${r.id}">${NEXT_PILL[k]}</a>` : ""; };
 import { livePage } from "/liveview.js";
 import { materialsPanel, materialsWire, materialCounts } from "/materialsview.js";
+import { sheetCards } from "/sheetview.js";
 import { PROFILES, preview as dzPreview, pick } from "/designs.js";
 import { madeFor, refocus } from "/refocus.js";
 import { canGoLive, pickIdeas, placeText, liveSteps, liveTasks, taskOut } from "/live.js";
@@ -489,6 +490,8 @@ function analysisCard(a) {
 
 // ---------- Summary for the resident: on the page after signing and on the visit page ----------
 // Fills el with the card. false when there is nothing to make it from (a missed visit, an import) or the reader does not write in files.
+// The two sheets a resident keeps (sheetview.js): made by the people who support them, seen by every reader.
+const sheetsIn = (el, r) => sheetCards(el, r, { api, toast, canMake: ["worker", "manager", "admin"].includes(user().role) && !r.archived, others: everyone().filter((x) => x.id !== r.id).map((x) => x.name) });
 function residentSummaryIn(el, r, noteId) {
   const x = canAdd() && r && residentSummary(r, noteId, { today: isoToday(), others: everyone().filter((y) => y.id !== r.id).map((y) => y.name) });
   if (!x) return false;
@@ -855,6 +858,7 @@ async function person(id, tab) {
   }
   if (tab === "sessions") sessionsWire(r);
   if (group.key === "materials") materialsWire(app.querySelector("#tab-body"), r, { api, toast, redraw: (k) => (location.hash === `#/residents/${id}/${k}` ? person(id, k) : (location.hash = `#/residents/${id}/${k}`)) });
+  if (!r.agentView) sheetsIn(app.querySelector("#tab-body"), r);
   if (tab === "progress") wireProgress(app, r, { api, toast, fail, redraw: () => person(id, "progress") });
   if (tab === "assistant" && app.querySelector("#asst")) assistantChat(app.querySelector("#asst"), { resident: r, prompts: ["How did the last session go?", "What's overdue?", gone ? "What changed since move-in?" : "Prepare today's session", "What changed since move-in?", "Check the risk assessment: anything missing, out of date or not followed up?"].filter((x, i, a) => a.indexOf(x) === i) });
   if (tab === "wording" && !r.agentView) wireWording(app, residentWording(r, everyone()), { worker: workerLabel(r) });
@@ -2416,6 +2420,7 @@ async function signPart(id) {
         <section class="done-sec"><h3>What happens next</h3><ul class="done-list"><li>Your manager can see the note.</li><li>The next session's questions will be built from this note, for any worker.</li><li>Next steps you agreed are on ${fn}'s plan, with who and by when.</li><li>Signed notes are not changed. A fix is added as a LATE ENTRY, with who and when.</li></ul>
         ${planUpdate ? `<div class="plan-upd">${icon("map", 16)} ${esc(planUpdate)} <a href="#/residents/${id}/plan">See the plan</a></div>` : ""}</section>
         <details class="done-sec rs-fold" hidden><summary><b>Summary for ${fn}</b> <span class="muted">Print it or save it for ${fn} to keep</span></summary><div></div></details>
+        <div data-sheets></div>
         <section class="done-sec" data-no-boxai><label class="label" for="crm">Short summary for the records system (CRM, the same as RMS)</label><textarea id="crm" rows="6">${esc(crmSummary || "")}</textarea><div class="row"><button type="button" class="btn ghost" id="copy">Copy summary</button><a class="btn quiet" href="#/residents/${id}/sessions">See all notes</a></div></section>
         ${rmsCard(rms)}
         <div class="vs-bar" role="group" aria-label="What next"><a class="btn quiet" href="#/today">Back to Today</a><p class="muted"></p><a class="btn vs-go" href="#/prep/${id}">Next week's Get ready ${icon("chevron", 20)}</a></div></div>`;
@@ -2423,7 +2428,7 @@ async function signPart(id) {
       toast("Saved");
       app.querySelector(".done-card h2").focus();
       const rsFold = app.querySelector(".rs-fold"); // the note as signed, read back from the server; it is on the visit page too
-      load().then(() => { rsFold.hidden = !residentSummaryIn(rsFold.querySelector("div"), find(id), noteId); }, () => {});
+      load().then(() => { rsFold.hidden = !residentSummaryIn(rsFold.querySelector("div"), find(id), noteId); sheetsIn(app.querySelector(".done-page"), find(id)); }, () => {});
       const copy = app.querySelector("#copy"), box = app.querySelector("#crm");
       copy.onclick = async () => {
         try { await navigator.clipboard.writeText(box.value); copy.textContent = "Copied"; toast("Copied"); } catch { box.select(); copy.textContent = "Selected: press Ctrl+C"; }
@@ -2796,6 +2801,8 @@ async function settingsPage() {
     <label for="c-ooh">Steps</label><textarea id="c-ooh" rows="5" maxlength="1500">${esc(set.outOfHours ?? "")}</textarea><div class="row"><button class="btn">Save</button></div></form>
   <form class="card" id="oncall-set"><h2>On-call number</h2><div class="muted">Shown on every Session guide, next to 999, so workers know who to ring when they are worried.</div>
     <label for="c-oncall">On-call phone number</label><div class="row"><input id="c-oncall" inputmode="tel" maxlength="20" value="${esc(set.onCall ?? "")}" style="max-width:14em"><button class="btn">Save</button></div></form>
+  <form class="card" id="office-set"><h2>Office number</h2><div class="muted">Printed under "Need help?" on the sheets residents keep. If it is empty, the sheet has a line to write it on.</div>
+    <label for="c-office">Office phone number</label><div class="row"><input id="c-office" inputmode="tel" maxlength="20" value="${esc(set.officePhone ?? "")}" style="max-width:14em"><button class="btn">Save</button></div></form>
   <div class="card" id="ai-costs"><h2>AI costs</h2><div class="muted">Loading…</div></div>`);
   // What the AI cost, worked out from each call's token counts (ai.js costPence). Approximate: the AI account's bill is the true figure.
   api("/api/ai-costs").then((c) => {
@@ -2827,6 +2834,10 @@ async function settingsPage() {
   app.querySelector("#oncall-set").onsubmit = async (e) => {
     e.preventDefault();
     try { await api("/api/settings", { onCall: app.querySelector("#c-oncall").value }); toast("Saved"); } catch (err) { fail(err); }
+  };
+  app.querySelector("#office-set").onsubmit = async (e) => {
+    e.preventDefault();
+    try { await api("/api/settings", { officePhone: app.querySelector("#c-office").value }); toast("Saved"); } catch (err) { fail(err); }
   };
   app.querySelector("#contact-set").onsubmit = async (e) => {
     e.preventDefault();

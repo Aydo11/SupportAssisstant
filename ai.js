@@ -31,6 +31,7 @@ export const MODELS = {
   WELFARE: [HAIKU, "medium"], SORT: [HAIKU, "low"], COLUMNS: [HAIKU, "low"],
   ADVISE: [HAIKU, "low"], // advice as you go in the session: a short suggestion under the instant card; code strips services, numbers and links
   DEEPEN: [HAIKU, "low"], // Write your own: turns a short request into a fuller one in the same box; the worker reads it and presses Build session
+  SHEET: [HAIKU, "low"], // the resident's summary sheet (public/supportsheet.js): rewords a few short lines; code checks each one and keeps its own if one fails
   MUSE: [HAIKU, "low"], // the muse (public/muse.js): 3 short ideas or 2 coaching questions; code checks each one, the worker taps Use
 };
 export const modelFor = (mode, env = process.env) => env[`AI_MODEL_${mode}`]?.trim() || MODELS[mode]?.[0] || DEFAULT_MODEL;
@@ -125,6 +126,7 @@ export const schemas = {
   ADVISE: z.object({ why: z.string(), askNow: z.array(z.string()), doNow: z.array(z.string()), safeguarding: z.boolean(), deeper: z.array(z.object({ text: z.string(), because: z.string(), insert: z.string() })) }),
   // The muse: sparks (ideas with a "because" line and the box they fit) or, for Think it through, coaching questions.
   DEEPEN: z.object({ text: z.string() }),
+  SHEET: z.object({ cards: z.array(z.object({ key: z.string(), line: z.string() })), results: z.array(z.object({ id: z.string(), line: z.string() })), reminders: z.array(z.object({ id: z.string(), line: z.string() })) }),
   MUSE: z.object({ sparks: z.array(z.object({ kind: z.string(), text: z.string(), because: z.string(), box: z.string(), insert: z.string() })), questions: z.array(z.string()) }),
   // "Tell me about the visit": the worker's own account read into the write-up boxes. "" / [] / null for anything not said. Code checks it (public/tell.js).
   TELL: z.object({ contactKind: z.enum(["session", "welfare", "phone", "missed", "noaccess"]), mode: z.string(), where: z.string(), minutes: z.number().nullable(), start: z.string(),
@@ -761,6 +763,11 @@ const mocks = {
   DEEPEN: (ctx) => {
     const said = ctx.match(/<worker_text>\n([\s\S]*?)\n<\/worker_text>/)?.[1] ?? "";
     return { text: `${said.replace(/[.\s]+$/, "")}. [Mock] Why: so they feel ready and in charge of it. Watch for: nerves on the phone; go at their pace and let them lead.` };
+  },
+  // Mock: the lines code made, a little warmer, so the check on each line has something to pass.
+  SHEET: (ctx) => {
+    const get = (k) => JSON.parse(ctx.match(new RegExp(`^${k}: (.*)$`, "m"))?.[1] ?? "[]");
+    return { cards: get("CARDS").map((c) => ({ key: c.key, line: `Well done. ${c.line}` })), results: get("RESULTS").map((x) => ({ id: x.id, line: `You did it: ${x.text}` })), reminders: get("REMINDERS").map((x) => ({ id: x.id, line: x.text })) };
   },
   MUSE: (ctx) => {
     const get = (k) => (ctx.match(new RegExp(`^${k}: (.*)$`, "m"))?.[1] ?? "").trim(), few = (t, n = 7) => t.split(/\s+/).slice(0, n).join(" ").replace(/[.,;:]$/, "");

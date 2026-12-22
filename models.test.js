@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 process.env.MOCK_AI = "1"; // no API key, no real Claude calls
 const { MODELS, DEFAULT_MODEL, modelFor, requestFor, costPence, costSummary, schemas, logUsage, onUsage } = await import("./ai.js");
 
-const used = [...new Set(["server.js", "airoutes.js", "ai.js", "public/guide.js", "public/material.js"].flatMap((f) => [...readFileSync(f, "utf8").matchAll(/ask(?:Ai|Fn)?\("([A-Z]+)"/g)].map((m) => m[1])))];
+const used = [...new Set(["server.js", "airoutes.js", "sheets.js", "ai.js", "public/guide.js", "public/material.js"].flatMap((f) => [...readFileSync(f, "utf8").matchAll(/ask(?:Ai|Fn)?\("([A-Z]+)"/g)].map((m) => m[1])))];
 
 test("every AI job the app asks for has a model and effort in the table, and a schema", () => {
   assert.ok(used.length >= 20, `found only ${used.length} modes`);

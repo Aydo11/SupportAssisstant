@@ -55,7 +55,7 @@ const LABEL = /^(\[[^\]]*\]\s*)?[A-Z][\w' ]{0,25}:\s|\bchose it\b/;
 const firstSentence = (t, max = 160) => { const all = String(t ?? "").replace(/\s+/g, " ").trim().split(/(?<=[.!?])\s+/), s = all.find((x) => !LABEL.test(x)) ?? all[0] ?? ""; return s.length > max ? `${s.slice(0, max).replace(/\s+\S*$/, "")}…` : s; };
 const dayName = (iso) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 // Said to them: "Alex to ring the GP" → "Ring the GP"; "a letter to Alex" → "a letter to you".
-const toYou = (t, first) => { if (!first) return t; const n = reEsc(first);
+export const toYou = (t, first) => { if (!first) return t; const n = reEsc(first);
   const s = t.replace(new RegExp(`^${n}\\s+(?:to|will)\\s+`, "i"), "").replace(new RegExp(`\\b${n}'s\\b`, "gi"), "your").replace(new RegExp(`\\b${n}\\b`, "gi"), "you");
   return s.charAt(0).toUpperCase() + s.slice(1); };
 // lines: [{ label, text }]. input: the write-up's answers (residentDid). steps: the agreed next steps.
