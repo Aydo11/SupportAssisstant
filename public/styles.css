@@ -2806,3 +2806,11 @@ html:is([data-text=l],[data-text=xl]) .cal-nav{flex-wrap:wrap}html:is([data-text
 .pg-story{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px 16px;margin:6px 0}.pg-story dt{font-size:13px;font-weight:600;color:var(--muted)}.pg-story dd{margin:0;overflow-wrap:anywhere}.pg-story ul{margin:0;padding-left:18px}
 /* Get ready: the same thing written in 2 or more notes lately, with the exact words. */
 .gr-themes{display:grid;gap:10px}.gr-themes ul{margin:4px 0;padding-left:18px}.gr-since details>summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
+/* The guide page "How to give good support" (goodsupport.js) and its link at the top of Help. */
+.gs-page{max-width:920px;margin-inline:auto}.gs-page section{margin-top:28px}.gs-page .card{gap:6px}.gs-page .card>:is(p,ul,h3,h4){margin-block:0}.gs-page .card>h4{margin-top:10px}.gs-page nav.card{margin-top:14px}.gs-page h2{scroll-margin-top:90px;margin-bottom:10px}.gs-page h4{margin:12px 0 4px}.gs-page ul:not(.gs-src){padding-left:20px;margin:8px 0}.gs-page li{margin:6px 0}
+.gs-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:12px}.gs-two>.card{margin:0}
+.gs-toc{margin:0;padding-left:22px}.gs-toc .link-btn{min-height:44px;font-size:16px;text-align:left}
+.gs-steps,.gs-src{list-style:none;padding:0;margin:0}.gs-steps h3,.gs-src h3{margin:0}.gs-src a{display:inline-flex;align-items:center;min-height:44px}
+.gs-chain>div{padding:10px 0;border-top:1px solid var(--line)}.gs-chain>div:first-child{border-top:0}.gs-chain dt{font-weight:700}.gs-chain dt .muted{display:block;font-weight:400}.gs-chain dd{margin:4px 0 0}
+.gs-link{display:flex;flex-direction:column;gap:4px;text-decoration:none;color:inherit}
+@media print{.gs-page .card{break-inside:avoid}.gs-src a::after{content:" " attr(href);font-size:11px;overflow-wrap:anywhere}}

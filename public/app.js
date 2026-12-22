@@ -55,6 +55,7 @@ import { loginPage, passwordPage, firstRun, signOut, twoStepSetup } from "/login
 import { welcomeSummary, dayCounts, bannerShows, bannerTitle, todaySections } from "/firstrun.js";
 import { dayPlanCard, wireDayPlan, readPlan } from "/dayplan.js"; // the worker's My day plan on Today
 import { helpPage } from "/helpview.js";
+import { goodSupportPage } from "/goodsupport.js";
 import { ask } from "/ask.js";
 import { split } from "/directory.js";
 import { residentsList, dialog } from "/residentsview.js";
@@ -1169,6 +1170,7 @@ async function prep(id, choice) {
   </div></details>
   <details class="vs-fold" id="vs-f-guide"><summary><span class="vs-fn" aria-hidden="true">6</span><h2>Guide steps and no signal</h2></summary><div class="vs-fold-b">
   <div class="st-todo gr-todo"><span><b>What to do now:</b> ${esc(stageGuide("ready", { first: first(r) }).todo)}</span><button type="button" class="btn ghost sm st-demo" data-demo="ready">${icon("chevron", 16)} Show me how</button></div>
+  <p><a href="#/goodsupport">How to give good support: a short guide</a></p>
   <div id="gd"></div>
   <div class="card no-print"><h2>No signal where you are going?</h2><div class="muted">The session works on this phone with no signal. As a back-up, print a paper sheet with ${esc(first(r))}'s questions, risks and proof to collect.</div>
     <div class="row"><button type="button" class="btn ghost" id="paper-print">Print a paper session sheet</button></div>
@@ -3221,7 +3223,7 @@ function reminders(page) {
 }
 
 // ---------- Router: the URL always matches the screen ----------
-const AREA = { form: "residents", import: "residents", plan: "home", staffaudit: "audits", help: "help", requests: "requests", chats: "chats", governance: "governance", staff: "staff", today: "home", residents: "residents", property: "residents", add: "add", files: "files", audits: "audits", audit: "audits", supportlog: "audits", dayaudit: "audits", workers: "audits", worker: "audits", dashboard: "dashboard", digest: "digest", weekly: "weekly", progress: "dashboard", lonework: "dashboard", review: "residents", ailog: "dashboard", accesslog: "dashboard", settings: "settings", visit: "residents", evidence: "residents", welfare: "residents", attempt: "residents", book: "residents", record: "residents", log: "residents", advice: "residents", journey: "residents", roadmap: "residents", swap: "residents", guided: "add", prep: "flow", live: "flow", session: "flow", check: "flow" };
+const AREA = { form: "residents", import: "residents", plan: "home", staffaudit: "audits", help: "help", goodsupport: "help", requests: "requests", chats: "chats", governance: "governance", staff: "staff", today: "home", residents: "residents", property: "residents", add: "add", files: "files", audits: "audits", audit: "audits", supportlog: "audits", dayaudit: "audits", workers: "audits", worker: "audits", dashboard: "dashboard", digest: "digest", weekly: "weekly", progress: "dashboard", lonework: "dashboard", review: "residents", ailog: "dashboard", accesslog: "dashboard", settings: "settings", visit: "residents", evidence: "residents", welfare: "residents", attempt: "residents", book: "residents", record: "residents", log: "residents", advice: "residents", journey: "residents", roadmap: "residents", swap: "residents", guided: "add", prep: "flow", live: "flow", session: "flow", check: "flow" };
 let lastPath = null;
 const LIST_PAGES = ["today", "residents", "dashboard", "audits", "files", "digest", "chats"];
 // Pages whose id is a tenant: opening one is recorded in the access log on the server.
@@ -3271,6 +3273,7 @@ async function route() {
     else if (page === "property") await propertyPage(id, tab);
     else if (page === "today") await todayPage();
     else if (page === "settings") await settingsPage();
+    else if (page === "goodsupport") goodSupportPage(app, { today: isoToday() });
     else if (page === "help") {
       helpPage(app, { user, canOpen: canOpenPage, residents });
       if (canAdd()) {
