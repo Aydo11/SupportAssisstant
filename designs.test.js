@@ -34,7 +34,8 @@ test("Settings offers the three choices, saved straight away, and the page reads
   assert.match(app, /<h2>Design<\/h2>/);
   assert.ok(app.includes('"Profile layout"'));
   assert.ok(!app.includes('"design", "Look"'), "the Look picker is now the Allotment and Your day themes");
-  assert.doesNotMatch(app, /"Session screen"/, "no session layout choice: the session screen has one layout");
+  // Talk and Note is on trial beside the old session screen (the owner's choice, December 2026). Two choices only, and one goes when the trial ends.
+  assert.deepEqual([...app.matchAll(/\["(\w*)", "(?:Step by step|Talk and Note[^"]*)"\]/g)].map((m) => m[1]), ["talk", ""], "the new screen first, the older one, and nothing else");
   assert.match(app, /setLook\(\{ \[g\]: pick\(PROFILES, v\) \}\)/);
   assert.match(shell, /theme: l\.design === "allot" \? "allotment" : "paper", design: ""/); // an old Look choice carries over
   assert.match(html, /setAttribute\("data-skin"/, "index.html sets the look before the page paints");

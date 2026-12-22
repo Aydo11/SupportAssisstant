@@ -32,6 +32,7 @@ export function refocus(draft, now, { first = "They", me = "" } = {}) {
     L.out = {};
     for (const [i, o] of Object.entries(out)) { const k = changed ? -1 : now.steps.indexOf(was.steps[i]); if (k >= 0) L.out[k] = o; else left[i] = o; }
     moved.push(...stepResults(was.steps.map((title) => ({ title })), left, first));
+    L.caps?.forEach((c) => delete c.step); // their words stay in the note, never under another guide's step
     delete L.tog; delete L.proof; // ticks inside a step; the photos themselves stay in Proofs
   }
   // What a photo helps show, and what was told or seen, is about a step of the old guide: a step no longer there becomes a line, never a wrong link.

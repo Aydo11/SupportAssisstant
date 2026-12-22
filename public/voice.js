@@ -30,7 +30,16 @@ export const wellLine = (words) => (String(words ?? "").trim() ? `What's going w
 // ---- How they felt it went: their view, beside the worker's "How they seemed" ----
 // A 1 to 5 face scale, worst to best.
 export const FELT = { awful: "Really bad", bad: "Not great", ok: "OK", good: "Good", great: "Really good" };
-export const FACE = { awful: "😞", bad: "🙁", ok: "😐", good: "🙂", great: "😀" };
+// Drawn, not emoji: the same faces on every phone, laptop and printout. The words beside them carry the meaning.
+const face = (fill, brows, eyes, mouth) => `<svg class="face" viewBox="0 0 48 48" width="40" height="40" fill="none" stroke="#2b2a26" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="24" cy="24" r="21" fill="${fill}" stroke="none"/>${brows ? `<path d="${brows}"/>` : ""}<path d="${eyes}"/>${mouth}</svg>`;
+const DOTS = "M17 20.500v1M31 20.500v1", m = (d) => `<path d="${d}"/>`;
+export const FACE = {
+  awful: face("#e99a86", "M12.500 17l6-3M35.500 17l-6-3", "M14.500 21.500q2.500 2 5 0M28.500 21.500q2.500 2 5 0", m("M16 35q8-8 16 0")),
+  bad: face("#f1bd7c", "", DOTS, m("M17 33.500q7-4.500 14 0")),
+  ok: face("#f2d98a", "", DOTS, m("M17.500 31.500h13")),
+  good: face("#bcd98f", "", DOTS, m("M16.500 29.500q7.500 6.500 15 0")),
+  great: face("#8fce9b", "", "M14.500 21q2.500-3.500 5 0M28.500 21q2.500-3.500 5 0", '<path d="M15 28h18q-1.500 8.500-9 8.500T15 28z" fill="#fff"/>'),
+};
 export function feltLine(first, felt) {
   const pick = FELT[felt?.pick] ?? "", words = String(felt?.words ?? "").trim();
   if (!pick && !words) return "";

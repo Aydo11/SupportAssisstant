@@ -174,7 +174,7 @@ export function voiceBar(ctx) {
   draw();
   host.append(el);
   return {
-    el,
+    el, end,
     // Inside the shared activity: its own controls do Next, Read back, choosing a topic and the action editor.
     dock(dlg) { act = dlg?.voice ?? null; (dlg ?? host).append(el); el.classList.toggle("vb-in-act", !!dlg); draw(); },
   };

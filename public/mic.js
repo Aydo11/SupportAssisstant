@@ -36,9 +36,10 @@ export function wireMics(el, toast = () => {}) {
     const box = el.querySelector(`#${m.dataset.mic}`);
     if (m.rec) return m.rec.stop();
     const rec = (m.rec = Object.assign(new SR(), { lang: "en-GB", interimResults: true, maxAlternatives: 1 })), was = box.value.trim();
-    rec.onresult = (e) => { box.value = `${was}${was ? " " : ""}${[...e.results].map((x) => x[0].transcript).join("")}`; box.mic = true; box.dispatchEvent(new Event("input", { bubbles: true })); box.mic = false; }; // saved like typing, and counted as their words
+    rec.onresult = (e) => { const words = [...e.results].map((x) => x[0].transcript).join("").trim(); // data-quote: the button that lets the resident talk, so these are their own words
+      box.value = `${was}${was ? " " : ""}${"quote" in m.dataset && words ? `“${words}”` : words}`; box.mic = true; box.dispatchEvent(new Event("input", { bubbles: true })); box.mic = false; }; // saved like typing, and counted as their words
     rec.onerror = (e) => toast(/not-allowed/.test(e.error) ? "The microphone is blocked here. Type instead, or tap the microphone on your keyboard." : "Didn't catch that. Try again or type.");
-    const bar = talkBar(m.parentElement.contains(box) ? m.parentElement : box), stop = rec.stop.bind(rec);
+    const bar = talkBar(m.parentElement.contains(box) ? m.parentElement : box.closest(".lv-in") ?? box), stop = rec.stop.bind(rec);
     rec.stop = () => { bar.writing(); stop(); }; // on this device the words are written after the last pause: say so
     rec.onend = () => { bar.done(); m.rec = null; m.setAttribute("aria-pressed", "false"); m.classList.remove("listening"); box.focus(); };
     m.setAttribute("aria-pressed", "true"); m.classList.add("listening");
