@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { noteParts, noteHtml, missing, ready, threadHtml, whenLine } from "./public/talk.js";
@@ -80,4 +81,9 @@ test("a question gone past is listed and keeps the note from saying ready; the c
   const html = threadHtml({ tasks: asks, at: 2, live, draft: { q0: "Fine" }, first: "Robin", out: () => null });
   assert.doesNotMatch(html, /concern|safeguarding|bruise/i); assert.match(html, /Saved/);
   assert.match(threadHtml({ tasks: asks, at: 1, live: { caps: [{ ...live.caps[1], sent: false }] }, first: "Robin", out: () => null, now: true }), /Not sent yet: no signal\. Phone your manager/);
+});
+
+test("the check page keeps file names, prices and times whole when it splits a note into sentences", () => {
+  const src = readFileSync(new URL("./public/app.js", import.meta.url), "utf8"), re = src.match(/String\(s\.text\)\.trim\(\)\.split\(\/(.+?)\/\)\.map/)[1];
+  assert.deepEqual("Robin weekly budget.png (saved to Proofs). Paid £4.50 at 10.30. Robin said \"yes.\" Done".split(new RegExp(re)), ["Robin weekly budget.png (saved to Proofs).", "Paid £4.50 at 10.30.", "Robin said \"yes.\"", "Done"]);
 });
