@@ -2,7 +2,7 @@
 // Session guide per screen with big buttons, quick captures (their words, photo proof, a note, a worry), then Finish and a
 // summary. Every tap goes into the session draft (saved.store(): this phone at once, the server soon after, kept on the
 // phone with no signal), so a refresh, a closed app or lost signal loses nothing. Rules: live.js.
-import { liveSteps, liveTasks, taskOut, undone, outcomeOk, asksLeft, FOCUS_ASK, workerLed, OUTCOME, STEP_RESULTS, resultLabel, minutes, writeUpFill, splitQuote, keepTypedStep, liveRecap } from "/live.js";
+import { liveSteps, liveTasks, taskOut, undone, outcomeOk, asksLeft, FOCUS_ASK, workerLed, OUTCOME, STEP_RESULTS, resultLabel, minutes, writeUpFill, splitQuote, keepTypedStep, liveRecap, TRANSCRIPT_HEAD } from "/live.js";
 import { SAFETY, topicOf } from "/guide.js";
 import { icon } from "/shell.js";
 import { visitLine, VISIT_PLAN } from "/visitline.js";
@@ -114,7 +114,7 @@ export function livePage(app, ctx) {
     onAction: (x) => { const t = x.text.trim();
       if (L.next.some((y) => String(y.text).trim().toLowerCase() === t.toLowerCase())) return toast("That action is already on What we agreed.");
       if (L.next.length >= 3) return toast("3 next steps is the most. Remove one first.");
-      L.next.push({ text: t, who: ownerName(x.owner), due: x.due ?? "", idea: "together" }); saved.store(); toast("Added to What we agreed");
+      L.next.push({ text: t, who: ownerName(x.owner), due: x.due ?? "", idea: "" }); saved.store(); toast("Added to What we agreed");
       if (tasks[L.at]?.kind === "agree" && !L.end) drawTask(false); } });
   ctx.draftStatus();
   // Lone working: the visit starts with this screen (not again after Finish), and ends with Finish visit or I've left safely.
@@ -148,7 +148,10 @@ export function livePage(app, ctx) {
     const own = (old ? tell.slice(0, tell.length - old.length) : tell).trim();
     const draft = liveRecap({ steps, tasks, live: L, draft: saved, first, me, transcript: !!ctx.liveTranscript });
     if (!draft) return;
-    saved.tellDraft = draft; saved.tell = L.tell = [own, draft].filter(Boolean).join("\n"); store();
+    saved.tellDraft = draft; saved.tell = L.tell = [own, draft].filter(Boolean).join("\n");
+    // Nothing of their own in it: every line came from taps and boxes writeUpFill copies across itself, so there is nothing for the AI to read back in.
+    if (!own && !draft.includes(TRANSCRIPT_HEAD)) saved.told = saved.tell;
+    store();
   };
   const toWriteUp = (e) => { e?.preventDefault?.(); if (L.end) draftTell(); const risk = [r.prep.choice?.risk, g?.builtFor?.risk].find((k) => r.risks.some((x) => x.name === k)) ?? "";
     if (L.act) intoNext(L, saved, L.act, { first, me }); // the shared activity's confirmed, open actions: next steps, never marked done

@@ -432,7 +432,7 @@ export function floatingAssistant({ canUse, findResident, pageOnly = () => false
   let tick = 0, dragged = false;
   addEventListener("resize", layout);
   new ResizeObserver(() => document.body.style.setProperty("--asst-clear", `${clear()}px`)).observe(document.getElementById("app")); // a page drawn after this one can bring its own bottom bar
-  addEventListener("scroll", () => tick || (tick = requestAnimationFrame(() => { tick = 0; document.body.style.setProperty("--asst-clear", `${clear()}px`); })), { passive: true });
+  addEventListener("scroll", () => tick || (tick = requestAnimationFrame(() => { tick = 0; document.body.classList.toggle("asst-small", scrollY > 80); document.body.style.setProperty("--asst-clear", `${clear()}px`); })), { passive: true });
   // Phone: drag the handle up for full height, down to go back to 70% (or further down to minimise). A tap swaps the two.
   handle.onpointerdown = (e) => {
     const y0 = e.clientY, h0 = panel.offsetHeight; let moved = false; dragged = false;

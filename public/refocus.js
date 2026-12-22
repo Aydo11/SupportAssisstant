@@ -61,7 +61,7 @@ export function refocus(draft, now, { first = "They", me = "" } = {}) {
     for (const i of [0, 1, 2]) if (t(draft[`n${i}`]) && (draft.nSuggested ?? []).includes(t(draft[`n${i}`]))) for (const k of "nwdiz") delete draft[k + i];
     // The recap Pathway drafted goes; anything the worker added before it stays. It is drafted again at Finish.
     if (draft.tellDraft && t(draft.tell).endsWith(t(draft.tellDraft))) { draft.tell = t(draft.tell).slice(0, -t(draft.tellDraft).length).trim(); if (L) L.tell = draft.tell; }
-    for (const k of ["outcome", "ostat", "title", "risk", "goal", "goalnone", "stype", "gdtick", "stepResults", "notDone", "liveSuggest", "nSuggested", "tellDraft"]) delete draft[k];
+    for (const k of ["outcome", "ostat", "title", "risk", "goal", "goalnone", "stype", "gdtick", "stepResults", "notDone", "liveSuggest", "nSuggested", "tellDraft", "told"]) delete draft[k];
   }
   if (moved.length) ((draft.live ??= { at: 0, out: {}, caps: [] }).caps ??= []).push(...moved.map((x) => ({ k: "note", text: `Earlier, on ${was.focus}. ${x}`, at: new Date().toISOString() })));
   return moved;

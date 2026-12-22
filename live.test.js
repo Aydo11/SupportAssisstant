@@ -6,7 +6,7 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { liveSteps, liveTasks, taskOut, undone, outcomeOk, asksLeft, focusStep, liveStarter, liveSuggest, quotesText, writeUpFill, minutes, canGoLive, splitQuote, notDoneLine, pickIdeas } from "./public/live.js";
+import { liveSteps, liveTasks, taskOut, undone, outcomeOk, asksLeft, focusStep, liveStarter, liveSuggest, quotesText, writeUpFill, minutes, canGoLive, splitQuote, notDoneLine, pickIdeas, notesLeft, liveRecap, keepTypedStep } from "./public/live.js";
 import { openItems, readyQuestions } from "./public/timeline.js";
 import { readFileSync } from "node:fs";
 import { fallbackGuide } from "./public/guide.js";
@@ -50,7 +50,7 @@ test("times, length and mode go into the write-up; what was typed in What you di
   const live = { out, caps: [], start: "2026-12-13T10:02:00.000Z", end: "2026-12-13T10:41:30.000Z" };
   const fill = writeUpFill({ sum: "Read the letter together" }, { steps, live, first: "Sam" });
   assert.equal(fill.len, "40");
-  assert.match(fill.start, /^\d\d:\d[05]$/);
+  assert.match(fill.start, /^\d\d:02$/); // the real minute, not rounded
   assert.equal(fill.how, "In Person");
   assert.deepEqual(writeUpFill({}, { steps, live, first: "Sam", risk: "Money and rent" }).risk, ["Money and rent"]); // today's focus
   assert.equal(writeUpFill({ risk: ["Isolation"] }, { steps, live, first: "Sam", risk: "Money and rent" }).risk, undefined); // the worker's own ticks stay
@@ -216,4 +216,28 @@ test("Agree what's next: a typed step is kept when the worker taps the big Done 
   assert.deepEqual(taskOut({ kind: "agree" }, L), { s: "done" }); // a step agreed counts the card as done
   const full = { next: [{ text: "a" }, { text: "b" }, { text: "c" }], agree: { text: "d" } };
   assert.equal(keepTypedStep(full), false); // 3 is enough for one visit
+});
+
+test("what the taps and answers already say is not asked for again, and nothing is ticked for them", () => {
+  const st = [{ title: "Sort the letters" }, { title: "Ring the council" }, { title: "Fill in the form" }];
+  const live = { out: { 0: { s: "done", how: "alone" }, 1: { s: "not", how: "blocked" }, 2: { s: "done", how: "together" } }, caps: [], well: "My sister came round" };
+  const f = writeUpFill({}, { steps: st, live, first: "Dee" });
+  assert.equal(f.sum, "- Sort the letters: Dee did it alone\n- Fill in the form: done together with Dee");
+  assert.equal(f.rdid, "Dee did on their own: Sort the letters");
+  assert.equal(f.words, "My sister came round");
+  assert.equal(writeUpFill({ q0: 'Said "I am fine" to me' }, { steps: st, live, first: "Dee" }).words, "I am fine");
+  assert.equal(writeUpFill({ words: "Typed already" }, { steps: st, live, first: "Dee" }).words, undefined);
+  const recap = liveRecap({ steps: st, live, first: "Dee" });
+  assert.match(recap, /What we did: [^\n]*Sort the letters[^\n]*/);
+  assert.doesNotMatch(recap.match(/What we did: .*/)[0], /Ring the council/); // blocked: never under What we did
+  assert.match(recap, /Not finished today: Ring the council: blocked\./);
+  const L = { agree: { text: "Post the form" } }; keepTypedStep(L);
+  assert.equal(L.next[0].idea, ""); // whose idea is only ever tapped
+});
+
+test("a quick note the note leaves out is listed, one it says is not", () => {
+  const caps = [{ k: "note", text: "Not sleeping much" }, { k: "note", text: "Room tidy" }, { k: "quote", text: "I am ok" }];
+  assert.deepEqual(notesLeft(caps, "Dee said they are sleeping much better. The room was tidy."), ["Not sleeping much"]);
+  assert.deepEqual(notesLeft(caps, "Dee is not sleeping much. Room tidy."), []);
+  assert.deepEqual(notesLeft(undefined, "x"), []);
 });

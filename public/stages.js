@@ -31,7 +31,7 @@ export function taskStage(t, tasks) {
   if (t.stage) return t.stage; // a Write your own step keeps the stage the worker gave it
   const steps = tasks.filter((x) => x.kind === "step");
   if (steps.length > 2 && t === steps[0]) return "checkin";
-  if (steps.length > 1 && t === steps.at(-1)) return "next";
+  if (steps.length > 1 && t === steps.at(-1) && !t.focus) return "next"; // the visit's main job is never filed under Agree what's next
   return "focus";
 }
 // Tasks in stage order (stable within a stage).

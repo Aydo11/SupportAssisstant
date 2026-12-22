@@ -36,6 +36,8 @@ test("Session: carry on first, then the next visit due, else pick who", () => {
   const going = { ...base, id: "r2", name: "Ali Khan", worker: "Jo", session: { date: today, startedAt: `${today}T09:00`, worker: "Jo" } };
   assert.deepEqual(sessionTab([due, going], "Jo", today), { href: "#/session/r2", label: "Carry on with Ali Khan's visit" });
   assert.equal(sessionTab([{ ...going, draft: {} }], "Jo", today).href, "#/session/r2/sign");
+  assert.equal(sessionTab([{ ...going, typingSaved: { where: "#/live/r2/focus" } }], "Jo", today).href, "#/live/r2/focus", "mid-visit: back to the visit, not the write-up");
+  assert.equal(sessionTab([{ ...going, typingSaved: { where: "#/live/r9/focus" } }], "Jo", today).href, "#/session/r2", "never another resident's page");
   assert.equal(sessionTab([due], "Someone else", today), null, "another worker's residents are not yours to start");
   assert.equal(sessionTab([], "Jo", today), null);
 });

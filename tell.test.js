@@ -5,11 +5,11 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { readTell, checkTell, kindHint, tellBoxes, dueFrom, suggestionRows, recapChecks, proofMention, lowMood, moodLine, splitTime } from "./public/tell.js";
+import { freeSteps, gapQuestions, readTell, checkTell, kindHint, tellBoxes, dueFrom, suggestionRows, recapChecks, proofMention, lowMood, moodLine, splitTime } from "./public/tell.js";
 import { readyQuestions, rmsOnly } from "./public/timeline.js";
 import { readFileSync } from "node:fs";
 import { draftWarnings, patternFlags } from "./public/aicore.js";
-import { liveSteps, writeUpFill } from "./public/live.js";
+import { liveSteps, liveRecap, writeUpFill } from "./public/live.js";
 
 const SAID = `Met Alex in his room at 2pm for 45 minutes. We rang the council together about the rent letter. Alex filled in the form himself. The arrears plan was booked for £5 a week. He said "I feel calmer about money now". He seemed tired. No safeguarding worries. Next step: Alex to post the form by Friday.`;
 
@@ -219,3 +219,18 @@ test("No proof saved: the note says the screenshot is still to be saved, not sav
   assert.equal(notSavedYet("Dee agreed to a screenshot being saved to proofs."), "Dee agreed to a screenshot being saved to proofs.");
 });
 
+test("one agreed step stays one step: read back from the recap it is not added again, and a new one goes in a free place", () => {
+  const recap = liveRecap({ live: { next: [{ text: "Ring the council. Take the letter", who: "Dee", due: "2026-12-25" }] }, first: "Dee" });
+  const read = readTell(recap, { first: "Dee", worker: "Jo Bloggs", today: "2026-12-22" });
+  assert.equal(read.nextSteps.length, 1, recap);
+  const taken = ["Ring the council. Take the letter Dee 2026-12-25", "", ""];
+  assert.deepEqual(freeSteps(read, taken).nextSteps, []);
+  const more = freeSteps({ nextSteps: [{ text: "Ring the council", who: "Dee", due: "" }, { text: "Jo to print the bus times", who: "Jo Bloggs", due: "" }] }, taken);
+  assert.deepEqual(Object.keys(tellBoxes({ ...read, nextSteps: more.nextSteps }).box).filter((k) => k[0] === "n"), ["n1"]);
+  assert.match(gapQuestions("", more).join(" "), /bus times/); // a gap in the places never breaks it
+});
+
+test("an agency that did not pick up is not a resident who did not answer", () => {
+  assert.equal(kindHint("How long: 45 minutes, face to face. We rang the rent team together but no answer. Dee will try again."), "");
+  assert.equal(kindHint("Knocked twice, no answer."), "noaccess");
+});
