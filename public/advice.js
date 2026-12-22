@@ -17,10 +17,10 @@ export const ADVICE = [
   { id: "domestic-abuse", serious: true, topic: "safety", words: /\b(domestic (?:abuse|violence)|hit (?:me|her|him)|(?:partner|boyfriend|girlfriend|husband|wife|ex) (?:hurt|hits?|threaten\w*|controls?)|abus(?:e|ed|ive|ing))\b/i,
     why: "Someone may be hurting them. They may not be safe where they live.",
     ask: "Find a time to talk alone. Ask: do you feel safe at home?", act: "Do not talk to the person who may be hurting them." },
-  { id: "cuckooing", serious: true, topic: "safety", words: /\b(cuckoo\w*|county lines|taken over (?:my|his|her|their|the) (?:flat|room|place)|(?:dealing|selling) (?:from|in) (?:my|his|her|their|the) (?:flat|room))\b/i,
+  { id: "cuckooing", serious: true, topic: "safety", words: /\b(cuckoo\w*|county lines|taken over (?:my|his|her|their|the) (?:flat|room|place)|(?:can['’]?t|cannot) (?:get|make) them (?:out|leave|to leave)|won['’]?t leave (?:my|his|her|their) (?:flat|room|place)|(?:dealing|selling) (?:from|in) (?:my|his|her|their|the) (?:flat|room))\b/i,
     why: "Other people may be using their home. This is called cuckooing. It is a kind of exploitation.",
     ask: "Ask who comes to the flat, and if they feel they can say no.", act: "Look for signs: lots of visitors, new locks, things going missing." },
-  { id: "money-taken", topic: "money", words: /\b(money (?:went|goes|has gone|had gone|was|is) missing|(?:took|taken|takes|taking|stole|stolen|steals?|stealing|nicked|nicking) (?:my |his |her |their )?(?:money|cash|bank card|card)|lent|lend(?:s|ing)?|borrow(?:ed|s|ing)?|owes? (?:him|her|them|someone))\b/i,
+  { id: "money-taken", topic: "money", words: /\b(money (?:went|goes|has gone|had gone|was|is) missing|(?:took|taken|takes|taking|stole|stolen|steals?|stealing|nicked|nicking) (?:my |his |her |their )?(?:money|cash|bank card|card)|(?:steal(?:s|ing)?|stole|stolen|nick(?:ed|ing)) from (?:me|him|her|them)|robb(?:ed|ing) (?:me|him|her|them)|lent|lend(?:s|ing)?|borrow(?:ed|s|ing)?|owes? (?:him|her|them|someone))\b/i,
     why: "Their money keeps them housed and fed. If someone is taking it, that can be abuse.",
     ask: "Ask where the money went, and if it was their choice.", act: "Look at the bank statement or app together, if they want to." },
   { id: "missed-medicine", topic: "physical", words: /\b(missed (?:(?:his|her|their|my|a|some) )?(?:meds|medication|medicines?|tablets|pills|doses?|injection)|forg(?:o|e)t\w* (?:to take )?(?:(?:his|her|their|my) )?(?:meds|medication|medicines?|tablets|pills)|stopped (?:taking )?(?:(?:his|her|their|my) )?(?:meds|medication|medicines?|tablets)|run out of (?:(?:his|her|their|my) )?(?:meds|medication|medicines?|tablets))\b/i,
@@ -54,7 +54,8 @@ const SERIOUS = { id: "safeguarding", serious: true, topic: "safety", why: "Some
 const SIGN = { id: "warning-sign", why: "This can be an early warning sign. It is worth a gentle question." };
 
 // text: what was just saved. services: the Services directory (/api/services), or the guide's own picks with no signal.
-// Returns null (nothing to say) or { id, serious, why, todo: [1 or 2 lines], services: [from the list given], steps }.
+// watch: a warning sign or money being taken: not a red card, but never tucked away in Help (liveview.js).
+// Returns null (nothing to say) or { id, serious, watch, why, todo: [1 or 2 lines], services: [from the list given], steps }.
 export function adviceFor(text, services = []) {
   text = String(text ?? "").trim();
   if (!text) return null;
@@ -66,7 +67,7 @@ export function adviceFor(text, services = []) {
   const worth = sign && !serious ? `Ask: ${sign.reason.replace(/^Worth asking:\s*/, "")}` : "";
   const todo = [worth || a.ask, a.act].filter(Boolean).slice(0, 2);
   const topic = a.topic || topicOf(text);
-  return { id: a.id, serious, why: a.why, todo, services: topic ? fitting(services, topic).slice(0, 2) : [], steps: serious ? SAFE_STEPS : "" };
+  return { id: a.id, serious, watch: !!(serious || sign || a.id === "money-taken"), why: a.why, todo, services: topic ? fitting(services, topic).slice(0, 2) : [], steps: serious ? SAFE_STEPS : "" };
 }
 
 const tel = (p) => `tel:${String(p).replace(/[^\d+]/g, "")}`;

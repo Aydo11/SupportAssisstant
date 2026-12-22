@@ -1,7 +1,7 @@
 // Today's focus one instruction at a time (public/satnav.js): the turns, where a step is up to, and help for next time.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { navTurns, navOf, navDone, nextHelp } from "./public/satnav.js";
+import { navTurns, navOf, navDone, navPlace, nextHelp } from "./public/satnav.js";
 
 const x = { title: "Ask for a reference", say: "Who knows you well?", do: "Open the message.", together: ["Read it out", " ", "Press send"] };
 
@@ -36,4 +36,10 @@ test("each part shows its own help from the guide: why, then a tip each, then wh
   assert.deepEqual(y.map((z) => z.help ?? null), [["Why this matters", "It keeps the home."], ["Tip", "Go slowly"], ["What to expect", "A few minutes."], null, null]);
   assert.equal(y[2].now, "Mark it as “not known yet”");
   assert.equal(navTurns({ title: "Rent" })[0].help, null);
+});
+
+test("where they are is said in words, and one task is not counted", () => {
+  const n = navOf({ title: "Ring them", say: "Shall we ring?", together: ["Find the number", "Ring"] }, { nav: { 0: 2 } }, 0);
+  assert.equal(navPlace(n, 1, 2), "Task 1 of 2 · Step 3 of 4");
+  assert.equal(navPlace(n, 1, 1), "Step 3 of 4");
 });
