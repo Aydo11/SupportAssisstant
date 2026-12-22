@@ -447,6 +447,7 @@ export function floatingAssistant({ canUse, findResident, pageOnly = () => false
   };
   handle.onclick = () => { if (dragged) return (dragged = false); setSize(size === "big" ? "small" : "big"); };
   document.body.append(fab, panel);
+  let auto = false; // open because a page opened it, not the person
   let box = null, shownFor = null, chat = null, picking = null;
   // A box the assistant may write in (pagectx.js canTarget): never read-only, a score, or a box in the assistant itself.
   const ok = (x) => x instanceof HTMLElement && canTarget({ tag: x.tagName, type: x.type, readOnly: x.readOnly, disabled: x.disabled, name: x.name, id: x.id, inAssistant: !!x.closest(".asst, .asst-panel, .asst-pickbar, .stuck, .ai-prompt, .qa, .act, .pf-page") }); // .pf-page: a provider's own form never goes to the AI. .act: the shared activity screen keeps the tenant's words exactly as typed
@@ -547,6 +548,7 @@ export function floatingAssistant({ canUse, findResident, pageOnly = () => false
   };
   // focus: false when it opens by itself, so the keyboard stays on the page.
   const open = ({ focus = true } = {}) => {
+    auto = !focus;
     if (focus) { localStorage.removeItem(minKey()); localStorage.setItem("asstPhone", "open"); } // opened by the person: remembered on this device
     ensureChat();
     changed();
@@ -584,7 +586,7 @@ export function floatingAssistant({ canUse, findResident, pageOnly = () => false
   panel.addEventListener("keydown", (e) => e.key === "Escape" && !picking && (e.preventDefault(), close()));
   const sync = () => {
     fab.hidden = !canUse() || document.body.classList.contains("signed-out");
-    if (!panel.hidden && shownFor !== helperKey()) { panel.hidden = true; open({ focus: false }); } // moved to another resident or page: its own helper
+    if (!panel.hidden && shownFor !== helperKey()) { const was = auto; panel.hidden = true; open({ focus: false }); auto = was; } // moved to another resident or page: its own helper
     if (fab.hidden && !panel.hidden) close({ user: false });
   };
   // After each page is drawn: on a working page it opens by itself (small, not taking the keyboard) unless minimised there today
@@ -592,7 +594,9 @@ export function floatingAssistant({ canUse, findResident, pageOnly = () => false
   const settle = () => {
     if (fab.hidden || picking) return layout();
     // Talk and Note: its own big button is on the screen, and the window would cover the note, so it opens on a tap.
-    if (panel.hidden && !document.querySelector(".lv-talk") && asstAuto({ page: where().page, resident: where().r, minDay: localStorage.getItem(minKey()), today: day(), phone: TABBAR.matches, pref: localStorage.getItem("asstPhone") })) { size = "small"; open({ focus: false }); }
+    const talk = document.querySelector(".lv-talk");
+    if (talk && auto && !panel.hidden) return close({ user: false });
+    if (panel.hidden && !talk && asstAuto({ page: where().page, resident: where().r, minDay: localStorage.getItem(minKey()), today: day(), phone: TABBAR.matches, pref: localStorage.getItem("asstPhone") })) { size = "small"; open({ focus: false }); }
     else layout();
   };
   addEventListener("hashchange", () => { box = null; sync(); muse.newPage(); });

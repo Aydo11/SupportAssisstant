@@ -79,7 +79,7 @@ import { servicesCard, guideCard, materialLine, personCard } from "/guideview.js
 import { SESSION_TYPES } from "/guide.js";
 import { nextState, NEXT_PILL, madeLine, staleWhy, byHand, HOW_MADE, nextOptions, checkCard, sinceCard, concernHtml } from "/nextprep.js"; // next visit's Get ready, made after signing
 const nextPill = (r) => { const k = nextState(r); return k ? `<a class="pill ${k === "ready" ? "GREEN" : "soft"}" href="#/prep/${r.id}">${NEXT_PILL[k]}</a>` : ""; };
-import { livePage } from "/liveview.js"; import { LOOK, isTalk } from "/talk.js";
+import { livePage } from "/liveview.js"; import { setTalk, isTalk } from "/talk.js";
 import { materialsPanel, materialsWire, materialCounts } from "/materialsview.js";
 import { sheetCards } from "/sheetview.js";
 import { PROFILES, preview as dzPreview, pick } from "/designs.js";
@@ -2676,7 +2676,7 @@ async function settingsPage() {
       .map(([g, h, hint, opts, on]) => `<div class="stack dz-g"><h3 id="dz-${g}">${h}</h3><div class="muted">${hint}</div>
         <div class="dz-pick" role="group" aria-labelledby="dz-${g}">${opts.map(([v, l, d]) => `<button type="button" class="dz-opt" data-dz="${g}" data-v="${v}" aria-pressed="${on === v}">${dzPreview(g, v)}<b>${esc(l)}</b><span>${esc(d)}</span></button>`).join("")}</div></div>`).join("")}</div>
   <div class="card"><h2>Session screen</h2><div class="muted" id="look-h">The screen you use during a visit. Both save the same things, and you can swap at any time, even in the middle of a visit.</div>
-    <div class="seg" role="group" aria-label="Session screen" aria-describedby="look-h">${[["", "Step by step"], ["talk", "Talk and Note (new)"]].map(([k, l]) => `<button type="button" data-look-set="${k}" aria-pressed="${isTalk() === !!k}">${l}</button>`).join("")}</div></div>
+    <div class="seg" role="group" aria-label="Session screen" aria-describedby="look-h">${[["talk", "Talk and Note (new)"], ["", "Step by step"]].map(([k, l]) => `<button type="button" data-look-set="${k}" aria-pressed="${isTalk() === !!k}">${l}</button>`).join("")}</div></div>
   <div class="card" id="voice-set"><h2>Voice</h2><div class="muted">How speech is turned into text when you tap a microphone, Dictate or the voice recap. Saved on this device. Typing always works.</div>
     <div class="seg" role="group" aria-label="Voice tool">${ENGINES.map(([k, l]) => `<button type="button" data-voice-eng="${k}" aria-pressed="${engineChoice() === k}">${l}</button>`).join("")}</div>
     <p class="muted" id="voice-what"></p>
@@ -2684,7 +2684,7 @@ async function settingsPage() {
   <div class="card"><h2>Help tips</h2><label class="check"><input type="checkbox" id="walk-nudge"${nudgesOn() ? " checked" : ""}><span>Help tips: a "Need a hand?" bubble if I stop on a session step for 2 minutes, and an idea line on session steps</span></label>
     <h3 id="muse-set-h">Ideas from the assistant</h3><div class="muted">Short ideas as you work: an angle to try, a question to ask, something you could add. Only ideas: nothing is used until you tap Use. Saved for you on this device.</div>
     <div class="seg" role="group" aria-labelledby="muse-set-h">${MUSE_MODES.map(([k, l]) => `<button type="button" data-muse-set="${k}" aria-pressed="${museMode(localStorage.getItem(museKey(u.username)), matchMedia("(max-width:767px)").matches) === k}">${l}</button>`).join("")}</div></div></div></div></div>`;
-  app.querySelectorAll("[data-look-set]").forEach((b) => (b.onclick = () => { b.dataset.lookSet ? localStorage.setItem(LOOK, b.dataset.lookSet) : localStorage.removeItem(LOOK); app.querySelectorAll("[data-look-set]").forEach((x) => x.setAttribute("aria-pressed", x === b)); toast(`Session screen: ${b.textContent}`); }));
+  app.querySelectorAll("[data-look-set]").forEach((b) => (b.onclick = () => { setTalk(!!b.dataset.lookSet); app.querySelectorAll("[data-look-set]").forEach((x) => x.setAttribute("aria-pressed", x === b)); toast(`Session screen: ${b.textContent}`); }));
   app.querySelector("#walk-nudge").onchange = (e) => setNudges(e.target.checked);
   app.querySelectorAll("[data-muse-set]").forEach((b) => (b.onclick = () => { localStorage.setItem(museKey(u.username), b.dataset.museSet); app.querySelectorAll("[data-muse-set]").forEach((x) => x.setAttribute("aria-pressed", x === b)); toast(`Ideas: ${b.textContent}`); }));
   // Voice: on this device (the default) or the browser's own speech service (stt.js). Getting ready is about 42 MB, once.

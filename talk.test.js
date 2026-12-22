@@ -51,3 +51,23 @@ test("what people typed cannot add code to the page", () => {
 });
 
 test("the time comes first in the header line", () => assert.equal(whenLine(tasks[1], tasks, 12, 78), "12 min in, 78 left · Check in, 1 of 1"));
+
+test("a retelling is not their exact words: shown, but not ready", () => {
+  const p = parts({}, { q0: "He said it went ok" });
+  assert.equal(p.words.ok, false);
+  assert.deepEqual(p.words.lines, ["He said it went ok"]);
+  assert.match(noteHtml(Object.values(p), "robin"), /exact words/);
+  assert.equal(parts({}, { q0: "“It went ok”" }).words.ok, true);
+});
+
+test("tried, refused or not today: said as it was tapped, never ticked, never asked for again", () => {
+  const p = parts({ out: { 1: { s: "not", how: "tried", why: "line was busy" } }, more: { agree: { s: "no", why: "too tired" } } }), all = Object.values(p);
+  assert.match(p.did.lines[0], /tried, not finished/);
+  assert.equal(p.came.lines[0], "Tried: line was busy");
+  assert.equal(p.next.lines[0], "They said no: too tired");
+  assert.deepEqual([p.did.ok, p.came.ok, p.next.ok], [false, false, false]);
+  assert.equal(missing(all, "felt", { words: true }), null);
+});
+
+test("a private note for the worker is never read out in the conversation", () =>
+  assert.doesNotMatch(threadHtml({ tasks, at: 1, live: { caps: [{ k: "note", text: "Smelt of drink", step: 0 }] }, first: "Robin", out: () => null }), /drink/));
