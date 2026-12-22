@@ -1,7 +1,7 @@
 // In the session: the rules for the screen used WITH the resident (liveview.js), shared by the page and the tests. Pure.
 // Everything here is built only from what the worker tapped or typed during the session: nothing is made up.
 import { TOPICS, topicOf } from "./guide.js";
-import { canWriteNote, roundTo5, dayWords } from "./timeline.js";
+import { canWriteNote, dayWords } from "./timeline.js";
 import { strengthsQ } from "./voice.js";
 
 // The steps to follow: the Session guide's, or (no guide yet) from Get ready's focus, so the screen still works.
@@ -67,7 +67,7 @@ export function taskOut(t, live = {}, draft = {}) {
 export function keepTypedStep(live) {
   const a = live.agree ?? {}, text = String(a.text ?? "").trim();
   if (!text || (live.next ??= []).length >= 3) return false;
-  live.next.push({ text, who: a.who ?? "", due: a.due ?? "", idea: a.idea || "together", ...(a.size && { size: a.size }) });
+  live.next.push({ text, who: a.who ?? "", due: a.due ?? "", idea: a.idea || "", ...(a.size && { size: a.size }) });
   live.agree = {};
   return true;
 }
@@ -94,6 +94,9 @@ export function stepResults(steps = [], out = {}, first = "They") {
 }
 // out: { [step index]: { s: "done" | "not" | "no", why, at } }
 const idx = (out, s) => Object.entries(out ?? {}).filter(([, o]) => o?.s === s).map(([i]) => +i).sort((a, b) => a - b);
+
+// Only some of the steps, as the same literal lines.
+const resultsOf = (steps, out, keep, first) => stepResults(steps, Object.fromEntries(Object.entries(out ?? {}).filter(([, o]) => keep(o ?? {}))), first);
 
 // "What you did together": only lines the worker typed for a step marked Done. A bare tap on Done writes nothing: the
 // step's scripted "done" sentence is never put in, as it may not be what happened. Today's focus line goes to How it went
@@ -144,12 +147,20 @@ export function writeUpFill(draft, { steps, live, first, me, mode = "In Person",
   const patch = {}, has = (k) => String(draft[k] ?? "").trim();
   const starter = liveStarter(steps, live.out);
   if (starter) patch.sum = [has("sum"), ...starter.split("\n").filter((l) => !has("sum").includes(l))].filter(Boolean).join("\n");
+  else if (!has("sum")) { // no words typed: the taps that say who did it, as they are. A plain Done says too little, so it still writes nothing
+    const said = resultsOf(steps, live.out, (o) => ["together", "alone"].includes(o.how), first);
+    if (said.length) patch.sum = said.map((l) => `- ${l}`).join("\n");
+  }
+  const alone = Object.entries(live.out ?? {}).filter(([, o]) => o?.how === "alone").map(([i]) => steps[i]?.title).filter(Boolean);
+  if (alone.length && !has("rdid")) patch.rdid = `${first} did on their own: ${alone.join("; ")}`;
   patch.notDone = notDoneLine(steps, live.out, first);
   patch.stepResults = stepResults(steps, live.out, first);
   const what = focusLine(steps, live.out); // what happened on today's focus, the worker's own words, into What came out of it
   if (what && !has("outcome").includes(what)) patch.outcome = [has("outcome"), what].filter(Boolean).join("\n");
   const q = quotesText(live.caps);
   if (q && !has("words")) { patch.words = q; const tr = live.caps.filter((c) => c.k === "quote" && c.tr).map((c) => c.tr).join(" "); if (tr) patch.wtrans = tr; }
+  // No quote taken down: their exact words already given in an answer, about today, or about what's going well. Never asked for again.
+  else if (!q && !has("words")) { const said = [0, 1, 2, 3, 4, 5].map((i) => has(`q${i}`).match(/["“]([^"“”]{3,})["”]/)?.[1]).find(Boolean) ?? ([live.felt?.words, live.well].map((x) => String(x ?? "").trim()).find(Boolean) ?? ""); if (said) patch.words = said; }
   if (String(live.well ?? "").trim() && !has("well")) patch.well = live.well.trim(); // what's going well, word for word
   if (live.felt?.pick && !has("felt")) patch.felt = live.felt.pick; // how they felt it went: their view, beside How they seemed
   if (String(live.felt?.words ?? "").trim() && !has("feltw")) patch.feltw = live.felt.words.trim();
@@ -157,7 +168,7 @@ export function writeUpFill(draft, { steps, live, first, me, mode = "In Person",
   // time-on minutes and the write-up asks the worker to confirm it (longVisit). The 1.5-hour timer is separate.
   if (live.start && live.end) {
     const span = minutes(live.start, live.end), timeOn = [0, 1, 2].reduce((t, k) => t + (+draft[`tm${k}`] || 0), 0);
-    patch.start = roundTo5(new Date(live.start));
+    patch.start = new Date(live.start).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }); // the real time, not rounded
     if (span <= 120) patch.len = String(span);
     else { patch.longVisit = span; if (!draft.lenOk) patch.len = timeOn ? String(timeOn) : ""; }
   }
@@ -169,7 +180,7 @@ export function writeUpFill(draft, { steps, live, first, me, mode = "In Person",
   const agreed = (live.next ?? []).filter((x) => String(x.text ?? "").trim()).slice(0, 3);
   const typed = [0, 1, 2].some((i) => has(`n${i}`) && !(draft.nSuggested ?? []).includes(has(`n${i}`)));
   if (agreed.length && !typed) {
-    [0, 1, 2].forEach((i) => { const x = agreed[i]; Object.assign(patch, { [`n${i}`]: x?.text.trim() ?? "", [`w${i}`]: x?.who ?? "", [`d${i}`]: x?.due ?? "", [`i${i}`]: x ? x.idea || "together" : "", [`z${i}`]: x?.size ?? "" }); });
+    [0, 1, 2].forEach((i) => { const x = agreed[i]; Object.assign(patch, { [`n${i}`]: x?.text.trim() ?? "", [`w${i}`]: x?.who ?? "", [`d${i}`]: x?.due ?? "", [`i${i}`]: x?.idea ?? "", [`z${i}`]: x?.size ?? "" }); });
     patch.nSuggested = [];
   }
   if ((live.seemed ?? []).length && !(draft.presented ?? []).length) patch.presented = [...live.seemed]; // how they seemed: the same ticks as the write-up
@@ -210,8 +221,9 @@ export function liveRecap({ steps = [], tasks = [], live = {}, draft = {}, first
   const where = placeText(draft.loc, draft.loc2, first);
   if (where) out.push(`Where: ${where}.`);
   if (live.start && live.end) out.push(`How long: ${minutes(live.start, live.end)} minutes, ${hm(live.start)} to ${hm(live.end)}, face to face.`);
-  const did = stepResults(steps, live.out, first);
+  const did = resultsOf(steps, live.out, (o) => o.s === "done", first), undoneToday = resultsOf(steps, live.out, (o) => o.s !== "done", first);
   if (did.length) out.push(`What we did: ${did.join("; ")}.`);
+  if (undoneToday.length) out.push(`Not finished today: ${undoneToday.join("; ")}.`); // never under What we did
   for (const k of tasks.filter((x) => x.kind === "ask")) if (t(draft[k.id])) out.push(`Asked: ${k.title} Answer: ${t(draft[k.id])}`);
   for (const a of asksLeft(tasks, live)) out.push(a.s === "no" ? `${first} didn't want to answer: ${a.title}` : `Not asked today: ${a.title}`);
   if (caps("quote").length) out.push(`${first} said: ${caps("quote").map((c) => `${q(c.text)}${t(c.tr) ? ` (Translation: ${t(c.tr)})` : ""}`).join(" ")}`);
@@ -223,7 +235,7 @@ export function liveRecap({ steps = [], tasks = [], live = {}, draft = {}, first
   const worry = caps("worry"), safe = tasks.find((x) => x.kind === "safe"), so = safe && live.more?.[safe.id];
   if (worry.length) out.push(`Safeguarding concern: ${worry.map((c) => t(c.text)).join(" ")}`);
   else if (so?.s === "done") out.push("Safeguarding: no worries today.");
-  for (const x of (live.next ?? []).filter((y) => t(y.text))) out.push(`Next step: ${t(x.text).replace(/[.!]?$/, ".")}${t(x.who) ? ` ${t(x.who)} will do it ${x.due ? `by ${dayWords(x.due)}` : "(no date agreed yet)"}.` : x.due ? ` By ${dayWords(x.due)}.` : ""}`);
+  for (const x of (live.next ?? []).filter((y) => t(y.text))) out.push(`Next step: ${t(x.text).replace(/[.!?]+(?=\s)/g, ";").replace(/[.!?]+$/, "")} (${[t(x.who) && `${t(x.who)} will do it`, x.due ? `by ${dayWords(x.due)}` : "no date agreed yet"].filter(Boolean).join(x.due ? " " : ", ")}).`); // one sentence: never read as two steps
   const lines = transcript && live.voice?.liveOn ? (live.voice.lines ?? []).filter((l) => t(l.text)) : [];
   if (lines.length) {
     const who = (l) => (l.who === "tenant" ? first : l.who === "worker" ? me || "Worker" : "Speaker not set");
@@ -237,4 +249,11 @@ export function liveRecap({ steps = [], tasks = [], live = {}, draft = {}, first
     return text;
   }
   return out.join("\n").slice(0, RECAP_MAX);
+}
+
+// The worker's own quick notes ("Note" on the session screen) that the note does not say yet. Shown before writing and before
+// signing, so a line is left out only by choice. Said = every word of it (3 letters or more, so "not" counts) is in one sentence.
+export function notesLeft(caps = [], text = "") {
+  const words = (x) => String(x).toLowerCase().match(/[a-z0-9']{3,}/g) ?? [], said = String(text).split(/[.!?;\n]+/).map((x) => new Set(words(x)));
+  return caps.filter((c) => c.k === "note" && String(c.text ?? "").trim()).map((c) => c.text.trim()).filter((n) => !words(n).length || !said.some((x) => words(n).every((w) => x.has(w))));
 }

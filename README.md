@@ -76,7 +76,7 @@ The table is `MODELS` in `ai.js`. A job not in it uses Opus.
 |---|---|---|
 | Opus 5.5 (`claude-opus-5-5`) | WRITE, AUDIT, FILEAUDIT, EDIT, RISKDRAFT, PLAN | The signed note, the audit checks, fixes to the note and risk or plan drafts: the record and the checks on it |
 | Sonnet 5.5 (`claude-sonnet-5-5`) | PREPARE, GUIDE, HANDOUT, TELL, ELABORATE, STEPS, ANALYSE, RISKQ, ASK, FLAGS, READDOCS, WEEKLY, DIGEST, ASSIST, SEARCH, PAGEHELP, COUNCILLINES | Help while working; code checks each reply and the worker confirms it |
-| Haiku 5.5 (`claude-haiku-5-5`) | WELFARE, SORT, COLUMNS | Short, frequent jobs whose reply code checks or a person confirms |
+| Haiku 5.5 (`claude-haiku-5-5`) | WELFARE, SORT, COLUMNS, SHEET | Short, frequent jobs whose reply code checks or a person confirms |
 
 **To change a job's model without editing code**, set `AI_MODEL_<JOB>` in the environment (or `.env`) and restart. In PowerShell:
 

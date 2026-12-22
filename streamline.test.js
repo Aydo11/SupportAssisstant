@@ -53,7 +53,7 @@ test("each next step can be a Small step or a Stretch step, kept with the step a
   assert.equal(patch.z0, "stretch");
   assert.equal(patch.z1, "");
   assert.match(src("./server.js"), /idea: ideaOf\(x\.idea\), \.\.\.\(sizeOf\(x\.size\) && \{ size: sizeOf\(x\.size\) \}\)/, "stored with the signed step");
-  assert.match(src("./server.js"), /\$\{sizeOf\(x\.size\) \? `; \$\{SIZES\[x\.size\]\.toLowerCase\(\)\}` : ""\}\]/, "the note writer is told the size");
+  assert.match(src("./server.js"), /sizeOf\(x\.size\) && SIZES\[x\.size\]\.toLowerCase\(\)/, "the note writer is told the size");
   assert.equal(stepSentence({ text: "Ring the GP", who: "Sam", when: "Friday 18 December", idea: "Sam's idea; stretch step" }), "Ring the GP: Sam by Friday 18 December (Sam's idea; stretch step).");
   assert.match(src("./public/app.js"), /\$\{SIZES\[x\.size\] \? ` · \$\{SIZES\[x\.size\]\}` : ""\}/, "the note page shows it");
 });

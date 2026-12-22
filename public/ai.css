@@ -316,3 +316,10 @@ body:is(.asst-open,.asst-picking) .asst-target{outline:3px solid var(--brand);ou
 /* A menu opened on the page is never behind the assistant: it steps aside until the menu closes. */
 body:has(:is(.lv-more,.row-menu)[open]) :is(.asst-panel,.asst-fab){visibility:hidden}
 .lv-top:has(.lv-more[open]){z-index:10} /* the Tools menu goes over the session's Save bar: its last items were under it on a phone */
+/* Write-up on a phone: the big button is at the top of the page, a round one once you scroll, and gone while a box is typed in, so it never sits on the words. */
+@media (max-width:599px){html body.in-flow.asst-small:not(.in-chat) .asst-fab.asst-fab{width:56px;padding:0;justify-content:center}
+  html body.in-flow.asst-small .asst-fab .asst-fab-l{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  html body.in-flow:has(#app :is(textarea,input:not([type=radio],[type=checkbox])):focus) .asst-fab{visibility:hidden}}
+/* Write-up and Get ready on a laptop: the assistant fits the empty space beside the page, which stays where it is. */
+@media (min-width:1200px){body.in-flow:not(:has(.live)) .asst-panel:not([data-size=big]){width:min(380px,max(280px,calc((100vw - 724px)/2 - 44px)))}}
+.gx-in textarea{flex:1;min-width:0}

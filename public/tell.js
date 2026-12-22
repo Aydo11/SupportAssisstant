@@ -15,7 +15,9 @@ const MET = /\b(met|visited|went (to|with)|sat (down )?with|in (his|her|their) (
 export function kindHint(text) {
   const t = String(text ?? ""), words = t.split(/\s+/).filter(Boolean).length;
   if (!words) return "";
-  if (/\b(no answer|no one answered|nobody answered|wasn'?t in|was not in|not in (his|her|their) room|couldn'?t get in|could not get in|no access)\b/i.test(t)) return "noaccess";
+  // An agency that did not pick up is not a resident who did not answer the door.
+  const door = t.split(/[.!?;\n]+/).filter((s) => !/\b(team|office|line|surgery|gp|council|centre|jobcentre|bank|service|agency|reception)\b/i.test(s)).join(". ");
+  if (/\b(no answer|no one answered|nobody answered|wasn'?t in|was not in|not in (his|her|their) room|couldn'?t get in|could not get in|no access)\b/i.test(door)) return "noaccess";
   if (/\b(didn'?t turn up|did not turn up|did not attend|didn'?t attend|missed (the|our|today'?s) (visit|session|appointment)|cancell?ed (the|our|today'?s) (visit|session))\b/i.test(t)) return "missed";
   if (/\b(rang|phoned|called|phone call|on the phone)\b/i.test(t) && !MET.test(t)) return "phone";
   if (/\b(welfare check|quick check|just checking|checked (in )?on (him|her|them))\b/i.test(t) && words < 80) return "welfare";
@@ -157,6 +159,15 @@ export function tellBoxes(x) {
   return { box: Object.fromEntries(Object.entries(box).filter(([, v]) => v)), picks: Object.fromEntries(Object.entries(picks).filter(([, v]) => v.length)) };
 }
 
+// The recap's next steps, each put in a free place. One already written (all its words are there, with its who and when) is not a second step.
+// taken: the 3 steps now, each as "what who when", "" when free.
+export function freeSteps(x, taken = []) {
+  const w = (t) => String(t).toLowerCase().match(/[a-z0-9']{3,}/g)?.filter((y) => !["will", "the", "and", "who", "agreed", "yet", "date"].includes(y)) ?? [], places = [0, 1, 2].filter((i) => !taken[i]), nextSteps = [];
+  const have = taken.filter(Boolean).map((t) => new Set(w(t)));
+  for (const s of x.nextSteps ?? []) if (places.length && !have.some((h) => w(s.text).filter((y) => h.has(y)).length >= w(s.text).length * 0.7)) nextSteps[places.shift()] = s; // most of it: dates are worded differently
+  return { ...x, nextSteps };
+}
+
 // ---- Is it sent or still a draft? Asked only when the words leave it open ----
 const THING = /\b(application|form|referral|letter|email|claim|booking)\b/i;
 const MADE = /\b(drafted|filled (?:it )?in|filled out|started|wrote|written|did|done|completed|finished)\b/i;
@@ -172,7 +183,7 @@ export function statusAsk(text) {
 // The gaps that matter most, at most 2 at a time: a status left open, then a next step with no one or no date.
 export function gapQuestions(text, x = {}) {
   const asks = [statusAsk(text)];
-  const loose = (x.nextSteps ?? []).find((s) => !s.who || !s.due);
+  const loose = (x.nextSteps ?? []).find((s) => s && (!s.who || !s.due));
   if (loose) asks.push(`Who agreed to ${String(loose.text).replace(/^\w+ (?:to|will) /i, "").replace(/[.!]$/, "").replace(/^./, (c) => c.toLowerCase())}, and when?`);
   return asks.filter(Boolean).slice(0, 2);
 }

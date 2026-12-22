@@ -264,14 +264,14 @@ function download(name, text, type) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 // PDF: a print-only copy of the records, printed with the file name as the page title (browsers use it for the PDF name).
-export function printDoc(title, html) {
+export function printDoc(title, html, say = "Set the printer to “Save as PDF”, then press Save") {
   const el = document.getElementById("export-print") ?? document.body.appendChild(Object.assign(document.createElement("div"), { id: "export-print" }));
   el.innerHTML = html;
   const old = document.title;
   document.title = title;
   document.body.classList.add("export-print");
   addEventListener("afterprint", () => { document.title = old; document.body.classList.remove("export-print"); el.innerHTML = ""; }, { once: true });
-  document.dispatchEvent(new CustomEvent("toast", { detail: "Set the printer to “Save as PDF”, then press Save" }));
+  document.dispatchEvent(new CustomEvent("toast", { detail: say }));
   setTimeout(print, 300); // shortcut: uses the browser's print-to-PDF; a direct download needs a PDF library
 }
 const block = (text) => text.split("\n").map((l, i) => { const m = l.match(/^(LATE ENTRY [^:]+|[A-Z][\w ']{1,30}): ([\s\S]*)$/); return i === 0 ? `<h2>${esc(l)}</h2>` : m ? `<p><b>${esc(m[1])}:</b> ${esc(m[2])}</p>` : `<p>${esc(l)}</p>`; }).join("");
@@ -357,13 +357,13 @@ async function exportZip(r, keys, say, staff) {
   // Each material sheet as its latest version, filled in as typed (older versions are listed in the PDF's Materials section).
   if (!a && (!keys || keys.includes("materials"))) for (const m of r.materials ?? []) { const v = current(m);
     out.push({ name: uniq(`Materials/${safe(`${v.sheet.title} - version ${v.v}${m.archived ? " (archived)" : ""}`)}.pdf`), data: new Uint8Array(await new Blob([makePdf(sheetBlocks(v.sheet, { fill: v.fill }), `Pathway material. ${sourceLabel(v.sheet)}.`)]).arrayBuffer()) }); }
-  const items = [...(from.files ?? []).map((f) => ({ ...f, isForm: true })), ...(from.proofs ?? [])].filter((it) => it.file);
+  const items = [...(from.files ?? []).map((f) => ({ ...f, isForm: true })), ...(from.proofs ?? []), ...(r.sheets ?? []).map((s) => ({ ...s, to: "Sheets to keep" }))].filter((it) => it.file);
   let failed = 0;
   for (const [i, it] of items.entries()) {
     say(`Adding files ${i + 1} of ${items.length}…`);
     const res = await fetch(`/api/${it.isForm ? "form-file" : "proof-file"}?id=${encodeURIComponent(r.id)}&file=${encodeURIComponent(it.file)}`).catch(() => null);
     if (!res?.ok) { failed++; continue; }
-    out.push({ name: uniq(`${safe(folderName(it.folder ?? (it.isForm ? "note" : "proof"), r.formSet))}/${it.staff ? `${STAFF_LABEL} - ` : ""}${safe(it.name ?? it.file)}`), data: new Uint8Array(await res.arrayBuffer()) });
+    out.push({ name: uniq(`${safe(it.to ?? folderName(it.folder ?? (it.isForm ? "note" : "proof"), r.formSet))}/${it.staff ? `${STAFF_LABEL} - ` : ""}${safe(it.name ?? it.file)}`), data: new Uint8Array(await res.arrayBuffer()) });
   }
   const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(makeZip(out)), download: `${base}.zip` });
   document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(link.href), 1000);

@@ -4,6 +4,7 @@ import { teamUnder } from "./public/staff.js";
 import { stepEvents, independence } from "./public/outcomes.js";
 
 const ALL = ["worker", "manager", "auditor", "agent", "rsl", "admin"];
+const SHEET_MAKERS = ["worker", "manager", "admin"]; // a sheet is made with the resident by the people who support them, never by an auditor
 const FILE_WRITERS = ["worker", "manager", "auditor", "admin"]; // change a tenant's file (notes, proofs, plans, sessions)
 const LEADS = ["manager", "auditor", "admin"]; // the auditor is in-house: a manager's rights, with every tenant in scope
 const AUDIT = ["manager", "auditor", "admin"];
@@ -50,6 +51,7 @@ export const ROUTE_ROLES = {
   "GET /api/caseload": PEOPLE, "GET /api/views": PEOPLE, "POST /api/views": PEOPLE, "POST /api/bulk": LEADS,
   "GET /api/folders": READERS, "POST /api/folders": ["manager", "admin"], // "Our folders" (folders.js): staff see them, managers and admins change them
   "GET /api/weekly": ALL, "POST /api/weekly/summary": ALL, // weekly report: the RSL and the agent get figures only (weekly.js)
+  "POST /api/sheet": SHEET_MAKERS, "POST /api/sheet/lang": SHEET_MAKERS, "POST /api/sheet/save": SHEET_MAKERS, // the two sheets for a resident to keep (sheets.js)
   "POST /api/review": FILE_WRITERS, "POST /api/review/late": FILE_WRITERS, "POST /api/review/signoff": LEADS, // quarterly review (public/review.js)
   "GET /api/mytodos": READERS, "POST /api/mytodos": READERS, "POST /api/concern": FILE_WRITERS, // own to-do list; a safeguarding concern on a tenant they can see
   "POST /api/audit": AUDIT, "POST /api/supportlog": AUDIT, "POST /api/day/run": AUDIT, "POST /api/worker/signoff": LEADS,

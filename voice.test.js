@@ -62,8 +62,9 @@ test("read-back is made from the note's sections, in plain lines; a change asked
   assert.equal(readBackProblem("Casey", { ok: true }), "");
 });
 
-test("whose idea: default Agreed together; their own idea is a positive sign in the audit, never a fail", () => {
-  assert.equal(ideaOf(undefined), "together");
+test("whose idea: nothing recorded unless tapped; their own idea is a positive sign in the audit, never a fail", () => {
+  assert.equal(ideaOf(undefined), "");
+  assert.equal(ideaLabel("", "Casey", "Jo Bloggs"), "");
   assert.equal(ideaOf("theirs"), "theirs");
   assert.equal(ideaLabel("theirs", "Casey", "Jo Bloggs"), "Casey's idea");
   assert.equal(ideaLabel("mine", "Casey", "Jo Bloggs"), "Jo's idea");
@@ -116,7 +117,7 @@ test("server: what's going well and how they felt go in the note in their words;
   assert.match(blocked.json.error, /Robin asked to change: "It was the Tuesday, not Monday"/);
   assert.equal((await sign({ change: "It was the Tuesday, not Monday", fixed: true })).status, 200);
   const n = (await call("/api/residents")).json.find((r) => r.id === "robin").notes.at(-1);
-  assert.deepEqual(n.nextSteps.map((x) => x.idea), ["theirs", "together"]);
+  assert.deepEqual(n.nextSteps.map((x) => x.idea), ["theirs", ""]); // the second was not tapped: nothing is recorded for it
   assert.equal(n.wentWell, well);
   assert.deepEqual(n.felt, { pick: "good", words: "Better than last week" });
   assert.equal(n.readBack.change, "It was the Tuesday, not Monday");
@@ -124,4 +125,9 @@ test("server: what's going well and how they felt go in the note in their words;
   // Next time's Get ready: their idea comes first in the focus choices, asked like talk.
   const asks = readyQuestions([{ text: "Ring them back", who: "Robin" }], [], 5, "Robin").map((q) => q.text);
   assert.deepEqual(asks, ["Last time you were going to ring them back. How did that go?"]);
+});
+
+test("reading back never starts with who picked the focus", () => {
+  const note = { sections: [{ heading: "What we did", text: "Focus: Money. Picked from the plan and risks (their goal); Jo kept it. We rang the council together." }] };
+  assert.equal(readBack(note, [], { first: "Kim" })[0].text, "We rang the council together.");
 });

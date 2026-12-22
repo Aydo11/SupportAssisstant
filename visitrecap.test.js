@@ -28,7 +28,7 @@ test("live transcript OFF: the recap is the ticks, notes and answers only, and n
   assert.match(r, /Note: Room tidy today\./);
   assert.match(r, /Photo proof: letter\.jpg\./);
   assert.match(r, /Safeguarding: no worries today\./);
-  assert.match(r, /Next step: Ring the council\. Jordan will do it by Fri 18 Dec 2026\./);
+  assert.match(r, /Next step: Ring the council \(Jordan will do it by Fri 18 Dec 2026\)\./);
   assert.doesNotMatch(r, /rang them yesterday|office was shut|transcript/i);
   // The write-up's checklist is ticked from it, so the worker's next tap is Write my note.
   assert.deepEqual(recapChecks(r).filter((c) => !c.ok).map((c) => c.key), []);
@@ -47,7 +47,7 @@ test("nothing is made up: a bare tap adds no scripted words, a worry is said as 
   const r = liveRecap({ steps, tasks, live: { out: { 1: { s: "done" } }, caps: [{ k: "worry", text: "Bruise on arm, said they fell." }], more: { sg: { s: "done" } } }, first: "Jordan" });
   assert.equal(r, "What we did: Sort the letters: done.\nSafeguarding concern: Bruise on arm, said they fell.");
   assert.doesNotMatch(r, /no worries/); // a concern always wins over an earlier No worries tap
-  assert.match(liveRecap({ live: { next: [{ text: "Book the GP", who: "Jordan" }] }, first: "Jordan" }), /Jordan will do it \(no date agreed yet\)/);
+  assert.match(liveRecap({ live: { next: [{ text: "Book the GP", who: "Jordan" }] }, first: "Jordan" }), /Next step: Book the GP \(Jordan will do it, no date agreed yet\)\./);
 });
 
 test("a long transcript is cut to what Write my note reads, and says so", () => {

@@ -38,7 +38,7 @@ export function wirePickers(root, onChange = () => {}) {
     const draw = () => {
       const v = input.value;
       box.querySelectorAll(".dp-chip[data-v]:not([data-cal])").forEach((b) => b.setAttribute("aria-pressed", String(!!v && b.dataset.v === v)));
-      if (cfg.kind === "time") { const [h = "", m = ""] = v.split(":"); box.querySelector('[data-part="h"]').value = h; box.querySelector('[data-part="m"]').value = m; }
+      if (cfg.kind === "time") { const [h = "", m = ""] = v.split(":"); const ms = box.querySelector('[data-part="m"]'); if (m && ![...ms.options].some((o) => o.value === m)) ms.add(new Option(m, m), [...ms.options].find((o) => o.value > m) ?? null); box.querySelector('[data-part="h"]').value = h; ms.value = m; } // 10:02 shows as 10:02
       words.textContent = !v ? "Not set" : cfg.kind === "date" ? dayWords(v) : cfg.kind === "length" ? `${v} minutes` : v;
     };
     input.addEventListener("change", draw); // a value filled in by code (e.g. suggested next steps) shows too

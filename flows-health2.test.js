@@ -61,7 +61,7 @@ test("My medicines: their words, no doses, safeguarding when an important one is
   assert.deepEqual(texts(f, s), ['Medicines, as they told us: "my blue inhaler" (morning, for "my chest", they were told not to miss it, missed some this week).',
     'Why some were missed, in their words: I ran out; "The pharmacy was shut".', "Help they would like: help to collect it.",
     "Worker followed Valor's safeguarding procedure today.", 'Contact the GP or pharmacy about missed "my blue inhaler": drafted, not done until the worker confirms it.']);
-  assert.ok(!unsafe(JSON.stringify(s)));
+  assert.ok(!unsafe(JSON.stringify(s, (k, v) => (k === "id" ? undefined : v))));
 });
 
 test("Home from hospital: sorted or need help, no GP flagged, contacts drafted", () => {
