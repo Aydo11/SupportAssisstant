@@ -34,7 +34,7 @@ import { draftHref } from "/phonetabs.js";
 import { KIND, freeSteps, suggestionRows, gapQuestions, proofMention, lowMood, MOOD_ASKS, moodLine } from "/tell.js";
 import { runRecap } from "/recap.js";
 import { micBtn, wireMics, refreshSR } from "/mic.js";
-import { ENGINES, engineChoice, setEngineChoice, has as voiceHas, prepare, isKept, readyText } from "/stt.js";
+import { ENGINES, engineChoice, setEngineChoice, has as voiceHas, isIos, prepare, isKept, readyText } from "/stt.js";
 import { fixList, gatherProblems } from "/fixlist.js";
 import { post, quickAsks, wireAsks, aiIntroOnce, aiIntroNow, aiTrouble, troubleHtml, wireTrouble } from "/aiui.js";
 import { oversight, wireOversight, itemsFor, itemList, sgStrip, byUrgency, planItems, isSafeguarding, urgency, needsGroups, needsWord, NEEDS_PEOPLE, NEEDS_EACH } from "/oversight.js";
@@ -2689,7 +2689,8 @@ async function settingsPage() {
     const k = engineChoice(), h = voiceHas(), kept = h.device && await isKept();
     app.querySelectorAll("[data-voice-eng]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.voiceEng === k));
     app.querySelector("#voice-what").textContent = k === "browser"
-      ? (h.browser ? "Browser voice: in Chrome and Edge the sound goes to Google or Microsoft to be turned into text. Only use it if the voice tool on this device won't work." : "This browser has no voice of its own, so the voice tool on this device is used.")
+      ? (h.browser ? isIos() ? "This phone's own voice typing. Apple may turn the sound into text online." : "Browser voice: in Chrome and Edge the sound goes to Google or Microsoft to be turned into text. Only use it if the voice tool on this device won't work." : "This browser has no voice of its own, so the voice tool on this device is used.")
+      : isIos() && h.browser ? "Pathway's own voice tool is too heavy for an iPhone or iPad, so it is off here. Tap a microphone and Pathway asks before it uses the phone's own voice typing."
       : !h.device ? "This browser can't run the voice tool. Type instead, or use the microphone on your keyboard."
       : `Stays on this device: no sound is sent anywhere. ${kept ? "The voice tool is ready on this device, and works with no signal." : "The first time, it gets the voice tool: about 42 MB, once. After that it works with no signal."}`;
     app.querySelector("#voice-get").hidden = k === "browser" || !h.device || kept;

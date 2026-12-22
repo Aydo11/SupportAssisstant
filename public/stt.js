@@ -14,13 +14,26 @@ export function pickEngine(choice, has) {
   return has.device ? "device" : ""; // "" hides the microphones: typing always works
 }
 const g = globalThis;
+// iPhone and iPad: Safari closes a page that uses too much memory, and Whisper does that (seen on a real iPhone, 22 Dec 2026:
+// "A problem repeatedly occurred"), so our own tool never runs there. An iPad can call itself a Mac: the touch screen tells.
+export const isIos = (n = g.navigator) => /iPhone|iPad|iPod/.test(n?.userAgent ?? "") || (n?.platform === "MacIntel" && n.maxTouchPoints > 1);
 export const has = () => ({
-  device: !!(g.isSecureContext && g.Worker && g.WebAssembly && g.AudioWorkletNode && g.navigator?.mediaDevices?.getUserMedia),
+  device: !!(!isIos() && g.isSecureContext && g.Worker && g.WebAssembly && g.AudioWorkletNode && g.navigator?.mediaDevices?.getUserMedia),
   browser: !!(g.SpeechRecognition || g.webkitSpeechRecognition),
 });
 export const engine = () => pickEngine(engineChoice(), has());
 // The class every voice button uses (new SR()), or undefined when neither engine works here.
-export const engineSR = () => ({ device: OnDeviceRecognition, browser: g.SpeechRecognition || g.webkitSpeechRecognition })[engine()];
+const browserSR = () => g.SpeechRecognition || g.webkitSpeechRecognition;
+export const engineSR = () => (isIos() && has().browser ? AskedRecognition : { device: OnDeviceRecognition, browser: browserSR() }[engine()]);
+// iPhone and iPad: the phone's own voice typing, after one clear yes (kept as Browser voice in Settings), never by itself.
+const ASK = "Use this phone's own voice typing?\n\nIt turns speech into text. Apple may do this online, so the sound can leave this phone. Use made-up practice records only for now.\n\nCancel: type instead, or use the microphone on your keyboard.";
+export function AskedRecognition() {
+  if (engineChoice() !== "browser") {
+    if (!g.confirm(ASK)) return { start() { setTimeout(() => { this.onerror?.({ error: "not-allowed" }); this.onend?.(); }); }, stop() {}, abort() {} };
+    setEngineChoice("browser");
+  }
+  return new (browserSR())();
+}
 export const staysOnDevice = () => engine() === "device";
 
 // ---- Pure helpers (tested in stt.test.js) ----
