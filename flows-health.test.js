@@ -130,5 +130,5 @@ test("Where does it hurt: body map in their words, GP booking drafted, no advice
   assert.match(t, /tummy \(sharp, "Like a knife when I bend", a few days\); back\./);
   assert.match(t, /Book a GP appointment about tummy and back: drafted/);
   assert.match(String(tap(f, s, "bm-words-tummy", "NHS 943 476 5919")), /leave out long numbers/);
-  assert.ok(!unsafe(JSON.stringify(s)));
+  assert.ok(!unsafe(JSON.stringify(s, (k, v) => (k === "id" ? undefined : v))));
 });

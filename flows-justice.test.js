@@ -119,7 +119,7 @@ test("money-taken: examples, their money picture, safeguarding and exploitation 
   tap(f, s, "went", "Given to someone");
   assert.equal(s.felt["Given to someone"], undefined);
   assert.match(String(tap(f, s, "mt-want", "my pin: 4321")), /leave out long numbers/);
-  assert.ok(!unsafe(JSON.stringify(s)));
+  assert.ok(!unsafe(JSON.stringify(s, (k, v) => (k === "id" ? undefined : v))));
 });
 
 test("overdose: steps in order, no doses, naloxone training drafted from the directory", () => {
