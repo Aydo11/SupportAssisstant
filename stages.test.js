@@ -177,7 +177,8 @@ test("the session counts tasks within each stage, and asks at most 3 questions",
 test("the tap-first cards count as done once their taps are in", () => {
   assert.ok(!taskOut({ kind: "agree", id: "agree" }, { next: [] }));
   assert.equal(taskOut({ kind: "agree", id: "agree" }, { next: [{ text: "Post the form" }] }).s, "done");
-  assert.equal(taskOut({ kind: "felt", id: "felt" }, { seemed: ["Settled"] }).s, "done");
+  assert.equal(taskOut({ kind: "felt", id: "felt" }, { felt: { pick: "good" } }).s, "done");
+  assert.ok(!taskOut({ kind: "felt", id: "felt" }, { seemed: ["Settled"] })); // the worker's view is not their answer
   assert.match(src("styles.css"), /\.lv-tog-b\{/); // its own class: .lv-tick is the task list's
 });
 

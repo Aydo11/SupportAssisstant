@@ -757,7 +757,15 @@ const mocks = {
   },
   // Mock: the same plain write-up the seed uses, from only the answers given. It says things another way when told a sentence was already used.
   // A fixed answer, so --demo and the tests can show the AI part of advice as you go.
-  ADVISE: (ctx) => ({ why: "What they said could affect their home, money or safety.", askNow: ["What happened, in your own words?"], doNow: ["Write down what they said, word for word."], safeguarding: false,
+  // Asked in the session chat: general good practice that fits the question, marked as pretend, so the demo never shows an answer about something else.
+  ADVISE: (ctx) => ({ ...((q) => {
+      const p = (why, ask, act) => ({ why: `[Mock] Practice answer: ${why}`, askNow: [ask], doNow: [act], safeguarding: false });
+      if (q === undefined) return p("a short follow-up question shows you listened.", "Can you tell me a bit more about that?", "Write down what they said, word for word.");
+      if (/upset|cry|angry|stop|stress/i.test(q)) return p("how they feel comes before the task.", "Would you like a break, or shall we stop for today?", "Slow down, stay calm and let them choose. Tell your manager if you are worried.");
+      if (/talk|quiet|silent|engage|answer/i.test(q)) return p("they may not feel ready, and that is their choice.", "Is there something you'd rather do or talk about today?", "Give them time. Try doing the task side by side instead of asking questions.");
+      if (/explain|simpl|understand|mean/i.test(q)) return p("short words and one idea at a time are easier.", "Can you tell me in your own words what we're doing?", "Say it in one short sentence, then show them on screen.");
+      return p("start with what matters to them.", "What would you like to get done today?", "Read out the question on the screen, then wait for them to answer.");
+    })(ctx.split("THE WORKER IS STUCK AND ASKS:\n")[1]),
     deeper: [{ text: "Ask what would make it a bit easier next time.", because: `they said "${(ctx.split("SAVED IN THE SESSION:\n")[1] ?? "").split(/\s+/).slice(0, 6).join(" ")}"`, insert: "What would make it a bit easier next time?" }] }),
   // Fixed ideas built from the lines given, so --demo shows the muse with a real "because…" from the record or the screen.
   DEEPEN: (ctx) => {

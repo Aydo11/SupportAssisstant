@@ -30,12 +30,12 @@ test("a step that didn't happen is never shown as done", () => {
 
 test("a concern's words never show on this screen: the resident may see it", () => {
   const live = { caps: [{ k: "worry", text: "Bruise on left arm", step: 0, sent: true }], out: {} };
-  assert.equal(parts(live).safe.lines[0], "Concern sent to your manager");
+  assert.equal(parts(live).safe.lines[0], "Saved");
   const html = noteHtml(Object.values(parts(live)), "robin") + threadHtml({ tasks, at: 1, live, first: "Robin", out: () => null });
   assert.doesNotMatch(html, /Bruise/);
-  assert.match(html, /Concern sent/);
+  assert.match(html, /Saved/); assert.doesNotMatch(html, /Concern/);
   live.caps[0].sent = false; // no signal: it must never look as if the manager knows
-  assert.match(parts(live).safe.lines[0], /not sent.*Phone your manager/);
+  assert.match(parts(live).safe.lines[0], /Not sent.*Phone your manager/);
 });
 
 test("still missing: only a part the visit has gone past, and Skip is kept", () => {
@@ -71,3 +71,13 @@ test("tried, refused or not today: said as it was tapped, never ticked, never as
 
 test("a private note for the worker is never read out in the conversation", () =>
   assert.doesNotMatch(threadHtml({ tasks, at: 1, live: { caps: [{ k: "note", text: "Smelt of drink", step: 0 }] }, first: "Robin", out: () => null }), /drink/));
+
+test("a question gone past is listed and keeps the note from saying ready; the chat never says there is a concern", () => {
+  const asks = [{ kind: "ask", id: "q0", title: "How is money?" }, { kind: "ask", id: "q1", title: "How are you sleeping?" }, { kind: "safe", id: "sg", title: "Safeguarding check" }];
+  const live = { at: 2, caps: [{ k: "quote", text: "Better", step: 0 }, { k: "worry", text: "Bruise", step: 1, sent: true }] };
+  const w = noteParts({ tasks: asks, live, draft: { q0: "Fine" }, first: "Robin" }).find((p) => p.k === "words");
+  assert.ok(w.lines.includes("Not asked yet: How are you sleeping?")); assert.equal(w.ok, false); assert.equal(w.go, 1);
+  const html = threadHtml({ tasks: asks, at: 2, live, draft: { q0: "Fine" }, first: "Robin", out: () => null });
+  assert.doesNotMatch(html, /concern|safeguarding|bruise/i); assert.match(html, /Saved/);
+  assert.match(threadHtml({ tasks: asks, at: 1, live: { caps: [{ ...live.caps[1], sent: false }] }, first: "Robin", out: () => null, now: true }), /Not sent yet: no signal\. Phone your manager/);
+});
