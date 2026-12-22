@@ -24,6 +24,7 @@ export const MODELS = {
   // Sonnet: help while working; code checks each reply and the worker confirms it before it reaches the record.
   PREPARE: [SONNET, "medium"], GUIDE: [SONNET, "medium"], BUILD: [SONNET, "medium"], HANDOUT: [SONNET, "medium"], TELL: [SONNET, "medium"], ELABORATE: [SONNET, "medium"],
   STEPS: [SONNET, "medium"], ANALYSE: [SONNET, "medium"], RISKQ: [SONNET, "medium"], ASK: [SONNET, "medium"], DEBRIEF: [SONNET, "medium"],
+  STUCK: [SONNET, "low"], // the worker asks for help in the middle of a visit: better than Haiku at fitting the answer to this person, still quick
   FLAGS: [SONNET, "medium"], // safeguarding is also caught by code flags and by WRITE (Opus) setting safeguardingFlag
   READDOCS: [SONNET, "medium"], // not just sorting: it copies names, dates, risk scores and plans off scanned forms, too much for Haiku
   WEEKLY: [SONNET, "low"], DIGEST: [SONNET, "low"], ASSIST: [SONNET, "low"], SEARCH: [SONNET, "low"], PAGEHELP: [SONNET, "low"], COUNCILLINES: [SONNET, "low"],
@@ -179,6 +180,7 @@ export const schemas = {
   }),
   ASK: z.object({ known: z.boolean(), answer: z.string(), sources: z.array(z.object({ noteId: z.string(), quote: z.string() })) }),
   // The assistant chat: only works out what is being asked. Code (or ASK, SEARCH, PREPARE) then answers from the file.
+  STUCK: z.object({ why: z.string(), askNow: z.array(z.string()), doNow: z.array(z.string()), ifNot: z.string(), safeguarding: z.boolean() }),
   DEBRIEF: z.object({ seen: z.string(), next: z.array(z.object({ do: z.string(), say: z.string() })), ifHard: z.string(), forYou: z.string(), safeguarding: z.boolean() }),
   ASSIST: z.object({ intent: z.enum(["prepare", "last", "debrief", "overdue", "changes", "unseen", "riskgaps", "riskcheck", "caseload", "find", "todo", "open", "rephrase", "change", "material", "ask", "here", "howto", "rule"]), resident: z.string(), worker: z.string(), task: z.string(),
     // Page help: which rule a "rule" question is about ("" otherwise).
@@ -759,15 +761,16 @@ const mocks = {
   // Mock: the same plain write-up the seed uses, from only the answers given. It says things another way when told a sentence was already used.
   // A fixed answer, so --demo and the tests can show the AI part of advice as you go.
   // Asked in the session chat: general good practice that fits the question, marked as pretend, so the demo never shows an answer about something else.
-  ADVISE: (ctx) => ({ ...((q) => {
-      const p = (why, ask, act) => ({ why: `[Mock] Practice answer: ${why}`, askNow: [ask], doNow: [act], safeguarding: false });
-      if (q === undefined) return p("a short follow-up question shows you listened.", "Can you tell me a bit more about that?", "Write down what they said, word for word.");
+  ADVISE: (ctx) => ({ why: "[Mock] Practice answer: a short follow-up question shows you listened.", askNow: ["Can you tell me a bit more about that?"], doNow: ["Write down what they said, word for word."], safeguarding: false,
+    deeper: [{ text: "Ask what would make it a bit easier next time.", because: `they said "${(ctx.split("SAVED IN THE SESSION:\n")[1] ?? "").split(/\s+/).slice(0, 6).join(" ")}"`, insert: "What would make it a bit easier next time?" }] }),
+  STUCK: (ctx) => ((q) => {
+      const p = (why, ask, act) => ({ why: `[Mock] Practice answer: ${why}`, askNow: [ask], doNow: [act], ifNot: "Stop there for today. That is OK. Tell your manager how it went.", safeguarding: false });
       if (/upset|cry|angry|stop|stress/i.test(q)) return p("how they feel comes before the task.", "Would you like a break, or shall we stop for today?", "Slow down, stay calm and let them choose. Tell your manager if you are worried.");
       if (/talk|quiet|silent|engage|answer/i.test(q)) return p("they may not feel ready, and that is their choice.", "Is there something you'd rather do or talk about today?", "Give them time. Try doing the task side by side instead of asking questions.");
       if (/explain|simpl|understand|mean/i.test(q)) return p("short words and one idea at a time are easier.", "Can you tell me in your own words what we're doing?", "Say it in one short sentence, then show them on screen.");
+      if (/said no|didn't work|stopped us/i.test(q)) return p("a no often means too much, too soon, or not today.", "What would make this easier for you?", "Say that's OK. Offer a smaller first bit, or something else they choose.");
       return p("start with what matters to them.", "What would you like to get done today?", "Read out the question on the screen, then wait for them to answer.");
-    })(ctx.split("THE WORKER IS STUCK AND ASKS:\n")[1]),
-    deeper: [{ text: "Ask what would make it a bit easier next time.", because: `they said "${(ctx.split("SAVED IN THE SESSION:\n")[1] ?? "").split(/\s+/).slice(0, 6).join(" ")}"`, insert: "What would make it a bit easier next time?" }] }),
+    })(ctx.split("THE WORKER ASKS:\n")[1] ?? ""),
   // Fixed ideas built from the lines given, so --demo shows the muse with a real "because…" from the record or the screen.
   DEEPEN: (ctx) => {
     const said = ctx.match(/<worker_text>\n([\s\S]*?)\n<\/worker_text>/)?.[1] ?? "";

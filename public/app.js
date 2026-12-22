@@ -77,6 +77,7 @@ import { formCodesCard } from "/formsettings.js";
 import { rmsStepsCard } from "/rmssteps.js";
 import { servicesCard, guideCard, materialLine, personCard } from "/guideview.js";
 import { SESSION_TYPES } from "/guide.js";
+import { hardVisit, offerHtml } from "/debrief.js"; // an offer of help after a hard visit
 import { nextState, NEXT_PILL, madeLine, staleWhy, byHand, HOW_MADE, nextOptions, checkCard, sinceCard, concernHtml } from "/nextprep.js"; // next visit's Get ready, made after signing
 const nextPill = (r) => { const k = nextState(r); return k ? `<a class="pill ${k === "ready" ? "GREEN" : "soft"}" href="#/prep/${r.id}">${NEXT_PILL[k]}</a>` : ""; };
 import { livePage } from "/liveview.js"; import { setTalk, isTalk } from "/talk.js";
@@ -1062,11 +1063,13 @@ function chooseFocus(r, opts, sg) {
   const mine = r.prep?.choice?.custom, own = wireOwn(f, { r, fn, api, toast, start: mine ?? r.prep?.ownBuild ?? lastOwn }), ownWrap = app.querySelector("#fo-own-wrap");
   // Opens on the focus they have now, wherever it came from: a card, their own words, Write your own, or none (a review of the whole plan).
   const cur = r.prep?.choice, now = opts.findIndex((o) => o.title === cur?.title), whole = cur?.type === "review" && cur.title === SESSION_TYPES.review.title;
-  const v0 = whole ? "" : mine ? "own" : now >= 0 || !cur ? String(Math.max(0, now)) : "other", pick = v0 && f.querySelector(`[name="fo"][value="${v0}"]`);
+  const plan = sessionStorage.getItem(`ownPlan:${id}`); sessionStorage.removeItem(`ownPlan:${id}`); // the assistant's plan after a hard session
+  const v0 = plan ? "own" : whole ? "" : mine ? "own" : now >= 0 || !cur ? String(Math.max(0, now)) : "other", pick = v0 && f.querySelector(`[name="fo"][value="${v0}"]`);
   if (pick) pick.checked = true;
   if (v0 === "other") app.querySelector("#fo-other").value = cur.title;
   wrap.hidden = v0 !== "other";
-  ownWrap.hidden = !mine;
+  ownWrap.hidden = !mine && !plan;
+  if (plan) { app.querySelector("#fo-own-t").value = plan; setTimeout(() => ownWrap.scrollIntoView({ block: "start" }), 250); /* after the page has gone to its top */ toast("Here is the plan. Change anything, then press Build session."); }
   f.addEventListener("change", (e) => { if (e.target.name === "fo-type") { tip(); if (e.target.value === "review") { f.querySelectorAll('[name="fo"]').forEach((x) => (x.checked = false)); wrap.hidden = ownWrap.hidden = true; } } if (e.target.name !== "fo") return; wrap.hidden = f.elements.fo.value !== "other"; ownWrap.hidden = f.elements.fo.value !== "own"; if (!wrap.hidden) app.querySelector("#fo-other").focus(); if (!ownWrap.hidden) app.querySelector("#fo-own-t").focus(); });
   f.onsubmit = async (e) => {
     e.preventDefault();
@@ -1126,6 +1129,7 @@ async function prep(id, choice) {
   <div class="vs-tline">${visitLine(r.session ? { m: Math.max(0, Math.round((Date.now() - Date.parse(r.session.startedAt)) / 6e4)), start: r.session.startedAt, cur: "checkin", total: r.session.signWithinMins || 90 } : { total: r.signWithinMins ?? SESSION_RULES.signWithinMins })}</div>
   ${sgTop(sg)}
   ${r.archived ? "" : sinceCard(r, { esc, nice, safeSteps: SAFE_STEPS, today: isoToday() })}
+  ${r.archived || r.session || r.prep?.choice?.custom || !canAssist() || !hardVisit(r) ? "" : offerHtml("Some of the last visit was hard. That happens. Pathway can help you plan this one.", "Help me plan this visit")}
   <header class="vs-hero">${avatar(r, "lg")}<div class="grow"><p class="vs-label"><span class="vs-lap">Get ready · </span><span class="vs-ph">Visit · </span>${esc(dl(today, { weekday: "long", day: "numeric", month: "short" }))}</p><h1>${esc(r.name)}<span class="vs-lap">'s visit</span></h1></div></header>
   <div class="vs-props"><span><span class="vs-lap">Where</span> <b>${esc(r.room)}</b></span><span><span class="vs-lap">How long</span> <b>about an hour</b></span>${bookedVisit(r) ? `<span>Booked for <b>${esc(dayWords(bookedVisit(r).date))}, ${esc(bookedVisit(r).time)}</b></span>` : ""}<span class="vs-lap">Key worker <b>${esc(workerLabel(r))}</b></span><span class="vs-lap">Last visit <b>${last ? esc(dl(last.date, { weekday: "short", day: "numeric", month: "short" })) : "none yet"}</b></span></div>
   <section class="vs-strip" id="vs-strip" aria-label="Before you go"></section>
@@ -2447,6 +2451,7 @@ async function signPart(id) {
       const at = new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }), fn = esc(r.name.split(" ")[0]);
       app.innerHTML = `<div class="done-page"><div class="done-card"><svg class="done-tick" width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" pathLength="1"/><path d="M7 12.5l3.2 3L17 9" pathLength="1"/></svg><h2 tabindex="-1">Note signed</h2><div class="muted">Signed at ${at}${r.session ? ` · ${esc(signClock(r.session.startedAt, new Date(), r.session.signWithinMins)?.state === "over" ? "after the time to sign" : "on time")}` : ""}</div></div>
         <section class="done-sec"><h3>What happens next</h3><ul class="done-list"><li>Your manager can see the note.</li><li>The next session's questions will be built from this note, for any worker.</li><li>Next steps you agreed are on ${fn}'s plan, with who and by when.</li><li>Signed notes are not changed. A fix is added as a LATE ENTRY, with who and when.</li></ul>
+        ${canAssist() ? `<div id="done-offer"></div>` : ""}
         ${planUpdate ? `<div class="plan-upd">${icon("map", 16)} ${esc(planUpdate)} <a href="#/residents/${id}/plan">See the plan</a></div>` : ""}</section>
         <details class="done-sec rs-fold" hidden><summary><b>Summary for ${fn}</b> <span class="muted">Print it or save it for ${fn} to keep</span></summary><div></div></details>
         <div data-sheets></div>
@@ -2458,7 +2463,8 @@ async function signPart(id) {
       toast("Saved");
       app.querySelector(".done-card h2").focus();
       const rsFold = app.querySelector(".rs-fold"); // the note as signed, read back from the server; it is on the visit page too
-      load().then(() => { rsFold.hidden = !residentSummaryIn(rsFold.querySelector("div"), find(id), noteId); sheetsIn(app.querySelector(".done-page"), find(id)); }, () => {});
+      load().then(() => { rsFold.hidden = !residentSummaryIn(rsFold.querySelector("div"), find(id), noteId); sheetsIn(app.querySelector(".done-page"), find(id));
+        const offer = app.querySelector("#done-offer"); if (offer && hardVisit(find(id))) offer.innerHTML = offerHtml("Some of that was hard. That happens, and it doesn't mean you did it wrong. Pathway can help you plan the next one.", "Help me plan the next one"); }, () => {});
       app.querySelector("#council").onclick = () => load().then(() => councilDialog(find(id), noteId), fail);
       const copy = app.querySelector("#copy"), box = app.querySelector("#crm");
       copy.onclick = async () => {

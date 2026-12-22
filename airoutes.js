@@ -18,7 +18,7 @@ import { cleanAiAdvice, aiWorthAsking } from "./public/advice.js";
 import { pickKind } from "./public/material.js";
 import { cleanSparks, cleanCoach, KINDS } from "./public/muse.js";
 import { focusLine } from "./public/focus.js";
-import { debriefFacts, codePlan, cleanDebrief, debriefText } from "./public/debrief.js";
+import { debriefFacts, codePlan, cleanDebrief, debriefText, planWords } from "./public/debrief.js";
 
 const PAGE_HELP = new Set(["here", "howto", "rule"]);
 // The guide a rule question points to, for its "Show me" walkthrough.
@@ -241,9 +241,12 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
       if (stuck ? !text : !aiWorthAsking(text)) bad("Too short for an AI suggestion.");
       const what = `${stuck ? "Asked in the session chat (AI)" : "Advice as you go (AI)"}, topic ${String(b.topic || "none").slice(0, 40)}`; // never the tenant's words
       let out;
-      try { out = await ask("ADVISE", `${context(r)}\n${focusLine({ prep: state(r.id).prep }) || "TODAY'S FOCUS: none chosen"}\nSESSION STEP: ${String(b.step ?? "").slice(0, 160)}\nINSTANT CARD TOPIC: ${String(b.topic || "none").slice(0, 40)}\n${stuck ? "THE WORKER IS STUCK AND ASKS" : "SAVED IN THE SESSION"}:\n${text}`); }
+      // Asked for help: what happened so far in this visit and the last questions go too, so the next answer builds on them.
+      if (stuck) try { out = await ask("STUCK", `${context(r)}\n${focusLine({ prep: state(r.id).prep }) || "TODAY'S FOCUS: none chosen"}\nSESSION STEP: ${String(b.step ?? "").slice(0, 160)}\nTHIS VISIT SO FAR:\n${String(b.sofar ?? "").slice(0, 1500) || "nothing yet"}\nEARLIER QUESTIONS:\n${String(b.earlier ?? "").slice(-1500) || "none"}\nTHE WORKER ASKS:\n${text}`); }
       catch (e) { log(who, "advice", what, "failed", r.id); throw e; }
-      const advice = cleanAiAdvice(out, (store._services ?? []).map((s) => s.name));
+      else try { out = await ask("ADVISE", `${context(r)}\n${focusLine({ prep: state(r.id).prep }) || "TODAY'S FOCUS: none chosen"}\nSESSION STEP: ${String(b.step ?? "").slice(0, 160)}\nINSTANT CARD TOPIC: ${String(b.topic || "none").slice(0, 40)}\nSAVED IN THE SESSION:\n${text}`); }
+      catch (e) { log(who, "advice", what, "failed", r.id); throw e; }
+      const advice = cleanAiAdvice(out, (store._services ?? []).map((s) => s.name), stuck ? 3 : 2);
       log(who, "advice", `${what}${advice?.safeguarding ? ", AI says may be safeguarding" : ""}`, advice ? "AI suggestion shown" : "nothing usable", r.id);
       // The muse's "go deeper" idea rides on this same call; none when it may be safeguarding (no spark over that prompt).
       const sparks = advice?.safeguarding ? [] : cleanSparks({ sparks: (out?.deeper ?? []).slice(0, 1).map((d) => ({ ...d, kind: "deeper", box: "" })) }, { source: `${museFacts(r)}\n${text}`, services: store._services ?? [] });
@@ -354,7 +357,7 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
           const plan = cleanDebrief(ai, { source: `${recent}\n${message}`, names: (store._services ?? []).map((s) => s.name) });
           out.reply = debriefText(f, plan ?? codePlan(f, first), { first, safe: patternFlags(message).some((x) => x.type === "safeguarding") });
           out.links = [link(`Session ${f.last.date}`, `#/visit/${t.id}/${f.last.id}`)];
-          out.actions = [{ kind: "link", label: "Open Get ready", href: `#/prep/${t.id}` }];
+          out.actions = [...(state(t.id).session ? [] : [{ kind: "plan", label: "Use this plan for the next session", residentId: t.id, text: planWords(plan ?? codePlan(f, first), f, first) }]), { kind: "link", label: "Open Get ready", href: `#/prep/${t.id}` }];
           out.check = `${plan ? "Ideas from the AI, using the notes and what you said." : "The AI could not answer, so this was made from the notes."} You know ${first} best. Nothing here is saved to a note.`;
         }
       } else if (pick.intent === "last") {

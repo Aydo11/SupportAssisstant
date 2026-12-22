@@ -510,6 +510,7 @@ html body:has(.lv-talk) .asst-fab:not([hidden]){display:none!important}
 .sn-helpbox .big-btn>:first-child{flex:none;width:20px;text-align:center}.sn-words span{overflow:hidden;text-overflow:ellipsis}
 .live.lv-talk .sn-bar .tk-chips .chip.tip{border-color:var(--c-indigo);color:var(--c-indigo-ink);background:var(--c-indigo-soft)}
 body:has(.lv-doing) .toasts{top:auto;bottom:calc(136px + env(safe-area-inset-bottom))}
+.live.lv-talk .sn-aid{width:100%;margin-top:12px;min-height:52px;font-size:16px;border-color:var(--brand);color:var(--brand-text)}
 /* Words to tap: they wrap, never scroll sideways, and a tapped one is filled and ticked. */
 .ph{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.live.lv-talk .ph .chip{min-height:44px;height:auto;padding:8px 13px;border-radius:14px;font-size:15px;line-height:1.3;white-space:normal;text-align:left;background:var(--card);color:var(--ink);opacity:1;text-decoration:none}.live.lv-talk .ph .chip[hidden]{display:none}
 .live.lv-talk .ph .chip[aria-pressed=true]{background:var(--brand-soft);border-color:var(--brand);color:var(--brand-text)}.live.lv-talk .ph .ph-more{background:none;border-style:dashed;color:var(--brand-text)}#lv-why-ph{margin-bottom:8px}.ph-gap{flex-basis:100%;margin:0;font-weight:600;color:var(--amber-ink,#7a4b00)}

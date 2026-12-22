@@ -290,6 +290,8 @@ export function assistantChat(el, { resident = null, prompts = [], context = () 
     if (!act) return;
     const [i, j] = act.dataset.act.split(":").map(Number), m = msgs[i], x = m.actions[j];
     if (x.kind === "link") { outcome(x.label, "accepted"); location.hash = x.href; return; }
+    // The plan after a hard session: into Write your own on Get ready (app.js chooseFocus), to change and build.
+    if (x.kind === "plan") { outcome(x.label, "accepted"); sessionStorage.setItem(`ownPlan:${x.residentId}`, x.text); $(".asst-min")?.click(); /* as if they closed it, or the next page opens it again over the plan */ const to = `#/prep/${x.residentId}/focus`; if (location.hash === to) dispatchEvent(new HashChangeEvent("hashchange")); else location.hash = to; return; }
     // Page help: go to the missing box, or play the matching walkthrough. The panel closes so the screen can be seen.
     if (x.kind === "jump") { outcome(x.label, "accepted"); onClose?.(); goTo(x.href, x.focus); return; }
     if (x.kind === "walk") { const g = GUIDES.find((y) => y.title === x.guide); if (g?.walk) { outcome(x.label, "accepted"); onClose?.(); playWalk(g, resident?.id); } return; }
@@ -606,6 +608,8 @@ export function floatingAssistant({ canUse, findResident, pageOnly = () => false
   addEventListener("routed", () => { if (chat) changed(); settle(); }); // chips follow the step; boxes gone with the page are dropped
   sync();
   // "Ask for more" on an advice card (liveview.js): opens with the question typed in, not sent. The worker sends it.
+  // An offer of help on a page: opens the assistant and asks for them.
+  document.addEventListener("click", (e) => { const b = e.target.closest?.("[data-ask-ai]"); if (b && !dispatchEvent(new CustomEvent("asst-ask", { cancelable: true, detail: b.dataset.askAi }))) panel.querySelector(".asst-form")?.requestSubmit(); });
   addEventListener("asst-ask", (e) => { if (fab.hidden) return; e.preventDefault(); open(); const i = panel.querySelector(".asst-form input"); if (i) { i.value = String(e.detail ?? ""); i.focus(); } });
   // Open the assistant with a question already asked (the "Need a hand?" bubble).
   const askNow = (q) => { if (fab.hidden) return; open(); if (!panel.hidden) chat?.send(q); };

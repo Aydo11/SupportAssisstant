@@ -2,7 +2,7 @@
 // Session guide per screen with big buttons, quick captures (their words, photo proof, a note, a worry), then Finish and a
 // summary. Every tap goes into the session draft (saved.store(): this phone at once, the server soon after, kept on the
 // phone with no signal), so a refresh, a closed app or lost signal loses nothing. Rules: live.js.
-import { liveSteps, liveTasks, taskOut, undone, outcomeOk, asksLeft, FOCUS_ASK, workerLed, OUTCOME, STEP_RESULTS, resultLabel, minutes, writeUpFill, splitQuote, keepTypedStep, liveRecap, TRANSCRIPT_HEAD } from "/live.js";
+import { liveSteps, liveTasks, taskOut, undone, outcomeOk, asksLeft, FOCUS_ASK, stepWords, workerLed, OUTCOME, STEP_RESULTS, resultLabel, minutes, writeUpFill, splitQuote, keepTypedStep, liveRecap, TRANSCRIPT_HEAD } from "/live.js";
 import { SAFETY, topicOf } from "/guide.js";
 import { icon } from "/shell.js";
 import { visitLine, VISIT_PLAN } from "/visitline.js";
@@ -374,7 +374,8 @@ export function livePage(app, ctx) {
   const navAfter = (t, o) => {
     const x = steps[t.i], line = wentLine(o?.how, first), ind = o?.s === "done" ? independence(stepEvents(r), today(), 8) : null;
     const opts = nextHelp(o?.how, first, x.title), picked = (z) => L.agree?.text === z[2] || L.next.some((y) => y.text === z[2]);
-    return `${line ? `<div class="sn-grow ${o.how}"><span class="sn-star" aria-hidden="true">${o.how === "alone" ? SVG('<path d="m12 4 2.4 5 5.600.8-4 3.900.9 5.500L12 16.600l-4.900 2.600.9-5.500-4-3.900 5.600-.8z"/>', 30) : small(o.s, 26)}</span><div><b>${esc(line)}</b>${ind?.enough ? `<p>From signed notes: ${esc(independenceLine(first, ind))}</p>` : ""}</div></div>` : ""}
+    const stuck = { tried: `We tried "${x.title}" but it didn't work. What can I do now?`, blocked: `Something stopped us doing "${x.title}". What can I do now?`, declined: `${first} said no to "${x.title}". What can I do now?` }[o?.how];
+    return `${stuck ? `<button type="button" class="btn ghost big-btn sn-aid" data-ai-help="${esc(stuck)}">${SPARK}<span>Help me with this now</span></button>` : ""}${line ? `<div class="sn-grow ${o.how}"><span class="sn-star" aria-hidden="true">${o.how === "alone" ? SVG('<path d="m12 4 2.4 5 5.600.8-4 3.900.9 5.500L12 16.600l-4.900 2.600.9-5.500-4-3.900 5.600-.8z"/>', 30) : small(o.s, 26)}</span><div><b>${esc(line)}</b>${ind?.enough ? `<p>From signed notes: ${esc(independenceLine(first, ind))}</p>` : ""}</div></div>` : ""}
       ${opts.length && !L.next.some((y) => opts.some((z) => z[2] === y.text)) ? `<div class="label" id="sn-help-l">How much help next time?</div><div class="sn-help" role="group" aria-labelledby="sn-help-l">${opts.map((z, k) => `<button type="button" data-nav-help="${k}" aria-pressed="${picked(z)}"><b>${esc(z[0])}</b><span>${esc(z[1])}</span></button>`).join("")}</div>${opts.some(picked) ? `<p class="muted">Ready for you both to check in Agree what's next.</p>` : ""}` : ""}
       ${t.focus && (o?.s === "done" || o?.how === "tried" || String(saved.rdid ?? "").trim()) ? `<label class="label" for="rdid">What ${esc(first)} did themselves <span class="muted">(optional)</span></label><div class="lv-in"><textarea id="rdid" rows="2" placeholder="e.g. Made the call and gave their reference number">${esc(saved.rdid ?? "")}</textarea>${micBtn("rdid", "Say what they did")}</div>` : ""}`;
   };
@@ -429,7 +430,10 @@ export function livePage(app, ctx) {
     help.push(m); const box = $("#lv-ask"); box.value = ""; grow(box);
     if (ctx.offline()) { plain(); return show(); }
     show(); announce("Asking the AI");
-    api("/api/advise", { id: r.id, ask: true, text: q.slice(0, 600), step: [t.title, x?.say || x?.do].filter(Boolean).join(": ").slice(0, 160), topic: card?.id ?? "" })
+    // What has happened in this visit and the last few answers, so the AI builds on them instead of starting again.
+    const sofar = [...tasks.filter((z) => z.kind === "ask" && String(saved[z.id] ?? "").trim()).map((z) => `${z.title} ${first} said: ${saved[z.id]}`), ...steps.map((z, k) => (L.out[k] ? `${z.title}: ${resultLabel(L.out[k])}` : "")).filter(Boolean), ...stepWords(steps, L)].join("\n").slice(-1500);
+    const earlier = help.filter((z) => z !== m && z.done).slice(-3).map((z) => `Q: ${z.q}\nA: ${z.data ? [z.data.why, ...z.data.askNow, ...z.data.doNow].join(" ") : z.text ?? ""}`).join("\n");
+    api("/api/advise", { id: r.id, ask: true, sofar, earlier, text: q.slice(0, 600), step: [t.title, x?.say || x?.do].filter(Boolean).join(": ").slice(0, 160), topic: card?.id ?? "" })
       .then((a) => { m.done = true; if (a?.advice) m.data = a.advice; else plain(); }).catch(plain)
       .finally(() => { if (!document.contains(root)) return; show(); announce("The AI answered. Check it before you use it."); }); };
   // A photo or file in the chat: the picture itself, or its name. One taken with no signal says it is still on this phone.
@@ -817,7 +821,7 @@ export function livePage(app, ctx) {
   // In the chat a tip is for the answer just sent: it shows on the next card, then goes. A safeguarding one stays until Got it.
   const dropAdv = () => { if (advNew || !TALK || adv?.serious || aiAdv?.data?.safeguarding) return (advNew = false); adv = aiAdv = null; aiSeq++; };
   const showAdv = () => $("#lv-advice section")?.scrollIntoView(TALK ? { block: "nearest" } : { block: "center", behavior: reduced() ? "auto" : "smooth" });
-  root.addEventListener("click", (e) => { const a = e.target.closest("[data-ai-on],[data-ai-off],[data-ai-q],[data-ai-send]"); if (a) return "aiQ" in a.dataset ? askHelp(a.textContent) : "aiSend" in a.dataset ? afterMic(() => askHelp($("#lv-ask").value)) : askMode("aiOn" in a.dataset); });
+  root.addEventListener("click", (e) => { const a = e.target.closest("[data-ai-on],[data-ai-off],[data-ai-q],[data-ai-send],[data-ai-help]"); if (a) return "aiHelp" in a.dataset ? askHelp(a.dataset.aiHelp) : "aiQ" in a.dataset ? askHelp(a.textContent) : "aiSend" in a.dataset ? afterMic(() => askHelp($("#lv-ask").value)) : askMode("aiOn" in a.dataset); });
   body.addEventListener("click", (e) => { const b = e.target.closest("[data-adv]"), cur = adv ?? aiAdv; if (!b) return;
     const k = b.dataset.adv;
     if (k === "worry") { advLog("worried"); return SHEETS.worry(); } // the same as Worried?: the worker writes and sends it

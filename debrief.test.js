@@ -5,7 +5,7 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { debriefFacts, codePlan, cleanDebrief, debriefText, SAFE_FIRST } from "./public/debrief.js";
+import { debriefFacts, codePlan, cleanDebrief, debriefText, SAFE_FIRST, hardVisit, planWords, offerHtml } from "./public/debrief.js";
 import { MODELS, schemas } from "./ai.js";
 
 const PORT = 37000 + Math.floor(Math.random() * 2000), dir = mkdtempSync(join(tmpdir(), "debrief-")), base = `http://localhost:${PORT}`;
@@ -46,4 +46,26 @@ test("a line with a number, a link, a service or made-up quoted words is dropped
 test("the mode has a model, a schema and its rules in the prompt", () => {
   assert.equal(MODELS.DEBRIEF[0], "claude-sonnet-5-5"); assert.ok(schemas.DEBRIEF);
   const sys = readFileSync(new URL("./prompts/system.md", import.meta.url), "utf8"); assert.match(sys, /^- DEBRIEF:/m); assert.match(sys, /debrief \(a session went badly/);
+});
+
+test("the plan can become the next session: short enough for Write your own, and offered as a button", async () => {
+  const { json } = await say("jo.bloggs", "The last session went badly. Help me with the next one", "alex"), a = json.actions.find((x) => x.kind === "plan");
+  assert.equal(a.residentId, "alex"); assert.match(a.text, /^[^.]+ with Alex, at an easy pace\. 1\. /);
+  const long = planWords({ next: Array.from({ length: 5 }, () => ({ do: "x".repeat(200), say: "" })) }, null, "Robin"); assert.ok(long.length <= 600); assert.doesNotMatch(long, /3\. /);
+});
+test("help is offered after a hard visit only, and the offer says nothing about why", () => {
+  const r = (n) => ({ name: "Robin P", moveIn: "2026-01-01", risks: [], proofs: [], notes: [{ id: "n1", date: "2026-12-01", text: "Met Robin.", worker: "Jo", supportType: "Key Work", ...n }] });
+  assert.equal(hardVisit(r({ barriers: "None" })), false);
+  assert.equal(hardVisit(r({ stepResults: ["Rent day: done together with Robin"] })), false);
+  assert.equal(hardVisit(r({ barriers: "The phone line was down" })), true);
+  assert.equal(hardVisit(r({ stepResults: ["Rent day: Robin said no"] })), true);
+  assert.equal(hardVisit(r({ felt: { pick: "bad" } })), true);
+  assert.equal(hardVisit({ name: "Robin P", notes: [], risks: [] }), false);
+  assert.match(offerHtml("Hard.", "Help me"), /data-ask-ai="The last session went badly/);
+});
+test("asked in a visit: a fuller answer, with what to do if it doesn't help, that knows the visit so far and the last questions", async () => {
+  const r = await fetch(`${base}/api/advise`, { method: "POST", headers: { cookie: jar["jo.bloggs"] }, body: JSON.stringify({ id: "alex", ask: true, text: 'Alex said no to "Ring the council". What can I do now?', sofar: "Find the letter: Done together", earlier: "Q: a\nA: b" }) });
+  const { advice } = await r.json(); assert.match(advice.why, /too much, too soon/); assert.ok(advice.ifNot && advice.askNow.length && advice.doNow.length);
+  const src = readFileSync(new URL("./airoutes.js", import.meta.url), "utf8"); assert.match(src, /THIS VISIT SO FAR:/); assert.match(src, /EARLIER QUESTIONS:/);
+  assert.equal(MODELS.STUCK[0], "claude-sonnet-5-5"); assert.match(readFileSync(new URL("./prompts/system.md", import.meta.url), "utf8"), /^- STUCK:/m);
 });
