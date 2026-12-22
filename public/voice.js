@@ -39,19 +39,19 @@ export function feltLine(first, felt) {
   return `${first} said today felt: ${[pick, words && `"${words}"`].filter(Boolean).join(", ")}`;
 }
 
-// ---- Whose idea each next step was. "Agreed together" unless the worker says otherwise. Never a fail. ----
+// ---- Whose idea each next step was: only what the worker tapped, "" when they did not say. Never a fail. ----
 export const IDEAS = { theirs: "Their idea", together: "Agreed together", mine: "My idea" };
-export const ideaOf = (x) => (IDEAS[x] ? x : "together");
+export const ideaOf = (x) => (IDEAS[x] ? x : "");
 // How big a next step is: one tap on Agree what's next, kept with the step and shown in the note as these words. Optional.
 export const SIZES = { small: "Small step", stretch: "Stretch step" };
 export const sizeOf = (x) => (SIZES[x] ? x : "");
 // On the note and next time's Get ready: "My idea" is the worker's, so it reads as "Jo's idea" to anyone else.
-export const ideaLabel = (idea, first, worker = "") => ({ theirs: `${first}'s idea`, together: "Agreed together", mine: `${worker ? `${worker.split(" ")[0]}'s` : "The worker's"} idea` })[ideaOf(idea)];
+export const ideaLabel = (idea, first, worker = "") => ({ theirs: `${first}'s idea`, together: "Agreed together", mine: `${worker ? `${worker.split(" ")[0]}'s` : "The worker's"} idea` })[ideaOf(idea)] ?? "";
 
 // ---- Read it back before they sign: the note's key points in plain words, from its sections (no AI) ----
 const sectionText = (note, re) => String(note?.sections?.find((s) => re.test(s.heading))?.text ?? "").trim();
 // The first plain sentence: labels ("Focus: …") and who chose the focus are for the record, not for reading back.
-const LABEL = /^(\[[^\]]*\]\s*)?[A-Z][\w' ]{0,25}:\s|\bchose it\b/;
+const LABEL = /^(\[[^\]]*\]\s*)?[A-Z][\w' ]{0,25}:\s|\bchose it\b|^Picked from the plan\b/;
 const firstSentence = (t, max = 160) => { const all = String(t ?? "").replace(/\s+/g, " ").trim().split(/(?<=[.!?])\s+/), s = all.find((x) => !LABEL.test(x)) ?? all[0] ?? ""; return s.length > max ? `${s.slice(0, max).replace(/\s+\S*$/, "")}…` : s; };
 const dayName = (iso) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 // Said to them: "Alex to ring the GP" → "Ring the GP"; "a letter to Alex" → "a letter to you".

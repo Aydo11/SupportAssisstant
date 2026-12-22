@@ -193,3 +193,8 @@ test("a time guide adds up to about an hour, and a short visit gets a gentle wor
   assert.match(shortVisit(8, "Dee"), /8 minutes.*Dee had to go/);
   assert.equal(shortVisit(45), "");
 });
+
+test("the visit's main job is under Today's focus, even when it is the guide's last step", () => {
+  const tasks = [{ kind: "step", i: 0 }, { kind: "step", i: 1 }, { kind: "step", i: 2, focus: true }];
+  assert.equal(taskStage(tasks[2], tasks), "focus");
+});

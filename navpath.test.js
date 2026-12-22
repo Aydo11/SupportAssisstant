@@ -81,5 +81,5 @@ test("3 sections, one confirm each, answers as chips, optional questions folded"
   assert.match(css, /\.wu-group \.choices \.check input\{position:absolute;opacity:0/);
   assert.match(css, /\.wu-group \.choices \.check:has\(input:focus-visible\)\{outline/);
   // The still-needed questions sit in their own section.
-  assert.match(app, /secEl\(g\)\.querySelector\("\.wg-asks"\)\.innerHTML = rows\.filter\(\(x\) => ks\.includes\(x\.part\)\)/);
+  assert.match(app, /host\.innerHTML = rows\.filter\(\(x\) => ks\.includes\(x\.part\)\)/);
 });
