@@ -23,7 +23,7 @@ export const MODELS = {
   WRITE: [OPUS, "medium"], AUDIT: [OPUS, "high"], FILEAUDIT: [OPUS, "high"], EDIT: [OPUS, "low"], RISKDRAFT: [OPUS, "medium"], PLAN: [OPUS, "medium"],
   // Sonnet: help while working; code checks each reply and the worker confirms it before it reaches the record.
   PREPARE: [SONNET, "medium"], GUIDE: [SONNET, "medium"], BUILD: [SONNET, "medium"], HANDOUT: [SONNET, "medium"], TELL: [SONNET, "medium"], ELABORATE: [SONNET, "medium"],
-  STEPS: [SONNET, "medium"], ANALYSE: [SONNET, "medium"], RISKQ: [SONNET, "medium"], ASK: [SONNET, "medium"],
+  STEPS: [SONNET, "medium"], ANALYSE: [SONNET, "medium"], RISKQ: [SONNET, "medium"], ASK: [SONNET, "medium"], DEBRIEF: [SONNET, "medium"],
   FLAGS: [SONNET, "medium"], // safeguarding is also caught by code flags and by WRITE (Opus) setting safeguardingFlag
   READDOCS: [SONNET, "medium"], // not just sorting: it copies names, dates, risk scores and plans off scanned forms, too much for Haiku
   WEEKLY: [SONNET, "low"], DIGEST: [SONNET, "low"], ASSIST: [SONNET, "low"], SEARCH: [SONNET, "low"], PAGEHELP: [SONNET, "low"], COUNCILLINES: [SONNET, "low"],
@@ -179,7 +179,8 @@ export const schemas = {
   }),
   ASK: z.object({ known: z.boolean(), answer: z.string(), sources: z.array(z.object({ noteId: z.string(), quote: z.string() })) }),
   // The assistant chat: only works out what is being asked. Code (or ASK, SEARCH, PREPARE) then answers from the file.
-  ASSIST: z.object({ intent: z.enum(["prepare", "last", "overdue", "changes", "unseen", "riskgaps", "riskcheck", "caseload", "find", "todo", "open", "rephrase", "change", "material", "ask", "here", "howto", "rule"]), resident: z.string(), worker: z.string(), task: z.string(),
+  DEBRIEF: z.object({ seen: z.string(), next: z.array(z.object({ do: z.string(), say: z.string() })), ifHard: z.string(), forYou: z.string(), safeguarding: z.boolean() }),
+  ASSIST: z.object({ intent: z.enum(["prepare", "last", "debrief", "overdue", "changes", "unseen", "riskgaps", "riskcheck", "caseload", "find", "todo", "open", "rephrase", "change", "material", "ask", "here", "howto", "rule"]), resident: z.string(), worker: z.string(), task: z.string(),
     // Page help: which rule a "rule" question is about ("" otherwise).
     topic: z.enum(["", "sign", "red", "proof", "late"]),
     // For "change": what kind of edit, with the details in the worker's own words. Code turns it into a proposal the worker must Apply.
@@ -675,7 +676,7 @@ const mocks = {
     if (/\b(this|next) week\b|\binstead\b|fed up|bored|break from/.test(q) && /\b(do|work on|focus on|try|swap)\b/.test(q))
       return change("plan-swap", { text: after(/\b(?:do|work on|focus on|try|swap (?:to|for))\s+(?:some\s+|a bit of\s+)?(.+?)(?:\s+(?:this|next) week|\s+instead)?[?.!]*$/i),
         reason: /fed up|bored|break from/.test(q) ? "Wants a break from this" : /urgent/.test(q) ? "Something urgent came up" : "" });
-    const intent = task ? "todo" : /prepare|get ready|prep\b/.test(q) ? "prepare" : /caseload|workload/.test(q) ? "caseload" : /hasn.?t been seen|not been seen|not seen|no contact/.test(q) ? "unseen"
+    const intent = task ? "todo" : /went (?:really |so |very )?(?:bad|badly|wrong)|(?:did ?n.?t|did not|not) go (?:so |very |that |too )?well|went not well|(?:was|were) (?:really |so |very )?(?:hard|bad|difficult)\b/.test(q) ? "debrief" : /prepare|get ready|prep\b/.test(q) ? "prepare" : /caseload|workload/.test(q) ? "caseload" : /hasn.?t been seen|not been seen|not seen|no contact/.test(q) ? "unseen"
       : /risk assessment|check (the |their |all )?risks|review (the |their )?risks/.test(q) ? "riskcheck" : /(5\+|5 or more|five).*(no|without) (a )?plan|no (risk )?plan/.test(q) ? "riskgaps" : /overdue|late|behind/.test(q) ? "overdue" : /changed|since (they )?moved? in|progress/.test(q) ? "changes"
       : /last session|last visit|how did .*go/.test(q) ? "last" : /^(open|show|go to)\b/.test(q) && resident ? "open" : /^find|notes? about|search|anything about/.test(q) || !resident ? "find" : "ask";
     return { intent, resident, worker, task };
@@ -777,6 +778,8 @@ const mocks = {
     const get = (k) => JSON.parse(ctx.match(new RegExp(`^${k}: (.*)$`, "m"))?.[1] ?? "[]");
     return { cards: get("CARDS").map((c) => ({ key: c.key, line: `Well done. ${c.line}` })), results: get("RESULTS").map((x) => ({ id: x.id, line: `You did it: ${x.text}` })), reminders: get("REMINDERS").map((x) => ({ id: x.id, line: x.text })) };
   },
+  // Mock: good practice that fits any hard session, marked as pretend.
+  DEBRIEF: () => ({ seen: "[Mock] It may have been too much at once. Only they can tell you, so ask.", next: [{ do: "Start with a drink and a chat, not the task.", say: "How have you been since I last saw you?" }, { do: "Ask what would make today easier.", say: "What would help today go better?" }, { do: "Do one small part together and stop there.", say: "Shall we just do the first bit?" }], ifHard: "Offer a break, or finish early.", forYou: "[Mock] You turned up and you want to do better. That matters.", safeguarding: false }),
   MUSE: (ctx) => {
     const get = (k) => (ctx.match(new RegExp(`^${k}: (.*)$`, "m"))?.[1] ?? "").trim(), few = (t, n = 7) => t.split(/\s+/).slice(0, n).join(" ").replace(/[.,;:]$/, "");
     const name = get("FIRST NAME") || "them", likes = few(get("LIKES") || get("PLAN")), plan = few(get("PLAN") || get("LIKES")), last = few(get("LAST NOTE") || plan), screen = few(get("ON SCREEN") || last, 6);

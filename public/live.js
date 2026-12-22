@@ -3,6 +3,7 @@
 import { TOPICS, topicOf } from "./guide.js";
 import { canWriteNote, dayWords } from "./timeline.js";
 import { strengthsQ } from "./voice.js";
+import { hasGap, withoutGaps } from "./phrases.js"; // words tapped with a gap still in them are not a fact yet
 
 // The steps to follow: the Session guide's, or (no guide yet) from Get ready's focus, so the screen still works.
 // The same sections as the guide's (together, expect, ifNo, tips, show), from Get ready and the topic's own text in guide.js.
@@ -66,7 +67,7 @@ export function taskOut(t, live = {}, draft = {}) {
 // instead, so typed words are never lost. live: { agree, next }. Returns true when one was added.
 export function keepTypedStep(live) {
   const a = live.agree ?? {}, text = String(a.text ?? "").trim();
-  if (!text || (live.next ??= []).length >= 3) return false;
+  if (!text || hasGap(text) || (live.next ??= []).length >= 3) return false;
   live.next.push({ text, who: a.who ?? "", due: a.due ?? "", idea: a.idea || "", ...(a.size && { size: a.size }) });
   live.agree = {};
   return true;
@@ -94,7 +95,7 @@ export function stepResults(steps = [], out = {}, first = "They") {
 }
 // What the worker typed or said on each part of a step ("What happened?", liveview.js): one line a step, in their own words, in order.
 export const stepWords = (steps = [], live = {}) => Object.entries(live.did ?? {}).sort((a, b) => +a[0] - +b[0])
-  .map(([i, parts]) => [steps[i]?.title, Object.entries(parts ?? {}).sort((a, b) => +a[0] - +b[0]).map(([, x]) => String(x ?? "").trim().replace(/\s+/g, " ")).filter(Boolean).map((x) => (/[.!?"”]$/.test(x) ? x : `${x}.`)).join(" ")])
+  .map(([i, parts]) => [steps[i]?.title, Object.entries(parts ?? {}).sort((a, b) => +a[0] - +b[0]).map(([, x]) => withoutGaps(x).replace(/\s+/g, " ")).filter(Boolean).map((x) => (/[.!?"”]$/.test(x) ? x : `${x}.`)).join(" ")])
   .filter(([title, text]) => title && text).map(([title, text]) => `${title}: ${text}`);
 // out: { [step index]: { s: "done" | "not" | "no", why, at } }
 const idx = (out, s) => Object.entries(out ?? {}).filter(([, o]) => o?.s === s).map(([i]) => +i).sort((a, b) => a - b);

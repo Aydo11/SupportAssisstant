@@ -18,6 +18,7 @@ import { cleanAiAdvice, aiWorthAsking } from "./public/advice.js";
 import { pickKind } from "./public/material.js";
 import { cleanSparks, cleanCoach, KINDS } from "./public/muse.js";
 import { focusLine } from "./public/focus.js";
+import { debriefFacts, codePlan, cleanDebrief, debriefText } from "./public/debrief.js";
 
 const PAGE_HELP = new Set(["here", "howto", "rule"]);
 // The guide a rule question points to, for its "Show me" walkthrough.
@@ -272,7 +273,7 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
     // ASSIST only says what is being asked; the answer comes from code, ASK, SEARCH or PREPARE, always from the file as it is now.
     // It never saves or changes a record: anything it offers to do is a button the worker presses.
     "POST /api/assistant": async (r, b, url, who) => {
-      const message = String(b.message ?? "").trim().slice(0, 500);
+      const message = String(b.message ?? "").trim().slice(0, 1500); // room to say how a hard session went
       if (!message) bad("Type or say a question.");
       // The saved chat this question belongs to (only the asker's own, in the same place), or a new one.
       const chat = b.chatId ? chatFor(who, b.chatId) : null;
@@ -340,6 +341,21 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
           out.actions.push({ kind: "edit", label: `Save "${sheet.title}" to ${first}'s Materials`, before: "", after: sheet.title, residentId: t.id, material: sheet, services: services.map(({ id, name, phone, website }) => ({ id, name, phone, website })),
             route: "POST /api/materials", body: { id: t.id, op: "save", sheet, asked: message, origin: "assistant" }, fields: ["sheet"] });
           out.check = "Made from the file. Check every line with the tenant before you use it.";
+        }
+      } else if (pick.intent === "debrief") {
+        // A session went badly: what the signed notes show (code), then a plan for the next one (AI, checked line by line; made in code if it can't answer).
+        const f = t && debriefFacts(full);
+        if (!t) need();
+        else if (state(t.id).archived) out.reply = `${first} has moved out, so there is no next session to plan.`;
+        else if (!f.last) out.reply = `There are no signed sessions on ${first}'s file yet. Open Get ready to plan the first one.`;
+        else {
+          const recent = allNotes(t).slice().sort((a, b2) => a.date.localeCompare(b2.date)).slice(-3).map((n) => `${n.date}: ${n.text}`).join("\n");
+          const ai = await ask("DEBRIEF", `${context(t)}\n${history ? `EARLIER IN THIS CHAT:\n${history}\n` : ""}WHAT THE NOTES SHOW:\n${f.lines.join("\n")}\nANOTHER WAY TO TRY:\n${f.didnt.map((c) => c.instead).join("\n") || "none"}\nLAST NOTES:\n${recent}\nTHE WORKER SAYS:\n${message}`).catch(() => null);
+          const plan = cleanDebrief(ai, { source: `${recent}\n${message}`, names: (store._services ?? []).map((s) => s.name) });
+          out.reply = debriefText(f, plan ?? codePlan(f, first), { first, safe: patternFlags(message).some((x) => x.type === "safeguarding") });
+          out.links = [link(`Session ${f.last.date}`, `#/visit/${t.id}/${f.last.id}`)];
+          out.actions = [{ kind: "link", label: "Open Get ready", href: `#/prep/${t.id}` }];
+          out.check = `${plan ? "Ideas from the AI, using the notes and what you said." : "The AI could not answer, so this was made from the notes."} You know ${first} best. Nothing here is saved to a note.`;
         }
       } else if (pick.intent === "last") {
         const last = t && sessions(full).filter((s) => s.type !== "Missed").sort((a, b2) => a.date.localeCompare(b2.date)).at(-1), note = last;

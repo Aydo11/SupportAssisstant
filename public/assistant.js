@@ -148,6 +148,7 @@ export function assistantChat(el, { resident = null, prompts = [], context = () 
     draw();
     if (el.closest(".asst-panel")) [...log.querySelectorAll(".asst-msg.you")].at(-1)?.scrollIntoView({ block: "start" }); // on a phone the whole sheet scrolls: show the question and its answer
     const m = msgs.at(-1);
+    if (m.reply?.length > 500) el.dispatchEvent(new Event("asst-long", { bubbles: true })); // a plan to read, not a line: open the bigger window
     if (m.reply && (speakPref() === "on" || (spoken && speakPref() !== "off"))) say(m.reply);
   };
   $(".asst-form").onsubmit = (e) => { e.preventDefault(); send(input.value); };
@@ -390,8 +391,9 @@ function promptsFor(page, r, pageOnly, step, language = "") {
   if (page === "check") return ["Why can't I sign?", "Why is this RED?", "Fix the note"];
   if (page === "session") return [here, step === "proof" ? "What counts as proof?" : step === "check" ? "Why can't I sign?" : "I'm stuck", "Tidy this box"];
   if (page === "visit") return ["What's a late entry?", "How do I write a late entry?", "How did the last session go?"];
-  if (["prep", "record", "guided", "risk", "welfare"].includes(page)) return [here, "Tidy this box", "What's overdue?"];
-  return r ? ["How did the last session go?", "What's overdue?", "Prepare today's session", here] : ["Who hasn't been seen this week?", "Which risks of 5+ have no plan?", "Find notes about rent arrears", here];
+  if (page === "prep") return ["The last session went badly. Help me with the next one", here, "Tidy this box", "What's overdue?"];
+  if (["record", "guided", "risk", "welfare"].includes(page)) return [here, "Tidy this box", "What's overdue?"];
+  return r ? ["How did the last session go?", "The last session went badly. Help me with the next one", "What's overdue?", "Prepare today's session", here] : ["Who hasn't been seen this week?", "Which risks of 5+ have no plan?", "Find notes about rent arrears", here];
 }
 export function floatingAssistant({ canUse, findResident, pageOnly = () => false, pageState = () => null }) {
   // The Ask button: round, in the bottom-right corner of every page. It opens a chat window just above it (small), which
@@ -429,6 +431,7 @@ export function floatingAssistant({ canUse, findResident, pageOnly = () => false
     if (sb) { const big = size === "big"; sb.innerHTML = big ? SHRINK : GROW; sb.setAttribute("aria-label", big ? "Make the assistant smaller" : "Expand the assistant"); sb.dataset.tip = big ? "Smaller" : "Expand"; }
   };
   const setSize = (s) => { size = s; localStorage.setItem("asstSize", s); layout(); };
+  panel.addEventListener("asst-long", () => { if (size === "big") return; size = "big"; layout(); panel.querySelector(".asst-scroll .asst-msg.ai:last-child, .asst-msg.ai:last-of-type")?.scrollIntoView({ block: "start" }); }); // for this answer only: the size they chose stays saved
   let tick = 0, dragged = false;
   addEventListener("resize", layout);
   new ResizeObserver(() => document.body.style.setProperty("--asst-clear", `${clear()}px`)).observe(document.getElementById("app")); // a page drawn after this one can bring its own bottom bar

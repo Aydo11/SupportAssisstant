@@ -1,0 +1,38 @@
+// After a hard session: the worker tells the assistant what went wrong and gets a plan for the next one (assistant intent "debrief").
+// What happened comes from the signed notes, in code. The AI adds the plan; every line is checked here, and if the AI can't answer,
+// the plan is made in code from the same facts. Advice only: nothing here is saved to a record.
+import { sessions } from "./timeline.js";
+import { carried, refusedTopics } from "./nextprep.js";
+import { cleanText } from "./guide.js";
+
+const t = (x) => String(x ?? "").replace(/\s+/g, " ").trim(), dot = (x) => t(x).replace(/[.\s]+$/, "");
+const day = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+export const SAFE_FIRST = "This may be a safeguarding concern. Tell your manager now, before you plan the next session. If anyone is in danger, call 999.";
+
+export function debriefFacts(r) {
+  const last = sessions(r).filter((s) => s.type !== "Missed").sort((a, b) => a.date.localeCompare(b.date)).at(-1) ?? null, note = last && (r.notes ?? []).find((n) => n.id === last.id);
+  const got = dot(note?.barriers), didnt = carried(r).filter((c) => c.didnt).slice(0, 3), no = refusedTopics(r).slice(0, 3);
+  return { last, note, didnt, no, lines: !last ? [] : [`The last signed session was on ${day(last.date)}.`, ...(got && !/^none$/i.test(got) ? [`Got in the way: ${got}.`] : []),
+    ...didnt.map((c) => `"${dot(c.step)}": ${dot(c.didnt)}.`), ...no.map((x) => `Did not want to talk about ${dot(x.text)}.`)] };
+}
+// The plan with no AI: the same shape as the AI's answer.
+export function codePlan(f, first) {
+  return { seen: "", next: [
+    { do: "Start with how they are, not the task.", say: "How have you been since I last saw you?" },
+    { do: "Say it was hard last time, and ask what would help.", say: "Last time didn't go how we wanted. What would make today better?" },
+    ...(f.didnt.length ? f.didnt.slice(0, 2).map((c) => ({ do: c.instead, say: "" })) : [{ do: `Let ${first} pick one small thing, and do the first part of it together.`, say: "What is one small thing you'd like to get done today?" }]),
+    { do: "Finish on something that went well, and agree one small next step.", say: "" }],
+  ifHard: `Stop the task and offer a break. ${first} can say no, and you can finish early.`, forYou: "", safeguarding: false };
+}
+// Keeps a line only if it names no service, number or link, and quotes only words that are in the notes or in what the worker said.
+export function cleanDebrief(ai, { source = "", names = [] } = {}) {
+  const flat = (x) => t(x).toLowerCase().replace(/[’‘]/g, "'"), src = flat(source);
+  const ok = (x, n = 240) => { const s = t(x); return s && s.length <= n && !cleanText(s, [], 1000).dropped && !names.some((k) => k && flat(s).includes(flat(k))) && [...s.matchAll(/["“]([^"“”]+)["”]/g)].every((m) => src.includes(flat(m[1]).replace(/[.,!?]+$/, ""))) ? s : ""; };
+  const next = (Array.isArray(ai?.next) ? ai.next : []).map((x) => ({ do: ok(x?.do), say: ok(t(x?.say).replace(/^["“]|["”]$/g, "")) })).filter((x) => x.do).slice(0, 5);
+  return next.length < 2 ? null : { seen: ok(ai.seen), next, ifHard: ok(ai.ifHard), forYou: ok(ai.forYou), safeguarding: ai.safeguarding === true };
+}
+export function debriefText(f, p, { first, safe = false }) {
+  return [...(safe || p.safeguarding ? [SAFE_FIRST, ""] : []), "What the notes show", ...f.lines.map((x) => `• ${x}`), ...(p.seen ? ["", "What may have made it hard", p.seen] : []),
+    "", `Your next session with ${first}`, ...p.next.map((x, i) => `${i + 1}. ${x.do}${x.say ? ` Say: "${x.say}"` : ""}`),
+    ...(p.ifHard ? ["", "If it gets hard again", p.ifHard] : []), "", "For you", `${p.forYou ? `${p.forYou} ` : ""}One hard session doesn't mean you did it wrong. If it is still on your mind, talk it over with your manager.`].join("\n");
+}
