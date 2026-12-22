@@ -4,6 +4,8 @@
 import { sessions } from "./timeline.js";
 import { carried, refusedTopics } from "./nextprep.js";
 import { cleanText } from "./guide.js";
+import { stepEvents } from "./outcomes.js";
+import { MAX_TEXT } from "./custombuild.js";
 
 const t = (x) => String(x ?? "").replace(/\s+/g, " ").trim(), dot = (x) => t(x).replace(/[.\s]+$/, "");
 const day = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
@@ -14,6 +16,22 @@ export function debriefFacts(r) {
   const got = dot(note?.barriers), didnt = carried(r).filter((c) => c.didnt).slice(0, 3), no = refusedTopics(r).slice(0, 3);
   return { last, note, didnt, no, lines: !last ? [] : [`The last signed session was on ${day(last.date)}.`, ...(got && !/^none$/i.test(got) ? [`Got in the way: ${got}.`] : []),
     ...didnt.map((c) => `"${dot(c.step)}": ${dot(c.didnt)}.`), ...no.map((x) => `Did not want to talk about ${dot(x.text)}.`)] };
+}
+// Was the last signed visit a hard one? Something got in the way, a step did not work or was refused, or it felt bad to them.
+export function hardVisit(r) {
+  const { last, note } = debriefFacts(r), got = dot(note?.barriers);
+  return !!last && ((!!got && !/^(none|no|nothing)$/i.test(got)) || ["awful", "bad"].includes(note?.felt?.pick) || stepEvents(r).some((e) => e.noteId === last.id && ["failed", "declined"].includes(e.how)));
+}
+// The offer on Get ready and after signing. It says nothing about why: the page may be open beside the resident.
+export const ASK_NEXT = "The last session went badly. Help me with the next one";
+export const offerHtml = (text, button) => `<section class="card stack db-offer"><p>${text}</p><div><button type="button" class="btn ghost" data-ask-ai="${ASK_NEXT}">${button}</button></div></section>`;
+// The plan as words for Write your own, so the worker can change it before Pathway builds the session. Whole steps only.
+// It leads with the topic, never "last time was hard": the first words can become the title in the note.
+export function planWords(p, f, first) {
+  const topic = dot(f?.last?.goal || f?.last?.risks?.[0]);
+  let out = `${topic ? `${topic} with ${first}` : `One small step with ${first}`}, at an easy pace.`;
+  p.next.forEach((x, i) => { const y = ` ${i + 1}. ${x.do}`; if ((out + y).length <= MAX_TEXT) out += y; });
+  return out;
 }
 // The plan with no AI: the same shape as the AI's answer.
 export function codePlan(f, first) {

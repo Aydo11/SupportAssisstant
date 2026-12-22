@@ -91,11 +91,12 @@ export function adviceHtml(a) {
 export const aiWorthAsking = (text) => String(text ?? "").trim().split(/\s+/).filter(Boolean).length >= 4;
 // The AI's reply, checked in code: 1 or 2 of each, short, and any line naming a directory service, or holding a phone
 // number, a link or an email, is dropped. Who can help comes only from the directory. Returns null if nothing is left.
-export function cleanAiAdvice(out, names = []) {
+export function cleanAiAdvice(out, names = [], max = 2) { // max: 3 when the worker asked for help
   const bad = (s) => cleanText(s, [], 1000).dropped > 0 || names.some((n) => n && s.toLowerCase().includes(String(n).toLowerCase()));
   const line = (x) => String(x ?? "").replace(/\s+/g, " ").trim().slice(0, 200);
-  const lines = (a) => (Array.isArray(a) ? a : []).map(line).filter((x) => x && !bad(x)).slice(0, 2);
-  const why = line(out?.why), res = { why: why && !bad(why) ? why : "", askNow: lines(out?.askNow), doNow: lines(out?.doNow), safeguarding: out?.safeguarding === true };
+  const lines = (a) => (Array.isArray(a) ? a : []).map(line).filter((x) => x && !bad(x)).slice(0, max);
+  const why = line(out?.why), res = { why: why && !bad(why) ? why : "", askNow: lines(out?.askNow), doNow: lines(out?.doNow), safeguarding: out?.safeguarding === true }, ifNot = line(out?.ifNot);
+  if (ifNot && !bad(ifNot)) res.ifNot = ifNot;
   return res.why || res.askNow.length || res.doNow.length || res.safeguarding ? res : null;
 }
 // ai: { loading } or { data } (cleanAiAdvice). serious: the instant card is already red. alone: no instant card above it,
@@ -111,5 +112,6 @@ export function aiAdviceHtml(ai, { serious = false, alone = false } = {}) {
     ${d.why ? `<p><b>Why this matters:</b> ${esc(d.why)}</p>` : ""}
     ${d.askNow.length ? `<div class="lv-lbl">Ask now</div><ul class="lv-adv-do">${d.askNow.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
     ${d.doNow.length ? `<div class="lv-lbl">Do now</div><ul class="lv-adv-do">${d.doNow.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+    ${d.ifNot ? `<p><b>If that doesn't help:</b> ${esc(d.ifNot)}</p>` : ""}
     ${red || alone ? `<div class="lv-adv-row">${red ? '<button type="button" class="btn lv-adv-worry" data-adv="worry">Worried? Tell my manager</button>' : ""}${alone ? '<button type="button" class="btn ghost" data-adv="more">Ask for more</button><button type="button" class="btn quiet" data-adv="ok">Got it</button>' : ""}</div>` : ""}</section>`;
 }
