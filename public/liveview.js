@@ -341,6 +341,8 @@ export function livePage(app, ctx) {
         <h1 id="lv-h" tabindex="-1">${esc(y.now)}</h1>
         ${y.k === "went" ? `<p class="sn-sub">${esc(x.title)}</p>` : ""}${y.say ? `<p class="sn-say"><span>What to say</span>${esc(y.say)}</p>` : ""}${y.sub ? `<p class="sn-sub">${esc(y.sub)}</p>` : ""}${y.help ? `<p class="sn-tip"><b>${y.help[0]}</b> ${esc(y.help[1])}</p>` : ""}
         ${y.k === "do" && ok ? `<button type="button" class="sn-undo" data-nav-undo>${small("done", 18)} Done. Undo</button>` : ""}</div>
+      ${y.k === "went" && t.focus ? "" /* today's focus asks what came out of it when the result is tapped */ : `<div class="sn-did" data-nokeep data-no-boxai><label class="label" for="sn-did">${y.k === "went" ? "Anything to add?" : "What happened?"} <span class="muted">(optional)</span></label>
+        <div class="lv-in"><textarea id="sn-did" rows="2" placeholder="Type it, or tap the microphone">${esc(L.did?.[t.i]?.[n.at] ?? "")}</textarea>${micBtn("sn-did", "Say what happened")}</div></div>`}
       ${n.then ? `<p class="sn-then">${icon("chevron", 18)}<span>Then: <b>${esc(n.then.now)}</b></span></p>` : ""}
       <ol class="sn-list" aria-label="Every part of this step">${n.turns.map((z, k) => `<li class="${navDone(z, L, t.i) || (z.k === "say" && n.at > 0) ? "ok" : ""}${k === n.at ? " here" : ""}"><button type="button" data-nav="${k}"${k === n.at ? ' aria-current="step"' : ""}><span class="sn-dot" aria-hidden="true">${navDone(z, L, t.i) || (z.k === "say" && n.at > 0) ? "✓" : k + 1}</span>${esc(z.now)}</button></li>`).join("")}</ol></div>
       ${y.k !== "went" && svcBox ? fold(`${esc(svcOf(x).name)}: contact details`, svcBox) : ""}
@@ -407,7 +409,9 @@ export function livePage(app, ctx) {
   // The words in the box on a step: sent as Their words, exactly. Never lost: Next, a jump and Finish send what is still there.
   // Every answer to a question is checked for a tip once, when it is sent or left. (A typed answer already counts as done, so setOut never sees it.)
   const heard = {};
-  const hear = () => { const t = tasks[L.at], k = wellNow() ? "well" : t?.id; if (t?.kind !== "ask") return;
+  const hear = () => { const t = tasks[L.at], k = wellNow() ? "well" : t?.id, nv = t && nav(t);
+    if (nv) { const x = String(L.did?.[t.i]?.[nv.at] ?? "").trim(), key = `${t.i}.${nv.at}`; if (x && heard[key] !== x) { heard[key] = x; if (advise(x)) setTimeout(showAdv); } return; }
+    if (t?.kind !== "ask") return;
     const x = [wellNow() ? "" : saved[t.id], L.at === 0 && (wellNow() || !TALK) ? L.well : ""].map((v) => String(v ?? "").trim()).filter(Boolean).join("\n");
     if (x && heard[k] !== x) { heard[k] = x; if (advise(x)) setTimeout(showAdv); } };
   const keepSaid = () => { hear(); const x = String(L.said ?? "").trim().replace(/^["“]([^"“”]*)["”]$/, "$1"); if (!x) return; L.said = ""; const b = $("#lv-said"); if (b) { b.value = ""; grow(b); } capture("quote", x); if (advise(x)) setTimeout(showAdv); };
@@ -476,6 +480,7 @@ export function livePage(app, ctx) {
     body.querySelectorAll("[data-nav-help]").forEach((b) => (b.onclick = () => { const z = nextHelp(o.how, first, steps[t.i].title), text = z[+b.dataset.navHelp][2], a = (L.agree ??= {});
       if (String(a.text ?? "").trim() && !z.some((y) => y[2] === a.text)) return toast("You've already started writing a next step. Change it in Agree what's next.");
       a.text = a.text === text ? "" : text; a.who = a.text ? z[+b.dataset.navHelp][3] ?? "" : ""; store(); buzz(); drawTask(false); body.querySelector(`[data-nav-help="${b.dataset.navHelp}"]`)?.focus({ preventScroll: true }); }));
+    const did = $("#sn-did"); if (did) { grow(did); did.addEventListener("input", () => { grow(did); ((L.did ??= {})[t.i] ??= {})[nv.at] = did.value; store(); }); }
     const chat = body.querySelector(".tk-comp.tk-main textarea"), ai = $("#lv-ask"); for (const e of [chat, ai]) if (e) { grow(e); e.oninput = () => { grow(e); if (e.id === "lv-said") { L.said = e.value; store(); } }; }
     if (chat) chat.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing && matchMedia("(pointer:fine)").matches) { e.preventDefault(); chat.parentElement.querySelector(".tk-send").click(); } };
     body.querySelector("[data-said-send]")?.addEventListener("click", () => afterMic(() => { if (String(L.said ?? "").trim()) keepSaid(); else chat.focus(); }));
@@ -636,7 +641,7 @@ export function livePage(app, ctx) {
     const from = d === 1 && $(".sn-then b")?.getBoundingClientRect();
     (L.nav ??= {})[t.i] = n; store(); drawTask(); place(); sail(d, from, ticked); });
   const sail = (d, from, ticked) => {
-    const h = $("#lv-h"), rest = [...body.querySelectorAll(".sn-say,.sn-sub,.sn-tip,.sn-undo,.sn-then,.lv-six .chip")], css = getComputedStyle(root), out3 = css.getPropertyValue("--ease-out").trim() || "ease-out";
+    const h = $("#lv-h"), rest = [...body.querySelectorAll(".sn-say,.sn-sub,.sn-tip,.sn-undo,.sn-did,.sn-then,.lv-six .chip")], css = getComputedStyle(root), out3 = css.getPropertyValue("--ease-out").trim() || "ease-out";
     if (reduced()) return h.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150 });
     const to = h.getBoundingClientRect();
     if (from?.width) { const k = parseFloat(getComputedStyle($(".sn-then") ?? h).fontSize) / parseFloat(getComputedStyle(h).fontSize);

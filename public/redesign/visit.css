@@ -497,6 +497,7 @@ html body:has(.lv-talk) .asst-fab:not([hidden]){display:none!important}
 .sn-undo{display:inline-flex;align-items:center;gap:6px;min-height:44px;margin:10px 0 -10px;padding:0;border:0;background:none;color:#fff;font:600 15px var(--font);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .sn-now :focus-visible{outline:3px solid #fff;outline-offset:2px;border-radius:8px}
 .sn-then{display:flex;align-items:flex-start;gap:8px;margin:12px 6px 0;font-size:16px;line-height:1.4;color:var(--muted)}.sn-then svg{flex:none;margin-top:2px}.sn-then b{color:var(--ink)}
+.sn-did{padding-top:12px}.live.lv-talk .sn-did .label{margin:0 4px 6px}.sn-did textarea{min-height:64px}
 .sn-list{display:none;margin:12px 0 0;padding:0;list-style:none}
 .sn-list button{display:flex;align-items:center;gap:12px;width:100%;min-height:44px;padding:4px 8px;border:0;border-radius:12px;background:none;color:var(--ink);font:500 15px/1.35 var(--font);text-align:left;cursor:pointer}.sn-list .here button{font-weight:700}
 .sn-dot{flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;border:2px solid var(--line-strong);font-size:13px;font-weight:700}.sn-list .here .sn-dot{border-color:var(--brand)}.sn-list .ok .sn-dot{background:var(--btn);border-color:var(--btn);color:#fff}
@@ -528,4 +529,4 @@ body:has(.lv-doing) .toasts{top:auto;bottom:calc(136px + env(safe-area-inset-bot
 @keyframes sn-burst{0%{opacity:0;transform:scale(.5)}30%{opacity:1}100%{opacity:0;transform:scale(1.25)}}
 @media (prefers-reduced-motion:reduce){.sn-segs .fill::after,.sn-tick,.sn-tick path,.sn-grow.new .sn-star,.sn-grow.alone.new .sn-star::before{animation:none}.sn-grow.new{animation:sn-fade var(--dur-fast,150ms) ease}}
 @keyframes sn-fade{from{opacity:0}}
-@media (min-width:1024px){.sn{display:grid;grid-template-columns:minmax(0,1fr) 250px;gap:0 18px;align-items:start}.sn-now{grid-row:1/3;padding:24px 28px 30px;min-height:290px}.live.lv-talk .lv-card .sn-now h1{font-size:38px}.sn-list{display:block;margin:0}.sn-then{margin:0 8px 8px;grid-column:2}.live.lv-talk .lv-card.lv-step .lv-six{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (min-width:1024px){.sn{display:grid;grid-template-columns:minmax(0,1fr) 250px;gap:0 18px;align-items:start}.sn-now{grid-row:1/3;padding:24px 28px 30px;min-height:290px}.live.lv-talk .lv-card .sn-now h1{font-size:38px}.sn-list{display:block;margin:0;grid-area:1/2/3}.sn-did{grid-area:3/1/4/-1}.sn-then{margin:0 8px 8px;grid-column:2}.live.lv-talk .lv-card.lv-step .lv-six{grid-template-columns:repeat(3,minmax(0,1fr))}}

@@ -241,3 +241,13 @@ test("a quick note the note leaves out is listed, one it says is not", () => {
   assert.deepEqual(notesLeft(caps, "Dee is not sleeping much. Room tidy."), []);
   assert.deepEqual(notesLeft(undefined, "x"), []);
 });
+
+test("what the worker types on each step reaches the write-up in their own words, once", async () => {
+  const { stepWords, liveRecap: recap, writeUpFill: fill } = await import("./public/live.js"), { noteParts } = await import("./public/talk.js");
+  const steps = [{ title: "Find help" }, { title: "Ring them" }], live = { out: { 0: { s: "done", how: "together" } }, caps: [], did: { 1: { 0: " " }, 0: { 2: "Alex saved it", 0: "We found the number." } } };
+  assert.deepEqual(stepWords(steps, live), ["Find help: We found the number. Alex saved it."]);
+  assert.match(recap({ steps, live, first: "Alex" }), /What happened, Find help: We found the number\. Alex saved it\./);
+  const a = fill({}, { steps, live, first: "Alex", me: "Jo" }); assert.match(a.sum, /done together with Alex[\s\S]*- Find help: We found the number\. Alex saved it\./);
+  const b = fill({ sum: a.sum }, { steps, live, first: "Alex", me: "Jo" }); assert.equal((b.sum ?? a.sum).split("Alex saved it").length, 2); // going back in never writes it twice
+  assert.ok(noteParts({ steps, live, first: "Alex" }).find((p) => p.k === "did").lines.includes("Find help: We found the number. Alex saved it."));
+});

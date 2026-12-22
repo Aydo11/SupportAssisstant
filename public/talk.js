@@ -1,7 +1,7 @@
 // Talk and Note: the new look of the session screen (liveview.js, the first one people see; the older one is in Tools and Settings). The visit as a conversation,
 // and the note filling in beside it. Pure: everything here is built from the taps and boxes the session already saves, so
 // nothing is made up and nothing is stored twice. A concern's words are never shown here: the resident may see this screen.
-import { stepResults, resultLabel, focusStep, focusLine, OUTCOME } from "./live.js";
+import { stepResults, stepWords, resultLabel, focusStep, focusLine, OUTCOME } from "./live.js";
 import { STAGES, stageAt, taskStage } from "./stages.js";
 import { dayWords } from "./timeline.js";
 import { FELT } from "./voice.js";
@@ -34,7 +34,7 @@ export function noteParts({ steps = [], tasks = [], live = {}, draft = {}, first
   const focus = at((x) => x.focus), fStage = focus >= 0 ? taskStage(tasks[focus], tasks) : "focus";
   return [
     { k: "why", title: "Why we met", lines: [t(why), t(chosen)].filter(Boolean), go: "focus", stage: "checkin", ask: "" },
-    { k: "did", title: "What we did", lines: [...did, ...undone], ok: did.length > 0, settled: undone.length > 0, go: focus, stage: fStage, ask: "Tap how today's steps went." },
+    { k: "did", title: "What we did", lines: [...did, ...undone, ...stepWords(steps, live)], ok: did.length > 0, settled: undone.length > 0, go: focus, stage: fStage, ask: "Tap how today's steps went." },
     { k: "words", title: `What ${first} said`, lines: words, ok: !!exact && !unasked.length, hint: words.length && !exact ? "Add one thing in their exact words." : "", go: exact && unasked.length ? unasked[0].i : "words", stage: "focus", ask: exact && unasked.length ? `You went past: “${unasked[0].title}”` : `Ask, “How would you put it in your own words?”` },
     { k: "came", title: "What came out of it", lines: came ? [came] : missed ? [missed] : [], ok: !!came, settled: !!missed, go: focus, stage: fStage, ask: "Ask, “What came out of today for you?”" },
     { k: "next", title: "Next step", lines: refused ? [refused] : next, ok: next.length > 0, settled: !!refused, go: at((x) => x.kind === "agree"), stage: "next", ask: "Ask, “What would you like to do before we next meet?”" },
