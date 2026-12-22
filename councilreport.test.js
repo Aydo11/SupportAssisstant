@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { councilReport, councilDocs, visitsCsv, covered, gapsIn } from "./public/councilreport.js";
+import { councilReport, councilDocs, visitsCsv, covered, gapsIn, ownWordsIn } from "./public/councilreport.js";
 import { makePdf } from "./public/pdfwrite.js";
 
 const full = (id, date, over = {}) => ({ id, date, created: date, worker: "Jo Example", contact: "In Person", supportType: "Support", start: "10:00", end: "11:05", location: "Office", title: "Rent plan agreed", outcomeStatus: "Outcome achieved", outcomeText: "Standing order set up", safeguarding: "none", signedBy: "Jo Example", signedAt: `${date}T11:20:00Z`, text: "x", aiAssisted: true, nextSteps: [],
@@ -43,4 +43,14 @@ test("the pack: forms and proofs in, staff-only files out, concern files and wor
   assert.match(t, /Documents sent with this report \(2\)/); assert.ok(!t.includes("bruise.jpg"), "a file name can say too much");
   assert.deepEqual(councilDocs(who, { noteId: "a" }).map((x) => x.name), ["order.pdf"]);
   const csv = visitsCsv(who, span); assert.match(csv, /02\/03\/2026,10:00,11:05,65/); assert.ok(!csv.includes("cousin"));
+});
+
+test("their own words are compiled with dates: exact boxes and what the note says they said, never another quote or a concern's words", () => {
+  const list = [full("a", "2026-03-02", { words: "I did it myself", wentWell: "“Cooking” “Sleeping”", text: 'We filled in "Form 7". Tess said "I did it myself". The bank said "no fee".' }), full("b", "2026-03-09", { safeguarding: "concern", safeguardingNote: "her cousin", words: "my cousin took it" })];
+  const who = r(list), q = ownWordsIn(who, covered(who, span));
+  assert.deepEqual(q.map((x) => [x.date, x.text]), [["2026-03-02", "I did it myself"], ["2026-03-02", "Cooking"], ["2026-03-02", "Sleeping"]]);
+  const x = councilReport(who, span), t = words(x), marks = {};
+  assert.match(t, /In Tess's own words \(3\)/); assert.ok(!t.includes("my cousin"));
+  makePdf(x.blocks, "f", marks); const toc = x.blocks.find((b) => b.toc).toc;
+  assert.ok(toc.length > 4); assert.ok(toc.every(([, k]) => marks[k] >= 2), "every section has its page in the contents");
 });

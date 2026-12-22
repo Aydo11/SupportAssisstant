@@ -2449,7 +2449,7 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
 .tell .recap-lead{margin:.3rem 0 .75rem}
 .recap-cues,.recap-controls{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin:.75rem 0}
 .recap-cues span{color:var(--brand-text);background:var(--brand-soft);padding:.4rem .7rem;border-radius:12px;font-weight:600;font-size:.94rem;overflow-wrap:anywhere}
-.recap-controls .btn{gap:.6rem;min-height:48px}
+.recap-controls .btn{display:inline-flex;align-items:center;justify-content:center;gap:.6rem;min-height:48px}
 .recap-controls [aria-pressed=true]{background:var(--red-ink);color:var(--red-soft)}
 .recap-controls [data-voice-time]{font-variant-numeric:tabular-nums;font-weight:700}
 .tell [data-voice-preview]:not(:empty){border-left:3px solid var(--brand);padding:.6rem .8rem;font-style:italic;overflow-wrap:anywhere}

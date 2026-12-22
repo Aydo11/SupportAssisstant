@@ -340,7 +340,7 @@ export function livePage(app, ctx) {
         <div class="sn-segs" aria-hidden="true">${n.turns.map((z, k) => `<i class="${k < n.at ? "ok" : k === n.at ? "on" : ""}"></i>`).join("")}</div>
         <div class="sn-k"><span class="sr">Part ${n.at + 1} of ${n.turns.length}. </span>${y.k === "went" ? esc(x.title) : "Now"}</div>
         <h1 id="lv-h" tabindex="-1">${esc(y.now)}</h1>
-        ${y.say ? `<p class="sn-say"><span>What to say</span>${esc(y.say)}</p>` : ""}${y.sub ? `<p class="sn-sub">${esc(y.sub)}</p>` : ""}
+        ${y.say ? `<p class="sn-say"><span>What to say</span>${esc(y.say)}</p>` : ""}${y.sub ? `<p class="sn-sub">${esc(y.sub)}</p>` : ""}${y.help ? `<p class="sn-tip"><b>${y.help[0]}</b> ${esc(y.help[1])}</p>` : ""}
         ${y.k === "do" && ok ? `<button type="button" class="sn-undo" data-nav-undo>${small("done", 18)} Done. Undo</button>` : ""}</div>
       ${n.then ? `<p class="sn-then">${icon("chevron", 18)}<span>Then: <b>${esc(n.then.now)}</b></span></p>` : ""}
       <ol class="sn-list" aria-label="Every part of this step">${n.turns.map((z, k) => `<li class="${navDone(z, L, t.i) || (z.k === "say" && n.at > 0) ? "ok" : ""}${k === n.at ? " here" : ""}"><button type="button" data-nav="${k}"${k === n.at ? ' aria-current="step"' : ""}><span class="sn-dot" aria-hidden="true">${navDone(z, L, t.i) || (z.k === "say" && n.at > 0) ? "✓" : k + 1}</span>${esc(z.now)}</button></li>`).join("")}</ol></div>
@@ -359,7 +359,7 @@ export function livePage(app, ctx) {
       ${t.focus ? `<label class="label" for="rdid">What ${esc(first)} did themselves <span class="muted">(optional)</span></label><div class="lv-in"><textarea id="rdid" rows="2" placeholder="e.g. Made the call and gave their reference number">${esc(saved.rdid ?? "")}</textarea>${micBtn("rdid", "Say what they did")}</div>` : ""}`;
   };
   // Talk and Note: the going-well question is its own message after the first question, not a second box on the same card.
-  const WELL = TALK && tasks[0]?.kind === "ask", wellNow = () => WELL && L.at === 0 && !!L.wellTurn;
+  const WELL = TALK && tasks[0]?.kind === "ask" && !tasks.some((t) => t.kind === "ask" && /\b(gone|going|went) well\b/i.test(t.title)) /* one of the questions already asks it */, wellNow = () => WELL && L.at === 0 && !!L.wellTurn;
   const PLUS = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>`;
   const SEND = `<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3.5 20.500 21.500 12 3.500 3.500l2.200 6.800L14 12l-8.300 1.700z"/></svg>`;
   // The bar at the bottom, as in any chat: + to attach, the message box, then the microphone or send. Small buttons sit above it.
@@ -607,13 +607,13 @@ export function livePage(app, ctx) {
     const from = d === 1 && $(".sn-then b")?.getBoundingClientRect();
     (L.nav ??= {})[t.i] = n; store(); drawTask(); place(); sail(d, from, ticked); });
   const sail = (d, from, ticked) => {
-    const h = $("#lv-h"), rest = [...body.querySelectorAll(".sn-say,.sn-sub,.sn-undo,.sn-then,.sn-use,.sn-stuck,.lv-six .chip")], css = getComputedStyle(root), out3 = css.getPropertyValue("--ease-out").trim() || "ease-out";
+    const h = $("#lv-h"), rest = [...body.querySelectorAll(".sn-say,.sn-sub,.sn-tip,.sn-undo,.sn-then,.sn-use,.sn-stuck,.lv-six .chip")], css = getComputedStyle(root), out3 = css.getPropertyValue("--ease-out").trim() || "ease-out";
     if (reduced()) return h.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150 });
     const to = h.getBoundingClientRect();
     if (from?.width) { const k = parseFloat(getComputedStyle($(".sn-then") ?? h).fontSize) / parseFloat(getComputedStyle(h).fontSize);
       h.animate([{ transform: `translate(${from.left - to.left}px,${from.top - to.top}px) scale(${k < 1 ? k : 0.6})`, opacity: 0.35 }, { transform: "none", opacity: 1 }], { duration: 350, easing: css.getPropertyValue("--ease-in-out").trim() || "ease-in-out" }); }
     else h.animate([{ transform: `translateX(${d > 0 ? 24 : -24}px)`, opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 250, easing: out3 });
-    rest.forEach((e, k) => e.animate([{ transform: "translateY(8px)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 250, delay: 120 + Math.min(k, 6) * 40, easing: out3, fill: "backwards" }));
+    rest.forEach((e, k) => e.animate([{ transform: "translateY(8px)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 250, delay: (from?.width && e.closest(".sn-now") ? 280 : 120) + Math.min(k, 6) * 40, easing: out3, fill: "backwards" }));
     if (d === 1) body.querySelectorAll(".sn-segs i")[nav(tasks[L.at]).at - 1]?.classList.add("fill");
     if (ticked) body.querySelector(".sn-segs")?.insertAdjacentHTML("afterend", `<span class="sn-tick" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24"><path d="m5 12.500 4.500 4.500L19 7.500" pathLength="1"/></svg></span>`); };
   const go = (d) => {

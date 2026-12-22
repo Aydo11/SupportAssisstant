@@ -493,6 +493,7 @@ html body:has(.lv-talk) .asst-fab:not([hidden]){display:none!important}
 .live.lv-talk .lv-card .sn-now h1{margin:4px 0 0;font:var(--font-head-weight) clamp(26px,7.4vw,34px)/1.14 var(--font-head);letter-spacing:-.02em;color:#fff;text-wrap:balance;overflow-wrap:anywhere;transform-origin:0 0;outline:0}
 .sn-say{margin:14px 0 0;padding:12px 14px;border-radius:16px;background:rgb(255 255 255/.13);font-size:18px;font-weight:500;line-height:1.42}.sn-say span{display:block;margin-bottom:2px;font:600 13px/1.4 var(--font);color:rgb(255 255 255/.8)}
 .sn-sub{margin:12px 0 0;font-size:16px;line-height:1.45;color:rgb(255 255 255/.88)}
+.sn-tip{margin:14px 0 0;padding:12px 0 0;border-top:1px solid rgb(255 255 255/.22);font-size:16px;line-height:1.45;color:rgb(255 255 255/.92)}.sn-tip b{display:block;font:600 13px/1.4 var(--font);color:rgb(255 255 255/.8)}
 .sn-undo{display:inline-flex;align-items:center;gap:6px;min-height:44px;margin:10px 0 -10px;padding:0;border:0;background:none;color:#fff;font:600 15px var(--font);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .sn-now :focus-visible{outline:3px solid #fff;outline-offset:2px;border-radius:8px}
 .sn-then{display:flex;align-items:flex-start;gap:8px;margin:12px 6px 0;font-size:16px;line-height:1.4;color:var(--muted)}.sn-then svg{flex:none;margin-top:2px}.sn-then b{color:var(--ink)}
