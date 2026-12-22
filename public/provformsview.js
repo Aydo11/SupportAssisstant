@@ -38,8 +38,8 @@ const jpeg = (c, q = 0.85) => new Promise((ok, no) => c.toBlob((b) => (b ? ok(b)
 async function openDoc(url) {
   const res = await fetch(url).catch(() => { throw new Error("No signal: the form's own page can't be opened."); });
   if (!res.ok) throw new Error((await res.text()).slice(0, 200));
-  const lib = await loadPdfjs(), doc = await lib.getDocument({ data: await res.arrayBuffer(), isEvalSupported: false }).promise;
-  return { doc, close: () => doc.destroy() };
+  const lib = await loadPdfjs(), task = lib.getDocument({ data: await res.arrayBuffer(), isEvalSupported: false });
+  return { doc: await task.promise, close: () => task.destroy() };
 }
 // The finished pages as JPEGs, sharp enough to print. A long form is squeezed a little more, so it still files.
 async function finalPages(doc, o) {
@@ -70,7 +70,7 @@ export async function provFormsList(el, r, api, toast) {
   if (got.noPack) return void (el.innerHTML = write ? `<p class="muted">${esc(r.provider || "Provider")} forms can be filled in and signed here once an admin adds the form pack in Settings.</p>` : "");
   if (!rows.length) return void (el.innerHTML = many); // this home's provider has no forms here: the filler can still pick another
   el.innerHTML = `<details class="fold pf-list"><summary>${esc(r.provider || "Provider")} forms to fill in and sign <span class="muted">${done} of ${move.length} move-in forms done</span></summary>${many}
-    ${Object.entries(WHEN).map(([k, label]) => `<h3>${label}</h3><ul>${rows.filter((x) => x.when === k).map((x) => `<li><a href="${formUrl(r, x.code)}"><b>${esc(x.title)}</b> <span class="muted">${esc(x.code)}${x.managers ? ", managers only" : ""}</span></a><span class="pf-st${x.n ? " done" : ""}">${esc(x.words ? x.status : "Wording not added yet")}</span>${x.file ? `<a class="pf-pdf" href="${esc(pdfUrl(r, x.file))}" target="_blank" rel="noopener" aria-label="Open the PDF of ${esc(x.title)}">PDF</a>` : ""}${x.blank ? blankBtns(r.formSet, x.code, x.title) : ""}</li>`).join("")}</ul>`).join("")}
+    ${Object.entries(WHEN).map(([k, label]) => `<h3>${label}</h3><ul>${rows.filter((x) => x.when === k).map((x) => `<li><a href="${formUrl(r, x.code)}"><b>${esc(x.title)}</b> <span class="muted">${esc(x.code)}${x.managers ? ", managers only" : ""}</span></a><span class="pf-st${x.n ? " done" : ""}">${esc(x.words || x.kind === "read" ? x.status : "Wording not added yet")}</span>${x.file ? `<a class="pf-pdf" href="${esc(pdfUrl(r, x.file))}" target="_blank" rel="noopener" aria-label="Open the PDF of ${esc(x.title)}">PDF</a>` : ""}${x.blank ? blankBtns(r.formSet, x.code, x.title) : ""}</li>`).join("")}</ul>`).join("")}
     ${got.blanks?.length ? `<h3>Blank forms to look at or print</h3><p class="muted pf-many">These are done in their own part of Pathway, or are only for reading.</p><ul>${got.blanks.map((x) => `<li><span class="pf-bt"><b>${esc(x.title)}</b> <span class="muted">${esc(x.code)}${x.staff ? ", for staff eyes only: never show or give it to the resident" : ""}</span></span>${blankBtns(r.formSet, x.code, x.title)}</li>`).join("")}</ul>` : ""}</details>`;
   blankClicks(el, toast);
 }
