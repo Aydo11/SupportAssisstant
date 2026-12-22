@@ -180,7 +180,7 @@ before(async () => {
   await new Promise((ok, no) => { server.stderr.on("data", (d) => (out += d)); server.stdout.on("data", (d) => { out += d; if (out.includes("Pathway on")) ok(); }); server.on("exit", () => no(new Error(out))); });
   for (const [, u, p] of out.matchAll(/^\s+\w+\s+([\w.]+)\s+(\S+)$/gm)) jar[u] = (await fetch(`${base}/api/login`, { method: "POST", body: JSON.stringify({ username: u, password: p }) })).headers.get("set-cookie").split(";")[0];
   const home = (await call(admin, "/api/properties")).json.find((x) => x.id === "10-example-street");
-  const saved = await call(admin, "/api/properties", { propertyId: home.id, name: home.name, line1: "1 Pretend Row", line2: "Testville", town: "Birmingham", postcode: "ZZ1 1ZZ", rooms: home.rooms.length, provider: "Dawson", managingAgent: home.managingAgent, formSet: "dawson" });
+  const saved = await call(admin, "/api/properties", { propertyId: home.id, name: home.name, line1: "1 Pretend Row", line2: "Testville", town: "Birmingham", postcode: "ZZ1 1ZZ", rooms: home.rooms.length, provider: "Concept", managingAgent: home.managingAgent, formSet: "dawson" });
   assert.equal(saved.status, 200, saved.text);
   r = (await call(worker, "/api/residents")).json.find((x) => x.id === "alex");
 });
@@ -246,6 +246,7 @@ test("server: a draft, then signed as a proof with the worker's name; the Nation
   const res = await call(worker, "/api/residents");
   assert.doesNotMatch(res.text + JSON.stringify(await open("SD3")), /QQ123456C/);
   assert.doesNotMatch(res.text, /pretend door/); // no answers in the residents list
+  assert.ok(pdf.includes("Provider: Dawson") && !pdf.includes("Provider: Concept")); // named after the form's own landlord, not the home's
   assert.deepEqual(allBytes(dir).filter(([, t]) => t.includes("QQ123456C")).map(([f]) => f.endsWith(s.json.file)), [true]);
   const proof = res.json.find((x) => x.id === r.id).proofs.find((p) => p.file === s.json.file);
   assert.match(proof.sha256, /^[0-9a-f]{64}$/); assert.equal(proof.folder, "proof"); assert.equal(proof.form, "SD3");

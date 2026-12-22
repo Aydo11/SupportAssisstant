@@ -3,6 +3,7 @@ data/store.json
 .env
 data/added-residents.json
 data/uploads/
+data/formpack/
 data/properties.json
 data/rsl-*.json
 data/demo-logins.txt
