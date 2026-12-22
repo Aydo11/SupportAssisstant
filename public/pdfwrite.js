@@ -36,8 +36,10 @@ function wrap(text, size, width) {
 
 // blocks: { page } starts a new page; { mark: key } on any block records its page number in marks[key].
 // blocks: { h1 }, { h2, band? (true: brand fill; "soft": pale band with a brand edge) }, { p, muted?, bold?, color?: [r,g,b], size? }, { table: [[...head], ...rows], widths? }, { gap }.
-// { img: JPEG bytes (Uint8Array), w, h (its pixels), width? (points, default 200) }: a picture, such as a signature.
+// { img: JPEG bytes (Uint8Array), w, h (its pixels), width? (points, default 200) }: a picture, such as a signature. full: true makes it a page
+// of its own, edge to edge, with no Pathway header or footer (a provider's own form).
 // A table cell is text, or { s, bold?, strike?, color?, size? } (strike draws a line through the words), or { box: true } (a tick box).
+const bytes = (u) => { let s = ""; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return s; };
 const rgb = (c) => (c ? `${c.join(" ")} rg` : null);
 export function makePdf(blocks, footer = "", marks = {}) {
   const pages = [], title = blocks.find((b) => b.h1 != null)?.h1 ?? "";
@@ -48,6 +50,7 @@ export function makePdf(blocks, footer = "", marks = {}) {
   const imgs = [];
   for (const b of blocks) {
     if (b.page) { page(); continue; }
+    if (b.full) { page(); const pw = b.w > b.h ? H : W, ph = Math.round(pw * b.h / b.w); pages.push(Object.assign([`q ${pw} 0 0 ${ph} 0 0 cm /Im${imgs.length} Do Q`], { size: [pw, ph] })); imgs.push(b); continue; }
     if (b.img) { const dw = Math.min(b.width ?? 200, W - 2 * M), dh = dw * b.h / b.w; need(dh + 8); ops.push(`q ${dw} 0 0 ${dh} ${M} ${y - dh} cm /Im${imgs.length} Do Q`); imgs.push(b); y -= dh + 8; continue; }
     if (b.mark) { need(60); marks[b.mark] = pages.length + 1; }
     if (b.gap) { y -= b.gap; continue; }
@@ -89,7 +92,7 @@ export function makePdf(blocks, footer = "", marks = {}) {
   // Objects: 1 catalog, 2 pages, 3 and 4 fonts, then a page and its content for each page.
   const objs = ["<< /Type /Catalog /Pages 2 0 R >>", "", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"];
   // Pictures next (objects 5 on), as JPEG (DCTDecode). The PDF is built as one byte per character.
-  for (const b of imgs) objs.push(`<< /Type /XObject /Subtype /Image /Width ${b.w} /Height ${b.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${b.img.length} >>\nstream\n${Array.from(b.img, (c) => String.fromCharCode(c)).join("")}\nendstream`);
+  for (const b of imgs) objs.push(`<< /Type /XObject /Subtype /Image /Width ${b.w} /Height ${b.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${b.img.length} >>\nstream\n${bytes(b.img)}\nendstream`);
   const xobj = imgs.length ? ` /XObject << ${imgs.map((_, k) => `/Im${k} ${k + 5} 0 R`).join(" ")} >>` : "";
   const kids = [];
   pages.forEach((p, i) => {
@@ -99,8 +102,8 @@ export function makePdf(blocks, footer = "", marks = {}) {
     const head = [`${fill(C.brand)} 0 ${H - 6} ${W} 6 re f`, `BT ${fill(C.brand)} /F2 10 Tf ${M} ${H - 24} Td (Pathway) Tj ET`, ...(i && t ? [right(t, 8, H - 24, C.muted)] : []),
       `${stroke(C.line)} 0.5 w ${M} ${H - 32} m ${W - M} ${H - 32} l S 1 w`];
     const foot = [`${stroke(C.line)} 0.5 w ${M} 46 m ${W - M} 46 l S 1 w`, `BT ${fill(C.muted)} /F1 8 Tf ${M} 32 Td (${esc(footer)}) Tj ET`, right(pg, 8, 32, C.muted)];
-    const stream = [...head, ...p, ...foot].join("\n");
-    objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Contents ${objs.length + 2} 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >>${xobj} >> >>`);
+    const [pw, ph] = p.size ?? [W, H], stream = [...(p.size ? [] : head), ...p, ...(p.size ? [] : foot)].join("\n");
+    objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pw} ${ph}] /Contents ${objs.length + 2} 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >>${xobj} >> >>`);
     kids.push(`${objs.length} 0 R`);
     objs.push(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
   });
@@ -109,7 +112,9 @@ export function makePdf(blocks, footer = "", marks = {}) {
   const at = objs.map((o, i) => { const pos = out.length; out += `${i + 1} 0 obj\n${o}\nendobj\n`; return pos; });
   const xref = out.length;
   out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${at.map((p) => `${String(p).padStart(10, "0")} 00000 n \n`).join("")}trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
-  return Uint8Array.from(out, (c) => c.charCodeAt(0) & 0xff);
+  const done = new Uint8Array(out.length);
+  for (let i = 0; i < out.length; i++) done[i] = out.charCodeAt(i) & 0xff;
+  return done;
 }
 
 export function downloadPdf(name, blocks, footer) {

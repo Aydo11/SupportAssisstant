@@ -13,7 +13,6 @@ import { missing } from "./public/filemeta.js";
 import { fileGaps } from "./public/requests.js";
 import { readBlank, readBack, lostClauses } from "./formwords.js";
 import { makeZip } from "./public/zipwrite.js";
-import { unzip } from "./sheetimport.js";
 import { makePdf, canPrint } from "./public/pdfwrite.js";
 
 const enc = (s) => new TextEncoder().encode(s), zip = async (files) => Buffer.from(await makeZip(files).arrayBuffer()), flat = (f) => f.lines.map((l) => l.map((b) => b.t).join(""));
@@ -300,7 +299,7 @@ test("server: the form filler saves the picked forms as one zip: filled in, not 
   const filed = async () => (await call(worker, "/api/residents")).json.find((x) => x.id === r.id).proofs.length, had = await filed();
   const z = await pack(["SD3", "SD7", "SD10"]);
   assert.equal(z.status, 200, z.text); assert.match(z.json.name, /Dawson forms - \d{4}-\d\d-\d\d\.zip$/);
-  const files = unzip(Buffer.from(z.json.data, "base64")), names = [...(files.keys?.() ?? Object.keys(files))], text = Buffer.from(z.json.data, "base64").toString("latin1");
+  const names = z.json.files.map((f) => f.name), text = z.json.files.map((f) => Buffer.from(f.data, "base64").toString("latin1")).join("\n");
   assert.equal(names.length, 3); assert.ok(names.every((n) => /^SD(3|7|10) .*\.pdf$/.test(n)));
   for (const w of ["QQ654321A", "Zip tall", "NOT SIGNED YET", "I have seen the blue door: ____", "[ ] No picture for me, thank you"]) assert.ok(text.includes(w), w);
   assert.doesNotMatch(text, /Signed on screen|\[X\]/);

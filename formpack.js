@@ -1,11 +1,14 @@
 // The providers' blank forms, as one private "form pack" an admin adds in Settings: form-templates.json and a wording file (.md) for each
-// provider. The pack is kept in DATA_DIR, never in the code. Here: check a pack, read an upload's words, and work out which form it is.
+// provider. As one zip it also has the blank PDFs and form-maps.json (where each answer goes on the real page: positions and field numbers
+// only). The pack is kept in DATA_DIR, never in the code. Here: check a pack, read an upload's words, and work out which form it is.
 // Pure apart from reading a PDF with pdf.js; server.js keeps the pack. Nothing here uses the AI.
+import { createHash } from "node:crypto";
+import { unzip } from "./sheetimport.js";
 import { TYPES, DEFAULT_SETS, builtIn } from "./public/formtypes.js";
 import { DOCX } from "./public/filemeta.js";
 import { docxText } from "./formwords.js";
 
-const MAX = { file: 2e6, templates: 300, phrases: 60, fields: 300 };
+const MAX = { file: 2e6, pdf: 10e6, all: 60e6, count: 400, templates: 300, phrases: 60, fields: 300, items: 600 };
 const FIELD = ["text", "long_text", "choice", "date", "signature", "signature_per_statement", "address", "table", "phone", "money", "ni_number", "multi_choice", "risk_level_with_details", "datetime", "email", "yes_no_with_details", "number", "postcode", "choice_list", "time"];
 const KINDS = ["form", "prose", "guide", "csv"];
 const fail = (message) => { throw Object.assign(new Error(message), { status: 400 }); };
@@ -40,12 +43,47 @@ export function readWording(md) {
   }
   return out;
 }
-// files: [{ name, buf }]. Throws a plain message when the pack can't be used. missing: forms to fill in that came with no wording.
+// One zip → its files, or a plain message. A path that climbs out of the pack, another kind of file, or far too much is refused.
+function opened(zip) {
+  let list;
+  try { list = [...unzip(zip.buf)].map(([n, read]) => [n.replaceAll("\\", "/"), read]).filter(([n]) => !n.endsWith("/")); } catch { fail(`${zip.name} could not be opened. Check it is a zip file, and not cut short.`); }
+  if (list.length > MAX.count) fail(`${zip.name} has too many files in it. Check it is the right file.`);
+  let all = 0;
+  return list.map(([name, read]) => {
+    if (/^\/|^[a-z]:|(^|\/)\.\.(\/|$)|[\u0000-\u001f]/i.test(name)) fail(`${zip.name} has a file with an unsafe path in it, so nothing was added.`);
+    if (!/\.(json|md|pdf)$/i.test(name)) fail(`${zip.name} has a file that does not belong in a form pack: ${name.slice(-80)}. It can have .json, .md and .pdf files.`);
+    let buf; try { buf = read(); } catch { fail(`${name.slice(-80)} in ${zip.name} could not be opened. Check the zip is not damaged.`); }
+    if ((all += buf.length) > MAX.all) fail(`${zip.name} is too big once opened. Check it is the right file.`);
+    return { name, buf };
+  });
+}
+// The template a blank PDF is for: its folder names the provider, and its file name starts with the form's code.
+const templateOf = (templates, path) => {
+  const parts = path.split("/").map(norm), file = `${parts.at(-1).replace(/ pdf$/, "")} `;
+  return templates.filter((t) => parts.slice(0, -1).some((p) => p.split(" ")[0] === norm(t.provider).split(" ")[0]) && file.startsWith(`${norm(t.code)} `)).sort((a, b) => b.code.length - a.code.length)[0];
+};
+// Where each answer goes on one form's real page (public/pagefill.js says what each part means). Anything odd in it and the form has no map.
+const num = (n, min, max) => typeof n === "number" && n >= min && n <= max;
+export function cleanMap(m, t, sha) {
+  if (!m || m.checked !== true || m.sha256 !== sha || !num(m.pages, 1, 60) || !Array.isArray(m.items) || m.items.length > MAX.items) return null;
+  const items = m.items.map((x) => {
+    const n = (k, max) => x[k] === undefined || (Number.isInteger(x[k]) && num(x[k], 0, max));
+    if (!x || !(x.k === undefined ? Number.isInteger(x.f) && num(x.f, 0, t.fields.length - 1) : /^\w{1,40}$/.test(x.k)) || !n("o", 99) || !n("r", 99) || !n("t", 20) || !n("i", MAX.fields) || !(x.s === undefined || x.s === "r" || x.s === "w")) return null;
+    if (!(x.n === undefined || ["date", "time", "room", "missed"].includes(x.n) || num(x.n, 0, 9)) || !(x.z === undefined || num(x.z, 5, 20)) || !(x.m === undefined || num(x.m, 1, 300))) return null;
+    if (!Array.isArray(x.b) || !x.b.length || x.b.length > 200 || !x.b.every((b) => Array.isArray(b) && b.length === 5 && Number.isInteger(b[0]) && num(b[0], 1, m.pages) && b.slice(1).every((v) => num(v, 0, 1500)) && b[3] > 0 && b[4] > 0)) return null;
+    return Object.fromEntries(["f", "k", "b", "o", "d", "n", "r", "t", "s", "l", "w", "g", "i", "z", "m"].filter((k) => x[k] !== undefined).map((k) => [k, x[k]]));
+  });
+  return items.every(Boolean) ? { pages: m.pages, items } : null;
+}
+// files: [{ name, buf }], or one zip. Throws a plain message when the pack can't be used. missing: forms to fill in that came with no wording.
+// pdfs: { form id: its blank PDF }. maps: { form id: where its answers go }, only for a PDF that is exactly the one the map was checked against.
 export function checkPack(files) {
-  if (!files.length || files.length > 10) fail("Choose the form pack: form-templates.json and the wording files (.md).");
-  for (const f of files) if (f.buf.length > MAX.file) fail(`${f.name} is over 2 MB. Check it is the right file.`);
-  const jsons = files.filter((f) => /\.json$/i.test(f.name)), mds = files.filter((f) => /\.md$/i.test(f.name));
-  if (jsons.length + mds.length !== files.length) fail("A form pack has only .json and .md files.");
+  if (files.length === 1 && /\.zip$/i.test(files[0].name)) files = opened(files[0]);
+  else if (files.length > 10) fail("Choose the form pack: one zip, or form-templates.json and the wording files (.md).");
+  if (!files.length) fail("Choose the form pack: one zip, or form-templates.json and the wording files (.md).");
+  for (const f of files) if (f.buf.length > (/\.pdf$/i.test(f.name) ? MAX.pdf : MAX.file)) fail(`${f.name} is over ${/\.pdf$/i.test(f.name) ? 10 : 2} MB. Check it is the right file.`);
+  const isMap = (f) => /(^|\/)form-maps\.json$/i.test(f.name), jsons = files.filter((f) => /\.json$/i.test(f.name) && !isMap(f)), mds = files.filter((f) => /\.md$/i.test(f.name)), blanks = files.filter((f) => /\.pdf$/i.test(f.name)), mapFile = files.find(isMap);
+  if (jsons.length + mds.length + blanks.length + files.filter(isMap).length !== files.length) fail("A form pack is one zip, or .json and .md files.");
   if (jsons.length !== 1) fail("Choose one form-templates.json, together with the wording files (.md).");
   let raw;
   try { raw = JSON.parse(jsons[0].buf.toString("utf8").replace(/^\uFEFF/, "")); } catch { fail(`${jsons[0].name} could not be read. Check it is the right file, and not cut short.`); }
@@ -58,7 +96,17 @@ export function checkPack(files) {
     const by = readWording(text);
     for (const t of mine) if (["form", "prose"].includes(t.kind) && by[t.code]?.length >= 40) words[t.id] = by[t.code];
   }
-  return { name: str(raw.name, 80), version: str(String(raw.version ?? ""), 40), templates, words, missing: templates.filter((t) => ["form", "prose"].includes(t.kind) && !words[t.id]).map((t) => `${t.provider} ${t.code}`) };
+  const pdfs = {}, maps = {}; let given = {};
+  for (const f of blanks) {
+    const t = templateOf(templates, f.name);
+    if (!t) fail(`${f.name.slice(-90)} does not match a form in this pack. Its folder must name the provider, and its file name must start with the form's code.`);
+    if (pdfs[t.id]) fail(`There are two PDFs for ${t.provider} ${t.code} in this pack.`);
+    if (f.buf.subarray(0, 5).toString("latin1") !== "%PDF-") fail(`${f.name.slice(-90)} is not a PDF.`);
+    pdfs[t.id] = f.buf;
+  }
+  if (mapFile) try { given = JSON.parse(mapFile.buf.toString("utf8").replace(/^\uFEFF/, "")) ?? {}; } catch { fail("form-maps.json could not be read. Check it is not cut short."); }
+  for (const t of templates) { const m = pdfs[t.id] && Object.hasOwn(given, t.id) && cleanMap(given[t.id], t, createHash("sha256").update(pdfs[t.id]).digest("hex")); if (m) maps[t.id] = m; }
+  return { pdfs, maps, name: str(raw.name, 80), version: str(String(raw.version ?? ""), 40), templates, words, missing: templates.filter((t) => ["form", "prose"].includes(t.kind) && !words[t.id]).map((t) => `${t.provider} ${t.code}`) };
 }
 
 // ---------- The words in an upload ----------

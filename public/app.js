@@ -860,7 +860,7 @@ async function person(id, tab) {
   if (tab === "files") {
     fileBrowser(app.querySelector("#fb"), { residents: everyone(), load: async () => (await load(), everyone()), resident: id, folder: new URLSearchParams(location.hash.split("?")[1]).get("folder") }); // ?folder= from a link shared in chat
     formsWire(r);
-    provFormsList(app.querySelector("#pf-list"), r, api).catch(fail);
+    provFormsList(app.querySelector("#pf-list"), r, api, toast).catch(fail);
     if (location.hash.endsWith("#upload")) { const f = app.querySelector("#proof-form"); f.closest("details")?.setAttribute("open", ""); f.scrollIntoView(); } // Upload proof: open its fold too
   }
   if (tab === "sessions") sessionsWire(r);

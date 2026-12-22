@@ -57,7 +57,7 @@ const TYPE = { long_text: "area", date: "date", datetime: "datetime", money: "mo
 export function buildSpec(t, set, text = "") {
   const row = builtIn(set, t.code), job = row?.job && Object.hasOwn(JOBS, row.job) ? JOBS[row.job] : null;
   if (!job) return null;
-  const { skip, rest, ...rules } = job, spec = { ...rules, job: row.job, code: row.code, title: row.title, sections: [], places: [], rows: [], checks: [], choices: [] }, seen = new Map(), named = new Map();
+  const { skip, rest, ...rules } = job, spec = { ...rules, job: row.job, code: row.code, title: row.title, sections: [], places: [], rows: [], checks: [], choices: [], at: [] }, seen = new Map(), named = new Map();
   const add = (section, x) => {
     if (seen.has(x.key)) return seen.get(x.key);
     let s = spec.sections.find(([n]) => n === section);
@@ -66,11 +66,12 @@ export function buildSpec(t, set, text = "") {
     return x;
   };
   if (job.kind === "read") return spec;
-  for (const f of t.fields) {
+  // at: what each field of the pack became here, by its number. The map of where answers go on the real PDF names fields that way (pagefill.js).
+  for (const [i, f] of t.fields.entries()) {
     const l = norm(f.label), section = f.section.replace(/^section \d+ ?[-–] ?/i, "").trim().replace(/^./, (c) => c.toUpperCase()) || "Details", place = (key, label = f.label, like = null, o = {}) => spec.places.push({ key, label, like, ...o });
-    if (f.type === "signature_per_statement") { (/^i the support worker/.test(l) ? spec.checks : spec.rows).push(f.label); continue; }
+    if (f.type === "signature_per_statement") { const own = /^i the support worker/.test(l), to = own ? spec.checks : spec.rows; spec.at[i] = { [own ? "check" : "row"]: to.push(f.label) - 1 }; continue; }
     if (f.type === "signature") { place(null); continue; }
-    if (job.choice && f.type === "choice") { spec.choices = f.options; continue; }
+    if (job.choice && f.type === "choice") { spec.choices = f.options; spec.at[i] = { choice: true }; continue; }
     const k = f.options ? null : KEYS.find((x) => x.re.test(l));
     // The provider or the agency fills in its own part by hand.
     if (/^(date|name|print name)/.test(l) && (/on behalf|authorisation referral agency/i.test(`${f.section} ${f.label}`.replace(/[^a-z]+/gi, " ")) || /^dated (?!licensee)/.test(l))) { place(null, f.label, f.type === "date" ? "today" : "name"); continue; }
@@ -78,27 +79,28 @@ export function buildSpec(t, set, text = "") {
       const x = { key: k.key, label: k.label || f.label, type: { incomeFrom: "date", incomeTo: "date", moveIn: "date", dob: "date", endDate: "date" }[k.key] ?? TYPE[f.type] ?? "text", ...(k.auto && auto) };
       if (["phone", "email"].includes(k.key) && job.kind !== "sign") x.label = `Your work ${k.key}`;
       if (k.auto) Object.assign(x, { label: "", type: "text" });
-      add(section, x); named.set(l, x); place(k.key, f.label, k.key);
+      add(section, x); named.set(l, x); place(k.key, f.label, k.key); spec.at[i] = k.key;
       if (/job title/.test(l)) add(section, { key: "jobTitle", label: "Your job title", type: "text" });
       continue;
     }
     // One box for each line of a printed table; a table with no printed lines is one box.
     if (f.type === "table" && f.rows?.length) {
-      const tick = f.options.some((o) => /completed/i.test(o));
-      for (const r of f.rows) { const label = r.replace(/^ID-\d+\s*/, ""), x = add(section === "Details" ? f.label : section, { key: `${norm(f.label)}_${norm(label)}`.replace(/ /g, "_").slice(0, 60), label, ...(tick ? { type: "pick", options: ["Yes", "Not yet"] } : { type: "text", hint: f.options.join(", ") }) }); place(x.key, label); }
+      const tick = f.options.some((o) => /completed/i.test(o)), keys = [];
+      spec.at[i] = { keys };
+      for (const r of f.rows) { const label = r.replace(/^ID-\d+\s*/, ""), x = add(section === "Details" ? f.label : section, { key: `${norm(f.label)}_${norm(label)}`.replace(/ /g, "_").slice(0, 60), label, ...(tick ? { type: "pick", options: ["Yes", "Not yet"] } : { type: "text", hint: f.options.join(", ") }) }); place(x.key, label); keys.push(x.key); }
       continue;
     }
-    if (f.type === "text" && named.has(l) && !f.follows) { place(named.get(l).key); continue; } // asked once, printed twice
+    if (f.type === "text" && named.has(l) && !f.follows) { place(named.get(l).key); spec.at[i] = named.get(l).key; continue; } // asked once, printed twice
     let key = l.replace(/ /g, "_").slice(0, 40) || "detail";
     for (let n = 2, b = key; seen.has(key); n++) key = `${b}_${n}`;
     const pick = { choice: f.options, yes_no_with_details: YN, risk_level_with_details: f.options ?? LMH }[f.type];
     const x = add(section, { key, label: f.label.length > 110 ? `${f.label.slice(0, 107).replace(/\s+\S*$/, "")}…` : f.label, type: "text",
       ...(TYPE[f.type] && { type: TYPE[f.type] }), ...(pick && { type: "pick", options: pick }), ...(f.type === "multi_choice" && { type: "multi", options: f.options }),
-      ...(f.type === "table" && { type: "area", hint: `One line for each. Put: ${f.options.join(", ").toLowerCase()}` }),
+      ...(f.type === "table" && { type: "area", hint: `One line for each. Put: ${f.options.join("; ").toLowerCase()}. Keep the ; between them` }),
       ...((/_with_details$/.test(f.type) || (pick ?? f.options)?.some((o) => /^other/i.test(o))) && f.type !== "table" && { more: true }) });
     const after = f.follows && named.get(norm(f.follows));
     if (after) x.after = after.key;
-    named.set(l, x);
+    named.set(l, x); spec.at[i] = key;
     if (f.type !== "table") place(key, f.label, null, x.options && { options: x.options });
   }
   if (job.missed && !seen.has("missed")) add("Letter", { key: "missed", label: "", type: "text", ...auto });
@@ -300,12 +302,20 @@ export const isHead = (t) => /[A-Z]/.test(t) && t === t.toUpperCase() && t.lengt
 
 // ---------- The finished PDF (pdfwrite.js blocks) ----------
 // m: { resident, room, keyWorker, provider, worker, at (ISO), n, wordVersion, wordBy, wordAt } and, for a resident's form, { signer, jpeg, w, h } or { declined, reason }.
+// What was typed, ticked and picked, kept with the record so it can be read, read aloud and checked. Never the National Insurance number.
+export function answersOf(spec, text, data) {
+  const { rows, checks, choices } = parseWording(spec, text), said = (l, a) => l.map((x, i) => [x.t, a?.[i]]);
+  return [...fieldsOf(spec).filter((x) => x.type !== "ni" && x.key !== "ni").flatMap((x) => [[x.label, showValue({ ...x, more: false }, data.v)], x.more && wantsMore(x, data.v[x.key]) && [`${x.label} (details)`, data.v[`${x.key}_d`]]]).filter(Boolean),
+    ...said(rows, data.rows), ...said(checks, data.checks), choices.length ? ["Picked", choices[data.choice]?.t] : []].filter(([, v]) => v);
+}
 export function formBlocks(spec, text, data, m) {
-  const { lines, left } = fillWording(spec, text, data), letter = spec.kind === "letter", stamp = new Date(m.at).toLocaleString("en-GB", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" });
+  if (m.real && spec.kind === "letter") return []; // the letter is the provider's own page, and nothing else
+  const { lines, left } = m.real ? { lines: [], left: [] } : fillWording(spec, text, data), letter = spec.kind === "letter", stamp = new Date(m.at).toLocaleString("en-GB", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" });
   const words = lines.map((bits) => { const t = bits.map((b) => b.t).join(""); return { p: t, bold: isHead(t) }; });
   const details = left.filter(([, , k]) => !["worker", "today"].includes(k)).map(([l, t]) => [l || "Missed visit", t]);
   return [
-    ...(letter ? [] : [{ h1: `${spec.code} ${spec.title}` }, { p: [`Resident: ${m.resident}`, `Home: ${m.room}`, m.keyWorker && `Key worker: ${m.keyWorker}`, m.provider && `Provider: ${m.provider}`].filter(Boolean).join("\n"), muted: true }]),
+    ...(m.real ? [{ page: true }] : []),
+    ...(letter ? [] : [{ h1: `${m.real ? "Signing record: " : ""}${spec.code} ${spec.title}` }, { p: [`Resident: ${m.resident}`, `Home: ${m.room}`, m.keyWorker && `Key worker: ${m.keyWorker}`, m.provider && `Provider: ${m.provider}`].filter(Boolean).join("\n"), muted: true }]),
     ...words,
     ...(details.length ? [{ h2: "More details" }, { table: [["", ""], ...details], widths: [170, 329] }] : []),
     ...(letter ? [] : [{ h2: spec.kind === "worker" ? "Completed by" : "Signature" },

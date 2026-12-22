@@ -32,7 +32,7 @@ import { FOLDERS, withEvents, folderName, visitNeeds, DOCX, staffOnly, staffFile
 import { createChat, changeMembers, leaveChat, postMessage, editMessage, deleteMessage, shareFor, cannotSee, shapeMessage, summaryFor, memberOnly, pickable, isMember, planTasks, topFindings, LEADS, NO_ACCESS } from "./chat.js";
 import { auditReason } from "./public/auditview.js";
 import { useFormSets, formSets, checkSets, typeOf, savedType, formLabel, codesLine, setOf, builtIn, DEFAULT_SETS } from "./public/formtypes.js";
-import { useSpecs, allSpecs, buildSpec, specsFor, specOf, fieldsOf, cleanData, formProblem, parseWording, formBlocks, showValue, statusLine, NO_WORDING, NI, packSpecs, packFields, packValues } from "./public/provforms.js";
+import { useSpecs, allSpecs, buildSpec, specsFor, specOf, fieldsOf, cleanData, formProblem, parseWording, formBlocks, answersOf, showValue, statusLine, NO_WORDING, NI, packSpecs, packFields, packValues } from "./public/provforms.js";
 import { readBlank, readBack, lostClauses } from "./formwords.js";
 import { actionOp, withPlans, actionState } from "./public/todo.js";
 import { personalOp } from "./public/planner.js";
@@ -70,7 +70,6 @@ import { linesOf, matchLines } from "./councillist.js";
 import { zipStream } from "./packzip.js";
 import { wholeFile, wholeCsv, wholePdfBlocks, coveredTo } from "./public/wholefile.js";
 import { makePdf, canPrint } from "./public/pdfwrite.js";
-import { makeZip } from "./public/zipwrite.js";
 import { vendorFile, VENDOR_SHELL } from "./vendor.js";
 import { checkAgree, sigBytes } from "./public/agree.js";
 import { weekReport, mondayOf, lastWeek } from "./weekly.js";
@@ -251,7 +250,13 @@ const isArchived = (r) => !!peek[r.id]?.archived;
 // A provider's own forms (public/provforms.js). The auditor reads them and never signs or fills one in.
 const PROV_WRITERS = ["worker", "manager", "admin"];
 const wordsOf = (set, code) => (store._formWords ?? []).findLast((w) => w.set === set && w.code === code) ?? null;
-const packNow = () => { if (!store._formPack) return null; const { templates, ...rest } = store._formPack; return rest; };
+const packNow = () => { if (!store._formPack) return null; const { templates, maps, blanks, ...rest } = store._formPack; return rest; };
+// The provider's own blank PDFs, kept for each pack in DATA_DIR. A form for ending a licence is for managers and admins, like the form itself.
+const blankFile = (no, id) => join(DATA, "formpack", String(no), `${id}.pdf`);
+const codeOf = (set, t) => builtIn(set, t.code)?.code ?? t.code;
+const blankOf = (set, code, me) => { const t = store._formPack?.templates.find((x) => setFor(x.provider) === set && codeOf(set, x) === code); return t && store._formPack.blanks?.[t.id] && (!/terminat|\bnotice of\b/i.test(t.title) || me.role !== "worker") ? t : null; };
+// Where the answers go on the real page: only when its positions were checked, and nobody has added newer wording than the pack's.
+const realPage = (set, code, me) => { const t = blankOf(set, code, me), map = t && store._formPack.maps?.[t.id]; return map && wordsOf(set, code)?.pack ? { no: store._formPack.no, map } : null; };
 const provKey = (r, set, code, me) => `${r.id}|${set}|${code}|${me.name}`;
 // When anyone last worked on it: the list says "Started" to the whole team, the draft itself stays with its worker.
 const startedAt = (r, set, code) => Object.entries(store._provDrafts ?? {}).filter(([k]) => k.startsWith(provKey(r, set, code, { name: "" }))).map(([, d]) => d.at).sort().at(-1);
@@ -1041,7 +1046,7 @@ const routes = {
   },
   // The wording of a provider's blank forms (public/provforms.js): private, so it is kept here and never in the code. Each upload is a new
   // version; the old ones stay, because signed forms name the version they were signed with. add: false is a look before adding it.
-  "GET /api/form-words": () => ({ forms: Object.entries(allSpecs()).flatMap(([set, l]) => l.map((s) => ({ set, setName: formSets().sets[set]?.name ?? set, code: s.code, title: s.title, clauses: lostClauses(wordsOf(set, s.code)?.text ?? ""), versions: (store._formWords ?? []).filter((w) => w.set === set && w.code === s.code).map(({ version, name, by, at }) => ({ version, name, by, at })) }))) }),
+  "GET /api/form-words": () => ({ forms: Object.entries(allSpecs()).flatMap(([set, l]) => l.map((s) => ({ set, setName: formSets().sets[set]?.name ?? set, code: s.code, title: s.title, clauses: !realPage(set, s.code, { role: "admin" }) && lostClauses(wordsOf(set, s.code)?.text ?? ""), versions: (store._formWords ?? []).filter((w) => w.set === set && w.code === s.code).map(({ version, name, by, at }) => ({ version, name, by, at })) }))) }),
   "POST /api/form-words": (_, b, __, me) => {
     const spec = specOf(b.set, b.code) ?? bad(allSpecs()[b.set] ? "Pick which form this is." : "Add the form pack first."), buf = Buffer.from(String(b.data ?? ""), "base64"), name = String(b.name ?? "").replace(/[^\w. -]+/g, "_").slice(-80);
     const text = readBlank(spec, name, buf), last = wordsOf(b.set, b.code);
@@ -1065,10 +1070,14 @@ const routes = {
       if (last && !last.pack) kept.push(`${t.provider} ${code}`);
       else fresh.push({ set, code, version: (last?.version ?? 0) + 1, text, name: `Form pack ${version}`, pack: version, by: me.name, at });
     }
+    // Forms filled in here that keep Pathway's own layout: no PDF in the pack, or its positions are not checked.
+    const plain = p.templates.filter((t) => ["form", "prose"].includes(t.kind) && p.words[t.id] && !["read", undefined].includes(builtIn(setFor(t.provider), t.code)?.job) && !p.maps[t.id]).map((t) => `${t.provider} ${t.code}`), pages = { pdfs: Object.keys(p.pdfs).length, checked: Object.keys(p.maps).length, plain };
     const count = Object.entries(Object.groupBy(p.templates, (t) => t.provider)).map(([name, l]) => ({ name, forms: l.length }));
-    if (!b.add) return { name: p.name, version: p.version, count, missing: p.missing, kept, changed: fresh.length };
-    const rec = { no: version, name: p.name, version: p.version, by: me.name, at, files: files.map((f) => ({ name: f.name, sha256: sha256(f.buf) })), missing: p.missing, count };
-    store._formPack = { ...rec, templates: p.templates };
+    if (!b.add) return { name: p.name, version: p.version, count, missing: p.missing, kept, changed: fresh.length, pages };
+    const rec = { no: version, name: p.name, version: p.version, by: me.name, at, files: files.map((f) => ({ name: f.name, sha256: sha256(f.buf) })), missing: p.missing, count, pages };
+    if (pages.pdfs) mkdirSync(join(DATA, "formpack", String(version)), { recursive: true });
+    for (const [id, buf] of Object.entries(p.pdfs)) writeFileSync(blankFile(version, id), buf);
+    store._formPack = { ...rec, templates: p.templates, maps: p.maps, blanks: Object.fromEntries(Object.entries(p.pdfs).map(([id, buf]) => [id, sha256(buf)])) };
     (store._formPackLog ??= []).push(rec);
     (store._formWords ??= []).push(...fresh);
     usePack();
@@ -1082,34 +1091,37 @@ const routes = {
     if (b.all) {
       const to = packSpecs(b.set).length ? b.set : packSpecs(set).length ? set : Object.keys(allSpecs())[0] ?? "", fill = provFill(r), typed = {};
       for (const { id, x, codes } of packFields(packSpecs(to))) for (const k of [x.key, `${x.key}_d`]) { const v = (write && to === set && codes.map((c) => provDraft(r, set, c, me)?.data.v[k]).find(Boolean)) || fill[k === x.key ? x.from ?? k : k]; if (v) typed[k === x.key ? id : `${id}_d`] = v; }
-      return { write, set: to, own: to === set, sets: Object.keys(allSpecs()).map((id) => ({ id, name: providerName(id) })), typed, specs: packSpecs(to),
+      return { write, set: to, own: to === set, sets: Object.keys(allSpecs()).map((id) => ({ id, name: providerName(id) })), typed, me: me.name, specs: packSpecs(to), real: Object.fromEntries(packSpecs(to).map((s) => [s.code, realPage(to, s.code, me)]).filter(([, x]) => x)),
         forms: packSpecs(to).map((s) => ({ code: s.code, title: s.title, when: s.when, words: !!wordsOf(to, s.code), n: to === set ? recs.filter((x) => x.code === s.code && x.set === set).length : 0 })) };
     }
-    if (!b.code) return { noPack: !store._formPack && !!DEFAULT_SETS[set]?.forms.some((f) => f.job), rows: specsFor(r).filter((s) => mayOpen(s, me)).map((s) => { const mine = recs.filter((x) => x.code === s.code && x.set === set), last = mine.at(-1); return { code: s.code, title: s.title, when: s.when, kind: s.kind, managers: s.managers, words: !!wordsOf(set, s.code), status: s.kind === "read" ? "For staff to read" : statusLine(last, startedAt(r, set, s.code)), file: last?.file ?? "", n: mine.length }; }), write };
-    const spec = provSpec(r, b.code, me), words = wordsOf(set, spec.code), draft = write ? provDraft(r, set, spec.code, me) : null, records = recs.filter((x) => x.code === spec.code && x.set === set);
+    if (!b.code) return { noPack: !store._formPack && !!DEFAULT_SETS[set]?.forms.some((f) => f.job), rows: specsFor(r).filter((s) => mayOpen(s, me)).map((s) => { const mine = recs.filter((x) => x.code === s.code && x.set === set), last = mine.at(-1); return { code: s.code, title: s.title, when: s.when, kind: s.kind, managers: s.managers, words: !!wordsOf(set, s.code), status: s.kind === "read" ? "For staff to read" : statusLine(last, startedAt(r, set, s.code)), file: last?.file ?? "", n: mine.length, blank: !!blankOf(set, s.code, me) }; }), write,
+      blanks: (store._formPack?.templates ?? []).filter((t) => setFor(t.provider) === set && blankOf(set, codeOf(set, t), me) && !specOf(set, codeOf(set, t))).map((t) => ({ code: codeOf(set, t), title: t.title, staff: !!builtIn(set, t.code)?.staff })) };
+    const spec = provSpec(r, b.code, me), words = wordsOf(set, spec.code), draft = write ? provDraft(r, set, spec.code, me) : null, records = recs.filter((x) => x.code === spec.code && x.set === set).map((x) => ({ ...x, answers: store._provAnswers?.[`${r.id}|${x.file}`] ?? [] }));
     // A new version starts from the last answers, but every line and choice is confirmed again.
     const again = draft && records.at(-1)?.at >= draft.at;
-    return { set, setName: providerName(set), code: spec.code, spec, write, me: me.name, words: words && { version: words.version, text: words.text, by: words.by, at: words.at }, fill: fillFor(spec, provFill(r)), missed: spec.missed ? missedVisits(r) : [], records,
+    return { set, setName: providerName(set), code: spec.code, spec, write, real: realPage(set, spec.code, me), blank: !!blankOf(set, spec.code, me), me: me.name, words: words && { version: words.version, text: words.text, by: words.by, at: words.at }, fill: fillFor(spec, provFill(r)), missed: spec.missed ? missedVisits(r) : [], records,
       draft: draft && { at: draft.at, data: { ...draft.data, ...(again && { rows: [], checks: [], choice: null }) } } };
   },
-  // The form filler's zip: each picked form filled in, to print and sign by hand. Nothing is filed or marked signed. What was typed
+  // The form filler: each picked form filled in (the page puts them in one zip), to print and sign by hand. Nothing is filed or marked signed. What was typed
   // (never the National Insurance number) becomes this worker's draft of each form, so signing on screen later needs no typing.
   "POST /api/provform/pack": async (r, b, _, me) => {
     const specs = packSpecs(b.set).filter((s) => Array.isArray(b.codes) && b.codes.includes(s.code)), own = b.set === r.formSet, at = new Date().toISOString(), provider = providerName(b.set);
     if (!specs.length) bad("Tick at least one form.");
     const made = specs.map((spec) => {
       const words = wordsOf(b.set, spec.code) ?? bad(`${spec.code}: ${NO_WORDING(provider)}`), data = cleanData(spec, { v: packValues(packSpecs(b.set), spec.code, b.typed) });
-      const lost = fieldsOf(spec).find((x) => !canPrint(showValue(x, data.v))), problem = formProblem(spec, parseWording(spec, words.text), data, true);
+      const real = realPage(b.set, spec.code, me), lost = !real && fieldsOf(spec).find((x) => !canPrint(showValue(x, data.v))), problem = formProblem(spec, parseWording(spec, words.text), data, true);
       if (problem || lost) bad(`${spec.code} ${spec.title}. ${problem || `"${lost.label}" has letters the PDF can't print. Type it in English letters.`}`);
+      const name = `${spec.code} ${spec.title} - ${proofSafe(r.name)}.pdf`;
+      if (real) return { spec, data, file: { name, code: spec.code, no: real.no, v: { ...data.v, worker: me.name } } }; // the browser writes it on the provider's own page
       const pdf = makePdf(formBlocks(spec, words.text, { ...data, v: { ...data.v, worker: me.name } }, { resident: r.name, room: r.room, keyWorker: r.worker, provider, worker: me.name, at, paper: true }), `${spec.code} - ${r.name} - not signed`);
-      return { spec, data, file: { name: `${spec.code} ${spec.title} - ${proofSafe(r.name)}.pdf`, data: new Uint8Array(pdf) } };
+      return { spec, data, file: { name, data: Buffer.from(pdf).toString("base64") } };
     });
     if (own) for (const { spec, data } of made) if (!(state(r.id).provForms ?? []).some((x) => x.code === spec.code && x.set === b.set)) {
       const key = provKey(r, b.set, spec.code, me), old = store._provDrafts?.[key]?.data;
       (store._provDrafts ??= {})[key] = { at, data: { ...old, ...cleanData(spec, { ...old, v: data.v }, { draft: true }) } };
     }
     routes["POST /api/export-log"](r, { format: "zip", what: `${provider} forms filled in, not signed: ${specs.map((s) => s.code).join(", ")}` }, null, me); // saves too
-    return { name: `${proofSafe(r.name)} - ${provider} forms - ${todayIso()}.zip`, data: Buffer.from(await makeZip(made.map((m) => m.file)).arrayBuffer()).toString("base64") };
+    return { name: `${proofSafe(r.name)} - ${provider} forms - ${todayIso()}.zip`, files: made.map((m) => m.file) };
   },
   // Kept here like the other drafts, for this worker only, and never with the National Insurance number (cleanData).
   "POST /api/provform/draft": (r, b, _, me) => {
@@ -1127,6 +1139,8 @@ const routes = {
     if (spec.kind === "read") bad("This one is for staff to read. There is nothing to sign.");
     if (!words) bad(NO_WORDING(providerName(set)));
     if (b.version !== words.version) throw Object.assign(new Error("The wording of this form has changed since you opened it. Open it again and read the new wording first."), { status: 409 });
+    const real = realPage(set, spec.code, me);
+    if ((real?.no ?? 0) !== (b.page?.no ?? 0)) throw Object.assign(new Error("The form pack has changed since you opened this form. Open it again and check the page first."), { status: 409 });
     const data = cleanData(spec, b.data), declined = spec.kind === "sign" && !!b.declined, reason = String(b.reason ?? "").replace(NI, "").replace(/\s+/g, " ").trim().slice(0, 300), signer = String(b.name ?? "").replace(/\s+/g, " ").trim().slice(0, 80), at = new Date().toISOString();
     // Not signing is always possible, whatever is still blank.
     const problem = declined ? !reason && "Say why they chose not to sign." : formProblem(spec, parseWording(spec, words.text), data);
@@ -1141,21 +1155,26 @@ const routes = {
       data.missed = picked.map((n) => n.id);
     }
     if (spec.kind === "letter" && !b.checked) bad("Tick that you have checked if something is wrong before you make this letter.");
-    const lost = [...fieldsOf(spec).filter((x) => !canPrint(showValue(x, data.v))).map((x) => x.label), !canPrint(signer) && "Name of the person signing", !canPrint(reason) && "Why not"].find(Boolean);
+    const lost = [...(real ? [] : fieldsOf(spec)).filter((x) => !canPrint(showValue(x, data.v))).map((x) => x.label), !canPrint(signer) && "Name of the person signing", !canPrint(reason) && "Why not"].find(Boolean);
     if (lost) bad(`"${lost}" has letters the PDF can't print. Type it in English letters.`);
     Object.assign(data.v, { today: todayIso(), worker: me.name });
+    // The provider's own pages, with the answers drawn on them by the worker's browser. What was typed is checked here and kept beside them.
+    const shots = real ? (Array.isArray(b.page.shots) ? b.page.shots.slice(0, 80) : []).map((x) => { const img = /^[A-Za-z0-9+/=]+$/.test(x) ? Buffer.from(x, "base64") : Buffer.alloc(0); return { img, full: true, ...(img[0] === 0xff && img[1] === 0xd8 && jpegSize(img)) }; }) : null;
+    if (shots && (shots.length < real.map.pages || shots.some((x) => !x.w || !x.h))) bad("The form's pages did not come through. Try again.");
+    if (shots && ["today", "missed"].some((k) => b.data?.v?.[k] && data.v[k] !== b.data.v[k])) throw Object.assign(new Error("Something on this page has changed since you opened it. Open it again and check the page first."), { status: 409 });
     const n = (state(r.id).provForms ?? []).filter((x) => x.code === spec.code && x.set === set).length + 1, status = declined ? "declined" : { sign: "signed", worker: "done", letter: "made" }[spec.kind];
-    const pdf = makePdf(formBlocks(spec, words.text, data, { resident: r.name, room: r.room, keyWorker: r.worker, provider: r.provider, worker: me.name, at, n, wordVersion: words.version, wordBy: words.by, wordAt: words.at, signer, declined, reason, jpeg: pic, ...size }),
+    const pdf = makePdf([...(shots ?? []), ...formBlocks(spec, words.text, data, { real: !!real, resident: r.name, room: r.room, keyWorker: r.worker, provider: r.provider, worker: me.name, at, n, wordVersion: words.version, wordBy: words.by, wordAt: words.at, signer, declined, reason, jpeg: pic, ...size })],
       `${spec.code} - ${r.name} - ${declined ? "chose not to sign" : status} ${at.slice(0, 10)}`);
     const proof = fileProof(r, { by: me.name, name: `${spec.code} ${spec.title}${n > 1 ? ` v${n}` : ""}${declined ? " - not signed" : ""} - ${at.slice(0, 10)}.pdf`, type: "application/pdf", data: Buffer.from(pdf).toString("base64"), folder: spec.code });
     // extra: in the right folder, but not the signed paper the file still needs (filemeta.js missing).
     Object.assign(proof, { form: spec.code, ...((declined || !spec.counts) && { extra: true }) });
-    const rec = { set, code: spec.code, title: spec.title, status, at, by: me.name, n, file: proof.file, words: words.version, ...(pic && { name: signer }), ...(declined && { reason }), ...(spec.missed && { missed: data.missed }) };
+    const rec = { set, code: spec.code, title: spec.title, status, at, by: me.name, n, file: proof.file, words: words.version, ...(real && { pack: real.no }), ...(pic && { name: signer }), ...(declined && { reason }), ...(spec.missed && { missed: data.missed }) };
     (state(r.id).provForms ??= []).push(rec);
+    const answers = (store._provAnswers ??= {})[`${r.id}|${rec.file}`] = answersOf(spec, words.text, data); // apart from the resident, so no list, copy or AI prompt carries them
     const key = provKey(r, set, spec.code, me);
     if (spec.many) delete store._provDrafts?.[key]; else (store._provDrafts ??= {})[key] = { at, data: cleanData(spec, b.data, { draft: true }) };
     save();
-    return rec;
+    return { ...rec, answers };
   },
   // A managing agent gets only the properties they manage. Rooms show who is in them only where this person may see that tenant.
   // Tenants are grouped by property once (with thousands of tenants, filtering them all again for each property took seconds).
@@ -2899,6 +2918,12 @@ createServer((req, res) => used.run(new Set(), async () => {
     // A tenant's file opened through a request, by anyone but their key worker, goes in the access log.
     const opened = (r, what) => { if (logOpen((store._accessLog ??= []), me, r, what)) writeStore(); }; // the access log feeds no worked-out page, so they are kept
     const notYours = (r) => r && !me.see(r) && (send(403, NOT_YOURS, "text/plain"), true);
+    // A provider's own blank form, to view, print, or write the answers on. No one's details are on it.
+    if (url.pathname === "/api/provform/blank") {
+      const set = url.searchParams.get("set"), code = url.searchParams.get("code"), t = blankOf(set, code, me), no = store._formPack?.no;
+      if (!t || !existsSync(blankFile(no, t.id))) return send(404, "There is no blank PDF for this form.", "text/plain");
+      return send(200, readFileSync(blankFile(no, t.id)), "application/pdf");
+    }
     if (url.pathname === "/api/proof-file") {
       const r = residents.find((x) => x.id === url.searchParams.get("id"));
       if (notYours(r)) return;
@@ -2955,7 +2980,7 @@ createServer((req, res) => used.run(new Set(), async () => {
       let body = {};
       if (req.method === "POST") {
         let raw = "";
-        for await (const chunk of req) { raw += chunk; if (raw.length > (url.pathname === "/api/forms" || url.pathname === "/api/intake/read" || url.pathname === "/api/roommatch" ? 42e6 : /photo$/.test(url.pathname) || url.pathname === "/api/import" || url.pathname === "/api/form-words" || url.pathname === "/api/form-pack" || url.pathname === "/api/requests/match" ? 7.2e6 : url.pathname === "/api/proofs" || url.pathname === "/api/requests/update" || url.pathname === "/api/rsl/council" || url.pathname === "/api/sort" || url.pathname === "/api/chats/send" ? 14e6 : url.pathname === "/api/supportlog" ? 6e6 : 1e6)) return send(413, { error: "Too large" }); }
+        for await (const chunk of req) { raw += chunk; if (raw.length > (url.pathname === "/api/forms" || url.pathname === "/api/intake/read" || url.pathname === "/api/roommatch" || url.pathname === "/api/form-pack" ? 42e6 : /photo$/.test(url.pathname) || url.pathname === "/api/import" || url.pathname === "/api/form-words" || url.pathname === "/api/requests/match" ? 7.2e6 : url.pathname === "/api/provform/sign" || url.pathname === "/api/proofs" || url.pathname === "/api/requests/update" || url.pathname === "/api/rsl/council" || url.pathname === "/api/sort" || url.pathname === "/api/chats/send" ? 14e6 : url.pathname === "/api/supportlog" ? 6e6 : 1e6)) return send(413, { error: "Too large" }); }
         body = raw ? JSON.parse(raw) : {};
         // Names on signatures and audit trails are the signed-in person's, whatever the form said.
         if (me) for (const k of ["by", "signedBy", "author"]) if (k in body) body[k] = me.name;

@@ -38,7 +38,7 @@ test("a pack: checked, its wording split by form, and what has no wording is sai
   assert.deepEqual(readWording("no forms here"), {});
   const bad = (f, re) => assert.throws(() => checkPack(f), re), one = (o) => [file("a.json", { templates: [{ ...PACK.templates[0], ...o }] })];
   bad([], /Choose the form pack/); bad([file("a.md", MD)], /Choose one form-templates/); bad([file("a.json", "{")], /could not be read/); bad([file("a.json", {})], /no list of forms/);
-  bad([...files, file("a.exe", "x")], /only .json and .md/); bad([file("a.json", "x".repeat(2e6 + 1))], /over 2 MB/);
+  bad([...files, file("a.exe", "x")], /one zip, or .json and .md/); bad([file("a.json", "x".repeat(2e6 + 1))], /over 2 MB/);
   bad(one({ id: "../x" }), /no proper id/); bad(one({ kind: "script" }), /does not know/); bad(one({ fields: [{ label: "A", type: "evil" }] }), /can't read/); bad(one({ detect: null }), /no proper list/);
   bad([file("a.json", { templates: [PACK.templates[0], PACK.templates[0]] })], /twice/); bad([files[0], file("b.md", "# Nobody forms\n")], /does not name a provider/);
 });

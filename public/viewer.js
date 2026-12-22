@@ -10,7 +10,7 @@ const size = (n) => (n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Mat
 const MIN = 0.1, MAX = 8;
 
 let pdfjs = null;
-const loadPdfjs = async () => {
+export const loadPdfjs = async () => {
   if (!pdfjs) { pdfjs = await import("/pdfjs/pdf.min.mjs"); pdfjs.GlobalWorkerOptions.workerSrc = "/pdfjs/pdf.worker.min.mjs"; }
   return pdfjs;
 };
