@@ -92,6 +92,10 @@ export function stepResults(steps = [], out = {}, first = "They") {
   return Object.entries(out ?? {}).filter(([, o]) => o?.s).sort((a, b) => +a[0] - +b[0])
     .map(([i, o]) => `${steps[i]?.title ?? `Step ${+i + 1}`}: ${say[o.how] ?? { done: "done", not: "not done today", no: `${first} said no` }[o.s]}${o.what || o.why ? ` (${String(o.what || o.why).trim()})` : ""}`);
 }
+// What the worker typed or said on each part of a step ("What happened?", liveview.js): one line a step, in their own words, in order.
+export const stepWords = (steps = [], live = {}) => Object.entries(live.did ?? {}).sort((a, b) => +a[0] - +b[0])
+  .map(([i, parts]) => [steps[i]?.title, Object.entries(parts ?? {}).sort((a, b) => +a[0] - +b[0]).map(([, x]) => String(x ?? "").trim().replace(/\s+/g, " ")).filter(Boolean).map((x) => (/[.!?"”]$/.test(x) ? x : `${x}.`)).join(" ")])
+  .filter(([title, text]) => title && text).map(([title, text]) => `${title}: ${text}`);
 // out: { [step index]: { s: "done" | "not" | "no", why, at } }
 const idx = (out, s) => Object.entries(out ?? {}).filter(([, o]) => o?.s === s).map(([i]) => +i).sort((a, b) => a - b);
 
@@ -152,6 +156,8 @@ export function writeUpFill(draft, { steps, live, first, me, mode = "In Person",
     const said = resultsOf(steps, live.out, (o) => ["together", "alone"].includes(o.how), first);
     if (said.length) patch.sum = said.map((l) => `- ${l}`).join("\n");
   }
+  const own = stepWords(steps, live).map((l) => `- ${l}`).filter((l) => !has("sum").includes(l));
+  if (own.length) patch.sum = [patch.sum ?? has("sum"), ...own].filter(Boolean).join("\n");
   const alone = Object.entries(live.out ?? {}).filter(([, o]) => o?.how === "alone").map(([i]) => steps[i]?.title).filter(Boolean);
   if (alone.length && !has("rdid")) patch.rdid = `${first} did on their own: ${alone.join("; ")}`;
   patch.notDone = notDoneLine(steps, live.out, first);
@@ -226,6 +232,7 @@ export function liveRecap({ steps = [], tasks = [], live = {}, draft = {}, first
   if (live.start && live.end) out.push(`How long: ${minutes(live.start, live.end)} minutes, ${hm(live.start)} to ${hm(live.end)}, face to face.`);
   const did = resultsOf(steps, live.out, (o) => o.s === "done", first), undoneToday = resultsOf(steps, live.out, (o) => o.s !== "done", first);
   if (did.length) out.push(`What we did: ${did.join("; ")}.`);
+  for (const l of stepWords(steps, live)) out.push(`What happened, ${l}`);
   if (undoneToday.length) out.push(`Not finished today: ${undoneToday.join("; ")}.`); // never under What we did
   if (t(draft.rdid) && !t(draft.rdid).startsWith(`${first} did on their own:`)) out.push(`What ${first} did themselves: ${t(draft.rdid).replace(/[.!?]+$/, "")}.`);
   for (const k of tasks.filter((x) => x.kind === "ask")) if (t(draft[k.id])) out.push(`Asked: ${k.title} Answer: ${t(draft[k.id])}`);
