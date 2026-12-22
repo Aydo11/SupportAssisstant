@@ -11,10 +11,14 @@ export function checkAgree(b) {
   const label = clip(b.label, 80) || AGREE_WHAT[what], name = clip(b.name, 80), reason = clip(b.reason, 300);
   if (b.declined) return reason ? { what, label, name, reason, png: null } : bad("Say why they chose not to sign.");
   if (!name) bad("Add the name of the person signing.");
-  const png = Buffer.from(String(b.image ?? "").replace(/^data:image\/png;base64,/, ""), "base64");
-  if (png.length < 8 || png.readUInt32BE(0) !== 0x89504e47) bad("The signature did not come through. Ask them to sign again.");
-  if (png.length > SIG_MAX) bad("The signature picture is too big. Clear it and sign again.");
-  return { what, label, name, reason: "", png };
+  return { what, label, name, reason: "", png: sigBytes(b.image, 0x89504e47) };
+}
+// The signature picture, checked by its first bytes: PNG here, JPEG (0xffd8ff..) for a provider form's PDF.
+export function sigBytes(image, magic) {
+  const pic = Buffer.from(String(image ?? "").replace(/^data:image\/(png|jpeg);base64,/, ""), "base64");
+  if (pic.length < 8 || (magic > 0xffffff ? pic.readUInt32BE(0) : pic.readUIntBE(0, 3)) !== magic) bad("The signature did not come through. Ask them to sign again.");
+  if (pic.length > SIG_MAX) bad("The signature picture is too big. Clear it and sign again.");
+  return pic;
 }
 
 const nice = (iso) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/London" });

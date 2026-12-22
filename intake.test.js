@@ -8,7 +8,7 @@ import { prefill, checkRead, checkSave, fileForms, settleRead, checkUpload } fro
 import { typeOf } from "./public/formtypes.js";
 
 const TODAY = "2026-12-10";
-const doc = (code, personName = "Casey Example") => ({ type: typeOf(code), code, personName, date: "2026-12-08", signed: true, concerns: [] });
+const doc = (code, personName = "Casey Example") => ({ type: typeOf(code, "sd"), code, personName, date: "2026-12-08", signed: true, concerns: [] });
 const read = (over = {}) => ({
   personName: "Casey Example", age: null, moveIn: "2026-12-08", needs: "Help with budgeting.",
   documents: [doc("SD-1"), doc("SD-9"), doc("SD-11")],

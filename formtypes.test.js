@@ -1,12 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import { typeOf, codeFor, formLabel, toTen, classify, findCode, checkSets, useFormSets, formSets, DEFAULT_SETS } from "./public/formtypes.js";
+import { settleRead } from "./intake.js";
+import { checkSort } from "./sort.js";
+import { typeOf, savedType, codeFor, formLabel, toTen, classify, findCode, checkSets, useFormSets, formSets, DEFAULT_SETS } from "./public/formtypes.js";
 
 test("aliases: each provider's codes map to one standard type, loosely written codes too", () => {
-  assert.deepEqual(["SD-1", "SD-9", "SD-11", "SD-12", "SD-13"].map(typeOf), ["needs", "risk", "plan", "review", "note"]);
-  assert.deepEqual(["WR-1", "wr 4", "WR5", "WR-2", "WR-3"].map(typeOf), ["needs", "risk", "plan", "licence", "hb"]);
-  assert.equal(typeOf("SD-1"), "needs"); // not confused with SD-11
+  assert.deepEqual(["SD-1", "SD-9", "SD-11", "SD-12", "SD-13"].map((c) => typeOf(c, "sd")), ["needs", "risk", "plan", "review", "note"]);
+  assert.deepEqual(["WR-1", "wr 4", "WR5", "WR-2", "WR-3"].map((c) => typeOf(c)), ["needs", "risk", "plan", "licence", "hb"]);
+  assert.equal(typeOf("SD-1", "sd"), "needs"); // not confused with SD-11
   assert.equal(typeOf("ZZ-9"), null); // unknown: the content decides
   assert.equal(typeOf("Proofs"), "proof");
   assert.equal(codeFor("risk", "windrush"), "WR-4");
@@ -16,7 +18,35 @@ test("aliases: each provider's codes map to one standard type, loosely written c
   assert.equal(formLabel("risk", null, "QQ-2"), "Risk assessment (QQ-2)");
 });
 
-test("admins can rename and add codes; a code can only mean one type", () => {
+test("two providers can use the same code: it is read in the resident's own set", () => {
+  assert.equal(typeOf("SD1", "dawson"), "licence");
+  assert.equal(typeOf("SD-1", "sd"), "needs");
+  assert.notEqual(typeOf("SD9", "dawson"), "risk");
+  assert.equal(typeOf("SD-9", "sd"), "risk");
+  assert.equal(typeOf("SD9", ""), "risk"); // no provider on the property: the organisation default
+  assert.equal(typeOf("SD9"), null); // provider not known: not guessed, the content decides
+  assert.equal(typeOf("WR-4"), "risk"); // only one provider uses it
+  assert.equal(savedType("SD-9"), "risk"); // a folder name saved long ago
+  const read = { documents: [{ file: "a.pdf", type: "", code: "SD9" }], risks: [] };
+  for (const [set, kind] of [["dawson", "proof"], ["sd", "risk"], [null, "proof"]]) { const files = [{ name: "a.pdf" }]; settleRead(files, structuredClone(read), set); assert.equal(files[0].kind, kind, String(set)); }
+  const people = [{ id: "a", name: "Ann Made-Up", formSet: "dawson" }, { id: "b", name: "Bo Pretend", formSet: "" }];
+  const sorted = (residentName) => checkSort({ residentName, code: "SD-9" }, { name: "x.pdf" }, people, "2026-12-01").folder;
+  assert.deepEqual(["Ann Made-Up", "Bo Pretend", ""].map(sorted), ["proof", "risk", "proof"]);
+});
+
+test("settings saved before Dawson's codes get them; an admin's own Dawson list is kept", () => {
+  const { dawson, ...old } = structuredClone(DEFAULT_SETS);
+  try {
+    useFormSets({ sets: old, defaultSet: "sd" });
+    assert.equal(typeOf("SD1", "dawson"), "licence");
+    assert.equal(formSets().defaultSet, "sd");
+    useFormSets({ sets: { ...old, dawson: { name: "Dawson", forms: [{ code: "D-1", type: "risk", title: "Mine" }] } }, defaultSet: "sd" });
+    assert.equal(codeFor("risk", "dawson"), "D-1");
+    assert.equal(typeOf("D-1", "dawson"), "risk");
+  } finally { useFormSets(); }
+});
+
+test("admins can rename and add codes; for one provider a code can only mean one type", () => {
   const sets = structuredClone(DEFAULT_SETS);
   sets.windrush.forms.find((f) => f.code === "WR-4").code = "WR-RA";
   sets.acme = { name: "Acme Housing", forms: [{ code: "AC-3", type: "risk", title: "Risk matrix" }] };
@@ -28,8 +58,9 @@ test("admins can rename and add codes; a code can only mean one type", () => {
     assert.equal(formLabel("risk", "acme"), "Risk assessment (AC-3)");
     assert.equal(formSets().defaultSet, "acme");
   } finally { useFormSets(); }
-  assert.throws(() => checkSets({ sets: { a: { name: "A", forms: [{ code: "SD-9", type: "risk" }] }, b: { name: "B", forms: [{ code: "sd 9", type: "plan" }] } } }), /used twice/);
+  assert.throws(() => checkSets({ sets: { a: { name: "A", forms: [{ code: "SD-9", type: "risk" }, { code: "sd 9", type: "plan" }] } } }), /used twice/);
   assert.throws(() => checkSets({ sets: { a: { name: "A", forms: [{ code: "X-1", type: "nonsense" }] } } }), /what kind of form/);
+  assert.ok(checkSets({ sets: DEFAULT_SETS, defaultSet: "sd" })); // the built-in sets share codes across providers
 });
 
 test("risk scores on other scales become 1-10", () => {

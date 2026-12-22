@@ -1,5 +1,5 @@
 // File metadata shared by the server, the browser and the tests. Pure functions, no DOM.
-import { TYPES, READ_TYPES, typeOf, formLabel } from "./formtypes.js";
+import { TYPES, READ_TYPES, savedType, formLabel } from "./formtypes.js";
 // One folder per form type. Old folder names ("SD-9", "Proofs") still map to theirs.
 export const FOLDERS = Object.keys(TYPES);
 export const folderName = (k, set) => (k === "proof" ? "Proofs" : formLabel(k, set));
@@ -9,10 +9,13 @@ export const folderName = (k, set) => (k === "proof" ? "Proofs" : formLabel(k, s
 export function withEvents(f, events = []) {
   const mine = events.filter((e) => e.key === f.key);
   const last = (k) => mine.findLast((e) => e[k] !== undefined)?.[k];
-  return { ...f, folder: typeOf(last("folder") ?? f.folder) ?? "proof", noteId: last("noteId") ?? f.noteId ?? null, history: mine };
+  return { ...f, folder: savedType(last("folder") ?? f.folder) ?? "proof", noteId: last("noteId") ?? f.noteId ?? null, history: mine };
 }
 
-export const kindOf = (f) => (["needs", "risk", "plan", "review"].includes(typeOf(f.folder)) ? "form"
+// extra: filed in the folder, but not the signed paper itself (a provider form they chose not to sign, or one that only goes with it).
+const counts = (f) => !f.extra;
+
+export const kindOf = (f) => (["needs", "risk", "plan", "review"].includes(savedType(f.folder)) ? "form"
   : /letter/i.test(f.name) ? "letter"
   : /^image\//.test(f.type ?? "") || /\.(png|jpe?g|webp)$/i.test(f.name) ? "image" : "pdf");
 
@@ -20,7 +23,7 @@ export const kindOf = (f) => (["needs", "risk", "plan", "review"].includes(typeO
 // s: { unread: forms uploaded that could not be read ({ date, names }), pending: forms read and waiting to be checked }.
 const onFile = (t) => !!String(t ?? "").trim() && !/^No .+ on file yet\.$/.test(String(t).trim()); // residents.js newResident
 export function visitNeeds(r, files = [], { unread = null, pending = null } = {}) {
-  const has = (k) => onFile(r.documents?.[k]) || files.some((f) => typeOf(f.folder) === k);
+  const has = (k) => onFile(r.documents?.[k]) || files.some((f) => counts(f) && savedType(f.folder) === k);
   return [!has("risk") && !(r.risks ?? []).length && "no risk assessment", !has("plan") && !(r.goals ?? []).length && "no support plan",
     unread && `a document could not be read: ${unread.names.join(", ")}`,
     pending && (pending.blocked ? "the uploaded forms can't be used: check them in Files" : "uploaded forms waiting for you to check")].filter(Boolean);
@@ -28,7 +31,7 @@ export function visitNeeds(r, files = [], { unread = null, pending = null } = {}
 
 // What a resident's file still needs: the tenancy papers and the three signed forms, named in the resident's provider's codes.
 export function missing(r, files, fmt = (d) => d) {
-  const inFolder = (k) => files.find((f) => typeOf(f.folder) === k);
+  const inFolder = (k) => files.find((f) => counts(f) && savedType(f.folder) === k);
   const paper = (k, fact, okText, need) => ({ label: formLabel(k, r.formSet), ok: !!fact || !!inFolder(k), text: fact ? okText : inFolder(k) ? inFolder(k).name : need });
   return [
     paper("licence", r.tenancy?.licenceSigned, `Signed ${fmt(r.tenancy?.licenceSigned ?? "")}`, "Still needed: the signed licence"),

@@ -22,8 +22,9 @@ export function checkUpload(files) {
 
 // After reading: each file takes the type the reader found in its content (the worker's label only when the reader could not tell),
 // plus the provider's own code. Risk scores on other scales become 1 to 10; the wording on the form is kept as original.
-export function settleRead(files, read) {
-  read.documents.forEach((d, i) => { d.type = typeOf(d.type) ?? typeOf(d.code) ?? files[i]?.kind ?? "proof"; });
+// set: the resident's provider, whose codes these are; null for a new resident, when the provider is not known yet.
+export function settleRead(files, read, set = null) {
+  read.documents.forEach((d, i) => { d.type = typeOf(d.type, set) ?? typeOf(d.code, set) ?? files[i]?.kind ?? "proof"; });
   files.forEach((f, i) => { const d = read.documents.find((x) => x.file === f.name) ?? read.documents[i]; if (d) Object.assign(f, { kind: d.type, code: d.code ?? "" }); else f.kind ||= "proof"; });
   for (const k of read.risks) {
     const ten = toTen(k.original);

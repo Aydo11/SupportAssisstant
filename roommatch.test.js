@@ -23,7 +23,10 @@ test("matching: by ID, then name (also Surname, First), then a room only one per
   assert.equal(matchWho({ name: "Lenny Unknown" }, people), null);
   assert.equal(matchDoc({ hint: "RM1001 Nadia Fictive", name: "x.pdf" }, people).key, "n:2");
   assert.equal(matchDoc({ hint: "", name: "Kit Demo - GP letter.pdf" }, people).key, "r:kit");
-  assert.deepEqual(["SD-9 Risk.pdf", "SD-11 plan.pdf", "Licence agreement.pdf", "HB claim.pdf", "SD-1.pdf", "Photo.jpg"].map(folderFor), ["risk", "plan", "licence", "hb", "needs", "proof"]);
+  assert.deepEqual(["SD-9 Risk.pdf", "SD-11 plan.pdf", "Licence agreement.pdf", "HB claim.pdf", "SD-1.pdf", "Photo.jpg"].map((n) => folderFor(n, "sd")), ["risk", "plan", "licence", "hb", "needs", "proof"]);
+  assert.deepEqual(["SD9.pdf", "SD-1.pdf"].map((n) => folderFor(n, "dawson")), ["proof", "licence"], "Dawson uses the same codes for other forms");
+  assert.equal(folderFor("SD-9.pdf"), "proof", "nobody matched yet: the code alone is not a risk assessment");
+  assert.equal(planImport({ people: [{ ...people[1], formSet: "dawson" }], logs: [], docs: readDocs([{ name: "Kit Demo SD1.pdf", data: b64("%PDF") }]) }).rows[0].items[0].folder, "licence");
 });
 
 test("the samples: duplicates, an empty note, a bad date and an unmatched name are all caught", () => {

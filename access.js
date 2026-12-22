@@ -27,6 +27,8 @@ export const ROUTE_ROLES = {
   "POST /api/residents": FILE_WRITERS, "POST /api/intake/read": FILE_WRITERS, "POST /api/intake/save": FILE_WRITERS, "POST /api/sort": FILE_WRITERS,
   ...Object.fromEntries(["list", "save", "discard", "questions", "draft", "sign"].map((p) => [`POST /api/guided/${p}`, FILE_WRITERS])), // guided risk assessment (public/riskq.js)
   "GET /api/form-sets": ALL, "POST /api/form-sets": ["admin"], // form codes per provider: no tenant data
+  "GET /api/form-words": ["admin"], "POST /api/form-words": ["admin"], // the private wording of a provider's blank forms: no tenant data
+  "POST /api/provform/open": READERS, "POST /api/provform/draft": ["worker", "manager", "admin"], "POST /api/provform/sign": ["worker", "manager", "admin"], "POST /api/provform/pack": ["worker", "manager", "admin"], // a provider's own forms: the auditor reads, never signs
   "POST /api/archive": LEADS, "POST /api/unarchive": LEADS,
   // The tenant's file: sessions, notes, proofs, plans, forms, photo, flags and AI help while writing.
   ...Object.fromEntries(["missed", "photo", "late-entry", "proofs", "agree", "files", "forms", "forms/confirm", "start", "session-end", "late-session", "paper-entry", "cancel-session", "typing", "typing/load", "welfare/draft", "welfare", "entry",

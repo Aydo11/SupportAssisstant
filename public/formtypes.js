@@ -16,39 +16,54 @@ export const DEFAULT_SETS = {
     { code: "WR-7", type: "review", title: "Three-month review", guess: true }, { code: "WR-8", type: "licence", title: "Induction and house rules", guess: true },
     { code: "WR-9", type: "proof", title: "Consent to share information", guess: true }, { code: "WR-10", type: "proof", title: "Incident report", guess: true },
     { code: "WR-11", type: "proof", title: "Move-on plan", guess: true }] },
+  // Filled in and signed in the app: see provforms.js. extra: goes in that folder, but is not the claim or the licence itself.
+  dawson: { name: "Dawson", forms: [
+    { code: "SD1", type: "licence", title: "Licence agreement" }, { code: "SD2", type: "needs", title: "Referral and risk form" },
+    { code: "SD3", type: "proof", title: "Missing person details" }, { code: "SD4", type: "proof", title: "Confidentiality and data consent" },
+    { code: "SD5", type: "hb", title: "Housing Benefit authorisation", extra: true }, { code: "SD6", type: "proof", title: "Fire evacuation steps" },
+    { code: "SD7", type: "proof", title: "Fire safety induction" }, { code: "SD8", type: "licence", title: "Weekly service charge", extra: true },
+    { code: "SD9", type: "proof", title: "Resident rights" }, { code: "SD10", type: "proof", title: "Photo ID consent" },
+    { code: "SF1", type: "hb", title: "Nil income form", extra: true }, { code: "SF2", type: "proof", title: "Incident form" },
+    { code: "SF3", type: "proof", title: "Missed meeting letter" }, { code: "SF4", type: "proof", title: "Non-engagement warning letter" },
+    { code: "SF5", type: "proof", title: "Resident exit form" }, { code: "SF6", type: "proof", title: "Support framework (staff guidance)" }] },
 };
 
 let sets = DEFAULT_SETS, defaultSet = "sd";
-export function useFormSets(cfg) { sets = cfg?.sets ?? DEFAULT_SETS; defaultSet = sets[cfg?.defaultSet] ? cfg.defaultSet : Object.keys(sets)[0]; }
+// Settings saved before Dawson's codes were built in get them added; a Dawson list an admin made is kept as it is.
+export function useFormSets(cfg) { const saved = cfg?.sets; sets = !saved ? DEFAULT_SETS : saved.dawson?.forms.length ? saved : { ...saved, dawson: DEFAULT_SETS.dawson }; defaultSet = sets[cfg?.defaultSet] ? cfg.defaultSet : Object.keys(sets)[0]; }
 export const formSets = () => ({ sets, defaultSet });
 export const setOf = (id) => (sets[id] ? id : defaultSet);
 
 const norm = (code) => String(code ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 // "SD-9", "wr 4", "risk", or the old "Proofs" folder → the type key. Unknown codes give null: the content decides instead.
-export function typeOf(x) {
+// Two providers can use the same code for different forms, so set (the resident's formSet, "" = the organisation default) is
+// read first. set null: provider not known, so a code counts only when every provider that uses it means the same type.
+export function typeOf(x, set = null) {
   if (TYPES[x]) return x;
   if (x === "Proofs") return "proof";
-  const n = norm(x);
-  for (const s of Object.values(sets)) { const f = s.forms.find((y) => norm(y.code) === n); if (f) return f.type; }
-  return null;
+  const n = norm(x), inSet = (s) => s?.forms.find((y) => norm(y.code) === n)?.type;
+  const own = set === null ? null : inSet(sets[setOf(set)]), all = new Set(Object.values(sets).map(inSet).filter(Boolean));
+  return own ?? (all.size === 1 ? [...all][0] : null);
 }
-export const codeFor = (type, set) => sets[setOf(set)]?.forms.find((f) => f.type === type)?.code ?? "";
+// A folder or form kind already saved on a file: the old names saved there ("SD-9") are all from the first provider's set.
+export const savedType = (x) => typeOf(x, "sd");
+export const codeFor = (type, set) => sets[setOf(set)]?.forms.find((f) => f.type === type && !f.extra)?.code ?? "";
 export const typeName = (type) => TYPES[type] ?? "Document";
 // "Risk assessment (WR-4)": the standard label, with the provider's own code when known. set null: no provider yet, so only a code seen on the form.
 export const formLabel = (type, set, code) => { const c = code || (set === null ? "" : codeFor(type, set)); return c ? `${typeName(type)} (${c})` : typeName(type); };
 
-// Admin edits: every code once across all providers, so a code always means one type.
+// Admin edits: every code once within a provider, so for that provider it always means one type.
 export function checkSets(b) {
   const fail = (m) => { throw Object.assign(new Error(m), { status: 400 }); };
-  const out = {}, seen = new Map();
+  const out = {};
   for (const [id, s] of Object.entries(b?.sets ?? {})) {
     const name = String(s?.name ?? "").trim().slice(0, 60);
     if (!/^[a-z0-9-]{1,30}$/.test(id) || !name) fail("Each provider needs a name.");
-    const forms = (Array.isArray(s.forms) ? s.forms : []).map((f) => ({ code: String(f.code ?? "").trim().slice(0, 20), type: f.type, title: String(f.title ?? "").trim().slice(0, 60), ...(f.guess && { guess: true }) })).filter((f) => f.code);
+    const forms = (Array.isArray(s.forms) ? s.forms : []).map((f) => ({ code: String(f.code ?? "").trim().slice(0, 20), type: f.type, title: String(f.title ?? "").trim().slice(0, 60), ...(f.guess && { guess: true }), ...(DEFAULT_SETS[id]?.forms.some((x) => x.extra && norm(x.code) === norm(f.code)) && { extra: true }) })).filter((f) => f.code), seen = new Set();
     for (const f of forms) {
       if (!TYPES[f.type]) fail(`${f.code}: pick what kind of form it is.`);
-      if (seen.has(norm(f.code))) fail(`${f.code} is used twice (${seen.get(norm(f.code))} and ${name}). Each code can only mean one kind of form.`);
-      seen.set(norm(f.code), name);
+      if (seen.has(norm(f.code))) fail(`${f.code} is used twice in ${name}. For one provider, each code can only mean one kind of form.`);
+      seen.add(norm(f.code));
     }
     out[id] = { name, forms };
   }

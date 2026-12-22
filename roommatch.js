@@ -51,8 +51,9 @@ const MIME = { pdf: "application/pdf", png: "image/png", jpg: "image/jpeg", jpeg
 // Which folder: a form code in the name (SD-9, WR-4...) through the provider's form codes, else the usual words.
 const WORDS = [["licence", /licen[cs]e|tenancy|agreement|house rules|induction/i], ["hb", /housing benefit|\bhb\b|benefit claim/i], ["risk", /risk/i], ["plan", /support plan|\bplan\b/i],
   ["needs", /needs|referral/i], ["review", /review/i], ["note", /session (note|record)|key ?work/i]];
-export function folderFor(name) {
-  for (const code of String(name).match(/\b[A-Z]{1,4}[- ]?\d{1,2}\b/gi) ?? []) { const t = typeOf(code.replace(" ", "-")); if (t) return t; }
+// set: the matched resident's provider, as the same code can be another provider's different form; null while nobody is matched.
+export function folderFor(name, set = null) {
+  for (const code of String(name).match(/\b[A-Z]{1,4}[- ]?\d{1,2}\b/gi) ?? []) { const t = typeOf(code.replace(" ", "-"), set); if (t) return t; }
   return WORDS.find(([, re]) => re.test(name))?.[0] ?? "proof";
 }
 // files: [{ name, data (base64) }]. A .zip is opened (Node's zlib, as for spreadsheets); its top folder says whose file each one is.
@@ -120,7 +121,7 @@ export function planImport({ people, logs, docs, assign = {}, onFile = {}, docsO
   }
   const shas = new Map();
   for (const d of docs) {
-    const p = placeOf(d, matchDoc(d, people)), row = { ...d, action: d.problems.length ? "skip" : "import", why: d.problems[0] ?? "" };
+    const p = placeOf(d, matchDoc(d, people)), row = { ...d, folder: folderFor(d.name, p?.formSet ?? null), action: d.problems.length ? "skip" : "import", why: d.problems[0] ?? "" };
     if (!p) { unplaced.push({ ...row, kind: "doc", label: d.hint ? `${d.hint}/${d.name}` : d.name, whoText: d.hint || "No folder name" }); continue; }
     const mine = shas.get(p.key) ?? shas.set(p.key, new Set(docsOnFile[p.key] ?? [])).get(p.key), h = row.action === "import" && sha(d);
     if (h && mine.has(h)) Object.assign(row, { action: "skip", why: "Already on file: the same file is there already." });

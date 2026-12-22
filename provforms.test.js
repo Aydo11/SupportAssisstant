@@ -1,0 +1,288 @@
+// A provider's own forms (public/provforms.js, formwords.js): the wording an admin adds, filling in, signing and filing.
+// Every word of the forms here is made up: a provider's real wording is never in the code or the tests.
+import test, { before, after } from "node:test";
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { mkdtempSync, rmSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { SPECS, specsFor, specOf, fieldsOf, cleanData, formProblem, parseWording, fillWording, statusLine, packSpecs, packFields, packValues } from "./public/provforms.js";
+import { DEFAULT_SETS } from "./public/formtypes.js";
+import { missing } from "./public/filemeta.js";
+import { fileGaps } from "./public/requests.js";
+import { readBlank, readBack } from "./formwords.js";
+import { makeZip } from "./public/zipwrite.js";
+import { unzip } from "./sheetimport.js";
+import { makePdf, canPrint } from "./public/pdfwrite.js";
+
+const spec = (c) => specOf("dawson", c), enc = (s) => new TextEncoder().encode(s), zip = async (files) => Buffer.from(await makeZip(files).arrayBuffer()), flat = (f) => f.lines.map((l) => l.map((b) => b.t).join(""));
+// Made-up wording, in the shape of a paper form.
+const W = {
+  SD1: "MADE-UP LICENCE\nThis pretend licence starts on Click or tap to enter a date.\n[NAME OF PERSON] may stay at [ADDRESS] in the house [INSERT BUILDING ADDRESS].\nBasic rent is £per week.\nEligible service pretend cost £ per week\nIneligible service pretend cost£per week\nTotal charge£per week\n4 Be kind to the cat.\nKeys issued ______",
+  SD3: "MADE-UP LOST PERSON SHEET\nResident Name:\nNI Number:\nHeight:\nSupport Worker Name:\nThis sheet is only pretend and is here for a test.",
+  SD7: "MADE-UP FIRE LIST\nResident Name\nI have seen the blue door\nI have seen the red bell\nIt has been shown where to stand\nI the worker asked about:\na) The blue door\nb) The red bell",
+  SD10: "MADE-UP PHOTO SHEET\nTenant Name:________\nPick one of these\n1\nHere is my photo card\n2\nTake my picture today\n3\nNo picture for me, thank you",
+  SF2: "MADE-UP INCIDENT SHEET\nName of person completing form\nIncident details\nPolice\nYes\nNo\nAny other comments:\nSignature",
+  SF3: "MADE-UP LETTER\nDear ………………\nTea was due to meet you……………, and it went cold.\nA new day, another appointment (tea): ……………\nat: ……………\nSay no thanks by calling\n………………\nYours sincerely,\n………………\nWorker",
+  SF4: "MADE-UP SECOND LETTER\nDear ………………\nTea was due to meet you on ……… and ………, and it went cold.\nSay no thanks by calling\n………………\nYours sincerely,\n………………",
+};
+
+test("the Dawson set: 16 forms, and every form the app fills in has the same code as the provider's list", () => {
+  assert.equal(DEFAULT_SETS.dawson.forms.length, 16);
+  assert.deepEqual(SPECS.dawson.map((s) => s.code), DEFAULT_SETS.dawson.forms.map((f) => f.code));
+  assert.equal(specsFor({ formSet: "dawson" }).length, 16);
+  assert.deepEqual(specsFor({ formSet: "windrush" }), []);
+});
+
+test("only the blanks are filled in, and a blank nobody knows stays a blank", () => {
+  const f = flat(fillWording(spec("SD1"), W.SD1, { v: { name: "Ann Made-Up", address: "Room 1, 1 Pretend Row", building: "1 Pretend Row", moveIn: "2026-12-01", rent: "100", eligible: "50.5", ineligible: "10", total: "160.50" } }));
+  assert.equal(f[1], "This pretend licence starts on 1 December 2026");
+  assert.equal(f[2], "Ann Made-Up may stay at Room 1, 1 Pretend Row in the house 1 Pretend Row.");
+  assert.deepEqual(f.slice(3, 7), ["Basic rent is £100.00 per week.", "Eligible service pretend cost £50.50 per week", "Ineligible service pretend cost£10.00 per week", "Total charge£160.50 per week"]);
+  assert.equal(f[7], "4 Be kind to the cat.");
+  assert.equal(f[8], "Keys issued ______");
+  const s = fillWording(spec("SF2"), W.SF2, { v: { worker: "Jo", what: "A pretend spill", police: "No", place: "The hall" } });
+  assert.deepEqual(flat(s).slice(1), ["Name of person completing form: Jo", "Incident details: A pretend spill", "Police: No", "Any other comments:", "Signature"]); // the printed Yes and No are answered on the line
+  assert.deepEqual(s.left.map(([l, t]) => [l, t]), [["Where it happened", "The hall"]]); // no place on this wording: kept, at the end of the PDF
+});
+
+test("amounts are typed by staff and must add up; nothing is worked out for them", () => {
+  const p = parseWording(spec("SD8"), "x"), v = { name: "Ann", utilities: "10", support: "15.50", total: "25.50" };
+  assert.equal(formProblem(spec("SD8"), p, { v, rows: [], checks: [] }), "");
+  assert.match(formProblem(spec("SD8"), p, { v: { ...v, total: "26" }, rows: [], checks: [] }), /add up to £25\.50, but the total says £26\.00/);
+  assert.match(formProblem(spec("SD8"), p, { v: { ...v, total: "" }, rows: [], checks: [] }), /Add the amount for "Total a week"/);
+  assert.match(formProblem(spec("SD8"), p, { v: { ...v, support: "lots" }, rows: [], checks: [] }), /type an amount/);
+});
+
+test("each line is confirmed on its own, and the photo form allows exactly one choice, saying no included", () => {
+  const p = parseWording(spec("SD7"), W.SD7);
+  assert.deepEqual([p.rows.length, p.checks.length], [3, 2]);
+  const d = (rows, checks) => ({ v: { name: "Ann" }, rows, checks });
+  assert.match(formProblem(spec("SD7"), p, d(["Yes", "Yes"], ["Yes", "Yes"])), /Answer every line/);
+  assert.match(formProblem(spec("SD7"), p, d(["Yes", "Not yet", "Yes"], ["Yes"])), /your own checks/);
+  assert.equal(formProblem(spec("SD7"), p, d(["Yes", "Not yet", "Yes"], ["Yes", "Yes"])), "");
+  assert.ok(flat(fillWording(spec("SD7"), W.SD7, d(["Yes", "Not yet", "Yes"], ["Yes", "Yes"]))).includes("I have seen the red bell: Not yet"));
+  const c = parseWording(spec("SD10"), W.SD10), pick = (choice) => cleanData(spec("SD10"), { v: { name: "Ann" }, choice });
+  assert.equal(c.choices.length, 3);
+  for (const none of [undefined, null, "1", [0, 1], 3, -1]) assert.match(formProblem(spec("SD10"), c, pick(none)), /Pick one/, String(none));
+  for (const i of [0, 1, 2]) assert.equal(formProblem(spec("SD10"), c, pick(i)), "");
+  assert.equal(flat(fillWording(spec("SD10"), W.SD10, pick(2))).filter((l) => l.startsWith("[X]")).join(), "[X] No picture for me, thank you");
+});
+
+test("the National Insurance number is never in what a draft keeps, wherever it was typed; unknown fields are dropped", () => {
+  const data = { v: { name: "Ann", ni: "QQ123456C", marks: "Small scar. NI is qq 12 34 56 c.", build: "Huge", nonsense: "x" } };
+  assert.doesNotMatch(JSON.stringify(cleanData(spec("SD3"), data, { draft: true })), /QQ|12 ?34 ?56/i);
+  assert.equal(cleanData(spec("SD3"), data).v.ni, "QQ123456C"); // for the PDF only
+  assert.deepEqual(Object.keys(cleanData(spec("SD3"), data).v).sort(), ["marks", "name", "ni"]);
+  assert.match(formProblem(spec("SD3"), parseWording(spec("SD3"), W.SD3), { v: { name: "Ann", ni: "12" } }), /Check the National Insurance number/);
+});
+
+test("the blank form an admin adds: Word or text only, a sensible size, with the parts the form needs", async () => {
+  const bad = (name, buf, re, c = "SD3") => assert.throws(() => readBlank(spec(c), name, Buffer.from(buf)), re);
+  bad("a.pdf", W.SD3, /Word file \(\.docx\) or a text file/); bad("a.docm", W.SD3, /Word file/);
+  bad("a.docx", W.SD3, /not a Word file inside/); bad("a.docx", await zip([{ name: "x.txt", data: enc("hello") }]), /could not be opened/);
+  bad("a.txt", "", /Choose the blank form/); bad("a.txt", "Too short", /hardly any wording/); bad("a.txt", Buffer.alloc(5e6 + 1, 65), /over 5 MB/); bad("a.txt", "word ".repeat(30000), /far too long/);
+  bad("a.txt", W.SD3, /lines to confirm were not found/, "SD7"); bad("a.txt", W.SD3, /choices were not found/, "SD10");
+  assert.equal(readBlank(spec("SD3"), "a.txt", Buffer.from(W.SD3.replaceAll("\n", "\r\n\r\n"))), W.SD3);
+  assert.match(readBlank(spec("SD3"), "old.txt", Buffer.from([...Buffer.from(W.SD3), 10, 0x93, 72, 105, 0x94])), /“Hi”/); // an old Windows text file
+  assert.deepEqual(readBack(spec("SD3"), W.SD3).found, ["Resident's name", "National Insurance number", "Height"]);
+});
+
+test("a Word file: a line for each paragraph, its clause numbers worked out, and no wording twice or from deleted changes", async () => {
+  const p = (t, ppr = "") => `<w:p>${ppr && `<w:pPr>${ppr}</w:pPr>`}<w:r><w:t xml:space="preserve">${t}</w:t></w:r></w:p>`, num = (l, id = 1) => `<w:numPr><w:ilvl w:val="${l}"/><w:numId w:val="${id}"/></w:numPr>`;
+  const lvl = (i, fmt, text, st = "") => `<w:lvl w:ilvl="${i}"><w:start w:val="1"/><w:numFmt w:val="${fmt}"/>${st}<w:lvlText w:val="${text}"/></w:lvl>`;
+  const doc = `<w:document><w:body>${p("PRETEND RULES &amp; THINGS")}${p("Being kind", num(0))}${p("To the cat", num(1))}${p("To the dog", num(1))}${p("On sundays", num(2))}${p("Being tidy", '<w:pStyle w:val="Clause"/>')}${p("Your cup", num(1))}${p("A dot", num(0, 2))}<w:p/><w:p w:rsidR="1"><w:r><w:t>One</w:t><w:tab/><w:t>two</w:t></w:r><w:del w:id="1"><w:r><w:t>gone</w:t></w:r></w:del></w:p><w:tbl><w:tr><w:tc>${p("Cell A")}</w:tc><w:tc>${p("Cell B")}</w:tc></w:tr></w:tbl><w:p><w:r><mc:AlternateContent><mc:Choice><w:txbxContent>${p("In a box")}</w:txbxContent></mc:Choice><mc:Fallback><w:txbxContent>${p("In a box")}</w:txbxContent></mc:Fallback></mc:AlternateContent><w:t>After</w:t></w:r></w:p></w:body></w:document>`;
+  const files = { "word/document.xml": doc, "word/styles.xml": `<w:styles><w:style w:type="paragraph" w:styleId="Clause"><w:pPr><w:numPr><w:numId w:val="1"/></w:numPr></w:pPr></w:style></w:styles>`,
+    "word/numbering.xml": `<w:numbering><w:abstractNum w:abstractNumId="7">${lvl(0, "decimal", "%1.")}${lvl(1, "decimal", "%1.%2")}${lvl(2, "lowerLetter", "(%3)")}</w:abstractNum><w:abstractNum w:abstractNumId="8">${lvl(0, "bullet", "x")}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="7"/></w:num><w:num w:numId="2"><w:abstractNumId w:val="8"/></w:num></w:numbering>` };
+  const read = async (f) => readBlank(spec("SD6"), "a.docx", await zip(Object.entries(f).map(([name, d]) => ({ name, data: enc(d) }))));
+  assert.deepEqual((await read(files)).split("\n"), ["PRETEND RULES & THINGS", "1. Being kind", "1.1 To the cat", "1.2 To the dog", "(a) On sundays", "2. Being tidy", "2.1 Your cup", "- A dot", "One two", "Cell A", "Cell B", "In a box", "After"]);
+  await assert.rejects(read({ ...files, "word/vbaProject.bin": "x" }), /could not be opened/);
+});
+
+test("the PDF: names with other letters still print, and long lines in capitals wrap", () => {
+  assert.ok(canPrint("Łucja Šimić, £5 “ok” …") && !canPrint("Анна"));
+  const pdf = Buffer.from(makePdf([{ p: "Łucja" }, { p: "LOUD WORDS ".repeat(20) }])).toString("latin1"), lines = [...pdf.matchAll(/\((.*?)\) Tj/g)].map((m) => m[1]);
+  assert.ok(lines.includes("Lucja"));
+  assert.ok(Math.max(...lines.filter((l) => /^LOUD/.test(l)).map((l) => l.length)) * 10 * 0.7 <= 505);
+});
+
+test("a form they chose not to sign, or one that only goes with a claim, does not count as the signed paper", () => {
+  const r = { formSet: "dawson", tenancy: {}, hbClaim: null }, ok = (files) => Object.fromEntries(missing(r, files).map((x) => [x.label, x.ok]));
+  assert.equal(ok([{ name: "a.pdf", folder: "licence", extra: true }])["Licence / tenancy (SD1)"], false);
+  assert.equal(ok([{ name: "a.pdf", folder: "licence" }])["Licence / tenancy (SD1)"], true);
+  assert.equal(ok([{ name: "a.pdf", folder: "hb", extra: true }])["HB claim"], false);
+  const gaps = (extra) => fileGaps({ proofs: [{ folder: "licence", date: "2026-12-01", extra }] }, ["licence"], "2026-12-20");
+  assert.equal(gaps(true).length, 1); assert.equal(gaps(undefined).length, 0);
+});
+
+test("the status line", () => {
+  assert.equal(statusLine(null, null), "Not started"); assert.equal(statusLine(null, "2026-12-01T10:00:00Z"), "Started");
+  assert.equal(statusLine({ status: "signed", at: "2026-12-03T10:00:00Z" }, null), "Signed 3 December 2026");
+  assert.equal(statusLine({ status: "declined", at: "2026-12-03T10:00:00Z" }, "2026-12-04T10:00:00Z"), "Chose not to sign, 3 December 2026. A new one is started");
+});
+
+test("the form filler: each detail asked once, but two forms' different totals and phones are never mixed up", () => {
+  assert.ok(!packSpecs("dawson").some((s) => ["SF2", "SF3", "SF4", "SF6"].includes(s.code))); // one event each, with checks of their own; or only for reading
+  assert.deepEqual([packSpecs("constructor"), packSpecs("windrush"), packFields("windrush")], [[], [], []]);
+  const F = packFields("dawson"), by = (k) => F.filter((f) => f.x.key === k);
+  assert.equal(new Set(F.map((f) => f.id)).size, F.length);
+  assert.equal(by("name").length, 1); assert.equal(by("ni").length, 1); assert.equal(by("total").length, 2);
+  const typed = Object.fromEntries([[by("name")[0].id, "Ann Made-Up"], ...by("total").map((f, i) => [f.id, `${i + 1}0`])]);
+  assert.equal(packValues("dawson", "SD1", typed).total, "10"); assert.equal(packValues("dawson", "SD8", typed).total, "20");
+  for (const c of ["SD1", "SD3", "SD9"]) assert.equal(packValues("dawson", c, typed).name, "Ann Made-Up");
+});
+
+// ---------- The real server ----------
+const PORT = 39000 + Math.floor(Math.random() * 900), dir = mkdtempSync(join(tmpdir(), "provforms-")), base = `http://localhost:${PORT}`;
+const JPG = Buffer.from([0xff, 0xd8, 0xff, 0xc0, 0, 11, 8, 0, 90, 1, 44, 1, 1, 0x11, 0, 0xff, 0xd9]).toString("base64");
+let server; const jar = {};
+const call = async (u, path, body) => { const res = await fetch(base + path, { method: body ? "POST" : "GET", headers: { cookie: jar[u] }, body: body && JSON.stringify(body) }); const t = await res.text(); let json; try { json = JSON.parse(t); } catch { /* a file */ } return { status: res.status, json, text: t }; };
+// Jo Bloggs is Alex's key worker. Sam lives in the same house, with a different key worker.
+let r; const worker = "jo.bloggs", admin = "alex.reid", auditor = "priya.shah", agent = "lee.turner";
+before(async () => {
+  server = spawn(process.execPath, ["server.js", "--demo"], { cwd: new URL(".", import.meta.url), env: { ...process.env, PORT, DATA_DIR: dir, ANTHROPIC_API_KEY: "", MOCK_AI: "1" } });
+  let out = "";
+  await new Promise((ok, no) => { server.stderr.on("data", (d) => (out += d)); server.stdout.on("data", (d) => { out += d; if (out.includes("Pathway on")) ok(); }); server.on("exit", () => no(new Error(out))); });
+  for (const [, u, p] of out.matchAll(/^\s+\w+\s+([\w.]+)\s+(\S+)$/gm)) jar[u] = (await fetch(`${base}/api/login`, { method: "POST", body: JSON.stringify({ username: u, password: p }) })).headers.get("set-cookie").split(";")[0];
+  const home = (await call(admin, "/api/properties")).json.find((x) => x.id === "10-example-street");
+  const saved = await call(admin, "/api/properties", { propertyId: home.id, name: home.name, line1: "1 Pretend Row", line2: "Testville", town: "Birmingham", postcode: "ZZ1 1ZZ", rooms: home.rooms.length, provider: "Dawson", managingAgent: home.managingAgent, formSet: "dawson" });
+  assert.equal(saved.status, 200, saved.text);
+  r = (await call(worker, "/api/residents")).json.find((x) => x.id === "alex");
+});
+after(() => { server?.kill(); rmSync(dir, { recursive: true, force: true, maxRetries: 20 }); });
+const words = (code, text, add = true) => call(admin, "/api/form-words", { set: "dawson", code, name: `${code}.txt`, data: Buffer.from(text).toString("base64"), add });
+const open = async (code, u = worker) => (await call(u, "/api/provform/open", { id: r.id, code })).json;
+const sign = (code, more, u = worker) => call(u, "/api/provform/sign", { id: r.id, code, version: 1, ...more });
+const allBytes = (d) => readdirSync(d).map((f) => join(d, f)).flatMap((f) => (statSync(f).isDirectory() ? allBytes(f) : [[f, readFileSync(f).toString("latin1")]]));
+
+test("server: only an admin adds the wording; it is looked at first, then kept as a version; without it nothing can be signed", async () => {
+  assert.match((await sign("SD3", { data: { v: { name: r.name } } })).json.error, /Ask an admin to add the Dawson wording/);
+  assert.match((await call(worker, "/api/provform/draft", { id: r.id, code: "SD3", data: {} })).json.error, /Ask an admin/);
+  for (const u of [worker, auditor]) { assert.equal((await call(u, "/api/form-words", { set: "dawson", code: "SD3", name: "a.txt", data: "" })).status, 403); assert.equal((await call(u, "/api/form-words")).status, 403); }
+  assert.equal((await words("SD3", W.SD3, false)).json.text, W.SD3);
+  assert.equal((await open("SD3")).words, null); // only looked at
+  for (const [c, t] of Object.entries(W)) assert.deepEqual((await words(c, t)).json, { version: 1 }, c);
+  assert.match((await words("SD3", W.SD3)).json.error, /same wording as version 1/);
+  assert.equal((await call(admin, "/api/form-words", { set: "dawson", code: "XX9", name: "a.txt", data: "eA==" })).status, 400);
+});
+
+test("server: filled in from the record only; what it does not know is left out", async () => {
+  const o = await open("SD3");
+  assert.equal(o.fill.name, r.name); assert.equal(o.fill.moveIn, r.moveIn);
+  assert.equal(o.fill.address, `${r.roomName}, 1 Pretend Row, Testville, Birmingham, ZZ1 1ZZ`);
+  assert.equal(o.fill.dob, r.dob);
+  for (const k of ["phone", "gender", "ni", "rent", "height"]) assert.equal(o.fill[k], undefined);
+  assert.equal(o.draft, null);
+});
+
+test("server: who may do what: another worker, the agent and the auditor", async () => {
+  const d = { data: { v: { name: r.name } }, read: true, name: "Ann Made-Up", image: JPG };
+  for (const p of ["open", "draft", "sign"]) assert.equal((await call(worker, `/api/provform/${p}`, { ...d, id: "sam", code: "SD3", version: 1 })).status, 403, "not in this worker's caseload");
+  for (const p of ["open", "draft", "sign"]) assert.equal((await call(agent, `/api/provform/${p}`, { id: r.id, code: "SD3" })).status, 403);
+  assert.equal((await open("SD3", auditor)).write, false); // reads
+  assert.equal((await sign("SD3", d, auditor)).status, 403);
+  assert.equal((await call(auditor, "/api/provform/draft", { id: r.id, code: "SD3", data: {} })).status, 403);
+  assert.equal((await call(worker, "/api/provform/open", { id: "nobody", code: "SD3" })).status, 404);
+});
+
+test("server: a draft, then signed as a proof with the worker's name; the National Insurance number is only in the PDF; a correction is a new version", async () => {
+  const data = { v: { name: r.name, ni: "QQ123456C", height: "Tall as a pretend door" } };
+  await call(worker, "/api/provform/draft", { id: r.id, code: "SD3", data });
+  assert.equal((await open("SD3")).draft.data.v.height, "Tall as a pretend door");
+  assert.equal((await open("SD3", admin)).draft, null); // a draft is its own worker's; the team only sees that it is started
+  assert.equal((await call(auditor, "/api/provform/open", { id: r.id })).json.rows.find((x) => x.code === "SD3").status, "Started");
+  assert.equal((await call(worker, "/api/provform/open", { id: r.id })).json.rows.find((x) => x.code === "SD3").status, "Started");
+  const ok = { data, name: "Ann Made-Up", image: `data:image/jpeg;base64,${JPG}`, read: true, by: "Someone Else" };
+  assert.match((await sign("SD3", { ...ok, read: false })).json.error, /read all of it/);
+  assert.match((await sign("SD3", { ...ok, image: "" })).json.error, /signature did not come through/);
+  assert.match((await sign("SD3", { ...ok, name: "Анна" })).json.error, /letters the PDF can't print/);
+  assert.equal((await sign("SD3", { ...ok, version: 2 })).status, 409);
+  const s = await sign("SD3", ok);
+  assert.equal(s.status, 200); assert.deepEqual([s.json.status, s.json.by, s.json.name, s.json.n, s.json.words], ["signed", "Jo Bloggs", "Ann Made-Up", 1, 1]);
+  const pdf = (await call(worker, `/api/proof-file?id=${r.id}&file=${encodeURIComponent(s.json.file)}`)).text;
+  for (const w of ["%PDF", "MADE-UP LOST PERSON SHEET", "QQ123456C", "Tall as a pretend door", "Signed on screen by Ann Made-Up", "Jo Bloggs", "/Width 300 /Height 90"]) assert.ok(pdf.includes(w), w);
+  // Nowhere else: not in lists, not on the resident, not in any file but the PDF.
+  await new Promise((k) => setTimeout(k, 500));
+  const res = await call(worker, "/api/residents");
+  assert.doesNotMatch(res.text + JSON.stringify(await open("SD3")), /QQ123456C/);
+  assert.doesNotMatch(res.text, /pretend door/); // no answers in the residents list
+  assert.deepEqual(allBytes(dir).filter(([, t]) => t.includes("QQ123456C")).map(([f]) => f.endsWith(s.json.file)), [true]);
+  const proof = res.json.find((x) => x.id === r.id).proofs.find((p) => p.file === s.json.file);
+  assert.match(proof.sha256, /^[0-9a-f]{64}$/); assert.equal(proof.folder, "proof"); assert.equal(proof.form, "SD3");
+  // New wording: the signed one keeps its own; the next is version 2 and the first PDF is untouched.
+  assert.deepEqual((await words("SD3", `${W.SD3}\nA new pretend line`)).json, { version: 2 });
+  assert.equal((await sign("SD3", ok)).status, 409);
+  const s2 = await sign("SD3", { ...ok, version: 2 });
+  assert.equal(s2.json.n, 2); assert.equal(s2.json.words, 2);
+  assert.equal((await call(worker, `/api/proof-file?id=${r.id}&file=${encodeURIComponent(s.json.file)}`)).text, pdf);
+  assert.deepEqual((await open("SD3")).records.map((x) => x.words), [1, 2]);
+});
+
+test("server: choosing not to sign needs a reason, is filed, and never counts as signed; the licence goes in the licence folder", async () => {
+  const v = { name: r.name, rent: "100", eligible: "50", ineligible: "10", total: "160" };
+  assert.match((await sign("SD1", { declined: true })).json.error, /why they chose not to sign/);
+  const no = await sign("SD1", { declined: true, reason: "Wants to ask a friend first QQ 12 34 56 C", data: {} });
+  assert.deepEqual([no.json.status, no.json.reason], ["declined", "Wants to ask a friend first"]);
+  const proof = async (f) => (await call(worker, "/api/residents")).json.find((x) => x.id === r.id).proofs.find((p) => p.file === f);
+  assert.deepEqual([(await proof(no.json.file)).folder, (await proof(no.json.file)).extra], ["licence", true]);
+  assert.match((await sign("SD1", { data: { v: { ...v, total: "161" } }, name: "Ann", read: true, image: JPG })).json.error, /add up to £160\.00/);
+  const yes = await sign("SD1", { data: { v }, name: "Ann", read: true, image: JPG });
+  assert.deepEqual([(await proof(yes.json.file)).folder, (await proof(yes.json.file)).extra], ["licence", undefined]);
+  // Both are in the evidence pack's list and the whole-file export, because they are proofs with a file.
+  assert.ok((await call(worker, `/api/proof-file?id=${r.id}&file=${encodeURIComponent(no.json.file)}`)).text.includes("chose not to sign"));
+});
+
+test("server: letters come only from missed visits on record: one for the first, two different days for the second", async () => {
+  const before = await open("SF3"), mk = (code, missed, more) => sign(code, { data: { v: { name: r.name, phone: "0000 pretend" }, missed }, checked: true, ...more });
+  assert.match((await mk("SF3", ["made-up-id"])).json.error, /Pick the missed visit/);
+  const support = (await call(worker, "/api/residents")).json.find((x) => x.id === r.id).notes.find((n) => n.title !== "Missed visit" && !before.missed.some((m) => m.id === n.id));
+  if (support) assert.equal((await mk("SF3", [support.id])).status, 400); // a visit that happened is not a missed one
+  const day = (k) => new Date(Date.now() - k * 864e5).toISOString().slice(0, 10), miss = async (date) => (await call(worker, "/api/missed", { id: r.id, date, reason: "Pretend: no answer" })).json.noteId;
+  const a = await miss(day(3)), a2 = await miss(day(3)), b = await miss(day(1));
+  assert.match((await mk("SF3", [a], { checked: false })).json.error, /checked if something is wrong/);
+  const one = await mk("SF3", [a]);
+  assert.equal(one.json.status, "made"); assert.deepEqual(one.json.missed, [a]);
+  const long = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+  const text = (await call(worker, `/api/proof-file?id=${r.id}&file=${encodeURIComponent(one.json.file)}`)).text;
+  assert.ok(text.includes(`Tea was due to meet you ${long(day(3))}, and it went cold.`)); assert.ok(text.includes("0000 pretend") && text.includes("Jo Bloggs"));
+  for (const bad of [[a], [a, a], [a, a2]]) assert.match((await mk("SF4", bad)).json.error, /two missed visits on different days/);
+  const two = await mk("SF4", [b, a]);
+  assert.ok((await call(worker, `/api/proof-file?id=${r.id}&file=${encodeURIComponent(two.json.file)}`)).text.includes(`due to meet you on ${long(day(3))} and ${long(day(1))},`));
+  assert.equal((await open("SF3")).draft, null); // the next letter starts fresh
+});
+
+test("server: the form filler saves the picked forms as one zip: filled in, not signed, not filed; the National Insurance number is only in the zip", async () => {
+  const ask = async (u, set) => (await call(u, "/api/provform/open", { id: r.id, all: true, set })).json, P = await ask(worker), id = (k) => packFields("dawson").find((f) => f.x.key === k).id;
+  assert.deepEqual([P.set, P.own, P.sets.map((s) => s.name)], ["dawson", true, ["Dawson"]]);
+  assert.equal(P.typed[id("name")], r.name);
+  const typed = { ...P.typed, [id("ni")]: "QQ654321A", [id("height")]: "Zip tall", [id("rent")]: "100" }, pack = (codes, u = worker, more) => call(u, "/api/provform/pack", { id: r.id, set: "dawson", codes, typed, ...more });
+  const filed = async () => (await call(worker, "/api/residents")).json.find((x) => x.id === r.id).proofs.length, had = await filed();
+  const z = await pack(["SD3", "SD7", "SD10"]);
+  assert.equal(z.status, 200, z.text); assert.match(z.json.name, /Dawson forms - \d{4}-\d\d-\d\d\.zip$/);
+  const files = unzip(Buffer.from(z.json.data, "base64")), names = [...(files.keys?.() ?? Object.keys(files))], text = Buffer.from(z.json.data, "base64").toString("latin1");
+  assert.equal(names.length, 3); assert.ok(names.every((n) => /^SD(3|7|10) .*\.pdf$/.test(n)));
+  for (const w of ["QQ654321A", "Zip tall", "NOT SIGNED YET", "I have seen the blue door: ____", "[ ] No picture for me, thank you"]) assert.ok(text.includes(w), w);
+  assert.doesNotMatch(text, /Signed on screen|\[X\]/);
+  assert.equal(await filed(), had); // nothing filed, nothing marked signed
+  const list = (await call(worker, "/api/provform/open", { id: r.id })).json.rows;
+  assert.equal(list.find((x) => x.code === "SD7").status, "Started"); // a draft, ready to sign on screen
+  assert.equal((await ask(worker)).typed[id("name")], r.name);
+  await new Promise((k) => setTimeout(k, 500));
+  assert.deepEqual(allBytes(dir).filter(([, t]) => t.includes("QQ654321A")), []);
+  // Only what was typed is checked; the rest is left for the pen.
+  assert.match((await pack(["SD1"], worker, { typed: { ...typed, [id("eligible")]: "1", [id("ineligible")]: "1", [id("total")]: "5" } })).json.error, /SD1 Licence agreement\. The parts add up to £102\.00/);
+  assert.equal((await pack(["SD1"])).status, 200);
+  assert.match((await pack([])).json.error, /at least one form/); assert.match((await pack(["SF3"])).json.error, /at least one form/); assert.match((await pack(["SD2"])).json.error, /Ask an admin to add the Dawson wording/);
+  assert.equal((await pack(["SD3"], worker, { set: "constructor" })).status, 400);
+  assert.equal((await pack(["SD3"], auditor)).status, 403); assert.equal((await pack(["SD3"], agent)).status, 403); assert.equal((await pack(["SD3"], worker, { id: "sam" })).status, 403);
+});
+
+test("server: guidance is only read; after move-out the forms can be read and not changed, and drafts are gone", async () => {
+  assert.match((await sign("SF6", {})).json.error, /for staff to read/);
+  await call(worker, "/api/provform/draft", { id: r.id, code: "SD10", data: { v: { name: r.name } } });
+  assert.equal((await call(admin, "/api/archive", { id: r.id, date: new Date().toISOString().slice(0, 10), reason: "moved-on", by: "x" })).status, 200);
+  assert.equal((await sign("SD10", { data: { v: { name: r.name }, choice: 2 }, name: "Ann", read: true, image: JPG })).status, 409);
+  const o = await open("SD10");
+  assert.deepEqual([o.write, o.draft], [false, null]);
+  assert.equal((await call(worker, "/api/provform/open", { id: r.id })).json.rows.find((x) => x.code === "SD1").status.startsWith("Signed"), true);
+});

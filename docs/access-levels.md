@@ -34,6 +34,7 @@ cancelled, and it is logged. *Other option:* workers see every file in their tea
 | Session drafts (autosaved typing before the note is signed) | ✅ own + picked up | ✅ team | ✅ | ❌ | ❌ | ✅ |
 | Book the next visit (day and time) | ✅ own + picked up | ✅ team | ❌ | ❌ | ❌ | ✅ |
 | Proofs, photos, form files (downloads) | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ (logged) |
+| A provider's own forms (such as Dawson's): fill in, sign, save as a zip | ✅ | ✅ | read only | ❌ | ❌ | ✅ |
 | Audits: run a file audit, day audit, worker audits | ❌ see their own worker audit and today's list | ✅ team | ✅ all | 👁 counts only | 👁 counts only | ✅ |
 | Staff action plans (from a worker audit; send, track, sign off) | 👁 own: mark actions done with a note | ✅ team: make, send, sign off | ✅ all | ❌ | ❌ | ✅ all, + all-staff summary |
 | Audit results (score, RAG) | ✅ | ✅ | ✅ | 👁 score and RAG, not the written findings | 👁 anonymised (Governance) | ✅ |
@@ -79,6 +80,7 @@ and their own worker audit.
 - **Turn off sign-in (left)**: their tenants must move to someone else first (the page offers to move them in the same step), and anyone who reports to them needs a new manager. Their record and history stay. Someone turned off cannot sign in, and cannot be picked as a key worker.
 - Every change is in the person's **History** tab with who and when, along with tenants moved to or from them.
 - **Caseload target** (Settings, admin, default 20): key workers over it show in red on the Staff pages.
+- **Wording of provider forms** (Settings, admin only): each blank form is added here and kept in `DATA_DIR`, never in the code. Each upload is a new version. A form without its wording can't be filled in or signed. The National Insurance number is only in the finished PDF or zip.
 - **AI costs** (Settings, admin only): roughly what the AI cost, from each call's job, model and token counts. No tenant data.
 
 ## Chats

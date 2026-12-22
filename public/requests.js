@@ -200,7 +200,7 @@ export const BATCH_WORD = { overdue: "Overdue", soon: "Due soon", open: "Getting
 export function fileGaps(r, wants, today) {
   const yearAgo = addDays(today, -365), all = wants.includes("full"), out = [];
   const docs = [...(r.proofs ?? []), ...(r.files ?? [])];
-  const has = (folder) => docs.some((f) => f.folder === folder && String(f.date ?? f.uploadedAt ?? "").slice(0, 10) >= yearAgo);
+  const has = (folder) => docs.some((f) => f.folder === folder && !f.extra && String(f.date ?? f.uploadedAt ?? "").slice(0, 10) >= yearAgo);
   if (all || wants.includes("notes")) {
     if (!(r.notes ?? []).length) out.push("No support notes on file.");
     if (r.draft) out.push("A note is written but not signed yet.");

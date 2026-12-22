@@ -10,18 +10,24 @@ const fill = (c) => `${c.join(" ")} rg`, stroke = (c) => `${c.join(" ")} RG`;
 // A cell that starts with a RAG word ("RED", "Amber 13/20") gets that colour, so the meaning stays in the words too.
 const ragOf = (s) => /^(red|amber|green)\b/i.exec(String(s ?? "").trim())?.[1].toUpperCase();
 const ASCII = { "–": "-", "—": "-", "·": "-", "’": "'", "‘": "'", "“": '"', "”": '"', "…": "...", "→": "->", "▲": "^", "▼": "v", "£": "£" };
-const clean = (s) => String(s ?? "").replace(/[–—·’‘“”…→▲▼]/g, (c) => ASCII[c]).replace(/[^\n\x20-\x7e -ÿ]/g, "?");
+// A letter Helvetica here has no picture for: its plain form (Ł → L, š → s), else "?".
+const PLAIN = { Ł: "L", ł: "l", Đ: "D", đ: "d", ı: "i", Œ: "OE", œ: "oe", "•": "-", "●": "-", "☐": "[ ]", "☑": "[X]", "☒": "[X]", "€": "EUR " };
+const plain = (c) => PLAIN[c] ?? c.normalize("NFD").match(/^[\x20-\x7e]/)?.[0] ?? "?";
+const clean = (s) => String(s ?? "").replace(/[–—·’‘“”…→▲▼]/g, (c) => ASCII[c]).normalize("NFC").replace(/[^\n\x20-\x7e -ÿ]/gu, plain);
+// False when some letters would print as "?": a signed form must not lose what was typed.
+export const canPrint = (s) => clean(s).split("?").length === String(s ?? "").split("?").length;
 const esc = (s) => clean(s).replace(/[\\()]/g, (c) => `\\${c}`);
 // Width in points: Helvetica averages about half the font size per character.
 const fits = (size, width) => Math.floor(width / (size * 0.52));
 function wrap(text, size, width) {
-  const out = [], max = fits(size, width);
+  // Capitals are about a third wider than small letters: counted so, or a line in capitals runs off the page.
+  const out = [], max = fits(size, width), long = (s) => s.length + (s.match(/[A-Z]/g)?.length ?? 0) / 3;
   for (const para of clean(text).split("\n")) {
     let line = "";
     for (const word of para.split(/\s+/)) {
       if (!word) continue;
-      if ((line ? `${line} ${word}` : word).length > max && line) { out.push(line); line = word; } else line = line ? `${line} ${word}` : word;
-      while (line.length > max) { out.push(line.slice(0, max)); line = line.slice(max); }
+      if (long(line ? `${line} ${word}` : word) > max && line) { out.push(line); line = word; } else line = line ? `${line} ${word}` : word;
+      while (long(line) > max) { const k = line.length > max ? max : Math.floor(max * 0.75); out.push(line.slice(0, k)); line = line.slice(k); }
     }
     out.push(line);
   }

@@ -19,7 +19,7 @@ export function matchResident(name, residents) {
 export function checkSort(ai, file, residents, today) {
   const r = matchResident(ai?.residentName, residents);
   // The type the reader found from the content; a code it saw is a fallback. Never refused for an unfamiliar code.
-  const folder = typeOf(ai?.folder) ?? typeOf(ai?.code) ?? "proof", code = clean(ai?.code, 20);
+  const set = r ? r.formSet ?? "" : null, folder = typeOf(ai?.folder, set) ?? typeOf(ai?.code, set) ?? "proof", code = clean(ai?.code, 20);
   const type = clean(ai?.docType, 40) || "Document";
   const date = /^\d{4}-\d{2}-\d{2}$/.test(ai?.docDate ?? "") && ai.docDate <= today ? ai.docDate : "";
   const ext = (String(file.name).match(/\.(pdf|png|jpe?g|webp)$/i)?.[0] ?? "").toLowerCase();
