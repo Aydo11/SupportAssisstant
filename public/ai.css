@@ -295,6 +295,28 @@ body:is(.asst-open,.asst-picking) .asst-target{outline:3px solid var(--brand);ou
 .muse-pins li span{flex:1}.muse-pins li span::before{content:"Keep in mind: ";font-weight:700}
 .muse-note,.muse-msg,.muse-wait{font-size:12px;margin:6px 0 0}
 @media (max-width:599px){.muse-acts .btn,.muse-go,.muse-mode{min-height:44px}}
+/* The small window on a laptop: one short idea on top and the helper gets the room. The setting, the full reason and the helper's
+   description show when it is made bigger; the setting is in Settings too. */
+@media (min-width:600px){
+  .asst-panel:not([data-size=big]){
+    .muse{padding:8px 12px;display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:8px}
+    .muse[hidden]{display:none}
+    .muse>*{grid-column:1/-1;min-width:0}
+    .muse-mode,.asst-head .muted{display:none}
+    .muse-list{margin-top:6px}.muse-spark{flex-basis:100%;min-width:0;padding:8px 10px}
+    .muse-text{font-size:14px;line-height:1.35}
+    .muse-why{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .muse-acts{flex-wrap:nowrap;margin-top:2px}.muse-acts .btn{padding-inline:9px;white-space:nowrap}
+    .muse-note{grid-column:1;grid-row:3;align-self:center;margin:4px 0 0}.muse-nav{grid-column:2;grid-row:3;margin-top:4px;gap:4px}
+    &:has(.muse-pins) :is(.muse-note,.muse-nav){grid-row:4}
+    .muse-nav .btn{min-width:32px;padding:0}.muse-pos{min-width:3em}
+    .asst{padding-top:8px}
+    .asst-head{padding-right:84px}.asst-head h2{font-size:15px;line-height:36px}
+    &:not(:has(.asst-msg)) .asst-tools>:not(.asst-win){display:none}
+    .asst-scroll{container-type:inline-size}
+    @container (max-width:320px){.asst-form{flex-wrap:wrap}.asst-form input{flex:1 1 100%}.asst-form .btn{flex:1}}
+  }
+}
 .asst-think[aria-pressed="true"]{background:var(--brand-soft);border-color:var(--brand);font-weight:700}
 .asst-think{align-self:flex-start;margin-top:4px}
 
