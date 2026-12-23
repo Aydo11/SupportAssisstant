@@ -19,7 +19,8 @@ const DAY = 864e5, MOVE_IN_DAYS = 42; // a first score counts as "when you moved
 export const TITLES = { summary: "My Support Summary", goals: "My Goals" };
 export const JOURNEY = ["Moved in", "Settling in", "Building my skills", "Getting ready to move on", "My own home"];
 export const MAX = { line: 90, result: 70, safe: 90, what: 90, who: 40, goal: 140, why: 160, start: 120, alone: 90, phone: 30 };
-export const NOT_YET = "We haven't talked about this yet.";
+export const NOT_YET = "Nothing to show here yet.";
+export const OLD_NOT_YET = "We haven't talked about this yet."; // the old words are on sheets saved before
 
 // The six cards, in the order they are shown. say: the line for a low, middle and high battery (what the battery means, nothing more).
 // tip: a gentle reminder, used when the battery is not yet high.

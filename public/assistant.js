@@ -371,7 +371,7 @@ const BOX_LABEL = (x) => (x.id && document.querySelector(`label[for="${CSS.escap
 // Questions to tap, for the page and step on screen. The RSL and the agent get page help only.
 // Each page has its own helper: a name, a line on what it knows, and its own open chat.
 export function helperFor(page, r, pageOnly) {
-  const first = r?.name.split(" ")[0], of = first ? ` for ${first}` : "";
+  const first = r?.name?.split(" ")[0], of = first ? ` for ${first}` : "";
   if (pageOnly) return { key: "page", title: "Pathway AI", sub: "Help with the page you are on: what it is for and how to use it." };
   const named = {
     live: ["Pathway AI", `Helps you through the session${of}, step by step.`],

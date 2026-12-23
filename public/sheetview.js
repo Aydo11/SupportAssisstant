@@ -1,6 +1,6 @@
 // The two sheets a resident keeps: the card with one button for each, and the page the worker checks before it is saved.
 // Nothing is saved or printed until the worker presses it. The page is a picture; the same words are in the list beside it, as buttons.
-import { TITLES, JOURNEY, NOT_YET, linesOf, setLine, takeOff, off, ukDay } from "/supportsheet.js";
+import { TITLES, JOURNEY, NOT_YET, OLD_NOT_YET, linesOf, setLine, takeOff, off, ukDay } from "/supportsheet.js";
 import { drawSheet, picturePdf, isRtl, PAGE } from "/sheetdraw.js";
 import { printDoc, logExport } from "/actions.js";
 import { speak, stopSpeaking } from "/voicebar.js";
@@ -130,7 +130,7 @@ function review(r, made, { api, toast, others = [], onSaved }) {
     const keep = () => {
       const val = (n) => Number(e.querySelector(`[name="${n}"]:checked`)?.value ?? 0);
       if (path === "step") { change({ ...setLine(x, "step", val("step")), stepBy: true }); return e.close(); }
-      if (c) { const y = setLine(setLine(x, `cards.${card}.now`, val("now") || null), `cards.${card}.then`, val("now") && val("then") ? val("then") : null); change(!val("now") ? setLine(y, `cards.${card}.line`, NOT_YET) : c.line === NOT_YET ? setLine(y, `cards.${card}.line`, "We are working on this together.") : y); return e.close(); }
+      if (c) { const y = setLine(setLine(x, `cards.${card}.now`, val("now") || null), `cards.${card}.then`, val("now") && val("then") ? val("then") : null); change(!val("now") ? setLine(y, `cards.${card}.line`, NOT_YET) : [NOT_YET, OLD_NOT_YET].includes(c.line) ? setLine(y, `cards.${card}.line`, "We are working on this together.") : y); return e.close(); }
       const v = e.querySelector("#sh-v").value.replace(/\s+/g, " ").trim(), why = /\.(?:due|who)$|^(?:phone|office)$/.test(path) || v === warned ? "" : off(v, who), p = e.querySelector(".alert");
       if (why) { p.hidden = false; p.textContent = why === "others" ? "This may be about someone else. Take their name out. If it is safe for others to read, press Keep again." : "This can't go on the paper, because someone else may read it. Use other words, or take it off."; if (why === "others") warned = v; return; }
       if (!v && line.take) change(takeOff(x, line.take)); else change(setLine(x, path, v));

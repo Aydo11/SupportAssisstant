@@ -7,7 +7,7 @@ import { makePdf } from "/pdfwrite.js";
 import { makeZip } from "/zipwrite.js";
 import { WHEN, packFields, specsFor, fieldsOf, parseWording, fillWording, formProblem, isHead, showValue, wantsMore, NO_WORDING, YN_ROW } from "/provforms.js";
 import { openAgree } from "/agreeview.js";
-import { adviceFor, adviceHtml } from "/advice.js";
+import { worryCard } from "/worrycard.js";
 import { ukUtterance } from "/stt.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -210,21 +210,10 @@ export async function provFormPage(app, { api, r, code, toast, head, signal, man
 
   // ---------- An incident may be a safeguarding matter: the same red card and the same route to the manager as in a session ----------
   const sg = $("#pf-sg");
-  let hid = "", services = [];
-  const worry = () => { const all = spec.worry.map((k) => D.v[k] ?? "").join(" "), a = all === hid ? null : (all.match(/[\s\S]{1,500}(\s|$)/g) ?? []).map((t) => adviceFor(t, services)).find((x) => x?.serious); if (sg.querySelector("#pf-worry")) return; sg.innerHTML = a ? adviceHtml(a) : ""; sg.querySelector('[data-adv="more"]')?.remove(); /* asks the AI: never from a form */ };
   if (spec.worry) {
-    page.addEventListener("change", (e) => spec.worry.includes(e.target.dataset.k) && worry());
-    worry();
-    api("/api/services").then((x) => { services = x.services ?? []; worry(); }).catch(() => {}); // no signal: the card shows without them
-    sg.addEventListener("click", async (e) => {
-      const k = e.target.closest("[data-adv]")?.dataset.adv;
-      if (k === "ok") { hid = spec.worry.map((x) => D.v[x] ?? "").join(" "); sg.innerHTML = ""; }
-      if (k === "worry") { e.target.closest("[data-adv]").hidden = true; sg.insertAdjacentHTML("beforeend", `<div class="card stack" id="pf-worry"><label for="pf-w">What is the concern? Say what you saw or heard.</label><textarea id="pf-w" rows="3"></textarea><div class="muted">This goes to the top of your manager's list straight away, with your name and the time. It cannot be deleted.</div><button type="button" class="btn" id="pf-w-send">Send to my manager</button></div>`); sg.querySelector("#pf-w").focus(); }
-      if (e.target.id === "pf-w-send") {
-        const t = sg.querySelector("#pf-w").value.trim(); if (!t) return sg.querySelector("#pf-w").focus();
-        try { await api("/api/concern", { id: r.id, text: t }); sg.querySelector("#pf-worry").innerHTML = "<b>Sent to your manager.</b>"; toast("Concern sent to your manager"); } catch (err) { toast(err.offline ? "No signal: phone your manager or on-call now." : err.message); }
-      }
-    });
+    const w = worryCard(sg, { text: () => spec.worry.map((k) => D.v[k] ?? "").join(" "), r, api, toast });
+    page.addEventListener("change", (e) => spec.worry.includes(e.target.dataset.k) && w.check());
+    w.check();
   }
 
   // ---------- Sign, complete or make the letter ----------
