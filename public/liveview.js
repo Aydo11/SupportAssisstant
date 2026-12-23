@@ -348,6 +348,18 @@ export function livePage(app, ctx) {
   // The box for what happened. On "How did it go?" it comes after the six buttons; today's focus asks its own question when one is tapped.
   const didBox = (t, n, y) => `<div class="sn-did" data-nokeep data-no-boxai><label class="label" for="sn-did">${y.k === "went" ? "Anything to add?" : "What happened?"} <span class="muted">(optional)</span></label>
         <div class="lv-in"><textarea id="sn-did" rows="2" placeholder="${y.k === "went" ? "Type it, or tap the microphone" : "Tap the words that are true, type, or speak"}">${esc(L.did?.[t.i]?.[n.at] ?? "")}</textarea>${micBtn("sn-did", "Say what happened")}</div>${y.k === "went" ? "" /* the six buttons say the same */ : chipsHtml(phrasesFor(y.now, first), "sn-did", L.did?.[t.i]?.[n.at])}</div>`;
+  // The tools for this step, where they are needed: the shared activities that fit today's focus, its worksheet, a clip and big words.
+  // A private topic keeps its plain name here too: the resident may be looking at this screen.
+  const fits = (text) => Object.keys(FLOWS).filter((k) => FLOWS[k].words.test(text));
+  const flowsHere = (x) => [...new Set([...fits(focusText), ...fits(x.title ?? "")])];
+  const stepTools = (t, x) => { const all = actHere(t) ? flowsHere(x) : [], tool = (attrs, ico, title, line, more) => `<button type="button" class="sn-tool${more ? " more" : ""}" ${attrs}>${ico}<span><b>${esc(title)}</b><small>${esc(line)}</small></span></button>`;
+    const sheets = mats.filter((m) => m.step === t.i);
+    const list = [...all.slice(0, 2).map((k, i) => tool(`data-tool-flow="${esc(k)}"`, icon("person", 20), FLOWS[k].private ? FLOWS[k].discreet ?? "A private check-in" : FLOWS[k].title, "Do it together on screen", i > 0)),
+      ...sheets.slice(0, 1).map((m) => tool(`data-mat="${esc(m.id)}"`, icon("list", 20), m.name, "Worksheet to fill in")),
+      actHere(t) && vids.length ? tool('id="lv-watch" aria-haspopup="dialog"', `<span class="sn-play" aria-hidden="true">▶</span>`, "Watch a short video", "Then try it together", sheets.length > 0) : "",
+      x.show || x.showOther ? tool('id="lv-show-btn"', EYE, `Show ${first}`, "This step in big words") : "",
+      tool("data-tools-all aria-haspopup=\"dialog\"", icon("more", 20), "All tools", "Everything you can use")].filter(Boolean);
+    return `<section class="sn-tools" aria-labelledby="sn-tools-h"><h2 class="label" id="sn-tools-h">Tools to use with ${esc(first)}</h2><div class="sn-toolrow">${list.join("")}</div></section>`; };
   const navCard = (t, x, { svcBox }) => {
     const n = nav(t), y = n.turn, ok = navDone(y, L, t.i), all = ofStage(t).filter((z) => z.kind === "step");
     return `<div class="sn"><div class="sn-now">
@@ -356,7 +368,7 @@ export function livePage(app, ctx) {
         <h1 id="lv-h" tabindex="-1">${esc(y.now)}</h1>
         ${y.k === "went" ? `<p class="sn-sub">${esc(x.title)}</p>` : ""}${y.say ? `<p class="sn-say"><span>What to say</span>${esc(y.say)}</p>` : ""}${y.sub ? `<p class="sn-sub">${esc(y.sub)}</p>` : ""}${y.help ? `<p class="sn-tip${y.k === "say" ? " sn-why" : ""}"><b>${y.help[0]}</b> ${esc(y.help[1])}</p>` : ""}
         ${y.k === "do" && ok ? `<button type="button" class="sn-undo" data-nav-undo>${small("done", 18)} Done. Undo</button>` : ""}</div>
-      ${y.k === "went" ? "" /* drawn under the six buttons (didBox) */ : didBox(t, n, y)}
+      ${y.k === "went" ? "" /* drawn under the six buttons (didBox) */ : stepTools(t, x) + didBox(t, n, y)}
       ${n.then ? `<p class="sn-then">${icon("chevron", 18)}<span>Then: <b>${esc(n.then.now)}</b></span></p>` : ""}
       <ol class="sn-list" aria-label="Every part of this step">${n.turns.map((z, k) => `<li class="${navDone(z, L, t.i) || (z.k === "say" && n.at > 0) ? "ok" : ""}${k === n.at ? " here" : ""}"><button type="button" data-nav="${k}"${k === n.at ? ' aria-current="step"' : ""}><span class="sn-dot" aria-hidden="true">${navDone(z, L, t.i) || (z.k === "say" && n.at > 0) ? "✓" : k + 1}</span>${esc(z.now)}</button></li>`).join("")}</ol></div>
       ${y.k !== "went" && svcBox ? fold(`${esc(svcOf(x).name)}: contact details`, svcBox) : ""}
@@ -372,9 +384,7 @@ export function livePage(app, ctx) {
       <div id="lv-help-tip"></div>
       ${x.why ? `<p><b>Why this matters</b> ${esc(x.why)}</p>` : ""}
       ${big("data-ai-on", SPARK, "Ask the AI")}
-      ${mats.filter((m) => m.step === t.i).map((m) => big(`data-mat="${esc(m.id)}"`, icon("list", 20), `Worksheet: ${esc(m.name)}`)).join("")}
-      ${actHere(t) && vids.length ? big('id="lv-watch" aria-haspopup="dialog"', `<span aria-hidden="true">▶</span>`, "Watch a short video") : ""}
-      ${x.show || x.showOther ? big('id="lv-show-btn"', EYE, `Show ${esc(first)} in big words`) : ""}
+      ${nv.last ? stepTools(t, x) : "" /* they are on the step itself until then */}
       ${x.link === "plan" ? `<a class="btn ghost big-btn" href="#/residents/${esc(r.id)}/plan">${icon("map", 20)} <span>Open the plan and risks</span></a>` : ""}
       ${actHere(t) && !(nv.last && actOn()) ? actBox() : ""}
       ${stepHelp.trim() ? `<div>${stepHelp}</div>` : ""}
@@ -552,6 +562,8 @@ export function livePage(app, ctx) {
     body.querySelector("[data-skip-stage]")?.addEventListener("click", () => { const n = tasks.findIndex((x, k) => k > L.at && stageOf(x) !== stageOf(t)); if (n >= 0) jump(n); });
     wireTaps(t);
     if (actHere(t)) wireAct();
+    body.querySelectorAll("[data-tool-flow]").forEach((b) => (b.onclick = () => afterMic(() => openAct(b.dataset.toolFlow))));
+    body.querySelector("[data-tools-all]")?.addEventListener("click", () => afterMic(showTools));
     body.querySelectorAll("[data-mat]").forEach((b) => (b.onclick = () => openMat(b.dataset.mat)));
   };
   // The shared activity (activityview.js): its screen, and the worker's own part on this screen. Services only from the directory.
@@ -561,7 +573,7 @@ export function livePage(app, ctx) {
   const openAct = async (flow) => {
     if (!dirSvcs) { try { dirSvcs = pickServices((await api("/api/services")).services ?? [], "drugs", "Birmingham", 5); } catch { dirSvcs = []; } } // no signal: the guide's own picks
     const services = [...(g?.services ?? []).filter((s) => !s.topics || s.topics.includes("drugs")), ...dirSvcs].filter((s, i, all) => all.findIndex((x) => x.id === s.id) === i);
-    voice.dock(openActivity(root, { L, saved, first, me, r, toast, services, flow, onClose: () => { voice.dock(null); if (!L.end) { drawTask(false); refocus("[data-act-open]"); } } })); };
+    voice.dock(openActivity(root, { L, saved, first, me, r, toast, services, flow, onClose: () => { voice.dock(null); if (!L.end) { drawTask(false); refocus(flow ? `[data-tool-flow="${flow}"]` : "[data-act-open]"); } } })); };
   // Watch and try (watchview.js): after the clip, the matching real task on the shared activity screen (or its sheet).
   const watch = (id) => openWatch(root, { L, saved, first, list: vids, id, toast,
     onReal: (v) => { const m = mats.find((x) => x.kind === v.then.material); if (FLOWS[v.then.flow]) openAct(v.then.flow); else if (m) openMat(m.id); },
@@ -637,17 +649,21 @@ export function livePage(app, ctx) {
       onFilled: (name) => api("/api/materials", { id: r.id, op: "fill", materialId: id, fill: saved.matFill?.[key] ?? {}, done: true, proof: name })
         .then(() => toast("It is now Completed on their Materials tab.")).catch(() => toast("The filled copy is in Proofs. Their Materials tab updates when you have signal.")) })
       .addEventListener("close", () => $("#lv-mats")?.focus()); };
-  $("#lv-mats")?.addEventListener("click", () => {
-    listDlg.innerHTML = `<div class="stack lv-sheet-in"><div class="row between"><h2 id="lv-th">Materials (${matN})</h2><button type="button" class="icon-btn" data-x aria-label="Close">${icon("close")}</button></div>
-      <div class="muted">Clips and sheets to use with ${esc(first)} today. Tap one to open it.</div>
+  const flowRow = (k) => `<li class="none"><button type="button" data-open-flow="${esc(k)}"><span class="lv-tick">${icon("person", 18)}</span><span><b>${esc(FLOWS[k].title)}</b><span class="muted lv-st">${esc(FLOWS[k].short)}${FLOWS[k].private ? " · private" : ""}</span></span></button></li>`;
+  const showTools = () => { const t = tasks[L.at], here = flowsHere(t.kind === "step" ? steps[t.i] : {}), rest = Object.keys(FLOWS).filter((k) => !here.includes(k)).sort((a, b) => FLOWS[a].title.localeCompare(FLOWS[b].title));
+    listDlg.innerHTML = `<div class="stack lv-sheet-in"><div class="row between"><h2 id="lv-th">Tools and materials</h2><button type="button" class="icon-btn" data-x aria-label="Close">${icon("close")}</button></div>
+      <div class="muted">Everything you can use with ${esc(first)} today. Tap one to open it.</div>
+      ${here.length ? `<h3>Do it together on screen</h3><ul class="lv-list lv-tasklist">${here.map(flowRow).join("")}</ul>` : ""}
       ${kept.length ? `<h3>Saved for ${esc(first)}</h3><ul class="lv-list lv-tasklist">${kept.map((m) => { const v = m.versions.at(-1); return `<li class="${v.done ? "done" : "none"}"><button type="button" data-open-kept="${esc(m.id)}"><span class="lv-tick">${v.done ? small("done") : icon("list", 18)}</span><span><b>${esc(v.sheet.title)}</b><span class="muted lv-st">${esc(m.name)} · ${v.done ? "completed" : "draft"}${v.sheet.source === "ai" ? " · AI-made, check before use" : ""}</span></span></button></li>`; }).join("")}</ul>` : ""}
-      ${vids.length ? `<h3>Watch and try</h3><ul class="lv-list lv-tasklist">${vids.map((v) => `<li class="none"><button type="button" data-open-vid="${esc(v.id)}"><span class="lv-tick">▶</span><span><b>${esc(v.title)}</b><span class="muted lv-st">About ${v.minutes} min, then: ${esc(v.then.label)}${v.private ? " · private" : ""}</span></span></button></li>`).join("")}</ul>` : ""}${mats.length && (vids.length || kept.length) ? "<h3>Sheets for today</h3>" : ""}
-      <ul class="lv-list lv-tasklist">${mats.map((m) => `<li class="${L.proof?.[m.step] ? "done" : "none"}"><button type="button" data-open-mat="${esc(m.id)}"><span class="lv-tick">${L.proof?.[m.step] ? small("done") : icon("list", 18)}</span><span><b>${esc(m.name)}</b><span class="muted lv-st">For: ${esc(steps[m.step]?.title ?? "today")}${L.proof?.[m.step] ? " · filled-in copy saved" : ""}</span></span></button></li>`).join("")}</ul></div>`;
-    listDlg.showModal(); listDlg.querySelector("[data-open-kept], [data-open-vid], [data-open-mat]")?.focus();
-  });
+      ${vids.length ? `<h3>Watch and try</h3><ul class="lv-list lv-tasklist">${vids.map((v) => `<li class="none"><button type="button" data-open-vid="${esc(v.id)}"><span class="lv-tick">▶</span><span><b>${esc(v.title)}</b><span class="muted lv-st">About ${v.minutes} min, then: ${esc(v.then.label)}${v.private ? " · private" : ""}</span></span></button></li>`).join("")}</ul>` : ""}${mats.length ? "<h3>Sheets for today</h3>" : ""}
+      <ul class="lv-list lv-tasklist">${mats.map((m) => `<li class="${L.proof?.[m.step] ? "done" : "none"}"><button type="button" data-open-mat="${esc(m.id)}"><span class="lv-tick">${L.proof?.[m.step] ? small("done") : icon("list", 18)}</span><span><b>${esc(m.name)}</b><span class="muted lv-st">For: ${esc(steps[m.step]?.title ?? "today")}${L.proof?.[m.step] ? " · filled-in copy saved" : ""}</span></span></button></li>`).join("")}</ul>
+      <details class="lv-more-tools"><summary>${here.length ? "More tools" : "Tools to do together on screen"} (${rest.length})</summary><ul class="lv-list lv-tasklist">${rest.map(flowRow).join("")}</ul></details></div>`;
+    listDlg.showModal(); listDlg.querySelector("[data-open-flow], [data-open-kept], [data-open-vid], [data-open-mat]")?.focus(); };
+  $("#lv-mats")?.addEventListener("click", showTools);
   // The checklist: every task and how it stands; tap one to go to it.
   const listDlg = $("#lv-tasks");
   listDlg.addEventListener("click", (e) => { if (e.target.closest("[data-x]") || e.target === listDlg) listDlg.close(); const b = e.target.closest("[data-go]"); if (b) { listDlg.close(); jump(+b.dataset.go); }
+    const fb = e.target.closest("[data-open-flow]"); if (fb) { listDlg.close(); openAct(fb.dataset.openFlow); }
     const mb = e.target.closest("[data-open-mat]"); if (mb) { listDlg.close(); openMat(mb.dataset.openMat); }
     const kb = e.target.closest("[data-open-kept]"); if (kb) { listDlg.close(); openKept(kb.dataset.openKept); }
     const vb = e.target.closest("[data-open-vid]"); if (vb) { listDlg.close(); watch(vb.dataset.openVid); } });

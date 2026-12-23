@@ -34,3 +34,9 @@ test("nothing is chosen for the worker, and the screen stops at an empty gap", (
   assert.match(chipsHtml(["A <b>"], "x"), /A &lt;b&gt;/);
   assert.match(readFileSync(new URL("./public/liveview.js", import.meta.url), "utf8"), /if \(gapIn\("#sn-did"\)\) return/);
 });
+
+test("listening and waiting read as things that happened, not as orders", () => {
+  assert.equal(phrasesFor("Ask the question, then wait.", "Robin")[0], "I asked the question, then waited");
+  assert.equal(phrasesFor("Listen, and let them lead.", "Robin")[0], "I listened, and let them lead");
+  assert.equal(phrasesFor("Listen, and let them lead.", "Robin")[1], `Robin told me that ${GAP}`);
+});
