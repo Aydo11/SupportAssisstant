@@ -311,7 +311,7 @@ function mockSteps(ctx) {
   return [
     ...(outcome ? [{ text: `Check with ${name} how this went: ${outcome}`, due: "", who: worker, whoKind: "worker", basis: outcome }] : []),
     ...(words ? [{ text: `${name} to bring any letters about this to the next session`, due: "", who: name, whoKind: "resident", basis: words }] : []),
-    ...(did ? [{ text: `Carry on together at the next session: ${did}`, due: "", who: `${name} and ${worker}`, whoKind: "resident", basis: did }] : []),
+    ...(did && !/didn['’]?t want|did not want|said no|refus/i.test(did) ? [{ text: `Carry on together at the next session: ${did}`, due: "", who: `${name} and ${worker}`, whoKind: "resident", basis: did }] : []),
   ];
 }
 // A concern raised in the app (POST /api/concern) on the session day: the one thing the note may say was done about it.

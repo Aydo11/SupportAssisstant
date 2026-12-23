@@ -14,7 +14,8 @@ export const SAFE_FIRST = "This may be a safeguarding concern. Tell your manager
 export function debriefFacts(r) {
   const last = sessions(r).filter((s) => s.type !== "Missed").sort((a, b) => a.date.localeCompare(b.date)).at(-1) ?? null, note = last && (r.notes ?? []).find((n) => n.id === last.id);
   const got = dot(note?.barriers), didnt = carried(r).filter((c) => c.didnt).slice(0, 3), no = refusedTopics(r).slice(0, 3);
-  return { last, note, didnt, no, lines: !last ? [] : [`The last signed session was on ${day(last.date)}.`, ...(got && !/^none$/i.test(got) ? [`Got in the way: ${got}.`] : []),
+  const open = (r.flags ?? []).some((f) => f.source === "concern" && f.status === "open"), refused = last ? stepEvents(r).filter((e) => e.noteId === last.id && e.how === "declined").slice(0, 2) : [];
+  return { last, note, didnt, no, lines: !last ? [] : [...(open || note?.safeguarding === "concern" ? ["A safeguarding concern was raised. Ask your manager what happens next, before the visit."] : []), `The last signed session was on ${day(last.date)}.`, ...refused.map((e) => `Said no to: ${dot(e.text)}.`), ...(got && !/^none$/i.test(got) ? [`Got in the way: ${got}.`] : []),
     ...didnt.map((c) => `"${dot(c.step)}": ${dot(c.didnt)}.`), ...no.map((x) => `Did not want to talk about ${dot(x.text)}.`)] };
 }
 // Was the last signed visit a hard one? Something got in the way, a step did not work or was refused, or it felt bad to them.

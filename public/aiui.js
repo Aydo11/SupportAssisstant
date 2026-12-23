@@ -79,7 +79,7 @@ export function wireAsks(root, rewrite) {
 
 // The first time a worker taps any AI button: a short, plain explainer, once per person on this device. Then the tap goes on.
 export const AI_INTRO = ["The AI can be wrong.", "It only uses what you tell it.", "Check every line.", "You sign it, not the AI."];
-export const AI_TRIGGERS = ".ai-box-btn, [data-el], [data-el-all], .asst-fab, .lv-ai, #fix-all, [data-ai], #gq-ai, #tell-go, #go";
+export const AI_TRIGGERS = ".ai-box-btn, [data-el], [data-el-all], .asst-fab, .lv-ai, #fix-all, [data-ai], [data-ai-on], [data-ai-help], [data-ask-ai], #gq-ai, #tell-go, #go";
 const key = () => `aiIntro:${who().name}`;
 // Shows the explainer now if this worker has not seen it. then(): after Got it. false when it is not shown.
 export function aiIntroNow(then = () => {}) {

@@ -355,7 +355,7 @@ function flags(r) {
   for (const x of reviewQuarters(r, isoToday()).filter((x) => x.status === "due" || x.status === "overdue")) out.push(`Quarter ${x.q} review ${x.status === "overdue" ? "overdue" : "due"} ${nice(x.due)}: do it with ${first(r)} on the review screen (open Q${x.q} under Quarters).`);
   return out;
 }
-const flagCard = (r) => { const f = r.archived ? [] : flags(r); return f.length ? `<div class="card warn"><div class="label">Flags</div>${f.map((x) => `<div>• ${esc(x)}</div>`).join("")}</div>` : ""; };
+const flagCard = (r) => { const f = attention(r); /* overdue reviews are one line here: each is listed in the check above */ return f.length ? `<div class="card warn"><div class="label">Flags</div>${f.map((x) => `<div>• ${esc(x)}</div>`).join("")}</div>` : ""; };
 
 function progress(r) {
   const start = r.baseline ?? r.risks, today = dayFor(r);
@@ -1117,7 +1117,7 @@ async function prep(id, choice) {
   const list = (items, key) => items.map((x, i) => `<label class="check"><input type="checkbox" name="ck-${key}${i}" value="1"><span><b>${esc(x.title)}</b><br><span class="muted">${esc(x.why)}</span></span></label>`).join("");
   // Who, the one focus, a short handover from last time, did last time's step happen, the questions, Start. Everything else is behind More.
   const wk = r.roadmap?.weeks.find((w) => w.week === thisWeek(r)), last = sessions(r).filter((s) => s.kind === "support").at(-1), focus = p.mainFocus;
-  const fl = r.archived ? [] : flags(r);
+  const fl = attention(r);
   // Laid out as the approved mockup (mockups/redesign/visit.html, ready-phone and ready-laptop); everything else is folded under More before you go.
   const today = isoToday(), dl = (d, o) => new Date(d).toLocaleDateString("en-GB", o), fn = esc(first(r)), qs = readyQuestions(openItems(r), p.questions, ASK_MAX, first(r));
   const own = todayFocus(r).custom?.risk, risks = [...r.risks].sort((a, b) => (b.name === own) - (a.name === own) || b.score - a.score), lvl = (k) => (k.score >= 7 ? ["red", "High"] : k.score >= 4 ? ["amber", "Medium"] : ["green", "Low"]);
@@ -2054,6 +2054,8 @@ async function session(id, step = "") {
       sec(k).querySelector("[data-state]").textContent = st.label;
       sec(k).dataset.state = st.kind;
     }
+    const soft = SCREENS.filter((k) => sec(k).dataset.state === "needed"); // not stopping the note, but still marked Needed below: say so, never "everything is here"
+    if (!left.length && soft.length) $("#left").innerHTML = `<div class="label">One more thing makes this note stronger</div><button type="button" class="gap-ask" data-gap-go="${soft[0]}"><b>${esc(sec(soft[0]).querySelector("[data-need]").textContent.replace(/^Needed: /, ""))}</b><span class="muted"> Go to the box</span></button>`;
     // An optional fold opens by itself when it has something in it (from the draft or the recap), so nothing is checked unseen.
     app.querySelectorAll("details.add-more").forEach((d) => { if (d.querySelector(".tell-mark") || ticked("felt").length && d.dataset.more === "felt" || v("#feltw") && d.dataset.more === "felt"
       || /^idea\d$/.test(d.dataset.more) && d.querySelector("input:checked")) d.open = true; });
@@ -2067,7 +2069,7 @@ async function session(id, step = "") {
     $("#go").textContent = goLabel(nextMove({ recap: v("#tell"), told: saved.told ?? "", toCheck, left, offline }), written);
     $("#wr-path").innerHTML = pathSteps({ recap: v("#tell"), told: saved.told ?? "", toCheck, left: left.length, written }).map((s) => `<li class="wr-step" data-state="${s.state}"${s.state === "now" ? ' aria-current="step"' : ""}><span class="wr-n" aria-hidden="true">${s.state === "done" ? "✓" : s.n}</span><span>${esc(s.text)}${s.state === "done" ? '<span class="sr"> (done)</span>' : ""}</span></li>`).join("");
     placeParts(!!(saved.told || saved.asked || written));
-    if (!left.length && /still needed/.test($("#wr-say").textContent)) $("#wr-say").textContent = "Everything needed is here. Tap Write my note.";
+    if (!left.length && /still needed/.test($("#wr-say").textContent)) $("#wr-say").textContent = "You can tap Write my note.";
     return left;
   };
   // In each section: Needed and Check this parts first (open once the recap is read or asked about), done ones under
@@ -2446,7 +2448,7 @@ async function signPart(id) {
       const { crmSummary, rms, planUpdate, noteId } = await api("/api/approve", { id, signedBy: sessionStorage.getItem("draftWorker") || user().name, tenantSig: tenantSig(), ...(host.querySelector("#nv-date")?.value && { book: { date: host.querySelector("#nv-date").value, time: host.querySelector("#nv-time").value } }), readBack: rb.ok ? { ok: true } : rb.change ? { change: rb.change, fixed: !!rb.fixed } : null });
       sessionStorage.removeItem(rbKey);
       dropDraft(id);
-      app.dataset.view = ""; app.oninput = app.onchange = null; app.pageOff?.abort(); app.signState = null;
+      app.dataset.view = ""; app.oninput = app.onchange = null; app.pageOff?.abort(); app.signState = app.pageState = null;
       // Done (mockups/session, direction A): signed and when, what happens next, the records summary to copy, then next week's Get ready.
       const at = new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }), fn = esc(r.name.split(" ")[0]);
       app.innerHTML = `<div class="done-page"><div class="done-card"><svg class="done-tick" width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" pathLength="1"/><path d="M7 12.5l3.2 3L17 9" pathLength="1"/></svg><h2 tabindex="-1">Note signed</h2><div class="muted">Signed at ${at}${r.session ? ` · ${esc(signClock(r.session.startedAt, new Date(), r.session.signWithinMins)?.state === "over" ? "after the time to sign" : "on time")}` : ""}</div></div>

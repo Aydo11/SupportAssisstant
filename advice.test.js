@@ -45,7 +45,7 @@ test("worth-asking phrases get the matching advice and question", () => {
     assert.equal(a.serious, false, t);
     assert.ok(a.why && a.todo.length >= 1 && a.todo.length <= 2, t);
     assert.match(a.todo.join(" "), ask, t);
-    assert.doesNotMatch(adviceHtml(a), /lv-adv red|data-adv="worry"/);
+    assert.doesNotMatch(adviceHtml(a), id === "money-taken" ? /lv-adv red/ : /lv-adv red|data-adv="worry"/); // money gone missing: a Tell my manager button, not a red card
   }
 });
 

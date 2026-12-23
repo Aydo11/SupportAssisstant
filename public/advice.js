@@ -62,7 +62,7 @@ export function adviceFor(text, services = []) {
   const flags = patternFlags(text, { hasProof: true }), sg = flags.some((f) => f.rule === "safeguarding-word"), sign = flags.find((f) => f.rule === "warning-sign");
   const row = ADVICE.find((a) => a.words.test(text) || (a.id === "self-harm" && flags.some((f) => f.area === "Self-harm and suicide")));
   if (!row && !sg && !sign) return null;
-  const a = sg && !row?.serious ? SERIOUS : row ?? SIGN, serious = !!(sg || a.serious);
+  const a = sg && !row?.serious && row?.id !== "money-taken" /* its own questions fit better */ ? SERIOUS : row ?? SIGN, serious = !!(sg || a.serious);
   // The "Worth asking" question first when there is one (not on a red card: there the row's own words lead).
   const worth = sign && !serious ? `Ask: ${sign.reason.replace(/^Worth asking:\s*/, "")}` : "";
   const todo = [worth || a.ask, a.act].filter(Boolean).slice(0, 2);
@@ -82,7 +82,7 @@ export function adviceHtml(a) {
     <div class="lv-lbl">Ask or do now</div><ul class="lv-adv-do">${a.todo.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
     ${a.steps ? `<p class="lv-adv-steps">${esc(a.steps)} If you are worried, tell your manager.</p>` : ""}
     <div class="lv-lbl">Who can help</div>${a.services.length ? `<ul class="lv-adv-svc">${a.services.map(svc).join("")}</ul>` : '<p class="muted">Nothing for this in the Services directory yet. Ask your manager to add the local one.</p>'}
-    <div class="lv-adv-row">${a.serious ? '<button type="button" class="btn lv-adv-worry" data-adv="worry">Worried? Tell my manager</button>' : ""}
+    <div class="lv-adv-row">${a.serious || a.id === "money-taken" ? '<button type="button" class="btn lv-adv-worry" data-adv="worry">Worried? Tell my manager</button>' : ""}
       <button type="button" class="btn ghost" data-adv="more">Ask for more</button><button type="button" class="btn quiet" data-adv="ok">Got it</button></div></section>`;
 }
 

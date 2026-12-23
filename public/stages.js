@@ -35,7 +35,7 @@ export function taskStage(t, tasks) {
   return "focus";
 }
 // Tasks in stage order (stable within a stage).
-export const byStage = (tasks) => tasks.map((t, k) => ({ t, k, s: stageAt(taskStage(t, tasks)) })).sort((a, b) => a.s - b.s || a.k - b.k).map((x) => x.t);
+export const byStage = (tasks) => tasks.map((t, k) => ({ t, k, s: stageAt(taskStage(t, tasks)) + (t.kind === "safe" ? 0.5 : 0) /* after how it felt, so the worker answers it having heard everything */ })).sort((a, b) => a.s - b.s || a.k - b.k).map((x) => x.t);
 
 // Old links land on the right stage: the write-up's parts are in stage 6; "check" and "sign" are stages 7 and 8.
 const PART_TABS = ["did", "rdid", "how", "say", "seem", "safe", "proof", "next", "visit", "q", "presented", "result", "write"];

@@ -51,7 +51,7 @@ test("what people typed cannot add code to the page", () => {
   assert.doesNotMatch(html, /<img|<b>x/);
 });
 
-test("the time comes first in the header line", () => assert.equal(whenLine(tasks[1], tasks, 12, 78), "12 min in, 78 left · Check in, 1 of 1"));
+test("where the visit is comes first in the header line, then the time", () => assert.equal(whenLine(tasks[1], tasks, 12), "Check in · 12 min in"));
 
 test("a retelling is not their exact words: shown, but not ready", () => {
   const p = parts({}, { q0: "He said it went ok" });
