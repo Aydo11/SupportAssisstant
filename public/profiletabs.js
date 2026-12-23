@@ -14,7 +14,7 @@ export function groupsFor(role) {
     { key: "plan", label: "Plan & risks", sections: ["plan"] },
     { key: "files", label: "Files", sections: ["files"] },
     ...(role === "agent" ? [] : [{ key: "materials", label: "Materials", sections: ["materials", "mat-drafts", "mat-done"] }]), // sheets to use with them: the library, drafts, completed
-    { key: "assistant", label: "Assistant", sections: ["assistant"] },
+    { key: "assistant", label: "Ask the AI", sections: ["assistant"] },
     ...(AUDIT_FIRST.includes(role) ? [{ key: "audit", label: "Audit", sections: ["audit"] }] : []),
     { key: "more", label: "More", sections: more },
   ];

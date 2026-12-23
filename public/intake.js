@@ -25,13 +25,13 @@ export function intakePage(app, { api, esc, icon, toast, user, loadProps, occ, r
   const blocked = () => (st.res?.problems ?? []).filter((p) => p.level === "block");
 
   const views = {
-    1: () => `<div class="muted">Add the signed needs assessment, risk assessment and support plan, from any provider. You don't need to say which is which: the assistant works it out from what each form says. A PDF or a photo of each page works: on a phone you can use the camera.</div>
+    1: () => `<div class="muted">Add the signed needs assessment, risk assessment and support plan, from any provider. You don't need to say which is which: the AI works it out from what each form says. A PDF or a photo of each page works: on a phone you can use the camera.</div>
       <div class="ik-slots">${st.files.map((f, i) => `<div class="ik-slot done"><span class="ik-pick"><span class="ik-tick" aria-hidden="true">${icon("check", 18)}</span><span><b>${esc(f.name)}</b></span></span>
         <button type="button" class="link-btn" data-remove="${i}" aria-label="Remove ${esc(f.name)}">Remove</button></div>`).join("")}
         ${st.files.length < MAX ? `<div class="ik-slot"><label class="ik-pick"><span class="ik-tick" aria-hidden="true"></span><span><b>${st.files.length ? "Add another form" : "Add forms"}</b><br><span class="muted">Tap to add PDFs or photos (up to ${MAX})</span></span>
         <input type="file" class="sr" multiple accept="application/pdf,image/*" id="ik-add" aria-label="Add forms"></label></div>` : ""}</div>
       <div class="actions"><button class="btn" id="ik-read"${st.files.length ? "" : " disabled"}>Read the forms</button></div>
-      <div class="card"><h2>No signed forms yet?</h2><div class="muted">Do a guided risk assessment with them instead. You answer set questions together, the assistant drafts the risk assessment, needs and support plan, and you check and sign them.</div><div class="actions"><a class="btn ghost" href="#/guided">Start a guided risk assessment</a></div></div>
+      <div class="card"><h2>No signed forms yet?</h2><div class="muted">Do a guided risk assessment with them instead. You answer set questions together, the AI drafts the risk assessment, needs and support plan, and you check and sign them.</div><div class="actions"><a class="btn ghost" href="#/guided">Start a guided risk assessment</a></div></div>
       <a href="#/add?manual=1${pre ? `&prop=${encodeURIComponent(pre)}` : ""}">No forms yet? Enter details by hand</a>`,
     2: () => `<div class="card busy" aria-busy="true"><div class="row"><div class="spin"></div><div><h2 role="status">Reading the forms…</h2><div class="muted">Names, dates, risk scores, plans and goals. You check everything next.</div></div></div>
       ${[92, 70, 84].map((w) => `<div class="skel"><div class="bar" style="width:22%"></div><div class="bar" style="width:${w}%"></div><div class="bar" style="width:${w - 24}%"></div></div>`).join("")}</div>`,

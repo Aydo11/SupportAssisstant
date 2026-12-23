@@ -387,11 +387,11 @@ function formsPanel(r) {
     <div class="label">Risks (${esc(codeOr("risk", r))})</div><div class="muted">Scores on another scale are turned into 1 to 10; the form's own score is shown in brackets.</div><table class="tbl"><tr><th>Area</th><th>Score</th><th>Battery</th><th>Plan</th></tr>${p.read.risks.map((k) => `<tr><td>${esc(k.name)}</td><td>${scoreCell(k)}</td><td>${k.score ? batt(k.score) : ""}</td><td>${esc(k.plan) || (k.score >= 5 ? "<b class=bad>None</b>" : "–")}</td></tr>`).join("")}</table>
     <div class="label">Goals (${esc(codeOr("plan", r))})</div>${p.read.goals.map((g) => `<div>• ${esc(g.text)} <span class="muted">(${esc(g.risk)})</span></div>`).join("") || `<div class="muted">None found.</div>`}
     <div class="actions"><button class="btn" id="use"${p.blocked ? " disabled" : ""}>${p.blocked ? "Wrong person: cannot be used" : "Use these risks and goals"}</button><button class="btn ghost" id="discard">Discard</button></div></div>`;
-  return `<div class="card"><h2>Upload signed forms</h2><div class="muted">At move-in and at every quarterly review: the ${esc(READ_TYPES.map((t) => lc(formLabel(t, r.formSet))).join(", "))}. Any provider's forms work: the assistant works out which is which from what each form says. A PDF or a clear photo, up to 10 MB each. You check everything before anything changes.</div>
+  return `<div class="card"><h2>Upload signed forms</h2><div class="muted">At move-in and at every quarterly review: the ${esc(READ_TYPES.map((t) => lc(formLabel(t, r.formSet))).join(", "))}. Any provider's forms work: the AI works out which is which from what each form says. A PDF or a clear photo, up to 10 MB each. You check everything before anything changes.</div>
     <div class="alert">Fictional residents only until the data protection check (DPIA) is signed off: uploaded forms are sent to the AI provider.</div>
     <label for="f-forms">Forms (up to 6)</label><input type="file" id="f-forms" multiple accept="application/pdf,image/png,image/jpeg">
     <button class="btn" id="read">Upload and read</button></div>
-  <div class="card"><h2>No forms, or time to review?</h2><div class="muted">Do a guided risk assessment with ${esc(r.name.split(" ")[0])}: set questions, then the assistant drafts the ${esc(READ_TYPES.map((t) => codeOr(t, r)).join(", "))} for you to check and sign. Signed forms start a new plan.</div><div class="actions"><a class="btn ghost" href="#/guided/${esc(r.id)}">Start a guided risk assessment</a></div></div>
+  <div class="card"><h2>No forms, or time to review?</h2><div class="muted">Do a guided risk assessment with ${esc(r.name.split(" ")[0])}: set questions, then the AI drafts the ${esc(READ_TYPES.map((t) => codeOr(t, r)).join(", "))} for you to check and sign. Signed forms start a new plan.</div><div class="actions"><a class="btn ghost" href="#/guided/${esc(r.id)}">Start a guided risk assessment</a></div></div>
   <div class="card"><h2>History</h2>${(r.assessments ?? []).length ? `<table class="tbl"><tr><th>Date</th><th>Forms</th><th>Risks</th><th>Goals</th><th>Problems</th></tr>${[...r.assessments].reverse().map((a) => `<tr><td>${esc(nice(a.date))}</td><td>${a.review ? `Quarter ${a.review} review` : a.guided ? `Guided risk assessment, signed by ${esc(a.guided.by)}` : a.files.map((f) => esc(f.code || typeName(savedType(f.kind) ?? "proof"))).join(", ")}</td><td>${a.risks.length}</td><td>${a.goals.length}</td><td>${a.problems}</td></tr>`).join("")}</table>` : `<div class="muted">No forms uploaded yet. The risks on file came from the move-in details.</div>`}</div>`;
 }
 function formsWire(r) {
@@ -473,7 +473,7 @@ function rmsWire(rms) {
   app.querySelectorAll("[data-copy]").forEach((b) => (b.onclick = async () => {
     const el = app.querySelector(`#${b.dataset.copy}`);
     try { await navigator.clipboard.writeText(el.value); b.textContent = "Copied"; }
-    catch { el.focus(); el.select(); b.textContent = "Selected: press Ctrl+C"; } // clipboard blocked: leave the text selected
+    catch { el.focus(); el.select(); b.textContent = document.execCommand("copy") ? "Copied" : "Selected: press Ctrl+C"; } // no clipboard on a plain http address: the older copy, else leave the text selected
   }));
 }
 
@@ -685,8 +685,8 @@ const PANELS = {
   plan: planPanel,
   sessions: sessionsPanel,
   actions: () => `<div id="todo" class="stack"></div>`,
-  assistant: (r) => `${canAssist() && !r.agentView ? `<div id="asst"></div>` : empty("The assistant is for staff who can read the notes.")}<div id="ask-slot"></div>
-    ${r.assistantEdits?.length ? `<details class="card"><summary><b>Changes made with the assistant</b> <span class="count">${r.assistantEdits.length}</span></summary><div class="muted">Each one was suggested by the assistant and applied by the person named.</div>
+  assistant: (r) => `${canAssist() && !r.agentView ? `<div id="asst"></div>` : empty("The AI is for staff who can read the notes.")}<div id="ask-slot"></div>
+    ${r.assistantEdits?.length ? `<details class="card"><summary><b>Changes made with the AI</b> <span class="count">${r.assistantEdits.length}</span></summary><div class="muted">Each one was suggested by the AI and applied by the person named.</div>
       ${[...r.assistantEdits].reverse().map((e) => `<div class="line"><div><b>${esc(e.what)}</b> <span class="muted">· applied by ${esc(e.by)} · ${esc(nice(e.at.slice(0, 10)))}</span></div><div class="muted">Before: ${esc(e.before || "(empty)")}</div><div>After: ${esc(e.after)}</div>${e.reason ? `<div class="muted">Reason: ${esc(e.reason)}</div>` : ""}</div>`).join("")}</details>` : ""}`,
   requests: (r) => requestsTab(r, user()),
   notes: (r) => (r.notes.length ? [...r.notes].reverse().map((n) => `<div class="card"><div class="row between"><div><b>${esc(nice(n.date))}</b> · ${esc(n.worker)}</div>
@@ -2452,6 +2452,7 @@ async function signPart(id) {
       // Done (mockups/session, direction A): signed and when, what happens next, the records summary to copy, then next week's Get ready.
       const at = new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }), fn = esc(r.name.split(" ")[0]);
       app.innerHTML = `<div class="done-page"><div class="done-card"><svg class="done-tick" width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" pathLength="1"/><path d="M7 12.5l3.2 3L17 9" pathLength="1"/></svg><h2 tabindex="-1">Note signed</h2><div class="muted">Signed at ${at}${r.session ? ` · ${esc(signClock(r.session.startedAt, new Date(), r.session.signWithinMins)?.state === "over" ? "after the time to sign" : "on time")}` : ""}</div></div>
+        ${rms ? `<section class="done-sec"><h3>Copy it into RMS</h3><div class="row"><button type="button" class="btn" data-copy="rms-all">Copy all for RMS</button><button type="button" class="btn ghost" id="rms-see">Copy box by box</button></div></section>` : ""}
         <section class="done-sec"><h3>What happens next</h3><ul class="done-list"><li>Your manager can see the note.</li><li>The next session's questions will be built from this note, for any worker.</li><li>Next steps you agreed are on ${fn}'s plan, with who and by when.</li><li>Signed notes are not changed. A fix is added as a LATE ENTRY, with who and when.</li></ul>
         ${canAssist() ? `<div id="done-offer"></div>` : ""}
         ${planUpdate ? `<div class="plan-upd">${icon("map", 16)} ${esc(planUpdate)} <a href="#/residents/${id}/plan">See the plan</a></div>` : ""}</section>
@@ -2462,6 +2463,7 @@ async function signPart(id) {
         ${rmsCard(rms)}
         <div class="vs-bar" role="group" aria-label="What next"><a class="btn quiet" href="#/today">Back to Today</a><p class="muted"></p><a class="btn vs-go" href="#/prep/${id}">Next week's Get ready ${icon("chevron", 20)}</a></div></div>`;
       rmsWire(rms);
+      if (rms) app.querySelector("#rms-see").onclick = () => app.querySelector(".card.rms").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth" });
       toast("Saved");
       app.querySelector(".done-card h2").focus();
       const rsFold = app.querySelector(".rs-fold"); // the note as signed, read back from the server; it is on the visit page too
@@ -2556,7 +2558,7 @@ async function dashboard() {
   ${over ? fold("dash-oversight", "Team oversight", over, { hint: "Every issue with filters, and each support worker" }) : fold("dash-flags", "Flags", flagRollup(residents) || `<div class="muted">No flags. Nothing needs a look.</div>`)}
   ${fold("dash-day", "Today's audit", `<div id="day-slot"></div>`, { hint: "Notes still to sign today" })}
   ${reqs ? fold("dash-requests", "Records requested", reqs) : ""}
-  ${canAssist() ? fold("dash-asst", "Assistant", `<div id="asst"></div>`, { hint: "Ask about anyone you can see" }) : ""}
+  ${canAssist() ? fold("dash-asst", "Ask the AI", `<div id="asst"></div>`, { hint: "Ask about anyone you can see" }) : ""}
   ${fold("dash-plan", "To-do, quick tools and calendar", `${plannerSlots("tools")}<div class="pl-grid">${plannerSlots("todo")}${plannerSlots("cal")}</div>`)}
   ${fold("dash-props", "Properties", propsTable, { count: properties.length })}
   ${fold("dash-quality", "Note quality", quality, { hint: `${scored} of ${d.notes} notes scored` })}
@@ -2695,7 +2697,7 @@ async function settingsPage() {
     <p class="muted" id="voice-what"></p>
     <div class="row"><button type="button" class="btn ghost" id="voice-get">Get the voice tool ready now</button></div><p class="muted" id="voice-state" role="status"></p></div>
   <div class="card"><h2>Help tips</h2><label class="check"><input type="checkbox" id="walk-nudge"${nudgesOn() ? " checked" : ""}><span>Help tips: a "Need a hand?" bubble if I stop on a session step for 2 minutes, and an idea line on session steps</span></label>
-    <h3 id="muse-set-h">Ideas from the assistant</h3><div class="muted">Short ideas as you work: an angle to try, a question to ask, something you could add. Only ideas: nothing is used until you tap Use. Saved for you on this device.</div>
+    <h3 id="muse-set-h">Ideas from the AI</h3><div class="muted">Short ideas as you work: an angle to try, a question to ask, something you could add. Only ideas: nothing is used until you tap Use. Saved for you on this device.</div>
     <div class="seg" role="group" aria-labelledby="muse-set-h">${MUSE_MODES.map(([k, l]) => `<button type="button" data-muse-set="${k}" aria-pressed="${museMode(localStorage.getItem(museKey(u.username)), matchMedia("(max-width:767px)").matches) === k}">${l}</button>`).join("")}</div></div></div></div></div>`;
   app.querySelectorAll("[data-look-set]").forEach((b) => (b.onclick = () => { setTalk(!!b.dataset.lookSet); app.querySelectorAll("[data-look-set]").forEach((x) => x.setAttribute("aria-pressed", x === b)); toast(`Session screen: ${b.textContent}`); }));
   app.querySelector("#walk-nudge").onchange = (e) => setNudges(e.target.checked);
@@ -3018,7 +3020,7 @@ async function welfare(id) {
   if (!r) return (location.hash = "#/");
   const agreed = openItems(r).filter((x) => x.due >= isoToday()).sort((a, b) => a.due.localeCompare(b.due))[0];
   const tapRow = ([k, label, opts, many]) => `<div class="wf-row" role="group" aria-labelledby="wft-${k}"><div class="wf-lab" id="wft-${k}">${esc(label)}</div><div class="choices taps">${opts.map((x) => (many ? tick(`t-${k}`, x) : choice(`t-${k}`, x, x))).join("")}</div></div>`;
-  app.innerHTML = `<div class="rc-page rc-form">${back(r)}${rcHead(`${esc(r.name)} · logged, not support`, "Welfare Check", { lede: `A quick check ${esc(first(r))} is safe and well. Logged, but not support. Tap what you saw or were told; skip what you didn't. The assistant writes it up from only your answers; you check it and sign.` })}
+  app.innerHTML = `<div class="rc-page rc-form">${back(r)}${rcHead(`${esc(r.name)} · logged, not support`, "Welfare Check", { lede: `A quick check ${esc(first(r))} is safe and well. Logged, but not support. Tap what you saw or were told; skip what you didn't. The AI writes it up from only your answers; you check it and sign.` })}
   <form id="wf" class="stack" novalidate>
     <details class="card fold wf-call" id="wf-call" open><summary><b>On a phone check (about 15 minutes), ask:</b></summary><ol>${CALL_QUESTIONS(first(r), agreed ? nice(agreed.due) : "").map((q) => `<li>${esc(q)}</li>`).join("")}</ol></details>
     <div class="card" role="group" aria-labelledby="wf-m"><div class="label" id="wf-m">How you checked on them</div><div class="choices">${["By Phone", "In Person", "Text Message", "Video"].map((x, i) => choice("mode", x, x, !i)).join("")}</div>

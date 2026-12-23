@@ -79,7 +79,7 @@ export function livePage(app, ctx) {
   // One standard screen (mockups/session, direction A): header with Worried? and the tools menu, one time line for the 90 minutes,
   // the task card with one main button, and a side rail (today's plan, quick tools, what's captured) beside it on wide screens, under it on phones.
   // The assistant is the first and biggest tool: easy to find, in the accent colour, with the spark.
-  const tools = `<button type="button" class="lv-cap lv-asst asst-btn" aria-label="Ask the assistant about this step">${SPARK}<span>Ask the assistant</span></button>
+  const tools = `<button type="button" class="lv-cap lv-asst asst-btn" aria-label="Ask the AI about this step">${SPARK}<span>Ask the AI</span></button>
       <button type="button" class="lv-cap lv-quote" data-cap="quote">${MIC}<span>Their words</span></button>
       <button type="button" class="lv-cap" data-photo>${icon("camera")}<span>Photo</span></button>
       <button type="button" class="lv-cap" data-upload>${icon("upload")}<span>Upload</span></button>
@@ -94,7 +94,7 @@ export function livePage(app, ctx) {
       <div class="grow lv-who"><div class="lv-name"><b>${esc(r.name)}</b></div><div class="muted lv-sub" id="lv-sub">${esc([tf.title, r.room].filter(Boolean).join(" · "))}</div><div class="draft-status muted" id="draft-status" role="status"></div></div>
       ${TALK ? `<button type="button" class="lv-cap lv-asst tk-asst" data-ai-on>${SPARK}<span>Ask the AI</span></button>` : ""}
       <button type="button" class="lv-cap lv-worry" data-cap="worry">${icon("warn")}<span>Worried?</span></button>
-      <details class="lv-more"><summary class="lv-more-btn" aria-label="Tools: ask the assistant, their words, photo, note, materials, guide, voice, skip to the write-up">${icon("more", 22)}<span>Tools</span></summary><div class="lv-more-menu">${TALK ? `<div id="lv-visit"></div>` : ""}
+      <details class="lv-more"><summary class="lv-more-btn" aria-label="Tools: ask the AI, their words, photo, note, materials, guide, voice, skip to the write-up">${icon("more", 22)}<span>Tools</span></summary><div class="lv-more-menu">${TALK ? `<div id="lv-visit"></div>` : ""}
         ${tools}
         ${matN ? `<button type="button" class="lv-mats" id="lv-mats" aria-haspopup="dialog" aria-label="Materials (${matN})">${icon("list", 18)}<span>Materials (${matN})</span></button>` : ""}
         <button type="button" data-open-guide>${icon("note")}<span>Guide for this stage</span></button>
@@ -842,7 +842,7 @@ export function livePage(app, ctx) {
     if (k === "more") { advLog("ask for more"); if (TALK) return askMode(true);
       // The Session helper opens with the words and the question typed in; the worker sends it (assistant.js).
       const shown = !dispatchEvent(new CustomEvent("asst-ask", { cancelable: true, detail: `"${cur.text}" How do I help with this?` }));
-      if (!shown) toast("The Session helper is not available here."); return; }
+      if (!shown) toast("The AI is not available here."); return; }
     if (k === "ok") { advLog("got it"); adv = aiAdv = null; aiSeq++; drawAdv(); $("#lv-h")?.focus({ preventScroll: true }); }
   });
 

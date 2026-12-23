@@ -30,12 +30,13 @@ export function inOrder(note, first) {
   const heads = noteHeadings(first), at = partsOf(note, first).filter((p) => p.heading).map((p) => heads.indexOf(p.heading));
   return at.length > 0 && at.every((n, i) => i === 0 || n > at[i - 1]);
 }
-// CRM summary: the same note, shorter. Each part keeps its first sentence and every sentence with their quoted words,
+// CRM summary: the same note, shorter. What was done, by whom, what came of it, safeguarding and next steps stay whole;
+// every other part keeps its first sentence and every sentence with their quoted words,
 // so nothing is in the CRM that is not in the full note.
 export function crmFrom(note, first) {
   return partsOf(note, first).filter((p) => p.heading).map(({ heading, text }) => {
     const s = text.match(/\S.*?[.!?]+["”]?(?=\s|$)|\S.*$/gm)?.map((x) => x.trim()) ?? [text];
-    const whole = /^(safeguarding|what came out of it|next steps?)/i.test(heading); // never cut short: "Jo asked. No concerns today." must not become "Jo asked."
+    const whole = /^(safeguarding|what (came out of it|we did together|changed\b.*|.+ did themselves)|next steps?)/i.test(heading); // never cut short: "Jo asked. No concerns today." must not become "Jo asked."
     const keep = whole ? s : s.filter((x, i) => i === 0 || /["“]/.test(x));
     return `${heading}: ${keep.join(" ")}`;
   }).join("\n\n");

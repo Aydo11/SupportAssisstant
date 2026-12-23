@@ -120,8 +120,8 @@ export const GUIDES = [
     "Tap Save safeguarding. Your manager is told straight away.",
     "If someone is in danger now, call 999 first.",
   ] },
-  { group: "worker", roles: WRITERS, title: "Use the assistant and the microphone", go: "#/residents/{r}/assistant", steps: [
-    "Tap Open the assistant (the star button), or the Assistant tab on a resident.",
+  { group: "worker", roles: WRITERS, title: "Use the AI and the microphone", go: "#/residents/{r}/assistant", steps: [
+    "Tap Ask the AI (the star button), or the Ask the AI tab on a resident.",
     "Tap a ready question, like What's overdue?, or type your own.",
     "To talk instead, tap the microphone and speak. Then tap Send.",
     "If it suggests a change, tap Apply or Not now.",
