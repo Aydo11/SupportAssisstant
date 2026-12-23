@@ -158,3 +158,10 @@ test("server (mock AI): POST /api/advise gives the fixed checked answer and logs
   assert.ok(mine.some((l) => l.outcome === "AI suggestion shown"));
   assert.doesNotMatch(JSON.stringify(mine), /missing again/); // never the tenant's words
 });
+
+test("a red safeguarding card nobody has acted on is still there after the phone reloads the page", () => {
+  const src = readFileSync(new URL("./public/liveview.js", import.meta.url), "utf8");
+  assert.match(src, /if \(a\?\.serious\) \{ L\.red = \{ text: adv\.text \}; store\(\); \}/, "kept with the visit when it shows");
+  assert.match(src, /if \(L\.red\) \{ const a = adviceFor\(L\.red\.text, dirAll\)/, "shown again when the page opens");
+  assert.equal(src.match(/clearAdv\(\);/g).length, 2, "only Got it and a sent concern take it away");
+});
