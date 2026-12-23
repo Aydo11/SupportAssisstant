@@ -1,7 +1,7 @@
 // AI-first routes: flags, edit by prompting, search, ask about a resident, weekly digest, and the append-only AI activity log.
 // Every AI reply is checked in code (public/aicore.js) before it is shown, and nothing is saved without the worker's OK.
 import { shapeFor, agentLine } from "./access.js";
-import { patternFlags, checkChange, cleanWho, forRole, keywordSearch, runFilter, digest, LOG_ROLES, FLAG_TYPES, datedQuotes, oldNoteDay } from "./public/aicore.js";
+import { patternFlags, worryLines, checkChange, cleanWho, forRole, keywordSearch, runFilter, digest, LOG_ROLES, FLAG_TYPES, datedQuotes, oldNoteDay } from "./public/aicore.js";
 import { itemsFor } from "./public/oversight.js";
 import { openItems, sinceContact, sessions, shortDate } from "./public/timeline.js";
 import { FOLDERS, folderName, withEvents } from "./public/filemeta.js";
@@ -110,6 +110,13 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
         seen.add(f.rule + f.match);
         state(r.id).flags.push({ id: idFor(f.rule, f.match, f.reason), noteId: "draft", source: "pattern", type: f.type, rule: f.rule, text: f.match, ...(f.use ? { use: f.use } : {}), reason: f.reason, by: "Pattern check", at, status: "open", alert: f.type === "safeguarding" ? "Team manager" : "" });
       }
+    }
+    // What was typed on the visit, even if the AI left it out of the note: danger words there hold the note too.
+    const i = d.input ?? {}, typed = [...(Array.isArray(i.answers) ? i.answers : []).map((a) => a?.a), i.words, i.ownWords, i.wentWell, i.felt?.words, i.summary, i.residentDid, i.outcome, i.barriers, i.notDone, i.presentedNote];
+    for (const line of worryLines(typed)) for (const f of patternFlags(line, { hasProof: true }).filter((x) => x.rule === "safeguarding-word")) {
+      if (seen.has(f.rule + f.match) || !fresh(f)) continue;
+      seen.add(f.rule + f.match);
+      state(r.id).flags.push({ id: idFor(f.rule, f.match, f.reason), noteId: "draft", source: "pattern", type: f.type, rule: f.rule, text: f.match, reason: f.reason, by: "Pattern check", at, status: "open", alert: "Team manager" });
     }
     for (const f of patternFlags(draftText(d), { ...flagCtx(r, hasProof, d), whole: true }).filter((f) => f.start === -1 && fresh({ ...f, match: "" })))
       state(r.id).flags.push({ id: idFor(f.rule, "", f.reason), noteId: "draft", source: "pattern", type: f.type, rule: f.rule, text: "", reason: f.reason, by: "Pattern check", at, status: "open", alert: "" });

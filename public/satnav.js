@@ -1,6 +1,6 @@
 // Today's focus, one instruction at a time (liveview.js): what to say, then each part to do together, then how it went.
 // Pure. The turns come from the step the guide already has, so nothing is made up; ticks and results save where they always did.
-const t = (x) => String(x ?? "").trim().replace(/\[NOT GIVEN\]/gi, "“not known yet”"); // the AI's marker for a gap, in plain words
+const t = (x) => String(x ?? "").trim().replace(/\[NOT GIVEN\]/gi, "‘not known yet’"); // the AI's marker for a gap, in plain words
 // The panel already says "What to say": a line that is only Say: "..." loses the word, never what is inside the quotes.
 const plain = (s) => t(s).replace(/^(?:say|ask):?\s*["“]([^"“”]+)["”]$/i, "“$1”");
 // help: why this step matters on the first screen, then one tip a part, then what to expect: the guide's own words, on the screen where they are needed.
@@ -21,8 +21,8 @@ export const wentLine = (how, first) => ({ alone: `${first} did that one alone`,
 // How much help next time: less after a step that went well, a smaller part after one that didn't. Each is only a suggestion for
 // the next-step box (with who does it, when the words say so), where the worker and the resident change it or clear it. A no gets none: it is not something to push.
 export function nextHelp(how, first, title) {
-  const it = `“${t(title)}”`;
-  return { alone: [["A bit more", `${first} takes the next part alone`, `${first} does the next part of ${it} on their own`, first], ["The same again", "To build confidence", `${first} does ${it} on their own again`, first]],
+  const it = `‘${t(title)}’`; // single marks: in a note, double ones mean the resident's exact words (rmsProblems)
+  return { alone: [["Less help", `${first} does the next part alone`, `${first} does the part after ${it} on their own`, first], ["The same again", "To build confidence", `${first} does ${it} on their own again`, first]],
     together: [["Less help", `${first} leads, you sit beside`, `${first} leads on ${it}, with their worker beside them`, first], ["The same again", "Do it together", `Do ${it} together again`]],
     tried: [["A smaller part", "Just the first bit", `Try a smaller part of ${it} together`], ["The same again", "Another go together", `Try ${it} together again`]],
     blocked: [["Sort what got in the way", "Do that first", `Sort out what stopped ${it}`], ["The same again", "Another go together", `Try ${it} together again`]] }[how] ?? [];

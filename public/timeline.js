@@ -448,7 +448,7 @@ export function complianceChecklist(i = {}, steps = []) {
   return [
     { key: "visit", step: "visit", required: true, label: "Visit details: date, start, length, contact type, place", ok: has(i.start) && has(i.duration) && has(i.location), ask: `Add ${[!has(i.start) && "the start time", !has(i.duration) && "the length", !has(i.location) && "where it took place"].filter(Boolean).join(" and ") || "the visit details"}.` },
     { key: "present", step: "visit", required: true, label: "Who was there", ok: has(i.present), ask: "Say who was there." },
-    { key: "presented", step: "presented", required: true, label: "How the resident presented", ok: (i.presented ?? []).length > 0 || has(i.presentedNote), ask: "Tap how they presented today." },
+    { key: "presented", step: "presented", required: true, label: "How the resident presented", ok: (i.presented ?? []).length > 0 || has(i.presentedNote), ask: "Tap how they seemed today." },
     { key: "safeguarding", step: "presented", required: true, label: "Safeguarding check", ok: i.safeguarding === "none" || (i.safeguarding === "concern" && has(i.safeguardingNote)), ask: i.safeguarding === "concern" ? "Say in one line what the safeguarding concern is." : "Answer the safeguarding check: any concerns today?" },
     { key: "risk", step: "did", required: true, label: "Risk worked on, with its risk assessment score", ok: (i.risks ?? []).length > 0, ask: "Tick the risk or risks this session worked on." },
     { key: "did", step: "did", required: true, label: "What the worker did", ok: has(i.summary), ask: "Add what you did." },

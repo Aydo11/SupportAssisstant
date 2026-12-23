@@ -35,7 +35,7 @@ export function noteParts({ steps = [], tasks = [], live = {}, draft = {}, first
   return [
     { k: "why", title: "Why we met", lines: [t(why), t(chosen)].filter(Boolean), go: "focus", stage: "checkin", ask: "" },
     { k: "did", title: "What we did", lines: [...did, ...undone, ...stepWords(steps, live)], ok: did.length > 0, settled: undone.length > 0, go: focus, stage: fStage, ask: "Tap how today's steps went." },
-    { k: "words", title: `What ${first} said`, lines: words, ok: !!exact && !unasked.length, hint: words.length && !exact ? "Add one thing in their exact words." : "", go: exact && unasked.length ? unasked[0].i : "words", stage: "focus", ask: exact && unasked.length ? `You went past: “${unasked[0].title}”` : `Ask, “How would you put it in your own words?”` },
+    { k: "words", title: `What ${first} said`, lines: words, ok: !!exact && !unasked.length, hint: words.length && !exact ? "Add one thing in their exact words." : "", go: exact && unasked.length ? unasked[0].i : "words", stage: "focus", short: words.length && !exact ? `one thing in ${first}'s exact words` : "", exactOf: exact ? undefined : tasks.filter((x) => x.kind === "ask" && t(draft[x.id]) && !/["“”]/.test(draft[x.id])).map((x) => ({ id: x.id, text: t(draft[x.id]) })).at(-1), ask: exact && unasked.length ? `You went past: “${unasked[0].title}”` : `Ask, “How would you put it in your own words?”` },
     { k: "came", title: "What came out of it", lines: came ? [came] : missed ? [missed] : [], ok: !!came, settled: !!missed, go: focus, stage: fStage, ask: "Ask, “What came out of today for you?”" },
     { k: "next", title: "Next step", lines: refused ? [refused] : next, ok: next.length > 0, settled: !!refused, go: at((x) => x.kind === "agree"), stage: "next", ask: "Ask, “What would you like to do before we next meet?”" },
     { k: "safe", title: "Safeguarding", lines: worry.length ? [quiet(worry)] : so ? [so.s === "done" ? "No worries today" : `${OUTCOME[so.s]}${t(so.why) ? `: ${t(so.why)}` : ""}`] : [], go: at((x) => x.kind === "safe"), stage: "felt", ask: "" },
@@ -54,7 +54,7 @@ export const noteHtml = (parts, id, stage = "felt") => `<h2 class="tk-h">Today's
     ${p.lines.length ? p.lines.slice(-SHOW).map((l) => `<p>${esc(l)}</p>`).join("") + (p.lines.length > SHOW ? `<p class="muted">and ${p.lines.length - SHOW} more</p>` : "") + (!p.ok && p.hint ? `<p class="tk-hint">${esc(p.hint)}</p>` : "") : `<p>${stageAt(p.stage) > stageAt(stage) ? "Comes later" : "Nothing yet"}</p>`}</div>
     ${p.go === "focus" ? `<a class="tk-go" href="#/prep/${esc(id)}/focus" aria-label="Change: ${esc(p.title)}">Change</a>` : p.go === -1 ? "" : `<button type="button" class="tk-go" data-tk-go="${p.k}" aria-label="${p.ok ? (p.k === "words" ? "Add to" : "Change") : "Add"}: ${esc(p.title)}">${p.ok && p.k !== "words" ? "Change" : "Add"}</button>`}</li>`).join("")}</ul>
   <p class="muted tk-foot">This is a draft from your taps and answers. You check every word before you sign.</p>`;
-export const missHtml = (p) => p ? `<div class="tk-miss" role="note"><p><b>Still missing: ${esc(p.title[0].toLowerCase() + p.title.slice(1))}.</b> ${esc(p.ask)}</p><div class="row"><button type="button" class="btn sm" data-tk-go="${p.k}">Go to it</button><button type="button" class="btn ghost sm" data-tk-skip="${p.k}">Skip</button></div></div>` : "";
+export const missHtml = (p) => p ? `<div class="tk-miss" role="note"><p><b>Still missing: ${esc(p.short || p.title[0].toLowerCase() + p.title.slice(1))}.</b> ${p.exactOf ? `You wrote: ${esc(p.exactOf.text)}` : esc(p.ask)}</p><div class="row">${p.exactOf ? `<button type="button" class="btn sm" data-tk-exact="${p.exactOf.id}">Yes, exactly what they said</button>` : ""}<button type="button" class="btn${p.exactOf ? " ghost" : ""} sm" data-tk-go="${p.k}">${p.exactOf ? "Add other words" : "Go to it"}</button><button type="button" class="btn ghost sm" data-tk-skip="${p.k}">Not now</button></div></div>` : "";
 
 // The conversation so far, like any chat on a phone: the question on the left, what they said and what was attached on the
 // right, each with its time, and a small line in the middle for what was done. A time is only shown when it was sent here.
@@ -84,5 +84,5 @@ export function threadHtml({ tasks = [], at = 0, live = {}, draft = {}, first = 
   return html + (tasks[at] ? day(at) : "");
 }
 // "12 min in, 78 left · Check in, 1 of 3": the time first, so a narrow phone never cuts it off
-export const whenLine = (task, tasks, mins, left) => { const k = taskStage(task, tasks), s = tasks.filter((x) => taskStage(x, tasks) === k);
-  return `${mins == null ? "" : `${mins} min in${left ? `, ${left} left` : ""} · `}${STAGES[stageAt(k)].title}, ${s.indexOf(task) + 1} of ${s.length}`; };
+export const whenLine = (task, tasks, mins) => { const k = taskStage(task, tasks), s = tasks.filter((x) => taskStage(x, tasks) === k);
+  return `${STAGES[stageAt(k)].title}${s.length > 1 ? `, ${s.indexOf(task) + 1} of ${s.length}` : ""}${mins == null ? "" : ` · ${mins} min in`}`; }; // where you are first: a phone cuts the end off

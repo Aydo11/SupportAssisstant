@@ -167,6 +167,22 @@ test("server: a concern sent in the app is in the note as recorded, and a safegu
   assert.ok(!after.some((f) => f.noteId === "draft" && f.type === "safeguarding" && f.status === "open"), "answered: no safeguarding must-fix comes back");
 });
 
+test("server: No worries tapped over danger words: the note is held, and once answered it no longer says there was none", async () => {
+  await call("jo.bloggs", "/api/start", { id: "robin" });
+  const w = await call("jo.bloggs", "/api/write", { id: "robin", safeguarding: "none", presented: ["Anxious"], home: "Clean and tidy", residentDid: "Showed me the letter", barriers: "None",
+    start: "10:00", duration: "45 minutes", how: "In Person", location: "Office", present: "Robin and Jo Bloggs", risks: ["Money and rent"], words: "It was ok", summary: "Read the council letter together.", outcome: "Payment plan agreed", answers: [{ q: "How are things?", a: "Someone is taking my money" }],
+    nextSteps: [{ text: "Ring the council back", due: new Date(Date.now() + 2 * 864e5).toISOString().slice(0, 10), who: "Jo Bloggs" }] });
+  assert.equal(w.status, 200, w.text);
+  const held = await call("jo.bloggs", "/api/approve", { id: "robin", signedBy: "Jo Bloggs" });
+  assert.equal(held.status, 400, held.text);
+  const flags = (await call("jo.bloggs", "/api/residents")).json.find((x) => x.id === "robin").flags.filter((f) => f.noteId === "draft" && f.type === "safeguarding" && f.status === "open");
+  assert.ok(flags.some((f) => /taking my money/i.test(f.text)));
+  for (const f of flags) await call("jo.bloggs", "/api/flags/resolve", { id: "robin", flagId: f.id, note: "Told Sam Patel" });
+  const ans = (await call("jo.bloggs", "/api/draft/answer", { id: "robin", key: "safeguarding", text: "Told Sam Patel by phone at 11:05. Robin is safe at home." })).json;
+  assert.equal(ans.input.safeguarding, "concern");
+  assert.doesNotMatch(JSON.stringify(ans.note), /no (safeguarding )?concerns/i);
+});
+
 test("server: \"Yes, I'm worried\" in the write-up tells the manager once, like the Worried? button", async () => {
   await call("jo.bloggs", "/api/start", { id: "dee" });
   const body = { id: "dee", safeguarding: "concern", safeguardingNote: "Said a visitor took their bank card", presented: ["Anxious"], home: "Clean and tidy", residentDid: "Rang the bank", barriers: "None",

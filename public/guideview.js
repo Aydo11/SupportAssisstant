@@ -8,7 +8,7 @@ import { printDoc } from "/actions.js";
 import { openMaterial } from "/materialview.js";
 import { ask } from "/ask.js";
 
-const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const esc = (s) => String(s ?? "").replace(/\[NOT GIVEN\]/g, "‘not known yet’" /* the AI's marker for a gap, in plain words */).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const referWords = (s) => (s.refer ?? []).map((k) => REFER.find((r) => r[0] === k)?.[1]).filter(Boolean).join(", ");
 const tel = (p) => `tel:${String(p).replace(/[^\d+]/g, "")}`;
 const warnPill = (s, today) => { const w = checkWarning(s, today); return w ? `<span class="pill AMBER">${icon("warn", 14)} ${w}</span>` : ""; };

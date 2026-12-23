@@ -16,10 +16,12 @@ export function askAbout(step, first = "") {
   const n = name && reEsc(name);
   const both = (n && new RegExp(`^${n} and [\\w' -]+?\\s+(?:to|will)\\s+`, "i").test(t)) || / and /.test(who);
   const them = (n && new RegExp(`^${n}\\s+(?:to|will|is going to)\\s+`, "i").test(t)) || (!!n && who.toLowerCase() === name.toLowerCase());
+  const other = /^([A-Z][\w'-]+(?: [A-Z][\w'-]+)?) (?:to|will|is going to) /.exec(t)?.[1]; // the worker's own step: never asked as if it were theirs
+  if (other && !both && !them && !/^(we|i|you)$/i.test(other)) t = t.slice(other.length).replace(/^ (?:to|will|is going to) /, "");
   t = t.replace(new RegExp(`^(?:${n ? `${n}(?: and [\\w' -]+?)?|` : ""}we|i|you)\\s+(?:to|will|are going to|is going to)\\s+`, "i"), "");
   if (n) t = t.replace(new RegExp(`\\b${n}'s\\b`, "gi"), "your").replace(new RegExp(`\\b${n}\\b`, "gi"), "you");
   const v = lowerFirst(t);
-  return both ? `Last time we were going to ${v}. How did that go?` : them ? `Last time you were going to ${v}. How did that go?` : `Last time we agreed to ${v}. How did that go?`;
+  return other && !both && !them && !/^(we|i|you)$/i.test(other) ? `Last time ${other} was going to ${v}. Did that happen?` : both ? `Last time we were going to ${v}. How did that go?` : them ? `Last time you were going to ${v}. How did that go?` : `Last time we agreed to ${v}. How did that go?`;
 }
 
 // ---- What's going well: one strengths question in the check-in, their answer kept word for word ----
@@ -65,6 +67,7 @@ const firstSentence = (t, max = 160) => { const all = String(t ?? "").replace(/\
 const dayName = (iso) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 // Said to them: "Alex to ring the GP" → "Ring the GP"; "a letter to Alex" → "a letter to you".
 export const toYou = (t, first) => { if (!first) return t; const n = reEsc(first);
+  if (new RegExp(`^${n}\\s+(?!to\\b|will\\b|and\\b)`, "i").test(t)) return t; // "Robin pays the rent": as written, not "You pays"
   const s = t.replace(new RegExp(`^${n}\\s+(?:to|will)\\s+`, "i"), "").replace(new RegExp(`\\b${n}'s\\b`, "gi"), "your").replace(new RegExp(`\\b${n}\\b`, "gi"), "you");
   return s.charAt(0).toUpperCase() + s.slice(1); };
 // lines: [{ label, text }]. input: the write-up's answers (residentDid). steps: the agreed next steps.
@@ -78,7 +81,7 @@ export function readBack(note, steps = [], { first = "you", worker = "", input =
     own && { label: "What you did", text: own },
     came && { label: "What came of it", text: came },
     ...steps.filter((x) => x?.text).map((x) => ({ label: "What's next", text: `${toYou(firstSentence(x.text, 200), first).replace(/\.$/, who(x.who) || x.due ? "" : ".")}${who(x.who) ? `. Who: ${who(x.who)}` : ""}${x.due ? `. By: ${dayName(x.due)}` : ""}` })),
-  ].filter((l) => l && !STAFF_ONLY.test(l.text));
+  ].filter((l) => l && !STAFF_ONLY.test(l.text) && !/NOT GIVEN/.test(l.text)); // a gap is for the worker to fill, not to read out
 }
 // Never read out to them: risk scores, the risk assessment, safeguarding and form codes are for staff (the note keeps them).
 export const STAFF_ONLY = /\brisk (?:score|assessment)|\bscored? \d|\b\d+\s*\/\s*10\b|safeguarding|\b[A-Z]{2,4}-\d+\b/i;

@@ -24,7 +24,7 @@ test("a step opens where it was left, at its result if it has one, and never pas
 });
 
 test("help for next time is less after it went well, smaller after it didn't, and never pushed after a no", () => {
-  assert.match(nextHelp("together", "Robin", x.title)[0][2], /^Robin leads on “Ask for a reference”/);
+  assert.match(nextHelp("together", "Robin", x.title)[0][2], /^Robin leads on ‘Ask for a reference’/);
   assert.equal(nextHelp("together", "Robin", x.title)[0][3], "Robin"); // the words already say who
   assert.equal(nextHelp("tried", "Robin", x.title)[0][3], undefined);
   assert.match(nextHelp("tried", "Robin", x.title)[0][2], /^Try a smaller part/);
@@ -34,7 +34,7 @@ test("help for next time is less after it went well, smaller after it didn't, an
 test("each part shows its own help from the guide: why, then a tip each, then what to expect, and gaps in plain words", () => {
   const y = navTurns({ title: "Rent", say: "Hi", why: "It keeps the home.", tips: ["Go slowly", ""], expect: "A few minutes.", together: ["Look", "Mark it as [NOT GIVEN]", "Agree"] });
   assert.deepEqual(y.map((z) => z.help ?? null), [["Why this matters", "It keeps the home."], ["Tip", "Go slowly"], ["What to expect", "A few minutes."], null, null]);
-  assert.equal(y[2].now, "Mark it as “not known yet”");
+  assert.equal(y[2].now, "Mark it as ‘not known yet’");
   assert.equal(navTurns({ title: "Rent" })[0].help, null);
 });
 
@@ -42,4 +42,10 @@ test("where they are is said in words, and one task is not counted", () => {
   const n = navOf({ title: "Ring them", say: "Shall we ring?", together: ["Find the number", "Ring"] }, { nav: { 0: 2 } }, 0);
   assert.equal(navPlace(n, 1, 2), "Task 1 of 2 · Step 3 of 4");
   assert.equal(navPlace(n, 1, 1), "Step 3 of 4");
+});
+
+test("a suggested next step never turns the note RED: only the resident's exact words go in double quote marks", async () => {
+  const { rmsProblems } = await import("./public/timeline.js"), { STEP_RESULTS = {} } = await import("./public/live.js");
+  for (const how of ["alone", "together", "tried", "blocked", "declined", ...Object.keys(STEP_RESULTS)]) for (const [, , text] of nextHelp(how, "Robin", "Say what happens on that day"))
+    assert.deepEqual(rmsProblems(`Next step: ${text}.`, { answers: ["It was fine"], sources: text }), [], text);
 });

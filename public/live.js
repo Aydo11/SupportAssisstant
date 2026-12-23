@@ -2,7 +2,7 @@
 // Everything here is built only from what the worker tapped or typed during the session: nothing is made up.
 import { TOPICS, topicOf } from "./guide.js";
 import { canWriteNote, dayWords } from "./timeline.js";
-import { strengthsQ } from "./voice.js";
+import { strengthsQ, FELT } from "./voice.js";
 import { hasGap, withoutGaps } from "./phrases.js"; // words tapped with a gap still in them are not a fact yet
 
 // The steps to follow: the Session guide's, or (no guide yet) from Get ready's focus, so the screen still works.
@@ -165,6 +165,8 @@ export function writeUpFill(draft, { steps, live, first, me, mode = "In Person",
   patch.stepResults = stepResults(steps, live.out, first);
   const what = focusLine(steps, live.out); // what happened on today's focus, the worker's own words, into What came out of it
   if (what && !has("outcome").includes(what)) patch.outcome = [has("outcome"), what].filter(Boolean).join("\n");
+  const f = live.out?.[focusStep(steps)]; // not done: that is what came of it, from the tap and the reason. Never left as a blank in a signed note
+  if (!what && !has("outcome") && f?.s && f.s !== "done") patch.outcome = `Today's focus was not finished: ${resultLabel(f).toLowerCase()}${String(f.why ?? "").trim() ? `. ${f.why.trim()}` : ""}`;
   const q = quotesText(live.caps);
   if (q && !has("words")) { patch.words = q; const tr = live.caps.filter((c) => c.k === "quote" && c.tr).map((c) => c.tr).join(" "); if (tr) patch.wtrans = tr; }
   // No quote taken down: their exact words already given in an answer, about today, or about what's going well. Never asked for again.
@@ -240,7 +242,7 @@ export function liveRecap({ steps = [], tasks = [], live = {}, draft = {}, first
   for (const a of asksLeft(tasks, live)) out.push(a.s === "no" ? `${first} didn't want to answer: ${a.title}` : `Not asked today: ${a.title}`);
   if (caps("quote").length) out.push(`${first} said: ${caps("quote").map((c) => `${q(c.text)}${t(c.tr) ? ` (Translation: ${t(c.tr)})` : ""}`).join(" ")}`);
   if (t(live.well)) out.push(`Going well, in ${first}'s words: ${q(live.well)}`);
-  if (live.felt?.pick) out.push(`How ${first} felt it went: ${live.felt.pick}${t(live.felt.words) ? `, ${q(live.felt.words)}` : ""}.`);
+  if (live.felt?.pick) out.push(`How ${first} felt it went: ${FELT[live.felt.pick] ?? live.felt.pick}${t(live.felt.words) ? `, ${q(live.felt.words)}` : ""}.`);
   if ((live.seemed ?? []).length) out.push(`${first} seemed: ${live.seemed.join(", ").toLowerCase()}.`);
   if (t(draft.home)) out.push(`Their room: ${t(draft.home).toLowerCase()}.`);
   for (const c of caps("note")) out.push(`Note: ${t(c.text)}`);

@@ -2799,7 +2799,7 @@ html:is([data-text=l],[data-text=xl]) .cal-nav{flex-wrap:wrap}html:is([data-text
 .lv-six .lv-out.not[aria-pressed=true]{background:var(--amber);color:#1a1200}.lv-six .lv-out.no[aria-pressed=true]{background:color-mix(in srgb,var(--red) 72%,#000);color:#fff}
 @media (max-width:599px){.lw-strip{flex-wrap:nowrap;gap:6px;padding:4px 12px;overflow-x:auto}.lw-strip>*{flex:none}.lw-strip .btn{padding-inline:10px}} /* one row, so the question is on screen */
 /* Write-up: only the step you are on (Tell me, Check, Sign above shows the rest), and the main button always on screen. */
-.wr-path .wr-step:not([data-state=now]){display:none}
+.wr-path .wr-step:not([data-state=now]){display:none}.wr-path .wr-n{display:none}
 .wr-cta{position:sticky;bottom:0;z-index:3;padding-block:10px;background:var(--bg)}
 .tell:has(#tell-drafted:not([hidden])) :is(.recap-cues,.recap-lead){display:none} /* the recap is already there: no need for the prompts */
 /* Summary for the resident: tick boxes on the visit page and after signing. */

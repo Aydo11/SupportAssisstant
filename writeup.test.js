@@ -90,7 +90,7 @@ test("each part has one status that matches what is in it and what the checks sa
   // A missing required answer is Needed, with what.
   const seem = status({ ...full, presented: [] }, step, "seem", { filled: true });
   assert.deepEqual([seem.kind, seem.label], ["needed", "Needed"]);
-  assert.match(seem.need[0], /presented/);
+  assert.match(seem.need[0], /seemed/);
   // Filled from what you said and not checked yet: Check.
   assert.equal(status(full, step, "did", { filled: true, toCheck: true }).label, "Check this");
   // Next steps: the gap already asks, so the warning is not said twice.

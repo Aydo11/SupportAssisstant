@@ -2518,6 +2518,13 @@ routes["POST /api/draft/answer"] = async (r, b) => {
   if (sec) sec.text = next(sec.text); else d.note.sections.push({ heading, text, source: "worker" });
   const line = new RegExp(`(${heading}: )([^\\n]*)`);
   for (const k of ["crmSummary", "rmsDetails"]) d.note[k] = String(d.note[k] ?? "").replace(line, (_, h, old) => h + next(old));
+  // A worry was answered for, so nothing else in the note may still say there was none ("No worries" was tapped before the words were looked at).
+  if (b.key === "safeguarding" && i.safeguarding === "none" && (state(r.id).flags ?? []).some((f) => f.noteId === "draft" && f.type === "safeguarding" && f.status === "resolved")) {
+    const fixNone = (t) => String(t ?? "").replace(/\bno (?:safeguarding )?(?:concerns?|worries)(?: were| was)?(?: raised| noted)?(?: today)?/gi, "a worry was looked at today, see Safeguarding");
+    for (const s of d.note.sections) if (s !== sec) s.text = fixNone(s.text);
+    for (const k of ["crmSummary", "rmsDetails"]) d.note[k] = fixNone(d.note[k]);
+    if (!/\bnot a (?:safeguarding )?(?:concern|worry)\b/i.test(text)) i.safeguarding = "concern"; // they said who was told: the record and next time's Get ready carry it
+  }
   refreshPattern(r, d);
   await auditDraft(r, d);
   save();
