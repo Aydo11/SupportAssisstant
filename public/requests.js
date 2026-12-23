@@ -2,7 +2,7 @@
 // A request and every change to it are new entries (append-only); nothing is edited or removed. The state comes from the events.
 import { isForm } from "./filemeta.js";
 
-export const REQUESTERS = ["Birmingham City Council HB", "Concept", "Dawson", "Windrush", "Other"];
+export const REQUESTERS = ["Birmingham City Council HB", "Concept", "Dawson", "Reliance", "Windrush", "Other"];
 export const WANTS = { notes: "Support notes", risk: "Risk assessment", plan: "Support plan", licence: "Licence", proofs: "Proofs", full: "Full file" };
 // Where each thing lives in the tenant's file, for the "Open" link on the checklist.
 export const WANT_TAB = { notes: "sessions", risk: "actions", plan: "actions", licence: "files", proofs: "files", full: "sessions" };

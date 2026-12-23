@@ -188,7 +188,7 @@ const nice = (d) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", mo
 const yearsOn = (dob, today) => { const [y, m, d] = dob.split("-").map(Number), [ty, tm, td] = today.split("-").map(Number); return ty - y - (tm < m || (tm === m && td < d) ? 1 : 0); };
 const pcode = (s) => String(s ?? "").toUpperCase().replace(/\s+/g, "").replace(/^(.+)(\d[A-Z]{2})$/, "$1 $2");
 const UK_POSTCODE = /^[A-Z]{1,2}\d[A-Z\d]? \d[A-Z]{2}$/;
-export const PROVIDERS = ["Concept", "Dawson", "Windrush"]; // Valor Housing's RSLs; providers already on properties and form sets count too
+export const PROVIDERS = ["Concept", "Dawson", "Reliance", "Windrush"]; // Valor Housing's RSLs; providers already on properties and form sets count too
 export const STAFF_ROLE_WORDS = { worker: ["support worker", "worker", "key worker", "keyworker", "housing support worker", "support officer", "sw"], manager: ["manager", "team manager", "team leader", "service manager", "line manager", "senior support worker", "senior"],
   admin: ["admin", "administrator", "system admin"], auditor: ["auditor", "internal auditor", "quality", "compliance", "quality auditor"] };
 const roleOf = (v) => Object.entries(STAFF_ROLE_WORDS).find(([, w]) => w.some((x) => norm(x) === norm(v)))?.[0] ?? "";

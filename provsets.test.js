@@ -18,12 +18,15 @@ const field = ([label, type, o]) => ({ section: "", label, type, ...o });
 const T = (provider, code, title, crm, fields, over) => ({ id: `${provider}-${code}`.toLowerCase().replace(/[^a-z0-9]+/g, "-"), provider, code, title, crm_doc_type: crm, also_covers: [], kind: "form",
   detect: { titles: [`${title} (${code})`], filenames: [], phrases: [] }, fields: fields.map(field), ...over });
 const letter = (p, code, title) => T(p, code, title, "other", [["Name of Resident", "text"], ["Date", "date"], ["Missed session date and time", "datetime"], ["New appointment date and time", "datetime"], ["Support Worker name", "text"]], { kind: "prose" });
-const W = "Windrush Alliance", C = "Concept Housing";
+const W = "Windrush Alliance", C = "Concept Housing", R = "Reliance Social Housing";
 const PACK = [
   T(W, "WR-1", "Pretend needs", "needs_assessment", [["Resident Name", "text"]]), T(W, "WR-9", "Pretend risk", "risk_assessment", [["Resident Name", "text"]]),
   T(W, "WR-10", "Pretend private risk sheet", "risk_assessment", [["Resident Name", "text"]]), T(W, "WR-5", "Pretend lost person", "other", [["Resident Name", "text"], ["Height", "text"]]),
   letter(W, "WR-16", "Pretend letter one"), letter(W, "WR-17", "Pretend letter two"), letter(W, "WR-18", "Pretend letter three"), T(W, "WR-23", "Pretend guide", "other", [], { kind: "guide" }),
   T(C, "SD-5", "Pretend lost cat owner", "other", [["Resident Name", "text"], ["Shoe size", "text"]]),
+  T(R, "RL-2", "Pretend first chat", "referral", [["Surname", "text"], ["Previous address", "long_text"], ["Managing agent", "text"], ["Favourite ghost", "text"]]),
+  T(R, "RL-4", "Pretend details", "other", [["Name", "text"], ["Address", "address"], ["Date moved in", "date"], ["Mobile number", "phone"], ["Support Worker Name", "text"]]),
+  T(R, "RL-9", "Pretend cat facts and cat licence", "licence", [["The cat facts are true and I have read them", "signature_per_statement"], ["Name", "text"], ["The cat licence is fair and I agree to it", "signature_per_statement"], ["Date signed", "date"]], { kind: "prose" }), T(R, "RL-12", "Pretend worry sheet", "risk_assessment", [["Name", "text"]]),
   T(C, "CH-TERM", "Pretend goodbye letter", "other", [["Tenant Name", "text"], ["NI", "ni_number"], ["Licence end date", "date"], ["Reason for the goodbye", "long_text"], ["Name and job title", "text"]], { kind: "prose" }),
 ];
 const MISS = "Dear ………………\nThe cat was due to meet you on ……………, and it went cold.\nThe cat will try again on: ……………\nYours,\n………………\nJust pretend, for a test.";
@@ -31,9 +34,11 @@ const WORDS = { "WR-1": "PRETEND NEEDS\nResident Name:\nThis sheet is only prete
   "WR-5": "PRETEND LOST PERSON\nResident Name:\nHeight:\nThis sheet is only pretend and is here for a test.", "WR-16": MISS, "WR-17": MISS, "WR-18": MISS,
   "SD-5": "PRETEND LOST CAT OWNER\nResident Name:\nShoe size:\nThis sheet is only pretend and is here for a test.",
   "CH-TERM": "PRETEND GOODBYE\nTenant Name:\nNI:\nThe cat says goodbye. Your stay will end on ______ at noon.\nREASON FOR THE GOODBYE:\nYours,\n(Name)\n(Job title)\nJust pretend, for a test." };
+Object.assign(WORDS, { "RL-2": "PRETEND FIRST CHAT\nSurname:\nPrevious address:\nManaging agent:\nFavourite ghost:\nJust pretend, for a test.", "RL-4": "PRETEND DETAILS\nName:\nAddress:\nDate moved in:\nMobile number:\nSupport Worker Name:\nJust pretend, for a test.",
+  "RL-9": "PRETEND CAT FACTS\nThe cat facts are true and I have read them\nPRETEND CAT LICENCE\nName:\nThe cat licence is fair and I agree to it\nDate signed:\nJust pretend, for a test.", "RL-12": "PRETEND WORRY SHEET\nName:\nThis sheet is only pretend and is here for a test." });
 const md = (p) => `# ${p} blank forms\n\n${PACK.filter((t) => t.provider === p && WORDS[t.code]).map((t) => `## ${t.code} ${t.title}\n\n${WORDS[t.code].split("\n").join("\n\n")}\n`).join("\n")}`;
 const b64 = (t) => Buffer.from(t).toString("base64");
-const FILES = [{ name: "form-templates.json", data: b64(JSON.stringify({ name: "Pretend pack", version: "1", templates: PACK })) }, { name: "Windrush.md", data: b64(md(W)) }, { name: "Concept.md", data: b64(md(C)) }];
+const FILES = [{ name: "form-templates.json", data: b64(JSON.stringify({ name: "Pretend pack", version: "1", templates: PACK })) }, { name: "Windrush.md", data: b64(md(W)) }, { name: "Concept.md", data: b64(md(C)) }, { name: "Reliance.md", data: b64(md(R)) }];
 
 // ---------- Staff-only forms, without a server ----------
 test("a staff-only form is known by its mark, its code in this provider's set, or its name", () => {
@@ -60,7 +65,7 @@ test("staff-only forms: never proof of a session, never on the journey the resid
 test("every form that is filled in here has a job; assessments, plans, reviews and session records are only recognised and filed", () => {
   for (const [set, { forms }] of Object.entries(DEFAULT_SETS)) for (const f of forms) {
     if (f.job) assert.ok(JOBS[f.job], `${set} ${f.code}`);
-    if (f.staff || (set !== "dawson" && ["needs", "risk", "plan", "review", "note"].includes(f.type))) assert.equal(f.job, undefined, `${set} ${f.code}`);
+    if (f.staff || ["risk", "plan", "review", "note"].includes(f.type) || (f.type === "needs" && !["referral", "stage2"].includes(f.job))) assert.equal(f.job, undefined, `${set} ${f.code}`);
   }
   assert.deepEqual(Object.values(DEFAULT_SETS).flatMap((s) => s.forms).filter((f) => JOBS[f.job]?.managers).map((f) => f.code), ["CH-TERM"]);
 });
@@ -116,7 +121,7 @@ test("server: the letter that ends a licence is for managers and admins only, an
   const ok = await sign(admin, "CH-TERM", { data, checked: true }); assert.equal(ok.status, 200, ok.text);
   const text = await pdf(ok.json.file); for (const w of ["will end on 31 January 2027 at noon", "Pretend reason", "Pretend manager", "QQ123456C"]) assert.ok(text.includes(w), w);
   assert.doesNotMatch((await call(admin, "/api/residents")).text, /QQ123456C/);
-  const all = (await open(admin, { all: true })).json; assert.equal(all.sets.length, 2); assert.ok(!all.forms.some((f) => f.code === "CH-TERM"));
+  const all = (await open(admin, { all: true })).json; assert.equal(all.sets.length, 3); assert.ok(!all.forms.some((f) => f.code === "CH-TERM"));
   assert.equal((await call(admin, "/api/provform/pack", { id, set, codes: ["CH-TERM"], typed: {} })).status, 400);
   assert.equal((await open(manager, { code: "CH-TERM" })).status, 200);
 });
@@ -131,4 +136,19 @@ test("server: a staff-only risk form is marked when it is added, and is never re
     const res = await call(worker, path, { ...body, files: [{ kind: "risk", name: "scan.pdf", type: "application/pdf", data }] });
     assert.equal(res.status, 400, path); assert.match(res.json.error, /staff eyes only/);
   }
+});
+
+test("server: Reliance's forms: only what the record holds is filled in, and a licence is not signed until every part of it is agreed", async () => {
+  await provider("reliance", R);
+  assert.deepEqual((await open(worker)).json.rows.map((x) => x.code), ["RL-2", "RL-4", "RL-9"]); // the risk assessment is done in Pathway
+  const first = (await open(worker, { code: "RL-2" })).json, second = (await open(worker, { code: "RL-4" })).json, home = (await call(admin, "/api/properties")).json.find((x) => x.id === "10-example-street");
+  assert.ok(home.managingAgent); assert.deepEqual(first.fill, { agent: home.managingAgent }); // never this home as their last address, and no name split in two
+  assert.deepEqual(Object.keys(second.fill).sort(), ["address", "moveIn", "name"]);
+  const image = `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, 0xc0, 0, 17, 8, 0, 90, 0, 60, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1, 0xff, 0xd9]).toString("base64")}`;
+  const mk = (code, data) => sign(worker, code, { data, name: "Alex", read: true, image, checked: true });
+  assert.match((await mk("RL-9", { v: { name: "Alex" }, rows: ["Yes", "Not yet"] })).json.error, /Every part/);
+  assert.match((await mk("RL-9", { v: { name: "Alex" }, rows: ["Yes"] })).json.error, /every line/);
+  const ok = await mk("RL-9", { v: { name: "Alex" }, rows: ["Yes", "Yes"] }); assert.equal(ok.status, 200, ok.text);
+  const chat = await mk("RL-2", { v: { favourite_ghost: "Spooky Pretend Bob" } }); assert.equal(chat.status, 200, chat.text);
+  assert.doesNotMatch((await call(worker, "/api/residents")).text, /Spooky/); assert.doesNotMatch((await call(admin, "/api/access-log")).text, /Spooky/);
 });

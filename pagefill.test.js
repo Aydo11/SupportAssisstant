@@ -46,6 +46,8 @@ test("signatures: the resident's only when they signed, the worker's typed name,
   assert.deepEqual([by({}, { ...sign, s: "w" }), by({ paper: true }, { ...sign, s: "w" })], [{ t: "Jo Bloggs" }, null]);
   const lines = { at: [{ row: 0 }, { row: 1 }, { choice: true }], sections: [] };
   assert.deepEqual([0, 1].map((f) => by({ signed: true }, { f, s: "r", b: [] }, lines)), [{ sig: true }, { t: "Not yet" }]); // each line is confirmed on its own
+  const day = { v: { today: "2026-12-22" }, rows: ["Yes", "Not yet"], checks: [] }, dated = { at: lines.at, sections: [["", [{ key: "today", label: "", type: "text", auto: true }]]] };
+  assert.deepEqual([0, 1].map((i) => answerFor(dated, { k: "today", i, b: [] }, day, m)?.t), ["22 December 2026", undefined]); // a date only beside a line they agreed to
   assert.deepEqual([by({}, { f: 2, o: 1, b: [] }, lines), by({}, { f: 2, o: 0, b: [] }, lines), by({ paper: true }, { f: 2, o: 1, b: [] }, lines)], [{ tick: true }, null, null]);
 });
 

@@ -119,7 +119,7 @@ test("residents: full property, room that does not exist, bad dates, duplicates,
     [4, "problem", 'There is no room "Room 7" at 9 Big Rd. Its rooms are Room 1, Room 2, Room 3.'],
     [5, "problem", 'The move-in date "31/02/2026" could not be read. Use a date like 14/03/2026.'],
     [6, "problem", 'The date of birth "next year" could not be read. Use a date like 14/03/1990.'],
-    [7, "problem", 'Pathway does not know the provider "Acme". Use one of: Concept, Dawson, Windrush. The same name at the same property is on row 6 of this file.'],
+    [7, "problem", 'Pathway does not know the provider "Acme". Use one of: Concept, Dawson, Reliance, Windrush. The same name at the same property is on row 6 of this file.'],
     [8, "problem", "The move-in date 2 Oct 2027 is in the future. Age must be from 16 to 120. This row gives a date of birth of 12 Apr 2015. 9 Big Rd is run by Dawson, not Concept."],
     [9, "existing", ""],
     [10, "problem", 'Name is missing. Move-in date is missing. Pathway has no property called "Nowhere". Add it first, then import the residents. Date of birth (or age) is missing.'],
@@ -149,7 +149,7 @@ test("properties and staff: duplicates, numbers, providers, matches with what is
   const p = checkRows("properties", rows(["1 Small St", "zz11aa", "4", "Concept"], ["2 New Rd, Leeds", "ZZ2 2AA", "six", "Windrush"], ["3 New Rd", "ZZ3 3AA", "3", "Acme"],
     ["3 New Rd", "ZZ3 3AA", "3", ""], ["9 Big Rd", "ZZ8 8AA", "3", ""], ["1 Small St", "ZZ1 1AA", "1", ""], ["4 New Rd", "Q", "2", "windrush"]), ["address", "postcode", "rooms", "provider"], CTX);
   assert.deepEqual(byRow(p), [
-    [2, "existing", ""], [3, "problem", 'Number of rooms must be a whole number. This row says "six".'], [4, "problem", 'Pathway does not know the provider "Acme". Use one of: Concept, Dawson, Windrush.'],
+    [2, "existing", ""], [3, "problem", 'Number of rooms must be a whole number. This row says "six".'], [4, "problem", 'Pathway does not know the provider "Acme". Use one of: Concept, Dawson, Reliance, Windrush.'],
     [5, "problem", "The same address is on row 4 of this file."], [6, "problem", "There is already a property called 9 Big Rd with a different postcode."],
     [7, "problem", "The same address is on row 2 of this file."],
     [8, "problem", 'The postcode "Q" does not look like a UK postcode.'],

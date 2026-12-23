@@ -4,7 +4,7 @@
 //   o: option number (a tick), d: 1 (the details that go with a choice), n: part ("date", "time", or which missed visit), r: table row,
 //   t: columns (a table: its boxes row by row),
 //   s: "r" the resident signs here / "w" the worker, l: 1 (a line to write on, not a box), w: 1 (white out a printed "insert here" first),
-//   g: 1 (no £ printed, so write one), i: field number (only when that one is answered), z: size,
+//   g: 1 (no £ printed, so write one), i: field number (only when that one is answered, or that line agreed), z: size,
 //   m: points (no room is printed, so the rest of that line moves along by this much; b is the box after the move) }] }. An answer in several boxes runs on from one to the next.
 import { fieldsOf, showValue, wantsMore } from "./provforms.js";
 
@@ -15,7 +15,8 @@ const date = (iso) => showValue({ type: "date", key: "" }, { "": iso });
 // What goes in one place: { t: words }, { tick }, { sig }, or null for nothing. m: { worker, signer, declined, signed, paper }.
 export function answerFor(spec, it, data, m) {
   const { v } = data, at = it.k ?? spec.at?.[it.f], key = typeof at === "string" ? at : at?.keys?.[it.r];
-  if (it.i !== undefined && !v[spec.at?.[it.i]]) return null;
+  const on = spec.at?.[it.i];
+  if (it.i !== undefined && !(on?.row !== undefined ? data.rows[on.row] === "Yes" : v[on])) return null;
   if (it.s) {
     if (m.paper) return null; // signed by hand
     const row = at?.row !== undefined ? data.rows[at.row] : at?.check !== undefined ? data.checks[at.check] : "Yes";
