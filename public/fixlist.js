@@ -32,7 +32,7 @@ export function gatherProblems(d, flags = [], name = "the resident") {
     add(0, { ...flagItem(f), ...(more.length && { members: [f, ...more].map((m) => ({ flagId: m.id })) }), act: "ask", answer: "safeguarding", kind: "", fix: "",
     what: f.text ? `"${short(f.line || f.text, 160)}": ${[...new Set([f, ...more].map((m) => m.reason.replace(/^\[Mock\]\s*/, "")))].join(" ")}` : f.reason,
     ...(worry ? { why: "Every worry must say who was told, and when. Your answer goes into the note's Safeguarding part.",
-      worry: true, ask: `Who have you told, and when? Is ${name} safe now? If it isn't a concern, say why.`, hint: 'e.g. "Told Sam Patel (team manager) by phone at 15:10. Robin is staying with their sister tonight."', ...(sent && { sent }) }
+      worry: true, ask: `Who have you told, and when? Is ${name} safe now? If it isn't a concern, say why.`, hint: 'e.g. "Told Sam Patel (team manager) by phone at 15:10. They are staying with their sister tonight."', ...(sent && { sent }) }
       : { why: `The note should show how ${name}'s mood was checked. Your answer goes into the note's Safeguarding part.`,
         ask: `What did you do about how ${name} is feeling? Did you check they know the crisis numbers?`, hint: 'e.g. "Asked them to rate their mood: 4 out of 10. They have the Samaritans number (116 123) in their phone."' }) }); }
   // Two parts of the note that don't match (settled, but tired and low): fixed so the note says how the resident really was.

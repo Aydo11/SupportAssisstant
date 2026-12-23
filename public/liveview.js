@@ -476,7 +476,7 @@ export function livePage(app, ctx) {
       ${(TALK ? wellNow() : i === 0 && t.kind !== "safe") ? `<button type="button" class="btn ghost lv-show-btn" id="lv-share-well">${EYE} Let ${esc(first)} type it</button>` : ""}
       <div class="lv-no card" id="lv-no" data-nokeep hidden><label for="lv-why" id="lv-why-l"></label>
         <div class="row lv-in"><input id="lv-why" maxlength="200" placeholder="One line, or tap the microphone">${micBtn("lv-why", "Say the reason")}</div>
-        <div id="lv-why-ph"></div><div id="lv-why-msg" class="muted" role="alert"></div>
+        <div id="lv-why-msg" class="ph-gap" role="alert"></div><div id="lv-why-ph"></div>
         <div class="row"><button type="button" class="btn" id="lv-no-save"${TALK ? " hidden" : "" /* Next saves it */}>Save</button><button type="button" class="btn ghost" id="lv-no-skip">No reason</button></div></div>
       ${TALK ? `<div class="tk-thread" id="tk-now">${sent()}</div>` : ""}<div id="lv-advice"></div>
       ${last ? "" : `<div class="lv-nextup"><span class="lv-lbl">Next</span><b>${esc(tasks[i + 1].kind === "ask" ? `Ask: ${tasks[i + 1].title}` : tasks[i + 1].title)}</b><span class="muted">${inStage(tasks[i + 1])}</span></div>`}
@@ -512,7 +512,7 @@ export function livePage(app, ctx) {
     body.querySelector("[data-undo]")?.addEventListener("click", () => mark(o.s, o.how ?? ""));
     $("#st-more").ontoggle = (e) => (guideOpen = e.target.open);
     $("#lv-no-save").onclick = () => { if (gapIn("#lv-why")) return; const why = $("#lv-why").value.trim(), k = $("#lv-no").dataset.k;
-      if (!outcomeOk(t, k, why)) { $("#lv-why-msg").textContent = k === "done" ? "Say what happened in a few words first." : "Say why in a few words: this one can't be left without a reason."; return $("#lv-why").focus(); }
+      if (!outcomeOk(t, k, why)) { $("#lv-why-msg").textContent = k === "done" ? "Say what happened in a few words first." : "Say why in a few words: this one can't be left without a reason."; $("#lv-why").focus({ preventScroll: true }); return $("#lv-why").scrollIntoView({ block: "center" }); }
       setOut(k, why, $("#lv-no").dataset.how); };
     $("#lv-no-skip").onclick = () => setOut($("#lv-no").dataset.k, "", $("#lv-no").dataset.how);
     $("#lv-sg-raise")?.addEventListener("click", () => SHEETS.worry());
@@ -770,11 +770,11 @@ export function livePage(app, ctx) {
     const left = undone(tasks, L, saved);
     if (!left.length) return finish();
     listDlg.innerHTML = `<form class="stack lv-sheet-in" id="lv-left"><div class="row between"><h2 id="lv-th">${left.length} thing${left.length > 1 ? "s" : ""} not done yet</h2><button type="button" class="icon-btn" data-x aria-label="Close">${icon("close")}</button></div>
-      <div class="muted">Go back to them, or mark them Not today.</div>${taskRows(left)}
+      <div class="muted">Go back and do it now, or mark it Not today.</div>${taskRows(left)}
       ${left.filter((t) => t.required).map((t) => `<label for="lv-r-${t.id}">Why not today: ${esc(t.title)}? <span class="muted">(needed)</span></label><input id="lv-r-${t.id}" maxlength="200">`).join("")}
       ${left.some((t) => !t.required) ? `<label for="lv-r-all">Reason for the others <span class="muted">(optional)</span></label><input id="lv-r-all" maxlength="200">` : ""}
       <div id="lv-left-msg" role="alert"></div>
-      <div class="lv-row"><button type="button" class="btn ghost" data-x>Go back</button><button class="btn" id="lv-left-ok">Mark them Not today and finish</button></div></form>`;
+      <div class="lv-row"><button type="button" class="btn ghost" data-x>Go back</button><button class="btn" id="lv-left-ok">Mark Not today and finish</button></div></form>`;
     listDlg.querySelector("form").onsubmit = (e) => {
       e.preventDefault();
       const why = (t) => listDlg.querySelector(`#lv-r-${t.required ? t.id : "all"}`)?.value.trim() ?? "";
@@ -804,6 +804,9 @@ export function livePage(app, ctx) {
   // Online, an AI suggestion follows under it (POST /api/advise): one call per saved item, none under 4 words; if the AI is
   // off, busy or fails, only the instant card stays.
   let adv = null, aiAdv = null, aiSeq = 0, advNew = false, dirAll = g?.services ?? [];
+  // L.red: a safeguarding card nobody has acted on yet. Kept with the visit, so a phone that reloads the page still shows it.
+  if (L.red) { const a = adviceFor(L.red.text, dirAll); adv = a?.serious ? { ...a, text: L.red.text } : null; aiAdv = L.red.ai ? { text: L.red.text, data: L.red.ai } : null; }
+  const clearAdv = () => { adv = aiAdv = null; aiSeq++; delete L.red; store(); };
   const aiAsked = new Set();
   if (!ctx.offline()) api("/api/services").then((x) => { if (x?.services?.length) dirAll = x.services; }).catch(() => {});
   // The AI activity log: which advice showed and what the worker tapped. Never the tenant's words.
@@ -822,7 +825,7 @@ export function livePage(app, ctx) {
     aiAsked.add(key); const n = ++aiSeq; // a newer save wins: an older answer that comes back late is dropped
     aiAdv = { text: text.slice(0, 300), loading: true };
     api("/api/advise", { id: r.id, text: text.slice(0, 600), step: tasks[L.at]?.title ?? "", topic: a?.id ?? "" })
-      .then((x) => { if (n !== aiSeq) return; aiAdv = x?.advice ? { text: aiAdv.text, data: x.advice } : null; drawAdv();
+      .then((x) => { if (n !== aiSeq) return; aiAdv = x?.advice ? { text: aiAdv.text, data: x.advice } : null; if (x?.advice?.safeguarding) { L.red = { text: aiAdv.text, ai: x.advice }; store(); } drawAdv();
         if (x?.sparks?.length && !adv?.serious) dispatchEvent(new CustomEvent("muse-sparks", { detail: x.sparks })); // the muse's "go deeper" idea, from this same call (assistant.js)
         if (aiAdv) announce(aiAdv.data.safeguarding && !adv?.serious ? "AI suggestion under the task: it may be a safeguarding concern. You decide." : `AI suggestion ${inHelp() ? "in Help" : "under the task"}. Check it before you use it.`); })
       .catch(() => { if (n === aiSeq) { aiAdv = null; drawAdv(); } });
@@ -834,6 +837,7 @@ export function livePage(app, ctx) {
     if (!a && !(!ctx.offline() && aiWorthAsking(text) && !aiAsked.has(text.toLowerCase().replace(/\s+/g, " ")))) return false;
     if (!a?.serious && (adv?.serious || aiAdv?.data?.safeguarding)) return false; // a safeguarding card stays until Got it or a concern is sent: a tip about something else never takes its place
     adv = a ? { ...a, text: text.slice(0, 300) } : null; aiAdv = null; advNew = true; // the box is about this save now
+    if (a?.serious) { L.red = { text: adv.text }; store(); }
     if (a) { advLog("shown"); announce(a.serious ? "Safeguarding advice under the task. It may need action. You decide." : `Advice ${inHelp() ? "in Help" : "under the task"}: ${a.why}`); }
     askAi(text, a); drawAdv();
     return true;
@@ -851,7 +855,7 @@ export function livePage(app, ctx) {
       // The Session helper opens with the words and the question typed in; the worker sends it (assistant.js).
       const shown = !dispatchEvent(new CustomEvent("asst-ask", { cancelable: true, detail: `"${cur.text}" How do I help with this?` }));
       if (!shown) toast("The AI is not available here."); return; }
-    if (k === "ok") { advLog("got it"); adv = aiAdv = null; aiSeq++; drawAdv(); $("#lv-h")?.focus({ preventScroll: true }); }
+    if (k === "ok") { advLog("got it"); clearAdv(); drawAdv(); $("#lv-h")?.focus({ preventScroll: true }); }
   });
 
   // ---------- Quick captures ----------
@@ -926,8 +930,8 @@ export function livePage(app, ctx) {
       try { if (ctx.offline()) throw { offline: true }; await api("/api/concern", { id: r.id, text: t }); }
       catch (err) { if (!err.offline) return (f.querySelector("#lv-sg-msg").innerHTML = `<div class="alert">${esc(err.message)}</div>`); sent = false; }
       capture("worry", t, { sent });
-      saved.sg = "concern"; saved.sgnote = [String(saved.sgnote ?? "").trim(), t].filter(Boolean).join(" "); delete L.more.sg; store();
-      adv = aiAdv = null; aiSeq++; sheet.close(); drawTask(false);
+      saved.sg = "concern"; saved.sgnote = [String(saved.sgnote ?? "").trim(), t].filter(Boolean).join(" "); delete L.more.sg;
+      clearAdv(); sheet.close(); drawTask(false);
       toast(sent ? "Saved and sent" : "No signal: it is saved here. Phone your manager or on-call now.");
     })),
   };
