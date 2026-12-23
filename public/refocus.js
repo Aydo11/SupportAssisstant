@@ -7,6 +7,8 @@ import { activityFill, intoNext } from "./activity.js";
 import { evidLine } from "./taps.js";
 
 // questions: the ones on screen (readyQuestions), in order.
+// Steps begun: something typed, ticked or given a result on one. From then on the steps on screen never change under the worker.
+export const stepsBegun = (L = {}) => [L.out, L.did, L.tog].some((x) => Object.values(x ?? {}).some((v) => (v && typeof v === "object" ? Object.values(v).some((y) => (typeof y === "string" ? y.trim() : y)) : v)));
 export const madeFor = (r, questions = []) => ({ focus: todayFocus(r).title, kind: r.prep?.choice?.type ?? "", qs: questions.map((q) => String(q?.text ?? q)), steps: liveSteps(r.prep).map((s) => s.title) });
 const t = (x) => String(x ?? "").trim();
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);

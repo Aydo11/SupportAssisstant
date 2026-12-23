@@ -188,6 +188,7 @@ export async function guideCard(el, { api, r, first, draft, toast, open = [], on
     if (msg) aiWorking(msg, ["Reading the plan and last session…", "Picking the steps for today's focus…", "Finding who can help…", "Making the material…"]);
     try {
       const made = await api("/api/guide", { id, again, open: steps() });
+      dispatchEvent(new CustomEvent("guide-ready", { detail: id })); // the visit may have started on the standard steps meanwhile (app.js liveSession)
       if (!el.isConnected) return; // the focus was changed, or the page left, while it was being made
       g = made; r.prep.guide = g; el.dataset.open = "1";
       if (again && draft?.gdtick?.length) { draft.gdtick = []; draft.store?.(); } // new steps: old ticks no longer fit them

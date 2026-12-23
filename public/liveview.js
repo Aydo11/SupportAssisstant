@@ -470,6 +470,7 @@ export function livePage(app, ctx) {
   // The box grows with the words, up to about five lines, and send shows once there are some.
   const grow = (e) => { e.style.height = "auto"; e.style.height = `${Math.min(e.scrollHeight + 2, 132)}px`; e.parentElement.classList.toggle("has", !!e.value.trim()); };
   const drawTask = (focus = true, dir = 0) => {
+    if (tasks[L.at].kind === "step" && ctx.newSteps?.()) { store(); return ctx.reopen(); }
     const i = L.at, t = tasks[i], o = out(t), last = i === tasks.length - 1, n = doneN();
     const mine = t.kind === "step" ? L.out[t.i] : L.more[t.id]; // an outcome tapped here (not one implied by the taps)
     const nv = nav(t);

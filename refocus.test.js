@@ -1,7 +1,7 @@
 // Changing the focus part way through a visit (public/refocus.js): nothing typed is lost, and nothing shows under the wrong question.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { refocus } from "./public/refocus.js";
+import { refocus, stepsBegun } from "./public/refocus.js";
 import { focusKey, focusMoved } from "./public/focus.js";
 
 const A = { focus: "Money and rent", kind: "", qs: ["How is the budget?", "Any letters?", "Slept well?"], steps: ["Check in", "Look at the budget", "Agree"] };
@@ -59,4 +59,8 @@ test("a note written for another focus can't be signed; an older draft with no f
   assert.equal(focusMoved({ focusKey: focusKey(a) }, a), "");
   assert.match(focusMoved({ focusKey: focusKey(a) }, b), /focus was changed/);
   assert.equal(focusMoved({}, b), "");
+});
+test("steps count as begun once something is typed, ticked or given a result, not just opened", () => {
+  for (const L of [undefined, {}, { nav: { 0: 1 }, out: {}, did: { 0: { 1: " " } }, tog: { 0: [false] } }]) assert.equal(stepsBegun(L), false);
+  for (const L of [{ did: { 0: { 1: "Rang them" } } }, { tog: { 0: [false, true] } }, { out: { 1: { s: "done" } } }]) assert.equal(stepsBegun(L), true);
 });
