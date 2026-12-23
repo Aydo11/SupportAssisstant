@@ -15,6 +15,7 @@ import { sessions, writtenLabel, signedLine, onTime } from "/timeline.js";
 import { triedWords, missedLine } from "/attempt.js";
 import { proofForm, proofWire } from "/files.js";
 import { openViewer } from "/viewer.js";
+import { worryCard } from "/worrycard.js";
 import { post } from "/aiui.js";
 import { todoList, actionState, dueFor } from "/todo.js";
 import { summary, sessionsText, sessionsCsv, pick, nameFor, sessionsSheet, risksSheet, riskRows, RISK_COLUMNS } from "/exportlog.js";
@@ -215,8 +216,15 @@ export function todoView(el, r, reload) {
     } else {
       slot.innerHTML = FORMS[kind](x) + end(LABEL[kind]);
       const f = slot.querySelector("form");
+      let worry = null;
+      if (kind === "late") {
+        const t = f.querySelector("#t-text"); t.insertAdjacentHTML("afterend", `<div aria-live="polite"></div>`);
+        worry = worryCard(t.nextElementSibling, { text: () => t.value.trim(), r, toast: say, api: (u, b) => (b ? post(u, b) : Promise.reject()) });
+        t.addEventListener("change", worry.check);
+      }
       f.onsubmit = async (e) => {
         e.preventDefault();
+        if (worry?.hold()) return;
         f.querySelector(".alert")?.remove();
         try { await save(kind, x, f); say("Saved"); reload(); }
         catch (err) { f.insertAdjacentHTML("afterbegin", `<div class="alert" role="alert">${esc(err.message)}</div>`); }

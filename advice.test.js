@@ -2,7 +2,7 @@
 // their matching advice, nothing matching shows nothing, and services come only from the directory given. Fictional words only.
 import test, { before, after } from "node:test";
 import assert from "node:assert/strict";
-import { adviceFor, adviceHtml, ADVICE, cleanAiAdvice, aiAdviceHtml, aiWorthAsking } from "./public/advice.js";
+import { adviceFor, seriousIn, adviceHtml, ADVICE, cleanAiAdvice, aiAdviceHtml, aiWorthAsking } from "./public/advice.js";
 import { aiRoutes } from "./airoutes.js";
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -164,4 +164,11 @@ test("a red safeguarding card nobody has acted on is still there after the phone
   assert.match(src, /if \(a\?\.serious\) \{ L\.red = \{ text: adv\.text \}; store\(\); \}/, "kept with the visit when it shows");
   assert.match(src, /if \(L\.red\) \{ const a = adviceFor\(L\.red\.text, dirAll\)/, "shown again when the page opens");
   assert.equal(src.match(/clearAdv\(\);/g).length, 2, "only Got it and a sent concern take it away");
+});
+
+test("a long late entry is checked all the way through, and an everyday one gets no red card", () => {
+  const filler = "We sorted the post and rang the council about the bins. ".repeat(30);
+  assert.equal(seriousIn(filler), null);
+  assert.equal(seriousIn(`${filler}Then Dee said she wants to end it all.`)?.id, "self-harm");
+  assert.equal(seriousIn(""), null);
 });

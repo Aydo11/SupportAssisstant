@@ -245,7 +245,7 @@ export function liveRecap({ steps = [], tasks = [], live = {}, draft = {}, first
   const out = [];
   const where = placeText(draft.loc, draft.loc2, first);
   if (where) out.push(`Where: ${where}.`);
-  if (live.start && live.end) out.push(`How long: ${minutes(live.start, live.end)} minutes, ${hm(live.start)} to ${hm(live.end)}, face to face.`);
+  if (live.start && live.end) out.push(`How long: ${minutes(live.start, live.end)} minute${minutes(live.start, live.end) === 1 ? "" : "s"}, ${hm(live.start)} to ${hm(live.end)}, face to face.`);
   const did = resultsOf(steps, live.out, (o) => o.s === "done", first), undoneToday = resultsOf(steps, live.out, (o) => o.s !== "done", first);
   if (did.length) out.push(`What we did: ${did.join("; ")}.`);
   for (const l of stepWords(steps, live)) out.push(`What happened, ${l}`);

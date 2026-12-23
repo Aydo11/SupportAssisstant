@@ -24,7 +24,7 @@ export function progressPanel(r, { today, canEdit }) {
     ${WINDOWS.map((w) => { const x = independence(ev, today, w); return `<div class="pg-win"><div class="label">Last ${w} weeks</div><div>${esc(independenceLine(f, x))}</div>${x.enough ? bar(x) : ""}</div>`; }).join("")}
     <div class="muted">All steps done since moving in: ${all.alone} alone, ${all.together} together, ${all.worker} by staff${all.unknown ? `, ${all.unknown} with no "who" on the note` : ""}.
     The things ${esc(f)} now does alone, word for word, are on the <a href="#/residents/${esc(r.id)}/overview">Summary</a>.</div></section>`;
-  const flagCard = flags.length ? `<section class="card warn" aria-labelledby="pg-fl-h"><h2 id="pg-fl-h">Things to look at <span class="count">${flags.length}</span></h2><ul class="rpo-list">${flags.map((x) => `<li>${esc(x.text)}</li>`).join("")}</ul></section>` : "";
+  const flagCard = flags.length ? `<section class="card warn" aria-labelledby="pg-fl-h"><h2 id="pg-fl-h">Where progress needs a look <span class="count">${flags.length}</span></h2><ul class="rpo-list">${flags.map((x) => `<li>${esc(x.text)}</li>`).join("")}</ul></section>` : "";
   // From start to now: where it started, the support given, what they now do alone, what is left. The newest 3 of each.
   const some = (list, line, none) => (list.length ? `<ul>${list.slice(0, 3).map((x) => `<li>${line(x)}</li>`).join("")}</ul>${list.length > 3 ? `<span class="muted">and ${list.length - 3} more in the notes</span>` : ""}` : `<span class="muted">${none}</span>`);
   const HOW = { together: "done together", worker: "done by staff" };

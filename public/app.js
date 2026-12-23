@@ -71,6 +71,7 @@ import { clockChip } from "/signclock.js";
 import { guidedPage } from "/guided.js";
 import { riskSuggestHtml, riskHistoryHtml, riskEditWire } from "/riskview.js";
 import { provFormsList, provFormPage, provPackPage, formWordsCard, formPackCard } from "/provformsview.js";
+import { worryCard } from "/worrycard.js";
 import { specsFor, useSpecs } from "/provforms.js";
 import { staffFiles, STAFF_LABEL } from "/filemeta.js";
 import { formLabel, codeFor, typeName, savedType, useFormSets, formSets, READ_TYPES } from "/formtypes.js";
@@ -372,7 +373,7 @@ function progress(r) {
       const st = { "signed off": `<span class="good">Review signed off</span>`, "waiting for sign-off": "Review signed, waiting for sign-off", overdue: `<b class="bad">Review overdue</b>`, due: "<b>Review due</b>", "not yet": "" }[q.status];
       return `<a class="quarter${now ? " now" : ""}" href="#/review/${esc(r.id)}/${q.q}"><b>Q${q.q}${now ? " · now" : ""}</b><div class="muted">${esc(nice(q.start))} to ${esc(nice(q.end))}</div><div>${plural(c.meet, "meeting")} · ${plural(c.calls, "call")}${c.missed ? ` · ${c.missed} missed` : ""}</div><div class="muted">Review due ${esc(nice(q.due))}</div>${st ? `<div>${st}</div>` : ""}</a>`;
     }).join("")}</div></div>
-  <div class="card"><h2>Goals</h2>${goals.length ? `<ol class="stops">${goals.map((g) => { const k = r.risks.find((x) => x.name === g.risk); return `<li><div>${esc(g.text)}</div><div class="muted">${k ? `${esc(k.name)} ${batt(k.score)}` : esc(g.risk)}</div></li>`; }).join("")}</ol>` : `<div class="muted">Upload the ${esc(lc(formLabel("plan", r.formSet)))} in the Files tab to add goals.</div>`}</div>`;
+  <div class="card"><h2>Goals</h2>${goals.length ? `<ol class="stops">${goals.map((g) => { const k = r.risks.find((x) => x.name === g.risk); return `<li><div>${esc(g.text)}</div><div class="muted">${k ? `${esc(k.name)} ${batt(k.score)}` : esc(g.risk)}</div></li>`; }).join("")}</ol>` : `<div class="muted">No goals from a ${esc(lc(formLabel("plan", r.formSet)))} yet. Upload it in the Files tab to add them.</div>`}</div>`;
 }
 
 // ---------- Forms: upload any provider's signed forms, check what the AI read, confirm ----------
@@ -611,7 +612,7 @@ async function visit(id, noteId) {
   <div class="visit-acts" role="toolbar" aria-label="Note actions">${btn("proof", "upload", "Add proof")}${btn("late", "note", "Correct this note")}${btn("share", "download", "Share or export")}${btn("rs", "person", `Summary for ${esc(name)}`)}</div>
   <div id="pn-proof" class="visit-panel" hidden>${proofForm(r, s.id)}</div>
   <div id="pn-late" class="visit-panel" hidden><form id="late" class="card"><h2>Correct this note</h2><div class="muted">The signed note is never changed. What you write here is added under it as a LATE ENTRY, with today's date, your name and the reason.</div>
-    <label for="l-text">What to add or correct</label><textarea id="l-text" rows="3" required></textarea><div class="grid"><div><label for="l-why">Reason</label><input id="l-why" placeholder="e.g. Reference number added" required></div><div><label for="l-who">Your name</label><input id="l-who" value="${esc(r.worker)}"></div></div><div class="row"><button class="btn">Add late entry</button><button type="button" class="btn ghost" data-close="late">Cancel</button></div></form></div>
+    <label for="l-text">What to add or correct</label><textarea id="l-text" rows="3" required></textarea><div id="l-sg" aria-live="polite"></div><div class="grid"><div><label for="l-why">Reason</label><input id="l-why" placeholder="e.g. Reference number added" required></div><div><label for="l-who">Your name</label><input id="l-who" value="${esc(r.worker)}"></div></div><div class="row"><button class="btn">Add late entry</button><button type="button" class="btn ghost" data-close="late">Cancel</button></div></form></div>
   <div id="pn-share" class="visit-panel" hidden>${exportCard(s)}${s.rms ? `<div class="card"><div class="muted">${icon("form", 16)} Copy for RMS is in <a href="#sec-rms" data-jump="sec-rms">Full RMS text</a>, near the end of the note.</div></div>` : ""}</div>
   <div id="pn-rs" class="visit-panel" hidden></div>
   <div class="note-layout"><div class="note-grid${toc ? " has-toc" : ""}">${toc}<div class="note-body">${secs.map((x) => x.html).join("")}
@@ -645,8 +646,10 @@ async function visit(id, noteId) {
   if (location.hash.endsWith("#amend")) { open("late", true); app.querySelector("#l-text").focus({ preventScroll: true }); }
   if (location.hash.endsWith("#proof")) open("proof", true);
   app.querySelector(".exp-btns").onclick = (e) => { const b = e.target.closest("[data-exp]"); if (b) exportOne(r, s, b.dataset.exp, b.closest(".card").querySelector(".sum-slot")); };
+  const lWorry = worryBox(r, "#l-text", "#l-sg");
   app.querySelector("#late").onsubmit = async (e) => {
     e.preventDefault();
+    if (lWorry.hold()) return;
     const v = (q) => app.querySelector(q).value;
     try { await api("/api/late-entry", { id, noteId, text: v("#l-text"), reason: v("#l-why"), author: v("#l-who") }); toast("Saved"); visit(id, noteId); } catch (err) { fail(err); }
   };
@@ -1185,7 +1188,7 @@ async function prep(id, choice) {
     <div class="row"><button type="button" class="btn ghost" id="paper-print">Print a paper session sheet</button></div>
     <details><summary>Type up a paper sheet</summary><form id="paper-form" class="stack" data-nokeep><div class="muted">It is saved as a LATE ENTRY: the date of the visit, today's date as the day it was written, your name, and the reason "Paper sheet: no signal".</div>
       ${dateField({ id: "pp-date", label: "Date of the visit (on the sheet)", value: "", chips: dayChips(), rule: notFuture, marks: calMarks(r) })}
-      <label for="pp-text">Everything the sheet says</label><textarea id="pp-text" rows="8" class="big" placeholder="Times, their answers, their words in quotes, what you did, risks worked on, proof, next steps (what, who, when)"></textarea>
+      <label for="pp-text">Everything the sheet says</label><textarea id="pp-text" rows="8" class="big" placeholder="Times, their answers, their words in quotes, what you did, risks worked on, proof, next steps (what, who, when)"></textarea><div id="pp-sg" aria-live="polite"></div>
       <button class="btn">Save late entry</button></form></details></div>
   ${r.session ? `<div id="gr-clock"></div>` : `<div class="muted gr-time">About an hour with them: ${esc(timeGuide())}.</div><div class="muted gr-time">From Start the visit you have ${hoursMins(r.signWithinMins ?? SESSION_RULES.signWithinMins)} for the session and the write-up, signed.</div>`}</div>
   </div></details>
@@ -1199,11 +1202,13 @@ async function prep(id, choice) {
     try { await api("/api/prepare", { id, worker: user().name, open: openItems(r), again: true }); } catch (err) { b.disabled = false; msg.textContent = `${err.message} You can still use this page.`; return b.focus(); }
     toast("Get ready made again with the AI. The focus is the same."); prep(id);
   });
+  const pWorry = worryBox(r, "#pp-text", "#pp-sg");
   app.querySelector("#paper-form").onsubmit = async (e) => {
     e.preventDefault();
     e.stopPropagation();
     const date = app.querySelector("#pp-date").value, text = app.querySelector("#pp-text").value.trim();
     if (!date || !text) return alertInline("Give the date of the visit and type up what the sheet says.");
+    if (pWorry.hold()) return;
     try { await api("/api/paper-entry", { id, date, text }); toast("Late entry saved"); location.hash = `#/residents/${id}/sessions`; } catch (err) { fail(err); }
   };
   fitDraft(r);
@@ -1552,13 +1557,15 @@ const NO_WORDS = [["They declined", "declined"], ["I did not ask", "not asked"],
 const tapChips = (field, list) => `<div class="chips tap" role="group" aria-label="Tap to add">${list.map((x) => `<button type="button" class="chip" data-for="${field}" data-chip="${esc(x)}">+ ${esc(x)}</button>`).join("")}</div>`;
 const deadline = (sess) => new Date(Date.parse(sess.startedAt) + TIMING.lateEntryHours * 36e5);
 
+// Danger words in a late entry or a typed-up paper sheet: the session's red card, before it saves.
+const worryBox = (r, box, el) => { const t = app.querySelector(box), w = worryCard(app.querySelector(el), { text: () => t.value.trim(), r, api, toast }); t.addEventListener("change", w.check); return w; };
 // After 48 hours the normal note is closed: only a LATE ENTRY with a reason.
 function lateSession(r) {
   const sess = r.session;
   app.innerHTML = `<div class="rc-page">${back(r)}${rcHead("", "Late entry")}
   <div class="card warn"><div class="label">Over 48 hours</div><div>The session with ${esc(first(r))} started ${esc(at(sess.startedAt))}. The normal note had to be written by ${esc(at(deadline(sess)))}, so it can no longer be written.</div>
     <div class="muted">Record it as a LATE ENTRY instead. It is dated today, with your name and the reason it is late. Write only what you remember for sure.</div></div>
-  <form class="card" id="ls"><label for="ls-text">What happened in the session</label><textarea id="ls-text" rows="4"></textarea>
+  <form class="card" id="ls"><label for="ls-text">What happened in the session</label><textarea id="ls-text" rows="4"></textarea><div id="ls-sg" aria-live="polite"></div>
     <label for="ls-why">Why is it late?</label><input id="ls-why" placeholder="e.g. Off sick on Thursday and Friday">
     <label for="ls-who">Your name</label><input id="ls-who" value="${esc(sess.worker || r.worker)}">
     <button class="btn">Save late entry</button></form></div>`;
@@ -1567,8 +1574,10 @@ function lateSession(r) {
     app.querySelector("#ls").insertAdjacentHTML("afterbegin", `<div class="card soft-ask"><div><b>There is a draft from this session</b> <span class="muted">(last typed ${esc(ago(typed._at))})</span></div><div class="muted">Put it in the box below, then check every line and change anything you are not sure of.</div><button type="button" class="btn ghost sm" id="ls-use">Use this draft for the LATE ENTRY</button></div>`);
     app.querySelector("#ls-use").onclick = () => { app.querySelector("#ls-text").value = useIt; app.querySelector("#ls-text").focus(); };
   }
+  const lsWorry = worryBox(r, "#ls-text", "#ls-sg");
   app.querySelector("#ls").onsubmit = async (e) => {
     e.preventDefault();
+    if (lsWorry.hold()) return;
     const v = (q) => app.querySelector(q).value;
     try { await api("/api/late-session", { id: r.id, text: v("#ls-text"), reason: v("#ls-why"), author: v("#ls-who") }); dropDraft(r.id); location.hash = `#/residents/${r.id}/sessions`; } catch (err) { fail(err); }
   };
@@ -3000,8 +3009,11 @@ async function logEntry(id, typeName = "") {
   const carry = takeCarry(id); // from "Tell me about the visit"
   if (carry) { if ($("#le-text")) $("#le-text").value = carry.text; if (carry.kind === "phone") app.querySelector('[name=le-mode][value="By Phone"]')?.click(); }
   app.querySelectorAll("[data-chip]").forEach((b) => (b.onclick = () => { const el = $(`#${b.dataset.for}`); el.value = el.value.trim() ? `${el.value.trim()}; ${b.dataset.chip}` : b.dataset.chip; el.focus(); }));
+  if (!t.alert && $("#le-text")) $("#le-text").insertAdjacentHTML("afterend", `<div id="le-sg" aria-live="polite"></div>`); // an alert type already tells the manager
+  const leWorry = $("#le-sg") && worryBox(r, "#le-text", "#le-sg");
   $("#le").onsubmit = async (e) => {
     e.preventDefault();
+    if (leWorry?.hold()) return;
     const f = $("#le-letter")?.files[0];
     try {
       const out = await api("/api/entry", { id, type: t.name, date: v("#le-date"), mode: app.querySelector("[name=le-mode]:checked")?.value, mins: v("#le-len"), followUp: v("#le-fu"), text: v("#le-text"),

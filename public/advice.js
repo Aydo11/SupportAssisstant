@@ -70,6 +70,9 @@ export function adviceFor(text, services = []) {
   return { id: a.id, serious, watch: !!(serious || sign || a.id === "money-taken"), why: a.why, todo, services: topic ? fitting(services, topic).slice(0, 2) : [], steps: serious ? SAFE_STEPS : "" };
 }
 
+// The first serious worry in a long text, looked at in parts, or null.
+export const seriousIn = (text, services = []) => (String(text ?? "").match(/[\s\S]{1,500}(\s|$)/g) ?? []).map((t) => adviceFor(t, services)).find((x) => x?.serious) ?? null;
+
 const tel = (p) => `tel:${String(p).replace(/[^\d+]/g, "")}`;
 const web = (w) => (/^https?:\/\//i.test(w) ? w : `https://${w}`);
 // The card. Words as well as colour: a red card says "Safeguarding" in its heading.

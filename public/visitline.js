@@ -26,7 +26,7 @@ export function visitLine({ m = null, cur = "ready", total = 90, ended = false, 
   const late = m == null ? "" : !ended && m > endOf ? `${m - endOf} min behind` : "On time";
   const left = m == null ? "Not started" : `${Math.max(0, total - m)} min left of ${total}`;
   const head = m == null ? `<b>Get ready</b> · about ${total} min with the write-up` : `<b>${m} min in</b> · <span class="lt-now">${esc(name)} · </span>${late}`;
-  return `<div class="lt" role="group" aria-label="${m == null ? `Not started. About ${total} minutes with the write-up` : `Time: ${m} minutes in, ${esc(name)}, ${late}`}"><div class="lt-row"><span>${head}</span><span>${left}</span></div>
+  return `<div class="lt" role="group" aria-label="${m == null ? `Not started. About ${total} minutes with the write-up` : `Time: ${m} minute${m === 1 ? "" : "s"} in, ${esc(name)}, ${late}`}"><div class="lt-row"><span>${head}</span><span>${left}</span></div>
       <div class="lt-bar" aria-hidden="true">${bars}${m == null || ended ? "" : `<span class="lt-pin" style="left:${Math.min(100, (100 * m) / total)}%"></span>`}</div>
       <div class="lt-names" aria-hidden="true">${segs.map(([k, w, len]) => `<span style="flex:${len}" class="${k === cur ? "here" : ""}">${esc(w)}</span>`).join("")}</div>
       ${pace ? `<p class="lt-pace${pace.closingNow ? " closing" : ""}"><b>${esc(pace.title)}:</b> ${esc(pace.hint)}</p>` : ""}</div>`;

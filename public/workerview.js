@@ -108,7 +108,7 @@ export async function workerPage({ app, api, fail, toast = () => {}, residents =
   app.querySelector("#pdf").onclick = () => downloadPdf(title, blocks(), "Prototype: fictional data");
   app.querySelector("#csv").onclick = () => downloadCsv(title, blocks());
   wireWording(app, wd);
-  await planSection(app.querySelector("#sp-box"), { api, toast, fail, a, wd }).catch(fail);
+  await planSection(app.querySelector("#sp-box"), { api, toast, fail, a, wd }).catch((e) => e.status === 400 || fail(e)); // 400: a manager with tenants of their own has no worker action plan
   app.querySelector("#tochat").onclick = async () => (await import("/chat.js")).sendToChat({ kind: "worker", worker: a.worker }, { keyWorker: a.worker, pdf: () => new File([makePdf(blocks(), "Prototype: fictional data")], `${title}.pdf`) });
   const so = app.querySelector("#so");
   if (so) so.onsubmit = async (e) => {
