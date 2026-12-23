@@ -7,13 +7,13 @@ const YN = ["Yes", "No"], LMH = ["Low", "Medium", "High"];
 export const WHEN = { movein: "At move-in", need: "When needed", out: "At move-out" };
 // kind: sign = the resident signs or chooses not to; worker = the worker completes and signs it; letter = made and filed, never sent; read =
 // for staff to read. counts: a signed one is the paper the file needs (filemeta.js missing). many: each one is about its own event.
-// missed: how many missed visits must be on record first. rest: what a long line with no other clue is for. skip: lines someone else fills in.
+// all: every line must be agreed before it can be signed. missed: how many missed visits must be on record first. rest: what a long line with no other clue is for. skip: lines someone else fills in.
 const sign = (o) => ({ when: "movein", kind: "sign", ...o }), letter = (o) => ({ when: "need", kind: "letter", many: true, ...o });
 export const JOBS = {
-  licence: sign({ counts: true, rest: "agent" }), referral: sign({ counts: true, skip: /^sign:.*date/i }), missing: sign(), consent: sign(), fire: sign(), induction: sign(), charge: sign(), rights: sign(),
+  licence: sign({ counts: true, all: true, rest: "agent" }), referral: sign({ counts: true, skip: /^sign:.*date/i }), missing: sign(), consent: sign(), fire: sign(), induction: sign(), charge: sign(), rights: sign(), stage2: sign(), agreement: sign(),
   hbauth: sign({ rest: "agent" }), photoid: sign({ choice: true }), nil: sign({ when: "need" }), exit: { when: "out", kind: "worker" }, read: { when: "need", kind: "read" },
   incident: { when: "need", kind: "worker", many: true, worry: ["what", "comments", "follow"] }, missed1: letter({ missed: 1 }), missed2: letter({ missed: 2 }), missed3: letter({ missed: 3 }),
-  rules: sign(), inventory: { when: "movein", kind: "worker" }, idlist: { when: "movein", kind: "worker" }, term: letter({ managers: true }), // managers: never offered to a worker, never suggested
+  rules: sign(), inventory: { when: "movein", kind: "worker" }, idlist: { when: "movein", kind: "worker" }, hbhelp: { when: "movein", kind: "worker" }, details: { when: "movein", kind: "worker" }, term: letter({ managers: true }), // managers: never offered to a worker, never suggested
 };
 
 // The details forms share: the key, our plain words for it, what the pack calls it (norm), and the words just before its blank.
@@ -30,7 +30,7 @@ const KEYS = [
   ["address", "Room and address", /^(address( of room| and history| line \d)?|(my )?(residents?|resident s|property|tenant) address( is)?)$/, /(\bof( room)?|address( is)?)$/i],
   ["postcode", "Postcode", /^postcode$/, /postcode$/i],
   ["moveIn", "Move-in date", /^licen[cs]e (start )?date$|^date moved in$|^tenancy start date$/, /(licen[cs]e is dated|begins on|start date( is)?)$/i],
-  ["agent", "Support provider", /^(managing agent|support provider company|provider name)$/, /support provider( company)?$/i],
+  ["agent", "Managing agent (support provider)", /^(managing agent|support provider company|provider name)$/, /support provider( company)?$/i],
   ["arrears", "Most they can owe", /^maximum arrears/, /arrears of more than.*(namely|total of)$/i],
   ["trigger", "Owed when we talk to them about it", /^arrears trigger/, /arrears reach$/i],
   ["total", "Total a week", /^total charge|gross rent|^total eligible service charge rent|^ineligible service charges total|^(weekly )?service charge amount/, /^total charge|gross rent$|rent for hb$|is a total of$|service charge( amount)? of$/i],
@@ -104,7 +104,7 @@ export function buildSpec(t, set, text = "") {
     if (f.type !== "table") place(key, f.label, null, x.options && { options: x.options });
   }
   if (job.missed && !seen.has("missed")) add("Letter", { key: "missed", label: "", type: "text", ...auto });
-  if (job.rest === "agent" && !seen.has("agent") && /(support provider|\band)\W*_{3,}/i.test(text)) add(spec.sections[0]?.[0] ?? "Details", { key: "agent", label: "Support provider", type: "text" });
+  if (job.rest === "agent" && !seen.has("agent") && /(support provider|\band)\W*_{3,}/i.test(text)) add(spec.sections[0]?.[0] ?? "Details", { key: "agent", label: "Managing agent (support provider)", type: "text" });
   // Where the form asks for the room or postcode in a box of its own, it is left out of the address.
   const home = seen.get("address");
   if (home && seen.has("postcode")) Object.assign(home, seen.has("room") ? { from: "street", label: "Address, without the room or postcode" } : { from: "roomStreet", label: "Room and address, without the postcode" });
@@ -164,6 +164,7 @@ export function formProblem(spec, parts, data, paper = false) {
   if (v.ni && !/^[A-Z]{2}\d{6}[A-D]?$/i.test(v.ni.replace(/[ -]/g, ""))) return "Check the National Insurance number: 2 letters, 6 numbers, then 1 letter. You can leave it blank.";
   if (paper) return "";
   if (parts.rows.some((_, i) => !data.rows[i])) return "Answer every line: Yes, or Not yet.";
+  if (spec.all && data.rows.includes("Not yet")) return "Every part of this form must be agreed before it is signed. Go through the part marked Not yet together first.";
   if (parts.checks.some((_, i) => !data.checks[i])) return "Answer your own check at the end of the list.";
   if (spec.choice && !parts.choices[data.choice]) return "Pick one of the choices.";
   return "";

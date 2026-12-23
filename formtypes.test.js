@@ -49,6 +49,20 @@ test("settings saved before Dawson's codes get them; an admin's own Dawson list 
   } finally { useFormSets(); }
 });
 
+test("settings saved before Reliance's forms get them; codes an admin took out stay out, and so does Reliance once they delete it", () => {
+  const { reliance, ...old } = structuredClone(DEFAULT_SETS); old.dawson.forms = old.dawson.forms.slice(0, 1); old.sd.forms = old.sd.forms.filter((f) => f.code !== "SD-2");
+  try {
+    useFormSets({ sets: old, defaultSet: "sd", v: 2 });
+    const got = formSets();
+    assert.deepEqual([got.sets.reliance, got.sets.dawson, got.sets.sd], [reliance, old.dawson, old.sd]);
+    assert.deepEqual(["RL-9", "rl 12", "RL-16"].map((c) => typeOf(c, "reliance")), ["licence", "risk", "proof"]);
+    useFormSets(checkSets({ sets: old, defaultSet: "sd" }));
+    assert.equal(formSets().sets.reliance, undefined);
+    useFormSets({ sets: { ...old, reliance: { name: "Reliance", forms: [{ code: "OURS", type: "risk", title: "Mine" }] } }, defaultSet: "sd", v: 2 });
+    assert.equal(codeFor("risk", "reliance"), "OURS");
+  } finally { useFormSets(); }
+});
+
 test("settings saved with the old guesses get the real codes; rows and names an admin confirmed stay", () => {
   const guess = (code, type) => ({ code, type, title: "Guess", guess: true }), old = { sets: { sd: { name: "SD forms", forms: [{ code: "SD-1", type: "needs", title: "Ours" }] },
     windrush: { name: "Our Windrush", forms: [guess("WR-4", "risk"), guess("WR-5", "plan"), { code: "WR-11", type: "proof", title: "Checked by us" }, { code: "WR-99", type: "note", title: "Ours too" }] } }, defaultSet: "windrush" };
@@ -102,6 +116,6 @@ test("content decides the type: scores = risk, goals = plan, whatever the code",
 test("nothing in the app is still keyed on a provider's codes", () => {
   const files = [...readdirSync(".").filter((f) => /^[a-z]+\.js$/.test(f)), ...readdirSync("public").filter((f) => f.endsWith(".js") && f !== "formtypes.js").map((f) => `public/${f}`)];
   const hits = files.flatMap((f) => readFileSync(f, "utf8").split("\n").map((line, i) => [f, i + 1, line]))
-    .filter(([, , line]) => /["'`](SD|WR)-\d+["'`]|\(SD-\d/.test(line) && !line.trim().startsWith("//")); // a code as a key or label, e.g. "SD-9" or "(SD-9"; examples in sentences are fine
+    .filter(([, , line]) => /["'`](SD|WR|RL)-\d+["'`]|\(SD-\d/.test(line) && !line.trim().startsWith("//")); // a code as a key or label, e.g. "SD-9" or "(SD-9"; examples in sentences are fine
   assert.deepEqual(hits.map(([f, n]) => `${f}:${n}`), []);
 });

@@ -48,23 +48,36 @@ export const DEFAULT_SETS = {
     { code: "SF1", type: "hb", job: "nil", title: "Nil income form", extra: true }, { code: "SF2", type: "proof", job: "incident", title: "Incident form" },
     { code: "SF3", type: "proof", job: "missed1", title: "Missed meeting letter" }, { code: "SF4", type: "proof", job: "missed2", title: "Non-engagement warning letter" },
     { code: "SF5", type: "proof", job: "exit", title: "Resident exit form" }, { code: "SF6", type: "proof", job: "read", title: "Support framework (staff guidance)" }] },
+  // Reliance's paper has no codes: RL-1 to RL-17 are ours, in the order of its pack.
+  reliance: { name: "Reliance", forms: [
+    { code: "RL-1", type: "proof", job: "read", title: "Pack checklist and staff guidance" }, { code: "RL-2", type: "needs", job: "referral", title: "First assessment, stage 1" },
+    { code: "RL-3", type: "hb", job: "hbhelp", title: "Housing Benefit help sheet", extra: true }, { code: "RL-4", type: "proof", job: "details", title: "Personal details" },
+    { code: "RL-5", type: "proof", job: "missing", title: "Missing person details" }, { code: "RL-6", type: "hb", job: "hbauth", title: "Housing Benefit authorisation", extra: true },
+    { code: "RL-7", type: "licence", job: "charge", title: "Weekly service charge", extra: true }, { code: "RL-8", type: "proof", job: "fire", title: "Fire evacuation steps" },
+    { code: "RL-9", type: "licence", job: "licence", title: "Key facts and licence agreement" }, { code: "RL-10", type: "proof", job: "consent", title: "Confidentiality and data consent" },
+    { code: "RL-11", type: "needs", job: "stage2", title: "First assessment, stage 2", extra: true }, { code: "RL-12", type: "risk", title: "Risk assessment and reviews" },
+    { code: "RL-13", type: "plan", title: "Progress tracker", extra: true }, { code: "RL-14", type: "note", title: "Daily contact notes", extra: true },
+    { code: "RL-15", type: "note", title: "Support session notes" }, { code: "RL-16", type: "proof", job: "agreement", title: "Support agreement" },
+    { code: "RL-17", type: "plan", title: "Support plan and reviews" }] },
 };
 
 let sets = DEFAULT_SETS, defaultSet = "sd";
 // Settings saved before the three providers' real codes were built in (no v: 2) get them now. Rows an admin confirmed stay as they are; only
-// rows still marked as a guess are replaced. Dawson's list is added when there is none.
+// rows still marked as a guess are replaced. A provider built in since the settings were saved (v) is added when there is none.
+const V = 3, SINCE = { dawson: 2, reliance: 3 }; // SINCE: the settings version each later provider came with
 const same = (a) => (b) => norm(a.code) === norm(b.code);
 function real(id, old) {
   const now = DEFAULT_SETS[id], sure = old?.forms.filter((f) => !f.guess) ?? [];
-  if (id === "dawson") return sure.length ? old : now;
+  if (SINCE[id]) return sure.length ? old : now;
   return { name: old.name === "SD forms" ? now.name : old.name, forms: [...now.forms.map((f) => sure.find(same(f)) ?? f), ...sure.filter((f) => !now.forms.some(same(f)))] };
 }
 export function useFormSets(cfg) {
   const saved = cfg?.sets;
-  sets = !saved ? DEFAULT_SETS : cfg.v >= 2 ? saved : { ...saved, ...Object.fromEntries(Object.keys(DEFAULT_SETS).filter((id) => saved[id] || id === "dawson").map((id) => [id, real(id, saved[id])])) };
+  const v = cfg?.v ?? 1;
+  sets = !saved ? DEFAULT_SETS : { ...saved, ...Object.fromEntries(Object.keys(DEFAULT_SETS).filter((id) => (saved[id] ? v < 2 : v < SINCE[id])).map((id) => [id, real(id, saved[id])])) };
   defaultSet = sets[cfg?.defaultSet] ? cfg.defaultSet : Object.keys(sets)[0];
 }
-export const formSets = () => ({ sets, defaultSet, v: 2 });
+export const formSets = () => ({ sets, defaultSet, v: V });
 export const setOf = (id) => (sets[id] ? id : defaultSet);
 
 // "sd 01", "SD-1" and "SD1" are the same code.
@@ -106,7 +119,7 @@ export function checkSets(b) {
     out[id] = { name, forms };
   }
   if (!Object.keys(out).length) fail("Keep at least one provider.");
-  return { sets: out, defaultSet: out[b.defaultSet] ? b.defaultSet : Object.keys(out)[0], v: 2 };
+  return { sets: out, defaultSet: out[b.defaultSet] ? b.defaultSet : Object.keys(out)[0], v: V };
 }
 
 // A risk score as written on the form → the app's 1 to 10. Unknown wording gives null: the worker scores it.
