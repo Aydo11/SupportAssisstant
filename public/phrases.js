@@ -4,8 +4,8 @@ export const GAP = "___";
 export const hasGap = (s) => String(s ?? "").includes(GAP);
 const t = (x) => String(x ?? "").trim();
 const PAST = { look: "looked", ask: "asked", check: "checked", write: "wrote", read: "read", ring: "rang", call: "called", phone: "phoned", email: "emailed", send: "sent", open: "opened", choose: "chose", pick: "picked", agree: "agreed", save: "saved", show: "showed",
-  explain: "explained", practise: "practised", plan: "planned", make: "made", fill: "filled", find: "found", list: "listed", pack: "packed", set: "set", book: "booked", go: "went", talk: "talked", tell: "told", say: "said", decide: "decided", use: "used", compare: "compared", count: "counted", add: "added", sort: "sorted", mark: "marked", take: "took", try: "tried", work: "worked", draw: "drew", put: "put", visit: "visited", print: "printed", sign: "signed" };
-const KIND = { ask: "ask", say: "ask", tell: "ask", talk: "ask", explain: "show", show: "show", practise: "show", try: "show", look: "find", check: "find", read: "find", find: "find", compare: "find", open: "find", write: "write", fill: "write", list: "write", make: "write", draw: "write", plan: "write", put: "write", mark: "write",
+  explain: "explained", practise: "practised", plan: "planned", make: "made", fill: "filled", find: "found", list: "listed", pack: "packed", set: "set", book: "booked", go: "went", talk: "talked", tell: "told", say: "said", decide: "decided", use: "used", compare: "compared", count: "counted", add: "added", sort: "sorted", mark: "marked", take: "took", try: "tried", work: "worked", draw: "drew", put: "put", visit: "visited", print: "printed", sign: "signed", wait: "waited", listen: "listened", let: "let" };
+const KIND = { ask: "ask", say: "ask", tell: "ask", talk: "ask", listen: "ask", explain: "show", show: "show", practise: "show", try: "show", look: "find", check: "find", read: "find", find: "find", compare: "find", open: "find", write: "write", fill: "write", list: "write", make: "write", draw: "write", plan: "write", put: "write", mark: "write",
   ring: "ring", call: "ring", phone: "ring", email: "ring", send: "ring", book: "ring", choose: "choose", pick: "choose", decide: "choose", agree: "choose", save: "save", print: "save", take: "save", sign: "save" };
 const MORE = {
   ask: (f) => [`${f} told me that ${GAP}`, `${f} wasn't sure about ${GAP}`],
@@ -24,13 +24,13 @@ function echo(part, f) {
   if (!w || x.length > 90 || /\b(?:you|your|or|if they|don't|do not)\b|["“”:;?.]|“?not known yet/i.test(rest.join(" "))) return "";
   const own = w.toLowerCase() === f.toLowerCase() ? third(rest[0]) : "";
   if (own) return `${f} ${PAST[own]} ${rest.slice(1).join(" ")}: ${GAP}`;
-  const v = verbOf(w); if (!v) return "";
+  const v = verbOf(w.replace(/,$/, "")); if (!v) return ""; // "Listen, and let them lead"
   const tail = rest.join(" ").replace(/\b(and|then) (\w+)/g, (m, a, b) => (verbOf(b) ? `${a} ${PAST[verbOf(b)]}` : m)).replace(/ (?:below|above)$/, "").replace(/^them\b/, f);
-  return `${["ask", "show", "tell", "explain"].includes(v) ? "I" : "We"} ${PAST[v]} ${tail}`;
+  return `${["ask", "show", "tell", "explain", "listen"].includes(v) ? "I" : "We"} ${PAST[v]}${w.endsWith(",") ? "," : ""} ${tail}`;
 }
 // The words for one part of a step. The first ones fit best; the last two are for when it didn't go to plan.
 export function phrasesFor(part, first = "They") {
-  const x = t(part).replace(/^\[Mock\]\s*/i, ""), ws = x.split(/\s+/), v = ws[0]?.toLowerCase() === first.toLowerCase() ? third(ws[1]) : verbOf(ws[0]);
+  const x = t(part).replace(/^\[Mock\]\s*/i, ""), ws = x.split(/\s+/), v = ws[0]?.toLowerCase() === first.toLowerCase() ? third(ws[1]) : verbOf(ws[0]?.replace(/,$/, ""));
   return [...new Set([echo(part, first), ...(MORE[KIND[v]] ?? MORE.any)(first), `${first} didn't want to do this part`, `This got in the way: ${GAP}`].filter(Boolean))];
 }
 // What came of today's focus (done), or why not. k and how are the result tapped (STEP_RESULTS in live.js).

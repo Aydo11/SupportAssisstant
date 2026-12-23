@@ -549,7 +549,7 @@ export function staffHtml(A, { first, me }) {
       ${tick(`watch:${w.id}`, A.checked?.[`watch:${w.id}`], "I've checked this is what happened")}${w.private ? tick(`share:watch:${w.id}`, A.shareOk?.[`watch:${w.id}`], "OK to show it on the shared read-back") : ""}
       <p class="muted act-small">A practice record only. It never changes outcomes, risks or progress.</p></div>`).join("")}
     ${A.own ? tick("own", A.checked?.own, `I've checked: ${esc(first)} wanted to work on "${esc(A.own)}"`) : ""}
-    ${flows.map((k) => `${tick(`flow:${k}`, A.checked?.[k], `I've checked the ${esc(FLOWS[k].short.toLowerCase())} facts are what happened`)}
+    ${flows.map((k) => `${tick(`flow:${k}`, A.checked?.[k], `I've checked this is what happened: ${esc(FLOWS[k].short)}`)}
       ${FLOWS[k].private ? tick(`share:${k}`, A.shareOk?.[k], "OK to show the private details on the shared read-back") : ""}`).join("")}
     ${job?.app?.status === "submitted" ? tick("appsent", job.app.sent, "The application was really submitted") : ""}
     ${["drugs", "alcohol"].flatMap((k) => (A.data?.[k]?.contacts ?? []).filter((c) => c.status === "confirmed").map((c) => tick(`csent:${k}:${c.id}`, c.sent, `Contact with ${esc(c.name)} was really made`))).join("")}
