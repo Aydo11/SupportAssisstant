@@ -404,7 +404,7 @@ body:has(.vs-bar) .asst-fab{bottom:calc(96px + env(safe-area-inset-bottom))}
 /* The task now: the question as a bubble, then its boxes, with no card round it. */
 .live.lv-talk .lv-card{background:none;border:0;box-shadow:none;border-radius:0;padding:0}
 .live.lv-talk .lv-card{flex:none}.live.lv-talk .lv-card .lv-head .lv-n,#tk-miss:empty{display:none}
-.lv-talk .lv-card:is(.lv-ask,.lv-agree,.lv-felt,.lv-safe) .lv-head{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.lv-talk .lv-card.lv-ask .lv-head{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 /* WhatsApp-sized: 16px messages and boxes (a smaller box makes an iPhone zoom in), 15px notes, 13px labels. Text size in Settings still makes it all bigger. */
 .lv-talk .lv-step{font-size:15px}.live.lv-talk .lv-card h1{font-size:18px}
 .live.lv-talk .lv-card :is(textarea,input:not([type=checkbox],[type=radio])){font-size:16px}
@@ -558,7 +558,6 @@ body:has(.lv-doing) .toasts{top:auto;bottom:calc(136px + env(safe-area-inset-bot
 @media (max-width:599px){.lv-doing .sn-did .ph{padding-right:52px}html body:has(.lv-doing) .asst-fab.asst-fab{width:44px;padding:0}html body:has(.lv-doing) .asst-fab .asst-fab-l{display:none}}
 /* Fingers need 44px. Phones draw everything 12% smaller, so these take the tap a little outside their edge; they look the same. */
 @media (max-width:599px){.live.lv-talk :is(.tk-chips .chip,.lv-worry,.lv-mic,.tk-plus,.tk-send,.lv-more-btn){position:relative}.live.lv-talk :is(.tk-chips .chip,.lv-worry,.lv-mic,.tk-plus,.tk-send,.lv-more-btn)::after{content:"";position:absolute;inset:-4px -1px}}
-.live.lv-talk .tk-chips .tk-own{flex:0 0 46px;height:auto;align-self:stretch;padding:0;justify-content:center}
 /* Extra large text: the name and the buttons both fit. */
 @media (max-width:599px){html[data-text=xl] .live.lv-talk .lv-top .lv-worry span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
 .fo-opt{min-width:0}.fo-opt .grow{min-width:0}.fo-also{white-space:normal}
@@ -567,3 +566,6 @@ body:has(.lv-doing) .toasts{top:auto;bottom:calc(136px + env(safe-area-inset-bot
 @media (max-width:599px){.live.lv-talk .tk-chips{padding-block:4px;margin-block:-4px}.chip[data-add-line]{min-height:50px}.vs-folds a:not(.btn,.pill,.vs-link){padding-block:10px}}
 /* Did last time's step happen: the picked one is filled with a tick; the others stay plain, never crossed out (that is for tags you turn off). */
 .tk-ful{margin-top:12px}.live .tk-fu{display:flex;flex-wrap:wrap;gap:8px}.live .tk-fu .chip{min-height:50px;padding:8px 16px;font-size:15px}.live .tk-fu .chip[aria-pressed=false]{opacity:1;text-decoration:none;background:var(--card);color:var(--ink)}.live .tk-fu .chip[aria-pressed=true]{background:var(--brand-soft);border-color:var(--brand);color:var(--brand-text);font-weight:700}.live .tk-fu .chip[aria-pressed=true]::before{content:"✓ "}
+/* Agree what's next, How it felt and the safeguarding question: the step card, with their boxes under it (beside it on a laptop). */
+.sn-form{padding-top:14px}.live.lv-talk .sn-form #ag-more .label{margin-top:14px}
+@media (min-width:1024px){.sn.sn-own{grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:0 32px}.sn-own .sn-form{padding-top:0}}

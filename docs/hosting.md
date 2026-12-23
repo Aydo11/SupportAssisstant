@@ -38,7 +38,19 @@ The files this guide uses are in the `deploy` folder:
 
 On the company's website, make the server with the settings from step 1.
 
-- For logging in, choose **SSH key** if you can. If you can only choose a password, make it long and keep it in your password manager.
+- For logging in, choose **SSH key**. This is a key file on your PC, so there is no password for anyone to guess. To make one, open **PowerShell** on your PC and type:
+
+  ```powershell
+  ssh-keygen -t ed25519
+  ```
+
+  Press **Enter** to accept the suggested file name, then choose a passphrase. If it says the file already exists, answer **n**: you already have a key. Then copy the public half, ready to paste into the website:
+
+  ```powershell
+  Get-Content $HOME\.ssh\id_ed25519.pub | Set-Clipboard
+  ```
+
+  Only ever share the file that ends in `.pub`. If you can only choose a password, make it long and keep it in your password manager.
 - Write down the server's **IP address**. It looks like `203.0.113.25`.
 
 ## 3. Point your web address at the server

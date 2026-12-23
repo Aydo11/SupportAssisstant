@@ -4,5 +4,12 @@ pathway.example.org {
 	encode gzip
 	# Pathway listens only on the server itself (127.0.0.1); Caddy tells it the browser used HTTPS (X-Forwarded-Proto).
 	reverse_proxy 127.0.0.1:3000
-	header Strict-Transport-Security "max-age=31536000"
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		# No other website may show Pathway inside its own page (Pathway's own PDF viewer still can), and files are never guessed to be another type.
+		X-Frame-Options SAMEORIGIN
+		X-Content-Type-Options nosniff
+		# Keep it out of search engines.
+		X-Robots-Tag noindex
+	}
 }
