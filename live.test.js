@@ -6,7 +6,7 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { liveSteps, liveTasks, taskOut, undone, outcomeOk, asksLeft, focusStep, liveStarter, liveSuggest, quotesText, writeUpFill, minutes, canGoLive, splitQuote, notDoneLine, pickIdeas, notesLeft, liveRecap, keepTypedStep } from "./public/live.js";
+import { liveSteps, liveTasks, taskOut, undone, outcomeOk, asksLeft, focusStep, liveStarter, liveSuggest, quotesText, writeUpFill, minutes, canGoLive, splitQuote, notDoneLine, pickIdeas, notesLeft, liveRecap, keepTypedStep, carryAsks } from "./public/live.js";
 import { openItems, readyQuestions } from "./public/timeline.js";
 import { readFileSync } from "node:fs";
 import { fallbackGuide } from "./public/guide.js";
@@ -250,4 +250,20 @@ test("what the worker types on each step reaches the write-up in their own words
   const a = fill({}, { steps, live, first: "Alex", me: "Jo" }); assert.match(a.sum, /done together with Alex[\s\S]*- Find help: We found the number\. Alex saved it\./);
   const b = fill({ sum: a.sum }, { steps, live, first: "Alex", me: "Jo" }); assert.equal((b.sum ?? a.sum).split("Alex saved it").length, 2); // going back in never writes it twice
   assert.ok(noteParts({ steps, live, first: "Alex" }).find((p) => p.k === "did").lines.includes("Find help: We found the number. Alex saved it."));
+});
+
+test("before signing: unfinished things are offered for next time, and someone is named to check in after a worry or new medicine", () => {
+  const o = { first: "Kit", worker: "Jo Bloggs", nextSession: "2026-12-30" }, ring = { text: "Kit to ring talking therapies", due: "2026-12-30", who: "Kit" };
+  const kit = { date: "2026-12-23", safeguarding: "none", summary: "Started a tablet, one a day in the morning.", stepResults: ["Look for a community garden: tried, not finished (Kit got tired)", "New GP date: not discussed (Not needed)", "Mood check: done together with Kit"] };
+  const got = carryAsks(kit, { ...o, steps: [ring] });
+  assert.deepEqual(got.map((x) => [x.prompt, x.text, x.due, x.who]), [["unfinished", "Try again: Look for a community garden", "2026-12-30", "Kit and Jo Bloggs"],
+    ["check", "Ring or visit Kit to see how they are, and ask how the new medicine is going", "2026-12-25", "Jo Bloggs"]]);
+  // Already picked up by a next step, or already in touch within 3 days: not asked.
+  assert.deepEqual(carryAsks(kit, { ...o, steps: [{ text: "Visit the community garden together", due: "2026-12-26", who: "Kit and Jo Bloggs" }] }), []);
+  // A worry in their words asks who checks on them; an ordinary visit asks nothing.
+  assert.deepEqual(carryAsks({ date: "2026-12-23", words: "Some days I don't see the point in being here" }, { ...o, steps: [ring] }).map((x) => x.prompt), ["check"]);
+  assert.deepEqual(carryAsks({ date: "2026-12-23", words: "It was good", summary: "Read the council letter together. Took their tablets as usual.", stepResults: ["Read the letter: done together with Kit"] }, { ...o, steps: [ring] }), []);
+  // Answered once: writing the note again never asks it again.
+  const was = got.map((x) => ({ ...x, status: "removed" }));
+  assert.ok(carryAsks(kit, { ...o, steps: [ring], was }).every((x) => x.status === "removed"));
 });

@@ -11,6 +11,12 @@ const ukDate = (t) => new Date(t).toLocaleDateString("en-CA", { timeZone: "Europ
 const short = (t, n = 70) => (t.length > n ? `${t.slice(0, n)}…` : t);
 const AI_FIX = "AI rewrites this part using only what you typed. You see the change before anything is saved.";
 
+// The two questions Pathway asks itself before signing (live.js carryAsks): not from the AI.
+const CARRY = {
+  unfinished: (x, name) => ({ what: `Not finished today: ${x.basis}. Add it for next time?`, why: `If it isn't written down, it gets forgotten. It comes up again at ${name}'s next visit.`, fix: "" }),
+  check: (x, name) => ({ what: `Who will check on ${name} in the next few days?`, why: "There was a worry or a new medicine today, and nobody is down to be in touch within 3 days.", fix: "Change the day or the name if someone else is on shift." }),
+};
+
 // The list, most important first. rank 0-1 must be done before signing; the rest make the note stronger.
 export function gatherProblems(d, flags = [], name = "the resident") {
   const i = d.input ?? {}, out = [], add = (rank, x) => out.push({ rank, must: rank <= 1, ...x });
@@ -41,8 +47,8 @@ export function gatherProblems(d, flags = [], name = "the resident") {
         ask: `What did you do about how ${name} is feeling? Did you check they know the crisis numbers?`, hint: 'e.g. "Asked them to rate their mood: 4 out of 10. They have the Samaritans number (116 123) in their phone."' }) }); }
   // Two parts of the note that don't match (settled, but tired and low): fixed so the note says how the resident really was.
   for (const f of open.filter((f) => f.type === "accuracy")) add(1, { ...flagItem(f), why: `${f.reason.replace(/^\[Mock\]\s*/, "")}${/\b(seem\w*|settled|calm|tired|low|anxious|upset|mood)\b/i.test(`${f.text} ${f.reason}`) ? ` How did ${name} really seem?` : ""} Fix it so the note matches.` });
-  (d.suggested ?? []).forEach((x, n) => x.status === "suggested" && add(1, { key: `sug${n}`, act: "suggest", i: n, sug: x, what: "Next step suggested by AI",
-    why: "Every note needs a next step with a date and who does it. This one comes from your words only.", fix: x.who ? "Check it, then accept or remove it." : "Say who does it, then accept, or remove it." }));
+  (d.suggested ?? []).forEach((x, n) => x.status === "suggested" && add(1, { key: `sug${n}`, act: "suggest", i: n, sug: x, ...(CARRY[x.prompt]?.(x, name) ?? { what: "Next step suggested by AI",
+    why: "Every note needs a next step with a date and who does it. This one comes from your words only.", fix: x.who ? "Check it, then accept or remove it." : "Say who does it, then accept, or remove it." }) }));
   // A template blank ("[yes or no]") left in the worker's text or the note: must be filled in or taken out before signing.
   for (const b of draftBlanks(d)) add(1, String(i.summary ?? "").includes(b) // in the worker's own words: they change it there, then write the note again
     ? { key: `blank:${b}`, act: "add", step: "did", what: `Fill in or remove: ${b}`, why: "A blank from a template is in What we did. Write what really happened, or take those words out, then write the note again." }
@@ -108,7 +114,7 @@ export function fixList(host, { r, d, flags, post, esc, diff, reload }) {
   const row = (x) => { const n = items.indexOf(x); return `<li class="fix-row${x.must ? " must" : ""}" data-k="${esc(x.key)}"${x.flagId ? ` data-chip="${esc(x.flagId)}"` : ""}>
     <div class="fix-what">${x.wrong ? `<s class="fl-wrong">${esc(x.wrong)}</s> → <b class="fl-use">${esc(x.use)}</b>` : `<b>${esc(x.what)}</b>`}${x.must ? ' <span class="pill RED">Before signing</span>' : ""}</div>
     <div class="muted">${esc(x.why)}</div>${x.fix ? `<div class="fix-how">${esc(x.fix)}</div>` : ""}
-    <div class="fix-do">${action(x)}</div>${x.act === "sug" || x.act === "ask" ? "" : `<details class="fix-add"><summary>Add the missing details yourself</summary>
+    <div class="fix-do"${x.act === "suggest" ? " data-no-boxai" : ""}>${action(x)}</div>${x.act === "suggest" || x.act === "ask" ? "" : `<details class="fix-add"><summary>Add the missing details yourself</summary>
       <label for="fx-${n}">What's missing, in your own words</label><textarea id="fx-${n}" rows="2" placeholder="e.g. Rang the GP surgery at 10:15, appointment booked for Mon 14 Dec"></textarea>
       <div class="muted">It's added to what you did, then the whole note is written again and checked again.</div>
       <div class="row"><button type="button" class="btn" data-extra>Add and rewrite the note</button></div></details>`}</li>`; };
@@ -118,10 +124,10 @@ export function fixList(host, { r, d, flags, post, esc, diff, reload }) {
     if (x.act === "ask") return `<label for="ans-${esc(x.key)}">${esc(x.ask)}</label>${x.hint ? `<div class="muted">${esc(x.hint)}</div>` : ""}<textarea id="ans-${esc(x.key)}" rows="2"></textarea>
       <div class="row">${x.worry ? `<button type="button" class="btn" data-answer="concern">I've told someone: add it</button>${x.only ? "" : `<button type="button" class="btn ghost" data-answer="none">Not a concern: add why</button>`}` : `<button type="button" class="btn" data-answer>Add it</button>`}${x.sent ? `<button type="button" class="btn ghost" data-sent>I sent a concern in the app at ${esc(ukHm(x.sent.at))}</button>` : ""}${x.upload ? `<a class="btn ghost" href="#/session/${r.id}/${x.upload}">Upload a photo instead</a>` : ""}${x.flagId && x.answer !== "safeguarding" ? `<button type="button" class="btn ghost" data-resolve>Not needed</button>` : ""}</div>`;
     const s = x.sug;
-    return `<label for="sg-t${x.i}">What</label><input id="sg-t${x.i}" value="${esc(s.text)}">
+    return `<label for="sg-t${x.i}">What</label><textarea id="sg-t${x.i}" rows="3">${esc(s.text)}</textarea>
       <div class="grid"><div><label for="sg-d${x.i}">Date${s.dateSuggested ? ' <b class="warn-text">suggested: confirm</b>' : ""}</label><input type="date" id="sg-d${x.i}" value="${esc(s.due)}"></div>
       <div><label for="sg-w${x.i}">Who does it</label><input id="sg-w${x.i}" value="${esc(s.who)}" placeholder="e.g. ${esc(r.name.split(" ")[0])}, or your name"></div></div>
-      <div class="muted">Because: "${esc(s.basis)}"</div><div class="row"><button type="button" class="btn" data-sg="accept">Accept</button><button type="button" class="btn ghost" data-sg="remove">Remove</button></div>`;
+      ${s.prompt === "unfinished" ? "" : `<div class="muted">Because: "${esc(s.basis)}"</div>`}<div class="row"><button type="button" class="btn" data-sg="accept">${s.prompt ? "Add it" : "Accept"}</button><button type="button" class="btn ghost" data-sg="remove">${s.prompt ? "Not needed" : "Remove"}</button></div>`;
   };
   host.innerHTML = `<div class="card fixes" id="fixes"><div class="row between"><h2>What needs fixing <span class="count">${items.length}</span></h2><span class="pill ${audit.rag}" id="fix-score" title="Note check score">Score ${audit.total} out of 20</span></div>
     <div class="muted">${must ? `<b>${must} to do before you can sign.</b> ` : "Nothing here stops you signing. "}${items.length - must ? `${items.length - must} would make the note stronger.` : ""} Most important first.</div>

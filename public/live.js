@@ -1,7 +1,7 @@
 // In the session: the rules for the screen used WITH the resident (liveview.js), shared by the page and the tests. Pure.
 // Everything here is built only from what the worker tapped or typed during the session: nothing is made up.
 import { TOPICS, topicOf } from "./guide.js";
-import { canWriteNote, dayWords } from "./timeline.js";
+import { canWriteNote, dayWords, addDays, typedWords } from "./timeline.js";
 import { strengthsQ, FELT, bareQuote } from "./voice.js";
 import { worryLines } from "./aicore.js";
 import { hasGap, withoutGaps } from "./phrases.js"; // words tapped with a gap still in them are not a fact yet
@@ -125,6 +125,27 @@ export function liveSuggest(steps, out, { first = "They", me = "", asks = [] } =
     barriers: asks.map((a) => (a.s === "no" ? `${first} didn't want to answer: ${a.title}` : `Not asked today: ${a.title}`)),
     next: [...idx(out, "not"), ...idx(out, "no")].sort((a, b) => (b === focusStep(steps)) - (a === focusStep(steps)) || a - b).map((i) => ({ text: `${out[i].s === "no" ? "Ask again about" : "Try again"}: ${name(i)}`, who, due: "" })),
   };
+}
+
+// Asked before signing (server.js puts these with the suggested next steps; the worker adds or turns down each one):
+// "unfinished": something started today that did not get finished, and no next step picks it up. 2 at most.
+// "check": a worry or new medicine today, and nobody from the team is due to be in touch within 3 days.
+// Made in code from what was tapped and typed, so it works with no AI. was: the last draft's list, so one already answered is never asked again.
+const UNFINISHED = /^(.*?): (?:tried, not finished|blocked|not done today)(?: \(.*\))?$/s;
+const PLAIN = /^(?:about|again|together|their|there|today|first|where|which|would|could|should|after|before|finish|write|check)$/;
+const NEW_MEDS = /\b(?:new|start(?:ed|s|ing)?|put (?:me|him|her|them)? ?on|prescribed|changed|increased|upped|gave (?:me|him|her|them))\b[^.!?\n]{0,30}\b(?:tablets?|medication|medicines?|meds|pills?|antidepressants?|dose|injections?)\b/i;
+export function carryAsks(i = {}, { first = "They", worker = "", nextSession = "", steps = [], was = [] } = {}) {
+  const me = String(worker).split(" ")[0].toLowerCase(), words = (t) => (String(t).toLowerCase().match(/[a-z]{5,}/g) ?? []).filter((w) => !PLAIN.test(w));
+  const planned = new Set(steps.flatMap((x) => words(x.text))), out = [];
+  for (const l of i.stepResults ?? []) {
+    const title = String(l).match(UNFINISHED)?.[1]?.trim();
+    if (title && !words(title).some((w) => planned.has(w))) out.push({ prompt: "unfinished", basis: title, text: `Try again: ${title}`, who: worker ? `${first} and ${worker}` : first, due: nextSession });
+  }
+  const typed = typedWords(i), worry = i.safeguarding === "concern" ? String(i.safeguardingNote ?? "").trim() || "a concern was raised today" : worryLines(typed)[0], meds = typed.join("\n").split(/(?<=[.!?])\s+|\n+/).find((x) => NEW_MEDS.test(x));
+  const soon = i.date && steps.some((x) => x.due && x.due <= addDays(i.date, 3) && me && String(x.who ?? "").toLowerCase().includes(me));
+  const asks = out.slice(0, 2);
+  if (i.date && (worry || meds) && !soon) asks.push({ prompt: "check", basis: worry || meds, text: `Ring or visit ${first} to see how they are${meds ? ", and ask how the new medicine is going" : ""}`, who: worker, due: addDays(i.date, 2) });
+  return asks.map((x) => was.find((w) => w.status !== "suggested" && w.prompt === x.prompt && w.basis === x.basis) ?? { ...x, dateSuggested: true, status: "suggested" });
 }
 
 // Next-step ideas on the write-up: ones made from what was typed today first, then at most one "Try again" for an undone

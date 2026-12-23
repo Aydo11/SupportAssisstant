@@ -220,6 +220,11 @@ test("server: signing is blocked while a must-fix item is open, and works once i
   assert.equal(w.status, 200, w.text);
   assert.notEqual(w.json.audit.rag, "RED", w.text); // not RED: before, this note could be signed with the safeguarding item still open
   const sign = { id: "kit", signedBy: "Jo Bloggs", tenantSig: { reason: "Did not want to sign today" }, readBack: { ok: true } };
+  // A worry, and nobody due to be in touch soon: who checks on them is asked before signing too.
+  const n = w.json.suggested.findIndex((x) => x.prompt === "check"), sug = w.json.suggested[n];
+  assert.equal(sug?.who, "Jo Bloggs");
+  assert.equal((await call("jo.bloggs", "/api/approve", sign)).status, 400);
+  for (const [i, x] of w.json.suggested.entries()) assert.equal((await call("jo.bloggs", "/api/suggested", { id: "kit", i, action: i === n ? "accept" : "remove", text: x.text, due: x.due, who: x.who, dateConfirmed: true })).status, 200);
   const blocked = await call("jo.bloggs", "/api/approve", sign);
   assert.equal(blocked.status, 400, blocked.text);
   assert.match(blocked.json.error, /must-fix/i);
@@ -228,6 +233,7 @@ test("server: signing is blocked while a must-fix item is open, and works once i
   for (const f of flags) assert.equal((await call("jo.bloggs", "/api/flags/resolve", { id: "kit", flagId: f.id, note: "Told Sam Patel at 15:10" })).status, 200);
   const ok = await call("jo.bloggs", "/api/approve", sign);
   assert.equal(ok.status, 200, ok.text);
+  assert.ok(JSON.stringify((await call("jo.bloggs", "/api/residents")).json.find((x) => x.id === "kit").notes.at(-1)).includes(sug.text)); // on the signed note
 });
 
 test("server: in Word counts mode the word minimums still block signing", async () => {

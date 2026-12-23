@@ -78,7 +78,7 @@ import { planOp, planView, planLine, activePlan } from "./public/staffplan.js";
 import { checkReview, saveReview, signOffReview, lateEntry, afterReview } from "./public/review.js";
 import { folderOp, folderList } from "./folders.js";
 import { tick as loneTick, board as loneBoard, visitsOf, addressOf, minsOk, logRows as loneRows, statusOf as alertStatus, DEFAULT_MINS } from "./lonework.js";
-import { TRANSCRIPT_HEAD, focusStep, liveSteps } from "./public/live.js";
+import { TRANSCRIPT_HEAD, carryAsks, focusStep, liveSteps } from "./public/live.js";
 // The recap without any live transcript lines: those reach the AI only through Write my note (/api/tell).
 const ownTell = (t) => String(t ?? "").split(TRANSCRIPT_HEAD)[0].trim();
 import { rowOf, listOf as caseList, choicesOf, readyViews, viewOp, bulkRun, BULK } from "./caseload.js";
@@ -1981,6 +1981,7 @@ BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[
     const short = noteWordCount(note.rmsDetails) < (checkMode() === "words" ? SESSION_RULES.aimWordsDetails : SESSION_RULES.thinWordsDetails); // Fact checks: only a very thin note is asked about
     const draftGaps = short ? [...new Set([...gapQuestions({ ...b, gapAnswers: gaps }, r.name.split(" ")[0]), ...(note.questionsBeforeApproval || [])])].slice(0, 3) : [];
     const draft = { checkMode: checkMode(), focusKey: focusKey(s.prep), note, input: { ...b, date: sess.date, focusTitle: s.prep?.choice?.title ?? "" }, gaps: draftGaps, suggested: (b.nextSteps || []).length ? [] : checkSuggestions(note.suggestedSteps, { sources: said, nextSession: nextVisitDate(view(r), sess.date) }) };
+    draft.suggested.push(...carryAsks(draft.input, { first, worker: b.worker || r.worker, nextSession: nextVisitDate(view(r), sess.date), steps: [...(b.nextSteps || []), ...draft.suggested], was: s.draft?.suggested })); // unfinished things, and who checks on them soon
     // Code check on the long RMS version: nothing the session and file do not contain. Any problem makes the draft RED (see auditDraft).
     draft.rmsOnly = rmsOnly(note.rmsDetails, note.sections, [note.nextStep, ...(b.nextSteps || []).map((x) => `${x.text} ${x.who}`), ...(b.answers || []).map((a) => a.q)].join(" ")); // lines only in the full note: shown to check, so both copies say the same
     draft.rmsProblems = rmsProblems(note.rmsDetails, { answers: typedWords(b), sources: `${input}\n${todayIso()}`,
