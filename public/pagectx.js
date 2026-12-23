@@ -12,7 +12,7 @@ export const STEP_INFO = {
   safe: { short: "safeguarding", name: "Any safeguarding worries?", why: "Every session must answer this, even when the answer is no.", todo: "Pick No if there were no worries. If there was a worry, say what it is and follow the safeguarding procedure straight away." },
   proof: { short: "proof", name: "Any proof?", why: "Proof turns talk into a result. Without it, the session counts as talk only.", todo: "Take a photo of a letter, screenshot or certificate, or say where the proof is. Tap No proof today if there isn't any." },
   next: { short: "next steps", name: "What happens next?", why: "Next steps show on Get ready next time, so whoever visits can check they happened.", todo: "Agree 1 to 3 next steps. Each one says what will happen, who does it and by when." },
-  check: { short: "about the visit", name: "About the visit", why: "Times, length, mode, place and the risks worked on: the facts a reviewer checks first.", todo: "Check what is filled in, change anything that is wrong, then press Write the full note at the bottom." },
+  check: { short: "about the visit", name: "About the visit", why: "Times, length, mode, place and the risks worked on: the facts a reviewer checks first.", todo: "Check what is filled in, change anything that is wrong, then press Write my note at the bottom." },
   sign: { short: "signing", name: "Check and sign", why: "You and {name} agree the note is right. Once signed it is never changed.", todo: "Fix anything in the list at the top, let them sign, tick the box, then tap Approve and sign." },
 };
 export const stepInfo = (k, first = "the resident") => STEP_INFO[k] && Object.fromEntries(Object.entries(STEP_INFO[k]).map(([f, t]) => [f, t.replaceAll("{name}", first)]));

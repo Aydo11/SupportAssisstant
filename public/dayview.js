@@ -52,7 +52,7 @@ export async function dayAuditPage({ app, api, fail }, date) {
   if (!shown) { app.innerHTML = `<div class="day rpt">${head}<div class="card empty"><div class="muted">Nothing was saved for this day.</div></div></div>`; return; }
   const a = mineOnly(shown, u), c = counts(a.items), left = open(a);
   const banner = left ? `<div class="card banner ${shown.closed ? "RED" : "AMBER"}"><b>${left} still to sign.</b> ${shown.closed ? (isToday ? "The working day is over: anything not signed today will show as not done on the day tomorrow." : "Not signed by the end of the day.") : `Sign before ${esc(d.closeAt)} so it counts as done on the day.`}</div>`
-    : `<div class="card banner GREEN"><b>Day closed ✓</b> Everything started ${isToday ? "today" : "that day"} is signed and audited.</div>`;
+    : `<div class="card banner GREEN">${isToday && !shown.closed ? "<b>Nothing waiting to be signed ✓</b> Everything started so far today is signed." : `<b>${c.missing ? "Nothing left to sign" : "Day closed ✓"}</b> Everything started ${isToday ? "today" : "that day"} is signed and audited.`}</div>`;
   const saved = !isToday || runs.length ? `<div class="card"><h2>Saved results</h2><div class="muted">Each run is kept as it was, dated, and never changed.</div>
     ${runs.length ? `<div class="chips">${runs.map((x, i) => `<a class="pill ${shown.index === i ? "GREEN" : "soft"}" href="#/dayaudit/${d.day}?run=${i}">${esc(x.kind)} · ${esc(time(x.at))}</a>`).join("")}</div>` : ""}
     <div class="muted">Other days: ${d.days.filter((x) => x !== d.day).slice(0, 14).map((x) => `<a href="#/dayaudit/${x}">${esc(x)}</a>`).join(" · ") || "none yet"}</div></div>` : "";
@@ -78,7 +78,7 @@ export async function dayAuditPage({ app, api, fail }, date) {
     ${trendCard(d.trend, sc === "own" ? u.name : "")}</div>
     <aside class="rpt-side">
     <div class="card"><h2>New findings ${isToday ? "today" : "that day"} <span class="count">${a.findings.length}</span></h2>${a.findings.length ? a.findings.map((f) => `<div class="rpt-row"><b>${esc(f.title)}</b> · <a href="${f.noteId ? `#/visit/${f.id}/${f.noteId}` : `#/residents/${f.id}/sessions`}">${esc(f.resident)}</a> · ${esc(f.worker)}<div class="muted">${esc(f.detail)}</div></div>`).join("") : `<div class="muted">None: no copied text, batch writing, missing proof or missing next step.</div>`}</div>
-    <div class="card"><h2>Went over the session and write-up time <span class="count">${(a.overTime ?? []).length}</span></h2><div class="muted">From Start session to signing. Shown so it can be talked about: it is not a finding and does not change any rating.</div>
+    <div class="card"><h2>Went over the session and write-up time <span class="count">${(a.overTime ?? []).length}</span></h2><div class="muted">From Start the visit to signing. Shown so it can be talked about: it is not a finding and does not change any rating.</div>
       ${(a.overTime ?? []).map((x) => `<div class="rpt-row"><a href="#/visit/${x.id}/${x.noteId}">${esc(x.resident)}</a> · ${esc(x.worker)} · ${esc(x.overTime)}</div>`).join("") || `<div class="muted">None ${isToday ? "today" : "that day"}.</div>`}</div>
     ${saved}</aside></div></div>`;
   const run = app.querySelector("#run-now");

@@ -35,7 +35,7 @@ export function itemsFor(r, today) {
   for (const same of Object.values(Object.groupBy(open, (f) => `${f.type}|${f.reason ?? f.text ?? ""}`))) {
     const f = same.at(-1), dates = [...new Set(same.map(dateOf))].sort();
     add(f.type === "safeguarding" ? 0 : 2, f.type !== "safeguarding" ? "Compliance flag" : f.rule === "Incident" ? "Incident flag" : "Safeguarding flag",
-      `${f.reason ?? f.text ?? ""}${same.length > 1 ? ` (${same.length} times: ${dates.join(", ")})` : ""}`, f.noteId === "draft" ? `#/check/${r.id}` : `#/visit/${r.id}/${f.noteId}`);
+      `${f.reason ?? f.text ?? ""}${same.length > 1 ? ` (${same.length} times: ${dates.join(", ")})` : ""}`, f.noteId === "draft" ? `#/check/${r.id}` : ["concern", "risk"].includes(f.noteId) ? file("actions") : `#/visit/${r.id}/${f.noteId}`); // a concern sent in the app is on no note: it is on To do
   }
   const tasks = actionState(r).filter((a) => a.source === "audit");
   if (r.audit?.rag === "RED" && !tasks.length) add(0, "RED audit: no tasks set", "Open the Actions tab and set the findings as tasks for the worker", file("actions"));
@@ -161,7 +161,7 @@ export function oversight(residents, today, role, plans = {}) {
       <label>Property <select data-f="prop"><option value="">All</option>${props.map((p) => opt(p)).join("")}</select></label></div>
     <div class="ov-list">${itemList(items, `<div class="banner GREEN">No one needs attention. Nice work ✓</div>`)}</div>
     <div class="muted ov-none" hidden>Nothing matches these filters.</div></div>
-    <div class="card ov-sign"><h2>Sessions signed within ${within}</h2><div class="muted">Last 4 weeks, from Start session to signing. Only shown: nothing is blocked. Older notes with no start time are not counted.</div>
+    <div class="card ov-sign"><h2>Sessions signed within ${within}</h2><div class="muted">Last 4 weeks, from Start the visit to signing. Only shown: nothing is blocked. Older notes with no start time are not counted.</div>
       ${signing.length ? `<ul class="brief">${signing.map((x) => `<li><b>${esc(x.worker)}</b>: ${x.pct}% (${x.onTime} of ${x.total})${x.often ? ` <span class="pill AMBER">Often over</span>` : ""}</li>`).join("")}</ul>${often.length ? `<div>Often over ${within}: ${often.map((x) => esc(x.worker)).join(", ")}.</div>` : ""}` : `<div class="muted">No signed sessions with a start time in the last 4 weeks.</div>`}</div>
     <h2>Support staff</h2><div class="ov-cards">${workers.map(card).join("")}</div></section>`;
 }

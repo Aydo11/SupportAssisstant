@@ -109,7 +109,7 @@ const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 // team: a manager's view of their team's visits. The same places, times, workers and statuses, with nothing to sort or pack.
 export function dayPlanCard({ mine, notes, today, plan, draftHref, canAdd = true, team = false, now = Date.now() }) {
   if (team) return teamCard(dayVisits(mine, today), today);
-  const visits = dayVisits(mine, today), groups = planGroups(visits, plan.order, today), bring = bringList(visits), waiting = toPrepare(visits, today), unready = visits.some((r) => !prepOf(r) && visitState(r, today) === "todo"), wu = toWriteUp(notes, now);
+  const visits = dayVisits(mine, today), groups = planGroups(visits, plan.order, today), bring = bringList(visits.filter((r) => visitState(r, today) !== "signed")), waiting = toPrepare(visits, today), unready = visits.some((r) => !prepOf(r) && visitState(r, today) === "todo"), wu = toWriteUp(notes, now);
   if (!visits.length && !wu.length) return "";
   const arrows = (attr, label, i, n) => `<span class="dp-move">${[[-1, "Up", "↑"], [1, "Down", "↓"]].map(([d, w, a]) => `<button type="button" class="icon-btn" ${attr} data-dir="${d}" aria-label="Move ${esc(label)} ${w.toLowerCase()}"${(d < 0 ? i === 0 : i === n - 1) ? " disabled" : ""}>${a}</button>`).join("")}</span>`;
   const visit = (r, i, n) => {
@@ -117,9 +117,9 @@ export function dayPlanCard({ mine, notes, today, plan, draftHref, canAdd = true
     const warn = [v.sg ? `<span class="pill RED td-st">Safeguarding: ${v.sg} open</span>` : "", v.overdue ? `<span class="pill RED td-st">${esc(v.overdue)}</span>` : "", v.lateSteps ? `<span class="pill AMBER td-st">${plural(v.lateSteps, "agreed step")} late</span>` : ""].join("");
     return `<li class="dp-v" data-id="${esc(r.id)}"><div class="dp-vh"><b>${esc(r.name)}</b>${headOf(v)}</div>
       ${whoOf(v)}
-      <div class="dp-line"><span class="muted">Focus:</span> ${esc(v.focus)}</div>
-      ${v.bring.length ? `<div class="dp-line"><span class="muted">Bring:</span> ${esc(v.bring.join(", "))}</div>` : ""}
-      ${v.proof.length ? `<div class="dp-line"><span class="muted">Proof to get:</span> ${esc(v.proof.join(", "))}</div>` : ""}
+      ${v.state === "signed" ? "" : `<div class="dp-line"><span class="muted">Focus:</span> ${esc(v.focus)}</div>`}
+      ${v.state !== "signed" && v.bring.length ? `<div class="dp-line"><span class="muted">Bring:</span> ${esc(v.bring.join(", "))}</div>` : ""}
+      ${v.state !== "signed" && v.proof.length ? `<div class="dp-line"><span class="muted">Proof to get:</span> ${esc(v.proof.join(", "))}</div>` : ""}
       ${warn ? `<div class="td-tags">${warn}</div>` : ""}
       <div class="dp-acts"><a class="btn sm" href="${go.href}">${go.label} <span class="td-sr">for ${esc(r.name)}</span></a>${canAdd && v.state === "todo" ? `<a class="btn ghost sm" href="#/attempt/${esc(r.id)}">Not in? <span class="td-sr">Record a missed visit for ${esc(r.name)}</span></a>` : ""}${n > 1 ? arrows(`data-dp-v="${esc(r.id)}"`, r.name, i, n) : ""}</div></li>`;
   };
@@ -130,8 +130,8 @@ export function dayPlanCard({ mine, notes, today, plan, draftHref, canAdd = true
   return `<section class="card dp" id="my-day" aria-labelledby="dp-h"><div class="td-sec"><h2 id="dp-h" tabindex="-1">My day</h2><span>${plural(visits.length, "visit")} · ${plural(groups.length, "place")}</span></div>
   ${visits.length ? `<p class="muted dp-lede">Grouped by building. Use the arrows to change the order. It stays on this phone for today.</p>
   <div class="dp-ready">${waiting.length ? `<button type="button" class="btn" id="dp-ready">Get ready for all (${waiting.length})</button>` : unready ? `<span class="pill AMBER td-st">Not every visit has a Get ready yet</span>` : `<span class="pill GREEN td-st">Get ready done for every visit</span>`}<p class="muted" id="dp-prog" role="status" aria-live="polite">${waiting.length ? "Makes Get ready for each visit that has none or is out of date, one after another. Do it while you have signal." : unready ? "See what each one needs below." : "Saved on this phone, so it works with no signal."}</p><div id="dp-work" class="dp-work"></div></div>
-  <details class="dp-bring"${plan.ticks.length < bring.length + 1 ? " open" : ""}><summary><b>Before you go</b> <span class="muted">${plural(bring.length + 1, "thing")}</span></summary>
-    <ul class="dp-list">${tick("lone", LONE_WORKING, "dp-lone")}${bring.map((t) => tick(same(t), t)).join("")}</ul></details>
+  ${visits.every((r) => visitState(r, today) === "signed") ? "" : `<details class="dp-bring"${plan.ticks.length < bring.length + 1 ? " open" : ""}><summary><b>Before you go</b> <span class="muted">${plural(bring.length + 1, "thing")}</span></summary>
+    <ul class="dp-list">${tick("lone", LONE_WORKING, "dp-lone")}${bring.map((t) => tick(same(t), t)).join("")}</ul></details>`}
   <ol class="dp-places">${groups.map(place).join("")}</ol>` : ""}
   ${wu.length ? `<div class="dp-end"><h3>End of day: still to write up</h3><p class="muted">Write up and sign within ${TIMING.lateEntryHours} hours of the visit. After that it needs a late entry with the reason.</p>
     <ul class="dp-list">${wu.map((x) => `<li><a href="${draftHref(x.r)}">${esc(first(x.r))}</a> · <span class="${x.late || x.hoursLeft < 6 ? "bad" : "muted"}">${left(x)}</span></li>`).join("")}</ul></div>` : ""}</section>`;

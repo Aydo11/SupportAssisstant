@@ -22,7 +22,7 @@ import { checkForms } from "./assessment.js";
 import { closePlan, planWeek } from "./public/stay.js";
 import { checkEdit, resuggestWeeks, riskSuggestions, isCurrent } from "./public/riskedit.js";
 import { swapWeeks, swapProblems, needsReview, MAX_CHECK_INS } from "./public/swap.js";
-import { stopsFor } from "./public/journey.js";
+import { stopsFor, UNFINISHED } from "./public/journey.js";
 import { forcedCheckIns, otherFocus, chosenLine, planAfterSession, thisWeekOf, focusKey, focusMoved } from "./public/focus.js";
 import { wellLine, feltLine, ideaOf, ideaLabel, sizeOf, SIZES, readBackLine, readBackProblem } from "./public/voice.js";
 import { crmFrom } from "./public/compile.js";
@@ -1768,7 +1768,7 @@ const routes = {
     if (!plan) bad("Build a weekly plan first.");
     const week = plan.weeks.find((w) => w.week === n), stop = week && stopsFor({ ...r, notes: allNotes(r), proofs: allProofs(r), roadmap: plan }, today).find((x) => x.week === n);
     if (!week) bad("That week is not in this plan.");
-    if (stop.state === "done" || stop.state === "talk") bad("This week already has a session, so its focus can't be changed.");
+    if (["done", "talk", "tried"].includes(stop.state)) bad("This week already has a session, so its focus can't be changed.");
     const title = str(b.title, 120), reason = str(b.reason), k = r.risks.find((x) => x.name === b.risk), risk = k ? `${k.name} (${k.score})` : "";
     if (!title) bad("Pick what to work on instead, or type their choice.");
     if (!reason) bad("Say why, in one line.");
@@ -2099,7 +2099,7 @@ BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[
       const first = r.name.split(" ")[0], proof = !!(i.proof || files.length || (Array.isArray(i.proofNames) && i.proofNames.length));
       const u = choice && choice.type !== "review" && planAfterSession(r.risks, plan.weeks, n, choice, s.notes.at(-1).risks);
       if (u) newPlanVersion(plan, u.weeks, { date: today, at: new Date().toISOString(), by: b.signedBy, via: "after session", week: n, from: u.from, fromRisk: stop.risk, reason: `Changed after the session on ${ukDate(sess.date)}: ${choice.by === "resident" ? `${first} chose` : choice.by === "picked" ? `picked from the plan (${choice.worker} kept it):` : `${choice.worker} chose (${first} didn't mind)`} ${choice.title}`, movedTo: u.movedTo, checkIns: u.checkIns });
-      s.notes.at(-1).planUpdate = `Plan updated: week ${n} done${proof ? "" : " (talk only)"}${u ? `, on ${choice.title}. ${u.from} moved to week ${u.movedTo}.${u.checkIns.length ? ` Quick check-in on ${u.checkIns.join(" and ")} added to week ${n + 1}.` : ""} The plan before is kept as version ${plan.versions.length}.` : "."}`;
+      s.notes.at(-1).planUpdate = `Plan updated: week ${n} ${UNFINISHED.test(str(i.outcome)) ? "visited, today's focus not finished" : `done${proof ? "" : " (talk only)"}`}${u ? `, on ${choice.title}. ${u.from} moved to week ${u.movedTo}.${u.checkIns.length ? ` Quick check-in on ${u.checkIns.join(" and ")} added to week ${n + 1}.` : ""} The plan before is kept as version ${plan.versions.length}.` : "."}`;
     }
     const crmSummary = withSteps(s.draft.note.crmSummary, nextSteps); // steps accepted after the draft was written
     keepSessionSheets((s.materials ??= []), s.prep?.guide?.material, s.proofs, { by: b.signedBy, at: new Date().toISOString(), noteId }); // the Materials tab keeps today's sheets
@@ -2523,7 +2523,7 @@ routes["POST /api/draft/answer"] = async (r, b) => {
   if (b.key === "safeguarding") {
     d.worryAnswers = [...(d.worryAnswers ?? []), text];
     const worry = ["concern", "none"].includes(b.worry) ? b.worry : /\bnot a (?:safeguarding )?(?:concern|worry)\b/i.test(text) ? "none" : "concern";
-    if (worry === "concern" && i.safeguarding === "none" && (state(r.id).flags ?? []).some((f) => f.noteId === "draft" && f.type === "safeguarding" && f.status === "resolved")) {
+    if (worry === "concern" && i.safeguarding === "none" && (b.worry || (state(r.id).flags ?? []).some((f) => f.noteId === "draft" && f.type === "safeguarding" && f.status === "resolved"))) {
       const NONE = /\b(?:there (?:were|was) )?no (?:safeguarding (?:concerns?|worries)|(?:concerns?|worries)(?= today| (?:were |was )?(?:raised|noted)))(?: (?:were|was))?(?: raised| noted)?(?: today)?|(?<=safeguarding(?: check)?: )no (?:concerns?|worries)/gi;
       const fixNone = (t, own) => String(t ?? "").split(/("[^"\n]*"|“[^”\n]*”)/).map((x, k) => (k % 2 ? x : x.replace(NONE, own ? "A worry came up today" : "a worry was looked at today, see Safeguarding"))).join("");
       for (const s of d.note.sections) s.text = fixNone(s.text, s === sec);

@@ -15,7 +15,7 @@ const day = (iso) => new Date(`${iso.slice(0, 10)}T12:00:00Z`).toLocaleDateStrin
 const uk = (iso) => (iso ? iso.slice(0, 10).split("-").reverse().join("/") : "");
 const has = (x) => String(x ?? "").trim();
 const many = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
-const STOP = { done: "Done, proof on file", talk: "Done, no proof on file", current: "This week", overdue: "Not done yet", upcoming: "Coming up" };
+const STOP = { done: "Done, proof on file", talk: "Done, no proof on file", tried: "Visited, focus not finished yet", current: "This week", overdue: "Not done yet", upcoming: "Coming up" };
 const HELD = "A safeguarding concern was raised at this visit. The details are kept in the safeguarding record and are not in this report.";
 
 // The visits it covers, oldest first. noteId: just that one.

@@ -14,10 +14,11 @@ test("missingAreas: no action planned, no session in 2+ weeks, goals not tied to
   const r = base();
   const m = missingAreas(r, "2026-12-10");
   assert.deepEqual(m.map((x) => x.text), [
-    "Money and rent (7): no action planned",
+    "Money and rent (7): no risk management plan, no action planned",
     "Isolation (3): no action planned, no session yet",
     "Find a GP: no action planned, no session yet",
   ]);
+  r.risks[0].plan = "2026-11-01"; // a 5+ risk with no plan stays on the list until it has one (contradictions.test.js)
   // An open action for the area, and a recent session, clear it; three weeks later the gap shows again.
   actionOp(r, { op: "add", ref: "area:Money and rent", text: "Set up rent payments", by: "Jo" }, "2026-12-10T10:00:00Z");
   assert.ok(!missingAreas(r, "2026-12-10").some((x) => x.name === "Money and rent"));

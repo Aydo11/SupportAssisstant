@@ -179,7 +179,7 @@ export function diff(a, b) {
 }
 export function askBar(host, r, noteId, reload) {
   const locked = !!noteId;
-  host.innerHTML = `<form class="card ask-bar"><label for="ask-in"><b>Ask AI…</b> <span class="muted">${locked ? "This note is signed, so AI can only draft a LATE ENTRY. The original stays as it is." : "Proposes changes using only what you typed and uploaded. You accept or reject each one."}</span></label>
+  host.innerHTML = `<form class="card ask-bar"><label for="ask-in"><b>Ask the AI…</b> <span class="muted">${locked ? "This note is signed, so AI can only draft a LATE ENTRY. The original stays as it is." : "Proposes changes using only what you typed and uploaded. You accept or reject each one."}</span></label>
     <div class="row ask-row"><input id="ask-in" placeholder="${locked ? "e.g. add the reference number I typed" : "e.g. make this outcome-based"}" autocomplete="off"><button class="btn">Ask</button></div>
     <div class="chips">${QUICK[locked ? "locked" : "draft"].map((q) => `<button type="button" class="pill soft q-chip">${q}</button>`).join("")}</div><div class="ask-out"></div></form>`;
   const form = host.querySelector("form"), input = form.querySelector("#ask-in"), out = form.querySelector(".ask-out");

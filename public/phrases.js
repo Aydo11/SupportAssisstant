@@ -37,7 +37,7 @@ export function phrasesFor(part, first = "They") {
 export const resultPhrases = (k, how, first = "They") => k === "done" ? [`We agreed ${GAP}`, `We finished ${GAP}`, `${first} now knows ${GAP}`, `${first} did ${GAP} themselves`, `Still to do: ${GAP}`]
   : k === "no" ? ["Not ready yet", `Wants to do it on ${GAP} instead`, "Would rather do it alone"]
   : [...(how === "skipped" ? ["Something else mattered more today", "We ran out of time"] : ["We ran out of time", `${first} was not feeling up to it`]), `Waiting for ${GAP}`, `We need ${GAP} first`, "The phone line or website was not working"];
-export const nextPhrases = (first = "They") => [`${first} rings ${GAP} about ${GAP}`, `Fill in ${GAP} together`, `${first} takes ${GAP} to ${GAP}`, `Find out ${GAP}`, `Save a photo of ${GAP}`];
+export const nextPhrases = (first = "They") => [`${first} to ring ${GAP} about ${GAP}`, `Fill in ${GAP} together`, `${first} to take ${GAP} to ${GAP}`, `Find out ${GAP}`, `Save a photo of ${GAP}`];
 
 // Tapped: the sentence goes on the end. Tapped again while it is still there word for word: it comes off. sel: the gap to fill first.
 export function tapPhrase(text, phrase, { only = false } = {}) {

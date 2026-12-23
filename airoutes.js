@@ -134,7 +134,7 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
         state(r.id).flags.push({ id: idFor(f.rule, f.match, f.reason), noteId: "draft", source: "pattern", type: f.type, rule: f.rule, text: f.match, ...(f.use ? { use: f.use } : {}), reason: f.reason, by: "Pattern check", at, status: "open", alert: f.type === "safeguarding" ? "Team manager" : "" });
       }
     }
-    for (const f of patternFlags(draftText(d), { ...flagCtx(r, hasProof, d), whole: true }).filter((f) => f.start === -1 && fresh({ ...f, match: "" })))
+    for (const f of patternFlags(`${draftText(d)}\n${d.note.rmsDetails ?? ""}\n${rows(i.answers).filter((a) => String(a?.a ?? "").trim()).map((a) => a.q).join("\n")}`, { ...flagCtx(r, hasProof, d), whole: true }).filter((f) => f.start === -1 && fresh({ ...f, match: "" })))
       state(r.id).flags.push({ id: idFor(f.rule, "", f.reason), noteId: "draft", source: "pattern", type: f.type, rule: f.rule, text: "", reason: f.reason, by: "Pattern check", at, status: "open", alert: "" });
     // An AI flag whose words were edited away is resolved, with who and when.
     for (const f of flagsOf(r)) if (f.noteId === "draft" && f.source === "ai" && f.status === "open" && f.text && !norm(draftText(d)).includes(norm(f.text))) Object.assign(f, { status: "resolved", resolvedBy: "Edit accepted", resolvedAt: at });

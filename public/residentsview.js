@@ -70,7 +70,8 @@ const link = (changes) => { const q = here(); q.delete("page"); for (const [k, v
 export function statusOf(x) {
   if (x.archived) return [["soft", x.moveOut ? `Moved out ${short(x.moveOut)}` : "Moved out"]];
   const out = [];
-  if (x.group === "attention") out.push(["RED", x.contact == null ? "No contact yet" : x.contact >= 7 ? `Overdue ${x.contact} days` : "Needs you now"]);
+  if (x.safeguarding) out.push(["RED", "Safeguarding"]);
+  if (x.group === "attention") out.push(["RED", x.contact == null ? "No contact yet" : x.contact >= 7 ? `Not seen for ${x.contact} days` : "Something overdue"]);
   if (x.riskNoPlan) out.push(["RED", "Risk plan missing"]);
   if (x.reviewStatus === "overdue") out.push(["RED", "Review overdue"]);
   if (x.rag === "RED") out.push(["RED", "Audit red"]);
@@ -131,7 +132,7 @@ export async function residentsList({ app, api, user, toast, fail, icon, links =
   const isOn = (vq) => q.toString() === vq || (filterKey(new URLSearchParams(vq)) === key && key);
   const folder = folders?.find((f) => f.id === q.get("folder")), editor = FOLDER_EDITORS.includes(USER.role), emptyView = q.get("view") === "empty";
   const mine = worker && worker === USER.name && FILTER_KEYS.filter((k) => q.get(k)).length === 1;
-  const viewName = mine ? "Mine" : q.get("filter") === "attention" ? "Needs you now" : folder?.name ?? (views.ready.concat(views.mine).find((v) => isOn(v.q))?.name || (narrowed ? "these filters" : "All residents"));
+  const viewName = mine ? "Mine" : q.get("filter") === "attention" ? "Overdue" : folder?.name ?? (views.ready.concat(views.mine).find((v) => isOn(v.q))?.name || (narrowed ? "these filters" : "All residents"));
   const title = one && prop ? esc(prop.name) : one && worker && !mine ? esc(worker) : "Residents";
   const sub = one && prop ? `<a href="#/property/${enc(prop.id)}">Rooms and address</a>` : one && worker && lead ? `<a href="#/worker/${enc(worker)}">Worker audit</a>`
     : `${esc(viewName === "these filters" ? "Filtered" : viewName)} · ${plural(d.choices.properties.length, "house")} · ${plural(d.choices.workers.length, "key worker")}`;
@@ -139,7 +140,7 @@ export async function residentsList({ app, api, user, toast, fail, icon, links =
   const head = HEAD.map(([h, k]) => `<th scope="col"${k === "worker" ? ' class="pp-kw-h"' : ""}>${k ? `<button type="button" class="sort" data-sort="${k}" aria-label="Sort by ${h}">${h}${sort === k && q.get("sort") ? (dir === "desc" ? " ▼" : " ▲") : ""}</button>` : h}</th>`).join("");
   const cols = HEAD.length + (lead ? 1 : 0);
   // Group headings: the house (opens its rooms), the key worker or the status, with how many of them.
-  const STATUS = { attention: "Needs you now", today: "Due today", week: "On track", "": "Moved out" };
+  const STATUS = { attention: "Overdue", today: "Due today", week: "On track", "": "Moved out" };
   const gKey = (x) => (groupBy === "worker" ? x.worker : groupBy === "status" ? x.group : x.property), onPage = {};
   for (const x of d.rows) onPage[gKey(x)] = (onPage[gKey(x)] ?? 0) + 1;
   const houseN = (x) => d.choices.properties.find((p) => p.id === x.propertyId)?.n;
@@ -172,7 +173,7 @@ export async function residentsList({ app, api, user, toast, fail, icon, links =
   };
   const urgent = needs?.total ? [...needs.rows].sort((a, b) => (b.contact ?? 1e9) - (a.contact ?? 1e9)).slice(0, 3) : [];
   const things = needs?.rows.reduce((s, x) => s + statusOf(x).length, 0) ?? 0, people = (n) => `${n} ${n === 1 ? "person" : "people"}`;
-  const needsHtml = urgent.length ? `<tbody class="pp-needs"><tr class="pp-g pp-urgent"><th colspan="${cols}" scope="colgroup"><span class="pp-gt"><span class="pp-dot" aria-hidden="true"></span>Needs you now<span class="pp-lp"> · ${people(needs.total)}</span></span><span class="pp-n"><span class="pp-ph">${people(needs.total)} · ${things} things</span><span class="pp-lp">· ${things} things, one row per person, most urgent first</span></span></th></tr>
+  const needsHtml = urgent.length ? `<tbody class="pp-needs"><tr class="pp-g pp-urgent"><th colspan="${cols}" scope="colgroup"><span class="pp-gt"><span class="pp-dot" aria-hidden="true"></span>Overdue<span class="pp-lp"> · ${people(needs.total)}</span></span><span class="pp-n"><span class="pp-ph">${people(needs.total)} · ${things} things</span><span class="pp-lp">· ${things} things, one row per person, most urgent first</span></span></th></tr>
     <tr class="pp-gsub"><td colspan="${cols}">One row per person, most urgent first.</td></tr>
     ${urgent.map((x) => row(x, true)).join("")}${needs.total > urgent.length ? `<tr class="pp-showall"><td colspan="${cols}"><a href="#/residents?filter=attention">Show all ${needs.total}${icon("chevron", 18)}</a></td></tr>` : ""}</tbody>` : "";
   const from = (d.page - 1) * d.size + 1, to = Math.min(d.total, d.page * d.size);

@@ -12,11 +12,11 @@ import { areaOf, svg as areaIcon } from "/journey.js";
 import { openMaterial } from "/materialview.js";
 import { openAgree } from "/agreeview.js";
 import { agreeLine, latestAgree } from "/agree.js";
-import { strengthsQ, FELT, FACE } from "/voice.js";
+import { strengthsQ, FELT, FACE, askAbout } from "/voice.js";
 import { SR, MIC, micBtn, wireMics as wireMicsIn } from "/mic.js";
 import { tellCard, wireTellKind, tellDrafted } from "/tellui.js";
 import { byStage, taskStage, STAGES, stageAt, stageHref, stageGuide, stageChecks, stageDone, CHIPS, whenChip, shortVisit } from "/stages.js";
-import { PRESENTED, MET_AT, nextVisitDate, dayWords } from "/timeline.js";
+import { PRESENTED, MET_AT, nextVisitDate, dayWords, openItems } from "/timeline.js";
 import { IDEAS, SIZES } from "/voice.js";
 import { tagsHtml, wireTags, EVID_KINDS, cleanEvidence, evidMissing } from "/taps.js";
 import { openDemo } from "/demo.js";
@@ -275,6 +275,9 @@ export function livePage(app, ctx) {
   // What didn't get finished today comes first, ready to try again.
   const backSteps = () => steps.map((x, i) => (["tried", "blocked"].includes(L.out[i]?.how) ? `Try ‘${x.title}’ again together` : "")).filter(Boolean).slice(0, 2);
   const worries = () => worryLines([...tasks.filter((x) => x.kind === "ask").map((x) => saved[x.id]), L.well, L.felt?.words, saved.rdid, ...L.caps.filter((c) => ["quote", "note"].includes(c.k)).map((c) => c.text), ...Object.values(L.did ?? {}).flatMap((x) => Object.values(x ?? {})), ...Object.values(L.out).flatMap((x) => [x?.why, x?.what]), ...Object.values(L.more ?? {}).map((x) => x?.why), ...(L.next ?? []).map((x) => x?.text)]);
+  // The question about last time's step also records if it happened, in the same place Get ready does: else a step they did stays "still to do".
+  const lastSteps = openItems(r).slice(0, 3).map((x, i) => ({ i, q: askAbout(x, first) }));
+  const didIt = (t) => { const x = !wellNow() && lastSteps.find((y) => y.q && y.q === t.title); return x ? `<div class="label tk-ful" id="fu-l">Did it happen?</div><div class="tk-fu" role="group" aria-labelledby="fu-l">${[["done", "Done"], ["partly", "Partly"], ["no", "Not done"]].map(([v, l]) => `<button type="button" class="chip" data-fu="${x.i}" data-v="${v}" aria-pressed="${saved[`fu-s${x.i}`] === v}">${l}</button>`).join("")}</div>` : ""; };
   const cardHtml = (t) => {
     const o = out(t);
     if (t.kind === "agree") {
@@ -303,12 +306,14 @@ export function livePage(app, ctx) {
       const has = String(saved[t.id] ?? "").trim();
       if (TALK) return `${head(t, ASK, `Ask ${esc(first)}`)}<div class="lv-key"><div class="lv-lbl">Ask ${esc(first)}</div><p class="lv-say">${wellNow() ? `“${esc(wellQ)}”` : esc(t.title)}</p></div>
         ${has && !wellNow() && !L.saidAt?.[t.id] ? `<p class="tk-tip">Already answered on Get ready. Check it, then send.</p>` : L.at === 0 && !wellNow() ? `<p class="tk-tip">${SR ? `Tap the microphone and let ${esc(first)} talk. Check the words, then send.` : `Type what ${esc(first)} says, then send.`} The AI never writes their answers.</p>` : ""}
+        ${didIt(t)}
         ${ctx.more?.length && t === tasks.filter((x) => x.kind === "ask").at(-1) ? fold("More questions (optional)", `${bullets(ctx.more.map((q) => q.text))}<p class="muted">Only if there's time. They are not tasks.</p>`) : ""}`;
       return `${head(t, ASK, `Ask ${esc(first)}`)}${resPill(t, o)}
         <div class="lv-key"><div class="lv-lbl">Ask</div><p class="lv-say">${esc(t.title)}</p></div>
         <label class="label" for="${t.id}">${esc(first)}'s answer</label>
         <div class="lv-in"><textarea id="${t.id}" rows="3" placeholder="Their answer. Put their exact words in quotes.">${esc(saved[t.id] ?? "")}</textarea>${micBtn(t.id, "Say their answer")}</div>
         <div class="muted">${has ? "Already answered, here or on Get ready. Add to it if you need to." : `Type what ${esc(first)} said. The AI never writes their answers.`}</div>
+        ${didIt(t)}
         ${ctx.more?.length && t === tasks.filter((x) => x.kind === "ask").at(-1) ? fold("More questions (optional)", `${bullets(ctx.more.map((q) => q.text))}<p class="muted">Only if there's time. They are not tasks.</p>`) : ""}`;
     }
     if (t.kind === "safe") return `${head(t, icon("shield", 26), "Any safeguarding worries today?")}${resPill(t, o)}
@@ -580,6 +585,7 @@ export function livePage(app, ctx) {
   const wireTaps = (t) => {
     body.querySelectorAll("[data-pick-to]").forEach((b) => (b.onclick = () => { const k = b.dataset.pickTo; saved[k] = saved[k] === b.dataset.v ? "" : b.dataset.v; store(); buzz();
       body.querySelectorAll(`[data-pick-to="${k}"]`).forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.v === saved[k]))); }));
+    body.querySelectorAll("[data-fu]").forEach((b) => (b.onclick = () => { const k = `fu-s${b.dataset.fu}`; saved[k] = saved[k] === b.dataset.v ? "" : b.dataset.v; store(); buzz(); body.querySelectorAll("[data-fu]").forEach((x) => x.setAttribute("aria-pressed", String(saved[k] === x.dataset.v))); }));
     body.querySelectorAll("[data-felt]").forEach((b) => (b.onclick = () => { const k = b.dataset.felt; L.felt ??= {}; L.felt.pick = L.felt.pick === k ? "" : k; store(); buzz();
       body.querySelectorAll("[data-felt]").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.felt === L.felt.pick))); drawStages(); }));
     body.querySelectorAll("[data-seem]").forEach((b) => (b.onclick = () => { const v = b.dataset.seem; L.seemed = L.seemed.includes(v) ? L.seemed.filter((x) => x !== v) : [...L.seemed, v]; store(); buzz();
@@ -973,7 +979,7 @@ export function livePage(app, ctx) {
       ${caps("quote").length ? `<div class="card"><div class="label">Their words</div>${caps("quote").map((c) => `<blockquote>“${esc(c.text)}”</blockquote>${c.tr ? `<div class="muted">Translation: ${esc(c.tr)}</div>` : ""}`).join("")}</div>` : ""}
       ${caps("photo").length ? `<div class="card"><div class="label">Photos</div>${caps("photo").map((c) => `<div>${icon("camera", 16)} ${esc(c.text)}${c.queued ? ' <span class="muted">(on this phone, sends with signal)</span>' : ""}</div>`).join("")}</div>` : ""}
       ${caps("note").length ? `<div class="card"><div class="label">Your notes</div>${caps("note").map((c) => `<div>• ${esc(c.text)}</div>`).join("")}</div>` : ""}</div></details>
-      <div class="muted">Not a note yet. Write it up and sign it by ${esc(due.toLocaleString("en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit" }))}. After 48 hours only a LATE ENTRY is allowed.</div>
+      <div class="muted">Not a note yet. Write it up and sign it by ${esc(due.toLocaleString("en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit" }))}. That is the 48-hour limit: after it, only a LATE ENTRY. Best to sign it today, while you remember it.</div>
       <div class="lv-bar"><div class="lv-row"><button type="button" class="btn" id="lv-write">Write it up now</button></div>
         <div class="lv-row"><button type="button" class="btn ghost" id="lv-resume">Back to the session</button><a class="btn ghost" href="#/residents/${esc(r.id)}" id="lv-later">Write it up later</a></div></div></section>`;
     root.classList.add("lv-done-view");

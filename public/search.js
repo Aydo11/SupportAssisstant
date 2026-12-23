@@ -23,13 +23,13 @@ const dlg = document.createElement("dialog");
 dlg.className = "search-dlg";
 dlg.setAttribute("aria-label", "Search");
 dlg.innerHTML = `<form method="dialog" class="search-top"><label class="sr" for="gq">Search residents, properties, staff, services, help guides, notes, proofs and flags</label>
-  <input id="gq" type="search" placeholder="Search, or ask in plain English" autocomplete="off"><button class="btn sm" id="gq-ai" type="button">Ask AI</button><button class="icon-btn" value="close" aria-label="Close search">✕</button></form>
+  <input id="gq" type="search" placeholder="Search, or ask in plain English" autocomplete="off"><button class="btn sm" id="gq-ai" type="button">Ask the AI</button><button class="icon-btn" value="close" aria-label="Close search">✕</button></form>
   <div class="search-body" aria-live="polite"></div>`;
 document.body.append(dlg);
 const input = dlg.querySelector("#gq"), body = dlg.querySelector(".search-body");
 
 const links = () => `<div class="row search-links"><a href="#/digest">Due this week</a>${["manager", "auditor", "admin"].includes(who().role) ? '<a href="#/ailog">AI activity log</a>' : ""}</div>`;
-const welcome = () => `<div class="muted">Type to search as you go. Press <b>Ask AI</b> (or Enter) to ask in plain English, for example:</div>
+const welcome = () => `<div class="muted">Type to search as you go. Press <b>Ask the AI</b> (or Enter) to ask in plain English, for example:</div>
   <div class="chips">${EXAMPLES.map((x) => `<button type="button" class="pill soft ex">${esc(x)}</button>`).join("")}</div>${links()}`;
 // What to highlight on the page a result opens: the exact sentence of a note, a proof's name, flagged words.
 const hlFor = (x) => (x.kind === "note" ? x.snippet : x.kind === "proof" ? x.title : x.kind === "flag" ? x.quote : "");
@@ -50,7 +50,7 @@ async function instant() {
   // Notes, proofs and flags are searched on the server, as before. Residents are already listed above when the app has them.
   try { const { results } = await post("/api/search", { q }); if (n !== seq) return;
     const more = list(Array.isArray(results) && data.residents ? results.filter((x) => x.kind !== "resident") : results);
-    body.innerHTML = mine + more || `<div class="search-none"><p><b>Nothing found for “${esc(q)}”.</b></p><p class="muted">Check the spelling, or ask in your own words.</p><button type="button" class="btn sm" data-ask-ai>Ask AI instead</button></div>`;
+    body.innerHTML = mine + more || `<div class="search-none"><p><b>Nothing found for “${esc(q)}”.</b></p><p class="muted">Check the spelling, or ask in your own words.</p><button type="button" class="btn sm" data-ask-ai>Ask the AI instead</button></div>`;
   } catch (e) { body.innerHTML = mine + `<div class="alert">${esc(e.message)}</div>`; }
 }
 async function askAI() {

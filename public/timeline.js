@@ -457,7 +457,7 @@ export function complianceChecklist(i = {}, steps = []) {
     { key: "words", step: "result", required: true, label: "The resident's own words", ok: has(i.words), ask: "Add what they said, in their words." },
     { key: "result", step: "result", required: false, label: "What came out of it", ok: has(i.outcome), ask: "Add what came out of it." },
     { key: "proof", step: "proof", required: false, label: "Proof on file", ok: has(i.proof) || (i.proofFiles ?? []).length > 0, ask: "No proof yet, so this counts as talk only." },
-    { key: "barriers", step: "result", required: false, label: "Anything that got in the way", ok: has(i.barriers), ask: 'Say what got in the way, or "None".' },
+    { key: "barriers", step: "result", required: false, label: "Anything that got in the way", ok: has(i.barriers) || has(i.notDone), ask: 'Say what got in the way, or "None".' },
     { key: "next", step: "next", required: false, label: "Next step, date and who", ok: steps.length > 0 && !nextStepProblem(steps), ask: "Agree a next step with a date and who does it." },
   ];
 }

@@ -27,6 +27,7 @@ export function rowOf(r, p, today) {
     review: next?.due ?? null, reviewStatus: next && next.status !== "not yet" ? next.status : "",
     actions: actionState(r).filter((a) => a.status === "open").length,
     riskNoPlan: (r.risks ?? []).filter((k) => k.score >= 5 && !k.plan).length,
+    safeguarding: (r.flags ?? []).filter((f) => f.type === "safeguarding" && f.status === "open" && (f.noteId !== "draft" || f.source === "ai")).length,
     requestOpen: (r.requests ?? []).some((q) => q.open),
   };
 }
