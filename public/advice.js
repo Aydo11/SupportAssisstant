@@ -13,7 +13,7 @@ import { esc } from "./flows/kit.js";
 export const ADVICE = [
   { id: "self-harm", serious: true, topic: "mental", words: /\b(self[- ]harm\w*|suicid\w*|kill (?:my|him|her|them)sel(?:f|ves)|hurt(?:ing)? (?:my|him|her|them)sel(?:f|ves)|end (?:it all|my life)|overdos\w*)\b/i,
     why: "They may be thinking of hurting themselves. Their safety comes first.",
-    ask: "Ask them, calmly and straight: are you thinking of hurting yourself?", act: "Stay with them if they are not safe, and tell your manager or on-call today." },
+    ask: "Ask, calmly and straight: \"Are you having thoughts of ending your life, or of hurting yourself?\" If yes, ask if they have thought how.", act: "Stay with them if they are not safe. Tell your manager or on-call today." },
   { id: "domestic-abuse", serious: true, topic: "safety", words: /\b(domestic (?:abuse|violence)|hit (?:me|her|him)|(?:partner|boyfriend|girlfriend|husband|wife|ex) (?:hurt|hits?|threaten\w*|controls?)|abus(?:e|ed|ive|ing))\b/i,
     why: "Someone may be hurting them. They may not be safe where they live.",
     ask: "Find a time to talk alone. Ask: do you feel safe at home?", act: "Do not talk to the person who may be hurting them." },

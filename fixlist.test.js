@@ -29,6 +29,7 @@ test("fix list: a safeguarding must-fix is cleared by answering what it asks, ne
   const sg = gatherProblems(draft(), FLAGS, "Robin")[0];
   assert.deepEqual([sg.key, sg.act, sg.answer, sg.flagId, sg.must], ["s1", "ask", "safeguarding", "s1", true]);
   assert.match(sg.ask, /Who have you told, and when\? Is Robin safe now\?/);
+  assert.match(sg.ask, /What happens next, who checks on them, and does Robin know/);
   assert.equal(sg.sent, undefined);
   // A concern sent in the app on the session day can be counted with one tap.
   const concern = { id: "c9", noteId: "concern", source: "concern", type: "safeguarding", status: "open", by: "Jo Bloggs", at: "2026-12-13T15:10:00.000Z", text: "bruise" };

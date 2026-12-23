@@ -22,7 +22,7 @@ export function gatherProblems(d, flags = [], name = "the resident") {
   // a concern already sent in the app today can be counted with one tap.
   const today = d.input?.date || ukDate(new Date()), sent = flags.find((f) => f.source === "concern" && ukDate(f.at) === today);
   if (sent && d.input?.safeguarding === "none") add(0, { key: "sent-concern", act: "ask", answer: "safeguarding", worry: true, only: "concern", sent, kind: "", fix: "", what: `A concern about ${name} was sent to the manager on this visit, but the note says there were no concerns.`,
-    why: "The note and the manager's list must agree.", ask: `Who have you told, and when? Is ${name} safe now?`, hint: 'e.g. "Told Sam Patel (team manager) by phone at 15:10. They are safe at home."' });
+    why: "The note and the manager's list must agree.", ask: `Who have you told, and when? Is ${name} safe now? What happens next, who checks on them, and does ${name} know you told someone?`, hint: 'e.g. "Told Sam Patel (team manager) by phone at 15:10. They are safe at home."' });
   // Flags on the same words (a pattern one and an AI one on "scared") are one item: one answer clears them all.
   // A wellbeing check (low mood, no sign of harm) asks what was done and about crisis numbers; any safeguarding flag on the same words asks who was told.
   const sgFlags = open.filter((f) => f.type === "safeguarding" || f.type === "wellbeing"), byText = [];
@@ -36,7 +36,7 @@ export function gatherProblems(d, flags = [], name = "the resident") {
     add(0, { ...flagItem(f), ...(more.length && { members: [f, ...more].map((m) => ({ flagId: m.id })) }), act: "ask", answer: "safeguarding", kind: "", fix: "",
     what: f.text ? `"${short(f.line || f.text, 160)}": ${[...new Set([f, ...more].map((m) => m.reason.replace(/^\[Mock\]\s*/, "")))].join(" ")}${also([f, ...more])}` : f.reason,
     ...(worry ? { why: "Every worry must say who was told, and when. Your answer goes into the note's Safeguarding part.",
-      worry: true, ask: `Who have you told, and when? Is ${name} safe now? If it isn't a concern, say why.`, hint: 'e.g. "Told Sam Patel (team manager) by phone at 15:10. They are staying with their sister tonight."', ...(sent && { sent }) }
+      worry: true, ask: `Who have you told, and when? Is ${name} safe now? What happens next, who checks on them, and does ${name} know you told someone? If it isn't a concern, say why.`, hint: 'e.g. "Told Sam Patel (team manager) by phone at 15:10. Sam said to visit tomorrow. They know I told Sam. They are at their sister\'s tonight. I will ring at 10am."', ...(sent && { sent }) }
       : { why: `The note should show how ${name}'s mood was checked. Your answer goes into the note's Safeguarding part.`,
         ask: `What did you do about how ${name} is feeling? Did you check they know the crisis numbers?`, hint: 'e.g. "Asked them to rate their mood: 4 out of 10. They have the Samaritans number (116 123) in their phone."' }) }); }
   // Two parts of the note that don't match (settled, but tired and low): fixed so the note says how the resident really was.

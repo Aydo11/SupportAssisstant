@@ -149,7 +149,7 @@ export const SEED = [
   seed("citizens-advice", "Citizens Advice", ["money", "benefits", "housing", "work", "bills"], "https://www.citizensadvice.org.uk"),
   seed("stepchange", "StepChange Debt Charity", ["money"], "https://www.stepchange.org"),
   seed("shelter", "Shelter", ["housing"], "https://www.shelter.org.uk"),
-  seed("nhs-111", "NHS 111", ["physical", "mental"], "https://111.nhs.uk", "111"),
+  seed("nhs-111", "NHS 111 (option 2 for mental health)", ["physical", "mental"], "https://111.nhs.uk", "111"),
   seed("nda-helpline", "National Domestic Abuse Helpline", ["safety"], "https://www.nationaldahelpline.org.uk"),
   seed("mind", "Mind", ["mental"], "https://www.mind.org.uk"),
 ];

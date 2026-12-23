@@ -128,6 +128,9 @@ test("server: signing the note clears the draft", async () => {
   assert.ok(x.json.note && x.json.audit);
   // A run of fixes saves each Accept without the slow full re-check; the note can't be signed until it is checked once.
   const sec = x.json.note.sections.find((y) => / /.test(y.text)), word = sec.text.split(" ")[0];
+  // A next step is agreed with the resident: an AI rewording is refused, never accepted and then missing from the signed note.
+  const step = await call("jo.bloggs", "/api/edit/apply", { id: "robin", instruction: "test", accepted: [{ section: "Next step", before: "", after: "Jo to ring." }], rejected: 0, recheck: false });
+  assert.equal(step.status, 400); assert.match(step.text, /agreed with the resident/);
   const fix = await call("jo.bloggs", "/api/edit/apply", { id: "robin", instruction: "test", accepted: [{ section: sec.heading, before: word, after: word }], rejected: 0, recheck: false });
   assert.equal(fix.status, 200, fix.text);
   assert.equal(fix.json.auditStale, true);

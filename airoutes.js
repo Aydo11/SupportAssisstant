@@ -13,7 +13,7 @@ import { stopsFor } from "./public/journey.js";
 import { cleanPage, pageLabel, helpLines, missingBox, stepInfo, OVERSIGHT, MAX_BOXES, promptFacts } from "./public/pagectx.js";
 import { GUIDES, matchGuide, fill } from "./public/help.js";
 import { gatherProblems } from "./public/fixlist.js";
-import { signProblem, TIMING } from "./public/timeline.js";
+import { signProblem, TIMING, agreedSteps } from "./public/timeline.js";
 import { WELFARE_TAPS, cleanTaps, welfareAnswers, sameAsLast, sameLine } from "./public/welfare.js";
 import { cleanAiAdvice, aiWorthAsking } from "./public/advice.js";
 import { pickKind } from "./public/material.js";
@@ -81,10 +81,13 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
   const mustOpen = (r, who) => { if (!who.see?.(r)) throw Object.assign(new Error("You don't have access to this tenant's file. It is not in your caseload."), { status: 403 }); };
 
   // The draft as named sections the worker sees, so the AI can only change what is on screen.
-  const sectionsOf = (d) => [...d.note.sections.map((s) => ({ heading: s.heading, text: s.text })), { heading: "Next step", text: d.note.nextStep }, { heading: "CRM summary", text: d.note.crmSummary }];
+  const sectionsOf = (d) => [...d.note.sections.map((s) => ({ heading: s.heading, text: s.text })), { heading: "Next step", text: agreedSteps(d).map((x) => `${x.text} (${x.who || "who?"}, by ${x.due || "no date"})`).join("; ") || d.note.nextStep }, { heading: "CRM summary", text: d.note.crmSummary }];
+  // A next step is agreed with the resident, with who and when, and the signed note takes it from there: an AI rewording is never
+  // offered, as it would be accepted and then not be on the record.
+  const STEP_EDIT = "A next step is agreed with the resident: add it under What happens next, with who and a date.";
+  const stepEdit = (c, text) => c.section === "Next step" || (c.section === "CRM summary" && String(text).split("\n").some((l) => /^Next steps?:/.test(l) && (c.before ? l.includes(c.before) || c.before.includes(l) : false)));
   const setSection = (d, heading, text) => {
-    if (heading === "Next step") d.note.nextStep = text;
-    else if (heading === "CRM summary") d.note.crmSummary = text;
+    if (heading === "CRM summary") d.note.crmSummary = text;
     else d.note.sections.find((s) => s.heading === heading).text = text;
   };
   const draftText = (d) => sectionsOf(d).slice(0, -1).map((s) => `${s.heading}: ${s.text}`).join("\n");
@@ -199,10 +202,10 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
       const ai = await ask("EDIT", `${context(r)}\n\nLOCKED: ${note ? "yes" : "no"}\nINSTRUCTION: ${instruction}\n${fix ? `FIX TEXT: ${fix}\n` : ""}SECTIONS: ${JSON.stringify(sections)}\nSOURCES:\n${sources}`);
       const changes = (note ? ai.changes.slice(0, 1).map((c) => ({ ...c, section: "Late entry", before: "" })) : ai.changes).map((c) => {
         const sec = note ? { text: note.text } : sections.find((s) => s.heading === c.section);
-        return { ...c, ...(sec ? checkChange({ sectionText: sec.text, before: c.before, after: c.after }, sources) : { ok: false, reason: "That section is not in the note." }) };
+        return { ...c, ...(!note && sec && stepEdit(c, sec.text) ? { ok: false, step: true, reason: STEP_EDIT } : sec ? checkChange({ sectionText: sec.text, before: c.before, after: c.after }, sources) : { ok: false, reason: "That section is not in the note." }) };
       });
       log(who, "edit", `${note ? "Late entry on signed note" : "Draft note"}: ${instruction}`, `${changes.filter((c) => c.ok).length} proposed, ${changes.filter((c) => !c.ok).length} blocked by checks`, r.id);
-      return { locked: !!note, changes, cannotDo: ai.cannotDo };
+      return { locked: !!note, changes, cannotDo: changes.some((c) => c.step) ? `- ${STEP_EDIT}` : ai.cannotDo };
     },
     // The worker's decision on each proposed change. Only accepted changes are applied, each re-checked.
     "POST /api/edit/apply": (r, b, _url, who) => {
@@ -212,7 +215,7 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
       const accepted = Array.isArray(b.accepted) ? b.accepted : [], sources = sourcesOf(r, d);
       for (const c of accepted) {
         const sec = sectionsOf(d).find((s) => s.heading === c.section);
-        const ok = sec && checkChange({ sectionText: sec.text, before: c.before, after: c.after }, sources);
+        const ok = sec && (stepEdit(c, sec.text) ? { ok: false, reason: STEP_EDIT } : checkChange({ sectionText: sec.text, before: c.before, after: c.after }, sources));
         if (!ok?.ok) bad(ok?.reason ?? "That section is not in the note.");
         setSection(d, c.section, c.before ? sec.text.replace(c.before, c.after) : `${sec.text} ${c.after}`);
         // The same words in the CRM summary and RMS text change too, so the copies never keep the old wording.

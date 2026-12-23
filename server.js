@@ -24,7 +24,7 @@ import { checkEdit, resuggestWeeks, riskSuggestions, isCurrent } from "./public/
 import { swapWeeks, swapProblems, needsReview, MAX_CHECK_INS } from "./public/swap.js";
 import { stopsFor, UNFINISHED } from "./public/journey.js";
 import { forcedCheckIns, otherFocus, chosenLine, planAfterSession, thisWeekOf, focusKey, focusMoved } from "./public/focus.js";
-import { wellLine, feltLine, ideaOf, ideaLabel, sizeOf, SIZES, readBackLine, readBackProblem } from "./public/voice.js";
+import { wellLine, feltLine, bareQuote, ideaOf, ideaLabel, sizeOf, SIZES, readBackLine, readBackProblem } from "./public/voice.js";
 import { crmFrom } from "./public/compile.js";
 import { cleanReferrals, refLine, refActions, cleanAbout, proofSays, cleanEvidence, evidLine } from "./public/taps.js";
 import { checkTell } from "./public/tell.js";
@@ -1903,6 +1903,7 @@ const routes = {
     return s.prep;
   },
   "POST /api/write": async (r, b, _, me) => {
+    b.words = bareQuote(b.words); b.wentWell = bareQuote(b.wentWell); if (b.felt) b.felt = { ...b.felt, words: bareQuote(b.felt.words) }; // the note adds the quote marks
     const s = state(r.id), sess = openSession(s), words = String(b.words || "").trim();
     b.wordsKind = b.wordsKind === "own" && !notSaid(words) ? "own" : "quote"; // "own": the worker's words for what they said, never in quote marks
     b.wordsTranslation = b.wordsKind === "own" || notSaid(words) ? "" : String(b.wordsTranslation ?? "").trim().slice(0, 1000);
@@ -1928,7 +1929,7 @@ const routes = {
     const visit = "safeguarding" in b ? `\nABOUT THE VISIT: ${b.start ? `started ${b.start}` : "[start NOT GIVEN]"}, ${b.duration || "[length NOT GIVEN]"}, ${b.how || "in person"}, at ${line(b.location) || "[place NOT GIVEN]"}. Who was there: ${line(b.present) || "[NOT GIVEN]"}.${b.interpreter ? ` Interpreter: ${line(b.interpreter)}.` : ""}
 HOW THE RESIDENT PRESENTED (worker's observation): ${[...(b.presented || []), line(b.presentedNote)].filter(Boolean).join("; ") || "[NOT GIVEN]"}
 ROOM OR HOME: ${line(b.home) || "[NOT GIVEN]"}
-SAFEGUARDING CHECK: ${b.safeguarding === "concern" ? `CONCERN RAISED: ${line(b.safeguardingNote)}${concernSent(s.flags, sess.date, ukDay, ukTime)}` : "No concerns today"}
+SAFEGUARDING CHECK: ${b.safeguarding === "concern" ? `CONCERN RAISED: ${line(b.safeguardingNote)}${concernSent(s.flags, sess.date, ukDay, ukTime)}` : worryLines([b.words, b.wentWell, b.summary, b.outcome, ...(b.answers ?? []).map((a) => a?.a)]).length ? "The worker tapped No worries, but words typed today may be a worry. Say nothing about whether there were concerns; ask who was told, and when" : "No concerns today"}
 TIME ON EACH ACTIVITY: ${(b.timeOn || []).filter((t) => t.what).map((t) => `${line(t.what)}${+t.mins ? ` (${+t.mins} minutes)` : ""}`).join("; ") || "[NOT GIVEN]"}
 WHAT THE RESIDENT DID THEMSELVES: ${line(b.residentDid) || "[NOT GIVEN]"}
 BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[NOT GIVEN]"}` : ""; // notDone: steps not done today, from the session screen
@@ -2531,8 +2532,8 @@ routes["POST /api/draft/answer"] = async (r, b) => {
       i.safeguarding = "concern"; // the record and next time's Get ready carry it
     }
   }
-  if (b.key === "did") i.summary = `${i.summary ?? ""} ${text}`.trim(); else i[field] = how === "add" ? `${i[field] ?? ""} ${text}`.trim() : text;
-  const next = (old) => (how === "add" ? `${old} ${text}` : text);
+  if (b.key === "did") i.summary = `${i.summary ?? ""} ${text}`.trim(); else i[field] = how === "add" && !String(i[field] ?? "").includes(text) ? `${i[field] ?? ""} ${text}`.trim() : how === "add" ? i[field] : text;
+  const next = (old) => (how !== "add" ? text : String(old).includes(text) ? old : `${old} ${text}`); // the same answer twice is said once
   if (sec) sec.text = next(sec.text); else d.note.sections.push({ heading, text, source: "worker" });
   const line = new RegExp(`(${heading}(?: together)?: )([^\\n]*)`);
   for (const k of ["crmSummary", "rmsDetails"]) d.note[k] = b.key === "did" && !line.test(d.note[k]) ? `${d.note[k] ?? ""}\n\nWhat we did together: ${text}`.trim() : String(d.note[k] ?? "").replace(line, (_, h, old) => h + next(old));
