@@ -114,7 +114,7 @@ export function guideHtml(g, { first, onCall, today, ticked = [] }) {
       ${s.say ? `<div>${icon("chats", 16)} ${esc(s.say)}</div>` : ""}${s.do ? `<div>${esc(s.do)}${s.serviceId && svc(s.serviceId) ? ` <a href="#gd-svc-${esc(s.serviceId)}">${esc(svc(s.serviceId).name)}</a>` : ""}</div>` : ""}
       ${s.link === "plan" && g.rid ? `<div><a href="#/residents/${esc(g.rid)}/plan">Open the plan and risks</a></div>` : ""}${s.ifNo ? `<div class="muted"><b>If ${esc(first)} says no or isn't ready:</b> ${esc(s.ifNo)}</div>` : ""}
       ${s.why || s.from?.length ? `<div class="gd-why"><b>Why this step:</b> ${esc(s.why)}${s.from?.length ? ` <span class="gd-src">${s.from.map(esc).join(" · ")}</span>` : ""}</div>` : ""}</li>`).join("")}</ol>
-    <div class="muted">You work through these steps with ${esc(first)} on the session screen (Start session), with Get ready's questions.</div>
+    <div class="muted">You work through these steps with ${esc(first)} on the session screen (Start the visit), with Get ready's questions.</div>
     <div class="label">Questions to ask</div>${list(g.questions)}
     <div class="label">Write down in ${esc(first)}'s own words</div><div>${esc(g.capture)}</div>
     <div class="label">Who to use</div>${g.services.length ? g.services.map((s) => `<div class="card soft svc" id="gd-svc-${esc(s.id)}">${serviceBody(s, today)}</div>`).join("") : `<div class="card soft">No service for this yet. Ask your manager to add one in Settings → Services.</div>`}

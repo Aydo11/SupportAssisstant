@@ -72,7 +72,7 @@ export async function importPage({ app, api, icon, user }, kind) {
       <div class="scroll"><table class="tbl im-tbl"><thead><tr><th scope="col">Your column</th><th scope="col">Examples</th><th scope="col">Pathway field</th></tr></thead><tbody>
       ${read.headings.map((h, i) => `<tr><th scope="row">${esc(h)}</th><td class="muted" data-label="Examples" id="im-ex${i}">${exampleList(i)}</td>
         <td data-label="Pathway field"><label class="sr" for="im-m${i}">Pathway field for ${esc(h)}</label><select id="im-m${i}" data-col="${i}">${opt(i)}</select>
-        ${read.suggested.includes(i) ? `<div class="pill AMBER">Suggested by the assistant: please check</div>` : ""}</td></tr>`).join("")}</tbody></table></div>
+        ${read.suggested.includes(i) ? `<div class="pill AMBER">Suggested by the AI: please check</div>` : ""}</td></tr>`).join("")}</tbody></table></div>
       <div id="im-missing" class="muted"></div><div class="alert" role="alert" id="im-err2" hidden></div>
       <div class="actions"><button type="button" class="btn" id="im-go">Check the rows</button></div></div>`);
     const missing = () => {

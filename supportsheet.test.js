@@ -6,7 +6,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { TODAY, PEOPLE, personOf } from "./fixtures/sheet-residents.js";
-import { AREAS, NOT_YET, areaFor, off, buildSummary, buildGoals, aiInput, lineOk, applyLines, linesOf, setLine, takeOff, problems, cleanSheet } from "./public/supportsheet.js";
+import { AREAS, NOT_YET, areaFor, off, buildSummary, buildGoals, youDid, aiInput, lineOk, applyLines, linesOf, setLine, takeOff, problems, cleanSheet } from "./public/supportsheet.js";
 import { drawSheet, picturePdf, isRtl, localeOf, PAGE } from "./public/sheetdraw.js";
 import { digits } from "./sheets.js";
 import { schemas, MODELS } from "./ai.js";
@@ -40,6 +40,10 @@ test("abuse, self-harm, exploitation and drugs are never named, and never counte
   assert.equal(areaFor("Drugs and alcohol"), "habits");
   assert.equal(card(m, "habits").now, 4);
   for (const t of [paper(m), aiInput(m)]) assert.doesNotMatch(t, /drug|alcohol|drink|weeks without/i);
+});
+
+test("a result is said to them plainly, and never says they did it when the note does not", () => {
+  for (const [t, want] of [["Applies for two jobs", "You applied for two jobs"], ["Kit paid the rent", "You paid the rent"], ["Paid the rent", "Paid the rent"], ["Payment plan agreed", "Payment plan agreed"], ["Pays Kit's rent on time", "You paid your rent on time"], ["Calls from the council stopped", "Calls from the council stopped"], ["Books returned to library", "Books returned to library"], ["Kit keeps his room clean", "Kit keeps his room clean"]]) assert.equal(youDid(t, "Kit"), want);
 });
 
 test("risk words, staff matters and other people are kept off; the word risk and scores are never on the page", () => {

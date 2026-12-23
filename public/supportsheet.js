@@ -56,6 +56,14 @@ const firstOf = (r) => String(r.name ?? "").split(" ")[0];
 const days = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / DAY);
 const tidy = (s) => String(s ?? "").replace(/\s+/g, " ").replace(/\s*\(\d+\)$/, "").replace(/[.\s]+$/, "").trim();
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+// A result in their words to them: "Applies for two jobs" or "Alex applied for two jobs" → "You applied for two jobs". Anything
+// less sure is left as written: it may be something we did together, or not a verb ("Calls from the council stopped").
+const PAST = { applies: "applied", pays: "paid", books: "booked", calls: "called", rings: "rang", goes: "went", makes: "made", opens: "opened", joins: "joined", starts: "started", finishes: "finished", attends: "attended", registers: "registered", cooks: "cooked", cleans: "cleaned", saves: "saved", fills: "filled", writes: "wrote", gets: "got", sets: "set", keeps: "kept", completes: "completed" };
+export function youDid(t, first) {
+  const s = String(t), bare = first && s.toLowerCase().startsWith(`${first.toLowerCase()} `) ? s.slice(first.length + 1) : s, w = bare.split(" ")[0], v = w.toLowerCase();
+  const named = bare !== s, did = /\b(?:he|she|they|his|her|their)\b/i.test(bare) ? "" : named ? PAST[v] ?? (Object.values(PAST).includes(v) ? v : "") : /^(?:applies|attends|pays|joins|completes)$/.test(v) ? PAST[v] : "";
+  return did ? toYou(`You ${did}${bare.slice(w.length)}`, first) : cap(toYou(s, first));
+}
 export const ukDay = (iso) => (iso ? new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "");
 
 // What both sheets need: the notes that may be used, the filter, and how many lines it left off.
@@ -99,13 +107,15 @@ export function buildSummary(r, opts) {
       line: !now ? NOT_YET : alone ? `You did this on your own: ${/^[A-Z][a-z]/.test(alone) ? alone[0].toLowerCase() + alone.slice(1) : alone}.` : a.say[now <= 2 ? 0 : now === 3 ? 1 : 2] };
   });
   // Four quarters: up to two before this one, this one, then what is coming up.
-  const cur = quarters(r.moveIn, today).at(-1).q, from = Math.max(1, cur - 2), reached = goalsReached(r);
+  const cur = quarters(r.moveIn, today).at(-1).q, from = Math.max(1, cur - 2), reached = goalsReached(r), shown = new Set();
   const qs = Array.from({ length: 4 }, (_, i) => {
     const q = from + i, start = addMonths(r.moveIn, 3 * (q - 1)), end = new Date(Date.parse(addMonths(r.moveIn, 3 * q)) - DAY).toISOString().slice(0, 10), c = contactCounts({ ...r, notes: r.notes.filter((n) => n.date <= today) }, start, end);
     const won = src.used.filter((s) => s.outcome === "Outcome achieved" && s.date >= start && s.date <= end).map((s) => ({ date: s.date, text: [s.outcomeText, s.title].map(tidy).find((t) => t && t.length <= MAX.result && src.ok(t)) }));
     const goals = reached.filter((g) => g.date >= start && g.date <= end && !privateArea(g.text) && src.ok(g.text)).map((g) => ({ date: g.date, text: tidy(g.text) })).filter((g) => g.text.length <= MAX.result);
-    const results = [...goals, ...won.filter((x) => x.text).sort((a, b) => b.date.localeCompare(a.date))].map((x) => cap(toYou(x.text, src.first)));
-    return { q, start, end, state: q < cur ? "Done" : q === cur ? "Now" : "Coming up", meet: c.meet, calls: c.calls, results: q > cur ? [] : [...new Map(results.map((t) => [low(t), t])).values()].slice(0, 3) };
+    const results = [...goals, ...won.filter((x) => x.text).sort((a, b) => b.date.localeCompare(a.date))].map((x) => youDid(x.text, src.first));
+    const all = [...new Map(results.map((t) => [low(t), t])).values()], fresh = all.filter((t) => !shown.has(low(t))), top = (fresh.length ? fresh : all).slice(0, 3); // the same result is not said in every box, unless it is the only one
+    if (q <= cur) top.forEach((t) => shown.add(low(t)));
+    return { q, start, end, state: q < cur ? "Done" : q === cur ? "Now" : "Coming up", meet: c.meet, calls: c.calls, results: q > cur ? [] : top };
   });
   const goals = goalFacts(r, src).filter((g) => canShow(g, src)), booked = bookedVisit(r);
   const next = [...(booked && booked.date >= today ? [{ what: `Next visit${booked.time ? ` at ${booked.time}` : ""}`, who: [src.first, firstOf({ name: r.worker })].filter(Boolean).join(" and "), due: booked.date }] : []), ...stepRows(src.steps, r, src, today)].slice(0, 4);

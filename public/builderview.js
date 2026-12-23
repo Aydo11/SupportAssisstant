@@ -56,7 +56,7 @@ export function wireOwn(form, { r, fn, api, toast, start }) {
   const sg = (text) => { const a = safeguardOf(text), el = $("#fo-own-sg"); el.innerHTML = a ? adviceHtml({ ...a, services: [] }) : ""; };
   $("#fo-own-sg").addEventListener("click", async (e) => { const k = e.target.closest("[data-adv]")?.dataset.adv, el = $("#fo-own-sg");
     if (k === "ok") { el.innerHTML = ""; return box.focus(); }
-    if (k === "more") { if (dispatchEvent(new CustomEvent("asst-ask", { cancelable: true, detail: `"${box.value.trim()}" How do I help with this?` }))) toast("The assistant is not available here."); return; }
+    if (k === "more") { if (dispatchEvent(new CustomEvent("asst-ask", { cancelable: true, detail: `"${box.value.trim()}" How do I help with this?` }))) toast("The AI is not available here."); return; }
     if (k === "worry") { el.insertAdjacentHTML("beforeend", `<div class="card stack" id="fo-own-worry"><label for="fo-own-w">What is the concern? Say what you saw or heard.</label><textarea id="fo-own-w" rows="3"></textarea><div class="muted">This goes to the top of your manager's list straight away, with your name and the time. It cannot be deleted.</div><button type="button" class="btn" id="fo-own-send">Send to my manager</button></div>`);
       e.target.closest("[data-adv]").hidden = true; return $("#fo-own-w").focus(); }
     if (e.target.id === "fo-own-send") { const t = $("#fo-own-w").value.trim(); if (!t) return $("#fo-own-w").focus();

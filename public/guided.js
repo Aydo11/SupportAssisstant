@@ -93,7 +93,7 @@ export async function guidedPage(app, ctx, id) {
         return `<details class="card rq-area${ac(a.id)}" data-area="${a.id}" open><summary>${ico(a.id)}<span>${esc(a.name)}</span><span class="rq-chip${clear(a) ? " ok" : ""}">${chip(a)}</span></summary><div class="stack">
           ${said.length ? `<div class="rq-from">At screening: ${said.map((x) => `${esc(x.question)} <b>${esc(x.words ? `"${short(unquote(x.answer))}"` : x.answer)}</b>`).join("; ")}</div>` : ""}
           ${[...asked, ...old].map(([k, text]) => ta(`${a.id}|a|${k}`, text, dd.a?.[k])).join("")}
-          ${depth === "full" ? (dd.extra ?? []).map((x, i) => ta(`${a.id}|x|${i}`, x.q, x.a, ` <span class="pill">Optional: suggested by the assistant</span>`)).join("") : ""}
+          ${depth === "full" ? (dd.extra ?? []).map((x, i) => ta(`${a.id}|x|${i}`, x.q, x.a, ` <span class="pill">Optional: suggested by the AI</span>`)).join("") : ""}
           ${ta(`${a.id}|more`, "In their own words (kept word for word)", dd.words, "", true)}
           ${depth === "light" ? `<button type="button" class="link-btn" data-more="${a.id}">Ask more about ${esc(a.name.toLowerCase())}</button>` : ""}</div></details>`; }).join("")}
       ${nav(`<button type="button" class="btn" data-step="${d().step + 1}">Next: draft the forms</button>`, true)}`; },

@@ -11,7 +11,7 @@ export function sortDrop(el, residents, done) {
   let rows = []; // { f, data, s, state }
   const draw = () => {
     el.innerHTML = `<section class="card sort-drop">
-      <label class="drop" for="sd-in">${icon("upload", 28)}<b>Drop any files here</b><span class="muted">Forms, letters, screenshots, photos, for any resident. The assistant suggests whose each one is and where it goes; you check before anything is saved.</span></label>
+      <label class="drop" for="sd-in">${icon("upload", 28)}<b>Drop any files here</b><span class="muted">Forms, letters, screenshots, photos, for any resident. The AI suggests whose each one is and where it goes; you check before anything is saved.</span></label>
       <input id="sd-in" type="file" multiple accept="${TYPES.join(",")},.docx" class="sr">
       <div class="alert">Fictional residents only until the data protection check (DPIA) is signed off: dropped files are sent to the AI provider to be read.</div>
       ${rows.length ? `<table class="tbl sort-tbl"><tr><th>File</th><th>Resident</th><th>Folder</th><th>Save as</th></tr>${rows.map((x, i) => `<tr data-i="${i}">

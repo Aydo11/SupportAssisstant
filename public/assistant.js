@@ -75,7 +75,7 @@ export function assistantChat(el, { resident = null, prompts = [], context = () 
   const place = resident?.id ?? "", key = `asst-chat:${place || "all"}${helper?.key ? `:${helper.key}` : ""}`, first = resident?.name.split(" ")[0];
   let chatId = sessionStorage.getItem(key) || "", title = "", msgs = [], list = [], rec = null;
   el.innerHTML = `<section class="card asst" aria-label="Assistant">
-    <div class="row between asst-head"><div><h2>${esc(helper?.title ?? (resident ? `${first}'s assistant` : "Assistant"))}</h2>
+    <div class="row between asst-head"><div><h2>${esc(helper?.title ?? "Pathway AI")}</h2>
       <div class="muted">${helper?.sub ? esc(helper.sub) : pageOnly ? "Help with the page you are on: what it is for and how to use it." : resident ? `Reads ${esc(first)}'s whole file as it is now: risks, plan, sessions, actions and proofs.` : "Ask about anyone you can see, like searching a drive. Answers link to the record."}</div></div>
       <div class="row asst-tools"><button type="button" class="btn ghost sm asst-hist" aria-expanded="false"${pageOnly ? " hidden" : ""}>History</button><button type="button" class="btn ghost sm asst-new">New chat</button>
       ${canSpeak ? `<button type="button" class="icon-btn asst-spk" aria-pressed="${speakPref() === "on"}" title="Read answers out loud" aria-label="Read answers out loud">${SPK}</button>` : ""}${onClose ? '<button type="button" class="btn ghost sm asst-close">Hide assistant</button>' : ""}</div></div>
@@ -86,7 +86,7 @@ export function assistantChat(el, { resident = null, prompts = [], context = () 
         <div class="asst-log" aria-live="polite"></div>
         ${targets ? `<div class="asst-targets" aria-label="Boxes the AI writes in"></div>` : ""}
         <div class="chips asst-chips">${prompts.map((p) => `<button type="button" class="pill soft">${esc(p)}</button>`).join("")}</div>
-        <form class="asst-form"><label class="sr" for="${key}-q">Message the assistant</label>
+        <form class="asst-form"><label class="sr" for="${key}-q">Message the AI</label>
           <input id="${key}-q" autocomplete="off" placeholder="${SR ? "Type, or press the microphone and speak" : "Type a question"}">
           ${SR ? `<button type="button" class="icon-btn asst-mic" aria-pressed="false" aria-label="Speak your question">${MIC}</button>` : ""}
           <button class="btn">Send</button></form>
@@ -372,19 +372,19 @@ const BOX_LABEL = (x) => (x.id && document.querySelector(`label[for="${CSS.escap
 // Each page has its own helper: a name, a line on what it knows, and its own open chat.
 export function helperFor(page, r, pageOnly) {
   const first = r?.name.split(" ")[0], of = first ? ` for ${first}` : "";
-  if (pageOnly) return { key: "page", title: "Page helper", sub: "Help with the page you are on: what it is for and how to use it." };
+  if (pageOnly) return { key: "page", title: "Pathway AI", sub: "Help with the page you are on: what it is for and how to use it." };
   const named = {
-    live: ["Session helper", `Helps you through the session${of}, step by step.`],
-    session: ["Write-up helper", `Helps you write up and check the note${of}.`],
-    check: ["Write-up helper", `Helps you write up and check the note${of}.`],
-    prep: ["Get-ready helper", `Helps you get ready for the visit${of}.`],
-    dashboard: ["Team helper", "Knows your team's residents, what is late and what needs you now."],
-    today: ["Today helper", "Knows who you are seeing today and what is still to write up."],
-    audits: ["Audit helper", "Helps you check notes against the audit rules."],
-    audit: ["Audit helper", `Helps you check ${first ? `${first}'s` : "this"} file against the audit rules.`],
+    live: ["Pathway AI", `Helps you through the session${of}, step by step.`],
+    session: ["Pathway AI", `Helps you write up and check the note${of}.`],
+    check: ["Pathway AI", `Helps you write up and check the note${of}.`],
+    prep: ["Pathway AI", `Helps you get ready for the visit${of}.`],
+    dashboard: ["Pathway AI", "Knows your team's residents, what is late and what needs you now."],
+    today: ["Pathway AI", "Knows who you are seeing today and what is still to write up."],
+    audits: ["Pathway AI", "Helps you check notes against the audit rules."],
+    audit: ["Pathway AI", `Helps you check ${first ? `${first}'s` : "this"} file against the audit rules.`],
   }[page];
   if (named) return { key: page === "check" ? "session" : page, title: named[0], sub: named[1] };
-  return r ? { key: "file", title: `${first}'s assistant`, sub: `Reads ${first}'s whole file as it is now: risks, plan, sessions, actions and proofs.` } : null;
+  return r ? { key: "file", title: "Pathway AI", sub: `Reads ${first}'s whole file as it is now: risks, plan, sessions, actions and proofs.` } : null;
 }
 function promptsFor(page, r, pageOnly, step, language = "") {
   const here = "What do I do here?";
@@ -401,15 +401,15 @@ export function floatingAssistant({ canUse, findResident, pageOnly = () => false
   // The Ask button: round, in the bottom-right corner of every page. It opens a chat window just above it (small), which
   // can grow to about half the screen (expanded) or go back to the button (minimise). It floats over the page: the page
   // keeps its width and layout, with no dimming or blur, and stays usable while it is open. On a phone it is a sheet from the bottom, dragged up to full height.
-  const fab = Object.assign(document.createElement("button"), { type: "button", className: "asst-fab", innerHTML: `${SPARK}<span class="asst-fab-l">Ask the assistant</span>` });
+  const fab = Object.assign(document.createElement("button"), { type: "button", className: "asst-fab", innerHTML: `${SPARK}<span class="asst-fab-l">Ask the AI</span>` });
   // A gentle pulse the first time someone sees it on this device (none with reduced motion: ai.css).
   if (!localStorage.getItem("asstSeen")) { fab.classList.add("asst-pulse"); localStorage.setItem("asstSeen", "1"); setTimeout(() => fab.classList.remove("asst-pulse"), 4800); }
   fab.setAttribute("aria-expanded", "false");
   const panel = Object.assign(document.createElement("div"), { className: "asst-panel", hidden: true });
   panel.setAttribute("role", "dialog"); // not modal: the page behind it stays usable
-  panel.setAttribute("aria-label", "Assistant");
+  panel.setAttribute("aria-label", "Pathway AI");
   const handle = Object.assign(document.createElement("button"), { type: "button", className: "asst-handle", innerHTML: "<span></span>" });
-  handle.setAttribute("aria-label", "Make the assistant taller or shorter");
+  handle.setAttribute("aria-label", "Make the window taller or shorter");
   const chatEl = Object.assign(document.createElement("div"), { className: "asst-scroll" });
   // The muse's Ideas strip (muse.js): at the top of the window, part of the same assistant.
   const museEl = Object.assign(document.createElement("section"), { className: "muse", hidden: true });
@@ -430,7 +430,7 @@ export function floatingAssistant({ canUse, findResident, pageOnly = () => false
     document.body.style.setProperty("--asst-w", `${asstBig(document.documentElement.clientWidth)}px`); // the expanded width
     document.body.style.setProperty("--asst-clear", `${clear()}px`);
     const sb = panel.querySelector(".asst-size");
-    if (sb) { const big = size === "big"; sb.innerHTML = big ? SHRINK : GROW; sb.setAttribute("aria-label", big ? "Make the assistant smaller" : "Expand the assistant"); sb.dataset.tip = big ? "Smaller" : "Expand"; }
+    if (sb) { const big = size === "big"; sb.innerHTML = big ? SHRINK : GROW; sb.setAttribute("aria-label", big ? "Make the window smaller" : "Make the window bigger"); sb.dataset.tip = big ? "Smaller" : "Expand"; }
   };
   const setSize = (s) => { size = s; localStorage.setItem("asstSize", s); layout(); };
   panel.addEventListener("asst-long", () => { if (size === "big") return; size = "big"; layout(); panel.querySelector(".asst-scroll .asst-msg.ai:last-child, .asst-msg.ai:last-of-type")?.scrollIntoView({ block: "start" }); }); // for this answer only: the size they chose stays saved
@@ -567,7 +567,7 @@ export function floatingAssistant({ canUse, findResident, pageOnly = () => false
     const { r, page } = where(), helper = helperFor(page, r, pageOnly()), key = helperKey();
     if (shownFor !== key) {
       shownFor = key;
-      panel.setAttribute("aria-label", helper?.title ?? "Assistant");
+      panel.setAttribute("aria-label", "Pathway AI");
       chat = assistantChat(chatEl, {
         resident: r, onClose: () => close({ user: false }), pageBox, pageOnly: pageOnly(), helper,
         // Every question carries the page it was asked on (pagectx.js): page and step names, box labels and counts.
@@ -579,7 +579,7 @@ export function floatingAssistant({ canUse, findResident, pageOnly = () => false
       });
       // The window's own buttons in place of Hide assistant: expand or smaller, and minimise (the chat is never lost).
       const btn = (cls, label, tipText, svg) => `<button type="button" class="icon-btn ${cls}" aria-label="${label}" data-tip="${tipText}">${svg}</button>`;
-      chatEl.querySelector(".asst-close").outerHTML = `<span class="asst-win">${btn("asst-size", "Expand the assistant", "Expand", GROW)}${btn("asst-min", "Minimise the assistant (keeps the chat)", "Minimise", MIN)}</span>`;
+      chatEl.querySelector(".asst-close").outerHTML = `<span class="asst-win">${btn("asst-size", "Make the window bigger", "Expand", GROW)}${btn("asst-min", "Minimise the window (keeps the chat)", "Minimise", MIN)}</span>`;
       chatEl.querySelector(".asst-size").onclick = () => setSize(size === "big" ? "small" : "big");
       chatEl.querySelector(".asst-min").onclick = () => close();
       layout();
@@ -649,7 +649,7 @@ function museStrip({ el, where, ok, label, pageBox, say, pageState, pageOnly, is
       const res = await post("/api/muse", { ...(r && { id: r.id }), page: pageContext({ hash: location.hash, state }), screen: lastScreen, boxes: boxes().map((x) => ({ id: x.id, label: label(x) })), visit, more, skip: hidden() });
       if (n !== seq) return; // a newer ask won
       sparks = res.sparks; note = sparks.length ? "" : "No ideas this time. Try Spark me again later.";
-      if (sparks.length) say(`${Math.min(sparks.length, 3)} ideas at the top of the assistant.`);
+      if (sparks.length) say(`${Math.min(sparks.length, 3)} ideas at the top of the window.`);
     } catch (e) { if (n === seq) { sparks = []; note = aiTrouble(e); } }
     if (n === seq) { loading = false; draw(); }
   };

@@ -183,6 +183,22 @@ test("server: No worries tapped over danger words: the note is held, and once an
   assert.doesNotMatch(JSON.stringify(ans.note), /no (safeguarding )?concerns/i);
 });
 
+test("server: answering a worry never changes the resident's words, and 'not a concern' is not saved as a concern", async () => {
+  const body = { id: "robin", safeguarding: "none", presented: ["Anxious"], home: "Clean and tidy", residentDid: "Showed me the letter", barriers: "None", start: "10:00", duration: "45 minutes", how: "In Person", location: "Office", present: "Robin and Jo Bloggs", risks: ["Money and rent"],
+    words: "No worries, I will sort it", summary: "Read the council letter together. There are no concerns about rent.", outcome: "Payment plan agreed", answers: [{ q: "How are things?", a: "I am scared of the dentist" }] };
+  for (const [worry, sg] of [["none", "none"], ["concern", "concern"]]) {
+    await call("jo.bloggs", "/api/write", body);
+    const flags = (await call("jo.bloggs", "/api/residents")).json.find((x) => x.id === "robin").flags.filter((f) => f.noteId === "draft" && f.type === "safeguarding" && f.status === "open");
+    assert.ok(flags.length);
+    for (const f of flags) await call("jo.bloggs", "/api/flags/resolve", { id: "robin", flagId: f.id, note: "Looked at" });
+    const d = (await call("jo.bloggs", "/api/draft/answer", { id: "robin", key: "safeguarding", worry, text: "This was about the dentist. Nobody is hurting Robin." })).json, all = JSON.stringify(d.note);
+    assert.equal(d.input.safeguarding, sg); assert.match(all, /No worries, I will sort it/); assert.match(all, /no concerns about rent/);
+    assert.equal(/no safeguarding concerns/i.test(all), worry === "none", worry);
+  }
+  const did = (await call("jo.bloggs", "/api/draft/answer", { id: "robin", key: "did", text: "We also filled in the housing payment form." })).json;
+  for (const k of ["rmsDetails", "crmSummary"]) assert.match(did.note[k], /housing payment form/, k);
+});
+
 test("server: \"Yes, I'm worried\" in the write-up tells the manager once, like the Worried? button", async () => {
   await call("jo.bloggs", "/api/start", { id: "dee" });
   const body = { id: "dee", safeguarding: "concern", safeguardingNote: "Said a visitor took their bank card", presented: ["Anxious"], home: "Clean and tidy", residentDid: "Rang the bank", barriers: "None",

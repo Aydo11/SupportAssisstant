@@ -91,7 +91,7 @@ const TYPE_ICON = { "Face to face": "person", Phone: "phone", Video: "video", Ot
 const OUT_PILL = { "Outcome achieved": "GREEN", "In progress": "soft", "Talk only": "AMBER", Logged: "soft", Missed: "RED" };
 const month = (d) => new Date(d).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
 const row = (r, s) => s.swap
-  ? `<div class="gap-row swap-row" role="note">${icon("map", 20)}<span class="grow"><b>Week ${s.swap.week} focus changed: ${esc(s.swap.from)} → ${esc(s.swap.to)}</b><span class="muted"> · ${esc(short(s.date))} · ${esc(s.swap.by)}${s.swap.via === "assistant" ? " (suggested by the assistant)" : ""} · ${esc(s.swap.reason)} · ${esc(s.swap.from)} moved to week ${s.swap.movedTo}${s.swap.checkIns?.length ? ` · check-in kept on ${esc(s.swap.checkIns.join(" and "))}` : ""}</span>
+  ? `<div class="gap-row swap-row" role="note">${icon("map", 20)}<span class="grow"><b>Week ${s.swap.week} focus changed: ${esc(s.swap.from)} → ${esc(s.swap.to)}</b><span class="muted"> · ${esc(short(s.date))} · ${esc(s.swap.by)}${s.swap.via === "assistant" ? " (suggested by the AI)" : ""} · ${esc(s.swap.reason)} · ${esc(s.swap.from)} moved to week ${s.swap.movedTo}${s.swap.checkIns?.length ? ` · check-in kept on ${esc(s.swap.checkIns.join(" and "))}` : ""}</span>
     ${s.swap.version && s.before.length ? `<details><summary>Plan version ${s.swap.version - 1}, before this change</summary><ul class="plain">${s.before.map((w) => `<li>Week ${w.week}: ${esc(w.title)}</li>`).join("")}</ul></details>` : ""}</span></div>`
   : s.gap
   ? `<div class="gap-row${s.open ? " open" : ""}" role="note">${icon("warn", 20)}<span><b>No contact for ${s.gap} days</b><span class="muted"> · ${esc(short(s.from))} to ${esc(short(s.to))}${s.open ? " · still open" : ""}</span></span></div>`
@@ -129,7 +129,7 @@ export function todoView(el, r, reload) {
   const sess = [...sessions(r)].reverse();
   const btn = (act, label, ghost = true, ic = "") => `<button type="button" class="btn sm${ghost ? " ghost" : ""}" data-act="${act}">${ic ? icon(ic, 18) : ""}${label}</button>`;
   // Audit tasks that point to a note: a link to it, and whether a late entry was added after the task was set.
-  const noteLink = (x) => (x.noteId ? `<a href="#/visit/${r.id}/${esc(x.noteId)}">open note</a>` : "");
+  const noteLink = (x) => (x.noteId && !["draft", "concern", "risk"].includes(x.noteId) ? `<a href="#/visit/${r.id}/${esc(x.noteId)}">open note</a>` : "");
   const lateSince = (x) => {
     const s = x.noteId && sess.find((n) => n.id === x.noteId);
     if (!s) return "";
@@ -144,7 +144,7 @@ export function todoView(el, r, reload) {
       actions: [x.source === "audit" ? `<span class="pill AMBER">Audit task</span>` : "", x.overdue ? `<span class="pill RED">Overdue</span>` : "", x.source === "audit" ? `For ${esc(x.owner)} · set by ${esc(x.by)}${x.message ? ` · “${esc(x.message)}”` : ""}${x.history?.some((h) => h.status === "open") ? ` · <b class="warn-text">Sent back: ${esc(x.history.findLast((h) => h.status === "open").reason)}</b>` : ""}` : "", x.due ? `Due ${esc(nice(x.due))}` : "No due date", x.carried ? `agreed in the session on ${esc(nice(x.from))}` : `${esc(x.owner)} · added by ${esc(x.by)}, ${esc(short(x.at))}`, x.source === "audit" ? noteLink(x) : "", x.chat ? `<a href="#/chats/${esc(x.chat)}?m=${esc(x.msg)}">set in chat</a>` : ""].filter(Boolean).join(" · "),
       audit: [x.severity ? `<span class="pill ${{ Critical: "RED", High: "AMBER" }[x.severity] ?? "soft"}">${esc(x.severity)}</span>` : "", esc(x.kind), x.due ? `due ${esc(nice(x.due))}` : "", x.overdue ? `<span class="pill RED">Overdue</span>` : "", x.detail ? `<span class="muted">${esc(x.detail)}</span>` : "", noteLink(x)].filter(Boolean).join(" · "),
       talk: `Session ${esc(nice(x.date))} · <a href="#/visit/${r.id}/${x.noteId}">open note</a>`,
-      flags: `${esc(x.type)} · ${esc(x.reason ?? "")} · <a href="#/visit/${r.id}/${x.noteId}">open note</a>`,
+      flags: [esc(x.type), esc(x.reason ?? ""), noteLink(x)].filter(Boolean).join(" · "),
     }[g];
     const acts = {
       areas: btn("add", "Add action", false, "add") + (x.kind === "risk" ? btn("plan", "Add risk plan") : ""),

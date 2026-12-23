@@ -61,7 +61,7 @@ const spanOf = (t) => {
 };
 const whereOf = (t) => /\bin (his|her|their|[A-Z][a-z]+['’]s) (room|flat)\b/.test(t) ? "Resident's room" : /\bat the office\b/i.test(t) ? "Office" : "";
 // What the worker saw of their room or home: the sentence that says so, as said.
-const homeOf = (t) => (sentences(t).find((s) => /\b(room|flat|home|kitchen)\b/i.test(s) && /\b(tidy|untidy|messy|clean|cluttered|dirty|smel\w*)\b/i.test(s)) ?? "").replace(/^[A-Z][A-Za-z ]{2,30}:\s*/, "").replace(/^./, (c) => c.toUpperCase());
+const homeOf = (t) => (sentences(t).find((s) => /\b(room|flat|home|kitchen)\b/i.test(s) && /\b(tidy|untidy|messy|clean|cluttered|dirty|smel\w*|needs attention|not seen today)\b/i.test(s)) ?? "").replace(/^[A-Z][A-Za-z ]{2,30}:\s*/, "").replace(/^./, (c) => c.toUpperCase());
 // Who does a step, only when the words start with it: their name, "I" (the worker) or "we" (both).
 const NEXT_LEAD = /^next(?: steps?)?\s*:\s*|^next steps?\s*(?:is|was)?\s*/i;
 export const whoOf = (s, first = "", worker = "") => { const x = String(s).replace(NEXT_LEAD, "").trim(), low = x.toLowerCase();

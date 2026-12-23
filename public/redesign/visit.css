@@ -545,3 +545,5 @@ body:has(.lv-doing) .toasts{top:auto;bottom:calc(136px + env(safe-area-inset-bot
 /* While a box is being typed in on a phone, the round button waits: it sat on the box's microphone. */
 @media (max-width:599px){body:has(main :is(textarea,input:not([type=checkbox],[type=radio],[type=file])):focus) .asst-fab{visibility:hidden}}
 @media (max-width:599px){.live.lv-talk .tk-chips{padding-block:4px;margin-block:-4px}.chip[data-add-line]{min-height:50px}.vs-folds a:not(.btn,.pill,.vs-link){padding-block:10px}}
+/* Did last time's step happen: the picked one is filled with a tick; the others stay plain, never crossed out (that is for tags you turn off). */
+.tk-ful{margin-top:12px}.live .tk-fu{display:flex;flex-wrap:wrap;gap:8px}.live .tk-fu .chip{min-height:50px;padding:8px 16px;font-size:15px}.live .tk-fu .chip[aria-pressed=false]{opacity:1;text-decoration:none;background:var(--card);color:var(--ink)}.live .tk-fu .chip[aria-pressed=true]{background:var(--brand-soft);border-color:var(--brand);color:var(--brand-text);font-weight:700}.live .tk-fu .chip[aria-pressed=true]::before{content:"✓ "}

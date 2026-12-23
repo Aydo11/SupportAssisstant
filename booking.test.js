@@ -164,6 +164,8 @@ test("server: refreshed when something changes before the visit, never over a fo
   await call("/api/prepare", { id: "alex", worker: "Jo Bloggs", open: [] });
   const a = await one("alex");
   await call("/api/start", { id: "alex" });
+  const odd = { id: "alex", how: "Struggling", safeguarding: "none", next: later(5), mode: "By Phone", line: "Alex said her ex hits her.", signedBy: "Jo Bloggs" }, held = await call("/api/welfare", odd);
+  assert.equal(held.status, 400); assert.match(JSON.stringify(held.json), /her ex hits her/); // danger words are never saved beside "no concerns" without a reason
   assert.equal((await call("/api/welfare", { id: "alex", how: "OK", safeguarding: "none", next: later(5), mode: "By Phone", line: "Alex said the week had been quiet and the post had come.", signedBy: "Jo Bloggs" })).status, 200);
   assert.equal((await pickedReady("alex")).json.made.at, a.prep.made.at);
   assert.equal((await call("/api/cancel-session", { id: "alex", reason: "Test", by: "Jo Bloggs" })).status, 200);

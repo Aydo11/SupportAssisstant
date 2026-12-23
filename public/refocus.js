@@ -32,6 +32,10 @@ export function refocus(draft, now, { first = "They", me = "" } = {}) {
     L.out = {};
     for (const [i, o] of Object.entries(out)) { const k = changed ? -1 : now.steps.indexOf(was.steps[i]); if (k >= 0) L.out[k] = o; else left[i] = o; }
     moved.push(...stepResults(was.steps.map((title) => ({ title })), left, first));
+    // "What happened?" typed on a step goes with that step, the same way.
+    const did = L.did ?? {}, kept = {};
+    for (const [i, x] of Object.entries(did)) { const k = changed ? -1 : now.steps.indexOf(was.steps[i]), said = Object.values(x ?? {}).map(t).filter(Boolean); if (k >= 0) kept[k] = x; else if (said.length) moved.push(`What happened, ${was.steps[i] ?? "a step"}: ${said.join(" ")}`); }
+    if (L.did) L.did = kept;
     L.caps?.forEach((c) => delete c.step); // their words stay in the note, never under another guide's step
     delete L.tog; delete L.nav; delete L.proof; // ticks inside a step; the photos themselves stay in Proofs
   }

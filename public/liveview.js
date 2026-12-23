@@ -12,11 +12,11 @@ import { areaOf, svg as areaIcon } from "/journey.js";
 import { openMaterial } from "/materialview.js";
 import { openAgree } from "/agreeview.js";
 import { agreeLine, latestAgree } from "/agree.js";
-import { strengthsQ, FELT, FACE } from "/voice.js";
+import { strengthsQ, FELT, FACE, askAbout } from "/voice.js";
 import { SR, MIC, micBtn, wireMics as wireMicsIn } from "/mic.js";
 import { tellCard, wireTellKind, tellDrafted } from "/tellui.js";
 import { byStage, taskStage, STAGES, stageAt, stageHref, stageGuide, stageChecks, stageDone, CHIPS, whenChip, shortVisit } from "/stages.js";
-import { PRESENTED, MET_AT, nextVisitDate, dayWords } from "/timeline.js";
+import { PRESENTED, MET_AT, nextVisitDate, dayWords, openItems } from "/timeline.js";
 import { IDEAS, SIZES } from "/voice.js";
 import { tagsHtml, wireTags, EVID_KINDS, cleanEvidence, evidMissing } from "/taps.js";
 import { openDemo } from "/demo.js";
@@ -79,7 +79,7 @@ export function livePage(app, ctx) {
   // One standard screen (mockups/session, direction A): header with Worried? and the tools menu, one time line for the 90 minutes,
   // the task card with one main button, and a side rail (today's plan, quick tools, what's captured) beside it on wide screens, under it on phones.
   // The assistant is the first and biggest tool: easy to find, in the accent colour, with the spark.
-  const tools = `<button type="button" class="lv-cap lv-asst asst-btn" aria-label="Ask the assistant about this step">${SPARK}<span>Ask the assistant</span></button>
+  const tools = `<button type="button" class="lv-cap lv-asst asst-btn" aria-label="Ask the AI about this step">${SPARK}<span>Ask the AI</span></button>
       <button type="button" class="lv-cap lv-quote" data-cap="quote">${MIC}<span>Their words</span></button>
       <button type="button" class="lv-cap" data-photo>${icon("camera")}<span>Photo</span></button>
       <button type="button" class="lv-cap" data-upload>${icon("upload")}<span>Upload</span></button>
@@ -94,7 +94,7 @@ export function livePage(app, ctx) {
       <div class="grow lv-who"><div class="lv-name"><b>${esc(r.name)}</b></div><div class="muted lv-sub" id="lv-sub">${esc([tf.title, r.room].filter(Boolean).join(" · "))}</div><div class="draft-status muted" id="draft-status" role="status"></div></div>
       ${TALK ? `<button type="button" class="lv-cap lv-asst tk-asst" data-ai-on>${SPARK}<span>Ask the AI</span></button>` : ""}
       <button type="button" class="lv-cap lv-worry" data-cap="worry">${icon("warn")}<span>Worried?</span></button>
-      <details class="lv-more"><summary class="lv-more-btn" aria-label="Tools: ask the assistant, their words, photo, note, materials, guide, voice, skip to the write-up">${icon("more", 22)}<span>Tools</span></summary><div class="lv-more-menu">${TALK ? `<div id="lv-visit"></div>` : ""}
+      <details class="lv-more"><summary class="lv-more-btn" aria-label="Tools: ask the AI, their words, photo, note, materials, guide, voice, skip to the write-up">${icon("more", 22)}<span>Tools</span></summary><div class="lv-more-menu">${TALK ? `<div id="lv-visit"></div>` : ""}
         ${tools}
         ${matN ? `<button type="button" class="lv-mats" id="lv-mats" aria-haspopup="dialog" aria-label="Materials (${matN})">${icon("list", 18)}<span>Materials (${matN})</span></button>` : ""}
         <button type="button" data-open-guide>${icon("note")}<span>Guide for this stage</span></button>
@@ -274,7 +274,10 @@ export function livePage(app, ctx) {
   let stepHelp = ""; // the folds for the step on screen: they go in Help, not under the instruction
   // What didn't get finished today comes first, ready to try again.
   const backSteps = () => steps.map((x, i) => (["tried", "blocked"].includes(L.out[i]?.how) ? `Try ‘${x.title}’ again together` : "")).filter(Boolean).slice(0, 2);
-  const worries = () => worryLines([...tasks.filter((x) => x.kind === "ask").map((x) => saved[x.id]), L.well, L.felt?.words, saved.rdid, ...L.caps.filter((c) => ["quote", "note"].includes(c.k)).map((c) => c.text), ...Object.values(L.did ?? {}).flatMap((x) => Object.values(x ?? {})), ...Object.values(L.out).map((x) => x?.why)]);
+  const worries = () => worryLines([...tasks.filter((x) => x.kind === "ask").map((x) => saved[x.id]), L.well, L.felt?.words, saved.rdid, ...L.caps.filter((c) => ["quote", "note"].includes(c.k)).map((c) => c.text), ...Object.values(L.did ?? {}).flatMap((x) => Object.values(x ?? {})), ...Object.values(L.out).flatMap((x) => [x?.why, x?.what]), ...Object.values(L.more ?? {}).map((x) => x?.why), ...(L.next ?? []).map((x) => x?.text)]);
+  // The question about last time's step also records if it happened, in the same place Get ready does: else a step they did stays "still to do".
+  const lastSteps = openItems(r).slice(0, 3).map((x, i) => ({ i, q: askAbout(x, first) }));
+  const didIt = (t) => { const x = !wellNow() && lastSteps.find((y) => y.q && y.q === t.title); return x ? `<div class="label tk-ful" id="fu-l">Did it happen?</div><div class="tk-fu" role="group" aria-labelledby="fu-l">${[["done", "Done"], ["partly", "Partly"], ["no", "Not done"]].map(([v, l]) => `<button type="button" class="chip" data-fu="${x.i}" data-v="${v}" aria-pressed="${saved[`fu-s${x.i}`] === v}">${l}</button>`).join("")}</div>` : ""; };
   const cardHtml = (t) => {
     const o = out(t);
     if (t.kind === "agree") {
@@ -303,12 +306,14 @@ export function livePage(app, ctx) {
       const has = String(saved[t.id] ?? "").trim();
       if (TALK) return `${head(t, ASK, `Ask ${esc(first)}`)}<div class="lv-key"><div class="lv-lbl">Ask ${esc(first)}</div><p class="lv-say">${wellNow() ? `“${esc(wellQ)}”` : esc(t.title)}</p></div>
         ${has && !wellNow() && !L.saidAt?.[t.id] ? `<p class="tk-tip">Already answered on Get ready. Check it, then send.</p>` : L.at === 0 && !wellNow() ? `<p class="tk-tip">${SR ? `Tap the microphone and let ${esc(first)} talk. Check the words, then send.` : `Type what ${esc(first)} says, then send.`} The AI never writes their answers.</p>` : ""}
+        ${didIt(t)}
         ${ctx.more?.length && t === tasks.filter((x) => x.kind === "ask").at(-1) ? fold("More questions (optional)", `${bullets(ctx.more.map((q) => q.text))}<p class="muted">Only if there's time. They are not tasks.</p>`) : ""}`;
       return `${head(t, ASK, `Ask ${esc(first)}`)}${resPill(t, o)}
         <div class="lv-key"><div class="lv-lbl">Ask</div><p class="lv-say">${esc(t.title)}</p></div>
         <label class="label" for="${t.id}">${esc(first)}'s answer</label>
         <div class="lv-in"><textarea id="${t.id}" rows="3" placeholder="Their answer. Put their exact words in quotes.">${esc(saved[t.id] ?? "")}</textarea>${micBtn(t.id, "Say their answer")}</div>
         <div class="muted">${has ? "Already answered, here or on Get ready. Add to it if you need to." : `Type what ${esc(first)} said. The AI never writes their answers.`}</div>
+        ${didIt(t)}
         ${ctx.more?.length && t === tasks.filter((x) => x.kind === "ask").at(-1) ? fold("More questions (optional)", `${bullets(ctx.more.map((q) => q.text))}<p class="muted">Only if there's time. They are not tasks.</p>`) : ""}`;
     }
     if (t.kind === "safe") return `${head(t, icon("shield", 26), "Any safeguarding worries today?")}${resPill(t, o)}
@@ -580,6 +585,7 @@ export function livePage(app, ctx) {
   const wireTaps = (t) => {
     body.querySelectorAll("[data-pick-to]").forEach((b) => (b.onclick = () => { const k = b.dataset.pickTo; saved[k] = saved[k] === b.dataset.v ? "" : b.dataset.v; store(); buzz();
       body.querySelectorAll(`[data-pick-to="${k}"]`).forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.v === saved[k]))); }));
+    body.querySelectorAll("[data-fu]").forEach((b) => (b.onclick = () => { const k = `fu-s${b.dataset.fu}`; saved[k] = saved[k] === b.dataset.v ? "" : b.dataset.v; store(); buzz(); body.querySelectorAll("[data-fu]").forEach((x) => x.setAttribute("aria-pressed", String(saved[k] === x.dataset.v))); }));
     body.querySelectorAll("[data-felt]").forEach((b) => (b.onclick = () => { const k = b.dataset.felt; L.felt ??= {}; L.felt.pick = L.felt.pick === k ? "" : k; store(); buzz();
       body.querySelectorAll("[data-felt]").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.felt === L.felt.pick))); drawStages(); }));
     body.querySelectorAll("[data-seem]").forEach((b) => (b.onclick = () => { const v = b.dataset.seem; L.seemed = L.seemed.includes(v) ? L.seemed.filter((x) => x !== v) : [...L.seemed, v]; store(); buzz();
@@ -686,13 +692,14 @@ export function livePage(app, ctx) {
     jump(n);
   };
   // Done on a guide step also ticks it (gdtick), so "What we did" and the guide agree.
+  const notChecked = () => { if (saved.sg === "none") delete saved.sg; }; // undone, or not asked today: never "no concerns" in the write-up
   const setOut = (k, why = "", how = "") => {
     const t = tasks[L.at], o = { s: k, ...(how && { how }), at: now(), ...(why && (k === "done" ? { what: why } : { why })) }; // done: what happened (today's focus)
     if (t.kind === "step") {
       L.out[t.i] = o;
       if (g) saved.gdtick = [...new Set([...(saved.gdtick ?? []).map(String).filter((x) => x !== String(t.i)), ...(k === "done" ? [String(t.i)] : [])])];
     } else L.more[t.id] = o;
-    if (t.kind === "safe" && k === "done" && !saved.sg) saved.sg = "none"; // the write-up's safeguarding question, pre-filled: the worker still checks it
+    if (t.kind === "safe") { if (k !== "done") notChecked(); else if (!saved.sg) saved.sg = "none"; } // the write-up's safeguarding question, pre-filled: the worker still checks it
     store();
     if (!TALK) toast(how ? `${STEP_RESULTS[how][1]}: ${t.title}` : k === "done" ? `Nice, that's done: ${t.title}` : k === "no" ? `That's their choice. Noted: ${t.title}` : `OK, not today: ${t.title}`);
     // Advice as you go, from what was just saved: the reason or what happened, their answer, the check-in answer.
@@ -717,8 +724,8 @@ export function livePage(app, ctx) {
     const nv = nav(t);
     if (gapIn("#sn-did")) return;
     if (nv && !nv.last) { if (nv.turn.k === "do") ((L.tog ??= {})[t.i] ??= [])[nv.turn.i] = true; buzz(); return turnTo(nv.at + 1, true); }
+    if (!$("#lv-no").hidden) return $("#lv-no-save").click(); // a choice is waiting for its line: Next saves it, or says what is missing. Before the line below: a result already saved may be being changed
     if (out(t)) return advance();
-    if (!$("#lv-no").hidden) return $("#lv-no-save").click(); // a choice is waiting for its line: Next saves it, or says what is missing
     const pick = (s, m) => { const b = body.querySelector(s); toast(m, null, true); b?.focus({ preventScroll: true }); b?.scrollIntoView({ block: "center", behavior: reduced() ? "auto" : "smooth" }); };
     if (t.kind === "step") { const l = $("#lv-how-l"), b = body.querySelector("[data-out]"); l.textContent = "Tap how it went first"; l.classList.add("ph-gap"); l.scrollIntoView({ block: "center" }); announce("Tap how it went first."); return b.focus({ preventScroll: true }); } // beside the buttons: a pop-up covered them
     if (t.kind === "safe") return pick("#lv-sg-ok", "Tap No worries, or Yes, I'm worried.");
@@ -742,6 +749,7 @@ export function livePage(app, ctx) {
     if (o?.s === k && (o.how ?? "") === how) { // tapped again: undo
       if (t.kind === "step") { delete L.out[t.i]; if (g) saved.gdtick = (saved.gdtick ?? []).map(String).filter((x) => x !== String(t.i)); }
       else delete L.more[t.id];
+      if (t.kind === "safe") notChecked();
       store(); return drawTask();
     }
     if (t.kind === "ask" && k === "done" && !$(`#${t.id}`).value.trim()) { toast(`Write or say ${first}'s answer first, or tap ${TALK ? "Skip" : "Didn't happen?"}`, null, true); return $(`#${t.id}`).focus(); }
@@ -842,7 +850,7 @@ export function livePage(app, ctx) {
     if (k === "more") { advLog("ask for more"); if (TALK) return askMode(true);
       // The Session helper opens with the words and the question typed in; the worker sends it (assistant.js).
       const shown = !dispatchEvent(new CustomEvent("asst-ask", { cancelable: true, detail: `"${cur.text}" How do I help with this?` }));
-      if (!shown) toast("The Session helper is not available here."); return; }
+      if (!shown) toast("The AI is not available here."); return; }
     if (k === "ok") { advLog("got it"); adv = aiAdv = null; aiSeq++; drawAdv(); $("#lv-h")?.focus({ preventScroll: true }); }
   });
 
@@ -971,7 +979,7 @@ export function livePage(app, ctx) {
       ${caps("quote").length ? `<div class="card"><div class="label">Their words</div>${caps("quote").map((c) => `<blockquote>“${esc(c.text)}”</blockquote>${c.tr ? `<div class="muted">Translation: ${esc(c.tr)}</div>` : ""}`).join("")}</div>` : ""}
       ${caps("photo").length ? `<div class="card"><div class="label">Photos</div>${caps("photo").map((c) => `<div>${icon("camera", 16)} ${esc(c.text)}${c.queued ? ' <span class="muted">(on this phone, sends with signal)</span>' : ""}</div>`).join("")}</div>` : ""}
       ${caps("note").length ? `<div class="card"><div class="label">Your notes</div>${caps("note").map((c) => `<div>• ${esc(c.text)}</div>`).join("")}</div>` : ""}</div></details>
-      <div class="muted">Not a note yet. Write it up and sign it by ${esc(due.toLocaleString("en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit" }))}. After 48 hours only a LATE ENTRY is allowed.</div>
+      <div class="muted">Not a note yet. Write it up and sign it by ${esc(due.toLocaleString("en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit" }))}. That is the 48-hour limit: after it, only a LATE ENTRY. Best to sign it today, while you remember it.</div>
       <div class="lv-bar"><div class="lv-row"><button type="button" class="btn" id="lv-write">Write it up now</button></div>
         <div class="lv-row"><button type="button" class="btn ghost" id="lv-resume">Back to the session</button><a class="btn ghost" href="#/residents/${esc(r.id)}" id="lv-later">Write it up later</a></div></div></section>`;
     root.classList.add("lv-done-view");

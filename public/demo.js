@@ -13,7 +13,7 @@ export const DEMO_PERSON = { first: "Casey", focus: "Money and rent" }; // made 
 
 // Each stage's script: what the pointer does, in order. at: a selector inside the demo screen.
 export const DEMOS = {
-  ready: [{ cap: "Check today's focus. Casey chose it.", act: "look", at: ".d-focus" }, { cap: "Read the 3 things to know before you go.", act: "look", at: ".d-know" }, { cap: "Tap Start session.", act: "tap", at: ".d-start" }],
+  ready: [{ cap: "Check today's focus. Casey chose it.", act: "look", at: ".d-focus" }, { cap: "Read the 3 things to know before you go.", act: "look", at: ".d-know" }, { cap: "Tap Start the visit.", act: "tap", at: ".d-start" }],
   checkin: [{ cap: "Ask how last time's step went.", act: "look", at: ".lv-say" }, { cap: "Write or say their answer. Their exact words go in quotes.", act: "type", at: ".d-box", text: '"I posted the form on Monday"' }, { cap: "Tap Done.", act: "tap", at: ".lv-out.done" }, { cap: "It ticks off. On to the next one.", act: "tick", at: ".lv-out.done" }],
   focus: [{ cap: "Say what the step is for.", act: "look", at: ".lv-say" }, { cap: "Do it together: tick each thing as you go.", act: "tap", at: ".d-do" }, { cap: "Tap Done when it's done.", act: "tap", at: ".lv-out.done" }, { cap: "Nice, that's done.", act: "tick", at: ".lv-out.done" }],
   next: [{ cap: "Say what will happen.", act: "type", at: ".d-box", text: "Post the form to the council" }, { cap: "Tap who does it.", act: "tap", at: '[data-d="who"]' }, { cap: "Tap when.", act: "tap", at: '[data-d="when"]' }, { cap: "Tap whose idea it was.", act: "tap", at: '[data-d="idea"]' }, { cap: "Add this step.", act: "tap", at: ".d-add" }],
@@ -31,7 +31,7 @@ export function demoScreen(key) {
   const box = (ph) => `<textarea class="d-box" rows="2" placeholder="${esc(ph)}" aria-label="Demo box"></textarea>`;
   const chip = (d, l) => `<button type="button" class="chip" data-d="${d}" aria-pressed="false">${esc(l)}</button>`;
   const body = {
-    ready: `<div class="card d-focus"><b>${esc(focus)}</b> <span class="muted">· ${first} chose it</span></div><div class="card d-know"><b>What to know</b><ul><li>Rent letter came last week</li><li>Prefers paper</li><li>Likes mornings</li></ul></div><button type="button" class="btn d-start">Start session</button>`,
+    ready: `<div class="card d-focus"><b>${esc(focus)}</b> <span class="muted">· ${first} chose it</span></div><div class="card d-know"><b>What to know</b><ul><li>Rent letter came last week</li><li>Prefers paper</li><li>Likes mornings</li></ul></div><button type="button" class="btn d-start">Start the visit</button>`,
     checkin: `<div class="lv-key"><div class="lv-lbl">Ask</div><p class="lv-say">Last time you were going to post the form. How did that go?</p></div>${box("Their answer, in quotes")}${bar}`,
     focus: `<div class="lv-key"><div class="lv-lbl">What to say</div><p class="lv-say">Let's look at the rent letter together.</p></div><ul class="d-dolist"><li><button type="button" class="chip d-do" aria-pressed="false">Read the letter</button></li><li><button type="button" class="chip" aria-pressed="false">Ring the council</button></li></ul>${bar}`,
     next: `${box("What will happen?")}<div class="chips tap">${chip("who", "Them")}${chip("", "Me")}${chip("", "Both")}</div><div class="chips tap">${chip("", "Tomorrow")}${chip("when", "In a week")}</div><div class="chips tap">${chip("idea", `${first}'s idea`)}${chip("", "Together")}</div><button type="button" class="btn d-add">Add this step</button>`,

@@ -5,6 +5,8 @@
 const lowerFirst = (s) => (/^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s); // keeps "GP", "ID"
 const reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 // "Last time you were going to ring the GP. How did that go?" "" for a step that is not a real thing to ask about.
+const low1 = (x) => String(x ?? "").trim().split(/\s+/)[0].toLowerCase();
+const VERB = /^(?:speak|talk|go|write|try|listen|travel|walk|apply|agree|move|return|come|reply|get|continue|learn|need|remember|want|start|look|send|take|bring|report|refer|respond|commit|aim|plan|ask|offer|begin|stick|add|sign|keep|give|show|read|email|text|ring|call|post|drive|cycle|run|swap|switch|chat|visit)\b/i;
 export function askAbout(step, first = "") {
   if (String(step?.ask ?? "").trim()) return String(step.ask).trim(); // a shared activity's own follow-up question (activity.js followUpAsk)
   // A date at the front ("Thu 10 Dec, check the budget") is dropped: the question is about the thing itself.
@@ -13,15 +15,16 @@ export function askAbout(step, first = "") {
   if (!t || /^next (session|visit)\b/i.test(t)) return "";
   // Internal note text (a label and colon, quotes, a long line, "check with X how this went") is never read out to them.
   if (/^check with\b/i.test(t) || /[:"“”]/.test(t) || t.split(/\s+/).length > 12) return "How have things been for you since last time?";
-  const n = name && reEsc(name);
+  const n = name && reEsc(name), lead = /^([A-Z][\w'-]+) ([a-z]+s) (?!to\b)/.exec(t); // "Robin rings the café": the same as "Robin to ring the café"
+  if (lead && [low1(name), low1(who)].includes(lead[1].toLowerCase()) && !/^(?:is|was|has|does|says|needs|wants|likes|seems|feels)$/.test(lead[2])) t = `${lead[1]} to ${lead[2].replace(/ies$/, "y").replace(/(sh|ch|ss|x|o)es$/, "$1").replace(/([^s])s$/, "$1")} ${t.slice(lead[0].length)}`;
   const both = (n && new RegExp(`^${n} and [\\w' -]+?\\s+(?:to|will)\\s+`, "i").test(t)) || / and /.test(who);
   const them = (n && new RegExp(`^${n}\\s+(?:to|will|is going to)\\s+`, "i").test(t)) || (!!n && who.toLowerCase() === name.toLowerCase());
-  const other = /^([A-Z][\w'-]+(?: [A-Z][\w'-]+)?) (?:to|will|is going to) /.exec(t)?.[1]; // the worker's own step: never asked as if it were theirs
-  if (other && !both && !them && !/^(we|i|you)$/i.test(other)) t = t.slice(other.length).replace(/^ (?:to|will|is going to) /, "");
+  const other = /^([A-Z][\w'-]+(?: [A-Z][\w'-]+)?) (?:to|will|is going to) /.exec(t)?.[1], named = !!other && (low1(who) === low1(other) || !VERB.test(other)); // the worker's own step: never asked as if it were theirs. "Speak to the council" names no one
+  if (named && !both && !them && !/^(we|i|you)$/i.test(other)) t = t.slice(other.length).replace(/^ (?:to|will|is going to) /, "");
   t = t.replace(new RegExp(`^(?:${n ? `${n}(?: and [\\w' -]+?)?|` : ""}we|i|you)\\s+(?:to|will|are going to|is going to)\\s+`, "i"), "");
   if (n) t = t.replace(new RegExp(`\\b${n}'s\\b`, "gi"), "your").replace(new RegExp(`\\b${n}\\b`, "gi"), "you");
   const v = lowerFirst(t);
-  return other && !both && !them && !/^(we|i|you)$/i.test(other) ? `Last time ${other} was going to ${v}. Did that happen?` : both ? `Last time we were going to ${v}. How did that go?` : them ? `Last time you were going to ${v}. How did that go?` : `Last time we agreed to ${v}. How did that go?`;
+  return named && !both && !them && !/^(we|i|you)$/i.test(other) ? `Last time ${other} was going to ${v}. Did that happen?` : both ? `Last time we were going to ${v}. How did that go?` : them ? `Last time you were going to ${v}. How did that go?` : `Last time we agreed to ${v}. How did that go?`;
 }
 
 // ---- What's going well: one strengths question in the check-in, their answer kept word for word ----

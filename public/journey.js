@@ -46,6 +46,8 @@ export const areaOf = (risk, title = "") => { const a = match(risk) ?? match(tit
 const planSub = (p) => `${p.length} weeks${p.outcome ? ` · ${p.outcome.done + p.outcome.talk} of ${p.outcome.total} done` : ""}`;
 
 // Works out each stop's dates and state from the plan, notes and proofs.
+// tried: visited, but the signed note says today's focus was not finished (live.js writes that line).
+export const UNFINISHED = /^Today's focus was not finished\b/;
 export function stopsFor(r, today = iso(Date.now())) {
   const start = r.roadmap.start ?? r.moveIn;
   return r.roadmap.weeks.map((w, i) => {
@@ -53,7 +55,7 @@ export function stopsFor(r, today = iso(Date.now())) {
     const notes = r.notes.filter((n) => n.date >= from && n.date <= to);
     const proofs = r.proofs.filter((p) => !p.staff && p.date >= from && p.date <= to).map((p) => p.name)
       .concat(notes.filter((n) => n.proof).map((n) => n.proof), notes.some((n) => !n.proof && /saved in proofs/i.test(n.text)) ? ["Saved in Proofs (see note)"] : []);
-    const state = notes.length ? (proofs.length ? "done" : "talk") : from <= today && today <= to ? "current" : to < today ? "overdue" : "upcoming";
+    const state = notes.length ? (notes.every((n) => UNFINISHED.test(n.outcomeText ?? "")) ? "tried" : proofs.length ? "done" : "talk") : from <= today && today <= to ? "current" : to < today ? "overdue" : "upcoming";
     const words = notes.flatMap((n) => n.text.match(/"[^"]+"|“[^”]+”/g) ?? []);
     const next = notes.at(-1)?.text.match(/Next step:?\s*(.*)$/i)?.[1] ?? "";
     return { ...w, i, from, to, notes, proofs, state, words, next, area: areaOf(w.risk, w.title) };
@@ -64,7 +66,7 @@ export function stopsFor(r, today = iso(Date.now())) {
 export const EDIT_LABEL = "Edit (adds a dated amendment — the original is kept)";
 export function stopActions(r, s) {
   const note = s.notes.at(-1), visit = note && `#/visit/${r.id}/${note.id}`;
-  if (s.state === "done" || s.state === "talk") return [
+  if (["done", "talk", "tried"].includes(s.state)) return [
     { label: "View session", href: visit, primary: true },
     { label: EDIT_LABEL, href: `${visit}#amend` },
     ...(s.state === "talk" ? [{ label: "Add proof", href: `${visit}#proof` }] : []),
@@ -128,9 +130,9 @@ export function monthsOf(stops, today) {
 // Folded: a month fully in the past, unless "Show all" is on or it was opened. The month now and the next one never fold.
 export const folded = (month, { showAll = false, opened = false } = {}) => month.when === "past" && !showAll && !opened;
 
-const STATE_WORDS = { done: "Done, proof on file", talk: "Done, talk only: add proof", current: "This week", overdue: "Catch up", upcoming: "Coming up" };
-const RESIDENT_WORDS = { done: "Done", talk: "Done", current: "This week", overdue: "Coming up", upcoming: "Coming up" };
-const CHIP = { done: ["Done", "ok"], talk: ["Done · add proof", "talk"], current: ["This week", "now"], overdue: ["Catch up", "catch"], upcoming: ["Coming up", "next"] };
+const STATE_WORDS = { done: "Done, proof on file", talk: "Done, talk only: add proof", tried: "Visited, focus not finished", current: "This week", overdue: "Catch up", upcoming: "Coming up" };
+const RESIDENT_WORDS = { done: "Done", talk: "Done", tried: "Started, not finished yet", current: "This week", overdue: "Coming up", upcoming: "Coming up" };
+const CHIP = { done: ["Done", "ok"], talk: ["Done · add proof", "talk"], tried: ["Not finished yet", "next"], current: ["This week", "now"], overdue: ["Catch up", "catch"], upcoming: ["Coming up", "next"] };
 
 // A rating ring: filled to "now", a hollow dot where it started, a tick once the goal is reached. Staff only.
 function ring(k, size = 56, label = true) {
@@ -315,7 +317,7 @@ export function renderJourney(el, r, { resident = false, onMilestone, onExport }
     sheet.innerHTML = `<div class="sheet-in"><div class="row between"><div><div class="label">Week ${s.week} · ${esc(nice(s.from))} to ${esc(nice(s.to))}${s.plan.current ? "" : ` · plan ${s.plan.n}`}</div><h2 id="sheet-h" tabindex="-1">${esc(s.title)}</h2></div><button class="btn ghost sm" data-act="close" aria-label="Close">✕</button></div>
       <div><b>${resident ? "What we are working towards" : "Planned outcome"}:</b> ${esc(s.outcome)}</div>
       ${s.checkIns?.length ? `<div><b>Quick check-in:</b> ${esc(s.checkIns.join(", "))}</div>` : ""}
-      ${s.swap && !resident ? `<div class="muted">Changed from ${esc(s.swap.from)} by ${esc(s.swap.by)}${s.swap.via === "assistant" ? " (suggested by the assistant)" : ""} on ${esc(nice(s.swap.date))}: ${esc(s.swap.reason)}</div>${(() => { const v = r.roadmap?.versions?.[s.swap.version - 2]; return v && s.plan.current ? `<details><summary>Plan version ${v.version}, before this change</summary><ul class="plain">${v.weeks.map((w) => `<li>Week ${w.week}: ${esc(w.title)}</li>`).join("")}</ul></details>` : ""; })()}` : ""}
+      ${s.swap && !resident ? `<div class="muted">Changed from ${esc(s.swap.from)} by ${esc(s.swap.by)}${s.swap.via === "assistant" ? " (suggested by the AI)" : ""} on ${esc(nice(s.swap.date))}: ${esc(s.swap.reason)}</div>${(() => { const v = r.roadmap?.versions?.[s.swap.version - 2]; return v && s.plan.current ? `<details><summary>Plan version ${v.version}, before this change</summary><ul class="plain">${v.weeks.map((w) => `<li>Week ${w.week}: ${esc(w.title)}</li>`).join("")}</ul></details>` : ""; })()}` : ""}
       <div class="pill ${s.state === "done" ? "GREEN" : s.state === "overdue" && !resident && s.plan.current ? "AMBER" : "soft"}">${esc(resident ? RESIDENT_WORDS[s.state] : s.plan.current || s.state !== "overdue" ? STATE_WORDS[s.state] : "No session that week")}</div>
       ${resident ? `${s.words.length ? `<div class="label">Your words</div>${s.words.map((w) => `<blockquote>${esc(w)}</blockquote>`).join("")}` : ""}` : `
       ${here$.length ? `<div class="label">Sessions</div>${here$.map((x) => `<a class="sess-line" href="#/visit/${r.id}/${x.id}"><b>${esc(nice(x.date))}</b> · ${esc(x.worker)} · ${esc(x.type)}<span class="muted clamp">${esc(x.text)}</span></a>`).join("")}` : ""}

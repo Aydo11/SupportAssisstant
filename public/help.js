@@ -10,18 +10,18 @@ export const GUIDES = [
     { go: "#/today", at: '.today-card a[href="#/residents/{r}"], .today-card', why: "{name} is not due today. You can open them from Residents." },
     { go: "#/residents/{r}", at: ".rp-start" },
     { go: "#/prep/{r}", at: '.cta a[href^="#/session/"]', why: "This screen opens when you tap Get ready." },
-    { go: "#/live/{r}", at: "#lv-next, .lv-step", why: "This screen opens when you tap Start session." },
+    { go: "#/live/{r}", at: "#lv-next, .lv-step", why: "This screen opens when you tap Start the visit." },
     { go: "#/session/{r}", at: "#left, #go" },
-    { go: "#/session/{r}/sign", at: "#approve, #go", why: "Check and sign shows under the note once you tap Write the full note." },
+    { go: "#/session/{r}/sign", at: "#approve, #go", why: "Check and sign shows under the note once you tap Write my note." },
   ] },
     steps: [
-    "Open Today. Find the resident under Due today.",
+    "Open Today. Find the resident under Who to see today.",
     "Tap Get ready. If there is no plan yet, tap Make a plan first.",
-    "Check today's focus (tap Change to pick another), then tap Start session.",
+    "Check today's focus (tap Change the focus to pick another), then tap Start the visit.",
     "Go through each task with them on the session screen, then tap Write it up now.",
-    "On Write up and sign, answer what's still needed at the top, then tap Write the full note.",
+    "On Write up and sign, answer what's still needed at the top, then tap Write my note.",
     "Under the note, let them sign, tick the box, then tap Approve and sign.",
-  ], tryIt: { resident: "Robin Placeholder", go: "#/residents/{r}", intro: "Robin already has a plan. Open Robin, tap Get ready, then Start session. Use these made-up answers:", answers: [
+  ], tryIt: { resident: "Robin Placeholder", go: "#/residents/{r}", intro: "Robin already has a plan. Open Robin, tap Get ready, then Start the visit. Use these made-up answers:", answers: [
     ["What did you do together?", "Read a letter from the council together and made a phone call to the housing benefit team."],
     ["What did Robin do themselves?", "Robin made the call and gave their reference number."],
     ["How did it go?", "Appointment booked for next Tuesday. Still going."],
@@ -42,8 +42,8 @@ export const GUIDES = [
     "Tap Write it out fully under the box.",
     "Read what it wrote. It only uses what you typed.",
     "Tap Use this, or Keep mine if yours is better.",
-    "At the bottom of Write up and sign tap Write the full note.",
-    "If it asks for more facts, answer and tap Write the full note again. Then check it and sign.",
+    "At the bottom of Write up and sign tap Write my note.",
+    "If it asks for more facts, answer and tap Write my note again. Then check it and sign.",
   ] },
   { group: "worker", roles: WRITERS, title: "Fix a RED note", go: "#/residents/{r}/actions", walk: { want: "session", screens: ["session", "residents/actions", "residents/overview"], steps: [
     { go: "#/session/{r}/sign", at: "#to-sug, #fix-host", why: "Check and sign shows on Write up and sign once the full note is written." },
@@ -62,8 +62,8 @@ export const GUIDES = [
     "A signed note is never changed. The late entry is added next to it.",
   ] },
   { group: "worker", roles: WRITERS, title: "Add proof with the camera", go: "#/residents/{r}/files#upload", walk: { want: "session", screens: ["session/proof", "residents/files", "visit"], steps: [
-    { go: "#/session/{r}/proof", at: ".cam", why: "This is in a session. Tap Get ready, then Start session." },
-    { at: "#cam-list .proof, .cam", why: "This is in a session. Tap Get ready, then Start session." },
+    { go: "#/session/{r}/proof", at: ".cam", why: "This is in a session. Tap Get ready, then Start the visit." },
+    { at: "#cam-list .proof, .cam", why: "This is in a session. Tap Get ready, then Start the visit." },
     { go: "#/residents/{r}", at: ".rp-more summary" },
     { go: "#/residents/{r}/files#upload", at: "#drop" },
     { at: "#pf-risk" },
@@ -120,8 +120,8 @@ export const GUIDES = [
     "Tap Save safeguarding. Your manager is told straight away.",
     "If someone is in danger now, call 999 first.",
   ] },
-  { group: "worker", roles: WRITERS, title: "Use the assistant and the microphone", go: "#/residents/{r}/assistant", steps: [
-    "Tap Open the assistant (the star button), or the Assistant tab on a resident.",
+  { group: "worker", roles: WRITERS, title: "Use the AI and the microphone", go: "#/residents/{r}/assistant", steps: [
+    "Tap Ask the AI (the star button), or the Ask the AI tab on a resident.",
     "Tap a ready question, like What's overdue?, or type your own.",
     "To talk instead, tap the microphone and speak. Then tap Send.",
     "If it suggests a change, tap Apply or Not now.",
@@ -129,7 +129,7 @@ export const GUIDES = [
   ] },
   { group: "worker", roles: WRITERS, title: "Carry on a saved draft", go: "#/today", steps: [
     "Pathway saves what you type as you go.",
-    "Open Today and look under Drafts in progress.",
+    "Open Today and look under Finish off.",
     "Tap Continue. You go back to where you stopped.",
     "Or open the resident and tap Carry on with session.",
   ] },

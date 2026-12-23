@@ -206,7 +206,7 @@ export function initWalk(c) {
     if (!menu.hidden) return hide();
     nudge.hidden = true;
     // Ask the assistant first: it knows this page and this resident, so it is the quickest help.
-    const ask = document.querySelector(".asst-fab:not([hidden])") ? `<button type="button" class="stuck-ask" data-ask>✨ Ask the assistant</button><hr>` : "";
+    const ask = document.querySelector(".asst-fab:not([hidden])") ? `<button type="button" class="stuck-ask" data-ask>✨ Ask the AI</button><hr>` : "";
     menu.innerHTML = `${ask}<div class="label">Watch how</div>${list.map((g, k) => `<button type="button" data-w="${k}">▶ ${esc(g.title)}</button>`).join("") || `<div class="muted">No walkthrough for this screen yet.</div>`}
       <hr><a href="#/help">Open Help</a>`;
     menu.hidden = false; btn.setAttribute("aria-expanded", "true");

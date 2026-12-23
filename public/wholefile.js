@@ -17,7 +17,7 @@ export const SECTIONS = [["profile", "Profile"], ["risks", "Risks and risk plans
 export const sectionsFor = (r) => SECTIONS.filter(([k]) => (k !== "requests" || r.requests?.length) && (k !== "materials" || r.materials?.length || r.sheets?.length));
 
 const isWelfare = (s) => !!s.welfare || s.supportType === "Welfare Check";
-const STOP = { done: "Done, proof on file", talk: "Done, talk only (no proof)", current: "This week", overdue: "Missed: catch up", upcoming: "Coming up" };
+const STOP = { done: "Done, proof on file", talk: "Done, talk only (no proof)", tried: "Visited, focus not finished", current: "This week", overdue: "Missed: catch up", upcoming: "Coming up" };
 const ACT = { open: "Open", done: "Done", "signed off": "Signed off", dropped: "Dropped" };
 const at = (iso) => (iso ? uk(iso.slice(0, 10)) : "");
 

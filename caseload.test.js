@@ -20,7 +20,7 @@ const ctx = { today: TODAY };
 
 test("a row holds figures and names only, no note text", () => {
   const r = rows.find((x) => x.id === "t1");
-  assert.deepEqual(Object.keys(r).sort(), ["actions", "archived", "auditDate", "contact", "group", "id", "lastContact", "moveOut", "name", "nextVisit", "property", "propertyId", "provider", "rag", "requestOpen", "review", "reviewStatus", "riskNoPlan", "room", "score", "worker"]);
+  assert.deepEqual(Object.keys(r).sort(), ["actions", "archived", "auditDate", "contact", "group", "id", "lastContact", "moveOut", "name", "nextVisit", "property", "propertyId", "provider", "rag", "requestOpen", "review", "reviewStatus", "riskNoPlan", "room", "safeguarding", "score", "worker"]);
   assert.equal(JSON.stringify(rows).includes("Visit."), false);
   assert.deepEqual([r.contact, r.provider, r.score, r.reviewStatus], [2, "Dawson", 13, "overdue"]);
 });

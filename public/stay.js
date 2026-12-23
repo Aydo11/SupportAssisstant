@@ -26,7 +26,7 @@ export const planWeek = (start, today) => Math.floor(days(start, today) / 7) + 1
 // How a plan went, from its stops: done with proof, talk only, missed (passed with no note), not reached.
 export function planOutcome(r, plan, today) {
   const stops = stopsFor({ ...r, roadmap: plan }, today), n = (s) => stops.filter((x) => x.state === s).length;
-  return { total: stops.length, done: n("done"), talk: n("talk"), missed: n("overdue"), notReached: n("upcoming") + n("current") };
+  return { total: stops.length, done: n("done"), talk: n("talk"), missed: n("overdue"), notReached: n("upcoming") + n("current") + n("tried") };
 }
 // Close the current plan when a new one starts (rebuilt, or a new risk assessment or support plan at a review). Nothing is overwritten.
 export const closePlan = (r, plan, today) => ({ ...plan, start: plan.start ?? r.moveIn, end: today, length: plan.weeks.length, outcome: planOutcome(r, plan, today) });

@@ -90,7 +90,7 @@ export function stageGuide(key, { first = "them", focus = "today's focus", say =
   const info = (k) => ({ why: STEP_INFO[k].why.replaceAll("{name}", first), todo: STEP_INFO[k].todo.replaceAll("{name}", first) });
   const nextTitle = (k) => STAGES[stageAt(k) + 1]?.title.toLowerCase() ?? "you're done";
   const G = {
-    ready: { todo: `Check today's focus and the steps, then tap Start session.`, why: `${first} chose or agreed the focus, so the visit is about what matters to them.`, say: `Today I thought we'd look at ${focus}. Is that still right for you, ${first}?`,
+    ready: { todo: `Check today's focus and the steps, then tap Start the visit.`, why: `${first} chose or agreed the focus, so the visit is about what matters to them.`, say: `Today I thought we'd look at ${focus}. Is that still right for you, ${first}?`,
       prompts: ["Read what to know about " + first, "Look at today's steps", "Have the material ready"], tips: ["You can change the focus with Change if they want something else."] },
     checkin: { todo: `Ask how things have been and how last time's steps went.`, why: `Starting from last time shows ${first} their steps count, and you can see what moved.`, say: lastAsk || `How have things been for you since last time, ${first}?`,
       prompts: [lastAsk || "How have things been since last time?", strengthsQ(hadVisit), "Ask today's questions, one at a time"], tips: [`Put anything ${first} says word for word in quotes.`, "Tap Not today if a question doesn't fit."] },

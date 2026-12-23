@@ -779,7 +779,7 @@ const mocks = {
   // Mock: the lines code made, a little warmer, so the check on each line has something to pass.
   SHEET: (ctx) => {
     const get = (k) => JSON.parse(ctx.match(new RegExp(`^${k}: (.*)$`, "m"))?.[1] ?? "[]");
-    return { cards: get("CARDS").map((c) => ({ key: c.key, line: `Well done. ${c.line}` })), results: get("RESULTS").map((x) => ({ id: x.id, line: `You did it: ${x.text}` })), reminders: get("REMINDERS").map((x) => ({ id: x.id, line: x.text })) };
+    return { cards: get("CARDS").map((c) => ({ key: c.key, line: `Well done. ${c.line}` })), results: get("RESULTS").map((x) => ({ id: x.id, line: x.text })), reminders: get("REMINDERS").map((x) => ({ id: x.id, line: x.text })) };
   },
   // Mock: good practice that fits any hard session, marked as pretend.
   DEBRIEF: () => ({ seen: "[Mock] It may have been too much at once. Only they can tell you, so ask.", next: [{ do: "Start with a drink and a chat, not the task.", say: "How have you been since I last saw you?" }, { do: "Ask what would make today easier.", say: "What would help today go better?" }, { do: "Do one small part together and stop there.", say: "Shall we just do the first bit?" }], ifHard: "Offer a break, or finish early.", forYou: "[Mock] You turned up and you want to do better. That matters.", safeguarding: false }),
