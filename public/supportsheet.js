@@ -56,12 +56,12 @@ const firstOf = (r) => String(r.name ?? "").split(" ")[0];
 const days = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / DAY);
 const tidy = (s) => String(s ?? "").replace(/\s+/g, " ").replace(/\s*\(\d+\)$/, "").replace(/[.\s]+$/, "").trim();
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
-// A result in their words to them: "Applies for two jobs" or "Alex applied for two jobs" → "You applied for two jobs". No name and no
-// "applies": left as written, because it may be something we did together or someone else did.
+// A result in their words to them: "Applies for two jobs" or "Alex applied for two jobs" → "You applied for two jobs". Anything
+// less sure is left as written: it may be something we did together, or not a verb ("Calls from the council stopped").
 const PAST = { applies: "applied", pays: "paid", books: "booked", calls: "called", rings: "rang", goes: "went", makes: "made", opens: "opened", joins: "joined", starts: "started", finishes: "finished", attends: "attended", registers: "registered", cooks: "cooked", cleans: "cleaned", saves: "saved", fills: "filled", writes: "wrote", gets: "got", sets: "set", keeps: "kept", completes: "completed" };
 export function youDid(t, first) {
   const s = String(t), bare = first && s.toLowerCase().startsWith(`${first.toLowerCase()} `) ? s.slice(first.length + 1) : s, w = bare.split(" ")[0], v = w.toLowerCase();
-  const did = PAST[v] ?? (bare !== s && Object.values(PAST).includes(v) ? v : "");
+  const named = bare !== s, did = /\b(?:he|she|they|his|her|their)\b/i.test(bare) ? "" : named ? PAST[v] ?? (Object.values(PAST).includes(v) ? v : "") : /^(?:applies|attends|pays|joins|completes)$/.test(v) ? PAST[v] : "";
   return did ? toYou(`You ${did}${bare.slice(w.length)}`, first) : cap(toYou(s, first));
 }
 export const ukDay = (iso) => (iso ? new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "");

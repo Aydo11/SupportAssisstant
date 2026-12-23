@@ -60,7 +60,7 @@ import { openItems, typedWords, keepTold, noteWordCount, goalsOf, wordsLine, tra
 import { dueOf } from "./public/rmssteps.js";
 import { login, newSession, sessionFor, sessionCookie, endSessions, whoOf, gate, setAccount, changePassword, hashPassword, accountOp, statusOf, tempPassword, passwordProblem, usernameProblem, MAX_FAILS, LOCK_MS } from "./auth.js";
 import { secretKey, policyOf, required, POLICIES, startSetup, confirmSetup, useCode, clearTwoStep } from "./twostep.js";
-import { checkElaborate, elabInput, shortAsks, stripAdded } from "./public/aicore.js";
+import { checkElaborate, elabInput, shortAsks, stripAdded, worryLines } from "./public/aicore.js";
 import { sessions as noteList, offlineStamp, canWriteNote, nextStepProblem, repeatedSentence, mostlyRepeated, stayFacts, rmsProblems, rmsOnly, CONTACT_DAYS, checkSuggestions, nextPlanned, signProblem, agreedSteps, SESSION_RULES, wordCount, sessionDateProblem, nextSessionDate, nextVisitDate, bookedVisit, gapQuestions, minsSince, signReminders, checkModeOf, notSaid, notSaidLine } from "./public/timeline.js";
 import { gatherProblems } from "./public/fixlist.js";
 import { AREAS, flagged, unrated, answersText, checkDraft, cleanForms, signProblems, toAssessment, highRisks } from "./public/riskq.js";
@@ -352,6 +352,9 @@ const welfareInput = (b) => {
   if (!isDate(next) || next < todayIso()) bad("Give the date of the next session (today or later).");
   return { how, news, newsLine: news ? line : "", next, mode, mins, safeguarding: b.safeguarding, safeguardingNote: b.safeguarding === "concern" ? sgNote : "", ...cleanTaps(b) };
 };
+
+// "No concerns" beside words that sound like one: the worker says why it isn't a concern, or changes the answer. Never both in one signed note.
+const welfareWorries = (w, line = "") => (w.safeguarding === "none" ? worryLines([...Object.values(w).flat().filter((x) => typeof x === "string"), String(line ?? "")]) : []);
 
 // Confirmed form uploads replace the risks and goals on file. The first set is kept as the starting point (state.baseline).
 const applyForms = (r) => {
@@ -1679,16 +1682,18 @@ const routes = {
     let repeated = mostlyRepeated(line, notes);
     if (repeated) ({ line } = await ask("WELFARE", `${input}\nDO NOT REPEAT THIS SENTENCE FROM AN EARLIER NOTE, use different words: "${repeated}"`));
     repeated = mostlyRepeated(line, notes);
-    return { line, repeated, same: sameLine(sameAsLast(w, notes)) };
+    return { line, repeated, same: sameLine(sameAsLast(w, notes)), worries: welfareWorries(w, line) };
   },
   "POST /api/welfare": (r, b) => {
     const w = welfareInput(b), line = String(b.line || "").trim().slice(0, 1500), by = String(b.signedBy || "").trim();
     if (!line) bad("Add the write-up for the note.");
     if (!by) bad("Add your name to sign.");
+    const worries = welfareWorries(w, line), sgWhy = String(b.sgWhy ?? "").trim().slice(0, 300);
+    if (worries.length && !sgWhy) bad(`This was written: "${worries[0]}" If it is a concern, change the safeguarding check to "Yes, I have a concern". If it isn't, say why in the box above your name.`);
     const repeated = mostlyRepeated(line, allNotes(r));
     if (repeated) bad(`This sentence is already in an earlier note: "${repeated}" Write what was different this time.`);
     const today = todayIso(), noteId = nextNoteId(r);
-    const text = `Welfare check. ${line} Presented: ${w.how}. Safeguarding check: ${w.safeguarding === "concern" ? `concern raised: ${w.safeguardingNote}` : "no concerns today"}. Next step: next session ${w.next}, ${by}.`;
+    const text = `Welfare check. ${line} Presented: ${w.how}. Safeguarding check: ${w.safeguarding === "concern" ? `concern raised: ${w.safeguardingNote}` : `no concerns today${worries.length ? ` (looked at: "${worries[0].replace(/["“”]/g, "'")}" Not a concern: ${sgWhy.replace(/[.\s]+$/, "")})` : ""}`}. Next step: next session ${w.next}, ${by}.`;
     const managerTold = w.safeguarding === "concern" ? tellManager(r, noteId, "Welfare Check", w.safeguardingNote, by) : null;
     state(r.id).notes.push({ date: today, created: today, createdAt: new Date().toISOString(), ...signed(by), worker: by, contact: w.mode, supportType: "Welfare Check", title: "Welfare check", aiAssisted: true,
       welfare: w, followUps: [], nextSteps: [{ text: "Next session", due: w.next, who: by }], text, managerTold,
@@ -2513,18 +2518,24 @@ routes["POST /api/draft/answer"] = async (r, b) => {
   const text = String(b.text ?? "").replace(/\s+/g, " ").trim().slice(0, 1000);
   if (!text) bad("Type your answer first.");
   const i = d.input, sec = d.note.sections.find((s) => s.heading.toLowerCase().startsWith(heading.toLowerCase()));
+  // A worry was looked at. A concern: the app's own "no concerns today" goes from the rest of the note, before the answer joins it. Never inside
+  // quote marks (their words stay exact), and never "no concerns about rent". Not a concern: the check stands, with the worker's reason beside it.
+  if (b.key === "safeguarding") {
+    d.worryAnswers = [...(d.worryAnswers ?? []), text];
+    const worry = ["concern", "none"].includes(b.worry) ? b.worry : /\bnot a (?:safeguarding )?(?:concern|worry)\b/i.test(text) ? "none" : "concern";
+    if (worry === "concern" && i.safeguarding === "none" && (state(r.id).flags ?? []).some((f) => f.noteId === "draft" && f.type === "safeguarding" && f.status === "resolved")) {
+      const NONE = /\b(?:there (?:were|was) )?no (?:safeguarding (?:concerns?|worries)|(?:concerns?|worries)(?= today| (?:were |was )?(?:raised|noted)))(?: (?:were|was))?(?: raised| noted)?(?: today)?|(?<=safeguarding(?: check)?: )no (?:concerns?|worries)/gi;
+      const fixNone = (t, own) => String(t ?? "").split(/("[^"\n]*"|“[^”\n]*”)/).map((x, k) => (k % 2 ? x : x.replace(NONE, own ? "A worry came up today" : "a worry was looked at today, see Safeguarding"))).join("");
+      for (const s of d.note.sections) s.text = fixNone(s.text, s === sec);
+      for (const k of ["crmSummary", "rmsDetails"]) d.note[k] = String(d.note[k] ?? "").split("\n").map((l) => (l.startsWith("Safeguarding: ") ? `Safeguarding: ${fixNone(l.slice(14), true)}` : fixNone(l, false))).join("\n");
+      i.safeguarding = "concern"; // the record and next time's Get ready carry it
+    }
+  }
   if (b.key === "did") i.summary = `${i.summary ?? ""} ${text}`.trim(); else i[field] = how === "add" ? `${i[field] ?? ""} ${text}`.trim() : text;
   const next = (old) => (how === "add" ? `${old} ${text}` : text);
   if (sec) sec.text = next(sec.text); else d.note.sections.push({ heading, text, source: "worker" });
-  const line = new RegExp(`(${heading}: )([^\\n]*)`);
-  for (const k of ["crmSummary", "rmsDetails"]) d.note[k] = String(d.note[k] ?? "").replace(line, (_, h, old) => h + next(old));
-  // A worry was answered for, so nothing else in the note may still say there was none ("No worries" was tapped before the words were looked at).
-  if (b.key === "safeguarding" && i.safeguarding === "none" && (state(r.id).flags ?? []).some((f) => f.noteId === "draft" && f.type === "safeguarding" && f.status === "resolved")) {
-    const fixNone = (t) => String(t ?? "").replace(/\bno (?:safeguarding )?(?:concerns?|worries)(?: were| was)?(?: raised| noted)?(?: today)?/gi, "a worry was looked at today, see Safeguarding");
-    for (const s of d.note.sections) if (s !== sec) s.text = fixNone(s.text);
-    for (const k of ["crmSummary", "rmsDetails"]) d.note[k] = fixNone(d.note[k]);
-    if (!/\bnot a (?:safeguarding )?(?:concern|worry)\b/i.test(text)) i.safeguarding = "concern"; // they said who was told: the record and next time's Get ready carry it
-  }
+  const line = new RegExp(`(${heading}(?: together)?: )([^\\n]*)`);
+  for (const k of ["crmSummary", "rmsDetails"]) d.note[k] = b.key === "did" && !line.test(d.note[k]) ? `${d.note[k] ?? ""}\n\nWhat we did together: ${text}`.trim() : String(d.note[k] ?? "").replace(line, (_, h, old) => h + next(old));
   refreshPattern(r, d);
   await auditDraft(r, d);
   save();

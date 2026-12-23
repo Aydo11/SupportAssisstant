@@ -43,7 +43,7 @@ test("abuse, self-harm, exploitation and drugs are never named, and never counte
 });
 
 test("a result is said to them plainly, and never says they did it when the note does not", () => {
-  for (const [t, want] of [["Applies for two jobs", "You applied for two jobs"], ["Kit paid the rent", "You paid the rent"], ["Paid the rent", "Paid the rent"], ["Payment plan agreed", "Payment plan agreed"], ["Pays Kit's rent on time", "You paid your rent on time"]]) assert.equal(youDid(t, "Kit"), want);
+  for (const [t, want] of [["Applies for two jobs", "You applied for two jobs"], ["Kit paid the rent", "You paid the rent"], ["Paid the rent", "Paid the rent"], ["Payment plan agreed", "Payment plan agreed"], ["Pays Kit's rent on time", "You paid your rent on time"], ["Calls from the council stopped", "Calls from the council stopped"], ["Books returned to library", "Books returned to library"], ["Kit keeps his room clean", "Kit keeps his room clean"]]) assert.equal(youDid(t, "Kit"), want);
 });
 
 test("risk words, staff matters and other people are kept off; the word risk and scores are never on the page", () => {

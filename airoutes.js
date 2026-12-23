@@ -1,6 +1,7 @@
 // AI-first routes: flags, edit by prompting, search, ask about a resident, weekly digest, and the append-only AI activity log.
 // Every AI reply is checked in code (public/aicore.js) before it is shown, and nothing is saved without the worker's OK.
 import { shapeFor, agentLine } from "./access.js";
+import { liveSteps } from "./public/live.js";
 import { patternFlags, worryLines, checkChange, cleanWho, forRole, keywordSearch, runFilter, digest, LOG_ROLES, FLAG_TYPES, datedQuotes, oldNoteDay } from "./public/aicore.js";
 import { itemsFor } from "./public/oversight.js";
 import { openItems, sinceContact, sessions, shortDate } from "./public/timeline.js";
@@ -98,25 +99,40 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
   const refreshPattern = (r, d) => {
     const list = flagsOf(r), at = new Date().toISOString(), seen = new Set();
     // The same open flag keeps its id, so a page still showing it can resolve it after another change to the draft.
-    const was = new Map(list.filter((f) => f.noteId === "draft" && f.source === "pattern" && f.status === "open").map((f) => [`${f.rule}|${f.text}|${f.reason}`, f.id])), idFor = (rule, text, reason) => was.get(`${rule}|${text}|${reason}`) ?? newId();
+    const was = new Map(list.filter((f) => f.noteId === "draft" && f.source === "pattern" && f.status === "open").map((f) => [`${f.rule}|${f.line ?? f.text}|${f.reason}`, f.id])), idFor = (rule, text, reason) => was.get(`${rule}|${text}|${reason}`) ?? newId();
     state(r.id).flags = list.filter((f) => !(f.noteId === "draft" && f.source === "pattern" && f.status === "open"));
     // A pattern flag the worker resolved stays resolved: it is not made again on the next change.
-    const done = new Set(list.filter((f) => f.noteId === "draft" && f.source === "pattern" && f.status === "resolved").map((f) => `${f.rule}|${f.text}|${f.reason}`)), fresh = (f) => !done.has(`${f.rule}|${f.match ?? ""}|${f.reason}`);
+    const done = new Set(list.filter((f) => f.noteId === "draft" && f.source === "pattern" && f.status === "resolved").map((f) => `${f.rule}|${f.line ?? f.text}|${f.reason}`)), fresh = (f) => !done.has(`${f.rule}|${f.line ?? f.match ?? ""}|${f.reason}`);
     const hasProof = !!d.input.proof || allProofs(r).some((p) => !p.unsigned && p.date === todayIso());
-    for (const s of sectionsOf(d).slice(0, -1)) {
+    // What was typed on the visit, even if the AI left it out of the note: danger words there hold the note. Each line is its own worry, so one
+    // answer never clears another ("scared of the dentist", "scared of my ex"). Step titles and questions are the app's words, not theirs.
+    const i = d.input ?? {}, deep = (x) => (typeof x === "string" ? [x] : x && typeof x === "object" ? Object.values(x).flatMap(deep) : []), rows = (x) => (Array.isArray(x) ? x : []);
+    const ours = [...liveSteps(state(r.id).prep ?? {}).map((x) => x.title), ...rows(i.answers).map((a) => a?.q), ...rows(i.gapAnswers).map((a) => a?.q)].filter((x) => String(x ?? "").length > 12);
+    const told = String(i.tell ?? "").split("\n").filter((l) => !/^Not asked today:|didn't want to answer:/.test(l)).map((l) => l.replace(/^Asked: .*? Answer: /, ""));
+    const typed = [...rows(i.answers).map((a) => a?.a), ...rows(i.gapAnswers).map((a) => a?.a), ...rows(i.followUps).flatMap((f) => [f?.cameOf, f?.reason]), ...rows(i.nextSteps).map((x) => x?.text), ...rows(i.actions).map((x) => x?.text), ...told,
+      ...[i.words, i.ownWords, i.wordsTranslation, i.wentWell, i.felt?.words, i.summary, i.residentDid, i.outcome, i.barriers, i.notDone, i.presentedNote, i.home, i.linked, i.stepResults, i.prompts, i.referrals, i.evidence].flatMap(deep)]
+      .map((t) => ours.reduce((x, y) => x.replaceAll(y, " "), String(t ?? "")));
+    const heard = new Set(), plain = (x) => norm(x);
+    for (const line of worryLines(typed)) for (const x of patternFlags(line, { hasProof: true }).filter((x) => x.rule === "safeguarding-word")) {
+      const f = { ...x, line: line.trim() }, key = `${plain(line)}|${plain(f.match)}`;
+      heard.add(plain(f.match));
+      if (seen.has(key) || !fresh(f)) continue;
+      seen.add(key);
+      state(r.id).flags.push({ id: idFor(f.rule, f.line, f.reason), noteId: "draft", source: "pattern", type: f.type, rule: f.rule, text: f.match, line: f.line, reason: f.reason, by: "Pattern check", at, status: "open", alert: "Team manager" });
+    }
+    // The worker's own answer to a worry says it again ("Told Sam that his ex hits him"): it is the answer, not a new worry.
+    const answers = plain((d.worryAnswers ?? []).join(" ")), answered = (text, f) => !!answers && answers.includes(plain(text.slice(text.lastIndexOf(".", f.start) + 1, text.indexOf(".", f.end) < 0 ? undefined : text.indexOf(".", f.end))));
+    // The long version for RMS is read for danger words too: some boxes only reach that one.
+    for (const s of [...sectionsOf(d).slice(0, -1), { heading: "RMS", text: d.note.rmsDetails }]) {
       // The heading tells the date check that a next step is meant to be in the future.
       for (const f of patternFlags(s.heading === "Next step" ? `Next step: ${s.text}` : s.text, flagCtx(r, hasProof, d))) {
+        const danger = f.rule === "safeguarding-word";
+        if (s.heading === "RMS" && !danger) continue;
+        if (danger && (heard.has(plain(f.match)) || answered(String(s.text ?? ""), f))) continue; // already asked about, in their own words
         if (seen.has(f.rule + f.match) || !fresh(f)) continue;
         seen.add(f.rule + f.match);
         state(r.id).flags.push({ id: idFor(f.rule, f.match, f.reason), noteId: "draft", source: "pattern", type: f.type, rule: f.rule, text: f.match, ...(f.use ? { use: f.use } : {}), reason: f.reason, by: "Pattern check", at, status: "open", alert: f.type === "safeguarding" ? "Team manager" : "" });
       }
-    }
-    // What was typed on the visit, even if the AI left it out of the note: danger words there hold the note too.
-    const i = d.input ?? {}, typed = [...(Array.isArray(i.answers) ? i.answers : []).map((a) => a?.a), i.words, i.ownWords, i.wentWell, i.felt?.words, i.summary, i.residentDid, i.outcome, i.barriers, i.notDone, i.presentedNote];
-    for (const line of worryLines(typed)) for (const f of patternFlags(line, { hasProof: true }).filter((x) => x.rule === "safeguarding-word")) {
-      if (seen.has(f.rule + f.match) || !fresh(f)) continue;
-      seen.add(f.rule + f.match);
-      state(r.id).flags.push({ id: idFor(f.rule, f.match, f.reason), noteId: "draft", source: "pattern", type: f.type, rule: f.rule, text: f.match, reason: f.reason, by: "Pattern check", at, status: "open", alert: "Team manager" });
     }
     for (const f of patternFlags(draftText(d), { ...flagCtx(r, hasProof, d), whole: true }).filter((f) => f.start === -1 && fresh({ ...f, match: "" })))
       state(r.id).flags.push({ id: idFor(f.rule, "", f.reason), noteId: "draft", source: "pattern", type: f.type, rule: f.rule, text: "", reason: f.reason, by: "Pattern check", at, status: "open", alert: "" });

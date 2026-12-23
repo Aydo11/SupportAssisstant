@@ -274,7 +274,7 @@ export function livePage(app, ctx) {
   let stepHelp = ""; // the folds for the step on screen: they go in Help, not under the instruction
   // What didn't get finished today comes first, ready to try again.
   const backSteps = () => steps.map((x, i) => (["tried", "blocked"].includes(L.out[i]?.how) ? `Try ‘${x.title}’ again together` : "")).filter(Boolean).slice(0, 2);
-  const worries = () => worryLines([...tasks.filter((x) => x.kind === "ask").map((x) => saved[x.id]), L.well, L.felt?.words, saved.rdid, ...L.caps.filter((c) => ["quote", "note"].includes(c.k)).map((c) => c.text), ...Object.values(L.did ?? {}).flatMap((x) => Object.values(x ?? {})), ...Object.values(L.out).map((x) => x?.why)]);
+  const worries = () => worryLines([...tasks.filter((x) => x.kind === "ask").map((x) => saved[x.id]), L.well, L.felt?.words, saved.rdid, ...L.caps.filter((c) => ["quote", "note"].includes(c.k)).map((c) => c.text), ...Object.values(L.did ?? {}).flatMap((x) => Object.values(x ?? {})), ...Object.values(L.out).flatMap((x) => [x?.why, x?.what]), ...Object.values(L.more ?? {}).map((x) => x?.why), ...(L.next ?? []).map((x) => x?.text)]);
   const cardHtml = (t) => {
     const o = out(t);
     if (t.kind === "agree") {
@@ -686,13 +686,14 @@ export function livePage(app, ctx) {
     jump(n);
   };
   // Done on a guide step also ticks it (gdtick), so "What we did" and the guide agree.
+  const notChecked = () => { if (saved.sg === "none") delete saved.sg; }; // undone, or not asked today: never "no concerns" in the write-up
   const setOut = (k, why = "", how = "") => {
     const t = tasks[L.at], o = { s: k, ...(how && { how }), at: now(), ...(why && (k === "done" ? { what: why } : { why })) }; // done: what happened (today's focus)
     if (t.kind === "step") {
       L.out[t.i] = o;
       if (g) saved.gdtick = [...new Set([...(saved.gdtick ?? []).map(String).filter((x) => x !== String(t.i)), ...(k === "done" ? [String(t.i)] : [])])];
     } else L.more[t.id] = o;
-    if (t.kind === "safe" && k === "done" && !saved.sg) saved.sg = "none"; // the write-up's safeguarding question, pre-filled: the worker still checks it
+    if (t.kind === "safe") { if (k !== "done") notChecked(); else if (!saved.sg) saved.sg = "none"; } // the write-up's safeguarding question, pre-filled: the worker still checks it
     store();
     if (!TALK) toast(how ? `${STEP_RESULTS[how][1]}: ${t.title}` : k === "done" ? `Nice, that's done: ${t.title}` : k === "no" ? `That's their choice. Noted: ${t.title}` : `OK, not today: ${t.title}`);
     // Advice as you go, from what was just saved: the reason or what happened, their answer, the check-in answer.
@@ -717,8 +718,8 @@ export function livePage(app, ctx) {
     const nv = nav(t);
     if (gapIn("#sn-did")) return;
     if (nv && !nv.last) { if (nv.turn.k === "do") ((L.tog ??= {})[t.i] ??= [])[nv.turn.i] = true; buzz(); return turnTo(nv.at + 1, true); }
+    if (!$("#lv-no").hidden) return $("#lv-no-save").click(); // a choice is waiting for its line: Next saves it, or says what is missing. Before the line below: a result already saved may be being changed
     if (out(t)) return advance();
-    if (!$("#lv-no").hidden) return $("#lv-no-save").click(); // a choice is waiting for its line: Next saves it, or says what is missing
     const pick = (s, m) => { const b = body.querySelector(s); toast(m, null, true); b?.focus({ preventScroll: true }); b?.scrollIntoView({ block: "center", behavior: reduced() ? "auto" : "smooth" }); };
     if (t.kind === "step") { const l = $("#lv-how-l"), b = body.querySelector("[data-out]"); l.textContent = "Tap how it went first"; l.classList.add("ph-gap"); l.scrollIntoView({ block: "center" }); announce("Tap how it went first."); return b.focus({ preventScroll: true }); } // beside the buttons: a pop-up covered them
     if (t.kind === "safe") return pick("#lv-sg-ok", "Tap No worries, or Yes, I'm worried.");
@@ -742,6 +743,7 @@ export function livePage(app, ctx) {
     if (o?.s === k && (o.how ?? "") === how) { // tapped again: undo
       if (t.kind === "step") { delete L.out[t.i]; if (g) saved.gdtick = (saved.gdtick ?? []).map(String).filter((x) => x !== String(t.i)); }
       else delete L.more[t.id];
+      if (t.kind === "safe") notChecked();
       store(); return drawTask();
     }
     if (t.kind === "ask" && k === "done" && !$(`#${t.id}`).value.trim()) { toast(`Write or say ${first}'s answer first, or tap ${TALK ? "Skip" : "Didn't happen?"}`, null, true); return $(`#${t.id}`).focus(); }

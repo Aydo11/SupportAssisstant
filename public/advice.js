@@ -3,7 +3,7 @@
 // no AI, works offline (online, an AI suggestion may follow under it: aiAdviceHtml). It only suggests: the worker decides, nothing is sent or written into the note by itself.
 // The word checks are the existing ones (aicore.js patternFlags: safeguarding words and the "Worth asking" signs);
 // ADVICE adds the topic words and plain-English advice. Pure functions: tested with node --test.
-import { patternFlags, SAFE_STEPS } from "./aicore.js";
+import { patternFlags, SAFE_STEPS, HOME_TAKEN } from "./aicore.js";
 import { topicOf, cleanText } from "./guide.js";
 import { fitting } from "./flows/safety-kit.js";
 import { esc } from "./flows/kit.js";
@@ -17,7 +17,7 @@ export const ADVICE = [
   { id: "domestic-abuse", serious: true, topic: "safety", words: /\b(domestic (?:abuse|violence)|hit (?:me|her|him)|(?:partner|boyfriend|girlfriend|husband|wife|ex) (?:hurt|hits?|threaten\w*|controls?)|abus(?:e|ed|ive|ing))\b/i,
     why: "Someone may be hurting them. They may not be safe where they live.",
     ask: "Find a time to talk alone. Ask: do you feel safe at home?", act: "Do not talk to the person who may be hurting them." },
-  { id: "cuckooing", serious: true, topic: "safety", words: /\b(cuckoo\w*|county lines|taken over (?:my|his|her|their|the) (?:flat|room|place)|(?:can['’]?t|cannot) (?:get|make) them (?:out|leave|to leave)|won['’]?t leave (?:my|his|her|their) (?:flat|room|place)|(?:dealing|selling) (?:from|in) (?:my|his|her|their|the) (?:flat|room))\b/i,
+  { id: "cuckooing", serious: true, topic: "safety", words: new RegExp(`\\b(cuckoo\\w*|county lines|${HOME_TAKEN.source})\\b`, "i"),
     why: "Other people may be using their home. This is called cuckooing. It is a kind of exploitation.",
     ask: "Ask who comes to the flat, and if they feel they can say no.", act: "Look for signs: lots of visitors, new locks, things going missing." },
   { id: "money-taken", topic: "money", words: /\b(money (?:went|goes|has gone|had gone|was|is) missing|(?:took|taken|takes|taking|stole|stolen|steals?|stealing|nicked|nicking) (?:my |his |her |their )?(?:money|cash|bank card|card)|(?:steal(?:s|ing)?|stole|stolen|nick(?:ed|ing)) from (?:me|him|her|them)|robb(?:ed|ing) (?:me|him|her|them)|lent|lend(?:s|ing)?|borrow(?:ed|s|ing)?|owes? (?:him|her|them|someone))\b/i,

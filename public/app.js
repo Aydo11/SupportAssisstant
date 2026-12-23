@@ -3052,14 +3052,15 @@ async function welfare(id) {
     if (!val("how")) return alertInline(`Choose how ${first(r)} presented.`);
     if (!val("sg")) return alertInline("Answer the safeguarding check.");
     try {
-      const { line, repeated, same } = await api("/api/welfare/draft", ans());
+      const { line, repeated, same, worries = [] } = await api("/api/welfare/draft", ans());
       $("#wf-out").innerHTML = `<div class="card"><h2>Check the write-up</h2>${same ? `<div class="muted wf-same" role="note"><b>Same as last time?</b> ${esc(same)}</div>` : ""}${repeated ? `<div class="warn-text"><b>Mostly the same as an earlier note:</b> "${esc(repeated)}". Change the wording before you sign.</div>` : ""}
         <label for="w-text">Write-up for the note</label><textarea id="w-text" rows="6">${esc(line)}</textarea><div class="muted">${say("AI-assisted")}, from only your answers. Check every fact and their words, and edit it if it is not right.</div>
         <div class="muted">Next step: next session ${esc(nice(ans().next))}, ${esc(user().name)}.</div>
+        <div id="wf-worry"${worries.length ? "" : " hidden"}><div class="warn-text"><b>Look at this again.</b> ${worries.length ? `This was written: "${esc(worries.join('" "'))}" ` : ""}If it is a concern, change the safeguarding check to “Yes, I have a concern”.</div><label for="w-why">If it isn't a concern, say why</label><input id="w-why" maxlength="300"></div>
         <label for="w-by">Your name</label><input id="w-by" value="${esc(user().name)}"><div class="cta"><button class="btn" id="w-sign">Sign and save</button></div></div>`;
       $("#w-text").focus();
       $("#w-sign").onclick = async () => {
-        try { const out = await api("/api/welfare", { ...ans(), line: $("#w-text").value, signedBy: $("#w-by").value }); if (out.managerTold) toast(`Saved. ${out.managerTold.name} has been told.`); location.hash = `#/residents/${id}/sessions`; } catch (err) { alertInline(err.message); }
+        try { const out = await api("/api/welfare", { ...ans(), line: $("#w-text").value, signedBy: $("#w-by").value, sgWhy: $("#w-why").value }); if (out.managerTold) toast(`Saved. ${out.managerTold.name} has been told.`); location.hash = `#/residents/${id}/sessions`; } catch (err) { if (/isn't, say why/.test(err.message)) $("#wf-worry").hidden = false; alertInline(err.message); }
       };
     } catch (err) { alertInline(err.message); }
   };

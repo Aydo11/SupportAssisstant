@@ -149,7 +149,20 @@ export const minutes = (from, to) => Math.max(1, Math.round((Date.parse(to) - Da
 // asks: asksLeft(). Not today and refused become the write-up's next steps (if none are written yet), so once signed they
 // show on next time's Get ready as agreed last time (openItems in timeline.js), like any next step.
 const noNextLine = (live, first) => { const o = live.more?.agree; return (live.next ?? []).some((x) => String(x.text ?? "").trim()) || !["not", "no"].includes(o?.s) ? "" : `${o.s === "no" ? `${first} didn't want to agree a next step` : "No next step agreed today"}${o.why ? ` (${o.why})` : ""}`; };
-export function writeUpFill(draft, { steps, live, first, me, mode = "In Person", risk = "", asks = [] }) {
+// Back to the visit and Finish again: a box still holding exactly what was filled last time (autoFill) is the app's, so it is filled afresh from
+// what the visit says now. A box the worker has changed is theirs. Boxes that belong together (a next step, who and when) go together.
+const FILLED = [["sum"], ["rdid"], ["outcome"], ["words", "wtrans"], ["well"], ["felt"], ["feltw"], ["presented"], [0, 1, 2].flatMap((i) => ["n", "w", "d", "i", "z"].map((k) => k + i))];
+const boxText = (x) => (Array.isArray(x) ? JSON.stringify(x) : String(x ?? "").trim());
+export function writeUpFill(was, opts) {
+  const auto = was.autoFill ?? {}, draft = { ...was }, cleared = [];
+  for (const keys of FILLED) if (keys.some((k) => boxText(auto[k])) && keys.every((k) => boxText(was[k]) === boxText(auto[k]))) for (const k of keys) { if (k in was) cleared.push(k); delete draft[k]; }
+  const patch = fillFrom(draft, opts);
+  for (const k of cleared) if (!(k in patch)) patch[k] = Array.isArray(was[k]) ? [] : "";
+  patch.autoFill = Object.fromEntries(FILLED.flat().filter((k) => boxText(patch[k]) && boxText(patch[k]) !== "[]").map((k) => [k, patch[k]]));
+  for (const keys of FILLED) if (!keys.some((k) => k in patch)) for (const k of keys) if (boxText(auto[k])) patch.autoFill[k] = auto[k]; // not touched this time: still remembered
+  return patch;
+}
+function fillFrom(draft, { steps, live, first, me, mode = "In Person", risk = "", asks = [] }) {
   const patch = {}, has = (k) => String(draft[k] ?? "").trim();
   const starter = liveStarter(steps, live.out);
   if (starter) patch.sum = [has("sum"), ...starter.split("\n").filter((l) => !has("sum").includes(l))].filter(Boolean).join("\n");
@@ -251,6 +264,7 @@ export function liveRecap({ steps = [], tasks = [], live = {}, draft = {}, first
   // The words stay in the Safeguarding box (writeUpFill): the resident may still be there when this is on the screen.
   if (worry.length) out.push("Safeguarding: a concern was raised today. The details are in the Safeguarding box.");
   else if (so?.s === "done") out.push("Safeguarding: no worries today.");
+  else if (so) out.push(`Safeguarding check: not done today${t(so.why) ? ` (${t(so.why).replace(/[.!?]+$/, "")})` : ""}.`);
   for (const x of (live.next ?? []).filter((y) => t(y.text))) out.push(`Next step: ${t(x.text).replace(/[.!?]+(?=\s)/g, ";").replace(/[.!?]+$/, "")} (${[t(x.who) && `${t(x.who)} will do it`, x.due ? `by ${dayWords(x.due)}` : "no date agreed yet"].filter(Boolean).join(x.due ? " " : ", ")}).`); // one sentence: never read as two steps
   if (noNextLine(live, first)) out.push(`${noNextLine(live, first)}.`);
   const lines = transcript && live.voice?.liveOn ? (live.voice.lines ?? []).filter((l) => t(l.text)) : [];

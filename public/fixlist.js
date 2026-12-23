@@ -22,12 +22,15 @@ export function gatherProblems(d, flags = [], name = "the resident") {
   const today = d.input?.date || ukDate(new Date()), sent = flags.find((f) => f.source === "concern" && ukDate(f.at) === today);
   // Flags on the same words (a pattern one and an AI one on "scared") are one item: one answer clears them all.
   // A wellbeing check (low mood, no sign of harm) asks what was done and about crisis numbers; any safeguarding flag on the same words asks who was told.
-  const sgFlags = open.filter((f) => f.type === "safeguarding" || f.type === "wellbeing"), byText = [...new Set(sgFlags.map((f) => f.text || f.id))].map((t) => sgFlags.filter((f) => (f.text || f.id) === t));
+  const sgFlags = open.filter((f) => f.type === "safeguarding" || f.type === "wellbeing"), byText = [];
+  // One line typed is one worry, shown whole. An AI flag on words inside that line joins it.
+  const low = (x) => String(x ?? "").toLowerCase(), hit = (g, f) => { const a = low(g.line || g.text || g.id), b = low(f.line || f.text || f.id); return a === b || (!f.line && !!f.text && !!g.line && (a.includes(b) || b.includes(a))); };
+  for (const f of [...sgFlags].sort((a, b) => !!b.line - !!a.line)) { const g = byText.find((x) => hit(x[0], f)); if (g) g.push(f); else byText.push([f]); }
   for (const [f, ...more] of byText) { const worry = [f, ...more].some((m) => m.type === "safeguarding");
     add(0, { ...flagItem(f), ...(more.length && { members: [f, ...more].map((m) => ({ flagId: m.id })) }), act: "ask", answer: "safeguarding", kind: "", fix: "",
-    what: f.text ? `"${short(f.text)}": ${[f, ...more].map((m) => m.reason.replace(/^\[Mock\]\s*/, "")).join(" ")}` : f.reason,
+    what: f.text ? `"${short(f.line || f.text, 160)}": ${[...new Set([f, ...more].map((m) => m.reason.replace(/^\[Mock\]\s*/, "")))].join(" ")}` : f.reason,
     ...(worry ? { why: "Every worry must say who was told, and when. Your answer goes into the note's Safeguarding part.",
-      ask: `Who have you told, and when? Is ${name} safe now?`, hint: 'e.g. "Told Sam Patel (team manager) by phone at 15:10. Robin is staying with their sister tonight."', ...(sent && { sent }) }
+      worry: true, ask: `Who have you told, and when? Is ${name} safe now? If it isn't a concern, say why.`, hint: 'e.g. "Told Sam Patel (team manager) by phone at 15:10. Robin is staying with their sister tonight."', ...(sent && { sent }) }
       : { why: `The note should show how ${name}'s mood was checked. Your answer goes into the note's Safeguarding part.`,
         ask: `What did you do about how ${name} is feeling? Did you check they know the crisis numbers?`, hint: 'e.g. "Asked Robin to rate their mood: 4 out of 10. They have the Samaritans number (116 123) in their phone."' }) }); }
   // Two parts of the note that don't match (settled, but tired and low): fixed so the note says how the resident really was.
@@ -107,7 +110,7 @@ export function fixList(host, { r, d, flags, post, esc, diff, reload }) {
     if (x.act === "ai") return `<div class="row"><button type="button" class="btn" data-ai>Fix with AI</button>${x.flagId ? `<button type="button" class="btn ghost" data-resolve>Not needed</button>` : ""}</div>`;
     if (x.act === "add") return `<a class="btn" href="#/session/${r.id}/${x.step === "check" ? "visit" : x.step}">Add it</a>`; // "check" is now the Check the note stage
     if (x.act === "ask") return `<label for="ans-${esc(x.key)}">${esc(x.ask)}</label>${x.hint ? `<div class="muted">${esc(x.hint)}</div>` : ""}<textarea id="ans-${esc(x.key)}" rows="2"></textarea>
-      <div class="row"><button type="button" class="btn" data-answer>Add it</button>${x.sent ? `<button type="button" class="btn ghost" data-sent>I sent a concern in the app at ${esc(ukHm(x.sent.at))}</button>` : ""}${x.upload ? `<a class="btn ghost" href="#/session/${r.id}/${x.upload}">Upload a photo instead</a>` : ""}${x.flagId && x.answer !== "safeguarding" ? `<button type="button" class="btn ghost" data-resolve>Not needed</button>` : ""}</div>`;
+      <div class="row">${x.worry ? `<button type="button" class="btn" data-answer="concern">I've told someone: add it</button><button type="button" class="btn ghost" data-answer="none">Not a concern: add why</button>` : `<button type="button" class="btn" data-answer>Add it</button>`}${x.sent ? `<button type="button" class="btn ghost" data-sent>I sent a concern in the app at ${esc(ukHm(x.sent.at))}</button>` : ""}${x.upload ? `<a class="btn ghost" href="#/session/${r.id}/${x.upload}">Upload a photo instead</a>` : ""}${x.flagId && x.answer !== "safeguarding" ? `<button type="button" class="btn ghost" data-resolve>Not needed</button>` : ""}</div>`;
     const s = x.sug;
     return `<label for="sg-t${x.i}">What</label><input id="sg-t${x.i}" value="${esc(s.text)}">
       <div class="grid"><div><label for="sg-d${x.i}">Date${s.dateSuggested ? ' <b class="warn-text">suggested: confirm</b>' : ""}</label><input type="date" id="sg-d${x.i}" value="${esc(s.due)}"></div>
@@ -223,13 +226,14 @@ export function fixList(host, { r, d, flags, post, esc, diff, reload }) {
     try {
       if (b.matches("[data-ai]")) return review(x.members ?? [x], li.querySelector(".fix-do"));
       if (b.matches("[data-resolve]")) { for (const m of x.members ?? [x]) await post("/api/flags/resolve", { id: r.id, flagId: m.flagId }); tick(x); return reload(); }
-      if (b.matches("[data-sent]")) { b.disabled = true; for (const m of x.members ?? [x]) await post("/api/flags/resolve", { id: r.id, flagId: m.flagId, note: `Concern sent to the manager in the app by ${x.sent.by} at ${ukHm(x.sent.at)}` }); tick(x); return reload(); }
+      if (b.matches("[data-sent]")) { b.disabled = true; for (const m of x.members ?? [x]) await post("/api/flags/resolve", { id: r.id, flagId: m.flagId, note: `Concern sent to the manager in the app by ${x.sent.by} at ${ukHm(x.sent.at)}` });
+        await post("/api/draft/answer", { id: r.id, key: "safeguarding", worry: "concern", text: `Concern sent to the manager in the app by ${x.sent.by} at ${ukHm(x.sent.at)}.` }); tick(x); return reload(); } // the note says so too, never "no concerns"
       if (b.matches("[data-answer]")) {
         const text = li.querySelector("textarea").value.trim();
         if (!text) return li.querySelector("textarea").focus();
         b.disabled = true;
         for (const m of x.flagId ? x.members ?? [x] : []) await post("/api/flags/resolve", { id: r.id, flagId: m.flagId, note: x.answer === "safeguarding" ? text : "Answered on Check and sign" }); // first: the answer re-makes pattern flags
-        await post("/api/draft/answer", { id: r.id, key: x.answer, text });
+        await post("/api/draft/answer", { id: r.id, key: x.answer, text, ...(b.dataset.answer && { worry: b.dataset.answer }) });
         tick(x); return reload();
       }
       const v = (k) => li.querySelector(`#sg-${k}${x.i}`).value.trim();

@@ -21,5 +21,6 @@ test("RED for one code check: only that must be fixed before signing; RED for a 
 test("the short summary keeps everything that was done and by whom, and a file name in one piece", () => {
   const crm = crmFrom("About the visit: Kit seemed calm. The room was tidy.\n\nWhat we did together: We read the letter. We filled in the budget sheet.\n\nWhat Kit did themselves: Kit opened the post. Kit rang the housing office.\n\nWhat came out of it: Saved as Housing office email.png. Paid £4.50.", "Kit");
   for (const x of ["budget sheet", "rang the housing office", "email.png", "£4.50"]) assert.ok(crm.includes(x), x);
+  assert.match(crmFrom("What got in the way: Dr. Smith was away. Robin refused.", "Robin"), /Dr\. Smith was away\./);
   assert.doesNotMatch(crm, /room was tidy/); // still shorter than the full note
 });
