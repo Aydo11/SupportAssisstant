@@ -86,7 +86,7 @@ import { livePage } from "/liveview.js"; import { setTalk, isTalk } from "/talk.
 import { materialsPanel, materialsWire, materialCounts } from "/materialsview.js";
 import { sheetCards } from "/sheetview.js";
 import { PROFILES, preview as dzPreview, pick } from "/designs.js";
-import { madeFor, refocus } from "/refocus.js";
+import { madeFor, refocus, stepsBegun } from "/refocus.js";
 import { canGoLive, pickIdeas, placeText, liveSteps, liveTasks, taskOut, notesLeft } from "/live.js";
 import { STAGES, stageAt, stageHref, stageBarHtml, stageGuide, stageChecks, stageForTab, signBlockers, byStage, taskStage, checkInName, knowLines, timeGuide } from "/stages.js";
 import { visitLine } from "/visitline.js";
@@ -1279,7 +1279,8 @@ function fitDraft(r) {
   if (was === JSON.stringify(now)) return;
   if (was) { Object.assign(d, { _at: Date.now(), _dirty: true }); if (r.session) unsent[r.id] = d; }
   putDraft(r.id, d);
-  if (n) toast(`The focus changed. What you wrote for "${JSON.parse(was).focus}" is in your notes for this visit.`);
+  const w = was && JSON.parse(was);
+  if (n) toast(w.focus === now.focus && w.kind === now.kind ? "The steps were updated. What you wrote is in your notes for this visit." : `The focus changed. What you wrote for "${w.focus}" is in your notes for this visit.`);
 }
 const dropDraft = (id) => { localStorage.removeItem(`sess-${id}`); delete unsent[id]; delete live[id]; };
 const unsent = {}; // id -> draft waiting to reach the server
@@ -1617,6 +1618,7 @@ async function addProofs(id, files, saved, by, risk, step = "") {
 
 // In the session: the full-screen screen used WITH the resident (liveview.js). The server stamps the start; every tap goes in
 // the session draft, so "Write it up now" opens the write-up below already started.
+const guidesReady = new Set(); addEventListener("guide-ready", (e) => guidesReady.add(e.detail));
 async function liveSession(id, tab = "") {
   await load();
   let r = find(id);
@@ -1629,6 +1631,8 @@ async function liveSession(id, tab = "") {
   fitDraft(r);
   const saved = keep(id, r.session.startedAt), me = user().name || r.worker;
   livePage(app, { r, saved, first: first(r), me, liveTranscript, stage: stageForTab("live", tab, saved.stage), questions: readyQuestions(openItems(r), r.prep.questions, ASK_MAX, first(r)), more: moreQuestions(openItems(r), r.prep.questions, first(r)), onCall, api, toast, draftStatus, offline: () => offline,
+    // Started before the AI had written this visit's steps: they take over from the standard ones as the first step opens, never after one is begun.
+    newSteps: () => !r.prep.guide && guidesReady.has(id) && !offline && !stepsBegun(saved.live), reopen: () => { history.replaceState(null, "", `#/live/${id}`); route(); },
     photo: (files, step = "") => addProofs(id, files, saved, me, "", step), writeUp: () => { sendDrafts(); location.hash = `#/session/${id}/tell`; } });
 }
 
