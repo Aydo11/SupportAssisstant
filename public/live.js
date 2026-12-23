@@ -2,14 +2,15 @@
 // Everything here is built only from what the worker tapped or typed during the session: nothing is made up.
 import { TOPICS, topicOf } from "./guide.js";
 import { canWriteNote, dayWords } from "./timeline.js";
-import { strengthsQ, FELT } from "./voice.js";
+import { strengthsQ, FELT, bareQuote } from "./voice.js";
+import { worryLines } from "./aicore.js";
 import { hasGap, withoutGaps } from "./phrases.js"; // words tapped with a gap still in them are not a fact yet
 
 // The steps to follow: the Session guide's, or (no guide yet) from Get ready's focus, so the screen still works.
 // The same sections as the guide's (together, expect, ifNo, tips, show), from Get ready and the topic's own text in guide.js.
 export function liveSteps(prep = {}) {
   if (prep.guide?.steps?.length) return prep.guide.steps;
-  const focus = prep.mainFocus || "today's focus", t = TOPICS.find((x) => x.id === topicOf(focus));
+  const focus = String(prep.mainFocus ?? "").replace(/\s*\(\d{1,2}\)$/, "") || "today's focus" /* no risk score: the resident sees this screen */, t = TOPICS.find((x) => x.id === topicOf(focus));
   const act = t ? `${t.act[0].toUpperCase()}${t.act.slice(1)}.` : "Do one small step on it together.";
   return [
     { title: "Check in", say: `Ask: "How have things been since last time?" Then: "${strengthsQ(true)}"${prep.checkIns?.length ? ` Check in on: ${prep.checkIns.join(", ")}.` : ""}`, why: "Start with how they are before the main work.",
@@ -240,7 +241,7 @@ export const RECAP_MAX = 6000;
 // AI only through Write my note (/api/tell), and only when the organisation's switch is on.
 export const TRANSCRIPT_HEAD = "From the live transcript (check who said what):";
 export function liveRecap({ steps = [], tasks = [], live = {}, draft = {}, first = "They", me = "", transcript = false } = {}) {
-  const t = (x) => String(x ?? "").trim(), q = (x) => `“${t(x)}”`, caps = (k) => (live.caps ?? []).filter((c) => c.k === k && t(c.text));
+  const t = (x) => String(x ?? "").trim(), q = (x) => `“${bareQuote(x)}”`, caps = (k) => (live.caps ?? []).filter((c) => c.k === k && t(c.text));
   const hm = (iso) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
   const out = [];
   const where = placeText(draft.loc, draft.loc2, first);
@@ -263,7 +264,8 @@ export function liveRecap({ steps = [], tasks = [], live = {}, draft = {}, first
   const worry = caps("worry"), safe = tasks.find((x) => x.kind === "safe"), so = safe && live.more?.[safe.id];
   // The words stay in the Safeguarding box (writeUpFill): the resident may still be there when this is on the screen.
   if (worry.length) out.push("Safeguarding: a concern was raised today. The details are in the Safeguarding box.");
-  else if (so?.s === "done") out.push("Safeguarding: no worries today.");
+  // "No worries" tapped, but what was said reads like one: the recap never says there were none.
+  else if (so?.s === "done") out.push(worryLines(out).length ? "Safeguarding: something said today may be a worry. Say who you told, and when." : "Safeguarding: no worries today.");
   else if (so) out.push(`Safeguarding check: not done today${t(so.why) ? ` (${t(so.why).replace(/[.!?]+$/, "")})` : ""}.`);
   for (const x of (live.next ?? []).filter((y) => t(y.text))) out.push(`Next step: ${t(x.text).replace(/[.!?]+(?=\s)/g, ";").replace(/[.!?]+$/, "")} (${[t(x.who) && `${t(x.who)} will do it`, x.due ? `by ${dayWords(x.due)}` : "no date agreed yet"].filter(Boolean).join(x.due ? " " : ", ")}).`); // one sentence: never read as two steps
   if (noNextLine(live, first)) out.push(`${noNextLine(live, first)}.`);

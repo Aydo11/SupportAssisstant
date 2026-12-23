@@ -91,3 +91,13 @@ test("7. Start to Finish over 2 hours is not the visit length: the time-on minut
   const short = writeUpFill({}, { steps, live: { ...live, end: "2026-12-13T11:50:00Z" }, first: "Casey" });
   assert.deepEqual([short.len, short.longVisit], ["45", undefined]);
 });
+
+test("the same worry about not wanting to live is one thing to answer, and another danger stays its own", () => {
+  const f = (id, line) => ({ id, noteId: "draft", status: "open", type: "safeguarding", rule: "safeguarding-word", reason: "May be a safeguarding concern.", text: line, line });
+  const d = { input: { date: "2026-12-23", safeguarding: "none" }, note: { sections: [] }, audit: { rag: "AMBER", total: 12 } };
+  const w = gatherProblems(d, [f("a", "Alex said they don't see the point in being here."), f("b", "Asked Alex straight about ending their life."), f("c", "He hits me when he is drunk.")], "Alex").filter((x) => x.worry);
+  assert.equal(w.length, 2);
+  assert.deepEqual(w[0].members.map((m) => m.flagId), ["a", "b"]);
+  assert.match(w[0].what, /being here.*Also in the note: "Asked Alex straight about ending their life\."/s);
+  assert.match(w[1].what, /hits me/);
+});

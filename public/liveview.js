@@ -447,6 +447,8 @@ export function livePage(app, ctx) {
   const keepSaid = () => { hear(); const x = String(L.said ?? "").trim().replace(/^["“]([^"“”]*)["”]$/, "$1"); if (!x) return; L.said = ""; capture("quote", x); if (advise(x)) setTimeout(showAdv); };
   // After Finish there is no chat: the full assistant opens instead.
   const askMode = (on) => afterMic(() => { const b = body.querySelector(".tk-bar"); if (!b) return dispatchEvent(new CustomEvent("asst-ask", { cancelable: true, detail: "" })); see(false); b.classList.toggle("asking", on); (on ? $("#lv-ask") : b.querySelector(".tk-comp.tk-main textarea") ?? $("#lv-next")).focus(); });
+  // What has been said and done in this visit, for the AI's advice.
+  const soFar = () => [...tasks.filter((z) => z.kind === "ask" && String(saved[z.id] ?? "").trim()).map((z) => `${z.title} ${first} said: ${saved[z.id]}`), ...steps.map((z, k) => (L.out[k] ? `${z.title}: ${resultLabel(L.out[k])}` : "")).filter(Boolean), ...stepWords(steps, L)].join("\n").slice(-1500);
   const askHelp = (q) => { q = String(q ?? "").trim(); if (!q) return $("#lv-ask").focus();
     const t = tasks[L.at], x = t.kind === "step" ? steps[t.i] : null, card = adviceFor(q, dirAll), m = { step: L.at, part: nav(t)?.at, q, card: card?.serious ? card : null };
     // No signal, or the AI is busy: today's guide and the built-in advice answer instead, and it says so.
@@ -456,7 +458,7 @@ export function livePage(app, ctx) {
     if (ctx.offline()) { plain(); return show(); }
     show(); announce("Asking the AI");
     // What has happened in this visit and the last few answers, so the AI builds on them instead of starting again.
-    const sofar = [...tasks.filter((z) => z.kind === "ask" && String(saved[z.id] ?? "").trim()).map((z) => `${z.title} ${first} said: ${saved[z.id]}`), ...steps.map((z, k) => (L.out[k] ? `${z.title}: ${resultLabel(L.out[k])}` : "")).filter(Boolean), ...stepWords(steps, L)].join("\n").slice(-1500);
+    const sofar = soFar();
     const earlier = help.filter((z) => z !== m && z.done).slice(-3).map((z) => `Q: ${z.q}\nA: ${z.data ? [z.data.why, ...z.data.askNow, ...z.data.doNow].join(" ") : z.text ?? ""}`).join("\n");
     api("/api/advise", { id: r.id, ask: true, sofar, earlier, text: q.slice(0, 600), step: [t.title, x?.say || x?.do].filter(Boolean).join(": ").slice(0, 160), topic: card?.id ?? "" })
       .then((a) => { m.done = true; if (a?.advice) m.data = a.advice; else plain(); }).catch(plain)
@@ -843,7 +845,7 @@ export function livePage(app, ctx) {
     if (ctx.offline() || !aiWorthAsking(text) || aiAsked.has(key)) return false;
     aiAsked.add(key); const n = ++aiSeq; // a newer save wins: an older answer that comes back late is dropped
     aiAdv = { text: text.slice(0, 300), loading: true };
-    api("/api/advise", { id: r.id, text: text.slice(0, 600), step: tasks[L.at]?.title ?? "", topic: a?.id ?? "" })
+    api("/api/advise", { id: r.id, sofar: soFar(), text: text.slice(0, 600), step: tasks[L.at]?.title ?? "", topic: a?.id ?? "" })
       .then((x) => { if (n !== aiSeq) return; aiAdv = x?.advice ? { text: aiAdv.text, data: x.advice } : null; if (x?.advice?.safeguarding) { L.red = { text: aiAdv.text, ai: x.advice }; store(); } drawAdv();
         if (x?.sparks?.length && !adv?.serious) dispatchEvent(new CustomEvent("muse-sparks", { detail: x.sparks })); // the muse's "go deeper" idea, from this same call (assistant.js)
         if (aiAdv) announce(aiAdv.data.safeguarding && !adv?.serious ? "AI suggestion under the task: it may be a safeguarding concern. You decide." : `AI suggestion ${inHelp() ? "in Help" : "under the task"}. Check it before you use it.`); })

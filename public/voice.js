@@ -45,8 +45,10 @@ export const FACE = {
   good: face("#bcd98f", "", DOTS, m("M16.500 29.500q7.500 6.500 15 0")),
   great: face("#8fce9b", "", "M14.500 21q2.500-3.500 5 0M28.500 21q2.500-3.500 5 0", '<path d="M15 28h18q-1.500 8.500-9 8.500T15 28z" fill="#fff"/>'),
 };
+// Words typed with their own quote marks around them: the marks come off, so the app's pair is the only one.
+export const bareQuote = (s) => String(s ?? "").trim().replace(/^["“]([^"“”]*)["”]$/, "$1").trim();
 export function feltLine(first, felt) {
-  const pick = FELT[felt?.pick] ?? "", words = String(felt?.words ?? "").trim();
+  const pick = FELT[felt?.pick] ?? "", words = bareQuote(felt?.words);
   if (!pick && !words) return "";
   const not = { declined: `${first} declined to say how today felt`, "not asked": `${first} was not asked how today felt`, "unable to answer": `${first} was unable to say how today felt` }[words.toLowerCase().replace(/[.!]$/, "")];
   if (not) return not; // a tap, never a quote or a rating

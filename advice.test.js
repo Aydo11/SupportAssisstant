@@ -172,3 +172,17 @@ test("a long late entry is checked all the way through, and an everyday one gets
   assert.equal(seriousIn(`${filler}Then Dee said she wants to end it all.`)?.id, "self-harm");
   assert.equal(seriousIn(""), null);
 });
+
+test("not wanting to live is caught however it is said, and ordinary talk stays quiet", () => {
+  for (const t of ["Some days I don't see the point in being here", "Alex doesnt see the point in living", "what's the point in living", "I can't go on", "I can't do this anymore", "I've had enough of life", "I just want to disappear", "I want to go to sleep and not wake up", "I've been cutting again", "I took some extra tablets last night", "thinking about killing myself", "I thought about hanging myself", "thought about jumping", "life isn't worth it"])
+    assert.equal(adviceFor(t)?.id, "self-harm", t);
+  for (const t of ["I don't feel safe here", "I hear voices telling me to do things"]) assert.equal(adviceFor(t)?.serious, true, t);
+  for (const t of ["I feel hopeless", "I'm a burden to everyone", "I gave my stuff away", "no reason to get up in the morning"]) { const a = adviceFor(t); assert.equal(a?.serious, false, t); assert.match(a.todo[0], /hurting themselves/, t); }
+  for (const t of ["I don't see the point in budgeting", "What's the point of going to the job centre", "Being here is better than my last place", "I can't do this form", "I can't go on the bus", "I had enough to eat", "I cut up some veg", "I've been cutting my hair", "I took my tablets", "My hours have been cut again", "I don't see the point of the form"])
+    assert.notEqual(adviceFor(t)?.serious, true, t);
+});
+
+test("an AI tip is never cut off in the middle of a word", () => {
+  const why = cleanAiAdvice({ why: `${"Kit said nights are the hardest part of the week. ".repeat(4)}Only Kit can say what it is like`, askNow: [], doNow: [] }).why;
+  assert.ok(why.length <= 200 && /[.…]$/.test(why), why);
+});

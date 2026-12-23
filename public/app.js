@@ -1873,9 +1873,11 @@ async function session(id, step = "") {
   drawEvids();
   liveWording(app);
   const drawWhen = () => {
-    if (v("#len") && !$("#tm0").value && !saved.tm0) { const t = $("#tm0"), len = v("#len"); if (![...t.options].some((o) => o.value === len)) t.add(new Option(`${len} min`, len)); t.value = len; // a 43-minute visit is 43 minutes, never asked again
+    if (v("#len") && (!$("#tm0").value && !saved.tm0 || saved.tm0auto && $("#tm0").value === saved.tm0auto && saved.tm0auto !== v("#len"))) { const t = $("#tm0"), len = v("#len"); if (![...t.options].some((o) => o.value === len)) t.add(new Option(`${len} min`, len)); t.value = saved.tm0auto = len; // a 43-minute visit is 43 minutes, never asked again
       $("#tm0").dispatchEvent(new Event("change", { bubbles: true })); } // time on the main risk = the whole length, until changed
-    $("#end").value = v("#start") && v("#len") ? endTime(v("#start"), v("#len")) : ""; $("#when-words").textContent = whenWords(v("#sdate") || sess.date, v("#start"), v("#len")); };
+    $("#end").value = v("#start") && v("#len") ? endTime(v("#start"), v("#len")) : "";
+    const tl = $("#tell"), said = tl?.value.replace(/^How long: \d+ minutes?, \d\d:\d\d to \d\d:\d\d/m, `How long: ${v("#len")} minutes, ${v("#start")} to ${v("#end")}`); // the drafted recap keeps the times the worker sets here
+    if (v("#end") && said !== tl?.value) { tl.value = said; tl.dispatchEvent(new Event("input", { bubbles: true })); } $("#when-words").textContent = whenWords(v("#sdate") || sess.date, v("#start"), v("#len")); };
   wirePickers(app, (id) => { if (id === "len") { saved.lenOk = true; saved.store(); } drawWhen(); }); // picking a length confirms it
   drawWhen();
   app.addEventListener("input", (e) => { if (/^q\d/.test(e.target.id)) drawQuotes(); }, { signal: app.pageOff?.signal });
@@ -1899,7 +1901,9 @@ async function session(id, step = "") {
     delete card.dataset.busy;
     if (!card.isConnected) return false;
     if (got.stale) { out.textContent = "Your recap changed while it was being read. Tap Write my note again to use the latest version."; return false; }
-    if (got.failed) { out.innerHTML = `<p class="recap-state">Try again. Your recap is saved.</p>${troubleHtml(got.error)}`; wireTrouble(out, { retry: () => $("#go").click(), box: app.querySelector("#tell") }); return false; }
+    if (got.failed) { out.innerHTML = `<p class="recap-state">Try again. Your recap is saved.</p>${troubleHtml(got.error)}`; wireTrouble(out, { retry: () => $("#go").click(), box: app.querySelector("#tell") });
+      out.querySelector("[data-typeit]")?.addEventListener("click", () => { saved.told = v("#tell").trim(); saved.store(); $("#wr-say").textContent = ""; drawLeft(); }); // the big button moves on to what is still needed, not back to the AI
+      return false; }
     const x = freeSteps({ ...got.x, answers: (got.x.answers ?? []).map((a) => ({ ...a, q: askedQs[a.q] })) }, [0, 1, 2].map((i) => [v(`#n${i}`), v(`#w${i}`), v(`#d${i}`)].filter(Boolean).join(" ")));
     const n = fillFromTell(app, x, { onDone: () => { drawWhen(); drawLeft(); } });
     drawWhen(); // the end time from the start and length, so it is never left [NOT GIVEN]

@@ -4,7 +4,7 @@
 // The word checks are the existing ones (aicore.js patternFlags: safeguarding words and the "Worth asking" signs);
 // ADVICE adds the topic words and plain-English advice. Pure functions: tested with node --test.
 import { patternFlags, SAFE_STEPS, HOME_TAKEN } from "./aicore.js";
-import { topicOf, cleanText } from "./guide.js";
+import { topicOf, cleanText, clip } from "./guide.js";
 import { fitting } from "./flows/safety-kit.js";
 import { esc } from "./flows/kit.js";
 
@@ -96,7 +96,7 @@ export const aiWorthAsking = (text) => String(text ?? "").trim().split(/\s+/).fi
 // number, a link or an email, is dropped. Who can help comes only from the directory. Returns null if nothing is left.
 export function cleanAiAdvice(out, names = [], max = 2) { // max: 3 when the worker asked for help
   const bad = (s) => cleanText(s, [], 1000).dropped > 0 || names.some((n) => n && s.toLowerCase().includes(String(n).toLowerCase()));
-  const line = (x) => String(x ?? "").replace(/\s+/g, " ").trim().slice(0, 200);
+  const line = (x) => clip(x, 200);
   const lines = (a) => (Array.isArray(a) ? a : []).map(line).filter((x) => x && !bad(x)).slice(0, max);
   const why = line(out?.why), res = { why: why && !bad(why) ? why : "", askNow: lines(out?.askNow), doNow: lines(out?.doNow), safeguarding: out?.safeguarding === true }, ifNot = line(out?.ifNot);
   if (ifNot && !bad(ifNot)) res.ifNot = ifNot;

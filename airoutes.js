@@ -267,7 +267,7 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
       // Asked for help: what happened so far in this visit and the last questions go too, so the next answer builds on them.
       if (stuck) try { out = await ask("STUCK", `${context(r)}\n${focusLine({ prep: state(r.id).prep }) || "TODAY'S FOCUS: none chosen"}\nSESSION STEP: ${String(b.step ?? "").slice(0, 160)}\nTHIS VISIT SO FAR:\n${String(b.sofar ?? "").slice(0, 1500) || "nothing yet"}\nEARLIER QUESTIONS:\n${String(b.earlier ?? "").slice(-1500) || "none"}\nTHE WORKER ASKS:\n${text}`); }
       catch (e) { log(who, "advice", what, "failed", r.id); throw e; }
-      else try { out = await ask("ADVISE", `${context(r)}\n${focusLine({ prep: state(r.id).prep }) || "TODAY'S FOCUS: none chosen"}\nSESSION STEP: ${String(b.step ?? "").slice(0, 160)}\nINSTANT CARD TOPIC: ${String(b.topic || "none").slice(0, 40)}\nSAVED IN THE SESSION:\n${text}`); }
+      else try { out = await ask("ADVISE", `${context(r)}\n${focusLine({ prep: state(r.id).prep }) || "TODAY'S FOCUS: none chosen"}\nSESSION STEP: ${String(b.step ?? "").slice(0, 160)}\nINSTANT CARD TOPIC: ${String(b.topic || "none").slice(0, 40)}\nTHIS VISIT SO FAR:\n${String(b.sofar ?? "").slice(-1500) || "nothing yet"}\nSAVED IN THE SESSION:\n${text}`); }
       catch (e) { log(who, "advice", what, "failed", r.id); throw e; }
       const advice = cleanAiAdvice(out, (store._services ?? []).map((s) => s.name), stuck ? 3 : 2);
       log(who, "advice", `${what}${advice?.safeguarding ? ", AI says may be safeguarding" : ""}`, advice ? "AI suggestion shown" : "nothing usable", r.id);

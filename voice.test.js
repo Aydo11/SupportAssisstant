@@ -131,3 +131,7 @@ test("reading back never starts with who picked the focus", () => {
   const note = { sections: [{ heading: "What we did", text: "Focus: Money. Picked from the plan and risks (their goal); Jo kept it. We rang the council together." }] };
   assert.equal(readBack(note, [], { first: "Kim" })[0].text, "We rang the council together.");
 });
+
+test("words typed with their own quote marks get one pair, not two", () => {
+  assert.equal(feltLine("Kit", { words: '"Lighter than when you came in"' }), 'Kit said today felt: "Lighter than when you came in"');
+});

@@ -83,3 +83,10 @@ test("the recap keeps what they did themselves, their room and a refused next st
   assert.equal(p.sgnote, "Bruise on arm"); // the concern's words still reach the write-up
   assert.ok(p.liveSuggest.barriers.some((b) => /Too upset today/.test(b)));
 });
+
+test("the recap never says no worries when what was said reads like one, and quotes once", () => {
+  const r = liveRecap({ steps: [{ title: "Mental health" }], tasks: [{ id: "sg", kind: "safe" }], first: "Alex", live: { did: { 0: { 0: "Alex said: \"Some days I don't see the point in being here.\"" } }, more: { sg: { s: "done" } }, well: "\"My sister rang on Sunday.\"" } });
+  assert.doesNotMatch(r, /no worries/);
+  assert.match(r, /Safeguarding: something said today may be a worry\. Say who you told, and when\./);
+  assert.match(r, /“My sister rang on Sunday\.”/);
+});

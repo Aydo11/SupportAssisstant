@@ -3,6 +3,7 @@
 // for a suggested next step. Nothing is saved without the worker's OK; AI changes go through the same checks as Ask AI.
 import { complianceChecklist, agreedSteps, signProblem, draftBlanks } from "./timeline.js";
 import { aiWorking, aiTrouble } from "./working.js";
+import { adviceFor } from "./advice.js";
 
 // Outcome that cannot be checked: empty, or only says talk happened or might help.
 export const vagueOutcome = (t = "") => !String(t).trim() || /\b(discuss(ed)?|explain(ed)?|encourag(ed|e)|could (help|improve)|might|talked|advised|signposted)\b/i.test(t) && !/\d/.test(t);
@@ -25,12 +26,15 @@ export function gatherProblems(d, flags = [], name = "the resident") {
   // Flags on the same words (a pattern one and an AI one on "scared") are one item: one answer clears them all.
   // A wellbeing check (low mood, no sign of harm) asks what was done and about crisis numbers; any safeguarding flag on the same words asks who was told.
   const sgFlags = open.filter((f) => f.type === "safeguarding" || f.type === "wellbeing"), byText = [];
-  // One line typed is one worry, shown whole. An AI flag on words inside that line joins it.
-  const low = (x) => String(x ?? "").toLowerCase(), hit = (g, f) => { const a = low(g.line || g.text || g.id), b = low(f.line || f.text || f.id); return a === b || (!f.line && !!f.text && !!g.line && (a.includes(b) || b.includes(a))); };
+  // One line typed is one worry, shown whole. An AI flag on words inside that line joins it. Lines about not wanting to live are one
+  // worry however often the note says it: one answer, with every line shown. Any other danger (someone hurting them) stays its own.
+  const life = (f) => f.type === "safeguarding" && adviceFor(f.line || f.text)?.id === "self-harm";
+  const low = (x) => String(x ?? "").toLowerCase(), hit = (g, f) => { const a = low(g.line || g.text || g.id), b = low(f.line || f.text || f.id); return a === b || (life(g) && life(f)) || (!f.line && !!f.text && !!g.line && (a.includes(b) || b.includes(a))); };
   for (const f of [...sgFlags].sort((a, b) => !!b.line - !!a.line)) { const g = byText.find((x) => hit(x[0], f)); if (g) g.push(f); else byText.push([f]); }
+  const also = ([f, ...rest]) => { const own = low(f.line || f.text), x = [...new Set(rest.filter(life).map((m) => m.line || m.text))].filter((s) => !own.includes(low(s))); return x.length ? ` Also in the note: ${x.map((s) => `"${short(s, 100)}"`).join(", ")}.` : ""; };
   for (const [f, ...more] of byText) { const worry = [f, ...more].some((m) => m.type === "safeguarding");
     add(0, { ...flagItem(f), ...(more.length && { members: [f, ...more].map((m) => ({ flagId: m.id })) }), act: "ask", answer: "safeguarding", kind: "", fix: "",
-    what: f.text ? `"${short(f.line || f.text, 160)}": ${[...new Set([f, ...more].map((m) => m.reason.replace(/^\[Mock\]\s*/, "")))].join(" ")}` : f.reason,
+    what: f.text ? `"${short(f.line || f.text, 160)}": ${[...new Set([f, ...more].map((m) => m.reason.replace(/^\[Mock\]\s*/, "")))].join(" ")}${also([f, ...more])}` : f.reason,
     ...(worry ? { why: "Every worry must say who was told, and when. Your answer goes into the note's Safeguarding part.",
       worry: true, ask: `Who have you told, and when? Is ${name} safe now? If it isn't a concern, say why.`, hint: 'e.g. "Told Sam Patel (team manager) by phone at 15:10. They are staying with their sister tonight."', ...(sent && { sent }) }
       : { why: `The note should show how ${name}'s mood was checked. Your answer goes into the note's Safeguarding part.`,
@@ -224,7 +228,7 @@ export function fixList(host, { r, d, flags, post, esc, diff, reload }) {
     }
     const b = e.target.closest("[data-ai],[data-answer],[data-resolve],[data-sg],[data-sent]");
     if (!b || !b.closest("[data-k]")) return;
-    const x = find(b), li = b.closest("[data-k]");
+    const x = find(b), li = b.closest("[data-k]"), label = b.innerHTML;
     try {
       if (b.matches("[data-ai]")) return review(x.members ?? [x], li.querySelector(".fix-do"));
       if (b.matches("[data-resolve]")) { for (const m of x.members ?? [x]) await post("/api/flags/resolve", { id: r.id, flagId: m.flagId }); tick(x); return reload(); }
@@ -233,7 +237,7 @@ export function fixList(host, { r, d, flags, post, esc, diff, reload }) {
       if (b.matches("[data-answer]")) {
         const text = li.querySelector("textarea").value.trim();
         if (!text) return li.querySelector("textarea").focus();
-        b.disabled = true;
+        b.disabled = true; b.textContent = "Adding it and checking the note…";
         for (const m of x.flagId ? x.members ?? [x] : []) await post("/api/flags/resolve", { id: r.id, flagId: m.flagId, note: x.answer === "safeguarding" ? text : "Answered on Check and sign" }); // first: the answer re-makes pattern flags
         await post("/api/draft/answer", { id: r.id, key: x.answer, text, ...(b.dataset.answer && { worry: b.dataset.answer }) });
         tick(x); return reload();
@@ -242,6 +246,6 @@ export function fixList(host, { r, d, flags, post, esc, diff, reload }) {
       b.disabled = true;
       await post("/api/suggested", { id: r.id, i: x.i, action: b.dataset.sg, text: v("t"), due: v("d"), who: v("w"), dateConfirmed: true });
       tick(x); reload();
-    } catch (err) { b.disabled = false; oops(li, err); }
+    } catch (err) { b.disabled = false; b.innerHTML = label; oops(li, err); }
   });
 }
