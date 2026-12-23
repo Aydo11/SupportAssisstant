@@ -2352,7 +2352,7 @@ async function signPart(id) {
   const r = find(id), d = r.draft;
   if (!d || !r.session) return void (host.innerHTML = "");
   delete host.dataset.stale;
-  if (d.auditStale) { host.innerHTML = `<div class="card muted" role="status">Your accepted fixes are in. Checking the whole note once…</div>`; try { await api("/api/edit/recheck", { id }); } catch (e) { return void (host.innerHTML = `<div class="alert" role="alert">${esc(e.message)}</div>`); } return signPart(id); }
+  if (d.auditStale) { host.innerHTML = `<div class="card muted" role="status">Your accepted fixes are in. Checking the whole note once…</div>`; try { await api("/api/edit/recheck", { id }); } catch (e) { host.innerHTML = `<div class="card"><div class="alert" role="alert"><b>Your fixes are saved, but not checked yet.</b> ${esc(aiTrouble(e))}</div><button type="button" class="btn" id="recheck">Check again</button></div>`; host.querySelector("#recheck").onclick = () => signPart(id); return; } return signPart(id); }
   const old = focusMoved(d, r.prep);
   if (old) return void (host.innerHTML = `<div class="card warn" role="status"><b>This note is about the old focus.</b><div>${esc(old)}</div></div>`);
   const dm = { ...d, checkMode: r.checkMode }, mustN = gatherProblems(dm, r.flags ?? [], first(r)).filter((x) => x.must).length; // the same list and rule the server holds
@@ -2396,7 +2396,7 @@ async function signPart(id) {
     ${timeField({ id: "nv-time", label: "Time", value: live[id]?.["nv-time"] || bookedVisit(r)?.time || visitTimes(r)[0].time, chips: visitTimes(r).map((x) => ({ label: x.label, time: x.time })) })}</details>` : ""}
   <div class="card"><label class="check"><input type="checkbox" id="ok"><span>I have read this note and the summary. They are accurate and only say what happened.</span></label></div>
   <div class="card left-card" id="sign-left" aria-live="polite"></div>
-  <div class="cta">${audit.rag === "RED" || nsp || mustN ? `<button type="button" class="btn ghost" id="to-sug">Show what needs fixing</button>` : ""}<button class="btn" id="approve" disabled>${waiting ? "Accept or remove the suggested next steps first" : audit.rag === "RED" ? "RED notes cannot be approved" : nsp || mustN ? "Fix the list at the top first" : "Approve and sign"}</button></div></div></section>`;
+  <div class="cta">${audit.rag === "RED" || nsp || mustN ? `<button type="button" class="btn ghost" id="to-sug">Show what needs fixing</button>` : ""}<button class="btn" id="approve" disabled>${waiting ? "Answer the suggested next steps first" : audit.rag === "RED" ? "RED notes cannot be approved" : nsp || mustN ? "Fix the list at the top first" : "Approve and sign"}</button></div></div></section>`;
   app.signState = { ...(app.signState ?? {}), blocked: audit.rag === "RED" || !!nsp || mustN > 0 };
   if (app.dataset.stage) { app.querySelector("#no-note") && (app.querySelector("#no-note").hidden = true); app.stepTo?.(app.dataset.stage); }
   // After a fix: draw this part again in place (no reload), so the list, score and Sign button are up to date.

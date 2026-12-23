@@ -55,7 +55,7 @@ export const GUIDES = [
   ] },
     steps: [
     "Before signing: under the full note, tap Show what needs fixing.",
-    "For each item tap Fix with AI, or Add it to type it yourself.",
+    "For each item tap Fix with AI, or type your answer and tap Add it.",
     "Tap Accept, Edit or Skip, then Done. When all is clear you see Ready to sign.",
     "After signing: open the resident, then Overview and To do.",
     "Under From the latest audit, tap Late entry, fill it in, then tap Add late entry.",

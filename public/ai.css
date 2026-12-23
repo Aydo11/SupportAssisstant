@@ -360,3 +360,7 @@ body:has(:is(.lv-more,.row-menu)[open]) :is(.asst-panel,.asst-fab){visibility:hi
   .asst-panel:not([data-size=big]) .asst-form{padding:6px 0}
   body.asst-open:not(:has(.asst-panel[data-size=big])) #app{padding-bottom:calc(42dvh + 40px)}
 }
+.fix-need:not(:empty){font-weight:600}.fix-do label{line-height:1.45}
+/* An empty answer box on the fix list has no AI button: it shows once there are words for it to work on. */
+.fix-row:has(textarea:placeholder-shown) .fix-do .ai-box-btn,.fix-add:has(textarea:placeholder-shown) .ai-box-btn{display:none}
+.fix-fold>.btn{margin:8px 0 4px}

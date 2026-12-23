@@ -486,7 +486,7 @@ export function sessionLeft(i = {}, steps = [], { goalsNeeded = false, now, mode
 export function signProblem(draft) {
   const facts = draft.checkMode === "facts";
   const waiting = (draft.suggested ?? []).filter((x) => x.status === "suggested");
-  if (waiting.length) return `Accept or remove each suggested next step first (${waiting.length} waiting).`;
+  if (waiting.length) return `Answer each suggested next step first (${waiting.length} waiting).`;
   const steps = nextStepProblem(agreedSteps(draft));
   if (steps) return steps;
   const gap = draft.input && "safeguarding" in draft.input && complianceGap(draft.input); // drafts from before the checklist are not held to it

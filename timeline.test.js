@@ -136,7 +136,7 @@ test("suggested next steps: an unconfirmed suggestion blocks signing; accepted o
   assert.deepEqual([sug[0].due, sug[0].dateSuggested], ["2026-12-14", false]);
   assert.deepEqual([sug[1].due, sug[1].dateSuggested], ["2026-12-17", true]);
   const draft = { input: { nextSteps: [], summary: "word ".repeat(50) }, note: { rmsDetails: "word ".repeat(350) }, suggested: sug };
-  assert.match(signProblem(draft), /Accept or remove each suggested next step first \(2 waiting\)/);
+  assert.match(signProblem(draft), /Answer each suggested next step first \(2 waiting\)/);
   sug[0].status = "accepted"; sug[1].status = "removed";
   assert.equal(signProblem(draft), "");
   assert.deepEqual(agreedSteps(draft), [{ text: "Chase the PIP form", due: "2026-12-14", who: "Jo" }]);

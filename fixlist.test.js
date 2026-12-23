@@ -28,8 +28,8 @@ test("fix list: one list, most important first, each with one kind of fix", () =
 test("fix list: a safeguarding must-fix is cleared by answering what it asks, never by AI rewording", () => {
   const sg = gatherProblems(draft(), FLAGS, "Robin")[0];
   assert.deepEqual([sg.key, sg.act, sg.answer, sg.flagId, sg.must], ["s1", "ask", "safeguarding", "s1", true]);
-  assert.match(sg.ask, /Who have you told, and when\? Is Robin safe now\?/);
-  assert.match(sg.ask, /What happens next, who checks on them, and does Robin know/);
+  assert.match(sg.ask, /Who did you tell, and when\? Is Robin safe now\?/);
+  assert.match(sg.ask, /What happens next, and who checks on them\? Does Robin know you told someone\?/);
   assert.equal(sg.sent, undefined);
   // A concern sent in the app on the session day can be counted with one tap.
   const concern = { id: "c9", noteId: "concern", source: "concern", type: "safeguarding", status: "open", by: "Jo Bloggs", at: "2026-12-13T15:10:00.000Z", text: "bruise" };
@@ -111,11 +111,11 @@ const ALEX = [flag("w1", "wellbeing", "nothing much still same as bast", "Alex s
 test("fix list: low mood asks what was done and about crisis numbers, not who was told", () => {
   const x = gatherProblems(draft(), ALEX, "Alex").find((x) => x.key === "w1");
   assert.deepEqual([x.act, x.answer, x.must], ["ask", "safeguarding", true]);
-  assert.match(x.ask, /What did you do about how Alex is feeling\? Did you check they know the crisis numbers\?/);
+  assert.match(x.ask, /What did you do about how Alex is feeling\? Do they know the crisis numbers\?/);
   assert.doesNotMatch(x.why, /who was told/);
   // the same words also caught as a real worry: the worry question wins
   const both = gatherProblems(draft(), [...ALEX, flag("s2", "safeguarding", "nothing much still same as bast")], "Alex").find((x) => x.key === "w1");
-  assert.match(both.ask, /Who have you told, and when\? Is Alex safe now\?/);
+  assert.match(both.ask, /Who did you tell, and when\? Is Alex safe now\?/);
   assert.equal(both.members.length, 2);
 });
 test("fix list: a mismatch is fixed in the note, not asked as a worry", () => {

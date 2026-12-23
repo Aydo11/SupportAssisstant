@@ -2477,13 +2477,14 @@ async function callRoute(me, route, body) {
 
 // The note check (score and RAG), run when the draft is written and again after each fix the worker accepts.
 const auditDraft = async (r, d) => {
+  const was = JSON.stringify(d.note);
   const audit = await ask("AUDIT", `${context(r)}\n\nDRAFT NOTE TO AUDIT:\n${JSON.stringify(d.note)}\nPROOF SAVED: ${[d.input.proof, ...(d.input.proofNames || [])].filter(Boolean).join("; ") || "none"}\nNEXT PLANNED SESSION (set by the app, on file): ${nextVisitDate(view(r), d.input.date || todayIso())}`);
   // How much the worker wrote, and how much after Elaborate, so an auditor can see both.
   audit.wordCounts = wordCounts(d.input, d.note);
   // Rule checks cap the AI's scores (scoreNote): no proof, no resident's words, [NOT GIVEN] parts, no next step. Any RMS-text problem makes it RED.
   const i = d.input;
   Object.assign(audit, scoreNote(audit, d.note.sections.map((x) => `${x.heading}: ${x.text}`).join("\n"), { words: String(i.words || "").trim(), proof: [i.proof, ...(i.proofNames || [])].filter(Boolean).join("; "), steps: [...(i.nextSteps || []), ...(d.suggested || [])] }, d.rmsProblems ?? []));
-  d.auditStale = false;
+  d.auditStale = JSON.stringify(d.note) !== was; // a fix accepted while this check ran: the note still needs checking
   return (d.audit = audit);
 };
 const applyEdit = routes["POST /api/edit/apply"];
