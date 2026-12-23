@@ -138,13 +138,13 @@ export function carryAsks(i = {}, { first = "They", worker = "", nextSession = "
   const me = String(worker).split(" ")[0].toLowerCase(), words = (t) => (String(t).toLowerCase().match(/[a-z]{5,}/g) ?? []).filter((w) => !PLAIN.test(w));
   const planned = new Set(steps.flatMap((x) => words(x.text))), out = [];
   for (const l of i.stepResults ?? []) {
-    const title = String(l).match(UNFINISHED)?.[1]?.trim();
+    const title = String(l).match(UNFINISHED)?.[1]?.replace(/^one small step:\s*/i, "").trim().replace(/^./, (c) => c.toUpperCase());
     if (title && !words(title).some((w) => planned.has(w))) out.push({ prompt: "unfinished", basis: title, text: `Try again: ${title}`, who: worker ? `${first} and ${worker}` : first, due: nextSession });
   }
   const typed = typedWords(i), worry = i.safeguarding === "concern" ? String(i.safeguardingNote ?? "").trim() || "a concern was raised today" : worryLines(typed)[0], meds = typed.join("\n").split(/(?<=[.!?])\s+|\n+/).find((x) => NEW_MEDS.test(x));
   const soon = i.date && steps.some((x) => x.due && x.due <= addDays(i.date, 3) && me && String(x.who ?? "").toLowerCase().includes(me));
   const asks = out.slice(0, 2);
-  if (i.date && (worry || meds) && !soon) asks.push({ prompt: "check", basis: worry || meds, text: `Ring or visit ${first} to see how they are${meds ? ", and ask how the new medicine is going" : ""}`, who: worker, due: addDays(i.date, 2) });
+  if (i.date && (worry || meds) && !soon) asks.push({ prompt: "check", basis: worry || meds, why: worry && meds ? "A worry and new medicine today" : worry ? "There was a worry today" : "New medicine today", text: `Ring or visit ${first} to see how they are${meds ? ", and ask how the new medicine is going" : ""}`, who: worker, due: addDays(i.date, 2) });
   return asks.map((x) => was.find((w) => w.status !== "suggested" && w.prompt === x.prompt && w.basis === x.basis) ?? { ...x, dateSuggested: true, status: "suggested" });
 }
 
