@@ -4,6 +4,7 @@ import { TOPICS, topicOf } from "./guide.js";
 import { MAX_NEXT, canWriteNote, dayWords, addDays, typedWords } from "./timeline.js";
 import { strengthsQ, FELT, bareQuote } from "./voice.js";
 import { worryLines } from "./aicore.js";
+import { answered, cleanOthers, otherLine, OTHERS_HEAD } from "./sidebyside.js";
 import { hasGap, withoutGaps } from "./phrases.js"; // words tapped with a gap still in them are not a fact yet
 
 // The steps to follow: the Session guide's, or (no guide yet) from Get ready's focus, so the screen still works.
@@ -40,7 +41,8 @@ const opening = (q) => q?.forRisk === "Last time's next step" || /^Last time (yo
 // Today's focus: the step just before agreeing the next step (the main piece of work), or the only one.
 // A Write your own guide says which steps are today's focus: the last of them.
 export const focusStep = (steps) => { const k = steps.findLastIndex((x) => x?.stage === "focus"); return k >= 0 ? k : steps.length >= 3 ? steps.length - 2 : 0; };
-export function liveTasks(steps = [], questions = []) {
+// ours: what we said we would do (sidebyside.js promises), one screen: told to them and answered, like their own steps.
+export function liveTasks(steps = [], questions = [], ours = []) {
   const qs = questions.map((q, k) => ({ id: `q${k}`, kind: "ask", k, title: q?.text ?? String(q) }));
   const st = steps.map((x, i) => ({ id: `s${i}`, kind: "step", i, title: x.title, ...(x.stage && { stage: x.stage }), ...(i === focusStep(steps) && { required: true, focus: true }) }));
   let last = st.length > 1 ? st.pop() : null, head = st.length > 1 ? [st.shift()] : [];
@@ -48,7 +50,9 @@ export function liveTasks(steps = [], questions = []) {
   if (last && !last.focus && /next step/i.test(last.title)) last = null;
   if (last?.stage === "focus") { st.push(last); last = null; } // Write your own: a focus step stays with today's focus
   if (head[0] && !head[0].focus && /last time/i.test(head[0].title) && questions.some((q) => q?.forRisk === "Last time's next step" || /^Last time (you|we)\b/i.test(q?.text ?? ""))) head = [];
-  return [...head, ...qs.filter((t) => opening(questions[t.k])), ...qs.filter((t) => !opening(questions[t.k])), ...st,
+  const checkin = [...head, ...qs.filter((t) => opening(questions[t.k])), ...qs.filter((t) => !opening(questions[t.k]))];
+  if (ours.length) checkin.splice(1, 0, { id: "ours", kind: "promise", title: "What we said we would do", list: ours.map((x) => ({ i: x.i, text: x.text })) }); // second: how they are comes first
+  return [...checkin, ...st,
     { id: "sg", kind: "safe", title: "Safeguarding check", required: true }, ...(last ? [last] : [])];
 }
 // A task's outcome: { s: "done" | "not" | "no", why, at }, or null. A question with an answer (typed here or on Get ready)
@@ -58,6 +62,7 @@ export function taskOut(t, live = {}, draft = {}) {
   if (t.kind === "safe" && live.caps?.some((c) => c.k === "worry")) return { s: "done", worry: true };
   const o = t.kind === "step" ? live.out?.[t.i] : live.more?.[t.id];
   if (o) return o;
+  if (t.kind === "promise" && t.list.every((x) => answered(draft, x.i))) return { s: "done" };
   if (t.kind === "ask" && String(draft[t.id] ?? "").trim()) return { s: "done", answered: true };
   // The tap-first cards are done once their taps are in: a next step agreed; a face or how they seemed.
   if (t.kind === "agree" && (live.next ?? []).some((x) => String(x.text ?? "").trim())) return { s: "done" };
@@ -69,7 +74,8 @@ export function taskOut(t, live = {}, draft = {}) {
 export function keepTypedStep(live) {
   const a = live.agree ?? {}, text = String(a.text ?? "").trim();
   if (!text || hasGap(text) || (live.next ??= []).length >= MAX_NEXT) return false;
-  live.next.push({ text, who: a.who ?? "", due: a.due ?? "", idea: a.idea || "", ...(a.size && { size: a.size }) });
+  const owner = String(a.owner ?? "").trim();
+  live.next.push({ text, who: a.who === "Our service" && owner ? `${owner} (our service)` : a.who ?? "", due: a.due ?? "", idea: a.idea || "", ...(a.size && { size: a.size }), ...(a.barrier && { barrier: a.barrier }), ...(a.of && { of: a.of }) });
   live.agree = {};
   return true;
 }
@@ -141,7 +147,7 @@ export function carryAsks(i = {}, { first = "They", worker = "", nextSession = "
     const title = String(l).match(UNFINISHED)?.[1]?.replace(/^one small step:\s*/i, "").trim().replace(/^./, (c) => c.toUpperCase());
     if (title && !words(title).some((w) => planned.has(w))) out.push({ prompt: "unfinished", basis: title, text: `Try again: ${title}`, who: worker ? `${first} and ${worker}` : first, due: nextSession });
   }
-  const typed = typedWords(i), worry = i.safeguarding === "concern" ? String(i.safeguardingNote ?? "").trim() || "a concern was raised today" : worryLines(typed)[0], meds = typed.join("\n").split(/(?<=[.!?])\s+|\n+/).find((x) => NEW_MEDS.test(x));
+  const typed = [...typedWords(i), ...cleanOthers(i.others).map((o) => o.words)], worry = i.safeguarding === "concern" ? String(i.safeguardingNote ?? "").trim() || "a concern was raised today" : worryLines(typed)[0], meds = typed.join("\n").split(/(?<=[.!?])\s+|\n+/).find((x) => NEW_MEDS.test(x));
   const soon = i.date && steps.some((x) => x.due && x.due <= addDays(i.date, 3) && me && String(x.who ?? "").toLowerCase().includes(me));
   const asks = out.slice(0, 2);
   if (i.date && (worry || meds) && !soon) asks.push({ prompt: "check", basis: worry || meds, why: worry && meds ? "A worry and new medicine today" : worry ? "There was a worry today" : "New medicine today", text: `Ring or visit ${first} to see how they are${meds ? ", and ask how the new medicine is going" : ""}`, who: worker, due: addDays(i.date, 2) });
@@ -173,7 +179,7 @@ export const minutes = (from, to) => Math.max(1, Math.round((Date.parse(to) - Da
 const noNextLine = (live, first) => { const o = live.more?.agree; return (live.next ?? []).some((x) => String(x.text ?? "").trim()) || !["not", "no"].includes(o?.s) ? "" : `${o.s === "no" ? `${first} didn't want to agree a next step` : "No next step agreed today"}${o.why ? ` (${o.why})` : ""}`; };
 // Back to the visit and Finish again: a box still holding exactly what was filled last time (autoFill) is the app's, so it is filled afresh from
 // what the visit says now. A box the worker has changed is theirs. Boxes that belong together (a next step, who and when) go together.
-const FILLED = [["sum"], ["rdid"], ["outcome"], ["words", "wtrans"], ["well"], ["felt"], ["feltw"], ["presented"], [0, 1, 2].flatMap((i) => ["n", "w", "d", "i", "z"].map((k) => k + i))];
+const FILLED = [["sum"], ["rdid"], ["outcome"], ["words", "wtrans"], ["well"], ["felt"], ["feltw"], ["presented"], [0, 1, 2].flatMap((i) => ["n", "w", "d", "i", "z"].map((k) => k + i)), ["matters"], ["helped"]];
 const boxText = (x) => (Array.isArray(x) ? JSON.stringify(x) : String(x ?? "").trim());
 // "He sent the text himself", "Danny rang the GP": about them, so not something they said. "She rang me" could be theirs.
 export const aboutThem = (t, first = "") => new RegExp(`^(?:he|she${first ? `|${first.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}` : ""})\\b(?!['’]s\\s+(?:mum|dad))`, "i").test(String(t ?? "").trim()) && !/\b(?:I|I['’]\w+|me|my|mine|we|us|our)\b/i.test(t);
@@ -228,6 +234,9 @@ function fillFrom(draft, { steps, live, first, me, mode = "In Person", risk = ""
   if (noNext) patch.liveSuggest.barriers.push(noNext);
   // Agreed on the session screen (taps or typing): the same boxes typing fills, with who, when and whose idea.
   // A box still holding the app's own suggestion (nSuggested) is not the worker's: a step agreed later replaces it.
+  for (const k of ["matters", "helped"]) if (String(live.agreed?.[k] ?? "").trim() && !has(k)) patch[k] = live.agreed[k].trim(); // their words
+  const got = (live.next ?? []).filter((x) => x.barrier || x.of); // what got in the way, and the step it stopped: kept with the step it became
+  if (got.length) patch.barriers = { ...(draft.barriers ?? {}), ...Object.fromEntries(got.map((x) => [x.text.trim(), { why: x.barrier ?? "", of: x.of ?? "" }])) };
   const agreed = (live.next ?? []).filter((x) => String(x.text ?? "").trim()).slice(0, MAX_NEXT), rows = [...Array(MAX_NEXT).keys()];
   const typed = rows.some((i) => has(`n${i}`) && !(draft.nSuggested ?? []).includes(has(`n${i}`)));
   if (agreed.length && !typed) {
@@ -277,8 +286,12 @@ export function liveRecap({ steps = [], tasks = [], live = {}, draft = {}, first
   for (const l of stepWords(steps, live)) out.push(`What happened, ${l}`);
   if (undoneToday.length) out.push(`Not finished today: ${undoneToday.join("; ")}.`); // never under What we did
   if (t(draft.rdid) && !t(draft.rdid).startsWith(`${first} did on their own:`)) out.push(`What ${first} did themselves: ${t(draft.rdid).replace(/[.!?]+$/, "")}.`);
+  for (const p of tasks.filter((x) => x.kind === "promise").flatMap((x) => x.list)) { const s = draft[`fu-s${p.i}`], why = t(draft[`fu-r${p.i}`]); if (answered(draft, p.i)) out.push(`We said we would: ${t(p.text).replace(/[.!?]+$/, "")}. ${s === "done" ? `Done${t(draft[`fu-c${p.i}`]) ? `: ${t(draft[`fu-c${p.i}`]).replace(/[.!?]+$/, "")}` : ""}.` : s === "dropped" ? `Not needed now: ${why}.` : `Not done yet: ${why}. New date ${dayWords(draft[`fu-d${p.i}`])}.`}`); }
   for (const k of tasks.filter((x) => x.kind === "ask")) if (t(draft[k.id])) out.push(`Asked: ${k.title} Answer: ${t(draft[k.id])}`);
   for (const a of asksLeft(tasks, live)) out.push(a.s === "no" ? `${first} didn't want to answer: ${a.title}` : `Not asked today: ${a.title}`);
+  if (t(live.agreed?.matters)) out.push(`What matters to ${first}, in their words: ${q(live.agreed.matters)}`);
+  if (t(live.agreed?.helped)) out.push(`What would tell ${first} it helped: ${q(live.agreed.helped)}`);
+  for (const o of cleanOthers(draft.others)) out.push(`${OTHERS_HEAD}: ${otherLine(o)}`);
   if (caps("quote").length) out.push(`${first} said: ${caps("quote").map((c) => `${q(c.text)}${t(c.tr) ? ` (Translation: ${t(c.tr)})` : ""}`).join(" ")}`);
   if (t(live.well)) out.push(`Going well, in ${first}'s words: ${q(live.well)}`);
   if (live.felt?.pick) out.push(`How ${first} felt it went: ${FELT[live.felt.pick] ?? live.felt.pick}${t(live.felt.words) ? `, ${q(live.felt.words)}` : ""}.`);

@@ -14,6 +14,7 @@ import { SR, MIC } from "/mic.js";
 import { ukUtterance } from "/stt.js";
 import { goalsOf, MAX_NEXT } from "/timeline.js";
 import { todayFocus } from "/focus.js";
+import { LEVELS } from "/sidebyside.js"; // the same choice as on the worker's step (liveview.js)
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -43,7 +44,6 @@ const SAY = {
 };
 const IF_NOT = ["Ask when to call back", "Ask for a name to ask for", "Ask if there's a drop-in"];
 // How much guidance: anyone can change it at any time. Show me adds a short example and read-aloud; I'll try keeps it plain.
-const LEVELS = [["show", "Show me"], ["together", "Do it together"], ["try", "I'll try"]];
 // Each support area's muted accent (styles.css [data-area]): money, jobs, appointment preparation, wellbeing.
 // Private and wellbeing topics share "well", the quietest accent (DESIGN.md: sensitive areas stay discreet).
 const AREA = { budget: "money", bills: "money", essentials: "money", job: "jobs", digital: "jobs", housing: "jobs", "health-appt": "appt", documents: "appt", post: "appt", call: "appt",
@@ -64,7 +64,7 @@ const watchClips = () => (watchKit ??= fetch("/sw-files.json").then((r) => r.jso
 
 // host: the session screen's root. ctx: { L, saved, first, me, r, toast, services, onClose }
 export function openActivity(host, ctx) {
-  const { L, saved, first, me, r, toast } = ctx, store = () => saved.store(), meFirst = String(me || "Worker").split(" ")[0];
+  const { L, saved, first, me, r, toast, onGuidance } = ctx, store = () => saved.store(), meFirst = String(me || "Worker").split(" ")[0];
   const A = (L.act ??= { view: "choose", flows: [], data: {}, cards: [], by: "tenant" });
   A.cards ??= []; A.data ??= {}; A.flows ??= []; A.pause = ""; A.undo = null; A.sideOpen = false; // opens on the work, not on a sheet or pause from last time
   if (FLOWS[ctx.flow]) { A.flow = ctx.flow; A.passed = false; if (!A.flows.includes(ctx.flow)) A.flows.push(ctx.flow); A.view = "work"; } // from Watch and try
@@ -97,7 +97,7 @@ export function openActivity(host, ctx) {
   const pauseBox = () => `<section class="act-pause" role="region" aria-labelledby="act-pause-h"><span class="act-goal-art">${artFor(A.pause === "talk" ? "talk" : "calendar")}</span>
     <h1 id="act-pause-h" tabindex="-1">${A.pause === "talk" ? "Let's talk it through" : "Paused"}</h1>
     <p class="act-lead">${A.pause === "talk" ? "No screen work for now. Nothing goes down until you agree it." : "Take your time. Everything is kept just as it was."}</p>
-    <button type="button" class="btn" data-act="resume">Carry on</button></section>`;
+    <button type="button" class="btn" data-act="resume">Carry on</button>${onGuidance ? `<button type="button" class="btn ghost" data-act="guidance">Get guidance</button>` : ""}</section>`;
 
   const goalCard = (k, art, title, line, extra = "") => `<button type="button" class="act-goal" id="goal-${k}" data-act="${k === "own" ? "ownopen" : "flow"}" data-v="${k}"
       ${k === "own" ? `aria-expanded="${!!A.ownOpen}"` : `aria-pressed="${A.flow === k}"`}><span class="act-goal-art">${art}</span>
@@ -375,6 +375,7 @@ export function openActivity(host, ctx) {
     size: (v) => { A.size = +v; save(); },
     help: () => { A.helpOpen = !A.helpOpen; draw(); },
     pause: (v) => { A.pause = v; store(); draw(""); dlg.querySelector("#act-pause-h")?.focus(); },
+    guidance: () => onGuidance(),
     resume: () => { A.pause = ""; store(); draw(""); dlg.querySelector("#act-h")?.focus(); },
     hear: (v) => { const cap = dlg.querySelector("#act-cap"); speechSynthesis.cancel(); const u = ukUtterance(v);
       u.onend = () => { if (cap?.isConnected) cap.textContent = ""; }; speechSynthesis.speak(u); if (cap) cap.textContent = `Reading aloud: “${v}”`; },

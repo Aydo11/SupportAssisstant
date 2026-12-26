@@ -5,7 +5,7 @@
 // The session note's own headings, in order (prompts/system.md WRITE).
 const HEADS = ["About the visit", "Goal / risk", "What we did", "What came out of it", "What changed", "Proof", "Next step"];
 export function textSections(text = "") {
-  const re = new RegExp(`(?:^|\\s)(${HEADS.map((h) => h.replace("/", "\\/")).join("|")}):\\s`, "g"), hits = [...text.matchAll(re)];
+  const re = new RegExp(`(?:^|\\s)(${HEADS.map((h) => h.replace("/", "\\/")).join("|")}|What matters to [^:.]{1,40}|Someone else's view):\\s`, "g"), hits = [...text.matchAll(re)];
   const out = {};
   hits.forEach((m, i) => { out[m[1]] = text.slice(m.index + m[0].length, hits[i + 1]?.index ?? text.length).trim(); });
   return out;
