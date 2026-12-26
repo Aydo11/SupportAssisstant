@@ -98,7 +98,98 @@ def alarm():
             for o in g: o.hide_render = not (on and (f - 8) % 4 >= k)
     return pose, (0, .22, -.62), 4.3, -38
 
-pose, centre, width, tilt = {"alarm": alarm}[NAME]()
+def ring(at, r, m, w=.035):  # a ring round the thing to look at, facing the front
+    o = tube("mark", [Vector(at) + Vector((math.cos(a * math.tau / 60), 0, math.sin(a * math.tau / 60))) * r for a in range(61)], [w] * 61, m, 14, 0); o.visible_shadow = False; return o
+def show(g, on):
+    for o in [g, *g.children]: o.hide_render = not on
+def room(floor=True):
+    box("wall", (-2.05, .3, 0), (2.05, .46, 3.02), WALL, .06)
+    if floor: box("floor", (-2.05, -1.0, -.14), (2.05, .46, .02), mat("floor", "#a77c55", "#c0946a", 3, .1, .6, stretch=(.6, 6, 1)), .04); box("skirting", (-2.0, .2, 0), (2.0, .32, .3), TRIM, .04)
+
+def radiator():
+    lights(.72); room(); D = Vector((-1.25, -.28, 0)); BLUE = shiny(mat("blue", "#2f7fb8", rough=.5), glow=.3)
+    panel = shiny(mat("panel", "#f3f1ec", rough=.35), coat=.25); bsdf = panel.node_tree.nodes["Principled BSDF"]; bsdf.inputs["Emission Color"].default_value = (*lin("#ff8a3c"), 1)
+    for i in range(15): box("rib", (-.42 + i * .155, -.12, .62), (-.42 + i * .155 + .165, .08, 1.98), panel, .05)
+    box("top", (-.44, -.10, 1.92), (1.93, .12, 2.04), panel, .04); box("low", (-.44, -.10, .56), (1.93, .10, .68), panel, .04)
+    for i in range(22): box("slot", (-.33 + i * .1, -.05, 2.03), (-.33 + i * .1 + .05, .07, 2.05), GREY, .01)
+    for x in (.0, 1.5): box("foot", (x, .05, .8), (x + .12, .32, 1.0), GREY, .02)
+    CHROME = shiny(mat("chrome", "#d5d8da", rough=.18), metal=1)
+    tube("pipe", [D + Vector((0, 0, z * .1)) for z in range(0, 8)], [.075] * 8, CHROME, 24, 0); lathe("collar", [(1e-4, .02), (.17, .02), (.17, .06), (.08, .10)], CHROME).location = D
+    body = lathe("valve", [(.09, .56), (.15, .58), (.15, .70), (.19, .72), (.19, .84), (.23, .86), (.23, .92), (1e-4, .92)], CHROME); body.location = D
+    tube("union", [D + Vector((x * .1, x * .022, .76)) for x in range(0, 10)], [.10] * 10, CHROME, 24, 0)
+    seat = lathe("seat", [(1e-4, .90), (.36, .90), (.40, .93), (.40, 1.03), (1e-4, 1.03)], TRIM); seat.location = D
+    mark = box("mark", (-.022, -.02, -.055), (.022, .02, .055), ORANGE, .01); mark.location = D + Vector((0, -.405, .975))
+    head = [lathe("head", [(1e-4, 1.04), (.415, 1.04), (.425, 1.06), (.425, 1.40), (.40, 1.43), (.385, 1.46), (.37, 1.86), (.33, 1.94), (.22, 1.98), (1e-4, 1.985)], WHITE, 96)]
+    for i in range(26): a = i * math.tau / 26; b = box("grip", (-.024, -.02, -.17), (.024, .02, .17), WHITE, .018); b.location = (math.cos(a) * .385, math.sin(a) * .385, 1.67); b.rotation_euler = (0, 0, a + math.pi / 2); head.append(b)
+    for n in range(6):
+        a = math.radians(-40 * n); head.append(words("012345"[n] if n else "0", .25, INK, (.424 * math.sin(a), -.424 * math.cos(a), 1.225), (math.radians(90), 0, a)))
+    dial = group("dial", *head); dial.location = D
+    look = ring(D + Vector((0, -.62, 1.4)), .74, ORANGE); flat = (Vector((1, 0, 0)), Vector((0, -1, 0)))
+    more = arrow("more", D + Vector((0, 0, 2.2)), .50, 185, 62, ORANGE, .055, flat); less = arrow("less", D + Vector((0, 0, 2.2)), .50, -5, 118, BLUE, .055, flat)
+    heat = []
+    for i in range(4):
+        x = -.05 + i * .53; o = tube("heat", [Vector((x + .07 * math.sin(k / 24 * math.tau * 1.1), -.02, k / 24 * .62)) for k in range(25)], [.040 * math.sin(math.pi * (k + 1) / 27) ** .5 for k in range(25)], ORANGE, 14, 0); o.visible_shadow = False; heat.append(o)
+    def pose(f):
+        v = 2 + span(f, 4, 9) - span(f, 15, 19); dial.rotation_euler.z = math.radians(40 * v)
+        show(look, f < 4); show(more, 4 <= f < 10); show(less, f >= 15); warm = span(f, 9, 14) - span(f, 15, 19); bsdf.inputs["Emission Strength"].default_value = .28 * warm
+        for i, o in enumerate(heat): up = min(1, max(0, warm * 1.5 - i % 2 * .3)); o.hide_render = up < .05; o.scale.z = max(.01, up); o.location.z = 2.14 + .05 * math.sin(f * 1.3 + i)
+    return pose, (0, -.2, 1.42), 4.3, 14
+
+def switch():
+    lights(.72); box("wall", (-2.05, .3, 0), (2.05, .46, 3.02), WALL, .06); case = shiny(mat("case", "#eceeec", rough=.4), coat=.15); black = mat("lever", "#2f3437", rough=.4); glow = shiny(mat("bulb", "#fff0c4", rough=.3), glow=1); glow_s = glow.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"]
+    box("case", (-1.92, -.12, .62), (.88, .34, 2.3), case, .09); box("deep", (-1.72, -.14, .98), (.68, -.10, 1.82), mat("deep", "#aeb6b4", rough=.7), .02)
+    flap = box("flap", (-1.2, -.02, 0), (1.2, .02, .52), mat("flap", "#7d8f93", rough=.25), .02); flap.location = (-.52, -.20, 2.10); flap.rotation_euler.x = math.radians(24)
+    levers = []
+    for i in range(6):
+        x = -1.62 + i * .385 + (.06 if i else 0); wd = .37 if i == 0 else .35; box("unit", (x, -.24, 1.03), (x + wd, -.10, 1.77), WHITE, .025); box("gap", (x + wd / 2 - .085, -.255, 1.21), (x + wd / 2 + .085, -.235, 1.59), GREY, .015)
+        l = box("lever", (-.065 if i else -.08, -.27, -.05), (.065 if i else .08, .03, .05), RED if i == 0 else black, .025); piv = group("piv", l); l.location = (0, -.12, 0); piv.location = (x + wd / 2, -.225, 1.40); piv.rotation_euler.x = math.radians(-38); levers.append(piv)
+    trip = levers[4]; T = trip.location.copy()
+    box("plate", (1.28, .22, 2.32), (1.62, .32, 2.66), TRIM, .04); tube("arm", [Vector((1.45, .2 - .4 * math.sin(k / 12 * 1.57), 2.49 + .0 * k)) for k in range(13)], [.03] * 13, GREY, 14, 0)
+    shade = lathe("shade", [(.12, .20), (.16, .20), (.42, -.28), (.40, -.28), (.14, .18)], mat("shade", "#c8a15a", rough=.6)); shade.location = (1.45, -.2, 2.38); bulb = ball("bulb", .15, glow, (1.45, -.2, 2.08))
+    pool = bpy.data.lights.new("pool", "POINT"); pool.color = (1, .82, .5); pool.shadow_soft_size = .2; po = link(bpy.data.objects.new("pool", pool)); po.location = (1.45, -.45, 2.0)
+    look = ring(T + Vector((0, -.45, -.02)), .32, ORANGE); stop = ring(T + Vector((0, -.45, -.02)), .32, RED, .05)
+    H = hand(); way = Vector((-.34, .42, .84)).normalized(); H.rotation_mode = "QUATERNION"; H.rotation_quaternion = way.to_track_quat("Z", "Y") @ Matrix.Rotation(math.pi, 4, "Z").to_quaternion(); H.scale = (.86,) * 3
+    def pose(f):
+        up = span(f, 7, 10) - span(f, 15, 16.5); a = math.radians(38 - 76 * up); trip.rotation_euler.x = a
+        near = span(f, 3, 7) - span(f, 10, 14); tip = T + Vector((0, -.33 * math.cos(a), -.33 * math.sin(a) - .075)); H.location = tip - way * (1 - near) * 3.6
+        for o in H.children: o.hide_render = near < .02
+        lit = 1 if 10 <= f < 16 else 0; glow_s.default_value = 5 * lit; pool.energy = 26 * lit; show(look, f < 4); show(stop, f >= 17)
+    return pose, (0, 0, 1.51), 4.3, 5
+
+def stoptap():
+    lights(.80); tiles = mat("tile", "#dfe7e2", "#e8eee9", 3, 0, .3); back = mat("back", "#e3d6bf", "#eadfcb", 3, .03, .8); wood = mat("wood", "#b98d61", "#cfa67a", 3, .1, .5, stretch=(.6, 6, 6)); CHROME = shiny(mat("chrome", "#d5d8da", rough=.15), metal=1)
+    COPPER = shiny(mat("copper", "#c9764a", rough=.28), metal=1); BRASS = shiny(mat("brass", "#d3a64a", rough=.25), metal=1); PLASTIC = mat("waste", "#f1f1ee", rough=.45); water = shiny(mat("water", "#8fd0ee", rough=.08), coat=.5, glow=.25)
+    box("tiles", (-2.05, .5, 2.0), (2.05, .64, 3.02), tiles, .05); box("backp", (-2.05, .5, 0), (2.05, .64, 2.05), back, .04); box("base", (-2.05, -.75, -.1), (2.05, .64, .06), back, .04)
+    for x in (-2.05, 1.93): box("side", (x, -.75, 0), (x + .12, .6, 1.98), TRIM, .03)
+    for a, b in ((-2.1, .02), (1.62, 2.1)): box("top", (a, -.85, 1.95), (b, .6, 2.1), wood, .04)
+    box("topb", (-.1, .28, 1.95), (1.7, .6, 2.1), wood, .02); box("sink", (.0, -.88, 1.42), (1.64, .3, 2.12), WHITE, .09); box("bowl", (.13, -.70, 2.10), (1.51, .18, 2.13), mat("bowl", "#c9d0cf", rough=.4), .02)
+    P = Vector((-1.02, .22, 0)); Q = lambda *p: [Vector(q) for q in p]
+    def pipe(name, pts, r, m, bend=.14):  # a pipe through these corners, bent gently at each one
+        out = [pts[0]]
+        for a, b, c in zip(pts, pts[1:], pts[2:]): u, w2 = b + (a - b).normalized() * bend, b + (c - b).normalized() * bend; out += [(1 - t) ** 2 * u + 2 * t * (1 - t) * b + t * t * w2 for t in (i / 8 for i in range(9))]
+        out.append(pts[-1]); fine = [a.lerp(b, k / 4) for a, b in zip(out, out[1:]) for k in range(4)] + [out[-1]]; return curve(name, fine, r, m)
+    def curve(name, pts, r, m):
+        c = bpy.data.curves.new(name, "CURVE"); c.dimensions = "3D"; c.bevel_depth = r; c.bevel_resolution = 8; c.use_fill_caps = True; sp = c.splines.new("POLY"); sp.points.add(len(pts) - 1)
+        for a, b in zip(sp.points, pts): a.co = (*b, 1)
+        sp.use_smooth = True; c.materials.append(m); return link(bpy.data.objects.new(name, c))
+    pipe("feed", Q((P.x, P.y, .05), (P.x, P.y, 1.62), (-.18, P.y + .1, 1.62), (-.18, P.y + .1, 1.95)), .075, COPPER); pipe("waste", Q((.82, -.1, 1.45), (.82, -.1, .72), (1.28, -.1, .72), (1.28, -.1, 1.02), (1.28, .5, 1.02)), .115, PLASTIC, .16)
+    for z in (1.36, .98): nut = lathe("nut", [(1e-4, z), (.155, z), (.165, z + .02), (.165, z + .11), (.155, z + .13), (1e-4, z + .13)], PLASTIC, 40); nut.location = (.82, -.1, 0)
+    tapb = lathe("foot", [(1e-4, 2.09), (.17, 2.09), (.17, 2.13), (.10, 2.17), (.075, 2.30), (.05, 2.32)], CHROME); tapb.location = (.82, .42, 0)
+    curve("spout", [Vector((.82, .42 - .36 * (1 - math.cos(t)), 2.62 + .20 * math.sin(t))) if t else Vector((.82, .42, 2.25)) for t in [0] + [i / 16 * math.pi for i in range(1, 17)]] + [Vector((.82, -.30, 2.52))], .055, CHROME); knob = ball("knob", .09, CHROME, (1.02, .42, 2.24)); pipe("lever", Q((.86, .42, 2.24), (1.22, .40, 2.27)), .028, CHROME)
+    S = P + Vector((0, 0, .86)); barrel = lathe("barrel", [(1e-4, -.30), (.13, -.30), (.14, -.28), (.14, -.19), (.11, -.17), (.15, -.10), (.165, 0), (.15, .10), (.11, .17), (.14, .19), (.14, .28), (.13, .30), (1e-4, .30)], BRASS); barrel.location = S
+    stem = lathe("stem", [(.12, 0), (.12, .22), (.15, .23), (.15, .33), (.09, .35), (.055, .37), (.055, .60), (1e-4, .60)], BRASS, 40); stem.location = S; stem.rotation_euler.x = math.radians(90)
+    bar = lathe("bar", [(1e-4, -.40), (.05, -.395), (.085, -.36), (.092, -.31), (.066, -.24), (.055, -.12), (.075, 0), (.055, .12), (.066, .24), (.092, .31), (.085, .36), (.05, .395), (1e-4, .40)], BRASS, 40); bar.rotation_euler.y = math.radians(90)
+    hub = lathe("hub", [(1e-4, -.09), (.10, -.09), (.115, -.07), (.115, .07), (.10, .09), (1e-4, .09)], BRASS, 40); hub.rotation_euler.x = math.radians(90); handle = group("handle", bar, hub); handle.location = S + Vector((0, -.62, 0))
+    bottle = lathe("bottle", [(1e-4, 0), (.15, 0), (.17, .03), (.17, .42), (.15, .50), (.06, .56), (.06, .66), (.075, .66), (.075, .75), (1e-4, .75)], mat("bottle", "#5f9f8c", rough=.35)); bottle.location = (-1.72, -.1, .06)
+    look = ring(S + Vector((0, -.8, 0)), .58, ORANGE, .04); turn = arrow("turn", S + Vector((0, -.85, 0)), .60, 160, -70, ORANGE, .06); tick = pipe("tick", Q((S.x + .50, -.9, S.z + .52), (S.x + .62, -.9, S.z + .38), (S.x + .92, -.9, S.z + .78)), .055, GREEN, .02)
+    flow = tube("flow", [Vector((0, 0, -k / 20)) for k in range(21)], [.085 + .008 * math.sin(k * .9) for k in range(21)], water, 20, .05); flow.location = (.82, -.30, 2.52); drops = [ball("drop", .04, water, (.82, -.30, z), (1, 1, 1.35)) for z in (2.42, 2.25)]
+    def pose(f):
+        on = 1 - .82 * span(f, 5, 11) - .18 * span(f, 14, 15.5); handle.rotation_euler.y = math.radians(25 + 335 * span(f, 4, 11))  # clockwise as you face it
+        show(look, f < 4); show(turn, 4 <= f < 12); show(tick, f >= 16); flow.hide_render = on < .02; flow.scale = (max(.01, on), max(.01, on), .41)
+        for i, d in enumerate(drops): d.hide_render = f not in ((15, 17), (16, 18))[i]
+    return pose, (0, -.1, 1.50), 4.3, 9
+
+pose, centre, width, tilt = {"alarm": alarm, "radiator": radiator, "switch": switch, "stoptap": stoptap}[NAME]()
 aim(centre, width, tilt); sc.render.resolution_x, sc.render.resolution_y = FW, FH
 sheet = np.zeros((FH * ROWS, FW * COLS, 4), np.float32); part = os.path.join(OUT, f"_{NAME}.png")
 for f in TRY or range(N):
