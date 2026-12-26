@@ -284,7 +284,7 @@ export function openWorld(root, host) {
       if (m.tw) { const w = m.tw / 2 + 4, mid = Math.max(w, Math.min(vw - w, x)), top = away ? y - 24 : y - m.h / 2 - 58; let t = top; if (!isHot) m.b.classList.toggle("is-under", taken.some(([a, b, c1]) => Math.abs(a - mid) < w + b && Math.abs(c1 - t) < 46)); if (away) for (const [a, b, c1] of taken) if (Math.abs(a - mid) < w + b && Math.abs(c1 - t) < 52) t = t < c1 - 16 && c1 > 116 ? c1 - 52 : c1 + 52; y += t - top; if (isHot) { m.b.classList.remove("is-under"); taken.push([mid, w, t]); } }
       const key = `${Math.round(x * dpr)},${Math.round(y * dpr)},${m.tw}`; if (key === m.seenAt) continue; m.seenAt = key;
       m.b.style.transform = `translate(${Math.round((x - (away ? 22 : m.w / 2)) * dpr) / dpr}px,${Math.round((y - (away ? 22 : m.h / 2)) * dpr) / dpr}px)`;
-      const hw = (m.tw || 0) / 2 + 6, dx = Math.max(hw - x, Math.min(0, vw - hw - x)), high = y - m.h / 2 - 54 < roof; m.tag.style.left = `calc(50% + ${Math.round(x < hw ? hw - x : dx)}px)`; m.b.classList.toggle("is-low", high);
+      const hw = (m.tw || 0) / 2 + 6, dx = Math.max(hw - x, Math.min(0, vw - hw - x)), high = y - m.h / 2 - 54 < (Math.abs(x - vw / 2) < sign.offsetWidth / 2 + hw ? roof : 0); m.tag.style.left = `calc(50% + ${Math.round(x < hw ? hw - x : dx)}px)`; m.b.classList.toggle("is-low", high);
     }
     if (!me.hidden) { const [x, y] = who.hide && me.car ? [upStreet(me.car.x + 30, 42)[0], upStreet(me.car.x + 30, 42)[1] - 34] : up(who.x, who.y), h = me.offsetWidth / 2 + 8; me.style.transform = `translate(${Math.round(Math.max(h, Math.min(vw - h, x * c + ox / dpr)))}px,${Math.round(Math.max(me.offsetHeight + 8 + (sign.hidden ? 0 : sign.offsetHeight + 12), (y - (who.sit ? 40 : 48)) * c + oy / dpr))}px)`; }
   }
