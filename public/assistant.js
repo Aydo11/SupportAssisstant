@@ -601,7 +601,9 @@ export function floatingAssistant({ canUse, findResident, pageOnly = () => false
     // Talk and Note: its own big button is on the screen, and the window would cover the note, so it opens on a tap.
     const talk = document.querySelector(".lv-talk");
     if (talk && auto && !panel.hidden) return close({ user: false });
-    if (panel.hidden && !talk && asstAuto({ page: where().page, resident: where().r, minDay: localStorage.getItem(minKey()), today: day(), phone: TABBAR.matches, pref: localStorage.getItem("asstPhone") })) { size = "small"; open({ focus: false }); }
+    // It opens by itself only beside the page, never over its buttons.
+    const main = document.querySelector("main#app"), room = TABBAR.matches || !main || innerWidth - Math.max(...[...main.children].map((x) => x.getBoundingClientRect().right), 0) > 400;
+    if (panel.hidden && !talk && room && asstAuto({ page: where().page, resident: where().r, minDay: localStorage.getItem(minKey()), today: day(), phone: TABBAR.matches, pref: localStorage.getItem("asstPhone") })) { size = "small"; open({ focus: false }); }
     else layout();
   };
   addEventListener("hashchange", () => { box = null; sync(); muse.newPage(); });

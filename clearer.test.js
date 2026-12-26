@@ -62,7 +62,7 @@ test("the welcome card and Today count visits due and notes the same way", () =>
   ];
   const day = dayCounts(residents, today, "worker", "Jo Bloggs");
   const tiles = Object.fromEntries(welcomeSummary("worker", { residents, me: "Jo Bloggs", today }).tiles.map((t) => [t.label, t.n]));
-  assert.equal(tiles["Visits due today"], day.due.length);
+  assert.equal(tiles["People to see today"], day.due.length + day.late.length);
   assert.equal(tiles.Overdue, day.late.length);
   assert.equal(tiles["Notes to write or sign"], day.notes.length);
   assert.deepEqual([day.due.length, day.late.length, day.notes.length], [1, 1, 1]);

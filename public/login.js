@@ -108,6 +108,8 @@ export function welcome(text, summary) {
     out.then(() => { el.remove(); done(); });
   };
   const key = (e) => {
+    // Tab goes round the card's own buttons: the page behind (and the AI window, added later) can't take the keyboard.
+    if (e.key === "Tab") { const all = [...el.querySelectorAll("[data-go]:not([hidden])")], i = all.indexOf(document.activeElement); e.preventDefault(); return all.at((i + (e.shiftKey ? -1 : 1)) % all.length).focus(); }
     if (e.key === "Escape" || (e.key === "Enter" && !e.target.closest?.("a,button"))) { e.preventDefault(); leave(); } // Enter on a button presses that button
   };
   addEventListener("keydown", key, true);

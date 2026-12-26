@@ -417,6 +417,12 @@ const answerLines = (ctx) => [...ctx.matchAll(/^\[(\w+)\.(\w+)\] [^.]+\. (.+?): 
 const flaggedOf = (ctx) => (ctx.match(/^FLAGGED: (.*)$/m)?.[1] ?? "").split(", ").filter(Boolean).map((x) => x.split(" = "));
 // Missed visits and short contacts since the last session: the mock asks about them first, as the prompt says.
 const sincePrep = (ctx, p) => { const q = ctx.match(/^SINCE LAST SESSION .*?e\.g\. "(.*?)"\):$/m)?.[1]; return q ? { ...p, questions: [{ text: q, forRisk: "Since last time" }, ...p.questions] } : p; };
+const ownPrep = (ctx) => {
+  const risks = ctx.match(/^RISK ASSESSMENT: (.*)$/m)?.[1] ?? "", who = ctx.match(/^RESIDENT: (\S+)/m)?.[1] ?? "";
+  if (!who || /money/i.test(risks)) return null;
+  const top = [...risks.matchAll(/([A-Z][^:.]*): (\d+)/g)].sort((a, b) => b[2] - a[2])[0], plain = who.normalize("NFD").replace(/[^A-Za-z]/g, "") || "They";
+  return chosenPrep(top ? `${plain.toUpperCase()} CHOSE TODAY'S FOCUS: "${top[1]}" (risk: ${top[1]} (${top[2]})). Highest risk on the file. Use it` : `${plain.toUpperCase()} CHOSE TODAY'S FOCUS: "Getting to know you". No risks on the file yet. Use it`);
+};
 const chosenPrep = (ctx) => {
   const m = ctx.match(/^([A-Z]+) CHOSE TODAY'S FOCUS: "(.*?)"(?: \(risk: (.*?)\))?\. (.*?)\. Use it/m);
   if (!m) return null;
@@ -486,7 +492,8 @@ const mocks = {
     gaps: ["Money (7) and mental health (6) have no signed risk management plan in the risk assessment."],
   }),
   // With a chosen focus the mock follows it, so --demo shows the choice carried through.
-  PREPARE: (ctx) => sincePrep(ctx, chosenPrep(ctx) ?? ({
+  // The sample below is Alex's: anyone whose file has no money risk gets one about their own top risk instead.
+  PREPARE: (ctx) => sincePrep(ctx, chosenPrep(ctx) ?? ownPrep(ctx) ?? ({
     proofToCollect: ["Rent statement or payment screenshot showing this week's rent went out"],
     whereNow: "Week 6. Budget written last week; the open next step is to check it lasted the week.",
     plannedOutcome: "Rent paid on time by Fri, with the payment screenshot saved to Proofs; Alex keeps to the budget for a second week.",

@@ -60,7 +60,7 @@ export function welcomeSummary(role, { residents = [], me = "", today, plans = {
   const urgent = byUrgency(items).find((x) => x.level === 0), top = urgent ? { text: `${urgent.kind} for ${urgent.r.name}.`, href: urgent.href } : null;
   if (role === "worker") {
     const visit = day.late[0] ?? day.due[0]; // the same lists and numbers as the Today page
-    return { tiles: [{ n: day.due.length, label: "Visits due today" }, { n: day.late.length, label: "Overdue" },
+    return { tiles: [{ n: new Set([...day.late, ...day.due]).size, label: "People to see today" }, { n: day.late.length, label: "Overdue" },
       { n: day.notes.length, label: "Notes to write or sign" }, { n: kinds("Welfare checks due"), label: "Welfare checks due" }],
       top: top ?? (visit ? { text: `Visit ${visit.name}.`, href: `#/residents/${visit.id}` } : null) };
   }

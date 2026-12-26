@@ -365,10 +365,10 @@ function progress(r) {
   const risks = [...r.risks].sort((a, b) => b.score - a.score);
   const goals = [...(r.goals ?? [])].sort((a, b) => (r.risks.find((k) => k.name === b.risk)?.score ?? 0) - (r.risks.find((k) => k.name === a.risk)?.score ?? 0));
   return `<div class="card"><h2>Risk batteries</h2><div class="muted">Each risk as a battery: high risk = low battery. Starting point from move-in, now from the latest forms.</div>
-    <table class="tbl"><tr><th>Risk</th><th>At move-in</th><th>Now</th><th>Change</th></tr>${risks.map((k) => {
+    <div class="scroll"><table class="tbl"><tr><th>Risk</th><th>At move-in</th><th>Now</th><th>Change</th></tr>${risks.map((k) => {
       const was = start.find((s) => s.name === k.name), diff = was ? battery(k.score) - battery(was.score) : null;
       return `<tr><td>${esc(k.name)} <span class="muted">${k.score}/10</span></td><td>${was ? batt(was.score) : "–"}</td><td>${batt(k.score)}</td><td>${diff == null ? "New" : diff > 0 ? `<b class="good">Up ${diff}</b>` : diff < 0 ? `<b class="bad">Down ${-diff}</b>` : "No change"}</td></tr>`;
-    }).join("")}</table></div>
+    }).join("")}</table></div></div>
   <div class="card"><h2>Quarters</h2><div class="muted">A review every 3 months from move-in. Open one to see it, or to do it once it is due.</div><div class="quarters">${reviewQuarters(r, today).map((q) => {
       const c = contactCounts(r, q.start, q.end), now = q.end >= today;
       const st = { "signed off": `<span class="good">Review signed off</span>`, "waiting for sign-off": "Review signed, waiting for sign-off", overdue: `<b class="bad">Review overdue</b>`, due: "<b>Review due</b>", "not yet": "" }[q.status];
@@ -2058,11 +2058,14 @@ async function session(id, step = "") {
     const open = new Set(gaps.map((x) => x.key)), rows = [...seen.values()].filter((x) => asked.has(x.key) || editing.has(x.key));
     const rowHtml = (x) => { if (!open.has(x.key)) return editing.has(x.key)
         ? `<li class="gap-q gap-edit" data-key="${x.key}"><div><b>✓ ${esc(x.ask)}</b></div>${GAP_UI[x.key]?.() ?? ""}<div class="row"><button type="button" class="gap-go" data-gap-go="${x.part}" data-gap-key="${x.key}">Go to the box</button><button type="button" class="btn sm" data-gap-done="${x.key}">Done</button></div></li>`
-        : `<li class="ok">✓ <s>${esc(x.ask)}</s> <button type="button" class="gap-go gap-change" data-gap-edit="${x.key}" aria-label="Change: ${esc(x.ask)}">Change</button></li>`;
+        : `<li class="ok" data-key="${x.key}">✓ <s>${esc(x.ask)}</s> <button type="button" class="gap-go gap-change" data-gap-edit="${x.key}" aria-label="Change: ${esc(x.ask)}">Change</button></li>`;
       const ask = gaps.find((g) => g.key === x.key).ask, ui = GAP_UI[x.key]?.() ?? "";
-      return `<li class="gap-q"><button type="button" class="gap-ask" data-gap-go="${x.part}" data-gap-key="${x.key}"><b>${esc(ask)}</b><span class="muted"> Go to the box</span></button>${ui}</li>`; };
+      return `<li class="gap-q" data-key="${x.key}"><button type="button" class="gap-ask" data-gap-go="${x.part}" data-gap-key="${x.key}"><b>${esc(ask)}</b><span class="muted"> Go to the box</span></button>${ui}</li>`; };
     // The questions sit in their own section, most important first; the card at the top only says where they are.
+    // Drawing the questions again must not lose a keyboard user's place: focus goes back to the same button in the same question.
+    const was = document.activeElement, li = was?.closest?.(".wg-asks [data-key]"), can = "button,input,select,textarea,a[href]", nth = li ? [...li.querySelectorAll(can)].indexOf(was) : -1;
     if (!typingIn) GROUPS.forEach(([, ks], g) => { const host = secEl(g).querySelector(".wg-asks"); host.innerHTML = rows.filter((x) => ks.includes(x.part)).map(rowHtml).join(""); wireMics(host, toast); });
+    if (li && !li.isConnected) { const els = [...(app.querySelector(`.wg-asks [data-key="${CSS.escape(li.dataset.key)}"]`)?.querySelectorAll(can) ?? [])]; (els[nth] ?? els.at(-1))?.focus({ preventScroll: true }); }
     const where = [...new Set([...asked].map((k) => GROUPS[groupOf[seen.get(k).part]][0]))].join(" and ");
     $("#left").innerHTML = left.length ? `<div class="label">What's still needed <span class="count">${left.length}</span></div><div class="muted">${asked.size > 1 ? "The next 2 questions are" : "The next question is"} in <b>${esc(where)}</b> below${left.length > asked.size ? `, then ${left.length - asked.size} more` : ""}. Answer there, or tap a question to go to its box.</div>`
       : `<div class="good">✓ Everything needed is here. Tap Write my note.</div>`;
@@ -3395,6 +3398,8 @@ async function route() {
   dispatchEvent(new Event("routed")); // the page is drawn: walkthroughs and the Stuck? button (walk.js) wait for this
 }
 addEventListener("hashchange", () => document.body.classList.contains("signed-out") || route());
+// The browser's Back closes a pop-up with the page it was on. (Browsers without this keep it open, as before.)
+globalThis.navigation?.addEventListener("navigate", (e) => e.navigationType === "traverse" && document.querySelectorAll("dialog[open]").forEach((d) => d.close()));
 // Something in the page's place while the first data loads, so it never flashes empty.
 app.innerHTML = skeleton();
 // Docked panel only fits on wide screens: re-check when the window is resized.
