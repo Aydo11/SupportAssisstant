@@ -77,6 +77,7 @@ export function openActivity(host, ctx) {
   const by = () => A.by || "tenant";
   const sugg = () => suggested(A, A.flow, me);
   const playing = () => A.view === "work" && GAMES[A.flow] && GAMES[A.flow].at(D(A.flow)) !== "board"; // the game is on screen, not the tool
+  const staged = () => playing() && !A.pause;
   let fx = {}; // the game's last tap: what to say, and how things stood before it (shown once)
   let flash = [], enter = false, adding = null; // what just changed (highlighted once), the topic just opened, the action editor's draft
 
@@ -85,13 +86,17 @@ export function openActivity(host, ctx) {
   const lvl = () => A.level || "together";
   const levelSeg = (id = "") => `<div class="seg act-level" role="group" aria-label="How much help"${id ? ` id="${id}"` : ""}>${LEVELS.map(([k, w]) => `<button type="button" data-act="level" data-v="${k}" aria-pressed="${lvl() === k}">${w}</button>`).join("")}</div>`;
   const hearBtn = (text, what = "") => (lvl() === "try" || !("speechSynthesis" in window) ? "" : `<button type="button" class="act-hear" data-act="hear" data-v="${esc(text)}"><span aria-hidden="true">🔊</span> Hear it<span class="sr"> ${esc(what)}</span></button>`);
-  const top = () => `<div class="act-head"><header class="act-top"><nav class="act-steps" aria-label="Shared activity steps">${[["choose", "Choose"], ["work", "Do it"], ["back", "Read it back"]].map(([k, w]) =>
+  // A game fills the screen: one slim bar with Help, Pause, Talk it through, Skip the game and Hide, and nothing else around it.
+  const gameTop = () => `<div class="act-head gm-bar"><header class="act-top"><div class="act-tools" role="toolbar" aria-label="Help and pace">${[["help", "", "?", "Help"], ["pause", "pause", "❚❚", "Pause"], ["pause", "talk", "💬", "Talk it through"]].map(([a, v, i, w]) => `<button type="button" data-act="${a}" data-v="${v}" title="${w}"${a === "help" ? ` aria-expanded="${!!A.helpOpen}"` : ""}><span aria-hidden="true">${i}</span><span class="gm-w">${w}</span></button>`).join("")}</div>
+    <button type="button" class="btn ghost" data-act="game" data-v="skip:">Skip the game</button><button type="button" class="act-exit" data-act="hide" aria-label="Hide this screen and go back to the worker's screen">Hide</button></header></div>${status()}`;
+  const status = () => `${A.helpOpen ? helpBox() : ""}<p class="act-caption" id="act-cap" aria-live="polite"></p>
+    <div class="sr" role="status" id="act-say"></div>`;
+  const top = () => staged() ? gameTop() : `<div class="act-head"><header class="act-top"><nav class="act-steps" aria-label="Shared activity steps">${[["choose", "Choose"], ["work", "Do it"], ["back", "Read it back"]].map(([k, w]) =>
     `<button type="button" data-act="view" data-v="${k}" aria-current="${A.view === k ? "step" : "false"}"${k !== "choose" && !A.flow ? " disabled" : ""}>${w}</button>`).join("")}</nav>
     <button type="button" class="act-exit" data-act="hide" aria-label="Hide this screen and go back to the worker's screen">Hide</button></header>
     <div class="act-tools" role="toolbar" aria-label="Help and pace"><button type="button" data-act="help" aria-expanded="${!!A.helpOpen}"><span aria-hidden="true">?</span> Help</button>
       <button type="button" data-act="pause" data-v="pause"><span aria-hidden="true">❚❚</span> Pause</button><button type="button" data-act="pause" data-v="talk"><span aria-hidden="true">💬</span> Talk it through</button></div></div>
-    ${A.helpOpen ? helpBox() : ""}<p class="act-caption" id="act-cap" aria-live="polite"></p>
-    <div class="sr" role="status" id="act-say"></div>`;
+    ${status()}`;
   const helpBox = () => { const what = A.view === "back" ? "Check each card. Tap That's right, Change or Pass." : A.view === "work" && A.flow ? `Next: ${nextUp(A, A.flow)}.` : "Tap the card that fits best. You can change it, or stop, at any time.";
     return `<section class="act-help" aria-labelledby="act-help-h"><h2 id="act-help-h">Help</h2><p>${esc(what)} ${hearBtn(what, "the help")}</p>
       <div class="label">How much help?</div>${levelSeg("act-level-help")}
@@ -293,11 +298,12 @@ export function openActivity(host, ctx) {
       if (c && A.cards.length > n) flash.push(`card-${c.id}`); return c; } });
 
   // Whose words: the tenant's answer, or the worker's own observation typed in for them (shown on what they enter).
-  const work = () => { const k = A.flow, f = FLOWS[k], t = FLOWS[k] ? shownTitle(A, k) : k === "own" ? "Something else" : "Talk it through", n = agreed().length, play = playing(), quiet = play || (GAMES[k] && !GAMES[k].begun(D(k))); // one filled button a screen: the game's own while it is on (or not tried yet)
-    return `<div class="act-grid${enter ? " act-enter" : ""}${play ? " act-playing" : ""}"><div class="act-goalbar"><span class="act-gb-art" id="act-gb-art">${artOf(k)}</span><div class="act-gb-goal"><span class="act-k">Today's goal</span><h1 id="act-h" tabindex="-1">${esc(t)}</h1></div>
-        ${play ? "" : `<div class="act-gb-next" id="act-next"><span class="act-k">Next useful step</span><b>${esc(nextUp(A, k))}</b> ${hearBtn(nextUp(A, k), "the next step")}</div>
+  const work = () => { const k = A.flow, f = FLOWS[k], t = FLOWS[k] ? shownTitle(A, k) : k === "own" ? "Something else" : "Talk it through", n = agreed().length, quiet = GAMES[k] && !GAMES[k].begun(D(k)); // one filled button a screen: the game's own while it is not tried yet
+    if (playing()) return `<main class="act-work gm-stage" aria-labelledby="act-h" id="act-work"><h1 class="sr" id="act-h" tabindex="-1">${esc(t)}</h1>${WORK[k]()}</main>${side()}`;
+    return `<div class="act-grid${enter ? " act-enter" : ""}"><div class="act-goalbar"><span class="act-gb-art" id="act-gb-art">${artOf(k)}</span><div class="act-gb-goal"><span class="act-k">Today's goal</span><h1 id="act-h" tabindex="-1">${esc(t)}</h1></div>
+        <div class="act-gb-next" id="act-next"><span class="act-k">Next useful step</span><b>${esc(nextUp(A, k))}</b> ${hearBtn(nextUp(A, k), "the next step")}</div>
         <div class="act-gb-tools">${levelSeg()}<div class="act-who seg" role="group" aria-label="Whose words?">${[["tenant", `${first}'s answer`], ["worker", `${meFirst}'s observation`]].map(([v, w]) => `<button type="button" data-act="by" data-v="${v}" aria-pressed="${by() === v}">${esc(w)}</button>`).join("")}</div></div>
-        <div class="act-watch" data-clip-slot="0"></div>`}</div>
+        <div class="act-watch" data-clip-slot="0"></div></div>
       <main class="act-work" aria-labelledby="act-h" id="act-work">${WORK[k] ? WORK[k]() : f?.view ? f.view(D(k), fctx()) : WORK.talk()}</main>${side()}</div>
     <footer class="act-bar"><button type="button" class="btn ghost act-seeagreed" data-act="side" data-v="open" aria-controls="act-side"><span class="act-wide">See what we agreed</span><span class="act-narrow">Agreed actions (${n})</span></button>
       <button type="button" class="btn${quiet ? " ghost" : ""}" data-act="view" data-v="back">${A.ret ? "Back to Read it back" : "Read it back"}</button></footer>`; };
@@ -331,10 +337,10 @@ export function openActivity(host, ctx) {
   const draw = (focus = keyOf(document.activeElement)) => {
     const scroll = dlg.querySelector(".act-in")?.scrollTop ?? 0;
     const bar = dlg.querySelector(":scope > .vb"); // the voice bar (voicebar.js) stays, listening, through every redraw
-    Object.assign(dlg.dataset, { area: AREA[A.flow] ?? "appt", level: lvl(), size: A.size ?? 0 });
+    Object.assign(dlg.dataset, { area: AREA[A.flow] ?? "appt", level: lvl(), size: A.size ?? 0 }); dlg.classList.toggle("staged", staged());
     dlg.innerHTML = `<div class="act-in">${top()}${A.pause ? pauseBox() : A.view === "work" && A.flow ? work() : A.view === "back" ? back() : choose()}</div>`;
     if (bar) dlg.append(bar);
-    dlg.querySelector(".act-in").scrollTop = scroll;
+    const inner = dlg.querySelector(".act-in"); inner.scrollTop = scroll; dlg.classList.toggle("fits", inner.scrollHeight - inner.clientHeight < 120); // see .fits in flows.css
     (focus ? dlg.querySelector(focus) : null)?.focus({ preventScroll: true });
     const root = dlg.querySelector("#act-work"), f = FLOWS[A.flow];
     if (A.view === "work" && root && !WORK[A.flow] && f?.wire) f.wire(root, D(A.flow), fctx());
@@ -372,11 +378,12 @@ export function openActivity(host, ctx) {
     if (reduced() || !b) return go("work");
     b.classList.add("act-picked"); dlg.querySelector(".act-main")?.classList.add("act-leaving"); setTimeout(() => { go("work"); flip("#act-gb-art svg", from, 380); }, 140); };
   // One tap in a game: its rules answer (flows/payday.js, job-match.js), it is saved, and the answer shows in the game and is read out.
-  const play = (k, v) => { const g = GAMES[A.flow], d = D(A.flow), was = g.at(d), before = g.before?.(d), msg = g.on(k, v, d, { me, first, by: by() });
+  const play = (k, v) => { const g = GAMES[A.flow], d = D(A.flow), was = g.at(d), scr = g.screen(d), before = g.before?.(d), msg = g.on(k, v, d, { me, first, by: by() });
     if (!msg) return;
     fx = { msg: typeof msg === "string" ? msg : "", before }; const words = fx.msg;
     store(); draw(); const live = dlg.querySelector("#act-say"), box = dlg.querySelector("#act-game"); if (live) live.textContent = words;
-    if (g.at(d) !== was || !dlg.querySelector(".act-in").contains(document.activeElement)) { (box?.querySelector("[data-focus]") ?? box)?.focus({ preventScroll: true }); box?.scrollIntoView({ block: "start", behavior: "auto" }); } };
+    if (g.at(d) !== was || !dlg.querySelector(".act-in").contains(document.activeElement)) { const to = box?.querySelector("[data-focus]") ?? box;
+      to?.focus({ preventScroll: true }); if (g.screen(d) !== scr) (g.screen(d) === "board" ? box : dlg.querySelector(".act-in"))?.scrollTo?.(0, 0); to?.scrollIntoView({ block: "nearest", behavior: "auto" }); } };
   const H = {
     game: (v) => { const i = v.indexOf(":"); play(v.slice(0, i), v.slice(i + 1)); },
     gamego: () => dlg.querySelector("#act-game .btn:not(.ghost)")?.click(), gameadd: () => dlg.querySelector('#act-game [data-v="add:"]')?.click(), // Enter in a box
@@ -394,7 +401,7 @@ export function openActivity(host, ctx) {
     resume: () => { A.pause = ""; store(); draw(""); dlg.querySelector("#act-h")?.focus(); },
     hear: (v) => { const cap = dlg.querySelector("#act-cap"); speechSynthesis.cancel(); const u = ukUtterance(v);
       u.onend = () => { if (cap?.isConnected) cap.textContent = ""; }; speechSynthesis.speak(u); if (cap) cap.textContent = `Reading aloud: “${v}”`; },
-    side: (v) => { if (wide()) return reach("#act-side-h"); A.sideOpen = v === "open"; store(); draw(""); dlg.querySelector(A.sideOpen ? "#act-side-h" : ".act-seeagreed")?.focus(); },
+    side: (v) => { if (wide() && !playing()) return reach("#act-side-h"); A.sideOpen = v === "open"; store(); draw(""); (dlg.querySelector(A.sideOpen ? "#act-side-h" : ".act-seeagreed") ?? dlg.querySelector("#act-game"))?.focus(); },
     print: () => { const take = takeaway(A, first, me);
       import("/actions.js").then((m) => m.printDoc(`${first}: to take away`, `<h1>To take away</h1>${takeHtml(take)}`)).catch(() => say("Printing is not available here. Keep it on screen instead.")); },
     // What we agreed
@@ -501,7 +508,8 @@ export function openActivity(host, ctx) {
   // Typed answers: saved as typed (no redraw, so typing is never interrupted); amounts and dates on change.
   dlg.addEventListener("input", (e) => { const t = e.target, d = A.flow && FLOWS[A.flow] && D(A.flow);
     if (PRACTICE[A.flow]?.input?.(t, d)) return store();
-    if (/^g-/.test(t.id) && GAMES[A.flow]) return GAMES[A.flow].input(d, t.id, t.value) && store();
+    if (/^g-/.test(t.id) && GAMES[A.flow]) { if (!GAMES[A.flow].input(d, t.id, t.value)) return; const l = GAMES[A.flow].live?.(d), sc = dlg.querySelector(".pd-scene"); // the jar moves as they type
+      if (l && sc) { sc.querySelector(".pd-fill").style.setProperty("--to", l.to); sc.classList.toggle("low", l.low); sc.querySelector("#pd-live").textContent = l.words; } return store(); }
     if (t.id === "rc-priority") d.priority = t.value; else if (t.id === "rc-msg") d.message = t.value;
     else if (t.dataset.why) D("job").vacancies.find((v) => v.id === t.dataset.why).why = t.value;
     else if (t.dataset.change) (A.changes ??= {})[t.dataset.change] = t.value;
@@ -529,11 +537,19 @@ export function openActivity(host, ctx) {
     li.ondragover = (e) => e.preventDefault();
     li.ondrop = (e) => { e.preventDefault(); const from = e.dataTransfer.getData("text/plain"); if (!from || from === li.dataset.id) return;
       A.mv = { from, to: li.dataset.id }; draw(); dlg.querySelector("#mv-p")?.focus(); say("Now type how much to move."); }; });
-  // Optional drag in a game (a mouse): drop a card on a week or a pile, the same as tapping it.
-  const dropOn = (e) => e.target.closest?.("[data-gdrop]");
-  dlg.addEventListener("dragstart", (e) => { const c = e.target.closest?.("[data-gdrag]"); if (c) e.dataTransfer.setData("text/plain", c.dataset.gdrag); });
-  dlg.addEventListener("dragover", (e) => { if (dropOn(e)) e.preventDefault(); });
-  dlg.addEventListener("drop", (e) => { const w = dropOn(e), id = e.dataTransfer.getData("text/plain"); if (!w || !id) return; e.preventDefault(); play("drop", `${id}|${w.dataset.gdrop}`); });
+  // Optional drag in a game, by finger or mouse: the card follows, the place under it lights up, and letting go there is the
+  // same as tapping it there. Letting go anywhere else puts the card back. A small wobble still counts as a tap.
+  let held = null;
+  const dropAt = (e) => { const el = document.elementsFromPoint(e.clientX, e.clientY).find((x) => !held.el.contains(x) && x.closest("[data-gdrop]")); return el?.closest("[data-gdrop]"); };
+  const letGo = (e, drop) => { const h = held; held = null; if (!h) return; h.over?.classList.remove("over"); if (!h.on) return;
+    dlg.classList.remove("carrying"); h.el.classList.remove("held"); h.el.style.transform = ""; addEventListener("click", (x) => { x.stopPropagation(); x.preventDefault(); }, { capture: true, once: true, signal: AbortSignal.timeout(50) });
+    if (drop && h.over) play("drop", `${h.el.dataset.gdrag}|${h.over.dataset.gdrop}`); };
+  dlg.addEventListener("pointerdown", (e) => { const el = e.target.closest?.("[data-gdrag]"); if (el && e.isPrimary && !e.button) held = { el, id: e.pointerId, x: e.clientX, y: e.clientY }; });
+  dlg.addEventListener("pointermove", (e) => { const h = held; if (!h || e.pointerId !== h.id) return; const dx = e.clientX - h.x, dy = e.clientY - h.y;
+    if (!h.on) { if (Math.hypot(dx, dy) < 8) return; if (!h.el.isConnected || (e.pointerType === "touch" && !dlg.classList.contains("fits") && Math.abs(dy) > Math.abs(dx))) return (held = null); h.on = true; h.scale = h.el.getBoundingClientRect().width / h.el.offsetWidth || 1; try { h.el.setPointerCapture(e.pointerId); } catch { /* the finger has gone */ } h.el.classList.add("held"); dlg.classList.add("carrying"); }
+    h.el.style.transform = `translate(${dx / h.scale}px, ${dy / h.scale}px) rotate(${Math.max(-6, Math.min(6, dx / 20))}deg)`;
+    const over = dropAt(e); if (over !== h.over) { h.over?.classList.remove("over"); over?.classList.add("over"); h.over = over; } });
+  dlg.addEventListener("pointerup", (e) => letGo(e, true)); dlg.addEventListener("pointercancel", (e) => letGo(e, false));
   // What a practice flow (public/flows/) gets to work with.
   const api = { A, D: () => D(A.flow), save: (m) => save(m), say: (m) => say(m), val: (id) => val(id), draw: () => draw(), dlg, by: () => by(), newId };
 
